@@ -67,6 +67,9 @@
 	    melee     table?    a melee weapon's kill (MeleeKills): kind, across, finisher, and
 	                        gone, the parts of a head that burst: each screen hides those itself
 	    attacker  Player?   ONLY this player freezes — see below
+	    shooter   number?   on a hit by a gun that did not kill: whose it was, by UserId,
+	    shot      number?   and which of their shots. That one screen has drawn it already
+	                        (Effects/HitFeel)
 	})
 
 	The rest the body says for itself. Both faces of a cut carry an Attachment named
@@ -2731,6 +2734,8 @@ function GoreService:spawnBlood(
 		hitStop = if HITSTOP.Enabled then HITSTOP.NormalHitSeconds else 0,
 		timeScale = HITSTOP.TimeScale,
 		attacker = nil,
+		shooter = if ctx and ctx.seed and ctx.attacker then ctx.attacker.UserId else nil,
+		shot = if ctx then ctx.seed else nil,
 	}, PRIORITY_BLOOD)
 end
 

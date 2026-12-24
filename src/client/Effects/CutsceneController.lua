@@ -5259,11 +5259,15 @@ end
 -- FIND THE WAY OUT's film (ExitController) puts the other screens away and gives them back by these same two.
 CutsceneController.hideScreens = hideOtherScreens
 CutsceneController.returnScreens = returnScreens
+-- And the film a Campaign round opens with (IntroController) seats copies of the team made as these are.
+CutsceneController.copyCharacter = copyCharacter
+CutsceneController.bodyFromDescription = bodyFromDescription
+CutsceneController.prepareStandIn = prepareStandIn
 
--- Either film: whoever stands down for this one stands down for the way out's as well.
+-- Any of the three films: whoever stands down for this one stands down for the other two as well.
 function CutsceneController:isRunning(): boolean
-	local exit = Registry.find("ExitController")
-	return run ~= nil or (exit ~= nil and exit:isRunning())
+	local exit, intro = Registry.find("ExitController"), Registry.find("IntroController")
+	return run ~= nil or (exit ~= nil and exit:isRunning()) or (intro ~= nil and intro:isRunning())
 end
 
 -- Exit 3.

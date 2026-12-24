@@ -402,7 +402,7 @@ end
 --[[
 	Turns one player's round into experience: everything the row earned, plus
 	Victory when this player won. What is paid on top of a win (Extraction, Wally,
-	Escape, Friend) is added by awardRound, which is where those are known.
+	Escape, Friend, Together) is added by awardRound, which is where those are known.
 
 	The row's part is ProgressionConfig.fieldXp, the same function the client
 	draws as pending XP while the round runs. That is the whole point of it
@@ -595,6 +595,12 @@ local function awardRound(player: Player, row: any, waveReached: number, victory
 	--[[ The extras with a name of their own on the card. Everything in this list
 	     is already in the XP beside it. ]]
 	local bonuses = {}
+	-- NOBODY LEFT BEHIND, for everybody in a Campaign team that got out with nobody dead.
+	local campaign = if victory then Registry.find("CampaignService") else nil
+	if campaign and typeof(campaign.leftNobodyBehind) == "function" and campaign:leftNobodyBehind() then
+		earned += XP.Together
+		table.insert(bonuses, { id = "together", xp = XP.Together })
+	end
 	if friend then
 		earned += XP.Friend
 		table.insert(bonuses, { id = "friend", xp = XP.Friend })

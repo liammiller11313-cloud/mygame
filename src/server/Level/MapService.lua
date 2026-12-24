@@ -471,6 +471,20 @@ function MapService:load(mapId: string): boolean
 	--[[ Before it is parented, not after. A Script runs the instant it enters the
 	     world, so stripping afterwards is a race this would sometimes lose. ]]
 	sanitise(clone, mapId)
+	--[[ And so are the things of its loot room, for a loose one starts to fall the
+	     moment it is in. See PuzzleService:holdStill. Guarded, because the last map is
+	     gone by now: a prop somebody built in a way nobody thought of must not leave
+	     the round without one. ]]
+	local puzzles = Registry.find("PuzzleService")
+	if puzzles and typeof(puzzles.holdStill) == "function" then
+		local ok, why = pcall(puzzles.holdStill, puzzles, mapId, clone)
+		if not ok then
+			warnOnce(
+				"still:" .. mapId,
+				string.format("the loot room of %s was not held still: %s", mapId, tostring(why))
+			)
+		end
+	end
 	clone.Parent = liveFolder()
 	--[[ After parenting, so the sky and the music are lifted out of a model that
 	     is already live rather than out of one still being assembled. ]]
@@ -549,7 +563,37 @@ function MapService:ensure(mapId: string): boolean
 	return self:load(mapId)
 end
 
+--[[ Copies of guns for taking pictures of, which a script of ours puts up in Studio
+     (studio-scripts/GunPhotos.lua) and which were saved with the place. They stand eight
+     hundred studs up, where nobody sees them, and every player had to load them. The first
+     version of it put them straight into the Workspace, each by the name the folder has now:
+     so by that name, and by nothing else. They go from the running game only. ]]
+local PHOTOS = "GunPhotos"
+
+local function clearPhotos()
+	local gone = 0
+	for _, child in Workspace:GetChildren() do
+		if child.Name == PHOTOS then
+			gone += if child:IsA("Folder") then math.max(#child:GetChildren(), 1) else 1
+			child:Destroy()
+		end
+	end
+	if gone > 0 then
+		print(
+			string.format(
+				"[MapService] %d copies that studio-scripts/GunPhotos.lua left in the Workspace are not in this game. "
+					.. "To take them out of the place, enter this in the command bar and save: "
+					.. 'for _, x in workspace:GetChildren() do if x.Name == "%s" then x:Destroy() end end',
+				gone,
+				PHOTOS
+			)
+		)
+	end
+end
+
 function MapService:init()
+	clearPhotos()
+
 	-- Adopt anything a designer left in Workspace before the game ever ran, so a
 	-- freshly opened place with a map sitting in the world still plays.
 	local live = liveFolder()

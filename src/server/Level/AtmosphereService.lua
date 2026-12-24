@@ -179,6 +179,10 @@ local GUTTER_DURATION = 0.95
 local GUTTER_DEPTH = 0.62 -- fraction of the light taken at the deepest point
 local GUTTER_MIN_PROGRESS = 0.35
 
+-- One that is asked for (failLight): how long it takes going down, and coming back up.
+local FAIL_DOWN = 0.35
+local FAIL_UP = 1.4
+
 --[[ Sampled linearly across the event. 0 is full light, 1 is fully guttered. The
      asymmetry matters: the tail is longer than any of the drops, so the light
      comes back slowly rather than snapping on. ]]
@@ -597,6 +601,8 @@ local nextStrikeAt = 0
 
 local gutterActive = false
 local gutterStartedAt = 0
+-- Seconds the light stays gone when somebody asked for it (failLight); 0 for one of its own.
+local gutterHold = 0
 local nextGutterAt = 0
 
 --[[ The resolved look, reused every tick. Rebuilding this table 10 times a
@@ -1082,6 +1088,20 @@ function AtmosphereService:flash(duration: number, intensity: number)
 end
 
 --[[
+	The light fails and stays failed for `seconds`: wave 13 on a map with no lamps to put out
+	(Events/Events/LightsWalk). The same dark as a gutter's deepest point, but it goes down once, holds
+	and comes back once, with none of the stutter. One of the sky's own that is running gives way.
+]]
+function AtmosphereService:failLight(seconds: number)
+	if not driving() or typeof(seconds) ~= "number" or seconds ~= seconds then
+		return
+	end
+	gutterActive = true
+	gutterStartedAt = os.clock()
+	gutterHold = math.clamp(seconds, 0.5, 10)
+end
+
+--[[
 	Pushes the grade colder and darker and tightens the fog while a Tank or the
 	Witch is up. This is an OVERRIDE, not the only input: the tick also watches
 	FL_TankActive and the live Witch count, so the mood lands whether or not the
@@ -1142,6 +1162,16 @@ end
 local function gutterAmount(now: number): number
 	if not gutterActive then
 		return 0
+	end
+	if gutterHold > 0 then
+		local gone = now - gutterStartedAt
+		if gone >= FAIL_DOWN + gutterHold + FAIL_UP or gone < 0 then
+			gutterActive = false
+			gutterHold = 0
+			return 0
+		end
+		return smooth(math.clamp(gone / FAIL_DOWN, 0, 1))
+			* (1 - smooth(math.clamp((gone - FAIL_DOWN - gutterHold) / FAIL_UP, 0, 1)))
 	end
 	local u = (now - gutterStartedAt) / GUTTER_DURATION
 	if u >= 1 or u < 0 then

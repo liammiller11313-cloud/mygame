@@ -108,11 +108,13 @@ SCREENS = {
     "FL_Vault": (BACKDROP, "a panel"),
     # Words or buttons on something of the screen's own that fills the picture.
     "FL_Cutscene": (BACKDROP, "letterbox bars and black; the lines on the bars stay safe"),
+    "FL_Intro": (BACKDROP, "the black and the letterbox of the film before a Campaign round; the words and SKIP stay safe"),
     "FL_MainMenu": (BACKDROP, "the picture behind the menu, its letterbox, the results' scrim"),
     "FL_MapVote": (BACKDROP, "ground, picture and scrims behind the case files"),
     "FL_Marquee": (BACKDROP, "the boss card's band and the dark at the four edges, behind its name"),
     "FL_Overlay": (BACKDROP, "the dark behind the card that says how the round ended"),
     "FL_Pause": (BACKDROP, "the scrim behind the pause stack"),
+    "FL_Tour": (BACKDROP, "Wally shows you around: the dark round the lit thing, behind his card"),
     "FL_Wave": (BACKDROP, "the slab behind a wave's poster"),
     # Placed from the world, and larger than any screen.
     "FL_Scope": (FAR, "what an eye at a scope sees: the black round it is six times as large as the picture"),
@@ -167,6 +169,8 @@ CLEAR = {
     ("OverlayController.lua", "cardPanel"): "holds a card and its scrim",
     ("ShopController.lua", "front"): "holds the shop's guns, words and buttons; the wall behind them is on the scrim",
     ("ShopController.lua", "ui.grip"): "takes hold of the gun on the counter",
+    ("Titles.lua", "film"): "holds the bars and the words of the film before a Campaign round",
+    ("Titles.lua", "title"): "holds the words of its title; the black is behind them",
     ("TouchController.lua", "pad"): "holds the thumb buttons",
     ("WaveController.lua", "callout"): "holds the countdown",
     ("WaveFx.lua", "cleared"): "holds the words for a wave that is over",
@@ -183,6 +187,7 @@ CARRIED = {
 # (file, piece): can be pressed, and goes to the glass all the same.
 PRESSED = {
     ("SplashController.lua", "button"): "the whole picture, so that no press reaches the menu under the splash",
+    ("TourSpot.lua", "side"): "the dark round the lit thing, which keeps a press from what is under it, at a notch too",
 }
 
 # ── the code, as text ───────────────────────────────────────────────────────

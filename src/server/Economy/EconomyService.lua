@@ -42,6 +42,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local EconomyConfig = require(Shared.Config.EconomyConfig)
 local Enums = require(Shared.Enums)
+local GameModeConfig = require(Shared.Config.GameModeConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local Rivals = require(Shared.Util.Rivals)
@@ -55,6 +56,8 @@ local PURCHASE_COOLDOWN = 0.25
 --[[ The pin is a preference that rides the autosave, never a flush, so the only
      thing this throttle protects is the corrective sync a refused pin sends. ]]
 local GOAL_COOLDOWN = 0.35
+-- And between two words that the way round the menu is done. It is said once.
+local TOUR_COOLDOWN = 1
 local GOAL_MAX_LENGTH = 32
 
 local EconomyService = {}
@@ -73,8 +76,10 @@ local serviceTrove = Trove.new()
 	round starts, which is the wave-1 edge — see `resetRound`. By UserId, because
 	somebody whose connection drops comes back into the same round as a new
 	Player: the cap still holds for them, and the screen still tells the whole.
+	`rescues` is how many rescues it has paid, `rescuedAt` when it last paid one for each
+	friend, by theirs.
 ]]
-type RoundTally = { kills: number, bonus: number }
+type RoundTally = { kills: number, bonus: number, rescues: number, rescuedAt: { [number]: number } }
 local tally: { [number]: RoundTally } = {}
 
 --[[
@@ -113,7 +118,7 @@ local function tallyFor(player: Player): RoundTally
 	if existing then
 		return existing
 	end
-	local fresh = { kills = 0, bonus = 0 }
+	local fresh: RoundTally = { kills = 0, bonus = 0, rescues = 0, rescuedAt = {} }
 	tally[player.UserId] = fresh
 	return fresh
 end
@@ -210,6 +215,12 @@ local function settleOne(player: Player, won: boolean, waves: number, early: boo
 		then rivals:payFor(player) -- by place, and nothing for the stages: everybody who lives sees them
 		else (if won then EconomyConfig.VictoryBonus else EconomyConfig.DefeatBonus)
 			+ EconomyConfig.WaveBonus * waves
+	--[[ NOBODY LEFT BEHIND: a Campaign team of two or more, all of it alive when the finale was
+	     survived. For everybody, as the win is. ]]
+	local campaign = if won then Registry.find("CampaignService") else nil
+	if campaign and typeof(campaign.leftNobodyBehind) == "function" and campaign:leftNobodyBehind() then
+		total += EconomyConfig.TeamBonus
+	end
 	pay(player, total, "bonus")
 
 	Remotes.Event.RoundPayout:FireClient(player, {
@@ -375,9 +386,38 @@ end
 
 --[[ What this player has been paid this round, and for what. For the
      end-of-round screen and for anything debugging the cap. ]]
-function EconomyService:getRoundTally(player: Player): RoundTally
+function EconomyService:getRoundTally(player: Player): { kills: number, bonus: number }
 	local entry = tally[player.UserId]
 	return { kills = entry and entry.kills or 0, bonus = entry and entry.bonus or 0 }
+end
+
+--[[
+	A friend got up, brought back or let go, paid now: SurvivorService asks as it happens, and
+	what it is told is what the rescuer's stamp says. EconomyConfig has the ceilings. 0 where
+	it pays nothing, which is always in Versus, whose money is the round's, and in EVERY MAN
+	FOR THEMSELVES, where there is nobody to rescue.
+]]
+function EconomyService:payRescue(rescuer: Player, rescued: Player): number
+	if
+		Rivals.isOn()
+		or Attributes.get(Workspace, GA.Mode, GameModeConfig.DefaultMode) == GameModeConfig.Modes.Versus
+	then
+		return 0
+	end
+	local entry = tallyFor(rescuer)
+	local now = os.clock()
+	if
+		entry.rescues >= EconomyConfig.RescuesPaid
+		or now - (entry.rescuedAt[rescued.UserId] or -math.huge) < EconomyConfig.RescueAgain
+	then
+		return 0
+	end
+	local granted = pay(rescuer, EconomyConfig.RescueReward, "bonus")
+	if granted > 0 then
+		entry.rescues += 1
+		entry.rescuedAt[rescued.UserId] = now
+	end
+	return granted
 end
 
 --[[ Pays a player directly, for anything that is not a kill or a round end — a
@@ -468,6 +508,26 @@ function EconomyService:start()
 		end
 		if not profiles:setGoal(player, id) and profiles:getGoal(player) ~= id then
 			profiles:sync(player)
+		end
+	end)
+
+	--[[ The way round the menu, walked to its end (UI/TourController). ProfileService:payTour
+	     owns the rule, and the answer is only what the last card says. Written out at once: the next
+	     thing this player does is pick a mode, which can move them to another server. ]]
+	local lastTourAt: { [Player]: number } = setmetatable({}, { __mode = "k" }) :: any
+	serviceTrove:connect(Remotes.Event.TourDone.OnServerEvent, function(player)
+		local now = os.clock()
+		if lastTourAt[player] and now - lastTourAt[player] < TOUR_COOLDOWN then
+			return
+		end
+		lastTourAt[player] = now
+		local profiles = Registry.find("ProfileService")
+		local paid = if profiles then profiles:payTour(player) else 0
+		Remotes.Event.TourPaid:FireClient(player, { paid = paid })
+		if paid > 0 then
+			task.spawn(function()
+				profiles:flush(player)
+			end)
 		end
 	end)
 

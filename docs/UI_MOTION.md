@@ -18,9 +18,10 @@ all down, and the map of where each moment is allowed to draw.
 | `src/client/UI/MarqueeController.lua` | the boss card |
 | `src/client/UI/RivalsController.lua` | EVERY MAN FOR THEMSELVES: its card under the clock fades in, the last five seconds before the fight beat, and the dark edges outside the light breathe; REDUCE MOTION leaves the card, the numbers and the dark, all still |
 | `src/client/UI/LastLightController.lua` | LAST LIGHT's IN THE LIGHT box, beam and team row, from the server's `Attributes.Player.InLight`; the lockup is in WaveFx, the chain and fuse in WaveTubes |
-| `src/client/UI/LifelineController.lua`, `LifelineBeacon.lua`, `LifelineStamp.lua`, `LifelineSaves.lua` | LIFELINE: beacons for teammates in trouble, over them or on a ring while they are off the screen, and for Wally; and the SAVED stamp |
+| `src/client/UI/LifelineController.lua`, `LifelineBeacon.lua`, `LifelineStamp.lua` | LIFELINE: beacons for teammates in trouble, over them or on a ring while they are off the screen, and for Wally; and the SAVED stamp |
 | `src/client/UI/CalloutController.lua`, `CalloutWheel.lua` | teammates' pings and messages, and the message wheel |
 | `src/client/UI/ResultsReveal.lua` | THE DEBRIEF: the results poster's beats, light, badges and phone layout — stepped by MainMenuController |
+| `src/client/UI/TeamPoster.lua` | a team's Campaign: the numbers count up together, the cards rise 0.12 s apart, a title is stamped on each, NOBODY LEFT BEHIND comes down last with UI.Slam — run by ResultsReveal on its own clock |
 | `src/client/UI/LevelStamp.lua` | LEVEL UP's stamp — stepped by AwardController |
 | `src/client/UI/MenuIntro.lua`, `MenuFeel.lua` | LIGHTS ON: the title switching on (held while the splash's black lifts and while the map vote's card is up), and the focus, press and pull-chain of PLAY and the nav row (drawn on a face inside each button, so the hit rect never moves) — stepped by MainMenuController; 1.67 s on the session's first open, counted from the splash's black lifting, and 0.74 s on a return; the sheet's photograph comes up last in both |
 | `src/client/UI/LastTen.lua`, `VoteWinner.lua` | LAST TEN: the lobby clock's last ten seconds and the lights going out on zero (a silent zero, lights left up, under the map vote's card) — stepped by MainMenuController, which drives the chip (UI/LobbyClock) through it; the map vote's winner beat (and the winner's NEXT stamp) — stepped by MapVoteController |
@@ -438,7 +439,8 @@ name, is in the last section, *Who writes what on the menu and the vote*.
 
 Personal stamps never queue: the newest replaces the current one. The menus run
 on the results clock — reveal beats, then badges, then the award card
-(`MainMenuController:awardDelay`), then the vote at 8 s.
+(`MainMenuController:awardDelay`), then the vote at 8 s. After a team's Campaign there is
+no vote, and the award card comes up at the foot of the screen instead of the top.
 
 The debrief (UI/ResultsReveal) jumps to its last frame on a click, a tap, Enter,
 Space, A or B, but not in a poster's first `SKIP_GRACE` (0.35 s): a press that
@@ -582,7 +584,8 @@ So each property here has one, and anything else asks it.
 | SELECT A MODE's type-on | ModeCards | none |
 | everything in the nameplate | MenuNameplate | `layoutColumns` calls `layout` |
 | the lobby clock's chip, all of it | LobbyClock | LastTen drives `update`; MainMenuController calls `set` and `follow` |
-| everything on the results poster but its words | ResultsReveal | MainMenuController writes the words, then calls `play` |
+| the numbers, cards and stamp of a team's Campaign | TeamPoster | ResultsReveal hands it who and what (`fill`) and the time (`apply`) |
+| everything else on the results poster but its words | ResultsReveal | MainMenuController writes the words, then calls `play` |
 
 ### The vote (`FL_MapVote`)
 

@@ -39,7 +39,8 @@ lamps, below.)
   the `Light` objects inside them, never the parts, so the lamp posts stay.
   Every light is recorded with the state it was *already* in and put back to
   that, not to "on" — a fixture you deliberately left dark stays dark.
-- `SupplyDrops` — one part per possible drop site. **Name them well**: the part's
+- `SupplyDrops`: optional, **a map without it uses open ground the game finds itself**
+  (below). One part per possible drop site. **Name them well**: the part's
   name is read out to the team ("Drop is down near the *Rooftop*"), which is the
   only direction they get. A part left with a name that says nothing (`Part`,
   `Pad 3`, `SupplyDrop`, a bare number: every word one of
@@ -133,22 +134,147 @@ the blackout.
 Lights can only switch Light objects. Neon lamp lenses, light beams and glowing
 signs keep glowing in a blackout, on an authored map as well.
 
-## The nine events
+## Maps with no `Events/SupplyDrops`: the game finds open ground
+
+None of the maps in the place has one, so until alpha72 there was no supply drop anywhere
+and no Last Light at the end of Classic. Now the game looks for the places itself
+(`server/Events/OpenGround.lua`): the spots Campaign's own finder tests for its light towers,
+kept only when they are level, dry, have room round them and open sky over them. Then Roblox's
+pathfinder is asked for a way from the team, and only a place it reaches in **500 studs on foot
+or less** is used, at most five tries at a time.
+
+- **Last Light** looks 10 seconds before the flare, 80 to 320 studs from the team. The flare may
+  be up to 8 seconds late while the answer is coming. No way, no flare, and the round is won as it
+  always was; the Output says why, once.
+- **A supply drop** lands 60 to 220 studs from the team, on a place a way was found to as one of the
+  waves started, never near a light tower. The radio gives a distance: *"Drop is down a fair way
+  out."* Name a part of your own for a place to be read out.
+- **Not in the Backrooms**, or on any map under one roof.
+
+A few seconds into a round's prep the Output says what was found:
+`[OpenGround] Zombieville has no Events/SupplyDrops; the game found 31 open place(s) of 45 itself (28 ms), for Last Light's flare and supply drops`.
+A part in `Events/SupplyDrops` always wins: with even one there, nothing is looked for.
+
+## The events
 
 | | Weight | Runs for | Needs from the map | From wave |
 |---|---|---|---|---|
 | Bonus | 24 | 90 s, or until it is met | — | 3 |
-| Heavy rain | 20 | 120 s | — | 1 |
-| Dense fog | 15 | 105 s | — | 2 |
-| Emergency broadcast | 15 | 30 s | — | 1 |
-| Thunderstorm | 12 | 135 s | — | 3 |
-| Zombie surge | 12 | 60 s | — | 3 |
+| Emergency broadcast | 18 | 30 s | — | 1 |
+| The one that does not turn | 16 | 60 s at most | not in Versus | 3 |
+| Heavy rain | 12 | 120 s | a sky (not the Backrooms) | 1 |
+| Something is knocking | 30 | 14 s | not in Versus | 3 |
+| Dense fog | 10 | 105 s | — | 2 |
+| Thunderstorm | 8 | 135 s | a sky (not the Backrooms) | 3 |
+| Zombie surge | 18 | 60 s | — | 3 |
 | Blackout | 10 | 90 s | `Lights`, or 8 lamps the game finds | 3 |
-| Supply drop | 8 | 150 s | `SupplyDrops` | 2 |
+| Supply drop | 8 | 150 s | `SupplyDrops`, or open ground the game finds | 2 |
 | Power failure | 8 | 120 s | `Lights`, or 8 lamps the game finds | 4 |
 
+| The lights go | 18 | about 24 s | 5 lit lamps within 200 studs of the team | 4 |
+| Car alarm | 14 | until it is shot | a car, or a window that breaks | 2 |
+
+The last two are **quiet**: no banner, no siren, no line. What happens says it.
+
 Weights are relative, not percentages — the pool changes every draw, so the same
-weight is worth more in a round where fewer events qualify.
+weight is worth more in a round where fewer events qualify. The surge and the knocking weigh more than
+they look: they are in the pool only when this wave or the next has a place for them. And a fright (below)
+weighs its own weight once more for every event since the last one that was none.
+
+A map that is all under one roof says so with `indoors = true` on its row in
+`MapConfig` (the Backrooms does). It then has no rain and no thunder; fog it may have.
+
+## The frights
+
+What comes at the team, as against what is only in the air: every event with an
+`intensity` of 0.4 or more. The two new ones say nothing on any screen (`quiet`): what happens
+says it. None is drawn while somebody is down, within 20 seconds of a boss (60 of a Witch), or
+within 60 of the last one (`EventConfig.Frights`).
+
+**They wait for their moment.** The draw falls anywhere in a wave, and a wave has a shape
+(`Director/WaveShape`): quiet, a howl, a wall, clearing up, calm. A fright in the wall is lost and
+one in the calm takes away what the team has just earned. So a surge, a knock or the one that does
+not turn is kept after the draw, and begins when the wave has room for it (`server/Events/Moment.lua`),
+never in the last wave, nor in 10 and 13, which are one long silence already. If none comes in 90
+seconds the draw is given back and there is another 15 seconds later. A draw that falls while somebody
+is down or a boss has just come is put off by up to a minute when the last event was no fright either. The Output says
+`[RandomEventDirector] Knocking: its moment has come`, or `... waited, and its moment did not come`.
+
+**Silence, then the surge.** In the quiet at the top of a wave with 25 seconds left and no boss: the
+groaning and the music stop and for 6 seconds nobody comes. One howl, far off. With it the banner,
+and no siren over it. 3.5 seconds later the crowd, most of it from the side of the howl. It never
+falls into a break any more.
+
+**The one that does not turn.** After a wave's last wall one Infected stands alone in the open, 45 to
+110 studs off, its back to you, and does nothing, through the whole break.
+
+- Come within 14 studs (6 crouching), fire a gun within 60, or hurt it and leave it standing, and it
+  turns round and screams for a second and a half. Then a crowd comes to that place.
+- Kill it in one go, or before the scream is out, and nothing comes: *"Nobody heard it. 10 XP each."*
+- Leave it alone, and at the next howl it goes with the others, or after a minute by itself.
+- At most twice a round.
+
+**Something is knocking.** Three heavy blows from close by and out of sight, a pause, three more,
+faster. At 8 seconds it gives, and a few come out of there: 3 for one player, 4 for two, 5 for three
+or four. Whoever plays without sound reads `[SOMETHING IS POUNDING]` with the side. The place is
+45 to 80 studs off, nobody has a line to it, and a path from it to the team was found first. At most
+once a round.
+
+**The radio can see you.** Half of the broadcasts are not the radio. After the same blip a voice called
+`???` says what is true at that moment: *"There are three of you."* ... *"One of you is a long way from the
+others."* ... *"Turn around."* Far is 60 studs from the nearest friend. Whoever is still alone 12 seconds
+after it said so meets a Hunter, if the wave has room for a special and no wall is on. When
+everybody is together it is *"Good. Stay together."* and nothing comes. One player alone hears lines
+of his own, and no Hunter. Its words are `EventConfig.Watcher`. No broadcast begins within 8
+seconds of another voice, and between its lines it waits for whoever else speaks: Campaign's RADIO
+and this one used to talk into each other.
+
+Two frights are not events, and nothing draws them:
+
+- **The crying.** When the next wave's dice hold a Witch, she is put down as the break begins
+  (docs/BOSSES.md).
+- **The sleepers.** One of a nest breathes, slow, and is heard from about 70 studs. They wake with a
+  shriek of their own. In Campaign a nest lies as near to the next tower as it can, never within 25
+  studs of what opens it. And the horde's own cry is heard at most once in 4 seconds within 60 studs:
+  it was twice a second all round, and meant nothing.
+
+## The lights go, one by one
+
+Far down the street a lamp dies with a clack. Then the next, nearer. After 8 seconds the last one
+goes over your heads, and for 5 seconds it is dark and nobody new is sent. Then something comes from
+the end where it began (six times in ten: a handful of Infected, or one Hunter for a team of two or
+more), or nothing does. The lamps come back a little later, the near ones first.
+
+- Drawn like any event, **about one round in four** on a map with lamps (Clinton, the Backrooms),
+  once a round. One that is drawn in a break, at the end of a wave or with a boss up waits up to a
+  minute for a better moment.
+- **For certain in wave 13**, THE LIGHTS ARE GOING, in Classic and Campaign, 4 seconds into it, and
+  dark until that wave's own horde has come in. It runs beside whatever event is on. On a map with no lamps near the team
+  (Zombieville, Crossroads) the light in the sky fails for 4 seconds instead. If a blackout has the
+  lamps already, nothing more happens to them. A drawn one that is still waiting as wave 13 begins makes room
+  for the promised one, so the lamps go once in it and not twice.
+- Each lamp goes off once and comes on once, never a flicker. When anybody in the server has REDUCE
+  MOTION on (their own choice in SETTINGS), they go in four groups.
+- It takes the lamps a blackout would (`FL_KeepLit` keeps one lit), and a neon lens goes dull with
+  its lamp. Everything is put back as it was, also when the round ends in the middle.
+
+## The car alarm
+
+A parked car near the team gets a small red light on its dash, and nobody is told. For the rest of the
+round, a shot or a swing that hits that car sets it off: its lights blink, its horn goes for 25
+seconds, and the nearest Infected in earshot (150 studs) walk to **the car**, not to you. Shoot it once more
+to silence it, or use it: they are all standing round one spot. When it stops they come for you. At most two
+are armed a round. The turret, a Tank, a Charger and explosions never set one off.
+
+**Nothing has to be placed.** The game finds the map's cars by name: a model with one of these as a whole word,
+*car, truck, van, taxi, bus, police, ambulance, jeep, sedan, SUV, pickup* ("Police Car", "Truck2",
+"Old_Van"; not "Cardboard", and not "Bus Stop" or "Police Station"), 8 to 34 studs long. When the map
+loads the Output lists them: `[AlarmService] Zombieville: 4 car(s) can have an alarm: Police Car, Truck x2, Van`.
+**If a car you can see is not in that line, its name is the reason: rename the model.** A map with no car has shop
+alarms instead, a red box over a window that breaks (shoot the box to stop it); one with neither has none.
+
+The horn is a stand-in. For a real one, put its id in `CarHorn` in `AudioConfig.Event` (one row,
+which says how).
 
 ## The bonus
 
@@ -191,9 +317,9 @@ the banner.
 ## Timing
 
 ```
-round starts → wait 150-330 s → is anything eligible? → draw by weight → run it
+round starts → wait 100-210 s → is anything eligible? → draw by weight → run it
      ↑                                                                     │
-     └──────────────── wait 120-360 s ←────────────────────────────────────┘
+     └──────────────── wait 50-130 s ←─────────────────────────────────────┘
 ```
 
 Nothing is rolled per frame. One time is chosen and written down; the tick is two
@@ -219,19 +345,23 @@ the lights come back all stay out of the dark. Versus and Campaign are unchanged
 
 ### What that produces
 
-Over 20,000 simulated rounds, on a map with every folder:
+Ninety-eight whole Classic rounds on the bench, 24 or 25 on each of the four maps' stand-ins, one to four
+players, the real server code with the lamps and cars of alpha72 in it, and nobody fighting: whatever came was
+taken away by a clock, and somebody was down about an eighth of the time.
 
-- **2.49 events per round**, first one at a median of 4:00 (never before 2:30,
-  never after 5:30).
-- **575 distinct event sequences**; the most common single one is 2.19% of
-  rounds. There is no fixed order.
-- Pick share tracks the weights: rain 19%, fog 16%, bonus 15%, broadcast 14%,
-  storm 9%, surge 8%, blackout 7%, drop 7%, power failure 3%.
-- **The bonus turns up in 38 rounds in a hundred** there, and in more where fewer
-  events qualify: 41 on a map with lamps and no `SupplyDrops` (Clinton, the
-  Backrooms), 46 on one with neither (Zombieville, Crossroads). Those are rounds
-  that last their seventeen minutes. In Campaign, on a map with neither, it is 48
-  when POWER ON comes fifteen minutes in and 75 when it comes at twenty-five.
+- **3.7 events a round**, of them 1.4 a fright. First one between 1:40 and 3:30.
+- **Rounds with no drawn fright: 26 in a hundred** on Zombieville and Crossroads, which have no lamps, 25 on
+  Clinton, none on the Backrooms. By the old rules it was 72 and 51. With the crying and wave 13's lights
+  counted, 8 in a hundred have none at all.
+- Rounds in a hundred that see each: the crying 65, the one that does not turn 55, the bonus 47, the
+  broadcast 46 (24 of them the voice that can see you), an armed car 38, fog 35, rain 29, the storm 19, the
+  surge 16, a supply drop 13, the knocking 12, its Hunter 6; with lamps the blackout 31, the lamps one by one 25,
+  the power failure 17.
+- No surge began in a break, and 1 Infected was up at the end of the break after one, as after any other wave.
+- Nothing was left behind when a round ended.
+
+The numbers move by ten in a hundred either way from one set of rounds to the next. Losing early means fewer:
+the first event comes in wave 2 to 4.
 
 ## What it refuses
 
@@ -244,6 +374,7 @@ term in it can have changed since the last one:
 - its own cooldown has expired
 - a non-repeatable event has not already run this round
 - the module says this map supports it
+- a fright: nobody is down, no boss has only just come, and the last fright is a minute ago
 - **and it is not a second heavy event in a row** — two 0.8-intensity events back
   to back is a difficulty spike no configuration asked for
 
@@ -269,18 +400,20 @@ Which means a `conflicts` entry can never be a genuine overlap — so it means
 straight after is one storm that appeared to restart; a blackout chased by a
 power failure is the lights going out twice with an explanation in between. Both
 are what somebody writing `ConflictsWith` wanted to prevent. Costs almost
-nothing: 2.49 events per round with the rule, 2.48 without.
+nothing: by the timing of alpha71 it was 2.49 events per round with the rule, 2.48 without.
 
 ## What it reuses rather than rebuilds
 
 | Event | Runs on |
 |---|---|
 | Rain / fog / storm | `AtmosphereService:setWeather` — a mood, like the boss mood |
-| Zombie surge | `DirectorService:triggerPanicEvent` — the existing horde |
+| Zombie surge | `DirectorService:hush`, then `triggerPanicEvent` with a lead: the existing horde |
+| The one that does not turn | an ordinary Common held as a nest's are (`InfectedService:setDormant`), then `triggerPanicEvent` |
+| Something is knocking | `DirectorService:sendFrom`, out of the very place |
 | Supply drop | `ItemPlacer:spawnPickup` — the existing pickups, and the map's own medkit model. The crate among them (`Assets/SupplyCrateModel`) is only a look |
 | Broadcast, drop callout | `RoundService:announce` — the existing subtitle voice |
 | Bonus | `StatsService`'s own `kills` and `headshots` to count, its `bonus` to pay — the round's XP |
-| Every announcement but the bonus's | the banner, plus `AudioConfig.Event.Siren` |
+| Every announcement but the bonus's and the surge's | the banner, plus `AudioConfig.Event.Siren` |
 
 **No weather event writes to Lighting.** `AtmosphereService` already recomputes
 the whole look every tick from the round clock plus whatever moods are active, so
@@ -327,6 +460,8 @@ numbers as everybody else.
 | `Event.Siren` | `121756878891042` | real |
 | `Event.Thunder` | *(stand-in)* | the failure sting, low-pitched — passes for distant thunder |
 | `Event.Radio` | *(stand-in)* | the objective blip — passes for a transmission opening |
+| `Event.CarHorn` | *(stand-in)* | the siren, an octave up and cut to a beep; one row to change |
+| `Event.LampOut` | *(stand-in)* | the panel's switch, pitched low |
 | `Event.RainLoop` | *(silent)* | **no id yet** — there is no rain sample in this project, and a wrong loop running for two minutes is worse than none |
 
 The three non-siren rows are one id each away from being real, and the rain loop
@@ -355,7 +490,9 @@ workspace:SetAttribute("FL_DebugEvent", "Blackout")
 ```
 
 Any event id works: `Blackout`, `PowerFailure`, `SupplyDrop`, `HeavyRain`,
-`DenseFog`, `Thunderstorm`, `ZombieSurge`, `EmergencyBroadcast`, `BonusObjective`. You
+`DenseFog`, `Thunderstorm`, `ZombieSurge`, `EmergencyBroadcast`, `BonusObjective`,
+`LightsWalk`, `CarAlarm`, `Caller` (the one that does not turn), `Knocking`. `EmergencyBroadcast:sees` is
+the voice that can see you, and not one of the radio's. One that waits for its moment does not wait here. You
 can also type it into Workspace's Attributes in the Properties panel while viewing the
 server.
 
@@ -380,7 +517,8 @@ Outside Studio nothing listens to `FL_DebugEvent`, and in Studio a value left on
 Workspace from Edit mode is cleared when the Play session starts.
 
 From server code, `RandomEventDirector:forceEvent(id)` starts one ignoring every
-eligibility rule, the map check included (it returns whether the event started).
+eligibility rule, the map check included (it returns whether the event started; one that waits
+for its moment still waits for it).
 `Registry` is not a global in the command bar, so use the attribute there.
 
 ## Studio test switches
@@ -403,6 +541,8 @@ the things this game builds in code, from the pickups to the Tank's rock, so wha
 each looks like can be judged in the real engine without playing to it. **Special** puts
 the next of the ten special infected 24 studs in front of you, the bosses too, so the way
 each one moves can be watched (`Special:Hunter` for that one).
+**Intro** plays the film a Campaign round opens with, on every screen in the server,
+whatever is going on (a round goes on under it).
 `Round/TestSwitches.lua` owns all of it (the lineups themselves are
 `Round/PoseLineup.lua` and `Round/ModelLineup.lua`).
 
@@ -420,17 +560,26 @@ workspace:SetAttribute("FL_DebugTest", "Special")
 workspace:SetAttribute("FL_DebugTest", "Special:Hunter")
 workspace:SetAttribute("FL_DebugTest", "Tank")
 workspace:SetAttribute("FL_DebugTest", "LastLight")
+workspace:SetAttribute("FL_DebugTest", "Dark")
 workspace:SetAttribute("FL_DebugTest", "Restock")
 workspace:SetAttribute("FL_DebugTest", "God:on")
 workspace:SetAttribute("FL_DebugTest", "Calm:on")
 workspace:SetAttribute("FL_DebugTest", "EndRound")
 workspace:SetAttribute("FL_DebugTest", "EndRound:wipe")
+workspace:SetAttribute("FL_DebugTest", "Voice:Pinned")
 workspace:SetAttribute("FL_DebugTest", "Poses")
 workspace:SetAttribute("FL_DebugTest", "Poses:off")
 workspace:SetAttribute("FL_DebugTest", "Models")
 workspace:SetAttribute("FL_DebugTest", "Models:puzzle")
 workspace:SetAttribute("FL_DebugTest", "Models:off")
+workspace:SetAttribute("FL_DebugTest", "Tour")
+workspace:SetAttribute("FL_DebugTest", "Tour:paid")
+workspace:SetAttribute("FL_DebugTest", "Intro")
 ```
+
+`Tour` shows everybody in the server WALLY SHOWS YOU AROUND from its first card, and `Tour:paid` the
+card that comes after a first finished round; for somebody in a round, once they are back in the
+menu. Neither writes down that it was seen, and neither pays anything.
 
 `Poses` puts up the whole lineup (5 rows of stand-ins, one column per pose) in
 front of the first player with a body; `Poses:<column>` (for example
@@ -480,10 +629,15 @@ the Play session starts.
 | `Book:SAVAGE` | that one, by id or display name in any case (`Book:ember`, `Book:Frostbite`). It does not move the `Book` order |
 | `Tank` | a Tank through `DirectorService:releaseBoss`, the call a boss wave makes: placed out of every survivor's sight, with the TANK card, the boss bar and the boss music, then it hunts the team and throws rocks as a wave's Tank does. The wave's own `TANK!` subtitle does not come with it, because RoundService says that at the top of the wave, not at the release. If it dies it drops a book the usual way, at most one a wave (`EnchantConfig.Drop.OnePerWave`) |
 | `LastLight` | Last Light now, on its own 40-second clock: the red flare over the pad the real pick chooses, the EVAC arrow, `FL_InLight` on every survivor, the horde lured at 15 s and the searchlight at 10 s. At its zero the Output says who would have been EXTRACTED and who would have HELD THE LINE, and everything goes back |
+| `Dark` | wave 13's lights now, whatever the wave: the lamps one by one toward you, or the sky's light failing on a map with no lamps near |
 | `Restock` | the item restock a breather does, now (`LevelService:restockItems`, without the wave's item roll, as the Airdrop does it). Items appear on the free pads near the team, and the Output has one line per item section: how many pads it has (and how many are claimed for the round, holding stock or free), what it placed, and why it placed no more. See *Restock* below |
 | `God` | switches God mode on or off; `God:on` and `God:off` set it outright. While it is on, no survivor takes damage, goes down or dies from anything the game does, and anybody already down stops bleeding out. See *God and Calm* below |
+| `Wall` | the wave's next wall now, in Classic or Campaign while a wave is on: the howl from its side, the pulse, and 3.5 s later the drums and the horde, from that side. `Wall:fake` is the false alarm: the howl, then nothing for 14 to 20 s, then the wall. Not with Calm on, which keeps the horde away |
+| `Crying` | the Witch, put down now as the break before her wave does it: 90 studs off or more, out of everybody's line, and only her crying says so. The Output says how far off and where. It works with Calm on. (`Special:Witch` puts one 24 studs in front of you, which wakes her in 2.5 s) |
+| `Nest` | a sleeper nest now, by the Director's own rules, from wave 4 on. The `[Sleepers]` line says how far off; go and listen for the breathing |
 | `Calm` | switches Calm mode on or off; `Calm:on` and `Calm:off` set it outright. Turning it on removes every infected that is up except the bosses, and while it is on nothing but a boss spawns. See *God and Calm* below |
 | `EndRound` | ends the round now as a win (`EndRound:win` is the same), or `EndRound:wipe` as a team wipe, in any mode, through `RoundService:endRound`, the call a real ending makes. The results poster comes up and everything after it follows as it would after that ending, rewards and all (saved, with Studio API access on). See *Ending a round* below |
+| `Voice:Pinned` | one line a survivor says by himself, now and past all of its waits, by the player who joined last, so with two players the first sees the chip. The moments are the keys of `CalloutConfig.Auto`: Pinned, Fading, LastLife, Thanks, Gift, Special, Listen, Coming, Medkit, Hurt, Alone, Dry, Swarm, Reload |
 
 What each one prints when it works:
 
@@ -628,6 +782,10 @@ the value the HUD box draws from. From the command bar:
 ```lua
 print(game.Players:GetPlayers()[1]:GetAttribute("FL_InLight"))
 ```
+
+On a map with no `Events/SupplyDrops` the run is on open ground the game found, by the same search
+the final wave makes (above), and the line says how far it is on foot. With no way to any it is
+refused, and says that a real final wave from there would have no Last Light either.
 
 When no pad is a fair run from the team (80-320 studs, or within 40 studs of
 that band), a real final wave would put up no flare at all. LastLight still runs,
@@ -810,7 +968,8 @@ Every refusal is `[TestSwitches] FL_DebugTest "<value>" refused: <why>`:
 | Why | What it means |
 |---|---|
 | `no round is in progress with a survivor up; start one and wait for wave 1` | `Book`, `Tank` or `LastLight`. Prep is refused too: wave 1 starting clears every book and resets the Director |
-| `not a test switch; the values are Book, Book:<EMBER, FROSTBITE, LEECH, SAVAGE>, Tank, LastLight, Restock, God (God:on, God:off), Calm (Calm:on, Calm:off), EndRound (EndRound:win, EndRound:wipe), Poses (Poses:off, Poses:cycle, Poses:<column>, Poses:down:<name>, Poses:hang:<name>, Poses:pin:<Kind>:<name>, Poses:up:<name>) and Models (Models:<group>, Models:off)` | a typo |
+| `not a test switch; the values are Book, Book:<EMBER, FROSTBITE, LEECH, SAVAGE>, Special, Tank, LastLight, Dark, Restock, God (God:on, God:off), Calm (Calm:on, Calm:off), Wall (Wall:fake), Crying, Nest, EndRound (EndRound:win, EndRound:wipe), Poses (Poses:off, Poses:cycle, Poses:<column>, Poses:down:<name>, Poses:hang:<name>, Poses:pin:<Kind>:<name>, Poses:up:<name>), Models (Models:<group>, Models:off), Tour (Tour:paid), Intro and Voice:<moment>` | a typo |
+| `no wave with a wall is on: it takes Classic or Campaign, and a wave that has begun` | `Wall` in prep, in a breather, or in another mode |
 | `no round is running; start one (prep counts) so the map and the team are where a restock would find them` | `Restock` in the lobby or on the scoreboard |
 | `this map has no FL_ItemSpawn pads, so there is nothing to restock ...` | `Restock`: the map has no pads (run TagMap on it) and the game found nowhere near the spawn to lay its own; the map's item folders still refill by themselves |
 | `LevelService:restockItems threw: <error>` | `Restock`: the restock raised an error; the text after `threw:` says where |

@@ -1,0 +1,18 @@
+{
+  "LR_Cabinet": {"center": [5.22, 1.2149, -10.0446], "size": [2.32, 2.4222, 1.8091], "triangles": 1542, "file": "TABLE2"},
+  "LR_Cans": {"center": [-0.7046, 1.8411, -1.4136], "size": [4.769, 0.6983, 2.2925], "triangles": 1302, "file": "TABLE1"},
+  "LR_CoffeeTable": {"center": [0.0, 0.9829, -1.6], "size": [6.2, 1.9423, 2.7], "triangles": 2382, "file": "TABLE2"},
+  "LR_Controller": {"center": [-2.046, 0.8927, -5.1707], "size": [1.8475, 1.7463, 7.0843], "triangles": 1980, "file": "TABLE1"},
+  "LR_Kernel": {"center": [-0.0015, 0.0086, -0.0057], "size": [0.1459, 0.1483, 0.1572], "triangles": 84, "file": "TABLE1", "frame": "own", "rest": [1.95, 1.572, -0.75, 0]},
+  "LR_Magazine": {"center": [-2.17, 1.5801, -0.9589], "size": [0.9647, 0.1576, 1.1417], "triangles": 612, "file": "TABLE1"},
+  "LR_PizzaBox": {"center": [-0.6257, 0.976, -2.5576], "size": [2.6691, 1.7829, 4.2324], "triangles": 2946, "file": "TABLE1"},
+  "LR_Popcorn": {"center": [0.0005, 0.5927, 0.0041], "size": [1.0292, 0.3255, 1.0523], "triangles": 2310, "file": "TABLE1", "frame": "own", "open": "below", "rest": [2.15, 1.5, -2.15, 0]},
+  "LR_PopcornBowl": {"center": [0.0, 0.253, 0.0], "size": [1.1298, 0.506, 1.136], "triangles": 1080, "file": "TABLE1", "frame": "own", "grip": [0, 0.1, 0], "rest": [2.15, 1.5, -2.15, 0]},
+  "LR_Remote": {"center": [0.0, 0.019, -0.006], "size": [0.34, 0.142, 0.992], "triangles": 1728, "file": "TABLE1", "frame": "own", "grip": [0, 0, 0.18], "rest": [0.95, 1.553, -0.75, 20.05352282957881]},
+  "LR_Torch": {"center": [0.0, 0.0, -0.0397], "size": [0.504, 0.504, 1.4067], "triangles": 1940, "file": "TABLE1", "frame": "own", "grip": [0, 0, 0.1], "rest": [6.6, 0.3, 1.6, 51.56620156177409, -4.8]},
+  "LR_Tv": {"center": [0.0, 4.0475, -10.1375], "size": [7.6, 4.7549, 1.135], "triangles": 522, "file": "TABLE2"},
+  "LR_TvBench": {"center": [-0.79, 1.1897, -9.8181], "size": [9.58, 2.3658, 2.2638], "triangles": 3538, "file": "TABLE2"},
+  "LR_Wally": {"center": [5.166, 2.6262, -10.1665], "size": [2.278, 3.0124, 1.8883], "triangles": 5529, "file": "TABLE1"},
+  "LR_WallyBelly": {"center": [4.9555, 3.0074, -9.6908], "size": [0.7881, 0.8033, 0.6265], "triangles": 432, "file": "TABLE1"},
+  "LR_WallyShine": {"center": [4.9454, 3.8923, -9.5038], "size": [0.4222, 0.0532, 0.0705], "triangles": 20, "file": "TABLE1"}
+}

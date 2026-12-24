@@ -72,6 +72,8 @@ local trove = Trove.new()
      start(), and until it has, these are its defaults. ]]
 local level = { master = MASTER_DEFAULT, effects = 1, ambience = 1 }
 local menuOpen = false
+-- The film before a Campaign round is on (Effects/IntroController): the round is not to be heard under it.
+local filmOn = false
 --[[ Whether the round's music is turned down as well. It goes with the rest while the
      round runs, and how the round ends is then heard the way the round was: faintly
      by somebody who had left it, and in full by somebody who was in it, for whom the
@@ -113,10 +115,10 @@ local function apply()
 	end
 
 	local own = level.master * TRIM
-	turn(GROUPS.Music, own * (if musicQuiet then BEHIND_MENU else 1))
+	turn(GROUPS.Music, own * (if filmOn then 0 elseif musicQuiet then BEHIND_MENU else 1))
 	turn(GROUPS.Ambience, own * level.ambience)
 
-	local world = level.master / MASTER_DEFAULT * (if behind then BEHIND_MENU else 1)
+	local world = level.master / MASTER_DEFAULT * (if filmOn then 0 elseif behind then BEHIND_MENU else 1)
 	turn(GROUPS.World, world * level.effects)
 	turn(GROUPS.WorldAmbience, world * level.ambience)
 end
@@ -150,6 +152,13 @@ end
      changes. BEHIND THE MENU above is what it is for. ]]
 function Buses:setMenuOpen(open: boolean)
 	menuOpen = open == true
+	apply()
+end
+
+--[[ Whether THE LAST QUIET NIGHT has this screen: a living room four thousand studs up, with
+     sounds of its own in the two groups that are left. ]]
+function Buses:setFilm(on: boolean)
+	filmOn = on == true
 	apply()
 end
 

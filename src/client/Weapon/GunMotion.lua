@@ -11,6 +11,7 @@
 	  Shells      one shell after the other: the pump guns, and one that needs no pumping
 	  Pair        two pistols, one in each hand
 	  Staged      all that are loaded like no other, each as it is written down in Plays
+	  TubeLoad    a launcher that is its owner's own model, made ready for that: what it is loaded with
 	  Held        how large one with a stock is drawn, and how near
 	  Lights      the glowing vials that say what is left
 	  Charm       what hangs from it
@@ -33,6 +34,7 @@ local BreakOpen = require(Guns.BreakOpen)
 local Charm = require(Guns.Charm)
 local Held = require(Guns.Held)
 local Lights = require(Guns.Lights)
+local TubeLoad = require(Guns.TubeLoad)
 local Magazine = require(Guns.Magazine)
 local Pair = require(Guns.Pair)
 local Staged = require(Guns.Staged)
@@ -65,9 +67,12 @@ end
 
 --[[ Looks a finished viewmodel over, its arms included. Its pivot is the gun's own frame by now,
      barrel -Z and top +Y. `magazine` is what a full one holds, `one` whether it is held in one
-     hand: then its left arm was built where palmOf says. ]]
-function GunMotion.fit(built: Model, magazine: number, one: boolean)
+     hand: then its left arm was built where palmOf says. `launcher` is which one it is, of those. ]]
+function GunMotion.fit(built: Model, magazine: number, one: boolean, launcher: string?)
 	GunMotion.clear()
+	if launcher then
+		TubeLoad.ready(built, launcher)
+	end
 	full = math.max(magazine, 1)
 	Lights.fit(built)
 	if Pair.fit(built) then

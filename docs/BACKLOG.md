@@ -749,8 +749,11 @@ generated is not evidence.** Mark it, or do not read it back.
 > **Ambush: built 2026-11-29 as Sleepers** (`Director/SleeperService.lua`,
 > `DirectorConfig.Sleepers`), from the brief below: nests of 6-10 at full
 > strength, waking inside 46 studs, giving up after 75 seconds, and woken all at
-> once when the power comes back after a Blackout or Power Failure. The
-> fake-out half is still unbuilt.
+> once when the power comes back after a Blackout or Power Failure.
+>
+> **Fake-out: built 2026-12-24** (`Director/WaveShape.lua`,
+> `DirectorConfig.WaveShape.Fake`): from wave 6, at most twice a round and never two
+> waves running, the howl goes up and nothing follows for 14 to 20 seconds.
 
 Configured, tuned per temperament, and unreachable: `DirectorConfig.Ambush`
 (seven fields), `DirectorConfig.Fakeout` (four), an `ambushChance` and a

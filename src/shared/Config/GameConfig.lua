@@ -26,7 +26,7 @@ local GameConfig = {}
 	none. If it is stale, the log says so honestly: the code in Studio is at least
 	as new as this date, and no newer than the push that set it.
 ]]
-GameConfig.BuildStamp = "2026-12-24-alpha71"
+GameConfig.BuildStamp = "2026-12-24-alpha72"
 
 --[[
 	What the game calls itself, on screen.
@@ -299,7 +299,49 @@ GameConfig.Survivor = table.freeze({
 	     thirty, short enough that a second incident later still says something. ]]
 	FriendlyFireWarnCooldown = 4,
 	ReviveTime = 5.0,
-	ReviveHealth = 30, -- what you stand up with: temp health, but for one point that is yours
+	--[[ What you stand up with, and how much of it is yours to keep. The rest is on loan and
+	     drains. More than somebody who died comes back with (GameModeConfig's RespawnHealth),
+	     so that getting a friend up is always better for them than leaving them there. ]]
+	ReviveHealth = 40,
+	ReviveOwnHealth = 10,
+	--[[ And what whoever got them up is lent for it, for a while. Off the floor only: a pull
+	     up from a ledge takes a second and costs nobody anything. ]]
+	RescuerHealth = 15,
+
+	--[[
+		A REVIVE YOU CAN FIGHT FOR. A Common's claw, on either of the two, makes the bar stand
+		still for ReviveHeldUp seconds and takes nothing off it. A special, a boss, or going
+		down yourself empties it. Letting go to shoot something keeps what there was for
+		ReviveKept seconds, for whoever takes hold next.
+
+		It was five whole seconds without a scratch, with the clock back at nothing after every
+		one, and in a horde nobody ever got that: 38 of 43 holds came to nothing.
+	]]
+	ReviveHeldUp = 0.5,
+	ReviveKept = 4,
+	--[[ What a Common's claw is worth on somebody on the floor. A crowd round a friend had them
+	     dead in under five seconds, and getting them up takes five. ]]
+	IncapClawScale = 0.35,
+	--[[ With less than this share of their time left, somebody down or hanging cries out, once
+	     each time they go down (SurvivorService.fading). ]]
+	IncapCryAt = 0.2,
+
+	--[[
+		ALONE AND HELD. With nobody else on their feet, somebody an infected has hold of can
+		tear themselves free: this many taps on SHOVE inside so many seconds. It costs health,
+		never the last of it, and cannot be done again for a while. Never while a friend is up,
+		or a pin would be nobody's business but your own.
+	]]
+	TearFreeTaps = 6,
+	TearFreeWithin = 4,
+	TearFreeCost = 25,
+	TearFreeAgain = 90,
+	TearFreeStagger = 1.5,
+
+	--[[ A friend is offered your medkit below this much health of their own, or with a fall
+	     against them that it would wipe. Not for a scratch. ]]
+	HealAllyBelow = 70,
+
 	MaxIncapsBeforeDeath = 2, -- the third down kills you
 
 	--[[
@@ -389,12 +431,26 @@ GameConfig.Flashlight = table.freeze({
 	     never a body. ]]
 	Near = table.freeze({ Least = 0.4, From = 5, Full = 24, Ease = 0.35 }),
 
-	--[[ Where the view light sits relative to the eye: slightly right, slightly
-	     down, slightly forward. Off-axis on purpose — a beam projected exactly
-	     from the eye lights nothing you can perceive as lit, because every
-	     surface it reaches is one you are looking at head-on with no shading
-	     gradient at all. Moving it a hand's width sideways puts shape back. ]]
-	ViewOffset = CFrame.new(0.45, -0.35, -0.5),
+	--[[ And it is turned down on what is pale, near or far. Bare white is as bright as it can get
+	     long before it has all of this beam, so a white wall had no shape at 35 studs. `From` is how bright
+	     a color has to be before anything happens, `To` is white, and `Takes` is the share of the
+	     beam that goes there. A gray, yellow or dark hall gets all of it, as before. ]]
+	Pale = table.freeze({ From = 0.62, To = 0.95, Takes = 0.45 }),
+
+	--[[ Where the view light starts, from the eye: out in front of the hands, and a little up and
+	     to the left. Off to a side on purpose: a beam projected exactly from the eye lights nothing
+	     you can perceive as lit, because every surface it reaches is one you are looking at head-on
+	     with no shading gradient at all.
+
+	     AHEAD OF THE HANDS, because it was half a stud beside them. A white sleeve was one glowing
+	     shape without an edge, and the brightest thing in the picture. From here both hands and the
+	     gun are behind the light or beside its cone. `Clear` is how far it stays off whatever is
+	     nearer than that. ]]
+	ViewOffset = Vector3.new(-0.3, 0.45, -2.2),
+	Clear = 0.7,
+	--[[ What the hands and the gun get instead: a weak light of their own from over the left shoulder,
+	     which ends before it reaches anything else. ]]
+	Hands = table.freeze({ Offset = Vector3.new(-0.7, 0.9, 0.5), Brightness = 0.6, Range = 5 }),
 })
 
 --[[ The shove. L4D's most underrated verb: costs nothing, buys you a second. ]]

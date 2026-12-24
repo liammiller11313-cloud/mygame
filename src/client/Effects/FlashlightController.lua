@@ -19,12 +19,21 @@
 	and it survives the camera being replaced only if we re-parent — which is why
 	the camera is re-checked every frame rather than cached.
 
-	── OFF-AXIS ─────────────────────────────────────────────────────────────────
-	GameConfig.Flashlight.ViewOffset moves the beam a hand's width right and down
-	of the eye. That is not decoration: a beam projected from exactly the eye
+	── OFF-AXIS, AND AHEAD OF THE HANDS ────────────────────────────────────────
+	GameConfig.Flashlight.ViewOffset moves the beam a hand's width up and to the
+	left of the eye. That is not decoration: a beam projected from exactly the eye
 	lights nothing the player can perceive as lit, because every surface it
 	reaches is one they are looking at head-on, with no shading gradient anywhere
 	in frame. Moving it off-axis puts the shape back.
+
+	And it starts two studs out. It used to start right beside the player's own arm
+	and lit that harder than anything in the room: a white sleeve was one glowing
+	shape. The hands and the gun have a weak light of their own instead, which
+	reaches nothing else.
+
+	Two studs out is inside whatever is nearer than that, and a light inside a wall
+	or a zombie leaves the side one sees dark. So every frame it stops short of what
+	is there, bodies too, at once, and moves out again smoothly.
 
 	── WHEN IT IS OFF ───────────────────────────────────────────────────────────
 	Dead and spectating. A free camera flying over the map trailing a spotlight
@@ -45,7 +54,11 @@
 	So it is turned down by what stands before it (GameConfig.Flashlight.Near),
 	smoothly, and is all there again a room's length away.
 
-	Walls and things only. A body never does it, for the same reason a downed
+	The same goes for whatever is pale, however far it is (GameConfig.Flashlight.Pale): white with
+	nothing painted on it has no brighter to get. Only by a color that is known. What a picture on a
+	mesh looks like cannot be asked, so that gets the whole beam.
+
+	Walls and things only. A body never does either, for the same reason a downed
 	survivor keeps the light: with a zombie in your face the dark round it is the
 	last thing that should get darker.
 ]]
@@ -92,7 +105,7 @@ local light: SpotLight? = nil
 local enabled = true
 local cinematic = false
 
-local NEAR = TORCH.Near
+local NEAR, PALE, HANDS = TORCH.Near, TORCH.Pale, TORCH.Hands
 -- Where it looks for something close: how far to the side of the middle, and what that counts for.
 local LOOKS = table.freeze({
 	table.freeze({ aside = 0, counts = 0.5 }),
@@ -106,6 +119,13 @@ local rays = RaycastUtil.excluding({})
 local lookAt, whoAt = 0, 0
 -- How much of the beam there should be, and how much there is.
 local wanted, given = 1, 1
+-- The hands' own light, and how far out along its way the beam starts just now.
+local fill: PointLight? = nil
+local OUT = TORCH.ViewOffset.Magnitude
+local out = OUT
+-- How quickly it goes out there again, in studs a second.
+local OUTWARD = 6
+local ahead = RaycastUtil.excluding({})
 
 local function build()
 	local part = Instance.new("Part")
@@ -132,8 +152,21 @@ local function build()
 	spot.Shadows = false
 	spot.Parent = part
 
+	-- In an attachment, because it is not where the beam is.
+	local over = Instance.new("Attachment")
+	over.Name = "OverShoulder"
+	over.Parent = part
+	local soft = Instance.new("PointLight")
+	soft.Name = "Hands"
+	soft.Brightness = HANDS.Brightness
+	soft.Range = HANDS.Range
+	soft.Color = TORCH.Color
+	soft.Shadows = false
+	soft.Parent = over
+
 	host = part
 	light = spot
+	fill = soft
 	trove:add(part)
 end
 
@@ -156,6 +189,35 @@ local function lookPast(camera: Camera)
 		end
 	end
 	rays.FilterDescendantsInstances = list
+	local own = player.Character
+	ahead.FilterDescendantsInstances = if own then { camera, own } else { camera }
+end
+
+--[[ How much of the beam `part` leaves, by its color: all of it for anything dark or painted, and for a
+     mesh with a picture on it, whose color says nothing. ]]
+local function leftBy(part: Instance): number
+	if not part:IsA("BasePart") or part:IsA("Terrain") then
+		return 1
+	elseif
+		part:IsA("MeshPart") and (part.TextureID ~= "" or part:FindFirstChildOfClass("SurfaceAppearance"))
+	then
+		return 1
+	elseif part:FindFirstChildWhichIsA("DataModelMesh") or part:FindFirstChildOfClass("Texture") then
+		return 1
+	end
+	local color = part.Color
+	local bright = 0.299 * color.R + 0.587 * color.G + 0.114 * color.B
+	return 1 - PALE.Takes * math.clamp((bright - PALE.From) / (PALE.To - PALE.From), 0, 1)
+end
+
+--[[ How far out the beam can start: short of the first thing on the way there. A body counts as well, and
+     the player's own does not. ]]
+local function reachOut(eye: CFrame, dt: number): number
+	local way = eye:VectorToWorldSpace(TORCH.ViewOffset).Unit
+	local far = RaycastUtil.solidAhead(eye.Position, way, OUT + TORCH.Clear, ahead)
+	local room = if far then math.max(far - TORCH.Clear, 0) else OUT
+	out = if room < out then room else math.min(out + OUTWARD * dt, room)
+	return out
 end
 
 local function dim(camera: Camera, dt: number): number
@@ -170,11 +232,12 @@ local function dim(camera: Camera, dt: number): number
 		local share = 0
 		for _, look in LOOKS do
 			local way = (eye.LookVector + eye.RightVector * look.aside).Unit
-			-- Up to where the beam is all there anyway.
-			local far = RaycastUtil.solidAhead(eye.Position, way, NEAR.Full, rays) or NEAR.Full
-			share += look.counts * math.clamp((far - NEAR.From) / (NEAR.Full - NEAR.From), 0, 1)
+			local far, hit = RaycastUtil.solidAhead(eye.Position, way, TORCH.Range, rays)
+			local near = math.clamp(((far or NEAR.Full) - NEAR.From) / (NEAR.Full - NEAR.From), 0, 1)
+			local left = if hit then leftBy(hit.Instance) else 1
+			share += look.counts * (NEAR.Least + (1 - NEAR.Least) * near) * left
 		end
-		wanted = NEAR.Least + (1 - NEAR.Least) * share
+		wanted = share
 	end
 	given += (wanted - given) * (1 - math.exp(-dt / NEAR.Ease))
 	return given
@@ -204,8 +267,14 @@ local function update(dt: number)
 		part.Parent = camera
 	end
 	spot.Enabled = true
-	part.CFrame = camera.CFrame * TORCH.ViewOffset
 	local bright = TORCH.Brightness * dim(camera, dt)
+	local eye = camera.CFrame
+	local start = TORCH.ViewOffset.Unit * reachOut(eye, dt)
+	part.CFrame = eye * CFrame.new(start)
+	local soft = fill
+	if soft then
+		(soft.Parent :: Attachment).CFrame = CFrame.new(HANDS.Offset - start)
+	end
 	if math.abs(spot.Brightness - bright) > 0.01 then
 		spot.Brightness = bright
 	end

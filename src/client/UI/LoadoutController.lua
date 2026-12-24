@@ -1107,8 +1107,13 @@ local function nothingToPick(): boolean
 	return true
 end
 
--- As a round starts. What waits for the picker to be gone hears that it is, either way.
+--[[ As a round starts. What waits for the picker to be gone hears that it is, either way. Not under
+     the film before a Campaign round: this asks again as that ends (see start). ]]
 local function offerPicker()
+	local film = Registry.find("IntroController")
+	if film and film:holds() then
+		return
+	end
 	if nothingToPick() then
 		task.defer(function()
 			LoadoutController.pickerClosed:fire()
@@ -1921,6 +1926,18 @@ function LoadoutController:start()
 			offerPicker()
 		end
 	end)
+
+	local film = Registry.find("IntroController")
+	if film then
+		trove:add(film.ended:connect(function()
+			local starting = Attributes.get(Workspace, Attributes.Game.RoundState, ROUND.Lobby)
+				== ROUND.Starting
+			-- It ends as well for somebody who walks out of the round, and has the menu in front of them.
+			if starting and player:GetAttribute(Attributes.Player.LeftMatch) ~= true then
+				offerPicker()
+			end
+		end))
+	end
 
 	--[[ And for a client that finished booting DURING the start window, which is
 	     every client on a fresh server: the state change above already fired, into

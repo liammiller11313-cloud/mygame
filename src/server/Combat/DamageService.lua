@@ -46,6 +46,7 @@ local Enums = require(Shared.Enums)
 local EveryManConfig = require(Shared.Config.EveryManConfig)
 local GameConfig = require(Shared.Config.GameConfig)
 local GoreConfig = require(Shared.Config.GoreConfig)
+local HitFeelConfig = require(Shared.Config.HitFeelConfig)
 local InfectedConfig = require(Shared.Config.InfectedConfig)
 local RaycastUtil = require(Shared.Util.RaycastUtil)
 local Registry = require(Shared.Util.Registry)
@@ -461,6 +462,9 @@ type Shot = {
 	order: { Model },
 	settled: boolean,
 	armed: boolean,
+	--[[ The bodies its pellets have hit and not killed, from near enough to be knocked back:
+	     how many each has had, and the first one's way and distance. Nil until there is one. ]]
+	left: { [Model]: { pellets: number, direction: Vector3, distance: number } }?,
 }
 
 --[[ `value` as a tally, if it is a usable one: what a DamageContext's `shot`
@@ -524,7 +528,23 @@ local function rollGore(
 	end
 end
 
---[[ Rolls every kill a blast made, in the order it made them, once. ]]
+-- One more pellet of this blast has gone into `target` and left it alive.
+local function countLeft(shot: Shot, target: Model, ctx: DamageContext)
+	if ctx.distance > HitFeelConfig.Blast.Within then
+		return
+	end
+	local left = shot.left or {}
+	shot.left = left
+	local entry = left[target]
+	if entry then
+		entry.pellets += 1
+	else
+		left[target] = { pellets = 1, direction = ctx.direction, distance = ctx.distance }
+	end
+end
+
+--[[ Rolls every kill a blast made, in the order it made them, once, and knocks back whoever it
+     left standing. ]]
 local function settle(shot: Shot)
 	if shot.settled then
 		return
@@ -541,6 +561,14 @@ local function settle(shot: Shot)
 				kill.enchant,
 				kill.result.overkill + kill.extra
 			)
+		end
+	end
+	local infected = if shot.left then Registry.find("InfectedService") else nil
+	if shot.left and infected and typeof(infected.knockBack) == "function" then
+		for target, entry in shot.left do
+			if not shot.kills[target] then
+				pcall(infected.knockBack, infected, target, entry.direction, entry.distance, entry.pellets)
+			end
 		end
 	end
 end
@@ -869,6 +897,19 @@ function DamageService:applyDamage(target: Model, baseDamage: number, ctx: Damag
 		end
 	end
 
+	--[[ A round that left it alive breaks its step (HitFeelConfig). Bullets and pellets only:
+	     fire comes four times a second, and a blade and a blast have a push of their own. ]]
+	local isRound = ctx.damageType == Enums.DamageType.Bullet or ctx.damageType == Enums.DamageType.Pellet
+	if isRound and not isSurvivor and result.dealt > 0 and not result.killed then
+		local infected = Registry.find("InfectedService")
+		if infected and typeof(infected.flinch) == "function" then
+			pcall(infected.flinch, infected, target, region)
+		end
+		if shot and not shot.settled then
+			countLeft(shot, target, ctx)
+		end
+	end
+
 	--[[
 		── INCENDIARY ROUNDS ────────────────────────────────────────────────────
 		The team bought fire, so a survivor's bullet lights what it hits.
@@ -904,7 +945,7 @@ function DamageService:applyDamage(target: Model, baseDamage: number, ctx: Damag
 		not isSurvivor
 		and result.dealt > 0
 		and not result.killed
-		and (ctx.damageType == Enums.DamageType.Bullet or ctx.damageType == Enums.DamageType.Pellet)
+		and isRound
 		and ctx.attacker ~= nil
 		and (weaponIgnites or RequisitionConfig.isActive(Workspace, "Incendiary"))
 		and not (RequisitionConfig.IncendiarySkipsBosses and infectedDefinition and infectedDefinition.isBoss)
@@ -1010,6 +1051,8 @@ function DamageService:applyDamage(target: Model, baseDamage: number, ctx: Damag
 
 	-- ── 8. feedback ──────────────────────────────────────────────────────────
 	local isHeadshot = region == Enums.HitRegion.Head
+	-- A gun's round says which trigger pull it came from; nothing else has one.
+	local seed = (ctx :: any).seed
 
 	local attacker = ctx.attacker
 	if attacker and attacker.Parent then
@@ -1035,6 +1078,8 @@ function DamageService:applyDamage(target: Model, baseDamage: number, ctx: Damag
 			-- Who it was, on every hit on another player. Only EVERY MAN FOR THEMSELVES has them.
 			rival = if player and player ~= attacker then player.DisplayName else nil,
 			position = ctx.hitPosition,
+			-- Which shot of theirs, so that a hit their screen drew nothing for is heard from this.
+			shot = seed,
 			--[[ What did it, so the client can give a melee connect its own weight.
 			     A bullet's feedback is the recoil and the report; a swing has
 			     nothing that distinguishes hitting from missing. ]]
@@ -1099,7 +1144,8 @@ function DamageService:applyDamage(target: Model, baseDamage: number, ctx: Damag
 	local audio = Registry.find("AudioService")
 	if audio then
 		local key = if isHeadshot then "Bone" else "Flesh"
-		audio:playAt(AudioConfig.Impact[key], ctx.hitPosition)
+		-- A gun's own shooter heard it as they fired (Effects/HitFeel), or hears it with HitConfirmed.
+		audio:playAt(AudioConfig.Impact[key], ctx.hitPosition, nil, if seed then attacker else nil)
 	end
 
 	-- ── the Director's read on how the fight is going ────────────────────────

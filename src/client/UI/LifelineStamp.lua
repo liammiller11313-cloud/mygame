@@ -10,7 +10,9 @@
 	  YOU SAVED SOMEBODY  at Lifeline.StampY (0.63), exactly where the REVIVE
 	                      hold bar you were watching has just emptied
 	                      (PromptController draws it there). The line under
-	                      SAVED is their name, in their colour.
+	                      SAVED is their name, in their colour, and under that
+	                      what it was worth: +40 XP, +$25. It is the server's
+	                      figure, already paid, and there is no line for nothing.
 	  SOMEBODY SAVED YOU  at Lifeline.CreditY (0.58), where YOU ARE DOWN was,
 	                      or just over it on touch and on a phone
 	                      (OverlayController's status card). The line reads BY
@@ -36,7 +38,7 @@
 	slam; the sound and the words are the same.
 
 	── PERFORMANCE ─────────────────────────────────────────────────────────────
-	Five Instances, built once. A stamp measures its two lines when it starts —
+	Six Instances, built once. A stamp measures its lines when it starts —
 	a handful of times a round — and its step writes a property only when its
 	value has changed, and nothing at all when no stamp is up.
 ]]
@@ -71,6 +73,8 @@ local PAD_Y = 6
 -- The name line's box, a little taller than its type so descenders clear the edge.
 local SUB_HEIGHT = TEXT.Small + 4
 local HEIGHT = PAD_Y + TEXT.Heading + SUB_HEIGHT + PAD_Y
+-- And how much taller it is with a third line, for what it was worth.
+local WORTH_HEIGHT = TEXT.Small + 2
 --[[ Never narrower than this, so a short name ("BY JO") still gets a stamp
      rather than a tag. ]]
 local MIN_WIDTH = 132
@@ -85,6 +89,7 @@ local box: UIStroke
 local scaler: UIScale
 local word: TextLabel
 local sub: TextLabel
+local worth: TextLabel
 
 -- SAVED's own width, measured the first time a stamp needs it. It never changes.
 local wordWidth = -1
@@ -126,6 +131,7 @@ local function paint(alpha: number)
 	box.Transparency = clear
 	word.TextTransparency = clear
 	sub.TextTransparency = clear
+	worth.TextTransparency = clear
 end
 
 local function setScale(value: number)
@@ -165,14 +171,20 @@ function LifelineStamp.build(parent: Instance)
 	sub.Size = UDim2.new(1, 0, 0, SUB_HEIGHT)
 	sub.TextXAlignment = Enum.TextXAlignment.Center
 	sub.TextTransparency = 1
+
+	worth = Widgets.label(frame, "Worth", FONT.Heading, TEXT.Small, COLOR.AccentBright)
+	worth.Position = UDim2.fromOffset(0, PAD_Y + TEXT.Heading + SUB_HEIGHT - 2)
+	worth.Size = UDim2.new(1, 0, 0, WORTH_HEIGHT)
+	worth.TextXAlignment = Enum.TextXAlignment.Center
+	worth.TextTransparency = 1
 end
 
 --[[
 	Stamps SAVED with `line` under it, in `tone`, centred at `y` (a fraction of
 	the screen's height) and held `seconds` once it has landed. Replaces any
-	stamp already up, from its first frame.
+	stamp already up, from its first frame. `reward` is the third line, or "".
 ]]
-function LifelineStamp.show(line: string, tone: Color3, y: number, seconds: number)
+function LifelineStamp.show(line: string, tone: Color3, y: number, seconds: number, reward: string)
 	local frame = slab
 	if not frame then
 		return
@@ -185,11 +197,20 @@ function LifelineStamp.show(line: string, tone: Color3, y: number, seconds: numb
 
 	sub.Text = line
 	sub.TextColor3 = tone
+	worth.Text = reward
+	worth.Visible = reward ~= ""
 	if wordWidth < 0 then
 		wordWidth = textWidth(WORD, FONT.Stencil, TEXT.Heading)
 	end
-	local width = math.max(wordWidth, textWidth(line, FONT.Heading, TEXT.Small))
-	frame.Size = UDim2.fromOffset(math.max(math.ceil(width) + PAD_X * 2, MIN_WIDTH), HEIGHT)
+	local width = math.max(
+		wordWidth,
+		textWidth(line, FONT.Heading, TEXT.Small),
+		if reward ~= "" then textWidth(reward, FONT.Heading, TEXT.Small) else 0
+	)
+	frame.Size = UDim2.fromOffset(
+		math.max(math.ceil(width) + PAD_X * 2, MIN_WIDTH),
+		HEIGHT + (if reward ~= "" then WORTH_HEIGHT else 0)
+	)
 	frame.Position = UDim2.fromScale(0.5, y)
 	frame.Rotation = if Stage.isCompact() then 0 else LIFE.StampRotation
 	frame.Visible = true

@@ -1058,10 +1058,10 @@ function BallisticsService:resolveShot(
 			for model, sighting in sightings do
 				bodyParams.FilterDescendantsInstances = { model }
 				local gone = sighting.root.Position - sighting.where
-				local met = workspace:Raycast(origin + gone, pelletDirection * reach, bodyParams)
+				local met, far = RaycastUtil.firstMet(origin + gone, pelletDirection * reach, bodyParams)
 				if met then
 					-- From here on, only a body nearer than this one matters.
-					reach = met.Distance
+					reach = far
 					spot = met.Position
 				end
 			end
@@ -1124,6 +1124,8 @@ function BallisticsService:resolveShot(
 			distance = hit.distance,
 			piercedCount = pierced,
 			shot = shot,
+			-- Which trigger pull this was: whoever pulled it has drawn it already. See below.
+			seed = seed,
 		})
 	end
 
@@ -1253,12 +1255,21 @@ function BallisticsService:resolveShot(
 								material = hit.material,
 								damageType = damageType,
 								paint = splat,
+								--[[ Whose round it was, and which. The shooter's own screen had
+								     the sparks, the hole and the sound on the frame of the press
+								     (Effects/HitFeel), and leaves these out by that. A round it
+								     had drawn nothing for still shows. ]]
+								shooter = shooter.UserId,
+								shot = seed,
 							})
 						end
 						if audio then
+							-- Not to the shooter: theirs comes with the sparks, see above.
 							audio:playAt(
 								AudioConfig.Impact[MATERIAL_SOUND[hit.material] or DEFAULT_MATERIAL_SOUND],
-								hit.position
+								hit.position,
+								nil,
+								shooter
 							)
 						end
 					end

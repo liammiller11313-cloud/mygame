@@ -33,6 +33,10 @@
 
 	Once somebody IS away, none of that brings them back, only a sign does.
 
+	The film before a Campaign round (Effects/IntroController) is a minute long, asks for
+	nothing, and plays while the round waits for READY. Somebody watching it is there, whoever
+	is waiting, and the clock begins anew as it ends.
+
 	── WHILE THE OTHERS WAIT FOR THEIR READY ───────────────────────────────────
 	It is IDLE_AT_READY then, and not the minute. A round stands still for this
 	player's READY for 45 seconds (GameModeConfig.ReadyCap), and somebody who put
@@ -203,13 +207,17 @@ local function waitedFor(): boolean
 		and (tonumber(Workspace:GetAttribute(GA.ReadyNeeded)) or 0) > 1
 end
 
+local function watching(): boolean
+	return ask("IntroController", "isRunning")
+end
+
 local function check()
 	local now = os.clock()
 	local inPlay = playing()
 	local awaited = waitedFor()
 	if holding() or writing() then
 		sign()
-	elseif not state.away and (not inPlay or (reading() and not awaited)) then
+	elseif not state.away and (not inPlay or watching() or (reading() and not awaited)) then
 		state.seenAt = now
 	end
 	if now - state.seenAt >= (if awaited then IDLE_AT_READY else IDLE_AFTER) then
@@ -227,6 +235,13 @@ local function check()
 end
 
 -- ── lifecycle ───────────────────────────────────────────────────────────────
+
+-- The clock from the beginning, for somebody who has had nothing to press until now.
+function IdleController:again()
+	if not state.away then
+		state.seenAt = os.clock()
+	end
+end
 
 function IdleController:start()
 	state.seenAt = os.clock()

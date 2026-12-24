@@ -887,6 +887,11 @@ function RequisitionController:start()
 		if not holding() or state.open then
 			return
 		end
+		-- The film before a Campaign round comes first, and says when it is over.
+		local film = Registry.find("IntroController")
+		if film and film:holds() then
+			return
+		end
 		local spectating = Enums.SurvivorState.Spectating
 		if menuIsOpen() and Attributes.get(player, PA.State, spectating) == spectating then
 			out = true
@@ -904,6 +909,17 @@ function RequisitionController:start()
 	local loadout = Registry.find("LoadoutController")
 	if loadout and loadout.pickerClosed then
 		trove:add(loadout.pickerClosed:connect(openForHold))
+	end
+	local film = Registry.find("IntroController")
+	if film then
+		trove:add(film.ended:connect(function()
+			-- Deferred: the picker hears it too, and goes before this.
+			task.defer(function()
+				if not (loadout and loadout:isPickerOpen()) then
+					openForHold()
+				end
+			end)
+		end))
 	end
 
 	--[[

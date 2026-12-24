@@ -24,6 +24,11 @@
 	The wheel sends a number and every screen looks the words up here. No text a
 	player typed ever travels, so there is nothing to filter, and nobody can be
 	made to say anything that is not below.
+
+	── AND THE ONES NOBODY PRESSES ─────────────────────────────────────────────
+	`Auto` is what a survivor says without being asked: "Hunter's got me!",
+	"Thanks, Nick!". Survivors/VoiceService says when, by the ranks and the waits
+	beside the words, and what travels is again only a number.
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -122,6 +127,236 @@ CalloutConfig.Phrases = table.freeze({
 	table.freeze({ label = "I NEED HEALING!", line = "I need healing!" }),
 	table.freeze({ label = "YES!", line = "Yes!" }),
 })
+
+-- ── what survivors say by themselves ────────────────────────────────────────
+
+--[[ One moment and its words. In a line, %s is the special (`says` = "kind") or a
+     friend's name (`says` = "about"); a line without one says neither. `only` keeps
+     a line, by its place in the list, for the specials it is true of.
+
+     rank    3 is a cry for help and goes over anything. The rest give way to every
+             caption that is up, and the higher rank goes first
+     self    seconds before the same player says it again
+     team    and before anybody does
+     stale   how long it may wait for its turn; then the moment has passed
+     quiet   how long after the last of these it may come
+     caption the caption's own rank (UI/SubtitleController): 2 goes in front
+     alone   whether somebody with no team left to hear it says it all the same
+
+     The waits are long because the moments are not rare: with short ones two lines
+     in three were "Reloading!" and "They're all over me!", and the thanks were lost. ]]
+export type Voice = {
+	key: string,
+	rank: number,
+	self: number,
+	team: number,
+	stale: number,
+	quiet: number,
+	caption: number?,
+	alone: boolean?,
+	says: string?,
+	only: { [number]: { [string]: boolean } }?,
+	lines: { string },
+}
+
+--[[ The number that is sent is the place in this list, and a line's place in its own. ]]
+CalloutConfig.Auto = table.freeze({
+	table.freeze({
+		key = "Pinned",
+		rank = 3,
+		self = 5,
+		team = 0,
+		stale = 1.5,
+		quiet = 1,
+		caption = 2,
+		says = "kind",
+		lines = { "%s's got me!", "Get it off me!", "%s's on me! Help!", "It's dragging me!" },
+		only = { [4] = { [Enums.Infected.Tongue] = true, [Enums.Infected.Charger] = true } },
+	}),
+	table.freeze({
+		key = "Fading",
+		rank = 3,
+		self = 0,
+		team = 0,
+		stale = 3,
+		quiet = 1,
+		caption = 2,
+		lines = { "I can't hold on much longer!", "Hurry! I'm fading!", "Somebody! Please!" },
+	}),
+	table.freeze({
+		key = "LastLife",
+		rank = 2,
+		self = 60,
+		team = 20,
+		stale = 5,
+		quiet = 5,
+		lines = { "One more hit and I'm done.", "If I go down again, that's it.", "I can't go down again." },
+	}),
+	-- After a revive, a pull off a ledge, a defibrillator, a closet, or a special got off them.
+	table.freeze({
+		key = "Thanks",
+		rank = 2,
+		self = 15,
+		team = 6,
+		stale = 7,
+		quiet = 4,
+		says = "about",
+		lines = { "Thanks, %s!", "You saved me, %s!", "I owe you one, %s.", "%s! Good timing!" },
+	}),
+	-- After a medkit, or something put into their hands.
+	table.freeze({
+		key = "Gift",
+		rank = 2,
+		self = 15,
+		team = 6,
+		stale = 4,
+		quiet = 4,
+		says = "about",
+		lines = { "Thank you, %s!", "Nice one, %s.", "I needed that, %s." },
+	}),
+	table.freeze({
+		key = "Special",
+		rank = 2,
+		self = 30,
+		team = 30,
+		stale = 2,
+		quiet = 5,
+		alone = true,
+		says = "kind",
+		lines = { "%s!", "%s! Look out!", "There's a %s!", "Watch it! %s!" },
+	}),
+	-- The howl before a wall of them, and the wall.
+	table.freeze({
+		key = "Listen",
+		rank = 2,
+		self = 60,
+		team = 40,
+		stale = 2,
+		quiet = 5,
+		alone = true,
+		lines = { "Quiet. Listen.", "You hear that?", "Something's coming." },
+	}),
+	table.freeze({
+		key = "Coming",
+		rank = 2,
+		self = 60,
+		team = 40,
+		stale = 2,
+		quiet = 5,
+		alone = true,
+		lines = { "Here they come!", "Get ready!", "They're coming!" },
+	}),
+	-- Hurt, with somebody near who carries a medkit. `about` is who.
+	table.freeze({
+		key = "Medkit",
+		rank = 1,
+		self = 75,
+		team = 45,
+		stale = 3,
+		quiet = 8,
+		says = "about",
+		lines = { "I need a medkit.", "%s, can you patch me up?", "Anybody got a medkit?" },
+	}),
+	table.freeze({
+		key = "Hurt",
+		rank = 1,
+		self = 75,
+		team = 45,
+		stale = 3,
+		quiet = 8,
+		lines = { "I'm hurt bad.", "I'm not doing so good.", "I can't take much more." },
+	}),
+	table.freeze({
+		key = "Alone",
+		rank = 1,
+		self = 60,
+		team = 40,
+		stale = 3,
+		quiet = 8,
+		lines = { "Where is everybody?", "Wait up!", "Guys? Where are you?" },
+	}),
+	table.freeze({
+		key = "Dry",
+		rank = 1,
+		self = 60,
+		team = 30,
+		stale = 3,
+		quiet = 8,
+		lines = { "I'm out of ammo!", "I'm out! Anybody got ammo?", "No bullets left!" },
+	}),
+	table.freeze({
+		key = "Swarm",
+		rank = 0,
+		self = 120,
+		team = 90,
+		stale = 0,
+		quiet = 14,
+		lines = { "They're all over me!", "There's too many of them!", "I'm surrounded!" },
+	}),
+	table.freeze({
+		key = "Reload",
+		rank = 0,
+		self = 120,
+		team = 75,
+		stale = 0,
+		quiet = 14,
+		lines = { "Reloading!", "Cover me, I'm reloading!" },
+	}),
+}) :: { Voice }
+
+--[[ The specials that are called out when somebody first sees one. Not the Witch: whoever
+     finds her should be quiet, and who is crying is for the team to work out. Nor the one
+     at the end of the Backrooms, who has an entrance of his own. ]]
+CalloutConfig.AutoNames = table.freeze({
+	[Enums.Infected.Hunter] = true,
+	[Enums.Infected.Jockey] = true,
+	[Enums.Infected.Charger] = true,
+	[Enums.Infected.Tongue] = true,
+	[Enums.Infected.Boomer] = true,
+	[Enums.Infected.Spitter] = true,
+	[Enums.Infected.Tank] = true,
+	[Enums.Infected.Metallic] = true,
+})
+
+--[[ With this many said in the last minute, the cries for help among them, a line of that rank is
+     not. Eight players have twice as many moments as four, and one pair of eyes each. ]]
+CalloutConfig.AutoMost = table.freeze({ [0] = 2, [1] = 3, [2] = 4 }) :: { [number]: number }
+-- A line off the wheel is what they really wanted to say: nothing by itself for this long after it.
+CalloutConfig.AutoAfterWheel = 10
+-- One wall in this many is spoken of. More, and the howl would always have a line on top of it.
+CalloutConfig.AutoSurge = 3
+
+-- When each moment is there: studs, health with what is on loan, and how many of the horde.
+CalloutConfig.AutoSight = 70
+CalloutConfig.AutoHurt = 30
+CalloutConfig.AutoKitReach = 50
+CalloutConfig.AutoCrowdReach = 22
+CalloutConfig.AutoCrowd = 12
+CalloutConfig.AutoReloadCrowd = 4
+
+--[[ On the others' screens: a chip that is up a little shorter than one off the wheel, and
+     its click only from this near. ]]
+CalloutConfig.AutoChipTime = 2.2
+CalloutConfig.AutoEarshot = 80
+
+--[[ What `line` of `Auto[index]` comes to, or nil for numbers that are neither. The special
+     goes by the name the boss bar and the captions have for it, the friend by their own. ]]
+function CalloutConfig.autoText(index: any, line: any, about: Player?, kind: string?): string?
+	local voice = CalloutConfig.Auto[index]
+	local words = voice and voice.lines[line]
+	if not words then
+		return nil
+	end
+	if not string.find(words, "%s", 1, true) then
+		return words
+	end
+	local name = if about then about.DisplayName else ""
+	if voice.says == "kind" then
+		local definition = InfectedConfig.get(tostring(kind))
+		name = if definition then definition.displayName else "Something"
+	end
+	return string.format(words, name)
+end
 
 -- ── timing and reach ────────────────────────────────────────────────────────
 

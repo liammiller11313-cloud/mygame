@@ -60,9 +60,11 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
+local GameConfig = require(Shared.Config.GameConfig)
 local InfectedConfig = require(Shared.Config.InfectedConfig)
 local Device = require(Shared.Util.Device)
 local Registry = require(Shared.Util.Registry)
+local Remotes = require(Shared.Net.Remotes)
 --[[ For the rig lookups ONLY. The server and this file were resolving the same
      rig in different ways and getting different answers — see resolveJoints. ]]
 local RigUtil = require(Shared.Util.RigUtil)
@@ -73,6 +75,7 @@ local BoneSkin = require(Shared.Util.BoneSkin)
 local AnimationConfig = require(Shared.Config.AnimationConfig)
 local Trove = require(Shared.Util.Trove)
 
+local HitFeel = require(script.Parent.HitFeel)
 local InfectedMotion = require(script.Parent.InfectedMotion)
 -- For REDUCE MOTION, which leaves only the arms of an attack.
 local UiMotion = require(script.Parent.Parent.UI.UiMotion)
@@ -228,7 +231,15 @@ local IDLE = table.freeze({
 --[[
 	The flinch. A body that takes a bullet and walks on as though nothing happened
 	reads as a miss, so chest and head jolt away from the player looking and are
-	still again a third of a second later.
+	still again a third of a second later. And it says where: a leg gives way and the
+	body drops to that side, an arm goes back with its shoulder, a head snaps round. What
+	a limb does is InfectedMotion's (BUCKLE and FLING); how hard and how long is here.
+
+	── WHOSE HIT ───────────────────────────────────────────────────────────────
+	Your own starts on the frame you fire (`struck`, from Effects/HitFeel), and the drop
+	in health that comes back for it starts nothing. Anybody else's starts with what the
+	server says about it, in a GoreEvent that names the part, and a hit nobody names (fire,
+	a blade, a crowd's worth of events in one second) with the drop in health alone.
 
 	It is a look and nothing more. It slows nobody down, and it never moves the
 	root, which is what the shooting code compares between the server and each
@@ -249,10 +260,19 @@ local FLINCH = table.freeze({
 	PerHealth = 1.5,
 	Boss = 0.35,
 	Wire = 0.8,
+	--[[ A boss answers a big one: from this much health in one hit it shows at least the
+	     first of these, and one more point of it for every so much on top, up to Most. A close
+	     shotgun blast is about 200, which rocks a Tank by 5 to 6 degrees. ]]
+	Heavy = 100,
+	HeavyShows = 0.5,
+	HeavyMore = 0.002,
+	HeavyMost = 0.8,
+	-- And takes longer to come back from it: that much of a body does not twitch, it rocks.
+	HeavyFade = 0.17,
 	-- Seconds. It starts at its hardest, dies away as exp(-age / Fade), and is
-	-- over at Time.
+	-- over at four times that, when there is a fiftieth of it left.
 	Fade = 0.09,
-	Time = 0.35,
+	Over = 4,
 	-- The full pose, in radians: how far each tips away, the chest's twist, and
 	-- how far the head rolls over to one side.
 	ChestTip = math.rad(8),
@@ -263,6 +283,29 @@ local FLINCH = table.freeze({
 	     would look like a fault. While one burns, a loss smaller than this many
 	     seconds of burning is taken for the fire. ]]
 	BurnSeconds = 0.4,
+
+	--[[ The chest's and the head's share of all that, by where it was hit. A leg or an arm
+	     says it with itself. The head may go no further than it does for the trunk, because
+	     the server judges a headshot by a body that does none of this, so a head that is hit
+	     turns more and tips no more: a turn takes it nowhere. ]]
+	Chest = table.freeze({ Torso = 1, Head = 0.4, Arm = 0.4, Leg = 0.15 }),
+	Head = table.freeze({ Torso = 1, Head = 1.1, Arm = 0.5, Leg = 0.35 }),
+	HeadTurn = math.rad(26),
+	-- A leg takes a little longer to come back up, about as long as the server has it limp.
+	LegFade = 0.15,
+	LegTime = 0.5,
+	ArmFade = 0.11,
+	ArmTime = 0.4,
+	--[[ A special's leg or arm shows at least this much: by the share of its health that a
+	     rifle round takes off a Charger, nobody would see which it was. ]]
+	Limb = 0.65,
+
+	-- Of the same hit, the word about it and the drop in health come this close together.
+	Together = 0.15,
+	--[[ A drop in the health of a body that was hit from here is taken for that hit from this
+	     share of a round trip on, and until this long after a whole one. ]]
+	EchoFrom = 0.6,
+	EchoFor = 0.35,
 })
 
 -- How fast a body eases between standing, walking and running.
@@ -375,12 +418,22 @@ type Body = {
 	health: number, -- as of last frame, so a drop is a hit
 	flinch: number, -- how hard the one playing began, 0 while there is none
 	flinchAt: number, -- and when
+	flinchFade: number, -- and how fast it dies away
 	flinchSide: number, -- 1 or -1, which way it twists; every hit swaps it
 	--[[ Its turn of the chest and of the head at full strength, as an axis times an
 	     angle, in the parent part's own axes. Not the joint's: see "Never assume a
 	     joint's hinge axis" in ARCHITECTURE.md. ]]
 	flinchChest: Vector3,
 	flinchHead: Vector3,
+	-- A leg's and an arm's, below 0 for the left one, and when each began.
+	buckle: number,
+	buckleAt: number,
+	fling: number,
+	flingAt: number,
+	flingWay: number, -- 1 when the shot throws it back, -1 from behind
+	named: number, -- when the last hit began that said where it was
+	ownFrom: number, -- from when until when a drop in health is a hit that began here
+	ownUntil: number,
 	-- What goes on top of its clips. See stepMotion.
 	motion: InfectedMotion.Motion?,
 	isNear: boolean, -- near enough for all of it, as of last frame
@@ -401,6 +454,7 @@ local bodies: { [Model]: Body } = {}
 local poser: any = nil -- SpecialPoseController; see isPosed
 local infectedFolder: Instance? = nil
 local clock = 0
+local eye = Vector3.zero -- where the player looking is, as of the last frame
 
 -- ── helpers ─────────────────────────────────────────────────────────────────
 
@@ -566,46 +620,57 @@ end
 
 -- How hard the flinch playing right now is, 0 to 1.
 local function flinchNow(body: Body): number
-	return body.flinch * math.exp(-(clock - body.flinchAt) / FLINCH.Fade)
+	return body.flinch * math.exp(-(clock - body.flinchAt) / body.flinchFade)
 end
 
--- The body just lost `drop` health: how hard it flinches for that, and which way.
-local function startFlinch(body: Body, humanoid: Humanoid, drop: number, origin: Vector3)
+--[[ How hard a body flinches for `drop` health, 0 to 1. `region` is where it was hit, nil when
+     nobody has said. ]]
+local function strengthOf(body: Body, humanoid: Humanoid, drop: number, region: string?): number
+	local model = body.model
+	local strength =
+		math.clamp(FLINCH.Min + FLINCH.PerHealth * drop / math.max(humanoid.MaxHealth, 1), FLINCH.Min, 1)
+	if Attributes.get(model, IA.IsBoss, false) == true then
+		strength *= if BoneSkin.isWhole(model) then FLINCH.Wire else FLINCH.Boss
+		if drop >= FLINCH.Heavy then
+			local shows = FLINCH.HeavyShows + (drop - FLINCH.Heavy) * FLINCH.HeavyMore
+			strength = math.max(strength, math.min(shows, FLINCH.HeavyMost))
+		end
+	elseif region == "Leg" or region == "Arm" then
+		strength = math.max(strength, FLINCH.Limb)
+	end
+	return strength
+end
+
+-- What is left of something that began at `at` this strong.
+local function left(strength: number, at: number, fade: number): number
+	return math.abs(strength) * math.exp(-(clock - at) / fade)
+end
+
+-- Whether that is a boss answering a big hit. See FLINCH.Heavy.
+local function isHeavy(body: Body, strength: number): boolean
+	return strength >= FLINCH.HeavyShows and Attributes.get(body.model, IA.IsBoss, false) == true
+end
+
+--[[ `body` has been hit this hard. `region` is an Enums.HitRegion, `side` 1 for a right limb and
+     -1 for a left one, and `way` the line of the shot, or nil for the player's own line of sight. ]]
+local function startFlinch(body: Body, strength: number, region: string, side: number, way: Vector3?)
 	local root = body.root
 	if not body.resolved or not root or not root.Parent then
 		return
 	end
 
 	-- Where the player looking is, from the body's own point of view.
-	local viewer = root.CFrame:PointToObjectSpace(origin)
+	local viewer = root.CFrame:PointToObjectSpace(eye)
 	if viewer:Dot(viewer) > CULL_DISTANCE_SQUARED then
 		return
 	end
 
-	local model = body.model
-	local maximum = math.max(humanoid.MaxHealth, 1)
-	local isBoss = Attributes.get(model, IA.IsBoss, false) == true
-	if Attributes.get(model, IA.Burning, false) == true then
-		local definition = InfectedConfig.get(model:GetAttribute(IA.Kind))
-		if definition then
-			-- A boss is given health to match the size of the team, and burns that
-			-- much faster for it. Everything takes more while it is open to it.
-			local scale = if isBoss then maximum / definition.health else 1
-			scale *= math.max(Attributes.get(model, IA.Vulnerable, 1), 1)
-			if drop < definition.burnDamagePerSecond * scale * FLINCH.BurnSeconds then
-				return
-			end
-		end
-	end
-
-	local strength = math.clamp(FLINCH.Min + FLINCH.PerHealth * drop / maximum, FLINCH.Min, 1)
-	if isBoss then
-		strength *= if BoneSkin.isWhole(model) then FLINCH.Wire else FLINCH.Boss
-	end
 	-- The harder of this hit and what is left of the last one: automatic fire is
 	-- a shudder, and it does not add up.
 	body.flinch = math.max(strength, flinchNow(body))
 	body.flinchAt = clock
+	local rocks = isHeavy(body, body.flinch)
+	body.flinchFade = if rocks then FLINCH.HeavyFade else FLINCH.Fade
 	body.flinchSide = -body.flinchSide
 
 	-- Straight above or below there is no away, and it rocks backward.
@@ -613,35 +678,140 @@ local function startFlinch(body: Body, humanoid: Humanoid, drop: number, origin:
 	away = if away.Magnitude > 0.1 then away.Unit else Vector3.zAxis
 	-- Turning about this carries the top of the body toward `away`.
 	local tip = Vector3.yAxis:Cross(away)
-	body.flinchChest = tip * FLINCH.ChestTip + Vector3.yAxis * (FLINCH.ChestTwist * body.flinchSide)
-	body.flinchHead = tip * FLINCH.HeadTip + away * (FLINCH.HeadRoll * body.flinchSide)
+	local chest, head = FLINCH.Chest[region] or 1, FLINCH.Head[region] or 1
+	if rocks then
+		-- A whole blast rocks a boss, whatever its first pellet met: a Tank has its fists in front of it.
+		chest, head = 1, math.max(head, 1)
+	end
+	local turn = if region == "Head" then FLINCH.HeadTurn else 0
+	body.flinchChest = (tip * FLINCH.ChestTip + Vector3.yAxis * (FLINCH.ChestTwist * body.flinchSide)) * chest
+	body.flinchHead = (tip * FLINCH.HeadTip + away * (FLINCH.HeadRoll * body.flinchSide)) * head
+		+ Vector3.yAxis * (turn * body.flinchSide)
+
+	if region ~= "Leg" and region ~= "Arm" then
+		return
+	end
+	-- From the front unless the shot clearly came from behind.
+	local thrown = if way then root.CFrame:VectorToObjectSpace(way) else away
+	body.flingWay = if thrown.Z < -0.15 then -1 else 1
+	if region == "Leg" then
+		body.buckle = side * math.max(strength, left(body.buckle, body.buckleAt, FLINCH.LegFade))
+		body.buckleAt = clock
+	else
+		body.fling = side * math.max(strength, left(body.fling, body.flingAt, FLINCH.ArmFade))
+		body.flingAt = clock
+	end
+end
+
+-- Which side of a body a part of it is on, by its name: 1 right, -1 left.
+local function sideOf(name: string): number
+	return if string.sub(name, 1, 4) == "Left" then -1 else 1
+end
+
+--[[ Whether `drop` is no more than the fire on this body takes. A boss is given health to match
+     the size of the team, and burns that much faster for it. Everything takes more while it is
+     open to it. ]]
+local function isTheFire(model: Model, humanoid: Humanoid, drop: number): boolean
+	if Attributes.get(model, IA.Burning, false) ~= true then
+		return false
+	end
+	local definition = InfectedConfig.get(model:GetAttribute(IA.Kind))
+	if not definition then
+		return false
+	end
+	local isBoss = Attributes.get(model, IA.IsBoss, false) == true
+	local scale = if isBoss then math.max(humanoid.MaxHealth, 1) / definition.health else 1
+	scale *= math.max(Attributes.get(model, IA.Vulnerable, 1), 1)
+	return drop < definition.burnDamagePerSecond * scale * FLINCH.BurnSeconds
+end
+
+-- The body just lost `drop` health.
+local function onDrop(body: Body, humanoid: Humanoid, drop: number)
+	if isTheFire(body.model, humanoid, drop) then
+		return
+	elseif clock >= body.ownFrom and clock <= body.ownUntil then
+		return -- a hit that began here, when it was fired
+	elseif clock - body.named < FLINCH.Together then
+		-- Begun a frame or two ago by the word about it. Only how hard is news.
+		local strength = strengthOf(body, humanoid, drop)
+		if isHeavy(body, strength) then
+			-- The word was of one pellet, and this is the blast.
+			body.flinchSide = -body.flinchSide
+			startFlinch(body, strength, "Torso", 1)
+		else
+			body.flinch = math.max(body.flinch, strength)
+		end
+		return
+	end
+	startFlinch(body, strengthOf(body, humanoid, drop), "Torso", 1)
 end
 
 --[[
 	One frame of the flinch.
 
-	A hit is a drop in the Humanoid's health since the last frame. Every client
-	has that number already, so this needs no message from the server; a shotgun
-	blast is one flinch rather than eight, every way of hurting a body counts, and
-	both players see it.
+	A hit is a drop in the Humanoid's health since the last frame, unless it has been
+	drawn already. Every client has that number, so this needs no message from the server;
+	a shotgun blast is one flinch rather than eight, every way of hurting a body counts,
+	and both players see it.
 
 	A player who asked for less motion and the switch above both end it on the spot.
 ]]
-local function stepFlinch(body: Body, humanoid: Humanoid?, origin: Vector3)
+local function stepFlinch(body: Body, humanoid: Humanoid?)
 	local health = if humanoid then humanoid.Health else 0
 	local drop = body.health - health
 	body.health = health
 
 	if not FLINCH_ENABLED or UiMotion.isReduced() then
-		body.flinch = 0
+		body.flinch, body.buckle, body.fling = 0, 0, 0
 		return
 	end
 	if drop > 0 and humanoid then
-		startFlinch(body, humanoid, drop, origin)
+		onDrop(body, humanoid, drop)
 	end
-	if clock - body.flinchAt >= FLINCH.Time then
+	if clock - body.flinchAt >= body.flinchFade * FLINCH.Over then
 		body.flinch = 0
 	end
+	if clock - body.buckleAt >= FLINCH.LegTime then
+		body.buckle = 0
+	end
+	if clock - body.flingAt >= FLINCH.ArmTime then
+		body.fling = 0
+	end
+end
+
+--[[ A GoreEvent about somebody else's hit on a living body: it says which part it was. Your own
+     are not for here, unless this screen saw no hit where the server did. ]]
+local function onHitNamed(payload: any)
+	if typeof(payload) ~= "table" or payload.kill == true or typeof(payload.part) ~= "string" then
+		return
+	end
+	local body = bodies[payload.model]
+	local humanoid = body and body.humanoid
+	if
+		not body
+		or not humanoid
+		or not FLINCH_ENABLED
+		or UiMotion.isReduced()
+		or HitFeel.drewBody(payload.shooter, payload.shot, payload.model)
+	then
+		return
+	end
+	-- The next pellet of the same blast.
+	local again = clock - body.named < FLINCH.Together
+	-- The drop in health was here first, and has only shown that it was hit.
+	local begun = clock - body.flinchAt < FLINCH.Together
+	local region = GameConfig.PartRegions[payload.part] or "Torso"
+	if again or (begun and region == "Torso") then
+		return
+	end
+	local share = if typeof(payload.scale) == "number" then payload.scale else 0
+	local strength = strengthOf(body, humanoid, share * humanoid.MaxHealth, region)
+	body.named = clock
+	if begun then
+		-- Still the one jolt: on the side it has already gone to.
+		body.flinchSide = -body.flinchSide
+	end
+	startFlinch(body, strength, region, sideOf(payload.part), payload.direction)
 end
 
 -- ── on top of the clip ──────────────────────────────────────────────────────
@@ -669,6 +839,13 @@ local function stepMotion(body: Body, dt: number, origin: Vector3)
 		local strength = flinchNow(body)
 		chest, head = body.flinchChest * strength, body.flinchHead * strength
 	end
+	motion.buckle = if body.buckle == 0
+		then 0
+		else math.sign(body.buckle) * left(body.buckle, body.buckleAt, FLINCH.LegFade)
+	motion.fling = if body.fling == 0
+		then 0
+		else math.sign(body.fling) * left(body.fling, body.flingAt, FLINCH.ArmFade)
+	motion.flingWay = body.flingWay
 
 	-- One with poses of its own has its arms, its chest and its shoves in those.
 	if isPosed(body.model) then
@@ -715,6 +892,8 @@ local function stepMotion(body: Body, dt: number, origin: Vector3)
 	if
 		body.skipped < SWAY_STRIDE
 		and body.flinch == 0
+		and body.buckle == 0
+		and body.fling == 0
 		and not motion.raises
 		and not InfectedMotion.isBusy(motion)
 	then
@@ -871,9 +1050,18 @@ local function track(model: Instance)
 		health = 0,
 		flinch = 0,
 		flinchAt = 0,
+		flinchFade = FLINCH.Fade,
 		flinchSide = if random:NextInteger(0, 1) == 0 then 1 else -1,
 		flinchChest = Vector3.zero,
 		flinchHead = Vector3.zero,
+		buckle = 0,
+		buckleAt = 0,
+		fling = 0,
+		flingAt = 0,
+		flingWay = 1,
+		named = -math.huge,
+		ownFrom = 0,
+		ownUntil = 0,
 		motion = nil,
 		isNear = false,
 		claws = nil,
@@ -1349,6 +1537,7 @@ local function step(dt: number)
 	if not origin then
 		return
 	end
+	eye = origin
 
 	for model, body in bodies do
 		if not model.Parent then
@@ -1420,7 +1609,7 @@ local function step(dt: number)
 		end
 		-- Before the clips are asked about: a body with one playing claws and flinches
 		-- too, and the code below is done with it.
-		stepFlinch(body, humanoid, origin)
+		stepFlinch(body, humanoid)
 		stepMotion(body, dt, origin)
 		-- A dead body starts nothing here; the pose code below handles death.
 		local clipped = not dead and hasPlayingTracks(body)
@@ -1611,6 +1800,29 @@ function InfectedPoseController:start()
 	end
 
 	trove:connect(RunService.RenderStepped, step)
+	trove:connect(Remotes.Event.GoreEvent.OnClientEvent, onHitNamed)
+end
+
+--[[
+	The player here has just fired and this screen has the shot meeting `model` in `part`, for
+	about `drop` health: it flinches now, on the frame of the shot (Effects/HitFeel). A round
+	trip from now the drop itself comes back, and starts nothing.
+]]
+function InfectedPoseController:struck(model: Model, part: BasePart, way: Vector3, drop: number)
+	local body = bodies[model]
+	local humanoid = body and body.humanoid
+	if not body or not humanoid or not FLINCH_ENABLED or UiMotion.isReduced() then
+		return
+	end
+	local region = RigUtil.getHitRegion(part)
+	startFlinch(body, strengthOf(body, humanoid, drop, region), region, sideOf(part.Name), way)
+
+	local ok, ping = pcall((player :: any).GetNetworkPing, player)
+	local trip = if ok and typeof(ping) == "number" then math.clamp(ping, 0, 1) else 0
+	if clock > body.ownUntil then
+		body.ownFrom = clock + trip * FLINCH.EchoFrom
+	end
+	body.ownUntil = clock + trip + FLINCH.EchoFor
 end
 
 --[[ True while this screen has a turn of its own in the joints of a body: what they hold is

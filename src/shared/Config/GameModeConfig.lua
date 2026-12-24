@@ -31,6 +31,19 @@ GameModeConfig.Modes = table.freeze({
 
 GameModeConfig.DefaultMode = GameModeConfig.Modes.Classic
 
+--[[ What makes one wave unlike the others, where it has something: laid over DirectorConfig.WaveShape, field by
+     field, by Director/WaveShape. In Classic and Campaign only. ]]
+export type WaveShape = {
+	from: string?, -- "behind": the wall comes from where nobody is looking
+	stalk: number?, -- seconds of silence it opens with, and nobody walking about in it
+	walls: number?,
+	surge: number?, -- the longest a wall goes on coming
+	clear: number?, -- the longest it is waited for
+	lull: number?, -- seconds between two walls, and `again` of a second quiet, none if it is not given
+	again: number?,
+	room: number?, -- how far over the wave's own number of bodies a wall may go
+}
+
 export type WaveDefinition = {
 	index: number,
 	name: string,
@@ -56,6 +69,8 @@ export type WaveDefinition = {
 	bossPack: boolean?,
 	itemDropChance: number, -- odds the breather after this wave restocks the map
 	announcement: string,
+	-- Last, because scripts/economy.py reads the numbers above by the first of each name.
+	shape: WaveShape?,
 }
 
 --[[
@@ -86,15 +101,18 @@ export type WaveDefinition = {
 	that job without adding five minutes to the round.
 
 	── THE SHAPE ───────────────────────────────────────────────────────────────
-	  1-4    teach. No specials at all for the first two; one from wave 3.
+	  1-4    teach. No specials at all for the first two; one from wave 3. The
+	         fourth is the first that comes from behind.
 	  5      the first Tank, and the first time the team has to move as a unit.
-	  6-7    the aftermath, and the first waves that do not let up.
+	  6-7    the aftermath, and the first wave that does not let up: two walls,
+	         one on the heels of the other.
 	  8      the Witch, on top of a horde: something to fear that is not a
 	         bullet sponge.
 
 	Bosses land on 5, 8, 11 and 15 — one every three waves.
 	  9-14   the long climb. A second Tank at 11 and, by 14, four specials alive
-	         at once. Thirteen is where the light finally goes.
+	         at once. Ten is one long silence and one huge wall. Thirteen is
+	         where the light finally goes.
 	  15     the finale. One Tank, but not one of THOSE Tanks — see
 	         `bossTier` and InfectedConfig.EliteTiers. 144 seconds, the longest
 	         wave in the round by a factor of two, and the honest expectation is
@@ -152,6 +170,8 @@ GameModeConfig.Waves = {
 		bosses = {},
 		itemDropChance = 0.45,
 		announcement = "HOLD THE LINE",
+		-- And the line is behind them.
+		shape = { from = "behind" },
 	},
 	{
 		index = 5,
@@ -191,6 +211,8 @@ GameModeConfig.Waves = {
 		bosses = {},
 		itemDropChance = 0.50,
 		announcement = "NO LET UP",
+		-- What it says: a second wall on the heels of the first.
+		shape = { walls = 2, surge = 8, clear = 6, lull = 3 },
 	},
 	{
 		index = 8,
@@ -202,7 +224,11 @@ GameModeConfig.Waves = {
 		maxSpecialsAlive = 3,
 		specialInterval = 26,
 		bosses = { Enums.Infected.Witch },
-		--[[ The first wave that lies about itself. Announcing "SOMETHING IS
+		--[[ She is out already when this begins: put down in the break before
+		     it, where she can be heard (RoundService's _enterBreather). With a
+		     Tank in her place there is no crying, and he comes with the wave.
+
+		     The first wave that lies about itself. Announcing "SOMETHING IS
 		     CALLING THEM" and then sending a Tank is the point: this is where a
 		     team learns the callout is the truth and the schedule is not. ]]
 		bossPool = { Enums.Infected.Tank },
@@ -236,6 +262,8 @@ GameModeConfig.Waves = {
 		bosses = {},
 		itemDropChance = 0.55,
 		announcement = "OVERRUN",
+		-- Nothing, for much too long. Then all of it at once.
+		shape = { stalk = 20, walls = 1, surge = 18, room = 1.7 },
 	},
 	{
 		index = 11,
@@ -286,6 +314,8 @@ GameModeConfig.Waves = {
 		bosses = {},
 		itemDropChance = 0.60,
 		announcement = "THE LIGHTS ARE GOING",
+		-- The longest silence of the round, for the lights to go out in.
+		shape = { stalk = 24, walls = 1, surge = 16 },
 	},
 	{
 		index = 14,
@@ -355,16 +385,14 @@ GameModeConfig.Waves = {
 
 --[[
 	── THE RARE FINALE ─────────────────────────────────────────────────────────
-	One round in six or so, the last wave sends something else entirely.
+	One round in six or so, what the last wave ends on comes at a tier above anything
+	else in the game.
 
 	── THE PROBLEM IT SOLVES ───────────────────────────────────────────────────
 	Wave 15 has been the same coin flip since this table was written: an Apex
 	Tank or a plain Metallic. Two fights, both good, and a team that has played
 	six rounds has seen both several times. The finale is the moment the whole
 	round has been counting toward and it is the most predictable thing in it.
-
-	This does not make the finale harder. It makes it UNKNOWN — and an ending you
-	cannot predict is worth more than an ending you can predict and lose to.
 
 	── WHY IT IS RARE AND NOT A THIRD OPTION ───────────────────────────────────
 	Chance is deliberately low. At one in six a player sees one in an evening,
@@ -376,81 +404,31 @@ GameModeConfig.Waves = {
 	server has seen is not a rare event, it is a rumour, and a rumour cannot be
 	the payoff for playing another round.
 
-	── AND IT IS A BOSS THIS MAP DOES NOT GET ──────────────────────────────────
-	The pool is every boss in the game, minus whatever this wave was ALREADY
-	going to release. That exclusion is most of the value: on Crossroads the
-	finale is a Tank or a Metallic, so a rare one is a Witch or a Bacteria
-	Monster — and the Bacteria Monster is exclusive to the Backrooms, so on three
-	maps out of four it is a creature nobody playing there has ever fought.
+	── AND IT IS THIS MAP'S OWN BOSS ───────────────────────────────────────────
+	It used to be a creature from somewhere else: the Backrooms' Bacteria Monster on
+	the other three maps, and a Tank in his place in the Backrooms. The owner wants him
+	in the Backrooms, at their end, and nowhere else, and so it is by his word (24
+	December): no other map ever sends him, and the Backrooms never end on anybody else.
+	What is rare now is the tier. The Backrooms get a Harbinger of him, and every other
+	map a Harbinger Tank.
 
-	On the Backrooms, where the Bacteria Monster IS the finale, the same rule
-	sends one of the other three instead. Every map gets a surprise; no map gets
-	its own boss twice.
+	Not a Metallic: rollBosses below already refuses to put the Apex tier on one, because
+	tripling six thousand health is a fight no team finishes inside a wave, and this tier
+	multiplies harder than Apex does. Nor a Witch: she is the one boss a team is meant to
+	walk away from, and a finale that is solved by going round it is no finale. Her swing
+	at this tier would also take a healthy survivor in two.
 
 	── IT COMES IN AT A TIER ABOVE APEX ────────────────────────────────────────
-	See InfectedConfig.EliteTiers.Harbinger. That tier is what makes the fight
-	worth the rarity — a plain Witch on wave 15 would be a rare event that was
-	EASIER than the ordinary one, which is the worst possible version of this.
-
-	And it keeps its tier whatever else is going on. The ELITE WAVE modifier's
-	Apex promotion does not touch it and cannot replace it: promotion exists to
-	lift an ordinary boss into a finale, and this one arrived as one.
+	See InfectedConfig.EliteTiers.Harbinger, and it keeps that tier whatever else is
+	going on. The ELITE WAVE modifier's Apex promotion does not touch it and cannot
+	replace it: promotion exists to lift an ordinary boss into a finale, and this one
+	arrived as one.
 ]]
 GameModeConfig.RareFinale = table.freeze({
 	Chance = 0.16,
 	Tier = "Harbinger",
-	--[[
-		Every boss that is a FIGHT. rollBosses removes the one the wave would
-		otherwise have sent, so this list never has to know which map it is on.
-
-		── AND THE WITCH IS NOT ON IT ──────────────────────────────────────────
-		She is the one boss in the game the team is meant to WALK AWAY FROM — see
-		InfectedConfig.PeakBosses, which lists the other three and pointedly not
-		her, because the Director should not go to its peak for a hazard you can
-		choose not to trigger.
-
-		That is exactly what disqualifies her here. A rare finale is a thing the
-		team is supposed to remember, and one they can solve by quietly going
-		round it is an anticlimax rather than a payoff: the rarest event in the
-		game would resolve as nothing happening. Wave 8 is where she belongs and
-		she is still there.
-
-		Her damage says the same thing from the other direction. The Harbinger
-		tier multiplies attacks by 1.5, which turns a Tank's 24 into 36 and keeps
-		a healthy survivor three swings from the floor — the line that tier note
-		is written around. The Witch already swings for 45. At 1.5 she hits for
-		67 and two-shots anybody at full health, which is not a harder fight, it
-		is a different game.
-
-		── NOR IS THE METALLIC, AND FOR A REASON ALREADY IN THIS FILE ──────────
-		rollBosses below already refuses to put the Apex tier on a Metallic, in
-		as many words: it is three times a Tank's health before any multiplier
-		and tripling that again is a fight no team finishes inside a wave. The
-		Harbinger tier multiplies harder than Apex does, so the same objection
-		applies with more force — 6,000 health at 4.5 is 27,000, against the
-		12,000 of the Apex Tank that is the hardest finale this game currently
-		ships. That is not a rare reward, it is a 144-second wave the team cannot
-		finish and therefore a rare event that reads as a bug.
-
-		A guard that already exists one screen down is a guard this pool has to
-		respect rather than route around.
-
-		── WHICH LEAVES TWO, AND ONE CANDIDATE PER MAP ─────────────────────────
-		Deliberately, and it is better than variety would be. The three ordinary
-		maps declare a Tank on wave 15, so their rare finale is the Bacteria
-		Monster — a creature exclusive to the Backrooms that nobody playing
-		Crossroads has ever fought. The Backrooms ends ON the Bacteria Monster,
-		so its rare finale is a Harbinger Tank: the same silhouette the team met
-		on wave 5, at a tier above the one they have been fearing all round.
-
-		Every map's rare ending is "the boss from the other place", which is a
-		cleaner idea than a random draw and needs no explaining to anybody who
-		sees one.
-	]]
-	Pool = table.freeze({
-		Enums.Infected.Tank,
-		Enums.Infected.BacteriaMonster,
-	}),
+	-- On every map that has no finale of its own (MapConfig.finaleBoss).
+	Kind = Enums.Infected.Tank,
 })
 
 export type BossRelease = {
@@ -532,18 +510,13 @@ function GameModeConfig.rollBosses(
 	end
 
 	--[[
-		── AND THEN, RARELY, NONE OF THE ABOVE ─────────────────────────────────
+		── AND THEN, RARELY, A TIER ABOVE ALL OF IT ────────────────────────────
 		The rare finale. See GameModeConfig.RareFinale for why it exists and why
 		the odds are what they are.
 
-		ROLLED AFTER the map override and BEFORE the substitution pool, which is
-		the only position that is correct. After the override, because the rare
-		one has to be able to replace a map's exclusive boss too — the Backrooms
-		would otherwise be the one map that never gets a surprise, and it is the
-		map whose whole character is not knowing. Before the pool, because the
-		pool is the ordinary variety this is meant to bypass entirely: rolling a
-		Metallic and THEN promoting it would make the rare finale a tier rather
-		than a different fight.
+		ROLLED AFTER the map override, whose boss it keeps, and BEFORE the
+		substitution pool, which is the ordinary variety it is meant to bypass
+		entirely: it is never the pool's Metallic.
 
 		The draw is short-circuited away on waves 1 to 14 and spent exactly once
 		on wave 15, hit or miss. Nothing in the round follows it, so that costs
@@ -553,26 +526,7 @@ function GameModeConfig.rollBosses(
 	]]
 	local rare = GameModeConfig.RareFinale
 	if not fixed and wave.index >= #GameModeConfig.Waves and rng:NextNumber() < rare.Chance then
-		--[[ Everything except what this wave was already going to send. On most
-		     maps that leaves a creature nobody playing there has fought; see the
-		     config note. `declared` is read from the wave rather than from the
-		     loop below because the loop has not started yet — the finale wave
-		     declares exactly one boss, which is what makes that safe. ]]
-		local ordinary = override or wave.bosses[1]
-		local candidates: { string } = {}
-		for _, kind in rare.Pool do
-			if kind ~= ordinary then
-				table.insert(candidates, kind)
-			end
-		end
-		if #candidates > 0 then
-			return {
-				{
-					kind = candidates[rng:NextInteger(1, #candidates)],
-					tier = rare.Tier,
-				},
-			}
-		end
+		return { { kind = override or rare.Kind, tier = rare.Tier } }
 	end
 
 	for _, declared in wave.bosses do
@@ -812,7 +766,11 @@ GameModeConfig.Classic = table.freeze({
 	BreatherHealsIncapped = false,
 	BreatherRestocksAmmo = true,
 	BreatherRespawnsDead = true, -- dead players return during the breather
-	RespawnHealth = 50,
+	--[[ Less than somebody a friend got up stands with (GameConfig.Survivor.ReviveHealth), and
+	     with RespawnFalls against them. It was 50 and a clean sheet, which made leaving a
+	     friend to die just before a breather the better thing to do for him. ]]
+	RespawnHealth = 30,
+	RespawnFalls = 1,
 })
 
 --[[
@@ -903,6 +861,10 @@ GameModeConfig.Extraction = table.freeze({
 	RadiusHeight = 10, -- and within this much height of it
 	MinDistance = 80, -- from the team's centre when the flare goes up
 	MaxDistance = 320,
+	--[[ On a map with no pads the way to the open ground is asked for this long before the flare, and
+	     the flare may be this late while the answer is coming. See Events/OpenGround. ]]
+	SearchLead = 10,
+	SearchLate = 8,
 	LureRadius = 220, -- Commons this close to the pad turn toward the light
 	Label = "EVAC",
 })
@@ -932,6 +894,11 @@ GameModeConfig.Matchmaking = table.freeze({
 		least ResultsDuration + MapConfig.Vote.DurationSeconds.
 	]]
 	ResultsDuration = 8,
+	--[[ And after a Campaign, which ends on a screen with the whole team on it (UI/TeamPoster):
+	     long enough to look at everybody's card and take a picture. No vote follows, so it only
+	     has to stay under PostRoundDuration. PLAY AGAIN and MAIN MENU are up after two seconds,
+	     for whoever will not wait. ]]
+	CampaignResultsDuration = 20,
 	PostRoundDuration = 30, -- results, then the vote, then back to the lobby
 
 	MemoryStoreMapName = "FL_OpenRounds",
@@ -986,6 +953,15 @@ GameModeConfig.Matchmaking = table.freeze({
 	     three are one button press — anything faster is not a person. ]]
 	LobbyRequestCooldown = 2.0,
 })
+
+--[[ How long the results have the screen after a round of `mode`: when the server sends the
+     team home or opens the vote, and what the poster's own clock counts to. ]]
+function GameModeConfig.resultsTime(mode: string): number
+	local times = GameModeConfig.Matchmaking
+	return if mode == GameModeConfig.Modes.Campaign
+		then times.CampaignResultsDuration
+		else times.ResultsDuration
+end
 
 --[[ The wave at a given index, clamped so a bad index can never crash a round. ]]
 function GameModeConfig.getWave(index: number): WaveDefinition

@@ -22,6 +22,9 @@
 
 	The two sensitivities this game adds to Roblox's, while aiming and for a
 	thumb, keep to that: Roblox makes the turn, and scaleLook leaves a share of it.
+	So does AIM HELP, for a thumb and a stick: the turn is a third slower while the
+	crosshair is over a zombie (seesZombie). It takes from a turn the player makes and
+	never makes one, so a view nobody is turning stands still whatever walks past it.
 
 	Everything this controller adds is an offset from that base, so the shot
 	direction WeaponController reads off the camera already includes the recoil
@@ -58,6 +61,7 @@ local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
 local GoreConfig = require(Shared.Config.GoreConfig)
 local Registry = require(Shared.Util.Registry)
+local Rivals = require(Shared.Util.Rivals)
 local Remotes = require(Shared.Net.Remotes)
 local ShotPattern = require(Shared.Util.ShotPattern)
 local Spring = require(Shared.Util.Spring)
@@ -68,6 +72,8 @@ local Trove = require(Shared.Util.Trove)
      mouse. See applyCameraMode. FreeCursor reaches back the other way through
      the Registry rather than a require, so this stays one-directional. ]]
 local FreeCursor = require(script.Parent.Parent.UI.FreeCursor)
+-- The same shots, kills and blows, for the hand instead of the eye.
+local Rumble = require(script.Parent.Rumble)
 -- And whether the player has asked for less motion, which the sprint's widening is.
 local UiMotion = require(script.Parent.Parent.UI.UiMotion)
 
@@ -108,6 +114,23 @@ local SPRINT_MOVING = GameConfig.Survivor.NormalWalkSpeed + 1.5
      busy fight. ]]
 local LOOK_PITCH_LIMIT = math.rad(80)
 local LOOK_JUMP = math.rad(170)
+
+--[[ AIM HELP. How much of a turn is left over a zombie, how far off one may be, and how near
+     the crosshair has to be to it: 2.5 degrees either side of the line down its middle, or
+     the trunk itself where that is wider, which it is up close. Not the whole of its width
+     there: three of them at arm's length fill the screen, and turning away from them would
+     be slow at the one moment it has to be quick. Looked for ten times a second, and eased
+     both ways, so that it is never felt as a step. Of the ones that near the middle, only so
+     many are asked whether a wall is in the way. ]]
+local AIM_HELP = table.freeze({
+	Share = 0.65,
+	Reach = 90,
+	Cone = math.tan(math.rad(2.5)),
+	Trunk = 0.5,
+	Every = 0.1,
+	Ease = 9,
+	Rays = 4,
+})
 
 --[[ How far the view drops when crouched, and how fast it gets there. Fast
      enough to feel like ducking, slow enough not to read as a teleport. ]]
@@ -237,6 +260,11 @@ local state = {
 	fov = HIP_FOV, -- the player's FIELD OF VIEW, from the hip
 	aimSensitivity = 1, -- the player's own, and what scaleLook does with them
 	touchSensitivity = 1,
+	-- AIM HELP: whether it is on, whether there is a zombie under the crosshair, when that was asked, and it eased.
+	aimHelp = true,
+	overZombie = false,
+	lookedAt = 0,
+	slowed = 0,
 	--[[ The camera as Roblox was handed it this frame, so that what it did with
 	     it can be told from where it was. ]]
 	beforeLook = nil :: CFrame?,
@@ -429,6 +457,16 @@ function CameraController:setTouchSensitivity(share: number)
 	state.touchSensitivity = share
 end
 
+-- AIM HELP, on or off. See seesZombie.
+function CameraController:setAimHelp(value: boolean)
+	state.aimHelp = value
+end
+
+-- How slow AIM HELP has the view just now: 0 not at all, 1 as slow as it gets.
+function CameraController:getSlowed(): number
+	return state.slowed
+end
+
 --[[
 	One shot's worth of camera. The recoil comes from ShotPattern with the shot's
 	own seed and index, so the vertical climb is consistent enough to counter and
@@ -449,6 +487,10 @@ function CameraController:onWeaponFired(definition: any, seed: number, shotIndex
 	end
 	self:addTrauma(definition.shakeMagnitude * TRAUMA_PER_MAGNITUDE)
 	state.roughness = math.max(definition.shakeRoughness, 1)
+	-- A blade comes this way as well, and nothing goes off in the hand that swings one.
+	if definition.fireMode ~= "Melee" then
+		Rumble.shot(definition)
+	end
 end
 
 --[[
@@ -743,7 +785,7 @@ end
 	one it left, and writing a share of it back to the camera is all there is to
 	do: the next frame goes on from there, and nothing drifts.
 
-	Left entirely alone at the default, and wherever nothing is being aimed: a
+	Left entirely alone at the default with no zombie in the middle, and wherever nothing is being aimed: a
 	teammate being watched, and a screen with buttons on it. A turret is aimed, with
 	the same thumb, so it turns at the same speed although its camera hangs back.
 ]]
@@ -758,6 +800,7 @@ local function scaleLook(camera: Camera)
 	if state.touchSensitivity ~= 1 and onTouch() then
 		share *= state.touchSensitivity
 	end
+	share *= 1 - (1 - AIM_HELP.Share) * state.slowed
 	if share == 1 or not before or newBody then
 		return
 	end
@@ -867,6 +910,101 @@ local function clampDowned(base: CFrame, blend: number): CFrame
 	return free:Lerp(held, blend)
 end
 
+--[[ The view's own eye for walls: past this body and past the horde. See pinViewParams. ]]
+local function pastBodies(character: Model?, horde: Instance?): RaycastParams
+	if pinViewIgnore[1] ~= character or pinViewIgnore[2] ~= horde then
+		pinViewIgnore[1] = character :: any
+		pinViewIgnore[2] = horde :: any
+		pinViewParams.FilterDescendantsInstances = pinViewIgnore
+	end
+	return pinViewParams
+end
+
+--[[
+	Whether a living infected is under the crosshair, or as good as: AIM_HELP says how near,
+	and nothing may stand in between.
+
+	The line down the middle of a body is as long as its root part says, so a Tank is
+	reached from its knees to its head and a Common from its own. Everything up to the
+	question about the wall is sums on one position each, with nothing made and nothing
+	asked of the engine but where they are: sixty Commons are under a tenth of a
+	millisecond, ten times a second.
+]]
+local function seesZombie(): boolean
+	local horde = Workspace:FindFirstChild("Infected")
+	local character = player.Character
+	if not horde or not character then
+		return false
+	end
+	local eye, look = state.aimCFrame.Position, state.aimCFrame.LookVector
+	local rays = 0
+	for _, body in horde:GetChildren() do
+		local root = body:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not root then
+			continue
+		end
+		local at = root.Position
+		local along = (at - eye):Dot(look)
+		if along <= 1 or along > AIM_HELP.Reach then
+			continue
+		end
+		-- From the middle of the picture, as far off as the body is, to the nearest of its middle line.
+		local off = eye + look * along - at
+		local tall = root.Size.Y * 1.25
+		local up = math.clamp(off.Y, -tall, tall)
+		local near = math.max(along * AIM_HELP.Cone, AIM_HELP.Trunk)
+		if off.X * off.X + off.Z * off.Z + (off.Y - up) ^ 2 > near * near then
+			continue
+		end
+		local humanoid = body:FindFirstChildOfClass("Humanoid")
+		if not humanoid or humanoid.Health <= 0 then
+			continue
+		end
+		rays += 1
+		local way = at + Vector3.new(0, up, 0) - eye
+		if not Workspace:Raycast(eye, way, pastBodies(character, horde)) then
+			return true
+		elseif rays >= AIM_HELP.Rays then
+			return false
+		end
+	end
+	return false
+end
+
+--[[
+	AIM HELP, eased toward what the crosshair is over.
+
+	For a thumb and a stick. A mouse stops where the hand does and has no use for it. Not
+	in EVERY MAN FOR THEMSELVES, where what is in front of the gun is another player. Not
+	with an eye at a scope: a zombie is twice as wide in it, the view would be slow nearly
+	all the time, and AIM SENSITIVITY is there for that. And only from the player's own
+	eyes, so not in a turret and not while watching a friend.
+]]
+local function stepAimHelp(dt: number)
+	local input = Registry.find("InputController")
+	local helps = state.aimHelp
+		and input ~= nil
+		and input:getScheme() ~= input.Scheme.Desktop
+		and player.CameraMode == Enum.CameraMode.LockFirstPerson
+		and not NO_CHARACTER_STATES[state.survivorState]
+		and not (state.aiming and state.definition and state.definition.scope)
+		and not Rivals.isOn()
+	if not helps then
+		state.overZombie = false
+	else
+		local now = os.clock()
+		if now - state.lookedAt >= AIM_HELP.Every then
+			state.lookedAt = now
+			state.overZombie = seesZombie()
+		end
+	end
+	local target = if state.overZombie then 1 else 0
+	state.slowed += (target - state.slowed) * math.min(dt * AIM_HELP.Ease, 1)
+	if target == 0 and state.slowed < 0.01 then
+		state.slowed = 0
+	end
+end
+
 --[[ Whether the floor-pinned view is wanted, and whose it is: pinned by a Hunter,
      with the floor pin on, or on the ground under a Charger's fists. Never while
      the Charger still has them in its arm (the server stands their Humanoid down
@@ -934,13 +1072,8 @@ local function clampHunterPin(base: CFrame, blend: number): CFrame
 	local drop = math.max(eye.Y - (root.Position.Y - stand) - HUNTER_VIEW_EYE * scale, 0)
 	local offset = Vector3.new(0, -drop * blend, 0) - flat * (HUNTER_VIEW.ViewBack * scale * blend)
 	if offset.Magnitude > 1e-3 then
-		local horde = Workspace:FindFirstChild("Infected")
-		if pinViewIgnore[1] ~= character or pinViewIgnore[2] ~= horde then
-			pinViewIgnore[1] = character
-			pinViewIgnore[2] = horde
-			pinViewParams.FilterDescendantsInstances = pinViewIgnore
-		end
-		local hit = Workspace:Raycast(eye, offset, pinViewParams)
+		local hit =
+			Workspace:Raycast(eye, offset, pastBodies(character, Workspace:FindFirstChild("Infected")))
 		if hit then
 			offset = offset.Unit * math.max(hit.Distance - HUNTER_VIEW.ViewClearance, 0)
 		end
@@ -1055,6 +1188,7 @@ local function update(deltaTime: number)
 	-- Everything on this controller's clock, which hit-stop scales.
 	local scale = CameraController:getTimeScale()
 	local dt = deltaTime * scale
+	stepAimHelp(deltaTime)
 	scaleLook(camera)
 
 	--[[ Roblox's camera has already turned by this frame's look input. Its place
@@ -1270,6 +1404,10 @@ function CameraController:start()
 			return
 		end
 		CameraController:impulse(payload.position, payload.rotation, payload.decay)
+		-- Not through impulse, which SCREEN SHAKE turns off: this has a switch of its own.
+		if typeof(payload.position) == "Vector3" then
+			Rumble.blow(payload.position.Magnitude)
+		end
 	end)
 
 	--[[
@@ -1288,6 +1426,7 @@ function CameraController:start()
 		end
 		local seconds = if payload.isHeadshot then HITSTOP.HeadshotKillSeconds else HITSTOP.KillSeconds
 		CameraController:hitStop(seconds)
+		Rumble.kill()
 	end)
 
 	trove:connect(Remotes.Event.GoreEvent.OnClientEvent, function(payload: any)

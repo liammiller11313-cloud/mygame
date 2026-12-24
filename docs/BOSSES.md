@@ -25,6 +25,44 @@ only says when.
 It changes nothing about when an attack lands or how hard. A body with an attack
 clip of its own plays that for its ordinary claw instead.
 
+**A boss answers heavy fire.** One hit of 100 or more, a shotgun up close, rocks its
+chest and head on every screen and does nothing else. And at **75, 50 and 25%** of its
+health the Tank, the Metallic and the Bacteria Monster each **stagger once**: 0.6 s with
+a cry of their own, and then they go on at the speed they had. Never out of one of
+their own moves: it waits for the end of a swing, a throw or a charge, three seconds at
+most, and after that it is left out. A hit that takes the bar past two of the marks is
+one stagger. It takes no extra damage meanwhile, so all of it together is 1.8 s of a
+fight, a breath and not a window. At the last mark the Tank and the Metallic have the
+roar of their enrage for it. The Witch does not: she is up for seconds, not minutes. The
+numbers and the switch are `HitFeelConfig.Stumble`.
+
+---
+
+## The Witch
+
+**First she only cries.** When the next wave's dice hold her (wave 8, sometimes 11), she is put down as
+the wave before it ends: 90 studs or more from everybody, with no line to anybody, whichever way they
+look. The break then has no build-up music, she has no theme, and nothing on any screen names her:
+not the callout, which used to shout *"WITCH!"*, and not the caption, which reads `[A WOMAN CRYING]`. The
+dice are thrown once for break and wave, so it is no second roll, and the wave sends no second one.
+
+**She wakes for:**
+
+| | |
+|---|---|
+| somebody in clear sight within 35 studs, 18 crouching | her sobs come every 2 s instead of 5.5, and after 2.5 s of it she wakes. Back off in time and she goes on crying |
+| a gun fired within 60 studs of her | at once. A blade is quiet |
+| a wound, or somebody close enough to touch her | at once |
+
+So a team can walk round her with its guns down. Until alpha 72 anybody in a clear line within 220
+studs woke her, which was everybody: nine in nine woke a third of a second after they came, with one sob
+heard. If there is no place with no line to anybody, any place that far off that nobody is looking at will do
+after 25 seconds (`DirectorService`'s `WITCH_HIDES`). In Versus and EVERY MAN FOR THEMSELVES she comes with her wave.
+
+**Awake** she screams, calls everything within 260 studs and a panic on top, again every 20 seconds,
+and goes for whoever woke her at 30 studs a second. She has her music then, and only then. With nobody
+within 220 studs for 25 seconds she sits down again. To hear her in Studio: `FL_DebugTest` = `Crying`.
+
 ---
 
 ## The Bacteria Monster
@@ -34,6 +72,10 @@ see `MapConfig.finaleBoss`, which replaces wave 15's boss on that map and
 switches off its 50/50 substitution pool, because a boss exclusive to a map is
 not exclusive if a coin flip can swap it for a Metallic. In that map's Campaign
 it is the second of the finale's three waves, at the exit door (docs/CAMPAIGN.md).
+**No other map ever sends him, and the Backrooms never end on anybody else** (the owner,
+24 December). The rare finale, one round in six, is the map's own last boss at the
+Harbinger tier: him in the Backrooms, a Tank everywhere else
+(`GameModeConfig.RareFinale`).
 
 ### The answer it takes away
 
@@ -162,7 +204,7 @@ is no pattern to count.
 
 ## The Tank
 
-Unchanged in the ways that matter — four thousand health, immune to stagger,
+Unchanged in the ways that matter — four thousand health, immune to a shove,
 faster than a survivor who stops to shoot, swing and rock. What changed is that
 no two of them are the same any more.
 
@@ -367,7 +409,7 @@ different routes. The ELITE WAVE modifier follows the same rule.
 > Listed here because it is invisible from the config and surprising.
 
 The callout always tells the truth. Whatever the wave *announced*, the shouted
-line names what actually walked in.
+line names what actually walked in. The one it never names is the Witch.
 
 ### The pack
 
@@ -459,9 +501,13 @@ All seven `Metallic*` cues are existing samples re-pitched — see
 charge, the only one before the pound and the only signal that the window is
 open, and the fight is unreadable without them.
 
-The Bacteria Monster roars every 9 to 15 s and can be heard walking in between
-(`BacteriaStep`, wet, every 0.6 s while it moves, to 260 studs), so a team knows
-which side of a wall it is on.
+The Bacteria Monster screeches every 9 to 15 s, with the owner's own recording, and can
+be heard walking in between (`BacteriaStep`, wet, every 0.6 s while it moves, to 260
+studs), so a team knows which side of a wall it is on. Two more of the owner's sounds are
+his: one when his claws put somebody on the floor or finish them there (`BacteriaKill`,
+to everybody near), and one for a single player who turns round and has him in front of
+them (`BacteriaScare`, on that screen alone, with a start of the view: `Effects/BossScare`
+says when, and when not).
 
 What a special or a boss is heard to do can also be read: INFECTED CAPTIONS in
 the settings writes `[TANK ROARS]  LEFT` on the subtitle line. The words are on

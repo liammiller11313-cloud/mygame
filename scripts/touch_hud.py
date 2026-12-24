@@ -359,6 +359,17 @@ def button(s, name, abilities=2):
     return MARGIN + x, min(pad_foot(s) + y, highest), size
 
 
+def pad_left(s, top, bottom):
+    """TouchLayout.padLeft: how far in from the left a mark between these two heights may reach before it is under the pad."""
+    left = math.inf
+    for name in T["Pad"] if s.touch else ():
+        right, foot, size = button(s, name)
+        low = s.height - foot
+        if top < low + T["RingHeld"] and bottom > low - size - T["RingHeld"]:
+            left = min(left, s.width - right - size - T["RingHeld"])
+    return left
+
+
 PAD_ENDS = ("Melee", "Reload")  # TouchLayout.PadEnds
 
 
@@ -2232,10 +2243,25 @@ def reach_faults(hud):
                 complain(f"{s.name}, {hud.at['name']}: a finger beside {name} is taken from {the(other)}")
 
 
+MARK = 16 + 4  # half of a friend's mark with its border, and the air to the pad (LifelineController's PAD_GAP)
+
+
+def mark_faults(hud):
+    """A friend's mark is held at the pad's edge (LifelineController's offThePad). There has to be a place for one there
+    that is off the crosshair as it rests, at every height a mark can be. (Spread all the way, its tick meets one on a
+    640 px phone.)"""
+    s = hud.s
+    for y in range(int(block_top(s)) + MARK, int(s.height) - MARK, 4) if s.touch else ():
+        if pad_left(s, y - MARK, y + MARK) - MARK * 2 < s.width / 2 + CROSSHAIR["MinGap"] + CROSSHAIR["Length"]:
+            complain(f"{s.name}: at {y} a friend's mark beside the pad is on the crosshair")
+            break
+
+
 def touch_faults(hud):
     """What a thumb needs, and an eye at a phone's distance, piece by piece."""
     s, pieces = hud.s, hud.pieces()
     reach_faults(hud)
+    mark_faults(hud)
     for piece in pieces:
         for mark in piece.marks:
             # In our px, or for the two pieces whose type is in real px, in those.
@@ -2468,7 +2494,7 @@ def billboards():
 # The two files copied from top to bottom, and the functions copied out of the others, by the checksum of their code:
 # comments, wrapping and spacing do not count. When one changes, this fails. Copy the change into the function here that
 # does the same job, look at --sheet, and put the new number in; the message says what it is.
-ENTIRE = {"TouchLayout": 3481764706, "TopStack": 1768352493}
+ENTIRE = {"TouchLayout": 1995944449, "TopStack": 1768352493}
 WHOLE = {
     "WaveController": (
         ("local function sizeNumber(", 1283347035), ("local function placeCallout(", 380181115),
@@ -2483,7 +2509,7 @@ WHOLE = {
         ("local function earnPosition(", 3393782312), ("function HudController:getPanelTop(", 2479756392),
     ),
     "TeamPanel": (
-        ("function TeamPanel.fit(", 2752199533),
+        ("function TeamPanel.fit(", 1657789066),
     ),
     "OrdersController": (
         ("local function roomForRows(", 2528588965), ("local function layoutCard(", 665956881),
@@ -2619,7 +2645,7 @@ STATEMENTS = (
     ("PromptController", "state.plain = plain layoutPrompt()"),
     ("PromptController", "trove:add(TouchLayout.onChanged(readKeyGlyph))"),
     # A hold keeps the prompt, and the placement's bar waits or goes under it; anything else gives way at once.
-    ("PromptController", "local barred = placing() and not holdingUse()"),
+    ("PromptController", "local barred = (placing() and not holdingUse()) or stamped()"),
     ("PromptController", "if barred then state.alpha = 0 end"),
     ("PromptController", "local tappable = plated and not healingSelf()"),
     ("AbilityController", "local CARD_HEIGHT = PANEL.RowHeightTouch"),
@@ -2662,7 +2688,7 @@ STATEMENTS = (
     ("SubtitleController", "line.TextSize = TEXT.Body"),
     ("SubtitleController", "line.Size = UDim2.fromOffset(lineWidth(), LINE_HEIGHT) end))"),
     ("OverlayController", "statusPanel.AnchorPoint = Vector2.new(0.5, 0)"),
-    ("OverlayController", "statusPanel.Visible = downed or (dead and (seconds ~= nil or not state.watching))"),
+    ("OverlayController", "statusPanel.Visible = downed or pin ~= nil or (dead and (seconds ~= nil or not state.watching))"),
     ("OverlayController", "trove:add(TouchLayout.onChanged(placeStatus))"),
     ("LastLightController", "local boxWanted = framed and mine and state.height >= BOX_MIN"),
     ("LastLightController", "return not state.compact and state.height >= ROW_BOX_MIN"),

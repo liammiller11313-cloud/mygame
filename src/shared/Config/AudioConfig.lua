@@ -344,6 +344,10 @@ local ID = table.freeze({
 	CashRegister = "rbxassetid://120891770644830",
 	LatchOpen = "rbxassetid://9114142587",
 	FirstAid = "rbxassetid://18100164019",
+	-- And three for the owner's own Bacteria Monster, of 24 December, each named by him for its moment.
+	BacteriaScreech = "rbxassetid://121745250280619",
+	BacteriaScare = "rbxassetid://130990524400761",
+	BacteriaKill = "rbxassetid://136793022036978",
 })
 
 AudioConfig.Id = ID
@@ -805,6 +809,12 @@ AudioConfig.Event = {
 	Thunder = sound(ID.FailureSting, 0.8, 0.55, 0.75, 400, 6),
 	Radio = sound(ID.ObjectiveChange, 0.5, 0.9, 1.0, 90, 4),
 	RainLoop = instead(sound(ID.RainLoop, 0.45, 0.98, 1.02, 120, 2), sound(EMPTY, 0.5, 0.98, 1.02, 120, 2)),
+	--[[ A CAR'S HORN, once: AlarmService plays it every 0.9 s for as long as the alarm goes. A STAND-IN,
+	     the event siren an octave up and cut short. For a real horn put its id in place of ID.EventSiren
+	     and both pitches at 1; nothing else has to change. ]]
+	CarHorn = trimmed(sound(ID.EventSiren, 0.8, 1.56, 1.6, 230, 6), 0.45, 0.06),
+	-- A lamp going out down the street: the panel's switch, low and heavy enough to carry.
+	LampOut = sound(ID.PanelPress, 1, 0.52, 0.58, 220, 5),
 } :: { [string]: SoundDefinition }
 AudioConfig.Event.RainLoop.looped = true
 -- Weather is a place, not a warning. See AudioConfig.Groups.
@@ -1136,6 +1146,25 @@ AudioConfig.Infected = {
 		1
 	),
 	CommonAlert = sound(ID.ZombieHorde, 0.65, 0.92, 1.08, 220, 4),
+	--[[ The one that says a wall is coming, and from which side (Director/WaveShape). Low and long, so that it is
+	     never taken for the cry above, and it carries over the whole of a street map. ]]
+	HordeHowl = trimmed(sound(ID.ZombieHorde, 0.8, 0.74, 0.80, 520, 9), 6, 1.5),
+	--[[ A nest asleep, looped on one of them: heard round the corner before they are seen, and gone the moment they
+	     wake (Director/SleeperService). And the shriek they wake with, higher than any Hunter's. ]]
+	SleeperBreath = sound(ID.HeavyBreathing, 0.6, 0.58, 0.64, 70, 4),
+	SleeperWake = instead(
+		trimmed(sound(ID.CreatureShriek, 0.85, 1.34, 1.42, 240, 7), 1.2, 0.4),
+		sound(ID.ZombieHorde, 0.8, 1.2, 1.28, 240, 7)
+	),
+	-- The one that does not turn, when it does (Events/Caller): lower and longer than a Hunter's, and it carries.
+	CallerShriek = instead(
+		trimmed(sound(ID.CreatureShriek, 1, 0.78, 0.82, 420, 9), 2.2, 0.7),
+		sound(ID.ZombieHorde, 1, 1.1, 1.16, 420, 9)
+	),
+	--[[ Something that wants out (Events/Knocking): the wood and the metal of a hit, far lower. Six of each, so no
+	     two are the same height. ]]
+	KnockWood = sound(ID.ImpactWood, 1, 0.5, 0.56, 200, 7),
+	KnockMetal = sound(ID.ImpactMetal, 1, 0.44, 0.5, 200, 7),
 	CommonAttack = varied({ ID.ZombieSnarl1, ID.ZombieSnarl2, ID.ZombieSnarl3 }, 0.55, 0.92, 1.08, 90, 3),
 	CommonDeath = varied(
 		{ ID.ZombieDeath1, ID.ZombieDeath2, ID.ZombieDeath3, ID.ZombieDeath4 },
@@ -1262,6 +1291,23 @@ AudioConfig.Infected = {
 		sound(ID.MonsterBellow, 0.95, 1.14, 1.22, 420, 8)
 	),
 
+	--[[ A boss that staggers from what it has taken (HitFeelConfig.Stumble), each in its own
+	     register: the hurt beast for the Tank, the beast's roar for the machine, whose steam
+	     already means something else, and for the Bacteria Monster his own screech, higher and
+	     broken off. ]]
+	TankStumble = instead(
+		trimmed(sound(ID.BeastWounded, 1.0, 0.86, 0.92, 460, 9), 1.6, 0.6),
+		sound(ID.MonsterBellow, 1.0, 1.02, 1.1, 460, 9)
+	),
+	MetallicStumble = instead(
+		trimmed(sound(ID.BeastRoar, 1.0, 0.7, 0.76, 560, 9), 1.6, 0.6),
+		sound(ID.MonsterRoar, 1.0, 0.74, 0.8, 560, 9)
+	),
+	BacteriaStumble = instead(
+		trimmed(sound(ID.BacteriaScreech, 1.0, 1.16, 1.24, 560, 9), 1.8, 0.6),
+		sound(ID.MonsterBellow, 1.0, 0.64, 0.72, 560, 9)
+	),
+
 	--[[ The Metallic. The three it cannot be fought without have a recording of their
 	     own now: the drills before a charge, the pound and the steam. The rest are
 	     existing samples re-pitched, and named honestly for that reason — when real
@@ -1294,18 +1340,29 @@ AudioConfig.Infected = {
 		sound(ID.FlamethrowerBurst, 0.95, 0.6, 0.68, 500, 10)
 	),
 
-	--[[ The Bacteria Monster. Same approach as the Metallic above it — existing
-	     samples re-pitched rather than new uploads — and pitched the other way:
-	     everything this creature does is WET and low, where the Metallic is dry
-	     and metallic. It never roars a challenge; it announces itself by being
-	     already in the room, which is why its loudest cue is the one that
-	     carries furthest and the rest are close and quiet.
+	--[[ The Bacteria Monster. What it does with its feet and with the floor is made of
+	     samples the game had already, WET and low, where the Metallic is dry and
+	     metallic. Its voice is the owner's: a screech, which is the cue that carries
+	     furthest. Then a sound for one player alone, who has him in front of them and
+	     did not a moment ago (Effects/BossScare), and one for when his claws put
+	     somebody on the floor or finish them. The rest is close and quiet.
 
 	     `Bloom` is the cue that matters: a colony taking root under the team's
 	     feet. It has to be audible over gunfire from the middle of a firefight,
 	     because a player who cannot hear the ground going bad has to look down
 	     to learn it, and looking down in this fight is how you die. ]]
-	BacteriaRoar = sound(ID.MonsterBellow, 1.0, 0.52, 0.6, 820, 10),
+	BacteriaRoar = instead(
+		trimmed(sound(ID.BacteriaScreech, 1.0, 0.94, 1.03, 820, 10), 5, 1.4),
+		sound(ID.MonsterBellow, 1.0, 0.52, 0.6, 820, 10)
+	),
+	BacteriaScare = instead(
+		trimmed(sound(ID.BacteriaScare, 0.9, 1, 1, 300, 10), 4, 1.2),
+		sound(ID.CreatureShriek, 0.8, 0.6, 0.62, 300, 10)
+	),
+	BacteriaKill = instead(
+		trimmed(sound(ID.BacteriaKill, 1.0, 0.97, 1.03, 520, 10), 5, 1.2),
+		sound(ID.MonsterRoar, 1.0, 0.66, 0.7, 520, 10)
+	),
 	BacteriaStep = sound(ID.ImpactWater, 0.7, 0.6, 0.7, 260, 5),
 	BacteriaBloom = sound(ID.ImpactWater, 0.9, 0.85, 1.0, 340, 8),
 	BacteriaDeath = sound(ID.MonsterRoar, 1.0, 0.5, 0.58, 700, 10),
@@ -1331,6 +1388,14 @@ local function captions(kind: string, words: { [string]: string })
 		row.caption = text
 	end
 end
+-- Nobody's in particular, so it has no kind and no color of its own.
+AudioConfig.Infected.HordeHowl.caption = "[THE HORDE, FAR OFF]"
+AudioConfig.Infected.SleeperBreath.caption = "[SLOW BREATHING]"
+AudioConfig.Infected.SleeperBreath.looped = true
+AudioConfig.Infected.SleeperWake.caption = "[THEY WAKE UP]"
+AudioConfig.Infected.CallerShriek.caption = "[IT SCREAMS FOR THE OTHERS]"
+AudioConfig.Infected.KnockWood.caption = "[SOMETHING IS POUNDING]"
+AudioConfig.Infected.KnockMetal.caption = "[SOMETHING IS POUNDING]"
 captions(Enums.Infected.Hunter, {
 	HunterIdle = "[HUNTER GROWLS]",
 	HunterPounce = "[HUNTER SHRIEKS]",
@@ -1360,7 +1425,7 @@ captions(Enums.Infected.Spitter, {
 	SpitterSpit = "[SPITTER SPITS]",
 })
 captions(Enums.Infected.Witch, {
-	WitchCry = "[WITCH CRYING]",
+	WitchCry = "[A WOMAN CRYING]", -- nobody says who, until she screams
 	WitchStartle = "[WITCH SCREAMS]",
 })
 captions(Enums.Infected.Tank, {
@@ -1372,7 +1437,7 @@ captions(Enums.Infected.Metallic, {
 	MetallicPoundWind = "[METALLIC CRACKS THE FLOOR]",
 })
 captions(Enums.Infected.BacteriaMonster, {
-	BacteriaRoar = "[BACTERIA MONSTER ROARS]",
+	BacteriaRoar = "[BACTERIA MONSTER SCREECHES]",
 })
 
 --[[ How far from a sound its caption still goes up, as a part of how far the
@@ -1486,6 +1551,8 @@ AudioConfig.UI = {
 	     menu's radio 1.10-1.14. Both are in docs/AUDIO_NEEDED.md. ]]
 	Ping = sound(ID.ObjectiveChange, 0.4, 1.22, 1.28, 30, 3),
 	Callout = sound(ID.ObjectiveChange, 0.4, 1.38, 1.44, 30, 3),
+	-- The same radio for what a friend says by himself, half as loud: nobody pressed for it.
+	CalloutAuto = sound(ID.ObjectiveChange, 0.2, 1.38, 1.44, 30, 3),
 
 	--[[
 		── THE MOTION PASS: STAND-INS ──────────────────────────────────────────

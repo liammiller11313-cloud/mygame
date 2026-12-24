@@ -2,11 +2,14 @@
 --[[
 	Tank — the set piece.
 
-	Four thousand health, immune to stagger, and faster than a survivor who stops
+	Four thousand health, immune to a shove, and faster than a survivor who stops
 	to shoot. That last clause is the whole design: the Tank cannot be outrun by
 	anybody who wants to damage it, so the team has to move as a unit and fire in
 	turns. It is the most cooperative the game ever gets, and every number here
 	protects that shape rather than trying to be difficult on its own.
+
+	Three times in its life it staggers from what it has taken. When, is for
+	HitFeelConfig.Stumble and InfectedService; here it only begins nothing meanwhile.
 
 	Two attacks:
 	  * The swing. attack.damage in a wide arc that throws survivors clear, which
@@ -788,6 +791,11 @@ local function backToPursue(model: Model, brain: any, state: State)
 end
 
 local function stepPursue(model: Model, brain: any, state: State, root: BasePart, dt: number, now: number)
+	-- It has just lost another quarter and is staggering from it (InfectedService): it begins nothing.
+	if Support.isStaggered(brain) then
+		return
+	end
+
 	--[[ No roar for as long as the stalk lasts, and the FIRST thing it does when
 	     that runs out is roar — the opening's whole payoff is the moment a team
 	     finds out how close it already is. ]]

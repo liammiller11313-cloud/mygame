@@ -7,9 +7,10 @@
 	fixed seventeen minutes of seven escalating waves with a breather between
 	each one. Nothing else in this game decides what plays.
 
-	  Attributes.Game.WavePhase    Active -> Horde. Prep / Breather -> Ambient,
-	                               and Buildup for the last BUILDUP_LEAD seconds
-	                               before the next wave lands.
+	  Attributes.Game.WavePhase    Active -> what the wave is doing (below), or
+	                               Horde where waves have no shape. Prep and
+	                               Breather -> Ambient, and Buildup for the last
+	                               BUILDUP_LEAD seconds before the next wave lands.
 	  Attributes.Game.WaveEndsAt   an absolute server stamp, so "how long until
 	                               the wave" is a subtraction that cannot drift.
 	  Attributes.Game.TankActive   TankTheme, and everything else ducks by
@@ -17,12 +18,24 @@
 	  Attributes.Game.RoundState   Victory / TeamWipe end the music with their
 	                               own one-shot cue
 	  Remotes.Event.WaveChanged    the WaveCleared sting on a breather edge
-	  a live Witch nearby          WitchTheme
+	  a Witch nearby, awake        WitchTheme. One that still sits and cries has
+	                               the break to herself: no theme, which would say
+	                               who it is, and no Buildup before the wave
 
-	The Director's own vocabulary (DirectorEvent) still drives the mix whenever
-	there is no wave clock running — a lobby, a result screen, a mode without
-	waves. Inside a round the wave schedule is the authority, because the wave
-	schedule is what the player is actually experiencing.
+	The Director's own vocabulary (DirectorEvent) drives the mix whenever there is
+	no wave clock running — a lobby, a result screen, a mode without waves — and
+	inside a wave of Classic and Campaign, where the state follows the wave's shape
+	(Director/WaveShape). The drums used to play from the first second of a wave to
+	the last, so they could not mean anything. Now they mean a wall:
+
+	  quiet           the bed, and nothing else
+	  SurgeWarning    the low pulse, under the far howl the server plays, for as
+	                  long as the warning lasts. When nothing follows it dies down
+	  SustainPeak     the drums, with the first of them
+	  PeakFade        the pulse, while what is left is dealt with
+	  Relax           the bed
+
+	And while the game holds its breath (Attributes.Game.HushUntil), the bed alone.
 
 	── EVERYTHING CROSS-FADES ──────────────────────────────────────────────────
 	Cues are never cut. Each one carries its own fadeIn and fadeOut in
@@ -136,15 +149,30 @@ local EVENT = table.freeze({
 	HordeIncoming = "HordeIncoming",
 	Calm = "Calm",
 	Panic = "Panic",
+	SurgeWarning = "SurgeWarning",
 })
+
+--[[ The modes whose waves have a shape (RoundService's _enterWave says so to the Director). In the others the
+     Director still peaks when somebody is in trouble, which is no moment to begin the drums: they play all through. ]]
+local SHAPED = table.freeze({
+	[GameModeConfig.Modes.Classic] = true,
+	[GameModeConfig.Modes.Campaign] = true,
+})
+
+-- How long the pulse goes on after the warning, if no wall has come by then: about as long as a late packet.
+local WARN_GRACE = 0.6
 
 --[[ How long before a wave lands the music starts telling you about it.
 
      Long enough to get your back to a wall, short enough that the breather is
      still a breather. This is the one cue in the game that is a promise rather
      than a reaction, and eight seconds is about how long a team needs to stop
-     looting and look up. ]]
+     looting and look up.
+
+     Half of that where a wave opens with a quiet of its own: the howl is what they
+     look up for there, and a breather of ten seconds has to be mostly a calm. ]]
 local BUILDUP_LEAD = 8
+local BUILDUP_LEAD_SHAPED = 4
 
 -- How many waves a round has, so the buildup never promises an eighth one.
 local WAVE_COUNT = GameModeConfig.getWaveCount()
@@ -163,6 +191,8 @@ local SAMPLE_SECONDS = 4
 -- Ceilings for the timed overrides.
 local DEFAULT_HOLD_SECONDS = 20
 local PANIC_SECONDS = DirectorConfig.PanicEvent.Duration
+-- And how long one crowd of a panic is worth: the drums stop with the last of them, not a minute later.
+local PANIC_CROWD_SECONDS = DirectorConfig.PanicEvent.WaveInterval + 3
 
 -- Envelopes move over seconds; twenty steps a second is smooth and free.
 local MIX_HZ = 20
@@ -214,6 +244,7 @@ local state = {
 	phase = PHASE.Over,
 	waveIndex = 0,
 	waveEndsAt = 0,
+	warnedUntil = 0, -- the wall that was howled for is due by then
 	current = "", -- the cue the mixer is currently driving toward
 	overrideCue = "",
 	overrideUntil = 0,
@@ -400,7 +431,21 @@ end
 
 -- ── the cue decision ────────────────────────────────────────────────────────
 
---[[ True while a live Witch is inside her own hearing range of the player. She
+-- She sits and cries, and has not been woken (server Specials/Witch): the first word of what she is doing.
+local function isMourning(model: Model): boolean
+	return string.match(Attributes.get(model, IA.Act, ""), "^%a+") == "mourn"
+end
+
+local function somebodyMourns(): boolean
+	for model in witches do
+		if model.Parent and model:GetAttribute(IA.IsDead) ~= true and isMourning(model) then
+			return true
+		end
+	end
+	return false
+end
+
+--[[ True while a live Witch who is awake is inside her own hearing range of the player. She
      has no attribute of her own — TankActive exists, WitchActive does not — so
      presence is read off the models InfectedService parents into workspace. ]]
 local function witchIsNear(): boolean
@@ -422,7 +467,7 @@ local function witchIsNear(): boolean
 			witches[model] = nil
 			continue
 		end
-		if model:GetAttribute(IA.IsDead) == true then
+		if model:GetAttribute(IA.IsDead) == true or isMourning(model) then
 			continue
 		end
 		local witchRoot = model.PrimaryPart or model:FindFirstChild("HumanoidRootPart")
@@ -555,9 +600,19 @@ local function resolveCue(now: number): string
 		return state.overrideCue
 	end
 
+	local shaped = SHAPED[Attributes.get(Workspace, GA.Mode, "")] == true
+	local hushed = Workspace:GetServerTimeNow() < (Attributes.get(Workspace, GA.HushUntil, 0) or 0)
 	local phase = state.phase
 	if phase == PHASE.Active then
-		return CUE.Horde
+		if not shaped then
+			return CUE.Horde
+		elseif hushed then
+			return CUE.Ambient
+		elseif state.pacing == PACING.BuildUp then
+			-- The quiet at the top of a wave, unless something has just howled.
+			return if now < state.warnedUntil then CUE.Buildup else CUE.Ambient
+		end
+		return PACING_CUE[state.pacing] or CUE.Ambient
 	end
 	if phase == PHASE.Prep or phase == PHASE.Breather then
 		--[[ WaveEndsAt is an absolute workspace:GetServerTimeNow() stamp, so the
@@ -569,7 +624,14 @@ local function resolveCue(now: number): string
 		     the last one is the round ending, not another horde. ]]
 		local remaining = state.waveEndsAt - Workspace:GetServerTimeNow()
 		local hasNextWave = state.waveIndex < WAVE_COUNT
-		if hasNextWave and state.waveEndsAt > 0 and remaining <= BUILDUP_LEAD then
+		local lead = if shaped then BUILDUP_LEAD_SHAPED else BUILDUP_LEAD
+		if
+			hasNextWave
+			and not hushed
+			and state.waveEndsAt > 0
+			and remaining <= lead
+			and not somebodyMourns()
+		then
 			return CUE.Buildup
 		end
 		return CUE.Ambient
@@ -758,13 +820,23 @@ local function onDirectorEvent(message: any)
 			setPacing(payload.state)
 		end
 	elseif kind == EVENT.HordeIncoming then
-		setPacing(PACING.SustainPeak)
+		-- RoundService says this too, with the wave's number, as a wave begins. That is a siren and not a wall.
+		if typeof(payload) ~= "table" or payload.waveIndex == nil then
+			setPacing(PACING.SustainPeak)
+		end
+	elseif kind == EVENT.SurgeWarning then
+		local seconds = if typeof(payload) == "table" then tonumber(payload.seconds) else nil
+		state.warnedUntil = os.clock() + (seconds or 0) + WARN_GRACE
 	elseif kind == EVENT.Calm then
 		setPacing(PACING.Relax)
 	elseif kind == EVENT.Panic then
 		--[[ A panic event is a horde the wave schedule did not order, so it is
 		     the one thing that can put the horde cue over a breather. ]]
-		setOverride(CUE.Horde, PANIC_SECONDS, false)
+		local crowds = if typeof(payload) == "table" then tonumber(payload.waves) else nil
+		local seconds = if crowds
+			then math.min(crowds * PANIC_CROWD_SECONDS, PANIC_SECONDS)
+			else PANIC_SECONDS
+		setOverride(CUE.Horde, seconds, false)
 	end
 end
 

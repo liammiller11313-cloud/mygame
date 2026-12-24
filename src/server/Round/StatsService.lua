@@ -21,13 +21,16 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local Enums = require(Shared.Enums)
+local GameModeConfig = require(Shared.Config.GameModeConfig)
 local InfectedConfig = require(Shared.Config.InfectedConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
+local RigUtil = require(Shared.Util.RigUtil)
 local Rivals = require(Shared.Util.Rivals)
 local Trove = require(Shared.Util.Trove)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
@@ -45,6 +48,11 @@ local BROADCAST_INTERVAL = 5
      level all evening. Picking somebody up off the floor always counts: that
      one was paid for. ]]
 local LEDGE_CREDIT_GAP = 60
+
+--[[ How near a friend an infected has to be when you kill it, to have been on them. With no
+     distance at all half of everything four players shot had been after one of the others,
+     which says nothing. Inside this it is 5 to 17 a round each. ]]
+local COVER_RANGE = 12
 
 local StatsService = {}
 
@@ -74,10 +82,7 @@ local waveNow = 0
 type Held = { row: { [string]: number }, weapons: { [string]: number }? }
 local away: { [number]: Held } = {}
 
---[[ Who has just been pulled up from a ledge rather than picked up off the
-     floor, until the revive that follows is counted, and when each of them last
-     counted for somebody. See LEDGE_CREDIT_GAP. ]]
-local fromLedge: { [Player]: boolean } = {}
+-- When each player was last pulled up from a ledge and it counted. See LEDGE_CREDIT_GAP.
 local lastPull: { [Player]: number } = {}
 
 local function blank(): { [string]: number }
@@ -93,9 +98,17 @@ local function blank(): { [string]: number }
 		shotgunDamage = 0,
 		damageTaken = 0,
 		friendlyFire = 0,
+		-- Got up off the floor, pulled from a ledge, brought back with a defibrillator or out of a closet.
 		revives = 0,
-		-- A medkit used on a teammate.
+		-- A special shoved or shot off a teammate, once for each special.
+		frees = 0,
+		-- Those two together, for whoever wants one number.
+		saves = 0,
+		-- An infected killed while it was on a teammate: after them, and within COVER_RANGE.
+		covers = 0,
+		-- A medkit used on a teammate, and the health that really went into teammates, FIELD MEDIC's too.
 		heals = 0,
+		healed = 0,
 		incaps = 0,
 		--[[ How many times they went down, which `incaps` cannot say: that one is
 		     read off an attribute a medkit and every respawn put back to 0. ]]
@@ -296,12 +309,13 @@ end
 --[[ Counters another service credits, for what no combat signal says:
      Campaign's "lights", one for every survivor standing in a light tower's
      ring when it first comes on; "heals", one for a medkit used on a teammate;
-     and "bonus", one for everybody in the round when a bonus goal is met.
-     "lights" is not in blank(), on purpose: the key appears in a snapshot only
-     for a player who was credited, so nothing about a light tower is ever sent
-     in Classic or Versus. Anything not listed here is refused, so this is
+     "bonus", one for everybody in the round when a bonus goal is met; and
+     "hushes", one for everybody alive when the one that does not turn is killed
+     before anything heard it. "lights" and "hushes" are not in blank(), on
+     purpose: the key appears in a snapshot only for a player who was credited,
+     so nothing about a light tower is ever sent in Classic or Versus. Anything not listed here is refused, so this is
      never a back door into the combat counters. ]]
-local CREDITABLE = table.freeze({ lights = true, heals = true, bonus = true })
+local CREDITABLE = table.freeze({ lights = true, heals = true, bonus = true, hushes = true })
 
 function StatsService:credit(player: Player, key: string, amount: number)
 	if not CREDITABLE[key] or typeof(amount) ~= "number" or amount == 0 then
@@ -328,6 +342,7 @@ function StatsService:snapshot(): { [string]: any }
 		     and what they did is still under the old one: see known, below. ]]
 		if player.Parent and (out[player.Name] == nil or since[player] ~= nil) then
 			local copy = table.clone(record)
+			copy.healed = math.floor(record.healed + 0.5)
 			copy.incaps = Attributes.get(player, Attributes.Player.IncapCount, 0)
 			-- A whole percent, and 0 for somebody who has not fired.
 			copy.accuracy = if record.shots > 0 then math.floor(record.hits / record.shots * 100 + 0.5) else 0
@@ -429,7 +444,6 @@ function StatsService:reset()
 	table.clear(weaponKills)
 	table.clear(since)
 	table.clear(away)
-	table.clear(fromLedge)
 	waveNow = 0
 	for _, player in Players:GetPlayers() do
 		recordFor(player)
@@ -471,11 +485,35 @@ function StatsService:start()
 		return ok and running == true
 	end
 
+	--[[ Whether what one player does for another counts for the row here: not in EVERY MAN FOR
+	     THEMSELVES, and not in Versus, whose rounds pay what they always did. Revives are
+	     older than this and count there too. ]]
+	local function together(): boolean
+		return not Rivals.isOn()
+			and Attributes.get(Workspace, Attributes.Game.Mode, GameModeConfig.DefaultMode)
+				~= GameModeConfig.Modes.Versus
+	end
+
+	--[[ Whether `model` died on `target`: after them, them and not whoever killed it, still in the
+	     fight, and near enough that it was about to matter. ]]
+	local function wasOn(model: Model, target: Player?, killer: Player): boolean
+		if not target or target == killer or not survivors or not target.Parent then
+			return false
+		end
+		local state = survivors:getState(target)
+		if state == STATE.Dead or state == STATE.Spectating then
+			return false
+		end
+		local body = target.Character and RigUtil.getRoot(target.Character)
+		local root = RigUtil.getRoot(model)
+		return body ~= nil and root ~= nil and (body.Position - root.Position).Magnitude <= COVER_RANGE
+	end
+
 	--[[ Kills. Read the region off the context that killed it rather than
 	     re-deriving it, so a headshot credited here is the same event that got
 	     the 4x multiplier and the bone impact sound. ]]
 	if infected and infected.died then
-		serviceTrove:add(infected.died:connect(function(_model, kind, ctx)
+		serviceTrove:add(infected.died:connect(function(model, kind, ctx, target, held)
 			local attacker = ctx and ctx.attacker
 			if not attacker then
 				return
@@ -491,6 +529,13 @@ function StatsService:start()
 				elseif definition.isSpecial then
 					bump(attacker, "specialKills", 1)
 				end
+			end
+			--[[ And whom it was for. One that had hold of a friend is a rescue (SurvivorService
+			     counts it below), and never both. ]]
+			if held and survivors and typeof(survivors.creditFree) == "function" then
+				survivors:creditFree(held, attacker, model)
+			elseif together() and wasOn(model, target, attacker) then
+				bump(attacker, "covers", 1)
 			end
 			--[[ And which gun it was, or which gun lit the fire that did it. Last, so
 			     nothing here can cost a kill its count. The id is the server's own, off
@@ -524,40 +569,46 @@ function StatsService:start()
 			end))
 		end
 		if survivors.stateChanged then
-			serviceTrove:add(survivors.stateChanged:connect(function(player, state, previous)
+			serviceTrove:add(survivors.stateChanged:connect(function(player, state)
 				if state == STATE.Incapacitated then
 					bump(player, "downs", 1)
-				end
-				--[[ Out of a hang and onto their feet: the revive about to be said
-				     is a pull-up. Going down in any way forgets it, so letting go
-				     and being picked up off the floor is a revive like any other. ]]
-				if previous == STATE.LedgeHanging and (state == STATE.Healthy or state == STATE.Hurt) then
-					fromLedge[player] = true
-				elseif state == STATE.Incapacitated or state == STATE.LedgeHanging or state == STATE.Dead then
-					fromLedge[player] = nil
 				end
 				if state ~= STATE.Spectating and state ~= STATE.Dead and roundRunning() then
 					noteBody(player)
 				end
 			end))
 		end
-		if survivors.revived then
-			-- Credit the rescuer, not the person who stood up. Picking your team
-			-- back up is the cooperative act worth counting.
-			serviceTrove:add(survivors.revived:connect(function(player, rescuer)
-				local pulled = fromLedge[player] == true
-				fromLedge[player] = nil
-				if not rescuer then
+		--[[ Credit the rescuer, not the person who stood up. Getting your team out of
+		     trouble is the cooperative act worth counting. Nothing in here may yield:
+		     SurvivorService reads off the row what it was worth, for the stamp. ]]
+		if survivors.saved then
+			serviceTrove:add(survivors.saved:connect(function(rescuer, rescued, how)
+				if how == "Free" then
+					if together() then
+						bump(rescuer, "frees", 1)
+						bump(rescuer, "saves", 1)
+						self:broadcast()
+					end
 					return
 				end
-				if pulled then
+				if how == "Ledge" then
 					local now = os.clock()
-					if now - (lastPull[player] or -math.huge) < LEDGE_CREDIT_GAP then
+					if now - (lastPull[rescued] or -math.huge) < LEDGE_CREDIT_GAP then
 						return
 					end
-					lastPull[player] = now
+					lastPull[rescued] = now
 				end
 				bump(rescuer, "revives", 1)
+				bump(rescuer, "saves", 1)
+				-- Out at once: the stamp says +40 XP, and the bar over it goes by these.
+				self:broadcast()
+			end))
+		end
+		if survivors.healedOther then
+			serviceTrove:add(survivors.healedOther:connect(function(healer, _patient, amount)
+				if together() then
+					bump(healer, "healed", amount)
+				end
 			end))
 		end
 	end
@@ -593,7 +644,7 @@ function StatsService:start()
 	     that a player would rather nobody saw, which is exactly why showing it
 	     changes how carefully people shoot in a doorway. ]]
 	if damage and damage.damageDealt then
-		serviceTrove:add(damage.damageDealt:connect(function(_target, result, ctx)
+		serviceTrove:add(damage.damageDealt:connect(function(target, result, ctx)
 			local attacker = ctx and ctx.attacker
 			if not attacker or not result or result.blocked then
 				return
@@ -604,7 +655,10 @@ function StatsService:start()
 				return
 			end
 			if ctx.isFriendlyFire then
-				bump(attacker, "friendlyFire", dealt)
+				-- Your own bomb hurts you by the same rule, and is nobody's friendly fire.
+				if Players:GetPlayerFromCharacter(target) ~= attacker then
+					bump(attacker, "friendlyFire", dealt)
+				end
 			else
 				bump(attacker, "damageDealt", dealt)
 				-- Health the target really lost, so emptying a shotgun into a corpse adds nothing.
@@ -737,7 +791,6 @@ function StatsService:start()
 		stats[player] = nil
 		weaponKills[player] = nil
 		since[player] = nil
-		fromLedge[player] = nil
 		lastPull[player] = nil
 	end)
 

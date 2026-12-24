@@ -52,6 +52,96 @@ DirectorConfig.Population = table.freeze({
 	[Enums.PacingState.PeakFade] = { target = 8, spawnInterval = 5.0, batchSize = 1 },
 })
 
+--[[
+	What a wave is made of in Classic and Campaign: quiet, a warning, a wall, clearing up, calm. See
+	Director/WaveShape, which reads it. Seconds, unless it says otherwise.
+
+	A wave may have a `shape` of its own on its row in GameModeConfig.Waves, which goes before what is written here.
+]]
+DirectorConfig.WaveShape = table.freeze({
+	-- The quiet a wave opens with, and the shorter one where two walls have to fit.
+	StalkMin = 8,
+	StalkMax = 13,
+	StalkMid = 9.5,
+	Walkers = 2, -- the most that are about in it
+	WalkerEvery = 3,
+
+	Warn = 3.5, -- from the howl to the first of them
+	HowlFrom = 130, -- studs, at most; the howl is heard to about 500
+	HoldMost = 10, -- how long a team that is down, badly hurt or still busy with the last wall is waited for
+	HurtAt = 0.8, -- badly hurt: 1 is the whole team at the game's own line for hurt
+	Eased = 0.7, -- and when it has been waited for in vain, how much of a wall it gets
+	BusyAt = 0.4, -- it is busy with this much of what the wave lets be up at once
+
+	SurgeEvery = 26, -- a wall for each of these in the wave: one, two from wave 9 on, five in the last
+	SurgeMost = 12, -- a wall that is still coming by then has no more to send
+	WallLeast = 4, -- bodies
+	WallWide = 30, -- studs round the one place they come from
+	OpenWays = 2, -- of eight, that have to be free for OpenFar studs there: a street has two, a yard with no gate none
+	OpenFar = 24,
+	Places = 4, -- the most that are looked at for one that is as open as that
+	WallFurthest = 150, -- studs from the nearest survivor
+	Room = 1.3, -- how far over the wave's own number of bodies a wall may go
+	-- And the most that may be up at once, by how many are playing: one alone is never met by more than he can turn round for.
+	MostUp = table.freeze({ 14, 38, 52, 60, 60, 60, 60, 60 }),
+	Batch = 5,
+	BatchEvery = 0.3,
+	MissedMost = 3, -- bodies in a row that find no room there, before it is another place
+	WayTries = 4, -- places on that side that are asked whether anybody can walk from them
+
+	ClearedAt = 2, -- so many left count as none
+	ClearMost = 10,
+	LullMin = 4,
+	AgainMin = 3, -- the quiet before the second wall
+	AgainMax = 5,
+	NeedsLeft = 12, -- no wall is begun that the wave has no time for
+	-- Campaign's three last waves are one fight: two walls, two and three, and hardly a breath between them. Nobody is
+	-- waited for as long, or let off part of a wall: the way out is a clock.
+	Finale = table.freeze({ Stalk = 4, Hold = 4, SurgeEvery = 20, ClearMost = 7, Lull = 2, Again = 1.5 }),
+	-- Five and more meet the roster's ceiling, not the wave's: no more fit on the map at once, so they come for longer
+	-- and more often. Eight still get about a quarter less than the drip sent them, which was full from horn to horn;
+	-- to make that up the quiet would have to go.
+	Big = table.freeze({ From = 5, SurgeEvery = 20, SurgeMost = 15, ClearMost = 6 }),
+	CalledFor = 12, -- a noise this long before a wave begins brings its first wall at once
+
+	--[[
+		How many bodies a wave is worth, for each second of it: at full strength, times what the wave's own two scales
+		come to (their product to the power of `Steep`), times `Team` by headcount. Fitted to what the drip really sent
+		over whole rounds before this (eleven of them, one to eight players), so that a round is worth the same money
+		and XP. It rose far less from wave to wave than the scales say, because the team's own speed was what held it
+		up, and the last wave's long minutes were never worth as much as a short wave's: past LongFrom seconds each
+		counts for LongWorth of one.
+		Three and four get about a tenth more than the drip sent them. A wall from one side is a kinder thing than a
+		drip from everywhere, and kindest to a team that can face it together: with the same bodies four players went
+		down half as often as before, and each of them less often than one of two.
+	]]
+	BodiesPerSecond = 2.2,
+	Steep = 0.35,
+	Team = table.freeze({ 0.31, 0.45, 0.85, 1.15, 1.25, 1.38, 1.5, 1.6 }),
+	LongFrom = 60,
+	LongWorth = 0.4,
+
+	--[[ How much longer the next special is waited for in a wave with a shape, by how many are playing. The wait gets
+	     shorter in a peak and longer for a team under pressure, and with real quiet between the walls there is less
+	     pressure: left alone, everybody met about twice as many specials as in the drip. One or two players get as
+	     many as before the shape. Three and more keep the most of it: they have friends to be freed by, and
+	     everything else about the walls is kinder to a team than to somebody alone. ]]
+	SpecialWait = table.freeze({ 1.75, 1.75, 1.3, 1, 1, 1, 1, 1 }),
+	--[[ THE FALSE ALARM. The howl goes up, and nothing comes; the wall lands when somebody has said that it was
+	     nothing. Often enough to be told about and rare enough that a howl is still believed. Not in the boss waves,
+	     nor in a wave with a shape of its own. ]]
+	Fake = table.freeze({
+		FromWave = 6,
+		Chance = 0.35, -- of a wave that may
+		Most = 2, -- a round
+		NothingMin = 14,
+		NothingMax = 20,
+		HoldMost = 4, -- and then it has been quiet for long enough
+		NeedsLeft = 36, -- seconds of wave
+		NotIn = table.freeze({ [8] = true, [11] = true, [15] = true }),
+	}),
+})
+
 --[[ Where a spawn is allowed to appear. Getting this right is most of what makes
      a Director feel fair: enemies must arrive from somewhere plausible, never
      materialise in your field of view. ]]
@@ -513,6 +603,8 @@ DirectorConfig.Sleepers = table.freeze({
 	MaxDistance = 220,
 	WitchClearance = 60, -- never beside a Witch: two "be quiet" hazards at once
 	NestClearance = 50, -- and never on top of another nest
+	TowerClear = 25, -- nor on what Campaign's next light tower needs, which it otherwise lies as near to as it can
+	BreathSaid = 30, -- studs from it at which whoever plays without sound is told of the breathing: under half of its reach
 	HordeHeadroom = 14, -- Commons the active horde always keeps room for
 	HearingRadius = 46, -- a gunshot fired this close to the centre wakes it
 	ContactRadius = 9, -- a survivor this close to any sleeper wakes the nest

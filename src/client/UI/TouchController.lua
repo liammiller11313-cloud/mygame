@@ -208,6 +208,7 @@ local DOES: { [string]: string } = {
 	TAKE = "TAKE",
 	READ = "READ",
 	REVIVE = "REVIVE",
+	GIVE = "GIVE",
 	["PULL UP"] = "PULL UP",
 	HEAL = "HELP",
 	RESCUE = "RESCUE",
@@ -1445,8 +1446,12 @@ local function refreshState()
 			showGlyph(entry, PadGlyph.forAction(entry.action))
 		end
 		if not slot then
+			-- Held, with nobody left to come: tapped fast enough SHOVE is the way out (PromptController).
+			local tearsFree = entry.action == "Shove"
+				and Attributes.get(player, Attributes.Player.TearFree, 0) > 0
 			local inert = if entry.action == "Jump" and seated
 				then false -- pinned in the seat it still lets go of it
+				elseif tearsFree then false
 				else useless[entry.action] == true or (entry.action == "Fire" and (inertTrigger or idle))
 			setQuiet(entry, inert and not spectating)
 		end

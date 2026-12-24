@@ -66,6 +66,8 @@ local WeaponConfig = require(Shared.Config.WeaponConfig)
 
 -- Campaign's wave schedule: Classic's waves 1 to 14, then overtime, then the finale.
 local Ladder = require(script.Parent.Campaign.Ladder)
+-- And who the ready gate waits for because the film before it is still on their screen.
+local Intro = require(script.Parent.Campaign.Intro)
 
 local CLASSIC = GameModeConfig.Classic
 --[[ The third mode. Every Campaign line in this file sits behind
@@ -128,6 +130,8 @@ local SETUP_LIMIT = 90
 -- Subtitle dwell times. SubtitleController clamps these; they are the intent.
 local SAY_ANNOUNCE = 3.2
 local SAY_CALLOUT = 2.2
+-- And the rank of a line somebody has to see as it happens.
+local URGENT = 2
 
 --[[ "X has left the match." at most this often per player. Leaving is only
      announced when somebody really left, and coming back costs a RequestMode,
@@ -360,6 +364,8 @@ local warnedFinal = false
 local accumulator = 0
 -- When the round last said a line of its own, for whoever would rather not talk over it: see quietFor.
 local spokeAt = -math.huge
+-- And until when everything it has said is being read, one line after the other: see captionLeft.
+local captionsUntil = 0
 
 local warned: { [string]: boolean } = {}
 local function warnOnce(key: string, message: string)
@@ -388,13 +394,17 @@ end
 
 --[[ The game's own voice. `speaker` is a player's name when a survivor is the
      one saying it — SubtitleController draws that name in their identity colour
-     — and "" for a line that belongs to nobody in particular. ]]
-local function say(speaker: string, text: string, duration: number?)
+     — and "" for a line that belongs to nobody in particular. `rank` is URGENT for
+     somebody in trouble, whose words do not wait their turn. ]]
+local function say(speaker: string, text: string, duration: number?, rank: number?)
+	local seconds = duration or SAY_CALLOUT
 	spokeAt = serverNow()
+	captionsUntil = math.max(captionsUntil, spokeAt) + seconds
 	Remotes.Event.Subtitle:FireAllClients({
 		speaker = speaker,
 		text = text,
-		duration = duration or SAY_CALLOUT,
+		duration = seconds,
+		rank = rank,
 	})
 end
 
@@ -479,12 +489,10 @@ end
 	target and spawn rate; `maxSpecialsAlive` and `specialInterval` replace
 	DirectorConfig.Specials outright, and zero specials means zero.
 
-	A breather is handed a scale of 1 rather than 0 on purpose: the Director drops
-	to Relax on `isBreather`, and Relax already describes the lull — a handful of
-	wandering commons, six seconds apart, from DirectorConfig.Population. Zeroing
-	it would empty the map, and an empty map between waves is where a team stops
-	being afraid. What the breather does forbid is specials: the calm is for
-	reloading, not for eating a Hunter.
+	A breather is handed a scale of 1, and it is `isBreather` that says what it is: the
+	Director drops to Relax and sends nobody, neither horde nor special. What is left of
+	the wave is still about, and that is enough: the calm is for reloading, not for
+	eating a Hunter, and the quiet is what makes the next howl worth hearing.
 ]]
 local function setWaveBudget(
 	populationScale: number,
@@ -588,7 +596,7 @@ end
 
 --[[ Spawning on and off wholesale. Prep, the lobby and the scoreboard are all
      "not playing"; a breather is NOT — that is a budget, because the Director is
-     still reading the team and still trickling through the lull. ]]
+     still reading the team, and sends nobody because it is told that it is one. ]]
 local function setDirectorActive(active: boolean)
 	local director = Registry.find("DirectorService")
 	if not director then
@@ -654,12 +662,16 @@ end
      Grouped by kind AND tier rather than by kind alone, because a wave can now
      release two different things and only one of them may be elite. ]]
 local function bossCallout(releases: { GameModeConfig.BossRelease }): string?
+	-- Never the Witch. Somebody is crying out there, and who it is, is for the team to find out.
 	local order: { string } = {}
 	local counts: { [string]: number } = {}
 	local labels: { [string]: string } = {}
 
 	for _, release in releases do
 		local kind = release.kind
+		if kind == Enums.Infected.Witch then
+			continue
+		end
 		local definition = InfectedConfig.get(kind)
 		local plain = if definition then definition.displayName else kind
 
@@ -693,6 +705,12 @@ local function bossCallout(releases: { GameModeConfig.BossRelease }): string?
 	return table.concat(parts, " ")
 end
 
+--[[ The bosses of one wave are rolled once, whoever asks first: the break before it, which lets a Witch out early so
+     that she can be heard in it, or the wave. What is kept is the dice and not the answer, because the pack is for
+     as many as are on their feet when it comes, and in the break some of them are not up again yet. `crying`: she
+     is out already. ]]
+local bossRoll = { entry = nil :: any, seed = 0, crying = false }
+
 --[[ How many people are on their feet right now. This is what the Tank pack roll
      scales against, rather than the size of the lobby: four in the match with two
      of them on the floor is a team of two for as long as that lasts, and a second
@@ -707,6 +725,33 @@ local function uprightCount(): number
 		return upright
 	end
 	return #survivors:getAliveSurvivors()
+end
+
+-- What this entry of the schedule sends, by the dice that are its own. See bossRoll, and _enterWave for the parts of it.
+local function bossesOf(entry: any): { GameModeConfig.BossRelease }
+	if bossRoll.entry ~= entry then
+		bossRoll.entry, bossRoll.seed, bossRoll.crying = entry, bossRng:NextInteger(1, 2 ^ 31 - 1), false
+	end
+	--[[ ELITE WAVE's promotion goes IN rather than being applied to what comes
+	     out. rollBosses has to know about it before it rolls the pack: a
+	     promoted boss does not get one, and promoting the list afterwards
+	     would hand a full team three Apex Tanks on a single wave. ]]
+	local promotion = if ModifierConfig.eliteBosses(Workspace) then "Apex" else nil
+	--[[ The map's own finale, looked up HERE rather than inside rollBosses:
+	     GameModeConfig requires Enums and nothing else on purpose, and the
+	     map that is loaded is a fact this service already holds. Nil on every
+	     map but the Backrooms, and nil is the ordinary answer. ]]
+	local mapService = Registry.find("MapService")
+	local mapId = mapService and typeof(mapService.getCurrentId) == "function" and mapService:getCurrentId()
+	local finale = MapConfig.finaleBossFor(if typeof(mapId) == "string" then mapId else nil)
+	return GameModeConfig.rollBosses(
+		entry.wave,
+		uprightCount(),
+		Random.new(bossRoll.seed),
+		promotion,
+		if everyMan() then nil else finale,
+		mode == GameModeConfig.Modes.Versus
+	)
 end
 
 -- ════════════════════════════════════════════════════════════════════════════
@@ -833,7 +878,8 @@ end
 	stake in the requisitions being chosen and nothing to ready up for, and
 	waiting on one is how a gate with a cap turns into a gate that always runs
 	the cap. Nor somebody who is away from their controls (Attributes.Player
-	.Idle), until they are back or have pressed READY.
+	.Idle), until they are back or have pressed READY. But always somebody whose
+	screen has the film before a Campaign round on it: they cannot press it yet.
 
 	Counted rather than tracked, because both halves can change under the gate —
 	a player joins during prep, a player leaves — and a running tally that had to
@@ -853,7 +899,7 @@ local function readyTally(): (number, number)
 		if player:GetAttribute(Attributes.Player.Ready) == true then
 			ready += 1
 			needed += 1
-		elseif player:GetAttribute(Attributes.Player.Idle) ~= true then
+		elseif player:GetAttribute(Attributes.Player.Idle) ~= true or Intro.isWatching(player) then
 			needed += 1
 		end
 	end
@@ -885,17 +931,38 @@ local function readySatisfied(): boolean
 	return needed == 0 or ready >= needed
 end
 
+--[[ The film before a Campaign round (Campaign/Intro): how much longer the gate may wait for whoever has
+     it still to see. It costs the round nothing more than that, so a fault in there is none here. ]]
+local function introTime(): number
+	if mode ~= CAMPAIGN then
+		return 0
+	end
+	local survivors = Registry.find("SurvivorService")
+	local ok, seconds = pcall(function()
+		return Intro.begin(survivors:getAliveSurvivors())
+	end)
+	if not ok then
+		warnOnce("intro", "Campaign/Intro.begin threw: " .. tostring(seconds))
+		pcall(Intro.clear)
+		return 0
+	end
+	return seconds
+end
+
 function RoundService:_enterPrep(entry)
 	self:_publishPhase(entry)
+	-- Before the state: a screen that is to have the film goes black in the frame its menu goes.
+	local film = introTime()
 	self:_publishRoundState(Enums.RoundState.Starting, { phase = phase, waveIndex = waveIndex })
 
 	--[[ The gate opens here and `_step` closes it. Wave 1 waits for the team, or
 	     for CLASSIC.ReadyCap, whichever comes first — see that constant for why
-	     the cap is what makes waiting safe. ]]
+	     the cap is what makes waiting safe. Longer while the film before a Campaign
+	     round is on anybody's screen; _stepHold takes that off again. ]]
 	clearReady()
 	local rivals = everyMan()
 	holdSince = serverNow()
-	holdUntil = holdSince + CLASSIC.ReadyCap
+	holdUntil = holdSince + CLASSIC.ReadyCap + film
 	if rivals then
 		-- Nobody waits for anybody there: fifteen seconds, and it begins.
 		holdSince, holdUntil = 0, 0
@@ -1000,6 +1067,14 @@ function RoundService:_enterWave(entry)
 		false
 	)
 	setDirectorActive(true)
+	--[[ Quiet, a warning, a wall (Director/WaveShape), where everybody is on the same side. Versus measures two teams
+	     against the same horde and EVERY MAN FOR THEMSELVES has its own stages, so both keep the Director's own pacing. ]]
+	if mode == CAMPAIGN or mode == GameModeConfig.Modes.Classic then
+		local director = Registry.find("DirectorService")
+		if director and typeof(director.beginShape) == "function" then
+			director:beginShape(wave.duration, wave.shape, entry.finale ~= nil)
+		end
+	end
 
 	--[[ No breathers there either, so each stage tops up what a breather would. ]]
 	local rivals = everyMan()
@@ -1059,30 +1134,15 @@ function RoundService:_enterWave(entry)
 	if #wave.bosses > 0 then
 		--[[ Rolled once, here, and everything downstream reads the RESULT: the
 		     callout, the stagger and the spawns all have to agree, and a wave
-		     that announced a Witch and sent a Tank would be a bug rather than a
-		     surprise. See GameModeConfig.rollBosses for what can vary. ]]
-		--[[ ELITE WAVE's promotion goes IN rather than being applied to what comes
-		     out. rollBosses has to know about it before it rolls the pack: a
-		     promoted boss does not get one, and promoting the list afterwards
-		     would hand a full team three Apex Tanks on a single wave. ]]
-		local promotion = if ModifierConfig.eliteBosses(Workspace) then "Apex" else nil
-		--[[ The map's own finale, looked up HERE rather than inside rollBosses:
-		     GameModeConfig requires Enums and nothing else on purpose, and the
-		     map that is loaded is a fact this service already holds. Nil on every
-		     map but the Backrooms, and nil is the ordinary answer. ]]
-		local mapService = Registry.find("MapService")
-		local mapId = mapService
-			and typeof(mapService.getCurrentId) == "function"
-			and mapService:getCurrentId()
-		local finale = MapConfig.finaleBossFor(if typeof(mapId) == "string" then mapId else nil)
-		local releases = GameModeConfig.rollBosses(
-			wave,
-			uprightCount(),
-			bossRng,
-			promotion,
-			if rivals then nil else finale,
-			mode == GameModeConfig.Modes.Versus
-		)
+		     that announced a Metallic and sent a Tank would be a bug rather than a
+		     surprise. See GameModeConfig.rollBosses for what can vary, and bossRoll
+		     for the break before this, which may have let the Witch out already. ]]
+		local releases = {}
+		for _, release in bossesOf(entry) do
+			if release.kind ~= Enums.Infected.Witch or not bossRoll.crying then
+				table.insert(releases, release)
+			end
+		end
 
 		local callout = bossCallout(releases)
 		if callout then
@@ -1127,6 +1187,24 @@ function RoundService:_enterBreather(entry)
 
 	broadcastDirectorEvent(DIRECTOR_EVENT.Calm, { waveIndex = entry.index })
 	playUi(AudioConfig.UI.WaveCleared)
+
+	--[[ THE CRYING. When the next wave's dice hold a Witch she is put down now, far off and out of sight, and has the
+	     quiet of the break to be heard in (Specials/Witch, and MusicController, which plays nothing over her). The
+	     wave then sends the rest. In Versus and EVERY MAN FOR THEMSELVES a wave keeps its bosses to itself. ]]
+	local following = schedule[cursor + 1]
+	if
+		(mode == CAMPAIGN or mode == GameModeConfig.Modes.Classic)
+		and following
+		and following.phase == PHASE.Active
+		and #following.wave.bosses > 0
+	then
+		for _, release in bossesOf(following) do
+			if release.kind == Enums.Infected.Witch then
+				bossRoll.crying = true
+				releaseBoss(release.kind, release.tier)
+			end
+		end
+	end
 
 	local seconds = math.floor(wave.breather + 0.5)
 	if mode == CAMPAIGN then
@@ -1306,12 +1384,14 @@ function RoundService:_dropIn(survivors, player: Player, slot: number)
 end
 
 --[[
-	Puts a dead survivor back in the fight at RespawnHealth.
+	Puts a dead survivor back in the fight at RespawnHealth, with RespawnFalls
+	against them.
 
-	SurvivorService owns respawning; this only chooses the health and the spot.
-	It calls the PRIVATE `_respawn` deliberately: the public alternative,
-	spawnSurvivor, returns a survivor at FULL health, which would make dying
-	during a wave strictly better than being hurt by it.
+	SurvivorService owns respawning; this only chooses the health, the spot and
+	the falls. Not spawnSurvivor, which returns a survivor at FULL health: that
+	would make dying during a wave strictly better than being hurt by it. And
+	returnSurvivor rather than the plain `_respawn`, whose new body is a clean
+	sheet: with one, dying was better than being got up as well.
 
 	There used to be a `survivors.respawn` branch ahead of this one, tried first
 	and never taken because no such method has ever existed. It was worse than
@@ -1339,7 +1419,8 @@ function RoundService:_respawnSurvivor(survivors, player: Player, slot: number)
 			-- standing next to them.
 			survivors:_releaseBody(player)
 		end
-		survivors:_respawn(player, cframe, CLASSIC.RespawnHealth)
+		local deaths = tonumber(Attributes.get(player, Attributes.Player.Deaths, 0)) or 0
+		survivors:returnSurvivor(player, cframe, CLASSIC.RespawnHealth, deaths, CLASSIC.RespawnFalls)
 		return
 	end
 
@@ -1452,6 +1533,10 @@ function RoundService:startRound(requestedMode: string?)
 	generation += 1
 	local mine = generation
 	rollModifier()
+	if mode == CAMPAIGN then
+		-- The zombies its film borrows, with the map's loading to reach every screen in.
+		pcall(Intro.prepare)
+	end
 
 	schedule = buildSchedule()
 	cursor = 1
@@ -1728,6 +1813,7 @@ function RoundService:endRound(outcome: string)
 	     ReadyHold lit on Workspace with nothing left to release it. ]]
 	holdUntil = 0
 	holdSince = 0
+	Intro.clear()
 	publishReady(false)
 
 	phase = PHASE.Over
@@ -1882,7 +1968,7 @@ function RoundService:endRound(outcome: string)
 		swap at the start of the next round is a reparent either way — the delay
 		costs presentation time, not loading time.
 	]]
-	task.delay(GameModeConfig.Matchmaking.ResultsDuration, function()
+	task.delay(GameModeConfig.resultsTime(mode), function()
 		if mine ~= generation then
 			return
 		end
@@ -2091,6 +2177,7 @@ function RoundService:_returnToLobby()
 	holdUntil = 0
 	holdSince = 0
 	pausedSince = 0
+	Intro.clear()
 	publishReady(false)
 
 	campaignFinale = false
@@ -2334,6 +2421,12 @@ function RoundService:_stepHold(): boolean
 	end
 
 	local now = serverNow()
+	--[[ The last of the films is over, or the longest there can be is: the cap is what it always was,
+	     and whole, because it is time to choose in and nobody could until now. ]]
+	if Intro.step(now >= holdUntil - CLASSIC.ReadyCap) then
+		holdUntil = now + CLASSIC.ReadyCap
+		setGameAttribute(Attributes.Game.WaveEndsAt, holdUntil)
+	end
 	if readySatisfied() or now >= holdUntil then
 		self:_releaseHold()
 		return false
@@ -2364,6 +2457,7 @@ function RoundService:_releaseHold()
 	end
 	holdUntil = 0
 	holdSince = 0
+	Intro.clear()
 	publishReady(false)
 
 	local entry = schedule[cursor]
@@ -2533,6 +2627,13 @@ end
 -- How many seconds the round's own voice, RADIO included, has been quiet for.
 function RoundService:quietFor(): number
 	return serverNow() - spokeAt
+end
+
+--[[ How many more seconds the captions it has sent take to read, 0 once they are done. The
+     screens hurry when several wait, so this is the longest it can be. What a survivor
+     says by himself waits for it (Survivors/VoiceService). ]]
+function RoundService:captionLeft(): number
+	return math.max(captionsUntil - serverNow(), 0)
 end
 
 function RoundService:isRunning(): boolean
@@ -2895,6 +2996,7 @@ function RoundService:start()
 		means nothing and setting one would leave the attribute lit through a
 		round for no reason.
 	]]
+	Intro.start(serviceTrove)
 	serviceTrove:connect(Remotes.Event.SetReady.OnServerEvent, function(player: Player, ready: any)
 		if holdUntil <= 0 then
 			return
@@ -3039,7 +3141,9 @@ function RoundService:start()
 	if survivors then
 		--[[ Callouts for the two things a team must hear over gunfire. The line
 		     is spoken BY the survivor it happened to, so SubtitleController draws
-		     their name in the same colour as their HUD panel and their outline. ]]
+		     their name in the same colour as their HUD panel and their outline.
+		     Everything else a survivor says, a pin's cry with it, is
+		     Survivors/VoiceService's. ]]
 		if survivors.stateChanged then
 			serviceTrove:add(survivors.stateChanged:connect(function(player, newState, oldState)
 				if not self:isRunning() then
@@ -3049,9 +3153,9 @@ function RoundService:start()
 					return
 				end
 				if newState == Enums.SurvivorState.Incapacitated then
-					say(player.DisplayName, "I'm down!", SAY_CALLOUT)
+					say(player.DisplayName, "I'm down!", SAY_CALLOUT, URGENT)
 				elseif newState == Enums.SurvivorState.LedgeHanging then
-					say(player.DisplayName, "I'm hanging! Help!", SAY_CALLOUT)
+					say(player.DisplayName, "I'm hanging! Help!", SAY_CALLOUT, URGENT)
 				end
 			end))
 		end
@@ -3059,7 +3163,7 @@ function RoundService:start()
 			serviceTrove:add(survivors.died:connect(function(player)
 				-- EVERY MAN FOR THEMSELVES says who is OUT, and only then (EveryManService).
 				if self:isRunning() and mode ~= EVERYMAN then
-					say("", string.format("%s is dead.", player.DisplayName), SAY_CALLOUT)
+					say("", string.format("%s is dead.", player.DisplayName), SAY_CALLOUT, URGENT)
 				end
 			end))
 		end

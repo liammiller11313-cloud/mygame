@@ -584,8 +584,9 @@ local function belongsToMap(part: BasePart?, root: Instance?): boolean
 	return part:IsDescendantOf(root)
 end
 
---[[ True when any survivor can plausibly see this point right now. ]]
-local function isVisible(point: Vector3): boolean
+--[[ True when any survivor can plausibly see this point right now, or, with `anyway`, could by
+     turning round. ]]
+local function isVisible(point: Vector3, anyway: boolean?): boolean
 	for index = 1, surveyCount do
 		local entry = survey[index]
 		local delta = point - entry.eye
@@ -595,7 +596,7 @@ local function isVisible(point: Vector3): boolean
 		end
 		-- Cone first: it is three multiplies, and it rejects most candidates
 		-- before the raycast that would otherwise dominate this function.
-		if delta.Unit:Dot(entry.look) >= SIGHT_COS then
+		if anyway or delta.Unit:Dot(entry.look) >= SIGHT_COS then
 			if RaycastUtil.hasLineOfSight(entry.eye, point, ignore) then
 				return true
 			end
@@ -723,6 +724,17 @@ function SpawnPlacement.wouldBeSeen(footPosition: Vector3, kind: string?): boole
 		or (headHeight > clearance and isVisible(footPosition + Vector3.new(0, clearance, 0)))
 end
 
+--[[ The same question about this moment, for a point that was cleared a moment ago: the eyes are taken anew. A spot
+     that is used again for the rest of a batch has to be asked about again, or the second body of it steps out of a
+     corner that somebody has turned to look at since. ]]
+function SpawnPlacement.seenNow(survivors: { Model }, footPosition: Vector3, kind: string?): boolean
+	if buildSurvey(survivors) == 0 then
+		return false
+	end
+	buildIgnoreList()
+	return SpawnPlacement.wouldBeSeen(footPosition, kind)
+end
+
 function SpawnPlacement.find(survivors: { Model }, options: SpawnOptions?): (Vector3?, string?)
 	local opts = options or DEFAULT_OPTIONS
 
@@ -816,6 +828,7 @@ function SpawnPlacement.find(survivors: { Model }, options: SpawnOptions?): (Vec
 	     different sentence from "too far above the team" and was the one nobody
 	     could read before. ]]
 	local uncovered = 0
+	local indoors = 0 -- under a roof, for a search that wants none (openAir)
 	--[[ Candidates whose floor was not part of the level. See belongsToMap. ]]
 	local offMap = 0
 	--[[ Candidates standing on a ceiling or a wall, by NAME. See isFloorSurface —
@@ -930,6 +943,7 @@ function SpawnPlacement.find(survivors: { Model }, options: SpawnOptions?): (Vec
 		tooClose, tooFar, outOfFlow, noGround, steep, blocked, inSight = 0, 0, 0, 0, 0, 0, 0
 		tooHigh = 0
 		uncovered = 0
+		indoors = 0
 		offMap = 0
 		notFloor = 0
 		nodesOutOfRange = 0
@@ -1146,6 +1160,13 @@ function SpawnPlacement.find(survivors: { Model }, options: SpawnOptions?): (Vec
 				uncovered += 1
 				continue
 			end
+			--[[ And the reverse, for whoever asks (openAir): forty bodies are no
+			     doorway. A whole wall put down inside a house presses against the
+			     window it can see the team through, and never comes out of it. ]]
+			if opts.openAir and not teamCovered and isCovered(ground) then
+				indoors += 1
+				continue
+			end
 
 			-- ── flow window ─────────────────────────────────────────────────────
 			if teamFlow and level and typeof(level.getFlowDistance) == "function" then
@@ -1172,6 +1193,18 @@ function SpawnPlacement.find(survivors: { Model }, options: SpawnOptions?): (Vec
 				continue
 			end
 			local clearance = SPAWNING.SpawnGroundClearance
+			--[[ And, for a crowd that comes out of one place, is it that place: the
+			     other side of a wall may be a locked room. Asked as the body's own
+			     collision group, like the brain's straight line. ]]
+			local up = Vector3.new(0, clearance, 0)
+			if
+				opts.together
+				and anchor
+				and not RaycastUtil.hasLineOfSight(anchor + up, ground + up, ignore, "Infected")
+			then
+				blocked += 1
+				continue
+			end
 
 			-- ── the rule that matters ───────────────────────────────────────────
 			-- Tested at body height, not at the floor: a floor point can be hidden
@@ -1186,8 +1219,11 @@ function SpawnPlacement.find(survivors: { Model }, options: SpawnOptions?): (Vec
 			if
 				requireOutOfSight
 				and (
-					isVisible(ground + Vector3.new(0, headHeight, 0))
-					or (headHeight > clearance and isVisible(ground + Vector3.new(0, clearance, 0)))
+					isVisible(ground + Vector3.new(0, headHeight, 0), opts.unseen)
+					or (
+						headHeight > clearance
+						and isVisible(ground + Vector3.new(0, clearance, 0), opts.unseen)
+					)
 				)
 			then
 				inSight += 1
@@ -1243,6 +1279,9 @@ function SpawnPlacement.find(survivors: { Model }, options: SpawnOptions?): (Vec
 	end
 	if offMap > 0 then
 		table.insert(parts, string.format("%d standing on something that is not the map", offMap))
+	end
+	if indoors > 0 then
+		table.insert(parts, string.format("%d under a roof, for a wall that wants open air", indoors))
 	end
 	if uncovered > 0 then
 		table.insert(parts, string.format("%d above the team and out under open sky — a roof", uncovered))

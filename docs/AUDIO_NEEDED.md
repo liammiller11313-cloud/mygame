@@ -25,6 +25,14 @@ an empty bank.
 | helicopter loop | the escape | all of it, looped |
 | rain loop | the rain | all of it, looped |
 
+**And three of 24 December (alpha72), for the owner's own Bacteria Monster:**
+
+| Recording | Cue | How much of it plays |
+|---|---|---|
+| screech | his voice: when he comes, and every 9 to 15 s | 5 s |
+| jump-scare | one player alone, who turns round and has him in front of them (`Effects/BossScare`) | 4 s |
+| kill | his claws put somebody on the floor, or finish them there | 5 s |
+
 Nobody has measured them outside Studio. `studio-scripts/CheckSounds.lua` does: which of them
 this place may play, how long each is, and then it plays them. **A gun's recording has to be
 one shot,** and `smg fire` and `machine gun` are: every bullet plays one, with its tail
@@ -315,6 +323,24 @@ lamp. It is the generator panel's press today, pitched well up. Wanted: a **tiny
 electric tick**, under 0.1 s, clean enough to hear ten times in a second.
 
 ---
+
+## The film before a Campaign round — all stand-ins but the rain
+
+`src/client/Effects/Intro/Sounds.lua` makes every sound of THE LAST QUIET NIGHT out of what is in the bank, at
+another pitch and cut short. Its two tables have the ids. These recordings would do the most for it, the first
+three far more than the rest:
+
+| Recording | Where in the film | What is there now |
+|---|---|---|
+| two hands slapping a window, hard, the glass holding | 43.3, the one bang of it | glass breaking, slowed, over a thump |
+| a car hitting something at speed, close, one crash and then parts falling | 38.0 | the ground slam and a metal impact |
+| a police siren coming nearer, about 8 s, that breaks off | 30.5 to 39.6 | the event siren, bent down at its end |
+| a fist on a wooden door, three separate hits | 45.5, 46.2, 46.9 | a wood impact at half speed |
+| a news jingle, four notes, 2 s, nobody's own | 12.9 | the generator's chime, low, three times |
+| TV static, a loop | the dead channels | the rain at double speed |
+| a wall clock's tick | under the first 8 s | the hit marker, low |
+| a front door breaking open | 53.4 | a wood impact at half speed |
+| a light bulb's filament dying, a falling hum, 2 s | 47.9 to 50 | a generator, slowed to nothing |
 
 ## MUSIC
 

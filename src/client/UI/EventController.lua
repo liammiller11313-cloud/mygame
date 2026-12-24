@@ -709,6 +709,12 @@ end
 
 -- ── reacting to the server ──────────────────────────────────────────────────
 
+-- An event that has no banner and no siren, because what happens says it (EventConfig's `quiet`).
+local function isQuiet(id: any): boolean
+	local definition = EventConfig.get(id)
+	return definition ~= nil and definition.quiet == true
+end
+
 -- HudController's answer: false while a menu has the screen or a card that takes all of it is up.
 local function hudShown(): boolean
 	local hud = Registry.find("HudController")
@@ -754,7 +760,7 @@ local function refreshWorld()
 		return
 	end
 
-	local live = typeof(id) == "string" and id ~= ""
+	local live = typeof(id) == "string" and id ~= "" and not isQuiet(id)
 	if not live then
 		--[[ The event ended while we were in it. The banner may still be up on
 		     its own timer, and that is fine — it is describing something that
@@ -852,6 +858,9 @@ function EventController:start()
 		if typeof(payload) ~= "table" or typeof(payload.name) ~= "string" then
 			return
 		end
+		if isQuiet(payload.id) then
+			return
+		end
 		if payload.id == ID.BonusObjective then
 			-- Something to win, not something coming: no siren, and its banner is the counter's.
 			cue(AudioConfig.UI.ObjectiveChange)
@@ -859,7 +868,10 @@ function EventController:start()
 			return
 		end
 		show(payload.name)
-		cue(AudioConfig.Event.Siren)
+		-- The surge comes with a howl of its own.
+		if payload.siren ~= false then
+			cue(AudioConfig.Event.Siren)
+		end
 		refreshWorld()
 	end)
 

@@ -107,6 +107,11 @@ EconomyConfig.Symbol = "$"
      you that the shop is not for you; one purchase teaches you what it is. ]]
 EconomyConfig.StartingDollars = 2000
 
+--[[ What a new player gets for having been shown around the menu (UI/TourController), once in a
+     profile's life. With the $2,000 they start on it buys a sidearm and something to swing, where
+     that alone buys one of the two, and it is still no primary. ]]
+EconomyConfig.TourPay = 500
+
 --[[ The ceiling. Not a balance number — a storage one. DataStore values are
      JSON and a number that has been corrupted or tampered into something
      enormous should be clamped on the way in rather than written back out. ]]
@@ -220,6 +225,21 @@ EconomyConfig.DefeatBonus = 200
      round, split into more pieces. scripts/economy.py is what caught it and is
      what decides whether the number is still right. ]]
 EconomyConfig.WaveBonus = 28
+
+--[[
+	A friend got up, brought back, or let go by a special you shoved or killed: paid at once,
+	the first RescuesPaid times in a round, and not for the same friend again inside RescueAgain
+	seconds. A thank you, not an income: two friends who take turns falling over earn less a
+	minute than they would shooting (scripts/economy.py). Never in Versus or EVERY MAN FOR
+	THEMSELVES.
+]]
+EconomyConfig.RescueReward = 25
+EconomyConfig.RescuesPaid = 6
+EconomyConfig.RescueAgain = 45
+
+--[[ Campaign: for everybody, when a team of two or more is out with nobody dead (NOBODY LEFT
+     BEHIND). CampaignService says when. About six per cent of a won round. ]]
+EconomyConfig.TeamBonus = 150
 
 --[[ Campaign: each survivor's share when light tower 1's fuse is connected
      cleanly (CampaignConfig.TowerPuzzles, FuseSlack), once a round. A thank you,

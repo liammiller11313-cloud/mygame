@@ -14,10 +14,12 @@
 	  2. SHOWING THE HOLD. The server answers with InteractPromptChanged,
 	     carrying the verb, the subject and the true duration — already scaled by
 	     adrenaline, so the bar on screen and the clock on the server finish
-	     together without a single progress packet crossing the wire.
+	     together without a single progress packet crossing the wire. A hold on
+	     somebody follows the stamp every other screen counts by (HelpClock): a
+	     claw makes it stand still, in red, and it goes on from there.
 
 	The local scan mirrors SurvivorService:_classify: revive, pull up, defib,
-	heal, take, rescue. It is a PREDICTION of what the server will allow — if the
+	heal, give, take, rescue. It is a PREDICTION of what the server will allow — if the
 	two ever disagree the server simply refuses and the prompt clears, which is
 	the correct failure and costs nothing.
 
@@ -36,7 +38,11 @@
 
 	One line is not about USE at all: SHOVE NICK FREE, for a friend an infected has
 	hold of. It shows the shove's own key, and it never counts as something to use
-	(see getVerb).
+	(see getVerb). And SHOVE is this file's as well while an infected has hold of YOU
+	and nobody is left to come: every tap goes up from here (tearFree).
+
+	GIVE PAIN PILLS TO NICK is one press, for what is in your hand and a friend who has
+	none. Only with the crosshair on them, so that nothing is ever given by accident.
 
 	And one is not about pressing anything: NEEDS A FUSE, at a Campaign light tower's
 	box with nobody's fuse in hand, with where the fuse is on the smaller line. It
@@ -80,6 +86,8 @@ local UITheme = require(Shared.Config.UITheme)
 local CalloutWheel = require(script.Parent.CalloutWheel)
 local CampaignGuide = require(script.Parent.CampaignGuide)
 local Glyph = require(script.Parent.Glyph)
+local HelpClock = require(script.Parent.HelpClock)
+local LifelineStamp = require(script.Parent.LifelineStamp)
 local RoundBar = require(script.Parent.RoundBar)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local TouchLayout = require(script.Parent.TouchLayout)
@@ -103,7 +111,8 @@ local STATE = Enums.SurvivorState
 
 local INTERACT_RANGE = GameConfig.Interaction.Range
 local PICKUP_RANGE = GameConfig.Interaction.PickupRange
-local MAX_HEALTH = GameConfig.Survivor.MaxHealth
+-- A friend is offered a medkit below this, or with a fall against them: SurvivorService's own rule.
+local HEAL_BELOW = GameConfig.Survivor.HealAllyBelow
 --[[ MeleeService's own reach and half-angle for a shove. It adds the width of the
      body to both, so a friend inside these is always one it would free. ]]
 local SHOVE_RANGE = GameConfig.Shove.Range
@@ -235,6 +244,13 @@ local HELD: { [string]: string } = {
 	[Enums.Slot.Pills] = LA.PillItemId,
 }
 
+-- What can be handed to a friend who has none: SurvivorService's own list.
+local GIVEN: { [string]: boolean } = {
+	[Enums.Slot.Health] = true,
+	[Enums.Slot.Pills] = true,
+	[Enums.Slot.Throwable] = true,
+}
+
 -- What can take a boss's book: the two guns and the melee weapon, and only the one in your hands.
 local ENCHANTABLE: { [string]: boolean } = {
 	[Enums.Slot.Primary] = true,
@@ -298,6 +314,9 @@ local state = {
 	duration = 0,
 	elapsed = 0,
 	holding = false,
+	-- Whom the hold is on, when it is on somebody, and whether a claw has it standing still.
+	helped = nil :: Player?,
+	heldUp = false,
 
 	scanClock = 0,
 	lastRequest = 0,
@@ -708,6 +727,25 @@ local function someoneAwaitingRescue(): boolean
 	return false
 end
 
+--[[ What is in this player's hand that `other` has none of and could be given, or nil. Never
+     Wally, who is everybody's. ]]
+local function giftFor(other: Player): string?
+	local slot = Attributes.get(player, LA.ActiveSlot, "")
+	if
+		not GIVEN[slot]
+		or Attributes.get(player, PA.IsWalrus, false) == true
+		or Attributes.get(other, PA.IsWalrus, false) == true
+		or Attributes.get(player, PA.ManningTurret, false) == true
+	then
+		return nil
+	end
+	local itemId = Attributes.get(player, HELD[slot], "")
+	if itemId == "" or itemId == Enums.Throwable.Wally or Attributes.get(other, HELD[slot], "") ~= "" then
+		return nil
+	end
+	return itemId
+end
+
 --[[ What holding the key on this player would mean, mirroring the server's
      classification. Returns nil when the answer is "nothing". ]]
 local function classifyPlayer(other: Player): (string?, boolean)
@@ -731,9 +769,14 @@ local function classifyPlayer(other: Player): (string?, boolean)
 	elseif UPRIGHT[otherState] then
 		if
 			Attributes.get(player, LA.HealthItemId, "") == Enums.HealthItem.Medkit
-			and Attributes.get(other, PA.Health, MAX_HEALTH) < MAX_HEALTH
+			and (
+				Attributes.get(other, PA.Health, HEAL_BELOW) < HEAL_BELOW
+				or Attributes.get(other, PA.IncapCount, 0) > 0
+			)
 		then
 			return "HEAL", true
+		elseif giftFor(other) then
+			return "GIVE", false
 		end
 	end
 	return nil, false
@@ -1143,8 +1186,11 @@ local function scan()
 		     round, so with a kit anywhere in the pack HEAL never left the
 		     screen: it hid the crate and the pick-ups below, and on a phone it
 		     held the button that would have been PING. Looking straight at them
-		     still offers it, above. ]]
-		if verb == "HEAL" and Attributes.get(player, LA.ActiveSlot, "") ~= Enums.Slot.Health then
+		     still offers it, above. And that is the only way anything is given. ]]
+		if
+			verb == "GIVE"
+			or (verb == "HEAL" and Attributes.get(player, LA.ActiveSlot, "") ~= Enums.Slot.Health)
+		then
 			verb = nil
 		end
 		if not verb then
@@ -1340,6 +1386,20 @@ local function beginInteract()
 	Remotes.Event.BeginInteract:FireServer(state.target)
 end
 
+--[[ SHOVE with something holding you and nobody left standing: the server says when it would do
+     any good (Attributes.Player.TearFree) and counts the taps. WeaponController's own shove is
+     nothing while you are held, and its cooldown would never let six of them through. ]]
+local function tearFree()
+	local camera = Workspace.CurrentCamera
+	if state.cinematic or not camera or Attributes.get(player, PA.TearFree, 0) <= 0 then
+		return
+	end
+	Remotes.Event.Shove:FireServer({
+		origin = camera.CFrame.Position,
+		direction = camera.CFrame.LookVector,
+	})
+end
+
 local function cancelInteract()
 	--[[ A request still in flight counts as a hold. Released before the
 	     server's reply arrived (a quick tap, a slow connection), nothing was
@@ -1452,6 +1512,13 @@ local function composeText(): (string, string, string, string)
 		elseif verb == "ENTER" and string.sub(subject, 1, 7) == "RETURN " then
 			-- A door that says what going through it does is already the end of the sentence.
 			verb, subject = subject, ""
+		elseif verb == "GIVE" then
+			local other = state.target and Players:GetPlayerFromCharacter(state.target :: Model)
+			local itemId = other and giftFor(other)
+			if not itemId then
+				return "", "", state.shownKey, ""
+			end
+			verb = string.format("GIVE %s TO", CalloutConfig.itemName(itemId))
 		else
 			verb = VERB[verb] or verb
 		end
@@ -1487,6 +1554,13 @@ local function placing(): boolean
 	return ok and aiming == true
 end
 
+--[[ Whether SAVED and what it was worth have this place for the moment. Whoever you have just got
+     up is hurt and right in front of you, so with a medkit on you HEAL was over the stamp
+     before anybody had read it. Only what can wait gives way: somebody else on the floor cannot. ]]
+local function stamped(): boolean
+	return LifelineStamp.isActive() and not state.holding and (state.verb == "HEAL" or state.verb == "GIVE")
+end
+
 local function update(dt: number)
 	--[[ Before anything else: a touch holding USE that has already ended without
 	     delivering an InputEnded. See build's note on the tap button. ]]
@@ -1510,6 +1584,8 @@ local function update(dt: number)
 				and input
 				and os.clock() - state.lastRequest > RETRY_INTERVAL
 				and state.holdable
+				-- A key still down from the revive is not somebody asking to spend a medkit.
+				and not stamped()
 				and input:isDown(input.Action.Interact)
 			then
 				beginInteract()
@@ -1520,14 +1596,23 @@ local function update(dt: number)
 	end
 
 	if state.holding and state.duration > 0 then
-		state.elapsed = math.min(state.elapsed + dt, state.duration)
+		-- On somebody: the server's stamp, once it is here. On anything else nothing can make it wait.
+		local left = if state.helped then HelpClock.left(state.helped) else nil
+		state.elapsed = if left
+			then math.clamp(state.duration - left, 0, state.duration)
+			else math.min(state.elapsed + dt, state.duration)
 		progressFill.Size = RoundBar.size(state.elapsed / state.duration, state.barAspect)
+		local heldUp = left ~= nil and HelpClock.isHeldUp(state.helped :: Player)
+		if state.heldUp ~= heldUp then
+			state.heldUp = heldUp
+			progressFill.BackgroundColor3 = if heldUp then COLOR.Danger else COLOR.Accent
+		end
 	end
 
 	--[[ The placement's bar has this place, unless a hold does: a thumb may be on
 	     the prompt, and its seconds are the ones being waited for. Then it is the
 	     bar that gives way (AbilityController). ]]
-	local barred = placing() and not holdingUse()
+	local barred = (placing() and not holdingUse()) or stamped()
 	local wantVisible = (state.holding or (state.verb ~= "" and state.enabled and not state.cinematic))
 		and not barred
 	local text, plain, key, loses = "", "", state.shownKey, ""
@@ -1651,6 +1736,19 @@ function PromptController:staysUnderWheel(): boolean
 	return staysUnderWheel() or (placing() and not TouchLayout.now().short)
 end
 
+--[[ Where the line and its bar are while they are up, in reference px: left, top, right and
+     bottom, or nothing. What friends say keeps off it (CalloutController). ]]
+function PromptController:getBox(): (number?, number?, number?, number?)
+	if not panel.Visible then
+		return nil, nil, nil, nil
+	end
+	local screen = TouchLayout.now()
+	local at, size = panel.Position, panel.Size
+	local left = at.X.Scale * screen.width + at.X.Offset - size.X.Offset / 2
+	local top = at.Y.Scale * screen.height + at.Y.Offset - size.Y.Offset * panel.AnchorPoint.Y
+	return left, top, left + size.X.Offset, top + size.Y.Offset
+end
+
 -- ── lifecycle ───────────────────────────────────────────────────────────────
 
 function PromptController:init()
@@ -1665,6 +1763,7 @@ function PromptController:start()
 	if input and typeof(input.onBegan) == "function" then
 		trove:add(input:onBegan(input.Action.Interact):connect(beginInteract))
 		trove:add(input:onEnded(input.Action.Interact):connect(cancelInteract))
+		trove:add(input:onBegan(input.Action.Shove):connect(tearFree))
 		--[[ Re-read when the player changes what they are holding. The glyph was
 		     resolved exactly once at start, so a rebind relabelled nothing and a
 		     phone player who had touched the screen after this ran was still being
@@ -1708,7 +1807,10 @@ function PromptController:start()
 		state.holding = true
 		state.serverVerb = tostring(payload.verb or "")
 		state.duration = if typeof(payload.duration) == "number" then payload.duration else 0
-		state.elapsed = 0
+		-- From where a hold let go of a moment ago had got to, if there was one.
+		state.elapsed = if typeof(payload.elapsed) == "number" then payload.elapsed else 0
+		local helped = payload.player
+		state.helped = if typeof(helped) == "Instance" and helped:IsA("Player") then helped else nil
 		progressFill.Size = UDim2.new()
 
 		--[[ The server names a player by their account and everything else by its

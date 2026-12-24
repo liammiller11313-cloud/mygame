@@ -39,7 +39,9 @@ local CalloutConfig = require(Shared.Config.CalloutConfig)
 local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
+local InfectedConfig = require(Shared.Config.InfectedConfig)
 local MapConfig = require(Shared.Config.MapConfig)
+local ProgressionConfig = require(Shared.Config.ProgressionConfig)
 local RaycastUtil = require(Shared.Util.RaycastUtil)
 local Registry = require(Shared.Util.Registry)
 local AbilityConfig = require(Shared.Config.AbilityConfig)
@@ -82,10 +84,32 @@ local INTERACT = table.freeze({
 	Defib = "Defib",
 	Rescue = "Rescue",
 	Resupply = "Resupply",
+	-- What is in your hand, to a friend who has none. No hold: one press, and it is theirs.
+	Give = "Give",
 	-- Campaign's radio mast (or signal tower): only ever offered on the
 	-- FL_CampaignPower target, which only Campaign tags.
 	PowerOn = "PowerOn",
 })
+
+--[[ The holds that get somebody up, all of them REVIVE or PULL UP to whoever is holding. A
+     Common's claw makes one stand still where anything else would start it again, and one
+     let go of is kept for a while: see GameConfig.Survivor.ReviveHeldUp. ]]
+local LIFTS = table.freeze({
+	[INTERACT.Revive] = true,
+	[INTERACT.LedgePull] = true,
+	[INTERACT.Defib] = true,
+})
+
+-- What can be handed over: a medkit or a defibrillator, pills or a shot, and a bomb.
+local GIVEN = table.freeze({
+	[Enums.Slot.Health] = true,
+	[Enums.Slot.Pills] = true,
+	[Enums.Slot.Throwable] = true,
+})
+
+--[[ Two taps nearer together than this are one, whatever sent them. Nobody's thumb is
+     that fast, and SHOVE has no cooldown of its own while somebody is held. ]]
+local TAP_GAP = 0.06
 
 --[[ Stamina hysteresis: without it, a survivor who empties the bar stutters
      between sprint and walk speed every single frame. ]]
@@ -120,11 +144,21 @@ local SurvivorService = {}
 SurvivorService.stateChanged = Signal.new() -- (player, newState, oldState)
 SurvivorService.damaged = Signal.new() -- (player, amount, ctx)
 SurvivorService.died = Signal.new() -- (player, ctx)
-SurvivorService.revived = Signal.new() -- (player, rescuer) — rescuer is nil for a scripted rescue
+--[[ What one player did for another, said once each, only when a PLAYER did it. StatsService counts them, VoiceService
+     gives the thanks. `how` is "Revive", "Ledge", "Defib", "Closet" or "Free" (a special shoved or shot off them, and
+     then `kind` says which; once for each special, however often it takes hold). Fired once they are on their feet. ]]
+SurvivorService.saved = Signal.new() -- (rescuer, rescued, how, kind?)
+SurvivorService.healedOther = Signal.new() -- (healer, patient, amount) — the health that really went in
+SurvivorService.gave = Signal.new() -- (giver, taker, itemId)
+--[[ Somebody down or hanging has less than IncapCryAt of their time left. Once each time they go down, and `left` is
+     the share there still is. VoiceService has the words. ]]
+SurvivorService.fading = Signal.new() -- (player, left)
 
 local records: { [Player]: any } = {}
 local bodies: { [Model]: Player } = {} -- corpse model -> the player it belongs to
 local awaitingRescue: { Player } = {} -- dead players queued for a closet, oldest first
+-- The specials somebody has been got away from already. Each is worth that once.
+local freedFrom: { [Model]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 
 --[[
 	── WHY A JOINING CHARACTER IS HELD STILL ───────────────────────────────────
@@ -545,6 +579,13 @@ function SurvivorService:_ensureRecord(player: Player)
 
 		interaction = nil, -- what this player is performing on someone else
 		helper = nil, -- the player currently working on this one
+		--[[ What a hold on this one had done when it was let go of: { kind, share, till, heldUp },
+		     `heldUp` as in the hold's own: until when a claw has it standing still. ]]
+		lifted = nil,
+		cried = false, -- whether `fading` has been said for this down
+
+		taps = {}, -- when each of the last taps on SHOVE landed, while something has hold of them
+		tornAt = -math.huge, -- when they last tore themselves free
 		breathSound = nil,
 
 		baseJumpPower = 50,
@@ -569,6 +610,7 @@ function SurvivorService:_ensureRecord(player: Player)
 			progress = -1,
 			helpedBy = -1,
 			incapLeft = -1,
+			tearFree = -1,
 			pinned = nil,
 			flow = -1,
 			slideWind = nil,
@@ -587,6 +629,7 @@ function SurvivorService:_ensureRecord(player: Player)
 	self:_publish(record)
 	self:_publishProgress(record, 0)
 	self:_publishHelp(record)
+	self:_publishTear(record, 0)
 
 	record.trove:connect(player.CharacterAdded, function(character)
 		self:_onCharacterAdded(player, character)
@@ -775,6 +818,14 @@ function SurvivorService:_publishProgress(record, alpha: number)
 	record.player:SetAttribute(PA.ReviveProgress, quantised)
 end
 
+--[[ How many taps would tear this survivor out of the hold they are in, 0 for not now. ]]
+function SurvivorService:_publishTear(record, left: number)
+	if record.pub.tearFree ~= left then
+		record.pub.tearFree = left
+		record.player:SetAttribute(PA.TearFree, left)
+	end
+end
+
 --[[ Who is helping this survivor and when they will be done, for the screens that
      count it down. Only on the one being helped. With no helper it is nobody. ]]
 function SurvivorService:_publishHelp(record, helper: Player?, duration: number?)
@@ -784,6 +835,7 @@ function SurvivorService:_publishHelp(record, helper: Player?, duration: number?
 	end
 	record.pub.helpedBy = userId
 	record.player:SetAttribute(PA.HelpedBy, userId)
+	record.player:SetAttribute(PA.HelpHeldUntil, 0)
 	record.player:SetAttribute(
 		PA.HelpEndsAt,
 		if helper then Workspace:GetServerTimeNow() + (duration or 0) else 0
@@ -890,6 +942,8 @@ function SurvivorService:_setState(record, newState: string)
 		return
 	end
 	record.state = newState
+	record.lifted = nil
+	record.cried = false
 
 	--[[ Every way out of a hang comes through here — pulled up, let go, killed,
 	     or the round ending under them — so this is the one place that can let
@@ -1696,8 +1750,8 @@ function SurvivorService:spawnSurvivor(player: Player)
 	record.stamina = S.MaxStamina
 	record.sprintLocked = false
 	record.ledgeRemaining = 0
-	record.pinnedBy = nil
-	record.pinnedKind = ""
+	self:_clearPinFields(record)
+	record.tornAt = -math.huge
 
 	local index = table.find(awaitingRescue, player)
 	if index then
@@ -1832,6 +1886,8 @@ function SurvivorService:leaveRound(player: Player): boolean
 	     survivor who is no longer there to finish it. ]]
 	self:_cancelInteraction(record)
 	self:_cancelHelp(record)
+	-- And whatever had hold of them has not: a round can end in the middle of a pin.
+	self:_clearPinFields(record)
 
 	--[[ And out of the dead queue, which this was the one exit that forgot.
 
@@ -2078,8 +2134,19 @@ function SurvivorService:damage(player: Player, amount: number, ctx): any
 		return Types.blockedResult(self:_effective(record))
 	end
 
-	-- Being hit interrupts anything anyone is holding on you, or you on them.
-	self:_breakInteractionsInvolving(player)
+	--[[ Being hit interrupts anything anyone is holding on you, or you on them. A special's hit
+	     and a boss's throw away what was done of it. Anybody else's only makes a revive stand
+	     still for a moment. ]]
+	local by = if ctx.attackerModel then ctx.attackerModel:GetAttribute(Attributes.Infected.Kind) else nil
+	local attacker = if typeof(by) == "string" then InfectedConfig.get(by) else nil
+	if attacker and (attacker.isSpecial or attacker.isBoss) then
+		self:_breakInteractionsInvolving(player)
+	else
+		self:_shakeInteractionsInvolving(player)
+	end
+	if by == Enums.Infected.Common and record.state == STATE.Incapacitated then
+		amount *= S.IncapClawScale
+	end
 
 	local dealt, killed, overkill = 0, false, 0
 
@@ -2142,22 +2209,25 @@ end
 	Adds health. `temporary` puts it in the white buffer, which decays; permanent
 	health does not. Total is capped, so a black-and-white survivor can be topped
 	up to BlackAndWhiteHealth and no further no matter what they drink.
+
+	Returns what really went in, 0 for nothing. `healer` is the player whose doing it was,
+	when it was one: health to keep, put into somebody else, is counted for them.
 ]]
-function SurvivorService:heal(player: Player, amount: number, temporary: boolean)
+function SurvivorService:heal(player: Player, amount: number, temporary: boolean, healer: Player?): number
 	local record = records[player]
 	if not record or amount <= 0 then
-		return
+		return 0
 	end
 	-- Health only goes into someone who is on their feet. A downed survivor's
 	-- number is the incap pool, and the only thing that changes it is a revive.
 	if not self:_isUpright(record) then
-		return
+		return 0
 	end
 
 	local room = math.max(self:_cap(record) - self:_effective(record), 0)
 	local granted = math.min(amount, room)
 	if granted <= 0 then
-		return
+		return 0
 	end
 
 	if temporary then
@@ -2169,6 +2239,10 @@ function SurvivorService:heal(player: Player, amount: number, temporary: boolean
 	self:_refreshUprightState(record)
 	self:_applyHumanoid(record)
 	self:_publish(record)
+	if healer and healer ~= player and not temporary then
+		self.healedOther:fire(healer, player, granted)
+	end
+	return granted
 end
 
 --[[
@@ -2418,7 +2492,7 @@ function SurvivorService:incapacitate(player: Player, ctx)
 	record.adrenalineUntil = 0
 
 	self:_clearPinFields(record)
-	self:_cancelInteraction(record)
+	self:_cancelInteraction(record, true)
 	self:_cancelHelp(record)
 
 	self:_setState(record, STATE.Incapacitated)
@@ -2481,7 +2555,7 @@ function SurvivorService:ledgeHang(player: Player, pose: CFrame?, recovery: Vect
 	end
 
 	self:_clearPinFields(record)
-	self:_cancelInteraction(record)
+	self:_cancelInteraction(record, true)
 	self:_cancelHelp(record)
 
 	record.ledgeRemaining = S.LedgeHangTime
@@ -2495,12 +2569,12 @@ function SurvivorService:ledgeHang(player: Player, pose: CFrame?, recovery: Vect
 	self:_publish(record)
 end
 
---[[ Standing back up. The survivor comes up on TEMP health, so a revive buys
-     the team a minute rather than a reset — that clock is the whole point.
+--[[ Standing back up. Most of what a survivor comes up with is TEMP health, so a
+     revive buys the team a minute rather than a reset: that clock is the point.
 
-     All of it but one point, which is theirs and stays when the clock has run
-     out. damage() puts a survivor down when they have none of their own left,
-     whatever they have been lent, so on a loan alone the first scratch did it. ]]
+     ReviveOwnHealth of it is theirs and stays when the clock has run out. damage()
+     puts a survivor down when they have none of their own left, whatever they have
+     been lent, so on a loan alone the first scratch did it. ]]
 function SurvivorService:revive(player: Player, rescuer: Player?)
 	local record = records[player]
 	if not record then
@@ -2523,12 +2597,14 @@ function SurvivorService:revive(player: Player, rescuer: Player?)
 		     decides Healthy or Hurt from the health they kept. ]]
 		self:_setState(record, STATE.Healthy)
 	else
-		record.health = 1
-		record.tempHealth = 0
+		--[[ A hair under ReviveHealth, which is HurtThreshold as well: the loan starts to
+		     drain at once, and exactly on the line they were well for one frame and hurt again
+		     the next, with their breathing stopped and started and every screen told twice. ]]
+		record.health = S.ReviveOwnHealth
+		record.tempHealth = S.ReviveHealth - S.ReviveOwnHealth - 0.01
 		-- Revive health drains at the standard white-health rate; it is a loan.
 		record.tempDecay = S.PillDecayPerSecond
 		self:_setState(record, STATE.Hurt)
-		self:heal(player, S.ReviveHealth - record.health, true)
 	end
 
 	local inventory = Registry.find("InventoryService")
@@ -2550,32 +2626,65 @@ function SurvivorService:revive(player: Player, rescuer: Player?)
 		local helperRecord = records[rescuer]
 		if helperRecord then
 			self:_cancelInteraction(helperRecord)
+			if not fromLedge then
+				self:heal(rescuer, S.RescuerHealth, true)
+			end
 		end
 	end
 
-	-- Fired last, once the record is fully consistent: a listener that reads
-	-- state off this player must not see it halfway between down and standing.
-	SurvivorService.revived:fire(player, rescuer)
-	-- And the two screens that credit it, after the signal for the same reason.
-	self:_announceRescue(player, rescuer)
+	-- Last, once the record is fully consistent: a listener that reads state off
+	-- this player must not see it halfway between down and standing.
+	self:_announceRescue(player, rescuer, if fromLedge then "Ledge" else "Revive")
+end
+
+-- What this player's round is worth so far, by the one sum there is for it.
+local function roundXp(player: Player): number
+	local stats = Registry.find("StatsService")
+	-- Not for somebody who has left while their defibrillator did its work: asking would make them a row.
+	if not stats or typeof(stats.get) ~= "function" or player.Parent ~= Players then
+		return 0
+	end
+	return ProgressionConfig.fieldXp(stats:get(player))
 end
 
 --[[
-	Tells the two people in a rescue that it happened: the rescuer's screen
-	stamps SAVED over the name of whoever they got up, and the rescued one's
-	says who did it (LifelineController, through Remotes.Rescued).
+	A rescue, counted, paid, and said to the two people in it: the rescuer's screen
+	stamps SAVED over the name of whoever they got up and what it was worth, and the
+	rescued one's says who did it (LifelineController, through Remotes.Rescued).
 
 	Only for a rescue a PLAYER finished. revive() and defibrillate() are both
 	reached with nobody on the other end too — RoundService standing the downed
 	back up at a breather, a debug command — and a credit with no name on it is
 	not a credit. Only to those two, because no other screen draws it, and
 	never to somebody who has already left the server and has no screen at all.
+
+	The XP is what StatsService's count really added to the rescuer's round, which is
+	why it is measured and not looked up: a ledge pulled twice in a minute adds
+	nothing, and the stamp must not say it did. The Dollars follow it, so that nothing
+	is ever paid for what is not counted. `again` is a special they were got away from
+	before: said, and worth nothing.
 ]]
-function SurvivorService:_announceRescue(player: Player, rescuer: Player?)
+function SurvivorService:_announceRescue(
+	player: Player,
+	rescuer: Player?,
+	how: string,
+	kind: string?,
+	again: boolean?
+)
 	if typeof(rescuer) ~= "Instance" or not rescuer:IsA("Player") or rescuer == player then
 		return
 	end
-	local payload = { player = player, rescuer = rescuer }
+	local xp, dollars = 0, 0
+	if not again then
+		local before = roundXp(rescuer)
+		self.saved:fire(rescuer, player, how, kind)
+		xp = roundXp(rescuer) - before
+		local economy = if xp > 0 then Registry.find("EconomyService") else nil
+		if economy and typeof(economy.payRescue) == "function" then
+			dollars = economy:payRescue(rescuer, player)
+		end
+	end
+	local payload = { player = player, rescuer = rescuer, how = how, kind = kind, xp = xp, dollars = dollars }
 	if player.Parent == Players then
 		Remotes.Event.Rescued:FireClient(player, payload)
 	end
@@ -2600,7 +2709,7 @@ function SurvivorService:kill(player: Player, ctx)
 	record.adrenalineUntil = 0
 
 	self:_clearPinFields(record)
-	self:_cancelInteraction(record)
+	self:_cancelInteraction(record, true)
 	self:_cancelHelp(record)
 
 	self:_setState(record, STATE.Dead)
@@ -2691,7 +2800,7 @@ function SurvivorService:setPinned(player: Player, by: Model?, kind: string?)
 
 	record.pinnedBy = by
 	record.pinnedKind = kind or by:GetAttribute(Attributes.Infected.Kind) or ""
-	self:_cancelInteraction(record)
+	self:_cancelInteraction(record, true)
 	self:_setState(record, STATE.Pinned)
 	self:_publish(record)
 	return true
@@ -2722,6 +2831,8 @@ end
 function SurvivorService:_clearPinFields(record)
 	record.pinnedBy = nil
 	record.pinnedKind = ""
+	table.clear(record.taps)
+	self:_publishTear(record, 0)
 
 	local root = record.root
 	if root and root.Parent then
@@ -2749,6 +2860,104 @@ end
 function SurvivorService:getPinnedBy(player: Player): Model?
 	local record = records[player]
 	return record and record.pinnedBy or nil
+end
+
+-- Whom this special has hold of, or nil.
+function SurvivorService:heldBy(model: Model): Player?
+	for player, record in records do
+		if record.pinnedBy == model then
+			return player
+		end
+	end
+	return nil
+end
+
+--[[
+	A pinned survivor is free because `rescuer` shoved or killed what had hold of them.
+	Asked once the pin is off (MeleeService's shove, InfectedService's death), and nothing
+	unless it left them on their feet. Each special is worth it once: shoved off, back on
+	and shoved off again is still a rescue, and says so, but it is not another one.
+]]
+function SurvivorService:creditFree(player: Player, rescuer: Player?, by: Model)
+	local record = records[player]
+	if not record or not rescuer or rescuer == player or not self:_isUpright(record) then
+		return
+	end
+	-- Whoever shoves a special off a rival did it for himself.
+	if Rivals.isOn() then
+		return
+	end
+	local again = freedFrom[by] == true
+	freedFrom[by] = true
+	local kind = by:GetAttribute(Attributes.Infected.Kind)
+	self:_announceRescue(player, rescuer, "Free", if typeof(kind) == "string" then kind else nil, again)
+end
+
+--[[ Whether this survivor could tear themselves free just now: something has them, nobody
+     on the team is on their feet to come, and it was not done a moment ago. Not in Versus,
+     where what has them is a player, nor in EVERY MAN FOR THEMSELVES, where nobody ever
+     comes and a pin is meant to be the end of it. ]]
+function SurvivorService:_canTear(record, now: number): boolean
+	if
+		record.state ~= STATE.Pinned
+		or now < record.tornAt + S.TearFreeAgain
+		or Rivals.isOn()
+		or Workspace:GetAttribute(Attributes.Game.Mode) == GameModeConfig.Modes.Versus
+	then
+		return false
+	end
+	for _, other in records do
+		if self:_isUpright(other) then
+			return false
+		end
+	end
+	return true
+end
+
+--[[ How many more taps it takes, kept true while something has them. Taps that came too long
+     ago to count drop out, and the number goes back up. ]]
+function SurvivorService:_stepTear(record, now: number)
+	local left = 0
+	if self:_canTear(record, now) then
+		while record.taps[1] and now - record.taps[1] > S.TearFreeWithin do
+			table.remove(record.taps, 1)
+		end
+		left = S.TearFreeTaps - #record.taps
+	else
+		table.clear(record.taps)
+	end
+	self:_publishTear(record, left)
+end
+
+--[[
+	One tap on SHOVE by somebody who is held. Returns the special the last of them tears them
+	away from, for MeleeService to throw off, and nil for every tap before it and wherever it
+	cannot be done. What it costs comes off the loan first, and never the last point of their
+	own: torn free and down is no way out.
+]]
+function SurvivorService:tapFree(player: Player): Model?
+	local record = records[player]
+	local now = os.clock()
+	if not record or not self:_canTear(record, now) then
+		return nil
+	end
+	local last = record.taps[#record.taps]
+	if last and now - last < TAP_GAP then
+		return nil
+	end
+	table.insert(record.taps, now)
+	self:_stepTear(record, now)
+	if #record.taps < S.TearFreeTaps then
+		return nil
+	end
+
+	local by = record.pinnedBy
+	record.tornAt = now
+	local lent = math.min(record.tempHealth, S.TearFreeCost)
+	record.tempHealth -= lent
+	record.health = math.max(record.health - (S.TearFreeCost - lent), math.min(record.health, 1))
+	self:clearPinned(player)
+	return by
 end
 
 --[[ Brings a dead survivor back on the spot, at DefibReviveHealth. A defib also
@@ -2782,16 +2991,15 @@ function SurvivorService:defibrillate(player: Player, by: Player?): boolean
 	     _respawn stands the record up before it yields to LoadCharacter, so
 	     the state already says which way it went. ]]
 	if record.state ~= STATE.Dead then
-		-- A teammate got back on their feet, which is what this signal says, and what a revive is worth.
-		SurvivorService.revived:fire(player, by)
-		self:_announceRescue(player, by)
+		self:_announceRescue(player, by, "Defib")
 	end
 	return true
 end
 
 --[[ Closet rescue. Everyone who died is queued in the order they fell; opening a
-     closet brings back whoever has been waiting longest. ]]
-function SurvivorService:rescueFromCloset(closet: Instance, near: BasePart?): Player?
+     closet brings back whoever has been waiting longest. `by` is who opened it, and
+     has the credit, as whoever held a defibrillator does. ]]
+function SurvivorService:rescueFromCloset(closet: Instance, near: BasePart?, by: Player?): Player?
 	if not GameConfig.RespawnClosetsEnabled then
 		return nil
 	end
@@ -2825,6 +3033,9 @@ function SurvivorService:rescueFromCloset(closet: Instance, near: BasePart?): Pl
 
 	self:_releaseBody(player)
 	self:_respawn(player, cframe, S.DefibReviveHealth)
+	if records[player] and records[player].state ~= STATE.Dead then
+		self:_announceRescue(player, by, "Closet")
+	end
 	return player
 end
 
@@ -2994,6 +3205,38 @@ local function pivotOf(instance: Instance): Vector3?
 	return nil
 end
 
+--[[ Whether a friend's medkit is offered to this survivor: badly enough off for it, or with
+     a fall against them that it would wipe. PromptController asks the same of what it can see. ]]
+local function needsKit(record): boolean
+	return record.health < S.HealAllyBelow or record.incapCount > 0
+end
+
+--[[
+	What `record`'s player could hand to `other`: the slot and the item in it. Only what is in
+	their hand, only to somebody on their feet with nothing in that slot, and never Wally, who
+	is the team's already. Nor while either of them is a walrus, whose own things are put away.
+	That they are looking straight at them is PromptController's to ask: it is a courtesy
+	against accidents, and nobody gains by getting round it.
+]]
+local function gift(record, other, inventory): (string?, string?)
+	local giver, taker = record.player, other.player
+	local slot = giver:GetAttribute(Attributes.Loadout.ActiveSlot)
+	if
+		not inventory
+		or not GIVEN[slot]
+		or giver:GetAttribute(PA.IsWalrus) == true
+		or taker:GetAttribute(PA.IsWalrus) == true
+		or giver:GetAttribute(PA.ManningTurret) == true
+	then
+		return nil, nil
+	end
+	local itemId = inventory:getItem(giver, slot)
+	if not itemId or itemId == Enums.Throwable.Wally or inventory:getItem(taker, slot) ~= nil then
+		return nil, nil
+	end
+	return slot, itemId
+end
+
 --[[ Decides what holding the interact key on `target` actually means, given who
      is asking and what they are carrying. Returns nil when there is nothing to
      do, which is the normal case for the other handlers on this remote. ]]
@@ -3021,8 +3264,10 @@ function SurvivorService:_classify(record, target: Instance)
 				if heldHealthItem == Enums.HealthItem.Defibrillator and not other.eliminated then
 					return INTERACT.Defib, targetPlayer, S.DefibUseTime, "Revive"
 				end
-			elseif heldHealthItem == Enums.HealthItem.Medkit and other.health < S.MaxHealth then
+			elseif heldHealthItem == Enums.HealthItem.Medkit and needsKit(other) then
 				return INTERACT.HealAlly, targetPlayer, S.MedkitAllyUseTime, "Heal"
+			elseif self:_isUpright(other) and gift(record, other, inventory) then
+				return INTERACT.Give, targetPlayer, 0, "Give"
 			end
 		end
 	end
@@ -3143,6 +3388,12 @@ function SurvivorService:_beginInteract(player: Player, target: Instance)
 	-- Whatever this player was holding before, they are not holding it now.
 	self:_cancelInteraction(record)
 
+	-- Handed over on the press, as a thing is picked up.
+	if kind == INTERACT.Give then
+		self:_give(record, records[targetPlayer])
+		return
+	end
+
 	-- Two rescuers on one downed survivor would each run their own clock and the
 	-- second one to finish would revive somebody already on their feet. First
 	-- hold wins, and the second is told: they are holding a key under a prompt
@@ -3164,16 +3415,28 @@ function SurvivorService:_beginInteract(player: Player, target: Instance)
 
 	-- Adrenaline shortens the hold itself, so the client's prompt duration and
 	-- the server's clock agree without sending progress over the wire.
-	local scaled = duration / self:getUseSpeedMultiplier(player)
+	local scaled = math.max(duration / self:getUseSpeedMultiplier(player), 0.05)
+	--[[ And from where the last hold on them left it, if that was a moment ago: this player's
+	     own, let go of to shoot something, or a friend's who had to run. ]]
+	local lifted = targetPlayer and records[targetPlayer].lifted
+	if lifted and (lifted.kind ~= kind or now >= lifted.till) then
+		lifted = nil
+	end
+	local elapsed = if lifted then lifted.share * scaled else 0
 	record.interaction = {
 		kind = kind,
 		target = target,
 		targetPlayer = targetPlayer,
-		duration = math.max(scaled, 0.05),
-		elapsed = 0,
+		duration = scaled,
+		elapsed = elapsed,
 	}
 	if targetPlayer then
-		self:_publishHelp(records[targetPlayer], player, record.interaction.duration)
+		records[targetPlayer].lifted = nil
+		self:_publishHelp(records[targetPlayer], player, scaled - elapsed)
+		-- A claw's half second is not got round by letting go and taking hold again.
+		if lifted and lifted.heldUp and now < lifted.heldUp then
+			self:_holdUp(record.interaction, lifted.heldUp - now)
+		end
 	end
 	if kind == INTERACT.HealAlly then
 		-- One kit and one pair of hands: a heal of their own stops for it.
@@ -3196,10 +3459,44 @@ function SurvivorService:_beginInteract(player: Player, target: Instance)
 		verb = verb,
 		subject = subject,
 		duration = record.interaction.duration,
+		player = targetPlayer,
+		elapsed = elapsed,
 	})
 end
 
-function SurvivorService:_cancelInteraction(record)
+--[[ Puts what is in one survivor's hand into another's empty slot. Out of the one before it is
+     in the other, so there is never a moment with two of it, and back again if it would not go. ]]
+function SurvivorService:_give(record, other)
+	local inventory = Registry.find("InventoryService")
+	local slot, itemId = gift(record, other, inventory)
+	if not slot or not itemId then
+		return
+	end
+	local giver, taker = record.player, other.player
+	-- A medkit they had begun on themselves is not theirs to go on with.
+	inventory:cancelUse(giver)
+	if not inventory:removeItem(giver, slot, itemId) then
+		return
+	end
+	if not inventory:giveItem(taker, slot, itemId) then
+		inventory:giveItem(giver, slot, itemId)
+		return
+	end
+	playAt(AudioConfig.UI.Pickup, other.root)
+	Remotes.Event.Notice:FireClient(taker, {
+		text = string.format(
+			"%s GAVE YOU %s",
+			string.upper(giver.DisplayName),
+			CalloutConfig.itemName(itemId)
+		),
+		tone = "Good",
+	})
+	self.gave:fire(giver, taker, itemId)
+end
+
+--[[ Ends what this player is holding. A revive keeps what it had for whoever takes hold next
+     inside ReviveKept seconds, unless `lost`: a special, a boss, or going down themselves. ]]
+function SurvivorService:_cancelInteraction(record, lost: boolean?)
 	local interaction = record.interaction
 	if not interaction then
 		return
@@ -3215,6 +3512,16 @@ function SurvivorService:_cancelInteraction(record)
 		local other = records[targetPlayer]
 		if other and other.helper == record.player then
 			other.helper = nil
+			other.lifted = if LIFTS[interaction.kind]
+					and not lost
+					and interaction.elapsed > 0
+				then {
+					kind = interaction.kind,
+					share = interaction.elapsed / interaction.duration,
+					till = os.clock() + S.ReviveKept,
+					heldUp = interaction.heldUp,
+				}
+				else nil
 			self:_publishProgress(other, 0)
 			self:_publishHelp(other)
 		end
@@ -3254,6 +3561,7 @@ end
 function SurvivorService:_cancelHelp(record)
 	local helper = record.helper
 	record.helper = nil
+	record.lifted = nil
 	self:_publishProgress(record, 0)
 	self:_publishHelp(record)
 	if helper then
@@ -3273,8 +3581,41 @@ function SurvivorService:_breakInteractionsInvolving(player: Player)
 	if not record then
 		return
 	end
-	self:_cancelInteraction(record)
+	self:_cancelInteraction(record, true)
 	self:_cancelHelp(record)
+end
+
+--[[ A hit that is not enough to break a revive this survivor is giving or getting: it stands
+     still for ReviveHeldUp seconds, on every screen that counts it down. Anything else that
+     is being held still ends, as it does for any hit. ]]
+function SurvivorService:_shakeInteractionsInvolving(player: Player)
+	local record = records[player]
+	if not record then
+		return
+	end
+	local helping = record.interaction
+	if helping and LIFTS[helping.kind] then
+		self:_holdUp(helping, S.ReviveHeldUp)
+	else
+		self:_cancelInteraction(record)
+	end
+	local helper = record.helper and records[record.helper]
+	local helped = helper and helper.interaction
+	if helped and helped.targetPlayer == player and LIFTS[helped.kind] then
+		self:_holdUp(helped, S.ReviveHeldUp)
+	elseif record.helper then
+		self:_cancelHelp(record)
+	end
+end
+
+function SurvivorService:_holdUp(interaction, seconds: number)
+	interaction.heldUp = os.clock() + seconds
+	local other = interaction.targetPlayer and records[interaction.targetPlayer]
+	if other then
+		local heldUntil = Workspace:GetServerTimeNow() + seconds
+		other.player:SetAttribute(PA.HelpHeldUntil, heldUntil)
+		other.player:SetAttribute(PA.HelpEndsAt, heldUntil + interaction.duration - interaction.elapsed)
+	end
 end
 
 function SurvivorService:_completeInteraction(record)
@@ -3286,7 +3627,7 @@ function SurvivorService:_completeInteraction(record)
 	local kind = interaction.kind
 	local targetPlayer = interaction.targetPlayer
 	local target = interaction.target
-	self:_cancelInteraction(record)
+	self:_cancelInteraction(record, true)
 
 	local inventory = Registry.find("InventoryService")
 
@@ -3303,7 +3644,11 @@ function SurvivorService:_completeInteraction(record)
 			and self:wantsMedkit(targetPlayer)
 			and inventory:consumeSlot(player, Enums.Slot.Health, Enums.HealthItem.Medkit)
 		then
+			local before = records[targetPlayer].health
 			local healed = self:applyMedkitHeal(targetPlayer)
+			if healed then
+				self.healedOther:fire(player, targetPlayer, records[targetPlayer].health - before)
+			end
 			-- Counted for whoever knelt, once the kit has really gone into somebody.
 			local stats = if healed then Registry.find("StatsService") else nil
 			if stats and typeof(stats.credit) == "function" then
@@ -3325,7 +3670,7 @@ function SurvivorService:_completeInteraction(record)
 	elseif kind == INTERACT.Rescue then
 		local near = record.root
 		task.spawn(function()
-			self:rescueFromCloset(target, near)
+			self:rescueFromCloset(target, near, player)
 		end)
 	elseif kind == INTERACT.Resupply then
 		local crates = Registry.find("AmmoCrateService")
@@ -3350,7 +3695,7 @@ function SurvivorService:_completeInteraction(record)
 end
 
 --[[ Advances one hold. Every cancellation rule from the design lives here: too
-     far apart, either party hurt (handled in damage()), the subject's state
+     far apart, either party hurt or shaken (handled in damage()), the subject's state
      changing under you, or the target simply going away. ]]
 function SurvivorService:_stepInteraction(record, dt: number)
 	local interaction = record.interaction
@@ -3359,7 +3704,7 @@ function SurvivorService:_stepInteraction(record, dt: number)
 	end
 
 	if not self:_isUpright(record) or not record.root then
-		self:_cancelInteraction(record)
+		self:_cancelInteraction(record, true)
 		return
 	end
 
@@ -3419,7 +3764,9 @@ function SurvivorService:_stepInteraction(record, dt: number)
 		return
 	end
 
-	interaction.elapsed += dt
+	if not interaction.heldUp or os.clock() >= interaction.heldUp then
+		interaction.elapsed += dt
+	end
 	local alpha = math.clamp(interaction.elapsed / interaction.duration, 0, 1)
 	self:_publishProgress(record, alpha)
 	if targetPlayer and records[targetPlayer] then
@@ -3459,6 +3806,9 @@ function SurvivorService:_stepRecord(record, dt: number, now: number)
 	if pinner and (pinner.Parent == nil or not RigUtil.isAlive(pinner)) then
 		self:clearPinned(player)
 		state = record.state
+	end
+	if state == STATE.Pinned then
+		self:_stepTear(record, now)
 	end
 
 	if record.adrenalineUntil > 0 and now >= record.adrenalineUntil then
@@ -3574,6 +3924,16 @@ function SurvivorService:_stepRecord(record, dt: number, now: number)
 	end
 
 	self:_publish(record)
+
+	-- Off the number every screen has, so nobody hears it with the bar still over the line.
+	if
+		not record.cried
+		and (record.state == STATE.Incapacitated or record.state == STATE.LedgeHanging)
+		and record.pub.incapLeft <= S.IncapCryAt
+	then
+		record.cried = true
+		self.fading:fire(player, record.pub.incapLeft)
+	end
 end
 
 function SurvivorService:_step(dt: number)
@@ -3655,6 +4015,17 @@ local function sendCallout(player: Player, payload: { [string]: any })
 			Remotes.Event.Callout:FireClient(other, payload)
 		end
 	end
+end
+
+--[[ A line nobody pressed for (VoiceService), to everybody on this player's own side. ]]
+function SurvivorService:callOut(player: Player, payload: { [string]: any })
+	sendCallout(player, payload)
+end
+
+-- How long ago this player last pinged or said a line off the wheel, in seconds.
+function SurvivorService:calledAgo(player: Player): number
+	local record = records[player]
+	return if record and record.calloutAt then os.clock() - record.calloutAt else math.huge
 end
 
 --[[ Whether this player may say something now, and if so the clock starts

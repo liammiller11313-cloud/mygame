@@ -62,7 +62,7 @@ function FieldMedic.activate(context: any): boolean
 		     still counts as in range — the effect plays on them either way,
 		     because "I healed you" and "you did not need it" should look the
 		     same to the person who pressed the button. ]]
-		survivors:heal(other, amount, false)
+		survivors:heal(other, amount, false, context.player)
 		table.insert(healed, other)
 	end
 

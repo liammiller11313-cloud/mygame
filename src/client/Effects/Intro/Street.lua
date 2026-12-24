@@ -1,0 +1,771 @@
+--!nonstrict
+--[[
+	Street — what is outside in THE LAST QUIET NIGHT: the house's own front, and the street it
+	looks at. A wet December night, a little before ten, and four families across the road still up.
+
+	── WHAT IS WHERE ───────────────────────────────────────────────────────────
+	The living room's window is in the wall at x = -13, and that wall is the front of the house.
+	From it, out along -X: a flower bed and the lawn, the sidewalk (-30 to -34.6), the road
+	(-35 to -49) and four houses. The front door is round the corner, on a porch that runs along
+	the TV's wall, and its steps come down to the path.
+	Outside is half a stud lower than the floor inside.
+
+	── WHAT IT IS SEEN FROM ────────────────────────────────────────────────────
+	Two places: across the road, looking at the house (the first shot), and the living room's
+	window, looking at the road. What neither can see is not here.
+
+	── THE CAR ─────────────────────────────────────────────────────────────────
+	One patrol car, plain and with no department's name. It comes down the road with its lights
+	going and does not come round the bend: at Crash it is against the pole, and it burns.
+	Before SirenNear it waits far down the road, where nothing looks.
+]]
+
+local C, A, V = CFrame.new, CFrame.Angles, Vector3.new
+local M = Enum.Material
+local rgb = Color3.fromRGB
+
+local GROUND = -0.5
+local FRONT = -14 -- the outside of the living room's window wall
+local ROAD = -42 -- its middle
+local FAR = -66 -- the fronts of the houses across
+
+local SIDING = rgb(168, 174, 166)
+local SIDING_DARK = rgb(132, 138, 132)
+local TRIM = rgb(226, 220, 204)
+local ROOF = rgb(58, 54, 58)
+local STONE = rgb(120, 116, 110)
+local WOOD = rgb(98, 72, 50)
+local INK = rgb(26, 26, 30)
+local GLASS = rgb(40, 50, 62)
+local SMALL = { shadow = false }
+
+local Street = {}
+
+-- ── the ground ──────────────────────────────────────────────────────────────
+
+local function ground(kit, phone: boolean)
+	kit:box("Lawn", V(17, 1, 130), C(-22, GROUND - 0.5, 0), rgb(58, 74, 48), M.Grass)
+	kit:box("Yard", V(60, 1, 40), C(16, GROUND - 0.52, -31.8), rgb(50, 64, 42), M.Grass)
+	kit:box("Sidewalk", V(4.6, 1.06, 190), C(-32.3, GROUND - 0.5, 0), rgb(118, 118, 116), M.Concrete)
+	kit:box("Curb", V(0.5, 1.1, 190), C(-34.8, GROUND - 0.5, 0), rgb(138, 136, 130), M.Concrete)
+	kit:box("Road", V(14, 1, 260), C(ROAD, GROUND - 0.62, 0), rgb(44, 46, 50), M.Asphalt, { shine = 0.05 })
+	kit:box("Curb", V(0.5, 1.1, 190), C(-49.2, GROUND - 0.5, 0), rgb(138, 136, 130), M.Concrete)
+	kit:box("Sidewalk", V(4.6, 1.06, 190), C(-51.7, GROUND - 0.5, 0), rgb(118, 118, 116), M.Concrete)
+	kit:box("Lawn", V(34, 1, 190), C(-71, GROUND - 0.5, 0), rgb(50, 64, 42), M.Grass)
+	for index = -3, 2 do
+		if not phone then
+			kit:box(
+				"Joint",
+				V(4.6, 0.02, 0.08),
+				C(-32.3, GROUND + 0.035, index * 4.6 - 2),
+				rgb(84, 84, 82),
+				M.Concrete,
+				SMALL
+			)
+		end
+	end
+	for index = -3, if phone then 0 else 2 do
+		kit:box(
+			"Road Line",
+			V(0.32, 0.02, 3.4),
+			C(ROAD, GROUND - 0.11, index * 8 + 1),
+			rgb(186, 158, 74),
+			M.Asphalt,
+			SMALL
+		)
+	end
+	-- Water that has not run off: dark, flat and shining.
+	for _, row in
+		{
+			{ -37.2, -4.5, 3.4, 6 },
+			{ -39.8, 5, 4.2, 5 },
+			{ -44.5, -13, 5, 7 },
+			{ -36.6, -17, 2.6, 7 },
+			{ -31.6, 1.2, 1.6, 2.6 },
+		}
+	do
+		local high = if row[1] > -34 then 0.04 else -0.11
+		kit:egg(
+			"Puddle",
+			V(row[3], 0.03, row[4]),
+			C(row[1], GROUND + high, row[2]) * A(0, row[2] * 0.3, 0),
+			rgb(30, 36, 46),
+			M.SmoothPlastic,
+			{ shine = 0.22, shadow = false }
+		)
+	end
+end
+
+-- ── the house's own front ───────────────────────────────────────────────────
+
+local function front(kit, window: Vector3, size: Vector2, phone: boolean)
+	local EAVE = 10.9
+	local LEFT, RIGHT = -12, 17 -- along Z
+	local low, high = window.Y - size.Y / 2, window.Y + size.Y / 2
+	local near, far = window.Z + size.X / 2, window.Z - size.X / 2
+	local wide = RIGHT - LEFT
+	-- Stone at the foot, and boards over it, each a hair in front of the shadow under the one above.
+	local function clad(from: number, to: number, bottom: number, top: number)
+		local length, middle = to - from, (from + to) / 2
+		kit:box(
+			"Siding",
+			V(0.12, top - bottom, length),
+			C(FRONT - 0.02, (bottom + top) / 2, middle),
+			SIDING_DARK,
+			M.Wood
+		)
+		local step = if phone then 2.6 else 1.15
+		local y = bottom
+		while y < top - 0.05 do
+			local tall = math.min(step, top - y)
+			kit:box(
+				"Siding",
+				V(0.1, tall - 0.07, length),
+				C(FRONT - 0.12, y + tall / 2, middle) * A(0, 0, 0.05),
+				SIDING,
+				M.Wood,
+				SMALL
+			)
+			y += tall
+		end
+	end
+	kit:box(
+		"Foundation",
+		V(0.4, 0.9, wide),
+		C(FRONT - 0.1, GROUND + 0.45, (LEFT + RIGHT) / 2),
+		STONE,
+		M.Slate
+	)
+	clad(LEFT, RIGHT, 0.4, low - 0.3)
+	clad(LEFT, far - 0.35, low - 0.3, high + 0.35)
+	clad(near + 0.35, RIGHT, low - 0.3, high + 0.35)
+	clad(LEFT, RIGHT, high + 0.35, EAVE)
+	kit:box(
+		"House Side",
+		V(1, EAVE, RIGHT - 11),
+		C(FRONT + 0.6, EAVE / 2, (RIGHT + 11) / 2),
+		SIDING_DARK,
+		M.Wood
+	)
+	for _, z in { LEFT, RIGHT } do
+		kit:box("Corner Board", V(0.34, EAVE, 0.5), C(FRONT - 0.12, EAVE / 2, z), TRIM, M.Wood)
+	end
+	-- Round the window, outside: a casing, a sill, shutters.
+	for _, side in { { near + 0.18, 1 }, { far - 0.18, -1 } } do
+		kit:box("Outer Casing", V(0.22, size.Y + 0.4, 0.36), C(FRONT - 0.2, window.Y, side[1]), TRIM, M.Wood)
+		kit:box(
+			"Shutter",
+			V(0.14, size.Y + 0.3, 1.3),
+			C(FRONT - 0.26, window.Y, side[1] + side[2] * 0.86),
+			rgb(52, 74, 76),
+			M.WoodPlanks
+		)
+	end
+	kit:box("Outer Casing", V(0.24, 0.4, size.X + 0.8), C(FRONT - 0.2, high + 0.2, window.Z), TRIM, M.Wood)
+	kit:box("Outer Sill", V(0.6, 0.18, size.X + 1), C(FRONT - 0.3, low - 0.09, window.Z), TRIM, M.Wood)
+	-- A second window, of a room where nobody is.
+	kit:box(
+		"Dark Window",
+		V(0.1, 3.6, 3),
+		C(FRONT - 0.2, 5.4, 10.5),
+		rgb(18, 22, 30),
+		M.Glass,
+		{ shine = 0.1 }
+	)
+	kit:box("Outer Casing", V(0.24, 0.3, 3.7), C(FRONT - 0.24, 7.35, 10.5), TRIM, M.Wood, SMALL)
+	kit:box("Outer Casing", V(0.34, 0.2, 3.8), C(FRONT - 0.26, 3.5, 10.5), TRIM, M.Wood, SMALL)
+	for _, z in if phone then { 0 } else { -1.68, 0, 1.68 } do
+		kit:box(
+			"Outer Casing",
+			V(0.22, 3.7, if z == 0 then 0.14 else 0.3),
+			C(FRONT - 0.24, 5.4, 10.5 + z),
+			TRIM,
+			M.Wood,
+			SMALL
+		)
+	end
+
+	-- The gable: a wall that narrows to the ridge, and a roof that hangs over it.
+	local RISE = 8.2
+	local half = wide / 2
+	local middle = (LEFT + RIGHT) / 2
+	kit:wedge(
+		"Gable",
+		V(1, RISE, half),
+		C(FRONT + 0.4, EAVE + RISE / 2, middle - half / 2),
+		SIDING,
+		M.WoodPlanks
+	)
+	kit:wedge(
+		"Gable",
+		V(1, RISE, half),
+		C(FRONT + 0.4, EAVE + RISE / 2, middle + half / 2) * A(0, math.pi, 0),
+		SIDING,
+		M.WoodPlanks
+	)
+	local slope = math.atan2(RISE, half)
+	local long = math.sqrt(RISE * RISE + half * half) + 1.6
+	for _, side in { -1, 1 } do
+		local at = C(FRONT + 6, EAVE + RISE / 2 + 0.1, middle + side * (half / 2 + 0.5))
+			* A(side * slope, 0, 0)
+		kit:box("Roof", V(15, 0.4, long), at, ROOF, M.Slate)
+		kit:box("Barge Board", V(0.22, 0.7, long), at * C(-7.55, -0.1, 0), TRIM, M.Wood)
+	end
+	kit:post(
+		"Attic Window",
+		0.14,
+		2,
+		C(FRONT - 0.1, EAVE + 3.6, middle) * A(0, 0, math.pi / 2),
+		TRIM,
+		M.Wood,
+		SMALL
+	)
+	kit:post(
+		"Attic Window",
+		0.18,
+		1.6,
+		C(FRONT - 0.12, EAVE + 3.6, middle) * A(0, 0, math.pi / 2),
+		rgb(18, 22, 30),
+		M.Glass,
+		{ shine = 0.1, shadow = false }
+	)
+	kit:rod(
+		"Gutter",
+		wide + 0.8,
+		0.36,
+		C(FRONT - 0.5, EAVE - 0.05, middle) * A(0, math.pi / 2, 0),
+		TRIM,
+		M.Metal
+	)
+	kit:post("Downpipe", EAVE + 0.2, 0.26, C(FRONT - 0.4, EAVE / 2 - 0.2, RIGHT - 0.5), TRIM, M.Metal)
+	kit:box("Chimney", V(2.2, 6.5, 2), C(FRONT + 7, EAVE + 7, middle + 7), rgb(120, 66, 50), M.Brick)
+
+	-- The bed under the window, and what grows in it.
+	kit:box("Flower Bed", V(2.6, 0.5, 18), C(FRONT - 1.5, GROUND + 0.2, 1), rgb(56, 42, 32), M.Ground)
+	for index, row in { { -8.4, 2.6 }, { -6.9, 1.9 }, { 2.6, 2.1 }, { 4.7, 2.9 }, { 7.6, 2.4 }, { 13.6, 3 } } do
+		if not phone or index % 2 == 0 then
+			local green = if index % 2 == 0 then rgb(52, 74, 46) else rgb(62, 84, 50)
+			kit:egg(
+				"Bush",
+				V(row[2], row[2] * 0.95, row[2] * 1.15),
+				C(FRONT - 1.6, GROUND + row[2] * 0.42, row[1]),
+				green,
+				M.LeafyGrass
+			)
+		end
+	end
+end
+
+local function porch(kit, door: Vector3, phone: boolean, out)
+	-- Along the TV's wall, from the corner of the house to past the door.
+	local own, model = kit:group("Porch")
+	out.porch = model
+	-- The wall behind it, round the door.
+	local left, right, over = door.X - 1.9, door.X + 1.9, 8.1
+	own:box("House Side", V(left + 14, 10.9, 0.3), C((left - 14) / 2, 5.45, -12.2), SIDING, M.WoodPlanks)
+	own:box(
+		"House Side",
+		V(13.6 - right, 10.9, 0.3),
+		C((right + 13.6) / 2, 5.45, -12.2),
+		SIDING,
+		M.WoodPlanks
+	)
+	own:box("House Side", V(3.8, 10.9 - over, 0.3), C(door.X, (10.9 + over) / 2, -12.2), SIDING, M.WoodPlanks)
+	own:box("Porch Floor", V(27, 0.44, 6), C(-0.6, GROUND + 0.24, -15.1), WOOD, M.WoodPlanks)
+	own:box("Porch Roof", V(28.4, 0.36, 7), C(-0.6, 9.1, -15.3) * A(-0.14, 0, 0), ROOF, M.Slate)
+	own:box("Porch Beam", V(27.6, 0.6, 0.4), C(-0.6, 8.3, -17.8), TRIM, M.Wood)
+	own:box("Porch Beam", V(0.4, 0.6, 5.6), C(-14.2, 8.3, -15.1), TRIM, M.Wood)
+	for _, x in if phone then { -14, -0.8, 12.4 } else { -14, -7.4, -0.8, 5.6, 12.4 } do
+		own:box("Porch Post", V(0.5, 8.2, 0.5), C(x, 4, -17.8), TRIM, M.Wood)
+	end
+	own:box("Porch Rail", V(26, 0.2, 0.3), C(-0.8, 2.7, -17.8), TRIM, M.Wood)
+	own:box("Porch Rail", V(26, 0.16, 0.2), C(-0.8, 0.6, -17.8), TRIM, M.Wood, SMALL)
+	for index = 0, if phone then 5 else 9 do
+		own:box(
+			"Baluster",
+			V(0.14, 2, 0.14),
+			C(-13.2 + index * (if phone then 1.2 else 1.05), 1.65, -17.8),
+			TRIM,
+			M.Wood,
+			SMALL
+		)
+	end
+	-- The steps come down at the street's end of it, with the path from the sidewalk.
+	own:box("Porch Step", V(1.4, 0.3, 4.4), C(-14.7, GROUND + 0.1, -15.1), WOOD, M.WoodPlanks)
+	local plate = own:box(
+		"House Number",
+		V(1.1, 0.7, 0.08),
+		C(-14.34, 5.7, -12.9) * A(0, math.pi / 2, 0),
+		INK,
+		M.Wood,
+		SMALL
+	)
+	kit:drawing(plate, Enum.NormalId.Front, 70, function(gui)
+		kit.words(gui, "42", 10, 4, 80, 92, rgb(236, 206, 140))
+	end)
+	-- The light over the door: a lantern.
+	own:box("Porch Lantern", V(0.5, 0.1, 0.5), C(-8.6, 7.7, -13), INK, M.Metal, SMALL)
+	out.porchLight =
+		own:box("Porch Lamp", V(0.36, 0.6, 0.36), C(-8.6, 7.35, -13), rgb(255, 206, 130), M.Neon, SMALL)
+	own:box("Porch Lantern", V(0.46, 0.08, 0.46), C(-8.6, 7, -13), INK, M.Metal, SMALL)
+	if not phone then
+		own:box("Bench", V(3.4, 0.16, 1.2), C(-10.6, 1.5, -13.4), WOOD, M.Wood)
+		own:box("Bench", V(3.4, 1.3, 0.14), C(-10.6, 2.2, -12.8), WOOD, M.Wood)
+		own:box("Bench", V(3, 1.4, 0.9), C(-10.6, 0.7, -13.4), WOOD:Lerp(Color3.new(), 0.4), M.Wood, SMALL)
+	end
+end
+
+local function bicycle(kit, at: CFrame)
+	local own = kit:within(at)
+	local PAINT = rgb(176, 60, 46)
+	for _, x in { -1.25, 1.25 } do
+		for index = 0, 6 do
+			local turn = index / 7 * math.pi * 2
+			own:box(
+				"Tire",
+				V(0.78, 0.1, 0.1),
+				C(x, 0.85, 0) * A(0, 0, turn) * C(0, 0.8, 0),
+				INK,
+				M.Rubber,
+				SMALL
+			)
+		end
+	end
+	for _, row in
+		{
+			{ V(-1.25, 0.85, 0), V(-0.15, 0.85, 0) },
+			{ V(-1.25, 0.85, 0), V(-0.55, 1.9, 0) },
+			{ V(-0.55, 2.05, 0), V(-0.15, 0.85, 0) },
+			{ V(-0.52, 1.85, 0), V(0.85, 1.95, 0) },
+			{ V(-0.15, 0.85, 0), V(0.88, 1.75, 0) },
+			{ V(1.25, 0.85, 0), V(0.8, 2.4, 0) },
+		}
+	do
+		own:run("Bicycle", row[1], row[2], 0.1, PAINT, M.Metal, SMALL)
+	end
+	own:egg("Saddle", V(0.62, 0.16, 0.3), C(-0.6, 2.12, 0), INK, M.Leather, SMALL)
+	own:rod("Handlebar", 1.1, 0.08, C(0.8, 2.42, 0) * A(0, math.pi / 2, 0), INK, M.Metal, SMALL)
+end
+
+local function yard(kit, phone: boolean)
+	for index = 0, if phone then 4 else 7 do
+		local step = if phone then 2.7 else 1.75
+		kit:box(
+			"Path",
+			V(step - 0.24, 0.1, 2.5 - (index % 2) * 0.24),
+			C(-16.6 - index * step, GROUND + 0.04, -15.1 + (index % 3 - 1) * 0.12),
+			STONE,
+			M.Slate,
+			SMALL
+		)
+	end
+	-- The mailbox by the path.
+	local mail = kit:within(C(-29, GROUND, -12.6))
+	mail:box("Mailbox Post", V(0.26, 3.1, 0.26), C(0, 1.55, 0), WOOD, M.Wood)
+	mail:box("Mailbox", V(1.5, 0.5, 0.7), C(0, 3.35, 0), rgb(56, 78, 96), M.Metal)
+	mail:rod("Mailbox", 1.5, 0.7, C(0, 3.6, 0), rgb(56, 78, 96), M.Metal)
+	mail:box("Mailbox Flag", V(0.08, 0.6, 0.06), C(0.3, 3.9, -0.4), rgb(190, 50, 40), M.Metal, SMALL)
+	mail:box("Mailbox Flag", V(0.34, 0.22, 0.06), C(0.44, 4.1, -0.4), rgb(190, 50, 40), M.Metal, SMALL)
+	if not phone then
+		bicycle(kit, C(-15.4, GROUND + 0.02, 8.6) * A(0, math.pi / 2, 0) * A(-0.16, 0, 0))
+	end
+end
+
+-- ── trees, poles, the lamp ──────────────────────────────────────────────────
+
+--[[ A tree in December: a trunk, and branches that fork once. ]]
+local function tree(kit, at: CFrame, tall: number, seed: number, branches: number)
+	local own = kit:within(at)
+	local bark = rgb(58, 48, 42)
+	local random = Random.new(seed)
+	own:run("Trunk", V(0, -0.4, 0), V(0.25, tall * 0.5, 0.1), tall * 0.062, bark, M.Wood)
+	own:run("Trunk", V(0.25, tall * 0.49, 0.1), V(-0.1, tall * 0.8, 0), tall * 0.042, bark, M.Wood)
+	for index = 1, branches do
+		local turn = index * 2.4 + random:NextNumber(-0.3, 0.3)
+		local from = V(0.15, tall * (0.36 + 0.42 * index / branches), 0.05)
+		local reach = tall * random:NextNumber(0.2, 0.32)
+		local mid = from + V(math.cos(turn) * reach, reach * 0.62, math.sin(turn) * reach)
+		own:run("Branch", from, mid, tall * 0.02, bark, M.Wood)
+		own:run(
+			"Twig",
+			mid,
+			mid + V(math.cos(turn + 0.5) * reach * 0.7, reach * 0.62, math.sin(turn + 0.5) * reach * 0.7),
+			tall * 0.011,
+			bark,
+			M.Wood,
+			SMALL
+		)
+	end
+end
+
+local function pole(kit, at: Vector3)
+	kit:post("Pole", 19, 0.62, C(at + V(0, 9.5, 0)), rgb(70, 56, 46), M.Wood)
+	kit:box("Pole Arm", V(4.4, 0.3, 0.3), C(at + V(0, 17.6, 0)), rgb(70, 56, 46), M.Wood)
+end
+
+local function lamp(kit, spot: Vector3, out)
+	-- The post stands at the curb and its arm reaches over him. On this side of him it is out of the first shot's way.
+	local STEEL = rgb(64, 70, 70)
+	local foot = V(-33.9, GROUND, spot.Z + 4)
+	local head = V(spot.X - 0.2, 13.4, spot.Z)
+	kit:post("Lamp Post", 0.9, 0.86, C(foot + V(0, 0.45, 0)), STEEL, M.Metal)
+	kit:post("Lamp Post", 13, 0.42, C(foot + V(0, 6.5, 0)), STEEL, M.Metal)
+	kit:run("Lamp Arm", foot + V(0, 12.8, 0), foot:Lerp(head, 0.45) + V(0, 7.6, 0), 0.26, STEEL, M.Metal)
+	kit:run("Lamp Arm", foot:Lerp(head, 0.45) + V(0, 7.6, 0), head + V(0.4, 0.3, 0.6), 0.24, STEEL, M.Metal)
+	kit:box("Lamp Head", V(1.1, 0.36, 1.7), C(head) * A(0, 0.6, 0), STEEL, M.Metal)
+	out.lampGlass = kit:box(
+		"Lamp Glass",
+		V(0.8, 0.12, 1.3),
+		C(head - V(0, 0.22, 0)) * A(0, 0.6, 0),
+		rgb(255, 214, 150),
+		M.Neon,
+		SMALL
+	)
+	-- What it lights of the rain: a cone, brighter toward the top.
+	local top, bottom = Instance.new("Attachment"), Instance.new("Attachment")
+	top.Name, bottom.Name = "Lamp Top", "Lamp Bottom"
+	top.Position = V(0, -0.1, 0)
+	bottom.Position = V(0, -(head.Y - GROUND) + 0.6, 0)
+	top.Parent, bottom.Parent = out.lampGlass, out.lampGlass
+	local cone = Instance.new("Beam")
+	cone.Name = "Lamp Cone"
+	cone.Attachment0, cone.Attachment1 = top, bottom
+	cone.Width0, cone.Width1 = 1.4, 13
+	cone.FaceCamera = true
+	cone.Segments = 1
+	cone.Color = ColorSequence.new(rgb(255, 206, 140))
+	cone.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.6),
+		NumberSequenceKeypoint.new(0.5, 0.8),
+		NumberSequenceKeypoint.new(1, 0.93),
+	})
+	cone.LightEmission = 1
+	cone.LightInfluence = 0
+	cone.Parent = out.lampGlass
+	out.cone = cone
+	-- Its light on the wet road: a long pale smear toward whoever looks.
+	out.smear = kit:egg(
+		"Lamp On The Road",
+		V(10, 0.02, 4.4),
+		C(spot.X - 4.4, GROUND - 0.09, spot.Z),
+		rgb(255, 196, 120),
+		M.Neon,
+		{ clear = 0.88, shadow = false }
+	)
+end
+
+-- ── the houses across ───────────────────────────────────────────────────────
+
+local PANE_DARK = rgb(16, 20, 28)
+
+--[[ One house, its front to +X. Its lit windows are handed back, with the color each has while somebody is up. ]]
+local function house(kit, z: number, wide: number, high: number, paint: Color3, windows, phone: boolean)
+	local own = kit:within(C(FAR, GROUND, z))
+	own:box("House", V(12, high, wide), C(-6, high / 2, 0), paint, M.WoodPlanks)
+	local rise = wide * 0.3
+	for _, side in { -1, 1 } do
+		own:wedge(
+			"House Roof",
+			V(12.6, rise, wide / 2 + 0.7),
+			C(-6, high + rise / 2, side * (wide / 4 + 0.35)) * A(0, if side < 0 then 0 else math.pi, 0),
+			ROOF,
+			M.Slate
+		)
+	end
+	own:box("House Eave", V(0.4, 0.4, wide + 1.2), C(0.2, high, 0), TRIM, M.Wood, SMALL)
+	local door = wide * 0.06
+	own:box("House Door", V(0.16, 5.4, 2.6), C(0.06, 3.1, door), rgb(70, 46, 40), M.Wood, SMALL)
+	if not phone then
+		own:box("House Awning", V(1.8, 0.24, 4.4), C(0.8, 6.3, door) * A(0, 0, -0.2), ROOF, M.Slate, SMALL)
+		own:box(
+			"House Chimney",
+			V(1.6, 4, 1.6),
+			C(-6, high + rise + 0.2, wide * 0.24),
+			rgb(100, 58, 46),
+			M.Brick
+		)
+	end
+	local lit = {}
+	for index, row in windows do
+		local at = C(0.05, row.y, row.z)
+		local w, h = row.w or 3, row.h or 3.2
+		if not phone then
+			own:box("House Casing", V(0.16, h + 0.5, w + 0.5), at, TRIM, M.Wood, SMALL)
+		end
+		local pane = own:box(
+			"House Window",
+			V(0.2, h, w),
+			at * C(0.02, 0, 0),
+			row.color or PANE_DARK,
+			if row.color then M.Neon else M.Glass,
+			SMALL
+		)
+		if not phone then
+			own:box("House Bar", V(0.26, h, 0.12), at * C(0.02, 0, 0), TRIM, M.Wood, SMALL)
+			if row.color and index % 2 == 1 then
+				own:box(
+					"House Curtain",
+					V(0.24, h, w * 0.26),
+					at * C(0.03, 0, -w * 0.37),
+					row.color:Lerp(rgb(80, 40, 30), 0.6),
+					M.Fabric,
+					SMALL
+				)
+			end
+		end
+		if row.color then
+			table.insert(lit, { pane = pane, color = row.color, tv = row.tv == true })
+		end
+	end
+	-- What the light of it does on the wet road.
+	local glow = own:egg(
+		"House Light",
+		V(13, 0.02, wide * 0.13),
+		C(24, 0.41 - 0.5 + 0.0, windows[1].z),
+		windows[1].color or PANE_DARK,
+		M.Neon,
+		{ clear = 0.94, shadow = false }
+	)
+	return { lit = lit, glow = glow }
+end
+
+local WARM, HONEY, PALE, BLUE = rgb(255, 190, 104), rgb(255, 172, 84), rgb(255, 222, 168), rgb(120, 156, 224)
+
+local function across(kit, phone: boolean, out)
+	out.houses = {
+		house(kit, -36, 19, 9.6, rgb(120, 104, 92), {
+			{ y = 4.8, z = -5.4, w = 4, color = WARM },
+			{ y = 4.8, z = 6.2, color = HONEY },
+		}, phone),
+		house(kit, -12, 17, 13.4, rgb(100, 112, 122), {
+			{ y = 4.6, z = 5.4, w = 3.8, color = BLUE, tv = true },
+			{ y = 4.6, z = -5, color = WARM },
+			{ y = 10, z = -4.6, w = 2.6, h = 2.6, color = PALE },
+			{ y = 10, z = 4.6, w = 2.6, h = 2.6 },
+		}, phone),
+		house(kit, 13, 18, 9.8, rgb(132, 118, 96), {
+			{ y = 4.8, z = -5.4, w = 4.4, color = HONEY },
+			{ y = 4.8, z = 6.2, color = BLUE, tv = true },
+		}, phone),
+		house(kit, 38, 18, 13, rgb(108, 92, 90), {
+			{ y = 4.6, z = -5, w = 3.8, color = WARM },
+			{ y = 10, z = 4, w = 2.6, h = 2.6, color = HONEY },
+			{ y = 4.6, z = 5.6 },
+		}, phone),
+	}
+end
+
+-- ── cars ────────────────────────────────────────────────────────────────────
+
+--[[ A plain sedan, its nose to -Z, its wheels on the ground at 0. ]]
+local function car(kit, paint: Color3, second: Color3)
+	kit:box("Car", V(5.6, 1.5, 13.4), C(0, 1.7, 0), paint, M.SmoothPlastic, { shine = 0.06 })
+	kit:rod("Car", 5.5, 1.3, C(0, 1.75, -6.6), paint, M.SmoothPlastic, SMALL)
+	kit:rod("Car", 5.5, 1.3, C(0, 1.75, 6.6), paint, M.SmoothPlastic, SMALL)
+	kit:box("Car Side", V(5.68, 0.9, 5.4), C(0, 1.95, 0.4), second, M.SmoothPlastic, SMALL)
+	kit:box("Car Roof", V(4.7, 0.24, 4.4), C(0, 4.1, 0.9), paint, M.SmoothPlastic)
+	kit:box("Car Windows", V(4.8, 1.6, 4.2), C(0, 3.2, 0.9), GLASS, M.Glass, { shine = 0.1 })
+	kit:wedge("Car Window", V(4.7, 1.6, 2), C(0, 3.2, -2.1), GLASS, M.Glass, { shine = 0.1 })
+	kit:wedge(
+		"Car Window",
+		V(4.7, 1.6, 1.8),
+		C(0, 3.2, 3.8) * A(0, math.pi, 0),
+		GLASS,
+		M.Glass,
+		{ shine = 0.1 }
+	)
+	for _, x in { -1, 1 } do
+		for _, z in { -4.2, 4.2 } do
+			kit:rod("Wheel", 0.7, 2.1, C(x * 2.5, 1.05, z), INK, M.Rubber)
+		end
+	end
+	kit:box("Bumper", V(5.7, 0.4, 0.4), C(0, 1.1, -7.1), INK, M.SmoothPlastic, SMALL)
+	kit:box("Bumper", V(5.7, 0.4, 0.4), C(0, 1.1, 7.1), INK, M.SmoothPlastic, SMALL)
+end
+
+local function parked(kit)
+	local own = kit:within(C(-37.6, GROUND - 0.12, 17) * A(0, 0.02, 0))
+	car(own, rgb(74, 92, 88), rgb(66, 82, 78))
+	for _, x in { -2, 2 } do
+		own:box("Tail Light", V(0.9, 0.36, 0.1), C(x, 1.95, 7.24), rgb(96, 24, 20), M.SmoothPlastic, SMALL)
+		own:box("Head Light", V(0.9, 0.4, 0.1), C(x, 1.95, -7.24), rgb(196, 200, 196), M.Glass, SMALL)
+	end
+end
+
+local function patrol(kit, phone: boolean, out)
+	local own, model = kit:group("Patrol Car")
+	car(own, rgb(30, 32, 38), rgb(206, 206, 200))
+	own:box("Light Bar", V(3.6, 0.2, 0.7), C(0, 4.32, 0.9), INK, M.SmoothPlastic, SMALL)
+	out.bar = {
+		red = own:box("Light Bar", V(1.5, 0.42, 0.66), C(-0.95, 4.6, 0.9), rgb(255, 40, 30), M.Neon, SMALL),
+		blue = own:box("Light Bar", V(1.5, 0.42, 0.66), C(0.95, 4.6, 0.9), rgb(40, 90, 255), M.Neon, SMALL),
+	}
+	out.beams = {}
+	for _, x in { -2, 2 } do
+		table.insert(
+			out.beams,
+			own:box("Head Light", V(0.9, 0.42, 0.12), C(x, 1.95, -7.24), rgb(255, 240, 210), M.Neon, SMALL)
+		)
+	end
+	-- What burns, once it does. The emitters hang on a plate over the hood.
+	local plate = own:box(
+		"Fire",
+		V(4.2, 0.4, 3.4),
+		C(0, 2.7, -4.6),
+		INK,
+		M.SmoothPlastic,
+		{ clear = 1, shadow = false }
+	)
+	local fire = Instance.new("ParticleEmitter")
+	fire.Name = "Flames"
+	fire.Texture = "rbxasset://textures/particles/fire_main.dds"
+	fire.Rate = if phone then 16 else 34
+	fire.Lifetime = NumberRange.new(0.7, 1.2)
+	fire.Speed = NumberRange.new(4, 7)
+	fire.SpreadAngle = Vector2.new(14, 14)
+	fire.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 2.2),
+		NumberSequenceKeypoint.new(0.4, 3),
+		NumberSequenceKeypoint.new(1, 0.4),
+	})
+	fire.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.5),
+		NumberSequenceKeypoint.new(0.3, 0.25),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	fire.Color = ColorSequence.new(rgb(255, 196, 96), rgb(226, 70, 20))
+	fire.LightEmission = 0.9
+	fire.LightInfluence = 0
+	fire.Enabled = false
+	fire.Parent = plate
+	local smoke = Instance.new("ParticleEmitter")
+	smoke.Name = "Smoke"
+	smoke.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	smoke.Rate = if phone then 6 else 12
+	smoke.Lifetime = NumberRange.new(2.4, 4)
+	smoke.Speed = NumberRange.new(5, 7)
+	smoke.SpreadAngle = Vector2.new(12, 12)
+	smoke.Acceleration = V(1.6, 0, 0.8)
+	smoke.Size = NumberSequence.new(2.5, 8)
+	smoke.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.2, 0.72),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	smoke.Color = ColorSequence.new(rgb(70, 52, 44), rgb(26, 26, 30))
+	smoke.LightInfluence = 0.4
+	smoke.Enabled = false
+	smoke.Parent = plate
+	out.fire = { fire, smoke }
+	out.patrol = { model = model, at = kit.at }
+end
+
+-- ── the rain ────────────────────────────────────────────────────────────────
+
+local function rain(kit, phone: boolean)
+	local cloud =
+		kit:box("Rain", V(40, 1, 56), C(-35, 21, -3), INK, M.SmoothPlastic, { clear = 1, shadow = false })
+	local fall = Instance.new("ParticleEmitter")
+	fall.Name = "Rain"
+	fall.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	fall.Rate = if phone then 260 else 700
+	fall.Lifetime = NumberRange.new(0.42, 0.48)
+	fall.Speed = NumberRange.new(46, 52)
+	fall.EmissionDirection = Enum.NormalId.Bottom
+	fall.SpreadAngle = Vector2.new(2, 2)
+	fall.Acceleration = V(5, 0, 2)
+	fall.Orientation = Enum.ParticleOrientation.VelocityParallel
+	fall.Size = NumberSequence.new(0.34)
+	fall.Squash = NumberSequence.new(3)
+	fall.Transparency = NumberSequence.new(0.62)
+	fall.Color = ColorSequence.new(rgb(170, 190, 214))
+	fall.LightEmission = 0.25
+	fall.LightInfluence = 0.55
+	fall.Parent = cloud
+	-- And where it lands on the road.
+	local wet = kit:box(
+		"Splash",
+		V(17, 0.1, 40),
+		C(-39, GROUND + 0.1, -3),
+		INK,
+		M.SmoothPlastic,
+		{ clear = 1, shadow = false }
+	)
+	local splash = Instance.new("ParticleEmitter")
+	splash.Name = "Splash"
+	splash.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	splash.Rate = if phone then 30 else 90
+	splash.Lifetime = NumberRange.new(0.14, 0.22)
+	splash.Speed = NumberRange.new(2, 4)
+	splash.SpreadAngle = Vector2.new(50, 50)
+	splash.Size = NumberSequence.new(0.1, 0.22)
+	splash.Transparency = NumberSequence.new(0.5, 1)
+	splash.Color = ColorSequence.new(rgb(190, 206, 224))
+	splash.LightInfluence = 0.6
+	splash.Parent = wet
+end
+
+-- ── all of it ───────────────────────────────────────────────────────────────
+
+--[[ `out` is given what moves or lights: porch, porchLight, lampGlass, cone, smear, houses, patrol, bar, beams, fire. ]]
+function Street.build(kit, options, where, out)
+	local phone = options.phone
+	ground(kit, phone)
+	-- What only the first shot sees of the house is a thing by itself: Room takes it out after that one.
+	local own, model = kit:group("House Front")
+	front(own, where.Window, where.WindowSize, phone)
+	out.houseFront = model
+	porch(kit, where.Door, phone, out)
+	yard(kit, phone)
+	lamp(kit, where.Street, out)
+	across(kit, phone, out)
+	tree(kit, C(-24.5, GROUND, 9.5), 17, 5, if phone then 4 else 7)
+	pole(kit, V(-51.6, GROUND, -21))
+	pole(kit, V(-51.6, GROUND, 27))
+	for _, x in { -1.9, 1.9 } do
+		-- Each wire sags in the middle.
+		local y = 18.1 + GROUND
+		kit:run(
+			"Power Line",
+			V(-51.6 + x, y, -21),
+			V(-51.6 + x, y - 1.5, 3),
+			0.07,
+			INK,
+			M.SmoothPlastic,
+			SMALL
+		)
+		kit:run(
+			"Power Line",
+			V(-51.6 + x, y - 1.5, 3),
+			V(-51.6 + x, y, 27),
+			0.07,
+			INK,
+			M.SmoothPlastic,
+			SMALL
+		)
+	end
+	if not phone then
+		parked(kit)
+	end
+	patrol(kit, phone, out)
+	rain(kit, phone)
+end
+
+--[[ Where the patrol car is at `t`, in the room's frame: far off, coming, and then where it stopped. ]]
+function Street.patrolAt(t: number, near: number, crash: number): CFrame
+	local STOP = -17.5
+	if t < near then
+		return C(-44, GROUND - 0.12, 260)
+	end
+	if t < crash then
+		return C(-43.6, GROUND - 0.12, STOP + (crash - t) * 46)
+	end
+	-- Into the pole: it swings round and its tail comes up and settles.
+	local since = math.clamp((t - crash) / 0.35, 0, 1)
+	local swung = 1 - (1 - since) * (1 - since)
+	return C(-43.6 - 2.6 * swung, GROUND - 0.12, STOP - 0.4 * swung)
+		* A(0, 0.95 * swung, 0)
+		* A(-0.12 * math.sin(since * math.pi), 0, 0.04 * swung)
+end
+
+return Street

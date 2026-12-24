@@ -55,7 +55,9 @@
 	                                         Humanoid.AutoRotate; resume() and the
 	                                         end of an attack restore it.
 	    brain:stagger(duration)              interrupt everything for `duration`
+	    brain:flinch(keep, seconds)          a bullet: slower for a moment, and nothing else
 	    brain:isStaggered()        -> boolean
+	    brain:stumble(duration)              a boss's own stagger; brain:isFree() says when
 	    brain:lureTo(position, duration)     go stand at a point (pipe bomb, bile
 	                                         splash on geometry) and ignore survivors
 	    brain:telegraph(seconds)             arms up for that long: an attack is
@@ -88,6 +90,7 @@ local Attributes = require(Shared.Net.Attributes)
 local BarricadeConfig = require(Shared.Config.BarricadeConfig)
 local WallyConfig = require(Shared.Config.WallyConfig)
 local Enums = require(Shared.Enums)
+local HitFeelConfig = require(Shared.Config.HitFeelConfig)
 local RaycastUtil = require(Shared.Util.RaycastUtil)
 local ModifierConfig = require(Shared.Config.ModifierConfig)
 local Registry = require(Shared.Util.Registry)
@@ -248,6 +251,9 @@ local STRAIGHT_FOR = 1.5
 -- its victim is further off, or one who shifts their feet would set the ring walking.
 local STAND_DISTANCE = 3.2
 local STAND_UNTIL = 4.4
+-- One as big as a Tank has a distance of its own (InfectedConfig's standDistance), where its
+-- hands come down, and comes on again when its victim is this much further off than that.
+local STAND_SLACK = 1.2
 -- Never under somebody on a roof, nor over somebody on a ledge: those it has to go on
 -- trying to reach. A survivor who only jumps is back down within this many seconds, and
 -- that is no reason to break the ring.
@@ -294,6 +300,14 @@ local WALKING_SWING_FROM = 3.5
 -- And it rests this much longer between two claws at a survivor: one that stands in its
 -- place loses none of them to a hop or a turn, and the horde is to hit no harder for it.
 local CLAW_REST = 0.1
+
+-- Off the ground, a bullet slows nobody. See flinch.
+local AIRBORNE = table.freeze({
+	[Enum.HumanoidStateType.Climbing] = true,
+	[Enum.HumanoidStateType.Freefall] = true,
+	[Enum.HumanoidStateType.Jumping] = true,
+	[Enum.HumanoidStateType.FallingDown] = true,
+})
 -- A Common this near to facing its victim is left as it is: every turn is a CFrame sent
 -- to every client, and nobody sees 8 degrees.
 local FACING_ENOUGH = math.rad(8)
@@ -328,6 +342,15 @@ floorParams.IgnoreWater = true
 -- One shared Random for every brain in the game: 46 Random objects to jitter a
 -- timer is 46 objects too many, and nothing here needs an independent stream.
 local random = Random.new()
+
+-- The horde cries out at most once in CRY_APART seconds within CRY_NEAR studs. See _alert.
+local CRY_APART = 4
+local CRY_NEAR = 60
+
+-- The game is holding its breath (Attributes.Game.HushUntil): the horde does too.
+local function isHushed(): boolean
+	return Workspace:GetServerTimeNow() < (Attributes.get(Workspace, Attributes.Game.HushUntil, 0) or 0)
+end
 
 local function horizontalDistance(a: Vector3, b: Vector3): number
 	local dx, dz = a.X - b.X, a.Z - b.Z
@@ -485,6 +508,7 @@ function InfectedBrain.new(model: Model, definition: any)
 		wallyGivenUpUntil = 0,
 
 		staggerUntil = 0,
+		speedAfter = nil :: number?, -- what it goes on at after a stumble. See stumble.
 		rideUntil = 0,
 		lurePosition = nil :: Vector3?,
 		lureUntil = 0,
@@ -517,6 +541,15 @@ function InfectedBrain.new(model: Model, definition: any)
 	     Common under FAST ZOMBIES correctly both. ]]
 	self.chillScale = 1
 	self.chillUntil = 0
+
+	--[[ A bullet's hold, the same way: the share of its speed this body keeps, since when and
+	     until when, and until when it is left alone after it. `hitSpeed` is what was written for
+	     it. See flinch. ]]
+	self.hitScale = 1
+	self.hitFrom = 0
+	self.hitUntil = 0
+	self.hitRest = 0
+	self.hitSpeed = 0
 
 	self.chaseSpeed = if self.sprints then definition.runSpeed else definition.walkSpeed
 	--[[ A special has business of its own with the ground round a survivor, and there are
@@ -737,6 +770,8 @@ function InfectedBrain:pause()
 		return
 	end
 	self.paused = true
+	-- Whatever drives it from here on sets its own speed.
+	self:_letGo()
 	self:_cancelSwing()
 	self:_leavePlace()
 	self.waypoints = nil
@@ -822,11 +857,6 @@ function InfectedBrain:faceTowards(position: Vector3, dt: number)
 end
 
 --[[
-	Interrupts everything for `duration`. Called by InfectedService:stagger,
-	which the shove path and the specials both go through; the caller has
-	already scaled the duration by stumbleResistance.
-]]
---[[
 	Slows this body for a while. `scale` is a multiplier on every speed it sets,
 	`duration` is how long in seconds.
 
@@ -864,11 +894,101 @@ function InfectedBrain:chill(scale: number, duration: number)
 	self:_setSpeed(if self.target then self.chaseSpeed else self.definition.walkSpeed)
 end
 
+--[[
+	A bullet has met this body: it keeps `keep` of its speed for `seconds`. Says whether it took.
+
+	Beside the chill and not through it: a chill's clock only ever gets longer, so every bullet
+	would have made CRYO BLAST last. The two are multiplied like the rest, in _setSpeed.
+
+	── NOTHING IS PINNED ───────────────────────────────────────────────────────
+	After a hold the body is left alone for as long as it was held (HitFeelConfig.Stride.Rest).
+	Within one a worse hit still counts, a leg after an arm, and a lesser one does not, so a
+	hold cannot be kept up by feeding it.
+
+	── WHO IT IS NOT FOR ───────────────────────────────────────────────────────
+	A paused body: a special in the middle of a leap, a charge or a ride drives itself, and so
+	does a player in Versus. One that is climbing or in the air: slower on a wall is higher up
+	for longer, which nobody shot it for. One that a shove already has.
+
+	It works on the speed the body has and not on what the brain last asked for, because the
+	specials set their own past the brain. Whatever is set while it lasts is left standing.
+]]
+function InfectedBrain:flinch(keep: number, seconds: number): boolean
+	local now = os.clock()
+	if self.paused or now < self.staggerUntil then
+		return false
+	end
+	if self.hitScale < 1 then
+		if keep >= self.hitScale then
+			return false
+		end
+	elseif now < self.hitRest or AIRBORNE[self.humanoid:GetState()] then
+		return false
+	else
+		self.hitFrom = now
+	end
+	self:_holdBack(keep)
+	self.hitUntil = math.max(self.hitUntil, now + seconds)
+	return true
+end
+
+--[[ Whether a blast may throw this body right now, and if so, that it has: from here on it is
+     left alone for as long as the stagger lasts, as after any other hold. ]]
+function InfectedBrain:takesBlast(seconds: number): boolean
+	local now = os.clock()
+	if
+		self.paused
+		or now < self.staggerUntil
+		or (self.hitScale == 1 and now < self.hitRest)
+		or AIRBORNE[self.humanoid:GetState()]
+	then
+		return false
+	end
+	-- What the first pellet already held it for is part of it.
+	local from = if self.hitScale < 1 then self.hitFrom else now
+	self:_letGo()
+	self.hitRest = now + seconds + (now + seconds - from) * HitFeelConfig.Stride.Rest
+	return true
+end
+
+--[[ Ends a bullet's hold now. ]]
+function InfectedBrain:_letGo()
+	if self.hitScale < 1 then
+		local now = os.clock()
+		self:_holdBack(1)
+		self.hitUntil = 0
+		self.hitRest = now + (now - self.hitFrom) * HitFeelConfig.Stride.Rest
+	end
+end
+
+--[[ Puts the body at `scale` of the speed it would have unheld. A speed that is not the one
+     written here was set by somebody else since, and that one stands. ]]
+function InfectedBrain:_holdBack(scale: number)
+	local humanoid = self.humanoid
+	local speed = humanoid.WalkSpeed
+	local ours = self.hitScale < 1 and math.abs(speed - self.hitSpeed) < 0.01
+	if self.hitScale == 1 or ours then
+		local held = speed / self.hitScale * scale
+		if math.abs(self.speed - speed) < 0.01 then
+			self.speed = held
+		end
+		self.hitSpeed = held
+		humanoid.WalkSpeed = held
+	end
+	self.hitScale = scale
+end
+
+--[[
+	Interrupts everything for `duration`. Called by InfectedService:stagger,
+	which the shove path and the specials both go through; the caller has
+	already scaled the duration by stumbleResistance.
+]]
 function InfectedBrain:stagger(duration: number, direction: Vector3?)
 	if duration <= 0 then
 		return
 	end
 	local now = os.clock()
+	self:_letGo()
 	self.staggerUntil = math.max(self.staggerUntil, now + duration)
 	self:_cancelSwing()
 	-- Which way it is thrown: degrees round from straight back, for the pose.
@@ -897,6 +1017,27 @@ end
 
 function InfectedBrain:isStaggered(): boolean
 	return os.clock() < self.staggerUntil
+end
+
+--[[ Whether the body is doing nothing but walk or stand: no claw, no move of its own kind, on
+     the ground and on its feet. ]]
+function InfectedBrain:isFree(): boolean
+	return not self.paused
+		and not self.swinging
+		and self.acting == nil
+		and os.clock() >= self.staggerUntil
+		and not AIRBORNE[self.humanoid:GetState()]
+end
+
+--[[ A boss staggers from what it has taken (HitFeelConfig.Stumble). A stagger, but that it goes
+     on after it at the speed it had: a boss sets that itself, past the brain, by its temper.
+     A speed that is the brain's own is not kept. The brain finds that again by itself, and kept
+     from a boss that CRYO BLAST had at that moment it was half its speed for the rest of its life. ]]
+function InfectedBrain:stumble(seconds: number, direction: Vector3?)
+	local speed = self.humanoid.WalkSpeed
+	local ours = math.abs(speed - self.speed) < 0.01
+	self:stagger(seconds, direction)
+	self.speedAfter = if speed > 0 and not ours then speed else nil
 end
 
 --[[
@@ -1090,6 +1231,11 @@ function InfectedBrain:update(dt: number, snapshot: any)
 		self:_setSpeed(if self.target then self.chaseSpeed else self.definition.walkSpeed)
 	end
 
+	-- And a bullet's hold, the same way.
+	if self.hitScale < 1 and os.clock() >= self.hitUntil then
+		self:_letGo()
+	end
+
 	--[[
 		THE ANIMATOR TICKS EVEN WHILE THE BRAIN IS PAUSED, and that ordering is the
 		whole point of it sitting here rather than below the pause guard.
@@ -1149,6 +1295,11 @@ function InfectedBrain:update(dt: number, snapshot: any)
 		end
 		self:_setState(if self.target then State.Chase else State.Idle)
 		self:_setSpeed(if self.target then self.chaseSpeed else self.definition.walkSpeed)
+		if self.speedAfter then
+			-- And cold, if it was chilled while it staggered.
+			self.humanoid.WalkSpeed = self.speedAfter * self.chillScale
+			self.speedAfter = nil
+		end
 	end
 
 	if not snapshot then
@@ -1304,13 +1455,29 @@ function InfectedBrain:_isAwareOf(entry: any, delta: Vector3, distance: number, 
 	return RaycastUtil.hasLineOfSight(self.root.Position, entry.position, { self.model, entry.character })
 end
 
+-- Where the horde last cried out, and when, so that one cry is one crowd (CRY_APART, CRY_NEAR).
+local cries: { { at: Vector3, when: number } } = {}
+
 --[[ The crowd noise that tells the player they have been seen. Specials own
      their own vocalisations — those are the game's early-warning system and
-     belong to the module that knows what the creature is doing. ]]
+     belong to the module that knows what the creature is doing.
+
+     One for a crowd, and none in a silence (DirectorService:hush): played for every
+     body that saw somebody it was twice a second all round, and told nobody anything. ]]
 function InfectedBrain:_alert()
-	if self.definition.isSpecial then
+	if self.definition.isSpecial or isHushed() then
 		return
 	end
+	local now, here = os.clock(), self.root.Position
+	for index = #cries, 1, -1 do
+		local cry = cries[index]
+		if now - cry.when > CRY_APART then
+			table.remove(cries, index)
+		elseif (cry.at - here).Magnitude < CRY_NEAR then
+			return
+		end
+	end
+	table.insert(cries, { at = here, when = now })
 	local audio = Registry.find("AudioService")
 	if audio then
 		audio:play("Infected", "CommonAlert", self.root)
@@ -1387,6 +1554,9 @@ function InfectedBrain:_chase(target: Model, targetRoot: BasePart, now: number, 
 		self:_setState(State.Chase)
 	end
 	if self.keepsRoom and self:_takePlace(targetRoot, now, dt) then
+		return
+	end
+	if self.definition.standDistance and self:_keepOff(targetRoot, now, dt) then
 		return
 	end
 	self:_setSpeed(self.chaseSpeed)
@@ -2361,6 +2531,38 @@ function InfectedBrain:_takePlace(targetRoot: BasePart, now: number, dt: number)
 	return true
 end
 
+--[[
+	The same for one as big as a Tank, which has no place in the crowd to look for: it stops
+	where its hands reach its victim, turns with them, and comes on once they are out of reach.
+
+	They all walked on until they stood on top of whoever they had struck, and every blow
+	after the first came down behind them. Its middle is over its victim's head, so what is on
+	one level is asked of where the two of them stand.
+]]
+function InfectedBrain:_keepOff(targetRoot: BasePart, now: number, dt: number): boolean
+	local here, there = self.root.Position, targetRoot.Position
+	local standing = self.standing
+	local feet = here.Y - self.definition.scale * ROOT_HEIGHT
+	if math.abs(there.Y - ROOT_HEIGHT - feet) < STAND_HEIGHT then
+		self.levelAt = now
+	end
+	if
+		horizontalDistance(here, there)
+			> self.definition.standDistance + (if standing then STAND_SLACK else 0)
+		or now - self.levelAt > (if standing then JUMP_OVER else 0)
+		or not self:_isClear(targetRoot, now)
+	then
+		self:_leavePlace()
+		return false
+	end
+	self.standing = true
+	if not standing or self.moveIssued then
+		self:stop()
+	end
+	self:faceTowards(there, dt)
+	return true
+end
+
 --[[ Off its place: which way it faces is the Humanoid's business again. ]]
 function InfectedBrain:_leavePlace()
 	if self.standing then
@@ -2426,7 +2628,7 @@ function InfectedBrain:_wander(now: number)
 		self.humanoid:MoveTo(self.root.Position)
 		self.moveIssued = nil
 
-		if not self.definition.isSpecial and random:NextNumber() < IDLE_VOCAL_CHANCE then
+		if not self.definition.isSpecial and random:NextNumber() < IDLE_VOCAL_CHANCE and not isHushed() then
 			local audio = Registry.find("AudioService")
 			if audio then
 				audio:play("Infected", "CommonIdle", self.root)
@@ -2455,13 +2657,14 @@ function InfectedBrain:_setState(state: string)
 end
 
 function InfectedBrain:_setSpeed(speed: number)
-	local scaled = speed * self.speedScale * self.chillScale
+	local scaled = speed * self.speedScale * self.chillScale * self.hitScale
 	-- Humanoid.WalkSpeed replicates on every assignment. During a horde that is
 	-- 46 property replications a frame for values that did not change.
 	if math.abs(self.speed - scaled) < 0.01 then
 		return
 	end
 	self.speed = scaled
+	self.hitSpeed = scaled
 	self.humanoid.WalkSpeed = scaled
 end
 

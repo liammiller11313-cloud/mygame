@@ -91,10 +91,21 @@ ProgressionConfig.Xp = table.freeze({
 	     worth aiming for and it must not turn levelling into a marksmanship
 	     score, which is the same rule EconomyConfig.HeadshotBonus follows. ]]
 	Headshot = 2,
-	--[[ The one number here that is not about killing. Worth ten Commons, because
+	--[[ The first of the numbers here that are not about killing. Worth ten Commons, because
 	     picking a teammate up under pressure is worth more than ten Commons and
 	     the progression should say so out loud. ]]
 	Revive = 40,
+	--[[ A friend let go because you shoved or killed the special that had hold of them, once
+	     for each special. Less than a revive, which takes five seconds on your knees. ]]
+	Free = 30,
+	--[[ An infected killed that was on a friend and within twelve studs of them (StatsService's
+	     "covers"), for the first CoversPaid of them in a round. ]]
+	Cover = 5,
+	CoversPaid = 30,
+	--[[ Health that really went into somebody else, a medkit's or a FIELD MEDIC's: one for
+	     every HealthPerXp, up to HealthPaid of it in a round. ]]
+	HealthPerXp = 2,
+	HealthPaid = 300,
 	--[[ 28, down from 60, when the round went from seven waves to fifteen. Paid
 	     per wave reached, so the wave count multiplies it directly: 7 x 60 was
 	     420 XP a round and 15 x 60 would have been 900, which is a fifth of a
@@ -124,11 +135,17 @@ ProgressionConfig.Xp = table.freeze({
 	     or lose. About a fiftieth of a won round: worth the detour, not worth
 	     farming. ]]
 	Bonus = 75,
+	--[[ For everybody alive, when the one that does not turn was killed before anything heard it
+	     (StatsService's "hushes"; Events/Caller). At most twice a round. ]]
+	Hush = 10,
 	--[[ On top of Victory, in Classic and Campaign, for winning beside a friend:
 	     somebody Roblox says is one, or anybody at all in a private server.
 	     Once a round however many of them there are, and only the end of a round
 	     can know it, so it is never in fieldXp. ]]
 	Friend = 100,
+	--[[ On top of Victory, for everybody, when a Campaign team of two or more got out with nobody
+	     dead at the end (CampaignService:leftNobodyBehind). Same size as Escape. ]]
+	Together = 150,
 })
 
 --[[
@@ -143,6 +160,7 @@ ProgressionConfig.Bonuses = table.freeze({
 	firstwin = table.freeze({ label = "FIRST WIN", short = "FIRST WIN" }),
 	friend = table.freeze({ label = "WITH A FRIEND", short = "FRIEND" }),
 	wally = table.freeze({ label = "WALLY MADE IT", short = "WALLY" }),
+	together = table.freeze({ label = "NOBODY LEFT BEHIND", short = "ALL OUT" }),
 }) :: { [string]: NamedBonus }
 
 --[[
@@ -169,10 +187,11 @@ end
 
 --[[
 	What one player's round has earned so far, before the bonuses only the end
-	can decide: every kill, headshot, revive, light tower and bonus goal in a
-	StatsService row, plus the waves reached. Victory and what is paid on top of
-	it (Extraction, Wally, Escape, Friend) are not in here because nothing in the
-	middle of a round can know them.
+	can decide: every kill, headshot, rescue, light tower and bonus goal in a
+	StatsService row, what was done for the others (covers and health given, up to
+	their ceilings), plus the waves reached. Victory and what is paid on top of it
+	(Extraction, Wally, Escape, Friend, Together) are not in here because nothing
+	in the middle of a round can know them.
 
 	ONE function for both halves of the ledger. ProgressionService pays this
 	plus those at round end; ProgressionController draws it as pending XP
@@ -202,8 +221,12 @@ function ProgressionConfig.fieldXp(row: any, waveReached: number?): number
 		+ bosses * rates.Boss
 		+ ProgressionConfig.statOf(row, "headshots") * rates.Headshot
 		+ ProgressionConfig.statOf(row, "revives") * rates.Revive
+		+ ProgressionConfig.statOf(row, "frees") * rates.Free
+		+ math.min(ProgressionConfig.statOf(row, "covers"), rates.CoversPaid) * rates.Cover
+		+ math.min(ProgressionConfig.statOf(row, "healed"), rates.HealthPaid) // rates.HealthPerXp
 		+ ProgressionConfig.statOf(row, "lights") * rates.LightTower
 		+ ProgressionConfig.statOf(row, "bonus") * rates.Bonus
+		+ ProgressionConfig.statOf(row, "hushes") * rates.Hush
 		+ waves * rates.WaveReached
 end
 

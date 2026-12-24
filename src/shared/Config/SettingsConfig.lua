@@ -49,6 +49,9 @@ export type Definition = {
 	     InputController.Scheme. Without it, all of them, but for a keybind,
 	     which is never for a touch screen. See shownFor. ]]
 	schemes: { string }?,
+	--[[ Only on something that can shake in the hand: a phone, or a controller with a motor.
+	     The panel asks Effects/Rumble, because no name of a way of playing says it. ]]
+	motor: boolean?,
 	blurb: string?, -- one line under the label, where the name is not enough
 	--[[ keybind only: the InputController action this row rebinds. Named rather
 	     than derived from `key` so a row can be relabelled without breaking the
@@ -329,6 +332,29 @@ SettingsConfig.Definitions = table.freeze({
 		max = 1.5,
 		step = 0.1,
 		unit = "times",
+	},
+	--[[ For a thumb and a stick, which slide past what a mouse stops on. It takes a third off
+	     a turn the player is making and never turns the view by itself (CameraController's
+	     stepAimHelp, which has where it does nothing). ]]
+	{
+		key = "aimHelp",
+		label = "AIM HELP",
+		category = "CONTROLS",
+		kind = "toggle",
+		default = true,
+		schemes = { "Touch", "Gamepad" },
+		blurb = "Your view turns a little slower while you point at a zombie.",
+	},
+	-- Effects/Rumble. An iPad and a mouse have nothing to shake, and there the row is not shown.
+	{
+		key = "vibration",
+		label = "VIBRATION",
+		category = "CONTROLS",
+		kind = "toggle",
+		default = true,
+		schemes = { "Touch", "Gamepad" },
+		motor = true,
+		blurb = "A buzz for shots, kills and big hits. REDUCE MOTION stops it.",
 	},
 	--[[ The words under the pictures on the touch pad. AUTO is a player's first rounds
 	     and no longer (TouchController). A switch would have said OFF to a new player
@@ -612,6 +638,14 @@ SettingsConfig.Definitions = table.freeze({
 		default = true,
 	},
 	{
+		key = "callouts",
+		label = "SURVIVOR CALLOUTS",
+		category = "GAMEPLAY",
+		kind = "toggle",
+		default = true,
+		blurb = "What survivors say by themselves.",
+	},
+	{
 		key = "infectedCaptions",
 		label = "INFECTED CAPTIONS",
 		category = "GAMEPLAY",
@@ -629,6 +663,15 @@ SettingsConfig.Definitions = table.freeze({
 		default = true,
 		blurb = "One short hint at a time, only for what you haven't done yet.",
 	},
+	-- Effects/IntroController's. Off, it tells the server at once that nobody here has to be waited for.
+	{
+		key = "campaignIntro",
+		label = "CAMPAIGN INTRO",
+		category = "GAMEPLAY",
+		kind = "toggle",
+		default = true,
+		blurb = "A one-minute film, once each time you join. You can always skip it.",
+	},
 	{
 		key = "lootGuide",
 		label = "LOOT ROOM GUIDE",
@@ -644,6 +687,15 @@ SettingsConfig.Definitions = table.freeze({
 		kind = "action",
 		default = nil,
 		blurb = "What to do, every button, and SHOW TIPS AGAIN.",
+	},
+	-- UI/TourController's. It is a way round the main menu, so in a round it waits for that.
+	{
+		key = "takeTour",
+		label = "TAKE THE TOUR",
+		category = "GAMEPLAY",
+		kind = "action",
+		default = nil,
+		blurb = "Wally shows you the shop, your guns and the modes.",
 	},
 	--[[ What this player has been taught: every tip they have done or read, and the
 	     page at the ready gate. Not a choice, and on no tab. It is here because this

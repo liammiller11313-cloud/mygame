@@ -88,6 +88,10 @@ local BULB_SIZE = 12
 local BANG_BAR = 10
 local BANG_DOT = 4
 local BANG_GAP = 2
+-- A person: a head and shoulders of one height, and how far each is from the middle.
+local HEAD = 7
+local HEAD_UP = 4.5
+local SHOULDERS = 14
 --[[ The captions' outline at full strength. They are read over the whole 3D
      scene — muzzle flash, fire, a white sky — so they carry a dark stroke, the
      way the waypoint's caption does, and it fades with them. ]]
@@ -98,7 +102,8 @@ local WALLY_NAME = "WALLY"
 -- One line, as wide as it likes: GetTextSize wraps at the bound it is given.
 local MEASURE_BOUND = Vector2.new(9999, 200)
 
---[[ One of the caption's four places. `position` is in the beacon's own frame
+--[[ One of the caption's places: the four round the square, and over or under it with its
+     end on the square's own, for one with the pad right beside it. `position` is in the beacon's own frame
      (its top-left is 0,0 and the square's centre is HALF,HALF); the four
      extents are the caption's box relative to the square's centre, which is
      what the controller tests against the screen and against other captions. ]]
@@ -128,6 +133,24 @@ local SIDES: { [string]: Side } = table.freeze({
 		align = Enum.TextXAlignment.Center,
 		left = -CAPTION_WIDTH / 2,
 		right = CAPTION_WIDTH / 2,
+		top = BLOCK_BELOW + CAPTION_GAP,
+		bottom = BLOCK_BELOW + CAPTION_GAP + CAPTION_HEIGHT,
+	}),
+	AboveInside = table.freeze({
+		anchor = Vector2.new(1, 1),
+		position = UDim2.fromOffset(LIFE.Beacon, -CAPTION_GAP),
+		align = Enum.TextXAlignment.Right,
+		left = HALF - CAPTION_WIDTH,
+		right = HALF,
+		top = -(HALF + CAPTION_GAP + CAPTION_HEIGHT),
+		bottom = -(HALF + CAPTION_GAP),
+	}),
+	BelowInside = table.freeze({
+		anchor = Vector2.new(1, 0),
+		position = UDim2.fromOffset(LIFE.Beacon, HALF + BLOCK_BELOW + CAPTION_GAP),
+		align = Enum.TextXAlignment.Right,
+		left = HALF - CAPTION_WIDTH,
+		right = HALF,
 		top = BLOCK_BELOW + CAPTION_GAP,
 		bottom = BLOCK_BELOW + CAPTION_GAP + CAPTION_HEIGHT,
 	}),
@@ -177,6 +200,9 @@ export type Beacon = typeof(setmetatable(
 		bangDot: Frame,
 		halo: Frame,
 		bulb: Frame,
+		-- Somebody on their feet: a head over a pair of shoulders.
+		head: Frame,
+		shoulders: Frame,
 		bar: Frame,
 		fill: Frame,
 		caption: Frame,
@@ -380,6 +406,12 @@ function LifelineBeacon.new(parent: Instance, index: number, wally: boolean): Be
 	bangDot.Position = UDim2.new(0.5, 0, 0, bangTop + BANG_BAR + BANG_GAP)
 	local halo = glyphBar(glyph, "Halo", COLOR.AccentBright, HALO_SIZE, HALO_SIZE)
 	local bulb = glyphBar(glyph, "Bulb", COLOR.AccentBright, BULB_SIZE, BULB_SIZE)
+	local head = glyphBar(glyph, "Head", COLOR.TextPrimary, HEAD, HEAD)
+	head.Position = UDim2.new(0.5, 0, 0.5, -HEAD_UP)
+	local shoulders = glyphBar(glyph, "Shoulders", COLOR.TextPrimary, SHOULDERS, HEAD)
+	shoulders.Position = UDim2.new(0.5, 0, 0.5, HEAD_UP)
+	head.Visible = false
+	shoulders.Visible = false
 	bang.Visible = false
 	bangDot.Visible = false
 	halo.Visible = false
@@ -421,6 +453,8 @@ function LifelineBeacon.new(parent: Instance, index: number, wally: boolean): Be
 		bangDot = bangDot,
 		halo = halo,
 		bulb = bulb,
+		head = head,
+		shoulders = shoulders,
 		bar = bar,
 		fill = fill,
 		caption = caption,
@@ -480,7 +514,8 @@ end
 --[[ The caption's second line, rewritten only when what it says has changed:
      the trouble, the special, the whole number of metres, or the seconds until
      somebody has them up. `kind` is the trouble ("Pinned", "Incapacitated",
-     "LedgeHanging", "Dead"), or "Wally" for a line that is only the distance.
+     "LedgeHanging", "Dead", "Alone"), or "Wally" and "Friend" for a line that is
+     only the distance.
      DEAD on its own is a death that has just happened, which is news and not a
      place to go to. ]]
 function LifelineBeacon.writeStatus(self: Beacon, kind: string, pin: string, metres: number, seconds: number?)
@@ -511,10 +546,10 @@ function LifelineBeacon.writeStatus(self: Beacon, kind: string, pin: string, met
 		if metres > 0 then
 			text ..= string.format("%s%dm", SEPARATOR, metres)
 		end
-	elseif kind == "Wally" then
+	elseif kind == "Wally" or kind == "Friend" then
 		text = string.format("%dm", metres)
 	else
-		local word = if kind == "LedgeHanging" then "HANGING" else "DOWN"
+		local word = if kind == "LedgeHanging" then "HANGING" elseif kind == "Alone" then "ALONE" else "DOWN"
 		text = string.format("%s%s%dm", word, SEPARATOR, metres)
 	end
 	self.statusLabel.Text = text
@@ -527,7 +562,7 @@ end
 
 -- ── what it looks like ──────────────────────────────────────────────────────
 
--- "cross", "bang" or "bulb": the one glyph that shows.
+-- "cross", "bang", "bulb" or "person": the one glyph that shows.
 function LifelineBeacon.setGlyph(self: Beacon, mode: string)
 	if self.glyphMode == mode then
 		return
@@ -539,6 +574,8 @@ function LifelineBeacon.setGlyph(self: Beacon, mode: string)
 	setShown(self.bangDot, mode == "bang")
 	setShown(self.halo, mode == "bulb")
 	setShown(self.bulb, mode == "bulb")
+	setShown(self.head, mode == "person")
+	setShown(self.shoulders, mode == "person")
 end
 
 function LifelineBeacon.setGlyphScale(self: Beacon, value: number)
@@ -664,6 +701,9 @@ function LifelineBeacon.paint(self: Beacon, lit: number)
 	elseif mode == "bulb" then
 		fadeFrame(self.bulb, 1 - alpha * lit)
 		fadeFrame(self.halo, 1 - (1 - HALO_REST) * alpha * lit)
+	elseif mode == "person" then
+		fadeFrame(self.head, clear)
+		fadeFrame(self.shoulders, clear)
 	end
 end
 

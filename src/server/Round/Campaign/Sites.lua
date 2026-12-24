@@ -625,8 +625,11 @@ end
 	route ahead of it, the tower count, where Wally is, and the candidates —
 	the author's markers, or every other spot tested against the world. A
 	fresh Random each round, so the jitter differs from one round to the next.
+
+	`everywhere` looks at the whole map even when its author placed markers:
+	Events/OpenGround, which wants open ground for a flare and not a tower's.
 ]]
-function Sites.gather(root: Model, count: number?): SiteInput
+function Sites.gather(root: Model, count: number?, everywhere: boolean?): SiteInput
 	local spawnFrame = callLevel("getSurvivorSpawnCFrame", 1)
 	local spawnAt = if typeof(spawnFrame) == "CFrame" then spawnFrame.Position else root:GetPivot().Position
 	local spawn = ModelKit.groundBelow(spawnAt, {}, SPAWN_DROP) or spawnAt
@@ -647,6 +650,7 @@ function Sites.gather(root: Model, count: number?): SiteInput
 	end
 
 	local towers, authored = Sites.towerCount(root)
+	authored = authored and everywhere ~= true
 	local input: SiteInput = {
 		spawn = spawn,
 		flowLength = flowLength,

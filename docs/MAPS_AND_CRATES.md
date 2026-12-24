@@ -656,6 +656,8 @@ Model automatically.
   so you walk away full. A reload you were in the middle of is over. Pistols
   never run out, and a gun that never had a reserve (the Tesla Rifle) gets
   nothing.
+- **Everybody within 18 studs of whoever opened it gets half a refill** into the reserve,
+  and reads AMMO FROM NICK. It is never spent for theirs alone.
 - Then it's **gone for 165 seconds**, leaving a translucent grey ghost behind so
   the spot still reads as a resupply point you can plan around. The others are
   told who took it, whoever was holding E on it included.

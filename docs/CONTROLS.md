@@ -85,6 +85,32 @@ pills, finish the medkit, and the rifle is in your hands again if it was before.
 It used to be the pistol every time, and on a controller or a phone, where an
 item has to be selected before it can be used, that was after every item.
 
+## Every press counts
+
+A trigger pulled a moment too soon is kept, and the weapon answers as soon as it can.
+The same with a mouse, a trigger and a thumb.
+
+| You press fire while | It is kept for | And then |
+|---|---|---|
+| the gun is still coming up after a swap | 0.6 s | it fires the moment it is up |
+| the magazine is going into an empty gun | 0.35 s, or the time of one shell | it fires as the round goes in |
+| a blade is still coming back | 0.2 s | it swings again |
+| a gun is between two shots | 0.14 s | it fires |
+
+With the finger still down it is kept for as long as it takes. **One press is one shot at
+the most**, and only from the weapon you pressed it for. Swap again (and back), reach for
+an item, a medkit or a bomb, press RELOAD, go down, get pinned, sit down in a turret, open
+a screen, or come to the end of the round, and it is forgotten. A trigger held since the
+last gun never fires the next one. **Launchers and the classic Tools keep nothing**: a
+rocket goes when you pull the trigger and at no other time.
+
+**Tap away the last round and the reload starts by itself**, a tenth of a second after the
+gun could have fired again. Not over a medkit, which a reload would put away.
+
+**Your sights come back up after a run.** Hold AIM, press SPRINT and they go down; let go of
+SPRINT and they are up again, if AIM is still held. With TOGGLE SPRINT that is the second
+press. A swap and a shove never take them down.
+
 ## Hold to reload
 
 HOLD TO RELOAD, in SETTINGS under CONTROLS, is off until you turn it on. With it
@@ -224,7 +250,12 @@ That is true on **all three** schemes now. It was not: selecting a throwable
 twice on a pad or a phone used to send it through the *use* path, which carries
 no direction at all, so the server aimed it with a level look vector and every
 console and mobile throw went at the floor in front of the player however far up
-they were looking.
+they were looking. H with the bomb in your hands is one of them now as well.
+
+**The arm goes and the swing is heard as you press**, whatever your connection. The bomb is
+in the air when the server has it, a tenth of a second later on a good one. An empty slot,
+a survivor on the floor or in a turret, and a second press for the same bomb do nothing.
+Wally is set down, not thrown, so nothing swings.
 
 ## Telling your team
 
@@ -261,6 +292,12 @@ pinged and only ever passes on one of the eight lines, so neither can be made to
 say anything else. One every 1.6 seconds, and at most five messages in fifteen.
 What each is called, and all the numbers, are in `CalloutConfig`.
 
+**And some of it nobody has to press.** Survivors speak up by themselves: when something has
+them, when they are on their last life, to say thanks for a rescue, a medkit or a gift, when
+a special comes into sight, before a wall of them, when they are hurt, lost or out of ammo.
+Two or three lines a minute at most, and none for ten seconds after you have used the wheel.
+SURVIVOR CALLOUTS in SETTINGS turns them off.
+
 ## What the prompt says
 
 The same words on all three platforms, with PRESS or HOLD beside the key on a
@@ -274,10 +311,16 @@ keyboard and a controller, and TAP TO or HOLD TO under a thumb.
 | A Campaign light tower's box, without its fuse | NEEDS A FUSE and where it is, with nothing to press |
 | While a hold runs | what is happening and the seconds left: REVIVING NICK · 3 |
 | A medkit on yourself | HEALING YOURSELF · 4, with no key, because it goes on by itself |
+| A friend with less than 70 health, or a fall against them, and a medkit on you | HEAL NICK |
+| A friend who has none of what is in your hand (a medkit or defibrillator, pills, a bomb) | GIVE PAIN PILLS TO NICK, one press. Only with the crosshair on them. He reads NICK GAVE YOU PAIN PILLS |
+| While a claw holds a revive up | the same, with the bar standing still in red for half a second. Let go, and what you had is kept for 4 seconds |
 | A friend an infected has hold of | SHOVE NICK FREE, with the shove's key. Under a thumb a tap on it is the shove. Only from where a shove would reach them |
 
 If somebody is already helping the friend you are holding USE on, a line says so:
 NICK IS ALREADY BEING HELPED.
+
+With an infected holding YOU and nobody on the team left standing, SHOVE tapped fast (six
+times in four seconds) tears you free for 25 health, and then not again for 90 seconds.
 
 ## Tips, and HOW TO PLAY
 
@@ -390,6 +433,18 @@ while you run.
 the view turns as it does for a thumb anywhere else, at your LOOK and AIM
 SENSITIVITY. The first 6 points of it count for nothing, so a tap on the trigger does
 not nudge your aim.
+
+**The view is a little slower over a zombie.** On a touch screen and on a controller a turn
+is a third slower while the crosshair is on a living zombie you can see, up to 90 studs away
+and within 2.5 degrees. It never turns the view by itself: take your thumb off and it stands
+still, whatever walks past. Not in EVERY MAN FOR THEMSELVES, not behind a turret, and not with
+your eye at a scope. AIM HELP, in SETTINGS under CONTROLS, turns it off.
+
+**A phone buzzes as you shoot**, and so does a controller: a tick for a pistol, a punch for a
+pump gun, a thump for a kill, and a hard one when a bomb, a Tank or a Charger lands on you or
+close by. Never more than ten a second, never with a screen open. VIBRATION, in the same
+place, turns it off, and REDUCE MOTION does too. An iPad has no motor, so there it does
+nothing and SETTINGS does not show the row.
 
 **The hotbar is the other button.** Tap a slot to select it, tap it again to
 spend a consumable. That goes on working, but nobody has to know it any more:
@@ -539,9 +594,10 @@ that is not a face button, that is a bug — report it with the screen it was on
 
 | | Check |
 |---|---|
-| **Computer** | Does one flick of the wheel swap your guns once, and never with a menu open or right after a shove? Does Y come back to the weapon you had? |
+| **Computer** | Does one flick of the wheel swap your guns once, and never with a menu open or right after a shove? Does Y come back to the weapon you had? Swap to the shotgun and click at once: does it fire as it comes up, once? Does it ever fire when you had thought better of it? |
 | **Touch** | Is JUMP the first button you find? Held, does it go on jumping, and does a tap just before you land still count? Does the view turn, at the speed it always does, while the thumb that slides is on FIRE? In your first rounds, does every button have its word? Can you revive a downed teammate? Take a medkit and use it, and have your rifle back after? Does a tap on the ammo counter swap your guns? Place and confirm an ability? Does every pad button read without its word? Do the seconds on an ability's button count down to a bright picture? Can a thumb on the pad ever set the prompt off? On the floor, is what works still lit and the rest grey? Dead, do FIRE and AIM show arrows that change who you watch? |
 | **Controller** | Do RB and LB go round your weapons one step for every press, however fast? Does R3 shove? Does D-pad ◄ mark a thing, and held, does the right stick choose from the wheel? In the shop, do LB and RB go through the categories and leave your weapon alone? Does every prompt name a face button rather than a letter? Can you reach every menu without touching a mouse? |
 | **Tablet** | Does the JUMP button work? This is the one open report on the list — see docs/BACKLOG.md #1. |
+| **Touch and controller** | With AIM HELP on and off: does the view stop sliding past a running zombie, and does it ever feel like glue? On a phone or a controller: is the buzz of a pistol, a rifle and a pump gun three different things, does a long burst stay a rattle and not a hum, and is it ever too much? On an iPad, is there no VIBRATION row? |
 | **All three** | Does a tip ever tell you something you had just done, or come back once it had its tick? Does it name the button that verb is really on, after you have moved it in SETTINGS as well? |
 | **All three** | Does the round-timer area of the screen ever stack two cards on one another? Does a tap on ping mark the thing for the other player, with the right name? Does holding it open the wheel, does the view hold still meanwhile, and does the other player see and hear the line? |

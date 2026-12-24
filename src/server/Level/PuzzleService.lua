@@ -117,6 +117,7 @@ local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 
 local LightMarks = require(script.Parent.Parent.Assets.LightMarks)
+local MoneyStack = require(script.Parent.Parent.Assets.MoneyStack)
 
 local GA = Attributes.Game
 local PZ = Attributes.Puzzle
@@ -2172,6 +2173,101 @@ local function resolveLoot(definition: any, folder: Instance?, root: Instance)
 		     reason: a weapon on the floor of a doorway should not be a thing the
 		     team walks into. ]]
 		settle(state.weaponDrop, true)
+	end
+end
+
+--[[
+	Every prop of a map's objective nailed down before that map is in the world. MapService asks
+	for it on the copy it is about to put in, so nothing has had a moment to move.
+
+	`arm` nails them down as well, but not until the round starts, and by then a loose one has
+	been falling since the map came: the Backrooms' FlintLock has no anchored part and lay a
+	stud over the floor, and half a second later it was under the building, anchored there for
+	whoever opened the room. Which of its things a map's author anchored nobody can tell by
+	looking, so it is not asked of them: the weapon and the money, all that is read, powered,
+	switched and lit, and the doors.
+
+	The money gets its paper here too, if it has none (Assets/MoneyStack), for the same reason:
+	nobody has seen it yet.
+
+	One list of the whole map for every name, because a map is thousands of parts and this runs
+	while everybody waits for it.
+]]
+function PuzzleService:holdStill(mapId: string, root: Instance)
+	local definition: any = if PuzzleConfig.Enabled then PuzzleConfig.forMap(mapId) else nil
+	if not definition then
+		return
+	end
+	local folder = findPuzzleFolder(root)
+	local near = if folder then folder:GetChildren() else {}
+	local all = root:GetDescendants()
+	local held: { string } = {}
+	local function hold(prop: Instance?, taken: boolean)
+		if not prop then
+			return
+		end
+		local loose = 0
+		for _, part in partsOf(prop) do
+			loose += if part.Anchored then 0 else 1
+		end
+		if loose > 0 then
+			settle(prop, taken)
+			table.insert(held, string.format("%s (%d loose parts)", prop.Name, loose))
+		end
+	end
+	local function find(name: string, family: { string }?): Instance?
+		return bestNamed(near, root, name, family) or bestNamed(all, root, name, family)
+	end
+
+	local family = propFamily(definition)
+	for _, name in family do
+		hold(find(name, family), false)
+	end
+	local loot = definition.loot
+	if loot and loot.weapon then
+		hold(find(loot.weapon.object), true)
+	end
+	if loot and loot.stockpile then
+		local names = { loot.stockpile.object }
+		table.move(loot.stockpile.aliases or {}, 1, #(loot.stockpile.aliases or {}), 2, names)
+		for _, name in names do
+			local pile = find(name)
+			if pile then
+				hold(pile, false)
+				if MoneyStack.dress(pile) then
+					print(
+						string.format(
+							"[PuzzleService] %s: %s has no picture and no color of its own, so it is drawn as "
+								.. "bundles of bills. Give it a picture and that is what is seen.",
+							mapId,
+							pile.Name
+						)
+					)
+				end
+				break
+			end
+		end
+	end
+	if definition.keypad then
+		hold(find(definition.keypad), false)
+	end
+	local gate = definition.gate
+	local room = if gate then find(gate.room) else nil
+	if room then
+		hold(findWithin(room, gate.door), false)
+		for _, spec in definition.doorways or {} do
+			hold(findWithin(room, spec.door), false)
+			hold(findWithin(room, spec.target), false)
+		end
+	end
+	if #held > 0 then
+		print(
+			string.format(
+				"[PuzzleService] %s: not anchored in the map as it is saved, so held still where they were put: %s",
+				mapId,
+				table.concat(held, ", ")
+			)
+		)
 	end
 end
 

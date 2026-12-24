@@ -84,6 +84,11 @@ export type InfectedDefinition = {
 	     slide and keeps people from walking between its legs. Well inside its reach
 	     (attack.range), and nil for whoever is stopped by bodies as they are. ]]
 	legRadius: number?,
+	--[[ For the same ones: how far from its victim it stops, from middle to middle along the
+	     floor, in studs. Where its hands come down in its own pose, less half of a survivor.
+	     Its reach (attack.range) goes from the middle of its body, which is higher up, and is
+	     to be longer than this and a stud and a half. See InfectedBrain:_keepOff. ]]
+	standDistance: number?,
 	outlineColor: Color3, -- silhouette colour when highlighted through walls
 
 	-- Gore tuning; see GoreConfig for how these combine with weapon gibPower
@@ -504,7 +509,8 @@ InfectedConfig.Definitions = {
 	},
 
 	--[[ Not the Left 4 Dead witch. She sits and cries until something disturbs
-	     her, and then she does two things at once: she SUMMONS, dragging every
+	     her (Specials/Witch says what, and how near; sightRange is only for the
+	     hunt), and then she does two things at once: she SUMMONS, dragging every
 	     Common within earshot toward the team, and she HUNTS the survivor who
 	     woke her, faster than any of them can run.
 
@@ -592,6 +598,7 @@ InfectedConfig.Definitions = {
 		accentColor = Color3.fromRGB(88, 62, 52),
 		scale = 2.35,
 		legRadius = 2.4,
+		standDistance = 7,
 		outlineColor = Color3.fromRGB(232, 48, 32),
 
 		gibThreshold = 2000,
@@ -678,6 +685,7 @@ InfectedConfig.Definitions = {
 		     one. Change targetHeight and this has to be re-solved. ]]
 		scale = 2.98,
 		legRadius = 2.6,
+		standDistance = 8,
 		--[[
 			Seventeen studs, and the number it is measured against is a Tank.
 
@@ -785,8 +793,11 @@ InfectedConfig.Definitions = {
 		--[[ It barely swings. Getting hit by this thing means you let a creature
 		     that moves at eleven studs a second walk into you, which is a mistake
 		     the game should charge for once rather than delete you over — the
-		     colonies are where its damage actually lives. ]]
-		attack = { damage = 14, range = 9, cooldown = 1.1, windup = 0.35 },
+		     colonies are where its damage actually lives.
+
+		     The tips of its claws come down six and a half studs ahead of it. From
+		     further than eight it struck at the air in front of somebody, and hurt them. ]]
+		attack = { damage = 14, range = 8, cooldown = 1.1, windup = 0.35 },
 
 		sightRange = 500,
 		hearingRange = 600,
@@ -807,6 +818,7 @@ InfectedConfig.Definitions = {
 		     Only ever builds the fallback rig. ]]
 		scale = 2.11,
 		legRadius = 2,
+		standDistance = 6,
 		--[[ Twelve studs — under a Tank's measured 13.6, which is the only size
 		     statement worth making about it. It is not the biggest thing on the
 		     map and it should not look like it is: what makes it a boss is what
@@ -1043,11 +1055,9 @@ InfectedConfig.EliteTiers = table.freeze({
 		── WHY IT IS A TIER AND NOT A NEW CREATURE ─────────────────────────────
 		A fifth boss would need a rig, a brain module, its own tells and its own
 		balance pass, and would be the fifth thing in this game that can kill a
-		Tank's worth of health. A tier is none of that: it reuses creatures that
-		already work, and on most maps it delivers one the team has never met
-		anyway — the Bacteria Monster is exclusive to the Backrooms, so
-		"Harbinger Bacteria Monster" on Crossroads is genuinely a boss nobody
-		playing there has fought.
+		Tank's worth of health. A tier is none of that: it reuses the creature the
+		map ends on anyway. That is a Tank, and in the Backrooms their own Bacteria
+		Monster, who is never sent anywhere else.
 
 		── THE NUMBERS, SOLVED AGAINST THE FINALE IT HAS TO BEAT ───────────────
 		The thing this has to be measurably harder than is the Apex Tank, which
@@ -1055,10 +1065,11 @@ InfectedConfig.EliteTiers = table.freeze({
 		currently ships and one a competent team beats inside wave 15's 144
 		seconds.
 
-		At 3.6 the two candidates land either side of that:
+		At 3.6 the two it can be land either side of that:
 
 		    Harbinger Tank              4,000 x 3.6 = 14,400   1.2x an Apex Tank
-		    Harbinger Bacteria Monster  3,000 x 3.6 = 10,800   0.9x
+		    Harbinger Bacteria Monster  3,000 x 3.6 = 10,800   0.9x, and 3.6x what he
+		                                                       usually is in the Backrooms
 
 		Twenty per cent over the current finale is the right size of step. It is
 		felt immediately and it does not put the fight outside the clock, which

@@ -46,6 +46,7 @@
 	                the first live survivor, to look at how it moves; round
 	                again after the last. Special:<name> that one. Calm may be
 	                on: it lets this one through
+	  Dark          wave 13's lights now (Events/DarkWave)
 	  LastLight     Last Light now, on its own clock, recording nothing
 	                (ExtractionService:debugRun, which owns the whole of it)
 	  Restock       the real restock now, through LevelService:restockItems
@@ -58,11 +59,24 @@
 	  Calm          Calm mode the same way (Calm:on, Calm:off). Turning it on
 	                removes every infected that is up except the bosses, and
 	                while it is on nothing but a boss spawns
+	  Wall          the wave's next wall now: the howl, 3.5 seconds, and they come
+	                (DirectorService:callSurge). Wall:fake the howl that nothing
+	                follows, with the wall 14 to 20 seconds later. In Classic and
+	                Campaign, while a wave is on
+	  Crying        the Witch, put down now the way the break before her wave does:
+	                far off, out of everybody's sight, and only her crying says so
+	                (Special:Witch puts one in front of you instead)
+	  Nest          a sleeper nest now, where the Director would lay one, with its
+	                breathing. From wave 4 on
 	  EndRound      ends the running round now as a Victory (EndRound:win too),
 	                or EndRound:wipe as a team wipe, through
 	                RoundService:endRound, so the results poster and everything
 	                after it are a real ending's. A Campaign win skips the finale
-	                and the escape film
+	                and the escape film; with two or more in it and nobody dead it
+	                is NOBODY LEFT BEHIND
+	  Voice:<moment>  one line a survivor says by himself, now, by the last
+	                player to have joined; the moments are the keys of
+	                CalloutConfig.Auto (Pinned, Thanks, Special and so on)
 	  Poses         stand-in survivors in every pose (Round/PoseLineup), and
 	                down/hang/pin/up switches for a real survivor; Poses:off
 	                clears everything it made
@@ -70,6 +84,14 @@
 	                name over it, to be looked at and nothing else
 	                (Round/ModelLineup); Models:<group> one group closer up,
 	                Models:off all of it gone
+	  Tour          WALLY SHOWS YOU AROUND (UI/TourController) from its first
+	                card, to everybody in the server, whoever they are; for
+	                somebody in a round, once they are back in the menu.
+	                Tour:paid shows the card that comes after a first round.
+	                Neither writes a mark, and neither pays anything
+	  Intro         the film a Campaign round opens with, now, on every screen in
+	                the server, in any mode and in the lobby too
+	                (Round/Campaign/Intro). Nothing waits for it
 
 	God and Calm are the two that stay set. They are plain booleans in this
 	file, false when every Play session starts, never saved and never
@@ -99,10 +121,12 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
+local CalloutConfig = require(Shared.Config.CalloutConfig)
 local EnchantConfig = require(Shared.Config.EnchantConfig)
 local Enums = require(Shared.Enums)
 local InfectedConfig = require(Shared.Config.InfectedConfig)
 local Registry = require(Shared.Util.Registry)
+local Remotes = require(Shared.Net.Remotes)
 local RigUtil = require(Shared.Util.RigUtil)
 local Trove = require(Shared.Util.Trove)
 
@@ -332,6 +356,23 @@ local function dropBook(value: string, named: string?): string
 			if upcoming then upcoming.displayName else tostring(EnchantConfig.All[nextBook])
 		)
 	)
+	return "done"
+end
+
+-- ── Voice ───────────────────────────────────────────────────────────────────
+
+-- A line of CalloutConfig.Auto, past all of its waits (VoiceService:debugSay).
+local function sayLine(value: string, moment: string?): string
+	local voices = Registry.find("VoiceService")
+	local said = if voices then voices:debugSay(moment or "") else nil
+	if not said then
+		local keys = {}
+		for _, voice in CalloutConfig.Auto do
+			table.insert(keys, voice.key)
+		end
+		return refuse(value, "the moments are " .. listed(keys))
+	end
+	report(value, string.format("%q", said))
 	return "done"
 end
 
@@ -638,6 +679,21 @@ local function runLastLight(value: string): string
 			.. tostring(text)
 			.. ". The countdown on screen still shows the real round time, and this run records nothing"
 	)
+	return "done"
+end
+
+-- ── Wave 13's lamps ─────────────────────────────────────────────────────────
+
+-- THE LIGHTS ARE GOING, now, whatever the wave: the lamps one by one, or the sky on a map without any.
+local function runDark(value: string): string
+	local dark = Registry.find("DarkWave")
+	if not dark or not dark:now() then
+		return refuse(
+			value,
+			"no round in progress with a survivor up, a blackout has the lamps, or it is going on already"
+		)
+	end
+	report(value, "the lights are going, as in wave 13; everything is put back in under a minute")
 	return "done"
 end
 
@@ -1021,6 +1077,67 @@ local function runRestock(value: string): string
 	return "done"
 end
 
+-- The wave's next wall, or the false alarm before it, without waiting for either.
+local function callWall(value: string, argument: string?): string
+	local director = Registry.find("DirectorService")
+	if not director or not director:getWaveStep() then
+		return refuse(
+			value,
+			"no wave with a wall is on: it takes Classic or Campaign, and a wave that has begun"
+		)
+	end
+	local fake = string.lower(argument or "") == "fake"
+	if argument and argument ~= "" and not fake then
+		return refuse(value, "Wall takes fake, or nothing")
+	end
+	local before = director:getWaveStep()
+	director:callSurge(fake)
+	report(
+		value,
+		if before == "Warn" or before == "Surge"
+			then "a wall is on its way already"
+			elseif fake then "the howl goes up now, and nothing follows it for 14 to 20 seconds"
+			else "the howl goes up now, and the wall 3.5 seconds after it"
+	)
+	return "done"
+end
+
+-- Two of the frights that are no random event (those are FL_DebugEvent's), each through the call a round makes.
+local function runFright(value: string, key: string): string
+	if not roundIsLive() then
+		return refuse(value, NO_ROUND)
+	end
+	if key == "nest" then
+		local sleepers = Registry.find("SleeperService")
+		if not sleepers or not sleepers:forceNest() then
+			return refuse(
+				value,
+				"no nest: it takes a wave from 4 on, an ammo crate or an item pad 70 to 220 studs away that nobody "
+					.. "can see, and fewer than two nests already"
+			)
+		end
+		report(
+			value,
+			"a nest is being laid; the [Sleepers] line says how far off, and you hear it from 70 studs"
+		)
+		return "done"
+	end
+	local director = Registry.find("DirectorService")
+	local model = director and director:releaseBoss(Enums.Infected.Witch)
+	local far = if model then nearestSurvivor(model:GetPivot().Position) else nil
+	report(
+		value,
+		if far
+			then string.format(
+				"she sits and cries %d studs away, at %s",
+				math.floor(far),
+				rounded(model:GetPivot().Position)
+			)
+			else "nowhere to hide her just now; she comes as soon as there is, or in 25 seconds wherever nobody looks"
+	)
+	return "done"
+end
+
 -- ── the switch ──────────────────────────────────────────────────────────────
 
 --[[
@@ -1048,6 +1165,9 @@ function TestSwitches:debugTest(value: string): string
 	if not tail and key == "lastlight" then
 		return runLastLight(value)
 	end
+	if not tail and key == "dark" then
+		return runDark(value)
+	end
 	if not tail and key == "restock" then
 		return runRestock(value)
 	end
@@ -1057,8 +1177,17 @@ function TestSwitches:debugTest(value: string): string
 	if key == "calm" then
 		return setCalm(value, argument)
 	end
+	if key == "wall" then
+		return callWall(value, argument)
+	end
+	if not tail and (key == "crying" or key == "nest") then
+		return runFright(value, key)
+	end
 	if key == "endround" then
 		return endTheRound(value, argument)
+	end
+	if key == "voice" then
+		return sayLine(value, argument)
 	end
 	--[[ The survivor poses' Studio lineup (Round/PoseLineup) owns every Poses
 	     value and says what it did or why not; this only routes and prints. ]]
@@ -1079,13 +1208,32 @@ function TestSwitches:debugTest(value: string): string
 		report(value, text)
 		return status
 	end
+	if key == "tour" then
+		local which = string.lower(argument or "")
+		if which ~= "" and which ~= "paid" then
+			return refuse(value, "it is Tour, or Tour:paid")
+		end
+		Remotes.Event.ShowTour:FireAllClients(if which == "paid" then "Paid" else "Start")
+		report(value, "shown to everybody in the menu; no mark is written and nothing is paid")
+		return "done"
+	end
+	-- The film before a Campaign round, which the clients play and Round/Campaign/Intro asks them for.
+	if not tail and key == "intro" then
+		local status, text = require(script.Parent.Campaign.Intro).show()
+		if status == "refused" then
+			return refuse(value, text)
+		end
+		report(value, text)
+		return status
+	end
 	return refuse(
 		value,
 		string.format(
-			"not a test switch; the values are Book, Book:<%s>, Special, Special:<%s>, Tank, LastLight, Restock, God (God:on, "
-				.. "God:off), Calm (Calm:on, Calm:off), EndRound (EndRound:win, EndRound:wipe), Poses "
+			"not a test switch; the values are Book, Book:<%s>, Special, Special:<%s>, Tank, LastLight, Dark, Restock, God (God:on, "
+				.. "God:off), Calm (Calm:on, Calm:off), Wall (Wall:fake), Crying, Nest, EndRound (EndRound:win, EndRound:wipe), Poses "
 				.. "(Poses:off, Poses:cycle, Poses:<column>, Poses:down:<name>, Poses:hang:<name>, "
-				.. "Poses:pin:<Kind>:<name>, Poses:up:<name>) and Models (Models:<group>, Models:off)",
+				.. "Poses:pin:<Kind>:<name>, Poses:up:<name>), Models (Models:<group>, Models:off), Tour (Tour:paid), Intro and "
+				.. "Voice:<moment>",
 			enchantNames(),
 			listed(specialKinds())
 		)

@@ -154,6 +154,10 @@ export type MapDefinition = {
 	]]
 	replacesMusic: boolean?,
 
+	--[[ The whole map is under a roof: no sky over it, so no rain and no thunder
+	     (server/Events/Events/Weather). Fog there may be. ]]
+	indoors: boolean?,
+
 	-- Whether Campaign may be played here. Absent means yes, and no map says no today.
 	campaign: boolean?,
 
@@ -217,6 +221,7 @@ MapConfig.Maps = {
 		     cues stand down for it. Bosses still get their themes. See the field
 		     for what is kept and what is dropped. ]]
 		replacesMusic = true,
+		indoors = true,
 		wayOut = true,
 	},
 } :: { MapDefinition }
@@ -426,6 +431,12 @@ MapConfig.AmmoCrates = table.freeze({
 	-- And tops the magazine up too, so you walk away actually ready rather than
 	-- having to reload immediately.
 	RefillMagazine = true,
+
+	--[[ Whoever opens one shares it: every teammate on their feet within so many studs of them
+	     gets this much of a refill, into the reserve. Six crates and one taker each pulled a
+	     team apart, and the friend beside you went on with an empty gun. ]]
+	ShareRadius = 18,
+	ShareFraction = 0.5,
 
 	-- Presentation while it is spent, so the spot still reads as "a crate lives
 	-- here" rather than as empty floor.

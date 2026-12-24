@@ -111,12 +111,13 @@ local PREFIX = { R = "Right", L = "Left" }
 --[[ How thick the unseen parts are, in heights of the mesh. It is made of wire, and wire cannot be aimed at:
      they are a hand's breadth wider than what they stand for. ]]
 local LIMB = 0.056
-local CHEST = Vector3.new(0.17, 0, 0.085)
+local CHEST = Vector3.new(0.125, 0, 0.085)
 local PELVIS = Vector3.new(0.12, 0, 0.07)
 local HEAD = Vector3.new(0.22, 0, 0.17)
 local PALM = Vector3.new(0.1, 0, 0.06)
 local FOOT = Vector3.new(0.045, 0.014, 0.06)
--- The one that is solid, and walks: as wide as the grey one of its kind has it.
+-- The one that is solid, and walks: as wide as the grey one of its kind has it. No shot meets it
+-- (BoneSkin.isWalkBox): most of it stands in the air between his arms and his spine.
 local ROOT = Vector3.new(0.33, 0.26, 0.25)
 -- What of a finger is past its last bone.
 local FINGERTIP = 0.05

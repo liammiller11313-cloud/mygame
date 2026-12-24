@@ -45,8 +45,9 @@ export type Limb = { part: BasePart, rest: CFrame }
 export type Rig = {
 	built: Model,
 	pieces: { [string]: Piece },
-	-- Parts that have no motion of their own and go with a piece: a light on a slide.
-	riders: { { part: BasePart, rest: CFrame, on: string } },
+	-- Parts that have no motion of their own and go with a piece: a light on a slide. `clear` is how
+	-- much of it is seen through while it can be seen.
+	riders: { { part: BasePart, rest: CFrame, on: string, clear: number } },
 	arm: { Limb },
 	scale: number,
 	-- Where on the gun the left hand is, and how far from there it is drawn now.
@@ -222,6 +223,7 @@ function Rig.build(built: Model): Rig?
 				part = part :: BasePart,
 				rest = pivot:ToObjectSpace((part :: BasePart).CFrame),
 				on = on,
+				clear = (part :: BasePart).Transparency,
 			})
 		end
 	end

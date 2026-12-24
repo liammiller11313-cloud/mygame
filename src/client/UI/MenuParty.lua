@@ -483,6 +483,19 @@ function MenuParty:layout(
 	self:_place()
 end
 
+--[[ For UI/TourController: the row, and the button on it a controller goes to. And whether an
+     invitation is waiting for an answer, which goes before anything it has to say. ]]
+function MenuParty:spot(): ({ GuiObject }, GuiButton?)
+	if not row then
+		return {}, nil
+	end
+	return { row.press, row.pill, row.places[1].name }, row.press
+end
+
+function MenuParty:isAsking(): boolean
+	return card ~= nil and card.gui.Enabled and card.frame.Visible
+end
+
 -- Which page the menu is on. The mode cards have the row's place.
 function MenuParty:setPage(root: boolean)
 	state.root = root

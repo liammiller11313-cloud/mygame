@@ -76,6 +76,9 @@ Attributes.Player = table.freeze({
 	     seconds down for itself, off two writes a revive. Both 0 while nobody
 	     is helping, and put back to 0 by everything that ends a hold. ]]
 	HelpEndsAt = "FL_HelpEndsAt", -- number, server time, 0 for nobody
+	--[[ And until when a claw has it standing still: up to here the clock shows what was left
+	     when the claw landed. HelpEndsAt is moved on by the same time. See UI/HelpClock. ]]
+	HelpHeldUntil = "FL_HelpHeldUntil", -- number, server time, 0 for never
 	HelpedBy = "FL_HelpedBy", -- number, the helper's UserId, 0 for nobody
 	--[[ A medkit being used, for as long as it is: "Self", or "Friend" while it goes on
 	     somebody else, "" for nobody, and how many seconds the whole of it takes. For
@@ -89,6 +92,14 @@ Attributes.Player = table.freeze({
 	     seconds, and 1 for everybody else. ]]
 	IncapLeft = "FL_IncapLeft", -- number 0-1
 	PinnedBy = "FL_PinnedBy", -- string, Enums.Infected or "" when free
+	--[[ How many taps on SHOVE would tear this survivor out of the hold they are in: counted
+	     down as they land, back up when they come too slowly, and 0 whenever it cannot be done,
+	     which is always while somebody else is on their feet. ]]
+	TearFree = "FL_TearFree", -- integer, 0 for not now
+	--[[ While this survivor is a long way from everybody else: the UserId of the nearest friend
+	     on their feet, and 0 the rest of the time. On from Survivors/Strays; their own screen
+	     points at that friend, and everybody else's at them. ]]
+	AloneFrom = "FL_AloneFrom", -- number, 0 for not alone
 	--[[ boolean, whether this survivor has readied up in the pre-round window.
 	     On the Player rather than the character because the window opens before
 	     anyone has finished spawning, and cleared by RoundService at the start of
@@ -131,6 +142,11 @@ Attributes.Player = table.freeze({
 	     tag, and the ready gate not waiting for somebody who is not there.
 	     Nothing about health, damage, pay or who has lost ever reads it. ]]
 	Idle = "FL_Idle", -- boolean
+	--[[ This player is to see the film a Campaign round opens with, now
+	     (Round/Campaign/Intro): "Round", or "Test" for the switch that shows it at
+	     any time. Nil as soon as their screen has said it is done, or the server
+	     has stopped waiting, which ends one that is still running. ]]
+	Intro = "FL_Intro", -- string?
 	--[[ How many infected this player has killed this round. The `kills` of their
 	     row in StatsService and never a count of its own: written wherever that
 	     moves and nowhere else, so the number beside a health bar and the one on
@@ -606,7 +622,7 @@ Attributes.Game = table.freeze({
 	     the first survivor, a Tank through the Director's own boss release, or
 	     a Last Light on its own clock that records nothing — says why in the
 	     Output if it will not, and clears it. See docs/RANDOM_EVENTS.md. ]]
-	DebugTest = "FL_DebugTest", -- string, Book | Book:<enchantment> | Special[:<kind>] | Tank | LastLight | Restock | God[:on|off] | Calm[:on|off] | EndRound[:win|wipe] | Poses[:<value>] | Models[:<group>|off], or nil
+	DebugTest = "FL_DebugTest", -- string, Book | Book:<enchantment> | Special[:<kind>] | Tank | LastLight | Restock | God[:on|off] | Calm[:on|off] | Wall[:fake] | Crying | Nest | EndRound[:win|wipe] | Poses[:<value>] | Models[:<group>|off] | Tour[:paid] | Intro | Voice:<moment> | Dark, or nil
 
 	--[[ The pre-round ready gate. `ReadyHold` is true while wave 1 is waiting on
 	     the team; the two counts are published rather than left for each client
@@ -670,6 +686,8 @@ Attributes.Game = table.freeze({
 	ReadyHold = "FL_ReadyHold", -- boolean
 	ReadyCount = "FL_ReadyCount", -- number, survivors who have readied
 	ReadyNeeded = "FL_ReadyNeeded", -- number, survivors the gate is waiting on
+	-- Since when the film before the round is on, for whoever has Player.Intro. 0 with nobody watching.
+	IntroAt = "FL_IntroAt", -- number, server time
 
 	-- Round structure. The two *EndsAt fields are absolute
 	-- workspace:GetServerTimeNow() stamps rather than remaining seconds, so the
@@ -679,6 +697,7 @@ Attributes.Game = table.freeze({
 	WaveIndex = "FL_WaveIndex", -- number, 0 during prep
 	WavePhase = "FL_WavePhase", -- string, "Prep" | "Active" | "Breather" | "Over"
 	WaveEndsAt = "FL_WaveEndsAt", -- number, server time the current phase ends
+	HushUntil = "FL_HushUntil", -- number, server time until which nobody new is sent and the music holds its breath
 	RoundEndsAt = "FL_RoundEndsAt", -- number, server time the whole round ends
 	Difficulty = "FL_Difficulty", -- string, DirectorConfig.Difficulty key
 	CurrentMap = "FL_CurrentMap", -- string, MapConfig map id

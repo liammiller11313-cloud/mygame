@@ -15,6 +15,8 @@
 
 	    hit      BallisticsService (pellets), ProjectileService (contact rounds),
 	             MeleeService (the wall a swing meets), the Charger and the Tank
+	    watch    AlarmService: a part it wants to hear about when a bullet or a
+	             blow somebody aimed meets it, whether or not it can break
 	    blast    DamageService:applyExplosion — every explosion in the game
 	    restore  RoundService.startRound, right after maps:ensure
 
@@ -283,6 +285,9 @@ local units: { [Instance]: Unit | false } = {}
 local nameMemo: { [string]: boolean } = {}
 local folderMemo: { [string]: boolean } = {}
 local protectedNames: { string }? = nil
+
+-- Who wants to hear of a hit on a part, and nothing else: see watch.
+local watched = (setmetatable({}, { __mode = "k" }) :: any) :: { [BasePart]: () -> () }
 
 -- Everything currently hidden, by part, and every thrown prop's start.
 local broken: { [BasePart]: Snapshot } = {}
@@ -1377,7 +1382,7 @@ end
 	round can carry on through (BallisticsService), and the one that may still
 	keep bodies out (the Charger asks the part itself).
 
-	The first line is the whole cost for a wall. See the header.
+	The first two lines are the whole cost for a wall. See the header.
 ]]
 function DestructionService:hit(
 	part: BasePart,
@@ -1386,6 +1391,10 @@ function DestructionService:hit(
 	damage: number,
 	cause: string
 ): (boolean, boolean)
+	local listener = watched[part]
+	if listener and (cause == "Bullet" or cause == "Melee") then
+		listener()
+	end
 	local verdict = decided[part]
 	if verdict == false then
 		return false, false
@@ -1713,6 +1722,13 @@ function DestructionService:restoreAll()
 	end
 
 	forgetRound()
+end
+
+--[[ Calls `listener` whenever a bullet or a swing meets `part`: Level/AlarmService's cars. nil ends it.
+     Only those two causes. The Charger and the Tank come here as Crush, a blast goes to `blast`, and
+     the turret's shots never touch the world at all. ]]
+function DestructionService:watch(part: BasePart, listener: (() -> ())?)
+	watched[part] = listener
 end
 
 -- Hidden by this service right now, until the next round puts it back.

@@ -289,10 +289,12 @@ end
 
 --[[ What is in the way of a piece between `left` and `right`, as heights from the top of the
      screen: the strip, the big seconds, a wave's card, which is as wide as the screen, the
-     line over the crosshair while there is one, and the crosshair for anything that is not to
-     stand on it. Two lists used over again, since this is asked every frame. ]]
+     line over the crosshair while there is one, the mark of a friend who needs help, and the
+     crosshair for anything that is not to stand on it. Lists used over again, since this is
+     asked every frame. ]]
 local tops: { number } = {}
 local foots: { number } = {}
+local marks: { number } = {}
 local ways = 0
 local function block(top: number, foot: number)
 	ways += 1
@@ -320,6 +322,15 @@ local function survey(screen: TouchLayout.Screen, left: number, right: number, a
 		local half, top, foot = hud:getNoticeRect()
 		if half and right > centre - half and left < centre + half then
 			block(top, foot)
+		end
+	end
+	local lifeline = Registry.find("LifelineController")
+	if lifeline and typeof(lifeline.getBoxes) == "function" then
+		for index = 0, lifeline:getBoxes(marks) - 1 do
+			local base = index * 4
+			if right > marks[base + 1] and left < marks[base + 3] then
+				block(marks[base + 2], marks[base + 4])
+			end
 		end
 	end
 	if aim and right > centre - SIGN.Crosshair and left < centre + SIGN.Crosshair then
@@ -408,7 +419,8 @@ local function placeOver(
 	if not over and under and under < screen.height / 2 then
 		over = under
 	end
-	if not over then
+	-- What pushed it down may have pushed it in over the pad: beside the crosshair, then, too.
+	if not over or across + wide > TouchLayout.padLeft(screen, over - tall, over + down) then
 		return false
 	end
 	put(across, over)

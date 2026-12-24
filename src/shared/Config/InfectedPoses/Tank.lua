@@ -375,6 +375,69 @@ local Tank = {
 			},
 		},
 
+		-- Another quarter of it gone (HitFeelConfig.Stumble): knocked up off its fists and back onto
+		-- one leg, the arms flying, and down on all four again, harder than it stood.
+		shove = {
+			fits = true,
+			into = 0.05,
+			out = 0.16,
+			keys = {
+				{
+					at = 0.1,
+					ease = "snap",
+					pose = {
+						hips = { 0.3, -0.5, 1 },
+						r6_hips = { 0.3, -0.25, 0.9 },
+						trunk = { -4, 14, 9 },
+						waist = { 6, 12, 6 },
+						neck = { 24, -6, 14 },
+						reachR = 1,
+						handR = { 6.2, 8.4, 1.4 },
+						poleR = { 1, -0.4, 0.4 },
+						reachL = 1,
+						handL = { -5.4, 6.2, -4.4 },
+						poleL = { -1, -0.4, 0.4 },
+						footR = { 0.5, 0, 1.7 },
+						turnR = { -20, -24, 0 },
+						footL = { -0.35, 0.35, -0.9 },
+						turnL = { 16, 10, 0 },
+					},
+				},
+				{
+					at = 0.26,
+					ease = "smooth",
+					pose = {
+						hips = { 0.2, -0.5, 0.95 },
+						trunk = { -14, 8, 5 },
+						waist = { -6, 6, 3 },
+						neck = { 10, -4, -14 },
+						handR = { 5, 7, -4 },
+						handL = { -4.4, 5.4, -6 },
+						footL = { -0.35, 0, -0.5 },
+						turnL = { 0, 12, 0 },
+					},
+				},
+				{
+					at = 0.42,
+					ease = "into",
+					pose = {
+						hips = { 0, -0.86, 0.5 },
+						r6_hips = { 0, -0.55, 0.5 },
+						trunk = { -44, 0, 0 },
+						waist = { -36, 0, 0 },
+						neck = { 44, 0, 0 },
+						handR = { 3.3, 0.4, -4.4 },
+						poleR = { 0.7, 0.1, 0.9 },
+						handL = { -3.3, 0.4, -4.8 },
+						poleL = { -0.7, 0.1, 0.9 },
+						footR = { 0.3, 0, 0.9 },
+						turnR = { -10, -14, 0 },
+					},
+				},
+				{ at = 0.6, fresh = true },
+			},
+		},
+
 		-- A gate or a boarded window in its way: both fists from over its head.
 		claw = {
 			lands = 0.4,

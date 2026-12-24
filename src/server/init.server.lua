@@ -338,6 +338,11 @@ local MODULES = {
 	--[[ After the Director and InfectedService, whose counts and spawns it uses,
 	     and before the round services whose signals it listens to start. ]]
 	"Director/SleeperService",
+	--[[ Who has strayed, and then what survivors say by themselves, which is partly
+	     about that. After everything they listen to: the survivors, the horde and
+	     the Director. The round is asked by registry name when a line is due. ]]
+	"Survivors/Strays",
+	"Survivors/VoiceService",
 	-- Stats listens to signals the combat services own, so it loads after them.
 	"Round/StatsService",
 	"Level/AtmosphereService",
@@ -348,6 +353,10 @@ local MODULES = {
 	     need — but a director that loaded first would spend the first round warning
 	     about services that were about to exist. ]]
 	"Events/RandomEventDirector",
+	-- Wave 13's lamps, which the round promises by name. Asks the director for them.
+	"Events/DarkWave",
+	-- The cars' alarms. After DestructionService, which tells it what has been hit.
+	"Level/AlarmService",
 	--[[ The Studio test switches (FL_DebugTest): a book, a Tank or a Last Light
 	     on demand, and God and Calm. Last because it calls into services above
 	     it, and SurvivorService, InfectedService and DirectorService ask it
@@ -522,7 +531,11 @@ local function nameModels()
 			print("[Fading Light] " .. said)
 		end
 	end
-	-- The guns this game brings itself go first: one of them that is not used gives up its name.
+	-- The film's living room before everything: it may have been put among the weapons, and is none.
+	settle("ImportedRoom", function()
+		return require(script.Assets.ImportedRoom).settle()
+	end)
+	-- The guns this game brings itself go next: one of them that is not used gives up its name.
 	settle("ImportedModels", function()
 		return require(script.Assets.ImportedModels).settle()
 	end)

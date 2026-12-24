@@ -1539,10 +1539,11 @@ UITheme.Lifeline = table.freeze({
 	StampTime = 0.12,
 	StampRotation = -3,
 	StampHold = 0.8,
+	-- With what it was worth on it as well there is a second line to read.
+	WorthHold = 1.5,
 	CreditHold = 1.2,
 	StampFade = 0.2,
 	StampSlabAlpha = 0.3,
-	SaveWindow = 0.5,
 })
 
 --[[

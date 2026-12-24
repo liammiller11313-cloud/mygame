@@ -74,6 +74,7 @@ local GoreMarks = require(script.Parent.GoreMarks)
 local GoreMeat = require(script.Parent.GoreMeat)
 local GoreShapes = require(script.Parent.GoreShapes)
 local GoreWounds = require(script.Parent.GoreWounds)
+local HitFeel = require(script.Parent.HitFeel)
 local KillFlash = require(script.Parent.KillFlash)
 
 local LensBlood = require(script.Parent.Parent.UI.LensBlood)
@@ -1092,10 +1093,22 @@ local function killed(payload: any, position: Vector3, normal: Vector3, directio
 	end
 end
 
+-- Of a kill's burst, on the side a round that does not kill goes in by.
+local HIT_SHARE = 0.55
+
 --[[ A hit that did not kill: a little out of both sides, a hole that stays in whoever was
      hit, and at most a drop or two on the floor. The splats are for kills: a rifle on a Tank
-     is ten hits a second, and would have every mark in the room for itself. ]]
-local function struck(payload: any, position: Vector3, normal: Vector3, direction: Vector3, seen: number)
+     is ten hits a second, and would have every mark in the room for itself. `drawn` is the
+     shooter's own screen, which had the blood of it as they fired (hitPuff): the hole and the
+     drops are left. ]]
+local function struck(
+	payload: any,
+	position: Vector3,
+	normal: Vector3,
+	direction: Vector3,
+	seen: number,
+	drawn: boolean
+)
 	local name, cause = causeOf(payload)
 	local model = if typeof(payload.model) == "Instance" and payload.model:IsA("Model")
 		then payload.model
@@ -1110,7 +1123,9 @@ local function struck(payload: any, position: Vector3, normal: Vector3, directio
 		burst(position, normal, scale * 0.6, "Blood", false)
 		return
 	end
-	burst(position, normal, scale * 0.55, "Blood", true)
+	if not drawn then
+		burst(position, normal, scale * HIT_SHARE, "Blood", true)
+	end
 	if seen > FINE_WITHIN then
 		return
 	end
@@ -1257,8 +1272,12 @@ local function onGoreEvent(payload: any)
 
 	local normal = unitOr(payload.normal, Vector3.yAxis)
 	local direction = unitOr(payload.direction, -normal)
+	-- What this screen drew for its own shot, on the frame of it, is not drawn again.
+	local drawn = payload.kill ~= true and HitFeel.drewBody(payload.shooter, payload.shot, payload.model)
 
-	if WHOLE then
+	if WHOLE and drawn then
+		return
+	elseif WHOLE then
 		stayed(payload, position, normal, direction, seen)
 		return
 	end
@@ -1279,7 +1298,7 @@ local function onGoreEvent(payload: any)
 	if payload.kill == true then
 		killed(payload, position, normal, direction, seen)
 	else
-		struck(payload, position, normal, direction, seen)
+		struck(payload, position, normal, direction, seen, drawn)
 	end
 end
 
@@ -1327,6 +1346,25 @@ function GoreController:spawnBlood(position: Vector3, normal: Vector3?, scale: n
 		return
 	end
 	burst(position, unitOr(normal, Vector3.yAxis), math.max(scale or 1, 0), "Blood", true)
+end
+
+--[[
+	The blood of a shot the player here has just fired, before the server has said that it hit:
+	the very same as its GoreEvent for a hit that did not kill would draw, which is then left
+	out. Effects/HitFeel calls it, once for each body, with how many `pellets` it took and what
+	`share` of its health they should be worth.
+]]
+function GoreController:hitPuff(position: Vector3, normal: Vector3, pellets: number, share: number)
+	if not enabled or not seenFrom(position) then
+		return
+	end
+	-- Each pellet had a puff of its own once. One a little bigger says the same.
+	local more = math.min(1 + (pellets - 1) * 0.25, 2)
+	if WHOLE then
+		littlePuff(position, unitOr(normal, Vector3.yAxis), LITTLE.PuffHit * more)
+	else
+		burst(position, unitOr(normal, Vector3.yAxis), math.clamp(share, 0.2, 1) * HIT_SHARE, "Blood", true)
+	end
 end
 
 --[[

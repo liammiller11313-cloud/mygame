@@ -28,6 +28,13 @@
 	ChipTime. Both make a sound, and both write the caption they always did: with
 	SUBTITLES off the mark, the chip and the sound are still there.
 
+	What a survivor says by himself (CalloutConfig.Auto, Survivors/VoiceService) is
+	such a chip as well, up for a little less long, with a click half as loud and
+	only from a friend who is near. On a phone there is one of those at a time, and
+	only over somebody who is on the screen, clear of the pad and the panels, and has
+	no beacon: the caption has said it, and there is no room to say it twice.
+	SURVIVOR CALLOUTS in SETTINGS turns all of it off, and nothing else with it.
+
 	A friend who is down, hanging or pinned gets no mark when they are pinged,
 	only the caption and the sound. LIFELINE has a beacon on them already.
 
@@ -180,6 +187,8 @@ local CHIP_TRIES = table.freeze({
 	Vector2.new(-1, 0),
 	Vector2.new(0, -2),
 })
+-- Over somebody who has a beacon there: higher, never to the side, where the next friend may be.
+local CHIP_OVER = table.freeze({ Vector2.new(0, 0), Vector2.new(0, -1), Vector2.new(0, -2) })
 
 -- A chip's plate, as see-through as the panels are.
 local PLATE_REST = 0.1
@@ -212,6 +221,8 @@ type Sign = {
 
 	-- Whether it is up at all, when it went up, when it ends, and how it is going.
 	live: boolean,
+	-- A chip for something its owner said by himself.
+	auto: boolean,
 	at: number,
 	ends: number,
 	leaving: boolean,
@@ -261,6 +272,8 @@ local lifeline: any = nil
 local waypoint: any = nil
 local wave: any = nil
 local prompt: any = nil
+local overlay: any = nil
+local hudController: any = nil
 
 local state = {
 	cinematic = false,
@@ -278,6 +291,8 @@ local state = {
 	messagesAt = {} :: { number },
 	quietUntil = 0,
 	hinted = false,
+	-- SURVIVOR CALLOUTS: whether what survivors say by themselves is drawn and heard.
+	auto = true,
 }
 
 -- Up at the moment, newest first, and the order the two are given their places in.
@@ -291,6 +306,7 @@ local signs: { [Player]: { mark: Sign?, chip: Sign? } } = {}
      band the ring stays in, where distances are measured from, and the camera
      turned level for bearings. ]]
 local view = {
+	screen = TouchLayout.now(),
 	viewport = Vector2.zero,
 	factor = 1,
 	width = 0,
@@ -379,10 +395,10 @@ local function isTeammate(other: Player): boolean
 	return false
 end
 
-local function say(speaker: string, text: string)
+local function say(speaker: string, text: string, rank: number?)
 	local subtitles = Registry.find("SubtitleController")
 	if subtitles and typeof(subtitles.say) == "function" then
-		subtitles:say(speaker, text, CalloutConfig.CaptionTime)
+		subtitles:say(speaker, text, CalloutConfig.CaptionTime, rank)
 	end
 end
 
@@ -706,6 +722,7 @@ local function newSign(owner: Player, chip: boolean): Sign
 		label = label,
 		who = who,
 		live = false,
+		auto = false,
 		at = 0,
 		ends = 0,
 		leaving = false,
@@ -796,6 +813,7 @@ local function raise(sign: Sign, label: string, seconds: number)
 
 	local now = os.clock()
 	sign.live = true
+	sign.auto = false
 	sign.at = now
 	sign.ends = now + seconds
 	sign.leaving = false
@@ -955,6 +973,7 @@ local function beginFrame(camera: Camera)
 	local factor = ScaleLayer.getFactor()
 	view.viewport = viewport
 	view.factor = factor
+	view.screen = TouchLayout.now()
 	view.width = viewport.X / factor
 	view.height = viewport.Y / factor
 	view.top = TopStack.top("Event") + CLEAR_BELOW_STACK
@@ -1016,7 +1035,10 @@ local function ringPoint(angle: number, halfWidth: number, halfHeight: number): 
 	local x = view.width / 2 + math.sin(angle) * (LIFE.Radius + halfWidth - MARK_HALF)
 	local y = view.height / 2 - math.cos(angle) * (view.ringY + halfHeight - MARK_HALF)
 	local low, high = view.top + halfHeight, view.bottom - halfHeight
-	return x, if low <= high then math.clamp(y, low, high) else (low + high) / 2
+	y = if low <= high then math.clamp(y, low, high) else (low + high) / 2
+	-- On a phone the ring runs in under the pad: there its edge is as far as anything goes.
+	local pad = TouchLayout.padLeft(view.screen, y - halfHeight, y + halfHeight)
+	return math.min(x, pad - CALLOUT.Clear - halfWidth), y
 end
 
 -- ── who gets which place ────────────────────────────────────────────────────
@@ -1056,6 +1078,8 @@ local function isFree(left: number, top: number, right: number, bottom: number):
 		or right > view.width - CALLOUT.Clear
 		or top < CALLOUT.Clear
 		or bottom > view.height - CALLOUT.Clear
+		-- The pad's buttons are drawn over whatever is behind them.
+		or right > TouchLayout.padLeft(view.screen, top, bottom)
 	then
 		return false
 	end
@@ -1098,6 +1122,26 @@ end
      would ping, on a ring inside this one, with the thing's name beside it. The big
      seconds between waves stand where something a little way over the crosshair is. ]]
 local function takeReadouts()
+	-- And my own card while I am held or down.
+	if overlay and typeof(overlay.getCardBox) == "function" then
+		local left, top, right, bottom = overlay:getCardBox()
+		if left then
+			take(left, top, right, bottom)
+		end
+	end
+	if prompt and typeof(prompt.getBox) == "function" then
+		local left, top, right, bottom = prompt:getBox()
+		if left then
+			take(left, top, right, bottom)
+		end
+	end
+	-- And the line over the crosshair that says what somebody gave you.
+	if hudController and typeof(hudController.getNoticeRect) == "function" then
+		local half, top, foot = hudController:getNoticeRect()
+		if half and top and foot then
+			take(view.width / 2 - half, top, view.width / 2 + half, foot)
+		end
+	end
 	if waypoint and typeof(waypoint.getBoxes) == "function" then
 		takenCount = waypoint:getBoxes(taken, takenCount)
 	end
@@ -1180,16 +1224,29 @@ local function placeOf(sign: Sign, camera: Camera): (number?, number?, string)
 
 	local inside, x, y = onScreen(camera, at + over, sign.off)
 	sign.off = not inside
+	local troubled = sign.auto and inTrouble(sign.player)
+	if sign.auto and Stage.isCompact() then
+		-- Moved over by no more than half of itself: further, and it is over somebody else.
+		local left, right = TouchLayout.promptRoom(TouchLayout.now())
+		local kept = math.max(left + sign.halfWidth, math.min(x, right - sign.halfWidth))
+		if troubled or not inside or math.abs(kept - x) > sign.halfWidth then
+			return nil, nil, "full"
+		end
+		x = kept
+	end
 	if inside then
 		-- A mark's tail ends on the thing. A chip has none, and stands on its own foot.
 		y -= lift + (if sign.chip then sign.halfHeight else CALLOUT.Mark / 2 + TAIL_REACH)
 		local stepX = sign.halfWidth * 2 + CALLOUT.Clear
 		local stepY = sign.halfHeight * 2 + CALLOUT.Clear
-		for index, try in if sign.chip then CHIP_TRIES else MARK_TRIES do
+		for index, try in if troubled then CHIP_OVER elseif sign.chip then CHIP_TRIES else MARK_TRIES do
 			local toX, toY = x + try.X * stepX, y + try.Y * stepY
 			if settle(sign, toX, toY, OVER) then
 				return toX, toY, "over" .. index
 			end
+		end
+		if troubled then
+			return nil, nil, "full"
 		end
 	elseif distance <= LIFE.HideInside then
 		-- Standing on it. An arrow to something two steps away only swings about.
@@ -1354,12 +1411,57 @@ end
 
 -- ── hearing it ──────────────────────────────────────────────────────────────
 
+--[[ Something a survivor said by himself: the caption, a chip over anybody but me, and a click
+     of the radio from a friend who is near. Somebody who is held has the pips instead
+     (LifelineController), and whoever is running out of time gets them again. ]]
+local function onAuto(from: Player, payload: any)
+	local voice = CalloutConfig.Auto[payload.auto]
+	local about = payload.about
+	local text = CalloutConfig.autoText(
+		payload.auto,
+		payload.line,
+		if typeof(about) == "Instance" and about:IsA("Player") then about else nil,
+		payload.name
+	)
+	if not state.auto or not text then
+		return
+	end
+	say(from.DisplayName, text, voice.caption)
+	if from == player then
+		return
+	end
+	if Stage.isCompact() then
+		for _, other in chips do
+			other.leaving = other.leaving or other.auto
+		end
+	end
+	local sign = signOf(from, true)
+	raise(sign, string.upper(text), CalloutConfig.AutoChipTime)
+	sign.auto = true
+
+	local now = os.clock()
+	if voice.key == "Fading" then
+		state.quietUntil = now + PIPS
+		UiSound.play(CUE.TeammateDown)
+	elseif voice.key ~= "Pinned" and now >= state.quietUntil then
+		local mine, theirs = headOf(player.Character), headOf(from.Character)
+		if mine and theirs and (mine.Position - theirs.Position).Magnitude <= CalloutConfig.AutoEarshot then
+			UiSound.play(CUE.CalloutAuto)
+		end
+	end
+end
+
 local function onCallout(payload: any)
 	if typeof(payload) ~= "table" or not shown() then
 		return
 	end
 	local from = payload.player
 	if typeof(from) ~= "Instance" or not from:IsA("Player") then
+		return
+	end
+
+	if payload.auto ~= nil then
+		onAuto(from, payload)
 		return
 	end
 
@@ -1413,6 +1515,19 @@ end
 
 -- ── lifecycle ───────────────────────────────────────────────────────────────
 
+--[[ SURVIVOR CALLOUTS in SETTINGS. A chip that is up as it is switched off goes at once, or the
+     switch would look as if it did nothing. ]]
+function CalloutController:setAutoEnabled(value: boolean)
+	state.auto = value == true
+	if not state.auto then
+		for index = #chips, 1, -1 do
+			if chips[index].auto then
+				drop(chips[index])
+			end
+		end
+	end
+end
+
 --[[ Pushed by OverlayController's cinematic switch, for a cutscene and for the
      end-of-round cards: everything goes at once, the wheel included. ]]
 function CalloutController:setCinematic(value: boolean)
@@ -1441,6 +1556,8 @@ function CalloutController:start()
 	waypoint = Registry.find("WaypointController")
 	wave = Registry.find("WaveController")
 	prompt = Registry.find("PromptController")
+	overlay = Registry.find("OverlayController")
+	hudController = Registry.find("HudController")
 	input = Registry.find("InputController")
 	if input and typeof(input.onBegan) == "function" then
 		trove:add(input:onBegan(input.Action.Ping):connect(onPingBegan))
@@ -1453,7 +1570,9 @@ function CalloutController:start()
 
 	trove:connect(Remotes.Event.Callout.OnClientEvent, onCallout)
 	trove:connect(Remotes.Event.SurvivorStateChanged.OnClientEvent, function(payload: any)
-		if typeof(payload) == "table" and DOWN[payload.state] and payload.player ~= player then
+		-- A new pin has the same pips.
+		local pips = typeof(payload) == "table" and (DOWN[payload.state] or payload.state == STATE.Pinned)
+		if pips and payload.player ~= player then
 			state.quietUntil = os.clock() + PIPS
 		end
 	end)

@@ -11,6 +11,8 @@
 	drift into disagreeing about what a bullet ignores.
 ]]
 
+local BoneSkin = require(script.Parent.BoneSkin)
+
 local RaycastUtil = {}
 
 export type PierceHit = {
@@ -89,7 +91,7 @@ end
 --[[ The body a part belongs to: the first Model with a Humanoid, at most six
      levels up. The same walk as RigUtil.getCharacterFromPart, which
      isPierceable, passesFree and the hit loop use, kept here so this file
-     needs no requires. Only the nearest Model was asked before, so a part in
+     does not need RigUtil. Only the nearest Model was asked before, so a part in
      a rig's own sub-Model (armour, a backpack) filtered only itself and one
      pellet struck the same zombie once per part in line. A map or a building
      has no Humanoid, so it never qualifies. ]]
@@ -146,6 +148,12 @@ function RaycastUtil.pierce(
 		end
 
 		local instance = result.Instance
+		--[[ The unseen box a body of wire walks in is air to a round: no hit, nothing
+		     spent, and the same line again without it (BoneSkin.isWalkBox). ]]
+		if BoneSkin.isWalkBox(instance) then
+			params:AddToFilter(instance)
+			continue
+		end
 		local travelled = (result.Position - currentOrigin).Magnitude
 		local body = bodyOf(instance)
 
@@ -183,6 +191,27 @@ function RaycastUtil.pierce(
 	end
 
 	return hits
+end
+
+--[[
+	The first thing a round going along `delta` meets, and how far off it is: one cast, and
+	past the unseen box a body of wire walks in (BoneSkin.isWalkBox). For whoever casts one
+	line instead of a pierce. The cast goes on from just inside that box, because a ray does
+	not see a part it begins in.
+]]
+function RaycastUtil.firstMet(from: Vector3, delta: Vector3, params: RaycastParams): (RaycastResult?, number)
+	local result = workspace:Raycast(from, delta, params)
+	if not result or not BoneSkin.isWalkBox(result.Instance) then
+		return result, if result then result.Distance else 0
+	end
+	local gone = result.Distance + 0.02
+	local reach = delta.Magnitude
+	if gone >= reach then
+		return nil, 0
+	end
+	local way = delta.Unit
+	result = workspace:Raycast(from + way * gone, way * (reach - gone), params)
+	return result, if result then gone + result.Distance else 0
 end
 
 --[[

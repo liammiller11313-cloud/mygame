@@ -2153,6 +2153,21 @@ function PlaceholderFactory:buildInfectedRig(kind: string): Model?
 	return clone
 end
 
+--[[ Copies of up to `most` different bodies the owner supplied for `kind`, unparented, for something that
+     only wants to look at one (Campaign/Intro). None when he supplied none: never a grey-box. ]]
+function PlaceholderFactory:suppliedBodies(kind: string, most: number): { Model }
+	local out: { Model } = {}
+	local definition = InfectedConfig.get(kind)
+	if not definition or not suppliedEntry("Infected", infectedNames(kind, definition)) then
+		return out
+	end
+	local ready = table.clone(variantsFor(kind))
+	while #out < most and #ready > 0 do
+		table.insert(out, table.remove(ready, variantRandom:NextInteger(1, #ready)):Clone())
+	end
+	return out
+end
+
 -- ════════════════════════════════════════════════════════════════════════════
 --  Weapons
 --

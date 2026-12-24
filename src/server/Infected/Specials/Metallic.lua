@@ -595,6 +595,11 @@ local function sampleStuck(state: State, distance: number, dt: number): boolean
 end
 
 local function stepPursue(model: Model, brain: any, state: State, root: BasePart, dt: number, now: number)
+	-- It has just lost another quarter and is staggering from it (InfectedService): it begins nothing.
+	if Support.isStaggered(brain) then
+		return
+	end
+
 	if now >= state.nextScan then
 		state.nextScan = now + SCAN_INTERVAL
 		local player, _, distance = nearestSurvivor(root)

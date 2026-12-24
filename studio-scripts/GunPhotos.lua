@@ -9,6 +9,10 @@
 	last ones one more time takes all of it away and puts the light back as it was; the Output says
 	so. Do that before you save the place.
 
+	Copies that were left standing are cleared away when it runs again: whatever has been up for
+	longer than a quarter of an hour is an old one, and so is a second one beside it. Then it begins
+	from the first picture. Every run ends with a line that says how to be rid of them at once.
+
 	Nothing glows and nothing is dark: while it is up, the bloom, the color effects and the haze of
 	the place are off, and the wall is one flat gray that no light can brighten.
 
@@ -26,6 +30,7 @@ local NAME = "GunPhotos"
 local A_ROW, ROWS = 3, 2 -- guns beside each other, and rows of them
 local LONG, HIGH = 6, 800 -- studs: how long each is made, and how high over the map
 local ACROSS, DOWN, NEXT = 7, 5, 60 -- to the next gun, the next row, the next picture
+local OLD = 15 * 60 -- seconds since the last picture: after so long nobody is taking the next one
 local GRAY = Color3.fromRGB(122, 126, 131)
 
 local Lighting = game:GetService("Lighting")
@@ -57,6 +62,13 @@ local function look(at: number, of: number)
 			if at < of then "the next one" else "putting everything back"
 		)
 	)
+	print(
+		string.format(
+			'[GunPhotos] To remove the copies now: enter  workspace.%s:SetAttribute("Of", 0)  in the command bar, '
+				.. "and then this script once more. That puts the light back as well.",
+			NAME
+		)
+	)
 end
 
 -- What makes a picture glow, gray or hazy, in the place and on the camera.
@@ -73,26 +85,13 @@ local function effects(): { Instance }
 end
 local HAZE = { "Density", "Glare", "Haze" }
 
--- What the first version of this left standing, if it was pasted without Play.
-for _, item in workspace:GetChildren() do
-	if item.Name == NAME and not item:GetAttribute("At") then
-		item:Destroy()
-	end
-end
+-- ── what is up already ──────────────────────────────────────────────────────
 
--- ── once more: the next picture, or all of it away ──────────────────────────
-
-local old = workspace:FindFirstChild(NAME)
-if old then
-	local at, of = old:GetAttribute("At") + 1, old:GetAttribute("Of")
-	if at <= of then
-		old:SetAttribute("At", at)
-		look(at, of)
-		return
-	end
+-- Takes one of them away, and puts back the light it was put up in.
+local function away(old: Instance)
 	local light: any = Lighting
 	for property, was in old:GetAttributes() do
-		if property ~= "At" and property ~= "Of" then
+		if property ~= "At" and property ~= "Of" and property ~= "Seen" then
 			light[property] = was
 		end
 	end
@@ -108,6 +107,39 @@ if old then
 		item:SetAttribute(NAME, nil)
 	end
 	old:Destroy()
+end
+
+--[[ The one that is in use, if there is one: the last to be looked at, and not long ago. Every other
+     was left standing, and goes. The one that was put up first goes last, because it is the one that
+     knows the light of the place; a later one noted the light of the one before it. ]]
+local up = {}
+for _, item in workspace:GetChildren() do
+	if item.Name == NAME then
+		table.insert(up, item)
+	end
+end
+local old: Instance? = nil
+if #up == 1 and up[1]:GetAttribute("At") and os.time() - (up[1]:GetAttribute("Seen") or 0) < OLD then
+	old = up[1]
+else
+	for index = #up, 1, -1 do
+		away(up[index])
+	end
+	if #up > 0 then
+		print("[GunPhotos] cleared away the copies that were left standing the last time.")
+	end
+end
+
+-- Once more: the next picture, or all of it away.
+if old then
+	local at, of = old:GetAttribute("At") + 1, old:GetAttribute("Of")
+	if at <= of then
+		old:SetAttribute("At", at)
+		old:SetAttribute("Seen", os.time())
+		look(at, of)
+		return
+	end
+	away(old)
 	print("[GunPhotos] done: the copies are gone and the light is as it was. You can save the place.")
 	return
 end
@@ -263,6 +295,7 @@ end
 local pictures = math.ceil(#list / (A_ROW * ROWS))
 all:SetAttribute("At", 1)
 all:SetAttribute("Of", pictures)
+all:SetAttribute("Seen", os.time())
 all.Parent = workspace
 print(string.format("[GunPhotos] %d guns, %d pictures.", #list, pictures))
 look(1, pictures)

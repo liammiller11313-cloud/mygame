@@ -18,10 +18,10 @@ wrapping folded, so moving or dropping one fails here rather than in a playtest:
 1. RoundService.endRound notes whether the round was Campaign, and whom its end
    sends home, before roundEnded fires and its timers start: after a Campaign
    round everybody without LeftMatch, after a wipe the same less anybody still
-   waiting to play (asksToPlay). Once the poster has had ResultsDuration, a
-   Campaign round, won or lost, sends those players home (LeftMatch,
-   ReturnToMenu) and returns. That branch comes after the Versus half-time
-   return and before the wipe block, which goes by the same list, and the map
+   waiting to play (asksToPlay). Once the poster has had its time (20 s after a
+   Campaign, 8 after the rest: GameModeConfig.resultsTime), a Campaign round, won
+   or lost, sends those players home (LeftMatch, ReturnToMenu) and returns. That
+   branch comes after the Versus half-time return and before the wipe block, which goes by the same list, and the map
    vote, which stays Classic's and Versus's.
 2. The LeaveMatch remote takes its sender off that list, and so does a mode
    pick (MatchmakingService.requestMode calls RoundService:onModePicked), so
@@ -98,7 +98,7 @@ def round_checks():
                 "everybody on it when it hears this)",
             ),
             (
-                "task.delay(GameModeConfig.Matchmaking.ResultsDuration, function() "
+                "task.delay(GameModeConfig.resultsTime(mode), function() "
                 "if mine ~= generation then return end",
                 "the results timer, which must come after that note (the round's mode and roster "
                 "are only this round's until the next one starts)",

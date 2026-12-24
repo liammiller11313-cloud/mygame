@@ -14,7 +14,8 @@
 	  reel    a shove (Attributes.Infected.Shoved): thrown the way the push went with the
 	          arms up, and straight again as the stumble ends.
 	  sway    the chest lags behind the feet when they start, stop or turn.
-	  flinch  a hit. InfectedPoseController works it out and hands it in as two turns.
+	  flinch  a hit. InfectedPoseController works it out and hands it in: two turns for the
+	          chest and the head, and in `buckle` and `fling` what a leg or an arm of it does.
 
 	── WHERE IT GOES ───────────────────────────────────────────────────────────
 	Into Motor6D.C0, with the clip playing on top. Anything put in Transform on a body
@@ -27,7 +28,7 @@
 
 	── WHAT IT MAY NOT DO ──────────────────────────────────────────────────────
 	Move the root: the shooting code compares exactly that between the server and each
-	screen. Nor take the head far from where the server has it, because the server
+	screen. (A leg that gives way drops the hips under it, never the root part.) Nor take the head far from where the server has it, because the server
 	judges a headshot by its own copy, which does none of this. That is what the angles
 	below are for, and why everything added up stops at MOST.
 
@@ -97,6 +98,40 @@ local REEL = table.freeze({
 	Rocks = 14,
 })
 
+--[[
+	A leg shot from under it. The hips drop and tip to that side, that leg folds, the other
+	one bends as far as the drop asks of it, and the chest leans back over, so that the head
+	ends up hardly anywhere else: less far than a shot in the chest moves it.
+
+	An R6 leg is one piece and cannot fold. It goes out behind or in front and the other one
+	the other way: whichever way it was swinging, or on a body that stands, away from the
+	shot. Against the swing the two would pass each other, straight, with the hips let down,
+	and the feet would go through the floor. Lengths are a Common's, in studs.
+]]
+local BUCKLE = table.freeze({
+	Drop = 0.24,
+	Tip = math.rad(11),
+	Back = 0.85, -- what the chest gives back of the tip
+	Hip = math.rad(38),
+	Knee = math.rad(88),
+	OtherHip = math.rad(21),
+	OtherKnee = math.rad(42),
+	R6Drop = 0.2,
+	R6Tip = math.rad(8),
+	R6Leg = math.rad(32),
+	R6Other = math.rad(20),
+	R6Head = 0.6, -- the head gives this much of the tip back: there is no waist to do it
+})
+
+--[[ An arm shot: that shoulder goes with the shot and the arm after it. A twist takes the head
+     nowhere, and the head gives most of it back, so the eyes stay where they were. ]]
+local FLING = table.freeze({
+	Twist = math.rad(15),
+	Head = 0.7,
+	Arm = math.rad(38),
+	Out = math.rad(16),
+})
+
 -- A spring on the chest, kicked by every change in how fast the feet go.
 local SWAY = table.freeze({
 	Speed = 13, -- radians a second: two swings in one
@@ -137,9 +172,13 @@ type Joint = {
 	motor: Motor6D,
 	base: CFrame, -- what the server holds there
 	turn: Vector3, -- what was last laid on it
+	shift: Vector3, -- and how far it was moved, in the same axes
 	written: CFrame?, -- and what that made; nil while the joint is the server's own
 	last: Vector3?, -- on a dying body, what it had when it died
+	lastShift: Vector3?,
 }
+
+type Leg = { hip: Joint?, knee: Joint? }
 
 type Arm = {
 	joint: Joint,
@@ -167,12 +206,24 @@ type Swing = {
 export type Motion = {
 	chest: Joint?,
 	head: Joint?,
-	hips: { Joint },
+	hips: { Joint }, -- an R6 body's, which hang from its chest
+	pelvis: Joint?, -- what an R15 body's legs and waist hang from
+	legs: { Leg }, -- the left one first
 	arms: { Arm }, -- the left one first
 	raises: boolean, -- the server raises this one's arms itself
 	hand: number, -- 0 or 1, which hand leads
 	lazy: boolean,
 	small: number, -- what LEVER makes of every tilt
+	size: number, -- how big it is beside a Common
+
+	--[[ What a hit does to a limb right now, set by InfectedPoseController before each step:
+	     how much, 0 to 1, below 0 for the left side; and `flingWay`, 1 for a shot that throws
+	     the limb back and -1 for one from behind. ]]
+	buckle: number,
+	fling: number,
+	flingWay: number,
+	buckled: boolean, -- there is some of the first in the legs
+	buckledWay: number, -- the way an R6 leg went: 1 out behind, -1 in front
 
 	clock: number,
 	swing: Swing?,
@@ -219,7 +270,15 @@ local function jointOf(motor: Motor6D?): Joint?
 	if not motor then
 		return nil
 	end
-	return { motor = motor, base = motor.C0, turn = Vector3.zero, written = nil, last = nil }
+	return {
+		motor = motor,
+		base = motor.C0,
+		turn = Vector3.zero,
+		shift = Vector3.zero,
+		written = nil,
+		last = nil,
+		lastShift = nil,
+	}
 end
 
 --[[ Looks whether the server has written this joint since: whatever is in it that we did
@@ -240,12 +299,13 @@ local function look(joint: Joint): boolean
 end
 
 --[[ Lays a turn on a joint, about the joint's own place, or puts the server's C0 back when
-     there is none left. ]]
-local function put(joint: Joint?, turn: Vector3)
+     there is none left. `shift` moves that place, and only a pair of hips is ever moved. ]]
+local function put(joint: Joint?, turn: Vector3, shift: Vector3?)
 	if not joint then
 		return
 	end
-	local still = turn.Magnitude < STILL
+	local moved = shift or Vector3.zero
+	local still = turn.Magnitude < STILL and moved.Magnitude < STILL
 	if (still and not joint.written) or not joint.motor.Parent then
 		return
 	end
@@ -255,18 +315,21 @@ local function put(joint: Joint?, turn: Vector3)
 		if ours then
 			joint.motor.C0 = joint.base
 			joint.written = nil
-			joint.turn = Vector3.zero
+			joint.turn, joint.shift = Vector3.zero, Vector3.zero
 		end
 		return
 	end
-	if ours and (turn - joint.turn).Magnitude < STEP then
+	if ours and (turn - joint.turn).Magnitude < STEP and (moved - joint.shift).Magnitude < STEP then
 		return
 	end
 	local base = joint.base
-	local posed = CFrame.fromAxisAngle(turn.Unit, turn.Magnitude) * base.Rotation + base.Position
+	local turned = if turn.Magnitude < 1e-4
+		then base.Rotation
+		else CFrame.fromAxisAngle(turn.Unit, turn.Magnitude) * base.Rotation
+	local posed = turned + (base.Position + moved)
 	joint.motor.C0 = posed
 	joint.written = posed
-	joint.turn = turn
+	joint.turn, joint.shift = turn, moved
 end
 
 --[[ How far up in front a shoulder holds its arm, 0 for one that hangs: from the middle of
@@ -280,6 +343,10 @@ end
 
 -- ── making one ──────────────────────────────────────────────────────────────
 
+local LEGS = {
+	{ "Left Leg", "LeftUpperLeg", "LeftLowerLeg" },
+	{ "Right Leg", "RightUpperLeg", "RightLowerLeg" },
+}
 local SHOULDERS = { { "Left Arm", "LeftUpperArm" }, { "Right Arm", "RightUpperArm" } }
 
 --[[
@@ -309,11 +376,19 @@ function InfectedMotion.attach(
 		chest = jointOf(chest),
 		head = jointOf(head),
 		hips = {},
+		pelvis = if waist then jointOf(motors["LowerTorso"]) else nil,
+		legs = {},
 		arms = {},
 		raises = raises,
 		hand = random:NextInteger(0, 1),
 		lazy = random:NextNumber() < CLAW.LazyBodies,
 		small = small,
+		size = scale,
+		buckle = 0,
+		fling = 0,
+		flingWay = 1,
+		buckled = false,
+		buckledWay = 1,
 		clock = 0,
 		swing = nil,
 		lean = 0,
@@ -337,12 +412,11 @@ function InfectedMotion.attach(
 			table.insert(motion.arms, { joint = joint, height = heightOf(joint), lift = 0 })
 		end
 	end
-	if not waist then
-		for _, name in { "Left Leg", "Right Leg" } do
-			local hip = jointOf(motors[name])
-			if hip then
-				table.insert(motion.hips, hip)
-			end
+	for index, names in LEGS do
+		local hip = jointOf(motors[if waist then names[2] else names[1]])
+		motion.legs[index] = { hip = hip, knee = if waist then jointOf(motors[names[3]]) else nil }
+		if hip and not waist then
+			table.insert(motion.hips, hip)
 		end
 	end
 	return motion
@@ -501,6 +575,77 @@ function InfectedMotion.shove(motion: Motion, push: Vector3, seconds: number, ca
 	motion.reel = Vector3.yAxis:Cross(push.Unit)
 end
 
+-- ── a limb that is hit ──────────────────────────────────────────────────────
+
+--[[ Which way the clip has a leg right now: 1 behind, -1 in front, nil for one that hangs. ]]
+local function swungWay(hip: Joint): number?
+	local motor = hip.motor
+	local down = (hip.base * motor.Transform * motor.C1:Inverse()).Position - hip.base.Position
+	if math.abs(down.Z) < 0.15 * down.Magnitude then
+		return nil
+	end
+	return math.sign(down.Z)
+end
+
+--[[ The legs and the hips of a body that has been shot in a leg. `under` is what its legs
+     already do under the chest, on an R6 body. Back comes what the chest and the head have to
+     do about it, and how far down an R6 chest goes, which is a pair of hips as well. ]]
+local function buckle(motion: Motion, under: Vector3): (Vector3, Vector3, Vector3)
+	local amount = math.abs(motion.buckle)
+	if amount < 0.02 then
+		if motion.buckled then
+			motion.buckled = false
+			put(motion.pelvis, Vector3.zero)
+			for _, leg in motion.legs do
+				put(leg.hip, under)
+				put(leg.knee, Vector3.zero)
+			end
+		end
+		return Vector3.zero, Vector3.zero, Vector3.zero
+	end
+	local side = if motion.buckle > 0 then 1 else -1
+	local hit = motion.legs[if side > 0 then 2 else 1]
+	local other = motion.legs[if side > 0 then 1 else 2]
+	if not motion.buckled then
+		motion.buckled = true
+		motion.buckledWay = if hit.hip then swungWay(hit.hip) or motion.flingWay else motion.flingWay
+	end
+	if motion.pelvis then
+		-- About Z the top goes to the left, so this is a tip to the side that was hit.
+		local tip = Vector3.zAxis * (-side * BUCKLE.Tip * amount)
+		put(motion.pelvis, tip, Vector3.yAxis * (-BUCKLE.Drop * motion.size * amount))
+		put(hit.hip, Vector3.xAxis * (BUCKLE.Hip * amount) - tip)
+		put(hit.knee, Vector3.xAxis * (-BUCKLE.Knee * amount))
+		put(other.hip, Vector3.xAxis * (BUCKLE.OtherHip * amount) - tip)
+		put(other.knee, Vector3.xAxis * (-BUCKLE.OtherKnee * amount))
+		return -tip * BUCKLE.Back, Vector3.zero, Vector3.zero
+	end
+	local tip = Vector3.zAxis * (-side * BUCKLE.R6Tip * amount)
+	put(hit.hip, under + Vector3.xAxis * (-motion.buckledWay * BUCKLE.R6Leg * amount) - tip)
+	put(other.hip, under + Vector3.xAxis * (motion.buckledWay * BUCKLE.R6Other * amount) - tip)
+	return tip, -tip * BUCKLE.R6Head, Vector3.yAxis * (-BUCKLE.R6Drop * motion.size * amount)
+end
+
+--[[ What an arm that has been hit does to the chest and the head. The arm itself is turned by
+     `flung`, on top of whatever else it is doing. ]]
+local function flingTurns(motion: Motion): (Vector3, Vector3)
+	if motion.fling == 0 then
+		return Vector3.zero, Vector3.zero
+	end
+	-- About Y the left shoulder goes back, and `fling` is below 0 for the left.
+	local twist = Vector3.yAxis * (-motion.fling * motion.flingWay * FLING.Twist)
+	return twist, -twist * FLING.Head
+end
+
+local function flung(motion: Motion, index: number): Vector3
+	local side = if index == 1 then -1 else 1
+	local amount = motion.fling * side
+	if amount <= 0 then
+		return Vector3.zero
+	end
+	return Vector3.new(-motion.flingWay * FLING.Arm * amount, 0, side * FLING.Out * amount)
+end
+
 -- ── every frame ─────────────────────────────────────────────────────────────
 
 --[[ One step of the spring. `kicked` is false while a shove carries the body: that has a
@@ -603,7 +748,7 @@ function InfectedMotion.step(
 			lift = math.max(lift, thrown * over.Magnitude - arm.height)
 		end
 		arm.lift = lift
-		put(arm.joint, Vector3.xAxis * lift)
+		put(arm.joint, Vector3.xAxis * lift + flung(motion, index))
 	end
 
 	if sways and not calm then
@@ -628,11 +773,15 @@ function InfectedMotion.step(
 	local tilt = math.sqrt(chest.X * chest.X + chest.Z * chest.Z)
 	local back = if tilt > LEGS_FROM then LEGS_BACK * (1 - LEGS_FROM / tilt) else 0
 	local legs = Vector3.new(-chest.X * back, 0, -chest.Z * back)
-	put(motion.chest, heldTo(chest + chestTurn, MOST * motion.small))
-	put(motion.head, heldTo(head + headTurn, MOST))
-	for _, hip in motion.hips do
-		put(hip, legs)
+	local leaning, looking, down = buckle(motion, legs)
+	if not motion.buckled then
+		for _, hip in motion.hips do
+			put(hip, legs)
+		end
 	end
+	local twisted, facing = flingTurns(motion)
+	put(motion.chest, heldTo(chest + chestTurn + twisted + leaning, MOST * motion.small), down)
+	put(motion.head, heldTo(head + headTurn + facing + looking, MOST))
 end
 
 --[[ True while something is going on that a skipped frame would show. A special standing
@@ -661,8 +810,13 @@ function InfectedMotion.stepFar(motion: Motion, chestTurn: Vector3, headTurn: Ve
 			put(hip, Vector3.zero)
 		end
 	end
-	put(motion.chest, chestTurn)
-	put(motion.head, headTurn)
+	for index, arm in motion.arms do
+		put(arm.joint, flung(motion, index))
+	end
+	local leaning, looking, down = buckle(motion, Vector3.zero)
+	local twisted, facing = flingTurns(motion)
+	put(motion.chest, chestTurn + twisted + leaning, down)
+	put(motion.head, headTurn + facing + looking)
 end
 
 --[[ True while there is anything of this in the joints. ]]
@@ -675,11 +829,12 @@ function InfectedMotion.isTurned(motion: Motion): boolean
 			return true
 		end
 	end
-	return false
+	return motion.buckled
 end
 
 --[[ Puts every joint back as the server has it. ]]
 function InfectedMotion.release(motion: Motion)
+	motion.buckle, motion.fling = 0, 0
 	InfectedMotion.stepFar(motion, Vector3.zero, Vector3.zero)
 end
 
@@ -704,24 +859,26 @@ function InfectedMotion.stepDead(motion: Motion, dt: number): boolean
 		if not joint then
 			return
 		end
-		local last = joint.last or joint.turn
-		joint.last = last
-		put(joint, last * motion.fade)
+		local last, shift = joint.last or joint.turn, joint.lastShift or joint.shift
+		joint.last, joint.lastShift = last, shift
+		put(joint, last * motion.fade, shift * motion.fade)
 		left = left or joint.written ~= nil
 	end
 	fade(chest)
 	fade(motion.head)
-	for _, hip in motion.hips do
-		fade(hip)
+	fade(motion.pelvis)
+	for _, leg in motion.legs do
+		fade(leg.hip)
+		fade(leg.knee)
 	end
-	for _, arm in motion.arms do
+	for index, arm in motion.arms do
 		-- The server lowers a dead special's arms, and that is one more jump to take off.
 		if look(arm.joint) then
 			local height = heightOf(arm.joint)
 			arm.lift += arm.height - height
 			arm.height = height
 		end
-		put(arm.joint, Vector3.xAxis * (arm.lift * motion.fade))
+		put(arm.joint, (Vector3.xAxis * arm.lift + flung(motion, index)) * motion.fade)
 		left = left or arm.joint.written ~= nil
 	end
 	return left

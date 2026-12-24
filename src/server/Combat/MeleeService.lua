@@ -527,14 +527,15 @@ local function staggerInfected(model: Model, root: BasePart, pushDirection: Vect
 end
 
 --[[
-	Releases one pinned survivor and knocks whatever was holding them away.
+	Releases one pinned survivor and knocks whatever was holding them away. `by` is whose
+	shove it was, and has the credit for it (SurvivorService:creditFree).
 
 	setPinned(player, nil) is the documented way to clear a pin. getPinnedBy is
 	not in the architecture's public list for SurvivorService, so it is used only
 	when it exists: without it the survivor is still freed, they just do not get
 	the special thrown off them as well.
 ]]
-local function releasePin(survivors: any, victim: Player, pushDirection: Vector3)
+local function releasePin(survivors: any, victim: Player, pushDirection: Vector3, by: Player)
 	local pinner: Model? = nil
 	if typeof(survivors.getPinnedBy) == "function" then
 		pinner = survivors:getPinnedBy(victim)
@@ -542,6 +543,9 @@ local function releasePin(survivors: any, victim: Player, pushDirection: Vector3
 
 	survivors:setPinned(victim, nil)
 	Remotes.Event.CameraImpulse:FireClient(victim, FREED_CAMERA_IMPULSE)
+	if pinner then
+		survivors:creditFree(victim, by, pinner)
+	end
 
 	if pinner and pinner.Parent and RigUtil.isAlive(pinner) then
 		local root = RigUtil.getRoot(pinner)
@@ -556,7 +560,7 @@ end
 
 --[[ Frees anyone this model has pinned. Only specials pin, so the survivor walk
      is skipped entirely for the commons that make up almost every shove. ]]
-local function releasePinsBy(model: Model)
+local function releasePinsBy(model: Model, by: Player)
 	local kind = model:GetAttribute(Attributes.Infected.Kind)
 	local definition = if typeof(kind) == "string" then InfectedConfig.get(kind) else nil
 	if not definition or not definition.isSpecial then
@@ -572,6 +576,7 @@ local function releasePinsBy(model: Model)
 		if survivors:getPinnedBy(victim) == model then
 			survivors:setPinned(victim, nil)
 			Remotes.Event.CameraImpulse:FireClient(victim, FREED_CAMERA_IMPULSE)
+			survivors:creditFree(victim, by, model)
 		end
 	end
 end
@@ -587,6 +592,26 @@ local function pushDirectionFor(apex: Vector3, unit: Vector3, target: Vector3): 
 	end
 	local fallback = Vector3.new(unit.X, 0, unit.Z)
 	return if fallback.Magnitude > EPSILON then fallback.Unit else Vector3.zAxis
+end
+
+--[[ SHOVE from somebody who is held, with nobody left to come for them. A tap, and not a shove:
+     no cooldown and no cone, and the last of enough of them (SurvivorService:tapFree) throws
+     off what has them. ]]
+local function tearFree(survivors: any, player: Player)
+	local by: Model? = survivors:tapFree(player)
+	if not by then
+		return
+	end
+	Remotes.Event.CameraImpulse:FireClient(player, FREED_CAMERA_IMPULSE)
+	local character = player.Character
+	local mine = character and RigUtil.getRoot(character)
+	local root = if RigUtil.isAlive(by) then RigUtil.getRoot(by) else nil
+	local infected = Registry.find("InfectedService")
+	if mine and root and infected then
+		local push = pushDirectionFor(mine.Position, mine.CFrame.LookVector, root.Position)
+		infected:stagger(by, push, GameConfig.Survivor.TearFreeStagger)
+		root:ApplyImpulse(push * (SHOVE.Force * 0.5 * root.AssemblyMass))
+	end
 end
 
 function MeleeService:init()
@@ -944,9 +969,17 @@ end
 	Deals no damage to anything, ever. It staggers what it connects with, frees
 	pinned teammates, and costs the player a cooldown that balloons if they lean
 	on it. That is the whole verb, and it is the answer to being surrounded.
+
+	From somebody who is pinned themselves it is something else: see tearFree.
 ]]
 function MeleeService:shove(player: Player, origin: Vector3, direction: Vector3): number
 	if typeof(player) ~= "Instance" or not player:IsA("Player") then
+		return 0
+	end
+
+	local held = Registry.find("SurvivorService")
+	if held and held:getState(player) == Enums.SurvivorState.Pinned then
+		tearFree(held, player)
 		return 0
 	end
 
@@ -1026,7 +1059,7 @@ function MeleeService:shove(player: Player, origin: Vector3, direction: Vector3)
 				and survivors
 				and survivors:getState(victim) == Enums.SurvivorState.Pinned
 			then
-				releasePin(survivors, victim, push)
+				releasePin(survivors, victim, push, player)
 			end
 			continue
 		end
@@ -1040,7 +1073,7 @@ function MeleeService:shove(player: Player, origin: Vector3, direction: Vector3)
 		if not firstContact then
 			firstContact = candidate.root.Position
 		end
-		releasePinsBy(candidate.model)
+		releasePinsBy(candidate.model, player)
 	end
 
 	-- One sound for the shove, not one per body: six overlapping thuds from a

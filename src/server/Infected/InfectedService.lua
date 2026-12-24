@@ -67,6 +67,7 @@ local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
 local GoreConfig = require(Shared.Config.GoreConfig)
+local HitFeelConfig = require(Shared.Config.HitFeelConfig)
 local InfectedConfig = require(Shared.Config.InfectedConfig)
 local ModifierConfig = require(Shared.Config.ModifierConfig)
 local Registry = require(Shared.Util.Registry)
@@ -78,6 +79,7 @@ local Types = require(Shared.Types)
 
 local InfectedBrain = require(script.Parent.InfectedBrain)
 local InfectedPoser = require(script.Parent.InfectedPoser)
+local Support = require(script.Parent.Specials.Support)
 
 local InfectedService = {}
 
@@ -91,6 +93,8 @@ InfectedService._burnLights = 0
 
 --[[ (model: Model, kind: string, ctx: DamageContext?) — fired once, after the
      body is flagged dead and its brain is gone, before GoreService touches it. ]]
+--[[ (model, kind, ctx, target, held). `target` is the player it was after, if it was after one, and `held` the
+     player it had hold of, who is free by now. Both are gone from the brain when this is fired. ]]
 InfectedService.died = Signal.new()
 
 --[[ (position: Vector3, fromSpawn: boolean, spawnedAt: number, window: number)
@@ -726,6 +730,11 @@ function InfectedService:spawn(kind: string, position: Vector3, cframe: CFrame?,
 		burnWeapon = nil :: string?,
 		burnLastAt = 0,
 		burnNextAt = 0,
+
+		-- A boss's: how many of its marks are behind it, and one that is still to be shown.
+		stumbles = 0,
+		stumbleAskedAt = nil :: number?,
+		stumbleWay = Vector3.zero,
 		fire = nil :: Fire?,
 		light = nil :: PointLight?,
 
@@ -945,6 +954,10 @@ function InfectedService:damage(model: Model, amount: number, ctx: any): any
 
 	humanoid.Health = remaining
 	model:SetAttribute(Attributes.Infected.Health, remaining)
+
+	if record and not killed and record.definition.isBoss then
+		self:_askStumble(record, remaining, ctx)
+	end
 
 	if killed then
 		if record then
@@ -1284,6 +1297,14 @@ function InfectedService:_retire(record: any, ctx: any)
 	local model = record.model
 	local kind = record.kind
 
+	-- Whom it was on, asked before onDeath lets go of them and the brain forgets.
+	local target: Player? = record.brain and record.brain.targetPlayer
+	local held: Player? = nil
+	if record.special then
+		local survivors = Registry.find("SurvivorService")
+		held = if survivors then survivors:heldBy(model) else nil
+	end
+
 	if model.Parent then
 		model:SetAttribute(Attributes.Infected.IsDead, true)
 		model:SetAttribute(Attributes.Infected.Health, 0)
@@ -1301,6 +1322,13 @@ function InfectedService:_retire(record: any, ctx: any)
 		local ok, err = pcall(record.special.onDeath, model, record.brain, ctx)
 		if not ok then
 			warnOnce("onDeath:" .. kind, string.format("%s.onDeath failed: %s", kind, tostring(err)))
+		end
+	end
+	-- And whatever it did or did not do, nobody is held by the dead from here on.
+	if held then
+		local survivors = Registry.find("SurvivorService")
+		if survivors:getPinnedBy(held) == model then
+			survivors:clearPinned(held)
 		end
 	end
 
@@ -1346,7 +1374,7 @@ function InfectedService:_retire(record: any, ctx: any)
 		end
 	end
 
-	self.died:fire(model, kind, ctx)
+	self.died:fire(model, kind, ctx, target, held)
 	self:_publishCounts()
 
 	--[[ GoreService owns the corpse and takes it away itself. This only ever fires
@@ -1447,6 +1475,99 @@ function InfectedService:stagger(model: Model, direction: Vector3, duration: num
 		-- Scaled by mass so a Common and a Charger answer the same push
 		-- differently instead of both sliding the same distance.
 		root:ApplyImpulse(direction.Unit * (STAGGER_IMPULSE * root.AssemblyMass))
+	end
+end
+
+--[[
+	A bullet or a pellet has met this body and left it alive: it loses a step. DamageService says
+	where it was hit. How much and for how long is HitFeelConfig.Stride, and who is let off (a
+	body in the air, one that drives itself) is for the brain to know (InfectedBrain:flinch).
+]]
+function InfectedService:flinch(model: Model, region: string)
+	local record = self._records[model]
+	if not HitFeelConfig.Stride.Enabled or not record or record.dead or record.definition.isBoss then
+		return
+	end
+	local hold = if record.definition.isSpecial
+		then HitFeelConfig.Stride.Special
+		else HitFeelConfig.Stride.Common[region]
+	if hold and record.brain:flinch(hold.Keep, hold.For) then
+		-- A body far off is looked at ten times a second or less, and this has to end on time.
+		record.interval = math.min(record.interval, math.max(os.clock() - record.lastUpdate, 0) + hold.For)
+	end
+end
+
+--[[ A boss has just been taken down to `remaining`: past one of its marks, or past two of them in
+     one hit, it is to stumble once. When, is for its next ticks to say. ]]
+function InfectedService:_askStumble(record: any, remaining: number, ctx: any)
+	local stumble = HitFeelConfig.Stumble
+	if not stumble.Enabled or not stumble.Sound[record.kind] then
+		return
+	end
+	local share = remaining / math.max(record.humanoid.MaxHealth, 1)
+	local passed = 0
+	for _, mark in stumble.At do
+		if share <= mark then
+			passed += 1
+		end
+	end
+	if passed <= record.stumbles then
+		return
+	end
+	record.stumbles = passed
+	record.stumbleAskedAt = os.clock()
+	record.stumbleWay = if typeof(ctx) == "table" and typeof(ctx.direction) == "Vector3"
+		then ctx.direction
+		else Vector3.zero
+end
+
+--[[ It stumbles as soon as it is free to: the end of a swing, a throw or a charge is waited for,
+     but not for long. A stumble that comes long after the shots answers nothing. ]]
+function InfectedService:_stepStumble(record: any, now: number)
+	local stumble = HitFeelConfig.Stumble
+	local waited = now - record.stumbleAskedAt
+	if waited > stumble.Waits then
+		record.stumbleAskedAt = nil
+		return
+	elseif not record.brain:isFree() then
+		return
+	end
+	record.stumbleAskedAt = nil
+
+	-- Off its line of march when nobody shot it: fire has no direction.
+	local way = Vector3.new(record.stumbleWay.X, 0, record.stumbleWay.Z)
+	way = if way.Magnitude > EPSILON then way.Unit else -record.root.CFrame.LookVector
+	record.brain:stumble(stumble.For, way)
+	-- For a rig its kind has no poses for: the reel that a shove shows. See stagger.
+	record.model:SetAttribute(Attributes.Infected.Shoved, way * (stumble.For * random:NextNumber(1, 1.02)))
+
+	if stumble.RoarsAtLast[record.kind] and record.stumbles >= #stumble.At and waited < 0.3 then
+		return
+	end
+	Support.playSound(stumble.Sound[record.kind], record.root)
+end
+
+--[[
+	A shotgun blast has left this body alive after `pellets` of it went in from `distance` studs:
+	close enough, it is knocked back. A Common only. DamageService asks once per blast, when the
+	last pellet has landed, so that a body the blast kills is thrown by its death and nothing else.
+]]
+function InfectedService:knockBack(model: Model, direction: Vector3, distance: number, pellets: number)
+	local blast = HitFeelConfig.Blast
+	local record = self._records[model]
+	if
+		not blast.Enabled
+		or not record
+		or record.dead
+		or record.definition.isSpecial
+		or pellets < blast.Pellets
+		or distance > blast.Within
+	then
+		return
+	end
+	if record.brain:takesBlast(blast.For) then
+		-- Along the floor: aimed from standing at something crouched, it would be driven into it.
+		self:stagger(model, Vector3.new(direction.X, 0, direction.Z), blast.For)
 	end
 end
 
@@ -1640,8 +1761,11 @@ end
 	The count is kept here, by the only writer, so the Director can leave
 	sleepers out of the horde it is pacing. A sleeper still counts toward the
 	kind's alive ceiling, which is what keeps a nest inside the phone budget.
+
+	`headUp` leaves the head where it is: the one that stands with its back to the
+	team (Events/Caller) is not asleep.
 ]]
-function InfectedService:setDormant(model: Model, on: boolean): boolean
+function InfectedService:setDormant(model: Model, on: boolean, headUp: boolean?): boolean
 	local record = self._records[model]
 	if not record or record.dead or record.unlisted then
 		return false
@@ -1660,6 +1784,9 @@ function InfectedService:setDormant(model: Model, on: boolean): boolean
 	local brain = record.brain
 	if brain and typeof(brain.setDormant) == "function" then
 		brain:setDormant(wanted)
+		if headUp then
+			brain:_setSleepPose(false)
+		end
 	end
 	return true
 end
@@ -2092,6 +2219,11 @@ function InfectedService:_tick(record: any, now: number)
 		if not specialOk then
 			self:_brainError(record, specialErr)
 		end
+	end
+
+	-- After the special, which may have changed its mind about its speed on this very hit.
+	if record.stumbleAskedAt then
+		self:_stepStumble(record, now)
 	end
 end
 

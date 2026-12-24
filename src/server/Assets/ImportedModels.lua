@@ -19,7 +19,7 @@
 
 	So each gun is several meshes, each with a name of its own, and where their middles
 	lie to each other says how the whole gun was put down: how big, turned which way, and
-	where. That is taken back here, whatever it was. Then the gun has the points the game
+	where (ImportedPlacing). That is taken back here, whatever it was. Then the gun has the points the game
 	goes by, each an attachment of that name: Grip, Muzzle, Sight and Support, which
 	WeaponModels explains. From there on it is a supplied model with a Grip, like any
 	other, and nobody after this has to know better. Its meshes stay apart, and those that
@@ -44,7 +44,10 @@ local ModelFacing = require(Shared.Util.ModelFacing)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
 
 local ImportedGuns = require(script.Parent.ImportedGuns)
+local ImportedPlacing = require(script.Parent.ImportedPlacing)
 local WeaponModels = require(script.Parent.WeaponModels)
+
+local fold = ImportedPlacing.fold
 
 local ImportedModels = {}
 
@@ -142,19 +145,11 @@ local GLOWS = table.freeze({
 	blue = Color3.fromRGB(92, 176, 255),
 })
 
---[[ How far a mesh may lie from where the others say it should, as a share of the gun's
-     length. A model that is further out was changed by somebody, and is not touched. ]]
-local SLACK = 0.02
-
 -- What is hung on the name of an import that is not the gun, and on that of the model it stands in for.
 local UNUSED = " (from Blender, not used)"
 local ASIDE = " (yours, not used)"
 -- On a gun that came in one model with others: what that one was called. It is what its owner sees.
 local CAME_IN = "FL_CameIn"
-
-local function fold(name: string): string
-	return (string.gsub(string.lower(name), "[^%w]", ""))
-end
 
 --[[ The meshes of a recipe that are in `entry`. An importer hangs a number on a name, or
      puts the mesh in a model that has it, so what counts is how a name begins, the
@@ -208,75 +203,13 @@ local function isImport(count: number, mixed: boolean, recipe: Recipe, place: In
 	return count > 0 and not mixed and place ~= Workspace
 end
 
--- How far `point` is from the line through `a` and `b`.
-local function off(point: Vector3, a: Vector3, b: Vector3): number
-	local line = (b - a).Unit
-	local to = point - a
-	return (to - line * to:Dot(line)).Magnitude
-end
-
---[[ The three of a gun's meshes that say best how it lies: the two that are farthest from each
-     other, and the one farthest from the line between them. ]]
-local function corners(recipe: Recipe): (string?, string?, string?)
-	local first, second, third = nil :: string?, nil :: string?, nil :: string?
-	local far = 1e-3
-	for name, point in recipe.meshes do
-		for other, there in recipe.meshes do
-			local apart = (there - point).Magnitude
-			-- (The same two come round twice: by their names, so that it is the same one first every time.)
-			if name < other and apart > far then
-				first, second, far = name, other, apart
-			end
-		end
-	end
-	if not first or not second then
-		return nil, nil, nil
-	end
-	local wide = 1e-3
-	for name, point in recipe.meshes do
-		local away = off(point, recipe.meshes[first], recipe.meshes[second])
-		if away > wide then
-			third, wide = name, away
-		end
-	end
-	return first, second, third
-end
-
--- The frame three points stand for: at the first, its X toward the second, the third above it.
-local function frameOf(a: Vector3, b: Vector3, c: Vector3): CFrame?
-	if (b - a).Magnitude < 1e-4 or off(c, a, b) < 1e-4 then
-		return nil
-	end
-	local x = (b - a).Unit
-	local up = c - a
-	local y = (up - x * up:Dot(x)).Unit
-	return CFrame.fromMatrix(a, x, y, x:Cross(y))
-end
-
---[[ How the gun was put down: `frame` takes a point of its own space, once that is
-     multiplied by `scale`, to where it is in the model. Nil when the meshes do not lie as
-     they do in the file. ]]
+--[[ How the gun was put down (ImportedPlacing). Nil when the meshes do not lie as they do in the file. ]]
 local function placing(found: { [string]: BasePart }, recipe: Recipe): (CFrame?, number)
-	local first, second, third = corners(recipe)
-	if not first or not second or not third then
-		return nil, 1
+	local stands: { [string]: Vector3 } = {}
+	for name, part in found do
+		stands[name] = part.Position
 	end
-	local meshes = recipe.meshes
-	local meant = frameOf(meshes[first], meshes[second], meshes[third])
-	local stands = frameOf(found[first].Position, found[second].Position, found[third].Position)
-	if not meant or not stands then
-		return nil, 1
-	end
-	local reach = (meshes[second] - meshes[first]).Magnitude
-	local scale = (found[second].Position - found[first].Position).Magnitude / reach
-	local turn = stands.Rotation * meant.Rotation:Inverse()
-	local frame = CFrame.new(stands.Position - turn * (meant.Position * scale)) * turn
-	for name, point in meshes do
-		if (frame * (point * scale) - found[name].Position).Magnitude > SLACK * scale * reach * 2 then
-			return nil, 1
-		end
-	end
-	return frame, scale
+	return ImportedPlacing.of(stands, recipe.meshes)
 end
 
 --[[ A mesh without its picture is a plain gray gun, and the one it would replace is

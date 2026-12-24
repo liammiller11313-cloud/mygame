@@ -75,6 +75,8 @@ local CONTROLLERS = {
 	"Weapon/HealHands",
 	"Effects/ImpactController",
 	"Effects/GoreController",
+	-- What the two above and the horde draw for the player's own shot, on the frame of it.
+	"Effects/HitFeel",
 	--[[ The pieces of whatever DestructionService breaks. After the two above
 	     because it spends both: ImpactController's burst and hole ring, and
 	     GoreController's marks, all of which have to come off a window that is
@@ -128,6 +130,8 @@ local CONTROLLERS = {
 	"Effects/CutsceneController",
 	-- The end of FIND THE WAY OUT, in place of the helicopter; after the flight, whose two screen helpers it borrows.
 	"Effects/ExitController",
+	-- And the one a Campaign round opens with. Before the pages that open at the ready gate, which wait for it.
+	"Effects/IntroController",
 	--[[ Beacons for a teammate down out of sight, and the SAVED stamp. Beside the
 	     overlay, whose damage-arrow ring its bearings are measured the same way
 	     as, and whose YOU ARE DOWN slot it credits your rescuer in once you are
@@ -139,6 +143,8 @@ local CONTROLLERS = {
 	     keep off: the two share one ring. ]]
 	"UI/CalloutController",
 	"UI/InfectedController",
+	-- One player's fright at the owner's Bacteria Monster. Asks the menu and the films whether this is a moment for it.
+	"Effects/BossScare",
 	"UI/MapVoteController",
 	-- After the HUD, because it lays itself out around where the hotbar already is.
 	"UI/TouchController",
@@ -271,6 +277,9 @@ local CONTROLLERS = {
 	"UI/PauseController",
 	"UI/MainMenuController",
 	"UI/QuickMatchController",
+	--[[ Wally shows somebody new around the menu and the shop. Last of all the screens, and that
+	     one is need: it shares a layer with the shop, and what is built later is in front. ]]
+	"UI/TourController",
 }
 
 -- How long to wait for a controller module to replicate before giving up on it.

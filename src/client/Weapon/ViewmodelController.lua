@@ -392,7 +392,9 @@ local BOB_FREQUENCY = 0.75
 local BOB_HORIZONTAL = 0.055
 local BOB_VERTICAL = 0.04
 local BOB_ROLL = math.rad(0.9)
-local BOB_AIM_SCALE = 0.3
+--[[ Down the sights next to nothing: a gun held to the eye goes along with the head. At 0.3 the front
+     sight walked half a degree to either side of what was shot at with every step. ]]
+local BOB_AIM_SCALE = 0.06
 local BOB_SMOOTHING = 8
 
 -- Kick. speed/damping are the spring's; the magnitude comes from the weapon.
@@ -608,6 +610,20 @@ local current = {
 	swingSign = 1,
 	--[[ How many a gun that keeps its cases until it opens has fired since it did. ]]
 	spent = 0,
+	--[[ A bomb out of the hand: the arm that threw it and since when, and the mount the
+	     server still has it in, which is out of the picture until the server lets go of it,
+	     or until thrownUntil if it never does. See onThrow. ]]
+	throwArm = nil :: Model?,
+	throwAt = 0,
+	thrownMount = nil :: Instance?,
+	thrownUntil = 0,
+	--[[ The camera the gun was last posed for, how far from there the eye was in the end, and since
+	     when that has been going on. See watchEye. ]]
+	posedCamera = nil :: Camera?,
+	posedAt = CFrame.identity,
+	eye = Vector3.zero,
+	eyeSince = -1,
+	eyeSaid = false,
 }
 
 --[[
@@ -1653,7 +1669,8 @@ function ViewmodelController:setWeapon(weaponId: string?, definition: any)
 	GunMotion.fit(
 		built,
 		tonumber(definition and definition.magSize) or 1,
-		definition ~= nil and definition.class == "Pistol"
+		definition ~= nil and definition.class == "Pistol",
+		if definition ~= nil and definition.class == "Launcher" then weaponId else nil
 	)
 
 	local camera = Workspace.CurrentCamera
@@ -2264,7 +2281,8 @@ function ViewmodelController:onReloadStarted(definition: any, perShell: boolean)
 		That is the RPG-7 and the classic rocket launcher: four seconds of
 		putting a rocket down a tube, which is the single most visible piece of
 		ammunition in the game and was previously four seconds of holding
-		nothing. The per-shell weapons take the other branch and get one round
+		nothing. (The RPG-7 and its Walrus Spec only come by here when no
+		rocket of their own is found on them: see Weapon/Guns/TubeLoad.) The per-shell weapons take the other branch and get one round
 		per shell, from onShellLoaded below.
 
 		The flare gun is one of those, but its one shell IS its reload, so that
@@ -2576,7 +2594,7 @@ local HANDS_MOUNT = CARRIED_PREFIX .. "Hands"
 	Rebuilt only when the character's shape actually changes, which is a respawn
 	or a weapon swap, not a frame.
 ]]
-type CarriedPart = { part: BasePart?, light: Light?, hands: boolean }
+type CarriedPart = { part: BasePart?, light: Light?, hands: boolean, thrown: boolean }
 
 local carried: { CarriedPart } = {}
 local carriedFor: Model? = nil
@@ -2592,11 +2610,12 @@ local function rebuildCarried(character: Model)
 			continue
 		end
 		local hands = child.Name == HANDS_MOUNT
+		local thrown = child == current.thrownMount
 		for _, descendant in child:GetDescendants() do
 			if descendant:IsA("BasePart") then
-				table.insert(carried, { part = descendant, light = nil, hands = hands })
+				table.insert(carried, { part = descendant, light = nil, hands = hands, thrown = thrown })
 			elseif descendant:IsA("Light") then
-				table.insert(carried, { part = nil, light = descendant, hands = hands })
+				table.insert(carried, { part = nil, light = descendant, hands = hands, thrown = thrown })
 			end
 		end
 	end
@@ -2621,6 +2640,120 @@ local function watchCarried(character: Model)
 	carriedTrove:connect(character.DescendantRemoving, function()
 		carriedDirty = true
 	end)
+end
+
+--[[
+	A bomb is thrown, on the frame of the press.
+
+	With a gun up the off hand lets go for a moment, and the gun shows it: up, forward
+	and over to one side. With the bomb itself in the hand there is no gun and no arm in
+	the picture at all, only the bomb the server put there, so an arm is made for it. It
+	comes over from beside the head, already on its way in its first frame, and the bomb is
+	gone from the hand with it. The server's own bomb is in the air a round trip later.
+]]
+ViewmodelController.Throw = table.freeze({
+	Seconds = 0.38,
+	-- Where the hand is, off the camera: beside the head, out in front with the arm long, and down past the foot of the picture.
+	From = Vector3.new(0.7, 0.3, -1.15),
+	Over = Vector3.new(0.28, 0.36, -1.8),
+	Down = Vector3.new(-0.2, -1.5, -1.3),
+	-- How much of the time the arm is on its way out, and where it hangs from.
+	Out = 0.34,
+	Shoulder = Vector3.new(0.85, -1.45, 0.45),
+	Across = 0.3,
+	-- An arm at full stretch is longer than one that holds a gun, or its end hung in the picture.
+	Longer = 1.5,
+	GunDrop = 1.5,
+})
+
+-- `held`: it was the bomb they had in the hand, and not a medkit or a classic Tool.
+function ViewmodelController:onThrow(held: boolean)
+	current.inspectClock = -1
+	if model then
+		local speed, rotationSpeed = kickPosition.speed, kickRotation.speed
+		kickPosition:impulse(Vector3.new(0.12, 0.16, -0.34) * speed * IMPULSE_GAIN)
+		kickRotation:impulse(
+			Vector3.new(math.rad(9), math.rad(-7), math.rad(12)) * rotationSpeed * IMPULSE_GAIN
+		)
+		return
+	end
+	if current.hidden then
+		return
+	end
+
+	local character = player.Character
+	if held then
+		current.thrownMount = character and character:FindFirstChild(HANDS_MOUNT)
+		current.thrownUntil = os.clock() + 1
+		carriedDirty = true
+	end
+
+	if current.throwArm then
+		current.throwArm:Destroy()
+	end
+	local arm = Instance.new("Model")
+	arm.Name = "FL_ThrowArm"
+	-- Laid with the hand at its pivot and the rest of the arm behind it, along +Z.
+	arm.WorldPivot = CFrame.identity
+	ViewmodelArms.build(
+		arm,
+		character,
+		CFrame.identity,
+		Vector3.zero,
+		Vector3.zAxis,
+		ViewmodelArms.RightChain,
+		"Right Arm",
+		ViewmodelController.Throw.Across
+	)
+	ViewmodelArms.release(character)
+	local last: BasePart? = nil
+	for _, part in arm:GetChildren() do
+		if part:IsA("BasePart") and (not last or part.Position.Z > last.Position.Z) then
+			last = part
+		end
+	end
+	if last then
+		-- Along the arm, whichever of its own sides that is.
+		local way = last.CFrame:VectorToObjectSpace(Vector3.zAxis)
+		local longer = ViewmodelController.Throw.Longer
+		last.Size += way:Abs() * longer
+		last.CFrame += Vector3.new(0, 0, longer * 0.5)
+	end
+	current.throwArm, current.throwAt = arm, os.clock()
+	self:stepThrow(Workspace.CurrentCamera)
+end
+
+--[[ Where the arm is by now, and away with it once it is through. Answers how far down a gun that
+     has come back to the hands is still to be held: it rises as the arm goes. ]]
+function ViewmodelController:stepThrow(camera: Camera?): number
+	local path, now = ViewmodelController.Throw, os.clock()
+	if current.thrownMount and now >= current.thrownUntil then
+		-- The server never took it, so it is in the hand still, and to be seen there.
+		current.thrownMount = nil
+		carriedDirty = true
+	end
+	local arm = current.throwArm
+	if not arm then
+		return 0
+	end
+	local share = (now - current.throwAt) / path.Seconds
+	if share >= 1 or not camera or current.hidden then
+		arm:Destroy()
+		current.throwArm = nil
+		return 0
+	end
+	local at
+	if share < path.Out then
+		-- Quick at once and slowing down, as an arm at the end of its reach does.
+		at = path.From:Lerp(path.Over, 1 - (1 - share / path.Out) ^ 2)
+	else
+		at = path.Over:Lerp(path.Down, smoothstep((share - path.Out) / (1 - path.Out)))
+	end
+	arm:PivotTo(camera.CFrame * CFrame.lookAt(at, at * 2 - path.Shoulder))
+	if arm.Parent ~= camera then
+		arm.Parent = camera
+	end
+	return path.GunDrop * (1 - smoothstep(share))
 end
 
 local function hideOwnWorldWeapon(hidden: boolean)
@@ -2651,7 +2784,7 @@ local function hideOwnWorldWeapon(hidden: boolean)
 	local handsReplaced = model ~= nil
 
 	for _, entry in carried do
-		local hideThis = hidden and (handsReplaced or not entry.hands)
+		local hideThis = entry.thrown or (hidden and (handsReplaced or not entry.hands))
 		local part = entry.part
 		if part then
 			if part.Parent then
@@ -2663,6 +2796,69 @@ local function hideOwnWorldWeapon(hidden: boolean)
 				light.Enabled = not hideThis
 			end
 		end
+	end
+end
+
+--[[
+	── THE EYE THE PICTURE IS SEEN FROM ────────────────────────────────────────
+
+	The gun is posed for the camera as it stands once Roblox and this game are through with it.
+	Anything else that moves it after that, a script of the place or whoever is testing it, moves the
+	eye and leaves the gun behind. That is what the pictures of the alpha 71 test show: the sights
+	were computed onto the crosshair, and the eye was half a stud ahead of them and a hair higher,
+	where the head is. A pistol's front sight stood two degrees under the crosshair for it, and
+	as the head swayed the gun wandered to the left and right by itself.
+
+	So before anything touches the camera in a new frame it is looked at once more: where it is then is
+	where the last picture was seen from. How far that is from where the gun was posed is how far the
+	gun has to go along in the next one. Its place alone: which way the player looks is theirs.
+
+	It is nothing at all when nobody does that, and then it costs one comparison a frame. A step of more
+	than Most is a cut to somewhere else and not an eye that leans.
+]]
+ViewmodelController.Eye = table.freeze({
+	Least = 0.0005,
+	Most = 1.5,
+	-- How quickly it follows: nearly all of the way within a twentieth of a second.
+	Follows = 45,
+	-- For so many seconds before Studio's Output says so, once.
+	Says = 3,
+})
+
+function ViewmodelController:watchEye(deltaTime: number)
+	local camera = Workspace.CurrentCamera
+	local off = Vector3.zero
+	if camera and camera == current.posedCamera then
+		off = current.posedAt:PointToObjectSpace(camera.CFrame.Position)
+		if off.Magnitude < ViewmodelController.Eye.Least or off.Magnitude > ViewmodelController.Eye.Most then
+			off = Vector3.zero
+		end
+	end
+	current.posedCamera = nil
+	if off == Vector3.zero and current.eye.Magnitude < ViewmodelController.Eye.Least then
+		current.eye = off
+		current.eyeSince = -1
+		return
+	end
+	current.eye = current.eye:Lerp(off, 1 - math.exp(-ViewmodelController.Eye.Follows * deltaTime))
+	local now = os.clock()
+	if current.eyeSince < 0 then
+		current.eyeSince = now
+	elseif
+		not current.eyeSaid
+		and now - current.eyeSince > ViewmodelController.Eye.Says
+		and RunService:IsStudio()
+	then
+		current.eyeSaid = true
+		print(
+			string.format(
+				"[ViewmodelController] something moves the camera after the game has: %.2f to the right, %.2f up "
+					.. "and %.2f ahead. The gun goes along with it.",
+				off.X,
+				off.Y,
+				-off.Z
+			)
+		)
 	end
 end
 
@@ -2714,6 +2910,7 @@ local function update(deltaTime: number)
 		hideOwnWorldWeapon(not thirdPerson)
 	end
 	applyHidden()
+	local thrown = ViewmodelController:stepThrow(camera)
 
 	if not model or current.hidden then
 		return
@@ -2944,7 +3141,13 @@ local function update(deltaTime: number)
 		offset -= Vector3.new(0, 4.4 / fovScale * atScope, 0)
 	end
 
-	model:PivotTo(camera.CFrame * CFrame.new(offset) * rotation)
+	if thrown > 0 then
+		offset -= Vector3.new(0, thrown, 0)
+	end
+
+	-- For where the eye will be by the time this is seen: see watchEye.
+	model:PivotTo(camera.CFrame * CFrame.new(offset + current.eye) * rotation)
+	current.posedCamera, current.posedAt = camera, camera.CFrame
 
 	-- What moves on the gun itself, once the gun is where it is.
 	local weapon = if GunMotion.isOn() then Registry.find("WeaponController") else nil
@@ -3023,8 +3226,17 @@ function ViewmodelController:start()
 	end)
 
 	RunService:BindToRenderStep(RENDER_NAME, RENDER_PRIORITY, update)
+	-- Before whatever else happens in a frame. CameraController takes its own offsets back off next.
+	RunService:BindToRenderStep(
+		RENDER_NAME .. "_Eye",
+		Enum.RenderPriority.First.Value,
+		function(deltaTime: number)
+			ViewmodelController:watchEye(deltaTime)
+		end
+	)
 	trove:add(function()
 		RunService:UnbindFromRenderStep(RENDER_NAME)
+		RunService:UnbindFromRenderStep(RENDER_NAME .. "_Eye")
 	end)
 end
 

@@ -1128,7 +1128,7 @@ function AmmoFactory:build(): number
 	count(place(magazines, M.WalrusRound.model, function()
 		local wally = TinyWally.build(M.WalrusRound.size.Z)
 		if wally then
-			-- He is as wide as he is long: which way he lies is said, and not measured.
+			-- One that sits up is as wide as he is long: which way he lies is said, and not measured.
 			wally:SetAttribute(AmmoConfig.NoseAttribute, true)
 		end
 		return wally

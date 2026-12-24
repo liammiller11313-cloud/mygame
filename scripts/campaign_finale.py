@@ -1040,7 +1040,7 @@ def name_checks():
 # The POWER ON hold and prompt, each with the condition in front of it (tight() text).
 SURVIVOR_GUARDS = (
     (
-        'Rescue = "Rescue", Resupply = "Resupply", PowerOn = "PowerOn"})',
+        'Rescue = "Rescue", Resupply = "Resupply", Give = "Give", PowerOn = "PowerOn"})',
         "INTERACT no longer has PowerOn beside Classic's kinds",
     ),
     (
@@ -1057,7 +1057,7 @@ SURVIVOR_GUARDS = (
         "local subject = targetPlayer and targetPlayer.Name or target.Name if kind == INTERACT.PowerOn then "
         "subject = tostring(Workspace:GetAttribute(Attributes.Game.CampaignMastLabel) or subject) end "
         "Remotes.Event.InteractPromptChanged:FireClient(player, {visible = true, verb = verb, subject = subject, "
-        "duration = record.interaction.duration})",
+        "duration = record.interaction.duration, player = targetPlayer, elapsed = elapsed})",
         "_beginInteract's hold reply no longer names Classic's subject outside POWER ON",
     ),
     (
@@ -1295,7 +1295,7 @@ ESCAPE_MUSIC_GUARDS = (
     (
         'if Attributes.get(Workspace, GA.CampaignState, "") == "Cutscene" then return PACING_CUE[state.pacing] '
         'or CUE.Ambient end if state.overrideCue ~= "" and now < state.overrideUntil then return '
-        "state.overrideCue end local phase = state.phase if phase == PHASE.Active then return CUE.Horde end",
+        "state.overrideCue end local shaped = ",
         "MusicController no longer hands Campaign's escape to the Director's pacing cue ahead of the panic "
         "override and the wave phases, so the horde's drums play under the flight (a wave's, or those of a "
         "panic called in the finale's last seconds, which no phase edge retires before the round ends)",

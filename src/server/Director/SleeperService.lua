@@ -25,6 +25,15 @@
 	horde it paces: a nest never thins the fight the team is already in. The
 	maroon reaper skips them, because standing still is their job.
 
+	── HEARD FIRST ───────────────────────────────────────────────────────────
+	One of them breathes, slow and loud enough for a room, so that a team hears a
+	nest before it sees it; whoever plays without sound reads it once. They wake with
+	a shriek of their own. Both used to be the horde's cry, or nothing.
+
+	In Campaign the nests lie by the next light tower, where the team is going, and
+	never within TowerClear of what opens it. Laid anywhere, two in three were never
+	met and only gave up waiting.
+
 	One wake check per nest per ScanInterval, against the shared survivor
 	snapshot the horde already reads: two nests, ten bodies and four survivors
 	is eighty distance tests four times a second, and no raycasts at all.
@@ -46,6 +55,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
+local AudioConfig = require(Shared.Config.AudioConfig)
 local CampaignConfig = require(Shared.Config.CampaignConfig)
 local DirectorConfig = require(Shared.Config.DirectorConfig)
 local Enums = require(Shared.Enums)
@@ -56,6 +66,7 @@ local MapConfig = require(Shared.Config.MapConfig)
 local ModifierConfig = require(Shared.Config.ModifierConfig)
 local RigUtil = require(Shared.Util.RigUtil)
 local Registry = require(Shared.Util.Registry)
+local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 
 local SpawnPlacement = require(script.Parent.SpawnPlacement)
@@ -65,6 +76,9 @@ local SPAWNING = DirectorConfig.Spawning
 local GA = Attributes.Game
 
 local COMMON = Enums.Infected.Common
+-- Their two sounds, by their rows in AudioConfig.Infected.
+local BREATH = "SleeperBreath"
+local SHRIEK = "SleeperWake"
 local ITEM_SPAWN_TAG = "FL_ItemSpawn"
 local AMMO_CRATE_TAG = MapConfig.AmmoCrates.Tag
 
@@ -199,9 +213,23 @@ local function anchorPosition(instance: Instance): Vector3?
 	return nil
 end
 
+--[[ Where Campaign's team is going next: what the next tower's puzzle wants found, or the tower itself. Nil in any
+     other mode, and once there is no tower left to light. ]]
+local function nextPlace(campaign: any): Vector3?
+	for _, tower in campaign:getContext().towers do
+		if tower.isTarget and not tower.everLit then
+			local puzzle = tower.puzzle
+			local home = if puzzle and not puzzle.solved then puzzle.home else nil
+			return if home then home.Position else tower.site.position
+		end
+	end
+	return nil
+end
+
 --[[ Every crate and shelf in the loaded map that a nest could be laid beside:
      inside the distance band, clear of Witches and of other nests. Shuffled,
-     so the same map does not hide its nests in the same rooms every round. ]]
+     so the same map does not hide its nests in the same rooms every round; in
+     Campaign the nearest to where the team is going first. ]]
 local function candidateAnchors(characters: { Model }): { Vector3 }
 	local maps = Registry.find("MapService")
 	local root = if maps and typeof(maps.getCurrentRoot) == "function" then maps:getCurrentRoot() else nil
@@ -220,6 +248,8 @@ local function candidateAnchors(characters: { Model }): { Vector3 }
 		end
 	end
 
+	local going: Vector3? = nil
+
 	--[[ Campaign's lit light towers are the team's ground: no nest is laid
 	     within Towers.NestClearance of one. Empty in every other mode, so the
 	     clearance below is exactly the one it always was. ]]
@@ -230,6 +260,7 @@ local function candidateAnchors(characters: { Model }): { Vector3 }
 		if campaign and typeof(campaign.getLitPositions) == "function" then
 			local ok, positions = pcall(campaign.getLitPositions, campaign)
 			lit = if ok and typeof(positions) == "table" then positions else {}
+			going = nextPlace(campaign)
 		end
 	end
 
@@ -247,7 +278,7 @@ local function candidateAnchors(characters: { Model }): { Vector3 }
 			if distance < CONFIG.MinDistance or distance > CONFIG.MaxDistance then
 				continue
 			end
-			local clear = true
+			local clear = not going or (going - position).Magnitude >= CONFIG.TowerClear
 			for _, witch in witches do
 				if (witch - position).Magnitude < CONFIG.WitchClearance then
 					clear = false
@@ -277,6 +308,11 @@ local function candidateAnchors(characters: { Model }): { Vector3 }
 	for index = #found, 2, -1 do
 		local swap = random:NextInteger(1, index)
 		found[index], found[swap] = found[swap], found[index]
+	end
+	if going then
+		table.sort(found, function(a, b)
+			return (a - going).Magnitude < (b - going).Magnitude
+		end)
 	end
 	return found
 end
@@ -448,6 +484,9 @@ local function buildPending()
 		local now = os.clock()
 		nest.laidAt = now
 		nest.wakeAt = now + CONFIG.GiveUpAfter
+		local audio = Registry.find("AudioService")
+		local sleeper = RigUtil.getRoot(nest.bodies[1])
+		nest.breath = if audio and sleeper then audio:play("Infected", BREATH, sleeper) else nil
 		if nest.darkUntil then
 			nest.wakeAt = math.max(nest.darkUntil + CONFIG.BlackoutGrace, nest.wakeAt)
 		end
@@ -465,6 +504,18 @@ end
 -- ════════════════════════════════════════════════════════════════════════════
 --  Waking
 -- ════════════════════════════════════════════════════════════════════════════
+
+local function tellNear(key: string, position: Vector3, reach: number)
+	Remotes.fireInRange("InfectedCue", position, reach, { key = key, position = position })
+end
+
+-- The breathing stops. AudioService takes back the voice of a sound that is gone.
+local function hold(nest: any)
+	if nest.breath then
+		nest.breath:Destroy()
+		nest.breath = nil
+	end
+end
 
 --[[ The nest rises: one shriek for the group, every sleeper back on its feet
      facing its own nearest survivor, and RiseTime of nothing before it moves.
@@ -484,6 +535,7 @@ local function wake(nest: any, why: string)
 	if index then
 		table.remove(nests, index)
 	end
+	hold(nest)
 	-- Anything not yet built stays unbuilt: the nest is up.
 	nest.pending = nil
 
@@ -514,7 +566,10 @@ local function wake(nest: any, why: string)
 			hunters[model] = huntUntil
 			if audio and not shrieked then
 				shrieked = true
-				audio:play("Infected", "CommonAlert", root)
+				local cue = AudioConfig.Infected[SHRIEK]
+				if audio:playOn(cue, root) then
+					tellNear(SHRIEK, root.Position, cue.rollOffMax * AudioConfig.CaptionReach)
+				end
 			end
 		end
 	end
@@ -541,6 +596,9 @@ end
 --[[ Forgets every nest without waking it: the round is over and the bodies are
      the round's to clear. ]]
 local function forgetAll()
+	for _, nest in nests do
+		hold(nest)
+	end
 	table.clear(nests)
 	table.clear(hunters)
 end
@@ -586,6 +644,18 @@ local function refreshHunters(now: number)
 			continue
 		end
 		brain:setTarget(target)
+	end
+end
+
+--[[ The words for the breathing, once a nest, as somebody comes near enough to hear it well. ]]
+local function sayBreathing(nest: any, snapshot: any)
+	for index = 1, snapshot.count do
+		local entry = snapshot.entries[index]
+		if (entry.position - nest.centre).Magnitude <= CONFIG.BreathSaid then
+			nest.said = true
+			tellNear(BREATH, nest.centre, CONFIG.BreathSaid)
+			return
+		end
 	end
 end
 
@@ -655,6 +725,8 @@ local function scan()
 			local why = wakeReason(nest, now, snapshot)
 			if why then
 				wake(nest, why)
+			elseif snapshot and not nest.said then
+				sayBreathing(nest, snapshot)
 			end
 		end
 	end
@@ -753,6 +825,15 @@ local function onEvent()
 				end)
 			end
 		end
+	end
+end
+
+--[[ Sends one body at whoever is nearest, and keeps it on somebody until it can see them for itself: what a woken
+     sleeper gets, for a wall of the wave's that sets out from as far away (Director/WaveShape). ]]
+function SleeperService:hunt(model: Model)
+	local infected = Registry.find("InfectedService")
+	if infected and infected:isTracked(model) then
+		hunters[model] = os.clock() + CONFIG.HuntFor -- and refreshHunters gives it somebody within a scan
 	end
 end
 

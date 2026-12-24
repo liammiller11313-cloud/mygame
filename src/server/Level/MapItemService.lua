@@ -24,13 +24,14 @@
 	it — there is no second copy to keep in sync, and nothing that can drift.
 
 	── WHEN A SPAWN POINT REFILLS ───────────────────────────────────────────────
-	When the item stops existing, and only then. Five things can empty a slot:
+	When the item stops existing, and only then. Six things can empty a slot:
 
 	    using it     destroyed   -> refill
 	    dying        destroyed   -> refill
 	    respawning   destroyed   -> refill
 	    dropping it  on the floor -> no
 	    swapping it  on the floor -> no
+	    giving it    a friend's   -> no, and it waits for the friend to use it
 
 	Dropping and swapping both leave the item lying in the world — pickup calls
 	dropWeapon on an occupied slot before it grants — so refilling on those would
@@ -615,6 +616,23 @@ function MapItemService:_onConsumed(player: Player, _slot: string, itemId: strin
 	end
 end
 
+--[[ Handed to a friend: the spot it came from waits for them to spend it now, and not for
+     somebody who no longer has it, or it would never refill. They had nothing in that slot, so
+     no other spot of its kind is theirs to wait for. ]]
+function MapItemService:_onGiven(giver: Player, taker: Player, itemId: string)
+	for _, spot in spots do
+		if spot.carrier == giver and spot.family.itemId == itemId then
+			for _, other in spots do
+				if other.carrier == taker and other.family.slot == spot.family.slot then
+					other.carrier = nil
+				end
+			end
+			spot.carrier = taker
+			return
+		end
+	end
+end
+
 --[[ Everything this player was carrying is gone at once — they died, or a
      new body reset their slots, and either way InventoryService destroyed the
      lot rather than dropping it. Every
@@ -689,6 +707,13 @@ function MapItemService:start()
 		end
 	else
 		warn("[MapItemService] no InventoryService; map item spawn points will never refill")
+	end
+
+	local survivors = Registry.find("SurvivorService")
+	if survivors and survivors.gave then
+		serviceTrove:add(survivors.gave:connect(function(...)
+			self:_onGiven(...)
+		end))
 	end
 
 	--[[ A carrier leaving is picked up by the tick rather than by

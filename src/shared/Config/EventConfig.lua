@@ -35,7 +35,7 @@
 	── WHY WEIGHTS RATHER THAN AN EQUAL ROLL ───────────────────────────────────
 	Because these are not equally good. Weather is the texture of the mode and
 	should be common; a surge is a real difficulty spike and should not be. An
-	equal roll over nine events would land the two aggressive ones more than a
+	equal roll over all of them would land the two aggressive ones more than a
 	fifth of the time, which is a different game.
 
 	── AND WHY EVERY EVENT HAS A WINDOW ────────────────────────────────────────
@@ -79,6 +79,8 @@ export type EventDefinition = {
 	     once-only because its whole value is that it is a surprise, and a second
 	     one is a radio station. The bonus is because it pays. ]]
 	repeatable: boolean,
+	-- And how often at most, for one that is. Nil: as often as the gaps and its cooldown allow.
+	most: number?,
 	--[[ Ids that may not be running at the same time as this. Symmetric by
 	     convention and checked both ways by the director anyway, so a one-sided
 	     entry still works. ]]
@@ -87,6 +89,9 @@ export type EventDefinition = {
 	     director's own pacing guard rather than by any event: two heavy events
 	     back to back is a spike nobody asked for, whatever the dice said. ]]
 	intensity: number,
+	--[[ No banner, no siren and no line, on any screen: what happens says it. For the ones that are
+	     over before a banner is read, or that a banner would give away. ]]
+	quiet: boolean?,
 }
 
 local EventConfig = {}
@@ -98,19 +103,44 @@ EventConfig.Enabled = true
 --[[
 	How long the director waits before it considers anything, and between events.
 
-	The first window is longer than the gap on purpose: the opening of a round is
+	The first window opens later than the gap on purpose: the opening of a round is
 	a loadout screen, a ready gate and a wave the team is still finding its feet
 	in, and an event landing on top of that is noise rather than a surprise.
+
+	Shorter than they were (150 to 330, and 120 to 360), because seven rounds in ten
+	had nothing in them but weather, a radio and the bonus. A full Classic round has
+	about four events now. Most of the new ones say nothing on any screen, so there
+	is no more talk than before.
 
 	These are the ONLY timing numbers in the system. Everything else about when
 	an event happens falls out of them, the per-event windows, and a uniform roll
 	— which is what makes the answer to "when is the next one" genuinely nobody's
 	to know, the server included, until it rolls.
 ]]
-EventConfig.FirstDelayMin = 150
-EventConfig.FirstDelayMax = 330
-EventConfig.GapMin = 120
-EventConfig.GapMax = 360
+EventConfig.FirstDelayMin = 100
+EventConfig.FirstDelayMax = 210
+EventConfig.GapMin = 50
+EventConfig.GapMax = 130
+
+-- The wave that is called THE LIGHTS ARE GOING (GameModeConfig.Waves), whose lamps are promised (server/Events/DarkWave).
+EventConfig.DarkWave = 13
+
+--[[
+	The frights: what comes at the team, as against what is only in the air.
+
+	An event of `Intensity` or more is one. None is drawn while somebody is down, soon
+	after a boss, or within `Apart` seconds of the last one. The ones that need a
+	moment of their own (the surge, the knocking, the one that does not turn) are kept
+	until the wave has it (server/Events/Moment), for at most `Wait` seconds.
+]]
+EventConfig.Frights = table.freeze({
+	Intensity = 0.4,
+	Apart = 60,
+	AfterBoss = 20,
+	AfterWitch = 60, -- she is one herself
+	Wait = 90, -- longer than any wave and its breather
+	Again = 15, -- seconds until the next draw, after one whose moment never came or that nobody was fit for
+})
 
 --[[ Nothing starts inside the last stretch of a round. The finale is the hardest
      part of the mode already; an event landing at 16:30 either does nothing
@@ -165,9 +195,13 @@ EventConfig.Id = table.freeze({
 	Thunderstorm = "Thunderstorm",
 	PowerFailure = "PowerFailure",
 	ZombieSurge = "ZombieSurge",
+	Caller = "Caller",
+	Knocking = "Knocking",
 	SupplyDrop = "SupplyDrop",
 	EmergencyBroadcast = "EmergencyBroadcast",
 	BonusObjective = "BonusObjective",
+	LightsWalk = "LightsWalk",
+	CarAlarm = "CarAlarm",
 })
 
 local ID = EventConfig.Id
@@ -260,7 +294,8 @@ EventConfig.Fallback = table.freeze({
 --[[
 	Supply drops: where a drop may land, and what the radio says.
 
-	The pile lands on a part in Events/SupplyDrops, never within
+	The pile lands on a part in Events/SupplyDrops, or, on a map with none, on
+	open ground the game found itself (server/Events/OpenGround), never within
 	TowerMargin + the pile's spread + a light tower's ring radius
 	(CampaignConfig.Towers.Radius) of a light tower or any other Campaign
 	prop's bounding box, or of Last Light's flare while it burns: a tower and a
@@ -340,6 +375,16 @@ EventConfig.Bonus = table.freeze({
 	DoneHold = 2,
 })
 
+--[[
+	THE WEIGHTS TOGETHER. Rain 12, fog 10, storm 8, radio 18, bonus 24, drop 8 and an armed car 14 (which
+	does nothing until somebody shoots it) are the quiet half. The one that does not turn 16, the knocking 30
+	and the surge 18 are the frights every map has: the last two are in the pool only when this wave or the next
+	has a place for them (Moment.isSoon), so they weigh about half of that. The lamps that go out one by one
+	18, blackout 10 and power failure 8 come on top where there are lamps. And every event that was no fright
+	makes the next one likelier to be one (RandomEventDirector's weightOf). How many rounds that leaves without a
+	fright is in docs/RANDOM_EVENTS.md; it was seven in ten, and five in ten with lamps. Moving one of these
+	moves all of them.
+]]
 local DEFINITIONS: { EventDefinition } = {
 	--[[ The common one, and the one that is nearly all texture. Rain is what
 	     makes the other events feel like weather rather than like scripting. ]]
@@ -347,7 +392,7 @@ local DEFINITIONS: { EventDefinition } = {
 		id = ID.HeavyRain,
 		displayName = "HEAVY RAIN",
 		announcement = "WEATHER WARNING: HEAVY RAIN",
-		weight = 20,
+		weight = 12,
 		duration = 120,
 		cooldown = 300,
 		minTime = 60,
@@ -364,7 +409,7 @@ local DEFINITIONS: { EventDefinition } = {
 		id = ID.DenseFog,
 		displayName = "DENSE FOG",
 		announcement = "VISIBILITY DROPPING — FOG ROLLING IN",
-		weight = 15,
+		weight = 10,
 		duration = 105,
 		cooldown = 300,
 		--[[ Not before wave 2. Fog is the one event that takes information away
@@ -398,7 +443,7 @@ local DEFINITIONS: { EventDefinition } = {
 		id = ID.Thunderstorm,
 		displayName = "THUNDERSTORM",
 		announcement = "SEVERE WEATHER WARNING: ELECTRICAL STORM",
-		weight = 12,
+		weight = 8,
 		duration = 135,
 		cooldown = 420,
 		minTime = 180,
@@ -430,12 +475,13 @@ local DEFINITIONS: { EventDefinition } = {
 	}),
 	--[[ The one that is genuinely harder rather than darker. Weighted low and
 	     gated late, and the director's heavy guard keeps it away from the other
-	     aggressive ones. ]]
+	     aggressive ones. Its banner comes with the howl, six silent seconds after
+	     it began, and the howl is its siren (Events/ZombieSurge). ]]
 	table.freeze({
 		id = ID.ZombieSurge,
 		displayName = "ZOMBIE SURGE",
 		announcement = "WARNING: LARGE GROUP INBOUND",
-		weight = 12,
+		weight = 18,
 		duration = 60,
 		cooldown = 420,
 		minTime = 240,
@@ -445,6 +491,42 @@ local DEFINITIONS: { EventDefinition } = {
 		repeatable = true,
 		conflicts = {},
 		intensity = 0.85,
+	}),
+	--[[ One infected alone in the open, with its back to you. Killed in one go it was nothing; woken, it
+	     screams and a crowd comes. Nobody is told. ]]
+	table.freeze({
+		id = ID.Caller,
+		displayName = "THE ONE THAT DOES NOT TURN",
+		announcement = "",
+		weight = 16,
+		duration = 60,
+		cooldown = 200,
+		minTime = 120,
+		maxTime = 860,
+		minWave = 3,
+		maxWave = 99,
+		repeatable = true,
+		most = 2,
+		conflicts = {},
+		intensity = 0.4,
+		quiet = true,
+	}),
+	--[[ Three heavy blows from close by, three more, and then a few come out of there. ]]
+	table.freeze({
+		id = ID.Knocking,
+		displayName = "SOMETHING IS KNOCKING",
+		announcement = "",
+		weight = 30,
+		duration = 14,
+		cooldown = 0,
+		minTime = 150,
+		maxTime = 860,
+		minWave = 3,
+		maxWave = 99,
+		repeatable = false,
+		conflicts = {},
+		intensity = 0.4,
+		quiet = true,
 	}),
 	table.freeze({
 		id = ID.SupplyDrop,
@@ -464,14 +546,14 @@ local DEFINITIONS: { EventDefinition } = {
 		conflicts = {},
 		intensity = 0.1,
 	}),
-	--[[ Once a round, and it is the only one that does nothing at all. It is here
-	     because a world that occasionally talks to you is a world, and because
-	     the first time it happens nobody knows it is harmless. ]]
+	--[[ Once a round. Half the time it does nothing at all, and it is here because a
+	     world that occasionally talks to you is a world. The other half, the voice
+	     is not the radio's, and it is talking about you (EventConfig.Watcher). ]]
 	table.freeze({
 		id = ID.EmergencyBroadcast,
 		displayName = "EMERGENCY BROADCAST",
 		announcement = "INCOMING RADIO TRANSMISSION",
-		weight = 15,
+		weight = 18,
 		duration = 30,
 		cooldown = 0,
 		minTime = 90,
@@ -502,6 +584,45 @@ local DEFINITIONS: { EventDefinition } = {
 		repeatable = false,
 		conflicts = {},
 		intensity = 0.1,
+	}),
+	--[[ The lamps go out one by one, toward the team. Only where there are lamps, once a round by the
+	     draw, and once more for certain in wave 13 (Events/DarkWave). Not one of DarkEvents: the
+	     sleepers would all wake as the lamps come back. Weighted for a round in four on a map that has
+	     lamps, by RandomEventDirector's own rules. `duration` is the walk itself; its module moves the end
+	     when it has to wait for a moment. ]]
+	table.freeze({
+		id = ID.LightsWalk,
+		displayName = "THE LIGHTS",
+		announcement = "",
+		weight = 18,
+		duration = 26,
+		cooldown = 0,
+		minTime = 180,
+		maxTime = 840,
+		minWave = 4,
+		maxWave = 99,
+		repeatable = false,
+		conflicts = { ID.Blackout, ID.PowerFailure },
+		intensity = 0.4,
+		quiet = true,
+	}),
+	--[[ A parked car near the team gets an alarm, and a small red light on its dash. The draw only arms
+	     it; a shot sets it off, any time later in the round (Level/AlarmService, at most two a round). ]]
+	table.freeze({
+		id = ID.CarAlarm,
+		displayName = "CAR ALARM",
+		announcement = "",
+		weight = 14,
+		duration = 4,
+		cooldown = 120,
+		minTime = 120,
+		maxTime = 860,
+		minWave = 2,
+		maxWave = 99,
+		repeatable = true,
+		conflicts = {},
+		intensity = 0.1,
+		quiet = true,
 	}),
 }
 
@@ -583,6 +704,46 @@ EventConfig.Broadcasts = table.freeze({
 			"I will keep the transmitter running as long as the generator holds.",
 		}),
 	}),
+})
+
+--[[
+	The other voice on that band. It comes up like any broadcast, and then it says what is true at the
+	moment it says it: how many of you there are, whether one of you is far from the rest, what is near.
+
+	Never "RADIO", which is somebody on your side, and never a name: it is nobody's fault. `Apart` is how
+	far from the nearest of the others counts as alone, and it is the last line that says so. Whoever is
+	still alone `Grace` seconds later meets a Hunter. When everybody is together it says so too, and nothing
+	comes. For one player it has lines of its own and no Hunter: he is not away from anybody.
+
+	Each `Count` line is for that many alive, from one to eight.
+]]
+EventConfig.Watcher = table.freeze({
+	Share = 0.5, -- of the rounds that get a broadcast at all
+	Speaker = "???",
+	Apart = 60,
+	Near = 60,
+	Grace = 12,
+	Quiet = 6, -- seconds nobody else has spoken for, before it says its next line
+	Count = table.freeze({
+		"There is one of you.",
+		"There are two of you.",
+		"There are three of you.",
+		"There are four of you.",
+		"There are five of you.",
+		"There are six of you.",
+		"There are seven of you.",
+		"There are eight of you.",
+	}),
+	Alone = "You are alone.",
+	Far = "One of you is a long way from the others.",
+	FarOfTwo = "You are a long way from each other.",
+	Asleep = "Some of them are asleep. Walk softly.",
+	Crying = "Can you hear her?",
+	Close = "They are close to you now.",
+	Clear = "Nothing is near you. Not yet.",
+	Turn = "Turn around.",
+	Together = "Good. Stay together.",
+	Moving = "Good. Keep moving.",
 })
 
 --[[ Enums is required for the round-state comparison the director makes, and

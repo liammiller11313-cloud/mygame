@@ -34,7 +34,9 @@
 	  * a non-repeatable event must not have run this round
 	  * nothing conflicting may be active
 	  * the module has to say the current map supports it
-	  * and it must not be a second heavy event in a row
+	  * it must not be a second heavy event in a row
+	  * and a fright (EventConfig.Frights) needs everybody on their feet, no boss
+	    who has only just come, and a while since the last one
 
 	If the pool comes back empty the whole draw is skipped and rescheduled. A
 	round where nothing qualifies is a round with no events, which is a legitimate
@@ -53,6 +55,12 @@
 	nobody asked for, must never be the reason a round stops. A start may also
 	DECLINE (return false and why) when it finds nothing to do; that costs the
 	round nothing, and the draw goes to the next event instead (see begin).
+
+	── A FRIGHT WAITS FOR ITS MOMENT ───────────────────────────────────────────
+	The draw falls anywhere in a wave, and a surge or a knock belongs in one part of
+	it. Such an event is `active` from the draw and does nothing until the wave has
+	room for it (Moment, which the module asks). A wait that comes to nothing is
+	given back: no count, no cooldown, and the next draw soon.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -70,9 +78,11 @@ local Remotes = require(Shared.Net.Remotes)
 local Rivals = require(Shared.Util.Rivals)
 local Trove = require(Shared.Util.Trove)
 
+local Moment = require(script.Parent.Moment)
 local Support = require(script.Parent.Support)
 
 local GA = Attributes.Game
+local FRIGHTS = EventConfig.Frights
 
 local RandomEventDirector = {}
 
@@ -94,11 +104,20 @@ local accumulator = 0
 	the ability cooldowns follow.
 ]]
 local active: any = nil
+--[[ A moment the round has promised by name (see `certain`), running beside whatever was drawn. The
+     same shape as `active`, and nil almost always. ]]
+local promised: any = nil
 local nextEventAt = 0
 --[[ When the round was paused, or 0. See the tick: the deadlines above are
      absolute, so a pause has to be added back rather than waited out. ]]
 local pausedSince = 0
 local lastIntensity = 0
+-- When the last fright ended (EventConfig.Frights), or -math.huge before the first.
+local lastFrightAt = -math.huge
+-- How many events have come and gone since then. See weightOf.
+local quietEvents = 0
+-- How often the draw that is due has been put off for them. See step.
+local putOff = 0
 --[[ The event that ran last, for the conflict rule. "" before the first one,
      and cleared with the round like everything else here. ]]
 local lastId = ""
@@ -259,6 +278,16 @@ local function eligible(definition: any, now: number, seconds: number, wave: num
 		if definition.cooldown > 0 and now - entry.lastEndedAt < definition.cooldown then
 			return false
 		end
+		if definition.most and entry.count >= definition.most then
+			return false
+		end
+	end
+
+	-- Asked again by the ones that wait, when their moment has come.
+	if definition.intensity >= FRIGHTS.Intensity then
+		if now - lastFrightAt < FRIGHTS.Apart or not Moment.isCalmEnough(now) then
+			return false
+		end
 	end
 
 	--[[ Two heavy events in a row is a spike nobody configured. The guard only
@@ -293,8 +322,20 @@ local function eligible(definition: any, now: number, seconds: number, wave: num
 	if not module then
 		return false
 	end
-	local ok, supported = pcall(module.supported)
-	return ok and supported == true
+	local ok, supported = pcall(module.supported, definition)
+	if not ok or supported ~= true then
+		return false
+	end
+	-- One that needs a certain part of a wave, and there is none of it for a while (Moment.isSoon).
+	return module.soon == nil or module.soon() == true
+end
+
+--[[ What an event weighs in this draw. A fright weighs its own weight once more for every event since the last one
+     that was none, so that a team does not go a whole round with rain, fog and a radio, which the dice alone would do to
+     one in three. ]]
+local function weightOf(definition: any): number
+	local weight = math.max(definition.weight, 0)
+	return if definition.intensity >= FRIGHTS.Intensity then weight * (1 + quietEvents) else weight
 end
 
 --[[ Everything that could happen right now, and the total weight of it. Both
@@ -314,7 +355,7 @@ local function pool(now: number): ({ any }, number)
 	for _, definition in EventConfig.Definitions do
 		if eligible(definition, now, seconds, wave) then
 			table.insert(out, definition)
-			total += math.max(definition.weight, 0)
+			total += weightOf(definition)
 		end
 	end
 	return out, total
@@ -331,7 +372,7 @@ local function draw(candidates: { any }, total: number): any
 	end
 	local roll = random:NextNumber() * total
 	for _, definition in candidates do
-		roll -= math.max(definition.weight, 0)
+		roll -= weightOf(definition)
 		if roll <= 0 then
 			return definition
 		end
@@ -360,9 +401,20 @@ local function finish(now: number)
 	publish(nil, 0)
 
 	local entry = record(running.definition.id)
-	entry.lastEndedAt = now
-	lastIntensity = running.definition.intensity
-	lastId = running.definition.id
+	if running.wasted then
+		-- Its moment never came (Moment). Nobody saw anything, so it has not been.
+		entry.count -= 1
+	else
+		entry.lastEndedAt = now
+		lastIntensity = running.definition.intensity
+		lastId = running.definition.id
+		if lastIntensity >= FRIGHTS.Intensity then
+			lastFrightAt = now
+			quietEvents = 0
+		else
+			quietEvents += 1
+		end
+	end
 
 	local module = modules[running.definition.id]
 	if module and typeof(module.stop) == "function" then
@@ -375,6 +427,58 @@ local function finish(now: number)
 	end
 
 	schedule(now, false)
+	if running.wasted then
+		print(
+			string.format(
+				"[RandomEventDirector] %s waited, and its moment did not come",
+				running.definition.id
+			)
+		)
+		nextEventAt = now + FRIGHTS.Again
+	end
+end
+
+--[[
+	Tells everybody what this is: the state for whoever joins, the banner and its
+	sound, and the line. At the start of nearly every event. A module that begins with
+	something else sets `context.tellLater` in its start and calls `context.tell()`
+	when the time comes; until then nothing on any screen says what is going on.
+]]
+local function tell(context: any)
+	local definition = context.definition
+	publish(definition, context.endsAt)
+	context.told = true
+
+	Remotes.Event.RandomEvent:FireAllClients({
+		id = definition.id,
+		name = definition.displayName,
+		endsAt = context.endsAt,
+		-- False when the event has a warning of its own, and the siren would be over it.
+		siren = context.siren,
+	})
+
+	local service = round()
+	if service and typeof(service.announce) == "function" and not definition.quiet then
+		local line = context.announcement
+		service:announce(
+			"",
+			if typeof(line) == "string" and line ~= "" then line else definition.announcement,
+			context.announceFor
+		)
+	end
+end
+
+-- The promised one over, or cut off. Its stop is called whatever happens, as every event's is.
+local function finishPromised()
+	local running = promised
+	if not running then
+		return
+	end
+	promised = nil
+	local ok, err = pcall(modules[running.definition.id].stop, running)
+	if not ok then
+		warn(string.format("[RandomEventDirector] %s stop threw: %s", running.definition.id, tostring(err)))
+	end
 end
 
 --[[
@@ -388,11 +492,19 @@ end
 	so a module that half-began cleans up. A start may also set
 	`context.announcement` to say something truer than the config's line, and
 	`context.announceFor`, in seconds, when that is more than a glance to read.
+
+	`asked` is for one a tester asked for (debugEvent): it does not wait for its moment,
+	and "sees" after the id is EmergencyBroadcast's.
 ]]
-local function begin(definition: any, now: number): string
+local function begin(definition: any, now: number, asked: (boolean | string)?): string
 	local module = modules[definition.id]
 	if not module then
 		return "missing"
+	end
+	-- Not a blackout over the promised lamps: it would find half of them out and the rest would come on in it.
+	if promised and (EventConfig.DarkEvents[definition.id] or promised.definition.id == definition.id) then
+		print(string.format("[RandomEventDirector] %s declined: the lights are going already", definition.id))
+		return "declined"
 	end
 
 	local context = {
@@ -402,7 +514,13 @@ local function begin(definition: any, now: number): string
 		     it exists so an event can keep whatever it needs between start,
 		     update and stop without a global of its own. ]]
 		state = {},
+		asked = asked,
 	}
+	context.tell = function()
+		if active == context then
+			tell(context)
+		end
+	end
 	active = context
 
 	local entry = record(definition.id)
@@ -438,26 +556,10 @@ local function begin(definition: any, now: number): string
 	--[[ Published only once start has succeeded, so a start that declines or
 	     throws never flickers FL_EventId: SleeperService reads a dark event
 	     ENDING as the lights coming back, and would wake every nest for a
-	     blackout that never happened. ]]
-	publish(definition, context.endsAt)
-
-	--[[ The banner and its sound, once, at the start. Announced AFTER start
-	     succeeded, so a player is never told about an event that did not
-	     happen. ]]
-	Remotes.Event.RandomEvent:FireAllClients({
-		id = definition.id,
-		name = definition.displayName,
-		endsAt = context.endsAt,
-	})
-
-	local service = round()
-	if service and typeof(service.announce) == "function" then
-		local line = context.announcement
-		service:announce(
-			"",
-			if typeof(line) == "string" and line ~= "" then line else definition.announcement,
-			context.announceFor
-		)
+	     blackout that never happened. The banner the same: a player is never told
+	     about an event that did not happen. ]]
+	if not context.tellLater then
+		tell(context)
 	end
 
 	--[[ The siren is NOT played here. EventController plays it on the remote
@@ -480,6 +582,9 @@ end
 -- ── the tick ────────────────────────────────────────────────────────────────
 
 local function step(now: number)
+	if promised and now >= promised.endsAt then
+		finishPromised()
+	end
 	if active then
 		local module = modules[active.definition.id]
 		if module and typeof(module.update) == "function" then
@@ -513,6 +618,14 @@ local function step(now: number)
 	if not roundIsLive() then
 		return
 	end
+	--[[ Somebody is down, or a boss has just come, and the last event was no fright either: a little later, up to
+	     a minute in all, rather than the weather again because it was the only thing left to draw. ]]
+	if quietEvents > 0 and putOff * FRIGHTS.Again < FRIGHTS.Apart and not Moment.isCalmEnough(now) then
+		putOff += 1
+		nextEventAt = now + FRIGHTS.Again
+		return
+	end
+	putOff = 0
 	local candidates, total = pool(now)
 	local chosen = draw(candidates, total)
 	if chosen and begin(chosen, now) == "declined" then
@@ -522,7 +635,7 @@ local function step(now: number)
 		local index = table.find(candidates, chosen)
 		if index then
 			table.remove(candidates, index)
-			total -= math.max(chosen.weight, 0)
+			total -= weightOf(chosen)
 		end
 		local second = draw(candidates, total)
 		if second then
@@ -537,11 +650,15 @@ end
      Called when a round ends, which is also when a round is abandoned, wiped or
      replaced — all four are the same thing to this file. ]]
 function RandomEventDirector:reset()
+	finishPromised()
 	if active then
 		finish(serverNow())
 	end
 	table.clear(history)
 	lastIntensity = 0
+	lastFrightAt = -math.huge
+	quietEvents, putOff = 0, 0
+	Moment.forget()
 	lastId = ""
 	nextEventAt = 0
 	pausedSince = 0
@@ -552,10 +669,70 @@ function RandomEventDirector:getActiveId(): string
 	return if active then active.definition.id else ""
 end
 
+--[[
+	Starts an event the round has PROMISED, now, and says whether it did: wave 13's lamps
+	(Events/DarkWave). It is not a draw. It asks for no window, no cooldown and no turn, and it runs
+	beside a drawn event rather than waiting for it, because a promise kept a minute late is broken.
+	That is only for an event with no banner (`quiet`), or the two would talk at once. What it does
+	respect: a live round, Campaign's refusals, EVERY MAN FOR THEMSELVES, and the dark. While a
+	blackout has the lamps there is nothing to put out, and the caller may ask again.
+
+	Its module is told by `context.certain`. It counts as the event having run, so an event that is
+	not repeatable is not drawn after it, and heldLight and reset know it as they know a drawn one.
+]]
+function RandomEventDirector:certain(id: string): boolean
+	local definition = EventConfig.get(id)
+	local module = modules[id]
+	if not definition or not definition.quiet or not module or promised or not roundIsLive() then
+		return false
+	end
+	if Rivals.isOn() or (active and EventConfig.DarkEvents[active.definition.id]) then
+		return false
+	end
+	if isCampaign() then
+		local campaign = Registry.find("CampaignService")
+		if campaign and campaign:refusesEvent(0) then
+			return false
+		end
+	end
+	--[[ The dice had the same one. Under way, it is what was promised, and twice in one wave would be a mistake to look
+	     at. Only waiting for its moment, it makes room: this is the moment. ]]
+	if active and active.definition.id == id then
+		if not active.wasted then
+			return true
+		end
+		finish(serverNow())
+	end
+	local context = {
+		definition = definition,
+		endsAt = serverNow() + definition.duration,
+		state = {},
+		certain = true,
+	}
+	promised = context
+	local ok, started, why = pcall(module.start, context)
+	if not ok or started == false then
+		warn(
+			string.format(
+				"[RandomEventDirector] %s was promised and did not start: %s",
+				id,
+				tostring(if ok then why else started)
+			)
+		)
+		finishPromised()
+		return false
+	end
+	record(id).count += 1
+	print(
+		string.format("[RandomEventDirector] %s, promised, at %ds into the round", id, math.floor(elapsed()))
+	)
+	return true
+end
+
 --[[ Starts an event by name, ignoring the schedule but NOT the module. For a
      developer testing one, and for nothing else — the eligibility rules are
      skipped deliberately so a wave-6 event can be seen without playing to wave
-     six. ]]
+     six. One that waits for its moment still waits. ]]
 function RandomEventDirector:forceEvent(id: string): boolean
 	local definition = EventConfig.get(id)
 	if not definition or active or not modules[id] then
@@ -573,7 +750,8 @@ end
 	Classic's final-wave cut-off, Campaign's refusals), and says so in the
 	Output when a draw would have refused. Every refusal says why. Listened
 	to only when RunService:IsStudio(), and the attribute is cleared as soon
-	as it is read, so setting the same id again runs it again. See
+	as it is read, so setting the same id again runs it again. One that waits
+	for its moment (Moment) does not: it begins now. See
 	docs/RANDOM_EVENTS.md.
 ]]
 function RandomEventDirector:debugEvent(id: string): string
@@ -581,7 +759,8 @@ function RandomEventDirector:debugEvent(id: string): string
 		print(string.format("[RandomEventDirector] FL_DebugEvent %q not started: %s", id, why))
 		return "refused"
 	end
-	local definition = EventConfig.get(id)
+	local name, wish = string.match(id, "^(%w+):(%w+)$")
+	local definition = EventConfig.get(name or id)
 	if not definition then
 		local ids = {}
 		for _, known in EventConfig.Definitions do
@@ -589,7 +768,7 @@ function RandomEventDirector:debugEvent(id: string): string
 		end
 		return refuse("no event has that id; the ids are " .. table.concat(ids, ", "))
 	end
-	local module = modules[id]
+	local module = modules[definition.id]
 	if not module then
 		return refuse("no module in server/Events/Events claims it")
 	end
@@ -601,7 +780,7 @@ function RandomEventDirector:debugEvent(id: string): string
 	end
 	-- Not from the tick, so it may start the lamp list if nothing has yet.
 	Support.warm()
-	local ok, supported = pcall(module.supported)
+	local ok, supported = pcall(module.supported, definition)
 	if not ok or supported ~= true then
 		local why = if ok
 			then "its module says this map cannot host it"
@@ -622,7 +801,7 @@ function RandomEventDirector:debugEvent(id: string): string
 		seconds = math.min(seconds, CampaignConfig.Events.ClockCap)
 	end
 	local drawable = eligible(definition, serverNow(), seconds, waveIndex())
-	local status = begin(definition, serverNow())
+	local status = begin(definition, serverNow(), wish or true)
 	print(string.format("[RandomEventDirector] FL_DebugEvent %q: %s", id, status))
 	if status == "started" and not drawable then
 		print(
@@ -642,17 +821,16 @@ end
      holds it. A lamp shot out during a blackout is then written down as it
      was BEFORE the blackout, and the next round puts it back lit. ]]
 function RandomEventDirector:heldLight(light: Instance): boolean?
-	local running = active
-	if not running then
-		return nil
-	end
-	local module = modules[running.definition.id]
-	if not module or typeof(module.held) ~= "function" then
-		return nil
-	end
-	local ok, was = pcall(module.held, running, light)
-	if ok and typeof(was) == "boolean" then
-		return was
+	-- The promised one, then the drawn one. By number and not from a list: either may be nil.
+	for slot = 1, 2 do
+		local running = if slot == 1 then promised else active
+		local module = running and modules[running.definition.id]
+		if module and typeof(module.held) == "function" then
+			local ok, was = pcall(module.held, running, light)
+			if ok and typeof(was) == "boolean" then
+				return was
+			end
+		end
 	end
 	return nil
 end
@@ -785,14 +963,20 @@ function RandomEventDirector:start()
 			local shift = math.max(now - pausedSince, 0)
 			pausedSince = 0
 			nextEventAt += shift
+			if promised then
+				promised.endsAt += shift
+			end
 			if active then
 				active.endsAt += shift
 				--[[ Republished so the client's own countdown moves with it rather
 				     than showing an event that ends in the past. ]]
-				publish(active.definition, active.endsAt)
+				if active.told then
+					publish(active.definition, active.endsAt)
+				end
 			end
 		end
 
+		Moment.watch(now)
 		step(now)
 	end)
 end

@@ -30,7 +30,7 @@ the round plays:
   * the three new reads Campaign added to shared services, each ported and
     run too: InfectedService:countNear (no corpse, no sleeper, no Witch),
     LevelService:getPointAtFlow, and StatsService:credit's allow-list, with
-    StatsService's blank() held to its sixteen counters, `lights` not one of
+    StatsService's blank() held to its twenty counters, `lights` not one of
     them, so nothing about a light tower is ever sent in Classic or Versus.
 
 A port vouches only for the code it was ported from, so each ported function
@@ -1151,14 +1151,14 @@ def shared_checks():
         and luau.tight(blank + "\nend")
         == "local function blank(): {[string]: number} return {kills = 0, specialKills = 0, bossKills = 0, "
         "headshots = 0, shots = 0, hits = 0, damageDealt = 0, shotgunDamage = 0, damageTaken = 0, friendlyFire = 0, "
-        "revives = 0, heals = 0, incaps = 0, downs = 0, deaths = 0, bonus = 0} end",
-        "StatsService's blank() changed: a snapshot must keep exactly its sixteen counters (Campaign's "
+        "revives = 0, frees = 0, saves = 0, covers = 0, heals = 0, healed = 0, incaps = 0, downs = 0, deaths = 0, bonus = 0} end",
+        "StatsService's blank() changed: a snapshot must keep exactly its twenty counters (Campaign's "
         "`lights` is credited lazily, never blanked in)",
     )
     code = luau.code_of(stats)
     check(
-        re.search(r"local CREDITABLE = table\.freeze\(\{ lights = true, heals = true, bonus = true \}\)", code) is not None,
-        "StatsService.credit's allow-list must be { lights = true, heals = true, bonus = true } and nothing else",
+        re.search(r"local CREDITABLE = table\.freeze\(\{ lights = true, heals = true, bonus = true, hushes = true \}\)", code) is not None,
+        "StatsService.credit's allow-list must be { lights = true, heals = true, bonus = true, hushes = true } and nothing else",
     )
     check(
         re.search(r"function StatsService:credit\(.*?if not CREDITABLE\[key\]", code) is not None,

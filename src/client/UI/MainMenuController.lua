@@ -369,7 +369,7 @@ local state = {
 	returnShown = -1,
 	returnAt = 0,
 	--[[ Whether this poster ends in the main menu (a wipe, or any Campaign round:
-	     RoundService sends that team home at ResultsDuration) rather than back
+	     RoundService sends that team home when the poster's time is up) rather than back
 	     to the lobby at PostRoundDuration, so the footer counts the right clock
 	     and names where it goes. ]]
 	returnHome = false,
@@ -1450,7 +1450,8 @@ local function showResults(payload: any)
 	--[[ Where this poster goes when its clock runs out, and how long that
 	     clock is: what the server will do, said in its own numbers. A wipe in
 	     any mode, and a Campaign round won or lost, send the team home to the
-	     main menu at ResultsDuration; a Classic or Versus win holds the lobby
+	     main menu once the poster has had its time (GameModeConfig.resultsTime,
+	     longer after a Campaign); a Classic or Versus win holds the lobby
 	     for the vote and the next round, PostRoundDuration in all. Campaign
 	     is read off the Workspace's mode, which the server sets as a round
 	     starts and leaves alone until the next one, so it is still this
@@ -1463,7 +1464,7 @@ local function showResults(payload: any)
 	state.returnAt = os.clock()
 		+ (
 			if state.returnHome
-				then GameModeConfig.Matchmaking.ResultsDuration
+				then GameModeConfig.resultsTime(Attributes.get(Workspace, GA.Mode, ""))
 				else GameModeConfig.Matchmaking.PostRoundDuration
 		)
 	state.returnShown = -1
@@ -1672,6 +1673,50 @@ end
 
 function MainMenuController:isOpen(): boolean
 	return state.open or state.results
+end
+
+--[[ For UI/TourController, which shows somebody new around. The page a player can press things
+     on at this moment, "Root" or "Modes", or nil: with the lights still coming on, under the vote,
+     the results or HOLD ON, and for somebody who is in the round. The second answer is whether
+     they have picked a mode already and are only waiting. ]]
+function MainMenuController:page(): (string?, boolean)
+	if not state.open or state.teleporting or state.voteOpen or state.inRound or state.intro:isPlaying() then
+		return nil, false
+	end
+	return state.page, state.committed or state.pending ~= ""
+end
+
+function MainMenuController:showRoot()
+	if state.page ~= "Root" then
+		setPage("Root", true)
+	end
+end
+
+--[[ And one of this screen's own things by name: what of it to light, and the button on it a
+     controller goes to. An entry of the row at the foot goes by its id. ]]
+function MainMenuController:spot(name: string): ({ GuiObject }, GuiButton?)
+	if name == "Play" then
+		return { playButton }, playButton
+	elseif name == "Back" then
+		return { backButton }, backButton
+	elseif name == "Modes" then
+		local cards = {}
+		for _, entry in modeEntries do
+			table.insert(cards, entry.button)
+		end
+		return cards, cards[1]
+	end
+	for _, entry in modeEntries do
+		if entry.id == name then
+			return { entry.button }, entry.button
+		end
+	end
+	for _, entry in navEntries do
+		if entry.id == name then
+			return { entry.button }, entry.button
+		end
+	end
+	return {}, nil
 end
 
 --[[
@@ -2014,6 +2059,10 @@ local function update(dt: number)
 				if state.returnHome then "BACK TO THE MENU IN %d" else "BACK TO THE LOBBY IN %d",
 				remaining
 			)
+			-- Right under the money, on a poster where everything else is the team's.
+			if state.reveal:isTeam() and payoutShown then
+				resultReturn.Text = "YOURS · " .. resultReturn.Text
+			end
 		elseif remaining > 0 then
 			resultReturn.Text = string.format("SECOND HALF IN %d", remaining)
 		else
@@ -3647,7 +3696,8 @@ end
 
 --[[
 	When the award card may land on the results poster: (seconds from now,
-	whether the poster is in its phone layout), or nil with no poster up.
+	whether the poster is in its phone layout, and where it stands on a poster
+	whose top is full), or nil with no poster up.
 
 	The menus run on the results clock. The debrief's beats come first, then
 	its badges; the award card waits until AwardAfterBadges after the last
@@ -3658,7 +3708,7 @@ end
 	and is 0 once the beat has passed or the poster was skipped. On a phone the
 	card docks right, in the column the poster leaves it (Reveal.CompactDockX).
 ]]
-function MainMenuController:awardDelay(): (number?, boolean?)
+function MainMenuController:awardDelay(): (number?, boolean?, any?)
 	local reveal = state.reveal
 	if not state.results or not reveal then
 		return nil
@@ -3667,7 +3717,7 @@ function MainMenuController:awardDelay(): (number?, boolean?)
 	if seconds == nil then
 		return nil
 	end
-	return seconds, reveal:isCompact()
+	return seconds, reveal:isCompact(), reveal:awardDock()
 end
 
 --[[ Whether the player skipped the results poster's reveal. A card counting

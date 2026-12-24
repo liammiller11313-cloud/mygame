@@ -305,6 +305,9 @@ local LESSONS: { Lesson } = {
 LessonConfig.BriefMark = "brief"
 LessonConfig.WayOutMark = "wayout" -- the Backrooms' own page there: its Campaign is another job
 LessonConfig.PadMark = "pad"
+-- And the way round the menu (UI/TourController): that it was offered, and its card after a first round.
+LessonConfig.TourMark = "tour"
+LessonConfig.TourPaidMark = "tourpaid"
 
 local byId: { [string]: Lesson } = {}
 for _, lesson in LESSONS do
@@ -323,6 +326,8 @@ function LessonConfig.isMark(word: string): boolean
 		or word == LessonConfig.BriefMark
 		or word == LessonConfig.WayOutMark
 		or word == LessonConfig.PadMark
+		or word == LessonConfig.TourMark
+		or word == LessonConfig.TourPaidMark
 end
 
 -- ── the HOW TO PLAY page ────────────────────────────────────────────────────

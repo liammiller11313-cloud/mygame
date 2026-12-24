@@ -14,7 +14,9 @@
 	                       black-and-white
 	                       warning that the next down is the last one — which now
 	                       drains the world while the player is still standing in
-	                       it, because that is when it is worth knowing
+	                       it, because that is when it is worth knowing. The same
+	                       card says what has hold of somebody who is pinned, and
+	                       how far off the nearest friend is (UI/PinCard)
 	  3. ROUND CARDS       team wipe and victory, from RoundStateChanged
 	  4. THE HANDOFF       RoundEnded lands the result card, then gets out of the
 	                       way for MainMenuController
@@ -65,6 +67,7 @@ local DeathNotice = require(script.Parent.DeathNotice)
 local HelpClock = require(script.Parent.HelpClock)
 local Identity = require(script.Parent.Identity)
 local LensBlood = require(script.Parent.LensBlood)
+local PinCard = require(script.Parent.PinCard)
 local RoundBar = require(script.Parent.RoundBar)
 local SafeArea = require(script.Parent.SafeArea)
 local ScaleLayer = require(script.Parent.ScaleLayer)
@@ -274,6 +277,7 @@ local state = {
 	diedAt = 0,
 	watching = false, -- dead, told so, and following a teammate; see DEATH_LOOK
 	helpSeconds = nil :: number?, -- what the line last counted, while somebody is helping
+	pin = nil :: PinCard.Words?, -- what the card says of whatever has this player, while something has
 	statusPlain = "", -- the card's line without its colour tags, which is what is measured
 	blackAndWhite = false,
 	healthFraction = 1,
@@ -681,6 +685,10 @@ local HELPING: { [string]: string } = table.freeze({
 --[[ The revive clock, as seen by the person it is for. ]]
 local function refreshReviveProgress()
 	local progress = if HELPING[state.survivorState] then Attributes.get(player, PA.ReviveProgress, 0) else 0
+	if state.pin then
+		-- The taps that tear them free, out of the ones it takes.
+		progress = state.pin.share
+	end
 	local bar = (if TouchLayout.now().short then STATUS_SHORT else STATUS_FULL).bar
 	statusProgress.Visible = progress > 0
 	statusProgressFill.Size = RoundBar.size(math.clamp(progress, 0, 1), bar.across / bar.tall)
@@ -714,9 +722,12 @@ local function refreshState()
 	end
 	local seconds = readHelp()
 	state.helpSeconds = seconds
+	local pin = PinCard.read()
+	state.pin = pin
 
 	-- A death that has cleared off comes back for somebody bringing this player back: it is news again.
-	statusPanel.Visible = downed or (dead and (seconds ~= nil or not state.watching))
+	statusPanel.Visible = downed or pin ~= nil or (dead and (seconds ~= nil or not state.watching))
+	statusWarning.TextColor3 = if pin then COLOR.AccentBright else COLOR.Danger
 	local line, plain = "WAITING FOR HELP", "WAITING FOR HELP"
 	if seconds then
 		line, plain = helpLine(seconds)
@@ -754,8 +765,13 @@ local function refreshState()
 		-- Black and white is the difference between "get me up" and "get me up
 		-- or that is the campaign", so it says so in as many words.
 		statusWarning.Text = if state.blackAndWhite then "BLACK AND WHITE — THE NEXT DOWN IS FATAL" else ""
+	elseif pin then
+		statusTitle.Text = pin.title
+		statusTitle.TextColor3 = COLOR.Danger
+		line, plain = pin.line, pin.plain
+		statusWarning.Text = pin.warning
 	end
-	if downed or dead then
+	if downed or dead or pin then
 		statusLine.Text = line
 		state.statusPlain = plain
 		placeStatus()
@@ -799,9 +815,10 @@ end
 
 --[[ Somebody's help beginning, ending, or a second nearer. Asked every frame as
      well: the server says when it will be done, and nothing after that. One
-     attribute, and only while there is something to be helped with. ]]
+     attribute, and only while there is something to be helped with. A pin's card is
+     asked the same way, for the friend who is running. ]]
 local function updateHelp()
-	if readHelp() ~= state.helpSeconds then
+	if readHelp() ~= state.helpSeconds or not PinCard.same(PinCard.read(), state.pin) then
 		refreshState()
 	end
 end
@@ -1569,6 +1586,17 @@ end
 
 function OverlayController:isCinematic(): boolean
 	return state.cinematic
+end
+
+--[[ Where the card of a player who is held, down or dead is, in reference px, for whoever has to
+     keep off it: left, top, right and bottom, or nothing while it is not up. ]]
+function OverlayController:getCardBox(): (number?, number?, number?, number?)
+	if not statusPanel.Visible then
+		return nil, nil, nil, nil
+	end
+	local at, size = statusPanel.Position, statusPanel.Size
+	local half = size.X.Offset / 2
+	return at.X.Offset - half, at.Y.Offset, at.X.Offset + half, at.Y.Offset + size.Y.Offset
 end
 
 --[[ The helicopter cutscene's hold on the screen: everything the takeover

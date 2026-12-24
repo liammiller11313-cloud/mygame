@@ -1,0 +1,19 @@
+{
+  "LR_Armchair": {"center": [-9.3612, 1.8469, 4.9942], "size": [4.9544, 3.6937, 4.4044], "triangles": 2412, "file": "CLOTH1"},
+  "LR_Boots": {"center": [12.15, 0.6075, -7.1], "size": [1.3, 1.145, 3.6], "triangles": 1748, "file": "CLOTH2"},
+  "LR_CoatA": {"center": [12.6445, 4.6544, -8.2386], "size": [0.6525, 2.6511, 1.3999], "triangles": 1178, "file": "CLOTH2"},
+  "LR_CoatB": {"center": [12.6972, 4.3346, -6.9205], "size": [0.5394, 2.9788, 1.482], "triangles": 1200, "file": "CLOTH2"},
+  "LR_CoatC": {"center": [12.6867, 4.7327, -5.6602], "size": [0.5626, 2.6822, 1.5198], "triangles": 1398, "file": "CLOTH2"},
+  "LR_Couch": {"center": [0.0085, 1.6159, 3.8078], "size": [11.6293, 3.2318, 3.0116], "triangles": 5691, "file": "CLOTH1"},
+  "LR_CurtainL": {"center": [-12.4055, 4.4614, -2.5], "size": [1.1909, 7.4135, 11.25], "triangles": 2268, "file": "CLOTH2", "hinge": [-12.38, 8.02, -2.5], "axis": [0, 0, 1]},
+  "LR_CurtainLBlown": {"center": [-11.1513, 4.5218, -2.5], "size": [3.6992, 7.2927, 11.25], "triangles": 2952, "file": "CLOTH2", "hinge": [-12.38, 8.02, -2.5], "axis": [0, 0, 1]},
+  "LR_CurtainR": {"center": [-12.2285, 4.4428, -6.6304], "size": [0.8324, 7.3797, 2.2846], "triangles": 2072, "file": "CLOTH2", "hinge": [-12.38, 8.02, -2.5], "axis": [0, 0, 1]},
+  "LR_CurtainRBlown": {"center": [-11.6114, 4.465, -6.4618], "size": [1.9072, 7.3353, 2.5287], "triangles": 2300, "file": "CLOTH2", "hinge": [-12.38, 8.02, -2.5], "axis": [0, 0, 1]},
+  "LR_DoorMat": {"center": [8.5, 0.0647, -9.65], "size": [3.4555, 0.1277, 2.0011], "triangles": 96, "file": "CLOTH2"},
+  "LR_FloorCushionA": {"center": [-4.9873, 0.3482, -0.8949], "size": [2.9714, 0.5466, 2.988], "triangles": 730, "file": "CLOTH1"},
+  "LR_FloorCushionB": {"center": [5.0125, 0.3448, -0.9088], "size": [3.0451, 0.5398, 2.9341], "triangles": 730, "file": "CLOTH1"},
+  "LR_PillowA": {"center": [-4.1032, 1.9558, 3.4452], "size": [1.6631, 1.6015, 1.0458], "triangles": 406, "file": "CLOTH1"},
+  "LR_PillowB": {"center": [4.1322, 1.9522, 3.442], "size": [1.7093, 1.6023, 1.0167], "triangles": 406, "file": "CLOTH1"},
+  "LR_Rug": {"center": [0.0252, 0.1148, -2.2009], "size": [16.3775, 0.2297, 9.6876], "triangles": 888, "file": "CLOTH2"},
+  "LR_Throw": {"center": [5.3428, 1.4856, 3.5959], "size": [1.4394, 2.1319, 1.7325], "triangles": 1368, "file": "CLOTH1", "both": true}
+}

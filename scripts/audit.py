@@ -2355,6 +2355,9 @@ if _RECORD_PATH in code:
                     _badge_words.add(_word)
         for _tier in re.finditer(r'\blabel = "([^"]*)"', _pass_body or ""):
             for _word in sorted(_badge_words):
+                # The poster takes the callsign off a row stamped with the same word (sayOnce).
+                if re.search(r"\bsayOnce\(row\.name, title\)", _rr_text):
+                    continue
                 if re.search(r"(?<![A-Z])%s(?![A-Z])" % re.escape(_word), _tier.group(1)):
                     problems.append(
                         f"{rel(SRC / 'shared/Config/ProgressionConfig.lua')}:{lineno(_pc_text, _pass_at + _tier.start())}  "

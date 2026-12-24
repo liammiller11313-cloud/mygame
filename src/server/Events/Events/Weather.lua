@@ -28,6 +28,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local EventConfig = require(Shared.Config.EventConfig)
+local MapConfig = require(Shared.Config.MapConfig)
 local Registry = require(Shared.Util.Registry)
 
 local Support = require(script.Parent.Parent.Support)
@@ -71,11 +72,21 @@ local Weather = {}
      same four lines with different numbers. ]]
 Weather.claims = { ID.HeavyRain, ID.DenseFog, ID.Thunderstorm }
 
---[[ Weather works anywhere. It needs nothing from the map — no folder, no
-     fixtures, no drop points — which is exactly why it is the common case and
-     why every map gets these three whatever else it supports. ]]
-function Weather.supported(): boolean
-	return true
+--[[ Weather needs nothing from the map: no folder, no fixtures, no drop points.
+     Only a sky. A map that is all under one roof (MapConfig's `indoors`, the
+     Backrooms) gets the fog, which can be anywhere, and neither the rain nor the
+     thunderstorm, which was announced there and never came. ]]
+function Weather.supported(definition: any): boolean
+	if definition.id == ID.DenseFog then
+		return true
+	end
+	local map = MapConfig.get(Support.mapId())
+	return not (map and map.indoors)
+end
+
+-- Why supported() says no, for the Studio test trigger (RandomEventDirector).
+function Weather.explain(): string
+	return "this map is under a roof (MapConfig's `indoors`), so it has no rain and no thunder"
 end
 
 function Weather.start(context: any)

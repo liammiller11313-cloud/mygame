@@ -356,6 +356,11 @@ end
 
 -- ── the API ─────────────────────────────────────────────────────────────────
 
+-- For UI/TourController: the money, and the line under it where there is one.
+function MenuNameplate:spot(): ({ GuiObject }, GuiButton?)
+	return { wallet, walletLine }, nil
+end
+
 --[[ Builds the plate in `layer` — the menu's scaled content layer — and starts
      listening. Once; a second call does nothing. ]]
 function MenuNameplate:attach(layer: Instance)

@@ -6,7 +6,9 @@
 	A map puts parts in Events/SupplyDrops and this picks one. It has no idea
 	what those places are — a rooftop, a parking lot, a back alley — and it does
 	not need to: the designer who put the part there knew, and that is the whole
-	contract. A map with no drop points never sees this event.
+	contract. On a map with no drop points it lands on open ground the game has
+	found itself and that a path from the team has reached (Events/OpenGround);
+	with none of that either, the map never sees this event.
 
 	Which one is rolled fresh every time, so the same map does not train players
 	to run to the same corner.
@@ -58,9 +60,11 @@ local Attributes = require(Shared.Net.Attributes)
 local CampaignConfig = require(Shared.Config.CampaignConfig)
 local Enums = require(Shared.Enums)
 local EventConfig = require(Shared.Config.EventConfig)
+local GameModeConfig = require(Shared.Config.GameModeConfig)
 local RaycastUtil = require(Shared.Util.RaycastUtil)
 local Registry = require(Shared.Util.Registry)
 
+local OpenGround = require(script.Parent.Parent.OpenGround)
 local Support = require(script.Parent.Parent.Support)
 local SupplyCrateModel = require(script.Parent.Parent.Parent.Assets.SupplyCrateModel)
 
@@ -130,6 +134,13 @@ local CANOPY_TURRET = 2
      spread, and a margin. ]]
 local CLEARANCE = CampaignConfig.Towers.Radius + SPREAD + DROPS.TowerMargin
 
+--[[ How far from the team a drop on ground the game found may land, in studs: far enough to be a
+     walk somebody has to decide on, and near enough to be back from before it is gone.
+     ExtractionService asks for the ways to such places by the same two numbers. ]]
+local GROUND_NEAR, GROUND_FAR = 60, 220
+-- The part the pile lies on there. Its name says nothing about a place, so the radio gives a distance.
+local GROUND_PAD = Vector3.new(4, 0.2, 4)
+
 -- Words a drop point's name can be made of and still say nothing about where it is.
 local GENERIC: { [string]: boolean } = {}
 for _, word in DROPS.GenericWords do
@@ -142,15 +153,19 @@ local SupplyDrop = {}
 
 SupplyDrop.claims = { EventConfig.Id.SupplyDrop }
 
--- Every drop point clear of the light towers, the other Campaign props and Last Light's burning flare.
-local function clearPoints(): { BasePart }
-	local boxes = Support.campaignBoxes()
-	-- What ExtractionService marks its circle with: there only while the flare burns.
+-- What ExtractionService marks its circle with: there only while the flare burns.
+local function addFlare(boxes: { any })
 	local flare = Workspace:FindFirstChild("FL_Extraction")
 	local circle = flare and flare:FindFirstChild("Circle")
 	if circle and circle:IsA("BasePart") then
 		table.insert(boxes, { frame = circle.CFrame, size = Vector3.zero })
 	end
+end
+
+-- Every drop point clear of the light towers, the other Campaign props and Last Light's burning flare.
+local function clearPoints(): { BasePart }
+	local boxes = Support.campaignBoxes()
+	addFlare(boxes)
 	local out = {}
 	for _, point in Support.dropPoints() do
 		local clear = true
@@ -165,6 +180,50 @@ local function clearPoints(): { BasePart }
 		end
 	end
 	return out
+end
+
+--[[ The same of the open ground the game found, on a map with no drop points at all (OpenGround has
+     none on any other). Not in Versus, where both halves get what the map's author put down. ]]
+local function clearGround(): { Vector3 }
+	if Workspace:GetAttribute(Attributes.Game.Mode) == GameModeConfig.Modes.Versus then
+		return {}
+	end
+	local boxes = Support.campaignBoxes()
+	addFlare(boxes)
+	local out = {}
+	for _, spot in OpenGround.reached(GROUND_NEAR, GROUND_FAR) do
+		local clear = true
+		for _, box in boxes do
+			if Support.boxDistance(spot, box.frame, box.size) < CLEARANCE then
+				clear = false
+				break
+			end
+		end
+		if clear then
+			table.insert(out, spot)
+		end
+	end
+	return out
+end
+
+--[[ A pad of our own on one of those, for the pile to lie on; nil with nowhere to put it. In
+     Workspace and not in the map, whose parts a joining player's screen counts. ]]
+local function layPad(): BasePart?
+	local spots = clearGround()
+	if #spots == 0 then
+		return nil
+	end
+	local pad = Instance.new("Part")
+	pad.Name = "Drop"
+	pad.Anchored = true
+	pad.CanCollide = false
+	pad.CanQuery = false
+	pad.CanTouch = false
+	pad.Transparency = 1
+	pad.Size = GROUND_PAD
+	pad.CFrame = CFrame.new(spots[random:NextInteger(1, #spots)] - Vector3.yAxis * GROUND_PAD.Y * 0.5)
+	pad.Parent = Workspace
+	return pad
 end
 
 --[[ A name that says nothing about a place: every word one of GenericWords
@@ -201,7 +260,7 @@ function SupplyDrop.radioLine(marker: BasePart, centre: Vector3?): string
 end
 
 function SupplyDrop.supported(): boolean
-	if #clearPoints() == 0 then
+	if #clearPoints() == 0 and #clearGround() == 0 then
 		return false
 	end
 	local placer = Registry.find("ItemPlacer")
@@ -212,7 +271,13 @@ end
 function SupplyDrop.explain(): string
 	local all = #Support.dropPoints()
 	if all == 0 then
-		return "no parts in the map's Events/SupplyDrops folder (the tester places them; see docs/RANDOM_EVENTS.md)"
+		return string.format(
+			"no parts in the map's Events/SupplyDrops folder, and of the %d open place(s) the game found itself "
+				.. "none is %d to %d studs from the team, clear, and reached by a path yet (it asks as each wave starts)",
+			OpenGround.count(),
+			GROUND_NEAR,
+			GROUND_FAR
+		)
 	end
 	if #clearPoints() == 0 then
 		return string.format(
@@ -332,6 +397,11 @@ end
 function SupplyDrop.start(context: any)
 	local points = if context.marker then { context.marker } else clearPoints()
 	if #points == 0 then
+		-- Ours to take away again, which stop does, also when this start declines further down.
+		context.state.pad = layPad()
+		points = { context.state.pad }
+	end
+	if #points == 0 then
 		return false, SupplyDrop.explain()
 	end
 	local placer = Registry.find("ItemPlacer")
@@ -373,7 +443,8 @@ function SupplyDrop.start(context: any)
 	     a map can also be swapped by hand under one that is running. What was
 	     put down on the old map's pad goes with it then, instead of hanging in
 	     the new map until the clock runs out. ]]
-	context.state.padGone = marker.Destroying:Connect(function()
+	local ground = if context.state.pad then Support.mapRoot() or marker else marker
+	context.state.padGone = ground.Destroying:Connect(function()
 		SupplyDrop.stop(context)
 	end)
 
@@ -406,6 +477,10 @@ function SupplyDrop.stop(context: any)
 	if context.state.padGone then
 		context.state.padGone:Disconnect()
 		context.state.padGone = nil
+	end
+	if context.state.pad then
+		context.state.pad:Destroy()
+		context.state.pad = nil
 	end
 end
 

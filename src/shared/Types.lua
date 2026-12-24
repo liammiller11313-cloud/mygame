@@ -101,6 +101,12 @@ export type SpawnOptions = {
 	     arena passes 0 so its interior is sampled. The distance from survivors
 	     is still minDistance either way. ]]
 	ringMin: number?,
+	-- Nothing under a roof while the whole team is out in the open: a wall of the wave's (Director/WaveShape).
+	openAir: boolean?,
+	-- No clear line to anybody, whichever way they look: for what has to be there already when somebody turns round.
+	unseen: boolean?,
+	-- With an anchor: only where a body could walk straight over from it, so a wall round it is the edge of the place.
+	together: boolean?,
 }
 
 --[[ A builder for a DamageContext that fills in the boring fields. Every call

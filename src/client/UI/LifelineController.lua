@@ -42,16 +42,22 @@
 	defibrillator and only for a body it would work on. Without one there is
 	nothing to be done for them and nothing to point at.
 
+	Somebody a long way from everybody (Survivors/Strays) has one as well, with a
+	person in it and ALONE · 84m. On their own screen the friend nearest to them has
+	one, his name and how far, and that is the only one of these they get: it is the
+	way back. Both are fainter than a call for help, hold still, and are the first
+	to give up their place.
+
 	Four at most, worst first: pinned, then down, then hanging, then dead, then
-	nearest. A pinned teammate breathes twice as fast as a downed one, in step
+	alone, then nearest. A pinned teammate breathes twice as fast as a downed one, in step
 	with the pulse on their panel; a dead one holds still, being in no hurry.
 
 	When it ends, it ends in a way that says how. A revive scales the cross up
 	and away; a shove or a kill that frees a pin lets the beacon go; a death
 	flattens the cross to a single bar, turns the beacon red, and holds it for
 	a moment before it fades, and the one that says they can be brought back pops
-	in after it. Going down plays UI.TeammateDown, at most once every
-	Lifeline.DownCooldown so a Tank landing on three people is one sound.
+	in after it. Going down plays UI.TeammateDown, and so does being pinned, at most
+	once every Lifeline.DownCooldown so a Tank landing on three people is one sound.
 
 	── WALLY ───────────────────────────────────────────────────────────────────
 	The fifth beacon in the pool is Wally's. When the night-light on the floor is
@@ -91,13 +97,10 @@
 	it goes and how it comes and goes.
 
 	── THE STAMP ───────────────────────────────────────────────────────────────
-	UI/LifelineStamp draws it; this decides when. Revives and defibs come from
-	Remotes.Rescued, which is the server's own record of who did it. Pin saves
-	come from UI/LifelineSaves, which puts a kill and a release together and
-	says nothing unless both halves are in — and for the one who was pinned,
-	nothing until the window after their release has closed, in case a
-	second teammate's kill was in it. Rescuer at 0.63, rescued at 0.58, and
-	the newest replaces the one on screen.
+	UI/LifelineStamp draws it; this decides when: on Remotes.Rescued, which is the
+	server's own record of who did it, for a revive, a pull from a ledge, a defib, a
+	closet and a special shoved or shot off somebody. Rescuer at 0.63 with what it was
+	worth, rescued at 0.58, and the newest replaces the one on screen.
 
 	── REDUCE MOTION ───────────────────────────────────────────────────────────
 	Fades only. A beacon fades in rather than popping, does not breathe, goes
@@ -125,6 +128,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local AudioConfig = require(Shared.Config.AudioConfig)
+local EconomyConfig = require(Shared.Config.EconomyConfig)
 local Enums = require(Shared.Enums)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
 local Registry = require(Shared.Util.Registry)
@@ -137,10 +141,10 @@ local WallyConfig = require(Shared.Config.WallyConfig)
 local HelpClock = require(script.Parent.HelpClock)
 local Identity = require(script.Parent.Identity)
 local LifelineBeacon = require(script.Parent.LifelineBeacon)
-local LifelineSaves = require(script.Parent.LifelineSaves)
 local LifelineStamp = require(script.Parent.LifelineStamp)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local Stage = require(script.Parent.Stage)
+local TouchLayout = require(script.Parent.TouchLayout)
 local TitleFlicker = require(script.Parent.TitleFlicker)
 local TopStack = require(script.Parent.TopStack)
 local UiMotion = require(script.Parent.UiMotion)
@@ -214,6 +218,10 @@ local MIN_SEPARATION = math.rad(9)
 local BODY_LIFT = 34
 local BODY_MARGIN = 24
 
+-- Between a beacon and the card of somebody who is held or down, and between one and the pad.
+local CARD_GAP = 6
+local PAD_GAP = 4
+
 -- ── timing ──────────────────────────────────────────────────────────────────
 
 -- "Revived: the cross scales 1 -> 1.8 and fades over 0.25 s."
@@ -232,6 +240,13 @@ local SLIDE_TIME = 0.15
 -- And to fade for the crosshair, or come back from it.
 local DIM_TIME = 0.15
 
+--[[ The two that are about being apart: a friend who is on his own, and the friend I am
+     to go back to. And how strong they are beside somebody who needs help. ]]
+local ALONE = "Alone"
+local FRIEND = "Friend"
+local APART: { [string]: boolean } = table.freeze({ [ALONE] = true, [FRIEND] = true })
+local APART_DIM = 0.75
+
 --[[ Which trouble outranks which, for the four slots: a pin is killing somebody
      NOW, a down bleeds out over a minute, a ledge holds for a while before it
      becomes a down, and the dead can wait. Nearest breaks the tie. ]]
@@ -240,6 +255,8 @@ local RANK: { [string]: number } = table.freeze({
 	Incapacitated = 1,
 	LedgeHanging = 2,
 	Dead = 3,
+	Friend = 4,
+	Alone = 4,
 })
 
 -- ── state ───────────────────────────────────────────────────────────────────
@@ -292,8 +309,6 @@ local state = {
 	downCueAt = 0,
 	-- Whether I could bring somebody back right now. See onOwnKit.
 	defib = false,
-	-- My own PinnedBy, for the pinned side of a save.
-	ownPinned = "",
 }
 
 local tracks: { [Player]: Track } = {}
@@ -309,7 +324,7 @@ local candidates: { Track } = {}
 local candidateCount = 0
 -- Reused every frame: the beacons on screen, in rank order, and their captions' boxes.
 local drawn: { Beacon } = {}
-local captionBoxes: { number } = table.create(LIFE.Pool * 4, 0)
+local captionBoxes: { number } = table.create(LIFE.Pool * 8, 0)
 
 --[[ This frame's view of the world, filled once at the top of any frame that
      draws something. Reference pixels throughout. ]]
@@ -373,17 +388,31 @@ local function readNumber(instance: Instance, name: string, default: number): nu
 	return default
 end
 
-local function stampSaved(rescued: Player)
+-- "+40 XP, +$25", either half alone, or "" for a rescue that paid nothing.
+local function worthOf(payload: any): string
+	local parts = {}
+	local xp, dollars = tonumber(payload.xp) or 0, tonumber(payload.dollars) or 0
+	if xp > 0 then
+		table.insert(parts, string.format("+%d XP", xp))
+	end
+	if dollars > 0 then
+		table.insert(parts, string.format("+%s%d", EconomyConfig.Symbol, dollars))
+	end
+	return table.concat(parts, ", ")
+end
+
+local function stampSaved(rescued: Player, worth: string)
 	if shown() then
 		local line = string.upper(rescued.DisplayName)
-		LifelineStamp.show(line, Identity.color(rescued), LIFE.StampY, LIFE.StampHold)
+		local hold = if worth ~= "" then LIFE.WorthHold else LIFE.StampHold
+		LifelineStamp.show(line, Identity.color(rescued), LIFE.StampY, hold, worth)
 	end
 end
 
 local function creditSaved(rescuer: Player)
 	if shown() then
 		local line = "BY " .. string.upper(rescuer.DisplayName)
-		LifelineStamp.show(line, Identity.color(rescuer), LIFE.CreditY, LIFE.CreditHold)
+		LifelineStamp.show(line, Identity.color(rescuer), LIFE.CreditY, LIFE.CreditHold, "")
 	end
 end
 
@@ -721,6 +750,84 @@ local function wrap(angle: number): number
 	return (angle + math.pi) % (2 * math.pi) - math.pi
 end
 
+--[[ A beacon's height and its caption's side, kept off my own card while I am held or down:
+     under it where there is room for both over the captions, and over it on a phone. ]]
+local function offMyCard(x: number, y: number, side: string): (number, string)
+	local overlay = Registry.find("OverlayController")
+	if not overlay or typeof(overlay.getCardBox) ~= "function" then
+		return y, side
+	end
+	local left, top, right, bottom = overlay:getCardBox()
+	if not left then
+		return y, side
+	end
+	local function meets(from: number, to: number, high: number, low: number): boolean
+		return x + from < right + CARD_GAP
+			and x + to > left - CARD_GAP
+			and y + high < bottom + CARD_GAP
+			and y + low > top - CARD_GAP
+	end
+	local spec = SIDES[side]
+	if meets(-BLOCK_ABOVE, BLOCK_ABOVE, -BLOCK_ABOVE, BLOCK_BELOW) then
+		local under = bottom + CARD_GAP + BLOCK_ABOVE
+		if fitsAt("Below", under) then
+			return under, "Below"
+		end
+		return top - CARD_GAP - BLOCK_BELOW, "Above"
+	elseif meets(spec.left, spec.right, spec.top, spec.bottom) then
+		-- Only its words are on it: they go to the other end of the square.
+		return y, if y > (top + bottom) / 2 then "Below" else "Above"
+	end
+	return y, side
+end
+
+--[[ How far down a square at the pad's edge has to go to be off every square and caption that
+     is there already: two friends to the right are on one line there, whatever their bearings.
+     Where it was, if there is no room under them. ]]
+local function underOthers(x: number, y: number, boxes: number): number
+	local lower = y
+	for _ = 1, boxes do
+		local clear = true
+		for index = 0, boxes - 1 do
+			local base = index * 4
+			if
+				x - BLOCK_ABOVE < captionBoxes[base + 3]
+				and x + BLOCK_ABOVE > captionBoxes[base + 1]
+				and lower - BLOCK_ABOVE < captionBoxes[base + 4]
+				and lower + BLOCK_BELOW > captionBoxes[base + 2]
+			then
+				lower = captionBoxes[base + 4] + PAD_GAP + BLOCK_ABOVE
+				clear = false
+			end
+		end
+		if clear then
+			break
+		end
+	end
+	return if lower + BLOCK_BELOW <= view.bottom then lower else y
+end
+
+--[[ And off the pad, whose buttons are drawn over it: at the pad's own edge, as one off the
+     screen is at the screen's, with its caption toward the middle. On a phone the pad is two
+     fifths of the picture, and a friend who was held had his mark half behind MELEE. ]]
+local function offThePad(x: number, y: number, side: string, boxes: number): (number, number, string)
+	local screen = TouchLayout.now()
+	local edge = TouchLayout.padLeft(screen, y - BLOCK_ABOVE, y + BLOCK_BELOW) - PAD_GAP - BLOCK_ABOVE
+	if x > edge then
+		x = edge
+		y = underOthers(x, y, boxes)
+	end
+	local spec = SIDES[side]
+	if x + spec.right <= TouchLayout.padLeft(screen, y + spec.top, y + spec.bottom) then
+		return x, y, side
+	elseif side == "Right" then
+		side = if y > view.height * 0.5 and fitsAt("Above", y) or not fitsAt("Below", y)
+			then "Above"
+			else "Below"
+	end
+	return x, y, side .. "Inside"
+end
+
 --[[
 	Puts every beacon that can be seen where it belongs.
 
@@ -728,7 +835,7 @@ end
 	fading out, then Wally — so the beacon that matters most is the one that
 	keeps its true bearing and its caption. Each later one on the ring is pushed
 	aside to MIN_SEPARATION from any already on it, and a caption is not drawn if
-	it would land on one that is. One over a body is never pushed: it is where
+	it would land on one that is, or on a square. One over a body is never pushed: it is where
 	they are.
 ]]
 local function layout(dt: number)
@@ -754,6 +861,12 @@ local function layout(dt: number)
 	end
 
 	local boxes = 0
+	local function give(left: number, top: number, right: number, bottom: number)
+		local base = boxes * 4
+		captionBoxes[base + 1], captionBoxes[base + 2] = left, top
+		captionBoxes[base + 3], captionBoxes[base + 4] = right, bottom
+		boxes += 1
+	end
 	for i = 1, count do
 		local beacon = drawn[i]
 		local track: Track? = beacon.owner
@@ -763,6 +876,8 @@ local function layout(dt: number)
 			else beacon.index == WALLY_SLOT and wally.located and not wally.offscreen
 		if onScreen then
 			x, y, side = bodyPoint(track or wally)
+			y, side = offMyCard(x, y, side)
+			x, y, side = offThePad(x, y, side, boxes)
 			x, y = slideTo(beacon, "body", x, y, dt)
 		else
 			local angle = beacon.angle
@@ -775,7 +890,8 @@ local function layout(dt: number)
 			beacon.drawAngle = angle
 			local clamped: boolean
 			x, y, clamped = ringPoint(angle)
-			side = sideFor(angle, y, clamped)
+			y, side = offMyCard(x, y, sideFor(angle, y, clamped))
+			x, y, side = offThePad(x, y, side, boxes)
 			x, y = slideTo(beacon, "ring", x, y, dt)
 		end
 		beacon:setSide(side)
@@ -786,7 +902,7 @@ local function layout(dt: number)
 		local dx, dy = px - view.width * 0.5, py - view.height * 0.5
 		beacon.near = dx * dx + dy * dy <= NAMETAG.ReticleRadius * NAMETAG.ReticleRadius
 
-		-- The caption's box on the screen, against every caption already drawn.
+		-- The caption's box on the screen, against everything already drawn.
 		local spec = SIDES[side]
 		local left, right = px + spec.left, px + spec.right
 		local top, bottom = py + spec.top, py + spec.bottom
@@ -805,13 +921,9 @@ local function layout(dt: number)
 		end
 		beacon:showCaption(clear)
 		if clear then
-			local base = boxes * 4
-			captionBoxes[base + 1] = left
-			captionBoxes[base + 2] = top
-			captionBoxes[base + 3] = right
-			captionBoxes[base + 4] = bottom
-			boxes += 1
+			give(left, top, right, bottom)
 		end
+		give(px - BLOCK_ABOVE, py - BLOCK_ABOVE, px + BLOCK_ABOVE, py + BLOCK_BELOW)
 	end
 end
 
@@ -889,7 +1001,9 @@ end
 -- Out of the way of the crosshair (layout says when), and back again.
 local function stepDim(beacon: Beacon, dt: number)
 	local most = dt / DIM_TIME
-	beacon.dim += math.clamp((if beacon.near then NAMETAG.ReticleAlpha else 1) - beacon.dim, -most, most)
+	local track: Track? = beacon.owner
+	local rest = if track and APART[track.kind] then APART_DIM else 1
+	beacon.dim += math.clamp((if beacon.near then NAMETAG.ReticleAlpha else rest) - beacon.dim, -most, most)
 end
 
 -- One teammate's beacon, one frame.
@@ -927,14 +1041,14 @@ local function stepTeammate(beacon: Beacon, dt: number, now: number, camera: Cam
 	if mode == "live" then
 		beacon.alpha = math.min(beacon.alpha + dt / (if reduced then FEEL.ReducedFade else MOTION.FastIn), 1)
 		local pinned = track.kind == "Pinned"
-		if not reduced and track.kind ~= STATE.Dead then
+		if not reduced and track.kind ~= STATE.Dead and not APART[track.kind] then
 			--[[ The panel's pulse, at the panel's pace — HudController breathes
 			     a downed teammate's status at IncapPulseSpeed x pi — and twice
 			     that for a pin, which is the more urgent of the two. ]]
 			local pace = if pinned then 2 else 1
 			rest = 1 + LIFE.Breathe * math.sin(now * OUTLINE.IncapPulseSpeed * math.pi * pace)
 		end
-		beacon:setGlyph(if pinned then "bang" else "cross")
+		beacon:setGlyph(if pinned then "bang" elseif APART[track.kind] then "person" else "cross")
 		if now >= beacon.toneAt then
 			beacon.toneAt = now + TONE_REFRESH
 			beacon.tone = Identity.color(track.player)
@@ -1164,22 +1278,6 @@ end
 
 local function update(dt: number)
 	local now = os.clock()
-	--[[ The pinned side of a save is answered here, once its window has
-	     closed. Asked before the visibility test so that one falling due
-	     under the menu is spent there, where creditSaved shows nothing,
-	     rather than stamped late when the menu closes. And only to a player
-	     still on their feet: one who went down, died or was left hanging
-	     inside the window has the status card where the stamp lands, and
-	     SAVED printed through YOU ARE DOWN says the opposite of what just
-	     happened; one pinned again is not saved either. The answer is spent
-	     either way. ]]
-	local rescuer = LifelineSaves.due(now)
-	if rescuer then
-		local mine = readState(player)
-		if mine == STATE.Healthy or mine == STATE.Hurt then
-			creditSaved(rescuer)
-		end
-	end
 	if not shown() then
 		return
 	end
@@ -1216,9 +1314,14 @@ local function recount()
 	troubleCount = count
 end
 
--- Standing after a pin, or about to be: a release that leaves somebody down was not a save.
-local function standing(stateName: string): boolean
-	return stateName == STATE.Healthy or stateName == STATE.Hurt or stateName == STATE.Pinned
+--[[ Whether a teammate on their feet has a beacon because one of us is a long way from the
+     team, and which of the two it is. Somebody who is alone sees the way back and no more. ]]
+local function apart(other: Player): string?
+	local mine = readNumber(player, PA.AloneFrom, 0)
+	if mine ~= 0 then
+		return if mine == other.UserId then FRIEND else nil
+	end
+	return if readNumber(other, PA.AloneFrom, 0) ~= 0 then ALONE else nil
 end
 
 --[[
@@ -1226,20 +1329,16 @@ end
 
 	`live` is false for the first read, when a player is first followed: what
 	they were already doing when I started watching is state, not news, so it
-	plays no sound and saves nobody.
+	plays no sound.
 
-	State and PinnedBy arrive as two separate changes. The server writes State
-	first, so a pin that ends with a teammate standing reads Pinned → Hurt
-	(still pinned by the attribute) and then PinnedBy → "" (free) — and the
-	other way round is handled too, because "standing" counts Pinned as about
-	to stand.
+	State and PinnedBy arrive as two separate changes, so for a moment somebody can
+	be on their feet and still held by the attribute, or the other way round.
 ]]
 local function refresh(track: Track, live: boolean)
 	local other = track.player
 	local stateName = readState(other)
 	local pinned = readPinned(other)
-	local oldState = track.state
-	local oldPinned = track.pinned
+	local oldState, oldPinned = track.state, track.pinned
 	track.state = stateName
 	track.pinned = pinned
 	track.progress = math.clamp(readNumber(other, PA.ReviveProgress, 0), 0, 1)
@@ -1250,12 +1349,13 @@ local function refresh(track: Track, live: boolean)
 	local gone = dead or stateName == STATE.Spectating
 	-- Somebody I could bring back: not one who is out of lives, whose body stays all the same.
 	local body = dead and state.defib and other:GetAttribute(PA.Eliminated) ~= true
-	local trouble = body or ((down or pinnedNow) and not gone)
+	local away = if gone or down or pinnedNow then nil else apart(other)
+	local trouble = body or away ~= nil or ((down or pinnedNow) and not gone)
 	-- What it was about until now, or "".
 	local was = if track.trouble then track.kind else ""
 
 	if trouble then
-		track.kind = if body then STATE.Dead elseif down then stateName else "Pinned"
+		track.kind = if body then STATE.Dead elseif down then stateName else away or "Pinned"
 		if pinned ~= "" then
 			track.pinnedKind = pinned
 		end
@@ -1273,7 +1373,7 @@ local function refresh(track: Track, live: boolean)
 			track.exit = if track.exit == "dead" then "dead" else "gone"
 		elseif stateName == STATE.Spectating then
 			track.exit = "gone"
-		elseif was == "Pinned" then
+		elseif was == "Pinned" or APART[was] then
 			track.exit = "freed"
 		else
 			track.exit = "revived"
@@ -1287,24 +1387,13 @@ local function refresh(track: Track, live: boolean)
 	end
 
 	local wasDown = oldState == STATE.Incapacitated or oldState == STATE.LedgeHanging
-	if down and not wasDown and shown() then
+	local wasPinned = oldState == STATE.Pinned or oldPinned ~= ""
+	if ((down and not wasDown) or (pinnedNow and not wasPinned and not gone)) and shown() then
 		local now = os.clock()
 		if now >= state.downCueAt then
 			state.downCueAt = now + LIFE.DownCooldown
 			UiSound.play(CUE.TeammateDown)
 		end
-	end
-
-	if oldPinned ~= "" and pinned == "" and standing(stateName) then
-		-- The pinned teammate's half of a save; LifelineSaves holds it for my kill.
-		locate(track)
-		local at = if track.located then track.position else nil
-		if LifelineSaves.released(oldPinned, other, os.clock(), at) then
-			stampSaved(other)
-		end
-	elseif down or gone then
-		-- Whatever let them go a moment ago, it did not save them.
-		LifelineSaves.forget(other)
 	end
 end
 
@@ -1343,6 +1432,7 @@ local function watch(other: Player)
 	track.trove:connect(other:GetAttributeChangedSignal(PA.State), changed)
 	track.trove:connect(other:GetAttributeChangedSignal(PA.PinnedBy), changed)
 	track.trove:connect(other:GetAttributeChangedSignal(PA.Eliminated), changed)
+	track.trove:connect(other:GetAttributeChangedSignal(PA.AloneFrom), changed)
 	track.trove:connect(other:GetAttributeChangedSignal(PA.ReviveProgress), function()
 		track.progress = math.clamp(readNumber(other, PA.ReviveProgress, 0), 0, 1)
 	end)
@@ -1361,18 +1451,6 @@ local function unwatch(other: Player)
 		track.exit = "gone"
 	end
 	recount()
-end
-
---[[ My own pin ending with me on my feet: the pinned side of a save, which
-     the kill feed's rows complete and the frame loop answers once its window
-     has closed (LifelineSaves.due). ]]
-local function onOwnPin()
-	local pinned = readPinned(player)
-	local old = state.ownPinned
-	state.ownPinned = pinned
-	if old ~= "" and pinned == "" and standing(readState(player)) then
-		LifelineSaves.freed(old, os.clock())
-	end
 end
 
 --[[ My own kit or state changed, and with it whether a dead teammate is somebody I
@@ -1407,45 +1485,8 @@ end
 
 -- ── remotes ─────────────────────────────────────────────────────────────────
 
--- My kills: the shooter's half of a pin save.
-local function onHitConfirmed(payload: any)
-	if typeof(payload) ~= "table" or payload.killed ~= true or typeof(payload.kind) ~= "string" then
-		return
-	end
-	local position = if typeof(payload.position) == "Vector3" then payload.position else nil
-	local saved = LifelineSaves.killed(payload.kind, os.clock(), position)
-	if saved then
-		stampSaved(saved)
-	end
-end
-
---[[ A teammate's kill of a special: the other half of mine being freed. The
-     feed names the killer by their Name, and only a teammate's row counts. ]]
-local function onKillFeed(payload: any)
-	if
-		typeof(payload) ~= "table"
-		or typeof(payload.killer) ~= "string"
-		or typeof(payload.victim) ~= "string"
-	then
-		return
-	end
-	local kind = LifelineSaves.kindNamed(payload.victim)
-	if not kind then
-		return
-	end
-	local found = Players:FindFirstChild(payload.killer)
-	if not found or not found:IsA("Player") then
-		return
-	end
-	local killer = found :: Player
-	if not isTeammate(killer) then
-		return
-	end
-	LifelineSaves.fedKill(kind, killer, os.clock())
-end
-
---[[ A revive or a defib, from the server's own record of who did it. Only the
-     two people in it are ever sent one. ]]
+--[[ Somebody got somebody up or out, from the server's own record of who did it.
+     Only the two people in it are ever sent one. ]]
 local function onRescued(payload: any)
 	if typeof(payload) ~= "table" then
 		return
@@ -1458,7 +1499,7 @@ local function onRescued(payload: any)
 		return
 	end
 	if rescuer == player then
-		stampSaved(rescued :: Player)
+		stampSaved(rescued :: Player, worthOf(payload))
 	elseif rescued == player then
 		creditSaved(rescuer :: Player)
 	end
@@ -1590,20 +1631,17 @@ function LifelineController:start()
 	trove:connect(Players.PlayerAdded, watch)
 	trove:connect(Players.PlayerRemoving, unwatch)
 
-	state.ownPinned = readPinned(player)
-	trove:connect(player:GetAttributeChangedSignal(PA.PinnedBy), onOwnPin)
 	trove:connect(player:GetAttributeChangedSignal(PA.VersusRole), onOwnRole)
+	-- Whom I am to go back to, or that I am back.
+	trove:connect(player:GetAttributeChangedSignal(PA.AloneFrom), function()
+		for _, track in tracks do
+			refresh(track, true)
+		end
+	end)
 
 	trove:connect(Remotes.Event.Rescued.OnClientEvent, onRescued)
-	trove:connect(Remotes.Event.HitConfirmed.OnClientEvent, onHitConfirmed)
-	trove:connect(Remotes.Event.KillFeed.OnClientEvent, onKillFeed)
-	--[[ A round ending takes every beacon and stamp with it, and every half of
-	     a save still waiting: nothing in the next round is the other half of
-	     anything in this one. ]]
-	trove:connect(Remotes.Event.RoundEnded.OnClientEvent, function()
-		clearAll()
-		LifelineSaves.clear()
-	end)
+	-- A round ending takes every beacon and stamp with it.
+	trove:connect(Remotes.Event.RoundEnded.OnClientEvent, clearAll)
 
 	for _, tagged in CollectionService:GetTagged(Attributes.WallyTag) do
 		adoptWally(tagged)

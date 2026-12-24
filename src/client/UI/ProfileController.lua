@@ -102,6 +102,8 @@ local state = {
 	--[[ The one Dollar item this player is saving for, or "". Predicted locally
 	     like `active`; the server's copy arrives on every sync. ]]
 	goal = "",
+	-- Whether the way round the menu has been paid for: once in a profile's life.
+	tourPaid = false,
 }
 
 --[[ What the server was last told, or last said, the goal is; and whether a
@@ -124,6 +126,10 @@ end
      will not be there tomorrow. ]]
 function ProfileController:isDegraded(): boolean
 	return state.degraded
+end
+
+function ProfileController:isTourPaid(): boolean
+	return state.tourPaid
 end
 
 function ProfileController:getDollars(): number
@@ -380,6 +386,7 @@ local function onSynced(payload: any)
 	state.dollars = if typeof(balance) == "number" then math.max(balance, 0) else 0
 	state.owned = if typeof(payload.owned) == "table" then payload.owned else {}
 	state.degraded = payload.degraded == true
+	state.tourPaid = payload.tourPaid == true
 	state.active = LoadoutConfig.clampIndex(payload.active)
 	--[[ Sanitised again on arrival. Not distrust of the server — it sanitised
 	     these on the way out — but the SHAPE has to be right for the screens

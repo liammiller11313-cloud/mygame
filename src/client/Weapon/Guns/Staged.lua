@@ -17,6 +17,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GunPieces = require(Shared.Util.GunPieces)
+local Warhead = require(Shared.Util.Warhead)
 
 local Plays = require(script.Parent.Plays)
 local Rig = require(script.Parent.Rig)
@@ -485,6 +486,12 @@ function Staged.step(
 		local through = if visibly then 0 else 1
 		if piece and piece.part.Transparency ~= through then
 			piece.part.Transparency = through
+			-- And whatever it is made of besides: a rocket of an owner's own model, or a tiny Wally, is many parts.
+			for _, rider in rig.riders do
+				if rider.on == name then
+					Warhead.showPart(rider.part, visibly, rider.clear)
+				end
+			end
 		end
 	end
 

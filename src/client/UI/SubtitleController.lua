@@ -16,6 +16,17 @@
 	once) each line's dwell shortens toward MIN_DWELL rather than the queue
 	playing out in slow motion for eight seconds after the moment has passed.
 
+	── SOMEBODY IN TROUBLE DOES NOT WAIT ───────────────────────────────────────
+	First come, first served put "I'm down!" behind the radio and the wave, up to
+	seven seconds after he had gone down, and with five waiting it was the oldest
+	that was thrown away, whatever it said. So a line has a rank, 0 for nearly all
+	of them. One of URGENT_RANK goes in front of the queue and is up as soon as the
+	running line has had MIN_DWELL; that one comes back afterward for the rest of
+	its time, so that nothing the radio has to say is lost to it. At most
+	MAX_URGENT of them wait, the newest: four people going down together is one
+	thing that has happened, not four. And a queue that is too long loses the
+	oldest of its lowest rank.
+
 	── WHAT THE SPECIALS ARE HEARD TO DO ───────────────────────────────────────
 	The same line also writes down the sound a special infected makes, and which
 	way it is: "[HUNTER GROWLS]  LEFT". Those are not callouts and never join the
@@ -86,6 +97,10 @@ local DEFAULT_DWELL = 2.6
 -- Past this the queue is stale rather than backed up: the fight has moved on.
 local MAX_QUEUE = 4
 
+-- A line of this rank or more is somebody in trouble (Remotes.Subtitle), and how many of them may wait.
+local URGENT_RANK = 2
+local MAX_URGENT = 2
+
 --[[ A special's sound, in seconds: how long its line stays up, how long it may
      wait for the line to come free before it is old news, and how soon the same
      sound may be written again. The last a little under the four seconds a
@@ -116,7 +131,7 @@ local root: Frame
 local line: TextLabel
 
 -- Each line as it will be drawn, names coloured. See compose.
-local queue: { { text: string, dwell: number } } = {}
+local queue: { { text: string, dwell: number, rank: number } } = {}
 
 -- Who left the server last, the newest first. "Nick has dropped out." is about one of them.
 local gone: { Player } = {}
@@ -137,6 +152,8 @@ local clock = 0
 local state = {
 	cinematic = false,
 	remaining = 0,
+	-- How long the line that is up has been up.
+	shown = 0,
 	alpha = 0,
 	target = 0,
 	current = nil :: any,
@@ -208,10 +225,36 @@ local function advance()
 	-- before the situation that produced it is over.
 	local pressure = math.min(#queue, MAX_QUEUE) / MAX_QUEUE
 	state.remaining = entry.dwell - (entry.dwell - MIN_DWELL) * pressure
+	state.shown = 0
 	line.Text = entry.text
 	-- Sized per caption; see lineWidth for why it is not a constant.
 	line.Size = UDim2.fromOffset(lineWidth(), LINE_HEIGHT)
 	state.target = 1
+end
+
+-- How many of the lines at the front of the queue are somebody in trouble.
+local function urgentWaiting(): number
+	local count = 0
+	while queue[count + 1] and queue[count + 1].rank >= URGENT_RANK do
+		count += 1
+	end
+	return count
+end
+
+--[[ Takes the running line down for somebody in trouble, once it has had MIN_DWELL. It goes
+     back in the queue, behind them, for what it has left, if that is long enough to read. ]]
+local function stepAside()
+	local running = state.current
+	if urgentWaiting() == 0 or state.shown < MIN_DWELL then
+		return
+	end
+	if running.rank < URGENT_RANK and state.remaining >= MIN_DWELL then
+		running.dwell = state.remaining
+		table.insert(queue, urgentWaiting() + 1, running)
+	end
+	-- Taken down, not faded, for the reason a sound's words are.
+	state.current = nil
+	state.alpha = 0
 end
 
 --[[ Which side of where the camera is looking a sound came from, or "" on top
@@ -292,6 +335,11 @@ local function update(dt: number)
 		end
 	end
 
+	if state.current and not state.current.key then
+		state.shown += dt
+		stepAside()
+	end
+
 	if state.cinematic then
 		state.target = 0
 	elseif state.current then
@@ -365,18 +413,35 @@ end
 
 -- ── public API ──────────────────────────────────────────────────────────────
 
---[[ Queues a caption. `speaker` may be empty for a line with no owner. ]]
-function SubtitleController:say(speaker: string, text: string, duration: number?)
+--[[ Queues a caption. `speaker` may be empty for a line with no owner, and `rank` is
+     left out by everything but somebody in trouble. See the header. ]]
+function SubtitleController:say(speaker: string, text: string, duration: number?, rank: number?)
 	if not enabled or typeof(text) ~= "string" or text == "" then
 		return
 	end
 	local dwell = if typeof(duration) == "number" and duration > 0 then duration else DEFAULT_DWELL
-	table.insert(queue, {
+	local entry = {
 		text = compose(if typeof(speaker) == "string" then speaker else "", text),
 		dwell = math.clamp(dwell, MIN_DWELL, MAX_DWELL),
-	})
+		rank = if typeof(rank) == "number" then rank else 0,
+	}
+	if entry.rank >= URGENT_RANK then
+		local ahead = urgentWaiting()
+		table.insert(queue, ahead + 1, entry)
+		if ahead >= MAX_URGENT then
+			table.remove(queue, 1)
+		end
+	else
+		table.insert(queue, entry)
+	end
 	while #queue > MAX_QUEUE do
-		table.remove(queue, 1)
+		local worst = 1
+		for index, waits in queue do
+			if waits.rank < queue[worst].rank then
+				worst = index
+			end
+		end
+		table.remove(queue, worst)
 	end
 end
 
@@ -495,7 +560,8 @@ function SubtitleController:start()
 		SubtitleController:say(
 			tostring(payload.speaker or ""),
 			tostring(payload.text or ""),
-			if typeof(payload.duration) == "number" then payload.duration else nil
+			if typeof(payload.duration) == "number" then payload.duration else nil,
+			payload.rank
 		)
 	end)
 

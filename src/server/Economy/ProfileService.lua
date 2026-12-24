@@ -65,6 +65,7 @@
 	    passGrants
 	    codeWeapons
 	    goal            the one item being saved for
+	    tourPaid        true once the way round the menu has been paid for
 
 	Nothing else — and half of these were once missing from this list while
 	`serialise` wrote them and `migrate` read them back, which is exactly the
@@ -279,6 +280,8 @@ export type Profile = {
 	     an unlock: never written for an owner, cleared when the item is bought,
 	     dropped on load once it is owned or no longer for sale. ]]
 	goal: string,
+	-- Whether EconomyConfig.TourPay has been given. It is given once (payTour).
+	tourPaid: boolean,
 	--[[ Not persisted. True when this profile could not be read and must never
 	     be written — see THE ONE RULE. ]]
 	degraded: boolean,
@@ -408,6 +411,7 @@ local function blankProfile(): Profile
 		callsign = "",
 		accent = "",
 		goal = "",
+		tourPaid = false,
 		degraded = false,
 		dirty = false,
 		changes = 0,
@@ -737,6 +741,9 @@ local function migrate(stored: any, isOwner: boolean?): Profile
 		profile.goal = goal
 	end
 
+	-- Only a real true: anything else a store could hold here means it was not paid.
+	profile.tourPaid = stored.tourPaid == true
+
 	return profile
 end
 
@@ -773,6 +780,8 @@ local function serialise(profile: Profile, lock: any): any
 		accent = profile.accent,
 		-- Omitted when empty: most profiles never pin, and nine bytes on every save buys nothing.
 		goal = if profile.goal ~= "" then profile.goal else nil,
+		-- And left out until it is so, for the same reason.
+		tourPaid = if profile.tourPaid then true else nil,
 		lock = lock,
 	}
 end
@@ -1093,6 +1102,7 @@ function ProfileService:sync(player: Player)
 		abilities = abilitySet(player, profile),
 		abilitySlots = profile.abilitySlots,
 		goal = profile.goal,
+		tourPaid = profile.tourPaid,
 		degraded = profile.degraded,
 	})
 end
@@ -1959,6 +1969,23 @@ function ProfileService:setGoal(player: Player, id: string): boolean
 	profile.goal = id
 	markChanged(player, profile, false)
 	return true
+end
+
+--[[ EconomyConfig.TourPay, once in a profile's life. Returns what was given: 0 the second time,
+     with no profile yet, and for a degraded one, which would forget both the money and that it was
+     paid. The mark and the money are one step with nothing between them that can wait, so a
+     client that asks a hundred times is given it once. ]]
+function ProfileService:payTour(player: Player): number
+	local profile = profiles[player]
+	if not profile or profile.degraded or profile.tourPaid then
+		return 0
+	end
+	profile.tourPaid = true
+	local before = profile.dollars
+	profile.dollars = math.clamp(math.floor(before + EconomyConfig.TourPay), 0, EconomyConfig.MaxDollars)
+	-- Structural, for the mark: no attribute carries that.
+	markChanged(player, profile, true)
+	return profile.dollars - before
 end
 
 --[[ Marks something owned. Idempotent: granting what a player already has is a

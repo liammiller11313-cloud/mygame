@@ -78,6 +78,11 @@ local EVENTS: { string } = {
 	     AFK and a round that does not wait for them, so the server takes its
 	     word for it. ]]
 	"SetIdle", -- (isIdle: boolean)
+	--[[ This screen is done with the film a Campaign round opens with: it is over, it
+	     was skipped, it is switched off here, or it could not be played. Sent once.
+	     It takes its sender off the list the READY gate waits for, and from anybody
+	     who is not on it, it does nothing (Round/Campaign/Intro). ]]
+	"IntroDone", -- C->S ()
 	--[[ The player's own comfort setting. Sent from the options panel, validated
 	     against SettingsConfig on arrival, and applied only to damage that
 	     reaches the sender. ]]
@@ -98,10 +103,13 @@ local EVENTS: { string } = {
 	-- inSlide is there on a kill made in a slide (SurvivorService:isSlideKill) and on nothing else.
 	-- finisher is the word a melee finisher earned (Combat/MeleeKills), on that kill alone. `rival` is
 	-- another player's display name, in EVERY MAN FOR THEMSELVES, on every hit on one.
-	"HitConfirmed", -- {region, damage, killed, isHeadshot, position, damageType, isBoss, kind?, boss?, inSlide?, finisher?, rival?}
+	-- `shot`, here and in the two below, is the seed of the FireWeapon packet a gun's hit came from,
+	-- and `shooter` the UserId of who sent it: their own screen drew that hit as it fired
+	-- (Effects/HitFeel) and leaves out what it has drawn. Absent on anything that is not a gun's.
+	"HitConfirmed", -- {region, damage, killed, isHeadshot, position, damageType, isBoss, shot?, kind?, boss?, inSlide?, finisher?, rival?}
 	"DamageTaken", -- {amount, sourcePosition, damageType} — vignette + direction arrow
-	"GoreEvent", -- {model, level, part, direction, force}
-	"ImpactEffect", -- {position, normal, material, damageType}
+	"GoreEvent", -- {model, level, part, direction, force, shooter?, shot?} and more: see GoreService
+	"ImpactEffect", -- {position, normal, material, damageType, paint?, shooter?, shot?}
 	"TracerEffect", -- {origin, endPosition, weaponId}
 	--[[ A sound somebody ELSE's hands made, for this client to play where it
 	     happened: a gunshot, a swing, a reload cue. The player who made it
@@ -122,8 +130,8 @@ local EVENTS: { string } = {
 
 	-- ── Server → Client: state & presentation ───────────────────────────────
 	"SurvivorStateChanged", -- {player, state, previousState}
-	--[[ Somebody got somebody up: a revive, a pull from a ledge or a defib that
-	     a PLAYER finished. A remote rather than something a client could work
+	--[[ Somebody got somebody up or out: a revive, a pull from a ledge, a defib or a
+	     closet that a PLAYER finished, or a special shoved or shot off them. A remote rather than something a client could work
 	     out, because the one fact worth saying is WHO, and only the server
 	     knows whose hands were on the body — a teammate standing up again looks
 	     the same from outside whoever did it. Sent to the two people in it and
@@ -131,13 +139,18 @@ local EVENTS: { string } = {
 	     got up, and the rescued one is told who did it (LifelineController). A
 	     rescue nobody performed — a scripted one, a debug command — sends
 	     nothing, because a credit with no name on it is not a credit. ]]
-	"Rescued", -- {player: Player, rescuer: Player}
+	--[[ `how` is SurvivorService.saved's, `kind` the special for a "Free". `xp` and `dollars` are
+	     what it was worth to the rescuer, already given, 0 where it paid nothing. ]]
+	"Rescued", -- {player: Player, rescuer: Player, how: string, kind: string?, xp: number, dollars: number}
 	"InventoryChanged", -- {slot, itemId, ammo, reserve}
-	"InteractPromptChanged", -- {visible, verb, subject, duration}
+	--[[ `player` is whoever the hold is on, whose HelpEndsAt the bar follows; `elapsed` how much of
+	     it was done already, by a hold let go of a moment ago. ]]
+	"InteractPromptChanged", -- {visible, verb, subject, duration, player: Player?, elapsed: number?}
 	"ScreenEffect", -- {effect: string, duration: number, intensity: number}
 	"CameraImpulse", -- {position: Vector3, rotation: Vector3, decay: number}
 	"DirectorEvent", -- {kind: string, payload: any} — horde/tank/music cues
-	"Subtitle", -- {speaker: string, text: string, duration: number}
+	-- `rank` 2 is somebody in trouble: it goes in front of whatever is waiting (UI/SubtitleController).
+	"Subtitle", -- {speaker: string, text: string, duration: number, rank: number?}
 	--[[ A special infected was just heard: which row of AudioConfig.Infected, and
 	     where. Not a Subtitle, because nobody is speaking: the words are the
 	     row's own, which side they came from depends on where each player is
@@ -149,8 +162,10 @@ local EVENTS: { string } = {
 	--[[ Somebody on your own side pinged something, or said a line off the
 	     wheel. A ping is {player, kind, label, glyph, position, target?}, the
 	     words from CalloutConfig.describe on the server; a line is {player,
-	     phrase}, a place in CalloutConfig.Phrases. UI/CalloutController draws
-	     both. ]]
+	     phrase}, a place in CalloutConfig.Phrases. What a survivor says by
+	     himself is {player, auto, line, about: Player?, name: string?}, a place in
+	     CalloutConfig.Auto, which of its lines, and whom or which special it is
+	     about. UI/CalloutController draws all three. ]]
 	"Callout",
 	"RoundStateChanged", -- {state, payload}
 	"ObjectiveChanged", -- {text: string, progress: number?}
@@ -235,6 +250,12 @@ local EVENTS: { string } = {
 	     for sale and not owned, marks the profile dirty and does NOT flush.
 	     Throttled 0.35 s in EconomyService. ]]
 	"SetPurchaseGoal", -- C->S (id: string)
+	--[[ WALLY SHOWS YOU AROUND (UI/TourController). The first says the way round the menu was
+	     walked to its end; the server pays for that once in a profile's life and answers with
+	     what it paid, 0 for nothing. The third is FL_DebugTest = "Tour" in Studio. ]]
+	"TourDone", -- C->S ()
+	"TourPaid", -- {paid: number}
+	"ShowTour", -- S->C (which: string) "Start" | "Paid"
 	"PurchaseResult", -- {itemId, ok: boolean, reason: string, price: number?}
 	--[[ The OTHER currency. Robux passes never touch the profile — Roblox owns
 	     that record and PassService asks it once a session — so these two carry
@@ -415,7 +436,8 @@ local EVENTS: { string } = {
 		mistaken for one about the map now. See SurvivorService's hold.
 	]]
 	"MapReady", -- C->S (mapId: string, report: table?) — report only when Handshake.Trace
-	"AmmoCrateUsed", -- {player, crate: Instance, index, respawnAt: number, given: number}
+	-- `shared` is who else got some of it, by UserId as a string, and how many rounds.
+	"AmmoCrateUsed", -- {player, crate: Instance, index, respawnAt: number, given: number, shared: {[string]: number}}
 
 	-- ── Requisitions ────────────────────────────────────────────────────────
 	--[[ One player pays Scrip, the whole team gets it for the round. The state
@@ -468,7 +490,7 @@ local EVENTS: { string } = {
 	     again for anybody who joined mid-event and hand them a siren for something
 	     that started two minutes ago. The event STATE rides Attributes.Game.Event*,
 	     which a joiner reads, and which the bonus's counter is drawn from. ]]
-	"RandomEvent", -- S->C {id: string, name: string, endsAt: number}
+	"RandomEvent", -- S->C {id: string, name: string, endsAt: number, siren: boolean?} (false: it has a warning of its own)
 
 	-- ── The vault puzzle ────────────────────────────────────────────────────
 	--[[ The optional side objective. The code the player typed goes up, one

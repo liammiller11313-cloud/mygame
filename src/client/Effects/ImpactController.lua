@@ -21,14 +21,17 @@
 	BallisticsService's MATERIAL_SOUND exactly so that what you see and what you
 	hear never disagree about what you just shot.
 
-	── AUDIO IS NOT MINE ───────────────────────────────────────────────────────
-	BallisticsService already plays AudioConfig.Impact[class] through
-	AudioService at the hit position, and MeleeService does the same for a swing
-	that lands on geometry. Those are world sounds; every client in range hears
-	them. Playing the same definition again here would double every impact in
-	the game, so this controller is deliberately silent. If per-listener impact
-	audio is ever wanted (it would dodge AudioService's global voice cap), the
-	server-side call is the one to delete, not this comment.
+	── AUDIO IS NOT MINE, BUT FOR YOUR OWN ROUNDS ──────────────────────────────
+	BallisticsService plays AudioConfig.Impact[class] at the hit position for
+	everybody but the shooter, and MeleeService does the same for a swing that
+	lands on geometry, for everybody. Playing the same definition again here would
+	double those, so for them this controller is silent.
+
+	── YOUR OWN ROUNDS COME FIRST ──────────────────────────────────────────────
+	The sparks, the hole and the sound of a round the player here has fired are on
+	the frame of the press: Effects/HitFeel calls `land`. The server's ImpactEffect
+	for the same round comes a round trip later, names the shot, and is left out. One
+	for a round of ours that this screen had going elsewhere is drawn, and heard, then.
 
 	── PERFORMANCE ─────────────────────────────────────────────────────────────
 	An SMG at 900rpm is fifteen tracers a second PER SHOOTER, and a shotgun is
@@ -66,6 +69,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local HitFeel = require(script.Parent.HitFeel)
 local MuzzleFlash = require(script.Parent.MuzzleFlash)
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -200,7 +204,7 @@ end
      Holes overlap, so each one also stands LIFT further out than the last, eight deep,
      and the second piece of a rim half of that over the first. From across a street
      so thin a step is nothing, and it does not matter there: a layer is one flat
-     color for each kind of surface, so whichever is drawn is the same. Give every
+     color on any one wall, so whichever is drawn is the same. Give every
      hole a shade of its own and a burst into one spot starts to shimmer. ]]
 local FACE_RIM = 0.02
 local FACE_PAINT = 0.035
@@ -298,10 +302,12 @@ end
 
 	`holeSize` is the whole mark, `holeColor` the pit in the middle of it, and `rim`
 	what the round broke off round that: its color, the color of the slope down to
-	the pit, and the two flat pieces it is made of, laid across each other. `long`
-	and `wide` are a piece's size as a share of the mark's, `turn` is how many
+	the pit, and the two flat ovals it is made of, laid across each other. `long`
+	and `wide` are an oval's size as a share of the mark's, `turn` is how many
 	degrees lie between the two, and with `grain` both run along the board (grainOf)
-	instead of any way round. A class with no holeColor keeps no mark. See spawnHole.
+	instead of any way round. With `dust` they are what the round has left ON the
+	wall, and not something broken out of it: the wall shows through (dustOn). A class
+	with no holeColor keeps no mark. See spawnHole.
 ]]
 local GRAVITY_PULL = Vector3.new(0, -84, 0)
 local NO_PULL = Vector3.zero
@@ -330,6 +336,7 @@ local MATERIALS = {
 		holeColor = Color3.fromRGB(30, 28, 26),
 		holeSize = 0.5,
 		rim = {
+			dust = true,
 			color = Color3.fromRGB(182, 176, 164),
 			slope = Color3.fromRGB(110, 104, 95),
 			long = NumberRange.new(0.78, 1.05),
@@ -362,6 +369,7 @@ local MATERIALS = {
 		holeSize = 0.34,
 		-- Bare metal where the paint has gone, and hardly any of it.
 		rim = {
+			dust = true,
 			color = Color3.fromRGB(176, 174, 168),
 			slope = Color3.fromRGB(86, 84, 82),
 			long = NumberRange.new(0.72, 0.88),
@@ -486,6 +494,7 @@ local MATERIALS = {
 		holeColor = Color3.fromRGB(28, 22, 16),
 		holeSize = 0.7,
 		rim = {
+			dust = true,
 			color = Color3.fromRGB(128, 104, 75),
 			slope = Color3.fromRGB(74, 58, 42),
 			long = NumberRange.new(0.8, 1.1),
@@ -554,7 +563,13 @@ type TracerSlot = {
 type ImpactSlot = { part: BasePart, spark: ParticleEmitter, dust: ParticleEmitter, class: string? }
 --[[ `parts` are in HOLE_SHAPES' order and made as they are first needed; `used` is how
      many of them this mark has, because a splat takes a slot over from a hole. ]]
-type HoleSlot = { parts: { BasePart }, used: number, bornAt: number, transparency: number }
+type HoleSlot = {
+	parts: { BasePart },
+	used: number,
+	bornAt: number,
+	transparency: number,
+	clear: number, -- how much of the wall shows through its rim
+}
 type FlashSlot = { flash: any, light: PointLight, until_: number }
 type BrokenBox = { cframe: CFrame, half: Vector3, until_: number }
 
@@ -896,11 +911,14 @@ local function applyClass(slot: ImpactSlot, className: string, class: any)
 	dust.Acceleration = NO_PULL
 end
 
--- The pit (or a splat), the two pieces of the rim, the slope between them.
+--[[ The pit (or a splat), the two pieces of the rim, the slope between them. A piece of a rim
+     is a flat oval that runs out into the wall. They were blocks, and close up a hole in a
+     painted wall lay on two gray squares. (A cylinder cannot be longer than it is wide, a ball
+     under a mesh can.) ]]
 local HOLE_SHAPES = {
 	{ name = "FL_BulletHole", shape = Enum.PartType.Cylinder },
-	{ name = "FL_BulletRim", shape = Enum.PartType.Block },
-	{ name = "FL_BulletRim", shape = Enum.PartType.Block },
+	{ name = "FL_BulletRim", oval = true },
+	{ name = "FL_BulletRim", oval = true },
 	{ name = "FL_BulletSlope", shape = Enum.PartType.Cylinder },
 }
 
@@ -909,12 +927,18 @@ local function holeSlot(used: number): HoleSlot
 	holeCursor = (holeCursor % HOLE_POOL) + 1
 	local slot = holes[holeCursor]
 	if not slot then
-		slot = { parts = {}, used = 0, bornAt = 0, transparency = 0 }
+		slot = { parts = {}, used = 0, bornAt = 0, transparency = 0, clear = 0 }
 		holes[holeCursor] = slot
 	end
 	for index = #slot.parts + 1, used do
 		local part = newEffectPart(HOLE_SHAPES[index].name)
-		part.Shape = HOLE_SHAPES[index].shape
+		if HOLE_SHAPES[index].oval then
+			local mesh = Instance.new("SpecialMesh")
+			mesh.MeshType = Enum.MeshType.Sphere
+			mesh.Parent = part
+		else
+			part.Shape = HOLE_SHAPES[index].shape
+		end
 		part.Material = Enum.Material.SmoothPlastic
 		slot.parts[index] = part
 	end
@@ -927,7 +951,8 @@ end
 
 local function fadeHole(slot: HoleSlot, transparency: number)
 	for index = 1, slot.used do
-		slot.parts[index].Transparency = transparency
+		local own = if HOLE_SHAPES[index].oval then slot.clear else 0
+		slot.parts[index].Transparency = 1 - (1 - own) * (1 - transparency)
 	end
 end
 
@@ -976,18 +1001,52 @@ local function insideBroken(position: Vector3): boolean
 	return false
 end
 
+-- What a mark is on.
+local function wallUnder(flat: CFrame): BasePart?
+	local out = flat.LookVector
+	local hit = Workspace:Raycast(flat.Position + out * 0.2, out * -0.6)
+	return if hit then hit.Instance else nil
+end
+
+--[[
+	The dust round a hole: its color, and how much of the wall shows through it.
+
+	One dust for every wall was as light as chalk on a dark one and gray on a red one, with an
+	edge as sharp as a card's. So it is mostly the wall's own color, and thin, and there are
+	two of it one on the other: the first step from the wall into it is a small one everywhere.
+	A wall with a picture on it has a color nobody can ask for: there the dust is its own and
+	thinner still.
+
+	The slope down to the pit is the same wall in its own shadow, or it stood round the hole in
+	a dark wall as a gray ring.
+]]
+local DUST_OWN, DUST_CLEAR, DUST_CLEAR_PICTURE = 0.3, 0.55, 0.85
+
+local function dustOn(wall: BasePart?, class: any): (Color3, number, Color3)
+	local dust = class.rim.color
+	if
+		not wall
+		or wall:IsA("Terrain")
+		or (wall:IsA("MeshPart") and wall.TextureID ~= "")
+		or wall:FindFirstChildWhichIsA("Decal")
+		or wall:FindFirstChildWhichIsA("SurfaceAppearance")
+		or wall:FindFirstChildWhichIsA("SpecialMesh")
+	then
+		return dust, DUST_CLEAR_PICTURE, class.rim.slope
+	end
+	return wall.Color:Lerp(dust, DUST_OWN), DUST_CLEAR, wall.Color:Lerp(class.holeColor, 0.55)
+end
+
 --[[ How far from upright the grain of the wood under a mark runs, in degrees about
      its face: along a board, however it has been nailed up, and up anything too wide
      to be one. ]]
 local BOARD_WIDTH = 2.5
 
-local function grainOf(flat: CFrame): number
-	local out = flat.LookVector
-	local hit = Workspace:Raycast(flat.Position + out * 0.2, out * -0.6)
-	if not hit then
+local function grainOf(flat: CFrame, board: BasePart?): number
+	if not board then
 		return 0
 	end
-	local at, size = flat:ToObjectSpace(hit.Instance.CFrame), hit.Instance.Size
+	local at, size = flat:ToObjectSpace(board.CFrame), board.Size
 	-- Its three sides as they lie in the face, longest first.
 	local sides = { at.XVector * size.X, at.YVector * size.Y, at.ZVector * size.Z }
 	table.sort(sides, function(a, b)
@@ -1033,8 +1092,14 @@ local function spawnHole(position: Vector3, normal: Vector3, class: any, scale: 
 		--[[ No two alike: each piece has its own length and width, lies a little off
 		     the middle, and the pair is turned any way round. ]]
 		local rim = class.rim
+		local wall = if rim.grain or rim.dust then wallUnder(flat) else nil
+		local dust, clear, slope = rim.color, 0, rim.slope
+		if rim.dust then
+			dust, clear, slope = dustOn(wall, class)
+		end
+		slot.clear = clear
 		local turn = if rim.grain
-			then grainOf(flat) + random:NextNumber(-10, 10)
+			then grainOf(flat, wall) + random:NextNumber(-10, 10)
 			else random:NextNumber(0, 180)
 		local between = random:NextNumber(rim.turn.Min, rim.turn.Max)
 		for index = 1, math.min(2, slot.used - 1) do
@@ -1051,10 +1116,10 @@ local function spawnHole(position: Vector3, normal: Vector3, class: any, scale: 
 					HOLE_THICKNESS * 0.5 - FACE_RIM - LIFT * 0.5 * (index - 1)
 				)
 				* CFrame.Angles(0, 0, math.rad(turn + between * (index - 1.5)))
-			piece.Color = rim.color
+			piece.Color = dust
 		end
 		if slot.used >= 4 then
-			layDisc(parts[4], flat, FACE_SLOPE, diameter * 0.66, rim.slope)
+			layDisc(parts[4], flat, FACE_SLOPE, diameter * 0.66, slope)
 		end
 		layDisc(parts[1], flat, FACE_PIT, diameter * 0.4, color)
 		slot.transparency = 0
@@ -1359,24 +1424,14 @@ local function onTracerEffect(payload: any)
 	ImpactController:drawTracer(from, hit, payload.weaponId, tint, source)
 end
 
-local function onImpactEffect(payload: any)
-	if typeof(payload) ~= "table" then
-		return
-	end
-	local paint = if typeof(payload.paint) == "Color3" then payload.paint else nil
-	ImpactController:spawnImpact(
-		payload.position,
-		payload.normal,
-		payload.material,
-		payload.damageType,
-		paint
-	)
+--[[ One round into the world, whoever fired it: the sparks, the hole and a chip. ]]
+local function land(position: any, normal: any, material: any, damageType: string?, paint: Color3?)
+	ImpactController:spawnImpact(position, normal, material, damageType, paint)
 
 	--[[ A chip off the wall, for the surfaces that have one to give. Not for
 	     paint, which is a splat on the surface rather than a round into it, and
 	     not while impacts are switched off: a chip is part of the impact. The
 	     rate limit, the phone switch and the distance are DebrisController's. ]]
-	local material = payload.material
 	if
 		enabled
 		and not paint
@@ -1385,8 +1440,36 @@ local function onImpactEffect(payload: any)
 	then
 		local controller = debrisController()
 		if controller and typeof(controller.chip) == "function" then
-			pcall(controller.chip, controller, payload.position, payload.normal, material)
+			pcall(controller.chip, controller, position, normal, material)
 		end
+	end
+end
+
+--[[ A round the player here has just fired, on the frame of it. The name of what it hit comes
+     back, which is the name of its sound in AudioConfig.Impact. ]]
+function ImpactController:land(
+	position: Vector3,
+	normal: Vector3,
+	material: Enum.Material,
+	damageType: string
+): string
+	land(position, normal, material, damageType, nil)
+	return MATERIAL_CLASS[material] or DEFAULT_CLASS
+end
+
+local function onImpactEffect(payload: any)
+	if typeof(payload) ~= "table" or HitFeel.drewWall(payload.shooter, payload.shot, payload.position) then
+		return
+	end
+	land(
+		payload.position,
+		payload.normal,
+		payload.material,
+		payload.damageType,
+		if typeof(payload.paint) == "Color3" then payload.paint else nil
+	)
+	if HitFeel.isMine(payload.shooter) and typeof(payload.position) == "Vector3" then
+		HitFeel.play(MATERIAL_CLASS[payload.material] or DEFAULT_CLASS, payload.position)
 	end
 end
 

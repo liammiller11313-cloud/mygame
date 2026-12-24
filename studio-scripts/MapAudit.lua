@@ -1089,10 +1089,10 @@ local function auditEvents(root: Model, lightsInMap: number)
 	if not events then
 		if searching then
 			searchLine(string.format("no %s folder", names.Root))
-			todo(
+			info(
 				string.format(
-					"no %s/%s: no Supply Drop and no Last Light flare on this map until spots are placed "
-						.. "(6-8 plain, named Parts in %s/%s, on open ground)",
+					"no %s/%s: the game looks for open ground itself for the Supply Drop and Last Light's flare "
+						.. "(not under a roof); optional: 6-8 plain, named Parts in %s/%s",
 					names.Root,
 					names.SupplyDrops,
 					names.Root,
@@ -1102,7 +1102,7 @@ local function auditEvents(root: Model, lightsInMap: number)
 		else
 			todo(
 				string.format(
-					"no %q folder: no Blackout, no Power Failure, no Supply Drop and NO Last Light extraction on this map",
+					"no %q folder: no Blackout, no Power Failure on this map; the game finds its own ground for drops and Last Light",
 					names.Root
 				)
 			)
@@ -1186,9 +1186,9 @@ local function auditEvents(root: Model, lightsInMap: number)
 		end
 	end
 	if #pads == 0 then
-		todo(
+		info(
 			string.format(
-				"no parts in %s/%s: no supply drops and NO Last Light extraction (the flare needs a pad)",
+				"no parts in %s/%s: the game looks for open ground itself for supply drops and Last Light's flare",
 				names.Root,
 				names.SupplyDrops
 			)

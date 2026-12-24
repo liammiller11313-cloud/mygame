@@ -18,6 +18,8 @@
 	── WHAT THIS CONTROLLER SENDS ───────────────────────────────────────────────
 	Three intents have no prediction to do and no owner other than the inventory,
 	so they are forwarded straight from here: SwitchSlot, UseItem and ThrowItem.
+	(A throw has the arm that throws, which goes on the press: WeaponController's onThrow
+	is told in the same breath and draws it.)
 	Everything with a predicted local consequence — firing, reloading, melee,
 	shove, aim state — is WeaponController's, and it listens to the signals below
 	rather than to the keyboard.
@@ -863,6 +865,18 @@ local function useSlot(slot: string)
 	end
 end
 
+--[[ Throws what is in the throwable slot, where the player is looking. The hand goes now,
+     on the press; the bomb when the server has it. ]]
+local function throwBomb()
+	-- Asked for first: a fault in how the arm looks must not cost the throw.
+	local origin, direction = cameraRay()
+	Remotes.Event.ThrowItem:FireServer({ origin = origin, direction = direction, power = 1 })
+	local weapon = Registry.find("WeaponController")
+	if weapon then
+		weapon:onThrow()
+	end
+end
+
 local function forward(action: string)
 	local binding = bindingFor[action]
 
@@ -926,8 +940,7 @@ local function forward(action: string)
 			     where they are looking, which is also what the fire button does
 			     on all three. ]]
 			if binding.slot == Enums.Slot.Throwable then
-				local origin, direction = cameraRay()
-				Remotes.Event.ThrowItem:FireServer({ origin = origin, direction = direction, power = 1 })
+				throwBomb()
 			else
 				useSlot(binding.slot)
 			end
@@ -1055,10 +1068,14 @@ local function forward(action: string)
 				slot = Enums.Slot.Pills
 			end
 		end
-		useSlot(slot)
+		-- A bomb in the hand goes the way of every other throw, which has an aim.
+		if slot == Enums.Slot.Throwable and activeSlot() == slot then
+			throwBomb()
+		else
+			useSlot(slot)
+		end
 	elseif action == Action.Throw then
-		local origin, direction = cameraRay()
-		Remotes.Event.ThrowItem:FireServer({ origin = origin, direction = direction, power = 1 })
+		throwBomb()
 	elseif action == Action.Backpack then
 		--[[ Opens only. Closing is the panel's own business: this binding is
 		     unbound for as long as the panel is up — every screen in the game
@@ -1589,6 +1606,12 @@ function InputController:setSprintToggle(value: boolean)
 	assertSprintWish()
 end
 
+--[[ Whether the player is asking to run, as the server was last told: the key held down, or
+     tapped on with TOGGLE SPRINT. By the time a press of SPRINT is heard it is counted in. ]]
+function InputController:wantsSprint(): boolean
+	return sprintWish
+end
+
 function InputController:setCrouchToggle(value: boolean)
 	if crouchToggle == value then
 		return
@@ -1601,6 +1624,16 @@ end
 
 function InputController:isEnabled(): boolean
 	return enabled
+end
+
+--[[ Whether a press of `action` would be taken right now: no screen has the controls, and
+     nobody is typing. For a press that is kept for a moment (WeaponController's trigger),
+     which must be forgotten when one like it would not have been heard. ]]
+function InputController:hears(action: string): boolean
+	return enabled
+		and not muted[action]
+		and not GuiService.MenuIsOpen
+		and UserInputService:GetFocusedTextBox() == nil
 end
 
 --[[

@@ -1285,6 +1285,8 @@ function LessonController:again()
 	deeds = nothingDone()
 	ask("SettingsController", "clearMarks", TAUGHT)
 	ask("SettingsController", "set", "tips", true)
+	-- And the way round the menu, the next time the menu is up.
+	ask("TourController", "again")
 end
 
 -- Whether a tip is on the screen. The mark in the world keeps clear of it on a phone.

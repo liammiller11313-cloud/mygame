@@ -422,6 +422,37 @@ function TouchLayout.button(screen: Screen, name: string, abilities: number?): (
 	return MARGIN + spot.x, math.min(foot + spot.y, highest), spot.size
 end
 
+--[[ How far in from the left anything may reach that stands between these two heights,
+     for the pad to be beside it and not on top of it: the left end of whatever rows of
+     the pad cross them, or no limit where there is no pad. A row counts with every place it
+     has, HEAL's too, so that nothing jumps as a button comes and goes. Asked for every mark
+     every frame, so where the buttons are is worked out once for each screen. ]]
+local padScreen: Screen? = nil
+local padBoxes: { { left: number, top: number, bottom: number } } = {}
+
+function TouchLayout.padLeft(screen: Screen, top: number, bottom: number): number
+	if padScreen ~= screen then
+		padScreen = screen
+		table.clear(padBoxes)
+		for name in if screen.touch then TouchLayout.Pad else {} do
+			local edge, foot, size = TouchLayout.button(screen, name)
+			local low = screen.height - foot
+			table.insert(padBoxes, {
+				left = screen.width - edge - size - TouchLayout.RingHeld,
+				top = low - size - TouchLayout.RingHeld,
+				bottom = low + TouchLayout.RingHeld,
+			})
+		end
+	end
+	local left = math.huge
+	for _, box in padBoxes do
+		if top < box.bottom and bottom > box.top then
+			left = math.min(left, box.left)
+		end
+	end
+	return left
+end
+
 --[[ How many rows of the kill feed clear the top of the pad: the ability row
      while one of its buttons is up or PING is on it, the row under it
      otherwise. ]]

@@ -768,7 +768,12 @@ local function onTowerEvent(tower: Tower, event: string, workers: { Player }, ce
 		beat("TowerKindled", { index = index, position = position })
 	elseif event == "Half" then
 		lure(position, TOWERS.HalfLure, CampaignConfig.perRoster(TOWERS.LureLimit, roster))
-		panic(position, CampaignConfig.perRoster(TOWERS.HalfPanicWaves, roster))
+		local crowds = CampaignConfig.perRoster(TOWERS.HalfPanicWaves, roster)
+		panic(position, crowds)
+		-- One or two players get no crowd on top, but the noise is as loud: the wave's own wall comes for it.
+		if crowds == 0 then
+			serviceCall("DirectorService", "callSurge")
+		end
 	elseif event == "Lit" then
 		local relit = tower.relight
 		Towers.refreshBrightness(tower, skyProgress())
@@ -779,6 +784,8 @@ local function onTowerEvent(tower: Tower, event: string, workers: { Player }, ce
 		end
 		playAt(tower, "TowerLit")
 		if not relit then
+			-- And it buys them peace: nobody new, to heal, to share and to walk.
+			serviceCall("DirectorService", "calmFor", TOWERS.LitCalm)
 			--[[ Credited for the first lighting only. A relight is the same
 			     tower again, and paying for it would pay a team for letting
 			     a crowd put its own light out and standing back in it. ]]
@@ -1178,6 +1185,7 @@ function CampaignService:onPrep()
 	local ctx = self:getContext()
 	teardown()
 	ctx.verdict = nil
+	ctx.stood = nil
 	ctx.active = true
 	ctx.state = "Prep"
 	ctx.folder = ModelKit.worldFolder()
@@ -1325,6 +1333,29 @@ function CampaignService:getPressureScale(): (number, number)
 	return Towers.pressure(Towers.outCount((context :: Ctx).towers))
 end
 
+--[[ Who of the team was dead just now, by name, and whether the whole of it was alive: two or
+     more who have had a body in this round and have not walked out of it, and nobody dead.
+     Down, hanging or held is alive. Somebody whose connection dropped is not here to be
+     either, and spoils it for nobody. ]]
+local function whoStood(): { together: boolean, fallen: { string } }
+	local survivors, stats = Registry.find("SurvivorService"), Registry.find("StatsService")
+	local count, fallen = 0, {}
+	for _, player in if survivors and stats then Players:GetPlayers() else {} do
+		local state = survivors:getState(player)
+		if
+			state ~= Enums.SurvivorState.Spectating
+			and stats:since(player) ~= nil
+			and player:GetAttribute(Attributes.Player.LeftMatch) ~= true
+		then
+			count += 1
+			if state == Enums.SurvivorState.Dead then
+				table.insert(fallen, player.Name)
+			end
+		end
+	end
+	return { together = count >= 2 and #fallen == 0, fallen = fallen }
+end
+
 --[[ The last finale wave ended with the team alive (RoundService has already
      stopped the horde and is holding the round). The escape: Campaign/Cutscene
      starts it and says when it is over, and this ends the round then; with no
@@ -1341,6 +1372,8 @@ function CampaignService:onFinaleSurvived()
 		endRound()
 		return
 	end
+	-- First of all: the film and the way out both stand the dead up again.
+	ctx.stood = whoStood()
 	ctx.state = "Cutscene"
 	endAt = 0
 	publish()
@@ -1392,6 +1425,8 @@ function CampaignService:resolve(victory: boolean, elapsed: number?): CampaignVe
 		-- Off the schedule: the stage alone cannot say which (a late POWER ON holds it at 14).
 		finaleWave = tonumber(roundCall("getCampaignFinale")) or 0
 	end
+	-- A win that never went through onFinaleSurvived (Studio's EndRound) stood nobody up: ask now.
+	local stood = if victory then ctx.stood or whoStood() else nil
 	ctx.verdict = {
 		towersLit = everLitCount(ctx),
 		towersTotal = #ctx.towers,
@@ -1401,6 +1436,8 @@ function CampaignService:resolve(victory: boolean, elapsed: number?): CampaignVe
 		signal = isSignal(ctx),
 		wave = tonumber(roundCall("getCampaignWave")) or 0,
 		escaped = if victory then escapedNames(ctx) else {},
+		together = stood ~= nil and stood.together,
+		fallen = if stood then stood.fallen else {},
 	}
 	if typeof(elapsed) == "number" and elapsed > 0 and elapsed < math.huge then
 		(ctx.verdict :: any).seconds = math.floor(elapsed)
@@ -1561,6 +1598,12 @@ function CampaignService:hasEscaped(player: Player): boolean
 		return false
 	end
 	return table.find(verdict.escaped, player.Name) ~= nil
+end
+
+-- For the team's bonus: whether two or more got out and nobody was dead at the end of the finale.
+function CampaignService:leftNobodyBehind(): boolean
+	local verdict = self:getVerdict()
+	return verdict ~= nil and verdict.together == true
 end
 
 --[[ The round's shared state, for the Campaign/* submodules and tests only.

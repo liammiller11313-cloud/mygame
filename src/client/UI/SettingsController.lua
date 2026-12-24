@@ -84,6 +84,7 @@ local UiSound = require(script.Parent.UiSound)
 local WayBack = require(script.Parent.WayBack)
 local Widgets = require(script.Parent.Widgets)
 local FreeCursor = require(script.Parent.FreeCursor)
+local Rumble = require(script.Parent.Parent.Effects.Rumble)
 
 local COLOR = UITheme.Color
 local FONT = UITheme.Font
@@ -299,10 +300,13 @@ end
      playing. The one place that asks, so what is drawn and what the panel makes
      room for are the same rows. ]]
 local function rowsOf(category: string): ({ any }, number)
-	local definitions = SettingsConfig.inCategory(category, currentScheme())
+	local definitions = {}
 	local height = 0
-	for _, definition in definitions do
-		height += rowHeight(definition)
+	for _, definition in SettingsConfig.inCategory(category, currentScheme()) do
+		if not definition.motor or Rumble.canBuzz() then
+			table.insert(definitions, definition)
+			height += rowHeight(definition)
+		end
 	end
 	return definitions, height
 end
@@ -744,6 +748,10 @@ local function applySetting(key: string, value: any)
 		callController("CameraController", "setTouchSensitivity", value)
 	elseif key == "aimSensitivity" then
 		callController("CameraController", "setAimSensitivity", value)
+	elseif key == "aimHelp" then
+		callController("CameraController", "setAimHelp", value == true)
+	elseif key == "vibration" then
+		Rumble.setEnabled(value == true)
 	elseif key == "buttonNames" then
 		callController("TouchController", "setNames", value)
 	elseif string.sub(key, 1, 9) == "crosshair" then
@@ -756,6 +764,8 @@ local function applySetting(key: string, value: any)
 		callController("WeaponController", "setHoldToReload", value == true)
 	elseif key == "subtitles" then
 		callController("SubtitleController", "setEnabled", value == true)
+	elseif key == "callouts" then
+		callController("CalloutController", "setAutoEnabled", value == true)
 	elseif key == "infectedCaptions" then
 		callController("SubtitleController", "setCuesEnabled", value == true)
 	elseif key == "tips" then
@@ -1404,9 +1414,21 @@ local function buildRow(definition: any, index: number): any
 			beginCapture(row)
 		end)
 	elseif definition.kind == "action" then
-		-- HOW TO PLAY, the only one. In front of this screen, which is still there after it.
+		--[[ HOW TO PLAY comes up in front of this screen, which is still there after it. TAKE THE
+		     TOUR needs the menu, so this goes, or in a round the row says when it will come. ]]
 		rowTrove:connect(holder.Activated, function()
-			callController("BriefController", "openHowTo")
+			if definition.key ~= "takeTour" then
+				callController("BriefController", "openHowTo")
+				return
+			end
+			callController("TourController", "again")
+			UiSound.play(AudioConfig.UI.MenuConfirm)
+			local menu = Registry.find("MainMenuController")
+			if menu and menu:page() ~= nil then
+				SettingsController:close()
+			else
+				row.value.Text = "LATER, IN THE MENU"
+			end
 		end)
 	else
 		rowTrove:connect(holder.Activated, function()

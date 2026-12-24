@@ -3,7 +3,8 @@
 	ExtractionService — Last Light, the extraction at the end of the final wave.
 
 	Forty seconds before the round ends a road flare is lit on one of the map's
-	supply-drop pads, far enough from the team that getting there is a
+	supply-drop pads, or on open ground the game has found itself where the map
+	has none, far enough from the team that getting there is a
 	decision; its red pillar goes up, and the arrow every survivor already
 	follows reads EVAC. At fifteen seconds the horde turns toward the light. At
 	ten a searchlight drops onto the pad out of the dark. When the clock hits
@@ -15,8 +16,10 @@
 	RoundService calls resolve() inside endRound, on a Victory, BEFORE the
 	RoundEnded remote goes out, so the results poster can say which of the two a
 	player got; ProgressionService asks wasExtracted() for the XP. The pads are
-	the map's own Events/SupplyDrops parts (Support.dropPoints), so no map work
-	is needed.
+	the map's own Events/SupplyDrops parts (Support.dropPoints). A map without
+	any needs no work either: Events/OpenGround finds the places at the prep, and
+	SearchLead seconds before the flare Roblox's pathfinder is asked for a way
+	from the team to one of them. No way, no flare. Never on a map under a roof.
 
 	The arrow is shared with the puzzle rooms (PuzzleService), so this only ever
 	clears an arrow it put up itself.
@@ -67,6 +70,7 @@ local Trove = require(Shared.Util.Trove)
 
 local FlareModel = require(script.Parent.Parent.Assets.FlareModel)
 local LightMarks = require(script.Parent.Parent.Assets.LightMarks)
+local OpenGround = require(script.Parent.Parent.Events.OpenGround)
 local Support = require(script.Parent.Parent.Events.Support)
 
 local CONFIG = GameModeConfig.Extraction
@@ -79,6 +83,13 @@ local PA = Attributes.Player
      checks and one survivor list per tick — the list is the only allocation,
      and it is the same call resolve() makes once. ]]
 local LIGHT_INTERVAL = 0.2
+
+--[[ How far from the team a supply drop on found ground lands (Events/SupplyDrop has the same
+     two numbers), and so where the ways are asked for as each wave starts. ]]
+local DROP_NEAR, DROP_FAR = 60, 220
+--[[ Seconds after a round's prep opens before the open ground is looked for: Campaign's own finder
+     runs as it opens, and the two must not land in one frame. ]]
+local GROUND_AFTER = 4
 
 local FLARE_COLOR = Color3.fromRGB(255, 70, 50)
 local SEARCHLIGHT_COLOR = Color3.fromRGB(235, 242, 255)
@@ -170,6 +181,8 @@ local random = Random.new()
 local state = {
 	armed = false, -- in the final wave of a co-op round
 	pad = nil :: Vector3?,
+	-- The look for open ground on a map with no pads: { done, spot }. See beginSearch.
+	search = nil :: any,
 	flared = false,
 	lured = false,
 	lit = false,
@@ -321,6 +334,7 @@ local function reset()
 	end
 	state.armed = false
 	state.pad = nil
+	state.search = nil -- one still waiting for its path finds it is not the search any more
 	state.way = Vector3.zAxis
 	state.flared = false
 	state.lured = false
@@ -481,22 +495,85 @@ local function fairRun(pads: { BasePart }, centre: Vector3): Vector3?
 	return nil
 end
 
+-- Where a supply drop's crate stands right now, or nil.
+local function landedCrate(): Vector3?
+	local crate = Workspace:FindFirstChild("FL_SupplyCrate")
+	return if crate and crate:IsA("Model") then crate:GetPivot().Position else nil
+end
+
+--[[ Open ground for the flare on a map with no pads: in the distance band, clear of a crate that is
+     lying there, and with a way to it on foot. Yields while the paths are worked out. ]]
+local function findGround(): (Vector3?, string)
+	local landed = landedCrate()
+	return OpenGround.find(
+		CONFIG.MinDistance,
+		CONFIG.MaxDistance,
+		if landed then { landed } else nil,
+		CONFIG.Radius * 2
+	)
+end
+
+--[[ Starts looking, on a thread of its own: step() runs on the frame and must not wait for a path.
+     A search that a reset has overtaken finds that it is not state.search and is dropped. ]]
+local function beginSearch()
+	local search = { done = false, spot = nil :: Vector3?, why = "" }
+	state.search = search
+	task.spawn(function()
+		local ok, spot, why = pcall(findGround)
+		if state.search ~= search then
+			return
+		end
+		search.spot = if ok then spot else nil
+		search.why = if ok then why else tostring(spot)
+		search.done = true
+	end)
+end
+
+--[[ What the search came to, when the flare is due: the place; or nil with `wait` true while the
+     answer is still coming. The team has had SearchLead seconds to walk since it was asked for, so
+     a place that is now under their feet or out of the band is looked for once more. Past
+     SearchLate the run would be too short for a new one, and what there is is taken. ]]
+local function groundFound(remaining: number): (Vector3?, boolean)
+	local search = state.search
+	local inTime = remaining > CONFIG.FlareAt - CONFIG.SearchLate
+	if not search.done then
+		return nil, inTime
+	end
+	local centre = Support.teamCentre()
+	local spot = search.spot
+	if spot and centre and inTime then
+		local distance = (spot - centre).Magnitude
+		if
+			distance < CONFIG.MinDistance * 0.5
+			or distance > CONFIG.MaxDistance + CONFIG.MinDistance * 0.5
+		then
+			beginSearch()
+			return nil, true
+		end
+	end
+	if not spot then
+		warnOnce(
+			"noground",
+			"no extraction this round: this map has no Events/SupplyDrops parts, and the game found no open "
+				.. "ground the team can walk to ("
+				.. search.why
+				.. ")"
+		)
+	end
+	return spot, false
+end
+
 --[[ The pad the flare goes up on. A supply drop lands on the same pads and can
      still be there (Events/Events/SupplyDrop), and lit on that pad the flares
      would burn inside its crate: so not that one, unless no other will do. Nil
      on a map with no pad that will. ]]
 local function pickPad(): Vector3?
 	local pads = Support.dropPoints()
-	if #pads == 0 then
-		warnOnce("nopads", "this map has no Events/SupplyDrops parts; no extraction this round")
-		return nil
-	end
 	local centre = Support.teamCentre()
-	if not centre then
+	if #pads == 0 or not centre then
 		return nil
 	end
-	local crate = Workspace:FindFirstChild("FL_SupplyCrate")
-	local landed = if crate and crate:IsA("Model") then crate:GetPivot().Position else nil
+	local landed = landedCrate()
 	local clear, crated = {}, {}
 	for _, part in pads do
 		local under = landed ~= nil and (part.Position - landed).Magnitude < CONFIG.Radius
@@ -883,9 +960,26 @@ local function step()
 		return
 	end
 
+	if
+		not testRun
+		and not state.flared
+		and not state.search
+		and remaining <= CONFIG.FlareAt + CONFIG.SearchLead
+		and #Support.dropPoints() == 0
+	then
+		beginSearch()
+	end
+
 	if not state.flared and remaining <= CONFIG.FlareAt then
+		local found: Vector3?, wait = nil, false
+		if state.search then
+			found, wait = groundFound(remaining)
+			if wait then
+				return
+			end
+		end
 		state.flared = true
-		local pad = if testRun then testRun.pad else pickPad()
+		local pad = if testRun then testRun.pad elseif state.search then found else pickPad()
 		if not pad then
 			state.armed = false
 			return
@@ -1041,10 +1135,21 @@ function ExtractionService:debugRun(): (boolean, string)
 		end
 	end
 	local pads = Support.dropPoints()
+	local ground: Vector3? = nil
+	local how = ""
 	if #pads == 0 then
-		return false,
-			"this map has no Events/SupplyDrops pads, so there is nowhere to put the flare "
-				.. "(a real final wave here has no Last Light either)"
+		--[[ The same search the final wave makes. It yields, so what was true above is asked again
+		     where it matters: the round may have ended meanwhile, or a second run been asked for. ]]
+		ground, how = findGround()
+		if testRun or state.armed or Workspace:GetAttribute(GA.RoundState) ~= Enums.RoundState.InProgress then
+			return false, "the round moved on while the paths were being worked out; set it again"
+		end
+		if not ground then
+			return false,
+				"this map has no Events/SupplyDrops pads and the game found no open ground the team can walk to ("
+					.. how
+					.. "), so a real final wave from here has no Last Light either"
+		end
 	end
 	local centre = Support.teamCentre()
 	if not centre then
@@ -1057,11 +1162,17 @@ function ExtractionService:debugRun(): (boolean, string)
 	     call and the test says it in its own words below. ]]
 	local bandWarned = warned.band
 	warned.band = true
-	local pad = pickPad()
+	local pad = ground or pickPad()
 	warned.band = bandWarned
 
 	local where
-	if pad then
+	if ground then
+		where = string.format(
+			"%d studs from the team, on open ground the game found (%s)",
+			math.floor((ground - centre).Magnitude),
+			how
+		)
+	elseif pad then
 		local distance = (pad - centre).Magnitude
 		local inBand = distance >= CONFIG.MinDistance and distance <= CONFIG.MaxDistance
 		where = string.format(
@@ -1140,6 +1251,8 @@ function ExtractionService:start()
 			if index == 1 then
 				reset()
 			end
+			-- Where a drop could land on a map with no pads: a few ways asked for, wave by wave.
+			OpenGround.look(DROP_NEAR, DROP_FAR)
 			if not CONFIG.Enabled or index ~= GameModeConfig.getWaveCount() then
 				return
 			end
@@ -1182,7 +1295,10 @@ function ExtractionService:start()
 
 	local maps = Registry.find("MapService")
 	if maps and maps.mapChanged then
-		serviceTrove:add(maps.mapChanged:connect(reset))
+		serviceTrove:add(maps.mapChanged:connect(function()
+			OpenGround.forget()
+			reset()
+		end))
 	end
 
 	--[[ And whenever the server goes back to the lobby. A server that emptied
@@ -1190,8 +1306,22 @@ function ExtractionService:start()
 	     the flare's pillar stood in the lobby and through the next prep. The
 	     payout has long since read who got out by the time this fires. ]]
 	serviceTrove:connect(Workspace:GetAttributeChangedSignal(GA.RoundState), function()
-		if Workspace:GetAttribute(GA.RoundState) == Enums.RoundState.Lobby then
+		local now = Workspace:GetAttribute(GA.RoundState)
+		if now == Enums.RoundState.Lobby then
 			reset()
+		elseif now == Enums.RoundState.Starting then
+			--[[ The open ground of a map with no pads, once per map. Not for a round that has
+			     neither a flare nor a random drop. ]]
+			task.delay(GROUND_AFTER, function()
+				local mode = Workspace:GetAttribute(GA.Mode)
+				local running = Workspace:GetAttribute(GA.RoundState)
+				if
+					(mode == GameModeConfig.Modes.Classic or mode == GameModeConfig.Modes.Campaign)
+					and (running == Enums.RoundState.Starting or running == Enums.RoundState.InProgress)
+				then
+					OpenGround.warm()
+				end
+			end)
 		end
 	end)
 

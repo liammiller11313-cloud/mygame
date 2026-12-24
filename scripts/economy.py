@@ -170,6 +170,21 @@ CLEAN_FUSE = scalar("CleanFuseBonus")
 # income modeled here, which never counts it, so it stays a thank you.
 EXTRA_MAX = 0.03
 
+# RESCUES, on top of the income modeled here as well. How many of each a player has in a
+# won round is an ASSUMPTION, off whole rounds played by four bots.
+RESCUE = scalar("RescueReward")
+RESCUES_PAID = scalar("RescuesPaid")
+RESCUE_AGAIN = scalar("RescueAgain")
+TEAM_BONUS = scalar("TeamBonus")
+REVIVES_A_ROUND = 3
+FREES_A_ROUND = 1
+COVERS_A_ROUND = 11
+HEALTH_A_ROUND = 60
+# What a round's rescues may come to, and the most they and the team's bonus ever can, as
+# shares of a won round.
+RESCUE_SHARE = 0.05
+TEAM_SHARE = 0.15
+
 
 def round_income(waves_reached: int, won: bool) -> dict:
     """What ONE player banks for a round that got this far."""
@@ -243,6 +258,45 @@ def round_xp(r: dict, won: bool, waves_reached: int, revives: float = 1.0) -> fl
         + waves_reached * xp["WaveReached"]
         + (xp["Victory"] if won else 0)
     )
+
+
+def rescue_xp(revives: float, frees: float, covers: float, health: float) -> float:
+    """The part of ProgressionConfig.fieldXp that is about the others."""
+    xp = xp_table()
+    return (
+        revives * xp["Revive"]
+        + frees * xp["Free"]
+        + min(covers, xp["CoversPaid"]) * xp["Cover"]
+        + min(health, xp["HealthPaid"]) // xp["HealthPerXp"]
+    )
+
+
+def rescues(won: dict) -> list:
+    """What getting each other up is worth, beside killing. Prints it, returns what is wrong."""
+    xp = xp_table()
+    per_round = round_xp(won, True, len(WAVES))
+    minutes = won["seconds"] / 60
+    dollars = min(REVIVES_A_ROUND + FREES_A_ROUND, RESCUES_PAID) * RESCUE
+    earned = rescue_xp(REVIVES_A_ROUND, FREES_A_ROUND, COVERS_A_ROUND, HEALTH_A_ROUND)
+    most = RESCUES_PAID * RESCUE + TEAM_BONUS
+    # Two who fall over for each other: one friend is paid for once in RESCUE_AGAIN seconds.
+    farm, kills = RESCUE * 60 / RESCUE_AGAIN, won["kills"] / minutes
+    print(f"  ASSUMED: {REVIVES_A_ROUND} revives, {FREES_A_ROUND} special off a friend, {COVERS_A_ROUND} covers and "
+          f"{HEALTH_A_ROUND} health given in a won round")
+    print(f"  rescues add ${dollars}, {dollars / won['total']:.1%} of a won round, and {earned:,.0f} XP, "
+          f"{earned / per_round:.1%} of one")
+    print(f"  the most they can pay with NOBODY LEFT BEHIND is ${most}, {most / won['total']:.1%}, and that adds "
+          f"{xp['Together']} XP")
+    print(f"  two friends falling over for each other: ${farm:.0f} a minute, for {RESCUES_PAID * RESCUE_AGAIN / 60:.1f} "
+          f"minutes at the most; shooting is ${kills:.0f} a minute\n")
+    wrong = []
+    if not 0 < dollars <= won["total"] * RESCUE_SHARE:
+        wrong.append(f"a round's rescues pay ${dollars}: more than nothing, and at most {RESCUE_SHARE:.0%} of a won round")
+    if most > won["total"] * TEAM_SHARE:
+        wrong.append(f"rescues and the team's bonus can pay ${most}, over {TEAM_SHARE:.0%} of a won round")
+    if farm >= kills:
+        wrong.append(f"falling over for a friend pays ${farm:.0f} a minute, and shooting ${kills:.0f}")
+    return wrong
 
 
 def level_cost(level: int) -> int:
@@ -325,6 +379,8 @@ def main() -> int:
 
     print(f"{bar}\n  PROGRESSION — the axis that does not reset\n{bar}\n")
     progression(won)
+    print(f"{bar}\n  RESCUES: what the team does for each other\n{bar}\n")
+    unkind = rescues(won)
     print(f"{bar}\n")
 
     print(f"  free at the start  {len(free)}: {', '.join(e['id'] for e in free)}")
@@ -369,7 +425,7 @@ def main() -> int:
         price = "soon" if entry["soon"] else ("free" if entry["price"] == 0 else f"${entry['price']:,}")
         print(f"  {price:>8}  {entry['category']:<9} {entry['id']}")
 
-    problems = []
+    problems = list(unkind)
     if not PER_WEAPON_MIN <= per_weapon <= PER_WEAPON_MAX:
         problems.append(
             f"a weapon costs {per_weapon:.2f} won rounds, outside the "

@@ -1,16 +1,21 @@
 # Models made for this game
 
-Guns modeled in Blender. Rojo does not bring these in: Roblox only draws a mesh that was
-uploaded, and Studio's **Import 3D** is what uploads one. The steps are in
-[`docs/WEAPON_MODELS.md`](../docs/WEAPON_MODELS.md#the-guns-out-of-blender).
+Guns, and the living room of the Campaign's film, modeled in Blender. Rojo does not bring these in:
+Roblox only draws a mesh that was uploaded, and Studio's **Import 3D** is what uploads one. The steps
+are in [`docs/WEAPON_MODELS.md`](../docs/WEAPON_MODELS.md#the-guns-out-of-blender), and for the room in
+[`docs/CAMPAIGN.md`](../docs/CAMPAIGN.md#the-film-before-it-the-last-quiet-night).
 
 | file | what it is |
 |---|---|
 | `Sawn-Off.glb` | the Sawn-Off: five meshes, one set of 1024 textures, all of it in this one file |
 | `Guns-1.glb` | the UMP-45 and the M1911A1, each with textures of its own |
 | `Guns-2.glb` | the AKM, the AKS-74U, the M4A1, the HK416D, the Shotgun and the M9: the owner's guns, with better details |
-| `textures/` | the same pictures one by one, for the day an import comes in without them |
+| `Guns-3.glb` | the Kriss Vector, the MP7A1, the M249, the M60E4, the DAO-12, the Flamethrower, the Tesla Rifle and the FlintLock: the owner's guns too |
+| `LivingRoom-1.glb` | the living room THE LAST QUIET NIGHT happens in: 58 meshes and six sets of 1024 textures |
+| `textures/` | the pictures of the first three files one by one, for the day an import comes in without them |
 | `pack.py` | how guns out of Blender become such a file, and numbers for the game |
+| `pack_room.py` | the same for the living room |
+| `source/room/` | what the room is made of, a folder a set, and in `tool/` what bakes and draws it |
 | `source/` | what the guns are made of: Python for Blender. `python build.py` in a gun's folder makes its files, its textures and its pictures from nothing |
 | `source/kit/` | what all the guns after the Sawn-Off are made with: shapes, materials, engraving, and a picture of it in first person. Its README is the way in |
 
@@ -81,3 +86,24 @@ Then
 
 puts the guns into one file, gives every mesh a name nobody else's has, keeps each `gun.json`
 under `source/guns/`, and writes `src/server/Assets/ImportedGuns.lua` out of all of them.
+
+## The living room
+
+Three sets, CLOTH, TABLE and WALLS, each with one or two files. Every piece is one mesh of its own, `LR_<Piece>`,
+and stands in the file where it stands in the room: one unit is one stud, the origin on the floor in the middle,
++Y up, and the TV toward -Z (`IntroConfig.Room`). At most 10,000 triangles a piece, one material a file.
+
+`pieces.json` beside a set's files says of each piece where the middle of its box is and how big that is. More, where
+there is more to say:
+
+- `"hinge": [x, y, z], "axis": [0, 1, 0]`: what it turns about. The front door, the sash, the curtains.
+- `"frame": "own"`: it is held in a hand, and modeled round where the hand has it (`Effects/Intro/CastProps`). Then
+  `"rest": [x, y, z, turn, tip]` is where it lies when nobody holds it, with its turn about +Y and its tip about its own
+  +X in degrees, and `"grip"` the middle of the hand in its own frame.
+
+    python3 models/pack_room.py <the folder with CLOTH, TABLE and WALLS in it>
+
+puts them into one file, writes `src/server/Assets/ImportedRoomPieces.lua`, and copies the scripts to `source/room/`.
+What the names mean to the film is in `Effects/Intro/RoomFurniture`, `RoomShell` and `RoomThings`: a piece of a name
+that one of them builds takes the place of what would have been built. A new name does nothing until one of them asks
+for it (`kit:stand`). What glows by itself is `WallyBelly`, `LampShade` and `KitchenGlow`.

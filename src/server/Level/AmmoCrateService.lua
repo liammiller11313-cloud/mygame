@@ -41,6 +41,7 @@ local ModifierConfig = require(Shared.Config.ModifierConfig)
 local RaycastUtil = require(Shared.Util.RaycastUtil)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
+local Rivals = require(Shared.Util.Rivals)
 local Trove = require(Shared.Util.Trove)
 
 local CRATE = MapConfig.AmmoCrates
@@ -267,12 +268,42 @@ function AmmoCrateService:isCrate(instance: Instance): boolean
 	return byModel[instance] ~= nil
 end
 
+--[[ What a crate somebody opened gives everybody beside them: ShareFraction of a refill, into the
+     reserve and not the magazine. Who got how much, by UserId, for the line on their screens.
+     Nobody in EVERY MAN FOR THEMSELVES, and nobody on the floor, who has only a pistol. ]]
+local function share(opener: Player, inventory: any): { [string]: number }
+	local shared = {}
+	local survivors = Registry.find("SurvivorService")
+	local from = opener.Character and opener.Character:FindFirstChild("HumanoidRootPart")
+	if not survivors or not from or Rivals.isOn() then
+		return shared
+	end
+	for _, other in survivors:getAliveSurvivors() do
+		local root = other.Character and other.Character:FindFirstChild("HumanoidRootPart")
+		local state = survivors:getState(other)
+		if
+			other ~= opener
+			and root
+			and (state == STATE.Healthy or state == STATE.Hurt)
+			and (root.Position - from.Position).Magnitude <= CRATE.ShareRadius
+		then
+			local given = inventory:refillReserve(other, CRATE.RefillFraction * CRATE.ShareFraction, false)
+			if given > 0 then
+				shared[tostring(other.UserId)] = given
+			end
+		end
+	end
+	return shared
+end
+
 --[[
 	Resupplies a player from a crate and spends it.
 
 	Returns false without consuming the crate if there was nothing to give, so
 	walking into a crate at full ammo does not waste it — that would be a
 	genuinely infuriating way to lose a resupply.
+
+	Teammates beside them get some of it too, and it is never spent for theirs alone.
 ]]
 function AmmoCrateService:consume(player: Player, model: Instance): boolean
 	local record = byModel[model]
@@ -291,6 +322,7 @@ function AmmoCrateService:consume(player: Player, model: Instance): boolean
 	end
 
 	setSpent(record, true)
+	local shared = share(player, inventory)
 
 	Remotes.Event.AmmoCrateUsed:FireAllClients({
 		player = player,
@@ -298,6 +330,7 @@ function AmmoCrateService:consume(player: Player, model: Instance): boolean
 		index = record.index,
 		respawnAt = record.spentUntil,
 		given = given,
+		shared = shared,
 	})
 
 	local audio = Registry.find("AudioService")

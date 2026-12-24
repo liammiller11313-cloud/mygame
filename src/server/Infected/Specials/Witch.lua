@@ -2,11 +2,26 @@
 --[[
 	Witch — she cries, and then she calls.
 
-	This is NOT the Left 4 Dead witch and nothing about the old hazard behaviour
-	survives: she does not one-shot, she does not run away, and walking past her
-	with your light off is no longer a free pass. InfectedConfig says what she is
-	now — 1000 health, 45 damage, runSpeed 30 — and the shape of the encounter is
-	the two things she does the moment she is disturbed, at the same time:
+	First she only cries. She is put down in the breather before her wave, far off
+	and out of everybody's sight (RoundService's _enterBreather, DirectorService's
+	WITCH_OPTIONS), the music leaves the break to her, and nothing on any screen says
+	who that is. A team that keeps away, or creeps by, or holds its fire near her never
+	meets her. She wakes for:
+
+	  * somebody in clear sight within NEAR studs, NEAR_CROUCHED for one who
+	    crouches. Not at once: her sobs come faster, and only STARE seconds of it
+	    wake her, so whoever hears the difference can still back off;
+	  * a shot within SHOT studs. A blade is quiet;
+	  * a wound, or somebody close enough to touch her.
+
+	It used to be anybody in a clear line within her sightRange of 220 studs. That
+	was everybody: nine in ten woke a third of a second after they were put down,
+	with one sob heard.
+
+	This is NOT the Left 4 Dead witch: she does not one-shot and she does not run
+	away. InfectedConfig says what she is (1000 health, 45 damage, runSpeed 30), and
+	the shape of the encounter is the two things she does the moment she is
+	disturbed, at the same time:
 
 	  1. SUMMONS. Every Common inside her call drops what it was doing and walks
 	     at the team, and the Director is told to run a panic on top of that. The
@@ -34,6 +49,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Attributes = require(Shared.Net.Attributes)
 local DirectorConfig = require(Shared.Config.DirectorConfig)
 local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
@@ -45,6 +61,7 @@ local RigUtil = require(Shared.Util.RigUtil)
 
 local Support = require(script.Parent.Support)
 
+local PA = Attributes.Player
 local DEFINITION = InfectedConfig.Definitions[Enums.Infected.Witch]
 
 local PHASE = table.freeze({
@@ -63,6 +80,14 @@ local CONTACT_RANGE = GameConfig.Shove.Range
 
 local WAKE_TIME = 0.9 -- the scream and the first call; the last moment to run
 local CRY_INTERVAL = 5.5 -- the sound that tells the team she exists at all
+local SOB_INTERVAL = 2 -- and with somebody too near: the last warning there is
+
+-- How near is too near, in a clear line, and for how long. See checkDisturbance.
+local NEAR = 35
+local NEAR_CROUCHED = 18
+local STARE = 2.5
+-- A gun fired this near her wakes her, whoever it was meant for.
+local SHOT = 60
 local SCAN_INTERVAL = 0.25 -- her only cost while sitting; never per frame
 
 --[[ The call.
@@ -112,6 +137,8 @@ type State = {
 	scanClock: number,
 	lastHealth: number,
 	victim: Player?,
+	stared: number, -- how long somebody has been too near, going down again while nobody is
+	shotBy: Player?, -- whoever fired near her since she was last looked at
 	lostTime: number,
 	ignore: { Instance },
 }
@@ -131,6 +158,8 @@ local function ensure(model: Model): State
 			scanClock = 0,
 			lastHealth = if humanoid then humanoid.Health else DEFINITION.health,
 			victim = nil,
+			stared = 0,
+			shotBy = nil,
 			lostTime = 0,
 			ignore = { model },
 		}
@@ -229,11 +258,11 @@ end
 	the nearest survivor with a sightline, which is who shot her in every case
 	that is not a deliberate ricochet.
 
-	Sight and contact are the other two. There is no "staring at her" grace period
-	any more — she is not a trap to be tiptoed around, she is an enemy who notices
-	you — so being inside sightRange with a clear line is enough.
+	A shot near her was written down as it was fired (onShot). Being seen is the
+	slow one: `elapsed` more of somebody inside NEAR adds up in state.stared, and at
+	STARE she has had enough. It runs down again as fast when they back off.
 ]]
-local function checkDisturbance(model: Model, root: BasePart, state: State): Player?
+local function checkDisturbance(model: Model, root: BasePart, state: State, elapsed: number): Player?
 	local humanoid = model:FindFirstChildOfClass("Humanoid")
 	local hurt = false
 	if humanoid then
@@ -275,7 +304,9 @@ local function checkDisturbance(model: Model, root: BasePart, state: State): Pla
 			return player
 		end
 
-		if distance > DEFINITION.sightRange or distance >= seenDistance then
+		-- With the key held down a slide is a crouch as well, and nobody sneaks at that speed.
+		local low = player:GetAttribute(PA.IsCrouching) == true and player:GetAttribute(PA.IsSliding) ~= true
+		if distance > (if low then NEAR_CROUCHED else NEAR) or distance >= seenDistance then
 			continue
 		end
 
@@ -288,10 +319,39 @@ local function checkDisturbance(model: Model, root: BasePart, state: State): Pla
 		end
 	end
 
+	local shotBy = state.shotBy
+	state.shotBy = nil
 	if hurt then
-		return seen or blamed
+		return shotBy or seen or blamed
+	elseif shotBy then
+		return shotBy
 	end
-	return seen
+	if not seen then
+		state.stared = math.max(state.stared - elapsed, 0)
+		return nil
+	end
+	if state.stared == 0 then
+		state.nextCry = 0 -- the next sob now, and not in five seconds
+	end
+	state.stared += elapsed
+	return if state.stared >= STARE then seen else nil
+end
+
+--[[ Every shot the server accepts, from BallisticsService.fired, as SleeperService hears them. One connection for the
+     file and not one for each of her, so there is none to leave behind: it is made with the first one ever and only
+     looks at the ones that are crying. ]]
+local listening = false
+local function onShot(shooter: Player, _weaponId: string, definition: any)
+	local root = shooter.Character and RigUtil.getRoot(shooter.Character)
+	if not root or definition.fireMode == "Melee" then
+		return
+	end
+	for model, state in states do
+		local own = RigUtil.getRoot(model)
+		if state.phase == PHASE.Mourn and own and (own.Position - root.Position).Magnitude <= SHOT then
+			state.shotBy = shooter
+		end
+	end
 end
 
 local function wake(brain: any, state: State, root: BasePart, by: Player, dt: number, now: number)
@@ -333,6 +393,8 @@ local function sitDown(model: Model, brain: any, state: State)
 	state.phase = PHASE.Mourn
 	state.phaseTime = 0
 	state.victim = nil
+	state.stared = 0
+	state.shotBy = nil
 	state.lostTime = 0
 	state.scanClock = 0
 end
@@ -349,7 +411,7 @@ local function stepMourn(model: Model, brain: any, state: State, root: BasePart,
 	end
 
 	if now >= state.nextCry then
-		state.nextCry = now + CRY_INTERVAL
+		state.nextCry = now + (if state.stared > 0 then SOB_INTERVAL else CRY_INTERVAL)
 		Support.playSound("WitchCry", root)
 	end
 
@@ -362,7 +424,7 @@ local function stepMourn(model: Model, brain: any, state: State, root: BasePart,
 	local elapsed = state.scanClock
 	state.scanClock = 0
 
-	local by = checkDisturbance(model, root, state)
+	local by = checkDisturbance(model, root, state, elapsed)
 	if by then
 		wake(brain, state, root, by, elapsed, now)
 	end
@@ -458,6 +520,11 @@ local Witch = {}
 function Witch.onSpawn(model: Model, brain: any)
 	local state = ensure(model)
 	state.ignore[1] = model
+	local ballistics: any = Registry.find("BallisticsService")
+	if ballistics and not listening then
+		listening = true
+		ballistics.fired:connect(onShot)
+	end
 
 	-- Paused from the first frame. Until something disturbs her she is not an AI
 	-- with a target list; she is a piece of level geometry that cries.

@@ -182,6 +182,12 @@ export type CampaignVerdict = {
 	signal: boolean, -- no radio mast: a light tower, or the switch box at the start, sent the signal
 	wave: number, -- FL_CampaignWave at the end
 	escaped: { string }, -- names of players who boarded (Victory only): the whole team that got out
+	--[[ Both as it was the moment the finale was survived, before the film stands anybody up.
+	     `together`: two or more were in it and none of them was dead (NOBODY LEFT BEHIND).
+	     `fallen`: the names (player.Name, as in `escaped`) of those who were, who read CARRIED
+	     OUT and are never blamed. false and nobody after a loss. ]]
+	together: boolean,
+	fallen: { string },
 	seconds: number?, -- how long the round took, when RoundService said; missing rather than guessed at
 }
 
@@ -212,6 +218,8 @@ export type Ctx = {
 	},
 	-- startedAt is T0, the cutscene's start; seats is the boarding order
 	cutscene: { running: boolean, startedAt: number, seats: { [Player]: number } },
+	-- Whether nobody was dead as the finale was survived, and who was; nil until then.
+	stood: { together: boolean, fallen: { string } }?,
 	verdict: CampaignVerdict?, -- frozen by resolve(), kept until the next prep
 }
 

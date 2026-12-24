@@ -34,6 +34,7 @@ local AudioConfig = require(Shared.Config.AudioConfig)
 local Attributes = require(Shared.Net.Attributes)
 local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
+local PuzzleConfig = require(Shared.Config.PuzzleConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local Rivals = require(Shared.Util.Rivals)
@@ -70,6 +71,16 @@ local SLOT_ITEMS = table.freeze({
 	[Enums.Slot.Health] = Enums.HealthItem,
 	[Enums.Slot.Pills] = Enums.PillItem,
 })
+
+--[[ The guns that lie in the loot rooms. There is one of each and it lies nowhere else, so a gun of
+     these that nobody has dropped is the one four clues led to. See InventoryService.pickup. ]]
+local PRIZES: { [string]: boolean } = {}
+for _, puzzle in PuzzleConfig.Puzzles do
+	local weapon = puzzle.loot and puzzle.loot.weapon
+	if weapon then
+		PRIZES[weapon.itemId] = true
+	end
+end
 
 --[[ What a survivor walks into the first chapter carrying: the pistol they can
      never lose, plus an SMG — the forgiving primary, so a new player's first
@@ -1034,6 +1045,15 @@ function InventoryService:pickup(player: Player, model: Instance): boolean
 	local record = self:_ensureRecord(player)
 	local existing = record.slots[slot]
 	local granted: boolean
+	--[[ A loot room's gun comes up into the hands: whoever went through four clues for it wants to
+	     hold it, and was left holding a pistol. Never over something they are in the middle of, and
+	     any other gun off the floor still goes to its slot and no further. Asked before the old
+	     gun is dropped, which would end a reload of it. ]]
+	local comesUp = PRIZES[itemId] == true
+		and not drops[model]
+		and not record.reload
+		and not record.use
+		and (player:GetAttribute(Attributes.Player.Healing) or "") == ""
 
 	--[[
 		The old one goes on the floor BEFORE the new one is granted, and the
@@ -1077,6 +1097,10 @@ function InventoryService:pickup(player: Player, model: Instance): boolean
 	drops[model] = nil
 	model:Destroy()
 	playAt(AudioConfig.UI.Pickup, rootOf(player))
+	if comesUp then
+		-- (It says no by itself to somebody who is down.)
+		self:setActiveSlot(player, slot)
+	end
 	return true
 end
 

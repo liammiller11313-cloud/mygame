@@ -2969,8 +2969,14 @@ function HudController:start()
 				and taker:IsA("Player")
 				and Attributes.get(player, PA.State, STATE.Spectating) ~= STATE.Spectating
 			then
+				-- And some of it is yours, if you were beside them.
+				local mine = if typeof(payload.shared) == "table"
+					then tonumber(payload.shared[tostring(player.UserId)])
+					else nil
 				showNotice(
-					string.format("%s TOOK AN AMMO CRATE", string.upper(taker.DisplayName)),
+					if mine
+						then string.format("AMMO FROM %s  +%d", string.upper(taker.DisplayName), mine)
+						else string.format("%s TOOK AN AMMO CRATE", string.upper(taker.DisplayName)),
 					COLOR.Accent
 				)
 			end

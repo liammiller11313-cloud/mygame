@@ -178,7 +178,8 @@ CampaignConfig.Towers = table.freeze({
 	KindleLure = table.freeze({ Radius = 150, Seconds = 10 }),
 	HalfLure = table.freeze({ Radius = 180, Seconds = 10 }),
 	LureLimit = { 4, 6, 8, 10, 10, 10, 10, 10 }, -- by roster
-	HalfPanicWaves = { 0, 0, 1, 1, 1, 2, 2, 2 }, -- by roster; towers 2+, first lighting
+	HalfPanicWaves = { 0, 0, 1, 1, 1, 2, 2, 2 }, -- by roster; towers 2+, first lighting; 0 is the wave's own wall
+	LitCalm = 18, -- seconds with nobody new when a tower comes on for the first time
 
 	-- What the first lighting drops, by tower order: { slot, item } pairs.
 	Cache = table.freeze({

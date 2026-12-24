@@ -55,6 +55,12 @@
 	getting in the way of the game. It always stays MinShow past the stamp,
 	though: a level-up that flashed past is not one anybody saw.
 
+	A team's Campaign has its own poster (UI/TeamPoster), full to the top, that people
+	take a picture of. There the card comes up from below instead, between the buttons
+	and the money, on the ground the poster says is free (`awardDock`), and goes back
+	down. It is gone at the same LeaveBy, which leaves that poster's last twelve
+	seconds with nothing on it.
+
 	Login and Pass cards are what they always were, apart from how they land.
 
 	── NOT UNDER CAREER ─────────────────────────────────────────────────────────
@@ -324,6 +330,9 @@ type Run = {
 	receivedAt: number,
 	compact: boolean,
 	xScale: number,
+	xOffset: number,
+	-- At the foot of a team's Campaign and not in one of its own two places.
+	docked: boolean,
 	restY: number,
 	hiddenY: number,
 	-- The bar's row, which a taller card has further down.
@@ -395,6 +404,8 @@ local run: Run = {
 	receivedAt = 0,
 	compact = false,
 	xScale = 0.5,
+	xOffset = 0,
+	docked = false,
 	restY = RESTING_Y,
 	hiddenY = HIDDEN_Y,
 	bottomY = DESKTOP.BottomY,
@@ -783,7 +794,7 @@ end
 local function writeY(y: number)
 	if y ~= run.cardY then
 		run.cardY = y
-		card.Position = UDim2.new(run.xScale, 0, 0, y)
+		card.Position = UDim2.new(run.xScale, run.xOffset, 0, y)
 	end
 end
 
@@ -799,8 +810,11 @@ end
 	from Reveal.CompactDockX to the margin, and on a 640x360 phone that is about
 	280 reference pixels. A 340-pixel card there would start at half the width
 	and sit on the verdict line.
+
+	`dock` is a poster's own place for it, by its middle: the foot of a team's
+	Campaign. The card is as wide as fits there and comes up from under the screen.
 ]]
-local function layout(compact: boolean)
+local function layout(compact: boolean, dock: any?)
 	local width, height = CARD_WIDTH, CARD_HEIGHT
 	if compact then
 		height = AWARD.CompactHeight
@@ -811,6 +825,9 @@ local function layout(compact: boolean)
 				* (1 - MENU.COLUMN_X - REVEAL.CompactDockX)
 			width = math.clamp(math.floor(column), COMPACT_MIN_WIDTH, CARD_WIDTH)
 		end
+	end
+	if dock then
+		width = math.clamp(math.floor(dock.width), COMPACT_MIN_WIDTH, CARD_WIDTH)
 	end
 	local rows = if compact then COMPACT else DESKTOP
 	--[[ The row of named XP, on every card but a phone's. Without a chip the
@@ -823,6 +840,14 @@ local function layout(compact: boolean)
 	height += extraHeight
 	extras.Visible = hasExtras
 	extras.Text = run.extra
+	--[[ Four names side by side are wider than the card, and the last to be cut was the team's.
+	     Shorter ones then, the same three ways a phone has them. ]]
+	for _, form in if hasExtras and run.payload then bonusForms(run.payload) else {} do
+		extras.Text = form
+		if measure(form, TEXT.Small, FONT.Heading) <= width - LAYOUT.PanelPadding * 2 - 6 then
+			break
+		end
+	end
 	-- Two pixels lower when it is right under the headline, whose figures nearly reach it.
 	extras.Position =
 		UDim2.fromOffset(LAYOUT.PanelPadding + 6, rows.UnderY + (if extraHeight > 0 then extraHeight else 2))
@@ -833,7 +858,18 @@ local function layout(compact: boolean)
 	run.hiddenY = -(height + 20)
 	run.bottomY = rows.BottomY + extraHeight
 
-	card.AnchorPoint = if compact then Vector2.new(1, 0) else Vector2.new(0.5, 0)
+	run.docked = dock ~= nil
+	run.xOffset = 0
+	local camera = Workspace.CurrentCamera
+	if dock and camera then
+		local screen = camera.ViewportSize.Y / ScaleLayer.getFactor()
+		run.xScale, run.xOffset = 0, math.floor(dock.x)
+		-- In the middle of its ground, off the cards over it, and all of it on the screen.
+		run.restY = math.floor(math.min(math.max(dock.y - height / 2, dock.top), screen - height - 4))
+		run.hiddenY = math.ceil(screen) + 20
+	end
+
+	card.AnchorPoint = if compact and not dock then Vector2.new(1, 0) else Vector2.new(0.5, 0)
 	card.Size = UDim2.fromOffset(width, height)
 	caption.Visible = not compact
 	headline.Position = UDim2.fromOffset(LAYOUT.PanelPadding + 4, rows.HeadlineY)
@@ -923,13 +959,13 @@ local function hide()
 	run.cardY = math.huge
 end
 
---[[ The exit, as it always was: a tween up and off the top. It runs on its own
+--[[ The exit, as it always was: a tween off the way it came. It runs on its own
      after the loop has gone, which is the point of keeping it a tween. ]]
 local function slideTo(y: number, token: number)
 	local tween = TweenService:Create(
 		card,
 		TweenInfo.new(MOTION.Normal, MOTION.Easing, MOTION.EasingDirection),
-		{ Position = UDim2.new(run.xScale, 0, 0, y) }
+		{ Position = UDim2.new(run.xScale, run.xOffset, 0, y) }
 	)
 	exitTrove:add(tween)
 	exitTrove:add(function()
@@ -1356,9 +1392,9 @@ end
 
 --[[ The card comes in: laid out for this screen, every line written for the
      moment it lands, and the drop begun — or, under Reduce Motion, the fade. ]]
-local function arrive(compact: boolean)
+local function arrive(compact: boolean, dock: any?)
 	run.waiting = false
-	layout(compact)
+	layout(compact, dock)
 	if run.kind == "Round" then
 		writeRoundDetail()
 		writeNote()
@@ -1402,10 +1438,10 @@ end
 
 -- While a round's card waits on the debrief: has its moment come?
 local function poll()
-	local ok, seconds, compact = callController("MainMenuController", "awardDelay")
+	local ok, seconds, compact, dock = callController("MainMenuController", "awardDelay")
 	local ready = not ok or typeof(seconds) ~= "number" or seconds <= 0
 	if ready or os.clock() - run.receivedAt >= WAIT_CAP then
-		arrive(ok and compact == true)
+		arrive(ok and compact == true, if ok and typeof(dock) == "table" then dock else nil)
 	end
 end
 
@@ -1806,10 +1842,11 @@ end
 
 --[[ Whether the card stands at the top of the screen right now, where the lobby
      clock's chip hangs (UI/LobbyClock): on anything but a phone, whose card docks
-     lower. After a Classic win that clock is already running, and the chip is
-     drawn over this, across the XP and the LEVEL it had just earned. ]]
+     lower, and a team's Campaign, whose card is at the foot. After a Classic win
+     that clock is already running, and the chip is drawn over this, across the XP
+     and the LEVEL it had just earned. ]]
 function AwardController:isAtTop(): boolean
-	return card ~= nil and card.Visible and not run.compact
+	return card ~= nil and card.Visible and not run.compact and not run.docked
 end
 
 function AwardController:init()

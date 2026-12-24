@@ -278,11 +278,12 @@ AmmoConfig.Magazines = {
 	--[[ The walrus. Its own magazine row rather than the Rocket's, because the
 	     round going down the tube is the one place the weapon's whole joke is
 	     visible at arm's length. It is the one that flies as well: Wally, tiny
-	     (Assets/TinyWally). Same perShellRound rule as the rocket, so it shows
-	     for the length of the reload rather than being thrown on the floor. ]]
+	     (Assets/TinyWally). In the hand and in the front of the launcher he is made
+	     as long as the rocket that was built into it (Util/Warhead); `size` is for
+	     whoever draws him by himself. ]]
 	WalrusRound = {
 		model = "Tiny Wally",
-		--[[ Fatter and shorter than the RPG's rocket. It is a walrus. ]]
+		-- Fatter and shorter than the RPG's rocket. It is a walrus.
 		size = Vector3.new(0.6, 0.6, 0.72),
 		color = Color3.fromRGB(122, 86, 62),
 		material = Enum.Material.SmoothPlastic,

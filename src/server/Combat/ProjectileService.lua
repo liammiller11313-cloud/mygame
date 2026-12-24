@@ -1176,7 +1176,8 @@ function ProjectileService:_stepProjectile(record: any, index: number, now: numb
 		local delta = position - record.lastPosition
 		local travelled = delta.Magnitude
 		if travelled > EPSILON then
-			local result = Workspace:Raycast(record.lastPosition, delta, record.params)
+			-- (Past the unseen box a body of wire walks in: a rocket through the gap goes on, as a bullet does.)
+			local result = RaycastUtil.firstMet(record.lastPosition, delta, record.params)
 			if result then
 				--[[ The instance and the normal go through too. A blast does not
 				     care what it touched — it re-finds everything in its radius —

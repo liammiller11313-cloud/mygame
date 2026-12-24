@@ -3,18 +3,15 @@
 	Bacteria Monster — the Backrooms' finale, and the one boss that attacks
 	standing still.
 
-	── IT IS NO LONGER ONLY THE BACKROOMS' ─────────────────────────────────────
-	It is still the map's own finale and still the only map that ENDS on it every
-	time. But it is also one of the two creatures GameModeConfig.RareFinale can
-	send on any map's last wave — see that note: the point of a rare finale is a
-	boss the team playing there has never fought, and on three maps out of four
-	this is the only creature that qualifies.
+	── IT IS THE BACKROOMS' AND NOBODY ELSE'S ──────────────────────────────────
+	It is what that map ends on every time, in Classic on the last wave and in Campaign at
+	the exit door, and no other map ever sends it: the owner's word (24 December). For a
+	while the rare finale did (GameModeConfig.RareFinale); now that is this creature at a
+	tier above its own, in its own map.
 
-	Nothing in this module assumes the Backrooms, and nothing below had to change
-	for it. What the map supplies is not geometry this code reads, it is the
-	reason the mechanic BITES: identical rooms with no landmarks are where being
-	forced to relocate mid-fight costs something. Somewhere with landmarks it is
-	a lesser fight, which is the correct shape for a bonus rather than a finale.
+	Nothing in this module reads the Backrooms' geometry, so a test switch can still put one
+	anywhere. What the map supplies is the reason the mechanic BITES: identical rooms with no
+	landmarks are where being forced to relocate mid-fight costs something.
 
 	── THE ANSWER IT TAKES AWAY ────────────────────────────────────────────────
 	Every other boss in this game takes away one habit and leaves the rest.
@@ -85,6 +82,10 @@ local Support = require(script.Parent.Support)
 local BacteriaMonster = {}
 
 local DEFINITION = InfectedConfig.get(Enums.Infected.BacteriaMonster)
+local DOWN = Enums.SurvivorState.Incapacitated
+local DEAD = Enums.SurvivorState.Dead
+-- Two who fall to one swing are one cue.
+local KILL_CUE_GAP = 2
 local IA = Attributes.Infected
 local PA = Attributes.Player
 
@@ -196,6 +197,12 @@ local states: { [Model]: State } = {}
      maxAlive is 1 — and this is what keeps that from being load-bearing. ]]
 local colonies: { Colony } = {}
 local lastSweepAt = 0
+
+--[[ Who went down, or died, in the hit that is being dealt just now: SurvivorService says so before it says
+     who dealt it. Emptied by the same hit's `damaged`, so it never speaks for another. ]]
+local fell: { [Player]: boolean } = {}
+local lastKillCueAt = 0
+local listening = false
 
 local function ensure(model: Model): State
 	local state = states[model]
@@ -575,10 +582,47 @@ local function stepBloom(model: Model, brain: any, state: State, root: BasePart)
 	end
 end
 
+--[[
+	His own cue for a survivor he has put on the floor, or finished there. By his claws, and not by what he grew:
+	that hurts with nobody near it, and names nobody (its context has no attackerModel).
+
+	Asked for once, by the first of them to appear, and then for good: nothing is kept for a round here, and a
+	hit that is not his costs one look.
+]]
+local function listenForFalls()
+	local survivors: any = Registry.find("SurvivorService")
+	if listening or not survivors or not survivors.stateChanged or not survivors.damaged then
+		return
+	end
+	listening = true
+	survivors.stateChanged:connect(function(player: Player, new: string, old: string)
+		if new == DEAD or (new == DOWN and old ~= DOWN) then
+			fell[player] = true
+		end
+	end)
+	survivors.damaged:connect(function(player: Player, _amount: number, ctx: any)
+		if not fell[player] then
+			return
+		end
+		fell[player] = nil
+		local model = ctx and ctx.attackerModel
+		local now = os.clock()
+		if not model or not states[model] or now - lastKillCueAt < KILL_CUE_GAP then
+			return
+		end
+		local root = RigUtil.getRoot(model)
+		if root then
+			lastKillCueAt = now
+			Support.playSound("BacteriaKill", root)
+		end
+	end)
+end
+
 -- ── lifecycle ───────────────────────────────────────────────────────────────
 
 function BacteriaMonster.onSpawn(model: Model, brain: any)
 	local state = ensure(model)
+	listenForFalls()
 
 	--[[ One speed, always. There is no sprint to roll and no charge to wind up:
 	     the creature's entire threat is that it does not stop, and a boss that
@@ -637,7 +681,7 @@ function BacteriaMonster.onUpdate(model: Model, brain: any, _dt: number)
 		end
 	end
 
-	if now >= state.nextRoar and not brain.swinging then
+	if now >= state.nextRoar and not brain.swinging and not Support.isStaggered(brain) then
 		state.nextRoar = now + random:NextNumber(9, 15)
 		Support.playSound("BacteriaRoar", root)
 		Support.also(brain, "roar")

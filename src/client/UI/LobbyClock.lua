@@ -106,11 +106,12 @@ local CHIP_HEIGHT = 46
 local NUMBER_WIDTH = 52
 local TOP_MARGIN = 14
 
---[[ The menu entry that opens a full panel over the poster and is not in
-     Covering.Screens: it only ever opens over the menu, so Covering leaves
-     it to its `includeMenu` (see its header). Asked by name, the way
-     Covering asks its own list. ]]
-local MENU_PANELS = table.freeze({ "CodesController" })
+--[[ What covers the poster and is not in Covering.Screens: the menu entry that
+     opens a full panel, and the way round the menu while it has the screen dim.
+     Both are only ever over the menu, so Covering leaves them to its
+     `includeMenu` (see its header). Asked by name, the way Covering asks its
+     own list. ]]
+local MENU_PANELS = table.freeze({ "CodesController", "TourController" })
 
 --[[ The fill's flash on a final tick, from PanelRaised back to Panel, as a
      ramp built once: a flash written every frame of its decay is a table

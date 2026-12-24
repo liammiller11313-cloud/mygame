@@ -51,6 +51,20 @@
 	somebody's field of view. What the budget changes is the size of the room the
 	Director gets to move around in.
 
+	── THE SHAPE OF A WAVE ──────────────────────────────────────────────────────
+
+	In Classic and Campaign the pacing machine does not decide when a wave has its
+	peak: Director/WaveShape does. Left to itself the machine only ever peaked
+	because the team was already in trouble (112 of 127 times over whole rounds),
+	which is the biggest horde for whoever is losing, and what this header promises
+	is the opposite. So RoundService calls beginShape as a wave begins, and the wave
+	is quiet, a warning, a wall from one side, clearing up and calm, through the same
+	four states. High intensity can then only hold the next wall back.
+
+	The machine below still runs everything else: Versus, EVERY MAN FOR THEMSELVES,
+	and a place with no RoundService. A breather is Relax in every mode, whatever
+	the team's intensity says, and nothing of the horde is sent in one.
+
 	── THE BAND ─────────────────────────────────────────────────────────────────
 
 	The Director's whole decision each tick is one scalar, `pressure`, and it is
@@ -102,9 +116,11 @@ local ModifierConfig = require(Shared.Config.ModifierConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local Rivals = require(Shared.Util.Rivals)
+local Signal = require(Shared.Util.Signal)
 local Trove = require(Shared.Util.Trove)
 
 local SpawnPlacement = require(script.Parent.SpawnPlacement)
+local WaveShape = require(script.Parent.WaveShape)
 
 local INTENSITY = DirectorConfig.Intensity
 local PACING = DirectorConfig.Pacing
@@ -245,7 +261,10 @@ local BOSS_RETRY_INTERVAL = 1.5
 	  Calm          entering Relax — drop back to ambient
 	  Boss          a Tank or a Witch was just placed
 	  Special       a special was just placed (a sting, not a track)
-	  Panic         a panic event started at a position
+	  Panic         a panic event sets out from a position
+	  SurgeWarning  a wall of the wave's is coming: { wave, position, side, seconds },
+	                `side` the way to it from the middle of the team, flat, a unit
+	                long, or nil. Once in a while nothing follows (WaveShape)
 ]]
 local EVENT = table.freeze({
 	Pacing = "Pacing",
@@ -254,12 +273,14 @@ local EVENT = table.freeze({
 	Boss = "Boss",
 	Special = "Special",
 	Panic = "Panic",
+	SurgeWarning = "SurgeWarning",
 })
 
-local SOURCE_POPULATION = "population"
+local SOURCE_POPULATION = "population" -- WaveShape asks by this name too
 local SOURCE_PANIC = "panic"
 local SOURCE_SPECIAL = "special"
 local SOURCE_BOSS = "boss"
+local SOURCE_EVENT = "event" -- a few bodies for one moment, out of one place: see sendFrom
 
 --[[
 	What RoundService hands over on every phase change. Every field is a CEILING
@@ -289,6 +310,10 @@ local DEFAULT_BUDGET: WaveBudget = table.freeze({
 })
 
 local DirectorService = {}
+
+--[[ (position: Vector3, side: Vector3?, seconds: number, fake: boolean): the howl went up, and a wall is that many
+     seconds away. What SurgeWarning tells the screens, for whoever is on the server, with whether anything follows. ]]
+DirectorService.surgeWarned = Signal.new()
 
 --[[ The spawn queue's cap, MAX_QUEUED_SPAWNS, readable from outside, so a
      line that quotes it (TestSwitches' refusal when a Tank meets a full
@@ -331,6 +356,26 @@ local FLANK_OPTIONS = {
 	maxFlowAhead = -SPAWNING.MinDistanceFromSurvivor * 0.5,
 	attempts = SPAWNING.MaxSpawnAttempts,
 }
+
+--[[ The Witch's. She sits and cries, and it is for the team to find out where: never in a boss arena, further
+     off than anything else, and out of everybody's line and not only out of their view, or she would be put down in
+     the open behind their backs. See WITCH_HIDES for how long that is insisted on. ]]
+local WITCH_OPTIONS = {
+	minDistance = 90,
+	maxDistance = SPAWNING.MaxDistanceFromSurvivor,
+	requireOutOfSight = true,
+	unseen = true,
+	minFlowAhead = -math.huge, -- on any side of them, not only the way they are going
+	maxFlowAhead = math.huge,
+	attempts = SPAWNING.MaxSpawnAttempts * 2,
+}
+
+--[[ Seconds after she was asked for in which only such a place will do. A street with no corner in it has none, and a
+     round that promised her should not go without: then it is any place as far off that nobody is looking at. ]]
+local WITCH_HIDES = 25
+
+-- A few bodies sent from this near a place come out of the place itself, and not from a ring round it (sendFrom).
+local FROM_THERE = 30
 
 local ANCHORED_OPTIONS = {
 	minDistance = SPAWNING.MinDistanceFromSurvivor,
@@ -451,6 +496,11 @@ function DirectorService:init()
 	self._budget = DEFAULT_BUDGET
 	self._waveMode = false
 	self._active = true
+
+	-- The wave under way, in Classic and Campaign: WaveShape's, or nil for the machine's own pacing.
+	self._shape = nil
+	self._wallCalledAt = -math.huge
+	self._witchHidesUntil = -math.huge
 
 	self._pressure = 1
 	self._healthStress = 0
@@ -876,6 +926,12 @@ function DirectorService:setWaveBudget(budget: WaveBudget?)
 		headcount = math.floor(positive(budget.headcount, previous.headcount or 4, 1)),
 	}
 	self._waveMode = true
+	if isBreather or waveIndex == 0 then
+		self._shape = nil
+	end
+	if waveIndex == 0 then
+		WaveShape.forget()
+	end
 
 	--[[
 		The phase boundary owns the pacing state; the intensity machine owns
@@ -914,8 +970,7 @@ end
 --[[
 	Switches spawning on and off wholesale. Prep, the post-round scoreboard and
 	the lobby are all "the Director is not playing"; a breather is NOT — that is
-	a budget, because the Director still trickles a handful of stragglers through
-	it and still reads the team.
+	a budget, in which nobody is sent and the team is still read.
 
 	Intensity and the published attributes keep running while inactive: the HUD
 	is still on screen during a scoreboard, and a frozen TeamIntensity is worse
@@ -942,6 +997,7 @@ function DirectorService:setActive(active: boolean)
 		self:_reportWave(self._budget.waveIndex, self._budget.isBreather == true)
 		-- Everything queued belongs to a phase that no longer exists.
 		self:_clearQueue()
+		self._shape = nil
 		self._panic.active = false
 		self:_setState(STATE.Relax)
 	elseif self._state == STATE.Relax then
@@ -1262,6 +1318,11 @@ end
 	overwhelmed, and the Director owes them an acknowledgement of it.
 ]]
 function DirectorService:_updatePacing(now: number)
+	-- The wave has its own (THE SHAPE OF A WAVE, in the header).
+	if self._shape and self._active then
+		WaveShape.step(self, self._shape, now)
+		return
+	end
 	--[[ Nothing is being paced in prep, on the scoreboard or in the lobby. The
 	     dwell timers used to keep running there and walk an empty map from
 	     Relax up to SustainPeak every two minutes, and the lobby's music is
@@ -1271,6 +1332,13 @@ function DirectorService:_updatePacing(now: number)
 		if self._state ~= STATE.Relax then
 			self:_setState(STATE.Relax)
 		end
+		return
+	end
+
+	--[[ A breather is one. A hard wave used to leave the read so high that the calm after it was called a peak,
+	     and with music that follows the state that is the drums over the medkit. ]]
+	if self._budget.isBreather then
+		self:_setState(STATE.Relax)
 		return
 	end
 
@@ -1366,11 +1434,10 @@ end
 --[[
 	The population plan in force.
 
-	A breather borrows the Relax plan VERBATIM, ignoring the wave's scales
-	entirely, so the calm between wave 14 and the finale is the same calm as the one
-	after wave 1. That consistency is the point: a breather that scales with the
-	wave it follows gets quieter and quieter in relative terms right when the
-	team most needs to recognise it as their moment to heal and reload.
+	A breather has none: nobody is sent, and what is left of the wave is what there
+	is. It used to borrow Relax's four bodies for everybody, and for one player
+	alone the calm after wave 1 was busier than the wave. It is the same calm after
+	wave 1 and before the finale, so that a team knows it for what it is.
 ]]
 function DirectorService:_plan()
 	if self._budget.isBreather then
@@ -1410,7 +1477,11 @@ end
 
 function DirectorService:_updatePopulation(now: number)
 	local plan = self:_plan()
-	if not plan or now < self._nextPopulationAt then
+	if not plan or now < self._nextPopulationAt or self._budget.isBreather or self:isHushed() then
+		return
+	end
+	if self._shape then
+		WaveShape.send(self, self._shape, now)
 		return
 	end
 	self._nextPopulationAt = now + self:_spawnInterval(plan)
@@ -1475,6 +1546,10 @@ function DirectorService:_specialIntervalMultiplier(): number
 		multiplier *= SPECIALS.RelaxMultiplier
 	elseif self._state == STATE.SustainPeak then
 		multiplier *= SPECIALS.PeakMultiplier
+	end
+	if self._shape then
+		local waits = DirectorConfig.WaveShape.SpecialWait
+		multiplier *= waits[math.clamp(self._budget.headcount or 4, 1, #waits)]
 	end
 	return multiplier / math.max(self._pressure, 1e-3)
 end
@@ -1578,7 +1653,7 @@ function DirectorService:_pickSpecial(): string?
 end
 
 function DirectorService:_updateSpecials(now: number)
-	if not self:_specialsAllowed() then
+	if not self:_specialsAllowed() or self:isHushed() then
 		return
 	end
 
@@ -1834,6 +1909,9 @@ function DirectorService:releaseBoss(kind: string, elite: string?): Model?
 	self:_refreshSurvivors()
 
 	local now = self:_now()
+	if kind == Enums.Infected.Witch then
+		self._witchHidesUntil = now + WITCH_HIDES
+	end
 	local anchor, radius = self:_bossAnchor(self:_survivorFlow())
 
 	--[[ Nobody has a character this instant. That is not "no boss this wave" —
@@ -1899,8 +1977,9 @@ function DirectorService:releaseBoss(kind: string, elite: string?): Model?
 	broadcast(EVENT.Boss, { kind = kind, position = position })
 	-- A boss the team has to stand and fight IS the peak by definition; a Witch
 	-- is a hazard it can choose to walk around, so she does not move the pacing
-	-- state. See InfectedConfig.PeakBosses.
-	if InfectedConfig.PeakBosses[kind] then
+	-- state. See InfectedConfig.PeakBosses. Nor does any of them while the wave has
+	-- a shape: he comes at the top of it, and the quiet is what he walks in through.
+	if InfectedConfig.PeakBosses[kind] and not self._shape then
 		self:_setState(STATE.SustainPeak)
 	end
 	return model
@@ -1924,7 +2003,9 @@ end
 	Wave mode does not schedule these; they are player- and map-triggered, and a
 	panic event a player caused during a breather is a panic event they earned.
 ]]
-function DirectorService:triggerPanicEvent(position: Vector3, waves: number?)
+--[[ `lead` is how many seconds pass before the first of them sets out: a horde that is announced has to be heard
+     coming. Nothing for one the players set off themselves, which starts at once. ]]
+function DirectorService:triggerPanicEvent(position: Vector3, waves: number?, lead: number?)
 	if not self._panic or typeof(position) ~= "Vector3" then
 		return
 	end
@@ -1941,12 +2022,185 @@ function DirectorService:triggerPanicEvent(position: Vector3, waves: number?)
 
 	panic.active = true
 	panic.wavesLeft = requested
-	panic.nextWaveAt = now
+	panic.nextWaveAt = now + math.clamp(tonumber(lead) or 0, 0, 20)
 
-	-- A panic event IS the peak. Announcing it while the pacing state still says
-	-- Relax would leave the music calm over the loudest thing in the map.
-	self:_setState(STATE.SustainPeak)
-	broadcast(EVENT.Panic, { position = position, waves = requested })
+	panic.toldAt = nil
+	panic.hunts = false
+	if panic.nextWaveAt <= now then
+		self:_tellPanic()
+	end
+end
+
+--[[ A panic event IS the peak. Announcing it while the pacing state still says Relax would leave the music calm over
+     the loudest thing in the map. With a lead it is told when the first of them sets out, not when somebody only
+     said that they would. In a breather the state stays what it is; the drums come all the same, by the event. ]]
+function DirectorService:_tellPanic()
+	local panic = self._panic
+	panic.toldAt = self:_now()
+	if not self._budget.isBreather then
+		self:_setState(STATE.SustainPeak)
+	end
+	broadcast(EVENT.Panic, { position = panic.position, waves = panic.wavesLeft })
+end
+
+--[[ The crowd of the panic that has just been called goes for the team, wherever it was put down. For the frights that
+     promise one (Events/ZombieSurge, Events/Caller): of twenty called to a place, two had come after twenty seconds.
+     A light tower's crowd and the loot room's come from round about as they always have, and are not harder for this. ]]
+function DirectorService:huntWithPanic()
+	self._panic.hunts = true
+end
+
+-- Whether a panic event is under way, from the moment it is called.
+function DirectorService:isPanicking(): boolean
+	return self._panic.active
+end
+
+--[[
+	A few bodies from around one place, for a moment that is no wave: something behind a door, lamps going out one by
+	one toward the team, whatever heard that alarm. They go through the queue like everything else, so a frame never
+	builds more than it does for the horde, a special keeps to the wave's own ceiling, and Calm drops them too. With a
+	`radius` of 30 or less they come out of that very place, for somebody who has just heard something in there.
+	Returns how many were asked for; they stand there within a second or two, out of everybody's sight.
+]]
+function DirectorService:sendFrom(position: Vector3, kind: string, count: number, radius: number?): number
+	if typeof(position) ~= "Vector3" or not InfectedConfig.get(kind) or not self:isActive() then
+		return 0
+	end
+	local special = kind ~= Enums.Infected.Common
+	local wanted = math.clamp(math.floor(tonumber(count) or 0), 0, 12)
+	if special then
+		wanted = math.clamp(self._budget.maxSpecialsAlive - self:_aliveSpecials(), 0, wanted)
+	end
+	local sent = 0
+	for _ = 1, wanted do
+		if
+			not self:_enqueue(if special then SOURCE_SPECIAL else SOURCE_EVENT, kind, position, radius or 60)
+		then
+			break
+		end
+		sent += 1
+	end
+	return sent
+end
+
+--[[
+	Silence. For `seconds` nobody new is sent, neither horde nor special, and the screens are told until when
+	(Attributes.Game.HushUntil), so that the music can hold its breath with it. An end time and not a switch: whatever
+	asked for it may be gone before it is over, and a silence nobody ends would be a round without an enemy.
+]]
+function DirectorService:hush(seconds: number)
+	local wanted = Workspace:GetServerTimeNow() + math.clamp(tonumber(seconds) or 0, 0, 20)
+	if wanted > (Attributes.get(Workspace, Attributes.Game.HushUntil, 0) or 0) then
+		Attributes.set(Workspace, Attributes.Game.HushUntil, wanted)
+	end
+end
+
+function DirectorService:isHushed(): boolean
+	return Workspace:GetServerTimeNow() < (Attributes.get(Workspace, Attributes.Game.HushUntil, 0) or 0)
+end
+
+--[[
+	The wave that begins now gets a shape (Director/WaveShape). RoundService calls this right after the wave's budget,
+	in Classic and Campaign only, and with that says which modes have one: `seconds` the wave lasts, its own `shape`
+	from GameModeConfig.Waves if it has one, and whether it is one of Campaign's three last. It is over with the wave:
+	the next breather, the round's end or the next call.
+]]
+function DirectorService:beginShape(seconds: number, row: any?, finale: boolean?)
+	if not self._active or (self._budget.populationScale or 0) <= 0 then
+		return
+	end
+	local now = self:_now()
+	if finale then
+		-- Whatever peace the last light bought is over: the mast is louder.
+		Attributes.set(Workspace, Attributes.Game.HushUntil, 0)
+	end
+	-- A noise in the breather's last seconds: they are on their way already.
+	local called = now - self._wallCalledAt < DirectorConfig.WaveShape.CalledFor
+	local crew = self._budget.headcount or 4
+	self._shape = WaveShape.begin(self._budget.waveIndex, now, seconds, row, finale == true, called, crew)
+end
+
+--[[ Which part of its shape the wave is in, "Stalk", "Warn", "Surge", "Clear" or "Lull", or nil where there is no
+     shape. For whoever wants a moment of their own and has to know whose moment this is. ]]
+function DirectorService:getWaveStep(): string?
+	return if self._shape then self._shape.step else nil
+end
+
+-- The shape itself, to be read and not written (server/Events/Moment), or nil.
+function DirectorService:getShape(): WaveShape.Shape?
+	return self._shape
+end
+
+--[[ A light tower came on: nobody new for a while, and the wave's next wall waits behind it. Not in Campaign's last
+     three waves, where nothing buys anybody time. ]]
+function DirectorService:calmFor(seconds: number)
+	local shape = self._shape
+	if shape and shape.finale then
+		return
+	elseif shape then
+		shape.called = false -- the noise it was called for is over
+	end
+	self:hush(seconds)
+end
+
+--[[ Somebody made a noise: the wave's own wall comes now and not when its time comes. It is the same wall, brought
+     forward, unless the wave had none left to come. In a breather the next wave opens with it. `fake` is for looking at
+     a false alarm (TestSwitches). ]]
+function DirectorService:callSurge(fake: boolean?)
+	local shape = self._shape
+	if not shape then
+		self._wallCalledAt = self:_now()
+	elseif not shape.finale and shape.step ~= "Warn" and shape.step ~= "Surge" then
+		shape.walls = math.max(shape.walls, 1)
+		shape.called = true
+		shape.lie = fake == true
+	end
+end
+
+-- The howl went up (WaveShape), said to the screens and to the server.
+function DirectorService:warnOfSurge(position: Vector3, side: Vector3?, seconds: number, fake: boolean)
+	broadcast(EVENT.SurgeWarning, {
+		wave = self._budget.waveIndex,
+		position = position,
+		side = side,
+		seconds = seconds,
+	})
+	self.surgeWarned:fire(position, side, seconds, fake)
+end
+
+-- Where the nearest of the living stands, or nil when nobody is.
+function DirectorService:getNearest(position: Vector3?): Vector3?
+	local where, best = nil, math.huge
+	if position then
+		for _, at in self._positions do
+			local far = (at - position).Magnitude
+			if far < best then
+				where, best = at, far
+			end
+		end
+	end
+	return where
+end
+
+-- The middle of whoever is alive, or nil when nobody is.
+function DirectorService:getTeamCentre(): Vector3?
+	local total, count = Vector3.zero, 0
+	for _, position in self._positions do
+		total += position
+		count += 1
+	end
+	return if count > 0 then total / count else nil
+end
+
+--[[ How hard a wall leans on this team just now, about 1: the band's pressure, the round's temperament and the slow
+     read of how good they are, the three that thinned and thickened the drip. ]]
+function DirectorService:getLean(): number
+	return self._pressure * temperamentScale("population") * math.sqrt(temperamentScale("spawnRate"))
+end
+
+-- Somebody is down, or the team is nearly as hurt as the game's own word for hurt: no moment for another wall.
+function DirectorService:isTeamStruggling(): boolean
+	return self._shortStress > 0 or self._healthStress >= DirectorConfig.WaveShape.HurtAt
 end
 
 -- What this many players get of everything a full team would. Four, outside a wave round.
@@ -1967,6 +2221,9 @@ function DirectorService:_updatePanic(now: number)
 		return
 	end
 
+	if not panic.toldAt then
+		self:_tellPanic()
+	end
 	panic.wavesLeft -= 1
 	panic.nextWaveAt = now + PANIC.WaveInterval
 
@@ -2115,17 +2372,32 @@ function DirectorService:_placeFor(request, now: number): (Vector3?, string?)
 			self._crowded += 1
 			self._waveCrowded += 1
 		end
-		return settled or cached.position, nil
+		local spot = settled or cached.position
+		-- And looked at again: somebody may have turned round to it since (SpawnPlacement.seenNow).
+		if not SpawnPlacement.seenNow(characters, spot, request.kind) then
+			return spot, nil
+		end
+		self._placement = nil
 	end
 
 	local options
-	if request.anchor then
+	if request.kind == Enums.Infected.Witch then
+		options = WITCH_OPTIONS
+		options.unseen = now < self._witchHidesUntil
+	elseif request.anchor then
 		options = ANCHORED_OPTIONS
 		options.anchor = request.anchor
 		options.maxDistance = request.radius or PANIC.SpawnRadius
-		-- A boss arena is sampled from its centre out; a panic ring keeps its
-		-- hole. Set on every call because the table is shared.
-		options.ringMin = if request.source == SOURCE_BOSS then 0 else nil
+		-- A boss arena is sampled from its centre out, and so is the place a wall
+		-- of the wave's comes out of; a panic ring keeps its hole. Set on every
+		-- call because the table is shared.
+		local outOfThere = request.source == SOURCE_POPULATION
+			or (request.source == SOURCE_EVENT and (request.radius or math.huge) <= FROM_THERE)
+		options.together = outOfThere
+		options.openAir = request.source == SOURCE_POPULATION
+			and self._shape ~= nil
+			and not self._shape.roofed
+		options.ringMin = if request.source == SOURCE_BOSS or outOfThere then 0 else nil
 	elseif request.flank then
 		options = FLANK_OPTIONS
 	else
@@ -2162,6 +2434,7 @@ function DirectorService:_drainQueue(now: number)
 		self:_dropQueued(SOURCE_POPULATION)
 		self:_dropQueued(SOURCE_PANIC)
 		self:_dropQueued(SOURCE_SPECIAL)
+		self:_dropQueued(SOURCE_EVENT)
 	end
 	if now < self._placementBackoffUntil then
 		return
@@ -2210,6 +2483,9 @@ function DirectorService:_drainQueue(now: number)
 			self._starved += 1
 			self._starvedReason = failure or "unknown"
 			self:_tallyStarve(failure)
+			if self._shape and request.source == SOURCE_POPULATION then
+				WaveShape.placed(self, self._shape, nil)
+			end
 			--[[
 				A BOSS GOES BACK IN THE QUEUE. Everything else is dropped, and
 				that is right: the population deficit is recomputed every
@@ -2253,6 +2529,9 @@ function DirectorService:_drainQueue(now: number)
 		-- a request InfectedService refuses below is not a spawn.
 		if model then
 			self._waveSpawned += 1
+			if self._shape and request.source == SOURCE_POPULATION then
+				WaveShape.placed(self, self._shape, model)
+			end
 		end
 		if not model then
 			--[[ Same two cases as releaseBoss, and the same split. _bossRetryAt
@@ -2287,14 +2566,20 @@ function DirectorService:_drainQueue(now: number)
 			continue
 		end
 
-		if request.source == SOURCE_SPECIAL then
+		if request.source == SOURCE_EVENT or (request.source == SOURCE_PANIC and self._panic.hunts) then
+			-- Out of sight and out of earshot, they would stand about where they are.
+			local sleepers = Registry.find("SleeperService")
+			if sleepers then
+				sleepers:hunt(model)
+			end
+		elseif request.source == SOURCE_SPECIAL then
 			self._specialsSpawned += 1
 			broadcast(EVENT.Special, { kind = request.kind })
 		elseif request.source == SOURCE_BOSS then
 			self:_rerollBossFlow(request.kind)
 			broadcast(EVENT.Boss, { kind = request.kind, position = position })
 			-- As above: a fight moves the pacing state, a hazard does not.
-			if InfectedConfig.PeakBosses[request.kind] then
+			if InfectedConfig.PeakBosses[request.kind] and not self._shape then
 				self:_setState(STATE.SustainPeak)
 			end
 		end

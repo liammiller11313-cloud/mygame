@@ -79,6 +79,7 @@ local Registry = require(Shared.Util.Registry)
 local RigUtil = require(Shared.Util.RigUtil)
 local Trove = require(Shared.Util.Trove)
 local WallyConfig = require(Shared.Config.WallyConfig)
+local Warhead = require(Shared.Util.Warhead)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
 
 local KIT = MapConfig.Medkits
@@ -507,7 +508,8 @@ end
      a grey-box and never with nothing for a real weapon id, so a nil here means
      the id was not a weapon — which is what happens the frame a slot is cleared. ]]
 local function buildWeaponModel(itemId: string): Model?
-	if not WeaponConfig.get(itemId) then
+	local definition = WeaponConfig.get(itemId)
+	if not definition then
 		return nil
 	end
 	local factory = Registry.find("PlaceholderFactory")
@@ -519,6 +521,9 @@ local function buildWeaponModel(itemId: string): Model?
 		return nil
 	end
 	tame(model)
+	if definition.class == "Launcher" and not definition.nativeTool then
+		Warhead.dress(model, itemId)
+	end
 	return model
 end
 
@@ -1342,6 +1347,24 @@ local function wantedKeys(player: Player): (string, string)
 	return back, hands
 end
 
+--[[ A launcher in the hands shows what it fires while there is something in it, and nothing while there
+     is not (Util/Warhead). Any other gun is not asked. ]]
+local function showLoad(player: Player)
+	local entry = worn[player]
+	local held = entry and entry[MOUNT.Hands]
+	local itemId = held and string.match(held.key, "^Weapon:(.+)$")
+	local definition = itemId and WeaponConfig.get(itemId)
+	if not held or not definition or definition.class ~= "Launcher" then
+		return
+	end
+	local inventory = Registry.find("InventoryService")
+	local loadout = inventory and inventory:getLoadout(player)
+	local slot = loadout and loadout[definition.slot]
+	if slot and slot.itemId == itemId then
+		Warhead.show(held.model, (slot.ammo or 0) > 0)
+	end
+end
+
 --[[ Brings both mounts in line with the loadout. Cheap to call repeatedly:
      showing the same thing twice does nothing, which matters because `changed`
      fires for every slot and most of them move neither mount. ]]
@@ -1357,6 +1380,7 @@ function CarryVisualService:refresh(player: Player)
 
 	applyMount(player, entry, MOUNT.Back, backKey)
 	applyMount(player, entry, MOUNT.Hands, handsKey)
+	showLoad(player)
 
 	--[[ Keyed off what was actually MOUNTED rather than off what was wanted: a
 	     weapon whose model failed to build leaves the hands empty, and posing an
@@ -1447,6 +1471,11 @@ function CarryVisualService:start()
 		serviceTrove:connect(player:GetAttributeChangedSignal(LA.ActiveSlot), function()
 			self:refresh(player)
 		end)
+		for _, ammo in { LA.PrimaryAmmo, LA.SecondaryAmmo } do
+			serviceTrove:connect(player:GetAttributeChangedSignal(ammo), function()
+				showLoad(player)
+			end)
+		end
 		serviceTrove:connect(player:GetAttributeChangedSignal(Attributes.Player.IsWalrus), function()
 			self:refresh(player)
 		end)

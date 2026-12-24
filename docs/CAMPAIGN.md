@@ -31,6 +31,48 @@ until the team gets out or goes down. The numbers here are the committed ones,
 most of them from `src/shared/Config/CampaignConfig.lua`; section 5 says which
 ones you can change.
 
+### The film before it: THE LAST QUIET NIGHT
+
+The first Campaign round you play on a server opens with a film of about a minute: the team at home on the
+couch, in the rain, in their own avatars, and you with the remote. You turn on the TV (any key, click, tap or
+button; after 5 seconds your thumb does it by itself). An advert for Wally, two dead channels, the news, and then
+it is in your own street. After it the round's READY gate is up as always.
+
+- **Skipping it.** Hold SPACE, hold B on a controller, or tap SKIP. From its first second, and only for yourself.
+- **Who sees it.** Everybody in the round as it opens who has not had it on this server. A friend who joins later
+  gets it with their own first Campaign round, alone; the others are not shown it again.
+- **Whoever skips it waits for whoever does not.** The round stands at READY until everybody has pressed it, and
+  nobody can press it under a film. The gate's 45 seconds begin when the last film is over. So a film costs a
+  team that has all skipped nothing, and at the most 70 seconds (`IntroConfig.Server.Longest`), also with
+  somebody who has walked away from their screen: from there on the round goes on without them as it always did.
+- **What the radio says as the round begins**, and what is different about tonight, is said again after the film.
+- **The team's own way out comes first.** A film the test switch asked for ends as the escape begins.
+- **Off.** CAMPAIGN INTRO in SETTINGS, GAMEPLAY, for one player; `IntroConfig.Enabled = false` for everybody.
+- **The one in the street** is one of your own Common zombies, if `Assets/Infected/Common` has any. Otherwise a
+  plain figure in a coat stands there. The people on the couch are the players' avatars, without their guns.
+- **The room.** Without anything from you the film builds the living room out of Roblox's own parts. The better one,
+  modeled in Blender, is `models/LivingRoom-1.glb`: import it once, as below, and the film uses it from the next
+  time you press Play. A piece you delete out of it, or that has lost its pictures, is built out of parts again.
+- **Seeing it now.** In Studio, from the server's command bar: `workspace:SetAttribute("FL_DebugTest", "Intro")`.
+  In any mode, and in the lobby too.
+- **Changing it.** `src/shared/Config/IntroConfig.lua` is its script: every shot, line, flicker and place, with
+  its time. On the Backrooms the news has lines of its own (`WayOutLines`).
+
+**Bringing the room in**, once:
+
+1. In Studio, with the place open and not playing: **Import 3D** (on the Home tab, or under File), and pick
+   `~/Documents/mygame/models/LivingRoom-1.glb`.
+2. Leave every setting as it is, and press **Import**. It takes a minute: 58 meshes, and their pictures are in the file.
+3. A model `LivingRoom-1` stands in the **Workspace** now. Drag it into **ReplicatedStorage → Assets** (beside your
+   guns in **Weapons** is fine too), and save the place.
+4. Press Play. The Output says `[Fading Light] the living room of the Campaign's film is the one out of
+   LivingRoom-1.glb: all 58 pieces.` With fewer it names the ones that are missing. If it says nothing about a living
+   room, the model is in neither Assets nor the Workspace.
+
+It is never seen in a map: when the game starts it is taken out of wherever it lies, and kept ready for the film. How
+big it came in, how it is turned and where it stands do not matter. Do not rename its meshes or join them. When a
+newer `LivingRoom` file comes, delete the old model and import that one.
+
 ### Step by step
 
 1. **Prep.** The ready gate (up to 45 s) and the 15-second prep are Classic's. The
@@ -59,11 +101,12 @@ ones you can change.
 5. **It lights.** The lamps blaze warm white, a thick beam goes 140 studs up, the
    generator hums, and supplies drop on the ground in front of its control panel.
    RADIO: *"Light tower 1 is lit. We can regroup there."* **Three seconds later
-   the next tower unlocks, sealed with its own puzzle.**
+   the next tower unlocks, sealed with its own puzzle.** And it buys peace: for 18
+   seconds nobody new comes, so the team can heal, share and walk.
 6. **On to the last tower.** Each tower asks for its puzzle first, then its
    charge. Tower 2 and later towers call a second crowd when the bar is half
-   full, and a panic horde for a team of three or more. The waves keep coming the
-   whole time.
+   full, and a panic horde for a team of three or more; for one or two players the
+   wave's own wall comes for the noise. The waves keep coming the whole time.
 7. **Every tower lit.** The radio mast's red lights come on dim and breathing
    (standby), a glowing power line runs from the last tower to the mast's switch
    for 6 seconds, and the sign reads `RADIO MAST`. RADIO: *"That's every light
@@ -79,8 +122,8 @@ ones you can change.
 9. **The finale.** 150 seconds, three waves back to back, no breathers (below).
 10. **The escape.** If the team has not been wiped out when the third finale wave
     ends, the helicopter comes: 30 seconds of film, and everybody boards (below).
-11. **ESCAPED, then the menu.** The results poster says ESCAPED for 8 seconds,
-    then everybody goes back to the main menu, with no mode picked and no
+11. **ESCAPED, then the menu.** The results poster says ESCAPED for 20 seconds,
+    with the whole team on it, then everybody goes back to the main menu, with no mode picked and no
     countdown running. A Campaign round never runs straight into another: the
     next round starts when somebody picks a mode (below).
 
@@ -217,7 +260,11 @@ guard.
   hear it!"*
 - **Half way**, on tower 2 and later (the first time only), another crowd comes
   from 180 studs, and a panic horde starts: one wave for three to five players,
-  two for six to eight, none for one or two.
+  two for six to eight. For one or two players it is the wave's own next wall that
+  comes now, howl and all, and not one more.
+- **A light buys peace.** The first time a tower comes on, nobody new is sent for 18
+  seconds, neither horde nor special, and the next wall waits behind it. Not in the
+  finale.
 - **Supplies**, the first time each tower lights, on the ground 3 studs out from
   its control panel:
 
@@ -292,8 +339,9 @@ sky goes a notch darker, until you relight it.
 
 ### Lit towers are your checkpoints
 
-- **Respawns.** At each breather, dead teammates come back with 50 health beside
-  the lit tower nearest the team, or at the map's start when none is lit.
+- **Respawns.** At each breather, dead teammates come back with 30 health and one
+  fall against them, beside the lit tower nearest the team, or at the map's start
+  when none is lit. Somebody a friend got up is better off than that.
 - **Joining mid-round.** Before wave 1, and in any breather, a newcomer who picks
   CAMPAIGN is in at once, at full health. In a wave they watch, and drop in at
   the next breather beside the lit tower nearest the team (at the start if none
@@ -324,7 +372,8 @@ sky goes a notch darker, until you relight it.
   dropped back in, whether or not they leave the server as well; they can watch
   the rest of the round and pick a mode again once it ends. (In the prep, with
   nothing spent, they can change their mind: they are back in at once.)
-- **No sleeper nest** is laid within 80 studs of a lit tower.
+- **No sleeper nest** is laid within 80 studs of a lit tower. The nests lie on the way instead: as
+  near to the next tower as a crate or a shelf allows, and never within 25 studs of what opens it.
 - **Light.** Lit towers and the radio mast stay lit through a Blackout or a Power
   Failure: islands of light. On a map with no `Events/Lights` the blackout takes
   the map's own lamps, found by the game, and never the towers, their puzzles or
@@ -481,7 +530,30 @@ The film ends on black, and the results poster comes up out of it:
   `THE DARK TOOK YOU ON WAVE 9. LIGHT TOWERS 2/3.`, or in the finale
   `THE DARK TOOK YOU AT THE MAST. LIGHT TOWERS 3/3.` (with no radio mast,
   `THE DARK TOOK YOU BEFORE THE CHOPPER CAME. LIGHT TOWERS 3/3.`);
-- `REACHED   WAVE n` (the true number of waves fought) and the time.
+- `REACHED   WAVE n` (the true number of waves fought) and the time, for somebody who
+  played it alone.
+
+**The team's screen** (`UI/TeamPoster`). With two or more on the board there is no table of
+kills. Under the word and its line stand the team's five numbers (ZOMBIES KILLED, SAVES,
+HEALTH GIVEN, FRIENDS COVERED, SURVIVED), added up from the cards, and then a card for
+each player: their Roblox face, or the first letter of their name until it is there; their
+name in the color they had; a title and the line that says why; and KILLS, SAVES and
+HEALED. Your own has the bright line round it, and your money is small, at the foot.
+
+The titles are BODYGUARD, FIELD MEDIC, LIFESAVER, BOSS KILLER, BIGGEST THREAT, SHARPSHOOTER,
+HEADHUNTER, LIGHT KEEPER, IRON SKIN (never went down) and STILL STANDING, in that order.
+Only whoever did the most of it wears one, each is given once, and nobody has two. Whoever
+is left has MADE IT, or FELL FIGHTING after a loss, with the best that can be said of their
+round. The table after Classic and Versus gives the same titles. All of it comes from the
+server's scores, so every screen shows the same. The rules are `RULES` in `UI/ResultsReveal`.
+
+**NOBODY LEFT BEHIND.** When two or more were in it and nobody was dead at the moment the
+finale was survived, everybody gets 150 XP and $150 on top, and the award card names it.
+Down, hanging or held is alive. It is read before the film, which stands the dead up
+again (`onFinaleSurvived`), and goes out in the verdict as `together`, with the names of
+whoever was dead in `fallen`. The poster stamps it over the top right
+corner. Whoever was dead reads CARRIED OUT on their card, and nothing ever says who cost it. Somebody whose connection
+dropped does not spoil it, and alone there is none.
 
 Everybody who boarded earns 150 XP on top of the win (as Last Light and Wally
 pay in Classic), and everybody standing in a light tower's ring when it first
@@ -491,19 +563,19 @@ time, one more campaign won, and their fastest escape if they were there from th
 first wave.
 
 Win or lose, there is no map vote and no next round. Once the poster has had its
-8 seconds, everybody goes back to the main menu, which says `CHOOSE A MODE`:
+20 seconds (`GameModeConfig.Matchmaking.CampaignResultsDuration`), everybody goes back to the main menu, which says `CHOOSE A MODE`:
 nothing is picked and no countdown runs, so nobody is put in another round
 without choosing one. The line under the poster's buttons counts it down: `BACK TO
-THE MENU IN 8`. (A Classic win is different: it goes on to the map vote, and the
+THE MENU IN 20`. (A Classic win is different: it goes on to the map vote, and the
 lobby counts down to the next round on its own. Its poster says `BACK TO THE LOBBY
 IN 30`, and can be closed before that.)
 
 - **PLAY AGAIN** on the poster picks CAMPAIGN for you straight away, and the
   lobby counts down to another Campaign round. The rest of the team still goes to
-  the menu at 8 seconds. Tonight's sheet shows them that countdown, and the map vote card
+  the menu at 20 seconds. Tonight's sheet shows them that countdown, and the map vote card
   comes up for them too, as for any round the server is starting: picking the
   mode puts them in that round, and so does voting on its map.
-- **RETURN** on the poster goes to the menu at once.
+- **MAIN MENU** on the poster (RETURN TO LOBBY for somebody alone) goes to the menu at once.
 - From the menu, picking a mode starts the lobby countdown, and the map vote runs
   alongside it, as on a fresh server. A Campaign vote offers all four maps.
 - However early somebody picks, that countdown runs out no sooner than 50 seconds
@@ -716,7 +788,9 @@ the one every other map has. They never say tower, mast or helicopter
   that is running, and none start after it; a Blackout or Power Failure it stops
   does not wake the sleeper nests all at once (they wake on their own: gunfire, a
   touch, a hurt sleeper, or giving up). The Emergency Broadcast never plays
-  its *"There is no transport"* script in Campaign.
+  its *"There is no transport"* script in Campaign, does not begin while RADIO has just
+  spoken, and waits for RADIO between its lines. The frights keep to their part of a wave here as well
+  (docs/RANDOM_EVENTS.md, *The frights*).
 - **The bonus** is one of those events: put down 36 Infected in 90 seconds, or get
   12 headshot kills (the numbers for two players), for 75 XP each. It is met
   wherever the team happens to be fighting, a tower's ring included, and it is
@@ -730,7 +804,8 @@ the one every other map has. They never say tower, mast or helicopter
   Crossroads, whose only lights are on the mast, get no blackouts. MapAudit says
   which, per map. A supply drop never lands within
   about 21 studs of a light tower or another Campaign prop, because a tower can
-  stand on the same pad.
+  stand on the same pad. On a map with no pads it lands on open ground the game
+  finds (docs/RANDOM_EVENTS.md). Wave 13's lights and the car alarms are in, too.
 - **Wally** is in, exactly as in Classic. Find him and keep him in one piece to
   the end (carried or set down) and the poster says `YOU AND WALLY GOT OUT.`, with his
   150 XP under its own name on the card.
@@ -1538,7 +1613,8 @@ escape's especially.
 | `Towers.DarkPopulation`, `DarkSpawn`, `DarkCap` | 0.10, 0.10, 0.30 | how much bigger and quicker the horde gets per tower out, and the most it can grow |
 | `Towers.DarkSky`, `DarkSkyCap` | 0.04, 0.12 | how much darker the sky goes per tower out, and the most |
 | `Towers.Cache` | section 1 | what each tower drops the first time it lights |
-| `Towers.LureLimit`, `HalfPanicWaves` | {4, 6, 8, 10, …}, {0, 0, 1, 1, 1, 2, 2, 2} | Commons a tower's noise draws, and the half-way panic horde, by team size |
+| `Towers.LureLimit`, `HalfPanicWaves` | {4, 6, 8, 10, …}, {0, 0, 1, 1, 1, 2, 2, 2} | Commons a tower's noise draws, and the half-way panic horde, by team size (0 brings the wave's own wall forward) |
+| `Towers.LitCalm` | 18 | seconds with nobody new when a tower comes on for the first time |
 | `Towers.Radius` | 14 | the ring's size |
 | `Towers.LocatorBeamWidth` | 2 | how wide the orange beam over the tower to light next is |
 | `Towers.NestClearance` | 80 | how near a lit tower no sleeper nest is laid |
@@ -1973,7 +2049,7 @@ saw.
 - [ ] The HUD is hidden the whole time, and the music is calm, not drums.
 - [ ] Black, then the poster `ESCAPED` and `LIGHT TOWERS 3/3. THE CHOPPER GOT YOU
       OUT.`, with no frame of gameplay in between.
-- [ ] 8 seconds after the poster comes up, it goes and the main menu opens on
+- [ ] 20 seconds after the poster comes up, it goes and the main menu opens on
       `CHOOSE A MODE`: no map vote, no countdown. Wait a full minute on the menu:
       no round starts by itself. A lost Campaign round (a wipe) does the same
       after its poster. To reach a poster in seconds, end the round with the
@@ -1984,12 +2060,18 @@ saw.
       up, and the next Campaign round starts about 50 seconds after the last one
       ended.
 - [ ] With two players, only one of them presses PLAY AGAIN: the other goes to the
-      menu at 8 seconds. Tonight's sheet shows them that countdown (it always shows what
+      menu at 20 seconds. Tonight's sheet shows them that countdown (it always shows what
       the server is doing), and about 30 seconds after the end the map vote card
       comes up over it as well. They vote on it, and nothing else: they are in the
       round when it starts. If they neither vote nor pick CAMPAIGN, it starts
       without them.
-- [ ] RETURN on the poster: the menu at once, `CHOOSE A MODE`, no countdown at any
+- [ ] With two players or more the poster has a card for each, with their face, a title and
+      why. The numbers over the cards are the cards' added up, on every screen the same.
+      With nobody dead at the end NOBODY LEFT BEHIND comes down last, top right. With
+      somebody dead there is no stamp, and their card says CARRIED OUT.
+- [ ] The card with the XP comes up from below, between the buttons and the money, and is gone
+      eight seconds in. The last twelve seconds have nothing over the poster.
+- [ ] MAIN MENU on the poster: the menu at once, `CHOOSE A MODE`, no countdown at any
       point.
 - [ ] From the menu, pick CAMPAIGN again: the countdown and the map vote,
       then a new Campaign round.

@@ -581,6 +581,29 @@ GUARDS = (
         "the pile could land inside a tower standing on the same pad",
     ),
     (
+        "drop-clear-ground",
+        SUPPLY,
+        "local function clearGround(",
+        r"local boxes = Support\.campaignBoxes\(\)" + GAP + r"for _, spot in OpenGround\.reached\(" + GAP
+        + r"if Support\.boxDistance\(spot, box\.frame, box\.size\) < CLEARANCE then clear = false",
+        "clearGround no longer drops found ground within CLEARANCE of a light tower or a Campaign prop, or takes "
+        "ground no path has reached",
+    ),
+    (
+        "alarm-aimed-only",
+        DESTRUCTION,
+        "function DestructionService:hit(",
+        r'if listener and \(cause == "Bullet" or cause == "Melee"\) then listener\(\) end',
+        "DestructionService.hit tells a car's alarm about more than a shot or a swing somebody aimed",
+    ),
+    (
+        "promised-not-in-the-dark",
+        DIRECTOR,
+        "local function begin(",
+        r"if promised and \(EventConfig\.DarkEvents\[definition\.id\]",
+        "a blackout can start over wave 13's lamps again: the rest of them would come on in the middle of it",
+    ),
+    (
         "drop-boxes",
         SUPPORT,
         None,
@@ -591,15 +614,17 @@ GUARDS = (
         "drop-supported",
         SUPPLY,
         "function SupplyDrop.supported(",
-        r"if #clearPoints\(\) == 0 then return false end",
-        "SupplyDrop.supported no longer reads clearPoints: a drop could be drawn where start can find no clear pad",
+        r"if #clearPoints\(\) == 0 and #clearGround\(\) == 0 then return false end",
+        "SupplyDrop.supported no longer reads clearPoints and clearGround: a drop could be drawn where start can "
+        "find no clear pad and no open ground",
     ),
     (
         "drop-start-declines",
         SUPPLY,
         "function SupplyDrop.start(",
         r"^function SupplyDrop\.start\(context: any\) local points = if context\.marker then \{context\.marker\} "
-        r"else clearPoints\(\) if #points == 0 then return "
+        r"else clearPoints\(\) if #points == 0 then context\.state\.pad = layPad\(\) points = \{context\.state\.pad\} end "
+        r"if #points == 0 then return "
         r"false, SupplyDrop\.explain\(\) end" + GAP + r'if not placer or typeof\(placer\.spawnPickup\) ~= "function" '
         r"then return false, " + GAP + r"if #spawned == 0 then return false, ",
         "SupplyDrop.start no longer declines (false, why) with no clear pad, no ItemPlacer, or nothing built",
@@ -627,7 +652,7 @@ GUARDS = (
         "local function begin(",
         r"local ok, started, why = pcall\(module\.start, context\)" + GAP
         + r"if started == false then active = nil entry\.count -= 1" + GAP
-        + r'return "declined" end publish\(definition, context\.endsAt\)',
+        + r'return "declined" end if not context\.tellLater then tell\(context\) end',
         "the director no longer turns `return false, why` from a start into a decline that costs nothing (count "
         "undone, nothing active) before it publishes FL_EventId: a declined blackout would flicker FL_EventId "
         "and wake every nest",
@@ -787,8 +812,9 @@ GUARDS = (
         EVENT_SCREEN,
         "function EventController:start(",
         r"if payload\.id == ID\.BonusObjective then cue\(AudioConfig\.UI\.ObjectiveChange\) refreshWorld\(\) "
-        r"return end show\(payload\.name\) cue\(AudioConfig\.Event\.Siren\)",
-        "the bonus comes up with the siren, which says something is coming for you, or the other events without it",
+        r"return end show\(payload\.name\) if payload\.siren ~= false then cue\(AudioConfig\.Event\.Siren\) end",
+        "the bonus comes up with the siren, which says something is coming for you, or the other events without it "
+        "(but for one whose own warning it would drown: the surge's howl)",
     ),
     (
         "event-heard-where-seen",

@@ -1431,6 +1431,43 @@ function ShopController:isOpen(): boolean
 	return state.open
 end
 
+--[[ For UI/TourController, which shows somebody new around: one of this room's things by name,
+     what of it to light, and the button on it a controller goes to. ]]
+function ShopController:spot(name: string): ({ GuiObject }, GuiButton?)
+	if name == "Rack" then
+		return { ui.rack }, rack:buttonOf(state.selected)
+	elseif name == "Shells" then
+		return { shells.holder }, nil
+	elseif name == "Counter" then
+		-- What is for sale and everything about it, down to the button.
+		return { ui.grip, shells.holder, ui.buy }, ui.buy
+	elseif name == "Buy" then
+		return { ui.buy, ui.note }, ui.buy
+	elseif name == "Close" then
+		return { ui.close }, ui.close
+	end
+	return {}, nil
+end
+
+-- And what lies under the lamp, as far as that is about this player.
+function ShopController:lying(): any
+	local id = state.selected
+	local store = profile()
+	local definition = WeaponConfig.get(id)
+	local carried = if definition then carriedIn(definition.slot) else nil
+	return {
+		id = id,
+		pass = selectedPass() ~= nil,
+		yours = isYours(id),
+		carried = isCarried(id),
+		buying = store ~= nil and store:isPending(),
+		affordable = store ~= nil and EconomyConfig.get(id) ~= nil and store:canAfford(id),
+		wanted = store ~= nil and store:getGoal() == id,
+		-- Whether its numbers stand beside another gun's.
+		against = definition ~= nil and carried ~= nil and carried ~= id,
+	}
+end
+
 --[[ `category` opens the shop ON a tab rather than on whichever one was last
      looked at. Used by the loadout picker, which sends a player here because
      they pressed a specific locked weapon and should land where that weapon is

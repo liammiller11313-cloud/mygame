@@ -14,7 +14,11 @@
 	count, the reload clock, and which gun is in hand (slotInHand). Every one of
 	those is presentation the server will agree with or quietly correct.
 
-	Never predicted: a hit, a damage number, a kill, a state change. Those arrive
+	And where a pellet met a body or a wall on this screen: the puff, the thud and the
+	jolt are Effects/HitFeel's, told of every shot in the frame of it. They say that
+	something was in the way, which this screen saw, and nothing about what it did.
+
+	Never predicted: a hit marker, a damage number, a kill, a state change. Those arrive
 	as HitConfirmed / GoreEvent and belong to the controllers that own them. A
 	predicted hitmarker that the server disagrees with is worse than no hitmarker
 	at all, because it teaches the player to trust something that lies.
@@ -40,6 +44,24 @@
 	whole deterministic-pattern guarantee is worth nothing. Change one, change
 	both. It is also what CrosshairController reads, so the gap between the ticks
 	is the literal cone the shot will use.
+
+	── EVERY PRESS COUNTS ──────────────────────────────────────────────────────
+	A trigger pulled a moment before the weapon can answer it is kept, and the
+	weapon answers the moment it can. How long depends on what it waits for:
+
+	    the gun is coming up          0.6 s
+	    the magazine is going in      0.35 s, or the time of one shell
+	    a blade is coming back        0.2 s
+	    between two shots             0.14 s
+	    and any of them for as long as the finger stays down
+
+	One press is one shot at the most, and only from the weapon it was made for. It is
+	forgotten by everything that means the player has moved on: another weapon or
+	item (and back again), going down, a turret, a screen, a medkit, a throw, a
+	reload, the end of the round. Launchers and the classic Tools keep nothing: a
+	rocket goes when somebody pulls the trigger and at no other time. See keepPress.
+
+	The last round tapped away starts the reload by itself, as a held trigger always did.
 
 	── PERFORMANCE ─────────────────────────────────────────────────────────────
 	One Heartbeat connection drives held-auto fire, the reload clock and ammo
@@ -73,6 +95,7 @@ local Trove = require(Shared.Util.Trove)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
 
 local SoundCut = require(script.Parent.Parent.Audio.SoundCut)
+local HitFeel = require(script.Parent.Parent.Effects.HitFeel)
 
 local LA = Attributes.Loadout
 local PA = Attributes.Player
@@ -138,11 +161,19 @@ local RELOAD_HINT = 1.2
 -- frame at ten a second. At half that, a tablet down at fifteen in a big horde
 -- fired its automatics at half to nine tenths of their rate.
 local LATE_FRAME = 0.1
---[[ A gun that fires once for a click keeps one that comes this much too soon, and fires as
-     soon as it can. Without it the click was lost, and a finger that is a tenth of a second
-     ahead of a pump gun pulls the trigger and nothing happens. Longer, and a gun would go off
-     that nobody means to fire any more. ]]
+--[[ How long a press is kept that comes too soon, by what it has to wait for: see EVERY
+     PRESS COUNTS in the header. Without it the press was lost, and a finger that is a tenth
+     of a second ahead of a pump gun pulls the trigger and nothing happens. Longer, and a
+     gun would go off that nobody means to fire any more. A swap is the longest, because
+     whoever swaps and clicks at once means the new gun and nothing else. ]]
 local CLICK_KEPT = 0.14
+local DRAW_KEPT = 0.6
+local RELOAD_KEPT = 0.35
+local SWING_KEPT = 0.2
+
+--[[ How long after a gun could fire again the last round of a tapped shot turns into a
+     reload. The shot has been seen to end by then, and the server has had it. ]]
+local REFILL_AFTER = 0.1
 
 --[[ Recoil is a learnable pattern only if the shot index climbs through a
      burst. Releasing the trigger for this long starts the pattern over, which
@@ -205,14 +236,22 @@ local state = {
 	sentAiming = false,
 	firing = false,
 	nextFireAt = 0,
-	-- A click that came a moment before the gun was ready for it, and the gun it was for. See CLICK_KEPT.
+	-- When the gun in hand is up.
+	readyAt = 0,
+	--[[ A press that came before the weapon was ready for it, the weapon it was for, and how
+	     long it stands. 0 for none. See keepPress. ]]
 	clickAt = 0,
 	clickFor = nil :: any,
+	clickKept = 0,
+	-- When the last round, tapped away, becomes a reload, or 0.
+	refillAt = 0,
 	lastPredictAt = 0,
 	burstIndex = 0,
 	nextDryAt = 0,
 	pumpAt = 0,
 	nextShoveAt = 0,
+	-- Until when the last bomb thrown is still on its way out of the slot. See onThrow.
+	nextThrowAt = 0,
 	lastShoveAt = -math.huge,
 	nextSwingAt = 0,
 	--[[ When the last melee swing went out, which is a different question from
@@ -600,12 +639,16 @@ local function refreshLoadout(force: boolean)
 		-- A button still down from the last gun must not reload this one.
 		state.reloadPressedAt = 0
 		state.reloadHintUntil = 0
+		-- Nor may a press for the last one fire this one, or that one when it comes back.
+		state.clickAt = 0
+		state.refillAt = 0
 		endReload(false)
 
 		if definition then
 			-- Drawing costs time; a swap that fires instantly is how a player
 			-- learns to quick-swap out of every reload in the game.
 			state.nextFireAt = os.clock() + definition.drawTime
+			state.readyAt = state.nextFireAt
 
 			--[[ Melee, and anything with a draw cue of its own. Still not every
 			     slot switch: that would be a sound three times a fight for no
@@ -905,15 +948,24 @@ local function drawTracers(origin: Vector3, direction: Vector3, seed: number, sp
 	end
 end
 
---[[ What a shot goes on through, for sightings below: a body. The server's own
-     test (BallisticsService's isPierceable) is about penetration and damage;
+--[[ What the server lets a round through for nothing by its collision group: a limb that has
+     come off, a Versus ghost, the book, a rock or a bomb in the air (BallisticsService's
+     passesFree). No round stops there, and no hole is drawn on it. ]]
+local LOOSE = table.freeze({ ["Gib"] = true, ["Ghost"] = true, ["Debris"] = true })
+
+--[[ What a shot goes on through, for sightings below: a body, or anything loose. The
+     server's own test (BallisticsService's isPierceable) is about penetration and damage;
      here it only decides whether to look for somebody else behind this one. ]]
 local function isBody(result: RaycastResult): boolean
-	return RigUtil.getCharacterFromPart(result.Instance) ~= nil
+	return LOOSE[result.Instance.CollisionGroup] == true
+		or RigUtil.getCharacterFromPart(result.Instance) ~= nil
 end
 
---[[ And what costs nothing to go through: a corpse. ]]
+--[[ And what costs nothing to go through: a corpse, and the loose things. ]]
 local function isCorpse(result: RaycastResult): boolean
+	if LOOSE[result.Instance.CollisionGroup] then
+		return true
+	end
 	local model = RigUtil.getCharacterFromPart(result.Instance)
 	return model ~= nil and not RigUtil.isAlive(model)
 end
@@ -931,6 +983,11 @@ end
 
 	Every pellet, not the three that get a tracer: the ones that draw no streak do
 	damage too. Nil when the shot meets nobody.
+
+	The same casts say where each pellet met each of them and where it ended, which is
+	what Effects/HitFeel draws on this frame: second and third, and nil with the first for
+	a round that flies. Fresh tables for every shot, because HitFeel keeps them until the
+	server has answered. A body is listed once, where the first pellet met it.
 ]]
 local function sightings(
 	origin: Vector3,
@@ -938,12 +995,18 @@ local function sightings(
 	seed: number,
 	spread: number,
 	definition: any
-): { { model: Model, position: Vector3 } }?
-	if not GameConfig.HitValidation.LagCompensation or definition.projectile then
+): ({ { model: Model, position: Vector3 } }?, { any }?, { any }?)
+	if definition.projectile then
 		return nil
 	end
+	local most = if GameConfig.HitValidation.LagCompensation
+		then GameConfig.HitValidation.MaxSeenBodies
+		else 0
 	local seen: { { model: Model, position: Vector3 } } = {}
-	local listed: { [Model]: boolean } = {}
+	local bodies: { any } = {}
+	local walls: { any } = {}
+	local listed: { [Model]: any } = {}
+	local rivals = Rivals.isOn()
 	tracerParams() -- who is left out of this shot, kept in castBodies
 	for _, pellet in ShotPattern.generate(direction, seed, definition.pellets, spread) do
 		local hits = RaycastUtil.pierce(
@@ -957,24 +1020,45 @@ local function sightings(
 		)
 		for _, hit in hits do
 			local model = hit.model
-			if
-				model
-				and not listed[model]
-				and (RigUtil.isInfected(model) or (Rivals.isOn() and RigUtil.isSurvivor(model)))
+			if not model then
+				-- Nothing goes on through one of these, so it is where the pellet ended.
+				if not LOOSE[hit.instance.CollisionGroup] then
+					table.insert(walls, {
+						instance = hit.instance,
+						point = hit.position,
+						normal = hit.normal,
+						material = hit.material,
+					})
+				end
+			elseif listed[model] then
+				listed[model].pellets += 1
+			elseif
+				(RigUtil.isInfected(model) or (rivals and RigUtil.isSurvivor(model)))
 				and RigUtil.isAlive(model)
 			then
-				listed[model] = true
+				local body = {
+					model = model,
+					part = hit.instance,
+					point = hit.position,
+					normal = hit.normal,
+					direction = pellet,
+					pellets = 1,
+				}
+				listed[model] = body
+				--[[ A rival the server will not have hurt, before the fight is open or as one of
+				     the two has only just come back, bleeds for nobody. ]]
+				local rival = if rivals then Players:GetPlayerFromCharacter(model) else nil
+				if not rival or Rivals.canHurt(player, rival) then
+					table.insert(bodies, body)
+				end
 				local root = RigUtil.getRoot(model)
-				if root then
+				if root and #seen < most then
 					table.insert(seen, { model = model, position = root.Position })
-					if #seen >= GameConfig.HitValidation.MaxSeenBodies then
-						return seen
-					end
 				end
 			end
 		end
 	end
-	return if #seen > 0 then seen else nil
+	return if #seen > 0 then seen else nil, bodies, walls
 end
 
 local function canAct(): boolean
@@ -1002,6 +1086,51 @@ local function canAct(): boolean
 		return false
 	end
 	return true
+end
+
+--[[ The server refuses every one of these anyway — BallisticsService,
+     MeleeService and InventoryService all gate on IsWalrus, and the Tool leaves
+     your hand entirely. This is so it FEELS refused rather than merely being
+     refused: no click, no predicted flash, no local sound, no dry-fire on a gun
+     that is not the body you are driving. ]]
+local function isWalrus(): boolean
+	return player:GetAttribute(Attributes.Player.IsWalrus) == true
+end
+
+--[[
+	Keeps a press the weapon is not ready for. The Heartbeat hands it back to fireOnce
+	when it is, for as long as pressStands says it is still wanted.
+
+	Never for something that explodes or flies, nor for the classic Tools: a rifle round
+	too many is nothing, and a rocket half a second after the click is at somebody's feet.
+]]
+local function keepPress(definition: any, now: number)
+	if definition.class == "Launcher" or definition.projectile or definition.nativeTool then
+		return
+	end
+	state.clickAt, state.clickFor = now, definition
+	if definition.fireMode == "Melee" then
+		state.clickKept = SWING_KEPT
+	elseif state.reload and state.ammo <= 0 then
+		state.clickKept = if state.reload.perShell then shellTimeFor(definition) else RELOAD_KEPT
+	else
+		state.clickKept = if now < state.readyAt then DRAW_KEPT else CLICK_KEPT
+	end
+end
+
+--[[ Whether the kept press is still one somebody wants. Asked in every frame there is one,
+     so that a screen opened and shut again has forgotten it as well. A frame that came late
+     is not held against it: `late` is how long this one took. ]]
+local function pressStands(now: number, late: number): boolean
+	local input = Registry.find("InputController")
+	return state.definition ~= nil
+		and state.definition == state.clickFor
+		and (state.firing or now - state.clickAt - math.min(late, LATE_FRAME) <= state.clickKept)
+		and input ~= nil
+		and input:hears(input.Action.Fire)
+		and Attributes.get(player, PA.Healing, "") == ""
+		and not isWalrus()
+		and canAct()
 end
 
 local function dryFire()
@@ -1058,9 +1187,17 @@ local function swingMelee(fromPress: boolean?)
 		return
 	end
 	local now = os.clock()
-	if now < state.nextSwingAt or not canAct() then
+	if not canAct() then
 		return
 	end
+	if now < state.nextSwingAt then
+		-- Somebody who clicks in rhythm is a little ahead of the arm, and lost every second swing.
+		if fromPress then
+			keepPress(definition, now)
+		end
+		return
+	end
+	state.clickAt = 0
 
 	--[[
 		The classic sword's second click, predicted here rather than waited for.
@@ -1307,16 +1444,8 @@ local function activateNativeTool(): boolean
 	return true
 end
 
---[[ The server refuses every one of these anyway — BallisticsService,
-     MeleeService and InventoryService all gate on IsWalrus, and the Tool leaves
-     your hand entirely. This is so it FEELS refused rather than merely being
-     refused: no click, no predicted flash, no local sound, no dry-fire on a gun
-     that is not the body you are driving. ]]
-local function isWalrus(): boolean
-	return player:GetAttribute(Attributes.Player.IsWalrus) == true
-end
-
-local function fireOnce()
+-- `pressed`: a finger has just gone down, and this is not a held trigger or a charge asking again.
+local function fireOnce(pressed: boolean?)
 	--[[ First, above everything. This sat below the consumable branch, which
 	     returns before reaching it — so clicking while a walrus still played the
 	     local use animation and started the timer for a medkit or a pipe bomb
@@ -1395,13 +1524,12 @@ local function fireOnce()
 
 	local now = os.clock()
 	if now < state.nextFireAt then
-		-- An automatic asks again by itself, for as long as the trigger is held.
-		if definition.fireMode ~= "Auto" and state.nextFireAt - now <= CLICK_KEPT then
-			state.clickAt, state.clickFor = now, definition
+		-- (A held automatic asks again by itself, and its shot is this press's.)
+		if pressed then
+			keepPress(definition, now)
 		end
 		return
 	end
-	state.clickAt = 0
 	--[[
 		Split from the cooldown test above, and the two `spinReadyAt = 0` lines
 		below it are why.
@@ -1427,9 +1555,17 @@ local function fireOnce()
 	end
 	if state.ammo <= 0 then
 		state.spinReadyAt = 0
+		--[[ Only once the reload runs. The pull that starts one is spent on that, and must
+		     not come back as a shot with the first shell. ]]
+		if pressed and state.reload then
+			keepPress(definition, now)
+		end
 		dryFire()
 		return
 	end
+
+	-- From here on this is the shot that any press still kept was for.
+	state.clickAt = 0
 
 	-- Firing keeps the shells already loaded and drops the rest of the reload,
 	-- exactly as InventoryService:consumeAmmo does. The doorway decision between
@@ -1474,6 +1610,9 @@ local function fireOnce()
 
 	state.ammo -= 1
 	state.unseenShots += 1
+	if state.ammo <= 0 then
+		state.refillAt = state.nextFireAt + REFILL_AFTER
+	end
 	WeaponController.ammoChanged:fire(state.ammo, state.reserve)
 
 	if definition.fireMode == "Pump" then
@@ -1492,7 +1631,24 @@ local function fireOnce()
 	rememberEcho(origin, now)
 	drawTracers(origin, direction, seed, spread, definition)
 
-	local seen = sightings(origin, direction, seed, spread, definition)
+	local seen, bodies, walls = sightings(origin, direction, seed, spread, definition)
+	if bodies and walls then
+		--[[ The puff, the thud and the jolt where it landed. Guarded, because the packet comes
+		     after it: a fault in how a hit looks must not cost the hit. ]]
+		local ok, problem = pcall(HitFeel.landed, {
+			definition = definition,
+			seed = seed,
+			origin = origin,
+			bodies = bodies,
+			walls = walls,
+		})
+		if not ok then
+			warnOnce(
+				"landed",
+				"HitFeel.landed failed, and the shot went out without it: " .. tostring(problem)
+			)
+		end
+	end
 
 	shotsSent += 1
 	Remotes.Event.FireWeapon:FireServer({
@@ -1535,6 +1691,9 @@ function WeaponController:beginReload(): boolean
 		return false
 	end
 	local definition = state.definition
+	-- Asked for after the trigger was pulled, so it is what is wanted now.
+	state.clickAt = 0
+	state.refillAt = 0
 
 	-- Which gun this is for, as with a shot: see InventoryService.
 	Remotes.Event.ReloadWeapon:FireServer(definition.id)
@@ -1698,6 +1857,38 @@ function WeaponController:shove()
 	local viewmodel = Registry.find("ViewmodelController")
 	if viewmodel then
 		viewmodel:onShove()
+	end
+end
+
+--[[
+	A bomb leaves the hand: the arm and the whoosh, on the frame of the press, for
+	InputController, which asks the server for the throw in the same breath. The bomb is
+	the server's and is in the air a round trip later.
+
+	Not for a slot with nothing in it, nor for anybody the server would refuse
+	(ProjectileService:throw), and once a bomb: until the slot has been seen to empty, a
+	second press is a throw that is not going to happen. Wally is set down and not thrown.
+]]
+function WeaponController:onThrow()
+	local item = Attributes.get(player, LA.ThrowableId, "")
+	local survivor = survivorState()
+	local now = os.clock()
+	if
+		item == ""
+		or item == Enums.Throwable.Wally
+		or now < state.nextThrowAt
+		or (survivor ~= STATE.Healthy and survivor ~= STATE.Hurt)
+		or isWalrus()
+		or not canAct()
+	then
+		return
+	end
+	state.nextThrowAt = now + math.max(reconcileGrace(), 1)
+	-- The bat's: the thing that is swung is an arm.
+	playLocal(AudioConfig.meleeSwing(Enums.Weapon.BaseballBat))
+	local viewmodel = Registry.find("ViewmodelController")
+	if viewmodel then
+		viewmodel:onThrow(slotInHand() == Enums.Slot.Throwable)
 	end
 end
 
@@ -1868,10 +2059,18 @@ function WeaponController:init()
 		weapon change because it compares the ids.
 	]]
 	local wasBlocked = CANNOT_FIRE[survivorState()] == true
+	local wasDown = survivorState() == STATE.Incapacitated
 
 	trove:connect(player:GetAttributeChangedSignal(PA.State), function()
 		local survivor = survivorState()
 		local blocked = CANNOT_FIRE[survivor] == true
+		-- On the floor with the same pistol in hand, a press from before it is not one to keep.
+		local down = survivor == STATE.Incapacitated
+		if blocked or down ~= wasDown then
+			state.clickAt = 0
+			state.refillAt = 0
+		end
+		wasDown = down
 		if blocked then
 			state.firing = false
 			setWeaponLoop(nil, false)
@@ -1884,6 +2083,14 @@ function WeaponController:init()
 		wasBlocked = blocked
 		-- Going down, or getting back up, swaps the weapon out from under us.
 		refreshLoadout(changed)
+	end)
+	-- The bomb has left the slot, or another has been picked up.
+	trove:connect(player:GetAttributeChangedSignal(LA.ThrowableId), function()
+		state.nextThrowAt = 0
+	end)
+	-- Whatever a round is on its way to, a trigger pulled before it was not meant for after it.
+	trove:connect(Workspace:GetAttributeChangedSignal(Attributes.Game.RoundState), function()
+		state.clickAt = 0
 	end)
 end
 
@@ -1899,7 +2106,7 @@ function WeaponController:start()
 		if state.definition and state.ammo > 0 and not state.reload and not isWalrus() and canAct() then
 			setWeaponLoop(state.definition, true)
 		end
-		fireOnce()
+		fireOnce(true)
 	end))
 	trove:add(input:onEnded(Action.Fire):connect(function()
 		state.firing = false
@@ -1979,10 +2186,19 @@ function WeaponController:start()
 	if input.slotAsked then
 		trove:add(input.slotAsked:connect(function()
 			state.reloadPressedAt = 0
+			state.clickAt = 0
 			refreshLoadout(false)
 		end))
 		trove:add(input.slotDropped:connect(function()
 			refreshLoadout(false)
+		end))
+	end
+	--[[ And reaching for a medkit, a friend or a bomb is the end of a shot that has not gone
+	     yet: it would go off in the middle, and a shot puts a medkit away again. ]]
+	for _, other in { Action.UseItem, Action.Heal, Action.Interact, Action.Throw } do
+		trove:add(input:onBegan(other):connect(function()
+			state.clickAt = 0
+			state.refillAt = 0
 		end))
 	end
 	trove:add(input:onBegan(Action.Shove):connect(function()
@@ -1994,14 +2210,31 @@ function WeaponController:start()
 	     bound here and called swingMelee() directly, which meant pressing V with a
 	     rifle in hand sent the server a swing carrying a rifle's definition. ]]
 
-	-- Sprinting cancels the sights. You cannot run and aim, and letting the
-	-- player try is how they end up doing neither. In a slide it asks for the run
-	-- that comes after it, and the sights stay up.
+	--[[ Sprinting cancels the sights. You cannot run and aim, and letting the
+	     player try is how they end up doing neither. In a slide it asks for the run
+	     that comes after it, and the sights stay up.
+
+	     And they come back up when the run is over, if AIM is still held: a finger that
+	     never left the button had to let go and press again. Over is when nobody asks
+	     for it any more, which with TOGGLE SPRINT is the second press and not the end
+	     of the first. A swap and a shove never lowered them. ]]
+	local function aimAgain()
+		if
+			input:isDown(Action.Aim)
+			and not input:wantsSprint()
+			and not CANNOT_FIRE[survivorState()]
+			and Attributes.get(player, PA.ManningTurret, false) ~= true
+		then
+			WeaponController:setAiming(true)
+		end
+	end
 	trove:add(input:onBegan(Action.Sprint):connect(function()
-		if not isSliding() then
+		if input:wantsSprint() and not isSliding() then
 			WeaponController:setAiming(false)
 		end
+		aimAgain()
 	end))
+	trove:add(input:onEnded(Action.Sprint):connect(aimAgain))
 
 	refreshLoadout(true)
 
@@ -2053,6 +2286,16 @@ function WeaponController:start()
 			end
 		end
 
+		--[[ The last round went out on a tap. A held trigger clicks on the empty gun and
+		     reloads by that; a finger that is up again had to click once more to get one.
+		     Not over a medkit, which a reload puts away. ]]
+		if state.refillAt > 0 and now >= state.refillAt then
+			state.refillAt = 0
+			if state.ammo <= 0 and not state.firing and Attributes.get(player, PA.Healing, "") == "" then
+				WeaponController:beginReload()
+			end
+		end
+
 		if state.pumpAt > 0 and now >= state.pumpAt then
 			state.pumpAt = 0
 			playLocal(cue(definition, "Pump"))
@@ -2069,16 +2312,19 @@ function WeaponController:start()
 		     in the roster notices. ]]
 		if definition and definition.fireMode == "Auto" and (state.firing or state.spinReadyAt > 0) then
 			fireOnce()
-		elseif state.clickAt > 0 and (now >= state.nextFireAt or definition ~= state.clickFor) then
-			-- The click that was a little early. Not for another gun, and not after something held it up.
-			local at = state.clickAt
-			local stands = definition ~= nil
-				and definition == state.clickFor
-				and now - at <= CLICK_KEPT + LATE_FRAME
-			state.clickAt = 0
-			-- It breaks off a reload as any shot does, but not one that was asked for after it.
-			local asked = state.reload and state.reload.startedAt or -math.huge
-			if stands and asked <= at and state.ammo > 0 then
+		elseif state.clickAt > 0 then
+			-- The press that was a little early: see keepPress.
+			local swings = definition ~= nil and definition.fireMode == "Melee"
+			if not pressStands(now, dt) then
+				state.clickAt = 0
+			elseif swings then
+				if now >= state.nextSwingAt then
+					state.clickAt = 0
+					-- As the press it was, which is what a lunge is judged by.
+					swingMelee(true)
+				end
+			elseif now >= state.nextFireAt and (state.ammo > 0 or not state.reload) then
+				state.clickAt = 0
 				fireOnce()
 			end
 		elseif state.firing and definition then

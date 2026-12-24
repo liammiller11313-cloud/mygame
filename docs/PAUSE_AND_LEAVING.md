@@ -146,7 +146,8 @@ spent, there is nothing to gain, and they are let straight back in. (Versus
 keeps rules of its own.)
 
 **A lost round sends the team home, except whoever wants another.** The wipe's
-poster is up for eight seconds and then everybody is back in the main menu. PLAY
+poster is up for eight seconds (twenty after a Campaign) and then everybody is back
+in the main menu. PLAY
 AGAIN on it is a decision already made, so whoever has pressed it by then is left
 alone, and the round they asked for starts. So is anybody who picked a mode while
 the round ran and never got to play in it: they were told they are in the next

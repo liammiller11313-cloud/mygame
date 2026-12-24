@@ -120,12 +120,12 @@ Two clients (Test → Clients and Servers → 2 players) cover most of it.
 - [ ] Crossing level 10 or 25: **PROMOTED · CANDLE** (or TORCH) on the detail line.
 - [ ] Debrief rows show each player's chip before their name; somebody who
       left has none.
-- [ ] Every survivor's row is stamped with one award: MVP, BOSS KILLER, TEAM
-      MEDIC, ZOMBIE SLAYER, MOST ACCURATE, HEADSHOTS, PROTECTOR, TEAM PLAYER, NEVER
-      DOWN or MOST DAMAGE DEALT, and MADE IT or FELL FIGHTING for a round that
-      earned none of them. Nobody is called ZOMBIE SLAYER, HEADSHOTS or TEAM MEDIC
-      while somebody else's number in that column is higher. After a Versus match
-      only the second half's survivors have one, and none of them is MVP.
+- [ ] Every survivor's row is stamped with one award: BODYGUARD, FIELD MEDIC,
+      LIFESAVER, BOSS KILLER, BIGGEST THREAT, SHARPSHOOTER, HEADHUNTER, LIGHT KEEPER,
+      IRON SKIN or STILL STANDING, and MADE IT or FELL FIGHTING for a round that
+      earned none of them. Nobody wears one while somebody else did more of what it is
+      for: BIGGEST THREAT is always the highest KILLS. After a Versus match only the
+      second half's survivors have one.
 - [ ] The XP card rests over the poster without touching the big word, on the
       computer and on the tablet, and no countdown is drawn across it. After a
       Classic win the countdown at the top of the screen goes while the card is
