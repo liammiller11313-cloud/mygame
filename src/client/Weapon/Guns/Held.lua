@@ -11,7 +11,8 @@
 	middle of the hand (models/README.md). So the ones that go to a shoulder are drawn at the size
 	of the hands that hold them, and near enough for the end of the stock to run out of the
 	picture. A pistol, and a gun whose stock is cut off or folded, has nothing behind the hand:
-	its class is right about it.
+	its class is right about it, and it is drawn just as long as that says. (fitScale leaves alone what is nearly
+	right. That is for models of unknown size: beside the other pistols the Glock was a third too large.)
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -48,6 +49,11 @@ function Held.fit(built: Model, pose: Pose): Pose?
 	end
 	local low, high = ModelFacing.extents(built, built:GetPivot())
 	if high.Z < STOCK * built:GetScale() then
+		local _, size = built:GetBoundingBox()
+		local longest = math.max(size.X, size.Y, size.Z)
+		if longest > 1e-3 then
+			built:ScaleTo(built:GetScale() * pose.length / longest)
+		end
 		return nil
 	end
 	built:ScaleTo(SCALE)

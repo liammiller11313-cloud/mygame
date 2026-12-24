@@ -9,7 +9,7 @@ lines of the Output.
 
 ## 0. Before you start
 
-- [ ] `git pull`, `rojo serve`, **Connect**, Play: the build line ends in **alpha73b**.
+- [ ] `git pull`, `rojo serve`, **Connect**, Play: the build line ends in **alpha73c**.
 - [ ] **Import** what is not in the place yet, each once, changing nothing (Import 3D, pick the file in
       `~/Documents/mygame/models`), then drag what comes out of the Workspace into the folder named here, and save. Your own
       models stay where they are.
@@ -28,7 +28,8 @@ lines of the Output.
 Each at the hip, aimed, while running, on the floor, in the shop, and in a friend's hands. Is it your gun, and is
 anything gray, upside down or floating?
 
-- [ ] **Glock-18:** sand frame, dark slide, a pale barrel end. The slide stays open when it is empty.
+- [ ] **Glock-18:** sand frame, dark slide, a pale barrel end, as long as the M9 in the hand. The slide stays open when it
+      is empty.
 - [ ] **Dual Pistols:** one in each hand. They fire in turn, both stay open when they are empty, and both get a new
       magazine.
 - [ ] **.357 Magnum:** the cylinder comes round by one with every shot, and the hammer comes back.
@@ -42,6 +43,7 @@ anything gray, upside down or floating?
 ## 2. Reloads you can see
 
 - [ ] **.357 Magnum and Flare Gun:** the gun is turned so that you see the rounds go in. No arm across the picture.
+- [ ] **Every pistol:** the old magazine falls out and the new one goes in where you can see it, over the ammo counter.
 - [ ] **MP7A1,** shot empty: the left hand does not come up to your face any more. The bolt goes home as soon as the
       magazine is in.
 - [ ] Reload every new gun twice, half full and empty. Is any of them in the way of what you want to see?

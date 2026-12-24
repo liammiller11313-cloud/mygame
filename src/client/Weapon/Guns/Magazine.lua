@@ -52,13 +52,14 @@ local LATE = 0.27
      up, its muzzle to the left, and its top to the left, so that less than nothing opens the
      well to the left hand.
 
-     A pistol goes far over and up to the middle of the picture. Its magazine is in the grip, the
-     grip is in the other hand, and that hand is at the lower edge of the screen. ]]
+     A pistol goes far over, up to the middle of the picture and a little away from the eye. Its
+     magazine is in the grip, the grip is in the other hand, and that hand is at the lower edge of
+     the screen, behind the ammo counter: any lower and nobody sees the magazine change. ]]
 local ONE_HAND = {
 	{ 0, 0, 0, 0, 0, 0, 0 },
-	{ 0.13, -0.24, 0.25, 0.02, 18, 9, -52 },
-	{ 0.56, -0.27, 0.23, 0.03, 16, 10, -55 },
-	{ 0.7, -0.24, 0.23, 0.03, 15, 9, -48 },
+	{ 0.13, -0.26, 0.4, -0.12, 22, 9, -52 },
+	{ 0.56, -0.29, 0.42, -0.14, 22, 10, -55 },
+	{ 0.7, -0.25, 0.32, -0.06, 17, 9, -46 },
 	{ 0.8, -0.12, 0.13, 0.01, 9, 5, -20 },
 	{ 1, 0, 0, 0, 0, 0, 0 },
 }
