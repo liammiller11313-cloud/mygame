@@ -238,6 +238,12 @@ copy is what the game uses:
 - **A `Sight` or `AimPoint` attachment**, if present, is what gets put on the
   screen's centre line when you aim — so a scope's glass lines up with the
   crosshair instead of merely near it.
+- **A scope one looks through is drawn by the game**, not by the model: a gun with
+  `scope = "MilDot"` in WeaponConfig (the M24) shows the round picture with its cross
+  once it is up at the eye, and goes down out of the way for as long. So give a
+  scope's model dark glass at both ends and put `Sight` in the middle of the back
+  one. A sight with a window (a red dot, a holographic one) is the other way round:
+  its window has to be a real hole, because one does look through that.
 - **What the gun is held by**, when nothing in the model says so, is taken to be
   your `PrimaryPart` if you set one, then a part named `Handle` directly inside the
   model, then the biggest part in it. The end furthest from that is taken for the
@@ -490,7 +496,7 @@ Studio is what uploads one, so each file takes these steps once:
 |---|---|
 | `Sawn-Off.glb` | the Sawn-Off |
 | `Guns-1.glb` | the UMP-45 and the M1911A1 |
-| `Guns-2.glb`, which comes next | the AKM, the AKS-74U, the M4A1, the HK416D, the Shotgun and the M9 |
+| `Guns-2.glb` | the AKM, the AKS-74U, the M4A1, the HK416D, the Shotgun and the M9 |
 
 1. In Studio, with the place open: **Import 3D** (on the Home tab, or under File), and
    pick the file out of the project's folder (`~/Documents/mygame/models`).
@@ -506,6 +512,13 @@ move one of them.
 
 **Your own model of the same gun is not touched.** As long as the new one is in the folder,
 the game uses the new one, and yours waits there. Take the new one out, and yours is back.
+
+**The same goes for the gun that lies in a loot room** (the Flamethrower in Clinton, the Tesla
+Rifle in Zombieville, the FlintLock in the Backrooms). That one is a model of yours that stands in
+the map. Once the new one is in **Assets → Weapons**, the new one lies there when a round starts: in
+the same spot, pointing the same way, the same side up, as long as yours is, and on the same
+floor or table. A lamp you hung on yours stays (`Level/Puzzles/RoomWeapon`). Your map is not
+changed. Leave yours where it is: it is what says where the new one goes.
 
 `modelRotation` and `worldLength` in `WeaponConfig` are about your own model of a gun. One out
 of these files is the right way round and the right size as it is, and is never turned by them.
@@ -528,7 +541,9 @@ shape of a gun gets out of Studio like this, once for all of them:
 4. Paste the script a second time. The rows are gone, and your folder was never touched.
 
 The colors do not always come along in that file. Pictures of `studio-scripts/GunPhotos.lua`
-have them (press Play, command bar on **Server**).
+have them. Do not press Play for it: paste it into the command bar, take a picture of the six
+guns the camera stands before, and paste it again for the next six. After the last ones it takes
+everything away and puts the light back.
 
 The server's Output answers in one line for each gun:
 

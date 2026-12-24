@@ -28,6 +28,8 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AmmoConfig = require(Shared.Config.AmmoConfig)
 local Registry = require(Shared.Util.Registry)
 
+local TinyWally = require(script.Parent.TinyWally)
+
 local AmmoFactory = {}
 
 -- ── palette ─────────────────────────────────────────────────────────────────
@@ -958,11 +960,14 @@ local builtIn: { [Instance]: boolean } = {}
 
 --[[ Places a model only if that name is free. This is what makes a hand-made
      asset always win over a generated one. ]]
-local function place(parent: Folder, name: string, build: () -> Model): boolean
+local function place(parent: Folder, name: string, build: () -> Model?): boolean
 	if parent:FindFirstChild(name) then
 		return false
 	end
 	local model = build()
+	if not model then
+		return false
+	end
 	model.Name = name
 	model.Parent = parent
 	builtIn[model] = true
@@ -1119,6 +1124,14 @@ function AmmoFactory:build(): number
 	end))
 	count(place(magazines, M.Rocket.model, function()
 		return buildRocket("Rocket", M.Rocket.size, M.Rocket.color)
+	end))
+	count(place(magazines, M.WalrusRound.model, function()
+		local wally = TinyWally.build(M.WalrusRound.size.Z)
+		if wally then
+			-- He is as wide as he is long: which way he lies is said, and not measured.
+			wally:SetAttribute(AmmoConfig.NoseAttribute, true)
+		end
+		return wally
 	end))
 
 	count(place(pickups, AmmoConfig.Pickups.Box, function()

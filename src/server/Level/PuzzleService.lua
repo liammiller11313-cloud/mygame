@@ -142,6 +142,7 @@ local TEMPLATES = {
      module is an answer a client can read without playing. This file knows that
      a generator has a puzzle and has never heard of a wire. ]]
 local Pack = require(script.Parent.Generators.Pack)
+local RoomWeapon = require(script.Parent.Puzzles.RoomWeapon)
 
 local PuzzleService = {}
 
@@ -2116,6 +2117,10 @@ end
 local function resolveLoot(definition: any, folder: Instance?, root: Instance)
 	local loot = definition.loot
 	state.weaponDrop = if loot and loot.weapon then findNamed(folder, root, loot.weapon.object) else nil
+	-- The map has its owner's model there. If the weapon has one made for this game, that one takes its spot.
+	if state.weaponDrop then
+		state.weaponDrop = RoomWeapon.stand(state.weaponDrop, loot.weapon.itemId) or state.weaponDrop
+	end
 
 	--[[ Kept, or put back. See weaponStash: the pickup destroys the model, and a
 	     map that is not reloaded between rounds never brings it back on its

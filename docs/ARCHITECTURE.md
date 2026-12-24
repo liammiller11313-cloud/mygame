@@ -788,7 +788,8 @@ Same Registry pattern, same lifecycle.
 | `UI/Identity.lua` | *(none — a helper)* | a player's name as every screen prints it: capitals, in their colour, with their number in front when PLAYER COLORS is on COLORBLIND |
 | `UI/HelpClock.lua` | *(none — a helper)* | the seconds until whoever is helping a survivor is done, and who that is, for the panel, the status card and LIFELINE |
 | `UI/ItemIcon.lua` | *(none — a helper)* | the hotbar tiles' pictures: each item drawn from its own model in a ViewportFrame, in its own colours and textures, on a lighter plate, with its state in the tint and the plate; a gun is turned by `Shared/Util/ModelFacing`, which first person and `PlaceholderFactory` ask as well, so a picture and both hands always agree (`WeaponConfig.modelRotation` corrects all three, and the gun in `UI/WeaponPreview`; `iconRotation`, which only pictures read, is for the four Classic Tools Roblox holds itself); an empty slot's small dim sign is borrowed from `UI/PadGlyph`; built only when a slot's item changes; see `docs/LOOK.md`, and `studio-scripts/IconSheet.lua` to see them all |
-| `UI/CrosshairController.lua` | `"CrosshairController"` | spread-driven crosshair, in the player's own style (`setStyle`; the spread is not theirs to change); `sample(parent)` draws the picture of it in SETTINGS |
+| `UI/CrosshairController.lua` | `"CrosshairController"` | spread-driven crosshair, in the player's own style (`setStyle`; the spread is not theirs to change); `sample(parent)` draws the picture of it in SETTINGS. For a gun with a `scope` in WeaponConfig it says when the eye is at it, and `getScope()` how far |
+| `UI/ScopeView.lua` | *(none — a helper)* | what that eye sees: a round picture with a mil dot cross, black round it out to the edges of the glass, its middle lit in the player's crosshair color, and a soft shadow when the view swings. CrosshairController steps it. The gun is not hidden meanwhile: `ViewmodelController` holds it down out of the picture, so its bolt is still worked and heard and a shot starts from its muzzle |
 | `UI/HitmarkerController.lua` | `"HitmarkerController"` | hit / headshot / kill marks + damage numbers (headshot gold, heavy pops, one boss damage stack per body); builds and steps THE RUN rail (`UI/KillRun.lua`) and CRIT & CONFIRM's kill diamond and struck-through kill tag (`UI/KillConfirm.lua`) |
 | `UI/PromptController.lua` | `"PromptController"` | interact prompts and hold progress, in the same words on every device; what taking something would drop; SHOVE NICK FREE; on touch the prompt is the button, sized to its own words |
 | `UI/CalloutController.lua` | `"CalloutController"` | pings and messages: a tap on PING asks the server to mark what is under the crosshair, a hold opens `UI/CalloutWheel.lua`, and what comes back (`Remotes.Event.Callout`) is drawn as a mark on the thing or a chip over the speaker. `SurvivorService` decides what was pinged and what it is called, with `Shared/Config/CalloutConfig.lua`, and sends it to the pinger's own side only. Marks keep off LIFELINE's beacons, the waypoint's arrow and the countdown, each of which says where it is (`getBoxes`, `getCountdownRect`) |
@@ -1315,6 +1316,14 @@ word, its time, the ground it covers and its own seed:
 | `Infected/InfectedPoser.lua` | poses the server's copy, which is the one a shot is judged by |
 | `Effects/SpecialPoseController.lua` | poses it on every screen |
 
+A body that is **one skinned mesh** goes the same way. `Assets/BoneRig` knows such a mesh by its name and its bones, and
+before the rig is scaled it takes away whatever was round it and builds an R15 skeleton of unseen parts after the
+bones, with the mesh worn like a hat (an `Accessory` without a `Handle`, so everything that goes over a body's own parts
+leaves it alone). Each bone carries the name of its part and where it lies in it (`Util/BoneSkin`), and
+`Effects/BoneController` puts it there on every screen, as `Bone.Transform`, just before the picture is drawn. A
+pose, a clip, a flinch or a fall needs to know nothing of it. `Attributes.Infected.Poses` names the file it moves by when that is
+not its kind's. A new one is a row in `BoneRig`'s list.
+
 - **Both sides run the same function**, in `PreSimulation`, into `Motor6D.Transform`. What
   only one side knows may still the body (Reduce Motion) and never bend it.
 - **`C0` stays as it was**: the server's, and on a screen `InfectedMotion`'s, which keeps
@@ -1634,6 +1643,7 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
 | `UI/SafeArea.lua`, `UI/MapDossier.lua`, `UI/FilmGrain.lua` | *(none — helpers)* | for the menu overhaul: the screen's insets and a television's title-safe margin in reference px, with a `changed` signal, and the calls every scrim, tint and bar in the client reaches the edges of the glass by on a phone with a notch (`cover`, `inner`, `bleed`, `edges`); each map's and mode's case-file lines read from MapConfig, PuzzleConfig, WeaponConfig, InfectedConfig, GameModeConfig and CampaignConfig; the film grain (specks and scratches, 12 fps, owner-stepped, none under Reduce Motion). See `docs/UI_MOTION.md` |
 | `UI/ServiceRecord.lua`, `UI/Covering.lua` | *(none — helpers)* | CAREER's SERVICE RECORD view; the list of screens that draw over the round |
 | `Effects/DebrisController.lua` | `"DebrisController"` | the flying pieces of broken glass, wood, stone and metal; bullet chips off hard walls |
+| `Effects/BoneController.lua` | `"BoneController"` | a monster that is one skinned mesh, its bones put where its unseen parts are, once a frame; see **Special poses** |
 | `Effects/HazardController.lua` | `"HazardController"` | a Spitter's acid on its way through the air, the bubbles of its pool swelling, and a Bacteria Monster's colony throbbing; see **The acid in the air** |
 | `Effects/AbilityEffects.lua` | `"AbilityEffects"` | what an ability looks like, from `AbilityEvent`: turret tracers, the frost field, the airstrike's mark, plane and blasts, the heal's ring, the walrus's breath |
 | `Effects/GroundMarks.lua` | *(none — a helper)* | the three circles of floor an ability draws (frost, strike, heal): lines on one flat sheet whose outer edge is the radius the server sent, and what stands up along it; moved by AbilityEffects |
@@ -1983,6 +1993,15 @@ off the paper itself. The whole list goes to every screen on each change
 has only what somebody was in front of. A tower's goes when its puzzle is solved
 (`drop`), all of them when a round ends and when the next begins.
 For a mode with no teams, `send` is the one place that decides who hears of it.
+
+### The gun in a loot room
+
+The map holds it, as a model of its owner's. When its weapon has a model made for this game
+(`Assets/ImportedModels`), `Level/Puzzles/RoomWeapon` puts that one in its spot as PuzzleService
+looks the room over at the start of a round, before anything keeps a copy of it. Where theirs
+points is read by `Util/ModelFacing`, like every gun that is drawn. The name stays, so
+everything that knows the gun by its name (the copy kept for the next round, what a
+wall that breaks must leave alone) goes on as it did.
 
 ### What a round is counted for
 

@@ -67,7 +67,8 @@ end
 	`rides`    those that go with another one: a sight on a slide, the cartridges in a cylinder
 	`lights`   the glowing parts for the sockets in the mesh, the one that goes dark first first:
 	           where, which way a long one lies, how long and how wide, what it glows in, and
-	           the piece it goes with when it is on one that moves
+	           the piece it goes with when it is on one that moves. A flat one has two more: how
+	           thick it is, and which way its wide side looks
 	`always`   the same for the ones that never go dark, whatever is left in the magazine
 	`bulk`     what a gun on the floor answers the pick-up ray with: see WeaponModels.Detail
 	`handle`   the part it is moved by, which nobody sees: its size and its middle
@@ -129,11 +130,16 @@ local PAIRS: { [string]: { string } } = {
 -- How far apart they lie in the model they are put in, in studs. In the hands they are held as a pair is.
 local APART = 1.2
 
--- What a vial glows in: old green, amber, or the red of a lamp on top of a mast.
+-- What a vial glows in: old green, amber, or the red of a lamp on top of a mast. And what is
+-- electric about the Tesla Rifle.
 local GLOWS = table.freeze({
 	green = Color3.fromRGB(186, 255, 128),
 	amber = Color3.fromRGB(255, 158, 54),
 	red = Color3.fromRGB(255, 62, 34),
+	yellow = Color3.fromRGB(255, 224, 74),
+	white = Color3.fromRGB(240, 244, 255),
+	violet = Color3.fromRGB(170, 92, 255),
+	blue = Color3.fromRGB(92, 176, 255),
 })
 
 --[[ How far a mesh may lie from where the others say it should, as a share of the gun's
@@ -298,12 +304,22 @@ end
 -- `order` says when it goes dark (GunPieces.Light). One without it never does.
 local function light(entry: Model, order: number?, spec: { any })
 	local at: Vector3, runs: Vector3, long: number, wide: number = spec[1], spec[2], spec[3], spec[4]
-	local rod = long > wide * 1.2
+	local thick: number?, faces: Vector3? = spec[7], spec[8]
 	local part = Instance.new("Part")
 	part.Name = "FL_Light"
-	part.Shape = if rod then Enum.PartType.Cylinder else Enum.PartType.Ball
-	part.Size = if rod then Vector3.new(long, wide, wide) else Vector3.new(wide, wide, wide)
-	part.CFrame = along(at, runs)
+	if thick and faces then
+		-- (What it faces is not quite across it when an artist wrote it down: its long side counts.)
+		local x = runs.Unit
+		local y = (faces - x * faces:Dot(x)).Unit
+		part.Shape = Enum.PartType.Block
+		part.Size = Vector3.new(long, thick, wide)
+		part.CFrame = CFrame.fromMatrix(at, x, y, x:Cross(y))
+	else
+		local rod = long > wide * 1.2
+		part.Shape = if rod then Enum.PartType.Cylinder else Enum.PartType.Ball
+		part.Size = if rod then Vector3.new(long, wide, wide) else Vector3.new(wide, wide, wide)
+		part.CFrame = along(at, runs)
+	end
 	part.Color = GLOWS[spec[5]] or GLOWS.green
 	part.Material = Enum.Material.Neon
 	part.Anchored = true

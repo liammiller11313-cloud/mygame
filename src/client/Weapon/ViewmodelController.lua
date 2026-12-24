@@ -2069,7 +2069,9 @@ local function showLoadedRound(seconds: number)
 		box, size = container:GetBoundingBox()
 	end
 	local lie = CFrame.identity
-	if size.X > size.Z and size.X >= size.Y then
+	if container:GetAttribute(AmmoConfig.NoseAttribute) then
+		lie = CFrame.identity -- its maker has said that the nose is at -Z
+	elseif size.X > size.Z and size.X >= size.Y then
 		lie = CFrame.Angles(0, math.rad(90), 0)
 	elseif size.Y > size.Z then
 		lie = CFrame.Angles(math.rad(-90), 0, 0)
@@ -2931,6 +2933,16 @@ local function update(deltaTime: number)
 		+ reloadPlace
 		+ SLIDE_OFFSET * slideScale
 	) * Vector3.new(1, 1, hipDepth + (1 - hipDepth) * aimAlpha)
+
+	--[[ With the eye at its scope (UI/ScopeView) the gun is not to be seen: it goes down out of the picture,
+	     further in a wide view, which shows more of what is below. Not hidden: its bolt is worked and
+	     heard all the same, and a shot is drawn from its muzzle, which is then where it belongs, under
+	     the glass. ]]
+	local crosshair = Registry.find("CrosshairController")
+	local atScope = if crosshair then crosshair:getScope() else 0
+	if atScope > 0 then
+		offset -= Vector3.new(0, 4.4 / fovScale * atScope, 0)
+	end
 
 	model:PivotTo(camera.CFrame * CFrame.new(offset) * rotation)
 

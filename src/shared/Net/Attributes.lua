@@ -413,6 +413,9 @@ Attributes.Infected = table.freeze({
 	     the same foot in front: y is how far through its stride it was, 0 to 1, and x and z
 	     where. See InfectedPose.agree. ]]
 	Stride = "FL_Stride",
+	--[[ string: the file of Config/InfectedPoses this body moves by, when it is not the one named
+	     as its kind. Written by whoever built it other than the rest of its kind (Assets/BoneRig). ]]
+	Poses = "FL_Poses",
 })
 
 -- On Workspace.Infected, by InfectedService:setPaused. See InfectedPose.clock.

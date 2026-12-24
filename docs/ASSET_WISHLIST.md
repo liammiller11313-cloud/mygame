@@ -72,8 +72,8 @@ WeaponConfig has 45 weapons: 39 guns and launchers and 6 melee. Four of them are
   - A Viewmodels entry is never used as the world model, so that gun looks right to its holder and is a grey box, or empty hands, to teammates, on item pads and in the shop. Done when the banner's `weapons N/45` equals `viewmodels N/45`. A gun that has a copy in both folders needs the two built the same way round: `studio-scripts/GunFacingProbe.lua` says `DIFFER` for one that is not. Doc: docs/WEAPON_MODELS.md.
 - [x] **3 · S** Re-publish Animation `75535245272034`, the third-person shotgun hold (`IDLE_SHOTGUN`, src/shared/Config/AnimationConfig.lua:317)
   - It was once published with no keyframes, so teammates held `Shotgun`, `Tactical Shotty`, `M1014`, `DAO-12`, `Sawn-Off` and `NostalgicPump` one-armed. It has them now: the alpha 61 probe read a shotgun holder's arms in a hold of its own.
-- [ ] **3 · S · check** A `Sight` attachment and a lens reticle in `Scoped Mk-18`, `M1A EBR`, `MK11 Mod 0` and `M24 Sniper`
-  - These hide the crosshair when aimed (aimFov 45 or less), so the scope is the only aiming mark. Put `Sight` at the centre of the rear lens on the bore line, within 2.5 studs of the pivot, and keep the glass mostly clear.
+- [ ] **3 · S · check** A `Sight` attachment in `Scoped Mk-18`, `M1A EBR` and `MK11 Mod 0`, and a lens reticle if one of them gets a scope
+  - These hide the crosshair when aimed (aimFov 45 or less), so their sights are the only aiming mark. Put `Sight` where the eye looks along them, or at the centre of the rear lens, within 2.5 studs of the pivot, and keep the glass mostly clear. The `M24 Sniper` needs none: the game draws what one sees through its scope (`scope` in WeaponConfig).
   - The game puts a `Sight` on the centre of the screen when the gun is aimed. Doc: docs/WEAPON_MODELS.md.
 - [ ] **3 · M · check** `Grip` and `Muzzle` attachments in each gun the boot log names
   - That means the ids in the "carry no Handle part and no Grip attachment" line, and any gun the facing line gives `its longest side` or `ASSUMED`. `Grip` goes at the closed palm (rotation 0,0,0 on a model built barrel along −Z, +Y up; otherwise its front down the barrel and its top up); `Muzzle` at the barrel tip. For `Dual Pistol`, one of each inside each half. If that gun has a `modelRotation` line in WeaponConfig, have it deleted in the same change, or the gun will turn the wrong way in both hands and on the hotbar. Doc: docs/WEAPON_MODELS.md.
@@ -116,7 +116,7 @@ WeaponConfig has 45 weapons: 39 guns and launchers and 6 melee. Four of them are
 - [ ] A hold, a shot and a reload for `Dual Pistol`: both arms out, a pistol in each hand, both pointing ahead. The pair needs a row of its own in `AnimationConfig.Weapon` with them; today it borrows the one-pistol clips, whose hold clasps the hands together, so on a teammate's screen the two guns cross.
 - [ ] Ejected brass in `ReplicatedStorage/Assets/Ammo/Casings/`: `Casing_9mm`, `Casing_45ACP`, `Casing_357`, `Casing_556`, `Casing_762`, `Casing_12ga`. The code-built ones already read well; keep yours to a few parts. Doc: docs/AMMO_MODELS.md.
 - [ ] Melee hold and draw clips (R15 idle and equip). Claude adds a `Melee` row to `AnimationConfig.Weapon`; today melee uses Roblox's one-armed hold.
-- [ ] `Walrus Ammo` (you may already have this): in `Assets/Weapons` as the flying round (about 1.1 × 1.1 × 2.6, nose −Z), and in `ReplicatedStorage/Assets/Ammo/Magazines` for the reload (about 0.42 × 0.42 × 0.9).
+- [x] The Walrus Spec's round: it fires tiny Wallys now, out of whichever model of Wally the game has (yours, if one is in `Assets/Pickups` or `Assets/Throwables`). A model called `Walrus Ammo` is not looked for any more.
 - [ ] Optional: a first-person-only model in `ServerStorage/Assets/Viewmodels/<same name>`, or a custom floor look in `ServerStorage/Assets/Pickups/<Slot>_<WeaponId>` (for example `Primary_M4A1`).
 
 ## Infected
@@ -171,7 +171,7 @@ How clips plug in:
 **Polish**
 - [ ] An R6 climb: `climb` in `ZOMBIE_R6` (AnimationConfig.lua:124), today Roblox's own clip. Seen only on ladders and trusses. AddClips' template has no `climb` line, so add one.
 - [ ] Bacteria Monster clips: `walk`, `idle`, `attack`, `death` (AddClips, `TARGET = "Bacteria Monster"`). It appears only in the Backrooms finale and the rare Harbinger finale.
-- [ ] `Assets/Infected/Bacteria Monster/<rig>`, sized to 12 studs by the code (you may already have this).
+- [x] `Assets/Infected/Bacteria Monster/<rig>`, sized to 12 studs by the code. The owner's own is there, one mesh with bones in it, and it moves by them (`docs/BOSSES.md`): no clips are needed.
 
 ## Survivor gear and pickups
 

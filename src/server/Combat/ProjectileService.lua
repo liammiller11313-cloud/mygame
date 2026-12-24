@@ -82,6 +82,7 @@ local UITheme = require(Shared.Config.UITheme)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
 
 local PuddleModel = require(script.Parent.Parent.Assets.PuddleModel)
+local TinyWally = require(script.Parent.Parent.Assets.TinyWally)
 
 local THROWABLE = Enums.Throwable
 local VALIDATION = GameConfig.HitValidation
@@ -812,7 +813,11 @@ function ProjectileService:launch(
 	     flies instead — a coloured brick where a rocket should be. See
 	     ProjectileProfile.model. ]]
 	local dressing = nil
-	if factory and typeof(factory.buildSuppliedModel) == "function" and spec.model then
+	if spec.wally then
+		dressing = TinyWally.build(spec.size.Z)
+		TinyWally.trail(body)
+	end
+	if not dressing and factory and typeof(factory.buildSuppliedModel) == "function" and spec.model then
 		dressing = factory:buildSuppliedModel("Weapons", spec.model)
 		if not dressing then
 			warnOnce(
@@ -877,11 +882,10 @@ function ProjectileService:launch(
 	end
 
 	body.AssemblyLinearVelocity = unit * spec.speed
-	body.AssemblyAngularVelocity = Vector3.new(
-		random:NextNumber(-1, 1),
-		random:NextNumber(-1, 1),
-		random:NextNumber(-1, 1)
-	) * spec.spin
+	body.AssemblyAngularVelocity = if spec.wally
+		then unit * spec.spin
+		else Vector3.new(random:NextNumber(-1, 1), random:NextNumber(-1, 1), random:NextNumber(-1, 1))
+			* spec.spin
 
 	-- Server-owned, like every other projectile here: where it goes off is a
 	-- damage decision and not the shooter's to make.

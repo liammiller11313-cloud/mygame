@@ -4,8 +4,8 @@ Your own guns, rebuilt with details, and hands that load each of them the way it
 come in parts: this page grows with every file of guns. What came before is in
 `docs/PLAYTEST_ALPHA_70.md`.
 
-**In `alpha70c`:** part 4 of this page, and nothing to import. The guns of `Guns-2.glb` come next, and parts 2
-and 3 wait for them.
+**New to import in `alpha71`:** `Guns-2.glb` (part 1). Parts 4 to 6 need no import. The guns that are not in a file yet
+are yours as they were; their files come one after the other.
 
 Tick a box when it behaves. When one does not, write down what you saw, the gun and the map, and
 the yellow or red lines of the Output.
@@ -53,7 +53,7 @@ the yellow or red lines of the Output.
 - [ ] **In the middle of a reload** change guns, open the menu, go down, use a medkit. Never may a
       magazine, a shell or a hand hang in the air.
 
-## 4. Two things that were in the way
+## 4. In your eyes
 
 - [ ] **The flashlight up close.** Walk up to a white wall, a paper, the money in the Backrooms' loot
       room. It gets softer as you come near, and is all there again when you look down a hall. A
@@ -64,5 +64,44 @@ the yellow or red lines of the Output.
       orange shape. In plain sight they are behind your gun and not painted over it. Behind a wall, a
       closed cupboard door or a floor they still shine through, also when a window is in between. The
       same for a teammate.
+- [ ] **The M24's scope.** Take the M24 and aim: the gun comes up, the black closes in, and you look through a
+      round glass with a cross in it, lit in your crosshair's color in the middle. On a computer, an iPad
+      and an iPhone: is the cross in the middle of the screen, is it black out to every edge (beside the
+      notch as well), and does the shot go where the cross is? Turn quickly: a soft shadow comes in from
+      one side. It is gone the moment you let go, reload, change guns, open a menu or go down.
 - [ ] **The last shells you have:** load a shotgun with one or two left in reserve. After the last one the
       hand does not go for another, and the gun is ready at once.
+
+## 5. Your own Bacteria Monster
+
+`FL_DebugTest` = `Special:BacteriaMonster` on the Backrooms (Server command bar: `workspace:SetAttribute("FL_DebugTest",
+"Special:BacteriaMonster")`), or the finale there.
+
+- [ ] **It is your model** and no green box figure: black wire, the heavy head, a ring at each side of it.
+- [ ] **He moves by his own limbs.** Standing he leans on his long arm and feels about with the other claw. Walking, he
+      limps: up over the long leg, down onto the short one, and the long arm catches him. No foot slides, none goes
+      into the floor. A picture of him walking, please, from the front and from the side, about ten studs away: do his
+      arms and legs bend, and do they stay bent, with no flicker back to a stiff figure?
+- [ ] **His strike:** you see it coming, it reaches you when it hurts, and not before. Then he bends down and looks at you.
+- [ ] **He roars:** he unfolds to his whole height, his claws hanging down round you, and drops back onto them.
+- [ ] **Shoot his head, an arm, a leg.** Each counts, the head as a head, and he shudders. A shot hits where the wire is
+      seen, and goes through the gaps between his wires.
+- [ ] **Turn away until only one arm of him is in the picture.** He must not blink out.
+- [ ] **A rocket or a barrel beside him:** he is still there, whole, and hunts on.
+- [ ] **He dies:** he falls like a bundle of wire, nothing of him hangs in the air, his claws lie still, and nobody runs
+      into him.
+- [ ] The Output says `[SpecialPoses] BacteriaMonster: server and pose agree`. Send any other line that names him, or a
+      word about an Accessory without a Handle.
+- [ ] On the iPad and on the iPhone: is he smooth? The frames a second with him in the picture and with him out of it.
+
+## 6. Wally flies, and the guns in the loot rooms
+
+- [ ] **RPG-7 Walrus Spec:** shoot it at something far away. A tiny Wally flies out of it, nose first, rolling,
+      with two stripes behind him. **He blows up** where he lands, on a zombie, a wall or the floor: a bigger blast
+      than the RPG-7's (32 studs against 26, 550 damage against 400). Shoot him into a crowd: every ordinary zombie
+      within about twenty studs of him dies, and the screen shakes. Not at your own feet, he takes you as well.
+      Load it: the next Wally goes in at the front.
+- [ ] **A loot room's gun is the new one as well**, once its file is imported: the Flamethrower in Clinton, the
+      Tesla Rifle in Zombieville, the FlintLock in the Backrooms. Does it lie where yours lay, the same
+      way round, on the table and not in it? Take it: it is the one you hold. Then play the same map
+      again: it lies there again.

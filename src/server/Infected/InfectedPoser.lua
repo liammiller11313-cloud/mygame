@@ -217,11 +217,11 @@ end
 --[[ Takes a special over, once its joints are all there and mended and its brain is made.
      True when it is posed from now on. `record` is InfectedService's. ]]
 function InfectedPoser.add(record: any): boolean
-	local kind = InfectedPoses.get(record.kind)
+	local model = record.model
+	local kind = InfectedPoses.get(model:GetAttribute(IA.Poses) or record.kind)
 	if not kind or givenUp[record.kind] then
 		return false
 	end
-	local model = record.model
 	local body, why = InfectedPose.bind(model, kind, model:GetAttribute(IA.Seed) or 1)
 	if not body then
 		if RunService:IsStudio() then

@@ -50,8 +50,9 @@ It is **slow**. No charge, no leap, walks below survivor pace. You can leave
 whenever you like. You just can't *stay*.
 
 It seeds **colonies** — growth on the floor that damages, slows you to 55%, and
-keeps spreading after it lands. A colony is a wet heap of the creature's own pale
-flesh on a dark stain, with glowing veins and blisters that throb. It swells as
+keeps spreading after it lands. A colony is a wet heap of whatever the creature is
+made of on a dark stain (black as tar for your own model, pale green for the box
+figure), with glowing veins and blisters that throb. It swells as
 the stain widens, and thin feelers run a stud or two ahead of it. The rim of the
 stain is exactly where it starts to hurt; the feelers are harmless. Two sources:
 
@@ -86,6 +87,29 @@ longer preamble.
 
 When it dies the floor clears and everyone gets their legs back. A finale that
 left the map poisoned would make winning feel like losing more slowly.
+
+### Your own model of him
+
+He is the one in **Assets → Infected → Bacteria Monster**: a single mesh of black wire with bones in it
+(`BackroomsFoundFootageMonster`). Leave him as he is, scripts, boxes and all. The game works on a copy.
+
+A mesh like that has no arm to shoot at and no leg to move. So the server gives the copy a skeleton of parts
+nobody sees, made after his own bones (`Assets/BoneRig`): from here on he is hit, moved, shoved and falls like
+every other infected, and on every screen his bones go where those parts are (`Effects/BoneController`). The
+claws and the rings at his head feel about by themselves. He is as tall as before, twelve studs.
+
+No two of his limbs are alike, so he has moves of his own (`Config/InfectedPoses/BacteriaMonsterWire`). He leans on
+his long left arm like a crutch and walks foot, claw, claw, foot, up over the long leg and down onto the short one. His
+strike comes down with the whole body, and then he bends to you and looks. The green box figure that stands in
+without the model keeps the old moves. He is one piece: whatever the gore is set to, no limb comes off him, and a
+blast that takes his joints does not take him apart.
+
+What you add to the model in Studio (a light, a hat, eyes) does not come along: the copy is made of the mesh and
+its bones. And the bones have to keep their names. If one is gone he stands still and slides, and the Output says
+which one is missing.
+
+The Output says how he was taken: `BacteriaMonster 12.0x...  (supplied)`, and in Studio, a second after he comes,
+`[SpecialPoses] BacteriaMonster: server and pose agree`.
 
 ### Adding another map-exclusive boss
 

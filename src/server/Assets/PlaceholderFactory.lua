@@ -94,6 +94,7 @@ local UITheme = require(Shared.Config.UITheme)
 local WallyConfig = require(Shared.Config.WallyConfig)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
 
+local BoneRig = require(script.Parent.BoneRig)
 local PickupModels = require(script.Parent.PickupModels)
 
 local WeaponModels = require(script.Parent.WeaponModels)
@@ -2054,6 +2055,10 @@ local function variantsFor(kind: string): { Model }
 	if supplied then
 		for _, source in modelsIn(supplied) do
 			local copy = cloneAsModel(source)
+			if copy then
+				-- One that is a single mesh with bones in it gets the parts it is shot and posed by.
+				BoneRig.fit(copy)
+			end
 			local rig = copy and adoptRig(copy, kind, definition, rigScale(kind, copy, definition))
 			if rig then
 				rig.Parent = folder

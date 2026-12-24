@@ -36,6 +36,8 @@ AmmoConfig.FolderName = "Ammo"
 AmmoConfig.CasingFolder = "Casings"
 AmmoConfig.MagazineFolder = "Magazines"
 AmmoConfig.PickupFolder = "Pickups"
+-- On a round whose nose is at the -Z of its pivot, whichever way it is longest.
+AmmoConfig.NoseAttribute = "FL_NoseFirst"
 
 export type CasingDefinition = {
 	model: string, -- name in Assets/Ammo/Casings
@@ -275,14 +277,13 @@ AmmoConfig.Magazines = {
 	]]
 	--[[ The walrus. Its own magazine row rather than the Rocket's, because the
 	     round going down the tube is the one place the weapon's whole joke is
-	     visible at arm's length — and because the model exists: see
-	     Assets/Ammo/Magazines/"Walrus Ammo". Same perShellRound rule as the
-	     rocket, so it shows for the length of the reload rather than being
-	     thrown on the floor. ]]
+	     visible at arm's length. It is the one that flies as well: Wally, tiny
+	     (Assets/TinyWally). Same perShellRound rule as the rocket, so it shows
+	     for the length of the reload rather than being thrown on the floor. ]]
 	WalrusRound = {
-		model = "Walrus Ammo",
+		model = "Tiny Wally",
 		--[[ Fatter and shorter than the RPG's rocket. It is a walrus. ]]
-		size = Vector3.new(0.42, 0.42, 0.9),
+		size = Vector3.new(0.6, 0.6, 0.72),
 		color = Color3.fromRGB(122, 86, 62),
 		material = Enum.Material.SmoothPlastic,
 		dropSpeed = 0,

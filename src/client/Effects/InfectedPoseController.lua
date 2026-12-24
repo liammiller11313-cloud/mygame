@@ -69,6 +69,7 @@ local RigUtil = require(Shared.Util.RigUtil)
 --[[ To fetch the infected clips on THIS machine at boot. See start(): the
      server preloads them and the client never did. ]]
 local AnimationCache = require(Shared.Util.AnimationCache)
+local BoneSkin = require(Shared.Util.BoneSkin)
 local AnimationConfig = require(Shared.Config.AnimationConfig)
 local Trove = require(Shared.Util.Trove)
 
@@ -242,10 +243,12 @@ local FLINCH_ENABLED = true
 local FLINCH = table.freeze({
 	--[[ How hard, as a share of the full pose: Min for a scratch, more by the
 	     share of its health the hit took, and never above 1. A boss shows about a
-	     third of that. ]]
+	     third of that, but for one that is all wire: there it is the head that moves,
+	     and by a third nobody saw it. ]]
 	Min = 0.35,
 	PerHealth = 1.5,
 	Boss = 0.35,
+	Wire = 0.8,
 	-- Seconds. It starts at its hardest, dies away as exp(-age / Fade), and is
 	-- over at Time.
 	Fade = 0.09,
@@ -597,7 +600,7 @@ local function startFlinch(body: Body, humanoid: Humanoid, drop: number, origin:
 
 	local strength = math.clamp(FLINCH.Min + FLINCH.PerHealth * drop / maximum, FLINCH.Min, 1)
 	if isBoss then
-		strength *= FLINCH.Boss
+		strength *= if BoneSkin.isWhole(model) then FLINCH.Wire else FLINCH.Boss
 	end
 	-- The harder of this hit and what is left of the last one: automatic fire is
 	-- a shudder, and it does not add up.

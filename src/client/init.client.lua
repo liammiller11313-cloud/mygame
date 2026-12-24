@@ -92,6 +92,7 @@ local CONTROLLERS = {
 	-- from the server would be a quarter of a million property writes a second.
 	"Effects/InfectedPoseController",
 	"Effects/SpecialPoseController",
+	"Effects/BoneController",
 	"Effects/SurvivorPoseController",
 	-- What is round a teammate who is healing: the kit on the floor, the bandage on the arm.
 	"Effects/HealProps",

@@ -17,6 +17,11 @@
 	pistol on the floor does not get a crosshair), and during a cinematic. In
 	every one of those cases the crosshair would be lying about something.
 
+	── WHAT TAKES ITS PLACE AT A SCOPE ─────────────────────────────────────────
+	A gun with a scope on it (WeaponConfig's `scope`) is aimed through it: UI/ScopeView
+	draws that, and this says when the eye is there, where the bullet goes and in what
+	color its middle is lit. It is the same place and the same color the crosshair has.
+
 	── WHAT A PLAYER MAY CHANGE ────────────────────────────────────────────────
 	How it looks: the colour, how long and how thick the ticks are, a dot in the
 	middle, and how solid it all is (SETTINGS > CROSSHAIR, through setStyle). Never
@@ -46,6 +51,7 @@ local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
 local ScaleLayer = require(script.Parent.ScaleLayer)
+local ScopeView = require(script.Parent.ScopeView)
 
 local CROSSHAIR = UITheme.Crosshair
 local HITMARKER = UITheme.Hitmarker
@@ -57,6 +63,11 @@ local STATE = Enums.SurvivorState
      (aimFov 32) is the only one today; the test is on the number so a new
      scoped weapon needs no code change. ]]
 local SCOPE_FOV = 45
+
+-- How far up a gun has to be, from 0 to 1, before the eye is at its scope.
+local AT_THE_EYE = 0.9
+-- And how far from the middle of the screen its picture may go, as a share of the height: no kick comes near it.
+local SCOPE_LIMIT = 0.25
 
 -- Sub-pixel gap changes are not visible and are not worth a property write.
 --[[ How far down the aim ray the reticle's screen position is measured. Far
@@ -133,6 +144,8 @@ local state = {
 	cinematic = false,
 	visible = true,
 	shown = true,
+	-- The gun whose scope the eye could be at, or nil. See stepScope.
+	scoped = nil :: any,
 	-- Where the reticle currently sits relative to the middle of the screen, in
 	-- layer pixels. Held so the Position write is skipped on a frame that did not
 	-- move, which is most of them.
@@ -242,6 +255,7 @@ local function build()
 	reticle.Parent = root
 
 	live = makeMarks(reticle)
+	trove:add(ScopeView.build(gui.Parent :: Instance))
 end
 
 local function weaponController(): any
@@ -308,8 +322,10 @@ end
 	the centre of the viewport turns that angular difference into pixels, exactly
 	as the renderer would. The reticle drifts down under recoil and settles back,
 	and that drift is also the clearest read of "you are climbing" the game has.
+
+	In the screen's own pixels.
 ]]
-local function aimOffset(): (number, number)
+local function aimPixels(): (number, number)
 	local camera = Workspace.CurrentCamera
 	if not camera then
 		return 0, 0
@@ -327,19 +343,68 @@ local function aimOffset(): (number, number)
 	if not onScreen then
 		return 0, 0
 	end
+	return point.X - camera.ViewportSize.X * 0.5, point.Y - camera.ViewportSize.Y * 0.5
+end
 
+local function aimOffset(): (number, number)
 	-- Real viewport pixels out, layer pixels in: the reticle lives inside the
 	-- scale layer, where an offset is multiplied by the factor before it is drawn.
 	local factor = ScaleLayer.getFactor()
-	local dx = (point.X - camera.ViewportSize.X * 0.5) / factor
-	local dy = (point.Y - camera.ViewportSize.Y * 0.5) / factor
+	local dx, dy = aimPixels()
 
 	-- A pathological frame must not fling the reticle across the screen.
-	return math.clamp(dx, -AIM_OFFSET_LIMIT, AIM_OFFSET_LIMIT),
-		math.clamp(dy, -AIM_OFFSET_LIMIT, AIM_OFFSET_LIMIT)
+	return math.clamp(dx / factor, -AIM_OFFSET_LIMIT, AIM_OFFSET_LIMIT),
+		math.clamp(dy / factor, -AIM_OFFSET_LIMIT, AIM_OFFSET_LIMIT)
+end
+
+-- What the crosshair is in just now: a hit and a kill have a color of their own for a moment.
+local function colorNow(): Color3
+	return if os.clock() < state.flashUntil then state.flashColor else style.color
+end
+
+--[[ The gun in hand whose scope an eye could be at: it has one, and first person is what is on the
+     screen, with nothing over it, in the hands of somebody on their feet. And whether the eye
+     belongs there now: the gun is up, and nobody is loading it. ]]
+local function atScope(): (any, boolean)
+	local controller = weaponController()
+	local definition = if controller then controller:getDefinition() else nil
+	if not definition or not definition.scope then
+		return nil, false
+	end
+	if not state.visible or state.cinematic or HIDDEN_STATES[state.survivorState] then
+		return nil, false
+	end
+	local hands = Registry.find("ViewmodelController")
+	if not hands or not hands:isVisible() then
+		return nil, false
+	end
+	local camera = Registry.find("CameraController")
+	return definition,
+		controller:isAiming()
+			and controller:getReloadProgress() < 0
+			and camera ~= nil
+			and camera:getAimAlpha() >= AT_THE_EYE
+end
+
+local function stepScope(dt: number)
+	local gun, wanted = atScope()
+	if gun ~= state.scoped then
+		-- Another gun, a menu, down: not a frame longer.
+		state.scoped = gun
+		ScopeView.off()
+	end
+	local camera = Workspace.CurrentCamera
+	if not gun or not camera or not wanted and ScopeView.getShare() <= 0 then
+		return
+	end
+	local dx, dy = aimPixels()
+	local most = camera.ViewportSize.Y * SCOPE_LIMIT
+	ScopeView.step(dt, wanted, math.clamp(dx, -most, most), math.clamp(dy, -most, most), colorNow(), camera)
 end
 
 local function update(dt: number)
+	stepScope(dt)
+
 	--[[ Written whenever the screen disagrees, not only when the answer changes.
 	     Anything else that touches Enabled is corrected on the next frame: a
 	     cutscene used to switch every screen it had hidden back on as it ended,
@@ -387,7 +452,7 @@ local function update(dt: number)
 		spread(live, state.gap)
 	end
 
-	local wanted = if os.clock() < state.flashUntil then state.flashColor else style.color
+	local wanted = colorNow()
 	if wanted ~= state.color then
 		state.color = wanted
 		paint(live, wanted)
@@ -489,6 +554,12 @@ end
 
 function CrosshairController:isVisible(): boolean
 	return state.shown
+end
+
+--[[ How far the eye is at the scope of the gun in hand, from 0 to 1. The gun itself is out of the picture
+     then: see ViewmodelController. ]]
+function CrosshairController:getScope(): number
+	return ScopeView.getShare()
 end
 
 --[[ The gap currently drawn, in pixels. ViewmodelController and any future

@@ -772,6 +772,64 @@ UITheme.Crosshair = table.freeze({
 	SamplePale = Color3.fromRGB(198, 190, 174),
 })
 
+-- ── The scope ───────────────────────────────────────────────────────────────
+--[[ What an eye at a scope sees (UI/ScopeView). Every share is one of the round picture's width, so it is
+     the same scope on a phone and on a large screen. ]]
+UITheme.Scope = table.freeze({
+	-- How much of the screen's height the picture takes, and of its width at the most.
+	Height = 0.94,
+	Width = 0.98,
+
+	-- Seconds in which the eye comes to the glass and leaves it. The black closes in from this many
+	-- times the picture's width, and from this share of the way on the cross is there.
+	Comes = 0.12,
+	Leaves = 0.08,
+	Open = 1.7,
+	MarksFrom = 0.35,
+
+	Black = Color3.fromRGB(2, 2, 3),
+	-- The corners between the circle and the square round it: less than this would let one through. In so
+	-- many rings.
+	Corner = 0.215,
+	Rings = 3,
+	-- How much larger than the square what is black round it is.
+	Outside = 6,
+
+	-- The cross: thin lines, a pixel for every so many of the picture, and thick posts from three sides.
+	Line = Color3.fromRGB(7, 7, 8),
+	LineClear = 0.08,
+	ThinEvery = 500,
+	PostFrom = 0.24,
+	PostWide = 0.0085,
+	-- One mil dot after the other between the middle and a post.
+	Dots = 4,
+	DotWide = 0.0075,
+
+	-- What is lit in the middle of it, in the player's crosshair color.
+	LitClear = 0.05,
+	TickLong = 0.014,
+	TickGap = 0.005,
+
+	-- The glass is darker toward its rim, in so many steps, and the rim catches a little light.
+	Shades = 12,
+	ShadeWide = 0.06,
+	ShadeClear = 0.905,
+	Rim = Color3.fromRGB(58, 58, 64),
+	RimWide = 0.0035,
+	RimClear = 0.45,
+
+	--[[ The shadow of an eye that is off to one side: so many rings behind the black, how clear each is and
+	     how far its edge is soft; how far they come in at the most, how fast the view turns then
+	     (radians a second), and how quickly they follow, in seconds. ]]
+	Moons = 8,
+	MoonClear = 0.8,
+	MoonSoft = 0.05,
+	MoonWide = 0.26,
+	MoonMost = 0.13,
+	MoonAt = 2.2,
+	MoonEase = 0.09,
+})
+
 -- ── Hitmarkers ──────────────────────────────────────────────────────────────
 -- Three distinct marks so a player can tell a body hit, a headshot and a kill
 -- apart from peripheral vision alone, without reading a number.
@@ -2512,6 +2570,10 @@ UITheme.Wheel = table.freeze({
 })
 
 UITheme.DisplayOrder = table.freeze({
+	--[[ The picture of a scope (UI/ScopeView): under everything, because it stands for the view itself.
+	     The dread, the blood on the glass and the whole HUD are as they are without it. Under 0, which
+	     is where Roblox has the stick under a player's thumb. ]]
+	Scope = -1,
 	--[[ The dread EDGES, under everything including the health vignette. They are
 	     the world closing in rather than part of the interface, so they darken the
 	     3D view and nothing the player has to read. The main menu does not need

@@ -71,6 +71,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
+local BoneSkin = require(Shared.Util.BoneSkin)
 local Enums = require(Shared.Enums)
 local InfectedConfig = require(Shared.Config.InfectedConfig)
 local RaycastUtil = require(Shared.Util.RaycastUtil)
@@ -223,7 +224,7 @@ end
 
 --[[ What a fresh one looks like, on that ground, and nothing more: it hurts and
      slows nobody until plant has it swept. ]]
-local function layColony(ground: Vector3, normal: Vector3): (BasePart, PuddleModel.Growth)
+local function layColony(ground: Vector3, normal: Vector3, black: boolean): (BasePart, PuddleModel.Growth)
 	local part = Instance.new("Part")
 	part.Name = "FL_Bacteria"
 	part.Shape = Enum.PartType.Cylinder
@@ -235,7 +236,7 @@ local function layColony(ground: Vector3, normal: Vector3): (BasePart, PuddleMod
 	part.CanCollide = false
 	part.CanQuery = false
 	part.CanTouch = false
-	return part, PuddleModel.growth(part)
+	return part, PuddleModel.growth(part, black)
 end
 
 --[[ And what one looks like at `radius`: the disc, and all that has come up in it. ]]
@@ -276,7 +277,8 @@ local function plant(origin: Vector3, source: Model)
 		end
 	end
 
-	local part, growth = layColony(ground, normal)
+	-- What grows out of him is what he is made of.
+	local part, growth = layColony(ground, normal, BoneSkin.isWhole(source))
 	part.Parent = Workspace
 
 	--[[ Debris as well as the sweep. If this module ever stops ticking — the
@@ -681,9 +683,10 @@ end
 
 --[[ One as it stands at the end of its life, hurting and slowing nobody: for
      Round/ModelLineup, which lays one to be looked at. Taken through every sweep
-     a live one is, because what has come up in it by then depends on them. ]]
-function BacteriaMonster.grownColony(ground: Vector3, normal: Vector3): BasePart
-	local part, growth = layColony(ground, normal)
+     a live one is, because what has come up in it by then depends on them. `black` when it is
+     the owner's own model that would leave it. ]]
+function BacteriaMonster.grownColony(ground: Vector3, normal: Vector3, black: boolean): BasePart
+	local part, growth = layColony(ground, normal, black)
 	local born = { bornAt = 0 }
 	for sweep = 1, math.floor(COLONY_SECONDS / COLONY_TICK) do
 		spread(part, growth, radiusOf(born, sweep * COLONY_TICK))

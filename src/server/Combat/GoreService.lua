@@ -104,6 +104,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 
 local AudioConfig = require(Shared.Config.AudioConfig)
 local Attributes = require(Shared.Net.Attributes)
+local BoneSkin = require(Shared.Util.BoneSkin)
 local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
 local GoreConfig = require(Shared.Config.GoreConfig)
@@ -624,19 +625,18 @@ function GoreService:start()
 
 	--[[ Roblox's own Explosion, which a Classic rocket is, breaks the joints of the living and
 	     the dead alike. It does that on the step after it is put there, so they are looked at
-	     once that has been, and once more for whoever was thrown through it. ]]
-	if GoreConfig.staysWhole() then
-		self._trove:add(Workspace.ChildAdded:Connect(function(child: Instance)
-			if child:IsA("Explosion") then
-				local at, reach = child.Position, child.BlastRadius * 1.5 + 8
-				for _, after in { 0, 0.1 } do
-					task.delay(after, function()
-						self:_mendRound(at, reach)
-					end)
-				end
+	     once that has been, and once more for whoever was thrown through it. Only a body that
+	     stays whole has been written down (`remember`), and no other is mended. ]]
+	self._trove:add(Workspace.ChildAdded:Connect(function(child: Instance)
+		if child:IsA("Explosion") then
+			local at, reach = child.Position, child.BlastRadius * 1.5 + 8
+			for _, after in { 0, 0.1 } do
+				task.delay(after, function()
+					self:_mendRound(at, reach)
+				end)
 			end
-		end))
-	end
+		end
+	end))
 
 	-- The floor they lie on goes with the map, and they would hang where it was.
 	local maps = Registry.find("MapService")
@@ -812,7 +812,7 @@ function GoreService:evaluate(model: Model, ctx, overkill: number, maxHealth: nu
 		return (if SCORING.FireNeverGibs then LEVEL.Incinerate else LEVEL.Gib), nil
 	end
 
-	if self:_staysWhole() then
+	if self:_staysWhole(model) then
 		return LEVEL.None, nil
 	end
 
@@ -967,9 +967,12 @@ end
 	Everybody, because it is one body and they all look at it. Somebody with GORE at
 	OFF among people who want it still sees pieces, clean ones; that setting takes
 	their own screen's blood away and not other people's.
+
+	And whether `model` does, whatever anybody wants: one that is a single mesh round its
+	bones (Shared/Util/BoneSkin) has nothing that could come off.
 ]]
-function GoreService:_staysWhole(): boolean
-	if GoreConfig.staysWhole() then
+function GoreService:_staysWhole(model: Model): boolean
+	if GoreConfig.staysWhole() or BoneSkin.isWhole(model) then
 		return true
 	end
 	local now = os.clock()
@@ -1129,7 +1132,7 @@ function GoreService:processKill(model: Model, ctx, result, stray: boolean?)
 				and (if level == LEVEL.Gib
 					then archetype.gibbable ~= false
 					else archetype.dismemberable == true)
-		if not may or self:_staysWhole() then
+		if not may or self:_staysWhole(model) then
 			level = LEVEL.None
 			severed = nil
 		end
@@ -1543,7 +1546,7 @@ function GoreService:ragdoll(
 
 	--[[ Here a limb is let go, whoever asks and why, so here it is refused. What a blast of
 	     Roblox's own has broken is put together first: it is read as it is found. ]]
-	local whole = GoreConfig.staysWhole()
+	local whole = GoreConfig.staysWhole() or BoneSkin.isWhole(model)
 	if whole then
 		BodyPieces.mend(model)
 	end
@@ -1928,7 +1931,7 @@ end
 
 -- Whoever makes a body says so, for the day a blast takes its joints (BodyPieces.remember).
 function GoreService:remember(model: Model)
-	if GoreConfig.staysWhole() then
+	if GoreConfig.staysWhole() or BoneSkin.isWhole(model) then
 		BodyPieces.remember(model)
 	end
 end
@@ -2024,7 +2027,7 @@ function GoreService:_melee(
 	end
 
 	local gone: { BasePart }? = nil
-	if plan.kind == "Burst" and pieces.bones.Head and not self:_staysWhole() then
+	if plan.kind == "Burst" and pieces.bones.Head and not self:_staysWhole(model) then
 		BodyPieces.mark(pieces, "Head")
 		gone = BodyPieces.partsOf(pieces, { [pieces.bones.Head] = true })
 	end
@@ -2169,7 +2172,7 @@ function GoreService:gib(model: Model, direction: Vector3, cause: string, ctx: a
 		body = newBody(model)
 		self._bodies[model] = body
 	end
-	if self:_staysWhole() then
+	if self:_staysWhole(model) then
 		-- Whoever asks: `processKill` never does.
 		return self:ragdoll(model, unitOr(direction, Vector3.zero) * TEAR.Other.Out[1], ctx and ctx.region)
 	end

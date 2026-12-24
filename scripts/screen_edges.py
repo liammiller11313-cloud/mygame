@@ -22,6 +22,9 @@ every one before it did. src/client/UI/SafeArea.lua is what they ask.
                    SafeArea.cover, SafeArea.inner, or Widgets.panel and
                    Widgets.scrim, which cover their own
        WORDS       nothing on it fills the picture, so all of it stays safe
+       FAR         its paint is placed from the world, so its corner has to stay
+                   where those numbers count from, and stands far past every edge
+                   by itself: it switches the clipping off, and nothing else
 
    It fails on a screen that is not listed, an entry nothing builds any more, a
    class the code does not live up to, IgnoreGuiInset missing or set after the
@@ -74,7 +77,7 @@ WIDGETS = "UI/Widgets.lua"
 problems = []
 
 # ── 1. the list ─────────────────────────────────────────────────────────────
-DECORATION, BACKDROP, WORDS = "decoration", "backdrop", "words"
+DECORATION, BACKDROP, WORDS, FAR = "decoration", "backdrop", "words", "far"
 
 SCREENS = {
     # Nothing here is read or pressed.
@@ -111,6 +114,8 @@ SCREENS = {
     "FL_Overlay": (BACKDROP, "the dark behind the card that says how the round ended"),
     "FL_Pause": (BACKDROP, "the scrim behind the pause stack"),
     "FL_Wave": (BACKDROP, "the slab behind a wave's poster"),
+    # Placed from the world, and larger than any screen.
+    "FL_Scope": (FAR, "what an eye at a scope sees: the black round it is six times as large as the picture"),
     # Words, marks and buttons, and nothing that fills the picture behind them.
     "FL_Abilities": (WORDS, "the two ability cards, and the line that asks where one should land"),
     "FL_Award": (WORDS, "the card that says what a round was worth"),
@@ -201,7 +206,7 @@ DRAWS = re.compile(r"""UDim2|SafeArea|["'](?:ScreenGui|Frame|CanvasGroup|\w+Fram
 FROM_THE_WORLD = re.compile(r"\b(WorldToViewportPoint|WorldToScreenPoint|AbsolutePosition)\b")
 
 # The properties of a piece this asks about.
-PROPERTIES = {"Parent", "Size", "Position", "AnchorPoint", "BackgroundTransparency", "Name", "IgnoreGuiInset",
+PROPERTIES = {"Parent", "Size", "Position", "AnchorPoint", "BackgroundTransparency", "Name", "IgnoreGuiInset", "ClipToDeviceSafeArea",
               "ScreenInsets"}
 # Two of the client's functions that are not read through: above() says what each hands back.
 KNOWN = {"ScaleLayer.new", "SafeArea.inner"}
@@ -815,6 +820,10 @@ def check_list(client, does):
         elif kind == BACKDROP and not done and name not in WAITING:
             problems.append(f"{where}: {name} is listed as a backdrop with words on it and nothing on it reaches the "
                             "glass: SafeArea.cover, SafeArea.inner, Widgets.panel or Widgets.scrim")
+        elif kind == FAR and (done or [each.text for each in client.written((piece,), "ClipToDeviceSafeArea")]
+                              != ["false"]):
+            problems.append(f"{where}: {name} is listed as reaching past every edge by itself: it sets "
+                            "ClipToDeviceSafeArea = false, once, and leaves the rest of SafeArea alone")
         elif kind == WORDS and done:
             problems.append(f"{where}: {name} is listed as words only and takes something to the glass "
                             f"({', '.join(sorted(done))}): list it as what it is now")

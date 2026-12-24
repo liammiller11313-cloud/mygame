@@ -35,6 +35,7 @@
 ]]
 
 local Attributes = require(script.Parent.Parent.Net.Attributes)
+local BoneSkin = require(script.Parent.BoneSkin)
 local PoseRig = require(script.Parent.PoseRig)
 
 local InfectedPose = {}
@@ -530,6 +531,7 @@ function InfectedPose.compile(name: string, raw: any, shared: any): any
 			neck = raw.turning and raw.turning.neck or 0,
 			lean = raw.turning and raw.turning.lean or 0,
 			steps = raw.turning and raw.turning.steps or 0.35,
+			hands = raw.turning ~= nil and raw.turning.hands == true,
 			most = raw.turning and raw.turning.most or 25,
 		},
 		lag = { trunk = raw.lag and raw.lag.trunk or 0.35, most = raw.lag and raw.lag.most or 8 },
@@ -612,6 +614,11 @@ local function frameOf(bone: Vector3, hinge: Vector3): CFrame
 	return CFrame.fromMatrix(Vector3.zero, along, across, along:Cross(across))
 end
 
+--[[ A knee this far beside the line from hip to sole, as a share of it, is where the bones of a body that is
+     one skin have it: it goes on pointing that way, and this much of the way forward. On any other body
+     that is only how somebody set its joints, and its knees fold forward as they always have. ]]
+local KNEE_OUT, KNEE_AHEAD = 0.1, 0.55
+
 type Bone = { long: number, back: CFrame }
 local function bone(along: Vector3): Bone
 	return { long = max(along.Magnitude, 0.01), back = frameOf(along, Vector3.xAxis):Inverse() }
@@ -619,7 +626,7 @@ end
 
 --[[ The rig's rest, in the axes of its root, taken once. Nothing is read from the joints
      after this: on a screen the flinch turns their C0, and that must stay on top. ]]
-local function restOf(rig: any): any
+local function restOf(rig: any, skinned: boolean): any
 	local r6 = rig.kind == "R6"
 	local rest: { [string]: CFrame } = { [rig.root.Name] = IDENTITY }
 	local pivot: { [string]: Vector3 } = {}
@@ -681,6 +688,10 @@ local function restOf(rig: any): any
 		local sole = Vector3.new(rest[last].X, floor, rest[last].Z)
 		local ankle = if foot then pivot[foot] else sole
 		local knee = pivot[list[2]]
+		-- Which way the knee points: forward, or where this body has it, when that is far out of the line.
+		local down = (sole - top).Unit
+		local out = if skinned then (knee - top) - down * (knee - top):Dot(down) else Vector3.zero
+		local spread = out.Magnitude > KNEE_OUT * (sole - top).Magnitude
 		legs[side] = {
 			top = top - hip,
 			whole = bone(sole - top),
@@ -689,6 +700,7 @@ local function restOf(rig: any): any
 			sole = sole,
 			ankle = ankle - sole,
 			long = if foot or r6 then boxLong(part[last], rest[last]) else 0,
+			pole = if spread then out.Unit + Vector3.new(0, 0, -KNEE_AHEAD) else nil,
 		}
 		local shoulder = pivot[list[4]]
 		if r6 then
@@ -781,7 +793,7 @@ function InfectedPose.bind(model: Model, kind: any, seed: number): (any?, string
 		model = model,
 		kind = kind,
 		set = kind[rig.kind],
-		rest = restOf(rig),
+		rest = restOf(rig, BoneSkin.isWhole(model)),
 		seed = seed % 100003,
 		whole = seed,
 		drift = random:NextNumber(0, 60), -- so that two of a kind do not breathe together
@@ -1102,6 +1114,17 @@ function InfectedPose.step(
 				base[first + 1] += lift * 0.6 * body.footing * (1 - shown)
 				base[TURN[side]] += pitch * 0.4 * body.footing * (1 - shown)
 			end
+			-- Whoever leans on a hand moves it the same way, half a step after the foot.
+			if kind.turning.hands and stance[REACH[side]] > 0.5 then
+				local hand = HAND[side]
+				if home > 0 then
+					base[hand + 1] += home * min(abs(base[hand + 2] - stance[hand + 2]), 1.5)
+				end
+				if body.footing > 0.01 and shown < 1 then
+					local _, up = footAt(walk.feet[side], (phase + 0.5) % 1, 0)
+					base[hand + 1] += up * unit * 0.6 * body.footing * (1 - shown)
+				end
+			end
 		end
 	else
 		table.move(stance, 1, COUNT, 1, base)
@@ -1364,7 +1387,7 @@ function InfectedPose.solve(body: any): { CFrame }
 				sink = max(sink, low - (top.Y + down * leg.whole.long - corner))
 			else
 				local out = if side == "R" then 0.22 else -0.22
-				local pole = angles(0, row[turn + 1], 0) * Vector3.new(out, 0, -1)
+				local pole = angles(0, row[turn + 1], 0) * (leg.pole or Vector3.new(out, 0, -1))
 				thigh, shin = reach(leg.thigh, leg.shin, stand + flat * leg.ankle - top, pole, 1)
 				sole = flat
 			end

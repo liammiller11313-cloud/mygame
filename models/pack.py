@@ -91,10 +91,13 @@ def game(p):
     return [p[0], p[2], -p[1]]
 
 
+GLOWS = ('green', 'amber', 'red', 'yellow', 'white', 'violet', 'blue')  # Assets/ImportedModels has them too
+
+
 def glow(light):
-    """What a vial glows in, by its name: green, amber or red. The artist may have written a color down instead. Without one it is amber, as the kit draws it."""
+    """What a light glows in, by its name. The artist may have written a color down instead: that is green, amber or red. Without one it is amber, as the kit draws it."""
     c = light.get('color') or 'amber'
-    if isinstance(c, str): return next((n for n in ('green', 'amber', 'red') if c.startswith(n)), 'amber')
+    if isinstance(c, str): return next((n for n in GLOWS if c.startswith(n)), 'amber')
     r, g, b = c[:3]
     return 'red' if g < 0.35 * r else 'amber' if r > 1.2 * g and b < 0.6 * r else 'green'
 
@@ -134,6 +137,10 @@ def recipe(gun, d):
         for l in d[kind]:
             on = l.get('on') or l.get('piece')
             on = f', "{rides.get(on, on)}"' if on in MOVING or on in rides else ''
+            if l.get('shape') == 'plate':
+                # flat: how thick it is as well, and which way its wide side looks
+                assert len(l['size']) == 3 and l.get('faces'), f'{gun}: a plate has a size of three numbers, and a side it faces'
+                on = f'{on or ", nil"}, {l["size"][2]:g}, {V(game(l["faces"]))}'
             out.append(f'\t\t\t{{ {V(game(l["at"]))}, {V(game(l["along"]))}, {l["size"][0]:g}, {l["size"][1]:g}, "{glow(l)}"{on} }},')
         out.append('\t\t},')
     space = {n: p['box'][1][0] * p['box'][1][1] * p['box'][1][2] for n, p in d['pieces'].items()}

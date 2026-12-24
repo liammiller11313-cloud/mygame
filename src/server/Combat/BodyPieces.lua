@@ -18,10 +18,12 @@
 	they lie there and what they bleed is GoreService's.
 ]]
 
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local BoneSkin = require(Shared.Util.BoneSkin)
 local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
 local RigUtil = require(Shared.Util.RigUtil)
@@ -169,10 +171,15 @@ local SETTINGS = {
 }
 local remembered: { [Model]: { Held } } = setmetatable({}, { __mode = "k" }) :: any
 
+--[[ A hat that a blast has taken is gone. The mesh of a body that is one skin (Shared/Util/BoneSkin) is
+     worn as well, and it is all that anybody sees of him: that one is put back. ]]
 local function ownParts(model: Model): { BasePart }
 	local parts: { BasePart } = {}
 	for _, descendant in model:GetDescendants() do
-		if descendant:IsA("BasePart") and not isWorn(descendant) then
+		if
+			descendant:IsA("BasePart")
+			and (not isWorn(descendant) or CollectionService:HasTag(descendant, BoneSkin.Tag))
+		then
 			table.insert(parts, descendant)
 		end
 	end

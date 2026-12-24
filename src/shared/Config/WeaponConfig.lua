@@ -280,6 +280,9 @@ export type ProjectileProfile = {
 		loosely, so spacing and case do not matter.
 	]]
 	model: string?,
+	--[[ What flies is Wally, small (Assets/TinyWally). He leads with his head and rolls about the way he
+	     goes, `spin` radians a second, where any other round tumbles. ]]
+	wally: boolean?,
 }
 
 export type WeaponDefinition = {
@@ -346,6 +349,10 @@ export type WeaponDefinition = {
 	walkSpeedScale: number,
 	aimWalkSpeedScale: number,
 	aimFov: number,
+	--[[ The gun has a scope on it, and this is the cross in it. Aimed, the player sees through it
+	     (UI/ScopeView) and not over the gun. Only for one whose model shows a scope: with irons and a
+	     small aimFov, as the MK11, one still looks along the gun. ]]
+	scope: string?,
 
 	shakeMagnitude: number,
 	shakeRoughness: number,
@@ -1199,15 +1206,15 @@ WeaponConfig.Definitions = {
 			     anything ever reaches it. It is there so a shot at the sky is not a
 			     live object forever. ]]
 			lifetime = 6,
-			size = Vector3.new(1.1, 1.1, 2.6),
+			size = Vector3.new(1.4, 1.4, 1.9),
 			--[[ Walrus brown, and deliberately not the RPG's warhead green: the
 			     two are the same silhouette at distance and the colour is the only
 			     thing that says which one is coming at you. ]]
 			color = Color3.fromRGB(122, 86, 62),
-			--[[ The author's own model, by its name in Assets.Weapons. Without
-			     this the round wore nothing and flew as the bare part above,
-			     which is what was reported as a yellow brick. ]]
-			model = "Walrus Ammo",
+			--[[ Its owner's words: "make sure it shoots out tiny wally's as its rockets." It
+			     named a model "Walrus Ammo" before, and the place has none by that name
+			     among its weapons, so the bare part above flew instead: a brown brick. ]]
+			wally = true,
 			-- Flat. A rocket that arced would be a grenade launcher.
 			gravity = false,
 			spin = 9,
@@ -2807,6 +2814,7 @@ WeaponConfig.Definitions = {
 		walkSpeedScale = 0.92,
 		aimWalkSpeedScale = 0.55,
 		aimFov = 36,
+		scope = "MilDot",
 
 		shakeMagnitude = 1.8,
 		shakeRoughness = 12,

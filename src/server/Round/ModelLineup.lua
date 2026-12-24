@@ -49,6 +49,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AmmoConfig = require(Shared.Config.AmmoConfig)
 local Attributes = require(Shared.Net.Attributes)
+local BoneSkin = require(Shared.Util.BoneSkin)
 local CampaignConfig = require(Shared.Config.CampaignConfig)
 local EnchantConfig = require(Shared.Config.EnchantConfig)
 local Enums = require(Shared.Enums)
@@ -254,7 +255,13 @@ function build.acid(at: CFrame): (Instance?, boolean?)
 end
 
 function build.colony(at: CFrame): (Instance?, boolean?)
-	return require(Server.Infected.Specials.BacteriaMonster).grownColony(at.Position, Vector3.yAxis), false
+	local him = service("PlaceholderFactory"):buildInfectedRig("BacteriaMonster")
+	local black = him ~= nil and BoneSkin.isWhole(him)
+	if him then
+		him:Destroy()
+	end
+	return require(Server.Infected.Specials.BacteriaMonster).grownColony(at.Position, Vector3.yAxis, black),
+		false
 end
 
 function build.waste(at: CFrame): (Instance?, boolean?)

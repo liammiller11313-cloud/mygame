@@ -174,9 +174,19 @@ local GROWTH: Looks = {
 }
 
 -- What is drawn, on the disc and as beams: the veins, the wet they lie in, the stems.
-local VEIN = rgb(150, 196, 66)
-local WET = rgb(76, 92, 34)
-local STEM = rgb(88, 96, 56)
+type Lines = { vein: Color3, wet: Color3, stem: Color3 }
+local GROWTH_LINES: Lines = { vein = rgb(150, 196, 66), wet = rgb(76, 92, 34), stem = rgb(88, 96, 56) }
+
+--[[ And of the black he is made of, when he is the owner's own model: a body of wire that rots where it
+     stands. It is shaped the same and what is alive in it is as bright. ]]
+local BLACK: Looks = {
+	film = { color = rgb(12, 13, 11), material = M.SmoothPlastic, clear = 0.3 },
+	flesh = { color = rgb(34, 33, 35), material = M.SmoothPlastic, shine = 0.14 },
+	under = { color = rgb(22, 22, 24), material = M.SmoothPlastic, shine = 0.14 },
+	skin = { color = rgb(86, 94, 58), material = M.SmoothPlastic, shine = 0.16, clear = 0.45 },
+	lit = { color = rgb(140, 180, 56), material = M.Neon },
+}
+local BLACK_LINES: Lines = { vein = rgb(150, 196, 66), wet = rgb(30, 36, 16), stem = rgb(30, 30, 32) }
 
 -- The radius the disc ends at, which is the size the rows below are drawn for.
 local GROWN = 13
@@ -511,6 +521,8 @@ end
 
 export type Growth = {
 	disc: BasePart,
+	looks: Looks,
+	lines: Lines,
 	spin: number,
 	side: number,
 	-- The radius it took root at, and its feelers' buds.
@@ -572,14 +584,14 @@ end
 
 --[[ A run of them through these points of `on`, bending smoothly at each and
      getting thinner all the way. ]]
-local function run(on: BasePart, points: { Vector3 }, wide: number, thin: number)
+local function run(on: BasePart, points: { Vector3 }, wide: number, thin: number, color: Color3)
 	local from: Attachment? = nil
 	for index, at in points do
 		local to = pin(on, facing(at, (points[index + 1] or at) - (points[index - 1] or at)))
 		if from then
 			local less = (wide - thin) / (#points - 1)
 			local here = wide - less * (index - 2)
-			strand(from, to, (at - points[index - 1]).Magnitude, here, here - less, VEIN)
+			strand(from, to, (at - points[index - 1]).Magnitude, here, here - less, color)
 		end
 		from = to
 	end
@@ -592,7 +604,7 @@ local function drawGrowth(growth: Growth)
 	-- They reach the rim here and there and stop short of it in between.
 	for patch = 0, 8 do
 		local size = random:NextNumber(0.3, 0.5)
-		sheet.dot(patch * 40 + random:NextNumber(-9, 9), 0.99 - size, size, WET, 0.58)
+		sheet.dot(patch * 40 + random:NextNumber(-9, 9), 0.99 - 0.99 - size, size, growth.lines.wet, 0.58)
 	end
 	for _, feeler in FEELERS do
 		local from, drift = sheet.at(feeler[1], 0.2), 0
@@ -601,12 +613,12 @@ local function drawGrowth(growth: Growth)
 			drift = if step == 6 then 0 else math.clamp(drift + random:NextNumber(-8, 8), -9, 9)
 			local bend = feeler[1] + drift
 			local to = sheet.at(bend, out)
-			sheet.line(from, to, 10 - step, VEIN, 0.05)
+			sheet.line(from, to, 10 - step, growth.lines.vein, 0.05)
 			if step == 2 or step == 4 then
 				local slant = random:NextNumber(11, 17) * (if step == 2 then 1 else -1)
 				local fork = sheet.at(bend + slant, out + 0.14)
-				sheet.line(to, fork, 4, VEIN, 0.15)
-				sheet.line(fork, sheet.at(bend + slant * 1.2, out + 0.29), 3, VEIN, 0.25)
+				sheet.line(to, fork, 4, growth.lines.vein, 0.15)
+				sheet.line(fork, sheet.at(bend + slant * 1.2, out + 0.29), 3, growth.lines.vein, 0.25)
 			end
 			from = to
 		end
@@ -630,15 +642,19 @@ local function cross(growth: Growth, lump: BasePart, degrees: number)
 			* Vector3.xAxis
 		table.insert(points, frame * (way * half))
 	end
-	run(growth.disc, points, VEIN_WIDE, VEIN_THIN)
+	run(growth.disc, points, VEIN_WIDE, VEIN_THIN, growth.lines.vein)
 end
 
 --[[ The Bacteria Monster's growth, at the size its disc has now. `grow` is what
-     keeps it in step afterwards. ]]
-function PuddleModel.growth(disc: BasePart): Growth
+     keeps it in step afterwards. `black` when his own body is. ]]
+function PuddleModel.growth(disc: BasePart, black: boolean?): Growth
 	local spin, side = anySpin()
+	local looks = if black then BLACK else GROWTH
+	local lines = if black then BLACK_LINES else GROWTH_LINES
 	local growth: Growth = {
 		disc = disc,
+		looks = looks,
+		lines = lines,
 		spin = spin,
 		side = side,
 		seed = disc.Size.Y * 0.5,
@@ -649,20 +665,20 @@ function PuddleModel.growth(disc: BasePart): Growth
 		turn = 0,
 	}
 	guarded("growth", function()
-		wear(disc, GROWTH.film)
+		wear(disc, looks.film)
 		disc.CastShadow = false
 		drawGrowth(growth)
 		for index, row in FEELERS do
 			--[[ A feeler is one stiff thing that rides on its bud, from inside the rim
 			     to the bud's own middle: moving the bud out moves all of it. The
 			     bud's Y points outward, so back along it is towards the colony. ]]
-			local bud = lay(disc, { "Bud", "ball", 0.3, 0, 0, 1, 0, 0, "lit" }, GROWTH, spin, side)
+			local bud = lay(disc, { "Bud", "ball", 0.3, 0, 0, 1, 0, 0, "lit" }, looks, spin, side)
 			local lead, sway = row[2], if index % 2 == 0 then 1 else -1
 			local root = Vector3.new(0.12, -1.2 * lead, 0)
 			local bend = Vector3.new(0.12, -0.5 * lead, 0.42 * sway)
-			run(bud, { root, bend, Vector3.new(0.12, 0, 0) }, 0.12 + 0.06 * lead, 0.13)
+			run(bud, { root, bend, Vector3.new(0.12, 0, 0) }, 0.12 + 0.06 * lead, 0.13, lines.vein)
 			if lead > 2.2 then
-				run(bud, { root, Vector3.new(0.12, -0.35 * lead, -0.6 * sway) }, 0.2, 0.05)
+				run(bud, { root, Vector3.new(0.12, -0.35 * lead, -0.6 * sway) }, 0.2, 0.05, lines.vein)
 			end
 			growth.buds[index] = bud
 		end
@@ -697,7 +713,7 @@ local function swell(growth: Growth, index: number, share: number)
 	if lump then
 		place(lump, growth.disc, row, growth.spin, growth.side, share)
 	else
-		lump = lay(growth.disc, row, GROWTH, growth.spin, growth.side, share)
+		lump = lay(growth.disc, row, growth.looks, growth.spin, growth.side, share)
 		growth.lumps[index] = lump
 	end
 	for _, degrees in if share == 1 then VEINED[index] or {} else {} do
@@ -720,19 +736,19 @@ local function rise(growth: Growth, index: number, share: number)
 	local stalk = growth.stalks[index]
 	if not stalk then
 		stalk = {
-			cap = lay(disc, { "Cap", "ball", row.cap, 0, 0, 0, 0, 0, "lit" }, GROWTH, 0, 1),
+			cap = lay(disc, { "Cap", "ball", row.cap, 0, 0, 0, 0, 0, "lit" }, growth.looks, 0, 1),
 			elbow = pin(disc, elbow),
 			foot = pin(disc, facing(foot, low)),
 		}
 		growth.stalks[index] = stalk
-		strand(stalk.foot, stalk.elbow, low.Magnitude, row.low[2], row.high[2], STEM)
+		strand(stalk.foot, stalk.elbow, low.Magnitude, row.low[2], row.high[2], growth.lines.stem)
 		strand(
 			stalk.elbow,
 			pin(stalk.cap, CFrame.identity),
 			high.Magnitude,
 			row.high[2],
 			row.high[2] * 0.8,
-			STEM
+			growth.lines.stem
 		)
 	end
 	stalk.foot.CFrame = facing(foot, low)

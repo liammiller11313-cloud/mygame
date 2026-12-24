@@ -8,7 +8,7 @@ uploaded, and Studio's **Import 3D** is what uploads one. The steps are in
 |---|---|
 | `Sawn-Off.glb` | the Sawn-Off: five meshes, one set of 1024 textures, all of it in this one file |
 | `Guns-1.glb` | the UMP-45 and the M1911A1, each with textures of its own |
-| `Guns-2.glb`, which comes next | the AKM, the AKS-74U, the M4A1, the HK416D, the Shotgun and the M9: the owner's guns, with better details |
+| `Guns-2.glb` | the AKM, the AKS-74U, the M4A1, the HK416D, the Shotgun and the M9: the owner's guns, with better details |
 | `textures/` | the same pictures one by one, for the day an import comes in without them |
 | `pack.py` | how guns out of Blender become such a file, and numbers for the game |
 | `source/` | what the guns are made of: Python for Blender. `python build.py` in a gun's folder makes its files, its textures and its pictures from nothing |
@@ -40,7 +40,10 @@ Beside each gun's `.glb`, in Blender's axes (muzzle +Y, top +Z) and in studs:
 ```
 
 `lights` are in the order in which they go dark; one without a color is amber. `always` is a
-list like it, for the ones that never do, such as the bead of a front sight.
+list like it, for the ones that never do, such as the bead of a front sight. The colors are
+`green`, `amber`, `red`, `yellow`, `white`, `violet` and `blue`. A light is a small rod or a bead;
+a flat one says so, with how thick it is and which way its wide side looks: `"shape": "plate",
+"size": [0.3, 0.06, 0.01], "along": [0, 1, 0], "faces": [1, 0, 0]`.
 
 What else a piece can say:
 

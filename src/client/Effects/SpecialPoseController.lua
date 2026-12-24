@@ -274,7 +274,7 @@ local function track(model: Instance)
 	if not model:IsA("Model") or bodies[model] or model:GetAttribute(IA.IsDead) == true then
 		return
 	end
-	local kind = InfectedPoses.get(model:GetAttribute(IA.Kind))
+	local kind = InfectedPoses.get(model:GetAttribute(IA.Poses) or model:GetAttribute(IA.Kind))
 	if not kind or isOff(model:GetAttribute(IA.Kind)) then
 		return
 	end

@@ -37,9 +37,10 @@
 	                       unless it `walks`. `shakes`: not with Reduce Motion
 	  look = { every, turn, nod, trunk }   looks about: seconds, degrees, degrees, and the
 	                       share of the turn the chest takes
-	  turning = { waist, neck, lean, most, steps }   for each degree a second it turns, the
+	  turning = { waist, neck, lean, most, steps, hands }   for each degree a second it turns, the
 	                       degrees its chest and head go ahead and it leans in; steps for each
-	                       radian on the spot
+	                       radian on the spot; `hands`: a hand it stands on is lifted and put
+	                       down as the feet are, turning on the spot and coming to a stop
 	  lag = { trunk, most }   degrees the trunk hangs behind, for each stud a second gained
 	  walk, run, gaits = { charge = ... }
 	  acts = { windup = ..., ... }
