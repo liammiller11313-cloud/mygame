@@ -1,56 +1,199 @@
 --!nonstrict
 --[[
-	GunPhotos — every gun of the place side by side, big enough for a picture.
+	GunPhotos — the guns of the place side by side in plain, even light, for pictures that show
+	their real shapes and colors.
 
-	Press Play, set the COMMAND BAR to Server (Test tab, "Current: Server"), paste this and
-	press Enter. High over the map stands a gray wall with a copy of every model in
-	Assets.Weapons in front of it, seen from the side, all of them 6 studs long, each with its
-	name under it. They stand in groups of eight, one picture a group. The Output says how
-	many groups there are and where to put the camera.
+	Do NOT press Play. Paste this into the COMMAND BAR and press Enter: six guns stand high over
+	the map in front of a gray wall, and the camera is there already. Take a picture. Press the
+	up arrow in the command bar and Enter again (or paste it again) for the next six. After the
+	last ones one more time takes all of it away and puts the light back as it was; the Output says
+	so. Do that before you save the place.
 
-	It only copies. The models in the folder are not touched, the copies carry no scripts, and
-	pressing Stop takes all of it away. IconSheet shows the same guns as small as the hotbar
-	draws them.
+	Nothing glows and nothing is dark: while it is up, the bloom, the color effects and the haze of
+	the place are off, and the wall is one flat gray that no light can brighten.
 
-	── WHY ─────────────────────────────────────────────────────────────────────
-	The guns made for this game in Blender are the guns of that folder, one for one, and
-	whoever models them has never seen the folder: it is only in the place.
+	It only copies. The models in the folder are not touched, and the copies carry no scripts.
+	The guns that are done, and the ones that stay as they are, are left out: write a name into
+	ONLY to see that one instead.
 ]]
-local A_ROW = 4 -- guns beside each other
-local ROWS = 2
-local LONG = 6 -- studs, whatever the gun has
-local APART = Vector3.new(7, 6, 34) -- to the next gun, to the next row, to the next group
-local HIGH = 800
+local ONLY = ""
+local LEAVE_OUT = {
+	"AKM, AKS-74U, M4A1, HK416D, Shotgun, M9, UMP-45, UMP45, M1911A1, M1911, Sawn-Off, SawnOff, Scene, Guns-1, Guns-2",
+	"ClassicPaintballGun, ClassicRocketLauncher, ClassicSlingshot, ClassicSword, NostalgicPump, Machete",
+}
+
+local NAME = "GunPhotos"
+local A_ROW, ROWS = 3, 2 -- guns beside each other, and rows of them
+local LONG, HIGH = 6, 800 -- studs: how long each is made, and how high over the map
+local ACROSS, DOWN, NEXT = 7, 5, 60 -- to the next gun, the next row, the next picture
+local GRAY = Color3.fromRGB(122, 126, 131)
+
+local Lighting = game:GetService("Lighting")
+local camera = workspace.CurrentCamera
+if game:GetService("RunService"):IsRunning() then
+	warn("[GunPhotos] press Stop first, then paste this again.")
+	return
+end
+
+local function plain(name: string): string
+	return (string.gsub(string.lower(name), "[^%w]", ""))
+end
+
+-- The camera before picture number `at`, so far off that all of it is in the window.
+local function look(at: number, of: number)
+	local up = math.tan(math.rad(camera.FieldOfView / 2))
+	local wide = up * camera.ViewportSize.X / math.max(camera.ViewportSize.Y, 1)
+	local far = math.max((A_ROW * ACROSS / 2 + 0.3) / wide, (ROWS * DOWN / 2 + 0.6) / up)
+	local middle =
+		Vector3.new((A_ROW - 1) * ACROSS / 2 + (at - 1) * NEXT, HIGH - (ROWS - 1) * DOWN / 2 - 0.3, 0)
+	camera.CameraType = Enum.CameraType.Fixed
+	camera.CFrame = CFrame.lookAt(middle + Vector3.new(0, 0, far), middle)
+	camera.Focus = CFrame.new(middle)
+	print(
+		string.format(
+			"[GunPhotos] picture %d of %d. Take it, then press the up arrow in the command bar and Enter for %s.",
+			at,
+			of,
+			if at < of then "the next one" else "putting everything back"
+		)
+	)
+end
+
+-- What makes a picture glow, gray or hazy, in the place and on the camera.
+local function effects(): { Instance }
+	local list: { Instance } = {}
+	for _, home in { Lighting, camera } :: { Instance } do
+		for _, item in home:GetDescendants() do
+			if item:IsA("PostEffect") or item:IsA("Atmosphere") then
+				table.insert(list, item)
+			end
+		end
+	end
+	return list
+end
+local HAZE = { "Density", "Glare", "Haze" }
+
+-- What the first version of this left standing, if it was pasted without Play.
+for _, item in workspace:GetChildren() do
+	if item.Name == NAME and not item:GetAttribute("At") then
+		item:Destroy()
+	end
+end
+
+-- ── once more: the next picture, or all of it away ──────────────────────────
+
+local old = workspace:FindFirstChild(NAME)
+if old then
+	local at, of = old:GetAttribute("At") + 1, old:GetAttribute("Of")
+	if at <= of then
+		old:SetAttribute("At", at)
+		look(at, of)
+		return
+	end
+	local light: any = Lighting
+	for property, was in old:GetAttributes() do
+		if property ~= "At" and property ~= "Of" then
+			light[property] = was
+		end
+	end
+	for _, item in effects() :: { any } do
+		if item:IsA("PostEffect") and item:GetAttribute(NAME) then
+			item.Enabled = true
+		elseif item:IsA("Atmosphere") then
+			for _, property in HAZE do
+				item[property] = item:GetAttribute(NAME .. property) or item[property]
+				item:SetAttribute(NAME .. property, nil)
+			end
+		end
+		item:SetAttribute(NAME, nil)
+	end
+	old:Destroy()
+	print("[GunPhotos] done: the copies are gone and the light is as it was. You can save the place.")
+	return
+end
+
+-- ── which guns ──────────────────────────────────────────────────────────────
 
 local assets = game:GetService("ReplicatedStorage"):FindFirstChild("Assets")
 	or game:GetService("ServerStorage"):FindFirstChild("Assets")
 local weapons = assets and assets:FindFirstChild("Weapons")
 assert(weapons, "[GunPhotos] there is no Assets.Weapons in ReplicatedStorage or ServerStorage")
 
-local list = weapons:GetChildren()
+local out: { [string]: boolean } = {}
+for name in string.gmatch(table.concat(LEAVE_OUT, ","), "[^,]+") do
+	out[plain(name)] = true
+end
+local list = {}
+for _, gun in weapons:GetChildren() do
+	local called = plain(gun.Name)
+	local wanted = if ONLY ~= "" then called == plain(ONLY) else not out[called]
+	if wanted and (gun:IsA("BasePart") or gun:FindFirstChildWhichIsA("BasePart", true)) then
+		table.insert(list, gun)
+	end
+end
 table.sort(list, function(a, b)
 	return a.Name < b.Name
 end)
+assert(#list > 0, "[GunPhotos] there is no gun left to show")
+
+-- ── the light: from above and before them, and the same from every side ─────
+
+local all = Instance.new("Folder")
+all.Name = NAME
+local EVEN: { [string]: any } = {
+	Ambient = Color3.fromRGB(150, 150, 150),
+	OutdoorAmbient = Color3.fromRGB(150, 150, 150),
+	ColorShift_Top = Color3.new(),
+	ColorShift_Bottom = Color3.new(),
+	Brightness = 1.6,
+	ExposureCompensation = 0,
+	GlobalShadows = false,
+	FogEnd = 100000,
+	ClockTime = 12,
+	GeographicLatitude = 45,
+}
+local lighting: any = Lighting
+for property, value in EVEN do
+	all:SetAttribute(property, lighting[property])
+	lighting[property] = value
+end
+-- (Whichever way that is: the sun is to be on the camera's side.)
+if Lighting:GetSunDirection().Z < 0 then
+	Lighting.GeographicLatitude = -45
+end
+for _, item in effects() :: { any } do
+	if item:IsA("PostEffect") then
+		if item.Enabled then
+			item:SetAttribute(NAME, true)
+			item.Enabled = false
+		end
+	else
+		for _, property in HAZE do
+			item:SetAttribute(NAME .. property, item[property])
+			item[property] = 0
+		end
+	end
+end
+
+-- ── the guns ────────────────────────────────────────────────────────────────
 
 local function stand(size: Vector3, at: Vector3, clear: number): Part
 	local part = Instance.new("Part")
-	part.Name = "GunPhotos"
 	part.Anchored = true
 	part.CanCollide = false
+	part.CastShadow = false
 	part.Size = size
 	part.CFrame = CFrame.new(at)
 	part.Transparency = clear
-	part.Color = Color3.fromRGB(125, 130, 136)
-	part.Material = Enum.Material.SmoothPlastic
-	part.Parent = workspace
+	part.Color = GRAY
+	part.Parent = all
 	return part
 end
 
-local shown = 0
-for _, gun in list do
+for index, gun in list do
 	-- In a Model of its own, because one of them may be a single mesh, a folder or a Tool.
 	local model = Instance.new("Model")
-	model.Name = "GunPhotos"
+	model.Name = gun.Name
 	local copy = gun:Clone()
 	copy.Parent = model
 	for _, item in model:GetDescendants() do
@@ -58,10 +201,8 @@ for _, gun in list do
 			item:Destroy()
 		elseif item:IsA("BasePart") then
 			item.Anchored = true
+			item.CanCollide = false
 		end
-	end
-	if not model:FindFirstChildWhichIsA("BasePart", true) then
-		continue
 	end
 	-- However it was put away: the box around it goes by the part that gives the smallest one,
 	-- which is a part that lies along the gun. (Without a PrimaryPart it goes by the world.)
@@ -86,16 +227,15 @@ for _, gun in list do
 	table.sort(sides, function(a, b)
 		return a[1] > b[1]
 	end)
-	local group = shown // (A_ROW * ROWS)
-	local at =
-		Vector3.new(shown % A_ROW * APART.X + group * APART.Z, HIGH - shown // A_ROW % ROWS * APART.Y, 0)
+	local place, group = (index - 1) % (A_ROW * ROWS), (index - 1) // (A_ROW * ROWS)
+	local at = Vector3.new(place % A_ROW * ACROSS + group * NEXT, HIGH - place // A_ROW * DOWN, 0)
 	local seen = CFrame.fromMatrix(box.Position, sides[1][2], sides[2][2])
 	model:PivotTo(CFrame.new(at) * seen:Inverse() * model:GetPivot())
-	model.Parent = workspace
+	model.Parent = all
 
 	local board = Instance.new("BillboardGui")
-	board.Size = UDim2.fromOffset(180, 22)
-	board.StudsOffsetWorldSpace = Vector3.new(0, -2.5, 0)
+	board.Size = UDim2.fromOffset(200, 22)
+	board.StudsOffsetWorldSpace = Vector3.new(0, -2.35, 0)
 	board.AlwaysOnTop = true
 	local text = Instance.new("TextLabel")
 	text.Size = UDim2.fromScale(1, 1)
@@ -104,23 +244,25 @@ for _, gun in list do
 	text.Parent = board
 	board.Parent = stand(Vector3.one * 0.1, at, 1)
 
-	if shown % (A_ROW * ROWS) == 0 then
-		local lamp = Instance.new("PointLight")
-		lamp.Range = 60
-		lamp.Brightness = 2
-		lamp.Parent = stand(Vector3.one * 0.1, at + Vector3.new(10, 4, 16), 1)
-		stand(Vector3.new(APART.Z, 26, 1), at + Vector3.new(10.5, -3, -4), 0)
+	if place == 0 then
+		local wall = stand(Vector3.new(NEXT, 44, 1), at + Vector3.new(ACROSS, -DOWN / 2, -7), 0)
+		local face = Instance.new("SurfaceGui")
+		face.Face = Enum.NormalId.Back
+		face.LightInfluence = 0
+		face.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+		face.CanvasSize = Vector2.new(64, 64)
+		local flat = Instance.new("Frame")
+		flat.Size = UDim2.fromScale(1, 1)
+		flat.BorderSizePixel = 0
+		flat.BackgroundColor3 = GRAY
+		flat.Parent = face
+		face.Parent = wall
 	end
-	shown += 1
 end
 
-print(
-	string.format(
-		"[GunPhotos] %d guns in %d groups. Put the camera at (10, %d, 22) and look along -Z; every "
-			.. "next group is %d studs further along +X.",
-		shown,
-		math.ceil(shown / (A_ROW * ROWS)),
-		HIGH - 3,
-		APART.Z
-	)
-)
+local pictures = math.ceil(#list / (A_ROW * ROWS))
+all:SetAttribute("At", 1)
+all:SetAttribute("Of", pictures)
+all.Parent = workspace
+print(string.format("[GunPhotos] %d guns, %d pictures.", #list, pictures))
+look(1, pictures)
