@@ -1,11 +1,14 @@
 --!nonstrict
 --[[
-	MonsterPhotos — one of the infected from all sides, for a picture, and how it is put together.
+	MonsterPhotos — where the Bacteria Monster's model is, whether the game can use it, and what
+	it looks like from all sides.
 
-	Do NOT press Play. Paste this into the COMMAND BAR and press Enter. High over the map stand
-	copies of the Bacteria Monster in front of a gray wall: from the front, from the side, from
-	behind and half turned, and the camera is there already. Take a picture of the screen, and
-	one more from close up. In the Output are its parts, joints and textures: copy those lines.
+	Do NOT press Play. Paste this into the COMMAND BAR and press Enter. The Output says every
+	model in the place with the word in its name, where it is and what it has. High over the map
+	stand copies of the one with the most parts in front of a gray wall: from the front, from the
+	side, from behind and half turned, and the camera is there already. Take a picture of the
+	screen, and one more from close up. In the Output are its parts, joints and textures as well:
+	copy all of those lines.
 
 	For its exact shape: the first copy is selected. Right-click it in the Explorer, choose
 	Export Selection... (in a newer Studio it can be under Save / Export) and save it into a new
@@ -13,10 +16,15 @@
 
 	Paste this a second time and all of it is gone. Do that before you save the place.
 
-	It only copies. The rig in the folder is not touched, and the copies carry no scripts.
-	Another one of them: write its folder's name into WHO.
+	It only looks and copies. The model itself is not touched or moved, and the copies carry no
+	scripts. Is yours called something else, or do you want another one: write a word out of its
+	name into WHO.
+
+	── WHERE THE GAME LOOKS ──────────────────────────────────────────────────────
+	In ReplicatedStorage > Assets > Infected > BacteriaMonster (or "Bacteria Monster"), for a
+	Model with a Humanoid in it. With nothing there it builds one out of green blocks.
 ]]
-local WHO = "Bacteria Monster"
+local WHO = "bacteria"
 local NAME = "MonsterPhotos"
 local HIGH = 800
 local TURNS = { 180, 90, 0, 215 } -- as the camera sees them: front, side, back, half turned
@@ -36,18 +44,106 @@ local function plain(name: string): string
 	return (string.gsub(string.lower(name), "[^%w]", ""))
 end
 
+-- ── where it is ───────────────────────────────────────────────────────────────
+
+local PLACES = {
+	"ReplicatedStorage",
+	"ServerStorage",
+	"Workspace",
+	"Lighting",
+	"StarterPack",
+	"ReplicatedFirst",
+	"ServerScriptService",
+}
 local assets = game:GetService("ReplicatedStorage"):FindFirstChild("Assets")
-	or game:GetService("ServerStorage"):FindFirstChild("Assets")
-local infected = assets and assets:FindFirstChild("Infected")
-assert(infected, "[MonsterPhotos] there is no Assets.Infected in ReplicatedStorage or ServerStorage")
--- There can be two folders of the name, one of them empty: the one with a rig in it.
-local rig = nil
-for _, child in infected:GetChildren() do
-	if plain(child.Name) == plain(WHO) then
-		rig = rig or (if child:IsA("Model") then child else child:FindFirstChildWhichIsA("Model", true))
+local home = assets and assets:FindFirstChild("Infected")
+
+-- What the game asks a rig for. A model counts by what is in it, and one by one: a folder of three is three.
+local function look(model: Instance): { [string]: any }
+	local has = { model = model, parts = 0, joints = 0, bones = 0, humanoid = false, root = false }
+	local list = model:GetDescendants()
+	table.insert(list, model)
+	for _, item in list do
+		if item:IsA("BasePart") then
+			has.parts += 1
+			has.root = has.root or item.Name == "HumanoidRootPart"
+		elseif item:IsA("Motor6D") then
+			has.joints += 1
+		elseif item:IsA("Bone") then
+			has.bones += 1
+		elseif item:IsA("Humanoid") then
+			has.humanoid = true
+		end
+	end
+	return has
+end
+
+local wanted = plain(WHO)
+local found = {}
+local function search(within: Instance)
+	for _, child in within:GetChildren() do
+		if string.sub(child.Name, 1, 3) == "FL_" then
+			continue -- made by the game itself
+		end
+		local named = string.find(plain(child.Name), wanted, 1, true) ~= nil
+		local folder = named and child:IsA("Folder")
+		if named and not folder and (child:IsA("Model") or child:IsA("Tool") or child:IsA("BasePart")) then
+			table.insert(found, look(child))
+		elseif folder then
+			-- Whatever is in a folder of that name is one of it, whatever it is called.
+			local any = false
+			for _, inside in child:GetChildren() do
+				if inside:IsA("Model") or inside:IsA("Tool") or inside:IsA("BasePart") then
+					table.insert(found, look(inside))
+					any = true
+				end
+			end
+			if not any then
+				print("[MonsterPhotos] the folder " .. child:GetFullName() .. " has no model in it.")
+			end
+		else
+			search(child)
+		end
 	end
 end
-assert(rig, "[MonsterPhotos] there is no model for a " .. WHO .. " in Assets.Infected")
+for _, name in PLACES do
+	search(game:GetService(name))
+end
+
+local rig = nil
+local most = 0
+for _, has in found do
+	local at = has.model
+	local there = home ~= nil and at:IsDescendantOf(home)
+	print(
+		string.format(
+			"[MonsterPhotos] FOUND %s (%s): %d parts, %d joints, %d bones, Humanoid %s, HumanoidRootPart %s. %s",
+			at:GetFullName(),
+			at.ClassName,
+			has.parts,
+			has.joints,
+			has.bones,
+			if has.humanoid then "yes" else "NO",
+			if has.root then "yes" else "NO",
+			if not there
+				then "The game does not look for it there."
+				elseif has.humanoid then "The game can use this one."
+				else "It is in the right folder, but without a Humanoid the game cannot use it."
+		)
+	)
+	if has.parts > most then
+		rig, most = at, has.parts
+	end
+end
+if not rig then
+	warn(
+		string.format(
+			'[MonsterPhotos] nothing in this place has "%s" in its name. What is yours called? Write a word of that into WHO at the top.',
+			WHO
+		)
+	)
+	return
+end
 
 -- ── how it is put together ────────────────────────────────────────────────────
 
@@ -66,14 +162,25 @@ local function place(frame: CFrame): string
 	)
 end
 
+-- A single mesh or a Tool gets a model around it, so that all of this can be said of it as well.
+local source = rig
+if not rig:IsA("Model") then
+	rig = Instance.new("Model")
+	rig.Name = source.Name
+	source:Clone().Parent = rig
+end
 local root = rig:FindFirstChild("HumanoidRootPart", true)
 	or rig.PrimaryPart
 	or rig:FindFirstChildWhichIsA("BasePart", true)
-assert(root, "[MonsterPhotos] " .. rig:GetFullName() .. " has no parts")
 local back = root.CFrame:Inverse()
 local _, whole = rig:GetBoundingBox()
 print(
-	string.format("[MonsterPhotos] %s, %s studs, scale %.3f", rig:GetFullName(), three(whole), rig:GetScale())
+	string.format(
+		"[MonsterPhotos] %s, %s studs, scale %.3f",
+		source:GetFullName(),
+		three(whole),
+		rig:GetScale()
+	)
 )
 for _, item in rig:GetDescendants() do
 	local said = nil
