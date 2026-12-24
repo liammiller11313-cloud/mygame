@@ -191,10 +191,11 @@ computer, then on the iPad and the iPhone.
       Output lists the new recordings: `ok` with a length, or `FAILED`. Send all of its lines.
 - [ ] Look in the Output for `[SoundCheck]` and `[AudioService] ... is refused here`. There should
       be none for the new ones. A refused one plays the old sound, so nothing is ever silent.
-- [ ] A person listens while CheckSounds plays them: `SmgShot` and `MachineGunShot` must be ONE shot
-      each. If one is a burst, say so.
+- [ ] A person listens while CheckSounds plays them: is one too loud, too quiet, or wrong for what it
+      is on?
 - [ ] Fire the MP7, the Vector, the PPSh, the M249 and the M60E4 for a whole magazine: one shot for
-      each bullet, no smear, and the sound ends when the trigger is let go.
+      each bullet, and no mush. When the trigger is let go the last shot rings out, and nothing goes
+      on after it.
 - [ ] The Pump Shotgun: one blast, then one pump. Not two pumps.
 - [ ] Reload a rifle with an empty magazine: magazine out, magazine in, bolt. Three different sounds.
 - [ ] `workspace:SetAttribute("FL_DebugTest", "Poses")` or a Classic round: Charger roars before it

@@ -12,8 +12,8 @@ an empty bank.
 | mag out, mag in, bolt pull | every magazine gun's reload | up to 1.2 s each |
 | 45 pistol | M1911A1 | 1.5 s |
 | 12 gauge | the Pump Shotgun, the Tactical Shotgun, the Nostalgic Pump | 1 s; the game plays the pump itself, after the shot |
-| smg fire | MP7A1, Kriss Vector, PPSh-41 | a third of a second for each bullet |
-| machine gun | M249, M60E4 | a third of a second for each bullet |
+| smg fire | MP7A1, Kriss Vector, PPSh-41 | 0.9 s for each bullet, the shot and its tail |
+| machine gun | M249, M60E4 | 0.9 s for each bullet, the shot and its tail |
 | beast roar | the Charger's charge | 3 s |
 | beast wounded roar | the Tank, when its swing hits nobody | 1.8 s |
 | ground slam | the Metallic's pound (low) | 2.4 s |
@@ -27,8 +27,9 @@ an empty bank.
 
 Nobody has measured them outside Studio. `studio-scripts/CheckSounds.lua` does: which of them
 this place may play, how long each is, and then it plays them. **A gun's recording has to be
-one shot.** If `smg fire` or `machine gun` turns out to be a burst, say so: the game then uses
-only its first shot (`AUTO_SHOT` in `AudioConfig.WeaponFire`).
+one shot,** and `smg fire` and `machine gun` are: every bullet plays one, with its tail
+(`AUTO_SHOT` in `AudioConfig`, 0.9 s). One that is a burst would have to be cut to its first
+shot there, at about a third of a second.
 
 Every one of these cues keeps the sound it had before (`standIn` on its row). If Roblox
 refuses a new recording, the old one plays instead, and `[SoundCheck]` or `[AudioService]`

@@ -319,9 +319,9 @@ local ID = table.freeze({
 	VictoryShort = "rbxassetid://74216560469867",
 
 	--[[ The owner's own list of 23 December, each found for the cue it is on. Nobody has
-	     measured them here: how long one is, and whether a gun's is one shot or several, is
-	     what studio-scripts/CheckSounds.lua says. Until then every one is cut to the length
-	     its moment has. ]]
+	     measured them here: how long one is, is what studio-scripts/CheckSounds.lua says.
+	     Until then every one is cut to the length its moment has. The guns' are one shot
+	     each, by the owner's word. ]]
 	MagOut = "rbxassetid://92062852955327",
 	MagIn = "rbxassetid://138919936613216",
 	BoltPull = "rbxassetid://98953193435712",
@@ -350,10 +350,12 @@ AudioConfig.Id = ID
 
 --[[ How much of a new gun's recording one shot is. A pump's own pump comes after its shot
      (WeaponReload.Pump), so whatever the recording has after the blast is let go before it.
-     A gun that keeps firing plays one for every bullet: a third of a second is a shot with
-     its tail, and if the recording turns out to be several shots, it is the first of them. ]]
+     A gun that keeps firing plays one for every bullet. Both of those recordings are one shot,
+     by the owner's word, so each keeps its tail: in a burst the next shots are over it, and
+     the last one rings out when the trigger is let go. A recording of several shots would
+     have to be cut to its first here, at about a third of a second. ]]
 local PUMP_SHOT, PUMP_SHOT_FADE = 1.0, 0.4
-local AUTO_SHOT, AUTO_SHOT_FADE = 0.34, 0.26
+local AUTO_SHOT, AUTO_SHOT_FADE = 0.9, 0.45
 
 --[[
 	Per-weapon fire sounds. Several guns deliberately share a sample — one AK
