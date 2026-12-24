@@ -280,10 +280,11 @@ local state = {
 		back into "which one is this", and the server-time stamp each of them
 		goes out at.
 
-		`burn` is this round's window, taken once at arm from the headcount — see
-		PuzzleConfig.beaconBurn. Sampled at arm rather than read live, because a
-		player leaving mid-objective must not shorten a fire that is already
-		burning, and one joining must not lengthen it.
+		`burn` is this round's window, taken at arm from the headcount — see
+		PuzzleConfig.beaconBurn. Sampled rather than read live, because a player
+		leaving mid-objective must not change a fire that is already burning, and
+		one joining must not shorten the next. It only ever grows: with friends
+		gone, the ones who are left light longer fires from then on.
 
 		Nothing here is a secret. Every one of these is published on the prop as
 		an attribute, because a beacon's state is a fact about the world that a
@@ -2684,6 +2685,20 @@ local function armFuses(definition: any, folder: Instance?, root: Instance, rand
 	return true
 end
 
+--[[ How many there are to carry the fires. In Versus only the survivor side: the whole server
+     clamped to four gave a 2v2 or 3v3 the window meant for four runners. ]]
+local function fireCrew(): number
+	local crew = 0
+	local versus = Registry.find("VersusService")
+	local versusActive = versus ~= nil and typeof(versus.isActive) == "function" and versus:isActive() == true
+	for _, player in Players:GetPlayers() do
+		if not versusActive or versus:getTeam(player) == Enums.Team.Survivor then
+			crew += 1
+		end
+	end
+	return math.max(crew, 1)
+end
+
 --[[
 	Crossroads' shape: four fires that will not stay lit.
 
@@ -2792,10 +2807,12 @@ local function armBeacons(definition: any, folder: Instance?, root: Instance): b
 	--[[
 		This round's window, taken ONCE.
 
-		Read live it would be a fire that got longer when somebody joined and
-		shorter when somebody left — including mid-run, which on an objective
-		whose whole content is a clock is the one thing that must not move. The
-		crew that starts the round owns the difficulty of it.
+		Read live it would be a fire that got shorter when somebody joined —
+		including mid-run, which on an objective whose whole content is a clock is
+		the one thing that must not move. The crew that starts the round owns the
+		difficulty of it, until some of it leaves: one player with the 26 seconds
+		meant for four can never do it, so onLightBeacon asks again, and takes the
+		answer when it is longer.
 	]]
 	--[[
 		Counted off the SERVER, not off the survivors.
@@ -2811,19 +2828,7 @@ local function armBeacons(definition: any, folder: Instance?, root: Instance): b
 		list is the honest measure. beaconBurn clamps it, so a fifth watching from
 		the lobby cannot shrink the window below what four were tuned against.
 	]]
-	--[[ In Versus only the survivor side carries the fires. The whole server
-	     clamped to four, so a 2v2 or 3v3 got the full-crew window meant for
-	     four runners. ]]
-	local crew = 0
-	local versus = Registry.find("VersusService")
-	local versusActive = versus ~= nil and typeof(versus.isActive) == "function" and versus:isActive() == true
-	for _, player in Players:GetPlayers() do
-		if versusActive and versus:getTeam(player) ~= Enums.Team.Survivor then
-			continue
-		end
-		crew += 1
-	end
-	crew = math.max(crew, 1)
+	local crew = fireCrew()
 	state.burn = PuzzleConfig.beaconBurn(set, crew)
 
 	Workspace:SetAttribute(GA.VaultPresent, true)
@@ -4044,6 +4049,8 @@ local function onLightBeacon(player: Player, target: any)
 	     here, so a survivor across the field and one who joined thirty seconds
 	     ago read the same fire. ]]
 	local set = state.definition.beacons
+	-- Fewer of them than it began with: this one burns as long as the ones who are left need.
+	state.burn = math.max(state.burn, PuzzleConfig.beaconBurn(set, fireCrew()))
 	local until_ = now + state.burn
 	state.beaconUntil[order] = until_
 

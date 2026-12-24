@@ -223,15 +223,22 @@ ROOM SIGN
 - **One step at a time.** The mark moves on for the whole team the moment anybody does the
   step. Somebody who joins late sees the step the team is at.
 - **It gives nothing away early.** The code is on the card once all four clues are found
-  (`TYPE 5832 AT THE DOOR`), and the order of the fuse boxes once their four clues are read
-  (`THE ORDER IS 3, 1, 4, 2`). By then the papers have said it to everybody.
+  (`TYPE 5832 AT THE DOOR`), and on the keypad itself when it opens. The order of the fuse
+  boxes is there once their four clues are read (`THE ORDER IS 3, 1, 4, 2`). By then the
+  papers have said it to everybody.
 - **In the Backrooms** a clue somebody has read already is passed over, and so is one that is
-  not in the map: the other three say the fourth box as well.
+  not in the map: the other three say the fourth box as well. While there are papers to read
+  the card counts them (`PAPERS READ 3/4`), and from then on the boxes.
 - **On Crossroads** all four fires have to burn at once, so the team is spread out: each player
   is given beacons of their own by number, and the line under the sentence counts down the one
-  that goes out next.
-- **It ends** for each player when they have been to the open room. From the moment the Last
-  Light flare is up it stands down, and the arrow is the flare's.
+  that goes out next. Whoever is on the way to one stays on the way to it for as long as it is
+  out, and a friend who is knocked down keeps theirs, so nobody is turned round in the middle
+  of a run. With all of their own burning a player helps with the others, from the highest
+  number down; alone it goes round the ring. When friends leave, the fires lit from then on
+  burn as long as a team of that size needs.
+- **It ends** for each player when they have been in the open room, or at its door where that
+  is a door. Running past the back of it is not enough: they have not found the way in. From
+  the moment the Last Light flare is up it stands down, and the arrow is the flare's.
 - **Players can turn it off:** SETTINGS, GAMEPLAY, LOOT ROOM GUIDE. Then the card and the arrow to
   the open room are what they were before.
 

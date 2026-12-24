@@ -710,14 +710,21 @@ local function refreshTracker()
 		Clinton's own wording is unchanged. It just arrives from somewhere else.
 
 		With the guide up the line under it already names the thing, FIND CLUE 2, and this
-		says what the things are for.
+		says what the things are for. The Backrooms count boxes, and what there is to find
+		first is papers: 0/4 over FIND CLUE 4 would say that three of them did not count. The
+		server's own line has the papers, once the first is read (PuzzleService.trackFuses).
 	]]
 	local title = if state.guide then PuzzleConfig.Guide.Title else label
-	trackerCount.Text = string.format("%s  %d/%d", title, found, total)
+	local hint = tostring(Attributes.get(Workspace, GA.TrackerHint, "") or "")
+	if state.guide and state.guide.id == "loot.clue" and label == "FUSE BOXES" and found <= 0 then
+		trackerCount.Text = if string.find(hint, "%d/%d") then hint else title
+	else
+		trackerCount.Text = string.format("%s  %d/%d", title, found, total)
+	end
 	-- And that what has been read can be read again, once anything has.
 	local notes = Registry.find("NotesController")
 	trackerNotes.Text = if notes then notes:getInvitation() else ""
-	trackerLine.Text = tostring(Attributes.get(Workspace, GA.TrackerHint, "") or "")
+	trackerLine.Text = hint
 	if found >= total then
 		trackerCount.TextColor3 = COLOR.HealthGood
 		trackerLine.TextColor3 = COLOR.AccentBright
@@ -743,7 +750,9 @@ end
 -- What comes next, on the card for as long as there is something: see ClueGuide.
 local function stepGuide()
 	local step, done = ClueGuide.read(), ClueGuide.isDone()
-	if (step ~= nil) ~= (state.guide ~= nil) or done ~= state.done then
+	-- By what it is about, too: what the card counts is another thing for a paper and for a box.
+	local now, before = step and step.id, state.guide and state.guide.id
+	if now ~= before or done ~= state.done then
 		state.guide, state.done = step, done
 		if state.flashUntil <= 0 then
 			trackerCard.GroupTransparency = idle()
@@ -1306,10 +1315,17 @@ function VaultController:openKeypad(keypad: Instance?)
 	if Attributes.get(Workspace, GA.VaultSolved, false) == true then
 		return
 	end
+	local step = ClueGuide.read()
 	openPadOn("vault", keypad, {
 		digits = tonumber(keypad and keypad:GetAttribute(PUZZLE.Digits)) or 4,
 		heading = "SECURITY VAULT",
-		status = "ENTER SECURITY CODE",
+		-- What the card says while they walk up to it. It is behind this pad now, and dark.
+		status = if step and step.id == "loot.code"
+			then string.format(
+				PuzzleConfig.Guide.CodePad,
+				tostring(Attributes.get(Workspace, GA.ClueStepWord, ""))
+			)
+			else "ENTER SECURITY CODE",
 		done = "ACCESS GRANTED",
 		denied = "ACCESS DENIED",
 		submit = submitVaultCode,

@@ -2791,6 +2791,18 @@ function HudController:showNotice(text: string)
 	end
 end
 
+--[[ Where that line is while one is up: how far it reaches either side of the middle, and its top
+     and its foot from the top of the screen, in ScaleLayer pixels. Nil on a phone, where it is in
+     the strip and TopStack answers for it. For the sign of what comes next (Signpost). ]]
+function HudController:getNoticeRect(): (number?, number?, number?)
+	local label = if notice then notice.label else nil
+	if not label or not label.Visible or TouchLayout.now().short then
+		return nil, nil, nil
+	end
+	local foot = label.Position.Y.Offset
+	return label.TextBounds.X / ScaleLayer.getFactor() / 2, foot - label.Size.Y.Offset, foot
+end
+
 --[[ How far down the screen the top of the survivor stack is, its border
      included, in ScaleLayer pixels; nil while there is no stack on screen. The
      cards above it down the left ask (OrdersController, VaultController), so

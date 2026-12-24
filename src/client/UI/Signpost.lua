@@ -288,9 +288,9 @@ local function room(screen: TouchLayout.Screen, foot: number, tipped: boolean): 
 end
 
 --[[ What is in the way of a piece between `left` and `right`, as heights from the top of the
-     screen: the strip, the big seconds, a wave's card, which is as wide as the screen, and
-     the crosshair for anything that is not to stand on it. Two lists used over again, since
-     this is asked every frame. ]]
+     screen: the strip, the big seconds, a wave's card, which is as wide as the screen, the
+     line over the crosshair while there is one, and the crosshair for anything that is not to
+     stand on it. Two lists used over again, since this is asked every frame. ]]
 local tops: { number } = {}
 local foots: { number } = {}
 local ways = 0
@@ -313,6 +313,13 @@ local function survey(screen: TouchLayout.Screen, left: number, right: number, a
 		local top, foot = wave:getCardBand()
 		if top then
 			block(middle + top, middle + foot)
+		end
+	end
+	local hud = Registry.find("HudController")
+	if hud and typeof(hud.getNoticeRect) == "function" then
+		local half, top, foot = hud:getNoticeRect()
+		if half and right > centre - half and left < centre + half then
+			block(top, foot)
 		end
 	end
 	if aim and right > centre - SIGN.Crosshair and left < centre + SIGN.Crosshair then
@@ -412,23 +419,37 @@ local function placeOver(
 	return true
 end
 
---[[ Beside the crosshair, with the arrow. `turn` is the guide's: degrees clockwise from
-     straight ahead. While a phone's tip has the left it is on the right whichever way the
-     turn is; the arrow says that. ]]
-local function placeBeside(screen: TouchLayout.Screen, turn: number, turnable: boolean, tipped: boolean)
-	local side = if not tipped and math.sin(math.rad(turn)) < 0 then -1 else 1
+-- Whichever of two heights is nearer to `wanted`, or the one there is.
+local function nearer(wanted: number, over: number?, under: number?): number?
+	return if over and under and under - wanted < wanted - over then under else over or under
+end
+
+--[[ A place beside the crosshair, on the right of it (1) or the left (-1): the middle of the
+     plate, the middle of the arrow, and the height of both. Nil where there is none. ]]
+local function placeAside(screen: TouchLayout.Screen, side: number): (number?, number?, number?)
 	local middle, reach = screen.width / 2, SIGN.Arrow / 2
 	local arrowAt = middle + side * SIGN.Aside
 	local x = arrowAt + side * (reach + SIGN.Clear + state.half)
 	local wanted, lowest = screen.height / 2 - SIGN.Rise, screen.height / 2 + SIGN.Rise
-	local fits = true
-	if screen.touch and side == 1 then
-		-- Over the rows of the pad that are always there, and short of the abilities' over those.
+	-- How far out the plate may be: short of the cards at the left, which say the same, ...
+	local out = if side < 0 then (TouchLayout.promptRoom(screen)) + state.half else screen.width - state.half
+	if screen.touch and side > 0 then
+		-- ... over the rows of the pad that are always there, and short of the buttons over those.
 		local _, shoulder = TouchLayout.stripFloor(screen)
-		local edge, _, size = TouchLayout.button(screen, "Ability2")
 		lowest = math.min(lowest, shoulder - reach)
 		wanted = math.min(wanted, lowest)
-		fits = x + state.half < screen.width - edge - size - SIGN.Clear
+		for _, name in { "Ability2", "Heal" } do
+			local edge, _, size = TouchLayout.button(screen, name)
+			out = math.min(out, screen.width - edge - size - SIGN.Clear - state.half)
+		end
+	end
+	if side * (x - out) > 0 then
+		-- Nearer the crosshair, then, with the arrow, which is never to stand on it.
+		x = out
+		arrowAt = x - side * (state.half + SIGN.Clear + reach)
+		if side * (arrowAt - middle) - reach < SIGN.Crosshair then
+			return nil, nil, nil
+		end
 	end
 	survey(
 		screen,
@@ -436,20 +457,29 @@ local function placeBeside(screen: TouchLayout.Screen, turn: number, turnable: b
 		math.max(arrowAt + reach, x + state.half),
 		false
 	)
-	local over, under = nil, nil
-	if fits then
-		over, under = freeAt(wanted, reach, reach, lowest)
+	return x, arrowAt, nearer(wanted, freeAt(wanted, reach, reach, lowest))
+end
+
+--[[ Beside the crosshair, with the arrow. `turn` is the guide's: degrees clockwise from
+     straight ahead. It is on the side the turn is to, and with no room there on the other;
+     while a phone's tip has the left it is on the right. The arrow says the way in any case. ]]
+local function placeBeside(screen: TouchLayout.Screen, turn: number, turnable: boolean, tipped: boolean)
+	local side = if not tipped and math.sin(math.rad(turn)) < 0 then -1 else 1
+	local x, arrowAt, y = placeAside(screen, side)
+	if not y and not tipped then
+		x, arrowAt, y = placeAside(screen, -side)
 	end
-	if not (over or under) then
-		-- No place there: the two of them in the middle, side by side.
+	if not y then
+		-- No place there: the two of them in the middle, side by side, and clear of the crosshair.
+		local middle, reach = screen.width / 2, SIGN.Arrow / 2
 		local wide = reach + SIGN.Clear / 2 + state.half
 		arrowAt, x = middle - wide + reach, middle + wide - state.half
-		survey(screen, middle - wide, middle + wide, false)
-		over, under = freeAt(wanted, reach, reach, screen.height / 2)
+		survey(screen, middle - wide, middle + wide, true)
+		local wanted = screen.height / 2 - SIGN.Rise
+		y = nearer(wanted, freeAt(wanted, reach, reach, screen.height / 2))
 	end
-	-- Whichever is nearer to where it always is. With neither, the card alone says it for a moment.
-	local y = if over and under and under - wanted < wanted - over then under else over or under
-	if not y then
+	-- With no place at all the card alone says it for a moment.
+	if not (x and arrowAt and y) then
 		hide()
 		return
 	end

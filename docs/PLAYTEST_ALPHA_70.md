@@ -11,7 +11,7 @@ Tick a box when it behaves. When one does not, write down what you saw, the map 
 spot, and the yellow or red lines of the Output.
 
 **The first five minutes, whoever tests:** sync, press Play, and read the Output. The build line
-says `alpha70`. There is no red. Send every line that starts with `[SpecialPoses]`,
+says `alpha70b`. There is no red. Send every line that starts with `[SpecialPoses]`,
 `[SoundCheck]`, `[AudioService]` or `[ImportedModels]`.
 
 ## 1. The new guns, ten minutes
@@ -136,13 +136,15 @@ A Classic round. The new card is at the left, under the orders.
       with an arrow and the way there. A sign `CLUE 1` stands over it, through walls. Turn round:
       the sign comes beside the crosshair, with an arrow the way to turn.
 - [ ] Read it. The mark is on clue 2 at once, on both screens. So on to clue 4, and then
-      `TYPE ... AT THE DOOR` with the code. The code opens the door.
+      `TYPE ... AT THE DOOR` with the code. The keypad says the code too. It opens the door.
 - [ ] **Zombieville:** the same with the five generators, and at the end `GET TO THE LOOT ROOM`. Go in:
-      the card and the sign are gone, and do not come back when you leave.
+      the card and the sign are gone, and do not come back when you leave. Before that, run past the
+      back of it: they stay, because you have not found the way in.
 - [ ] **Backrooms:** clue 1 to 4, then `SWITCH ON FUSE BOX ...` in the order the clues say, then the
-      door. Read clue 3 first: the mark stays on clue 1, and passes over 3 afterwards.
+      door. Read clue 3 first: the mark stays on clue 1, and passes over 3 afterwards. The card says
+      `PAPERS READ 1/4` and on, then counts the boxes.
 - [ ] **Crossroads, two players:** each is sent to beacons of their own. The card counts down the one
-      that goes out next.
+      that goes out next. Let one be knocked down: the other's arrow does not move.
 - [ ] **On the phone and the iPad:** the sign is never on a button, and the card never on the health
       bars.
 - [ ] **The last wave:** when the flare goes up the sign is gone, and the arrow says EVAC.

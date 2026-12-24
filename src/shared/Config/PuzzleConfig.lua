@@ -212,6 +212,8 @@ PuzzleConfig.Guide = table.freeze({
 	CodeType = "TYPE %s AT THE DOOR",
 	CodeSub = "THE DOOR WITH THE KEYPAD",
 	CodeMark = "TYPE IT HERE",
+	-- On the pad itself, once it is up.
+	CodePad = "THE CODE IS %s",
 	MachinePower = "POWER GENERATOR %d",
 	MachineSub = "SOLVE THE PANEL ON IT",
 	MachineMark = "GENERATOR %d",

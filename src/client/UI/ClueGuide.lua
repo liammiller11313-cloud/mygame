@@ -11,11 +11,12 @@
 	PuzzleService publishes what the step is and tags the thing it is about, so a late joiner
 	has it too. On Crossroads there is nothing to point at in common: four fires have to burn
 	at once, and four people running to the same one would lose the other three. There each
-	player is given fires of their own, shared out by number.
+	player is given fires of their own, shared out by number, and keeps the one they are on
+	their way to.
 
 	── WHEN THERE IS NONE ──────────────────────────────────────────────────────
 	Outside Classic, on a map without a loot room, with the setting off, and from the moment
-	the flare is up: then the light is the only place to be. And once they have been to the
+	the flare is up: then the light is the only place to be. And once they have been in the
 	open room, because they know where it is.
 ]]
 
@@ -43,17 +44,22 @@ type Step = CampaignGuide.Step
 
 -- One answer for everybody who asks within this many seconds, as CampaignGuide's.
 local KEEP = 0.08
---[[ How near the open room is "there", in studs: its own size, within these two. The boards on
-     a door are a small thing in a maze; a loot room can be a building. ]]
+--[[ From how near the open room needs no more than a mark, in studs: its own size, within
+     these two. The boards on a door are a small thing in a maze; a loot room can be a building. ]]
 local ROOM_LEAST, ROOM_MOST = 10, 26
+-- And how near a door, where that is all there is to come to, they have found it.
+local DOOR = 6
 
 local ClueGuide = {}
 
--- They have stood at the room that is open now.
+-- They have been in the room that is open now.
 local been = false
--- How near it is "there", worked out once for each.
+-- How near needs no more than a mark, worked out once for each.
 local measured: Instance? = nil
 local reach = ROOM_LEAST
+-- The fire they are being led to, and who that is: a spectator goes from one player to the next.
+local led = 0
+local ledWho: Player? = nil
 
 local function setting(): boolean
 	local settings = Registry.find("SettingsController")
@@ -82,13 +88,15 @@ end
 
 -- ── the fires ───────────────────────────────────────────────────────────────
 
---[[ `who`'s place among the ones on their feet, and how many they are. Everybody's screen
-     counts them the same way, so no two are sent to one fire while there are enough. ]]
+--[[ `who`'s place among the ones in the round, and how many they are. Everybody's screen
+     counts them the same way, so no two are sent to one fire while there are enough. One who is
+     on the ground, pinned or hanging keeps theirs: a few seconds of that would send everybody
+     else somewhere new, and back again. ]]
 local function placeOf(who: Player): (number, number)
 	local ids = {}
 	for _, other in Players:GetPlayers() do
 		local survivor = other:GetAttribute(Attributes.Player.State)
-		if survivor == STATE.Healthy or survivor == STATE.Hurt then
+		if survivor ~= nil and survivor ~= STATE.Dead and survivor ~= STATE.Spectating then
 			table.insert(ids, other.UserId)
 		end
 	end
@@ -96,12 +104,44 @@ local function placeOf(who: Player): (number, number)
 	return table.find(ids, who.UserId) or 1, math.max(#ids, 1)
 end
 
+--[[ Which of the `dark` ones is theirs, of `total`. The one they are on their way to, for as long
+     as it is out: nobody is turned round a step from it because another has burned down. Alone,
+     the next one round the ring from `newest`, the one lit last. Among several, their own, the
+     lowest number first; and with their own burning they help from the other end, because the
+     lowest is the one whoever it belongs to is on. ]]
+local function pick(
+	dark: { [number]: Instance },
+	total: number,
+	place: number,
+	crew: number,
+	newest: number
+): number
+	if dark[led] then
+		return led
+	end
+	local best, least = 0, math.huge
+	for order in dark do
+		local cost = if crew == 1
+			then (order - newest - 1) % total
+			elseif (order - place) % crew == 0 then order
+			else total * 2 - order
+		if cost < least then
+			best, least = order, cost
+		end
+	end
+	return best
+end
+
 local function fires(eyes: any): Step?
+	if eyes.who ~= ledWho then
+		led, ledWho = 0, eyes.who
+	end
 	local place, crew = placeOf(eyes.who)
 	local total, now = 0, Workspace:GetServerTimeNow()
-	-- Their own that is out, the lowest number first; else anybody's; and the one that goes out next.
-	local mine: any, other: any = nil, nil
+	local dark: { [number]: Instance } = {}
+	-- The one that goes out next, and when; and the one that has the longest to burn.
 	local first, ends = 0, math.huge
+	local newest, latest = 0, 0
 	for _, model in CollectionService:GetTagged(PuzzleConfig.BeaconTag) do
 		local order = tonumber(model:GetAttribute(PZ.BeaconOrder)) or 0
 		if order < 1 or not model:IsDescendantOf(Workspace) then
@@ -113,21 +153,22 @@ local function fires(eyes: any): Step?
 			if until_ < ends then
 				first, ends = order, until_
 			end
-		elseif (order - place) % crew == 0 then
-			mine = if mine and mine.order < order then mine else { order = order, model = model }
+			if until_ > latest then
+				newest, latest = order, until_
+			end
 		else
-			other = if other and other.order < order then other else { order = order, model = model }
+			dark[order] = model
 		end
 	end
-	local next_ = mine or other
-	if not next_ then
+	led = pick(dark, total, place, crew, newest)
+	if led == 0 then
 		return nil
 	end
 	local sub = if first > 0
 		then string.format(GUIDE.FireOut, first, math.max(math.ceil(ends - now), 0))
 		else string.format(GUIDE.FireSub, total)
-	local step = CampaignGuide.make("loot.fire", string.format(GUIDE.FireLight, next_.order), sub)
-	step.goal, step.mark = next_.model, string.format(GUIDE.FireMark, next_.order)
+	local step = CampaignGuide.make("loot.fire", string.format(GUIDE.FireLight, led), sub)
+	step.goal, step.mark = dark[led], string.format(GUIDE.FireMark, led)
 	-- Nearly out: said as a warning, because a circuit is lost with it.
 	step.warn = first > 0 and ends - now <= 5
 	return step
@@ -144,6 +185,21 @@ local function reachOf(thing: any): number
 	return reach
 end
 
+--[[ Whether `at` is in the open room, or at its door where the thing is only that. How near its
+     middle somebody is says nothing about its walls: one who has run past the back of it has not
+     found the way in. ]]
+local function within(thing: any, at: Vector3): boolean
+	local frame, size
+	if thing:IsA("Model") then
+		frame, size = thing:GetBoundingBox()
+	else
+		frame, size = thing.CFrame, thing.Size
+	end
+	local offset = frame:PointToObjectSpace(at)
+	return math.abs(offset.X) <= math.max(size.X / 2, DOOR)
+		and math.abs(offset.Z) <= math.max(size.Z / 2, DOOR)
+end
+
 local function room(label: string, eyes: any): Step?
 	if been then
 		return nil
@@ -154,10 +210,10 @@ local function room(label: string, eyes: any): Step?
 	end
 	local step = CampaignGuide.make("loot.room", GUIDE.RoomGo, GUIDE.RoomSub)
 	step.goal, step.mark, step.reach = thing, label, reachOf(thing)
-	local _, away, far = CampaignGuide.wayTo(step)
-	-- There, and on its floor: it has nothing left to say. To whoever is only watching, for now.
-	if away <= step.reach and far == "" then
-		been = eyes.who == Players.LocalPlayer and eyes.body ~= nil
+	local _, _, far = CampaignGuide.wayTo(step)
+	-- In it, and on its floor: there is nothing left to say. To whoever is only watching, for now.
+	if far == "" and eyes.body and within(thing, eyes.body) then
+		been = eyes.who == Players.LocalPlayer
 		return nil
 	end
 	return step
@@ -169,6 +225,9 @@ local function work(): Step?
 	local kind = wordOf(GA.ClueStep)
 	if kind ~= STEP.Room then
 		been = false
+	end
+	if kind ~= STEP.Fire then
+		led = 0
 	end
 	if kind == "" or not isOn() or wordOf(GA.WaypointLabel) == GameModeConfig.Extraction.Label then
 		return nil
