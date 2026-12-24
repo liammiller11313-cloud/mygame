@@ -99,9 +99,9 @@ export type Play = {
 local FOREVER = 9
 local P = GunPieces
 
---[[ The cylinder comes out to the side, the muzzle goes up and the rod throws out what was fired. Then
-     the muzzle is down, a ring of six is pushed in at once, and the cylinder is shut by turning
-     the gun back over. ]]
+--[[ The cylinder comes out to the side, the muzzle goes up and the rod throws out what was fired. It
+     stays up while a ring of six is pushed in at once, from below: with the muzzle down both hands are
+     before the gun. The cylinder is shut by turning the gun back over. ]]
 local REVOLVER: Play = {
 	brings = P.Loader,
 	chambers = P.Cylinder,
@@ -115,9 +115,9 @@ local REVOLVER: Play = {
 			{ 0.17, -0.25, 0.25, 0.02, 30, 10, -34 },
 			{ 0.25, -0.24, 0.13, 0.05, 52, 4, -24 },
 			{ 0.31, -0.24, 0.13, 0.05, 52, 4, -24 },
-			{ 0.44, -0.27, 0.27, 0.04, -14, 14, -36 },
-			{ 0.65, -0.27, 0.26, 0.04, -14, 14, -36 },
-			{ 0.74, -0.2, 0.2, 0.02, 8, 8, -22 },
+			{ 0.42, -0.26, 0.2, 0.06, 32, 4, -28 },
+			{ 0.65, -0.26, 0.19, 0.06, 30, 4, -28 },
+			{ 0.74, -0.18, 0.2, 0.04, 20, 6, -18 },
 			{ 0.8, -0.14, 0.15, 0.01, 10, 5, 12 },
 			{ 0.9, -0.05, 0.05, 0, 5, 2, 0 },
 			{ 1, 0, 0, 0, 0, 0, 0 },
@@ -172,7 +172,8 @@ local REVOLVER: Play = {
 	},
 }
 
--- The barrel tips down, the case drops out of it, one new one goes in by hand, and it is snapped shut.
+--[[ The barrel tips down, the case drops out of it, one new one goes in by hand, and it is snapped shut.
+     For the new one the gun looks to the right: straight ahead the arm that brings it lies over all of it. ]]
 local FLARE: Play = {
 	tail = 0.1,
 	brings = P.Flare,
@@ -185,9 +186,9 @@ local FLARE: Play = {
 			{ 0.07, -0.2, 0.2, 0.04, 14, 12, -16 },
 			{ 0.14, -0.23, 0.26, 0.05, 44, 12, -18 },
 			{ 0.2, -0.23, 0.26, 0.05, 44, 12, -18 },
-			{ 0.32, -0.25, 0.22, 0.06, 2, 16, -24 },
-			{ 0.62, -0.25, 0.21, 0.06, 0, 16, -24 },
-			{ 0.71, -0.18, 0.18, 0.04, 14, 10, -10 },
+			{ 0.32, -0.12, 0.3, 0.1, 22, -30, 8 },
+			{ 0.62, -0.12, 0.29, 0.1, 20, -30, 8 },
+			{ 0.71, -0.14, 0.18, 0.04, 14, 0, 0 },
 			{ 0.8, -0.09, 0.09, 0.02, 7, 5, -4 },
 			{ 1, 0, 0, 0, 0, 0, 0 },
 		},

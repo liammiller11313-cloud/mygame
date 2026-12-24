@@ -81,6 +81,8 @@
 	a card under it goes out over STRIP_TICKS ticks and comes back as it clears.
 	A teammate up a flight of stairs had half a name sticking out from behind the
 	clock, and it read as a broken clock.
+	The line over the crosshair (YOU'RE ALONE, ROCHELLE IS DOWN) is up for two
+	seconds and gets it too: a name across it left neither to be read.
 
 	── ROBLOX'S OWN NAME ───────────────────────────────────────────────────────
 	A tagged teammate's Humanoid.DisplayDistanceType is set to None on this
@@ -334,6 +336,37 @@ local function nearReticle(camera: Camera, at: Vector3, factor: number): boolean
 	local dx = point.X - viewport.X / 2
 	local dy = point.Y - viewport.Y / 2
 	return dx * dx + dy * dy <= radius * radius
+end
+
+--[[ The line over the crosshair (HudController's notice) while it says something: half its
+     width, its top and its foot in reference px, from the middle of the screen and its top. ]]
+local function noticeLine(): (number?, number?, number?)
+	local hud = Registry.find("HudController")
+	if hud and typeof(hud.getNoticeRect) == "function" then
+		local ok, half, top, foot = pcall(hud.getNoticeRect, hud)
+		if ok then
+			return half, top, foot
+		end
+	end
+	return nil, nil, nil
+end
+
+-- Whether a tag `width` by `height` REAL pixels would be drawn across that line.
+local function onNotice(
+	camera: Camera,
+	at: Vector3,
+	width: number,
+	height: number,
+	factor: number,
+	line: { number }
+): boolean
+	local point = camera:WorldToViewportPoint(at)
+	if point.Z <= 0 then
+		return false
+	end
+	local x = math.abs(point.X - camera.ViewportSize.X / 2) / factor
+	local y, tall = point.Y / factor, height / 2 / factor
+	return x < line[1] + width / 2 / factor and y + tall > line[2] and y - tall < line[3]
 end
 
 -- ── one tag ─────────────────────────────────────────────────────────────────
@@ -632,6 +665,11 @@ local function step()
 	local factor = ScaleLayer.getFactor()
 	local scale = math.max(factor, MIN_SCALE)
 	local eye = if camera then eyePosition(camera) else Vector3.zero
+	local half, top, foot = nil, nil, nil
+	if shown then
+		half, top, foot = noticeLine()
+	end
+	local line = if half and top and foot then { half, top, foot } else nil
 
 	for _, entry in entries do
 		attach(entry)
@@ -652,6 +690,8 @@ local function step()
 				-- The words' own width, but for a title, which is not measured.
 				local width = if titles and entry.hasTitle then NAMETAG.Width else entry.rowWidth
 				local behind = TopStack.coversBillboard(camera, at, width * scale, NAMETAG.Height * scale)
+					or line ~= nil
+						and onNotice(camera, at, width * scale, NAMETAG.Height * scale, factor, line)
 				entry.behind = math.clamp(entry.behind + (if behind then 1 else -1) / STRIP_TICKS, 0, 1)
 				alpha *= 1 - entry.behind
 			end

@@ -11,6 +11,7 @@ are in [`docs/WEAPON_MODELS.md`](../docs/WEAPON_MODELS.md#the-guns-out-of-blende
 | `Guns-1.glb` | the UMP-45 and the M1911A1, each with textures of its own |
 | `Guns-2.glb` | the AKM, the AKS-74U, the M4A1, the HK416D, the Shotgun and the M9: the owner's guns, with better details |
 | `Guns-3.glb` | the Kriss Vector, the MP7A1, the M249, the M60E4, the DAO-12, the Flamethrower, the Tesla Rifle and the FlintLock: the owner's guns too |
+| `Guns-4.glb` | the Glock-18, the Dual Pistols, the .357 Magnum, the Flare Gun, the AK-12, the PPSh-41, the M24 and the M1A EBR: the owner's guns too. The Dual Pistols are two guns in it, one for each hand |
 | `LivingRoom-1.glb` | the living room THE LAST QUIET NIGHT happens in: 58 meshes and six sets of 1024 textures |
 | `textures/` | the pictures of the first three files one by one, for the day an import comes in without them |
 | `pack.py` | how guns out of Blender become such a file, and numbers for the game |

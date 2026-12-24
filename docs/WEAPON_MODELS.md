@@ -498,6 +498,7 @@ Studio is what uploads one, so each file takes these steps once:
 | `Guns-1.glb` | the UMP-45 and the M1911A1 |
 | `Guns-2.glb` | the AKM, the AKS-74U, the M4A1, the HK416D, the Shotgun and the M9 |
 | `Guns-3.glb` | the Kriss Vector, the MP7A1, the M249, the M60E4, the DAO-12, the Flamethrower, the Tesla Rifle and the FlintLock |
+| `Guns-4.glb` | the Glock-18, the Dual Pistols, the .357 Magnum, the Flare Gun, the AK-12, the PPSh-41, the M24 and the M1A EBR |
 
 1. In Studio, with the place open: **Import 3D** (on the Home tab, or under File), and
    pick the file out of the project's folder (`~/Documents/mygame/models`).
@@ -559,7 +560,7 @@ The server's Output answers in one line for each gun:
 If the meshes come in and the textures do not, `models/textures/` has the pictures of the guns in the
 first three files as well: upload them in the Asset Manager, put a `SurfaceAppearance` in each mesh,
 and give it the four (`ColorMap`, `NormalMap`, `MetalnessMap`, `RoughnessMap`). Those of `Guns-3.glb`
-are only inside that file, to keep the download small: say so if you ever need them.
+and `Guns-4.glb` are only inside those files, to keep the download small: say so if you ever need them.
 
 ## Two copies of one gun
 

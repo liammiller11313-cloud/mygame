@@ -32,7 +32,7 @@ def receiver(b, rear=REAR, front=NOSE, well=(.580, 1.045), dimple=(.890, .385), 
     m = b.mark(); L = sh.rounded([(-HW, BOT), (HW, BOT), (HW, EDGE), (-HW, EDGE)], (.020, .020, .004, .004), 3); sh.prism(b, L, sh.through('y'), sh.soft_edge(rear, front, .006, seg=1), 'receiver', longest=.35, dens=1.1)
     dent = lambda s: lambda t: sh.prism(t, sh.rect(.168, .074, .034, 4, dimple), side(s), [(.016, HW - .012), (.010, HW - .0105), (0, HW - .002), (-.004, HW + .0015)], 'receiver', dens=1.1)
     for f in (lambda t: sh.box(t, (-HW + .014, -.150, .345), (HW - .014, FACE, .640), 'inside', 0, 'y', seg=1, dens=.4), lambda t: sh.box(t, (-.0845, well[0], .20), (.0845, well[1], .40), 'inside', 0, 'z', r=.018, seg=1, dens=.4),
-              lambda t: sh.prism(t, sh.rounded([(PORT[0] + .030, cut_z), (PORT[1], cut_z), (PORT[1], .60), (PORT[0] - .01, .60), (PORT[0] - .01, EDGE)], (.02, .010, 0, 0, 0), 3), sh.through('x'), [(0, .05), (0, HW + .01)], 'cutedge', dens=.7), dent(1), dent(-1)): sh.carve(b, tool(f), m)          # one after the other: where two cutters overlap in one tool the metal stays
+              lambda t: sh.prism(t, sh.rounded([(PORT[0] + .030, cut_z), (PORT[1], cut_z), (PORT[1], .60), (PORT[0] - .01, .60), (PORT[0] - .01, EDGE)], (.02, .010, 0, 0, 0), 3), sh.through('x'), [(0, .05), (0, HW + .01)], 'cutedge', dens=.7), *((dent(1), dent(-1)) if dimple else ())): sh.carve(b, tool(f), m)          # one after the other: where two cutters overlap in one tool the metal stays (dimple=None: a flat flank, as on the modern one)
 def rivets(b, spots, sides=(1, -1), r=.0155, h=.0065):
     for s in sides:
         T = sh.Twins()
@@ -112,7 +112,7 @@ def bolt(far=FAR, rear=.535, front=1.127, piston=1.690):
     sh.carve(o, tool(cuts), m)
     sh.turned(o, [(.80, .046), (front - .030, .046), (front - .028, .055), (front + .013, .054)], 'bolthead', (0, 0, BORE), FRONT, 14, caps=(False, False), dens=.8); sh.cap(o, o.add([(.050 * math.cos(a), front + .013, BORE + .050 * math.sin(a)) for a in np.arange(14) * math.pi / 7]), 'bolthead', FRONT, .8)
     sh.prism(o, sh.rect(.020, .022, 0, 2, (.050, BORE)), sh.through('y'), [(0, front - .11), (0, front + .015)], 'extractor')
-    sh.turned(o, [(front - .02, .029), (piston - .045, .029), (piston - .043, .043), (piston, .043)], 'piston', (0, 0, GAS), FRONT, 10, caps=(False, True), dens=.5)
+    if piston: sh.turned(o, [(front - .02, .029), (piston - .045, .029), (piston - .043, .043), (piston, .043)], 'piston', (0, 0, GAS), FRONT, 10, caps=(False, True), dens=.5)
     # the handle: flat where it runs in its slot, then round, swung a little back and up
     y = HANDLE; path = [(.066, y, .5485), (.112, y, .5485), (.128, y, .5490), (.152, y - .001, .5530), (.186, y - .008, .5620), (.224, y - .020, .5715), (.247, y - .030, .5770), (.2570, y - .034, .5795)]
     sh.tube(o, path, [.027, .026, .025, .0255, .0265, .0275, .0235, .012], 'handle', 10, dens=1.3, flat=1.0, caps=(False, True)); v0 = len(o.v)
@@ -271,14 +271,15 @@ def _inside(g, k, s): m = steel(g, k, s + 6, (.175, .176, .180), .44, .6, scratc
 
 # ── from the shape to the files, and the pictures to judge them by ───────────
 FINALS = 'hero,right,left,back34,fp_hip,fp_aim'
-def beside(folder, name, final, out, boxes=None, samples=12, wide=1548):
-    """The owner's picture and under it ours from the same side, in the same even light and at the same size. boxes: {name: (x0, y0, x1, y1)} in the owner's picture: how light and which color both are there, ours as painted (his times .8, he took it a stop too bright)."""
+def beside(folder, name, final, out, boxes=None, samples=12, wide=1548, muzzle='left'):
+    """muzzle: which way his picture looks (a gun that shows its right flank has it on the right).
+    The owner's picture and under it ours from the same side, in the same even light and at the same size. boxes: {name: (x0, y0, x1, y1)} in the owner's picture: how light and which color both are there, ours as painted (his times .8, he took it a stop too bright)."""
     import bpy, studio_bl as st, subprocess, files as fi; from mathutils import Vector
     ref = os.path.join(REF, name + '_color_side.png'); st.reset(2); s = bpy.context.scene; s.view_settings.view_transform = 'Standard'; s.view_settings.look = 'None'; s.render.film_transparent = True
     bpy.ops.import_scene.gltf(filepath=os.path.join(final, name + '.glb')); o = [q for q in s.objects if q.type == 'MESH']; su.material(o, final, name); P = np.array([q.matrix_world @ Vector(c) for q in o for c in q.bound_box]); lo, hi = P.min(0), P.max(0); mid = (lo + hi) / 2; L = hi[1] - lo[1]
     w = bpy.data.worlds.new('even'); s.world = w; w.use_nodes = True; b = w.node_tree.nodes['Background']; b.inputs[0].default_value = (1, .985, .955, 1); b.inputs[1].default_value = .72
-    k = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN')); k.data.energy = 3.6; k.data.angle = .5; s.collection.objects.link(k); k.rotation_euler = Vector((1.0, -.35, -1.1)).to_track_quat('-Z', 'Y').to_euler()
-    c = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); s.collection.objects.link(c); s.camera = c; c.location = (-3.2 * L, mid[1], mid[2] + .25); c.rotation_euler = (Vector((0, mid[1], mid[2])) - c.location).to_track_quat('-Z', 'Y').to_euler(); c.data.lens = 36 * 3.2 / 1.08; r = s.render; r.resolution_x, r.resolution_y = 1600, 760; r.film_transparent = True; r.image_settings.color_mode = 'RGBA'; s.cycles.samples = samples
+    k = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN')); k.data.energy = 3.6; k.data.angle = .5; s.collection.objects.link(k); sg = -1 if muzzle == 'left' else 1; k.rotation_euler = Vector((-sg, -.35, -1.1)).to_track_quat('-Z', 'Y').to_euler()
+    c = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); s.collection.objects.link(c); s.camera = c; c.location = (sg * 3.2 * L, mid[1], mid[2] + .25); c.rotation_euler = (Vector((0, mid[1], mid[2])) - c.location).to_track_quat('-Z', 'Y').to_euler(); c.data.lens = 36 * 3.2 / 1.08; r = s.render; r.resolution_x, r.resolution_y = 1600, 760; r.film_transparent = True; r.image_settings.color_mode = 'RGBA'; s.cycles.samples = samples
     a, e = os.path.join(folder, 'side_lit.png'), os.path.join(folder, 'side_plain.png'); r.filepath = a; bpy.ops.render.render(write_still=True); m = o[0].data.materials[0]; n, l = m.node_tree.nodes, m.node_tree.links; em = n.new('ShaderNodeEmission'); l.new([q for q in n if q.type == 'TEX_IMAGE' and q.image.name.startswith(name + '_color')][0].outputs[0], em.inputs[0]); l.new(em.outputs[0], [q for q in n if q.type == 'OUTPUT_MATERIAL'][0].inputs[0]); s.cycles.samples = 4; s.cycles.use_denoising = False; r.filepath = e; bpy.ops.render.render(write_still=True)
     code = """import sys, json, numpy as np
 from PIL import Image
@@ -357,10 +358,10 @@ def main(path, gun, paint):
                     if k != n:
                         for a, b in t.overlap(still[k]): said.setdefault((P[a], k + '.' + T[k][2][b]), {}).setdefault(i * 5, []).append(W[list(F[a])].mean(0))
             print(n, 'on its way:'); [print('   %s in %s at %s percent, e.g. %s' % (a, b, ' '.join(map(str, d)), np.round(list(d.values())[0][0], 3))) for (a, b), d in said.items()]
-    elif what == 'beside': beside(work, name, final, os.path.join(work, 'beside.png'), getattr(gun, 'BOXES', None), int(opt.get('samples', 12)))
+    elif what == 'beside': beside(work, name, final, os.path.join(work, 'beside.png'), getattr(gun, 'BOXES', None), int(opt.get('samples', 12)), muzzle=getattr(gun, 'LOOKS_TO', 'left'))
     elif what == 'finals':
         for n in names or gun.PICS: draw([{'fp_hip': 'hip', 'fp_aim': 'aim'}.get(n, n)], *done, '', wh('1280x720'), 24, {}, lambda q, n=n: os.path.join(pics, n + '.png'))
-        outline(done[0], os.path.join(pics, 'outline.png')); beside(work, name, final, os.path.join(pics, 'beside.png'), None, 24)
+        outline(done[0], os.path.join(pics, 'outline.png')); beside(work, name, final, os.path.join(pics, 'beside.png'), None, 24, muzzle=getattr(gun, 'LOOKS_TO', 'left'))
     else:
         sys.argv = [sys.argv[0]] + [q for q in sys.argv[1:]]; fi.main(os.path.join(final, 'build.py'), lambda: gun.shape(final), paint.LOOKS, gun.POINTS, hands=paint.HANDS, alone=gun.ALONE, cams=cams, name=name, tries=int(opt.get('tries', 60)))
         if what in ('all', 'paint'): outline(done[0], os.path.join(work, 'outline_done.png'))

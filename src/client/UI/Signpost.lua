@@ -48,6 +48,7 @@ local Arrow = require(script.Parent.Arrow)
 local CampaignGuide = require(script.Parent.CampaignGuide)
 local ClueGuide = require(script.Parent.ClueGuide)
 local Covering = require(script.Parent.Covering)
+local KillTally = require(script.Parent.KillTally)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local TopStack = require(script.Parent.TopStack)
 local TouchLayout = require(script.Parent.TouchLayout)
@@ -268,11 +269,22 @@ local function liftOf(goal: any): number
 	return state.lift
 end
 
+--[[ Where the left column ends for the sign. On a phone the team's panels are at the height of
+     the crosshair, and at their ends are the numbers of how many each has killed. ]]
+local function column(screen: TouchLayout.Screen): number
+	local left = TouchLayout.promptRoom(screen)
+	local far = if screen.short then KillTally.reach() else 0
+	if far > 0 then
+		left = math.max(left, LAYOUT.ScreenMargin + LAYOUT.SurvivorPanelWidth + far + SIGN.Clear)
+	end
+	return left
+end
+
 --[[ What the sign may stand on, for a plate whose foot is at `foot`: between the left
      column and the right edge, or the pad once it is that low, or the ammo panel under
      that. A phone's tips have the left of the screen while one is up (LessonController). ]]
 local function room(screen: TouchLayout.Screen, foot: number, tipped: boolean): (number, number)
-	local left, inner = TouchLayout.promptRoom(screen)
+	local left, inner = column(screen), select(2, TouchLayout.promptRoom(screen))
 	if tipped then
 		local tips = LAYOUT.ScreenMargin + TouchLayout.loadout(screen, 3, 0, screen.height).width
 		left = math.max(left, tips + SIGN.Clear)
@@ -437,22 +449,28 @@ local function nearer(wanted: number, over: number?, under: number?): number?
 end
 
 --[[ A place beside the crosshair, on the right of it (1) or the left (-1): the middle of the
-     plate, the middle of the arrow, and the height of both. Nil where there is none. ]]
-local function placeAside(screen: TouchLayout.Screen, side: number): (number?, number?, number?)
+     plate, the middle of the arrow, and the height of both. Nil where there is none. `tight`
+     lets it stand on the numbers at the ends of the panels, for want of any other. ]]
+local function placeAside(
+	screen: TouchLayout.Screen,
+	side: number,
+	tight: boolean?
+): (number?, number?, number?)
 	local middle, reach = screen.width / 2, SIGN.Arrow / 2
 	local arrowAt = middle + side * SIGN.Aside
 	local x = arrowAt + side * (reach + SIGN.Clear + state.half)
 	local wanted, lowest = screen.height / 2 - SIGN.Rise, screen.height / 2 + SIGN.Rise
 	-- How far out the plate may be: short of the cards at the left, which say the same, ...
-	local out = if side < 0 then (TouchLayout.promptRoom(screen)) + state.half else screen.width - state.half
+	local edge = if tight then (TouchLayout.promptRoom(screen)) else column(screen)
+	local out = if side < 0 then edge + state.half else screen.width - state.half
 	if screen.touch and side > 0 then
 		-- ... over the rows of the pad that are always there, and short of the buttons over those.
 		local _, shoulder = TouchLayout.stripFloor(screen)
 		lowest = math.min(lowest, shoulder - reach)
 		wanted = math.min(wanted, lowest)
 		for _, name in { "Ability2", "Heal" } do
-			local edge, _, size = TouchLayout.button(screen, name)
-			out = math.min(out, screen.width - edge - size - SIGN.Clear - state.half)
+			local inset, _, size = TouchLayout.button(screen, name)
+			out = math.min(out, screen.width - inset - size - SIGN.Clear - state.half)
 		end
 	end
 	if side * (x - out) > 0 then
@@ -478,7 +496,15 @@ end
 local function placeBeside(screen: TouchLayout.Screen, turn: number, turnable: boolean, tipped: boolean)
 	local side = if not tipped and math.sin(math.rad(turn)) < 0 then -1 else 1
 	local x, arrowAt, y = placeAside(screen, side)
-	if not y and not tipped then
+	if not y and side < 0 then
+		x, arrowAt, y = placeAside(screen, side, true)
+	elseif not y and not tipped then
+		x, arrowAt, y = placeAside(screen, -side)
+		if not y then
+			x, arrowAt, y = placeAside(screen, -side, true)
+		end
+	end
+	if not y and side < 0 then
 		x, arrowAt, y = placeAside(screen, -side)
 	end
 	if not y then

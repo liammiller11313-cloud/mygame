@@ -22,7 +22,7 @@
 ]]
 local ONLY = ""
 local LEAVE_OUT = {
-	"AKM, AKS-74U, M4A1, HK416D, Shotgun, M9, UMP-45, UMP45, M1911A1, M1911, Sawn-Off, SawnOff, Scene, Guns-1, Guns-2",
+	"AKM, AKS-74U, M4A1, HK416D, Shotgun, M9, UMP-45, UMP45, M1911A1, M1911, Sawn-Off, SawnOff, Scene, Guns-1, Guns-2, Guns-3, Guns-4",
 	"ClassicPaintballGun, ClassicRocketLauncher, ClassicSlingshot, ClassicSword, NostalgicPump, Machete",
 }
 

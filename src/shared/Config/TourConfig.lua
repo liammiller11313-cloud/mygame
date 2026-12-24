@@ -48,6 +48,8 @@ export type Step = {
 	-- Another first or second line, for when that one would not be true.
 	otherSay: string?,
 	other: string?,
+	-- And for somebody whose own pick costs more than they have: the tour has laid another one there.
+	dear: string?,
 	way: string?,
 	-- A few short lines under it: a name, and what it is.
 	list: { { string } }?,
@@ -107,6 +109,7 @@ local STEPS: { Step } = {
 		say = "BUY IT, OR DON'T",
 		why = "IT STAYS YOURS FOREVER. SAVING UP IS FINE TOO.",
 		other = "YOU CAN AFFORD THIS ONE. IT STAYS YOURS FOREVER.",
+		dear = "YOUR PICK COSTS TOO MUCH FOR NOW. YOU CAN AFFORD THIS ONE.",
 	},
 	-- In its place, for somebody who can afford nothing that is left.
 	{

@@ -469,8 +469,14 @@ function DirectorService:setPaused(on: boolean)
 	if wanted then
 		self._pausedAt = os.clock()
 	else
-		self._pauseOffset += os.clock() - self._pausedAt
+		local away = os.clock() - self._pausedAt
+		self._pauseOffset += away
 		self._pausedAt = 0
+		-- A silence ends at a time of the server's, for the screens (see hush): it waits with the rest.
+		local quiet = Attributes.get(Workspace, Attributes.Game.HushUntil, 0) or 0
+		if quiet > Workspace:GetServerTimeNow() - away then
+			Attributes.set(Workspace, Attributes.Game.HushUntil, quiet + away)
+		end
 	end
 end
 

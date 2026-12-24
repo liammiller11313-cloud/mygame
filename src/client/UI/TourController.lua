@@ -291,7 +291,7 @@ local function draw()
 		if step.id == "Shells" and not lying().against then
 			why = step.other
 		elseif step.id == "Buy" and run.pointed then
-			why = step.other
+			why = if run.dear then step.dear else step.other
 		end
 		local say = step.say
 		if step.first then
@@ -380,12 +380,12 @@ end
 local function toCounter()
 	local here = lying()
 	local forSale = ask("ProfileController", "canPin", here.id) == true
-	run.pointed = false
+	run.pointed, run.dear = false, false
 	if not (forSale and here.affordable) then
 		local entry = cheapest(true) or (not forSale and cheapest(false))
 		if entry then
 			ask("ShopController", "open", entry.category, entry.id)
-			run.pointed = true
+			run.pointed, run.dear = true, forSale
 			here = lying()
 		elseif not forSale then
 			enter("Close")

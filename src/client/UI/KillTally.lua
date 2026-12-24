@@ -40,6 +40,8 @@ local GAP = 10
 local WIDTH = 84
 local SKULL = 17
 local SKULL_GAP = 6
+-- How wide a figure is, as a share of how high.
+local FIGURE = 0.44
 
 local BEAT, BEAT_TIME = 1.14, 0.16
 local MARK, MARK_TIME = 1.5, 0.5
@@ -240,6 +242,19 @@ function KillTally.step(record: any, dt: number)
 			tally.skull.paint(tone)
 		end
 	end
+end
+
+--[[ How far past the end of the panels a teammate's number reaches just now, in reference px,
+     and 0 with none to see. Yours is left out: it is at the foot of the column, where nothing
+     else comes. ]]
+function KillTally.reach(): number
+	local far = 0
+	for _, tally in tallies do
+		if not tally.mine and tally.holder.Visible then
+			far = math.max(far, GAP + #tally.label.Text * TEXT.Small * FIGURE)
+		end
+	end
+	return far
 end
 
 -- The player's own switch, KILL COUNTER in SETTINGS.

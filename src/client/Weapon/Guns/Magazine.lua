@@ -94,6 +94,11 @@ local PALM = Vector3.new(0, -0.1, 0.02)
 local BESIDE = 0.1
 local BEHIND = Vector3.new(0, 0, 0.03)
 
+--[[ A handle farther back than this, from the hand on the grip, is left alone: a hand that draws it
+     is half a stud from the eye and as big as the gun. The bolt of such a gun is held by a catch,
+     and goes home as soon as the magazine is in. ]]
+local TOO_NEAR = 0.25
+
 -- One that is dropped: seconds to slide out of the well, studs a second faster every second, turns a second, and gone.
 local SLIDES_OUT = 0.12
 local FALLS = 24
@@ -207,6 +212,9 @@ function Magazine.start(rig: Rig, magazine: number, one: boolean)
 	local bolt = rig.pieces[GunPieces.Bolt]
 	state.knob = bolt ~= nil and bolt.knob ~= nil
 	local handle = if state.knob then bolt else rig.pieces[GunPieces.Charge]
+	if handle and not state.knob and handle.rest.Position.Z > TOO_NEAR then
+		handle = nil
+	end
 	if handle then
 		local at = handle.knob or handle.rest.Position
 		local side = if at.X > BESIDE / 2 then BESIDE else -BESIDE
@@ -365,7 +373,9 @@ function Magazine.step(rig: Rig, pivot: CFrame, dt: number, ammo: number, progre
 	if handle and not state.knob then
 		handle.at = handle.reach
 			* (
-				if loading and state.empty
+				if loading
+						and state.empty
+						and state.drawn
 					then smooth(share(progress, DRAW)) * (1 - share(progress, LET_GO))
 					else 0
 			)
