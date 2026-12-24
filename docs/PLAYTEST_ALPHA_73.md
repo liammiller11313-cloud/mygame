@@ -9,7 +9,7 @@ lines of the Output.
 
 ## 0. Before you start
 
-- [ ] `git pull`, `rojo serve`, **Connect**, Play: the build line ends in **alpha73**.
+- [ ] `git pull`, `rojo serve`, **Connect**, Play: the build line ends in **alpha73b**.
 - [ ] **Import** what is not in the place yet, each once, changing nothing (Import 3D, pick the file in
       `~/Documents/mygame/models`), then drag what comes out of the Workspace into the folder named here, and save. Your own
       models stay where they are.
@@ -48,6 +48,10 @@ anything gray, upside down or floating?
 
 ## 3. Small things
 
+- [ ] **M1911A1 and UMP-45, aimed:** the little lights are amber and do not glare. The front dot is on the crosshair and the
+      gauge of the M1911A1 is well under it.
+- [ ] **Shoot at a white wall from a few steps away,** the UMP-45 on full automatic: the wall lights up with the shots, and the
+      screen does not go white.
 - [ ] **iPhone, Campaign:** when the LIGHT TOWER sign stands on the left, it stands beside your friends' numbers and not on
       them.
 - [ ] **The big line over the crosshair** (YOU'RE ALONE, ROCHELLE IS DOWN): the name over a friend who stands right behind it goes out while

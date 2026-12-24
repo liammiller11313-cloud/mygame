@@ -39,8 +39,8 @@ It comes by itself before your first Campaign round on a server. To see it at an
 - [ ] **Sound:** rain, the TV, voices, the siren, the crash, the hands on the glass, the door. Which one sounds wrong? Do
       the people on TV speak at all? (If they do not, there are captions.)
 - [ ] **Skip:** hold the key or tap. The round goes on, the others are not held up longer than the film.
-- [ ] **Once each time you join.** A second Campaign round on the same server starts without it. Is that right for people who
-      play every day, or should it come once and never again? SETTINGS, GAMEPLAY turns it off.
+- [ ] **Once each time you join.** A second Campaign round on the same server starts without it. SETTINGS, GAMEPLAY turns
+      it off.
 - [ ] **On the Backrooms** the door opens onto a yellow hallway instead.
 - [ ] With `LivingRoom-1.glb` in: is it the modeled room? The Output says how many pieces it found.
 

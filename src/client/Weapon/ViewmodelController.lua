@@ -2187,6 +2187,11 @@ function ViewmodelController:onFired(definition: any, _seed: number)
 		local now = os.clock()
 		local camera = Workspace.CurrentCamera
 		flash:show(muzzle.WorldCFrame, definition, if camera then camera.CFrame else nil)
+		--[[ Less of it in front of something white, or close to a wall, as the flashlight does it: a white
+		     wall lit by every shot of an SMG is a white screen ten times a second. ]]
+		local torch = Registry.find("FlashlightController")
+		local share = if torch and typeof(torch.getShare) == "function" then torch:getShare() else 1
+		flash.light.Brightness = FLASH_LIGHT_BRIGHTNESS * share ^ 0.75
 		flash.light.Enabled = true
 		flashUntil = now + FLASH_SECONDS
 

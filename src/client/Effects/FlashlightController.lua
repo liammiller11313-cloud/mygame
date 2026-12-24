@@ -291,6 +291,12 @@ function FlashlightController:isEnabled(): boolean
 	return enabled
 end
 
+--[[ How much light what stands before this player can take, of 1: what the beam is turned down to just
+     now. The light of their own shots asks as well (ViewmodelController). ]]
+function FlashlightController:getShare(): number
+	return if enabled and not cinematic then given else 1
+end
+
 --[[ Off while a cutscene or the end-of-round card has the screen, pushed by
      OverlayController's cinematic switch. See WHEN IT IS OFF. ]]
 function FlashlightController:setCinematic(value: boolean)

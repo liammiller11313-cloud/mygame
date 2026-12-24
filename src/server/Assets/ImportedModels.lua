@@ -133,11 +133,12 @@ local PAIRS: { [string]: { string } } = {
 -- How far apart they lie in the model they are put in, in studs. In the hands they are held as a pair is.
 local APART = 1.2
 
--- What a vial glows in: old green, amber, or the red of a lamp on top of a mast. And what is
--- electric about the Tesla Rifle.
+--[[ What a vial glows in: old green, amber, or the red of a lamp on top of a mast. And what is
+     electric about the Tesla Rifle. Neon is drawn brighter than its color says, and whatever that
+     takes past full goes over into yellow and white: the amber is a dark orange here for it. ]]
 local GLOWS = table.freeze({
 	green = Color3.fromRGB(186, 255, 128),
-	amber = Color3.fromRGB(255, 158, 54),
+	amber = Color3.fromRGB(214, 104, 26),
 	red = Color3.fromRGB(255, 62, 34),
 	yellow = Color3.fromRGB(255, 224, 74),
 	white = Color3.fromRGB(240, 244, 255),
