@@ -1287,7 +1287,8 @@ function InventoryService:_stepReload(record, dt: number)
 					reload.timer = 0
 					break
 				end
-				if entry.ammo >= definition.magSize then
+				-- Full, or that was the last one there is: nobody reaches for another.
+				if entry.ammo >= definition.magSize or entry.reserve == 0 then
 					reload.phase = PHASE_TAIL
 					reload.timer = 0
 					break

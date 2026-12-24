@@ -1620,7 +1620,12 @@ function ViewmodelController:setWeapon(weaponId: string?, definition: any)
 	pinPivot(built, definition, supplied)
 	-- Fit before measuring anything off the model: the muzzle, the sight and the
 	-- flash are all placed against its final geometry.
-	fitScale(built, pose)
+	local held = GunMotion.held(built, pose)
+	if held then
+		current.pose = held
+	else
+		fitScale(built, pose)
+	end
 
 	model = built
 	--[[ Before the muzzle: a pair's halves are moved by this, and the muzzle
@@ -1883,7 +1888,7 @@ local function ejectShell(beside: number?, mouth: CFrame?)
 	     weapon's own length rather than by a fixed distance — a constant tuned
 	     for a rifle throws a pistol's brass out of the barrel. ]]
 	local base = if mouth
-		then mouth * CFrame.new(beside or 0, 0, 0.12)
+		then mouth * CFrame.new(beside or 0, 0, if beside then 0.12 else 0)
 		else muzzle.WorldCFrame * CFrame.new(0.18 + (beside or 0), 0, current.pose.length * 0.45)
 	for _, part in slot.parts do
 		part.Anchored = false
@@ -1895,13 +1900,15 @@ local function ejectShell(beside: number?, mouth: CFrame?)
 		then (if shell.Size.X > shell.Size.Z then math.pi / 2 else 0)
 		else math.random() * math.pi * 2
 	shell.CFrame = base * CFrame.Angles(0, turn, 0)
-	local sideways = if mouth
+	-- A mouth with nothing beside it is the port in the side of a pump gun, and not an open breech.
+	local breech = mouth ~= nil and beside ~= nil
+	local sideways = if breech
 		then (beside or 0) * 2
 		elseif beside then definition.ejectSpeed * 0.25
 		else definition.ejectSpeed
 	shell.AssemblyLinearVelocity = base.RightVector * sideways
 		+ base.UpVector * definition.ejectUp
-		- base.LookVector * (if mouth then definition.ejectSpeed * 0.45 else 0)
+		- base.LookVector * (if breech then definition.ejectSpeed * 0.45 else 0)
 	shell.AssemblyAngularVelocity = Vector3.new(
 		(math.random() - 0.5) * definition.spin,
 		(math.random() - 0.5) * definition.spin,
@@ -2150,6 +2157,7 @@ function ViewmodelController:onFired(definition: any, _seed: number)
 	]]
 	if dual.muzzleLeft and dual.muzzleRight then
 		local firing = if dual.nextIsLeft then dual.muzzleLeft else dual.muzzleRight
+		GunMotion.fired(dual.nextIsLeft)
 		dual.nextIsLeft = not dual.nextIsLeft
 		if firing then
 			muzzle = firing
@@ -2175,7 +2183,10 @@ function ViewmodelController:onFired(definition: any, _seed: number)
 	end
 
 	if definition.shellEject then
-		ejectShell()
+		-- Out of a gun whose fore-end or bolt is seen to move it comes with that, or it falls out of the chambers: see update.
+		if not GunMotion.keeps() then
+			ejectShell(nil, GunMotion.port(model))
+		end
 	else
 		current.spent += 1
 	end
@@ -2280,6 +2291,9 @@ function ViewmodelController:onShellLoaded(seconds: number?)
 	     Off the time a shell takes now, `seconds`: the shotguns load one every
 	     0.38 to 0.42 seconds, and three quarters of that once the team has FIELD
 	     DRILL, which is sooner than ROUND_LIFETIME is over. ]]
+	if GunMotion.reloads() then
+		return -- its own shell is what the hand has brought
+	end
 	local each = seconds
 		or (if current.definition then tonumber(current.definition.reloadPerShell) or 0 else 0)
 	if each > LONG_SHELL then
@@ -2297,9 +2311,20 @@ function ViewmodelController:onReloadFinished(_completed: boolean)
 	clearLoadedRound()
 end
 
+-- Whether the gun in hand has a fore-end that is seen to be worked: that takes a moment. Not behind a menu.
+function ViewmodelController:pumps(): boolean
+	return model ~= nil and not current.hidden and GunMotion.pumps()
+end
+
+-- Whether it shuts by itself after the last shell, and is heard to: nothing has to be worked then.
+function ViewmodelController:shuts(): boolean
+	return model ~= nil and not current.hidden and GunMotion.shuts()
+end
+
 --[[ The pump, the bolt, the slide — whatever the weapon calls it, the hand
      moves and the weapon rocks. Sharp and short; this is punctuation. ]]
 function ViewmodelController:onPump()
+	GunMotion.pump()
 	local speed = kickPosition.speed
 	kickPosition:impulse(Vector3.new(0, 0.04 * speed * IMPULSE_GAIN, 0.16 * speed * IMPULSE_GAIN))
 	local rotationSpeed = kickRotation.speed
@@ -2448,6 +2473,7 @@ local function setHidden(hidden: boolean)
 		model.Parent = nil
 	else
 		model.Parent = Workspace.CurrentCamera
+		GunMotion.settle()
 	end
 end
 
@@ -2819,7 +2845,7 @@ local function update(deltaTime: number)
 	     than snapping. See the RELOAD_ block. ]]
 	local wantedRoll = if current.reloading then 1 else 0
 	current.reloadRoll += (wantedRoll - current.reloadRoll) * math.min(dt / RELOAD_SECONDS, 1)
-	local reloadScale = current.reloadRoll * (1 - aimAlpha)
+	local reloadScale = current.reloadRoll * (if GunMotion.sinks() then 1 else 1 - aimAlpha)
 	local slideScale = slid * (1 - aimAlpha) * (1 - reloadScale)
 
 	--[[ Push the pose out by however much the frame narrowed. Same direction from
@@ -2911,7 +2937,9 @@ local function update(deltaTime: number)
 	-- What moves on the gun itself, once the gun is where it is.
 	local weapon = if GunMotion.isOn() then Registry.find("WeaponController") else nil
 	if weapon then
-		local events, fallen = GunMotion.step(model, dt, (weapon:getAmmo()), weapon:getReloadProgress())
+		local ammo, reserve = weapon:getAmmo()
+		local progress, tail = weapon:getReloadProgress()
+		local events, fallen = GunMotion.step(model, dt, ammo, progress, tail, reserve)
 		if fallen then
 			local mouth = GunMotion.breech(model)
 			for _, beside in fallen do
@@ -2923,6 +2951,8 @@ local function update(deltaTime: number)
 			for _, event in events do
 				if event == "Shut" then
 					ViewmodelController:onPump()
+				elseif event == "Hull" then
+					ejectShell(nil, GunMotion.port(model))
 				end
 				weapon:onGunMoved(event)
 			end

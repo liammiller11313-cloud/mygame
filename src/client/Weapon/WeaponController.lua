@@ -1550,6 +1550,11 @@ function WeaponController:beginReload(): boolean
 
 	local viewmodel = Registry.find("ViewmodelController")
 	if viewmodel then
+		--[[ R right after a shot: the hand that would work the fore-end is off for a shell. What was fired
+		     stays in the gun, and the stroke at the end of the reload throws it out. ]]
+		if viewmodel:pumps() then
+			state.pumpAt = 0
+		end
 		viewmodel:onReloadStarted(definition, state.reload.perShell)
 	end
 	return true
@@ -1584,11 +1589,15 @@ local function stepReload(dt: number)
 				end
 				state.lastPredictAt = os.clock()
 				WeaponController.ammoChanged:fire(state.ammo, state.reserve)
-				playLocal(cue(definition, "ShellInsert"))
+				-- (One that was seen to go in made this sound then: a flare is home well before the gun is shut.)
+				if not reload.heard then
+					playLocal(cue(definition, "ShellInsert"))
+				end
 				if viewmodel then
 					viewmodel:onShellLoaded(shell)
 				end
-				if state.ammo >= definition.magSize then
+				-- Full, or that was the last one there is: nobody reaches for another.
+				if state.ammo >= definition.magSize or state.reserve == 0 then
 					reload.phase = "Tail"
 					reload.timer = 0
 					break
@@ -1613,15 +1622,23 @@ local function stepReload(dt: number)
 		end
 	end
 
-	if reload.phase == "Tail" and reload.timer >= reloadTimeFor(definition) then
-		local rack = cue(definition, "Pump")
-		playLocal(rack)
-		-- The kick goes with the sound: a weapon whose voice has no pump (the
-		-- flare pistol's tail is its breech closing) does not rack one.
-		if viewmodel and rack ~= nil then
-			viewmodel:onPump()
+	if reload.phase == "Tail" then
+		local whole = reloadTimeFor(definition)
+		local seen = viewmodel ~= nil and viewmodel:pumps()
+		reload.racked = reload.racked or (viewmodel ~= nil and viewmodel:shuts())
+		if not reload.racked and reload.timer >= whole * (if seen then WeaponConfig.RackPoint else 1) then
+			reload.racked = true
+			local rack = cue(definition, "Pump")
+			playLocal(rack)
+			-- The kick goes with the sound: a weapon whose voice has no pump (the
+			-- flare pistol's tail is its breech closing) does not rack one.
+			if viewmodel and rack ~= nil then
+				viewmodel:onPump()
+			end
 		end
-		endReload(true)
+		if reload.timer >= whole then
+			endReload(true)
+		end
 	end
 end
 
@@ -1732,22 +1749,23 @@ end
 	count climbing — which is both what the player is actually waiting on and
 	what a single bar spanning the whole reload would misrepresent, since a
 	shotgun reload can be cancelled after any shell. The tail (pump, ready)
-	reports 1: the ammo is already in the gun by then.
+	reports 1: the ammo is already in the gun by then. How far that has got is the
+	second number, or -1 before it, for the hands (Weapon/GunMotion).
 ]]
-function WeaponController:getReloadProgress(): number
+function WeaponController:getReloadProgress(): (number, number)
 	local reload = state.reload
 	local definition = state.definition
 	if not reload or not definition then
-		return -1
+		return -1, -1
 	end
 	if reload.phase ~= "Load" then
-		return 1
+		return 1, math.clamp(reload.timer / math.max(reloadTimeFor(definition), 1e-3), 0, 1)
 	end
 	local step = if reload.perShell then shellTimeFor(definition) else reloadTimeFor(definition)
 	if step <= 0 then
-		return 1
+		return 1, -1
 	end
-	return math.clamp(reload.timer / step, 0, 1)
+	return math.clamp(reload.timer / step, 0, 1), -1
 end
 
 --[[ What just moved on the gun in hand, for the ear: a gun whose pieces move by themselves
@@ -1755,7 +1773,11 @@ end
 function WeaponController:onGunMoved(event: string)
 	if event == "Shells" then
 		playLocal(cue(state.definition, "ShellInsert"))
-	elseif event == "Cocked" then
+		if state.reload then
+			state.reload.heard = true
+		end
+	elseif event == "Cocked" or event == "Open" then
+		-- (The catch of a lid is as small a click as a hammer's.)
 		playLocal(cue(state.definition, "Cock"))
 	elseif event == "Rack" then
 		playLocal(cue(state.definition, "Bolt"))

@@ -490,6 +490,7 @@ Studio is what uploads one, so each file takes these steps once:
 |---|---|
 | `Sawn-Off.glb` | the Sawn-Off |
 | `Guns-1.glb` | the UMP-45 and the M1911A1 |
+| `Guns-2.glb`, which comes next | the AKM, the AKS-74U, the M4A1, the HK416D, the Shotgun and the M9 |
 
 1. In Studio, with the place open: **Import 3D** (on the Home tab, or under File), and
    pick the file out of the project's folder (`~/Documents/mygame/models`).
@@ -506,14 +507,18 @@ move one of them.
 **Your own model of the same gun is not touched.** As long as the new one is in the folder,
 the game uses the new one, and yours waits there. Take the new one out, and yours is back.
 
+`modelRotation` and `worldLength` in `WeaponConfig` are about your own model of a gun. One out
+of these files is the right way round and the right size as it is, and is never turned by them.
+
 What moves by itself does so in first person (`Weapon/GunMotion`): slides and bolts run with
 every shot and stand open when nothing is left, hammers fall, magazines come out and new
-ones go in. The small lights in the metal say what is left in the gun: they go dark one after
-the other as you shoot, and the reload lights them again.
+ones go in, a pump is pumped and a shell pushed in after the other. On the guns with small
+lights in the metal those say what is left: they go dark one after the other as you shoot, and
+the reload lights them again.
 
-**The next ones are your own guns, with better details.** The Sawn-Off, the UMP-45 and the
-M1911A1 are designs of this project. From here on each gun is made after the one in your
-folder. Its shape gets out of Studio like this, once for all of them:
+**The Sawn-Off, the UMP-45 and the M1911A1 are designs of this project. All the others are your own
+guns, with better details:** each is made after the one in your folder, and looks like it. The
+shape of a gun gets out of Studio like this, once for all of them:
 
 1. Do not press Play. Paste `studio-scripts/GunShapes.lua` into the command bar and press
    Enter. Copies of all your guns stand in rows, and `GunShapes` is selected.

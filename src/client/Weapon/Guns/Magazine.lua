@@ -89,15 +89,19 @@ local AWAY = Vector3.new(-0.45, -1.35, 0.45)
 -- A new one is lined up this share of its way under the well, and comes there at this slant.
 local LINED_UP = 0.8
 local SLANT_PITCH, SLANT_ROLL = math.rad(-24), math.rad(20)
--- The palm is under it, and beside the handle.
+-- The palm is under it, and beside the handle, on whichever side that is.
 local PALM = Vector3.new(0, -0.1, 0.02)
-local BESIDE = Vector3.new(-0.1, 0, 0.03)
+local BESIDE = 0.1
+local BEHIND = Vector3.new(0, 0, 0.03)
 
 -- One that is dropped: seconds to slide out of the well, studs a second faster every second, turns a second, and gone.
 local SLIDES_OUT = 0.12
 local FALLS = 24
 local TUMBLES = 5
 local GONE = 0.45
+
+-- When a drum comes round by one after a shot, in seconds, from and to.
+local ROUND = { 0.03, 0.15 }
 
 -- One run of a slide, in seconds, and the share of it that goes back. A fast gun has less.
 local RUN, FASTEST = 0.09, 0.045
@@ -108,15 +112,17 @@ local state = {
 	ammo = -1,
 	progress = -1,
 	magazine = 1,
-	-- Seconds since the last shot, and how long its slide takes.
+	-- Seconds since the last shot, and how long its slide takes. And how many there were.
 	since = 9,
 	run = RUN,
+	shots = 0,
 	-- There was nothing in it as the reload began.
 	empty = false,
 	-- Whether the left hand is only there for a reload.
 	one = false,
-	-- Whether there is a handle to draw.
+	-- Whether there is a handle to draw, and whether it is one with the bolt.
 	drawn = false,
+	knob = false,
 	-- Seconds since the old magazine was let go.
 	fallen = 0,
 	-- Where the left hand goes, from where it holds the gun: under the magazine, and at the handle.
@@ -198,9 +204,13 @@ function Magazine.start(rig: Rig, magazine: number, one: boolean)
 		end
 		state.palm = under - rig.hold
 	end
-	local handle = rig.pieces[GunPieces.Charge]
+	local bolt = rig.pieces[GunPieces.Bolt]
+	state.knob = bolt ~= nil and bolt.knob ~= nil
+	local handle = if state.knob then bolt else rig.pieces[GunPieces.Charge]
 	if handle then
-		state.handle = handle.rest.Position + BESIDE - rig.hold
+		local at = handle.knob or handle.rest.Position
+		local side = if at.X > BESIDE / 2 then BESIDE else -BESIDE
+		state.handle = at + Vector3.new(side, 0, 0) + BEHIND - rig.hold
 	end
 	state.drawn = handle ~= nil and not one
 	if one and #rig.arm > 0 then
@@ -213,8 +223,10 @@ function Magazine.stop()
 	state.progress = -1
 	state.since = 9
 	state.run = RUN
+	state.shots = 0
 	state.empty = false
 	state.drawn = false
+	state.knob = false
 	state.fallen = 0
 	state.away = false
 	state.palm = Vector3.zero
@@ -222,6 +234,12 @@ function Magazine.stop()
 	state.pose = { 0, 0, 0, 0, 0, 0 }
 	state.turn = CFrame.identity
 	state.place = Vector3.zero
+end
+
+-- It was out of the picture for a while: its slide has run, and what it dropped is gone.
+function Magazine.settle()
+	state.since = 9
+	state.fallen = if state.fallen > 0 then GONE else 0
 end
 
 -- When the slide of this gun is let go.
@@ -259,10 +277,14 @@ local function runs(ammo: number, loading: boolean, progress: number): number
 	local back = BACK * state.run
 	local out = if state.since < back then math.sqrt(state.since / back) else 1
 	if loading and state.empty then
+		if state.knob then
+			-- Nothing held it, so it is shut, and a hand draws it once the new magazine is in.
+			return smooth(share(progress, DRAW)) * (1 - share(progress, LET_GO))
+		end
 		-- It stands open until the new magazine is in, and then nothing holds it: it does not ease.
 		local gone = share(progress, letGo())
 		return 1 - gone * gone
-	elseif ammo <= 0 then
+	elseif ammo <= 0 and not state.knob then
 		return out
 	elseif state.since < state.run then
 		return if state.since < back then out else 1 - smooth((state.since - back) / (state.run - back))
@@ -311,6 +333,7 @@ function Magazine.step(rig: Rig, pivot: CFrame, dt: number, ammo: number, progre
 		-- Its slide is home before the next one: so long as the last two were apart, at the most.
 		state.run = math.clamp(state.since * 0.9, FASTEST, RUN)
 		state.since = 0
+		state.shots += 1
 	end
 	state.ammo = ammo
 	if loading and before < 0 then
@@ -338,8 +361,8 @@ function Magazine.step(rig: Rig, pivot: CFrame, dt: number, ammo: number, progre
 	if trigger then
 		trigger.at = trigger.reach * math.clamp(1 - state.since / PULL, 0, 1)
 	end
-	local handle = pieces[GunPieces.Charge]
-	if handle then
+	local handle = if state.knob then pieces[GunPieces.Bolt] else pieces[GunPieces.Charge]
+	if handle and not state.knob then
 		handle.at = handle.reach
 			* (
 				if loading and state.empty
@@ -354,6 +377,13 @@ function Magazine.step(rig: Rig, pivot: CFrame, dt: number, ammo: number, progre
 	local away = state.turn:Inverse() * (rig.hold + AWAY - state.place) - rig.hold
 	local hand = if state.one then away else Vector3.zero
 	if mag then
+		if loading and progress >= BRING[1] then
+			state.shots = 0
+		end
+		-- (Nothing on a magazine: only a drum that is seen to turn has a second motion.)
+		mag.spun = if state.shots > 0
+			then mag.turned * (state.shots - 1 + smooth(share(state.since, ROUND)))
+			else 0
 		local way = mag.axle.XVector
 		local lined = way * (mag.reach * LINED_UP)
 		local carried = CFrame.identity
@@ -408,7 +438,8 @@ function Magazine.step(rig: Rig, pivot: CFrame, dt: number, ammo: number, progre
 		end
 		local rounds = pieces[GunPieces.Rounds]
 		if rounds then
-			rig.carried[GunPieces.Rounds] = carried
+			-- (One that says it goes along with the magazine does so by itself.)
+			rig.carried[GunPieces.Rounds] = if rounds.on then CFrame.identity else carried
 			local fresh = loading and progress >= BRING[1]
 			local left = if fresh then 1 else math.clamp(ammo / state.magazine, 0, 1)
 			rounds.at = rounds.reach * (1 - left)

@@ -18,10 +18,9 @@
 	             round: a special or a boss within THREAT_MAX_DISTANCE, in its
 	             own outline colour (see collectThreats)
 	  PICKUPS    ItemColor within ItemMaxDistance, so a medkit on a shelf is
-	             findable without a search. Two kinds get only a light wash of
-	             fill (LIGHT_FILL), so the outline does not hide what they are: an
-	             enchantment book, in its own enchantment's colour, and a pickup
-	             the game builds itself
+	             findable without a search. Only a light wash of fill (LIGHT_FILL),
+	             so the outline does not hide what they are; an enchantment book's
+	             is in its own enchantment's colour
 	  THE JOB    in a Campaign round, the one thing the team is to use next, near
 	             it: the fuse, the note, the light tower's box, the mast's switch.
 	             The same thing the card and the sign are about (see collectGoal)
@@ -31,10 +30,18 @@
 	silhouette when a teammate is behind geometry, a bare rim when they are in
 	plain sight. Roblox's Highlight cannot express that on its own —
 	HighlightDepthMode.Occluded means "not visible through walls at all", which
-	is the exact opposite of what this system exists for. So every Highlight
-	here is AlwaysOnTop, and the FILL is switched off for teammates the camera
-	can actually see, by one raycast per teammate on the throttled tick. Set
+	is the exact opposite of what this system exists for. So a Highlight here is
+	AlwaysOnTop, and the FILL is switched off for teammates the camera can
+	actually see, by one raycast per teammate on the throttled tick. Set
 	TeammateOccludedOnly = false and the fill stays on always.
+
+	── AND IN PLAIN SIGHT IT IS OCCLUDED ───────────────────────────────────────
+	On top of everything means on top of the player's own gun and hands as well: a
+	bottle on the shelf behind the gun was an orange shape painted over it. What
+	the camera can see needs no help through a wall, so it is drawn where it is,
+	behind whatever is before it, and goes on top only while a wall hides it.
+	Except somebody who is down or pinned, and a spotted special: those cut
+	through everything.
 
 	── PERFORMANCE ─────────────────────────────────────────────────────────────
 	Highlights are not free — the engine renders them in one pass with a soft
@@ -64,6 +71,7 @@ local EnchantConfig = require(Shared.Config.EnchantConfig)
 local Enums = require(Shared.Enums)
 local InfectedConfig = require(Shared.Config.InfectedConfig)
 local PuzzleConfig = require(Shared.Config.PuzzleConfig)
+local RaycastUtil = require(Shared.Util.RaycastUtil)
 local Registry = require(Shared.Util.Registry)
 local Rivals = require(Shared.Util.Rivals)
 local RequisitionConfig = require(Shared.Config.RequisitionConfig)
@@ -187,6 +195,9 @@ type Record = {
 	color: Color3,
 	pulsing: boolean,
 	fill: number,
+	-- Whether it is drawn on top of everything, and how often in a row it should have been the other way.
+	through: boolean,
+	doubts: number,
 }
 
 type Candidate = {
@@ -222,6 +233,13 @@ local scanAccumulator = SCAN_INTERVAL
 
 local losParams = RaycastParams.new()
 local losFilter: { Instance } = {}
+
+--[[ How often in a row a thing has to be found behind something, or no longer, before it is
+     drawn that way: a doorpost that passes before it is not worth a flicker. And how far round it
+     the ray may end and still have met it: a thing on a shelf is partly in the shelf. Not further, or
+     the wall it stands against from the other side would count as nothing. ]]
+local SURE = 2
+local TOUCHING = 0.2
 
 local hud: any = nil
 
@@ -284,6 +302,46 @@ local function isOccluded(from: Vector3, target: BasePart, character: Model?): b
 	return Workspace:Raycast(from, delta, losParams) ~= nil
 end
 
+-- Whether a wall, or anything else that stands there, is between the camera and a thing. No body is, and no window.
+local function isBehind(from: Vector3, target: Instance): boolean
+	local box: CFrame, size: Vector3
+	if target:IsA("Model") then
+		box, size = target:GetBoundingBox()
+	elseif target:IsA("BasePart") then
+		box, size = target.CFrame, target.Size
+	else
+		return true
+	end
+	local delta = box.Position - from
+	local distance = delta.Magnitude
+	if distance < 0.1 then
+		return false
+	end
+	table.clear(losFilter)
+	table.insert(losFilter, target)
+	for _, body in
+		{ player.Character, Workspace.CurrentCamera, Workspace:FindFirstChild("Infected") } :: { any }
+	do
+		if body then
+			table.insert(losFilter, body)
+		end
+	end
+	for _, other in Players:GetPlayers() do
+		if other ~= player and other.Character then
+			table.insert(losFilter, other.Character)
+		end
+	end
+	losParams.FilterDescendantsInstances = losFilter
+	local _, hit = RaycastUtil.solidAhead(from, delta.Unit, distance, losParams)
+	if not hit then
+		return false
+	end
+	local met = box:PointToObjectSpace(hit.Position)
+	return math.abs(met.X) > size.X / 2 + TOUCHING
+		or math.abs(met.Y) > size.Y / 2 + TOUCHING
+		or math.abs(met.Z) > size.Z / 2 + TOUCHING
+end
+
 local function pushCandidate(
 	target: Instance,
 	rank: number,
@@ -335,9 +393,7 @@ local function acquire(): Highlight
 
 	local highlight = Instance.new("Highlight")
 	highlight.Name = "FL_Outline"
-	--[[ Always on top, always. Occluded would mean "not visible through walls",
-	     which would delete the only reason this system exists; the fill is what
-	     gets switched instead. See the header. ]]
+	-- On top until it is known to be in plain sight. See the header, and applyCandidates.
 	highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
 	highlight.OutlineTransparency = 0
 	highlight.FillTransparency = 1
@@ -505,22 +561,19 @@ local function collectThreats(eye: Vector3)
 	end
 end
 
---[[ The fill over a pickup whose own colours say which thing it is: a light wash.
-     At the items' usual fill, two thirds solid, everything inside ItemMaxDistance
-     came out the same orange.
+--[[ The fill over a pickup: a light wash. Two thirds solid, as a teammate's is, everything inside
+     ItemMaxDistance came out the same flat orange, a medkit and a bottle and a gun alike, and
+     the models somebody chose for them could not be told apart.
 
      On an enchantment book that hid the one thing that tells a team which
      enchantment is lying there: its colours, on its covers and its sigil. The
-     outline takes its colour as well. On a pickup the game builds itself it hid
-     the green screen, the red stripe and the white label those are known by.
+     outline takes its colour as well.
 
      Only the fill: the line round it stays solid, and that is what finds a thing
-     in the dark or through a wall. A supplied model keeps the usual fill, because
-     how that looks is for whoever made it to say. ]]
+     in the dark or through a wall. ]]
 local LIGHT_FILL = 0.8
 local ENCHANT_BOOK_TAG = Attributes.EnchantBookTag
 local ENCHANT_BOOK_ID = Attributes.EnchantBook.Id
-local BUILT_IN = Attributes.Pickup.BuiltIn
 
 local function collectPickups(eye: Vector3)
 	local maxDistance = OUTLINE.ItemMaxDistance
@@ -540,16 +593,11 @@ local function collectPickups(eye: Vector3)
 
 		local distance = (pivot - eye).Magnitude
 		if distance <= maxDistance then
-			local color, fill = OUTLINE.ItemColor, OUTLINE.TeammateTransparency
-			if CollectionService:HasTag(model, ENCHANT_BOOK_TAG) then
-				local enchant = EnchantConfig.get(model:GetAttribute(ENCHANT_BOOK_ID))
-				if enchant then
-					color, fill = enchant.color, LIGHT_FILL
-				end
-			elseif model:GetAttribute(BUILT_IN) then
-				fill = LIGHT_FILL
-			end
-			pushCandidate(model, RANK_ITEM, distance, color, fill, false)
+			local enchant = if CollectionService:HasTag(model, ENCHANT_BOOK_TAG)
+				then EnchantConfig.get(model:GetAttribute(ENCHANT_BOOK_ID))
+				else nil
+			local color = if enchant then enchant.color else OUTLINE.ItemColor
+			pushCandidate(model, RANK_ITEM, distance, color, LIGHT_FILL, false)
 		end
 	end
 end
@@ -578,7 +626,18 @@ local function collectGoal(eye: Vector3)
 	end
 end
 
-local function applyCandidates()
+--[[ Whether one is to be drawn on top of everything. A teammate says so by the fill, which goes by
+     the same question; for a thing it is asked here, of the few that are drawn at all. ]]
+local function wantsThrough(entry: Candidate, eye: Vector3): boolean
+	if entry.rank == RANK_TROUBLE or entry.rank == RANK_THREAT then
+		return true
+	elseif entry.rank == RANK_TEAMMATE then
+		return entry.fill < 1
+	end
+	return isBehind(eye, entry.target)
+end
+
+local function applyCandidates(eye: Vector3)
 	table.sort(candidates, byUrgency)
 
 	local limit = math.min(candidateCount, MAX_HIGHLIGHTS)
@@ -599,6 +658,8 @@ local function applyCandidates()
 				color = entry.color,
 				pulsing = entry.pulsing,
 				fill = -1,
+				through = wantsThrough(entry, eye),
+				doubts = 0,
 			}
 			records[target] = record
 			recordCount += 1
@@ -609,6 +670,9 @@ local function applyCandidates()
 			fresh.FillColor = entry.color
 			fresh.OutlineColor = entry.color
 			fresh.FillTransparency = 1
+			fresh.DepthMode = if record.through
+				then Enum.HighlightDepthMode.AlwaysOnTop
+				else Enum.HighlightDepthMode.Occluded
 			fresh.Adornee = target
 			fresh.Enabled = true
 		end
@@ -617,6 +681,19 @@ local function applyCandidates()
 		record.pulsing = entry.pulsing
 
 		local highlight = record.highlight
+		if wantsThrough(entry, eye) == record.through then
+			record.doubts = 0
+		else
+			record.doubts += 1
+			-- (Somebody who needs help is seen through the wall at once.)
+			if record.doubts >= SURE or entry.rank <= RANK_TEAMMATE then
+				record.through = not record.through
+				record.doubts = 0
+				highlight.DepthMode = if record.through
+					then Enum.HighlightDepthMode.AlwaysOnTop
+					else Enum.HighlightDepthMode.Occluded
+			end
+		end
 		if record.color ~= entry.color then
 			record.color = entry.color
 			highlight.FillColor = entry.color
@@ -664,7 +741,7 @@ local function scan()
 		candidates[index] = nil
 	end
 
-	applyCandidates()
+	applyCandidates(eye)
 end
 
 --[[ The pulse, and the only thing in this file that runs every frame. It

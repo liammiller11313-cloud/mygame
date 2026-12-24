@@ -15,6 +15,10 @@
 
 local GunPieces = {}
 
+-- On a whole gun that was made for this game and imported (Assets/ImportedModels). Its size and the
+-- way it points are right as they are: what WeaponConfig says of either is about the owner's model.
+GunPieces.Made = "FL_FromBlender"
+
 -- On a mesh: one of the names below.
 GunPieces.Attribute = "FL_Piece"
 -- The attachment in it that it moves about or along.
@@ -23,8 +27,13 @@ GunPieces.Axle = "Axle"
 GunPieces.Reach = "FL_Reach"
 -- On a light: which one goes dark first, from 1 on.
 GunPieces.Light = "FL_Light"
--- On a part that has no motion of its own: the piece it goes with. A light on a slide.
+-- The piece it goes with. On a part with no motion of its own, a light on a slide, and on one that
+-- moves on another: the cartridges in a cylinder that swings out.
 GunPieces.On = "FL_On"
+-- The attachment of a second motion, and how far that goes, in degrees: a cylinder turns with every
+-- shot, and the handle of a bolt is lifted before the bolt can be drawn. It turns about this one's X.
+GunPieces.Spin = "Spin"
+GunPieces.Turned = "FL_Turned"
 
 --[[ Of a gun that breaks open. Its angles are the ones below: a plus takes the top of the piece
      back toward whoever holds the gun, away from how it lies in the file. ]]
@@ -50,5 +59,40 @@ GunPieces.Trigger = "Trigger"
 GunPieces.Magazine = "Mag" -- slides out along its axis, and goes far
 GunPieces.Rounds = "Rounds" -- what is seen in it: comes up as it empties
 GunPieces.Charm = "Charm" -- hangs from its axle and swings
+-- The attachment in a piece that says where a hand takes it. A bolt that has one has its handle on
+-- it: it is drawn by that, and nothing holds it back when the magazine is empty.
+GunPieces.Knob = "Knob"
+
+-- Of a gun that is loaded shell by shell.
+GunPieces.Pump = "Pump" -- the fore-end: the left hand is on it, and works it after a shot. The bolt goes with it
+GunPieces.Shell = "Shell" -- one shell, lying in the mouth of the tube it is pushed into along its axis
+-- The point under the gun where a hand brings it.
+GunPieces.Port = "Port"
+
+-- Of a revolver. It is cocked by the thumb after a shot, and the cylinder turns with that.
+GunPieces.Cylinder = "Cylinder" -- swings out to the side about its axle; its second motion is one shot
+GunPieces.Cartridges = "Cartridges" -- what is seen of those in it, fired or not
+GunPieces.Rod = "Rod" -- throws them out, back along its axis
+GunPieces.Loader = "Loader" -- a ring of new ones, lying where it has just been pushed in; its axis is the way out
+-- Of a flare gun: the one in the chamber of its Barrels, and its axis is the way out.
+GunPieces.Flare = "Flare"
+-- Of a launcher: what it fires, lying in its muzzle. Its axis is the way out.
+GunPieces.Rocket = "Rocket"
+-- Of a gun with a belt: the lid over the tray, and the end of the belt, which comes with the box.
+GunPieces.Cover = "Cover"
+GunPieces.Belt = "Belt"
+-- Of a flintlock: what its hammer strikes, and is thrown open by it.
+GunPieces.Frizzen = "Frizzen"
+-- The points where what was fired leaves it: out of the side, and out of the open chambers.
+GunPieces.Eject = "Eject"
+GunPieces.Breech = "Breech"
+
+--[[ The ones a hand brings and that are gone into the gun after that. Nobody sees them but in first
+     person during a reload: on every other copy of the gun, in a hand, on the floor or in a shop
+     window, a ring of six would stick out behind the cylinder. ]]
+GunPieces.Brought = table.freeze({
+	[GunPieces.Shell] = true,
+	[GunPieces.Loader] = true,
+})
 
 return table.freeze(GunPieces)

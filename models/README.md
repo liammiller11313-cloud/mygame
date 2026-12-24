@@ -8,6 +8,7 @@ uploaded, and Studio's **Import 3D** is what uploads one. The steps are in
 |---|---|
 | `Sawn-Off.glb` | the Sawn-Off: five meshes, one set of 1024 textures, all of it in this one file |
 | `Guns-1.glb` | the UMP-45 and the M1911A1, each with textures of its own |
+| `Guns-2.glb`, which comes next | the AKM, the AKS-74U, the M4A1, the HK416D, the Shotgun and the M9: the owner's guns, with better details |
 | `textures/` | the same pictures one by one, for the day an import comes in without them |
 | `pack.py` | how guns out of Blender become such a file, and numbers for the game |
 | `source/` | what the guns are made of: Python for Blender. `python build.py` in a gun's folder makes its files, its textures and its pictures from nothing |
@@ -39,7 +40,39 @@ Beside each gun's `.glb`, in Blender's axes (muzzle +Y, top +Z) and in studs:
 ```
 
 `lights` are in the order in which they go dark; one without a color is amber. `always` is a
-list like it, for the ones that never do, such as the bead of a front sight. Then
+list like it, for the ones that never do, such as the bead of a front sight.
+
+What else a piece can say:
+
+- `"on": "Cylinder"`: it goes along with that piece, and its own motion comes on top.
+- `"handle": [x, y, z]`: where the middle of the hand is that holds or pushes it. On a `Bolt` it
+  means that the handle is one with it: such a bolt runs with every shot, handle and all.
+- `"spins": { "at": [x, y, z], "about": [x, y, z], "degrees": 60 }`: a second motion. A cylinder
+  or a drum comes round by that much with every shot, and the handle of a bolt is lifted by it
+  before the bolt can be drawn.
+
+And more points, for the guns that need them: `Eject`, where a casing comes out; `Breech`, the
+middle of the open chambers of a gun that is opened; and at the top level `"port"`, where a hand
+brings a shell.
+
+### Guns that are loaded like no other
+
+The game knows how by the pieces a gun has (`Weapon/Guns/Plays`):
+
+| a gun with | is |
+|---|---|
+| `Pump`, `Bolt`, `Shell`, `port` | a pump gun: shell after shell, then the fore-end is worked |
+| `Bolt`, `Shell`, `port`, and no `Pump` | one that loads itself: its bolt stays back when it is empty |
+| `Cylinder` (`turns` out, `spins`), `Cartridges`, `Rod` and `Loader` on it | a revolver |
+| `Barrels` (`turns`) and `Flare` on it | a flare gun |
+| `Rocket` | a launcher |
+| `Cover`, `Mag` for its box, `Belt` on that, `Charge` | a machine gun with a belt |
+| `Bolt` that `spins`, `Shell`, `port` | a rifle with a bolt: the right hand works it after every shot |
+| `Hammer` and `Frizzen` | a flintlock |
+
+Two pistols, one for each hand, are two guns in two folders, `DualBerettasL` and `DualBerettasR`.
+
+Then
 
     python3 models/pack.py models/Guns-1.glb UMP45=<folder> M1911A1=<folder>
 

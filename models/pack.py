@@ -19,7 +19,9 @@ import glob, json, os, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 SOURCE = os.path.join(HERE, 'source', 'guns')
 TABLE = os.path.join(HERE, '..', 'src', 'server', 'Assets', 'ImportedGuns.lua')
-MOVING = ('Slide', 'Bolt', 'Charge', 'Hammer', 'Trigger', 'Mag', 'Rounds', 'Charm')
+MOVING = ('Slide', 'Bolt', 'Charge', 'Hammer', 'Trigger', 'Mag', 'Rounds', 'Charm', 'Pump', 'Shell', 'Barrels', 'Flare', 'Cylinder', 'Cartridges', 'Rod', 'Loader',
+          'Rocket', 'Cover', 'Belt', 'Frizzen')
+ONCE = ('Loader', 'Shell', 'Rounds', 'Charm', 'Cartridges', 'Flare', 'Rod')  # small, or not always there: nobody picks a gun up by these
 MOST = 10000  # triangles a gun
 
 
@@ -109,11 +111,16 @@ def recipe(gun, d):
     for n, p in d['pieces'].items():
         if n not in MOVING or n == 'Trigger' and 'slides' in p: continue  # one that slides goes a hair's breadth
         start = V(p['pivot'])
+        # where a hand takes it, and a second motion: a cylinder turns with every shot, the handle of a bolt is lifted
+        spin = p.get('spins')
+        more = f', {V(game(p["handle"]))}' if p.get('handle') else ', nil' if spin else ''
+        if spin: more += f', {{ {V(game(spin["at"]))}, {V(game(spin["about"]))}, {spin["degrees"]:g} }}'
         if 'turns' in p:
             degrees = p['degrees']
             assert p.get('rest', 'down') == 'down', f'{gun}: a hammer has to lie in the file as it has fallen'
-            out.append(f'\t\t\t{mesh(n)} = {{ "{n}", {start}, {V(game(p["turns"]))}, {degrees:g} }},')
-        elif 'slides' in p: out.append(f'\t\t\t{mesh(n)} = {{ "{n}", {start}, {V(game(p["slides"]))}, {p["far"]:g} }},')
+            out.append(f'\t\t\t{mesh(n)} = {{ "{n}", {start}, {V(game(p["turns"]))}, {degrees:g}{more} }},')
+        elif 'slides' in p:
+            out.append(f'\t\t\t{mesh(n)} = {{ "{n}", {start}, {V(game(p["slides"]))}, {p["far"]:g}{more} }},')
         else: out.append(f'\t\t\t{mesh(n)} = {{ "{n}", {start} }},')
     out.append('\t\t},')
     # What sits on a piece that moves goes with it. The sights of a pistol are on its slide, whether gun.json says so or not.
@@ -130,12 +137,21 @@ def recipe(gun, d):
             out.append(f'\t\t\t{{ {V(game(l["at"]))}, {V(game(l["along"]))}, {l["size"][0]:g}, {l["size"][1]:g}, "{glow(l)}"{on} }},')
         out.append('\t\t},')
     space = {n: p['box'][1][0] * p['box'][1][1] * p['box'][1][2] for n, p in d['pieces'].items()}
-    big = [n for n in d['pieces'] if space[n] > 0.04 * sum(space.values()) and n not in ('Charm', 'Rounds')]
+    big = [n for n in d['pieces'] if space[n] > 0.04 * sum(space.values()) and n not in ONCE]
     out.append('\t\tbulk = { ' + ', '.join(f'{mesh(n)} = true' for n in big) + ' },')
     body = d['pieces']['Body']['box'][0]
     out.append(f'\t\thandle = {{ V(0.3, 0.3, 0.3), {V([0, body[1], body[2]])} }},')
     for n in ('Muzzle', 'Sight', 'Support'):
         if d['points'].get(n): out.append(f'\t\t{n.lower()} = {V(game(d["points"][n]))},')
+    port = d.get('port') or d['points'].get('Port')
+    assert bool(port) == ('Shell' in d['pieces']), f'{gun}: a shell and the port it goes in through belong together'
+    if port: out.append(f'\t\tport = {V(game(port))},')
+    if d['points'].get('Eject'): out.append(f'\t\teject = {V(game(d["points"]["Eject"]))},')
+    if d['points'].get('Breech'):
+        # the open chambers: in the cylinder of a revolver, in the barrel of a gun that breaks open
+        host = 'Cylinder' if 'Cylinder' in d['pieces'] else 'Barrels'
+        assert host in d['pieces'], f'{gun}: a Breech, and no piece it is in'
+        out.append(f'\t\tbreech = {{ {V(game(d["points"]["Breech"]))}, "{mesh(host)}" }},')
     out.append('\t},')
     return '\n'.join(out)
 

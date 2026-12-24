@@ -26,7 +26,7 @@ local GameConfig = {}
 	none. If it is stale, the log says so honestly: the code in Studio is at least
 	as new as this date, and no newer than the push that set it.
 ]]
-GameConfig.BuildStamp = "2026-12-23-alpha70b"
+GameConfig.BuildStamp = "2026-12-23-alpha70c"
 
 --[[
 	What the game calls itself, on screen.
@@ -380,6 +380,14 @@ GameConfig.Flashlight = table.freeze({
 
 	-- Tungsten, not white. A cold beam in an already-cold grade reads as a bug.
 	Color = Color3.fromRGB(255, 241, 208),
+
+	--[[ Right in front of something the player's own beam is turned down, as an eye would
+	     close up. At full strength whatever is pale at arm's length is one white shape with a
+	     glow round it: a paper on the wall, a white door, the money in a loot room. `Least` is
+	     what is left of it `From` studs away and nearer, and from `Full` studs on it is all
+	     there. `Ease` is how many seconds it takes to follow. Only walls and things do this,
+	     never a body. ]]
+	Near = table.freeze({ Least = 0.4, From = 5, Full = 24, Ease = 0.35 }),
 
 	--[[ Where the view light sits relative to the eye: slightly right, slightly
 	     down, slightly forward. Off-axis on purpose — a beam projected exactly

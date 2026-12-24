@@ -84,6 +84,7 @@ local GameConfig = require(Shared.Config.GameConfig)
 local GoreConfig = require(Shared.Config.GoreConfig)
 local InfectedConfig = require(Shared.Config.InfectedConfig)
 local MapConfig = require(Shared.Config.MapConfig)
+local GunPieces = require(Shared.Util.GunPieces)
 local ModelFacing = require(Shared.Util.ModelFacing)
 local ModelNames = require(Shared.Util.ModelNames)
 local RaycastUtil = require(Shared.Util.RaycastUtil)
@@ -2888,7 +2889,9 @@ end
 --[[ `supplied` is whether the model is somebody's art or a grey-box this file
      built. WeaponConfig.modelRotation is about the art: a stand-in is already the
      right way round, and turning it would hand a player with no AK-12 in their
-     place an upside-down box. worldLength is about the art in the same way. ]]
+     place an upside-down box. worldLength is about the art in the same way. And
+     neither is about a gun made for this game: ImportedModels put it down as it
+     has to lie, and says so on its Grip. ]]
 local function adoptWeapon(model: Model, weaponId: string, viewmodel: boolean, supplied: boolean): Model?
 	sanitise(model)
 
@@ -2933,7 +2936,8 @@ local function adoptWeapon(model: Model, weaponId: string, viewmodel: boolean, s
 	]]
 	local reading = ModelFacing.read(model, rotation, nil, supplied and ModelFacing.isMelee(definition))
 	local resized: string? = nil
-	if reading and supplied and not viewmodel and definition and definition.worldLength then
+	local made = model:GetAttribute(GunPieces.Made) == true
+	if reading and supplied and not viewmodel and not made and definition and definition.worldLength then
 		resized = fitToWorld(model, reading, weaponId, definition.worldLength)
 	end
 	local handle, invented = ensureHandle(model, reading)

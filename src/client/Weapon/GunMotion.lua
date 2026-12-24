@@ -8,6 +8,10 @@
 
 	  BreakOpen   its barrels tip open: the Sawn-Off
 	  Magazine    a slide or a bolt that runs, and a magazine: pistols, submachine guns, rifles
+	  Shells      one shell after the other: the pump guns, and one that needs no pumping
+	  Pair        two pistols, one in each hand
+	  Staged      all that are loaded like no other, each as it is written down in Plays
+	  Held        how large one with a stock is drawn, and how near
 	  Lights      the glowing vials that say what is left
 	  Charm       what hangs from it
 
@@ -20,26 +24,43 @@
 	A gun without such pieces costs one comparison a frame.
 ]]
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local GunPieces = require(ReplicatedStorage:WaitForChild("Shared").Util.GunPieces)
+
 local Guns = script.Parent.Guns
 local BreakOpen = require(Guns.BreakOpen)
 local Charm = require(Guns.Charm)
+local Held = require(Guns.Held)
 local Lights = require(Guns.Lights)
 local Magazine = require(Guns.Magazine)
+local Pair = require(Guns.Pair)
+local Staged = require(Guns.Staged)
 local Rig = require(Guns.Rig)
+local Shells = require(Guns.Shells)
 
 local GunMotion = {}
 
 local rig: Rig.Rig? = nil
-local kind: "BreakOpen" | "Magazine" | nil = nil
+local kind: "BreakOpen" | "Magazine" | "Pair" | "Staged" | "Shells" | nil = nil
 local full = 1
 
 function GunMotion.clear()
 	BreakOpen.stop()
 	Magazine.stop()
+	Pair.stop()
+	Staged.stop()
+	Shells.stop()
 	Lights.clear()
 	Charm.clear()
 	rig = nil
 	kind = nil
+end
+
+--[[ Sizes a gun of this game's own that goes to a shoulder, before anything is measured on it,
+     and answers how it is held. Nil for every other one: those are as long as their class. ]]
+function GunMotion.held(built: Model, pose: Held.Pose): Held.Pose?
+	return Held.fit(built, pose)
 end
 
 --[[ Looks a finished viewmodel over, its arms included. Its pivot is the gun's own frame by now,
@@ -49,29 +70,39 @@ function GunMotion.fit(built: Model, magazine: number, one: boolean)
 	GunMotion.clear()
 	full = math.max(magazine, 1)
 	Lights.fit(built)
+	if Pair.fit(built) then
+		kind = "Pair"
+		return
+	end
 	local found = Rig.build(built)
 	if not found then
 		return
 	end
 	rig = found
 	Charm.fit(found)
-	if BreakOpen.fits(found) then
+	if Staged.fits(found) then
+		kind = "Staged"
+		Staged.start(found, full, one)
+	elseif BreakOpen.fits(found) then
 		kind = "BreakOpen"
 		BreakOpen.start(found, full)
+	elseif Shells.fits(found) then
+		kind = "Shells"
+		Shells.start(found)
 	elseif Magazine.fits(found) then
 		kind = "Magazine"
 		Magazine.start(found, full, one)
 	end
 end
 
---[[ Where the left hand of a gun that is held in one goes for its magazine, in the frame of the
-     pivot. Nil for a gun that needs none. ]]
+--[[ Where the left hand of a gun that is held in one goes for its magazine, or for whatever else it
+     brings, in the frame of the pivot. Nil for a gun that needs none. ]]
 function GunMotion.palmOf(built: Model): Vector3?
-	return Magazine.palmOf(built)
+	return Magazine.palmOf(built) or Staged.palmOf(built)
 end
 
 function GunMotion.isOn(): boolean
-	return rig ~= nil or Lights.any()
+	return kind ~= nil or rig ~= nil or Lights.any()
 end
 
 --[[ Whether the reload is played by the gun's own pieces: nothing else drops a magazine then,
@@ -82,19 +113,99 @@ end
 
 -- How the gun in hand is held for its reload, `held` of the way there: its turn and its place.
 function GunMotion.lean(held: number): (CFrame, Vector3)
-	return (if kind == "BreakOpen" then BreakOpen.lean else Magazine.lean)(held)
+	if kind == "BreakOpen" then
+		return BreakOpen.lean(held)
+	elseif kind == "Pair" then
+		return Pair.lean(held)
+	elseif kind == "Staged" then
+		return Staged.lean(held)
+	end
+	return (if kind == "Shells" then Shells.lean else Magazine.lean)(held)
+end
+
+-- Whether it has a fore-end that is seen to be worked. Then what was fired comes out with that.
+function GunMotion.pumps(): boolean
+	return kind == "Shells" and rig ~= nil and rig.pieces[GunPieces.Pump] ~= nil
+end
+
+--[[ Whether it leaves the picture for its reload, and so has to from the sights as well: two pistols,
+     with no hand free to bring a magazine. ]]
+function GunMotion.sinks(): boolean
+	return kind == "Pair"
+end
+
+--[[ It was out of the picture for a while, behind a menu or a cutscene, and stood still meanwhile. What it
+     was doing after a shot is over then: it is not to be seen or heard all that later. ]]
+function GunMotion.settle()
+	Magazine.settle()
+	Pair.settle()
+	Staged.settle()
+	Shells.settle()
+end
+
+-- One of a pair was fired, the left one or the right.
+function GunMotion.fired(left: boolean)
+	Pair.fired(left)
+end
+
+--[[ Whether its bolt shuts by itself at the end of a reload, and says so. Nobody has to rack it then. ]]
+function GunMotion.shuts(): boolean
+	return kind == "Shells" and rig ~= nil and Shells.runs(rig)
+end
+
+-- Whether what was fired stays in it for now: it comes out with the fore-end, or the bolt, or at the reload.
+function GunMotion.keeps(): boolean
+	return GunMotion.pumps() or (kind == "Staged" and Staged.keeps())
+end
+
+-- The fore-end is worked, now: a beat after a shot, and at the end of a reload.
+function GunMotion.pump()
+	if GunMotion.pumps() then
+		Shells.pump()
+	end
+end
+
+--[[ Where a hull or a casing leaves it, in the world, and it flies to the right of that: where the
+     gun says, or beside the bolt, or the slide. Nil for a gun nothing is known of. ]]
+function GunMotion.port(built: Model): CFrame?
+	if kind == "Pair" then
+		return Pair.port()
+	elseif rig and rig.eject then
+		return built:GetPivot() * CFrame.new(rig.eject)
+	end
+	local bolt = rig and (rig.pieces[GunPieces.Bolt] or rig.pieces[GunPieces.Slide])
+	if not bolt then
+		return nil
+	end
+	local beside = Vector3.new(bolt.part.Size.X / 2 + 0.03, 0.01, 0)
+	return built:GetPivot() * CFrame.new(bolt.rest.Position + beside)
 end
 
 -- The mouth of the open chambers, in the world: its front is the way the barrels point.
 function GunMotion.breech(built: Model): CFrame
-	return if rig then BreakOpen.breech(rig) else built:GetPivot()
+	if not rig then
+		return built:GetPivot()
+	end
+	return if kind == "Staged" then Staged.breech(rig) else BreakOpen.breech(rig)
 end
 
---[[ One frame. `ammo` is what is in the gun, `progress` how far its reload has got, or -1.
+--[[ One frame. `ammo` is what is in the gun, `progress` how far its reload has got, or -1, `tail` how
+     far the end of one is that goes shell by shell, or -1, and `reserve` what there is left to load it
+     with, or -1 where that never ends.
      Says what happened in it that somebody should hear and feel (WeaponController.onGunMoved),
      and when hulls fall out, how far to the side of the middle each of them lay. ]]
-function GunMotion.step(built: Model, dt: number, ammo: number, progress: number): ({ string }?, { number }?)
+function GunMotion.step(
+	built: Model,
+	dt: number,
+	ammo: number,
+	progress: number,
+	tail: number?,
+	reserve: number?
+): ({ string }?, { number }?)
 	Lights.step(dt, ammo, full, progress)
+	if kind == "Pair" then
+		return Pair.step(dt, ammo, progress), nil
+	end
 	local now = rig
 	if not now then
 		return nil, nil
@@ -103,6 +214,10 @@ function GunMotion.step(built: Model, dt: number, ammo: number, progress: number
 	local events: { string }?, fallen: { number }? = nil, nil
 	if kind == "BreakOpen" then
 		events, fallen = BreakOpen.step(now, pivot, dt, ammo, progress)
+	elseif kind == "Staged" then
+		events, fallen = Staged.step(now, pivot, dt, ammo, progress, tail or -1, reserve or -1)
+	elseif kind == "Shells" then
+		events = Shells.step(now, pivot, dt, ammo, progress, tail or -1)
 	elseif kind == "Magazine" then
 		events = Magazine.step(now, pivot, dt, ammo, progress)
 	end

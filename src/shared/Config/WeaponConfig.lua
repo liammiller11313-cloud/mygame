@@ -619,6 +619,11 @@ local WeaponConfig = {}
 	is a teammate whose hands work the action after the sound.
 ]]
 WeaponConfig.PumpPoint = 0.45
+--[[ And how far into the end of a reload that goes shell by shell, in the player's own hands: by
+     then the hand is back on it, and it is home again as the reload ends. (A shot breaks one off at
+     any moment, this one too: Guns/Shells.) A model whose fore-end cannot be seen to move is only
+     heard, and that at the end. ]]
+WeaponConfig.RackPoint = 0.42
 
 WeaponConfig.Definitions = {
 

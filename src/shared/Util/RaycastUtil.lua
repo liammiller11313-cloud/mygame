@@ -240,6 +240,40 @@ function RaycastUtil.hasLineOfSight(
 	return result == nil
 end
 
+-- From here up a part is looked through: glass, and the invisible volumes of a map. This many of them.
+local CLEAR, CLEAR_PASSES = 0.6, 4
+
+--[[
+	The first thing `way` (a direction, one stud long) that cannot be looked through, up to `reach`: how
+	far off it is, and what was hit there. Nil for a clear view.
+
+	For what the CAMERA sees, on the client: the torch and the outlines. A window or an invisible
+	barrier says nothing about what is behind it, so the ray goes on through those.
+]]
+function RaycastUtil.solidAhead(
+	from: Vector3,
+	way: Vector3,
+	reach: number,
+	params: RaycastParams
+): (number?, RaycastResult?)
+	local gone = 0
+	for _ = 1, CLEAR_PASSES do
+		local hit = workspace:Raycast(from + way * gone, way * (reach - gone), params)
+		if not hit then
+			return nil, nil
+		end
+		gone += hit.Distance
+		if hit.Instance.Transparency < CLEAR then
+			return gone, hit
+		end
+		gone += 0.05
+		if gone >= reach then
+			return nil, nil
+		end
+	end
+	return nil, nil
+end
+
 --[[
 	Drops a point onto the ground BENEATH it, returning the surface position and
 	normal. Spawn placement uses this so an infected never appears half-buried in

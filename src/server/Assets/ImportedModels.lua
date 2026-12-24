@@ -40,6 +40,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Enums = require(Shared.Enums)
 local GunPieces = require(Shared.Util.GunPieces)
+local ModelFacing = require(Shared.Util.ModelFacing)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
 
 local ImportedGuns = require(script.Parent.ImportedGuns)
@@ -48,7 +49,7 @@ local WeaponModels = require(script.Parent.WeaponModels)
 local ImportedModels = {}
 
 --[[ On a gun that was made ready here. ]]
-ImportedModels.Attribute = "FL_FromBlender"
+ImportedModels.Attribute = GunPieces.Made
 
 local function V(x: number, y: number, z: number): Vector3
 	return Vector3.new(x, y, z)
@@ -60,8 +61,10 @@ end
 	           of the closed hand. models/README.md says how the numbers are made.
 	`moves`    the meshes that move by themselves in first person: what each of them is
 	           (Shared/Util/GunPieces), a point on the axle it turns about or slides along, and,
-	           unless it is a hinge across the gun, which way that runs and how far it goes
-	`rides`    those that have no motion of their own and go with one that does: a sight on a slide
+	           unless it is a hinge across the gun, which way that runs and how far it goes; then,
+	           where that matters, where a hand takes it, and its second motion: a point, the way
+	           the axle through that runs, and how many degrees
+	`rides`    those that go with another one: a sight on a slide, the cartridges in a cylinder
 	`lights`   the glowing parts for the sockets in the mesh, the one that goes dark first first:
 	           where, which way a long one lies, how long and how wide, what it glows in, and
 	           the piece it goes with when it is on one that moves
@@ -69,7 +72,9 @@ end
 	`bulk`     what a gun on the floor answers the pick-up ray with: see WeaponModels.Detail
 	`handle`   the part it is moved by, which nobody sees: its size and its middle
 
-	The other three are the points, in the same space. ]]
+	The others are the points, in the same space. `port` is the one a gun is loaded through that
+	takes one shell after the other, `eject` where a casing comes out of it, and `breech` the middle of
+	the open chambers of one that is opened, with the mesh they are in. ]]
 type Recipe = {
 	file: string,
 	meshes: { [string]: Vector3 },
@@ -82,6 +87,9 @@ type Recipe = {
 	muzzle: Vector3,
 	sight: Vector3,
 	support: Vector3?,
+	port: Vector3?,
+	eject: Vector3?,
+	breech: { any }?,
 }
 
 local RECIPES: { [string]: Recipe } = {
@@ -112,6 +120,14 @@ local RECIPES: { [string]: Recipe } = {
 for weaponId, recipe in ImportedGuns :: { [string]: Recipe } do
 	RECIPES[weaponId] = recipe
 end
+
+--[[ A weapon that is two guns, one for each hand: the recipe of the left one and that of the right.
+     Neither is a weapon by itself. ]]
+local PAIRS: { [string]: { string } } = {
+	[Enums.Weapon.DualBerettas] = { "DualBerettasL", "DualBerettasR" },
+}
+-- How far apart they lie in the model they are put in, in studs. In the hands they are held as a pair is.
+local APART = 1.2
 
 -- What a vial glows in: old green, amber, or the red of a lamp on top of a mast.
 local GLOWS = table.freeze({
@@ -174,6 +190,16 @@ local function total(recipe: Recipe): number
 		count += 1
 	end
 	return count
+end
+
+--[[ Whether a model with `count` of a gun's meshes in it is an import of that gun, whole or not. One name
+     proves nothing: somebody's own shotgun may well have a "Shotgun Shell" in it, and that one is
+     theirs. So it is at least half of them, or, among the weapons, some of them and nothing else. ]]
+local function isImport(count: number, mixed: boolean, recipe: Recipe, place: Instance): boolean
+	if count * 2 >= total(recipe) then
+		return not (mixed and place == Workspace)
+	end
+	return count > 0 and not mixed and place ~= Workspace
 end
 
 -- How far `point` is from the line through `a` and `b`.
@@ -254,11 +280,12 @@ local function hasPicture(part: BasePart): boolean
 		or (part:IsA("MeshPart") and part.TextureID ~= "")
 end
 
-local function mark(name: string, host: BasePart, frame: CFrame)
+local function mark(name: string, host: BasePart, frame: CFrame): Attachment
 	local attachment = Instance.new("Attachment")
 	attachment.Name = name
 	attachment.CFrame = host.CFrame:Inverse() * frame
 	attachment.Parent = host
+	return attachment
 end
 
 -- A frame at `point` whose X runs along `axis`. Across the gun it is the gun's own.
@@ -330,9 +357,24 @@ function ImportedModels.dress(entry: Model, weaponId: string): string?
 			part:SetAttribute(GunPieces.Attribute, move[1])
 			part:SetAttribute(GunPieces.Reach, move[4])
 			mark(GunPieces.Axle, part, along(move[2], move[3] or Vector3.xAxis))
+			if move[5] then
+				mark(GunPieces.Knob, part, CFrame.new(move[5]))
+			end
+			local second = move[6]
+			if second then
+				mark(GunPieces.Spin, part, along(second[1], second[2]))
+				part:SetAttribute(GunPieces.Turned, second[3])
+			end
+		end
+		if recipe.breech and recipe.breech[2] == name then
+			mark(GunPieces.Breech, part, CFrame.new(recipe.breech[1]))
 		end
 		if recipe.rides then
 			part:SetAttribute(GunPieces.On, recipe.rides[name])
+		end
+		-- What a hand brings for a reload is there for that one only, and first person shows it then.
+		if move and GunPieces.Brought[move[1]] then
+			part.Transparency = 1
 		end
 		part.Parent = entry
 	end
@@ -355,11 +397,19 @@ function ImportedModels.dress(entry: Model, weaponId: string): string?
 	handle.CastShadow = false
 	handle.Locked = true
 	handle:SetAttribute(WeaponModels.Detail, true)
-	mark("Grip", handle, CFrame.identity)
+	--[[ Whoever reads which way this gun points is not to turn it as well: WeaponConfig.modelRotation is
+	     what the owner's model of the same weapon needs, and this one lies as it should. ]]
+	mark("Grip", handle, CFrame.identity):SetAttribute(ModelFacing.TurnedAttribute, true)
 	mark("Muzzle", handle, CFrame.new(recipe.muzzle))
 	mark("Sight", handle, CFrame.new(recipe.sight))
 	if recipe.support then
 		mark("Support", handle, CFrame.new(recipe.support))
+	end
+	if recipe.port then
+		mark(GunPieces.Port, handle, CFrame.new(recipe.port))
+	end
+	if recipe.eject then
+		mark(GunPieces.Eject, handle, CFrame.new(recipe.eject))
 	end
 	handle.Parent = entry
 	for order, spec in recipe.lights or {} do
@@ -406,7 +456,8 @@ local function unpack()
 			local kinds, parts = 0, 0
 			for weaponId, recipe in RECIPES do
 				local found, count = meshesOf(child, recipe)
-				if count > 0 then
+				-- (At least half of a gun: see isImport.)
+				if count * 2 >= total(recipe) then
 					inside[weaponId] = found
 					kinds += 1
 					parts += count
@@ -441,20 +492,109 @@ local function unpack()
 	end
 end
 
--- Every import of `recipe` there is, the one to try first first.
-local function find(recipe: Recipe): { Model }
+-- Every model that has the meshes of one gun and nothing else, in the order of the places.
+local function alone(recipe: Recipe): { Model }
 	local all: { Model } = {}
 	for _, place in places() do
 		for _, child in place:GetChildren() do
 			if isModel(child) then
 				local _, count, mixed = meshesOf(child, recipe)
-				if count > 0 and not (mixed and place == Workspace) then
+				if not mixed and isImport(count, mixed, recipe, place) then
 					table.insert(all, child :: Model)
 				end
 			end
 		end
 	end
 	return all
+end
+
+--[[ The two of a pair are put in one model, which is what the game takes for a pair: two models in it,
+     each with a Handle. The first left one goes with the first right one, wherever either lies, and
+     so on for a file that was imported twice. One with nobody to go with is no weapon: it is put
+     aside, or its name would pass for the pair's, and its owner is told which one is missing. ]]
+local function pairUp(): { string }
+	local lines: { string } = {}
+	for weaponId, halves in PAIRS do
+		local left, right = RECIPES[halves[1]], RECIPES[halves[2]]
+		local definition = WeaponConfig.get(weaponId)
+		if not left or not right or not definition then
+			continue
+		end
+		local lefts, rights = alone(left), alone(right)
+		for index = 1, math.max(#lefts, #rights) do
+			local one, other = lefts[index], rights[index]
+			if one and other then
+				local both = Instance.new("Model")
+				both.Name = definition.modelName
+				both:SetAttribute(CAME_IN, one:GetAttribute(CAME_IN))
+				-- Among the weapons, if one of them is there already.
+				local home = if one.Parent == Workspace then other.Parent else one.Parent
+				one.Name, other.Name = halves[1], halves[2]
+				one.Parent, other.Parent = both, both
+				both.Parent = home
+				continue
+			end
+			local half = one or other
+			half.Name = halves[if one then 1 else 2] .. UNUSED
+			if half.Parent == Workspace then
+				half.Parent = ServerStorage
+			end
+			if index == 1 then
+				table.insert(
+					lines,
+					string.format(
+						"only the %s one of the %s out of %s is here, and the %s one is missing, so the game "
+							.. "draws the old ones. Move both to Assets.Weapons, or import the file again.",
+						if one then "left" else "right",
+						definition.displayName,
+						left.file,
+						if one then "right" else "left"
+					)
+				)
+			end
+		end
+	end
+	return lines
+end
+
+-- Every import of a weapon there is, the one to try first first.
+local function find(weaponId: string): { Model }
+	local all: { Model } = {}
+	local halves = PAIRS[weaponId]
+	local recipe = RECIPES[weaponId]
+	for _, place in places() do
+		for _, child in place:GetChildren() do
+			if halves and isModel(child) then
+				if child:FindFirstChild(halves[1]) and child:FindFirstChild(halves[2]) then
+					table.insert(all, child :: Model)
+				end
+			elseif isModel(child) then
+				local _, count, mixed = meshesOf(child, recipe)
+				if isImport(count, mixed, recipe, place) then
+					table.insert(all, child :: Model)
+				end
+			end
+		end
+	end
+	return all
+end
+
+-- The same as `dress`, for whatever `find` found: a gun, or both of a pair.
+local function dressAny(entry: Model, weaponId: string): string?
+	local halves = PAIRS[weaponId]
+	if not halves then
+		return ImportedModels.dress(entry, weaponId)
+	end
+	for index, name in halves do
+		local half = entry:FindFirstChild(name) :: Model
+		local problem = ImportedModels.dress(half, name)
+		if problem then
+			return problem
+		end
+		half:PivotTo(CFrame.new((index - 1.5) * APART, 0, 0) * half:GetPivot())
+	end
+	entry:SetAttribute(ImportedModels.Attribute, true)
+	return nil
 end
 
 --[[ The models of this weapon that somebody else made: the owner's own, for the world and, where
@@ -497,27 +637,33 @@ end
 	hears a model arrive, and its pictures wait for that.
 ]]
 function ImportedModels.settle(): { string }
-	local lines: { string } = {}
 	unpack()
+	local lines = pairUp()
 	-- By their names, so that what is said comes in the same order every time.
 	local order: { string } = {}
 	for weaponId in RECIPES do
 		table.insert(order, weaponId)
 	end
+	for weaponId, halves in PAIRS do
+		if RECIPES[halves[1]] and RECIPES[halves[2]] then
+			table.insert(order, weaponId)
+		end
+	end
 	table.sort(order)
 	for _, weaponId in order do
-		local recipe = RECIPES[weaponId]
 		local definition = WeaponConfig.get(weaponId)
-		local imports = find(recipe)
+		-- (Half of a pair is no weapon.)
+		local imports = if definition then find(weaponId) else {}
 		local entry = imports[1]
 		if not entry or not definition then
 			continue
 		end
+		local file = RECIPES[if PAIRS[weaponId] then PAIRS[weaponId][1] else weaponId].file
 		local others = othersModels(weaponId, imports)
 		local wrong: string? = nil
 		-- Somebody who imports it again may leave the first one lying there: the first that is whole is used.
 		for index, import in imports do
-			local problem = ImportedModels.dress(import, weaponId)
+			local problem = dressAny(import, weaponId)
 			if not problem then
 				entry, wrong = import, nil
 				break
@@ -544,7 +690,7 @@ function ImportedModels.settle(): { string }
 					"the %s out of %s %s, so the game draws %s. Import the file again with the "
 						.. "importer's own settings: docs/WEAPON_MODELS.md.",
 					definition.displayName,
-					recipe.file,
+					file,
 					wrong,
 					if #others > 0 then "yours" else "the old one"
 				)
@@ -583,7 +729,13 @@ function ImportedModels.settle(): { string }
 			entry.Parent = home
 			table.insert(
 				lines,
-				string.format("the %s is the one out of %s.%s", definition.displayName, recipe.file, theirs)
+				string.format(
+					"the %s %s out of %s.%s",
+					definition.displayName,
+					if PAIRS[weaponId] then "are the ones" else "is the one",
+					file,
+					theirs
+				)
 			)
 		end
 	end

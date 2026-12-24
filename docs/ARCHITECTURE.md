@@ -779,7 +779,7 @@ Same Registry pattern, same lifecycle.
 |  | | *ammo is PREDICTED here. Anything drawing a count reads `getAmmo()`/`getWeaponId()` for the slot `getActiveSlot()` reports, and repaints on `ammoChanged`/`weaponChanged`. Reading `LA.PrimaryAmmo` for the gun in hand puts the counter a round trip behind the muzzle flash — and a local Studio server has no round trip, so it looks perfect while you test it.* |
 | `Weapon/ViewmodelController.lua` | `"ViewmodelController"` | first-person model, sway, bob, recoil kick, muzzle flash |
 | `Weapon/HealHands.lua` | `"HealHands"` | the hands that use a medkit, pills or adrenaline in first person, drawn from `ItemUse` and from nothing else, so they end when the use does. One render step after the gun, which it lowers without the gun's controller knowing; `makeWay(seconds)` gives the gun the picture back. `Weapon/HealPose` is where everything is at any share of the time (pure numbers), `Weapon/KitModel` opens any medkit by pressing two copies of it to half their depth |
-| `Weapon/GunMotion.lua` | *(none — a helper)* | the pieces of a gun that move by themselves in first person: each kind of gun a file of its own in `Weapon/Guns/`: `BreakOpen` (barrels that tip open, hulls, shells), `Magazine` (slides and bolts, magazines, the left hand), `Lights` (the glowing vials that say what is left), `Charm` (what swings), on top of `Rig` (the pieces and where they are). Only a gun out of Blender has any (`Assets/ImportedModels` marks them, `Shared/Util/GunPieces` names them). It keeps no clock: WeaponController says what is in the gun and how far a reload has got |
+| `Weapon/GunMotion.lua` | *(none — a helper)* | the pieces of a gun that move by themselves in first person: each kind of gun a file of its own in `Weapon/Guns/`: `BreakOpen` (barrels that tip open, hulls, shells), `Magazine` (slides and bolts, magazines, the left hand), `Shells` (shell after shell, pumped or not), `Pair` (two pistols), `Staged` (all that are loaded like no other: revolver, flare gun, launcher, belt, bolt; each is a table of moments in `Plays`), `Held` (how large and how near one with a stock is), `Lights` (the glowing vials that say what is left), `Charm` (what swings), on top of `Rig` (the pieces, both arms, and where they are). Only a gun out of Blender has any (`Assets/ImportedModels` marks them, `Shared/Util/GunPieces` names them). It keeps no clock: WeaponController says what is in the gun and how far a reload has got |
 | `Effects/CameraController.lua` | `"CameraController"` | FOV, aim transition, shake, recoil, hit-stop |
 | `UI/HudController.lua` | `"HudController"` | survivor panels, ammo, item slots, objective; steps BLEED BARS (`UI/BarFx.lua`). `getSurvivorColor(player)` and `getSurvivorMark(player)` are who somebody is, for everything else that draws them |
 | `UI/TeamPanel.lua` | *(none — a helper)* | the one word on a survivor panel, in order of what matters most (UP IN 3, HELP!, B&W, AFK, and on a teammate with nothing wrong what is in their hands), and its colours; it gives the name what that word leaves, and strikes out a dead player's |
@@ -1810,6 +1810,11 @@ Two lights per survivor, and they are not the same light:
 It is always on, with no toggle — a toggle needs a key, and only a keyboard has
 one to spare. `GameConfig.Flashlight` carries the reasoning and the numbers, both
 shared by the two lights so they cannot drift apart.
+
+The view beam is turned down in front of near things (`Near`): at full strength a
+paper on the wall, a white door or a pile of money at arm's length is one white
+shape with a glow round it. Three short rays say how near they are; glass is
+looked through, and a body never counts, so nothing gets darker round a zombie.
 
 The `brightness` setting is the other half of playing in the dark: a client-side
 `ColorCorrectionEffect` owned by `OverlayController`, lifting mid-tones without

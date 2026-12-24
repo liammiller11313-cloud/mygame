@@ -114,8 +114,8 @@ local FALLBACK_SLEEVE = Color3.fromRGB(64, 62, 58)
      arm bend rather than being one rigid stick. ]]
 local R15_RIGHT = { "RightUpperArm", "RightLowerArm", "RightHand" }
 local R15_LEFT = { "LeftUpperArm", "LeftLowerArm", "LeftHand" }
--- On every part of a left arm that is built here.
-local LEFT_ARM = "FL_LeftArm"
+-- On every part of an arm that is built here: which one it is.
+local LEFT_ARM, RIGHT_ARM = "FL_LeftArm", "FL_RightArm"
 
 --[[ Strips a cloned avatar part down to something safe to weld onto a viewmodel:
      no physics, no queries, no scripts that came in on an accessory. ]]
@@ -194,11 +194,9 @@ local function buildAvatarArm(
 )
 	local direction = origin:VectorToWorldSpace(run.Unit)
 	local handWorld = origin * CFrame.new(handAt)
-	-- The left one says so on every part of it: a reload moves it (Weapon/Guns/Rig).
+	-- Every part of it says whose it is: a reload moves the left one, and a bolt the right (Weapon/Guns/Rig).
 	local function join(part: BasePart)
-		if chain == R15_LEFT then
-			part:SetAttribute(LEFT_ARM, true)
-		end
+		part:SetAttribute(if chain == R15_LEFT then LEFT_ARM else RIGHT_ARM, true)
 		part.Parent = built
 	end
 
@@ -418,6 +416,7 @@ ViewmodelArms.LeftRun = LEFT_RUN
 ViewmodelArms.RightChain = R15_RIGHT
 ViewmodelArms.LeftChain = R15_LEFT
 ViewmodelArms.LeftArm = LEFT_ARM
+ViewmodelArms.RightArm = RIGHT_ARM
 ViewmodelArms.HandAcross = HAND_ACROSS
 
 ViewmodelArms.build = buildAvatarArm

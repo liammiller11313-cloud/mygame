@@ -38,6 +38,16 @@
 	back on a torch something else had turned off. OverlayController's
 	cinematic switch pushes it, for a cutscene and for the end-of-round card
 	alike, so the torch comes back only once neither has the screen.
+
+	── RIGHT IN FRONT OF SOMETHING ─────────────────────────────────────────────
+	A beam that shows the far end of a street burns out whatever is pale at arm's
+	length: the paper you came to read, a white door, the money in the loot room.
+	So it is turned down by what stands before it (GameConfig.Flashlight.Near),
+	smoothly, and is all there again a room's length away.
+
+	Walls and things only. A body never does it, for the same reason a downed
+	survivor keeps the light: with a zombie in your face the dark round it is the
+	last thing that should get darker.
 ]]
 
 local Players = game:GetService("Players")
@@ -49,6 +59,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
+local RaycastUtil = require(Shared.Util.RaycastUtil)
 local Registry = require(Shared.Util.Registry)
 local Trove = require(Shared.Util.Trove)
 
@@ -80,6 +91,21 @@ local host: BasePart? = nil
 local light: SpotLight? = nil
 local enabled = true
 local cinematic = false
+
+local NEAR = TORCH.Near
+-- Where it looks for something close: how far to the side of the middle, and what that counts for.
+local LOOKS = table.freeze({
+	table.freeze({ aside = 0, counts = 0.5 }),
+	table.freeze({ aside = -0.22, counts = 0.25 }),
+	table.freeze({ aside = 0.22, counts = 0.25 }),
+})
+-- How often it looks and how often it asks who is there to be looked past, in seconds.
+local LOOK_EVERY, WHO_EVERY = 0.1, 1
+
+local rays = RaycastUtil.excluding({})
+local lookAt, whoAt = 0, 0
+-- How much of the beam there should be, and how much there is.
+local wanted, given = 1, 1
 
 local function build()
 	local part = Instance.new("Part")
@@ -115,7 +141,46 @@ local function survivorState(): string
 	return Attributes.get(player, PA.State, STATE.Spectating)
 end
 
-local function update()
+-- Everybody with a body, alive or not, and the gun in front of the eye.
+local function lookPast(camera: Camera)
+	local list: { Instance } = { camera }
+	for _, other in Players:GetPlayers() do
+		if other.Character then
+			table.insert(list, other.Character)
+		end
+	end
+	for _, name in { "Infected", "FL_Gore" } do
+		local folder = Workspace:FindFirstChild(name)
+		if folder then
+			table.insert(list, folder)
+		end
+	end
+	rays.FilterDescendantsInstances = list
+end
+
+local function dim(camera: Camera, dt: number): number
+	local now = os.clock()
+	if now >= whoAt then
+		whoAt = now + WHO_EVERY
+		lookPast(camera)
+	end
+	if now >= lookAt then
+		lookAt = now + LOOK_EVERY
+		local eye = camera.CFrame
+		local share = 0
+		for _, look in LOOKS do
+			local way = (eye.LookVector + eye.RightVector * look.aside).Unit
+			-- Up to where the beam is all there anyway.
+			local far = RaycastUtil.solidAhead(eye.Position, way, NEAR.Full, rays) or NEAR.Full
+			share += look.counts * math.clamp((far - NEAR.From) / (NEAR.Full - NEAR.From), 0, 1)
+		end
+		wanted = NEAR.Least + (1 - NEAR.Least) * share
+	end
+	given += (wanted - given) * (1 - math.exp(-dt / NEAR.Ease))
+	return given
+end
+
+local function update(dt: number)
 	local part, spot = host, light
 	if not part or not spot then
 		return
@@ -140,6 +205,10 @@ local function update()
 	end
 	spot.Enabled = true
 	part.CFrame = camera.CFrame * TORCH.ViewOffset
+	local bright = TORCH.Brightness * dim(camera, dt)
+	if math.abs(spot.Brightness - bright) > 0.01 then
+		spot.Brightness = bright
+	end
 end
 
 --[[ Whether this player's own beam is drawn. Nothing calls it yet: the light is

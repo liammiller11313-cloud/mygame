@@ -1,7 +1,7 @@
 --!strict
 --[[
 	Rig — a gun in the player's hands, as its pieces: what each is, where it lies when nothing
-	moves it, and where it is now. And the left arm, which goes with some of them.
+	moves it, and where it is now. And the arms, which go with some of them.
 
 	The server marked the pieces (Shared/Util/GunPieces, Assets/ImportedModels). The kinds of guns
 	beside this file say how far each of them is from its place, and this one puts it there.
@@ -28,18 +28,41 @@ export type Piece = {
 	-- How far it is from its place now, and as it was last put. Degrees or studs.
 	at: number,
 	put: number,
+	-- Where a hand takes it. Of a bolt: it has its handle on it.
+	knob: Vector3?,
+	-- The piece it goes along with.
+	on: string?,
+	-- A second motion, before the first: what it turns about, how far that goes, how far it is
+	-- turned now and as it was last put, in degrees.
+	spin: CFrame?,
+	turned: number,
+	spun: number,
+	spunPut: number,
 }
+
+export type Limb = { part: BasePart, rest: CFrame }
 
 export type Rig = {
 	built: Model,
 	pieces: { [string]: Piece },
 	-- Parts that have no motion of their own and go with a piece: a light on a slide.
 	riders: { { part: BasePart, rest: CFrame, on: string } },
-	arm: { { part: BasePart, rest: CFrame } },
+	arm: { Limb },
 	scale: number,
 	-- Where on the gun the left hand is, and how far from there it is drawn now.
 	hold: Vector3,
 	hand: Vector3,
+	-- The same of the right one, which leaves the grip for a bolt and for nothing else.
+	rightArm: { Limb },
+	rightHold: Vector3,
+	rightHand: Vector3,
+	-- Where a shell goes in, under a gun that is loaded one by one. And where a casing comes out.
+	port: Vector3?,
+	eject: Vector3?,
+	-- The pieces by their names, whatever one of them goes along with before it.
+	order: { string },
+	-- Which of them were put somewhere else just now.
+	stirred: { [string]: boolean },
 	-- The pieces that also go where something else takes them: a magazine out of its well.
 	carried: { [string]: CFrame },
 	carriedPut: { [string]: CFrame },
@@ -52,7 +75,12 @@ local TURNS = table.freeze({
 	[GunPieces.Triggers] = true,
 	[GunPieces.Hammer] = true,
 	[GunPieces.Trigger] = true,
+	[GunPieces.Cylinder] = true,
+	[GunPieces.Cover] = true,
+	[GunPieces.Belt] = true,
+	[GunPieces.Frizzen] = true,
 })
+local IDENTITY = CFrame.identity
 
 -- ── small tools for all of them ─────────────────────────────────────────────
 
@@ -120,6 +148,9 @@ function Rig.build(built: Model): Rig?
 		if typeof(name) == "string" and axle and axle:IsA("Attachment") then
 			local turns = TURNS[name] == true
 			local reach = tonumber(part:GetAttribute(GunPieces.Reach)) or 0
+			local knob = part:FindFirstChild(GunPieces.Knob)
+			local spin = part:FindFirstChild(GunPieces.Spin)
+			local on = part:GetAttribute(GunPieces.On)
 			pieces[name] = {
 				part = part :: BasePart,
 				rest = pivot:ToObjectSpace((part :: BasePart).CFrame),
@@ -128,6 +159,14 @@ function Rig.build(built: Model): Rig?
 				turns = turns,
 				at = 0,
 				put = 0,
+				knob = if knob and knob:IsA("Attachment")
+					then pivot:PointToObjectSpace(knob.WorldPosition)
+					else nil,
+				on = if typeof(on) == "string" then on else nil,
+				spin = if spin and spin:IsA("Attachment") then pivot:ToObjectSpace(spin.WorldCFrame) else nil,
+				turned = tonumber(part:GetAttribute(GunPieces.Turned)) or 0,
+				spun = 0,
+				spunPut = 0,
 			}
 			any = true
 			free(part :: BasePart)
@@ -144,12 +183,40 @@ function Rig.build(built: Model): Rig?
 		scale = scale,
 		hold = Vector3.zero,
 		hand = Vector3.zero,
+		rightArm = {},
+		rightHold = Vector3.zero,
+		rightHand = Vector3.zero,
+		order = {},
+		stirred = {},
 		carried = {},
 		carriedPut = {},
 	}
+	-- Whatever goes along with another one after that one. Two that go along with each other do not.
+	local placed: { [string]: boolean } = {}
+	for _ = 1, 4 do
+		for name, piece in pieces do
+			if not placed[name] and (not piece.on or not pieces[piece.on] or placed[piece.on]) then
+				placed[name] = true
+				table.insert(rig.order, name)
+			end
+		end
+	end
+	for name, piece in pieces do
+		if not placed[name] or (piece.on and not pieces[piece.on]) then
+			piece.on = nil
+			if not placed[name] then
+				table.insert(rig.order, name)
+			end
+		end
+	end
 	for _, part in built:GetDescendants() do
 		local on = if part:IsA("BasePart") then part:GetAttribute(GunPieces.On) else nil
-		if typeof(on) == "string" and pieces[on] then
+		local own = part:GetAttribute(GunPieces.Attribute)
+		if
+			typeof(on) == "string"
+			and pieces[on]
+			and not (own and pieces[own] and pieces[own].part == part)
+		then
 			free(part :: BasePart)
 			table.insert(rig.riders, {
 				part = part :: BasePart,
@@ -162,9 +229,24 @@ function Rig.build(built: Model): Rig?
 	if support and support:IsA("Attachment") then
 		rig.hold = pivot:PointToObjectSpace(support.WorldPosition)
 	end
+	local port = built:FindFirstChild(GunPieces.Port, true)
+	if port and port:IsA("Attachment") then
+		rig.port = pivot:PointToObjectSpace(port.WorldPosition)
+	end
+	local eject = built:FindFirstChild(GunPieces.Eject, true)
+	if eject and eject:IsA("Attachment") then
+		rig.eject = pivot:PointToObjectSpace(eject.WorldPosition)
+	end
 	for _, child in built:GetChildren() do
-		if child:IsA("BasePart") and child:GetAttribute(ViewmodelArms.LeftArm) then
-			table.insert(rig.arm, { part = child, rest = pivot:ToObjectSpace(child.CFrame) })
+		if not child:IsA("BasePart") then
+			continue
+		end
+		local limbs = if child:GetAttribute(ViewmodelArms.LeftArm)
+			then rig.arm
+			elseif child:GetAttribute(ViewmodelArms.RightArm) then rig.rightArm
+			else nil
+		if limbs then
+			table.insert(limbs, { part = child, rest = pivot:ToObjectSpace(child.CFrame) })
 		end
 	end
 	return rig
@@ -172,22 +254,45 @@ end
 
 -- ── putting them ────────────────────────────────────────────────────────────
 
--- What takes a piece from its place to where it is now.
-function Rig.moved(piece: Piece): CFrame
-	return piece.axle
-		* (if piece.turns then CFrame.Angles(math.rad(piece.at), 0, 0) else CFrame.new(piece.at, 0, 0))
+--[[ What takes a piece from its place to where it is now: `at` of its first motion if that is given,
+     and without its second one if it is asked for `plain`. ]]
+function Rig.moved(piece: Piece, at: number?, plain: boolean?): CFrame
+	local far = at or piece.at
+	local by = piece.axle
+		* (if piece.turns then CFrame.Angles(math.rad(far), 0, 0) else CFrame.new(far, 0, 0))
 		* piece.axle:Inverse()
+	local spin = piece.spin
+	if spin and piece.spun ~= 0 and not plain then
+		by *= spin * CFrame.Angles(math.rad(piece.spun), 0, 0) * spin:Inverse()
+	end
+	return by
+end
+
+-- The same with what it goes along with, and what a hand does with that. Not what one does with itself.
+function Rig.under(rig: Rig, name: string): CFrame
+	local on = rig.pieces[name].on
+	if not on then
+		return IDENTITY
+	end
+	return Rig.under(rig, on) * (rig.carried[on] or IDENTITY) * Rig.moved(rig.pieces[on])
 end
 
 --[[ Puts every piece that has moved since the last time, and what rides on it. The rest have
      gone along with the model's pivot. ]]
 function Rig.place(rig: Rig, pivot: CFrame)
-	for name, piece in rig.pieces do
-		local carried = rig.carried[name] or CFrame.identity
-		if piece.at ~= piece.put or carried ~= (rig.carriedPut[name] or CFrame.identity) then
+	local stirred = rig.stirred
+	for _, name in rig.order do
+		local piece = rig.pieces[name]
+		local carried = rig.carried[name] or IDENTITY
+		stirred[name] = piece.at ~= piece.put
+			or piece.spun ~= piece.spunPut
+			or carried ~= (rig.carriedPut[name] or IDENTITY)
+			or (piece.on ~= nil and stirred[piece.on])
+		if stirred[name] then
 			piece.put = piece.at
+			piece.spunPut = piece.spun
 			rig.carriedPut[name] = carried
-			local by = carried * Rig.moved(piece)
+			local by = Rig.under(rig, name) * carried * Rig.moved(piece)
 			piece.part.CFrame = pivot * by * piece.rest
 			for _, rider in rig.riders do
 				if rider.on == name then
@@ -203,36 +308,65 @@ end
 local FOREARM = 1.7
 local ELBOW_FOLLOWS = 0.35
 
---[[ The left hand, `at` so far from where it holds the gun, in the gun's own frame.
-
-     With `turn` and `place`, how the gun is held away from the hip just now, the arm does not turn
-     over with the gun: it comes from below as it always does, and its elbow stays behind when the
-     hand goes somewhere. Without them it is only moved, which is right for an arm whose elbow is
-     behind the gun and would come up through it. ]]
-function Rig.reach(rig: Rig, pivot: CFrame, at: Vector3, turn: CFrame?, place: Vector3?)
-	if #rig.arm == 0 or (not turn and at == rig.hand) then
-		rig.hand = at
-		return
-	end
-	rig.hand = at
-	if not turn then
-		for _, limb in rig.arm do
-			limb.part.CFrame = pivot * CFrame.new(at) * limb.rest
-		end
-		return
-	end
+--[[ An arm whose hand is `at` so far from where it holds the gun, while the gun itself is held
+     `turn` and `place` away from the hip: it does not turn over with the gun. It comes from below as
+     it always does, and its elbow stays behind when the hand goes somewhere. ]]
+local function stretch(
+	limbs: { Limb },
+	pivot: CFrame,
+	hold: Vector3,
+	run: Vector3,
+	at: Vector3,
+	turn: CFrame,
+	place: Vector3
+)
 	-- As it would look from the hip: how far the hand has gone, and from where the arm comes now.
-	local gone = (place or Vector3.zero) + turn * (rig.hold + at) - rig.hold
-	local was = ViewmodelArms.LeftRun.Unit
+	local gone = place + turn * (hold + at) - hold
+	local was = run.Unit
 	local now = (was * FOREARM - gone * (1 - ELBOW_FOLLOWS)).Unit
 	local axis = was:Cross(now)
 	local swing = if axis.Magnitude > 1e-4
 		then CFrame.fromAxisAngle(axis.Unit, math.acos(math.clamp(was:Dot(now), -1, 1)))
-		else CFrame.identity
-	local by = pivot * CFrame.new(rig.hold + at) * turn:Inverse() * swing * CFrame.new(-rig.hold)
-	for _, limb in rig.arm do
+		else IDENTITY
+	local by = pivot * CFrame.new(hold + at) * turn:Inverse() * swing * CFrame.new(-hold)
+	for _, limb in limbs do
 		limb.part.CFrame = by * limb.rest
 	end
+end
+
+--[[ The left hand, `at` so far from where it holds the gun, in the gun's own frame, with `turn` and
+     `place` as above. Without them it is only moved, which is right for an arm whose elbow is
+     behind the gun and would come up through it. ]]
+function Rig.reach(rig: Rig, pivot: CFrame, at: Vector3, turn: CFrame?, place: Vector3?)
+	local before = rig.hand
+	rig.hand = at
+	if turn then
+		stretch(rig.arm, pivot, rig.hold, ViewmodelArms.LeftRun, at, turn, place or Vector3.zero)
+	elseif at ~= before then
+		for _, limb in rig.arm do
+			limb.part.CFrame = pivot * CFrame.new(at) * limb.rest
+		end
+	end
+end
+
+--[[ The right one, off the grip. On it it goes along with the gun like everything else, so one that
+     has not left it and is not on its way back costs nothing. ]]
+function Rig.reachRight(rig: Rig, pivot: CFrame, at: Vector3, turn: CFrame, place: Vector3)
+	if at == Vector3.zero and rig.rightHand == Vector3.zero then
+		return
+	end
+	rig.rightHand = at
+	if at == Vector3.zero then
+		for _, limb in rig.rightArm do
+			limb.part.CFrame = pivot * limb.rest
+		end
+		return
+	end
+	--[[ On the grip the arm has turned over with the gun and here it does not, so it goes from the
+	     one to the other with how far away the hand is. ]]
+	local off = math.clamp(at.Magnitude / 0.35, 0, 1)
+	local free = turn:Lerp(IDENTITY, 1 - off)
+	stretch(rig.rightArm, pivot, rig.rightHold, ViewmodelArms.RightRun, at, free, place * off)
 end
 
 return Rig
