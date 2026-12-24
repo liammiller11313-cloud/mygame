@@ -499,6 +499,7 @@ Studio is what uploads one, so each file takes these steps once:
 | `Guns-2.glb` | the AKM, the AKS-74U, the M4A1, the HK416D, the Shotgun and the M9 |
 | `Guns-3.glb` | the Kriss Vector, the MP7A1, the M249, the M60E4, the DAO-12, the Flamethrower, the Tesla Rifle and the FlintLock |
 | `Guns-4.glb` | the Glock-18, the Dual Pistols, the .357 Magnum, the Flare Gun, the AK-12, the PPSh-41, the M24 and the M1A EBR |
+| `Guns-5.glb` | the RPG-7, the M1014, the Tactical Shotty, the M16A4, the Mk 18, the HK416A5, the HK417, the MK11 and the Scoped Mk-18 |
 
 1. In Studio, with the place open: **Import 3D** (on the Home tab, or under File), and
    pick the file out of the project's folder (`~/Documents/mygame/models`).
@@ -531,6 +532,12 @@ ones go in, a pump is pumped and a shell pushed in after the other. On the guns 
 lights in the metal those say what is left: they go dark one after the other as you shoot, and
 the reload lights them again.
 
+A rifle that is empty stands open, and is shut in one of two ways. Where its handle is on the side
+or in front (`Charge`, or a `handle` on the `Bolt`), the left hand draws it. Where the handle is at
+the very back, as on the M4A1 and all its relatives, the left hand slaps the catch beside the
+magazine instead: an arm on that handle lay across the whole gun. Nothing has to be said about it
+in a gun's files. The game goes by where the handle is (`Weapon/Guns/Magazine`).
+
 **The Sawn-Off, the UMP-45 and the M1911A1 are designs of this project. All the others are your own
 guns, with better details:** each is made after the one in your folder, and looks like it. The
 shape of a gun gets out of Studio like this, once for all of them:
@@ -559,8 +566,8 @@ The server's Output answers in one line for each gun:
 
 If the meshes come in and the textures do not, `models/textures/` has the pictures of the guns in the
 first three files as well: upload them in the Asset Manager, put a `SurfaceAppearance` in each mesh,
-and give it the four (`ColorMap`, `NormalMap`, `MetalnessMap`, `RoughnessMap`). Those of `Guns-3.glb`
-and `Guns-4.glb` are only inside those files, to keep the download small: say so if you ever need them.
+and give it the four (`ColorMap`, `NormalMap`, `MetalnessMap`, `RoughnessMap`). Those of `Guns-3.glb`,
+`Guns-4.glb` and `Guns-5.glb` are only inside those files, to keep the download small: say so if you ever need them.
 
 ## Two copies of one gun
 

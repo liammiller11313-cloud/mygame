@@ -17,12 +17,16 @@
 	the place are off, and the wall is one flat gray that no light can brighten.
 
 	It only copies. The models in the folder are not touched, and the copies carry no scripts.
-	The guns that are done, and the ones that stay as they are, are left out: write a name into
-	ONLY to see that one instead.
+	The guns that are done, and the ones that stay as they are, are left out. That is all of them by
+	now, so what is left are the bat, the axe, the knife and the pipe: write a name into ONLY to see
+	that one instead.
 ]]
 local ONLY = ""
 local LEAVE_OUT = {
-	"AKM, AKS-74U, M4A1, HK416D, Shotgun, M9, UMP-45, UMP45, M1911A1, M1911, Sawn-Off, SawnOff, Scene, Guns-1, Guns-2, Guns-3, Guns-4",
+	"AKM, AKS-74U, M4A1, HK416D, Shotgun, M9, UMP-45, UMP45, M1911A1, M1911, Sawn-Off, SawnOff, Scene, Guns-1, Guns-2, Guns-3, Guns-4, Guns-5",
+	"AK-12, DAO-12, Dual Pistol, Dual Pistols, Flamethrower, Flare Gun, FlintLock, Glock-18, Glock 18, Kriss Vector .45, M1A EBR, M24 Sniper",
+	"M249, M60E4, MP7A1, .357 Magnum, (71 Mag) PPSh-41, Tesla Rifle, RPG-7, M1014, Tactical Shotty, M16A4, Mk 18 CQBR, HK416A5",
+	"HK417, MK11 Mod 0, Scoped Mk-18, RPG-7 Walrus Spec",
 	"ClassicPaintballGun, ClassicRocketLauncher, ClassicSlingshot, ClassicSword, NostalgicPump, Machete",
 }
 

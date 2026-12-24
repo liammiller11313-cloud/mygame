@@ -21,7 +21,7 @@ def measures(**kw):
              GT=.236, GB=.086, G0=.390,                         # trigger guard: the opening's top and foot, and where the grip begins
              PINS=(.045, 1.170), PINZ=-.168, SEL=(.205, -.200), CATCH=(.735, -.250), TAKE=(.600, -.262),
              MAG=(.896, .410, .166, 1.172, 0.0, 17.5),          # middle, deep, wide, long, lean, bend
-             FAR=.400, TUBE=.115, TAIL=.150, GE=0.0)                         # TAIL: how deep the lower half's back reaches below the bore; GE: how much further back the guard's bar runs into the grip
+             FAR=.400, TUBE=.115, TAIL=.150, GE=0.0, BOW=0.0, LIPS=.022, RING=.127)                         # TAIL: how deep the lower half's back reaches below the bore; GE: how much further back the guard's bar runs into the grip; BOW: how much its ends stand higher than its middle; LIPS: how far the magazine reaches above the seam; RING: the radius of the ring behind, which the charging handle has to clear
     m.update(kw); return SimpleNamespace(**m)
 
 def cut(o, since, *build):
@@ -77,7 +77,7 @@ def port_parts(b, m):
     sh.turned(b, [(-.045, .034), (.105, .044), (.112, .040)], 'upper', c, ax, 12, caps=(False, True)); sh.turned(b, [(.108, .031), (.123, .031), (.124, .038), (.146, .036)], 'assist', c, ax, 12, caps=(False, True))
 
 # ── the lower half ───────────────────────────────────────────────────────────
-def lower(b, m, thumb=True):
+def lower(b, m, thumb=True, bar=True):
     """Two solid halves in one: the box behind with its pins and levers, the well in front, the ring that holds the tube, the guard round the trigger."""
     B, W = m.B, m.LW; s = B + m.SPLIT; R = m.R
     P = [(R - .050, s + .0020), (R - .050, B - m.TAIL), (R + .020, min(s - .085, B - m.TAIL - .050)), (R + .085, m.GT + .012), (m.G0, m.GT - .004), (m.W0 + .006, m.GT - .004), (m.W0 + .006, s + .0020)]
@@ -88,20 +88,22 @@ def lower(b, m, thumb=True):
     # in front of the well the lug of the first pin
     sh.prism(b, sh.rounded([(m.W1 - .02, s - .15), (m.W1 + .038, s - .105), (m.F - .006, s - .060), (m.F - .008, s + .002), (m.W1 - .02, s + .002)], (.0, .02, 0, 0, .0), 3), sh.through('x'), sh.soft_edge(-W + .012, W - .012, .008, seg=1), 'lower', dens=.7)
     # the ring behind, for the tube
-    sh.prism(b, sh.circle(.127, 26) + (0, B), sh.through('y'), sh.soft_edge(R - .052, R + .004, .007, seg=1), 'lower', dens=.9)
+    sh.prism(b, sh.circle(m.RING, 26) + (0, B), sh.through('y'), sh.soft_edge(R - .052, R + .004, .007, seg=1), 'lower', dens=.9)
     # the guard: one bar with a pin at each end
-    z = m.GB - .018; p = A(*[(m.W0 + .012, max(z + .014, m.WZ + .002)), (m.W0 - .06, z), ((m.W0 + m.G0) / 2, z - .006), (m.G0 + .05 - m.GE * .6, z), (m.G0 - .06 - m.GE, z + .020)])
-    sh.sweep(b, p, [.040, .031, .031, .031, .040], .0155, .006, 'guardbar', dens=.9)
-    lugs(b, m)
+    z = m.GB - .018; p = A(*[(m.W0 + .012, max(z + .014 + 2.4 * m.BOW, m.WZ + .002)), (m.W0 - .06, z + m.BOW), ((m.W0 + m.G0) / 2, z - .006), (m.G0 + .05 - m.GE * .6, z + m.BOW), (m.G0 - .06 - m.GE, z + .020 + 2.4 * m.BOW)])
+    if not bar: pass                                                                                                 # a gun with guard_frame() has its own
+    elif m.BOW: q = sh.spline([tuple(v) for v in p], 9); sh.sweep(b, q, np.interp(np.linspace(0, 1, 9), (0, .25, .75, 1), (.040, .031, .031, .040)), .0155, .006, 'guardbar', dens=.9)
+    else: sh.sweep(b, p, [.040, .031, .031, .031, .040], .0155, .006, 'guardbar', dens=.9)
+    lugs(b, m, bar)
 
-def lugs(b, m):
+def lugs(b, m, bar=True):
     B, W = m.B, m.LW; T = sh.Twins(); U = sh.Twins()
     for i, y in enumerate(m.PINS):                                                                                     # the takedown pins: flat heads right, dimpled ends left (the dimple is painted)
         w = W - .012 if i else W; sh.turned(b, [(-.004, .0290), (.0085, .0280)], 'takepin', (w, y, B + m.PINZ), RIGHT, 12, caps=(False, True), dens=1.2); sh.turned(b, [(-.004, .0240), (.0070, .0230)], 'takepin', (-w, y, B + m.PINZ), LEFT, 12, caps=(False, True), dens=1.2)
     for s in (1, -1):
         for y, z in ((.360, -.205), (.500, -.172)):
             with T if s > 0 else U: dome(b, (s * W, y, B + z), (s, 0, 0), .0130, .0045)
-        dome(b, (s * .031, m.W0 - .012, m.GB - .010), (s, 0, 0), .0080, .003)
+        if bar: dome(b, (s * .031, m.W0 - .012, m.GB - .010 + 1.7 * m.BOW), (s, 0, 0), .0080, .003)
     # the release: a ribbed button inside its fence (right), the catch's end (left)
     y, z = m.TAKE; z += B; x = W
     fence = sh.stadium((y - .012, z - .006), (y + .060, z - .006), .046, 5); sh.prism(b, fence, side(1), [(0, W - .004), (0, W + .012), (.003, W + .015)], 'lower', [sh.Hole(sh.stadium((y, z), (y + .044, z), .0335, 4), 0, .0145, 'lower', 'lower', .8)], 1.0, caps=(False, True))
@@ -113,6 +115,21 @@ def lugs(b, m):
     for i in range(4): z = zc - .024 + i * .0145; sh.grid(b, [[f(q, z - .0045, .017), f(q, z, .0225), f(q, z + .0045, .017)] for q in (y0 - .027, y0 + .033)], 'boltcatch', closed=False, out=LEFT, dens=.9)
     dome(b, f(y0 + .002, zc - .078, .017), LEFT, .0085, .003)
 
+def guard_frame(b, hole, outline, half=.0310, bev=.0060, pid='guardbar', dens=1.0):
+    """The guard round the trigger as one closed frame: its opening and its outline, from the side (y, z). Its top reaches into the lower half, its back into the grip."""
+    sh.prism(b, outline, sh.through('x'), sh.soft_edge(-half, half, bev, seg=1), pid, [sh.Hole(hole, .0050, dens=.8)], dens, longest=.5)
+def smooth_upper(m, r=.062):
+    """The upper half is one skin that turns over its shoulder, not a box with eight sides: its shading comes from a rounded outline inside it. Only the skin itself: what stands on it keeps its own."""
+    W, s, B, e = m.UW, m.B + m.SPLIT, m.B, m.HUMP - .150; c = A(W - .020, B + .086 + e * .8); d = A(-.050, .080 + e * .4); d /= np.linalg.norm(d); n = A(d[1], -d[0]); q = c - n * r; t = (W - r - q[0]) / d[0]; k1 = q + d * t; k2 = q + d * ((.062 - r * .72 - q[0]) / d[0]); segs = ((A(W - r, s - .4), k1), (k1, k2))
+    def f(x, y, z):
+        p = np.stack([np.abs(x), z], 1); D = np.full(len(p), 9.0)
+        for a, b_ in segs: v = b_ - a; u = np.clip(((p - a) @ v) / (v @ v), 0, 1); D = np.minimum(D, np.linalg.norm(p - a - u[:, None] * v, axis=1))
+        return np.where((np.abs(x) < W + .0015) & (z > s + .020) & (z < B + m.HUMP - .004), D, 0.0)
+    sh.shading('upper', f)
+def boss(b, y, z, half=(.050, .030), up=.0070, s=-1, at=.112, pid='upper'):
+    """A low forged pad on a flank."""
+    sh.prism(b, sh.rounded([(y - half[0], z - half[1]), (y + half[0], z - half[1]), (y + half[0], z + half[1]), (y - half[0], z + half[1])], .012, 2), side(s, at), [(-.004, -.004), (.0045, up)], pid, caps=(False, True), dens=1.1)
+
 def selector(b, m, turn=90, both=False):
     """The lever on its axle. turn: where it points: 180 back, 90 up, 0 toward the muzzle (seen from the right). Its marks belong to the paint: see selector_marks."""
     B, W = m.B, m.LW; y, z = m.SEL; z += B
@@ -123,16 +140,16 @@ def selector(b, m, turn=90, both=False):
     if not both:
         sh.turned(b, [(-.003, .0250), (.0060, .0235)], 'selector', (W, y, z), RIGHT, 12, caps=(False, True)); a = math.radians(turn); d = A(math.cos(a), math.sin(a)) * .016; sh.plate(b, sh.stadium(A(y, z) - d * .1, A(y, z) + d, .0040, 2), side(1, W), [(0, .005), (.001, .0095)], 'selector', 1.0)
 
-def tube(b, m, end, holes=4, nut=True):
+def tube(b, m, end, holes=4, nut=True, lug=.058):
     """What the stock slides on: the tube with its rail and the holes of its positions, the plate behind the receiver, the notched nut."""
     B, R, r = m.B, m.R - .052, m.TUBE
     sh.turned(b, [(end, r - .008), (end + .008, r), (R + .01, r)], 'tube', (0, 0, B), FRONT, 16, dens=.9, caps=(True, False))
     k = b.mark(); y1 = R - .055
-    sh.prism(b, sh.rounded([(-.036, B - r - .058), (.036, B - r - .058), (.036, B - r + .03), (-.036, B - r + .03)], (.008, .008, 0, 0), 2), sh.through('y'), sh.soft_edge(end + .01, y1, .004, seg=1), 'tube', longest=.5, dens=.9)
-    step = (y1 - end - .10) / max(holes - 1, 1); sh.carve(b, tool(*[(lambda t, y=y1 - .045 - i * step: sh.turned(t, [(0, .019), (.040, .019)], 'slot', (0, y, B - r - .066), UP, 7, dens=.5)) for i in range(holes)]), k)
+    sh.prism(b, sh.rounded([(-.036, B - r - lug), (.036, B - r - lug), (.036, B - r + .03), (-.036, B - r + .03)], (.008, .008, 0, 0), 2), sh.through('y'), sh.soft_edge(end + .01, y1, .004, seg=1), 'tube', longest=.5, dens=.9)
+    step = (y1 - end - .10) / max(holes - 1, 1); sh.carve(b, tool(*[(lambda t, y=y1 - .045 - i * step: sh.turned(t, [(0, .019), (.040, .019)], 'slot', (0, y, B - r - lug - .008), UP, 7, dens=.5)) for i in range(holes)]), k)
     if nut:
-        sh.prism(b, sh.rounded([(-.070, B - .150), (.070, B - .150), (.128, B - .06), (.128, B + .07), (.05, B + .127), (-.05, B + .127), (-.128, B + .07), (-.128, B - .06)], 0, 2), sh.through('y'), sh.soft_edge(R - .018, R + .002, .004, seg=1), 'plate', longest=.6)
-        sh.turned(b, [(0, .126), (.032, .126), (.044, .126)], 'nut', (0, R - .058, B), FRONT, 26, caps=(True, False), dens=1.1)
+        q = m.RING / .127; sh.prism(b, sh.rounded([(-.070, B - .150), (.070, B - .150), (.128, B - .06), (.128, B + .07 * q), (.05, B + .127 * q), (-.05, B + .127 * q), (-.128, B + .07 * q), (-.128, B - .06)], 0, 2), sh.through('y'), sh.soft_edge(R - .018, R + .002, .004, seg=1), 'plate', longest=.6)
+        sh.turned(b, [(0, .126 * q), (.032, .126 * q), (.044, .126 * q)], 'nut', (0, R - .058, B), FRONT, 26, caps=(True, False), dens=1.1)
 
 # ── the grip, the trigger ────────────────────────────────────────────────────
 def grip(o, rows, pid='grip', foot='grip', n=4):
@@ -148,10 +165,15 @@ def grip_a2():
 def trigger(o, m):
     y, z = .428, m.GT; p = sh.spline([(y + .006, z + .030), (y - .002, z - .030), (y - .010, z - .070), (y + .002, z - .112), (y + .024, z - .130)], 5); sh.sweep(o, p, .0215, [.024, .017, .0130, .0105, .0075], .006, 'trigger', dens=1.2)
 
+def trigger_c(o, m, y=.428, reach=.128, n=7):
+    """The same with a true curve: hollow in front, its tip forward."""
+    z = m.GT; p = sh.spline([(y + .012, z + .030), (y + .006, z - .008), (y - .008, z - .048), (y - .009, z - .086), (y + .006, z - reach + .014), (y + .021, z - reach)], n); u = np.linspace(0, 1, n)
+    sh.sweep(o, p, .0215, np.interp(u, (0, .25, .7, 1), (.026, .0200, .0135, .0085)), .006, 'trigger', dens=1.2)
+
 # ── magazine and bolt ────────────────────────────────────────────────────────
 def magazine(o, m, ribs=2, rib_wide=.030, rib_up=.006, foot_h=.026, spine=True, start=.40, end=.93):
     """Thirty rounds. The top runs straight into the well, then it bends. ribs: long pressed ones on each side."""
-    y, deep, wide, long, lean, bend = m.MAG; top = m.B + m.SPLIT + .022; old = sh.rect; sh.rect = lambda w, h, r=0.0, n=3, at=(0, 0): old(w, h, r, 2, at)
+    y, deep, wide, long, lean, bend = m.MAG; top = m.B + m.SPLIT + m.LIPS; old = sh.rect; sh.rect = lambda w, h, r=0.0, n=3, at=(0, 0): old(w, h, r, 2, at)
     try: M = sh.magazine(o, (y, top), long, deep, wide, 'mag', lean, bend, r=.020, wall=.0085, open=.07, seg=7, foot=None, dens=.95)
     finally: sh.rect = old
     for i in range(ribs):
@@ -182,11 +204,11 @@ def charge(o, m, latch=True):
         dome(o, (-.075, R - .046, B + .177), UP, .0085, .003)
 
 # ── barrels and what is on them ──────────────────────────────────────────────
-def birdcage(o, m, y0, y1, r=.078, slots=(90, 38, 142, -14, 194), bore=.026, wide=.0135, rings=False, nut=True):
+def birdcage(o, m, y0, y1, r=.078, slots=(90, 38, 142, -14, 194), bore=.026, wide=.0135, rings=False, nut=True, seg=22):
     """The flash hider: long cuts all round but not below, a deep mouth, a washer behind."""
     B = m.B; k = o.mark(); at = (0, 0, B); L = y1 - y0
     line = [(y0, r * .95), (y0 + .004, r)] + ([(y0 + L * .13, r), (y0 + L * .14, r * .91), (y0 + L * .19, r * .91), (y0 + L * .20, r)] if rings else []) + [(y1 - .010, r), (y1, r * .90)]
-    sh.turned(o, line, 'muzzle', at, FRONT, 22, bore=[(y1, r * .68), (y0 + L * .36, r * .60), (y0 + L * .35, bore)], bore_dens=.7, mouth_pid='crown', dens=1.2)
+    sh.turned(o, line, 'muzzle', at, FRONT, seg, bore=[(y1, r * .68), (y0 + L * .36, r * .60), (y0 + L * .35, bore)], bore_dens=.7, mouth_pid='crown', dens=1.2)
     def cut(t):
         for q in slots: a = math.radians(q); n = A(math.cos(a), 0, math.sin(a)); f = sh.look_frame((0, 0, B), n, FRONT); sh.prism(t, sh.stadium((0, y0 + L * .42), (0, y1 - L * .17), wide, 3), f, [(0, r * .30), (0, r + .001)], 'cutedge', dens=.8)
     sh.carve(o, tool(cut), k)
@@ -235,7 +257,7 @@ def delta_ring(b, m, y, r=.186, tail=.075):
     at = (0, 0, m.B); sh.turned(b, [(y - tail - .02, .130), (y - tail + .004, .135), (y - .036, r), (y - .002, r)], 'delta', at, FRONT, 20, dens=.9, caps=(True, True))
 
 # ── the carry handle with the rear sight in it ───────────────────────────────
-def carry_handle(o, m, aim, y0=.075, y1=1.222, top=(1.064, .990), window=(.430, 1.085, .840, .908), ring=.037, wide=.064, block=.090):
+def carry_handle(o, m, aim, y0=.075, y1=1.222, top=(1.064, .990), window=(.430, 1.085, .840, .908), ring=.037, wide=.064, block=.090, nuts=(.330, 1.010), hub=None):
     """It is clamped to the rail: a bar with a sighting groove, a window under it, behind it the block with the wheel, the knob and the leaf with its ring."""
     f = sh.through('x'); z0 = m.B + m.RAIL - .012; ty, tz = y0 + .112, top[0]; k = o.mark(); wy0, wy1, wz0, wz1 = window
     P = [(.392, z0 + .006), (y1, z0 + .006), (y1, z0 + .105), (y1 - .035, top[1] - .040), (y1 - .115, top[1]), (.392, tz - .014)]
@@ -252,13 +274,14 @@ def carry_handle(o, m, aim, y0=.075, y1=1.222, top=(1.064, .990), window=(.430, 
     kn = lambda a, y: .955 if (a % 24) < 7 and .004 < y < .040 else 1.0
     sh.turned(o, [(0, .098), (.044, .098)], 'wheel', (0, wy, wz - .022), UP, 24, dens=1.5, split=2)
     sh.turned(o, [(.004, .0430), (.032, .0430), (.038, .0370)], 'knob', (block - .004, wy, aim - .012), RIGHT, 16, caps=(True, True), dens=1.4, flute=lambda a, y: .91 if y < .034 and (a % 45) < 20 else 1.0)
-    dome(o, (-block, wy, aim - .012), LEFT, .020, .009, 10, 'knobend', dens=1.2)
+    if hub: sh.turned(o, [(-.002, hub), (.012, hub), (.017, hub * .86)], 'knobend', (-block, wy, aim - .012), LEFT, 12, caps=(False, True), dens=1.4)
+    else: dome(o, (-block, wy, aim - .012), LEFT, .020, .009, 10, 'knobend', dens=1.2)
     R = ring + .0135; t = np.radians(np.linspace(-58, 238, 17)); L = np.r_[[(-.030, aim - .066), (.030, aim - .066)], np.stack([R * np.cos(t), aim + R * np.sin(t)], 1)]
     sh.prism(o, L, sh.through('y'), sh.soft_edge(wy - .012, wy + .010, .0035, seg=1), 'leaf', [sh.Hole(sh.circle(ring, 24) + (0, aim), 0, pid='ring', dens=1.2)], 1.9)
     sh.box(o, (-.056, wy - .030, aim - .0690), (.056, wy + .030, aim - .052), 'leaf', 0, 'x')
     # the clamp: jaws along the rail, two big nuts on the left
     for s in (1, -1): sh.prism(o, sh.rounded([(s * .052, z0 + .012), (s * .052, z0 - .030), (s * .084, z0 - .030), (s * (wide + .030), z0 - .010), (s * (wide + .030), z0 + .030), (s * .06, z0 + .046)][::s], 0, 2), sh.through('y'), sh.soft_edge(y0 + .045, y1 - .030, .006, seg=1), 'clamp', longest=.7, dens=.9)
-    for y in (.330, 1.010):
+    for y in nuts:
         sh.turned(o, [(.0, .049), (.036, .047)], 'knob', (-wide - .029, y, z0 + .010), LEFT, 14, caps=(False, True), dens=1.2, flute=lambda a, q: .93 if q < .034 and round(a / 25.714) % 2 else 1.0); dome(o, (wide + .029, y, z0 + .010), RIGHT, .020, .008)
 
 # ── the sliding stock ────────────────────────────────────────────────────────
@@ -286,22 +309,23 @@ def sliding_stock(o, m, y0, y1, low=-.130):
         I = sh.grid(o, q, 'butt', closed=False, out=BACK, dens=1.0); [sh.cap(o, [r_[c] for r_ in I], 'butt', (d_, 0, 0), .5) for c, d_ in ((0, -1), (1, 1))]
 
 # ── a rail guard, a holo sight, a vertical grip, a stock with a big pad: the later rifles ────────────────────────────
-def rail_guard(o, m, y0, y1, half=.150, low=.262, side_z=-.045, vents=5, top0=None, side=(.075, .135), bottom=(-.10, .05), pitch=.0625, side_w=.124, shoulder=.062, hip=.115, screws=False):
+def rail_guard(o, m, y0, y1, half=.150, low=.262, side_z=-.045, vents=5, top0=None, side=(.075, .135), bottom=(-.10, .05), pitch=.0625, side_w=.124, shoulder=.062, hip=.115, screws=False, block=1, pitch_low=None, through=(), hollow=.118, round=4, vent=None):
     """A box of aluminum round the barrel: teeth on all four sides, long oval vents between them, sloped off in front. low: how far its lower rail reaches below the bore; side_z: the middle of the side rails above the bore; side_w: how wide they are; shoulder, hip: from where to where above and below the bore its flanks stand upright; screws: one at both ends on the slope below the side rail, instead of the one in front."""
     B = m.B; zt = B + m.HUMP; zb = B - low + .030; k = o.mark(); s0, s1 = y0 + side[0], y1 - side[1]
     L = sh.rounded([(-.060, zb), (.060, zb), (half, B - hip), (half, B + shoulder), (.086, zt - .012), (.056, zt), (-.056, zt), (-.086, zt - .012), (-half, B + shoulder), (-half, B - hip)], 0, 2)
-    H = sh.Hole(sh.circle(.118, 14) + (0, B + .010), 0, pid='inside', dens=.35)
+    H = sh.Hole(sh.circle(hollow, 14) + (0, B + .010), 0, pid='inside', dens=.35)
     sh.prism(o, L, sh.through('y'), sh.soft_edge(y0, y1, .010, seg=1), 'rguard', [H], 1.0, longest=.30)
     n = A(zt - .012 - B - shoulder, 0, half - .086); c = A((half + .086) / 2, 0, B + shoulder + (zt - .012 - B - shoulder) / 2); n = n / np.linalg.norm(n); step = (s1 - s0) / vents
     for s in (1, -1):
-        f = sh.look_frame(c * (s, 1, 1), n * (s, 1, 1), FRONT); cut(o, k, lambda t: [sh.prism(t, sh.stadium((0, s0 + (i + .5) * step - step * .32), (0, s0 + (i + .5) * step + step * .32), .0225, 4), f, [(0, -.075), (0, .010)], 'vent', dens=.7) for i in range(vents)])
+        f = sh.look_frame(c * (s, 1, 1), n * (s, 1, 1), FRONT); cut(o, k, lambda t: [sh.prism(t, vent(s0 + (i + .5) * step, step) * A(s, 1) if vent else sh.stadium((0, s0 + (i + .5) * step - step * .32), (0, s0 + (i + .5) * step + step * .32), .0225, round), f, [(0, -.075), (0, .010)], 'vent', dens=.7) for i in range(vents)])
+    if through: cut(o, k, *[(lambda t, q=q: sh.prism(t, sh.stadium((q[0] + q[3], q[2]), (q[1] - q[3], q[2]), q[3], 3), sh.through('x'), [(0, -half - .05), (0, half + .05)], 'vent', dens=.7)) for q in through])          # openings right through both flanks: from, to, height, half high
     rail(o, lambda a, b, u: A(b, y0 + .002 + a, zt - .002 + u), y1 - y0 - .072, .124, m.RAIL - m.HUMP + .002, pitch, pid='rail')
     for s in (1, -1):
-        rail(o, lambda a, b, u, s=s: A(s * (half - .002 + u), s0 + a, B + side_z + b), s1 - s0 - .10, side_w, .052, pitch, foot=side_w * .403, pid='siderail', dens=.8)
-        sh.box(o, (s * (half - .01), s1 - .098, B + side_z - side_w / 2), (s * (half + .050), s1, B + side_z + side_w / 2), 'rguard', .010, 'x', seg=1)                    # the plain block in front of the teeth
+        rail(o, lambda a, b, u, s=s: A(s * (half - .002 + u), s0 + a + (0 if block > 0 else .10), B + side_z + b), s1 - s0 - .10, side_w, .052, pitch, foot=side_w * .403, pid='siderail', dens=.8)
+        yb = s1 - .098 if block > 0 else s0; sh.box(o, (s * (half - .01), yb, B + side_z - side_w / 2), (s * (half + .050), yb + .098, B + side_z + side_w / 2), 'rguard', .010, 'x', seg=1)                    # the plain block in front of the teeth, or behind them
         if screws: d = A(hip - B + zb, 0, .060 - half) * (-1, 1, 1); d = d / np.linalg.norm(d); q = A(half, 0, B - hip) * .68 + A(.060, 0, zb) * .32 - d * .001; [dome(o, q * (s, 1, 1) + A(0, y, 0), d * (s, 1, 1), .0210, .006, 6, 'screw') for y in (y0 + .060, y1 - .070)]; continue
         dome(o, (s * (half - .001), y1 - .050, B - .068), (s, 0, 0), .0210, .006, 8, 'screw')
-    rail(o, lambda a, b, u: A(b, y0 + bottom[0] + a, zb + .002 - u), y1 - bottom[1] - y0 - bottom[0], .124, zb - (B - low) + .002, pitch, pid='rail', dens=.6)
+    rail(o, lambda a, b, u: A(b, y0 + bottom[0] + a, zb + .002 - u), y1 - bottom[1] - y0 - bottom[0], .124, zb - (B - low) + .002, pitch_low or pitch, pid='rail', dens=.6)
 
 def gas_block(o, m, y0, y1, r=.066, up=.115):
     """What drives the piston, seen in front of the guard: a block round the barrel, over it the housing with two screws a side, the regulator in its nose."""
@@ -343,17 +367,17 @@ def foregrip(o, m, y, top, low, r=.082, n=14):
     for s in (1, -1): sh.box(o, (s * .058, y - .105, top - .030), (s * .086, y + .105, top + .040), 'foregrip', .006, 'x', seg=1)
     sh.turned(o, [(0, .024), (.010, .024), (.014, .019)], 'screw', (.085, y, top + .004), RIGHT, 12, caps=(False, True))
 
-def padded_stock(o, m, y0, y1, top=.110, low=-.140, step=.405, foot=.245):
+def padded_stock(o, m, y0, y1, top=.110, low=-.140, step=.405, foot=.245, tail=-.010, curve=.085):
     """A sleeve with two round boxes along its sides, a web that slopes down to the toe, and a big rounded rubber pad. y0 its front, y1 its back end; top above the bore."""
     B = m.B; zt = B + top; f = sh.through('x'); by = y1 + .165                                  # where the pad begins
-    sh.prism(o, sh.rounded([(-.055, step), (.055, step), (.122, B - .120), (.126, B - .030), (.108, zt - .010), (.050, zt), (-.050, zt), (-.108, zt - .010), (-.126, B - .030), (-.122, B - .120)], (0, 0, .05, .06, .05, .04, .04, .05, .06, .05), 3), sh.through('y'), sh.soft_edge(by - .01, y0, .012, seg=1), 'stock', longest=.30, dens=1.05)
+    sh.prism(o, sh.rounded([(-.055, step), (.055, step), (.122, B - .120), (.126, B - .030), (.108, zt - .010), (.050, zt), (-.050, zt), (-.108, zt - .010), (-.126, B - .030), (-.122, B - .120)], (0, 0, .05, .06, .05, .04, .04, .05, .06, .05), 3), sh.through('y'), sh.soft_edge(by + tail, y0, .012, seg=1), 'stock', longest=.30, dens=1.05)
     P = [(y0 - .02, B - .09), (y0 - .03, step + .02), (y0 - .150, step + .004), (y0 - .170, foot + .04), (y0 - .170, foot), (y0 - .50, foot - .002), (y1 + .395, low + .030), (by, low + .015), (by, B - .09)][::-1]
     k = o.mark(); T = sh.Hole(sh.rounded([(by + .045, low + .080), (by + .150, low + .080), (by + .400, foot + .020), (by + .400, foot + .075), (by + .045, foot + .075)], .022, 2), 0, .014, 'stock', 'stock', .9)
     sh.prism(o, sh.rounded(P, (0, 0, .015, .03, 0, .012, .03, .03, 0)[::-1], 2), side(1), [(0, 0), (0, .066), (.010, .075)], 'stock', [T], 1.0, caps=(False, True), longest=.6, side_dens=.8); sh.mirror(o, k)
     # the lever below the tube
     sh.prism(o, sh.rounded([(y0 - .185, foot + .03), (y0 - .185, foot - .008), (y0 - .400, foot - .012), (y0 - .400, foot + .03)], 0, 2), f, sh.soft_edge(-.048, .048, .005, seg=1), 'lever')
     # the pad: round behind, thick, with grooves; a collar in front of it; the loop on top
-    bow = lambda z: y1 + .085 * ((z - (B - .24)) / .46) ** 2; zz = np.linspace(low + .010, zt + .012, 9); R = [(by + .035, low + .010)] + [(bow(z), z) for z in zz] + [(by + .035, zt + .012)]
+    bow = lambda z: y1 + curve * ((z - (B - .24)) / .46) ** 2; zz = np.linspace(low + .010, zt + .012, 9); R = [(by + .035, low + .010)] + [(bow(z), z) for z in zz] + [(by + .035, zt + .012)]
     sh.prism(o, sh.rounded(R, (.032, .03, *([0] * 7), .03, .032), 3), f, sh.soft_edge(-.118, .118, .030, seg=3), 'pad', longest=.5, dens=1.15)
     sh.prism(o, sh.rounded([(by + .020, low + .014), (by + .058, low + .014), (by + .058, zt + .020), (by + .020, zt + .020)], .006, 2), f, sh.soft_edge(-.126, .126, .010, seg=1), 'collar', longest=.5)
     sh.prism(o, sh.rounded([(by - .055, zt - .005), (by + .085, zt - .005), (by + .050, zt + .070), (by - .010, zt + .070)], (0, 0, .02, .02), 3), f, sh.soft_edge(-.022, .022, .005, seg=1), 'collar', [sh.Hole(sh.circle(.0165, 8) + (by + .018, zt + .036), 0, pid='slot')])
@@ -362,6 +386,167 @@ def grip_s():
     """The one that swings back below and forward at its foot, without a gap under the guard."""
     return [((.040, .400), (.355, .290), .070, .05, .05), ((.018, .300), (.330, .200), .073, .066, .055), ((.014, .215), (.290, .110), .077, .070, .055), ((-.018, .110), (.248, .040), .081, .074, .055), ((-.076, .020), (.230, -.040), .083, .076, .055), ((-.130, -.055), (.224, -.112), .084, .076, .050),
             ((-.174, -.130), (.172, -.180), .084, .076, .055), ((-.208, -.215), (.136, -.260), .085, .076, .056), ((-.232, -.375), (.114, -.402), .087, .076, .056), ((-.232, -.392), (.112, -.416), .081, .070, .052)]
+
+# ── what the M16A4, the short rifle with the folding sights and the long slim one brought (24 Dec) ──────────────────────
+def fixed_stock(o, m, y0, y1, top=.080, front=.360, toe=(-1.560, -.055), waist=(.108, .092), butt=(.112, .118, .088)):
+    """The full stock: one hollow shape round the tube, wider and deeper to its end, a plate with a trapdoor on it. top: its upper edge above the bore; front: how low it begins; toe: where its lower edge ends;
+    waist: half its width in front (middle, foot); butt: half its width behind (top, middle, foot)."""
+    B = m.B; zt = B + top; ye = y1 + .058; back = lambda z: y1 + .010 * max(0, (z - .30) / .37) ** 3 + .075 * max(0, (.36 - z) / .42) ** 1.7          # the plate's bow, seen from the side
+    def ring(y, ins=0.0, bowed=0.0):
+        t = (y0 - y) / (y0 - ye); u = min(1, max(0, (y0 - .03 - y) / .30)); u = u * u * (3 - 2 * u); zb = float(np.interp(-y, (-y0, -toe[0] - .10, -toe[0]), (front, toe[1] + .020, toe[1]))) if y > toe[0] else toe[1] + .004
+        wt = waist[0] * .80 * (1 - t) + butt[0] * .86 * t; wm = waist[0] * (1 - t) + butt[1] * t; wb = waist[1] * (1 - t) + butt[2] * t - .012 * math.sin(math.pi * t); zm = zt - .075 - .06 * t
+        e = [(wb + (wm - wb) * v - ins, zb + (zm - zb) * v) for v in (.36, .68)]; L = sh.rounded([(-wb + ins, zb + ins), (wb - ins, zb + ins), *e, (wm - ins, zm), (wt - ins, zt - ins), (-wt + ins, zt - ins), (-wm + ins, zm), *[(-x, z) for x, z in e[::-1]]], (.050, .050, 0, 0, 0, .058, .058, 0, 0, 0), 4)
+        return [(x, y + bowed * (back(z) + .056 - ye), z) for x, z in L]
+    ys = [(y0, .012), (y0 - .010, 0), (-.36, 0), (-.88, 0), (toe[0] + .10, 0), (toe[0] + .02, 0), (ye, 0)]; G = [ring(y, i, 1.0 if y == ye else .55 if y == toe[0] + .02 else 0) for y, i in ys]; K = len(G[0]); q = K // 4
+    I = sh.grid(o, G, 'stock', parts=[(0, K // 2, 1.0), (K // 2, K, 1.0)]); sh.cap(o, I[0], 'stock', FRONT, .7); sh.cap(o, I[-1], 'stock', BACK, .2)
+    # the plate: rubber-hard, bowed, a groove between it and the stock
+    r = ring(ye, .001); L = np.array([(x, z) for x, _, z in r]); sh.prism(o, L, lambda a, b, h: A(a, back(b) + .060 - h, b), sh.soft_edge(.004, .060, .012, seg=1), 'buttplate', dens=1.35, longest=.8)
+    # the trapdoor with its hinge pin above and the latch's round button, two screws
+    f = lambda a, b, h: A(a, back(b) - h, b)
+    sh.prism(o, sh.rounded([(-.056, .115), (.056, .115), (.056, .220), (.056, .320), (.056, .430), (-.056, .430), (-.056, .320), (-.056, .220)], (.030, .030, 0, 0, .012, .012, 0, 0), 3), f, [(-.002, -.003), (0, .0030), (.003, .0060)], 'trapdoor', [sh.Hole(sh.circle(.0190, 8) + (0, .168), 0, .0055, 'slot', 'slot', 1.0)], caps=(False, True), dens=1.6)
+    sh.turned(o, [(-.004, .0135), (.0035, .0125)], 'latchpin', f(0, .168, -.001), BACK, 8, caps=(False, True), dens=1.4)
+    sh.turned(o, [(-.050, .0095), (.050, .0095)], 'latchpin', f(0, .440, .0015), RIGHT, 6, dens=1.2)
+    for z in (.560, .040): sh.turned(o, [(-.004, .0215), (.0040, .0215), (.0065, .0180)], 'screw', f(0, z, 0), A(0, -1, -.05 if z > .3 else -.35), 10, caps=(False, True), dens=1.4)
+    # the swivel in its bed under the toe, folded back
+    zs = lambda y: float(np.interp(-y, (-y0, -toe[0] - .10, -toe[0]), (front, toe[1] + .020, toe[1]))); d = A(0, -1.0, (zs(-1.40) - zs(-1.10)) / .30); d /= np.linalg.norm(d); c = A(0, -1.290, zs(-1.290)); nn = A(0, d[2], -d[1]) * -1
+    for x in (-.034, .034): sh.box(o, c + A(x - .010, 0, 0) - d * .014 - nn * .008, c + A(x + .010, 0, 0) + d * .014 + nn * .022, 'swivelbed', 0, 'x', dens=.8)
+    q = [c + RIGHT * A(1, 1, 1) * x + d * u + nn * .0135 for x, u in ((-.030, .0), (-.058, .018), (-.058, .115), (-.040, .132), (.040, .132), (.058, .115), (.058, .018), (.030, .0))]; sh.tube(o, q, .0095, 'swivel', 4, closed=True, dens=.9)
+
+def slotted_guard(o, m, y0, y1, n=11, half=.166, top=.142, low=-.162, flank=(-.036, .052), slot=(.0240, .0205), oval=(.0420, .0455), rail_h=.038, pitch=.0625, nose=.055, under=1.6):
+    """A guard with a rail above and below and a smooth heat cover on each flank: over the cover a row of slots, under it a row of big slanted ovals, behind them the round shield. y0 its back, y1 its front end; all heights above the bore; nose: how far its lower front edge is cut back."""
+    B = m.B; a, b = flank; t0, w0 = .076, .013; at = (0, 0, B); s0, s1 = y0 + .068, y1 - .080; p = (s1 - s0) / n; ys = [s0 + (i + .5) * p for i in range(n)]
+    cutz = lambda z: nose * max(0, (B - .02 - z) / .14)                                                               # the front end slants back below
+    for s in (1, -1):
+        for (xa, za), (xb, zb), kind, w in (((half, b), (t0, top), 0, 'slotedge'), ((half, a), (t0, low), 1, 'ovaledge')):
+            d = A(xb - xa, 0, zb - za); q = np.linalg.norm(d); d /= q; nn = A(abs(d[2]), 0, abs(d[0]) * (1 if zb > za else -1)); f = lambda u, v, h, s=s, d=d, nn=nn, xa=xa, za=za: (A(xa, u, B + za) + d * v + nn * h) * A(s, 1, 1)
+            H = [sh.Hole((np.array([((oval[0] + .006) * math.cos(g) - .55 * oval[1] * math.sin(g), oval[1] * math.sin(g)) for g in np.arange(8) * math.pi / 4 + .39]) if kind else np.array([((slot[0] + slot[1] * .8) * math.cos(g), slot[1] * math.sin(g)) for g in np.arange(8) * math.pi / 4 + .39])) + (y, q * (.44 if kind else .50)), 0, pid=w, dens=.85) for y in ys]
+            sh.prism(o, [(y0 + .004, 0), (y1 - .004 - cutz(B + za), 0), (y1 - .004 - cutz(B + zb), q), (y0 + .004, q)], f, [(0, -.030), (0, 0)], 'rguard', H, 1.1, caps=(False, True), side_dens=.3)
+    L = [(t0, low), (half, a), (half, b), (t0, top), (-t0, top), (-half, b), (-half, a), (-t0, low)]
+    for i, u in ((0, 0), (1, 1), (3, 3), (5, 5), (7, 7)):                                                            # the flat strips between: flanks, above, below
+        if i == 0: continue
+        (xa, za), (xb, zb) = L[i], L[(i + 1) % 8]; o_ = A(xa + xb, 0, za + zb) if i in (1, 5) else A(0, 0, za); sh.grid(o, [[A(xa, y0 + .004, B + za), A(xb, y0 + .004, B + zb)], [A(xa, y1 - .004 - cutz(B + za), B + za), A(xb, y1 - .004 - cutz(B + zb), B + zb)]], 'rguard', closed=False, out=o_ * A(1, 0, 1) if i not in (1, 5) else A(xa, 0, 0), dens=1.1)
+    for y, d, e in ((y0 + .004, BACK, -.004), (y1 - .004, FRONT, .004)):                                              # both ends: a broken edge, a wall, the round opening
+        g = lambda k, dy, y=y: [A(x * k, y + dy - (cutz(B + z) if d is FRONT else 0), B + z * k) for x, z in L]; r_ = .100; hole = lambda dy: [A(r_ * x / math.hypot(x, z), y + dy, B + r_ * z / math.hypot(x, z)) for x, z in L]
+        sh.grid(o, [g(1, 0), g(.965, e), hole(e)], 'rguard', out=d, plane=(A(1, 0, 0), A(0, 0, 1)), dens=.8)
+    sh.turned(o, [(y0 + .003, .124), (y1 - .062, .124)], 'shield', at, FRONT, 12, caps=(False, False), dens=.4); sh.grid(o, [[A(.108 * math.cos(q), y, B + .108 * math.sin(q)) for q in np.arange(8) * math.pi / 4] for y in (y0 + .010, y1 - .010)], 'inside', inward=True, dens=.25)
+    for s in (1, -1):                                                                                                  # the cover: a long smooth shell that stands out a little, screwed on at both ends
+        z = B + (a + b) / 2; g = lambda u, v, h, s=s: A(s * (half + h), u, v)
+        sh.prism(o, sh.stadium((y0 + .10, z), (y1 - .10, z), (b - a) * .42, 3), g, [(0, -.004), (0, .0085), (.006, .0125)], 'cover', caps=(False, True), dens=1.05, longest=1.0)
+        for y in (y0 + .040, y1 - .045): dome(o, (s * half, y, z), (s, 0, 0), .0185, .006, 7, 'screw', dens=1.3)
+    rail(o, lambda u, v, h: A(v, y0 + .050 + u, B + top - .003 + h), y1 - y0 - .080, .124, rail_h, pitch, deep=.022, pid='rail', dens=.95)
+    rail(o, lambda u, v, h: A(v, y0 + .055 + u, B + low + .003 - h), y1 - y0 - .190, .124, rail_h * .75, pitch * under, slot=.044 * under / 1.6, deep=.018, pid='rail', dens=.5)
+
+def frame_sight(o, m, y0, y1, top, r=.050, post=None, beam=(.062, .100), lift=0.0):
+    """The front sight as an open frame: a slender slanted leg, an upright one in front, a beam between them, a long window between beam and barrel, a band at each end. y0 its back, y1 its front, top the ears' tips, beam: from where to where above the bore."""
+    B = m.B; f = sh.through('x'); zb, zt = B + beam[0], B + beam[1]; h = B + r - .010
+    P = [(y0, h), (y1 - .002, h), (y1 - .014, top - .050), (y1 - .098, top - .058), (y1 - .118, top - .072 + lift), (y0 - .034, zt + .044 + lift), (y0 - .034, zt + .022), (y0, zt - .004)]
+    H = [(y0 + .024, zt + .010), (y1 - .046, zt + .010), (y1 - .052, top - .118), (y1 - .070, top - .110), (y1 - .098, top - .092 + lift * .6)]; W = [(y0 + .040, h + .022), (y1 - .078, h + .022), (y1 - .078, zb), (y0 + .040, zb)]
+    sh.prism(o, sh.rounded(P, (0, 0, .004, .01, .02, .008, .008, 0), 2), f, sh.soft_edge(-.031, .031, .007, seg=1), 'sightbase', [sh.Hole(sh.rounded(H, (.010, .012, .008, .010, .012), 2), .005, dens=.9), sh.Hole(sh.rounded(W, .010, 2), .004, dens=.8)], 1.15, longest=.5)
+    for y, w in ((y0 + .020, .030), (y1 - .036, .036)):
+        sh.turned(o, [(y - w, r - .003), (y - w + .006, r + .014), (y + w - .006, r + .014), (y + w, r - .003)], 'sightbase', (0, 0, B), FRONT, 12, caps=(False, False), dens=1.0)
+        for s in (1, -1): dome(o, (s * (r * .70), y, B - r * .92), (s, 0, 0), .0115, .009)
+    for s in (1, -1): sh.prism(o, sh.rounded([(y1 - .084, top - .062), (y1 - .012, top - .062), (y1 - .018, top - .012), (y1 - .034, top + .002), (y1 - .060, top)], (0, 0, .01, .01, .01), 2), lambda a, b_, h_, s=s: A(s * (.0195 + (b_ - top + .055) * .22 + h_), a, b_), [(0, 0), (0, .0135)], 'sightbase', dens=1.2)
+    t = post or top - .02; c = y1 - .046; sh.turned(o, [(top - .066, .0160), (top - .050, .0160), (top - .047, .0095), (t, .0080)], 'post', (0, c, 0), UP, 6, caps=(False, True), dens=1.3)
+
+def grip_waves():
+    """A hand-filling one with waves for the fingers down its front."""
+    return [((.098, .365), (.385, .262), .072, .05, .05), ((.088, .255), (.352, .152), .077, .066, .052), ((.050, .162), (.308, .062), .081, .070, .050), ((.018, .106), (.262, .018), .084, .074, .050), ((-.010, .060), (.250, -.024), .085, .076, .050), ((-.044, .004), (.264, -.080), .085, .076, .046), ((-.070, -.037), (.206, -.116), .084, .076, .052),
+            ((-.100, -.088), (.180, -.158), .084, .076, .052), ((-.134, -.144), (.184, -.214), .085, .076, .046), ((-.160, -.184), (.138, -.250), .085, .076, .052), ((-.196, -.238), (.112, -.306), .086, .076, .054), ((-.246, -.264), (.086, -.348), .086, .074, .054), ((-.246, -.282), (.064, -.364), .079, .068, .050)]
+
+def pull_loop(o, m, M, s0, over=.006, long=.245, loop=.215, th=.0290, legs=(.072, -.050), wide=.050, bow=7):
+    """The rubber boot over a magazine's foot with a strap to pull it out by. M: what magazine() gave back; s0: where on the way down the boot begins; loop: how far the strap hangs below."""
+    hw, hd = M.half; t = .013; L = sh.rect(2 * (hw + t), 2 * (hd + t), .030, 3)
+    sh.prism(o, L, lambda x, f, h: M.put(s0 + h, x, f), [(t - .001, -.002), (.004, 0), (0, .006), (0, long - .014), (.005, long - .004), (.014, long)], 'boot', dens=1.15, longest=.6)
+    for s in (1, -1):                                                                                                   # the D shaped field in its side, and a rim over it
+        f = M.side(s); D = [(s0 + .020, -.130), (s0 + .020, .130)] + [(s0 + .062 + .118 * math.cos(q), .138 * math.sin(q)) for q in np.linspace(1.35, -1.35, bow)]; sh.prism(o, D, lambda a, b, h: f(a, b, h + t), [(-.004, -.003), (0, .0045), (.006, .0085)], 'bootfield', caps=(False, True), dens=1.15)
+    e = s0 + long; a, b = legs                                                                      # a thick strap: from the side one sees its two legs and a narrow gap
+    q = [(e - .012, a + .004), (e + loop * .55, a + .006), (e + loop - .061, a), (e + loop - .018, a - .018), (e + loop, (a + b) / 2), (e + loop - .018, b + .018), (e + loop - .061, b), (e - .012, b)]
+    pts = np.array([M.put(u, 0, f)[1:] for u, f in q]); w = wide; tn = np.gradient(pts, axis=0); tn /= np.linalg.norm(tn, axis=1)[:, None]; nn = np.stack([-tn[:, 1], tn[:, 0]], 1); sec = [(w, 0), (w - .010, th), (-w + .010, th), (-w, 0), (-w + .010, -th), (w - .010, -th)]
+    sh.grid(o, [[A(x, *(pts[i] + nn[i] * v)) for x, v in sec] for i in range(len(pts))], 'strap', dens=1.05)
+
+def tube_stock(o, m, y0, y1, low=-.100, top=.087):
+    """The sloping one with a round box along each flank, an open strut behind and the wavy lever below. y0 its front, y1 its back end; top above the bore."""
+    B = m.B; zt = B + top; f = sh.through('x'); by = y1 + .150
+    R = [(.050, .388), (.128, .398), (.166, .436), (.168, .496), (.140, .548), (.106, .582), (.100, zt - .040), (.062, zt)]; L = sh.rounded(R + [(-x, z) for x, z in R[::-1]], (0, .03, .035, .035, .035, .02, .04, .04) + (.04, .04, .02, .035, .035, .035, .03, 0), 2)
+    sh.prism(o, L, sh.through('y'), sh.soft_edge(by - .01, y0, .016, seg=2), 'stock', longest=.34, dens=1.1)
+    for s in (1, -1): sh.turned(o, [(-.02, .050), (.010, .050), (.016, .043)], 'tubecap', (s * .108, y0, .470), FRONT, 12, caps=(False, True), dens=1.1)
+    # the strut: a web with three openings one can look through
+    P = [(by, .40), (by, low + .012), (by + .050, low + .012), (-1.095, .122), (-1.040, .162), (-.985, .225), (-.905, .330), (-.440, .330), (-.400, .40)]
+    H = [sh.Hole(sh.stadium((-1.295, .302), (-1.045, .302), .0200, 3), 0, pid='webhole', dens=.7), sh.Hole(sh.circle(.0440, 12) + (-1.232, .172), .004, pid='webhole', dens=.8), sh.Hole(sh.stadium((-1.352, .075), (-1.352, .235), .0165, 3), 0, pid='webhole', dens=.7)]
+    sh.prism(o, sh.rounded(P, (0, 0, .02, .012, 0, 0, .02, .02, 0), 2), f, sh.soft_edge(-.046, .046, .008, seg=1), 'stock', H, 1.0, longest=.6, side_dens=.8)
+    Q = [(-1.052, .160), (-1.048, .096), (-.998, .096), (-.812, .226), (-.752, .228), (-.748, .184), (-.688, .184), (-.680, .224), (-.605, .246), (-.500, .248), (-.436, .280), (-.408, .350), (-.56, .358), (-.838, .350)]
+    sh.prism(o, sh.rounded(Q, (.012, .014, .014, .03, .01, .008, .008, .01, .02, .02, .015, .012, 0, .03), 2), f, sh.soft_edge(-.060, .060, .008, seg=1), 'lever', dens=1.0, longest=.5, side_dens=.8)
+    for s in (1, -1):
+        for y, z in ((-.486, .312), (-.722, .288)): dome(o, (s * .060, y, z), (s, 0, 0), .0145, .005, 7, 'pin')
+    # the plate in front of the pad and the pad: thick, round at both ends
+    S = [(.058, low), (.074, .16), (.118, .44), (.122, zt - .075), (.078, zt + .004)]; S = sh.rounded(S + [(-x, z) for x, z in S[::-1]], (.04, 0, .03, .055, .055, .055, .055, .03, 0, .04), 3)
+    sh.prism(o, S, sh.through('y'), [(0, by + .038), (0, by - .044)], 'stock', caps=(True, False), dens=.9, longest=.6)
+    sh.prism(o, S, lambda a, b, h: A(a, by - .038 - h, b), [(.002, 0), (0, .058), (.010, .086), (.030, .104), (.052, .1115)], 'pad', caps=(False, True), dens=1.25, longest=.7)
+
+def grip_slim():
+    """The straight one with a tang behind and a flat plate for its foot."""
+    return [((-.050, .402), (.342, .300), .066, .05, .05), ((-.052, .372), (.336, .268), .070, .050, .050), ((-.006, .306), (.334, .204), .074, .060, .052), ((.018, .236), (.328, .140), .077, .066, .052), ((.010, .160), (.300, .080), .080, .070, .052),
+            ((-.030, .072), (.262, .004), .082, .072, .052), ((-.086, -.018), (.206, -.122), .083, .072, .052), ((-.140, -.112), (.158, -.222), .084, .072, .052), ((-.188, -.192), (.122, -.304), .086, .072, .052), ((-.197, -.206), (.118, -.318), .092, .076, .056), ((-.196, -.220), (.112, -.336), .088, .070, .052)]
+
+def ribbed_magazine(o, m, slope=.135, window=(.455, .880, -.058), rows=(.50, .635, .770, .905), gap=.016, edge=(.012, .014)):
+    """The polymer one: inside the well as slim as the pressed one, below it a thicker shell with raised fields, notches down its back, a long narrow window on each side and a broad foot. slope: how the well's mouth runs; window: from, to, how far behind the middle."""
+    M = magazine(o, m, ribs=0, spine=False, foot_h=.02); hw, hd = M.half; y, deep, wide, long, *_ = m.MAG; top = m.B + m.SPLIT + m.LIPS; t, tf = .012, .024; s0 = top - m.WZ + .012
+    sec = sh.rect(2 * (hw + t), 2 * (hd + tf), .026, 3); ss = np.linspace(s0 + .02, long - .004, 6); G = [[M.put(s0 - slope * f, x * .93, f * .97) for x, f in sec]] + [[M.put(s - slope * f * max(0, 1 - i / 3), x, f) for x, f in sec] for i, s in enumerate(ss)]; K = len(sec); sh.grid(o, G, 'mag', parts=[(0, K // 2, 1.1), (K // 2, K, 1.1)])
+    foot = sh.rect(2 * (hw + t) + .022, 2 * (hd + tf) + .034, .030, 3); sh.prism(o, foot, lambda x, f, h: M.put(long - .012 + h, x, f + .004), sh.soft_edge(0, .050, .008, seg=1), 'magfoot', dens=1.0)
+    c = list(rows); a0, a1, wb = window
+    for s in (1, -1):
+        f = M.side(s); g = lambda a, b, h: f(a, b, h + t)
+        for i in range(len(c) - 1): sh.prism(o, sh.rounded([(c[i], wb + .034), (c[i + 1] - gap, wb + .034), (c[i + 1] - gap, hd + tf - edge[1]), (c[i], hd + tf - edge[1])][::1], .010, 2), g, [(-.003, -.007), (.002, .0055)], 'magfield', caps=(False, True), dens=1.1)      # the fields in front
+        for i in range(len(c) - 1): sh.prism(o, sh.rounded([(c[i], -hd - tf + edge[0]), (c[i + 1] - gap, -hd - tf + edge[0]), (c[i + 1] - gap, wb - .034), (c[i], wb - .034)], .008, 2), g, [(-.003, -.007), (.002, .0045)], 'magfield', caps=(False, True), dens=1.0)
+        W = sh.stadium((a0, wb), (a1, wb), .0165, 4); sh.prism(o, sh.stadium((a0, wb), (a1, wb), .0255, 4), g, [(-.002, -.007), (.002, .0075)], 'magrim', [sh.Hole(W, 0, .0062, 'magwindow', 'magwindow', 1.2)], caps=(False, True), dens=1.1)
+    return M
+
+def folding_rear(o, m, y, aim, zr=None, ring=.0265, flat=False):
+    """A small ring on a leaf that stands up out of its foot on the rail, the round wheel at its right side."""
+    zr = m.B + m.RAIL if zr is None else zr; f = sh.through('x')
+    P = [(y - .150, zr - .010), (y + .175, zr - .010), (y + .175, zr + .032), (y + .150, zr + .066), (y - .118, zr + .066), (y - .150, zr + .020)]
+    if flat: sh.prism(o, sh.rounded(P, (0, 0, .02, .02, .02, .02), 2), f, sh.soft_edge(-.074, .074, .008, seg=1), 'foldbase', dens=1.4, longest=.5)
+    else: sh.prism(o, sh.rounded([(y - .185, zr - .010), (y + .165, zr - .010), (y + .165, zr + .042), (y + .125, zr + .078), (y + .060, zr + .088), (y - .010, zr + .072), (y - .040, zr + .050), (y - .130, zr + .050), (y - .185, zr + .024)], (0, 0, .02, .03, .03, .02, .02, .02, .02), 2), f, sh.soft_edge(-.074, .074, .008, seg=1), 'foldbase', dens=1.4, longest=.5)
+    for s in (1, -1): sh.prism(o, sh.rounded([(s * .050, zr + .004), (s * .050, zr - .040), (s * .078, zr - .040), (s * .092, zr - .020), (s * .092, zr + .012), (s * .07, zr + .026)][::s], 0, 2), sh.through('y'), sh.soft_edge(y - .165, y + .145, .005, seg=1), 'foldbase', dens=1.0)
+    sh.turned(o, [(0, .0470), (.026, .0470), (.032, .0400)], 'foldknob', (.070, y + .080, zr + .044), RIGHT, 18, caps=(flat, True), dens=1.4, flute=lambda a, q: .94 if (a % 40) < 16 and q < .028 else 1.0); sh.turned(o, [(.030, .0175), (.037, .0165)], 'foldpin', (.070, y + .080, zr + .044), RIGHT, 8, caps=(False, True), dens=1.3); sh.turned(o, [(-.002, .0240), (.009, .0225)], 'foldpin', (-.074, y + .080, zr + .044), LEFT, 10, caps=(False, True), dens=1.3)
+    dome(o, (-.092, y - .070, zr - .012), LEFT, .0190, .010, 7, 'foldpin')
+    # the leaf: two cheeks that hold it, then the arm that widens into the ring
+    for s in (1, -1): sh.prism(o, sh.rounded([(y - .034, zr + .040), (y + .038, zr + .040), (y + .034, aim - .062), (y + .010, aim - .046), (y - .022, aim - .050), (y - .034, aim - .074)], (0, 0, .015, .01, .01, .01), 2), side(s, .026), [(0, 0), (0, .016), (.003, .019)], 'foldleaf', caps=(True, True), dens=1.3)
+    R = ring + .0125; t = np.radians(np.linspace(-62, 242, 17)); L = np.r_[[(-.028, zr + .050), (.028, zr + .050), (.024, aim - .050)], np.stack([R * np.cos(t), aim + R * np.sin(t)], 1), [(-.024, aim - .050)]]
+    sh.prism(o, L, sh.through('y'), sh.soft_edge(y - .012, y + .012, .0035, seg=1), 'foldleaf', [sh.Hole(sh.circle(ring, 20) + (0, aim), 0, pid='ring', dens=1.2)], 1.8)
+
+def folding_front(o, m, y, aim, top, y0, y1, zr=None):
+    """The front one on a block of its own: a foot on the rail, the upright housing with two ears and the post between them. y: the housing's middle; y0, y1: the foot's ends."""
+    zr = m.B + m.RAIL if zr is None else zr; f = sh.through('x')
+    sh.prism(o, sh.rounded([(y0, zr - .010), (y1, zr - .010), (y1, zr + .034), (y1 - .040, zr + .056), (y + .045, zr + .062), (y - .10, zr + .054), (y0 + .030, zr + .050), (y0, zr + .028)], (0, 0, .015, .02, .02, .02, .015, .012), 2), f, sh.soft_edge(-.076, .076, .008, seg=1), 'foldbase', dens=1.2, longest=.5)
+    for s in (1, -1): sh.prism(o, sh.rounded([(s * .050, zr + .004), (s * .050, zr - .040), (s * .078, zr - .040), (s * .092, zr - .020), (s * .092, zr + .012), (s * .07, zr + .026)][::s], 0, 2), sh.through('y'), sh.soft_edge(y0 + .020, y1 - .020, .005, seg=1), 'foldbase', dens=.9)
+    sh.turned(o, [(-.050, .0165), (.090, .0165)], 'foldpin', (0, y + .010, zr + .038), RIGHT, 8, dens=1.0); dome(o, (.090, y0 + .075, zr - .010), RIGHT, .0190, .012, 7, 'foldpin'); dome(o, (-.092, y0 + .075, zr - .010), LEFT, .0190, .006, 7, 'foldpin')
+    zb = aim - .075; sh.prism(o, sh.rounded([(-.040, zr + .040), (.040, zr + .040), (.036, zb), (-.036, zb)], (0, 0, .006, .006), 2), sh.through('y'), sh.soft_edge(y - .034, y + .036, .005, seg=1), 'foldleaf', dens=1.3)
+    for s in (1, -1): sh.prism(o, sh.rounded([(y - .034, zb - .010), (y + .036, zb - .010), (y + .034, top - .008), (y + .024, top), (y - .022, top), (y - .032, top - .010)], (0, 0, .004, .004, .004, .004), 2), lambda a, b, h, s=s: A(s * (.0215 + (b - zb) * .16 + h), a, b), [(0, 0), (0, .0130)], 'foldleaf', dens=1.4)
+    sh.turned(o, [(zb - .004, .0150), (zb + .012, .0150), (zb + .016, .0095), (aim, .0082)], 'post', (0, y, 0), UP, 8, caps=(False, True), dens=1.5)
+
+def slim_gas(o, m, y0, y1, r=.049, up=.122):
+    """The gas block before a slim guard: a collar round the barrel, over it the tube of the piston with its slotted end, below a lug with a hole."""
+    B = m.B; sh.prism(o, sh.rounded([(-.066, B - .084), (.066, B - .084), (.070, B + .02), (.042, B + up + .030), (-.042, B + up + .030), (-.070, B + .02)], (.02, .02, .02, .025, .025, .02), 2), sh.through('y'), sh.soft_edge(y0, y0 + .092, .008, seg=1), 'gasblock', dens=1.0)
+    sh.turned(o, [(y0 + .080, .0360), (y1 - .070, .0360), (y1 - .066, .0320), (y1, .0320)], 'regulator', (0, 0, B + up), FRONT, 14, bore=[(y1, .017), (y1 - .025, .015)], bore_pid='slot', caps=(False, True), flute=lambda a, y: .84 if y > y1 - .040 and (a % 90) < 26 else 1.0, dens=1.1)
+    sh.turned(o, [(y0 + .086, r + .006), (y1 - .004, r + .006), (y1 + .004, r - .001)], 'gasblock', (0, 0, B), FRONT, 16, caps=(False, False), dens=1.0)
+    sh.prism(o, sh.rounded([(y1 - .100, B - r + .006), (y1 - .008, B - r + .006), (y1 - .014, B - .116), (y1 - .064, B - .116)], (0, 0, .012, .012), 2), sh.through('x'), sh.soft_edge(-.020, .020, .005, seg=1), 'gasblock', [sh.Hole(sh.circle(.0120, 8) + (y1 - .040, B - .088), 0, pid='slot')])
+    for s in (1, -1): dome(o, (s * .069, y0 + .046, B - .012), (s, 0, 0), .0165, .009, 7, 'screw')
+
+def lone_post(o, m, y, aim, top, r=.049, splay=.20):
+    """A front sight that stands alone on the barrel: a clamp round it, a drum it turns on, a tall slender upright that parts into two ears round the post."""
+    B = m.B; zd = B + r + .042
+    sh.turned(o, [(y - .050, r - .002), (y - .046, r + .013), (y + .046, r + .013), (y + .050, r - .002)], 'postclamp', (0, 0, B), FRONT, 16, caps=(False, False), dens=1.1)
+    sh.prism(o, sh.rounded([(-.030, B + r - .004), (.030, B + r - .004), (.030, zd), (-.030, zd)], 0, 2), sh.through('y'), [(0, y - .036), (0, y + .036)], 'postclamp', dens=.9)
+    sh.turned(o, [(-.042, .034), (-.036, .042), (.036, .042), (.042, .034)], 'postclamp', (0, y, zd), RIGHT, 16, dens=1.1); sh.turned(o, [(-.050, .017), (.050, .017)], 'foldpin', (0, y, zd), RIGHT, 8, dens=1.1); dome(o, (r + .010, y, B - .024), (.9, 0, -.4), .0150, .009, 7, 'screw')
+    z0 = aim - .085; sh.prism(o, sh.rounded([(-.026, zd + .020), (.026, zd + .020), (.0215, zd + .10), (.0240, z0), (-.0240, z0), (-.0215, zd + .10)], (0, 0, .01, .004, .004, .01), 2), sh.through('y'), sh.soft_edge(y - .0220, y + .0220, .005, seg=1), 'postbody', dens=1.4)
+    for s in (1, -1): sh.prism(o, sh.rounded([(y - .0215, z0 - .008), (y + .0215, z0 - .008), (y + .0190, top - .006), (y + .0100, top), (y - .0100, top), (y - .0190, top - .006)], 0, 2), lambda a, b, h, s=s: A(s * (.0150 + (b - z0) * splay + h), a, b), [(0, 0), (0, .0105)], 'postbody', dens=1.5)
+    sh.turned(o, [(z0 - .004, .0120), (z0 + .012, .0120), (z0 + .016, .0085), (aim, .0074)], 'post', (0, y, 0), UP, 8, caps=(False, True), dens=1.5)
+
+def grip_s2():
+    """The later one: a deep hollow for the web of the hand, a full belly, a flat foot with a small lip in front."""
+    return [((-.010, .405), (.312, .300), .068, .05, .05), ((.016, .348), (.304, .262), .072, .062, .052), ((.043, .286), (.292, .206), .076, .068, .054), ((.054, .226), (.286, .146), .079, .072, .054), ((.043, .150), (.265, .080), .081, .073, .055), ((.007, .060), (.238, .004), .083, .075, .055),
+            ((-.046, -.030), (.210, -.080), .084, .076, .055), ((-.096, -.120), (.177, -.155), .085, .076, .055), ((-.130, -.200), (.153, -.222), .086, .076, .055), ((-.150, -.284), (.146, -.290), .088, .076, .056), ((-.143, -.314), (.136, -.320), .083, .070, .052)]
 
 # ── the surface ──────────────────────────────────────────────────────────────
 # What the parts are made of. A dark rifle needs its darks apart: gray-black aluminum (upper, lower, handle), warm phosphate (barrel, front sight, pins), blue-black steel (screws, rod), flat black polymer, rubber.
@@ -421,6 +606,12 @@ def grip_grain(m_, rows=11):
         p, n = g.P[k], g.N[k]; a = np.asarray((-.42, -.91), np.float32); u = p[:, 1] * a[0] + p[:, 2] * a[1]; v = p[:, 1] * -a[1] + p[:, 2] * a[0]; side_ = su.S(np.abs(n[:, 0]), .86, .97) * su.S(u, -.03, .0) * (1 - su.S(u, .30, .33)) * (1 - su.S(np.abs(v - .115), .098, .108))
         q = su.checker(u, v, .0185, 45, .70); m.h -= (.0040 * (1 - q) * side_).astype(np.float32); m.c = m.c * (1 - .45 * (1 - su.S(q, .1, .7)) * side_)[:, None]; m.c = su.mix(m.c, m.c * 1.9 + .012, .35 * su.S(q, .8, 1) * side_)
         back = su.S(-n[:, 1], .50, .75) * su.S(u, -.02, .02) * (1 - su.S(u, .31, .33)); t = su.near(u, .0230) / .0115; w = (1 - su.S(t, .25, .60)) * back; m.h -= (.0034 * w).astype(np.float32); m.c = m.c * (1 - .55 * w)[:, None]
+    return f
+def grain_frame(half=.0032, deep=.0036):
+    """A molded groove round the grip's checkered field, so that the field ends where somebody meant it to."""
+    su, mk = _su()
+    def f(m, g, k):
+        p, n = g.P[k], g.N[k]; a = np.asarray((-.42, -.91), np.float32); u = p[:, 1] * a[0] + p[:, 2] * a[1] - .150; v = p[:, 1] * -a[1] + p[:, 2] * a[0] - .115; q = np.maximum(np.abs(u) - .167 + .03, 0), np.maximum(np.abs(v) - .108 + .03, 0); d = np.hypot(*q) + np.minimum(np.maximum(np.abs(u) - .137, np.abs(v) - .078), 0) - .03; w = (1 - su.S(np.abs(d), half * .7, half * 1.5)) * su.S(np.abs(n[:, 0]), .60, .80); m.h -= deep * w; m.c = m.c * (1 - .50 * w)[:, None]
     return f
 def notches(y0, y1, centre, n, wide, r0, turn=0.0, deep=.006):
     """Notches round a ring, for a hook wrench or a thumb: dark cuts at even angles between two places along the gun, from radius r0 outward."""
@@ -510,6 +701,22 @@ def joints(much=.75, lo=.30, hi=.62, tint=(.012, .012, .012), seed=77):
     """A fine dark line where two shapes meet."""
     su, mk = _su()
     def f(m, g, k): w = (1 - su.S(g.ao2[k], lo, hi)) * much * (.85 + .3 * su.nz(g.P[k], 18, 3, seed)); m.c = su.mix(m.c, tint, w); m.r = su.mix(m.r, .72, .7 * w)
+    return f
+def patina(spots, seed=91, sharp=.55):
+    """Stains and faded places where the original has them: spots: ((x or None, y, z), (rx, ry, rz), (r, g, b) 0..255, how much). Clouded by noise, never a clean blob."""
+    su, mk = _su()
+    def f(m, g, k):
+        p = g.P[k]
+        for i, (c, r_, col, much) in enumerate(spots):
+            q = [((p[:, j] - c[j]) / r_[j]) ** 2 for j in range(3) if c[j] is not None]; d = np.sqrt(np.sum(q, 0)); v = .7 * su.nz(p, 6.5, 5, seed + i * 7) + .7 * su.nz(p, 24, 5, seed + i * 7 + 1) + .35 * su.nz(p, 90, 3, seed + i * 7 + 2); w = su.S(1.1 - d + sharp * v, 0, .85) * much; m.c = su.mix(m.c, rgb(*col) * (np.asarray(m.c) / np.maximum(np.median(m.c, 0), 1e-4)).clip(.45, 1.9) if len(m.c) else m.c, w); m.r += .05 * w
+    return f
+def rusty(points, r=.030, much=.8, seed=93, colour=(98, 66, 46)):
+    """Rust that has crept out from under a screw: a brown ring and a short run below it."""
+    su, mk = _su()
+    def f(m, g, k):
+        p = g.P[k]
+        for i, c in enumerate(points):
+            q = p - np.asarray(c, np.float32); d = np.linalg.norm(q * (1, 1, np.where(True, 1, 1)), axis=1); run = np.hypot(np.hypot(q[:, 0], q[:, 1]) * 2.4, np.minimum(q[:, 2] + .3 * r, 0) * .55 + np.maximum(q[:, 2], 0)); v = su.nz(p, 70, 5, seed + i); w = np.maximum(su.S(1.15 - d / r + .8 * v, 0, .9), .6 * su.S(1.3 - run / r + .9 * v, 0, .9)) * much; m.c = su.mix(m.c, rgb(*colour), w * (.7 + .3 * v)); m.r = su.mix(m.r, .82, w); m.m *= 1 - .7 * w
     return f
 def zone(q, *then):
     """What is laid on only where q(p, n) is (0..1)."""

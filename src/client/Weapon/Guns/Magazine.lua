@@ -9,6 +9,10 @@
 	drawn first where there is one. In a magazine one can look into, the rounds come up as they
 	are used.
 
+	THE RIFLES WITH THEIR HANDLE AT THE VERY BACK, under the eye, are let go as such a rifle is:
+	their bolt stands open, and the hand that has brought the magazine slaps the catch beside the
+	well. Drawing the handle put the whole arm across the gun, between it and the player.
+
 	WHERE THE OLD ONE GOES depends on what is left in it. Out of an empty gun it is dropped, and
 	falls and tumbles: nobody wants it back. With rounds left in it, and a hand that is on the gun
 	already, that hand takes it out and away. A gun that is held in one hand always drops it, and
@@ -44,6 +48,10 @@ local LET_GO = { 0.86, 0.9 }
 local RETURN = { 0.89, 0.99 }
 -- Where no hand has to draw anything the slide is let go as soon as the magazine is in.
 local LET_GO_AT_ONCE = { 0.74, 0.77 }
+-- And where that hand slaps a catch for it: up to it, the slap, and back to where it holds the gun.
+local TO_CATCH = { 0.635, 0.725 }
+local SLAP = 0.738
+local FROM_CATCH = { 0.79, 0.94 }
 -- How long after its moment a thing may still happen: nobody is looking while a menu lies over the gun.
 local LATE = 0.27
 
@@ -70,6 +78,15 @@ local TWO_HANDS = {
 	{ 0.68, -0.22, 0.21, 0.12, 12, 12, -27 },
 	{ 0.95, 0, 0, 0, 0, 0, 0 },
 }
+-- The same, and it stays over until the bolt is home: the catch is on the side one sees.
+local TWO_HANDS_CATCH = {
+	{ 0, 0, 0, 0, 0, 0, 0 },
+	{ 0.13, -0.22, 0.24, 0.14, 15, 13, -30 },
+	{ 0.56, -0.25, 0.22, 0.13, 13, 14, -33 },
+	{ 0.68, -0.23, 0.21, 0.12, 12, 13, -30 },
+	{ 0.78, -0.18, 0.17, 0.1, 10, 10, -23 },
+	{ 0.98, 0, 0, 0, 0, 0, 0 },
+}
 -- The same, and then upright enough for the handle.
 local TWO_HANDS_EMPTY = {
 	{ 0, 0, 0, 0, 0, 0, 0 },
@@ -83,6 +100,7 @@ local TWO_HANDS_EMPTY = {
 local HOME = { 0, 0.05, 0.01, 4, 0, 3 }
 local PULLED = { 0, 0, 0.05, 2, 0, 0 }
 local LANDS = { 0, -0.012, -0.03, -3.5, 0, 0 }
+local SLAPPED = { 0.014, 0, 0, 0, -1.2, 2.5 }
 
 --[[ Where the left hand goes when it leaves the picture, from where it holds the gun, seen from
      the hip: far enough down for a rifle's magazine to be out of it as well. ]]
@@ -99,6 +117,13 @@ local BEHIND = Vector3.new(0, 0, 0.03)
      is half a stud from the eye and as big as the gun. The bolt of such a gun is held by a catch,
      and goes home as soon as the magazine is in. ]]
 local TOO_NEAR = 0.25
+--[[ One that is farther forward than that and still behind this is over the grip, as on every rifle of
+     the M4's family. There the hand goes for the catch: from the top of the magazine to where the hand
+     is that has its palm on it, on the left side and a little nearer to the eye. ]]
+local AT_THE_BACK = -0.3
+local CATCH = Vector3.new(-0.18, -0.09, 0.15)
+-- How far the palm goes in with the slap.
+local PRESSED = 0.045
 
 -- One that is dropped: seconds to slide out of the well, studs a second faster every second, turns a second, and gone.
 local SLIDES_OUT = 0.12
@@ -134,6 +159,8 @@ local state = {
 	-- Where the left hand goes, from where it holds the gun: under the magazine, and at the handle.
 	palm = Vector3.zero,
 	handle = Vector3.zero,
+	-- And at the catch of a bolt that stands open, for a gun that has its handle at the back.
+	catch = nil :: Vector3?,
 	away = false,
 	-- How the gun is held now, as the keys above say it, and as it was last asked for.
 	pose = { 0, 0, 0, 0, 0, 0 },
@@ -213,7 +240,10 @@ function Magazine.start(rig: Rig, magazine: number, one: boolean)
 	local bolt = rig.pieces[GunPieces.Bolt]
 	state.knob = bolt ~= nil and bolt.knob ~= nil
 	local handle = if state.knob then bolt else rig.pieces[GunPieces.Charge]
-	if handle and not state.knob and handle.rest.Position.Z > TOO_NEAR then
+	if handle and not state.knob and handle.rest.Position.Z > AT_THE_BACK then
+		if mag and bolt and not one and handle.rest.Position.Z <= TOO_NEAR then
+			state.catch = mag.axle.Position + CATCH - rig.hold
+		end
 		handle = nil
 	end
 	if handle then
@@ -240,6 +270,7 @@ function Magazine.stop()
 	state.away = false
 	state.palm = Vector3.zero
 	state.handle = Vector3.zero
+	state.catch = nil
 	state.pose = { 0, 0, 0, 0, 0, 0 }
 	state.turn = CFrame.identity
 	state.place = Vector3.zero
@@ -265,13 +296,15 @@ function Magazine.lean(held: number): (CFrame, Vector3)
 		local track = if state.one
 			then ONE_HAND
 			elseif state.empty and state.drawn then TWO_HANDS_EMPTY
+			elseif state.empty and state.catch then TWO_HANDS_CATCH
 			else TWO_HANDS
 		local pose = Rig.along(track, u)
 		local home = bump(u, SEAT[2] - 0.01, 0.09)
 		local pulled = if state.empty and state.drawn then bump(u, DRAW[1], 0.11) else 0
 		local lands = if state.empty then bump(u, letGo()[2] - 0.01, 0.1) else 0
+		local slapped = if state.empty and state.catch then bump(u, SLAP - 0.01, 0.07) else 0
 		for i in pose do
-			pose[i] += HOME[i] * home + PULLED[i] * pulled + LANDS[i] * lands
+			pose[i] += HOME[i] * home + PULLED[i] * pulled + LANDS[i] * lands + SLAPPED[i] * slapped
 		end
 		state.pose = pose
 	end
@@ -434,6 +467,10 @@ function Magazine.step(rig: Rig, pivot: CFrame, dt: number, ammo: number, progre
 				local at = state.handle + handle.axle.XVector * handle.at
 				hand = hand:Lerp(at, smooth(share(progress, REACH_FOR)))
 				hand = hand:Lerp(Vector3.zero, smooth(share(progress, RETURN)))
+			elseif state.catch and state.empty then
+				local at = state.catch + Vector3.xAxis * (PRESSED * bump(progress, SLAP - 0.02, 0.05))
+				hand = hand:Lerp(at, smooth(share(progress, TO_CATCH)))
+				hand = hand:Lerp(Vector3.zero, smooth(share(progress, FROM_CATCH)))
 			else
 				hand = hand:Lerp(if state.one then away else Vector3.zero, smooth(share(progress, LEAVE)))
 			end
