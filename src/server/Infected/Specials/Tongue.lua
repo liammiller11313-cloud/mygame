@@ -532,6 +532,9 @@ local function release(model: Model, brain: any, state: State, now: number, reco
 	state.nextGrabAt = now + math.max(recovery, GRAB_COOLDOWN)
 	setSpeed(model, DEFINITION.walkSpeed)
 	Support.resumeBrain(brain)
+	if not Support.isStaggered(brain) then
+		Support.act(brain, "recover")
+	end
 end
 
 local function beginAim(model: Model, brain: any, state: State, root: BasePart, target: Player)
@@ -543,6 +546,7 @@ local function beginAim(model: Model, brain: any, state: State, root: BasePart, 
 	-- whose tell told you nothing.
 	Support.pauseBrain(brain)
 	Support.telegraph(brain, AIM_TIME)
+	Support.act(brain, "aim", AIM_TIME)
 	setSpeed(model, 0)
 	Support.playSound("TongueGrab", root)
 end
@@ -597,8 +601,12 @@ local function stepAim(model: Model, brain: any, state: State, root: BasePart, d
 		Support.faceTowards(brain, root, victimRoot.Position, dt)
 	end
 
-	if state.phaseTime >= AIM_TIME and not beginReel(model, state, root, victim) then
-		release(model, brain, state, now, MISS_RECOVERY)
+	if state.phaseTime >= AIM_TIME then
+		if beginReel(model, state, root, victim) then
+			Support.act(brain, "reel")
+		else
+			release(model, brain, state, now, MISS_RECOVERY)
+		end
 	end
 end
 
@@ -653,6 +661,7 @@ local function stepReel(model: Model, brain: any, state: State, root: BasePart, 
 		state.phase = PHASE.Hold
 		state.phaseTime = 0
 		state.nextHitAt = now + ATTACK.cooldown
+		Support.act(brain, "hold")
 		return
 	end
 
@@ -708,6 +717,7 @@ local function stepHold(model: Model, brain: any, state: State, root: BasePart, 
 
 	if now >= state.nextHitAt then
 		state.nextHitAt = now + ATTACK.cooldown
+		Support.act(brain, "hold") -- again at every squeeze
 		Support.damage(
 			model,
 			character,
@@ -915,6 +925,10 @@ function Tongue.onUpdate(model: Model, brain: any, dt: number)
 		     audible before it is dangerous. ]]
 		state.nextRasp = now + RASP_INTERVAL
 		Support.playSound("TongueIdle", root)
+		-- And it is a cough: into the crook of an arm, over whatever else the body does.
+		if not Support.isStaggered(brain) then
+			Support.also(brain, "cough")
+		end
 	end
 
 	if state.phase == PHASE.Aim then

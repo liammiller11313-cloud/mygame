@@ -28,6 +28,8 @@ __pycache__/
 /models/source/guns/*/pics/
 /models/source/guns/*/*.glb
 /models/source/guns/*/*.fbx
+/models/source/guns/*/final/
+/models/source/kit/fast.lib*
 /models/source/guns/*/*.blend*
 /models/source/guns/*/*.png
 __pycache__/

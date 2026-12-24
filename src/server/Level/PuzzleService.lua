@@ -49,6 +49,10 @@
 	number pad and a text label; it has no idea what the answer is, and a client
 	that skips it entirely gets the identical refusal.
 
+	The one exception is the guide of a Classic round (nextStep). Once all four
+	have been found, their digits stand on four props that everybody can read, and
+	then the guide says the code as well. Not one clue sooner.
+
 	── AND IT IS GENERATED PER ROUND, NOT PER MAP LOAD ─────────────────────────
 	`arm` is called from the round starting, not from the map changing, and that
 	distinction is load-bearing: MapService.ensure is a no-op when the team votes
@@ -1505,6 +1509,91 @@ local function centreOf(instance: Instance?): Vector3?
 end
 
 --[[
+	What comes next on the way to the room: a PuzzleConfig.Step, its number and its word, and
+	the thing it is about.
+
+	Worked out from what the team has done, every time and from nothing else, so it cannot fall
+	out of step with the objective. A code and an order are in it as soon as the documents that
+	say them have been read, and not before.
+]]
+local function nextStep(): (string, number, string, Instance?)
+	local definition = state.definition
+	if not definition then
+		return "", 0, "", nil
+	end
+	local step, kind = PuzzleConfig.Step, PuzzleConfig.kindOf(definition)
+	local wanted = state.found + 1
+	if state.solved then
+		-- The vault's room is the one they are standing at. The others are somewhere else.
+		if kind == PuzzleConfig.Kind.Investigation then
+			return "", 0, "", nil
+		end
+		-- The same place the arrow has always pointed at: see where each kind puts it up.
+		local first, second = state.door, state.gateRoom
+		if kind == PuzzleConfig.Kind.Generators then
+			first, second = second, first
+		end
+		local label = if definition.gate then definition.gate.label else "LOOT ROOM"
+		return step.Room, 0, label, if centreOf(first) then first elseif centreOf(second) then second else nil
+	elseif kind == PuzzleConfig.Kind.Generators then
+		return step.Machine, wanted, "", state.generators[wanted]
+	elseif kind == PuzzleConfig.Kind.Beacons then
+		return step.Fire, 0, "", nil
+	elseif kind == PuzzleConfig.Kind.Investigation then
+		local clue = PuzzleConfig.clueAt(definition, wanted)
+		if clue then
+			return step.Clue, wanted, clue.prompt, state.props[clue.object]
+		end
+		return step.Code, 0, state.answer, state.keypad
+	end
+
+	--[[ The fuse hunt: its documents first, the lowest number first, but for one that is not in
+	     the map and one whose box is on already. ]]
+	for order = wanted, #state.sequence do
+		local clue = PuzzleConfig.clueAt(definition, order)
+		local prop = clue and state.props[clue.object]
+		if prop and not state.clueSeen[order] then
+			return step.Clue, order, clue.prompt, prop
+		end
+	end
+	-- Then the boxes. One document that is missing is no loss: the other three say it too.
+	local said, missing = {}, 0
+	for order, box in state.sequence do
+		local known = order < wanted or state.clueSeen[order] == true
+		said[order] = if known then tostring(box) else "?"
+		missing += if known then 0 else 1
+	end
+	if missing > 1 then
+		return step.Box,
+			wanted,
+			table.concat(said, ", "),
+			if said[wanted] ~= "?" then state.fuses[state.sequence[wanted]] else nil
+	end
+	return step.Box, wanted, table.concat(state.sequence, ", "), state.fuses[state.sequence[wanted]]
+end
+
+-- What wears PuzzleConfig.GoalTag at the moment.
+local pointedAt: Instance? = nil
+
+--[[ Publishes it. Called after everything that can change it: a round's puzzle set up or
+     cleared, a clue read, a machine or a box switched on, the room open. ]]
+local function pointGuide()
+	local step, order, word, thing = nextStep()
+	if thing ~= pointedAt then
+		if pointedAt then
+			CollectionService:RemoveTag(pointedAt, PuzzleConfig.GoalTag)
+		end
+		if thing then
+			CollectionService:AddTag(thing, PuzzleConfig.GoalTag)
+		end
+		pointedAt = thing
+	end
+	Workspace:SetAttribute(GA.ClueStepOrder, order)
+	Workspace:SetAttribute(GA.ClueStepWord, word)
+	Workspace:SetAttribute(GA.ClueStep, step)
+end
+
+--[[
 	Whether this player may work on a machine at all, and whether they are
 	standing at THIS one.
 
@@ -1999,6 +2088,7 @@ function PuzzleService:clear()
 	Workspace:SetAttribute(GA.CluesFound, 0)
 	Workspace:SetAttribute(GA.CluesTotal, 0)
 	setTracker("", "")
+	pointGuide()
 	local notes = Registry.find("NotesService")
 	if notes then
 		notes:clear()
@@ -2828,8 +2918,10 @@ function PuzzleService:arm(random: Random?)
 		self:clear()
 		return false
 	end
+	pointGuide()
 	return true
 end
+
 -- ── opening the room ────────────────────────────────────────────────────────
 
 --[[
@@ -2849,6 +2941,7 @@ end
 local function openTheRoom(player: Player, line: string)
 	state.solved = true
 	Workspace:SetAttribute(GA.VaultSolved, true)
+	pointGuide()
 
 	setDoorOpen(true)
 	armLoot()
@@ -3172,6 +3265,7 @@ local function onCollect(player: Player, target: any)
 
 		if first and state.clueSeen[clue.order] ~= true then
 			state.clueSeen[clue.order] = true
+			pointGuide()
 			local seen = 0
 			for _ in state.clueSeen do
 				seen += 1
@@ -3242,6 +3336,7 @@ local function onCollect(player: Player, target: any)
 	if state.found >= #state.definition.clues then
 		setTracker("CLUES", "HEAD TO THE CODE DOOR AT KFC")
 	end
+	pointGuide()
 	repaint()
 	keepPaper(player, target, clue)
 
@@ -3559,6 +3654,7 @@ local function onSubmitGenerator(player: Player, payload: any)
 	state.found = order
 	entry.lockedUntil = 0
 	Workspace:SetAttribute(GA.CluesFound, state.found)
+	pointGuide()
 
 	local model = state.generators[order]
 	if model and model.Parent then
@@ -3737,6 +3833,7 @@ local function onPullFuse(player: Player, target: any)
 	state.fuseLive[order] = true
 	entry.lockedUntil = 0
 	Workspace:SetAttribute(GA.CluesFound, state.found)
+	pointGuide()
 
 	local set = state.definition.fuses
 	local model = state.fuses[order]

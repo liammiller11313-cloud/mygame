@@ -61,6 +61,8 @@ local CONTROLLERS = {
 	"Input/InputController",
 	-- Only listens, to the same devices: AFK, when nothing has come from them for a while.
 	"Input/IdleController",
+	-- What of the player's own is being used, and how far: the pad's button and the hands ask it.
+	"Input/ItemUse",
 	--[[ CROUCH at a run. It moves the body itself, and the camera, the gun, the
 	     crosshair and the footsteps all ask it whether the player is sliding. ]]
 	"Input/SlideController",
@@ -69,6 +71,8 @@ local CONTROLLERS = {
 	"Effects/CameraController",
 	"Weapon/WeaponController",
 	"Weapon/ViewmodelController",
+	-- And over it, for as long as a medkit or pills are being used: the hands that do it.
+	"Weapon/HealHands",
 	"Effects/ImpactController",
 	"Effects/GoreController",
 	--[[ The pieces of whatever DestructionService breaks. After the two above
@@ -87,7 +91,10 @@ local CONTROLLERS = {
 	-- The horde's walk cycle. Client-side because a continuous gait replicated
 	-- from the server would be a quarter of a million property writes a second.
 	"Effects/InfectedPoseController",
+	"Effects/SpecialPoseController",
 	"Effects/SurvivorPoseController",
+	-- What is round a teammate who is healing: the kit on the floor, the bandage on the arm.
+	"Effects/HealProps",
 	--[[ Before the HUD, and that is only tidiness — it draws on its own ScreenGui
 	     under everything by DisplayOrder, not by boot order. ]]
 	"UI/Dread",

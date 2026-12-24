@@ -302,6 +302,7 @@ local function wake(brain: any, state: State, root: BasePart, by: Player, dt: nu
 
 	-- No pause first: her brain has been stood down since she sat.
 	Support.telegraph(brain, WAKE_TIME)
+	Support.act(brain, "wake", WAKE_TIME)
 	Support.playSound("WitchStartle", root)
 	Remotes.Event.CameraImpulse:FireClient(by, STARTLE_CAMERA_IMPULSE)
 
@@ -320,6 +321,7 @@ end
      to sleep with her; the Commons she called do not. ]]
 local function sitDown(model: Model, brain: any, state: State)
 	Support.pauseBrain(brain)
+	Support.act(brain, "mourn")
 	Support.setBrainTarget(brain, nil)
 
 	local humanoid = model:FindFirstChildOfClass("Humanoid")
@@ -460,6 +462,7 @@ function Witch.onSpawn(model: Model, brain: any)
 	-- Paused from the first frame. Until something disturbs her she is not an AI
 	-- with a target list; she is a piece of level geometry that cries.
 	Support.pauseBrain(brain)
+	Support.act(brain, "mourn")
 	Support.setBrainTarget(brain, nil)
 
 	local humanoid = model:FindFirstChildOfClass("Humanoid")
@@ -491,6 +494,7 @@ function Witch.onUpdate(model: Model, brain: any, dt: number)
 	-- her — which is the entire cost of having woken her.
 	if state.phase ~= PHASE.Mourn and now >= state.nextSummon then
 		summon(root, state, now)
+		Support.also(brain, "call")
 	end
 
 	if state.phase == PHASE.Hunt then

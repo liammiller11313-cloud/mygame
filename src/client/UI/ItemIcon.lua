@@ -1109,6 +1109,18 @@ local function recordFor(itemId: string, slot: string): Record?
 	return record
 end
 
+--[[ A copy of the model a tile draws for this item, for the hands that open it
+     (Weapon/HealHands) and the kit on the floor beside a teammate (Effects/HealProps):
+     where its middle is, and the way its picture is seen from, both in the world as it
+     stands. Nil when there is nothing at all to draw. The caller's to destroy. ]]
+function ItemIcon.modelOf(itemId: string, slot: string): (Model?, Vector3?, Vector3?)
+	local record = recordFor(itemId, slot)
+	if not record then
+		return nil, nil, nil
+	end
+	return record.model:Clone(), record.centre, record.toCamera
+end
+
 -- ── the icon ────────────────────────────────────────────────────────────────
 
 --[[ An empty picture inside `parent`, hidden until set() has something to

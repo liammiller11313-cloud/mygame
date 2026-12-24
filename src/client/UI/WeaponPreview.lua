@@ -33,6 +33,21 @@
 	screen and it is emptied the moment the screen closes. The turn runs off the
 	frame loop only while something is in it.
 
+	── LYING ON THE COUNTER ───────────────────────────────────────────────────
+	The shop asks for its gun `onCounter`, and that is four differences. All of
+	them are the shop's: the loadout screen's preview is what it always was.
+
+	  * It fills the width. The camera above stands far enough back for a ball
+	    round the whole gun, so a rifle in a wide low picture was a third as big
+	    as there was room for. On the counter it is fitted to the picture's own
+	    shape: as near as it allows the way the gun lies now, and no nearer.
+	  * It lingers. The turn slows as the gun comes side on, where it is a gun,
+	    and hurries past end on, where it is a dot.
+	  * The lamp hangs over the counter and not over the turntable: the light
+	    stays above the viewer's side while the gun turns under it, and `light`
+	    says how bright the bulb is this moment (ShopRoom).
+	  * It can be turned by hand (`turnBy`), and carries on by itself after.
+
 	── THE ONE FLOURISH ─────────────────────────────────────────────────────────
 	`spin` throws the turntable round an extra turn that slows back into the idle
 	turn — the shop's "it's yours" for a gun just bought. It is part of the turn
@@ -79,6 +94,22 @@ local YAW_START = math.rad(-28)
 
 local TURN_SPEED = math.rad(22) -- degrees a second, and it is slow on purpose
 
+--[[ On the counter (see the header). It starts nearly side on, muzzle to the
+     right, the way the rack beside it shows every gun. MARGIN is over what fits
+     exactly. ]]
+local COUNTER_YAW = math.rad(66)
+local COUNTER_PITCH = math.rad(9)
+local COUNTER_MARGIN = 1.06
+--[[ The turn's speed side on and end on, as shares of TURN_SPEED. ]]
+local LINGER_SIDE = 0.4
+local LINGER_END = 2.2
+-- The way the lamp's light travels, in the camera's own axes: right, up, toward the viewer.
+local LAMP_WAY = Vector3.new(0.25, -1, -0.62)
+local LAMP_COLOR = UITheme.Shop.GunLight
+local LAMP_AMBIENT = UITheme.Shop.GunShade
+-- What is left of both with the bulb out: a shape in the dark, not a hole in it.
+local LAMP_LOWEST = 0.22
+
 --[[ The extra turn's curve. Cubic out leaves at three times its average speed —
      about 1800 degrees a second for one turn over ShopFx.SpinDecay — so it reads
      as a whip, and arrives with no speed of its own left, so the idle turn
@@ -104,6 +135,12 @@ export type Preview = typeof(setmetatable(
 		spinTotal: number,
 		spinElapsed: number,
 		spinApplied: number,
+		-- Set for a gun on the shop's counter: the box round it as it stands, half of each side.
+		onCounter: boolean,
+		half: Vector3,
+		-- Held by a hand: no turning by itself meanwhile.
+		held: boolean,
+		resize: RBXScriptConnection?,
 	},
 	WeaponPreview
 ))
@@ -198,9 +235,9 @@ end
 
 	The frame is returned unsized and unpositioned: where a preview sits is the
 	screen's business, and the two screens that use this put it in different
-	places.
+	places. `onCounter` is the shop's: see the header.
 ]]
-function WeaponPreview.new(parent: Instance, name: string?): Preview
+function WeaponPreview.new(parent: Instance, name: string?, onCounter: boolean?): Preview
 	local frame = Instance.new("ViewportFrame")
 	frame.Name = name or "Preview"
 	frame.BackgroundColor3 = COLOR.Background
@@ -225,7 +262,7 @@ function WeaponPreview.new(parent: Instance, name: string?): Preview
 	camera.Parent = frame
 	frame.CurrentCamera = camera
 
-	return setmetatable({
+	local self: Preview = setmetatable({
 		frame = frame,
 		world = world,
 		camera = camera,
@@ -236,7 +273,75 @@ function WeaponPreview.new(parent: Instance, name: string?): Preview
 		spinTotal = 0,
 		spinElapsed = 0,
 		spinApplied = 0,
+		onCounter = onCounter == true,
+		half = Vector3.one,
+		held = false,
+		resize = nil,
 	}, WeaponPreview)
+	if self.onCounter then
+		-- The picture's shape decides how near the camera stands, so a new shape asks again.
+		self.resize = frame:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+			self:aim()
+		end)
+		self:light(1)
+	end
+	return self
+end
+
+--[[
+	How far back the camera stands for a gun on the counter, as it lies this
+	moment: the least that keeps every corner of its box in the picture.
+
+	Asked for the turn it is at and not for the worst of the whole round. End on, a
+	rifle's muzzle comes a yard nearer and needs the camera a third further back;
+	stood there for the whole turn, the gun side on was two thirds of the size
+	there is room for, and side on is how it lies most of the time. So the camera
+	gives way as the muzzle comes round and leans in again, which nobody sees as
+	anything but a gun turning.
+
+	`toward` is how much nearer a corner is than the middle, `side` and `rise` how
+	far off it across and up, as a camera looking a little down sees them.
+]]
+function WeaponPreview.reachFor(self: Preview, yaw: number): number
+	local size = self.frame.AbsoluteSize
+	local aspect = if size.Y > 0 then size.X / size.Y else 2
+	local tan = math.tan(math.rad(FIELD_OF_VIEW) * 0.5) / COUNTER_MARGIN
+	local cos, sin = math.cos(COUNTER_PITCH), math.sin(COUNTER_PITCH)
+	local turnCos, turnSin = math.cos(yaw), math.sin(yaw)
+	local half = self.half
+	local best = 0.5
+	for index = 0, 7 do
+		local x = if index % 2 == 0 then half.X else -half.X
+		local y = if index % 4 < 2 then half.Y else -half.Y
+		local z = if index < 4 then half.Z else -half.Z
+		local ahead = x * turnSin + z * turnCos
+		local side = math.abs(x * turnCos - z * turnSin)
+		local toward = ahead * cos + y * sin
+		local rise = math.abs(y * cos - ahead * sin)
+		best = math.max(best, toward + math.max(rise / tan, side / (tan * aspect)))
+	end
+	return best
+end
+
+--[[ How bright the bulb over the counter is, 0 to 1 and a little over for a
+     flare. Nothing for a preview that is not on it. ]]
+function WeaponPreview.light(self: Preview, level: number)
+	if not self.onCounter then
+		return
+	end
+	local share = math.clamp(LAMP_LOWEST + (1 - LAMP_LOWEST) * level, 0, 1)
+	self.frame.LightColor = Color3.new():Lerp(LAMP_COLOR, share)
+	self.frame.Ambient = Color3.new():Lerp(LAMP_AMBIENT, share)
+end
+
+--[[ A hand on the gun: `yaw` radians further round, now. `held` true stops the
+     turning by itself until it is called with false. ]]
+function WeaponPreview.turnBy(self: Preview, yaw: number, held: boolean)
+	self.held = held
+	if yaw ~= 0 then
+		self.yaw += yaw
+		self:aim()
+	end
 end
 
 --[[ Points the camera at the model from `self.yaw`, at a distance that frames
@@ -249,12 +354,19 @@ function WeaponPreview.aim(self: Preview)
 	--[[ Derived from the box and the FOV rather than tuned: a Machete and an M1A
 	     EBR differ by a factor of four in length, and any fixed distance loses
 	     one of them. ]]
-	local distance = (self.radius * FRAMING_MARGIN) / math.tan(math.rad(FIELD_OF_VIEW) * 0.5)
+	local distance = if self.onCounter
+		then self:reachFor(self.yaw)
+		else (self.radius * FRAMING_MARGIN) / math.tan(math.rad(FIELD_OF_VIEW) * 0.5)
+	local pitch = if self.onCounter then COUNTER_PITCH else PITCH
 	--[[ The origin, because setWeapon put the model's bounding box there. Orbiting
 	     a fixed point rather than tracking the model means the framing cannot
 	     drift as the yaw comes round. ]]
-	local direction = CFrame.fromEulerAnglesYXZ(-PITCH, self.yaw, 0).LookVector
-	self.camera.CFrame = CFrame.lookAt(-direction * distance, Vector3.zero)
+	local direction = CFrame.fromEulerAnglesYXZ(-pitch, self.yaw, 0).LookVector
+	local cframe = CFrame.lookAt(-direction * distance, Vector3.zero)
+	self.camera.CFrame = cframe
+	if self.onCounter then
+		self.frame.LightDirection = cframe:VectorToWorldSpace(LAMP_WAY).Unit
+	end
 end
 
 --[[
@@ -327,7 +439,19 @@ function WeaponPreview.setWeapon(self: Preview, weaponId: string?): boolean
 	self.model = model
 	self.weaponId = weaponId
 	self.radius = math.max(size.Magnitude * 0.5, 0.5)
-	self.yaw = YAW_START
+	self.yaw = if self.onCounter then COUNTER_YAW else YAW_START
+	if self.onCounter then
+		--[[ Asked again, because the box above lay in the model's own axes and
+		     the gun has been turned since: half of each side as the camera has
+		     it, whichever way the box itself lies. ]]
+		local at, whole = model:GetBoundingBox()
+		local right, up, back = at.RightVector, at.UpVector, at.LookVector
+		self.half = Vector3.new(
+			math.abs(right.X) * whole.X + math.abs(up.X) * whole.Y + math.abs(back.X) * whole.Z,
+			math.abs(right.Y) * whole.X + math.abs(up.Y) * whole.Y + math.abs(back.Y) * whole.Z,
+			math.abs(right.Z) * whole.X + math.abs(up.Z) * whole.Y + math.abs(back.Z) * whole.Z
+		) * 0.5
+	end
 	-- A new gun starts on its own turn, not on the last one's flourish.
 	self.spinTotal = 0
 	self:aim()
@@ -365,7 +489,13 @@ function WeaponPreview.setTurning(self: Preview, turning: boolean)
 	if turning and self.model then
 		if not self.connection then
 			self.connection = RunService.RenderStepped:Connect(function(dt: number)
-				self.yaw += TURN_SPEED * dt + spinStep(self, dt)
+				local speed = TURN_SPEED
+				if self.onCounter then
+					-- Side on the camera looks along X, and the cosine is nothing.
+					local along = math.cos(self.yaw)
+					speed *= LINGER_SIDE + (LINGER_END - LINGER_SIDE) * along * along
+				end
+				self.yaw += (if self.held then 0 else speed * dt) + spinStep(self, dt)
 				self:aim()
 			end)
 		end
@@ -396,26 +526,6 @@ function WeaponPreview.spin(self: Preview, turns: number)
 	self.spinApplied = 0
 end
 
---[[
-	How far from the middle of the frame any weapon can ever be drawn, as a
-	fraction of the frame's HEIGHT.
-
-	The camera frames the model's whole bounding sphere at FRAMING_MARGIN inside
-	a vertical field of FIELD_OF_VIEW, and it orbits that sphere's centre — so
-	whatever the gun and whichever way it is turned, every pixel of it is inside
-	a circle of this radius around the middle of the frame. About 0.38. The shop
-	keeps its OWNED chip outside that circle, which is how a corner chip can be
-	promised never to land on the gun.
-
-	The 1 / sqrt(1 - s^2) is the sphere's silhouette being slightly wider than
-	its radius over its distance; it is under two percent here, and leaving it
-	out would put the promise on the wrong side of the line.
-]]
-function WeaponPreview.reach(): number
-	local spread = math.tan(math.rad(FIELD_OF_VIEW) * 0.5) / FRAMING_MARGIN
-	return 0.5 / FRAMING_MARGIN / math.sqrt(1 - spread * spread)
-end
-
 --[[ Whether a model exists for this weapon at all, without building one. The
      shop asks before it draws, so a coming-soon entry can say so rather than
      showing an empty box. ]]
@@ -425,6 +535,10 @@ end
 
 function WeaponPreview.destroy(self: Preview)
 	self:setTurning(false)
+	if self.resize then
+		self.resize:Disconnect()
+		self.resize = nil
+	end
 	if self.model then
 		self.model:Destroy()
 		self.model = nil

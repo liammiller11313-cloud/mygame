@@ -214,6 +214,7 @@ local HOLD_MUTED = {
 	"Shove",
 	"Throw",
 	"UseItem",
+	"Heal",
 	"Backpack",
 	"Requisitions",
 }

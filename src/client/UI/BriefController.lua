@@ -106,6 +106,7 @@ local MUTED = {
 	"Shove",
 	"Throw",
 	"UseItem",
+	"Heal",
 	"NextWeapon",
 	"PreviousWeapon",
 	"Backpack",

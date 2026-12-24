@@ -41,6 +41,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local InfectedPose = require(Shared.Util.InfectedPose)
 local MapConfig = require(Shared.Config.MapConfig)
 local PoseRig = require(Shared.Util.PoseRig)
 local SurvivorPoseConfig = require(Shared.Config.SurvivorPoseConfig)
@@ -553,14 +554,30 @@ end
 
 -- ── the Charger carry ───────────────────────────────────────────────────────
 
+-- On which side of it a Charger carries: 1 on its right, -1 on its left. Its arm does not change.
+local carrySides: { [BasePart]: number } = setmetatable({}, { __mode = "k" }) :: any
+
+local function carrySide(chargerRoot: BasePart): number
+	local side = carrySides[chargerRoot]
+	if not side then
+		local model = chargerRoot:FindFirstAncestorWhichIsA("Model")
+		side = if model and InfectedPose.bigSide(model) == "L" then -1 else 1
+		carrySides[chargerRoot] = side
+	end
+	return side
+end
+
 --[[ The carry frame (A5): the Charger's rendered root, its heading, then
-     CarryPelvis scaled by how big this Charger's root is. With no Charger in
+     CarryPelvis scaled by how big this Charger's root is, on the side its big
+     arm is on. With no Charger in
      sight, it is worked back from the victim's own root by the inverse of the
      server's carry offset (Charger.lua CARRY_OFFSET). ]]
 function SurvivorPoseFit.carryFrame(chargerRoot: BasePart?, root: BasePart): CFrame
 	local carrier: CFrame
 	local k = 1
+	local side = 1
 	if chargerRoot then
+		side = carrySide(chargerRoot)
 		carrier = chargerRoot.CFrame
 		k = chargerRoot.Size.Y / CHARGER.CarryRootHeight
 	else
@@ -568,7 +585,7 @@ function SurvivorPoseFit.carryFrame(chargerRoot: BasePart?, root: BasePart): CFr
 	end
 	return CFrame.new(carrier.Position)
 		* CFrame.Angles(0, SurvivorPoseFit.yawOf(carrier), 0)
-		* CFrame.new(CARRY_PELVIS * k)
+		* CFrame.new(CARRY_PELVIS * Vector3.new(side, 1, 1) * k)
 end
 
 -- ── the ledge ───────────────────────────────────────────────────────────────

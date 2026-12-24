@@ -27,7 +27,7 @@
 	                     SurvivorService's own check
 	  cycle              every 4 s each column swaps between its state and
 	                     Healthy (the Corpse column: Dead and Healthy; the Slide
-	                     column: sliding and not), to show every way in and out;
+	                     and Heal columns: at it and not), to show every way in and out;
 	                     again to stop. Builds the lineup if there is none
 	  <Column>           one column, every row (the names are in COLUMNS)
 	  down:<name>        SurvivorService:incapacitate. Works under God; a third
@@ -50,7 +50,7 @@
 	of rigs, 14 to 46 studs ahead: a copy of that player's own character (the
 	real joint type and the real gun on the back and in the hands), their look
 	rebuilt as R15 and as R6, and Roblox's plain block body as R15 and as R6.
-	Eighteen columns across: the twelve floor, standing and pinned poses facing
+	Twenty columns across: the fourteen floor, standing and pinned poses facing
 	the player, then the six ledge columns side-on to their walls so the walls
 	never hide the rows behind. Each mannequin's label reads
 	"<column> · <row> · <joint type>".
@@ -231,7 +231,8 @@ local PARTNER_KIND = table.freeze({
      state     the survivor state it shows
      pinnedBy  the pinning kind, "" for none (Struggle's unknown pin is "")
      variant   "Fend" to show a Hunter pin without the floor pin, "Slide" a
-               slide, which is no state of its own
+               slide and "Heal" and "HealFriend" a medkit, which are no state
+               of their own
      partner   which stand-in special stands with it (PARTNER_KIND), or nil
      reach     how far to the mannequin's right its Smoker stands
      hit, hitEvery  health clawed off, and how often (the special's damage and
@@ -270,7 +271,7 @@ local function column(fields: { [string]: any }): { [string]: any }
 	})
 end
 
---[[ The eighteen columns, left to right. The health ticks are each special's
+--[[ The twenty columns, left to right. The health ticks are each special's
      own damage and cooldown (InfectedConfig): a Hunter's 6 every 0.55 s, and
      so on. The Smoker stands 10 studs off for the drag and 6 for the hold,
      either side of SurvivorPoseConfig.Fit's 6.3, and to the mannequin's
@@ -333,6 +334,8 @@ local COLUMNS = {
 	column({ key = "Struggle", state = STATE.Pinned }),
 	column({ key = "Corpse", state = STATE.Dead, driver = "Corpse" }),
 	column({ key = "Slide", state = STATE.Healthy, variant = "Slide" }),
+	column({ key = "HealKneel", state = STATE.Healthy, variant = "Heal" }),
+	column({ key = "HealFriend", state = STATE.Healthy, variant = "HealFriend" }),
 	column({
 		key = "Ledge",
 		label = "Ledge 0.4",
@@ -1216,7 +1219,7 @@ local function drive()
 		end
 		write(entry, PM.State, state)
 		carry(entry, state)
-		if spec.variant == "Slide" then
+		if spec.variant ~= "" and spec.state == STATE.Healthy then
 			write(entry, PM.Variant, if resting then "" else spec.variant)
 		end
 		if spec.wraps then

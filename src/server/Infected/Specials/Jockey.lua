@@ -94,6 +94,9 @@ local MAX_AIR_TIME = 1.6 -- a leap that never lands went into geometry
 local MISS_RECOVERY = 1.3 -- the punish window after a whiffed leap
 local SPAWN_SETTLE = 1.0 -- never leap out of the spawn frame
 local RELEASE_RECOVERY = 1.2 -- after being shaken off, before trying again
+-- How long its body takes over each, until it may claw (Config/InfectedPoses/Jockey.lua, miss and rise).
+local MISS_TAKES = 0.68
+local RISE_TAKES = 0.86
 
 local SCAN_INTERVAL = 0.3 -- target re-selection; never per frame
 
@@ -595,6 +598,7 @@ local function beginGather(
 )
 	Support.pauseBrain(brain)
 	Support.telegraph(brain, GATHER_TIME)
+	Support.act(brain, "gather", GATHER_TIME)
 
 	local humanoid = model:FindFirstChildOfClass("Humanoid")
 	if humanoid then
@@ -637,6 +641,7 @@ local function launch(
 	Support.playSound("JockeyRide", root)
 	-- Still up in the air, reaching: a back or the floor lowers them.
 	Support.telegraph(brain, MAX_AIR_TIME)
+	Support.act(brain, "leap", string.format("%.2f", flight))
 
 	state.phase = PHASE.Leap
 	state.phaseTime = 0
@@ -659,6 +664,7 @@ local function mount(model: Model, brain: any, state: State, root: BasePart, pla
 	end
 
 	Support.telegraph(brain, 0)
+	Support.act(brain, "ride")
 	state.phase = PHASE.Ride
 	state.phaseTime = 0
 	state.rideTime = 0
@@ -788,6 +794,8 @@ local function stepLeap(model: Model, brain: any, state: State, root: BasePart, 
 		-- A missed leap is the reward for hearing the cackle and moving. The
 		-- recovery is long enough to shoot a Jockey that guessed wrong.
 		backToStalk(model, brain, state, MISS_RECOVERY)
+		Support.act(brain, "miss")
+		Support.rest(brain, MISS_TAKES)
 	end
 end
 
@@ -796,6 +804,8 @@ local function stepRide(model: Model, brain: any, state: State, root: BasePart, 
 	local survivors: any = Registry.find("SurvivorService")
 	if not victim or not survivors then
 		releaseVictim(model, brain, state, RELEASE_RECOVERY)
+		Support.act(brain, "rise")
+		Support.rest(brain, RISE_TAKES)
 		return
 	end
 
@@ -804,12 +814,16 @@ local function stepRide(model: Model, brain: any, state: State, root: BasePart, 
 		-- Shoved off, shot off, or the victim went down. All three are answers,
 		-- and all three end here.
 		releaseVictim(model, brain, state, RELEASE_RECOVERY)
+		Support.act(brain, "rise")
+		Support.rest(brain, RISE_TAKES)
 		return
 	end
 
 	state.rideTime += dt
 	if state.rideTime >= RIDE_MAX_TIME then
 		releaseVictim(model, brain, state, RELEASE_RECOVERY)
+		Support.act(brain, "rise")
+		Support.rest(brain, RISE_TAKES)
 		return
 	end
 
@@ -841,6 +855,7 @@ local function stepRide(model: Model, brain: any, state: State, root: BasePart, 
 
 	if now >= state.nextClaw then
 		state.nextClaw = now + ATTACK.cooldown
+		Support.act(brain, "ride") -- again at every blow
 		claw(model, root, character, victimRoot)
 	end
 end

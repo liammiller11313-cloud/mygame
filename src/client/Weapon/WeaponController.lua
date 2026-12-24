@@ -72,6 +72,8 @@ local Signal = require(Shared.Util.Signal)
 local Trove = require(Shared.Util.Trove)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
 
+local SoundCut = require(script.Parent.Parent.Audio.SoundCut)
+
 local LA = Attributes.Loadout
 local PA = Attributes.Player
 local STATE = Enums.SurvivorState
@@ -136,6 +138,11 @@ local RELOAD_HINT = 1.2
 -- frame at ten a second. At half that, a tablet down at fifteen in a big horde
 -- fired its automatics at half to nine tenths of their rate.
 local LATE_FRAME = 0.1
+--[[ A gun that fires once for a click keeps one that comes this much too soon, and fires as
+     soon as it can. Without it the click was lost, and a finger that is a tenth of a second
+     ahead of a pump gun pulls the trigger and nothing happens. Longer, and a gun would go off
+     that nobody means to fire any more. ]]
+local CLICK_KEPT = 0.14
 
 --[[ Recoil is a learnable pattern only if the shot index climbs through a
      burst. Releasing the trigger for this long starts the pattern over, which
@@ -198,6 +205,9 @@ local state = {
 	sentAiming = false,
 	firing = false,
 	nextFireAt = 0,
+	-- A click that came a moment before the gun was ready for it, and the gun it was for. See CLICK_KEPT.
+	clickAt = 0,
+	clickFor = nil :: any,
 	lastPredictAt = 0,
 	burstIndex = 0,
 	nextDryAt = 0,
@@ -362,6 +372,7 @@ local function playLocal(definition: any)
 	-- gun quieter than a teammate's.
 	sound.Volume = definition.volume
 	sound.PlaybackSpeed = math.random() * (definition.pitchMax - definition.pitchMin) + definition.pitchMin
+	SoundCut.set(sound, definition, sound.PlaybackSpeed)
 	sound:Play()
 end
 
@@ -1384,8 +1395,13 @@ local function fireOnce()
 
 	local now = os.clock()
 	if now < state.nextFireAt then
+		-- An automatic asks again by itself, for as long as the trigger is held.
+		if definition.fireMode ~= "Auto" and state.nextFireAt - now <= CLICK_KEPT then
+			state.clickAt, state.clickFor = now, definition
+		end
 		return
 	end
+	state.clickAt = 0
 	--[[
 		Split from the cooldown test above, and the two `spinReadyAt = 0` lines
 		below it are why.
@@ -1588,7 +1604,7 @@ local function stepReload(dt: number)
 			state.ammo += taken
 			state.lastPredictAt = os.clock()
 			WeaponController.ammoChanged:fire(state.ammo, state.reserve)
-			-- A gun that was seen and heard to snap shut has made this sound already.
+			-- A gun that was seen and heard to snap shut, or to take its magazine, has made this sound already.
 			if not reload.shut then
 				playLocal(cue(definition, "MagIn"))
 			end
@@ -1741,7 +1757,9 @@ function WeaponController:onGunMoved(event: string)
 		playLocal(cue(state.definition, "ShellInsert"))
 	elseif event == "Cocked" then
 		playLocal(cue(state.definition, "Cock"))
-	elseif event == "Shut" then
+	elseif event == "Rack" then
+		playLocal(cue(state.definition, "Bolt"))
+	elseif event == "Shut" or event == "MagIn" then
 		playLocal(cue(state.definition, "MagIn"))
 		if state.reload then
 			state.reload.shut = true
@@ -2029,6 +2047,18 @@ function WeaponController:start()
 		     in the roster notices. ]]
 		if definition and definition.fireMode == "Auto" and (state.firing or state.spinReadyAt > 0) then
 			fireOnce()
+		elseif state.clickAt > 0 and (now >= state.nextFireAt or definition ~= state.clickFor) then
+			-- The click that was a little early. Not for another gun, and not after something held it up.
+			local at = state.clickAt
+			local stands = definition ~= nil
+				and definition == state.clickFor
+				and now - at <= CLICK_KEPT + LATE_FRAME
+			state.clickAt = 0
+			-- It breaks off a reload as any shot does, but not one that was asked for after it.
+			local asked = state.reload and state.reload.startedAt or -math.huge
+			if stands and asked <= at and state.ammo > 0 then
+				fireOnce()
+			end
 		elseif state.firing and definition then
 			--[[
 				── ONE OF THESE TWO IS WRONG FOR A NATIVE TOOL, AND ONLY ONE ────

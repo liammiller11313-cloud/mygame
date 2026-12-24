@@ -30,6 +30,9 @@
 	And the TELLS, for the opposite reason: what warns a player has to be the same
 	from all of them. `telegraph` puts the arms up for every wind-up, and
 	`playSound` sends the words that go with a sound to whoever reads captions.
+	`act` says what a body is doing, for its kind's own poses
+	(Config/InfectedPoses): one with a file there says it with its whole body,
+	and its arms are left to that.
 
 	── THE BRAIN IS AN OPAQUE HANDLE ───────────────────────────────────────────
 	InfectedService owns the brain and hands it here as `any`. Every call into it
@@ -87,6 +90,39 @@ function Support.telegraph(brain: any, seconds: number)
 	if brain and typeof(brain.telegraph) == "function" then
 		brain:telegraph(seconds)
 	end
+end
+
+--[[ What the body is doing from now on, for whoever draws it: `name` is an act of
+     Config/InfectedPoses/<Kind>.lua, `arg` what it takes, mostly the seconds it has. Say it at
+     every change of phase and at every beat of one that repeats, and nil when nothing in
+     particular goes on any more. resumeBrain says nil by itself: what should still play out
+     after that (the end of a swing) is said after it. See InfectedBrain:act. ]]
+function Support.act(brain: any, name: string?, arg: any?)
+	if brain and typeof(brain.act) == "function" then
+		brain:act(name, arg)
+	end
+end
+
+--[[ No claw for `seconds`: a body that has only just come off somebody, or is still rolling, has
+     to be done with that first. The brain claws as soon as it has the body back otherwise, and
+     somebody who stepped aside would be hit out of the middle of a roll. ]]
+function Support.rest(brain: any, seconds: number)
+	if brain and typeof(brain.attackReadyAt) == "number" then
+		brain.attackReadyAt = math.max(brain.attackReadyAt, os.clock() + seconds)
+	end
+end
+
+--[[ Something short on top of the act that goes on. See InfectedBrain:also. ]]
+function Support.also(brain: any, name: string, arg: any?)
+	if brain and typeof(brain.also) == "function" then
+		brain:also(name, arg)
+	end
+end
+
+--[[ A shove that ends an attack: the body is thrown the way it was pushed and takes `seconds`
+     to come back from it. ]]
+function Support.topple(brain: any, seconds: number)
+	Support.act(brain, "topple", string.format("%.2f,%d", seconds, if brain then brain.shoveWay or 0 else 0))
 end
 
 --[[ Somebody else carries this body: its legs hang instead of running in the air. Every

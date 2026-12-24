@@ -867,27 +867,30 @@ local function clampDowned(base: CFrame, blend: number): CFrame
 	return free:Lerp(held, blend)
 end
 
---[[ Whether the floor-pinned view is wanted: pinned, by a Hunter, with the
-     floor pin on, and not in a seat. A turret gunner keeps the turret's view
+--[[ Whether the floor-pinned view is wanted, and whose it is: pinned by a Hunter,
+     with the floor pin on, or on the ground under a Charger's fists. Never while
+     the Charger still has them in its arm (the server stands their Humanoid down
+     for as long as it carries them), and not in a seat. A turret gunner keeps the turret's view
      (the server gives anybody seated the old ride, not the floor pin), and
      Humanoid.Sit covers any other seat the same way the server's SeatPart
      test does. ]]
-local function hunterPinned(): boolean
-	if not HUNTER_VIEW.FloorPin then
-		return false
-	end
+local function floorPinned(): string?
 	if Attributes.get(player, PA.State, STATE.Spectating) ~= STATE.Pinned then
-		return false
+		return nil
 	end
-	if Attributes.get(player, PA.PinnedBy, "") ~= Enums.Infected.Hunter then
-		return false
+	local kind = Attributes.get(player, PA.PinnedBy, "")
+	if kind ~= Enums.Infected.Charger and (kind ~= Enums.Infected.Hunter or not HUNTER_VIEW.FloorPin) then
+		return nil
 	end
 	if Attributes.get(player, PA.ManningTurret, false) == true then
-		return false
+		return nil
 	end
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	return humanoid ~= nil and not humanoid.Sit
+	if not humanoid or humanoid.Sit then
+		return nil
+	end
+	return if kind == Enums.Infected.Charger and humanoid.PlatformStand then nil else kind
 end
 
 --[[
@@ -903,7 +906,8 @@ end
 	runs along the same path first.
 
 	ROTATION. Yaw within ViewYaw of the way the body faces, which is the way
-	the Hunter on their chest is: a pinned survivor cannot turn (the server
+	the Hunter on their chest is, or the Charger over them (its slam lays them
+	down facing it): a pinned survivor cannot turn (the server
 	turns AutoRotate off for the whole pin), so that facing holds still. Pitch
 	from level to ViewPitchMax up: on your back you can look up at the Hunter
 	and along your own body, never down through the floor.
@@ -961,7 +965,7 @@ end
      apart from "the client never heard it was a Hunter's floor pin", with the
      numbers the view should reach for this body. `base` is the standing view,
      before either lying view touches it. ]]
-local function logHunterView(base: CFrame)
+local function logHunterView(base: CFrame, kind: string)
 	if not (SurvivorPoseConfig.Flags.StudioLog and RunService:IsStudio()) then
 		return
 	end
@@ -975,9 +979,10 @@ local function logHunterView(base: CFrame)
 	local scale = stand / 3
 	print(
 		string.format(
-			"[CameraController] floor-pinned by a Hunter: the eye goes from %.2f to %.2f above the floor and "
+			"[CameraController] floor-pinned by a %s: the eye goes from %.2f to %.2f above the floor and "
 				.. "%.2f back, looking %g to %g degrees up within %g degrees of the body's facing; a wall in the "
 				.. "way stops it %g short, measured along its path down",
+			kind,
 			base.Position.Y - (root.Position.Y - stand),
 			HUNTER_VIEW_EYE * scale,
 			HUNTER_VIEW.ViewBack * scale,
@@ -991,7 +996,7 @@ end
 
 --[[
 	The two lying views, each eased in and out at INCAP_BLEND_SPEED: the
-	Hunter's floor-pinned one, then the downed one.
+	floor-pinned one (a Hunter's, or a Charger's fists), then the downed one.
 
 	IN THAT ORDER. The Hunter's view builds its rotation from yaw and pitch
 	alone, so applied after the downed view it threw the downed roll away:
@@ -1008,10 +1013,11 @@ end
 local function clampLying(base: CFrame, deltaTime: number): CFrame
 	local step = math.min(deltaTime * INCAP_BLEND_SPEED, 1)
 
-	local hunterTarget = if hunterPinned() then 1 else 0
-	if hunterTarget == 1 and not state.hunterLogged then
+	local pinnedBy = floorPinned()
+	local hunterTarget = if pinnedBy then 1 else 0
+	if pinnedBy and not state.hunterLogged then
 		state.hunterLogged = true
-		logHunterView(base)
+		logHunterView(base, pinnedBy)
 	elseif hunterTarget == 0 then
 		state.hunterLogged = false
 	end

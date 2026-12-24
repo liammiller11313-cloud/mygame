@@ -160,8 +160,8 @@ Two clients (Test → Clients and Servers → 2 players) cover most of it.
 
 ## Saving for something
 
-- [ ] SHOP: an unaffordable gun offers **SAVE FOR IT · $3,500 SHORT**. Pin it:
-      the row reads **SAVING**, and the menu follows it
+- [ ] SHOP: an unaffordable gun offers **SAVE FOR IT**, with `$3,500 SHORT` over it. Pin it:
+      its tag on the wall turns orange, and the menu follows it
       (**$1,200 TO THE M4A1 · ~1 ROUND**).
 - [ ] Buy the pinned gun: **SAVED FOR IT · THE M4A1 IS YOURS**, and the pin clears.
 - [ ] Pin, unpin and re-pin quickly, then rejoin: the last choice is kept.

@@ -64,8 +64,10 @@
 	never nothing. There a sign stands over the next thing (UI/Signpost, which this
 	builds, steps and answers for), and this arrow is not drawn for what the sign is
 	already over. A side puzzle's loot room still gets it, in grey: it is worth the walk,
-	and it is not what the team is there for. Classic and Versus have no sign, and their
-	arrow is the one it always was.
+	and it is not what the team is there for. A Classic round has the sign over the next clue
+	on the way to its loot room, and over the room once it is open (UI/ClueGuide), so there
+	this arrow is the flare's alone. Versus has no sign, and its arrow is the one it always
+	was.
 ]]
 
 local Players = game:GetService("Players")
@@ -83,6 +85,7 @@ local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
 local CampaignGuide = require(script.Parent.CampaignGuide)
+local ClueGuide = require(script.Parent.ClueGuide)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local Signpost = require(script.Parent.Signpost)
 local TopStack = require(script.Parent.TopStack)
@@ -433,7 +436,7 @@ local function step(dt: number)
 	if not state.active then
 		return
 	end
-	if signed and CampaignGuide.owns(state.label) then
+	if (signed and CampaignGuide.owns(state.label)) or ClueGuide.owns(state.label) then
 		arrow.Visible = false
 		caption.Visible = false
 		state.drawn = false

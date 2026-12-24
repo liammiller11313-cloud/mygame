@@ -5,8 +5,11 @@ yours. This is the contract for handing it one.
 
 The **Glock 18** and the **Sawn-Off** are the exception: without a model of yours
 they are finished ones the game builds itself (`Assets/WeaponModels`). Yours wins
-over those just the same. The Sawn-Off has a better one still, made in Blender, that
-has to be imported once: see [The Sawn-Off out of Blender](#the-sawn-off-out-of-blender).
+over those just the same.
+
+And there are guns made for this game in Blender, in files that have to be imported once:
+see [The guns out of Blender](#the-guns-out-of-blender). One that is in the folder is used
+before a model of yours, which stays where it is.
 
 ## The short version
 
@@ -478,37 +481,47 @@ grey-box is already the right way round.
 `Muzzle`, or replace it, and the guess underneath starts from somewhere else. Look at
 its tile again; most likely the `modelRotation` line should simply go.
 
-## The Sawn-Off out of Blender
+## The guns out of Blender
 
-A gun made for this game in Blender. Roblox only draws a mesh that was uploaded, and
-Studio is what uploads one, so it takes these steps once:
+Guns made for this game in Blender. Roblox only draws a mesh that was uploaded, and
+Studio is what uploads one, so each file takes these steps once:
+
+| file in `models/` | what is in it |
+|---|---|
+| `Sawn-Off.glb` | the Sawn-Off |
+| `Guns-1.glb` | the UMP-45 and the M1911A1 |
 
 1. In Studio, with the place open: **Import 3D** (on the Home tab, or under File), and
-   pick `models/Sawn-Off.glb` out of the project's folder (`~/Documents/mygame/models`).
+   pick the file out of the project's folder (`~/Documents/mygame/models`).
 2. Leave every setting as it is, and press **Import**. The textures are in the file.
-3. A model called `Sawn-Off` stands in the **Workspace** now. Drag it into
+3. A model with the file's name stands in the **Workspace** now. Drag it into
    **Assets → Weapons**, beside your other guns, and save the place.
 
-Its size, its turn and its place do not matter, and it needs no `Grip` and no `Muzzle`:
-it is five meshes with names of their own, and by where they lie to each other the game
-knows how the importer put the gun down (`Assets/ImportedModels`). Do not rename the
-meshes, join them or move one of them.
+One model with several guns in it is right: the game takes it apart when it starts. Its
+size, its turn and its place do not matter, and it needs no `Grip` and no `Muzzle`. Every
+mesh has a name of its own, and by where they lie to each other the game knows how the
+importer put the gun down (`Assets/ImportedModels`). Do not rename the meshes, join them or
+move one of them.
 
-Four of the five move by themselves in first person (`Weapon/GunMotion`): the two hammers
-stand back while their barrel is loaded and fall with the shot, the triggers are pulled,
-and for a reload the barrels tip open, let the hulls out, take two shells and snap shut.
+**Your own model of the same gun is not touched.** As long as the new one is in the folder,
+the game uses the new one, and yours waits there. Take the new one out, and yours is back.
 
-The server's Output answers in one line:
+What moves by itself does so in first person (`Weapon/GunMotion`): slides and bolts run with
+every shot and stand open when nothing is left, hammers fall, magazines come out and new
+ones go in. The small lights in the metal say what is left in the gun: they go dark one after
+the other as you shoot, and the reload lights them again.
+
+The server's Output answers in one line for each gun:
 
 | it says | that means |
 |---|---|
-| `the Sawn-Off is the one out of Sawn-Off.glb.` | it works |
-| `the new Sawn-Off ("Sawn-Off") lies in the Workspace. ...` | it works, but step 3 is still to do |
-| `... came without its textures, so the game draws the old one` | import it again: the gun would be plain gray |
+| `the UMP-45 is the one out of Guns-1.glb.` | it works |
+| `... is yours and stays there, unused: take the new one out, and it is back.` | it works, and your own model waits |
+| `the new UMP-45 ("Guns-1") lies in the Workspace. ...` | it works, but step 3 is still to do |
+| `... came without its textures, so the game draws ...` | import it again: the gun would be plain gray |
 | `... has 3 of its 5 meshes ...`, `... in other places than the file has ...` | somebody changed it: import it again |
-| `"Sawn-Off" in ... is used for the Sawn-Off, and not the one out of ...` | there is another model of that name in the folder, and yours always wins |
 
-If the meshes come in and the textures do not, `models/textures/` has the four pictures as well:
+If the meshes come in and the textures do not, `models/textures/` has the pictures as well:
 upload them in the Asset Manager, put a `SurfaceAppearance` in each mesh, and give it
 the four (`ColorMap`, `NormalMap`, `MetalnessMap`, `RoughnessMap`).
 

@@ -322,6 +322,7 @@ local function beginVomit(model: Model, brain: any, state: State, root: BasePart
 	-- distance during it.
 	Support.pauseBrain(brain)
 	Support.telegraph(brain, VOMIT_WINDUP)
+	Support.act(brain, "vomit", VOMIT_WINDUP)
 	-- Not the groan it walks with: this one means only "it is about to".
 	Support.playSound("BoomerHeave", root)
 	local humanoid = model:FindFirstChildOfClass("Humanoid")
@@ -395,6 +396,8 @@ local function stepVomit(model: Model, brain: any, state: State, root: BasePart,
 	     above and lands when it always did; this is not on its way to anybody. ]]
 	Spew.vomit(model, root, covered, VOMIT_RANGE)
 	endVomit(model, brain, state, now)
+	-- The body goes on giving it up for a moment while it already walks.
+	Support.act(brain, "spew")
 end
 
 local Boomer = {}

@@ -101,6 +101,8 @@ PuzzleConfig.DoorwayTag = "FL_PuzzleDoorway"
      READ one or to open a wire panel on it would be promising something that
      does not exist. ]]
 PuzzleConfig.BeaconTag = "FL_PuzzleBeacon"
+-- The one of them that comes next, whatever it is: what the guide leads to. See Step.
+PuzzleConfig.GoalTag = "FL_PuzzleGoal"
 
 --[[
 	The two shapes a side objective comes in.
@@ -177,6 +179,54 @@ PuzzleConfig.Kind = table.freeze({
 		to build: four props, a room, a gate.
 	]]
 	Beacons = "Beacons",
+})
+
+--[[
+	What comes next on the way to the loot room, for the guide in a Classic round
+	(UI/ClueGuide). PuzzleService publishes it with every change, as GA.ClueStep with a number
+	and a word beside it, and puts GoalTag on the thing itself.
+
+	It never says more than the team has found. The vault's code is on the last of the four
+	clues it is spread over, and the order of the fuse boxes is on theirs: each is published
+	when the clues that say it have been read, and not before.
+]]
+PuzzleConfig.Step = table.freeze({
+	Clue = "Clue", -- find clue `order`; the word is what it is: ROOM SIGN
+	Code = "Code", -- type the word at the keypad
+	Machine = "Machine", -- power generator `order`
+	Box = "Box", -- switch on the `order`th of the boxes in the word: "3, 1, 4, 2"
+	Fire = "Fire", -- light the beacons; which of them is each player's own is the client's to say
+	Room = "Room", -- it is open: get to it
+})
+
+--[[
+	And how the guide says it. The Campaign guide's rules (CampaignConfig.Guide): a sentence is
+	read at a glance, the line under it says where or why, and the sign over the thing says what
+	it is. %d is a number, %s the code or the order.
+]]
+PuzzleConfig.Guide = table.freeze({
+	-- What all of it is for, over the sentence and beside the count.
+	Title = "LOOT ROOM",
+	ClueFind = "FIND CLUE %d",
+	ClueMark = "CLUE %d",
+	CodeType = "TYPE %s AT THE DOOR",
+	CodeSub = "THE DOOR WITH THE KEYPAD",
+	CodeMark = "TYPE IT HERE",
+	MachinePower = "POWER GENERATOR %d",
+	MachineSub = "SOLVE THE PANEL ON IT",
+	MachineMark = "GENERATOR %d",
+	BoxOn = "SWITCH ON FUSE BOX %s",
+	BoxSub = "THE ORDER IS %s",
+	BoxMark = "FUSE BOX %s",
+	-- Too many of the clues are missing from the map to say which.
+	BoxAny = "TRY THE FUSE BOXES",
+	BoxAnySub = "THEY GO ON IN ONE ORDER ONLY",
+	FireLight = "LIGHT BEACON %d",
+	FireSub = "ALL %d HAVE TO BURN AT ONCE",
+	FireOut = "BEACON %d GOES OUT IN %d",
+	FireMark = "BEACON %d",
+	RoomGo = "GET TO THE LOOT ROOM",
+	RoomSub = "IT'S OPEN",
 })
 
 export type ClueSlot = {

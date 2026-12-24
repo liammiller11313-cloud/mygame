@@ -160,6 +160,8 @@ CLEAR = {
     ("MapVoteController.lua", "ui.cardsHolder"): "holds the case files",
     ("MarqueeController.lua", "card"): "slides the band and the words in as one",
     ("OverlayController.lua", "cardPanel"): "holds a card and its scrim",
+    ("ShopController.lua", "front"): "holds the shop's guns, words and buttons; the wall behind them is on the scrim",
+    ("ShopController.lua", "ui.grip"): "takes hold of the gun on the counter",
     ("TouchController.lua", "pad"): "holds the thumb buttons",
     ("WaveController.lua", "callout"): "holds the countdown",
     ("WaveFx.lua", "cleared"): "holds the words for a wave that is over",

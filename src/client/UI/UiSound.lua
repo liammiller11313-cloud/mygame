@@ -32,6 +32,8 @@ local SoundService = game:GetService("SoundService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AudioConfig = require(Shared.Config.AudioConfig)
 
+local SoundCut = require(script.Parent.Parent.Audio.SoundCut)
+
 local UiSound = {}
 
 local random = Random.new()
@@ -125,6 +127,7 @@ function UiSound.play(definition: any, pitchScale: number?, pitchAlpha: number?)
 	     is a NEW event and has to sound like one; letting it run on from where it
 	     was is how a rapid confirm turns into a stutter. ]]
 	sound.TimePosition = 0
+	SoundCut.set(sound, definition, sound.PlaybackSpeed)
 	sound:Play()
 end
 

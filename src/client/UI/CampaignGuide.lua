@@ -138,6 +138,7 @@ local function readEyes(): Eyes
 	local body = root and root.Position
 	return { who = who, body = body, at = body or (camera and camera.CFrame.Position) }
 end
+CampaignGuide.eyes = readEyes
 
 -- A string attribute, or "" when it is missing or something else.
 local function wordsOf(instance: Instance, name: string): string
@@ -273,7 +274,7 @@ local function useKey(): string
 	local input = Registry.find("InputController")
 	local scheme = if input and typeof(input.getScheme) == "function" then input:getScheme() else "Touch"
 	local key = if scheme == "Touch" then "" else Glyph.forAction("Interact", scheme, input)
-	return if key ~= "" then key else "USE"
+	return if key ~= "" then key else "POWER" -- what that button says over the switch (TouchController's DOES)
 end
 
 local function make(id: string, say: string, sub: string): Step
@@ -292,6 +293,8 @@ local function make(id: string, say: string, sub: string): Step
 		inRing = false,
 	}
 end
+-- For the guide of a Classic round (UI/ClueGuide), whose steps are drawn by the same sign.
+CampaignGuide.make = make
 
 -- ── the steps ───────────────────────────────────────────────────────────────
 

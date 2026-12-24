@@ -42,6 +42,10 @@
 	  Tank          a Tank through DirectorService:releaseBoss, the call a boss
 	                wave makes, so it is placed out of sight, hunts the team and
 	                throws rocks as a wave's would; refused while one is alive
+	  Special       the next special infected, bosses too, 24 studs in front of
+	                the first live survivor, to look at how it moves; round
+	                again after the last. Special:<name> that one. Calm may be
+	                on: it lets this one through
 	  LastLight     Last Light now, on its own clock, recording nothing
 	                (ExtractionService:debugRun, which owns the whole of it)
 	  Restock       the real restock now, through LevelService:restockItems
@@ -112,6 +116,10 @@ local serviceTrove = Trove.new()
      seen whole and in the open rather than from on top of it. ]]
 local BOOK_AHEAD = 8
 
+--[[ And how far off a special stands: near enough to see its hands, and far enough
+     to see it come. ]]
+local SPECIAL_AHEAD = 24
+
 --[[ How far short of a wall a book stops when one is nearer than BOOK_AHEAD. A
      book dropped through a wall is a book in the next room. ]]
 local WALL_GAP = 2
@@ -128,6 +136,9 @@ local BOSS_SOURCE = "boss"
 --[[ Which of EnchantConfig.All the next plain "Book" drops. It moves on only
      when a book actually lands, so a refused press does not skip one. ]]
 local nextBook = 1
+
+-- And which of the special infected the next plain "Special" puts down.
+local nextSpecial = 1
 
 --[[ God and Calm. Plain booleans, read by the services they change through
      isGod() and isCalm() below. They start false with every server, so with
@@ -220,14 +231,14 @@ local function firstSurvivor(): (Player?, BasePart?)
 	return nil, nil
 end
 
---[[ Where a book lands: BOOK_AHEAD studs along the way the survivor faces,
+--[[ Where a book lands: `away` studs along the way the survivor faces,
      level, or short of a wall that is nearer, and on the floor under that
      spot. A point ON the floor rather than at chest height, because dropBook
      looks for the floor itself from some way above the point it is given, and
      from the floor that search starts under a low ceiling (a Backrooms one is
      about twelve studs up) instead of on top of it. Survivors and the horde
      are looked through, never at. ]]
-local function bookSpot(root: BasePart): (Vector3, number)
+local function bookSpot(root: BasePart, away: number): (Vector3, number)
 	local look = root.CFrame.LookVector
 	local level = Vector3.new(look.X, 0, look.Z)
 	level = if level.Magnitude > 0.1 then level.Unit else Vector3.new(0, 0, -1)
@@ -256,8 +267,8 @@ local function bookSpot(root: BasePart): (Vector3, number)
 	params.RespectCanCollide = true
 
 	local origin = root.Position
-	local ahead = BOOK_AHEAD
-	local wall = Workspace:Raycast(origin, level * BOOK_AHEAD, params)
+	local ahead = away
+	local wall = Workspace:Raycast(origin, level * away, params)
 	if wall then
 		ahead = math.max((wall.Position - origin).Magnitude - WALL_GAP, 1)
 	end
@@ -291,7 +302,7 @@ local function dropBook(value: string, named: string?): string
 		return refuse(value, "no live survivor has a body right now; set it again in a moment")
 	end
 
-	local spot, ahead = bookSpot(root)
+	local spot, ahead = bookSpot(root, BOOK_AHEAD)
 	local model = enchants:dropBook(spot, enchantId, nil)
 	if not model then
 		return refuse(value, string.format("EnchantService:dropBook(%q) placed nothing", enchantId))
@@ -319,6 +330,88 @@ local function dropBook(value: string, named: string?): string
 			if ahead < BOOK_AHEAD then " (a wall was nearer)" else "",
 			EnchantConfig.Drop.Lifetime,
 			if upcoming then upcoming.displayName else tostring(EnchantConfig.All[nextBook])
+		)
+	)
+	return "done"
+end
+
+-- ── Special ─────────────────────────────────────────────────────────────────
+
+local function specialKinds(): { string }
+	local kinds = {}
+	for id, definition in InfectedConfig.all() do
+		if definition.isSpecial then
+			table.insert(kinds, id)
+		end
+	end
+	table.sort(kinds)
+	return kinds
+end
+
+--[[ One special infected where it can be watched. Through InfectedService:spawn, so it is the
+     one a round has, brain and all; the only things it skips are the Director's budget and its
+     rule that nothing may appear in sight. ]]
+local function putSpecial(value: string, named: string?): string
+	local kinds = specialKinds()
+	local kind: string? = kinds[(nextSpecial - 1) % #kinds + 1]
+	if named then
+		local wanted = string.lower((string.gsub(named, "%s", "")))
+		kind = nil
+		for _, id in kinds do
+			if string.lower(id) == wanted then
+				kind = id
+			end
+		end
+	end
+	if not kind then
+		return refuse(
+			value,
+			string.format("no special is called %q; they are %s", tostring(named), listed(kinds))
+		)
+	end
+	local infected = Registry.find("InfectedService")
+	if not infected or typeof(infected.spawn) ~= "function" then
+		return refuse(value, "InfectedService is not registered, so nothing can be put down")
+	end
+	if not roundIsLive() then
+		return refuse(value, NO_ROUND)
+	end
+	local player, root = firstSurvivor()
+	if not player or not root then
+		return refuse(value, "no live survivor has a body right now; set it again in a moment")
+	end
+
+	local spot, ahead = bookSpot(root, SPECIAL_AHEAD)
+	local toward = Vector3.new(root.Position.X, spot.Y, root.Position.Z)
+	local facing = if (toward - spot).Magnitude > 0.5 then CFrame.lookAt(spot, toward) else CFrame.new(spot)
+	-- Calm is what somebody has on who wants to look at one in peace, so it is off for this one.
+	local calm = calmOn
+	calmOn = false
+	local ok, model = pcall(infected.spawn, infected, kind, spot, facing)
+	calmOn = calm
+	if not ok or typeof(model) ~= "Instance" then
+		return refuse(
+			value,
+			string.format(
+				"InfectedService put no %s down (%s); as many may be up as may be at once",
+				kind,
+				tostring(model)
+			)
+		)
+	end
+	if not named then
+		nextSpecial = nextSpecial % #kinds + 1
+	end
+	report(
+		value,
+		string.format(
+			"put a %s %d studs in front of %s, at %s%s. The next Special is %s; God:on keeps you up while you look",
+			kind,
+			math.floor(ahead + 0.5),
+			player.Name,
+			rounded(spot),
+			if ahead < SPECIAL_AHEAD then " (a wall was nearer)" else "",
+			kinds[(nextSpecial - 1) % #kinds + 1]
 		)
 	)
 	return "done"
@@ -747,7 +840,7 @@ local function setCalm(value: string, argument: string?): string
 			.. ": "
 			.. clearHorde()
 			.. ". Nothing but a boss spawns until Calm:off: no horde, no specials, no panic waves, no "
-			.. "sleepers. Tank still works"
+			.. "sleepers. Tank and Special still work"
 	)
 	return "done"
 end
@@ -946,6 +1039,9 @@ function TestSwitches:debugTest(value: string): string
 	if key == "book" then
 		return dropBook(value, if argument and argument ~= "" then argument else nil)
 	end
+	if key == "special" then
+		return putSpecial(value, if argument and argument ~= "" then argument else nil)
+	end
 	if not tail and key == "tank" then
 		return releaseTank(value)
 	end
@@ -986,11 +1082,12 @@ function TestSwitches:debugTest(value: string): string
 	return refuse(
 		value,
 		string.format(
-			"not a test switch; the values are Book, Book:<%s>, Tank, LastLight, Restock, God (God:on, "
+			"not a test switch; the values are Book, Book:<%s>, Special, Special:<%s>, Tank, LastLight, Restock, God (God:on, "
 				.. "God:off), Calm (Calm:on, Calm:off), EndRound (EndRound:win, EndRound:wipe), Poses "
 				.. "(Poses:off, Poses:cycle, Poses:<column>, Poses:down:<name>, Poses:hang:<name>, "
 				.. "Poses:pin:<Kind>:<name>, Poses:up:<name>) and Models (Models:<group>, Models:off)",
-			enchantNames()
+			enchantNames(),
+			listed(specialKinds())
 		)
 	)
 end

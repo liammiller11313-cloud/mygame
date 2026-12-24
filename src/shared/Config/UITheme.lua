@@ -394,6 +394,10 @@ UITheme.Backdrop = table.freeze({
 	     within a fraction of a screen on two slow, deliberately non-harmonic
 	     periods so the loop never lines back up and reads as a loop. ]]
 	Overscan = 1.09,
+	--[[ Where the bulb's glass is in the picture, from the middle of it, in shares of its width.
+	     The menu has the picture in the middle of the screen and does not ask; the shop hangs
+	     the bulb over a gun (UI/ShopRoom). Another picture: measure it again. ]]
+	BulbAt = Vector2.new(-0.01, 0.061),
 	DriftAmount = 0.018,
 	DriftPeriodX = 37.0,
 	DriftPeriodY = 53.0,
@@ -2228,9 +2232,9 @@ UITheme.Outbreak = table.freeze({
 })
 
 --[[
-	SHOP FLOOR: panels rising in, the shop's shutter, stat bars that fill, and
-	the OWNED stamp. Read by Widgets.panel, ShopController, WeaponPreview and
-	CareerController.
+	SHOP FLOOR: panels rising in, a shutter for a panel's door, the shop's
+	numbers filling and its stamp. Read by Widgets.panel, ShopController,
+	ShopShells, ShopTag, WeaponPreview and CareerController.
 
 	ShutterSlats is nine because the slats are drawn by one hard-edged
 	UIGradient, two keypoints a slat, against Roblox's limit of twenty.
@@ -2244,13 +2248,8 @@ UITheme.ShopFx = table.freeze({
 	RailThickness = 3,
 	StatTime = 0.2,
 	StatStagger = 0.03,
-	StatFloor = 0.02,
-	StatBetter = 0.05,
-	StatFlash = 0.25,
 	OwnedFrom = 2.0,
 	OwnedTime = 0.10,
-	OwnedHeight = 26,
-	OwnedPad = 8,
 	SpinTurns = 1,
 	SpinDecay = 0.6,
 	BalanceRoll = 0.4,
@@ -2261,6 +2260,98 @@ UITheme.ShopFx = table.freeze({
 	PipTime = 0.12,
 	ClaimPunch = 1.6,
 	ClaimFlash = 0.25,
+})
+
+--[[
+	THE GUN COUNTER: the shop's own place (docs/LOOK.md, "The shop"). A board wall
+	at night, one bulb over a counter, and paper.
+
+	The wall is brown because the bulb is: the same warm dark as the menu's
+	photograph, so that walking from one into the other is walking across a room.
+	What the lamp reaches is Lamp over Wall; what it does not is Background.
+
+	Paper is the off-white of the text, dirtied: a price tag is the one light
+	thing on the rack, and so the thing the eye runs along. Ink on it is 11:1.
+	PaperFar is the same tag with the lamp a long way off, for a price that cannot
+	be paid yet: still paper, still 6:1, and it does not call.
+
+	The shells: Brass is what the gun has, BrassMore what it has over the gun you
+	carry, and one you would lose is a hollow ring in Spent. Brightness and shape
+	say it, not a second hue: red stays for what is wrong.
+
+	Compact is a phone's layout, below that many reference pixels of height. The
+	rack's cells are far over the project's touch row at every size.
+]]
+UITheme.Shop = table.freeze({
+	Wall = Color3.fromRGB(15, 9, 5),
+	Lamp = Color3.fromRGB(255, 184, 104),
+	Glass = Color3.fromRGB(255, 226, 172),
+	Counter = Color3.fromRGB(20, 15, 10),
+	CounterTop = Color3.fromRGB(112, 72, 34),
+	Shelf = Color3.fromRGB(74, 49, 26),
+	Plate = Color3.fromRGB(150, 112, 66),
+	Shadow = Color3.fromRGB(94, 71, 44),
+	Paper = Color3.fromRGB(206, 192, 160),
+	PaperFar = Color3.fromRGB(138, 126, 102),
+	PaperWant = Color3.fromRGB(226, 160, 74),
+	Ink = Color3.fromRGB(24, 20, 14),
+	String = Color3.fromRGB(150, 138, 116),
+	Brass = Color3.fromRGB(214, 142, 46),
+	BrassMore = Color3.fromRGB(255, 222, 150),
+	Spent = Color3.fromRGB(118, 105, 86),
+	Empty = Color3.fromRGB(44, 37, 27),
+	-- A shell, from its tip to its foot, over whichever brass it is.
+	Tip = Color3.fromRGB(196, 150, 122),
+	TipFoot = Color3.fromRGB(150, 106, 84),
+	CaseFoot = Color3.fromRGB(206, 200, 192),
+	-- What old paper has at its foot, where it was handled.
+	PaperFoot = Color3.fromRGB(214, 206, 190),
+	-- What the lamp does to a gun: on the counter, and on the rack far from it, near it and picked.
+	GunLight = Color3.fromRGB(255, 226, 184),
+	GunShade = Color3.fromRGB(116, 104, 90),
+	RackFar = Color3.fromRGB(196, 188, 176),
+	RackNear = Color3.fromRGB(238, 228, 212),
+	RackLit = Color3.fromRGB(255, 246, 232),
+
+	--[[ The lamp is the main menu's (UITheme.Backdrop, UI/ShopRoom): its picture, its tint, its
+	     flicker and its scratches. What is the shop's own is the sheet over it, the menu's a
+	     little lifted and in the same ratio, because nothing is written over the light here;
+	     how far down to the counter the bulb hangs; and how dark the gun under it may get when
+	     the bulb sags. PhotoLeast is the least width of the picture as a share of the screen's
+	     height, so that on a square screen it still reaches the counter. PhotoAspect is wider
+	     than the picture is: Crop then always goes by its width, and the bulb is where it is. ]]
+	DimDark = 0.33,
+	DimBright = 0.8,
+	BulbDown = 0.41,
+	GunLeast = 0.55,
+	PhotoShare = 0.56,
+	PhotoLeast = 1.3,
+	PhotoAspect = 1.5,
+	-- The lamp's light on the wall: how little of it there is when nothing happens, and how far it goes.
+	Haze = 0.9,
+	GlowReach = 760,
+
+	Compact = 620,
+	RackShare = 0.36,
+	RackMin = 330,
+	RackMax = 590,
+	CellWidth = 172,
+	CellHeight = 122,
+	CellHeightCompact = 92,
+	Sign = 34,
+	SignCompact = 31,
+	ButtonHeight = 58,
+
+	-- ── the motion ──
+	-- The chain: lit, out, lit, out, and then it holds (UiMotion.strikeAt).
+	Strike = table.freeze({ 0.05, 0.07, 0.04, 0.09 }),
+	Dark = 0.12,
+	-- A sale: the tag comes off, the stamp lands, the light jumps.
+	TearTime = 0.34,
+	StampAt = 0.2,
+	Flare = 0.3,
+	FlareSeconds = 0.7,
+	PaintSwap = 0.12,
 })
 
 --[[ The live ledger on the in-round orders card: pending XP, the level it will
@@ -2741,6 +2832,23 @@ UITheme.PadIcon = table.freeze({
 	Cooling = UITheme.Color.TextSecondary,
 	CoolingRing = UITheme.Color.Border,
 	CoolingFill = 0.25,
+	--[[ An item's own button (UI/PadItem): USE with a medkit or pills in the hands, THROW
+	     with a bomb, HEAL beside the gun. The only filled buttons on the pad, because
+	     each spends the thing it shows. Green gives health, the green of a chemist's
+	     sign and of nothing else in a fight; orange is thrown. Fill, ring, and Lit, which
+	     is the ring's running part and the button under a finger. ]]
+	Gives = table.freeze({
+		Fill = Color3.fromRGB(30, 84, 48),
+		Ring = Color3.fromRGB(112, 196, 122),
+		Lit = Color3.fromRGB(176, 255, 176),
+	}),
+	Throws = table.freeze({
+		Fill = Color3.fromRGB(122, 70, 14),
+		Ring = UITheme.Color.Accent,
+		Lit = Color3.fromRGB(255, 206, 122),
+	}),
+	ItemFill = 0.08,
+	ItemPicture = 0.63,
 	Images = table.freeze({} :: { [string]: string }),
 })
 

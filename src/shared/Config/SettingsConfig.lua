@@ -630,6 +630,14 @@ SettingsConfig.Definitions = table.freeze({
 		blurb = "One short hint at a time, only for what you haven't done yet.",
 	},
 	{
+		key = "lootGuide",
+		label = "LOOT ROOM GUIDE",
+		category = "GAMEPLAY",
+		kind = "toggle",
+		default = true,
+		blurb = "In Classic, a mark on the next clue all the way to the loot room.",
+	},
+	{
 		key = "howToPlay",
 		label = "HOW TO PLAY",
 		category = "GAMEPLAY",

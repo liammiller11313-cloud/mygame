@@ -1756,6 +1756,7 @@ HUNTER = CHARGER = SMOKER = JOCKEY = None
 PIN_KEYS = ("HunterPin", "HunterFend", "SmokerDrag", "SmokerHold", "ChargerCarry", "ChargerPummel", "JockeyRide",
             "Struggle")
 SLIDE_KEYS = ("Slide", "SlideOneHand")
+HEAL_KEYS = ("HealKneel", "HealStand", "HealFriend")
 LEDGE_ROOT_Y = 5.0  # PoseLineup's ledge mannequins: the root 5.0 up, the lip at 7.6
 LEDGE_WALL = (6.0, 7.6, 2.0)
 
@@ -2445,6 +2446,16 @@ def transition_rows():
         rows.append(("%s -> released" % k, k, "released", B["SlideUp"], None, 0, "smoothstep", None, False))
         rows.append(("%s -> Downed" % k, k, "Downed", B["PoseToDowned"], None, 0, "smoothstep", None, True))
         rows.append(("%s -> Corpse" % k, k, "Corpse", B["ToCorpse"], None, 0, "smoothstep", None, True))
+    # A medkit: down on a knee or bent over it, up again, and whatever catches somebody at it.
+    for k in HEAL_KEYS:
+        rows.append(("upright -> %s" % k, "upright", k, B["ToHeal"], None, 0, "smoothstep", None, False))
+        rows.append(("%s -> released" % k, k, "released", B["HealUp"], None, 0, "smoothstep", None, False))
+        rows.append(("%s -> Downed" % k, k, "Downed", B["Retarget"], None, 0, "smoothstep", None, True))
+        rows.append(("%s -> Corpse" % k, k, "Corpse", B["ToCorpse"], None, 0, "smoothstep", None, True))
+        rows += [("%s -> %s" % (k, r[2]), k) + r[2:] for r in list(rows)
+                 if r[1] == "upright" and r[2] in PIN_KEYS + ("Ledge",)]
+    rows.append(("HealKneel -> HealStand", "HealKneel", "HealStand", B["ToHeal"], None, 0, "smoothstep", None, False))
+    rows.append(("HealStand -> HealKneel", "HealStand", "HealKneel", B["ToHeal"], None, 0, "smoothstep", None, False))
     rows.append(("Slide -> SlideOneHand", "Slide", "SlideOneHand", B["Retarget"], None, 0, "smoothstep", None, False))
     rows.append(("SlideOneHand -> Slide", "SlideOneHand", "Slide", B["Retarget"], None, 0, "smoothstep", None, False))
     rows += [("Slide -> %s" % r[2], "Slide") + r[2:] for r in list(rows)

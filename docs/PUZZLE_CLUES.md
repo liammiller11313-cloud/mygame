@@ -198,6 +198,49 @@ a clue counter is the least useful thing on the screen during one.
 
 ---
 
+## The guide to the loot room
+
+In a **Classic** round the game leads the team there, step by step and in number order, on
+every map that has a loot room. It is Campaign's guide on another job: the same sign over the
+thing, the same arrow beside the crosshair when it is behind you, the same soft outline from
+60 studs.
+
+| Map | What it leads to |
+|---|---|
+| Clinton | `CLUE 1` to `CLUE 4`, then the keypad |
+| Zombieville | `GENERATOR 1` to `GENERATOR 5`, then the loot room |
+| Backrooms | `CLUE 1` to `CLUE 4`, then the four fuse boxes in the order they say, then the door |
+| Crossroads | a beacon that is out, then the loot room |
+
+The card at the left says it in words, with an arrow that turns to it and how far it is:
+
+```
+LOOT ROOM  1/4
+^ FIND CLUE 2      45m
+ROOM SIGN
+```
+
+- **One step at a time.** The mark moves on for the whole team the moment anybody does the
+  step. Somebody who joins late sees the step the team is at.
+- **It gives nothing away early.** The code is on the card once all four clues are found
+  (`TYPE 5832 AT THE DOOR`), and the order of the fuse boxes once their four clues are read
+  (`THE ORDER IS 3, 1, 4, 2`). By then the papers have said it to everybody.
+- **In the Backrooms** a clue somebody has read already is passed over, and so is one that is
+  not in the map: the other three say the fourth box as well.
+- **On Crossroads** all four fires have to burn at once, so the team is spread out: each player
+  is given beacons of their own by number, and the line under the sentence counts down the one
+  that goes out next.
+- **It ends** for each player when they have been to the open room. From the moment the Last
+  Light flare is up it stands down, and the arrow is the flare's.
+- **Players can turn it off:** SETTINGS, GAMEPLAY, LOOT ROOM GUIDE. Then the card and the arrow to
+  the open room are what they were before.
+
+Not in Versus, in EVERY MAN FOR THEMSELVES or in Campaign. The words are
+`PuzzleConfig.Guide`; what comes next is decided by `nextStep` in `PuzzleService`, and
+`UI/ClueGuide` turns it into what the screen shows.
+
+---
+
 ## What is in the room
 
 Two more models, both **inert until the door opens** — no pickup attribute is
@@ -239,7 +282,7 @@ exactly like picking up any other weapon.
 | The point | **it sets things on fire** |
 
 It is the worst direct-damage weapon in the game on purpose. The shotgun does
-288 and the M249 does 373. What it does that they cannot is `ignites` — every
+250 and the M249 does 373. What it does that they cannot is `ignites` — every
 pellet that lands lights the target through the same `InfectedService:ignite`
 the molotov uses, and a burning Common takes 25–45 a second until it dies
 whatever you do next. Set a crowd alight and back away.

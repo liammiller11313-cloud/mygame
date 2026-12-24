@@ -144,7 +144,8 @@ EveryManConfig.Unknown = 8 -- the most any hit does that is none of these
 
 --[[ One body hit with everything it has: 100 health over the number of hits that fit in `seconds` at this gun's pace. Never more hits than three
      quarters of a magazine (a revolver must be able to finish), never fewer than two. A blast is divided over its pellets as if three in
-     four met. A blade takes two or three swings, a very quick one five. ]]
+     four met. A gun of two shells needs a third: both barrels of the Sawn-Off were 0.27 seconds, and nobody has turned round by then. Now they
+     leave somebody at 11, or finish it at the head. A blade takes two or three swings, a very quick one five. ]]
 function EveryManConfig.hitDamage(definition: any): (number, number)
 	local kind = (EveryManConfig.Kinds :: any)[definition.class] or EveryManConfig.Kinds.Special
 	local hits = math.floor(1 + kind.seconds * definition.rpm / 60 + 0.5)
@@ -152,7 +153,7 @@ function EveryManConfig.hitDamage(definition: any): (number, number)
 		hits = math.clamp(hits, 2, if definition.rpm > 200 then 5 else 3)
 	else
 		local magazine = if definition.magSize > 0 then math.floor(definition.magSize * 0.75) else hits
-		hits = math.max(math.min(hits, math.max(magazine, 2)), 2)
+		hits = math.max(math.min(hits, math.max(magazine, 2)), if definition.magSize == 2 then 3 else 2)
 	end
 	local pellets = math.max(definition.pellets or 1, 1)
 	return 100 / hits / (if pellets > 1 then pellets * 0.75 else 1), kind.head

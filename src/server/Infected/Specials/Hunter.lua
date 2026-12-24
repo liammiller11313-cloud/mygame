@@ -116,6 +116,9 @@ local MAX_AIR_TIME = 2.5 -- a leap that never lands was a leap into geometry
 local MISS_RECOVERY = 1.4 -- the punish window after a whiffed pounce
 local SPAWN_SETTLE = 1.0 -- never pounce out of the spawn frame
 local RELEASE_RECOVERY = 0.9 -- after being shoved off, before trying again
+-- How long its body takes over each, until it may claw (Config/InfectedPoses/Hunter.lua, miss and rise).
+local MISS_TAKES = 0.34
+local RISE_TAKES = 0.5
 
 local SCAN_INTERVAL = 0.3 -- target re-selection; never per frame
 local GROWL_INTERVAL = 4.5 -- the approach vocalisation, on its own clock
@@ -626,6 +629,7 @@ local function beginCrouch(
 )
 	Support.pauseBrain(brain)
 	Support.telegraph(brain, CROUCH_TIME)
+	Support.act(brain, "crouch", CROUCH_TIME)
 
 	local humanoid = model:FindFirstChildOfClass("Humanoid")
 	if humanoid then
@@ -669,6 +673,7 @@ local function launch(
 	Support.playSound("HunterPounce", root)
 	-- Still up in the air, reaching: landing on somebody or on the floor lowers them.
 	Support.telegraph(brain, MAX_AIR_TIME)
+	Support.act(brain, "leap", string.format("%.2f", flight))
 
 	state.phase = PHASE.Pounce
 	state.phaseTime = 0
@@ -695,11 +700,14 @@ local function land(model: Model, brain: any, state: State, root: BasePart, play
 
 	if not pinned then
 		backToStalk(model, brain, state, MISS_RECOVERY)
+		Support.act(brain, "miss")
+		Support.rest(brain, MISS_TAKES)
 		return
 	end
 
 	Remotes.Event.CameraImpulse:FireClient(player, PIN_CAMERA_IMPULSE)
 	Support.telegraph(brain, 0)
+	Support.act(brain, "pin")
 
 	state.phase = PHASE.Pin
 	state.phaseTime = 0
@@ -820,6 +828,8 @@ local function stepFlight(model: Model, brain: any, state: State, root: BasePart
 		-- A missed pounce is the whole reason the tell exists. The recovery is
 		-- long enough to shoot a Hunter that guessed wrong.
 		backToStalk(model, brain, state, MISS_RECOVERY)
+		Support.act(brain, "miss")
+		Support.rest(brain, MISS_TAKES)
 	end
 end
 
@@ -828,6 +838,8 @@ local function stepPin(model: Model, brain: any, state: State, root: BasePart, n
 	local survivors: any = Registry.find("SurvivorService")
 	if not victim or not survivors then
 		releaseVictim(model, brain, state, RELEASE_RECOVERY)
+		Support.act(brain, "rise")
+		Support.rest(brain, RISE_TAKES)
 		return
 	end
 
@@ -837,6 +849,8 @@ local function stepPin(model: Model, brain: any, state: State, root: BasePart, n
 		-- Shoved off, shot off, or the survivor went down. All three are
 		-- answers, and all three end here.
 		releaseVictim(model, brain, state, RELEASE_RECOVERY)
+		Support.act(brain, "rise")
+		Support.rest(brain, RISE_TAKES)
 		return
 	end
 
@@ -909,6 +923,8 @@ local function stepPin(model: Model, brain: any, state: State, root: BasePart, n
 
 	if now >= state.nextClaw then
 		state.nextClaw = now + ATTACK.cooldown
+		-- Said again at every blow: that is the beat its claws come down on.
+		Support.act(brain, "pin")
 		claw(model, root, character, victimRoot, Support.scaledDamage(model, ATTACK.damage))
 	end
 end

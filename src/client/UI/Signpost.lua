@@ -1,11 +1,14 @@
 --!nonstrict
 --[[
-	Signpost — the sign over the next thing to do in a Campaign round.
+	Signpost — the sign over the next thing to do in a Campaign round, and over the next clue
+	to the loot room in a Classic one.
 
 	The card at the top of the screen says FIND THE FUSE (UI/CampaignController). This
 	stands over the fuse and says FUSE  26m, through whatever is in between: a line of
 	words says what to do, and only a mark on the thing itself says where to somebody who
-	has never been there. Both draw UI/CampaignGuide's one answer.
+	has never been there. Both draw UI/CampaignGuide's one answer. In Classic the answer is
+	UI/ClueGuide's and the words are on the card at the left: FIND CLUE 2, and over the
+	thing CLUE 2  26m.
 
 	── ON THE SCREEN ───────────────────────────────────────────────────────────
 	Over the thing, clear of its top, with its point on it. It never goes out for being
@@ -29,6 +32,7 @@
 	WaypointController builds it, steps it and answers for where it is.
 ]]
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -36,11 +40,13 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local Enums = require(Shared.Enums)
+local PuzzleConfig = require(Shared.Config.PuzzleConfig)
 local Registry = require(Shared.Util.Registry)
 local UITheme = require(Shared.Config.UITheme)
 
 local Arrow = require(script.Parent.Arrow)
 local CampaignGuide = require(script.Parent.CampaignGuide)
+local ClueGuide = require(script.Parent.ClueGuide)
 local Covering = require(script.Parent.Covering)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local TopStack = require(script.Parent.TopStack)
@@ -69,6 +75,8 @@ local SIGN = table.freeze({
 	Lift = 2.4, -- studs over the middle of a thing
 	Tower = 13, -- how tall a light tower is taken to be while its model cannot say
 	TowerLift = 3.5, -- and over its top
+	ClueLift = 1.4, -- over the top of a clue, or of a machine, which may be taller than a player
+	ClueMost = 8,
 	Over = 34, -- px over a thing within a few steps: a height in studs there is off the screen
 	-- Off the screen: how far beside the crosshair the arrow is, and how far over it.
 	Aside = 104,
@@ -219,6 +227,23 @@ end
 
 -- ── where ───────────────────────────────────────────────────────────────────
 
+-- One of the things on the way to a loot room. The room itself is not: its sign is at its door.
+local CLUES = table.freeze({
+	PuzzleConfig.ClueTag,
+	PuzzleConfig.KeypadTag,
+	PuzzleConfig.GeneratorTag,
+	PuzzleConfig.FuseTag,
+	PuzzleConfig.BeaconTag,
+})
+local function isClue(thing: Instance): boolean
+	for _, tag in CLUES do
+		if CollectionService:HasTag(thing, tag) then
+			return true
+		end
+	end
+	return false
+end
+
 --[[ How far over its own middle a thing's sign stands. A light tower's middle is the floor
      of its circle, and the sign has to clear the lamps, however tall a model the map's
      author gave it. ]]
@@ -235,6 +260,10 @@ local function liftOf(goal: any): number
 		local ok, frame, size = pcall(goal.GetBoundingBox, goal)
 		local tall = if ok then frame.Position.Y + size.Y / 2 - goal:GetPivot().Position.Y else 0
 		state.lift = (if tall > 1 then tall else SIGN.Tower) + SIGN.TowerLift
+	elseif typeof(goal) == "Instance" and goal:IsA("Model") and isClue(goal) then
+		local ok, frame, size = pcall(goal.GetBoundingBox, goal)
+		local tall = if ok then frame.Position.Y + size.Y / 2 - goal:GetPivot().Position.Y else 0
+		state.lift = math.clamp(tall + SIGN.ClueLift, SIGN.Lift, SIGN.ClueMost)
 	end
 	return state.lift
 end
@@ -473,10 +502,10 @@ function Signpost.swell()
 	state.swells = SIGN.Swells
 end
 
---[[ One frame of it. Returns whether this is a Campaign round with something to do in it,
-     drawn or not, which is what the team's own arrow stands down for. ]]
+--[[ One frame of it. Returns whether there is something to do that it is about, drawn or not,
+     which is what the team's own arrow stands down for. ]]
 function Signpost.step(dt: number, cinematic: boolean): boolean
-	local step = CampaignGuide.read()
+	local step = CampaignGuide.read() or ClueGuide.read()
 	if not step then
 		hide()
 		return false

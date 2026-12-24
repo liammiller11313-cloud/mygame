@@ -60,7 +60,10 @@ So if the counter never appears, check the output — it will name the prop.
 
 ## How a round plays
 
-1. A **GENERATORS 0/5** card appears down the left, under the orders card.
+1. A card appears down the left, under the orders card. In Classic it reads **LOOT ROOM 0/5,
+   POWER GENERATOR 1** with an arrow and the way there, and a sign stands over the machine
+   (`docs/PUZZLE_CLUES.md`, the guide to the loot room). With the guide turned off, and in
+   the other modes, it is **GENERATORS 0/5**.
 2. Walk to **Generator 1**. It is the only one lit in the interact prompt; the
    other four are dimmed, so you can tell from across a street which is yours.
 3. Press interact. One of five panels opens.

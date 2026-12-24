@@ -410,6 +410,7 @@ local ACTION_GLYPH: { [string]: string } = {
 	Interact = "Use",
 	Ping = "Ping",
 	Special = "Breath",
+	Heal = "Heal",
 }
 
 --[[ What FIRE does with each slot up (docs/CONTROLS.md, "The trigger spends

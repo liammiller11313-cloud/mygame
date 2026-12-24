@@ -238,6 +238,8 @@ type State = {
 	     walked back in would retroactively cancel a window they had already
 	     earned. ]]
 	connected: boolean,
+	-- Which arm the next swing is with: one, and then the other.
+	leftNext: boolean,
 	nextExposure: number,
 	target: Player?,
 	rock: BasePart?,
@@ -284,6 +286,7 @@ local function ensure(model: Model): State
 			nextFootstep = 0,
 			swung = false,
 			connected = false,
+			leftNext = false,
 			nextExposure = 0,
 			damage = ATTACK.damage,
 			opening = OPENING.Charge,
@@ -343,7 +346,7 @@ end
 --[[ Crosses into the enrage once, at a quarter health, and never back. Faster,
      acting oftener, and it says so — the roar is the audible half of the tell
      the boss bar is already showing. ]]
-local function checkEnrage(model: Model, state: State, root: BasePart)
+local function checkEnrage(model: Model, brain: any, state: State, root: BasePart)
 	if state.enraged then
 		return
 	end
@@ -371,6 +374,10 @@ local function checkEnrage(model: Model, state: State, root: BasePart)
 		humanoid.WalkSpeed = cruiseSpeed(model, state, true)
 	end
 	Support.playSound("TankRoar", root)
+	-- Its fists are busy in every other phase, and go on with that.
+	if state.phase == PHASE.Pursue then
+		Support.also(brain, if root.AssemblyLinearVelocity.Magnitude > 14 then "bellow" else "roar")
+	end
 end
 
 local function nearestSurvivor(root: BasePart): (Player?, BasePart?)
@@ -483,6 +490,26 @@ local function heldFrame(root: BasePart, facing: Vector3): CFrame
 	end
 	-- lookAt points -Z at its target, so aiming it back from the target puts +Z forward.
 	return CFrame.lookAt(at, at - flat.Unit)
+end
+
+--[[ Where the rock is while it is torn out: in the road before the Tank until the hands have
+     it, up with them, and over its head well before it is thrown. The times are those of the
+     act (Config/InfectedPoses/Tank.lua, throw). ]]
+local ROCK_GIVES = 0.4 -- seconds into the tear at which the road lets go
+local ROCK_UP = 0.74 -- and at which it is overhead
+local function tornFrame(root: BasePart, facing: Vector3, since: number): CFrame
+	local held = heldFrame(root, facing)
+	local u = math.clamp((since - ROCK_GIVES) / (ROCK_UP - ROCK_GIVES), 0, 1)
+	if u >= 1 then
+		return held
+	end
+	local flat = Vector3.new(facing.X, 0, facing.Z)
+	local ahead = if flat.Magnitude > 1e-3 then flat.Unit else Vector3.zAxis
+	local low = held.Rotation
+		+ root.Position
+		+ ahead * 5.5
+		- Vector3.new(0, root.Size.Y * 1.5 - ROCK_CORE * 0.1, 0)
+	return low:Lerp(held, u * u * (3 - 2 * u))
 end
 
 --[[ `normal` is the hit surface's (straight up for a rock that ran out of
@@ -673,7 +700,7 @@ local function tearRock(_model: Model, root: BasePart, state: State)
 	--[[ Built at the spot stepTear holds it, worked out the same way. stepTear
 	     does not move it until the next frame, and a rock left where a new part
 	     starts would sit at the world's origin for that frame, shedding dust. ]]
-	local rock = buildRock(heldFrame(root, root.CFrame.LookVector))
+	local rock = buildRock(tornFrame(root, root.CFrame.LookVector, 0))
 	rock.Parent = Workspace
 
 	state.rock = rock
@@ -767,6 +794,8 @@ local function stepPursue(model: Model, brain: any, state: State, root: BasePart
 	if now >= state.nextRoar and now >= state.openingUntil then
 		state.nextRoar = now + ROAR_INTERVAL
 		Support.playSound("TankRoar", root)
+		-- At a run its fists are its front legs: it roars without standing up.
+		Support.also(brain, if root.AssemblyLinearVelocity.Magnitude > 14 then "bellow" else "roar")
 		--[[ Spent. Without this the stalk keeps slowing it down for as long as
 		     its clock runs, which would be a Tank that roars and then ambles. ]]
 		state.openingUntil = 0
@@ -828,6 +857,8 @@ local function stepPursue(model: Model, brain: any, state: State, root: BasePart
 	if distance <= SWING_REACH and now >= state.nextSwing then
 		Support.pauseBrain(brain)
 		Support.telegraph(brain, ATTACK.windup)
+		Support.act(brain, if state.leftNext then "swingLeft" else "swing", ATTACK.windup)
+		state.leftNext = not state.leftNext
 		--[[ A grunt as the arms go up, which is all the warning there is for
 		     somebody with their back to it. A stalking Tank gives it as well,
 		     though it has said nothing until now: nobody can dodge a throw across
@@ -849,6 +880,7 @@ local function stepPursue(model: Model, brain: any, state: State, root: BasePart
 		if visible and not state.rock then
 			Support.pauseBrain(brain)
 			Support.telegraph(brain, ROCK_TEAR_TIME)
+			Support.act(brain, "throw", ROCK_TEAR_TIME)
 			if humanoid then
 				humanoid.WalkSpeed = 0
 			end
@@ -858,6 +890,11 @@ local function stepPursue(model: Model, brain: any, state: State, root: BasePart
 			state.phaseTime = 0
 		end
 	end
+end
+
+-- How long it stands open after a swing at nobody.
+local function exposedWindow(state: State): number
+	return if state.enraged then EXPOSED_TIME * EXPOSED_ENRAGE else EXPOSED_TIME
 end
 
 local function stepSwing(model: Model, brain: any, state: State, root: BasePart, dt: number)
@@ -882,8 +919,10 @@ local function stepSwing(model: Model, brain: any, state: State, root: BasePart,
 		     by something you heard only as its arms went up, and THEN hearing what
 		     it is, is the whole payoff; staying quiet and 38% slower after that is
 		     just a Tank you outrun. ]]
-		state.openingUntil = 0
-		state.nextRoar = 0
+		if state.openingUntil > 0 then
+			state.openingUntil = 0
+			state.nextRoar = 0
+		end
 
 		state.connected = false
 		local survivors: any = Registry.find("SurvivorService")
@@ -935,6 +974,7 @@ local function stepSwing(model: Model, brain: any, state: State, root: BasePart,
 		state.nextExposure = now + EXPOSED_COOLDOWN
 		state.phase = PHASE.Exposed
 		state.phaseTime = 0
+		Support.act(brain, "exposed", exposedWindow(state))
 		setVulnerable(model, EXPOSED_MULTIPLIER)
 		--[[ Its own cue rather than the roar, and no on-screen announcement. The
 		     Metallic announces its overheat because a team meets one twice a
@@ -952,8 +992,7 @@ end
      from the entry into the swing, so there is nothing to hold down — this phase
      only has to decide when it is over. ]]
 local function stepExposed(model: Model, brain: any, state: State)
-	local window = if state.enraged then EXPOSED_TIME * EXPOSED_ENRAGE else EXPOSED_TIME
-	if state.phaseTime >= window then
+	if state.phaseTime >= exposedWindow(state) then
 		backToPursue(model, brain, state)
 	end
 end
@@ -975,7 +1014,7 @@ local function stepTear(model: Model, brain: any, state: State, root: BasePart, 
 	-- Held overhead through the whole tell, turning with the Tank (heldFrame). The
 	-- rock being visible in its hands before it leaves them is the only reason a
 	-- survivor can react to one.
-	rock.CFrame = heldFrame(root, facing)
+	rock.CFrame = tornFrame(root, facing, state.phaseTime)
 
 	if state.phaseTime < ROCK_TEAR_TIME then
 		return
@@ -984,6 +1023,7 @@ local function stepTear(model: Model, brain: any, state: State, root: BasePart, 
 	throwRock(model, root, state, targetRoot)
 	state.nextRock = os.clock() + random:NextNumber(ROCK_INTERVAL_MIN, ROCK_INTERVAL_MAX) * cadence(state)
 	backToPursue(model, brain, state)
+	Support.act(brain, "threw")
 end
 
 --[[ Pathing gave up, so it walks the straight line and jumps anything low enough
@@ -1100,6 +1140,7 @@ function Tank.onSpawn(model: Model, brain: any)
 			state.nextRoar = state.openingUntil
 		else
 			Support.playSound("TankRoar", root)
+			Support.also(brain, "roar")
 			state.nextRoar = now + ROAR_INTERVAL
 		end
 	end
@@ -1117,7 +1158,7 @@ function Tank.onUpdate(model: Model, brain: any, dt: number)
 	state.phaseTime += dt
 
 	-- Checked in every phase: crossing the line mid-swing must still count.
-	checkEnrage(model, state, root)
+	checkEnrage(model, brain, state, root)
 
 	-- The rock flies on the Tank's clock, in every phase, so a throw is not
 	-- cancelled by the Tank moving on to something else.

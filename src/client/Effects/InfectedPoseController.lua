@@ -395,6 +395,7 @@ type Body = {
 }
 
 local bodies: { [Model]: Body } = {}
+local poser: any = nil -- SpecialPoseController; see isPosed
 local infectedFolder: Instance? = nil
 local clock = 0
 
@@ -642,6 +643,13 @@ end
 
 -- ── on top of the clip ──────────────────────────────────────────────────────
 
+--[[ Whether this body is posed from what it is doing (SpecialPoseController), and not by its
+     clips. Only the flinch is still this file's then. ]]
+local function isPosed(model: Model): boolean
+	poser = poser or Registry.find("SpecialPoseController")
+	return poser ~= nil and poser:owns(model)
+end
+
 --[[
 	One frame of everything that goes on top of this body's clip: the flinch from above,
 	and near enough the claws and shoves the server has counted and the weight of its
@@ -657,6 +665,13 @@ local function stepMotion(body: Body, dt: number, origin: Vector3)
 	if body.flinch > 0 then
 		local strength = flinchNow(body)
 		chest, head = body.flinchChest * strength, body.flinchHead * strength
+	end
+
+	-- One with poses of its own has its arms, its chest and its shoves in those.
+	if isPosed(body.model) then
+		body.isNear = false
+		InfectedMotion.stepFar(motion, chest, head)
+		return
 	end
 
 	local frame = root.CFrame
@@ -1422,6 +1437,13 @@ local function step(dt: number)
 			clipped = driveLocally(body)
 		end
 
+		if isPosed(model) then
+			-- Whatever this has written in its legs is written over before it is seen.
+			body.posed = false
+			body.fallbackSince = 0
+			continue
+		end
+
 		if clipped then
 			clearPose(body)
 			matchLegs(body)
@@ -1586,6 +1608,21 @@ function InfectedPoseController:start()
 	end
 
 	trove:connect(RunService.RenderStepped, step)
+end
+
+--[[ True while this screen has a turn of its own in the joints of a body: what they hold is
+     then not how the rig was built. ]]
+function InfectedPoseController:isTurned(model: Model): boolean
+	local body = bodies[model]
+	local motion = body and body.motion
+	return motion ~= nil and InfectedMotion.isTurned(motion)
+end
+
+function InfectedPoseController:settle(model: Model)
+	local body = bodies[model]
+	if body and body.motion then
+		InfectedMotion.release(body.motion)
+	end
 end
 
 function InfectedPoseController:destroy()

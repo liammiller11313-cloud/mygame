@@ -8,6 +8,9 @@
 	travelling in a straight line. Dodging it is one of the best things a survivor
 	does in this game, and every rule below exists to protect that moment.
 
+	  * It walks heavily and it charges fast. The two used to be the one speed, so it
+	    came at a run from wherever it was, was inside the shortest charge before it was
+	    allowed one, and clawed: most of them never charged at all.
 	  * The tell comes first. ChargerCharge plays at the START of the wind-up, not
 	    at the launch — a warning that arrives with the attack is not a warning.
 	  * The heading is sampled once, at launch, and then frozen. There is no
@@ -62,8 +65,10 @@ local WINDUP_TIME = 0.85
 -- Range band. Inside the minimum there is no lane to run and the brain's ordinary
 -- swing is the right attack; past the maximum the charge expires before it
 -- arrives and the team gets a free 450-health target walking in a straight line.
-local CHARGE_MIN_RANGE = 24
-local CHARGE_MAX_RANGE = 130
+-- A charge covers 120, and whoever it is for walks on during the wind-up.
+local CHARGE_MIN_RANGE = 12
+local CHARGE_MAX_RANGE = 105
+local CHARGE_SPEED = DEFINITION.chargeSpeed or DEFINITION.runSpeed
 
 -- The lane. Time and distance both cap it, so a charge into open ground ends on
 -- the clock and a charge downhill ends on the odometer.
@@ -83,6 +88,12 @@ local LANE_BONUS = 0.35
 -- attack.range is the reach of the arm doing the collecting, which is exactly
 -- what the lane is: anybody inside it is hit, anybody outside it watched it pass.
 local LANE_RADIUS = ATTACK.range
+--[[ And not all round it. A charge takes who is before it: as far to either side of its line
+     as the arm goes, nobody it has already passed, and nobody a storey up or down. A jump is
+     no way out of it. Whoever is left is asked once more whether a wall is in between. ]]
+local LANE_SIDE = 4.5
+local LANE_BEHIND = 1
+local LANE_HEIGHT = 6
 
 -- Everyone who is not the first survivor hit gets thrown out of the way. Lower
 -- than the Tank's swing on purpose — this is a body-check in passing, not the
@@ -129,7 +140,16 @@ local SLAM_OPEN_MULTIPLIER = 1.1
 -- margin, and the stall check catches the walls a ray slides along instead of
 -- hitting: a Charger grinding a corner has stopped charging either way.
 local WALL_PROBE_MARGIN = 3.5
-local STALL_SPEED = DEFINITION.runSpeed * 0.35
+-- What it runs up is no wall. A second look this much lower meets stairs and a slope sooner
+-- than the first one did, and a wall at the same distance.
+local SLOPE_RISE = 2
+-- From its middle to that of whoever it puts down, in the open and at the least. They lie with
+-- their head away from it, and that needs room as well: where there is none before a wall, the
+-- wall throws it back by as much, and never do they end up in it or on the far side.
+local VICTIM_REACH = 3
+local VICTIM_ROOM = 2.4
+local VICTIM_LONG = 2.4 -- from their middle to the top of their head
+local STALL_SHARE = 0.35 -- of the speed it is charging at
 local STALL_TIME = 0.35
 -- A Humanoid does not reach 44 studs a second on the frame it is told to. The
 -- stall check is blind for this long after the launch, or every charge would
@@ -137,9 +157,19 @@ local STALL_TIME = 0.35
 local CHARGE_SPINUP = 0.4
 
 local MISS_RECOVERY = 2.0 -- the punish window; the reward for dodging
+local SHOVED_RECOVERY = 1.5 -- what a shove that ends an attack buys the team
 local SLAM_RECOVERY = 0.7 -- after a pummel ends, before it is a threat again
 local CHARGE_COOLDOWN = 7.0 -- between charges, so a lane is not a treadmill
 local SPAWN_SETTLE = 1.2 -- never charge out of the spawn frame
+-- Somebody it cannot see counts as this much further off, so that anybody it could charge comes
+-- first. It went for whoever was nearest, stood before the wall they were behind, and left
+-- the one in the open alone.
+local UNSEEN = CHARGE_MAX_RANGE
+-- A survivor who drops out of its arms while it charges on goes on passing through it this
+-- long. At once solid again, they lay in its way and stopped it dead.
+local DROPPED_TIME = 0.5
+-- VersusService writes it on a body a player drives.
+local CONTROLLER_ATTRIBUTE = "FL_Controller"
 
 local SCAN_INTERVAL = 0.3 -- target re-selection; never per frame
 local BELLOW_INTERVAL = 5.0 -- the approach vocalisation, on its own clock
@@ -167,7 +197,7 @@ type State = {
 	readyAt: number,
 	nextScan: number,
 	nextBellow: number,
-	nextPummel: number,
+	nextPummel: number, -- on phaseTime, so that the blows keep their beat
 	target: Player?,
 	victim: Player?,
 	carrying: boolean,
@@ -202,6 +232,7 @@ local function ensure(model: Model): State
 		     put down on the far side of it. ]]
 		local probe = RaycastUtil.excluding(ignore)
 		probe.CollisionGroup = "Infected"
+		probe.RespectCanCollide = true -- what a body walks through is no wall
 		state = {
 			phase = PHASE.Stalk,
 			phaseTime = 0,
@@ -225,6 +256,16 @@ local function ensure(model: Model): State
 		states[model] = state
 	end
 	return state
+end
+
+-- Whether any Charger has this survivor in its arms right now.
+local function isCarried(character: Model): boolean
+	for _, state in states do
+		if state.carrying and state.carried == character then
+			return true
+		end
+	end
+	return false
 end
 
 -- FilterDescendantsInstances copies the array it is given, so the params have to
@@ -281,17 +322,27 @@ end
 local function beginCarry(state: State, character: Model, victimRoot: BasePart)
 	state.carrying = true
 	state.carried = character
+	-- Out of the seat first. Carried off with it, a gunner took the turret's along, and still
+	-- sat in it, their gun put away, once they were free.
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	local seat = humanoid and humanoid.SeatPart
+	if humanoid and seat then
+		humanoid.Sit = false
+		local weld = seat:FindFirstChild("SeatWeld")
+		if weld then
+			weld:Destroy()
+		end
+	end
 	takeOwnership(state, victimRoot)
 
 	pcall(RigUtil.setCollisionGroup, character, "Debris")
 
-	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	if humanoid then
 		humanoid.PlatformStand = true
 	end
 end
 
-local function endCarry(state: State)
+local function endCarry(state: State, dropped: boolean?)
 	local character = state.carried
 	state.carried = nil
 	state.carrying = false
@@ -301,7 +352,20 @@ local function endCarry(state: State)
 		return
 	end
 
-	pcall(RigUtil.setCollisionGroup, character, "Survivor")
+	local function solid()
+		pcall(RigUtil.setCollisionGroup, character, "Survivor")
+	end
+	if dropped then
+		task.delay(DROPPED_TIME, function()
+			local root = RigUtil.getRoot(character)
+			-- Unless another one has them in its arms by now, and does this itself.
+			if root and root.CollisionGroup == "Debris" and not isCarried(character) then
+				solid()
+			end
+		end)
+	else
+		solid()
+	end
 
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	if humanoid then
@@ -311,7 +375,7 @@ end
 
 --[[ Throws a survivor clear of the lane. Same shape as the Tank's swing: take
      ownership, set the velocity, hand ownership back a beat later. ]]
-local function knockAside(state: State, root: BasePart, velocity: Vector3)
+local function knockAside(state: State, player: Player, root: BasePart, velocity: Vector3)
 	if state.owned == root then
 		return -- the carried victim is not also thrown
 	end
@@ -320,6 +384,10 @@ local function knockAside(state: State, root: BasePart, velocity: Vector3)
 	end)
 	root.AssemblyLinearVelocity = velocity
 	task.delay(OWNERSHIP_RESTORE_TIME, function()
+		local survivors: any = Registry.find("SurvivorService")
+		if survivors and survivors:getPinnedBy(player) then
+			return -- somebody has hold of them by now, and hands them back
+		end
 		returnOwnership(root)
 	end)
 end
@@ -334,7 +402,7 @@ local function backToStalk(model: Model, brain: any, state: State, delay: number
 	state.stallTime = 0
 	state.carrying = false
 	state.victim = nil
-	state.readyAt = os.clock() + delay
+	state.readyAt = math.max(state.readyAt, os.clock() + delay)
 
 	if not keepSpeed then
 		local humanoid = model:FindFirstChildOfClass("Humanoid")
@@ -349,8 +417,8 @@ end
      done to them: the pin, the ignore-list entry, and above all the network
      ownership, which would leave a survivor permanently server-simulated if it
      ever leaked. ]]
-local function releaseVictim(model: Model, state: State)
-	endCarry(state)
+local function releaseVictim(model: Model, state: State, dropped: boolean?)
+	endCarry(state, dropped)
 
 	local victim = state.victim
 	if victim then
@@ -368,10 +436,11 @@ local function releaseVictim(model: Model, state: State)
 	end
 end
 
---[[ Stopped, empty-handed and doing nothing for `delay`. Both endings use it:
-     the overshoot after a miss, and the beat after a pummel ends. Standing still
-     with 450 health in the open IS the vulnerability — there is no damage
-     multiplier anywhere in the game and there should not be one here. ]]
+--[[ Stopped, empty-handed and doing nothing for `delay`. Every ending uses it: the
+     overshoot after a miss, the beat after a pummel, and a shove that ended either.
+     Standing still with 450 health in the open IS the vulnerability — there is no damage
+     multiplier anywhere in the game and there should not be one here. What it looks like
+     is the caller's to say (Support.act): the three have nothing in common. ]]
 local function beginRecover(model: Model, brain: any, state: State, delay: number)
 	releaseVictim(model, state)
 
@@ -387,7 +456,9 @@ local function beginRecover(model: Model, brain: any, state: State, delay: numbe
 	state.phaseTime = 0
 	state.stallTime = 0
 	state.recoverFor = delay
-	state.readyAt = os.clock() + delay + CHARGE_COOLDOWN
+	-- A player says when to charge, and gets no wait of seven seconds that nothing shows.
+	local rest = if model:GetAttribute(CONTROLLER_ATTRIBUTE) then 0 else CHARGE_COOLDOWN
+	state.readyAt = os.clock() + delay + rest
 end
 
 -- ─── target selection ────────────────────────────────────────────────────────
@@ -432,6 +503,15 @@ local function laneCount(candidates: { Player }, origin: Vector3, target: Vector
 	return count
 end
 
+--[[ Whether nothing stands between it and somebody, asked as the body that would charge:
+     a shot-out window still stops that. The ignore list is borrowed and given back. ]]
+local function sees(state: State, root: BasePart, character: Model?, targetRoot: BasePart): boolean
+	state.ignore[2] = character :: any
+	local clear = RaycastUtil.hasLineOfSight(root.Position, targetRoot.Position, state.ignore, "Infected")
+	state.ignore[2] = nil
+	return clear
+end
+
 --[[
 	Who to charge, which is a question about the LANE and not about the person.
 
@@ -447,7 +527,7 @@ end
 	happens — but each extra body the lane clips discounts it, and somebody
 	another special has already committed to costs extra. See Support.claimBias.
 ]]
-local function pickTarget(model: Model, root: BasePart): (Player?, Player?)
+local function pickTarget(model: Model, state: State, root: BasePart): (Player?, Player?)
 	local survivors: any = Registry.find("SurvivorService")
 	if not survivors then
 		return nil, nil
@@ -487,6 +567,9 @@ local function pickTarget(model: Model, root: BasePart): (Player?, Player?)
 			* Support.claimBias(model, player)
 			-- And a survivor who cannot see the lane. See Support.blindBias.
 			* Support.blindBias(survivors, player)
+		if not sees(state, root, player.Character, victimRoot) then
+			score += UNSEEN
+		end
 		if score < bestScore then
 			bestScore = score
 			best = player
@@ -508,6 +591,7 @@ local function beginWindUp(
 )
 	Support.pauseBrain(brain)
 	Support.telegraph(brain, WINDUP_TIME)
+	Support.act(brain, "windup", WINDUP_TIME)
 
 	local humanoid = model:FindFirstChildOfClass("Humanoid")
 	if humanoid then
@@ -525,7 +609,7 @@ local function beginWindUp(
 	state.phaseTime = 0
 end
 
-local function launch(model: Model, _brain: any, state: State, root: BasePart)
+local function launch(model: Model, brain: any, state: State, root: BasePart)
 	-- The heading is taken HERE and never again. Everything about the dodge
 	-- depends on this line being the last decision the Charger makes.
 	local facing = root.CFrame.LookVector
@@ -538,7 +622,7 @@ local function launch(model: Model, _brain: any, state: State, root: BasePart)
 
 	local humanoid = model:FindFirstChildOfClass("Humanoid")
 	if humanoid then
-		humanoid.WalkSpeed = DEFINITION.runSpeed
+		humanoid.WalkSpeed = CHARGE_SPEED
 		-- faceTowards turned AutoRotate off for the wind-up; the charge wants the
 		-- body pointed down its own lane, which is where it is walking anyway.
 		humanoid.AutoRotate = true
@@ -546,12 +630,13 @@ local function launch(model: Model, _brain: any, state: State, root: BasePart)
 
 	state.phase = PHASE.Charge
 	state.phaseTime = 0
+	Support.act(brain, "charge")
 end
 
 --[[ Collects the first upright survivor in the lane and throws the rest clear.
      "First" is per charge, not per frame: state.hit remembers who has already
      been dealt with so nobody is body-checked twice by one pass. ]]
-local function sweepLane(model: Model, state: State, root: BasePart)
+local function sweepLane(model: Model, brain: any, state: State, root: BasePart)
 	local survivors: any = Registry.find("SurvivorService")
 	if not survivors then
 		return
@@ -569,8 +654,23 @@ local function sweepLane(model: Model, state: State, root: BasePart)
 		end
 
 		local delta = victimRoot.Position - origin
-		if Vector3.new(delta.X, 0, delta.Z).Magnitude > LANE_RADIUS then
+		local flat = Vector3.new(delta.X, 0, delta.Z)
+		local along = flat:Dot(state.heading)
+		if
+			flat.Magnitude > LANE_RADIUS
+			or along < -LANE_BEHIND
+			or (flat - state.heading * along).Magnitude > LANE_SIDE
+			or math.abs(delta.Y) > LANE_HEIGHT
+		then
 			continue
+		end
+		-- Through a wall or a floor there is no reaching them.
+		local between = Workspace:Raycast(origin, delta, state.probe)
+		if between and RigUtil.getCharacterFromPart(between.Instance) == nil then
+			continue
+		end
+		if survivors:getPinnedBy(player) then
+			continue -- another one has them, and holds on to them
 		end
 
 		state.hit[player] = true
@@ -585,6 +685,7 @@ local function sweepLane(model: Model, state: State, root: BasePart)
 				state.ignore[2] = character
 				refreshProbe(state)
 				beginCarry(state, character, victimRoot)
+				Support.act(brain, "carry")
 				Remotes.Event.CameraImpulse:FireClient(player, IMPACT_CAMERA_IMPULSE)
 				continue
 			end
@@ -600,8 +701,9 @@ local function sweepLane(model: Model, state: State, root: BasePart)
 		local flatDelta = Vector3.new(delta.X, 0, delta.Z)
 		local lateral = flatDelta - state.heading * flatDelta:Dot(state.heading)
 		local push = if lateral.Magnitude > 0.5 then lateral.Unit else state.heading:Cross(Vector3.yAxis).Unit
-		knockAside(state, victimRoot, push * KNOCK_SPEED + Vector3.new(0, KNOCK_LIFT, 0))
+		knockAside(state, player, victimRoot, push * KNOCK_SPEED + Vector3.new(0, KNOCK_LIFT, 0))
 		Remotes.Event.CameraImpulse:FireClient(player, IMPACT_CAMERA_IMPULSE)
+		Support.also(brain, "knock")
 	end
 end
 
@@ -623,6 +725,15 @@ local function hitWall(model: Model, state: State, root: BasePart, travel: numbe
 	end
 	local character = RigUtil.getCharacterFromPart(result.Instance)
 	if character ~= nil then
+		return false
+	end
+	-- Stairs and slopes are nearer the lower one looks. A wall is not. See SLOPE_RISE.
+	local lower = Workspace:Raycast(
+		root.Position - Vector3.new(0, SLOPE_RISE, 0),
+		state.heading * result.Distance,
+		state.probe
+	)
+	if lower and lower.Distance < result.Distance - SLOPE_RISE * 0.6 then
 		return false
 	end
 
@@ -661,8 +772,28 @@ local function slam(model: Model, brain: any, state: State, root: BasePart, into
 
 	-- Put them on the ground at the Charger's feet before ownership goes back, so
 	-- the position their own client wakes up with is the one the server chose.
-	local landing = root.CFrame * CFrame.new(0, -1.0, -3.0)
-	victimRoot.CFrame = CFrame.new(landing.Position)
+	-- On this side of whatever stopped it, a railing and a window sill too: the probe that
+	-- looks for walls passes over those.
+	local reach = VICTIM_REACH
+	for _, up in { -2.5, -1, 1 } do
+		local wall = Workspace:Raycast(
+			root.Position + Vector3.new(0, up, 0),
+			state.heading * (VICTIM_REACH + VICTIM_LONG),
+			state.probe
+		)
+		if wall then
+			reach = math.min(reach, wall.Distance - VICTIM_LONG)
+		end
+	end
+	if reach < VICTIM_ROOM then
+		-- No room for both. The arms land where they always do, and they lie under them.
+		root.CFrame -= state.heading * (VICTIM_ROOM - reach)
+		reach = VICTIM_ROOM
+	end
+	local landing = root.CFrame * CFrame.new(0, -1.0, -reach)
+	-- On their back before it, looking up at it: the body lies the way its root faces, and so
+	-- does the view of whoever is in it (CameraController).
+	victimRoot.CFrame = CFrame.lookAt(landing.Position, landing.Position - state.heading)
 	victimRoot.AssemblyLinearVelocity = Vector3.zero
 	-- The carry is over the moment they touch the floor: they stand back up into
 	-- their own collisions and their own physics, and the pin is what holds them
@@ -678,13 +809,15 @@ local function slam(model: Model, brain: any, state: State, root: BasePart, into
 			* (if intoWall then SLAM_MULTIPLIER else SLAM_OPEN_MULTIPLIER)
 	)
 	Remotes.Event.CameraImpulse:FireClient(victim, SLAM_CAMERA_IMPULSE)
-	Support.playSound("ChargerCharge", root)
+	Support.playSound("ChargerSlam", root)
+	-- The arm drives them into the wall, or in the open it only throws them down.
+	Support.act(brain, if intoWall then "slam" else "putdown")
 
 	state.carrying = false
 	state.phase = PHASE.Pummel
 	state.phaseTime = 0
 	local now = os.clock()
-	state.nextPummel = now + ATTACK.cooldown
+	state.nextPummel = ATTACK.cooldown
 	-- The slam counts as the first one; reusing the approach clock keeps one
 	-- Charger to one voice, since it can never be stalking and pummelling at once.
 	state.nextBellow = now + PUMMEL_BELLOW_INTERVAL
@@ -695,7 +828,7 @@ end
 local function stepStalk(model: Model, brain: any, state: State, root: BasePart, dt: number, now: number)
 	if now >= state.nextScan then
 		state.nextScan = now + SCAN_INTERVAL
-		local chargeable, nearest = pickTarget(model, root)
+		local chargeable, nearest = pickTarget(model, state, root)
 		state.target = chargeable
 		local chase = chargeable or nearest
 		Support.setBrainTarget(brain, if chase then chase.Character else nil)
@@ -728,12 +861,8 @@ local function stepStalk(model: Model, brain: any, state: State, root: BasePart,
 	end
 
 	-- A charge into a wall is a wasted charge, so it needs a real sightline to
-	-- the target before it commits to one — asked as the charging body, which
-	-- a shot-out window still stops (see ensure).
-	state.ignore[2] = character
-	local visible = RaycastUtil.hasLineOfSight(root.Position, targetRoot.Position, state.ignore, "Infected")
-	state.ignore[2] = nil
-	if not visible then
+	-- the target before it commits to one.
+	if not sees(state, root, character, targetRoot) then
 		return
 	end
 
@@ -759,8 +888,9 @@ end
 
 local function stepCharge(model: Model, brain: any, state: State, root: BasePart, dt: number)
 	local humanoid = model:FindFirstChildOfClass("Humanoid")
-	if humanoid and humanoid.WalkSpeed ~= DEFINITION.runSpeed then
-		humanoid.WalkSpeed = DEFINITION.runSpeed
+	local speed = CHARGE_SPEED * (if brain then brain.chillScale or 1 else 1)
+	if humanoid and humanoid.WalkSpeed ~= speed then
+		humanoid.WalkSpeed = speed
 	end
 
 	-- brain:moveTo is the sanctioned way to drive a paused body: it throttles the
@@ -773,7 +903,7 @@ local function stepCharge(model: Model, brain: any, state: State, root: BasePart
 		humanoid:Move(state.heading, false)
 	end
 
-	sweepLane(model, state, root)
+	sweepLane(model, brain, state, root)
 
 	if state.carrying then
 		local victim = state.victim
@@ -787,7 +917,8 @@ local function stepCharge(model: Model, brain: any, state: State, root: BasePart
 		then
 			-- Shoved out of its arms mid-charge. The charge itself continues:
 			-- the Charger has committed, and that is the whole point of it.
-			releaseVictim(model, state)
+			releaseVictim(model, state, true)
+			Support.act(brain, "charge")
 		else
 			victimRoot.CFrame = root.CFrame * CARRY_OFFSET
 			victimRoot.AssemblyLinearVelocity = Vector3.zero
@@ -796,7 +927,7 @@ local function stepCharge(model: Model, brain: any, state: State, root: BasePart
 
 	local velocity = root.AssemblyLinearVelocity
 	local planar = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
-	if planar < STALL_SPEED and state.phaseTime >= CHARGE_SPINUP then
+	if planar < speed * STALL_SHARE and state.phaseTime >= CHARGE_SPINUP then
 		state.stallTime += dt
 	else
 		state.stallTime = 0
@@ -822,6 +953,7 @@ local function stepCharge(model: Model, brain: any, state: State, root: BasePart
 	-- Nothing collected. It overshoots to a stop and stands there, which is the
 	-- entire reward for having dodged it.
 	beginRecover(model, brain, state, MISS_RECOVERY)
+	Support.act(brain, "recover", MISS_RECOVERY)
 end
 
 local function stepPummel(model: Model, brain: any, state: State, root: BasePart, now: number)
@@ -829,6 +961,7 @@ local function stepPummel(model: Model, brain: any, state: State, root: BasePart
 	local survivors: any = Registry.find("SurvivorService")
 	if not victim or not survivors then
 		beginRecover(model, brain, state, SLAM_RECOVERY)
+		Support.act(brain, "rise", SLAM_RECOVERY)
 		return
 	end
 
@@ -837,6 +970,7 @@ local function stepPummel(model: Model, brain: any, state: State, root: BasePart
 		-- Shoved off, shot off, or the survivor went down. All three are answers,
 		-- and all three end here.
 		beginRecover(model, brain, state, SLAM_RECOVERY)
+		Support.act(brain, "rise", SLAM_RECOVERY)
 		return
 	end
 
@@ -850,8 +984,13 @@ local function stepPummel(model: Model, brain: any, state: State, root: BasePart
 		Support.playSound("ChargerPummel", root)
 	end
 
-	if now >= state.nextPummel then
-		state.nextPummel = now + ATTACK.cooldown
+	--[[ Counted from the slam and not from the last blow: a little late each time, they fell
+	     behind the body on the floor, which is thrown up and down on this beat
+	     (SurvivorPoseConfig.Charger), and behind the arms, which come down on it. ]]
+	if state.phaseTime >= state.nextPummel then
+		state.nextPummel += ATTACK.cooldown
+		Support.act(brain, "pummel")
+		Support.playSound("ChargerHit", root)
 		Support.damage(
 			model,
 			character,
@@ -912,11 +1051,17 @@ function Charger.onUpdate(model: Model, brain: any, dt: number)
 
 	-- A shove during a wind-up cancels the charge outright, which is the cheapest
 	-- answer in the game to the most expensive attack in it. stumbleResistance
-	-- 0.7 is what stops that being a hard counter: the stagger is brief.
-	if state.phase ~= PHASE.Stalk and Support.isStaggered(brain) then
-		releaseVictim(model, state)
-		backToStalk(model, brain, state, MISS_RECOVERY, true)
+	-- 0.7 makes the stagger itself so brief that a teammate freed by a shove was clawed
+	-- again half a second later: it takes this long to come back from having an attack
+	-- shoved out of it, and the next charge waits as after any other.
+	if state.phase ~= PHASE.Stalk and state.phase ~= PHASE.Recover and Support.isStaggered(brain) then
+		beginRecover(model, brain, state, SHOVED_RECOVERY)
+		Support.topple(brain, SHOVED_RECOVERY)
 		return
+	end
+
+	if state.phase == PHASE.Recover and brain.acting == "shove" then
+		Support.topple(brain, math.max(state.recoverFor - state.phaseTime, 0.4))
 	end
 
 	if state.phase == PHASE.Charge then

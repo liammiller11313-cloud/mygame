@@ -67,6 +67,10 @@ local Action = table.freeze({
 	Crouch = "Crouch",
 	Interact = "Interact",
 	UseItem = "UseItem",
+	--[[ The touch pad's one tap for a medkit or pills with a gun in the hands, and a second
+	     one to stop. Only ever raised: the two other ways of playing have H, and the
+	     D-pad. Which item it takes, and when the button is there, is Input/ItemUse. ]]
+	Heal = "Heal",
 	Throw = "Throw",
 	--[[ Round the weapons a survivor carries, in the hotbar's order, one way and the
 	     other: a controller's bumpers. See weaponBeside. ]]
@@ -255,6 +259,8 @@ local BINDINGS: { Binding } = {
 	     what press-again-to-use is for. ]]
 	{ action = Action.UseItem, keys = { Enum.KeyCode.H } },
 	{ action = Action.Throw, keys = { Enum.KeyCode.G } },
+	-- No key, as the next: a thumb's alone.
+	{ action = Action.Heal, keys = {}, touch = "HEAL" },
 	-- No key: it is raised (see `raise`) and never pressed.
 	{ action = Action.CycleWeapon, keys = {} },
 	{ action = Action.LastWeapon, keys = { Enum.KeyCode.Y } },
@@ -846,6 +852,17 @@ local function turnOver()
 	end
 end
 
+--[[ Uses the item in a slot. By way of ItemUse, which remembers what was asked for: the
+     hands play a bottle or an injector when the slot comes back empty. ]]
+local function useSlot(slot: string)
+	local uses = Registry.find("ItemUse")
+	if uses then
+		uses:ask(slot)
+	else
+		Remotes.Event.UseItem:FireServer(slot)
+	end
+end
+
 local function forward(action: string)
 	local binding = bindingFor[action]
 
@@ -912,7 +929,7 @@ local function forward(action: string)
 				local origin, direction = cameraRay()
 				Remotes.Event.ThrowItem:FireServer({ origin = origin, direction = direction, power = 1 })
 			else
-				Remotes.Event.UseItem:FireServer(binding.slot)
+				useSlot(binding.slot)
 			end
 			--[[ The request for the slot, if this came before its answer, still stands:
 			     forgotten here, the tile of the gun lit up again until the item came.
@@ -992,7 +1009,22 @@ local function forward(action: string)
 		return
 	end
 
+	if action == Action.Heal then
+		local uses = Registry.find("ItemUse")
+		if uses then
+			uses:press()
+		end
+		return
+	end
+
 	if action == Action.UseItem then
+		--[[ Under a thumb a second press stops a medkit, because the button says STOP by
+		     then (TouchController). A key and a mouse go on doing nothing: neither says
+		     so anywhere, and both are pressed twice by habit. ]]
+		local uses = if scheme == Scheme.Touch then Registry.find("ItemUse") else nil
+		if uses and uses:stop() then
+			return
+		end
 		--[[
 			THE HEAL KEY MEANS HEAL.
 
@@ -1023,7 +1055,7 @@ local function forward(action: string)
 				slot = Enums.Slot.Pills
 			end
 		end
-		Remotes.Event.UseItem:FireServer(slot)
+		useSlot(slot)
 	elseif action == Action.Throw then
 		local origin, direction = cameraRay()
 		Remotes.Event.ThrowItem:FireServer({ origin = origin, direction = direction, power = 1 })

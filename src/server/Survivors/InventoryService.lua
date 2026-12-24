@@ -248,6 +248,19 @@ end
 
 -- ─── records ─────────────────────────────────────────────────────────────────
 
+--[[ What everybody else sees of a medkit: its owner's arms, for `seconds`, or put
+     back down without. Not while the same player's other hand is on a friend
+     (SurvivorService writes that one, and clears it). ]]
+local function setHealing(player: Player, seconds: number?)
+	if seconds then
+		player:SetAttribute(Attributes.Player.HealSeconds, seconds)
+		player:SetAttribute(Attributes.Player.Healing, "Self")
+	elseif player:GetAttribute(Attributes.Player.Healing) == "Self" then
+		player:SetAttribute(Attributes.Player.Healing, "")
+		player:SetAttribute(Attributes.Player.HealSeconds, 0)
+	end
+end
+
 function InventoryService:_ensureRecord(player: Player)
 	local record = records[player]
 	if record then
@@ -328,6 +341,7 @@ function InventoryService:_resetForSpawn(record)
 	record.lastWeapon = nil
 	record.reload = nil
 	record.use = nil
+	setHealing(record.player)
 	record.stashedSecondary = nil
 	record.restoreSlot = nil
 	table.clear(record.requestDue)
@@ -754,7 +768,7 @@ function InventoryService:useItem(player: Player, slot: string): boolean
 		if entry.itemId ~= Enums.HealthItem.Medkit then
 			return false
 		end
-		if record.use then
+		if record.use or player:GetAttribute(Attributes.Player.Healing) == "Friend" then
 			return false
 		end
 		--[[ Refused before the five-second channel, not after it: at full
@@ -767,6 +781,7 @@ function InventoryService:useItem(player: Player, slot: string): boolean
 		local duration = S.MedkitUseTime / multiplier
 		self:_endReload(record)
 		record.use = { slot = slot, itemId = entry.itemId, elapsed = 0, duration = duration }
+		setHealing(player, duration)
 		Remotes.Event.InteractPromptChanged:FireClient(player, {
 			visible = true,
 			verb = "Healing",
@@ -854,6 +869,7 @@ function InventoryService:cancelUse(player: Player)
 		return
 	end
 	record.use = nil
+	setHealing(player)
 	-- Named, because this player may be holding USE on somebody meanwhile (PromptController).
 	Remotes.Event.InteractPromptChanged:FireClient(player, { visible = false, verb = "Healing" })
 end
@@ -1309,6 +1325,7 @@ function InventoryService:_stepUse(record, dt: number, survivors)
 	end
 
 	record.use = nil
+	setHealing(player)
 	Remotes.Event.InteractPromptChanged:FireClient(player, { visible = false, verb = "Healing" })
 	if survivors and survivors:applyMedkitHeal(player) then
 		self:_clearSlot(record, use.slot)
@@ -1396,8 +1413,16 @@ function InventoryService:start()
 		self:setActiveSlot(player, slot)
 	end)
 
-	serviceTrove:connect(Remotes.Event.UseItem.OnServerEvent, function(player, slot)
+	serviceTrove:connect(Remotes.Event.UseItem.OnServerEvent, function(player, slot, stop)
 		local record = records[player]
+		--[[ STOP on the touch pad: put the medkit away again. Said outright and never
+		     guessed from a second press, because a mouse is clicked twice by habit and
+		     that must not cost anybody four seconds of healing. It can only ever give
+		     up time: the kit is spent at the end of the heal and not before. ]]
+		if record and stop == true then
+			self:cancelUse(player)
+			return
+		end
 		if not record or typeof(slot) ~= "string" or self:_throttled(record, "use") then
 			return
 		end

@@ -424,10 +424,7 @@ EconomyConfig.Catalogue = table.freeze({
 	{ id = Enums.Weapon.AKM, category = "PRIMARY", price = 5800 },
 	{ id = Enums.Weapon.HK416A5, category = "PRIMARY", price = 7000 },
 	{ id = Enums.Weapon.Mk18CQBR, category = "PRIMARY", price = 7500 },
-	--[[ Was 3,800, which put a rifle with the third-highest sustained damage at
-	     range under both carbines it beats outright. A burst rifle is supposed to
-	     cost you something for the burst — the answer is that it costs money,
-	     because it plainly does not cost damage. ]]
+	-- A rifle one clicks. It fires as fast as a finger, so it hits harder a round and costs what the other first rifles do.
 	{ id = Enums.Weapon.M16A4, category = "PRIMARY", price = 5200 },
 	{ id = Enums.Weapon.HK416D, category = "PRIMARY", price = 5000 },
 	{ id = Enums.Weapon.AK12, category = "PRIMARY", price = 8000 },

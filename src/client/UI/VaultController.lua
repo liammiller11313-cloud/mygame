@@ -48,12 +48,15 @@ local Enums = require(Shared.Enums)
 local EconomyConfig = require(Shared.Config.EconomyConfig)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
 local AudioConfig = require(Shared.Config.AudioConfig)
+local PuzzleConfig = require(Shared.Config.PuzzleConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
 local BoardPieces = require(script.Parent.BoardPieces)
+local ClueGuide = require(script.Parent.ClueGuide)
+local ClueLine = require(script.Parent.ClueLine)
 local FreeCursor = require(script.Parent.FreeCursor)
 local GamepadFocus = require(script.Parent.GamepadFocus)
 local ScaleLayer = require(script.Parent.ScaleLayer)
@@ -233,6 +236,8 @@ local TRACKER_HEAD = 6 + TEXT.Body + 4
 local TRACKER_FOOT = 5
 local TRACKER_FLASH = 1.6
 local TRACKER_IDLE = 0.45
+-- And while it says what comes next, which is to be read at a glance.
+local TRACKER_GUIDE = 0.12
 local TRACKER_LIVE = 0.0
 
 --[[ Where this card starts: under the orders card.
@@ -395,6 +400,9 @@ local state = {
 	flashUntil = 0,
 	-- A refusal is on the card, in place of the instruction. See sayRefusal.
 	refusing = false,
+	-- What comes next, in a Classic round (ClueGuide), and whether all of it is behind them.
+	guide = nil :: any,
+	done = false,
 	--[[ Where the counter's card was last laid out from and down to, so the loop
 	     that follows the column writes nothing while neither moves, and how tall
 	     that made it. ]]
@@ -578,7 +586,8 @@ end
 	Fits the counter's card between the orders card and whatever stands at the
 	foot of the column, the survivors' health bars or the ability cards over them.
 
-	With room it is the card it always was: the count, and two lines under it.
+	With room it is the card it always was: the count, and two lines under it. In a Classic
+	round they are the guide's: what comes next with an arrow to it, and what that is.
 	With less, which is a phone smaller than any this was tested on, or one with a
 	controller clipped to it and two abilities on screen, the lines go first. A
 	refusal then takes the count's line as well while it is up: which clue comes
@@ -597,13 +606,32 @@ local function layoutTracker()
 	local height = if lines == TRACKER_LINES
 		then math.min(TRACKER_HEIGHT, room)
 		else TRACKER_HEAD + lines * line + TRACKER_FOOT
+	local guided = state.guide ~= nil and not state.refusing
+	-- What is under the count for it: both its lines, the sentence, or not even that.
+	local under = room - TRACKER_HEAD - TRACKER_FOOT
+	local both, bare = under >= ClueLine.Row + line, under < ClueLine.Row
+	if guided and not both then
+		height = (if bare then TRACKER_FOOT else TRACKER_HEAD) + ClueLine.Row + TRACKER_FOOT
+	end
 	state.trackerHeight = height
 	trackerCard.Position = UDim2.fromOffset(LAYOUT.ScreenMargin, top)
 	trackerCard.Size = UDim2.fromOffset(TouchLayout.cardWidth(screen), height)
 
 	local whole = state.refusing and lines < TRACKER_LINES
-	trackerCount.Visible = not whole
-	trackerNotes.Visible = not whole
+	trackerCount.Visible = not whole and not (guided and bare)
+	trackerNotes.Visible = trackerCount.Visible
+	trackerLine.Visible = not guided
+	if guided then
+		ClueLine.layout(
+			LAYOUT.PanelPadding,
+			if bare then TRACKER_FOOT else TRACKER_HEAD,
+			TouchLayout.cardWidth(screen) - LAYOUT.PanelPadding * 2,
+			size,
+			both
+		)
+	else
+		ClueLine.hide()
+	end
 	trackerLine.TextSize = size
 	trackerLine.Position = UDim2.fromOffset(LAYOUT.PanelPadding, if whole then TRACKER_FOOT else TRACKER_HEAD)
 	trackerLine.Size = UDim2.new(
@@ -653,6 +681,10 @@ local function refreshTracker()
 	if aside and found <= 0 then
 		wanted = false
 	end
+	-- They have been to the open room, and there is nothing left to say about it.
+	if state.done then
+		wanted = false
+	end
 	trackerGui.Enabled = wanted
 	state.refusing = false
 	if not wanted then
@@ -676,8 +708,12 @@ local function refreshTracker()
 		server already holds; see Attributes.Game.TrackerLabel.
 
 		Clinton's own wording is unchanged. It just arrives from somewhere else.
+
+		With the guide up the line under it already names the thing, FIND CLUE 2, and this
+		says what the things are for.
 	]]
-	trackerCount.Text = string.format("%s  %d/%d", label, found, total)
+	local title = if state.guide then PuzzleConfig.Guide.Title else label
+	trackerCount.Text = string.format("%s  %d/%d", title, found, total)
 	-- And that what has been read can be read again, once anything has.
 	local notes = Registry.find("NotesController")
 	trackerNotes.Text = if notes then notes:getInvitation() else ""
@@ -697,6 +733,30 @@ end
 local function flashTracker()
 	state.flashUntil = os.clock() + TRACKER_FLASH
 	TweenService:Create(trackerCard, TweenInfo.new(0.12), { GroupTransparency = TRACKER_LIVE }):Play()
+end
+
+-- How see-through the card is while nothing has just happened.
+local function idle(): number
+	return if state.guide then TRACKER_GUIDE else TRACKER_IDLE
+end
+
+-- What comes next, on the card for as long as there is something: see ClueGuide.
+local function stepGuide()
+	local step, done = ClueGuide.read(), ClueGuide.isDone()
+	if (step ~= nil) ~= (state.guide ~= nil) or done ~= state.done then
+		state.guide, state.done = step, done
+		if state.flashUntil <= 0 then
+			trackerCard.GroupTransparency = idle()
+		end
+		-- A refusal that is up stays for its moment; the flash's end draws the card again.
+		if not state.refusing then
+			refreshTracker()
+		end
+	end
+	state.guide = step
+	if step and trackerGui.Enabled and not state.refusing then
+		ClueLine.step(step)
+	end
 end
 
 --[[ The only per-frame work in this file, and it does almost nothing on almost
@@ -816,10 +876,11 @@ local function stepTracker()
 	then
 		layoutTracker()
 	end
+	stepGuide()
 
 	if state.flashUntil > 0 and os.clock() >= state.flashUntil then
 		state.flashUntil = 0
-		TweenService:Create(trackerCard, TweenInfo.new(0.5), { GroupTransparency = TRACKER_IDLE }):Play()
+		TweenService:Create(trackerCard, TweenInfo.new(0.5), { GroupTransparency = idle() }):Play()
 		--[[ And back to what the counter normally says. A refusal is written
 		     straight over that line, and without this "COLLECT THE FIRST CLUE
 		     FIRST" would still be sitting there ten minutes later — long after
@@ -962,6 +1023,7 @@ local function buildTracker()
 	     rows — so a long refusal loses its tail instead of its point. ]]
 	trackerLine.TextWrapped = true
 	trackerLine.TextTruncate = Enum.TextTruncate.AtEnd
+	ClueLine.build(trackerCard)
 	layoutTracker()
 end
 

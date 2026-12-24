@@ -44,7 +44,12 @@
 	waits for the first rush to pass, never longer than HOLD, and then has no more
 	than AT_ONCE sounds on their way together. Nothing waits for it.
 
-	Runs once, on the client, at boot. Nothing here changes what is heard.
+	── AND A NEW RECORDING THAT DOES NOT COME GIVES THE OLD ONE BACK ───────────
+	A cue that was given a recording of its own keeps the one it borrowed before. If the
+	new one is refused, Util/SoundStandIn puts the old one back, and the warning says so:
+	the cue plays, but it wants another id.
+
+	Runs once, on the client, at boot. Apart from that, nothing here changes what is heard.
 ]]
 
 local ContentProvider = game:GetService("ContentProvider")
@@ -53,6 +58,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AudioConfig = require(Shared.Config.AudioConfig)
 local Registry = require(Shared.Util.Registry)
+local SoundStandIn = require(Shared.Util.SoundStandIn)
 
 local SoundCheck = {}
 
@@ -259,14 +265,18 @@ function SoundCheck.run()
 				table.insert(pending, cue)
 			elseif why then
 				failed += 1
+				local back = #SoundStandIn.refuse(cue.id)
 				warn(
 					string.format(
 						"[SoundCheck] %s could not be fetched (%s). Audio is licensed per PLACE: an "
 							.. "id that is moderated, private, or uploaded under an account that does "
 							.. "not own this experience is silent for every player and still plays in "
-							.. "Studio for whoever uploaded it. (%s)",
+							.. "Studio for whoever uploaded it.%s (%s)",
 						table.concat(cue.labels, ", "),
 						why,
+						if back > 0
+							then string.format(" %d cue(s) play their old sound instead.", back)
+							else "",
 						cue.id
 					)
 				)

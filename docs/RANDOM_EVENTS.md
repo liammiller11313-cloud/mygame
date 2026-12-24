@@ -400,7 +400,9 @@ round can be checked without playing one out. **Poses** stands stand-in
 survivors in every code-built pose, and puts a real survivor down, on a ledge or
 under a special, so the poses can be reviewed from a client. **Models** stands up
 the things this game builds in code, from the pickups to the Tank's rock, so what
-each looks like can be judged in the real engine without playing to it.
+each looks like can be judged in the real engine without playing to it. **Special** puts
+the next of the ten special infected 24 studs in front of you, the bosses too, so the way
+each one moves can be watched (`Special:Hunter` for that one).
 `Round/TestSwitches.lua` owns all of it (the lineups themselves are
 `Round/PoseLineup.lua` and `Round/ModelLineup.lua`).
 
@@ -414,6 +416,8 @@ each looks like can be judged in the real engine without playing to it.
 ```lua
 workspace:SetAttribute("FL_DebugTest", "Book")
 workspace:SetAttribute("FL_DebugTest", "Book:SAVAGE")
+workspace:SetAttribute("FL_DebugTest", "Special")
+workspace:SetAttribute("FL_DebugTest", "Special:Hunter")
 workspace:SetAttribute("FL_DebugTest", "Tank")
 workspace:SetAttribute("FL_DebugTest", "LastLight")
 workspace:SetAttribute("FL_DebugTest", "Restock")
@@ -453,7 +457,8 @@ the way a rifle is held.
 `Models` puts up everything below, in rows in front of the first player with a
 body, the small things nearest. See *Models*.
 
-`Book`, `Tank` and `LastLight` need a round in progress (wave 1 or later).
+`Book`, `Special`, `Tank` and `LastLight` need a round in progress (wave 1 or later).
+`Special` comes through `Calm`, so set `God:on` and `Calm:on` first and look in peace.
 `Restock` and `EndRound` need a round running too, but its prep counts. `God`
 and `Calm` can be set at any time, the lobby and prep included, and stay set
 until you change them or the

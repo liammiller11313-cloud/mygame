@@ -131,7 +131,7 @@ local LESSONS: { Lesson } = {
 		why = "IT TAKES A FEW SECONDS",
 		action = "UseItem",
 		on = {
-			Touch = { why = "TAP YOUR MEDKIT TWICE", picture = "Heal" },
+			Touch = { why = "TAP HEAL", action = "Heal" },
 			Gamepad = { why = "PRESS IT TWICE", action = "Slot4" },
 		},
 	},
@@ -142,7 +142,7 @@ local LESSONS: { Lesson } = {
 		why = "MORE HEALTH FOR A WHILE",
 		action = "UseItem",
 		on = {
-			Touch = { why = "TAP ITS PICTURE TWICE", picture = "Pills" },
+			Touch = { why = "TAP HEAL", action = "Heal" },
 			Gamepad = { why = "PRESS IT TWICE", action = "Slot5" },
 		},
 	},
@@ -183,7 +183,7 @@ local LESSONS: { Lesson } = {
 		why = "YOUR %s, AT A CROWD LIKE THIS",
 		action = "Throw",
 		on = {
-			Touch = { why = "TAP YOUR %s, THEN FIRE", picture = "Throw" },
+			Touch = { why = "TAP YOUR %s, THEN THROW", picture = "Throw" },
 			Gamepad = { why = "PRESS IT, THEN FIRE", action = "Slot3" },
 		},
 	},
@@ -196,7 +196,7 @@ local LESSONS: { Lesson } = {
 		action = "Throw",
 		read = true,
 		on = {
-			Touch = { why = "TAP HIM, THEN FIRE, TO SET HIM DOWN", picture = "Throw" },
+			Touch = { why = "TAP HIM, THEN SET DOWN", picture = "Throw" },
 			Gamepad = { why = "PRESS IT, THEN FIRE, TO SET HIM DOWN", action = "Slot3" },
 		},
 	},
@@ -372,7 +372,14 @@ local BUTTONS: { Button } = {
 	{ name = "AIM", what = "FOR SHOTS FAR AWAY", action = "Aim" },
 	{ name = "RELOAD", what = "BEFORE THE GUN IS EMPTY", action = "Reload" },
 	{ name = "SHOVE", what = "PUSHES THEM OFF YOU", action = "Shove" },
-	{ name = "USE", what = "HELP UP, PICK UP, OPEN", action = "Interact" },
+	{
+		name = "USE",
+		what = "HELP UP, PICK UP, OPEN",
+		action = "Interact",
+		schemes = { "Desktop", "Gamepad" },
+	},
+	-- On the pad that button says what it would do, and USE is an item's (TouchController).
+	{ name = "REVIVE, TAKE", what = "ITS WORD IS WHAT IT DOES", action = "Interact", schemes = { "Touch" } },
 	{ name = "JUMP", what = "AND OUT OF A TURRET", action = "Jump" },
 	{ name = "CROUCH", what = "A SLIDE WHILE YOU RUN", action = "Crouch" },
 	{ name = "RUN", what = "HOLD IT", action = "Sprint", schemes = { "Desktop", "Gamepad" } },
@@ -396,7 +403,7 @@ local BUTTONS: { Button } = {
 		what = "WITH YOUR MEDKIT",
 		action = "UseItem",
 		on = {
-			Touch = { what = "TAP YOUR MEDKIT TWICE", picture = "Heal" },
+			Touch = { what = "IT COMES WHEN YOU ARE HURT", action = "Heal" },
 			Gamepad = { what = "PRESS IT TWICE", action = "Slot4" },
 		},
 	},
@@ -405,7 +412,7 @@ local BUTTONS: { Button } = {
 		what = "AT A CROWD",
 		action = "Throw",
 		on = {
-			Touch = { what = "TAP IT, THEN FIRE", picture = "Throw" },
+			Touch = { what = "TAP IT, THEN THROW", picture = "Throw" },
 			Gamepad = { what = "PRESS IT, THEN FIRE", action = "Slot3" },
 		},
 	},

@@ -63,6 +63,7 @@ local Device = require(Shared.Util.Device)
 local EnchantConfig = require(Shared.Config.EnchantConfig)
 local Enums = require(Shared.Enums)
 local InfectedConfig = require(Shared.Config.InfectedConfig)
+local PuzzleConfig = require(Shared.Config.PuzzleConfig)
 local Registry = require(Shared.Util.Registry)
 local Rivals = require(Shared.Util.Rivals)
 local RequisitionConfig = require(Shared.Config.RequisitionConfig)
@@ -70,6 +71,7 @@ local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
 local CampaignGuide = require(script.Parent.Parent.UI.CampaignGuide)
+local ClueGuide = require(script.Parent.Parent.UI.ClueGuide)
 
 local OUTLINE = UITheme.Outline
 local PA = Attributes.Player
@@ -153,6 +155,12 @@ local GOAL_TAGS = table.freeze({
 	Attributes.TowerNoteTag,
 	Attributes.TowerPanelTag,
 	Attributes.CampaignPowerTag,
+	-- And on the way to a loot room.
+	PuzzleConfig.ClueTag,
+	PuzzleConfig.KeypadTag,
+	PuzzleConfig.GeneratorTag,
+	PuzzleConfig.FuseTag,
+	PuzzleConfig.BeaconTag,
 })
 -- A junction box's name in the world, whatever its tower's number: its plate is what is tagged.
 local BOX_NAME = (string.gsub(CampaignConfig.Models.JunctionName, "%%d", ""))
@@ -546,11 +554,12 @@ local function collectPickups(eye: Vector3)
 	end
 end
 
---[[ The next thing to do in a Campaign round, once they are near enough for it to be one
-     thing among others: CampaignGuide's goal, so what glows is what the card and the sign
-     are about. Of a junction box it is the whole box, not only the plate on its front. ]]
+--[[ The next thing to do in a Campaign round, or on the way to a Classic round's loot room,
+     once they are near enough for it to be one thing among others: the guides' goal, so what
+     glows is what the card and the sign are about. Of a junction box it is the whole box, not
+     only the plate on its front. ]]
 local function collectGoal(eye: Vector3)
-	local step = CampaignGuide.read()
+	local step = CampaignGuide.read() or ClueGuide.read()
 	local goal = if step then step.goal else nil
 	if typeof(goal) ~= "Instance" then
 		return

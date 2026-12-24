@@ -117,6 +117,13 @@ local GHOST_GROUP = "Ghost"
      Shared/Net/Attributes yet; see the report. ]]
 local CONTROLLER_ATTRIBUTE = "FL_Controller" -- number, UserId of the player driving it
 
+--[[ How fast a player goes in this body on foot. A Charger of the game's own stalks at a heavy
+     walk and has its charge to close the distance with; a player has to find a lane first, and
+     keeps the pace a played Charger always had (InfectedConfig.playedSpeed). ]]
+local function footSpeed(definition: any): number
+	return definition.playedSpeed or definition.runSpeed
+end
+
 --[[ A ghost moves at twice a survivor's sprint. Derived rather than invented:
      the point of the ghost is to cross ground the survivors have to walk, and
      tying it to the survivor's own top speed keeps that true if the survivor
@@ -649,7 +656,7 @@ function VersusService:_shapeGhost(slot: any, definition: any)
 		local width = math.max(GHOST_MIN_WIDTH * definition.scale, GHOST_MIN_WIDTH)
 		root.Size = Vector3.new(width, GHOST_ROOT_HEIGHT, width)
 		humanoid.HipHeight = 0
-		humanoid.WalkSpeed = definition.runSpeed
+		humanoid.WalkSpeed = footSpeed(definition)
 		humanoid.JumpPower = definition.jumpPower
 	else
 		root.Size = Vector3.new(GHOST_MIN_WIDTH, GHOST_ROOT_HEIGHT, GHOST_MIN_WIDTH)
@@ -686,7 +693,7 @@ function VersusService:_reassertGhost(slot: any)
 	end
 
 	local definition = if slot.kind then InfectedConfig.get(slot.kind) else nil
-	local speed = if definition then definition.runSpeed else GHOST_SPEED
+	local speed = if definition then footSpeed(definition) else GHOST_SPEED
 	local jump = if definition then definition.jumpPower else GHOST_JUMP_POWER
 	local hip = if definition then 0 else GHOST_HOVER
 	if brainStaggered(slot) then
@@ -737,8 +744,8 @@ function VersusService:_reassertBody(slot: any)
 		return
 	end
 	local definition = if slot.kind then InfectedConfig.get(slot.kind) else nil
-	if definition and humanoid.WalkSpeed ~= definition.runSpeed then
-		humanoid.WalkSpeed = definition.runSpeed
+	if definition and humanoid.WalkSpeed ~= footSpeed(definition) then
+		humanoid.WalkSpeed = footSpeed(definition)
 	end
 end
 
@@ -1299,8 +1306,8 @@ function VersusService:_requestAbility(slot: any)
 	-- would fire the ability before the player had a target.
 	local humanoid = slot.bodyHumanoid
 	local definition = if slot.kind then InfectedConfig.get(slot.kind) else nil
-	if humanoid and definition and humanoid.WalkSpeed ~= definition.runSpeed then
-		humanoid.WalkSpeed = definition.runSpeed
+	if humanoid and definition and humanoid.WalkSpeed ~= footSpeed(definition) then
+		humanoid.WalkSpeed = footSpeed(definition)
 	end
 
 	slot.armedAt = os.clock()
@@ -1367,8 +1374,15 @@ function VersusService:_disarm(slot: any, releasing: boolean?)
 	then
 		pcall(RigUtil.setCollisionGroup, body, pinGroups.RestoreGroup)
 	end
-	if slot.brain and typeof(slot.brain.isPaused) == "function" and not slot.brain:isPaused() then
+	--[[ An ability cut off by its time limit is still paused here, and never says itself that it is
+	     over. One that ended by itself has the brain back already, and how it ended is what it said
+	     last (a miss, a rise): that plays out, and ends by itself. ]]
+	local paused = slot.brain and typeof(slot.brain.isPaused) == "function" and slot.brain:isPaused()
+	if slot.brain and typeof(slot.brain.isPaused) == "function" and not paused then
 		slot.brain:pause()
+	end
+	if paused and typeof(slot.brain.act) == "function" then
+		slot.brain:act(nil)
 	end
 
 	local ghostRoot = slot.ghostRoot
@@ -1397,8 +1411,8 @@ function VersusService:_disarm(slot: any, releasing: boolean?)
 		root.AssemblyLinearVelocity = Vector3.zero
 		root.Anchored = true
 	end
-	if humanoid and definition and humanoid.WalkSpeed ~= definition.runSpeed then
-		humanoid.WalkSpeed = definition.runSpeed
+	if humanoid and definition and humanoid.WalkSpeed ~= footSpeed(definition) then
+		humanoid.WalkSpeed = footSpeed(definition)
 	end
 end
 

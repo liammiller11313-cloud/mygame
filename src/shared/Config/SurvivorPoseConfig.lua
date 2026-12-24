@@ -214,6 +214,22 @@ SurvivorPoseConfig.Slide = table.freeze({
 	ShowTurn = 6,
 })
 
+--[[ A medkit. A body that has stood still for KneelAfter goes down on one knee for it,
+     and one that walks faster than KneelTo is up again, between which it stays as it is.
+     The shares of the use the hands do what in are HealPose's: Reach until the roll is
+     out of the kit, From and To round the arm. ReachArm and ReachWaist are how much lower
+     the arms and the back are while they are at the kit on the floor. ]]
+SurvivorPoseConfig.Heal = table.freeze({
+	KneelAfter = 0.3,
+	KneelTo = 2,
+	KneelFrom = 0.8,
+	Reach = 0.33,
+	From = 0.38,
+	To = 0.8,
+	ReachArm = -34,
+	ReachWaist = -14,
+})
+
 SurvivorPoseConfig.Blend = table.freeze({
 	ToDowned = 0.55,
 	ToDownedVia = "Buckle",
@@ -230,11 +246,14 @@ SurvivorPoseConfig.Blend = table.freeze({
 	ToSmoker = 0.25,
 	SmokerSwap = 0.35,
 	ToCarry = 0.15,
-	CarryToPummel = 0.12,
+	-- With the arm that drives them into the wall, and down it: Config/InfectedPoses/Charger, slam.
+	CarryToPummel = 0.18,
 	ToUpper = 0.25,
 	UprightRelease = 0.35,
 	ToSlide = 0.13,
 	SlideUp = 0.2,
+	ToHeal = 0.4,
+	HealUp = 0.35,
 	ToCorpse = 0.6,
 	CorpseFromUpright = 0.55,
 	Retarget = 0.25,
@@ -585,6 +604,59 @@ SurvivorPoseConfig.Poses = table.freeze({
 		ankleL = { -30, 0, 0 },
 		r6_pelvis = { 0, 1.73, 0.2 },
 	}),
+	--[[ A medkit on oneself: down on one knee where a body stands still, and the same
+	     arms bent over in a walk, whose legs are the avatar's own. The left forearm is
+	     held across the chest and the right hand goes round it (SurvivorPoseSelect's
+	     buildHeal). And one on a friend, both hands out to them. ]]
+	HealKneel = table.freeze({
+		anchor = "root",
+		mask = "full",
+		face = "root",
+		pelvis = { 0, 1.26, 0.2 },
+		trunk = { -10, 0, 0 },
+		waist = { -14, 0, 0 },
+		neck = { -16, 8, 0 },
+		shoulderR = { 45, 92, 16 },
+		elbowR = 80,
+		shoulderL = { 26, -82, 3 },
+		elbowL = 88,
+		hipR = { 88, 0, 4 },
+		kneeR = 92,
+		hipL = { -2, 0, -4 },
+		kneeL = 95,
+		ankleL = { -30, 0, 0 },
+		r6_pelvis = { 0, 1.73, 0.2 },
+		r6_shoulderR = { 64, 0, -58 },
+		r6_elbowR = 24,
+		r6_shoulderL = { 50, 0, 42 },
+		r6_elbowL = 0,
+	}),
+	HealStand = table.freeze({
+		anchor = "root",
+		mask = "upper",
+		face = "root",
+		waist = { -16, 0, 0 },
+		neck = { -16, 8, 0 },
+		shoulderR = { 45, 92, 16 },
+		elbowR = 80,
+		shoulderL = { 26, -82, 3 },
+		elbowL = 88,
+		r6_shoulderR = { 64, 0, -58 },
+		r6_elbowR = 24,
+		r6_shoulderL = { 50, 0, 42 },
+		r6_elbowL = 0,
+	}),
+	HealFriend = table.freeze({
+		anchor = "root",
+		mask = "upper",
+		face = "root",
+		waist = { -14, 0, 0 },
+		neck = { -6, 0, 0 },
+		shoulderR = { 60, 16, -14 },
+		elbowR = 34,
+		shoulderL = { 64, -14, 16 },
+		elbowL = 28,
+	}),
 	KneeOnLip = table.freeze({
 		anchor = "root",
 		mask = "full",
@@ -632,6 +704,26 @@ SurvivorPoseConfig.Motion = table.freeze({
 		{ "trunk", 3, 2.5, 0.45, 0, 0 },
 		{ "shoulderL", 1, 35, 1.6, 0, 0 },
 		{ "elbowL", 1, 30, 1.6, 1, 0 },
+	}),
+	HealKneel = table.freeze({
+		{ "shoulderR", 1, 18, 1.95, 0.876, 0 },
+		{ "shoulderR", 2, 14, 1.95, 4.7124, 0 },
+		{ "elbowR", 1, 20, 1.95, 2.11, 0 },
+		{ "shoulderL", 1, 3, 1.95, 0, 0 },
+		{ "neck", 1, 2, 0.4, 0, 0 },
+	}),
+	HealStand = table.freeze({
+		{ "shoulderR", 1, 18, 1.95, 0.876, 0 },
+		{ "shoulderR", 2, 14, 1.95, 4.7124, 0 },
+		{ "elbowR", 1, 20, 1.95, 2.11, 0 },
+		{ "shoulderL", 1, 3, 1.95, 0, 0 },
+		{ "neck", 1, 2, 0.4, 0, 0 },
+	}),
+	HealFriend = table.freeze({
+		{ "shoulderR", 1, 12, 1.95, 0, 0 },
+		{ "shoulderR", 2, 14, 1.95, 1.5708, 0 },
+		{ "elbowR", 1, 14, 1.95, 1.5708, 0 },
+		{ "shoulderL", 1, 3, 1.95, 3.1416, 0 },
 	}),
 	HunterPin = table.freeze({
 		{ "shoulderR", 1, 10, 1.82, 0, 0 },

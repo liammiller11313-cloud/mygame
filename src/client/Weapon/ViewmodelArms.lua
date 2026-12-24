@@ -114,6 +114,8 @@ local FALLBACK_SLEEVE = Color3.fromRGB(64, 62, 58)
      arm bend rather than being one rigid stick. ]]
 local R15_RIGHT = { "RightUpperArm", "RightLowerArm", "RightHand" }
 local R15_LEFT = { "LeftUpperArm", "LeftLowerArm", "LeftHand" }
+-- On every part of a left arm that is built here.
+local LEFT_ARM = "FL_LeftArm"
 
 --[[ Strips a cloned avatar part down to something safe to weld onto a viewmodel:
      no physics, no queries, no scripts that came in on an accessory. ]]
@@ -192,6 +194,13 @@ local function buildAvatarArm(
 )
 	local direction = origin:VectorToWorldSpace(run.Unit)
 	local handWorld = origin * CFrame.new(handAt)
+	-- The left one says so on every part of it: a reload moves it (Weapon/Guns/Rig).
+	local function join(part: BasePart)
+		if chain == R15_LEFT then
+			part:SetAttribute(LEFT_ARM, true)
+		end
+		part.Parent = built
+	end
 
 	--[[ How a limb lies along the arm. Its own Y is its length, and its -Y the end
 	     away from the shoulder: the fingers, on a hand. So -Y points at the weapon,
@@ -227,7 +236,7 @@ local function buildAvatarArm(
 			end
 			cursor += length * 0.5
 			part.CFrame = lie(handWorld.Position + direction * cursor)
-			part.Parent = built
+			join(part)
 			-- To the back of the part itself (a block avatar's hand is a slab a third
 			-- as long as it is wide), less a slight overlap, so there is no seam.
 			cursor += part.Size.Y * 0.42
@@ -247,7 +256,7 @@ local function buildAvatarArm(
 			single.Size = Vector3.new(single.Size.X * scale, length, single.Size.Z * scale)
 		end
 		single.CFrame = lie(handWorld.Position + direction * back)
-		single.Parent = built
+		join(single)
 		return
 	end
 
@@ -263,7 +272,7 @@ local function buildAvatarArm(
 	hand.Material = Enum.Material.SmoothPlastic
 	prepareArmPart(hand)
 	hand.CFrame = handWorld
-	hand.Parent = built
+	join(hand)
 
 	-- From inside the hand's back, and no nearer: its corners came out through the knuckles.
 	local mid = handWorld.Position + direction * (length * 0.5 + 0.12 * scale)
@@ -274,7 +283,7 @@ local function buildAvatarArm(
 	forearm.Material = Enum.Material.Fabric
 	prepareArmPart(forearm)
 	forearm.CFrame = CFrame.lookAt(mid, mid + direction)
-	forearm.Parent = built
+	join(forearm)
 end
 
 --[[ The end of a melee weapon that is held, in its own frame: the middle line of the
@@ -408,9 +417,7 @@ ViewmodelArms.RightRun = RIGHT_RUN
 ViewmodelArms.LeftRun = LEFT_RUN
 ViewmodelArms.RightChain = R15_RIGHT
 ViewmodelArms.LeftChain = R15_LEFT
--- What the parts of a left arm are called in a viewmodel, whichever kind of avatar they came from.
-ViewmodelArms.LeftParts = { "LeftUpperArm", "LeftLowerArm", "LeftHand", "Left Arm" }
-
+ViewmodelArms.LeftArm = LEFT_ARM
 ViewmodelArms.HandAcross = HAND_ACROSS
 
 ViewmodelArms.build = buildAvatarArm

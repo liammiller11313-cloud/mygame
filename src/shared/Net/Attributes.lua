@@ -77,6 +77,12 @@ Attributes.Player = table.freeze({
 	     is helping, and put back to 0 by everything that ends a hold. ]]
 	HelpEndsAt = "FL_HelpEndsAt", -- number, server time, 0 for nobody
 	HelpedBy = "FL_HelpedBy", -- number, the helper's UserId, 0 for nobody
+	--[[ A medkit being used, for as long as it is: "Self", or "Friend" while it goes on
+	     somebody else, "" for nobody, and how many seconds the whole of it takes. For
+	     the arms of whoever is healing on everybody else's screen (SurvivorPoseSelect,
+	     HealProps), which count the seconds for themselves. Two writes a heal. ]]
+	Healing = "FL_Healing", -- string, "Self" | "Friend" | ""
+	HealSeconds = "FL_HealSeconds", -- number, 0 with nothing going on
 	--[[ How much of a survivor on the floor, or hanging from a ledge, is left:
 	     1 the moment it happens, 0 when their time is up. A hit takes some of
 	     it too. In steps of 0.02, which on the floor is a write every three
@@ -397,6 +403,22 @@ Attributes.Infected = table.freeze({
 	--[[ Vector3: the way a shove threw it, flat, as long as the seconds it stumbles for.
 	     Written by InfectedService:stagger; each screen draws the body reel. ]]
 	Shoved = "FL_Shoved",
+	--[[ string, "name|when|arg": what a special is doing and since when, by the horde's
+	     clock (InfectedPose.clock). Written only by InfectedBrain:act, at every change and
+	     again at every beat of something that repeats; "" when it is over. The body is
+	     posed from it, on the server and on every screen (shared Util/InfectedPose). A
+	     second "name|when|arg" behind it is something short on top. ]]
+	Act = "FL_Act",
+	--[[ Vector3, said every now and then while a posed special walks, so that every screen has
+	     the same foot in front: y is how far through its stride it was, 0 to 1, and x and z
+	     where. See InfectedPose.agree. ]]
+	Stride = "FL_Stride",
+})
+
+-- On Workspace.Infected, by InfectedService:setPaused. See InfectedPose.clock.
+Attributes.Horde = table.freeze({
+	HeldAt = "FL_HordeHeldAt", -- number, server time a solo pause began, nil while there is none
+	HeldFor = "FL_HordeHeldFor", -- number, seconds of pause so far
 })
 
 -- Written on a dropped pickup Model so the interact prompt can label it.
@@ -553,6 +575,10 @@ Attributes.Game = table.freeze({
 	     mid-event has to be able to see it — a remote only ever tells you what
 	     happened while you were listening. The BANNER is a remote (see
 	     Remotes.RandomEvent), because that is a moment rather than a state. ]]
+	--[[ The special infected that are moved by their clips and not by their own poses, because
+	     the server's body did not follow the pose here (Infected/InfectedPoser). Nil when all
+	     of them are posed, which is what it should always be. ]]
+	PosesOff = "FL_PosesOff", -- string, infected kinds between commas, or nil
 	EventId = "FL_EventId", -- string, an EventConfig id or ""
 	EventName = "FL_EventName", -- string, what to call it on screen
 	EventEndsAt = "FL_EventEndsAt", -- number, absolute GetServerTimeNow stamp
@@ -577,7 +603,7 @@ Attributes.Game = table.freeze({
 	     the first survivor, a Tank through the Director's own boss release, or
 	     a Last Light on its own clock that records nothing — says why in the
 	     Output if it will not, and clears it. See docs/RANDOM_EVENTS.md. ]]
-	DebugTest = "FL_DebugTest", -- string, Book | Book:<enchantment> | Tank | LastLight | Restock | God[:on|off] | Calm[:on|off] | EndRound[:win|wipe] | Poses[:<value>] | Models[:<group>|off], or nil
+	DebugTest = "FL_DebugTest", -- string, Book | Book:<enchantment> | Special[:<kind>] | Tank | LastLight | Restock | God[:on|off] | Calm[:on|off] | EndRound[:win|wipe] | Poses[:<value>] | Models[:<group>|off], or nil
 
 	--[[ The pre-round ready gate. `ReadyHold` is true while wave 1 is waiting on
 	     the team; the two counts are published rather than left for each client
@@ -613,6 +639,13 @@ Attributes.Game = table.freeze({
 	]]
 	TrackerLabel = "FL_TrackerLabel", -- string, e.g. "CLUES" or "GENERATORS"
 	TrackerHint = "FL_TrackerHint", -- string, the line under it
+	--[[ What comes next on the way to the loot room, for the guide that leads there in a
+	     Classic round (UI/ClueGuide). The step is one of PuzzleConfig.Step, "" for none; the
+	     number says which of its kind, and the word goes with it. The thing itself wears
+	     PuzzleConfig.GoalTag. Nothing in here is news to the team: see PuzzleConfig.Step. ]]
+	ClueStep = "FL_ClueStep", -- string
+	ClueStepOrder = "FL_ClueStepOrder", -- number
+	ClueStepWord = "FL_ClueStepWord", -- string
 	--[[
 		Where the game is currently pointing, and what it is pointing at.
 

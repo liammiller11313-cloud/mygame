@@ -235,7 +235,7 @@ InventoryService:getActiveWeapon(player): (string?, WeaponDefinition?)
 InventoryService:setActiveSlot(player, slot: string): boolean
 InventoryService:consumeAmmo(player, count: number): boolean
 InventoryService:beginReload(player): boolean
-InventoryService:useItem(player, slot: string): boolean
+InventoryService:useItem(player, slot: string): boolean   -- the remote takes a second word, true, which is STOP: cancelUse
 InventoryService:dropWeapon(player, slot: string): Model?
 InventoryService.changed: Signal   -- (player, slot)
 ```
@@ -770,6 +770,7 @@ Same Registry pattern, same lifecycle.
 | `Input/InputController.lua` | `"InputController"` | keybinds, forwards intent, exposes `Signal`s per action |
 |  | | *a slot is asked for on the press and answered a round trip later. `getAskedSlot()` is the one asked for meanwhile, `slotAsked` fires on the press, and `slotDropped` if it is not coming (a second without an answer, or on the floor). Whatever shows which slot is chosen asks it first, or it is a round trip behind a thumb going through the weapons. `getUnanswered()` is every request still on its way, for the hands: a gun and then a medkit is that gun until the kit is there.* |
 | `Input/IdleController.lua` | `"IdleController"` | whether anybody is at the controls: a minute with no sign of them on their feet in a round, or 25 seconds while others wait for their READY, and it sends `SetIdle` |
+| `Input/ItemUse.lua` | `"ItemUse"` | what of the player's own is being used: `getUse()` (Self or Friend, seconds gone, seconds in all), `began`, `ended(kind, done)`, `taken(itemId)`; `getOffer()` is what HEAL would use, held still so it does not blink; `press()` and `stop()` are HEAL and STOP. The server decides everything; this only keeps its clock |
 | `Input/SlideController.lua` | `"SlideController"` | the slide of whoever plays here: when one starts, the `LinearVelocity` that moves the body for as long as it lasts, and every way it ends. `isSliding()`, `canSlide()` (a press on CROUCH now would start one) and `readyChanged`. The curve is `Shared/Util/SlideMotion`'s, a pure module, and the numbers are `GameConfig.Slide` |
 | `Input/LegRoom.lua` | `"LegRoom"` | keeps people from walking between the legs of a Tank, a Metallic or a Bacteria Monster: a part nobody sees, on this machine only, that lets go rather than push anybody into a wall or off an edge. Where those legs are is `Shared/Util/BigBody`'s, which also ends a slide at them, here and on the server |
 | `Input/SlideTackle.lua` | *(none — a helper)* | the Commons a slide is about to go through: asks the server for them and lets the body past meanwhile |
@@ -777,7 +778,8 @@ Same Registry pattern, same lifecycle.
 | `Weapon/WeaponController.lua` | `"WeaponController"` | fire loop, bloom, reload, ammo prediction, sends `FireWeapon` |
 |  | | *ammo is PREDICTED here. Anything drawing a count reads `getAmmo()`/`getWeaponId()` for the slot `getActiveSlot()` reports, and repaints on `ammoChanged`/`weaponChanged`. Reading `LA.PrimaryAmmo` for the gun in hand puts the counter a round trip behind the muzzle flash — and a local Studio server has no round trip, so it looks perfect while you test it.* |
 | `Weapon/ViewmodelController.lua` | `"ViewmodelController"` | first-person model, sway, bob, recoil kick, muzzle flash |
-| `Weapon/GunMotion.lua` | *(none — a helper)* | the pieces of a gun that move by themselves in first person: hammers, triggers, barrels that open for a reload with the hulls, the shells and the left hand. Only a gun out of Blender has any (`Assets/ImportedModels` marks them, `Shared/Util/GunPieces` names them). It keeps no clock: WeaponController says what is in the gun and how far a reload has got |
+| `Weapon/HealHands.lua` | `"HealHands"` | the hands that use a medkit, pills or adrenaline in first person, drawn from `ItemUse` and from nothing else, so they end when the use does. One render step after the gun, which it lowers without the gun's controller knowing; `makeWay(seconds)` gives the gun the picture back. `Weapon/HealPose` is where everything is at any share of the time (pure numbers), `Weapon/KitModel` opens any medkit by pressing two copies of it to half their depth |
+| `Weapon/GunMotion.lua` | *(none — a helper)* | the pieces of a gun that move by themselves in first person: each kind of gun a file of its own in `Weapon/Guns/`: `BreakOpen` (barrels that tip open, hulls, shells), `Magazine` (slides and bolts, magazines, the left hand), `Lights` (the glowing vials that say what is left), `Charm` (what swings), on top of `Rig` (the pieces and where they are). Only a gun out of Blender has any (`Assets/ImportedModels` marks them, `Shared/Util/GunPieces` names them). It keeps no clock: WeaponController says what is in the gun and how far a reload has got |
 | `Effects/CameraController.lua` | `"CameraController"` | FOV, aim transition, shake, recoil, hit-stop |
 | `UI/HudController.lua` | `"HudController"` | survivor panels, ammo, item slots, objective; steps BLEED BARS (`UI/BarFx.lua`). `getSurvivorColor(player)` and `getSurvivorMark(player)` are who somebody is, for everything else that draws them |
 | `UI/TeamPanel.lua` | *(none — a helper)* | the one word on a survivor panel, in order of what matters most (UP IN 3, HELP!, B&W, AFK, and on a teammate with nothing wrong what is in their hands), and its colours; it gives the name what that word leaves, and strikes out a dead player's |
@@ -798,6 +800,8 @@ Same Registry pattern, same lifecycle.
 | `Effects/OutlineController.lua` | `"OutlineController"` | teammate and item silhouettes, and the Campaign's next thing to do (`UI/CampaignGuide`) |
 | `Audio/MusicController.lua` | `"MusicController"` | Director-driven music cross-fades |
 | `Audio/Buses.lua` | `"Buses"` | the five sound groups and what turns each one; see **The five sound groups**, under `Audio/AudioService.lua` |
+| `Audio/SoundCut.lua` | *(none — a helper)* | ends a trimmed recording (`AudioConfig`'s `length` and `fadeOut`) for the sounds a client plays out of a pool: the gun in your hands and the interface |
+| `Audio/SoundCheck.lua` | `"SoundCheck"` | fetches every id of the bank once, guns first, says which did not come, and has the cues of a refused one play their old sound (`Shared/Util/SoundStandIn`; the server asks for itself in `AudioService:start`) |
 
 Client rules:
 - The client may **predict** its own muzzle flash, tracer, recoil and ammo count
@@ -1297,6 +1301,34 @@ Rules:
   out sideways. Derive it: `C0.Rotation:Inverse() * Vector3.xAxis` is the
   parent's right axis in joint space, and it is the correct hinge on any rig.
 
+### Special poses
+
+A special with a file in `Config/InfectedPoses/` does not move by its clips. Its brain
+says one word at every change of phase, `Attributes.Infected.Act` =
+`"name|when|arg"` (`InfectedBrain:act`, `Support.act`), and the body is posed from that
+word, its time, the ground it covers and its own seed:
+
+| Piece | Does |
+|---|---|
+| `Config/InfectedPoses/<Kind>.lua` | the numbers of one kind; the format is written down in `init.lua` there |
+| `Util/InfectedPose.lua` | the maths, pure: a file, a rig and a word in, one `Transform` a joint out |
+| `Infected/InfectedPoser.lua` | poses the server's copy, which is the one a shot is judged by |
+| `Effects/SpecialPoseController.lua` | poses it on every screen |
+
+- **Both sides run the same function**, in `PreSimulation`, into `Motor6D.Transform`. What
+  only one side knows may still the body (Reduce Motion) and never bend it.
+- **`C0` stays as it was**: the server's, and on a screen `InfectedMotion`'s, which keeps
+  the flinch for these bodies and nothing else. The brain raises no arms on them.
+- **A kind without a file, a rig that cannot be posed and a body too far off** move by
+  their clips.
+- **Every act runs by the horde's clock** (`InfectedPose.clock`), which stands still in a
+  solo pause.
+- The server looks whether its first bodies of each kind are where the pose has them. In Studio
+  the Output says so: `[SpecialPoses] Charger: server and pose agree (0.00 studs)`. **If they are
+  not**, five looks in a row, that kind goes back to its clips and its raised arms, on the server
+  and on every screen (`Attributes.Game.PosesOff`, `InfectedPoser`), and a warning says which:
+  a shot is judged by the server's body, and a head shown somewhere else could not be hit.
+
 ### Survivor poses
 
 The other survivors' bodies are posed in code on each client when they are
@@ -1311,6 +1343,7 @@ attachment, so the Animator's own tracks are back the frame a pose lets go.
 | `Shared/Config/SurvivorPoseConfig` | every pose, motion, blend and fitting number |
 | `Shared/Util/PoseRig` | the solver: pose tables to Transforms, FK, two-bone IK, the floor fit, `wallFold`, `liftToFloor`, `ledgeHang`, `ledgeTargets` (pure functions) |
 | `Client/Effects/SurvivorPoseSelect` | which pose a body's state and partner call for, and the downed pistol's aim |
+| `Client/Effects/HealProps` | what is round a teammate who is healing: the kit open on the floor, the roll in the hand, the bands on the arm, their own kit and gun hidden meanwhile. Off `Attributes.Player.Healing` and `HealSeconds`, as the poses HealKneel, HealStand and HealFriend are |
 | `Client/Effects/SurvivorPoseFit` | the floor, ledge and wall rays a pose is fitted to; the way and the slope of a slide |
 | `Server/Infected/Specials/Hunter` | the floor pin: a pinning Hunter moves to the `Pinner` collision group (it collides with Default, so it stays shootable, but not with Survivor, so it can lie on its victim); its corpse keeps the group, and every live exit, and `VersusService._disarm`, put it back to `Infected` |
 | `Client/Effects/CameraController` | the pinned victim's low view, clamped before the downed roll |
@@ -1562,6 +1595,7 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
 | `UI/TouchLayout.lua` | *(none — a helper)* | where the in-round interface stands on a phone, on a tablet and round a thumb: the thumbstick, the left column, the pad's places, the countdown under the strip, the prompt's room, the round-start picker's. Every number two controllers have to agree on. `now()` is the screen in reference px, `onChanged` a resize or a change of input; copied and pinned by `scripts/touch_hud.py`; see *Phones and tablets* in `docs/UI_MOTION.md` |
 | `UI/TopStack.lua` | *(none — a helper)* | WHERE each card under the round clock goes: one ordered strip, who steps aside in it, whether a piece fits over a phone's pad, and whether a nametag or a turret's bar is behind it |
 | `UI/PadGlyph.lua` | *(none — a helper)* | the touch pad's pictures, drawn from Frames (bars with their corners off, pills, dots, rings, clipped arcs) in a 100-unit box: one per verb, FIRE's per-slot variants, the spectate arrows on FIRE and AIM, one per ability, and the X that cancels a placement on touch; `UI/ItemIcon` borrows the per-slot ones as the hotbar's empty-slot signs; see `docs/CONTROLS.md` and `scripts/pad_glyph_previz.py` |
+| `UI/PadItem.lua` | *(none — a helper)* | an item's own button on the pad, USE, THROW and HEAL: filled, with the item's picture, its word and a ring that fills. TouchController says which and when |
 | `UI/KeyCap.lua` | *(none — a helper)* | what to press, drawn: a key with soft corners, a controller's button, or the touch pad's own picture, off the live keymap; its tick. For the tips and the HOW TO PLAY page |
 | `UI/LessonController.lua` | `"LessonController"` | TIPS: one card, one tip at a time, at the moment it matters, with a tick when it is done and never again after that. `MOMENTS` says when each is due and what counts as having done it; what it says is `Shared/Config/LessonConfig`; see *Tips and the first page* |
 | `UI/BriefController.lua` | `"BriefController"` | TONIGHT'S JOB, once, at the ready gate of a first Campaign round, in the place of REQUISITIONS; and HOW TO PLAY, from PAUSE and SETTINGS |
@@ -1580,7 +1614,14 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
 | `UI/MenuIntro.lua`, `UI/MenuFeel.lua` | *(none — helpers)* | LIGHTS ON: the title switching on with the bulb behind the menu — held, dark and silent, while the splash's black lifts and while the map vote's card is up — and the focus, press and pull-chain of PLAY and the nav row, scaled on a face inside each button so its hit rect never moves; stepped by MainMenuController |
 | `UI/LastTen.lua` | *(none — a helper)* | LAST TEN: the lobby countdown's last ten seconds, the chip over the shop (`UI/LobbyClock`) in step with it, and the lights going out on zero — a silent zero with the lights left up while the map vote's card is over the menu; stepped by MainMenuController |
 | `UI/VoteWinner.lua` | *(none — a helper)* | LAST TEN's map-vote winner beat; stepped by MapVoteController |
-| `UI/ShopFloor.lua` | *(none — a helper)* | the moving parts of the shop and Career: stat bars, OWNED chip, balance roll, Career's fills and streak pips; see `docs/UI_MOTION.md` |
+| `UI/ShopController.lua` | `"ShopController"` | the shop: the catalogue, the money, what is whose, and the layout of the gun counter at every size; the only place Dollars are spent, and CARRY THIS, which puts a gun you own into the loadout you spawn with |
+| `UI/ShopRoom.lua` | *(none — a helper)* | where the shop is: the menu's lamp (`UITheme.Backdrop`'s photograph, `UI/BulbFlicker`, `UI/FilmGrain`), the counter, and the one number that is the light; has a frame loop only while the shop is open |
+| `UI/BulbFlicker.lua` | *(none — a helper)* | a bulb that will not hold steady, as one number: the breath, the stutters and the long brown-outs. MenuBackdrop and ShopRoom each ask one of their own |
+| `UI/ShopRack.lua` | *(none — a helper)* | the wall of guns: a hook for each, by class and price, with its picture (`UI/ItemIcon`), its paper or its stamp. A picture exists only while its gun is on the screen, at most one is made a frame, and none is left when the shop closes |
+| `UI/ShopTag.lua` | *(none — a helper)* | a price on a string, the stamp, and a sale: the tag torn off and the stamp coming down |
+| `UI/ShopShells.lua` | *(none — a helper)* | a gun's numbers as shells, beside the gun you carry: bright for what you would gain, hollow for what you would lose |
+| `UI/GunOutline.lua` | *(none — a helper)* | the painted outline of a kind of gun, for one with no model |
+| `UI/ShopFloor.lua` | *(none — a helper)* | the shop's balance roll, and Career's fills, streak pips and claims; see `docs/UI_MOTION.md` |
 | `UI/ServiceTag.lua` | `"ServiceTag"` | a level as a graded chip, a title as RichText, and a player's card as one line; see **Progression on screen** |
 | `UI/NametagController.lua` | `"NametagController"` | teammate nametags in prep and breathers |
 | `UI/GoalBook.lua` | `"GoalBook"` | what the player is working toward, in words, with `~N ROUNDS` estimates |
@@ -1598,6 +1639,8 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
 | `Effects/GroundMarks.lua` | *(none — a helper)* | the three circles of floor an ability draws (frost, strike, heal): lines on one flat sheet whose outer edge is the radius the server sent, and what stands up along it; moved by AbilityEffects |
 | `UI/CampaignController.lua` | `"CampaignController"` | the Campaign card (what to do next, how far it is and why, the numbered route of light towers and the radio mast, the finale's segments and the stamps) and Campaign's world effects on this screen: the red lights' pulse, the tower strobes, the kindling flicker, phone light culling and the power line |
 | `UI/CampaignGuide.lua` | *(none — a helper)* | the one next thing to do in a Campaign round, for whoever the camera is behind: `read()` gives the sentence, the line under it, where it is and what the sign over it says, worked out from what the server publishes and never empty. The card, the sign, the outline, the towers' boards, the prompt at their box and the tips all ask it, so no two can disagree; the words are `CampaignConfig.Guide` |
+| `UI/ClueGuide.lua` | *(none — a helper)* | the same for a Classic round: what comes next on the way to the loot room, out of what PuzzleService publishes (`GA.ClueStep`, `PuzzleConfig.GoalTag`); drawn by the sign, the outline and the counter's card |
+| `UI/ClueLine.lua` | *(none — a helper)* | its two lines on that card: an arrow, what to do, how far, and what it is |
 | `UI/Signpost.lua` | *(none — a helper)* | the sign over that thing, or beside the crosshair with an arrow while it is out of sight; WaypointController builds it, steps it and answers for where it is (`getBoxes`), and draws its own arrow for nothing the guide is on (`CampaignGuide.owns`) |
 | `UI/Arrow.lua` | *(none — a helper)* | the round arrow the card and the sign turn |
 | `UI/TowerPuzzleController.lua` | `"TowerPuzzleController"` | a press on a light tower's puzzle prop (fuse, note, junction box) sent as TowerPuzzleAct, and TowerPuzzleResult routed to VaultController's keypad or GeneratorController's board on their tower route; draws nothing |
@@ -1833,6 +1876,11 @@ catalogue and fails when the roster stops taking 30–40 rounds to unlock; it ru
 in `check.sh`. The one thing it cannot derive is how many infected a player kills
 — the Director replaces what you shoot — so that is a stated assumption printed
 in every report.
+
+**What a gun is worth is checked too.** `scripts/weapon_balance.py` works out every
+gun's damage with its reload counted in from the real config and holds the classes to
+what `WeaponConfig`'s header says of them; it runs in `check.sh`. The guns side by
+side are in `docs/WEAPON_BALANCE.md`.
 
 **The one rule in `ProfileService`: a profile that failed to LOAD is never
 SAVED.** If the store is unreachable the player gets a working default for the

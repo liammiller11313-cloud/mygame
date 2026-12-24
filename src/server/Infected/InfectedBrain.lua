@@ -61,6 +61,11 @@
 	    brain:telegraph(seconds)             arms up for that long: an attack is
 	                                         coming. Call it after pause(); 0 puts
 	                                         them down. See the method.
+	    brain:act(name, arg)                 what the body is doing from now on: it is
+	                                         posed from that (Config/InfectedPoses). nil
+	                                         when it is over. Say it at every change of
+	                                         phase and at every beat of one that repeats.
+	    brain:also(name, arg)                something short on top of that
 	    brain:ride()                         something else carries the body: its legs
 	                                         hang. Call it every frame of a ride.
 	    brain:distanceTo(model)    -> number  planar-ish distance, vertical penalised
@@ -87,6 +92,7 @@ local RaycastUtil = require(Shared.Util.RaycastUtil)
 local ModifierConfig = require(Shared.Config.ModifierConfig)
 local Registry = require(Shared.Util.Registry)
 local InfectedAnimator = require(script.Parent.InfectedAnimator)
+local InfectedPose = require(Shared.Util.InfectedPose)
 local RigUtil = require(Shared.Util.RigUtil)
 local SpawnVolume = require(script.Parent.Parent.Director.SpawnVolume)
 local Trove = require(Shared.Util.Trove)
@@ -362,6 +368,13 @@ function InfectedBrain.new(model: Model, definition: any)
 
 		destroyed = false,
 		paused = false,
+
+		--[[ What it is doing, as the screens are told (see act), and whether the body is
+		     posed from that (InfectedPoser): then nothing raises its arms by hand. ]]
+		acting = nil :: string?,
+		actText = "",
+		drawn = false,
+		shoveWay = 0,
 
 		target = nil :: Model?,
 		targetPlayer = nil :: Player?,
@@ -736,8 +749,12 @@ function InfectedBrain:resume()
 		return
 	end
 	self.paused = false
-	-- Whatever a special was threatening with, it is over. See telegraph.
+	-- Whatever a special was threatening with, it is over. See telegraph and act. A shove that
+	-- ended it is not: that is what the body is in right now.
 	self:_setSwingPose(false)
+	if self.acting ~= "shove" then
+		self:act(nil)
+	end
 	self.stuckFor = 0
 	self.forcePathUntil = 0
 	self.repathAt = 0
@@ -847,13 +864,21 @@ function InfectedBrain:chill(scale: number, duration: number)
 	self:_setSpeed(if self.target then self.chaseSpeed else self.definition.walkSpeed)
 end
 
-function InfectedBrain:stagger(duration: number)
+function InfectedBrain:stagger(duration: number, direction: Vector3?)
 	if duration <= 0 then
 		return
 	end
 	local now = os.clock()
 	self.staggerUntil = math.max(self.staggerUntil, now + duration)
 	self:_cancelSwing()
+	-- Which way it is thrown: degrees round from straight back, for the pose.
+	local push = if direction and self.root then self.root.CFrame:VectorToObjectSpace(direction) else nil
+	self.shoveWay = if push and math.abs(push.X) + math.abs(push.Z) > 0.05
+		then math.round(math.deg(math.atan2(push.X, push.Z)))
+		else 0
+	if self.acting ~= "topple" then
+		self:act("shove", string.format("%.2f,%d", duration, self.shoveWay))
+	end
 	self:_leavePlace()
 	-- A shove invalidates the path: the body is somewhere else now.
 	self.waypoints = nil
@@ -907,7 +932,55 @@ function InfectedBrain:telegraph(seconds: number)
 	if seconds > 0 and self.animator then
 		self.animator:stopOnce("attack")
 	end
+	-- A body with poses of its own says it with those. See act.
+	if seconds > 0 and self.drawn then
+		return
+	end
 	self:_poseArms(seconds)
+end
+
+--[[
+	What a special is doing from this moment on, for whoever draws it: the server's own copy
+	(InfectedPoser) and every screen pose the body from this one word and its time. `name` is
+	an act of Config/InfectedPoses, or nil when it does nothing in particular any more; `arg`
+	what that act takes, the seconds it has for most.
+
+	Say it at every change of phase, and again at every beat of one that repeats: a blow of the
+	pummel starts the arms on their next way up. A word that no file knows changes nothing, so
+	it can be said for a kind that has none. resume(), stagger() and death clear it.
+]]
+function InfectedBrain:act(name: string?, arg: any?)
+	if not self.definition.isSpecial then
+		return
+	end
+	if not name then
+		if self.acting then
+			self.acting = nil
+			self.actText = ""
+			self.model:SetAttribute(Attributes.Infected.Act, "")
+		end
+		return
+	end
+	self.acting = name
+	self.actText = InfectedPose.write(name, self:_hordeClock(), arg)
+	self.model:SetAttribute(Attributes.Infected.Act, self.actText)
+end
+
+--[[ Something short on top of what it is doing, which goes on under it: a jolt of the shoulder
+     in the middle of a charge. ]]
+function InfectedBrain:also(name: string, arg: any?)
+	if not self.definition.isSpecial then
+		return
+	end
+	local under = if self.acting then self.actText else "||"
+	self.model:SetAttribute(
+		Attributes.Infected.Act,
+		under .. "|" .. InfectedPose.write(name, self:_hordeClock(), arg)
+	)
+end
+
+function InfectedBrain:_hordeClock(): number
+	return InfectedPose.clock(self.model.Parent, Workspace:GetServerTimeNow())
 end
 
 --[[ Something else is carrying this body: a Jockey is on somebody's back, a Hunter on
@@ -961,6 +1034,7 @@ function InfectedBrain:destroy()
 	-- about to swap every Motor6D for a constraint, and a corpse frozen in a
 	-- windup pose ragdolls with its arms in the wrong place.
 	self:_setSwingPose(false)
+	self:act(nil)
 
 	if self.humanoid and self.humanoid.Parent and self.root and self.root.Parent then
 		self.humanoid:MoveTo(self.root.Position)
@@ -1070,6 +1144,9 @@ function InfectedBrain:update(dt: number, snapshot: any)
 	if now < self.staggerUntil then
 		return
 	elseif self.state == State.Stagger then
+		if self.acting == "shove" then
+			self:act(nil)
+		end
 		self:_setState(if self.target then State.Chase else State.Idle)
 		self:_setSpeed(if self.target then self.chaseSpeed else self.definition.walkSpeed)
 	end
@@ -1296,7 +1373,12 @@ function InfectedBrain:_chase(target: Model, targetRoot: BasePart, now: number, 
 		end
 	end
 
-	if self.clawsSurvivors and distance <= attack.range and now >= self.attackReadyAt then
+	if
+		self.clawsSurvivors
+		and distance <= attack.range
+		and now >= self.attackReadyAt
+		and self:_canReach(targetRoot)
+	then
 		self:_beginSwing(targetRoot, now, dt)
 		return
 	end
@@ -1722,6 +1804,9 @@ function InfectedBrain:_cancelSwing()
 	self.emplacementRoot = nil
 	self.emplacementOwner = nil
 	self:_setSwingPose(false)
+	if self.acting == "claw" then
+		self:act(nil)
+	end
 	self:_setAutoRotate(true)
 end
 
@@ -1736,6 +1821,12 @@ end
 ]]
 function InfectedBrain:_setSwingPose(on: boolean)
 	if on then
+		-- A special with poses of its own claws with those, and has this long until the blow.
+		-- What comes after it plays out by itself.
+		self:act("claw", self.definition.attack.windup)
+		if self.drawn then
+			return
+		end
 		local animator = self.animator
 		if animator and typeof(animator.has) == "function" and animator:has("attack") then
 			return
@@ -2181,6 +2272,24 @@ function InfectedBrain:_isClear(targetRoot: BasePart, now: number): boolean
 		self.clear = RaycastUtil.hasLineOfSight(self.root.Position, targetRoot.Position, ignore, "Infected")
 	end
 	return self.clear
+end
+
+--[[ Whether its arms get to its victim. A special reaches up to seven studs, which is through
+     the wall of a house and into the next room. Asked only as it is about to claw, and from
+     over its head as well: somebody up on a car is not behind a wall. ]]
+function InfectedBrain:_canReach(targetRoot: BasePart): boolean
+	if not self.definition.isSpecial then
+		return true
+	end
+	local ignore: { Instance } = { self.model, self.target }
+	local view = self.view
+	for index = 1, if view then view.count else 0 do
+		table.insert(ignore, view.entries[index].character)
+	end
+	local from, to = self.root.Position, targetRoot.Position
+	local over = from + Vector3.new(0, self.root.Size.Y, 0)
+	return RaycastUtil.hasLineOfSight(from, to, ignore, "Infected")
+		or RaycastUtil.hasLineOfSight(over, to, ignore, "Infected")
 end
 
 --[[ Which way its victim can still get out of the crowd round them. ]]

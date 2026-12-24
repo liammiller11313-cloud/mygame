@@ -665,6 +665,19 @@ function InfectedMotion.stepFar(motion: Motion, chestTurn: Vector3, headTurn: Ve
 	put(motion.head, headTurn)
 end
 
+--[[ True while there is anything of this in the joints. ]]
+function InfectedMotion.isTurned(motion: Motion): boolean
+	if (motion.chest and motion.chest.written) or (motion.head and motion.head.written) then
+		return true
+	end
+	for _, arm in motion.arms do
+		if arm.joint.written then
+			return true
+		end
+	end
+	return false
+end
+
 --[[ Puts every joint back as the server has it. ]]
 function InfectedMotion.release(motion: Motion)
 	InfectedMotion.stepFar(motion, Vector3.zero, Vector3.zero)

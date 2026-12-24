@@ -49,7 +49,7 @@ local EVENTS: { string } = {
 	"SwingMelee", -- {origin: Vector3, direction: Vector3, clientTime: number, lunge: boolean?, side: number?}
 	"Shove", -- {origin: Vector3, direction: Vector3}   the L4D panic button
 	"ThrowItem", -- {origin: Vector3, direction: Vector3, power: number}
-	"UseItem", -- (slot: string)                        medkit / pills / adrenaline
+	"UseItem", -- (slot: string, stop: true?)           medkit / pills / adrenaline; stop puts a medkit away
 	"BeginInteract", -- (targetRef: Instance)           revive, pickup, door, rescue
 	"CancelInteract", -- ()
 	"SetAimState", -- (isAiming: boolean)

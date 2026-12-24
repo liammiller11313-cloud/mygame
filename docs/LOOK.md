@@ -185,6 +185,26 @@ quiet during the intro, on the mode page, under the vote or any panel, and from 
 seconds on the lobby clock. Nothing is ever painted on the photograph, a map's
 picture or a vote backdrop.
 
+### The shop
+
+The menu is a photograph of a bulb. The shop is the room that bulb hangs in: a gun
+counter at night, and it fills the screen as the menu and the vote do. The lamp is the
+menu's own, all of it: the owner's photograph (`UITheme.Backdrop.Image`) in the same tint,
+the same trouble holding steady (`UI/BulbFlicker`) and the same scratches on the film
+(`UI/FilmGrain`). It is smaller here, so that socket and glass both hang over the gun, and
+a little brighter, because nothing is written over it (`UITheme.Shop`). A new picture for
+the menu changes the shop with it; measure `Backdrop.BulbAt` again then.
+
+- **The gun under the lamp is the brightest thing.** Next the price on its tag, then BUY.
+  The rack is dim, and the picked gun's place on it is lit.
+- **Paper is what costs, a stamp is what is yours.** A tag you cannot pay yet is the same
+  paper with the lamp far off; the one you save for is orange.
+- **Shells are the numbers.** Brass both guns have, bright brass you would gain, a hollow
+  ring you would lose. Told by light and shape, so red still only means something is wrong.
+- **A gun with no model is its painted outline,** as a workshop paints one behind each tool.
+- **Nothing in the rack is turned.** A `ScrollingFrame` does not cut off what is rotated.
+  Only the counter's tag and stamp hang crooked.
+
 ### Text on the world
 
 A line of HUD text with no plate behind it gets a dark edge, `Widgets.outlined(label)`:

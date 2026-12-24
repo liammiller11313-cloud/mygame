@@ -3175,6 +3175,15 @@ function SurvivorService:_beginInteract(player: Player, target: Instance)
 	if targetPlayer then
 		self:_publishHelp(records[targetPlayer], player, record.interaction.duration)
 	end
+	if kind == INTERACT.HealAlly then
+		-- One kit and one pair of hands: a heal of their own stops for it.
+		local inventory = Registry.find("InventoryService")
+		if inventory then
+			inventory:cancelUse(player)
+		end
+		player:SetAttribute(PA.HealSeconds, record.interaction.duration)
+		player:SetAttribute(PA.Healing, "Friend")
+	end
 
 	--[[ POWER ON names what it powers, as the prompt before the hold did
 	     (RADIO MAST, or SIGNAL), never the name of the part being held. ]]
@@ -3196,6 +3205,10 @@ function SurvivorService:_cancelInteraction(record)
 		return
 	end
 	record.interaction = nil
+	if interaction.kind == INTERACT.HealAlly and record.player:GetAttribute(PA.Healing) == "Friend" then
+		record.player:SetAttribute(PA.Healing, "")
+		record.player:SetAttribute(PA.HealSeconds, 0)
+	end
 
 	local targetPlayer = interaction.targetPlayer
 	if targetPlayer then

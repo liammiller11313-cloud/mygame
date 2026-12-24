@@ -459,8 +459,10 @@ local function stepRetreat(model: Model, brain: any, state: State, root: BasePar
 		if not state.retreating then
 			state.retreating = true
 			Support.pauseBrain(brain)
+			Support.act(brain, "stare")
 		elseif state.backing and brain and typeof(brain.stop) == "function" then
 			brain:stop()
+			Support.act(brain, "stare")
 		end
 		state.backing = false
 		return
@@ -519,6 +521,7 @@ local function stepRetreat(model: Model, brain: any, state: State, root: BasePar
 		state.retreating = true
 		state.backing = true
 		Support.pauseBrain(brain)
+		Support.act(brain, "retreat")
 		setSpeed(model, DEFINITION.runSpeed)
 	end
 	if brain and typeof(brain.moveTo) == "function" then
@@ -671,6 +674,7 @@ function Spitter.onUpdate(model: Model, brain: any, dt: number)
 			state.nextSpitAt = now + SPIT_COOLDOWN
 			setSpeed(model, DEFINITION.walkSpeed)
 			Support.resumeBrain(brain)
+			Support.act(brain, "spat")
 		end
 		return
 	end
@@ -726,6 +730,7 @@ function Spitter.onUpdate(model: Model, brain: any, dt: number)
 		state.target = target
 		Support.pauseBrain(brain)
 		Support.telegraph(brain, SPIT_WINDUP)
+		Support.act(brain, "spit", SPIT_WINDUP)
 		setSpeed(model, 0)
 		Support.playSound("SpitterIdle", root)
 		state.nextHiss = now + HISS_INTERVAL

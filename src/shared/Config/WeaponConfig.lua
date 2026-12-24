@@ -2,7 +2,7 @@
 --[[
 	WeaponConfig — every number that decides how a gun feels.
 
-	Sixteen weapons, each tuned individually rather than dropped into an
+	Every weapon is tuned individually rather than dropped into an
 	archetype. An AKM kicks harder than an AK-12, a Vector barely climbs at all,
 	a PPSh-41 empties seventy-one rounds in four seconds and you feel every one
 	of them. That per-gun identity is the whole reason to carry real models.
@@ -30,12 +30,41 @@
 	and that is how these are balanced:
 	    marksman rifles   1 body shot
 	    assault rifles    2 body shots
-	    SMGs              3 body shots
-	    the shotgun       1 blast, and it takes the body apart
+	    SMGs              3 body shots (the UMP-45 and the AKS-74U 2, the MP7A1 4)
+	    the shotguns      1 blast at arm's length
+	A third of the horde is not plain: a Reinforced one has 100 and a Riot one 160.
 	Every weapon kills a Common in ONE headshot regardless, because
 	InfectedConfig.Common.headshotAlwaysKills is true. That rule is the game:
 	it is what makes a horde readable instead of spongy, and it is worth more
 	than any damage number in this file.
+
+	── WHAT EACH CLASS IS FOR ───────────────────────────────────────────────────
+	A gun is best at ONE thing, and the class says which. Inside a class guns are
+	different, not better; a dearer one is worth 5 to 20 percent, or has a trick.
+	    pistols     always there, never empty; half of what a rifle does
+	    SMGs        light and quick within 80 studs; every round does little
+	    rifles      good everywhere, best nowhere
+	    LMGs        the most over a long fight (220 a second with the reload counted in);
+	                slow to carry, blind from the hip, six seconds of nothing at the end
+	    marksman    one body shot for a plain Common and through the one behind it, and the
+	                same at 300 studs; a missed shot costs, and at arm's length they are slow
+	    shotguns    one trigger pull, one or two bodies, within 25 studs; by 100 studs a
+	                quarter of it is left, half with the Shotgun
+	    melee       see THE MELEE LADDER
+	With the reload counted in, everything held in two hands does 130 to 195 a second
+	to one body, and only the two LMGs and the DAO-12 drum do more (the M24 does 78, and
+	is not for that). Before they were set against each other the DAO-12 did 250, the
+	M1A EBR 249, the MK11 and the Scoped Mk-18 217, each of them with a second thing it
+	was best at.
+
+	── GUNS OF ONE CARTRIDGE ────────────────────────────────────────────────────
+	They hit about alike, and a longer barrel a little harder: 5.56 does 26 to 28 (40 from
+	the long M16A4, which only fires as fast as a finger), 7.62 x 51 does 38 and 42 from
+	an automatic. The marksman rifles stand above that on purpose. A Common has 50, so a
+	gun that is to kill one with a single body shot needs 51 whatever it is loaded with,
+	and an automatic that did 51 would be the only gun worth buying.
+
+	docs/WEAPON_BALANCE.md has every gun's numbers side by side and how they were got.
 
 	── HOW DAMAGE IS COMPUTED ───────────────────────────────────────────────────
 	  final = damage
@@ -725,7 +754,9 @@ WeaponConfig.Definitions = {
 		class = "Pistol",
 		fireMode = "Semi",
 
-		damage = 68,
+		--[[ 65, and it was 68: no harder than the MK11's 7.62. It takes as many shots for everything
+		     as it did, a Common with one to the leg included (65 x 0.78 = 50.7 of 50). ]]
+		damage = 65,
 		rpm = 200,
 		pellets = 1,
 		magSize = 6,
@@ -874,7 +905,7 @@ WeaponConfig.Definitions = {
 	--[[ Two magazines' worth without a reload, and it is the reason the pair
 	     exists: the 1911 places shots and this one keeps firing. Nine millimetre
 	     means three body shots on a Common where the .45 takes two, so the
-	     fifteen rounds are not free — they are the same total damage spread over
+	     twenty rounds are not free — they are the same total damage spread over
 	     more trigger pulls and more time upright. ]]
 	--[[ The enum id stays DualBerettas and the model is a Glock and a P220, which
 	     looks like an oversight and is not: the id is what a PROFILE stores. It is
@@ -896,15 +927,18 @@ WeaponConfig.Definitions = {
 		dualWield = true,
 
 		damage = 19,
-		rpm = 620,
+		--[[ As fast as two hands click. It was 620, which no finger reaches: the number promised
+		     what the gun never did, and in EVERY MAN FOR THEMSELVES, where a gun's pace decides what
+		     one hit does, it made the pair the weakest pistol there. ]]
+		rpm = 480,
 		pellets = 1,
-		--[[ Fifteen for the PAIR, not fifteen each. Firing alternates hands, so
-		     this is seven or eight trigger pulls per gun before the reload — and
-		     that reload racks both at once, which is what makes 2.2 seconds fair
-		     for two magazines. Doubling it because there are two guns would make
-		     this the highest-capacity secondary in the game by a wide margin and
-		     the .357 pointless. ]]
-		magSize = 15,
+		--[[ Twenty for the PAIR, ten each. It was fifteen, the same as one M9
+		     holds, with a longer reload than the M9's: the dearer gun put down
+		     fewer bodies than the cheaper one. Firing alternates hands, and the
+		     reload racks both at once, which is what makes 2.2 seconds fair for
+		     two magazines. Thirty would be the highest-capacity secondary in the
+		     game by a wide margin and the .357 pointless. ]]
+		magSize = 20,
 		reserveMax = -1,
 		penetration = 1,
 		penetrationFalloff = 0.5,
@@ -1352,11 +1386,16 @@ WeaponConfig.Definitions = {
 		class = "Shotgun",
 		fireMode = "Pump",
 
-		damage = 23,
+		--[[ A blast is 200 and it was 230: this did all the Tactical Shotty does and nearly half as
+		     much again. 200 still drops a Riot body (160) with one good blast at arm's length, and
+		     the tight cone and the long reach are what the other 800 Dollars buy. ]]
+		damage = 20,
 		rpm = 75,
 		pellets = 10,
 		magSize = 8,
-		reserveMax = 128,
+		--[[ Eighty shells, still the most any shotgun carries. 128 was three times what a rifle can do
+		     with what it carries, and shells are the bulkiest thing here. ]]
+		reserveMax = 80,
 		penetration = 2,
 		penetrationFalloff = 0.55,
 
@@ -1398,9 +1437,9 @@ WeaponConfig.Definitions = {
 		knockback = 64,
 	},
 
-	--[[ The pump gun with two more shells and a shorter reach than the Shotgun it
-	     sits beside. Same rhythm, more of it before the reload — which is the
-	     whole difference in a corridor, and nothing at all in the open. ]]
+	--[[ The cheap pump gun: two shells fewer, a wider cone and a shorter reach than
+	     the Shotgun it sits beside. Same rhythm, and in a corridor nearly the same
+	     gun; in the open it is not. ]]
 	[Enums.Weapon.TacticalShotty] = {
 		id = Enums.Weapon.TacticalShotty,
 		displayName = "Tactical Shotty",
@@ -1415,7 +1454,9 @@ WeaponConfig.Definitions = {
 		class = "Shotgun",
 		fireMode = "Pump",
 
-		damage = 20,
+		--[[ One more than the Shotgun's pellet and two pellets fewer. At 20 it did 30 percent less
+		     than a gun 800 Dollars dearer; it is a sixth now. ]]
+		damage = 21,
 		rpm = 75,
 		pellets = 8,
 		magSize = 6,
@@ -1463,8 +1504,9 @@ WeaponConfig.Definitions = {
 
 	--[[ Semi-automatic, which changes what a shotgun IS here. The pump guns make
 	     you decide between each shell; this one lets you empty eight into a
-	     Charger and asks for eight seconds back afterwards. Less per pellet to pay
-	     for it. ]]
+	     Charger and asks for nearly four seconds back afterwards. Less per pellet to
+	     pay for it. The quickest way there is to do 450 damage at arm's length, and
+	     over a whole wave no more than a pump gun: that is what the pump guns keep. ]]
 	[Enums.Weapon.M1014] = {
 		id = Enums.Weapon.M1014,
 		displayName = "M1014",
@@ -1532,8 +1574,8 @@ WeaponConfig.Definitions = {
 	     rather than shell by shell. That is the trade in both directions: nothing
 	     else in the game holds a horde off for twelve continuous shots, and
 	     nothing else leaves you standing there for three whole seconds when it
-	     runs out. Weakest pellets of the four, because twelve of them is already
-	     the strongest thing about it. ]]
+	     runs out. Weakest pellets of the four and the slowest finger of the two that
+	     need no pump, because twelve shells is already the strongest thing about it. ]]
 	[Enums.Weapon.DAO12] = {
 		id = Enums.Weapon.DAO12,
 		displayName = "DAO-12",
@@ -1543,7 +1585,10 @@ WeaponConfig.Definitions = {
 		fireMode = "Semi",
 
 		damage = 15,
-		rpm = 240,
+		--[[ Its trigger turns the drum as well, so it is the slow one of the two. At 240 it was the
+		     quickest shotgun, the one with the most shells and the best thing against a Tank there
+		     was, all at once, and nobody had a reason to buy a pump gun. ]]
+		rpm = 165,
 		pellets = 8,
 		magSize = 12,
 		reserveMax = 72,
@@ -1628,7 +1673,9 @@ WeaponConfig.Definitions = {
 		recoilRecovery = 13.0,
 		kickback = 0.09,
 
-		reloadTime = 2.6,
+		--[[ A 71-round drum is not a stick magazine. At 2.6 the cheapest of these did more than the three
+		     that cost more; now holding the trigger is what it is best at, and this is the bill. ]]
+		reloadTime = 3.4,
 		reloadPerShell = 0,
 		drawTime = 0.5,
 		aimTime = 0.22,
@@ -1767,8 +1814,9 @@ WeaponConfig.Definitions = {
 	},
 
 	--[[ The SMG for people who want a rifle. Slow for its class, heavy per
-	     round, and the .45 hits hard enough that three shots drop a Common
-	     with room to spare. Kicks noticeably more than its siblings. ]]
+	     round, and the .45 hits hard enough that two body shots drop a Common.
+	     Kicks noticeably more than its siblings. It is the gun everybody starts
+	     with, so that is the first thing the game teaches: two, and the next one. ]]
 	[Enums.Weapon.UMP45] = {
 		id = Enums.Weapon.UMP45,
 		displayName = "UMP-45",
@@ -1777,7 +1825,9 @@ WeaponConfig.Definitions = {
 		class = "SMG",
 		fireMode = "Auto",
 
-		damage = 24,
+		--[[ 25, not 24, and that one point is two body shots on a Common where there were three. Only
+		     within 95 studs, where it starts to fall off. ]]
+		damage = 25,
 		rpm = 600,
 		pellets = 1,
 		magSize = 25,
@@ -1834,7 +1884,10 @@ WeaponConfig.Definitions = {
 		class = "SMG",
 		fireMode = "Auto",
 
-		damage = 25,
+		--[[ As much as the other rifle with its barrel cut down, the Mk 18. At 25 it was the free
+		     UMP-45 with a price, and the second shot stopped being enough at 85 studs; now it
+		     does just short of a hundred. ]]
+		damage = 26,
 		rpm = 700,
 		pellets = 1,
 		magSize = 30,
@@ -2058,9 +2111,9 @@ WeaponConfig.Definitions = {
 		knockback = 18,
 	},
 
-	--[[ Modernised, and it shows: the same 7.62-class punch as the AKM with
-	     most of the climb engineered out. Slower than the M4 and hits harder
-	     for it. ]]
+	--[[ Modernised, and it shows: nearly the AKM's punch with most of the climb
+	     engineered out. A little slower than the M4 and hits harder for it. The
+	     dearest rifle, and by a little the best one if you can only have one. ]]
 	[Enums.Weapon.AK12] = {
 		id = Enums.Weapon.AK12,
 		displayName = "AK-12",
@@ -2071,8 +2124,10 @@ WeaponConfig.Definitions = {
 		class = "Rifle",
 		fireMode = "Auto",
 
-		damage = 30,
-		rpm = 650,
+		--[[ 32 at 700, and it was 30 at 650: the dearest rifle did less than every other but one.
+		     Now it does a tenth more than the M4A1. ]]
+		damage = 32,
+		rpm = 700,
 		pellets = 1,
 		magSize = 30,
 		reserveMax = 300,
@@ -2188,8 +2243,14 @@ WeaponConfig.Definitions = {
 		class = "Rifle",
 		fireMode = "Semi",
 
-		damage = 34,
-		rpm = 800,
+		--[[ 40, and it was 34, which did no more than the free UMP-45 and cost 5,200. Still two body
+		     shots for a Common; what it gains is a shot less on nearly every special. ]]
+		damage = 40,
+		--[[ As fast as a finger, and it was 800, which is what this gun does when it is held down and
+		     this one cannot be. Nothing changes in the hands. What does: the FIRE RATE bar tells the
+		     truth, a clicking program gets no machine gun out of it, and in EVERY MAN FOR THEMSELVES,
+		     where a gun's pace decides what one hit does, it takes nine good hits and not sixteen. ]]
+		rpm = 450,
 		pellets = 1,
 		magSize = 30,
 		reserveMax = 300,
@@ -2235,7 +2296,7 @@ WeaponConfig.Definitions = {
 	},
 
 	--[[ The 416 with the barrel cut down: everything the HK416A5 does, half a
-	     step quicker to bring up and aim, half a step worse past a courtyard. It
+	     step quicker to aim, half a step worse past a courtyard. It
 	     is a sidegrade and priced as one — the roster is meant to have weapons you
 	     pick because they suit you, not only weapons that are better. ]]
 	[Enums.Weapon.HK416D] = {
@@ -2248,7 +2309,9 @@ WeaponConfig.Definitions = {
 		class = "Rifle",
 		fireMode = "Auto",
 
-		damage = 30,
+		--[[ The HK416A5's own number: it is the same gun and the same cartridge. At 30 the cheapest
+		     rifle on the shelf beat the A5 and the AK-12, which cost 2,000 and 3,000 more. ]]
+		damage = 27,
 		rpm = 800,
 		pellets = 1,
 		magSize = 30,
@@ -2256,8 +2319,9 @@ WeaponConfig.Definitions = {
 		penetration = 2,
 		penetrationFalloff = 0.62,
 
-		falloffStart = 210,
-		falloffEnd = 630,
+		--[[ It reached further than the longer A5, which is the wrong way round. ]]
+		falloffStart = 180,
+		falloffEnd = 540,
 		falloffMin = 0.63,
 		maxRange = 1250,
 
@@ -2276,7 +2340,7 @@ WeaponConfig.Definitions = {
 		reloadTime = 2.45,
 		reloadPerShell = 0,
 		drawTime = 0.5,
-		aimTime = 0.22,
+		aimTime = 0.2,
 
 		walkSpeedScale = 0.96,
 		aimWalkSpeedScale = 0.68,
@@ -2309,7 +2373,10 @@ WeaponConfig.Definitions = {
 		class = "Rifle",
 		fireMode = "Auto",
 
-		damage = 46,
+		--[[ Two body shots for a Common, three for a Reinforced one, four for a Riot one and six for a
+		     Hunter, exactly as at 46. What it no longer does is outshoot the M4A1 by a third as an
+		     automatic with a heavier round: a fifth, and it empties its twenty in two seconds. ]]
+		damage = 42,
 		rpm = 600,
 		pellets = 1,
 		magSize = 20,
@@ -2360,7 +2427,7 @@ WeaponConfig.Definitions = {
 	     only answer to a horde that does not stop either. Everything else about it
 	     is the bill for that. It is the least accurate thing you can carry from
 	     the hip, the slowest to bring up, and when it finally runs dry you are
-	     unarmed for four and a half seconds — which is longer than a Hunter needs
+	     unarmed for five and a half seconds — which is longer than a Hunter needs
 	     to cross a room. ]]
 	[Enums.Weapon.M249] = {
 		id = Enums.Weapon.M249,
@@ -2375,8 +2442,11 @@ WeaponConfig.Definitions = {
 		pellets = 1,
 		magSize = 100,
 		reserveMax = 400,
-		penetration = 3,
-		penetrationFalloff = 0.68,
+		--[[ It went through one body more, and kept more in each, than the M4A1, which fires the same
+		     round. With that both machine guns led the whole roster against a horde at every
+		     distance. What they have now is the belt: nobody else fires for so long. ]]
+		penetration = 2,
+		penetrationFalloff = 0.6,
 
 		falloffStart = 200,
 		falloffEnd = 700,
@@ -2395,7 +2465,10 @@ WeaponConfig.Definitions = {
 		recoilRecovery = 8.5,
 		kickback = 0.2,
 
-		reloadTime = 4.6,
+		--[[ A second more than it was. With the marksman rifles down, the two machine guns are
+		     the most there is over a whole wave, by more than any class should be, and this is
+		     where they pay: a belt, not a magazine. Nothing changes while it is firing. ]]
+		reloadTime = 5.6,
 		reloadPerShell = 0,
 		drawTime = 0.8,
 		aimTime = 0.34,
@@ -2434,8 +2507,9 @@ WeaponConfig.Definitions = {
 		rpm = 550,
 		pellets = 1,
 		magSize = 100,
-		reserveMax = 400,
-		penetration = 3,
+		--[[ Three belts, not four. They are heavier than the M249's, and each round does more. ]]
+		reserveMax = 300,
+		penetration = 2,
 		penetrationFalloff = 0.72,
 
 		falloffStart = 220,
@@ -2455,7 +2529,7 @@ WeaponConfig.Definitions = {
 		recoilRecovery = 7.8,
 		kickback = 0.28,
 
-		reloadTime = 5.0,
+		reloadTime = 6.0, -- a second more than it was, as the M249's
 		reloadPerShell = 0,
 		drawTime = 0.9,
 		aimTime = 0.38,
@@ -2490,7 +2564,11 @@ WeaponConfig.Definitions = {
 		damage = 52,
 		rpm = 380,
 		pellets = 1,
-		magSize = 30,
+		--[[ Twenty, as the other two that fire as you click, and it was thirty: 217 a second with
+		     the reload in it, more than any rifle, and one body shot for a plain Common on top.
+		     The rate stays: this is the one of them that keeps up with a finger. The damage
+		     stays: one body shot is what a marksman rifle is. ]]
+		magSize = 20,
 		reserveMax = 240,
 		penetration = 2,
 		penetrationFalloff = 0.72,
@@ -2504,7 +2582,8 @@ WeaponConfig.Definitions = {
 		spreadAim = 0.12,
 		spreadMoving = 2.2,
 		spreadMax = 8.0,
-		bloomPerShot = 1.2,
+		-- A little of it is left at the pace a finger has, and it no longer grows from shot to shot.
+		bloomPerShot = 0.9,
 		bloomRecovery = 5.0,
 
 		recoilVertical = 2.1,
@@ -2533,9 +2612,12 @@ WeaponConfig.Definitions = {
 		knockback = 26,
 	},
 
-	--[[ Full-power 7.62 in a semi-automatic rifle. One body shot per Common,
-	     three bodies per round, and a corridor lined up correctly is a free
-	     multi-kill. The reward for being the player who stops and aims. ]]
+	--[[ Full-power 7.62 in a semi-automatic rifle. One body shot per Common, one to
+	     the head for a Hunter, and three plain Commons in a line fall to one round:
+	     a corridor lined up correctly is a free multi-kill. The reward for being the
+	     player who stops and aims, and only for that one: it is the slowest of the
+	     three that fire as you click, and firing it faster than it settles opens the
+	     cone until it hits nothing at a distance. ]]
 	[Enums.Weapon.M1AEBR] = {
 		id = Enums.Weapon.M1AEBR,
 		displayName = "M1A EBR",
@@ -2546,8 +2628,11 @@ WeaponConfig.Definitions = {
 		class = "Marksman",
 		fireMode = "Semi",
 
-		damage = 88,
-		rpm = 280,
+		--[[ 80 at 200, and it was 88 at 280. That was 411 a second, more than anything with a belt,
+		     through four bodies, at any range: the best at everything it could be used for. 80 is
+		     the least that still goes through three plain Commons (80, 64, 51). ]]
+		damage = 80,
+		rpm = 200,
 		pellets = 1,
 		magSize = 20,
 		reserveMax = 180,
@@ -2563,7 +2648,10 @@ WeaponConfig.Definitions = {
 		spreadAim = 0.06,
 		spreadMoving = 2.5,
 		spreadMax = 9.0,
-		bloomPerShot = 1.8,
+		--[[ Down with the rate: fired as fast as it goes, the cone now just settles between two shots.
+		     At 1.6 it opened further with every one, and this was the marksman rifle that did
+		     worst at a hundred studs. ]]
+		bloomPerShot = 1.25,
 		bloomRecovery = 4.2,
 
 		recoilVertical = 3.0,
@@ -2592,9 +2680,10 @@ WeaponConfig.Definitions = {
 		knockback = 32,
 	},
 
-	--[[ Twenty rounds of marksman rifle, which is the whole argument against the
-	     M1A beside it: slightly less per shot, and you can miss twice without it
-	     mattering. The one marksman weapon that can hold a lane on its own. ]]
+	--[[ The quick one, which is the whole argument against the M1A beside it: less per
+	     shot and two in a line instead of three, but it settles between shots, and you
+	     can miss twice without it mattering. The one marksman weapon that can hold a
+	     lane on its own. ]]
 	[Enums.Weapon.MK11] = {
 		id = Enums.Weapon.MK11,
 		displayName = "MK11 Mod 0",
@@ -2603,7 +2692,10 @@ WeaponConfig.Definitions = {
 		class = "Marksman",
 		fireMode = "Semi",
 
-		damage = 78,
+		--[[ It was 78, which was 217 a second with the reload in it and every shot through three more
+		     bodies: a rifle, a machine gun and a sniper's rifle for the price of a carbine. 65 kills
+		     the same Common, and the one behind it (65, 51). ]]
+		damage = 65,
 		rpm = 260,
 		pellets = 1,
 		magSize = 20,
@@ -2652,9 +2744,11 @@ WeaponConfig.Definitions = {
 	--[[ Bolt-action, in a game about being surrounded — which sounds like a joke
 	     and is the most demanding weapon here. Fifty rounds a minute is one shot
 	     roughly every second and a bit, and it has five before a reload. What it
-	     buys is the hardest hit in the game and the tightest cone: at 95 a body
-	     shot and 380 a head, it removes a Special from across a street before the
-	     Special has decided who to jump.
+	     buys is the hardest bullet you can buy and a round that goes through
+	     more than any other: at 125 a body shot and 500 a head, no special that is not
+	     a boss survives one to the head, a Boomer or a Spitter does not survive one
+	     anywhere in the chest, and a Hunter takes two. It is the gun for whoever does
+	     the specials while somebody else does the horde.
 
 	     Fifty RPM is the fire mode. There is no "Bolt" in FireMode and there does
 	     not need to be — a Semi that can only be fired once a second IS a bolt
@@ -2671,12 +2765,16 @@ WeaponConfig.Definitions = {
 		class = "Marksman",
 		fireMode = "Semi",
 
-		damage = 95,
+		--[[ It was 95, seven more than a gun that fired nearly six times as fast. A head shot left a Charger
+		     standing (380 of 450) and a Hunter took three to the body, so there was nothing it was
+		     the right answer to. ]]
+		damage = 125,
 		rpm = 50,
 		pellets = 1,
 		magSize = 5,
 		reserveMax = 60,
-		penetration = 3,
+		--[[ Five bodies in a line, one more than any other rifle. Once a second is worth lining up. ]]
+		penetration = 4,
 		penetrationFalloff = 0.85,
 
 		falloffStart = 350,
@@ -2758,19 +2856,21 @@ WeaponConfig.Definitions = {
 
 		A gun's damage per second is a burst figure that a magazine interrupts.
 		Counted honestly — magazine, then reload, then magazine — the best gun in
-		the game sustains 351 and the median sustains 168. The Fire Axe sustained
-		620, because there is nothing to interrupt. So the best melee was 1.77x
-		the best GUN at the one job melee is not supposed to be for, while also
+		the game sustains 226 and the median sustains 175. The Fire Axe sustained
+		620, because there is nothing to interrupt. So the best melee was more
+		than twice the best GUN at the one job melee is not supposed to be for, while also
 		being the answer to crowds, while also never running out of ammunition.
 
 		It showed up at the top of the roster as well: a 600-damage axe deleted a
 		450-health Charger in ONE swing, which made the paragraph above about
 		damage being "a statement about Chargers" say something nobody intended.
 
-		The column is now scaled so the best melee sustains 274 — under the best
-		gun's 351 and comfortably over the median's 168. Melee still beats an
-		average weapon on sustained damage, which is correct and is what no
-		reload should buy you, and it no longer beats a good one.
+		The column is now scaled so the best melee sustains 274: a fifth over the
+		best gun and half again the median. On paper. A swing needs the thing within
+		arm's reach, and everything worth 274 a second hits back there: nobody stands
+		beside a Tank for the fifteen seconds an axe needs, and the getting in and the
+		getting out again are not in the number. A rifle does its 175 from across the
+		room.
 
 		CROWD IS UNTOUCHED, and that is the point of doing it this way. `rpm` and
 		`penetration` did not move, and every melee still one-shots a Common at
@@ -3122,7 +3222,7 @@ WeaponConfig.Definitions = {
 
 		── THE DAMAGE IS DELIBERATELY BAD ──────────────────────────────────────
 		2 per pellet, eight pellets, ten times a second: 160 a second against a
-		body that is touching you. The shotgun does 288 and the M249 does 373, so
+		body that is touching you. The shotgun does 250 and the M249 does 373, so
 		this is the WORST close-range weapon in the game measured the way weapons
 		are usually measured — and by 42 studs falloffMin has taken it to 24.
 
@@ -3284,10 +3384,12 @@ WeaponConfig.Definitions = {
 		spinUp = 0.33,
 		spinHold = 2.0,
 
-		--[[ Twenty-six is two shots on a Common and it does not fall off much,
-		     which sounds strong until you notice there are only forty of them and
-		     no way to get a forty-first. See magSize. ]]
-		damage = 26,
+		--[[ Fifty-eight is a Common a bolt, and the one behind it; a second bolt takes
+		     the rest of the line. It was 26, two bolts for the first body and five
+		     for the last, and the gun behind five generators did less than the pistol
+		     everybody has. It sounds strong until you notice there are only forty of
+		     them and no way to get a forty-first. See magSize. ]]
+		damage = 58,
 		rpm = 165,
 		--[[ One. The arc is a line, not a cone — everything this weapon does that
 		     is interesting is in `penetration` below, and a second pellet would
@@ -3417,14 +3519,13 @@ WeaponConfig.Definitions = {
 		     code knows; it only ever behaved as Semi.) ]]
 		fireMode = "Semi",
 
-		--[[ Three Commons, or two thirds of a Hunter, in one ball.
+		--[[ A Hunter, a Jockey or a Tongue in one ball, and a Charger in two.
 
-		     150 against fifty health is not overkill for its own sake — it is
-		     what makes the shot worth the wait, and it is the only number in the
-		     roster that kills a Rare-tier special in two. Set against eight
-		     shots and no refill, the whole weapon is 1,200 points of damage that
-		     have to be aimed. ]]
-		damage = 150,
+		     It was 150, which left a Hunter standing for the second and a half this
+		     takes to be ready again, and a rifle off the shelf did better. Eight
+		     balls and no refill: now they are eight specials, and that is a reward
+		     worth throwing four breakers for. ]]
+		damage = 260,
 		--[[ One ball. A blunderbuss firing shot would be a third shotgun and the
 		     game already has five; everything interesting here is in the fact
 		     that it is one projectile that has to be pointed. ]]
@@ -3540,7 +3641,7 @@ WeaponConfig.Definitions = {
 
 		── AND IT IS SLOW, WHICH IS THE OTHER HALF ─────────────────────────────
 		Seventy-five rounds a minute is a real pump between shots, against the
-		DAO-12's two hundred and forty. Nothing else in this game makes you wait
+		DAO-12's hundred and sixty-five. Nothing else in this game makes you wait
 		that long after committing to a shot, and a wall of pellets you could
 		send twice a second would just be the DAO-12 with better numbers. The
 		pause is what stops it being that.
@@ -3883,7 +3984,7 @@ WeaponConfig.Definitions = {
 
 		--[[
 			Forty-two a ball at three hundred a minute is 210 a second, against the
-			217 it did before and a roster median of 338. Almost exactly where it
+			217 it did before and a roster median of 330. Almost exactly where it
 			was on paper, and nowhere near where it was in a fight: what it gave up
 			is the spray, and a miss now costs a ball that has already left the
 			barrel. Two balls to a Common, either way.

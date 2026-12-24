@@ -29,6 +29,8 @@ export type InfectedDefinition = {
 
 	walkSpeed: number,
 	runSpeed: number,
+	chargeSpeed: number?, -- a Charger's charge, where that is not its run
+	playedSpeed: number?, -- on foot in a player's hands (Versus), where that is not its run
 	sprintChance: number, -- 0-1 odds this Common sprints rather than shambles
 	turnSpeed: number, -- degrees per second the model may rotate
 	jumpPower: number,
@@ -184,7 +186,7 @@ InfectedConfig.Definitions = {
 			the same moment and this one silently won.
 
 			200 sits in the gap between what the heaviest scoped rifle delivers to
-			a head (158) and what a magnum does (222), and neither of them asks
+			a head (158) and what a magnum does (210), and neither of them asks
 			this gate any more: a bullet through the head takes the head off and
 			leaves the body, however hard it hit (GoreConfig.Scoring,
 			BulletHeadshotsNeverGib), and no bullet overkills a Common by 200
@@ -302,7 +304,9 @@ InfectedConfig.Definitions = {
 		isSpecial = true,
 
 		walkSpeed = 13,
-		runSpeed = 44, -- charge speed; terrifying in a corridor
+		runSpeed = 24, -- how it stalks: faster than a survivor who walks, slower than one who sprints
+		chargeSpeed = 44, -- the charge and nothing else; terrifying in a corridor
+		playedSpeed = 44, -- a player's own Charger, which has no brain to close the distance for it
 		sprintChance = 1.0,
 		turnSpeed = 95, -- clumsy on purpose: this is the dodge window
 		jumpPower = 30,
@@ -829,6 +833,12 @@ InfectedConfig.Pace = 0.92
 for _, definition in InfectedConfig.Definitions do
 	definition.walkSpeed *= InfectedConfig.Pace
 	definition.runSpeed *= InfectedConfig.Pace
+	if definition.chargeSpeed then
+		definition.chargeSpeed *= InfectedConfig.Pace
+	end
+	if definition.playedSpeed then
+		definition.playedSpeed *= InfectedConfig.Pace
+	end
 end
 
 --[[

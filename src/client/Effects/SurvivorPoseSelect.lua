@@ -54,12 +54,17 @@ local DOWNED = SurvivorPoseConfig.Downed
 local CHARGER = SurvivorPoseConfig.Charger
 local JOCKEY = SurvivorPoseConfig.Jockey
 local SLIDE = SurvivorPoseConfig.Slide
+local HEAL = SurvivorPoseConfig.Heal
 local MOTION = SurvivorPoseConfig.Motion
 local JOLT = SurvivorPoseConfig.Jolt
 local LINEUP = SurvivorPoseConfig.Lineup
 local HANG_TIME = GameConfig.Survivor.LedgeHangTime
 
 local SurvivorPoseSelect = {}
+
+-- What a lineup mannequin is told to show, as the FL_Healing of a real survivor.
+local MANNEQUIN_HEAL: { [string]: string } = { Heal = "Self", HealFriend = "Friend" }
+local HEAL_KEYS = table.freeze({ HealKneel = true, HealStand = true, HealFriend = true })
 
 --[[ The states a body is "alive" in, for the corpse rule: a body this client
      has seen in one of these and then sees Dead is held where it fell. ]]
@@ -334,6 +339,10 @@ function SurvivorPoseSelect.newSubject(model: Model, player: Player?, mannequin:
 		hitAt = -math.huge,
 		reloading = false,
 		sliding = false,
+		healing = "",
+		healSince = 0,
+		healSeconds = 0,
+		stillSince = nil,
 		blackAndWhite = false,
 		velocity = Vector3.zero,
 		lastPosition = nil,
@@ -410,6 +419,14 @@ function SurvivorPoseSelect.observe(sub, rig, now: number, dt: number)
 		then read(sub, nil, PM.Variant, "") == "Slide"
 		else read(sub, PA.IsSliding, nil, false) == true
 
+	local healing = if sub.mannequin
+		then MANNEQUIN_HEAL[read(sub, nil, PM.Variant, "")] or ""
+		else read(sub, PA.Healing, nil, "")
+	if healing ~= sub.healing then
+		sub.healing, sub.healSince = healing, now
+	end
+	sub.healSeconds = read(sub, PA.HealSeconds, nil, if sub.mannequin then 5 else 0)
+
 	local health = if sub.mannequin
 		then read(sub, nil, PM.Health, 100)
 		else read(sub, PA.Health, nil, 0) + read(sub, PA.TempHealth, nil, 0)
@@ -431,6 +448,11 @@ function SurvivorPoseSelect.observe(sub, rig, now: number, dt: number)
 	end
 	local v = sub.velocity
 	sub.speed = Vector3.new(v.X, 0, v.Z).Magnitude
+	if sub.speed > HEAL.KneelFrom then
+		sub.stillSince = nil
+	elseif not sub.stillSince then
+		sub.stillSince = now
+	end
 
 	-- Shots: a player's from the remote, a mannequin's from its Shot counter.
 	local count, direction = nil, nil
@@ -505,6 +527,17 @@ function SurvivorPoseSelect.key(sub, current: string?, humanoid: Humanoid, now: 
 	elseif state ~= STATE.Pinned then
 		if sub.sliding and UPRIGHT[state] then
 			return if twoHanded(sub) then "Slide" else "SlideOneHand"
+		end
+		if sub.healing ~= "" and UPRIGHT[state] then
+			-- A medkit. On a friend it is both hands out to them, wherever its owner stands.
+			if sub.healing == "Friend" then
+				return "HealFriend"
+			end
+			-- Down on a knee where it stands, and only up out of it for a real step.
+			local kneels = if current == "HealKneel"
+				then sub.speed < HEAL.KneelTo
+				else sub.stillSince ~= nil and now - sub.stillSince >= HEAL.KneelAfter
+			return if kneels then "HealKneel" else "HealStand"
 		end
 		return nil
 	end
@@ -725,6 +758,28 @@ local function buildPummel(sub, ctx, out)
 	end
 end
 
+--[[ How far a heal is, 0 to 1. A mannequin's goes round and round. ]]
+function SurvivorPoseSelect.healShare(sub, now: number): number
+	local seconds = math.max(sub.healSeconds, 0.05)
+	local gone = now - sub.healSince
+	return if sub.mannequin then gone % seconds / seconds else math.clamp(gone / seconds, 0, 1)
+end
+
+--[[ A medkit: the hands low, at the kit on the floor, until the roll is out of it, and
+     back up to the arm. What goes round the arm is the pose's Motion, and this answers
+     how much of it there is just now. The same shares of the time as the hands in first
+     person (Weapon/HealPose), so that a teammate looks done when they are. ]]
+local function buildHeal(sub, ctx, out): number
+	local share = SurvivorPoseSelect.healShare(sub, ctx.now)
+	local low = smoothstep(share / 0.12) * (1 - smoothstep((share - HEAL.Reach + 0.06) / 0.1))
+	if ctx.key ~= "HealFriend" and low > 0 then
+		addX(out, "shoulderR", HEAL.ReachArm * low)
+		addX(out, "shoulderL", HEAL.ReachArm * 0.5 * low)
+		addX(out, "waist", HEAL.ReachWaist * low)
+	end
+	return smoothstep((share - HEAL.From + 0.04) / 0.08) * (1 - smoothstep((share - HEAL.To) / 0.06))
+end
+
 --[[
 	This frame's angles for `ctx.key`, written into `out` (a scratch table the
 	caller owns). `ctx.base` is the compiled pose with its pelvis already
@@ -781,6 +836,10 @@ function SurvivorPoseSelect.build(sub, ctx, out)
 			out.kneeR += LEDGE.PullKnee * p
 			out.kneeL += LEDGE.PullKnee * p
 		end
+	end
+
+	if HEAL_KEYS[key] then
+		gain *= buildHeal(sub, ctx, out)
 	end
 
 	local rows = MOTION[key]

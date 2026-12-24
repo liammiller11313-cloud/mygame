@@ -114,6 +114,7 @@ local PIN_KEYS = table.freeze({
 local LEDGE_KEYS = table.freeze({ Ledge = true, LedgeLate = true })
 local SMOKER_KEYS = table.freeze({ SmokerDrag = true, SmokerHold = true })
 local SLIDE_KEYS = table.freeze({ Slide = true, SlideOneHand = true })
+local HEAL_KEYS: { [string]: boolean } = { HealKneel = true, HealStand = true, HealFriend = true }
 --[[ Poses whose body lies across the floor, hangs off a wall or rides the
      Charger: those take the local no-collide (A9), so a walker on this client
      does not trip over a body the server still holds upright. ]]
@@ -227,6 +228,8 @@ local function transitionFor(old: string?, new: string?)
 			return plain(BLEND.UprightRelease, outCubic, false)
 		elseif old and SLIDE_KEYS[old] then
 			return plain(BLEND.SlideUp, smoothstep, false)
+		elseif old and HEAL_KEYS[old] then
+			return plain(BLEND.HealUp, smoothstep, false)
 		end
 		return plain(BLEND.Retarget, smoothstep, false)
 	end
@@ -254,8 +257,11 @@ local function transitionFor(old: string?, new: string?)
 		end
 		return plain(BLEND.Retarget, smoothstep, true)
 	end
-	-- Caught out of a slide is caught standing: the special is as quick either way.
-	if old == nil or (SLIDE_KEYS[old] and not SLIDE_KEYS[new]) then
+	-- Caught out of a slide, or over a medkit, is caught standing: the special is as quick either way.
+	if HEAL_KEYS[new] then
+		return plain(BLEND.ToHeal, smoothstep, false)
+	end
+	if old == nil or HEAL_KEYS[old] or (SLIDE_KEYS[old] and not SLIDE_KEYS[new]) then
 		if SLIDE_KEYS[new] then
 			return plain(BLEND.ToSlide, smoothstep, false)
 		elseif LEDGE_KEYS[new] then

@@ -77,6 +77,7 @@ local Trove = require(Shared.Util.Trove)
 local Types = require(Shared.Types)
 
 local InfectedBrain = require(script.Parent.InfectedBrain)
+local InfectedPoser = require(script.Parent.InfectedPoser)
 
 local InfectedService = {}
 
@@ -734,6 +735,10 @@ function InfectedService:spawn(kind: string, position: Vector3, cframe: CFrame?,
 	}
 
 	record.brain = InfectedBrain.new(model, definition)
+	-- Before its module says the first thing about what it is doing.
+	if definition.isSpecial then
+		InfectedPoser.add(record)
+	end
 
 	--[[ The other half of the tier. Health went on the Humanoid in _configure;
 	     this is the claw, and it lives on the brain because the brain is what
@@ -1372,6 +1377,7 @@ function InfectedService:_unlist(record: any)
 		return
 	end
 	record.unlisted = true
+	InfectedPoser.remove(record.model)
 
 	local list = self._alive
 	local index = record.index
@@ -1424,7 +1430,7 @@ function InfectedService:stagger(model: Model, direction: Vector3, duration: num
 		return
 	end
 
-	record.brain:stagger(duration)
+	record.brain:stagger(duration, direction)
 
 	--[[ What every screen draws the reel from. Here and not in the brain, because a sleeper
 	     getting up goes through brain:stagger too and nobody has pushed it. A hair of
@@ -1891,6 +1897,8 @@ function InfectedService:setPaused(on: boolean)
 	self._paused = wanted
 	if wanted then
 		self._pausedAt = os.clock()
+		-- The poses stand still with it, here and on every screen. See InfectedPose.clock.
+		self._folder:SetAttribute(Attributes.Horde.HeldAt, Workspace:GetServerTimeNow())
 		-- A Humanoid walks on to its last MoveTo point with no script running, and a
 		-- walk cycle goes on under a body that has stopped.
 		for _, record in self._alive do
@@ -1926,6 +1934,15 @@ function InfectedService:setPaused(on: boolean)
 	local now = os.clock()
 	local pausedFor = math.max(now - (self._pausedAt or now), 0)
 	self._pausedAt = nil
+	local folder = self._folder
+	local heldAt = folder:GetAttribute(Attributes.Horde.HeldAt)
+	if heldAt then
+		folder:SetAttribute(
+			Attributes.Horde.HeldFor,
+			(folder:GetAttribute(Attributes.Horde.HeldFor) or 0) + Workspace:GetServerTimeNow() - heldAt
+		)
+		folder:SetAttribute(Attributes.Horde.HeldAt, nil)
+	end
 	for _, record in self._alive do
 		record.lastUpdate += pausedFor
 		if record.burnLastAt > 0 then

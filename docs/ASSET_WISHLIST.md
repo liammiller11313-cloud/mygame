@@ -111,7 +111,7 @@ WeaponConfig has 45 weapons: 39 guns and launchers and 6 melee. Four of them are
 
 **Polish**
 - [ ] A `Muzzle` at the front of `RPG-7 Walrus Spec`. In the same change, ask Claude to delete its `modelRotation` (`RPG7WalrusSpec` in src/shared/Config/WeaponConfig.lua), or it will point backwards.
-- [ ] Belt-fed clips for `M249` and `M60E4`: `AnimationConfig.Weapon.LMG` (AnimationConfig.lua:358-363); reloads of 4.6 s and 5.0 s.
+- [ ] Belt-fed clips for `M249` and `M60E4`: `AnimationConfig.Weapon.LMG` (AnimationConfig.lua:358-363); reloads of 5.6 s and 6.0 s.
 - [ ] A hold and a shot for the submachine guns, made together and held level: `AnimationConfig.Weapon.SMG` (AnimationConfig.lua:386-391). Today they borrow the rifle's two, and keep a reload of their own.
 - [ ] A hold, a shot and a reload for `Dual Pistol`: both arms out, a pistol in each hand, both pointing ahead. The pair needs a row of its own in `AnimationConfig.Weapon` with them; today it borrows the one-pistol clips, whose hold clasps the hands together, so on a teammate's screen the two guns cross.
 - [ ] Ejected brass in `ReplicatedStorage/Assets/Ammo/Casings/`: `Casing_9mm`, `Casing_45ACP`, `Casing_357`, `Casing_556`, `Casing_762`, `Casing_12ga`. The code-built ones already read well; keep yours to a few parts. Doc: docs/AMMO_MODELS.md.

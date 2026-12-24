@@ -16,9 +16,11 @@ editing it by hand.
 | Jump | Space | A | JUMP button |
 | Crouch | Ctrl / C | B | CROUCH button |
 | Slide | Ctrl / C while you run | B while you run | CROUCH button while you run |
-| Use / revive / pick up | E | X | USE button |
-| Use the held item | H, or **fire** | **Fire** (RT) | **FIRE button** |
-| Throw | G, or **fire** | **Fire** (RT), or D-pad ► twice | **FIRE button**, or the tile twice |
+| Revive / pick up / open | E | X | the button that says REVIVE, TAKE, OPEN |
+| Use the held item | H, or **fire** | **Fire** (RT) | **USE button** (FIRE's place) |
+| Heal with a gun out | H | D-pad ▼ twice | HEAL button, when you are hurt |
+| Put a medkit away again | switch to a gun | switch to a gun | the same button, which says STOP |
+| Throw | G, or **fire** | **Fire** (RT), or D-pad ► twice | **THROW button** (FIRE's place), or the tile twice |
 | Swap your two guns | Mouse wheel | RB from the primary, LB from the secondary | tap the ammo counter |
 | Last weapon | Y | — | — |
 | Primary | 1 | RB, LB | hotbar tile |
@@ -28,7 +30,7 @@ editing it by hand.
 | Pills | 5 | D-pad ▲ | hotbar tile |
 | Ability 1 / 2 | Z / X | hold View, then X / Y | the ability's own button |
 | Special (as a walrus) | F | View | SPECIAL button |
-| Ping | tap Q | tap D-pad ◄ | PING button; on a phone it is the USE button, when there is nothing to use |
+| Ping | tap Q | tap D-pad ◄ | PING button; on a phone it is the REVIVE and TAKE button, when there is nothing to take |
 | Say something | hold Q | hold D-pad ◄ | hold PING |
 | The tab before, the next tab | click it | LB, RB | tap it |
 | Backpack | B | pause menu | pause menu |
@@ -176,6 +178,13 @@ itself where the list has nothing to press.
 They are the screen in front's and no other's. Nothing changes weapon behind it, not
 even in a round that started while it was open; and with Roblox's own menu up, or
 while you are typing, they do nothing here.
+
+## In the shop
+
+Press a gun on the wall and it lies under the lamp. Drag it there, with the mouse or a
+finger, to turn it; let go and it turns by itself. The one big button is BUY, SAVE FOR IT
+when you are short, and CARRY THIS when the gun is yours: that puts it in the loadout you
+spawn with. CLOSE says VOTE NOW while a vote for the next map is waiting behind the shop.
 
 ## On a console with a pointer
 
@@ -340,7 +349,12 @@ slot key a second time; they were the only two ways before, and a player who kne
 neither reasonably concluded the game would not let them heal.
 
 The heal runs on its own timer with a bar (HEALING YOURSELF · 4), so a click
-starts it and holding the button down is harmless. It is gated on the slot rather
+starts it and holding the button down is harmless, and clicking again does nothing. Your
+gun goes down and your hands do it: they open the kit, wind a bandage round your arm and
+press it down, for as long as it really takes, twice as quick on adrenaline. A shot, a
+reload or another weapon ends it and the gun is back at once; a shove does not, and the
+hands go on where they were. A teammate sees you go down on one knee with the kit open beside
+you, or bend over your arm if you keep walking. It is gated on the slot rather
 than on what you are carrying: pull the trigger with a **throwable** out and
 nothing is spent.
 
@@ -349,9 +363,10 @@ nothing is spent.
 **The prompt is the button.** When something is usable, the prompt in the middle
 of the screen becomes a panel you tap — "TAP TO TAKE UMP-45", "HOLD TO REVIVE
 NICK". Press and hold for anything with a bar; a plain tap for everything else.
-The corner USE button still works and is still there; the prompt is where a thumb
+There is a button in the pad for it as well, and that one says what it would do:
+REVIVE, TAKE, PULL UP, READ, OPEN. The prompt is where a thumb
 actually goes, because it is what the eye is already reading. A tablet has room for
-PING as well, over USE and always up, so the very thing USE would pick up can be
+PING as well, over that button and always up, so the very thing it would pick up can be
 pointed out first; a phone has one button that is either. It is a thumb tall,
 no wider than its words, and never within 12 pixels of another button, so a thumb
 meant for the pad cannot pick a gun up. A name too long for a small phone is set
@@ -377,8 +392,28 @@ SENSITIVITY. The first 6 points of it count for nothing, so a tap on the trigger
 not nudge your aim.
 
 **The hotbar is the other button.** Tap a slot to select it, tap it again to
-spend a consumable. That is how a phone player takes a medkit or pills — there
-is no separate USE-ITEM button and there does not need to be one.
+spend a consumable. That goes on working, but nobody has to know it any more:
+
+**With an item in your hands the big button is USE.** With a medkit or pills out, FIRE
+is not there; in its place is a green button with the item itself on it that says USE.
+With a bomb it is orange and says THROW. The word is always there, whatever BUTTON
+NAMES says, and these are the only filled buttons on the pad. While a medkit runs the
+button's edge fills round with the time and it says STOP: tap it and the kit is put
+away. That costs you the time and never the kit. A tap within half a second of the
+first is a double tap and stops nothing. At full health USE is dark, because it would do
+nothing, and says so if you try.
+
+**HEAL is for when you have a gun out.** It is green too, over the pad, with a picture
+of what it would use. One tap does all of it; your gun stays the gun in your hands. It is there
+at 75 health or less with a medkit, and at once after you have been down; at 60 or less
+with pills and 45 or less with adrenaline, counting what you have borrowed. The medkit
+goes first, as with H. It waits a third of a second before it comes and most of a second
+before it goes, so it does not blink in a fight. With a full bag and full health it is
+not there at all. A teammate's medkit is still held on them: that button says HELP.
+
+**One word is one thing.** USE uses what you hold, HEAL heals you, THROW throws.
+The button for doors, friends and things on the floor was called USE as well, and is
+now called what it does.
 
 **So is the ammo counter: tap it to swap your two guns.** It is right under FIRE
 and JUMP, where the gun tiles are the far end of the row, and the tab on its left with
@@ -409,14 +444,16 @@ the words for good (ON), or does without them from the start (OFF).
 
 | Button | Picture | Changes when |
 |---|---|---|
-| FIRE | a cartridge | a knife with melee up, a lob arc with a throwable up, a cross with the medkit up, a capsule with pills or adrenaline up; a grey cross with the defibrillator up; a forward arrow while you watch a teammate |
+| FIRE | a cartridge | a knife with melee up; a grey cross with the defibrillator up; a forward arrow while you watch a teammate. With an item up it is not there: see the next |
+| USE, THROW | the item itself | in FIRE's place with a medkit, pills, adrenaline or a throwable in your hands; STOP while a medkit runs, its edge filling; dark at full health |
+| HEAL | the medkit, pills or adrenaline it would use | only while it would do something, with a gun or a knife out; STOP while the medkit runs |
 | AIM | a scope | lit orange while aiming; a back arrow while you watch a teammate |
 | RELOAD | a circular arrow | |
 | SHOVE | an open palm | |
 | MELEE | a knife | lit orange while the melee weapon is out |
 | JUMP | an arrow up from a line, as on Roblox's own jump button | its word is GET OUT while you sit in a turret |
 | CROUCH | somebody on one knee | lit while crouched; SLIDE, somebody sliding along the floor, while a press would be a slide, and lit until the slide is over |
-| USE | a hand with a finger up | comes and goes with the prompt; on a phone it is PING the rest of the time, and stays PING under a thumb that is on it |
+| REVIVE, TAKE, OPEN ... | a hand with a finger up | its word is what a press would do, and is always there; it comes and goes with the prompt; on a phone it is PING the rest of the time, and stays PING under a thumb that is on it |
 | PING | a map pin | a tablet's own button, always up |
 | ABILITY 1 / 2 | the ability's own picture | dark with the seconds left over it while on its cooldown; lit while you pick a spot; only there with an ability in the slot |
 | SPECIAL | a fan of jets | only while a walrus, in the place of the ability that made you one |
@@ -424,7 +461,7 @@ the words for good (ON), or does without them from the start (OFF).
 FIRE's picture follows the slot because the trigger spends what is in your hand
 (see above): the button says what a press will do before you press it. The one
 item the trigger cannot spend is the defibrillator. It rides the health slot,
-but a defib is used *on* somebody, with USE on their body, so FIRE keeps the
+but a defib is used *on* somebody, with REVIVE on their body, so FIRE keeps the
 cross and greys it rather than promise a heal.
 
 A grey button is one a press would do nothing on: an ability on its clock, FIRE

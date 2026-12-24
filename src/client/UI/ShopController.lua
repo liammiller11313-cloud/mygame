@@ -2,86 +2,83 @@
 --[[
 	ShopController — the shop, and the only place Dollars are spent.
 
-	Three tabs down the top, a list of what is in the tab down the left, and one
-	big panel on the right holding a rotating 3D weapon, its price, and its
-	numbers. Pick a row, look at it, buy it.
+	A gun counter at night. The wall of guns is on the left, each on its hook with
+	a paper price or a stamp; the one that was picked lies under the lamp on the
+	right, turning, and under it stand its numbers beside the numbers of the gun
+	you carry. This file is the shopkeeper: it knows the catalogue, the money and
+	what is whose. What it all looks like is five files of their own:
+
+	  UI/ShopRoom    the wall, the counter, the bulb and what the light does
+	  UI/ShopRack    the guns on their hooks, and their pictures
+	  UI/ShopTag     paper on a string, and the stamp
+	  UI/ShopShells  the numbers, as shells, against the gun you carry
+	  UI/GunOutline  the painted shape of a gun with no model
+
+	── WHY IT IS A ROOM AND NOT A PANEL ─────────────────────────────────────────
+	It was a panel: a list of words, an empty box and six thin bars, between a
+	main menu that is a place and a map vote that is a table of photographs. The
+	owner called it bland, and beside those two it was. So it fills the screen as
+	they do, it is lit by the same bulb, and what is for sale is seen before it is
+	read. One thing is the brightest at any time: the gun under the lamp.
+
+	A room has no outside to click on, so the way out is CLOSE, and the same back
+	button as everywhere (WayBack). And it hides what is behind it, which a panel
+	did not: while a map vote is waiting back there, CLOSE is lit and says VOTE NOW.
+
+	── IS IT BETTER THAN MINE ───────────────────────────────────────────────────
+	The one question anybody has at a counter. Every number is drawn against the
+	gun in the same slot of the loadout you spawn with: shells you would gain are
+	bright, shells you would lose are hollow, and the two numbers stand side by
+	side (UI/ShopShells). `lineFor` says how a number becomes shells.
 
 	── TWO FAMILIES OF STATS ────────────────────────────────────────────────────
 	A gun is compared against guns and a melee against melee, on different rows.
 	Sharing one set and one normalisation was wrong in both directions: a machete
 	drew MAGAZINE empty and ACCURACY, CONTROL and RELOAD all FULL, while the fire
-	axe's 420 damage set a ceiling that collapsed every gun's damage bar into the
+	axe's 420 damage set a ceiling that collapsed every gun's damage into the
 	bottom fifth of it. See GUN_STATS and MELEE_STATS.
 
-	── WHY THE STATS ARE BARS AND NOT NUMBERS ───────────────────────────────────
-	"28 damage, 750 RPM, 2.5° hip spread" is four facts nobody can compare. The
-	same four as bars against the best in the roster is one picture that answers
-	the only question being asked, which is "is this better than what I have".
+	── WHERE TEN SHELLS IS ──────────────────────────────────────────────────────
+	Ten is the best there is for sale and one is the worst, never an arbitrary
+	number. Recoil, spread and reload are INVERTED — less is better, and a row
+	that grew as a gun got worse would read backwards.
 
-	Every bar is normalised against the extremes of the whole roster rather than
-	against an absolute, so a full bar means "the best there is" rather than "an
-	arbitrary number I hit". Recoil and spread are INVERTED — less is better, and
-	a bar that grew as a gun got worse would read backwards.
+	The two machine guns stretch RELOAD to six seconds, so every other gun stands
+	in the upper half of that row. That is the honest result: a belt change IS the
+	slowest reload in the game, and against it a rifle's genuinely is fast.
 
-	── THE RELOAD BAR IS FLATTER THAN IT WAS, ON PURPOSE ────────────────────────
-	Adding the two machine guns took the reload range from 0.7-3.0 seconds to
-	0.7-5.0, so every other gun now draws inside the top half of that bar — an
-	existing weapon keeps about 53% of the span it used to have.
-
-	That is the honest result rather than a regression to fix. A five-second belt
-	change IS the slowest reload in the game, and against a roster that contains
-	one, a 2.5-second rifle reload genuinely is fast. The alternative was trimming
-	the M60E4's reload to protect a bar, which is designing the weapon around the
-	readout instead of the other way round.
-
-	Worth knowing if the roster ever grows a weapon slower still: past about seven
-	seconds this bar stops distinguishing anything that is not a machine gun, and
-	the answer then is a separate family, the way melee and the launcher already
-	are — not a shorter reload.
-
-	── WHY COMING-SOON ENTRIES ARE SHOWN ────────────────────────────────────────
-	The three specials have no model, no stats and no behaviour. They are drawn
-	anyway, greyed and unbuyable, because a SPECIALS tab that is empty reads as
-	broken while one holding three greyed rockets reads as a plan. It also means a
-	model dropped into the Assets folder later has an obvious place to land.
-
-	The melee placeholders that used to sit beside them are gone: all five melee
-	weapons are real now, with models, stats and a slot of their own.
+	── A GUN WITH NO MODEL, AND ONE THAT IS COMING ──────────────────────────────
+	Both are the painted outline of their kind of gun, on the rack and under the
+	lamp, with a word that says which it is. An entry marked `soon` hangs with a
+	SOON tag and cannot be bought: a plan, and not a hole.
 
 	── WHAT THIS SCREEN NEVER DOES ──────────────────────────────────────────────
 	It never decides whether a purchase is allowed, never prices anything from
 	its own arithmetic, and never moves the balance itself. It sends an id and
 	draws what comes back. See ProfileController.
 
-	── THE SHOP FLOOR ───────────────────────────────────────────────────────────
-	This is the screen a player comes back to with money in their pocket, so it
-	is the one panel that puts on a show, and every part of the show is the
-	answer to a question they are already asking:
+	── A SALE ───────────────────────────────────────────────────────────────────
+	The answer comes back yes: the tag is torn off its string and falls, the stamp
+	lands where it hung, the light jumps, the gun whips round once more and the
+	balance rolls down to what is left. None of it decides or waits for anything,
+	and every control is live the whole time. Under Reduce Motion the stamp is
+	there and the light swells once.
 
-	  * The door. The shop opens behind a roller shutter that flies up into the
-	    header (Widgets.panel's "shutter" door — this is the only screen that
-	    asks for one), and the stat bars fill from empty once it is up.
-	  * The bars ease to every new selection instead of jumping, and a bar that
-	    beats the gun you were just looking at flashes. "Is this better than
-	    what I have" is the whole job of the column; the flash says yes.
-	  * OWNED. Buying something stamps an OWNED chip into the corner of the
-	    picture, whips the gun round an extra turn, and rolls the balance down
-	    to what is left. The chip stays as a quiet corner mark whenever an owned
-	    thing is selected, and it never sits on the gun.
-
-	None of it decides anything or waits for anything: the bars land on the
-	numbers they always drew, the chip follows the same ownership the row
-	already shows, the roll ends on the server's balance, and every control is
-	live the whole time. Under Reduce Motion all of it simply arrives.
+	── AND THEN IT IS IN YOUR HANDS ─────────────────────────────────────────────
+	The button that said BUY says CARRY THIS, and one press puts the gun into the
+	loadout you spawn with. It used to say OWNED and be dead, and getting a gun
+	you had just bought into your hands meant closing the shop, opening LOADOUTS,
+	the slot, and finding it again in a list.
 
 	── SAVE FOR IT ──────────────────────────────────────────────────────────────
 	A gun the player cannot afford yet is still a choice they can make, so its
-	button offers SAVE FOR IT and names the gap rather than sitting dead. That
-	pins it as the one thing they are saving for (ProfileController:setGoal;
-	the server checks it and never flushes for it), and the menu's wallet line
-	and the debrief follow it from then on — GoalBook says what they say. The
-	footer counts the roster the way scripts/economy.py does, and the purchase
-	that completes it, or that lands the pinned gun, says so in words.
+	button offers SAVE FOR IT, and the line over it says how much is missing and
+	about how many rounds that is. That pins it as the one thing they are saving
+	for (ProfileController:setGoal; the server checks it and never flushes for
+	it), and the menu's wallet line and the debrief follow it from then on —
+	GoalBook says what they say. The count under the balance is the roster's, the
+	way scripts/economy.py counts it, and the purchase that completes it, or that
+	lands the pinned gun, says so in words.
 ]]
 
 local Players = game:GetService("Players")
@@ -94,8 +91,10 @@ local Attributes = require(Shared.Net.Attributes)
 local AudioConfig = require(Shared.Config.AudioConfig)
 local Enums = require(Shared.Enums)
 local EconomyConfig = require(Shared.Config.EconomyConfig)
+local GameModeConfig = require(Shared.Config.GameModeConfig)
 local PassConfig = require(Shared.Config.PassConfig)
 local Registry = require(Shared.Util.Registry)
+local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
@@ -103,64 +102,49 @@ local WeaponConfig = require(Shared.Config.WeaponConfig)
 local FreeCursor = require(script.Parent.FreeCursor)
 local GamepadFocus = require(script.Parent.GamepadFocus)
 local GoalBook = require(script.Parent.GoalBook)
+local GunOutline = require(script.Parent.GunOutline)
 local ImageCheck = require(script.Parent.ImageCheck)
+local SafeArea = require(script.Parent.SafeArea)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local ShopFloor = require(script.Parent.ShopFloor)
+local ShopRack = require(script.Parent.ShopRack)
+local ShopRoom = require(script.Parent.ShopRoom)
+local ShopShells = require(script.Parent.ShopShells)
+local ShopTag = require(script.Parent.ShopTag)
 local TabKeys = require(script.Parent.TabKeys)
+local UiMotion = require(script.Parent.UiMotion)
 local UiSound = require(script.Parent.UiSound)
 local WayBack = require(script.Parent.WayBack)
 local WeaponPreview = require(script.Parent.WeaponPreview)
 local Widgets = require(script.Parent.Widgets)
 
 local COLOR = UITheme.Color
+local FACE = UITheme.Face
 local FONT = UITheme.Font
 local LAYOUT = UITheme.Layout
 local PANEL = UITheme.Panel
 local SHAPE = UITheme.Shape
+local SHOP = UITheme.Shop
 local SHOP_FX = UITheme.ShopFx
 local TEXT = UITheme.TextSize
 
 local player = Players.LocalPlayer
 
--- ── layout, in reference pixels ─────────────────────────────────────────────
---[[ Only the two numbers that are genuinely this screen's: how wide two columns
-     of weapon want to be, and how tall it is worth growing on a big display.
-     Header, tabs, footer, scrim, rows and panel treatment all come from
-     UITheme.Panel, which is what makes this look like the same game as the
-     settings panel next to it. ]]
-local PANEL_WIDTH = 860
-local PANEL_MAX_HEIGHT = 620
-
-local HEADER_HEIGHT = PANEL.HeaderHeight
 local TAB_HEIGHT = if UserInputService.TouchEnabled then PANEL.TabHeightTouch else PANEL.TabHeight
-local FOOTER_HEIGHT = PANEL.FooterHeight
-
---[[ Everything above and below the list-and-detail body, which is the panel's
-     height minus this. One sum, read by build() to size the body and by
-     layoutDetail to know how tall it is — see layoutDetail for why it no longer
-     asks the engine. ]]
-local BODY_INSET = HEADER_HEIGHT + TAB_HEIGHT + FOOTER_HEIGHT + 10
-
---[[ The list on the left and the detail on the right. A fraction rather than an
-     offset so the split holds on a phone, where the whole panel is narrower. ]]
-local LIST_WIDTH = 0.36
-
-local ROW_HEIGHT = PANEL.RowHeight
-local ROW_HEIGHT_TOUCH = PANEL.RowHeightTouch
-
---[[ How tall the 3D preview is, as a fraction of the detail column. The rest is
-     price, name, stats and the buy button — and the weapon is the reason the
-     player is here, so it gets the largest single piece. ]]
-local PREVIEW_HEIGHT = 0.42
 
 --[[ Which numbers are drawn, in this order, and how each one is normalised.
 
-     `invert` marks the ones where less is better. Without it a bar for recoil
+     `invert` marks the ones where less is better. Without it a row for recoil
      would fill up as a gun got harder to control, which is exactly backwards
      and is the kind of thing nobody notices until they have bought the wrong
-     gun twice. ]]
+     gun twice.
+
+     `ratio` marks the one that is measured in times and not in steps. A rifle that
+     hits for 28 and one for 34 are a fifth apart, which is a zombie less in every
+     magazine; between a machine pistol's 16 and a marksman rifle's 100 both stood
+     at two shells, and looked like the same gun. ]]
 local GUN_STATS = {
-	{ key = "damage", label = "DAMAGE" },
+	{ key = "damage", label = "DAMAGE", ratio = true },
 	{ key = "rpm", label = "FIRE RATE" },
 	{ key = "magSize", label = "MAGAZINE" },
 	{ key = "spreadHip", label = "ACCURACY", invert = true },
@@ -182,28 +166,13 @@ local GUN_STATS = {
 	reads it as how many bodies one arc goes through.
 ]]
 local MELEE_STATS = {
-	{ key = "damage", label = "DAMAGE" },
+	{ key = "damage", label = "DAMAGE", ratio = true },
 	{ key = "rpm", label = "SWING RATE" },
 	{ key = "maxRange", label = "REACH" },
 	{ key = "penetration", label = "TARGETS" },
 }
 
---[[ Rows are built once, for whichever set is longer; a weapon whose set is
-     shorter hides the rest. See refreshStats. ]]
 local STAT_ROWS = math.max(#GUN_STATS, #MELEE_STATS)
-
---[[ Row height, and the shorter one a cramped column falls back to. Declared
-     here rather than beside layoutDetail, which is where they used to live and
-     120 lines BELOW the buildStatRow call that reads STAT_HEIGHT — a nil that
-     made the whole detail column throw while it was being built. ]]
-local STAT_HEIGHT = 22
-local STAT_HEIGHT_COMPACT = 17
-
---[[ How far the pass art reaches from the middle of the picture, as a fraction
-     of its height: it is square and fitted, so half. A gun's reach is the
-     preview's to say — see WeaponPreview.reach — and both are what the OWNED
-     chip keeps clear of. ]]
-local ART_REACH = 0.5
 
 local function isMelee(definition: any): boolean
 	return definition ~= nil and definition.class == "Melee"
@@ -217,12 +186,12 @@ end
 	against a roster whose worst was 3.4, a 4.5-second reload against 2.5, 40 RPM
 	against 220, a magazine of one. Left in the gun family it would have widened
 	every range it touched and squashed eighteen real guns' CONTROL, RELOAD and
-	FIRE RATE bars into the top of a scale it alone occupies the bottom of.
+	FIRE RATE into the top of a scale it alone occupies the bottom of.
 
-	So it is excluded from the extremes and still DRAWN against them. Its own bars
-	then clamp empty, which is not a bug and is not a shrug: it genuinely has the
-	worst control, the slowest reload and the lowest rate of fire of anything in
-	the game. What the bars cannot say is why anybody would buy it — the blast is
+	So it is excluded from the extremes and still DRAWN against them. Its own rows
+	then stand at one shell, which is not a bug and is not a shrug: it genuinely
+	has the worst control, the slowest reload and the lowest rate of fire of
+	anything in the game. What the shells cannot say is why anybody would buy it — the blast is
 	not one of these six numbers — so it is the one real weapon in the catalogue
 	that carries a blurb.
 ]]
@@ -234,49 +203,29 @@ local function statsFor(definition: any)
 	return if isMelee(definition) then MELEE_STATS else GUN_STATS
 end
 
--- How long a refusal stays under the buy button before the button comes back.
+-- How long a line about what just happened stays before the usual one comes back.
 local MESSAGE_SECONDS = 3.0
-
---[[ The footer's promise. It follows the roster count (see footerText), and
-     stands alone until the profile has arrived to count from. ]]
-local PERMANENT = "EVERYTHING YOU BUY IS YOURS PERMANENTLY."
+-- How long the server has to list a gun in the loadout before it is taken to have said no.
+local CARRY_ANSWER = 3
 
 local ShopController = {}
 
 local trove = Trove.new()
-local rowTrove = Trove.new()
 
 local gui: ScreenGui
-local panel: Frame
-local balanceLabel: TextLabel
-local warningLabel: TextLabel
-local hintLabel: TextLabel
-local tabHolder: Frame
-local list: ScrollingFrame
-local detail: Frame
+--[[ Everything drawn that has to be put in its place again when the screen's
+     size changes, or written again when what is picked does. In one table: they
+     are one shop front, and a local each would be twenty. ]]
+local ui: any = {}
+local room: any
+local rack: any
+local shells: any
+local tag: any
+local stamp: any
 local preview: WeaponPreview.Preview
-local previewMissing: TextLabel
---[[ A pass has no model to rotate, so it borrows the preview's slot for its
-     512x512 art and its contents list borrows the stat rows'. Only one of the
-     two families is ever visible; see showPass. ]]
-local passImage: ImageLabel
-local grantsLabel: TextLabel
-local nameLabel: TextLabel
-local classLabel: TextLabel
-local blurbLabel: TextLabel
-local priceLabel: TextLabel
-local buyButton: TextButton
-local buyLabel: TextLabel
-local messageLabel: TextLabel
-local statRows: { any } = {}
---[[ The OWNED chip in the picture's corner, and the header balance as a number
-     that can roll. See ShopFloor for both, and refreshOwned and refreshBalance
-     for when each moves. ]]
-local owned: ShopFloor.Owned
 local balance: ShopFloor.Roll
 
 local tabs: { any } = {}
-local rows: { any } = {}
 
 local state = {
 	open = false,
@@ -284,22 +233,17 @@ local state = {
 	category = EconomyConfig.Categories[1],
 	selected = "",
 	messageUntil = 0,
-	firstRow = nil :: TextButton?,
-	--[[ How many stat rows the column is tall enough for. Set by layoutDetail,
-	     read by refreshStats — see both. ]]
-	visibleStats = STAT_ROWS,
-	--[[ Whether the column is tall enough to draw a picture at all. Same shape
-	     and the same reason: layoutDetail decides it, and showPass needs it to
-	     put the preview back when a weapon is selected after a pass. ]]
-	previewRoom = true,
-	--[[ True for the length of open(): the bars start empty and wait for the
-	     shutter, and nothing is "better than the last gun" — there was no last
-	     gun on screen. ]]
-	statsFromOpen = false,
-	--[[ The picture's size in reference pixels, as layoutDetail last laid it
-	     out: what the OWNED chip measures its room beside the gun against. ]]
-	pictureWidth = 0,
-	pictureHeight = 0,
+	--[[ True for the length of open(): the shells wait for the lamp before they
+	     are counted out. ]]
+	opening = false,
+	-- Set for the moment between a sale and its stamp: the tag is still falling.
+	tearing = false,
+	-- Counts what was picked and sold, so a stamp that was due for something else does not land.
+	turn = 0,
+	--[[ The gun CARRY THIS was pressed for, until the server's answer lists it.
+	     Drawn at once: a button that does nothing for a quarter of a second is
+	     pressed again. ]]
+	carrying = "",
 	--[[ The id of a purchase in flight that was the pinned goal when BUY was
 	     pressed, or "". Remembered at the press because the server clears the
 	     pin as it grants the item, and the sync saying so lands before the
@@ -315,9 +259,9 @@ local state = {
 
 	This was one table over every weapon in the game, and melee getting real
 	weapons broke it outright. A fire axe does 420 damage where the hardest-
-	hitting gun does 88, so the damage bar's ceiling became 420 and every gun
+	hitting gun does 88, so DAMAGE's ceiling became 420 and every gun
 	collapsed into the bottom fifth of it: the M1A EBR, the best there is, drew
-	an 18% bar. The comparison the whole screen exists for stopped working the
+	at 18%. The comparison the whole screen exists for stopped working the
 	day the melee roster landed.
 
 	Two tables now. A gun is compared against guns and a melee against melee,
@@ -327,11 +271,11 @@ local state = {
 	Computed at require rather than per draw: it never changes at runtime, and
 	doing it per selection would be the same arithmetic for every row clicked.
 ]]
---[[ The number a bar should stand for, which is not always the raw field. A
+--[[ The number a row should stand for, which is not always the raw field. A
      shell-by-shell gun's reloadTime is only the tail after the last shell, so
-     the pump shotguns drew the best RELOAD bar in the game for a four-second
-     reload; and a shotgun's damage is per pellet, so the gore weapon drew a
-     near-empty DAMAGE bar. ]]
+     the pump shotguns had the best RELOAD in the game for a four-second
+     reload; and a shotgun's damage is per pellet, so the gore weapon drew
+     next to no DAMAGE. ]]
 local function statValue(definition: any, key: string): number?
 	local value = definition[key]
 	if typeof(value) ~= "number" then
@@ -345,7 +289,8 @@ local function statValue(definition: any, key: string): number?
 		end
 	elseif key == "damage" and not isMelee(definition) then
 		local pellets = tonumber(definition.pellets) or 1
-		return value * math.max(pellets, 1)
+		-- And the blast, which is the weapon where there is one: an RPG-7 said it did 60.
+		return value * math.max(pellets, 1) + (tonumber(definition.blastDamage) or 0)
 	end
 	return value
 end
@@ -357,7 +302,7 @@ local function extremesOf(stats: any, wantMelee: boolean): { [string]: { min: nu
 	end
 	--[[ Over what the shop SELLS, not every weapon in the game. Vault specials
 	     and pass-only classics set ranges nothing for sale approaches, and the
-	     hardest-hitting gun on the shelf drew a two-thirds DAMAGE bar. ]]
+	     hardest-hitting gun on the shelf drew two thirds of DAMAGE. ]]
 	for _, entry in EconomyConfig.Catalogue do
 		local definition = if entry.soon then nil else WeaponConfig.get(entry.id)
 		--[[ Neither family. A weapon that sets a range nothing else can approach
@@ -365,7 +310,7 @@ local function extremesOf(stats: any, wantMelee: boolean): { [string]: { min: nu
 		if definition and not isLauncher(definition) and isMelee(definition) == wantMelee then
 			for _, stat in stats do
 				--[[ A multi-pellet gun's damage is a per-trigger total, and
-				     letting it set the DAMAGE scale emptied every rifle's bar.
+				     letting it set the DAMAGE scale emptied every rifle's row.
 				     It is left out, so it simply draws full. ]]
 				if stat.key == "damage" and (tonumber(definition.pellets) or 1) > 1 then
 					continue
@@ -386,7 +331,7 @@ local GUN_EXTREMES = extremesOf(GUN_STATS, false)
 local MELEE_EXTREMES = extremesOf(MELEE_STATS, true)
 
 --[[ Where a weapon sits between its own family's worst and best for one stat,
-     0-1. Inverted stats are flipped so a full bar always means "good". ]]
+     0-1. Inverted stats are flipped so a full row always means "good". ]]
 local function statFraction(definition: any, stat: any): number
 	local value = statValue(definition, stat.key)
 	local range = (if isMelee(definition) then MELEE_EXTREMES else GUN_EXTREMES)[stat.key]
@@ -395,8 +340,14 @@ local function statFraction(definition: any, stat: any): number
 	end
 	--[[ Clamped, because a weapon can now sit OUTSIDE the range it is drawn
 	     against — see isLauncher. Without this an inverted stat past the maximum
-	     produces a negative fraction and a bar with a negative size. ]]
-	local alpha = math.clamp((value - range.min) / (range.max - range.min), 0, 1)
+	     produces a negative fraction. ]]
+	local alpha
+	if stat.ratio and range.min > 0 then
+		alpha = math.log(math.max(value, range.min) / range.min) / math.log(range.max / range.min)
+	else
+		alpha = (value - range.min) / (range.max - range.min)
+	end
+	alpha = math.clamp(alpha, 0, 1)
 	return if stat.invert then 1 - alpha else alpha
 end
 
@@ -452,19 +403,6 @@ local function passStatus(pass: any): (string, Color3, boolean)
 	return PassConfig.format(pass.robux), COLOR.Accent, true
 end
 
-local function isTouch(): boolean
-	local input = Registry.find("InputController")
-	if not input or typeof(input.isTouchScheme) ~= "function" then
-		return false
-	end
-	local ok, touch = pcall(input.isTouchScheme, input)
-	return ok and touch == true
-end
-
-local function rowHeight(): number
-	return if isTouch() then ROW_HEIGHT_TOUCH else ROW_HEIGHT
-end
-
 --[[ The name to print for a catalogue entry: the weapon's own if it is real,
      the placeholder's if it is not. Two copies of a weapon's name is one copy
      too many, so a real entry never carries one. The rule itself lives in
@@ -474,116 +412,165 @@ local function displayNameOf(entry: any): string
 	return GoalBook.nameOf(entry)
 end
 
---[[ Swaps the detail column between the two families. Everything a weapon draws
-     is hidden for a pass and the other way round, in one place, so no state can
-     leave half of one showing over the other. ]]
-local function showPass(pass: any?)
-	local isPass = pass ~= nil
-
-	--[[ state.previewRoom, not the frame's own Visible. Reading the current
-	     value back and AND-ing it is how this was first written and it was a
-	     one-way door: a pass set the preview false, and coming back to a weapon
-	     computed `true and false` and left it hidden until something else
-	     resized the panel. Whether the picture FITS is layoutDetail's answer and
-	     it is kept in state so both directions can ask for it. ]]
-	preview.frame.Visible = not isPass and state.previewRoom
-	passImage.Visible = isPass and state.previewRoom
-	grantsLabel.Visible = isPass
-
-	if isPass then
-		previewMissing.Visible = false
-		passImage.Image = pass.image
-		--[[ A pass whose art does not load is a blank rectangle above a real
-		     name, a real price and a working buy button — which looks deliberate
-		     enough that nobody would ever report it, on the one screen in the
-		     game that asks for money. ImageCheck says so in the output once per
-		     id. Same reason the map cards call it. ]]
-		ImageCheck.verify(pass.image, string.format("the %s pass image", pass.displayName))
-		grantsLabel.Text = "INCLUDES\n• " .. table.concat(pass.grants, "\n• ")
-		--[[ The bars belong to a weapon. refreshStats hides them for a nil
-		     definition too, but it only runs on a relayout, and a tab switch is
-		     not one. A pass is also nothing for the next gun's bars to be
-		     "better" than, so what they last stood for is forgotten. ]]
-		for _, row in statRows do
-			row.holder.Visible = false
-			ShopFloor.forget(row.bar)
-		end
+--[[ The gun in `slot` of the loadout this player spawns with, or nil before the
+     profile has arrived. ]]
+local function carriedIn(slot: string): string?
+	local store = profile()
+	if not store or not store:isReady() then
+		return nil
 	end
+	return store:getLoadout(store:getActiveIndex())[slot]
 end
 
---[[ What a row says on its right-hand side: OWNED, a price, or SOON. This is
-     the only thing on the row that changes after it is built. ]]
-local function rowStatus(entry: any): (string, Color3)
-	--[[ A pass row asks a different question of a different currency, and its
-	     answer has a third state the Dollars rows do not. ]]
+local function isCarried(itemId: string): boolean
+	local definition = WeaponConfig.get(itemId)
+	if not definition then
+		return false
+	end
+	if state.carrying ~= "" and WeaponConfig.get(state.carrying).slot == definition.slot then
+		return state.carrying == itemId
+	end
+	return carriedIn(definition.slot) == itemId
+end
+
+--[[ Whether something is already this player's: a weapon in the profile, or a
+     pass Roblox says they hold.
+
+     A weapon whose purchase is still in flight answers no, even once the
+     server's sync has listed it. The answer that follows is what tears the tag
+     and STAMPS it, and a stamp that appeared quietly a frame early would then
+     visibly jump back up to twice its size to be stamped. ]]
+local function isYours(itemId: string): boolean
+	if PassConfig.get(itemId) then
+		local passStore = passes()
+		return passStore ~= nil and passStore:owns(itemId) == true
+	end
+	local entry = EconomyConfig.get(itemId)
+	local store = profile()
+	if not entry or entry.soon or not store then
+		return false
+	end
+	return store:owns(itemId) and not store:isPending(itemId)
+end
+
+-- ── the wall of guns ────────────────────────────────────────────────────────
+
+--[[ What hangs under a gun: a stamp when it is yours, and else its paper. This is
+     the only thing on the rack that changes after it is hung. ]]
+local function statusOf(entry: any): ShopRack.Status
+	if isYours(entry.id) then
+		local carried = isCarried(entry.id)
+		return { text = if carried then "CARRIED" else "YOURS", stamp = true, bright = carried }
+	end
+	--[[ A pass asks a different question of a different currency, and its
+	     answer has a third state the Dollars prices do not. ]]
 	local pass = PassConfig.get(entry.id)
 	if pass then
-		local text, color = passStatus(pass)
-		return text, color
+		local text = passStatus(pass)
+		return { text = text, stamp = false }
 	end
 	if entry.soon then
-		return "SOON", COLOR.TextDim
-	end
-	local store = profile()
-	if store and store:owns(entry.id) then
-		return "OWNED", COLOR.TextSecondary
+		return { text = "SOON", stamp = false, look = "far" }
 	end
 	if entry.price <= 0 then
-		return "FREE", COLOR.TextSecondary
+		return { text = "FREE", stamp = false }
 	end
-	local affordable = store and store:canAfford(entry.id)
-	--[[ The one row being saved for says so from the list, in the colour a
-	     price you can pay is drawn in: it is the row the player chose to come
-	     back to. Once it is affordable it reads as any affordable price. ]]
-	if not affordable and store and store:getGoal() == entry.id then
-		return "SAVING " .. EconomyConfig.format(entry.price), COLOR.Accent
+	local store = profile()
+	local look: ShopTag.Look = "far"
+	if store and (store:canAfford(entry.id) or store:isPending(entry.id)) then
+		look = "plain"
+	elseif store and store:getGoal() == entry.id then
+		--[[ The one being saved for says so from the wall, in the color of a
+		     thing you can have: it is the one the player chose to come back to. ]]
+		look = "want"
 	end
-	return EconomyConfig.format(entry.price), if affordable then COLOR.Accent else COLOR.TextDim
+	return { text = EconomyConfig.format(entry.price), stamp = false, look = look }
 end
 
--- ── drawing ─────────────────────────────────────────────────────────────────
+-- ── the numbers ─────────────────────────────────────────────────────────────
 
---[[ A colour as RichText wants it. One place, so the header caption cannot end
-     up a different grey from the theme's. ]]
-local function hex(color: Color3): string
-	return string.format(
-		"#%02X%02X%02X",
-		math.floor(color.R * 255 + 0.5),
-		math.floor(color.G * 255 + 0.5),
-		math.floor(color.B * 255 + 0.5)
-	)
+--[[ A number as it is written. Accuracy and control have no unit anybody knows,
+     so they are written out of a hundred, from the same place their shells are. ]]
+local function written(definition: any, stat: any, share: number): string
+	if stat.key == "spreadHip" or stat.key == "recoilVertical" then
+		return tostring(math.floor(10 + 90 * share + 0.5))
+	end
+	local value = statValue(definition, stat.key) or 0
+	if stat.key == "reloadTime" then
+		return string.format("%.1fs", value)
+	end
+	return tostring(math.floor(value + 0.5))
 end
 
---[[ The word BALANCE in small dim type ahead of the number, as one RichText
-     string so the number's right edge never moves. Built once: it never
-     changes, and a roll writes the label up to sixty times a second. ]]
-local BALANCE_CAPTION =
-	string.format('<font size="%d" color="%s">BALANCE  </font>', TEXT.Small, hex(COLOR.TextDim))
-
--- The header's text for a balance. Also the format a roll counts through.
-local function balanceText(dollars: number): string
-	return BALANCE_CAPTION .. EconomyConfig.format(dollars)
+-- One to ten: see WHERE TEN SHELLS IS in the header.
+local function shellsFor(share: number): number
+	return math.clamp(math.floor(1 + 9 * share + 0.5), 1, 10)
 end
+
+local function lineFor(definition: any, mine: any, stat: any): ShopShells.Line
+	local share = statFraction(definition, stat)
+	local line: ShopShells.Line = {
+		word = stat.label,
+		value = written(definition, stat, share),
+		shells = shellsFor(share),
+	}
+	if mine then
+		local other = statFraction(mine, stat)
+		line.yours = written(mine, stat, other)
+		line.yoursShells = shellsFor(other)
+		--[[ By the numbers themselves and not by the shells: past the end of the scale two
+		     shotguns were the same, and one of them does half as much again. And never two that
+		     are written alike. ]]
+		local a, b = statValue(definition, stat.key) or 0, statValue(mine, stat.key) or 0
+		line.better = line.value ~= line.yours and (if stat.invert then a < b else a > b)
+	end
+	return line
+end
+
+--[[ The numbers of what lies under the lamp, against the gun carried in the same
+     slot. Nothing for a pass, which has none, and nothing to hold it against for
+     the gun that IS the one carried. ]]
+local function refreshShells()
+	local definition = WeaponConfig.get(state.selected)
+	local wait = if state.opening then UiMotion.strikeLength(SHOP.Strike) else 0
+	if not definition then
+		shells:draw({}, "", 0)
+		return
+	end
+	local carried = carriedIn(definition.slot)
+	local mine = if carried and not isCarried(state.selected) then WeaponConfig.get(carried) else nil
+	-- A gun against a gun and a melee against a melee: a slot only ever holds one family.
+	if mine and isMelee(mine) ~= isMelee(definition) then
+		mine = nil
+	end
+	local lines = {}
+	for _, stat in statsFor(definition) do
+		if typeof(definition[stat.key]) == "number" then
+			table.insert(lines, lineFor(definition, mine, stat))
+		end
+	end
+	shells:draw(lines, if mine then "YOUR " .. GoalBook.nameOf(carried) else "", wait)
+end
+
+-- ── the money ───────────────────────────────────────────────────────────────
 
 local function dollarsNow(): number
 	local store = profile()
 	return if store then store:getDollars() else 0
 end
 
---[[ What the footer says when nothing is wrong: how much of the roster is this
-     player's, then the promise that it stays theirs. The count is GoalBook's,
-     and is of the rows here that say OWNED. Once
-     every one is theirs, the line says only that. ]]
-local function footerText(): string
+--[[ How much of the wall is this player's. GoalBook counts it, and what it counts
+     is what is stamped here. ]]
+local function countText(): string
 	local store = profile()
 	if not store or not store:isReady() then
-		return PERMANENT
+		return ""
 	end
 	local owned, total = GoalBook.ownedCount()
 	if owned >= total then
 		return "ROSTER COMPLETE"
 	end
-	return string.format("%d OF %d OWNED · %s", owned, total, PERMANENT)
+	return string.format("%d OF %d YOURS", owned, total)
 end
 
 local function refreshBalance()
@@ -598,311 +585,336 @@ local function refreshBalance()
 	if not (store and store:isPending() and balance:shown() ~= nil) then
 		balance:write(dollarsNow())
 	end
-
-	local degraded = store and store:isDegraded()
-	warningLabel.Visible = degraded == true
-	warningLabel.Text = if degraded then "OFFLINE — NOTHING BOUGHT NOW WILL BE SAVED" else ""
-	hintLabel.Visible = not degraded
-	hintLabel.Text = footerText()
+	local degraded = store ~= nil and store:isDegraded() == true
+	ui.count.Text = if not degraded
+		then countText()
+		elseif ui.tightTop then "OFFLINE · NOT SAVED"
+		else "OFFLINE — NOTHING BOUGHT NOW WILL BE SAVED"
+	ui.count.TextColor3 = if degraded then COLOR.Danger else COLOR.TextSecondary
+	-- Red on a lamplit wall cannot be read, so the warning brings its own dark.
+	ui.count.BackgroundTransparency = if degraded then 0.12 else 1
+	ui.count.Size = UDim2.fromOffset(
+		ShopTag.width(ui.count.Text, TEXT.Tiny, FONT.Body) + (if degraded then 8 else 0),
+		TEXT.Tiny + 4
+	)
 end
 
-local function refreshRows()
-	for _, row in rows do
-		local text, color = rowStatus(row.entry)
-		row.status.Text = text
-		row.status.TextColor3 = color
+--[[
+	About how many rounds a sum is, as " · ABOUT 3 ROUNDS".
 
-		local selected = state.selected == row.entry.id
-		row.bar.Visible = selected
-		row.name.TextColor3 = if row.entry.soon
-			then COLOR.TextDim
-			elseif selected then COLOR.AccentBright
-			else COLOR.TextPrimary
-		Widgets.plateLook(row.plate, if selected then "picked" else "rest")
+	GoalBook knows what this player's rounds have paid since they joined, and says
+	nothing until they have finished one. Somebody at the counter before their first
+	round is the one who most wants to know, so then it is reckoned from what a
+	round that is WON pays: the bonus for winning and for every wave, and the kills
+	beside it, which scripts/economy.py finds to be two fifths of the whole.
+]]
+local KILLS_SHARE = 0.41
+local WON_ROUND = (EconomyConfig.VictoryBonus + EconomyConfig.WaveBonus * GameModeConfig.getWaveCount())
+	/ (1 - KILLS_SHARE)
+
+local function roundsText(short: number): string
+	local count = GoalBook.rounds("dollars", short)
+	if count then
+		return string.format("ABOUT %d ROUND%s", count, if count == 1 then "" else "S")
 	end
+	count = math.max(math.ceil(short / WON_ROUND), 1)
+	return string.format("ABOUT %d WIN%s", count, if count == 1 then "" else "S")
 end
 
---[[ The buy button, which is four different buttons depending on what is
-     selected. Kept in one function so they cannot drift: every path sets both
-     the text and whether it is pressable. ]]
+-- ── the counter ─────────────────────────────────────────────────────────────
+
+--[[ The line over the button: what the price means to this player. Whatever just
+     happened has it first (showMessage). ]]
+local function refreshNote()
+	if os.clock() < state.messageUntil then
+		return
+	end
+	local text, color = "", COLOR.TextSecondary
+	local entry = EconomyConfig.get(state.selected)
+	local store = profile()
+	if selectedPass() then
+		text = if isYours(state.selected) then "" else "PAID IN ROBUX · YOURS FOR GOOD"
+	elseif entry and entry.soon then
+		text = "NOT FOR SALE YET"
+	elseif entry and store and store:isReady() and not store:owns(entry.id) and entry.price > 0 then
+		local left = store:getDollars() - entry.price
+		if left >= 0 then
+			text = "LEAVES YOU " .. EconomyConfig.format(left)
+		else
+			text = EconomyConfig.format(-left) .. " SHORT\n" .. roundsText(-left)
+			color = COLOR.TextPrimary
+		end
+	end
+	ui.note.Text = text
+	ui.note.TextColor3 = color
+end
+
+local function showMessage(text: string, color: Color3)
+	ui.note.Text = text
+	ui.note.TextColor3 = color
+	state.messageUntil = os.clock() + MESSAGE_SECONDS
+	task.delay(MESSAGE_SECONDS, function()
+		if os.clock() >= state.messageUntil then
+			refreshNote()
+		end
+	end)
+end
+
+--[[ The tag that hangs from the counter, or the stamp where it hung. Both keep
+     out of it while a sale is still falling: celebrate puts them right. ]]
+local function refreshPrice()
+	if state.tearing then
+		return
+	end
+	local yours = isYours(state.selected)
+	local pass = selectedPass()
+	local price = EconomyConfig.priceOf(state.selected)
+	local text = if pass
+		then PassConfig.format(pass.robux)
+		elseif price == nil then "SOON"
+		elseif price <= 0 then "FREE"
+		else EconomyConfig.format(price)
+	local store = profile()
+	-- Paid for and not answered yet, the money is gone and the price is not out of reach.
+	local far = pass == nil
+		and store ~= nil
+		and not store:canAfford(state.selected)
+		and not store:isPending(state.selected)
+	tag:set(text, if far then "far" else "plain")
+	tag:show(not yours)
+	local carried = isCarried(state.selected)
+	stamp:set(if carried then "CARRIED" else "YOURS", true)
+	stamp:show(yours)
+end
+
+--[[ The button's three looks. "go" is the one thing in the room that is as bright
+     as the lamp: it spends, or it puts the gun in your hands. "offer" is a choice
+     worth less than that, and "quiet" cannot be pressed. ]]
+local BUTTONS = table.freeze({
+	go = { fill = COLOR.Accent, clear = 0, text = COLOR.Background, edge = COLOR.AccentBright },
+	offer = { fill = COLOR.PanelRaised, clear = 0.1, text = COLOR.AccentBright, edge = COLOR.BorderBright },
+	quiet = { fill = COLOR.Panel, clear = 0.4, text = COLOR.TextSecondary, edge = COLOR.Border },
+})
+
+local function drawButton(text: string, look: string)
+	local paint = (BUTTONS :: any)[look]
+	local pressable = look ~= "quiet"
+	ui.buy.Visible = text ~= ""
+	ui.buyLabel.Text = text
+	if ui.column then
+		ShopTag.fit(ui.buyLabel, ui.column - LAYOUT.PanelPadding * 2, 26, TEXT.Small)
+	end
+	ui.buyLabel.TextColor3 = paint.text
+	ui.buy.BackgroundColor3 = paint.fill
+	ui.buy.BackgroundTransparency = paint.clear
+	ui.buyEdge.Color = paint.edge
+	ui.buy.Selectable = pressable
+	ui.buy.Active = pressable
+end
+
+--[[ The button, which is a different one for everything that can lie under the
+     lamp. Kept in one function so they cannot drift: every path says both what it
+     reads and whether it can be pressed. ]]
 local function refreshBuy()
 	local pass = selectedPass()
 	if pass then
 		--[[ Robux, so nothing here consults the Dollars balance: Roblox decides
 		     whether they can afford it, on its own prompt, with its own money. ]]
-		buyButton.Visible = true
-		local text, color, pressable = passStatus(pass)
-		buyLabel.Text = if pressable then "BUY  " .. text else text
-		buyLabel.TextColor3 = if pressable then COLOR.AccentBright else color
-		buyButton.Selectable = pressable
-		buyButton.BackgroundTransparency = if pressable then 0.15 else 0.6
-		buyButton.Active = pressable
+		local text, _, pressable = passStatus(pass)
+		drawButton(if pressable then "BUY" else text, if pressable then "go" else "quiet")
 		return
 	end
 
 	local entry = EconomyConfig.get(state.selected)
 	local store = profile()
 	if not entry or not store then
-		buyButton.Visible = false
-		return
-	end
-
-	buyButton.Visible = true
-	local pressable = false
-	local text, color = "", COLOR.TextPrimary
-
-	if entry.soon then
-		text, color = "COMING SOON", COLOR.TextDim
-	elseif store:owns(entry.id) then
-		text, color = "OWNED", COLOR.TextSecondary
+		drawButton("", "quiet")
+	elseif entry.soon then
+		drawButton("COMING SOON", "quiet")
 	elseif store:isPending(entry.id) then
-		text, color = "BUYING…", COLOR.Accent
+		drawButton("BUYING…", "quiet")
 	elseif not store:isReady() then
-		text, color = "LOADING…", COLOR.TextDim
-	elseif store:canAfford(entry.id) then
-		text, color, pressable = "BUY  " .. EconomyConfig.format(entry.price), COLOR.AccentBright, true
-	else
-		--[[ Short of it: the button offers to SAVE for it rather than sitting
-		     dead, and names the gap rather than the price, because the gap is
-		     the number that changes as the player earns. Pressing it pins the
-		     item (ProfileController:setGoal) and the menu follows it from then
-		     on; pressing SAVING takes the pin off. canPin is the server's rule,
-		     so an owner, or anything the server would refuse, is never offered
-		     the button and keeps the old dead NEED line. ]]
-		local short = EconomyConfig.format(entry.price - store:getDollars()) .. " SHORT"
-		if store:getGoal() == entry.id then
-			text, color, pressable = "SAVING · " .. short, COLOR.Accent, true
-		elseif store:canPin(entry.id) then
-			text, color, pressable = "SAVE FOR IT · " .. short, COLOR.TextPrimary, true
+		drawButton("LOADING…", "quiet")
+	elseif store:owns(entry.id) then
+		if isCarried(entry.id) then
+			drawButton("YOU CARRY THIS", "quiet")
 		else
-			text, color = "NEED " .. EconomyConfig.format(entry.price), COLOR.TextDim
+			drawButton("CARRY THIS", "go")
 		end
+	elseif store:canAfford(entry.id) then
+		-- One purchase at a time: while another is on its way this one would do nothing.
+		drawButton("BUY", if store:isPending() then "quiet" else "go")
+	elseif store:getGoal() == entry.id then
+		--[[ Short of it: the button offers to SAVE for it rather than sitting
+		     dead, and the line above it names the gap. Pressing it pins the item
+		     (ProfileController:setGoal) and the menu follows it from then on;
+		     pressing SAVING takes the pin off. canPin is the server's rule, so
+		     anything the server would refuse is never offered the button. ]]
+		drawButton("SAVING FOR IT", "offer")
+	elseif store:canPin(entry.id) then
+		drawButton("SAVE FOR IT", "offer")
+	else
+		drawButton("NOT YET", "quiet")
 	end
-
-	buyLabel.Text = text
-	buyLabel.TextColor3 = color
-	buyButton.Selectable = pressable
-	buyButton.BackgroundTransparency = if pressable then 0.15 else 0.6
-	buyButton.Active = pressable
 end
 
--- ── OWNED ───────────────────────────────────────────────────────────────────
-
---[[ Whether the selected thing is already this player's: a weapon in the
-     profile, or a pass Roblox says they hold.
-
-     A weapon whose purchase is still in flight answers no, even once the
-     server's sync has listed it. The answer that follows is what STAMPS the
-     chip, and a chip that appeared quietly a frame early would then visibly
-     jump back up to twice its size to be stamped. ]]
-local function selectedOwned(): boolean
-	local pass = selectedPass()
-	if pass then
-		local passStore = passes()
-		return passStore ~= nil and passStore:owns(pass.id) == true
+--[[ The painted shape, and the word that says why there is no gun. As big as the
+     gun would have been, so made again when the room changes size. ]]
+local function refreshOutline(shown: boolean)
+	if ui.outline then
+		ui.outline:Destroy()
+		ui.outline = nil
 	end
 	local entry = EconomyConfig.get(state.selected)
-	local store = profile()
-	if not entry or entry.soon or not store then
-		return false
+	local missing = entry ~= nil and not shown
+	ui.missing.Visible = missing
+	if not missing or not ui.gunWidth then
+		return
 	end
-	return store:owns(entry.id) and not store:isPending(entry.id)
+	local definition = WeaponConfig.get(state.selected)
+	local width, height = ui.gunWidth * 0.8, ui.gunHeight * 0.68
+	local outline = GunOutline.build(
+		ui.stage,
+		state.selected,
+		if definition then definition.class else nil,
+		width,
+		height
+	)
+	outline.AnchorPoint = Vector2.new(0.5, 0.5)
+	outline.Position = preview.frame.Position + UDim2.fromOffset(ui.gunWidth * 0.5, ui.gunHeight * 0.45)
+	ui.outline = outline
+	ui.missing.Text = if entry and entry.soon then "COMING SOON" else "NO PICTURE OF THIS ONE YET"
 end
 
---[[
-	How far the chip may reach to the right of its corner before it meets what
-	is on show, in reference pixels.
-
-	The preview frames a gun inside a circle around the middle of the picture
-	(WeaponPreview.reach says how big), and a pass's art is a fitted square; the
-	chip hangs off the left edge, so its room is the gap between the corner and
-	the left of that circle or square. Every landscape layout this column is
-	drawn at — a phone's included — leaves it well over what the chip needs, at
-	rest and mid-stamp. A window dragged tall and narrow is the one place it can
-	run short, and there the chip stays out rather than land on the gun: the row
-	and the buy button still say OWNED.
-]]
-local function ownedRoom(): number
-	local reach = if selectedPass() then ART_REACH else WeaponPreview.reach()
-	return state.pictureWidth * 0.5 - reach * state.pictureHeight - SHOP_FX.OwnedPad
-end
-
---[[ OWNED as a quiet corner mark: up while an owned thing is selected and the
-     picture has room for it, gone otherwise. Never stamps — stampOwned does
-     that, once, for the purchase itself. ]]
-local function refreshOwned()
-	owned:show(state.previewRoom and selectedOwned(), ownedRoom())
-end
-
---[[ The purchase: OWNED stamped into the corner, with UI.Stamp on top of the
-     WaveCleared the purchase already plays. Only onto a picture that is there
-     to be stamped. ]]
-local function stampOwned()
-	if state.previewRoom then
-		owned:stampIn(ownedRoom())
-	end
-end
-
--- ── the stat bars ───────────────────────────────────────────────────────────
-
-local function refreshStats(definition: any)
-	local stats = statsFor(definition)
-	for index, row in statRows do
-		local stat = stats[index]
-		--[[ Three reasons a row is not drawn: this family has no such row at all
-		     (melee shows four where a gun shows six), this weapon has no such
-		     number, or the column is too short to hold the row. See layoutDetail. ]]
-		local has = stat ~= nil
-			and definition ~= nil
-			and typeof(definition[stat.key]) == "number"
-			and index <= state.visibleStats
-		row.holder.Visible = has
-		if has then
-			--[[ The label is written here rather than at build, because which stat
-			     row three IS depends on what is selected: MAGAZINE for a gun,
-			     REACH for a machete. ]]
-			row.label.Text = stat.label
-			--[[ Eased rather than set, flashing where it beats the gun selected
-			     just before — and left alone when it is the same gun redrawn by
-			     a relayout. See ShopFloor.draw. ]]
-			ShopFloor.draw(row.bar, index, stat.key, statFraction(definition, stat), state.statsFromOpen)
-		else
-			-- Nothing on this row for the next selection to be better than.
-			ShopFloor.forget(row.bar)
+--[[ Everything that depends on money, ownership and the loadout, and nothing that
+     does not: safe to call on any change, and leaves the gun turning. ]]
+local function refresh()
+	refreshBalance()
+	if ui.nameWidth then
+		local ink = ShopTag.fit(ui.name, ui.nameWidth, if ui.compact then 30 else 54, TEXT.Body)
+		if ui.compact then
+			-- A phone's name and its class share a line: the one starts where the other ends.
+			ui.class.Position =
+				UDim2.fromOffset(ui.name.Position.X.Offset + ink + 10, ui.class.Position.Y.Offset)
+			ui.class.Size = UDim2.fromOffset(ui.nameWidth + 78 - ink - 10, ui.class.Size.Y.Offset)
 		end
 	end
+	rack:refresh(state.selected)
+	refreshPrice()
+	refreshBuy()
+	refreshNote()
+	refreshShells()
 end
 
+--[[ Lays `itemId` under the lamp. A pass has no gun: its picture lies there
+     instead, and what it gives you stands where the numbers would. ]]
 local function select(itemId: string)
 	local pass = PassConfig.get(itemId)
-	if pass then
-		state.selected = itemId
-		showPass(pass)
-		nameLabel.Text = pass.displayName
-		classLabel.Text = "GAME PASS · PERMANENT"
-		blurbLabel.Text = pass.blurb
-		priceLabel.Text = PassConfig.format(pass.robux)
-		refreshRows()
-		refreshBuy()
-		refreshOwned()
+	local entry = EconomyConfig.get(itemId)
+	if not pass and not entry then
 		return
 	end
-
-	local entry = EconomyConfig.get(itemId)
-	if not entry then
-		return
+	if state.selected ~= itemId then
+		state.turn += 1
+		state.tearing = false
+		state.messageUntil = 0
+		tag:mend()
 	end
 	state.selected = itemId
-	showPass(nil)
 
+	ui.pass.Visible = pass ~= nil
+	ui.grants.Visible = pass ~= nil
+	preview.frame.Visible = pass == nil
 	local definition = WeaponConfig.get(itemId)
-	nameLabel.Text = displayNameOf(entry)
-	classLabel.Text = if definition
-		then string.format("%s · %s", string.upper(definition.class), string.upper(definition.slot))
-		else "NOT YET AVAILABLE"
-	blurbLabel.Text = entry.blurb or ""
-
-	local price = EconomyConfig.priceOf(itemId)
-	priceLabel.Text = if price == nil
-		then ""
-		elseif price <= 0 then "INCLUDED"
-		else EconomyConfig.format(price)
-
-	local shown = preview:setWeapon(if entry.soon then nil else itemId)
-	previewMissing.Visible = not shown
-	previewMissing.Text = if entry.soon then "MODEL COMING SOON" else "NO MODEL SUPPLIED"
-
-	refreshStats(definition)
-	refreshRows()
-	refreshBuy()
-	--[[ The corner chip follows the selection: reselecting something owned
-	     shows it at rest, with no stamp. ]]
-	refreshOwned()
-end
-
-local function releaseRows()
-	rowTrove:clean()
-	for _, row in rows do
-		row.button:Destroy()
+	if pass then
+		preview:setWeapon(nil)
+		ui.pass.Image = pass.image
+		--[[ A pass whose art does not load is a blank square over a real name, a
+		     real price and a working button — which looks deliberate enough that
+		     nobody would ever report it, on the one screen in the game that asks
+		     for money. ImageCheck says so in the output once per id. ]]
+		ImageCheck.verify(pass.image, string.format("the %s pass image", pass.displayName))
+		ui.grants.Text = "• " .. table.concat(pass.grants, "\n• ")
+		ui.name.Text = pass.displayName
+		ui.class.Text = if ui.compact then "GAME PASS" else pass.blurb
+		refreshOutline(true)
+	else
+		ui.name.Text = displayNameOf(entry)
+		local class = if definition then string.upper(definition.class) else "NOT HERE YET"
+		local blurb = entry.blurb
+		-- What needs a sentence has it on a phone as well, where there is room for one of the two.
+		ui.class.Text = if not blurb then class elseif ui.compact then blurb else class .. " · " .. blurb
+		refreshOutline(preview:setWeapon(if entry.soon then nil else itemId))
 	end
-	table.clear(rows)
-	state.firstRow = nil
+	refresh()
 end
 
-local function buildRow(entry: any, index: number)
-	local height = rowHeight()
-	local button = Widgets.button(list, entry.id)
-	button.Size = UDim2.new(1, -(PANEL.ScrollBarWidth + LAYOUT.ElementGap), 0, height)
-	button.LayoutOrder = index
-	Widgets.round(button, SHAPE.Row)
-	local plate = Widgets.plate(button)
-	local bar = Widgets.stripe(plate, "Bar", COLOR.Accent)
+-- ── the tabs ────────────────────────────────────────────────────────────────
 
-	local name = Widgets.label(button, "Name", FONT.Heading, TEXT.Body, COLOR.TextPrimary)
-	name.Position = UDim2.fromOffset(Widgets.StripeText, 0)
-	name.Size = UDim2.new(0.62, 0, 1, 0)
-	name.Text = displayNameOf(entry)
-
-	local status = Widgets.label(button, "Status", FONT.Numeric, TEXT.Small, COLOR.TextSecondary)
-	status.AnchorPoint = Vector2.new(1, 0)
-	status.Position = UDim2.new(1, -LAYOUT.PanelPadding, 0, 0)
-	status.Size = UDim2.new(0.36, 0, 1, 0)
-	status.TextXAlignment = Enum.TextXAlignment.Right
-
-	local row = { entry = entry, button = button, name = name, status = status, bar = bar, plate = plate }
-	--[[ refreshRows rather than a bare clear: putting a SELECTED row back to rest on
-	     mouse-leave would drop the selection highlight until something else
-	     happened to redraw. ]]
-	Widgets.rowHover(rowTrove, button, refreshRows, plate)
-	rowTrove:connect(button.Activated, function()
-		if state.selected ~= entry.id then
-			UiSound.play(AudioConfig.UI.MenuHover)
-			select(entry.id)
+--[[ Which gun is under the lamp when a tab opens: the one being saved for, if it
+     hangs here, and else the first on the wall. ]]
+local function firstPick(entries: { any }): string?
+	local store = profile()
+	local goal = if store then store:getGoal() else ""
+	for _, entry in entries do
+		if entry.id == goal then
+			return goal
 		end
-	end)
-	table.insert(rows, row)
-	state.firstRow = state.firstRow or button
+	end
+	return rack:first()
 end
 
 local function renderCategory(category: string)
 	state.category = category
-	releaseRows()
-
-	--[[ The one place the two catalogues meet. buildRow needs an `id` and a
-	     `displayName` and a PassConfig entry has both, so a pass row is built by
-	     the same function as a rifle's — only where the list comes from differs,
-	     and rowStatus already knows how to price each. ]]
+	--[[ The one place the two catalogues meet. The rack needs an `id` and a name
+	     and a PassConfig entry has both, so a pass hangs on the same kind of hook
+	     as a rifle — only where the list comes from differs, and statusOf already
+	     knows how to price each. ]]
 	local entries = if category == PASS_CATEGORY
 		then PassConfig.Passes
 		else EconomyConfig.inCategory(category)
-	for index, entry in entries do
-		buildRow(entry, index)
-	end
-	list.CanvasPosition = Vector2.zero
-	list.CanvasSize = UDim2.fromOffset(0, #entries * rowHeight())
-
+	rack:fill(entries)
 	for _, tab in tabs do
 		tab.choose(tab.category == category)
 	end
-
-	--[[ Selection follows the tab rather than persisting across it: a detail
-	     panel showing a rifle while the MELEE list is on screen is a panel
-	     nobody can explain. ]]
-	if entries[1] then
-		select(entries[1].id)
+	--[[ What lies on the counter follows the tab rather than staying across it: a
+	     rifle under the lamp while MELEE hangs beside it is something nobody can
+	     explain. ]]
+	local pick = firstPick(entries)
+	if pick then
+		select(pick)
+		rack:reveal(pick)
 	end
 end
 
 -- ── buying ──────────────────────────────────────────────────────────────────
 
-local function showMessage(text: string, color: Color3)
-	messageLabel.Text = text
-	messageLabel.TextColor3 = color
-	state.messageUntil = os.clock() + MESSAGE_SECONDS
-	task.delay(MESSAGE_SECONDS, function()
-		if os.clock() >= state.messageUntil then
-			messageLabel.Text = ""
+--[[
+	The sale, on whatever is under the lamp: the tag is torn off, and a breath
+	later the stamp lands, the light jumps and the gun is thrown round.
+
+	The stamp waits for the tag to be out of its way, and a player may have picked
+	something else in that breath. `turn` tells: then nothing lands, and the rack
+	and the button have said it already.
+]]
+local function celebrate()
+	state.turn += 1
+	local mine = state.turn
+	stamp:show(false)
+	tag:tear(ui.fall or 300)
+	state.tearing = true
+	task.delay(if UiMotion.isReduced() then 0 else SHOP.StampAt, function()
+		if state.turn ~= mine then
+			return
 		end
+		state.tearing = false
+		if not state.open then
+			return
+		end
+		stamp:set("YOURS", true)
+		stamp:land()
+		room:flare()
+		preview:spin(SHOP_FX.SpinTurns)
 	end)
 end
 
@@ -930,6 +942,7 @@ local function announcePurchase(itemId: string, wasPinned: boolean)
 	if roster and store and not store:owns(itemId) then
 		owned += 1
 	end
+	UiSound.play(AudioConfig.UI.Purchase)
 	if roster and owned >= total then
 		UiSound.play(AudioConfig.UI.LevelUp)
 		showMessage(string.format("ROSTER COMPLETE · %d OF %d", total, total), COLOR.AccentBright)
@@ -937,9 +950,43 @@ local function announcePurchase(itemId: string, wasPinned: boolean)
 		UiSound.play(AudioConfig.UI.WaveCleared)
 		showMessage("SAVED FOR IT · THE " .. GoalBook.nameOf(itemId) .. " IS YOURS", COLOR.Accent)
 	else
-		UiSound.play(AudioConfig.UI.WaveCleared)
-		showMessage("PURCHASED", COLOR.Accent)
+		-- By its name when the player has gone on to look at another one meanwhile.
+		showMessage(
+			if itemId == state.selected then "PURCHASED" else "THE " .. GoalBook.nameOf(itemId) .. " IS YOURS",
+			COLOR.Accent
+		)
 	end
+end
+
+--[[ The gun just bought, or any other that is yours, into the loadout you spawn
+     with. Every key is copied and not only the guns: the two abilities live in
+     the same table, and one sent without them would take them off
+     (LoadoutController.chooseWeapon says how that was found). ]]
+local function carry(itemId: string)
+	local store = profile()
+	local definition = WeaponConfig.get(itemId)
+	if not store or not definition or isCarried(itemId) then
+		return
+	end
+	local index = store:getActiveIndex()
+	local kit = table.clone(store:getLoadout(index))
+	kit[definition.slot] = itemId
+	state.carrying = itemId
+	store:setLoadout(index, kit)
+	--[[ The server says nothing to an edit it drops, and it drops one that comes
+	     within a quarter of a second of the last (LoadoutService). Then this is
+	     not carried, and must not go on saying so. ]]
+	task.delay(CARRY_ANSWER, function()
+		if state.carrying == itemId then
+			state.carrying = ""
+			if state.open then
+				refresh()
+			end
+		end
+	end)
+	UiSound.play(AudioConfig.UI.MeleeDraw)
+	showMessage("IN YOUR LOADOUT", COLOR.Accent)
+	refresh()
 end
 
 local function attemptBuy()
@@ -951,7 +998,7 @@ local function attemptBuy()
 		     prompt itself — but it keeps one place that knows which passes exist,
 		     so a stale id is refused instead of opening Roblox's "item
 		     unavailable" dialog. See PassService. ]]
-		if passStore and passStore:promptPurchase(pass.id) then
+		if passStore and not passStore:owns(pass.id) and passStore:promptPurchase(pass.id) then
 			UiSound.play(AudioConfig.UI.MenuConfirm)
 		end
 		return
@@ -959,7 +1006,13 @@ local function attemptBuy()
 
 	local store = profile()
 	local entry = EconomyConfig.get(state.selected)
-	if not store or not entry or entry.soon or store:owns(entry.id) then
+	if not store or not entry or entry.soon then
+		return
+	end
+	if store:owns(entry.id) then
+		if store:isReady() and not store:isPending(entry.id) then
+			carry(entry.id)
+		end
 		return
 	end
 
@@ -987,10 +1040,45 @@ local function attemptBuy()
 	end
 end
 
+-- ── a hand on the gun ───────────────────────────────────────────────────────
+
+--[[ Dragging the gun turns it, with a mouse, a finger, and nothing else: a pad has
+     both hands full. The press starts on the picture and is followed wherever it
+     goes, so a thumb that slides off the gun keeps hold of it. ]]
+local TURN_PER_PIXEL = 0.012
+local function takeInHand(surface: GuiObject)
+	local grip: InputObject? = nil
+	local last = 0
+	trove:connect(surface.InputBegan, function(input: InputObject)
+		local kind = input.UserInputType
+		if kind == Enum.UserInputType.MouseButton1 or kind == Enum.UserInputType.Touch then
+			grip, last = input, input.Position.X
+			preview:turnBy(0, true)
+		end
+	end)
+	trove:connect(UserInputService.InputChanged, function(input: InputObject)
+		if not grip or not state.open then
+			return
+		end
+		-- A finger is the same object all the way; a mouse that moves is another one.
+		if input == grip or input.UserInputType == Enum.UserInputType.MouseMovement then
+			local x = input.Position.X
+			preview:turnBy((x - last) * -TURN_PER_PIXEL, true)
+			last = x
+		end
+	end)
+	trove:connect(UserInputService.InputEnded, function(input: InputObject)
+		if grip and (input == grip or input.UserInputType == Enum.UserInputType.MouseButton1) then
+			grip = nil
+			preview:turnBy(0, false)
+		end
+	end)
+end
+
 -- ── build ───────────────────────────────────────────────────────────────────
 
 local function buildTab(category: string, index: number, total: number)
-	local tab: any = Widgets.tab(tabHolder, category, category, index, total)
+	local tab: any = Widgets.tab(ui.tabs, category, category, index, total)
 	tab.category = category
 	trove:connect(tab.button.Activated, function()
 		if state.category ~= category then
@@ -1001,124 +1089,79 @@ local function buildTab(category: string, index: number, total: number)
 	table.insert(tabs, tab)
 end
 
-local function buildStatRow(index: number, top: number, height: number)
-	local holder = Widgets.frame(detail, "Stat" .. index, COLOR.Panel, 1)
-	holder.Position = UDim2.new(0, 0, 0, top)
-	holder.Size = UDim2.new(1, 0, 0, height)
+local function buildCounter(parent: Frame)
+	ui.stage = parent
+	preview = WeaponPreview.new(parent, "Preview", true)
 
-	--[[ Text left blank: refreshStats writes it, because which stat a row shows
-	     depends on the family of whatever is selected. ]]
-	local label = Widgets.label(holder, "Label", FONT.Body, TEXT.Tiny, COLOR.TextDim)
-	label.Size = UDim2.new(0.34, 0, 1, 0)
+	--[[ 512x512 art, fitted rather than stretched, and pinned up as the map vote's
+	     photographs are: a line round it and tape at the top. ]]
+	local pass = Instance.new("ImageLabel")
+	pass.Name = "PassImage"
+	pass.BackgroundColor3 = COLOR.Background
+	pass.BackgroundTransparency = 0
+	pass.BorderSizePixel = 0
+	pass.ScaleType = Enum.ScaleType.Fit
+	pass.Visible = false
+	pass.Parent = parent
+	Widgets.stroke(pass, COLOR.Border, LAYOUT.BorderThickness)
+	local tape = Widgets.frame(pass, "Tape", SHOP.Paper, 0.55)
+	tape.AnchorPoint = Vector2.new(0.5, 0.5)
+	tape.Position = UDim2.fromScale(0.5, 0)
+	tape.Size = UDim2.fromOffset(64, 16)
+	tape.Rotation = -3
+	ui.pass = pass
 
-	local track = Widgets.frame(holder, "Track", COLOR.Border, 0.4)
-	track.AnchorPoint = Vector2.new(1, 0.5)
-	track.Position = UDim2.new(1, 0, 0.5, 0)
-	track.Size = UDim2.new(0.62, 0, 0, ShopFloor.StatHeight)
-	Widgets.round(track)
+	ui.missing = Widgets.label(parent, "NoModel", FONT.Stencil, TEXT.Small, COLOR.TextSecondary)
+	ui.missing.TextXAlignment = Enum.TextXAlignment.Center
+	ui.missing.Visible = false
 
-	local fill = Widgets.frame(track, "Fill", COLOR.Accent, 0)
-	fill.Size = Widgets.fillSize(0, ShopFloor.StatHeight)
-	Widgets.round(fill)
+	-- What a hand can take hold of: the picture, and nothing under the counter.
+	ui.grip = Widgets.frame(parent, "Grip", COLOR.Background, 1)
+	ui.grip.Active = true
+	takeInHand(ui.grip)
 
-	--[[ The fill is the bar ShopFloor moves; refreshStats says where to. ]]
-	statRows[index] = { holder = holder, fill = fill, label = label, bar = ShopFloor.bar(fill, trove) }
-end
+	ui.name = Widgets.label(parent, "Name", FONT.Display, TEXT.Display, COLOR.TextPrimary)
+	ui.name.FontFace = FACE.Headline
+	ui.name.TextYAlignment = Enum.TextYAlignment.Bottom
+	ui.class = Widgets.label(parent, "Class", FONT.Body, TEXT.Small, COLOR.TextSecondary)
+	ui.class.TextTruncate = Enum.TextTruncate.AtEnd
 
-local function buildDetail(parent: Frame)
-	detail = Widgets.frame(parent, "Detail", COLOR.Panel, 1)
-	detail.Position = UDim2.new(LIST_WIDTH, LAYOUT.ScreenMargin, 0, 0)
-	detail.Size = UDim2.new(1 - LIST_WIDTH, -LAYOUT.ScreenMargin, 1, 0)
+	shells = ShopShells.new(parent, STAT_ROWS)
 
-	preview = WeaponPreview.new(detail, "Preview")
-	preview.frame.Size = UDim2.new(1, 0, PREVIEW_HEIGHT, 0)
+	ui.grants = Widgets.label(parent, "Grants", FONT.Heading, TEXT.Body, COLOR.TextPrimary)
+	ui.grants.TextYAlignment = Enum.TextYAlignment.Top
+	ui.grants.LineHeight = 1.25
+	ui.grants.Visible = false
 
-	--[[ 512x512 art, fitted rather than stretched: the pass image is square and
-	     the preview slot is not, and a stretched storefront image is the first
-	     thing that reads as unfinished on a screen asking for money. ]]
-	passImage = Instance.new("ImageLabel")
-	passImage.Name = "PassImage"
-	passImage.BackgroundTransparency = 1
-	passImage.ScaleType = Enum.ScaleType.Fit
-	passImage.Size = UDim2.new(1, 0, PREVIEW_HEIGHT, 0)
-	passImage.Visible = false
-	passImage.Parent = detail
+	ui.note = Widgets.label(parent, "Note", FONT.Body, TEXT.Small, COLOR.TextSecondary)
+	ui.note.TextXAlignment = Enum.TextXAlignment.Center
+	ui.note.TextYAlignment = Enum.TextYAlignment.Bottom
+	ui.note.TextWrapped = true
 
-	grantsLabel = Widgets.label(detail, "Grants", FONT.Body, TEXT.Small, COLOR.TextSecondary)
-	grantsLabel.TextYAlignment = Enum.TextYAlignment.Top
-	grantsLabel.TextWrapped = true
-	grantsLabel.Visible = false
+	ui.buy = Widgets.button(parent, "Buy")
+	ui.buyEdge = Widgets.edge(ui.buy, SHAPE.Row, COLOR.Border)
+	ui.buyEdge.Transparency = 0
+	ui.buyLabel = Widgets.label(ui.buy, "Label", FONT.Heading, TEXT.Large, COLOR.Background)
+	ui.buyLabel.AnchorPoint = Vector2.new(0.5, 0.5)
+	ui.buyLabel.Position = UDim2.fromScale(0.5, 0.5)
+	ui.buyLabel.Size = UDim2.fromScale(1, 1)
+	ui.buyLabel.TextXAlignment = Enum.TextXAlignment.Center
+	trove:connect(ui.buy.Activated, attemptBuy)
+	trove:connect(ui.buy.MouseEnter, function()
+		if ui.buy.Active then
+			ui.buyEdge.Color = COLOR.TextPrimary
+		end
+	end)
+	trove:connect(ui.buy.MouseLeave, function()
+		refreshBuy()
+	end)
 
-	previewMissing = Widgets.label(detail, "NoModel", FONT.Body, TEXT.Small, COLOR.TextDim)
-	previewMissing.AnchorPoint = Vector2.new(0.5, 0.5)
-	previewMissing.Position = UDim2.new(0.5, 0, PREVIEW_HEIGHT * 0.5, 0)
-	previewMissing.Size = UDim2.new(1, 0, 0, TEXT.Body)
-	previewMissing.TextXAlignment = Enum.TextXAlignment.Center
-	previewMissing.Visible = false
-
-	nameLabel = Widgets.label(detail, "Name", FONT.Display, TEXT.Heading, COLOR.TextPrimary)
-	nameLabel.Size = UDim2.new(0.66, 0, 0, TEXT.Heading + 4)
-
-	priceLabel = Widgets.label(detail, "Price", FONT.Numeric, TEXT.Large, COLOR.Accent)
-	priceLabel.AnchorPoint = Vector2.new(1, 0)
-	priceLabel.Size = UDim2.new(0.34, 0, 0, TEXT.Heading)
-	priceLabel.TextXAlignment = Enum.TextXAlignment.Right
-
-	classLabel = Widgets.label(detail, "Class", FONT.Body, TEXT.Tiny, COLOR.TextSecondary)
-	classLabel.Size = UDim2.new(1, 0, 0, TEXT.Body)
-
-	blurbLabel = Widgets.label(detail, "Blurb", FONT.Body, TEXT.Small, COLOR.TextDim)
-	blurbLabel.Size = UDim2.new(1, 0, 0, TEXT.Body)
-
-	for index = 1, STAT_ROWS do
-		buildStatRow(index, 0, STAT_HEIGHT)
-	end
-
-	buyButton = Widgets.button(detail, "Buy")
-	buyButton.AnchorPoint = Vector2.new(1, 1)
-	buyButton.Position = UDim2.new(1, 0, 1, 0)
-	buyButton.Size = UDim2.fromOffset(220, 40)
-	buyButton.BackgroundColor3 = COLOR.PanelRaised
-	buyButton.BackgroundTransparency = PANEL.ActionFill
-
-	Widgets.edge(buyButton, SHAPE.Row)
-	buyLabel = Widgets.label(buyButton, "Label", FONT.Heading, TEXT.Body, COLOR.AccentBright)
-	buyLabel.Size = UDim2.fromScale(1, 1)
-	buyLabel.TextXAlignment = Enum.TextXAlignment.Center
-	--[[ Scaled down, never up: Body unless a line does not fit, and never below
-	     Small. Only one does not — SAVE FOR IT · $24,000 SHORT is about 187 px
-	     at Body against the 170-px button a phone gets (layoutDetail's
-	     compact), where it steps down to about 14. Padded so no state's text
-	     ever runs into the button's stroke. ]]
-	buyLabel.TextScaled = true
-	local buyBounds = Instance.new("UITextSizeConstraint")
-	buyBounds.MinTextSize = TEXT.Small
-	buyBounds.MaxTextSize = TEXT.Body
-	buyBounds.Parent = buyLabel
-	local buyPadding = Instance.new("UIPadding")
-	buyPadding.PaddingLeft = UDim.new(0, LAYOUT.ElementGap)
-	buyPadding.PaddingRight = UDim.new(0, LAYOUT.ElementGap)
-	buyPadding.Parent = buyLabel
-
-	trove:connect(buyButton.Activated, attemptBuy)
-
-	--[[ Wrapped, and sized by layoutDetail to the room left of the buy button.
-	     SAVED FOR IT names the gun, and the longest of those lines (about 276
-	     px) runs under the button in any window narrower than a phone held
-	     sideways; a second line is better than text under a control. ]]
-	messageLabel = Widgets.label(detail, "Message", FONT.Body, TEXT.Small, COLOR.Danger)
-	messageLabel.AnchorPoint = Vector2.new(0, 1)
-	messageLabel.Position = UDim2.new(0, 0, 1, 0)
-	messageLabel.Size = UDim2.new(0.6, 0, 0, 40)
-	messageLabel.TextWrapped = true
-
-	--[[ OWNED, in the top-left corner of the picture — which is the column's own
-	     top-left, because the picture starts there. A chip and never a
-	     watermark: one word, beside the gun and never over it (see ownedRoom).
-	     Built last so it draws over the picture and a pass's art, at the default
-	     ZIndex like everything else here, because the shop's door has to cover
-	     it too. ]]
-	owned = ShopFloor.Owned.new(detail, trove)
+	-- Last, so that a tag that falls does it in front of everything.
+	stamp = ShopTag.Stamp.new(parent, 36, true)
+	tag = ShopTag.new(parent, 36, 22, true)
+	-- A phone's is the same paper, smaller. Of the holder: a stamp has a scale of its own.
+	ui.tagScale = Instance.new("UIScale")
+	ui.tagScale.Parent = tag.holder
 end
 
 local function build()
@@ -1134,226 +1177,206 @@ local function build()
 
 	local layer = ScaleLayer.new(gui, "Scaled")
 
-	--[[ The one panel with a door: a roller shutter over the body that flies up
-	     on every open. Widgets.panel draws and plays it; nothing on this screen
-	     may give itself a ZIndex, or it would come through the door. ]]
-	local chrome = Widgets.panel(layer, trove, "SHOP", function()
+	--[[ The wall stands on a scrim, which eats a stray click and reaches past the
+	     safe area to the glass. Nothing listens to it: a room has no outside. ]]
+	local scrim = Widgets.scrim(layer, 0)
+	local front = Widgets.frame(layer, "Front", COLOR.Background, 1)
+	front.Size = UDim2.fromScale(1, 1)
+	-- The dark the shop opens in, over everything in it, until the lamp has caught.
+	local veil = Widgets.frame(layer, "Veil", COLOR.Background, 1)
+	veil.Size = UDim2.fromScale(1, 1)
+	veil.ZIndex = 5
+	SafeArea.cover(veil)
+	room = ShopRoom.new(scrim, veil, function(level: number)
+		preview:light(level)
+	end)
+
+	ui.title = Widgets.label(front, "Title", FONT.Sign, TEXT.Display, COLOR.TextPrimary)
+	ui.title.Text = "SHOP"
+
+	ui.close = Widgets.button(front, "Close")
+	ui.close.BackgroundColor3 = COLOR.Background
+	ui.close.BackgroundTransparency = 0.35
+	local closeEdge = Widgets.edge(ui.close, SHAPE.Row)
+	Widgets.outlineHover(trove, ui.close, closeEdge)
+	ui.closeLabel = Widgets.label(ui.close, "Label", FONT.Heading, TEXT.Body, COLOR.TextPrimary)
+	ui.closeLabel.Size = UDim2.fromScale(1, 1)
+	ui.closeLabel.TextXAlignment = Enum.TextXAlignment.Center
+	ui.closeLabel.Text = "CLOSE"
+	trove:connect(ui.close.Activated, function()
 		ShopController:close()
-	end, { door = "shutter" })
-	panel = chrome.frame
+	end)
 
-	local inner = Widgets.frame(panel, "Inner", COLOR.Panel, 1)
-	inner.Position = UDim2.fromOffset(LAYOUT.PanelPadding, HEADER_HEIGHT + TAB_HEIGHT + 6)
-	inner.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 1, -BODY_INSET)
+	--[[ The balance is the number a player checks before every other decision
+	     here, so it stands beside the lamp in the lamp's own color. ]]
+	ui.balance = Widgets.label(front, "Balance", FONT.Heading, TEXT.Display, COLOR.Accent)
+	ui.balance.TextXAlignment = Enum.TextXAlignment.Right
+	balance = ShopFloor.Roll.new(ui.balance, EconomyConfig.format)
+	ui.count = Widgets.label(front, "Count", FONT.Body, TEXT.Tiny, COLOR.TextSecondary)
+	ui.count.TextXAlignment = Enum.TextXAlignment.Center
+	ui.count.BackgroundColor3 = COLOR.Background
+	Widgets.round(ui.count, 3)
 
-	--[[ The balance sits in the header between the title and CLOSE, right-aligned
-	     against the inside edge of the CLOSE button. It is the number a player
-	     checks before every other decision on this screen, so it is the second
-	     thing in reading order rather than something in a footer. ]]
-	local balanceInset = LAYOUT.PanelPadding + PANEL.CloseWidth + LAYOUT.ElementGap
-	balanceLabel = Widgets.label(panel, "Balance", FONT.Numeric, TEXT.Heading, COLOR.Accent)
-	balanceLabel.AnchorPoint = Vector2.new(1, 0)
-	balanceLabel.Position = UDim2.new(1, -balanceInset, 0, 0)
-	balanceLabel.Size = UDim2.new(0.5, 0, 0, PANEL.HeaderHeight)
-	balanceLabel.TextXAlignment = Enum.TextXAlignment.Right
-	--[[ The word BALANCE rides in the same label rather than in one beside it,
-	     because the number's width changes with the number and a separate caption
-	     would have to be repositioned every time it did. RichText is one string
-	     and one right edge. ]]
-	balanceLabel.RichText = true
-	balance = ShopFloor.Roll.new(balanceLabel, balanceText)
-
-	--[[ In the footer, not stacked under the balance.
-
-	     The panel has always reserved FOOTER_HEIGHT at the bottom and drawn
-	     nothing in it, while this warning was crammed into the header where it
-	     ran through the accent rule and over the tabs. A warning about the whole
-	     screen belongs across the whole width of it. ]]
-	local footRule = Widgets.glow(panel, "FootRule", COLOR.Border)
-	footRule.AnchorPoint = Vector2.new(0, 1)
-	footRule.Position = UDim2.new(0, 0, 1, -FOOTER_HEIGHT)
-
-	warningLabel = Widgets.label(panel, "Warning", FONT.Body, TEXT.Small, COLOR.Danger)
-	warningLabel.AnchorPoint = Vector2.new(0, 1)
-	warningLabel.Position = UDim2.new(0, LAYOUT.PanelPadding, 1, 0)
-	warningLabel.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, FOOTER_HEIGHT)
-	warningLabel.Visible = false
-
-	--[[ What the footer says when there is nothing wrong. It occupies the same
-	     line as the warning and gives way to it, because a player who is about to
-	     lose a purchase does not also need to be told purchases are permanent.
-	     refreshBalance puts the roster count in front of it (footerText). ]]
-	hintLabel = Widgets.label(panel, "Hint", FONT.Body, TEXT.Small, COLOR.TextDim)
-	hintLabel.AnchorPoint = Vector2.new(0, 1)
-	hintLabel.Position = UDim2.new(0, LAYOUT.PanelPadding, 1, 0)
-	hintLabel.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, FOOTER_HEIGHT)
-	hintLabel.Text = PERMANENT
-
-	tabHolder = Widgets.frame(panel, "Tabs", COLOR.Panel, 1)
-	tabHolder.Position = UDim2.fromOffset(0, HEADER_HEIGHT + 2)
-	tabHolder.Size = UDim2.new(1, 0, 0, TAB_HEIGHT)
+	--[[ In a frame of its own, because TabKeys makes room for its two signs by
+	     moving the row it is given, and remembers where that was. ]]
+	ui.tabRow = Widgets.frame(front, "TabRow", COLOR.Panel, 1)
+	ui.tabs = Widgets.frame(ui.tabRow, "Tabs", COLOR.Panel, 1)
+	ui.tabs.Size = UDim2.fromScale(1, 1)
 	for index, category in EconomyConfig.Categories do
 		buildTab(category, index, #EconomyConfig.Categories)
 	end
 
-	list = Widgets.scroller(inner, "List")
-	list.Size = UDim2.new(LIST_WIDTH, 0, 1, 0)
-	Widgets.list(list)
+	ui.rack = Widgets.frame(front, "Rack", COLOR.Panel, 1)
+	rack = ShopRack.new(ui.rack, statusOf, displayNameOf, function(id: string)
+		if state.selected ~= id then
+			UiSound.play(AudioConfig.UI.MenuHover)
+			select(id)
+		end
+	end)
 
-	buildDetail(inner)
+	buildCounter(front)
 end
 
 --[[
-	Lays the detail column out against the height it actually has.
+	Puts everything in its place, for the screen there is.
 
-	Everything under the preview was positioned as `PREVIEW_HEIGHT` (a fraction)
-	plus a fixed offset, which is fine at the design height and wrong everywhere
-	else: on a phone the panel is 430 reference pixels rather than 620, the
-	column is 306, and 214 pixels of name-price-class-blurb-and-six-stat-bars
-	starting 42% of the way down ran 80 pixels past the buy button and out of the
-	panel entirely. It was invisible on every desktop and every tablet.
+	One composition at every size, because it is one room: the wall on the left,
+	the lamp and the counter on the right, the gun between them. What changes is
+	how much of each there is. `compact` is a phone: 520 reference pixels of height
+	and a thumb, so the name shares its line, the rows are lower and the paper is
+	smaller, and the parts a thumb presses are not.
 
-	So the fixed content is measured, the preview gets whatever is left, and
-	below COMPACT the least useful rows go: the blurb (which is empty for all but
-	real weapon anyway — only placeholders carry one) and then the stat rows
-	shrink. The preview never goes below PREVIEW_MIN, because a shop with no
-	picture of the thing is not a shop.
+	Reference pixels in the safe area, like every layout here. The counter is
+	measured from the foot of the screen up, because what stands on its front has a
+	height of its own, and the gun gets whatever is left over it.
 ]]
-local PREVIEW_MIN = 96
---[[ Below this there is no picture worth drawing, so the row goes entirely
-     rather than showing a letterbox. Only reachable in a desktop window
-     deliberately resized smaller than any device this game ships on. ]]
-local PREVIEW_HIDE = 40
-local BUY_HEIGHT = 40
-local BUY_HEIGHT_COMPACT = 34
-
-local function layoutDetail()
-	if not detail then
+local function layout()
+	if not ui.stage then
 		return
 	end
-	--[[ The column's height from the numbers that size it — the panel's own
-	     height, which refreshPanelSize sets in reference pixels, less the body
-	     inset — and not off AbsoluteSize as it used to be. Every panel now RISES
-	     in on a UIScale (Widgets.panel), and AbsoluteSize includes that scale
-	     while it plays: measured on open, the column was laid out for a panel 3%
-	     shorter than the one it settles into, and stayed that way until the next
-	     resize. This is also never a frame late, which AbsoluteSize after a
-	     resize is — see refreshPanelSize. ]]
-	local height = panel.Size.Y.Offset - BODY_INSET
-	if height <= 0 then
+	local wide, tall = SafeArea.usable(gui)
+	if wide <= 0 or tall <= 0 then
 		return
 	end
+	local insets, edges = SafeArea.read(), SafeArea.edges()
+	local compact = tall < SHOP.Compact
+	ui.compact = compact
+	local side = math.max(if compact then 12 else math.clamp(wide * 0.022, 20, 40), insets.titleSafeX)
+	local foot = math.max(if compact then 10 else 24, insets.titleSafeY)
+	local right = wide - side
 
-	local compact = height < 380
-	local statHeight = if compact then STAT_HEIGHT_COMPACT else STAT_HEIGHT
-	local buyHeight = if compact then BUY_HEIGHT_COMPACT else BUY_HEIGHT
-	local headBlock = TEXT.Heading + 6 + TEXT.Body + (if compact then 0 else TEXT.Body + 4)
-	local statBlock = STAT_ROWS * statHeight
-	local fixed = headBlock + statBlock + buyHeight + LAYOUT.ElementGap * 3
+	-- ── the top ──
+	-- Clear of Roblox's own buttons, which both of these are measured from the glass.
+	local bar, buttons = insets.top - edges.top, insets.left - edges.left
+	local header = math.max(if compact then 64 else 84, bar + 4)
+	local titleSize = if compact then 32 else 46
+	ui.title.TextSize = titleSize
+	ui.title.Position = UDim2.fromOffset(math.max(side, if bar > 0 then buttons + 16 else 0), 0)
+	ui.title.Size = UDim2.fromOffset(titleSize * 4, header + titleSize * 0.2)
 
-	local previewHeight = height - fixed
-	local shown = STAT_ROWS
+	local closeWide, closeTall = if compact then 88 else 108, if compact then 48 else 46
+	ui.close.Position = UDim2.fromOffset(right - closeWide, (header - closeTall) * 0.5)
+	ui.close.Size = UDim2.fromOffset(closeWide, closeTall)
+	local moneyRight = right - closeWide - (if compact then 14 else 26)
+	local money = if compact then 28 else 42
+	ui.balance.TextSize = money
+	ui.balance.AnchorPoint = Vector2.new(1, 0)
+	ui.balance.Position = UDim2.fromOffset(moneyRight, (header - money - 16) * 0.5)
+	ui.balance.Size = UDim2.fromOffset(300, money)
+	ui.count.AnchorPoint = Vector2.new(1, 0)
+	ui.count.Position = UDim2.fromOffset(moneyRight, (header - money - 16) * 0.5 + money + 1)
 
-	--[[
-		When even the minimum picture does not fit, stat rows come off rather than
-		the column overflowing.
-
-		The picture wins because it is what the player came to look at, and STATS
-		is ordered by how much the answer matters — damage, then rate, then the
-		rest — so the rows that go are the ones nobody
-		decides on. Never below two: one bar compares nothing.
-	]]
-	if previewHeight < PREVIEW_MIN then
-		local shortfall = PREVIEW_MIN - previewHeight
-		shown -= math.clamp(math.ceil(shortfall / statHeight), 0, STAT_ROWS - 2)
-		fixed = headBlock + shown * statHeight + buyHeight + LAYOUT.ElementGap * 3
-		--[[ Whatever is left, and no floor this time. PREVIEW_MIN decided how many
-		     bars to drop; it is not a promise the column can keep at every size,
-		     and re-applying it here is what put a Roblox window resized down to
-		     300 pixels back into overflow. Below PREVIEW_HIDE there is no picture
-		     worth drawing and the row goes entirely. ]]
-		previewHeight = math.max(height - fixed, 0)
-	end
-	state.visibleStats = shown
-
-	local top = previewHeight + LAYOUT.ElementGap
-
-	local hasRoom = previewHeight >= PREVIEW_HIDE
-	state.previewRoom = hasRoom
-	local pass = selectedPass()
-	preview.frame.Visible = hasRoom and pass == nil
-	preview.frame.Size = UDim2.new(1, 0, 0, previewHeight)
-	previewMissing.Position = UDim2.new(0.5, 0, 0, previewHeight * 0.5)
-	previewMissing.Visible = previewMissing.Visible and hasRoom and pass == nil
-
-	-- The pass art takes the picture's slot, and its contents take the bars'.
-	passImage.Size = UDim2.new(1, 0, 0, previewHeight)
-	passImage.Visible = hasRoom and pass ~= nil
-
-	--[[ The picture is the column's full width: the body, less the list's share
-	     and the margin between them. Kept for the OWNED chip's room. ]]
-	state.pictureWidth = (panel.Size.X.Offset - LAYOUT.PanelPadding * 2) * (1 - LIST_WIDTH)
-		- LAYOUT.ScreenMargin
-	state.pictureHeight = previewHeight
-	refreshOwned()
-
-	nameLabel.Position = UDim2.fromOffset(0, top)
-	priceLabel.Position = UDim2.new(1, 0, 0, top + 2)
-	classLabel.Position = UDim2.fromOffset(0, top + TEXT.Heading + 6)
-	blurbLabel.Visible = not compact
-	blurbLabel.Position = UDim2.fromOffset(0, top + TEXT.Heading + TEXT.Body + 8)
-
-	local statTop = top + headBlock + LAYOUT.ElementGap
-	for index, row in statRows do
-		row.holder.Position = UDim2.fromOffset(0, statTop + (index - 1) * statHeight)
-		row.holder.Size = UDim2.new(1, 0, 0, statHeight)
+	-- ── the wall ──
+	local rackWide = math.clamp(wide * SHOP.RackShare, SHOP.RackMin, SHOP.RackMax)
+	ui.tabRow.Position = UDim2.fromOffset(side, header)
+	ui.tabRow.Size = UDim2.fromOffset(rackWide, TAB_HEIGHT)
+	local rackTop = header + TAB_HEIGHT + 6
+	ui.rack.Position = UDim2.fromOffset(side, rackTop)
+	ui.rack.Size = UDim2.fromOffset(rackWide, tall - rackTop)
+	rack:layout(rackWide, tall - rackTop, compact)
+	for _, tab in tabs do
+		tab.label.TextSize = if compact then 15 else TEXT.Body
 	end
 
-	grantsLabel.Position = UDim2.fromOffset(0, statTop)
-	grantsLabel.Size = UDim2.new(1, 0, 0, statBlock)
-	--[[ Which rows exist is this function's answer; whether a given weapon HAS
-	     that number is refreshStats'. Re-run so the two agree without either
-	     needing to know the other's rule.
+	-- ── the counter ──
+	local left = side + rackWide + (if compact then 16 else 34)
+	local width = right - left
+	local column = math.clamp(width * 0.34, if compact then 176 else 220, 330)
+	local sheet = width - column - (if compact then 14 else 36)
+	local row = if compact then 23 else 31
+	local nameTall = if compact then 36 else 60
+	local classTall = if compact then 0 else 22
+	local shellsTop = tall - foot - (TEXT.Tiny + 3 + row * STAT_ROWS)
+	local nameTop = shellsTop - classTall - nameTall - (if compact then 0 else 6)
+	local counter = nameTop - (if compact then 12 else 18)
 
-	     A pass resolves to nil here and refreshStats hides every bar for a nil
-	     definition, which is the right answer for it as well — no third branch
-	     needed. ]]
-	refreshStats(WeaponConfig.get(state.selected))
-
-	local buyWidth = if compact then 170 else 220
-	buyButton.Size = UDim2.fromOffset(buyWidth, buyHeight)
-	messageLabel.Size = UDim2.new(1, -(buyWidth + LAYOUT.ElementGap), 0, buyHeight)
-end
-
---[[
-	Fits the panel to the screen it is on.
-
-	The same problem the settings panel has: everything inside is laid out in
-	reference pixels and ScaleLayer keeps those honest, but the layer's WIDTH in
-	reference pixels moves with the aspect ratio because the scale factor comes
-	from height alone. A phone held upright is about 500 reference pixels across
-	and a panel fixed at 860 would hang off both edges.
-]]
-local function refreshPanelSize()
-	if not panel then
-		return
+	ui.column = column
+	ui.nameWidth = if compact then sheet - 78 else sheet
+	ui.name.Position = UDim2.fromOffset(left, nameTop)
+	ui.name.Size = UDim2.fromOffset(ui.nameWidth, nameTall)
+	if compact then
+		-- Across, it is put where the name ends (refresh).
+		ui.class.Position = UDim2.fromOffset(left, nameTop + 6)
+		ui.class.Size = UDim2.fromOffset(78, nameTall - 6)
+	else
+		ui.class.Position = UDim2.fromOffset(left, nameTop + nameTall)
+		ui.class.Size = UDim2.fromOffset(sheet, classTall)
 	end
-	local camera = Workspace.CurrentCamera
-	local factor = ScaleLayer.getFactor()
-	local viewport = if camera and factor > 0 then camera.ViewportSize / factor else nil
+	shells.holder.Position = UDim2.fromOffset(left, shellsTop)
+	shells:layout(sheet, row, compact)
+	ui.grants.Position = UDim2.fromOffset(left, shellsTop + 6)
+	ui.grants.Size = UDim2.fromOffset(sheet, tall - foot - shellsTop - 6)
 
-	local width = math.min(
-		PANEL_WIDTH,
-		math.max((if viewport then viewport.X else PANEL_WIDTH) - LAYOUT.ScreenMargin * 2, 280)
-	)
-	local height =
-		math.min(PANEL_MAX_HEIGHT, (if viewport then viewport.Y else PANEL_MAX_HEIGHT) * PANEL.HeightScale)
-	panel.Size = UDim2.fromOffset(width, height)
-	--[[ Deferred. This used to be because the column's AbsoluteSize lagged the
-	     resize by a frame; layoutDetail no longer reads it, but it still runs
-	     best once whatever else this frame changes has landed — an open's
-	     selection included — so the column is laid out once, for what is on it. ]]
-	task.defer(layoutDetail)
+	-- ── what it costs ──
+	local buyLeft = right - column
+	local buyTop = tall - foot - SHOP.ButtonHeight
+	ui.buy.Position = UDim2.fromOffset(buyLeft, buyTop)
+	ui.buy.Size = UDim2.fromOffset(column, SHOP.ButtonHeight)
+	ui.note.Position = UDim2.fromOffset(buyLeft, buyTop - 44)
+	ui.note.Size = UDim2.fromOffset(column, 38)
+	local middle = buyLeft + column * 0.5
+	local scale = if compact then 0.72 else math.clamp(column / 270, 1, 1.2)
+	ui.tagScale.Scale = scale
+	stamp:shrink(scale)
+	tag.holder.Position = UDim2.fromOffset(middle, counter + 2)
+	stamp.label.Position = UDim2.fromOffset(middle, counter + (if compact then 38 else 58 * scale))
+	ui.fall = (tall - counter) / scale
+
+	-- ── the lamp, and the gun under it ──
+	local bulbX = left + width * 0.5
+	-- Whether the long warning under the balance would run into the lamp.
+	ui.tightTop = moneyRight - bulbX < 280
+	room:place({
+		wide = wide,
+		tall = tall,
+		left = left - (if compact then 8 else 17),
+		right = right,
+		counter = counter,
+		bulbX = bulbX,
+		rack = side + rackWide,
+		rackTop = header,
+		compact = compact,
+	})
+	-- Under the top line. The bulb hangs behind the gun, and the gun is in its light.
+	local gunTop = if compact then 64 else 146
+	-- A tenth over the counter's edge: what is left free under a gun in its picture, so that it lies there.
+	local gunTall = math.floor((counter - gunTop) * 1.1)
+	ui.gunWidth, ui.gunHeight = width, gunTall
+	preview.frame.Position = UDim2.fromOffset(left, gunTop)
+	preview.frame.Size = UDim2.fromOffset(width, gunTall)
+	ui.grip.Position = preview.frame.Position
+	ui.grip.Size = preview.frame.Size
+	ui.missing.Position = UDim2.fromOffset(left, counter - 26)
+	ui.missing.Size = UDim2.fromOffset(width, 18)
+	local pinned = gunTop + (if compact then 20 else 34)
+	local square = math.min(counter - pinned - (if compact then 10 else 20), width)
+	ui.pass.Position = UDim2.fromOffset(bulbX - square * 0.5, pinned)
+	ui.pass.Size = UDim2.fromOffset(square, square)
+
+	-- What is written depends on how much room there is, so it is written again.
+	if state.selected ~= "" then
+		select(state.selected)
+	end
 end
 
 -- ── suppression ─────────────────────────────────────────────────────────────
@@ -1390,6 +1413,18 @@ local function setSuppressed(value: boolean)
 	callController("TouchController", "setVisible", not value)
 end
 
+--[[ The way out, and what it leads to: the vote for the next map opens behind
+     whatever is up, and a shop that fills the screen would swallow it whole. ]]
+local function refreshClose()
+	local vote = Registry.find("MapVoteController")
+	-- Until it is decided: the winner stays up for a moment after, and there is nothing left to vote on.
+	local waiting = vote ~= nil and vote:isOpen() and vote:getDecided() == nil
+	ui.closeLabel.Text = if waiting then "VOTE NOW" else "CLOSE"
+	ui.closeLabel.TextColor3 = if waiting then COLOR.Background else COLOR.TextPrimary
+	ui.close.BackgroundColor3 = if waiting then COLOR.Accent else COLOR.Background
+	ui.close.BackgroundTransparency = if waiting then 0 else 0.35
+end
+
 -- ── public API ──────────────────────────────────────────────────────────────
 
 function ShopController:isOpen(): boolean
@@ -1405,10 +1440,11 @@ function ShopController:open(category: string?, itemId: string?)
 	if typeof(category) == "string" and table.find(EconomyConfig.Categories, category) then
 		state.category = category
 	end
-	-- And on the row that was pressed, when the caller says which.
+	-- And on the gun that was pressed, when the caller says which.
 	local function focusItem()
-		if typeof(itemId) == "string" and (EconomyConfig.get(itemId) or PassConfig.get(itemId)) then
+		if typeof(itemId) == "string" and rack.byId[itemId] then
 			select(itemId)
+			rack:reveal(itemId)
 		end
 	end
 	if state.open then
@@ -1423,19 +1459,21 @@ function ShopController:open(category: string?, itemId: string?)
 	gui.Enabled = true
 	setSuppressed(true)
 	FreeCursor.take(restore)
-	refreshPanelSize()
-	--[[ For the rest of this call the bars start from empty and wait for the
-	     shutter, whatever gets selected on the way — the tab's first row, and
-	     then the item a caller asked for. ]]
-	state.statsFromOpen = true
+	-- For the rest of this call the shells wait for the lamp, whatever gets picked on the way.
+	state.opening = true
+	-- Nothing yet: the tab decides what lies there, and the gun of last time need not be cloned for that.
+	state.selected = ""
+	refreshClose()
+	layout()
 	renderCategory(state.category)
 	focusItem()
-	layoutDetail()
-	state.statsFromOpen = false
-	refreshBalance()
+	state.opening = false
+	rack:setAwake(true)
+	room:wake()
 	preview:setTurning(true)
-	GamepadFocus.capture(state.firstRow)
-	UiSound.play(AudioConfig.UI.MenuConfirm)
+	GamepadFocus.capture(rack:buttonOf(state.selected))
+	-- A hand on the lamp's chain.
+	UiSound.play(AudioConfig.UI.PullChain)
 end
 
 function ShopController:close()
@@ -1443,16 +1481,23 @@ function ShopController:close()
 		return
 	end
 	state.open = false
+	local button = rack:buttonOf(state.selected)
 	gui.Enabled = false
 	--[[ Anything still moving lands now, out of sight, so the next open starts
 	     from what is true rather than from halfway through this one. ]]
 	balance:finish()
-	owned:settle()
-	--[[ The viewport stops rendering the moment nobody is looking at it. A
-	     ViewportFrame is a second render pass and a rotating gun behind a closed
-	     menu is the definition of a frame spent on nothing. ]]
-	preview:setTurning(false)
-	GamepadFocus.release(state.firstRow)
+	state.turn += 1
+	state.tearing = false
+	tag:mend()
+	stamp:settle()
+	shells:settle()
+	--[[ Nothing goes on being drawn behind a shut door: the lamp's loop, the gun
+	     on the counter and every picture on the wall. A ViewportFrame is a render
+	     pass whether anybody is looking or not. ]]
+	room:rest()
+	rack:setAwake(false)
+	preview:setWeapon(nil)
+	GamepadFocus.release(button)
 	FreeCursor.giveBack(restore)
 	setSuppressed(false)
 	if menuIsOpen() then
@@ -1547,15 +1592,12 @@ function ShopController:start()
 				UiSound.play(AudioConfig.UI.WaveCleared)
 				showMessage("PURCHASED", COLOR.Accent)
 			end
-			refreshRows()
-			refreshBuy()
-			--[[ The pass on show just became theirs: the same stamp a gun gets.
-			     No spin — a pass has art, not a turntable — and no roll, because
-			     Robux never touch the Dollars balance. Anything else is redrawn. ]]
+			refresh()
+			--[[ The pass on show just became theirs: the same tag torn off and the
+			     same stamp a gun gets. No roll, because Robux never touch the
+			     Dollars balance. ]]
 			if boughtSelected then
-				stampOwned()
-			else
-				refreshOwned()
+				celebrate()
 			end
 		end))
 	end
@@ -1563,16 +1605,15 @@ function ShopController:start()
 	local store = profile()
 	if store then
 		trove:add(store.changed:connect(function()
+			-- The server has spoken: the loadout is what it says it is.
+			state.carrying = ""
 			if not state.open then
 				return
 			end
-			refreshBalance()
-			refreshRows()
-			refreshBuy()
 			--[[ Ownership can arrive without a purchase on this screen — the
 			     profile landing after the shop opened, a code redeemed — and the
-			     corner chip follows it like the row does. ]]
-			refreshOwned()
+			     stamps follow it with everything else. ]]
+			refresh()
 		end))
 
 		trove:add(store.purchaseAnswered:connect(function(itemId: string, ok: boolean, reason: string)
@@ -1585,78 +1626,63 @@ function ShopController:start()
 			end
 			if ok then
 				announcePurchase(itemId, savedFor == itemId)
-				--[[ Re-selected rather than merely redrawn: buying the thing you
-				     are looking at changes its price line, its buy button and its
-				     row all at once, and one path that does all three is one path
-				     that cannot do two of them. ]]
+				--[[ The payoff, for the thing under the lamp only: a gun bought
+				     while the player had moved on to another is not the one lying
+				     there. ]]
 				if state.selected == itemId then
-					select(itemId)
-					--[[ Then the payoff, for the thing on screen only: a gun
-					     bought while the player had moved on to another row is
-					     not the gun on the turntable. ]]
-					stampOwned()
-					preview:spin(SHOP_FX.SpinTurns)
+					celebrate()
 				end
 				--[[ Down from the number held while the purchase was in flight
 				     to the one the server now reports. See refreshBalance. ]]
 				balance:roll(dollarsNow())
 			else
 				UiSound.play(AudioConfig.UI.MenuBack)
-				showMessage(reason, COLOR.Danger)
+				showMessage(
+					if itemId == state.selected then reason else GoalBook.nameOf(itemId) .. ": " .. reason,
+					COLOR.Danger
+				)
 			end
-			refreshBalance()
-			refreshRows()
-			refreshBuy()
+			refresh()
 		end))
 	end
 
-	--[[ Re-fitted on every viewport change and re-pointed when the camera is
-	     replaced, which happens on death, on spectate and on rejoin. ]]
-	local viewportConnection: RBXScriptConnection? = nil
-	local function watchViewport()
-		if viewportConnection then
-			viewportConnection:Disconnect()
-			viewportConnection = nil
+	--[[ Laid out again whenever the screen has another shape: a window dragged, a
+	     phone turned round, and the camera replaced, which happens on death, on
+	     spectate and on rejoin. SafeArea hears all of them, once each. ]]
+	trove:add(SafeArea.changed:connect(function()
+		if state.open then
+			layout()
 		end
-		local camera = Workspace.CurrentCamera
-		if camera then
-			viewportConnection = camera:GetPropertyChangedSignal("ViewportSize"):Connect(refreshPanelSize)
-		end
-		refreshPanelSize()
+	end))
+
+	--[[ Deferred, so that the vote has heard of it first: refreshClose asks the vote. ]]
+	for _, news in { Remotes.Event.MapVoteStarted, Remotes.Event.MapVoteResult } do
+		trove:connect(news.OnClientEvent, function()
+			task.defer(refreshClose)
+		end)
 	end
-	trove:add(function()
-		if viewportConnection then
-			viewportConnection:Disconnect()
-		end
-	end)
-	trove:connect(Workspace:GetPropertyChangedSignal("CurrentCamera"), watchViewport)
-	watchViewport()
 
 	trove:add(WayBack.on(gui, function()
 		ShopController:close()
 	end))
-	trove:add(TabKeys.on(gui, tabHolder, function(step: number)
+	trove:add(TabKeys.on(gui, ui.tabs, function(step: number)
 		UiSound.play(AudioConfig.UI.MenuHover)
 		renderCategory(TabKeys.beside(EconomyConfig.Categories, state.category, step))
-		return state.firstRow
-	end, LAYOUT.PanelPadding))
+		return rack:buttonOf(state.selected)
+	end))
 end
 
 function ShopController:destroy()
-	rowTrove:destroy()
-	if balance then
+	if room then
+		room:destroy()
+		rack:destroy()
+		shells:destroy()
+		tag:destroy()
+		stamp:destroy()
 		balance:destroy()
-	end
-	if preview then
 		preview:destroy()
 	end
-	-- A selection's fills are the one thing here not in a trove: made per click.
-	for _, row in statRows do
-		ShopFloor.halt(row.bar)
-	end
 	table.clear(tabs)
-	table.clear(rows)
-	table.clear(statRows)
 	trove:destroy()
 end
 

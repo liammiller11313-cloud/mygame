@@ -281,7 +281,7 @@ end
 --[[ Crosses into the last quarter once and never back. Said out loud, because a
      window that silently got shorter is a team wondering why the plan stopped
      working rather than a team being told the fight changed. ]]
-local function checkEnrage(model: Model, state: State, root: BasePart)
+local function checkEnrage(model: Model, brain: any, state: State, root: BasePart)
 	if state.enraged then
 		return
 	end
@@ -298,6 +298,10 @@ local function checkEnrage(model: Model, state: State, root: BasePart)
 	     has just committed to one. ]]
 	state.nextDecide = math.min(state.nextDecide, os.clock() + DECIDE_INTERVAL_MIN * ENRAGE_TEMPO)
 	Support.playSound("MetallicRoar", root)
+	-- Its arms are busy in every other phase, and go on with that.
+	if state.phase == PHASE.Pursue then
+		Support.also(brain, "roar")
+	end
 	announce("IT'S VENTING FASTER — THE WINDOW IS CLOSING")
 end
 
@@ -337,6 +341,7 @@ local function beginPound(model: Model, brain: any, state: State)
 	setPhase(state, PHASE.Pound)
 	Support.pauseBrain(brain)
 	Support.telegraph(brain, POUND_WIND)
+	Support.act(brain, "pound", POUND_WIND)
 	local root = RigUtil.getRoot(model)
 	if root then
 		--[[ Its own sound, not the charge's: one of them says get out of the
@@ -370,6 +375,7 @@ local function beginWind(model: Model, brain: any, state: State)
 	setPhase(state, PHASE.Wind)
 	Support.pauseBrain(brain)
 	Support.telegraph(brain, CHARGE_WIND)
+	Support.act(brain, "wind", CHARGE_WIND)
 	table.clear(state.chargeHit)
 	local root = RigUtil.getRoot(model)
 	if root then
@@ -615,6 +621,7 @@ local function stepPursue(model: Model, brain: any, state: State, root: BasePart
 	if now >= state.nextRoar then
 		state.nextRoar = now + ROAR_INTERVAL
 		Support.playSound("MetallicRoar", root)
+		Support.also(brain, "roar")
 	end
 
 	--[[ On the movement state rather than on a timer, so a Metallic that has
@@ -687,6 +694,7 @@ local function stepWind(model: Model, brain: any, state: State, root: BasePart, 
 	end
 	if state.phaseTime >= CHARGE_WIND then
 		beginCharge(model, state, root)
+		Support.act(brain, "charge")
 	end
 end
 
@@ -697,8 +705,8 @@ local function stepChargePhase(model: Model, brain: any, state: State, root: Bas
 	local hitWall = stepCharge(model, state, root, dt)
 	if hitWall or state.phaseTime >= CHARGE_TIME then
 		beginOverheat(model, state, root)
+		Support.act(brain, "overheat", overheatWindow(state))
 	end
-	local _ = brain
 end
 
 local function stepOverheat(model: Model, brain: any, state: State)
@@ -736,6 +744,7 @@ function Metallic.onSpawn(model: Model, brain: any)
 	local root = RigUtil.getRoot(model)
 	if root then
 		Support.playSound("MetallicRoar", root)
+		Support.also(brain, "roar")
 		state.nextRoar = os.clock() + ROAR_INTERVAL
 	end
 	--[[ The first decision is not immediate. Arriving and instantly charging
@@ -755,7 +764,7 @@ function Metallic.onUpdate(model: Model, brain: any, dt: number)
 	state.phaseTime += dt
 
 	-- Checked in every phase: crossing the line mid-charge must still count.
-	checkEnrage(model, state, root)
+	checkEnrage(model, brain, state, root)
 
 	if state.phase == PHASE.Wind then
 		stepWind(model, brain, state, root, dt)

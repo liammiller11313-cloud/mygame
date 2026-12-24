@@ -70,6 +70,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AudioConfig = require(Shared.Config.AudioConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
+local SoundStandIn = require(Shared.Util.SoundStandIn)
 local Trove = require(Shared.Util.Trove)
 
 type SoundDefinition = AudioConfig.SoundDefinition
@@ -257,6 +258,17 @@ function AudioService:start()
 
 	-- What was saved in the place itself. A map's own come in with it, later.
 	self:adopt(Workspace, "Ambience")
+
+	-- A new recording this place is not allowed to play: its cues have the old one again.
+	SoundStandIn.ask(function(id: string, cues: { string })
+		warn(
+			string.format(
+				"[AudioService] %s is refused here: %s play their old sound.",
+				id,
+				table.concat(cues, ", ")
+			)
+		)
+	end)
 end
 
 --[[

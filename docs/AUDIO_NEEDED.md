@@ -1,9 +1,38 @@
 # Sound & Music Brief — Fading Light
 
-**Most of this bank is filled in now.** 105 named ids in
-`src/shared/Config/AudioConfig.lua` are real; one row that plays is still `""`
-(the rain loop) and many more are stand-ins wearing another cue's sample. This document is
-the list of what is still wanted, not a brief for an empty bank.
+**Most of this bank is filled in now.** 124 named ids in
+`src/shared/Config/AudioConfig.lua` are real, and many cues are stand-ins wearing
+another cue's sample. This document is the list of what is still wanted, not a brief for
+an empty bank.
+
+**The list of 23 December (alpha70).** Found by the owner, each for the cue it is on:
+
+| Recording | Cue | How much of it plays |
+|---|---|---|
+| mag out, mag in, bolt pull | every magazine gun's reload | up to 1.2 s each |
+| 45 pistol | M1911A1 | 1.5 s |
+| 12 gauge | the Pump Shotgun, the Tactical Shotgun, the Nostalgic Pump | 1 s; the game plays the pump itself, after the shot |
+| smg fire | MP7A1, Kriss Vector, PPSh-41 | a third of a second for each bullet |
+| machine gun | M249, M60E4 | a third of a second for each bullet |
+| beast roar | the Charger's charge | 3 s |
+| beast wounded roar | the Tank, when its swing hits nobody | 1.8 s |
+| ground slam | the Metallic's pound (low) | 2.4 s |
+| creature shriek | the Hunter's leap | 1.8 s |
+| snake hiss | the Spitter, walking (low) and spitting (high) | 1.5 s and 1 s |
+| monster cough | the Tongue | 1.6 s |
+| monster gurgle, retch | the Boomer, walking and vomiting | 2.2 s and 1.8 s |
+| drill spin up, steam release | the Metallic, before a charge and overheated | 1.6 s and 2.4 s |
+| helicopter loop | the escape | all of it, looped |
+| rain loop | the rain | all of it, looped |
+
+Nobody has measured them outside Studio. `studio-scripts/CheckSounds.lua` does: which of them
+this place may play, how long each is, and then it plays them. **A gun's recording has to be
+one shot.** If `smg fire` or `machine gun` turns out to be a burst, say so: the game then uses
+only its first shot (`AUTO_SHOT` in `AudioConfig.WeaponFire`).
+
+Every one of these cues keeps the sound it had before (`standIn` on its row). If Roblox
+refuses a new recording, the old one plays instead, and `[SoundCheck]` or `[AudioService]`
+says which.
 
 **Filled from your own uploads:** the Common infected's death (four), idle groan
 (four) and attack snarl (three); the Spitter's death; the body fall (three); the
@@ -40,12 +69,12 @@ By an enormous margin the sound you hear most. Each of your guns gets its own.
 
 | Gun | What it should sound like |
 |---|---|
-| **M1911A1** | Dry, sharp, slappy .45 crack. Short tail. It's the fallback gun — it should sound *adequate*, not powerful. |
+| **M1911A1** | **Filled.** Dry, sharp, slappy .45 crack. Short tail. It's the fallback gun — it should sound *adequate*, not powerful. |
 | **.357 Magnum** | Enormous. Slow. Room-filling with a long concrete tail. Firing it indoors should feel like a mistake you made. |
-| **Shotgun** | Two layers: a deep chest-hitting boom, then the mechanical *chk-CHK* of the pump as its own separate sound. The pump is half of why shotguns feel good. |
-| **PPSh-41** | Frantic, tinny, high-cyclic. A sewing machine. 71 rounds of it. |
-| **Kriss Vector** | Very fast, flat, almost no low end. Reads as a blur rather than individual shots. |
-| **MP7A1** | Light, papery, high-pitched. Small caliber energy. |
+| **Shotgun** | **Filled** (the three pump guns; the M1014 and the DAO-12 still share the old blast). Two layers: a deep chest-hitting boom, then the mechanical *chk-CHK* of the pump as its own separate sound. The pump is half of why shotguns feel good. |
+| **PPSh-41** | **Filled** (one recording for this, the Vector and the MP7, pitched apart). Frantic, tinny, high-cyclic. A sewing machine. 71 rounds of it. |
+| **Kriss Vector** | **Filled**, see the PPSh. Very fast, flat, almost no low end. Reads as a blur rather than individual shots. |
+| **MP7A1** | **Filled**, see the PPSh. Light, papery, high-pitched. Small caliber energy. |
 | **UMP-45** | **Filled** (three recordings, one shared with the other SMGs). Slower, meatier, thumpier than the other SMGs. You should hear the .45. |
 | **AKS-74U** | Sharp bark with a distinctive metallic ring. Louder than it should be for its size. |
 | **AKM** | Deep, heavy, throaty. The most *aggressive* sounding gun in the set. |
@@ -87,14 +116,14 @@ Each needs to be identifiable in under half a second through a firefight.
 | Sound | Character |
 |---|---|
 | **Hunter idle** | A low, tightening growl that builds. The sound of something *deciding*. This is your only warning before it leaps. |
-| **Hunter pounce** | A shriek, launched. Doppler-ish. |
+| **Hunter pounce** | **Filled.** A shriek, launched. Doppler-ish. |
 | **Jockey idle** | High, unhinged giggling. Genuinely unpleasant. It should make players turn around. |
 | **Jockey ride** | Cackling laughter that continues while it's steering someone — that's how teammates locate the victim. |
 | **Charger idle** | Fast, ragged, panting breath. Something moving quickly toward you. |
-| **Charger charge** | A bellow as it commits. **This is the dodge cue** — it needs a hard, unmistakable transient at the front. |
-| **Boomer gurgle** (`BoomerIdle`) | A stand-in today — the Common's groan, pitched down. Wanted: something wet and bloated, sloshing as it walks. Heard every 4 s while it closes in, so it must not tire the ear. |
-| **Boomer heave** (`BoomerHeave`) | A stand-in today — the same groan, lower and louder. Wanted: a retch. It starts the vomit and plays again as that lands, so nobody may mistake it for the gurgle. |
-| **Spitter hiss** (`SpitterIdle`) | A stand-in today — the Hunter's growl pitched well above everything the Hunter does with it. Wanted: a hiss, nothing like a growl. Heard every 4 s while it walks up or backs off to reload, and as it rears up to spit. |
+| **Charger charge** | **Filled.** A bellow as it commits. **This is the dodge cue** — it needs a hard, unmistakable transient at the front. |
+| **Boomer gurgle** (`BoomerIdle`) | **Filled.** Something wet and bloated, sloshing as it walks. Heard every 4 s while it closes in, so it must not tire the ear. |
+| **Boomer heave** (`BoomerHeave`) | **Filled.** A retch. It starts the vomit and plays again as that lands, so nobody may mistake it for the gurgle. |
+| **Spitter hiss** (`SpitterIdle`, `SpitterSpit`) | **Filled.** A hiss, nothing like a growl. Heard every 4 s while it walks up or backs off to reload, and as it rears up to spit. |
 | **Adrenaline shot** | A stand-in today — the survivor's gasp, pitched down. Wanted: the injector itself. A hard click and a hiss, then the gasp on top. It carries further than the pill bottle on purpose, because a teammate hearing it has learned that somebody is about to run at something. |
 | **Slide** (`Footstep.Slide`) | A stand-in today — the dirt impact, pitched well down and looped. Wanted: about a second of cloth and boot scraping along concrete, with a hard start and a soft end, one that loops without a seam for a long ramp. It is heard by everybody near, and most often by the player doing it, so it must not be harsh. |
 | **Witch cry** | Distant, quiet sobbing. Audible from very far away, and genuinely unsettling. This one should make players *slow down*. |
@@ -104,22 +133,20 @@ Each needs to be identifiable in under half a second through a firefight.
 | **Tank footstep** | Heavy, low, ground-shaking. Loops while it runs. Should be audible through walls. |
 | **Tank swing** (`TankSwing`) | A stand-in today — the Charger's bellow, pitched down. Wanted: one short grunt of effort with a hard front. The blow lands 0.4 s after it starts, so all of the warning is in the first tenth. |
 
-### Metallic — all seven are placeholders today
-Every `Metallic*` cue in `AudioConfig.Infected` is an existing sample re-pitched.
-They work, they are distinguishable, and none of them is right. Three of the seven
-are load-bearing and should be replaced first: **wind**, **pound wind** and
-**vent** are the only warning a player gets before a charge, the only one before
-the ground pound and the only signal that the damage window is open, and the
-whole fight is unreadable without them.
+### Metallic — four of the seven are placeholders today
+Wind, vent and slam have recordings of their own. The other `Metallic*` cues in
+`AudioConfig.Infected` are existing samples re-pitched: they work, they are
+distinguishable, and none of them is right. **Pound wind** should be next, because it is
+the only warning a player gets before the ground pound.
 
 | Cue | What it should be |
 |---|---|
 | **Metallic roar** | Not a throat. Something enormous and mechanical announcing itself — a horn, a klaxon, metal under load. It must not be mistakable for a Tank at any distance. |
-| **Metallic wind** | **The charge tell.** Drills spinning up: a rising whine with a hard start. A player who hears this has about a second to leave the lane. |
+| **Metallic wind** | **Filled.** **The charge tell.** Drills spinning up: a rising whine with a hard start. A player who hears this has about a second to leave the lane. |
 | **Metallic pound wind** (`MetallicPoundWind`) | **The other tell.** The floor cracking under it, 0.7 s before the pound. Stone, where the charge's is metal: one means step out of its lane and the other means get away from its feet. |
-| **Metallic vent** | **The window.** Pressure escaping — a long steam hiss with a metallic edge. This is "shoot it now" and it needs to cut through a firefight. |
+| **Metallic vent** | **Filled.** **The window.** Pressure escaping — a long steam hiss with a metallic edge. This is "shoot it now" and it needs to cut through a firefight. |
 | **Metallic charge** | The commit. Engine and drills at full speed, sustained, getting louder as it closes. |
-| **Metallic slam** | Both drills into the ground. Concrete, not flesh. Should feel like it moved the floor. |
+| **Metallic slam** | **Filled.** Both drills into the ground. Concrete, not flesh. Should feel like it moved the floor. |
 | **Metallic step** | Slower and heavier than the Tank's, with servo and metal in it. This is how you hear one coming through a wall. |
 
 ### Common infected
@@ -146,6 +173,17 @@ window going is the break a team should hear over a firefight.
 **Survivor:** Hurt grunts, incap (a heavy fall plus pained breathing), death,
 revived (a gasp — relief), medkit use, pills, **looped labored breathing** that
 fades in below the hurt threshold, footsteps.
+
+**Using a medkit** (`AudioConfig.Survivor`), heard while the hands do it. Two
+stand-ins today, both quiet, because somebody who is healing is listening for footsteps:
+
+| Row | Today | What it should be |
+|---|---|---|
+| `KitOpen` | a panel's switch | a plastic case being opened: two latches and the lid, about 0.4 s |
+| `BandageTurn` | the bandage sound, short and quick | one pull of gauze off a roll, about 0.4 s, dry and soft; three or four of them, it plays four times in two seconds |
+| `HealSelf` | the bandage | the end pressed down and smoothed, about 0.8 s: it plays as the heal is done, for everybody near |
+| `PillsUse` | a pill bottle | two shakes and a swallow, 0.6 s, to go with the hand |
+| `AdrenalineUse` | the gasp, pitched down | a click and a short hiss, then the breath, 0.6 s |
 
 **UI:** Pickup, prompt appear, objective change, **wave cleared** (a short release
 sting — this is the reward for surviving 90 seconds of pressure, make it land),
@@ -178,7 +216,7 @@ row has its own recording, its pitch band can go back to a natural few percent.
 |---|---|---|---|
 | **BossArrive** — **filled** | A boss's name card lands | Its own braam now (it was the gate opening, pitched far down) | A low **braam**: one deep, dark brass-and-sub hit with a short tail. Today it is a gate sample slowed to 0.55 and sounds exactly like that. Must never resemble the boss-kill sting. |
 | **TubeStrike** | Anything switching on: the wave pips, the boss bar, LIGHT on the title and in the finale, the finale's row of pips re-striking (climbing its band as it runs), the results light, the winning map | The generator panel press, pitched up | A **fluorescent tube's starter tick** — the dry electrical tick of a tube trying to catch. Under 0.1 s, no ring. |
-| **Stamp** | CLEARED, NO ONE DOWN, the results badges, LEVEL, OWNED, a boss card's ×2, and LIGHT TOWER n LIT on the Campaign card | A wood impact, pitched down | A **rubber stamp** hitting paper on a desk: a soft, flat thud. |
+| **Stamp** | CLEARED, NO ONE DOWN, the results badges, LEVEL, YOURS in the shop, a boss card's ×2, and LIGHT TOWER n LIT on the Campaign card | A wood impact, pitched down | A **rubber stamp** hitting paper on a desk: a soft, flat thud. |
 | **Slam** | The results outcome word, FADING on the title, the lobby reaching zero | The kill thump, pitched far down | A **poster slammed** flat onto a wall or a table: big, flat, papery. No metal, no reverb. |
 | **CountTick** | The payout, XP and the cleared tally rolling up | The menu page turn, pitched up (and climbing as it counts) | A **soft counter tick** — a tally counter's wheel. Tiny; it is heard up to twelve times a second. |
 | **ClockTick** | The lobby clock, ten down to four | The hitmarker tick, pitched down | A **clock tick**: a wall clock's escapement, dry. |
@@ -188,7 +226,7 @@ row has its own recording, its pitch band can go back to a natural few percent.
 | **TeammateDown** | A teammate goes down or is left hanging from a ledge (not for a pin, unless it ends in a down); at most once every 1.5 s. Also LIGHT TOWER n LOST on the Campaign card | The objective-change cue, pitched down | **Two radio pips** — a short two-tone squelch alert. |
 | **Saved** | The SAVED stamp after a rescue: a revive, a defib, or a kill that frees a pinned teammate; and RADIO MAST LIVE (or SIGNAL SENT) on the Campaign card | The generator's solved chime, pitched down | A **warm, low chime**: relief rather than victory. |
 | **InLight** | Stepping into the extraction light, or into a light tower's ring in Campaign | The generator's solved chime, pitched up | A bright **relay chime** — a relay closing with a clean ping, the sound of lights coming on. |
-| **PullChain** | Releasing PLAY on the title screen | The generator panel press, pitched down | A **pull-chain clack** — the chain on a bare bulb's switch. |
+| **PullChain** | Releasing PLAY on the title screen, and the shop's lamp coming on | The generator panel press, pitched down | A **pull-chain clack** — the chain on a bare bulb's switch. |
 
 Two more borrow the radio's sample, just above that block: a teammate pinging
 something, and a line off their message wheel. Both are heard over a fight and
@@ -228,14 +266,14 @@ mono and heard through a wall.
 
 ---
 
-## Campaign — thirteen stand-ins
+## Campaign — twelve stand-ins (the helicopter is filled)
 
 Campaign, the third mode, has its own cues in `AudioConfig.Campaign`: the light
-towers and their puzzles, the radio mast and the helicopter. Every one of them
-**borrows a sample the bank already has** — the puzzle generator's start-up and
+towers and their puzzles, the radio mast and the helicopter. All but the helicopter
+**borrow a sample the bank already has** — the puzzle generator's start-up and
 hum, the generator panel's fault and solved sounds, the loot-room gate, a metal
 and a glass impact, the Tesla rifle's shot and hum — pitched away from the cue each
-one borrows from, so they all play and none of them is right. All thirteen are live
+one borrows from, so they all play and none of them is right. All thirteen cues are live
 in Campaign rounds (on the menu since alpha52): `TowerThreat` and `TowerBlown` only
 when a boss or a crowd goes for a lit tower, the three `Puzzle` cues and the two
 `Fuse` cues at a light tower's junction box, and `RotorLoop` in the escape and in the
@@ -262,7 +300,7 @@ a tower start up streets away.
 | **FuseHum** | Loops at that junction box from then on, only for somebody close to it | The Tesla rifle's idle hum, pitched down and quiet | 2–4 s loop | A **small live hum**: current in an old fuse, just heard from beside the box. |
 | **MastPowerOn** | POWER ON at the radio mast: the finale starts; carries 420 studs | The generator start-up, pitched far down | 3–5 s | The **radio mast powering on**: a heavy breaker slam, then a rising transformer hum. Heavy, low and far-carrying. |
 | **MastHum** | Loops at the radio mast through the finale | The generator hum, pitched far down | 3–6 s loop | A **transformer hum**: low mains hum with a little crackle in it, heard from 160 studs. |
-| **RotorLoop** | The helicopter in the escape cutscene, from the helicopter itself | The generator hum, pitched down to a thump | 3–6 s loop | A **helicopter rotor**: the heavy beat of the blades over a turbine's whine, close enough to feel. |
+| **RotorLoop** — **filled** | The helicopter in the escape cutscene, from the helicopter itself | Its own recording now | 3–6 s loop | A **helicopter rotor**: the heavy beat of the blades over a turbine's whine, close enough to feel. |
 
 Creator Store terms that tend to find these: `generator start`, `diesel engine
 start`, `engine idle loop`, `light switch clunk`, `breaker switch`, `power on`,

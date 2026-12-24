@@ -114,37 +114,12 @@ local Registry = require(Shared.Util.Registry)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
+local BulbFlicker = require(script.Parent.BulbFlicker)
 local ImageCheck = require(script.Parent.ImageCheck)
 local Widgets = require(script.Parent.Widgets)
 
 local BACKDROP = UITheme.Backdrop
 local COLOR = UITheme.Color
-
---[[ How long between stutters, and how long one lasts. The gap is wide because
-     a bulb that fails on a rhythm is a metronome: the whole effect depends on
-     not being able to predict the next one. ]]
-local STUTTER_GAP_MIN = 3.5
-local STUTTER_GAP_MAX = 12.0
-local STUTTER_MIN = 0.10
-local STUTTER_MAX = 0.42
-
---[[ How fast a stutter chops, in on-off decisions a second. Fast enough to read
-     as electrical rather than as animation. ]]
-local STUTTER_HZ = 22
-
--- And the rarer, slower sag. See the header.
-local BROWNOUT_GAP_MIN = 24.0
-local BROWNOUT_GAP_MAX = 62.0
-local BROWNOUT_FALL = 0.55
-local BROWNOUT_HOLD = 0.45
-local BROWNOUT_RISE = 1.6
-local BROWNOUT_FLOOR = 0.22
-
---[[ The breath. Two sines whose periods share no small common multiple, so the
-     pair never lines back up inside a session anybody will sit through. ]]
-local BREATH_SLOW = 6.7
-local BREATH_FAST = 2.3
-local BREATH_DEPTH = 0.07
 
 -- A level change smaller than this is not worth a property write.
 local EPSILON = 0.004
@@ -177,7 +152,8 @@ local MenuBackdrop = {}
 
 local trove = Trove.new()
 local runTrove = Trove.new()
-local random = Random.new()
+-- What it does by itself: the breath, the stutter and the brown-out (UI/BulbFlicker).
+local bulb = BulbFlicker.new()
 
 local root: Frame
 local image: ImageLabel
@@ -189,12 +165,6 @@ local state = {
 	clock = 0,
 	level = 1,
 	drawn = -1,
-
-	nextStutterAt = 0,
-	stutterUntil = 0,
-
-	nextBrownoutAt = 0,
-	brownoutAt = 0,
 
 	-- Reduce Motion: see setSteady.
 	steady = false,
@@ -353,62 +323,6 @@ end
 
 -- ── the flicker ─────────────────────────────────────────────────────────────
 
-local function scheduleStutter(now: number)
-	state.nextStutterAt = now + random:NextNumber(STUTTER_GAP_MIN, STUTTER_GAP_MAX)
-end
-
-local function scheduleBrownout(now: number)
-	state.nextBrownoutAt = now + random:NextNumber(BROWNOUT_GAP_MIN, BROWNOUT_GAP_MAX)
-end
-
---[[ Where a brown-out is in its own arc: 1 for "not in one", falling to
-     BROWNOUT_FLOOR and back. Returned as a MULTIPLIER so it composes with the
-     breath and the stutter rather than overriding them — a bulb sagging and
-     stuttering at the same time is the best thing this effect does. ]]
-local function brownoutLevel(now: number): number
-	if state.brownoutAt <= 0 then
-		return 1
-	end
-	local elapsed = now - state.brownoutAt
-	if elapsed < BROWNOUT_FALL then
-		return 1 - (1 - BROWNOUT_FLOOR) * (elapsed / BROWNOUT_FALL)
-	end
-	elapsed -= BROWNOUT_FALL
-	if elapsed < BROWNOUT_HOLD then
-		return BROWNOUT_FLOOR
-	end
-	elapsed -= BROWNOUT_HOLD
-	if elapsed < BROWNOUT_RISE then
-		return BROWNOUT_FLOOR + (1 - BROWNOUT_FLOOR) * (elapsed / BROWNOUT_RISE)
-	end
-	state.brownoutAt = 0
-	scheduleBrownout(now)
-	return 1
-end
-
---[[ The stutter: a square wave rather than anything smooth. A filament failing
-     does not fade, it interrupts, and an eased flicker reads as a dimmer being
-     turned by hand. Sampled off the clock so the chop is frame-rate independent
-     — on a 144Hz screen an every-frame toggle would be inaudibly fast and on a
-     30Hz one it would be a strobe. ]]
-local function stutterLevel(now: number): number
-	if now >= state.stutterUntil then
-		return 1
-	end
-	local step = math.floor((state.stutterUntil - now) * STUTTER_HZ)
-	return if step % 2 == 0 then 1 else 0.14
-end
-
---[[ Both timers from `now`, and nothing of either in flight: a steady bulb
-     first, whatever it was doing before. setActive does this on every open, and
-     a scripted light does it when it hands the bulb back. ]]
-local function rearm(now: number)
-	state.brownoutAt = 0
-	state.stutterUntil = 0
-	scheduleStutter(now)
-	scheduleBrownout(now)
-end
-
 local function outQuad(t: number): number
 	return 1 - (1 - t) * (1 - t)
 end
@@ -482,37 +396,18 @@ local function compute(now: number): number
 	local multiplier, finished = programAt(now)
 	if finished then
 		program.mode = "free"
-		rearm(now)
+		bulb:rearm(now)
 		multiplier = 1
 	end
 
 	-- The bulb's own failures run only when nothing is scripted and Reduce Motion is off.
 	local wild = program.mode == "free" and not state.steady
-	if wild then
-		if now >= state.nextStutterAt then
-			state.stutterUntil = now + random:NextNumber(STUTTER_MIN, STUTTER_MAX)
-			scheduleStutter(now)
-		end
-		if state.brownoutAt <= 0 and now >= state.nextBrownoutAt then
-			state.brownoutAt = now
-		end
-	end
-
 	local level
 	if program.mode == "hold" then
 		-- Pinned: not even the breath moves a hold.
 		level = multiplier
 	else
-		--[[ Two sines that do not share a period, so the resting bulb never
-		     settles into a rhythm a viewer can follow. ]]
-		local breath = 1
-			- BREATH_DEPTH
-				* (0.6 + 0.4 * math.sin(now / BREATH_FAST))
-				* (0.5 + 0.5 * math.sin(now / BREATH_SLOW))
-		level = breath * multiplier
-		if wild then
-			level *= brownoutLevel(now) * stutterLevel(now)
-		end
+		level = bulb:level(now, wild) * multiplier
 	end
 	if now < program.blinkUntil and not state.steady then
 		level *= program.blinkLevel
@@ -550,8 +445,7 @@ local function begin(mode: string)
 	--[[ A brown-out or a stutter caught mid-way is dropped, not resumed: the
 	     program owns the light now, and setActive's rule applies — what comes
 	     after a scripted light is a steady bulb. ]]
-	state.brownoutAt = 0
-	state.stutterUntil = 0
+	bulb:still()
 end
 
 local function step(dt: number)
@@ -594,7 +488,7 @@ function MenuBackdrop:setActive(on: boolean)
 	     menu that has been closed for seventeen minutes does not come back
 	     mid-brown-out — and so the first thing a player sees on opening it is a
 	     steady bulb rather than the tail of an event they did not witness. ]]
-	rearm(state.clock)
+	bulb:rearm(state.clock)
 	runTrove:connect(RunService.RenderStepped, step)
 end
 
@@ -682,14 +576,13 @@ function MenuBackdrop:setSteady(on: boolean)
 		return
 	end
 	state.steady = steady
-	state.brownoutAt = 0
-	state.stutterUntil = 0
+	bulb:still()
 	if steady then
 		if image then
 			image.Position = restPosition()
 		end
 	else
-		rearm(state.clock)
+		bulb:rearm(state.clock)
 		state.driftFrom = state.clock
 	end
 	refresh()

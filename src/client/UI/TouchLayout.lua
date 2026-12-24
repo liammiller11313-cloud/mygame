@@ -357,7 +357,11 @@ TouchLayout.RingHeld = 3
 	Every gap is 10: two rings held at once and the 4 px that must still be clear
 	between them.
 
-	Ping's place is only ever used on a tablet: see pingApart.
+	Ping's place is only ever used on a tablet: see pingApart. HEAL is next to it there,
+	at the inside end of that row and no farther in than MELEE under it, so nothing that
+	keeps off the pad has to move for it. On a phone it is the next one along from the
+	abilities a player has, which is as near to the thumb as there is a place. Either way
+	it is up from the arc a thumb rests in, with the gap the abilities have under them.
 ]]
 TouchLayout.Pad = table.freeze({
 	Fire = { x = 0, y = 0, size = 86 } :: Spot,
@@ -371,6 +375,7 @@ TouchLayout.Pad = table.freeze({
 	Ability1 = { x = 22, y = 190, size = 64 } :: Spot,
 	Ability2 = { x = 96, y = 190, size = 64 } :: Spot,
 	Ping = { x = 170, y = 190, size = 64 } :: Spot,
+	Heal = { x = 250, y = 190, size = 64 } :: Spot,
 })
 
 --[[ How far past its edge a button still takes a finger: half of a gap, so one that
@@ -402,9 +407,15 @@ end
 
 --[[ A button's right edge from the screen's, its foot from the screen's, and its
      size. The abilities' row comes down on the shortest phones, where it would
-     run into the pause button in the corner above it. ]]
-function TouchLayout.button(screen: Screen, name: string): (number, number, number)
-	local spot = (TouchLayout.Pad :: any)[name] :: Spot
+     run into the pause button in the corner above it. `abilities` is how many of those
+     are up, which only HEAL's place goes by. ]]
+local HEAL_ON_A_PHONE = table.freeze({ "Ability1", "Ability2", "Ping" })
+function TouchLayout.button(screen: Screen, name: string, abilities: number?): (number, number, number)
+	local at = name
+	if name == "Heal" and not TouchLayout.pingApart(screen) then
+		at = HEAL_ON_A_PHONE[math.min((abilities or 2) + 1, #HEAL_ON_A_PHONE)]
+	end
+	local spot = (TouchLayout.Pad :: any)[at] :: Spot
 	local foot = TouchLayout.padFoot(screen)
 	local pause = MARGIN + LAYOUT.PauseButtonSize + STROKE + CLEAR
 	local highest = screen.height - pause - TouchLayout.RingHeld - spot.size

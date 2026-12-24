@@ -649,13 +649,9 @@ local function startRain(strength: number)
 	rainPart = part
 
 	--[[
-		The rain's own sound, if there is one yet.
-
-		Wired but silent: AudioConfig.Event.RainLoop carries no id, because
-		nothing in this project sounds like rain and a wrong loop running for two
-		minutes is worse than none. Playing it anyway — guarded on the id being
-		non-empty — means the day an id is dropped into that row, rain has sound
-		and no code changes.
+		The rain's own sound. Its row had no id for a long time and has none again if
+		Roblox refuses the recording, and then rain is silent: a wrong loop running
+		for two minutes is worse than none.
 
 		On the rain part, so it rides the camera and is the same volume wherever
 		the player is standing. Weather is not a thing you can walk away from,

@@ -1292,6 +1292,8 @@ local function buildArms(built: Model, definition: any)
 		return
 	end
 	local support = if pistol or melee then nil else findAttachment(built, { "Support" })
+	-- A pistol whose magazine is seen to come out has the other hand bring one. It is out of the picture until then.
+	local palm = if pistol then GunMotion.palmOf(built) else nil
 	if pistol or melee or support then
 		ViewmodelArms.build(
 			built,
@@ -1303,12 +1305,13 @@ local function buildArms(built: Model, definition: any)
 			"Right Arm",
 			across
 		)
-		if support then
+		local left = if support then origin:PointToObjectSpace(support.WorldPosition) else palm
+		if left then
 			ViewmodelArms.build(
 				built,
 				character,
 				origin,
-				origin:PointToObjectSpace(support.WorldPosition),
+				left,
 				ViewmodelArms.LeftRun,
 				ViewmodelArms.LeftChain,
 				"Left Arm",
@@ -1642,7 +1645,11 @@ function ViewmodelController:setWeapon(weaponId: string?, definition: any)
 	     off it too, so adding a forearm before either of them could put the muzzle
 	     flash on the player's elbow. ]]
 	buildArms(built, definition)
-	GunMotion.fit(built, ViewmodelArms.LeftParts)
+	GunMotion.fit(
+		built,
+		tonumber(definition and definition.magSize) or 1,
+		definition ~= nil and definition.class == "Pistol"
+	)
 
 	local camera = Workspace.CurrentCamera
 	if camera and not current.hidden then
@@ -2226,13 +2233,13 @@ end
 function ViewmodelController:onReloadStarted(definition: any, perShell: boolean)
 	current.inspectClock = -1
 
-	dropMagazine()
-	-- A gun that breaks open tips out what it has fired, now. A launcher has no case to tip.
-	if GunMotion.opens() then
-		-- And one that is seen to open does it as it does, with its own two shells: see update.
+	-- A gun with moving pieces of its own is reloaded by those: see update.
+	if GunMotion.reloads() then
 		current.reloading = true
 		return
 	end
+	dropMagazine()
+	-- A gun that breaks open tips out what it has fired, now. A launcher has no case to tip.
 	for index = 1, current.spent do
 		ejectShell((index - 1) * 0.12)
 	end
@@ -2393,6 +2400,11 @@ end
 
 function ViewmodelController:isVisible(): boolean
 	return not current.hidden and model ~= nil
+end
+
+-- Whether nothing of first person is on the screen at all, gun or no gun. For the hands with the medkit (HealHands).
+function ViewmodelController:isHidden(): boolean
+	return current.hidden
 end
 
 --[[
@@ -2842,7 +2854,7 @@ local function update(deltaTime: number)
 	local reloadPlace = RELOAD_DROP * reloadScale
 	if reloadScale > 0 then
 		local turn = CFrame.Angles(RELOAD_PITCH * reloadScale, 0, RELOAD_ROLL * reloadScale)
-		if GunMotion.opens() then
+		if GunMotion.reloads() then
 			turn, reloadPlace = GunMotion.lean(reloadScale)
 		end
 		rotation = rotation * turn

@@ -43,11 +43,16 @@ export type SoundDefinition = {
 	bus: string?,
 	--[[ A sample longer than its moment: play `length` seconds of it, the last
 	     `fadeOut` of them fading to nothing, then stop. See `trimmed` below.
-	     Honoured by AudioService's play paths (the server) and by
-	     WorldSoundController, which plays what the server relays; UiSound,
-	     which keeps one rewound Sound per asset, ignores them. ]]
+	     Honoured by AudioService's play paths (the server), by WorldSoundController,
+	     which plays what the server relays, and by the gun in your hands and the
+	     interface (Audio/SoundCut). ]]
 	length: number?,
 	fadeOut: number?,
+	--[[ What this cue sounded like before it had a recording of its own, for when
+	     Roblox refuses the new one, and the id that was refused, once it has been.
+	     See `instead` below. ]]
+	standIn: any?,
+	refused: string?,
 	--[[ What this sound says when it is written down, and whose sound it is
 	     (Enums.Infected). See `captions`, under AudioConfig.Infected. ]]
 	caption: string?,
@@ -102,6 +107,19 @@ local TRIM_MAX = 11
 local function trimmed(definition: SoundDefinition, length: number, fadeOut: number): SoundDefinition
 	definition.length = math.min(length, TRIM_MAX)
 	definition.fadeOut = math.min(fadeOut, definition.length or length)
+	return definition
+end
+
+--[[
+	A cue with a recording of its own, and what it had before: most cues here began with
+	somebody else's sample at another pitch.
+
+	Audio is licensed per place, and an id that plays for whoever uploaded it can be refused
+	to this game. Then the cue goes back to what it was instead of going silent
+	(Util/SoundStandIn), which matters most for the ones that are warnings.
+]]
+local function instead(definition: SoundDefinition, was: SoundDefinition): SoundDefinition
+	definition.standIn = was
 	return definition
 end
 
@@ -299,9 +317,43 @@ local ID = table.freeze({
 	CreepyStrings = "rbxassetid://9041756897",
 	FailureSting = "rbxassetid://131207736624108",
 	VictoryShort = "rbxassetid://74216560469867",
+
+	--[[ The owner's own list of 23 December, each found for the cue it is on. Nobody has
+	     measured them here: how long one is, and whether a gun's is one shot or several, is
+	     what studio-scripts/CheckSounds.lua says. Until then every one is cut to the length
+	     its moment has. ]]
+	MagOut = "rbxassetid://92062852955327",
+	MagIn = "rbxassetid://138919936613216",
+	BoltPull = "rbxassetid://98953193435712",
+	Pistol45 = "rbxassetid://128219302451473",
+	Shotgun12Gauge = "rbxassetid://9112913564",
+	SmgShot = "rbxassetid://100331367800149",
+	MachineGunShot = "rbxassetid://138651783706047",
+	BeastRoar = "rbxassetid://84192939008257",
+	BeastWounded = "rbxassetid://167867121",
+	GroundSlam = "rbxassetid://74149238738530",
+	CreatureShriek = "rbxassetid://9113988430",
+	SnakeHiss = "rbxassetid://9066046165",
+	MonsterCough = "rbxassetid://115245295789314",
+	MonsterGurgle = "rbxassetid://118590923874203",
+	Retch = "rbxassetid://108429937576581",
+	DrillSpinUp = "rbxassetid://9119012432",
+	SteamRelease = "rbxassetid://108173766941619",
+	HelicopterLoop = "rbxassetid://70948685835736",
+	RainLoop = "rbxassetid://5911952995",
+	CashRegister = "rbxassetid://120891770644830",
+	LatchOpen = "rbxassetid://9114142587",
+	FirstAid = "rbxassetid://18100164019",
 })
 
 AudioConfig.Id = ID
+
+--[[ How much of a new gun's recording one shot is. A pump's own pump comes after its shot
+     (WeaponReload.Pump), so whatever the recording has after the blast is let go before it.
+     A gun that keeps firing plays one for every bullet: a third of a second is a shot with
+     its tail, and if the recording turns out to be several shots, it is the first of them. ]]
+local PUMP_SHOT, PUMP_SHOT_FADE = 1.0, 0.4
+local AUTO_SHOT, AUTO_SHOT_FADE = 0.34, 0.26
 
 --[[
 	Per-weapon fire sounds. Several guns deliberately share a sample — one AK
@@ -348,8 +400,14 @@ AudioConfig.WeaponFire = {
 	     sounded identical to the automatic beside it would waste the one thing
 	     this weapon has that the others do not, which is that you already know
 	     what it sounds like. ]]
-	[Enums.Weapon.NostalgicPump] = sound(ID.ShotgunBlast, 1.0, 0.86, 0.94, 560, 5),
-	[Enums.Weapon.M1911A1] = sound(ID.PistolShot, 0.72, 0.97, 1.05, 320, 4),
+	[Enums.Weapon.NostalgicPump] = instead(
+		trimmed(sound(ID.Shotgun12Gauge, 1.0, 0.86, 0.92, 560, 5), PUMP_SHOT, PUMP_SHOT_FADE),
+		sound(ID.ShotgunBlast, 1.0, 0.86, 0.94, 560, 5)
+	),
+	[Enums.Weapon.M1911A1] = instead(
+		trimmed(sound(ID.Pistol45, 0.72, 0.97, 1.04, 320, 4), 1.5, 0.6),
+		sound(ID.PistolShot, 0.72, 0.97, 1.05, 320, 4)
+	),
 	[Enums.Weapon.Magnum357] = sound(ID.RevolverShot, 1.0, 0.94, 1.02, 560, 5),
 	--[[ These four shipped with no row and this table is indexed directly — no
 	     fallback, no warning — so all four fired in silence. The Berettas and the
@@ -366,21 +424,36 @@ AudioConfig.WeaponFire = {
 	     the flare that follows is visible across the whole street and a team
 	     should hear where it came from before they see it land. ]]
 	[Enums.Weapon.FlareGun] = sound(ID.ShotgunBlast, 0.62, 0.72, 0.78, 420, 4),
-	[Enums.Weapon.Shotgun] = sound(ID.ShotgunBlast, 1.0, 0.96, 1.04, 500, 5),
-	--[[ One shotgun sample, four guns, pitched apart. The DAO-12 sits highest
-	     because twelve rapid shells reading as twelve of the same boom is a wall
-	     of noise; the Tactical is the heaviest of the pumps. ]]
-	[Enums.Weapon.TacticalShotty] = sound(ID.ShotgunBlast, 1.0, 0.93, 1.0, 510, 5),
+	[Enums.Weapon.Shotgun] = instead(
+		trimmed(sound(ID.Shotgun12Gauge, 1.0, 1.0, 1.05, 500, 5), PUMP_SHOT, PUMP_SHOT_FADE),
+		sound(ID.ShotgunBlast, 1.0, 0.96, 1.04, 500, 5)
+	),
+	--[[ Two shotgun samples, one for the pumps and one for the rest, pitched apart. The
+	     DAO-12 sits highest because twelve rapid shells reading as twelve of the same boom
+	     is a wall of noise; the Tactical is the heavier of the two modern pumps. ]]
+	[Enums.Weapon.TacticalShotty] = instead(
+		trimmed(sound(ID.Shotgun12Gauge, 1.0, 0.93, 0.98, 510, 5), PUMP_SHOT, PUMP_SHOT_FADE),
+		sound(ID.ShotgunBlast, 1.0, 0.93, 1.0, 510, 5)
+	),
 	[Enums.Weapon.M1014] = sound(ID.ShotgunBlast, 0.92, 1.0, 1.08, 470, 5),
 	[Enums.Weapon.DAO12] = sound(ID.ShotgunBlast, 0.86, 1.06, 1.14, 450, 4),
 
 	-- Submachine guns: pitched up and quieter the smaller the round.
-	[Enums.Weapon.PPSh41] = sound(ID.SmgFire, 0.58, 1.04, 1.14, 340, 4),
-	[Enums.Weapon.KrissVector] = sound(ID.SmgFire, 0.6, 1.0, 1.1, 330, 4),
-	[Enums.Weapon.MP7A1] = sound(ID.SmgFire, 0.55, 1.08, 1.18, 310, 4),
+	[Enums.Weapon.PPSh41] = instead(
+		trimmed(sound(ID.SmgShot, 0.58, 0.9, 0.95, 340, 4), AUTO_SHOT, AUTO_SHOT_FADE),
+		sound(ID.SmgFire, 0.58, 1.04, 1.14, 340, 4)
+	),
+	[Enums.Weapon.KrissVector] = instead(
+		trimmed(sound(ID.SmgShot, 0.6, 0.98, 1.03, 330, 4), AUTO_SHOT, AUTO_SHOT_FADE),
+		sound(ID.SmgFire, 0.6, 1.0, 1.1, 330, 4)
+	),
+	[Enums.Weapon.MP7A1] = instead(
+		trimmed(sound(ID.SmgShot, 0.55, 1.08, 1.14, 310, 4), AUTO_SHOT, AUTO_SHOT_FADE),
+		sound(ID.SmgFire, 0.55, 1.08, 1.18, 310, 4)
+	),
 	--[[ The starting gun, so the most-heard gun in the game: three recordings.
-	     The band sits clear under the Vector's (1.0-1.1), which shares SmgFire,
-	     so the one sample they have in common still reads as two guns. ]]
+	     The band sits clear under the Vector's old one (1.0-1.1), which has SmgFire
+	     again if its own recording is refused. ]]
 	[Enums.Weapon.UMP45] = varied({ ID.SmgFire, ID.UmpShot2, ID.UmpShot3 }, 0.68, 0.92, 0.99, 380, 4),
 	[Enums.Weapon.AKS74U] = sound(ID.AkShot, 0.78, 1.04, 1.12, 420, 4),
 
@@ -399,8 +472,14 @@ AudioConfig.WeaponFire = {
 	--[[ Machine guns. Loudest and furthest-carrying things in the roster short of
 	     the launcher — an LMG opening up is meant to be audible from wherever the
 	     rest of the team is standing, because it tells them where the line is. ]]
-	[Enums.Weapon.M249] = sound(ID.M4Shot, 0.92, 0.92, 0.98, 560, 5),
-	[Enums.Weapon.M60E4] = sound(ID.AkShot, 1.0, 0.82, 0.89, 620, 5),
+	[Enums.Weapon.M249] = instead(
+		trimmed(sound(ID.MachineGunShot, 0.92, 1.0, 1.05, 560, 5), AUTO_SHOT, AUTO_SHOT_FADE),
+		sound(ID.M4Shot, 0.92, 0.92, 0.98, 560, 5)
+	),
+	[Enums.Weapon.M60E4] = instead(
+		trimmed(sound(ID.MachineGunShot, 1.0, 0.88, 0.93, 620, 5), AUTO_SHOT, AUTO_SHOT_FADE),
+		sound(ID.AkShot, 1.0, 0.82, 0.89, 620, 5)
+	),
 
 	-- Marksman: slower, louder, and they carry.
 	[Enums.Weapon.ScopedMk18] = sound(ID.SniperShot, 0.9, 1.02, 1.06, 620, 5),
@@ -653,9 +732,20 @@ AudioConfig.Generator = {
 }
 
 AudioConfig.WeaponReload = {
-	MagOut = sound(ID.GunReload, 0.5, 0.98, 1.06, 60, 2),
-	MagIn = sound(ID.GunReload, 0.5, 0.92, 1.0, 60, 2),
-	Bolt = sound(ID.GunReload, 0.45, 1.08, 1.16, 60, 2),
+	--[[ A recording each. They were one sample at three pitches. The bands are narrow, because
+	     what tells them apart is what they are. ]]
+	MagOut = instead(
+		trimmed(sound(ID.MagOut, 0.5, 0.97, 1.03, 60, 2), 1.2, 0.3),
+		sound(ID.GunReload, 0.5, 0.98, 1.06, 60, 2)
+	),
+	MagIn = instead(
+		trimmed(sound(ID.MagIn, 0.5, 0.97, 1.03, 60, 2), 1.2, 0.3),
+		sound(ID.GunReload, 0.5, 0.92, 1.0, 60, 2)
+	),
+	Bolt = instead(
+		trimmed(sound(ID.BoltPull, 0.5, 0.97, 1.03, 60, 2), 1.2, 0.3),
+		sound(ID.GunReload, 0.45, 1.08, 1.16, 60, 2)
+	),
 	ShellInsert = sound(ID.ShotgunShell, 0.55, 0.96, 1.06, 60, 2),
 	Pump = sound(ID.ShotgunPump, 0.7, 0.97, 1.03, 90, 3),
 	DryFire = sound(ID.DryFire, 0.6, 0.98, 1.02, 40, 3),
@@ -705,15 +795,14 @@ AudioConfig.Impact = {
 	Thunder and Radio are STAND-INS, and named as such rather than quietly
 	borrowed: the sting is a low boom that passes for distant thunder and the
 	objective blip passes for a transmission opening. Both are one id here away
-	from being the real thing. Rain is deliberately SILENT rather than
-	approximated — there is no sample in this project that sounds like rain, and
-	a wrong loop running for two minutes is worse than none.
+	from being the real thing. Rain was silent until it had a recording, and is
+	silent again without it: a wrong loop running for two minutes is worse than none.
 ]]
 AudioConfig.Event = {
 	Siren = sound(ID.EventSiren, 0.65, 0.98, 1.02, 200, 8),
 	Thunder = sound(ID.FailureSting, 0.8, 0.55, 0.75, 400, 6),
 	Radio = sound(ID.ObjectiveChange, 0.5, 0.9, 1.0, 90, 4),
-	RainLoop = sound(EMPTY, 0.5, 0.98, 1.02, 120, 2),
+	RainLoop = instead(sound(ID.RainLoop, 0.45, 0.98, 1.02, 120, 2), sound(EMPTY, 0.5, 0.98, 1.02, 120, 2)),
 } :: { [string]: SoundDefinition }
 AudioConfig.Event.RainLoop.looped = true
 -- Weather is a place, not a warning. See AudioConfig.Groups.
@@ -978,21 +1067,19 @@ AudioConfig.Campaign = {
 	     cutscene, at this row's own pitch and volume, from 30 to 700 studs
 	     whatever the row says (CutsceneController's rotor). It plays through
 	     this client's own effects (FL_Master), so it follows MASTER and SOUND
-	     EFFECTS and takes the bus's trim (Mix.MasterVolume, 0.55): 0.49 here
-	     is the 0.27 it played at before it went through the bus, so at full
-	     volume it sounds as it did. A real rotor loop replaces the id and retunes the volume
-	     with it. ]]
-	RotorLoop = {
-		id = ID.GeneratorRun,
+	     EFFECTS and takes the bus's trim (Mix.MasterVolume, 0.55). A real rotor
+	     now; its stand-in was a generator at half speed. ]]
+	RotorLoop = instead({
+		id = ID.HelicopterLoop,
 		ids = nil,
-		volume = 0.49,
-		pitchMin = 0.46,
-		pitchMax = 0.5,
+		volume = 0.55,
+		pitchMin = 0.99,
+		pitchMax = 1.01,
 		rollOffMin = 30,
 		rollOffMax = 700,
 		looped = true,
 		priority = 9,
-	},
+	}, sound(ID.GeneratorRun, 0.49, 0.46, 0.5, 700, 9)),
 } :: { [string]: SoundDefinition }
 
 --[[
@@ -1058,13 +1145,20 @@ AudioConfig.Infected = {
 	),
 
 	HunterIdle = sound(ID.CreatureGrowl, 0.75, 0.97, 1.03, 320, 6),
-	HunterPounce = sound(ID.CreatureGrowl, 0.9, 1.18, 1.26, 340, 7),
+	HunterPounce = instead(
+		trimmed(sound(ID.CreatureShriek, 0.9, 0.97, 1.04, 340, 7), 1.8, 0.6),
+		sound(ID.CreatureGrowl, 0.9, 1.18, 1.26, 340, 7)
+	),
 
 	JockeyIdle = sound(ID.InsaneLaugh, 0.7, 0.97, 1.05, 300, 6),
 	JockeyRide = sound(ID.InsaneLaugh, 0.85, 1.06, 1.14, 260, 7),
 
 	ChargerIdle = sound(ID.MonsterBellow, 0.6, 1.08, 1.16, 280, 5),
-	ChargerCharge = sound(ID.MonsterBellow, 1.0, 0.94, 1.0, 400, 8),
+	-- From the first step back to the end of a long charge, and no longer.
+	ChargerCharge = instead(
+		trimmed(sound(ID.BeastRoar, 1.0, 0.97, 1.02, 400, 8), 3, 1),
+		sound(ID.MonsterBellow, 1.0, 0.94, 1.0, 400, 8)
+	),
 
 	--[[
 		The pins, while they are killing somebody.
@@ -1086,11 +1180,26 @@ AudioConfig.Infected = {
 	ChargerPummel = sound(ID.MonsterBellow, 0.95, 1.2, 1.3, 380, 8),
 	TongueDrag = sound(ID.CreatureGrowl, 0.9, 0.66, 0.74, 400, 8),
 
+	--[[ What a Charger does to somebody. The slam used to play the bellow that says a charge is coming,
+	     and the blows after it nothing at all. ]]
+	ChargerSlam = instead(
+		trimmed(sound(ID.GroundSlam, 1.0, 1.02, 1.1, 320, 8), 1.8, 0.7),
+		sound(ID.ImpactConcrete, 1.0, 0.7, 0.78, 320, 8)
+	),
+	ChargerHit = sound(ID.ImpactConcrete, 0.75, 0.94, 1.06, 220, 6),
+	--[[ One of the feet of that recording, not all of it: it walks and charges at its own pace,
+	     and the sound comes with the foot (Config/InfectedPoses/Charger.lua). Lighter than a
+	     Tank's, and not to be heard as one. ]]
+	ChargerStep = trimmed(sound(ID.HeavyFootsteps, 0.5, 1.18, 1.3, 190, 4), 0.34, 0.12),
+
 	--[[ The three "you are standing in the wrong place" specials. Every one of
 	     them is a warning first and a threat second, so the idle carries further
 	     than the creature can act: a Tongue you cannot hear is a Tongue nobody
 	     can answer, and hearing it IS the counter. ]]
-	TongueIdle = sound(ID.CreatureGrowl, 0.7, 0.82, 0.9, 420, 6),
+	TongueIdle = instead(
+		trimmed(sound(ID.MonsterCough, 0.7, 0.95, 1.03, 420, 6), 1.6, 0.5),
+		sound(ID.CreatureGrowl, 0.7, 0.82, 0.9, 420, 6)
+	),
 	TongueGrab = sound(ID.CreatureGrowl, 0.95, 0.74, 0.82, 460, 8),
 	--[[ It ruptures. The Boomer's burst is this same bellow pitched UP into a wet
 	     pop; dropped to two thirds it is a lungful of gas leaving something that
@@ -1100,19 +1209,31 @@ AudioConfig.Infected = {
 	     is there before they walk into it. ]]
 	TongueBurst = sound(ID.MonsterBellow, 0.95, 0.62, 0.72, 420, 9),
 
-	BoomerIdle = sound(ID.ZombieGroan, 0.75, 0.7, 0.78, 300, 6),
-	--[[ The same groan, lower still and a step louder, as it starts to vomit: the
+	BoomerIdle = instead(
+		trimmed(sound(ID.MonsterGurgle, 0.75, 0.94, 1.02, 300, 6), 2.2, 0.8),
+		sound(ID.ZombieGroan, 0.75, 0.7, 0.78, 300, 6)
+	),
+	--[[ A recording of its own, as it starts to vomit and again as that lands: the
 	     gurgle is heard every few seconds while it walks, so the attack needs a
 	     sound that means only itself. ]]
-	BoomerHeave = sound(ID.ZombieGroan, 0.85, 0.56, 0.64, 300, 7),
+	BoomerHeave = instead(
+		trimmed(sound(ID.Retch, 0.9, 0.95, 1.02, 300, 7), 1.8, 0.5),
+		sound(ID.ZombieGroan, 0.85, 0.56, 0.64, 300, 7)
+	),
 	BoomerBurst = sound(ID.MonsterBellow, 1.0, 1.3, 1.42, 420, 9),
 
-	--[[ Both of them above everything the Hunter says on this same recording,
-	     whose claws end at 1.42. They used to sit in among the Hunter's leap and
-	     its clawing, and a Spitter in the next room was heard as a Hunter on
-	     somebody. ]]
-	SpitterIdle = sound(ID.CreatureGrowl, 0.7, 1.52, 1.62, 320, 6),
-	SpitterSpit = sound(ID.CreatureGrowl, 0.9, 1.68, 1.8, 380, 7),
+	--[[ One hiss for both, low while it walks about and high and short when it spits.
+	     Their stand-ins are the Hunter's growl, above everything the Hunter does with
+	     it, whose claws end at 1.42: a Spitter in the next room used to be heard as a
+	     Hunter on somebody. ]]
+	SpitterIdle = instead(
+		trimmed(sound(ID.SnakeHiss, 0.7, 0.92, 0.99, 320, 6), 1.5, 0.6),
+		sound(ID.CreatureGrowl, 0.7, 1.52, 1.62, 320, 6)
+	),
+	SpitterSpit = instead(
+		trimmed(sound(ID.SnakeHiss, 0.9, 1.14, 1.22, 380, 7), 1, 0.4),
+		sound(ID.CreatureGrowl, 0.9, 1.68, 1.8, 380, 7)
+	),
 	--[[ Its own death, from Spitter.onDeath: a special's death is the module's
 	     to voice, and CommonDeath is never played for one. Carries like its
 	     idle, because "the Spitter is down" is news for the whole team. ]]
@@ -1134,11 +1255,15 @@ AudioConfig.Infected = {
 	     hearing by the people close enough to. Pitched above the Tank's own cues
 	     rather than under them — everything below a Tank's register in this file
 	     is a bigger thing, and this is the one moment the Tank is a smaller one. ]]
-	TankStagger = sound(ID.MonsterBellow, 0.95, 1.14, 1.22, 420, 8),
+	TankStagger = instead(
+		trimmed(sound(ID.BeastWounded, 0.95, 0.97, 1.03, 420, 8), 1.8, 0.6),
+		sound(ID.MonsterBellow, 0.95, 1.14, 1.22, 420, 8)
+	),
 
-	--[[ The Metallic. Every one of these is an existing sample re-pitched rather
-	     than a dedicated upload, and they are named honestly for that reason —
-	     when real drill and servo audio exists, only the ids below change.
+	--[[ The Metallic. The three it cannot be fought without have a recording of their
+	     own now: the drills before a charge, the pound and the steam. The rest are
+	     existing samples re-pitched, and named honestly for that reason — when real
+	     servo audio exists, only the ids below change.
 
 	     The pitches are not decoration. This thing is bigger than a Tank, so it
 	     sits a full step under the Tank's cues and rolls off further; a player
@@ -1151,11 +1276,21 @@ AudioConfig.Infected = {
 	     its lane and the other says get away from its feet. ]]
 	MetallicRoar = sound(ID.MonsterRoar, 1.0, 0.66, 0.72, 900, 10),
 	MetallicStep = sound(ID.HeavyFootsteps, 0.85, 0.68, 0.76, 400, 6),
-	MetallicWind = sound(ID.ImpactMetal, 0.95, 0.5, 0.56, 560, 10),
+	MetallicWind = instead(
+		trimmed(sound(ID.DrillSpinUp, 0.95, 0.97, 1.0, 560, 10), 1.6, 0.5),
+		sound(ID.ImpactMetal, 0.95, 0.5, 0.56, 560, 10)
+	),
 	MetallicPoundWind = sound(ID.ImpactConcrete, 1.0, 0.7, 0.8, 320, 10),
 	MetallicCharge = sound(ID.MonsterBellow, 1.0, 0.68, 0.74, 640, 9),
-	MetallicSlam = sound(ID.ImpactConcrete, 1.0, 0.54, 0.62, 580, 9),
-	MetallicVent = sound(ID.FlamethrowerBurst, 0.95, 0.6, 0.68, 500, 10),
+	MetallicSlam = instead(
+		trimmed(sound(ID.GroundSlam, 1.0, 0.76, 0.84, 580, 9), 2.4, 0.9),
+		sound(ID.ImpactConcrete, 1.0, 0.54, 0.62, 580, 9)
+	),
+	-- As long as the plates stand open, or a little less.
+	MetallicVent = instead(
+		trimmed(sound(ID.SteamRelease, 0.95, 0.97, 1.02, 500, 10), 2.4, 1),
+		sound(ID.FlamethrowerBurst, 0.95, 0.6, 0.68, 500, 10)
+	),
 
 	--[[ The Bacteria Monster. Same approach as the Metallic above it — existing
 	     samples re-pitched rather than new uploads — and pitched the other way:
@@ -1207,9 +1342,10 @@ captions(Enums.Infected.Charger, {
 	ChargerIdle = "[CHARGER GRUNTS]",
 	ChargerCharge = "[CHARGER BELLOWS]",
 	ChargerPummel = "[CHARGER POUNDING SOMEBODY]",
+	ChargerSlam = "[CHARGER SLAMS SOMEBODY]",
 })
 captions(Enums.Infected.Tongue, {
-	TongueIdle = "[TONGUE RASPS]",
+	TongueIdle = "[TONGUE COUGHS]",
 	TongueGrab = "[TONGUE LASHES OUT]",
 	TongueDrag = "[TONGUE DRAGGING SOMEBODY]",
 })
@@ -1253,6 +1389,17 @@ AudioConfig.Survivor = {
 	Death = sound(ID.MaleScream, 0.8, 0.96, 1.04, 180, 6),
 	Revived = sound(ID.Gasp, 0.65, 0.96, 1.06, 90, 4),
 	HealSelf = sound(ID.Bandage, 0.55, 0.96, 1.04, 60, 3),
+	--[[ The player's own hands at it, for them alone (Weapon/HealHands): the case, the first
+	     aid for as long as it goes on, and a pull of the bandage for each of its turns. The
+	     last is a stand-in, the bandage's own sound, short and quicker; docs/AUDIO_NEEDED.md
+	     has what it should be. Quiet, because somebody who is healing is listening for
+	     footsteps. ]]
+	KitOpen = instead(
+		trimmed(sound(ID.LatchOpen, 0.35, 0.97, 1.03, 20, 1), 1, 0.3),
+		sound(ID.PanelPress, 0.22, 0.8, 0.88, 20, 1)
+	),
+	KitUse = instead(sound(ID.FirstAid, 0.4, 1, 1, 20, 2), sound(EMPTY, 0.4, 1, 1, 20, 2)),
+	BandageTurn = sound(ID.Bandage, 0.16, 1.35, 1.55, 20, 1),
 	PillsUse = sound(ID.PillBottle, 0.5, 0.98, 1.06, 50, 3),
 	--[[ Not the pill bottle. Both items used to share that rattle, and a teammate
 	     who hears one of the two has learned something quite different about what
@@ -1279,6 +1426,8 @@ AudioConfig.UI = {
 	Pickup = sound(ID.Pickup, 0.5, 0.98, 1.04, 30, 3),
 	PromptAppear = sound(ID.PromptAppear, 0.28, 1.0, 1.0, 30, 1),
 	ObjectiveChange = sound(ID.ObjectiveChange, 0.55, 1.0, 1.0, 30, 4),
+	-- Something bought in the shop: a till.
+	Purchase = trimmed(sound(ID.CashRegister, 0.5, 0.98, 1.02, 30, 4), 2.2, 0.5),
 	WaveIncoming = sound(ID.ZombieHorde, 0.55, 0.88, 0.94, 30, 6),
 	--[[ An air-raid siren under the roar, from the same moment (RoundService
 	     plays both). Seven seconds of a half-minute recording, the last two

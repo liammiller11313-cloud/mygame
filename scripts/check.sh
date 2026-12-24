@@ -134,6 +134,14 @@ if command -v python3 >/dev/null 2>&1 && [ -f scripts/economy.py ]; then
   echo "economy pacing within target"
 fi
 
+# Every gun against every other one: weapon_balance.py works out what each does
+# from the real config and fails when one is best at everything again, a dear one
+# is the worst of its class, or one beats a player before they can turn round.
+if command -v python3 >/dev/null 2>&1 && [ -f scripts/weapon_balance.py ]; then
+  echo
+  python3 -I scripts/weapon_balance.py --check || exit 1
+fi
+
 # The escape cutscene is thirty seconds of flight and camera worked out from
 # a handful of numbers in CampaignConfig.Cutscene, and any one of them can spoil
 # a shot without an error: a hover set too high leaves an empty frame while the

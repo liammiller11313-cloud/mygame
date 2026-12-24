@@ -80,7 +80,7 @@ def complain(message):
 @lru_cache(None)
 def source(name):
     folder = CONFIG if name in ("UITheme", "GameModeConfig", "CampaignConfig", "AbilityConfig", "EventConfig",
-                                "CalloutConfig", "LoadoutConfig", "WeaponConfig") else UI
+                                "CalloutConfig", "LoadoutConfig", "WeaponConfig", "PuzzleConfig") else UI
     with open(os.path.join(folder, name + ".lua"), encoding="utf-8") as handle:
         return handle.read()
 
@@ -351,8 +351,9 @@ def pad_foot(s):
     return foot if s.short else foot + LAYOUT["WalletHeight"] + GAP
 
 
-def button(s, name):
-    x, y, size = T["Pad"][name]
+def button(s, name, abilities=2):
+    # HEAL on a phone is the next one along from the abilities.
+    x, y, size = T["Pad"][("Ability1", "Ability2", "Ping")[min(abilities, 2)] if name == "Heal" and not ping_apart(s) else name]
     pause = MARGIN + LAYOUT["PauseButtonSize"] + STROKE + CLEAR
     highest = s.height - pause - T["RingHeld"] - size
     return MARGIN + x, min(pad_foot(s) + y, highest), size
@@ -651,6 +652,14 @@ WAY_OUT = dict(re.findall(r'^\t\t(\w+) = "([^"]+)",', re.search(
 EVENT_W, EVENT_H, EVENT_PAD = number("EventController", "BANNER_WIDTH"), BODY + 14, number("EventController", "BANNER_PAD")
 COUNTER_PAD, COUNTER_GAP, COUNTER_POP = (number("EventController", "COUNTER_" + key) for key in ("PAD", "GAP", "POP"))
 OBJECTIVE_H, OBJECTIVE_W = number("HudController", "OBJECTIVE_HEIGHT"), number("HudController", "OBJECTIVE_WIDTH")
+# The guide to a Classic round's loot room (UI/ClueGuide): each sentence with the line under it, a number or a code in both.
+LOOT = dict(re.findall(r'^\t(\w+) = "([^"]+)",', re.search(
+    r"^PuzzleConfig\.Guide = (.*?)^\}\)", source("PuzzleConfig"), re.M | re.S).group(1), re.M))
+LOOT_SAYS = (
+    (LOOT["ClueFind"] % 4, "HANDWRITTEN NOTE"), (LOOT["CodeType"] % "5832", LOOT["CodeSub"]),
+    (LOOT["MachinePower"] % 5, LOOT["MachineSub"]), (LOOT["BoxOn"] % 4, LOOT["BoxSub"] % "3, 1, 4, 2"),
+    (LOOT["BoxAny"], LOOT["BoxAnySub"]), (LOOT["FireLight"] % 4, LOOT["FireSub"] % 4),
+    (LOOT["FireLight"] % 4, LOOT["FireOut"] % (3, 48)), (LOOT["RoomGo"], LOOT["RoomSub"]))
 OBJECTIVE_BAR = number("HudController", "OBJECTIVE_BAR")
 STRIP_WIDTHS = table_numbers(source("TopStack"), "number } = table.freeze(")
 NOTICE_LINE = LARGE + 6
@@ -675,6 +684,8 @@ ORDERS_H = PAD * 2 + LEVEL_H + ORDER_BAR + GAP + ORDERS * (ORDER_H + ORDER_GAP)
 HEADER_H = PAD * 2 + LEVEL_H + ORDER_BAR
 TRACKER_H, TRACKER_LINES = number("VaultController", "TRACKER_HEIGHT"), number("VaultController", "TRACKER_LINES")
 TRACKER_HEAD, TRACKER_FOOT = 6 + BODY + 4, number("VaultController", "TRACKER_FOOT")
+CLUE_ROW, CLUE_NEEDLE, CLUE_GAP, CLUE_FAR, CLUE_SAY, CLUE_LEAST = (
+    number("ClueLine", key) for key in ("ROW", "NEEDLE", "GAP", "FAR", "SAY", "SAY_LEAST"))
 ABILITY_W, ABILITY_GAP = number("AbilityController", "CARD_WIDTH"), number("AbilityController", "CARD_GAP")
 ABILITY_H = PANEL["RowHeightTouch"]
 ABILITY_STACK = 2 * (ABILITY_H + ABILITY_GAP) - ABILITY_GAP
@@ -1458,20 +1469,48 @@ class Hud:
         return piece
 
     def clue_layout(self, below=None):
-        """(top, height, lines, a refusal has the count's line too)"""
+        """(top, height, lines, a refusal has the count's line too, what there is room for of the guide's lines)"""
         size = small_text(self.s)
         line = size + 2
         top = (self.orders_bottom() if below is None else below) + GAP
         room = self.column_floor() - GAP - STROKE - top
         lines = clamp(math.floor((room - TRACKER_HEAD - TRACKER_FOOT) / line), 0, TRACKER_LINES)
         height = min(TRACKER_H, room) if lines == TRACKER_LINES else TRACKER_HEAD + lines * line + TRACKER_FOOT
-        return top, height, int(lines), self.at["refusal"] and lines < TRACKER_LINES
+        guided = self.at["clue"] == "guide" and not self.at["refusal"]
+        under = room - TRACKER_HEAD - TRACKER_FOOT
+        both, bare = under >= CLUE_ROW + line, under < CLUE_ROW
+        if guided and not both:
+            height = (TRACKER_FOOT if bare else TRACKER_HEAD) + CLUE_ROW + TRACKER_FOOT
+        return top, height, int(lines), self.at["refusal"] and lines < TRACKER_LINES, (both, bare) if guided else None
 
     def clue(self):
-        top, height, lines, whole = self.clue_layout()
+        top, height, lines, whole, guided = self.clue_layout()
         size, w = small_text(self.s), card_width(self.s)
+        if guided:
+            yield self.guide_card(top, w, height, size, *guided)
+            return
         lines_open = math.floor((height - TRACKER_FOOT * 2) / (size + 2)) if whole else lines
         yield self.clue_card(top, w, height, size, whole, lines_open)
+
+    def guide_card(self, top, w, height, size, both, bare):
+        """The same card with what comes next on it (UI/ClueLine), at the longest it can say."""
+        piece, left, wide = Piece("clue card", "column").panel(MARGIN, top, w, height), MARGIN + PAD, w - PAD * 2
+        if not bare:
+            piece.text(f"{LOOT['Title']}  2/4", BODY, "head", left, top + 6 + 1, "left", "accent")
+        room = wide - CLUE_NEEDLE - CLUE_GAP - text_width("888m", CLUE_FAR, "head") - CLUE_GAP
+        for say, sub in LOOT_SAYS:
+            if text_width(say, CLUE_LEAST, "head") > room:
+                complain(f"{self.s.name}: {say} does not fit beside how far it is")
+            if both and text_width(sub, size, "body") > wide:
+                complain(f"{self.s.name}: {sub} is cut on the clue card")
+        say, sub = max(LOOT_SAYS, key=lambda two: text_width(two[0], CLUE_SAY, "head"))
+        y, tall = top + (TRACKER_FOOT if bare else TRACKER_HEAD), fit_text(say, "head", room, CLUE_SAY, CLUE_LEAST)
+        piece.panel(left, y + (CLUE_ROW - CLUE_NEEDLE) / 2, CLUE_NEEDLE, CLUE_NEEDLE, 0, "accent")
+        piece.text(say, tall, "head", left + CLUE_NEEDLE + CLUE_GAP, y + (CLUE_ROW - tall) / 2)
+        piece.text("888m", CLUE_FAR, "head", left + wide, y + (CLUE_ROW - CLUE_FAR) / 2, "right", "accent")
+        if both:
+            piece.text(sub, size, "body", left, y + CLUE_ROW + 1, "left", "dim")
+        return piece
 
     def clue_card(self, top, w, height, size, whole, lines_open):
         piece = Piece("clue card", "column").panel(MARGIN, top, w, height)
@@ -1609,23 +1648,25 @@ class Hud:
 
     # the pad -------------------------------------------------------------------
     WORDS = {"Fire": "FIRE", "Reload": "RELOAD", "Aim": "AIM", "Jump": "JUMP", "Melee": "MELEE", "Shove": "SHOVE",
-             "Interact": "USE", "Crouch": "CROUCH", "Ability1": "42", "Ability2": "CRYO", "Ping": "PING"}
+             "Interact": "REVIVE", "Crouch": "CROUCH", "Ability1": "42", "Ability2": "CRYO", "Ping": "PING", "Heal": "HEAL"}
 
     def pad_names(self):
         """The buttons that are up: the camera's two while watching (and PING, until the server stops taking
         one), and an ability's only with an ability in its slot. PING has a button of its own on a tablet and is
-        USE's other face on a phone. A tablet's USE comes and goes with something to use, which can be any moment,
-        so it counts as up."""
+        the other face of the one for doors and friends on a phone. A tablet's comes and goes with something to do,
+        which can be any moment, so it counts as up. So does HEAL, wherever there is an ability beside it: alone it
+        leaves the feed no more rows than they do (refreshState), so that is the same screen with less on it."""
         apart = ["Ping"] if ping_apart(self.s) else []
         if self.at["watch"]:
             return ["Fire", "Aim"] + ((apart or ["Interact"]) if self.at["watch"] == "card" else [])
-        return ["Fire", "Reload", "Aim", "Jump", "Melee", "Shove", "Interact", "Crouch"] + apart + [
+        return ["Fire", "Reload", "Aim", "Jump", "Melee", "Shove", "Interact", "Crouch"] + apart + (
+            ["Heal"] if "Heal" in T["Pad"] and self.at["abilities"] and not self.at["status"] else []) + [
             f"Ability{slot}" for slot in range(1, self.at["abilities"] + 1)]
 
     def pad(self):
         s = self.s
         for name in self.pad_names():
-            right, foot, size = button(s, name)
+            right, foot, size = button(s, name, self.at["abilities"])
             words = self.WORDS[name]
             if self.at["placing"] and name == "Ability1":
                 words = "TURRET"
@@ -1929,7 +1970,7 @@ NOTHING = dict(block="full", label="WAVE 12 / 15", clock="8:41", modifier="", bo
                progress=False, campaign=None, event="", bonus="", fought=True, notice="", countdown=None, light=False,
                earned=False, run=False, prompt="", holding=False, loss="", key="E", wheel=False, placing=False, status=None,
                caption=False, walrus=False, orders=True, moment=False, clue=False, refusal=False, survivors=4, abilities=2,
-               mixed=False, new=False, picking=False)
+               mixed=False, new=False, picking=False, unguided=False)
 SHORT_PROMPT = "TAP TO TAKE MEDKIT"
 LONG_PROMPTS = ("HOLD TO REVIVE XX_SHADOWHUNTER_2011", "TAP TO TAKE CLASSIC ROCKET LAUNCHER",
                 "TAP TO SET THE SWITCHES AT LIGHT TOWER 3", "TAP TO SHOVE XX_SHADOWHUNTER_2011 FREE")
@@ -1996,6 +2037,7 @@ def situations():
     yield "a walrus", dict(wave, walrus=True, prompt=SHORT_PROMPT), False
     yield "a daily order done", dict(wave, moment=True), True
     yield "a clue out of order", dict(wave, refusal=True), True
+    yield "a wave, without the guide", dict(wave, unguided=True), True
     yield "getting ready", dict(label="READY UP", objective="REQUISITION AND READY UP — WAVE 1 WAITS FOR THE TEAM",
                                 prompt=SHORT_PROMPT, countdown=("STARTS IN", 90, False), fought=False), True
     # The round is getting ready and the loadout card is up, which is over everything else here. No event comes up before
@@ -2071,7 +2113,9 @@ def every_situation(full):
     for name, on, hunts in situations():
         for survivors in (1, 2, 3, 4) if full else (4,):
             for abilities in (0, 1, 2) if full else (2,):
-                for clue in ((False, True) if hunts and not on.get("refusal") else (hunts,)):
+                # The guide is on the card but for a refusal, a player who has turned it off, and Versus.
+                plain = on.get("refusal") or on.get("unguided")
+                for clue in ((False, "guide") if hunts and not plain else (hunts,)):
                     yield dict(NOTHING, **on, name=name, survivors=survivors, abilities=abilities, clue=clue)
 
 
@@ -2099,6 +2143,9 @@ ALLOWED = (
                        "kill run", "kill feed"} | LEFT, lambda s: True, math.inf,
      "it is up for as long as PING is held and no longer, over the middle of the screen and whatever is there; it is "
      "drawn over all of that and takes no touch, and the pad is what it has to keep off"),
+    ("HEAL", {"boss bar", "notice"}, lambda s: s.short and s.width < 900, 42,
+     "on the two narrowest phones, for a player with both abilities: a boss bar and the widest warnings reach the "
+     "third button of the pad's top row, which is drawn over their last tenth and there to press"),
     ("loadout card", {"orders card", "clue card"}, lambda s: s.short, math.inf,
      "on a phone it is up there for the fourteen seconds nothing on those two is needed, and drawn solid over them"),
 )
@@ -2237,12 +2284,16 @@ def pad_words():
     named = re.search(r"^local NAMED = table\.freeze\(\{ Scale = ([\d.]+), Y = ([\d.]+), Word = ([\d.]+) \}\)", pad, re.M)
     said = dict(re.findall(r'^\t(\w+) = "([A-Z ]+)",', re.search(r"^local WORDS\b.*?^\}", pad, re.M | re.S).group(0), re.M))
     fire = {"Shoot", "Melee", "Throw", "Heal", "Pills", "Next"}
+    # What the button for doors, friends and things on the floor says it would do this time.
+    does = re.search(r"^local DOES\b.*?^\}", pad, re.M | re.S).group(0)
+    does = set(re.findall(r'= "([A-Z ]+)",', does)) | {re.search(r'^local DOES_SOMETHING = "([A-Z]+)"', pad, re.M).group(1)}
     words = [("Fire" if picture in fire else "Aim" if picture == "Back" else "Crouch" if picture == "Slide" else "Ability1", word)
              for picture, word in said.items()]
     words += [(name, word) for name, word in re.findall(r'action = Action\.(\w+),[^{}]*\{[^{}]*\},[^{}]*?touch = "([A-Z]+)"', keys)
               if name in T["Pad"]]
     heavy = re.findall(r"(\w+) = true", re.search(r"^local PROMINENT\b.*$", pad, re.M).group(0))
     words = [(name, word, LARGE if name in heavy else BODY) for name, word in words + [("Interact", "PING"), ("Jump", "GET OUT")]]
+    words += [("Interact", word, BODY) for word in sorted(does)]
     return words, tuple(float(share) for share in named.groups())
 
 
@@ -2354,7 +2405,7 @@ UNDER = """TowerLook TowerFirst TowerSoon InCircle ByTower BoxFuse FuseCoverSub 
     RingFaster RingAlone RingMate RingKept RingClearSub RingAgain MastGoSub MastHoldSub SignalGoSub FinaleSub WaveMast
     WaveSignal DoorGoSub DoorWaitSub UnderAttack WentOut""".split()
 ELSEWHERE = ("Pad", "Switch", "Mark", "Somebody", "Title", "FuseHeld")
-FILLED = {"CodeType": "749", "MastHoldSub": "USE", "WaveHold": 13, "RingKept": 100, "StampCleanFuse": ("$888", "88%"),
+FILLED = {"CodeType": "749", "MastHoldSub": "POWER", "WaveHold": 13, "RingKept": 100, "StampCleanFuse": ("$888", "88%"),
           "StampToGo": (5, 4)}
 
 
@@ -2417,7 +2468,7 @@ def billboards():
 # The two files copied from top to bottom, and the functions copied out of the others, by the checksum of their code:
 # comments, wrapping and spacing do not count. When one changes, this fails. Copy the change into the function here that
 # does the same job, look at --sheet, and put the new number in; the message says what it is.
-ENTIRE = {"TouchLayout": 2250098507, "TopStack": 1768352493}
+ENTIRE = {"TouchLayout": 3481764706, "TopStack": 1768352493}
 WHOLE = {
     "WaveController": (
         ("local function sizeNumber(", 1283347035), ("local function placeCallout(", 380181115),
@@ -2439,7 +2490,7 @@ WHOLE = {
         ("function OrdersController:getBottom(", 3342713609),
     ),
     "VaultController": (
-        ("local function trackerTop(", 2389727728), ("local function layoutTracker(", 2091212795),
+        ("local function trackerTop(", 2389727728), ("local function layoutTracker(", 3114314636),
     ),
     "AbilityController": (
         ("local function isBarred(", 3077824425), ("local function layoutCards(", 1724642335),
@@ -2448,7 +2499,7 @@ WHOLE = {
         ("function AbilityController:getCardTop(", 3334770773),
     ),
     "TouchController": (
-        ("local function layoutPad(", 4123195566), ("local function keptWhileWatching(", 863612394),
+        ("local function layoutPad(", 2093917604), ("local function keptWhileWatching(", 863612394),
         ("local function setSeconds(", 3616375760),
     ),
     "PromptController": (
@@ -2710,7 +2761,8 @@ def draw_sheet(path, fonts, layout=Hud):
     for device, scheme, name, extra in SHEET:
         s = Screen(*next(d for d in PHONES + TABLETS if d[0] == device), scheme)
         on, hunts = wanted[name]
-        cells.append((s, dict(NOTHING, clue=hunts, mixed=True, **on, name=name) | extra))
+        plain = on.get("refusal") or on.get("unguided")
+        cells.append((s, dict(NOTHING, clue="guide" if hunts and not plain else hunts, mixed=True, **on, name=name) | extra))
     rows = [cells[i:i + 2] for i in range(0, len(cells), 2)]
     heights = [max(math.ceil(s.height * CELL / s.width) for s, _ in row) + HEAD for row in rows]
     sheet = Image.new("RGB", (CELL * 2 + GUTTER * 3, sum(heights) + GUTTER * (len(rows) + 1)), (40, 42, 46))
@@ -2854,8 +2906,9 @@ def main():
                 if at["bonus"]:
                     bonus_faults(hud)
             # alpha61 had no bonus to have it anywhere, nor any of what is marked new, and its Campaign card was another.
+            # Nor the guide's words on the clue card, which is as large with them as without.
             if s.scheme == "mouse" and not (at["bonus"] or at["new"] or at["campaign"]):
-                still += unmoved(s, at)
+                still += unmoved(s, dict(at, clue=bool(at["clue"])))
     for (name, one, other), (gap, need, at) in worst.items():
         apart = f"{-gap:.0f} px over" if gap < 0 else f"{gap:.1f} px from"
         complain(f"{name}, {at['name']} ({at['survivors']} survivors, {at['abilities']} abilities"

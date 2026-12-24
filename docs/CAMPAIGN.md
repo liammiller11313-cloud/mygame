@@ -620,8 +620,9 @@ done, `Stand in the white circle at light tower 1` through every wave and breath
 until it is lit; then `Switch on the radio mast`,
 `Hold the radio mast — chopper inbound`, and `Get to the chopper`.
 
-**The arrow** at the foot of the screen is Classic's, and in a Campaign round it is
-not drawn for anything the sign is on. When a side puzzle opens its loot room, that
+**The arrow** on the ring round the crosshair is the Last Light flare's in Classic, whose
+way to the loot room has a sign like this one (`docs/PUZZLE_CLUES.md`), and in a Campaign
+round it is not drawn for anything the sign is on. When a side puzzle opens its loot room, that
 arrow comes up for the loot room, in quiet grey, until the next breather, and the
 sign stays on the towers.
 

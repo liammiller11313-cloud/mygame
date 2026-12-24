@@ -1,32 +1,17 @@
 --!strict
 --[[
-	ShopFloor — the moving parts of the two screens a player spends things on:
-	the shop's stat bars, OWNED chip and balance roll, and Career's bars and
-	streak pips.
+	ShopFloor — the moving parts two screens share: the shop's balance roll, and
+	Career's bars, streak pips and claims.
 
-	The controllers decide WHAT is drawn, as they always did — which gun is
-	selected, what each bar stands for, whether a thing is owned, what the
-	balance is, which day of the streak is banked. This decides how each of
-	those arrives. It is its own module for the reason every motion-pass feature
-	is: both controllers already carry around a hundred top-level locals, and a
+	The controllers decide WHAT is drawn, as they always did — what the balance
+	is, which day of the streak is banked. This decides how each of those
+	arrives. It is its own module for the reason every motion-pass feature is:
+	both controllers already carry around a hundred top-level locals, and a
 	screen that keeps growing its own effects inline is a screen that stops
 	compiling one feature later.
 
-	── THE BARS ─────────────────────────────────────────────────────────────────
-	A bar eases to its number instead of jumping: ShopFx.StatTime, the top row
-	first and each row below it StatStagger later, so a new selection reads as
-	one ripple down the column. On open they start from empty and wait out the
-	shutter first. A bar that lands at least StatBetter above where it stood for
-	the gun selected just before — on the SAME stat — flashes AccentBright back
-	down to Accent. That flash is the column's whole point made visible: the
-	question being asked is "is this better than what I was looking at".
-
-	── OWNED ────────────────────────────────────────────────────────────────────
-	One word in a chip, in the corner of the picture. A purchase stamps it — down
-	from ShopFx.OwnedFrom to its own size, with UI.Stamp — and after that it sits
-	there quietly whenever something owned is selected. The controller says how
-	much room the corner has beside the gun; the chip never draws where it would
-	not fit.
+	The shop's own numbers and its stamp used to be here as well. They went to
+	the counter with the rest of it: UI/ShopShells and UI/ShopTag.
 
 	── THE BALANCE ──────────────────────────────────────────────────────────────
 	The header's number rolls to a new balance on UiMotion.CountUp, from a frame
@@ -45,28 +30,24 @@
 	which the banner's callsign uses too.
 
 	── HOW IT MOVES ─────────────────────────────────────────────────────────────
-	Fills, flashes and the stamp are TweenService: one-shot beats on screens with
-	no frame loop, and a tween writes from the engine with nothing allocated per
-	frame on this side. Everything that can be made once is — the flash tweens,
-	the stamp, every TweenInfo — and only a bar's fill is new per selection or
-	per open, because its destination is. That is a click, not a frame.
+	Fills and flashes are TweenService: one-shot beats, and a tween writes from
+	the engine with nothing allocated per frame on this side. Everything that can
+	be made once is — the flash tweens, every TweenInfo — and only a bar's fill
+	is new per open, because its destination is.
 
 	The two things a tween cannot do — a rolling number, and a row of pops that
 	start one after another — are UiMotion's CountUp and Punch, stepped from a
 	RenderStepped that each owner connects only while something is moving and
-	drops the frame it stops. Most of the time neither screen has a frame loop.
+	drops the frame it stops.
 
-	Under Reduce Motion the bars land, the chip is simply there, the pips are
-	simply lit and the number is simply the number. The flashes still play: each
-	is a colour easing back, not a movement, and which bars beat the last gun, or
-	which pip was just banked, is information — that setting never takes
-	information away. So do the Stamp and the Pickup, because a sound is not
-	motion.
+	Under Reduce Motion the bars land, the pips are simply lit and the number is
+	simply the number. The flashes still play: each is a colour easing back, not
+	a movement, and which pip was just banked is information — that setting never
+	takes information away. So does the Pickup, because a sound is not motion.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local TextService = game:GetService("TextService")
 local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -80,242 +61,11 @@ local Widgets = require(script.Parent.Widgets)
 
 local COLOR = UITheme.Color
 local FEEL = UITheme.Feel
-local FONT = UITheme.Font
 local MOTION = UITheme.Motion
 local SHAPE = UITheme.Shape
 local SHOP_FX = UITheme.ShopFx
-local TEXT = UITheme.TextSize
 
 local ShopFloor = {}
-
--- ── the stat bars ───────────────────────────────────────────────────────────
-
--- How tall a stat's bar is: ShopController makes them.
-ShopFloor.StatHeight = 6
--- Where an empty bar sits: a sliver, never nothing, so the track reads as a bar.
-local EMPTY = Widgets.fillSize(SHOP_FX.StatFloor, ShopFloor.StatHeight)
-
-local FLASH_INFO = TweenInfo.new(SHOP_FX.StatFlash, MOTION.Easing, MOTION.EasingDirection)
-
---[[ One TweenInfo per row and case, made the first time that row asks and kept:
-     the delay is the only thing that differs, and it never changes. ]]
-local fillInfos: { [number]: TweenInfo } = {}
-local openInfos: { [number]: TweenInfo } = {}
-
-local function fillInfo(index: number, opening: boolean): TweenInfo
-	local cache = if opening then openInfos else fillInfos
-	local info = cache[index]
-	if not info then
-		--[[ On open the ripple waits for the shutter to clear: a fill that
-		     happened behind the door is a fill nobody saw. ]]
-		local delay = UiMotion.stagger(index, SHOP_FX.StatStagger, if opening then SHOP_FX.ShutterTime else 0)
-		info = TweenInfo.new(SHOP_FX.StatTime, MOTION.Easing, MOTION.EasingDirection, 0, false, delay)
-		cache[index] = info
-	end
-	return info
-end
-
-export type Bar = {
-	fill: Frame,
-	--[[ Made once and replayed: its destination is always Accent, and only the
-	     AccentBright it is set to before each play changes. ]]
-	flash: Tween,
-	-- The fill under way, if any.
-	tween: Tween?,
-	-- What this bar last stood for, and where that put it. Nil for nothing.
-	key: string?,
-	target: number?,
-}
-
---[[ A bar over `fill`, an existing Frame whose X scale is the bar. The flash
-     tween goes in `trove` with the panel it belongs to. ]]
-function ShopFloor.bar(fill: Frame, trove: any): Bar
-	return {
-		fill = fill,
-		flash = trove:add(TweenService:Create(fill, FLASH_INFO, { BackgroundColor3 = COLOR.Accent })),
-		tween = nil,
-		key = nil,
-		target = nil,
-	}
-end
-
--- Stops a fill under way where it is. For a panel being torn down.
-function ShopFloor.halt(bar: Bar)
-	local tween = bar.tween
-	if tween then
-		tween:Cancel()
-		bar.tween = nil
-	end
-end
-
---[[ Forgets what the bar stood for, so the next draw fills it from empty and
-     compares it with nothing. For a row the selection no longer draws, and for
-     everything when a pass — which has no bars — is shown. ]]
-function ShopFloor.forget(bar: Bar)
-	bar.key = nil
-	bar.target = nil
-end
-
---[[
-	Draws `bar` as standing for stat `key` at `value` (0-1, clamped to the
-	floor here), as the `index`th row in the ripple. `opening` is the open's
-	draw: from empty, after the shutter, and never "better".
-
-	The same number on the same stat — the same gun redrawn by a relayout — is
-	left exactly as it is, mid-fill or not. A bar that stood for a DIFFERENT stat
-	(MAGAZINE becoming REACH) or for nothing has no gun behind it to beat: it
-	fills from empty and does not flash.
-]]
-function ShopFloor.draw(bar: Bar, index: number, key: string, value: number, opening: boolean)
-	local fraction = math.clamp(value, SHOP_FX.StatFloor, 1)
-	local before = bar.target
-	if not opening and bar.key == key and before == fraction then
-		return
-	end
-	local comparable = not opening and bar.key == key and before ~= nil
-	local better = comparable and before ~= nil and fraction - before >= SHOP_FX.StatBetter
-
-	ShopFloor.halt(bar)
-	if not comparable then
-		bar.fill.Size = EMPTY
-	end
-	local goal = Widgets.fillSize(fraction, ShopFloor.StatHeight)
-	if UiMotion.isReduced() then
-		bar.fill.Size = goal
-	else
-		local tween = TweenService:Create(bar.fill, fillInfo(index, opening), { Size = goal })
-		bar.tween = tween
-		tween:Play()
-	end
-
-	bar.flash:Cancel()
-	bar.fill.BackgroundColor3 = if better then COLOR.AccentBright else COLOR.Accent
-	if better then
-		bar.flash:Play()
-	end
-	bar.key = key
-	bar.target = fraction
-end
-
--- ── OWNED ───────────────────────────────────────────────────────────────────
-
-local OWNED_TEXT = "OWNED"
---[[ Background at 0.15: dense enough to read over a lit gun, never solid enough
-     to be a sticker slapped on top of one. ]]
-local OWNED_FILL = 0.15
-local OWNED_BORDER = 2
--- Room either side of the word, inside the border.
-local OWNED_INSET = 10
---[[ In, not out: a stamp accelerates INTO the paper, and lands hard on the last
-     frame. ]]
-local STAMP_INFO = TweenInfo.new(SHOP_FX.OwnedTime, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-
-local Owned = {}
-Owned.__index = Owned
-
-export type Owned = typeof(setmetatable(
-	{} :: {
-		chip: TextLabel,
-		scale: UIScale,
-		stamp: Tween,
-		-- At rest, border not included. Measured once.
-		width: number,
-	},
-	Owned
-))
-
---[[ The chip's width at rest: the word as Oswald sets it at Large, plus the
-     inset either side. Measured rather than left to AutomaticSize, because how
-     far the chip reaches is exactly what has to be known before it is drawn. ]]
-local function measure(): number
-	local ok, bounds = pcall(function()
-		return TextService:GetTextSize(OWNED_TEXT, TEXT.Large, FONT.Heading, Vector2.new(1000, 1000))
-	end)
-	-- Guessed wide rather than narrow if the measurement is refused.
-	local text = if ok and typeof(bounds) == "Vector2" then bounds.X else #OWNED_TEXT * TEXT.Large * 0.7
-	return math.ceil(text) + OWNED_INSET * 2
-end
-
---[[
-	The chip, hidden, in the top-left corner of `parent` (the frame the picture
-	sits at the top of, at its 0, 0).
-
-	Anchored on its own centre, so a stamp lands on the spot the chip then rests
-	on — the way a stamp does — and at full OwnedFrom it reaches half a width
-	further right than at rest rather than a whole one. Make it AFTER the
-	picture, so it draws over it, and give it no ZIndex: the shop's door has to
-	cover it like everything else.
-]]
-function Owned.new(parent: Frame, trove: any): Owned
-	local width = measure()
-	local chip = Widgets.label(parent, "Owned", FONT.Heading, TEXT.Large, COLOR.AccentBright)
-	chip.AnchorPoint = Vector2.new(0.5, 0.5)
-	chip.Position =
-		UDim2.fromOffset(SHOP_FX.OwnedPad + width * 0.5, SHOP_FX.OwnedPad + SHOP_FX.OwnedHeight * 0.5)
-	chip.Size = UDim2.fromOffset(width, SHOP_FX.OwnedHeight)
-	chip.BackgroundColor3 = COLOR.Background
-	chip.BackgroundTransparency = OWNED_FILL
-	chip.TextXAlignment = Enum.TextXAlignment.Center
-	chip.Text = OWNED_TEXT
-	chip.Visible = false
-	Widgets.edge(chip, SHAPE.Piece, COLOR.Accent, OWNED_BORDER)
-
-	local stampScale = Instance.new("UIScale")
-	stampScale.Parent = chip
-
-	return setmetatable({
-		chip = chip,
-		scale = stampScale,
-		stamp = trove:add(TweenService:Create(stampScale, STAMP_INFO, { Scale = 1 })),
-		width = width,
-	}, Owned) :: any
-end
-
---[[ How far right of the corner padding the chip reaches at `scale`, its
-     border included. What the owner compares with the room it has. ]]
-function Owned.reach(self: Owned, scale: number): number
-	return self.width * (1 + scale) * 0.5 + OWNED_BORDER * scale
-end
-
--- Ends any stamp and puts the chip at its own size.
-function Owned.settle(self: Owned)
-	self.stamp:Cancel()
-	if self.scale.Scale ~= 1 then
-		self.scale.Scale = 1
-	end
-end
-
---[[ Up or down, at rest. `room` is how far it may reach beside whatever is on
-     show; short of its own reach it stays down. Returns whether it is up. ]]
-function Owned.show(self: Owned, owned: boolean, room: number): boolean
-	local shown = owned and room >= self:reach(1)
-	if self.chip.Visible ~= shown then
-		self.chip.Visible = shown
-	end
-	if not shown then
-		Owned.settle(self)
-	end
-	return shown
-end
-
---[[ The purchase: up, with UI.Stamp, and slammed from OwnedFrom to its own size
-     over OwnedTime — where `room` allows even the full-size stamp, and not under
-     Reduce Motion. Otherwise it is simply there, still with its Stamp. Nothing
-     at all if it does not fit at rest. ]]
-function Owned.stampIn(self: Owned, room: number)
-	if not Owned.show(self, true, room) then
-		return
-	end
-	UiSound.play(AudioConfig.UI.Stamp)
-	Owned.settle(self)
-	if UiMotion.isReduced() or room < self:reach(SHOP_FX.OwnedFrom) then
-		return
-	end
-	self.scale.Scale = SHOP_FX.OwnedFrom
-	self.stamp:Play()
-end
-
-ShopFloor.Owned = Owned
 
 -- ── the balance ─────────────────────────────────────────────────────────────
 
@@ -385,8 +135,7 @@ function Roll.roll(self: Roll, value: number)
 	if not self.count:isRunning() or self.moving then
 		return
 	end
-	--[[ This panel's one frame loop, and only for as long as the number moves:
-	     most of the time the shop has none at all. ]]
+	--[[ A frame loop of its own, and only for as long as the number moves. ]]
 	self.moving = true
 	self.loop:connect(RunService.RenderStepped, function(dt: number)
 		if not self.count:step(dt) then

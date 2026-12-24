@@ -186,6 +186,12 @@ local function isUpright(survivor: any): boolean
 	return survivor == STATE.Healthy or survivor == STATE.Hurt
 end
 
+-- With an item in the hands the pad has USE or THROW and no HEAL (TouchController), so nothing to point at.
+local ITEMS = { [SLOT.Health] = true, [SLOT.Pills] = true, [SLOT.Throwable] = true }
+local function noHeal(): boolean
+	return scheme() == "Touch" and ITEMS[attr(LA.ActiveSlot, "")] == true
+end
+
 -- On their feet, and with a survivor's own two hands: not a turret's, not a walrus's.
 local function able(): boolean
 	return isUpright(attr(PA.State, ""))
@@ -444,6 +450,7 @@ local MOMENTS: { [string]: Moment } = {
 		lingers = 1,
 		now = function()
 			return able()
+				and not noHeal()
 				and health() < 50
 				and attr(LA.HealthItemId, "") == Enums.HealthItem.Medkit
 				and near.awake > CALM
@@ -459,6 +466,7 @@ local MOMENTS: { [string]: Moment } = {
 		now = function()
 			local item = attr(LA.PillItemId, "")
 			return able()
+				and not noHeal()
 				and health() < 45
 				and item ~= ""
 				and attr(LA.HealthItemId, "") ~= Enums.HealthItem.Medkit

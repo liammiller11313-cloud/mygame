@@ -568,6 +568,9 @@ local function stepBloom(model: Model, brain: any, state: State, root: BasePart)
 		end
 	end
 	plant(at, model)
+	if not brain.swinging then
+		Support.also(brain, "bloom")
+	end
 end
 
 -- ── lifecycle ───────────────────────────────────────────────────────────────
@@ -588,6 +591,7 @@ function BacteriaMonster.onSpawn(model: Model, brain: any)
 	local root = RigUtil.getRoot(model)
 	if root then
 		Support.playSound("BacteriaRoar", root)
+		Support.also(brain, "roar")
 	end
 	--[[ The floor starts clean. A previous one's colonies are cleared rather
 	     than inherited, which matters on a map that can be replayed without
@@ -631,9 +635,10 @@ function BacteriaMonster.onUpdate(model: Model, brain: any, _dt: number)
 		end
 	end
 
-	if now >= state.nextRoar then
+	if now >= state.nextRoar and not brain.swinging then
 		state.nextRoar = now + random:NextNumber(9, 15)
 		Support.playSound("BacteriaRoar", root)
+		Support.also(brain, "roar")
 	end
 
 	--[[ On the movement state rather than on a timer, as the Tank's are, so one

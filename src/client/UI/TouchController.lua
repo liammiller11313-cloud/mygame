@@ -20,8 +20,8 @@
 	CROUCH. But somebody has to have seen a shape before to read it, so in a
 	player's first rounds the word is under it as well (BUTTON NAMES).
 
-	FIRE's picture follows the slot in your hands, because FIRE spends whatever is
-	up (docs/CONTROLS.md): a knife, a lob, a cross, a capsule. CROUCH is SLIDE
+	FIRE spends whatever is in your hands (docs/CONTROLS.md), so with a knife up it
+	shows one, and with an item up it is not FIRE at all: see below. CROUCH is SLIDE
 	while a press on it would be one. Dead and watching a teammate, FIRE and AIM
 	are the camera's next and back, and show an arrow each, and what a dead player
 	has no use for is put away. A button a press would do nothing on goes grey: an
@@ -29,6 +29,25 @@
 	somebody who is down (USELESS). Each button keeps its word, and shows it alone
 	for a verb with no drawing, and every one of them does when UITheme.PadIcon is
 	missing.
+
+	── AN ITEM'S BUTTON: USE, THROW AND HEAL ───────────────────────────────────
+	With a medkit or pills in the hands the big button in the corner is USE, and with
+	a bomb it is THROW: filled, in a color of its own, the item itself for a picture,
+	and its word always under it (UI/PadItem). It was FIRE's dark button with a cross
+	in it, and the word FIRE was gone after ten levels, so nobody found it who had
+	not been told. While a medkit runs its edge fills and it is STOP, and it stops.
+
+	HEAL is the same with a gun in the hands: one tap for the medkit, pills or
+	adrenaline in the bag, with no change of hands before or after. It is there only
+	while it would do something (Input/ItemUse says when, and which), and it has a
+	place over the pad with a gap round it and none of the slack the others take a
+	finger with, because a thumb must never spend a kit by resting.
+
+	── ONE WORD, ONE THING ─────────────────────────────────────────────────────
+	The button for doors, friends and things on the floor was called USE. That word is
+	the item's now, being what somebody with a medkit out looks for, and the other says
+	what it would do this time: REVIVE over a friend, TAKE over a gun, READ, OPEN
+	(DOES). It is only there with something to do, so it can say what.
 
 	── AN ABILITY'S BUTTON IS ITS READOUT ──────────────────────────────────────
 	There is no card for it on touch (AbilityController), so everything the card
@@ -67,6 +86,7 @@ local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
 local PadGlyph = require(script.Parent.PadGlyph)
+local PadItem = require(script.Parent.PadItem)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local TouchLayout = require(script.Parent.TouchLayout)
 local UiMotion = require(script.Parent.UiMotion)
@@ -165,8 +185,9 @@ local WORDS: { [string]: string } = {
 	Shoot = "FIRE",
 	Melee = "SWING",
 	Throw = "THROW",
-	Heal = "HEAL",
-	Pills = "PILLS",
+	-- An item in a hand that cannot use it just now: the grey button of USE.
+	Heal = "USE",
+	Pills = "USE",
 	Next = "NEXT",
 	Back = "BACK",
 	Breath = "FLAME",
@@ -178,6 +199,32 @@ local WORDS: { [string]: string } = {
 	Walrus = "WALRUS",
 	Slide = "SLIDE",
 }
+
+--[[ And for the button of doors, friends and things on the floor, by what the prompt says
+     a press would do (PromptController's getVerb, or the server's word for a hold that is
+     running). Never USE, which is an item's, nor HEAL, which is yourself: a friend's
+     medkit is HELP. ]]
+local DOES: { [string]: string } = {
+	TAKE = "TAKE",
+	READ = "READ",
+	REVIVE = "REVIVE",
+	["PULL UP"] = "PULL UP",
+	HEAL = "HELP",
+	RESCUE = "RESCUE",
+	RESUPPLY = "AMMO",
+	POWER = "POWER",
+	["POWER ON"] = "POWER",
+	THROW = "SWITCH",
+	LIGHT = "LIGHT",
+	KEYPAD = "OPEN",
+	SWITCHES = "OPEN",
+	UNLOCK = "OPEN",
+	ENTER = "GO IN",
+	FIT = "PUT IN",
+	CONNECT = "FIX",
+	REWIRE = "FIX",
+}
+local DOES_SOMETHING = "OPEN"
 
 --[[ The seconds on an ability's button, as large as the ammo reserve: it is read
      in the moment a thumb hovers over it and at no other. ]]
@@ -198,6 +245,7 @@ local ON_THE_FLOOR: { [string]: boolean } = {
 	Melee = true,
 	Shove = true,
 	Interact = true,
+	Heal = true,
 	Special = true,
 	Ability1 = true,
 	Ability2 = true,
@@ -213,7 +261,8 @@ local USELESS: { [string]: { [string]: boolean } } = {
 --[[ And on their feet, but with their own guns put away: behind a turret, whose
      trigger FIRE is and whose way out JUMP is, and as a walrus, whose fire is
      SPECIAL. ]]
-local IN_A_TURRET: { [string]: boolean } = { Aim = true, Reload = true, Shove = true, Crouch = true }
+local IN_A_TURRET: { [string]: boolean } =
+	{ Heal = true, Aim = true, Reload = true, Shove = true, Crouch = true }
 local AS_A_WALRUS: { [string]: boolean } = { Fire = true, Shove = true }
 local NOTHING: { [string]: boolean } = {}
 
@@ -223,10 +272,10 @@ local NOTHING: { [string]: boolean } = {}
      button appearing IS the affordance — it says "there is something here"
      better than the prompt does. ]]
 --[[
-	The context button: USE when there is something to use, and on a phone PING
+	The context button: the thing's own word (DOES) when there is something to use, and on a phone PING
 	otherwise.
 
-	It was USE alone, hidden whenever PromptController had no target — on the
+	It was that alone, hidden whenever PromptController had no target — on the
 	reasoning that a permanent USE button is a permanent hole in the screen for
 	something relevant maybe fifteen seconds a round. That reasoning was right and
 	the hole was real; the answer is to put something in it rather than to leave
@@ -239,12 +288,12 @@ local NOTHING: { [string]: boolean } = {}
 	ALONE", the mobile half of the server was mute.
 
 	The two never compete: PromptController only reports a verb when the player is
-	looking at something they can act on, and in that moment USE is unambiguously
+	looking at something they can act on, and in that moment that is unambiguously
 	what the button is for. Every other moment it is a callout.
 
 	What that costs is the one thing a phone cannot ping: whatever is close enough
 	to use. A tablet has the room for a ninth button, so there PING has a place of
-	its own that is always up (TouchLayout.pingApart), and this one is USE or
+	its own that is always up (TouchLayout.pingApart), and this one is the thing's or
 	nothing.
 ]]
 local CONTEXTUAL: { [string]: boolean } = {
@@ -456,6 +505,12 @@ type PadButton = {
 	-- sayName and layNames.
 	word: string,
 	fits: { Instance },
+	-- An item on the button (USE, THROW, HEAL), the drawing of it, and the colors the
+	-- button is in for it. Nil on the buttons that never have one. See dressItem.
+	item: any,
+	look: any,
+	-- Its word is there whatever BUTTON NAMES says.
+	always: boolean,
 	-- When a finger last left a latched button that has not been painted since. See ANSWER_TIME.
 	letGo: number?,
 	-- Where the finger holding it was when last asked, and whether it has gone
@@ -470,8 +525,10 @@ local state = {
 	visible = false,
 	enabled = true,
 	cinematic = false,
-	-- Whether either ability's button is up. The kill feed asks: see hasAbilityButton.
+	-- Whether either ability's button is up, or HEAL. The kill feed asks: see hasAbilityButton.
 	abilities = false,
+	-- How many of the abilities' are, which is where HEAL goes on a phone.
+	abilityCount = 0,
 	-- Whether the words are under the pictures, what SETTINGS says about it, and whether
 	-- a whole round has gone by with them. See knowsPad.
 	names = true,
@@ -508,6 +565,20 @@ local function paint(entry, held: boolean)
 	     colours are UITheme.PadIcon's, so without that table nothing goes
 	     quiet. ]]
 	local quiet = PAD_ICON ~= nil and entry.quiet == true and not held
+	if entry.look and PAD_ICON then
+		--[[ An item's: filled, in its own color. One the server would refuse (a medkit at
+		     full health) goes dark and keeps its picture and its word, because it is
+		     still what the thing in the hand is used with. ]]
+		local look = entry.look
+		entry.frame.BackgroundTransparency = PAD_ICON.ItemFill
+		entry.frame.BackgroundColor3 = if quiet
+			then COLOR.Panel:Lerp(look.Fill, 0.45)
+			elseif held then look.Fill:Lerp(look.Ring, 0.45)
+			else look.Fill
+		entry.stroke.Color = if held then look.Lit elseif quiet then PAD_ICON.CoolingRing else look.Ring
+		entry.stroke.Thickness = TouchLayout.RingHeld
+		return
+	end
 	if held then
 		entry.frame.BackgroundTransparency = 0.1
 	elseif quiet then
@@ -544,8 +615,9 @@ local GOES_BY_PICTURE: { [string]: boolean } = { Fire = true, Aim = true, Crouch
      there is no picture, and otherwise not at all. ]]
 local function sayName(entry)
 	local pictured = entry.glyph ~= nil and entry.glyphs[entry.glyph] ~= nil
-	entry.label.Visible = not pictured or state.names
-	if pictured and state.names then
+	local named = state.names or entry.always
+	entry.label.Visible = entry.look == nil and (not pictured or named)
+	if pictured and named then
 		local follows = entry.slot ~= nil or GOES_BY_PICTURE[entry.frame.Name]
 		entry.label.Text = follows and WORDS[entry.glyph] or entry.word
 	end
@@ -593,7 +665,7 @@ local function layNames(entry)
 	if not box then
 		return
 	end
-	local on = state.names
+	local on = state.names or entry.always
 	local size = if entry.prominent then TEXT.Large else TEXT.Body
 	box.Size = if on
 		then UDim2.fromScale(NAMED.Scale, NAMED.Scale)
@@ -613,6 +685,29 @@ local function layNames(entry)
 	end
 	if entry.seconds then
 		entry.seconds.Size = UDim2.fromScale(1, if on then NAMED.Y * 2 else 1)
+	end
+end
+
+--[[ Puts an item on a button in the place of its own picture and word, or gives those
+     back. `slot` nil for none. ]]
+local function dressItem(entry, slot: string?, itemId: string?, word: string?, share: number?)
+	local item = entry.item
+	if not item then
+		return
+	end
+	item:show(itemId, slot, word)
+	if slot then
+		item:run(share)
+	end
+	local look = if slot then PadItem.colors(slot) else nil
+	if entry.look ~= look then
+		entry.look = look
+		if entry.icon then
+			entry.icon.Visible = look == nil
+		end
+		sayName(entry)
+		entry.frame.BackgroundColor3 = COLOR.Panel
+		paint(entry, entry.held ~= nil or entry.lit)
 	end
 end
 
@@ -646,6 +741,11 @@ local function stepGlow()
 	for _, entry in buttons do
 		-- Not on one a press would do nothing with, and a finger has already found it.
 		if entry.action == state.pointed and not entry.quiet and not entry.held then
+			if entry.look then
+				entry.frame.BackgroundColor3 = entry.look.Fill:Lerp(entry.look.Ring, swell * 0.6)
+				entry.stroke.Color = entry.look.Ring:Lerp(entry.look.Lit, swell)
+				continue
+			end
 			local rest = restingFill(entry)
 			entry.frame.BackgroundColor3 = COLOR.Panel:Lerp(COLOR.AccentDim, swell)
 			entry.frame.BackgroundTransparency = rest + (GLOW_FILL - rest) * swell
@@ -765,7 +865,7 @@ local function newButton(action: string, label: string, size: number, prominent:
 	-- else keeps a touch from the camera.
 	local slot = abilitySlotOf(action)
 	local reach: TextButton? = nil
-	if not slot then
+	if not slot and action ~= "Heal" then
 		local around = Instance.new("TextButton")
 		around.Name = "Reach"
 		around.AutoButtonColor = false
@@ -867,6 +967,9 @@ local function newButton(action: string, label: string, size: number, prominent:
 		shownSeconds = 0,
 		word = label,
 		fits = { padding, bounds },
+		item = if PAD_ICON and (action == "Fire" or action == "Heal") then PadItem.new(frame, size) else nil,
+		look = nil :: any,
+		always = false,
 		letGo = nil :: number?,
 		dragAt = Vector2.zero,
 		dragging = false,
@@ -1035,7 +1138,7 @@ local function build()
 			--[[ Hidden until the state sweep says otherwise, a fifteenth of a
 			     second from now. The alternative is two dead buttons on screen for
 			     the first frame of every round. ]]
-			if entry.slot then
+			if entry.slot or binding.action == "Heal" then
 				entry.frame.Visible = false
 			end
 			entry.contextual = CONTEXTUAL[binding.action] == true
@@ -1068,7 +1171,7 @@ end
 local function layoutPad()
 	local screen = TouchLayout.now()
 	for _, entry in buttons do
-		local right, foot = TouchLayout.button(screen, entry.frame.Name)
+		local right, foot = TouchLayout.button(screen, entry.frame.Name, state.abilityCount)
 		entry.frame.Position = UDim2.new(1, -right, 1, -foot)
 	end
 end
@@ -1104,6 +1207,19 @@ local function setShown(entry, shown: boolean)
 	entry.frame.Visible = shown
 end
 
+--[[ The item in the player's hands that the trigger would spend, or nil for a gun, a
+     knife, a slot with nothing in it and the defibrillator, which is used on somebody. ]]
+local ITEM_IN: { [string]: string } = {
+	[Enums.Slot.Health] = Attributes.Loadout.HealthItemId,
+	[Enums.Slot.Pills] = Attributes.Loadout.PillItemId,
+	[Enums.Slot.Throwable] = Attributes.Loadout.ThrowableId,
+}
+local function heldItem(slot: string): string?
+	local from = ITEM_IN[slot]
+	local itemId = if from then Attributes.get(player, from, "") else ""
+	return if itemId ~= "" and itemId ~= Enums.HealthItem.Defibrillator then itemId else nil
+end
+
 --[[
 	Shows the contextual buttons only while their verb would do something, and
 	PING's own on a tablet, for whoever may ping.
@@ -1124,10 +1240,11 @@ local function refreshState()
 		return
 	end
 	local prompt = Registry.find("PromptController")
-	local live = false
+	local live, does = false, ""
 	if prompt and typeof(prompt.getVerb) == "function" then
 		local ok, verb = pcall(prompt.getVerb, prompt)
 		live = ok and typeof(verb) == "string" and verb ~= ""
+		does = if live then DOES[string.upper(verb)] or DOES_SOMETHING else ""
 	end
 
 	--[[ Read once a sweep, not once a button: the slot in your hands decides
@@ -1135,11 +1252,12 @@ local function refreshState()
 	     AIM into the camera's arrows and puts the rest away, and being a walrus
 	     turns one ability's button into its fire. ]]
 	local activeSlot = Attributes.get(player, Attributes.Loadout.ActiveSlot, "")
+	local inHand = heldItem(activeSlot)
 	local spectating = watching()
 	local breathing = walrusSlot()
 	local pinging = mayPing()
 	local pingApart = TouchLayout.pingApart(TouchLayout.now())
-	local anyAbility = false
+	local anyAbility, abilityCount = false, 0
 	--[[ The defibrillator rides the health slot like the medkit, and the
 	     trigger cannot use it: InventoryService refuses it on that path,
 	     because a defib is used ON somebody, through USE on their body. So
@@ -1156,6 +1274,17 @@ local function refreshState()
 		or (seated and IN_A_TURRET)
 		or (breathing and AS_A_WALRUS)
 		or NOTHING
+
+	--[[ A medkit on oneself, if one is running: the button that began it is STOP until it
+	     is over. With the kit in the hands that is the big one, else it is HEAL. ]]
+	local uses = Registry.find("ItemUse")
+	local healing: number? = nil
+	local offerSlot, offerId = nil :: string?, ""
+	if uses then
+		local kind, gone, whole = uses:getUse()
+		healing = if kind == "Self" then gone / whole else nil
+		offerSlot, offerId = uses:getOffer()
+	end
 
 	for _, entry in buttons do
 		--[[
@@ -1195,6 +1324,13 @@ local function refreshState()
 			then CONTEXT_FALLBACK[entry.primary or entry.action]
 			else nil
 		if entry.contextual then
+			if live and entry.primaryLabel ~= does then
+				entry.primaryLabel = does
+				if entry.action == entry.primary then
+					entry.word = does
+					sayName(entry)
+				end
+			end
 			local other = if live then nil else fallback
 			local verb = if other then other.action else entry.primary
 			if entry.action ~= verb and not (entry.held and entry.action == "Ping") then
@@ -1206,6 +1342,9 @@ local function refreshState()
 				entry.action = verb
 				entry.word = if other then other.label else entry.primaryLabel
 				entry.label.Text = entry.word
+				-- What it would do changes with what is in front of you, so there the word is no crutch.
+				entry.always = other == nil
+				layNames(entry)
 				showGlyph(entry, PadGlyph.forAction(verb))
 			end
 		end
@@ -1229,6 +1368,7 @@ local function refreshState()
 			local wanted = (special or ability ~= "") and not spectating
 			setShown(entry, wanted)
 			anyAbility = anyAbility or wanted
+			abilityCount += if wanted then 1 else 0
 			if wanted then
 				showGlyph(entry, if special then PadGlyph.forAction(verb) else PadGlyph.forAbility(ability))
 				setSeconds(entry, if special then 0 else seconds)
@@ -1241,6 +1381,24 @@ local function refreshState()
 					end
 				end
 			end
+		elseif entry.action == "Heal" then
+			--[[ Not with an item in the hands, when the big button is that item's, nor in a
+			     friend's revive, when both hands are theirs. One that is running stays. ]]
+			local shown = if healing and not inHand
+				then Enums.Slot.Health
+				elseif
+					inHand
+					or spectating
+					or useless.Heal
+					or (prompt and typeof(prompt.isHolding) == "function" and prompt:isHolding())
+				then nil
+				else offerSlot
+			if shown then
+				local itemId = if healing then Enums.HealthItem.Medkit else offerId
+				dressItem(entry, shown, itemId, if healing then "STOP" else "HEAL", healing)
+			end
+			setShown(entry, shown ~= nil)
+			anyAbility = anyAbility or shown ~= nil
 		else
 			local wanted = not spectating or keptWhileWatching(entry)
 			if entry.contextual and not fallback then
@@ -1255,19 +1413,41 @@ local function refreshState()
 		     camera's next and back (SpectateController), and each shows an
 		     arrow, which the spectate card's hint names. Otherwise FIRE spends
 		     whatever is in your hands (docs/CONTROLS.md), so its picture says
-		     what that will be: shoot, swing, throw, heal or take pills. ]]
+		     what that will be: shoot or swing, and with an item up it is that item's
+		     button and no FIRE at all (dressItem). ]]
+		local idle = false
 		local arrow = if spectating then PadGlyph.forWatching(entry.action) else nil
 		if arrow then
 			showGlyph(entry, arrow)
 		elseif entry.action == "Fire" then
-			showGlyph(entry, PadGlyph.forFireSlot(activeSlot))
+			-- Behind a turret the trigger is the turret's, whatever is in the hands.
+			showGlyph(entry, PadGlyph.forFireSlot(if seated then nil else activeSlot))
+		end
+		if entry.action == "Fire" then
+			--[[ Not for a dead player, whose FIRE is an arrow, nor where a press would be
+			     nobody's (USELESS): there it is the grey picture of what is in the hand. ]]
+			local item = if spectating or useless.Fire or seated then nil else inHand
+			local running = if activeSlot == Enums.Slot.Health then healing else nil
+			dressItem(
+				entry,
+				if item then activeSlot else nil,
+				item,
+				-- What it does: nobody throws Wally.
+				if running
+					then "STOP"
+					elseif item == Enums.Throwable.Wally then "SET DOWN"
+					elseif activeSlot == Enums.Slot.Throwable then "THROW"
+					else "USE",
+				running
+			)
+			idle = item ~= nil and running == nil and uses ~= nil and not uses:would(activeSlot)
 		elseif entry.action == "Aim" then
 			showGlyph(entry, PadGlyph.forAction(entry.action))
 		end
 		if not slot then
 			local inert = if entry.action == "Jump" and seated
 				then false -- pinned in the seat it still lets go of it
-				else useless[entry.action] == true or (entry.action == "Fire" and inertTrigger)
+				else useless[entry.action] == true or (entry.action == "Fire" and (inertTrigger or idle))
 			setQuiet(entry, inert and not spectating)
 		end
 		if entry.action == "Crouch" then
@@ -1309,8 +1489,13 @@ local function refreshState()
 		end
 	end
 
+	if abilityCount ~= state.abilityCount then
+		state.abilityCount = abilityCount
+		layoutPad()
+	end
+
 	--[[ The kill feed runs down to the top of the pad, which is a row higher
-	     while there is an ability on it. Told rather than left to ask, because a
+	     while there is an ability on it, or HEAL. Told rather than left to ask, because a
 	     row already on screen has to go now. ]]
 	if anyAbility ~= state.abilities then
 		state.abilities = anyAbility
