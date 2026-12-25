@@ -7,7 +7,13 @@
 	No lamps, no fog, no shadows and no glow. There is one ambient color, one light from one
 	side, and Neon is only a flat color. So a scene here is lit by those two colors, its fog
 	is a few big see-through sheets standing one behind the other, and what has to glow has a
-	soft patch of light laid over the picture (`glow`).
+	soft patch of light laid over the picture (`glow`). A SurfaceGui inside one is not drawn at
+	all, so whatever is written in a scene lies over it.
+
+	The color of the frame's own back is in the picture even where that back is clear: Roblox
+	mixes it into the edge of everything solid, and into what is see-through. Its own is a light
+	gray, which would be a pale line round a man before a dark wall. So a stage is told what is
+	behind it (`stage`), and one that fills its picture has a back that is not clear.
 
 	── WHERE WORDS MAY STAND ───────────────────────────────────────────────────
 	A TV set hides the edge of the picture, and so do the film's own black bars. On a 4 by 3
@@ -129,8 +135,37 @@ function TelevisionParts.fade(
 	return made
 end
 
---[[ A soft patch of light: circles inside each other, each a little brighter than the one round it. `set(strength)` turns
-     it, 0 to 1, and `move(x, y)` puts its middle somewhere. ]]
+--[[ How a soft light is laid out of sheets of one color, one inside the other, as large as each other's steps allow:
+     nothing here can fade from a middle outward, so it goes up in steps too small to be seen as steps. `peak` is how
+     thick it is in the middle, and no step is thicker than `step`; they lie close where the light falls fast and far
+     apart where it hardly does, so every one of them is as faint as the next.
+     Answers how large each sheet is, 0 to 1 of the whole, the largest first, and a function that says how clear each
+     has to be for a strength from 0 to 1. ]]
+function TelevisionParts.soft(
+	peak: number,
+	step: number,
+	most: number?
+): ({ number }, (number, number) -> number)
+	local count = math.clamp(math.ceil(peak / step), 6, math.max(most or 100, 6))
+	local sizes = table.create(count)
+	for i = 1, count do
+		-- The light at a distance r from the middle (1 at the rim) is (1 - r^2)^2 of the peak, turned round.
+		sizes[i] = math.sqrt(1 - math.sqrt((i - 0.5) / count))
+	end
+	return sizes,
+		function(i: number, strength: number): number
+			-- What is under it covers so much already, and with it there has to be one step more.
+			local under, with = strength * peak * (i - 1) / count, strength * peak * i / count
+			return (1 - with) / (1 - under)
+		end
+end
+
+-- How thick one step of a light may be: finer than the eye finds on a TV that fills the screen.
+TelevisionParts.Step = table.freeze({ screen = 0.016, phone = 0.02 })
+
+--[[ A soft patch of light over a picture. `set(strength)` turns it, 0 to 1, and `move(x, y)` puts its middle somewhere.
+     `peak` is how much of its color covers the middle of it at full strength. A small one needs no more sheets than it
+     has pixels for. ]]
 function TelevisionParts.glow(
 	parent: Instance,
 	name: string,
@@ -138,17 +173,18 @@ function TelevisionParts.glow(
 	y: number,
 	radius: number,
 	color: Color3,
-	rings: number?
+	peak: number,
+	phone: boolean?
 )
-	local count = rings or 7
+	local step = if phone then TelevisionParts.Step.phone else TelevisionParts.Step.screen
+	local sizes, clear = TelevisionParts.soft(peak, step, math.floor(radius / 3))
 	local root = TelevisionParts.box(parent, name, x, y, radius * 2, radius * 2, color, 1)
 	root.AnchorPoint = HALF
-	local circles = table.create(count)
-	for i = 1, count do
+	local circles = table.create(#sizes)
+	for i, size in sizes do
 		local ring = TelevisionParts.box(root, "Ring", 0, 0, 0, 0, color, 1)
 		ring.AnchorPoint = HALF
 		ring.Position = UDim2.fromScale(0.5, 0.5)
-		local size = 1 - ((i - 1) / count) ^ 1.15
 		ring.Size = UDim2.fromScale(size, size)
 		TelevisionParts.round(ring, 0.5)
 		circles[i] = ring
@@ -162,8 +198,10 @@ function TelevisionParts.glow(
 		end
 		shown = rounded
 		root.Visible = rounded > 0
-		for i, ring in circles do
-			ring.BackgroundTransparency = 1 - rounded * (0.05 + 0.13 * i / count)
+		if rounded > 0 then
+			for i, ring in circles do
+				ring.BackgroundTransparency = clear(i, rounded)
+			end
 		end
 	end
 	function glow.move(toX: number, toY: number)
@@ -177,18 +215,22 @@ end
 
 export type Stage = { frame: ViewportFrame, world: Model, camera: Camera }
 
--- A ViewportFrame over the whole canvas. Its back is clear, so that a flat picture can lie behind it.
+--[[ A ViewportFrame over the whole canvas. `behind` is about the color of what is seen past its solid things. With
+     `filled` that is all there is behind them; without, it is clear, and a flat picture can lie under it. ]]
 function TelevisionParts.stage(
 	parent: Instance,
 	name: string,
 	ambient: Color3,
 	light: Color3,
-	from: Vector3
+	from: Vector3,
+	behind: Color3,
+	filled: boolean
 ): Stage
 	local frame = Instance.new("ViewportFrame")
 	frame.Name = name
 	frame.BorderSizePixel = 0
-	frame.BackgroundTransparency = 1
+	frame.BackgroundColor3 = behind
+	frame.BackgroundTransparency = if filled then 0 else 1
 	frame.Size = UDim2.fromScale(1, 1)
 	frame.Ambient = ambient
 	frame.LightColor = light

@@ -35,6 +35,28 @@
 	from there as long as it always did. When there is no film after all they are let go. And a
 	house that cannot be built with them is built again without.
 
+	── AND THEIR PAINT ─────────────────────────────────────────────────────────
+	What a mesh is painted with (SurfaceAppearance) cannot be asked for: PreloadAsync does nothing
+	with it, and Roblox fetches it when the mesh is first drawn, which takes seconds. A house seen
+	for the first time in the film's first picture is a house of plain beige for all of that
+	picture. So everything is drawn before it is seen, twice:
+
+	  the shelf   from the moment a mesh is there, one of each stands before the camera, a dozen at
+	              a time: in the lobby behind the menu, as the workbench's do (UI/Gunsmith/Ahead),
+	              and then behind the film's black, until the house stands.
+	  the views   as soon as the house stands, and while the rest is built and waited for, the
+	              film's own camera looks at the street, the couch, the TV and its pictures, for a
+	              quarter of a second each. The last is the film's first picture, with its lamps
+	              and its people, and it stands for STOOD before the black lifts.
+
+	The black waits for that when nothing else is waited for, and never longer than LATEST.
+	Whether the engine still has something to fetch (RequestQueueSize) is asked too, and it can
+	make this a little longer and never shorter: it counts what has to be downloaded, whoever asked
+	for it, and says nothing of what is there and not unpacked yet.
+	For somebody who comes to the film without a lobby before it, nothing has been on the shelf, and
+	that is too short: in the owner's first pictures the house was beige for more than three seconds.
+	Once, for them, it may last UNPAINTED longer, until the meshes have been drawn for PAINTED in all.
+
 	── AFTER IT ────────────────────────────────────────────────────────────────
 	Whatever opens by itself at the ready gate (the loadout picker, TONIGHT'S JOB,
 	REQUISITIONS) asks `holds` first, and hears `ended` when it is their turn. And what the
@@ -44,6 +66,7 @@
 	The round's own end comes before a film that only the test switch asked for.
 ]]
 
+local ContentProvider = game:GetService("ContentProvider")
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -87,6 +110,25 @@ local BODY_WAIT = 1.6
 -- And the house and the street, where the place has them as meshes: from the first black on, however long ago they
 -- were asked for, and what is not there by then is built out of parts (Intro/RoomImported).
 local MESH_WAIT = 3
+-- What is looked at under the black, by the film's own time (see "And their paint"): the street through the window, the
+-- couch from the TV and the kitchen behind it, the couch and the window, the TV's wall from the couch, and last of all
+-- the first picture there is.
+local AT_TV = 8.1
+local VIEWS = { 39.6, 12.2, 4.2, AT_TV, 0 }
+-- What the TV shows meanwhile, a frame each: one of everything solid that will be on it.
+local PICTURES = { 10.8, 15, 23, 28.8 }
+-- How long each is looked at: while the film is being built, while somebody's voice or body is waited for, and once
+-- nothing but this is.
+local VIEW, SHORT, BRIEF = 0.25, 0.15, 0.05
+-- How long the first picture has to have stood there. As long again and more while there is something to be fetched.
+local STOOD, FETCHING = 0.8, 1.8
+-- What the black may last longer for that than for everything else: for what is to be fetched, and for all of it.
+local LATE, LATEST = 1, 1.1
+-- How long the meshes have to have been drawn since the game began for their paint to be there, and what the black may
+-- last longer than that for somebody who saw no lobby before.
+local PAINTED, UNPAINTED = 4.5, 2.5
+-- Where one looks from on the couch, before anybody sits there.
+local SEAT = IntroConfig.Room.Couch + Vector3.new(0, 3, -0.4)
 -- What the building may take of one frame, in seconds.
 local BUDGET = 0.007
 -- The most one frame can move the film on.
@@ -130,6 +172,9 @@ local PRESSES = {
 	[Enum.UserInputType.Touch] = true,
 }
 
+-- What Intro/Television calls the TV's picture. Said here as well: the way out must not need a part that may be broken.
+local PICTURE = "FL_Television"
+
 local player = Players.LocalPlayer
 
 local IntroController = {}
@@ -148,6 +193,11 @@ local MOST_HEARD = 3
 
 -- The meshes, asked for ahead of a film that is coming (`foresee`). A film takes them, and then they are its own.
 local ahead: any = nil
+-- One of each mesh that is there, being drawn (see "And their paint").
+local shelf: any = nil
+-- How long they have been drawn by now, wherever that was, counted from when the last of them came; and which have been.
+local drawnFor = 0
+local met: { [string]: boolean } = {}
 -- Whether the server has shown this player a round's film: it does that once.
 local had = false
 -- What it said last of the round to come: true while that is a Campaign round.
@@ -205,6 +255,122 @@ local function scheme(): string
 	return callController("InputController", "getScheme") or "Desktop"
 end
 
+-- ── the shelf ───────────────────────────────────────────────────────────────
+
+-- How many of them stand side by side and over each other before the camera, how far apart and how far off, all of one
+-- size. The others are behind it, and a few come for their turn every so many seconds.
+local ACROSS, DOWN = 4, 3
+local APART, BEFORE, SIZE = 1.3, 3.2, 1
+local TURN, QUICK = 0.25, 0.05
+local BEHIND = CFrame.new(0, 0, 60)
+
+local function unshelve()
+	local old = shelf
+	shelf = nil
+	if old then
+		old.turning:Disconnect()
+		old.folder:Destroy()
+	end
+end
+
+-- The menu has the whole picture, and nothing of the world is seen past it. (Not over the results, which let it through.)
+local function covered(): boolean
+	local playerGui = player:FindFirstChildOfClass("PlayerGui")
+	local screen = playerGui and playerGui:FindFirstChild("FL_MainMenu")
+	return screen ~= nil
+		and screen:IsA("ScreenGui")
+		and screen.Enabled
+		and callController("MainMenuController", "page") ~= nil
+end
+
+-- That one is drawn from here on. The first time it is, its paint is still to come, however long the others have been up.
+local function meet(name: string)
+	if not met[name] then
+		met[name] = true
+		drawnFor = 0
+	end
+end
+
+-- One frame of it: puts up a few of those that have come since, and holds the ones whose turn it is before the camera.
+local function turnShelf(own: any, dt: number)
+	local camera = Workspace.CurrentCamera
+	if not camera or not (own.black or covered()) then
+		own.folder.Parent = nil
+		return
+	end
+	local put = 0
+	for name, piece in own.furniture.pieces do
+		if own.has[name] then
+			continue
+		end
+		own.has[name] = true
+		meet(name)
+		for _, each in piece:put(camera.CFrame * BEHIND, own.folder) do
+			local part = each.part
+			local size = part.Size
+			part.Size = size * (SIZE / math.max(size.X, size.Y, size.Z))
+			part.CastShadow = false
+			table.insert(own.parts, part)
+		end
+		put += 1
+		if put >= 3 then
+			break
+		end
+	end
+	if put == 0 and #own.parts > 0 then
+		drawnFor += dt
+	end
+	own.folder.Parent = camera
+	local all = ACROSS * DOWN
+	local first = own.page * all
+	own.since += dt
+	if own.since >= (if own.black then QUICK else TURN) then
+		own.since = 0
+		for i = first + 1, math.min(first + all, #own.parts) do
+			own.parts[i].CFrame = camera.CFrame * BEHIND
+		end
+		own.page = if first + all < #own.parts then own.page + 1 else 0
+		first = own.page * all
+	end
+	for i = first + 1, math.min(first + all, #own.parts) do
+		local place = i - first - 1
+		own.parts[i].CFrame = camera.CFrame
+			* CFrame.new(
+				(place % ACROSS - (ACROSS - 1) / 2) * APART,
+				(place // ACROSS - (DOWN - 1) / 2) * APART,
+				-BEFORE
+			)
+	end
+end
+
+--[[ Starts it for these meshes, if the place has any. It is only before the camera while something is over the picture:
+     the menu, or the film's own black, which `shelf.black` says. ]]
+local function shelve(furniture: any)
+	if shelf or next(furniture.known) == nil then
+		return
+	end
+	local folder = Instance.new("Folder")
+	folder.Name = "FL_IntroAhead"
+	local own = {
+		folder = folder,
+		furniture = furniture,
+		has = {},
+		parts = {},
+		page = 0,
+		since = 0,
+		black = false,
+	}
+	shelf = own
+	-- As late in the frame as can be: the menu can go in this very one.
+	own.turning = RunService.PreRender:Connect(function(dt: number)
+		if shelf == own and not guarded("the shelf", function()
+			turnShelf(own, dt)
+		end) then
+			unshelve()
+		end
+	end)
+end
+
 -- ── giving everything back ──────────────────────────────────────────────────
 
 --[[ What is on the glass lifts off the round, by itself: the film is over by then. ]]
@@ -239,6 +405,7 @@ local function out(run: any, why: string)
 	guarded("render", function()
 		RunService:UnbindFromRenderStep(RENDER_NAME)
 	end)
+	guarded("shelf", unshelve)
 	guarded("glass", function()
 		run.titles:close(why == "over")
 	end)
@@ -263,6 +430,15 @@ local function out(run: any, why: string)
 			end)
 		end
 	end
+	guarded("picture left", function()
+		-- What is on the TV hangs in PlayerGui, and goes with its own part of the film or not at all.
+		local playerGui = player:FindFirstChildOfClass("PlayerGui")
+		for _, screen in if playerGui then playerGui:GetChildren() else {} do
+			if screen.Name == PICTURE then
+				screen:Destroy()
+			end
+		end
+	end)
 	guarded("set", function()
 		if run.set then
 			run.set:Destroy()
@@ -270,7 +446,7 @@ local function out(run: any, why: string)
 	end)
 	guarded("camera", function()
 		local camera = Workspace.CurrentCamera
-		if not run.shooting or not camera then
+		if not run.taken or not camera then
 			return
 		end
 		camera.CFrame = run.cframe
@@ -397,6 +573,14 @@ local function build(run: any)
 			run.furniture = require(PARTS.RoomImported).load()
 		end
 	end)
+	guarded("shelf", function()
+		if run.furniture and not run.done then
+			shelve(run.furniture)
+		end
+		if shelf then
+			shelf.black = true
+		end
+	end)
 	breathe()
 
 	local set = Instance.new("Folder")
@@ -447,6 +631,12 @@ local function build(run: any)
 		run.room = Room.build(options, breathe)
 		breathe()
 	end
+	-- It stands from here on, and is looked at while the rest is built (`look`).
+	run.room.model.Parent = set
+	run.Shots = require(PARTS.Shots)
+	run.night = require(PARTS.Night).new(camera, run.phone)
+	run.viewSince = os.clock()
+	run.stands = true
 	local Cast = require(PARTS.Cast)
 	options.zombie = Cast.zombie
 	run.tv = require(PARTS.Television).build(run.room.glass, options, breathe)
@@ -456,9 +646,6 @@ local function build(run: any)
 	run.cast:fill(breathe)
 	run.cast:street()
 	breathe()
-	run.room.model.Parent = set
-	run.Shots = require(PARTS.Shots)
-	run.night = require(PARTS.Night).new(camera, run.phone)
 	run.built = true
 end
 
@@ -505,6 +692,87 @@ local function speak(run: any, dt: number)
 	end
 end
 
+-- What the camera saw before the film, to be given back.
+local function takeCamera(run: any, camera: Camera)
+	if not run.taken then
+		run.cframe, run.fieldOfView = camera.CFrame, camera.FieldOfView
+		run.taken = true
+	end
+end
+
+local function aim(camera: Camera, world: CFrame, fieldOfView: number)
+	camera.CameraType = Enum.CameraType.Scriptable
+	camera.FieldOfView = fieldOfView
+	camera.CFrame = world
+	-- What the engine draws finely, and lights with care, is what is near this.
+	camera.Focus = CFrame.new(world.Position + world.LookVector * 8)
+end
+
+--[[ One frame of looking at the film's views, under the black. How long each is there goes by the clock and not by
+     frames, but none is gone before it has been drawn. ]]
+local function look(run: any, dt: number)
+	local camera = Workspace.CurrentCamera
+	if not run.stands or not camera then
+		return
+	end
+	takeCamera(run, camera)
+	if shelf then
+		-- What stood on it is drawn where it belongs from here on, and so is what had not come to stand on it.
+		for name in run.options.pieces or {} do
+			meet(name)
+		end
+		unshelve()
+	end
+	drawnFor += dt
+	local now = os.clock()
+	local long = if run.readySince then BRIEF elseif run.built then SHORT else VIEW
+	local seen = run.viewFrames >= 2 and now - run.viewSince >= long
+	if VIEWS[run.view] == AT_TV then
+		-- Two frames for it to be hung up in, and one for each picture and the one before it.
+		seen = seen and run.shown >= #PICTURES + 3
+	end
+	if seen and run.view < #VIEWS then
+		run.view += 1
+		run.viewSince, run.viewFrames = now, 0
+	end
+	run.viewFrames += 1
+
+	local t = VIEWS[run.view]
+	local first = run.view == #VIEWS
+	local view, fieldOfView = run.Shots.at(t, SEAT, if first then run.options.reduced else true, false)
+	aim(camera, run.room.at * view, fieldOfView)
+	run.night:step(0)
+	if not run.tv then
+		return
+	end
+	if t == AT_TV then
+		run.shown += 1
+		run.tv:step(PICTURES[run.shown % #PICTURES + 1], 0, nil)
+	elseif first then
+		if not run.hung then
+			-- Once more, now that the glass has been drawn: some had to before it showed anything.
+			run.hung = true
+			run.tv:hang()
+		end
+		run.tv:step(0, 0, nil)
+		if run.built then
+			-- (It is the first picture from here on: until now there was nobody in it, and no light of its own.)
+			run.stood = run.stood or now
+			run.room:step(0, 0, run.tv)
+			run.cast:step(0, 1, 0, nil)
+			run.posed = true
+		end
+	end
+end
+
+-- Whether nothing is on its way here. (See "And their paint" for what that is worth.)
+local function quiet(): boolean
+	local ok, left = pcall(function()
+		return ContentProvider.RequestQueueSize
+	end)
+	return not ok or typeof(left) ~= "number" or left <= 0
+end
+
 local function openUp(run: any): boolean
 	if not run.built then
 		return false
@@ -525,11 +793,21 @@ local function openUp(run: any): boolean
 	if not ready then
 		return false
 	end
+	-- From here on only the first picture is waited for.
+	run.readySince = run.readySince or now
+	local late = now - run.readySince
+	local stood = if run.stood then now - run.stood else 0
+	-- (A house out of parts has its paint from the start.)
+	local painted = drawnFor >= PAINTED or not run.furniture or next(run.furniture.pieces) == nil
+	local there = painted and stood >= STOOD and (stood >= FETCHING or late >= LATE or quiet())
+	if not there and late < LATEST + (if painted then 0 else UNPAINTED) then
+		return false
+	end
 	local camera = Workspace.CurrentCamera
 	if not camera then
 		return false
 	end
-	run.cframe, run.fieldOfView = camera.CFrame, camera.FieldOfView
+	takeCamera(run, camera)
 	run.shooting = true
 	run.eyes = run.cast:eye()
 	return true
@@ -548,11 +826,17 @@ local function step(run: any, dt: number)
 		out(run, "skipped")
 		return
 	end
-	if not run.shooting and not openUp(run) then
-		if run.titles.built then
-			run.titles:waiting(dt, scheme(), run.held / IntroConfig.SkipHold)
+	if not run.shooting then
+		-- (Whatever is wrong with a view is wrong with the film as well, and that is where it counts.)
+		guarded("the first look", function()
+			look(run, dt)
+		end)
+		if not openUp(run) then
+			if run.titles.built then
+				run.titles:waiting(dt, scheme(), run.held / IntroConfig.SkipHold)
+			end
+			return
 		end
-		return
 	end
 
 	dt = math.min(dt, STEP)
@@ -585,11 +869,7 @@ local function step(run: any, dt: number)
 	local row = IntroConfig.Shots[index]
 	local world = if view then run.room.at * view else run.last or camera.CFrame
 	run.last = world
-	camera.CameraType = Enum.CameraType.Scriptable
-	camera.FieldOfView = fieldOfView
-	camera.CFrame = world
-	-- What the engine draws finely, and lights with care, is what is near this.
-	camera.Focus = CFrame.new(world.Position + world.LookVector * 8)
+	aim(camera, world, fieldOfView)
 
 	if run.voice then
 		speak(run, dt)
@@ -668,6 +948,13 @@ local function begin(why: string)
 		titles = titles,
 		began = os.clock(),
 		done = false,
+		-- Under the black: which view is looked at, since when and for how many frames, and how many the TV has shown.
+		stands = false,
+		view = 1,
+		viewSince = 0,
+		viewFrames = 0,
+		shown = 0,
+		taken = false,
 		shooting = false,
 		built = false,
 		pressed = false,
@@ -684,6 +971,10 @@ local function begin(why: string)
 		trove = Trove.new(),
 	}
 	film = run
+	if shelf then
+		-- The menu is gone, and the black is there in its place.
+		shelf.black = true
+	end
 
 	-- The end is booked before anything is taken.
 	task.delay(LONGEST + 1, function()
@@ -699,9 +990,13 @@ local function begin(why: string)
 		end
 	end)
 	run.trove:connect(RunService.PreSimulation, function()
-		if run.cast and run.shooting and not guarded("bodies", function()
-			run.cast:write()
-		end) then
+		if
+			run.cast
+			and (run.shooting or run.posed)
+			and not guarded("bodies", function()
+				run.cast:write()
+			end)
+		then
 			out(run, "error")
 		end
 	end)
@@ -875,7 +1170,11 @@ function foresee()
 		elseif ahead and not wanted then
 			local gone = ahead
 			ahead = nil
+			unshelve()
 			gone:destroy()
+		end
+		if ahead then
+			shelve(ahead)
 		end
 	end)
 end
@@ -958,6 +1257,7 @@ function IntroController:destroy()
 		ahead:destroy()
 		ahead = nil
 	end
+	unshelve()
 	trove:destroy()
 end
 

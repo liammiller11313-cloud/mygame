@@ -779,7 +779,8 @@ local function newDrip(): Drip
 	emitter.SpreadAngle = Vector2.new(40, 40)
 	emitter.Lifetime = NumberRange.new(0.4, 0.7)
 	emitter.Size = NumberSequence.new(0.2, 0.13)
-	emitter.Squash = NumberSequence.new(0.6, 1.6)
+	-- Longer the longer it falls: this orientation lays the picture's WIDTH along the way.
+	emitter.Squash = NumberSequence.new(-0.6, -1.6)
 	emitter.Color = ColorSequence.new(INK.Fresh, INK.Blood)
 	emitter.Transparency = NumberSequence.new(0, 0.2)
 	emitter.Acceleration = Vector3.new(0, -70, 0)

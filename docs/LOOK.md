@@ -397,6 +397,60 @@ empty-slot signs are those same drawings.
 
 ---
 
+## Light, drops and screens: what Roblox really draws
+
+A lamp in the code is a guess until somebody has seen it in the game. These are measured: from forty pictures of the
+Campaign's first film in a real round, taken on alpha 76, with every lamp's numbers known.
+
+**A lamp on a surface** gives `1.75 × Brightness × (1 − x^1.96)^0.4 × its color × (0.07 + 0.93 × cos)`, where `x` is the
+distance over its `Range` and `cos` how squarely the light falls. A white wall is white at a sum of 1.
+
+| distance, of the Range | 10 % | 25 % | 50 % | 80 % | 95 % |
+|---|---|---|---|---|---|
+| what is left of it | 100 % | 97 % | 89 % | 66 % | 39 % |
+
+So a lamp is nearly as bright halfway out as beside it, and then it stops. **The Range is the shape of a light and the
+Brightness only how much of it there is.** Two lamps of 0.5 in one room are a white room already: what looks like a small
+number is the right one, and a lamp that should stay in its corner needs a short Range, not a low Brightness.
+
+**No lamp throws a shadow** in the owner's place, whatever its `Shadows` says (the sun does). Each one shines through walls,
+through the couch, and through the house from the street. A lamp for the outside is turned down for the shots inside
+(`Intro/Room`, `STREET` and `ROAD`), and what must stay dark behind a wall is out of its Range.
+
+*One place does not fit.* The gunsmith's bench stands 4,000 studs up, and by this its SpotLight (2.4, Range 22) would burn the
+mat out. In a real picture there is nothing of it to be seen: the sun alone lights the bench. Nobody knows why yet. The bench
+looks right as it is, so its lamps are left alone (a phone only got the soft one in front, which the other screens always had), and
+nothing about any other lamp is to be read off it.
+
+**Metal is metal only as far as the sky is mirrored.** `Lighting.EnvironmentSpecularScale` is how much of a metal Roblox makes of
+what is one; at 0 it is lit like wood. And a picture that says how smooth a thing is has to come through the import: gold's was
+eight pixels wide, and the golden gun was flat mustard beside the lid of its own can, which is Roblox's own `Metal` and shone. A
+golden gun is made of that now (`GunPaint`), and while one lies on the gunsmith's bench that number goes from 0.31 to 0.61
+(`UI/Gunsmith/Light`, `GILT`): the bench's own steel looks right with little of it, and the gold needs what a round has in the evening.
+
+**A drop that flies** (`ParticleOrientation.VelocityParallel`) lies with the **width** of its picture along its way. `Squash` over
+0 makes a picture taller, so it pulls such a drop out *across* its flight: the rain of the first film fell as dashes. Under
+0 it is a streak. (A drop that faces the camera is the other way round, and falls as it should: `EventController`'s rain.)
+
+**A Beam is a flat shape with a hard edge.** Over a dark street a cone of light made of one is a sheet of paper.
+`Shared/Util/SoftShaft` lays several inside one another. The street lamp of the first film, the searchlight of the escape and the
+lamps of a light tower are made that way.
+
+**A `ViewportFrame` on a `SurfaceGui` in the Workspace is not drawn at all**: everything flat on that screen is there, and
+nobody solid is. The gui has to lie in the `PlayerGui`, with `Adornee` set to the part (`Intro/Television`).
+
+**A picture that has been asked for is not yet on the wall.** `PreloadAsync` brings the shapes, and does nothing with what a mesh
+is painted with (`SurfaceAppearance`): Roblox fetches that when the mesh is first drawn, and for one to four seconds it is plain
+white or beige. The house was, for all of the film's first picture, and the helicopter as it came over the roofs. So whatever a
+film shows is drawn before it is seen: behind the menu in the lobby and behind the black (`IntroController`), and in the middle of
+a round in a corner of the glass that lets all but a fiftieth through (`PaintAhead`).
+
+**A `ScreenGui` that has never been drawn is 800 by 600**, on every screen, until the end of the first frame it is switched on in. A
+screen that measures itself as it opens is laid out for that. Ask `SafeArea.usable`, which knows, and lay out again on
+`SafeArea.changed`. A test bench that always answers right will never show it.
+
+---
+
 ## Where the guards are
 
 Two `scripts/audit.py` checks exist because of bugs in this area:

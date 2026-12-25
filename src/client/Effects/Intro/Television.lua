@@ -3,6 +3,7 @@
 	Television: the TV in the living room of the intro, and all that is on it.
 
 		local tv = Television.build(glass, options, breathe)
+		tv:hang()                    -- puts the picture on the glass anew, over the next two frames
 		tv:step(t, dt, saying)       -- from the film's one loop; `saying` is Voice:where()
 		tv.brightness, tv.color      -- what it throws on the room, for Intro/Room
 		tv:destroy()
@@ -20,6 +21,18 @@
 	  Glass     the lines, the bright middle and the dark corners of a tube, the channel's
 	            number, and what the room looks like in it when it is off.
 
+	── WHERE IT HANGS ──────────────────────────────────────────────────────────
+	In PlayerGui, with the glass as its Adornee, and not on the glass: Roblox draws nothing of a
+	ViewportFrame whose SurfaceGui is anywhere in the Workspace, and leaves everything flat round
+	it standing. That is a news without a newsreader.
+	The glass has to be in the Workspace when it is named as the Adornee. So `step` names it, and
+	again whenever something above the glass was put somewhere else, with one frame in between in
+	which the picture is off: others found that naming it while it is on did not always draw it.
+	What hangs in PlayerGui could take a finger that is meant for what is under it. This has
+	nothing in it that can be pressed, is not Active, and the glass cannot be asked for (CanQuery).
+	It does not go with the house any more either: `destroy` takes it, and where that fails the
+	film looks for it by its name (Television.Name).
+
 	── WHAT IT COSTS ───────────────────────────────────────────────────────────
 	Everything is built once, under the black before the film. A picture that is not on is not
 	Visible, and a ViewportFrame that is not Visible is not drawn, so there is never more than
@@ -34,7 +47,9 @@
 	it does not flash.
 ]]
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local IntroConfig = require(Shared.Config.IntroConfig)
@@ -73,8 +88,13 @@ for _, gap in IntroConfig.LinkBreaks do
 end
 local LOST = { IntroConfig.Lunge - 0.04, 0.16, 1 }
 
+local FAR = 1000 -- studs from which it can still be seen: the film never goes further off than sixty
+
 local Television = {}
 Television.__index = Television
+
+-- What its picture is called, among the screens of this player.
+Television.Name = "FL_Television"
 
 -- ── snow ────────────────────────────────────────────────────────────────────
 
@@ -309,9 +329,9 @@ local function buildOff(parent: Instance)
 		TelevisionParts.fade(pane, 70, { { 0, 0 }, { 1, 0.6 } })
 	end
 	street.Rotation = -1.5
-	local lamp = TelevisionParts.glow(street, "Lamp", 214, 268, 30, rgb(255, 206, 130), 5)
+	local lamp = TelevisionParts.glow(street, "Lamp", 214, 268, 34, rgb(255, 206, 130), 0.5)
 	lamp.set(0.5)
-	local bulb = TelevisionParts.glow(root, "Bulb", 664, 150, 90, rgb(255, 208, 140), 9)
+	local bulb = TelevisionParts.glow(root, "Bulb", 664, 150, 100, rgb(255, 208, 140), 0.66)
 	local core = box(root, "Core", 664, 150, 15, 21, rgb(255, 236, 200), 0.1)
 	core.AnchorPoint = MIDDLE
 	TelevisionParts.round(core, 0.5)
@@ -338,7 +358,10 @@ end
 
 function Television.build(glass: BasePart, options: any, breathe: () -> ())
 	local gui = Instance.new("SurfaceGui")
-	gui.Name = "FL_Television"
+	gui.Name = Television.Name
+	gui.Active = false
+	gui.AlwaysOnTop = false -- whoever stands in front of the TV hides it
+	gui.MaxDistance = FAR
 	gui.Face = Enum.NormalId.Front
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
 	gui.CanvasSize = Vector2.new(TelevisionParts.Width, TelevisionParts.Height)
@@ -391,7 +414,7 @@ function Television.build(glass: BasePart, options: any, breathe: () -> ())
 	local line = box(tube, "Line", 640, 360, 0, 5, WHITE)
 	line.AnchorPoint = MIDDLE
 	TelevisionParts.round(line, 0.5)
-	local dotGlow = TelevisionParts.glow(tube, "DotGlow", 640, 360, 70, rgb(190, 214, 255), 7)
+	local dotGlow = TelevisionParts.glow(tube, "DotGlow", 640, 360, 78, rgb(190, 214, 255), 0.6)
 
 	local number = words(
 		tube,
@@ -443,11 +466,16 @@ function Television.build(glass: BasePart, options: any, breathe: () -> ())
 		}
 	end
 
-	gui.Parent = glass
-	return setmetatable({
+	local player = Players.LocalPlayer
+	local screens = player and player:FindFirstChildOfClass("PlayerGui")
+	-- (Without one, which is only outside of Roblox, on the glass: there everything on it is drawn.)
+	gui.Parent = screens or glass
+	local self = setmetatable({
 		brightness = 0,
 		color = WHITE,
 		_gui = gui,
+		_glass = glass,
+		_hang = 0,
 		_options = options,
 		_rows = rows,
 		_picture = picture,
@@ -466,6 +494,36 @@ function Television.build(glass: BasePart, options: any, breathe: () -> ())
 		_number = number,
 		_none = none,
 	}, Television)
+	if screens then
+		-- Until the glass is there it hangs nowhere, and nothing of it is drawn.
+		gui.Enabled = false
+		self:hang()
+		self._moved = glass.AncestryChanged:Connect(function()
+			self:hang()
+		end)
+	end
+	return self
+end
+
+--[[ Puts the picture on the glass anew. It is off for the first of the next two steps and there from the second on,
+     or as soon as the glass is in the Workspace. ]]
+function Television:hang()
+	if self._gui.Parent ~= self._glass then
+		self._hang = 2
+	end
+end
+
+local function rehang(self)
+	local gui, glass = self._gui, self._glass
+	if self._hang == 2 then
+		gui.Enabled = false
+		gui.Adornee = nil
+		self._hang = 1
+	elseif glass:IsDescendantOf(Workspace) then
+		gui.Adornee = glass
+		gui.Enabled = true
+		self._hang = 0
+	end
 end
 
 -- Which row of the programme is on.
@@ -481,6 +539,9 @@ end
 
 --[[ The film's time, and nothing else, says what is on. Only a mouth goes by the voice, where there is one. ]]
 function Television:step(t: number, _dt: number, saying: any)
+	if self._hang > 0 then
+		rehang(self)
+	end
 	local rows, options = self._rows, self._options
 	local index = rowAt(rows, t)
 	local row = rows[index]
@@ -611,6 +672,9 @@ function Television:step(t: number, _dt: number, saying: any)
 end
 
 function Television:destroy()
+	if self._moved then
+		self._moved:Disconnect()
+	end
 	self._gui:Destroy()
 end
 

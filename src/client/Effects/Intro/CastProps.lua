@@ -408,7 +408,7 @@ function CastProps:step(t: number, row: any, view: CFrame?)
 	near.Enabled = view ~= nil and row.you == true
 	if near.Enabled then
 		self.nearAt.CFrame = view * C(-1, 1.3, -0.2)
-		near.Brightness = if what == "Torch" then 0.3 else 0.65
+		near.Brightness = if what == "Torch" then 0.1 else 0.24
 		near.Color = if what == "Torch" then rgb(170, 190, 230) else rgb(255, 208, 156)
 	end
 	if what ~= "Remote" then
@@ -436,7 +436,7 @@ function CastProps:step(t: number, row: any, view: CFrame?)
 	end
 	local torch = self.torch
 	torch.beam.Enabled = strength > 0
-	torch.beam.Brightness = 3.4 * strength
+	torch.beam.Brightness = 0.62 * strength
 	torch.lens.Material = if strength > 0 then Enum.Material.Neon else PLASTIC
 	torch.lens.Color = if strength > 0 then rgb(255, 246, 226) else rgb(90, 92, 94)
 	torch.lens.Transparency = if strength > 0 then 0 else torch.unlit or 0
@@ -584,9 +584,10 @@ function CastProps.figure(): Model
 	return model
 end
 
---[[ `model` stood for good as `transforms` have it, every part where it belongs, and nothing
-     left that would move it: for a ViewportFrame, which has no joints to speak of. ]]
-function CastProps.bake(model: Model, rig: any, transforms: any, root: CFrame)
+--[[ Which bone of the rig every part of `model` goes with: a bone with itself, and everything else with the
+     one it is nearest to along the welds and constraints there are, a hat with the head. And those, which
+     whoever has this can do without. ]]
+function CastProps.hangs(model: Model, rig: any): ({ [BasePart]: BasePart }, { Instance })
 	-- What hangs on what: every weld and constraint there is, both ways.
 	local ties: { [Instance]: { Instance } } = {}
 	local function tie(a: Instance?, b: Instance?)
@@ -608,37 +609,45 @@ function CastProps.bake(model: Model, rig: any, transforms: any, root: CFrame)
 			table.insert(joints, each)
 		end
 	end
-	local frames = PoseRig.fk(rig, transforms, root)
 	local bones: { [Instance]: boolean } = { [rig.root] = true }
 	for _, joint in rig.joints do
 		bones[joint.part1] = true
 	end
-	-- Everything else goes with the bone it is nearest to along those ties.
-	local moved: { [Instance]: CFrame } = {}
+	local on: { [BasePart]: BasePart } = {}
 	for bone in bones do
-		local frame = frames[bone.Name]
-		if not frame then
-			continue
-		end
-		local shift = frame * (bone :: BasePart).CFrame:Inverse()
-		moved[bone] = shift
-		local queue = { bone }
+		on[bone :: BasePart] = bone :: BasePart
+		local queue: { Instance } = { bone }
 		while #queue > 0 do
-			local at = table.remove(queue)
+			local at = table.remove(queue) :: Instance
 			for _, other in ties[at] or {} do
-				if not bones[other] and not moved[other] and other:IsA("BasePart") then
-					moved[other] = shift
+				if not bones[other] and other:IsA("BasePart") and not on[other] then
+					on[other] = bone :: BasePart
 					table.insert(queue, other)
 				end
 			end
 		end
 	end
+	return on, joints
+end
+
+--[[ `model` stood for good as `transforms` have it, every part where it belongs, and nothing
+     left that would move it: for a ViewportFrame, which has no joints to speak of. ]]
+function CastProps.bake(model: Model, rig: any, transforms: any, root: CFrame)
+	local on, joints = CastProps.hangs(model, rig)
+	local frames = PoseRig.fk(rig, transforms, root)
+	local moved: { [BasePart]: CFrame } = {}
+	for part, bone in on do
+		local frame = frames[bone.Name]
+		if frame then
+			moved[part] = frame * bone.CFrame:Inverse() * part.CFrame
+		end
+	end
 	for _, joint in joints do
 		joint:Destroy()
 	end
-	for each, shift in moved do
-		(each :: BasePart).Anchored = true;
-		(each :: BasePart).CFrame = shift * (each :: BasePart).CFrame
+	for part, place in moved do
+		part.Anchored = true
+		part.CFrame = place
 	end
 end
 

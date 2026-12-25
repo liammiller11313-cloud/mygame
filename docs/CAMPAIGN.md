@@ -50,6 +50,13 @@ it is in your own street. After it the round's READY gate is up as always.
 - **Off.** CAMPAIGN INTRO in SETTINGS, GAMEPLAY, for one player; `IntroConfig.Enabled = false` for everybody.
 - **The one in the street** is one of your own Common zombies, if `Assets/Infected/Common` has any. Otherwise a
   plain figure in a coat stands there. The people on the couch are the players' avatars, without their guns.
+- **The newsreader** can be somebody of yours. Put the model straight into **ReplicatedStorage → Assets** and call it
+  **News Reporter**. He sits at the desk, reads from his papers, looks over for Dana, listens with a hand at his ear and is
+  afraid. Your model is only copied. R15 and R6 both do, in any size; one that has no joints stands behind the desk. Only he
+  himself comes: a desk, a chair or a camera that stands loose in his model stays away, and so does a Tool in his hand. The
+  Output of a player's own screen (F9) says `[Intro] ReplicatedStorage.Assets.News Reporter reads the news`, or why he cannot.
+  A painted face opens no mouth, so he speaks with his head and one hand, and he keeps the face he has, a smile too. If he
+  is to look afraid the second time he is on, put a second **Decal** into his Head and call it **Scared**.
 - **The room and the street.** Without anything from you the film builds them out of Roblox's own parts. The better ones,
   modeled in Blender, are in two files: the living room in `models/LivingRoom-1.glb`, and the house's front with the street
   in `models/Cutscenes-1.glb`, which brings the helicopter of the escape as well. Import each once, as below, and the films
@@ -99,6 +106,10 @@ it is in your own street. After it the round's READY gate is up as always.
 A screen asks for the house and the street while the lobby counts down to a Campaign round, and for the helicopter
 twenty seconds into the round and again as its last wave ends. The first film waits up to three seconds in the black for
 what is still on its way, the escape for nothing.
+
+What they are painted with comes only when they are drawn, so they are drawn where nobody sees it: the house and the street
+behind the menu and behind the film's black, which lasts about a second longer for that (up to three and a half for somebody
+who saw no lobby before), and the helicopter in a corner of the glass, early in the round and again from the finale on.
 
 They are never seen in a map: when the game starts they are taken out of wherever they lie, and kept ready for the films.
 How big one came in, how it is turned and where it stands do not matter. Do not rename the meshes or join them. When a
@@ -1288,7 +1299,7 @@ ReplicatedStorage
 | `Base` | the invisible plate under the skids, and the model's PrimaryPart; the pivot sits on the ground under the main rotor | the model flies by its own pivot, PrimaryPart or not |
 | `Main Rotor` (a Model), with `Rotor Blur` inside | spins 4 turns a second about its own pivot's up axis; `Rotor Blur` shown at 0.8 see-through, and over it the blades (every part reaching out further than 35% of the rotor's reach, so not the hub, grips or links) go 55% of the way to invisible and cast no shadow, so at a low frame rate they read more as a blur than as a strobing cross | no spin (you still hear it); a rotor without `Rotor Blur` keeps its blades as you built them |
 | `Tail Rotor` (a Model), with `Tail Rotor Blur` inside (optional) | spins 8 turns a second about its own pivot's Y axis, which points across the tail; `Tail Rotor Blur` is its blur disc, built invisible like `Rotor Blur` and shown the same way, its blades going see-through like the main rotor's | no spin; without `Tail Rotor Blur`, its blades as you built them |
-| `Searchlight` | the lens, with a SpotLight on its Right face, built off: on from the first shot; on the way in it sweeps the ground ahead and to either side, turned about the helicopter's own up axis, then turns onto the team for Spotted and Touchdown, and points where you built it (forward and down, a landing light) on the way out. `Searchlight Housing` turns with it | no searchlight |
+| `Searchlight` | the lens, with a SpotLight on its Right face, built off: on from the first shot; on the way in it sweeps the ground ahead and to either side, turned about the helicopter's own up axis, then turns onto the team for Spotted and Touchdown, and points where you built it (forward and down, a landing light) on the way out. `Searchlight Housing` turns with it. The film gives its SpotLight a Brightness of 2 at the most, and by day about a third of that | no searchlight |
 | `Door` | an invisible plate just outside the open door, level with the cabin floor: where the runs end and the climb in starts; with `Seat 1` and `Seat 2` beside it, where the last shot rides | a point 4 studs out on the left, and the last shot stays on the ground |
 | `Cabin` | an invisible box filling the cabin: keeps the sitters' turns off its walls, gives a seventh and eighth person their places in the aisle, and its middle is where the last shot's camera, beside the door, judges which way the helicopter faces on screen | no aisle places; somebody with no seat fades out as they climb in; and the last shot judges by the middle of the whole model, and stays on the ground if that is out of its view |
 | `Seat 1` … `Seat 6` | the top of each plate is a seat, its front the way the sitter faces. 1 and 2 are in the open door, legs over the side; 3 to 6 inside. The inside fills first, the door last. The last shot rides beside 1 and 2 (each within 6 studs of the `Door`), outside the door, aft and a little above, looking forward across them | read in order up to the first gap; with none, two seats are made on the cabin floor by the door; with no `Cabin` either, everyone climbs in and fades. Without 1 and 2, or where that camera would stand inside one of your parts or a rotor's sweep, or over the main rotor, the last shot stays on the ground watching it fly off; and so it does in any escape where the helicopter turns so far round to leave that cutting to the door would flip it from one side of the screen to the other |
@@ -1387,7 +1398,7 @@ All five are in `CampaignConfig.Debug`, in `src/shared/Config/CampaignConfig.lua
 | `DrawSites` | `false` | At prep, a 1-stud cube at every spot the game weighed for a tower, green where it put one and grey where it did not. For each tower's puzzle, glowing cubes named `Puzzle …`: orange where its fuse, note or tag will go, yellow at its spares, grey where a spot was refused (the reason is in the cube's name, such as `Puzzle no way` or `Puzzle near a tower`), and cyan at the junction box. When the last tower lights, a red disc 28 studs across on the landing spot. They are in `Workspace > FL_Campaign > Debug`, and go when the round ends. |
 | `SkipPuzzles` | `false` | No light tower asks for its puzzle: each one unlocks straight to its white ring, as before the puzzles, to test something else quickly. The puzzle spots are still chosen at prep, drawn by `DrawSites` and warned about in the Output. |
 | `PreviewCutscene` | `false` | Set to `true`, plays the escape by itself on your screen 1.5 seconds into a Classic or Versus round when you are alone in the server, holding the round still while it plays. It never starts by itself in a Campaign round, which flies the real one at its end. **Only in Studio:** a published game never plays it. |
-| `PreviewReplayKey` | `F8` | Plays the escape's preview whenever you press it in Studio, in any round, Campaign included (but not during Campaign's own escape), whatever `PreviewCutscene` says. The modeled helicopter gets up to three seconds to come first. Alone, the round holds still while it plays; with others in the server the round carries on around you and you cannot move until it ends. **Only in Studio.** |
+| `PreviewReplayKey` | `F8` | Plays the escape's preview whenever you press it in Studio, in any round, Campaign included (but not during Campaign's own escape), whatever `PreviewCutscene` says. The modeled helicopter gets up to three seconds to come first, and the first time up to four more for its paint. Alone, the round holds still while it plays; with others in the server the round carries on around you and you cannot move until it ends. **Only in Studio.** |
 
 On a map with a Finale Beacon the preview first moves your character to about 10
 studs from the mast's foot (everybody sees you move there). On a map without one

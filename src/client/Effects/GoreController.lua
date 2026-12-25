@@ -394,8 +394,9 @@ local function newEmitter(host: Instance, name: string, texture: string, streak:
 	if streak then
 		emitter.Orientation = Enum.ParticleOrientation.VelocityParallel
 		-- Relaxes back toward round as it slows, so a droplet that has spent its speed
-		-- stops pretending it is still travelling.
-		emitter.Squash = NumberSequence.new(streak, 0)
+		-- stops pretending it is still travelling. Negative, because this orientation lays
+		-- the picture's WIDTH along the flight: pulled taller, a drop lies across its way.
+		emitter.Squash = NumberSequence.new(-streak, 0)
 	else
 		emitter.Rotation = NumberRange.new(0, 360)
 		emitter.RotSpeed = NumberRange.new(-90, 90)

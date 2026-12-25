@@ -67,8 +67,9 @@
 	    goal            the one item being saved for
 	    tourPaid        true once the way round the menu has been paid for
 	    smith           the workbench: { owned = { [id] = true }, guns = { [weaponId] =
-	                    { xp, parts, paint, charm, name } } }; a gun's level is derived
-	                    from its xp, as the player's is
+	                    { xp, parts, paint, charm, name } }, terms }; a gun's level is derived
+	                    from its xp, as the player's is, and `terms` says under which rule
+	                    of what costs something it was written (SMITH_TERMS)
 
 	Nothing else — and half of these were once missing from this list while
 	`serialise` wrote them and `migrate` read them back, which is exactly the
@@ -140,6 +141,15 @@ local PA = Attributes.Player
      about. Renaming a weapon does not need it; moving `owned` from a list to a
      set would. ]]
 local PROFILE_VERSION = 1
+
+-- Written with `smith` since every paint and charm is bought (migrateSmith). What was saved before has none.
+local SMITH_TERMS = 2
+
+--[[ What came with a gun's level for nothing up to alpha 76. A server of that build takes these out of what
+     somebody owns, bought or not. So each is saved a second time under a name such a server does not know,
+     which it carries along unread (`TWICE` before the id), and a load here takes either. ]]
+local ONCE_FREE = table.freeze({ "Bone", "DogTags", "Wally", "Tiger", "GoldWally", "Gold" })
+local TWICE = "Bought"
 
 --[[ The store name carries the version too. If a migration is ever too complex
      to do in `migrate`, a new store is the escape hatch that leaves every old
@@ -237,6 +247,7 @@ export type Gun = {
 export type Smith = {
 	owned: { [string]: boolean },
 	guns: { [string]: Gun },
+	terms: number,
 }
 
 export type Profile = {
@@ -465,7 +476,7 @@ local function blankProfile(): Profile
 		accent = "",
 		goal = "",
 		tourPaid = false,
-		smith = { owned = {}, guns = {} },
+		smith = { owned = {}, guns = {}, terms = SMITH_TERMS },
 		smithLater = {},
 		gunTags = {},
 		degraded = false,
@@ -580,6 +591,12 @@ end
 	breath, and once, because the next time this runs the gun has an xp of its own. Both are in one
 	write (acquire), so there is no saving in between that could have the one and not the other.
 
+	Up to alpha 76 six paints and charms came with a gun's level for nothing, and the owner of the game had
+	every one there is. Now each of them is bought. Whoever had one on a gun when that changed has it, on
+	that gun and on the shelf: a price that is new takes nothing off a gun. `terms` says that this has been
+	asked, so it is asked once. A server of alpha 76 leaves it out when it saves, so after a visit there it is
+	asked again: what was put on a gun there stays on it as well.
+
 	Takes a profile whose `weaponKills` and `scrip` have been read.
 ]]
 local function migrateSmith(stored: any, profile: Profile)
@@ -592,9 +609,17 @@ local function migrateSmith(stored: any, profile: Profile)
 				profile.smith.owned[id] = true
 			end
 		end
+		for _, id in ONCE_FREE do
+			if owned[TWICE .. id] == true then
+				profile.smith.owned[id] = true
+				profile.smith.owned[TWICE .. id] = nil
+			end
+		end
 	end
 
 	local ceiling = GunsmithConfig.xpFor(GunsmithConfig.MaxLevel)
+	local terms = if typeof(stored) == "table" then stored.terms else nil
+	local handedOver = typeof(terms) ~= "number" or terms < SMITH_TERMS
 	local guns = if typeof(stored) == "table" and typeof(stored.guns) == "table" then stored.guns else {}
 	for weaponId, raw in guns do
 		if isId(weaponId) and typeof(raw) == "table" and not GunsmithConfig.takes(weaponId) then
@@ -624,6 +649,14 @@ local function migrateSmith(stored: any, profile: Profile)
 		if raw == nil and not mended then
 			local scrip = GunsmithConfig.scripUpTo((GunsmithConfig.levelFor(xp)))
 			profile.scrip = math.min(profile.scrip + scrip, ProgressionConfig.MaxScrip)
+		end
+		if raw ~= nil and handedOver then
+			if build.paint then
+				profile.smith.owned[build.paint] = true
+			end
+			if build.charm then
+				profile.smith.owned[build.charm] = true
+			end
 		end
 	end
 end
@@ -889,12 +922,15 @@ local function serialise(profile: Profile, lock: any): any
 		return record
 	end
 	local smith = profile.smith
-	if next(profile.smithLater) then
-		local guns: { [string]: any } = table.clone(profile.smithLater)
-		for weaponId, gun in smith.guns do
-			guns[weaponId] = gun
+	local owned = table.clone(smith.owned)
+	for _, id in ONCE_FREE do
+		if owned[id] then
+			owned[TWICE .. id] = true
 		end
-		smith = { owned = smith.owned, guns = guns }
+	end
+	local guns: { [string]: any } = table.clone(profile.smithLater)
+	for weaponId, gun in smith.guns do
+		guns[weaponId] = gun
 	end
 	return {
 		version = PROFILE_VERSION,
@@ -927,7 +963,9 @@ local function serialise(profile: Profile, lock: any): any
 		-- And left out until it is so, for the same reason.
 		tourPaid = if profile.tourPaid then true else nil,
 		-- And the bench until a gun has been used or something bought.
-		smith = if next(smith.owned) or next(smith.guns) then smith else nil,
+		smith = if next(owned) or next(guns)
+			then { owned = owned, guns = guns, terms = smith.terms }
+			else nil,
 		lock = lock,
 	}
 end
@@ -1227,17 +1265,18 @@ local function publishRecord(player: Player, profile: Profile)
 end
 
 --[[ What this player may put on a gun, apart from the gun's level: bought, or without a price. The owner
-     of the game has all of it, as he has every weapon, except while he is trying out what buying is
-     like (`lent`). ]]
+     of the game has every part, as every weapon, except while they are trying out what buying is like
+     (`lent`). Paint and charms they buy like everybody else: they asked for that, and with all of them in
+     the drawer they could not see what a player sees. ]]
 local function hasOnBench(player: Player, profile: Profile, id: string): boolean
 	if profile.smith.owned[id] == true then
 		return true
 	end
-	local definition = GunsmithConfig.item(id)
+	local definition, kind = GunsmithConfig.item(id)
 	if not definition then
 		return false
 	end
-	return definition.price == 0 or (GameConfig.isOwner(player) and not profile.lent)
+	return definition.price == 0 or (kind == "Part" and GameConfig.isOwner(player) and not profile.lent)
 end
 
 --[[ What is on a gun as it may be handed out: a new table each time, and nothing in it that is not
@@ -1259,13 +1298,10 @@ end
 local function smithPayload(player: Player, profile: Profile): any
 	local owned = profile.smith.owned
 	if GameConfig.isOwner(player) and not profile.lent then
-		owned = {}
-		for _, list in { GunsmithConfig.Parts, GunsmithConfig.Paints, GunsmithConfig.Charms } :: { any } do
-			for id, definition in list do
-				if definition.price > 0 then
-					owned[id] = true
-				end
-			end
+		-- Every part (hasOnBench).
+		owned = table.clone(owned)
+		for id in GunsmithConfig.Parts do
+			owned[id] = true
 		end
 	end
 	local guns = {}
@@ -2444,7 +2480,7 @@ function ProfileService:lendBench(player: Player, on: boolean, dollars: number, 
 			copy.xp = GunsmithConfig.xpFor(GunsmithConfig.MaxLevel)
 			guns[weaponId] = copy
 		end
-		profile.smith = { owned = table.clone(profile.smith.owned), guns = guns }
+		profile.smith = { owned = table.clone(profile.smith.owned), guns = guns, terms = SMITH_TERMS }
 		profile.dollars, profile.scrip = dollars, scrip
 	else
 		local lent = profile.lent :: any

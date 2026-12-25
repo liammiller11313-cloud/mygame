@@ -2647,6 +2647,9 @@ UITheme.DisplayOrder = table.freeze({
 	     The dread, the blood on the glass and the whole HUD are as they are without it. Under 0, which
 	     is where Roblox has the stick under a player's thumb. ]]
 	Scope = -1,
+	--[[ What is drawn so that its pictures are here in time (Effects/PaintAhead): a corner of the glass that
+	     nobody can see, under everything that is there to be seen. ]]
+	PaintAhead = 1,
 	--[[ The dread EDGES, under everything including the health vignette. They are
 	     the world closing in rather than part of the interface, so they darken the
 	     3D view and nothing the player has to read. The main menu does not need

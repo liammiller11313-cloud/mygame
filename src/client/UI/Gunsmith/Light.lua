@@ -27,6 +27,11 @@ Light.__index = Light
 local OVER = Vector3.new(-0.42, 1, -0.2).Unit
 local FRONT = Vector3.new(-0.42, 0.72, 0.62).Unit
 
+--[[ How much of the sky is mirrored while a gun in gold lies there, for WORLD's share of it otherwise. Roblox makes
+     a metal of what is metal only as far as this goes, and lights the rest of it like wood: the bench's steel is
+     dark and worn and looks right with little of it. This is what a round has in the evening. ]]
+local GILT = 0.6137
+
 -- What the world is lit with while the lamp is fully on, and what is left of it with the lamp out.
 local BRIGHT = 2.1137
 local WARM = Color3.fromRGB(63, 37, 13)
@@ -171,7 +176,7 @@ end
 
 --[[ `set` is where the bench stands, `at` its frame, `lamp` where the lamp's mouth is in it. The effect it
      brings hangs on the camera. Nothing of the world is written yet: `step` does that. ]]
-function Light.new(set: Instance, camera: Instance, at: CFrame, lamp: Vector3, phone: boolean): Light
+function Light.new(set: Instance, camera: Instance, at: CFrame, lamp: Vector3): Light
 	local grade = Instance.new("ColorCorrectionEffect")
 	grade.Name = "FL_BenchGrade"
 	grade.Contrast = 0.08
@@ -210,17 +215,16 @@ function Light.new(set: Instance, camera: Instance, at: CFrame, lamp: Vector3, p
 		front = 0,
 		done = false,
 	}, Light) :: any
-	if not phone then
-		-- What comes back from the wood: without it the near side of everything is a hole.
-		local fill = carrier(set, "FillLight", at * CFrame.new(-0.4, 3.2, 7))
-		local warm = Instance.new("PointLight")
-		warm.Range = 14
-		warm.Brightness = 0.35
-		warm.Color = Color3.fromRGB(255, 196, 140)
-		warm.Shadows = false
-		warm.Parent = fill
-		table.insert(self.glow, { light = warm, full = warm.Brightness })
-	end
+	--[[ What comes back from the wood: without it the near side of everything is a hole. (A phone went without it until
+	     a real picture showed the wall behind the bench black and the cans on the shelf too dark to choose from.) ]]
+	local fill = carrier(set, "FillLight", at * CFrame.new(-0.4, 3.2, 7))
+	local warm = Instance.new("PointLight")
+	warm.Range = 14
+	warm.Brightness = 0.35
+	warm.Color = Color3.fromRGB(255, 196, 140)
+	warm.Shadows = false
+	warm.Parent = fill
+	table.insert(self.glow, { light = warm, full = warm.Brightness })
 	table.insert(self.glow, { light = pool, full = pool.Brightness })
 
 	self.lighting = hold(self, Lighting, table.clone(WORLD))
@@ -240,9 +244,9 @@ function Light.shine(self: Light, parts: { BasePart })
 	self.bulb = parts
 end
 
---[[ One frame of it. `level` is how bright the lamp burns, 0 to 1, and `front` how far round the light has
-     come to the front, 0 over the bench to 1. ]]
-function Light.step(self: Light, level: number, front: number)
+--[[ One frame of it. `level` is how bright the lamp burns, 0 to 1, `front` how far round the light has come to
+     the front, 0 over the bench to 1, and `gilt` how much of a golden gun lies there. ]]
+function Light.step(self: Light, level: number, front: number, gilt: number)
 	if self.done then
 		return
 	end
@@ -253,6 +257,8 @@ function Light.step(self: Light, level: number, front: number)
 	wants.GeographicLatitude = math.clamp(self.rule.base + self.rule.sign * tiltOf(toward), -90, 90)
 	wants.Brightness = 0.0337 + BRIGHT * level
 	wants.ColorShift_Top = Color3.new():Lerp(WARM, level)
+	wants.EnvironmentSpecularScale = WORLD.EnvironmentSpecularScale
+		+ (GILT - WORLD.EnvironmentSpecularScale) * gilt
 	for index = #self.held, 1, -1 do
 		local held = self.held[index]
 		if held.instance ~= Lighting and held.instance.Parent ~= Lighting then

@@ -87,6 +87,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CampaignConfig = require(Shared.Config.CampaignConfig)
+local HelicopterModel = require(Shared.Models.HelicopterModel)
 
 local CUT = CampaignConfig.Cutscene
 
@@ -146,15 +147,18 @@ local RIM_UP = 0.28
 --[[ A camera nearer the airframe's middle than NEAR_FROM studs takes the
      lights at NEAR_SCALE, rising to full by NEAR_TO: the ride out sits beside
      the open door, where full moonlight from just past the lens would
-     floodlight the people sat in it. ]]
+     floodlight the people sat in it. (With this much, somebody dressed in
+     white is about as bright there as a real picture of the Boarding shows
+     them, where nothing of them burns out: docs/LOOK.md has how strong a
+     lamp in Roblox is.) ]]
 local NEAR_FROM = 15
 local NEAR_TO = 45
-local NEAR_SCALE = 0.6
+local NEAR_SCALE = 0.3
 --[[ Those two brightnesses are fitted to the helicopter out of parts. The one
      out of meshes (CutsceneHelicopter) is painted with rivets, soot and dents,
-     and comes out about a tenth darker by them from the same places: it has
-     this many times as much. ]]
-local PAINTED = 1.2
+     and comes out a little darker by them from the same places: with this
+     many times as much, both are as bright as each other over the film. ]]
+local PAINTED = 1.1
 
 --[[ The sheen far out (a Highlight): its fill FILL_MAX opaque and its
      outline EDGE_MAX at the most, there from SHEEN_NEAR studs between the
@@ -233,6 +237,12 @@ local MOON_TINT = Color3.fromRGB(212, 224, 255)
      The light it throws on them stays. ]]
 local SHAFT_ALL = 0.5
 local SHAFT_NONE = 0.2
+
+--[[ And what there is of the searchlight by day, by what it is at full night: of the light it throws, and of
+     its Beam. In the sun a lamp is a bright lens and little more; at full strength its shaft was a white wedge
+     across the sky in a real picture of a flight by day. ]]
+local SEARCH_BY_DAY = 0.3
+local SHAFT_BY_DAY = 0.25
 
 -- Writes smaller than this are skipped: nothing on screen changes for them.
 local EPSILON = 0.002
@@ -357,6 +367,19 @@ function CutsceneNight.shaft(eye: Vector3, look: Vector3, lamp: Vector3): number
 	return if to.Magnitude > 1e-3
 		then smooth((to.Unit:Dot(look) - SHAFT_NONE) / (SHAFT_ALL - SHAFT_NONE))
 		else 1
+end
+
+--[[ Sets the searchlight to the hour, once, before anything else goes by what its Beam has (`build` does). A
+     copy of the helicopter that is older than HelicopterModel's own number is brought down to that. ]]
+function CutsceneNight.search(spot: SpotLight?, beam: Beam?)
+	local night = CutsceneNight.nightOf(Lighting.ClockTime)
+	if spot then
+		spot.Brightness = math.min(spot.Brightness, HelicopterModel.SearchBrightness)
+			* (SEARCH_BY_DAY + (1 - SEARCH_BY_DAY) * night)
+	end
+	if beam then
+		beam.Brightness *= SHAFT_BY_DAY + (1 - SHAFT_BY_DAY) * night
+	end
 end
 
 --[[ The film's grade with `amount` (night times weight, 0 to 1) of the

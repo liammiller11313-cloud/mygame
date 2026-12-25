@@ -614,8 +614,9 @@ for p, text in sources.items():
         # optional trailing comma, `[Kind.Wire] = buildWireMatch,` — a dispatch
         # table. A function put into a table IS passed somewhere, and requiring
         # the line to end at the name flagged every such table as dead code.
+        # `{ first, second }`, a list of them to be tried in turn, is one as well.
         passed = re.search(
-            r"[(,]\s*" + re.escape(name) + r"\s*[,)]|=\s*" + re.escape(name) + r"\s*,?\s*$",
+            r"[(,{]\s*" + re.escape(name) + r"\s*[,)}]|=\s*" + re.escape(name) + r"\s*,?\s*$",
             rest,
             re.M,
         )

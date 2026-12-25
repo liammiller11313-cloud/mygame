@@ -33,6 +33,10 @@
 	window (Shot "Window"): between the street lamp and the plant on the sill.
 ]]
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local SoftShaft = require(ReplicatedStorage:WaitForChild("Shared").Util.SoftShaft)
+
 local C, A, V = CFrame.new, CFrame.Angles, Vector3.new
 local M = Enum.Material
 local rgb = Color3.fromRGB
@@ -58,6 +62,19 @@ local WOOD = rgb(98, 72, 50)
 local INK = rgb(26, 26, 30)
 local GLASS = rgb(40, 50, 62)
 local SMALL = { shadow = false }
+-- The trees that stand black behind the yards: where along the house, how high, how wide.
+local LEAVES = rgb(14, 18, 16)
+local CROWNS = {
+	{ -50, 17, 22 },
+	{ -36, 12, 15 },
+	{ -24, 20, 19 },
+	{ -8, 14, 20 },
+	{ 34, 19, 24 },
+	{ 50, 13, 18 },
+	{ 64, 21, 22 },
+	{ 80, 15, 22 },
+	{ 95, 18, 18 },
+}
 
 local Street = {}
 
@@ -66,6 +83,7 @@ local Street = {}
 local function ground(kit, phone: boolean)
 	kit:box("Lawn", V(17, 1, 130), C(-22, GROUND - 0.5, 0), rgb(58, 74, 48), M.Grass)
 	kit:box("Yard", V(60, 1, 40), C(16, GROUND - 0.52, -31.8), rgb(50, 64, 42), M.Grass)
+	kit:box("Yard", V(60, 1, 90), C(16, GROUND - 0.52, 56.8), rgb(50, 64, 42), M.Grass)
 	kit:box("Sidewalk", V(4.6, 1.06, 190), C(-32.3, GROUND - 0.5, 0), rgb(118, 118, 116), M.Concrete)
 	kit:box("Curb", V(0.5, 1.1, 190), C(-34.8, GROUND - 0.5, 0), rgb(138, 136, 130), M.Concrete)
 	kit:box("Road", V(14, 1, 260), C(ROAD, GROUND - 0.62, 0), rgb(44, 46, 50), M.Asphalt, { shine = 0.05 })
@@ -93,6 +111,15 @@ local function ground(kit, phone: boolean)
 			M.Asphalt,
 			SMALL
 		)
+	end
+	-- What ends the yards behind the house: past it one would see where the sky stops.
+	kit:box("Hedge", V(3, 10, 170), C(45, GROUND + 4.6, 17), LEAVES, M.Grass, SMALL)
+	kit:box("Hedge", V(60, 10, 3), C(16, GROUND + 4.6, -53), LEAVES, M.Grass, SMALL)
+	for index, row in CROWNS do
+		if not phone or index % 2 == 1 then
+			local z, high, wide = row[1], row[2], row[3]
+			kit:egg("Crown", V(12, high, wide), C(51, GROUND + 5 + high * 0.3, z), LEAVES, M.Grass, SMALL)
+		end
 	end
 	-- Water that has not run off: dark, flat and shining.
 	for _, row in
@@ -555,14 +582,15 @@ local function lamp(kit, spot: Vector3, out)
 	cone.Segments = 1
 	cone.Color = ColorSequence.new(rgb(255, 206, 140))
 	cone.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.6),
-		NumberSequenceKeypoint.new(0.5, 0.8),
-		NumberSequenceKeypoint.new(1, 0.93),
+		NumberSequenceKeypoint.new(0, 0.55),
+		NumberSequenceKeypoint.new(0.4, 0.76),
+		NumberSequenceKeypoint.new(1, 0.94),
 	})
 	cone.LightEmission = 1
 	cone.LightInfluence = 0
 	cone.Parent = out.lampGlass
-	out.cone = cone
+	out.cones = SoftShaft.fill(cone, 10)
+	table.insert(out.cones, cone)
 	-- Its light on the wet road: a long pale smear toward whoever looks.
 	out.smear = kit:egg(
 		"Lamp On The Road",
@@ -877,22 +905,24 @@ local function patrol(kit, phone: boolean, out)
 	local fire = Instance.new("ParticleEmitter")
 	fire.Name = "Flames"
 	fire.Texture = "rbxasset://textures/particles/fire_main.dds"
-	fire.Rate = if phone then 16 else 34
-	fire.Lifetime = NumberRange.new(0.7, 1.2)
-	fire.Speed = NumberRange.new(4, 7)
-	fire.SpreadAngle = Vector2.new(14, 14)
+	-- (That picture is a thin, torn flame: it takes many of them, one over the other, to be a fire from across the road.)
+	fire.Rate = if phone then 24 else 56
+	fire.Lifetime = NumberRange.new(0.7, 1.3)
+	fire.Speed = NumberRange.new(4, 7.5)
+	fire.SpreadAngle = Vector2.new(12, 12)
 	fire.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 2.2),
-		NumberSequenceKeypoint.new(0.4, 3),
-		NumberSequenceKeypoint.new(1, 0.4),
+		NumberSequenceKeypoint.new(0, 2.8),
+		NumberSequenceKeypoint.new(0.4, 4),
+		NumberSequenceKeypoint.new(1, 0.6),
 	})
 	fire.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.5),
-		NumberSequenceKeypoint.new(0.3, 0.25),
+		NumberSequenceKeypoint.new(0, 0.3),
+		NumberSequenceKeypoint.new(0.3, 0.05),
 		NumberSequenceKeypoint.new(1, 1),
 	})
 	fire.Color = ColorSequence.new(rgb(255, 196, 96), rgb(226, 70, 20))
-	fire.LightEmission = 0.9
+	fire.Brightness = 2.5
+	fire.LightEmission = 1
 	fire.LightInfluence = 0
 	fire.Enabled = false
 	fire.Parent = plate
@@ -915,6 +945,15 @@ local function patrol(kit, phone: boolean, out)
 	smoke.Enabled = false
 	smoke.Parent = plate
 	out.fire = { fire, smoke }
+	-- And what the flames come out of. It is there whatever a small screen leaves out of the rest.
+	out.embers = own:egg(
+		"Embers",
+		V(2.6, 1.7, 2.2),
+		C(0, 2.5, -4.6),
+		rgb(255, 122, 34),
+		M.Neon,
+		{ clear = 1, shadow = false }
+	)
 end
 
 -- ── the rain ────────────────────────────────────────────────────────────────
@@ -931,9 +970,10 @@ local function rain(kit, phone: boolean)
 	fall.EmissionDirection = Enum.NormalId.Bottom
 	fall.SpreadAngle = Vector2.new(2, 2)
 	fall.Acceleration = V(5, 0, 2)
+	-- (Negative: this orientation lays the picture's WIDTH along the fall. Pulled the other way, it rains dashes.)
 	fall.Orientation = Enum.ParticleOrientation.VelocityParallel
 	fall.Size = NumberSequence.new(0.34)
-	fall.Squash = NumberSequence.new(3)
+	fall.Squash = NumberSequence.new(-3)
 	fall.Transparency = NumberSequence.new(0.62)
 	fall.Color = ColorSequence.new(rgb(170, 190, 214))
 	fall.LightEmission = 0.25
@@ -964,8 +1004,8 @@ end
 
 -- ── all of it ───────────────────────────────────────────────────────────────
 
---[[ `out` is given what moves or lights: porch, houseFront, house, porchLight, lampGlass, cone, smear, houses, patrol,
-     wreck, patrolLights, bar, beams, fire. ]]
+--[[ `out` is given what moves or lights: porch, houseFront, house, porchLight, lampGlass, cones, smear, houses, patrol,
+     wreck, patrolLights, bar, beams, fire, embers. ]]
 function Street.build(kit, options, where, out)
 	local phone = options.phone
 	ground(kit, phone)

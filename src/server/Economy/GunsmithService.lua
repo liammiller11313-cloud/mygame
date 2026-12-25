@@ -301,8 +301,7 @@ local function buy(player: Player, id: string): string?
 	if not definition then
 		return REASON.Unknown
 	end
-	--[[ What has no price is not to be had for it. It would be a thing bought for nothing, and the gold
-	     says that somebody did something. ]]
+	-- (Nothing on the bench is without a price. What would be is not to be bought: the level has it.)
 	if definition.price <= 0 then
 		return string.format("EVERY GUN HAS THIS FROM LEVEL %d", definition.level)
 	end

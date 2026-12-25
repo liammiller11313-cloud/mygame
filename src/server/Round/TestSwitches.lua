@@ -102,8 +102,9 @@
 	                and 5,000 Scrip to buy it empty with (Smith:on, Smith:off).
 	                Nothing of it is saved, nor anything else that is earned while
 	                it is on: Smith:off puts back what they had. The owner, who has
-	                everything there without buying it, has to buy it then as well,
-	                so that buying can be looked at
+	                every part there without buying it, has to buy those then as
+	                well, so that buying can be looked at. Paint and charms the
+	                owner always buys
 
 	God and Calm are the two that stay set, and Smith until it is switched off or
 	the session ends (Economy/GunsmithService, which gives it to whoever joins as

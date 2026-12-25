@@ -66,6 +66,29 @@ local SIREN_BLUE = rgb(40, 84, 255)
 local FIRE = rgb(255, 126, 44)
 local PALLOR = rgb(206, 220, 232)
 
+--[[ How strong each lamp is and how far it reaches. Measured where this is played, out of real pictures of the film: a
+     lamp of 1 makes what is white 1.75 times as bright as white can be, and keeps nearly all of that until four
+     fifths of its Range, from where it falls to nothing. None throws a shadow there, whatever its Shadows say, so each
+     shines through walls and through people. So what is white stays under 1 where several of them meet, and what hangs
+     outside does not reach the house while one is in it. Where lamps do throw shadows it is the same film with
+     more dark in it. ]]
+local BULB, BULB_FAR = 0.52, 22
+local LAMP, LAMP_FAR = 0.34, 9
+local KITCHEN, KITCHEN_FAR = 0.36, 13
+local PORCH, PORCH_FAR = 0.5, 9
+local WALLY, WALLY_FAR = 0.2, 6
+local ALONE, ALONE_FAR = 0.2, 5 -- as much more, once he is the only light there is
+local TV, TV_FAR = 0.36, 26
+local TV_ONLY = 0.42 -- as much more, once it is what everybody is seen by
+local STREET, STREET_FAR = 0.33, 46 -- on the front of the house, for the first shot
+local ROAD, ROAD_FAR = 0.5, 21 -- and on the road, from then on: it is 23 from the window
+local SIREN, SIREN_WASH = 0.62, 0.16
+local FLASH, BURNS = 1.5, 0.34 -- the crash, and the fire after it, in the room
+local THERE = 0.5 -- the fire where it burns
+local FACE = 0.6
+local BEHIND = 0.5 -- the fire behind whoever is in the door
+local HALL, HALL_FALLS = 0.34, 0.5 -- the hallway's lamps, and what falls out of it
+
 -- After this the camera is in the house, and never sees the front of it again.
 local INSIDE = IntroConfig.Shots[1].to
 -- From here to the slam one looks at the street, and not at what comes in from it.
@@ -152,8 +175,6 @@ function Room.build(options, breathe: () -> ())
 	self.out = out
 	self.reduced = options.reduced == true
 	self.wayOut = options.wayOut == true
-	-- Where lights throw no shadows no wall stops what comes from the street either, and there is all the more of it.
-	self.outside = if options.phone then 0.4 else 1
 	self.things = kit.count.things -- the household by name, each a Model
 	self.furnished = next(kit.count.pieces) ~= nil
 
@@ -183,17 +204,20 @@ function Room.build(options, breathe: () -> ())
 
 	local phone = options.phone
 	local lights: any = {}
-	lights.bulb = light("PointLight", "Bulb Light", out.globe, BULB_FULL, 1.5, 30, true)
-	lights.tv = light("SurfaceLight", "TV Light", out.glass, Color3.new(1, 1, 1), 0, 26)
+	lights.bulb = light("PointLight", "Bulb Light", out.globe, BULB_FULL, BULB, BULB_FAR, true)
+	lights.tv = light("SurfaceLight", "TV Light", out.glass, Color3.new(1, 1, 1), 0, TV_FAR)
 	lights.tv.Face = Enum.NormalId.Front
 	lights.tv.Angle = 118
 	if not phone then
-		lights.lamp = light("PointLight", "Lamp Light", out.lampAt, rgb(255, 176, 98), 0.9, 13)
-		lights.porch = light("PointLight", "Porch Light", out.porchLight, rgb(255, 190, 110), 1.6, 22)
+		lights.lamp = light("PointLight", "Lamp Light", out.lampAt, rgb(255, 176, 98), LAMP, LAMP_FAR)
+		lights.porch =
+			light("PointLight", "Porch Light", out.porchLight, rgb(255, 190, 110), PORCH, PORCH_FAR)
 	end
-	lights.kitchen = light("PointLight", "Kitchen Light", out.kitchen, rgb(255, 196, 120), 1.3, 20)
-	lights.wally = light("PointLight", "Wally's Light", out.wallyAt, rgb(255, 196, 120), 0.7, 8)
-	lights.street = light("SpotLight", "Street Light", out.lampGlass, rgb(255, 204, 138), 3.6, 46, true)
+	lights.kitchen =
+		light("PointLight", "Kitchen Light", out.kitchen, rgb(255, 196, 120), KITCHEN, KITCHEN_FAR)
+	lights.wally = light("PointLight", "Wally's Light", out.wallyAt, rgb(255, 196, 120), WALLY, WALLY_FAR)
+	lights.street =
+		light("SpotLight", "Street Light", out.lampGlass, rgb(255, 204, 138), STREET, STREET_FAR, true)
 	lights.street.Face = Enum.NormalId.Bottom
 	lights.street.Angle = 146
 	-- The road's light hangs on a part of its own, which goes where the light has to come from.
@@ -303,7 +327,7 @@ local function stepBulb(self, t: number)
 		then BULB_FULL:Lerp(BULB_LOW, math.max(gone / 0.45, 0.8 * (1 - given)))
 		else BULB_LOW:Lerp(BULB_LAST, (gone - 0.45) / 0.55)
 	local level = live * left * given
-	shine(self.lights.bulb, 1.5 * level)
+	shine(self.lights.bulb, BULB * level)
 	self.lights.bulb.Color = color
 	put(out.globe, "Color", DARK:Lerp(color, 0.25 + 0.75 * level))
 	put(out.globe, "Transparency", 0.5 + 0.32 * (1 - level))
@@ -328,18 +352,19 @@ local function stepLamps(self, t: number, tv)
 	)
 	local given = power(t, reduced)
 	lamp *= given
-	shine(lights.lamp, 0.9 * lamp)
+	shine(lights.lamp, LAMP * lamp)
 	for _, ring in out.shade do
 		put(ring, "Color", rgb(58, 46, 34):Lerp(rgb(255, 196, 118), lamp))
 	end
 	local kitchen = until_(t, EVENTS.Pounds[2], reduced) * given
 	-- (It does not reach the window. While one looks out of that, the fire has its place among the lights.)
 	local unseen = t >= LOOKING and t < EVENTS.Slam
-	shine(lights.kitchen, if unseen then 0 else 1.3 * kitchen)
+	shine(lights.kitchen, if unseen then 0 else KITCHEN * kitchen)
 	put(out.kitchen, "Color", rgb(60, 54, 44):Lerp(rgb(255, 206, 134), kitchen))
-	-- The lantern over the door is the one that does not come back with the rest.
+	-- The lantern over the door is the one that does not come back with the rest. It hangs on the other side of the TV's
+	-- wall, which would not stop it.
 	local porch = until_(t, EVENTS.Brownout.from, reduced)
-	shine(lights.porch, 1.6 * porch)
+	shine(lights.porch, if t < INSIDE then PORCH * porch else 0)
 	put(out.porchLight, "Color", rgb(40, 38, 36):Lerp(rgb(255, 206, 130), porch))
 	local fed = until_(t, EVENTS.BulbDies[2], reduced)
 	put(
@@ -355,8 +380,8 @@ local function stepLamps(self, t: number, tv)
 	)
 	-- Wally, who stays on: a night-light looks brighter the darker it is round him.
 	local alone = math.max(0.5 * (1 - given), smooth((t - EVENTS.BulbDies[1]) / 2))
-	shine(lights.wally, (0.7 + 0.75 * alone) * (1 + 0.05 * math.sin(t * 1.7)))
-	lights.wally.Range = 8 + 6 * alone
+	shine(lights.wally, (WALLY + ALONE * alone) * (1 + 0.05 * math.sin(t * 1.7)))
+	lights.wally.Range = WALLY_FAR + ALONE_FAR * alone
 
 	local shown = if tv then math.clamp(tv.brightness, 0, 1) else 0
 	if shown > 0 then
@@ -365,7 +390,7 @@ local function stepLamps(self, t: number, tv)
 	-- A picture is never quite still.
 	local restless = if reduced then 1 else 1 + 0.12 * math.noise(t * 6, 3.3) + 0.08 * math.noise(t * 17, 8.1)
 	-- With the lamps down it is what everybody is seen by.
-	shine(lights.tv, (3.4 + 7 * (1 - given)) * shown * restless)
+	shine(lights.tv, (TV + TV_ONLY * (1 - given)) * shown * restless)
 end
 
 local function stepRoad(self, t: number)
@@ -400,6 +425,9 @@ local function stepRoad(self, t: number)
 	for _, emitter in out.fire do
 		put(emitter, "Enabled", burning)
 	end
+	-- The heart of it, which is never as large twice.
+	local lick = if reduced then 0.75 else 0.75 + 0.4 * math.noise(t * 7, 9.1) + 0.2 * math.noise(t * 19, 2.6)
+	put(out.embers, "Transparency", if burning then math.clamp(0.72 - 0.5 * lick, 0.15, 0.7) else 1)
 	local road = lights.road
 	local source: Vector3
 	local hung = WASH_AT
@@ -408,8 +436,10 @@ local function stepRoad(self, t: number)
 		source = where * Street.HOOD
 		road.Color = FIRE
 		local flame = 1 + 0.2 * math.noise(t * 5, 1.7) + 0.12 * math.noise(t * 13, 5.2)
-		local flash = if reduced then 3 * math.exp(-(t - crash) * 1.4) else 10 * math.exp(-(t - crash) * 3.2)
-		shine(road, (3.4 * (1 - 0.76 * dark)) * (if reduced then 1 else flame) + flash * self.outside)
+		local flash = if reduced
+			then 0.3 * FLASH * math.exp(-(t - crash) * 1.4)
+			else FLASH * math.exp(-(t - crash) * 3.2)
+		shine(road, BURNS * (1 - 0.76 * dark) * (if reduced then 1 else flame) + flash)
 		-- And at the slam it is what the room has left to show of whoever is at the glass.
 		local face = smooth((t - EVENTS.Slam + 0.02) / 0.06) * (1 - smooth((t - EVENTS.Slam - 1.4) / 0.5))
 		lights.wash.Color = if face > 0 then PALLOR else FIRE
@@ -418,16 +448,19 @@ local function stepRoad(self, t: number)
 		hung = if there then where * Street.BESIDE else WASH_AT
 		shine(
 			lights.wash,
-			if face > 0 then 1.1 * face elseif there then 2 * (if reduced then 1 else flame) else 0.16 * flash
+			if face > 0
+				then FACE * face
+				elseif there then THERE * (if reduced then 1 else flame)
+				else 0.2 * flash
 		)
 	else
 		source = where.Position + V(0, 5.4, 0)
 		road.Color = if beat >= 0 then SIREN_RED else SIREN_BLUE
 		local far = (V(source.X, 0, source.Z) - WHERE.Window).Magnitude
 		local close = math.clamp(1.2 - far / 150, 0, 1)
-		shine(road, going * self.outside * (red + blue) * 22 * close)
+		shine(road, going * (red + blue) * SIREN * close)
 		lights.wash.Color = road.Color
-		shine(lights.wash, going * (red + blue) * 1.5 * close)
+		shine(lights.wash, going * (red + blue) * SIREN_WASH * close)
 	end
 	put(self.washAt, "CFrame", self.at * C(hung))
 	-- No light reaches over 60 studs, so it is brought along its own line to just outside the window. There it stands
@@ -440,7 +473,7 @@ local function stepRoad(self, t: number)
 		-- The door is down: now it stands behind whoever is in it.
 		at, toward = WHERE.Door + V(-2.4, 7.4, -6), WHERE.Door + V(0.4, 0, 5)
 		road.Color = FIRE
-		road.Brightness = 2.6
+		road.Brightness = BEHIND
 	end
 	put(self.roadLamp, "CFrame", self.at * CFrame.lookAt(at, toward))
 	-- Two throw shadows at once and no more.
@@ -451,11 +484,14 @@ local function stepRoad(self, t: number)
 	for _, row in EVENTS.LampOut do
 		lamp = math.min(lamp, gapped(t, row[1], row[2], reduced))
 	end
-	shine(lights.street, 3.6 * lamp)
+	shine(lights.street, (if t < INSIDE then STREET else ROAD) * lamp)
+	put(lights.street, "Range", if t < INSIDE then STREET_FAR else ROAD_FAR)
 	put(lights.street, "Shadows", not taken)
 	put(out.lampGlass, "Color", rgb(44, 40, 34):Lerp(rgb(255, 214, 150), lamp))
-	put(out.cone, "Enabled", lamp > 0.05)
-	put(out.smear, "Transparency", 1 - 0.26 * lamp)
+	for _, cone in out.cones do
+		put(cone, "Enabled", lamp > 0.05)
+	end
+	put(out.smear, "Transparency", 1 - 0.05 * lamp)
 
 	-- The first of the houses is on the pole the car took down. The others go when the street does.
 	for index, house in out.houses do
@@ -470,7 +506,7 @@ local function stepRoad(self, t: number)
 			end
 			put(window_.pane, "Color", rgb(12, 15, 22):Lerp(color, on))
 		end
-		put(house.glow, "Transparency", 1 - 0.05 * on)
+		put(house.glow, "Transparency", 1 - 0.025 * on)
 	end
 end
 
@@ -584,12 +620,12 @@ local function stepDoor(self, t: number)
 		local bad = if self.reduced then 0.8 else 0.7 + 0.3 * math.sign(math.noise(t * 2.2, 4.4) + 0.2)
 		put(out.hallLamps[2], "Color", rgb(120, 112, 80):Lerp(rgb(255, 244, 196), bad))
 		for _, glow in out.hallLights do
-			shine(glow, if there and turn > 0.01 then 1.7 else 0)
+			shine(glow, if there and turn > 0.01 then HALL else 0)
 		end
 		if there then
 			local road = self.lights.road
 			road.Color = rgb(255, 232, 150)
-			shine(road, 3 * smooth(turn / 1.2))
+			shine(road, HALL_FALLS * smooth(turn / 1.2))
 			put(self.roadLamp, "CFrame", out.hallAt * CFrame.lookAt(V(0, 7.6, -9), V(0, 2.6, 4)))
 		end
 	end

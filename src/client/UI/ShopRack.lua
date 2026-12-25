@@ -50,6 +50,7 @@ local WeaponConfig = require(Shared.Config.WeaponConfig)
 
 local GunOutline = require(script.Parent.GunOutline)
 local ItemIcon = require(script.Parent.ItemIcon)
+local ScaleLayer = require(script.Parent.ScaleLayer)
 local ShopTag = require(script.Parent.ShopTag)
 local WeaponPreview = require(script.Parent.WeaponPreview)
 local Widgets = require(script.Parent.Widgets)
@@ -344,11 +345,15 @@ end
 
 -- ── the pictures ────────────────────────────────────────────────────────────
 
+--[[ Roblox does not say whether CanvasPosition is counted in the px of the glass or in this list's own, and
+     on a phone those are a quarter apart: the last guns of the wall hung there without their pictures. So
+     what can be seen by either count is on the screen. It costs a few pictures more, far down. ]]
 local function onScreen(self: any, cell: any): boolean
-	local above = self.list.CanvasPosition.Y
-	local room = self.height
+	local at = self.list.CanvasPosition.Y
+	local real = at / math.max(ScaleLayer.getFactor(), 0.01)
 	local margin = self.cellHeight * MARGIN
-	return cell.top + self.cellHeight > above - margin and cell.top < above + room + margin
+	return cell.top + self.cellHeight > math.min(at, real) - margin
+		and cell.top < math.max(at, real) + self.height + margin
 end
 
 --[[ One picture, for the first cell on the screen that has none. Answers whether

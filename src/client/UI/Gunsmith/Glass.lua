@@ -822,7 +822,7 @@ function Glass.draw(self, model: any)
 			self.target:draw(sheet.weaponId, sheet.plain, sheet.before, sheet.after)
 		end
 	elseif sheet then
-		self.board:plays(sheet.level, sheet.share, sheet.picked)
+		self.board:marks(sheet.level, sheet.share, sheet.picked, sheet.mine, sheet.purse)
 	end
 
 	--[[ With a drawer open the gun lies high on a phone, and its muzzle would be under the way back. Beside the

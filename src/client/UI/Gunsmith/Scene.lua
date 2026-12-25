@@ -242,8 +242,8 @@ local function stand(self)
 	return bulbs
 end
 
---[[ `phone` for a small screen, which gets half the lights and half the cans, and `touch` for any that is
-     touched. Built at once: the screen it is seen on opens in the dark. ]]
+--[[ `phone` for a small screen, which gets half the cans and fewer guns side by side on the board, and `touch`
+     for any that is touched. Built at once: the screen it is seen on opens in the dark. ]]
 function Scene.new(parent: Instance, camera: Camera, phone: boolean, touch: boolean)
 	local bench = GunsmithConfig.Bench.At
 	local set = Instance.new("Folder")
@@ -275,6 +275,8 @@ function Scene.new(parent: Instance, camera: Camera, phone: boolean, touch: bool
 		stationName = "",
 		-- How far the light has come round to the front.
 		front = 0,
+		-- And whether what lies there is in gold, 0 to 1.
+		gilt = 0,
 		-- Wally.
 		looks = nil,
 		headYaw = 0,
@@ -293,7 +295,7 @@ function Scene.new(parent: Instance, camera: Camera, phone: boolean, touch: bool
 	end)
 	self.drawer = Drawer.new(set, bench)
 	set.Parent = parent
-	self.light = Light.new(set, camera, bench, LAMP, phone)
+	self.light = Light.new(set, camera, bench, LAMP)
 	self.light:shine(bulbs)
 	return self
 end
@@ -1011,7 +1013,9 @@ function Scene.step(self, dt: number)
 	self.front = if reduced
 		then front
 		else self.front + math.clamp(front - self.front, -dt / GLIDE, dt / GLIDE)
-	self.light:step(burn(self, reduced), self.front)
+	local gilt = if self.mat:isGolden() then 1 else 0
+	self.gilt = if reduced then gilt else self.gilt + math.clamp(gilt - self.gilt, -dt / GLIDE, dt / GLIDE)
+	self.light:step(burn(self, reduced), self.front, self.gilt)
 end
 
 function Scene.destroy(self)

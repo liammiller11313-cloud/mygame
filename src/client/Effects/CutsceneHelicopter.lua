@@ -23,8 +23,16 @@
 	counts, and only a no takes it back. What has never been there when the flight begins is not waited for. A
 	preview in Studio, which nobody is waiting for, gives them a few seconds (`await`).
 	Nothing is asked for where the owner's own helicopter flies.
+
+	── AND ITS PAINT ───────────────────────────────────────────────────────────
+	Asking brings the shapes and not the pictures: those come when a mesh is first drawn, and until then it is
+	white (Effects/PaintAhead has the why). So the meshes are drawn in a corner nobody sees, twice as well: for a
+	while as soon as they are here, early in the round, and again from the finale on until the flight begins, for
+	what has been thrown out of memory in between. (The film takes that corner away with every other screen as it
+	begins. The copies in it stay until the flight is well under way, so their pictures are still somebody's.)
 ]]
 
+local ContentProvider = game:GetService("ContentProvider")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
@@ -37,6 +45,7 @@ local GameModeConfig = require(Shared.Config.GameModeConfig)
 local Registry = require(Shared.Util.Registry)
 
 local ImportedPieces = require(script.Parent.ImportedPieces)
+local PaintAhead = require(script.Parent.PaintAhead)
 
 local GA = Attributes.Game
 
@@ -44,6 +53,12 @@ local GA = Attributes.Game
 local SETTLED = 20
 -- And looked again this often while another film has the screen.
 local FILM_AGAIN = 3
+-- How long they are given to come before they are drawn, for the first time and in the finale.
+local COME = 30
+-- How long they are drawn the first time, how long a few of them at a time, and how far into the flight.
+local FIRST, EACH, FLYING = 20, 0.5, 12
+-- And for a preview: the least and the most that is waited for the pictures, the first time one is asked for.
+local PREVIEW, PREVIEW_MOST, PREVIEW_EACH = 2, 4, 0.1
 
 --[[ Every piece, by its name without the set's prefix, and where it goes:
        hull    fixed to the airframe, in its frame
@@ -132,16 +147,19 @@ local PANE_CLEAR, PANE_SHINE = 0.6, 0.3
 --[[ The screens and dials of the cockpit are one mesh with its own picture, and nothing with a picture glows by itself.
      Plates of Neon behind it, half clear, would wash the drawings out, and through the windscreen would be all there
      is: Roblox leaves out what is half clear behind Glass. So a lamp stands before them, over the dashboard's edge,
-     strong enough that what is bright in the picture is bright, and too short to leave the cockpit. Where it stands
-     is told from the marker in the nose. ]]
+     strong enough that what is bright in the picture is bright, and too short to leave the cockpit. It stands under a
+     stud from the screens, where Brightness 0.6 is white on white: with more the drawings burn out. Where it stands is
+     told from the marker in the nose. ]]
 local PANEL_LAMP =
-	{ at = Vector3.new(0, 0.75, 1.1), color = Color3.fromRGB(196, 255, 224), range = 5, brightness = 3 }
+	{ at = Vector3.new(0, 0.75, 1.1), color = Color3.fromRGB(196, 255, 224), range = 5, brightness = 0.6 }
 
 local CutsceneHelicopter = {}
 
 local asked = nil -- what ImportedPieces has under way, or has
 local before: { [string]: any }? = nil -- what had come when they were last asked for, if that was all of it
 local round = 0 -- which round they are being asked for: another ends the wait for the last one's
+local drawing: (() -> ())? = nil -- what ends their being drawn ahead, while they are
+local drawn = false -- whether they have been, for long enough, since the game began
 
 --[[ Asks for the meshes, all of them, also for those that have come before. ]]
 function CutsceneHelicopter.ask()
@@ -186,10 +204,64 @@ function CutsceneHelicopter.say(pieces: { [string]: any }?)
 	print("[Cutscene] the helicopter " .. what)
 end
 
---[[ For a preview: asks for them, and gives them `seconds`. ]]
+-- They are drawn ahead no longer.
+local function rest()
+	local stop = drawing
+	drawing = nil
+	if stop then
+		stop()
+	end
+end
+
+--[[ Draws them where nobody sees it, a few at a time and each lot for `each` seconds, until `rest`. False when they
+     are not all here: then the helicopter out of parts flies, which has no pictures. ]]
+local function paint(each: number): boolean
+	local pieces = CutsceneHelicopter.pieces()
+	rest()
+	if not pieces then
+		return false
+	end
+	local parts = {}
+	for name, where in PIECES do
+		-- (The panes go without theirs.)
+		if where ~= "glass" then
+			for _, row in pieces[name].parts do
+				table.insert(parts, row.part)
+			end
+		end
+	end
+	drawing = PaintAhead.start(parts, each)
+	return true
+end
+
+-- Whether the engine has nothing more to fetch, as far as it says: it counts whatever anybody has asked for.
+local function quiet(): boolean
+	local ok, left = pcall(function()
+		return ContentProvider.RequestQueueSize
+	end)
+	return not ok or typeof(left) ~= "number" or left <= 0
+end
+
+--[[ For a preview: asks for them, and gives them `seconds`; and the first time their pictures a few more. ]]
 function CutsceneHelicopter.await(seconds: number)
 	CutsceneHelicopter.ask()
 	asked:ready(seconds, function() end)
+	if drawn or not paint(PREVIEW_EACH) then
+		return
+	end
+	local mine = drawing
+	local began = os.clock()
+	repeat
+		task.wait()
+		local gone = os.clock() - began
+	until gone >= PREVIEW_MOST or gone >= PREVIEW and quiet()
+	drawn = true
+	-- (And on for a while: by then the film has them itself. Not if a finale has begun meanwhile: then they are its own.)
+	task.delay(FLYING, function()
+		if drawing == mine then
+			rest()
+		end
+	end)
 end
 
 --[[ Dresses `model`, one out of HelicopterModel at rest whose parts resolveParts has found, in `pieces`. Answers what
@@ -267,6 +339,7 @@ end
      own helicopter flies instead. ]]
 function CutsceneHelicopter.watch(trove: any, own: () -> boolean)
 	local ahead = false
+	local flight = 0 -- and which finale they are being drawn for
 	local function look()
 		if flightAhead() == ahead then
 			return
@@ -275,6 +348,8 @@ function CutsceneHelicopter.watch(trove: any, own: () -> boolean)
 		round += 1
 		local this = round
 		if not ahead then
+			flight += 1
+			rest()
 			return
 		end
 		task.delay(SETTLED, function()
@@ -283,10 +358,51 @@ function CutsceneHelicopter.watch(trove: any, own: () -> boolean)
 			while round == this and films and films:isRunning() do
 				task.wait(FILM_AGAIN)
 			end
-			if round == this and not own() then
-				CutsceneHelicopter.ask()
+			if round ~= this or own() then
+				return
+			end
+			CutsceneHelicopter.ask()
+			asked:ready(COME, function() end)
+			if round == this and not drawing and paint(EACH) then
+				local mine = drawing
+				task.wait(FIRST)
+				drawn = true
+				if drawing == mine then
+					rest()
+				end
 			end
 		end)
+	end
+
+	--[[ Again for the flight: from the finale on, which is a minute or more before it, and on into it. ]]
+	local function finale()
+		local state = Workspace:GetAttribute(GA.CampaignState)
+		if state == "Finale" and flightAhead() and not own() then
+			flight += 1
+			local this = flight
+			task.spawn(function()
+				if not asked then
+					CutsceneHelicopter.ask()
+				end
+				asked:ready(COME, function() end, os.clock())
+				if flight == this then
+					paint(EACH)
+				end
+			end)
+		elseif state == "Cutscene" then
+			local this = flight
+			task.delay(FLYING, function()
+				if flight == this then
+					-- (Nor any more after this, for those that were still on their way.)
+					flight += 1
+					rest()
+				end
+			end)
+		else
+			-- Another round, or this one lost.
+			flight += 1
+			rest()
+		end
 	end
 	for _, name in { GA.RoundState, GA.Mode, GA.CampaignState } do
 		trove:connect(Workspace:GetAttributeChangedSignal(name), look)
@@ -296,15 +412,20 @@ function CutsceneHelicopter.watch(trove: any, own: () -> boolean)
 			round += 1
 			CutsceneHelicopter.ask()
 		end
+		finale()
 	end)
 	trove:add(function()
 		round += 1
+		flight += 1
+		rest()
 		if asked then
 			asked:destroy()
 		end
 		asked, before = nil, nil
 	end)
 	look()
+	-- (For somebody who comes in the middle of the finale.)
+	finale()
 end
 
 return CutsceneHelicopter

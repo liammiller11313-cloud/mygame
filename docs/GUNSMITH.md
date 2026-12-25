@@ -41,8 +41,9 @@ everything on it is there again with the next.
 
 ## What there is, and what it costs
 
-Parts cost **Dollars** and are bought once for every gun that takes them. Paint and charms cost **Scrip** (◈). For everything, the
-gun it is to go on needs the level: guns get levels by being used, 1 to 20.
+Parts cost **Dollars** and are bought once for every gun that takes them. Paint and charms cost **Scrip** (◈), and are bought once
+as well. **Everything takes both, first the level and then the price**: a level opens a thing and does not hand it over. Guns get levels
+by being used, 1 to 20, and each gun needs the level for itself.
 
 | place | part | Dollars | gun level | what it is good for |
 |---|---|---|---|---|
@@ -69,7 +70,7 @@ gun it is to go on needs the level: guns get levels by being used, 1 to 20.
 
 | paint | Scrip | gun level | |
 |---|---|---|---|
-| BONE | **free** | 1 | one color |
+| BONE | ◈ 20 | 1 | one color |
 | SAND | ◈ 40 | 1 | one color |
 | MOSS | ◈ 40 | 1 | one color |
 | RUST | ◈ 60 | 2 | one color |
@@ -83,21 +84,21 @@ gun it is to go on needs the level: guns get levels by being used, 1 to 20.
 | WALLY PRINT | ◈ 200 | 7 | Wallys all over |
 | NIGHT SHIFT | ◈ 160 | 8 | camouflage |
 | GHOST | ◈ 180 | 9 | stripes |
-| TIGER | **free** | 10 | stripes |
+| TIGER | ◈ 160 | 10 | stripes |
 | WALLY NIGHT | ◈ 240 | 11 | Wallys all over |
 | TOXIC | ◈ 220 | 12 | stripes |
-| GOLD | **free** | 20 | polished gold |
+| GOLD | ◈ 350 | 20 | polished gold, in Roblox's own metal and not in its imported coat, which came out flat |
 
 | charm | Scrip | gun level |
 |---|---|---|
 | LUCKY ROUND | ◈ 60 | 2 |
-| DOG TAGS | **free** | 3 |
+| DOG TAGS | ◈ 40 | 3 |
 | DICE | ◈ 80 | 3 |
 | RUBBER DUCK | ◈ 100 | 4 |
-| LITTLE WALLY | **free** | 5 |
+| LITTLE WALLY | ◈ 80 | 5 |
 | LIGHT BULB | ◈ 140 | 6 |
 | ROCKET WALLY | ◈ 200 | 10 |
-| GOLD WALLY | **free** | 15 |
+| GOLD WALLY | ◈ 250 | 15 |
 
 A name can be given from level 2 on, 14 letters at most. It is Roblox's filter that decides what others see.
 
@@ -124,7 +125,7 @@ part of `scripts/check.sh`.
 | LOOK AT IT | the gun whole, held up; drag or push the right stick to turn it |
 | the gun's name at the top | the board: a canvas comes down over the tools, and in front of it hangs every gun you own. One you do not own is painted on the canvas in its own shape, flat and dark |
 
-**So that it pays as well as costs.** For paint and charms the clipboard turns into YOURS FOR PLAYING: the six things a gun gets for nothing, at which level, and how near the next one is. A thing that is not paid for yet has a pencil bar on its tag as full as the purse is (`82 OF 120`). Every level a gun has is a cartridge in the block; the new ones drop in when the gun lies there again, and what they opened has a NEW flag until its drawer was open. The menu's GUNSMITH has the same flag.
+**So that it pays as well as costs.** For paint and charms the clipboard turns into REACH IT, THEN BUY IT: the six looks a gun is known by on its way up (`GunsmithConfig.Marks`), how near the level of the next one is, and once that is there how much of its price is in the purse (`◈ 60 OF 160`, then `BUY ◈ 160`, then `YOURS`). A tag in the drawer says both as long as the level is missing (`LEVEL 10 · ◈ 160`; the tag of a can on a phone may have room for the level only), and so does the line under the big button. What was bought for one gun and is still too early for this one says `YOURS · LEVEL 10`. A thing that is not paid for yet has a pencil bar on its tag as full as the purse is (`82 OF 120`). Every level a gun has is a cartridge in the block; the new ones drop in when the gun lies there again, and what they opened has a NEW flag until its drawer was open. The menu's GUNSMITH has the same flag.
 
 **Keys.** 1 to 6 the places, arrows and ENTER along what can be pressed, Q and E another gun (or page), R look at it, BACKSPACE back. In NAME the tape is in that list too: ENTER, or A on a controller, types. Controller: A, B back, LB and RB another gun (or page), X the big button, Y look at it, right stick turns. While a friend's invitation hangs over the bench X and Y are its JOIN and NOT NOW, and nothing else.
 
@@ -159,20 +160,24 @@ part of `scripts/check.sh`.
 
 - **Parts cost Dollars.** 20 of them, $27,400 in all, about ten and a half won rounds. A part is bought once and fits
   every gun that takes it.
-- **Paint and charms cost Scrip.** 20 of them, 2,400 in all, three quarters of what the pass costs.
+- **Paint and charms cost Scrip, all of them.** 26, 3,300 in all, about what the pass costs. Until alpha 76 six of them came with
+  a level for nothing; whoever had one of those on a gun when that changed keeps it (`migrateSmith`, `terms`).
+- **How long that takes.** Somebody who plays one or two rounds a day, wins half of them and does two of the three dailies has about
+  500 Scrip after the first day, enough for the whole shelf or the whole pass after ten, and for both after about three weeks.
 - **Each gun has a level of its own, 1 to 20**, and needs the level for whatever goes on it. It learns by being used:
   10 for a zombie (5 more for the head), 40 for a special, 150 for a boss, 40 for a rival in EVERY MAN FOR THEMSELVES,
   60 for a wave lived through (to the gun that killed most in it), 25 for getting a friend out of trouble (to the first
   gun one carries, once in 45 seconds for the same friend). A gun off the floor learns as well.
-- **Every level pays at once**, in the fight it was reached in: 10 Scrip, and 50 at 5, 10, 15 and 20. Six things have no
-  price and are simply there with the level: BONE 1, DOG TAGS 3, LITTLE WALLY 5, TIGER 10, GOLD WALLY 15, GOLD 20.
+- **Every level pays at once**, in the fight it was reached in: 10 Scrip, and 50 at 5, 10, 15 and 20. Six looks are what a gun
+  is known by: BONE 1, DOG TAGS 3, LITTLE WALLY 5, TIGER 10, GOLD WALLY 15, GOLD 20. By the time a gun opens one of those it has
+  paid about what that costs, so whoever saves for it has it on the spot.
 - A gun that was used before there was a bench starts with 10 for every kill it has in the save, and gets the Scrip of
   those levels, once.
 - A first won round takes the gun one plays with to about level 8 and pays about 335 Scrip, the player's own levels
   counted in. The cheapest camo is 120. (`python3 -I scripts/economy.py` works it out and fails when it drifts.)
 
 A level is said in the card at the top left, the same way an order or a mark is: `M4A1 · LEVEL 5 · +50 ◈`, then
-`YOURS NOW: LITTLE WALLY`, then `HOLO SIGHT AND 2 MORE OPEN`, three seconds each, one after the other, never over a wave's
+`LITTLE WALLY OPENS · ◈ 80`, then `HOLO SIGHT AND 2 MORE OPEN`, three seconds each, one after the other, never over a wave's
 card and never over an open panel. Whoever has the card switched off sees it at the bench.
 
 ## For the next programmer
@@ -203,7 +208,7 @@ ammunition: a longer magazine holds what was in the short one, and what a shorte
 **In EVERY MAN FOR THEMSELVES** a hit is worth what the plain gun's is; only rate, reach and handling come from the build.
 See `docs/WEAPON_BALANCE.md`, "With parts on them".
 
-**The save** (`smith = { owned = { [id] = true }, guns = { [weaponId] = { xp, parts, paint, charm, name } } }`) is read for shape only.
+**The save** (`smith = { owned = { [id] = true }, guns = { [weaponId] = { xp, parts, paint, charm, name } }, terms }`) is read for shape only.
 Whether something is owned and the gun far enough is asked every time a gun is handed out, so a changed price list takes nothing
 away for good. The level is never saved: it comes out of `xp`. The name is saved as typed and shown only as Roblox's filter gives it
 back, asked again after every load; when the filter does not answer, once a minute until it does (ten times at most).
@@ -218,6 +223,15 @@ to delete both keys.
 that is not on the bench (`profile.smithLater`), are saved as they came. So a server that still runs alpha 75 does not throw away what a
 later version sold. A part of a later version that is on a known gun comes off it there and has to be put on again.
 
+**Alpha 76 takes six things out of `owned`**: BONE, DOG TAGS, LITTLE WALLY, TIGER, GOLD WALLY and GOLD had no price there, so nobody
+could own them. So each of them that is owned is saved twice, once as `Tiger` and once as `BoughtTiger` (`ONCE_FREE` in
+ProfileService). Alpha 76 does not know the second name and carries it along, and a load here takes either, so what was paid for is
+still there after a visit to an old server. The second names are only in the save. No screen and no gun ever sees them.
+
+**`terms`** says that a save has been asked once what was on its guns when the six got a price. Alpha 76 leaves it out, so after a
+visit there it is asked again, and what somebody put on a gun there for nothing becomes theirs as well. That ends when no server of
+alpha 76 is left: one more reason to restart them all.
+
 **One new name a minute from each player**, on the server (`NAME_EVERY` in GunsmithService). That is Roblox's rule for any text others
 can read, not ours: with less, players chat with their guns, and Roblox switches the text of the whole game off for a day. Do not shorten
 it. Whoever is too early is told A NEW NAME IN 42 SECONDS; taking a name off is free.
@@ -225,7 +239,8 @@ it. Whoever is too early is told A NEW NAME IN 42 SECONDS; taking a name off is 
 **Trying it out** (Studio, Test tab, Current: Server, command bar): `workspace:SetAttribute("FL_DebugTest", "Smith")` puts every gun at level 20
 and gives $60,000 and 5,000 Scrip; `"Smith:off"` puts back what was there. The whole profile is put aside meanwhile, so nothing is saved:
 not the bench, not the shop, not the pass, no login, no code and no round played with it on. The owner of the game has
-everything at the bench without buying it; with the switch on he has to buy it as well, so buying can be seen.
+every part at the bench without buying it, and with the switch on they have to buy those as well. Paint and charms the owner always buys, like
+everybody else.
 
 **Checks.** `scripts/weapon_balance.py` holds all 33,931 piles of parts to the rules of the guns, and refuses a part that costs nothing.
 `scripts/economy.py` holds what the bench costs against a won round and against the pass.

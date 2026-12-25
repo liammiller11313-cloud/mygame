@@ -100,8 +100,15 @@ local ARM_BACK = -3.4
 local WARM = Color3.fromRGB(255, 226, 172)
 local COLD = Color3.fromRGB(70, 66, 58)
 local LIGHT = Color3.fromRGB(255, 208, 146)
-local LIGHT_RANGE = 15
-local LIGHT_BRIGHT = 1.7
+--[[ A lamp in Roblox shines nearly as bright at the end of its Range as at its start, and then not at all: a
+     PointLight here is a hard edged disc on the wall behind the bench and on every wall near it. So it is a
+     SpotLight that looks down, as the lamp's shade does: at the edge of its cone it gives out softly, on the
+     tool wall and on the floor in front. The Range is longer than the way to the floor at that edge, or its
+     end would be seen as a ring there. Brightness 1 is 1.75 times what makes white white: this lights the mat,
+     the tools and the floor to something over three quarters of white. ]]
+local LIGHT_ANGLE = 120
+local LIGHT_RANGE = 16
+local LIGHT_BRIGHT = 0.5
 
 local WOOD = Color3.fromRGB(122, 80, 47)
 local WOOD_DARK = Color3.fromRGB(88, 57, 34)
@@ -232,9 +239,11 @@ local function lamp(model: Model, top: CFrame)
 	local bulb =
 		part("Bulb", Vector3.one * wide, top * CFrame.new(BULB * K), COLD, Enum.Material.SmoothPlastic)
 	bulb.Shape = Enum.PartType.Ball
-	local light = Instance.new("PointLight")
+	local light = Instance.new("SpotLight")
 	light.Name = "Light"
 	light.Color = LIGHT
+	light.Face = Enum.NormalId.Bottom
+	light.Angle = LIGHT_ANGLE
 	light.Range = LIGHT_RANGE
 	light.Brightness = LIGHT_BRIGHT
 	light.Shadows = false

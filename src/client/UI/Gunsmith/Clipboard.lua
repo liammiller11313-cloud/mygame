@@ -3,8 +3,9 @@
 	Clipboard — the board at the right with a sheet on it, and what is written on that.
 
 	Three sheets. HOW IT SHOOTS: eight rows with a pencil bar each (Sheet), what would change drawn over what
-	is. YOURS FOR PLAYING, while paint or a charm is looked for: those change nothing about how a gun
-	shoots, so there stands what this gun gets for nothing and at which level, and what its levels pay.
+	is. REACH IT, THEN BUY IT, while paint or a charm is looked for: those change nothing about how a gun
+	shoots, so there stands what a gun is known by on its way up (GunsmithConfig.Marks), first how far the
+	level is and then how much of the price is there, and what its levels pay.
 	And on a phone, where there is no room for the paper target beside it, that hangs behind the sheet:
 	the corner turns it over.
 
@@ -33,22 +34,7 @@ Clipboard.__index = Clipboard
 
 local TILT = 1.2
 
---[[ What is free, in the order of its level, out of the tables: whatever has no price. ]]
-local function freeThings(): { any }
-	local list = {}
-	for _, all in { GunsmithConfig.Paints, GunsmithConfig.Charms } do
-		for id, each in all do
-			if each.price == 0 then
-				table.insert(list, { id = id, name = each.name, level = each.level })
-			end
-		end
-	end
-	table.sort(list, function(a, b)
-		return if a.level == b.level then a.name < b.name else a.level < b.level
-	end)
-	return list
-end
-local FREE = freeThings()
+local MARKS = GunsmithConfig.Marks
 
 local function makeRow(parent: Instance)
 	local holder = Widgets.frame(parent, "Row", SMITH.Paper, 1)
@@ -111,14 +97,14 @@ function Clipboard.new(parent: Instance, trove: any)
 	words.TextYAlignment = Enum.TextYAlignment.Center
 	words.RichText = true
 
-	local free = Widgets.frame(paper, "Free", SMITH.Paper, 1)
-	free.Size = UDim2.fromScale(1, 1)
-	free.Visible = false
+	local known = Widgets.frame(paper, "Marks", SMITH.Paper, 1)
+	known.Size = UDim2.fromScale(1, 1)
+	known.Visible = false
 	local things = {}
-	for index in FREE do
-		things[index] = makeRow(free)
+	for index in MARKS do
+		things[index] = makeRow(known)
 	end
-	local pays = Widgets.label(free, "Pays", FONT.Body, 13, SMITH.InkSoft)
+	local pays = Widgets.label(known, "Pays", FONT.Body, 13, SMITH.InkSoft)
 	pays.TextWrapped = true
 	pays.TextXAlignment = Enum.TextXAlignment.Center
 	pays.RichText = true
@@ -133,7 +119,7 @@ function Clipboard.new(parent: Instance, trove: any)
 		sheet = sheet,
 		rows = rows,
 		words = words,
-		free = free,
+		known = known,
 		things = things,
 		pays = pays,
 		behind = nil,
@@ -233,13 +219,13 @@ function Clipboard.turn(self, over: boolean)
 	self.turned = over
 	local shoots = self.kind == "Shoots"
 	self.sheet.Visible = shoots and not over
-	self.free.Visible = not shoots
+	self.known.Visible = not shoots
 	self.corner.Visible = self.compact and shoots
 	if self.behind then
 		self.behind.paper.Visible = shoots and over
 	end
 	self.title.Text = if not shoots
-		then "YOURS FOR PLAYING"
+		then "REACH IT, THEN BUY IT"
 		elseif over then "WHERE IT HITS"
 		else "HOW IT SHOOTS"
 	self:_fit()
@@ -301,35 +287,49 @@ function Clipboard.shoots(self, weaponId: string, plain: any, before: any, after
 	self:turn(self.turned)
 end
 
---[[ What a gun of that level has for nothing, and what the next of them are. `share` is how far it is into
-     the level it is at. ]]
-function Clipboard.plays(self, level: number, share: number, picked: string?)
-	self.kind = "Free"
+--[[ What a gun is known by, and what is still in the way of each: the level, and after that the price.
+     `share` is how far the gun is into the level it is at, `mine` says which are bought, and `purse` is the
+     Scrip there is, nil as long as nobody has said. ]]
+function Clipboard.marks(
+	self,
+	level: number,
+	share: number,
+	picked: string?,
+	mine: { [string]: boolean },
+	purse: number?
+)
+	self.kind = "Marks"
 	self.under.Text = "THIS GUN IS LEVEL " .. level
 	local coming = false
-	for index, thing in FREE do
+	local before = 1
+	for index, id in MARKS do
+		local thing = GunsmithConfig.item(id) :: any
 		local row = self.things[index]
-		local has = level >= thing.level
+		local open, has = level >= thing.level, mine[id] == true
+		local enough = purse ~= nil and purse >= thing.price
 		row.word.Text = thing.name
-		row.value.Text = if has then "YOURS" else "LEVEL " .. thing.level
+		row.value.Text = if not open
+			then (if has then "YOURS · LEVEL " else "LEVEL ") .. thing.level
+			elseif has then "YOURS"
+			elseif purse and not enough then string.format("%s %d OF %d", SIGN, purse, thing.price)
+			else string.format("%s%s %d", if enough then "BUY " else "", SIGN, thing.price)
 		row.value.Position = UDim2.new(1, 0, 0, 0)
 		row.arrow.Visible = false
 		row.change.Visible = false
-		row.word.TextColor3 = if picked == thing.id then SMITH.Better else SMITH.Ink
-		row.value.TextColor3 = if has then SMITH.Better else SMITH.InkSoft
-		-- The one that is next is being filled in; those after it are empty.
-		local before = if index > 1 then FREE[index - 1].level else 1
-		local near = if has
-			then 1
-			elseif not coming then math.clamp(
-				(level + share - before) / math.max(thing.level - before, 1),
-				0,
-				1
-			)
-			else 0
-		coming = coming or not has
+		row.word.TextColor3 = if picked == id then SMITH.Better else SMITH.Ink
+		row.value.TextColor3 = if open then SMITH.Better else SMITH.InkSoft
+		-- The one whose level is next is being filled in; those after it are empty. Once it is open the bar is
+		-- the purse.
+		local near = 0
+		if open then
+			near = if has or enough then 1 else (purse or 0) / thing.price
+		elseif not coming then
+			near = math.clamp((level + share - before) / math.max(thing.level - before, 1), 0, 1)
+			coming = true
+		end
+		before = thing.level
 		row.bar.Size = UDim2.fromScale(near, 1)
-		row.bar.BackgroundColor3 = if has then SMITH.Better else SMITH.Pencil
+		row.bar.BackgroundColor3 = if open and near >= 1 then SMITH.Better else SMITH.Pencil
 	end
 	self.pays.Text = string.format(
 		"EVERY LEVEL PAYS %s%s %d</font>, EVERY FIFTH %s%s %d</font>",

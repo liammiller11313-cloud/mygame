@@ -47,6 +47,7 @@ local LONG = 6.4 -- each of them
 local HALL_LEFT, HALL_RIGHT, HALL_TALL = 0.6, -6.4, 7.8
 
 local DARK = rgb(16, 14, 8)
+local BEHIND = rgb(30, 26, 16)
 
 local TelevisionCloset = {}
 
@@ -54,9 +55,16 @@ function TelevisionCloset.build(parent: Instance, options: any, lines: { any }, 
 	local phone, reduced = options.phone, options.reduced
 	local root = layer(parent, "Closet")
 	root.BackgroundTransparency = 0
-	root.BackgroundColor3 = rgb(30, 26, 16)
-	local stage =
-		TelevisionParts.stage(root, "Home", rgb(118, 108, 102), rgb(150, 136, 114), V(0.5, -0.6, 0.8))
+	root.BackgroundColor3 = BEHIND
+	local stage = TelevisionParts.stage(
+		root,
+		"Home",
+		rgb(118, 108, 102),
+		rgb(150, 136, 114),
+		V(0.5, -0.6, 0.8),
+		BEHIND,
+		true
+	)
 	local world = stage.world
 
 	-- ── somebody's home ──
@@ -225,7 +233,7 @@ function TelevisionCloset.build(parent: Instance, options: any, lines: { any }, 
 		{ solid(world, "Block", V(0.2, 0.28, 0.28), C(0, -50, 0), rgb(196, 40, 44)), C(-0.2, 0, 0) },
 	}
 	-- The yellow of it, out over the floor and the edge of the door.
-	local spill = TelevisionParts.glow(root, "Spill", 0, 0, 330, rgb(255, 226, 120), if phone then 6 else 10)
+	local spill = TelevisionParts.glow(root, "Spill", 0, 0, 360, rgb(255, 226, 120), 0.6, phone)
 
 	local closet = { root = root, brightness = 0.6, color = rgb(255, 226, 150) }
 	function closet.step(t: number, fallen: boolean, saying: any)

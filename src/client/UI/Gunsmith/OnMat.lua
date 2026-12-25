@@ -22,8 +22,10 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local GunBuild = require(Shared.Util.GunBuild)
 local GunParts = require(Shared.Util.GunParts)
 local GunPieces = require(Shared.Util.GunPieces)
+local GunsmithConfig = require(Shared.Config.GunsmithConfig)
 local ModelFacing = require(Shared.Util.ModelFacing)
 local SmithPieces = require(Shared.Util.SmithPieces)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
@@ -425,6 +427,7 @@ function OnMat.new(parent: Instance, bench: CFrame, heard: (what: string) -> ())
 		-- The coat that is going on: what it was, and how far along the gun the can is.
 		under = nil,
 		sweep = 0,
+		golden = false,
 	}, OnMat)
 end
 
@@ -440,6 +443,11 @@ end
 
 function OnMat.isThere(self): boolean
 	return self.gun ~= nil
+end
+
+-- Whether it is painted gold: there is a light for that (Light).
+function OnMat.isGolden(self): boolean
+	return self.gun ~= nil and self.golden
 end
 
 --[[ Lays that gun there with that on it, in the state (in pieces, held up) the one before it was in.
@@ -464,6 +472,9 @@ function OnMat.show(self, weaponId: string, text: string?, tag: string?, coat: b
 		return false
 	end
 	self.model, self.gun = model, gun
+	local build = GunBuild.decode(weaponId, text)
+	local paint = build and build.paint and GunsmithConfig.Paints[build.paint]
+	self.golden = paint ~= nil and paint.pattern == "Gold"
 	model.Parent = self.parent
 	for _, piece in gun.pieces do
 		piece.part.Size = piece.size * gun.size

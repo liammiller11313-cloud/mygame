@@ -284,12 +284,12 @@ local function commas(value: number): string
 	return (string.gsub(EconomyConfig.format(value), "^%$", ""))
 end
 
-local function whatOpens(id: string): string
-	local definition = GunsmithConfig.item(id) :: any
-	return definition.name .. (if definition.price == 0 then " IS YOURS" else " OPENS")
+-- What a gun is known by (GunsmithConfig.Marks) is spoken of before the rest.
+local function isMark(id: string): boolean
+	return table.find(GunsmithConfig.Marks, id) ~= nil
 end
 
---[[ What is said of a level: what it paid, and what it brought, the things for nothing first. ]]
+--[[ What is said of a level: what it paid, and what it opened, what a gun is known by first. ]]
 local function levelWords(weaponId: string, level: number, opened: { string }, paid: number): string
 	local words = { BoardList.nameOf(weaponId) .. "  LEVEL " .. level }
 	if paid > 0 then
@@ -297,15 +297,14 @@ local function levelWords(weaponId: string, level: number, opened: { string }, p
 	end
 	local best = nil
 	for _, id in opened do
-		local definition = GunsmithConfig.item(id) :: any
-		if definition.price == 0 then
+		if isMark(id) then
 			best = id
 			break
 		end
 		best = best or id
 	end
 	if best then
-		table.insert(words, whatOpens(best))
+		table.insert(words, (GunsmithConfig.item(best) :: any).name .. " OPENS")
 	end
 	return table.concat(words, "   ")
 end
@@ -318,14 +317,18 @@ local function levelLine(): any
 	local gun = gunNow()
 	local word = "LEVEL " .. gun.level
 	if gun.need <= 0 then
-		return { word = word, line = "THERE IS NO MORE. THE GOLD IS YOURS.", share = 1 }
+		return {
+			word = word,
+			line = "THERE IS NO MORE. THE GOLD IS "
+				.. (if SmithStore:owns("Gold") then "YOURS." else priceOf("Gold") .. "."),
+			share = 1,
+		}
 	end
 	local at, ids = GunsmithConfig.nextFor(id, gun.level)
 	local best = nil
 	for _, each in ids do
-		local definition = GunsmithConfig.item(each) :: any
-		if not best or definition.price == 0 then
-			best = definition
+		if not best or isMark(each) then
+			best = GunsmithConfig.item(each) :: any
 		end
 	end
 	local from, to = GunsmithConfig.xpFor(gun.level), GunsmithConfig.xpFor(math.max(at, gun.level + 1))
@@ -338,9 +341,6 @@ local function levelLine(): any
 			best.name
 		)
 		else string.format("%s XP TO THE NEXT", commas(gun.need - gun.into))
-	if best and best.price == 0 then
-		line ..= ", FOR NOTHING"
-	end
 	return { word = word, line = line, share = (gun.xp - from) / math.max(to - from, 1) }
 end
 
@@ -435,11 +435,16 @@ local function offer(): any?
 	local level = gunNow().level
 	if level < item.level then
 		return {
-			text = if item.price == 0
-				then "FREE AT LEVEL " .. item.level
-				else string.format("LEVEL %d OPENS THIS", item.level),
+			text = string.format("LEVEL %d OPENS THIS", item.level),
 			look = "quiet",
-			note = "PLAY WITH THIS GUN TO REACH LEVEL " .. item.level,
+			-- First the level and then the price, and somebody saving up for it should know of both.
+			note = if SmithStore:owns(id)
+				then "PLAY WITH THIS GUN TO REACH LEVEL " .. item.level
+				else string.format(
+					"REACH LEVEL %d WITH THIS GUN, THEN IT IS %s",
+					item.level,
+					priceOf(id)
+				),
 		}
 	elseif SmithStore:owns(id) then
 		return { text = GO_WORDS[state.at] or "FIT IT", look = "go", note = blurb, does = "fit" }
@@ -480,9 +485,9 @@ local function itemOf(id: string, fresh: { [string]: boolean }): any
 	if on then
 		price = "ON IT"
 	elseif level < definition.level then
-		price = if definition.price == 0
-			then "FREE AT LEVEL " .. definition.level
-			else (if owns then "YOURS · LEVEL " else "LEVEL ") .. definition.level
+		price = if owns
+			then "YOURS · LEVEL " .. definition.level
+			else string.format("LEVEL %d · %s", definition.level, priceOf(id))
 		brief = "LEVEL " .. definition.level
 		look = "far"
 	elseif owns then
@@ -702,11 +707,17 @@ local function modelOf(): any
 	if plain and view ~= "Board" and view ~= "Look" and view ~= "Name" then
 		if at == "Paint" or at == "Charm" then
 			local need = math.max(gun.need, 1)
+			local mine = {}
+			for _, id in GunsmithConfig.Marks do
+				mine[id] = SmithStore:owns(id)
+			end
 			model.sheet = {
-				kind = "Free",
+				kind = "Marks",
 				level = gun.level,
 				share = if gun.need > 0 then gun.into / need else 0,
 				picked = state.picked,
+				mine = mine,
+				purse = if SmithStore:isReady() then scrip() else nil,
 			}
 		else
 			local own = GunBuild.definition(state.weaponId, gun.text)

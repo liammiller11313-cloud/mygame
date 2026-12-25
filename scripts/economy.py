@@ -193,10 +193,11 @@ PARTS_CEILING = 30
 PART_DEAREST = 1.2
 PART_FIRST = 0.5
 # Paint and charms cost Scrip, and how much there is to buy is held against the pass, which costs the
-# same money: less than all of it, or one of the two is out of reach, and enough to be a choice.
-LOOKS_MIN, LOOKS_MAX = 0.6, 1.0
-# What has no price and comes with the level of a gun: so many, and never further apart than this.
-FREE_THINGS, FREE_APART = 6, 5
+# same money: about as much, or one of the two is out of reach, and enough to be a choice.
+LOOKS_MIN, LOOKS_MAX = 0.6, 1.1
+# What a gun is known by on its way up (GunsmithConfig.Marks): so many, never further apart than this, and
+# none dearer than what its gun has paid by the time it opens, and this much.
+MARKS, MARKS_APART, MARK_OVER = 6, 5, 20
 # How much of a round one gun does. The rest is a pistol's, a blade's, a fire's: an ASSUMPTION.
 GUN_SHARE = 0.6
 
@@ -440,18 +441,26 @@ def workbench(won: dict) -> list:
 
     scrip = sum(price for _, price, _, _ in looks)
     track = sum(pass_costs())
-    free = sorted((level, name) for name, price, level, _ in looks if price == 0)
-    print(f"\n  {len(looks) - len(free)} paints and charms for {scrip:,} scrip, {scrip / track:.0%} of the pass "
-          f"({LOOKS_MIN:.0%} to {LOOKS_MAX:.0%})")
-    row = ", ".join(f"{name} {level}" for level, name in free)
-    print(f"  and {len(free)} that come with a gun's level: {row}")
+    marks = re.search(r"^GunsmithConfig\.Marks = table\.freeze\(\{(.*?)\}\)$", SMITH, re.M | re.S)
+    marks = re.findall(r'"(\w+)"', marks.group(1)) if marks else []
+    known = [(level, name, price) for mark in marks for name, price, level, _ in looks if name == mark]
+    print(f"\n  {len(looks)} paints and charms for {scrip:,} scrip, {scrip / track:.0%} of the pass "
+          f"({LOOKS_MIN:.0%} to {LOOKS_MAX:.0%}), each of them after its level")
+    row = ", ".join(f"{name} {level} for {price} (paid {gun_scrip(level)})" for level, name, price in known)
+    print(f"  what a gun is known by, and what it has paid by then: {row}")
     if not LOOKS_MIN <= scrip / track <= LOOKS_MAX:
         wrong.append(f"paint and charms cost {scrip:,} scrip, {scrip / track:.0%} of the pass and not {LOOKS_MIN:.0%} to {LOOKS_MAX:.0%}")
-    if len(free) < FREE_THINGS:
-        wrong.append(f"only {len(free)} things on the bench are free, and there should be {FREE_THINGS}")
-    for (before, _), (after, name) in zip([(0, "")] + free, free):
-        if after - before > FREE_APART:
-            wrong.append(f"nothing is free between level {before} and {name} at {after}: over {FREE_APART} levels")
+    for name, price, level, _ in looks:
+        if price <= 0:
+            wrong.append(f"{name} costs nothing at level {level}: a level opens a look, and it is paid for as well")
+    if len(known) != len(marks) or len(known) < MARKS:
+        wrong.append(f"{len(known)} of {len(marks)} marks are paints or charms, and there should be {MARKS}")
+    for (before, _, _), (after, name, price) in zip([(0, "", 0)] + known, known):
+        if not before < after <= before + MARKS_APART:
+            wrong.append(f"{name} opens at level {after}, after one at {before}: they rise, by {MARKS_APART} at the most")
+        if price > gun_scrip(after) + MARK_OVER:
+            wrong.append(f"{name} costs {price} scrip at level {after}, where its gun has paid {gun_scrip(after)}: "
+                         f"at most {MARK_OVER} over that")
 
     learned = gun_xp(won)
     level, last = gun_level(learned), smith_scalar("MaxLevel")

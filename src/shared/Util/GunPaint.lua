@@ -16,6 +16,11 @@
 	is there for the SurfaceAppearance on it and for nothing else. Where they were not imported, a gun is
 	one plain color: poorer, but one sees which paint it is.
 
+	Gold is the one that has no use for its coat. How smooth a coat is and how much of a metal is a picture
+	as well, and gold's is a small square of one color: a real picture of the bench shows a gun of flat
+	mustard with it, and right beside that the lid of the gold's own can, in Roblox's own metal, shining. So
+	a golden gun is made of what the lid is made of.
+
 	Only the server and whoever owns the clone may call this, and only on a clone of their own.
 ]]
 
@@ -79,6 +84,9 @@ local GILT = set(
 	"Bipod"
 )
 
+-- How much of the sky is mirrored in it.
+local GOLD_MIRRORS = 0.15
+
 -- By gun, where the name alone says the wrong thing. True: painted all the same. False: not.
 local BY_GUN: { [string]: { [string]: boolean } } = table.freeze({
 	-- The sight of these two is the carrying handle, a part of the gun's upper half.
@@ -139,11 +147,21 @@ local function bare(part: Instance)
 	end
 end
 
--- Whether the coats were imported for this gun. Without them it is one plain color.
+-- One plain color, on Roblox's own metal.
+local function plain(part: MeshPart, color: Color3)
+	bare(part)
+	part.TextureID = ""
+	part.Color = color
+	part.Material = Enum.Material.Metal
+end
+
+-- Whether the coats were imported for this gun. Without them it is one plain color. Gold needs none.
 function GunPaint.has(weaponId: string, paintId: string): boolean
 	local paint = GunsmithConfig.Paints[paintId]
 	if not paint then
 		return false
+	elseif paint.pattern == "Gold" then
+		return true
 	end
 	for _, gun in PAIRS[weaponId] or { weaponId } do
 		if not coatOf(gun, paint.pattern) then
@@ -160,15 +178,17 @@ function GunPaint.one(part: Instance, weaponId: string, paintId: string): boolea
 	if not paint or not part:IsA("MeshPart") or not GunPaint.takes(weaponId, part.Name, paint.pattern) then
 		return false
 	end
+	if paint.pattern == "Gold" then
+		plain(part, paint.first)
+		part.Reflectance = GOLD_MIRRORS
+		return true
+	end
 	local gun = named(part)
 	local coat = gun and coatOf(gun, paint.pattern)
 	if not coat then
 		--[[ Its own picture is dark steel, and no color comes through that. One plain color is what somebody
 		     who has paid for it can see. ]]
-		bare(part)
-		part.TextureID = ""
-		part.Color = paint.first
-		part.Material = Enum.Material.Metal
+		plain(part, paint.first)
 		return false
 	end
 

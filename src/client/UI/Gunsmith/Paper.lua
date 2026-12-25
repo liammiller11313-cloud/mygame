@@ -298,7 +298,7 @@ function Tag.set(
 	near: number?,
 	brief: string?
 )
-	if brief and ShopTag.width(price, 13, FONT.Stencil) > wide - 10 then
+	if brief and ShopTag.width(price, 12, FONT.Stencil) > wide - 10 then
 		price = brief
 	end
 	self.name.Text, self.price.Text = name, price

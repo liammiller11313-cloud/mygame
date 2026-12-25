@@ -120,11 +120,14 @@ local NAV_GREEN = rgb(48, 255, 96)
 local NAV_WHITE = rgb(255, 248, 236)
 
 --[[ The searchlight: a cold white pencil beam, the one hard light in the
-     scene. Range is capped at 60 by Roblox. ]]
+     scene. Range is capped at 60 by Roblox. As strong as it can be without
+     burning out what it finds: at 8 a real picture showed whoever wore white,
+     the mast and the wall behind them as blank paper. By day the film turns it
+     down (CutsceneNight.search). ]]
 HelicopterModel.SearchColor = rgb(235, 242, 255)
 HelicopterModel.SearchRange = 60
 HelicopterModel.SearchAngle = 28
-HelicopterModel.SearchBrightness = 8
+HelicopterModel.SearchBrightness = 2
 
 --[[ The lights a row can carry, by key: "light=<key>" in its flags. Every one
      is built in the state written here; turning them on is somebody else's job. ]]

@@ -76,6 +76,8 @@ local WALLY = {
 	{ "Cylinder", V(0.06, 0.28, 0.28), at(-0.135, 0.98, 0.8), BRASS },
 }
 local BELLY = 4
+local WALL = rgb(96, 116, 168)
+local GLOW = rgb(255, 196, 96)
 local BELLY_OFF, BELLY_ON = rgb(214, 172, 108), rgb(255, 232, 168)
 
 local TelevisionAdvert = {}
@@ -113,14 +115,21 @@ function TelevisionAdvert.build(parent: Instance, options: any, breathe: () -> (
 	root.BackgroundTransparency = 0
 	root.BackgroundColor3 = rgb(20, 22, 48)
 
-	local stage =
-		TelevisionParts.stage(root, "Bedroom", rgb(150, 140, 128), rgb(140, 124, 96), V(-0.5, -0.8, 0.7))
+	local stage = TelevisionParts.stage(
+		root,
+		"Bedroom",
+		rgb(150, 140, 128),
+		rgb(140, 124, 96),
+		V(-0.5, -0.8, 0.7),
+		WALL,
+		true
+	)
 	stage.camera.FieldOfView = 34
 	local world = stage.world
 
 	-- ── the room ── the camera stands at -Z and looks along +Z, so what is at -X is on the right.
-	local wall, stripe = rgb(96, 116, 168), rgb(108, 130, 184)
-	solid(world, "Block", V(24, 14, 0.4), C(0, 5, 5), wall)
+	local stripe = rgb(108, 130, 184)
+	solid(world, "Block", V(24, 14, 0.4), C(0, 5, 5), WALL)
 	for i = -5, 5 do
 		solid(world, "Block", V(0.8, 14, 0.1), C(i * 1.9, 5, 4.76), stripe)
 	end
@@ -213,21 +222,27 @@ function TelevisionAdvert.build(parent: Instance, options: any, breathe: () -> (
 
 	--[[ The light round a lamp: see-through plates standing behind it, each inside the one before. They are in the scene and
 	     not over the picture, so that he stands in front of his own light. ]]
-	local function aura(color: Color3, size: number, count: number)
-		local plates = table.create(count)
-		for i = 1, count do
-			local wide = size * (1 - (i - 1) / count)
-			plates[i] = solid(world, "Egg", V(wide, wide, 0.02), C(0, 0, 0), color, NEON, 1)
+	local function aura(color: Color3, size: number, peak: number)
+		local sizes, clear = TelevisionParts.soft(peak, if options.phone then 0.026 else 0.018)
+		local plates = table.create(#sizes)
+		for i, share in sizes do
+			plates[i] = solid(world, "Egg", V(size * share, size * share, 0.01), C(0, 0, 0), color, NEON, 1)
 		end
+		local lit = false
 		return function(spot: Vector3, strength: number)
+			local on = strength > 0.01
+			if not on and not lit then
+				return
+			end
+			lit = on
 			for i, plate in plates do
-				plate.CFrame = CFrame.lookAt(spot - V(0, 0, 0.03 * i), stage.camera.CFrame.Position)
-				plate.Transparency = 1 - strength * (0.035 + 0.075 * i / count)
+				plate.CFrame = CFrame.lookAt(spot - V(0, 0, 0.012 * i), stage.camera.CFrame.Position)
+				plate.Transparency = if on then clear(i, strength) else 1
 			end
 		end
 	end
-	local halo = aura(rgb(255, 196, 96), 8.6, if options.phone then 8 else 14)
-	local lampGlow = aura(rgb(255, 214, 140), 5, if options.phone then 6 else 10)
+	local halo = aura(GLOW, 10.4, 0.66)
+	local lampGlow = aura(rgb(255, 214, 140), 5.6, 0.5)
 
 	-- ── the lettering ──
 	local letters = layer(root, "Letters")
@@ -271,6 +286,8 @@ function TelevisionAdvert.build(parent: Instance, options: any, breathe: () -> (
 		-- ── the light ──
 		stage.frame.Ambient = rgb(150, 140, 128):Lerp(rgb(44, 48, 92), dark):Lerp(rgb(126, 98, 74), glow)
 		stage.frame.LightColor = rgb(140, 124, 96):Lerp(rgb(30, 36, 80), dark):Lerp(rgb(150, 104, 52), glow)
+		-- (About what his light makes of the wall, for whatever of it is seen through.)
+		stage.frame.BackgroundColor3 = WALL:Lerp(rgb(20, 24, 62), 0.75 * dark):Lerp(GLOW, 0.5 * glow)
 		shade.Color = rgb(255, 226, 150):Lerp(rgb(70, 66, 84), dark)
 		shade.Material = if dark > 0.5 then Enum.Material.SmoothPlastic else NEON
 		pieces[BELLY].Color = BELLY_OFF:Lerp(BELLY_ON, glow)

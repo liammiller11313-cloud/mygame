@@ -205,8 +205,9 @@ local function newBurst(parent: Instance, lit: boolean): Burst
 	sparks.Color = ColorSequence.new(BLOW.Core, BLOW.Edge)
 	sparks.LightEmission = 1
 	sparks.LightInfluence = 0
+	-- Pulled out along their flight, which is where this orientation lays the picture's WIDTH.
 	sparks.Orientation = Enum.ParticleOrientation.VelocityParallel
-	sparks.Squash = NumberSequence.new(1.6, 0)
+	sparks.Squash = NumberSequence.new(-1.6, 0)
 	sparks.Size = NumberSequence.new(0.34, 0)
 	sparks.Lifetime = NumberRange.new(0.14, 0.3)
 	sparks.Speed = NumberRange.new(14, 34)

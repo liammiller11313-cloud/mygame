@@ -107,7 +107,7 @@ function SmithStore:isDegraded(): boolean
 	return state.degraded
 end
 
--- Whether it is on this player's shelf. What costs nothing is on everybody's.
+-- Whether it is on this player's shelf. What costs nothing would be on everybody's.
 function SmithStore:owns(id: string): boolean
 	if state.owned[id] == true then
 		return true
@@ -137,8 +137,9 @@ function SmithStore:may(weaponId: string, id: string): (boolean, string?)
 end
 
 --[[ A gun's new level in words, for whoever announces it (`levelled`): which gun and which level, what that
-     paid, what the gun simply has from now on, and what can be bought for it. One to three short lines,
-     the best news first, because the place for them is as wide as a corner of a phone. ]]
+     paid, and what can be bought for it from now on: what a gun is known by (GunsmithConfig.Marks) by
+     itself and with its price, for a level alone gets nobody anything, and then the rest. One to three
+     short lines, the best news first, because the place for them is as wide as a corner of a phone. ]]
 function SmithStore:levelWords(weaponId: string, level: number, opened: { string }, scrip: number): { string }
 	local gun = WeaponConfig.get(weaponId)
 	local lines = {
@@ -150,15 +151,28 @@ function SmithStore:levelWords(weaponId: string, level: number, opened: { string
 			ProgressionConfig.CurrencySymbol
 		),
 	}
-	local yours, open = {}, {}
+	local open = {}
 	for _, id in opened do
 		local definition = GunsmithConfig.item(id)
-		if definition then
-			table.insert(if definition.price == 0 then yours else open, definition.name)
+		if not definition then
+			continue
+		elseif not table.find(GunsmithConfig.Marks, id) then
+			table.insert(open, definition.name)
+		elseif SmithStore:owns(id) then
+			-- Bought once is bought for every gun.
+			table.insert(lines, 2, definition.name .. " FITS IT NOW")
+		else
+			table.insert(
+				lines,
+				2,
+				string.format(
+					"%s OPENS · %s %d",
+					definition.name,
+					ProgressionConfig.CurrencySymbol,
+					definition.price
+				)
+			)
 		end
-	end
-	if #yours > 0 then
-		table.insert(lines, "YOURS NOW: " .. table.concat(yours, ", "))
 	end
 	if #open == 1 then
 		table.insert(lines, open[1] .. " OPENS")

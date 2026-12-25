@@ -142,7 +142,8 @@ end
      each. ]]
 function Ahead.coats(weaponId: string): { MeshPart }
 	local folder = ReplicatedStorage:FindFirstChild(SmithPieces.Coats)
-	local list, had = {}, {}
+	-- (A golden gun is Roblox's own metal and wears no coat: GunPaint.)
+	local list, had = {}, { Gold = true }
 	if not folder then
 		return list
 	end

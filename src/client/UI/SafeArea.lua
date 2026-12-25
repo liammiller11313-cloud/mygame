@@ -26,7 +26,19 @@
 	here is already divided by ScaleLayer's factor and can be used as an offset
 	inside any scaled layer as it stands. usable() does the same for a
 	ScreenGui's own AbsoluteSize, or a frame's, which is the honest measure of
-	what that screen can draw on whatever insets it has.
+	what that screen can draw on whatever insets it has, once it has been drawn.
+
+	── A SCREEN THAT HAS NEVER BEEN DRAWN SAYS 800 BY 600 ──────────────────────
+	Roblox measures a ScreenGui when it draws it, and not before. One that is
+	switched on for the first time answers 800 by 600 until the end of that
+	frame, whatever it is on, and one that was off while a window was dragged
+	answers the old size. A screen that measures itself as it opens, which is
+	when every one of them does, was laid out for that: the first shop and the
+	first gunsmith of every visit stood in the top left corner of the picture,
+	and stayed there, because nothing said that the size had come. So usable()
+	works the size out from the camera until the ScreenGui has been drawn, and
+	`changed` fires when its own answer turns out to be another one. A simulator
+	that always answers right cannot show this; it takes one that says 800x600.
 
 	── THE PICTURE IS WIDER THAN THE SAFE AREA ─────────────────────────────────
 	A phone with a notch draws the world to the edges of its glass and keeps
@@ -125,6 +137,9 @@ local TURN_SETTLE = 0.5
      32-bit number, so a third and two thirds need not make a whole. ]]
 local SCALE_SLACK = 0.001
 
+--[[ What Roblox answers for the size of a ScreenGui it has never drawn, on every screen. ]]
+local NEVER_DRAWN = Vector2.new(800, 600)
+
 export type Insets = {
 	-- The bottom edge of Roblox's top bar (0 when there is none).
 	top: number,
@@ -145,6 +160,17 @@ SafeArea.changed = Signal.new()
 
 local queued = false
 local viewportConnection: RBXScriptConnection? = nil
+
+-- What is known of a ScreenGui whose size has been asked for.
+type Measured = {
+	-- Whether its own AbsoluteSize can be believed: it has been drawn on the screen there is now.
+	drawn: boolean,
+	-- The size that was answered last, in real px: what its screen is laid out for.
+	given: Vector2,
+	-- Whether the second look, two frames on, is under way.
+	looking: boolean,
+}
+local measured: { [ScreenGui]: Measured } = {}
 
 -- ── small helpers ───────────────────────────────────────────────────────────
 
@@ -253,6 +279,17 @@ local function schedule()
 	task.defer(flush)
 end
 
+--[[ Another size of screen. The ScreenGuis that are off are not measured again until they are drawn, so what
+     they say of themselves is the old one from here on. ]]
+local function resized()
+	for gui, known in measured do
+		if not gui.Enabled then
+			known.drawn = false
+		end
+	end
+	schedule()
+end
+
 --[[ The viewport's changed signal belongs to one camera, and the camera is
      replaced on death, on spectate and on rejoin, so the connection is moved to
      each new one rather than left on a camera nobody renders through. The
@@ -264,8 +301,69 @@ local function watchCamera()
 	end
 	local camera = Workspace.CurrentCamera
 	if camera then
-		viewportConnection = camera:GetPropertyChangedSignal("ViewportSize"):Connect(schedule)
+		viewportConnection = camera:GetPropertyChangedSignal("ViewportSize"):Connect(resized)
 	end
+end
+
+--[[ The size `gui` will have when it is drawn, in real px, worked out without asking it: the camera's own
+     viewport is the device-safe area, which is what a screen that ignores the top bar has. ]]
+local function sizeToCome(gui: ScreenGui): Vector2
+	local size = viewport()
+	if gui.ScreenInsets == Enum.ScreenInsets.None then
+		local real = deviceEdges()
+		return if real then size + Vector2.new(real.left + real.right, real.top + real.bottom) else size
+	elseif gui.ScreenInsets == Enum.ScreenInsets.CoreUISafeInsets then
+		return size - Vector2.new(0, GuiService:GetGuiInset().Y)
+	end
+	return size
+end
+
+--[[ `gui` has been drawn, so it knows its own size now. When that is not the one it was laid out for, everybody
+     lays out again. ]]
+local function hasBeenDrawn(gui: ScreenGui, known: Measured)
+	known.drawn = true
+	if gui.AbsoluteSize ~= known.given then
+		schedule()
+	end
+end
+
+--[[ The size of `gui` in real px: its own word once it has been drawn, and what it is going to be until then.
+     See the top of this file. ]]
+local function sizeOf(gui: ScreenGui): Vector2
+	local known = measured[gui]
+	if not known then
+		local new: Measured = { drawn = false, given = Vector2.zero, looking = false }
+		known = new
+		measured[gui] = new
+		gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+			hasBeenDrawn(gui, new)
+		end)
+		gui.Destroying:Once(function()
+			measured[gui] = nil
+		end)
+	end
+	local size = gui.AbsoluteSize
+	if not known.drawn then
+		local toCome = sizeToCome(gui)
+		if toCome.X >= 1 and toCome.Y >= 1 then
+			size = toCome
+		end
+		--[[ And its own word two frames on, in case the size it had already was the right one: nothing changes
+		     then, and no signal comes. ]]
+		if not known.looking then
+			known.looking = true
+			task.spawn(function()
+				task.wait()
+				task.wait()
+				known.looking = false
+				if measured[gui] == known and gui.Enabled and gui.AbsoluteSize ~= NEVER_DRAWN then
+					hasBeenDrawn(gui, known)
+				end
+			end)
+		end
+	end
+	known.given = size
+	return size
 end
 
 -- ── the API ─────────────────────────────────────────────────────────────────
@@ -302,10 +400,13 @@ end
 --[[ How much room `gui` has to draw in, in reference px: its own AbsoluteSize
      over the factor. For a ScreenGui that is the rect its ScreenInsets leave
      it: the device-safe area for one that ignores the inset, and the whole
-     picture for one that bleeds, whose readable room is its inner() frame's. ]]
+     picture for one that bleeds, whose readable room is its inner() frame's.
+     Right from the moment it is switched on, before it has ever been drawn.
+     Listen to `changed` as well: it fires when a screen that was asked about
+     turns out to have another size. ]]
 function SafeArea.usable(gui: GuiBase2d): (number, number)
 	local scale = factor()
-	local size = gui.AbsoluteSize
+	local size = if gui:IsA("ScreenGui") then sizeOf(gui) else gui.AbsoluteSize
 	return size.X / scale, size.Y / scale
 end
 
@@ -453,7 +554,7 @@ end
 
 Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
 	watchCamera()
-	schedule()
+	resized()
 end)
 watchCamera()
 

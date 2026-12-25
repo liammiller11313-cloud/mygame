@@ -462,7 +462,7 @@ local function charm(gun: Gun, id: string)
 		local light = Instance.new("PointLight")
 		light.Color = WARM
 		light.Range = 3
-		light.Brightness = 0.5
+		light.Brightness = 0.16
 		light.Shadows = false
 		light.Parent = shine
 	end

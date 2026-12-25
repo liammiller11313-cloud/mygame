@@ -145,6 +145,8 @@ SCREENS = {
     "FL_LoadoutPicker": (WORDS, "the loadout card at the start of a round, which has no scrim on purpose"),
     "FL_LobbyClock": (WORDS, "the lobby's countdown"),
     "FL_Orders": (WORDS, "the orders card"),
+    "FL_PaintAhead": (WORDS, "nothing to read: a square of 160 px that lets all but a fiftieth through, in which meshes are "
+                      "drawn so that Roblox fetches their paint"),
     "FL_PartyInvite": (WORDS, "an invitation to a party, and the line that says whose pick it was"),
     "FL_Rivals": (WORDS, "EVERY MAN FOR THEMSELVES: its card under the clock and the list of who is still in"),
     "FL_RivalsOut": (WORDS, "the card of whoever is out of it, in the middle, with nothing behind it"),
@@ -961,7 +963,8 @@ PINS = (
      "frame.Size = UDim2.new(1, -left - offsetFor(real.right, scale), 1, -top - offsetFor(real.bottom, scale))"),
     (SAFE_AREA, "SafeArea.inner", "local connection = SafeArea.changed:connect(place)"),
     (SAFE_AREA, "SafeArea.edges", "left = offsetFor(real.left, scale)"),
-    (SAFE_AREA, "watchCamera", 'camera:GetPropertyChangedSignal("ViewportSize"):Connect(schedule)'),
+    (SAFE_AREA, "watchCamera", 'camera:GetPropertyChangedSignal("ViewportSize"):Connect(resized)'),
+    (SAFE_AREA, "resized", "schedule()"),
     (SAFE_AREA, None, 'playerGui:GetPropertyChangedSignal("CurrentScreenOrientation"):Connect(function() '
      "schedule() task.delay(TURN_SETTLE, schedule) end)"),
     (WIDGETS, "Widgets.scrim", "SafeArea.cover(scrim)"),

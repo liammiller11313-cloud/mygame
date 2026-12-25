@@ -11,7 +11,9 @@
 
 	── THE NIGHT ───────────────────────────────────────────────────────────────
 	A ViewportFrame has no fog. Five big see-through sheets stand one behind the other up the
-	road, and whoever walks toward the camera comes through them one by one. The police car's
+	road, and whoever walks toward the camera comes through them one by one. Behind the last of
+	them stands the sky, in strips, so that it lies on its side with everything else when the
+	camera does. The police car's
 	light is the color of those sheets and of the one light there is, going between red and
 	blue a little more than once a second, and it swells rather than flashes.
 
@@ -56,6 +58,18 @@ local COMING = {
 	{ x = -4.4, z = 46, speed = 3.2, face = 0, look = 4 },
 	{ x = 4.6, z = 40, speed = 2.6, face = 0.12, look = 5 },
 	{ x = -12.5, z = 50, speed = 3, face = -0.25, look = 1 },
+}
+
+local FOG = rgb(38, 44, 62)
+local SKY = 12 -- strips
+-- What a sheet of it is made of, from the ground up: from, to, and how clear.
+local MIST = {
+	{ -12, 6.2, 0.66 },
+	{ 6.2, 7.5, 0.74 },
+	{ 7.5, 9, 0.82 },
+	{ 9, 11, 0.9 },
+	{ 11, 14, 0.95 },
+	{ 14, 40, 0.985 },
 }
 
 local TelevisionLive = {}
@@ -202,24 +216,43 @@ function TelevisionLive.build(parent: Instance, options: any, lines: { any }, br
 	local phone, reduced = options.phone, options.reduced
 	local root = layer(parent, "Live")
 	root.BackgroundTransparency = 0
-	root.BackgroundColor3 = rgb(255, 255, 255)
-	TelevisionParts.fade(
-		root,
-		90,
-		nil,
-		{ { 0, rgb(8, 10, 20) }, { 0.3, rgb(20, 24, 40) }, { 0.45, rgb(38, 42, 60) }, { 1, rgb(24, 26, 36) } }
-	)
+	root.BackgroundColor3 = FOG
 
-	local stage =
-		TelevisionParts.stage(root, "Street", rgb(92, 94, 112), rgb(120, 110, 110), V(0.35, -0.5, 0.8))
+	local stage = TelevisionParts.stage(
+		root,
+		"Street",
+		rgb(92, 94, 112),
+		rgb(120, 110, 110),
+		V(0.35, -0.5, 0.8),
+		FOG,
+		true
+	)
 	local world = stage.world
+	-- Darker the higher, and no light falls on it. As high as the camera sees it is a strip for every few studs.
+	for i = 0, SKY do
+		local from, tall = -3 + 3 * i, if i == SKY then 130 else 3
+		solid(
+			world,
+			"Block",
+			V(300, tall, 0.4),
+			C(0, from + tall / 2, 108),
+			rgb(46, 52, 76):Lerp(rgb(8, 10, 22), i / SKY),
+			NEON
+		)
+	end
 	local lit = buildStreet(world, phone, breathe)
+	--[[ Thick along the ground and thin toward the sky, or there would be no night over the roofs. Nothing here fades from
+	     one edge to the other, so each sheet is a few strips, and what one is thinner by than the next cannot be seen. ]]
 	local sheets = {}
 	for i, z in { 12.5, 18, 24, 32, 44 } do
-		if not phone or i ~= 2 then
+		if phone and i == 2 then
+			continue
+		end
+		for _, strip in MIST do
+			local from, to, clear = strip[1], strip[2], strip[3]
 			table.insert(
 				sheets,
-				solid(world, "Block", V(110, 60, 0.1), C(0, 18, z), rgb(38, 44, 62), NEON, 0.66)
+				solid(world, "Block", V(110, to - from, 0.1), C(0, (from + to) / 2, z), FOG, NEON, clear)
 			)
 		end
 	end
@@ -294,9 +327,9 @@ function TelevisionLive.build(parent: Instance, options: any, lines: { any }, br
 	mic[3] = { solid(world, "Block", V(0.2, 0.28, 0.28), C(0, -50, 0), rgb(196, 40, 44)), C(-0.2, 0, 0) }
 
 	-- ── over the picture ── the car's light in the wet air, and the rain.
-	local redGlow = TelevisionParts.glow(root, "Red", 0, 0, 250, rgb(255, 50, 50), if phone then 6 else 10)
-	local blueGlow = TelevisionParts.glow(root, "Blue", 0, 0, 250, rgb(70, 120, 255), if phone then 6 else 10)
-	local lampGlow = TelevisionParts.glow(root, "Lamp", 0, 0, 150, rgb(255, 206, 140), if phone then 5 else 8)
+	local redGlow = TelevisionParts.glow(root, "Red", 0, 0, 290, rgb(255, 50, 50), 0.72, phone)
+	local blueGlow = TelevisionParts.glow(root, "Blue", 0, 0, 290, rgb(70, 120, 255), 0.72, phone)
+	local lampGlow = TelevisionParts.glow(root, "Lamp", 0, 0, 170, rgb(255, 206, 140), 0.62, phone)
 	local rain = {}
 	for i = 1, if phone then 16 else 34 do
 		local near = dice(i + 500)
@@ -334,6 +367,7 @@ function TelevisionLive.build(parent: Instance, options: any, lines: { any }, br
 		for _, sheet in sheets do
 			sheet.Color = fog
 		end
+		stage.frame.BackgroundColor3 = fog
 		live.color = rgb(120, 130, 170):Lerp(rgb(255, 90, 90), 0.6 * red):Lerp(rgb(90, 130, 255), 0.6 * blue)
 		live.brightness = if fallen then 0.34 else 0.5
 

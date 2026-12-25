@@ -14,11 +14,15 @@
 	a walrus on a rifle must not have to choose between that and the rifle. Scrip comes from getting
 	somewhere, so what one sees on a gun says how far its owner has come.
 
-	It has to pay as well as cost. So every level a gun reaches is worth something by itself: Scrip in
-	the hand, and at six of them a thing with no price, which every gun that has come that far simply
-	has: a first can on the very first visit, the dog tags, Little Wally, the tiger, Gold Wally and at
-	the end the gold. A first evening pays for a paint of one's own choosing, and the whole shelf
-	costs a little less than the pass (scripts/economy.py holds both).
+	Every one of them takes both, first the level and then its price: a level opens a paint, and does
+	not hand it over. (That is the owner's rule. Until alpha 76 six of them came with a level for nothing.)
+
+	It has to pay as well as cost. So every level a gun reaches is worth Scrip in the hand, and six of
+	the looks are what a gun is known by on its way up (`Marks`): a first can, the dog tags, Little
+	Wally, the tiger, Gold Wally and at the end the gold. None of those costs more than its gun has paid
+	by the time it opens, but for the first two, which cost next to nothing: whoever has saved up has
+	it on the spot. A first evening pays for a paint of one's own choosing, and the whole shelf costs
+	about as much as the pass (scripts/economy.py holds all of that).
 
 	── EVERY PART GIVES SOMETHING AND COSTS SOMETHING ──────────────────────────
 	Parts count in every mode, against players as well, so none of them may simply be better than
@@ -65,7 +69,7 @@ export type Part = {
 export type Paint = {
 	id: string,
 	name: string,
-	price: number, -- in Scrip; 0 is not for sale, and on every gun that has the level
+	price: number, -- in Scrip, and paid when the gun has come far enough. (0 would be free with the level.)
 	level: number,
 	--[[ Which coat it is laid on with (Shared/Util/GunPaint). The first color is all of a plain one;
 	     a pattern has both. ]]
@@ -360,8 +364,8 @@ local function paint(
 end
 
 GunsmithConfig.Paints = table.freeze({
-	-- One can stands open on the bench for whoever sits down there for the first time.
-	Bone = paint("Bone", "BONE", 0, 1, "Solid", rgb(232, 222, 200)),
+	-- The cheapest thing there is, for whoever sits down there for the first time.
+	Bone = paint("Bone", "BONE", 20, 1, "Solid", rgb(232, 222, 200)),
 	Sand = paint("Sand", "SAND", 40, 1, "Solid", rgb(196, 164, 116)),
 	Moss = paint("Moss", "MOSS", 40, 1, "Solid", rgb(92, 108, 70)),
 	Rust = paint("Rust", "RUST", 60, 2, "Solid", rgb(158, 78, 44)),
@@ -375,17 +379,17 @@ GunsmithConfig.Paints = table.freeze({
 	Snowfall = paint("Snowfall", "SNOWFALL", 140, 6, "Blotch", rgb(236, 238, 240), rgb(128, 136, 144)),
 	NightShift = paint("NightShift", "NIGHT SHIFT", 160, 8, "Blotch", rgb(66, 76, 94), rgb(24, 27, 34)),
 
-	-- Half way up, and it is the gun's own.
-	Tiger = paint("Tiger", "TIGER", 0, 10, "Tiger", rgb(226, 138, 40), rgb(26, 22, 18)),
+	-- Half way up.
+	Tiger = paint("Tiger", "TIGER", 160, 10, "Tiger", rgb(226, 138, 40), rgb(26, 22, 18)),
 	Ghost = paint("Ghost", "GHOST", 180, 9, "Tiger", rgb(206, 210, 214), rgb(58, 62, 68)),
 	Toxic = paint("Toxic", "TOXIC", 220, 12, "Tiger", rgb(170, 206, 52), rgb(24, 28, 20)),
 
 	WallyPrint = paint("WallyPrint", "WALLY PRINT", 200, 7, "Wally", rgb(230, 216, 184), rgb(112, 74, 48)),
 	WallyNight = paint("WallyNight", "WALLY NIGHT", 240, 11, "Wally", rgb(44, 50, 66), rgb(196, 176, 140)),
 
-	--[[ Not for sale: a gun that has reached the last level has it, and no other gun does. It is the
-	     one thing on the bench that says somebody did this and did not buy it. ]]
-	Gold = paint("Gold", "GOLD", 0, 20, "Gold", rgb(232, 182, 72)),
+	--[[ The dearest, and on a gun that has reached the last level and on no other: whoever is seen with it
+	     has paid for it and has done that as well. ]]
+	Gold = paint("Gold", "GOLD", 350, 20, "Gold", rgb(232, 182, 72)),
 }) :: { [string]: Paint }
 
 -- In the order the cans stand on the shelf.
@@ -418,13 +422,13 @@ end
 
 GunsmithConfig.Charms = table.freeze({
 	LuckyRound = charm("LuckyRound", "LUCKY ROUND", 60, 2),
-	DogTags = charm("DogTags", "DOG TAGS", 0, 3),
+	DogTags = charm("DogTags", "DOG TAGS", 40, 3),
 	Dice = charm("Dice", "DICE", 80, 3),
 	Duck = charm("Duck", "RUBBER DUCK", 100, 4),
-	Wally = charm("Wally", "LITTLE WALLY", 0, 5),
+	Wally = charm("Wally", "LITTLE WALLY", 80, 5),
 	Bulb = charm("Bulb", "LIGHT BULB", 140, 6),
 	RocketWally = charm("RocketWally", "ROCKET WALLY", 200, 10),
-	GoldWally = charm("GoldWally", "GOLD WALLY", 0, 15),
+	GoldWally = charm("GoldWally", "GOLD WALLY", 250, 15),
 }) :: { [string]: Charm }
 
 -- In the order they hang on the nails.
@@ -438,6 +442,9 @@ GunsmithConfig.CharmOrder = table.freeze({
 	"RocketWally",
 	"GoldWally",
 })
+
+-- What a gun is known by on its way up, in the order of their levels: the clipboard's own page.
+GunsmithConfig.Marks = table.freeze({ "Bone", "DogTags", "Wally", "Tiger", "GoldWally", "Gold" })
 
 -- ── a name ──────────────────────────────────────────────────────────────────
 
@@ -611,8 +618,8 @@ function GunsmithConfig.xpFor(level: number): number
 end
 
 --[[ What a level of a gun pays, in Scrip, the moment it is reached. As a level of one's own does
-     (ProgressionConfig.scripForLevel), every fifth pays more, and those are the ones something comes
-     free with. ]]
+     (ProgressionConfig.scripForLevel), every fifth pays more, and those are the ones that open what a
+     gun is known by (`Marks`). ]]
 GunsmithConfig.ScripPerLevel = 10
 GunsmithConfig.ScripEveryFifth = 50
 
@@ -706,8 +713,7 @@ local function eachFor(weaponId: string, look: (id: string, level: number) -> ()
 	end
 end
 
---[[ What this level opens on this gun. What has no price is the gun's from now on, the rest can be
-     bought. ]]
+-- What this level opens on this gun: what can be bought for it from now on.
 function GunsmithConfig.openedAt(weaponId: string, level: number): { string }
 	local ids = {}
 	eachFor(weaponId, function(id, at)

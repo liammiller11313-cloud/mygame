@@ -91,7 +91,7 @@ kit.light(
     Color=Ref("HelicopterModel.SearchColor", SEARCH_COLOR),
     Range=Ref("HelicopterModel.SearchRange", 60),
     Angle=Ref("HelicopterModel.SearchAngle", 28),
-    Brightness=Ref("HelicopterModel.SearchBrightness", 8),
+    Brightness=Ref("HelicopterModel.SearchBrightness", 2),
     Shadows=True,
     Enabled=False,
 )
@@ -1307,11 +1307,14 @@ DOC = """\tHelicopterModel — the Campaign escape helicopter, as built when nob
 \tnamed above."""
 
 CONSTANTS = """--[[ The searchlight: a cold white pencil beam, the one hard light in the
-     scene. Range is capped at 60 by Roblox. ]]
+     scene. Range is capped at 60 by Roblox. As strong as it can be without
+     burning out what it finds: at 8 a real picture showed whoever wore white,
+     the mast and the wall behind them as blank paper. By day the film turns it
+     down (CutsceneNight.search). ]]
 HelicopterModel.SearchColor = rgb(235, 242, 255)
 HelicopterModel.SearchRange = 60
 HelicopterModel.SearchAngle = 28
-HelicopterModel.SearchBrightness = 8
+HelicopterModel.SearchBrightness = 2
 """
 
 

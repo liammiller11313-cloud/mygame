@@ -4208,6 +4208,9 @@ local function driveHelicopter(state, t: number, dt: number): CFrame
 				state.beam.Width1 = width
 			end
 		end
+		if state.beamInside then
+			require(Shared.Util.SoftShaft).follow(state.beam, state.beamInside)
+		end
 	end
 
 	--[[ The anti-collision lamps, every one together: a short flash once a
@@ -4908,6 +4911,8 @@ function CutsceneController:play(spec): boolean
 			beam.Segments = 1
 			beam.Enabled = false
 			beam.Parent = model
+			-- Several, one inside the other, so that it has no edge (Shared/Util/SoftShaft).
+			state.beamInside = require(Shared.Util.SoftShaft).fill(beam, 8)
 			state.beam = beam
 			state.beamEnd = anchor
 		end
@@ -5040,7 +5045,9 @@ function CutsceneController:play(spec): boolean
 		     at their limit; and a fault in it costs the film only its night
 		     light, never the escape. ]]
 		local lit, rig = pcall(function()
-			return require(script.Parent.CutsceneNight).build({
+			local Night = require(script.Parent.CutsceneNight)
+			Night.search(state.parts.spot, state.beam)
+			return Night.build({
 				model = model,
 				parts = state.parts,
 				grade = grade,

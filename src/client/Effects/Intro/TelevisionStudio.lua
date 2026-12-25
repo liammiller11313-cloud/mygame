@@ -7,6 +7,8 @@
 	half the lamps are out, the spots have run together, his tie is pulled down, somebody runs
 	past behind him, and he says her name with a hand at his ear.
 
+	The owner of the place can have somebody of his own at the desk (NewsGuest).
+
 	The wall is flat and lies under a ViewportFrame with a clear back; he, the desk and whoever
 	runs are solid. One light from one side is all a ViewportFrame has, so "half the lamps" is
 	that light turned round and down, and the wall's own lamps going out one after another.
@@ -18,6 +20,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local IntroConfig = require(Shared.Config.IntroConfig)
 local UITheme = require(Shared.Config.UITheme)
 
+local NewsGuest = require(script.Parent.NewsGuest)
 local NewsPeople = require(script.Parent.NewsPeople)
 local TelevisionNews = require(script.Parent.TelevisionNews)
 local TelevisionParts = require(script.Parent.TelevisionParts)
@@ -31,6 +34,8 @@ local rad = math.rad
 local rgb = Color3.fromRGB
 
 local WORDS = IntroConfig.Words
+-- About what his wall is behind him, the first time and the second.
+local LIT_WALL, DARK_WALL = rgb(32, 48, 88), rgb(12, 19, 38)
 local SECOND = 25 -- anything after this is his second time on
 local RUNS = { 31.15, 32.15 } -- somebody, behind him
 
@@ -187,8 +192,15 @@ function TelevisionStudio.build(parent: Instance, options: any, lines: { any }, 
 	breathe()
 
 	-- ── the desk and the man ──
-	local stage =
-		TelevisionParts.stage(root, "Desk", rgb(128, 130, 142), rgb(150, 146, 138), V(-0.45, -0.7, 0.8))
+	local stage = TelevisionParts.stage(
+		root,
+		"Desk",
+		rgb(128, 130, 142),
+		rgb(150, 146, 138),
+		V(-0.45, -0.7, 0.8),
+		LIT_WALL,
+		false
+	)
 	stage.camera.FieldOfView = 30
 	local world = stage.world
 	local top, side = rgb(74, 82, 104), rgb(36, 44, 68)
@@ -231,7 +243,13 @@ function TelevisionStudio.build(parent: Instance, options: any, lines: { any }, 
 	end
 	solid(world, "Block", V(0.06, 0.26, 0.07), cupAt * C(0.34, 0.27, 0), rgb(232, 232, 228))
 	breathe()
-	local reader = NewsPeople.reader(world, phone)
+	local came, reader = pcall(NewsGuest.reader, stage.frame)
+	if not came then
+		warn("[Intro] the News Reporter in Assets cannot read the news: " .. tostring(reader))
+	end
+	if not came or not reader then
+		reader = NewsPeople.reader(world, phone)
+	end
 	breathe()
 	local runner = NewsPeople.walker(world, phone, nil)
 	breathe()
@@ -253,6 +271,7 @@ function TelevisionStudio.build(parent: Instance, options: any, lines: { any }, 
 			end
 			sign.TextTransparency = if second then 0.8 else 0.25
 			stage.frame.Ambient = if second then rgb(80, 86, 112) else rgb(128, 130, 142)
+			stage.frame.BackgroundColor3 = if second then DARK_WALL else LIT_WALL
 			stage.frame.LightColor = if second then rgb(168, 160, 160) else rgb(150, 146, 138)
 			stage.frame.LightDirection = if second then V(-1, -0.35, 0.42) else V(-0.45, -0.7, 0.8)
 			studio.color = if second then rgb(120, 146, 220) else rgb(168, 196, 255)

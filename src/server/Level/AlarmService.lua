@@ -106,6 +106,8 @@ local STANDS_LEAST = 3 -- with fewer places round it, it stands in a wall or out
 
 local RED = Color3.fromRGB(255, 40, 30)
 local AMBER = Color3.fromRGB(255, 170, 60)
+-- As bright as it can be and still be amber on the wall beside it (docs/LOOK.md, "Light, drops and screens").
+local AMBER_BRIGHT = 1.2
 local BOX_COLOR = Color3.fromRGB(150, 32, 28)
 local LINE = "Car alarm! They're going for it."
 local LINE_SHOP = "Shop alarm! They're going for it."
@@ -429,7 +431,7 @@ local function dressCar(host: Host, box: Box, folder: Instance)
 			-- One light an end does for both.
 			table.insert(rig.amber, {
 				part = lamp,
-				light = if side == 1 then lightOn(lamp, AMBER, 22, 2.2) else nil,
+				light = if side == 1 then lightOn(lamp, AMBER, 22, AMBER_BRIGHT) else nil,
 			})
 		end
 		local over = box.at + out * long * 0.24 + Vector3.yAxis * (box.high / 2 + 2)
@@ -494,7 +496,7 @@ local function dressShop(host: Host, folder: Instance)
 		AMBER,
 		folder
 	)
-	table.insert(rig.amber, { part = lamp, light = lightOn(lamp, AMBER, 24, 2.2) })
+	table.insert(rig.amber, { part = lamp, light = lightOn(lamp, AMBER, 24, AMBER_BRIGHT) })
 	host.at = at
 end
 

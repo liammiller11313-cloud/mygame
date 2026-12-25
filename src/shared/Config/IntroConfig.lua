@@ -122,12 +122,12 @@ IntroConfig.Shots = table.freeze({
 		look = { V(0, 3.9, 2.8) },
 		fov = { 42 },
 	},
-	-- From behind the couch, between two heads, and in.
+	-- From behind the couch, between two heads and over any helmet, and in.
 	{
 		name = "PushIn",
 		from = 13.9,
 		to = 17.4,
-		eye = { V(1.5, 6.1, 6.2), V(0, 4.4, -4) },
+		eye = { V(1.6, 6.7, 6.2), V(0, 4.4, -4) },
 		look = { V(0, 4.2, -10.2) },
 		fov = { 50, 48 },
 	},
@@ -167,13 +167,14 @@ IntroConfig.Shots = table.freeze({
 		look = { V(-4, 4, -4) },
 		fov = { 58 },
 	},
-	-- Low, over the sill, toward the glass, and what is under the street lamp.
+	-- Toward the glass, as high as an eye is, over the plant on the sill: what is under the street lamp, and what
+	-- burns behind him.
 	{
 		name = "Window",
 		from = 39.4,
 		to = 43.9,
-		eye = { V(-5.4, 3.1, -2.5), V(-8, 3.2, -2.9) },
-		look = { V(-30, 5.6, -2.9), V(-30, 6.4, -3.1) },
+		eye = { V(-5.4, 4.3, -2.5), V(-8, 4.2, -2.9) },
+		look = { V(-30, 5.3, -2.9), V(-30, 5.7, -3.1) },
 		fov = { 33, 36 },
 	},
 	{

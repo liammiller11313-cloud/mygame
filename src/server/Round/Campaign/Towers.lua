@@ -83,6 +83,7 @@ local AudioConfig = require(Shared.Config.AudioConfig)
 local CampaignConfig = require(Shared.Config.CampaignConfig)
 local RaycastUtil = require(Shared.Util.RaycastUtil)
 local Registry = require(Shared.Util.Registry)
+local SoftShaft = require(Shared.Util.SoftShaft)
 local Trove = require(Shared.Util.Trove)
 
 local LightMarks = require(script.Parent.Parent.Parent.Assets.LightMarks)
@@ -191,6 +192,7 @@ local SHAFT_LENGTH = 18.5
 local SHAFT_WIDTH_LENS = 0.8
 local SHAFT_WIDTH_FAR = 8
 local SHAFT_TRANSPARENCY = 0.6 -- at the glass; 1 at the far end
+local SHAFT_LAYERS = 4 -- one inside the other (Shared/Util/SoftShaft)
 
 --[[ LIGHT TOWER n on the strip over the control panel: dark print on white,
      lit by the world like the strip, so it reads as ink on it. Drawn only
@@ -598,6 +600,10 @@ local function addShafts(lamps: { BasePart }, shafts: { Beam })
 		shaft.Enabled = false
 		shaft.Parent = lamp
 		table.insert(shafts, shaft)
+		-- One alone would have a hard edge.
+		for _, inside in SoftShaft.fill(shaft, SHAFT_LAYERS) do
+			table.insert(shafts, inside)
+		end
 	end
 end
 
