@@ -325,6 +325,8 @@ local function buildRow(layer: Frame, play: GuiButton?)
 	     targets. ]]
 	local press = Widgets.button(frame, "Places")
 	Widgets.round(press, SHAPE.Tile)
+	-- Over the faces and the names, which are not part of it: a finger is given to what is on top.
+	press.ZIndex = 2
 
 	local places: { Place } = {}
 	for index = 1, PLACES do

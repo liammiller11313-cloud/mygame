@@ -1182,6 +1182,8 @@ local function build()
 	local scrim = Widgets.scrim(layer, 0)
 	local front = Widgets.frame(layer, "Front", COLOR.Background, 1)
 	front.Size = UDim2.fromScale(1, 1)
+	-- It lies over the scrim, so on a touch screen it keeps a stray finger off the menu behind.
+	front.Active = true
 	-- The dark the shop opens in, over everything in it, until the lamp has caught.
 	local veil = Widgets.frame(layer, "Veil", COLOR.Background, 1)
 	veil.Size = UDim2.fromScale(1, 1)

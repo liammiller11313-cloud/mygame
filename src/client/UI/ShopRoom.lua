@@ -156,6 +156,8 @@ function ShopRoom.new(scrim: GuiObject, veil: GuiObject, onLevel: (level: number
 
 	-- Last, so that a scratch crosses the wall and the counter, and never a word or the gun.
 	local grain = FilmGrain.new(wall, { zIndex = 1 })
+	-- Down until the shop opens: `draw` puts it up and takes it away.
+	veil.Visible = false
 
 	return setmetatable({
 		wall = wall,
@@ -236,6 +238,10 @@ local function draw(self: any, level: number, flash: number, veil: number)
 	if veil ~= self.veiled then
 		self.veiled = veil
 		self.veil.BackgroundTransparency = veil
+		--[[ And gone once it is clear, not only unseen. It lies over every button in here. A mouse
+		     goes through a sheet like that, but on an iPad nothing in the shop could be pressed or
+		     scrolled, and no other page had one. ]]
+		self.veil.Visible = veil < 1
 	end
 	if math.abs(level - self.drawn) >= EPSILON then
 		self.drawn = level

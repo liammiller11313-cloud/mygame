@@ -16,6 +16,10 @@
 	with a UIStroke-free fill, because a hundred ImageLabels would cost real frame
 	time on a phone for something the player looks at for four seconds.
 
+	They hang straight from the screen they fly over, with no layer of their own. One lay
+	there for the whole of the results, unseen and over both ways out of them, and on a touch
+	screen a finger is given to what is on top.
+
 	── WHY THIS IS ITS OWN FILE ─────────────────────────────────────────────────
 	It used to live at the top of MainMenuController, where its twelve tuning
 	constants and three pieces of state sat in the same scope as the menu's own.
@@ -62,7 +66,6 @@ export type Piece = {
 }
 
 export type Confetti = {
-	layer: Frame,
 	pieces: { Piece },
 	active: number,
 	burst: (self: Confetti) -> (),
@@ -70,19 +73,14 @@ export type Confetti = {
 	update: (self: Confetti, dt: number) -> (),
 }
 
---[[ Builds the layer and the pool once. Pieces live hidden until a burst claims
-     them, so there is no allocation at the moment the player is looking. ]]
+--[[ Builds the pool once, on `parent`, which fills the screen. Pieces live hidden until a
+     burst claims them, so there is no allocation at the moment the player is looking. ]]
 function Confetti.new(parent: Instance): Confetti
-	local layer = Widgets.frame(parent, "Confetti", UITheme.Color.Background, 1)
-	layer.Size = UDim2.fromScale(1, 1)
-	layer.ClipsDescendants = true
-	layer.ZIndex = 3
-
-	local self = setmetatable({ layer = layer, pieces = {}, active = 0 }, Confetti)
+	local self = setmetatable({ pieces = {}, active = 0 }, Confetti)
 
 	local palette = UITheme.SurvivorColors
 	for index = 1, COUNT do
-		local piece = Widgets.frame(layer, "Piece" .. index, palette[((index - 1) % #palette) + 1], 0)
+		local piece = Widgets.frame(parent, "Confetti" .. index, palette[((index - 1) % #palette) + 1], 0)
 		piece.AnchorPoint = Vector2.new(0.5, 0.5)
 		piece.Size = UDim2.fromOffset(WIDTH, HEIGHT)
 		piece.Visible = false
