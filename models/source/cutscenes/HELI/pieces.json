@@ -1,0 +1,11 @@
+{
+  "HC_Boom": {"center": [0.0, 8.2371, 15.5212], "size": [7.3234, 11.0058, 20.4424], "triangles": 6404, "file": "HELI2"},
+  "HC_Cowling": {"center": [0.0, 11.4072, 3.695], "size": [5.46, 3.9855, 17.45], "triangles": 5178, "file": "HELI1"},
+  "HC_DoorSlid": {"center": [-3.7212, 5.99, 3.4], "size": [0.2325, 5.24, 3.2], "triangles": 722, "file": "HELI1"},
+  "HC_Glass": {"center": [-0.0624, 6.8399, -3.7413], "size": [7.1851, 4.7686, 16.3526], "triangles": 584, "file": "HELI1"},
+  "HC_Hull": {"center": [0.0, 6.0576, -3.8655], "size": [7.5, 8.7248, 18.4909], "triangles": 7858, "file": "HELI1"},
+  "HC_MainRotor": {"center": [0.0, -0.125, 0.0], "size": [28.7898, 1.93, 28.7898], "triangles": 4002, "file": "HELI2", "frame": "own", "rest": [0, 13.6, 0.4], "hinge": [0, 13.6, 0.4], "axis": [0, 1, 0]},
+  "HC_Searchlight": {"center": [0.0, 0.0097, 0.0038], "size": [1.19, 1.0894, 1.2976], "triangles": 1798, "file": "HELI2", "frame": "own", "rest": [0, 2.45, -9.95], "hinge": [0, 2.45, -9.95], "axis": [0, 1, 0], "turned": "CFrame.Angles(math.rad(-25), 0, 0): the beam goes down its own -Z"},
+  "HC_Skids": {"center": [0.0, 1.285, -1.6281], "size": [7.44, 2.57, 16.0427], "triangles": 3032, "file": "HELI2"},
+  "HC_TailRotor": {"center": [0.0, 0.21, 0.0], "size": [4.8, 0.92, 4.8], "triangles": 1482, "file": "HELI2", "frame": "own", "rest": [-0.62, 12.2, 24.0], "hinge": [-0.62, 12.2, 24.0], "axis": [-1, 0, 0], "turned": "CFrame.Angles(0, 0, math.rad(90)): its own +Y lies along the helicopter's -X"}
+}

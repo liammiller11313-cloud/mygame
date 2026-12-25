@@ -1,0 +1,7 @@
+{
+  "HC_Cabin": {"center": [0.0, 6.315, 0.5665], "size": [6.8, 6.03, 8.373], "triangles": 4468, "file": "CABIN1"},
+  "HC_Cockpit": {"center": [0.0, 6.0964, -6.96], "size": [6.76, 6.3873, 6.68], "triangles": 7285, "file": "CABIN1"},
+  "HC_Kit": {"center": [-0.002, 6.0675, 0.5412], "size": [6.2581, 5.125, 8.1501], "triangles": 5651, "file": "CABIN1"},
+  "HC_Panel": {"center": [0.0, 6.8911, -7.204], "size": [4.86, 4.2038, 3.328], "triangles": 68, "file": "CABIN1"},
+  "HC_Seats": {"center": [0.1335, 6.3632, 0.6487], "size": [6.3829, 5.7263, 8.0534], "triangles": 6476, "file": "CABIN1"}
+}

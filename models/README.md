@@ -1,8 +1,8 @@
 # Models made for this game
 
-Guns, and the living room of the Campaign's film, modeled in Blender. Rojo does not bring these in:
-Roblox only draws a mesh that was uploaded, and Studio's **Import 3D** is what uploads one. The steps
-are in [`docs/WEAPON_MODELS.md`](../docs/WEAPON_MODELS.md#the-guns-out-of-blender), and for the room in
+Guns, the gunsmith's workbench, and what the Campaign's two films are made of, modeled in Blender. Rojo does
+not bring these in: Roblox only draws a mesh that was uploaded, and Studio's **Import 3D** is what uploads one.
+The steps are in [`docs/WEAPON_MODELS.md`](../docs/WEAPON_MODELS.md#the-guns-out-of-blender), and for the films in
 [`docs/CAMPAIGN.md`](../docs/CAMPAIGN.md#the-film-before-it-the-last-quiet-night).
 
 | file | what it is |
@@ -16,12 +16,15 @@ are in [`docs/WEAPON_MODELS.md`](../docs/WEAPON_MODELS.md#the-guns-out-of-blende
 | `Gunsmith-1.glb` | the gunsmith's workbench with everything on it, 20 parts for guns, 8 charms and a painted sample of each paint: 76 meshes and five sets of textures ([`docs/GUNSMITH.md`](../docs/GUNSMITH.md)) |
 | `Paint-1.glb`, `Paint-2.glb` | the coats of paint: a small square for every gun and pattern, whose picture is that gun painted |
 | `LivingRoom-1.glb` | the living room THE LAST QUIET NIGHT happens in: 58 meshes and six sets of 1024 textures |
+| `Cutscenes-1.glb` | what the films have besides the room: the house's front and the street of THE LAST QUIET NIGHT (25 meshes), and beside them the helicopter of the escape (16 meshes), with six sets of 1024 textures |
 | `textures/` | the pictures of the first three files one by one, for the day an import comes in without them |
 | `pack.py` | how guns out of Blender become such a file, and numbers for the game |
 | `pack_room.py` | the same for the living room |
+| `pack_film.py` | the same for the street and the helicopter |
 | `pack_smith.py` | the same for the workbench, its parts and its charms |
 | `pack_coats.py` | the same for the paint |
 | `source/room/` | what the room is made of, a folder a set, and in `tool/` what bakes and draws it |
+| `source/cutscenes/` | what the street, the house and the helicopter are made of, a folder a set. They are baked with the room's `tool/` |
 | `source/smith/` | what the workbench, the parts, the charms and the samples are made of, a folder a set |
 | `source/coats/` | the painter: every pattern into every gun's own unwrap. Its README says how |
 | `source/seats/` | where each part sits on each gun, measured on the guns: writes `src/shared/Config/GunSeats.lua` |
@@ -116,3 +119,19 @@ puts them into one file, writes `src/server/Assets/ImportedRoomPieces.lua`, and 
 What the names mean to the film is in `Effects/Intro/RoomFurniture`, `RoomShell` and `RoomThings`: a piece of a name
 that one of them builds takes the place of what would have been built. A new name does nothing until one of them asks
 for it (`kit:stand`). What glows by itself is `WallyBelly`, `LampShade` and `KitchenGlow`.
+
+## The street and the helicopter
+
+Four sets: HOUSE and STREET (`ST_<Piece>`) for the first film, HELI and CABIN (`HC_<Piece>`) for the escape, with six
+files between them. The house stands in the room's frame, like the living room. What can stand anywhere (a car, a home
+across the road, the lamp) is modeled round 0, 0, 0 with the ground at 0, and says `"frame": "own"` and where it belongs:
+`"rest": [x, y, z, turn, tip]`. What sits on a car (its glass, its lamps) has the car's frame, and `"of"` says whose. The
+helicopter has the frame of `src/shared/Models/HelicopterModel.lua`: the ground under the main rotor, the nose toward -Z;
+its rotors and its searchlight have frames of their own.
+
+    python3 models/pack_film.py <the folder with HOUSE, STREET, HELI and CABIN in it>
+
+puts all of it into `Cutscenes-1.glb`, cuts the rotors' blades off their hubs (the escape makes blades that turn half
+clear), writes `src/server/Assets/ImportedCutscenePieces.lua`, and copies the scripts to `source/cutscenes/`. What the
+names mean to the films is in `Effects/Intro/Street.lua` and `Effects/CutsceneHelicopter.lua`. The street's pieces stand in
+for the built ones one by one; the helicopter's only all together.
