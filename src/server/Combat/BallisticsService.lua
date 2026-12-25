@@ -65,6 +65,7 @@ local Remotes = require(Shared.Net.Remotes)
 local Rivals = require(Shared.Util.Rivals)
 local RigUtil = require(Shared.Util.RigUtil)
 local ShotPattern = require(Shared.Util.ShotPattern)
+local ShotSound = require(Shared.Util.ShotSound)
 local Trove = require(Shared.Util.Trove)
 local Types = require(Shared.Types)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
@@ -846,7 +847,7 @@ function BallisticsService:resolveShot(
 	     one gunshot from one gun rather than a chord. ]]
 	local audio = Registry.find("AudioService")
 	if audio then
-		audio:playAt(AudioConfig.WeaponFire[weaponId], origin, nil, shooter)
+		audio:playAt(ShotSound.of(weaponId, definition.quiet), origin, nil, shooter)
 	end
 
 	--[[ After the remote and the sound, before the rays. Everything a listener
@@ -914,6 +915,7 @@ function BallisticsService:resolveShot(
 			local contact: any = nil
 			if not (definition.blastRadius and definition.blastDamage) then
 				contact = {
+					definition = definition,
 					damage = definition.damage,
 					paint = definition.paint,
 					tint = paintColor,
@@ -1115,6 +1117,8 @@ function BallisticsService:resolveShot(
 		return Types.newDamageContext({
 			attacker = shooter,
 			weaponId = weaponId,
+			-- The gun as it was fired, with what is on it (DamageService, falloff).
+			definition = definition,
 			damageType = damageType,
 			region = region,
 			hitPart = hit.instance,

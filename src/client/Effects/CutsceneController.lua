@@ -2170,6 +2170,8 @@ local function hideOtherScreens(state)
 			and screen ~= own
 			-- fadeBackUp's screen, the last cutscene's way back from black.
 			and screen.Name ~= "FL_CutsceneFade"
+			-- Only what lies under `below`, for whoever sits at a bench and still wants the clock and PAUSED.
+			and (state.below == nil or (screen :: ScreenGui).DisplayOrder < state.below)
 			and canLift(screen)
 	end
 	local function lift(screen: Instance)
@@ -2744,7 +2746,7 @@ local function setCharacterFade(state, character: Model, alpha: number)
 		if descendant:IsA("BasePart") or descendant:IsA("Decal") then
 			descendant.LocalTransparencyModifier = alpha
 			state.touched[descendant] = true
-		elseif descendant:IsA("Light") then
+		elseif descendant:IsA("Light") or descendant:IsA("SurfaceGui") then -- (the name on a gun)
 			local wanted = nil
 			if alpha >= 1 then
 				wanted = false

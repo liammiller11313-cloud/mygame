@@ -13,11 +13,18 @@ are in [`docs/WEAPON_MODELS.md`](../docs/WEAPON_MODELS.md#the-guns-out-of-blende
 | `Guns-3.glb` | the Kriss Vector, the MP7A1, the M249, the M60E4, the DAO-12, the Flamethrower, the Tesla Rifle and the FlintLock: the owner's guns too |
 | `Guns-4.glb` | the Glock-18, the Dual Pistols, the .357 Magnum, the Flare Gun, the AK-12, the PPSh-41, the M24 and the M1A EBR: the owner's guns too. The Dual Pistols are two guns in it, one for each hand |
 | `Guns-5.glb` | the RPG-7, the M1014, the Tactical Shotty, the M16A4, the Mk 18, the HK416A5, the HK417, the MK11 and the Scoped Mk-18: the last of the owner's guns |
+| `Gunsmith-1.glb` | the gunsmith's workbench with everything on it, 20 parts for guns, 8 charms and a painted sample of each paint: 76 meshes and five sets of textures ([`docs/GUNSMITH.md`](../docs/GUNSMITH.md)) |
+| `Paint-1.glb`, `Paint-2.glb` | the coats of paint: a small square for every gun and pattern, whose picture is that gun painted |
 | `LivingRoom-1.glb` | the living room THE LAST QUIET NIGHT happens in: 58 meshes and six sets of 1024 textures |
 | `textures/` | the pictures of the first three files one by one, for the day an import comes in without them |
 | `pack.py` | how guns out of Blender become such a file, and numbers for the game |
 | `pack_room.py` | the same for the living room |
+| `pack_smith.py` | the same for the workbench, its parts and its charms |
+| `pack_coats.py` | the same for the paint |
 | `source/room/` | what the room is made of, a folder a set, and in `tool/` what bakes and draws it |
+| `source/smith/` | what the workbench, the parts, the charms and the samples are made of, a folder a set |
+| `source/coats/` | the painter: every pattern into every gun's own unwrap. Its README says how |
+| `source/seats/` | where each part sits on each gun, measured on the guns: writes `src/shared/Config/GunSeats.lua` |
 | `source/` | what the guns are made of: Python for Blender. `python build.py` in a gun's folder makes its files, its textures and its pictures from nothing |
 | `source/kit/` | what all the guns after the Sawn-Off are made with: shapes, materials, engraving, and a picture of it in first person. Its README is the way in |
 

@@ -188,23 +188,17 @@ function Magazine.palmOf(built: Model): Vector3?
 		if part:IsA("BasePart") and part:GetAttribute(GunPieces.Attribute) == GunPieces.Magazine then
 			local axle = part:FindFirstChild(GunPieces.Axle)
 			if axle and axle:IsA("Attachment") then
-				return foot(
-					part.Size,
-					pivot:ToObjectSpace(part.CFrame),
-					pivot:ToObjectSpace(axle.WorldCFrame)
-				) + PALM
+				local low = Rig.footOf(part, pivot)
+					or foot(
+						part.Size,
+						pivot:ToObjectSpace(part.CFrame),
+						pivot:ToObjectSpace(axle.WorldCFrame)
+					)
+				return low + PALM
 			end
 		end
 	end
 	return nil
-end
-
-local function show(rig: Rig, name: string, seen: boolean)
-	local piece = rig.pieces[name]
-	local through = if seen then 0 else 1
-	if piece and piece.part.Transparency ~= through then
-		piece.part.Transparency = through
-	end
 end
 
 --[[ The arm of a one-handed gun is taken out of the picture, and not only moved: how far down the
@@ -231,7 +225,7 @@ function Magazine.start(rig: Rig, magazine: number, one: boolean)
 	state.one = one
 	local mag = rig.pieces[GunPieces.Magazine]
 	if mag then
-		local under = foot(mag.part.Size, mag.rest, mag.axle) + PALM
+		local under = (mag.foot or foot(mag.part.Size, mag.rest, mag.axle)) + PALM
 		if one then
 			rig.hold = under
 		end
@@ -478,8 +472,8 @@ function Magazine.step(rig: Rig, pivot: CFrame, dt: number, ammo: number, progre
 		if not loading or progress >= BRING[1] then
 			state.fallen = 0
 		end
-		show(rig, GunPieces.Magazine, seen)
-		show(rig, GunPieces.Rounds, seen)
+		Rig.show(rig, GunPieces.Magazine, seen)
+		Rig.show(rig, GunPieces.Rounds, seen)
 		rig.carried[GunPieces.Magazine] = carried
 		if past(SEAT[2]) then
 			say("MagIn")

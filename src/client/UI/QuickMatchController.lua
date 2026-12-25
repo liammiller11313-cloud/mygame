@@ -15,7 +15,10 @@
 	One round card, one row: how long it has been, what is going on, and CANCEL. It hangs
 	in the middle under the menu's top bar, in the only strip no menu page has anything
 	in, and stays there over the shop and the loadout too: somebody who waits should be
-	able to use the time. On a phone that strip is the top bar itself.
+	able to use the time. On a phone that strip is the top bar itself. The workbench has
+	things of its own all along the top, and leaves only the clock's place free
+	(UITheme.Gunsmith.ClockWide): there the card is as small as that, how long it has been
+	over one word, and CANCEL.
 
 	A press nobody answers says so after ANSWER_WITHIN and stops. Nobody is left looking
 	at a clock that counts for nothing.
@@ -51,6 +54,8 @@ local TEXT = UITheme.TextSize
 
 local WIDTH, HEIGHT = 380, 68
 local TIME_WIDTH = 78
+-- And over the workbench.
+local SMALL_WIDTH, SMALL_HEIGHT = UITheme.Gunsmith.ClockWide, 54
 local BUTTON_WIDTH = 88
 -- How far it comes down from as it appears, and how long it takes.
 local DROP, DROP_TIME = 14, 0.18
@@ -84,6 +89,8 @@ local state = {
 	shown = -1,
 	upAt = 0,
 	top = -1,
+	small = false,
+	heading = "",
 }
 
 local function now(): number
@@ -97,10 +104,19 @@ local function tellMenu()
 	end
 end
 
+local function isUp(name: string): boolean
+	local screen = Registry.find(name)
+	return screen ~= nil and typeof(screen.isOpen) == "function" and screen:isOpen() == true
+end
+
+-- Over the workbench, and only for the searching itself: what ends it goes away again, and is read whole.
+local function isSmall(): boolean
+	return state.small and LOOKING[state.kind] == true and state.kind ~= "Moving"
+end
+
 -- The map vote covers the menu, and it opens as two have found each other.
 local function voting(): boolean
-	local vote = Registry.find("MapVoteController")
-	return vote ~= nil and typeof(vote.isOpen) == "function" and vote:isOpen() == true
+	return isUp("MapVoteController")
 end
 
 --[[ Where it hangs, in reference px: under the menu's top bar, where the player's name and
@@ -109,11 +125,19 @@ end
 local function place()
 	local camera = Workspace.CurrentCamera
 	local height = if camera then camera.ViewportSize.Y / ScaleLayer.getFactor() else 900
-	local top = math.max(8, SafeArea.read().titleSafeY)
+	local top = math.max(if state.small then 4 else 8, SafeArea.read().titleSafeY)
+	-- On a phone the clock has the only place there is over the bench, and under it are tapes to press. It runs
+	-- for less than half a minute, and says more: the search waits out of sight.
+	card.Visible = not (isSmall() and height < MENU.COMPACT_HEIGHT and LobbyClock.isShown())
 	if LobbyClock.isShown() then
 		local chip = LobbyClock.getRect()
 		top = chip.top + chip.height + 8
-	elseif height >= MENU.COMPACT_HEIGHT and not LobbyClock.isCovered() and not voting() then
+	elseif
+		not state.small
+		and height >= MENU.COMPACT_HEIGHT
+		and not LobbyClock.isCovered()
+		and not voting()
+	then
 		top = height * UITheme.Cinema.TopBarFrac - UITheme.Cinema.TopBarLess
 	end
 	local t = if UiMotion.isReduced() then 1 else UiMotion.alpha(os.clock() - state.upAt, DROP_TIME)
@@ -122,6 +146,33 @@ local function place()
 		state.top = top
 		card.Position = UDim2.new(0.5, 0, 0, top)
 	end
+end
+
+-- What the card says, large, or as small as the workbench has room for (isSmall).
+local function fit()
+	local looking = LOOKING[state.kind] == true
+	local small = isSmall()
+	card.Size = if small then UDim2.fromOffset(SMALL_WIDTH, SMALL_HEIGHT) else UDim2.fromOffset(WIDTH, HEIGHT)
+	line.Visible = not small
+	local left = if clock.Visible then TIME_WIDTH else 20
+	local right = if looking then BUTTON_WIDTH + 14 else 20
+	if small then
+		title.Text = if state.kind == "Alone" then "NOBODY YET" else "LOOKING"
+		title.TextSize = 15
+		title.TextXAlignment = Enum.TextXAlignment.Center
+		title.Position = UDim2.fromOffset(4, 31)
+		title.Size = UDim2.new(1, -right, 0, 18)
+		clock.Size = UDim2.new(1, -right + 4, 0, 34)
+	else
+		title.Text = state.heading
+		title.TextSize = 25
+		title.TextXAlignment = Enum.TextXAlignment.Left
+		title.Position = UDim2.fromOffset(left, 3)
+		title.Size = UDim2.new(1, -left - right, 0, 28)
+		clock.Size = UDim2.new(0, TIME_WIDTH, 1, 0)
+	end
+	line.Position = UDim2.fromOffset(left, 30)
+	line.Size = UDim2.new(1, -left - right, 0, 36)
 end
 
 local function drawClock()
@@ -140,18 +191,14 @@ local function show(kind: string, heading: string, text: string)
 	local looking = LOOKING[kind] == true
 	state.kind = kind
 	state.changedAt = os.clock()
-	title.Text = heading
+	state.heading = heading
 	line.Text = text
 	title.TextColor3 = if kind == "Found" then COLOR.AccentBright else COLOR.TextPrimary
 	edge.Color = if looking or kind == "Found" then COLOR.Accent else COLOR.Border
 	clock.Visible = kind == "Looking" or kind == "Alone"
 	cancel.Visible = clock.Visible
-	local left = if clock.Visible then TIME_WIDTH else 20
-	local right = if looking then BUTTON_WIDTH + 14 else 20
-	for _, label in { title, line } do
-		label.Position = UDim2.fromOffset(left, label.Position.Y.Offset)
-		label.Size = UDim2.new(1, -left - right, 0, label.Size.Y.Offset)
-	end
+	state.small = isUp("GunsmithController")
+	fit()
 	drawClock()
 	place()
 	gui.Enabled = true
@@ -231,6 +278,10 @@ end
 local function update()
 	if state.kind == "Off" then
 		return
+	end
+	if state.small ~= isUp("GunsmithController") then
+		state.small = not state.small
+		fit()
 	end
 	place()
 	local age = os.clock() - state.changedAt
@@ -319,6 +370,8 @@ function QuickMatchController:start()
 			and cancel.Visible
 			and QuickMatchController:isSearching()
 			and GuiService.SelectedObject == nil
+			-- (On the workbench it shuts a drawer.)
+			and not isUp("GunsmithController")
 		then
 			QuickMatchController:cancel()
 		end

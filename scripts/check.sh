@@ -97,6 +97,13 @@ if command -v python3 >/dev/null 2>&1 && [ -f scripts/audit.py ]; then
   python3 scripts/audit.py || exit 1
 fi
 
+# What the owner imports from models/ is known by tables written along with it. One
+# without the other is an import that does nothing and says nothing about it.
+if command -v python3 >/dev/null 2>&1 && [ -f scripts/imports.py ]; then
+  echo
+  python3 scripts/imports.py || exit 1
+fi
+
 # Every remote has two halves in two different files, and a half is invisible.
 # The bug this exists for is in ProjectileService's own header: InputController
 # sent ThrowItem and nothing anywhere listened, so every throwable in the game

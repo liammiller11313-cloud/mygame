@@ -576,6 +576,10 @@ local function identify(node: Instance, friendOf: (Instance) -> Player?): Descri
 	if CollectionService:HasTag(node, PuzzleConfig.StockpileTag) then
 		return described(KIND.Item, promptLabel(node, "SUPPLIES"), nil)
 	end
+	-- The workbench. Ten studs of it, so a friend or a medkit before it is what somebody meant.
+	if CollectionService:HasTag(node, Attributes.GunBenchTag) then
+		return described(KIND.Item, "WORKBENCH", node, nil, true)
+	end
 	if CollectionService:HasTag(node, MapConfig.AmmoCrates.Tag) then
 		-- An empty crate is still standing there, and calling it ammo would send somebody to it.
 		if node:GetAttribute(Attributes.Crate.Spent) == true then

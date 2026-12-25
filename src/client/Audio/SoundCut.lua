@@ -11,10 +11,13 @@
 	    SoundCut.set(sound, definition, speed)   -- before every Play, trimmed or not
 
 	A pooled Sound that is used again is a new sound: whatever was going to end the last one is
-	forgotten here, or the tail of one shot would cut off the shot after it.
+	forgotten here, or the tail of one shot would cut off the shot after it. For the same reason it is
+	here that a Sound gets the filter of a `dull` row, or is rid of the last one's (Audio/Dull).
 ]]
 
 local TweenService = game:GetService("TweenService")
+
+local Dull = require(script.Parent.Dull)
 
 local SoundCut = {}
 
@@ -24,6 +27,7 @@ type Turn = { count: number, fade: Tween? }
 local turns: { [Sound]: Turn } = setmetatable({} :: any, { __mode = "k" })
 
 function SoundCut.set(sound: Sound, definition: any, speed: number)
+	Dull.set(sound, definition.dull == true)
 	local turn = turns[sound]
 	if not turn then
 		turn = { count = 0 }

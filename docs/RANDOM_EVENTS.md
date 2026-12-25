@@ -566,6 +566,8 @@ workspace:SetAttribute("FL_DebugTest", "Dark")
 workspace:SetAttribute("FL_DebugTest", "Restock")
 workspace:SetAttribute("FL_DebugTest", "God:on")
 workspace:SetAttribute("FL_DebugTest", "Calm:on")
+workspace:SetAttribute("FL_DebugTest", "Smith")
+workspace:SetAttribute("FL_DebugTest", "Smith:off")
 workspace:SetAttribute("FL_DebugTest", "EndRound")
 workspace:SetAttribute("FL_DebugTest", "EndRound:wipe")
 workspace:SetAttribute("FL_DebugTest", "Voice:Pinned")
@@ -580,6 +582,10 @@ workspace:SetAttribute("FL_DebugTest", "Intro")
 workspace:SetAttribute("FL_DebugTest", "Voices")
 workspace:SetAttribute("FL_DebugTest", "Voices:Dana")
 ```
+
+`Smith` opens the whole workbench: every gun of everybody in the server at its last level, with
+60,000 Dollars and 5,000 Scrip to buy it empty. `Smith:off` puts back what they had. Nothing of it
+is saved, and nothing else that is earned while it is on.
 
 `Tour` shows everybody in the server WALLY SHOWS YOU AROUND from its first card, and `Tour:paid` the
 card that comes after a first finished round; for somebody in a round, once they are back in the

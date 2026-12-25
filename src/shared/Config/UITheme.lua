@@ -2413,6 +2413,78 @@ UITheme.Shop = table.freeze({
 	PaintSwap = 0.12,
 })
 
+--[[
+	THE GUNSMITH (UI/GunsmithController, UI/Gunsmith/*): what lies on the glass in front of the workbench.
+
+	The bench is a real one with a real light on it, and everything that is written is written on something
+	that would lie on a bench: masking tape with a marker's words, tags on a string, a sheet on a
+	clipboard, a paper target. The family is the shop's: its paper, its ink, its string. Tape is a little
+	yellower and lies crooked, by no more than Crook, because here nothing scrolls.
+
+	Better and worse: Better is the project's orange with an arrow up, Worse is dark ink with an arrow
+	down. No red, and never by color alone.
+
+	Compact is a phone, below that many reference pixels of height. Tap is the least a finger is given on
+	any screen. TapeWide and TapeTall are a tape's, with its two lines inside it. The clipboard is Sheet,
+	the button under it Button tall, the target Target square and only where there is room for it.
+]]
+UITheme.Gunsmith = table.freeze({
+	Tape = Color3.fromRGB(218, 201, 154),
+	TapeFoot = Color3.fromRGB(222, 212, 194),
+	TapeOpen = Color3.fromRGB(230, 152, 58),
+	TapeFar = Color3.fromRGB(158, 144, 112),
+	Paper = Color3.fromRGB(226, 217, 192),
+	PaperFar = Color3.fromRGB(162, 151, 124),
+	PaperFoot = Color3.fromRGB(226, 220, 208),
+	Rule = Color3.fromRGB(188, 178, 150),
+	Ink = Color3.fromRGB(30, 24, 16),
+	InkSoft = Color3.fromRGB(92, 78, 54),
+	Pencil = Color3.fromRGB(84, 74, 58),
+	PencilOld = Color3.fromRGB(150, 140, 116),
+	Better = Color3.fromRGB(206, 108, 14),
+	Worse = Color3.fromRGB(58, 36, 26),
+	Wood = Color3.fromRGB(96, 62, 34),
+	WoodEdge = Color3.fromRGB(58, 36, 20),
+	Clip = Color3.fromRGB(150, 152, 156),
+	ClipDark = Color3.fromRGB(92, 94, 98),
+	Label = Color3.fromRGB(166, 34, 28),
+	LabelEdge = Color3.fromRGB(112, 20, 18),
+	LabelInk = Color3.fromRGB(250, 242, 230),
+	Shadow = Color3.fromRGB(8, 5, 3),
+	-- The canvas the guns hang in front of, and the shape of one that one has not got, painted on it.
+	Canvas = Color3.fromRGB(86, 100, 90),
+	Painted = Color3.fromRGB(44, 53, 47),
+	-- What is written straight on the wood, and the dark that brings its own ground.
+	Chalk = Color3.fromRGB(240, 230, 206),
+
+	Compact = 620,
+	Tap = 56,
+	TapeTall = 52,
+	TapeLeast = 105,
+	TapeMost = 170,
+	Word = 21,
+	Small = 14,
+	Crook = 2.2,
+	Teeth = 6,
+	Sheet = table.freeze({ Wide = 300, Tall = 404, CompactWide = 236, CompactTall = 318 }),
+	Button = 62,
+	ButtonCompact = 56,
+	Target = 236,
+	-- The strip y 0 to this in the middle of the screen is the lobby clock's (UI/LobbyClock).
+	ClockTall = 62,
+	ClockWide = 206,
+
+	-- ── the motion ──
+	-- The dark it opens in, and closes to.
+	Dark = 0.16,
+	-- A letter of a name, punched.
+	Punch = 0.075,
+	-- What a player is told stays up so long.
+	Say = 3,
+	-- How long the way out may take before everything is given back all the same.
+	Leave = 0.75,
+})
+
 --[[ The live ledger on the in-round orders card: pending XP, the level it will
      bank, and the moments (a level, an order, a mark) that light it one at a
      time. Everything it shows is unbanked until the round ends, so it is drawn

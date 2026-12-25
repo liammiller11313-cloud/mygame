@@ -36,6 +36,7 @@ ECON = read("src/shared/Config/EconomyConfig.lua")
 PROG = read("src/shared/Config/ProgressionConfig.lua")
 MODE = read("src/shared/Config/GameModeConfig.lua")
 DIRECTOR = read("src/shared/Config/DirectorConfig.lua")
+SMITH = read("src/shared/Config/GunsmithConfig.lua")
 
 # What one weapon is worth, in won rounds. Change this only with the header.
 #
@@ -184,6 +185,20 @@ HEALTH_A_ROUND = 60
 # shares of a won round.
 RESCUE_SHARE = 0.05
 TEAM_SHARE = 0.15
+
+
+# THE WORKBENCH. Parts cost Dollars, on top of the roster: a third sink, which never adds to what a
+# weapon costs. All of them, the dearest one and the first ones one reaches, in won rounds.
+PARTS_CEILING = 30
+PART_DEAREST = 1.2
+PART_FIRST = 0.5
+# Paint and charms cost Scrip, and how much there is to buy is held against the pass, which costs the
+# same money: less than all of it, or one of the two is out of reach, and enough to be a choice.
+LOOKS_MIN, LOOKS_MAX = 0.6, 1.0
+# What has no price and comes with the level of a gun: so many, and never further apart than this.
+FREE_THINGS, FREE_APART = 6, 5
+# How much of a round one gun does. The rest is a pistol's, a blade's, a fire's: an ASSUMPTION.
+GUN_SHARE = 0.6
 
 
 def round_income(waves_reached: int, won: bool) -> dict:
@@ -350,6 +365,115 @@ def progression(won: dict) -> None:
     print(f"  {daily} dailies a day pays for it in {track / per_day:.0f} days\n")
 
 
+def bench() -> tuple:
+    """What lies on the workbench: parts, paint and charms, as (id, price, level)."""
+    parts = [
+        (m.group(1), int(m.group(2)), int(m.group(3)))
+        for m in re.finditer(r"^\t(\w+) = part\(\{.*?price = (\d+),.*?level = (\d+),", SMITH, re.M | re.S)
+    ]
+    looks = [
+        (name, int(price), int(level), pattern or "Charm")
+        for name, price, level, pattern in re.findall(
+            r'^\t\w+ = (?:paint|charm)\("(\w+)", "[^"]+", (\d+), (\d+)(?:, "(\w+)")?', SMITH, re.M
+        )
+    ]
+    if len(parts) < 20 or len(looks) < 26:
+        raise SystemExit(f"economy.py read {len(parts)} parts and {len(looks)} paints and charms out of GunsmithConfig")
+    return parts, looks
+
+
+def smith_scalar(name):
+    m = re.search(rf"^GunsmithConfig\.{name} = (\d+)$", SMITH, re.M)
+    assert m, f"GunsmithConfig.{name} not found"
+    return int(m.group(1))
+
+
+def gun_xp(r: dict) -> float:
+    """What one gun learns in a round that does GUN_SHARE of the killing, as GunsmithService counts it."""
+    xp = {k: int(v) for k, v in re.findall(r"^\t(\w+) = (\d+),", SMITH.split("GunsmithConfig.Xp = ")[1].split("})")[0], re.M)}
+    kills = r["commons"] + r["specials"] + r["bosses"]
+    did = r["commons"] * xp["Common"] + r["specials"] * xp["Special"] + r["bosses"] * xp["Boss"]
+    return GUN_SHARE * (did + kills * HEADSHOT_RATE * xp["Head"]) + len(WAVES) * xp["Wave"] + REVIVES_A_ROUND * xp["Saved"]
+
+
+def gun_need(level: int) -> int:
+    first, step = map(int, re.search(r"return (\d+) \+ (\d+) \* math\.max\(level - 2, 0\)", SMITH).groups())
+    return first + step * max(level - 2, 0)
+
+
+def gun_level(xp: float) -> int:
+    level = 1
+    while level < smith_scalar("MaxLevel") and xp >= gun_need(level + 1):
+        xp -= gun_need(level + 1)
+        level += 1
+    return level
+
+
+def gun_scrip(level: int) -> int:
+    per, fifth = smith_scalar("ScripPerLevel"), smith_scalar("ScripEveryFifth")
+    return sum(fifth if at % 5 == 0 else per for at in range(2, level + 1))
+
+
+def workbench(won: dict) -> list:
+    """What the bench costs, in both kinds of money, and what a gun gives back. Prints it, returns what is wrong."""
+    parts, looks = bench()
+    wrong = []
+
+    dollars = sum(price for _, price, _ in parts)
+    dearest = max(parts, key=lambda part: part[1])
+    first = min(level for _, _, level in parts)
+    early = [part for part in parts if part[2] == first]
+    print(f"  {len(parts)} parts for ${dollars:,}: {dollars / won['total']:.1f} won rounds (ceiling {PARTS_CEILING})")
+    print(f"  the dearest is {dearest[0]} at ${dearest[1]:,}, {dearest[1] / won['total']:.2f} of one (most {PART_DEAREST})")
+    row = ", ".join(f"{name} ${price:,}, {price / won['total']:.2f}" for name, price, _ in early)
+    print(f"  the first ones: {row}")
+    for name, price, _ in parts:
+        if price <= 0:
+            wrong.append(f"{name} has no price: a part is bought, and what is free is only to be looked at")
+    if dollars > won["total"] * PARTS_CEILING:
+        wrong.append(f"the parts cost {dollars / won['total']:.0f} won rounds together, past {PARTS_CEILING}")
+    if dearest[1] > won["total"] * PART_DEAREST:
+        wrong.append(f"{dearest[0]} costs {dearest[1] / won['total']:.2f} won rounds, over {PART_DEAREST}")
+    for name, price, _ in early:
+        if price > won["total"] * PART_FIRST:
+            wrong.append(f"{name} is one of the first and costs {price / won['total']:.2f} won rounds, over {PART_FIRST}")
+
+    scrip = sum(price for _, price, _, _ in looks)
+    track = sum(pass_costs())
+    free = sorted((level, name) for name, price, level, _ in looks if price == 0)
+    print(f"\n  {len(looks) - len(free)} paints and charms for {scrip:,} scrip, {scrip / track:.0%} of the pass "
+          f"({LOOKS_MIN:.0%} to {LOOKS_MAX:.0%})")
+    row = ", ".join(f"{name} {level}" for level, name in free)
+    print(f"  and {len(free)} that come with a gun's level: {row}")
+    if not LOOKS_MIN <= scrip / track <= LOOKS_MAX:
+        wrong.append(f"paint and charms cost {scrip:,} scrip, {scrip / track:.0%} of the pass and not {LOOKS_MIN:.0%} to {LOOKS_MAX:.0%}")
+    if len(free) < FREE_THINGS:
+        wrong.append(f"only {len(free)} things on the bench are free, and there should be {FREE_THINGS}")
+    for (before, _), (after, name) in zip([(0, "")] + free, free):
+        if after - before > FREE_APART:
+            wrong.append(f"nothing is free between level {before} and {name} at {after}: over {FREE_APART} levels")
+
+    learned = gun_xp(won)
+    level, last = gun_level(learned), smith_scalar("MaxLevel")
+    whole = sum(gun_need(at) for at in range(2, last + 1))
+    own = 1
+    left = round_xp(won, True, len(WAVES))
+    while left >= level_cost(own) > 0:
+        left -= level_cost(own)
+        own += 1
+    paid = scrip_through(own) + gun_scrip(level)
+    camo = min(price for _, price, _, pattern in looks if price > 0 and pattern not in ("Solid", "Charm"))
+    print(f"\n  ASSUMED: one gun does {GUN_SHARE:.0%} of what a player kills")
+    print(f"  the first won round takes it to level {level} and the player to {own}: {gun_scrip(level)} + {scrip_through(own)} "
+          f"= {paid} scrip; the cheapest camo is {camo}")
+    print(f"  a gun is at its last level after {whole / learned:.1f} won rounds with it, and has paid {gun_scrip(last)} by then\n")
+    if paid < camo:
+        wrong.append(f"a first won round pays {paid} scrip, and the cheapest camo costs {camo}")
+    if paid >= scrip:
+        wrong.append(f"a first won round pays {paid} scrip, which buys the whole shelf")
+    return wrong
+
+
 def main() -> int:
     buyable = [e for e in CATALOGUE if not e["soon"] and e["price"] > 0 and not e["prestige"]]
     free = [e for e in CATALOGUE if not e["soon"] and e["price"] == 0]
@@ -381,6 +505,8 @@ def main() -> int:
     progression(won)
     print(f"{bar}\n  RESCUES: what the team does for each other\n{bar}\n")
     unkind = rescues(won)
+    print(f"{bar}\n  THE WORKBENCH: parts for Dollars, looks for Scrip\n{bar}\n")
+    unkind += workbench(won)
     print(f"{bar}\n")
 
     print(f"  free at the start  {len(free)}: {', '.join(e['id'] for e in free)}")

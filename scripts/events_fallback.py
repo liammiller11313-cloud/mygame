@@ -607,8 +607,9 @@ GUARDS = (
         "drop-boxes",
         SUPPORT,
         None,
-        r"local CAMPAIGN_TAGS = table\.freeze\(\{Attributes\.LightTowerTag, Attributes\.CampaignPropTag\}\)",
-        "Support.campaignBoxes no longer measures from every light tower and every Campaign prop",
+        r"local KEPT_CLEAR = table\.freeze\(\{\s*Attributes\.LightTowerTag,\s*Attributes\.CampaignPropTag,\s*"
+        r"Attributes\.GunBenchTag,?\s*\}\)",
+        "Support.campaignBoxes no longer measures from every light tower, every Campaign prop and the workbench",
     ),
     (
         "drop-supported",

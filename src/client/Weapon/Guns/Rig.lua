@@ -11,7 +11,9 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local GunParts = require(Shared.Util.GunParts)
 local GunPieces = require(Shared.Util.GunPieces)
+local SmithPieces = require(Shared.Util.SmithPieces)
 
 local ViewmodelArms = require(script.Parent.Parent.ViewmodelArms)
 
@@ -30,6 +32,8 @@ export type Piece = {
 	put: number,
 	-- Where a hand takes it. Of a bolt: it has its handle on it.
 	knob: Vector3?,
+	-- The lower end of a magazine that was made longer at the workbench (Util/GunParts).
+	foot: Vector3?,
 	-- The piece it goes along with.
 	on: string?,
 	-- A second motion, before the first: what it turns about, how far that goes, how far it is
@@ -46,8 +50,8 @@ export type Rig = {
 	built: Model,
 	pieces: { [string]: Piece },
 	-- Parts that have no motion of their own and go with a piece: a light on a slide. `clear` is how
-	-- much of it is seen through while it can be seen.
-	riders: { { part: BasePart, rest: CFrame, on: string, clear: number } },
+	-- much of it is seen through while it can be seen, and `added` one that was put on at the workbench.
+	riders: { { part: BasePart, rest: CFrame, on: string, clear: number, added: boolean } },
 	arm: { Limb },
 	scale: number,
 	-- Where on the gun the left hand is, and how far from there it is drawn now.
@@ -137,6 +141,12 @@ local function free(part: BasePart)
 	end
 end
 
+-- The point that says where a fitted magazine ends, in the frame of the pivot, or nil for a gun's own.
+function Rig.footOf(part: BasePart, pivot: CFrame): Vector3?
+	local foot = part:FindFirstChild(GunParts.Foot)
+	return if foot and foot:IsA("Attachment") then pivot:PointToObjectSpace(foot.WorldPosition) else nil
+end
+
 -- Looks a finished viewmodel over, its arms included. Nil for a gun nothing on which moves.
 function Rig.build(built: Model): Rig?
 	local pivot = built:GetPivot()
@@ -163,6 +173,7 @@ function Rig.build(built: Model): Rig?
 				knob = if knob and knob:IsA("Attachment")
 					then pivot:PointToObjectSpace(knob.WorldPosition)
 					else nil,
+				foot = Rig.footOf(part :: BasePart, pivot),
 				on = if typeof(on) == "string" then on else nil,
 				spin = if spin and spin:IsA("Attachment") then pivot:ToObjectSpace(spin.WorldCFrame) else nil,
 				turned = tonumber(part:GetAttribute(GunPieces.Turned)) or 0,
@@ -224,6 +235,7 @@ function Rig.build(built: Model): Rig?
 				rest = pivot:ToObjectSpace((part :: BasePart).CFrame),
 				on = on,
 				clear = (part :: BasePart).Transparency,
+				added = part:GetAttribute(SmithPieces.Mark) ~= nil,
 			})
 		end
 	end
@@ -252,6 +264,22 @@ function Rig.build(built: Model): Rig?
 		end
 	end
 	return rig
+end
+
+--[[ Shows a piece or takes it out of the picture, and what was put on it at the workbench with it: a
+     long magazine that is gone leaves no foot in the air. ]]
+function Rig.show(rig: Rig, name: string, seen: boolean)
+	local piece = rig.pieces[name]
+	local through = if seen then 0 else 1
+	if not piece or piece.part.Transparency == through then
+		return
+	end
+	piece.part.Transparency = through
+	for _, rider in rig.riders do
+		if rider.added and rider.on == name then
+			rider.part.Transparency = if seen then rider.clear else 1
+		end
+	end
 end
 
 -- ── putting them ────────────────────────────────────────────────────────────

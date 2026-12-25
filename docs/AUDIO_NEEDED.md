@@ -324,6 +324,24 @@ electric tick**, under 0.1 s, clean enough to hear ten times in a second.
 
 ---
 
+## The gunsmith's workbench — all stand-ins
+
+Every sound at the bench (alpha 75) is something the game had already. It works, but these six would make it a
+workshop. Short and close to the microphone, one sound each, nothing behind it:
+
+| Recording | When it is heard | What is there now |
+|---|---|---|
+| a wooden drawer pulled out, and pushed in, about 0.5 s each | every drawer | a wood knock |
+| a spray can: its ball rattling, then one long hiss, about 1.5 s | paint | a page turning, very short, then a steam release |
+| a hex key or a ratchet, two or three clicks | a part goes on or comes off | the click of a button |
+| a label maker's punch, one letter | each letter of a gun's name | the click of a button, higher |
+| a brass cartridge pushed into wood | a level's cartridge in the block | a shell going into a shotgun |
+| a gun part set down on rubber | a gun is taken to pieces on the mat, or put together | a gun being cocked |
+
+Send the asset ids with the name of the row, as with the others.
+
+---
+
 ## The film before a Campaign round — all stand-ins but the rain
 
 `src/client/Effects/Intro/Sounds.lua` makes every sound of THE LAST QUIET NIGHT out of what is in the bank, at

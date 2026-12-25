@@ -79,13 +79,14 @@ local EconomyConfig = require(Shared.Config.EconomyConfig)
 local EnchantConfig = require(Shared.Config.EnchantConfig)
 local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
+-- And for a weapon's own row as well: `definition` without a build is WeaponConfig's.
+local GunBuild = require(Shared.Util.GunBuild)
 local InfectedConfig = require(Shared.Config.InfectedConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local RequisitionConfig = require(Shared.Config.RequisitionConfig)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
-local WeaponConfig = require(Shared.Config.WeaponConfig)
 
 local BarFx = require(script.Parent.BarFx)
 local Glyph = require(script.Parent.Glyph)
@@ -932,7 +933,7 @@ local function activeWeapon(): (string, number, number)
 
 	if slot == SLOT.Secondary then
 		local id = Attributes.get(player, LA.SecondaryId, "")
-		local definition = WeaponConfig.get(id)
+		local definition = GunBuild.definition(id)
 		local reserve = if definition and definition.reserveMax < 0
 			then -1
 			else Attributes.get(player, LA.SecondaryReserve, 0)
@@ -957,7 +958,8 @@ end
 local function refreshAmmo()
 	local slot = HudController:getSlot()
 	local id, magazine, reserve = activeWeapon()
-	local definition = WeaponConfig.get(id)
+	-- With what is on it: a longer magazine is not low at the count a short one is.
+	local definition = GunBuild.definition(id, GunBuild.of(player, id))
 
 	-- Not the reload of the gun that is being put away.
 	state.reloading = slot == Attributes.get(player, LA.ActiveSlot, slot)
@@ -1267,10 +1269,12 @@ local function refreshItems()
 		     model anywhere this client can read yet), and the tile says it in
 		     words: the item's name, or the slot's, the way it did before it had
 		     pictures. ]]
-		local pictured = entry.icon:set(itemId, slot)
+		local text = if filled then GunBuild.of(player, itemId) else ""
+		local tag = if text ~= "" then Attributes.get(player, LA[slot .. "Tag"], "") else ""
+		local pictured = entry.icon:set(itemId, slot, nil, text, tag)
 		entry.label.Visible = not pictured
 		if filled then
-			local definition = WEAPON_SLOTS[slot] and WeaponConfig.get(itemId)
+			local definition = WEAPON_SLOTS[slot] and GunBuild.definition(itemId)
 			entry.label.Text = if definition then string.upper(definition.displayName) else itemLabel(itemId)
 		else
 			entry.label.Text = SLOT_TITLE[slot] or "—"
@@ -1303,7 +1307,7 @@ local function refreshItems()
 		     dry, and it could be empty without a word. The held gun's count keeps
 		     the orange that says it is held, and only an empty one is red. ]]
 		if countText ~= "" then
-			local gun = WeaponConfig.get(itemId)
+			local gun = GunBuild.definition(itemId, text)
 			entry.count.TextColor3 = if selected and loaded > 0
 				then COLOR.AccentBright
 				else ammoColor(loaded, if gun then gun.magSize else 0, COLOR.TextSecondary)
@@ -1926,7 +1930,7 @@ local function pushKill(payload: any)
 		killer = "THE DARK"
 	end
 
-	local definition = WeaponConfig.get(tostring(payload.weaponId or ""))
+	local definition = GunBuild.definition(tostring(payload.weaponId or ""))
 	--[[ The server names a player by their account, which is what everybody who reads
 	     this feed looks them up by. On the screen they are who the panels say. ]]
 	local function shown(name: string): string
@@ -2870,6 +2874,11 @@ function HudController:init()
 			LA.SecondaryId,
 			LA.SecondaryAmmo,
 			LA.SecondaryReserve,
+			-- What is on the two, for their pictures and for how many rounds are few.
+			LA.PrimaryBuild,
+			LA.PrimaryTag,
+			LA.SecondaryBuild,
+			LA.SecondaryTag,
 			--[[ Melee has no count to move, so nothing else ever repainted its
 			     tile: a survivor who died holding a knife kept its picture on the
 			     bar until they were back on their feet. ]]
@@ -3084,7 +3093,7 @@ function HudController:start()
 		if not enchant then
 			return -- an enchantment coming OFF; the tile going dark says it
 		end
-		local definition = WeaponConfig.get(payload.weaponId)
+		local definition = GunBuild.definition(payload.weaponId)
 		local weapon = if definition then string.upper(definition.displayName) else "WEAPON"
 		showNotice(string.format("%s  ·  %s", weapon, enchant.displayName), enchant.color)
 		--[[ And the tile repaints now rather than on the next attribute change.

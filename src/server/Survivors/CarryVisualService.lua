@@ -55,6 +55,12 @@
 	handle's own box for one it was given — so this file never has to know what a
 	particular gun looks like. See `ensureGrip` there.
 
+	── AND WITH WHAT IS ON IT ──────────────────────────────────────────────────
+	A gun somebody has worked on at the bench is seen the way they made it: its parts, its
+	paint, its charm and the name on it, all put on by the same function as in their own
+	hands (Util/GunParts). What is on it is in the attributes InventoryService writes, so a
+	mount is known by its gun AND by that, and one of the two changing builds it again.
+
 	── THE ARM IS POSED ─────────────────────────────────────────────────────────
 	This file used to carry a KNOWN GAP saying it was not. It is now: a looped
 	idle at Action priority holds the shoulder against the walk cycle, per weapon
@@ -74,9 +80,12 @@ local AnimationConfig = require(Shared.Config.AnimationConfig)
 local Attributes = require(Shared.Net.Attributes)
 local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
+local GunBuild = require(Shared.Util.GunBuild)
+local GunParts = require(Shared.Util.GunParts)
 local MapConfig = require(Shared.Config.MapConfig)
 local Registry = require(Shared.Util.Registry)
 local RigUtil = require(Shared.Util.RigUtil)
+local SmithPieces = require(Shared.Util.SmithPieces)
 local Trove = require(Shared.Util.Trove)
 local WallyConfig = require(Shared.Config.WallyConfig)
 local Warhead = require(Shared.Util.Warhead)
@@ -85,6 +94,8 @@ local WeaponConfig = require(Shared.Config.WeaponConfig)
 local KIT = MapConfig.Medkits
 local LA = Attributes.Loadout
 local TORCH = GameConfig.Flashlight
+-- How far any light goes in Roblox, in studs, whatever its Range says.
+local LIGHT_ENDS = 120
 
 local CarryVisualService = {}
 
@@ -342,6 +353,12 @@ local function consolidate(model: Model): BasePart?
 			     anchored part silently ignores the weld below, so the invariant
 			     belongs where the weld is made. audit.py check 39 agrees. ]]
 			part.Anchored = false
+			-- What the bench put on hangs on the gun already (GunParts), and every weld is sent to everybody.
+			if
+				part:GetAttribute(SmithPieces.Mark) ~= nil and part:FindFirstChildOfClass("WeldConstraint")
+			then
+				continue
+			end
 			local weld = Instance.new("WeldConstraint")
 			weld.Part0 = root
 			weld.Part1 = part
@@ -506,8 +523,11 @@ end
 
 --[[ The world weapon model. PlaceholderFactory answers with the user's model or
      a grey-box and never with nothing for a real weapon id, so a nil here means
-     the id was not a weapon — which is what happens the frame a slot is cleared. ]]
-local function buildWeaponModel(itemId: string): Model?
+     the id was not a weapon — which is what happens the frame a slot is cleared.
+
+     `text` and `tag` are what is on it from the workbench, and go on before anything
+     else is done with it: the hand, the torch and the welds take it as it is then. ]]
+local function buildWeaponModel(itemId: string, text: string?, tag: string?): Model?
 	local definition = WeaponConfig.get(itemId)
 	if not definition then
 		return nil
@@ -519,6 +539,16 @@ local function buildWeaponModel(itemId: string): Model?
 	local model = factory:buildWeaponModel(itemId)
 	if not model then
 		return nil
+	end
+	if GunParts.key(itemId, text, tag) ~= "" then
+		local ok, why = pcall(GunParts.fit, model, itemId, text, tag)
+		if not ok then
+			-- The gun without its parts is still the gun, and nobody's hands are empty for it.
+			warnOnce(
+				"parts:" .. itemId,
+				string.format("the %s is held without all of its parts: %s", itemId, tostring(why))
+			)
+		end
 	end
 	tame(model)
 	if definition.class == "Launcher" and not definition.nativeTool then
@@ -538,8 +568,11 @@ end
 	`NormalId.Front` is -Z, and PlaceholderFactory sees to it that on every weapon
 	that is down the barrel, whatever rotation the artist's own Handle has. See
 	`ensureRoot` there.
+
+	A gun light from the workbench shines from its own lens instead, brighter, and as far
+	as a light goes in Roblox.
 ]]
-local function addBeam(model: Model)
+local function addBeam(model: Model, torch: number?)
 	if not TORCH.Enabled then
 		return
 	end
@@ -549,8 +582,9 @@ local function addBeam(model: Model)
 	end
 
 	local muzzlePosition = Vector3.zero
+	local from = if torch and SmithPieces.point(model, SmithPieces.Lens) then SmithPieces.Lens else "Muzzle"
 	for _, descendant in model:GetDescendants() do
-		if descendant:IsA("Attachment") and descendant.Name == "Muzzle" then
+		if descendant:IsA("Attachment") and descendant.Name == from then
 			local host = descendant.Parent
 			if host and host:IsA("BasePart") then
 				muzzlePosition = handle.CFrame:ToObjectSpace(host.CFrame * descendant.CFrame).Position
@@ -567,8 +601,8 @@ local function addBeam(model: Model)
 	local light = Instance.new("SpotLight")
 	light.Name = "FL_Torch"
 	light.Angle = TORCH.Angle
-	light.Brightness = TORCH.Brightness
-	light.Range = TORCH.Range
+	light.Brightness = TORCH.Brightness * (torch or 1)
+	light.Range = if torch then math.min(TORCH.Range * torch, LIGHT_ENDS) else TORCH.Range
 	light.Color = TORCH.Color
 	light.Face = Enum.NormalId.Front
 	--[[ Four shadow-casting spotlights in a horde is the most expensive thing
@@ -745,7 +779,14 @@ end
 --[[ Builds and mounts one thing. `kind` is what HAND_SLOTS names, or "Medkit"
      for the back. Returns false when there is nothing sensible to show, which is
      not an error — see buildKitModel. ]]
-local function attach(player: Player, mount: string, kind: string, itemId: string): Model?
+local function attach(
+	player: Player,
+	mount: string,
+	kind: string,
+	itemId: string,
+	text: string?,
+	tag: string?
+): Model?
 	local character = player.Character
 	if not character or not character.Parent then
 		return nil
@@ -756,7 +797,7 @@ local function attach(player: Player, mount: string, kind: string, itemId: strin
 		if not limb then
 			return nil
 		end
-		local model = if kind == "Weapon" then buildWeaponModel(itemId) else buildKitModel(itemId)
+		local model = if kind == "Weapon" then buildWeaponModel(itemId, text, tag) else buildKitModel(itemId)
 		if not model then
 			return nil
 		end
@@ -766,7 +807,8 @@ local function attach(player: Player, mount: string, kind: string, itemId: strin
 		     while they are patching themselves up, and their own view light is
 		     unaffected, so nobody is ever left in the dark by it. ]]
 		if kind == "Weapon" then
-			addBeam(model)
+			local definition = GunBuild.definition(itemId, text)
+			addBeam(model, if definition then definition.torch else nil)
 		end
 		--[[ A pair goes to two hands. Tried first and falling through on any
 		     reason it cannot — no left hand on the rig, a model that reached
@@ -1270,7 +1312,14 @@ end
 
 --[[ One mount, brought in line with what it should be showing. Split out of
      refresh so the two mounts cannot drift apart in the handling of a rebuild. ]]
-local function applyMount(player: Player, entry: { [string]: Worn }, mount: string, key: string)
+local function applyMount(
+	player: Player,
+	entry: { [string]: Worn },
+	mount: string,
+	key: string,
+	text: string?,
+	tag: string?
+)
 	local current = entry[mount]
 	if current and current.key == key then
 		return
@@ -1279,14 +1328,21 @@ local function applyMount(player: Player, entry: { [string]: Worn }, mount: stri
 	if key == "" then
 		return
 	end
-	local kind, itemId = string.match(key, "^(%w+):(.+)$")
+	local kind, itemId = string.match(key, "^(%w+):([^\n]+)")
 	if not kind then
 		return
 	end
-	local model = attach(player, mount, kind, itemId)
+	local model = attach(player, mount, kind, itemId, text, tag)
 	if model then
 		entry[mount] = { model = model, key = key }
 	end
+end
+
+-- The name on a gun somebody carries, out of the slot it is in.
+local function tagOf(player: Player, weaponId: string): string
+	local first = GunBuild.names(weaponId, player:GetAttribute(LA.PrimaryBuild))
+	local tag = player:GetAttribute(if first then LA.PrimaryTag else LA.SecondaryTag)
+	return if typeof(tag) == "string" then tag else ""
 end
 
 --[[
@@ -1294,9 +1350,11 @@ end
 
 	One string per mount, built from the kind and the item, because that is
 	exactly what has to change for a rebuild to be worth doing — and `refresh` is
-	called on every slot change of every kind. An empty string means bare.
+	called on every slot change of every kind. An empty string means bare. A gun's
+	key has a second line, what is on it from the workbench (GunParts.key), and that
+	comes back beside it: the line of its build and the name on it.
 ]]
-local function wantedKeys(player: Player): (string, string)
+local function wantedKeys(player: Player): (string, string, string?, string?)
 	--[[ Nothing on a walrus. The survivor inside is hidden, and a weapon or
 	     medkit mounted on them (and the gun's torch) stuck out of the walrus
 	     for everyone to see. The mounts come back when it ends. ]]
@@ -1341,10 +1399,23 @@ local function wantedKeys(player: Player): (string, string)
 	end
 
 	local hands = if kind and handsId ~= "" then kind .. ":" .. handsId else ""
+	local text: string?, tag: string? = nil, nil
+	if kind == "Weapon" and hands ~= "" then
+		text, tag = GunBuild.of(player, handsId), tagOf(player, handsId)
+		local look = GunParts.key(handsId, text, tag)
+		if look ~= "" then
+			hands ..= "\n" .. look
+		end
+	end
 	--[[ The kit is on the back UNLESS it is in the hands. Two mounts showing the
 	     same object at once is the one arrangement that reads as broken. ]]
 	local back = if healthId ~= "" and kind ~= "Medkit" then "Medkit:" .. healthId else ""
-	return back, hands
+	return back, hands, text, tag
+end
+
+-- Which item a mount shows, whatever is on it.
+local function itemOf(key: string): string
+	return string.match(key, "^[^\n]*") or ""
 end
 
 --[[ A launcher in the hands shows what it fires while there is something in it, and nothing while there
@@ -1352,7 +1423,7 @@ end
 local function showLoad(player: Player)
 	local entry = worn[player]
 	local held = entry and entry[MOUNT.Hands]
-	local itemId = held and string.match(held.key, "^Weapon:(.+)$")
+	local itemId = held and string.match(held.key, "^Weapon:([^\n]+)")
 	local definition = itemId and WeaponConfig.get(itemId)
 	if not held or not definition or definition.class ~= "Launcher" then
 		return
@@ -1369,7 +1440,7 @@ end
      showing the same thing twice does nothing, which matters because `changed`
      fires for every slot and most of them move neither mount. ]]
 function CarryVisualService:refresh(player: Player)
-	local backKey, handsKey = wantedKeys(player)
+	local backKey, handsKey, text, tag = wantedKeys(player)
 	local entry = worn[player]
 	if not entry then
 		entry = {}
@@ -1379,7 +1450,7 @@ function CarryVisualService:refresh(player: Player)
 	local heldBefore = entry[MOUNT.Hands]
 
 	applyMount(player, entry, MOUNT.Back, backKey)
-	applyMount(player, entry, MOUNT.Hands, handsKey)
+	applyMount(player, entry, MOUNT.Hands, handsKey, text, tag)
 	showLoad(player)
 
 	--[[ Keyed off what was actually MOUNTED rather than off what was wanted: a
@@ -1394,8 +1465,9 @@ function CarryVisualService:refresh(player: Player)
 	     watches at the start of every round for no information.
 
 	     The pose is set first so the draw layers over the right idle rather than
-	     over the one being replaced. ]]
-	if heldBefore and heldAfter and heldBefore.key ~= heldAfter.key then
+	     over the one being replaced. Nor for a gun that has another part on it than a
+	     moment ago: it never left the hands. ]]
+	if heldBefore and heldAfter and itemOf(heldBefore.key) ~= itemOf(heldAfter.key) then
 		playEquip(player)
 	end
 end
@@ -1471,6 +1543,25 @@ function CarryVisualService:start()
 		serviceTrove:connect(player:GetAttributeChangedSignal(LA.ActiveSlot), function()
 			self:refresh(player)
 		end)
+		--[[ What is on a gun can change while it is in the hands, at the bench of a round, and the
+		     name on it when the filter has answered. A new gun writes its line, its name and its id
+		     one after the other, so this waits until all of them are there: it would build the
+		     gun three times. ]]
+		local waiting = false
+		for _, name in { LA.PrimaryBuild, LA.SecondaryBuild, LA.PrimaryTag, LA.SecondaryTag } do
+			serviceTrove:connect(player:GetAttributeChangedSignal(name), function()
+				if waiting then
+					return
+				end
+				waiting = true
+				task.defer(function()
+					waiting = false
+					if player.Parent then
+						self:refresh(player)
+					end
+				end)
+			end)
+		end
 		for _, ammo in { LA.PrimaryAmmo, LA.SecondaryAmmo } do
 			serviceTrove:connect(player:GetAttributeChangedSignal(ammo), function()
 				showLoad(player)

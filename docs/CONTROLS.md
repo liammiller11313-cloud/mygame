@@ -37,6 +37,18 @@ editing it by hand.
 | Requisitions | T | pause menu | pause menu |
 | Notes (the papers your team has read) | N | hold View, then D-pad ▲ | the paper tile at the hotbar's end |
 
+**At the workbench** (`UI/Gunsmith/Keys`), which has the screen to itself:
+
+| Action | Keyboard | Controller | Touch |
+|---|---|---|---|
+| Open one of the six places on the gun | 1 to 6, or click its tape | stick or D-pad to it, A | tap its tape |
+| Along the drawer or the board, and take it | arrows, Enter | stick or D-pad, A | tap it |
+| The big button (BUY, PUT IT ON, TAKE IT OFF) | click it | X | tap it |
+| Another gun; with a drawer open, another page | Q, E | LB, RB | the two arrows |
+| Look at the gun, and turn it | R, drag | Y, right stick | LOOK AT IT, drag |
+| Type the gun's name | click the red tape | A on the red tape | tap the red tape |
+| Back | Backspace | B | BACK |
+
 **On the dashes that are not gaps.** Touch has no sprint button because
 touch *always* sprints — the pad is eight buttons wide on a five-inch screen and
 a ninth for something a player wants on permanently is a button that is always

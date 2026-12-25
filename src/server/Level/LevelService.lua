@@ -1046,6 +1046,11 @@ end
 	Returns the number of sections offered to ItemPlacer.
 ]]
 function LevelService:restockItems(report: { [string]: any }?): number
+	-- The workbench's place first: it can move the game's own pads (clearStartPads), and must not under this loop.
+	local bench = Registry.find("GunBench")
+	if bench and typeof(bench.settle) == "function" then
+		bench:settle()
+	end
 	if sectionsDirty then
 		rebuildSections()
 	end
@@ -1753,6 +1758,19 @@ function LevelService:_spawnFrame(slot: number): CFrame
 	return CFrame.lookAt(point, point + Vector3.new(0, 0, -1))
 end
 
+--[[ Every place a survivor starts from, and whether they are the map's own rather
+     than a guess or the lobby's. One for every spawn the map has, since a server
+     holds more survivors than one team, and at least a team's worth where it has
+     fewer or none. ]]
+function LevelService:getStarts(): ({ Vector3 }, boolean)
+	local placed = if #survivorSpawns > 0 then #survivorSpawns else #mapSpawnPoints()
+	local spawns: { Vector3 } = {}
+	for slot = 1, math.max(GameConfig.MaxSurvivors, placed, 1) do
+		table.insert(spawns, self:getSurvivorSpawnCFrame(slot).Position)
+	end
+	return spawns, placed > 0
+end
+
 --[[ Hands every player their spawn point. Called by RoundService before it
      spawns the team, and on join so the bootstrap's own spawnSurvivor has a
      CFrame to use. ]]
@@ -1765,6 +1783,16 @@ function LevelService:placeSurvivors()
 	for _, player in Players:GetPlayers() do
 		slot += 1
 		survivors:setSpawnCFrame(player, self:getSurvivorSpawnCFrame(slot))
+	end
+	--[[ And the workbench of a Classic or Campaign round, measured from the same
+	     spawns. Now, because Wally, the light towers and the shelves are filled in
+	     the preparation that follows, and each of them keeps off it. ]]
+	local bench = Registry.find("GunBench")
+	if bench and typeof(bench.place) == "function" then
+		local ok, why = pcall(bench.place, bench)
+		if not ok then
+			warnOnce("gunbench", "GunBench:place failed, so this round has no workbench: " .. tostring(why))
+		end
 	end
 end
 
@@ -1963,7 +1991,7 @@ end
 	MapService has loaded it: whatever was decided then stands, and is not said
 	twice.
 ]]
-local function findStartPads(): string?
+local function findStartPads(taken: ((Vector3) -> boolean)?): string?
 	local mapService = Registry.find("MapService")
 	local root = if mapService and typeof(mapService.getCurrentRoot) == "function"
 		then mapService:getCurrentRoot()
@@ -1977,13 +2005,7 @@ local function findStartPads(): string?
 		return nil
 	end
 
-	-- One for every spawn the map has, since a server holds more survivors than one
-	-- team, and at least a team's worth where it has fewer or none.
-	local placed = if #survivorSpawns > 0 then #survivorSpawns else #mapSpawnPoints()
-	local spawns: { Vector3 } = {}
-	for slot = 1, math.max(GameConfig.MaxSurvivors, placed, 1) do
-		table.insert(spawns, LevelService:getSurvivorSpawnCFrame(slot).Position)
-	end
+	local spawns, ownSpawns = LevelService:getStarts()
 	local own: { StartPads.MapPad } = {}
 	for _, pad in taggedParts(TAG_ITEM) do
 		local flow = LevelService:getFlowDistance(pad.Position)
@@ -2005,7 +2027,7 @@ local function findStartPads(): string?
 		return nil
 	end
 
-	local pads, furthest, report = StartPads.lay(root, spawns, placed > 0)
+	local pads, furthest, report = StartPads.lay(root, spawns, ownSpawns, taken)
 	for _, pad in pads do
 		table.insert(startPads, pad)
 	end
@@ -2059,14 +2081,42 @@ end
 
 -- findStartPads, guarded: a few more item pads are not worth a map that will not
 -- load, and MapService loads one through rebuild().
-local function layStartPads(): string?
-	local ok, line = pcall(findStartPads)
+local function layStartPads(taken: ((Vector3) -> boolean)?): string?
+	local ok, line = pcall(findStartPads, taken)
 	if ok then
 		return line
 	end
 	table.clear(startPads)
 	warn("[LevelService] could not lay item pads near the spawn: " .. tostring(line))
 	return nil
+end
+
+--[[ Moves the pads this service laid itself out of the way of something that is going to stand
+     among them: the workbench (Round/GunBench), whose place is looked for once they lie. `taken`
+     says whether a point is in its way. They are laid anew, as if it had been there; where none
+     of them is in the way, or the map needed none, nothing happens. Before a round has stocked
+     them, or an item would be left lying where no pad is. ]]
+function LevelService:clearStartPads(taken: (Vector3) -> boolean)
+	local met = false
+	for _, pad in startPads do
+		met = met or (pad.Parent ~= nil and taken(pad.Position))
+	end
+	if not met then
+		return
+	end
+	local folder = startPads[1].Parent
+	if folder then
+		folder:Destroy()
+	end
+	startPadsAsked = nil
+	layStartPads(taken)
+	sectionsDirty = true
+	print(
+		string.format(
+			"[LevelService] the automatic pads round the spawn are laid again, clear of the workbench: %d of them",
+			#startPads
+		)
+	)
 end
 
 --[[

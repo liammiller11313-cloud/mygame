@@ -895,9 +895,14 @@ local function pathIn(root: Instance, part: Instance): string
 	return table.concat(names, "/")
 end
 
---[[ A survivor's feet on this map, for whoever has to walk further than the pads do (Campaign/Maze): the floor under the
-     first spawn that has one, one step on foot from a floor to the place beside it (stepTo), and testSpot's word on a cell. ]]
-function StartPads.feet(root: Instance, spawns: { Vector3 }): any
+--[[ A survivor's feet on this map, for whoever has to walk further than the pads do (Campaign/Maze, Level/BenchSpot): the
+     floor under the first spawn that has one, one step on foot from a floor to the place beside it (stepTo), and
+     testSpot's word on a cell.
+
+     `loosely`, for a start with no such floor: whatever the team stands on or falls to, as in `lay`, and `any` then says
+     that its name and its owner are no argument here. Not a floor of somebody else's under spawns that are not the map's
+     `own`: that is the lobby's. ]]
+function StartPads.feet(root: Instance, spawns: { Vector3 }, loosely: boolean?, own: boolean?): any
 	local ignore = worldIgnore()
 	local params = solidParams(ignore)
 	local water = RaycastParams.new()
@@ -907,21 +912,48 @@ function StartPads.feet(root: Instance, spawns: { Vector3 }): any
 	local overlap = OverlapParams.new()
 	overlap.FilterType = Enum.RaycastFilterType.Exclude
 	overlap.FilterDescendantsInstances = ignore
+
+	local function feetOn(start: Vector3, part: BasePart, any: boolean): any
+		return {
+			start = start,
+			part = part,
+			any = any,
+			params = params,
+			overlap = overlap,
+			-- `over` is beside `from` and level with it.
+			step = function(from: Vector3, over: Vector3): (Vector3?, BasePart?, string?)
+				return stepTo(from, over, nil, root, params)
+			end,
+			-- The same on a survivor's legs: up a jump and down as much, or down `drop`.
+			leap = function(from: Vector3, over: Vector3, drop: number?): (Vector3?, BasePart?, string?)
+				return stepTo(from, over, drop or JUMP, root, params, any)
+			end,
+			spot = function(cell: any): (number?, string?)
+				return testSpot(cell, start, root, params, water, overlap)
+			end,
+			-- "Doorway", "Corridor" or nil: what is at both sides of a place, `eye` being OpenHeight over it.
+			hemmed = function(eye: Vector3): string?
+				return hemmedIn(eye, params)
+			end,
+			-- How deep the water is over a floor, 0 where it is dry.
+			depth = function(floor: Vector3): number
+				return waterOver(floor, floor.Y, water)
+			end,
+		}
+	end
+
 	for _, spawn in spawns do
 		local start, part = startFloor(spawn, root, params)
 		if start and part then
-			return {
-				start = start,
-				part = part,
-				params = params,
-				-- `over` is beside `from` and level with it.
-				step = function(from: Vector3, over: Vector3): (Vector3?, BasePart?, string?)
-					return stepTo(from, over, nil, root, params)
-				end,
-				spot = function(cell: any): (number?, string?)
-					return testSpot(cell, start, root, params, water, overlap)
-				end,
-			}
+			return feetOn(start, part, false)
+		end
+	end
+	for _, drop in if loosely then { SPAWN_DROP, SPAWN_DROP + FALL } else {} do
+		for _, spawn in spawns do
+			local start, part = floorUnder(spawn, 0, drop, root, params, true)
+			if start and part and (own or ofTheMap(part, root)) then
+				return feetOn(start, part, not ofTheMap(part, root) or StartPads.nobodyStands(part, root))
+			end
 		end
 	end
 	return nil
@@ -939,8 +971,16 @@ end
 	The first search is by the strict rules, and one pad from it is enough. Only
 	where it lays none do the looser ones follow, each adding to what the one before
 	it found, until there are MinNear.
+
+	`taken` says of a place that something is going to stand there which nobody can
+	see yet: the workbench of a round (Round/GunBench).
 ]]
-function StartPads.lay(root: Instance, spawns: { Vector3 }, own: boolean?): ({ BasePart }, number, Report)
+function StartPads.lay(
+	root: Instance,
+	spawns: { Vector3 },
+	own: boolean?,
+	taken: ((Vector3) -> boolean)?
+): ({ BasePart }, number, Report)
 	local report: Report = { search = 0, looked = 0, refused = {} }
 	local first = spawns[1]
 	if not first then
@@ -1021,10 +1061,12 @@ function StartPads.lay(root: Instance, spawns: { Vector3 }, own: boolean?): ({ B
 			for _, spawn in spawns do
 				clear = clear and flatDistance(cell.floor, spawn) >= search.nearest
 			end
-			if clear then
-				table.insert(cells, cell)
-			else
+			if not clear then
 				refuse("spawn")
+			elseif taken and taken(cell.floor) then
+				refuse("taken")
+			else
+				table.insert(cells, cell)
 			end
 		end
 		local budget = BUDGET

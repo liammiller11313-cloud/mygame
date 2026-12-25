@@ -23,7 +23,7 @@ local ModelFacing = require(Shared.Util.ModelFacing)
 
 local Held = {}
 
-export type Pose = { hip: Vector3, aim: Vector3, tilt: number, length: number }
+export type Pose = { hip: Vector3, aim: Vector3, tilt: number, length: number, most: number? }
 
 -- Of its full size: a hand as wide as first person draws it is some nine centimetres at that.
 local SCALE = 0.56
@@ -47,9 +47,10 @@ function Held.fit(built: Model, pose: Pose): Pose?
 	if not made(built) then
 		return nil
 	end
-	local low, high = ModelFacing.extents(built, built:GetPivot())
+	-- By the gun alone: whatever is screwed to its muzzle, the hand that holds it is the same.
+	local low, high = ModelFacing.extents(built, built:GetPivot(), ModelFacing.isOwn)
 	if high.Z < STOCK * built:GetScale() then
-		local _, size = built:GetBoundingBox()
+		local _, size = ModelFacing.ownBox(built)
 		local longest = math.max(size.X, size.Y, size.Z)
 		if longest > 1e-3 then
 			built:ScaleTo(built:GetScale() * pose.length / longest)
@@ -63,6 +64,20 @@ function Held.fit(built: Model, pose: Pose): Pose?
 		tilt = pose.tilt,
 		length = (high.Z - low.Z) * SCALE,
 	}
+end
+
+--[[ The same hold with a sight on it that is looked through. `view` is how far the plain gun zooms in when
+     it is aimed, in degrees.
+
+     An aimed gun is pushed out by as much as aiming zooms in, so it keeps the size it has at the hip
+     (ViewmodelController): right for open sights, which are looked over. A glass kept at that size was a
+     hole like a thumbnail on a phone. So it goes out as far as the plain gun does and no further, and what
+     the sight zooms on top of that makes it larger, a prism the most. Never nearer than the plain gun is,
+     or the lens cuts its stock open. A pose of its own comes back: a class's is every gun's. ]]
+function Held.toTheGlass(pose: Pose, view: number): Pose
+	local near = table.clone(pose)
+	near.most = math.tan(math.rad(35)) / math.tan(math.rad(math.min(view, 70)) * 0.5)
+	return near
 end
 
 return Held

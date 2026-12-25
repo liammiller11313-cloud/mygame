@@ -44,9 +44,9 @@
 	SpotPathStep, never a step up of more than SpotStepUp or down of more than
 	SpotStepDown, nothing at knee or chest height between probes; one bend of
 	DetourAngle either way allowed when the straight way is blocked), and
-	clear of another tower's ring, the radio mast, Wally, the spawn and the
-	other towers' spots. "Open" with SpotSky of sky over it and a straight
-	way; otherwise "Covered".
+	clear of another tower's ring, the radio mast, Wally, the workbench, the
+	spawn and the other towers' spots. "Open" with SpotSky of sky over it and
+	a straight way; otherwise "Covered".
 
 	── WHAT IT COSTS ───────────────────────────────────────────────────────────
 	Every raycast and box query of the search is counted against the tower's
@@ -121,6 +121,7 @@ export type Measure = {
 	mast: number?, -- to the radio mast's foot
 	inMast: boolean?, -- inside the mast's footprint, SPOT_MAST_PAD all round
 	wally: number?,
+	bench: boolean?, -- within SpotFromBench of the workbench (Round/GunBench)
 	spawn: number?,
 	spot: number?, -- to the nearest spot another tower already took
 }
@@ -337,9 +338,9 @@ end
 
 --[[ A measured spot against the thresholds, in this order: no floor, off the
      ring's level, water, no room, no way, near another tower's ring, near the
-     mast, near Wally, near the spawn, near another tower's spot. A field not
-     measured is passed over, and a spot with any test left unmeasured never
-     passes (UNMEASURED). The first value says whether it passed; the second
+     mast, near Wally, near the workbench, near the spawn, near another tower's
+     spot. A field not measured is passed over, and a spot with any test left
+     unmeasured never passes (UNMEASURED). The first value says whether it passed; the second
      is its tier ("Open" with clear sky and a straight way, else "Covered")
      or the reason it did not. ]]
 function TowerPuzzleSpots.judge(measure: Measure): (boolean, string)
@@ -368,6 +369,9 @@ function TowerPuzzleSpots.judge(measure: Measure): (boolean, string)
 	end
 	if (measure.wally or math.huge) < PUZZLES.SpotFromWally then
 		return false, "near Wally"
+	end
+	if measure.bench == true then
+		return false, "near the workbench"
 	end
 	if (measure.spawn or math.huge) < PUZZLES.SpotFromSpawn then
 		return false, "near the spawn"
@@ -682,6 +686,8 @@ local function measureSpot(env: Env, meter: Meter, candidate: Candidate): (Measu
 			and floor.Y <= high.Y
 	end
 	measure.wally = if env.wally then flatDistance(floor, env.wally) else math.huge
+	local bench = Registry.find("GunBench")
+	measure.bench = bench ~= nil and bench:isNear(floor, PUZZLES.SpotFromBench)
 	measure.spawn = if env.spawn then flatDistance(floor, env.spawn) else math.huge
 	measure.spot = nearest(floor, env.taken)
 	if refused(measure) then

@@ -444,6 +444,15 @@ Two `scripts/audit.py` checks exist because of bugs in this area:
   because every vignette, haze, scrim and fade in the game ended 47 points short
   of both ends of an iPhone, and nothing drawn in a window on a desk could show
   it. `docs/UI_MOTION.md` says which call to make.
+- **A sheet nobody sees.** On a touch screen a press is given to what lies on top,
+  seen or not; a mouse goes through it. (That is our reading: Roblox does not write
+  it down.) The shop opens in the dark, under a sheet that went clear and stayed, and
+  on an iPad nothing in there could be tapped or scrolled, up to alpha74b. So a layer
+  that has gone clear is `Visible = false`; a flourish has no layer of its own over the
+  buttons (`UI/Confetti`); a clear frame over something that takes a press takes it too
+  (`Active`: the shop's and the gunsmith's `Front`); and a button lies over the words
+  beside it. No mouse shows any of this: try every new page with a finger, in Studio's
+  device emulator at the least.
 - **A property the class does not have.** Setting one throws, and inside a
   controller's `init()` the boot runner swallows it and reports one failed
   service among forty — the symptom is a layer of the interface that silently

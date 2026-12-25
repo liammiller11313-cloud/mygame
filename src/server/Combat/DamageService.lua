@@ -310,7 +310,10 @@ end
 --[[
 	What a hit does to a rival, in EVERY MAN FOR THEMSELVES: the table in EveryManConfig,
 	and never the gun's damage to zombies. `reach` is what the distance and the bodies it
-	went through have left of it. What a caller took off the gun's own number (a broken
+	went through have left of it. `definition` is the gun as the factory made it, whatever is on it
+	from the workbench: hitDamage makes damage out of its rate and its magazine, in whole hits, so a
+	longer magazine would have come out as a weaker shot. What a part does against a rival, it does by
+	the rate the gun fires at, and by how far (`reach`). What a caller took off the gun's own number (a broken
 	window, a swing that catches a second one) comes off this as well; what it added does not.
 ]]
 local function rivalDamage(
@@ -668,18 +671,22 @@ function DamageService:applyDamage(target: Model, baseDamage: number, ctx: Damag
 	-- ── 2. hit region ────────────────────────────────────────────────────────
 	local damage = baseDamage * GameConfig.HitRegionMultipliers[region]
 
-	-- ── 3. distance falloff, then penetration falloff ────────────────────────
+	--[[ ── 3. distance falloff, then penetration falloff ────────────────────────
+	     How far it carries is the gun's as it was when it was fired, which the shot brings with it
+	     (`definition`): by the time this runs its owner may hold another one, or the same one with
+	     something else on it. Everything about a weapon that no part changes is still read by its id. ]]
 	local definition = if typeof(ctx.weaponId) == "string" then WeaponConfig.get(ctx.weaponId) else nil
 	local reach = 1
 	if definition then
+		local fired: any = (ctx :: any).definition or definition
 		local distance = if isFiniteNumber(ctx.distance) then math.max(ctx.distance, 0) else 0
-		reach = WeaponConfig.getFalloffMultiplier(definition, distance)
+		reach = WeaponConfig.getFalloffMultiplier(fired, distance)
 
 		local pierced = if isFiniteNumber(ctx.piercedCount)
 			then math.max(math.floor(ctx.piercedCount), 0)
 			else 0
 		if pierced > 0 then
-			reach *= definition.penetrationFalloff ^ pierced
+			reach *= fired.penetrationFalloff ^ pierced
 		end
 		damage *= reach
 	end

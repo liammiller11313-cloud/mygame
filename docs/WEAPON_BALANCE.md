@@ -81,6 +81,49 @@ horde that does not end, a third of it Reinforced or Riot. Recoil is not in it.
 | DAO-12 | 128 | 158 | 97 | 201 | 3.0 | 2.1 | 4 / 7 / 111 | 11 |
 | M1014 | 106 | 148 | 91 | 190 | 2.1 | 1.1 | 4 / 7 / 66 | 10 |
 
+## With parts on them
+
+The workbench (`src/shared/Config/GunsmithConfig.lua`) changes how a gun handles: how it kicks, how
+fast it comes up, how wide it shoots, how far, how loud. **No part changes damage, pellets or what a
+round goes through**, so nothing in the table above needs another number of shots. A Common has 50
+health and an M4A1 does 28: more damage is nothing for a long while and then everything.
+
+Every part gives something and costs something, and the bench shows both. That is a rule the script
+holds: a part with nothing under `costs` fails it, and so does one that touches a number it should not.
+
+Three things do move how much a gun does over a long fight: its magazine, its rate and its reload.
+`src/shared/Util/GunBuild.lua` works out what a pile of parts makes of a gun, for the server and for
+the shooter's own screen alike, and holds it to a limit: 200 a second with the reload counted in for
+submachine guns, rifles and marksman rifles, 214 for pistols and shotguns, and for a machine gun six
+percent over its own. A pile that would be over it reloads longer until it is not. Of all there are
+only the M16A4 with LIGHT TRIGGER and LONG MAGAZINE ever is, and it pays with a tenth of a second.
+
+`scripts/weapon_balance.py` works out every pile there can be, 33,931 of them, and holds each to the
+rules of this page. What the table under WITH PARTS says:
+
+| | plain | the most with parts | a player falls in, plain | the soonest with parts |
+|---|---|---|---|---|
+| M4A1 | 174 | 184 | 1.12 s | 1.07 s |
+| AK-12 | 189 | 200 | 1.11 s | 1.06 s |
+| M16A4 | 191 | 200 | 1.23 s | 1.23 s |
+| M249 | 215 | 223 | 1.20 s | 1.14 s |
+| M1014 | 186 | 210 | 0.90 s | 0.85 s |
+| DAO-12 | 206 | 213 | 0.73 s | 0.69 s |
+| Glock 18 | 108 | 116 | 0.65 s | 0.62 s |
+
+So the best that can be put on a gun is worth 5 to 13 percent, which is less than the next gun is.
+
+**In EVERY MAN FOR THEMSELVES** parts count too, but a hit is worth what the plain gun's is
+(`DamageService.rivalDamage`). `hitDamage` makes damage out of the rate and the magazine, in whole
+hits, so with the numbers of the build a longer magazine would have made a weaker gun. What a part
+does there it does by its rate, by how far it carries and by how it handles.
+
+**A suppressor** is heard at 40 percent of the distance, by the horde, by sleepers, by the Witch and by
+the Caller. That is worth most to somebody alone, and it costs reach: a round loses its force from 170 studs
+on where the plain M4A1 begins at 200.
+
+A new part: put it into `GunsmithConfig.Parts`, name it for the guns that take it, and run the script.
+
 ## EVERY MAN FOR THEMSELVES
 
 There a gun's damage is not asked. `EveryManConfig.hitDamage` works it out from the class and the

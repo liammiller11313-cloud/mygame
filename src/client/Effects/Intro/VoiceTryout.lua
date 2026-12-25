@@ -64,6 +64,7 @@ local function show(playerGui: Instance): (ScreenGui, TextLabel)
 	local screen = Instance.new("ScreenGui")
 	screen.Name = GUI_NAME
 	screen.DisplayOrder = 1000
+	screen.IgnoreGuiInset = true
 	screen.ResetOnSpawn = false
 	local label = Instance.new("TextLabel")
 	label.AnchorPoint = Vector2.new(0.5, 0)

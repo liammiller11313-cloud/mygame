@@ -44,7 +44,7 @@
 	    loadouts  three, each sanitised against `owned` by LoadoutConfig
 	    active    which of the three you spawn with
 	    xp        lifetime experience; the level is DERIVED from it, never stored
-	    scrip     the pass currency, spent on the pass and nothing else
+	    scrip     what comes from getting on, spent on the pass and on paint and charms
 	    quests    { [questId] = progress } for one day's set, and the day it is for
 	    questDay
 	    weekly    the same for one week's set, and the week it is for
@@ -66,6 +66,9 @@
 	    codeWeapons
 	    goal            the one item being saved for
 	    tourPaid        true once the way round the menu has been paid for
+	    smith           the workbench: { owned = { [id] = true }, guns = { [weaponId] =
+	                    { xp, parts, paint, charm, name } } }; a gun's level is derived
+	                    from its xp, as the player's is
 
 	Nothing else — and half of these were once missing from this list while
 	`serialise` wrote them and `migrate` read them back, which is exactly the
@@ -85,6 +88,13 @@
 
 	A server still on an older build writes only the fields it knows, so the new
 	ones are gone the next time it saves that player. Nothing older is touched.
+	For `smith` that would be paid for: every level again, as often as somebody
+	goes back and forth between two builds, and all they bought gone. So it has a
+	second copy under a key of its own (spareKeyFor), which such a server has
+	never heard of, and a profile that comes back without it is given that one.
+	And from alpha 75 on what this build does not know at the bench is carried
+	along unread, so the same does not begin anew with the next part or gun.
+
 	But builds before the lock's life was cut to LOCK_TTL refreshed a quiet
 	player's lock less often than that, so somebody who goes straight from one of
 	their servers into one of this build's can lose the last minute they played
@@ -118,6 +128,9 @@ local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local Signal = require(Shared.Util.Signal)
 local GameConfig = require(Shared.Config.GameConfig)
+local GunBuild = require(Shared.Util.GunBuild)
+local GunName = require(Shared.Util.GunName)
+local GunsmithConfig = require(Shared.Config.GunsmithConfig)
 local Trove = require(Shared.Util.Trove)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
 
@@ -133,6 +146,9 @@ local PROFILE_VERSION = 1
      profile intact and readable. ]]
 local STORE_NAME = "FL_Profiles_v1"
 local KEY_PREFIX = "player_"
+--[[ The second copy of a profile's `smith`, { at, smith }, in the same store. Read only when a profile has
+     none. See ADDING A FIELD. ]]
+local SPARE_PREFIX = "smith_"
 
 --[[
 	How long a lock is trusted after its last refresh.
@@ -208,6 +224,21 @@ ProfileService.changed = Signal.new()
 ]]
 ProfileService.unlocked = Signal.new()
 
+--[[ One gun of the workbench: how far it has come, what is on it and what it is called. `name` is what
+     its owner typed, cleaned and NOT filtered: nobody else may be shown it (see gunTags). ]]
+export type Gun = {
+	xp: number,
+	parts: { [string]: string }?,
+	paint: string?,
+	charm: string?,
+	name: string?,
+}
+
+export type Smith = {
+	owned: { [string]: boolean },
+	guns: { [string]: Gun },
+}
+
 export type Profile = {
 	version: number,
 	dollars: number,
@@ -282,6 +313,22 @@ export type Profile = {
 	goal: string,
 	-- Whether EconomyConfig.TourPay has been given. It is given once (payTour).
 	tourPaid: boolean,
+	--[[ Everything of the workbench (Config/GunsmithConfig). A set and a table of its own for the reason
+	     `abilities` has one: `owned` keeps nothing the shop does not sell, and a loadout nothing but
+	     its five keys, so a part put into either would be paid for and gone on the next join. By gun
+	     and not by loadout: it is one gun that lies on the bench, whichever kits it is in. ]]
+	smith: Smith,
+	--[[ Guns of the bench that this build has never heard of, as they were stored: a later one sells them,
+	     and somebody has been there. Written back as they are, and nothing else is done with them. ]]
+	smithLater: { [string]: any },
+	--[[ Not persisted. The names of its guns as Roblox lets others read them, asked for anew every time
+	     a profile is loaded (GunsmithService). A gun that has a name and is not in here has not been
+	     answered for yet, or has been answered with no. ]]
+	gunTags: { [string]: string },
+	--[[ Not persisted. In Studio, while the bench is being tried out with money and levels nobody earned
+	     (TestSwitches, "Smith"): the whole profile as it really was, in the shape it is stored in, which is
+	     what is saved and what comes back; and the names of its guns, which are not in there. ]]
+	lent: { record: any, gunTags: { [string]: string } }?,
 	--[[ Not persisted. True when this profile could not be read and must never
 	     be written — see THE ONE RULE. ]]
 	degraded: boolean,
@@ -291,6 +338,8 @@ export type Profile = {
 	--[[ Not persisted. How many changes this session has made, so a save can tell
 	     whether anything moved while it was on its way. See saveProfile. ]]
 	changes: number,
+	-- Not persisted. Which of those the second copy of `smith` is as new as. Nil before the first.
+	spared: number?,
 	--[[ Not persisted. The token acquire stamped into the stored lock. Every
 	     write checks the lock still carries it, which is what makes "this
 	     session may write" a fact rather than a guess. See saveProfile. ]]
@@ -366,6 +415,10 @@ local function keyFor(player: Player): string
 	return KEY_PREFIX .. tostring(player.UserId)
 end
 
+local function spareKeyFor(player: Player): string
+	return SPARE_PREFIX .. tostring(player.UserId)
+end
+
 local warned: { [string]: boolean } = {}
 local function warnOnce(tag: string, message: string)
 	if warned[tag] then
@@ -412,6 +465,9 @@ local function blankProfile(): Profile
 		accent = "",
 		goal = "",
 		tourPaid = false,
+		smith = { owned = {}, guns = {} },
+		smithLater = {},
+		gunTags = {},
 		degraded = false,
 		dirty = false,
 		changes = 0,
@@ -503,10 +559,81 @@ local function goalAllowed(profile: Profile, id: string): boolean
 	return ability ~= nil and not ability.codeOnly and ability.price > 0 and not profile.abilities[id]
 end
 
+-- Whether it can be the id of anything, known or not: longer than this none has ever been.
+local LONGEST_ID = 24
+local function isId(id: any): boolean
+	return typeof(id) == "string" and #id <= LONGEST_ID
+end
+
+--[[
+	The workbench's part of a profile, out of the store.
+
+	Shape, and what there is on the bench: what is on a gun has to go there, and a thing without a price
+	is nobody's. What has a name this build does not know is kept, for a later one sells it, and no
+	question about the bench finds it: every one of them asks GunsmithConfig first. Not whether it is owned or the gun has the level for it, on purpose, and not
+	whether the gun is anybody's: that is asked when a gun is handed out (buildOf), so a price list that
+	changes takes nothing off a gun for good, and a pass that has not been answered for yet costs nobody
+	the work they put into its gun.
+
+	A gun nobody has used since guns have levels begins with what it was used for before: so much for
+	every kill `weaponKills` has for it. The Scrip of the levels it starts with is paid in the same
+	breath, and once, because the next time this runs the gun has an xp of its own. Both are in one
+	write (acquire), so there is no saving in between that could have the one and not the other.
+
+	Takes a profile whose `weaponKills` and `scrip` have been read.
+]]
+local function migrateSmith(stored: any, profile: Profile)
+	local mended = stored ~= nil and typeof(stored) ~= "table"
+	local owned = if typeof(stored) == "table" then stored.owned else nil
+	if typeof(owned) == "table" then
+		for id, value in owned do
+			local definition = GunsmithConfig.item(id)
+			if value == true and isId(id) and (not definition or definition.price > 0) then
+				profile.smith.owned[id] = true
+			end
+		end
+	end
+
+	local ceiling = GunsmithConfig.xpFor(GunsmithConfig.MaxLevel)
+	local guns = if typeof(stored) == "table" and typeof(stored.guns) == "table" then stored.guns else {}
+	for weaponId, raw in guns do
+		if isId(weaponId) and typeof(raw) == "table" and not GunsmithConfig.takes(weaponId) then
+			profile.smithLater[weaponId] = raw
+		end
+	end
+	for weaponId in GunsmithConfig.Guns do
+		local raw = guns[weaponId]
+		local entry: any = if typeof(raw) == "table" then raw else {}
+		local before = (profile.weaponKills[weaponId] or 0) * GunsmithConfig.Xp.Before
+		if raw == nil and before <= 0 then
+			continue
+		end
+		local xp = if typeof(entry.xp) == "number"
+			then storedNumber(entry.xp, ceiling)
+			else math.min(before, ceiling)
+		local build = GunBuild.sanitise(weaponId, entry)
+		local name = GunName.clean(entry.name)
+		profile.smith.guns[weaponId] = {
+			xp = xp,
+			parts = build.parts,
+			paint = build.paint,
+			charm = build.charm,
+			name = if name ~= "" then name else nil,
+		}
+		-- Not for something that was there and could not be read: it may have been paid for already.
+		if raw == nil and not mended then
+			local scrip = GunsmithConfig.scripUpTo((GunsmithConfig.levelFor(xp)))
+			profile.scrip = math.min(profile.scrip + scrip, ProgressionConfig.MaxScrip)
+		end
+	end
+end
+
 --[[ `isOwner` is passed in rather than looked up because the profile does not
      know whose it is. It decides two things only: an owner wears any earned
-     title by derivation, and an owner never keeps a purchase goal. ]]
-local function migrate(stored: any, isOwner: boolean?): Profile
+     title by derivation, and an owner never keeps a purchase goal.
+
+     `spare` is the second copy of `smith`, for a profile that has lost it. ]]
+local function migrate(stored: any, isOwner: boolean?, spare: any?): Profile
 	local profile = blankProfile()
 	if typeof(stored) ~= "table" then
 		return profile
@@ -705,6 +832,9 @@ local function migrate(stored: any, isOwner: boolean?): Profile
 		end
 	end
 
+	-- After the kills by weapon and the Scrip, which it reads and adds to.
+	migrateSmith(if stored.smith == nil then spare else stored.smith, profile)
+
 	--[[ A worn reward is kept only if the track still has it AND the tier it
 	     sits at has actually been claimed. The second half matters: without it,
 	     a profile whose passTier was clamped down by a shortened track would go
@@ -752,6 +882,20 @@ end
      state and writing any of them into a save would be a bug that outlived the
      session. ]]
 local function serialise(profile: Profile, lock: any): any
+	-- What was really theirs, while the bench is only being tried out.
+	if profile.lent then
+		local record = table.clone(profile.lent.record)
+		record.lock = lock
+		return record
+	end
+	local smith = profile.smith
+	if next(profile.smithLater) then
+		local guns: { [string]: any } = table.clone(profile.smithLater)
+		for weaponId, gun in smith.guns do
+			guns[weaponId] = gun
+		end
+		smith = { owned = smith.owned, guns = guns }
+	end
 	return {
 		version = PROFILE_VERSION,
 		dollars = math.clamp(math.floor(profile.dollars), 0, EconomyConfig.MaxDollars),
@@ -782,6 +926,8 @@ local function serialise(profile: Profile, lock: any): any
 		goal = if profile.goal ~= "" then profile.goal else nil,
 		-- And left out until it is so, for the same reason.
 		tourPaid = if profile.tourPaid then true else nil,
+		-- And the bench until a gun has been used or something bought.
+		smith = if next(smith.owned) or next(smith.guns) then smith else nil,
 		lock = lock,
 	}
 end
@@ -817,8 +963,14 @@ end
      result, or nil after MAX_ATTEMPTS — which every caller treats as "do not
      proceed" rather than as "there was nothing there".
 
-     `patience` keeps it going past those, for at least that many seconds. ]]
-local function update(key: string, transform: (any) -> any?, patience: number?): (boolean, any)
+     `patience` keeps it going past those, for at least that many seconds, and
+     `once` is for a write that the next one makes up for. ]]
+local function update(
+	key: string,
+	transform: (any) -> any?,
+	patience: number?,
+	once: boolean?
+): (boolean, any)
 	if not store then
 		return false, nil
 	end
@@ -836,7 +988,7 @@ local function update(key: string, transform: (any) -> any?, patience: number?):
 			"update:" .. tostring(result),
 			string.format("UpdateAsync failed (attempt %d/%d): %s", attempt, MAX_ATTEMPTS, tostring(result))
 		)
-		if attempt >= MAX_ATTEMPTS and os.clock() - startedAt >= (patience or 0) then
+		if once or attempt >= MAX_ATTEMPTS and os.clock() - startedAt >= (patience or 0) then
 			return false, nil
 		end
 		task.wait(RETRY_BASE ^ math.min(attempt, MAX_ATTEMPTS - 1))
@@ -1074,6 +1226,62 @@ local function publishRecord(player: Player, profile: Profile)
 	player:SetAttribute(PA.Marks, RecordConfig.marksOf(recordOf(profile)))
 end
 
+--[[ What this player may put on a gun, apart from the gun's level: bought, or without a price. The owner
+     of the game has all of it, as he has every weapon, except while he is trying out what buying is
+     like (`lent`). ]]
+local function hasOnBench(player: Player, profile: Profile, id: string): boolean
+	if profile.smith.owned[id] == true then
+		return true
+	end
+	local definition = GunsmithConfig.item(id)
+	if not definition then
+		return false
+	end
+	return definition.price == 0 or (GameConfig.isOwner(player) and not profile.lent)
+end
+
+--[[ What is on a gun as it may be handed out: a new table each time, and nothing in it that is not
+     owned or that the gun has not come far enough for. ]]
+local function buildOf(player: Player, profile: Profile, weaponId: string): GunBuild.Build
+	local gun = profile.smith.guns[weaponId]
+	if not gun then
+		return {}
+	end
+	local level = GunsmithConfig.levelFor(gun.xp)
+	return GunBuild.sanitise(weaponId, gun, function(id)
+		local definition = GunsmithConfig.item(id)
+		return definition ~= nil and level >= definition.level and hasOnBench(player, profile, id)
+	end)
+end
+
+--[[ The bench as its owner's screens get it. The names are the filtered ones: the text somebody typed
+     goes to nobody, themselves included. ]]
+local function smithPayload(player: Player, profile: Profile): any
+	local owned = profile.smith.owned
+	if GameConfig.isOwner(player) and not profile.lent then
+		owned = {}
+		for _, list in { GunsmithConfig.Parts, GunsmithConfig.Paints, GunsmithConfig.Charms } :: { any } do
+			for id, definition in list do
+				if definition.price > 0 then
+					owned[id] = true
+				end
+			end
+		end
+	end
+	local guns = {}
+	for weaponId, gun in profile.smith.guns do
+		local build = buildOf(player, profile, weaponId)
+		guns[weaponId] = {
+			xp = gun.xp,
+			parts = build.parts,
+			paint = build.paint,
+			charm = build.charm,
+			name = profile.gunTags[weaponId],
+		}
+	end
+	return { owned = owned, guns = guns }
+end
+
 --[[ The whole profile, to the one client it belongs to. Sent on load and after
      every change; there is no partial update, because every screen that reads
      this needs all of it and a half-synced shop draws a half-truth. ]]
@@ -1103,6 +1311,7 @@ function ProfileService:sync(player: Player)
 		abilitySlots = profile.abilitySlots,
 		goal = profile.goal,
 		tourPaid = profile.tourPaid,
+		smith = smithPayload(player, profile),
 		degraded = profile.degraded,
 	})
 end
@@ -1157,17 +1366,42 @@ local function acquire(player: Player): (Profile?, boolean)
 	     locks apart. JobId alone cannot. ]]
 	local session = HttpService:GenerateGUID(false)
 
-	local ok = update(key, function(old)
+	--[[ A profile without `smith` has either never had one or has lost it to an older server, and only the
+	     second copy knows which. The transform cannot wait for that, so it lets go, the copy is read, and it
+	     runs once more. A copy that cannot be read is a load that did not work: the levels would be paid
+	     again, and what was bought would be gone for good with the next write. ]]
+	local asked, wanting = false, false
+	local spare: any = nil
+	local function take(old: any): any
+		wanting = false
 		if not lockIsFree(old and old.lock) then
 			refused = true
 			acquired = nil
 			return nil
 		end
 		refused = false
-		acquired = migrate(old, GameConfig.isOwner(player));
+		if not asked and typeof(old) == "table" and old.smith == nil then
+			wanting = true
+			acquired = nil
+			return nil
+		end
+		acquired = migrate(old, GameConfig.isOwner(player), spare);
 		(acquired :: Profile).session = session
 		return serialise(acquired :: Profile, { jobId = JOB_ID, session = session, at = os.time() })
-	end)
+	end
+
+	local ok = update(key, take)
+	if ok and wanting then
+		-- An update that writes nothing, and not a read, which may answer with what it knew a moment ago.
+		asked = update(spareKeyFor(player), function(old)
+			spare = if typeof(old) == "table" then old.smith else nil
+			return nil
+		end)
+		if not asked then
+			return nil, false
+		end
+		ok = update(key, take)
+	end
 
 	if not ok or refused then
 		return nil, ok and refused
@@ -1311,6 +1545,35 @@ end
 -- ── saving ──────────────────────────────────────────────────────────────────
 
 --[[
+	Writes the second copy of `smith`, after a save that carried the first.
+
+	After and never before: what is in it has then been paid for in the profile. An older copy never goes
+	over a newer one, which is another server's by now. One that could not be written is made up for by the
+	next save, and is missed only by somebody who goes to a server of an older build before that. So it is
+	tried more than once only when there is no next one (`last`).
+]]
+local function writeSpare(player: Player, profile: Profile, last: boolean)
+	if profile.spared == profile.changes then
+		return
+	end
+	local changes = profile.changes
+	local at = os.time()
+	local smith = serialise(profile, nil).smith
+	if not smith then
+		return
+	end
+	local ok = update(spareKeyFor(player), function(old)
+		if typeof(old) == "table" and typeof(old.at) == "number" and old.at > at then
+			return nil
+		end
+		return { at = at, smith = smith }
+	end, nil, not last)
+	if ok then
+		profile.spared = changes
+	end
+end
+
+--[[
 	Writes a profile back, refreshing or dropping the lock.
 
 	Refuses in three cases, all of them "we do not have the right to write this":
@@ -1396,6 +1659,12 @@ function saveProfile(player: Player, profile: Profile, release: boolean, heartbe
 	end
 	if ok and profile.changes == written then
 		profile.dirty = false
+	end
+	if ok and release then
+		writeSpare(player, profile, true)
+	elseif ok then
+		-- Not waited for: the autosave goes from one player to the next, and the locks of the others get old.
+		task.spawn(writeSpare, player, profile, false)
 	end
 	return ok
 end
@@ -2003,6 +2272,203 @@ function ProfileService:grant(player: Player, itemId: string): boolean
 	end
 	markChanged(player, profile, true)
 	return true
+end
+
+-- ── the workbench ───────────────────────────────────────────────────────────
+
+--[[ Whether this player holds that weapon, by whichever road: bought, a pass, a code, or because the game
+     is theirs. `owns` is the bought ones alone, which is the shop's question. This one is for whatever
+     asks about somebody's guns, and works on a gun of the Brickbattler's Pack like on any other. ]]
+function ProfileService:holds(player: Player, weaponId: string): boolean
+	local profile = profiles[player]
+	return profile ~= nil and unlockedSet(player, profile)[weaponId] == true
+end
+
+-- Whether a part, a paint or a charm is theirs, whatever the level of their guns.
+function ProfileService:hasOnBench(player: Player, id: string): boolean
+	local profile = profiles[player]
+	return profile ~= nil and hasOnBench(player, profile, id)
+end
+
+function ProfileService:getGunLevel(player: Player, weaponId: string): number
+	local profile = profiles[player]
+	local gun = if profile then profile.smith.guns[weaponId] else nil
+	return (GunsmithConfig.levelFor(if gun then gun.xp else 0))
+end
+
+--[[ What is on this player's gun, as the line everything outside a profile uses, and the name on it that
+     others may read. "" and "" for a gun nobody has touched, and before the profile is here. ]]
+function ProfileService:getGun(player: Player, weaponId: string): (string, string)
+	local profile = profiles[player]
+	if not profile or not profile.smith.guns[weaponId] then
+		return "", ""
+	end
+	return GunBuild.encode(weaponId, buildOf(player, profile, weaponId)), profile.gunTags[weaponId] or ""
+end
+
+local function gunIn(profile: Profile, weaponId: string): Gun
+	local gun = profile.smith.guns[weaponId]
+	if not gun then
+		gun = { xp = 0 }
+		profile.smith.guns[weaponId] = gun
+	end
+	return gun
+end
+
+--[[ Marks a part, a paint or a charm as bought. False for one that has no price: nobody owns those, the
+     level of a gun is all there is to them. Whoever calls it has taken the money and gives it back when
+     the answer is no. ]]
+function ProfileService:grantOnBench(player: Player, id: string): boolean
+	local profile = profiles[player]
+	local definition = GunsmithConfig.item(id)
+	if not profile or not definition or definition.price <= 0 or hasOnBench(player, profile, id) then
+		return false
+	end
+	profile.smith.owned[id] = true
+	markChanged(player, profile, true)
+	return true
+end
+
+--[[
+	What is on a gun from now on, all of it. False when that is what was on it already, and nothing is
+	written then.
+
+	Kept to what may be on it, by the rule it is handed out by. No sync: somebody at the bench changes
+	one thing after the other, and GunsmithService sends one for all of them.
+]]
+function ProfileService:setBuild(player: Player, weaponId: string, raw: any): boolean
+	local profile = profiles[player]
+	if not profile or not GunsmithConfig.takes(weaponId) then
+		return false
+	end
+	local level = ProfileService:getGunLevel(player, weaponId)
+	local build = GunBuild.sanitise(weaponId, raw, function(id)
+		local definition = GunsmithConfig.item(id)
+		return definition ~= nil and level >= definition.level and hasOnBench(player, profile, id)
+	end)
+	local gun = profile.smith.guns[weaponId]
+	if GunBuild.encode(weaponId, gun) == GunBuild.encode(weaponId, build) then
+		return false
+	end
+	gun = gunIn(profile, weaponId)
+	gun.parts, gun.paint, gun.charm = build.parts, build.paint, build.charm
+	markChanged(player, profile, false)
+	return true
+end
+
+--[[ Adds to what a gun has done, and says what it has now, the level it was at and the one it is at. At
+     the last level there is nothing left to add, and no write for it. ]]
+function ProfileService:addGunXp(player: Player, weaponId: string, amount: number): (number, number, number)
+	local profile = profiles[player]
+	if not profile or not GunsmithConfig.takes(weaponId) then
+		return 0, 1, 1
+	end
+	local gun = profile.smith.guns[weaponId]
+	local xp = if gun then gun.xp else 0
+	local before = GunsmithConfig.levelFor(xp)
+	if typeof(amount) ~= "number" or amount ~= amount or amount <= 0 or before >= GunsmithConfig.MaxLevel then
+		return xp, before, before
+	end
+	gun = gunIn(profile, weaponId)
+	gun.xp = math.min(xp + math.floor(amount), GunsmithConfig.xpFor(GunsmithConfig.MaxLevel))
+	markChanged(player, profile, false)
+	return gun.xp, before, (GunsmithConfig.levelFor(gun.xp))
+end
+
+--[[ What a gun is called: as typed, which is what is saved, and as others may read it. "" takes the name
+     off. ]]
+function ProfileService:setGunName(player: Player, weaponId: string, raw: string, shown: string): boolean
+	local profile = profiles[player]
+	if not profile or not GunsmithConfig.takes(weaponId) then
+		return false
+	end
+	local name = GunName.clean(raw)
+	local gun = gunIn(profile, weaponId)
+	gun.name = if name ~= "" then name else nil
+	profile.gunTags[weaponId] = if name ~= "" and shown ~= "" then shown else nil
+	markChanged(player, profile, true)
+	return true
+end
+
+-- Every name that has been typed on this account, by gun: for whoever has them filtered after a load.
+function ProfileService:getGunNames(player: Player): { [string]: string }
+	local names = {}
+	local profile = profiles[player]
+	for weaponId, gun in if profile then profile.smith.guns else {} do
+		if gun.name then
+			names[weaponId] = gun.name
+		end
+	end
+	return names
+end
+
+--[[ One of those as Roblox lets others read it. For the session, so nothing to save and no sync: they
+     come one after the other, and whoever asks for them sends one when they are all here. ]]
+function ProfileService:setGunTag(player: Player, weaponId: string, shown: string)
+	local profile = profiles[player]
+	if profile then
+		profile.gunTags[weaponId] = shown
+	end
+end
+
+local function deepCopy(value: any): any
+	if typeof(value) ~= "table" then
+		return value
+	end
+	local copy = {}
+	for key, inner in value do
+		copy[key] = deepCopy(inner)
+	end
+	return copy
+end
+
+--[[
+	The bench with money and levels nobody earned, for a test in Studio, and back again.
+
+	The whole profile is put aside and is what every save writes meanwhile, so nothing that is bought, here,
+	in the shop or on the pass, nothing that is fitted, named or claimed, and nothing that is earned either, is
+	there afterwards. False when it was that way already.
+]]
+function ProfileService:lendBench(player: Player, on: boolean, dollars: number, scrip: number): boolean
+	local profile = profiles[player]
+	if not profile or not RunService:IsStudio() or (profile.lent ~= nil) == on then
+		return false
+	end
+	if on then
+		profile.lent = { record = deepCopy(serialise(profile, nil)), gunTags = profile.gunTags }
+		profile.gunTags = table.clone(profile.gunTags)
+		local guns: { [string]: Gun } = {}
+		for weaponId in GunsmithConfig.Guns do
+			local gun = profile.smith.guns[weaponId]
+			local copy: Gun = if gun then table.clone(gun) else { xp = 0 }
+			copy.xp = GunsmithConfig.xpFor(GunsmithConfig.MaxLevel)
+			guns[weaponId] = copy
+		end
+		profile.smith = { owned = table.clone(profile.smith.owned), guns = guns }
+		profile.dollars, profile.scrip = dollars, scrip
+	else
+		local lent = profile.lent :: any
+		profile.lent = nil
+		-- As a load would read it, and into the same table: half the server holds on to that one.
+		local back = migrate(lent.record, GameConfig.isOwner(player)) :: any
+		for key in lent.record do
+			(profile :: any)[key] = back[key]
+		end
+		-- These are left out of a record while there is nothing in them.
+		profile.goal, profile.weaponKills = back.goal, back.weaponKills
+		profile.tourPaid = back.tourPaid
+		profile.smith, profile.smithLater = back.smith, back.smithLater
+		profile.gunTags = lent.gunTags
+	end
+	publishProgression(player, profile)
+	publishRecord(player, profile)
+	markChanged(player, profile, true)
+	return true
+end
+
+function ProfileService:isLent(player: Player): boolean
+	local profile = profiles[player]
+	return profile ~= nil and profile.lent ~= nil
 end
 
 -- ── codes ───────────────────────────────────────────────────────────────────

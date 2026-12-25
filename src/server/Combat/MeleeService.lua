@@ -878,6 +878,7 @@ function MeleeService:swing(
 			Types.newDamageContext({
 				attacker = player,
 				weaponId = weaponId,
+				definition = definition,
 				damageType = Enums.DamageType.Melee,
 				region = region,
 				hitPart = hitPart,

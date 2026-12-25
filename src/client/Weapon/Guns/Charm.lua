@@ -120,6 +120,13 @@ function Charm.step(rig: Rig, pivot: CFrame, dt: number)
 	     gun's. ]]
 	local own = CFrame.new(piece.axle.Position):ToObjectSpace(piece.rest)
 	piece.part.CFrame = frame * own
+	-- One from the workbench can be several parts, and one of them glows.
+	local by = piece.part.CFrame * piece.rest:Inverse()
+	for _, rider in rig.riders do
+		if rider.on == GunPieces.Charm then
+			rider.part.CFrame = by * rider.rest
+		end
+	end
 end
 
 return Charm

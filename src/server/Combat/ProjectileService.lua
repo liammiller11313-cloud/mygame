@@ -1375,6 +1375,7 @@ function ProjectileService:_impactRound(
 				Types.newDamageContext({
 					attacker = owner,
 					weaponId = rocket.weaponId,
+					definition = contact.definition,
 					damageType = Enums.DamageType.Bullet,
 					region = RigUtil.getHitRegion(part),
 					hitPart = part,

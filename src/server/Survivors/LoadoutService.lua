@@ -184,6 +184,12 @@ local function reapply(player: Player)
 	pcall(inventory.giveStartingLoadout, inventory, player)
 end
 
+--[[ The same for whoever has changed something about their guns and not which guns they are: a part put on
+     at the workbench, outside a running round (GunsmithService). ]]
+function LoadoutService:rearm(player: Player)
+	reapply(player)
+end
+
 function LoadoutService:start()
 	serviceTrove:add(LoadoutService.activeChanged:connect(reapply))
 

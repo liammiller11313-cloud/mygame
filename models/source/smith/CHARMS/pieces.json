@@ -1,0 +1,10 @@
+{
+  "GC_Bulb": {"center": [0.0, -0.2046, 0.0], "size": [0.1821, 0.4068, 0.184], "triangles": 1156, "file": "CHARMS1", "frame": "own", "front": [0, 0, 1], "glow": [0, -0.33, 0]},
+  "GC_Dice": {"center": [-0.0009, -0.1983, -0.0008], "size": [0.2217, 0.3942, 0.1474], "triangles": 819, "file": "CHARMS1", "frame": "own", "front": [0, 0, 1]},
+  "GC_DogTags": {"center": [0.0087, -0.1876, 0.0005], "size": [0.2676, 0.3729, 0.0386], "triangles": 1114, "file": "CHARMS1", "frame": "own", "front": [0, 0, 1]},
+  "GC_Duck": {"center": [0.0, -0.2013, -0.0105], "size": [0.19, 0.4002, 0.2992], "triangles": 1136, "file": "CHARMS1", "frame": "own", "front": [0, 0, 1]},
+  "GC_GoldWally": {"center": [-0.0, -0.2032, -0.0086], "size": [0.2373, 0.404, 0.2526], "triangles": 1200, "file": "CHARMS1", "frame": "own", "front": [0, 0, 1]},
+  "GC_LuckyRound": {"center": [-0.0, -0.2031, 0.0], "size": [0.1029, 0.4038, 0.104], "triangles": 858, "file": "CHARMS1", "frame": "own", "front": [0, 0, 1]},
+  "GC_RocketWally": {"center": [0.0144, -0.2145, -0.0], "size": [0.2662, 0.4267, 0.1811], "triangles": 1135, "file": "CHARMS1", "frame": "own", "front": [0, 0, 1]},
+  "GC_Wally": {"center": [0.0, -0.2032, -0.0086], "size": [0.2373, 0.404, 0.2526], "triangles": 1200, "file": "CHARMS1", "frame": "own", "front": [0, 0, 1]}
+}

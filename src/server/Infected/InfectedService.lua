@@ -256,6 +256,20 @@ local GUNSHOT_NOISE_DURATION = 2.0
 -- Ammo attributes whose value dropping means "that survivor just fired".
 local AMMO_ATTRIBUTES = { Attributes.Loadout.PrimaryAmmo, Attributes.Loadout.SecondaryAmmo }
 
+--[[ How much of the gun behind that attribute is heard: all of it, or what the suppressor on it leaves.
+     1 for a slot that has just been emptied, whose last count was a shot like any other. ]]
+local function quietOf(player: Player, attribute: string): number
+	local inventory = Registry.find("InventoryService")
+	if not inventory or typeof(inventory.getDefinition) ~= "function" then
+		return 1
+	end
+	local slot = if attribute == Attributes.Loadout.PrimaryAmmo
+		then Enums.Slot.Primary
+		else Enums.Slot.Secondary
+	local definition = inventory:getDefinition(player, slot)
+	return if definition and definition.quiet then definition.quiet else 1
+end
+
 local EPSILON = 1e-4
 
 local random = Random.new()
@@ -1841,8 +1855,12 @@ end
 	`weight` is how much closer it makes that survivor look during target
 	selection — gunfire is a nudge, Boomer bile should pass something large
 	enough to override everything else in the room.
+
+	`reach` is how much of its own hearing range each listener has for it: 0.4 of it for a
+	gun with a suppressor. The weight alone would not do that. It only decides between two
+	survivors who were both heard, and somebody alone is the only one there is.
 ]]
-function InfectedService:reportNoise(character: Model, weight: number?, duration: number?)
+function InfectedService:reportNoise(character: Model, weight: number?, duration: number?, reach: number?)
 	if typeof(character) ~= "Instance" then
 		return
 	end
@@ -1854,7 +1872,7 @@ function InfectedService:reportNoise(character: Model, weight: number?, duration
 	local now = os.clock()
 	local entry = self._noise[player]
 	if not entry then
-		entry = { at = 0, weight = 0, expiresAt = 0 }
+		entry = { at = 0, weight = 0, reach = 1, expiresAt = 0 }
 		self._noise[player] = entry
 	end
 
@@ -1866,6 +1884,7 @@ function InfectedService:reportNoise(character: Model, weight: number?, duration
 	end
 	entry.at = now
 	entry.weight = newWeight
+	entry.reach = reach or 1
 	entry.expiresAt = now + (duration or GUNSHOT_NOISE_DURATION)
 end
 
@@ -2425,6 +2444,7 @@ function InfectedService:_refreshSnapshot(now: number)
 			entry.incapacitated = false
 			entry.noiseAt = 0
 			entry.noiseWeight = 0
+			entry.noiseReach = 1
 		end
 		snapshot.count = count
 	end
@@ -2445,6 +2465,7 @@ function InfectedService:_refreshSnapshot(now: number)
 		if noise and now < noise.expiresAt then
 			entry.noiseAt = noise.at
 			entry.noiseWeight = noise.weight
+			entry.noiseReach = noise.reach
 		else
 			entry.noiseAt = 0
 			entry.noiseWeight = 0
@@ -2557,6 +2578,9 @@ end
 
 	Reloading raises the count and is ignored. Dropping a weapon zeroes it and
 	registers as one harmless noise ping at the owner's own position.
+
+	How loud is asked of the gun in that slot, whose suppressor is a part from the
+	workbench (WeaponDefinition.quiet).
 ]]
 function InfectedService:_watchPlayer(player: Player)
 	if self._playerTroves[player] then
@@ -2577,9 +2601,25 @@ function InfectedService:_watchPlayer(player: Player)
 			local previous = self._ammo[player][attribute] or 0
 			self._ammo[player][attribute] = value
 			if value < previous and player.Character then
-				self:reportNoise(player.Character, GUNSHOT_NOISE_WEIGHT, GUNSHOT_NOISE_DURATION)
+				local quiet = quietOf(player, attribute)
+				self:reportNoise(
+					player.Character,
+					GUNSHOT_NOISE_WEIGHT * quiet,
+					GUNSHOT_NOISE_DURATION,
+					quiet
+				)
 			end
 		end)
+	end
+end
+
+--[[ A count of rounds that is about to go down without a shot: a smaller magazine put into a gun at the
+     workbench (InventoryService.setBuild). Taken note of beforehand, so that the horde does not
+     come for it. ]]
+function InfectedService:noteAmmo(player: Player, attribute: string, value: number)
+	local known = self._ammo[player]
+	if known then
+		known[attribute] = value
 	end
 end
 

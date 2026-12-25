@@ -262,13 +262,13 @@ local function begin(context: any): boolean
 		state.shots = ballistics.fired:connect(function(shooter: Player, _weapon: string, definition: any)
 			local from = shooter.Character and RigUtil.getRoot(shooter.Character)
 			local root = RigUtil.getRoot(model)
-			-- A blade is quiet.
+			-- A blade is quiet, and a suppressor nearly so.
 			if
 				from
 				and root
 				and not state.heard
 				and definition.fireMode ~= "Melee"
-				and (from.Position - root.Position).Magnitude <= HEARS
+				and (from.Position - root.Position).Magnitude <= HEARS * (definition.quiet or 1)
 			then
 				state.heard = state.clock + HEARS_AFTER
 			end

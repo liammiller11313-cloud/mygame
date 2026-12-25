@@ -15,6 +15,7 @@
 	  Held        how large one with a stock is drawn, and how near
 	  Lights      the glowing vials that say what is left
 	  Charm       what hangs from it
+	  Fitted      what was put on it at the workbench
 
 	Everything in first person is anchored and goes along with the model's pivot. So this runs
 	once that has been set, each frame, and only puts the few pieces that have moved where they
@@ -27,11 +28,15 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local GunPieces = require(ReplicatedStorage:WaitForChild("Shared").Util.GunPieces)
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local GunParts = require(Shared.Util.GunParts)
+local GunPieces = require(Shared.Util.GunPieces)
+local WeaponConfig = require(Shared.Config.WeaponConfig)
 
 local Guns = script.Parent.Guns
 local BreakOpen = require(Guns.BreakOpen)
 local Charm = require(Guns.Charm)
+local Fitted = require(Guns.Fitted)
 local Held = require(Guns.Held)
 local Lights = require(Guns.Lights)
 local TubeLoad = require(Guns.TubeLoad)
@@ -59,6 +64,44 @@ function GunMotion.clear()
 	kind = nil
 end
 
+-- ── what was put on it at the workbench ─────────────────────────────────────
+
+-- What a gun with this build looks like, as one word: the same word is the same gun.
+function GunMotion.lookOf(weaponId: string, text: string?): string
+	return GunParts.key(weaponId, text)
+end
+
+--[[ Puts on a fresh copy what its build says, before anything else is done with it. Without a build it
+     is let be. ]]
+function GunMotion.dress(built: Model, weaponId: string, text: string?, tag: string?)
+	Fitted.put(built, weaponId, text, tag)
+end
+
+-- How a gun is held that is aimed through a sight from there. Any other is held as `pose` says.
+function GunMotion.toTheGlass(built: Model, weaponId: string, pose: Held.Pose, definition: any): Held.Pose
+	local plain = WeaponConfig.get(weaponId)
+	if
+		not plain
+		or not definition
+		or not definition.optic
+		or definition.scope
+		or built:GetAttribute(GunPieces.Made) ~= true
+	then
+		return pose
+	end
+	return Held.toTheGlass(pose, plain.aimFov)
+end
+
+-- Another name on the same gun. False when it has to be made anew for that.
+function GunMotion.rename(built: Model, tag: string): boolean
+	return Fitted.rename(built, tag)
+end
+
+--[[ Its dot and its laser, each frame, once the gun is where it is: see Fitted. ]]
+function GunMotion.glow(built: Model, definition: any, aimed: number, marked: boolean, busy: boolean)
+	Fitted.step(built, definition, aimed, marked, busy)
+end
+
 --[[ Sizes a gun of this game's own that goes to a shoulder, before anything is measured on it,
      and answers how it is held. Nil for every other one: those are as long as their class. ]]
 function GunMotion.held(built: Model, pose: Held.Pose): Held.Pose?
@@ -77,6 +120,10 @@ function GunMotion.fit(built: Model, magazine: number, one: boolean, launcher: s
 	Lights.fit(built)
 	if Pair.fit(built) then
 		kind = "Pair"
+		local right = Pair.right()
+		if right then
+			Charm.fit(right)
+		end
 		return
 	end
 	local found = Rig.build(built)
@@ -209,7 +256,12 @@ function GunMotion.step(
 ): ({ string }?, { number }?)
 	Lights.step(dt, ammo, full, progress)
 	if kind == "Pair" then
-		return Pair.step(dt, ammo, progress), nil
+		local said = Pair.step(dt, ammo, progress)
+		local right = Pair.right()
+		if right then
+			Charm.step(right, right.built:GetPivot(), dt)
+		end
+		return said, nil
 	end
 	local now = rig
 	if not now then

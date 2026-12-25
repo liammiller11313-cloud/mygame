@@ -32,6 +32,7 @@ local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 
 local Buses = require(script.Parent.Buses)
+local Dull = require(script.Parent.Dull)
 
 local POOL = 24
 
@@ -169,6 +170,7 @@ function WorldSoundController:play(payload: any)
 	     would have given it. This client only stands in for the emitter. ]]
 	sound.Volume = (tonumber(payload.volume) or 1) * Buses:join(sound, "World")
 	sound.PlaybackSpeed = pitch
+	Dull.set(sound, payload.dull == true)
 	sound.RollOffMinDistance = tonumber(payload.near) or 12
 	sound.RollOffMaxDistance = tonumber(payload.far) or 200
 	emitter.part.CFrame = CFrame.new(position)

@@ -44,9 +44,10 @@
 	GIVE PAIN PILLS TO NICK is one press, for what is in your hand and a friend who has
 	none. Only with the crosshair on them, so that nothing is ever given by accident.
 
-	And one is not about pressing anything: NEEDS A FUSE, at a Campaign light tower's
-	box with nobody's fuse in hand, with where the fuse is on the smaller line. It
-	has no key and nothing to tap, and it is only there when nothing else is.
+	And two are not about pressing anything: NEEDS A FUSE, at a Campaign light tower's
+	box with nobody's fuse in hand, with where the fuse is on the smaller line, and
+	WAIT FOR A QUIET MOMENT, at the workbench in a wave (Round/GunBench). They have
+	no key and nothing to tap, and are only there when nothing else is.
 
 	── UNDER A THUMB IT IS A BUTTON, AND SAYS SO ───────────────────────────────
 	On touch the prompt is pressed, not read and answered with a key: a thumb's
@@ -76,6 +77,7 @@ local Enums = require(Shared.Enums)
 local MapConfig = require(Shared.Config.MapConfig)
 local PuzzleConfig = require(Shared.Config.PuzzleConfig)
 local GameConfig = require(Shared.Config.GameConfig)
+local BenchRoom = require(Shared.Util.BenchRoom)
 local RaycastUtil = require(Shared.Util.RaycastUtil)
 local Registry = require(Shared.Util.Registry)
 local Rivals = require(Shared.Util.Rivals)
@@ -106,11 +108,14 @@ local PICKUP = Attributes.Pickup
 local ENCHANT_BOOK = Attributes.EnchantBook
 local ENCHANT_BOOK_TAG = Attributes.EnchantBookTag
 local WALLY_TAG = Attributes.WallyTag
+local BENCH_TAG = Attributes.GunBenchTag
 local WALLY_FOR = "A LAMP TO KEEP SAFE: TEAM BONUS"
 local STATE = Enums.SurvivorState
 
 local INTERACT_RANGE = GameConfig.Interaction.Range
 local PICKUP_RANGE = GameConfig.Interaction.PickupRange
+-- To the nearest point of the workbench: the server's own rule (Round/GunBench).
+local BENCH_RANGE = MapConfig.GunBench.Reach
 -- A friend is offered a medkit below this, or with a fall against them: SurvivorService's own rule.
 local HEAL_BELOW = GameConfig.Survivor.HealAllyBelow
 --[[ MeleeService's own reach and half-angle for a shove. It adds the width of the
@@ -223,6 +228,9 @@ local VERB: { [string]: string } = {
 
 -- What a thing says that is short of something: there is nothing to press, and no target for a press to be about.
 local NEEDS = "NEEDS"
+-- And the workbench in a wave, for as long as that lasts.
+local WAIT = "WAIT FOR"
+local ONLY_WORDS: { [string]: boolean } = { [NEEDS] = true, [WAIT] = true }
 
 -- And what it turns into once the server says the hold has begun.
 local DOING: { [string]: string } = {
@@ -826,6 +834,14 @@ local function classifyInstance(instance: Instance): (Instance?, string?, string
 			local loses = losesFor(Enums.Slot.Throwable)
 			return node, "TAKE", "WALLY", false, COLOR.AccentBright, if loses ~= "" then loses else WALLY_FOR
 		end
+		--[[ The workbench: one press, and it opens on this screen. Shut, in a wave, it says what it waits for
+		     and offers no key, because a bench that said nothing would look like one that is broken. ]]
+		if CollectionService:HasTag(node, BENCH_TAG) then
+			if node:GetAttribute(Attributes.GunBench.Open) == true then
+				return node, "USE", "THE WORKBENCH", false, COLOR.TextPrimary
+			end
+			return node, WAIT, "A QUIET MOMENT", false, COLOR.TextPrimary
+		end
 		if CollectionService:HasTag(node, ENCHANT_BOOK_TAG) then
 			local enchant = EnchantConfig.get(node:GetAttribute(ENCHANT_BOOK.Id))
 			if not enchant then
@@ -1125,7 +1141,7 @@ local function scan()
 	local look = camera.CFrame.LookVector
 
 	-- What something here is short of, said only if there turns out to be nothing to do here at all.
-	local short: { subject: string, color: Color3, where: string }? = nil
+	local short: { verb: string, subject: string, color: Color3, where: string }? = nil
 
 	-- What you are looking at wins. Range is the interact range; a pickup is
 	-- re-checked against its own, shorter range below.
@@ -1135,8 +1151,19 @@ local function scan()
 		if target and verb then
 			local limit = if verb == "TAKE" then PICKUP_RANGE else INTERACT_RANGE
 			local reached = (hit.Position - root.Position).Magnitude <= limit
-			if reached and verb == NEEDS then
-				short = { subject = subject or "", color = color or COLOR.TextPrimary, where = loses or "" }
+			if CollectionService:HasTag(target, BENCH_TAG) then
+				local gap = BenchRoom.way(target, root.Position)
+				reached = gap ~= nil
+					and gap.Magnitude <= BENCH_RANGE
+					and BenchRoom.isOpenTo(target, root.Position)
+			end
+			if reached and ONLY_WORDS[verb] then
+				short = {
+					verb = verb,
+					subject = subject or "",
+					color = color or COLOR.TextPrimary,
+					where = loses or "",
+				}
 			elseif reached then
 				state.target = target
 				state.verb = verb
@@ -1235,9 +1262,22 @@ local function scan()
 	local nearBest: Instance? = nil
 	local nearVerb, nearSubject, nearHoldable, nearColor, nearLoses = nil, nil, false, nil, nil
 	local nearDistance = PICKUP_RANGE
+	--[[ The workbench, by the nearest point of it (BenchRoom), and it gives way to anything else there is: a
+	     medkit at its foot has to be got at. Never through the wall it stands at. ]]
+	local bench: Instance? = nil
 
 	for _, part in Workspace:GetPartBoundsInRadius(root.Position, PICKUP_RANGE, nearParams) do
 		local offset = part.Position - root.Position
+		if part.Parent and CollectionService:HasTag(part.Parent, BENCH_TAG) then
+			local gap = BenchRoom.way(part.Parent, root.Position)
+			if gap and gap.Magnitude <= BENCH_RANGE then
+				local way = if gap.Magnitude > 0.05 then gap else offset
+				if way.Unit:Dot(look) >= FLOOR_CONE then
+					bench = part.Parent
+				end
+			end
+			continue
+		end
 		local distance = offset.Magnitude
 		if distance <= 0 or distance > nearDistance then
 			continue
@@ -1257,9 +1297,14 @@ local function scan()
 		local isCharacter = target ~= nil
 			and target:IsA("Model")
 			and Players:GetPlayerFromCharacter(target) ~= nil
-		if target and verb == NEEDS then
+		if target and verb and ONLY_WORDS[verb] then
 			short = short
-				or { subject = subject or "", color = color or COLOR.TextPrimary, where = loses or "" }
+				or {
+					verb = verb,
+					subject = subject or "",
+					color = color or COLOR.TextPrimary,
+					where = loses or "",
+				}
 		elseif target and verb and not isCharacter then
 			nearBest = target
 			nearVerb = verb
@@ -1271,6 +1316,16 @@ local function scan()
 		end
 	end
 
+	if bench and not nearBest and BenchRoom.isOpenTo(bench, root.Position) then
+		local target, verb, subject, _, color = classifyInstance(bench)
+		if target and verb and ONLY_WORDS[verb] then
+			short = short
+				or { verb = verb, subject = subject or "", color = color or COLOR.TextPrimary, where = "" }
+		elseif target and verb then
+			nearBest, nearVerb, nearSubject, nearColor = target, verb, subject, color
+		end
+	end
+
 	if nearBest and nearVerb then
 		state.target = nearBest
 		state.verb = nearVerb
@@ -1279,7 +1334,7 @@ local function scan()
 		state.subjectColor = nearColor or COLOR.TextPrimary
 		state.loses = nearLoses or ""
 	elseif short then
-		state.verb = NEEDS
+		state.verb = short.verb
 		state.subject = short.subject
 		state.subjectColor = short.color
 		state.loses = short.where
@@ -1505,7 +1560,7 @@ local function composeText(): (string, string, string, string)
 	else
 		prefix = if state.holdable then hold else press
 		verb, subject, loses = state.verb, state.subject, state.loses
-		if verb == NEEDS then
+		if ONLY_WORDS[verb] then
 			prefix, key = "", ""
 		elseif state.pinned then
 			after, key = " FREE", state.shoveKey
@@ -1653,7 +1708,7 @@ local function update(dt: number)
 	     build: this is a strip of screen a touch player cannot turn from, so it
 	     must not outlive the thing it is for by even a fade. ]]
 	local plated = visible and state.touch
-	local tappable = plated and not healingSelf() and (state.holding or state.verb ~= NEEDS)
+	local tappable = plated and not healingSelf() and (state.holding or not ONLY_WORDS[state.verb])
 	if tapButton.Visible ~= tappable then
 		tapButton.Visible = tappable
 	end
@@ -1712,8 +1767,8 @@ function PromptController:getVerb(): string
 	if state.requestVerb ~= "" and os.clock() - state.lastRequest < REQUEST_GRACE then
 		return state.requestVerb
 	end
-	-- Neither SHOVE nor NEEDS is something to use: the pad would put a USE up that does nothing for them.
-	return if state.pinned or state.verb == NEEDS then "" else state.verb
+	-- Neither SHOVE nor what is only words is something to use: the pad would put a USE up that does nothing for them.
+	return if state.pinned or ONLY_WORDS[state.verb] then "" else state.verb
 end
 
 --[[ Whether a revive, a crate or anything else that takes holding is under way, or

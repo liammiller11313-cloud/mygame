@@ -277,7 +277,9 @@ function GamepadFocus.field(box: Instance?)
 	end
 	GamepadFocus.style(box)
 	box.FocusLost:Connect(function()
-		if box.Parent and box.Visible and GuiService.SelectedObject == nil then
+		-- Not onto one whose screen has gone meanwhile: a round's keys would all go to it.
+		local screen = box:FindFirstAncestorWhichIsA("LayerCollector")
+		if screen and screen.Enabled and box.Visible and GuiService.SelectedObject == nil then
 			GamepadFocus.capture(box)
 		end
 	end)

@@ -24,9 +24,10 @@ server in half and lets the other side play the special infected.
 | **Survivors** | The full L4D health model: temp health that decays, incapacitation, bleed-out, revives, black-and-white, ledge hangs, friendly fire. |
 | **Infected** | A common horde built from 13 rig variants, plus the Hunter (pounces and pins), Jockey (rides you and steers), Charger (charges in a straight line you can dodge), Witch (summons the horde and hunts you) and Tank. |
 | **Atmosphere** | The round opens at dusk and is pitch dark by wave 7, driven off the round clock rather than a free-running timer — so the light level always reads as how far through the round you are. The title is meant literally. |
+| **Gunsmith** | A workbench, in the menu and one in every map: 20 parts for Dollars, paint and charms for Scrip, a name of your own, and a level for every gun that opens the next thing. What is put on a gun is on it everywhere. [`docs/GUNSMITH.md`](docs/GUNSMITH.md) |
 | **UI** | A Left 4 Dead HUD in black, white and orange — survivor bars bottom-left, ammo bottom-right, teammate silhouettes through walls, a wave clock up top, and almost nothing else. |
 
-> **Running a playtest?** Start at [`docs/PLAYTEST_ALPHA_74.md`](docs/PLAYTEST_ALPHA_74.md):
+> **Running a playtest?** Start at [`docs/PLAYTEST_ALPHA_75.md`](docs/PLAYTEST_ALPHA_75.md):
 > everything new, in the order worth trying it. Playing with somebody on another
 > device is [`docs/PLAYING_WITH_A_FRIEND.md`](docs/PLAYING_WITH_A_FRIEND.md), from the
 > invitation to what to do when one of you drops out.

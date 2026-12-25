@@ -83,6 +83,7 @@ local Attributes = require(Shared.Net.Attributes)
 local AudioConfig = require(Shared.Config.AudioConfig)
 local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
+local GunBuild = require(Shared.Util.GunBuild)
 local RaycastUtil = require(Shared.Util.RaycastUtil)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
@@ -90,6 +91,7 @@ local RequisitionConfig = require(Shared.Config.RequisitionConfig)
 local RigUtil = require(Shared.Util.RigUtil)
 local Rivals = require(Shared.Util.Rivals)
 local ShotPattern = require(Shared.Util.ShotPattern)
+local ShotSound = require(Shared.Util.ShotSound)
 local Signal = require(Shared.Util.Signal)
 local Trove = require(Shared.Util.Trove)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
@@ -213,7 +215,10 @@ local trove = Trove.new()
 
 local state = {
 	weaponId = nil :: string?,
+	-- Its numbers, with what is on it worked in; and what that is, as a line, and what it is called.
 	definition = nil :: any,
+	text = "",
+	tag = "",
 	slot = Enums.Slot.Secondary,
 
 	ammo = 0,
@@ -556,6 +561,25 @@ local function activeWeaponId(slot: string): string
 	return ""
 end
 
+--[[ What is on that gun and what it is called, or nil while the line in its slot is another gun's: the
+     server writes the two one after the other, the build first, so between them the slot still has the
+     old gun and already the new one's line. A melee has nothing on it and never will. ]]
+local function lineIn(slot: string, weaponId: string): (string?, string)
+	local build = if slot == Enums.Slot.Primary
+		then LA.PrimaryBuild
+		elseif slot == Enums.Slot.Secondary then LA.SecondaryBuild
+		else nil
+	if not build then
+		return "", ""
+	end
+	local text = Attributes.get(player, build, "")
+	if not GunBuild.names(weaponId, text) then
+		return nil, ""
+	end
+	return text,
+		Attributes.get(player, if slot == Enums.Slot.Primary then LA.PrimaryTag else LA.SecondaryTag, "")
+end
+
 --[[
 	The slot whose gun is in this player's hands: the one just asked for, from the
 	press on, and otherwise the one the server says.
@@ -599,12 +623,16 @@ local function endReload(finished: boolean)
 	end
 end
 
-local function pushWeapon()
-	local definition = state.definition
+local function pushModel()
 	local viewmodel = Registry.find("ViewmodelController")
 	if viewmodel then
-		viewmodel:setWeapon(state.weaponId, definition)
+		viewmodel:setWeapon(state.weaponId, state.definition, state.text, state.tag)
 	end
+end
+
+local function pushWeapon()
+	local definition = state.definition
+	pushModel()
 	local camera = Registry.find("CameraController")
 	if camera then
 		camera:setWeapon(definition)
@@ -614,14 +642,35 @@ end
 --[[
 	Re-reads the whole loadout from attributes. Called on every relevant
 	attribute change rather than polled, so an idle player costs nothing.
+
+	The same gun with other numbers is another gun: a part has been put on or taken off,
+	and the magazine, the reload and the sights are not the ones it had. New paint, a charm
+	or a name is not. The gun in the hands is built again for the first two and gets its
+	plate changed for the third, and a reload that is running runs on.
 ]]
 local function refreshLoadout(force: boolean)
 	local slot = slotInHand()
 	local weaponId = activeWeaponId(slot)
-	local definition = if weaponId ~= "" then WeaponConfig.get(weaponId) else nil
+	local same = slot == state.slot and weaponId == (state.weaponId or "")
+	local text, tag = lineIn(slot, weaponId)
+	if text == nil then
+		-- Not here yet. The gun that is in hand stays as it is, and one that is new has nothing on it.
+		text, tag = if same then state.text else "", if same then state.tag else ""
+	end
+	-- One table for one build (GunBuild), so asking whether it is still that table is enough.
+	local definition: any = nil
+	if weaponId ~= "" then
+		definition = if same and text == state.text
+			then state.definition
+			else GunBuild.definition(weaponId, text)
+	end
 
-	local switched = force or slot ~= state.slot or weaponId ~= (state.weaponId or "")
+	local switched = force or not same or definition ~= state.definition
+	local dressed = text ~= state.text
+	local named = tag ~= state.tag
 	state.slot = slot
+	state.text = text
+	state.tag = tag
 
 	if switched then
 		state.weaponId = if weaponId ~= "" then weaponId else nil
@@ -675,6 +724,15 @@ local function refreshLoadout(force: boolean)
 		end
 		pushWeapon()
 		WeaponController.weaponChanged:fire(state.weaponId, definition)
+	elseif dressed then
+		pushModel()
+	elseif named then
+		local viewmodel = Registry.find("ViewmodelController")
+		if viewmodel and typeof(viewmodel.setTag) == "function" then
+			viewmodel:setTag(tag)
+		else
+			pushModel()
+		end
 	end
 
 	local ammo, reserve = readSlotAmmo(slot, definition)
@@ -1627,7 +1685,7 @@ local function fireOnce(pressed: boolean?)
 	if camera then
 		camera:onWeaponFired(definition, seed, state.burstIndex)
 	end
-	playLocal(AudioConfig.WeaponFire[definition.id])
+	playLocal(ShotSound.of(definition.id, definition.quiet))
 	rememberEcho(origin, now)
 	drawTracers(origin, direction, seed, spread, definition)
 
@@ -2011,6 +2069,11 @@ function WeaponController:init()
 		LA.PrimaryId,
 		LA.SecondaryId,
 		LA.MeleeId,
+		-- What is on them. Written before the id, so a new gun is built once, with its parts.
+		LA.PrimaryBuild,
+		LA.SecondaryBuild,
+		LA.PrimaryTag,
+		LA.SecondaryTag,
 		LA.PrimaryAmmo,
 		LA.SecondaryAmmo,
 		LA.SecondaryReserve,

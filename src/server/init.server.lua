@@ -289,6 +289,10 @@ local MODULES = {
 	     bought with Dollars through ProfileService's own spend, so this does not
 	     go near EconomyService. ]]
 	"Abilities/AbilityService",
+	--[[ The workbench: what is bought there, what is on each gun, and how far each has come. After
+	     ProfileService, which writes all of it down, and after Versus and EVERY MAN, whose word for who has
+	     won it asks for at a round's end. InventoryService asks it for every body that spawns, by name. ]]
+	"Economy/GunsmithService",
 	"Survivors/LoadoutService",
 	"Survivors/SurvivorService",
 	"Survivors/InventoryService",
@@ -329,6 +333,9 @@ local MODULES = {
 	-- The final wave's extraction. Reads RoundService's signals in start().
 	"Round/ExtractionService",
 	"Round/WallyService",
+	--[[ The workbench that stands on the map. MapService hands it every map it loads and LevelService every
+	     round that starts, both by registry name; whoever puts something on a floor asks it for room. ]]
+	"Round/GunBench",
 	--[[ Campaign's objectives: the light towers, the radio mast, the helicopter.
 	     Inert in every other mode. After Wally because RoundService's prep calls
 	     both in that order; it pays nothing on roundEnded, so its place relative
@@ -534,6 +541,10 @@ local function nameModels()
 	-- The film's living room before everything: it may have been put among the weapons, and is none.
 	settle("ImportedRoom", function()
 		return require(script.Assets.ImportedRoom).settle()
+	end)
+	-- And the workbench, for the same reason: a charm among the weapons is not one either.
+	settle("ImportedSmith", function()
+		return require(script.Assets.ImportedSmith).settle()
 	end)
 	-- The guns this game brings itself go next: one of them that is not used gives up its name.
 	settle("ImportedModels", function()

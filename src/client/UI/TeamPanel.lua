@@ -40,6 +40,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local Enums = require(Shared.Enums)
+local GunBuild = require(Shared.Util.GunBuild)
 local Registry = require(Shared.Util.Registry)
 local Rivals = require(Shared.Util.Rivals)
 local UITheme = require(Shared.Config.UITheme)
@@ -142,9 +143,11 @@ end
 
 --[[ NO AMMO or LOW AMMO for the first gun they carry, whatever is in their hands: a friend
      with a pistol out may be one who has nothing else left. The last magazine is low. "" with
-     enough, with no such gun, or with one that has no spare rounds to run out of. ]]
+     enough, with no such gun, or with one that has no spare rounds to run out of. How many a
+     magazine is, is theirs to say: it may be a longer one. ]]
 local function shortOf(target: Player): string
-	local gun = WeaponConfig.get(Attributes.get(target, LA.PrimaryId, ""))
+	local id = Attributes.get(target, LA.PrimaryId, "")
+	local gun = GunBuild.definition(id, GunBuild.of(target, id))
 	if not gun or gun.reserveMax <= 0 then
 		return ""
 	end
@@ -314,7 +317,7 @@ local function noteShort(record: any)
 end
 
 local function watchShort(record: any)
-	for _, attribute in { LA.PrimaryAmmo, LA.PrimaryReserve } do
+	for _, attribute in { LA.PrimaryAmmo, LA.PrimaryReserve, LA.PrimaryBuild } do
 		record.trove:connect(record.player:GetAttributeChangedSignal(attribute), function()
 			noteShort(record)
 		end)

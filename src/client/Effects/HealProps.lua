@@ -71,8 +71,8 @@ local props: { [Player]: Props } = {}
 
 local function release(entry: Props)
 	for item, was in entry.hidden do
-		if item:IsA("Light") then
-			item.Enabled = was
+		if item:IsA("Light") or item:IsA("SurfaceGui") then
+			(item :: any).Enabled = was
 		else
 			(item :: any).Transparency = was
 		end
@@ -92,9 +92,11 @@ local function hide(entry: Props)
 		if item:IsA("BasePart") or item:IsA("Decal") then
 			entry.hidden[item] = item.Transparency
 			item.Transparency = 1
-		elseif item:IsA("Light") then
-			entry.hidden[item] = item.Enabled
-			item.Enabled = false
+		elseif item:IsA("Light") or item:IsA("SurfaceGui") then
+			-- (The name on a gun is a SurfaceGui, and one of those does not go with its part.)
+			local shown = item :: any
+			entry.hidden[item] = shown.Enabled
+			shown.Enabled = false
 		end
 	end
 	for _, child in entry.character:GetChildren() do

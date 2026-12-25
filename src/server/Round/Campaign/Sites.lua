@@ -443,7 +443,7 @@ end
 
 --[[ The world's verdict on one spot: its floor, room round it, sky over it,
      and whether the trailer's footprint fits there turned along `direction`.
-     Nil when it has no floor a tower may stand on. ]]
+     Nil when it has no floor a tower may stand on, or is at the workbench. ]]
 local function test(
 	point: Vector3,
 	own: Instance?,
@@ -453,6 +453,11 @@ local function test(
 )
 	local floor, floorPart = ModelKit.groundBelow(point, if own then { own } else {}, SITES.FloorDrop)
 	if not floor then
+		return nil
+	end
+	-- The workbench of this round stands already (Round/GunBench), and a tower's ring keeps off it.
+	local bench = Registry.find("GunBench")
+	if bench and bench:isNear(floor, SITES.BenchClearance) then
 		return nil
 	end
 

@@ -56,6 +56,7 @@ local Attributes = require(Shared.Net.Attributes)
 local AudioConfig = require(Shared.Config.AudioConfig)
 local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
+local GunBuild = require(Shared.Util.GunBuild)
 local Registry = require(Shared.Util.Registry)
 local Rivals = require(Shared.Util.Rivals)
 local Trove = require(Shared.Util.Trove)
@@ -325,13 +326,14 @@ local function labelFor(itemId: string): string
 end
 
 --[[ The line under the name. For a gun it is built from the same definition the
-     shop reads, so the two can never disagree; for everything else it comes out
-     of ITEM_DETAIL above. ]]
+     shop reads, so the two can never disagree, with what this player has put on
+     it worked in: this is the gun they carry and not the one on the rack. For
+     everything else it comes out of ITEM_DETAIL above. ]]
 local function detailFor(itemId: string): string
 	if itemId == "" then
 		return ""
 	end
-	local definition = WeaponConfig.get(itemId)
+	local definition = GunBuild.definition(itemId, GunBuild.of(player, itemId))
 	if not definition then
 		return ITEM_DETAIL[itemId] or ""
 	end
@@ -348,7 +350,7 @@ local function detailFor(itemId: string): string
 		table.insert(parts, string.format("%d RND MAG", definition.magSize))
 	end
 	if definition.rpm > 0 and definition.slot ~= SLOT.Melee then
-		table.insert(parts, string.format("%d RPM", definition.rpm))
+		table.insert(parts, string.format("%d RPM", math.floor(definition.rpm + 0.5)))
 	end
 	return table.concat(parts, " · ")
 end
@@ -755,6 +757,8 @@ function BackpackController:start()
 			LA.SecondaryId,
 			LA.SecondaryAmmo,
 			LA.SecondaryReserve,
+			LA.PrimaryBuild,
+			LA.SecondaryBuild,
 			LA.MeleeId,
 			LA.ThrowableId,
 			LA.HealthItemId,

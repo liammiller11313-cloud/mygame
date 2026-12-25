@@ -342,6 +342,14 @@ Attributes.Loadout = table.freeze({
 		into. EnchantService refuses those slots outright; these three attributes
 		are the whole of what it can write.
 	]]
+	--[[ What is on each gun from the workbench: one line that names its gun, "M4A1|" for one with nothing
+	     on it, "" for an empty slot (Shared/Util/GunBuild). Written BEFORE the id, so that whoever hears
+	     of a new gun finds its line there. The client works its numbers out of it and every screen its
+	     looks. A melee has none. And the name its owner gave it, filtered, or "". ]]
+	PrimaryBuild = "FL_PrimaryBuild",
+	SecondaryBuild = "FL_SecondaryBuild",
+	PrimaryTag = "FL_PrimaryTag",
+	SecondaryTag = "FL_SecondaryTag",
 	PrimaryEnchant = "FL_PrimaryEnchant",
 	SecondaryEnchant = "FL_SecondaryEnchant",
 	MeleeEnchant = "FL_MeleeEnchant",
@@ -446,6 +454,9 @@ Attributes.Pickup = table.freeze({
 	ItemId = "FL_ItemId", -- string
 	Ammo = "FL_Ammo", -- number, magazine contents for a dropped gun
 	Reserve = "FL_Reserve", -- number
+	-- What was on a gun somebody dropped, and the name on it: whoever picks it up has both.
+	Build = "FL_Build", -- string, as Attributes.Loadout.PrimaryBuild
+	Tag = "FL_Tag", -- string
 	--[[ On the ones nobody supplied a model for, which the game builds itself: the
 	     items in Assets/PickupModels and a gun of its own. Two things on a client
 	     go by it. The outline lies lightly over them (Effects/OutlineController),
@@ -864,6 +875,13 @@ Attributes.WallyTag = "FL_Wally"
 Attributes.Wally = table.freeze({
 	Health = "FL_WallyHealth", -- number, what is left of him
 	MaxHealth = "FL_WallyMaxHealth", -- number, WallyConfig.MaxHealth
+})
+
+--[[ The gunsmith's workbench where it stands in a round (Round/GunBench), on its model. Every screen
+     words its prompt by it (UI/PromptController): open is in the quiet between two waves. ]]
+Attributes.GunBenchTag = "FL_GunBench"
+Attributes.GunBench = table.freeze({
+	Open = "FL_BenchOpen", -- boolean
 })
 
 Attributes.EnchantBookTag = "FL_EnchantBook"

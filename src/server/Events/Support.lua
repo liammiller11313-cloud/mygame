@@ -47,8 +47,13 @@ local FALLBACK = EventConfig.Fallback
 
 --[[ What a supply drop keeps clear of: every light tower, and every other
      thing Campaign put up or borrowed (its props, the radio mast). Only
-     Campaign sets either tag, so in Classic and Versus this finds nothing. ]]
-local CAMPAIGN_TAGS = table.freeze({ Attributes.LightTowerTag, Attributes.CampaignPropTag })
+     Campaign sets either tag. And the workbench of a Classic or Campaign round
+     (Round/GunBench), so in Versus this finds nothing. ]]
+local KEPT_CLEAR = table.freeze({
+	Attributes.LightTowerTag,
+	Attributes.CampaignPropTag,
+	Attributes.GunBenchTag,
+})
 
 --[[ The live map's Events folder, cached per map root while
      EventConfig.Fallback is on. NONE is the cached answer "this map has no
@@ -327,13 +332,13 @@ function Support.dropPoints(): { BasePart }
 	return out
 end
 
---[[ The bounding box of every light tower and every other Campaign prop
-     standing right now (ModelKit.bounds: a model's box, a part's own, the
-     box round a folder's parts). Empty outside Campaign. ]]
+--[[ The bounding box of every light tower, every other Campaign prop and the
+     workbench standing right now (ModelKit.bounds: a model's box, a part's
+     own, the box round a folder's parts). ]]
 function Support.campaignBoxes(): { { frame: CFrame, size: Vector3 } }
 	local boxes = {}
 	local seen: { [Instance]: boolean } = {}
-	for _, tag in CAMPAIGN_TAGS do
+	for _, tag in KEPT_CLEAR do
 		for _, instance in CollectionService:GetTagged(tag) do
 			if not seen[instance] and instance.Parent ~= nil then
 				seen[instance] = true

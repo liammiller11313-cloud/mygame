@@ -172,6 +172,8 @@ local CONTROLLERS = {
 	     two read; both of them look it up at start(), so it has to have connected
 	     its remotes first or the first sync lands in nothing. ]]
 	"UI/ProfileController",
+	-- The workbench's half of the same sync: parts, gun levels and what is on each gun.
+	"UI/SmithStore",
 	--[[ Before ShopController, which reads it to draw the PASSES tab. Holds no
 	     profile state: Robux ownership is Roblox's record, not ours. ]]
 	"UI/PassController",
@@ -202,6 +204,8 @@ local CONTROLLERS = {
 	"Effects/AbilityEffects",
 	"UI/ShopController",
 	"UI/LoadoutController",
+	-- And the workbench, on their layer. Not over a round, but there too when somebody sits down at one.
+	"UI/GunsmithController",
 	--[[ A panel like those two, and reachable from the pause menu the same way
 	     CAREER is. Reads nothing but Player attributes, so it has no service to
 	     wait for and its position here is only about the menus that open it. ]]

@@ -48,6 +48,8 @@ local LEVEL = 0.93 -- how upright the floor's normal is: a slope of about 21 deg
 local WET = 14 -- how far over the floor water is looked for
 -- What `look` keeps in hand, and how far from the team it looks: a drop's walk (Events/SupplyDrop).
 local ENOUGH = 3
+-- How far from the workbench (Round/GunBench): the circle of Last Light's flare, and a step round it.
+local FROM_BENCH = 16
 
 export type Spot = {
 	at: Vector3, -- on the floor
@@ -207,9 +209,12 @@ local function within(
 	clear: number?
 ): { Spot }
 	local out = {}
+	-- Asked every time: the places are found once a map, and the bench stands in some of its rounds.
+	local bench = Registry.find("GunBench")
 	for _, spot in spotsNow() do
 		local distance = (spot.at - centre).Magnitude
 		local free = distance >= near and distance <= far
+		free = free and not (bench and bench:isNear(spot.at, FROM_BENCH))
 		for _, other in keepOff or {} do
 			free = free and (spot.at - other).Magnitude >= (clear or 0)
 		end

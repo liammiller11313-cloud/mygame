@@ -46,6 +46,8 @@ local AbilityConfig = require(Shared.Config.AbilityConfig)
 local AudioConfig = require(Shared.Config.AudioConfig)
 local EconomyConfig = require(Shared.Config.EconomyConfig)
 local Enums = require(Shared.Enums)
+local GunBuild = require(Shared.Util.GunBuild)
+local GunsmithConfig = require(Shared.Config.GunsmithConfig)
 local LoadoutConfig = require(Shared.Config.LoadoutConfig)
 local PassConfig = require(Shared.Config.PassConfig)
 local Registry = require(Shared.Util.Registry)
@@ -59,6 +61,7 @@ local Covering = require(script.Parent.Covering)
 local FreeCursor = require(script.Parent.FreeCursor)
 local GamepadFocus = require(script.Parent.GamepadFocus)
 local ScaleLayer = require(script.Parent.ScaleLayer)
+local SmithStore = require(script.Parent.SmithStore)
 local TabKeys = require(script.Parent.TabKeys)
 local TopStack = require(script.Parent.TopStack)
 local UiSound = require(script.Parent.UiSound)
@@ -227,6 +230,8 @@ local pickList: ScrollingFrame
 local pickTitle: TextLabel
 local pickBack: TextButton
 local activeButton: TextButton
+-- To the workbench, with the gun in the window.
+local smithButton: TextButton
 local activeLabel: TextLabel
 
 local pickerGui: ScreenGui
@@ -251,6 +256,8 @@ local state = {
 	--[[ The slot whose weapon list is on screen, or "" when the two slot rows
 	     are. The right-hand column is one of those two things and never both. ]]
 	choosing = "",
+	-- The gun in the window.
+	shown = "",
 	pickerUntil = 0,
 	--[[ The full window, kept so the bar knows what fraction is left. Separate
 	     from PICKER_SECONDS because opening the editor extends the deadline. ]]
@@ -439,8 +446,25 @@ end
 
 -- ── drawing: the two slot rows ──────────────────────────────────────────────
 
+--[[ Not at the ready gate: this editor opens there over a round that waits for whoever is in it, and what
+     closes it there goes on to REQUISITIONS. ]]
+local function refreshSmith()
+	local menu = Registry.find("MainMenuController")
+	local up = menu ~= nil and typeof(menu.isOpen) == "function" and menu:isOpen() == true
+	local store = profile()
+	smithButton.Visible = up
+		and state.choosing == ""
+		and GunsmithConfig.takes(state.shown)
+		and store ~= nil
+		and store:owns(state.shown)
+end
+
+-- The gun as it is carried: with what was done to it at the workbench.
 local function showPreviewFor(weaponId: string?)
-	local shown = preview:setWeapon(weaponId)
+	local gun = if weaponId then SmithStore:gun(weaponId) else nil
+	local shown = preview:setWeapon(weaponId, gun and gun.text, gun and gun.tag)
+	state.shown = weaponId or ""
+	refreshSmith()
 	previewMissing.Visible = not shown
 	previewMissing.Text = "NO MODEL SUPPLIED"
 end
@@ -464,13 +488,13 @@ local function refreshSlots()
 			local weaponId = loadout[row.slot]
 			row.value.Text = weaponName(weaponId)
 			row.value.TextColor3 = COLOR.TextPrimary
-			local definition = WeaponConfig.get(weaponId)
+			local definition = GunBuild.definition(weaponId, SmithStore:gun(weaponId).text)
 			row.detail.Text = if definition
 				then string.format(
 					"%s · %d DMG · %d RPM",
 					string.upper(definition.class),
 					definition.damage,
-					definition.rpm
+					math.floor(definition.rpm + 0.5)
 				)
 				else ""
 		end
@@ -757,6 +781,7 @@ function LoadoutController:_openPicker(slot: string)
 	     ScrollingFrame leaves an empty scrollbar down the side of the picker. ]]
 	slotScroll.Visible = false
 	activeButton.Visible = false
+	smithButton.Visible = false
 
 	--[[
 		The pad has to be sent somewhere, because where it WAS just disappeared.
@@ -792,6 +817,7 @@ function LoadoutController:_closePicker()
 	pickBack.Visible = false
 	slotScroll.Visible = true
 	activeButton.Visible = true
+	refreshSmith()
 
 	--[[ And back again, to the slot that was being edited rather than to nowhere.
 	     Backing out of the picker with B and finding the selection gone is the
@@ -1381,6 +1407,25 @@ local function buildPanel(layer: Frame)
 		end
 	end)
 
+	smithButton = Widgets.button(right, "Gunsmith")
+	smithButton.AnchorPoint = Vector2.new(0, 1)
+	smithButton.Position = UDim2.fromScale(0, 1)
+	smithButton.Size = UDim2.fromOffset(200, if isTouch() then ACTIVE_HEIGHT_TOUCH else ACTIVE_HEIGHT)
+	smithButton.BackgroundColor3 = COLOR.PanelRaised
+	smithButton.BackgroundTransparency = PANEL.ActionFill
+	local smithEdge = Widgets.edge(smithButton, SHAPE.Row)
+	Widgets.outlineHover(trove, smithButton, smithEdge)
+	local smithLabel = Widgets.label(smithButton, "Label", FONT.Heading, TEXT.Body, COLOR.TextPrimary)
+	smithLabel.Size = UDim2.fromScale(1, 1)
+	smithLabel.TextXAlignment = Enum.TextXAlignment.Center
+	smithLabel.Text = "GUNSMITH"
+	trove:connect(smithButton.Activated, function()
+		local weaponId = state.shown
+		UiSound.play(AudioConfig.UI.MenuConfirm)
+		LoadoutController:close()
+		callController("GunsmithController", "open", weaponId, "loadout")
+	end)
+
 	-- The slot picker, which takes over the right column when a slot is pressed.
 	pickTitle = Widgets.label(right, "PickTitle", FONT.Heading, TEXT.Body, COLOR.AccentBright)
 	pickTitle.Position = UDim2.new(0, 0, PREVIEW_HEIGHT, 0)
@@ -1744,6 +1789,7 @@ local function applyTouchSizing()
 
 	if activeButton then
 		activeButton.Size = UDim2.fromOffset(230, activeHeight)
+		smithButton.Size = UDim2.fromOffset(200, activeHeight)
 	end
 	if pickBack then
 		pickBack.Size = if touch

@@ -106,6 +106,8 @@ SCREENS = {
     "FL_Settings": (BACKDROP, "a panel"),
     "FL_Shop": (BACKDROP, "a panel"),
     "FL_Vault": (BACKDROP, "a panel"),
+    "FL_Gunsmith": (BACKDROP, "the workbench: a clear scrim that catches every press, and the dark it opens and shuts in; "
+                    "tapes and tags are placed from WorldToViewportPoint and stay safe"),
     # Words or buttons on something of the screen's own that fills the picture.
     "FL_Cutscene": (BACKDROP, "letterbox bars and black; the lines on the bars stay safe"),
     "FL_Intro": (BACKDROP, "the black and the letterbox of the film before a Campaign round; the words and SKIP stay safe"),
@@ -120,6 +122,7 @@ SCREENS = {
     "FL_Scope": (FAR, "what an eye at a scope sees: the black round it is six times as large as the picture"),
     # Words, marks and buttons, and nothing that fills the picture behind them.
     "FL_Abilities": (WORDS, "the two ability cards, and the line that asks where one should land"),
+    "FL_VoiceTryout": (WORDS, "Studio only: the number of the voice that is speaking"),
     "FL_Award": (WORDS, "the card that says what a round was worth"),
     "FL_BossBar": (WORDS, "the boss's name and health"),
     "FL_BossBreak": (WORDS, "the pieces a boss's bar breaks into: nothing to read, but they are thrown from where "
@@ -163,6 +166,7 @@ WAITING = {}
 # (file, piece): as wide or as tall as its screen, and may stop where that does, since it draws nothing.
 CLEAR = {
     ("CrosshairController.lua", "reticle"): "holds the four lines",
+    ("Glass.lua", "front"): "holds the tapes, the tags, the clipboard and the buttons over the workbench",
     ("MapVoteController.lua", "root"): "the board: the pad's selection group",
     ("MapVoteController.lua", "ui.cardsHolder"): "holds the case files",
     ("MarqueeController.lua", "card"): "slides the band and the words in as one",

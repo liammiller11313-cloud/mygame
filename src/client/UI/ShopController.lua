@@ -92,6 +92,7 @@ local AudioConfig = require(Shared.Config.AudioConfig)
 local Enums = require(Shared.Enums)
 local EconomyConfig = require(Shared.Config.EconomyConfig)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
+local GunsmithConfig = require(Shared.Config.GunsmithConfig)
 local PassConfig = require(Shared.Config.PassConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
@@ -623,9 +624,24 @@ end
 
 -- ── the counter ─────────────────────────────────────────────────────────────
 
+--[[ To the workbench with the gun that lies here, for one that is this player's. It stands where the line
+     over the button is, which has nothing to say about a gun one owns but what has just happened: for as
+     long as it says that, the line has the place. Only from the menu, and not while a map vote waits behind
+     this: the bench opens nowhere else (UI/GunsmithController). ]]
+local function refreshSmith()
+	local menu, vote = Registry.find("MainMenuController"), Registry.find("MapVoteController")
+	ui.smith.Visible = menu ~= nil
+		and menu:isOpen() == true
+		and not (vote ~= nil and vote:isOpen() == true)
+		and os.clock() >= state.messageUntil
+		and GunsmithConfig.takes(state.selected)
+		and isYours(state.selected)
+end
+
 --[[ The line over the button: what the price means to this player. Whatever just
      happened has it first (showMessage). ]]
 local function refreshNote()
+	refreshSmith()
 	if os.clock() < state.messageUntil then
 		return
 	end
@@ -653,6 +669,7 @@ local function showMessage(text: string, color: Color3)
 	ui.note.Text = text
 	ui.note.TextColor3 = color
 	state.messageUntil = os.clock() + MESSAGE_SECONDS
+	refreshSmith()
 	task.delay(MESSAGE_SECONDS, function()
 		if os.clock() >= state.messageUntil then
 			refreshNote()
@@ -1138,6 +1155,22 @@ local function buildCounter(parent: Frame)
 	ui.note.TextYAlignment = Enum.TextYAlignment.Bottom
 	ui.note.TextWrapped = true
 
+	ui.smith = Widgets.button(parent, "Gunsmith")
+	ui.smith.BackgroundColor3 = COLOR.PanelRaised
+	ui.smith.BackgroundTransparency = 0.1
+	ui.smith.Visible = false
+	Widgets.outlineHover(trove, ui.smith, Widgets.edge(ui.smith, SHAPE.Row, COLOR.BorderBright))
+	local smithLabel = Widgets.label(ui.smith, "Label", FONT.Heading, TEXT.Body, COLOR.AccentBright)
+	smithLabel.Size = UDim2.fromScale(1, 1)
+	smithLabel.TextXAlignment = Enum.TextXAlignment.Center
+	smithLabel.Text = "GUNSMITH"
+	trove:connect(ui.smith.Activated, function()
+		local weaponId = state.selected
+		UiSound.play(AudioConfig.UI.MenuConfirm)
+		ShopController:close()
+		callController("GunsmithController", "open", weaponId, "shop")
+	end)
+
 	ui.buy = Widgets.button(parent, "Buy")
 	ui.buyEdge = Widgets.edge(ui.buy, SHAPE.Row, COLOR.Border)
 	ui.buyEdge.Transparency = 0
@@ -1336,6 +1369,9 @@ local function layout()
 	ui.buy.Size = UDim2.fromOffset(column, SHOP.ButtonHeight)
 	ui.note.Position = UDim2.fromOffset(buyLeft, buyTop - 44)
 	ui.note.Size = UDim2.fromOffset(column, 38)
+	-- As tall as a finger wants, with the stamp over it.
+	ui.smith.Position = UDim2.fromOffset(buyLeft, buyTop - 56 - (if compact then 6 else 10))
+	ui.smith.Size = UDim2.fromOffset(column, 56)
 	local middle = buyLeft + column * 0.5
 	local scale = if compact then 0.72 else math.clamp(column / 270, 1, 1.2)
 	ui.tagScale.Scale = scale

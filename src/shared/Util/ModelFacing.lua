@@ -76,6 +76,8 @@
 	Overruling a deliberate cant is worse than the bug this fixes.
 ]]
 
+local SmithPieces = require(script.Parent.SmithPieces)
+
 local ModelFacing = {}
 
 --[[ The attachment names an artist might have used for the muzzle, in the order
@@ -215,6 +217,26 @@ function ModelFacing.extents(
 		end
 	end
 	return low, high
+end
+
+--[[ Whether a part is the gun's own, and not something put on it at the workbench. How large a gun is
+     drawn and where its middle is go by the gun alone: with its suppressor counted in, a pistol came
+     out a third smaller for having one. For `extents`. ]]
+function ModelFacing.isOwn(part: BasePart): boolean
+	return part:GetAttribute(SmithPieces.Mark) == nil
+end
+
+-- The box of a gun without what was put on it, in the same axes as GetBoundingBox, which it is for a plain one.
+function ModelFacing.ownBox(model: Model): (CFrame, Vector3)
+	local box, size = model:GetBoundingBox()
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") and not ModelFacing.isOwn(part) then
+			local axes = box.Rotation
+			local low, high = ModelFacing.extents(model, axes, ModelFacing.isOwn)
+			return axes * CFrame.new((low + high) * 0.5), high - low
+		end
+	end
+	return box, size
 end
 
 --[[

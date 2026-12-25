@@ -1,0 +1,272 @@
+{
+ "GS_Card_Bone": {
+  "center": [
+   0,
+   0,
+   0
+  ],
+  "size": [
+   0.66,
+   0.024,
+   0.44
+  ],
+  "triangles": 10,
+  "file": "CARDS1",
+  "frame": "own"
+ },
+ "GS_Card_Sand": {
+  "center": [
+   0,
+   0,
+   0
+  ],
+  "size": [
+   0.66,
+   0.024,
+   0.44
+  ],
+  "triangles": 10,
+  "file": "CARDS1",
+  "frame": "own"
+ },
+ "GS_Card_Moss": {
+  "center": [
+   0,
+   0,
+   0
+  ],
+  "size": [
+   0.66,
+   0.024,
+   0.44
+  ],
+  "triangles": 10,
+  "file": "CARDS1",
+  "frame": "own"
+ },
+ "GS_Card_Rust": {
+  "center": [
+   0,
+   0,
+   0
+  ],
+  "size": [
+   0.66,
+   0.024,
+   0.44
+  ],
+  "triangles": 10,
+  "file": "CARDS1",
+  "frame": "own"
+ },
+ "GS_Card_Night": {
+  "center": [
+   0,
+   0,
+   0
+  ],
+  "size": [
+   0.66,
+   0.024,
+   0.44
+  ],
+  "triangles": 10,
+  "file": "CARDS1",
+  "frame": "own"
+ },
+ "GS_Card_Brick": {
+  "center": [
+   0,
+   0,
+   0
+  ],
+  "size": [
+   0.66,
+   0.024,
+   0.44
+  ],
+  "triangles": 10,
+  "file": "CARDS1",
+  "frame": "own"
+ },
+ "GS_Card_Ice": {
+  "center": [
+   0,
+   0,
+   0
+  ],
+  "size": [
+   0.66,
+   0.024,
+   0.44
+  ],
+  "triangles": 10,
+  "file": "CARDS1",
+  "frame": "own"
+ },
+ "GS_Card_Amber": {
+  "center": [
+   0,
+   0,
+   0
+  ],
+  "size": [
+   0.66,
+   0.024,
+   0.44
+  ],
+  "triangles": 10,
+  "file": "CARDS1",
+  "frame": "own"
+ },
+ "GS_Card_Woodland": {
+  "center": [
+   0,
+   0,
+   0
+  ],
+  "size": [
+   0.66,
+   0.024,
+   0.44
+  ],
+  "triangles": 10,
+  "file": "CARDS1",
+  "frame": "own"
+ },
+ "GS_Card_Desert": {
+  "center": [
+   0,
+   0,
+   0
+  ],
+  "size": [
+   0.66,
+   0.024,
+   0.44
+  ],
+  "triangles": 10,
+  "file": "CARDS1",
+  "frame": "own"
+ },
+ "GS_Card_Snowfall": {
+  "center": [
+   0,
+   0,
+   0
+  ],
+  "size": [
+   0.66,
+   0.024,
+   0.44
+  ],
+  "triangles": 10,
+  "file": "CARDS1",
+  "frame": "own"
+ },
+ "GS_Card_NightShift": {
+  "center": [
+   0,
+   0,
+   0
+  ],
+  "size": [
+   0.66,
+   0.024,
+   0.44
+  ],
+  "triangles": 10,
+  "file": "CARDS1",
+  "frame": "own"
+ },
+ "GS_Card_Tiger": {
+  "center": [
+   0,
+   0,
+   0
+  ],
+  "size": [
+   0.66,
+   0.024,
+   0.44
+  ],
+  "triangles": 10,
+  "file": "CARDS1",
+  "frame": "own"
+ },
+ "GS_Card_Ghost": {
+  "center": [
+   0,
+   0,
+   0
+  ],
+  "size": [
+   0.66,
+   0.024,
+   0.44
+  ],
+  "triangles": 10,
+  "file": "CARDS1",
+  "frame": "own"
+ },
+ "GS_Card_Toxic": {
+  "center": [
+   0,
+   0,
+   0
+  ],
+  "size": [
+   0.66,
+   0.024,
+   0.44
+  ],
+  "triangles": 10,
+  "file": "CARDS1",
+  "frame": "own"
+ },
+ "GS_Card_WallyPrint": {
+  "center": [
+   0,
+   0,
+   0
+  ],
+  "size": [
+   0.66,
+   0.024,
+   0.44
+  ],
+  "triangles": 10,
+  "file": "CARDS1",
+  "frame": "own"
+ },
+ "GS_Card_WallyNight": {
+  "center": [
+   0,
+   0,
+   0
+  ],
+  "size": [
+   0.66,
+   0.024,
+   0.44
+  ],
+  "triangles": 10,
+  "file": "CARDS1",
+  "frame": "own"
+ },
+ "GS_Card_Gold": {
+  "center": [
+   0,
+   0,
+   0
+  ],
+  "size": [
+   0.66,
+   0.024,
+   0.44
+  ],
+  "triangles": 10,
+  "file": "CARDS1",
+  "frame": "own"
+ }
+}

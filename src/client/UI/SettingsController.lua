@@ -667,6 +667,7 @@ local COVERING_PANELS = {
 	"CodesController",
 	"ShopController",
 	"LoadoutController",
+	"GunsmithController",
 	"CareerController",
 	"PlayController",
 	"BackpackController",

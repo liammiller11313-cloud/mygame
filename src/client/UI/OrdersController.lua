@@ -53,9 +53,11 @@
 	a couple of seconds when an order actually advances — which is the only
 	moment the information is worth a player's attention. See `pulse`.
 
-	Three things get more than a pulse, because they are the moments the round
+	Four things get more than a pulse, because they are the moments the round
 	becomes worth something new: a level it will bank, an order it has
-	finished, and a mark on the service record it has passed. Each is a MOMENT —
+	finished, a mark on the service record it has passed, and a level of the gun
+	in their hands (UI/SmithStore), which is the one that is paid at once and
+	says so by saying nothing of ROUND END. Each is a MOMENT —
 	three seconds of words in the card, one at a time, from a short queue (see
 	`moments`). None of them lands on an opened panel or under the main menu: a
 	moment nobody can see is dropped, not saved for later, and the numbers carry
@@ -281,11 +283,11 @@ local ledger = {
 	marks = {} :: { [string]: boolean },
 }
 
---[[ One moment: its words, and where they go. A level, a mark or one of the
-     week's orders takes the header; one of the day's takes its own row. `cue`
+--[[ One moment: its words, and where they go. A level, a mark, a gun's level or
+     one of the week's orders takes the header; one of the day's takes its own row. `cue`
      rides on the first moment of a batch only (see noteMoments). ]]
 type Moment = {
-	kind: string, -- "level" | "mark" | "week" | "order"
+	kind: string, -- "level" | "mark" | "week" | "gun" | "order"
 	text: string,
 	quest: string?,
 	cue: any?,
@@ -682,6 +684,29 @@ local function noteMoments(pending: any)
 	end
 end
 
+--[[ A gun has reached a level (SmithStore.levelled): which one and what it paid, then what is the gun's
+     from now on and what can be bought for it, as far as the queue has room. Behind whatever is up
+     already, and with the queue's own manners: never over a wave's card, never under a panel, and one
+     nobody can see is not kept. The bench has it all the same, with a flag on what is new. ]]
+local function noteGun(weaponId: string, level: number, opened: { string }, scrip: number)
+	local smith = Registry.find("SmithStore")
+	if not smith or not inRound() or not momentsAllowed() then
+		return
+	end
+	for index, text in smith:levelWords(weaponId, level, opened, scrip) do
+		if #moments.queue < LEDGER.MomentQueue then
+			table.insert(moments.queue, {
+				kind = "gun",
+				text = text,
+				cue = if index == 1 then CUE.Stamp else nil,
+			})
+		end
+	end
+	if not moments.showing then
+		nextMoment()
+	end
+end
+
 -- ── drawing ─────────────────────────────────────────────────────────────────
 
 --[[ How far through an order is, in the 50 px beside its words: 149/150, closed
@@ -1065,6 +1090,11 @@ function OrdersController:start()
 	local store = progression()
 	if store and store.changed then
 		trove:add(store.changed:connect(refresh))
+	end
+
+	local smith = Registry.find("SmithStore")
+	if smith then
+		trove:add(smith.levelled:connect(noteGun))
 	end
 
 	--[[ Rounds starting and ending are what put it on screen and take it off,

@@ -176,6 +176,7 @@ local BEHIND = {
 	GeneratorController = "FL_Generator",
 	LoadoutController = "FL_Loadouts",
 	BriefController = "FL_Brief",
+	GunsmithController = "FL_Gunsmith",
 }
 
 -- An ask that was not answered is made again this often, in seconds, while there is nobody else.

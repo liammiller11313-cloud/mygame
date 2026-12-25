@@ -353,6 +353,8 @@ local state = {
 	     another one, on a tablet that has few to spare. `voteOpenedAt` is which
 	     showing of the vote that was. ]]
 	underVote = false,
+	-- Somebody sits at the workbench: the game's own camera looks at it, and this screen would be in front.
+	covered = false,
 	voteOpenedAt = 0,
 	-- When to ask again whether a full panel is over the menu: see the poll in `update`.
 	chipCheckAt = 0,
@@ -733,7 +735,8 @@ local function refreshVisibility()
 	]]
 	local lobbyVisible = state.open
 
-	gui.Enabled = state.teleporting or ((state.open or state.results) and not state.underVote)
+	gui.Enabled = state.teleporting
+		or ((state.open or state.results) and not state.underVote and not state.covered)
 	--[[ Neither the menu nor the results are left up behind the HOLD ON card,
 	     which is opaque over both. A Frame takes no press of its own, so a tap
 	     on the card used to go through it and turn the page underneath, or
@@ -743,7 +746,7 @@ local function refreshVisibility()
 	     on screen rather than left running: the menu is hidden for the whole
 	     seventeen minutes of a round, and a per-frame connection behind a hidden
 	     frame is work per frame for nobody. ]]
-	callController("MenuBackdrop", "setActive", lobbyVisible)
+	callController("MenuBackdrop", "setActive", lobbyVisible and not state.covered)
 	--[[ And the sounds of a round going on without this player, whose camera is
 	     following it behind this screen (Audio/Buses). ]]
 	callController("Buses", "setMenuOpen", lobbyVisible)
@@ -753,7 +756,11 @@ local function refreshVisibility()
 	     its own grain, so this one re-rolled behind them would be work for
 	     nobody. Both come back through here as they go, so it starts again
 	     then. ]]
-	callController("MenuCinema", "setActive", lobbyVisible and not state.voteOpen and not state.teleporting)
+	callController(
+		"MenuCinema",
+		"setActive",
+		lobbyVisible and not state.voteOpen and not state.teleporting and not state.covered
+	)
 	-- And an invitation's card (UI/MenuParty), which must not lie on the vote's buttons.
 	callController("MenuParty", "setActive", lobbyVisible and not state.teleporting, state.voteOpen)
 	resultsRoot.Visible = state.results and not state.teleporting
@@ -1760,6 +1767,15 @@ function MainMenuController:setVoteOpen(value: boolean)
 	end
 end
 
+--[[ The workbench is a real place that is looked at past this screen (UI/GunsmithController). The menu is
+     still open meanwhile, only not drawn, and is back in the frame it is told to be. ]]
+function MainMenuController:setCovered(value: boolean)
+	if state.covered ~= (value == true) then
+		state.covered = value == true
+		refreshVisibility()
+	end
+end
+
 --[[ A cutscene or an end-of-round card has the screen: OverlayController's
      cinematic switch, pushed here as it is to the HUD. Its one effect is on
      Roblox's CoreGui, which the escape lifting this game's own screens never
@@ -2539,15 +2555,13 @@ end
 --[[
 	The row along the bottom: everything that is not a mode.
 
-	Seven compact entries rather than seven more cards: these are not modes. A
+	Eight compact entries rather than eight more cards: these are not modes. A
 	mode is a thing you commit to; these are places you visit first.
 
-	CAREER took the slot GUNSMITH was holding. A coming-soon entry reads as a
-	plan and was worth drawing while there were four things and only three of
-	them existed; it is not worth a seventh of this row now that there is a real
-	panel to put there. Its line is the one entry here that changes — it carries
-	the level and the Scrip balance, so the number sits on the button that opens
-	the screen explaining it rather than in a fifth corner of the menu.
+	GUNSMITH stands behind LOADOUTS, because what one does there is done to the
+	guns one has just picked. CAREER's line is the one entry here that changes —
+	it carries the level and the Scrip balance, so the number sits on the button
+	that opens the screen explaining it rather than in a fifth corner of the menu.
 ]]
 local NAV_ENTRIES = {
 	--[[ The line said SPECIALS until that tab became PASSES. A nav row that
@@ -2560,6 +2574,7 @@ local NAV_ENTRIES = {
 		line = "THREE KITS  ONE ACTIVE",
 		controller = "LoadoutController",
 	},
+	{ id = "Gunsmith", title = "GUNSMITH", line = "PARTS  PAINT  CHARMS", controller = "GunsmithController" },
 	{
 		id = "Abilities",
 		title = "ABILITIES",
@@ -2568,8 +2583,8 @@ local NAV_ENTRIES = {
 	},
 	{ id = "Career", title = "CAREER", line = "LEVEL  ORDERS  PASS", controller = "CareerController" },
 	--[[ RANKS rather than LEADERBOARD, and the short word is doing real work:
-	     NAV_WIDTH is solved from the entry count, so a seventh entry narrows all
-	     seven, and the longest title in the row is the one that decides whether
+	     NAV_WIDTH is solved from the entry count, so an eighth entry narrows all
+	     eight, and the longest title in the row is the one that decides whether
 	     any of them fit. ]]
 	{
 		id = "Ranks",
@@ -2733,6 +2748,18 @@ local function buildNav()
 			word = if ok then bounds.X * 1.04 else TEXT.Large * 2
 			pip.Size = UDim2.fromOffset(MENU.CAREER_PIP, MENU.CAREER_PIP)
 			pip.Visible = false
+		elseif definition.id == "Gunsmith" then
+			--[[ And GUNSMITH's: a gun has reached a level and something on the bench is
+			     there that was not before. Gone once it has been looked at there. ]]
+			local flag = require(script.Parent.Gunsmith.Paper).flag(holder)
+			flag.Position = UDim2.new(1, -20, 0, -9)
+			flag.Visible = false
+			local smith = Registry.find("SmithStore")
+			if smith then
+				trove:add(smith.changed:connect(function()
+					flag.Visible = smith:hasNews()
+				end))
+			end
 		end
 
 		--[[ LIGHTS ON: UI/MenuFeel writes every colour, position, scale and
@@ -3012,7 +3039,8 @@ local function buildResults()
 	]]
 	local again = Widgets.button(resultsLayer, "PlayAgain")
 	resultAgainButton = again
-	again.ZIndex = 2
+	-- Over the words round them, a corner of which reaches in on a phone: a finger is given to what is on top.
+	again.ZIndex = 3
 
 	local againRule = Widgets.rule(again, "Rule", COLOR.Accent)
 	againRule.ZIndex = 2
@@ -3031,7 +3059,7 @@ local function buildResults()
 
 	local continue = Widgets.button(resultsLayer, "Continue")
 	resultContinueButton = continue
-	continue.ZIndex = 2
+	continue.ZIndex = 3
 
 	local continueRule = Widgets.rule(continue, "Rule", COLOR.Border)
 	continueRule.ZIndex = 2
@@ -3932,6 +3960,8 @@ function MainMenuController:start()
 			setMessage("That server could not be reached.")
 		else
 			state.teleporting = true
+			-- HOLD ON is drawn on this screen, and a bench would be in front of it.
+			callController("GunsmithController", "close")
 		end
 		refreshVisibility()
 	end)

@@ -683,6 +683,43 @@ saving, raise `AutoNeed` to 0.5.
 
 ---
 
+## The workbench
+
+In Classic and Campaign one workbench stands on every map, where a team changes
+its guns between two waves (docs/GUNSMITH.md). **You don't have to build or place
+anything.** The game stands it against a wall near where the team starts, and says
+in the Output where:
+
+```
+[GunBench] Zombieville: in Classic and Campaign the workbench stands against a wall at (25, 1, -101), 29 studs on foot from the start. …
+```
+
+**To choose the place yourself**, put one Part named exactly `Gunsmith Bench` into
+that map's own model, straight in it or in any folder of it:
+
+```
+Zombieville/
+├── …
+└── Gunsmith Bench
+```
+
+- The bench stands on the floor **under** the part, up to 24 studs down.
+- It is worked at from the side the part's **front face** looks to. A Decal on the
+  part's Front face shows you which side that is.
+- It needs about 12 studs of width, 5 of depth, 5 studs of free floor in front and
+  8 studs up to the ceiling. Push the part against the wall, or a little into it:
+  the bench is moved out of the wall by itself.
+- One a map. Of several, the one nearest to the start is taken.
+- The part itself is never in a round: it is taken out of the running copy. So it
+  may have any size and color, and does not have to be invisible.
+
+Your part is trusted. Only a place where no bench can stand is passed over (no
+floor under it, or it is inside something solid); the Output then says why, and the
+game looks for a place itself, as on a map without the part.
+`studio-scripts/MapAudit.lua` lists the part, and warns when there are two.
+
+---
+
 ## The map vote
 
 It appears at two moments.

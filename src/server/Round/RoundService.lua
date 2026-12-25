@@ -62,7 +62,6 @@ local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local Signal = require(Shared.Util.Signal)
 local Trove = require(Shared.Util.Trove)
-local WeaponConfig = require(Shared.Config.WeaponConfig)
 
 -- Campaign's wave schedule: Classic's waves 1 to 14, then overtime, then the finale.
 local Ladder = require(script.Parent.Campaign.Ladder)
@@ -1247,17 +1246,12 @@ function RoundService:_restock(wave)
 	if CLASSIC.BreatherRestocksAmmo and inventory then
 		for _, player in Players:GetPlayers() do
 			for _, slot in { Enums.Slot.Primary, Enums.Slot.Secondary } do
-				local itemId = inventory:getItem(player, slot)
-				local definition = if itemId then WeaponConfig.get(itemId) else nil
-				-- reserveMax 0 is a gun that is never refilled: one vault, one tank.
-				if definition and definition.reserveMax ~= 0 then
-					-- Re-giving the same weapon IS the ammo pile: full magazine,
-					-- full reserve, nothing else about the loadout disturbed.
-					-- The reserve is left for giveWeapon to work out, because
-					-- only it knows the AMMO SURPLUS ceiling: passing the base
-					-- reserveMax here undid the requisition every breather.
-					inventory:giveWeapon(player, itemId, definition.magSize)
-				end
+				--[[ The ammo pile: full magazine, full reserve, nothing else about
+				     the loadout disturbed. How full that is, is the inventory's to
+				     say. It knows the AMMO SURPLUS ceiling, and the magazine that is
+				     in this very gun: handing the gun out anew gave everybody the
+				     factory's. ]]
+				inventory:restock(player, slot)
 			end
 		end
 	end

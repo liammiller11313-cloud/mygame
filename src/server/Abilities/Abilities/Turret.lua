@@ -51,6 +51,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AbilityConfig = require(Shared.Config.AbilityConfig)
 local Attributes = require(Shared.Net.Attributes)
 local Enums = require(Shared.Enums)
+local MapConfig = require(Shared.Config.MapConfig)
 local RaycastUtil = require(Shared.Util.RaycastUtil)
 local Registry = require(Shared.Util.Registry)
 local RigUtil = require(Shared.Util.RigUtil)
@@ -851,6 +852,11 @@ function Turret.activate(context: any): boolean
 	end
 	local ground = RaycastUtil.groundAt(wanted, 12, ignore)
 	if not ground then
+		return false
+	end
+	-- Nor is the workbench: a turret on its top, or half in it, would shut it for the round (Round/GunBench).
+	local bench = Registry.find("GunBench")
+	if bench and bench:isNear(ground, MapConfig.GunBench.Room) then
 		return false
 	end
 

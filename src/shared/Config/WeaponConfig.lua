@@ -353,6 +353,14 @@ export type WeaponDefinition = {
 	     (UI/ScopeView) and not over the gun. Only for one whose model shows a scope: with irons and a
 	     small aimFov, as the MK11, one still looks along the gun. ]]
 	scope: string?,
+	--[[ Four that no gun has out of its box and only a part from the workbench brings (Config
+	     /GunsmithConfig, Util/GunBuild). A sight one looks through, with a mark of its own: aimed, the
+	     crosshair goes away for it. How much of a shot the horde hears. How far its flashlight reaches,
+	     against everybody's. And a laser under the barrel. ]]
+	optic: boolean?,
+	quiet: number?,
+	torch: number?,
+	laser: boolean?,
 
 	shakeMagnitude: number,
 	shakeRoughness: number,

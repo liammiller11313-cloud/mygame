@@ -34,6 +34,7 @@ local AudioConfig = require(Shared.Config.AudioConfig)
 local Attributes = require(Shared.Net.Attributes)
 local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
+local GunBuild = require(Shared.Util.GunBuild)
 local PuzzleConfig = require(Shared.Config.PuzzleConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
@@ -245,12 +246,36 @@ local function dropPlace(root: BasePart, half: number, aside: number?): CFrame
 	return CFrame.lookAt(at, at + facing)
 end
 
+--[[ The numbers of the gun in a slot, with what it has on it from the workbench worked in (GunBuild), or
+     nil for an item. The entry holds the finished table, from the moment it is made (weaponEntry) or
+     its build changes (setBuild): this is asked on every frame for every survivor's walk speed, and a
+     magazine must not be read off one table and the reload that fills it off another. An entry without
+     one is an item, or a gun with nothing on it. ]]
+local function definitionOf(entry: any): any
+	return entry.definition or WeaponConfig.get(entry.itemId)
+end
+
+--[[ What a slot holds for a gun. `text` is its build as a line, and one that is not of this gun is no
+     build. "M4A1|" is a plain one: a line that is there and says nothing is on it. ]]
+local function weaponEntry(definition: any, ammo: number, reserve: number, text: string?, tag: string?): any
+	local id = definition.id
+	local line = if GunBuild.names(id, text) then text else GunBuild.line(id, nil)
+	return {
+		itemId = id,
+		ammo = ammo,
+		reserve = reserve,
+		build = line,
+		tag = tag or "",
+		definition = GunBuild.definition(id, line),
+	}
+end
+
 --[[ What a slot's gun may hold: its reserve's ceiling and its magazine. A
      ceiling of 0 or less is everything a refill has no business with: melee and
      items, a gun that never had a reserve, and the pistols, whose -1 is the
      infinite-reserve marker rather than a count. ]]
 local function reserveOf(entry: any): (number, number)
-	local definition = WeaponConfig.get(entry.itemId)
+	local definition = definitionOf(entry)
 	if not definition or definition.magSize <= 0 then
 		return 0, 0
 	end
@@ -281,7 +306,7 @@ function InventoryService:_ensureRecord(player: Player)
 	record = {
 		player = player,
 		trove = Trove.new(),
-		slots = {}, -- [Enums.Slot] = { itemId, ammo, reserve }
+		slots = {}, -- [Enums.Slot] = { itemId, ammo, reserve }, and a gun's build, tag, definition: weaponEntry
 		activeSlot = Enums.Slot.Secondary,
 		lastWeapon = nil, -- the weapon slot in hand before an item was; see _clearSlot
 		reload = nil,
@@ -397,16 +422,24 @@ end
 	and there should not be: a secondary is a pistol, and every pistol in this
 	game has infinite reserve. Melee has neither field for the same reason in
 	reverse — it has no ammo at all.
+
+	What is on a gun goes out BEFORE the gun does. Whoever hears of the id asks for the
+	build in the same breath, and with the two the other way round the shooter's hands
+	came up with the plain gun, dropped it and drew it again with its parts.
 ]]
 function InventoryService:_publish(record)
 	local slots = record.slots
 
 	local primary = slots[Enums.Slot.Primary]
+	setAttribute(record, "pbuild", LA.PrimaryBuild, primary and primary.build or "")
+	setAttribute(record, "ptag", LA.PrimaryTag, primary and primary.tag or "")
 	setAttribute(record, "pid", LA.PrimaryId, primary and primary.itemId or "")
 	setAttribute(record, "pammo", LA.PrimaryAmmo, primary and primary.ammo or 0)
 	setAttribute(record, "pres", LA.PrimaryReserve, primary and primary.reserve or 0)
 
 	local secondary = slots[Enums.Slot.Secondary]
+	setAttribute(record, "sbuild", LA.SecondaryBuild, secondary and secondary.build or "")
+	setAttribute(record, "stag", LA.SecondaryTag, secondary and secondary.tag or "")
 	setAttribute(record, "sid", LA.SecondaryId, secondary and secondary.itemId or "")
 	setAttribute(record, "sammo", LA.SecondaryAmmo, secondary and secondary.ammo or 0)
 	setAttribute(record, "sres", LA.SecondaryReserve, secondary and secondary.reserve or 0)
@@ -469,20 +502,28 @@ end
 	Puts a weapon in the slot its definition names. `ammo` and `reserve` are for
 	transferring a part-used gun from a pickup; left out, the weapon arrives full.
 	A reserve of -1 stays -1: that is the infinite-reserve marker, not a count.
+
+	`text` and `tag` are what is on it and what it is called. Left out, it is the gun as
+	the factory made it, which is what a map, the Director and a loot room hand out; only
+	a player's own (giveStartingLoadout) and one somebody dropped (pickup) come with any.
 ]]
 function InventoryService:giveWeapon(
 	player: Player,
 	weaponId: string,
 	ammo: number?,
-	reserve: number?
+	reserve: number?,
+	text: string?,
+	tag: string?
 ): boolean
-	local definition = WeaponConfig.get(weaponId)
-	if not definition then
+	local base = WeaponConfig.get(weaponId)
+	if not base then
 		return false
 	end
 
 	local record = self:_ensureRecord(player)
-	local slot = definition.slot
+	local slot = base.slot
+	local entry = weaponEntry(base, 0, 0, text, tag)
+	local definition = definitionOf(entry)
 	local magazine = math.clamp(ammo or definition.magSize, 0, math.max(definition.magSize, 0))
 	local cap = RequisitionConfig.reserveCap(Workspace, definition.reserveMax)
 	local spare = reserve or cap
@@ -492,7 +533,9 @@ function InventoryService:giveWeapon(
 		spare = -1
 	end
 
-	record.slots[slot] = { itemId = weaponId, ammo = magazine, reserve = spare }
+	entry.ammo = magazine
+	entry.reserve = spare
+	record.slots[slot] = entry
 	if record.reload and record.reload.slot == slot then
 		self:_endReload(record)
 	end
@@ -500,6 +543,86 @@ function InventoryService:giveWeapon(
 	self:_publish(record)
 	self:_announce(record, slot)
 	return true
+end
+
+--[[
+	Puts a build on the gun that is in a slot, with the rounds that are in it.
+
+	No round is ever made here. A magazine that got larger holds what it held, and out of
+	one that got smaller what does not fit any more goes back to the spare rounds: with
+	endless ones there is nothing to put back. A reload that was running was for the other
+	magazine and is over; new paint or a new name disturbs nothing.
+]]
+function InventoryService:setBuild(player: Player, slot: string, text: string?, tag: string?): boolean
+	local record = records[player]
+	local entry = record and record.slots[slot]
+	local definition = entry and definitionOf(entry)
+	if not definition then
+		return false
+	end
+	local new = weaponEntry(definition, entry.ammo, entry.reserve, text, tag)
+	if new.build == entry.build and new.tag == entry.tag then
+		return true
+	end
+	if definitionOf(new) ~= definition then
+		local over = new.ammo - definitionOf(new).magSize
+		if over > 0 then
+			new.ammo -= over
+			if new.reserve >= 0 then
+				new.reserve += over
+			end
+			--[[ The horde takes a count that went down for a shot (InfectedService). This one is
+			     told before it hears of it, and has nothing to compare then. ]]
+			local infected = Registry.find("InfectedService")
+			if infected and typeof(infected.noteAmmo) == "function" then
+				infected:noteAmmo(
+					player,
+					if slot == Enums.Slot.Primary then LA.PrimaryAmmo else LA.SecondaryAmmo,
+					new.ammo
+				)
+			end
+		end
+		if record.reload and record.reload.slot == slot then
+			record.reload = nil
+		end
+	end
+	record.slots[slot] = new
+	self:_publish(record)
+	-- For the gun on their back and in their hands. Nothing was picked up, so no remote says it was.
+	self.changed:fire(player, slot)
+	return true
+end
+
+--[[
+	The gun in a slot, full: magazine and spare rounds to what this one holds, with what is on
+	it, and nothing else about it touched. What a breather does for a team.
+
+	Every sidearm too, whose spare rounds have no end and which refillReserve leaves alone for
+	that. Not a gun that never had any (reserveMax 0): one vault, one tank.
+]]
+function InventoryService:restock(player: Player, slot: string): boolean
+	local record = records[player]
+	local entry = record and record.slots[slot]
+	local definition = entry and definitionOf(entry)
+	if not definition or definition.reserveMax == 0 then
+		return false
+	end
+	entry.ammo = math.max(definition.magSize, 0)
+	local cap = RequisitionConfig.reserveCap(Workspace, definition.reserveMax)
+	entry.reserve = if cap >= 0 then cap else -1
+	if record.reload and record.reload.slot == slot then
+		record.reload = nil
+	end
+	self:_publish(record)
+	self:_announce(record, slot)
+	return true
+end
+
+-- The numbers of the gun in a slot with what is on it, or nil for an empty one and for an item.
+function InventoryService:getDefinition(player: Player, slot: string): any
+	local record = records[player]
+	local entry = record and record.slots[slot]
+	return if entry then definitionOf(entry) else nil
 end
 
 --[[ Puts a non-weapon item in a slot, validating that the item actually belongs
@@ -533,6 +656,9 @@ end
 	loadout that sanitised to nothing all end here holding the same UMP-45 and
 	M1911 the game has always started people with.
 
+	Each comes with what its owner has put on it at the workbench (GunsmithService), as it is
+	at this moment: a part fitted while they were dead is on the gun they come back with.
+
 	The primary is granted LAST, which is not arbitrary — `setActiveSlot` below
 	selects it, and granting in this order means the last thing to touch the
 	inventory is the thing the player will be looking at.
@@ -551,9 +677,22 @@ function InventoryService:giveStartingLoadout(player: Player)
 		end
 	end
 
+	local gunsmith = Registry.find("GunsmithService")
+	local function own(weaponId: string)
+		local text, tag
+		if gunsmith and typeof(gunsmith.getBuild) == "function" then
+			-- Whatever goes wrong at the bench, nobody spawns without a gun.
+			local ok, line, name = pcall(gunsmith.getBuild, gunsmith, player, weaponId)
+			if ok then
+				text, tag = line, name
+			end
+		end
+		self:giveWeapon(player, weaponId, nil, nil, text, tag)
+	end
+
 	self:giveWeapon(player, melee)
-	self:giveWeapon(player, secondary)
-	self:giveWeapon(player, primary)
+	own(secondary)
+	own(primary)
 	self:setActiveSlot(player, Enums.Slot.Primary)
 end
 
@@ -566,7 +705,7 @@ function InventoryService:getActiveWeapon(player: Player): (string?, any)
 	if not entry then
 		return nil, nil
 	end
-	local definition = WeaponConfig.get(entry.itemId)
+	local definition = definitionOf(entry)
 	if not definition then
 		return nil, nil
 	end
@@ -620,7 +759,7 @@ function InventoryService:consumeAmmo(player: Player, count: number): boolean
 	if not entry then
 		return false
 	end
-	local definition = WeaponConfig.get(entry.itemId)
+	local definition = definitionOf(entry)
 	if not definition then
 		return false
 	end
@@ -680,7 +819,7 @@ function InventoryService:beginReload(player: Player): boolean
 	if not entry then
 		return false
 	end
-	local definition = WeaponConfig.get(entry.itemId)
+	local definition = definitionOf(entry)
 	if not definition or definition.magSize <= 0 then
 		return false
 	end
@@ -886,7 +1025,8 @@ function InventoryService:cancelUse(player: Player)
 end
 
 --[[
-	Drops a slot on the floor as a pickup, carrying its remaining ammo with it.
+	Drops a slot on the floor as a pickup, carrying its remaining ammo with it, and
+	what is on it: whoever picks it up has the parts, the paint and the name.
 	This is what makes an ammo-starved primary a real decision instead of a chore:
 	the gun you put down is still the gun somebody else finds.
 ]]
@@ -993,7 +1133,7 @@ function InventoryService:dropWeapon(player: Player, slot: string, aside: number
 		return released
 	end
 
-	local model = Registry.get("PlaceholderFactory"):buildPickup(slot, entry.itemId)
+	local model = Registry.get("PlaceholderFactory"):buildPickup(slot, entry.itemId, entry.build, entry.tag)
 	if not model then
 		return nil
 	end
@@ -1001,6 +1141,12 @@ function InventoryService:dropWeapon(player: Player, slot: string, aside: number
 	Attributes.markPickup(model, slot, entry.itemId)
 	model:SetAttribute(PICKUP.Ammo, entry.ammo)
 	model:SetAttribute(PICKUP.Reserve, entry.reserve)
+	if entry.build and entry.build ~= GunBuild.line(entry.itemId, nil) then
+		model:SetAttribute(PICKUP.Build, entry.build)
+	end
+	if entry.tag and entry.tag ~= "" then
+		model:SetAttribute(PICKUP.Tag, entry.tag)
+	end
 
 	local root = rootOf(player)
 	if root then
@@ -1081,7 +1227,16 @@ function InventoryService:pickup(player: Player, model: Instance): boolean
 	if WeaponConfig.get(itemId) then
 		local ammo = tonumber(model:GetAttribute(PICKUP.Ammo))
 		local reserve = tonumber(model:GetAttribute(PICKUP.Reserve))
-		granted = self:giveWeapon(player, itemId, ammo, reserve)
+		local text = model:GetAttribute(PICKUP.Build)
+		local tag = model:GetAttribute(PICKUP.Tag)
+		granted = self:giveWeapon(
+			player,
+			itemId,
+			ammo,
+			reserve,
+			if typeof(text) == "string" then text else nil,
+			if typeof(tag) == "string" then tag else nil
+		)
 	else
 		granted = self:giveItem(player, slot, itemId)
 	end
@@ -1128,18 +1283,15 @@ function InventoryService:setIncapacitated(player: Player, downed: boolean)
 		     fire. An empty secondary is still possible — a loadout that
 		     sanitised to nothing, or a weapon whose model failed to build — and
 		     on the floor with no gun at all is the one state this must not leave
-		     anybody in. ]]
+		     anybody in. The one lent is plain; their own waits as it was, with
+		     everything that is on it. ]]
 		local secondary = record.slots[Enums.Slot.Secondary]
-		local definition = secondary and WeaponConfig.get(secondary.itemId)
+		local definition = secondary and definitionOf(secondary)
 		if not WeaponConfig.firesWhileDowned(definition) then
 			local incap = WeaponConfig.get(S.IncapWeapon)
 			if incap then
 				record.stashedSecondary = secondary
-				record.slots[Enums.Slot.Secondary] = {
-					itemId = S.IncapWeapon,
-					ammo = incap.magSize,
-					reserve = incap.reserveMax,
-				}
+				record.slots[Enums.Slot.Secondary] = weaponEntry(incap, incap.magSize, incap.reserveMax)
 			end
 		end
 		record.activeSlot = Enums.Slot.Secondary
@@ -1291,7 +1443,7 @@ function InventoryService:_stepReload(record, dt: number)
 	end
 
 	local entry = record.slots[reload.slot]
-	local definition = entry and WeaponConfig.get(entry.itemId)
+	local definition = entry and definitionOf(entry)
 	-- The weapon that started this reload is gone (dropped, swapped, stashed).
 	if not entry or not definition or entry.itemId ~= reload.weaponId then
 		self:_endReload(record)

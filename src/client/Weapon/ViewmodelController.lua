@@ -80,6 +80,8 @@ export type Pose = {
 	aim: Vector3,
 	tilt: number,
 	length: number,
+	-- How far aiming pushes it out at the most, with a sight on it that is looked through. See Guns/Held.
+	most: number?,
 }
 
 --[[
@@ -587,6 +589,11 @@ local kickRotation = Spring.new(Vector3.zero, KICK_ROTATION_SPEED, KICK_ROTATION
 local current = {
 	weaponId = nil :: string?,
 	definition = nil :: any,
+	--[[ What is on it from the workbench, as the line of its build and its name, and the look that
+	     makes of it. See setWeapon. ]]
+	text = nil :: string?,
+	tag = "",
+	look = "",
 	pose = DEFAULT_POSE :: Pose,
 	--[[ The model's sight, in pivot space, or nil for a model that did not ship
 	     one. Down the sights the pose is solved so that THIS point lands on the
@@ -1073,7 +1080,8 @@ end
 	it we genuinely cannot know.
 ]]
 local function fitScale(built: Model, pose: Pose)
-	local _, size = built:GetBoundingBox()
+	-- (Without what was put on it at the workbench, or a pistol would shrink for its suppressor.)
+	local _, size = ModelFacing.ownBox(built)
 	local longest = math.max(size.X, size.Y, size.Z)
 	if longest < 1e-3 then
 		return
@@ -1169,9 +1177,7 @@ local function poseDualHalves(built: Model): boolean
 	     the two guns far apart would be pushed further apart still, and one built
 	     with them touching would barely move. One pistol's own width is a fixed
 	     thing to reason from. ]]
-	local ok, _, size = pcall(function()
-		return (right :: Model):GetBoundingBox()
-	end)
+	local ok, _, size = pcall(ModelFacing.ownBox, right)
 	local spread = if ok and size then math.max(size.X, 0.25) * DUAL.Spread else DUAL.Spread
 	local forward = if ok and size then math.max(size.Z, 0.4) * DUAL.Forward else DUAL.Forward
 
@@ -1560,17 +1566,23 @@ end
 
 --[[
 	Swaps the weapon in frame. Cheap enough to call on every attribute change:
-	it early-outs when the id has not moved, and a real swap is one clone.
+	it early-outs when neither the id nor what is on the gun has moved, and a real
+	swap is one clone. `text` is the line of its build (Util/GunBuild) and `tag` its
+	name; without them it is the gun as it was made.
 ]]
-function ViewmodelController:setWeapon(weaponId: string?, definition: any)
-	if current.weaponId == weaponId and model then
+function ViewmodelController:setWeapon(weaponId: string?, definition: any, text: string?, tag: string?)
+	local look = if weaponId then GunMotion.lookOf(weaponId, text) else ""
+	if current.weaponId == weaponId and current.look == look and model then
 		current.definition = definition
+		current.text = text
+		self:setTag(tag)
 		return
 	end
 
 	destroyModel()
 	current.weaponId = weaponId
 	current.definition = definition
+	current.text, current.tag, current.look = text, tag or "", look
 	current.pose = poseFor(weaponId, definition)
 
 	--[[ Nor the previous gun's inspect. The clock is in seconds rather than tied
@@ -1616,6 +1628,8 @@ function ViewmodelController:setWeapon(weaponId: string?, definition: any)
 	local supplied = template ~= nil
 	if template then
 		built = template:Clone()
+		-- Before anything is measured: its sight, its muzzle and where the left hand goes may be new ones.
+		GunMotion.dress(built, weaponId, text, tag)
 	else
 		built = buildFallback(weaponId, definition, pose)
 	end
@@ -1642,6 +1656,7 @@ function ViewmodelController:setWeapon(weaponId: string?, definition: any)
 	else
 		fitScale(built, pose)
 	end
+	current.pose = GunMotion.toTheGlass(built, weaponId, current.pose, definition)
 
 	model = built
 	--[[ Before the muzzle: a pair's halves are moved by this, and the muzzle
@@ -1676,6 +1691,21 @@ function ViewmodelController:setWeapon(weaponId: string?, definition: any)
 	local camera = Workspace.CurrentCamera
 	if camera and not current.hidden then
 		built.Parent = camera
+	end
+end
+
+--[[ Its name alone, which is no swap: the gun stays in the hands and goes on with what it was doing.
+     Only where the plate on it cannot say the new one is it made again. ]]
+function ViewmodelController:setTag(tag: string?)
+	local new = tag or ""
+	if new == current.tag then
+		return
+	end
+	current.tag = new
+	local weaponId = current.weaponId
+	if weaponId and model and not GunMotion.rename(model, new) then
+		current.weaponId = nil
+		self:setWeapon(weaponId, current.definition, current.text, new)
 	end
 end
 
@@ -2599,7 +2629,7 @@ local HANDS_MOUNT = CARRIED_PREFIX .. "Hands"
 	Rebuilt only when the character's shape actually changes, which is a respawn
 	or a weapon swap, not a frame.
 ]]
-type CarriedPart = { part: BasePart?, light: Light?, hands: boolean, thrown: boolean }
+type CarriedPart = { part: BasePart?, light: (Light | SurfaceGui)?, hands: boolean, thrown: boolean }
 
 local carried: { CarriedPart } = {}
 local carriedFor: Model? = nil
@@ -2619,7 +2649,11 @@ local function rebuildCarried(character: Model)
 		for _, descendant in child:GetDescendants() do
 			if descendant:IsA("BasePart") then
 				table.insert(carried, { part = descendant, light = nil, hands = hands, thrown = thrown })
-			elseif descendant:IsA("Light") then
+			elseif
+				descendant:IsA("Light")
+				-- The name on a plate is no part, and does not fade with the one it is on.
+				or descendant:IsA("SurfaceGui") and not ModelFacing.isOwn(descendant.Parent)
+			then
 				table.insert(carried, { part = nil, light = descendant, hands = hands, thrown = thrown })
 			end
 		end
@@ -3093,7 +3127,7 @@ local function update(deltaTime: number)
 		rotation = rotation * CFrame.Angles(0, 0, SLIDE_ROLL * slideScale)
 	end
 
-	local aimRest = pose.aim * fovScale
+	local aimRest = pose.aim * math.min(fovScale, pose.most or fovScale)
 	--[[ Solve the aim pose around the model's own sight rather than around its
 	     pivot: the point the player is looking through is the one that has to sit
 	     on the centre line, and on a scoped model those are nowhere near each
@@ -3153,6 +3187,13 @@ local function update(deltaTime: number)
 	-- For where the eye will be by the time this is seen: see watchEye.
 	model:PivotTo(camera.CFrame * CFrame.new(offset + current.eye) * rotation)
 	current.posedCamera, current.posedAt = camera, camera.CFrame
+	GunMotion.glow(
+		model,
+		definition,
+		aimAlpha,
+		crosshair ~= nil and crosshair:drawsDot(),
+		current.reloading or inspectScale > 0 or thrown > 0
+	)
 
 	-- What moves on the gun itself, once the gun is where it is.
 	local weapon = if GunMotion.isOn() then Registry.find("WeaponController") else nil
@@ -3225,7 +3266,7 @@ function ViewmodelController:start()
 			local weaponId, definition = current.weaponId, current.definition
 			if weaponId and model then
 				current.weaponId = nil
-				ViewmodelController:setWeapon(weaponId, definition)
+				ViewmodelController:setWeapon(weaponId, definition, current.text, current.tag)
 			end
 		end)
 	end)

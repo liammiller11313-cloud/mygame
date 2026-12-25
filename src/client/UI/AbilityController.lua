@@ -52,7 +52,9 @@ local AbilityAssets = require(Shared.Util.AbilityAssets)
 local AbilityConfig = require(Shared.Config.AbilityConfig)
 local Attributes = require(Shared.Net.Attributes)
 local AudioConfig = require(Shared.Config.AudioConfig)
+local BenchRoom = require(Shared.Util.BenchRoom)
 local Enums = require(Shared.Enums)
+local MapConfig = require(Shared.Config.MapConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local RaycastUtil = require(Shared.Util.RaycastUtil)
@@ -139,6 +141,7 @@ local HINT_PLACE = "AIM AND FIRE TO PLACE IT"
 local HINT_PLACE_TOUCH = "TAP THE ABILITY BUTTON AGAIN TO PLACE IT"
 local HINT_NO_GROUND = "NO SOLID GROUND THERE"
 local HINT_TOO_FAR = "TOO FAR AWAY"
+local HINT_BENCH = "NOT ON THE WORKBENCH"
 
 --[[ The confirm binding, above InputController's own so the shot that would
      otherwise accompany a placement is sunk before the weapon ever sees it. ]]
@@ -486,6 +489,11 @@ local function stepGhost()
 		local ground = RaycastUtil.groundAt(aimed, 12, ignore)
 		if ground then
 			resting = ground
+			-- Neither on the workbench nor into the side of it: the server's rule (Turret.activate).
+			if ok and BenchRoom.gap(ground) < MapConfig.GunBench.Room then
+				ok = false
+				hint = HINT_BENCH
+			end
 		else
 			ok = false
 			--[[ Named second on purpose: with no floor at all there is nothing to

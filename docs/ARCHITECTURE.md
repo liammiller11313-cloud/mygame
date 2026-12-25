@@ -796,6 +796,29 @@ What a player is told of him: the prompt's second line says what he is for, the
 team hears it when he is found, the `wally` tip (`LessonConfig`) says how to set
 him down, and LIFELINE stands a beacon with his health over him while he is hurt.
 
+### `Round/GunBench.lua` → `"GunBench"`
+```lua
+GunBench:adopt(map, root)                   -- MapService.load, before the map's parts are counted
+GunBench:place()                            -- LevelService:placeSurvivors, before anybody stands on a spawn
+GunBench:use(player, target)                -- SurvivorService, interact on the FL_GunBench tag
+GunBench:isAt(player): boolean              -- GunsmithService, before it changes a gun in somebody's hands
+GunBench:isNear(point, clear): boolean      -- whoever looks for floor to put something on
+GunBench:settle()                           -- LevelService:restockItems: ends a search that still runs
+GunBench:isOpen(): boolean
+```
+The gunsmith's workbench as a thing in the world: one a map in Classic and Campaign, open in the
+preparation and the breathers. Its place is the map's (`Level/BenchSpot.lua`, a plain module: the
+author's part `MapConfig.GunBench.PartName`, or a search that runs 2 ms a frame, once a map, and has no
+chance in it), the bench itself the round's: `Assets/GunBenchModel.lua` builds it straight in Workspace
+as the survivors get their places, and it goes at `roundEnded`. One unseen part called `Wall` is solid,
+a second one in the `Shattered` group is there for the horde's rays only. Everybody at it is got up 3 s
+before a wave, by a hit, off their feet, 8 studs away, and with the round.
+
+Whatever is put on a floor in the preparation or later keeps off it: the light towers and open ground
+(`Campaign/Sites`, `Events/OpenGround`), the towers' puzzles, supply drops (`Events/Support`), Wally,
+item pads (`ItemPlacer`; the game's own ones are laid again, `LevelService:clearStartPads`) and a
+player's turret. Anything new that looks for floor asks `isNear`.
+
 ### `Director/SleeperService.lua` → `"SleeperService"`
 ```lua
 SleeperService:getNestCount(): number
@@ -835,6 +858,8 @@ LevelService:getSafeRooms(): { Model }
 LevelService:setObjective(text: string)
 LevelService:onSafeRoomReached(room: Model)
 LevelService.chapterChanged: Signal
+LevelService:getStarts(): ({ Vector3 }, boolean)   -- every place a survivor starts from; whether they are the map's own
+LevelService:clearStartPads(taken)          -- lays the game's own pads again, clear of what `taken(point)` says
 ```
 `restockItems` stocks the areas and the stretches of route near the team, and at
 the two ends of the map a team is never too far from the first or last stretch
@@ -2129,6 +2154,27 @@ the same treatment for free.
 the floor of the map: the scavenging loop is most of what makes a level worth
 walking slowly through, and a loadout that could carry a kit turns Dollars into a
 purchase of survivability rather than of preference.
+
+### The gunsmith
+
+`docs/GUNSMITH.md` has all of it: for the owner, and a chapter for each half with what to know before changing something.
+
+| module | registry name | what it does |
+|---|---|---|
+| `Shared/Config/GunsmithConfig.lua` | *(none, data)* | the parts, paints and charms with their prices and levels, what each does to a gun, what a gun learns by |
+| `Shared/Config/GunSeats.lua` | *(none, data)* | where each part sits on each gun. Written by `models/source/seats/make_seats.py`, never by hand |
+| `Shared/Util/GunBuild.lua` | *(none, a helper)* | a build as one line (`"M4A1\|Sight=Holo;Paint=Rust"`) and the finished numbers of a gun with it, the same on both sides |
+| `Shared/Util/GunName.lua` | *(none, a helper)* | which letters a gun's name may have |
+| `Shared/Util/GunParts.lua`, `GunPaint.lua`, `SmithPieces.lua` | *(none, helpers)* | put a build on a fresh copy of a gun: `GunParts.fit(model, weaponId, line, name)`; the coats of paint; the pieces by name |
+| `Shared/Util/PartBlocks.lua`, `BenchBlocks.lua` | *(none, helpers)* | every part, charm and piece of the bench out of blocks, for a place without the files |
+| `Shared/Util/ShotSound.lua` | *(none, a helper)* | the sound of a shot by the gun's build: a suppressed one is the same recording, softer and shorter |
+| `Assets/ImportedSmith.lua`, `ImportedSmithPieces.lua` | *(none, helpers)* | what the owner imported, laid out in `ReplicatedStorage` (`FL_Gunsmith`, `FL_Coats`); the second is written by `models/pack_smith.py` |
+| `Economy/GunsmithService.lua` | `"GunsmithService"` | buying, putting on, naming, and what a gun learns. Every request is checked here |
+| `Round/GunBench.lua` | `"GunBench"` | the bench inside a round (its own section above) |
+| `UI/SmithStore.lua` | *(none, a helper)* | this client's copy of who owns what, each gun's level and build, and what is new |
+| `UI/GunsmithController.lua`, `UI/Gunsmith/*.lua` | `"GunsmithController"` | the workbench on the screen: `open(weaponId?, from?)`, `close()` |
+| `UI/SightMark.lua` | *(none, a helper)* | the mark in a sight one looks through, where the next shot goes |
+| `Weapon/Guns/Fitted.lua`, `LaserSight.lua`, `Effects/TeamLasers.lua` | *(none, helpers)* | a build in first person, the player's own laser, everybody else's |
 
 ### Progression on screen
 

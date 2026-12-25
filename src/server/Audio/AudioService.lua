@@ -448,6 +448,8 @@ function AudioService:_playExcluding(definition: SoundDefinition, position: Vect
 		far = definition.rollOffMax or 200,
 		length = definition.length,
 		fadeOut = definition.fadeOut,
+		-- A shot through a suppressor (Util/ShotSound). Nothing is sent for any other.
+		dull = if (definition :: any).dull then true else nil,
 	}
 	for _, player in listeners do
 		Remotes.Event.WorldSound:FireClient(player, payload)
@@ -615,7 +617,8 @@ function AudioService:_admit(definition: any, scope: any): string?
 		return nil
 	end
 
-	local category = self._catalog[definition] or UNKNOWN_CATEGORY
+	-- (A row that was made out of one of the bank's says itself where it belongs: Util/ShotSound.)
+	local category = self._catalog[definition] or definition.category or UNKNOWN_CATEGORY
 	--[[ A sound in one player's PlayerGui is heard by that client alone, so
 	     it is billed to that listener's own copy of its category rather than
 	     the server-wide one. Billed together, one wave start asked a single

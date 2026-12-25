@@ -97,7 +97,17 @@
 	                Effects/Intro/VoiceTryout); Voices:Newsreader, Voices:Dana
 	                or Voices:Advert one row of them. Again to stop it
 
-	God and Calm are the two that stay set. They are plain booleans in this
+	  Smith         the workbench with everything open: every gun of everybody in
+	                the server is at its last level, and they have 60,000 Dollars
+	                and 5,000 Scrip to buy it empty with (Smith:on, Smith:off).
+	                Nothing of it is saved, nor anything else that is earned while
+	                it is on: Smith:off puts back what they had. The owner, who has
+	                everything there without buying it, has to buy it then as well,
+	                so that buying can be looked at
+
+	God and Calm are the two that stay set, and Smith until it is switched off or
+	the session ends (Economy/GunsmithService, which gives it to whoever joins as
+	well). God and Calm are plain booleans in this
 	file, false when every Play session starts, never saved and never
 	replicated. The services they change ask isGod() and isCalm() by name at
 	the moment it matters, a read cheap enough for the damage path, and check
@@ -820,6 +830,30 @@ local function setGod(value: string, argument: string?): string
 	return "done"
 end
 
+local function setSmith(value: string, argument: string?): string
+	local gunsmith = Registry.find("GunsmithService")
+	if not gunsmith then
+		return refuse(value, "there is no GunsmithService")
+	end
+	local wanted, why = wantedState(gunsmith:isTest(), argument)
+	if wanted == nil then
+		return refuse(value, tostring(why) .. "; Smith takes on, off, or nothing to turn it over")
+	end
+	local count = gunsmith:setTest(wanted)
+	local whom = string.format("%d player%s", count, if count == 1 then "" else "s")
+	if wanted then
+		report(
+			value,
+			"the workbench is open for "
+				.. whom
+				.. ": every gun at its last level, $60,000 and 5,000 Scrip. Nothing of it is saved"
+		)
+	else
+		report(value, whom .. " have back what they really had")
+	end
+	return "done"
+end
+
 --[[ How the Calm line names a kind: its id split into words where the case
      changes ("BacteriaMonster" is "Bacteria Monster"), and the plurals a
      plain "s" gets wrong. ]]
@@ -1181,6 +1215,9 @@ function TestSwitches:debugTest(value: string): string
 	if key == "calm" then
 		return setCalm(value, argument)
 	end
+	if key == "smith" then
+		return setSmith(value, argument)
+	end
 	if key == "wall" then
 		return callWall(value, argument)
 	end
@@ -1243,7 +1280,7 @@ function TestSwitches:debugTest(value: string): string
 		value,
 		string.format(
 			"not a test switch; the values are Book, Book:<%s>, Special, Special:<%s>, Tank, LastLight, Dark, Restock, God (God:on, "
-				.. "God:off), Calm (Calm:on, Calm:off), Wall (Wall:fake), Crying, Nest, EndRound (EndRound:win, EndRound:wipe), Poses "
+				.. "God:off), Calm (Calm:on, Calm:off), Smith (Smith:on, Smith:off), Wall (Wall:fake), Crying, Nest, EndRound (EndRound:win, EndRound:wipe), Poses "
 				.. "(Poses:off, Poses:cycle, Poses:<column>, Poses:down:<name>, Poses:hang:<name>, "
 				.. "Poses:pin:<Kind>:<name>, Poses:up:<name>), Models (Models:<group>, Models:off), Tour (Tour:paid), Intro, "
 				.. "Voices (Voices:Dana) and Voice:<moment>",

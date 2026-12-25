@@ -288,6 +288,23 @@ local EVENTS: { string } = {
 	     player who wrote it — see LoadoutConfig.sanitiseName, which says what
 	     would have to happen first for that to change. ]]
 	"SetLoadoutName", -- C->S {index: number, name: string}
+	--[[ THE GUNSMITH (Economy/GunsmithService). What is asked for is an id or a whole build, never a price
+	     and never a number of a gun: the server has its own copy of both. What somebody owns, the level
+	     of each gun and what is on it come back in ProfileSynced, under `smith`. ]]
+	"SmithBuy", -- C->S (id: string) a part, a paint or a charm of GunsmithConfig
+	--[[ What this gun is to have on it from now on, all of it at once, sent a moment after the last
+	     change on the bench. Read like a loadout: what does not fit or is not owned is left out, and
+	     nothing is refused. It always goes into the profile; into the hands only outside a running
+	     round, or while somebody sits at the bench inside one. ]]
+	"SmithFit", -- C->S {weaponId: string, build: {parts: {[slot]: id}?, paint: id?, charm: id?}}
+	--[[ The name somebody gives a gun. Other players read it, so Roblox filters it, on the server, and
+	     again every time it is loaded: the raw text goes to nobody, not even back to who wrote it. ]]
+	"SmithName", -- C->S {weaponId: string, text: string}
+	"SmithAnswer", -- {id: string, ok: boolean, reason: string?, price: number?, weaponId: string?, text: string?} id is "Name" for a name
+	-- A gun has reached a level, in a round or at its end: what that opened for it, and the Scrip it paid.
+	"SmithLevel", -- {weaponId: string, level: number, xp: number, opened: {id}, scrip: number}
+	-- The bench inside a round: somebody has sat down at it, or has to get up.
+	"SmithBench", -- S->C {open: boolean, reason: string?}
 	--[[ What a round paid, itemised, for the end-of-round screen. Sent once at
 	     the end rather than accumulated on the client, because the client cannot
 	     see the bonus arithmetic and should not be inventing it. ]]

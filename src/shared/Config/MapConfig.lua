@@ -446,6 +446,33 @@ MapConfig.AmmoCrates = table.freeze({
 })
 
 --[[
+	The gunsmith's workbench: one on every map, in Classic and Campaign.
+
+	The game finds the place for it: against a wall near where the team starts (Level/BenchSpot). Whoever
+	wants to choose the place puts ONE part called PartName into the map's own model, straight in it or in
+	any folder of it. The bench stands on the floor under that part, and the side one works at is the side
+	the part's front face looks to. The part itself is taken out of the running copy, so it may be of any
+	size and color. It is one a map: of several, the one nearest to the start is taken.
+
+	The name is compared as the folders' are (folderMatches): case, spaces and a plural do not matter.
+]]
+MapConfig.GunBench = table.freeze({
+	PartName = "Gunsmith Bench",
+	-- How far under the part its floor may be.
+	FloorReach = 24,
+	-- From how far off it can be used: studs from the bench's own box to whoever presses. Prompt and server.
+	Reach = 7,
+	-- And how near to it nothing that a player puts down may stand (a turret). Preview and server.
+	Room = 2.5,
+
+	--[[ For the game's own search, in studs on foot from the floor under the first spawn: never nearer
+	     than Nearest to any spawn, best from Near on, and nowhere beyond Far. ]]
+	Nearest = 8,
+	Near = 15,
+	Far = 60,
+})
+
+--[[
 	Medkits placed in the map.
 
 	Found the same way the crates are — a folder called "Medkits" holding models

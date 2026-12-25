@@ -438,11 +438,18 @@ local function stoodOn(pad: BasePart): boolean
 	return false
 end
 
---[[ Whether a pad can take stock: claimed by nobody, holding nothing, and, for
-     one of the game's own, with nothing standing on it. A pad whose model was
-     picked up or destroyed is free again, and forgotten here. ]]
+--[[ Whether the workbench of this round stands on a pad (Round/GunBench). It keeps off them all by itself;
+     but a map's author may have put its mark on one, and an item would then lie inside the bench. ]]
+local function underBench(pad: BasePart): boolean
+	local bench = Registry.find("GunBench")
+	return bench ~= nil and bench:isNear(pad.Position, 1)
+end
+
+--[[ Whether a pad can take stock: claimed by nobody, holding nothing, not under
+     the workbench and, for one of the game's own, with nothing standing on it. A
+     pad whose model was picked up or destroyed is free again, and forgotten here. ]]
 local function takesStock(pad: BasePart): boolean
-	if reserved[pad] then
+	if reserved[pad] or underBench(pad) then
 		return false
 	end
 	local existing = occupied[pad]
@@ -516,7 +523,7 @@ end
      own pads, by whoever is about to claim one (Wally, the light towers and
      their puzzles); none of them ever sees one of the game's own. ]]
 function ItemPlacer:isPadFree(pad: BasePart): boolean
-	if reserved[pad] then
+	if reserved[pad] or underBench(pad) then
 		return false
 	end
 	local existing = occupied[pad]

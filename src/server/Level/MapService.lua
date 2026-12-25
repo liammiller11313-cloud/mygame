@@ -485,6 +485,18 @@ function MapService:load(mapId: string): boolean
 			)
 		end
 	end
+	--[[ And the part that says where the workbench goes (MapConfig.GunBench). It is a
+	     mark and no part of the map, so it comes out before anybody sees it or counts it. ]]
+	local bench = Registry.find("GunBench")
+	if bench and typeof(bench.adopt) == "function" then
+		local ok, why = pcall(bench.adopt, bench, mapId, clone)
+		if not ok then
+			warnOnce(
+				"bench:" .. mapId,
+				string.format("%s has no workbench: its mark could not be read: %s", mapId, tostring(why))
+			)
+		end
+	end
 	clone.Parent = liveFolder()
 	--[[ After parenting, so the sky and the music are lifted out of a model that
 	     is already live rather than out of one still being assembled. ]]

@@ -397,6 +397,8 @@ def judge(measure):  # TowerPuzzleSpots.judge
         return False, "near the mast"
     if _or_huge(measure.get("wally")) < PUZZLES["SpotFromWally"]:
         return False, "near Wally"
+    if measure.get("bench") is True:
+        return False, "near the workbench"
     if _or_huge(measure.get("spawn")) < PUZZLES["SpotFromSpawn"]:
         return False, "near the spawn"
     if _or_huge(measure.get("spot")) < PUZZLES["SpotFromSpot"]:
@@ -890,11 +892,11 @@ LUAU_PORTED = (
         'e.other or math.huge) < PUZZLES.SpotFromOther then return false, "near a tower" end if (measure.'
         'mast or math.huge) < PUZZLES.SpotFromMast or measure.inMast == true then return false, "near the'
         ' mast" end if (measure.wally or math.huge) < PUZZLES.SpotFromWally then return false, "near Wall'
-        'y" end if (measure.spawn or math.huge) < PUZZLES.SpotFromSpawn then return false, "near the spaw'
-        'n" end if (measure.spot or math.huge) < PUZZLES.SpotFromSpot then return false, "near a spot" en'
-        'd if measure.wet == nil or measure.room == nil or measure.sky == nil or way == nil then return f'
-        'alse, UNMEASURED end return true, if measure.sky and way == "Straight" then "Open" else "Covered'
-        '" end'
+        'y" end if measure.bench == true then return false, "near the workbench" end if (measure.spawn or'
+        ' math.huge) < PUZZLES.SpotFromSpawn then return false, "near the spawn" end if (measure.spot or '
+        'math.huge) < PUZZLES.SpotFromSpot then return false, "near a spot" end if measure.wet == nil or '
+        'measure.room == nil or measure.sky == nil or way == nil then return false, UNMEASURED end return'
+        ' true, if measure.sky and way == "Straight" then "Open" else "Covered" end'
     ),
     (
         ('src', 'server', 'Round', 'Campaign', 'TowerPuzzleSpots.lua'),

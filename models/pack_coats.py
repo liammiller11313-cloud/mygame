@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""pack_coats.py: makes the paint for the guns ready for Studio's importer.
+
+    python3 models/pack_coats.py <folder>
+
+The folder holds one folder per gun, named after the weapon's id, and in it the gun's coats as the painter left them:
+Solid.png, Blotch.png, Tiger.png, Wally.png and Gold.png, with normal.png and rough.png that go with all of them.
+
+A script may not change the pictures of a SurfaceAppearance, but it may clone a whole one. So this file has a small
+square for every gun and pattern, PT_<weapon id>_<pattern>, whose only use is the SurfaceAppearance on it:
+Shared/Util/GunPaint takes a copy of that and puts it on the gun. In a coat the picture's alpha says which of the two
+colors of a paint is on, so one coat does for every paint with that pattern.
+
+  * models/Paint-1.glb, and Paint-2.glb, Paint-3.glb when one would be too big: a gun is never cut in two;
+  * a picture that several squares use is in the file once;
+  * the squares stand in rows, a gun a row, so that the import can be looked at: a wall of samples;
+  * a square is a little higher in its middle. A mesh with no depth at all is a thing importers have trouble with.
+
+Nothing but Python itself is needed."""
+import hashlib, os, struct, sys, zlib
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from pack import write  # noqa: E402
+
+PATTERNS = ('Solid', 'Blotch', 'Tiger', 'Wally', 'Gold')
+MOST = 45e6  # bytes a file
+SIDE, STEP = 0.9, 1.0  # studs: how big a square is, and how far from one to the next
+DEEP = 0.05  # and how much higher its middle is
+
+
+def png(color, side=8):
+    """A picture of one color: the gold's roughness and metal need no more."""
+    rows = (b'\0' + bytes(color) * side) * side
+    chunk = lambda kind, data: struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
+    return b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', side, side, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(rows, 9)) + chunk(b'IEND', b'')
+
+
+POLISHED = png((0, 56, 255))  # green = rough (0.22), blue = metal
+
+
+class File:
+    def __init__(self):
+        self.doc = {'asset': {'version': '2.0', 'generator': 'models/pack_coats.py'}, 'scene': 0, 'scenes': [{'nodes': []}], 'nodes': [], 'meshes': [], 'materials': [],
+                    'textures': [], 'images': [], 'samplers': [{'magFilter': 9729, 'minFilter': 9987}], 'accessors': [], 'bufferViews': []}
+        self.binary, self.known, self.rows = bytearray(), {}, 0
+        h = SIDE / 2
+        self.square = [self.numbers(v, w, kind) for v, w, kind in (
+            ([(-h, -h, 0), (h, -h, 0), (h, h, 0), (-h, h, 0), (0, 0, DEEP)], 5126, 'VEC3'), ([(0, 0, 1)] * 5, 5126, 'VEC3'),
+            ([(0, 1), (1, 1), (1, 0), (0, 0), (0.5, 0.5)], 5126, 'VEC2'), ([(n,) for a in range(4) for n in (a, (a + 1) % 4, 4)], 5123, 'SCALAR'))]
+
+    def view(self, data):
+        self.binary += b'\0' * (-len(self.binary) % 4)
+        self.doc['bufferViews'].append({'buffer': 0, 'byteOffset': len(self.binary), 'byteLength': len(data)})
+        self.binary += data
+        return len(self.doc['bufferViews']) - 1
+
+    def numbers(self, rows, kind, shape):
+        data = b''.join(struct.pack('<%d%s' % (len(r), 'f' if kind == 5126 else 'H'), *r) for r in rows)
+        self.doc['accessors'].append({'bufferView': self.view(data), 'componentType': kind, 'count': len(rows), 'type': shape,
+                                      'min': [min(c) for c in zip(*rows)], 'max': [max(c) for c in zip(*rows)]})
+        return len(self.doc['accessors']) - 1
+
+    def picture(self, name, data):
+        key = hashlib.sha1(data).hexdigest()
+        if key not in self.known:
+            self.doc['images'].append({'bufferView': self.view(data), 'mimeType': 'image/png', 'name': name})
+            self.doc['textures'].append({'sampler': 0, 'source': len(self.doc['images']) - 1})
+            self.known[key] = len(self.doc['textures']) - 1
+        return {'index': self.known[key]}
+
+    def gun(self, gun, pictures):
+        normal = self.picture(f'PT_{gun}_normal', pictures['normal'])
+        for i, pattern in enumerate(PATTERNS):
+            name = f'PT_{gun}_{pattern}'
+            rough = self.picture('PT_polished', POLISHED) if pattern == 'Gold' else self.picture(f'PT_{gun}_rough', pictures['rough'])
+            material = {'name': name, 'normalTexture': normal, 'pbrMetallicRoughness': {'baseColorTexture': self.picture(name, pictures[pattern]), 'metallicRoughnessTexture': rough}}
+            # Said out loud, so that no program that reads the file throws the alpha away. The game itself says what it means (GunPaint).
+            if pictures[pattern][25] in (4, 6): material['alphaMode'] = 'BLEND'
+            self.doc['materials'].append(material)
+            p, n, u, k = self.square
+            self.doc['meshes'].append({'name': name, 'primitives': [{'attributes': {'POSITION': p, 'NORMAL': n, 'TEXCOORD_0': u}, 'indices': k, 'material': len(self.doc['materials']) - 1}]})
+            self.doc['scenes'][0]['nodes'].append(len(self.doc['nodes']))
+            self.doc['nodes'].append({'name': name, 'mesh': len(self.doc['meshes']) - 1, 'translation': [i * STEP, (self.rows + 0.5) * STEP, 0]})
+        self.rows += 1
+
+    def save(self, path):
+        self.doc['buffers'] = [{'byteLength': len(self.binary) + (-len(self.binary) % 4)}]
+        write(path, self.doc, bytes(self.binary))
+        print(f'{path}: {os.path.getsize(path) / 1e6:.1f} MB, {self.rows} guns, {len(self.doc["meshes"])} squares, {len(self.doc["images"])} pictures')
+
+
+def main(folder, out=HERE):
+    files = [File()]
+    for gun in sorted(d for d in os.listdir(folder) if os.path.isdir(os.path.join(folder, d))):
+        read = lambda name: open(os.path.join(folder, gun, name + '.png'), 'rb').read()
+        pictures = {name: read(name) for name in (*PATTERNS, 'normal', 'rough')}
+        if len(files[-1].binary) + sum(map(len, pictures.values())) > MOST - 4e5: files.append(File())
+        files[-1].gun(gun, pictures)
+    for i, one in enumerate(files): one.save(os.path.join(out, f'Paint-{i + 1}.glb'))
+
+
+if __name__ == '__main__':
+    if len(sys.argv) < 2: sys.exit(__doc__)
+    main(*sys.argv[1:])

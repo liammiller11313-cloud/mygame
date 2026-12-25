@@ -3354,6 +3354,14 @@ function SurvivorService:_beginInteract(player: Player, target: Instance)
 		end
 		return
 	end
+	-- The workbench: a screen opens, nothing is held and nothing taken. Who may and when is GunBench's.
+	if CollectionService:HasTag(target, Attributes.GunBenchTag) then
+		local bench = Registry.find("GunBench")
+		if bench and typeof(bench.use) == "function" then
+			bench:use(player, target)
+		end
+		return
+	end
 	if CollectionService:HasTag(target, Attributes.EnchantBookTag) then
 		local enchants = Registry.find("EnchantService")
 		if enchants and typeof(enchants.claimBook) == "function" then

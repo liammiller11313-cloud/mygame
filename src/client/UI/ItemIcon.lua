@@ -120,8 +120,10 @@ local Attributes = require(Shared.Net.Attributes)
 local Device = require(Shared.Util.Device)
 local Enums = require(Shared.Enums)
 local MapConfig = require(Shared.Config.MapConfig)
+local GunParts = require(Shared.Util.GunParts)
 local ModelFacing = require(Shared.Util.ModelFacing)
 local Trove = require(Shared.Util.Trove)
+local SmithPieces = require(Shared.Util.SmithPieces)
 local UITheme = require(Shared.Config.UITheme)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
 
@@ -410,8 +412,13 @@ type Record = {
 	fill: number,
 	provisional: boolean,
 	source: Instance?,
+	-- What is on a gun from the workbench, as GunParts.key says it, or nil.
+	look: string?,
 }
 
+--[[ By weapon id, as each was made. And one more of a gun somebody has worked on, under its id and
+     BUILT: the shop's wall and the hotbar can show the same gun both ways at once. ]]
+local BUILT = "\n"
 local weaponTemplates: { [string]: Record } = {}
 local weaponOrder: { string } = {}
 local itemTemplates: { [string]: Record } = {}
@@ -904,12 +911,23 @@ end
      sheet has worked one out. ]]
 type Turn = Vector3 | CFrame
 
+-- What is put on a gun before its picture is made: the line of its build, and its name.
+type Smithed = { id: string, text: string?, tag: string? }
+
+--[[ Whether a part of a gun counts for how near the camera stands. A charm and a name plate do not: the
+     gun is what has to be known at a glance, and it would be drawn smaller for what hangs from it. ]]
+local function counts(part: BasePart): boolean
+	local place = part:GetAttribute(SmithPieces.Mark)
+	return place ~= "Charm" and place ~= "Plate"
+end
+
 local function prepare(
 	source: Instance,
 	isWeapon: boolean,
 	definition: any,
 	provisional: boolean,
-	turn: Turn?
+	turn: Turn?,
+	smithed: Smithed?
 ): Record?
 	local ok, copy = pcall(function()
 		return source:Clone()
@@ -920,6 +938,18 @@ local function prepare(
 	local model = asModel(copy)
 	if not model then
 		return nil
+	end
+	if smithed then
+		local fitted, why = pcall(GunParts.fit, model, smithed.id, smithed.text, smithed.tag)
+		if not fitted then
+			warn(
+				string.format(
+					"[ItemIcon] the %s is drawn without all of its parts: %s",
+					smithed.id,
+					tostring(why)
+				)
+			)
+		end
 	end
 	strip(model, isWeapon)
 	-- Measured before anything is hidden: the grip may sit on a small part.
@@ -941,6 +971,15 @@ local function prepare(
 	if #parts == 0 then
 		model:Destroy()
 		return nil
+	end
+	if smithed then
+		local own = {}
+		for _, part in parts do
+			if counts(part) then
+				table.insert(own, part)
+			end
+		end
+		parts = if #own > 0 then own else parts
 	end
 	local low, high = extentsIn(parts, frame)
 	local size = high - low
@@ -996,6 +1035,12 @@ end
      memory is the tighter limit. A tile showing an evicted weapon keeps its
      own clone; only the next look at that weapon prepares it again. ]]
 local function rememberWeapon(itemId: string, record: Record)
+	local before = weaponTemplates[itemId]
+	if before then
+		-- The same gun with something else on it: one of those a gun is kept.
+		before.model:Destroy()
+		table.remove(weaponOrder, table.find(weaponOrder, itemId) or #weaponOrder + 1)
+	end
 	weaponTemplates[itemId] = record
 	table.insert(weaponOrder, itemId)
 	local limit = if Device.isHandheld() then ICON.CacheSizeHandheld else ICON.CacheSize
@@ -1031,11 +1076,13 @@ end
 	A supplied Assets model is the same on every map and is final whenever it
 	is found.
 ]]
-local function recordFor(itemId: string, slot: string): Record?
+local function recordFor(itemId: string, slot: string, text: string?, tag: string?): Record?
 	local definition = WeaponConfig.get(itemId)
 	if definition then
-		local cached = weaponTemplates[itemId]
-		if cached then
+		local look = GunParts.key(itemId, text, tag)
+		local under = if look ~= "" then itemId .. BUILT else itemId
+		local cached = weaponTemplates[under]
+		if cached and (look == "" or cached.look == look) then
 			return cached
 		end
 		local source = weaponSource(itemId, definition)
@@ -1048,11 +1095,13 @@ local function recordFor(itemId: string, slot: string): Record?
 				true,
 				definition,
 				false,
-				if source:IsA("Tool") then definition.iconRotation else nil
+				if source:IsA("Tool") then definition.iconRotation else nil,
+				if look ~= "" then { id = itemId, text = text, tag = tag } else nil
 			)
 			else nil
 		if record then
-			rememberWeapon(itemId, record)
+			record.look = if look ~= "" then look else nil
+			rememberWeapon(under, record)
 		end
 		return record
 	end
@@ -1188,6 +1237,10 @@ function ItemIcon.new(parent: GuiObject, name: string?)
 		record = nil :: Record?,
 		itemId = "",
 		slot = "",
+		-- What is on a gun from the workbench: its line, its name, and the look of both.
+		text = nil :: string?,
+		tag = nil :: string?,
+		look = "",
 		state = "empty",
 		-- What set() last answered: is the tile drawn, or does it need words?
 		drawn = false,
@@ -1324,12 +1377,21 @@ end
 	Free to call on every repaint: the same id in the same slot returns at
 	once. `force` looks again for a better model, which only the late-arrival
 	hooks below ask for.
+
+	`text` is the line of a gun's build (Util/GunBuild) and `tag` its name: the tile
+	shows it as its owner made it. Without them it is the gun as the shop sells it.
 ]]
-function Icon:set(itemId: string, slot: string, force: boolean?): boolean
-	if itemId == self.itemId and slot == self.slot and not force then
+function Icon:set(itemId: string, slot: string, force: boolean?, text: string?, tag: string?): boolean
+	local same = itemId == self.itemId and slot == self.slot
+	if same and text == self.text and tag == self.tag and not force then
 		return self.drawn
 	end
-	self.itemId, self.slot = itemId, slot
+	local look = if text or tag then GunParts.key(itemId, text, tag) else ""
+	self.text, self.tag = text, tag
+	if same and look == self.look and not force then
+		return self.drawn
+	end
+	self.itemId, self.slot, self.look = itemId, slot, look
 	self.drawn = self:_draw(itemId, slot)
 	return self.drawn
 end
@@ -1349,7 +1411,7 @@ function Icon:_draw(itemId: string, slot: string): boolean
 		return true
 	end
 
-	local record = recordFor(itemId, slot)
+	local record = recordFor(itemId, slot, self.text, self.tag)
 	if not record then
 		self:_clear()
 		self.state = "missing"
@@ -1393,6 +1455,7 @@ end
 function Icon:preview(itemId: string, turn: any, source: Instance?): boolean
 	self:_clear()
 	self.itemId, self.slot, self.state, self.drawn = itemId, "", "preview", false
+	self.text, self.tag, self.look = nil, nil, ""
 	local definition = WeaponConfig.get(itemId)
 	local from = source or (if definition then weaponSource(itemId, definition) else nil)
 	local record = if from then prepare(from, true, definition, false, turn) else nil
@@ -1476,7 +1539,7 @@ local pictureChanged: Changed? = nil
      under the item's name, and a lost one would leave a blank tile. ]]
 local function setAgain(icon: any): boolean
 	local before = icon.drawn
-	return icon:set(icon.itemId, icon.slot, true) ~= before
+	return icon:set(icon.itemId, icon.slot, true, icon.text, icon.tag) ~= before
 end
 
 local function tellHud(changed: boolean)

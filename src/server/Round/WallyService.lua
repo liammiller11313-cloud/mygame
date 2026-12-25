@@ -461,8 +461,8 @@ end
 
 --[[ For a map with no free FL_ItemSpawn pad: the infected spawn node nearest
      BandTarget along the route (or as the crow flies), else a spot ahead of the
-     survivors' spawn. Always dropped to the floor; nil only when nothing in
-     the map has a floor under it. ]]
+     survivors' spawn. Always dropped to the floor, and never at the workbench;
+     nil only when nothing in the map has a floor under it. ]]
 function chooseFallbackSpot(): Vector3?
 	local level = Registry.find("LevelService")
 	if not level then
@@ -475,6 +475,11 @@ function chooseFallbackSpot(): Vector3?
 	local okLength, length = pcall(level.getFlowLength, level)
 	local hasFlow = okLength and typeof(length) == "number" and length > 0
 	local startFlow = if hasFlow then level:getFlowDistance(spawn.Position) else 0
+	-- He would stand on its top, among the tools.
+	local bench = Registry.find("GunBench")
+	local function atBench(ground: Vector3): boolean
+		return bench ~= nil and bench:isNear(ground, 3)
+	end
 
 	local best: Vector3? = nil
 	local bestError = math.huge
@@ -490,7 +495,7 @@ function chooseFallbackSpot(): Vector3?
 			local miss = math.abs(along - WallyConfig.BandTarget)
 			if miss < bestError then
 				local ground = groundBelow(node.Position)
-				if ground then
+				if ground and not atBench(ground) then
 					best = ground
 					bestError = miss
 				end
@@ -500,7 +505,13 @@ function chooseFallbackSpot(): Vector3?
 	if best then
 		return best
 	end
-	return groundBelow(spawn.Position + spawn.LookVector * 30) or groundBelow(spawn.Position)
+	for _, ahead in { 30, 20, 40 } do
+		local ground = groundBelow(spawn.Position + spawn.LookVector * ahead)
+		if ground and not atBench(ground) then
+			return ground
+		end
+	end
+	return groundBelow(spawn.Position)
 end
 
 -- ── lifecycle ───────────────────────────────────────────────────────────────

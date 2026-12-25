@@ -58,6 +58,13 @@
 	nothing painted on it has no brighter to get. Only by a color that is known. What a picture on a
 	mesh looks like cannot be asked, so that gets the whole beam.
 
+	── A LIGHT UNDER THE BARREL ────────────────────────────────────────────────
+	A gun light from the workbench (WeaponDefinition's `torch`) makes the beam brighter and
+	longer where there is room for it: with nothing near and nothing pale before it there is
+	all of it, and the closer or paler what stands there, the more it is the light everybody
+	has. So whatever was mended above stays mended. It is the same one light: Roblox draws
+	them up to 120 studs, which this never comes near.
+
 	Walls and things only. A body never does either, for the same reason a downed
 	survivor keeps the light: with a zombie in your face the dark round it is the
 	last thing that should get darker.
@@ -126,6 +133,13 @@ local out = OUT
 -- How quickly it goes out there again, in studs a second.
 local OUTWARD = 6
 local ahead = RaycastUtil.excluding({})
+
+-- What the gun in hand makes of the beam: 1 for everybody without a light on it.
+local function torchOf(): number
+	local weapons = Registry.find("WeaponController")
+	local definition = if weapons then weapons:getDefinition() else nil
+	return if definition and definition.torch then definition.torch else 1
+end
 
 local function build()
 	local part = Instance.new("Part")
@@ -267,7 +281,12 @@ local function update(dt: number)
 		part.Parent = camera
 	end
 	spot.Enabled = true
-	local bright = TORCH.Brightness * dim(camera, dt)
+	local share = dim(camera, dt)
+	-- All of what a gun light adds where the beam is whole, and nothing where it is turned right down.
+	local more = torchOf() - 1
+	local free = math.clamp((share - NEAR.Least) / (1 - NEAR.Least), 0, 1)
+	local added = 1 + more * free * free
+	local bright, long = TORCH.Brightness * share * added, TORCH.Range * added
 	local eye = camera.CFrame
 	local start = TORCH.ViewOffset.Unit * reachOut(eye, dt)
 	part.CFrame = eye * CFrame.new(start)
@@ -277,6 +296,9 @@ local function update(dt: number)
 	end
 	if math.abs(spot.Brightness - bright) > 0.01 then
 		spot.Brightness = bright
+	end
+	if math.abs(spot.Range - long) > 0.2 then
+		spot.Range = long
 	end
 end
 

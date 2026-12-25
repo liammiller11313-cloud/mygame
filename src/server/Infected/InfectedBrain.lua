@@ -1392,7 +1392,7 @@ function InfectedBrain:_selectTarget(snapshot: any, now: number)
 		local distance = delta.Magnitude
 		local heard = entry.noiseAt > 0
 			and now - entry.noiseAt <= NOISE_MEMORY
-			and distance <= definition.hearingRange
+			and distance <= definition.hearingRange * entry.noiseReach
 
 		if not self:_isAwareOf(entry, delta, distance, heard) then
 			continue

@@ -84,11 +84,13 @@ local GameConfig = require(Shared.Config.GameConfig)
 local GoreConfig = require(Shared.Config.GoreConfig)
 local InfectedConfig = require(Shared.Config.InfectedConfig)
 local MapConfig = require(Shared.Config.MapConfig)
+local GunParts = require(Shared.Util.GunParts)
 local GunPieces = require(Shared.Util.GunPieces)
 local ModelFacing = require(Shared.Util.ModelFacing)
 local ModelNames = require(Shared.Util.ModelNames)
 local RaycastUtil = require(Shared.Util.RaycastUtil)
 local Registry = require(Shared.Util.Registry)
+local SmithPieces = require(Shared.Util.SmithPieces)
 local RigUtil = require(Shared.Util.RigUtil)
 local UITheme = require(Shared.Config.UITheme)
 local WallyConfig = require(Shared.Config.WallyConfig)
@@ -3528,6 +3530,7 @@ local function finishPickup(model: Model): Model?
 		     beside them. ]]
 		if part ~= handle and part ~= marker then
 			part.CanQuery = part:GetAttribute(WeaponModels.Detail) ~= true
+				and part:GetAttribute(SmithPieces.Mark) == nil
 		end
 	end
 	return model
@@ -3734,9 +3737,87 @@ end
 
 local pickupTemplates: { [string]: Model } = {}
 
+-- How far apart the two of a pair lie on the floor, in studs.
+local PAIR_LIES = 1.1
+
+--[[ A gun on its side, ready to be finished as a pickup. `text` and `tag` are what is on it from the
+     workbench. ]]
+local function lyingGun(factory: any, itemId: string, text: string?, tag: string?): Model?
+	-- A dropped gun is the gun, lying on its side. Nothing else reads as
+	-- clearly as the silhouette the player is about to be holding. Pivoted
+	-- as one model rather than part by part, because a supplied gun is
+	-- welded together and rotating its parts individually would tear it up.
+	local weapon: Model? = factory:buildWeaponModel(itemId)
+	if not weapon then
+		return nil
+	end
+	-- One with something on it lies on its other side: its name and what hangs from it are on the left.
+	local over = 90
+	if GunParts.key(itemId, text, tag) ~= "" then
+		over = -90
+		local ok, why = pcall(GunParts.fit, weapon, itemId, text, tag)
+		if not ok then
+			warnOnce(
+				"parts:" .. itemId,
+				string.format("the %s lies there without all of its parts: %s", itemId, tostring(why))
+			)
+		end
+		--[[ What came off for a part is only invisible (GunParts), and is measured with the rest: the legs
+		     an M249 has not got with a front grip held it half a stud over the floor. Nothing here loads
+		     or moves, so nobody looks for them. Not on a gun that was not made for this game: nothing comes
+		     off one, and an invisible part of it may hold what is seen of it. ]]
+		local made = weapon:GetAttribute(GunPieces.Made) == true
+		for _, part in if made then weapon:GetDescendants() else {} do
+			if
+				part:IsA("BasePart")
+				and part.Transparency >= 1
+				and part ~= weapon.PrimaryPart
+				and part.Name ~= "Handle"
+				and not GunPieces.Brought[part:GetAttribute(GunPieces.Attribute)]
+			then
+				part:Destroy()
+			end
+		end
+	end
+	--[[ The two of a pair are held side by side, and over on its side that is one in the air above the
+	     other. So the second goes to where the first is, and above it, which is beside it on the floor. ]]
+	local definition = WeaponConfig.get(itemId)
+	local halves = if definition and definition.dualWield then ModelFacing.halvesOf(weapon) else nil
+	if halves then
+		local frame = weapon:GetPivot()
+		local first = frame:ToObjectSpace(halves[1].model:GetPivot())
+		local second = frame:ToObjectSpace(halves[2].model:GetPivot())
+		local across = first.X - second.X
+		halves[2].model:PivotTo(frame * CFrame.new(across, PAIR_LIES, 0) * second)
+	end
+	-- About its PrimaryPart, whose front is the barrel: see ensureRoot.
+	-- Rolled by the Handle, a gun built along X stood on its end.
+	weapon:PivotTo(CFrame.Angles(0, 0, math.rad(over)))
+	local grip = weapon:FindFirstChild("Handle", true)
+	if grip then
+		-- Freed for the pickup's own root; two Handles in one model is
+		-- one Handle too many for everybody downstream.
+		grip.Name = "Grip"
+	end
+	weapon.PrimaryPart = nil
+	--[[ Level again, now that the gun is over on its side. finishPickup
+	     measures the box in the pivot's axes and takes its Y for the
+	     height, so a pivot left lying over with the gun gave it the
+	     gun's own height instead: on an item pad most guns hung above
+	     the floor, some stood on end, and most of their glows were
+	     under it. ]]
+	weapon.WorldPivot = CFrame.new(weapon:GetPivot().Position)
+	-- One the game built itself is marked as such, like the pickups below.
+	if greyBoxed.Weapons[itemId] then
+		weapon:SetAttribute(Attributes.Pickup.BuiltIn, true)
+	end
+	return weapon
+end
+
 --[[ A small readable object, lying on the floor, glowing just enough to be
-     found in a dark room without becoming a lamp. ]]
-function PlaceholderFactory:buildPickup(slot: string, itemId: string): Model?
+     found in a dark room without becoming a lamp. For a gun somebody has put
+     down, `text` is the line of its build (Util/GunBuild) and `tag` its name. ]]
+function PlaceholderFactory:buildPickup(slot: string, itemId: string, text: string?, tag: string?): Model?
 	if typeof(slot) ~= "string" or typeof(itemId) ~= "string" then
 		return nil
 	end
@@ -3819,6 +3900,22 @@ function PlaceholderFactory:buildPickup(slot: string, itemId: string): Model?
 		end
 	end
 
+	--[[ A gun with something on it from the workbench is one of a kind, and is built for the one time it
+	     is put down. Kept like the others below, every build anybody ever dropped would stay for the
+	     life of the server. ]]
+	if
+		WeaponConfig.get(itemId)
+		and GunParts.key(itemId, text, tag) ~= ""
+		and not suppliedEntry("Pickups", { key, itemId })
+	then
+		local gun = lyingGun(self, itemId, text, tag)
+		local lying = if gun then finishPickup(gun) else nil
+		if lying then
+			lying.Name = itemId
+			return lying
+		end
+	end
+
 	local source = pickupTemplates[key]
 	if not source then
 		local built: Model? = nil
@@ -3841,35 +3938,7 @@ function PlaceholderFactory:buildPickup(slot: string, itemId: string): Model?
 		end
 
 		if not built and WeaponConfig.get(itemId) then
-			-- A dropped gun is the gun, lying on its side. Nothing else reads as
-			-- clearly as the silhouette the player is about to be holding. Pivoted
-			-- as one model rather than part by part, because a supplied gun is
-			-- welded together and rotating its parts individually would tear it up.
-			local weapon = self:buildWeaponModel(itemId)
-			if weapon then
-				-- About its PrimaryPart, whose front is the barrel: see ensureRoot.
-				-- Rolled by the Handle, a gun built along X stood on its end.
-				weapon:PivotTo(CFrame.Angles(0, 0, math.rad(90)))
-				local grip = weapon:FindFirstChild("Handle", true)
-				if grip then
-					-- Freed for the pickup's own root; two Handles in one model is
-					-- one Handle too many for everybody downstream.
-					grip.Name = "Grip"
-				end
-				weapon.PrimaryPart = nil
-				--[[ Level again, now that the gun is over on its side. finishPickup
-				     measures the box in the pivot's axes and takes its Y for the
-				     height, so a pivot left lying over with the gun gave it the
-				     gun's own height instead: on an item pad most guns hung above
-				     the floor, some stood on end, and most of their glows were
-				     under it. ]]
-				weapon.WorldPivot = CFrame.new(weapon:GetPivot().Position)
-				-- One the game built itself is marked as such, like the pickups below.
-				if greyBoxed.Weapons[itemId] then
-					weapon:SetAttribute(Attributes.Pickup.BuiltIn, true)
-				end
-				built = weapon
-			end
+			built = lyingGun(self, itemId)
 		end
 
 		local details: { BasePart } = {}

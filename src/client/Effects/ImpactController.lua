@@ -71,12 +71,15 @@ local Workspace = game:GetService("Workspace")
 
 local HitFeel = require(script.Parent.HitFeel)
 local MuzzleFlash = require(script.Parent.MuzzleFlash)
+local TeamLasers = require(script.Parent.TeamLasers)
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local BenchRoom = require(Shared.Util.BenchRoom)
 local DestructionConfig = require(Shared.Config.DestructionConfig)
 local Device = require(Shared.Util.Device)
 local Enums = require(Shared.Enums)
 local GoreConfig = require(Shared.Config.GoreConfig)
+local GunBuild = require(Shared.Util.GunBuild)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
@@ -1069,6 +1072,11 @@ local function spawnHole(position: Vector3, normal: Vector3, class: any, scale: 
 	if insideBroken(position) then
 		return
 	end
+	--[[ Nor on the workbench of a round. What the round met is the unseen box round it (Round/GunBench), so
+	     between its legs a hole would hang in the air, and be left there when the bench goes. ]]
+	if BenchRoom.gap(position) < 0.1 then
+		return
+	end
 	--[[ Paint overrides both the colour and the size, and it overrides the
 	     REFUSAL too: a class with no hole of its own still takes a splat. ]]
 	local color = paint or class.holeColor
@@ -1338,12 +1346,18 @@ local function muzzleCFrame(shooter: Player, origin: Vector3, direction: Vector3
 end
 
 --[[ Somebody else pulled a trigger. Visual only — AudioService already plays
-     the shot at the same origin for everyone in range. ]]
-function ImpactController:muzzleFlash(position: CFrame | Vector3, direction: Vector3, weaponId: string)
+     the shot at the same origin for everyone in range. `text` is the build of that
+     gun: what is on its muzzle makes the flash larger, smaller or none at all. ]]
+function ImpactController:muzzleFlash(
+	position: CFrame | Vector3,
+	direction: Vector3,
+	weaponId: string,
+	text: string?
+)
 	if not enabled then
 		return
 	end
-	local definition = WeaponConfig.get(weaponId)
+	local definition = GunBuild.definition(weaponId, text)
 	if not definition or definition.muzzleFlashSize <= 0 then
 		return
 	end
@@ -1484,10 +1498,14 @@ local function onWeaponFired(payload: any)
 		return
 	end
 
-	local frame = if typeof(shooter) == "Instance" and shooter:IsA("Player")
+	local isPlayer = typeof(shooter) == "Instance" and shooter:IsA("Player")
+	local frame = if isPlayer
 		then muzzleCFrame(shooter, origin, direction.Unit)
 		else faceAlong(origin, direction.Unit)
-	ImpactController:muzzleFlash(frame, direction.Unit, payload.weaponId)
+	local text = if isPlayer and typeof(payload.weaponId) == "string"
+		then GunBuild.of(shooter, payload.weaponId)
+		else nil
+	ImpactController:muzzleFlash(frame, direction.Unit, payload.weaponId, text)
 end
 
 -- ── public API ──────────────────────────────────────────────────────────────
@@ -1535,6 +1553,7 @@ local function update(_deltaTime: number)
 	updateTracers(now)
 	updateFlashes(now)
 	updateHoles(now)
+	TeamLasers.step(folder, now, enabled)
 end
 
 function ImpactController:init()
@@ -1545,6 +1564,7 @@ function ImpactController:init()
 
 	trove:connect(Players.PlayerRemoving, function(leaving: Player)
 		muzzles[leaving] = nil
+		TeamLasers.leave(leaving)
 	end)
 
 	adoptDeviceScale()
@@ -1562,6 +1582,7 @@ function ImpactController:start()
 end
 
 function ImpactController:destroy()
+	TeamLasers.clear()
 	trove:destroy()
 	table.clear(tracers)
 	tracerHost = nil

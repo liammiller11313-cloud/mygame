@@ -1,0 +1,14 @@
+{
+  "GS_Block": {"center": [-2.2, 0.11, 1.87], "size": [3.1, 0.22, 0.5], "triangles": 1112, "file": "BENCH1", "holes": {"floor": 0.07, "radius": 0.065}, "frame": "bench"},
+  "GS_Board": {"center": [0.0, 3.2159, -3.0], "size": [16.0, 6.5682, 0.8], "triangles": 6932, "file": "BENCH1", "frame": "bench"},
+  "GS_BoardTools": {"center": [-0.6562, 3.8095, -3.303], "size": [13.0175, 3.9907, 0.24], "triangles": 2473, "file": "BENCH1", "frame": "bench"},
+  "GS_Divider": {"center": [0.0, 0.2118, 0.0], "size": [0.07, 0.4165, 1.86], "triangles": 90, "file": "BENCH1", "frame": "own"},
+  "GS_DrawerBox": {"center": [0.0, -0.046, -1.0], "size": [8.0, 0.4821, 2.0], "triangles": 274, "file": "BENCH1", "frame": "own", "shut": [-0.35, -0.36, 2.44], "floor": -0.215},
+  "GS_DrawerFront": {"center": [0.0, 0.0023, 0.1668], "size": [8.0, 0.5953, 0.3243], "triangles": 1552, "file": "BENCH1", "frame": "own", "shut": [-0.35, -0.36, 2.44], "open": 1.95},
+  "GS_Face": {"center": [0.0, -0.6018, 2.3629], "size": [14.4, 0.5965, 0.1187], "triangles": 246, "file": "BENCH1", "frame": "bench"},
+  "GS_Legs": {"center": [0.0, -1.785, -0.145], "size": [13.94, 2.9095, 4.91], "triangles": 4510, "file": "BENCH1", "frame": "bench"},
+  "GS_Mat": {"center": [-0.35, 0.0658, 0.0], "size": [7.4, 0.1715, 2.76], "triangles": 846, "file": "BENCH1", "frame": "bench"},
+  "GS_Round": {"center": [0.0, 0.17, 0.0], "size": [0.1121, 0.34, 0.115], "triangles": 482, "file": "BENCH1", "frame": "own"},
+  "GS_Shelf": {"center": [0.0, 0.337, -2.7386], "size": [14.4, 0.6735, 1.2058], "triangles": 1268, "file": "BENCH1", "frame": "bench"},
+  "GS_Top": {"center": [0.0, -0.15, -0.09], "size": [14.404, 0.3, 5.02], "triangles": 2723, "file": "BENCH1", "frame": "bench"}
+}

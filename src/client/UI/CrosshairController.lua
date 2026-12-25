@@ -22,6 +22,14 @@
 	draws that, and this says when the eye is there, where the bullet goes and in what
 	color its middle is lit. It is the same place and the same color the crosshair has.
 
+	── AND AT ANY OTHER SIGHT ──────────────────────────────────────────────────
+	A red dot, a holo sight and a prism from the workbench (WeaponDefinition's `optic`) are
+	one mark, and the four ticks beside it would be a second one. So with the gun up at the
+	eye the ticks go and the sight's own mark is drawn here instead, where the crosshair
+	stood: a camera takes all of a kick and the shot only a part of it, so in a burst a dot
+	painted on the glass would point at a place no round goes to. The one modeled in the
+	glass is dark meanwhile (Weapon/Guns/Fitted).
+
 	── WHAT A PLAYER MAY CHANGE ────────────────────────────────────────────────
 	How it looks: the colour, how long and how thick the ticks are, a dot in the
 	middle, and how solid it all is (SETTINGS > CROSSHAIR, through setStyle). Never
@@ -52,6 +60,7 @@ local UITheme = require(Shared.Config.UITheme)
 
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local ScopeView = require(script.Parent.ScopeView)
+local SightMark = require(script.Parent.SightMark)
 
 local CROSSHAIR = UITheme.Crosshair
 local HITMARKER = UITheme.Hitmarker
@@ -66,6 +75,8 @@ local SCOPE_FOV = 45
 
 -- How far up a gun has to be, from 0 to 1, before the eye is at its scope.
 local AT_THE_EYE = 0.9
+-- By when, on the way up to a sight with a mark of its own, the four ticks are gone.
+local GONE_BY = 0.35
 -- And how far from the middle of the screen its picture may go, as a share of the height: no kick comes near it.
 local SCOPE_LIMIT = 0.25
 
@@ -146,6 +157,8 @@ local state = {
 	shown = true,
 	-- The gun whose scope the eye could be at, or nil. See stepScope.
 	scoped = nil :: any,
+	-- Whether the mark of a sight is drawn just now in place of the ticks. See stepSight.
+	sighted = false,
 	-- Where the reticle currently sits relative to the middle of the screen, in
 	-- layer pixels. Held so the Position write is skipped on a frame that did not
 	-- move, which is most of them.
@@ -255,6 +268,7 @@ local function build()
 	reticle.Parent = root
 
 	live = makeMarks(reticle)
+	SightMark.build(reticle)
 	trove:add(ScopeView.build(gui.Parent :: Instance))
 end
 
@@ -302,7 +316,8 @@ local function shouldShow(): boolean
 		if ok and aiming and typeof(controller.getDefinition) == "function" then
 			local gotDefinition, definition = pcall(controller.getDefinition, controller)
 			if gotDefinition and typeof(definition) == "table" and definition.aimFov <= SCOPE_FOV then
-				return false
+				-- (A prism sees as far as some scopes do, and has its mark drawn here.)
+				return definition.optic == true and not definition.scope
 			end
 		end
 	end
@@ -402,6 +417,38 @@ local function stepScope(dt: number)
 	ScopeView.step(dt, wanted, math.clamp(dx, -most, most), math.clamp(dy, -most, most), colorNow(), camera)
 end
 
+--[[ Whether the eye is behind a sight that has a mark of its own, and which. The ticks are gone from
+     the moment the gun comes up, and the mark is there once it is up. ]]
+local function stepSight()
+	local controller = weaponController()
+	local definition = if controller then controller:getDefinition() else nil
+	local raised = 0
+	if definition and definition.optic and not definition.scope then
+		local hands = Registry.find("ViewmodelController")
+		local camera = Registry.find("CameraController")
+		if hands and hands:isVisible() and camera then
+			raised = camera:getAimAlpha()
+		end
+	end
+	local sighted = state.shown and raised >= AT_THE_EYE
+	if sighted ~= state.sighted then
+		state.sighted = sighted
+		SightMark.show(if sighted then SightMark.of(player, definition.id) else nil)
+	end
+	if sighted then
+		-- Its own red, but for a player who has chosen a color, and for the flash of a hit.
+		local flashes = os.clock() < state.flashUntil
+		SightMark.paint(if flashes or style.color ~= CROSSHAIR.Color then colorNow() else SightMark.Color)
+	end
+	local ticks = raised < GONE_BY
+	if live.ticks[1].Visible ~= ticks then
+		for _, tick in live.ticks do
+			tick.Visible = ticks
+		end
+	end
+	live.dot.Visible = ticks and style.dot
+end
+
 local function update(dt: number)
 	stepScope(dt)
 
@@ -415,6 +462,7 @@ local function update(dt: number)
 	if gui.Enabled ~= show then
 		gui.Enabled = show
 	end
+	stepSight()
 	if not show then
 		return
 	end
@@ -560,6 +608,11 @@ end
      then: see ViewmodelController. ]]
 function CrosshairController:getScope(): number
 	return ScopeView.getShare()
+end
+
+-- Whether the mark of the gun's own sight is drawn here just now, and the one in its glass is not to be.
+function CrosshairController:drawsDot(): boolean
+	return state.sighted
 end
 
 --[[ The gap currently drawn, in pixels. ViewmodelController and any future

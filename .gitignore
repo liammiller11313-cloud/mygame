@@ -33,3 +33,7 @@ __pycache__/
 /models/source/guns/*/*.blend*
 /models/source/guns/*/*.png
 __pycache__/
+/models/source/seats/work/
+/models/source/coats/out/
+/models/source/coats/cache/
+/models/source/coats/ray.lib

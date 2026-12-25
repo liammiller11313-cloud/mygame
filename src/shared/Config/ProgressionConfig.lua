@@ -284,8 +284,9 @@ end
 --[[
 	What a level pays.
 
-	Levelling is the ONLY source of Scrip that is not a quest, which is what makes
-	the level number worth caring about beyond bragging: it is the rate at which
+	Levelling, one's own and a gun's (GunsmithConfig.scripFor), is the only source of
+	Scrip that is not a quest, which is what makes the level number worth caring about
+	beyond bragging: it is the rate at which
 	the pass unlocks. Every fifth level pays the milestone on top, so the curve
 	has a shape a player can feel rather than a flat drip.
 ]]

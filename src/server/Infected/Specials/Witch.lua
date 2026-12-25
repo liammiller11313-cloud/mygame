@@ -86,7 +86,7 @@ local SOB_INTERVAL = 2 -- and with somebody too near: the last warning there is
 local NEAR = 35
 local NEAR_CROUCHED = 18
 local STARE = 2.5
--- A gun fired this near her wakes her, whoever it was meant for.
+-- A gun fired this near her wakes her, whoever it was meant for. With a suppressor on it, nearer still.
 local SHOT = 60
 local SCAN_INTERVAL = 0.25 -- her only cost while sitting; never per frame
 
@@ -346,9 +346,10 @@ local function onShot(shooter: Player, _weaponId: string, definition: any)
 	if not root or definition.fireMode == "Melee" then
 		return
 	end
+	local hears = SHOT * (definition.quiet or 1)
 	for model, state in states do
 		local own = RigUtil.getRoot(model)
-		if state.phase == PHASE.Mourn and own and (own.Position - root.Position).Magnitude <= SHOT then
+		if state.phase == PHASE.Mourn and own and (own.Position - root.Position).Magnitude <= hears then
 			state.shotBy = shooter
 		end
 	end

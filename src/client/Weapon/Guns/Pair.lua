@@ -92,6 +92,12 @@ function Pair.fit(built: Model): boolean
 	return true
 end
 
+-- The one in the right hand, which is the one that carries what hangs from the pair.
+function Pair.right(): Rig?
+	local half = halves.FL_Right
+	return half and half.rig
+end
+
 -- One of them was fired.
 function Pair.fired(left: boolean)
 	local half = halves[if left then "FL_Left" else "FL_Right"]
@@ -214,11 +220,7 @@ function Pair.step(dt: number, ammo: number, progress: number): { string }?
 			end
 			rig.carried[GunPieces.Magazine] = carried
 			for _, name in { GunPieces.Magazine, GunPieces.Rounds } do
-				local piece = pieces[name]
-				local through = if seen then 0 else 1
-				if piece and piece.part.Transparency ~= through then
-					piece.part.Transparency = through
-				end
+				Rig.show(rig, name, seen)
 			end
 		end
 		Rig.place(rig, pivot)

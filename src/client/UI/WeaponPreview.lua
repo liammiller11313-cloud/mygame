@@ -60,6 +60,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local GunParts = require(Shared.Util.GunParts)
 local ModelFacing = require(Shared.Util.ModelFacing)
 local UITheme = require(Shared.Config.UITheme)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
@@ -126,6 +127,8 @@ export type Preview = typeof(setmetatable(
 		camera: Camera,
 		model: Model?,
 		weaponId: string?,
+		-- What is on it from the workbench, as GunParts.key says it. "" for a gun as it was made.
+		look: string,
 		radius: number,
 		yaw: number,
 		connection: RBXScriptConnection?,
@@ -267,6 +270,7 @@ function WeaponPreview.new(parent: Instance, name: string?, onCounter: boolean?)
 		world = world,
 		camera = camera,
 		model = nil,
+		look = "",
 		radius = 1,
 		yaw = YAW_START,
 		connection = nil,
@@ -377,13 +381,19 @@ end
 	that case, because "no model yet" is a real and expected state for every
 	coming-soon entry in the catalogue.
 
+	`text` is the line of a build (Util/GunBuild) and `tag` the gun's name. The shop
+	gives neither: what is for sale is the gun as it was made.
+
 	Returns whether anything is now on show.
 ]]
-function WeaponPreview.setWeapon(self: Preview, weaponId: string?): boolean
+function WeaponPreview.setWeapon(self: Preview, weaponId: string?, text: string?, tag: string?): boolean
 	--[[ The same gun is left turning. Every profile change (a rename, a sync,
 	     a Dollars tick) asks again, and rebuilding snapped the turntable back to
-	     its start angle each time. ]]
-	if self.model and self.model.Parent and weaponId == self.weaponId then
+	     its start angle each time. One with another part on it than before is
+	     built again, and goes on turning from where it was. ]]
+	local look = if typeof(weaponId) == "string" then GunParts.key(weaponId, text, tag) else ""
+	local again = self.model ~= nil and weaponId == self.weaponId
+	if again and self.model.Parent and look == self.look then
 		return true
 	end
 	if self.model then
@@ -391,6 +401,7 @@ function WeaponPreview.setWeapon(self: Preview, weaponId: string?): boolean
 		self.model = nil
 	end
 	self.weaponId = nil
+	self.look = ""
 
 	local template = if typeof(weaponId) == "string" then findTemplate(weaponId) else nil
 	if not template then
@@ -399,6 +410,18 @@ function WeaponPreview.setWeapon(self: Preview, weaponId: string?): boolean
 	end
 
 	local model = template:Clone()
+	if look ~= "" then
+		local ok, why = pcall(GunParts.fit, model, weaponId, text, tag)
+		if not ok then
+			warn(
+				string.format(
+					"[WeaponPreview] the %s is shown without all of its parts: %s",
+					weaponId,
+					tostring(why)
+				)
+			)
+		end
+	end
 	tame(model)
 	model.Parent = self.world
 
@@ -414,8 +437,11 @@ function WeaponPreview.setWeapon(self: Preview, weaponId: string?): boolean
 		Expressed as the rigid transform that takes the box centre to the origin,
 		applied to the pivot — the same shape as holding a weapon by its grip in
 		CarryVisualService, for the same reason.
+
+		By the gun alone. With a suppressor counted in, the gun hopped to one side as
+		it was put on; the camera stands back for it instead, below.
 	]]
-	local box, size = model:GetBoundingBox()
+	local box, size = ModelFacing.ownBox(model)
 
 	--[[ Barrel level and top up, by the answer the hotbar and both hands use. In
 	     its own pivot's axes a gun built along Y stood on its muzzle here. A pair
@@ -438,8 +464,16 @@ function WeaponPreview.setWeapon(self: Preview, weaponId: string?): boolean
 
 	self.model = model
 	self.weaponId = weaponId
+	self.look = look
 	self.radius = math.max(size.Magnitude * 0.5, 0.5)
-	self.yaw = if self.onCounter then COUNTER_YAW else YAW_START
+	if look ~= "" then
+		-- Room for whatever stands out of it, as far as that is from the middle it turns about.
+		local low, high = ModelFacing.extents(model, CFrame.identity)
+		self.radius = math.max(self.radius, low:Abs():Max(high:Abs()).Magnitude)
+	end
+	if not again then
+		self.yaw = if self.onCounter then COUNTER_YAW else YAW_START
+	end
 	if self.onCounter then
 		--[[ Asked again, because the box above lay in the model's own axes and
 		     the gun has been turned since: half of each side as the camera has
@@ -451,6 +485,10 @@ function WeaponPreview.setWeapon(self: Preview, weaponId: string?): boolean
 			math.abs(right.Y) * whole.X + math.abs(up.Y) * whole.Y + math.abs(back.Y) * whole.Z,
 			math.abs(right.Z) * whole.X + math.abs(up.Z) * whole.Y + math.abs(back.Z) * whole.Z
 		) * 0.5
+		if look ~= "" then
+			local low, high = ModelFacing.extents(model, CFrame.identity)
+			self.half = low:Abs():Max(high:Abs())
+		end
 	end
 	-- A new gun starts on its own turn, not on the last one's flourish.
 	self.spinTotal = 0

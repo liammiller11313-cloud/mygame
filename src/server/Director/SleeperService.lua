@@ -736,7 +736,8 @@ end
      rather than the horde's noise ping, which is an ammo count going DOWN and
      so also fires for a weapon swap: picking up the shotgun on the very shelf
      a nest guards would have woken it. Melee is quiet, which is the other half
-     of sneaking. ]]
+     of sneaking, and a suppressor is quieter than a gun: it is heard as much
+     nearer as the horde hears it. ]]
 local function onShot(shooter: Player, _weaponId: string, definition: any)
 	if #nests == 0 or typeof(shooter) ~= "Instance" then
 		return
@@ -748,7 +749,9 @@ local function onShot(shooter: Player, _weaponId: string, definition: any)
 	if not root then
 		return
 	end
-	local hearingSquared = CONFIG.HearingRadius * CONFIG.HearingRadius
+	local hearing = CONFIG.HearingRadius
+		* (if typeof(definition) == "table" then definition.quiet or 1 else 1)
+	local hearingSquared = hearing * hearing
 	for index = #nests, 1, -1 do
 		local nest = nests[index]
 		if nest and not nest.pending then

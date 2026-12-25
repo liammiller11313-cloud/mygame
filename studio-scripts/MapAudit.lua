@@ -60,6 +60,11 @@
 	survivor is given. What a pad or a spawn stands on is worked out from the boxes
 	of the parts below it, as for a Light Tower Puzzle Spot; the round casts a ray.
 
+	WORKBENCH: how many parts named MapConfig.GunBench.PartName the map has, and
+	which way the front of the one a round takes looks. The floor under it, and the
+	game's own search on a map with none, are the round's to say: its [GunBench]
+	line in the Output.
+
 	To audit one map, set ONLY to its name, e.g. local ONLY = "Clinton".
 	CHECK_IMAGES asks Roblox who owns each vote-card image and whether it is an
 	Image or a Decal (one web request per map). Set it to false to stay offline.
@@ -2563,6 +2568,71 @@ local function auditItemPads(root: Model)
 	end
 end
 
+--[[ The workbench of a Classic or Campaign round (Server.Round.GunBench): the author's part for it, if there
+     is one. It is taken out of every running copy of the map, so how it looks says nothing. ]]
+local function auditBench(root: Model)
+	local rules = MapConfig.GunBench
+	if not rules then
+		return
+	end
+	local marks: { PVInstance } = {}
+	local function visit(parent: Instance)
+		for _, child in parent:GetChildren() do
+			if
+				(child:IsA("BasePart") or child:IsA("Model"))
+				and MapConfig.folderMatches(child.Name, rules.PartName)
+			then
+				table.insert(marks, child)
+			else
+				visit(child)
+			end
+		end
+	end
+	visit(root)
+	if #marks == 0 then
+		info(
+			string.format(
+				"no part named %q: in Classic and Campaign the game stands the workbench against a wall near the start itself, and says where in the Output ([GunBench])",
+				rules.PartName
+			)
+		)
+		return
+	end
+	for _, mark in marks do
+		local frame = mark:GetPivot()
+		local front = Vector3.new(frame.LookVector.X, 0, frame.LookVector.Z)
+		if front.Magnitude < 0.05 then
+			todo(
+				string.format(
+					"%s lies on its back, so its front face looks up or down and says nothing about where one stands to work. Turn it upright",
+					mark:GetFullName()
+				)
+			)
+			continue
+		end
+		front = front.Unit
+		ok(
+			string.format(
+				"%s: the workbench stands on the floor under it, and one works at it from the side toward %s%s",
+				mark:GetFullName(),
+				if math.abs(front.X) > math.abs(front.Z)
+					then (if front.X > 0 then "+X" else "-X")
+					else (if front.Z > 0 then "+Z" else "-Z"),
+				if #marks > 1 then " (if this is the one)" else ""
+			)
+		)
+	end
+	if #marks > 1 then
+		todo(
+			string.format(
+				"%d parts named %q, and a map has one workbench: a round takes the one nearest to the start. Delete the others",
+				#marks,
+				rules.PartName
+			)
+		)
+	end
+end
+
 local function auditMap(root: Model)
 	local id = root.Name
 	local definition = MapConfig.get(id)
@@ -2734,6 +2804,7 @@ local function auditMap(root: Model)
 		end
 	end
 	auditItemPads(root)
+	auditBench(root)
 	if (tagCounts.FL_RescueCloset or 0) > 0 and closetModels == 0 then
 		todo(
 			"FL_RescueCloset is only on parts; tag the closet MODEL too, its pivot is where a rescued survivor stands"

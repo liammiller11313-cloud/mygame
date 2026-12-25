@@ -20,10 +20,16 @@ The columns:
     player       seconds good body hits take to beat somebody at full health in
                  EVERY MAN FOR THEMSELVES, where a gun's own damage is not asked
 
+And with what the workbench puts on them (GunsmithConfig): every pile of parts a gun can carry is
+worked out as Util/GunBuild does it and held to the same rules, so that no part and no pile of them
+is a way round one. The table says for each gun how many piles there are, the most any of them does,
+and the soonest one beats a player.
+
 It counts, it does not simulate: spread, a horde and a player who misses are in
 docs/WEAPON_BALANCE.md, from a run of the same numbers with all three.
 """
 
+import itertools
 import math
 import pathlib
 import re
@@ -55,7 +61,8 @@ for match in re.finditer(r"\[Enums\.Weapon\.(\w+)\] = \{\n(.*?)\n\t\},", bare(re
     gun = {
         key: number(body, key)
         for key in (
-            "damage pellets rpm magSize reserveMax penetration penetrationFalloff reloadTime reloadPerShell"
+            "damage pellets rpm magSize reserveMax penetration penetrationFalloff reloadTime reloadPerShell "
+            "spreadHip spreadAim"
         ).split()
     }
     gun["class"] = re.search(r'class = "(\w+)"', body).group(1)
@@ -188,6 +195,112 @@ for name, gun in weapons.items():
     if gun["class"] != "Launcher":
         rule(gun["player"] >= 0.45, f"{name} beats a player at full health in {gun['player']:.2f} s")
 
+# ── the workbench ─────────────────────────────────────────────────────────────
+smith = bare(read("GunsmithConfig.lua"))
+build = bare((ROOT / "src/shared/Util/GunBuild.lua").read_text(encoding="utf-8"))
+
+
+def constant(name):
+    found = re.search(r"^local %s = ([\d.]+)$" % name, build, re.M)
+    if not found:
+        sys.exit(f"weapon_balance.py cannot find {name} in GunBuild.lua: builds are not being checked")
+    return float(found.group(1))
+
+
+LIMIT = {k: float(v) for k, v in re.findall(r"^\t(\w+) = (\d+),", build.split("local LIMIT = ")[1].split("})")[0], re.M)}
+LMG_ROOM, FASTEST_FINGER, FASTEST = constant("LMG_ROOM"), constant("FASTEST_FINGER"), constant("FASTEST")
+HIP_OVER_AIM = constant("HIP_OVER_AIM")
+SHOTS_A_MINUTE = 60 * float(re.search(r"MaxShotsPerSecond = (\d+)", bare(read("GameConfig.lua"))).group(1))
+
+SLOTS = re.findall(r'"(\w+)"', re.search(r"GunsmithConfig\.Slots = table\.freeze\(\{(.*?)\}\)", smith, re.S).group(1))
+parts = {}
+for match in re.finditer(r"^\t(\w+) = part\(\{\n(.*?)\n\t\}\),", smith, re.S | re.M):
+    body = match.group(2)
+    parts[match.group(1)] = {
+        side: [(field, float(by)) for field, by in re.findall(r'\{ "(\w+)", ([\d.]+) \}', line)]
+        for side, line in re.findall(r"^\t\t(gives|costs) = (.*)$", body, re.M)
+    }
+    parts[match.group(1)]["slot"] = re.search(r'slot = "(\w+)"', body).group(1)
+    parts[match.group(1)]["more"] = re.findall(r"^\t\t(zoom|closer|scope|optic|quiet|torch|laser) = ", body, re.M)
+
+lists = {name: re.findall(r'"(\w+)"', row) for name, row in re.findall(r"^local (\w+) = table\.freeze\(\{(.*?)\}\)", smith, re.M)}
+bench = {}
+for name, row in re.findall(r"^\t(\w+) = \{(.*?)\},", smith.split("GunsmithConfig.Guns = table.freeze({")[1].split("\n})")[0], re.S | re.M):
+    bench[name] = {
+        slot: re.findall(r'"(\w+)"', own) if own else lists[known]
+        for slot, own, known in re.findall(r"(\w+) = (?:table\.freeze\(\{(.*?)\}\)|(\w+))", row)
+    }
+
+# What a part may change. Not what a round does to a body: that is nothing for a long while and then everything.
+HANDLING = set(
+    "aimTime spreadAim spreadHip spreadMoving bloomPerShot bloomRecovery drawTime aimWalkSpeedScale walkSpeedScale "
+    "muzzleFlashSize recoilVertical recoilHorizontal kickback falloffStart falloffEnd magSize reloadTime reloadPerShell rpm".split()
+)
+rule(len(parts) >= 20 and len(bench) >= 31, f"only {len(parts)} parts and {len(bench)} guns were read out of GunsmithConfig")
+for name, part in parts.items():
+    rule(part["costs"], f"{name} costs nothing but money: whoever has bought it has a better gun, and that is all there is to it")
+    rule(part["gives"] or part["more"], f"{name} gives nothing")
+    rule(any(name in own.get(part["slot"], []) for own in bench.values()), f"{name} goes on no gun")
+    for field, by in part["gives"] + part["costs"]:
+        rule(field in HANDLING, f"{name} changes {field}, and no part may")
+        rule(by != 1, f"{name} multiplies {field} by one")
+
+
+def with_parts(base, names):
+    """GunBuild.make, for what the rules ask about."""
+    gun = dict(base)
+    for name in names:
+        for field, by in parts[name]["gives"] + parts[name]["costs"]:
+            if field == "magSize":
+                size = math.floor(gun["magSize"] * by + 0.5)
+                gun["magSize"] = max(size, gun["magSize"] + 1) if by > 1 else max(min(size, gun["magSize"] - 1), 1)
+            elif field in gun:
+                gun[field] *= by
+    clicked = gun["mode"] not in ("Auto", "Melee")
+    gun["spreadHip"] = max(gun["spreadHip"], gun["spreadAim"] * HIP_OVER_AIM)
+    gun["rpm"] = min(gun["rpm"], max(FASTEST_FINGER, base["rpm"]) if clicked else FASTEST)
+    does = sustained(gun)
+    most = base["sustained"] * LMG_ROOM if gun["class"] == "LMG" else max(LIMIT.get(gun["class"], math.inf), base["sustained"])
+    if does > most:
+        # Over the limit: it pays with the reload.
+        whole = gun["damage"] * gun["pellets"] * gun["magSize"] / most - (gun["magSize"] - 1) * pace(gun, CLICKS)
+        gun["reloadTime"] = whole - gun["reloadPerShell"] * gun["magSize"]
+        does = sustained(gun)
+    gun["sustained"] = does
+    # Hits as the plain gun's, whatever is on this one (DamageService.rivalDamage); only the pace is its own.
+    hits = rival_hits(base)
+    gun["player"] = (hits - 1) * pace(gun, HAND) + (gun["reloadTime"] if 0 < gun["magSize"] < hits else 0)
+    return gun
+
+
+piles = {}
+for name, own in bench.items():
+    base = weapons[name]
+    most = base["sustained"] * LMG_ROOM if base["class"] == "LMG" else floor
+    if base["class"] in ("SMG", "Rifle", "Marksman"):
+        most = 200
+    count, top, soonest, wrong = 0, 0, math.inf, None
+    for names in itertools.product(*[[None] + own.get(slot, []) for slot in SLOTS]):
+        gun = with_parts(base, [part for part in names if part])
+        count += 1
+        top, soonest = max(top, gun["sustained"]), min(soonest, gun["player"])
+        if wrong:
+            continue
+        pile = " + ".join(part for part in names if part) or "nothing on it"
+        if base["class"] != "Launcher" and gun["sustained"] > most + 1e-6:
+            wrong = f"does {gun['sustained']:.0f} a second with its reload counted in, over {most:.0f}"
+        elif gun["mode"] == "Semi" and gun["rpm"] > CLICKS * 60 + 1e-6 or gun["rpm"] > SHOTS_A_MINUTE:
+            wrong = f"says {gun['rpm']:.0f} a minute; no finger does, or the server does not take that many"
+        elif base["class"] != "Launcher" and gun["player"] < 0.45:
+            wrong = f"beats a player at full health in {gun['player']:.2f} s"
+        elif gun["spreadHip"] < gun["spreadAim"]:
+            wrong = "shoots straighter from the hip than aimed"
+        elif gun["magSize"] < 1 or gun["magSize"] % 1:
+            wrong = f"holds {gun['magSize']} rounds"
+        if wrong:
+            rule(False, f"{name} with {pile} {wrong}")
+    piles[name] = (count, top, soonest)
+
 if "--check" not in sys.argv:
     order = ["Pistol", "SMG", "Rifle", "LMG", "Marksman", "Shotgun", "Special", "Launcher", "Melee"]
     print(
@@ -208,10 +321,15 @@ if "--check" not in sys.argv:
                 f"{line or '':>9}{gun['player']:>8.2f}"
             )
     print()
+    print(f"{'WITH PARTS':23}{'piles':>7}{'sustained':>11}{'the most':>10}{'player':>8}{'soonest':>9}")
+    for name, (count, top, soonest) in piles.items():
+        print(f"  {name:21}{count:>7,}{weapons[name]['sustained']:>11.0f}{top:>10.0f}{weapons[name]['player']:>8.2f}{soonest:>9.2f}")
+    print()
 
 if problems:
     print("WEAPON BALANCE:")
     for problem in problems:
         print("  " + problem)
     sys.exit(1)
-print(f"weapon balance: {len(weapons)} weapons, every rule holds")
+builds = sum(count for count, _, _ in piles.values())
+print(f"weapon balance: {len(weapons)} weapons and {builds:,} piles of parts on {len(piles)} of them, every rule holds")
