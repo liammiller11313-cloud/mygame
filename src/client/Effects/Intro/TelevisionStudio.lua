@@ -294,7 +294,8 @@ function TelevisionStudio.build(parent: Instance, options: any, lines: { any }, 
 		else
 			-- He is looking for her on that screen, then listens, then there is only you.
 			local you = ease(t, 32.45, 32.85)
-			local ear = pulse(t, 30.95, 32.75, 0.32)
+			-- (It is on the couch that one looks then. His hand is still up as he is seen again, and comes down as he talks.)
+			local ear = pulse(t, 30.95, 33.95, 0.42)
 			state.ear = ear
 			state.turn = 0.4 * (1 - you) - 0.1 * ear
 			state.look = Vector2.new(-0.7 * (1 - you), 0.15 * ear)

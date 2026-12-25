@@ -14,8 +14,10 @@
 	is asked where its line is now, so it is right wherever the film lands.
 
 	── WHERE FROM ──────────────────────────────────────────────────────────────
-	All of it is out of AudioConfig, at another pitch and cut to length, so nothing new has to
-	be uploaded; docs/AUDIO_NEEDED.md says which recordings would do the most for it. What is
+	Four things have a recording of their own, and are rows of AudioConfig.Film, which has how
+	loud each is: the siren, the crash, the hands on the window and the fist on the door. All the
+	rest is other cues' samples out of AudioConfig, at another pitch and cut to length;
+	docs/AUDIO_NEEDED.md says which recordings would do the most for it. What is
 	outside or at the door comes from there: its Sound is out in the room, loud from everywhere
 	in it, and only the side it comes from changes with the camera. Rain and the clock's room
 	are on the AMBIENCE slider and everything else on SOUND EFFECTS.
@@ -29,9 +31,18 @@
 	So nothing before the slam is louder than it is, and nothing is ever over a voice: while
 	somebody speaks, all of this together stays at less than half of them.
 
+	── A RECORDING THAT IS NOT GIVEN OUT ───────────────────────────────────────
+	Whether Roblox gives the game one of those four is known by the moment it is wanted, about half
+	a minute after it was asked for: it has been refused (Util/SoundStandIn), or it is not here. Then
+	its row's stand-in is played, and what that was made of before is as loud as it was: a cue that
+	is `beside` a row says how loud it is while the recording is there, and otherwise it has its own
+	loudness, and a bed that is `without` a row is heard only when that one's is not. It is asked once
+	for each, so nothing changes in the middle of a siren.
+
 	At the end, however it comes, they all go in a fifth of a second.
 ]]
 
+local ContentProvider = game:GetService("ContentProvider")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
@@ -44,6 +55,7 @@ local Buses = require(script.Parent.Parent.Parent.Audio.Buses)
 local Titles = require(script.Parent.Titles)
 
 local ID = AudioConfig.Id
+local FILM = AudioConfig.Film
 local EVENTS = IntroConfig.Events
 local ROOM = IntroConfig.Room
 
@@ -62,9 +74,14 @@ local BULB = ROOM.Bulb
 
 export type Cue = {
 	at: number,
-	id: string,
+	--[[ Which recording: an id, or a row of AudioConfig (Film, or UI for what the menus have as well), which has its
+	     own loudness, height and length. `volume` and `pitch` are then what share of those it is. ]]
+	id: string?,
+	row: any?,
 	volume: number,
 	pitch: number,
+	-- What it is beside, and how loud it is while that is there: 0 for not at all.
+	beside: { row: any, volume: number }?,
 	-- Seconds of it that are wanted, by the ear, and how many of those fade.
 	length: number?,
 	fade: number?,
@@ -73,7 +90,17 @@ export type Cue = {
 	wayOut: boolean?,
 }
 type Point = { number }
-type Bed = { id: string, volume: { Point }, pitch: { Point }?, bus: string?, place: Vector3?, wayOut: boolean? }
+type Bed = {
+	id: string?,
+	row: any?,
+	volume: { Point },
+	pitch: { Point }?,
+	-- Only where this row's recording is not to be had.
+	without: any?,
+	bus: string?,
+	place: Vector3?,
+	wayOut: boolean?,
+}
 
 local GROANS = { ID.ZombieGroan3, ID.ZombieGroan2, ID.ZombieGroan4 }
 
@@ -202,27 +229,64 @@ local CUES: { Cue } = {
 		fade = 0.2,
 		place = STREET,
 	},
+	{ at = EVENTS.Crash, row = FILM.Crash, volume = 1, pitch = 1, place = STREET },
 	{
 		at = EVENTS.Crash,
-		id = ID.GroundSlam,
+		id = ID.ImpactMetal,
 		volume = 0.6,
-		pitch = 0.92,
-		length = 2.2,
-		fade = 1.2,
+		pitch = 0.55,
 		place = STREET,
+		beside = { row = FILM.Crash, volume = 0 },
 	},
-	{ at = EVENTS.Crash, id = ID.ImpactMetal, volume = 0.6, pitch = 0.55, place = STREET },
-	{ at = EVENTS.Crash + 0.09, id = ID.ImpactGlass, volume = 0.34, pitch = 0.66, place = STREET },
+	{
+		at = EVENTS.Crash + 0.09,
+		id = ID.ImpactGlass,
+		volume = 0.34,
+		pitch = 0.66,
+		place = STREET,
+		beside = { row = FILM.Crash, volume = 0 },
+	},
+	-- Your own window, which rattles with it.
 	{ at = EVENTS.Crash + 0.05, id = ID.ImpactGlass, volume = 0.14, pitch = 1.6, place = WINDOW },
-	{ at = EVENTS.Crash + 0.5, id = ID.ImpactMetal, volume = 0.16, pitch = 0.8, place = STREET },
+	{
+		at = EVENTS.Crash + 0.5,
+		id = ID.ImpactMetal,
+		volume = 0.16,
+		pitch = 0.8,
+		place = STREET,
+		beside = { row = FILM.Crash, volume = 0 },
+	},
 	{ at = EVENTS.Crash + 0.25, id = ID.Gasp, volume = 0.2, pitch = 1.08 },
 	-- Somebody out there.
 	{ at = 40.1, id = GROANS[1], volume = 0.14, pitch = 0.8, length = 1.6, fade = 0.7, place = STREET },
 	{ at = 41.9, id = GROANS[2], volume = 0.26, pitch = 0.78, length = 1, fade = 0.4, place = WINDOW },
-	-- The one bang of the film: hands on glass, and everybody's breath.
-	{ at = EVENTS.Slam, id = ID.ImpactGlass, volume = 0.85, pitch = 0.74, place = WINDOW },
-	{ at = EVENTS.Slam, id = ID.KillThump, volume = 0.8, pitch = 0.5, place = WINDOW },
-	{ at = EVENTS.Slam, id = ID.BluntFlesh, volume = 0.5, pitch = 0.7, place = WINDOW },
+	-- The one bang of the film: hands on glass, and everybody's breath. Those that come after it are below.
+	{ at = EVENTS.Slam, row = FILM.Window, volume = 1, pitch = 1, place = WINDOW },
+	{
+		at = EVENTS.Slam,
+		id = ID.KillThump,
+		volume = 0.8,
+		pitch = 0.5,
+		place = WINDOW,
+		beside = { row = FILM.Window, volume = 0.45 },
+	},
+	{
+		at = EVENTS.Slam,
+		id = ID.BluntFlesh,
+		volume = 0.5,
+		pitch = 0.7,
+		place = WINDOW,
+		beside = { row = FILM.Window, volume = 0 },
+	},
+	-- (The pane cracks. The stand-in is this very sound.)
+	{
+		at = EVENTS.Slam + 0.02,
+		id = ID.ImpactGlass,
+		volume = 0,
+		pitch = 1.1,
+		place = WINDOW,
+		beside = { row = FILM.Window, volume = 0.22 },
+	},
 	{ at = EVENTS.Slam, id = ID.BossBraam, volume = 0.3, pitch = 0.94, length = 1.7, fade = 1.2 },
 	{ at = EVENTS.Slam + 0.2, id = ID.Gasp, volume = 0.4, pitch = 1 },
 	{
@@ -310,12 +374,41 @@ for _, gap in IntroConfig.LinkBreaks do
 		place = TV,
 	})
 end
+-- He goes on at the window: the same bang again, each a little lower as well as softer, or it is a machine.
+for index, bang in EVENTS.Bangs do
+	table.insert(CUES, {
+		at = bang.at,
+		row = FILM.Window,
+		volume = bang.hard,
+		pitch = 1 - index * 0.04,
+		place = WINDOW,
+	})
+	table.insert(CUES, {
+		at = bang.at,
+		id = ID.KillThump,
+		volume = 0.7 * bang.hard,
+		pitch = 0.5,
+		place = WINDOW,
+		beside = { row = FILM.Window, volume = 0.3 * bang.hard },
+	})
+end
+-- And at the door, where each is harder than the last.
 for index, at in EVENTS.Pounds do
-	table.insert(
-		CUES,
-		{ at = at, id = ID.ImpactWood, volume = 0.6 + index * 0.1, pitch = 0.62 - index * 0.03, place = DOOR }
-	)
-	table.insert(CUES, { at = at, id = ID.KillThump, volume = 0.4 + index * 0.1, pitch = 0.6, place = DOOR })
+	table.insert(CUES, {
+		at = at,
+		row = FILM.Door,
+		volume = 0.67 + index * 0.11,
+		pitch = 1.05 - index * 0.05,
+		place = DOOR,
+	})
+	table.insert(CUES, {
+		at = at,
+		id = ID.KillThump,
+		volume = 0.4 + index * 0.1,
+		pitch = 0.6,
+		place = DOOR,
+		beside = { row = FILM.Door, volume = 0.2 + index * 0.06 },
+	})
 end
 -- A loose bulb: a tick as it goes and one as it is back.
 for _, flicker in EVENTS.Flickers do
@@ -342,9 +435,9 @@ for index, at in EVENTS.HousesDark do
 	})
 end
 -- FADING lands, and LIGHT strikes on, as they do in the main menu.
-table.insert(CUES, { at = Titles.Beats.Fading, id = ID.KillThump, volume = 0.55, pitch = 0.64 })
+table.insert(CUES, { at = Titles.Beats.Fading, row = AudioConfig.UI.Slam, volume = 1, pitch = 1 })
 for _, at in Titles.Beats.Strikes do
-	table.insert(CUES, { at = at, id = ID.PanelPress, volume = 0.35, pitch = 1.26 })
+	table.insert(CUES, { at = at, row = AudioConfig.UI.TubeStrike, volume = 1, pitch = 1 })
 end
 
 local BEDS: { Bed } = {
@@ -407,9 +500,31 @@ local BEDS: { Bed } = {
 		pitch = { { 0, 1.12 } },
 		place = TV,
 	},
-	-- One car, coming fast. It dies where it stopped.
+	-- One car, coming fast. It is loudest as it hits, and in a tenth of a second there is nothing left of it.
+	{
+		row = FILM.Siren,
+		volume = {
+			{ EVENTS.SirenFar, 0 },
+			-- (Not before the first "Dana?" has had its quiet.)
+			{ EVENTS.SirenFar + 0.8, 0.01 },
+			{ EVENTS.SirenFar + 1.6, 0.08 },
+			{ EVENTS.SirenNear, 0.24 },
+			{ EVENTS.Crash - 0.4, 1 },
+			{ EVENTS.Crash, 0.9 },
+			{ EVENTS.Crash + 0.12, 0 },
+		},
+		pitch = {
+			{ EVENTS.SirenFar, 0.99 },
+			{ EVENTS.Crash - 0.4, 1.05 },
+			{ EVENTS.Crash, 1.05 },
+			{ EVENTS.Crash + 0.12, 0.7 },
+		},
+		place = STREET,
+	},
+	-- Without that recording: the siren of the events, bent down until it dies where the car stopped.
 	{
 		id = ID.EventSiren,
+		without = FILM.Siren,
 		volume = {
 			{ EVENTS.SirenFar, 0 },
 			-- (Not before the first "Dana?" has had its quiet.)
@@ -525,13 +640,17 @@ local BEDS: { Bed } = {
 	},
 }
 
--- The clock on the wall, once a second, for as long as there is nothing else to listen to.
-local TICK = { id = ID.HitmarkerTick, volume = 0.13, pitch = 0.72 }
+--[[ The clock on the wall, once a second, for as long as there is nothing else to listen to: its tick, and its tock.
+     (The lobby's clock is the same one, from close by.) ]]
+local CLOCK = {
+	{ row = AudioConfig.UI.ClockTick, volume = 0.45, pitch = 1 },
+	{ row = AudioConfig.UI.ClockTickFinal, volume = 0.26, pitch = 1 },
+}
 
 local Sounds = {}
 Sounds.__index = Sounds
 
-type Voice = { sound: Sound, cue: Cue, trim: number, began: number }
+type Voice = { sound: Sound, volume: number, length: number?, fade: number, began: number }
 type Under = { sound: Sound, bed: Bed, trim: number, on: boolean }
 
 export type Sounds = typeof(setmetatable(
@@ -540,11 +659,16 @@ export type Sounds = typeof(setmetatable(
 		next: number,
 		playing: { Voice },
 		beds: { Under },
-		tick: Sound,
-		tickTrim: number,
+		ticks: { { sound: Sound, trim: number } },
+		ticked: number,
 		tickAt: number,
 		clock: number,
 		at: { [Vector3]: Attachment },
+		-- The first Sound of each row of AudioConfig.Film, to ask by, and whether its recording came, once that was asked.
+		first: { [any]: Sound },
+		-- Which of them have been fetched.
+		here: { [any]: boolean },
+		came: { [any]: boolean },
 		post: Part,
 		done: boolean,
 	},
@@ -569,10 +693,31 @@ local function on(points: { Point }, t: number): number
 	return before[2]
 end
 
-local function make(self: Sounds, name: string, id: string, bus: string?, place: Vector3?): (Sound, number)
+--[[ Is that row's own recording here? Answered when it is first wanted, and it stays with that. A Sound that is not
+     loaded by then will not be heard in time, whatever the reason. ]]
+local function came(self: Sounds, row: any): boolean
+	local known = self.came[row]
+	if known == nil then
+		local first = self.first[row]
+		known = row.refused == nil and (self.here[row] == true or first ~= nil and first.IsLoaded)
+		self.came[row] = known
+	end
+	return known
+end
+
+local function make(
+	self: Sounds,
+	name: string,
+	from: { id: string?, row: any? },
+	bus: string?,
+	place: Vector3?
+): (Sound, number)
 	local sound = Instance.new("Sound")
 	sound.Name = name
-	sound.SoundId = id
+	sound.SoundId = if from.row then from.row.id else from.id or ""
+	if from.row and not self.first[from.row] then
+		self.first[from.row] = sound
+	end
 	sound.Volume = 0
 	-- In its group before it has a parent: the menu takes whatever turns up without one.
 	local trim = Buses:join(sound, bus or "Effects")
@@ -612,11 +757,14 @@ function Sounds.new(parent: Instance, breathe: () -> (), wayOut: boolean): Sound
 		next = 1,
 		playing = {},
 		beds = {},
-		tick = nil,
-		tickTrim = 1,
+		ticks = {},
+		ticked = 0,
 		tickAt = 0.6,
 		clock = 0,
 		at = {},
+		first = {},
+		here = {},
+		came = {},
 		post = post,
 		done = false,
 	}, Sounds) :: any
@@ -624,7 +772,7 @@ function Sounds.new(parent: Instance, breathe: () -> (), wayOut: boolean): Sound
 		if cue.wayOut ~= nil and cue.wayOut ~= wayOut then
 			continue
 		end
-		local sound, trim = make(self, "FL_IntroCue", cue.id, nil, cue.place)
+		local sound, trim = make(self, "FL_IntroCue", cue, nil, cue.place)
 		sound.PlaybackSpeed = cue.pitch
 		table.insert(self.cues, { cue = cue, sound = sound, trim = trim })
 		if index % 20 == 0 then
@@ -635,13 +783,48 @@ function Sounds.new(parent: Instance, breathe: () -> (), wayOut: boolean): Sound
 		if bed.wayOut ~= nil and bed.wayOut ~= wayOut then
 			continue
 		end
-		local sound, trim = make(self, "FL_IntroBed", bed.id, bed.bus, bed.place)
+		local sound, trim = make(self, "FL_IntroBed", bed, bed.bus, bed.place)
 		sound.Looped = true
 		table.insert(self.beds, { sound = sound, bed = bed, trim = trim, on = false })
 	end
-	self.tick, self.tickTrim = make(self, "FL_IntroTick", TICK.id, "Ambience", nil)
-	self.tick.PlaybackSpeed = TICK.pitch
+	for index, half in CLOCK do
+		local sound, trim = make(self, "FL_IntroTick", half, "Ambience", nil)
+		self.ticks[index] = { sound = sound, trim = trim }
+	end
+	-- A Sound may be fetched only when it is played, and `came` asks before that. So these are asked for now.
+	for row, sound in self.first do
+		task.spawn(function()
+			-- (It throws where it cannot run at all. Then the Sound itself says whether it is there.)
+			pcall(function()
+				ContentProvider:PreloadAsync({ sound }, function(_content: string, status: any)
+					if status == Enum.AssetFetchStatus.Success then
+						self.here[row] = true
+					end
+				end)
+			end)
+		end)
+	end
 	return self
+end
+
+--[[ How loud a cue is, how much of it there is and how many seconds of that fade, by the ear. Its Sound is made
+     ready for it: a row whose recording did not come is played with its stand-in. ]]
+local function ready(self: Sounds, cue: any, sound: Sound): (number, number?, number)
+	local row = cue.row
+	if not row then
+		local beside = cue.beside
+		local volume = if beside and came(self, beside.row) then beside.volume else cue.volume
+		return volume, cue.length, cue.fade or 0
+	end
+	-- (One that was refused has its stand-in's values in it already.)
+	local say = if came(self, row) then row else row.standIn or row
+	if sound.SoundId ~= say.id then
+		sound.SoundId = say.id
+	end
+	local pitch = say.pitchMin * cue.pitch
+	sound.PlaybackSpeed = pitch
+	-- AudioConfig counts in seconds of the recording.
+	return say.volume * cue.volume, say.length and say.length / pitch, (say.fadeOut or 0) / pitch
 end
 
 --[[ The film is at `t`, `dt` after the last time. The clock on the wall goes by `dt` and not
@@ -653,47 +836,71 @@ function Sounds.step(self: Sounds, t: number, dt: number)
 	self.clock += dt
 	if t <= IntroConfig.PressAt and self.clock >= self.tickAt then
 		self.tickAt = math.max(self.tickAt + 1, self.clock)
-		self.tick.Volume = TICK.volume * self.tickTrim
-		self.tick.TimePosition = 0
-		self.tick:Play()
+		self.ticked += 1
+		local half = (self.ticked - 1) % #CLOCK + 1
+		local tick = self.ticks[half]
+		local volume, length, fade = ready(self, CLOCK[half], tick.sound)
+		tick.sound.Volume = volume * tick.trim
+		tick.sound.TimePosition = 0
+		tick.sound:Play()
+		if length then
+			-- (A recording of a clock may go on ticking. One is wanted.)
+			local loud = volume * tick.trim
+			table.insert(
+				self.playing,
+				{ sound = tick.sound, volume = loud, length = length, fade = fade, began = self.clock }
+			)
+		end
 	end
 
 	while self.next <= #self.cues and self.cues[self.next].cue.at <= t do
 		local due = self.cues[self.next]
 		self.next += 1
 		if t - due.cue.at <= LATE then
-			due.sound.Volume = due.cue.volume * due.trim
-			due.sound:Play()
-			table.insert(self.playing, {
-				sound = due.sound,
-				cue = due.cue,
-				trim = due.trim,
-				began = self.clock,
-			})
+			local volume, length, fade = ready(self, due.cue, due.sound)
+			if volume > 0 then
+				due.sound.Volume = volume * due.trim
+				due.sound:Play()
+				table.insert(self.playing, {
+					sound = due.sound,
+					volume = volume * due.trim,
+					length = length,
+					fade = fade,
+					began = self.clock,
+				})
+			end
 		end
 	end
 	for index = #self.playing, 1, -1 do
 		local voice = self.playing[index]
-		local length = voice.cue.length
+		local length = voice.length
 		if length then
 			local left = length - (self.clock - voice.began)
-			local fade = voice.cue.fade or 0
+			local fade = voice.fade
 			if left <= 0 then
 				voice.sound:Stop()
 				table.remove(self.playing, index)
 			elseif left < fade then
-				voice.sound.Volume = voice.cue.volume * voice.trim * left / fade
+				voice.sound.Volume = voice.volume * left / fade
 			end
 		end
 	end
 
 	for _, under in self.beds do
-		local volume = on(under.bed.volume, t)
+		local bed = under.bed
+		local volume = on(bed.volume, t)
+		local row = bed.row
+		if volume > 0.0005 and (row or bed.without) and came(self, row or bed.without) == (row == nil) then
+			volume = 0
+		end
+		if row then
+			volume *= row.volume
+		end
 		if volume > 0.0005 then
 			under.sound.Volume = volume * under.trim
-			local pitch = under.bed.pitch
+			local pitch = bed.pitch
 			if pitch then
-				under.sound.PlaybackSpeed = on(pitch, t)
+				under.sound.PlaybackSpeed = on(pitch, t) * (if row then row.pitchMin else 1)
 			end
 			if not under.on then
 				under.on = true
@@ -713,7 +920,10 @@ function Sounds.destroy(self: Sounds)
 		return
 	end
 	self.done = true
-	local all = { self.tick }
+	local all = {}
+	for _, tick in self.ticks do
+		table.insert(all, tick.sound)
+	end
 	for _, due in self.cues do
 		table.insert(all, due.sound)
 	end

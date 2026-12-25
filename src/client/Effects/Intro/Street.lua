@@ -582,14 +582,14 @@ local function lamp(kit, spot: Vector3, out)
 	cone.Segments = 1
 	cone.Color = ColorSequence.new(rgb(255, 206, 140))
 	cone.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.55),
-		NumberSequenceKeypoint.new(0.4, 0.76),
-		NumberSequenceKeypoint.new(1, 0.94),
+		NumberSequenceKeypoint.new(0, 0.6),
+		NumberSequenceKeypoint.new(0.4, 0.83),
+		NumberSequenceKeypoint.new(1, 0.97),
 	})
 	cone.LightEmission = 1
 	cone.LightInfluence = 0
 	cone.Parent = out.lampGlass
-	out.cones = SoftShaft.fill(cone, 10)
+	out.cones = SoftShaft.mist(cone)
 	table.insert(out.cones, cone)
 	-- Its light on the wet road: a long pale smear toward whoever looks.
 	out.smear = kit:egg(

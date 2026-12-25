@@ -3,23 +3,26 @@
 	ImportedSmith — the gunsmith's workbench, the parts that go on guns, the charms and the coats of paint,
 	laid ready for everybody who needs them (Shared/Util/SmithPieces).
 
-	Two files out of models/, each imported once: Gunsmith-1.glb with the bench and everything on it, and
-	Paint-1.glb and Paint-2.glb with a coat for every gun and pattern. How the first is found and
-	what is done with it: ImportedSet. What is not there, or did not come in well, is built out of blocks
-	(Shared/Util/PartBlocks and BenchBlocks), so that every part can be bought, fitted and seen in a place
-	where nobody has imported anything.
+	Four files out of models/, each imported once: Gunsmith-1.glb with the bench and everything on it,
+	Paint-1.glb and Paint-2.glb with a coat for every gun and pattern, and Gold-1.glb with every gun's coat of
+	gold. How the first is found and what is done with it: ImportedSet. What is not there, or did not come in
+	well, is built out of blocks (Shared/Util/PartBlocks and BenchBlocks), so that every part can be bought,
+	fitted and seen in a place where nobody has imported anything.
 
 	Every piece gets its frame back: its pivot is the 0, 0, 0 it was modeled round, whichever way its mesh
 	lies, and the points in it are attachments.
 
 	A coat is a mesh nobody ever sees. What it is for is the SurfaceAppearance on it, which no script can
-	make and any script can copy (Shared/Util/GunPaint).
+	make and any script can copy (Shared/Util/GunPaint). The gold came later than the others and in a file of its
+	own. A place without that file has nothing wrong with it: gold is plain metal there, as it was.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GunsmithConfig = require(Shared.Config.GunsmithConfig)
+local GunPaint = require(Shared.Util.GunPaint)
 local SmithPieces = require(Shared.Util.SmithPieces)
 
 local Util = Shared:WaitForChild("Util")
@@ -104,7 +107,7 @@ end
 -- So many names in a line of the Output.
 local NAMED = 6
 
-local PATTERNS = {}
+local PATTERNS = { [fold(GunPaint.Gilt)] = GunPaint.Gilt }
 for _, paint in GunsmithConfig.Paints do
 	PATTERNS[fold(paint.pattern)] = paint.pattern
 end
@@ -129,36 +132,83 @@ local function coatOf(name: string): string?
 	return nil
 end
 
---[[ Said when some guns have coats and others have not: one of the two files is not there, or not whole. `with`
-     has every gun a coat came for. "" when none is without. ]]
-local function without(with: { [string]: boolean }): string
+--[[ Where a coat may lie: wherever anything imported may. And the gold when it was let go beside Assets and not in
+     it, which ImportedSet does not know by its file's name. ]]
+local function places(): { Instance }
+	local list = ImportedSet.places()
+	for _, root in { ReplicatedStorage, ServerStorage } :: { Instance } do
+		for _, child in root:GetChildren() do
+			if child:IsA("Model") and string.find(child.Name, "^Gold%-%d") then
+				table.insert(list, child)
+			end
+		end
+	end
+	return list
+end
+
+--[[ How many guns of the bench have a coat, and which have none, in words for the Output. `with` has every gun
+     a coat came for. (A pair has two coats of each pattern, and is one gun.) ]]
+local function counted(with: { [string]: boolean }): (number, number, string)
 	local names: { string } = {}
+	local have = 0
 	for id in GunsmithConfig.Guns do
-		if not with[id] and not (with[id .. "L"] and with[id .. "R"]) then
+		if with[id] or (with[id .. "L"] and with[id .. "R"]) then
+			have += 1
+		else
 			table.insert(names, id)
 		end
 	end
-	if #names == 0 then
+	table.sort(names)
+	return have,
+		#names,
+		table.concat(names, ", ", 1, math.min(#names, NAMED))
+			.. (if #names > NAMED then " and others" else "")
+end
+
+--[[ Said when some guns have coats and others have not: one of the two files is not there, or not whole.
+     "" when none is without. ]]
+local function without(with: { [string]: boolean }): string
+	local _, lost, names = counted(with)
+	if lost == 0 then
 		return ""
 	end
-	table.sort(names)
 	return string.format(
-		" %d %s none and %s painted plain (%s%s): import Paint-1.glb and Paint-2.glb, both.",
-		#names,
-		if #names == 1 then "gun has" else "guns have",
-		if #names == 1 then "is" else "are",
-		table.concat(names, ", ", 1, math.min(#names, NAMED)),
-		if #names > NAMED then " and others" else ""
+		" %d %s none and %s painted plain (%s): import Paint-1.glb and Paint-2.glb, both.",
+		lost,
+		if lost == 1 then "gun has" else "guns have",
+		if lost == 1 then "is" else "are",
+		names
 	)
+end
+
+--[[ How it is with the gold, in one sentence. `gilt` has every gun its coat came for, and `gray` is how many
+     came without a picture. No Gold-1 at all is no mistake, and is said as what it is. ]]
+local function gold(gilt: { [string]: boolean }, gray: number): string
+	local have, lost, names = counted(gilt)
+	if have > 0 and lost == 0 then
+		return string.format("The gold is in, for %d guns.", have)
+	elseif have > 0 then
+		return string.format(
+			"The gold is in for %d of %d guns, and not for %s: import Gold-1.glb again.",
+			have,
+			have + lost,
+			names
+		)
+	elseif gray > 0 then
+		return "The gold came without its textures, so a golden gun is plain metal. Import Gold-1.glb again with "
+			.. "the importer's own settings: docs/GUNSMITH.md."
+	end
+	return "The gold is not: a golden gun is plain metal until Gold-1.glb is imported."
 end
 
 local function coats(): { string }
 	local folder = Instance.new("Folder")
 	folder.Name = SmithPieces.Coats
-	local found, plain = 0, 0
-	local guns: { [string]: boolean } = {}
+	-- Of the paint and of the gold: how many are good, how many came without a picture, and for which guns.
+	local paint = { found = 0, gray = 0, guns = {} :: { [string]: boolean } }
+	local gilt = { found = 0, gray = 0, guns = {} :: { [string]: boolean } }
 	local came: { [Instance]: boolean } = {}
-	for _, place in ImportedSet.places() do
+	for _, place in places() do
 		for _, part in place:GetDescendants() do
 			if not part:IsA("BasePart") then
 				continue
@@ -168,9 +218,11 @@ local function coats(): { string }
 				continue
 			end
 			came[part.Parent :: Instance] = true
+			local gun, pattern = string.match(name, "^" .. SmithPieces.Coat .. "(%w+)_(%w+)$")
+			local of = if pattern == GunPaint.Gilt then gilt else paint
 			local look = part:FindFirstChildWhichIsA("SurfaceAppearance")
 			if not look then
-				plain += 1
+				of.gray += 1
 				part:Destroy()
 				continue
 			end
@@ -188,8 +240,8 @@ local function coats(): { string }
 			part.CanTouch = false
 			part.CanQuery = false
 			part.Parent = folder
-			found += 1
-			guns[string.match(name, "^" .. SmithPieces.Coat .. "(%w+)_") :: string] = true
+			of.found += 1
+			of.guns[gun :: string] = true
 		end
 	end
 	-- What they came in, when nothing is left in it.
@@ -202,32 +254,40 @@ local function coats(): { string }
 		end
 	end
 	folder.Parent = ReplicatedStorage
-	if found == 0 then
-		return if plain > 0
-			then {
-				"the coats of paint out of Paint-1.glb and Paint-2.glb came without their textures, so guns are "
-					.. "painted plain. Import the two again with the importer's own settings: docs/GUNSMITH.md.",
-			}
-			else {}
+
+	local ofGold = gold(gilt.guns, gilt.gray)
+	if paint.found > 0 then
+		return {
+			string.format(
+				"the coats of paint are in: %d coats for %d guns.%s %s",
+				paint.found,
+				(counted(paint.guns)),
+				without(paint.guns),
+				ofGold
+			),
+			--[[ Whether a picture came with the clear places in it no script can ask, and only this paint shows it
+			     at a glance: a light pattern on a dark ground. ]]
+			"to see that the paint came in whole, look at WALLY NIGHT on the workbench: the Wallys on the gun have "
+				.. "to be light. If they are dark, the import lost a part of the pictures.",
+		}
 	end
-	-- (A pair has two coats of each pattern, and is one gun.)
-	local count = 0
-	for id in GunsmithConfig.Guns do
-		if guns[id] or guns[id .. "L"] or guns[id .. "R"] then
-			count += 1
-		end
+	local lines = {}
+	if paint.gray > 0 then
+		table.insert(
+			lines,
+			"the coats of paint out of Paint-1.glb and Paint-2.glb came without their textures, so guns are "
+				.. "painted plain. Import the two again with the importer's own settings: docs/GUNSMITH.md."
+		)
 	end
-	return {
-		string.format("the coats of paint are in: %d coats for %d guns.%s", found, count, without(guns)),
-		--[[ Whether a picture came with the clear places in it no script can ask, and only this paint shows it
-		     at a glance: a light pattern on a dark ground. ]]
-		"to see that the paint came in whole, look at WALLY NIGHT on the workbench: the Wallys on the gun have "
-			.. "to be light. If they are dark, the import lost a part of the pictures.",
-	}
+	-- The gold alone is something to tell as well. (A line begins small.)
+	if gilt.found > 0 or gilt.gray > 0 then
+		table.insert(lines, string.lower(string.sub(ofGold, 1, 1)) .. string.sub(ofGold, 2))
+	end
+	return lines
 end
 
 --[[ Lays everything out. Answers what there is to tell the place's owner: a line for each file that is
-     there, and none for one that is not. ]]
+     there, and none for one that is not. (Only of the gold the paint's line says that it is not there.) ]]
 function ImportedSmith.settle(): { string }
 	local lines = ImportedSet.settle({
 		pieces = PIECES,

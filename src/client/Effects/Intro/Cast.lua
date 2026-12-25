@@ -711,6 +711,19 @@ function Cast:_sit(person: any, t: number, waited: number, view: CFrame?)
 		end
 	end
 
+	-- And the hands on the window, which go on after the first, a little.
+	if not self.options.reduced then
+		for _, bang in EVENTS.Bangs do
+			local since = t - bang.at - 0.06
+			if since > 0 and since < 0.4 then
+				local jump = (1 - since / 0.4) ^ 2 * person.big * bang.hard
+				pose.waist -= V(8 * jump, 0, 0)
+				pose.shoulderR += V(10 * jump, 0, 4 * jump)
+				pose.shoulderL += V(10 * jump, 0, -4 * jump)
+			end
+		end
+	end
+
 	-- Where the hips are: as deep in the cushion as it gives, on the floor, or a leg over it.
 	local rest = if kind == "Stand" then body.leg elseif kind == "Rug" then body.lift else body.lift - SINK
 	pose.pelvis = V(pose.pelvis.X, rest / body.scale + pose.pelvis.Y, pose.pelvis.Z)
@@ -772,6 +785,9 @@ function Cast:_sit(person: any, t: number, waited: number, view: CFrame?)
 	end
 end
 
+-- How long before each bang on the window his hands begin to come off it.
+local DRAWN = 0.3
+
 function Cast:_stand(t: number)
 	local walker = self.walker
 	if not walker then
@@ -809,14 +825,30 @@ function Cast:_stand(t: number)
 	if place == "Glass" then
 		-- Hands first, and the rest of him behind them.
 		local hit = math.exp(-since * 7) * math.cos(since * 22)
-		out.trunk -= V(6 * hit, 0, 0)
+		-- And again. Both hands come off the glass, one farther than the other, and are on it with the bang.
+		local backR, backL, last = 0, 0, EVENTS.Slam + 0.5
+		for index, bang in EVENTS.Bangs do
+			local after = t - bang.at
+			if after >= 0 then
+				hit += bang.hard * math.exp(-after * 7) * math.cos(after * 22)
+				last = bang.at + 0.3
+			elseif after > -DRAWN then
+				-- Slowly away from it and fast onto it.
+				local back = math.sin(math.pi * (1 + after / DRAWN) ^ 1.7) * (0.95 + 0.6 * bang.hard)
+				local right = index % 2 == 1
+				backR += back * (if right then 1 else 0.45)
+				backL += back * (if right then 0.45 else 1)
+			end
+		end
+		out.trunk += V(7 * math.max(backR, backL) - 6 * hit, 0, 0)
 		out.neck += V(12 * hit, 0, 0)
 		local pane = self.at * ROOM.Window
 		local away = (pane - mark.Position):Dot(mark.LookVector) - 0.12
-		local slid = math.max(since - 0.8, 0)
+		-- The left one slides down once he is done.
+		local slid = math.max(t - last, 0)
 		reach = {
-			R = mark * V(1.08, 4.3 * scale, -away),
-			L = mark * V(-1.3, (3.85 - math.min(slid * 0.35, 0.5)) * scale, -away),
+			R = mark * V(1.08, (4.3 + backR * 0.35) * scale, backR - away),
+			L = mark * V(-1.3, (3.85 + backL * 0.35 - math.min(slid * 0.35, 0.5)) * scale, backL - away),
 		}
 	elseif place == "Behind" then
 		-- He is still coming.

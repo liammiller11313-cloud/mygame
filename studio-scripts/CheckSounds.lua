@@ -5,10 +5,11 @@
 	Press Play, set the COMMAND BAR to Client (Test tab, "Current: Client"), paste this and press
 	Enter. For every sound that replaced an older one (AudioConfig, `standIn`) the Output says
 	whether this place may play it, how long the recording is, how much of it the game uses, and
-	for what. Then it plays them one after the other, each with its name in the Output, so that
-	somebody can listen and say which one is wrong.
+	for what: a gun, an infected, the interface and the gunsmith's bench (UI), a suppressor
+	(Suppressed), or the film before a Campaign round (Film). Then it plays them one after the
+	other, each with its name in the Output, so that somebody can listen and say which one is wrong.
 
-	Two answers matter most:
+	Three answers matter most:
 
 	  FAILED    this place is not allowed to play it. The game plays the old sound instead, by
 	            itself, and that cue wants another id. (Allow it for this experience, or pick
@@ -17,11 +18,49 @@
 	            be ONE shot. If it is a burst, the gun uses only its first shot, and that is a
 	            number to set: tell whoever writes the code.
 
-	It changes nothing. Say PLAY = false for the list only.
+	  hits?     the film's fist on the door (Film.Door) and hand on the window (Film.Window). The
+	            film plays the beginning of each, and again for every hit there is to see: listen to
+	            whether the recording is one hit or several, and how long the first of them is.
+
+	It changes nothing. Say PLAY = false for the list only. NEW = true is only the twenty-six of
+	25 December.
 ]]
 local PLAY = true
+local NEW = false
 local LONG_FOR_A_SHOT = 1.6 -- seconds; a single shot with its tail is mostly shorter
 local WAIT = 10 -- seconds, at most, for one to arrive
+-- One shot each, by the bank they are in; and what is one hit out of a recording that may have several.
+local SHOTS = { WeaponFire = true, Suppressed = true }
+local HITS = { ["Film.Door"] = true, ["Film.Window"] = true }
+local OF_CHRISTMAS = {
+	RpgLaunch = true,
+	FlareGunShot = true,
+	SuppressedShot = true,
+	SniperRifleShot = true,
+	CarCrash = true,
+	WindowBang = true,
+	DoorPound = true,
+	PoliceSiren = true,
+	RockCrack = true,
+	MechanicalRoar = true,
+	SprayPaint = true,
+	Wrench = true,
+	-- The interface's.
+	LevelUp = true,
+	RubberStamp = true,
+	PaperSlam = true,
+	CounterTick = true,
+	ClockTick = true,
+	ClockTock = true,
+	FluorescentLight = true,
+	LampSwitch = true,
+	RadioBeep = true,
+	SoftChime = true,
+	WalkieClick = true,
+	Ping = true,
+	DrawerOpen = true,
+	TypewriterKey = true,
+}
 
 local ContentProvider = game:GetService("ContentProvider")
 local SoundService = game:GetService("SoundService")
@@ -40,11 +79,18 @@ for category, bank in AudioConfig do
 			for _, id in if row.refused then { row.refused } else row.ids or { row.id } do
 				local entry = byId[id]
 				if not entry then
-					entry = { id = id, cues = {}, row = row, gun = category == "WeaponFire", name = "?" }
+					entry = { id = id, cues = {}, row = row, name = "?" }
 					byId[id] = entry
 					table.insert(order, entry)
 				end
-				table.insert(entry.cues, category .. "." .. tostring(key))
+				local cue = category .. "." .. tostring(key)
+				table.insert(entry.cues, cue)
+				entry.gun = entry.gun or SHOTS[category]
+				entry.hits = entry.hits or HITS[cue]
+				-- The one that uses the most of it says how much that is.
+				if row.length and entry.row.length and row.length > entry.row.length then
+					entry.row = row
+				end
 			end
 		end
 	end
@@ -52,6 +98,13 @@ end
 for name, id in AudioConfig.Id do
 	if byId[id] then
 		byId[id].name = name
+	end
+end
+if NEW then
+	for index = #order, 1, -1 do
+		if not OF_CHRISTMAS[order[index].name] then
+			table.remove(order, index)
+		end
 	end
 end
 table.sort(order, function(a, b)
@@ -84,7 +137,10 @@ for _, entry in order do
 			then string.format("the first %.2f s are used", math.min(entry.row.length, sound.TimeLength))
 			elseif entry.row.looped then "looped"
 			else "all of it is used"
-		local doubt = if entry.gun and sound.TimeLength > LONG_FOR_A_SHOT then "   several?" else ""
+		local doubt = if entry.gun and sound.TimeLength > LONG_FOR_A_SHOT
+			then "   several?"
+			elseif entry.hits then "   hits?"
+			else ""
 		print(
 			string.format(
 				"[CheckSounds] ok      %-16s %6.2f s, %s%s   %s   (%s)",

@@ -87,6 +87,7 @@ local function linesOf(id: string, number: number): { any }
 	local taken = {}
 	for _, line in require(script.Parent.Lines).of(IntroConfig.Places.Zombieville, false) do
 		if line.id == id or (line.id == "inside" and id == "news") then
+			line = line.plain or line
 			line.voice, line.recording = tostring(number), nil
 			-- The link to Dana breaks up at three times of the film. Only the voice is wanted here, so it is said at
 			-- times that the film does not have.

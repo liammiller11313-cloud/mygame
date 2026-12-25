@@ -1115,7 +1115,7 @@ local function try(id: string)
 		scene:show(state.weaponId, text, gun.tag)
 		scene:put(id, at, was, function()
 			-- Set down on the gun.
-			UiSound.play(AudioConfig.UI.Stamp, 1.25)
+			UiSound.play(AudioConfig.UI.Thud, 1.25)
 		end)
 	end
 	scene:watch(scene:point(if isSlot(at) then at else "Mat"))
@@ -1180,7 +1180,8 @@ function press.main()
 		if at ~= "Paint" then
 			scene:put(nil, at, id)
 		end
-		UiSound.play(AudioConfig.UI.MeleeDraw)
+		-- A part is unscrewed. A charm is unhooked, and a paint is only gone.
+		UiSound.play(if isSlot(at) then AudioConfig.UI.WrenchOff else AudioConfig.UI.MeleeDraw)
 		refresh()
 	elseif does == "buy" and id then
 		if state.trying ~= id then
@@ -1287,7 +1288,7 @@ function press.typed(text: string)
 		return
 	end
 	if #clean > #state.typed then
-		UiSound.play(AudioConfig.UI.CountTick, 0.8)
+		UiSound.play(AudioConfig.UI.TypeKey)
 	end
 	state.typed = clean
 	refresh()
@@ -1342,7 +1343,7 @@ local function punchStep(dt: number)
 	if due > work.done and work.done < #work.text then
 		work.done = math.min(due, #work.text)
 		glass.label.box.Text = string.sub(work.text, 1, work.done)
-		UiSound.play(AudioConfig.UI.TubeStrike, 0.78, (work.done % 3) / 2)
+		UiSound.play(AudioConfig.UI.PunchKey, nil, (work.done % 3) / 2)
 	end
 	if work.done >= #work.text and work.t > #work.text * SMITH.Punch + 0.35 then
 		state.punch = nil

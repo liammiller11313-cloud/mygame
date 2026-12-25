@@ -11,8 +11,9 @@
 
 	Two things go on top. In the shots where people are frightened somebody seems to be
 	holding the camera: a slow sway of a degree or so. And what is loud jolts it: the crash,
-	the slam, each pound on the door, and the door coming in. Both are worked out from `t`
-	alone, like everything here, so a screen that jumps ahead lands in the same picture.
+	the slam and the bangs after it, each pound on the door, and the door coming in. Both are
+	worked out from `t` alone, like everything here, so a screen that jumps ahead lands in the
+	same picture.
 
 	Under Reduce Motion there is none of that. A shot is one still picture, taken two thirds
 	of the way along its path, which is about where each of them was going. Where your own
@@ -49,6 +50,9 @@ local JOLTS: { { number } } = {
 	{ EVENTS.Slam, 3.2, 0.7 },
 	{ EVENTS.Burst, 3.6, 0.6 },
 }
+for _, bang in EVENTS.Bangs do
+	table.insert(JOLTS, { bang.at, 1.7 * bang.hard, 0.3 })
+end
 for _, at in EVENTS.Pounds do
 	table.insert(JOLTS, { at, 1.4, 0.4 })
 end

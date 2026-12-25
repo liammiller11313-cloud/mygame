@@ -4911,8 +4911,8 @@ function CutsceneController:play(spec): boolean
 			beam.Segments = 1
 			beam.Enabled = false
 			beam.Parent = model
-			-- Several, one inside the other, so that it has no edge (Shared/Util/SoftShaft).
-			state.beamInside = require(Shared.Util.SoftShaft).fill(beam, 8)
+			-- With no edge to it, as light in dust is (Shared/Util/SoftShaft).
+			state.beamInside = require(Shared.Util.SoftShaft).mist(beam)
 			state.beam = beam
 			state.beamEnd = anchor
 		end
@@ -5054,6 +5054,7 @@ function CutsceneController:play(spec): boolean
 				beam = state.beam,
 				reduced = state.reduced,
 				painted = state.follow ~= nil,
+				own = state.builtIn == true,
 				trove = state.trove,
 			})
 		end)

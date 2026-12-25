@@ -35,6 +35,9 @@ local DARK = 50.2 -- the torch is found in the dark, and comes on in the hand
 -- Under the house, for what is not to be seen (see Intro/Cast).
 local AWAY = ROOM.At * C(0, -60, 0)
 
+--[[ The bowl goes over with the last of the bangs on the window. The slam itself nobody sees from in here, and by the
+     time their faces are in the picture it would be on the floor already. ]]
+local SPILLS = EVENTS.Bangs[#EVENTS.Bangs].at
 -- Popcorn thrown up: how fast, and what brings it down.
 local GRAVITY = 32
 local FLOOR = 0.14
@@ -284,17 +287,17 @@ function CastProps:bowl(t: number, where: CFrame)
 			})
 		end
 	end
-	if t < EVENTS.Slam then
+	if t < SPILLS then
 		self.lap = where
 		put(self.dish, where)
 	end
 end
 
 function CastProps:_toss(t: number)
-	if not self.dish or t < EVENTS.Slam then
+	if not self.dish or t < SPILLS then
 		return
 	end
-	local since = t - EVENTS.Slam
+	local since = t - SPILLS
 	local from = self.lap or self.at * C(2.4, 1.9, 2)
 	local floor = self.at.Position.Y + FLOOR
 	for _, each in self.tossed do

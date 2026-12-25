@@ -109,15 +109,38 @@ local DIP_EVERY = { 24, 38 }
 
 local random = Random.new()
 
---[[ The steam of a machine, heard from close by and for as long as the can is open: the game has no
-     spray can of its own yet (docs/GUNSMITH.md). ]]
-local HISS = table.clone(AudioConfig.Infected.MetallicVent)
-HISS.volume = 0.24
-HISS.length = 1
-HISS.fadeOut = 0.35
+--[[ Somebody who goes through the paints hears the can once, and then a softer one for each that comes within
+     AGAIN seconds of the last. One within a moment of it says nothing: it is still that can. ]]
+local AGAIN, MOMENT = 4, 1
+local SOFTER = 0.45
 
 local function sound(cue: any, scale: number?)
 	UiSound.play(cue, scale)
+end
+
+local function hiss(self)
+	local since = self.clock - (self.sprayed or -math.huge)
+	if since < MOMENT then
+		return
+	end
+	self.sprayed = self.clock
+	local cue = AudioConfig.UI.SprayPaint
+	if since < AGAIN then
+		cue = table.clone(cue)
+		cue.volume *= SOFTER
+	end
+	sound(cue)
+end
+
+--[[ The key at a part, at its first, second or third turn. The recording plays once and goes on through all of
+     them. Without it each turn clicks. ]]
+local function ratchet(turn: number)
+	local cue = AudioConfig.UI.Wrench
+	if cue.refused then
+		sound(cue, 0.9 + (turn - 1) * 0.06)
+	elseif turn == 1 then
+		sound(cue)
+	end
 end
 
 -- ── building it ─────────────────────────────────────────────────────────────
@@ -524,8 +547,7 @@ function Scene.open(self, list: { any }?, on: string?)
 	self:settle()
 	self.on = on
 	if list == nil and self.drawer.want == 1 or list ~= nil then
-		-- Wood on wood, low for a drawer that comes out.
-		sound(AudioConfig.UI.Stamp, if list then 0.86 else 0.98)
+		sound(if list then AudioConfig.UI.DrawerOut else AudioConfig.UI.DrawerIn)
 	end
 	self.drawer:set(list, UiMotion.isReduced())
 	self:absent(on)
@@ -541,13 +563,13 @@ end
 
 -- ── the key ─────────────────────────────────────────────────────────────────
 
--- Screws on what is in that place: three turns, three clicks. `done` when the key is off it again.
+-- Screws on what is in that place, with three turns. `done` when the key is off it again.
 function Scene.key(self, slot: string, done: (() -> ())?)
 	if self.turning then
 		self.turning = nil
 	end
 	if UiMotion.isReduced() then
-		sound(AudioConfig.UI.TubeStrike)
+		ratchet(1)
 		self.hexKey.Parent = nil
 		if done then
 			done()
@@ -576,7 +598,7 @@ local function turnKey(self, dt: number)
 		turn = whole + ease.outCubic(math.min((step - whole) / 0.8, 1))
 		if work.clicks <= whole then
 			work.clicks = whole + 1
-			sound(AudioConfig.UI.TubeStrike, 0.9 + whole * 0.06)
+			ratchet(whole + 1)
 			if whole == KEY.turns - 1 then
 				self:dip()
 			end
@@ -608,7 +630,7 @@ function Scene.coat(self, weaponId: string, text: string?, tag: string?, id: str
 	local still = UiMotion.isReduced() or not paint
 	if not self.mat:show(weaponId, text, tag, not still) or still then
 		if paint then
-			sound(HISS, 1.5)
+			hiss(self)
 		end
 		if done then
 			done()
@@ -690,7 +712,7 @@ local function spray(self, dt: number)
 		local share = (t - along) / SPRAY.along
 		if not work.hissed then
 			work.hissed = true
-			sound(HISS, 1.5)
+			hiss(self)
 		end
 		at = begins + Vector3.new((right - left) * share, 0, 0)
 		self.mat:paint(share)
@@ -996,7 +1018,8 @@ function Scene.step(self, dt: number)
 	camera(self, dt, reduced)
 	self.mat:step(dt, reduced)
 	if self.drawer:step(dt, reduced) == "out" then
-		sound(AudioConfig.UI.Stamp, 1.12)
+		-- Against its stop.
+		sound(AudioConfig.UI.Thud, 1.12)
 	end
 	if self.on and self.drawer:isMoving() then
 		-- What is on the gun is not in the drawer, whatever that was filled with on the way.

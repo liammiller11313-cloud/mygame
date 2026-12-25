@@ -164,6 +164,9 @@ local PAINTED = 1.1
      outline EDGE_MAX at the most, there from SHEEN_NEAR studs between the
      camera and the airframe's middle and full by SHEEN_FAR. ]]
 local SHEEN_FILL = Color3.fromRGB(118, 138, 178)
+--[[ Over the game's own helicopter it is that one's paint, as the moon has it: a gray fill over olive drab, and it was
+     a gray cut-out of a helicopter in the real pictures of a win. A helicopter of the owner's may be of any color. ]]
+local SHEEN_DRAB = Color3.fromRGB(112, 132, 100)
 local SHEEN_EDGE = Color3.fromRGB(196, 214, 248)
 local SHEEN_FILL_MAX = 0.16
 local SHEEN_EDGE_MAX = 0.42
@@ -177,7 +180,9 @@ local SHEEN_FAR = 180
      Each part of it comes in by its own distance, FROM studs to TO:
        the sheen's edge, FAR_EDGE opaque at the most for SHEEN_EDGE_MAX, and
        its fill, FAR_FILL for SHEEN_FILL_MAX, where the fog has taken the lit
-       hull: pale enough to stand off a black sky, and still a dark hull;
+       hull: pale enough to stand off a black sky, and still a dark hull.
+       FAR_DRAB for the game's own: its fill has the hull's color, so less of
+       it does, and the stripe, the numbers and the glass are seen through it;
        the Beam, FAR_BEAM times as bright, only past the distance a sweep of it
        can cross the lens from.
      The rotors' blades are solid through a Sighting that starts further out
@@ -188,6 +193,7 @@ local FAR_EDGE = 0.75
 local FAR_EDGE_FROM = 70
 local FAR_EDGE_TO = 170
 local FAR_FILL = 0.42
+local FAR_DRAB = 0.28
 local FAR_FILL_FROM = 90
 local FAR_FILL_TO = 220
 local FAR_BEAM = 2.6
@@ -344,17 +350,19 @@ end
      (night times weight) of the night light and `far` of the far look: how
      opaque its sheen's fill and edge are, how many times as bright its Beam,
      and how much there is of its lamps. With no `far`: the sheen up to its
-     own maxima, the Beam as it was built, and no lamps. ]]
+     own maxima, the Beam as it was built, and no lamps. `own`: it is the
+     game's helicopter. ]]
 function CutsceneNight.farLook(
 	distance: number,
 	amount: number,
-	far: number
+	far: number,
+	own: boolean?
 ): (number, number, number, number)
 	local glow = amount * CutsceneNight.sheen(distance)
 	local fill = far * smooth((distance - FAR_FILL_FROM) / (FAR_FILL_TO - FAR_FILL_FROM))
 	local edge = far * smooth((distance - FAR_EDGE_FROM) / (FAR_EDGE_TO - FAR_EDGE_FROM))
 	local beam = far * smooth((distance - FAR_BEAM_FROM) / (FAR_BEAM_TO - FAR_BEAM_FROM))
-	return glow * (SHEEN_FILL_MAX + (FAR_FILL - SHEEN_FILL_MAX) * fill),
+	return glow * (SHEEN_FILL_MAX + ((if own then FAR_DRAB else FAR_FILL) - SHEEN_FILL_MAX) * fill),
 		glow * (SHEEN_EDGE_MAX + (FAR_EDGE - SHEEN_EDGE_MAX) * edge),
 		1 + (FAR_BEAM - 1) * amount * beam,
 		amount * edge
@@ -403,8 +411,8 @@ export type Rig = {
 --[[ What play() hands over: its own copy of the helicopter, and that model's
      parts as resolveParts found them; the film's ColorCorrectionEffect, whose
      values as built are what the lift is added to; the searchlight's Beam;
-     whether Reduce Motion is on; whether that copy is in meshes; and its
-     trove. ]]
+     whether Reduce Motion is on; whether that copy is in meshes; whether it is
+     the game's own helicopter, in meshes or not; and its trove. ]]
 export type Spec = {
 	model: Model,
 	parts: { [string]: any },
@@ -412,6 +420,7 @@ export type Spec = {
 	beam: Beam?,
 	reduced: boolean,
 	painted: boolean?,
+	own: boolean?,
 	trove: any,
 }
 
@@ -574,7 +583,7 @@ function CutsceneNight.build(spec: Spec): Rig?
 	sheen.Name = "FL_MoonSheen"
 	sheen.Adornee = model
 	sheen.DepthMode = Enum.HighlightDepthMode.Occluded
-	sheen.FillColor = SHEEN_FILL
+	sheen.FillColor = if spec.own then SHEEN_DRAB else SHEEN_FILL
 	sheen.OutlineColor = SHEEN_EDGE
 	sheen.FillTransparency = 1
 	sheen.OutlineTransparency = 1
@@ -643,7 +652,7 @@ function CutsceneNight.build(spec: Spec): Rig?
 		end
 
 		local fillShare, edgeShare, bright, lamps =
-			CutsceneNight.farLook(distance, amount, CutsceneNight.far(t))
+			CutsceneNight.farLook(distance, amount, CutsceneNight.far(t), spec.own)
 		local shown = amount * CutsceneNight.sheen(distance) > EPSILON
 		if sheen.Enabled ~= shown then
 			sheen.Enabled = shown

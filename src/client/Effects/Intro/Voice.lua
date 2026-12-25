@@ -1,6 +1,6 @@
 --!nonstrict
 --[[
-	Voice: the lines of the intro said out loud, by Roblox's own speech or by a recording.
+	Voice: the lines of the intro said out loud, by a recording or by Roblox's own speech.
 
 		local voice = Voice.prepare(Lines.of(place, wayOut))
 		voice:ready()     -- every line has either come or been given up
@@ -30,6 +30,16 @@
 	A recording that does not load is the one other thing that is asked for: its line is speech
 	then, as if there were none, and may take the seventh.
 
+	── ALL OF THEM IN ONE RECORDING ────────────────────────────────────────────
+	Where there is one (Intro/Lines, `reel`), each line is a part of it, and no more of it than that:
+	what comes next in the file is another line, and often somebody else. Four things keep to the
+	part, and none of them has to be right about all of it: the player's PlaybackRegion, its
+	TimePosition before it is told to play and once more after, and `keepInside` in every frame.
+	Whether the recording loads is found out by one player, before anything else is asked for. Until
+	that is known no speech is: with the recording there is no need for it, and without it the film
+	asks for all of it as if there had never been one, seconds before the first line.
+	Such a line has been acted already, and cut to its time. Nothing here hurries or bends it.
+
 	── HOW IT IS SAID ──────────────────────────────────────────────────────────
 	A machine speaks every word from the same height and just as loud, and that is what one
 	hears. So each line has a curve of its own (`act`), and over it goes a slow wander of about
@@ -37,9 +47,11 @@
 
 	── HOW IT IS HEARD ─────────────────────────────────────────────────────────
 	A clean voice is a voice in a machine. All of it comes out of a small speaker in a TV, in a
-	living room, and before that it was in a room or a street of its own:
+	living room, and before that it was in a room or a street of its own. What speech has to hide
+	in, narrow and rough (SET, HAND_MIC), would make a machine of a person, so a recording goes through
+	a clearer set of the same (CLEAR, CLEAR_MIC). Both can be in one film:
 
-		a line -> its room (ROOMS) -> the link, for Dana -> the TV (SET) -> its act -> loudness -> ears
+		a line -> its room (ROOMS) -> the link, for Dana -> the TV -> its act -> loudness -> ears
 		      \-> how loud it is, for the mouth
 
 	Any piece that this engine does not have, or will not set as it should be, is left out and
@@ -48,12 +60,14 @@
 	and SOUND EFFECTS already are (Audio/Buses), and turns with it while the film runs.
 ]]
 
+local ContentProvider = game:GetService("ContentProvider")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AudioConfig = require(Shared.Config.AudioConfig)
 local IntroConfig = require(Shared.Config.IntroConfig)
+local IntroReel = require(Shared.Config.IntroReel)
 
 local GAP = 0.3 -- between two requests: a client may make four in a second
 local MOST = 6 -- requests for one film
@@ -68,6 +82,7 @@ local LONGEST = 300 -- characters, by Roblox's rule
 local RECORDING_WAIT = 5 -- seconds for one to arrive. Then there is still time to ask for speech in its place
 local LOUD = 1.6 -- against the game's own effects, which are mixed low
 local LETS_GO = 0.12 -- the last of its time, in which a line that is not broken off fades
+local ASTRAY = 0.15 -- seconds a part of the recording may be somewhere else in it, unheard, before it is given up
 local STARTS = 0.3 -- a voice that has not begun by then is not going to
 local LOST = 0.03 -- what is left of a voice while the link is gone
 local STOOD = 0.3 -- seconds the film stood still, for a voice to be taken back to where it was
@@ -89,13 +104,31 @@ local SET: { Piece } = {
 		{ DecayTime = 0.45, EarlyDelayTime = 0.008, LateDelayTime = 0.015, WetLevel = -17, DryLevel = 0 },
 	},
 }
+-- The same speaker in a better TV, for a recording: whoever is heard in that has nothing to hide.
+local CLEAR: { Piece } = {
+	{ "AudioFilter", { FilterType = FILTER.Highpass12dB, Frequency = 150 } },
+	{ "AudioFilter", { FilterType = FILTER.Peak, Frequency = 2200, Q = 0.7, Gain = 2 } },
+	{ "AudioDistortion", { Level = 0.02 } },
+	{ "AudioCompressor", { Threshold = -22, Ratio = 2.5, Attack = 0.005, Release = 0.12, MakeupGain = 2 } },
+	{ "AudioFilter", { FilterType = FILTER.Lowpass12dB, Frequency = 7500 } },
+	{
+		"AudioReverb",
+		{ DecayTime = 0.45, EarlyDelayTime = 0.008, LateDelayTime = 0.015, WetLevel = -20, DryLevel = 0 },
+	},
+}
 -- A microphone in a hand, held too close, by somebody who is out of breath.
 local HAND_MIC: { Piece } = {
 	{ "AudioFilter", { FilterType = FILTER.Highpass12dB, Frequency = 420 } },
 	{ "AudioFilter", { FilterType = FILTER.Lowpass12dB, Frequency = 3000 } },
 	{ "AudioDistortion", { Level = 0.13 } },
 }
-local ROOMS: { [string]: { live: boolean?, pieces: { Piece } } } = {
+local CLEAR_MIC: { Piece } = {
+	{ "AudioFilter", { FilterType = FILTER.Highpass12dB, Frequency = 230 } },
+	{ "AudioFilter", { FilterType = FILTER.Lowpass12dB, Frequency = 5600 } },
+	{ "AudioDistortion", { Level = 0.04 } },
+}
+type Rooms = { [string]: { live: boolean?, pieces: { Piece } } }
+local ROOMS: Rooms = {
 	Tape = { pieces = {} },
 	Studio = {
 		pieces = {
@@ -119,6 +152,33 @@ local ROOMS: { [string]: { live: boolean?, pieces: { Piece } } } = {
 			HAND_MIC[2],
 			HAND_MIC[3],
 			{ "AudioReverb", { DecayTime = 0.7, EarlyDelayTime = 0.01, WetLevel = -16, DryLevel = 0 } },
+		},
+	},
+}
+-- The same places round a recording, their echo a little farther off.
+local CLEAR_ROOMS: Rooms = {
+	Tape = { pieces = {} },
+	Studio = {
+		pieces = {
+			{ "AudioReverb", { DecayTime = 0.3, EarlyDelayTime = 0.005, WetLevel = -23, DryLevel = 0 } },
+		},
+	},
+	Street = {
+		live = true,
+		pieces = {
+			CLEAR_MIC[1],
+			CLEAR_MIC[2],
+			CLEAR_MIC[3],
+			{ "AudioEcho", { DelayTime = 0.14, Feedback = 0.18, WetLevel = -23, DryLevel = 0 } },
+		},
+	},
+	House = {
+		live = true,
+		pieces = {
+			CLEAR_MIC[1],
+			CLEAR_MIC[2],
+			CLEAR_MIC[3],
+			{ "AudioReverb", { DecayTime = 0.7, EarlyDelayTime = 0.01, WetLevel = -20, DryLevel = 0 } },
 		},
 	},
 }
@@ -180,13 +240,33 @@ local function chain(folder: Instance, pieces: { Piece }, into: Instance): Insta
 	return first or into
 end
 
--- Where a line's voice goes in: its room, built the first time somebody speaks in it.
-local function roomOf(self, name: string): Instance
-	local made = self._rooms[name]
+-- What breaks up on the way from Dana, into `set`. A voice can do without it.
+local function linkInto(self, set: Instance): Instance?
+	local ok, link = pcall(function()
+		local made = Instance.new("AudioFader")
+		made.Parent = self._folder
+		wire(made, set, self._folder)
+		return made
+	end)
+	return if ok then link else nil
+end
+
+-- Where a line's voice goes in: its room, built the first time somebody speaks in it. A recording has rooms, a link and
+-- a TV of its own.
+local function roomOf(self, name: string, recorded: boolean): Instance
+	local key = if recorded then name .. " clear" else name
+	local made = self._rooms[key]
 	if not made then
-		local room = ROOMS[name] or ROOMS.Tape
-		made = chain(self._folder, room.pieces, if room.live then self._link or self._set else self._set)
-		self._rooms[name] = made
+		if recorded and not self._clear then
+			self._clear = chain(self._folder, CLEAR, self._acting or self._fader)
+			self._clearLink = linkInto(self, self._clear)
+		end
+		local set = if recorded then self._clear else self._set
+		local link = if recorded then self._clearLink else self._link
+		local rooms = if recorded then CLEAR_ROOMS else ROOMS
+		local room = rooms[name] or rooms.Tape
+		made = chain(self._folder, room.pieces, if room.live then link or set else set)
+		self._rooms[key] = made
 	end
 	return made
 end
@@ -219,14 +299,78 @@ local function captionAt(take: any, u: number): (any, number)
 	return on, math.clamp((u - on.from) / (on.to - on.from), 0, 1)
 end
 
+-- ── a part of the one recording ─────────────────────────────────────────────
+
+-- How far into its take a voice is, in seconds: a part of the recording counts from where the part begins.
+local function placeOf(take: any): number
+	local at = tonumber(read(take.source, "TimePosition")) or 0
+	return if take.part then at - take.part.from else at
+end
+
+local function moveTo(take: any, at: number)
+	give(take.source, { TimePosition = if take.part then take.part.from + at else at })
+end
+
+-- (Once it has loaded: before that nothing says how long the file is, and a part of nothing is nothing.)
+local function cutOut(take: any)
+	local part = take.part
+	local region = NumberRange.new(part.from, part.to)
+	give(take.source, { PlaybackRegion = region })
+	local set = read(take.source, "PlaybackRegion")
+	take.astray = false
+	take.held = typeof(set) == "NumberRange"
+		and math.abs(set.Min - region.Min) < 0.01
+		and math.abs(set.Max - region.Max) < 0.01
+	take.long = part.to - part.from
+	take.hurry = 1
+	moveTo(take, 0)
+end
+
+--[[ Every frame, and as it is told to play: a part is heard from where it begins to where it ends. The player ends it by
+     itself to the sample, where it took the region. Where it did not, this is a frame early, for the frame after it would be
+     somebody else's word. And one that stands elsewhere in the file, as a player may that begins every sound at its
+     beginning, is put where it belongs, says nothing until it is there, and is given up if it does not go. ]]
+local function keepInside(take: any, dt: number)
+	if not take.part or take.stopped or read(take.source, "IsPlaying") == false then
+		return
+	end
+	local at = placeOf(take)
+	if at < -0.02 then
+		moveTo(take, take.far)
+		at = placeOf(take)
+	end
+	local astray = at < -0.02
+	if take.astray ~= astray then
+		take.astray = astray
+		give(take.source, { Volume = if astray then 0 else 1 })
+	end
+	local over = if astray then take.since > ASTRAY else at + (if take.held then 0 else dt) >= take.long
+	if over then
+		take.stopped = true
+		pcall(function()
+			take.source:Stop()
+		end)
+	end
+end
+
+local function begin(take: any)
+	pcall(function()
+		take.source:Play()
+	end)
+	keepInside(take, 0)
+end
+
 -- ── asking for them ─────────────────────────────────────────────────────────
 
 local function newSource(self, take: any): any
 	local lead = take.lead
 	local source: any
-	if lead.recording then
+	-- Its own recording, or its part of the one of them all, or speech.
+	take.part = if lead.recording then nil else lead.reel
+	take.recorded = lead.recording ~= nil or lead.reel ~= nil
+	if take.recorded then
 		source = Instance.new("AudioPlayer")
-		give(source, { Asset = lead.recording, Looping = false })
+		give(source, { Asset = lead.recording or lead.reel.id, Looping = false })
 	else
 		local text = {}
 		for _, caption in take.captions do
@@ -250,7 +394,7 @@ local function newSource(self, take: any): any
 	give(source, { Volume = 1 })
 	source.Name = tostring(lead.id)
 	source.Parent = self._folder
-	wire(source, roomOf(self, lead.room or "Tape"), self._folder)
+	wire(source, roomOf(self, lead.room or "Tape", take.recorded), self._folder)
 	if self._ear then
 		wire(source, self._ear, self._folder)
 	end
@@ -291,7 +435,16 @@ local function newTake(lines: { any }): any
 end
 
 local function came(self, take: any): boolean
-	if not take.lead.recording then
+	if not take.recorded then
+		-- (What was held back until the recording was known of, and what stands in for one, may fall into one moment.)
+		if self._free then
+			local now = os.clock()
+			local turn = math.max(self._free, now)
+			self._free = turn + GAP
+			if turn > now then
+				task.wait(turn - now)
+			end
+		end
 		local ok, status = pcall(function()
 			return take.source:LoadAsync()
 		end)
@@ -310,7 +463,7 @@ end
 
 -- How much a take that has come is hurried as it plays, for its last word to be said before it fades.
 local function fit(take: any)
-	if not take.long then
+	if not take.long or take.part then
 		return
 	end
 	-- Its own curve makes it longer or shorter as well.
@@ -327,10 +480,25 @@ end
 
 local function load(self, take: any)
 	local has = came(self, take)
-	if not has and take.lead.recording and not self._gone and self._asked < SPARE then
-		self._asked += 1
-		take.lead = table.clone(take.lead)
-		take.lead.recording = nil
+	while not has and take.recorded and not self._gone do
+		-- What is next best: its part of the one recording, and then speech.
+		local lead = table.clone(take.lead)
+		if lead.recording then
+			lead.recording = nil
+			while self._reel == "Waiting" do
+				task.wait(0.1)
+			end
+			lead.reel = if self._reel == "Here" then lead.reel else nil
+		else
+			lead.reel = nil
+		end
+		if not lead.reel then
+			if self._asked >= SPARE then
+				break
+			end
+			self._asked += 1
+		end
+		take.lead = lead
 		take.source:Destroy()
 		take.source = newSource(self, take)
 		has = came(self, take)
@@ -343,7 +511,9 @@ local function load(self, take: any)
 		return
 	end
 	local long = read(take.source, "TimeLength")
-	if type(long) == "number" and long > 0.1 then
+	if take.part then
+		cutOut(take)
+	elseif type(long) == "number" and long > 0.1 then
 		take.long = long
 		fit(take)
 	end
@@ -358,81 +528,17 @@ local function again(self, line: any): any
 	end
 	local take = table.clone(first)
 	take.lead = table.clone(line)
-	take.lead.recording = first.lead.recording
+	take.lead.recording, take.lead.reel = first.lead.recording, first.lead.reel
 	take.at, take.to = line.at, line.to
 	take.captions = { { line = line, from = 0, to = 1, heard = 1 } }
 	take.hurry, take.u = 1, nil
 	fit(take)
-	give(take.source, { TimePosition = 0 })
+	moveTo(take, 0)
 	return take
 end
 
---[[ Builds the chain and begins to ask for the lines (Intro/Lines), in the order they come in. Comes back at once, whatever happens. ]]
-function Voice.prepare(lines: { any })
-	local self = setmetatable({
-		_takes = {}, -- by the id of every line in them
-		_again = {}, -- the lines that are one of those said again, by their ids
-		_asked = 0,
-		_threads = {},
-		_rooms = {},
-		_now = nil, -- what is being said
-		_last = nil, -- what was said last, whether it still is or not
-		_t = -math.huge,
-		_heard = 0,
-		_top = 0,
-		_said = {},
-		_gone = false,
-	}, Voice)
-	local built = pcall(function()
-		local folder = Instance.new("Folder")
-		folder.Name = "FL_IntroVoice"
-		self._folder = folder
-
-		local fader = Instance.new("AudioFader")
-		fader.Parent = folder
-		local ears = Instance.new("AudioDeviceOutput")
-		ears.Parent = folder
-		wire(fader, ears, folder)
-		-- How loud a line is acted comes after the set: its compressor evens out whatever goes in, and an even voice is
-		-- what sounds like a machine.
-		pcall(function()
-			local acting = Instance.new("AudioFader")
-			acting.Parent = folder
-			wire(acting, fader, folder)
-			self._acting = acting
-		end)
-		self._set = chain(folder, SET, self._acting or fader)
-		local group = SoundService:FindFirstChild(AudioConfig.Groups.Effects)
-		local function follow()
-			local volume = if group and group:IsA("SoundGroup")
-				then group.Volume
-				else AudioConfig.Mix.MasterVolume
-			fader.Volume = math.clamp(volume * LOUD, 0, 3)
-		end
-		follow()
-		if group then
-			self._follow = group:GetPropertyChangedSignal("Volume"):Connect(follow)
-		end
-		folder.Parent = SoundService
-	end)
-	if not built then
-		self:destroy()
-		return self
-	end
-	-- Two that a voice can do without: what breaks up on the way from Dana, and what says how loud somebody is.
-	pcall(function()
-		local link = Instance.new("AudioFader")
-		link.Parent = self._folder
-		wire(link, self._set, self._folder)
-		self._link = link
-	end)
-	pcall(function()
-		local ear = Instance.new("AudioAnalyzer")
-		give(ear, { SpectrumEnabled = false })
-		ear.Parent = self._folder
-		self._ear = ear
-	end)
-
+--[[ The takes of `lines`, and what each needs is on its way. Comes back at once. ]]
+local function ask(self, lines: { any })
 	local groups, byId = {}, {}
 	for _, line in lines do
 		if line.same then
@@ -448,9 +554,9 @@ function Voice.prepare(lines: { any })
 		end
 		byId[line.id] = group
 	end
-	local order, asked = {}, 0
+	local order, asked = {}, self._asked
 	for _, group in groups do
-		if not group[1].recording then
+		if not (group[1].recording or group[1].reel) then
 			asked += 1
 			if asked > MOST then
 				continue
@@ -483,13 +589,191 @@ function Voice.prepare(lines: { any })
 			end
 		end)
 		table.insert(self._threads, thread)
-		waits += GAP
+		-- (Parts of a recording that is here already are no requests.)
+		waits += if take.part then 0 else GAP
 	end
+end
+
+--[[ Whether the one recording of all of them is to be had here, or what is wrong with it. One player finds out for all: it
+     is ready, or Roblox says no, which has to be heard twice (as in Util/SoundStandIn), or it has had its time. ]]
+local function reelComes(self, id: string): string?
+	local refused = false
+	table.insert(
+		self._threads,
+		task.delay(0, function()
+			-- It throws where it cannot run at all, and then only the time says so.
+			pcall(function()
+				for _ = 1, 2 do
+					local status: any = nil
+					local sound = Instance.new("Sound")
+					sound.SoundId = id
+					ContentProvider:PreloadAsync({ sound }, function(_content: string, said: any)
+						status = said
+					end)
+					sound:Destroy()
+					if status ~= Enum.AssetFetchStatus.Failure then
+						return
+					end
+				end
+				refused = true
+			end)
+		end)
+	)
+	local player: any = Instance.new("AudioPlayer")
+	give(player, { Asset = id, Looping = false })
+	player.Name = IntroReel.name
+	player.Parent = self._folder
+	-- (It stays: while one player has the file, the others have it at once.)
+	local waited = 0
+	while not player.IsReady do
+		if refused or waited >= RECORDING_WAIT then
+			player:Destroy()
+			return "does not load here. Has Roblox approved it, and may this experience use it? Until then"
+		end
+		waited += task.wait(0.1)
+	end
+	local long = tonumber(read(player, "TimeLength")) or 0
+	local needs = 0
+	for _, part: any in IntroReel.lines :: any do
+		needs = math.max(needs, part[2])
+	end
+	if long > 0 and long < needs - 0.3 then
+		-- Another file, in which these lines are somewhere else.
+		return string.format(
+			"is %.0f seconds long, and %s.ogg is %.0f or more, so it is another file, and",
+			long,
+			IntroReel.file,
+			needs
+		)
+	end
+	return nil
+end
+
+--[[ With the one recording: what has a recording of its own at once, and the rest when it is known what they are. ]]
+local function askWithReel(self, lines: { any }, id: string)
+	self._reel, self._free = "Waiting", 0
+	local own, rest = {}, {}
+	for _, line in lines do
+		table.insert(if line.recording then own else rest, line)
+	end
+	ask(self, own)
+	table.insert(
+		self._threads,
+		task.delay(0, function()
+			local ok, wrong = pcall(reelComes, self, id)
+			if self._gone then
+				return
+			end
+			if ok and not wrong then
+				print(
+					string.format(
+						"[Intro] the people on the TV speak out of the recording %s (%s)",
+						IntroReel.name,
+						id
+					)
+				)
+			else
+				warn(
+					string.format(
+						"[Intro] the recording %s (%s) %s the people on the TV speak with Roblox's own voices",
+						IntroReel.name,
+						id,
+						if ok then tostring(wrong) else "cannot be played on this device, so"
+					)
+				)
+				-- (In place: the captions are read off the same lines.)
+				for _, line in lines do
+					local plain = line.plain
+					table.clear(line)
+					for name, value in plain do
+						line[name] = value
+					end
+				end
+			end
+			-- Nothing between these two gives the frame back, so nobody finds it known and nothing asked for.
+			self._reel = if ok and not wrong then "Here" else "Lost"
+			pcall(ask, self, rest)
+		end)
+	)
+end
+
+--[[ Builds the chain and begins to ask for the lines (Intro/Lines), in the order they come in. Comes back at once, whatever happens. ]]
+function Voice.prepare(lines: { any })
+	local self = setmetatable({
+		_takes = {}, -- by the id of every line in them
+		_again = {}, -- the lines that are one of those said again, by their ids
+		_asked = 0,
+		_threads = {},
+		_rooms = {},
+		_now = nil, -- what is being said
+		_last = nil, -- what was said last, whether it still is or not
+		_t = -math.huge,
+		_heard = 0,
+		_top = 0,
+		_said = {},
+		_gone = false,
+	}, Voice)
+	local built = pcall(function()
+		local folder = Instance.new("Folder")
+		folder.Name = "FL_IntroVoice"
+		self._folder = folder
+
+		local fader = Instance.new("AudioFader")
+		fader.Parent = folder
+		self._fader = fader
+		local ears = Instance.new("AudioDeviceOutput")
+		ears.Parent = folder
+		wire(fader, ears, folder)
+		-- How loud a line is acted comes after the set: its compressor evens out whatever goes in, and an even voice is
+		-- what sounds like a machine.
+		pcall(function()
+			local acting = Instance.new("AudioFader")
+			acting.Parent = folder
+			wire(acting, fader, folder)
+			self._acting = acting
+		end)
+		self._set = chain(folder, SET, self._acting or fader)
+		local group = SoundService:FindFirstChild(AudioConfig.Groups.Effects)
+		local function follow()
+			local volume = if group and group:IsA("SoundGroup")
+				then group.Volume
+				else AudioConfig.Mix.MasterVolume
+			fader.Volume = math.clamp(volume * LOUD, 0, 3)
+		end
+		follow()
+		if group then
+			self._follow = group:GetPropertyChangedSignal("Volume"):Connect(follow)
+		end
+		folder.Parent = SoundService
+	end)
+	if not built then
+		self:destroy()
+		return self
+	end
+	self._link = linkInto(self, self._set)
+	-- What says how loud somebody is. A voice can do without that as well.
+	pcall(function()
+		local ear = Instance.new("AudioAnalyzer")
+		give(ear, { SpectrumEnabled = false })
+		ear.Parent = self._folder
+		self._ear = ear
+	end)
+
+	for _, line in lines do
+		if line.reel then
+			askWithReel(self, lines, line.reel.id)
+			return self
+		end
+	end
+	ask(self, lines)
 	return self
 end
 
 --[[ Whether there is nothing more to wait for. ]]
 function Voice:ready(): boolean
+	if self._reel == "Waiting" then
+		return false
+	end
 	for _, take in self._takes do
 		if take.state == "Waiting" then
 			return false
@@ -502,6 +786,11 @@ end
 
 --[[ How it is said at this moment: its curve, the wander over it, and out softly where nothing breaks it off. ]]
 local function perform(self, take: any, u: number)
+	if take.part then
+		local left = if take.lead.cut then 1 else math.clamp((take.to - self._t) / LETS_GO, 0, 1)
+		give(self._acting or take.source, { Volume = left })
+		return
+	end
 	local caption, share = captionAt(take, u)
 	local high, loud = acted(caption.line.act, math.min(share / caption.heard, 1))
 	local t = self._t
@@ -536,21 +825,22 @@ function Voice:say(id: string)
 	end
 	if from > 0 then
 		local at = (take.long or 0) * from
-		give(take.source, { TimePosition = at })
+		moveTo(take, at)
 		-- One that will not be moved would begin with words whose caption is gone.
-		if at <= 0 or math.abs((tonumber(read(take.source, "TimePosition")) or 0) - at) > 0.2 then
+		if at <= 0 or math.abs(placeOf(take) - at) > 0.2 then
 			return
 		end
 	end
 	self._t = math.max(self._t, take.at)
 	self._now, self._last = take, take
-	take.since, take.far, take.over = 0, 0, false
+	take.since, take.far, take.over, take.stopped = 0, 0, false, false
 	take.from = from
 	self._heard = 0
 	perform(self, take, from)
-	pcall(function()
-		take.source:Play()
-	end)
+	if take.part then
+		moveTo(take, 0)
+	end
+	begin(take)
 end
 
 --[[ The film is at `t`, `dt` after the last time. ]]
@@ -559,7 +849,7 @@ function Voice:step(t: number, dt: number)
 		return
 	end
 	self._t = t
-	if self._link then
+	if self._link or self._clearLink then
 		local through = 1
 		for _, gap in IntroConfig.LinkBreaks do
 			if t >= gap.at and t < gap.at + gap.long then
@@ -568,7 +858,11 @@ function Voice:step(t: number, dt: number)
 		end
 		if self._through ~= through then
 			self._through = through
-			give(self._link, { Volume = through })
+			for _, link in { self._link or false, self._clearLink or false } do
+				if link then
+					give(link, { Volume = through })
+				end
+			end
 		end
 	end
 	-- The film stands still where a picture takes long, and a voice does not: it goes back to where it was.
@@ -579,12 +873,10 @@ function Voice:step(t: number, dt: number)
 	if not take then
 		return
 	end
-	if stood > STOOD and take.since > 0 and not take.over then
-		give(take.source, { TimePosition = take.far })
+	if stood > STOOD and take.since > 0 and not take.over and not take.stopped then
+		moveTo(take, take.far)
 		if read(take.source, "IsPlaying") == false then
-			pcall(function()
-				take.source:Play()
-			end)
+			begin(take)
 		end
 	end
 	-- Off when its caption goes, wherever it has got to.
@@ -593,9 +885,10 @@ function Voice:step(t: number, dt: number)
 		return
 	end
 	take.since += dt
+	keepInside(take, dt)
 
 	-- ── where it is ──
-	local at = tonumber(read(take.source, "TimePosition")) or 0
+	local at = placeOf(take)
 	local playing = read(take.source, "IsPlaying")
 	if not take.over then
 		local ended = (playing == false and take.since > STARTS)
@@ -629,7 +922,7 @@ function Voice:step(t: number, dt: number)
 	end
 end
 
---[[ { who, id, u, loud }: whose voice it is, the line it is in, how much of that (of all of it: `spoken`) has been said,
+--[[ { who, id, spoken, u, loud }: whose voice it is, the line it is in, how much of that (of all of it: `spoken`) has been said,
      and how loud it is now, 0 to 1, or nil where nothing says so. Once a voice has got through its lines they are said, and u is 1 and loud 0,
      until their time is over. Nil when nobody's voice is heard, and a mouth has only its caption to go by. ]]
 function Voice:where(): any
@@ -644,7 +937,7 @@ function Voice:where(): any
 	local said = self._said
 	local over = take.over or self._now ~= take
 	local caption, u = captionAt(take, if over then 1 else take.u or take.from)
-	said.who, said.id, said.u = take.who, caption.line.id, u
+	said.who, said.id, said.spoken, said.u = take.who, caption.line.id, caption.line.spoken, u
 	said.loud = if over then 0 elseif self._top > 0 then self._heard else nil
 	return said
 end
@@ -655,7 +948,7 @@ function Voice:hush()
 	if take then
 		pcall(function()
 			-- (A recording has no Pause: it stops.)
-			if take.lead.recording then
+			if take.recorded then
 				take.source:Stop()
 			else
 				take.source:Pause()
@@ -686,6 +979,7 @@ function Voice:destroy()
 	table.clear(self._again)
 	table.clear(self._rooms)
 	self._last, self._link, self._ear, self._set, self._acting = nil, nil, nil, nil, nil
+	self._fader, self._clear, self._clearLink = nil, nil, nil
 end
 
 return Voice

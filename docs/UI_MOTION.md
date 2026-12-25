@@ -510,10 +510,12 @@ script could not follow to a screen.
 
 ## Sounds
 
-Thirteen cues, all stand-ins on samples the bank already has, each on a pitch
-band clear of every other cue on that sample: **TubeStrike, PullChain, Stamp,
-Slam, CountTick, ClockTick, ClockTickFinal, LevelUp, BossBarCrack, BossArrive,
-TeammateDown, Saved, InLight.** `UiSound.play(definition, pitchScale?,
+Thirteen cues: **TubeStrike, PullChain, Stamp, Slam, CountTick, ClockTick,
+ClockTickFinal, LevelUp, BossBarCrack, BossArrive, TeammateDown, Saved,
+InLight.** All but BossBarCrack and InLight have recordings of their own. Those
+two, and what stands behind the others where Roblox refuses a recording, borrow
+samples the bank already has, each on a pitch band clear of every other cue on
+that sample. `UiSound.play(definition, pitchScale?,
 pitchAlpha?)` takes two optional pitch arguments: `pitchAlpha` picks a point in
 the band (CountUp climbs it, and so does the Last Light chain), `pitchScale`
 multiplies the result (THE RUN's kill ladder). Omit both and it is the call it

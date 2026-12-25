@@ -67,17 +67,20 @@ config = (ROOT / "src/shared/Config/GunsmithConfig.lua").read_text(encoding="utf
 guns = re.findall(r"^\t(\w+) = \{", config[config.index("GunsmithConfig.Guns = ") :].split("\n}", 1)[0], re.M)
 patterns = set(re.findall(r'^\t\w+ = paint\("\w+", "[^"]+", \d+, \d+, "(\w+)"', config, re.M))
 coats = set().union(*(meshes(p).keys() for p in MODELS.glob("Paint-*.glb")))
+golden = set().union(*(meshes(p).keys() for p in MODELS.glob("Gold-*.glb")))
 assert guns and patterns, "scripts/imports.py cannot read GunsmithConfig any more"
 for gun in guns:
     for one in (gun + "L", gun + "R") if f"PT_{gun}L_Solid" in coats else (gun,):
         lost = sorted(p for p in patterns if f"PT_{one}_{p}" not in coats)
         if lost:
             problems.append(f"no coat of paint in models/Paint-*.glb for {one}: {', '.join(lost)}")
+        if f"PT_{one}_Gilt" not in golden:
+            problems.append(f"no coat of gold in models/Gold-*.glb for {one}")
 
 if problems:
     print(f"── {len(problems)} PROBLEM(S) with the files to import ──")
     for line in problems:
         print("  " + line)
 else:
-    print(f"── the files to import are the ones the game knows ({len(guns)} guns, {len(coats)} coats) ──")
+    print(f"── the files to import are the ones the game knows ({len(guns)} guns, {len(coats)} coats, {len(golden)} of gold) ──")
 sys.exit(1 if problems else 0)

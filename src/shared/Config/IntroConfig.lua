@@ -172,14 +172,14 @@ IntroConfig.Shots = table.freeze({
 	{
 		name = "Window",
 		from = 39.4,
-		to = 43.9,
+		to = 44.4,
 		eye = { V(-5.4, 4.3, -2.5), V(-8, 4.2, -2.9) },
 		look = { V(-30, 5.3, -2.9), V(-30, 5.7, -3.1) },
 		fov = { 33, 36 },
 	},
 	{
 		name = "Recoil",
-		from = 43.9,
+		from = 44.4,
 		to = 45.2,
 		eye = { V(-6.4, 6.9, -6.2), V(-5.9, 6.7, -5.5) },
 		look = { V(-0.2, 2.9, 2.6) },
@@ -250,6 +250,9 @@ IntroConfig.Events = table.freeze({
 	-- The street lamp is out from and to: he stands somewhere else each time it comes back.
 	LampOut = table.freeze({ { 41.2, 41.6 }, { 42.3, 43.3 } }),
 	Slam = 43.3, -- at the glass, which cracks
+	--[[ And he goes on beating on it: when, and how hard beside the first. Never evenly, each weaker than the last, and
+	     all of them while the picture still has him in it (the shot Window). ]]
+	Bangs = table.freeze({ { at = 43.85, hard = 0.5 }, { at = 44.2, hard = 0.36 } }),
 	Pounds = table.freeze({ 45.5, 46.2, 46.9 }), -- on the front door
 	BulbDies = table.freeze({ 47.9, 50 }), -- from full, through orange, to a red wire, to nothing
 	HousesDark = table.freeze({ 49.2, 49.5, 49.8, 50.1 }), -- across the road, one after the other, the street lamp last

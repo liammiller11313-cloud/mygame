@@ -348,6 +348,36 @@ local ID = table.freeze({
 	BacteriaScreech = "rbxassetid://121745250280619",
 	BacteriaScare = "rbxassetid://130990524400761",
 	BacteriaKill = "rbxassetid://136793022036978",
+
+	--[[ The owner's own list of 25 December. Nobody has measured these either. The bang on the
+	     window is ONE bang, by his word. ]]
+	RpgLaunch = "rbxassetid://96244200731726",
+	FlareGunShot = "rbxassetid://3634981288",
+	SuppressedShot = "rbxassetid://6305564693",
+	SniperRifleShot = "rbxassetid://130570662564570",
+	CarCrash = "rbxassetid://138307089384990",
+	WindowBang = "rbxassetid://95728822423132",
+	DoorPound = "rbxassetid://132982750965021",
+	PoliceSiren = "rbxassetid://127714289075929",
+	RockCrack = "rbxassetid://9113219397",
+	MechanicalRoar = "rbxassetid://75762148697009",
+	SprayPaint = "rbxassetid://7283596177",
+	Wrench = "rbxassetid://716565345",
+	-- The interface's own (25 December 2026): the owner's recordings, one for each of these.
+	LevelUp = "rbxassetid://112485797063762",
+	RubberStamp = "rbxassetid://74326346920265",
+	PaperSlam = "rbxassetid://78770032294804",
+	CounterTick = "rbxassetid://7153542293",
+	ClockTick = "rbxassetid://134410911353980",
+	ClockTock = "rbxassetid://98448773080489",
+	FluorescentLight = "rbxassetid://116266785932124",
+	LampSwitch = "rbxassetid://9116216027",
+	RadioBeep = "rbxassetid://6066104082",
+	SoftChime = "rbxassetid://9116394545",
+	WalkieClick = "rbxassetid://82199216987821",
+	Ping = "rbxassetid://136773762677501",
+	DrawerOpen = "rbxassetid://124915254352115",
+	TypewriterKey = "rbxassetid://9120300134",
 })
 
 AudioConfig.Id = ID
@@ -448,12 +478,15 @@ AudioConfig.WeaponFire = {
 	[Enums.Weapon.Glock18] = sound(ID.PistolShot, 0.62, 1.12, 1.22, 290, 4),
 	[Enums.Weapon.SawnOff] = sound(ID.ShotgunBlast, 1.0, 1.02, 1.1, 480, 5),
 	--[[ A flare gun is a hollow THUMP, not a crack — a low-pressure shell
-	     lobbing a lit stick. The shotgun sample dropped a long way and quietened
-	     is the closest thing in the bank: the blast's body without its snap. It
+	     lobbing a lit stick. Refused, it is the shotgun's blast again, dropped a
+	     long way and quietened: the body of it without its snap. It
 	     also carries further than its volume suggests (420) on purpose, because
 	     the flare that follows is visible across the whole street and a team
 	     should hear where it came from before they see it land. ]]
-	[Enums.Weapon.FlareGun] = sound(ID.ShotgunBlast, 0.62, 0.72, 0.78, 420, 4),
+	[Enums.Weapon.FlareGun] = instead(
+		trimmed(sound(ID.FlareGunShot, 0.7, 0.98, 1.03, 420, 4), 2, 0.8),
+		sound(ID.ShotgunBlast, 0.62, 0.72, 0.78, 420, 4)
+	),
 	[Enums.Weapon.Shotgun] = instead(
 		trimmed(sound(ID.Shotgun12Gauge, 1.0, 1.0, 1.05, 500, 5), PUMP_SHOT, PUMP_SHOT_FADE),
 		sound(ID.ShotgunBlast, 1.0, 0.96, 1.04, 500, 5)
@@ -517,13 +550,20 @@ AudioConfig.WeaponFire = {
 	[Enums.Weapon.MK11] = sound(ID.SniperShot, 0.95, 0.98, 1.04, 680, 5),
 	--[[ The bolt gun carries furthest of anything that is not an explosion. One
 	     shot a second from across a map should be a landmark rather than a
-	     texture. ]]
-	[Enums.Weapon.M24] = sound(ID.SniperShot, 1.0, 0.88, 0.94, 780, 5),
+	     texture. The next shot is 1.2 s after it, so two of them never ring at once
+	     for longer than a tail. ]]
+	[Enums.Weapon.M24] = instead(
+		trimmed(sound(ID.SniperRifleShot, 1.0, 0.97, 1.02, 780, 5), 2.2, 1),
+		sound(ID.SniperShot, 1.0, 0.88, 0.94, 780, 5)
+	),
 
 	--[[ The launch, not the blast — ProjectileService plays AudioConfig.Explosion
-	     at the far end when the rocket lands. Without a row here the loudest weapon
-	     in the game left the tube in total silence. ]]
-	[Enums.Weapon.RPG7] = sound(ID.ShotgunBlast, 1.0, 0.7, 0.76, 900, 6),
+	     at the far end when the rocket lands. Cut, so that a recording that has its
+	     own blast in it does not blow up a second time. ]]
+	[Enums.Weapon.RPG7] = instead(
+		trimmed(sound(ID.RpgLaunch, 1.0, 0.97, 1.03, 900, 6), 1.8, 0.7),
+		sound(ID.ShotgunBlast, 1.0, 0.7, 0.76, 900, 6)
+	),
 	--[[ Its own sample, unpitched. Everything else in this table is an existing
 	     id moved up or down to stand in for a sound nobody has recorded yet; this
 	     one IS the sound, so it is played at 1.0 and left alone. Carries as far as
@@ -565,6 +605,42 @@ AudioConfig.WeaponFire = {
 	[Enums.Weapon.LeadPipe] = sound(ID.PipeSwing, 0.66, 0.94, 1.06, 75, 3),
 	[Enums.Weapon.BaseballBat] = sound(ID.BatSwing, 0.6, 0.95, 1.07, 75, 3),
 	[Enums.Weapon.Knife] = sound(ID.KnifeSlash, 0.42, 0.96, 1.1, 55, 2),
+} :: { [string]: SoundDefinition }
+
+--[[
+	A shot through a suppressor, by the kind of gun: one recording, at a height and a loudness of
+	its own for each, so that a pistol, a submachine gun and a rifle are told apart. The smaller
+	the round, the higher and the softer. No two of the bands meet.
+
+	How far one is heard and how much it matters is the gun's own (Util/ShotSound), and so is not
+	in here. Short, because the fastest of them fire eighteen in a second: a third of a second of it,
+	and a little more for a pistol and a marksman's rifle. A longer one would be cut off by the shots
+	after it, because the gun in your hands has eight voices (Weapon/WeaponController).
+
+	There is nothing behind them but silence, and that is never played: a kind whose recording is
+	refused is told by it, and ShotSound muffles the gun's own shot in its place.
+]]
+local QUIET_SHOT, QUIET_FADE = 0.32, 0.24
+local function suppressed(
+	volume: number,
+	pitchMin: number,
+	pitchMax: number,
+	longer: number?
+): SoundDefinition
+	local row = sound(ID.SuppressedShot, volume, pitchMin, pitchMax, 200, 4)
+	local more = longer or 0
+	return instead(
+		trimmed(row, QUIET_SHOT + more, QUIET_FADE + more),
+		sound(EMPTY, volume, pitchMin, pitchMax, 200, 4)
+	)
+end
+
+AudioConfig.Suppressed = {
+	SMG = suppressed(0.3, 1.26, 1.33),
+	Pistol = suppressed(0.36, 1.12, 1.18, 0.1),
+	Rifle = suppressed(0.4, 0.98, 1.04),
+	LMG = suppressed(0.4, 0.88, 0.93),
+	Marksman = suppressed(0.46, 0.76, 0.82, 0.3),
 } :: { [string]: SoundDefinition }
 
 --[[
@@ -757,7 +833,8 @@ AudioConfig.Generator = {
 	Open = sound(ID.PanelOpen, 0.5, 0.99, 1.02, 30, 3),
 	--[[ CONNECT THE FUSE (UI/FuseBoard): the current getting into one more tile,
 	     from the bottom of the band at the fuse to its top at the lamp. Above the
-	     press (0.95-1.07) and UI.TubeStrike (1.22-1.30), which share the sample. ]]
+	     press (0.95-1.07), and above what stands behind UI.TubeStrike
+	     (1.22-1.30), which share the sample. ]]
 	Current = sound(ID.PanelPress, 0.3, 1.38, 1.9, 30, 2),
 }
 
@@ -957,6 +1034,28 @@ function AudioConfig.meleeSwing(weaponId: string?, lunging: boolean?): SoundDefi
 		end
 	end
 	return AudioConfig.WeaponFire[weaponId]
+end
+
+--[[ What a gun with a suppressor on it is, for AudioConfig.Suppressed: its class (WeaponConfig), but for
+     the ones that are not in here, which are rifles. One that never takes a suppressor needs no line. ]]
+local SUPPRESSED_KIND: { [string]: string } = {
+	[Enums.Weapon.M1911A1] = "Pistol",
+	[Enums.Weapon.M9] = "Pistol",
+	[Enums.Weapon.Glock18] = "Pistol",
+	[Enums.Weapon.UMP45] = "SMG",
+	[Enums.Weapon.AKS74U] = "SMG",
+	[Enums.Weapon.KrissVector] = "SMG",
+	[Enums.Weapon.MP7A1] = "SMG",
+	[Enums.Weapon.M249] = "LMG",
+	[Enums.Weapon.M60E4] = "LMG",
+	[Enums.Weapon.MK11] = "Marksman",
+	[Enums.Weapon.ScopedMk18] = "Marksman",
+	[Enums.Weapon.M1AEBR] = "Marksman",
+	[Enums.Weapon.M24] = "Marksman",
+}
+
+function AudioConfig.suppressedShot(weaponId: string): SoundDefinition
+	return AudioConfig.Suppressed[SUPPRESSED_KIND[weaponId] or "Rifle"]
 end
 
 local MELEE_IMPACT_KIND: { [string]: string } = {
@@ -1332,10 +1431,10 @@ AudioConfig.Infected = {
 		sound(ID.MonsterBellow, 1.0, 0.64, 0.72, 560, 9)
 	),
 
-	--[[ The Metallic. The three it cannot be fought without have a recording of their
-	     own now: the drills before a charge, the pound and the steam. The rest are
-	     existing samples re-pitched, and named honestly for that reason — when real
-	     servo audio exists, only the ids below change.
+	--[[ The Metallic. Its roar has a recording of its own, and so have the four it cannot
+	     be fought without: the drills before a charge, the rock before a pound, the pound
+	     and the steam. The rest are existing samples re-pitched, and named honestly for
+	     that reason — when real servo audio exists, only the ids below change.
 
 	     The pitches are not decoration. This thing is bigger than a Tank, so it
 	     sits a full step under the Tank's cues and rolls off further; a player
@@ -1344,15 +1443,22 @@ AudioConfig.Infected = {
 	     before the ground pound, Vent when the back plates open — carry the
 	     highest priority in the table, because a dropped Wind is an unavoidable
 	     charge and a dropped Vent is a window nobody knew was open. The two
-	     winds are different recordings, metal and concrete: one says step out of
+	     winds are different recordings, metal and rock: one says step out of
 	     its lane and the other says get away from its feet. ]]
-	MetallicRoar = sound(ID.MonsterRoar, 1.0, 0.66, 0.72, 900, 10),
+	MetallicRoar = instead(
+		trimmed(sound(ID.MechanicalRoar, 1.0, 0.95, 1.0, 900, 10), 4, 1.4),
+		sound(ID.MonsterRoar, 1.0, 0.66, 0.72, 900, 10)
+	),
 	MetallicStep = sound(ID.HeavyFootsteps, 0.85, 0.68, 0.76, 400, 6),
 	MetallicWind = instead(
 		trimmed(sound(ID.DrillSpinUp, 0.95, 0.97, 1.0, 560, 10), 1.6, 0.5),
 		sound(ID.ImpactMetal, 0.95, 0.5, 0.56, 560, 10)
 	),
-	MetallicPoundWind = sound(ID.ImpactConcrete, 1.0, 0.7, 0.8, 320, 10),
+	-- All of the warning there is, 0.7 s before the pound: from the first of the recording, and fading as that lands.
+	MetallicPoundWind = instead(
+		trimmed(sound(ID.RockCrack, 1.0, 0.98, 1.04, 320, 10), 1, 0.35),
+		sound(ID.ImpactConcrete, 1.0, 0.7, 0.8, 320, 10)
+	),
 	MetallicCharge = sound(ID.MonsterBellow, 1.0, 0.68, 0.74, 640, 9),
 	MetallicSlam = instead(
 		trimmed(sound(ID.GroundSlam, 1.0, 0.76, 0.84, 580, 9), 2.4, 0.9),
@@ -1569,51 +1675,87 @@ AudioConfig.UI = {
 	MenuConfirm = sound(ID.MenuConfirm, 0.5, 1.0, 1.0, 20, 4),
 	MenuBack = sound(ID.MenuBack, 0.42, 1.0, 1.0, 20, 3),
 
-	--[[ A teammate's ping, and a line off their message wheel. Two stand-ins on
-	     the radio's sample, above everything else it says: a teammate going down
-	     is 0.78-0.82, the event radio 0.90-1.00, the objective cue 1.0 and the
-	     menu's radio 1.10-1.14. Both are in docs/AUDIO_NEEDED.md. ]]
-	Ping = sound(ID.ObjectiveChange, 0.4, 1.22, 1.28, 30, 3),
-	Callout = sound(ID.ObjectiveChange, 0.4, 1.38, 1.44, 30, 3),
+	--[[ A teammate's ping, and a line off their message wheel: the key of a walkie-talkie. Short, because
+	     both are heard over a fight and several times a minute. Behind them the radio's own sample, above
+	     everything else it says: the event radio is 0.90-1.00, the objective cue 1.0, the menu's radio
+	     1.10-1.14. ]]
+	Ping = instead(
+		trimmed(sound(ID.Ping, 0.42, 0.98, 1.03, 30, 3), 0.8, 0.3),
+		sound(ID.ObjectiveChange, 0.4, 1.22, 1.28, 30, 3)
+	),
+	Callout = instead(
+		trimmed(sound(ID.WalkieClick, 0.45, 0.98, 1.03, 30, 3), 0.45, 0.12),
+		sound(ID.ObjectiveChange, 0.4, 1.38, 1.44, 30, 3)
+	),
 	-- The same radio for what a friend says by himself, half as loud: nobody pressed for it.
-	CalloutAuto = sound(ID.ObjectiveChange, 0.2, 1.38, 1.44, 30, 3),
+	CalloutAuto = instead(
+		trimmed(sound(ID.WalkieClick, 0.22, 0.98, 1.03, 30, 3), 0.45, 0.12),
+		sound(ID.ObjectiveChange, 0.2, 1.38, 1.44, 30, 3)
+	),
 
 	--[[
-		── THE MOTION PASS: STAND-INS ──────────────────────────────────────────
+		── THE MOTION PASS ─────────────────────────────────────────────────────
 
-		Thirteen cues for the interface's new moments. BossArrive has its own
-		recording now; each of the other twelve borrows a sample this bank
-		already has, on a pitch band clear of every other cue that uses the same
-		sample — the rule in the note on KillMarker above. It matters more for
-		these than for most: UiSound keeps ONE Sound per asset, so two UI cues on
-		one sample share an instance, and two bands that overlapped would be the
-		same sound to the ear.
+		Thirteen cues for the interface's moments. Eleven have recordings of
+		their own; BossBarCrack and InLight still borrow a sample this bank
+		already has. So does what stands behind each of the others, for a place
+		that Roblox refuses the recording: on a pitch band clear of every other
+		cue that uses the same sample — the rule in the note on KillMarker above.
+		It matters more for these than for most: UiSound keeps ONE Sound per
+		asset, so two UI cues on one sample share an instance, and two bands that
+		overlapped would be the same sound to the ear.
 
-		Each row is in docs/AUDIO_NEEDED.md under "UI motion pass", with the
-		sample it actually wants. Put the real id here when there is one, and the
-		band can go back to a natural few percent once it is not borrowed.
+		All of them are cut short. A strike ticks three times in 0.18 s and a
+		rolling number twelve times a second, and nobody can say beforehand how
+		much of a recording comes after its first tick. Each row is in
+		docs/AUDIO_NEEDED.md under "UI motion pass".
 	]]
-	-- The signature: a tick on each on-edge of a tube strike. Generator.Press is 0.95-1.07.
-	TubeStrike = sound(ID.PanelPress, 0.35, 1.22, 1.30, 20, 2),
-	-- PLAY's release, as the menu turns its page (MenuPage).
-	PullChain = sound(ID.PanelPress, 0.5, 0.80, 0.86, 20, 3),
-	--[[ CLEARED, NO ONE DOWN, the results badges, LEVEL and OWNED. In the gap
-	     between the breaking-wood cues (0.70 and below) and the wood impacts
-	     (0.86 and up) — and deliberately not on KillThump. ]]
-	Stamp = sound(ID.ImpactWood, 0.5, 0.74, 0.80, 20, 3),
+	-- The signature: a tick on each on-edge of a tube strike. (Generator.Press is 0.95-1.07.)
+	TubeStrike = instead(
+		trimmed(sound(ID.FluorescentLight, 0.38, 0.97, 1.05, 20, 2), 0.28, 0.1),
+		sound(ID.PanelPress, 0.35, 1.22, 1.30, 20, 2)
+	),
+	-- PLAY's release, as the menu turns its page (MenuPage), and the lamp over the shop and over the bench.
+	PullChain = instead(
+		trimmed(sound(ID.LampSwitch, 0.55, 0.97, 1.02, 20, 3), 0.8, 0.25),
+		sound(ID.PanelPress, 0.5, 0.80, 0.86, 20, 3)
+	),
+	--[[ CLEARED, NO ONE DOWN, the results badges, LEVEL and OWNED: a rubber stamp on paper. The wood behind it
+	     is in the gap between the breaking-wood cues (0.70 and below) and the wood impacts (0.86 and up), and
+	     what is only set down on wood is still that (Thud). ]]
+	Stamp = instead(
+		trimmed(sound(ID.RubberStamp, 0.6, 0.97, 1.03, 20, 3), 0.9, 0.3),
+		sound(ID.ImpactWood, 0.5, 0.74, 0.80, 20, 3)
+	),
+	Thud = sound(ID.ImpactWood, 0.5, 0.74, 0.80, 20, 3),
 	--[[ The results outcome, FADING on the title, the lobby reaching zero. Menus
-	     only, which is what keeps it from ever meeting the in-round KillMarker
-	     (0.96-1.04, laddered up to about 1.31 by THE RUN) in the one instance
-	     UiSound keeps for the sample. ]]
-	Slam = sound(ID.KillThump, 0.55, 0.62, 0.66, 20, 4),
+	     only, which is what keeps what is behind it from ever meeting the in-round
+	     KillMarker (0.96-1.04, laddered up to about 1.31 by THE RUN) in the one
+	     instance UiSound keeps for that sample. ]]
+	Slam = instead(
+		trimmed(sound(ID.PaperSlam, 0.65, 0.98, 1.02, 20, 4), 1.2, 0.4),
+		sound(ID.KillThump, 0.55, 0.62, 0.66, 20, 4)
+	),
 	--[[ Rolling numbers: the payout, the XP, the cleared tally. UI/UiMotion's
 	     CountUp walks the pitch up this band as the number climbs. ]]
-	CountTick = sound(ID.MenuPage, 0.22, 1.18, 1.42, 20, 1),
-	-- The lobby clock from ten down to four, and heavier for three, two, one.
-	ClockTick = sound(ID.HitmarkerTick, 0.3, 0.70, 0.74, 20, 2),
-	ClockTickFinal = sound(ID.HeadshotTick, 0.45, 0.80, 0.84, 20, 3),
-	-- The LEVEL stamp, above WaveCleared's 1.0 on the same sting.
-	LevelUp = sound(ID.WaveClearedSting, 0.6, 1.12, 1.16, 30, 4),
+	CountTick = instead(
+		trimmed(sound(ID.CounterTick, 0.26, 0.95, 1.18, 20, 1), 0.14, 0.05),
+		sound(ID.MenuPage, 0.22, 1.18, 1.42, 20, 1)
+	),
+	-- The lobby clock from ten down to four, and heavier for three, two, one: its tick, and its tock.
+	ClockTick = instead(
+		trimmed(sound(ID.ClockTick, 0.4, 0.99, 1.01, 20, 2), 0.5, 0.15),
+		sound(ID.HitmarkerTick, 0.3, 0.70, 0.74, 20, 2)
+	),
+	ClockTickFinal = instead(
+		trimmed(sound(ID.ClockTock, 0.58, 0.98, 1.0, 20, 3), 0.6, 0.2),
+		sound(ID.HeadshotTick, 0.45, 0.80, 0.84, 20, 3)
+	),
+	-- The LEVEL stamp. (Behind it the wave's own sting, above WaveCleared's 1.0.)
+	LevelUp = instead(
+		trimmed(sound(ID.LevelUp, 0.6, 1.0, 1.0, 30, 4), 4, 1.2),
+		sound(ID.WaveClearedSting, 0.6, 1.12, 1.16, 30, 4)
+	),
 	--[[ The boss bar's quarter notches. Between the breaking-metal cue (0.60-0.72)
 	     and the metal impacts (0.88 and up); the 0.66-0.72 band first proposed
 	     for it sat inside the first of those. ]]
@@ -1622,15 +1764,88 @@ AudioConfig.UI = {
 	     now that it is no longer the gate sample dragged down to sound like
 	     one. Never BossKillMarker: arriving and dying must not sound alike. ]]
 	BossArrive = sound(ID.BossBraam, 0.6, 0.98, 1.02, 30, 6),
-	--[[ Two radio pips for a teammate going down. Below the radio chatter
-	     (0.9-1.0) and the objective cue (1.0) that share the sample. ]]
-	TeammateDown = sound(ID.ObjectiveChange, 0.45, 0.78, 0.82, 30, 4),
-	--[[ The SAVED stamp, and stepping into the extraction light. Both on the
-	     generator's solved chime (0.99-1.02): one under it, one well above it and
-	     above Wally's chime (1.12-1.20) too. ]]
-	Saved = sound(ID.PanelSolved, 0.5, 0.86, 0.90, 30, 4),
+	--[[ The radio, for a teammate going down. Behind it the radio's own sample, below the
+	     chatter (0.9-1.0) and the objective cue (1.0) that share it. ]]
+	TeammateDown = instead(
+		trimmed(sound(ID.RadioBeep, 0.5, 0.99, 1.01, 30, 4), 0.9, 0.25),
+		sound(ID.ObjectiveChange, 0.45, 0.78, 0.82, 30, 4)
+	),
+	--[[ The SAVED stamp: a soft chime. Behind it, and for stepping into the extraction light, the
+	     generator's solved chime (0.99-1.02): one under it, one well above it and above Wally's
+	     chime (1.12-1.20) too. ]]
+	Saved = instead(
+		trimmed(sound(ID.SoftChime, 0.5, 0.99, 1.01, 30, 4), 2.6, 1),
+		sound(ID.PanelSolved, 0.5, 0.86, 0.90, 30, 4)
+	),
 	InLight = sound(ID.PanelSolved, 0.45, 1.28, 1.32, 30, 3),
+
+	--[[ A drawer of the gunsmith's bench, out and in again: one recording, quicker and shorter for the way
+	     back. Behind it wood on wood, low for the one that comes out. ]]
+	DrawerOut = instead(
+		trimmed(sound(ID.DrawerOpen, 0.5, 0.97, 1.02, 20, 2), 1.1, 0.3),
+		sound(ID.ImpactWood, 0.5, 0.64, 0.69, 20, 3)
+	),
+	DrawerIn = instead(
+		trimmed(sound(ID.DrawerOpen, 0.42, 1.14, 1.2, 20, 2), 0.7, 0.2),
+		sound(ID.ImpactWood, 0.5, 0.73, 0.78, 20, 3)
+	),
+	-- A letter typed on the label maker, and one it punches into the tape: the same key, harder and lower.
+	TypeKey = instead(
+		trimmed(sound(ID.TypewriterKey, 0.3, 1.02, 1.12, 20, 1), 0.25, 0.08),
+		sound(ID.MenuPage, 0.22, 0.95, 1.13, 20, 1)
+	),
+	PunchKey = instead(
+		trimmed(sound(ID.TypewriterKey, 0.5, 0.86, 0.94, 20, 2), 0.3, 0.08),
+		sound(ID.PanelPress, 0.35, 0.95, 1.01, 20, 2)
+	),
+	--[[ The gunsmith's bench (UI/Gunsmith/Scene). A can going along a gun, for as long as that
+	     takes; behind it the steam of a machine, from close by and for as long as the can is open. ]]
+	SprayPaint = instead(
+		trimmed(sound(ID.SprayPaint, 0.4, 0.98, 1.04, 20, 2), 1.15, 0.35),
+		trimmed(sound(ID.SteamRelease, 0.24, 1.45, 1.53, 20, 2), 1, 0.35)
+	),
+	--[[ A part that is screwed on, while the key turns, and the same a step lower for one that comes
+	     off. Behind them the click of each turn (TubeStrike) and what a gun is taken in hand with
+	     (MeleeDraw), which are what those were. ]]
+	Wrench = instead(
+		trimmed(sound(ID.Wrench, 0.45, 0.98, 1.04, 20, 2), 0.75, 0.2),
+		sound(ID.PanelPress, 0.35, 1.22, 1.30, 20, 2)
+	),
+	WrenchOff = instead(
+		trimmed(sound(ID.Wrench, 0.4, 0.85, 0.9, 20, 2), 0.6, 0.2),
+		sound(ID.MeleeDraw, 0.4, 0.97, 1.05, 20, 2)
+	),
 } :: { [string]: SoundDefinition }
+
+--[[
+	What the film before a Campaign round has of its own (client/Effects/Intro/Sounds, which says
+	when, and what goes under them). They are here with everything else so that they are fetched and
+	asked about with everything else: one that is refused is what it was before, and the film then
+	puts back the rest of what that was made of. `volume` is how loud each of them is at its loudest.
+	How far they carry is the film's own to say, and so nothing here.
+]]
+AudioConfig.Film = {
+	-- The patrol car into the pole.
+	Crash = instead(
+		trimmed(sound(ID.CarCrash, 0.85, 1, 1, 200, 9), 2.8, 1.4),
+		trimmed(sound(ID.GroundSlam, 0.6, 0.92, 0.92, 200, 9), 2.02, 1.1)
+	),
+	-- ONE bang on the glass. The film plays it again for each of the others, softer.
+	Window = instead(
+		trimmed(sound(ID.WindowBang, 1, 1, 1, 200, 9), 1.05, 0.5),
+		sound(ID.ImpactGlass, 0.85, 0.74, 0.74, 200, 9)
+	),
+	--[[ A fist on the front door, three times, 0.7 s apart. Only the beginning of the recording is
+	     heard each time: if it is a whole row of hits, the second of them must not come before the
+	     picture has it. For one that is a single hit with a tail, 0.3 can be 0.6. ]]
+	Door = instead(
+		trimmed(sound(ID.DoorPound, 0.95, 1, 1, 200, 9), 0.3, 0.12),
+		sound(ID.ImpactWood, 0.9, 0.59, 0.59, 200, 9)
+	),
+	-- The patrol car on its way, looped: how near it is, is the film's.
+	Siren = instead(sound(ID.PoliceSiren, 0.45, 1, 1, 200, 9), sound(ID.EventSiren, 0.42, 1, 1, 200, 9)),
+} :: { [string]: SoundDefinition }
+AudioConfig.Film.Siren.looped = true
 
 --[[
 	THE MENU'S OUTSIDE: what the safe room hears through its walls, about once a
@@ -1671,7 +1886,7 @@ AudioConfig.MenuOutside = {
 			1
 		),
 	},
-	-- UI.Stamp is 0.74-0.80 and the barricade's hit 0.86-1.12.
+	-- UI.Thud is 0.74-0.80 and the barricade's hit 0.86-1.12.
 	Door = {
 		caption = "[SOMETHING TRIES THE DOOR]",
 		cue = sound(ID.ImpactWood, 0.16, 0.81, 0.85, 20, 1),
@@ -1698,8 +1913,9 @@ AudioConfig.MenuOutside = {
 		caption = "[CRYING. DON'T GO LOOKING.]",
 		cue = trimmed(sound(ID.WomanCrying, 0.07, 0.94, 0.97, 20, 1), 6, 1.5),
 	},
-	--[[ UI.ObjectiveChange is 1.0, UI.TeammateDown 0.78-0.82, Event.Radio
-	     0.90-1.00, UI.Ping 1.22-1.28, UI.Callout 1.38-1.44. ]]
+	--[[ On the same sample: UI.ObjectiveChange is 1.0, Event.Radio 0.90-1.00, and
+	     what stands behind UI.TeammateDown 0.78-0.82, behind UI.Ping 1.22-1.28 and
+	     behind UI.Callout 1.38-1.44. ]]
 	RadioIndoors = {
 		caption = "[RADIO] ...THIS IS NOT A TEST. STAY INDOORS...",
 		cue = sound(ID.ObjectiveChange, 0.14, 1.10, 1.14, 20, 1),

@@ -81,8 +81,8 @@
 	HitmarkerController plays the cue with pitchAlpha 0.5, the middle of its
 	band, because the band's own random spread is wider than one step and would
 	bury the climb. A new run starts back at the bottom. The laddered range,
-	about 0.99-1.33 across the two kill cues, stays clear of Slam and
-	ClockTickFinal on the same samples; see AudioConfig.UI.
+	about 0.99-1.33 across the two kill cues, stays clear of what stands
+	behind Slam and ClockTickFinal, on the same samples; see AudioConfig.UI.
 
 	── ONE INSTANCE, STEPPED BY ITS OWNER ──────────────────────────────────────
 	Module-level state and one rail, so HitmarkerController (the kills) and

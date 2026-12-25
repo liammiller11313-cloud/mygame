@@ -66,13 +66,22 @@ it is in your own street. After it the round's READY gate is up as always.
   In any mode, and in the lobby too.
 - **Changing it.** `src/shared/Config/IntroConfig.lua` is its script: every shot, line, flicker and place, with
   its time. On the Backrooms the news has lines of its own (`WayOutLines`).
-- **The voices.** `Voices` in the same file says which of Roblox's voices the newsreader, Dana and the advert have.
+- **The voices** are one recording with every line in it, acted and cut to the film's times: `sounds/FilmVoices-1.ogg`.
+  Upload that one file as audio, let this experience use it, and put the sound into **ReplicatedStorage → Assets** under
+  the name **News Voices** (the name it has as a file, `FilmVoices-1`, will do too). The next film speaks out of it. A
+  folder in Assets or a place beside it is fine, and instead of a sound its number can stand in
+  `src/shared/Config/IntroReel.lua`, behind `id`. That file also says where in the recording each line is, so the two belong
+  together: a newer recording brings a newer `IntroReel`. Do not cut the file, and do not make it louder or longer.
+  The Output of a player's own screen (F9) says `[Intro] the people on the TV speak out of the recording News Voices`. Where
+  Roblox does not give it out (not approved yet, or not allowed in this experience) it says that instead, and the film is
+  spoken by Roblox's own voices, as it is without a recording.
+- **Without the recording** `Voices` in `IntroConfig` says which of Roblox's voices the newsreader, Dana and the advert have.
   `workspace:SetAttribute("FL_DebugTest", "Voices")` plays them and the others, on the TV, one after another, with their
-  numbers on the screen (`Voices:Newsreader`, `Voices:Dana`, `Voices:Advert` for one of the three). A recording of a
-  person can take the place of any line (`AudioConfig.IntroVoice`, with the words in `docs/AUDIO_NEEDED.md`); one that does not
-  load is named in the Output, and the line is speech again. A line with a dash at its end is broken off there on
+  numbers on the screen (`Voices:Newsreader`, `Voices:Dana`, `Voices:Advert` for one of the three). A recording of
+  one line by itself comes before both of these (`AudioConfig.IntroVoice`, with the words in `docs/AUDIO_NEEDED.md`); one that
+  does not load is named in the Output, and the line is said as if it had none. A line with a dash at its end is broken off there on
   purpose. In a round somebody plays alone the film uses six of the seven lines Roblox speaks in a minute, so a film
-  that is started again within the minute may be silent in places. Every line is on the screen as well.
+  in those voices that is started again within the minute may be silent in places. Every line is on the screen as well.
 - **On the Backrooms** Dana says her lines low, in a quiet house, and she is gone in the middle of the last one
   (`WayOutHow`). No zombie is heard on that TV: nothing is seen in the closet, and that is the fright of it.
 

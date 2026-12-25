@@ -7,18 +7,21 @@ What Roblox makes of a coat (AlphaMode Overlay):      seen = first * picture * a
 so alpha says which of the two colors is on, and the picture is light where paint is and dark where it is not. A texel's
 pattern is worked out from its PLACE on the gun, not from its place in the unwrap: it runs over pieces and seams without a break.
 In the second color a shadow is a black picture with a little alpha, and bare metal a dark picture with all of it.
+
+Gilt is the one that is no light coat: gold, with what it mirrors painted in (`studio`), for models/pack_gold.py. Gold is the one before it,
+which Paint-1.glb and Paint-2.glb still have and no gun wears.
 """
 import ctypes, io, os, struct, subprocess, sys, time, zlib
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
-import guns, wally
+import guns, paints, wally
 RAY = os.path.join(HERE, 'ray.lib')
 if not os.path.exists(RAY): subprocess.run(['cc', '-O3', '-march=native', '-shared', '-fPIC', '-o', RAY, os.path.join(HERE, 'ray.c'), '-lm'], check=True)
 C = ctypes.CDLL(RAY); fp = np.ctypeslib.ndpointer('f4', flags='C'); ip = np.ctypeslib.ndpointer('i4', flags='C'); I_, F_ = ctypes.c_int, ctypes.c_float
 C.build.argtypes = [fp, I_]; C.sky.argtypes = [fp, fp, I_, fp, I_, F_, fp]; C.edge.argtypes = [fp, fp, I_, F_, F_, I_, fp]; C.raster.argtypes = [fp, ip, I_, I_, I_, fp, ip]
 C.stamps.argtypes = [fp, fp, I_, fp, I_, F_, ip, fp]; C.fbm.argtypes = [fp, I_, I_, F_, F_, ctypes.c_uint32, fp]; C.strokes.argtypes = [fp, fp, I_, fp, I_, fp, ip]
-PATTERNS = ('Solid', 'Blotch', 'Tiger', 'Wally', 'Gold')
+PATTERNS = ('Solid', 'Blotch', 'Tiger', 'Wally', 'Gold', 'Gilt')
 NOT_ON_THE_BENCH = ('Flamethrower', 'FlintLock', 'TeslaRifle')
 SMALL = ('DualBerettasL', 'DualBerettasR', 'FlareGun', 'FlintLock', 'Glock18', 'M1911A1', 'M9', 'Magnum357')     # twice as many texels a stud as a rifle
 
@@ -44,6 +47,36 @@ def soft(v, on, r, times=2):
     a = np.zeros(on.shape); a[on] = v; w = on.astype('f8')
     for _ in range(times): a, w = box(a, r), box(w, r)
     return (a / np.maximum(w, 1e-6))[on]
+
+# ── gold: what it mirrors is in the picture ─────────────────────────────────
+# There is next to nothing to mirror in this game's evenings, and gold that mirrors nothing is mustard. So for every texel it is worked out
+# where the ray goes that the gold would throw back, and what it would meet there, in a studio that nobody ever sees but in the gold.
+GOLD = np.array((1.0, .77, .32))                                    # what gold gives back of red, green and blue
+SHADES, OTHERS = 72, 24                                             # so many golds in a picture, and so many colors for what is not painted
+DIMMEST, BRIGHTEST = .035, 2.0
+unit = lambda v: v / (np.linalg.norm(v, axis=1)[:, None] + 1e-9)
+def studio(r):
+    """How much light comes from where r points (the eye is on the side of -X). A flat plate throws back ten degrees of it over its height, all of them at
+    the horizon, and eighty over its length: so that is where most of it happens. A sky that is lightest low down, a bright line on the horizon and the dark
+    right under it, two windows that lean, so that their light runs aslant over a plate, two long lamps higher up for what is round, and a deep floor."""
+    up, side = np.degrees(np.arcsin(np.clip(r[:, 1], -1, 1))), np.degrees(np.arctan2(r[:, 2], -r[:, 0]))             # side: 0 out to where the eye is, + toward the butt
+    band = lambda v, mid, half, edge: S(v, mid - half - edge, mid - half + edge) * (1 - S(v, mid + half - edge, mid + half + edge))
+    near = 1 - S(np.abs(side), 60, 115); over = up + 5 - .10 * side * near - 2.5 * np.sin(np.radians(side * 3 + 40)); lean = side + .9 * over
+    sky = .49 + (.10 + .30 * near) * (1 - S(over, 1, 26)) + .10 * S(over, 40, 80) + .32 * band(over, 2.4, 1.6, 1.3)
+    windows = (.44 * band(lean, -16, 11, 6) + .24 * band(lean, 14, 5, 4)) * (1 - S(over, 14, 40))
+    lamps = 1.35 * band(up - .22 * side * near, 36, 4.5, 4) + .70 * band(up + .15 * side * near, 62, 5, 5)
+    floor = .16 + .34 * S(-over, 3, 30) + .12 * S(-over, 40, 85) + .16 * band(lean, -16, 14, 9) * (1 - S(-over, 20, 50))
+    t = S(over, -1.4, 1.4); return floor * (1 - t) + (sky + windows + lamps) * t
+def golden(light):
+    """The color of gold in that light. What is dim in polished gold has gone from gold to gold, and is the deeper for it; what burns out goes pale."""
+    c = np.minimum(light, 1)[:, None] * GOLD ** (1.40 + 1.10 * (1 - S(light, .10, .95)))[:, None] + np.clip(light - .90, 0, None)[:, None] * (0, .30, .42); c = np.clip(c, 0, 1); return np.where(c > .0031308, 1.055 * c ** (1 / 2.4) - .055, c * 12.92)
+def shades(light=None):
+    """The light in SHADES steps, close together in the dark, where the eye sees each of them. Without one: all the golds there are."""
+    a, k = (DIMMEST / BRIGHTEST) ** .42, SHADES - 1; t = np.arange(SHADES) / k if light is None else np.round((np.clip(light / BRIGHTEST, DIMMEST / BRIGHTEST, 1) ** .42 - a) / (1 - a) * k) / k; t = BRIGHTEST * (a + t * (1 - a)) ** (1 / .42); return golden(t) if light is None else t
+def few(im, rest):
+    """A picture of the golds and OTHERS more colors: half the file, and nobody sees it. rest: the colors of what is not gold"""
+    k = Image.fromarray((np.clip(rest if len(rest) else shades()[:1], 0, 1) * 255).astype('u1')[None]).quantize(OTHERS, method=Image.Quantize.MEDIANCUT).convert('RGB'); c = np.concatenate([np.round(shades() * 255).astype('u1'), np.unique(np.asarray(k).reshape(-1, 3), axis=0)])
+    p = Image.new('P', (1, 1)); p.putpalette(np.concatenate([c, c[-1:].repeat(256 - len(c), 0)]).ravel().tolist()); return im.convert('RGB').quantize(palette=p, dither=Image.Dither.NONE).convert('RGB')
 
 class Gun:
     def __init__(g, name, size):
@@ -148,6 +181,7 @@ class Gun:
     def coat(g, name):
         g.ink = 0
         if name == 'Gold': return g.gold()
+        if name == 'Gilt': return g.gilt()
         p = getattr(g, name)(); s, w, m = g.shade ** 2.2, g.bare, g.metal ** 2.2; ink = g.ink * (1 - w)
         A = p * s * (1 - w) * (1 - ink) + w * m; B = (1 - p) * s * (1 - w) * (1 - ink); a = 1 - B; rgb = np.where(a > .004, A / np.maximum(a, .004), 1.0)[:, None].repeat(3, 1)
         rgb = np.maximum(rgb, .28 * (1 - S(a, .10, .35))[:, None])                                         # nearly clear texels: light enough to leave no dark line when the picture is drawn small
@@ -160,6 +194,36 @@ class Gun:
         """Polished: nothing worn off, darker only where a cloth does not reach."""
         s = np.clip(.30 + .95 * g.sky, 0, 1) * (1 - .7 * g.dark) * (1 - .05 * np.clip(.5 + g.mid, 0, 1)); s = np.maximum(s, 0.12); own = g.stays(1.1); k = g.never[:, None]
         return np.concatenate([s[:, None].repeat(3, 1) * (1 - k) + own * k, np.ones((len(s), 1))], 1)
+    def axes(g):
+        """How the gun runs along the picture: one texel to the right and one down, in studs, out of the triangles themselves."""
+        _, P, N, U, I = guns.load(g.name); W = g.W; a, b, s, t = P[:, 1] - P[:, 0], P[:, 2] - P[:, 0], (U[:, 1] - U[:, 0]) * W, (U[:, 2] - U[:, 0]) * W; d = s[:, 0] * t[:, 1] - t[:, 0] * s[:, 1]; d = np.where(np.abs(d) < 1e-9, 1e-9, d)[:, None]
+        for e in ((a * t[:, 1:] - b * s[:, 1:]) / d, (b * s[:, :1] - a * t[:, :1]) / d):
+            im, id_ = np.zeros((W, W, 9), 'f4'), np.full((W, W), -1, 'i4'); C.raster(c4(np.concatenate([e[:, None].repeat(3, 1), N, U], 2).reshape(-1, 24)), np.ascontiguousarray(I, 'i4'), len(P), W, W, im, id_); yield im[g.on][:, :3]
+    def slope(g, v, axes):
+        """Which way a value grows on the gun: from texel to texel, where two of them are of one piece and beside each other."""
+        W = g.W; a, p, k = np.zeros((W, W)), np.zeros((W, W, 3)), np.full((W, W), -1); a[g.on], p[g.on], k[g.on] = v, g.P, g.id; o = np.zeros((len(v), 3))
+        for e, here, next_ in zip(axes, (np.s_[:, :-1], np.s_[:-1]), (np.s_[:, 1:], np.s_[1:])):
+            ok = (k[here] >= 0) & (k[here] == k[next_]) & (((p[next_] - p[here]) ** 2).sum(2) < (4 / g.tex()) ** 2); d = np.where(ok, a[next_] - a[here], 0); s, n = np.zeros((W, W)), np.zeros((W, W)); s[here] += d; s[next_] += d; n[here] += ok; n[next_] += ok; o += (s / np.maximum(n, 1))[g.on][:, None] * e / ((e ** 2).sum(1)[:, None] + 1e-12)
+        return o
+    def polished(g):
+        """Which way every texel faces after the polishing. The gun's own bumps, but not its dents and its grain: a cloth takes those off. Every edge a little
+        round, for the bright line along it, and every piece a little fuller in its middle: no plate that was polished by hand is flat."""
+        x, y = g.axes(); m = np.asarray(Image.open(io.BytesIO(g.pic['normal'])).convert('RGB').resize((g.W, g.W), Image.BOX), 'f4')[g.on] / 127.5 - 1; m = np.stack([soft(m[:, i], g.on, 1, 1) for i in range(3)], 1); m[:, :2] *= S(np.hypot(m[:, 0], m[:, 1]), .03 + .05 * g.wood, .14 + .22 * g.wood)[:, None]; g.bumps = unit(m)
+        n = unit(m[:, :1] * unit(x) - m[:, 1:2] * unit(y) + m[:, 2:] * g.N); n = unit(n - (.55 * np.clip(1 - g.edge / (1.25 * g.wide), 0, 1) ** 1.5)[:, None] * unit(g.slope(soft(g.edge, g.on, 1, 2), (x, y)))); q = np.zeros_like(g.P)
+        for k in np.unique(g.id): w = g.id == k; lo, hi = g.P[w].min(0), g.P[w].max(0); q[w] = (g.P[w] - (lo + hi) / 2) / np.maximum((hi - lo) / 2, .05)
+        return unit(n + .12 * q * (.6, 1, 1))
+    def gilt(g):
+        """Gold as in a photograph of it: seen by an eye out at the side, a little over the gun and behind its middle. The other half has an eye of its own and
+        the same studio the other way round: they meet in the middle without a seam. It is right from one place only, and gold from all."""
+        hi, lo = g.own.max(1), g.own.min(1); g.wood = soft(S((hi - lo) / np.maximum(hi, .02), .30, .50) * (g.own[:, 0] > 1.25 * g.own[:, 2]) * (g.own[:, 0] > 1.1 * g.own[:, 1]), g.on, 6)          # what was wood
+        n, far = g.polished(), .5 * g.long; eye = (g.lo + g.hi) / 2 * (0, 1, 1) + np.array((-1, .10, .25)) * far
+        def seen(P, n): d = unit(P - eye); return studio(d - 2 * (d * n).sum(1)[:, None] * n)
+        t = S(g.P[:, 0], -.03, .03); other = np.array((-1, 1, 1)); light = seen(g.P, n) * (1 - t) + seen(g.P * other, n * other) * t
+        light *= 1.16 * np.clip(.30 + .95 * g.sky, 0, 1) * np.clip(1 - 1.15 * g.dark * (1 - .85 * g.wood), .2, 1)
+        k = g.never[:, None]; v = golden(shades(light)) * (1 - k) + g.stays(1.1) * k
+        for i, piece in enumerate(g.pieces):                                                          # what gold never goes on nobody sees in this picture
+            if not paints.painted(g.name, piece, 'Gold'): v[g.id == i] = golden(np.array([.5])); g.bumps[g.id == i] = 0, 0, 1
+        return v
     def rough(g):
         """green = rough, blue = metal, as a .glb has them: paint is dull, bare edges shine"""
         r = np.clip(.70 + .07 * g.mid - .06 * (g.hand - .5) + .10 * (1 - g.sky), 0, 1); r = r * (1 - g.bare) + .36 * g.bare; r = r * (1 - g.never) + .62 * g.never; return np.stack([np.zeros_like(r), r, .50 * g.bare], 1)
@@ -187,7 +251,8 @@ def normal(pic, size, steps=50):
 def make(name, size=None, out=None, patterns=PATTERNS):
     t = time.time(); size = size or (512 if name in SMALL else 1024); out = os.path.join(out or os.path.join(HERE, 'out'), name); os.makedirs(out, exist_ok=True); g = Gun(name, size); t1 = time.time() - t; sizes = {}
     for p in patterns:
-        im = g.picture(g.coat(p), 64 if p == "Gold" else 34)
+        im = g.picture(g.coat(p), {'Gold': 64, 'Gilt': 256}.get(p, 34))
+        if p == 'Gilt': im = few(im, g.stays(1.1)[g.never > .5]); b = io.BytesIO(); g.picture(g.bumps / 2 + .5, 256).save(b, 'PNG'); save(normal(b.getvalue(), 512, 30), out + '/Gilt_normal.png')          # (the bumps as they are after the polishing)
         if p == 'Gold': im = im.resize((512, 512), Image.BOX) if size > 512 else im
         if p in ('Solid', 'Gold'): im = im.convert('RGB')                                              # all of it is the first color
         save(im, f'{out}/{p}.png'); sizes[p] = os.path.getsize(f'{out}/{p}.png') // 1000

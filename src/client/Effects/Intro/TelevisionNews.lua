@@ -64,7 +64,8 @@ function TelevisionNews.mouth(lines: { any }, who: string, t: number, saying: an
 	if saying and saying.who == who then
 		for _, line in lines do
 			if line.id == saying.id then
-				local open = NewsPeople.mouth(line.spoken, saying.u)
+				-- (By what the voice was given, which the line on this side may not know: a recording that did not come.)
+				local open = NewsPeople.mouth(saying.spoken or line.spoken, saying.u)
 				-- A loud letter opens it whatever it is, and nothing does in a pause.
 				return if saying.loud then saying.loud * (0.25 + 0.75 * open) else open
 			end

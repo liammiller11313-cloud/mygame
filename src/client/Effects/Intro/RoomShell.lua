@@ -167,7 +167,7 @@ local function window(kit, at: CFrame, size: Vector2, phone: boolean, out)
 		own:box("Transom", V(paneWide, 0.12, 0.2), C(paneAt, 1.35, -0.55), TRIM, M.Wood)
 		casing(own, C(0, -h / 2, 0), w, 0, h, true)
 	end)
-	frame:box(
+	local pane = frame:box(
 		"Pane",
 		V(paneWide, h - 0.4, 0.05),
 		C(paneAt, 0, -0.55),
@@ -205,6 +205,7 @@ local function window(kit, at: CFrame, size: Vector2, phone: boolean, out)
 		{ clear = 0.86, shine = 0.04, shadow = false }
 	)
 	out.sash = { model = sashModel, at = kit.at * at * hinge }
+	out.pane = { pane }
 
 	-- Rain on the glass: beads that sit, and beads that run.
 	out.drops = {}

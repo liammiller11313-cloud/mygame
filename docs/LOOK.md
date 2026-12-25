@@ -422,19 +422,30 @@ mat out. In a real picture there is nothing of it to be seen: the sun alone ligh
 looks right as it is, so its lamps are left alone (a phone only got the soft one in front, which the other screens always had), and
 nothing about any other lamp is to be read off it.
 
-**Metal is metal only as far as the sky is mirrored.** `Lighting.EnvironmentSpecularScale` is how much of a metal Roblox makes of
-what is one; at 0 it is lit like wood. And a picture that says how smooth a thing is has to come through the import: gold's was
-eight pixels wide, and the golden gun was flat mustard beside the lid of its own can, which is Roblox's own `Metal` and shone. A
-golden gun is made of that now (`GunPaint`), and while one lies on the gunsmith's bench that number goes from 0.31 to 0.61
-(`UI/Gunsmith/Light`, `GILT`): the bench's own steel looks right with little of it, and the gold needs what a round has in the evening.
+**Metal is metal only as far as the sky is mirrored**, and an evening in this game has next to nothing to mirror.
+`Lighting.EnvironmentSpecularScale` is how much of a metal Roblox makes of what is one; at 0 it is lit like wood. Gold was flat mustard
+twice: as a coat that was all metal and polished (its picture for that was eight pixels wide, and may not have come through the import
+either), and on Roblox's own `Metal` with a little `Reflectance`. The round lid of its can shone in that, and the flat side of a gun
+did not. **So what has to shine has its shine in the picture.** A golden gun wears a picture of itself in gold (`Gold-1.glb`,
+`GunPaint`): for every texel it is worked out what the gold would mirror there in a studio with a sky, two windows, two long lamps and
+the dark under the horizon (`models/source/coats/make_coats.py`, `studio`). The deep brown beside the thin pale line is what makes gold
+of a yellow, and now it is there in any light. The game's own lamps only put a glint on it. Where that file is not imported gold is the
+plain metal as before, and for that `EnvironmentSpecularScale` still goes from 0.31 to 0.61 while a golden gun lies on the gunsmith's
+bench (`UI/Gunsmith/Light`, `GILT`). The picture is a quarter metal and no more, so there it should hardly show.
 
 **A drop that flies** (`ParticleOrientation.VelocityParallel`) lies with the **width** of its picture along its way. `Squash` over
 0 makes a picture taller, so it pulls such a drop out *across* its flight: the rain of the first film fell as dashes. Under
 0 it is a streak. (A drop that faces the camera is the other way round, and falls as it should: `EventController`'s rain.)
 
 **A Beam is a flat shape with a hard edge.** Over a dark street a cone of light made of one is a sheet of paper.
-`Shared/Util/SoftShaft` lays several inside one another. The street lamp of the first film, the searchlight of the escape and the
-lamps of a light tower are made that way.
+`Shared/Util/SoftShaft` has two ways out of it. The street lamp of the first film and the searchlight of the escape have Roblox's own
+puff of smoke on them (`mist`): a puff is nothing at its border, so neither is the light. The lamps of a light tower, which the server
+builds and which are seen from afar, are several Beams one inside the other (`fill`). From near by that shows: the eight of the
+searchlight were eight stripes in a real picture, with a grid across them where all eight went down by a shade in one place. And a Beam
+with `Segments = 1` goes straight from its first point to its last: every other point of its `Transparency` is lost.
+
+**A Highlight's fill is a coat of paint.** At 0.42 of a gray blue the helicopter far out was a gray cut-out, whatever it is painted with
+underneath. Over the game's own helicopter the fill is the hull's own green now, and 0.28 (`CutsceneNight`, `SHEEN_DRAB`, `FAR_DRAB`).
 
 **A `ViewportFrame` on a `SurfaceGui` in the Workspace is not drawn at all**: everything flat on that screen is there, and
 nobody solid is. The gui has to lie in the `PlayerGui`, with `Adornee` set to the part (`Intro/Television`).

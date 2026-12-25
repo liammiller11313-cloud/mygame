@@ -21,6 +21,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local GunPaint = require(Shared.Util.GunPaint)
 local GunsmithConfig = require(Shared.Config.GunsmithConfig)
 local Registry = require(Shared.Util.Registry)
 local SmithPieces = require(Shared.Util.SmithPieces)
@@ -142,13 +143,16 @@ end
      each. ]]
 function Ahead.coats(weaponId: string): { MeshPart }
 	local folder = ReplicatedStorage:FindFirstChild(SmithPieces.Coats)
-	-- (A golden gun is Roblox's own metal and wears no coat: GunPaint.)
-	local list, had = {}, { Gold = true }
+	local list, had = {}, {}
 	if not folder then
 		return list
 	end
 	for _, id in GunsmithConfig.PaintOrder do
 		local pattern = GunsmithConfig.Paints[id].pattern
+		if pattern == "Gold" then
+			-- The one with the reflections in it. The other gold there is no gun wears.
+			pattern = GunPaint.Gilt
+		end
 		if not had[pattern] then
 			had[pattern] = true
 			for _, gun in { weaponId, weaponId .. "L", weaponId .. "R" } do

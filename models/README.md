@@ -15,6 +15,7 @@ The steps are in [`docs/WEAPON_MODELS.md`](../docs/WEAPON_MODELS.md#the-guns-out
 | `Guns-5.glb` | the RPG-7, the M1014, the Tactical Shotty, the M16A4, the Mk 18, the HK416A5, the HK417, the MK11 and the Scoped Mk-18: the last of the owner's guns |
 | `Gunsmith-1.glb` | the gunsmith's workbench with everything on it, 20 parts for guns, 8 charms and a painted sample of each paint: 76 meshes and five sets of textures ([`docs/GUNSMITH.md`](../docs/GUNSMITH.md)) |
 | `Paint-1.glb`, `Paint-2.glb` | the coats of paint: a small square for every gun and pattern, whose picture is that gun painted |
+| `Gold-1.glb` | the gold: a square for every gun with that gun in polished gold, and what the gold mirrors is in the picture |
 | `LivingRoom-1.glb` | the living room THE LAST QUIET NIGHT happens in: 58 meshes and six sets of 1024 textures |
 | `Cutscenes-1.glb` | what the films have besides the room: the house's front and the street of THE LAST QUIET NIGHT (25 meshes), and beside them the helicopter of the escape (16 meshes), with six sets of 1024 textures |
 | `textures/` | the pictures of the first three files one by one, for the day an import comes in without them |
@@ -23,6 +24,7 @@ The steps are in [`docs/WEAPON_MODELS.md`](../docs/WEAPON_MODELS.md#the-guns-out
 | `pack_film.py` | the same for the street and the helicopter |
 | `pack_smith.py` | the same for the workbench, its parts and its charms |
 | `pack_coats.py` | the same for the paint |
+| `pack_gold.py` | the same for the gold |
 | `source/room/` | what the room is made of, a folder a set, and in `tool/` what bakes and draws it |
 | `source/cutscenes/` | what the street, the house and the helicopter are made of, a folder a set. They are baked with the room's `tool/` |
 | `source/smith/` | what the workbench, the parts, the charms and the samples are made of, a folder a set |

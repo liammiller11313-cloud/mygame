@@ -69,6 +69,7 @@ local checked = false
      recordings, which fade in anyway. ]]
 local FIRST = {
 	"WeaponFire",
+	"Suppressed",
 	"WeaponLoop",
 	"WeaponVoice",
 	"Impact",

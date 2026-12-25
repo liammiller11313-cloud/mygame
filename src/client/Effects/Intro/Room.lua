@@ -40,6 +40,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local IntroConfig = require(Shared.Config.IntroConfig)
+local SoftShaft = require(Shared.Util.SoftShaft)
 
 local RoomFurniture = require(script.Parent.RoomFurniture)
 local RoomHallway = require(script.Parent.RoomHallway)
@@ -198,6 +199,14 @@ function Room.build(options, breathe: () -> ())
 	if out.wreck then
 		hang(out.wreck)
 	end
+	-- (What is on the glass has no model of its own.)
+	local glass = { at = WHERE.At, hung = {} }
+	for _, list in { out.pane, out.cracks } do
+		for _, part in list do
+			table.insert(glass.hung, { part = part, from = glass.at:ToObjectSpace(part.CFrame) })
+		end
+	end
+	out.pane = glass
 	for _, one in out.curtains do
 		hang(one)
 	end
@@ -488,9 +497,10 @@ local function stepRoad(self, t: number)
 	put(lights.street, "Range", if t < INSIDE then STREET_FAR else ROAD_FAR)
 	put(lights.street, "Shadows", not taken)
 	put(out.lampGlass, "Color", rgb(44, 40, 34):Lerp(rgb(255, 214, 150), lamp))
-	for _, cone in out.cones do
-		put(cone, "Enabled", lamp > 0.05)
-	end
+	-- (The last of them is the one the others go with: Street.)
+	local cone = out.cones[#out.cones]
+	put(cone, "Enabled", lamp > 0.05)
+	SoftShaft.follow(cone, out.cones)
 	put(out.smear, "Transparency", 1 - 0.05 * lamp)
 
 	-- The first of the houses is on the pole the car took down. The others go when the street does.
@@ -510,6 +520,22 @@ local function stepRoad(self, t: number)
 	end
 end
 
+-- How far the glass gives, in studs, under each blow on it: it rings, and is still again.
+local RINGS = { { at = EVENTS.Slam, by = 0.05 } }
+for _, bang in EVENTS.Bangs do
+	table.insert(RINGS, { at = bang.at, by = 0.05 * bang.hard })
+end
+local function rung(t: number): number
+	local by = 0
+	for _, blow in RINGS do
+		local since = t - blow.at
+		if since >= 0 and since < 0.35 then
+			by += blow.by * (1 - since / 0.35) ^ 2 * math.cos(since * 70)
+		end
+	end
+	return by
+end
+
 local function stepWindow(self, t: number)
 	local out = self.out
 	for _, drop in out.drops do
@@ -525,11 +551,14 @@ local function stepWindow(self, t: number)
 		-- From where the hand is, outward.
 		put(line, "Transparency", if cracked and (t - EVENTS.Slam) > index * 0.004 then 0.2 else 1)
 	end
+	-- Into the room first, and the cracks with it.
+	local gives = if self.reduced then 0 else rung(t)
+	swing(out.pane, C(gives, 0, 0))
 	-- Somebody has opened it, or something has.
 	local open = t >= EVENTS.TorchOn - 0.4
 	local wind = if self.reduced then 0 else 1
 	local sway = math.sin(t * 1.9) * 0.07 * wind
-	local sash = if open then 1.2 + sway else 0
+	local sash = if open then 1.2 + sway else gives * 0.3
 	swing(out.sash, A(0, sash, 0))
 	for index, one in out.curtains do
 		-- The one that hangs, or the one that flies.

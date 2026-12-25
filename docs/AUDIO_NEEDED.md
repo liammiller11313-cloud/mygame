@@ -1,6 +1,6 @@
 # Sound & Music Brief — Fading Light
 
-**Most of this bank is filled in now.** 124 named ids in
+**Most of this bank is filled in now.** 156 named ids in
 `src/shared/Config/AudioConfig.lua` are real, and many cues are stand-ins wearing
 another cue's sample. This document is the list of what is still wanted, not a brief for
 an empty bank.
@@ -33,11 +33,39 @@ an empty bank.
 | jump-scare | one player alone, who turns round and has him in front of them (`Effects/BossScare`) | 4 s |
 | kill | his claws put somebody on the floor, or finish them there | 5 s |
 
-Nobody has measured them outside Studio. `studio-scripts/CheckSounds.lua` does: which of them
+**And twelve of 25 December (alpha77):**
+
+| Recording | Cue | How much of it plays |
+|---|---|---|
+| rpg fire | the RPG-7's launch. The Walrus Spec keeps its walrus, and the Classic Rocket Launcher what it had | 1.8 s, so that a blast in the recording is not a second one |
+| flare gun | the Flare Gun, and the flare the helicopter comes for | 2 s |
+| suppressed shot | every gun with a suppressor on it (`AudioConfig.Suppressed`), highest and softest for a submachine gun, then a pistol, a rifle, a machine gun, and lowest for a marksman's | 0.3 s for each bullet; 0.4 s a pistol, 0.6 s a marksman's |
+| sniper rifle shot | the M24 | 2.2 s |
+| car crash | the film before a Campaign round, the patrol car (`AudioConfig.Film.Crash`) | 2.8 s, from its very beginning |
+| window banging | the film, his hands on the window: once at full, then twice more, at half and at a third (`Film.Window`) | 1 s each |
+| door pounding | the film, three hits on the front door (`Film.Door`) | 0.3 s for each hit |
+| police siren | the film, coming nearer until the crash, which ends it (`Film.Siren`) | all of it, looped |
+| rock crack | the Metallic, 0.7 s before it pounds the ground (`MetallicPoundWind`) | 1 s, from its very beginning |
+| mechanical roar | the Metallic's roar (`MetallicRoar`) | 4 s |
+| spray paint | the gunsmith, a can going along the gun (`UI.SprayPaint`); softer for the next ones when somebody goes through them | 1.2 s |
+| wrench | the gunsmith, a part that is screwed on (`UI.Wrench`), and a little lower for one that comes off (`UI.WrenchOff`) | 0.75 s and 0.6 s |
+
+Three things to listen for in these, because nobody here has heard them:
+
+- **A quiet beginning.** The rock crack is a warning and the crash, the bang and the pounding go with a
+  picture: each has to start with its hit. One that has half a second of something before it is late.
+- **The door.** 0.3 s of it is one hit even out of a fast row of them. If the recording is a single hit with
+  a tail, the 0.3 in `AudioConfig.Film.Door` can be 0.6.
+- **How loud.** Each volume is the first number after the id, in the cue's own row.
+
+Nobody has measured any of these outside Studio. `studio-scripts/CheckSounds.lua` does: which of them
 this place may play, how long each is, and then it plays them. **A gun's recording has to be
 one shot,** and `smg fire` and `machine gun` are: every bullet plays one, with its tail
 (`AUTO_SHOT` in `AudioConfig`, 0.9 s). One that is a burst would have to be cut to its first
 shot there, at about a third of a second.
+
+(`NEW = true` at its top is only the twenty-six of 25 December: these twelve, and the fourteen of the interface and the
+gunsmith, which are further down.)
 
 Every one of these cues keeps the sound it had before (`standIn` on its row). If Roblox
 refuses a new recording, the old one plays instead, and `[SoundCheck]` or `[AudioService]`
@@ -85,6 +113,8 @@ By an enormous margin the sound you hear most. Each of your guns gets its own.
 | **Kriss Vector** | **Filled**, see the PPSh. Very fast, flat, almost no low end. Reads as a blur rather than individual shots. |
 | **MP7A1** | **Filled**, see the PPSh. Light, papery, high-pitched. Small caliber energy. |
 | **UMP-45** | **Filled** (three recordings, one shared with the other SMGs). Slower, meatier, thumpier than the other SMGs. You should hear the .45. |
+| **RPG-7**, **Flare Gun**, **M24** | **Filled.** The MK11, the M1A EBR and the Scoped Mk-18 still share one sniper's shot. |
+| **with a suppressor** | **Filled** (one recording for all of them, pitched by the kind of gun). A dry clap and the action, nothing that rings. |
 | **AKS-74U** | Sharp bark with a distinctive metallic ring. Louder than it should be for its size. |
 | **AKM** | Deep, heavy, throaty. The most *aggressive* sounding gun in the set. |
 | **AK-12** | Tighter, cleaner, more modern than the AKM. Same family, less snarl. |
@@ -142,17 +172,16 @@ Each needs to be identifiable in under half a second through a firefight.
 | **Tank footstep** | Heavy, low, ground-shaking. Loops while it runs. Should be audible through walls. |
 | **Tank swing** (`TankSwing`) | A stand-in today — the Charger's bellow, pitched down. Wanted: one short grunt of effort with a hard front. The blow lands 0.4 s after it starts, so all of the warning is in the first tenth. |
 
-### Metallic — four of the seven are placeholders today
-Wind, vent and slam have recordings of their own. The other `Metallic*` cues in
-`AudioConfig.Infected` are existing samples re-pitched: they work, they are
-distinguishable, and none of them is right. **Pound wind** should be next, because it is
-the only warning a player gets before the ground pound.
+### Metallic — two of the seven are placeholders today
+Roar, wind, pound wind, vent and slam have recordings of their own. The other `Metallic*` cues in
+`AudioConfig.Infected`, the charge and the step, are existing samples re-pitched: they work, they
+are distinguishable, and neither of them is right.
 
 | Cue | What it should be |
 |---|---|
-| **Metallic roar** | Not a throat. Something enormous and mechanical announcing itself — a horn, a klaxon, metal under load. It must not be mistakable for a Tank at any distance. |
+| **Metallic roar** | **Filled.** Not a throat. Something enormous and mechanical announcing itself — a horn, a klaxon, metal under load. It must not be mistakable for a Tank at any distance. |
 | **Metallic wind** | **Filled.** **The charge tell.** Drills spinning up: a rising whine with a hard start. A player who hears this has about a second to leave the lane. |
-| **Metallic pound wind** (`MetallicPoundWind`) | **The other tell.** The floor cracking under it, 0.7 s before the pound. Stone, where the charge's is metal: one means step out of its lane and the other means get away from its feet. |
+| **Metallic pound wind** (`MetallicPoundWind`) | **Filled.** **The other tell.** The floor cracking under it, 0.7 s before the pound. Stone, where the charge's is metal: one means step out of its lane and the other means get away from its feet. |
 | **Metallic vent** | **Filled.** **The window.** Pressure escaping — a long steam hiss with a metallic edge. This is "shoot it now" and it needs to cut through a firefight. |
 | **Metallic charge** | The commit. Engine and drills at full speed, sustained, getting louder as it closes. |
 | **Metallic slam** | **Filled.** Both drills into the ground. Concrete, not flesh. Should feel like it moved the floor. |
@@ -208,43 +237,46 @@ comes back.
 
 ---
 
-## UI motion pass — twelve stand-ins (BossArrive is filled)
+## UI motion pass — two stand-ins left (the other eleven are filled)
 
 The interface learned to move (see `docs/UI_MOTION.md`), and its new moments have
-cues. BossArrive now has its own braam; the other twelve **borrow a sample
-the bank already has**, pitched onto a band no other cue on that sample uses, so
-they all play today and none of them is right. They live at the bottom of
-`AudioConfig.UI`, under "THE MOTION PASS: STAND-INS".
+cues. Eleven of them have recordings of their own now, ten of those the owner's of
+25 December 2026. **BossBarCrack** and **InLight** still **borrow a sample the bank
+already has**, pitched onto a band no other cue on that sample uses. They all live
+in `AudioConfig.UI`, under "THE MOTION PASS".
 
-Replace the `id` in that row. Keep every one **short and dry** — most of these
-fire several times a second (a strike ticks three times in 0.18 s, a rolling
-number up to twelve times a second), and a tail turns them into a smear. Once a
-row has its own recording, its pitch band can go back to a natural few percent.
+Each filled row keeps its old stand-in behind it (`instead`), for a place that
+Roblox refuses the recording, and is cut short (`trimmed`): most of these fire
+several times a second (a strike ticks three times in 0.18 s, a rolling number up
+to twelve times a second), and a tail turns them into a smear. If the first tick of
+a recording comes later than the cut, nothing is heard: then the number to change
+is the first of the two in `trimmed`. `studio-scripts/CheckSounds.lua` says how long
+each of them is.
 
-| Cue | Plays when | Stand-in today | What it should be |
+| Cue | Plays when | What it is today | What it should be |
 |---|---|---|---|
 | **BossArrive** — **filled** | A boss's name card lands | Its own braam now (it was the gate opening, pitched far down) | A low **braam**: one deep, dark brass-and-sub hit with a short tail. Today it is a gate sample slowed to 0.55 and sounds exactly like that. Must never resemble the boss-kill sting. |
-| **TubeStrike** | Anything switching on: the wave pips, the boss bar, LIGHT on the title and in the finale, the finale's row of pips re-striking (climbing its band as it runs), the results light, the winning map | The generator panel press, pitched up | A **fluorescent tube's starter tick** — the dry electrical tick of a tube trying to catch. Under 0.1 s, no ring. |
-| **Stamp** | CLEARED, NO ONE DOWN, the results badges, LEVEL, YOURS in the shop, a boss card's ×2, and LIGHT TOWER n LIT on the Campaign card | A wood impact, pitched down | A **rubber stamp** hitting paper on a desk: a soft, flat thud. |
-| **Slam** | The results outcome word, FADING on the title, the lobby reaching zero | The kill thump, pitched far down | A **poster slammed** flat onto a wall or a table: big, flat, papery. No metal, no reverb. |
-| **CountTick** | The payout, XP and the cleared tally rolling up | The menu page turn, pitched up (and climbing as it counts) | A **soft counter tick** — a tally counter's wheel. Tiny; it is heard up to twelve times a second. |
-| **ClockTick** | The lobby clock, ten down to four | The hitmarker tick, pitched down | A **clock tick**: a wall clock's escapement, dry. |
-| **ClockTickFinal** | Three, two, one | The headshot tick, pitched down | The **same clock, heavier** — a deeper tock with more body, so the last three are felt. |
-| **LevelUp** | The LEVEL stamp on the award card | The wave-cleared sting, pitched up | A **short level-up chime**, half a second to a second. Warm and bright, never arcade or casino. |
+| **TubeStrike** — **filled** | Anything switching on: the wave pips, the boss bar, LIGHT on the title and in the finale, the finale's row of pips re-striking (climbing its band as it runs), the results light, the winning map | Fluorescent light, its first 0.28 s | A **fluorescent tube's starter tick** — the dry electrical tick of a tube trying to catch. Under 0.1 s, no ring. |
+| **Stamp** — **filled** | CLEARED, NO ONE DOWN, the results badges, LEVEL, YOURS in the shop, a boss card's ×2, and LIGHT TOWER n LIT on the Campaign card | Rubber stamp | A **rubber stamp** hitting paper on a desk: a soft, flat thud. |
+| **Slam** — **filled** | The results outcome word, FADING on the title, the lobby reaching zero | Paper slam | A **poster slammed** flat onto a wall or a table: big, flat, papery. No metal, no reverb. |
+| **CountTick** — **filled** | The payout, XP and the cleared tally rolling up | Counter tick, its first 0.14 s (climbing as it counts) | A **soft counter tick** — a tally counter's wheel. Tiny; it is heard up to twelve times a second. |
+| **ClockTick** — **filled** | The lobby clock, ten down to four | Clock tick | A **clock tick**: a wall clock's escapement, dry. |
+| **ClockTickFinal** — **filled** | Three, two, one | Clock tock | The **same clock, heavier** — a deeper tock with more body, so the last three are felt. |
+| **LevelUp** — **filled** | The LEVEL stamp on the award card | Level up | A **short level-up chime**, half a second to a second. Warm and bright, never arcade or casino. |
 | **BossBarCrack** | The boss bar crossing 75 %, 50 % and 25 % | A metal impact, pitched down | A **metal crack** — a plate splitting, short. |
-| **TeammateDown** | A teammate goes down or is left hanging from a ledge (not for a pin, unless it ends in a down); at most once every 1.5 s. Also LIGHT TOWER n LOST on the Campaign card | The objective-change cue, pitched down | **Two radio pips** — a short two-tone squelch alert. |
-| **Saved** | The SAVED stamp after a rescue: a revive, a defib, or a kill that frees a pinned teammate; and RADIO MAST LIVE (or SIGNAL SENT) on the Campaign card | The generator's solved chime, pitched down | A **warm, low chime**: relief rather than victory. |
+| **TeammateDown** — **filled** | A teammate goes down or is left hanging from a ledge (not for a pin, unless it ends in a down); at most once every 1.5 s. Also LIGHT TOWER n LOST on the Campaign card | Radio beep, at most 0.9 s | **Two radio pips** — a short two-tone squelch alert. |
+| **Saved** — **filled** | The SAVED stamp after a rescue: a revive, a defib, or a kill that frees a pinned teammate; and RADIO MAST LIVE (or SIGNAL SENT) on the Campaign card | Soft chime | A **warm, low chime**: relief rather than victory. |
 | **InLight** | Stepping into the extraction light, or into a light tower's ring in Campaign | The generator's solved chime, pitched up | A bright **relay chime** — a relay closing with a clean ping, the sound of lights coming on. |
-| **PullChain** | Releasing PLAY on the title screen, and the shop's lamp coming on | The generator panel press, pitched down | A **pull-chain clack** — the chain on a bare bulb's switch. |
+| **PullChain** — **filled** | Releasing PLAY on the title screen, and the lamp over the shop and over the gunsmith's bench | Lamp switch | A **pull-chain clack** — the chain on a bare bulb's switch. |
 
-Two more borrow the radio's sample, just above that block: a teammate pinging
-something, and a line off their message wheel. Both are heard over a fight and
+Two more, just above that block, have recordings of their own as well: a teammate
+pinging something, and a line off their message wheel. Both are heard over a fight and
 several times a minute, so they must be short, and unlike each other.
 
-| Cue | Plays when | Stand-in today | What it should be |
+| Cue | Plays when | What it is today | What it should be |
 |---|---|---|---|
-| **Ping** | A teammate marks something, and when you do | The objective-change cue, pitched up | A **single soft radio blip**, a quarter of a second at most. |
-| **Callout** | A teammate says a line off the wheel, and when you do | The same cue, pitched further up | A **radio key clicking open**: a dry click and a breath of static. |
+| **Ping** — **filled** | A teammate marks something, and when you do | Ping | A **single soft radio blip**, a quarter of a second at most. |
+| **Callout** — **filled** | A teammate says a line off the wheel, and when you do (and half as loud what they say by themselves) | Walkie-talkie click | A **radio key clicking open**: a dry click and a breath of static. |
 
 Creator Store terms that tend to find these: `fluorescent flicker`, `light
 switch`, `pull chain`, `rubber stamp`, `paper slam`, `clock tick`, `counter
@@ -324,17 +356,17 @@ electric tick**, under 0.1 s, clean enough to hear ten times in a second.
 
 ---
 
-## The gunsmith's workbench — all stand-ins
+## The gunsmith's workbench — two stand-ins left
 
-Every sound at the bench (alpha 75) is something the game had already. It works, but these six would make it a
+The other sounds at the bench are something the game had already. They work, but these would make it a
 workshop. Short and close to the microphone, one sound each, nothing behind it:
 
 | Recording | When it is heard | What is there now |
 |---|---|---|
-| a wooden drawer pulled out, and pushed in, about 0.5 s each | every drawer | a wood knock |
-| a spray can: its ball rattling, then one long hiss, about 1.5 s | paint | a page turning, very short, then a steam release |
-| a hex key or a ratchet, two or three clicks | a part goes on or comes off | the click of a button |
-| a label maker's punch, one letter | each letter of a gun's name | the click of a button, higher |
+| a wooden drawer pulled out, and pushed in, about 0.5 s each | every drawer | **filled**: drawer open, and quicker for the way back in |
+| a spray can: its ball rattling, then one long hiss, about 1.5 s | paint | **filled**: spray paint. (The rattle before it is the counter tick of the rolling numbers, higher) |
+| a hex key or a ratchet, two or three clicks | a part goes on or comes off | **filled**: wrench |
+| a label maker's punch, one letter | each letter of a gun's name | **filled**: typewriter key, harder and lower than while one types |
 | a brass cartridge pushed into wood | a level's cartridge in the block | a shell going into a shotgun |
 | a gun part set down on rubber | a gun is taken to pieces on the mat, or put together | a gun being cocked |
 
@@ -342,30 +374,36 @@ Send the asset ids with the name of the row, as with the others.
 
 ---
 
-## The film before a Campaign round — all stand-ins but the rain
+## The film before a Campaign round — filled where it is loudest
 
-`src/client/Effects/Intro/Sounds.lua` makes every sound of THE LAST QUIET NIGHT out of what is in the bank, at
-another pitch and cut short. Its two tables have the ids. These recordings would do the most for it, the first
-three far more than the rest:
+`src/client/Effects/Intro/Sounds.lua` makes the sounds of THE LAST QUIET NIGHT. Four have a recording of their
+own, in `AudioConfig.Film`, and the rain has the game's. The rest is what is in the bank, at another pitch and
+cut short; its two tables have the ids. These recordings would do the most for it:
 
 | Recording | Where in the film | What is there now |
 |---|---|---|
-| two hands slapping a window, hard, the glass holding | 43.3, the one bang of it | glass breaking, slowed, over a thump |
-| a car hitting something at speed, close, one crash and then parts falling | 38.0 | the ground slam and a metal impact |
-| a police siren coming nearer, about 8 s, that breaks off | 30.5 to 39.6 | the event siren, bent down at its end |
-| a fist on a wooden door, three separate hits | 45.5, 46.2, 46.9 | a wood impact at half speed |
+| two hands slapping a window, hard, the glass holding | 43.3, the one bang of it, and twice more, softer (43.85, 44.2) | **filled**: window banging, over a low thump and a crack |
+| a car hitting something at speed, close, one crash and then parts falling | 38.0 | **filled**: car crash |
+| a police siren coming nearer, about 8 s, that breaks off | 30.5 to 38.1 | **filled**: police siren, looped |
+| a fist on a wooden door, three separate hits | 45.5, 46.2, 46.9 | **filled**: door pounding, the first 0.3 s of it each time, over a low thump |
 | a news jingle, four notes, 2 s, nobody's own | 12.9 | the generator's chime, low, three times |
 | TV static, a loop | the dead channels | the rain at double speed |
-| a wall clock's tick | under the first 8 s | the hit marker, low |
+| a wall clock's tick | under the first 8 s | **filled**: clock tick and clock tock, in turn, softer than in the lobby |
 | a front door breaking open | 53.4 | a wood impact at half speed |
 | a light bulb's filament dying, a falling hum, 2 s | 47.9 to 50 | a generator, slowed to nothing |
 
 ### The people on the TV, said by real people
 
-Roblox's own speech says these lines today. A person says them better, and any phone will do: the game makes it
-sound like a TV. One recording for each line, close to the mouth, in a quiet room, with nothing done to it. Upload
-it, allow it for this experience, and put its id in `AudioConfig.IntroVoice` behind the line's name. A line with an
-id is played from it; the others go on as they are, one by one.
+**Nothing is needed here.** All of these lines are recorded already, in one file, `sounds/FilmVoices-1.ogg`: upload it and
+put the sound into **ReplicatedStorage → Assets** as **News Voices** (`docs/CAMPAIGN.md`, "The voices"). Without it Roblox's
+own speech says them.
+
+What follows is for when you want somebody of your own to say a line: a recording of one line comes before the one
+file, and the others go on out of that. Any phone will do: the game makes it sound like a TV. One recording for each
+line, close to the mouth, in a quiet room, with nothing done to it. Upload it, allow it for this experience, and put
+its id in `AudioConfig.IntroVoice` behind the line's name. A line with an id is played from it; the others go on as
+they are, one by one. One voice of yours between two of the file's for the same person will be heard, so do all of the
+newsreader's or all of Dana's.
 
 Two people are enough: a man for the newsreader and a woman for Dana. The film stops each line where its time is
 over. Shorter than its time is fine, except for the lines that break off (`back`, `outside`, `backWayOut`,
@@ -373,7 +411,7 @@ over. Shorter than its time is fine, except for the lines that break off (`back`
 still be going when their time is over, or nothing breaks them off. The captions of those end where the voice does.
 
 A recording that does not load after five seconds (it is not allowed for this experience, or it was taken down) is
-named in the Output, and its line is said by Roblox's speech after all.
+named in the Output, and its line comes out of the one file after all, or is said by Roblox's speech where there is none.
 
 | Name | Who | How long | Words | How |
 |---|---|---|---|---|
@@ -382,7 +420,7 @@ named in the Output, and its line is said by Roblox's speech after all.
 | `inside` | newsreader | at most 5 s | "Police say stay inside. Lock every door. Dana's out there. Dana?" | it stops being news in the middle. Lower at "Dana's out there": he knows her. "Dana?" goes up, to the screen beside him |
 | `sick` | Dana | at most 4.6 s | "I don't know what this is. They look sick... and they, they don't stop." | she has just run, and keeps her voice down so that they do not hear. Out of breath, quicker toward the end |
 | `back` | Dana | at least 1.8 s | "Hey! Get back! Get back!" | not to us any more. Shout it, away from the microphone. The film stops her after 1.5 s, at the second "Get" |
-| `dana` | newsreader | at most 0.7 s | "Dana?" | a question to her, and then he waits. The film plays it twice, the second time lower and softer |
+| `dana` | newsreader | at most 0.7 s | "Dana?" | a question to her, and then he waits. The film plays it twice, the second time lower and softer, unless the second is recorded (in the one file it is) |
 | `danaAgain` | newsreader | at most 0.6 s | "Dana?" | only if you want the second one said by itself: not a question any more, to himself, hardly a voice |
 | `outside` | newsreader | at least 3.2 s | "Listen to me. If it knocks, do not open the door." | close, quiet, slow: to one person. Only the last words hurry. The film stops him after 2.8 s, so "door" has to come later than that |
 
@@ -395,7 +433,7 @@ And four that replace theirs on the Backrooms, where people open a door at home 
 | `backWayOut` | Dana | at least 1.8 s | "Wait. The lights are going out." | low, and not to us: she has forgotten that she is on TV. She is gone after 1.1 s, at "lights" |
 | `outsideWayOut` | newsreader | at least 3.2 s | "Listen to me. If it knocks, don't open the door." | as `outside` |
 
-**Until then**, the machine's voices can at least be the best of them: while the game plays in Studio,
+**Without any recording**, the machine's voices can at least be the best of them: while the game plays in Studio,
 `workspace:SetAttribute("FL_DebugTest", "Voices")` in the Command Bar plays the newsreader's line in five voices, Dana's
 in four and the advert in three, as the film would, with the number on the screen. The three that sound most like people go into `IntroConfig.Voices`, a
 different one for each.

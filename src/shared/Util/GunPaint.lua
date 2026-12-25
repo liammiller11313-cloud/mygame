@@ -16,10 +16,12 @@
 	is there for the SurfaceAppearance on it and for nothing else. Where they were not imported, a gun is
 	one plain color: poorer, but one sees which paint it is.
 
-	Gold is the one that has no use for its coat. How smooth a coat is and how much of a metal is a picture
-	as well, and gold's is a small square of one color: a real picture of the bench shows a gun of flat
-	mustard with it, and right beside that the lid of the gold's own can, in Roblox's own metal, shining. So
-	a golden gun is made of what the lid is made of.
+	Gold is the one that is not mixed. What makes gold of a yellow is what is mirrored in it, and an evening
+	in this game has next to nothing to mirror: all metal and polished it was flat mustard in the owner's
+	pictures, and on Roblox's own metal it was again. So what a golden gun mirrors is painted on. Its coat,
+	PT_M4A1_Gilt (models/Gold-1.glb, made by models/pack_gold.py), is a picture of that gun in gold with a
+	whole studio in it, and is worn in its own colors. Where that file was not imported, gold is one plain
+	color on Roblox's own metal. (The gold in the Paint files is the first try, and no gun wears it.)
 
 	Only the server and whoever owns the clone may call this, and only on a clone of their own.
 ]]
@@ -84,8 +86,12 @@ local GILT = set(
 	"Bipod"
 )
 
--- How much of the sky is mirrored in it.
+-- How much of the sky is mirrored in it where it has no coat.
 local GOLD_MIRRORS = 0.15
+
+-- What the coat of gold is called behind the gun's id. Whoever lays the coats out asks for it, and whoever
+-- has them fetched.
+GunPaint.Gilt = "Gilt"
 
 -- By gun, where the name alone says the wrong thing. True: painted all the same. False: not.
 local BY_GUN: { [string]: { [string]: boolean } } = table.freeze({
@@ -147,6 +153,20 @@ local function bare(part: Instance)
 	end
 end
 
+--[[ That coat, in the place of whatever the mesh had on: the picture times `color`, and `under` where it is
+     clear. ]]
+local function wear(part: MeshPart, coat: SurfaceAppearance, color: Color3, under: Color3)
+	local fresh = coat:Clone()
+	fresh.Color = color
+	-- The importer has its own idea of what an alpha is for. A gun with holes in it would be the wrong one.
+	pcall(function()
+		fresh.AlphaMode = Enum.AlphaMode.Overlay
+	end)
+	bare(part)
+	part.Color = under
+	fresh.Parent = part
+end
+
 -- One plain color, on Roblox's own metal.
 local function plain(part: MeshPart, color: Color3)
 	bare(part)
@@ -155,7 +175,7 @@ local function plain(part: MeshPart, color: Color3)
 	part.Material = Enum.Material.Metal
 end
 
--- Whether the coats were imported for this gun. Without them it is one plain color. Gold needs none.
+-- Whether the coats were imported for this gun. Without them it is one plain color. Gold is gold without one.
 function GunPaint.has(weaponId: string, paintId: string): boolean
 	local paint = GunsmithConfig.Paints[paintId]
 	if not paint then
@@ -178,12 +198,20 @@ function GunPaint.one(part: Instance, weaponId: string, paintId: string): boolea
 	if not paint or not part:IsA("MeshPart") or not GunPaint.takes(weaponId, part.Name, paint.pattern) then
 		return false
 	end
+	-- (Of a pair each gun is asked for by its own name, and has a coat of its own.)
+	local gun = named(part)
 	if paint.pattern == "Gold" then
-		plain(part, paint.first)
-		part.Reflectance = GOLD_MIRRORS
+		local gilt = gun and coatOf(gun, GunPaint.Gilt)
+		if gilt then
+			-- White: the gold is in the picture, and so is all that it mirrors.
+			wear(part, gilt, Color3.new(1, 1, 1), paint.first)
+			part.Reflectance = 0
+		else
+			plain(part, paint.first)
+			part.Reflectance = GOLD_MIRRORS
+		end
 		return true
 	end
-	local gun = named(part)
 	local coat = gun and coatOf(gun, paint.pattern)
 	if not coat then
 		--[[ Its own picture is dark steel, and no color comes through that. One plain color is what somebody
@@ -191,16 +219,7 @@ function GunPaint.one(part: Instance, weaponId: string, paintId: string): boolea
 		plain(part, paint.first)
 		return false
 	end
-
-	local fresh = coat:Clone()
-	fresh.Color = paint.first
-	-- The importer has its own idea of what an alpha is for. A gun with holes in it would be the wrong one.
-	pcall(function()
-		fresh.AlphaMode = Enum.AlphaMode.Overlay
-	end)
-	bare(part)
-	part.Color = paint.second
-	fresh.Parent = part
+	wear(part, coat, paint.first, paint.second)
 	return true
 end
 
