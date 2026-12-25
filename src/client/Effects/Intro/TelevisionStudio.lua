@@ -286,7 +286,7 @@ function TelevisionStudio.build(parent: Instance, options: any, lines: { any }, 
 		if not second then
 			down =
 				math.max(pulse(t, 14.5, 15.3, 0.2), pulse(t, 18.75, 19.4, 0.2), pulse(t, 15.75, 16.15, 0.15))
-			-- "Dana's out there. Dana?": over to the screen she is about to be on.
+			-- "We've got Dana out there. Dana?": over to the screen she is about to be on.
 			local over = ease(t, 20.3, 20.7)
 			state.turn = 0.42 * over
 			state.look = Vector2.new(-0.75 * over, -0.9 * down)

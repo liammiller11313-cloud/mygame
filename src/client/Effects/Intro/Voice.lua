@@ -633,24 +633,21 @@ local function reelComes(self, id: string): string?
 		waited += task.wait(0.1)
 	end
 	local long = tonumber(read(player, "TimeLength")) or 0
-	local needs = 0
-	for _, part: any in IntroReel.lines :: any do
-		needs = math.max(needs, part[2])
-	end
-	if long > 0 and long < needs - 0.3 then
-		-- Another file, in which these lines are somewhere else.
+	if long > 0 and math.abs(long - IntroReel.length) > 0.5 then
+		-- Another file, or an older one, in which these lines are somewhere else.
+		player:Destroy()
 		return string.format(
-			"is %.0f seconds long, and %s.ogg is %.0f or more, so it is another file, and",
+			"is %.1f seconds long, and sounds/%s.ogg is %.1f, so it is another file (an older one?), and",
 			long,
 			IntroReel.file,
-			needs
+			IntroReel.length
 		)
 	end
 	return nil
 end
 
 --[[ With the one recording: what has a recording of its own at once, and the rest when it is known what they are. ]]
-local function askWithReel(self, lines: { any }, id: string)
+local function askWithReel(self, lines: { any }, ids: { string })
 	self._reel, self._free = "Waiting", 0
 	local own, rest = {}, {}
 	for _, line in lines do
@@ -660,9 +657,24 @@ local function askWithReel(self, lines: { any }, id: string)
 	table.insert(
 		self._threads,
 		task.delay(0, function()
-			local ok, wrong = pcall(reelComes, self, id)
-			if self._gone then
-				return
+			local id, ok, wrong
+			for _, each in ids do
+				local fine, why = pcall(reelComes, self, each)
+				if self._gone then
+					return
+				end
+				-- (What is told is what is wrong with the likeliest.)
+				if not id or (fine and not why) then
+					id, ok, wrong = each, fine, why
+				end
+				if fine and not why then
+					break
+				end
+			end
+			for _, line in lines do
+				if line.reel then
+					line.reel.id = id
+				end
 			end
 			if ok and not wrong then
 				print(
@@ -761,7 +773,7 @@ function Voice.prepare(lines: { any })
 
 	for _, line in lines do
 		if line.reel then
-			askWithReel(self, lines, line.reel.id)
+			askWithReel(self, lines, line.reel.ids)
 			return self
 		end
 	end

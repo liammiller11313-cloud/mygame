@@ -66,12 +66,14 @@ it is in your own street. After it the round's READY gate is up as always.
   In any mode, and in the lobby too.
 - **Changing it.** `src/shared/Config/IntroConfig.lua` is its script: every shot, line, flicker and place, with
   its time. On the Backrooms the news has lines of its own (`WayOutLines`).
-- **The voices** are one recording with every line in it, acted and cut to the film's times: `sounds/FilmVoices-1.ogg`.
+- **The voices** are one recording with every line in it, acted and cut to the film's times: `sounds/FilmVoices-2.ogg`.
   Upload that one file as audio, let this experience use it, and put the sound into **ReplicatedStorage → Assets** under
-  the name **News Voices** (the name it has as a file, `FilmVoices-1`, will do too). The next film speaks out of it. A
+  the name **News Voices** (the name it has as a file, `FilmVoices-2`, will do too). The next film speaks out of it. A
   folder in Assets or a place beside it is fine, and instead of a sound its number can stand in
   `src/shared/Config/IntroReel.lua`, behind `id`. That file also says where in the recording each line is, so the two belong
-  together: a newer recording brings a newer `IntroReel`. Do not cut the file, and do not make it louder or longer.
+  together: a newer recording brings a newer `IntroReel`. The film knows its recording by its length. An older one beside it does no
+  harm, and one that is there alone is not played with the wrong words in it: the Output says which file it wants. So do not cut the
+  file, and do not make it louder or longer.
   The Output of a player's own screen (F9) says `[Intro] the people on the TV speak out of the recording News Voices`. Where
   Roblox does not give it out (not approved yet, or not allowed in this experience) it says that instead, and the film is
   spoken by Roblox's own voices, as it is without a recording.

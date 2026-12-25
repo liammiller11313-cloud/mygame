@@ -9,9 +9,9 @@ the Output. For a sound: what it is, and whether it is too loud, too quiet, late
 
 ## 0. Before you start
 
-- [ ] `git pull`, `rojo serve`, **Connect**, Play: the build line ends in **alpha77**, and the client's line says **92/92
+- [ ] `git pull`, `rojo serve`, **Connect**, Play: the build line ends in **alpha77b**, and the client's line says **92/92
       controllers loaded**.
-- [ ] **The voices are one file to upload**: `sounds/FilmVoices-1.ogg`. In Studio: **View → Asset Manager → Import** (or
+- [ ] **The voices are one file to upload**: `sounds/FilmVoices-2.ogg`. In Studio: **View → Asset Manager → Import** (or
       create.roblox.com → Development Items → Audio → Upload), then allow it for this experience. Put a **Sound** with that id into
       **ReplicatedStorage → Assets** and name it **News Voices**. Roblox looks at a sound before it lets it play; until it has, the film
       speaks as it did in alpha 76 and says so in the Output.
@@ -33,12 +33,15 @@ it, Enter.
 `workspace:SetAttribute("FL_DebugTest", "Intro")` in the server's command bar plays the first film as often as you like.
 
 - [ ] With **News Voices** in Assets the Output says `[Intro] the people on the TV speak out of the recording News Voices`.
-- [ ] The advert is far too cheerful. The newsreader reads, gives an order, and is somebody else at "Dana's out there". Dana is out of
-      breath, and shouts at somebody who is not us. "Dana?" is a question the first time, and not the second.
+- [ ] Do they sound like **people**? The advert is far too cheerful. The newsreader talks as somebody does who has just been handed bad
+      news: "Okay, uh...", quick, and worried from "We've got Dana out there" on. Dana holds herself together, takes a breath, and then
+      really shouts at somebody who is not us. "Dana?" is a question the first time, and not the second.
 - [ ] Each line is over before the next begins, and its mouth goes with it. Two are broken off on purpose: Dana's last "Get", and his "do
       not open the".
 - [ ] Is anybody too quiet or too loud beside the rain and the siren?
-- [ ] On **Backrooms** she whispers.
+- [ ] On **Backrooms** she says it low: "So they opened this door, and... they were gone."
+- [ ] Was `FilmVoices-1` in Assets already? It may stay or be deleted: the game looks at every voice file there and takes the right one.
+      If the older one is the only one, the film speaks with Roblox's voices, and the Output says which file it wants.
 
 ## 3. The first film's own sounds
 

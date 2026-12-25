@@ -1,0 +1,508 @@
+{
+ "directions": {
+  "newsA": "gender: Male. age: Mid forties. accent: American English. pitch: Low to medium male pitch that climbs when worry breaks through. speed: Fast and uneven; words tumble out in short bursts, with quick breaths between them. volume: Close to the microphone, conversational. texture: Warm, slightly rough. fluency: Spontaneous, unscripted speech with a small hesitation. emotion: Scared, fighting to stay calm. tone: A real local TV news anchor who has put his script down and talks to people at home like a human being.",
+  "newsB": "A real American TV news anchor in his forties, live on air on the worst night of his life. He has stopped reading and just talks, fast and low, short of breath, his voice unsteady, trying to stay calm for the people at home. When he calls his friend Dana he is scared for her. At the end he leans in to the microphone and warns you, quietly and urgently.",
+  "newsC": "Speak quickly and nervously, like a man in his forties who just got terrible news on live television: breathless, voice shaking a little, trying to hold it together, then quietly urgent at the end. Natural American male voice, everyday speech, not a narrator and not an announcer.",
+  "danaA": "gender: Female. age: Around thirty. accent: American English. pitch: Medium female pitch, rising with fear. speed: Fast, breathless, uneven. volume: Speaking into a hand microphone outdoors at night, then screaming. texture: Natural, a little hoarse, trembling. fluency: Stammering from fear, unscripted. emotion: Terrified and confused, close to panic; then she shouts at someone who is coming at her. tone: A real local TV field reporter who forgets the camera because she is scared.",
+  "danaB": "A young American woman, a local TV field reporter on a dark street at night. She has been running and is out of breath, her voice trembles, she cannot understand what she is looking at. Then one of them comes at her and she screams at it to get back.",
+  "danaC": "Speak like a terrified young American woman, breathless and shaking, whispering at first so they will not hear her, then suddenly shouting in panic. Everyday natural speech, not acting, not a narrator.",
+  "danaD": "A young American woman of about thirty, a local TV field reporter with a natural, slightly husky alto voice. She is short of breath and confused, but she is a professional and tries to keep reporting: low, quick, into her hand microphone, her voice wavering a little. In the last sentence she calls out sharply at someone walking toward her.",
+  "danaE": "Speak like a real local news reporter, a woman of about thirty with a natural low voice, who is scared but holding it together: quick, a little out of breath, slightly unsteady, not loud. At the end she raises her voice at a man who keeps coming closer.",
+  "danaF": "gender: Female. age: Around thirty. accent: American English. pitch: Medium-low female pitch. speed: Quick, with short catches of breath. volume: Kept down, close to a hand microphone; only the last sentence is called out loudly. texture: Natural and slightly husky. fluency: Unscripted, stumbles once. emotion: Uneasy and scared but holding it together. tone: A real local TV field reporter in the street at night, not an actress.",
+  "advertA": "An over-the-top cheerful American TV commercial announcer selling a toy to children: huge smile in the voice, bouncy, sing-song, fast and bright. Adult male voice, 1990s Saturday morning advert.",
+  "advertB": "A bubbly, far too happy American woman in a TV commercial for a children's night light: big smile in her voice, warm, playful, giggly, upbeat, quick.",
+  "advertC": "A friendly American man in a 1990s TV commercial for a children's night light: natural warm baritone, big smile in his voice, cheerful, bouncy and quick."
+ },
+ "casting": {
+  "newsA": {
+   "how": "newsA",
+   "seed": 165,
+   "most": 300,
+   "lines": [
+    [
+     "news Zombieville",
+     "Okay, uh, this just came in from Zombieville."
+    ],
+    [
+     "inside",
+     "Police say stay inside, lock your doors. We've got Dana out there. Dana?"
+    ],
+    [
+     "dana",
+     "Dana?"
+    ],
+    [
+     "danaAgain",
+     "Dana?"
+    ],
+    [
+     "outside",
+     "Listen to me. If it knocks, do not open the door."
+    ]
+   ]
+  },
+  "newsB": {
+   "how": "newsB",
+   "seed": 166,
+   "most": 300,
+   "lines": [
+    [
+     "news Zombieville",
+     "Okay, uh, this just came in from Zombieville."
+    ],
+    [
+     "inside",
+     "Police say stay inside, lock your doors. We've got Dana out there. Dana?"
+    ],
+    [
+     "dana",
+     "Dana?"
+    ],
+    [
+     "danaAgain",
+     "Dana?"
+    ],
+    [
+     "outside",
+     "Listen to me. If it knocks, do not open the door."
+    ]
+   ]
+  },
+  "newsC": {
+   "how": "newsC",
+   "seed": 167,
+   "most": 300,
+   "lines": [
+    [
+     "news Zombieville",
+     "Okay, uh, this just came in from Zombieville."
+    ],
+    [
+     "inside",
+     "Police say stay inside, lock your doors. We've got Dana out there. Dana?"
+    ],
+    [
+     "dana",
+     "Dana?"
+    ],
+    [
+     "danaAgain",
+     "Dana?"
+    ],
+    [
+     "outside",
+     "Listen to me. If it knocks, do not open the door."
+    ]
+   ]
+  },
+  "danaA": {
+   "how": "danaA",
+   "seed": 265,
+   "most": 220,
+   "lines": [
+    [
+     "sick",
+     "I, I don't know what this is. They look sick, and they... they just don't stop."
+    ],
+    [
+     "back",
+     "Hey! Hey, get back! Get back!"
+    ]
+   ]
+  },
+  "danaB": {
+   "how": "danaB",
+   "seed": 266,
+   "most": 220,
+   "lines": [
+    [
+     "sick",
+     "I, I don't know what this is. They look sick, and they... they just don't stop."
+    ],
+    [
+     "back",
+     "Hey! Hey, get back! Get back!"
+    ]
+   ]
+  },
+  "danaC": {
+   "how": "danaC",
+   "seed": 267,
+   "most": 220,
+   "lines": [
+    [
+     "sick",
+     "I, I don't know what this is. They look sick, and they... they just don't stop."
+    ],
+    [
+     "back",
+     "Hey! Hey, get back! Get back!"
+    ]
+   ]
+  },
+  "danaD": {
+   "how": "danaD",
+   "seed": 468,
+   "most": 200,
+   "lines": [
+    [
+     "sick",
+     "I don't know what this is. They look sick, and they... they just don't stop."
+    ],
+    [
+     "back",
+     "Hey! Hey, get back! Get back!"
+    ]
+   ]
+  },
+  "danaE": {
+   "how": "danaE",
+   "seed": 469,
+   "most": 200,
+   "lines": [
+    [
+     "sick",
+     "I don't know what this is. They look sick, and they... they just don't stop."
+    ],
+    [
+     "back",
+     "Hey! Hey, get back! Get back!"
+    ]
+   ]
+  },
+  "danaF": {
+   "how": "danaF",
+   "seed": 470,
+   "most": 200,
+   "lines": [
+    [
+     "sick",
+     "I don't know what this is. They look sick, and they... they just don't stop."
+    ],
+    [
+     "back",
+     "Hey! Hey, get back! Get back!"
+    ]
+   ]
+  },
+  "advertA": {
+   "how": "advertA",
+   "seed": 365,
+   "most": 120,
+   "lines": [
+    [
+     "advert",
+     "Wally the Night-Light! When it gets dark, he stays on!"
+    ]
+   ]
+  },
+  "advertB": {
+   "how": "advertB",
+   "seed": 366,
+   "most": 120,
+   "lines": [
+    [
+     "advert",
+     "Wally the Night-Light! When it gets dark, he stays on!"
+    ]
+   ]
+  },
+  "advertC": {
+   "how": "advertC",
+   "seed": 567,
+   "most": 90,
+   "lines": [
+    [
+     "advert",
+     "Wally the Night-Light! When it gets dark, he stays on!"
+    ]
+   ]
+  }
+ },
+ "same": {
+  "Zombieville": {
+   "from": [
+    "newsA_4",
+    0,
+    7.78,
+    "Okay, uh, this just came in from Zombieville. Police say stay inside, lock your doors. We've got Dana out there. Dana?"
+   ],
+   "seed": 41,
+   "most": 80,
+   "lines": [
+    [
+     "news Zombieville",
+     "Okay, uh, this just came in from Zombieville."
+    ]
+   ]
+  },
+  "Clinton": {
+   "from": [
+    "newsA_4",
+    0,
+    7.78,
+    "Okay, uh, this just came in from Zombieville. Police say stay inside, lock your doors. We've got Dana out there. Dana?"
+   ],
+   "seed": 1,
+   "most": 80,
+   "lines": [
+    [
+     "news Clinton",
+     "Okay, uh, this just came in from Clinton."
+    ]
+   ]
+  },
+  "Crossroads": {
+   "from": [
+    "newsA_4",
+    0,
+    7.78,
+    "Okay, uh, this just came in from Zombieville. Police say stay inside, lock your doors. We've got Dana out there. Dana?"
+   ],
+   "seed": 2,
+   "most": 80,
+   "lines": [
+    [
+     "news Crossroads",
+     "Okay, uh, this just came in from Crossroads."
+    ]
+   ]
+  },
+  "anywhere": {
+   "from": [
+    "newsA_4",
+    0,
+    7.78,
+    "Okay, uh, this just came in from Zombieville. Police say stay inside, lock your doors. We've got Dana out there. Dana?"
+   ],
+   "seed": 3,
+   "most": 70,
+   "lines": [
+    [
+     "news",
+     "Okay, uh, this just came in."
+    ]
+   ]
+  },
+  "soft": {
+   "from": [
+    "newsA_4",
+    7.78,
+    14,
+    "Dana? Dana? Listen to me. If it knocks, do not open the door."
+   ],
+   "seed": 31,
+   "most": 130,
+   "lines": [
+    [
+     "dana",
+     "Dana?"
+    ],
+    [
+     "danaAgain",
+     "Dana..."
+    ],
+    [
+     "outside",
+     "Listen to me. If it knocks, do not open the door."
+    ]
+   ]
+  },
+  "town": {
+   "from": [
+    "danaD_2",
+    0,
+    9,
+    "I don't know what this is. They look sick, and they... they just don't stop. Hey! Hey, get back! Get back!"
+   ],
+   "seed": 42,
+   "most": 160,
+   "lines": [
+    [
+     "sick",
+     "I don't know what this is. They look sick, and they... they just don't stop."
+    ],
+    [
+     "back",
+     "Hey! Hey, get back! Get back!"
+    ]
+   ]
+  },
+  "wayOut": {
+   "from": [
+    "newsA_4",
+    0,
+    7.78,
+    "Okay, uh, this just came in from Zombieville. Police say stay inside, lock your doors. We've got Dana out there. Dana?"
+   ],
+   "seed": 4,
+   "most": 150,
+   "lines": [
+    [
+     "newsWayOut",
+     "Okay, uh, it's all over the county now."
+    ],
+    [
+     "insideWayOut",
+     "People are just gone, right out of their own homes. Dana's in one now. Dana?"
+    ]
+   ]
+  },
+  "wayOutEnd": {
+   "from": [
+    "newsA_4",
+    7.78,
+    14,
+    "Dana? Dana? Listen to me. If it knocks, do not open the door."
+   ],
+   "seed": 5,
+   "most": 120,
+   "lines": [
+    [
+     "dana",
+     "Dana?"
+    ],
+    [
+     "danaAgain",
+     "Dana?"
+    ],
+    [
+     "outsideWayOut",
+     "Listen to me. If it knocks, don't open the door."
+    ]
+   ]
+  },
+  "house": {
+   "from": [
+    "danaD_2",
+    0,
+    4.89,
+    "I don't know what this is. They look sick, and they... they just don't stop."
+   ],
+   "seed": 21,
+   "most": 170,
+   "lines": [
+    [
+     "sickWayOut",
+     "So they opened this door, and... they were gone. This should be a closet."
+    ],
+    [
+     "backWayOut",
+     "Wait. The lights are going out."
+    ]
+   ]
+  }
+ },
+ "chosen": {
+  "advert": {
+   "take": "advertC_6",
+   "pauses": [
+    [
+     3,
+     0.2
+    ]
+   ],
+   "lead": 0.01,
+   "tail": 0.03,
+   "loud": -17
+  },
+  "news Zombieville": {
+   "take": "Zombieville_7",
+   "pauses": [
+    [
+     0,
+     0.4
+    ]
+   ],
+   "tail": 0.04
+  },
+  "news Clinton": {
+   "take": "Clinton_0",
+   "tail": 0.04
+  },
+  "news Crossroads": {
+   "take": "Crossroads_3",
+   "tail": 0.05
+  },
+  "news": {
+   "take": "anywhere_6"
+  },
+  "inside": {
+   "take": "newsA_4",
+   "loud": -17.5
+  },
+  "sick": {
+   "take": "town_6",
+   "pauses": [
+    [
+     5,
+     0.56
+    ]
+   ],
+   "tail": 0.12,
+   "breath": [
+    4.92,
+    5.115,
+    10
+   ]
+  },
+  "back": {
+   "take": "town_6",
+   "pauses": [
+    [
+     0,
+     0.28
+    ],
+    [
+     3,
+     0.21
+    ]
+   ],
+   "loud": -15
+  },
+  "dana": {
+   "take": "soft_3",
+   "loud": -17
+  },
+  "danaAgain": {
+   "take": "soft_3",
+   "loud": -19.5
+  },
+  "outside": {
+   "take": "soft_3",
+   "pauses": [
+    [
+     2,
+     0.36
+    ]
+   ],
+   "loud": -18.5
+  },
+  "newsWayOut": {
+   "take": "wayOut_0",
+   "tail": 0.07
+  },
+  "insideWayOut": {
+   "take": "wayOut_0",
+   "loud": -17.5
+  },
+  "sickWayOut": {
+   "take": "house_0",
+   "loud": -19
+  },
+  "backWayOut": {
+   "take": "house_0",
+   "pauses": [
+    [
+     0,
+     -0.4
+    ]
+   ],
+   "loud": -18.5
+  },
+  "outsideWayOut": {
+   "take": "wayOutEnd_1",
+   "loud": -18.5
+  }
+ }
+}

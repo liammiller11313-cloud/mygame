@@ -6,7 +6,7 @@
 	── THE STORY ───────────────────────────────────────────────────────────────
 	THE LAST QUIET NIGHT. The team is at home, on one couch, in the rain. You turn on the TV.
 	An advert: Wally the Night-Light, when it gets dark he stays on. Two channels are dead. The
-	news is not: stay inside, lock every door. The reporter goes quiet in the middle of a word,
+	news is not: stay inside, lock your doors. The reporter goes quiet in the middle of a word,
 	and the lamps in the house sink with her. Then it is in your own street. A siren, a crash,
 	somebody standing under the street lamp, then at the glass. The door. The lamps come back for
 	a moment, and then the bulb over the table dies, and with it the whole street and the TV, and
@@ -347,11 +347,11 @@ IntroConfig.Lines = table.freeze({
 		who = "TV",
 		voice = IntroConfig.Voices.Advert,
 		room = "Tape",
-		text = "Wally the Night-Light! When it gets dark, he stays on.",
+		text = "Wally the Night-Light! When it gets dark, he stays on!",
 		pitch = 1.5,
 		act = { { 0, 1.02, 1 }, { 0.4, 1.03, 1 }, { 0.6, 0.99, 0.95 }, { 1, 1.02, 1 } },
 	},
-	-- He has read the news for twenty years, and begins as if this were news: level, and a little lower than usual.
+	-- He has read the news for twenty years, and this he does not read: he has just been handed it, and tells it.
 	{
 		id = "news",
 		at = 13.2,
@@ -359,8 +359,8 @@ IntroConfig.Lines = table.freeze({
 		who = "NEWSREADER",
 		voice = IntroConfig.Voices.Newsreader,
 		room = "Studio",
-		text = "Okay... This just came in from %s.",
-		recorded = "Okay... This just came in.",
+		text = "Okay, uh... this just came in from %s.",
+		recorded = "Okay, uh... this just came in.",
 		pitch = -0.5,
 		speed = 1.05, -- the last word of the two is her name, and the time has to be long enough for it
 		act = { { 0, 0.985, 0.9 }, { 0.2, 1, 1 }, { 1, 0.995, 1 } },
@@ -374,7 +374,7 @@ IntroConfig.Lines = table.freeze({
 		voice = IntroConfig.Voices.Newsreader,
 		room = "Studio",
 		breath = "news",
-		text = "Police say stay inside. Lock every door. Dana's out there. Dana?",
+		text = "Police say stay inside, lock your doors. We've got Dana out there. Dana?",
 		pitch = -0.5,
 		speed = 1,
 		act = {
@@ -393,7 +393,7 @@ IntroConfig.Lines = table.freeze({
 		who = "DANA",
 		voice = IntroConfig.Voices.Dana,
 		room = "Street",
-		text = "I don't know what this is. They look sick... and they, they don't stop.",
+		text = "I don't know what this is. They look sick, and they... they just don't stop.",
 		pitch = 0.5,
 		speed = 1.06,
 		act = {
@@ -412,8 +412,8 @@ IntroConfig.Lines = table.freeze({
 		who = "DANA",
 		voice = IntroConfig.Voices.Dana,
 		room = "Street",
-		text = "Hey! Get back! Get",
-		whole = "Hey! Get back! Get back!",
+		text = "Hey! Hey, get back! Get",
+		whole = "Hey! Hey, get back! Get back!",
 		cut = true,
 		pitch = 1,
 		speed = 1.1,
@@ -466,12 +466,12 @@ IntroConfig.Lines = table.freeze({
 --[[ FIND THE WAY OUT has no street to light and no police: people open a door at home and are gone. (A recording of one of
      these goes by its id with WayOut behind it: AudioConfig.IntroVoice.) ]]
 IntroConfig.WayOutLines = table.freeze({
-	inside = "People are going missing in their own homes. Dana's in one now. Dana?",
-	sick = "They opened this door... and they were gone. It should be a closet.",
+	inside = "People are just gone, right out of their own homes. Dana's in one now. Dana?",
+	sick = "So they opened this door, and... they were gone. This should be a closet.",
 	back = "Wait. The lights",
 	outside = "Listen to me. If it knocks, don't open the",
 	-- In place of the news, whose %s is for a town.
-	news = "Okay... It's all over the county now.",
+	news = "Okay, uh... it's all over the county now.",
 })
 --[[ And what else is different about them. She is in a quiet house and has not run: she says it low, to the door more than
      to us, and she is gone in the middle of it. ]]

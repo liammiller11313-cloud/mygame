@@ -9,8 +9,10 @@
 	a street, and besides:
 
 	  recording   the sound id of a person saying it (AudioConfig.IntroVoice), or nil
-	  reel        { id, from, to }: its part of the one recording of all the lines, or nil. A line
-	              that has both is said by its own, and out of this one where that does not load
+	  reel        { id, ids, from, to }: its part of the one recording of all the lines, or nil. `ids`
+	              is everything here that may be that recording, and `id` the likeliest of them, until
+	              Intro/Voice has found out which it is. A line that has both is said by its own, and
+	              out of this one where that does not load
 	  plain       where there is that one recording, the same line as it is without it: what
 	              Intro/Voice makes of the line again if the recording does not load
 	  breath      as in IntroConfig, but only where both lines are speech: two recordings are two
@@ -25,7 +27,7 @@
 	ReplicatedStorage > Assets under its name, "News Voices". A folder in there will do, or beside
 	it, and so will the file's own name, which is what an upload is called if nobody renames it.
 	Where each line is in it stands in Shared/Config/IntroReel, and an id written there is the
-	recording as well.
+	recording as well. An older one that was left lying there does no harm.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -57,14 +59,21 @@ end
 
 -- ── the one recording ───────────────────────────────────────────────────────
 
--- (An upload may bring the folder it is listed in, or the ending of its file: "Audio/FilmVoices-1.ogg".)
+-- (An upload may bring the folder it is listed in, or the ending of its file: "Audio/FilmVoices-2.ogg".)
 local function folded(name: string): string
 	name = string.gsub(string.lower(name), "^audio/", "")
 	name = string.gsub(name, "%.ogg$", "")
 	return (string.gsub(name, "[^%w]", ""))
 end
 
-local NAMES = { [folded(IntroReel.name)] = true, [folded(IntroReel.file)] = true }
+local FILE, NAME = folded(IntroReel.file), folded(IntroReel.name)
+local ANY_FILE = "^" .. string.gsub(FILE, "%d+$", "") .. "%d+$" -- this one, and every one before it
+
+-- How likely a sound of this name is the recording: 1 is likeliest.
+local function rankOf(name: string): number?
+	name = folded(name)
+	return if name == FILE then 1 elseif name == NAME then 2 elseif string.find(name, ANY_FILE) then 4 else nil
+end
 -- Where a Sound and an AudioPlayer keep what they play.
 local HELD = { "SoundId", "Asset", "AudioContent" }
 
@@ -82,29 +91,43 @@ local function heldBy(sound: Instance): string?
 	return nil
 end
 
-local function among(parent: Instance): string?
-	for _, child in parent:GetChildren() do
-		if (child:IsA("Sound") or child:IsA("AudioPlayer")) and NAMES[folded(child.Name)] then
-			local id = heldBy(child)
-			if id then
-				return id
+--[[ Every id that may be the recording, the likeliest first. There can be two of them: somebody who brings in a new recording may
+     leave the old one where it is, under the same name. Which one it is, only its length says, and Intro/Voice asks for that. ]]
+local function reelIds(): { string }
+	local ranks: { { string } } = { {}, {}, {}, {} }
+	local function look(parent: Instance)
+		for _, child in parent:GetChildren() do
+			local rank = if child:IsA("Sound") or child:IsA("AudioPlayer") then rankOf(child.Name) else nil
+			local id = if rank then heldBy(child) else nil
+			if rank and id then
+				table.insert(ranks[rank], id)
 			end
 		end
 	end
-	return nil
-end
-
-local function reelId(): string?
 	local assets = ReplicatedStorage:FindFirstChild("Assets")
-	local found = if assets then among(assets) else nil
-	for _, child in if assets and not found then assets:GetChildren() else {} do
-		found = found or (if child:IsA("Folder") then among(child) else nil)
+	if assets then
+		look(assets)
+		for _, child in assets:GetChildren() do
+			if child:IsA("Folder") then
+				look(child)
+			end
+		end
 	end
-	return found or among(ReplicatedStorage) or soundId(IntroReel.id)
+	look(ReplicatedStorage)
+	table.insert(ranks[3], soundId(IntroReel.id))
+	local ids = {}
+	for _, rank in ranks do
+		for _, id in rank do
+			if not table.find(ids, id) then
+				table.insert(ids, id)
+			end
+		end
+	end
+	return ids
 end
 
 --[[ Its part of the recording, and whether that is said without the map's name. ]]
-local function partOf(id: string, line: any, there: string?, place: any): (any, boolean)
+local function partOf(ids: { string }, line: any, there: string?, place: any): (any, boolean)
 	local parts: any = IntroReel.lines
 	local named = if there
 		then parts[line.id .. WAY_OUT]
@@ -114,7 +137,7 @@ local function partOf(id: string, line: any, there: string?, place: any): (any, 
 	if typeof(part) ~= "table" or not (part[1] and part[2] and part[1] >= 0 and part[2] > part[1]) then
 		return nil, false
 	end
-	return { id = id, from = part[1], to = part[2] }, named == nil
+	return { id = ids[1], ids = ids, from = part[1], to = part[2] }, named == nil
 end
 
 -- ── what is said ────────────────────────────────────────────────────────────
@@ -126,7 +149,7 @@ end
 
 function Lines.of(place: any, wayOut: boolean): { any }
 	local said, byId = {}, {}
-	local reel = reelId()
+	local reel = reelIds()
 	for _, line in IntroConfig.Lines do
 		local own: any = table.clone(line)
 		for name, value in (if wayOut then (IntroConfig.WayOutHow :: any)[line.id] else nil) or {} do
@@ -152,7 +175,7 @@ function Lines.of(place: any, wayOut: boolean): { any }
 		if wayOut and line.room == "Street" then
 			own.room = "House"
 		end
-		if reel then
+		if reel[1] then
 			own.plain = table.clone(own)
 			local part, nameless = partOf(reel, line, there, place)
 			if part and own.recording then
