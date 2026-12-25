@@ -1,7 +1,8 @@
 --!strict
 --[[
-	ImportedSet — a set of things modeled in Blender and imported once as one file: the living room of the
-	Campaign's film (ImportedRoom), the workbench with everything on it (ImportedSmith).
+	ImportedSet — a set of things modeled in Blender and imported once: the living room of the Campaign's film
+	(ImportedRoom), its street and the helicopter of the escape (ImportedCutscenes: two sets in one file), the
+	workbench with everything on it (ImportedSmith).
 
 	── HOW IT GETS THERE ───────────────────────────────────────────────────────
 	As the guns do (ImportedModels): the file out of models/ is imported once in Studio and what comes out
@@ -177,7 +178,7 @@ local function look(place: Instance, taken: { [BasePart]: boolean }, of: Known):
 end
 
 -- How the model is called that the importer makes of one of these files.
-local FILES = table.freeze({ "^Gunsmith%-%d", "^Paint%-%d", "^LivingRoom%-%d" })
+local FILES = table.freeze({ "^Gunsmith%-%d", "^Paint%-%d", "^LivingRoom%-%d", "^Cutscenes%-%d" })
 
 --[[ Where an import may lie: the owner's Assets, wherever they keep them, and the Workspace. And beside Assets
      instead of in it, which is one slip of the mouse: there only a model called like the file, because a
@@ -390,6 +391,14 @@ local function clear(import: Import, folder: Folder)
 		if round ~= import.from and round:IsA("Model") and #round:GetChildren() == 0 then
 			round:Destroy()
 		end
+	end
+	-- And the model itself, once nothing is left in it: one that lay beside Assets, or had another set in it too.
+	if
+		import.from ~= Workspace
+		and import.from:IsA("Model")
+		and not import.from:FindFirstChildWhichIsA("BasePart", true)
+	then
+		import.from:Destroy()
 	end
 end
 

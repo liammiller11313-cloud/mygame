@@ -15,13 +15,15 @@
 	    the bulb        over the table; with shadows. It and the three below sag with the power (Brownout)
 	    the TV          as bright and in the color its picture says (`tv`)
 	    the lamp        by the armchair. It goes out with the crash and stays out
-	    the kitchen     goes out with the second blow on the door
+	    the kitchen     goes out with the second blow on the door. Not counted while one looks out of the
+	                    window, which it does not reach: the fire has its place then
 	    the porch       goes out with the brownout
 	    Wally           never
 	    the street lamp with shadows, except while the road's light has them
 	    the wash        what the siren and the crash leave on the walls beside the window's own shape: weak, in the
 	                    room and without shadows. Only while there is a siren, and by then the porch is out.
-	                    Again at the slam, for the face
+	                    Again at the slam, for the face. In between, while one looks out at it, it is at the
+	                    fire itself, for the pole, the car and the house behind them
 	    the road        one light for whatever is out there: the siren, the crash, the fire. Behind
 	                    the Backrooms' door it is what falls out of the hallway, which has two or three
 	                    of its own by then
@@ -66,8 +68,17 @@ local PALLOR = rgb(206, 220, 232)
 
 -- After this the camera is in the house, and never sees the front of it again.
 local INSIDE = IntroConfig.Shots[1].to
+-- From here to the slam one looks at the street, and not at what comes in from it.
+local LOOKING = 39.4
+for _, shot in IntroConfig.Shots do
+	if shot.name == "Window" then
+		LOOKING = shot.from
+	end
+end
 -- When the TV's clock says ten, the one on the wall does.
 local TEN = 12.9
+-- Where the wash hangs, in the room.
+local WASH_AT = WHERE.Window + V(2.6, 2.6, 0)
 
 local Room = {}
 Room.__index = Room
@@ -160,8 +171,11 @@ function Room.build(options, breathe: () -> ())
 	}
 
 	-- What turns, turns round its own hinge.
-	for _, one in { out.door, out.sash, out.patrol } do
+	for _, one in { out.door, out.sash, out.patrol, out.patrolLights } do
 		hang(one)
+	end
+	if out.wreck then
+		hang(out.wreck)
 	end
 	for _, one in out.curtains do
 		hang(one)
@@ -194,7 +208,7 @@ function Room.build(options, breathe: () -> ())
 	self.washAt = kit:box(
 		"Siren Wash",
 		V(0.2, 0.2, 0.2),
-		C(WHERE.Window + V(2.6, 2.6, 0)),
+		C(WASH_AT),
 		DARK,
 		Enum.Material.SmoothPlastic,
 		{ clear = 1, shadow = false }
@@ -319,7 +333,9 @@ local function stepLamps(self, t: number, tv)
 		put(ring, "Color", rgb(58, 46, 34):Lerp(rgb(255, 196, 118), lamp))
 	end
 	local kitchen = until_(t, EVENTS.Pounds[2], reduced) * given
-	shine(lights.kitchen, 1.3 * kitchen)
+	-- (It does not reach the window. While one looks out of that, the fire has its place among the lights.)
+	local unseen = t >= LOOKING and t < EVENTS.Slam
+	shine(lights.kitchen, if unseen then 0 else 1.3 * kitchen)
 	put(out.kitchen, "Color", rgb(60, 54, 44):Lerp(rgb(255, 206, 134), kitchen))
 	-- The lantern over the door is the one that does not come back with the rest.
 	local porch = until_(t, EVENTS.Brownout.from, reduced)
@@ -355,8 +371,13 @@ end
 local function stepRoad(self, t: number)
 	local out, lights, reduced = self.out, self.lights, self.reduced
 	local near, crash, dies = EVENTS.SirenNear, EVENTS.Crash, EVENTS.SirenDies
-	local where = Street.patrolAt(t, near, crash)
-	swing(out.patrol, where)
+	-- The one that comes until the crash, and from then on what is left of it (where both are meshes).
+	local where, whole, wreck = Street.carsAt(t, near, crash, out.wreck ~= nil)
+	swing(out.patrol, whole)
+	swing(out.patrolLights, where)
+	if out.wreck then
+		swing(out.wreck, wreck)
+	end
 
 	-- One color swells as the other sinks, once a second each.
 	local beat = math.sin(t * math.pi * 2 / (if reduced then 3 else 1))
@@ -381,9 +402,10 @@ local function stepRoad(self, t: number)
 	end
 	local road = lights.road
 	local source: Vector3
+	local hung = WASH_AT
 	local dark = smooth((t - EVENTS.BulbDies[1]) / 2)
 	if burning then
-		source = where.Position + V(0, 5, 0)
+		source = where * Street.HOOD
 		road.Color = FIRE
 		local flame = 1 + 0.2 * math.noise(t * 5, 1.7) + 0.12 * math.noise(t * 13, 5.2)
 		local flash = if reduced then 3 * math.exp(-(t - crash) * 1.4) else 10 * math.exp(-(t - crash) * 3.2)
@@ -392,7 +414,12 @@ local function stepRoad(self, t: number)
 		local face = smooth((t - EVENTS.Slam + 0.02) / 0.06) * (1 - smooth((t - EVENTS.Slam - 1.4) / 0.5))
 		lights.wash.Color = if face > 0 then PALLOR else FIRE
 		put(lights.wash, "Range", if face > 0 then 10 else 26)
-		shine(lights.wash, if face > 0 then 1.1 * face else 0.16 * flash)
+		local there = face <= 0 and t >= LOOKING and t < EVENTS.Slam
+		hung = if there then where * Street.BESIDE else WASH_AT
+		shine(
+			lights.wash,
+			if face > 0 then 1.1 * face elseif there then 2 * (if reduced then 1 else flame) else 0.16 * flash
+		)
 	else
 		source = where.Position + V(0, 5.4, 0)
 		road.Color = if beat >= 0 then SIREN_RED else SIREN_BLUE
@@ -402,6 +429,7 @@ local function stepRoad(self, t: number)
 		lights.wash.Color = road.Color
 		shine(lights.wash, going * (red + blue) * 1.5 * close)
 	end
+	put(self.washAt, "CFrame", self.at * C(hung))
 	-- No light reaches over 60 studs, so it is brought along its own line to just outside the window. There it stands
 	-- low, and what comes in goes up over the walls and the ceiling, above everybody's heads.
 	local window = WHERE.Window
@@ -548,6 +576,10 @@ local function stepDoor(self, t: number)
 		local parent = if there then self.model else nil
 		put(out.hallway, "Parent", parent)
 		put(out.porch, "Parent", if there then nil else self.model)
+		if out.house then
+			-- The wall round the door, which the mesh of the house has and not the porch.
+			put(out.house, "Parent", if there then nil else self.model)
+		end
 		-- One of its lamps is about to go, and will be for ever.
 		local bad = if self.reduced then 0.8 else 0.7 + 0.3 * math.sign(math.noise(t * 2.2, 4.4) + 0.2)
 		put(out.hallLamps[2], "Color", rgb(120, 112, 80):Lerp(rgb(255, 244, 196), bad))
@@ -590,7 +622,8 @@ function Room:step(t: number, _dt: number, tv)
 		return
 	end
 	if self.furnished then
-		-- (With the household as meshes a phone gets by with few parts, and these are a tenth of them.)
+		-- (With the household as meshes a phone gets by with few parts, and these are a tenth of them. The house itself
+		-- stays where it is a mesh: it is one part, and the wall the front door is in.)
 		put(self.out.houseFront, "Parent", if t < INSIDE then self.model else nil)
 	end
 	stepBulb(self, t)
@@ -612,6 +645,9 @@ function Room:destroy()
 	end
 	self.out.porch:Destroy()
 	self.out.houseFront:Destroy()
+	if self.out.house then
+		self.out.house:Destroy()
+	end
 	self.model:Destroy()
 end
 

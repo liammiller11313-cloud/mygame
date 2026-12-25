@@ -542,6 +542,10 @@ local function nameModels()
 	settle("ImportedRoom", function()
 		return require(script.Assets.ImportedRoom).settle()
 	end)
+	-- Its street and the helicopter of the escape, which come in one file.
+	settle("ImportedCutscenes", function()
+		return require(script.Assets.ImportedCutscenes).settle()
+	end)
 	-- And the workbench, for the same reason: a charm among the weapons is not one either.
 	settle("ImportedSmith", function()
 		return require(script.Assets.ImportedSmith).settle()

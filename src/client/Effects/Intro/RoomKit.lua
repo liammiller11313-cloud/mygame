@@ -15,7 +15,7 @@
 	there in place of the blocks, which then are not built at all.
 	What glows or moves in a thing by itself (a lamp's shade, a clock's hands) is built outside of
 	it, always, because Room lights and moves it. Where a mesh takes the place of that, it is asked for
-	by hand: `has`, `stand` and `glow`.
+	by hand: `has`, `stand` and `glow`, and `put` for what stands twice or drives (Street).
 ]]
 
 local RoomKit = {}
@@ -64,6 +64,22 @@ end
 function RoomKit:stand(name: string, parent: Instance?): { any }?
 	local piece = self.count.pieces[name]
 	return piece and counted(self, piece:stand(self.count.room, parent or self.parent))
+end
+
+--[[ The mesh of that name with its own frame at `offset` in this kit's, for what stands in more than one place or goes
+     somewhere: { part, offset }, or nil. With a material it has none of its pictures, but one color: a lamp, a pane. ]]
+function RoomKit:put(name: string, offset: CFrame, material: Enum.Material?, color: Color3?): { any }?
+	local piece = self.count.pieces[name]
+	if not piece then
+		return nil
+	end
+	local frame = self.at * offset
+	return counted(
+		self,
+		if material
+			then piece:plain(frame, self.parent, material, color or Color3.new())
+			else piece:put(frame, self.parent)
+	)
 end
 
 -- The same of one that glows: answers the parts whose color is its light, or nil.

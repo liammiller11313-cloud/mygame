@@ -19,6 +19,8 @@
 	The model is the player's own if they made one — ReplicatedStorage > Assets
 	> Objectives > Helicopter, stripped of every script on the way in — and the
 	built-in HelicopterModel otherwise, or when theirs has no parts in it.
+	The built-in one flies as meshes where the place has them and they are here
+	in time (CutsceneHelicopter), and as it is built, out of parts, otherwise.
 
 	── TAKING THE SCREEN, AND GIVING IT BACK ───────────────────────────────────
 	A cutscene borrows nearly everything the player sees: the HUD (through
@@ -432,14 +434,48 @@ end
      BuildHelicopter.lua sets: a promise that its door and seats are the
      built-in's, for whoever moves either to remove. A phone builds the
      built-in lean, without the rows HelicopterModel marks as close-up
-     detail; a copy, like any model of the player's, flies every part. ]]
-local function buildHelicopter(): (Model, boolean)
+     detail; a copy, like any model of the player's, flies every part.
+
+     And the meshes play() is to dress the built-in in, when the place has
+     them and every one of them is here by now (CutsceneHelicopter); few
+     parts are left of it then, so a phone builds all of it too. With
+     `plain`, or a fault in asking, none: it flies as it is built. ]]
+local function buildHelicopter(plain: boolean?): (Model, boolean, { [string]: any }?)
 	local supplied = suppliedHelicopter()
 	local model: Model
+	local pieces = nil
 	if supplied then
 		model = supplied:Clone()
+		print("[Cutscene] your own Helicopter in Assets > Objectives flies")
+		if supplied:GetAttribute("FL_BuiltInFit") == true then
+			--[[ A copy may be from before the rotors' pivots were where Roblox
+			     looks for them (HelicopterModel.build), and lie on their
+			     sides: the blades would turn head over heels. Stood up as
+			     the rotor's blur disc lies. ]]
+			for rotor, disc in { ["Main Rotor"] = "Rotor Blur", ["Tail Rotor"] = "Tail Rotor Blur" } do
+				local instance = model:FindFirstChild(rotor)
+				local hub = instance and instance:IsA("Model") and instance.PrimaryPart
+				local flatDisc = instance and instance:FindFirstChild(disc)
+				if hub and flatDisc and flatDisc:IsA("BasePart") then
+					hub.PivotOffset = hub.CFrame:ToObjectSpace(flatDisc.CFrame.Rotation + hub.Position)
+				end
+			end
+		end
 	else
-		model = HelicopterModel.build(handheld())
+		if not plain then
+			local asked, found = pcall(function()
+				local meshes = require(script.Parent.CutsceneHelicopter)
+				local came = meshes.pieces()
+				meshes.say(came)
+				return came
+			end)
+			if asked then
+				pieces = found
+			else
+				warnOnce("pieces", "the helicopter's meshes could not be asked for: " .. tostring(found))
+			end
+		end
+		model = HelicopterModel.build(pieces == nil and handheld())
 	end
 	for _, descendant in model:GetDescendants() do
 		if descendant:IsA("LuaSourceContainer") then
@@ -461,7 +497,7 @@ local function buildHelicopter(): (Model, boolean)
 		end
 	end
 	model.Name = "FL_CutsceneHelicopter"
-	return model, supplied == nil or supplied:GetAttribute("FL_BuiltInFit") == true
+	return model, supplied == nil or supplied:GetAttribute("FL_BuiltInFit") == true, pieces
 end
 
 --[[ The named parts the cutscene drives, each optional: a model missing one
@@ -2895,7 +2931,8 @@ local function planBoarding(state, spots: { Vector3 }): ({ any }, { number })
 	local parts = state.parts
 	local frame = state.frame
 	frame.doorFloor = doorFloorOf(state)
-	state.footprint = footprintOf(state)
+	-- (Of the parts, where it flies as meshes: play() has read it before it dressed them.)
+	state.footprint = state.footprint or footprintOf(state)
 	local function mastFootprint()
 		-- Studs over the foot a body meets a part between, and how far out:
 		-- that far for a part standing on the ground (its lowest corner no
@@ -4145,6 +4182,10 @@ local function driveHelicopter(state, t: number, dt: number): CFrame
 			end
 			parts.lens.CFrame = restLens
 		end
+		if state.follow and not pcall(state.follow) then
+			-- (The housing's mesh, wherever that points now. A fault costs the film only its turning.)
+			state.follow = nil
+		end
 		if on ~= state.lightOn then
 			state.lightOn = on
 			parts.lens.Material = if on then Enum.Material.Neon else parts.lensMaterial
@@ -4723,11 +4764,39 @@ function CutsceneController:play(spec): boolean
 	run = state
 
 	local ok, err = pcall(function()
-		local model, builtIn = buildHelicopter()
+		local model, builtIn, pieces = buildHelicopter()
 		state.model = model
 		state.builtIn = builtIn
 		state.trove:add(model)
 		state.parts = resolveParts(model)
+		--[[ As meshes, where they are here (CutsceneHelicopter): put over the
+		     parts now that those have said where everything is, the airframe's
+		     footprint too, which the runs to the door go round, and its box,
+		     by which the map is kept out of its way (CutsceneClear). A fault
+		     in it costs the film only them: it flies one built anew out of
+		     parts. ]]
+		if pieces then
+			local dressed, follow = pcall(function()
+				state.footprint = footprintOf(state)
+				state.airframe = { require(script.Parent.CutsceneClear).airframe(model, state.parts) }
+				return require(script.Parent.CutsceneHelicopter).dress(model, state.parts, pieces)
+			end)
+			if dressed then
+				state.follow = follow
+			else
+				warnOnce(
+					"dress",
+					"the helicopter's meshes could not be put on, so the one out of parts flies: "
+						.. tostring(follow)
+				)
+				model:Destroy()
+				model = buildHelicopter(true)
+				state.model = model
+				state.trove:add(model)
+				state.parts = resolveParts(model)
+				state.footprint, state.airframe = nil, nil
+			end
+		end
 		state.params = rayParams({ model })
 
 		local frame = table.clone(spec.frame)
@@ -4977,6 +5046,7 @@ function CutsceneController:play(spec): boolean
 				grade = grade,
 				beam = state.beam,
 				reduced = state.reduced,
+				painted = state.follow ~= nil,
 				trove = state.trove,
 			})
 		end)
@@ -5099,6 +5169,7 @@ function CutsceneController:play(spec): boolean
 				frame = frame,
 				model = model,
 				parts = state.parts,
+				airframe = state.airframe,
 				mast = state.mast or {},
 				boarders = state.boarders,
 				reduced = state.reduced,
@@ -5330,12 +5401,23 @@ local function previewWhenReady(automatic: boolean?)
 		     once, rather than killing this thread with the flag still set
 		     and the replay key dead for the rest of the session. ]]
 		local ok, failure = pcall(function()
+			--[[ The helicopter's meshes have a moment to get here first
+			     (CutsceneHelicopter): nobody is waiting for a preview. ]]
+			if not suppliedHelicopter() then
+				pcall(function()
+					require(script.Parent.CutsceneHelicopter).await(3)
+				end)
+			end
 			local deadline = os.clock() + 25
 			while os.clock() < deadline do
 				local character = player.Character
 				local root = character and character:FindFirstChild("HumanoidRootPart")
 				local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 				if not inRound() then
+					break
+				end
+				-- The real escape has begun while this waited: it has the screen, and holds the body.
+				if Workspace:GetAttribute(GA.CampaignState) == "Cutscene" then
 					break
 				end
 				--[[ Never for the infected side of Versus: its ghost is no survivor
@@ -5743,6 +5825,17 @@ function CutsceneController:start()
 			gui:Destroy()
 		end
 	end)
+
+	--[[ The helicopter's meshes, asked for while the round that ends with it is
+	     still young, and never waited for (CutsceneHelicopter). ]]
+	local watching, fault = pcall(function()
+		require(script.Parent.CutsceneHelicopter).watch(trove, function(): boolean
+			return suppliedHelicopter() ~= nil
+		end)
+	end)
+	if not watching then
+		warnOnce("pieces", "the helicopter's meshes could not be asked for: " .. tostring(fault))
+	end
 
 	trove:connect(Workspace:GetAttributeChangedSignal(GA.CampaignCutsceneAt), function()
 		if (tonumber(Workspace:GetAttribute(GA.CampaignCutsceneAt)) or 0) > 0 then

@@ -14,10 +14,23 @@
 	Two places: across the road, looking at the house (the first shot), and the living room's
 	window, looking at the road. What neither can see is not here.
 
+	── WHAT IT IS MADE OF ──────────────────────────────────────────────────────
+	Each thing out here (House, Porch, Tree, PatrolWreck) is a mesh where one came with that
+	name (RoomImported, RoomKit), and is built out of parts where none did, each by itself. A mesh
+	is one part, so a phone gets it too, also where it does without the parts. What stands at the same
+	place for both is said once. What shines or is looked through is the game's own in either
+	case: the lamps, the number, the panes of the houses across, whose windows are holes in the
+	meshes.
+	A car is its body and what belongs to that. Without the body none of the rest is there.
+
 	── THE CAR ─────────────────────────────────────────────────────────────────
 	One patrol car, plain and with no department's name. It comes down the road with its lights
-	going and does not come round the bend: at Crash it is against the pole, and it burns.
-	Before SirenNear it waits far down the road, where nothing looks.
+	going, pulls out to the left and does not get back: at Crash it is against the pole, and it
+	burns. Before SirenNear it waits far down the road, where nothing looks.
+	As meshes it is two cars, the whole one and the wreck, and the one that is not to be seen
+	stands down there, further off (AWAY). What both have (the light bar, the fire) is there once.
+	Where the pole stands and the car comes to rest is chosen for one picture, the one out of the
+	window (Shot "Window"): between the street lamp and the plant on the sill.
 ]]
 
 local C, A, V = CFrame.new, CFrame.Angles, Vector3.new
@@ -28,6 +41,13 @@ local GROUND = -0.5
 local FRONT = -14 -- the outside of the living room's window wall
 local ROAD = -42 -- its middle
 local FAR = -66 -- the fronts of the houses across
+local POLE_NEAR = V(-51.6, GROUND, -16.5) -- the near one, which the car meets
+local POLE_FAR = 27 -- the other, along Z
+-- The car's place in the end. The pole stands in its nose, two wheels are on the curb.
+local REST = V(-48.7, -0.545, -11.88)
+local REST_TURN, REST_LEAN = math.rad(25.78), math.rad(-1.95)
+-- Where a car waits that nothing may see: down the road, past where any light and any shot reaches.
+local AWAY = C(-44, GROUND - 0.12, 340)
 
 local SIDING = rgb(168, 174, 166)
 local SIDING_DARK = rgb(132, 138, 132)
@@ -98,9 +118,12 @@ end
 
 -- ── the house's own front ───────────────────────────────────────────────────
 
-local function front(kit, window: Vector3, size: Vector2, phone: boolean)
-	local EAVE = 10.9
-	local LEFT, RIGHT = -12, 17 -- along Z
+local EAVE = 10.9
+local LEFT, RIGHT = -12, 17 -- along Z
+local RISE = 8.2 -- from there to the ridge
+
+-- The wall with everything that is on it, up into the gable.
+local function wall(kit, window: Vector3, size: Vector2, phone: boolean)
 	local low, high = window.Y - size.Y / 2, window.Y + size.Y / 2
 	local near, far = window.Z + size.X / 2, window.Z - size.X / 2
 	local wide = RIGHT - LEFT
@@ -185,8 +208,7 @@ local function front(kit, window: Vector3, size: Vector2, phone: boolean)
 		)
 	end
 
-	-- The gable: a wall that narrows to the ridge, and a roof that hangs over it.
-	local RISE = 8.2
+	-- The gable: a wall that narrows to the ridge.
 	local half = wide / 2
 	local middle = (LEFT + RIGHT) / 2
 	kit:wedge(
@@ -203,14 +225,6 @@ local function front(kit, window: Vector3, size: Vector2, phone: boolean)
 		SIDING,
 		M.WoodPlanks
 	)
-	local slope = math.atan2(RISE, half)
-	local long = math.sqrt(RISE * RISE + half * half) + 1.6
-	for _, side in { -1, 1 } do
-		local at = C(FRONT + 6, EAVE + RISE / 2 + 0.1, middle + side * (half / 2 + 0.5))
-			* A(side * slope, 0, 0)
-		kit:box("Roof", V(15, 0.4, long), at, ROOF, M.Slate)
-		kit:box("Barge Board", V(0.22, 0.7, long), at * C(-7.55, -0.1, 0), TRIM, M.Wood)
-	end
 	kit:post(
 		"Attic Window",
 		0.14,
@@ -229,6 +243,20 @@ local function front(kit, window: Vector3, size: Vector2, phone: boolean)
 		M.Glass,
 		{ shine = 0.1, shadow = false }
 	)
+end
+
+-- What hangs over it.
+local function roof(kit)
+	local wide = RIGHT - LEFT
+	local half, middle = wide / 2, (LEFT + RIGHT) / 2
+	local slope = math.atan2(RISE, half)
+	local long = math.sqrt(RISE * RISE + half * half) + 1.6
+	for _, side in { -1, 1 } do
+		local at = C(FRONT + 6, EAVE + RISE / 2 + 0.1, middle + side * (half / 2 + 0.5))
+			* A(side * slope, 0, 0)
+		kit:box("Roof", V(15, 0.4, long), at, ROOF, M.Slate)
+		kit:box("Barge Board", V(0.22, 0.7, long), at * C(-7.55, -0.1, 0), TRIM, M.Wood)
+	end
 	kit:rod(
 		"Gutter",
 		wide + 0.8,
@@ -239,10 +267,29 @@ local function front(kit, window: Vector3, size: Vector2, phone: boolean)
 	)
 	kit:post("Downpipe", EAVE + 0.2, 0.26, C(FRONT - 0.4, EAVE / 2 - 0.2, RIGHT - 0.5), TRIM, M.Metal)
 	kit:box("Chimney", V(2.2, 6.5, 2), C(FRONT + 7, EAVE + 7, middle + 7), rgb(120, 66, 50), M.Brick)
+end
 
-	-- The bed under the window, and what grows in it.
-	kit:box("Flower Bed", V(2.6, 0.5, 18), C(FRONT - 1.5, GROUND + 0.2, 1), rgb(56, 42, 32), M.Ground)
-	for index, row in { { -8.4, 2.6 }, { -6.9, 1.9 }, { 2.6, 2.1 }, { 4.7, 2.9 }, { 7.6, 2.4 }, { 13.6, 3 } } do
+--[[ The bed under the window, and what grows in it. Where the bicycle or the cans by the wall are meshes the bushes
+     stand where the meshes' own do, clear of them. ]]
+local function bushes(kit, phone: boolean)
+	local ends = if kit:has("Bicycle") then 7 else 10
+	kit:box(
+		"Flower Bed",
+		V(2.6, 0.5, ends + 8),
+		C(FRONT - 1.5, GROUND + 0.2, ends / 2 - 4),
+		rgb(56, 42, 32),
+		M.Ground
+	)
+	for index, row in
+		{
+			{ -8.4, 2.6 },
+			{ -6.9, 1.9 },
+			{ 2.6, 2.1 },
+			{ 4.7, 2.9 },
+			if kit:has("Bicycle") then { 6.05, 1.7 } else { 7.6, 2.4 },
+			if kit:has("Bin") then { 16.3, 2.2 } else { 13.6, 3 },
+		}
+	do
 		if not phone or index % 2 == 0 then
 			local green = if index % 2 == 0 then rgb(52, 74, 46) else rgb(62, 84, 50)
 			kit:egg(
@@ -260,63 +307,87 @@ local function porch(kit, door: Vector3, phone: boolean, out)
 	-- Along the TV's wall, from the corner of the house to past the door.
 	local own, model = kit:group("Porch")
 	out.porch = model
-	-- The wall behind it, round the door.
-	local left, right, over = door.X - 1.9, door.X + 1.9, 8.1
-	own:box("House Side", V(left + 14, 10.9, 0.3), C((left - 14) / 2, 5.45, -12.2), SIDING, M.WoodPlanks)
-	own:box(
-		"House Side",
-		V(13.6 - right, 10.9, 0.3),
-		C((right + 13.6) / 2, 5.45, -12.2),
-		SIDING,
-		M.WoodPlanks
-	)
-	own:box("House Side", V(3.8, 10.9 - over, 0.3), C(door.X, (10.9 + over) / 2, -12.2), SIDING, M.WoodPlanks)
-	own:box("Porch Floor", V(27, 0.44, 6), C(-0.6, GROUND + 0.24, -15.1), WOOD, M.WoodPlanks)
-	own:box("Porch Roof", V(28.4, 0.36, 7), C(-0.6, 9.1, -15.3) * A(-0.14, 0, 0), ROOF, M.Slate)
-	own:box("Porch Beam", V(27.6, 0.6, 0.4), C(-0.6, 8.3, -17.8), TRIM, M.Wood)
-	own:box("Porch Beam", V(0.4, 0.6, 5.6), C(-14.2, 8.3, -15.1), TRIM, M.Wood)
-	for _, x in if phone then { -14, -0.8, 12.4 } else { -14, -7.4, -0.8, 5.6, 12.4 } do
-		own:box("Porch Post", V(0.5, 8.2, 0.5), C(x, 4, -17.8), TRIM, M.Wood)
-	end
-	own:box("Porch Rail", V(26, 0.2, 0.3), C(-0.8, 2.7, -17.8), TRIM, M.Wood)
-	own:box("Porch Rail", V(26, 0.16, 0.2), C(-0.8, 0.6, -17.8), TRIM, M.Wood, SMALL)
-	for index = 0, if phone then 5 else 9 do
+	-- The wall behind it, round the door. (The mesh of the house has it.)
+	if not kit:has("House") then
+		local left, right, over = door.X - 1.9, door.X + 1.9, 8.1
+		own:box("House Side", V(left + 14, 10.9, 0.3), C((left - 14) / 2, 5.45, -12.2), SIDING, M.WoodPlanks)
 		own:box(
-			"Baluster",
-			V(0.14, 2, 0.14),
-			C(-13.2 + index * (if phone then 1.2 else 1.05), 1.65, -17.8),
-			TRIM,
-			M.Wood,
-			SMALL
+			"House Side",
+			V(13.6 - right, 10.9, 0.3),
+			C((right + 13.6) / 2, 5.45, -12.2),
+			SIDING,
+			M.WoodPlanks
+		)
+		own:box(
+			"House Side",
+			V(3.8, 10.9 - over, 0.3),
+			C(door.X, (10.9 + over) / 2, -12.2),
+			SIDING,
+			M.WoodPlanks
 		)
 	end
-	-- The steps come down at the street's end of it, with the path from the sidewalk.
-	own:box("Porch Step", V(1.4, 0.3, 4.4), C(-14.7, GROUND + 0.1, -15.1), WOOD, M.WoodPlanks)
+	own:thing("Porch", CFrame.identity, function(set)
+		set:box("Porch Floor", V(27, 0.44, 6), C(-0.6, GROUND + 0.24, -15.1), WOOD, M.WoodPlanks)
+		set:box("Porch Roof", V(28.4, 0.36, 7), C(-0.6, 9.1, -15.3) * A(-0.14, 0, 0), ROOF, M.Slate)
+		set:box("Porch Beam", V(27.6, 0.6, 0.4), C(-0.6, 8.3, -17.8), TRIM, M.Wood)
+		set:box("Porch Beam", V(0.4, 0.6, 5.6), C(-14.2, 8.3, -15.1), TRIM, M.Wood)
+		for _, x in if phone then { -14, -0.8, 12.4 } else { -14, -7.4, -0.8, 5.6, 12.4 } do
+			set:box("Porch Post", V(0.5, 8.2, 0.5), C(x, 4, -17.8), TRIM, M.Wood)
+		end
+		set:box("Porch Rail", V(26, 0.2, 0.3), C(-0.8, 2.7, -17.8), TRIM, M.Wood)
+		set:box("Porch Rail", V(26, 0.16, 0.2), C(-0.8, 0.6, -17.8), TRIM, M.Wood, SMALL)
+		for index = 0, if phone then 5 else 9 do
+			set:box(
+				"Baluster",
+				V(0.14, 2, 0.14),
+				C(-13.2 + index * (if phone then 1.2 else 1.05), 1.65, -17.8),
+				TRIM,
+				M.Wood,
+				SMALL
+			)
+		end
+		-- The steps come down at the street's end of it, with the path from the sidewalk.
+		set:box("Porch Step", V(1.4, 0.3, 4.4), C(-14.7, GROUND + 0.1, -15.1), WOOD, M.WoodPlanks)
+	end)
+	-- (The mesh has a board for the number: then only the number is there, a little before it, or the two would flicker.)
 	local plate = own:box(
 		"House Number",
 		V(1.1, 0.7, 0.08),
-		C(-14.34, 5.7, -12.9) * A(0, math.pi / 2, 0),
+		C(if kit:has("Porch") then -14.36 else -14.34, 5.7, -12.9) * A(0, math.pi / 2, 0),
 		INK,
 		M.Wood,
-		SMALL
+		{ clear = if kit:has("Porch") then 1 else 0, shadow = false }
 	)
 	kit:drawing(plate, Enum.NormalId.Front, 70, function(gui)
+		if kit:has("Porch") then
+			gui.LightInfluence = 0.5 -- (that board faces no lamp)
+		end
 		kit.words(gui, "42", 10, 4, 80, 92, rgb(236, 206, 140))
 	end)
 	-- The light over the door: a lantern.
-	own:box("Porch Lantern", V(0.5, 0.1, 0.5), C(-8.6, 7.7, -13), INK, M.Metal, SMALL)
 	out.porchLight =
 		own:box("Porch Lamp", V(0.36, 0.6, 0.36), C(-8.6, 7.35, -13), rgb(255, 206, 130), M.Neon, SMALL)
-	own:box("Porch Lantern", V(0.46, 0.08, 0.46), C(-8.6, 7, -13), INK, M.Metal, SMALL)
-	if not phone then
-		own:box("Bench", V(3.4, 0.16, 1.2), C(-10.6, 1.5, -13.4), WOOD, M.Wood)
-		own:box("Bench", V(3.4, 1.3, 0.14), C(-10.6, 2.2, -12.8), WOOD, M.Wood)
-		own:box("Bench", V(3, 1.4, 0.9), C(-10.6, 0.7, -13.4), WOOD:Lerp(Color3.new(), 0.4), M.Wood, SMALL)
+	own:thing("PorchLantern", CFrame.identity, function(set)
+		set:box("Porch Lantern", V(0.5, 0.1, 0.5), C(-8.6, 7.7, -13), INK, M.Metal, SMALL)
+		set:box("Porch Lantern", V(0.46, 0.08, 0.46), C(-8.6, 7, -13), INK, M.Metal, SMALL)
+	end)
+	if kit:has("Bench") or not phone then
+		own:thing("Bench", CFrame.identity, function(set)
+			set:box("Bench", V(3.4, 0.16, 1.2), C(-10.6, 1.5, -13.4), WOOD, M.Wood)
+			set:box("Bench", V(3.4, 1.3, 0.14), C(-10.6, 2.2, -12.8), WOOD, M.Wood)
+			set:box(
+				"Bench",
+				V(3, 1.4, 0.9),
+				C(-10.6, 0.7, -13.4),
+				WOOD:Lerp(Color3.new(), 0.4),
+				M.Wood,
+				SMALL
+			)
+		end)
 	end
 end
 
-local function bicycle(kit, at: CFrame)
-	local own = kit:within(at)
+local function bicycle(own)
 	local PAINT = rgb(176, 60, 46)
 	for _, x in { -1.25, 1.25 } do
 		for index = 0, 6 do
@@ -348,34 +419,57 @@ local function bicycle(kit, at: CFrame)
 end
 
 local function yard(kit, phone: boolean)
-	for index = 0, if phone then 4 else 7 do
-		local step = if phone then 2.7 else 1.75
-		kit:box(
-			"Path",
-			V(step - 0.24, 0.1, 2.5 - (index % 2) * 0.24),
-			C(-16.6 - index * step, GROUND + 0.04, -15.1 + (index % 3 - 1) * 0.12),
-			STONE,
-			M.Slate,
-			SMALL
-		)
+	kit:thing("Path", CFrame.identity, function(own)
+		for index = 0, if phone then 4 else 7 do
+			local step = if phone then 2.7 else 1.75
+			own:box(
+				"Path",
+				V(step - 0.24, 0.1, 2.5 - (index % 2) * 0.24),
+				C(-16.6 - index * step, GROUND + 0.04, -15.1 + (index % 3 - 1) * 0.12),
+				STONE,
+				M.Slate,
+				SMALL
+			)
+		end
+	end)
+	-- By the path.
+	kit:thing("Mailbox", C(-29, GROUND, -12.6), function(own)
+		own:box("Mailbox Post", V(0.26, 3.1, 0.26), C(0, 1.55, 0), WOOD, M.Wood)
+		own:box("Mailbox", V(1.5, 0.5, 0.7), C(0, 3.35, 0), rgb(56, 78, 96), M.Metal)
+		own:rod("Mailbox", 1.5, 0.7, C(0, 3.6, 0), rgb(56, 78, 96), M.Metal)
+		own:box("Mailbox Flag", V(0.08, 0.6, 0.06), C(0.3, 3.9, -0.4), rgb(190, 50, 40), M.Metal, SMALL)
+		own:box("Mailbox Flag", V(0.34, 0.22, 0.06), C(0.44, 4.1, -0.4), rgb(190, 50, 40), M.Metal, SMALL)
+	end)
+end
+
+--[[ The front with what stands against it. Only the first shot sees it, and Room takes it out after that one. What stays
+     is the house itself where it is a mesh: that one is also the wall the front door is in (`out.house`). ]]
+local function front(kit, where, phone: boolean, out)
+	local own, model = kit:group("House Front")
+	out.houseFront = model
+	if kit:has("House") then
+		out.house = kit:thing("House", CFrame.identity, function() end)
+	else
+		own:thing("House", CFrame.identity, function(set)
+			wall(set, where.Window, where.WindowSize, phone)
+		end)
 	end
-	-- The mailbox by the path.
-	local mail = kit:within(C(-29, GROUND, -12.6))
-	mail:box("Mailbox Post", V(0.26, 3.1, 0.26), C(0, 1.55, 0), WOOD, M.Wood)
-	mail:box("Mailbox", V(1.5, 0.5, 0.7), C(0, 3.35, 0), rgb(56, 78, 96), M.Metal)
-	mail:rod("Mailbox", 1.5, 0.7, C(0, 3.6, 0), rgb(56, 78, 96), M.Metal)
-	mail:box("Mailbox Flag", V(0.08, 0.6, 0.06), C(0.3, 3.9, -0.4), rgb(190, 50, 40), M.Metal, SMALL)
-	mail:box("Mailbox Flag", V(0.34, 0.22, 0.06), C(0.44, 4.1, -0.4), rgb(190, 50, 40), M.Metal, SMALL)
-	if not phone then
-		bicycle(kit, C(-15.4, GROUND + 0.02, 8.6) * A(0, math.pi / 2, 0) * A(-0.16, 0, 0))
+	own:thing("Roof", CFrame.identity, roof)
+	own:thing("Bushes", CFrame.identity, function(set)
+		bushes(set, phone)
+	end)
+	if kit:has("Bicycle") or not phone then
+		own:thing("Bicycle", C(-15.4, GROUND + 0.02, 8.6) * A(0, math.pi / 2, 0) * A(-0.16, 0, 0), bicycle)
+	end
+	if kit:has("Bin") then
+		own:stand("Bin")
 	end
 end
 
 -- ── trees, poles, the lamp ──────────────────────────────────────────────────
 
 --[[ A tree in December: a trunk, and branches that fork once. ]]
-local function tree(kit, at: CFrame, tall: number, seed: number, branches: number)
-	local own = kit:within(at)
+local function tree(own, tall: number, seed: number, branches: number)
 	local bark = rgb(58, 48, 42)
 	local random = Random.new(seed)
 	own:run("Trunk", V(0, -0.4, 0), V(0.25, tall * 0.5, 0.1), tall * 0.062, bark, M.Wood)
@@ -399,8 +493,25 @@ local function tree(kit, at: CFrame, tall: number, seed: number, branches: numbe
 end
 
 local function pole(kit, at: Vector3)
+	if kit:put("Pole", C(at)) then
+		return
+	end
 	kit:post("Pole", 19, 0.62, C(at + V(0, 9.5, 0)), rgb(70, 56, 46), M.Wood)
 	kit:box("Pole Arm", V(4.4, 0.3, 0.3), C(at + V(0, 17.6, 0)), rgb(70, 56, 46), M.Wood)
+end
+
+-- From one pole to the other, each wire sagging in the middle.
+local function wires(kit)
+	-- Where they are tied: to the mesh's insulators, or along the top of the arm.
+	local tie = if kit:has("Pole") then V(0, 18.2, 0.33) else V(0, 17.8, 0)
+	local from = POLE_NEAR + tie
+	local to = V(from.X, from.Y, POLE_FAR + tie.Z)
+	local low = from:Lerp(to, 0.5) - V(0, 1.5, 0)
+	for _, x in { -1.9, 1.9 } do
+		local aside = V(x, 0, 0)
+		kit:run("Power Line", from + aside, low + aside, 0.07, INK, M.SmoothPlastic, SMALL)
+		kit:run("Power Line", low + aside, to + aside, 0.07, INK, M.SmoothPlastic, SMALL)
+	end
 end
 
 local function lamp(kit, spot: Vector3, out)
@@ -408,11 +519,20 @@ local function lamp(kit, spot: Vector3, out)
 	local STEEL = rgb(64, 70, 70)
 	local foot = V(-33.9, GROUND, spot.Z + 4)
 	local head = V(spot.X - 0.2, 13.4, spot.Z)
-	kit:post("Lamp Post", 0.9, 0.86, C(foot + V(0, 0.45, 0)), STEEL, M.Metal)
-	kit:post("Lamp Post", 13, 0.42, C(foot + V(0, 6.5, 0)), STEEL, M.Metal)
-	kit:run("Lamp Arm", foot + V(0, 12.8, 0), foot:Lerp(head, 0.45) + V(0, 7.6, 0), 0.26, STEEL, M.Metal)
-	kit:run("Lamp Arm", foot:Lerp(head, 0.45) + V(0, 7.6, 0), head + V(0.4, 0.3, 0.6), 0.24, STEEL, M.Metal)
-	kit:box("Lamp Head", V(1.1, 0.36, 1.7), C(head) * A(0, 0.6, 0), STEEL, M.Metal)
+	kit:thing("Lamp", CFrame.identity, function(own)
+		own:post("Lamp Post", 0.9, 0.86, C(foot + V(0, 0.45, 0)), STEEL, M.Metal)
+		own:post("Lamp Post", 13, 0.42, C(foot + V(0, 6.5, 0)), STEEL, M.Metal)
+		own:run("Lamp Arm", foot + V(0, 12.8, 0), foot:Lerp(head, 0.45) + V(0, 7.6, 0), 0.26, STEEL, M.Metal)
+		own:run(
+			"Lamp Arm",
+			foot:Lerp(head, 0.45) + V(0, 7.6, 0),
+			head + V(0.4, 0.3, 0.6),
+			0.24,
+			STEEL,
+			M.Metal
+		)
+		own:box("Lamp Head", V(1.1, 0.36, 1.7), C(head) * A(0, 0.6, 0), STEEL, M.Metal)
+	end)
 	out.lampGlass = kit:box(
 		"Lamp Glass",
 		V(0.8, 0.12, 1.3),
@@ -458,9 +578,85 @@ end
 
 local PANE_DARK = rgb(16, 20, 28)
 
---[[ One house, its front to +X. Its lit windows are handed back, with the color each has while somebody is up. ]]
-local function house(kit, z: number, wide: number, high: number, paint: Color3, windows, phone: boolean)
+--[[ The two there are as meshes, each good for two houses. Their windows are holes: `y`, `z`, how wide and how high.
+     The game's panes stand in them, behind the bars and the curtains. ]]
+local HOLES = {
+	HomeA = { { 4.8, -5.4, 4.2, 3.2 }, { 4.8, 6.2, 3, 3.2 } },
+	HomeB = { { 4.6, -5.2, 3.4, 3.2 }, { 4.6, 5.3, 3.4, 3.2 }, { 10, -4.6, 2.6, 2.6 }, { 10, 4.6, 2.6, 2.6 } },
+}
+local PANE_BACK = -0.22
+
+-- What the light of one window does on the wet road.
+local function shimmer(own, z: number, wide: number, color: Color3)
+	return own:egg(
+		"House Light",
+		V(13, 0.02, wide * 0.13),
+		C(24, 0.41 - 0.5 + 0.0, z),
+		color,
+		M.Neon,
+		{ clear = 0.94, shadow = false }
+	)
+end
+
+--[[ The same house as a mesh, in its own paint (`tint` over the pictures), or nil where there is none. In each hole is
+     the pane of the window that `windows` has there, and a dark one where it has none. ]]
+local function home(own, name: string, tint: Color3, wide: number, windows)
+	local parts = own:put(name, CFrame.identity)
+	if not parts then
+		return nil
+	end
+	for _, each in parts do
+		local look = each.part:FindFirstChildOfClass("SurfaceAppearance")
+		if look then
+			look.Color = tint
+		end
+	end
+	local lit = {}
+	local first = nil
+	for _, hole in HOLES[name] do
+		local y, z, w, h = hole[1], hole[2], hole[3], hole[4]
+		local row: any = nil
+		for _, window in windows do
+			if math.abs(window.y - y) < 1 and window.z * z > 0 then
+				row = window
+			end
+		end
+		local color = row and row.color
+		local pane = own:box(
+			"House Window",
+			V(0.06, h, w),
+			C(PANE_BACK, y, z),
+			color or PANE_DARK,
+			if color then M.Neon else M.Glass,
+			SMALL
+		)
+		if color then
+			table.insert(lit, { pane = pane, color = color, tv = row.tv == true })
+		end
+		if row == windows[1] then
+			first = z
+		end
+	end
+	return { lit = lit, glow = shimmer(own, first or windows[1].z, wide, windows[1].color or PANE_DARK) }
+end
+
+--[[ One house, its front to +X. Its lit windows are handed back, with the color each has while somebody is up.
+     `as` is the mesh that can stand there, and its paint. ]]
+local function house(
+	kit,
+	as: { any },
+	z: number,
+	wide: number,
+	high: number,
+	paint: Color3,
+	windows,
+	phone: boolean
+)
 	local own = kit:within(C(FAR, GROUND, z))
+	local whole = home(own, as[1], as[2], wide, windows)
+	if whole then
+		return whole
+	end
 	own:box("House", V(12, high, wide), C(-6, high / 2, 0), paint, M.WoodPlanks)
 	local rise = wide * 0.3
 	for _, side in { -1, 1 } do
@@ -517,37 +713,28 @@ local function house(kit, z: number, wide: number, high: number, paint: Color3, 
 			table.insert(lit, { pane = pane, color = row.color, tv = row.tv == true })
 		end
 	end
-	-- What the light of it does on the wet road.
-	local glow = own:egg(
-		"House Light",
-		V(13, 0.02, wide * 0.13),
-		C(24, 0.41 - 0.5 + 0.0, windows[1].z),
-		windows[1].color or PANE_DARK,
-		M.Neon,
-		{ clear = 0.94, shadow = false }
-	)
-	return { lit = lit, glow = glow }
+	return { lit = lit, glow = shimmer(own, windows[1].z, wide, windows[1].color or PANE_DARK) }
 end
 
 local WARM, HONEY, PALE, BLUE = rgb(255, 190, 104), rgb(255, 172, 84), rgb(255, 222, 168), rgb(120, 156, 224)
 
 local function across(kit, phone: boolean, out)
 	out.houses = {
-		house(kit, -36, 19, 9.6, rgb(120, 104, 92), {
+		house(kit, { "HomeA", Color3.new(0.909, 0.881, 0.958) }, -36, 19, 9.6, rgb(120, 104, 92), {
 			{ y = 4.8, z = -5.4, w = 4, color = WARM },
 			{ y = 4.8, z = 6.2, color = HONEY },
 		}, phone),
-		house(kit, -12, 17, 13.4, rgb(100, 112, 122), {
+		house(kit, { "HomeB", Color3.new(0.926, 1, 1) }, -12, 17, 13.4, rgb(100, 112, 122), {
 			{ y = 4.6, z = 5.4, w = 3.8, color = BLUE, tv = true },
 			{ y = 4.6, z = -5, color = WARM },
 			{ y = 10, z = -4.6, w = 2.6, h = 2.6, color = PALE },
 			{ y = 10, z = 4.6, w = 2.6, h = 2.6 },
 		}, phone),
-		house(kit, 13, 18, 9.8, rgb(132, 118, 96), {
+		house(kit, { "HomeA", Color3.new(1, 1, 1) }, 13, 18, 9.8, rgb(132, 118, 96), {
 			{ y = 4.8, z = -5.4, w = 4.4, color = HONEY },
 			{ y = 4.8, z = 6.2, color = BLUE, tv = true },
 		}, phone),
-		house(kit, 38, 18, 13, rgb(108, 92, 90), {
+		house(kit, { "HomeB", Color3.new(1, 0.821, 0.738) }, 38, 18, 13, rgb(108, 92, 90), {
 			{ y = 4.6, z = -5, w = 3.8, color = WARM },
 			{ y = 10, z = 4, w = 2.6, h = 2.6, color = HONEY },
 			{ y = 4.6, z = 5.6 },
@@ -583,35 +770,106 @@ local function car(kit, paint: Color3, second: Color3)
 	kit:box("Bumper", V(5.7, 0.4, 0.4), C(0, 1.1, 7.1), INK, M.SmoothPlastic, SMALL)
 end
 
-local function parked(kit)
+local TAIL_LIT, TAIL_OUT = rgb(214, 30, 22), rgb(96, 24, 20)
+local HEAD_LIT, HEAD_OUT = rgb(255, 240, 210), rgb(196, 200, 196)
+
+--[[ What belongs to a car's body as a mesh: its glass, dark but not so dark that the seats behind it are gone, and its
+     lamps. Any of it that did not come is there as a plain block in the same place. ]]
+local function glaze(own, name: string)
+	local sheet = own:put(name, CFrame.identity, M.SmoothPlastic, GLASS)
+	if not sheet then
+		sheet = {
+			{ part = own:box("Car Windows", V(4.5, 1, 4.6), C(0, 3.36, 0.9), GLASS, M.SmoothPlastic, SMALL) },
+		}
+	end
+	for _, each in sheet do
+		each.part.Transparency = 0.35
+		each.part.Reflectance = 0.1
+	end
+end
+
+local function pair(own, name: string, size: Vector3, at: Vector3, color: Color3, lit: boolean): { BasePart }
+	local parts = {}
+	-- (What is off keeps its pictures: ribs and a frame.)
+	for _, each in own:put(name, CFrame.identity, if lit then M.Neon else nil, color) or {} do
+		table.insert(parts, each.part)
+	end
+	if #parts == 0 then
+		for _, side in { -1, 1 } do
+			local spot = C(at.X * side, at.Y, at.Z)
+			local material = if lit then M.Neon else M.SmoothPlastic
+			table.insert(parts, own:box("Car Lamp", size, spot, color, material, SMALL))
+		end
+	end
+	return parts
+end
+
+local function lamps(own, lit: boolean): { BasePart }
+	pair(own, "TailLamps", V(1.1, 0.44, 0.14), V(1.76, 2.14, 6.95), if lit then TAIL_LIT else TAIL_OUT, lit)
+	return pair(own, "HeadLamps", V(1, 0.4, 0.14), V(1.7, 1.99, -7), if lit then HEAD_LIT else HEAD_OUT, lit)
+end
+
+local function parked(kit, phone: boolean)
 	local own = kit:within(C(-37.6, GROUND - 0.12, 17) * A(0, 0.02, 0))
+	if own:put("Sedan", CFrame.identity) then
+		glaze(own, "CarGlass")
+		lamps(own, false)
+		return
+	elseif phone then
+		return
+	end
 	car(own, rgb(74, 92, 88), rgb(66, 82, 78))
 	for _, x in { -2, 2 } do
-		own:box("Tail Light", V(0.9, 0.36, 0.1), C(x, 1.95, 7.24), rgb(96, 24, 20), M.SmoothPlastic, SMALL)
-		own:box("Head Light", V(0.9, 0.4, 0.1), C(x, 1.95, -7.24), rgb(196, 200, 196), M.Glass, SMALL)
+		own:box("Tail Light", V(0.9, 0.36, 0.1), C(x, 1.95, 7.24), TAIL_OUT, M.SmoothPlastic, SMALL)
+		own:box("Head Light", V(0.9, 0.4, 0.1), C(x, 1.95, -7.24), HEAD_OUT, M.Glass, SMALL)
 	end
 end
 
 local function patrol(kit, phone: boolean, out)
-	local own, model = kit:group("Patrol Car")
-	car(own, rgb(30, 32, 38), rgb(206, 206, 200))
-	own:box("Light Bar", V(3.6, 0.2, 0.7), C(0, 4.32, 0.9), INK, M.SmoothPlastic, SMALL)
-	out.bar = {
-		red = own:box("Light Bar", V(1.5, 0.42, 0.66), C(-0.95, 4.6, 0.9), rgb(255, 40, 30), M.Neon, SMALL),
-		blue = own:box("Light Bar", V(1.5, 0.42, 0.66), C(0.95, 4.6, 0.9), rgb(40, 90, 255), M.Neon, SMALL),
-	}
-	out.beams = {}
-	for _, x in { -2, 2 } do
-		table.insert(
-			out.beams,
-			own:box("Head Light", V(0.9, 0.42, 0.12), C(x, 1.95, -7.24), rgb(255, 240, 210), M.Neon, SMALL)
-		)
+	-- The car that comes, and stays if there is no wreck.
+	local whole, wholeModel = kit:group("Patrol Car")
+	out.patrol = { model = wholeModel, at = kit.at }
+	if whole:put("Patrol", CFrame.identity) then
+		glaze(whole, "CarGlass")
+		out.beams = lamps(whole, true)
+	else
+		car(whole, rgb(30, 32, 38), rgb(206, 206, 200))
+		whole:box("Light Bar", V(3.6, 0.2, 0.7), C(0, 4.32, 0.9), INK, M.SmoothPlastic, SMALL)
+		out.beams = {}
+		for _, x in { -2, 2 } do
+			table.insert(
+				out.beams,
+				whole:box("Head Light", V(0.9, 0.42, 0.12), C(x, 1.95, -7.24), HEAD_LIT, M.Neon, SMALL)
+			)
+		end
 	end
+	-- What is left of it.
+	if kit:has("PatrolWreck") then
+		local wreck, wreckModel = kit:group("Patrol Wreck")
+		out.wreck = { model = wreckModel, at = kit.at }
+		wreck:put("PatrolWreck", CFrame.identity)
+		glaze(wreck, "WreckGlass")
+		pair(wreck, "TailLamps", V(1.1, 0.44, 0.14), V(1.76, 2.14, 6.95), TAIL_LIT, true)
+	end
+	-- And what is on it before and after.
+	local own, model = kit:group("Patrol Lights")
+	out.patrolLights = { model = model, at = kit.at }
+	local function lens(name: string, x: number, color: Color3): BasePart
+		local meshed = kit:has("Patrol") or kit:has("PatrolWreck")
+		local made = if meshed then own:put(name, CFrame.identity, M.Neon, color) else nil
+		return if made
+			then made[1].part
+			else own:box("Light Bar", V(1.5, 0.42, 0.66), C(x, 4.6, 0.9), color, M.Neon, SMALL)
+	end
+	out.bar = {
+		red = lens("BarRed", -0.95, rgb(255, 40, 30)),
+		blue = lens("BarBlue", 0.95, rgb(40, 90, 255)),
+	}
 	-- What burns, once it does. The emitters hang on a plate over the hood.
 	local plate = own:box(
 		"Fire",
 		V(4.2, 0.4, 3.4),
-		C(0, 2.7, -4.6),
+		C(0, 2.8, -4.4),
 		INK,
 		M.SmoothPlastic,
 		{ clear = 1, shadow = false }
@@ -657,7 +915,6 @@ local function patrol(kit, phone: boolean, out)
 	smoke.Enabled = false
 	smoke.Parent = plate
 	out.fire = { fire, smoke }
-	out.patrol = { model = model, at = kit.at }
 end
 
 -- ── the rain ────────────────────────────────────────────────────────────────
@@ -707,65 +964,61 @@ end
 
 -- ── all of it ───────────────────────────────────────────────────────────────
 
---[[ `out` is given what moves or lights: porch, porchLight, lampGlass, cone, smear, houses, patrol, bar, beams, fire. ]]
+--[[ `out` is given what moves or lights: porch, houseFront, house, porchLight, lampGlass, cone, smear, houses, patrol,
+     wreck, patrolLights, bar, beams, fire. ]]
 function Street.build(kit, options, where, out)
 	local phone = options.phone
 	ground(kit, phone)
-	-- What only the first shot sees of the house is a thing by itself: Room takes it out after that one.
-	local own, model = kit:group("House Front")
-	front(own, where.Window, where.WindowSize, phone)
-	out.houseFront = model
+	front(kit, where, phone, out)
 	porch(kit, where.Door, phone, out)
 	yard(kit, phone)
 	lamp(kit, where.Street, out)
 	across(kit, phone, out)
-	tree(kit, C(-24.5, GROUND, 9.5), 17, 5, if phone then 4 else 7)
-	pole(kit, V(-51.6, GROUND, -21))
-	pole(kit, V(-51.6, GROUND, 27))
-	for _, x in { -1.9, 1.9 } do
-		-- Each wire sags in the middle.
-		local y = 18.1 + GROUND
-		kit:run(
-			"Power Line",
-			V(-51.6 + x, y, -21),
-			V(-51.6 + x, y - 1.5, 3),
-			0.07,
-			INK,
-			M.SmoothPlastic,
-			SMALL
-		)
-		kit:run(
-			"Power Line",
-			V(-51.6 + x, y - 1.5, 3),
-			V(-51.6 + x, y, 27),
-			0.07,
-			INK,
-			M.SmoothPlastic,
-			SMALL
-		)
+	kit:thing("Tree", C(-24.5, GROUND, 9.5), function(own)
+		tree(own, 17, 5, if phone then 4 else 7)
+	end)
+	pole(kit, POLE_NEAR)
+	pole(kit, V(POLE_NEAR.X, POLE_NEAR.Y, POLE_FAR))
+	wires(kit)
+	if kit:has("Hydrant") then
+		kit:stand("Hydrant")
 	end
-	if not phone then
-		parked(kit)
-	end
+	parked(kit, phone)
 	patrol(kit, phone, out)
 	rain(kit, phone)
 end
 
+-- ── the way of the car ──────────────────────────────────────────────────────
+
+local LANE = -44.4 -- it passes the parked one on this line
+local SPEED = 46
+-- From here on it is on its way out of the lane: a bend that ends turned as it comes to rest.
+local BEND = 2 * (LANE - REST.X) / math.tan(REST_TURN)
+
 --[[ Where the patrol car is at `t`, in the room's frame: far off, coming, and then where it stopped. ]]
 function Street.patrolAt(t: number, near: number, crash: number): CFrame
-	local STOP = -17.5
-	if t < near then
-		return C(-44, GROUND - 0.12, 260)
-	end
-	if t < crash then
-		return C(-43.6, GROUND - 0.12, STOP + (crash - t) * 46)
-	end
-	-- Into the pole: it swings round and its tail comes up and settles.
+	local left = (crash - math.clamp(t, near, crash)) * SPEED
+	local bent = math.clamp(1 - left / BEND, 0, 1)
+	local at = C(
+		LANE + (REST.X - LANE) * bent * bent,
+		GROUND - 0.12 + (REST.Y - GROUND + 0.12) * bent * bent,
+		REST.Z + left
+	) * A(0, math.atan(math.tan(REST_TURN) * bent), 0) * A(0, 0, REST_LEAN * bent * bent)
+	-- Into the pole: its tail comes up, over the front wheels, and drops.
 	local since = math.clamp((t - crash) / 0.35, 0, 1)
-	local swung = 1 - (1 - since) * (1 - since)
-	return C(-43.6 - 2.6 * swung, GROUND - 0.12, STOP - 0.4 * swung)
-		* A(0, 0.95 * swung, 0)
-		* A(-0.12 * math.sin(since * math.pi), 0, 0.04 * swung)
+	return at * C(0, 0, -4.2) * A(-0.12 * math.sin(since * math.pi), 0, 0) * C(0, 0, 4.2)
 end
+
+--[[ The same, and which of two cars is there, if there is a wreck besides the one that comes: where that is which is on
+     both, where the first is and where the second is. ]]
+function Street.carsAt(t: number, near: number, crash: number, wreck: boolean): (CFrame, CFrame, CFrame)
+	local where = Street.patrolAt(t, near, crash)
+	local gone = wreck and t >= crash
+	return where, if gone then AWAY else where, if gone then where else AWAY
+end
+
+-- In the car's own frame: over what burns, and beside that, on the side that is seen from the window.
+Street.HOOD = V(0, 5, -4.4)
+Street.BESIDE = V(3, 4.8, -4.4)
 
 return Street

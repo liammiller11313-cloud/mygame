@@ -27,6 +27,14 @@
 	A part of the film that throws ends the film, and the round is there. The one exception is
 	the voices, whose end nobody would notice.
 
+	── THE MESHES, BEFORE IT ───────────────────────────────────────────────────
+	The house and the street are meshes where the place has them, with pictures, and a tablet on a
+	slow line needs longer for those than a black screen can last. So they are asked for while the
+	lobby counts down to a Campaign round (`foresee`), by whoever will see its film: that is the
+	first this screen hears of it. The film takes them over as it is built, and waits for the rest
+	from there as long as it always did. When there is no film after all they are let go. And a
+	house that cannot be built with them is built again without.
+
 	── AFTER IT ────────────────────────────────────────────────────────────────
 	Whatever opens by itself at the ready gate (the loadout picker, TONIGHT'S JOB,
 	REQUISITIONS) asks `holds` first, and hears `ended` when it is their turn. And what the
@@ -76,8 +84,8 @@ local RENDER_PRIORITY = Enum.RenderPriority.Camera.Value + 2
 -- How long the voices, and the others' bodies, are waited for under the black.
 local VOICE_WAIT = 2.5
 local BODY_WAIT = 1.6
--- And the furniture, where the place has it as meshes: from the first black on, and what is not there by then is
--- built out of parts (Intro/RoomImported).
+-- And the house and the street, where the place has them as meshes: from the first black on, however long ago they
+-- were asked for, and what is not there by then is built out of parts (Intro/RoomImported).
 local MESH_WAIT = 3
 -- What the building may take of one frame, in seconds.
 local BUDGET = 0.007
@@ -137,6 +145,14 @@ local owed = false
 -- What the round has said since the server's word came, as it was sent.
 local heard: { any } = {}
 local MOST_HEARD = 3
+
+-- The meshes, asked for ahead of a film that is coming (`foresee`). A film takes them, and then they are its own.
+local ahead: any = nil
+-- Whether the server has shown this player a round's film: it does that once.
+local had = false
+-- What it said last of the round to come: true while that is a Campaign round.
+local coming = false
+local foresee: () -> ()
 
 local warned: { [string]: boolean } = {}
 
@@ -309,6 +325,8 @@ local function out(run: any, why: string)
 	end)
 	callController("IdleController", "again")
 	callController("Buses", "setFilm", false)
+	-- (It may have ended before it was built, or another may be coming.)
+	foresee()
 	owed = false
 	IntroController.ended:fire()
 end
@@ -370,7 +388,15 @@ local function build(run: any)
 		run.voice = require(PARTS.Voice).prepare(run.lines)
 	end)
 	run.voiceSince = os.clock()
-	run.furniture = require(PARTS.RoomImported).load()
+	local furnitureSince = os.clock()
+	run.furniture, ahead = ahead, nil
+	guarded("meshes", function()
+		if run.furniture then
+			run.furniture:ask()
+		else
+			run.furniture = require(PARTS.RoomImported).load()
+		end
+	end)
 	breathe()
 
 	local set = Instance.new("Folder")
@@ -388,9 +414,39 @@ local function build(run: any)
 	run.options = options
 	run.sounds = require(PARTS.Sounds).new(set, breathe, options.wayOut)
 	breathe()
-	options.pieces = run.furniture:ready(MESH_WAIT, breathe)
-	run.room = require(PARTS.Room).build(options, breathe)
+	if run.furniture then
+		options.pieces = run.furniture:ready(MESH_WAIT, breathe, furnitureSince)
+		-- (For whoever is testing: one that did not come looks like one that was never imported.)
+		local total, short = run.furniture:short()
+		if total > 0 then
+			print(
+				string.format(
+					"[Intro] %d of %d meshes of the house and its street are here",
+					total - #short,
+					total
+				)
+					.. (
+						if #short > 0
+							then ", and these are built out of parts: " .. table.concat(short, ", ")
+							else ""
+					)
+			)
+		end
+	end
+	local Room = require(PARTS.Room)
+	local ok, why = pcall(function()
+		run.room = Room.build(options, breathe)
+	end)
 	breathe()
+	if not ok then
+		guarded("the house out of meshes", function()
+			error(why, 0)
+		end)
+		-- A mesh that is not as it should be costs nobody the film: all of it out of parts, and what fails then fails.
+		options.pieces = nil
+		run.room = Room.build(options, breathe)
+		breathe()
+	end
 	local Cast = require(PARTS.Cast)
 	options.zombie = Cast.zombie
 	run.tv = require(PARTS.Television).build(run.room.glass, options, breathe)
@@ -787,6 +843,43 @@ local function hear()
 	end
 end
 
+-- ── before a film ───────────────────────────────────────────────────────────
+
+--[[ Whether this player is about to see one: the lobby counts down to a Campaign round, or that is being set up, they are
+     in it and not only in the server, have not had it, and have not switched it off. What they switched is only known once
+     the server has said what they kept (SettingsController), and until then nothing is asked for.
+     Once the word is there it is the word that counts. ]]
+local function awaits(): boolean
+	if not IntroConfig.Enabled or player:GetAttribute(PA.LeftMatch) == true then
+		return false
+	end
+	if callController("SettingsController", "get", "campaignIntro") == false then
+		return false
+	end
+	if word() == "Round" then
+		return answered ~= turn()
+	end
+	return coming and not had and not running() and callController("SettingsController", "isKept") ~= false
+end
+
+--[[ Asks for the meshes as soon as a film is coming, once, and lets go of them when it is not coming any more. Nothing of
+     this can cost anybody the film: without it the film asks by itself. ]]
+function foresee()
+	if film then
+		return -- it takes them itself, in its own time, and `out` looks after the rest
+	end
+	guarded("meshes ahead", function()
+		local wanted = awaits()
+		if wanted and not ahead then
+			ahead = require(PARTS.RoomImported).load()
+		elseif ahead and not wanted then
+			local gone = ahead
+			ahead = nil
+			gone:destroy()
+		end
+	end)
+end
+
 --[[ Whether something that opens by itself at the start of a round is to wait: the film is on,
      or is about to be. `ended` says when. ]]
 function IntroController:holds(): boolean
@@ -797,6 +890,8 @@ end
 
 local function look()
 	hear()
+	had = had or word() == "Round"
+	foresee()
 	if film or word() ~= "Round" or answered == turn() then
 		-- They are the film's by now, or nobody took them down.
 		table.clear(heard)
@@ -827,6 +922,13 @@ function IntroController:start()
 	for _, name in { GA.IntroAt, GA.RoundState, GA.CampaignState } do
 		trove:connect(Workspace:GetAttributeChangedSignal(name), look)
 	end
+	-- (Said again with every second of the countdown, so whoever comes late has it too, and a changed setting counts.)
+	trove:connect(Remotes.Event.LobbyStateChanged.OnClientEvent, function(payload: any)
+		if typeof(payload) == "table" then
+			coming = payload.mode == CampaignConfig.Mode and payload.awaitingChoice ~= true
+			foresee()
+		end
+	end)
 	trove:connect(Remotes.Event.Subtitle.OnClientEvent, function(payload: any)
 		if
 			typeof(payload) == "table"
@@ -851,6 +953,10 @@ end
 function IntroController:destroy()
 	if film then
 		out(film, "destroyed")
+	end
+	if ahead then
+		ahead:destroy()
+		ahead = nil
 	end
 	trove:destroy()
 end

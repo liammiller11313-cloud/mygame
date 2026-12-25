@@ -924,13 +924,16 @@ up, works out from where its meshes lie how it was put down, and gives it its Gr
 Muzzle, Sight and Support. From there on it is a supplied model like any other, whose
 meshes also say which of them move by themselves and about what.
 
-The living room of the Campaign's film comes the same way, in one file.
-`Assets/ImportedRoom.lua` finds it before that, in Assets, in any folder of it or in the
-Workspace, looks at each piece by itself, and lays the good ones into
-`ReplicatedStorage.FL_LivingRoom`, in the room's own frame (`Shared/Util/RoomPieces` says
-what is written on them). The import itself is taken out of the running game. Where each
-piece belongs is `Assets/ImportedRoomPieces.lua`, which `models/pack_room.py` writes. How a
-file was put down, both read out of `Assets/ImportedPlacing.lua`.
+What the Campaign's two films are made of comes the same way: the living room in one file, the
+street and the helicopter of the escape together in another. `Assets/ImportedRoom.lua` and
+`Assets/ImportedCutscenes.lua` say what is in them, and `Assets/ImportedSet.lua` finds each set
+before the guns, in Assets, in any folder of it or in the Workspace, looks at each piece by
+itself, and lays the good ones into `ReplicatedStorage.FL_LivingRoom`, `FL_IntroStreet` and
+`FL_EscapeHelicopter`, each in its own frame (`Shared/Util/FilmPieces` has the folders and what is
+written on the pieces). The import itself is taken out of the running game. Where each piece
+belongs is in `Assets/ImportedRoomPieces.lua` and `Assets/ImportedCutscenePieces.lua`, which
+`models/pack_room.py` and `models/pack_film.py` write. How a file was put down, all of them read out
+of `Assets/ImportedPlacing.lua`.
 
 ## Client modules
 
@@ -1848,7 +1851,7 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
 | `Effects/CutsceneController.lua` | `"CutsceneController"` | Campaign's escape, flown on every client from `FL_CampaignCutsceneAt`, and its Studio preview (`CampaignConfig.Debug`: `PreviewReplayKey`, F8, and the round-start `PreviewCutscene`, off); takes the camera and gives it back by five independent exits |
 | `Effects/CutsceneTimeline.lua` | *(none — a helper)* | the escape's flight, camera and boarding: pure arithmetic on a landing-zone frame and a time |
 | `Effects/CutsceneNight.lua` | *(none — a helper)* | the escape's night light: moonlight on the cutscene's own helicopter, a far-out sheen and a lift on the film's grade, by how dark Lighting.ClockTime says it is, and through the Sighting and the start of Inbound a stronger far look (a brighter edge and body, solid rotor blades, a brighter beam, its lamps as points of light), and no drawn beam where Spotted has its lamp at the lens's side or behind it; required inside CutsceneController:play, gone with the film |
-| `Effects/CutsceneClear.lua` | *(none — a helper)* | keeps the escape's subject in sight: at each cut it looks along the lines the coming shot will look along, to the helicopter, the people or the mast's top light, and what of the live map covers them or is round the lens (whole trees and props; never ground, walls, buildings or the Campaign's own things) is not drawn until the next cut, on this screen only; still cameras are placed as if it were not there; required inside CutsceneController:play, and the film's trove puts everything back |
+| `Effects/CutsceneClear.lua` | *(none — a helper)* | keeps the escape's subject in sight: at each cut it looks along the lines the coming shot will look along, to the helicopter, the people or the mast's top light, and what of the live map covers them or is round the lens (whole trees and props; never ground, walls, buildings or the Campaign's own things) is not drawn until the next cut, on this screen only; still cameras are placed as if it were not there; the size of the helicopter is read off its parts, before it is dressed in meshes (`airframe`); required inside CutsceneController:play, and the film's trove puts everything back |
 | `Effects/CutsceneSpotted.lua` | *(none — a helper)* | where the escape's Spotted camera stands, and through how wide a lens: the places round the team weighed once, over the three seconds before the shot, against the map, the radio mast and the survivors' own bodies as they are dressed, for the one that shows most of you, the others and the helicopter that finds them; no frame of it over 12 ms or so, and on a machine too slow to weigh them all the best found by the shot; required inside CutsceneController:play, writes only the cutscene's own frame |
 | `Effects/StandInJoints.lua` | *(none — a helper)* | the joints of an avatar's copy in the escape, on either of the two kinds Roblox builds avatars on (Motor6D, or the upgraded AnimationConstraint): finds them, counts them, says which it found when a copy is refused, and turns one on top of its clip (the arms at a high door; a door sitter's outer arm, knees and neck); required inside CutsceneController, let go of with the copy |
 | `Effects/IntroController.lua` | `"IntroController"` | THE LAST QUIET NIGHT, the film a Campaign round opens with, on each screen that has `FL_Intro`: black in the frame the menu goes, the house built under that, one clock with one stop in it, SKIP, and one way out that gives everything back and sends `IntroDone`. `holds()` and `ended` are for what opens by itself at the ready gate. `CutsceneController:isRunning` answers for it |
@@ -1858,7 +1861,9 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
 | `Effects/Intro/Sounds.lua` | *(none — a helper)* | every sound of the film but the voices: one table of cues, each once, and one of beds, each a line over the film |
 | `Effects/Intro/Titles.lua` | *(none — a helper)* | the black, the letterbox, the captions, TURN ON THE TV, SKIP and the title |
 | `Effects/Intro/Room*.lua`, `Street.lua` | *(none — helpers)* | the living room and the street outside it, built of parts, and all that moves in them by itself |
-| `Effects/Intro/RoomImported.lua` | *(none — a helper)* | the same furniture as meshes out of `ReplicatedStorage.FL_LivingRoom`, where the place has them: asked for as the film goes black, waited for 3 seconds at most (`MESH_WAIT` in IntroController), and each takes the place of the parts of that name, which `RoomKit` then does not build |
+| `Effects/Intro/RoomImported.lua` | *(none — a helper)* | the same house and street as meshes, where the place has them (`ImportedPieces`): asked for while the lobby counts down to a Campaign round (`foresee` in IntroController), waited for 3 seconds at most from the first black (`MESH_WAIT`), and each takes the place of the parts of that name, which `RoomKit` then does not build |
+| `Effects/ImportedPieces.lua` | *(none — a helper)* | what was modeled in Blender for the films, for whoever builds a thing of it: asks for the meshes of one or more sets out of their folders in `ReplicatedStorage` (`Shared/Util/FilmPieces`), says which are there with their pictures, and puts copies of them where they belong, as they are, in one color, or glowing |
+| `Effects/CutsceneHelicopter.lua` | *(none — a helper)* | the escape's helicopter as meshes: asks for its 16 pieces early in a Campaign round and once more under the black before the flight, and, where all of them are there, puts them over the helicopter out of parts once that has been measured, and takes out the parts they draw. All of it or none; required inside CutsceneController |
 | `Effects/Intro/Television*.lua`, `News*.lua` | *(none — helpers)* | what is on the TV and who is on the news. A mouth goes by the voice where one is heard (`TelevisionNews.mouth`), and by the letters where none is |
 | `Effects/Intro/Lines.lua` | *(none — a helper)* | `IntroConfig.Lines` as they are said in this round: the map's name or the Backrooms' own, and which of them has a recording (`AudioConfig.IntroVoice`). The captions, the voices and the mouths all read this |
 | `Effects/Intro/Voice.lua` | *(none — a helper)* | the lines said out loud by Roblox's own speech or a recording, through a small TV speaker, acted by each line's curve. At most six requests a film and never one twice, because the whole game may make one a minute and six more a player. A recording that does not load is asked for as speech, and may take the seventh |

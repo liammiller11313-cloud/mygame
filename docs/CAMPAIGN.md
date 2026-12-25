@@ -50,9 +50,11 @@ it is in your own street. After it the round's READY gate is up as always.
 - **Off.** CAMPAIGN INTRO in SETTINGS, GAMEPLAY, for one player; `IntroConfig.Enabled = false` for everybody.
 - **The one in the street** is one of your own Common zombies, if `Assets/Infected/Common` has any. Otherwise a
   plain figure in a coat stands there. The people on the couch are the players' avatars, without their guns.
-- **The room.** Without anything from you the film builds the living room out of Roblox's own parts. The better one,
-  modeled in Blender, is `models/LivingRoom-1.glb`: import it once, as below, and the film uses it from the next
-  time you press Play. A piece you delete out of it, or that has lost its pictures, is built out of parts again.
+- **The room and the street.** Without anything from you the film builds them out of Roblox's own parts. The better ones,
+  modeled in Blender, are in two files: the living room in `models/LivingRoom-1.glb`, and the house's front with the street
+  in `models/Cutscenes-1.glb`, which brings the helicopter of the escape as well. Import each once, as below, and the films
+  use them from the next time you press Play. A piece you delete out of one, or that has lost its pictures, is built out of
+  parts again.
 - **Seeing it now.** In Studio, from the server's command bar: `workspace:SetAttribute("FL_DebugTest", "Intro")`.
   In any mode, and in the lobby too.
 - **Changing it.** `src/shared/Config/IntroConfig.lua` is its script: every shot, line, flicker and place, with
@@ -67,20 +69,40 @@ it is in your own street. After it the round's READY gate is up as always.
 - **On the Backrooms** Dana says her lines low, in a quiet house, and she is gone in the middle of the last one
   (`WayOutHow`). No zombie is heard on that TV: nothing is seen in the closet, and that is the fright of it.
 
-**Bringing the room in**, once:
+**Bringing the models in**, each file once:
 
 1. In Studio, with the place open and not playing: **Import 3D** (on the Home tab, or under File), and pick
-   `~/Documents/mygame/models/LivingRoom-1.glb`.
-2. Leave every setting as it is, and press **Import**. It takes a minute: 58 meshes, and their pictures are in the file.
-3. A model `LivingRoom-1` stands in the **Workspace** now. Drag it into **ReplicatedStorage → Assets** (beside your
-   guns in **Weapons** is fine too), and save the place.
-4. Press Play. The Output says `[Fading Light] the living room of the Campaign's film is the one out of
-   LivingRoom-1.glb: all 58 pieces.` With fewer it names the ones that are missing. If it says nothing about a living
-   room, the model is in neither Assets nor the Workspace.
+   `~/Documents/mygame/models/LivingRoom-1.glb`, or `Cutscenes-1.glb` in the same folder.
+2. Leave every setting as it is, and press **Import**. It takes a minute: 58 meshes in the one, 41 in the other, and their
+   pictures are in the file.
+3. A model `LivingRoom-1` (or `Cutscenes-1`) stands in the **Workspace** now. Drag it into **ReplicatedStorage → Assets**
+   (beside your guns in **Weapons** is fine too), and save the place.
+4. Press Play. The Output says what came:
 
-It is never seen in a map: when the game starts it is taken out of wherever it lies, and kept ready for the film. How
-big it came in, how it is turned and where it stands do not matter. Do not rename its meshes or join them. When a
-newer `LivingRoom` file comes, delete the old model and import that one.
+   ```
+   [Fading Light] the living room of the Campaign's film is the one out of LivingRoom-1.glb: all 58 pieces.
+   [Fading Light] the street of the Campaign's first film is the one out of Cutscenes-1.glb: all 25 pieces.
+   [Fading Light] the helicopter of the escape is the one out of Cutscenes-1.glb: all 16 pieces.
+   ```
+
+   With fewer it names the ones that are missing. If it says nothing about one of them, that model is in neither Assets
+   nor the Workspace.
+5. Watch the films. What each player's screen had in time is in that screen's own Output (F9 in the live game):
+
+   ```
+   [Intro] 83 of 83 meshes of the house and its street are here
+   [Cutscene] the helicopter out of Blender flies, all 16 meshes of it
+   ```
+
+   One that was not there in time is named, and is built out of parts in that film.
+
+A screen asks for the house and the street while the lobby counts down to a Campaign round, and for the helicopter
+twenty seconds into the round and again as its last wave ends. The first film waits up to three seconds in the black for
+what is still on its way, the escape for nothing.
+
+They are never seen in a map: when the game starts they are taken out of wherever they lie, and kept ready for the films.
+How big one came in, how it is turned and where it stands do not matter. Do not rename the meshes or join them. When a
+newer file comes, delete the old model and import that one.
 
 ### Step by step
 
@@ -491,7 +513,8 @@ SHAKE off. The rotor wash is a haze under the hover that thickens as it comes
 down, settles to a light idle within a second of touchdown so the runs read, and
 surges at lift-off; its colour follows the ground (grey off paving, brown off
 grass and earth, pale off sand, white off snow, ice and water). Phones get no
-dust, and build the built-in helicopter without its close-up detail. The rotor
+dust, and build the built-in helicopter without its close-up detail (the modeled one
+they get whole: it is a few meshes and not hundreds of parts). The rotor
 follows MASTER VOLUME and SOUND EFFECTS. Each pilot line fades out when its moment
 ends.
 
@@ -1206,6 +1229,12 @@ ReplicatedStorage
 
 ### The helicopter: `Assets/Objectives/Helicopter` (optional)
 
+There are three, and the first of them that is there flies: **your own**, a model of that name (below); **the
+modeled one** out of `models/Cutscenes-1.glb`, once that is imported ([how](#the-film-before-it-the-last-quiet-night));
+and **the built-in**, made of parts. The modeled one is the built-in again with rounded metal, a real cabin and worn
+paint: the same size, the same door and seats, the same lamps, so the escape is the same film. It flies only whole. While
+one of its 16 pieces is missing, or has not come to a player's screen in time, that screen sees the built-in.
+
 The built-in is a utility helicopter in olive drab, its left door slid open onto
 two seats in the doorway and four troop seats inside, both cockpit seats empty.
 Its navigation, tail, cabin and door lights are on (the door's is a warm loading
@@ -1228,7 +1257,10 @@ The copy carries the attribute `FL_BuiltInFit`, a promise that its door and seat
 are the built-in's. While it has it, the escape fits it as the built-in: its door
 sitters fold their outer arms in, and come alive in the last shot. Delete the
 attribute if you move the door or the seats. A phone flies every part of a copy,
-though it builds the built-in itself without its close-up dressing.
+though it builds the built-in itself without its close-up dressing. A copy made
+before alpha 76 has its rotors' pivots lying on their side, and its blades would
+turn head over heels: while it carries the attribute, the escape stands them up in
+its own copy, and leaves your model as it is.
 
 Keep it in **ReplicatedStorage**: every player's screen builds its own copy from
 there. One kept only in `ServerStorage > Assets > Objectives` is copied across
@@ -1355,7 +1387,7 @@ All five are in `CampaignConfig.Debug`, in `src/shared/Config/CampaignConfig.lua
 | `DrawSites` | `false` | At prep, a 1-stud cube at every spot the game weighed for a tower, green where it put one and grey where it did not. For each tower's puzzle, glowing cubes named `Puzzle …`: orange where its fuse, note or tag will go, yellow at its spares, grey where a spot was refused (the reason is in the cube's name, such as `Puzzle no way` or `Puzzle near a tower`), and cyan at the junction box. When the last tower lights, a red disc 28 studs across on the landing spot. They are in `Workspace > FL_Campaign > Debug`, and go when the round ends. |
 | `SkipPuzzles` | `false` | No light tower asks for its puzzle: each one unlocks straight to its white ring, as before the puzzles, to test something else quickly. The puzzle spots are still chosen at prep, drawn by `DrawSites` and warned about in the Output. |
 | `PreviewCutscene` | `false` | Set to `true`, plays the escape by itself on your screen 1.5 seconds into a Classic or Versus round when you are alone in the server, holding the round still while it plays. It never starts by itself in a Campaign round, which flies the real one at its end. **Only in Studio:** a published game never plays it. |
-| `PreviewReplayKey` | `F8` | Plays the escape's preview whenever you press it in Studio, in any round, Campaign included (but not during Campaign's own escape), whatever `PreviewCutscene` says. Alone, the round holds still while it plays; with others in the server the round carries on around you and you cannot move until it ends. **Only in Studio.** |
+| `PreviewReplayKey` | `F8` | Plays the escape's preview whenever you press it in Studio, in any round, Campaign included (but not during Campaign's own escape), whatever `PreviewCutscene` says. The modeled helicopter gets up to three seconds to come first. Alone, the round holds still while it plays; with others in the server the round carries on around you and you cannot move until it ends. **Only in Studio.** |
 
 On a map with a Finale Beacon the preview first moves your character to about 10
 studs from the mast's foot (everybody sees you move there). On a map without one
@@ -1433,6 +1465,9 @@ shows in the Output window; in a live game, open the console with F9. The
 | `[CutsceneController] ReplicatedStorage.Assets.Objectives.Helicopter is a Folder, not a Model, so the escape flies the built-in helicopter instead: select your helicopter's parts, group them with Cmd+G and name that Model Helicopter` (or `is a MeshPart`, `is a Part` …) | your `Helicopter` in ReplicatedStorage is not a Model, so that screen flies the built-in one | Select its parts, group them with Cmd+G, and name the Model `Helicopter`. |
 | `[Campaign.Cutscene] ServerStorage.Assets.Objectives.Helicopter is a Folder, not a Model, so every screen flies the built-in helicopter instead: …` | the same, for one kept in ServerStorage, which is then not copied across | As above. |
 | `[Campaign.Cutscene] the supplied Helicopter could not be copied for the clients: …` | the helicopter in ServerStorage could not be copied across | Move it to `ReplicatedStorage > Assets > Objectives` yourself. |
+| `[Fading Light] a model of your own flies the escape: Assets > Objectives > Helicopter. Give it another name to see the game's.` | you have a helicopter of your own, and it wins over the modeled one out of `Cutscenes-1.glb` | Nothing, if that is what you want. |
+| `[Cutscene] the helicopter out of parts flies, for these meshes did not come in time: …` (or `… the place has 15 of the 16 meshes`) | the modeled helicopter flies only whole, and on this screen it was not | Once, on a slow line: nothing. Every time: import `Cutscenes-1.glb` again, and send Claude the line. |
+| `[CutsceneController] the helicopter's meshes could not be put on, so the one out of parts flies: …` | something is wrong with the imported helicopter | Send Claude the line. |
 | `[CutsceneController] the cutscene could not be built: …` | the escape could not start on that screen, most often because of a broken supplied helicopter | Take your `Helicopter` out of `Assets/Objectives` and try again, and send Claude the line. |
 | `[BuildLightTower] ServerScriptService.Server.Assets.LightTowerModel is missing. Is Rojo connected and synced?` (or `[BuildHelicopter] ReplicatedStorage.Shared.Models.HelicopterModel is missing …`) | the studio-script could not find the game's code in your place | Connect Rojo and sync, then paste it again. |
 | `[BuildLightTower] LightTowerModel failed to load: …` (or `[BuildHelicopter] HelicopterModel failed to load: …`, `[BuildPowerSwitch] PowerSwitchModel failed to load: …`) | the game's model code has an error | Send Claude the line. |

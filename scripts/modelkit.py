@@ -371,15 +371,19 @@ function {module}.build(lean: boolean?): Model
 		part.Parent = if parentName then groups[parentName] or model else model
 	end
 
-	-- The primary part first: setting it afterwards would move the pivot.
+	--[[ A Model with a primary part has that part's pivot, and its own
+	     WorldPivot counts for nothing: there the pivot goes onto the part. ]]
 	for _, spec in SUBMODELS do
 		local group = groups[spec[1] :: string]
+		local pivot = spec[2] :: CFrame
 		local primary = spec[3] :: string?
 		local found = if primary then group:FindFirstChild(primary) else nil
 		if found and found:IsA("BasePart") then
 			group.PrimaryPart = found
+			found.PivotOffset = found.CFrame:ToObjectSpace(pivot)
+		else
+			group.WorldPivot = pivot
 		end
-		group.WorldPivot = spec[2] :: CFrame
 	end
 
 	if base then

@@ -150,6 +150,11 @@ local RIM_UP = 0.28
 local NEAR_FROM = 15
 local NEAR_TO = 45
 local NEAR_SCALE = 0.6
+--[[ Those two brightnesses are fitted to the helicopter out of parts. The one
+     out of meshes (CutsceneHelicopter) is painted with rivets, soot and dents,
+     and comes out about a tenth darker by them from the same places: it has
+     this many times as much. ]]
+local PAINTED = 1.2
 
 --[[ The sheen far out (a Highlight): its fill FILL_MAX opaque and its
      outline EDGE_MAX at the most, there from SHEEN_NEAR studs between the
@@ -375,13 +380,15 @@ export type Rig = {
 --[[ What play() hands over: its own copy of the helicopter, and that model's
      parts as resolveParts found them; the film's ColorCorrectionEffect, whose
      values as built are what the lift is added to; the searchlight's Beam;
-     whether Reduce Motion is on; and its trove. ]]
+     whether Reduce Motion is on; whether that copy is in meshes; and its
+     trove. ]]
 export type Spec = {
 	model: Model,
 	parts: { [string]: any },
 	grade: ColorCorrectionEffect?,
 	beam: Beam?,
 	reduced: boolean,
+	painted: boolean?,
 	trove: any,
 }
 
@@ -538,6 +545,7 @@ function CutsceneNight.build(spec: Spec): Rig?
 	end
 	local fillAt, fill = moonlight("FL_MoonFill", MOON, FILL_RANGE)
 	local rimAt, rim = moonlight("FL_MoonRim", RIM, RIM_RANGE)
+	local paint = if spec.painted then PAINTED else 1
 
 	local sheen = Instance.new("Highlight")
 	sheen.Name = "FL_MoonSheen"
@@ -600,7 +608,7 @@ function CutsceneNight.build(spec: Spec): Rig?
 		local fillAtWorld, rimAtWorld = CutsceneNight.lights(middle, eye, length, cf.LookVector)
 		fillAt.Position = fillAtWorld - middle
 		rimAt.Position = rimAtWorld - middle
-		local lit = amount * CutsceneNight.nearness(distance)
+		local lit = amount * CutsceneNight.nearness(distance) * paint
 		local on = lit > EPSILON
 		if fill.Enabled ~= on then
 			fill.Enabled = on

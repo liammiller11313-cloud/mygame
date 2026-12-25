@@ -138,6 +138,7 @@ export type Spec = {
 	frame: any, -- CutsceneTimeline.Frame
 	model: Model,
 	parts: any, -- resolveParts'
+	airframe: { Vector3 }?, -- CutsceneClear.airframe of it, where it was taken before `model` was dressed in meshes
 	mast: { Instance },
 	boarders: { any },
 	reduced: boolean,
@@ -252,6 +253,27 @@ end
 
 local function drawn(part: BasePart): boolean
 	return part.Transparency < 0.95 and part.Size.Magnitude > 0.05
+end
+
+--[[ The box round the middles of the airframe's parts (its rotors left out),
+     over its pivot: its low and its high corner, the low one above the high
+     one where there are none. Meshes are few and their middles lie further
+     in, so a helicopter that is to be dressed in them (CutsceneHelicopter)
+     is asked before. ]]
+function CutsceneClear.airframe(model: Model, parts: any): (Vector3, Vector3)
+	local pivot = model:GetPivot()
+	local low, high = Vector3.one * math.huge, Vector3.one * -math.huge
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") and part.Transparency < 0.9 and part ~= parts.blur then
+			local rotor = (parts.mainRotor and part:IsDescendantOf(parts.mainRotor))
+				or (parts.tailRotor and part:IsDescendantOf(parts.tailRotor))
+			if not rotor then
+				local at = pivot:PointToObjectSpace(part.Position)
+				low, high = low:Min(at), high:Max(at)
+			end
+		end
+	end
+	return low, high
 end
 
 --[[ Set up for one film, before its first frame. Every function of the rig
@@ -635,18 +657,8 @@ function CutsceneClear.build(spec: Spec): Rig
 	local sitters: { Vector3 } = {}
 	local girth = 10
 	do
-		local pivot = spec.model:GetPivot()
-		local low, high = Vector3.one * math.huge, Vector3.one * -math.huge
-		for _, part in spec.model:GetDescendants() do
-			if part:IsA("BasePart") and part.Transparency < 0.9 and part ~= spec.parts.blur then
-				local rotor = (spec.parts.mainRotor and part:IsDescendantOf(spec.parts.mainRotor))
-					or (spec.parts.tailRotor and part:IsDescendantOf(spec.parts.tailRotor))
-				if not rotor then
-					local at = pivot:PointToObjectSpace(part.Position)
-					low, high = low:Min(at), high:Max(at)
-				end
-			end
-		end
+		local box = spec.airframe or { CutsceneClear.airframe(spec.model, spec.parts) }
+		local low, high = box[1], box[2]
 		if low.X <= high.X then
 			local size, middle = high - low, (low + high) / 2
 			for _, along in { -0.45, -0.25, 0, 0.25, 0.45 } do

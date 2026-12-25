@@ -48,6 +48,7 @@ def pieces(module):
 for file, module, how in (
     ("Gunsmith-1.glb", "ImportedSmithPieces", "models/pack_smith.py"),
     ("LivingRoom-1.glb", "ImportedRoomPieces", "models/pack_room.py"),
+    ("Cutscenes-1.glb", "ImportedCutscenePieces", "models/pack_film.py"),
 ):
     known, path = pieces(module), MODELS / file
     if not path.exists():
