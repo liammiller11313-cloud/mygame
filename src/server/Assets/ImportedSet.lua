@@ -17,6 +17,9 @@
 	What is good is stood at the origin of its own frame, made so that nothing can touch it, and laid into a
 	folder in ReplicatedStorage. What it came in is taken away: it is never seen in the map, and no list of
 	the owner's models has it.
+	A file whose pictures were changed comes out again under the next number, and its owner may import that and
+	leave the old one lying there. The pieces with another picture have letters behind their names in the new
+	file (`called`), by which the two are told apart, and the newer one is used.
 
 	── WHEN ────────────────────────────────────────────────────────────────────
 	Once, by the server, before anything looks for models: init.server.lua, before ImportedModels. On the
@@ -42,16 +45,17 @@ local ASKED = 10
 local NAMED = 8
 
 --[[ What models/pack_*.py write down of a piece: the middle of its box and its size as they lie in the file,
-     and where the 0, 0, 0 of its own frame is in it when it has one. ]]
-export type Piece = { center: Vector3, size: Vector3, origin: Vector3? }
+     where the 0, 0, 0 of its own frame is in it when it has one, and what its mesh is called there when that is
+     more than its name. ]]
+export type Piece = { center: Vector3, size: Vector3, origin: Vector3?, called: string? }
 
 export type Spec = {
 	pieces: { [string]: any },
 	file: string,
 	starts: { string }, -- how the names of its meshes begin
 	folder: string, -- where the pieces go, in ReplicatedStorage
-	-- What else is written on a mesh that lies ready.
-	dress: ((part: BasePart, piece: any) -> ())?,
+	-- What else is written on a mesh that lies ready. `now`: it has the picture it is to have, and not an older one.
+	dress: ((part: BasePart, piece: any, now: boolean) -> ())?,
 	-- For the Output: what it is, in full and in short, who does without it, and where to read on.
 	called: string,
 	short: string,
@@ -66,6 +70,7 @@ type Import = {
 	from: Instance, -- what the pieces are in
 	place: Instance, -- where that was found
 	pieces: { [string]: Parts },
+	now: { [BasePart]: boolean }, -- what has the picture it is to have
 	all: Parts,
 	rounds: { [Instance]: boolean }, -- the models round the single ones
 }
@@ -76,7 +81,8 @@ local ImportedSet = {}
 local function known(spec: Spec): Known
 	local rows: { { any } } = {}
 	for name in spec.pieces do
-		table.insert(rows, { fold(name), name })
+		local called = spec.pieces[name].called
+		table.insert(rows, { fold(name), name, if called then fold(called) else "" })
 	end
 	table.sort(rows, function(a, b)
 		return if #a[1] == #b[1] then a[1] < b[1] else #a[1] > #b[1]
@@ -91,43 +97,45 @@ end
 -- ── finding it ──────────────────────────────────────────────────────────────
 
 --[[ Which piece a part is of. An importer hangs a number on a name, or puts the mesh in a model that has
-     it, so what counts is how a name begins: the part's own, and then those of the two round it. ]]
-local function pieceOf(part: BasePart, place: Instance, of: Known): string?
+     it, so what counts is how a name begins: the part's own, and then those of the two round it. And whether it is
+     called what it is in the file of today. ]]
+local function pieceOf(part: BasePart, place: Instance, of: Known): (string?, boolean)
 	local at: Instance? = part
 	for _ = 1, 3 do
 		if not at or at == place then
-			return nil
+			return nil, false
 		end
 		local said = fold(at.Name)
 		for _, start in of.starts do
 			if string.sub(said, 1, #start) == start then
 				for _, row in of.rows do
 					if string.sub(said, 1, #row[1]) == row[1] then
-						return row[2]
+						return row[2], string.sub(said, 1, #row[3]) == row[3]
 					end
 				end
 			end
 		end
 		at = at.Parent
 	end
-	return nil
+	return nil, false
 end
 
 --[[ The import with the most pieces in `place`, of the parts that no other import has yet (`taken`).
      It is what the pieces are in together: a model, the one round that, or the folder itself. ]]
 local function look(place: Instance, taken: { [BasePart]: boolean }, of: Known): Import?
 	local parts: { [BasePart]: string } = {}
+	local now: { [BasePart]: boolean } = {}
 	local kinds: { [Instance]: { [string]: boolean } } = {}
 	local count: { [Instance]: number } = {}
 	for _, part in place:GetDescendants() do
 		if not part:IsA("BasePart") or taken[part] then
 			continue
 		end
-		local name = pieceOf(part, place, of)
+		local name, today = pieceOf(part, place, of)
 		if not name then
 			continue
 		end
-		parts[part] = name
+		parts[part], now[part] = name, today
 		local at: Instance? = part.Parent
 		while at do
 			kinds[at] = kinds[at] or {}
@@ -163,7 +171,7 @@ local function look(place: Instance, taken: { [BasePart]: boolean }, of: Known):
 			break
 		end
 	end
-	local import: Import = { from = from, place = place, pieces = {}, all = {}, rounds = {} }
+	local import: Import = { from = from, place = place, pieces = {}, now = now, all = {}, rounds = {} }
 	for _, part in from:GetDescendants() do
 		local name = if part:IsA("BasePart") then parts[part] else nil
 		if name then
@@ -215,6 +223,23 @@ local function findAll(of: Known): { Import }
 		end
 	end
 	return list
+end
+
+--[[ What the file is called that an import came out of, and its number. The importer calls the model it makes like the
+     file, and one from before may still be there; under any other name it is taken for the file of today. ]]
+local function fileOf(import: Import, file: string): (string, number)
+	local stem, today = string.match(file, "^(.*%-)(%d+)%.glb$")
+	local at: Instance? = import.from
+	while stem and at and at ~= game do
+		local number = if string.sub(at.Name, 1, #stem) == stem
+			then string.match(at.Name, "^%d+", #stem + 1)
+			else nil
+		if number then
+			return stem .. number .. ".glb", tonumber(number) :: number
+		end
+		at = at.Parent
+	end
+	return file, tonumber(today) or 0
 end
 
 -- ── how it lies ─────────────────────────────────────────────────────────────
@@ -422,15 +447,17 @@ function ImportedSet.settle(spec: Spec): ({ string }, { string })
 	if #imports == 0 then
 		return {}, allMissing()
 	end
-	-- Whoever imports it again may leave the first one lying there: the one with the most good pieces is used.
+	-- Whoever imports it again may leave the first one lying there: the one with the most good pieces is used, of two
+	-- that are as good the one with more of today's pictures, and then the one out of the later file.
 	local good: { [string]: Parts } = {}
-	local count = -1
+	local count, newest, latest = -1, -1, -1
+	local file = spec.file
 	local used = imports[1]
 	local plain, frame, scale = 0, nil :: CFrame?, 1
 	for _, import in imports do
 		local at, size = placing(import, pieces)
 		local fine: { [string]: Parts } = {}
-		local found, gray = 0, 0
+		local found, gray, today = 0, 0, 0
 		if at then
 			local back = at:Inverse()
 			for name, parts in import.pieces do
@@ -438,13 +465,22 @@ function ImportedSet.settle(spec: Spec): ({ string }, { string })
 				if own and hasPicture(own) then
 					fine[name] = own
 					found += 1
+					if import.now[own[1]] then
+						today += 1
+					end
 				elseif own then
 					gray += 1
 				end
 			end
 		end
-		if found > count then
+		local called, number = fileOf(import, spec.file)
+		if
+			found > count
+			or (found == count and today > newest)
+			or (found == count and today == newest and number > latest)
+		then
 			good, count, used, plain, frame, scale = fine, found, import, gray, at, size
+			newest, latest, file = today, number, called
 		end
 	end
 
@@ -456,7 +492,7 @@ function ImportedSet.settle(spec: Spec): ({ string }, { string })
 			for _, part in parts do
 				dress(part, name, pieces[name], back, scale)
 				if spec.dress then
-					spec.dress(part, pieces[name])
+					spec.dress(part, pieces[name], used.now[part])
 				end
 				part.Parent = folder
 			end
@@ -471,7 +507,7 @@ function ImportedSet.settle(spec: Spec): ({ string }, { string })
 			string.format(
 				"%s out of %s %s, so %s. Import the file again with the importer's own settings: %s.",
 				spec.short,
-				spec.file,
+				file,
 				if plain > 0
 					then "came without its textures"
 					else "has its pieces in other places than the file has",
@@ -507,7 +543,7 @@ function ImportedSet.settle(spec: Spec): ({ string }, { string })
 		string.format(
 			"%s is the one out of %s: %s pieces.%s%s",
 			spec.called,
-			spec.file,
+			file,
 			if #missing == 0 then "all " .. of.total else string.format("%d of its %d", count, of.total),
 			lost,
 			if aside

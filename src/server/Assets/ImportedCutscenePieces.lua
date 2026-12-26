@@ -12,6 +12,8 @@
 	           is the living room's (Shared/Config/IntroConfig, Room)
 	`rest`     only on what has a frame of its own (a car, a street lamp, a rotor): where that frame belongs, and
 	           turned how, in the room's frame or the helicopter's (Shared/Models/HelicopterModel)
+	`called`   only on what had another picture in an earlier file: what its mesh is called in this one, by which
+	           the two are told apart (Assets/ImportedSet)
 ]]
 
 local function V(x: number, y: number, z: number): Vector3
@@ -23,6 +25,7 @@ export type Piece = {
 	size: Vector3,
 	origin: Vector3?,
 	rest: CFrame?,
+	called: string?,
 }
 
 local STREET: { [string]: Piece } = {
@@ -187,6 +190,7 @@ local HELICOPTER: { [string]: Piece } = {
 		center = V(44.2788, 5.99, 3.4),
 		size = V(0.2325, 5.24, 3.2),
 		origin = V(48, 0, 0),
+		called = "HC_DoorSlidRing",
 	},
 	HC_Glass = {
 		center = V(47.9376, 6.8399, -3.7413),
@@ -197,11 +201,13 @@ local HELICOPTER: { [string]: Piece } = {
 		center = V(48, 6.0576, -3.8655),
 		size = V(7.5, 8.7248, 18.4909),
 		origin = V(48, 0, 0),
+		called = "HC_HullRing",
 	},
 	HC_Kit = {
 		center = V(47.998, 6.0675, 0.5412),
 		size = V(6.2581, 5.125, 8.1501),
 		origin = V(48, 0, 0),
+		called = "HC_KitGreen",
 	},
 	HC_MainBlades = {
 		center = V(48, 13.355, 0.4),
@@ -250,4 +256,4 @@ local HELICOPTER: { [string]: Piece } = {
 	},
 }
 
-return table.freeze({ File = "Cutscenes-1.glb", Street = STREET, Helicopter = HELICOPTER })
+return table.freeze({ File = "Cutscenes-2.glb", Street = STREET, Helicopter = HELICOPTER })

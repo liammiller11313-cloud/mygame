@@ -4,7 +4,7 @@
 
 	In Left 4 Dead the music is not a soundtrack, it is a readout. Here the thing
 	being read out is the WAVE, because that is what the round is made of: a
-	fixed seventeen minutes of seven escalating waves with a breather between
+	fixed seventeen minutes of fifteen escalating waves with a breather between
 	each one. Nothing else in this game decides what plays.
 
 	  Attributes.Game.WavePhase    Active -> what the wave is doing (below), or

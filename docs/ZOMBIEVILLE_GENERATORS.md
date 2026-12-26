@@ -25,7 +25,8 @@ Zombieville
     └── Dollar Stackpile
 ```
 
-`Lootroom` **stays where it is.** It does not move into the folder — the folder
+`Lootroom` **stays where it is**, and as you built it: the game furnishes the copy that is played
+(see *The room itself*). It does not move into the folder — the folder
 is only where the generators are looked for first, and everything else is found
 by searching the whole map.
 
@@ -69,7 +70,7 @@ So if the counter never appears, check the output — it will name the prop.
 3. Press interact. One of five panels opens.
 4. Solve it. The counter moves to 1/5 and everybody on the team is told.
 5. Repeat to 5/5.
-6. The gate vanishes, the loot room arms, the team is paid, and **an arrow
+6. The gate vanishes, the light in the room comes on, the loot room arms, the team is paid, and **an arrow
    appears** pointing at the loot room from wherever you are standing —
    unless the Last Light flare is already up, in which case the arrow stays on
    EVAC until the bell.
@@ -150,6 +151,57 @@ function as Clinton's stockpile. Note the spelling: the config says
 matcher folds case and spaces but not letters. `Dollar Stockpile`, with an O,
 works too: the config lists it as the other name, so a pile renamed to it
 still pays.
+
+### The room itself: VOLT's stock room
+
+Inside, your building is bare walls. So on the copy that is played the game puts in what a shop for
+electrical supplies would have there, left in a hurry: steel shelves with boxes, cable, batteries and
+bulbs, a workbench under a board of tools with the axe missing, the switch cabinet your generators
+feed, car batteries on charge, crates, a cable drum, the shop's own sign, warning signs, two posters,
+a clock that has stopped, and a Tesla coil near the rifle. A green band with a yellow line runs round
+the walls, and yellow and black tape round the rifle. **Nothing of yours is moved, hidden, painted or
+changed**, and none of it is ever in your saved map.
+
+It is dark and dead while the gate is shut. The moment the fifth generator runs, the cabinet's lamps
+come on, then the lamps under the ceiling one after another from the gate to the back, and then the coil
+begins to spark. All of it is steady after two seconds. With anybody's REDUCE MOTION on, the lamps come
+on without a flicker.
+
+**It goes by what it finds.** At the start of a round the server walks the room from the rifle and
+measures it, whatever its shape, size or turn. In a narrow passage that means what hangs on the walls
+and a few shallow shelves; in a hall it is all of it. These are always kept free:
+
+- 4.6 studs round the rifle and the money;
+- a way 5 studs wide from the gate to both, and on to every other part of the room;
+- nearly 6 studs behind the gate;
+- the line from the gate to the rifle, so it is seen from the door as it was before.
+
+It is 160 parts at the most and four lamps, and none of them throws a shadow. Big things are solid, with
+one plain box each that goes up to the ceiling where the thing is high, so nobody stands on a shelf out
+of reach. Everything else cannot be touched, stood on or hit.
+
+The Output says what came of it, once a round:
+
+```
+[LootRoom] Zombieville: VOLT's room is 8 studs wide, 41 deep and 12.0 high (280 studs of floor, the gate 8 wide). In it: ...
+```
+
+or why nothing was built (`the loot room stays as it is, for ...`): there are no walls round it, or it
+has no end because of a second opening and no ceiling.
+
+**What you can do.** Build the room larger and more of it comes; put your own things in and it goes
+round them. A part that is not solid and cannot be seen (a zone, a trigger) is looked past. To have the
+room as you built it, take the line `dress = "Volt"` out of the `ZombievilleGrid` gate in
+`src/shared/Config/PuzzleConfig.lua`.
+
+**To look at it at once**, in Studio, in a Zombieville round from wave 1 on, in the server's command bar:
+
+```lua
+workspace:SetAttribute("FL_DebugTest", "Calm:on")
+workspace:SetAttribute("FL_DebugTest", "LootRoom")
+```
+
+In Campaign there is no loot room, so nothing is built and the gate stays shut.
 
 ### If the Tesla Rifle greyboxes
 

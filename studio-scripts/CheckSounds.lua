@@ -22,8 +22,8 @@
 	            film plays the beginning of each, and again for every hit there is to see: listen to
 	            whether the recording is one hit or several, and how long the first of them is.
 
-	It changes nothing. Say PLAY = false for the list only. NEW = true is only the twenty-six of
-	25 December.
+	It changes nothing. Say PLAY = false for the list only. NEW = true is only the thirty-four of
+	25 and 26 December.
 ]]
 local PLAY = true
 local NEW = false
@@ -32,7 +32,7 @@ local WAIT = 10 -- seconds, at most, for one to arrive
 -- One shot each, by the bank they are in; and what is one hit out of a recording that may have several.
 local SHOTS = { WeaponFire = true, Suppressed = true }
 local HITS = { ["Film.Door"] = true, ["Film.Window"] = true }
-local OF_CHRISTMAS = {
+local LATEST = {
 	RpgLaunch = true,
 	FlareGunShot = true,
 	SuppressedShot = true,
@@ -60,6 +60,15 @@ local OF_CHRISTMAS = {
 	Ping = true,
 	DrawerOpen = true,
 	TypewriterKey = true,
+	-- And the eight of 26 December.
+	CarHorn = true,
+	ThunderClap = true,
+	BodySlide = true,
+	BreakerSwitch = true,
+	MetalClang = true,
+	ElectricSpark = true,
+	MonsterGrunt = true,
+	SyringeInjection = true,
 }
 
 local ContentProvider = game:GetService("ContentProvider")
@@ -102,7 +111,7 @@ for name, id in AudioConfig.Id do
 end
 if NEW then
 	for index = #order, 1, -1 do
-		if not OF_CHRISTMAS[order[index].name] then
+		if not LATEST[order[index].name] then
 			table.remove(order, index)
 		end
 	end

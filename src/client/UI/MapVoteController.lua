@@ -106,6 +106,7 @@ local ImageCheck = require(script.Parent.ImageCheck)
 local LobbyClock = require(script.Parent.LobbyClock)
 local MapDossier = require(script.Parent.MapDossier)
 local MenuFeel = require(script.Parent.MenuFeel)
+local PicturePatches = require(script.Parent.PicturePatches)
 local SafeArea = require(script.Parent.SafeArea)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local UiMotion = require(script.Parent.UiMotion)
@@ -612,6 +613,9 @@ local function setAmbient(image: string, goal: number, duration: number, fresh: 
 			labels[back].ImageTransparency = 1
 		end
 		labels[back].Image = image
+		--[[ One with patches over it (UI/PicturePatches) lies under the other while they cross-fade:
+		     a patch hides what is behind it as well, and there that is the ground alone. ]]
+		labels[back].ZIndex = if PicturePatches.has(image) then 0 else 1
 		ambient.front = back
 		ambient.image = image
 	end
@@ -1506,6 +1510,7 @@ local function build()
 		art.BackgroundTransparency = 1
 		art.BorderSizePixel = 0
 		art.Parent = backdrop
+		PicturePatches.attach(art, ui.ground.BackgroundColor3)
 		ui.ambient[index] = art
 	end
 

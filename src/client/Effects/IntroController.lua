@@ -518,7 +518,7 @@ local function placeOf(): (any, string, string)
 	local place = places[id] or { said = if map then map.displayName else "the city", ticker = {} }
 	local line = if CampaignConfig.wayOut()
 		then IntroConfig.Words.WayOutLine
-		else CampaignConfig.Copy.ModeLine
+		else CampaignConfig.Copy.FilmLine
 	return place, name, line
 end
 

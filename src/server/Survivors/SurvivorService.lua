@@ -138,6 +138,8 @@ local INTERACT_REQUEST_INTERVAL = 0.1
 
 -- How long a body that has been asked for is still counted on (canTeamRecover).
 local BODY_OVERDUE = 20
+-- And how long one may be out of the world before that is a death (_stepRecord).
+local GONE_FOR = 1
 
 local SurvivorService = {}
 
@@ -1784,6 +1786,16 @@ function SurvivorService:spawnSurvivor(player: Player)
 	if player.Parent == Players then
 		loadCharacter(player, record)
 	end
+end
+
+--[[ Whether a body has been asked for and is still on its way. LoadCharacter takes as long as
+     the avatar does, and whoever asks for another meanwhile gets two. ]]
+function SurvivorService:isBodyComing(player: Player): boolean
+	local record = records[player]
+	return record ~= nil
+		and record.state ~= STATE.Spectating
+		and record.character == nil
+		and os.clock() < (record.bodyDueAt or 0)
 end
 
 --[[ Where the next LoadCharacter should put this player. Set by whatever owns
@@ -3801,6 +3813,24 @@ function SurvivorService:_stepRecord(record, dt: number, now: number)
 	local state = record.state
 	if state == STATE.Spectating or state == STATE.Dead then
 		return
+	end
+
+	--[[ A body that has left the world is a death. Whatever falls below the map is taken
+	     apart by the engine, and with RequiresNeck off (see where a body is made) a
+	     Humanoid may well live on without any of it: healthy for ever, nobody to be seen,
+	     nobody to be revived, and a round that could never be lost. A body that is only
+	     being changed for another has no root meanwhile, and a second is longer than that
+	     takes. ]]
+	local root = record.root
+	if root and not root:IsDescendantOf(Workspace) then
+		record.gone = (record.gone or 0) + dt
+		if record.gone >= GONE_FOR then
+			record.gone = 0
+			self:kill(record.player, Types.newDamageContext({ damageType = Enums.DamageType.Environment }))
+			return
+		end
+	else
+		record.gone = 0
 	end
 
 	local player = record.player

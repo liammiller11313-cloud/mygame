@@ -117,6 +117,7 @@ local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 
 local LightMarks = require(script.Parent.Parent.Assets.LightMarks)
+local LootRoomDressing = require(script.Parent.LootRoomDressing)
 local MoneyStack = require(script.Parent.Parent.Assets.MoneyStack)
 
 local GA = Attributes.Game
@@ -295,6 +296,8 @@ local state = {
 	beacons = {} :: { [number]: Model },
 	beaconOf = {} :: { [Model]: number },
 	beaconUntil = {} :: { [number]: number },
+	-- When a pause began that they are waiting out (stepBeacons).
+	beaconsHeldAt = nil :: number?,
 	beaconLooks = {} :: { [BasePart]: { color: Color3, material: Enum.Material } },
 	burn = 0,
 
@@ -1926,6 +1929,8 @@ end
 function PuzzleService:clear()
 	doorTrove:clean()
 	runningTrove:clean()
+	-- And what a bare loot room was furnished with, which is ours and not the map's.
+	LootRoomDressing.clear()
 
 	--[[ Through the same function that opened it, so there is one place that
 	     knows what a closed door looks like. It used to be restored inline here
@@ -2076,6 +2081,7 @@ function PuzzleService:clear()
 	table.clear(state.beacons)
 	table.clear(state.beaconOf)
 	table.clear(state.beaconUntil)
+	state.beaconsHeldAt = nil
 	table.clear(state.beaconLooks)
 	state.burn = 0
 	table.clear(state.sequence)
@@ -3025,6 +3031,25 @@ function PuzzleService:arm(random: Random?)
 		return false
 	end
 	pointGuide()
+
+	--[[ A room its author left bare is furnished now, while its gate is shut, and is dark until it
+	     opens. Last, for by now the weapon that is played lies where the owner's lay. Guarded, because
+	     shelves are nothing to lose an objective over. ]]
+	local gate = definition.gate
+	if gate and gate.dress then
+		local ok, why = pcall(LootRoomDressing.prepare, {
+			dress = gate.dress,
+			mapId = definition.map,
+			root = root,
+			room = state.gateRoom,
+			gate = state.door,
+			weapon = state.weaponDrop,
+			money = state.stockpile,
+		})
+		if not ok then
+			warn("[PuzzleService] the loot room could not be furnished: " .. tostring(why))
+		end
+	end
 	return true
 end
 
@@ -3056,6 +3081,11 @@ local function openTheRoom(player: Player, line: string)
 	     the boards is reachable until the boards are gone. ]]
 	armSealedDoorways()
 	payOut()
+	-- And the light inside, for a room this game has furnished.
+	local lit, why = pcall(LootRoomDressing.open)
+	if not lit then
+		warn("[PuzzleService] the loot room's light did not come on: " .. tostring(why))
+	end
 
 	--[[ Where the room IS, by the best answer available. The door first, because
 	     that is the thing that just moved and the thing a player walks to; then
@@ -3440,7 +3470,7 @@ local function onCollect(player: Player, target: any)
 	     from "search" to "go to the door", which is the one moment in the hunt
 	     where the counter has something new to tell the team. ]]
 	if state.found >= #state.definition.clues then
-		setTracker("CLUES", "HEAD TO THE CODE DOOR AT KFC")
+		setTracker("CLUES", "HEAD TO THE FRIED CHICKEN DOOR")
 	end
 	pointGuide()
 	repaint()
@@ -3668,6 +3698,78 @@ local function onOpenGenerator(player: Player, target: any)
 end
 
 --[[
+	Machine `order` turns over, by `player`'s hand: counted, untagged, heard and told to everybody. After the
+	last one the gate goes.
+]]
+local function powerUp(player: Player, order: number)
+	local total = generatorCount()
+	--[[ Powered. Counted first, so two players answering the same machine in the
+	     same frame cannot both pass the order check above — the server is
+	     single-threaded, so moving the counter before anything else is a complete
+	     answer rather than a narrowing of the window. ]]
+	state.found = order
+	Workspace:SetAttribute(GA.CluesFound, state.found)
+	pointGuide()
+
+	local model = state.generators[order]
+	if model and model.Parent then
+		--[[ Untagged, so it stops offering a prompt at all — the same rule a
+		     spent ammo crate follows, because offering a hold the server will
+		     refuse is worse than offering nothing.
+
+		     The attribute stays and turns true, because it is the machine's own
+		     state rather than the prompt's: a designer who wants a light on the
+		     side of a running generator has something to bind to. ]]
+		CollectionService:RemoveTag(model, PuzzleConfig.GeneratorTag)
+		model:SetAttribute(PZ.GeneratorLive, true)
+		startRunning(model)
+	end
+
+	Remotes.Event.GeneratorResult:FireClient(player, {
+		ok = true,
+		order = order,
+		powered = state.found,
+		total = total,
+		retryAt = 0,
+	})
+
+	--[[ And everybody is told. Five machines across open streets is a job four
+	     people split up to do, and the counter moving is the only way the other
+	     three learn that the next one is somewhere none of them have been. ]]
+	Remotes.Event.GeneratorPowered:FireAllClients({
+		player = player,
+		order = order,
+		powered = state.found,
+		total = total,
+	})
+
+	if state.found < total then
+		setTracker("GENERATORS", "POWER THEM IN ORDER")
+		return
+	end
+
+	--[[
+		All five. The gate goes, the room arms, the team is paid — and an ARROW
+		goes up.
+
+		The arrow is the half that matters on a map like this one. "Get to the
+		loot room" is only useful to somebody who already knows where the loot
+		room is, and on a first round nobody does; five generators is enough
+		walking that a team can finish the objective from a corner of the map
+		they have never been to. So the room is pointed AT, on everybody's screen,
+		from wherever they are standing.
+	]]
+	setTracker("POWERED", "GET TO THE LOOT ROOM!")
+	openTheRoom(player, "Get to the loot room!")
+
+	local gate = state.definition.gate
+	local at = centreOf(state.gateRoom) or centreOf(state.door)
+	if at then
+		setWaypoint(at, if gate then gate.label else "LOOT ROOM")
+	end
+end
+
+--[[
 	An answer coming back from a panel.
 
 	Every branch refuses or accepts here, and the order is the same one every
@@ -3753,71 +3855,28 @@ local function onSubmitGenerator(player: Player, payload: any)
 		return
 	end
 
-	--[[ Powered. Counted first, so two players answering the same machine in the
-	     same frame cannot both pass the order check above — the server is
-	     single-threaded, so moving the counter before anything else is a complete
-	     answer rather than a narrowing of the window. ]]
-	state.found = order
 	entry.lockedUntil = 0
-	Workspace:SetAttribute(GA.CluesFound, state.found)
-	pointGuide()
+	powerUp(player, order)
+end
 
-	local model = state.generators[order]
-	if model and model.Parent then
-		--[[ Untagged, so it stops offering a prompt at all — the same rule a
-		     spent ammo crate follows, because offering a hold the server will
-		     refuse is worse than offering nothing.
-
-		     The attribute stays and turns true, because it is the machine's own
-		     state rather than the prompt's: a designer who wants a light on the
-		     side of a running generator has something to bind to. ]]
-		CollectionService:RemoveTag(model, PuzzleConfig.GeneratorTag)
-		model:SetAttribute(PZ.GeneratorLive, true)
-		startRunning(model)
+--[[
+	Every machine that is still dead powered now, in order, by `player`: Studio's switch LootRoom
+	(Round/TestSwitches). It is the round's own way from one to the next, so what opens is what a team
+	that solved all five would see. Answers whether it did, and what to say.
+]]
+function PuzzleService:debugPowerAll(player: Player): (boolean, string)
+	if not RunService:IsStudio() then
+		return false, "test switches only run in Studio"
+	elseif not generatorsArmed() then
+		return false, "no round with generators is running. Zombieville has them, in every mode but Campaign"
+	elseif state.solved then
+		return false, "the loot room is open already"
 	end
-
-	Remotes.Event.GeneratorResult:FireClient(player, {
-		ok = true,
-		order = order,
-		powered = state.found,
-		total = total,
-		retryAt = 0,
-	})
-
-	--[[ And everybody is told. Five machines across open streets is a job four
-	     people split up to do, and the counter moving is the only way the other
-	     three learn that the next one is somewhere none of them have been. ]]
-	Remotes.Event.GeneratorPowered:FireAllClients({
-		player = player,
-		order = order,
-		powered = state.found,
-		total = total,
-	})
-
-	if state.found < total then
-		setTracker("GENERATORS", "POWER THEM IN ORDER")
-		return
+	local left = generatorCount() - state.found
+	for order = state.found + 1, generatorCount() do
+		powerUp(player, order)
 	end
-
-	--[[
-		All five. The gate goes, the room arms, the team is paid — and an ARROW
-		goes up.
-
-		The arrow is the half that matters on a map like this one. "Get to the
-		loot room" is only useful to somebody who already knows where the loot
-		room is, and on a first round nobody does; five generators is enough
-		walking that a team can finish the objective from a corner of the map
-		they have never been to. So the room is pointed AT, on everybody's screen,
-		from wherever they are standing.
-	]]
-	setTracker("POWERED", "GET TO THE LOOT ROOM!")
-	openTheRoom(player, "Get to the loot room!")
-
-	local gate = state.definition.gate
-	local at = centreOf(state.gateRoom) or centreOf(state.door)
-	if at then
-		setWaypoint(at, if gate then gate.label else "LOOT ROOM")
-	end
+	return true, string.format("%d generator(s) powered, and the gate is open", left)
 end
 
 -- ── throwing a fuse ─────────────────────────────────────────────────────────
@@ -4076,6 +4135,26 @@ local function stepBeacons()
 		return
 	end
 	local now = serverNow()
+	--[[ Alone and paused, everything else stands still, and so do the fires: when it goes on,
+	     each that burns gets the time back. ]]
+	if Workspace:GetAttribute(GA.Paused) == true then
+		state.beaconsHeldAt = state.beaconsHeldAt or now
+		return
+	end
+	if state.beaconsHeldAt then
+		local held = now - state.beaconsHeldAt
+		state.beaconsHeldAt = nil
+		for order = 1, beaconCount() do
+			local until_ = state.beaconUntil[order] or 0
+			if until_ > 0 then
+				state.beaconUntil[order] = until_ + held
+				local model = state.beacons[order]
+				if model and model.Parent then
+					model:SetAttribute(PZ.BeaconUntil, until_ + held)
+				end
+			end
+		end
+	end
 	local set = state.definition.beacons
 	local changed = false
 

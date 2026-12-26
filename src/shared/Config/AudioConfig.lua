@@ -378,6 +378,15 @@ local ID = table.freeze({
 	Ping = "rbxassetid://136773762677501",
 	DrawerOpen = "rbxassetid://124915254352115",
 	TypewriterKey = "rbxassetid://9120300134",
+	-- And eight of 26 December, for moments that still had another cue's sample. Not measured either.
+	CarHorn = "rbxassetid://127513531122725",
+	ThunderClap = "rbxassetid://133005872302726",
+	BodySlide = "rbxassetid://114100466629000",
+	BreakerSwitch = "rbxassetid://7102459711",
+	MetalClang = "rbxassetid://110244034576688",
+	ElectricSpark = "rbxassetid://122898241692939",
+	MonsterGrunt = "rbxassetid://74345827316248",
+	SyringeInjection = "rbxassetid://134336387334491",
 })
 
 AudioConfig.Id = ID
@@ -838,6 +847,55 @@ AudioConfig.Generator = {
 	Current = sound(ID.PanelPress, 0.3, 1.38, 1.9, 30, 2),
 }
 
+--[[
+	A loot room that has its light back (server Level/LootRoomDressing), and all of it from where it is.
+
+	Quiet on purpose. The gate rolling up is the loud half of that moment and is heard three streets away.
+	These are for whoever goes in: the breaker going home, a tick for each tube, the tubes' hum, and the coil
+	in the corner. The two hums are looped, and the room holds them until the round ends. They are the Tesla
+	rifle's, which is what stands under the coil.
+]]
+AudioConfig.LootRoom = {
+	-- (A smaller one than a light tower's, which has this recording as it is: Campaign.TowerLit.)
+	Breaker = instead(
+		trimmed(sound(ID.BreakerSwitch, 0.7, 1.08, 1.12, 70, 3), 1.2, 0.4),
+		sound(ID.PanelPress, 0.8, 0.66, 0.7, 70, 3)
+	),
+	TubeStrike = instead(
+		trimmed(sound(ID.FluorescentLight, 0.55, 0.92, 0.96, 60, 2), 0.5, 0.15),
+		sound(ID.PanelPress, 0.4, 1.1, 1.16, 60, 2)
+	),
+	TubeHum = {
+		id = ID.TeslaHum,
+		ids = nil,
+		volume = 0.07,
+		pitchMin = 0.62,
+		pitchMax = 0.66,
+		rollOffMin = 6,
+		rollOffMax = 34,
+		looped = true,
+		priority = 1,
+		bus = "Ambience",
+	},
+	CoilHum = {
+		id = ID.TeslaHum,
+		ids = nil,
+		volume = 0.14,
+		pitchMin = 0.9,
+		pitchMax = 0.94,
+		rollOffMin = 5,
+		rollOffMax = 28,
+		looped = true,
+		priority = 1,
+		bus = "Ambience",
+	},
+	-- Now and then, not with every flash of it, and higher than the spark in a light tower's fuse.
+	CoilSpark = instead(
+		trimmed(sound(ID.ElectricSpark, 0.2, 1.08, 1.2, 36, 1), 0.7, 0.25),
+		sound(ID.TeslaArc, 0.14, 1.16, 1.26, 36, 1)
+	),
+}
+
 AudioConfig.WeaponReload = {
 	--[[ A recording each. They were one sample at three pitches. The bands are narrow, because
 	     what tells them apart is what they are. ]]
@@ -899,21 +957,27 @@ AudioConfig.Impact = {
 	player who has heard it once knows to read the top of the screen. The bonus
 	is something to win, and comes up with UI.ObjectiveChange instead.
 
-	Thunder and Radio are STAND-INS, and named as such rather than quietly
-	borrowed: the sting is a low boom that passes for distant thunder and the
-	objective blip passes for a transmission opening. Both are one id here away
-	from being the real thing. Rain was silent until it had a recording, and is
+	Radio is a STAND-IN, and named as such rather than quietly borrowed: the
+	objective blip passes for a transmission opening, and is one id here away from
+	being the real thing. Thunder was one too, a low boom out of the sting of a
+	lost round, and has its own clap now. Rain was silent until it had a recording, and is
 	silent again without it: a wrong loop running for two minutes is worse than none.
 ]]
 AudioConfig.Event = {
 	Siren = sound(ID.EventSiren, 0.65, 0.98, 1.02, 200, 8),
-	Thunder = sound(ID.FailureSting, 0.8, 0.55, 0.75, 400, 6),
+	Thunder = instead(
+		trimmed(sound(ID.ThunderClap, 0.8, 0.88, 1.02, 400, 6), 7, 2.5),
+		sound(ID.FailureSting, 0.8, 0.55, 0.75, 400, 6)
+	),
 	Radio = sound(ID.ObjectiveChange, 0.5, 0.9, 1.0, 90, 4),
 	RainLoop = instead(sound(ID.RainLoop, 0.45, 0.98, 1.02, 120, 2), sound(EMPTY, 0.5, 0.98, 1.02, 120, 2)),
-	--[[ A CAR'S HORN, once: AlarmService plays it every 0.9 s for as long as the alarm goes. A STAND-IN,
-	     the event siren an octave up and cut short. For a real horn put its id in place of ID.EventSiren
-	     and both pitches at 1; nothing else has to change. ]]
-	CarHorn = trimmed(sound(ID.EventSiren, 0.8, 1.56, 1.6, 230, 6), 0.45, 0.06),
+	--[[ A CAR'S HORN, once: AlarmService plays it every 0.9 s for as long as the alarm goes, and its lamps are
+	     lit for the first half of that (HONK_LONG). So a honk is over as they go out, however long the
+	     recording is, or an alarm is one long note. Before it there was the event siren, an octave up. ]]
+	CarHorn = instead(
+		trimmed(sound(ID.CarHorn, 0.8, 0.99, 1.01, 230, 6), 0.55, 0.1),
+		trimmed(sound(ID.EventSiren, 0.8, 1.56, 1.6, 230, 6), 0.45, 0.06)
+	),
 	-- A lamp going out down the street: the panel's switch, low and heavy enough to carry.
 	LampOut = sound(ID.PanelPress, 1, 0.52, 0.58, 220, 5),
 } :: { [string]: SoundDefinition }
@@ -940,11 +1004,13 @@ AudioConfig.Event.RainLoop.bus = "Ambience"
 AudioConfig.Footstep = {
 	Walk = sound(ID.FootstepWalk, 0.35, 0.94, 1.06, 42, 1),
 	Sprint = sound(ID.FootstepSprint, 0.45, 0.96, 1.04, 60, 1),
-	--[[ A slide: the dirt impact pitched well down. This file once had that for a
-	     body falling, and gave it up because it read as a sack of gravel, which is
-	     what is wanted here. A stand-in all the same (docs/AUDIO_NEEDED.md). Louder
-	     than a step because it is heard once, where a step is a loop of them. ]]
-	Slide = sound(ID.ImpactDirt, 0.62, 0.55, 0.62, 70, 1),
+	--[[ A slide: from its beginning each time, for as long as the slide goes, and looped for a long
+	     ramp. Louder than a step because it is heard once, where a step is a loop of them. It was the
+	     dirt impact, pitched well down. ]]
+	Slide = instead(
+		sound(ID.BodySlide, 0.55, 0.96, 1.04, 70, 1),
+		sound(ID.ImpactDirt, 0.62, 0.55, 0.62, 70, 1)
+	),
 } :: { [string]: SoundDefinition }
 AudioConfig.Footstep.Walk.looped = true
 AudioConfig.Footstep.Sprint.looped = true
@@ -1139,8 +1205,8 @@ AudioConfig.Wally = {
 } :: { [string]: SoundDefinition }
 
 --[[
-	Campaign. Every row is a STAND-IN wearing another cue's sample until the real
-	one arrives; see docs/AUDIO_NEEDED.md, "Campaign". The three loops have a
+	Campaign. A row without `instead` is a STAND-IN wearing another cue's sample until
+	the real one arrives; see docs/AUDIO_NEEDED.md, "Campaign". The three loops have a
 	lifetime: whoever starts one holds it in a trove and destroys it with the
 	round, the same rule AudioConfig.Generator.Run follows.
 ]]
@@ -1160,8 +1226,14 @@ AudioConfig.Campaign = {
 		priority = 2,
 		bus = "Ambience",
 	},
-	TowerLit = sound(ID.GateOpen, 0.8, 1.08, 1.12, 300, 6),
-	TowerThreat = sound(ID.ImpactMetal, 0.6, 0.8, 0.9, 140, 4),
+	TowerLit = instead(
+		trimmed(sound(ID.BreakerSwitch, 0.95, 0.96, 1, 300, 6), 2, 0.7),
+		sound(ID.GateOpen, 0.8, 1.08, 1.12, 300, 6)
+	),
+	TowerThreat = instead(
+		trimmed(sound(ID.MetalClang, 0.75, 0.95, 1.02, 140, 4), 1.4, 0.5),
+		sound(ID.ImpactMetal, 0.6, 0.8, 0.9, 140, 4)
+	),
 	TowerBlown = sound(ID.ImpactGlass, 0.95, 0.7, 0.78, 260, 6),
 	-- A light tower's puzzle, at its junction box or its fuse: a fuse or a
 	-- switch going home, a wrong answer, and the tower ready to light.
@@ -1169,9 +1241,11 @@ AudioConfig.Campaign = {
 	PuzzleFault = sound(ID.PanelFault, 0.7, 0.92, 0.98, 60, 3),
 	PuzzleReady = sound(ID.PanelSolved, 0.85, 0.86, 0.9, 140, 4),
 	-- The fuse's wires joining up at the box: the crack of a spark, and from then on
-	-- a small hum for as long as the box stands. The Tesla rifle's shot is 0.95-1.06
-	-- and its idle 1.0.
-	FuseSpark = sound(ID.TeslaArc, 0.35, 1.3, 1.42, 70, 3),
+	-- a small hum for as long as the box stands, the Tesla rifle's own (which is at 1.0).
+	FuseSpark = instead(
+		trimmed(sound(ID.ElectricSpark, 0.5, 0.96, 1.04, 70, 3), 0.9, 0.3),
+		sound(ID.TeslaArc, 0.35, 1.3, 1.42, 70, 3)
+	),
 	FuseHum = {
 		id = ID.TeslaHum,
 		ids = nil,
@@ -1402,7 +1476,10 @@ AudioConfig.Infected = {
 	--[[ The arms going up before the swing. Short-range beside the roar: it is
 	     for whoever is about to be hit. No caption, because the swing lands in
 	     0.4 s, which is less than it takes to read one. ]]
-	TankSwing = sound(ID.MonsterBellow, 0.9, 0.8, 0.88, 240, 8),
+	TankSwing = instead(
+		trimmed(sound(ID.MonsterGrunt, 0.95, 0.9, 0.97, 240, 8), 1, 0.35),
+		sound(ID.MonsterBellow, 0.9, 0.8, 0.88, 240, 8)
+	),
 	--[[ A swing that hit nobody, and the window that opens behind it. A DIFFERENT
 	     sample from the roar on purpose: the roar means "it is here" and carries
 	     700 studs to say so, and this one means "hit it now" and is only worth
@@ -1603,12 +1680,13 @@ AudioConfig.Survivor = {
 	     is about to happen — pills are somebody buying time, a shot is somebody
 	     about to run at something.
 
-	     The gasp rather than a needle, pitched under Revived's, because it is the
-	     survivor's reaction that reads at a distance and this project has no
-	     injector sample. Named honestly as a stand-in in docs/AUDIO_NEEDED.md;
-	     only the id changes when there is a real one. Carries further than the
-	     pills do, on purpose: this is the cue worth hearing across a room. ]]
-	AdrenalineUse = sound(ID.Gasp, 0.72, 0.84, 0.92, 85, 4),
+	     The needle itself, and before there was a recording of one the survivor's
+	     gasp, pitched under Revived's. Carries further than the pills do, on purpose:
+	     this is the cue worth hearing across a room. ]]
+	AdrenalineUse = instead(
+		trimmed(sound(ID.SyringeInjection, 0.75, 0.97, 1.03, 85, 4), 1.5, 0.4),
+		sound(ID.Gasp, 0.72, 0.84, 0.92, 85, 4)
+	),
 	Breathing = sound(ID.HeavyBreathing, 0.5, 0.98, 1.02, 45, 2),
 	Footstep = sound(EMPTY, 0.3, 0.9, 1.1, 50, 1),
 } :: { [string]: SoundDefinition }

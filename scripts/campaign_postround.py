@@ -93,6 +93,13 @@ def round_checks():
                 "taken as the round ends",
             ),
             (
+                "local rest = if campaignRun or (outcome == Enums.RoundState.TeamWipe and not halfTime) "
+                "then GameModeConfig.resultsTime(mode) + HOME_GAP "
+                "else GameModeConfig.Matchmaking.PostRoundDuration self.restUntil = serverNow() + rest",
+                "how long the lobby waits for the server (a moment past the send-home, or the vote's whole time "
+                "after a win and between Versus halves), said before roundEnded, where MatchmakingService asks it",
+            ),
+            (
                 "self.roundEnded:fire(outcome)",
                 "roundEnded firing, after that list is made (MatchmakingService forgets the picks of "
                 "everybody on it when it hears this)",
@@ -145,9 +152,10 @@ def round_checks():
         "nobody asked for, and its result would stop the vote held with the next countdown)",
     )
     check(
-        code.count("campaignRun") == 4,
-        "RoundService.endRound: campaignRun should appear exactly four times (the note taken as the "
-        "round ends, twice in the list it gates and the send-home it gates), and it does not",
+        code.count("campaignRun") == 5,
+        "RoundService.endRound: campaignRun should appear exactly five times (the note taken as the "
+        "round ends, twice in the list it gates, how long the lobby waits and the send-home it gates), "
+        "and it does not",
     )
 
     start = luau.body_of(source, "function RoundService:start()")
@@ -184,7 +192,7 @@ def matchmaking_checks():
             "serviceTrove:add(roundService.roundEnded:connect(function() "
             "for _, player in Players:GetPlayers() do if roundService:isGoingHome(player) then "
             "desired[player] = nil pickedFresh[player] = nil "
-            "picksOnlyUntil = serverNow() + MM.PostRoundDuration end end end)) end"
+            "picksOnlyUntil = restUntil() end end end)) end"
         )
         in luau.tight(start),
         "MatchmakingService no longer forgets, on roundEnded, the picks of everybody the round's end sends "
@@ -214,6 +222,16 @@ def matchmaking_checks():
         and luau.tight("local picksOnlyUntil = 0") in code,
         "picksOnlyUntil is set somewhere other than its declaration and the end of a round that sends "
         "its team home, so the tally's picks-only rule could reach a Classic win",
+    )
+    check(
+        step is not None and luau.tight("lobbyHoldUntil = restUntil()") in luau.tight(step)
+        and luau.tight(
+            "local said = service and service.restUntil local now = serverNow() "
+            "return if typeof(said) == \"number\" and said > now then said else now + MM.PostRoundDuration"
+        ) in code,
+        "the lobby's clock no longer waits as long as RoundService says it does (restUntil), or no longer falls "
+        "back on PostRoundDuration for a round that ended without saying: with a time already past, the next "
+        "round would begin without a countdown",
     )
     heads = luau.body_of(source, "local function lobbyPlayers(): { Player }")
     check(

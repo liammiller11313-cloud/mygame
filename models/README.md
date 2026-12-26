@@ -17,7 +17,7 @@ The steps are in [`docs/WEAPON_MODELS.md`](../docs/WEAPON_MODELS.md#the-guns-out
 | `Paint-1.glb`, `Paint-2.glb` | the coats of paint: a small square for every gun and pattern, whose picture is that gun painted |
 | `Gold-1.glb` | the gold: a square for every gun with that gun in polished gold, and what the gold mirrors is in the picture |
 | `LivingRoom-1.glb` | the living room THE LAST QUIET NIGHT happens in: 58 meshes and six sets of 1024 textures |
-| `Cutscenes-1.glb` | what the films have besides the room: the house's front and the street of THE LAST QUIET NIGHT (25 meshes), and beside them the helicopter of the escape (16 meshes), with six sets of 1024 textures |
+| `Cutscenes-2.glb` | what the films have besides the room: the house's front and the street of THE LAST QUIET NIGHT (25 meshes), and beside them the helicopter of the escape (16 meshes), with six sets of 1024 textures. `Cutscenes-1.glb` was the same with a red cross on the helicopter, which is a protected emblem and may not be in a game: this one has a life ring there, and a green first-aid box in the cabin |
 | `textures/` | the pictures of the first three files one by one, for the day an import comes in without them |
 | `pack.py` | how guns out of Blender become such a file, and numbers for the game |
 | `pack_room.py` | the same for the living room |
@@ -133,7 +133,14 @@ its rotors and its searchlight have frames of their own.
 
     python3 models/pack_film.py <the folder with HOUSE, STREET, HELI and CABIN in it>
 
-puts all of it into `Cutscenes-1.glb`, cuts the rotors' blades off their hubs (the escape makes blades that turn half
+puts all of it into `Cutscenes-2.glb`, cuts the rotors' blades off their hubs (the escape makes blades that turn half
 clear), writes `src/server/Assets/ImportedCutscenePieces.lua`, and copies the scripts to `source/cutscenes/`. What the
 names mean to the films is in `Effects/Intro/Street.lua` and `Effects/CutsceneHelicopter.lua`. The street's pieces stand in
 for the built ones one by one; the helicopter's only all together.
+
+**When a picture has changed and the shapes have not**, as from `Cutscenes-1` to `Cutscenes-2`: the file gets the next
+number, and each piece with another picture gets letters behind its name in it (`NAMES` in `pack_film.py`: `HC_HullRing`
+is still `HC_Hull` to the game, which goes by how a name begins). The table says so (`called`), and by that the game takes
+the newer file where both are in the place, and knows an older one when it is there alone.
+No bake comes out like the last one to the last dot, so of the helicopter's new picture only the two plates were taken
+into the old one: nothing else on it has changed.

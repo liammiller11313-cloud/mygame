@@ -30,6 +30,10 @@ local FilmPieces = {
 	Axis = "FL_Axis",
 	-- Where the middle of the hand is that holds it, in its own frame.
 	Grip = "FL_Grip",
+	-- True on what has the picture it is to have, where an older import may be in the place that shows something else:
+	-- the helicopter's hull and its slid door, which had a red cross on them, and the red first-aid box in its cabin.
+	-- Without it those are taken to be there, and are covered (Effects/CutsceneHelicopter).
+	Repainted = "FL_Repainted",
 }
 
 return table.freeze(FilmPieces)

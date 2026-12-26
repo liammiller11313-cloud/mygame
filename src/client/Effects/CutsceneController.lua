@@ -461,6 +461,8 @@ local function buildHelicopter(plain: boolean?): (Model, boolean, { [string]: an
 				end
 			end
 		end
+		-- It may be a copy from before the red crosses went off the game's own.
+		require(script.Parent.CutsceneHelicopter).uncross(model)
 	else
 		if not plain then
 			local asked, found = pcall(function()

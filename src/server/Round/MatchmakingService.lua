@@ -116,11 +116,21 @@ local LISTED_FIRST = 100
      browser does not need to see every single one. ]]
 local MIN_ADVERTISE_GAP = 5
 
---[[ Consecutive MemoryStore failures before cross-server matchmaking gives up
-     for the life of the server. One failure is a blip and deserves a retry;
-     three in a row is an outage, and retrying an outage every thirty seconds
-     just fills the log while every player still gets a round here. ]]
+--[[ Consecutive MemoryStore failures before cross-server matchmaking leaves the
+     store alone. One failure is a blip and deserves a retry; three in a row is an
+     outage, and retrying an outage every thirty seconds just fills the log while
+     every player still gets a round here. So it rests for RemoteRest seconds, and
+     up to RemoteSpread more, so that not every server there is comes back in the
+     same second. It used to rest for the life of the server, and one bad minute at
+     Roblox left every server that lived through it unable to find another, for
+     hours. ]]
 local REMOTE_FAILURE_LIMIT = 3
+local REMOTE_REST, REMOTE_SPREAD = 120, 60
+
+--[[ How long a move that Roblox took may stay in the air before the menu answers its
+     player again. Shorter than the client's own wait (MainMenuController, MOVE_WAIT),
+     so that the first press after HOLD ON has gone is heard. ]]
+local MOVE_LOST = 35
 
 --[[ What a search allows for: how long a server that could not be reached is left out,
      how long a move that Roblox took may stay in the air before the search goes on
@@ -142,6 +152,11 @@ local serviceTrove = Trove.new()
 -- ── lobby state ─────────────────────────────────────────────────────────────
 local claimedMode: string? = nil
 local countdownEndsAt = 0 -- absolute server time the lobby countdown fires
+--[[ When this lobby began to count, and how long it may go on for: another mode in front is a new
+     clock for whoever has to choose a map, but where one player's pick decides, every change of mind
+     used to be twenty more seconds for everybody, for as long as they liked. ]]
+local countingSince = 0
+local LOBBY_LONGEST = 60
 local lobbyHoldUntil = 0 -- the post-round scoreboard window; no countdown until then
 --[[ Set as a round that sends its team home ends (every Campaign round, and a
      wipe in the other modes), to the end of its post-round window. Until then
@@ -161,7 +176,8 @@ local desired: { [Player]: string } = {} -- the last mode each player asked for
      Weak-keyed. ]]
 local pickedFresh: { [Player]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 local lastRequestAt: { [Player]: number } = {}
-local teleporting: { [Player]: boolean } = {}
+-- (Each move has a mark of its own, so that an old one's clock does not let go of a new one.)
+local teleporting: { [Player]: any } = {}
 --[[ Who admit() let into a round already under way to join its team at the next
      breather: somebody new to the server, or back from the main menu or from a
      dropped connection. Cleared as each round starts, so it only ever names
@@ -194,6 +210,8 @@ local booted: { [Player]: boolean } = setmetatable({}, { __mode = "k" }) :: any
      move is still going, and that refusal would hand back the admission the
      first one withdrew while it carries the player away. Weak-keyed. ]]
 local findYielding: { [Player]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+-- And the last one Roblox took, of each player: an old one's clock says nothing about a new one.
+local findMark: { [Player]: any } = setmetatable({}, { __mode = "k" }) :: any
 --[[ How far a party's pick reaches (pickForParty). `takenBy` is the host whose
      pick a member last went along with, `ownWay` the host of a member who has
      picked for themselves since, and is let be until the next round begins.
@@ -238,7 +256,6 @@ local leftAt: { [Player]: number } = setmetatable({}, { __mode = "k" }) :: any
 -- ── cross-server state ──────────────────────────────────────────────────────
 local sortedMap: any = nil
 local remoteDisabled = not IS_LIVE
-local sortKeySupported = true
 local remoteFailures = 0
 local advertised = false
 local advertiseDirty = true
@@ -539,13 +556,17 @@ local function noteRemoteFailure(what: string, err: any)
 	remoteDisabled = true
 	warn(
 		string.format(
-			"[MatchmakingService] %s failed %d times in a row (%s). Cross-server matchmaking is off for "
-				.. "the life of this server; everyone who picks a mode now plays it here.",
+			"[MatchmakingService] %s failed %d times in a row (%s). Cross-server matchmaking rests for "
+				.. "a few minutes; until then everyone who picks a mode plays it here.",
 			what,
 			remoteFailures,
 			tostring(err)
 		)
 	)
+	task.delay(REMOTE_REST + math.random() * REMOTE_SPREAD, function()
+		remoteDisabled, remoteFailures = false, 0
+		advertiseDirty = true
+	end)
 end
 
 local function memoryMap(): any?
@@ -706,18 +727,12 @@ function MatchmakingService:advertise()
 	     whoever reads the page puts it in their own order. ]]
 	local place = if mode == EVERYMAN and not running then LISTED_FIRST + players else players
 
-	local ok, err
-	if sortKeySupported then
+	--[[ Twice, and always with its place. It used to take one failure for a store that knows no sort keys and
+	     never sent one again: such servers come before all others on the page, and enough of them hide
+	     everybody who waits for a second player. ]]
+	local ok, err = pcall(map.SetAsync, map, game.JobId, entry, MM.MemoryStoreTtl, place)
+	if not ok then
 		ok, err = pcall(map.SetAsync, map, game.JobId, entry, MM.MemoryStoreTtl, place)
-		if not ok then
-			-- Older MemoryStore builds have no sort-key parameter. Losing the key
-			-- costs ordering across pages, not correctness, so it is a fallback
-			-- rather than an outage.
-			sortKeySupported = false
-			ok, err = pcall(map.SetAsync, map, game.JobId, entry, MM.MemoryStoreTtl)
-		end
-	else
-		ok, err = pcall(map.SetAsync, map, game.JobId, entry, MM.MemoryStoreTtl)
 	end
 
 	if ok then
@@ -999,7 +1014,7 @@ local function tell(player: Player, message: string, joined: boolean)
 end
 
 --[[ Recomputes which mode this server's lobby belongs to, resetting the clock
-     only when the answer actually changed. Never runs during a round: the mode
+     only when the answer actually changed, and not without end (LOBBY_LONGEST). Never runs during a round: the mode
      is settled the moment the first wave lands. ]]
 local function refreshClaim()
 	if roundIsRunning() then
@@ -1010,9 +1025,21 @@ local function refreshClaim()
 		return
 	end
 
+	--[[ The first claim of this lobby, and not asked of isCounting: that says no the moment the pick
+	     that made up EVERY MAN's two is gone, and going back and forth through it would be a new
+	     clock each time. (wasRunning: what is claimed is still the last round's, until _step has
+	     seen that round end.) ]]
+	local first = claimedMode == nil or wasRunning
 	claimedMode = preferred
 	if preferred then
-		countdownEndsAt = math.max(serverNow(), lobbyHoldUntil) + MM.LobbyCountdown
+		local from = math.max(serverNow(), lobbyHoldUntil)
+		if first then
+			countingSince = from
+			countdownEndsAt = from + MM.LobbyCountdown
+		else
+			countdownEndsAt =
+				math.max(countdownEndsAt, math.min(from + MM.LobbyCountdown, countingSince + LOBBY_LONGEST))
+		end
 	else
 		countdownEndsAt = 0
 	end
@@ -1066,6 +1093,17 @@ local function findAnotherServer(player: Player)
 	end)
 	findYielding[player] = nil
 	if ok then
+		-- Unless nothing ever comes of it (MOVE_LOST): then they have their place in this round back.
+		local mark: any = {}
+		findMark[player] = mark
+		task.delay(MOVE_LOST, function()
+			if player.Parent and findMark[player] == mark and movingAdmitted[player] ~= nil then
+				restoreAdmission(player)
+				Remotes.Event.TeleportFailed:FireClient(player, {
+					reason = "Could not find another server. Staying here.",
+				})
+			end
+		end)
 		return
 	end
 	restoreAdmission(player)
@@ -1172,7 +1210,8 @@ local function beginRound(mode: string)
 	local service = round()
 	if not service or typeof(service.startRound) ~= "function" then
 		warnOnce("noround", "RoundService is not registered, so there is no round to start.")
-		countdownEndsAt = serverNow() + MM.LobbyCountdown
+		countingSince = serverNow()
+		countdownEndsAt = countingSince + MM.LobbyCountdown
 		return
 	end
 
@@ -1200,6 +1239,13 @@ local function beginRound(mode: string)
 		     round stands. ]]
 		if mode == EVERYMAN and inMatch(player) and desired[player] ~= EVERYMAN then
 			player:SetAttribute(Attributes.Player.LeftMatch, true)
+			--[[ And out of the roster, as LEAVE MATCH does it. Whoever won the last round still stands in its
+			     body: left there it would be in this one, hunted while its player reads the menu, and theirs
+			     again on their next pick, in a fight that knows nothing of them and never brings them back. ]]
+			local survivors = Registry.find("SurvivorService")
+			if survivors then
+				pcall(survivors.leaveRound, survivors, player)
+			end
 		end
 		-- And whoever was still looking has a round now, if not the one they looked for.
 		if searching[player] and inMatch(player) and not teleporting[player] then
@@ -1216,12 +1262,23 @@ local function beginRound(mode: string)
 	local ok, err = pcall(service.startRound, service, mode)
 	if not ok then
 		warnOnce("startfailed", "RoundService:startRound threw: " .. tostring(err))
-		countdownEndsAt = serverNow() + MM.LobbyCountdown
+		--[[ A round that broke off half way is given back, or the server stays in it for
+		     seventeen minutes with nobody on the map. Only while its bodies are not out:
+		     after that everybody plays, and what threw was some last small thing. ]]
+		if typeof(service.isSettingUp) == "function" and typeof(service._returnToLobby) == "function" then
+			local asked, half = pcall(service.isSettingUp, service)
+			if asked and half == true then
+				pcall(service._returnToLobby, service)
+			end
+		end
+		countingSince = serverNow()
+		countdownEndsAt = countingSince + MM.LobbyCountdown
 		return
 	end
 	-- Somebody left as the count hit zero, and one is too few: the lobby goes on.
 	if mode == EVERYMAN and roundState() == Enums.RoundState.Lobby then
-		countdownEndsAt = serverNow() + MM.LobbyCountdown
+		countingSince = serverNow()
+		countdownEndsAt = countingSince + MM.LobbyCountdown
 	end
 
 	if mode == MODES.Versus then
@@ -1265,7 +1322,8 @@ local function teleportTo(
 		return false
 	end
 
-	teleporting[player] = true
+	local mark: any = {}
+	teleporting[player] = mark
 	local lastError: any = nil
 
 	for attempt = 1, MM.TeleportRetries do
@@ -1291,6 +1349,16 @@ local function teleportTo(
 			-- Still not home: the move can fail asynchronously, which is what the
 			-- TeleportInitFailed handler is for. teleporting[player] stays set
 			-- until they are gone or that fires.
+			-- Or neither: then the menu would never answer them again. A search has
+			-- a patience of its own (stepSearches).
+			if not stillWanted then
+				task.delay(MOVE_LOST, function()
+					if player.Parent and teleporting[player] == mark then
+						teleporting[player] = nil
+						tell(player, "Could not reach that server. Pick a mode to play here.", false)
+					end
+				end)
+			end
 			return true
 		end
 
@@ -1460,7 +1528,11 @@ function MatchmakingService:requestMode(player: Player, requested: string): bool
 		     back to the main menu after the poster, and the picks go with the
 		     round, so a pick made now would not outlast it. ]]
 		local settingUp = service and typeof(service.isSettingUp) == "function" and service:isSettingUp()
-		if running == EVERYMAN and mode ~= EVERYMAN and settingUp == true then
+		-- (Whoever has a body already is in that round, as in any other mode's. Out of the match
+		-- with the body left standing, they would sit in the menu and lose its lives.)
+		local bodies = Registry.find("SurvivorService")
+		local bodiless = not bodies or bodies:getState(player) == Enums.SurvivorState.Spectating
+		if running == EVERYMAN and mode ~= EVERYMAN and settingUp == true and bodiless then
 			-- Its bodies are still being handed out, and this player did not ask for one.
 			player:SetAttribute(Attributes.Player.LeftMatch, true)
 		end
@@ -2088,6 +2160,15 @@ end
 --  The loop
 -- ════════════════════════════════════════════════════════════════════════════
 
+--[[ Until when the round that has just ended has the server: RoundService says it as it ends.
+     One that stopped in any other way has said nothing, or something long past. ]]
+local function restUntil(): number
+	local service = round()
+	local said = service and service.restUntil
+	local now = serverNow()
+	return if typeof(said) == "number" and said > now then said else now + MM.PostRoundDuration
+end
+
 --[[ The lobby clock. Held rather than ticked whenever starting would be wrong,
      so there is exactly one moment a round can begin: the countdown reaching
      zero with enough people to play it. ]]
@@ -2104,6 +2185,7 @@ local function stepLobby()
 	-- The scoreboard is not a lobby. Nobody is reading a countdown behind their
 	-- own end-of-round stats.
 	if now < lobbyHoldUntil then
+		countingSince = lobbyHoldUntil
 		countdownEndsAt = lobbyHoldUntil + MM.LobbyCountdown
 		return
 	end
@@ -2116,6 +2198,7 @@ local function stepLobby()
 		end
 		-- Held at full. A countdown that reaches zero with nobody to play is how a
 		-- server ends up running seventeen minutes of waves for an empty map.
+		countingSince = now
 		countdownEndsAt = now + MM.LobbyCountdown
 		return
 	end
@@ -2150,7 +2233,7 @@ function MatchmakingService:_step()
 			-- from scratch, and hold the clock through the scoreboard.
 			claimedMode = nil
 			countdownEndsAt = 0
-			lobbyHoldUntil = serverNow() + MM.PostRoundDuration
+			lobbyHoldUntil = restUntil()
 			-- (The picks of a team it sends home are already gone: see start.)
 
 			local survivors = Registry.find("SurvivorService")
@@ -2403,7 +2486,7 @@ function MatchmakingService:start()
 				if roundService:isGoingHome(player) then
 					desired[player] = nil
 					pickedFresh[player] = nil
-					picksOnlyUntil = serverNow() + MM.PostRoundDuration
+					picksOnlyUntil = restUntil()
 				end
 			end
 		end))

@@ -90,6 +90,7 @@ SCREENS = {
     "FL_CutsceneFade": (DECORATION, "the black either side of the film"),
     "FL_WayOut": (DECORATION, "the black and the white of the walk out of the exit door"),
     "FL_Splash": (DECORATION, "black, with the studio's mark in the middle of it, nowhere near an edge"),
+    "FL_Curtain": (DECORATION, "the black before the splash, while the modules are still being read"),
     "FL_LightBeam": (BACKDROP, "the column falls from the top of the glass and stands over a countdown "
                      "centred on the safe area, so only its top goes past"),
     # A panel: Widgets.panel's scrim behind it.
@@ -217,7 +218,7 @@ DRAWS = re.compile(r"""UDim2|SafeArea|["'](?:ScreenGui|Frame|CanvasGroup|\w+Fram
 FROM_THE_WORLD = re.compile(r"\b(WorldToViewportPoint|WorldToScreenPoint|AbsolutePosition)\b")
 
 # The properties of a piece this asks about.
-PROPERTIES = {"Parent", "Size", "Position", "AnchorPoint", "BackgroundTransparency", "Name", "IgnoreGuiInset", "ClipToDeviceSafeArea",
+PROPERTIES = {"Parent", "Size", "Position", "AnchorPoint", "BackgroundTransparency", "Name", "IgnoreGuiInset", "SafeAreaCompatibility", "ClipToDeviceSafeArea",
               "ScreenInsets"}
 # Two of the client's functions that are not read through: above() says what each hands back.
 KNOWN = {"ScaleLayer.new", "SafeArea.inner"}
@@ -782,6 +783,11 @@ def check_covers(client):
     return covers, does
 
 
+# Built before any module can be asked for anything, SafeArea included: they set by hand what SafeArea.bleed sets.
+BY_HAND = {"FL_Curtain": (("ScreenInsets", "Enum.ScreenInsets.None"),
+                          ("SafeAreaCompatibility", "Enum.SafeAreaCompatibility.None"))}
+
+
 def check_list(client, does):
     """The list against the code. Returns the screens that go to the glass whole."""
     whole = set()
@@ -825,6 +831,11 @@ def check_list(client, does):
         if name in WAITING and done:
             problems.append(f"WAITING lists {name}, which reaches the glass now ({', '.join(sorted(done))}): take it "
                             "out, or nothing here is watching that screen")
+        elif name in BY_HAND:
+            for field, wanted in BY_HAND[name]:
+                if [each.text for each in client.written((piece,), field)] != [wanted]:
+                    problems.append(f"{where}: {name} is built before SafeArea can be asked, and does not set {field} = "
+                                    f"{wanted}, once, as SafeArea.bleed would: it stops at a phone's notch")
         elif kind == DECORATION and "bleed" not in done:
             problems.append(f"{where}: {name} is listed as decoration and never calls SafeArea.bleed, so it stops at "
                             "a phone's notch")

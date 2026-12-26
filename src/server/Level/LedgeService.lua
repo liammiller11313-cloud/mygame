@@ -51,6 +51,8 @@ local Rivals = require(Shared.Util.Rivals)
 local Trove = require(Shared.Util.Trove)
 
 local LEDGE = MapConfig.Ledges
+-- Studs between two looks at somebody falling. A second's hitch of the server in a real fall is a few hundred.
+local FARTHEST_FALL = 1000
 
 local LedgeService = {}
 
@@ -120,6 +122,11 @@ end
 local function catchAlong(from: Vector3, to: Vector3): (Catch?, Vector3?)
 	local delta = to - from
 	local distance = delta.Magnitude
+	-- Nobody falls that far between two looks. A cheat can say so, or that they are nowhere at all
+	-- (NaN, which is not below anything either), and the server would count its steps for minutes.
+	if not (distance < FARTHEST_FALL) then
+		return nil, nil
+	end
 	local steps = math.max(1, math.ceil(distance / LEDGE.SampleStep))
 
 	for step = 0, steps do

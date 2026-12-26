@@ -62,6 +62,7 @@
 	able to fake a team wipe.
 ]]
 
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -370,8 +371,15 @@ local function hideBehind()
 		if panelIsOpen(name) then
 			local other = player.PlayerGui:FindFirstChild(screen)
 			if other and other.Enabled then
+				-- One that opened under this (REQUISITIONS at the ready gate) has taken the controller with it.
+				local at = GuiService.SelectedObject
+				local taken = at ~= nil and at:IsDescendantOf(other)
 				other.Enabled = false
 				hidden[name] = other
+				if taken then
+					state.stood = at
+					GamepadFocus.capture(entries[1] and entries[1].button)
+				end
 			end
 		end
 	end
@@ -518,6 +526,8 @@ end
 
 -- `id` is the entry a controller starts on: the one somebody is coming back from.
 local function putUp(id: string?)
+	-- What a controller stood on, on the screen this goes over: letGo puts it back there.
+	state.stood = state.stood or GuiService.SelectedObject
 	state.visit = nil
 	state.open = true
 	gui.Enabled = true
@@ -547,6 +557,16 @@ local function letGo()
 	end
 	showBehind()
 	setHold("Pause", false)
+	--[[ With nothing selected the stick and the D-pad are dead on the panel that is back. Not in
+	     a round with no panel up: nothing was selected there before either. ]]
+	local stood = state.stood
+	state.stood = nil
+	if stood and stood:IsA("GuiObject") and GuiService.SelectedObject == nil then
+		local screen = stood:FindFirstAncestorWhichIsA("ScreenGui")
+		if screen and screen ~= gui and screen.Enabled and stood:IsDescendantOf(player) then
+			GamepadFocus.capture(stood)
+		end
+	end
 end
 
 local function activate(id: string)

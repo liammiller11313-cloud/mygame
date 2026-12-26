@@ -39,6 +39,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local AudioConfig = require(Shared.Config.AudioConfig)
+local CampaignConfig = require(Shared.Config.CampaignConfig)
 local Enums = require(Shared.Enums)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
@@ -188,10 +189,15 @@ local function reading(): boolean
 	return reader ~= nil and reader:isKeptOpen()
 end
 
--- A Campaign's paper is about one light tower, and there can be two of one name.
+-- A Campaign's paper is about one light tower, and there can be two of one name. (The Backrooms have no
+-- towers: there the arrow says LIGHT 2, and so does the paper.)
 local function headlineOf(note: Note): string
 	return if note.place
-		then string.format("%s · LIGHT TOWER %d", note.headline, note.place)
+		then string.format(
+			"%s · %s",
+			note.headline,
+			string.format(CampaignConfig.Copy.ArrowTower, note.place)
+		)
 		else note.headline
 end
 

@@ -3,7 +3,7 @@
 The escape helicopter: Campaign's ride out, built in code.
 
 A military utility helicopter in olive drab over a darker belly, with an amber
-stripe and a red cross on its doors. The airframe is a rounded hull: every
+stripe and a life ring on its doors. The airframe is a rounded hull: every
 long edge is a cylinder, and the nose, the tail cone and the engine cowling are
 planes with rounded edges between them, so the cabin's cross-section flows
 unbroken into a raked windscreen and a tail cone that tapers onto a stepped
@@ -63,7 +63,9 @@ GLASS_DARK = kit.color("GLASS_DARK", (52, 68, 78))  # opaque glass
 AMBER = kit.color("AMBER", (226, 148, 44))
 YELLOW = kit.color("YELLOW", (232, 188, 40))
 WHITE = kit.color("WHITE", (230, 230, 226))
-CROSS = kit.color("CROSS", (188, 32, 28))
+RED = kit.color("RED", (188, 32, 28))
+RESCUE = kit.color("RESCUE", (226, 92, 30))  # a life ring's orange
+FIRST_AID = kit.color("FIRST_AID", (0, 128, 76))
 INTERIOR = kit.color("INTERIOR", (40, 42, 34))
 PADDING = kit.color("PADDING", (62, 66, 52))
 SEAT = kit.color("SEAT", (118, 36, 30))
@@ -827,10 +829,13 @@ for x in (0.1, 1.05, 2.0):
     box("Cargo Net", x - 0.04, x + 0.04, 5.15, 8.55, QUILT_Z, NET_Z + 0.04, NET)
 for y in (5.35, 6.75, 8.15):
     box("Cargo Net", -0.05, 2.15, y - 0.04, y + 0.04, NET_Z + 0.04, NET_Z + 0.08, NET)
-box("First Aid Kit", -1.75, -0.65, 7.55, 8.4, CAB_Z0 + 0.09, CAB_Z0 + 0.42, CROSS)
-box("First Aid Cross", -1.32, -1.08, 7.7, 8.25, CAB_Z0 + 0.42, CAB_Z0 + 0.44, WHITE)
-box("First Aid Cross", -1.48, -0.92, 7.86, 8.09, CAB_Z0 + 0.42, CAB_Z0 + 0.44, WHITE)
-part("Extinguisher", (1.05, 0.38, 0.38), at(-1.75, FLOOR + 0.525, QUILT_Z + 0.19) * axis_y(), CROSS, "Metal",
+# (Green with a white cross, the first-aid sign anybody may use: the red cross is a protected emblem and has no
+# place in a game. The box is large enough to stand round the modeled one, with the strap over its lid, and hides that
+# while it is still a red one: Effects/CutsceneHelicopter.)
+box("First Aid Kit", -1.8, -0.6, 7.515, 8.435, CAB_Z0 + 0.09, CAB_Z0 + 0.46, FIRST_AID)
+box("First Aid Cross", -1.32, -1.08, 7.7, 8.25, CAB_Z0 + 0.46, CAB_Z0 + 0.48, WHITE)
+box("First Aid Cross", -1.48, -0.92, 7.86, 8.09, CAB_Z0 + 0.46, CAB_Z0 + 0.48, WHITE)
+part("Extinguisher", (1.05, 0.38, 0.38), at(-1.75, FLOOR + 0.525, QUILT_Z + 0.19) * axis_y(), RED, "Metal",
      shape="Cylinder")
 part("Cabin Light", (0.12, 0.85, 0.85), at(0, YT - 0.4, 0.2) * axis_y(), NAV_WHITE, "Neon", shape="Cylinder",
      lights=["cabin"])
@@ -1032,12 +1037,21 @@ for sx in (1, -1):
          AMBER)
 # (and on the slid door from its leading edge: the stripe never crosses the opening)
 box("Stripe", SLIDE_X - 0.11, SLIDE_X - 0.07, STRIPE_Y0, STRIPE_Y1, SLIDE_Z0, Z_AFT, AMBER)
-# a red cross on each door: centred on the closed right one and on the slid left one
-for xo, sx in ((W + 0.02, 1), (SLIDE_X - 0.07, -1)):
+# a life ring on each door, the sign of rescue that belongs to nobody (the red cross is a protected emblem): centred on
+# the closed right one and on the slid left one. A plate, and on it a dark disc, an orange one, two white bands across
+# that, and the same again smaller for the hole, each 0.02 in front of the last. The bands stand on the slant and the
+# hole has a dark edge: upright, or without the edge, there is a cross in it from far away.
+# The plate goes a hair into the skin and is larger than the square painted on the modeled hull and door, so that it
+# covers that whole while there is still a red cross on it (Effects/CutsceneHelicopter).
+RING_Y, RING_R = 5.8, 0.62
+for skin, front, sx in ((W, W + 0.06, 1), (SLIDE_X + 0.03, SLIDE_X - 0.11, -1)):
     zc = DOOR_ZC if sx > 0 else SLIDE_ZC
-    box("Cross Plate", xo, xo + sx * 0.04, 5.0, 6.6, zc - 0.8, zc + 0.8, WHITE)
-    box("Cross", xo + sx * 0.04, xo + sx * 0.06, 5.18, 6.42, zc - 0.21, zc + 0.21, CROSS)
-    box("Cross", xo + sx * 0.04, xo + sx * 0.06, 5.59, 6.01, zc - 0.62, zc + 0.62, CROSS)
+    box("Life Ring Plate", skin - sx * 0.01, front, RING_Y - 0.84, RING_Y + 0.84, zc - 0.84, zc + 0.84, WHITE)
+    for layer, name, r, color in ((1, "Life Ring Edge", RING_R + 0.045, FRAME), (2, "Life Ring", RING_R, RESCUE),
+                                  (4, "Life Ring Edge", 0.415, FRAME), (5, "Life Ring Hole", 0.37, WHITE)):
+        part(name, (0.02 * layer, 2 * r, 2 * r), at(front + sx * 0.01 * layer, RING_Y, zc), color, shape="Cylinder")
+    for tilt in (45, -45):
+        part("Life Ring Band", (0.06, 2 * RING_R - 0.03, 0.24), at(front + sx * 0.03, RING_Y, zc) * ang(tilt, 0, 0), WHITE)
 # lettering, as SurfaceGui text: RESCUE along each side of the tail cone, the
 # tail number on the right face of the fin's front, full-thickness part (clear of
 # its leading edge and of the step down to its trailing part); on the left, the
@@ -1205,7 +1219,7 @@ for k in range(4):
     pitch = ang(0, 0, 14)
     part("Tail Rotor Blade", (0.42, 0.07, TR_BAND - TR_IN), spoke * at(0, 0, (TR_IN + TR_BAND) / 2) * pitch, BLADE,
          parent="Tail Rotor")
-    part("Tail Rotor Band", (0.43, 0.08, TR_TIP - TR_BAND), spoke * at(0, 0, (TR_BAND + TR_TIP) / 2) * pitch, CROSS,
+    part("Tail Rotor Band", (0.43, 0.08, TR_TIP - TR_BAND), spoke * at(0, 0, (TR_BAND + TR_TIP) / 2) * pitch, RED,
          parent="Tail Rotor")
     part("Tail Rotor Tip", (0.43, 0.08, TR_OUT - TR_TIP), spoke * at(0, 0, (TR_TIP + TR_OUT) / 2) * pitch, WHITE,
          parent="Tail Rotor")
@@ -1246,7 +1260,7 @@ DOC = """\tHelicopterModel — the Campaign escape helicopter, as built when nob
 \tsupplied one.
 
 \tA military utility helicopter in olive drab over a darker belly, with an
-\tamber stripe and a red cross on its doors. The airframe is a rounded hull:
+\tamber stripe and a life ring on its doors. The airframe is a rounded hull:
 \tthe cabin's long edges are cylinders, and the nose, the tail cone and the
 \tengine cowling are flat panels with rounded edges between them, so the
 \tcabin's cross-section flows into a raked windscreen and a tail cone that

@@ -1624,8 +1624,9 @@ function VersusService:_applyRoles()
 
 		-- Only mid-round. Between halves everybody is characterless on purpose
 		-- and RoundService's next startRound spawns the whole server at once.
+		-- (And that one may still be under way: a round is running before its bodies are here.)
 		local needsBody = running and player.Character == nil
-		if survivors and needsBody and not slot.spawningSurvivor then
+		if survivors and needsBody and not slot.spawningSurvivor and not survivors:isBodyComing(player) then
 			slot.spawningSurvivor = true
 			-- LoadCharacter yields; neither loop that reaches here may.
 			task.spawn(function()

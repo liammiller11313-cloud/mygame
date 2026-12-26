@@ -17,6 +17,10 @@
 	sixth. So the words are built here from their owners and from nothing else,
 	and a change to any of them reaches every screen that shows it.
 
+	A mode's line has only what its card does not say in words over it (the menu's
+	MODE_ENTRIES): who can play and how long it takes. The waves, the light towers
+	and the loot rooms are said up there.
+
 	The pictures come through here too, for the same reason: `image` is the
 	map's card picture and `backdrop` its wide picture behind the vote, both
 	exactly as MapConfig has them. No screen types an asset id.
@@ -42,7 +46,7 @@
 	in a player range:
 
 		LOOT ROOM · 5 GENERATORS › TESLA RIFLE
-		1–8 · SOLO OK · 15 WAVES · 17:00
+		1–8 · SOLO OK · 17 MIN
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -144,6 +148,18 @@ local function players(rules: any): string?
 	return string.format("%d%s%d", fewest, RANGE, most)
 end
 
+--[[ "SOLO OK" for a mode that starts with one: the Director scales a round down
+     for one survivor, and that is worth saying. ]]
+local function solo(rules: any): string?
+	return if typeof(rules) == "table" and whole(rules.MinPlayersToStart) == 1 then "SOLO OK" else nil
+end
+
+-- "17 MIN", to the next whole minute.
+local function minutes(seconds: any): string?
+	local count = whole(seconds)
+	return if count then string.format("%d MIN", math.ceil(count / 60)) else nil
+end
+
 -- "5 GENERATORS": a puzzle's numbered set, by its count.
 local function counted(set: any, noun: string): string?
 	local count = if typeof(set) == "table" then whole(set.count) else nil
@@ -239,14 +255,8 @@ function MapDossier.mode(modeId: string?): ModeLines?
 	if modeId == MODES.Classic then
 		local classic = GameModeConfig.Classic
 		add(parts, players(classic))
-		-- The Director scales a round down for one survivor; say so.
-		if whole(classic.MinPlayersToStart) == 1 then
-			add(parts, "SOLO OK")
-		end
-		local waves = whole(GameModeConfig.getWaveCount())
-		add(parts, if waves then string.format("%d WAVES", waves) else nil)
-		local seconds = whole(classic.TotalDuration)
-		add(parts, if seconds then string.format("%d:%02d", seconds // 60, seconds % 60) else nil)
+		add(parts, solo(classic))
+		add(parts, minutes(classic.TotalDuration))
 		return { id = modeId, title = "CLASSIC", meta = table.concat(parts, JOIN) }
 	elseif modeId == MODES.Versus then
 		local versus = GameModeConfig.Versus
@@ -262,18 +272,20 @@ function MapDossier.mode(modeId: string?): ModeLines?
 		return { id = modeId, title = "VERSUS", meta = table.concat(parts, JOIN) }
 	elseif modeId == MODES.Campaign then
 		add(parts, players(GameModeConfig.Campaign))
-		add(parts, "LIGHT TOWERS")
-		add(parts, "THE MAST")
+		add(parts, solo(GameModeConfig.Campaign))
+		add(parts, if CampaignConfig.TowerPuzzles.Enabled then "PUZZLES" else nil)
 		local title = text(CampaignConfig.Copy.ModeTitle) or string.upper(modeId)
 		return { id = modeId, title = title, meta = table.concat(parts, JOIN) }
 	elseif modeId == MODES.EveryMan then
 		add(parts, players(GameModeConfig.EveryMan))
 		add(parts, string.format("%d LIVES", GameConfig.Survivor.DeathsPerRound))
+		-- The longest it can be: a small field leaves some of the stages out.
 		local seconds = EveryManConfig.CalmSeconds
 		for _, stage in EveryManConfig.Stages do
 			seconds += stage.duration
 		end
-		add(parts, string.format("%d:%02d", seconds // 60, seconds % 60))
+		local most = minutes(seconds)
+		add(parts, if most then "UP TO " .. most else nil)
 		return {
 			id = modeId,
 			title = GameModeConfig.modeTitle(modeId, true),

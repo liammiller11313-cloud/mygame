@@ -7,7 +7,7 @@ shallow framework. The killing is the product — hit registration, gore, feedba
 and pacing get the attention, and everything else serves them.
 
 **Four ways to play.** *Campaign* gives every map a job: three things to switch on, and a
-way out to hold until it opens. *Classic* is seventeen minutes, seven escalating waves, and
+way out to hold until it opens. *Classic* is seventeen minutes, fifteen escalating waves, and
 the question of whether anyone is still standing at the end. *Every Man for Themselves* is
 you, the zombies and everybody else, and the last one standing wins. *Versus* splits the
 server in half and lets the other side play the special infected.
@@ -27,7 +27,7 @@ server in half and lets the other side play the special infected.
 | **Gunsmith** | A workbench, in the menu and one in every map: 20 parts for Dollars, paint and charms for Scrip, a name of your own, and a level for every gun that opens the next thing. What is put on a gun is on it everywhere. [`docs/GUNSMITH.md`](docs/GUNSMITH.md) |
 | **UI** | A Left 4 Dead HUD in black, white and orange — survivor bars bottom-left, ammo bottom-right, teammate silhouettes through walls, a wave clock up top, and almost nothing else. |
 
-> **Running a playtest?** Start at [`docs/PLAYTEST_ALPHA_78.md`](docs/PLAYTEST_ALPHA_78.md):
+> **Running a playtest?** Start at [`docs/PLAYTEST_ALPHA_79.md`](docs/PLAYTEST_ALPHA_79.md):
 > everything new, in the order worth trying it. Playing with somebody on another
 > device is [`docs/PLAYING_WITH_A_FRIEND.md`](docs/PLAYING_WITH_A_FRIEND.md), from the
 > invitation to what to do when one of you drops out.

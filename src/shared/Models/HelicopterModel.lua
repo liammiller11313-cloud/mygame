@@ -4,7 +4,7 @@
 	supplied one.
 
 	A military utility helicopter in olive drab over a darker belly, with an
-	amber stripe and a red cross on its doors. The airframe is a rounded hull:
+	amber stripe and a life ring on its doors. The airframe is a rounded hull:
 	the cabin's long edges are cylinders, and the nose, the tail cone and the
 	engine cowling are flat panels with rounded edges between them, so the
 	cabin's cross-section flows into a raked windscreen and a tail cone that
@@ -51,7 +51,7 @@
 	over the open door are built ON; the cockpit has no light of its own.
 
 	── WHAT IT IS ─────────────────────────────────────────────────────────────
-	396 parts (320 in a lean build), 45.7 studs from nose to tail,
+	404 parts (328 in a lean build), 45.7 studs from nose to tail,
 	13.6 studs to the rotor hub, 39.4 studs across the rotor. Everything
 	is anchored, nothing collides and nothing can be hit by a ray: it is flown
 	by PivotTo in a cutscene, never stood on or shot. The cockpit and cabin
@@ -100,7 +100,9 @@ local GLASS_DARK = rgb(52, 68, 78)
 local AMBER = rgb(226, 148, 44)
 local YELLOW = rgb(232, 188, 40)
 local WHITE = rgb(230, 230, 226)
-local CROSS = rgb(188, 32, 28)
+local RED = rgb(188, 32, 28)
+local RESCUE = rgb(226, 92, 30)
+local FIRST_AID = rgb(0, 128, 76)
 local INTERIOR = rgb(40, 42, 34)
 local PADDING = rgb(62, 66, 52)
 local SEAT = rgb(118, 36, 30)
@@ -847,10 +849,10 @@ local PARTS: { { any } } = {
 	{ "Cargo Net", V(2.2, 0.08, 0.04), at(1.05, 5.35, -3.4), NET, M.SmoothPlastic, "ghost" },
 	{ "Cargo Net", V(2.2, 0.08, 0.04), at(1.05, 6.75, -3.4), NET, M.SmoothPlastic, "ghost" },
 	{ "Cargo Net", V(2.2, 0.08, 0.04), at(1.05, 8.15, -3.4), NET, M.SmoothPlastic, "ghost" },
-	{ "First Aid Kit", V(1.1, 0.85, 0.33), at(-1.2, 7.975, -3.345), CROSS, M.SmoothPlastic, "ghost" },
-	{ "First Aid Cross", V(0.24, 0.55, 0.02), at(-1.2, 7.975, -3.17), WHITE, M.SmoothPlastic, "ghost" },
-	{ "First Aid Cross", V(0.56, 0.23, 0.02), at(-1.2, 7.975, -3.17), WHITE, M.SmoothPlastic, "ghost" },
-	{ "Extinguisher", V(1.05, 0.38, 0.38), at(-1.75, 4.025, -3.32, 0, 0, 90), CROSS, M.Metal, "cyl ghost" },
+	{ "First Aid Kit", V(1.2, 0.92, 0.37), at(-1.2, 7.975, -3.325), FIRST_AID, M.SmoothPlastic, "ghost" },
+	{ "First Aid Cross", V(0.24, 0.55, 0.02), at(-1.2, 7.975, -3.13), WHITE, M.SmoothPlastic, "ghost" },
+	{ "First Aid Cross", V(0.56, 0.23, 0.02), at(-1.2, 7.975, -3.13), WHITE, M.SmoothPlastic, "ghost" },
+	{ "Extinguisher", V(1.05, 0.38, 0.38), at(-1.75, 4.025, -3.32, 0, 0, 90), RED, M.Metal, "cyl ghost" },
 	{
 		"Cabin Light",
 		V(0.12, 0.85, 0.85),
@@ -1354,12 +1356,48 @@ local PARTS: { { any } } = {
 	{ "Stripe", V(0.04, 0.4, 4.028), at(-3.6, 4.55, -5.524), AMBER, M.SmoothPlastic, "ghost" },
 	{ "Stripe", V(3.653, 0.4, 0.04), at(-3.252, 4.55, -9.382, 0, 78.69, 0), AMBER, M.SmoothPlastic, "ghost" },
 	{ "Stripe", V(0.04, 0.4, 3.18), at(-3.76, 4.55, 3.41), AMBER, M.SmoothPlastic, "ghost" },
-	{ "Cross Plate", V(0.04, 1.6, 1.6), at(3.64, 5.8, -0.85), WHITE, M.SmoothPlastic, "ghost" },
-	{ "Cross", V(0.02, 1.24, 0.42), at(3.67, 5.8, -0.85), CROSS, M.SmoothPlastic, "ghost" },
-	{ "Cross", V(0.02, 0.42, 1.24), at(3.67, 5.8, -0.85), CROSS, M.SmoothPlastic, "ghost" },
-	{ "Cross Plate", V(0.04, 1.6, 1.6), at(-3.76, 5.8, 3.41), WHITE, M.SmoothPlastic, "ghost" },
-	{ "Cross", V(0.02, 1.24, 0.42), at(-3.79, 5.8, 3.41), CROSS, M.SmoothPlastic, "ghost" },
-	{ "Cross", V(0.02, 0.42, 1.24), at(-3.79, 5.8, 3.41), CROSS, M.SmoothPlastic, "ghost" },
+	{ "Life Ring Plate", V(0.07, 1.68, 1.68), at(3.625, 5.8, -0.85), WHITE, M.SmoothPlastic, "ghost" },
+	{ "Life Ring Edge", V(0.02, 1.33, 1.33), at(3.67, 5.8, -0.85), FRAME, M.SmoothPlastic, "cyl ghost" },
+	{ "Life Ring", V(0.04, 1.24, 1.24), at(3.68, 5.8, -0.85), RESCUE, M.SmoothPlastic, "cyl ghost" },
+	{ "Life Ring Edge", V(0.08, 0.83, 0.83), at(3.7, 5.8, -0.85), FRAME, M.SmoothPlastic, "cyl ghost" },
+	{ "Life Ring Hole", V(0.1, 0.74, 0.74), at(3.71, 5.8, -0.85), WHITE, M.SmoothPlastic, "cyl ghost" },
+	{
+		"Life Ring Band",
+		V(0.06, 1.21, 0.24),
+		at(3.69, 5.8, -0.85, 45, 0, 0),
+		WHITE,
+		M.SmoothPlastic,
+		"ghost",
+	},
+	{
+		"Life Ring Band",
+		V(0.06, 1.21, 0.24),
+		at(3.69, 5.8, -0.85, -45, 0, 0),
+		WHITE,
+		M.SmoothPlastic,
+		"ghost",
+	},
+	{ "Life Ring Plate", V(0.15, 1.68, 1.68), at(-3.705, 5.8, 3.41), WHITE, M.SmoothPlastic, "ghost" },
+	{ "Life Ring Edge", V(0.02, 1.33, 1.33), at(-3.79, 5.8, 3.41), FRAME, M.SmoothPlastic, "cyl ghost" },
+	{ "Life Ring", V(0.04, 1.24, 1.24), at(-3.8, 5.8, 3.41), RESCUE, M.SmoothPlastic, "cyl ghost" },
+	{ "Life Ring Edge", V(0.08, 0.83, 0.83), at(-3.82, 5.8, 3.41), FRAME, M.SmoothPlastic, "cyl ghost" },
+	{ "Life Ring Hole", V(0.1, 0.74, 0.74), at(-3.83, 5.8, 3.41), WHITE, M.SmoothPlastic, "cyl ghost" },
+	{
+		"Life Ring Band",
+		V(0.06, 1.21, 0.24),
+		at(-3.81, 5.8, 3.41, 45, 0, 0),
+		WHITE,
+		M.SmoothPlastic,
+		"ghost",
+	},
+	{
+		"Life Ring Band",
+		V(0.06, 1.21, 0.24),
+		at(-3.81, 5.8, 3.41, -45, 0, 0),
+		WHITE,
+		M.SmoothPlastic,
+		"ghost",
+	},
 	{
 		"Lettering",
 		V(0.02, 0.95, 3.4),
@@ -1814,7 +1852,7 @@ local PARTS: { { any } } = {
 		"Tail Rotor Band",
 		V(0.43, 0.08, 0.26),
 		at(-0.8, 12.2, 25.85, 0, 0, 104),
-		CROSS,
+		RED,
 		M.SmoothPlastic,
 		"ghost",
 		"Tail Rotor",
@@ -1841,7 +1879,7 @@ local PARTS: { { any } } = {
 		"Tail Rotor Band",
 		V(0.43, 0.08, 0.26),
 		at(-0.8, 14.05, 24, -90, 0, 104),
-		CROSS,
+		RED,
 		M.SmoothPlastic,
 		"ghost",
 		"Tail Rotor",
@@ -1868,7 +1906,7 @@ local PARTS: { { any } } = {
 		"Tail Rotor Band",
 		V(0.43, 0.08, 0.26),
 		at(-0.8, 12.2, 22.15, -180, 0, 104),
-		CROSS,
+		RED,
 		M.SmoothPlastic,
 		"ghost",
 		"Tail Rotor",
@@ -1895,7 +1933,7 @@ local PARTS: { { any } } = {
 		"Tail Rotor Band",
 		V(0.43, 0.08, 0.26),
 		at(-0.8, 10.35, 24, 90, 0, 104),
-		CROSS,
+		RED,
 		M.SmoothPlastic,
 		"ghost",
 		"Tail Rotor",

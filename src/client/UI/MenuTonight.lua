@@ -98,6 +98,7 @@ local ImageCheck = require(script.Parent.ImageCheck)
 local LobbyClock = require(script.Parent.LobbyClock)
 local MENU = require(script.Parent.MainMenuLayout)
 local MapDossier = require(script.Parent.MapDossier)
+local PicturePatches = require(script.Parent.PicturePatches)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local UiMotion = require(script.Parent.UiMotion)
 local Widgets = require(script.Parent.Widgets)
@@ -507,6 +508,7 @@ local function buildStill(panel: Frame): (Frame, ImageLabel, UIScale)
 	photo.Parent = still
 	local push = Instance.new("UIScale")
 	push.Parent = photo
+	PicturePatches.attach(photo, still.BackgroundColor3)
 	return still, photo, push
 end
 

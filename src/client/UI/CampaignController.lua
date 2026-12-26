@@ -47,7 +47,7 @@
 	outline breathing amber (the one to light next); amber rising behind it
 	(being lit); a red outline pulsing over a stalled fill (BLOCKED: enough of
 	the horde in the ring to stop it); warm all over (lit); flashing red (a boss
-	or a crowd is putting it out); a red cross (just went out); a red outline and
+	or a crowd is putting it out); a red X (just went out); a red outline and
 	number (out, ready to relight). A number over a fill is drawn in the dark
 	Background, so it reads on amber.
 

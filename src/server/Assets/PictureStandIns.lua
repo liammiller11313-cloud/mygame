@@ -1,7 +1,8 @@
 --!strict
 --[[
 	PictureStandIns — gives whatever in the place wears a picture that Roblox refuses the picture that
-	is to stand in for it. Which ones those are is written down in Shared/Config/PictureConfig.
+	is to stand in for it, and takes off the ones with a red cross in them. Which ones those are is
+	written down in Shared/Config/PictureConfig.
 
 	Once, by the server, before anything else has looked at the place (init.server.lua). Every map,
 	gun and rig in the game is a copy of one that lies there, so a copy made later has the new picture
@@ -65,7 +66,8 @@ local WEARS: { [string]: { string } } = {
 }
 
 --[[ A SurfaceAppearance's maps. A script may read them, under these names, and may not write them:
-     only Studio can. ]]
+     only Studio can. It may take the whole thing off, and that is what happens to one with a red
+     cross: its mesh shows its own picture or color then. ]]
 local MAPS = { "ColorMapContent", "NormalMapContent", "MetalnessMapContent", "RoughnessMapContent" }
 
 --[[
@@ -92,17 +94,30 @@ function PictureStandIns.settle(): { string }
 		return answer
 	end
 
+	local emblems: { [string]: boolean } = {}
+	for picture in PictureConfig.Emblems do
+		local number = PictureConfig.numberOf(picture)
+		if number then
+			emblems[number] = true
+		end
+	end
+
 	local changed, stuck = 0, 0
 	local firstMap: string? = nil
 	local maps = 0
 
 	local function lookAtMaps(thing: Instance)
+		local emblem = false
 		for _, name in MAPS do
 			-- An engine that does not have the name yet throws.
 			local ok, address = pcall(function()
 				return (thing :: any)[name].Uri
 			end)
 			if ok and typeof(address) == "string" and standInFor(address) then
+				if emblems[PictureConfig.numberOf(address) or ""] then
+					emblem = true
+					continue
+				end
 				maps += 1
 				firstMap = firstMap
 					or string.format(
@@ -112,6 +127,10 @@ function PictureStandIns.settle(): { string }
 						address
 					)
 			end
+		end
+		if emblem then
+			thing:Destroy()
+			changed += 1
 		end
 	end
 
@@ -153,8 +172,9 @@ function PictureStandIns.settle(): { string }
 		table.insert(
 			lines,
 			string.format(
-				"%d picture(s) that Roblox refuses have their stand-in%s (Shared/Config/PictureConfig, %.0f ms)",
+				"%d picture(s) that Roblox refuses%s have their stand-in%s (Shared/Config/PictureConfig, %.0f ms)",
 				changed,
+				if next(emblems) then ", or with a red cross in them," else "",
 				if stuck > 0 then string.format(", and %d could not be changed", stuck) else "",
 				(os.clock() - began) * 1000
 			)

@@ -15,6 +15,13 @@
 	import. That list is this file's own because it has to say what becomes of each; the server's (ImportedSet)
 	says which came in well, and lays nothing else ready.
 
+	── NO RED CROSS ────────────────────────────────────────────────────────────
+	The red cross is a protected emblem, and no game may show it. The first of the files that were imported has it in
+	its pictures, on the hull and on the slid door, and a red box with a white cross in the cabin, which is no better;
+	and no script can change what a SurfaceAppearance shows. So on a mesh that does not say it was painted anew (FilmPieces.Repainted) the parts that
+	are there anyhow stay: a life ring on a plate and a green box, a little larger than what is painted and just in
+	front of it (`coveredBy`). On one that was painted anew they go like every other part a mesh is drawn over.
+
 	── WHEN THEY ARE ASKED FOR ─────────────────────────────────────────────────
 	In the background, and never by the film itself: early in a Campaign round that ends with a helicopter, once
 	it has settled, and once more as its last wave ends, under the black before the flight: what the engine has
@@ -140,9 +147,24 @@ local STAYS = {
 	["Tail Rotor Hub"] = false,
 }
 
+--[[ Which mesh had a cross painted where this part is: the life rings lie on the hull's right side and on the slid door,
+     which is on the left, and the first-aid box hangs in the cabin. `at` is the part's place in the airframe. ]]
+local function coveredBy(name: string, at: Vector3): string?
+	local begins = string.sub(name, 1, 9)
+	if begins == "Life Ring" then
+		return if at.X > 0 then "Hull" else "DoorSlid"
+	elseif begins == "First Aid" then
+		return "Kit"
+	end
+	return nil
+end
+
 -- The panes, as those of the parts are.
 local PANE = Color3.fromRGB(30, 46, 52)
 local PANE_CLEAR, PANE_SHINE = 0.6, 0.3
+
+-- The green of a first-aid sign.
+local FIRST_AID = Color3.fromRGB(0, 128, 76)
 
 --[[ The screens and dials of the cockpit are one mesh with its own picture, and nothing with a picture glows by itself.
      Plates of Neon behind it, half clear, would wash the drawings out, and through the windscreen would be all there
@@ -289,10 +311,23 @@ function CutsceneHelicopter.dress(model: Model, parts: { [string]: any }, pieces
 		end
 	end
 
+	-- Whether every mesh of that piece has the picture it is to have.
+	local function repainted(name: string): boolean
+		for _, row in pieces[name].parts do
+			if row.part:GetAttribute(FilmPieces.Repainted) ~= true then
+				return false
+			end
+		end
+		return true
+	end
 	local gone = {}
 	for _, part in model:GetDescendants() do
 		if part:IsA("BasePart") and string.sub(part.Name, 1, 3) ~= FilmPieces.Helicopter.Prefix then
 			local stays = STAYS[part.Name]
+			local covers = coveredBy(part.Name, home:PointToObjectSpace(part.Position))
+			if covers and not repainted(covers) then
+				stays = true
+			end
 			if stays == nil then
 				table.insert(gone, part)
 			elseif stays == false then
@@ -324,6 +359,26 @@ function CutsceneHelicopter.dress(model: Model, parts: { [string]: any }, pieces
 		for _, each in beam do
 			each.part.CFrame = frame * each.offset
 		end
+	end
+end
+
+--[[ `model` is a copy of a helicopter somebody has put in Assets as theirs. If that is the game's own (studio-scripts/
+     BuildHelicopter.lua makes one) and from before alpha 79, it has the red crosses, out of parts: those go, which leaves
+     its white plates, and its first-aid box is green. Of any other model nothing is touched: what goes has the names of
+     the game's own parts, and the plates beside it. ]]
+function CutsceneHelicopter.uncross(model: Model)
+	local crosses = {}
+	for _, part in model:GetDescendants() do
+		if not part:IsA("BasePart") or not part.Parent then
+			continue
+		elseif part.Name == "Cross" and part.Parent:FindFirstChild("Cross Plate") then
+			table.insert(crosses, part)
+		elseif part.Name == "First Aid Kit" and part.Parent:FindFirstChild("First Aid Cross") then
+			part.Color = FIRST_AID
+		end
+	end
+	for _, part in crosses do
+		part:Destroy()
 	end
 end
 

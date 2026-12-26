@@ -1220,7 +1220,8 @@ if _gore_cap is not None and _game_cap is not None and _gore_cap != _game_cap:
 # A round ends in three acts on two independent task.delay timers:
 # ResultsDuration later the map vote opens, and PostRoundDuration later the
 # server returns to the lobby regardless. So PostRoundDuration has to cover the
-# results screen AND the whole vote, or the server walks out on a vote that is
+# results screen AND the whole vote (after a wipe or a Campaign there is no vote,
+# and the lobby is back right after the results), or the server walks out on a vote that is
 # still open — the winner is discarded, the next round loads the old map, and
 # nothing anywhere says why.
 #

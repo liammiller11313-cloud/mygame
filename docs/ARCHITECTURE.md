@@ -103,6 +103,9 @@ Collision groups to register with `PhysicsService`:
   `Infected`, each other, or themselves.
 - `Infected` collides with `Default` and `Survivor`, and **not with itself**
   (this is essential: a 46-strong horde that self-collides jams in doorways).
+- `Survivor` collides with `Default` and `Infected`, and since alpha 79 **not with itself**: players walk
+  through each other. Among strangers one player in a doorway shut it for everybody, and a cheat who gives
+  their own body an enormous speed throws whoever it touches off the map.
 - `Shattered` is a broken window that still keeps bodies out
   (`DestructionConfig.Glass.KeepsBodiesOut`): it collides with `Survivor` and
   `Infected` and with **nothing else**, so every raycast and overlap that runs as
@@ -191,6 +194,7 @@ SurvivorService:getAliveSurvivors(): { Player }
 SurvivorService:getSurvivorCharacters(): { Model }
 SurvivorService:getTeamHealthFraction(): number   -- 0-1, drives Director item placement
 SurvivorService:isIncapacitated(player: Player): boolean
+SurvivorService:isBodyComing(player: Player): boolean   -- one was asked for and is not here yet; ask for no other
 SurvivorService.stateChanged: Signal   -- (player, newState, oldState)
 SurvivorService.damaged: Signal        -- (player, amount, ctx)
 SurvivorService.died: Signal           -- (player, ctx)
@@ -203,6 +207,10 @@ Writes every `Attributes.Player.*` field. Temp health decays on a heartbeat.
 `revive` stands them up with 10 health of their own under 30 on loan, and lends whoever
 did it 15 (not for a ledge). Without any of their own the next hit puts a survivor
 down again however much they have been lent.
+
+**Out of the world.** The engine takes a body apart that falls below the map, and with `RequiresNeck` off its
+Humanoid may live on without it. So a body that has not been in the Workspace for a second (`GONE_FOR`) is a
+death like any other.
 
 **A revive under fire.** A Common's claw on either of the two makes the hold stand
 still for `ReviveHeldUp` (0.5 s) and takes nothing off it; a special's or a boss's
@@ -819,6 +827,22 @@ Whatever is put on a floor in the preparation or later keeps off it: the light t
 item pads (`ItemPlacer`; the game's own ones are laid again, `LevelService:clearStartPads`) and a
 player's turret. Anything new that looks for floor asks `isNear`.
 
+### `Level/LootRoomDressing.lua` (a plain module, PuzzleService's)
+```lua
+LootRoomDressing.prepare(ask)  -- PuzzleService:arm, for a gate with `dress` in PuzzleConfig (Zombieville's: "Volt")
+LootRoomDressing.open()        -- openTheRoom: the power is back
+LootRoomDressing.clear()       -- PuzzleService:clear, and by itself when the map goes
+PuzzleService:debugPowerAll(player): (boolean, string) -- TestSwitches' LootRoom
+```
+Furnishes a loot room its author left bare. `Level/RoomMeasure.lua` walks the room with rays from the
+loot to the gate and says where its floor, walls and ceiling are, in the room's own frame; the plan
+then gives each thing of `WISHES` its best place until the room or the budget (`MOST_PARTS`) is used
+up; `Assets/VoltShop.lua` is what there is to put in, each thing with its sizes. All of it is a thread
+that takes 2 ms of a frame. The one model, `Volt Stock Room`, stands straight in Workspace and not in
+the map, like the workbench, so nothing that breaks, arms, counts or searches a map's parts meets it.
+Solid are only unseen boxes called `Wall`. Another room gets a module like VoltShop, a row in `STYLES`
+and a word in its map's gate.
+
 ### `Director/SleeperService.lua` → `"SleeperService"`
 ```lua
 SleeperService:getNestCount(): number
@@ -932,7 +956,11 @@ itself, and lays the good ones into `ReplicatedStorage.FL_LivingRoom`, `FL_Intro
 `FL_EscapeHelicopter`, each in its own frame (`Shared/Util/FilmPieces` has the folders and what is
 written on the pieces). The import itself is taken out of the running game. Where each piece
 belongs is in `Assets/ImportedRoomPieces.lua` and `Assets/ImportedCutscenePieces.lua`, which
-`models/pack_room.py` and `models/pack_film.py` write. How a file was put down, all of them read out
+`models/pack_room.py` and `models/pack_film.py` write. A file whose pictures were changed comes out
+under the next number, with letters behind the names of the pieces that have another one (`called`): so
+the newer of two imports is the one used, and an older one is known. That is how the helicopter with a
+red cross on it is told from the one without (`FL_Repainted`), and `Effects/CutsceneHelicopter.lua`
+covers the cross where only the old one is there. How a file was put down, all of them read out
 of `Assets/ImportedPlacing.lua`.
 
 ## Client modules
@@ -1075,7 +1103,9 @@ RoundService.roundEnded: Signal                  -- (outcome)
   list (`isGoingHome(player)`, asked on `roundEnded`, inside `endRound`), and until
   the post-round window is over only the picks it kept and those made since count
   in the lobby's tally, as a head or as a vote. A Versus half time does neither.
-  The lobby comes back at `PostRoundDuration` (30 s).
+  The lobby comes back at `PostRoundDuration` (30 s) after a win, and two seconds after the send-home
+  after a wipe or a Campaign round. RoundService says when as the round ends (`restUntil`), and
+  MatchmakingService's clock and its picks go by that.
 - **Coming in late, and coming back** (docs/PAUSE_AND_LEAVING.md has the rules).
   MatchmakingService lets somebody into a running round and asks `letIn(player)`
   what becomes of them: `"in"` (they are on the team already), `"breather"` or
@@ -1248,7 +1278,15 @@ MatchmakingService:onClientBooted(player: Player)  -- the bootstrap's RequestIni
   while the lobby counts down to the host's pick is the same (`onPartyJoined`).
 - **Must degrade gracefully.** MemoryStore is unavailable in Studio and throws;
   wrap every call in `pcall` and fall back to "run it on this server". A developer
-  pressing Play must always get a round, never a matchmaking error.
+  pressing Play must always get a round, never a matchmaking error. After three failures in a row the store
+  is left alone for two to three minutes, and then tried again.
+- **The lobby's clock ends.** Another mode in front gives a new one of `LobbyCountdown`, but never further than a
+  minute from the first (`LOBBY_LONGEST`): where one player's pick decides, they could hold everybody up for
+  as long as they liked.
+- **A move that comes to nothing.** Roblox can take a move and never carry it out, and say nothing. After
+  35 seconds (`MOVE_LOST`) the player can pick again here; their own screen gives up HOLD ON at 40.
+- **A round whose start breaks off** half way is given back to the lobby (`RoundService:isSettingUp`), as long
+  as nobody has a body yet.
 
 ### Quick match (`Round/QuickSearch.lua`, `UI/QuickMatchController.lua`)
 
@@ -1271,7 +1309,8 @@ QuickMatchController:begin(only: string?)                                 -- cli
 - `QuickMatchState` tells the client every change (`Looking`, `Alone`, `Moving`, `Found`, `Off`); the client says so
   itself if no answer comes. A failed move goes back to looking, without that server for half a minute.
 - EVERY MAN FOR THEMSELVES counts who asked for it (`headsFor`), not who is here. Whoever has said nothing is no vote
-  against it, and stays in the menu as it starts (`LeftMatch`). Voting for the map is asking. Its lobby shows no
+  against it, and stays in the menu as it starts (`LeftMatch`), without the body they may still have from a round
+  that was won. Voting for the map is asking. Its lobby shows no
   clock and opens no vote until there are two.
 
 ### `Round/LobbyService.lua` → `"LobbyService"`
@@ -1310,6 +1349,8 @@ LobbyService:hasCompany(player: Player): boolean            -- somebody else is 
   `GetJoinData().LaunchData` from Roblox's own invitation), it seats its owner in
   the party while it stands here (`joinHere`). LaunchData for a party that is
   somewhere else is followed like a typed code, once.
+- **One code for each player.** Whoever opens a party a second time on the same server gets the code they
+  had. A new one is only made once START has taken the old one along.
 - **READY is forgotten** when a round begins, the mode changes or somebody leaves.
 - **START is refused while the party is too small** for its mode's
   `MinPlayersToStart` (`toofew`; only Versus asks for more than one). A party
@@ -1605,6 +1646,16 @@ builds too (a real avatar the test measured, and ten made odd on purpose);
 either side of a running game, whether every gun is in its hand, every grip on
 its lip and every body in one piece.
 
+### `Level/RedCross.lua` (a helper)
+
+Finds red crosses in a map by their shape and paints them white or green, on the
+running copy. `MapService.load` calls `RedCross.clear(root, mapId)` once the map is in
+the Workspace (a union shows its shape to rays only there) and before `mapChanged`, so
+whatever is copied out of the map afterward, the medkits above all, has been looked
+over with it. `RedCross.look(root)` finds and changes nothing:
+`studio-scripts/CheckCrosses.lua` uses it. A map of 13,000 parts takes some ten
+milliseconds. Why at all, and what stays red: docs/MAPS_AND_CRATES.md.
+
 ### `Level/MapItemService.lua` → `"MapItemService"`
 
 Owns every item folder in the live map — `Medkits`, `Pain Pills`,
@@ -1827,6 +1878,7 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
 | `UI/MenuNameplate.lua` | `"MenuNameplate"` | the menu's top-right plate: chip, name, XP bar, career line, wallet |
 | `UI/MenuCinema.lua` | `"MenuCinema"` | the menu's letterbox, gate and film grain, and the subtitle line under PLAY; builds, steps and gates `UI/MenuOutside`; stepped by MainMenuController |
 | `UI/MenuTonight.lua` | `"MenuTonight"` | NOW SHOWING: takes over the lobby panel MainMenuController builds (`attach`) and is the only writer of where its lines stand; the map's picture, STARRING and the pips; `getLeft()` for whatever has to stop short of it |
+| `UI/PicturePatches.lua` | *(none — a helper)* | `attach(label, behind)` once for a label that may show a picture with a red cross in it: small patches in the color of what is beside it, from `PictureConfig.Covers`, that stay where they belong however the label is cropped, resized, tinted or faded. MenuTonight, VoteCaseFile and MapVoteController |
 | `UI/MenuParty.lua` | `"MenuParty"` | who you are playing with, on the menu itself: the row of round places between the title and PLAY, an invitation's card (X and Y on a controller), and one line of news; attached, laid out and stepped by MainMenuController, told the party by PlayController (`show`) |
 | `UI/PartyPage.lua`, `UI/PartyFace.lua` | *(none — helpers)* | the PARTY page of the PLAY panel (places, code, everybody else here, READY, Roblox's invite window), made by PlayController; one round place, used by both and by the card |
 | `UI/TeamPoster.lua` | *(none — helper)* | how a Campaign ends for two or more: the team's numbers, a card for each player, NOBODY LEFT BEHIND; and where everything on that screen stands (`plan`). Made, stepped and skipped by UI/ResultsReveal, which works out the titles and why each is somebody's |
@@ -2586,6 +2638,8 @@ ReplicatedStorage/Assets/
 - A picture on one of the place's models that Roblox refuses to this game is swapped for its stand-in at
   boot, before anything is moved or copied: `Assets/PictureStandIns`, after the list in
   `Shared/Config/PictureConfig`. Copies made later have it by themselves, on both sides.
+  A picture with a red cross in it goes the same way (`Emblems` there). For the pictures of the menu
+  the same file has patches (`Covers`), which `UI/PicturePatches` lays over whatever label shows one.
 - The supplied rigs are a mix: **Commons, Hunter, Jockey and Tank are R6; the Charger
   (once the Rusher) is R15.** `RigUtil` and `GoreConfig.Dismemberment.Severable` already cover both.
   Never look a Humanoid up by name — the Charger's is named `Zombie`.

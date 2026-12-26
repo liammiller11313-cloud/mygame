@@ -126,6 +126,9 @@ local BODY_PATIENCE = 5
      must not stand still for good. ]]
 local SETUP_LIMIT = 90
 
+-- From the send-home after a poster to the lobby having the server back.
+local HOME_GAP = 2
+
 -- Subtitle dwell times. SubtitleController clamps these; they are the intent.
 local SAY_ANNOUNCE = 3.2
 local SAY_CALLOUT = 2.2
@@ -1943,6 +1946,16 @@ function RoundService:endRound(outcome: string)
 		end
 	end
 
+	--[[ How long the lobby waits for the server from here on, said once for whoever needs it
+	     (MatchmakingService's clock and its picks). A team that is sent home needs the poster's
+	     time and a moment to go. The rest of PostRoundDuration belongs to the vote, which is
+	     only held after a win: after a wipe it was twenty seconds of a countdown standing
+	     still, for somebody who had pressed PLAY AGAIN long before. ]]
+	local rest = if campaignRun or (outcome == Enums.RoundState.TeamWipe and not halfTime)
+		then GameModeConfig.resultsTime(mode) + HOME_GAP
+		else GameModeConfig.Matchmaking.PostRoundDuration
+	self.restUntil = serverNow() + rest
+
 	self.roundEnded:fire(outcome)
 	-- After the payouts, which ask it for the places.
 	if rivals then
@@ -2085,7 +2098,7 @@ function RoundService:endRound(outcome: string)
 	-- A server that sits on a result screen forever cannot be playtested twice.
 	-- MatchmakingService owns this decision when it exists; until then the round
 	-- comes back on its own.
-	task.delay(GameModeConfig.Matchmaking.PostRoundDuration, function()
+	task.delay(rest, function()
 		if mine ~= generation then
 			return
 		end

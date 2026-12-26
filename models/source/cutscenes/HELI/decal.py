@@ -91,7 +91,7 @@ class Sheet:
             for i in range(s.w): a = np.maximum(a * k, src[:, i]); out[:, i] = a
         s.streak = out; return s
 OLIVE, DARK, LIGHT, SHADE = (np.array(rgb(*c), np.float32) for c in ((78, 85, 54), (52, 57, 38), (90, 97, 64), (70, 76, 48)))
-AMBER, YELLOW, BLACK, WHITE, CROSS, FRAME = (np.array(rgb(*c), np.float32) for c in ((222, 144, 46), (222, 178, 44), (24, 24, 25), (222, 221, 212), (178, 34, 30), (33, 36, 27)))
+AMBER, YELLOW, BLACK, WHITE, RED, FRAME = (np.array(rgb(*c), np.float32) for c in ((222, 144, 46), (222, 178, 44), (24, 24, 25), (222, 221, 212), (178, 34, 30), (33, 36, 27)))
 PRIMED = np.array(rgb(128, 126, 92), np.float32)
 line_dark = lambda z: min(bot(z) + .56 * (1 - max(z - 9.5, 0) / 2.6) ** .7, 3.97 if z < -9 else 99) if z < 12.05 else 0.
 def side(sx):
@@ -146,24 +146,30 @@ def side(sx):
     # ── paint: stripe, arrow at the handle, small signs, dark beds under the lamps ──
     if sx > 0: s.box(-11.2, 5.0, 4.35, 4.75, AMBER, worn=.31)
     else: s.box(-11.2, -3.51, 4.35, 4.75, AMBER, worn=.31)
-    if sx > 0: cross(s, -.85, 5.8)
+    if sx > 0: life_ring(s, -.85, 5.8)
     s.fill([(-4.62 - .32, 5.30), (-4.62 + .10, 5.30), (-4.62 + .10, 5.24), (-4.62 + .28, 5.35), (-4.62 + .10, 5.46), (-4.62 + .10, 5.40), (-4.62 - .32, 5.40)], YELLOW)
     if sx > 0: s.fill([(.78, 5.56), (1.35, 5.56), (1.35, 5.50), (1.55, 5.61), (1.35, 5.72), (1.35, 5.66), (.78, 5.66)], YELLOW)
-    s.fill([(-8.95, 3.98), (-8.55, 3.98), (-8.75, 4.30)], CROSS) if False else None
+    s.fill([(-8.95, 3.98), (-8.55, 3.98), (-8.75, 4.30)], RED) if False else None
     s.fill(rounded([(-3.36, 8.60), (1.66, 8.60), (1.66, 8.82), (-3.36, 8.82)], .04), FRAME * .8); s.fill(rounded([(14.64, 8.23), (16.56, 8.23), (16.56, 8.445), (14.64, 8.445)], .04), FRAME * .8)
     if sx < 0: s.fill(rounded([(-3.41, 3.045), (1.71, 3.045), (1.71, 3.215), (-3.41, 3.215)], .04), FRAME * .8)
     s.fill(rounded([(24.40, 10.32), (24.65, 10.32), (24.65, 11.68), (24.40, 11.68)], .03), FRAME * .8)
     # warning bands before the tail rotor's sweep, a red ring on the boom's end
     s.wear += .0; bumps(s, 11 + sx); return s.run('down', 1.0, 7 + sx)
 DZ = (-3.5, 1.8)
-def cross(s, u, v):
-    s.fill(rounded([(u - .8, v - .8), (u + .8, v - .8), (u + .8, v + .8), (u - .8, v + .8)], .05), WHITE, worn=.33); s.fill([(u - .21, v - .62), (u + .21, v - .62), (u + .21, v - .21), (u + .62, v - .21), (u + .62, v + .21), (u + .21, v + .21), (u + .21, v + .62), (u - .21, v + .62), (u - .21, v + .21), (u - .62, v + .21), (u - .62, v - .21), (u - .21, v - .21)], CROSS, worn=.32)
+RESCUE = np.array(rgb(226, 92, 30), np.float32)
+def life_ring(s, u, v):
+    """A life ring on a white plate: the sign of rescue that belongs to nobody. (The red cross is a protected emblem, and not a game's to paint.) Its bands stand
+    on the slant and its hole has a dark edge as the outside has: with the bands upright, or without that edge, there is a cross in it from far away."""
+    L = rounded([(u - .8, v - .8), (u + .8, v - .8), (u + .8, v + .8), (u - .8, v + .8)], .05); k, U, V_ = s.win(u - .8, u + .8, v - .8, v + .8); x, y = U - u, V_ - v; r = np.hypot(x, y); on = lambda q, e: S1(q, e + .007, e - .007)[..., None]
+    c = np.broadcast_to(WHITE, U.shape + (3,)); lay = lambda c, d, m: c * (1 - m) + d * m
+    c = lay(c, FRAME, on(r, .665)); c = lay(c, RESCUE, on(r, .62)); c = lay(c, WHITE, on(np.minimum(abs(x - y), abs(x + y)) * .7071, .12) * on(r, .62)); c = lay(c, FRAME, on(r, .415)); c = lay(c, WHITE, on(r, .37))
+    f, g = s.flake(); _, m = s.inside(L); m = np.where(m, S1(f[k] * .62 + g[k] * .38, .69, .67), 0)[..., None]; s.col[k] = s.col[k] * (1 - m) + c * m * (.90 + .16 * g[k][..., None])
 def bumps(s, seed):
     """Thin sheet is never flat: it sinks a hair between the ribs."""
     s.high += (noise((s.h, s.w), (75, 90), seed, 2) - .5) * .030; s.tone *= 1 + (noise((s.h, s.w), 160, seed + 9, 2) - .5) * .16
 def slid():
     """The slid door, seen from the left: its own sheet (z, y)."""
-    s = Sheet(1.5, 5.3, 3.1, 8.8, 9); s.col[:] = OLIVE; s.box(1.5, 5.3, 4.35, 4.75, AMBER, worn=.31); cross(s, 3.41, 5.8)
+    s = Sheet(1.5, 5.3, 3.1, 8.8, 9); s.col[:] = OLIVE; s.box(1.5, 5.3, 4.35, 4.75, AMBER, worn=.31); life_ring(s, 3.41, 5.8)
     s.rivets(rounded([(1.95, 3.60), (4.86, 3.60), (4.86, 8.36), (1.95, 8.36)], .1), .255, .036, .012, closed=True); s.seam(rounded([(2.08, 3.74), (4.73, 3.74), (4.73, 4.98 - .72), (2.08, 4.26)], .12), .06, .016, .5, True) 
     s.seam([(2.08, 6.74), (4.73, 6.74)], .05, .012, .4); s.fill([(2.0, 5.50), (2.0 + .06, 5.50)], YELLOW) if False else None; bumps(s, 31); s.scratch(1.9, 2.9, 3.6, 8.2, 34, 80, (.1, .5), .4); s.scratch(2.0, 4.9, 3.5, 4.4, 20, 81); s.scratch(2, 4.9, 4.4, 8.3, 22, 82); s.wear[:, : int(.45 * D)] += .25; return s.run('down', .8, 41)
 def top_():

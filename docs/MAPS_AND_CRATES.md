@@ -397,6 +397,42 @@ game's.
 A map that names nothing still works. It gets the geometric guards and nothing
 worse.
 
+## No red cross in a map
+
+A red cross on white, or on anything light, is not a sign for medicine. It is the
+emblem of the Red Cross. The law of nearly every country keeps it for ambulances and
+field hospitals in a war, so that nobody shoots at them, and that is why it may not
+be in a game or in its ads: other games had to take it out again. The same goes for a
+red crescent. A white cross on red is no way out, because those are the arms of
+Switzerland. **A white cross on green is the sign for first aid, and everybody may
+use it.** So are a plain white or amber cross on something dark, and the words FIRST
+AID or MEDIC.
+
+So the server looks a map over as it goes up, before anybody sees it
+(`src/server/Level/RedCross.lua`). Red parts that together are a plus standing
+upright are painted: **white** where what is behind them is dark, **green** where it
+is light. It goes by the shape alone: two bars, five squares, one union or mesh, on a
+wall, a slope or a flat roof. The map in ServerStorage keeps its colors, and the
+Output says what was painted:
+
+    [RedCross] 2 red cross(es) in Zombieville painted over, for this game only: Workspace.CurrentMap.Zombieville.Tent.Cross and 1 more part(s) (green), ...
+
+What stays red: an X on a door (its arms do not run upright), beams, stripes, window
+frames, lattices, roofs, a T or an L, a cross with one long arm. On a floor or a flat
+roof there is no upright, so a red X lying there counts as a cross.
+
+Two things it cannot see:
+
+- **A union or mesh whose CollisionFidelity is Box or Hull.** Its shape is hidden even
+  from the game's rays. Give it `Cross` for a name, or set it to Default.
+- **A picture**: a decal, or the texture of a mesh. Write its number into
+  `PictureConfig.Emblems` (`src/shared/Config/PictureConfig.lua`), with the number of a
+  clean one beside it, or with nothing to have it taken off.
+
+`studio-scripts/CheckCrosses.lua`, pasted into the command bar while not playing, goes
+over the maps and Assets and lists the crosses, what may be one, and the pictures
+worth looking at. It changes nothing.
+
 ## Items in the map
 
 Five folders inside **each** map, one per item:
@@ -743,7 +779,9 @@ votes, and a share bar along its foot. Votes stay anonymous: one hand-cut mark
 per vote, each leaning its own way like survivors counting on a wall, the fifth
 a slash across the four. Behind the files, the focused map's own wide picture
 (`MapConfig` `backdrop`) fills the screen, faint; a map without one lends its
-card picture, fainter still. A picture that does not load leaves a dark block
+card picture, fainter still. Both of Zombieville's pictures show a red cross on the
+army tent, so a small patch in the color of its roof lies over each
+(`UI/PicturePatches`, from `PictureConfig.Covers`). A picture that does not load leaves a dark block
 with small corner marks on the card and the plain ground behind it, and
 `ImageCheck` names the map in the output.
 

@@ -205,17 +205,16 @@ local player = Players.LocalPlayer
 local trove = Trove.new()
 
 -- ── mode copy ───────────────────────────────────────────────────────────────
--- The numbers are formatted from GameModeConfig rather than typed, so the pitch
--- on the front screen can never end up describing a round length that changed.
+-- What each mode is, the way the owner says it. The numbers are formatted from
+-- GameModeConfig rather than typed, so the pitch on the front screen can never
+-- end up promising a wave that is not there. What else there is to know (who can
+-- play, how long it takes) is the line at the card's foot, UI/MapDossier's, and
+-- neither says what the other does.
 local MODE_ENTRIES = {
 	{
 		id = MODES.Classic,
 		title = "CLASSIC",
-		line = string.format(
-			"%d minutes. %d waves. Survive.",
-			GameModeConfig.Classic.TotalDuration // 60,
-			GameModeConfig.getWaveCount()
-		),
+		line = string.format("Survive all %d waves. Loot the loot rooms.", GameModeConfig.getWaveCount()),
 	},
 	{
 		id = MODES.Versus,
@@ -240,7 +239,7 @@ end
 table.insert(MODE_ENTRIES, {
 	id = MODES.EveryMan,
 	title = (string.gsub(GameModeConfig.modeTitle(MODES.EveryMan), "MAN ", "MAN\n")),
-	line = "No team. Three lives. The last one standing wins.",
+	line = "Classic, but survive the other players too. Last one standing wins.",
 })
 
 --[[ The scoreboard's columns, in order. Where they go — and which one a phone
@@ -3946,8 +3945,20 @@ function MainMenuController:start()
 
 	--[[ A player can be teleported to another server without being sent anything
 	     first, so the engine's own signal is the only warning this screen is
-	     sure to get. Without it the player's game simply stops responding. ]]
-	trove:connect(player.OnTeleport, function(teleportState: Enum.TeleportState)
+	     sure to get. Without it the player's game simply stops responding.
+
+	     HOLD ON covers everything and has no button, so it must not depend on one
+	     word of the engine's to go away again. A failed move is said twice, here
+	     and by TeleportInitFailed, and either will do. And a move of which nothing
+	     more is heard for MOVE_WAIT seconds has come to nothing: the server lets go
+	     of it a little earlier (MatchmakingService, MOVE_LOST), so that the menu
+	     that comes back is one that answers. If it was only slow, the player is
+	     taken along all the same. ]]
+	local MOVE_WAIT = 40
+	local move = 0
+	local function onMove(teleportState: Enum.TeleportState)
+		move += 1
+		local this = move
 		if teleportState == Enum.TeleportState.Failed then
 			state.teleporting = false
 			state.pending = ""
@@ -3962,8 +3973,19 @@ function MainMenuController:start()
 			state.teleporting = true
 			-- HOLD ON is drawn on this screen, and a bench would be in front of it.
 			callController("GunsmithController", "close")
+			task.delay(MOVE_WAIT, function()
+				if move == this and state.teleporting then
+					onMove(Enum.TeleportState.Failed)
+				end
+			end)
 		end
 		refreshVisibility()
+	end
+	trove:connect(player.OnTeleport, onMove)
+	trove:connect(game:GetService("TeleportService").TeleportInitFailed, function(who: Player)
+		if who == player then
+			onMove(Enum.TeleportState.Failed)
+		end
 	end)
 
 	watchViewport()

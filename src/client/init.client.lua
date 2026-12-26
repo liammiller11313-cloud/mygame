@@ -23,9 +23,35 @@
 	still has to run.
 ]]
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Workspace = game:GetService("Workspace")
+
+--[[ Black before a single module is read. The splash has its own, but only once every controller
+     has been required, and on an old phone that takes seconds in which the bare map stood on
+     the screen: the first thing somebody new saw of the game. It goes when the splash's is up
+     (the end of the init pass), and by itself in any case, so that a client that cannot start
+     is not behind it for good. ]]
+local curtain = Instance.new("ScreenGui")
+curtain.Name = "FL_Curtain"
+curtain.ResetOnSpawn = false
+-- (Out to the glass as SafeArea.bleed does it, which is a module like the rest.)
+curtain.IgnoreGuiInset = true
+curtain.ScreenInsets = Enum.ScreenInsets.None
+curtain.SafeAreaCompatibility = Enum.SafeAreaCompatibility.None
+curtain.DisplayOrder = 10_000
+do
+	local black = Instance.new("Frame")
+	black.BackgroundColor3 = Color3.new()
+	black.BorderSizePixel = 0
+	black.Size = UDim2.fromScale(1, 1)
+	black.Parent = curtain
+	curtain.Parent = (Players.LocalPlayer :: Player):WaitForChild("PlayerGui")
+	task.delay(15, function()
+		curtain:Destroy()
+	end)
+end
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
@@ -653,6 +679,7 @@ end
 local loadMs = (os.clock() - started) * 1000
 
 local initRan, initFailed = runPhase("init")
+curtain:Destroy()
 local startRan, startFailed = runPhase("start")
 
 local bootMs = (os.clock() - started) * 1000

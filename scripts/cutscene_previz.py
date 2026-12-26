@@ -4869,7 +4869,8 @@ FOOT_SINK = 0.1
 # The hull's skin round the cabin and the door: a sitter at rest goes no
 # deeper than TOL into any of these (check_bodies), as nothing of it may be
 # seen through the side of the helicopter.
-HULL_SKIN = frozenset(("Cockpit Side", "Left Wall", "Right Wall", "Sliding Door", "Door Seam", "Stripe", "Cross Plate"))
+HULL_SKIN = frozenset(("Cockpit Side", "Left Wall", "Right Wall", "Sliding Door", "Door Seam", "Stripe",
+                       "Life Ring Plate"))
 FLOORS = frozenset(("Floor", "Belly Edge", "Door Sill", "Cockpit Floor"))
 GRIP = 0.1  # a hand reaching up from the hang may rest on the floor's edge at the door (EDGE) by this
 EDGE = frozenset(("Floor", "Door Sill", "Door Rail", "Belly Edge"))

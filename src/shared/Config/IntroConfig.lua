@@ -500,7 +500,7 @@ IntroConfig.Words = table.freeze({
 	Night = "THE LAST QUIET NIGHT",
 	Press = "TURN ON THE TV",
 	Skip = "SKIP",
-	-- Under the title on a FIND THE WAY OUT map, which has no towers; everywhere else it is CampaignConfig.Copy.ModeLine.
+	-- Under the title on a FIND THE WAY OUT map, which has no towers; everywhere else it is CampaignConfig.Copy.FilmLine.
 	WayOutLine = "Turn on the lights. Open the exit door. Get out.",
 	Show = "COUNTY NEWS",
 	Breaking = "BREAKING NEWS",

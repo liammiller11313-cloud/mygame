@@ -37,6 +37,8 @@ local Remotes = require(Shared.Net.Remotes)
 local Signal = require(Shared.Util.Signal)
 local Trove = require(Shared.Util.Trove)
 
+local RedCross = require(script.Parent.RedCross)
+
 local MapService = {}
 
 MapService.mapChanged = Signal.new() -- (mapId: string, root: Model)
@@ -498,6 +500,17 @@ function MapService:load(mapId: string): boolean
 		end
 	end
 	clone.Parent = liveFolder()
+	--[[ A red cross is an emblem the law protects, and none of them is in this game: see
+	     Level/RedCross. In the world already, because it feels for a union's shape with rays; and
+	     before anybody is told that the map is there, or copies a medkit out of it. Guarded for the
+	     same reason as the two above. ]]
+	local seen, why = pcall(RedCross.clear, clone, mapId)
+	if not seen then
+		warnOnce(
+			"cross:" .. mapId,
+			string.format("%s was not looked over for red crosses: %s", mapId, tostring(why))
+		)
+	end
 	--[[ After parenting, so the sky and the music are lifted out of a model that
 	     is already live rather than out of one still being assembled. ]]
 	--[[ The definition rides along so the map's own mix preferences — currently

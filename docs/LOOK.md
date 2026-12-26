@@ -158,19 +158,24 @@ pixels taller than the lines in it.
 
 ### Tonight's sheet and the mode cards
 
-Paper on a wall, not panels: `Panel` at 0.06 (a card at 0.25) with the house
-grime, a 2 px edge and square corners. The edge says what state a thing is in, one
-step at a time: `Border` at rest, `BorderBright` under a mouse, a pad or a thumb,
-`Accent` for the one that is current. `AccentBright` is for what is lit: a title
-being looked at, the mast's lamp, the last ten seconds. PARTY has both for as long
-as somebody's invitation waits behind it. The party's row over PLAY is round, as
-people are: a colored plate with a letter under each face, a green ring and tick
-for READY (`UITheme.Party`), the one green in the menu. A mode with a photograph
-(`UITheme.ModeCard.Pictures`) has it over the whole card, dimmed until it is looked
-at, with the dark rising under its name. One without draws what its rules come down
-to, out of the configs: a tube for every wave, the two sides of the tape, the light
-towers wired to the mast. The sheet has three faint claw marks in the one corner nothing is written in and a
-strip of the case files' tape, and neither moves.
+Paper on a wall, not panels: `Panel` at 0.06 (a card at 0.25) with the house grime, a 2
+px edge and square corners. The edge says what state a thing is in, one step at a time:
+`Border` at rest, `BorderBright` under a mouse, a pad or a thumb, `Accent` for the one
+that is current. `AccentBright` is for what is lit: a title being looked at, the mast's
+lamp, the last ten seconds. PARTY has both for as long as somebody's invitation waits
+behind it. The party's row over PLAY is round, as people are: a colored plate with a
+letter under each face, a green ring and tick for READY (`UITheme.Party`), the one green
+in the menu. A mode with a photograph (`UITheme.ModeCard.Pictures`) has it over the
+whole card, dimmed until it is looked at, with the dark rising under its name, its words
+a step brighter and a dark edge round every letter. An upright card shows less than a
+third of a picture 16 to 9: the config says what in it the card is about, and that
+stands in the card's middle. One without draws what its rules come down to, out of the
+configs: a tube for every wave, the two sides of the tape, the light towers wired to the
+mast, one of four still standing. Under a card's name stands what the mode is, a
+sentence to a line where there is room, on a computer and on a tablet; under that who
+can play it and how long it takes, and neither says what the other does. A phone's card
+has its name alone. The sheet has three faint claw marks in the one corner nothing is
+written in and a strip of the case files' tape, and neither moves.
 
 ### The outside
 
@@ -295,7 +300,7 @@ tile changes with it. The one thing drawn twice is a pickup nobody has made a mo
 of: a tile is forty pixels high, so it has its own version of those (below).
 
 **It keeps the model's own colours, materials and textures.** The wooden stock, the
-red cross and the orange bottle are what say which thing it is. Most of the guns are
+first-aid case and the orange bottle are what say which thing it is. Most of the guns are
 black, though, and a black gun on a black tile is a hole, so three things help it:
 
 - **A plate**: a soft patch of lamplight behind the picture, brightest behind the gun

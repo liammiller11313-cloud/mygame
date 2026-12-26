@@ -795,6 +795,8 @@ function RequisitionController:close()
 	state.open = false
 	gui.Enabled = false
 	GamepadFocus.release(closeButton)
+	-- Always given back, also what this never took: see BackpackController's close.
+	state.suppressed = true
 	setSuppressed(false)
 	claimCursor(false)
 	if menuIsOpen() then

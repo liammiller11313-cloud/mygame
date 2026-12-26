@@ -2,8 +2,8 @@
 from stuff import *
 INTERIOR, PADDING, OLIVE_DARK, OLIVE = (40, 42, 34), (62, 66, 52), (52, 57, 38), (78, 85, 54)
 SEAT, STRAP, TUBE, NET, PANEL, CUSHION = (118, 36, 30), (150, 124, 62), (150, 152, 150), (92, 88, 64), (26, 28, 29), (54, 58, 50)
-CROSS, WHITE, GUN, BLACK, AMBER, STEEL = (188, 32, 28), (230, 230, 226), (46, 47, 50), (20, 20, 22), (226, 148, 44), (128, 131, 136)
-MUD = (92, 78, 56)
+RED, WHITE, GUN, BLACK, AMBER, STEEL = (188, 32, 28), (230, 230, 226), (46, 47, 50), (20, 20, 22), (226, 148, 44), (128, 131, 136)
+MUD, GREEN = (92, 78, 56), (0, 128, 76)
 _m = {}
 def once(name, f, *a, **k):
     if name not in _m: _m[name] = f(name, *a, **k)
@@ -107,9 +107,9 @@ def cloth(name, base, seed=0., stripe=None):
     return n.done(c, .88, 0., n.add(n.mul(f, .2), n.mul(n.noise(3.2, n.R, 4, .55, 1.6, seed + 2), .8)), .03)
 
 def kitbox(name, cx, cy):
-    """Red paint, a white square's worth of cross on it, chipped at the corners."""
+    """Green paint with a white cross on it, which is the first-aid sign anybody may use (the red one is not), chipped at the corners."""
     n = N(name); x, y = n.abs(n.sub(n.X[0], cx)), n.abs(n.sub(n.X[1], cy)); wob = n.mul(n.sub(n.noise(16, n.R, 3, .6, 0, 2), .5), .012); arm = lambda p, q: n.mul(n.step(n.add(p, wob), .125, .108), n.step(n.add(q, wob), .295, .278)); cr = n.math('MAXIMUM', arm(x, y), arm(y, x)); fr = n.step(n.X[2], -3.24, -3.22); cr = n.mul(cr, fr); big = n.noise(2, n.R, 5, .6, .4, 3); f = n.noise(26, n.R, 3, .6, 0, 4)
-    c = n.new_mix(A(CROSS, .85), n.add(.70, n.add(n.mul(big, .36), n.mul(f, .16)))); c = n.mix(c, n.new_mix(A(WHITE, .82), n.add(.76, n.mul(big, .3))), n.mul(cr, n.step(n.noise(5, n.R, 6, .72, 0, 6), .30, .36))); e = n.mul(n.edge(.05, .015, .16), n.step(n.noise(7, n.R, 5, .66, 0, 5), .32, .52)); ch = n.step(n.noise(4.2, n.R, 6, .72, 0, 8), .635, .66); m = n.math('MAXIMUM', e, n.mul(ch, .8)); gr = n.step(n.noise(1.7, n.R, 5, .66, .6, 12), .48, .72); c = n.mix(c, A((70, 44, 34)), n.mul(gr, .38)); c = n.mix(c, A((120, 118, 114)), n.mul(m, .85)); return n.done(c, n.add(.36, n.mul(big, .22)), n.mul(m, .7), n.add(n.mul(f, .05), n.mul(ch, -.15)), .02)
+    c = n.new_mix(A(GREEN, .95), n.add(.70, n.add(n.mul(big, .36), n.mul(f, .16)))); c = n.mix(c, n.new_mix(A(WHITE, .82), n.add(.76, n.mul(big, .3))), n.mul(cr, n.step(n.noise(5, n.R, 6, .72, 0, 6), .30, .36))); e = n.mul(n.edge(.05, .015, .16), n.step(n.noise(7, n.R, 5, .66, 0, 5), .32, .52)); ch = n.step(n.noise(4.2, n.R, 6, .72, 0, 8), .635, .66); m = n.math('MAXIMUM', e, n.mul(ch, .8)); gr = n.step(n.noise(1.7, n.R, 5, .66, .6, 12), .48, .72); c = n.mix(c, A((70, 44, 34)), n.mul(gr, .38)); c = n.mix(c, A((120, 118, 114)), n.mul(m, .85)); return n.done(c, n.add(.36, n.mul(big, .22)), n.mul(m, .7), n.add(n.mul(f, .05), n.mul(ch, -.15)), .02)
 
 def screens(name): n = N(name); return n.done(n.pic('panel'), .25, 0.)
 def dash(name):

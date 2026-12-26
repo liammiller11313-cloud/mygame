@@ -341,6 +341,11 @@ export type GateSpec = {
 	vanish: boolean,
 	--[[ What the arrow says it is pointing at, once every generator is live. ]]
 	label: string,
+	--[[ What the server furnishes the room with, for a room its author left bare
+	     (server Level/LootRoomDressing, which knows the words). It only adds, on
+	     the copy that is played, and lights it as the gate goes. Leave it out and
+	     the room is as it was built. ]]
+	dress: string?,
 }
 
 --[[
@@ -856,6 +861,10 @@ local DEFINITIONS: { PuzzleDefinition } = {
 			--[[ Gone rather than ghosted. See GateSpec. ]]
 			vanish = true,
 			label = "LOOT ROOM",
+			--[[ The stock room of VOLT, the shop whose name stands over the gate:
+			     shelves, a workbench, the switch cabinet the generators feed, a
+			     Tesla coil beside the rifle. ]]
+			dress = "Volt",
 		}),
 
 		--[[ Half the vault's cash and the same restock, because the generators

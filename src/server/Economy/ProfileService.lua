@@ -185,9 +185,14 @@ local MAX_ATTEMPTS = 5
 local RETRY_BASE = 1.5
 
 --[[ A load that takes longer than this hands the player a degraded profile
-     rather than leaving them staring at a menu that will not open. They can
-     still play; nothing will be written. ]]
-local LOAD_TIMEOUT = 30
+     rather than leaving them staring at a shop that will not open. They can
+     still play; nothing will be written. As long as a held lock is waited for
+     (LOCK_WAIT). It was 30 seconds, and a store that did not answer for one
+     minute cost everybody who joined in it whatever they earned in that whole
+     visit: a blank profile is never tried again. Nobody waits for it to play:
+     a body does not need a profile, and the guns are handed out again when it
+     comes. ]]
+local LOAD_TIMEOUT = 100
 
 --[[ Unless the store is answering and the answer is "locked". Then the real
      profile is there and will be free, and it is waited for, a little past the

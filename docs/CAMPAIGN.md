@@ -70,7 +70,7 @@ it is in your own street. After it the round's READY gate is up as always.
   street, at 0:22 on the Backrooms. Upload it from your own account.
 - **The room and the street.** Without anything from you the film builds them out of Roblox's own parts. The better ones,
   modeled in Blender, are in two files: the living room in `models/LivingRoom-1.glb`, and the house's front with the street
-  in `models/Cutscenes-1.glb`, which brings the helicopter of the escape as well. Import each once, as below, and the films
+  in `models/Cutscenes-2.glb`, which brings the helicopter of the escape as well. Import each once, as below, and the films
   use them from the next time you press Play. A piece you delete out of one, or that has lost its pictures, is built out of
   parts again.
 - **Seeing it now.** In Studio, from the server's command bar: `workspace:SetAttribute("FL_DebugTest", "Intro")`.
@@ -101,17 +101,17 @@ it is in your own street. After it the round's READY gate is up as always.
 **Bringing the models in**, each file once:
 
 1. In Studio, with the place open and not playing: **Import 3D** (on the Home tab, or under File), and pick
-   `~/Documents/mygame/models/LivingRoom-1.glb`, or `Cutscenes-1.glb` in the same folder.
+   `~/Documents/mygame/models/LivingRoom-1.glb`, or `Cutscenes-2.glb` in the same folder.
 2. Leave every setting as it is, and press **Import**. It takes a minute: 58 meshes in the one, 41 in the other, and their
    pictures are in the file.
-3. A model `LivingRoom-1` (or `Cutscenes-1`) stands in the **Workspace** now. Drag it into **ReplicatedStorage → Assets**
+3. A model `LivingRoom-1` (or `Cutscenes-2`) stands in the **Workspace** now. Drag it into **ReplicatedStorage → Assets**
    (beside your guns in **Weapons** is fine too), and save the place.
 4. Press Play. The Output says what came:
 
    ```
    [Fading Light] the living room of the Campaign's film is the one out of LivingRoom-1.glb: all 58 pieces.
-   [Fading Light] the street of the Campaign's first film is the one out of Cutscenes-1.glb: all 25 pieces.
-   [Fading Light] the helicopter of the escape is the one out of Cutscenes-1.glb: all 16 pieces.
+   [Fading Light] the street of the Campaign's first film is the one out of Cutscenes-2.glb: all 25 pieces.
+   [Fading Light] the helicopter of the escape is the one out of Cutscenes-2.glb: all 16 pieces.
    ```
 
    With fewer it names the ones that are missing. If it says nothing about one of them, that model is in neither Assets
@@ -124,6 +124,13 @@ it is in your own street. After it the round's READY gate is up as always.
    ```
 
    One that was not there in time is named, and is built out of parts in that film.
+
+**If `Cutscenes-1` is in your Assets**, from before alpha 79: its helicopter has a red cross on each side and a red
+first-aid box in its cabin. The red cross is a protected emblem and may not be in a game, so on that helicopter the game
+covers all three, with a **life ring** on a white plate and with a green box, and the Output says so. `Cutscenes-2.glb` is
+the same file with the life rings and the green box painted on. Import it as above. While both are there the new one is
+used, whichever of them the game finds first, and then `Cutscenes-1` can be deleted from Assets. The house and the street
+are the same in both. For a picture with no red cross in it, a thumbnail or an ad, take one from alpha 79 or later.
 
 A screen asks for the house and the street while the lobby counts down to a Campaign round, and for the helicopter
 twenty seconds into the round and again as its last wave ends. The first film waits up to three seconds in the black for
@@ -643,8 +650,8 @@ IN 30`, and can be closed before that.)
 - **MAIN MENU** on the poster (RETURN TO LOBBY for somebody alone) goes to the menu at once.
 - From the menu, picking a mode starts the lobby countdown, and the map vote runs
   alongside it, as on a fresh server. A Campaign vote offers all four maps.
-- However early somebody picks, that countdown runs out no sooner than 50 seconds
-  after the round ended (38 on a full server of eight).
+- However early somebody picks, that countdown runs out no sooner than 42 seconds
+  after the round ended (30 on a full server of eight).
 
 ### Overtime
 
@@ -697,7 +704,7 @@ The pips carry their tower's number: grey (no power yet), the number and an outl
 breathing amber (the one to light next, its puzzle done or not), amber rising behind
 the number (being lit), a red outline pulsing over the stalled fill (too many
 zombies in its circle), warm all over (lit), flashing red (a boss or a crowd is
-putting it out), a red cross (just went out), a red outline and number (out, ready
+putting it out), a red X (just went out), a red outline and number (out, ready
 to relight). The road between two pips lights once both are lit, and the road into
 the mast once every tower has been. After them a diamond stands for the radio mast:
 hollow, then breathing with the red lights on standby, then flashing with them once
@@ -1263,7 +1270,7 @@ ReplicatedStorage
 ### The helicopter: `Assets/Objectives/Helicopter` (optional)
 
 There are three, and the first of them that is there flies: **your own**, a model of that name (below); **the
-modeled one** out of `models/Cutscenes-1.glb`, once that is imported ([how](#the-film-before-it-the-last-quiet-night));
+modeled one** out of `models/Cutscenes-2.glb`, once that is imported ([how](#the-film-before-it-the-last-quiet-night));
 and **the built-in**, made of parts. The modeled one is the built-in again with rounded metal, a real cabin and worn
 paint: the same size, the same door and seats, the same lamps, so the escape is the same film. It flies only whole. While
 one of its 16 pieces is missing, or has not come to a player's screen in time, that screen sees the built-in.
@@ -1273,10 +1280,12 @@ two seats in the doorway and four troop seats inside, both cockpit seats empty.
 Its navigation, tail, cabin and door lights are on (the door's is a warm loading
 light on the door sitters and the sill, reaching only just past the ground, so the
 ground under the belly stays dark); the cockpit has no light, its panel glowing by
-itself. The windows are glass at 0.6 see-through, with a little reflection. RESCUE
+itself. The windows are glass at 0.6 see-through, with a little reflection. On the right
+door and on the slid one is a life ring on a white plate, and the first-aid box in
+the cabin is green with a white cross: no red cross, which no game may show. RESCUE
 is lettered on both sides of the tail cone, and FL-205 on the fin's right face (on
 the door side it would sit behind the tail rotor). 45.7 studs nose to tail, a
-39.4-stud rotor, 396 parts; a phone builds it without the 76 that are only
+39.4-stud rotor, 404 parts; a phone builds it without the 76 that are only
 close-up dressing (the
 cockpit's and the cabin's fittings, the cargo hook, the lettering and their
 like), with the same lights, size and named parts.
@@ -1381,7 +1390,7 @@ ReplicatedStorage
 | markers | the automatic picks |
 | a `Light Tower Puzzle Spot` | the game's own spot 20 to 50 studs out, then just outside the ring, then right beside the junction box |
 
-The sounds are stand-ins for now, thirteen of them: docs/AUDIO_NEEDED.md (Campaign).
+Nine of the sounds are stand-ins still: docs/AUDIO_NEEDED.md (Campaign).
 
 ---
 
@@ -1498,8 +1507,9 @@ shows in the Output window; in a live game, open the console with F9. The
 | `[CutsceneController] ReplicatedStorage.Assets.Objectives.Helicopter is a Folder, not a Model, so the escape flies the built-in helicopter instead: select your helicopter's parts, group them with Cmd+G and name that Model Helicopter` (or `is a MeshPart`, `is a Part` …) | your `Helicopter` in ReplicatedStorage is not a Model, so that screen flies the built-in one | Select its parts, group them with Cmd+G, and name the Model `Helicopter`. |
 | `[Campaign.Cutscene] ServerStorage.Assets.Objectives.Helicopter is a Folder, not a Model, so every screen flies the built-in helicopter instead: …` | the same, for one kept in ServerStorage, which is then not copied across | As above. |
 | `[Campaign.Cutscene] the supplied Helicopter could not be copied for the clients: …` | the helicopter in ServerStorage could not be copied across | Move it to `ReplicatedStorage > Assets > Objectives` yourself. |
-| `[Fading Light] a model of your own flies the escape: Assets > Objectives > Helicopter. Give it another name to see the game's.` | you have a helicopter of your own, and it wins over the modeled one out of `Cutscenes-1.glb` | Nothing, if that is what you want. |
-| `[Cutscene] the helicopter out of parts flies, for these meshes did not come in time: …` (or `… the place has 15 of the 16 meshes`) | the modeled helicopter flies only whole, and on this screen it was not | Once, on a slow line: nothing. Every time: import `Cutscenes-1.glb` again, and send Claude the line. |
+| `[Fading Light] a model of your own flies the escape: Assets > Objectives > Helicopter. Give it another name to see the game's.` | you have a helicopter of your own, and it wins over the modeled one out of `Cutscenes-2.glb` | Nothing, if that is what you want. |
+| `[Fading Light] the imported helicopter is an older one with a red cross painted on it, which the game covers with a life ring. …` | the model from before alpha 79 is in Assets, and the one without the cross is not | Nothing is wrong on the screen. Import `models/Cutscenes-2.glb` when you have a minute, and delete `Cutscenes-1`. |
+| `[Cutscene] the helicopter out of parts flies, for these meshes did not come in time: …` (or `… the place has 15 of the 16 meshes`) | the modeled helicopter flies only whole, and on this screen it was not | Once, on a slow line: nothing. Every time: import `Cutscenes-2.glb` again, and send Claude the line. |
 | `[CutsceneController] the helicopter's meshes could not be put on, so the one out of parts flies: …` | something is wrong with the imported helicopter | Send Claude the line. |
 | `[CutsceneController] the cutscene could not be built: …` | the escape could not start on that screen, most often because of a broken supplied helicopter | Take your `Helicopter` out of `Assets/Objectives` and try again, and send Claude the line. |
 | `[BuildLightTower] ServerScriptService.Server.Assets.LightTowerModel is missing. Is Rojo connected and synced?` (or `[BuildHelicopter] ReplicatedStorage.Shared.Models.HelicopterModel is missing …`) | the studio-script could not find the game's code in your place | Connect Rojo and sync, then paste it again. |
@@ -1748,12 +1758,13 @@ saw.
 
 ### Menu and start
 
-- [ ] PLAY on the main menu opens three cards, CLASSIC, VERSUS and CAMPAIGN ("Light
-      the towers. Power the mast. Get out."). Pick CAMPAIGN with the mouse, with a
-      gamepad (A) and on a phone (640 × 360): the cards stand side by side on every
-      screen, none overlap, and each is easy to tap. On a narrow card CAMPAIGN is
-      set a little smaller, on the same line as the other two, and a JOIN IN
-      PROGRESS tag wraps onto two lines.
+- [ ] PLAY on the main menu opens four cards, CLASSIC, VERSUS, CAMPAIGN ("Work
+      together. Light the towers. Escape in a helicopter.") and EVERY MAN FOR
+      THEMSELVES. Pick CAMPAIGN with the mouse, with a gamepad (A) and on a phone (640
+      × 360): the cards stand side by side on a computer and two over two on a tablet
+      and a phone, none overlap, and each is easy to tap. On a narrow card CAMPAIGN is
+      set a little smaller, on the same line as the other two, and a JOIN IN PROGRESS
+      tag wraps onto two lines.
 - [ ] CAMPAIGN is in the Play panel's mode row too.
 - [ ] Alone, a Campaign round starts.
 - [ ] Its map vote shows all four maps, BACKROOMS too. (What follows is Zombieville,
@@ -2133,12 +2144,12 @@ saw.
       `EndRound` or `EndRound:wipe` test switch (docs/RANDOM_EVENTS.md, *Studio
       test switches*); it skips the finale and the film.
 - [ ] PLAY AGAIN on the poster: the menu opens with a CAMPAIGN countdown, the map
-      vote opens with it once the 30 seconds after the round are
-      up, and the next Campaign round starts about 50 seconds after the last one
+      vote opens with it once the 22 seconds after the round are
+      up, and the next Campaign round starts about 42 seconds after the last one
       ended.
 - [ ] With two players, only one of them presses PLAY AGAIN: the other goes to the
       menu at 20 seconds. Tonight's sheet shows them that countdown (it always shows what
-      the server is doing), and about 30 seconds after the end the map vote card
+      the server is doing), and about 22 seconds after the end the map vote card
       comes up over it as well. They vote on it, and nothing else: they are in the
       round when it starts. If they neither vote nor pick CAMPAIGN, it starts
       without them.
@@ -2199,7 +2210,7 @@ With `Debug.PreviewCutscene` off (as committed):
       seconds in, then the lobby counting down, and the next Classic round starts
       by itself about 50 seconds after the last one ended. A Classic wipe still
       sends everybody to the menu at 8 seconds, except whoever has pressed PLAY
-      AGAIN on the poster by then: their round starts about 50 seconds after the
+      AGAIN on the poster by then: their round starts about 30 seconds after the
       last one ended.
 - [ ] Classic takes a friend in as Campaign does: at once before wave 1 or in a
       breather, otherwise at the next breather, at any wave (`YOU JOIN IN 0:42`).
@@ -2208,7 +2219,7 @@ With `Debug.PreviewCutscene` off (as committed):
       halves.
 - [ ] Versus with 4 players: at half time everybody presses RETURN TO LOBBY and
       picks CAMPAIGN. No Versus round starts when the half-time clock runs out,
-      none starts 30 seconds after the Campaign round ends, and the next Versus
+      none starts once the Campaign round's poster is gone, and the next Versus
       match starts at half 1.
 
 ### Edge cases with several players

@@ -38,17 +38,18 @@ def meshes(path):
 
 
 def pieces(module):
-    """The same six numbers of every piece in the table."""
+    """The same six numbers of every piece in the table, by what its mesh is called in the file."""
     text = (ASSETS / (module + ".lua")).read_text(encoding="utf-8")
     three = r"(?:V|Vector3\.new)\(([^)]*)\)"
     rows = re.findall(r"^\t(\w+) = \{\s*center = " + three + r",\s*size = " + three, text, re.M)
-    return {name: [float(v) for v in (middle + "," + size).split(",")] for name, middle, size in rows}
+    called = dict(re.findall(r'^\t(\w+) = \{\n(?:\t\t.*\n)*?\t\tcalled = "(\w+)"', text, re.M))
+    return {called.get(n, n): [float(v) for v in (middle + "," + size).split(",")] for n, middle, size in rows}
 
 
 for file, module, how in (
     ("Gunsmith-1.glb", "ImportedSmithPieces", "models/pack_smith.py"),
     ("LivingRoom-1.glb", "ImportedRoomPieces", "models/pack_room.py"),
-    ("Cutscenes-1.glb", "ImportedCutscenePieces", "models/pack_film.py"),
+    ("Cutscenes-2.glb", "ImportedCutscenePieces", "models/pack_film.py"),
 ):
     known, path = pieces(module), MODELS / file
     if not path.exists():

@@ -273,8 +273,7 @@ loads the Output lists them: `[AlarmService] Zombieville: 4 car(s) can have an a
 **If a car you can see is not in that line, its name is the reason: rename the model.** A map with no car has shop
 alarms instead, a red box over a window that breaks (shoot the box to stop it); one with neither has none.
 
-The horn is a stand-in. For a real one, put its id in `CarHorn` in `AudioConfig.Event` (one row,
-which says how).
+The horn is a real one since alpha 79 (`CarHorn` in `AudioConfig.Event`): one honk, cut to 0.55 s and played every 0.9.
 
 ## The bonus
 
@@ -458,15 +457,14 @@ numbers as everybody else.
 | Key | Id | |
 |---|---|---|
 | `Event.Siren` | `121756878891042` | real |
-| `Event.Thunder` | *(stand-in)* | the failure sting, low-pitched — passes for distant thunder |
+| `Event.Thunder` | `133005872302726` | real |
 | `Event.Radio` | *(stand-in)* | the objective blip — passes for a transmission opening |
-| `Event.CarHorn` | *(stand-in)* | the siren, an octave up and cut to a beep; one row to change |
+| `Event.CarHorn` | `127513531122725` | real |
 | `Event.LampOut` | *(stand-in)* | the panel's switch, pitched low |
-| `Event.RainLoop` | *(silent)* | **no id yet** — there is no rain sample in this project, and a wrong loop running for two minutes is worse than none |
+| `Event.RainLoop` | `5911952995` | real, and silent if Roblox refuses it: a wrong loop running for two minutes is worse than none |
 
-The three non-siren rows are one id each away from being real, and the rain loop
-is already **wired**: the client plays it on the rain volume, guarded on the id
-being non-empty. Drop an id into that row and rain has sound with no code change.
+The two stand-ins are one id each away from being real. The client plays the rain loop on the
+rain volume, guarded on the id being non-empty.
 The rain and the thunder follow AMBIENCE in SETTINGS; the siren and the radio are
 SOUND EFFECTS.
 
@@ -540,7 +538,8 @@ under a special, so the poses can be reviewed from a client. **Models** stands u
 the things this game builds in code, from the pickups to the Tank's rock, so what
 each looks like can be judged in the real engine without playing to it. **Special** puts
 the next of the ten special infected 24 studs in front of you, the bosses too, so the way
-each one moves can be watched (`Special:Hunter` for that one).
+each one moves can be watched (`Special:Hunter` for that one). **LootRoom** opens
+Zombieville's loot room as if the last generator had just been powered.
 **Intro** plays the film a Campaign round opens with, on every screen in the server,
 whatever is going on (a round goes on under it). **Voices** says the lines of that film's
 TV in the voices Roblox has, one after another, with the number of each on the screen, to
@@ -562,6 +561,7 @@ workspace:SetAttribute("FL_DebugTest", "Special")
 workspace:SetAttribute("FL_DebugTest", "Special:Hunter")
 workspace:SetAttribute("FL_DebugTest", "Tank")
 workspace:SetAttribute("FL_DebugTest", "LastLight")
+workspace:SetAttribute("FL_DebugTest", "LootRoom")
 workspace:SetAttribute("FL_DebugTest", "Dark")
 workspace:SetAttribute("FL_DebugTest", "Restock")
 workspace:SetAttribute("FL_DebugTest", "God:on")
@@ -641,6 +641,7 @@ the Play session starts.
 | `LastLight` | Last Light now, on its own 40-second clock: the red flare over the pad the real pick chooses, the EVAC arrow, `FL_InLight` on every survivor, the horde lured at 15 s and the searchlight at 10 s. At its zero the Output says who would have been EXTRACTED and who would have HELD THE LINE, and everything goes back |
 | `Dark` | wave 13's lights now, whatever the wave: the lamps one by one toward you, or the sky's light failing on a map with no lamps near |
 | `Restock` | the item restock a breather does, now (`LevelService:restockItems`, without the wave's item roll, as the Airdrop does it). Items appear on the free pads near the team, and the Output has one line per item section: how many pads it has (and how many are claimed for the round, holding stock or free), what it placed, and why it placed no more. See *Restock* below |
+| `LootRoom` | Zombieville's loot room open now, in Classic, Versus and Every Man: every generator that is still dead is powered through the puzzle's own code, so the gate goes, the lamps inside come on, the rifle and the money can be taken and the horde comes (`Calm:on` first for pictures in peace). Refused where no generators are armed, and when the room is open already |
 | `God` | switches God mode on or off; `God:on` and `God:off` set it outright. While it is on, no survivor takes damage, goes down or dies from anything the game does, and anybody already down stops bleeding out. See *God and Calm* below |
 | `Wall` | the wave's next wall now, in Classic or Campaign while a wave is on: the howl from its side, the pulse, and 3.5 s later the drums and the horde, from that side. `Wall:fake` is the false alarm: the howl, then nothing for 14 to 20 s, then the wall. Not with Calm on, which keeps the horde away |
 | `Crying` | the Witch, put down now as the break before her wave does it: 90 studs off or more, out of everybody's line, and only her crying says so. The Output says how far off and where. It works with Calm on. (`Special:Witch` puts one 24 studs in front of you, which wakes her in 2.5 s) |

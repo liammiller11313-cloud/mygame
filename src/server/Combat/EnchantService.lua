@@ -268,6 +268,11 @@ local function onSlotChanged(player: Player, slot: string)
 	if ok and weaponId == grant.weaponId then
 		return -- same gun, still enchanted
 	end
+	--[[ On the floor a gun that cannot be fired from there is put by, and a pistol lent for it
+	     (InventoryService:setIncapacitated). It comes back as it was, with this on it. ]]
+	if player:GetAttribute(Attributes.Player.State) == Enums.SurvivorState.Incapacitated then
+		return
+	end
 
 	bySlot[slot] = nil
 	publish(player, slot, "")

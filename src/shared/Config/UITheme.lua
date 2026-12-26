@@ -1929,7 +1929,7 @@ UITheme.Tonight = table.freeze({
 })
 
 --[[
-	The three mode one-sheets on the mode page (UI/ModeCards). Reference px.
+	The four mode one-sheets on the mode page (UI/ModeCards). Reference px.
 	Each motif is drawn in a MotifWidth x MotifHeight design box and scaled to
 	the room the card leaves it, never past MotifScaleMax. Every motif part is
 	under 200 px at any scale, so its strikes use Feel.StrikeFast.
@@ -1943,9 +1943,14 @@ UITheme.ModeCard = table.freeze({
 	TitleRow = 58,
 	TitleRowCompact = 34,
 	TitleMin = 22,
-	PitchRow = 40,
-	-- The pitch line shows on cards at least this tall, never on a phone.
+	--[[ The pitch: three lines of PitchSize. On a card lying down it has the whole width, so two
+	     do, and it stands closer to the lines over and under it. It shows on cards at least this
+	     tall, standing and lying, and never on a phone. ]]
+	PitchRow = 52,
 	PitchAt = 300,
+	PitchRowLying = 35,
+	PitchGapLying = 4,
+	PitchAtLying = 160,
 	MetaRow = 16,
 	MotifWidth = 160,
 	MotifHeight = 110,
@@ -1987,18 +1992,34 @@ UITheme.ModeCard = table.freeze({
 	-- Under this a motif is a smudge: the card goes without.
 	MotifScaleMin = 0.4,
 	--[[ A photograph for a mode's card, over all of it and behind its words, in
-	     place of the drawing: an Image id for each mode, or "" to keep the
-	     drawing. Upright, about 2:3 (docs/ASSET_WISHLIST.md says what to shoot).
-	     One that will not load leaves the drawing where it was. ]]
+	     place of the drawing.
+
+	         image  its Image id, "rbxassetid://" and the number, or "" to keep the
+	                drawing. One that will not load leaves the drawing where it was.
+	         shape  how many times as wide as it is tall. A script cannot ask a
+	                picture that, so it has to be right here.
+	         x, y   what in it the card is about, as a share of its width from the
+	                left and of its height from the top. The card has that in its
+	                middle, or as near to it as the picture's edge allows, whatever
+	                is asked: nothing of a card is ever left empty.
+
+	     A card on a computer is upright and shows less than a third of a picture that
+	     is 16 to 9, so `x` is worth setting: 0.3 for somebody who stands left of the
+	     middle. docs/ASSET_WISHLIST.md says what makes a good one and how to put it
+	     in. ]]
 	Pictures = table.freeze({
-		Campaign = "rbxassetid://118965070373288",
-		Classic = "",
-		Versus = "",
+		Campaign = table.freeze({ image = "rbxassetid://140535780770701", shape = 16 / 9, x = 0.5, y = 0.5 }),
+		Classic = table.freeze({ image = "", shape = 16 / 9, x = 0.5, y = 0.5 }),
+		Versus = table.freeze({ image = "rbxassetid://93742356640033", shape = 16 / 9, x = 0.5, y = 0.5 }),
+		EveryMan = table.freeze({ image = "rbxassetid://122728557660128", shape = 16 / 9, x = 0.5, y = 0.5 }),
 	}),
 	--[[ What a photograph is multiplied by on a card nobody is looking at, and how
 	     clear the dark over it is, from its top edge to its foot: enough for the
 	     number and the tag to read, clear where the picture is, and nearly solid
-	     under the title. ]]
+	     under the words. It rises where the title of a card begins, PictureWordsAt
+	     of its height down, and on a card whose words begin higher it rises as much
+	     higher. A tablet's card, lying down with a line under its title, is mostly
+	     words, and has a dark of its own that lets more of the picture by. ]]
 	PictureRest = Color3.fromRGB(176, 172, 166),
 	PictureShade = table.freeze({
 		{ 0, 0.4 },
@@ -2007,6 +2028,15 @@ UITheme.ModeCard = table.freeze({
 		{ 0.72, 0.22 },
 		{ 1, 0.06 },
 	}),
+	PictureWordsAt = 0.605,
+	PictureShadeLying = table.freeze({
+		{ 0, 0.4 },
+		{ 0.3, 0.86 },
+		{ 0.52, 0.34 },
+		{ 1, 0.2 },
+	}),
+	-- The dark edge round every word over a photograph, which may be white just there.
+	PictureEdgeClear = 0.35,
 	-- The focus brackets stand this far outside the card.
 	BracketOut = 4,
 	--[[ The heading row over the cards: how clear its buttons' plates are, their
@@ -2022,7 +2052,7 @@ UITheme.ModeCard = table.freeze({
 	     TagWrapAt has two lines to fit JOIN IN PROGRESS in. ]]
 	TitleSize = 80,
 	TitleSizeCompact = 44,
-	PitchSize = 20,
+	PitchSize = 17,
 	PitchSizeMin = 14,
 	MetaSize = 14,
 	MetaSizeMin = 12,

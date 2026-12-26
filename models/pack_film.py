@@ -10,10 +10,13 @@ beside final/ lie the scripts it was made with. It can be run again whenever a p
 anew.
 
 What it does:
-  * models/Cutscenes-1.glb: all of it in one file, each set of pictures once, so that one import brings both films'
+  * models/Cutscenes-2.glb: all of it in one file, each set of pictures once, so that one import brings both films'
     models: the house and the street of THE LAST QUIET NIGHT, and beside them the helicopter of the escape;
   * the blades of both rotors become pieces of their own (HC_MainBlades, HC_TailBlades): the escape makes blades that
     turn half clear, and not the hub they are on;
+  * the pieces whose picture is another one than in the file before (Cutscenes-1.glb: a red cross on the helicopter's hull
+    and its slid door, which is a protected emblem, and a red first-aid box in its cabin) have letters behind their names (NAMES). The game
+    knows a piece by how its name begins, so it finds both, and by the letters it tells the new from the old;
   * src/server/Assets/ImportedCutscenePieces.lua: where each piece's middle is, how big it is and where its own frame
     is. Assets/ImportedCutscenes finds the import by these numbers;
   * models/source/cutscenes/<SET>/: the scripts and pieces.json.
@@ -29,7 +32,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from pack import join, read, write, V  # noqa: E402
 
-OUT = os.path.join(HERE, 'Cutscenes-1.glb')
+OUT = os.path.join(HERE, 'Cutscenes-2.glb')
 SOURCE = os.path.join(HERE, 'source', 'cutscenes')
 TABLE = os.path.join(HERE, '..', 'src', 'server', 'Assets', 'ImportedCutscenePieces.lua')
 SETS = ('HOUSE', 'STREET', 'HELI', 'CABIN')
@@ -38,6 +41,8 @@ MOST = 10000  # triangles a piece: the importer takes twice that
 AWAY = [48, 0, 0]  # the helicopter's frame in the file
 # What is cut in two: the shapes of a mesh that reach further than this from its axis are a piece of their own.
 BLADES = {'HC_MainRotor': ('HC_MainBlades', 5), 'HC_TailRotor': ('HC_TailBlades', 1)}
+# What a mesh is called in the file, where that is more than its piece's name. A picture that is changed again needs other letters.
+NAMES = {'HC_Hull': 'HC_HullRing', 'HC_DoorSlid': 'HC_DoorSlidRing', 'HC_Kit': 'HC_KitGreen'}
 # Frames of their own that pieces.json has only in words: x, y, z, turned about Y, tipped about X, rolled about Z.
 RESTS = {'HC_Searchlight': [0, 2.45, -9.95, 0, -25, 0], 'HC_MainRotor': [0, 13.6, 0.4], 'HC_TailRotor': [-0.62, 12.2, 24, 0, 0, 90]}
 
@@ -171,6 +176,7 @@ def table(all_):
             words = [f'center = {V([a + b for a, b in zip(d["middle"], d["origin"])])}', f'size = {V(d["box"])}']
             if any(d['origin']): words.append(f'origin = {V(d["origin"])}')
             if d['own']: words.append(f'rest = {turned(d["rest"])}')
+            if name in NAMES: words.append(f'called = "{NAMES[name]}"')
             out.append(f'\t{name} = {{\n' + ''.join(f'\t\t{w},\n' for w in words) + '\t},')
         return '\n'.join(out)
     text = '''--!strict
@@ -187,6 +193,8 @@ def table(all_):
 	           is the living room's (Shared/Config/IntroConfig, Room)
 	`rest`     only on what has a frame of its own (a car, a street lamp, a rotor): where that frame belongs, and
 	           turned how, in the room's frame or the helicopter's (Shared/Models/HelicopterModel)
+	`called`   only on what had another picture in an earlier file: what its mesh is called in this one, by which
+	           the two are told apart (Assets/ImportedSet)
 ]]
 
 local function V(x: number, y: number, z: number): Vector3
@@ -198,6 +206,7 @@ export type Piece = {
 	size: Vector3,
 	origin: Vector3?,
 	rest: CFrame?,
+	called: string?,
 }
 
 local STREET: { [string]: Piece } = {
@@ -228,13 +237,15 @@ def sources(folder):
 
 def main(folder):
     all_, files = pieces(folder)
+    # (No piece may begin like another one's longer name, or the game would take it for that.)
+    assert all(n in all_ and called.startswith(n) and not any(m.startswith(n) and m != n for m in all_) for n, called in NAMES.items())
     whole = {'asset': {'version': '2.0', 'generator': 'models/pack_film.py'}, 'scene': 0, 'scenes': [{'nodes': [0]}], 'nodes': [{'name': 'Cutscenes', 'children': []}]}
     binary, pictures = b'', 0
     for name, doc, more, here in files:
         binary, first = join(whole, binary, doc, more); pictures += len(doc.get('images', []))
         for own in here:
-            d = all_[own]; mesh = first + d['node']['mesh']; whole['meshes'][mesh]['name'] = own
-            node = {'name': own, 'mesh': mesh}; at = [a + b for a, b in zip(d['at'], d['origin'])]
+            d = all_[own]; mesh = first + d['node']['mesh']; called = NAMES.get(own, own); whole['meshes'][mesh]['name'] = called
+            node = {'name': called, 'mesh': mesh}; at = [a + b for a, b in zip(d['at'], d['origin'])]
             if any(at): node['translation'] = at
             whole['nodes'][0]['children'].append(len(whole['nodes'])); whole['nodes'].append(node)
         print(f'{name}: {len(here)} pieces, {sum(all_[n]["triangles"] for n in here)} triangles')

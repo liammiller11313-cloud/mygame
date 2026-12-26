@@ -53,6 +53,11 @@
 	                (the call a breather makes, without its wave's item
 	                roll), then one line per item section: its pads, what it
 	                placed, and why it placed no more
+	  LootRoom      Zombieville's loot room open now: every generator that is still
+	                dead is powered, through the puzzle's own code
+	                (PuzzleService:debugPowerAll), so the gate goes, the lamps come
+	                on, the weapon and the money can be taken and the horde comes.
+	                Calm first, for pictures in peace
 	  God           switches God mode on or off; God:on and God:off set it
 	                outright. No survivor takes damage, goes down or dies from
 	                anything the game does, and nobody already down bleeds out
@@ -1141,6 +1146,24 @@ local function callWall(value: string, argument: string?): string
 	return "done"
 end
 
+-- The loot room of the generators, as if the last of them had just been powered.
+local function openLootRoom(value: string): string
+	if not roundIsLive() then
+		return refuse(value, NO_ROUND)
+	end
+	local puzzles = Registry.find("PuzzleService")
+	local player = firstSurvivor()
+	if not puzzles or not player then
+		return refuse(value, "no live survivor has a body right now; set it again in a moment")
+	end
+	local done, text = puzzles:debugPowerAll(player)
+	if not done then
+		return refuse(value, text)
+	end
+	report(value, text .. ". The [LootRoom] line from the round's start says what stands in it")
+	return "done"
+end
+
 -- Two of the frights that are no random event (those are FL_DebugEvent's), each through the call a round makes.
 local function runFright(value: string, key: string): string
 	if not roundIsLive() then
@@ -1225,6 +1248,9 @@ function TestSwitches:debugTest(value: string): string
 	if not tail and (key == "crying" or key == "nest") then
 		return runFright(value, key)
 	end
+	if not tail and key == "lootroom" then
+		return openLootRoom(value)
+	end
 	if key == "endround" then
 		return endTheRound(value, argument)
 	end
@@ -1280,7 +1306,7 @@ function TestSwitches:debugTest(value: string): string
 	return refuse(
 		value,
 		string.format(
-			"not a test switch; the values are Book, Book:<%s>, Special, Special:<%s>, Tank, LastLight, Dark, Restock, God (God:on, "
+			"not a test switch; the values are Book, Book:<%s>, Special, Special:<%s>, Tank, LastLight, Dark, Restock, LootRoom, God (God:on, "
 				.. "God:off), Calm (Calm:on, Calm:off), Smith (Smith:on, Smith:off), Wall (Wall:fake), Crying, Nest, EndRound (EndRound:win, EndRound:wipe), Poses "
 				.. "(Poses:off, Poses:cycle, Poses:<column>, Poses:down:<name>, Poses:hang:<name>, "
 				.. "Poses:pin:<Kind>:<name>, Poses:up:<name>), Models (Models:<group>, Models:off), Tour (Tour:paid), Intro, "

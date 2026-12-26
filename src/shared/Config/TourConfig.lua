@@ -206,10 +206,11 @@ local STEPS: { Step } = {
 		-- With Campaign switched off (CampaignConfig.Enabled) there is no card to start with.
 		otherSay = "PICK ANY ONE",
 		other = "EACH IS ANOTHER KIND OF ROUND.",
+		-- The cards' own lines (MainMenuController's MODE_ENTRIES), shorter.
 		list = {
-			{ "CLASSIC", string.format("HOLD OUT FOR %d WAVES", GameModeConfig.getWaveCount()) },
+			{ "CLASSIC", string.format("%d WAVES AND LOOT ROOMS", GameModeConfig.getWaveCount()) },
 			{ "VERSUS", "HALF OF YOU ARE THE ZOMBIES" },
-			{ "EVERY MAN", "NO TEAM, LAST ONE WINS" },
+			{ "EVERY MAN", "SURVIVE ZOMBIES AND PLAYERS" },
 		},
 	},
 }

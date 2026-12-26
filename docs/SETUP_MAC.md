@@ -329,7 +329,8 @@ the symptom looked like a code failure rather than a content one.
 
 CheckAnimations is the other half: it needs the network and its own rig tests,
 so it is separate. `studio-scripts/CheckPictures.lua` does the same for pictures: which
-ones Roblox refuses to this game, and what wears them.
+ones Roblox refuses to this game, and what wears them. `studio-scripts/CheckCrosses.lua`
+says where a red cross is, or may be (docs/MAPS_AND_CRATES.md, "No red cross in a map").
 
 And one for while you play, with the command bar on **Server**:
 

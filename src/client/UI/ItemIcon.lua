@@ -13,7 +13,7 @@
 	── ITS OWN COLOURS, ON A LIGHTER PLATE ─────────────────────────────────────
 	The model keeps the colours, materials, textures and surface maps its
 	artist gave it, because the picture's one job is to be that item: the wooden
-	stock, the red cross, the orange bottle.
+	stock, the first-aid case, the orange bottle.
 
 	Most guns here are black, though, and black on this bar's black tile is a
 	hole. Three things put that right without lying about the gun's colour:
@@ -241,6 +241,8 @@ local INK, STEEL, IRON, PAPER = rgb(24, 24, 26), rgb(150, 153, 158), rgb(66, 68,
 local SHELL, HIDE, IVORY = rgb(226, 104, 34), rgb(132, 98, 78), rgb(242, 236, 220)
 local RED, YELLOW, OLIVE = rgb(198, 38, 30), rgb(226, 180, 40), rgb(124, 116, 62)
 local TRACE, GLASS = rgb(190, 255, 205), rgb(98, 56, 26)
+-- The first-aid sign is a white cross on green. On red it is a coat of arms, and red on white an emblem the law keeps.
+local FIRST_AID = rgb(0, 128, 76)
 
 --[[
 	Stand-ins: what an item looks like when nobody has made a model of it, or the
@@ -272,7 +274,7 @@ local STAND_INS: { [string]: { { any } } } = {
 		{ V(0.9, 0.16, 0.18), at(0, 1.5, 0), IRON },
 		{ V(0.14, 0.24, 0.18), at(-0.38, 1.38, 0), IRON },
 		{ V(0.14, 0.24, 0.18), at(0.38, 1.38, 0), IRON },
-		{ V(1.06, 0.98, 0.06), at(0, 0.65, -0.44), RED },
+		{ V(1.06, 0.98, 0.06), at(0, 0.65, -0.44), FIRST_AID },
 		{ V(0.7, 0.22, 0.06), at(0, 0.65, -0.48), PAPER },
 		{ V(0.22, 0.7, 0.06), at(0, 0.65, -0.485), PAPER },
 	},
@@ -697,7 +699,7 @@ end
      LocalTransparencyModifier is the one that is easy to miss: Roblox's own
      camera hides a first-person player's body with it, and the medkit on that
      body's back is one of the places a picture comes from. It hides decals
-     the same way, and the kit's red cross can be one. ]]
+     the same way, and the kit's sign can be one. ]]
 local function dress(model: Model)
 	for _, part in model:GetDescendants() do
 		if part:IsA("Decal") then
@@ -891,7 +893,7 @@ local function towardCamera(isWeapon: boolean, size: Vector3): Vector3
 			--[[ The broad face is the front (-Z): stand in front of it, swung
 			     toward -X, the viewer's right, as for a gun. That turns the
 			     face to the left, where the light comes from. Swung the other
-			     way it turned out of the light, and a medkit's red cross drew
+			     way it turned out of the light, and a medkit's sign drew
 			     at three quarters of its own colour. ]]
 			return Vector3.new(
 				-math.cos(pitch) * math.sin(yaw),

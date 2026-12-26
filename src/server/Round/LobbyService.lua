@@ -596,6 +596,13 @@ local function setPartyMode(party: Party, mode: string)
 	pushToParty(party)
 end
 
+--[[ The last code each player's own party had here, for their next party to have as well.
+     A code is written down for two hours and nothing took one back, so somebody who opened and
+     left a party every two seconds, by a script, could fill the memory all servers of the game
+     share. A code that START has moved to a reserved server is no longer theirs to give out
+     again (launchParty). Weak-keyed: gone with the player. ]]
+local lastCode: { [Player]: string } = setmetatable({}, { __mode = "k" }) :: any
+
 --[[
 		The code, minted now and pointing HERE.
 
@@ -631,9 +638,17 @@ local function mintFor(party: Party)
 		host = party.host.UserId,
 		createdAt = os.time(),
 	}
+	local mine = lastCode[party.host]
+	if mine and repointCode(map, mine, entry) then
+		if party.code == "" then
+			party.code = mine
+		end
+		return
+	end
 	for _ = 1, MM.LobbyCodeAttempts do
 		local candidate = mintCode()
 		if claimCode(map, candidate, entry) then
+			lastCode[party.host] = candidate
 			if party.code == "" then
 				party.code = candidate
 			end
@@ -1103,6 +1118,8 @@ function LobbyService:launchParty(player: Player): boolean
 	end
 
 	party.launchedAt = os.clock()
+	-- From here on the code leads to where the party goes, and the next one opened here needs its own.
+	lastCode[player] = nil
 	local accessCode = party.accessCode
 	if not accessCode then
 		local ok, reserved = pcall(TeleportService.ReserveServer, TeleportService, game.PlaceId)

@@ -72,6 +72,7 @@ local UITheme = require(Shared.Config.UITheme)
 
 local ImageCheck = require(script.Parent.ImageCheck)
 local MapDossier = require(script.Parent.MapDossier)
+local PicturePatches = require(script.Parent.PicturePatches)
 local UiMotion = require(script.Parent.UiMotion)
 local Widgets = require(script.Parent.Widgets)
 
@@ -367,6 +368,7 @@ function VoteCaseFile.build(parent: GuiObject, pool: number?): CaseFile
 	photo.Parent = clip
 	local push = Instance.new("UIScale")
 	push.Parent = photo
+	PicturePatches.attach(photo, clip.BackgroundColor3)
 
 	-- Masking tape over the photo's two top corners, on the face, not in the clip.
 	local tapes = {}

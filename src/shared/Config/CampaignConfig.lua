@@ -1295,7 +1295,10 @@ CampaignConfig.Hud = table.freeze({
 
 CampaignConfig.Copy = table.freeze({
 	ModeTitle = "CAMPAIGN",
-	ModeLine = "Light the towers. Power the mast. Get out.",
+	-- What the mode is, on its card in the main menu.
+	ModeLine = "Work together. Light the towers. Escape in a helicopter.",
+	-- And what to do in it, under the title of its first film (Effects/IntroController).
+	FilmLine = "Light the towers. Power the mast. Get out.",
 	-- The main menu's lobby panel, under the big wave number, while a Campaign round runs.
 	LobbyTowers = "WAVE · LIGHT TOWERS %d/%d",
 	LobbyFinale = "WAVE · THE FINALE",

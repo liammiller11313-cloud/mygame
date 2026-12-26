@@ -701,6 +701,12 @@ function BackpackController:close()
 	     a panel a player opens every wave should not be growing a list of dead
 	     instances for the whole round. ]]
 	rowTrove:clean()
+	--[[ Always given back, also what this never took. Opened over the main menu it takes nothing
+	     (see open), and then the round began under it: PAUSED over this one took the controls and,
+	     closing first, left them for this one to give back, which thought it had none. The
+	     player stood in wave 1 with nothing open and could not shoot. Over the menu the lines
+	     below take them away again. ]]
+	state.suppressed = true
 	setSuppressed(false)
 	claimCursor(false)
 	if menuIsOpen() then

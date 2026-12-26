@@ -50,10 +50,23 @@ an empty bank.
 | spray paint | the gunsmith, a can going along the gun (`UI.SprayPaint`); softer for the next ones when somebody goes through them | 1.2 s |
 | wrench | the gunsmith, a part that is screwed on (`UI.Wrench`), and a little lower for one that comes off (`UI.WrenchOff`) | 0.75 s and 0.6 s |
 
-Three things to listen for in these, because nobody here has heard them:
+**And eight of 26 December (alpha79), for moments that still had another cue's sample:**
 
-- **A quiet beginning.** The rock crack is a warning and the crash, the bang and the pounding go with a
-  picture: each has to start with its hit. One that has half a second of something before it is late.
+| Recording | Cue | How much of it plays |
+|---|---|---|
+| car horn | a car's alarm, every 0.9 s for 25 s (`Event.CarHorn`) | 0.55 s: a honk is over as the car's lamps go out |
+| thunder clap | a thunderstorm, half a second to a few seconds after the flash (`Event.Thunder`) | 7 s |
+| body slide | everybody's slide, from its beginning each time (`Footstep.Slide`) | as long as the slide goes, looped |
+| breaker switch | a light tower's lamps coming on, and the Backrooms' exit (`Campaign.TowerLit`); smaller and higher as the loot room behind VOLT gets its light (`LootRoom.Breaker`) | 2 s and 1.2 s |
+| metal clang | a boss about to knock out a lit tower (`Campaign.TowerThreat`) | 1.4 s |
+| electric spark | the current closing in a light tower's fuse (`Campaign.FuseSpark`); quiet and higher from the coil in the loot room (`LootRoom.CoilSpark`) | 0.9 s and 0.7 s |
+| monster grunt | the Tank's arms going up, 0.4 s before the blow (`Infected.TankSwing`) | 1 s, from its very beginning |
+| syringe injection | an adrenaline shot (`Survivor.AdrenalineUse`) | 1.5 s |
+
+Three things to listen for in all of these, because nobody here has heard them:
+
+- **A quiet beginning.** The rock crack and the monster grunt are warnings, the crash, the bang and the pounding go with a
+  picture, and of the car horn only the first half second is heard: each has to start with its hit. One that has half a second of something before it is late.
 - **The door.** 0.3 s of it is one hit even out of a fast row of them. If the recording is a single hit with
   a tail, the 0.3 in `AudioConfig.Film.Door` can be 0.6.
 - **How loud.** Each volume is the first number after the id, in the cue's own row.
@@ -64,7 +77,7 @@ one shot,** and `smg fire` and `machine gun` are: every bullet plays one, with i
 (`AUTO_SHOT` in `AudioConfig`, 0.9 s). One that is a burst would have to be cut to its first
 shot there, at about a third of a second.
 
-(`NEW = true` at its top is only the twenty-six of 25 December: these twelve, and the fourteen of the interface and the
+(`NEW = true` at its top is only the thirty-four of 25 and 26 December: these twenty, and the fourteen of the interface and the
 gunsmith, which are further down.)
 
 Every one of these cues keeps the sound it had before (`standIn` on its row). If Roblox
@@ -163,14 +176,14 @@ Each needs to be identifiable in under half a second through a firefight.
 | **Boomer gurgle** (`BoomerIdle`) | **Filled.** Something wet and bloated, sloshing as it walks. Heard every 4 s while it closes in, so it must not tire the ear. |
 | **Boomer heave** (`BoomerHeave`) | **Filled.** A retch. It starts the vomit and plays again as that lands, so nobody may mistake it for the gurgle. |
 | **Spitter hiss** (`SpitterIdle`, `SpitterSpit`) | **Filled.** A hiss, nothing like a growl. Heard every 4 s while it walks up or backs off to reload, and as it rears up to spit. |
-| **Adrenaline shot** | A stand-in today — the survivor's gasp, pitched down. Wanted: the injector itself. A hard click and a hiss, then the gasp on top. It carries further than the pill bottle on purpose, because a teammate hearing it has learned that somebody is about to run at something. |
-| **Slide** (`Footstep.Slide`) | A stand-in today — the dirt impact, pitched well down and looped. Wanted: about a second of cloth and boot scraping along concrete, with a hard start and a soft end, one that loops without a seam for a long ramp. It is heard by everybody near, and most often by the player doing it, so it must not be harsh. |
+| **Adrenaline shot** | **Filled.** The injector itself: a hard click and a hiss. It carries further than the pill bottle on purpose, because a teammate hearing it has learned that somebody is about to run at something. |
+| **Slide** (`Footstep.Slide`) | **Filled.** About a second of cloth and boot scraping along concrete, with a hard start and a soft end, one that loops without a seam for a long ramp. It is heard by everybody near, and most often by the player doing it, so it must not be harsh. |
 | **Witch cry** | Distant, quiet sobbing. Audible from very far away, and genuinely unsettling. This one should make players *slow down*. |
 | **Witch summon** | A rising wail that resolves into a scream — the moment she calls the horde. Everyone in the round should know what just happened. |
 | **Witch startle** | A shriek, then silence. |
 | **Tank roar** | The set-piece announcement. Huge, guttural, longer than you think it needs to be. |
 | **Tank footstep** | Heavy, low, ground-shaking. Loops while it runs. Should be audible through walls. |
-| **Tank swing** (`TankSwing`) | A stand-in today — the Charger's bellow, pitched down. Wanted: one short grunt of effort with a hard front. The blow lands 0.4 s after it starts, so all of the warning is in the first tenth. |
+| **Tank swing** (`TankSwing`) | **Filled.** One short grunt of effort with a hard front. The blow lands 0.4 s after it starts, so all of the warning is in the first tenth. |
 
 ### Metallic — two of the seven are placeholders today
 Roar, wind, pound wind, vent and slam have recordings of their own. The other `Metallic*` cues in
@@ -221,7 +234,7 @@ stand-ins today, both quiet, because somebody who is healing is listening for fo
 | `BandageTurn` | the bandage sound, short and quick | one pull of gauze off a roll, about 0.4 s, dry and soft; three or four of them, it plays four times in two seconds |
 | `HealSelf` | the bandage | the end pressed down and smoothed, about 0.8 s: it plays as the heal is done, for everybody near |
 | `PillsUse` | a pill bottle | two shakes and a swallow, 0.6 s, to go with the hand |
-| `AdrenalineUse` | the gasp, pitched down | a click and a short hiss, then the breath, 0.6 s |
+| `AdrenalineUse` | **filled**: syringe injection | a click and a short hiss, then the breath, 0.6 s |
 
 **UI:** Pickup, prompt appear, objective change, **wave cleared** (a short release
 sting — this is the reward for surviving 90 seconds of pressure, make it land),
@@ -307,14 +320,14 @@ mono and heard through a wall.
 
 ---
 
-## Campaign — twelve stand-ins (the helicopter is filled)
+## Campaign — nine stand-ins (the helicopter and three more are filled)
 
 Campaign, the third mode, has its own cues in `AudioConfig.Campaign`: the light
-towers and their puzzles, the radio mast and the helicopter. All but the helicopter
+towers and their puzzles, the radio mast and the helicopter. The rows without **filled**
 **borrow a sample the bank already has** — the puzzle generator's start-up and
-hum, the generator panel's fault and solved sounds, the loot-room gate, a metal
-and a glass impact, the Tesla rifle's shot and hum — pitched away from the cue each
-one borrows from, so they all play and none of them is right. All thirteen cues are live
+hum, the generator panel's fault and solved sounds, a metal
+and a glass impact, the Tesla rifle's hum — pitched away from the cue each
+one borrows from, so they all play and none of those is right. All thirteen cues are live
 in Campaign rounds (on the menu since alpha52): `TowerThreat` and `TowerBlown` only
 when a boss or a crowd goes for a lit tower, the three `Puzzle` cues and the two
 `Fuse` cues at a light tower's junction box, and `RotorLoop` in the escape and in the
@@ -331,13 +344,13 @@ a tower start up streets away.
 |---|---|---|---|---|
 | **TowerStart** | The team steps into a light tower's ring and its bar starts to fill; carries 260 studs, and the horde nearby comes for it | The generator start-up, pitched up | 2–3 s | A **light tower cranking up**: a small diesel turning over and catching, rising as it takes. Loud on purpose. |
 | **TowerRun** | Loops at a lit tower for as long as it stays lit | The generator hum, pitched up | 2–4 s loop | The **hum of the lights**: a steady generator under a faint electric buzz from four floodlights. Quiet and short-range; five can run at once. |
-| **TowerLit** | A tower's lamps blaze on | The loot-room gate opening, pitched up | 1–2 s | A **"lights on" clunk**: a heavy contactor slamming in as four floodlights strike, with the ballast's whine rising under it. |
-| **TowerThreat** | A Tank (or a Metallic, or the Bacteria Monster) is standing on a lit tower and about to knock it out | A metal impact, pitched down | under 1 s | A **metal clang**: something huge hitting the trailer's steel. It has to cut through a Tank fight. |
+| **TowerLit** — **filled** | A tower's lamps blaze on | Breaker switch | 1–2 s | A **"lights on" clunk**: a heavy contactor slamming in as four floodlights strike, with the ballast's whine rising under it. |
+| **TowerThreat** — **filled** | A Tank (or a Metallic, or the Bacteria Monster) is standing on a lit tower and about to knock it out | Metal clang | under 1 s | A **metal clang**: something huge hitting the trailer's steel. It has to cut through a Tank fight. |
 | **TowerBlown** | A tower is knocked out or overrun and goes dark | A glass impact, pitched down | 1–2 s | A **sputter and pop**: the generator coughing out and a lamp bursting, then nothing. |
 | **PuzzleClunk** | A fuse fitted in a light tower's junction box, or its switches set; from the box, heard 90 studs out | A metal impact, pitched well down | under 1 s | A **heavy electrical clunk**: a fuse or a big switch going home. Short. |
 | **PuzzleFault** | A wrong code, a wrong switch order or a generator panel's FAULT at a light tower's junction box; heard 60 studs out | The generator panel's fault, pitched a little down | under 1 s | A **short electrical buzz**: a refusal heard only near the box. |
 | **PuzzleReady** | Any light tower's puzzle done: the box reads READY and its lamp turns green; heard 140 studs out | The generator panel's solved chime, pitched down | 1–2 s | A **relay closing**: a contactor's thunk with a hum rising under it, the tower ready to light. |
-| **FuseSpark** | The wires behind a light tower's fuse joined up (CONNECT THE FUSE), as the box turns READY; from the fuse, heard 70 studs out | The Tesla rifle's shot, pitched up | under 1 s | A **spark catching**: one crack of electricity across a gap, and gone. |
+| **FuseSpark** — **filled** | The wires behind a light tower's fuse joined up (CONNECT THE FUSE), as the box turns READY; from the fuse, heard 70 studs out | Electric spark | under 1 s | A **spark catching**: one crack of electricity across a gap, and gone. |
 | **FuseHum** | Loops at that junction box from then on, only for somebody close to it | The Tesla rifle's idle hum, pitched down and quiet | 2–4 s loop | A **small live hum**: current in an old fuse, just heard from beside the box. |
 | **MastPowerOn** | POWER ON at the radio mast: the finale starts; carries 420 studs | The generator start-up, pitched far down | 3–5 s | The **radio mast powering on**: a heavy breaker slam, then a rising transformer hum. Heavy, low and far-carrying. |
 | **MastHum** | Loops at the radio mast through the finale | The generator hum, pitched far down | 3–6 s loop | A **transformer hum**: low mains hum with a little crackle in it, heard from 160 studs. |

@@ -64,9 +64,17 @@ local COLLISION_RULES: { { any } } = {
 	-- Left 4 Dead.
 	{ "Infected", "Infected", false },
 	{ "Infected", "Survivor", true },
-	-- Survivors DO block each other. That is not an oversight — it is the reason
-	-- Shove exists, and it is what makes a doorway a decision.
-	{ "Survivor", "Survivor", true },
+	--[[
+		Survivors walk through each other.
+
+		Until alpha79 they did not, and among strangers that cost more than it was worth. One
+		who stood still in a doorway shut it for everybody, on purpose or gone for a snack, and
+		there was no answer to it: a shove moves no teammate. And a cheat who gives their own
+		body an enormous speed throws whoever it touches off the map, because what a body bumps
+		into is worked out by its own player's game. What is solid to nobody throws nobody.
+		The horde is as solid to them as ever.
+	]]
+	{ "Survivor", "Survivor", false },
 
 	-- Corpses, severed limbs and gibs are scenery with physics. They must never
 	-- push a survivor off a ledge, plug a doorway, or knock a Common off course.

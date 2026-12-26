@@ -27,6 +27,11 @@
 	under the title is the menu's own pitch for the mode, and the one at the foot
 	is MapDossier's, so no number on a card is typed here.
 
+	A picture is hardly ever the shape of a card: an upright card shows less than
+	a third of one that is 16 to 9, and a tablet's nearly all of it. So the config
+	says what in it the card is about, and pictureRect puts that in the middle of
+	whatever card there is, or as near to it as the picture's own edge allows.
+
 	── CURRENT, AND FOCUSED ────────────────────────────────────────────────────
 	The mode this server's lobby is on has the Accent edge and a bar down its
 	left. The card under a mouse, a pad or a thumb has a BorderBright edge,
@@ -89,6 +94,10 @@ local UNBOUND = Vector2.new(9999, 200)
 local SPARE = 6
 -- Between one row of a card and the next.
 local GAP = 6
+--[[ How far a picture that is moved about goes past its card on every side: the
+     engine puts what it draws on whole pixels, and an edge that ends exactly at
+     the card's can come out one short of it. ]]
+local BLEED = 1
 --[[ How far each side of VERSUS stands from the tape, and how long the tape is,
      in the motif's design px. ]]
 local SIDES = 38
@@ -108,6 +117,11 @@ type Light = {
 
 type Bracket = { frame: Frame, x: number, y: number, inX: number, inY: number }
 
+-- What UITheme.ModeCard.Pictures says of a mode's photograph.
+type Pictured = { image: string, shape: number, x: number, y: number }
+
+type Photo = { label: ImageLabel, shade: Frame, gradient: UIGradient, from: Pictured }
+
 export type Card = {
 	face: Frame,
 	stroke: UIStroke,
@@ -116,13 +130,19 @@ export type Card = {
 	tag: TextLabel,
 	-- What the menu said last, whole: the tag may be showing it cut short.
 	words: string,
+	-- And in what color.
+	tagColor: Color3,
 	motif: Frame,
 	motifScale: UIScale,
-	-- Its photograph has arrived and is up, so the motif is not.
+	-- Its photograph with the dark over it, for a mode that has one.
+	photo: Photo?,
+	-- And it has arrived and is up, so the motif is not.
 	pictured: boolean,
 	lights: { Light },
 	title: TextLabel,
 	pitch: TextLabel,
+	-- The pitch as the menu has it: the label's may have line breaks in it.
+	line: string,
 	meta: TextLabel,
 	brackets: { Bracket },
 	cover: Frame,
@@ -189,6 +209,34 @@ local function fit(
 		size -= 1
 	end
 	label.TextSize = size
+end
+
+--[[ A pitch in its room: the biggest size it fits at, and then a sentence never
+     begins at the end of another's line if the room has a line for it. Three
+     short sentences are read quicker one under the other. ]]
+local function fitPitch(label: TextLabel, words: string, width: number, height: number)
+	label.Text = words
+	fit(label, FONT.Body, width, height, CARD.PitchSize, CARD.PitchSizeMin, 1)
+	local size = label.TextSize
+	local function measure(text: string, bound: Vector2): Vector2
+		local ok, bounds = pcall(TextService.GetTextSize, TextService, text, size, FONT.Body, bound)
+		return if ok then bounds else UNBOUND
+	end
+	local rows, row = {}, ""
+	for sentence in string.gmatch(words, "[^.]+%.") do
+		local longer = row .. sentence
+		-- Two to spare, as for the tag.
+		if row ~= "" and measure(longer, UNBOUND).X > width - 2 then
+			table.insert(rows, row)
+			longer = (string.gsub(sentence, "^%s+", ""))
+		end
+		row = longer
+	end
+	table.insert(rows, row)
+	local broken = table.concat(rows, "\n")
+	if measure(broken, Vector2.new(width - 2, 9999)).Y <= height then
+		label.Text = broken
+	end
 end
 
 local function put(object: GuiObject, x: number, y: number, width: number, height: number)
@@ -404,6 +452,13 @@ local MOTIFS: { [string]: (box: Frame) -> { Light } } = {
 	[MODES.EveryMan] = drawLast,
 }
 
+-- The corner's color, as the menu gave it. The dimmest would be lost over a photograph.
+local function paintTag(card: Card)
+	card.tag.TextColor3 = if card.pictured and card.tagColor == COLOR.TextDim
+		then COLOR.TextPrimary
+		else card.tagColor
+end
+
 -- ── drawing ─────────────────────────────────────────────────────────────────
 
 local function paintEdge(card: Card)
@@ -465,43 +520,112 @@ local function drawCut(card: Card, t: number): boolean
 	return a >= 1
 end
 
---[[ The mode's photograph and the dark over it, hidden, right over the card's
-     fill so that everything read is drawn over both. Nil for a mode without. ]]
-local function buildPicture(face: Frame, definition: any): (ImageLabel?, Frame?)
-	local id = (CARD.Pictures :: any)[definition.id]
-	if typeof(id) ~= "string" or id == "" then
-		return nil, nil
-	end
-	ImageCheck.verify(id, ("the %s mode card"):format(tostring(definition.title)))
+-- A share out of the config, or the middle for anything that is not one.
+local function share(value: any): number
+	return if typeof(value) == "number" and value == value then math.clamp(value, 0, 1) else 0.5
+end
 
-	local picture = Instance.new("ImageLabel")
-	picture.Name = "Picture"
-	picture.BackgroundTransparency = 1
-	picture.Size = UDim2.fromScale(1, 1)
-	picture.ScaleType = Enum.ScaleType.Crop
-	picture.ImageColor3 = CARD.PictureRest
-	picture.Image = id
-	picture.Visible = false
-	picture.Parent = face
+--[[ Where a picture's label stands on a card `width` by `height`, and how big it
+     is: as small as it can be and still cover the card, with the point the config
+     names in the middle of the card, or as near to it as leaves no edge empty.
+
+     The label is always set to Crop, which is this with the middle for its point:
+     so a picture with nothing else to say has the card's own rectangle, and one
+     whose shape in the config is wrong is cut a little differently and never
+     squeezed. ]]
+function ModeCards.pictureRect(
+	width: number,
+	height: number,
+	from: Pictured
+): (number, number, number, number)
+	local shape = from.shape
+	local pointX, pointY = share(from.x), share(from.y)
+	local shaped = typeof(shape) == "number" and shape > 0 and shape < math.huge
+	if not shaped or width <= 0 or height <= 0 or (pointX == 0.5 and pointY == 0.5) then
+		return 0, 0, width, height
+	end
+	local overWidth, overHeight = width + 2 * BLEED, height + 2 * BLEED
+	local tall = math.max(overHeight, overWidth / shape)
+	local wide = math.max(overWidth, tall * shape)
+	local x = math.clamp(overWidth / 2 - pointX * wide, overWidth - wide, 0)
+	local y = math.clamp(overHeight / 2 - pointY * tall, overHeight - tall, 0)
+	return x - BLEED, y - BLEED, wide, tall
+end
+
+--[[ The dark over a photograph, on a card whose title begins `top` of its height
+     down. What lies over the number and the tag stays where it is; what rises
+     under the words goes up with them. ]]
+local function shadeFrom(top: number, lying: boolean): NumberSequence
+	local stops = {}
+	if lying then
+		for _, stop in CARD.PictureShadeLying do
+			table.insert(stops, NumberSequenceKeypoint.new(stop[1], stop[2]))
+		end
+		return NumberSequence.new(stops)
+	end
+	local up = math.min(top - CARD.PictureWordsAt, 0)
+	local last = 0
+	for index, stop in CARD.PictureShade do
+		if index > 2 and index < #CARD.PictureShade then
+			-- Never two at one place, nor out of their order: the engine would not have it.
+			last = math.max(stop[1] + up, last + 0.01)
+		else
+			last = stop[1]
+		end
+		table.insert(stops, NumberSequenceKeypoint.new(last, stop[2]))
+	end
+	return NumberSequence.new(stops)
+end
+
+--[[ The mode's photograph and the dark over it, hidden, right over the card's
+     fill so that everything read is drawn over both. In a window the size of the
+     card, because the picture may be a good deal wider. Nil for a mode without. ]]
+local function buildPicture(face: Frame, definition: any): Photo?
+	local from: Pictured? = (CARD.Pictures :: any)[definition.id]
+	if not from or typeof(from.image) ~= "string" or from.image == "" then
+		return nil
+	end
+	ImageCheck.verify(from.image, ("the %s mode card"):format(tostring(definition.title)))
+
+	local window = Widgets.frame(face, "Window", COLOR.Background, 1)
+	window.Size = UDim2.fromScale(1, 1)
+	window.ClipsDescendants = true
+	local label = Instance.new("ImageLabel")
+	label.Name = "Picture"
+	label.BackgroundTransparency = 1
+	label.Size = UDim2.fromScale(1, 1)
+	label.ScaleType = Enum.ScaleType.Crop
+	label.ImageColor3 = CARD.PictureRest
+	label.Image = from.image
+	label.Visible = false
+	label.Parent = window
 
 	local shade = Widgets.frame(face, "Shade", COLOR.Background, 0)
 	shade.Size = UDim2.fromScale(1, 1)
 	shade.Visible = false
-	local stops = {}
-	for _, stop in CARD.PictureShade do
-		table.insert(stops, NumberSequenceKeypoint.new(stop[1], stop[2]))
-	end
 	local gradient = Instance.new("UIGradient")
 	gradient.Rotation = 90
-	gradient.Transparency = NumberSequence.new(stops)
 	gradient.Parent = shade
-	return picture, shade
+	return { label = label, shade = shade, gradient = gradient, from = from }
+end
+
+--[[ Words over a photograph: a step brighter than on the plain card, and a dark
+     edge round every letter, because nobody knows what will be behind them. ]]
+local function overPicture(card: Card)
+	card.number.TextColor3 = COLOR.TextPrimary
+	card.meta.TextColor3 = COLOR.TextSecondary
+	card.pitch.TextColor3 = COLOR.TextPrimary
+	for _, label in { card.number, card.tag, card.title, card.pitch, card.meta } do
+		Widgets.outlined(label, CARD.PictureEdgeClear)
+	end
+	paintTag(card)
 end
 
 --[[ Puts the photograph up in place of the drawing once the client has it. On a
      thread of its own, because asking waits; a card whose picture never comes
      keeps the drawing it was built with. ]]
-local function hangPicture(card: Card, picture: ImageLabel, shade: Frame)
+local function hangPicture(card: Card, photo: Photo)
+	local picture = photo.label
 	task.spawn(function()
 		local arrived = false
 		pcall(function()
@@ -528,7 +652,8 @@ local function hangPicture(card: Card, picture: ImageLabel, shade: Frame)
 			card.focusT = 0
 		end
 		picture.Visible = true
-		shade.Visible = true
+		photo.shade.Visible = true
+		overPicture(card)
 	end)
 end
 
@@ -563,7 +688,7 @@ function ModeCards.build(
 	fill.Size = UDim2.fromScale(1, 1)
 	Widgets.grime(fill)
 	local stroke = Widgets.stroke(fill, COLOR.Border, 2)
-	local picture, shade = buildPicture(face, definition)
+	local photo = buildPicture(face, definition)
 
 	local bar = Widgets.frame(face, "Current", COLOR.Accent, 0)
 	bar.Size = UDim2.new(0, CARD.CurrentBar, 1, 0)
@@ -633,12 +758,15 @@ function ModeCards.build(
 		number = number,
 		tag = tag,
 		words = "",
+		tagColor = COLOR.TextDim,
 		motif = motif,
 		motifScale = motifScale,
+		photo = photo,
 		pictured = false,
 		lights = lights,
 		title = title,
 		pitch = pitch,
+		line = definition.line,
 		meta = meta,
 		brackets = brackets,
 		cover = cover,
@@ -652,8 +780,8 @@ function ModeCards.build(
 		insetShown = 0,
 	}
 	table.insert(self.cards, card)
-	if picture and shade then
-		hangPicture(card, picture, shade)
+	if photo then
+		hangPicture(card, photo)
 	end
 	return card
 end
@@ -664,9 +792,10 @@ end
      enough for it, and on a phone neither it nor the facts.
 
      A card much wider than it is tall (four modes on a tablet or a phone stand two over
-     two) has its motif at the right, over the words' own line, and none where the title
-     needs the whole width. A title with a line break in it has two rows, the lower one on
-     the line where the other cards' titles stand. ]]
+     two) has its motif at the right, over the words that go right across it, and none where
+     the title needs the whole width. Its pitch has two lines and not three. A title with a
+     line break in it has two rows, the lower one on the line where the other cards' titles
+     stand. ]]
 function ModeCards.layout(_self: ModeCards, card: Card, width: number, height: number, compact: boolean)
 	card.slide = if compact then CARD.SlideFromCompact else CARD.SlideFrom
 	-- Two over two in a low window: the rows of a phone's card, and no number where even they are too many.
@@ -689,26 +818,30 @@ function ModeCards.layout(_self: ModeCards, card: Card, width: number, height: n
 	fitTag(card)
 
 	local foot = height - pad
-	local pitched = height >= CARD.PitchAt and not compact
+	local lying = width > height * CARD.LyingAt
+	local pitched = not compact and height >= (if lying then CARD.PitchAtLying else CARD.PitchAt)
+	local pitchRow = if lying then CARD.PitchRowLying else CARD.PitchRow
+	local pitchGap = if lying then CARD.PitchGapLying else GAP
 	card.meta.Visible = not compact
 	card.pitch.Visible = pitched
 	if not compact then
 		foot -= CARD.MetaRow
 		fit(card.meta, FONT.Body, inner, nil, CARD.MetaSize, CARD.MetaSizeMin, 1)
 		putLine(card.meta, pad, foot, inner, CARD.MetaRow)
-		foot -= GAP
+		foot -= if pitched then pitchGap else GAP
 	end
 	if pitched then
-		foot -= GAP + CARD.PitchRow
-		fit(card.pitch, FONT.Body, inner, CARD.PitchRow, CARD.PitchSize, CARD.PitchSizeMin, 1)
-		put(card.pitch, pad, foot, inner, CARD.PitchRow + SPARE)
-		foot -= GAP
+		foot -= pitchGap + pitchRow
+		fitPitch(card.pitch, card.line, inner, pitchRow)
+		put(card.pitch, pad, foot, inner, pitchRow + SPARE)
+		foot -= pitchGap
 	end
 	local titleRow = if compact then CARD.TitleRowCompact else CARD.TitleRow
 	local most = if compact then CARD.TitleSizeCompact else CARD.TitleSize
 	local roomTop = pad + (if card.number.Visible then CARD.NumberRow + GAP else 0)
 	local lines = select(2, string.gsub(card.title.Text, "\n", "")) + 1
-	local lying = width > height * CARD.LyingAt
+	-- Where the words that go right across a card that lies down begin: under the title.
+	local across = if pitched then foot else height - pad
 	if lying then
 		titleRow = math.min(titleRow, (foot - roomTop) / lines)
 		most = math.min(most, CARD.TitleSizeLying)
@@ -718,10 +851,11 @@ function ModeCards.layout(_self: ModeCards, card: Card, width: number, height: n
 		-- As tall as its lines are, and its last line where a title of one line has it.
 		local size = card.title.TextSize
 		local block = lines * size
+		local stands = if pitched then CARD.TitleRow else titleRow
 		put(
 			card.title,
 			pad,
-			foot - titleRow / 2 + (most - size) * LETTER_FOOT + size / 2 - block - SPARE / 2,
+			foot - stands / 2 + (most - size) * LETTER_FOOT + size / 2 - block - SPARE / 2,
 			inner,
 			block + SPARE
 		)
@@ -746,7 +880,7 @@ function ModeCards.layout(_self: ModeCards, card: Card, width: number, height: n
 			UNBOUND
 		)
 		local free = inner - GAP * 2 - (if ok then bounds.X * BOLD else inner)
-		local under = height - pad - roomTop
+		local under = across - roomTop
 		scale = math.min(free / CARD.MotifWidth, under / CARD.MotifHeight, CARD.MotifScaleMax)
 		x, y = width - pad - CARD.MotifWidth * scale / 2, roomTop + under / 2
 	end
@@ -755,11 +889,18 @@ function ModeCards.layout(_self: ModeCards, card: Card, width: number, height: n
 		card.motifScale.Scale = scale
 		card.motif.Position = UDim2.fromOffset(x, y)
 	end
+
+	local photo = card.photo
+	if photo then
+		put(photo.label, ModeCards.pictureRect(width, height, photo.from))
+		photo.gradient.Transparency = shadeFrom(foot / math.max(height, 1), lying and pitched)
+	end
 end
 
 -- What the corner says, in the menu's words.
 function ModeCards.say(_self: ModeCards, card: Card, words: string, color: Color3)
-	card.tag.TextColor3 = color
+	card.tagColor = color
+	paintTag(card)
 	if card.words ~= words then
 		card.words = words
 		fitTag(card)

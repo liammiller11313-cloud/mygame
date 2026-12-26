@@ -839,6 +839,10 @@ function EveryManService:prepare()
 		     map loaded. Marked as they are, so that RoundService gives them no body either. ]]
 		if matchmaking and matchmaking.started and not matchmaking:asksForRivals(player) then
 			player:SetAttribute(PA.LeftMatch, true)
+			-- (And with the body they may still have from the round before.)
+			if survivors then
+				survivors:leaveRound(player)
+			end
 		end
 		if player:GetAttribute(PA.LeftMatch) ~= true then
 			addEntry(player)

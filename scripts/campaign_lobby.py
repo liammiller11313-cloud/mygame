@@ -592,9 +592,12 @@ GUARDS = (
      "if movingAdmitted[player] == nil then movingAdmitted[player] = admittedMidRound[player] == "
      "true end admittedMidRound[player] = nil findYielding[player] = true local ok, err = pcall(function() "
      "TeleportService:TeleportAsync(game.PlaceId, {player}) end) findYielding[player] = nil "
-     "if ok then return end restoreAdmission(player)",
+     "if ok then local mark: any = {} findMark[player] = mark task.delay(MOVE_LOST, function() "
+     "if player.Parent and findMark[player] == mark and movingAdmitted[player] ~= nil then restoreAdmission(player)",
      "FIND ANOTHER SERVER no longer withdraws a mid-round admission before its teleport (a breather during it "
-     "would drop the player in just before they vanish), or no longer hands it back when TeleportAsync throws"),
+     "would drop the player in just before they vanish), or no longer hands it back when nothing comes of the move"),
+    (MATCHMAKING, 'end end) return end restoreAdmission(player) warnOnce("teleport", "TeleportAsync threw for a joiner: "',
+     "FIND ANOTHER SERVER no longer hands a withdrawn admission back when TeleportAsync throws"),
     (MATCHMAKING, "TeleportService.TeleportInitFailed, function(player: Player, result: any, message: any) "
      "if movingAdmitted[player] ~= nil then restoreAdmission(player) "
      "Remotes.Event.TeleportFailed:FireClient(player, {",
