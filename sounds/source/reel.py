@@ -7,7 +7,7 @@ from cut import RATE, db, loudness, spoken
 ORDER = ["advert", "news Zombieville", "news Clinton", "news Crossroads", "news", "inside", "sick", "back", "dana", "danaAgain", "outside"]
 ORDER += ["newsWayOut", "insideWayOut", "sickWayOut", "backWayOut", "outsideWayOut"]
 # (The silences also make the file longer or shorter than the one before it: by its length the game knows which it has.)
-LEAD, GAP, name = 0.4, 0.8, sys.argv[1]
+LEAD, GAP, name = 0.4, 1.0, sys.argv[1]
 
 tape, at, times = [np.zeros(int(LEAD * RATE))], LEAD, {}
 for key in ORDER:

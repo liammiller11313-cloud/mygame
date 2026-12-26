@@ -11,10 +11,7 @@ the Output. For a sound: what it is, and whether it is too loud, too quiet, late
 
 - [ ] `git pull`, `rojo serve`, **Connect**, Play: the build line ends in **alpha77b**, and the client's line says **92/92
       controllers loaded**.
-- [ ] **The voices are one file to upload**: `sounds/FilmVoices-2.ogg`. In Studio: **View → Asset Manager → Import** (or
-      create.roblox.com → Development Items → Audio → Upload), then allow it for this experience. Put a **Sound** with that id into
-      **ReplicatedStorage → Assets** and name it **News Voices**. Roblox looks at a sound before it lets it play; until it has, the film
-      speaks as it did in alpha 76 and says so in the Output.
+- [ ] The voices are a newer file since: see `docs/PLAYTEST_ALPHA_78.md`.
 - [ ] **The gold is one file to import**: `models/Gold-1.glb`, with **Import 3D**, every setting as it is. Drag the model `Gold-1` into
       **ReplicatedStorage → Assets**, beside `Paint-1` and `Paint-2`, and save. Without it a golden gun looks as it did.
 
@@ -30,18 +27,7 @@ it, Enter.
 
 ## 2. The people on the TV
 
-`workspace:SetAttribute("FL_DebugTest", "Intro")` in the server's command bar plays the first film as often as you like.
-
-- [ ] With **News Voices** in Assets the Output says `[Intro] the people on the TV speak out of the recording News Voices`.
-- [ ] Do they sound like **people**? The advert is far too cheerful. The newsreader talks as somebody does who has just been handed bad
-      news: "Okay, uh...", quick, and worried from "We've got Dana out there" on. Dana holds herself together, takes a breath, and then
-      really shouts at somebody who is not us. "Dana?" is a question the first time, and not the second.
-- [ ] Each line is over before the next begins, and its mouth goes with it. Two are broken off on purpose: Dana's last "Get", and his "do
-      not open the".
-- [ ] Is anybody too quiet or too loud beside the rain and the siren?
-- [ ] On **Backrooms** she says it low: "So they opened this door, and... they were gone."
-- [ ] Was `FilmVoices-1` in Assets already? It may stay or be deleted: the game looks at every voice file there and takes the right one.
-      If the older one is the only one, the film speaks with Roblox's voices, and the Output says which file it wants.
+They speak in new recordings since alpha 78, and Dana can be yours. What to look at is in `docs/PLAYTEST_ALPHA_78.md`.
 
 ## 3. The first film's own sounds
 

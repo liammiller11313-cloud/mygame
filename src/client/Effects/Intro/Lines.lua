@@ -59,7 +59,7 @@ end
 
 -- ── the one recording ───────────────────────────────────────────────────────
 
--- (An upload may bring the folder it is listed in, or the ending of its file: "Audio/FilmVoices-2.ogg".)
+-- (An upload may bring the folder it is listed in, or the ending of its file: "Audio/FilmVoices-3.ogg".)
 local function folded(name: string): string
 	name = string.gsub(string.lower(name), "^audio/", "")
 	name = string.gsub(name, "%.ogg$", "")

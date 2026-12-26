@@ -57,6 +57,17 @@ it is in your own street. After it the round's READY gate is up as always.
   Output of a player's own screen (F9) says `[Intro] ReplicatedStorage.Assets.News Reporter reads the news`, or why he cannot.
   A painted face opens no mouth, so he speaks with his head and one hand, and he keeps the face he has, a smile too. If he
   is to look afraid the second time he is on, put a second **Decal** into his Head and call it **Scared**.
+- **Dana, the reporter,** can be somebody of yours too. Put the model straight into **ReplicatedStorage → Assets** and call it
+  **Dana** (`Dana Reporter` will do, a folder in Assets or a place beside it as well). She stands before the barrier in the street,
+  and on the Backrooms at the open closet door: speaks into the program's microphone, looks over her shoulder, turns round to
+  whoever comes, holds her free hand out against them, and is afraid. Your model is only copied, and everybody comes out one size.
+  R15 looks best. R6 does too, with an arm that has no elbow. One that has no joints stands still at a microphone on a stand. Hair,
+  hats, a skirt, a **Shirt**, **Pants** and the newer clothes that are meshes over the body come along; what stands loose around
+  her, a light, a script and a Tool in her hand do not, and the microphone is the film's own. The Output of a player's own screen
+  (F9) says `[Intro] ReplicatedStorage.Assets.Dana reports from the street` (or `from the house`), or why she cannot; without her
+  the plain Dana is there. If something of her was left out because nothing holds it, that is named there too: weld it to her.
+  A second **Decal** in her Head called **Scared** is her face from the moment she has looked over her shoulder: at 0:24 in the
+  street, at 0:22 on the Backrooms. Upload it from your own account.
 - **The room and the street.** Without anything from you the film builds them out of Roblox's own parts. The better ones,
   modeled in Blender, are in two files: the living room in `models/LivingRoom-1.glb`, and the house's front with the street
   in `models/Cutscenes-1.glb`, which brings the helicopter of the escape as well. Import each once, as below, and the films
@@ -66,9 +77,9 @@ it is in your own street. After it the round's READY gate is up as always.
   In any mode, and in the lobby too.
 - **Changing it.** `src/shared/Config/IntroConfig.lua` is its script: every shot, line, flicker and place, with
   its time. On the Backrooms the news has lines of its own (`WayOutLines`).
-- **The voices** are one recording with every line in it, acted and cut to the film's times: `sounds/FilmVoices-2.ogg`.
+- **The voices** are one recording with every line in it, acted and cut to the film's times: `sounds/FilmVoices-3.ogg`.
   Upload that one file as audio, let this experience use it, and put the sound into **ReplicatedStorage → Assets** under
-  the name **News Voices** (the name it has as a file, `FilmVoices-2`, will do too). The next film speaks out of it. A
+  the name **News Voices** (the name it has as a file, `FilmVoices-3`, will do too). The next film speaks out of it. A
   folder in Assets or a place beside it is fine, and instead of a sound its number can stand in
   `src/shared/Config/IntroReel.lua`, behind `id`. That file also says where in the recording each line is, so the two belong
   together: a newer recording brings a newer `IntroReel`. The film knows its recording by its length. An older one beside it does no

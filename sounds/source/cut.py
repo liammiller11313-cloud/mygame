@@ -2,7 +2,8 @@
 
 A line that is said to its end has to be 0.12 s shorter than its time in IntroConfig; one that is broken off has to be longer than that.
 `pauses` is [after which word, how long the pause may be], or below 0: how long it has to be. `breath` is [from, to, how much louder]: a breath
-of the same take, right behind the line. Nothing else is done to a voice but its loudness.
+of the same take, right behind the line. `gasps` are more of those, louder where they are: what somebody who is afraid does between two words is in
+the takes, and too quiet for a TV across the room. Nothing else is done to a voice but its loudness.
 """
 import json, os, numpy as np, soundfile as sf
 
@@ -50,10 +51,13 @@ def longer(a, at, by):
     return np.concatenate([a[:i], np.tile(b, int(by * RATE / len(b)) + 2)[: int(by * RATE)], a[i:]])
 
 
-def line(path, at, words, pauses=(), breath=None, lead=0.02, tail=0.09, loud=-18.0):
+def line(path, at, words, pauses=(), breath=None, gasps=(), lead=0.02, tail=0.09, loud=-18.0):
     take, rate = sf.read(path)
     assert rate == RATE
-    a = take
+    a = take.copy()
+    for start, end, by in gasps:
+        i, j, n = int(start * RATE), int(end * RATE), int(0.03 * RATE)
+        a[i:j] *= db(by * np.interp(np.arange(j - i), [0, n, j - i - n, j - i], [0, 1, 1, 0]))
     a = a[max(int((at[0] - lead) * RATE), 0) : min(int((at[1] + tail) * RATE), len(a))].astype(float)
     words = [[w, f + lead, t + lead] for w, f, t in words]
     for n, most in sorted(pauses, reverse=True):
@@ -86,7 +90,7 @@ if __name__ == "__main__":
     os.makedirs("parts", exist_ok=True)
     for key, c in plan.items():
         m = measured[c["take"]]["lines"][c.get("line", key)]
-        how = {k: v for k, v in c.items() if k in ("pauses", "breath", "lead", "tail", "loud")}
+        how = {k: v for k, v in c.items() if k in ("pauses", "breath", "gasps", "lead", "tail", "loud")}
         a, words = line("takes/%s.wav" % c["take"], m["at"], m["words"], **how)
         sf.write("parts/%s.wav" % key.replace(" ", "_"), a, RATE)
         name = key.split(" ")[0]

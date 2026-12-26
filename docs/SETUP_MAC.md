@@ -328,7 +328,8 @@ because that exact thing has caused a real bug here at least once, and each time
 the symptom looked like a code failure rather than a content one.
 
 CheckAnimations is the other half: it needs the network and its own rig tests,
-so it is separate.
+so it is separate. `studio-scripts/CheckPictures.lua` does the same for pictures: which
+ones Roblox refuses to this game, and what wears them.
 
 And one for while you play, with the command bar on **Server**:
 

@@ -22,6 +22,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local IntroConfig = require(Shared.Config.IntroConfig)
 
+local NewsGuestDana = require(script.Parent.NewsGuestDana)
 local NewsPeople = require(script.Parent.NewsPeople)
 local TelevisionNews = require(script.Parent.TelevisionNews)
 local TelevisionParts = require(script.Parent.TelevisionParts)
@@ -225,7 +226,15 @@ function TelevisionCloset.build(parent: Instance, options: any, lines: { any }, 
 		rgb(34, 29, 14)
 	)
 
-	local dana = NewsPeople.reporter(world, phone, rgb(66, 82, 108))
+	-- The owner's own Dana, if there is one (NewsGuestDana).
+	local came, dana = pcall(NewsGuestDana.reporter, stage.frame, "the house")
+	if not came then
+		warn("[Intro] the Dana in Assets cannot report from the house: " .. tostring(dana))
+	end
+	local hers = came and dana ~= nil
+	if not hers then
+		dana = NewsPeople.reporter(world, phone, rgb(66, 82, 108))
+	end
 	breathe()
 	local mic = {
 		{ solid(world, "Cylinder", V(0.72, 0.13, 0.13), C(0, -50, 0), rgb(40, 40, 46)), C(0.05, 0, 0) },
@@ -283,7 +292,9 @@ function TelevisionCloset.build(parent: Instance, options: any, lines: { any }, 
 				twist = 0.4 * over,
 				turn = 0.6 * over + 0.12 * leans,
 				look = Vector2.new(0.6 * over, 0),
-				worry = 0.4 + 0.6 * leans,
+				-- (The owner's has her fear in all of her, and maybe a face for it. Both are to be seen while she still looks at
+				-- us: she comes back with them from what she has seen in there.)
+				worry = if hers then 0.45 + 0.4 * ease(t, 22, 22.6) + 0.15 * leans else 0.4 + 0.6 * leans,
 				lean = 0.05 + 0.75 * leans,
 				mic = 1 - 0.8 * leans,
 			}

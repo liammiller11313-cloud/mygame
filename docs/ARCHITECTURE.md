@@ -1866,7 +1866,7 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
 | `Effects/CutsceneHelicopter.lua` | *(none — a helper)* | the escape's helicopter as meshes: asks for its 16 pieces early in a Campaign round and once more under the black before the flight, and, where all of them are there, puts them over the helicopter out of parts once that has been measured, and takes out the parts they draw. All of it or none; required inside CutsceneController |
 | `Effects/PaintAhead.lua` | *(none — a helper)* | draws copies of meshes in a corner of the glass where nobody can see them, so that Roblox fetches what they are painted with before they are seen; CutsceneHelicopter uses it early in a Campaign round and again from the finale on |
 | `Shared/Util/SoftShaft.lua` | *(none — a helper)* | a shaft of light with no hard edge: a Beam with a puff of smoke for its picture (the street lamp of the first film, the searchlight of the escape), or several Beams one inside the other (the lamps of a light tower, 4) |
-| `Effects/Intro/Television*.lua`, `News*.lua` | *(none — helpers)* | what is on the TV and who is on the news. `NewsGuest` is the owner's own newsreader (a model `News Reporter` in `ReplicatedStorage.Assets`), bent by `PoseRig`, in place of the one out of plain shapes. A mouth goes by the voice where one is heard (`TelevisionNews.mouth`), and by the letters where none is |
+| `Effects/Intro/Television*.lua`, `News*.lua` | *(none — helpers)* | what is on the TV and who is on the news. `NewsGuest` is the owner's own newsreader (a model `News Reporter` in `ReplicatedStorage.Assets`) and `NewsGuestDana` the owner's own reporter (`Dana`), each in place of the one out of plain shapes; `NewsGuestBody` is what they share: finding, copying and measuring somebody, what hangs on which bone, the face, and one who cannot be bent. `PoseRig` bends them. A mouth goes by the voice where one is heard (`TelevisionNews.mouth`), and by the letters where none is |
 | `Effects/Intro/Lines.lua` | *(none — a helper)* | `IntroConfig.Lines` as they are said in this round: the map's name or the Backrooms' own, and which of them has a recording (`AudioConfig.IntroVoice`). The captions, the voices and the mouths all read this |
 | `Effects/Intro/Voice.lua` | *(none — a helper)* | the lines said out loud by Roblox's own speech or a recording, through a small TV speaker, acted by each line's curve. At most six requests a film and never one twice, because the whole game may make one a minute and six more a player. A recording that does not load is asked for as speech, and may take the seventh |
 | `Effects/Intro/VoiceTryout.lua` | *(none — a helper)* | Studio only: the switch `FL_DebugTest` `Voices` says the newsreader's, Dana's and the advert's lines in other voices of Roblox's, with their numbers on the screen, to choose `IntroConfig.Voices` by ear |
@@ -2583,6 +2583,9 @@ ReplicatedStorage/Assets/
   Shotgun") is given the `modelName` at boot, before the asset survey and before any
   module: `Shared/Util/ModelNames`. So the lookups, five of them on both sides, stay as
   strict as they are, and the names are settled in one place.
+- A picture on one of the place's models that Roblox refuses to this game is swapped for its stand-in at
+  boot, before anything is moved or copied: `Assets/PictureStandIns`, after the list in
+  `Shared/Config/PictureConfig`. Copies made later have it by themselves, on both sides.
 - The supplied rigs are a mix: **Commons, Hunter, Jockey and Tank are R6; the Charger
   (once the Rusher) is R15.** `RigUtil` and `GoreConfig.Dismemberment.Severable` already cover both.
   Never look a Humanoid up by name — the Charger's is named `Zombie`.

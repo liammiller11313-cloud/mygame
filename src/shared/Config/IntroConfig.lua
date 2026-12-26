@@ -404,7 +404,7 @@ IntroConfig.Lines = table.freeze({
 			{ 1, 1.05, 1.1 },
 		},
 	},
-	-- Not to us. It jumps, falls to a warning, and is gone in the middle of the next one.
+	-- Not to us. She begs, which is what somebody does who is afraid and not angry, and is gone in the middle of it.
 	{
 		id = "back",
 		at = 26.4,
@@ -412,8 +412,8 @@ IntroConfig.Lines = table.freeze({
 		who = "DANA",
 		voice = IntroConfig.Voices.Dana,
 		room = "Street",
-		text = "Hey! Hey, get back! Get",
-		whole = "Hey! Hey, get back! Get back!",
+		text = "No! No, please! Get",
+		whole = "No! No, please! Get back! Get back!",
 		cut = true,
 		pitch = 1,
 		speed = 1.1,
@@ -454,8 +454,8 @@ IntroConfig.Lines = table.freeze({
 		who = "NEWSREADER",
 		voice = IntroConfig.Voices.Newsreader,
 		room = "Studio",
-		text = "Listen to me. If it knocks, do not open the",
-		whole = "Listen to me. If it knocks, do not open the door.",
+		text = "Listen to me, please. If it knocks, do not open the",
+		whole = "Listen to me, please. If it knocks, do not open the door.",
 		cut = true,
 		pitch = -1,
 		speed = 0.96,
@@ -469,7 +469,7 @@ IntroConfig.WayOutLines = table.freeze({
 	inside = "People are just gone, right out of their own homes. Dana's in one now. Dana?",
 	sick = "So they opened this door, and... they were gone. This should be a closet.",
 	back = "Wait. The lights",
-	outside = "Listen to me. If it knocks, don't open the",
+	outside = "Listen to me, please. If it knocks, don't open the",
 	-- In place of the news, whose %s is for a town.
 	news = "Okay, uh... it's all over the county now.",
 })
@@ -484,7 +484,7 @@ IntroConfig.WayOutHow = table.freeze({
 		speed = 1,
 		act = { { 0, 1, 0.8 }, { 0.35, 0.98, 0.75 }, { 1, 1.01, 0.8 } },
 	},
-	outside = { whole = "Listen to me. If it knocks, don't open the door." },
+	outside = { whole = "Listen to me, please. If it knocks, don't open the door." },
 })
 
 --[[ The link to Dana goes for less than a tenth of a second at each of these: her voice drops out, there is a crackle, and

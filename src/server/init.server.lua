@@ -538,7 +538,11 @@ local function nameModels()
 			print("[Fading Light] " .. said)
 		end
 	end
-	-- The film's living room before everything: it may have been put among the weapons, and is none.
+	-- Pictures first, before a single model is moved or copied: a refused one is changed on them all.
+	settle("PictureStandIns", function()
+		return require(script.Assets.PictureStandIns).settle()
+	end)
+	-- The film's living room before the models: it may have been put among the weapons, and is none.
 	settle("ImportedRoom", function()
 		return require(script.Assets.ImportedRoom).settle()
 	end)

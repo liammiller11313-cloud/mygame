@@ -3,11 +3,13 @@
 	TelevisionLive: Dana in the street, and what comes up the road behind her.
 
 		21.3   she stands before the barrier; far up the road, in the fog, there are people
-		26.4   "Hey! Hey, stay back!": she turns round
+		26.4   "No! No, please!": she turns round
 		27.5   one of them is at the camera (IntroConfig.Lunge); it goes over
 		28.6   the same street lying on its side: feet, her microphone rolling, the police car's light
 
 	She is out of the picture before anybody reaches her, and nothing is seen to happen to her.
+	She can be somebody the owner of the place has made (NewsGuestDana); otherwise she is
+	NewsPeople's.
 
 	── THE NIGHT ───────────────────────────────────────────────────────────────
 	A ViewportFrame has no fog. Five big see-through sheets stand one behind the other up the
@@ -29,6 +31,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local IntroConfig = require(Shared.Config.IntroConfig)
 
+local NewsGuestDana = require(script.Parent.NewsGuestDana)
 local NewsPeople = require(script.Parent.NewsPeople)
 local TelevisionNews = require(script.Parent.TelevisionNews)
 local TelevisionParts = require(script.Parent.TelevisionParts)
@@ -71,6 +74,9 @@ local MIST = {
 	{ 11, 14, 0.95 },
 	{ 14, 40, 0.985 },
 }
+
+-- And of the haze behind somebody in black: how many sheets, and how clear each one is.
+local HAZE, HAZE_CLEAR = 7, 0.94
 
 local TelevisionLive = {}
 
@@ -257,7 +263,35 @@ function TelevisionLive.build(parent: Instance, options: any, lines: { any }, br
 		end
 	end
 	breathe()
-	local dana = NewsPeople.reporter(world, phone)
+	-- The owner's own Dana, if there is one (NewsGuestDana).
+	local came, dana = pcall(NewsGuestDana.reporter, stage.frame, "the street")
+	if not came then
+		warn("[Intro] the Dana in Assets cannot report from the street: " .. tostring(dana))
+	end
+	local hers = came and dana ~= nil
+	local behind = {}
+	if not hers then
+		dana = NewsPeople.reporter(world, phone)
+	else
+		-- (The figure out of plain shapes has a yellow coat. Somebody in black would be lost before a black road, so a little of the
+		-- fog lies right behind her while she speaks: one thin sheet over another, each wider and higher than the last, or it would
+		-- have an edge.)
+		for i = 1, HAZE do
+			local wide, top = 3.4 + 1.5 * i, 2 + 0.45 * i
+			table.insert(
+				behind,
+				solid(
+					world,
+					"Block",
+					V(wide, top + 2, 0.1),
+					C(0.1, (top - 2) / 2, 1.95),
+					FOG,
+					NEON,
+					HAZE_CLEAR
+				)
+			)
+		end
+	end
 	breathe()
 
 	-- ── who comes ──
@@ -349,6 +383,7 @@ function TelevisionLive.build(parent: Instance, options: any, lines: { any }, br
 	-- What covers the lens when he is at it.
 	local cover = box(root, "Cover", 0, 0, 1300, 736, rgb(6, 6, 9), 1)
 
+	local hazed = 1
 	local live = { root = root, brightness = 0.5, color = rgb(140, 160, 220) }
 	--[[ `fallen` is whether the camera lies in the road already, `saying` how far her voice has got. ]]
 	function live.step(t: number, fallen: boolean, saying: any)
@@ -367,6 +402,9 @@ function TelevisionLive.build(parent: Instance, options: any, lines: { any }, br
 		for _, sheet in sheets do
 			sheet.Color = fog
 		end
+		for _, sheet in behind do
+			sheet.Color = fog
+		end
 		stage.frame.BackgroundColor3 = fog
 		live.color = rgb(120, 130, 170):Lerp(rgb(255, 90, 90), 0.6 * red):Lerp(rgb(90, 130, 255), 0.6 * blue)
 		live.brightness = if fallen then 0.34 else 0.5
@@ -375,6 +413,12 @@ function TelevisionLive.build(parent: Instance, options: any, lines: { any }, br
 		local turned = ease(t, TURNS, TURNS + 0.42)
 		local steps = ease(t, LUNGE - 0.12, LUNGE + 0.25)
 		local gone = fallen or t > LUNGE + 0.4
+		-- (It goes as she turns round: whoever comes for her would come through it like a ghost.)
+		local haze = 1 - turned
+		for _, sheet in if haze ~= hazed then behind else {} do
+			sheet.Transparency = 1 - (1 - HAZE_CLEAR) * haze
+		end
+		hazed = haze
 		-- Two looks over her shoulder before it, as somebody does who hears something.
 		local over = TelevisionParts.pulse(t, 24.0, 24.75, 0.2)
 		dana.pose(if gone then C(0, 0, -60) else C(0.1 + 6 * steps, 0, 0.1) * A(0, rad(112) * turned, 0), {
@@ -443,6 +487,10 @@ function TelevisionLive.build(parent: Instance, options: any, lines: { any }, br
 			* still
 		local eye, aim, tilt, fov =
 			V(-1.15, 5.6, -7.6) + hand, V(-1.15, 4.6, 0) + hand * 1.7, math.sin(t * 0.9) * 0.008 * still, 38.5
+		if hers then
+			-- (A head as large as theirs are has its chin lower, and the headline is not to be over her microphone.)
+			aim -= V(0, 0.12, 0)
+		end
 		if fallen then
 			local settle = if reduced then 0 else math.exp(-(t - 28.6) * 5) * math.cos((t - 28.6) * 22)
 			eye, aim, tilt, fov =
