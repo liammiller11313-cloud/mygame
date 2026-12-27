@@ -154,6 +154,7 @@ that three different machines make:
 | `FL_Master` | `MainMenuController` | this client's own sounds: the interface, your gun, the title's chime, the helicopter | MASTER × SOUND EFFECTS |
 | `FL_MusicBus` | `Buses` | the round's cues and a map's own track; MUSIC is multiplied into each Sound by `MusicController` | MASTER |
 | `FL_AmbienceBus` | `Buses` | the quiet bed in the lobby and between waves, rain, and what is heard outside the main menu (`UI/MenuOutside`) | MASTER × AMBIENCE |
+| `FL_BenchBus` | `Buses` | the music of the gunsmith's bench, with MUSIC multiplied in as above; not turned down behind the menu, because most people sit there from it | MASTER |
 | `FL_World` | `AudioService` | everything the server plays, a Classic Tool's own sounds, and two things a client plays out in the world: a teammate's gun and everybody's footsteps | MASTER × SOUND EFFECTS |
 | `FL_WorldAmbience` | `AudioService` | the server's sounds that make a place (`bus = "Ambience"` on their row: the generators', light towers' and mast's hum, thunder) and the Sounds a builder left on a map's parts | MASTER × AMBIENCE |
 
@@ -310,11 +311,12 @@ DamageService.damageDealt: Signal   -- (target, result, ctx)
 ```
 Responsibilities, in order:
 1. Reject if target is already dead or the context is invalid.
-2. Multiply by `GameConfig.HitRegionMultipliers[ctx.region]`.
+2. Multiply by `GameConfig.HitRegionMultipliers[ctx.region]`, or by
+   `GameConfig.BladeRegionMultipliers` for a swing.
 3. Apply `WeaponConfig.getFalloffMultiplier` and penetration falloff.
 4. Apply `InfectedConfig.damageResistance` or survivor friendly-fire scaling.
-5. Honour `headshotAlwaysKills` — a head region hit on a Common is lethal, full
-   stop, regardless of the arithmetic. This rule is the game.
+5. Honour `headshotAlwaysKills`, which makes any head hit lethal. Nobody has it
+   today: a head is worth 2.5 times the chest, and the gun has to bring the rest.
 6. Route to `SurvivorService:damage` or `InfectedService:damage`.
 7. On a kill, compute the gore level via `GoreService:evaluate` and call
    `GoreService:processKill`. A kill by a pellet carrying a shot tally
@@ -620,7 +622,11 @@ the menu not) picks one row of `GameModeConfig.Headcount`, one to eight: how man
 how fast, how many specials and how often, boss health, Tank packs, panics, nests and the
 bonus goal. `RoundService` reads it at the top of each phase and hands it to the Director
 with the wave's budget, so somebody joining or leaving moves the next wave, never the one
-that is running. A new number that depends on the crew is a new column there.
+that is running. A new number that depends on the crew is a new column there. One number over
+the table, `SHARE`, is how much of all that comes for the guns the game has; it goes together with
+`DirectorConfig.WaveShape.BodiesPerSecond`. For somebody alone (`DirectorService:isAlone`) a wall comes
+a few at a time, none is begun on top of a boss for `BossAlone` seconds, a panic only fills up to
+`PanicEvent.MostUpAlone`, and ELITE WAVE is never drawn.
 
 ### `Director/SpawnPlacement.lua`
 ```lua
@@ -837,11 +843,26 @@ PuzzleService:debugPowerAll(player): (boolean, string) -- TestSwitches' LootRoom
 Furnishes a loot room its author left bare. `Level/RoomMeasure.lua` walks the room with rays from the
 loot to the gate and says where its floor, walls and ceiling are, in the room's own frame; the plan
 then gives each thing of `WISHES` its best place until the room or the budget (`MOST_PARTS`) is used
-up; `Assets/VoltShop.lua` is what there is to put in, each thing with its sizes. All of it is a thread
+up, and in a building of more than `BIG` studs of floor those of `MORE` too (`MOST_PARTS_BIG`); `Assets/VoltShop.lua` is what there is to put in, each thing with its sizes. All of it is a thread
 that takes 2 ms of a frame. The one model, `Volt Stock Room`, stands straight in Workspace and not in
 the map, like the workbench, so nothing that breaks, arms, counts or searches a map's parts meets it.
 Solid are only unseen boxes called `Wall`. Another room gets a module like VoltShop, a row in `STYLES`
-and a word in its map's gate.
+and a word in its map's gate. Money that lies more than `APART` studs from the weapon is laid beside it,
+in the copy that is played.
+
+### `Level/ShutRoom.lua` (a plain module, PuzzleService's)
+```lua
+ShutRoom.shut(ask)             -- PuzzleService:arm, for a gate with `shut` in PuzzleConfig; not in EVERY MAN
+ShutRoom.openings(now)         -- where the other doorways are, nil until they are measured
+ShutRoom.holds(point): boolean -- whether a place is cut off by the shutters
+ShutRoom.open()                -- openTheRoom: all of them go up with the gate
+ShutRoom.clear()               -- PuzzleService:clear, and by itself when the map goes
+```
+Roll-down shutters in every way into a loot room besides its gate, measured on every floor of the room's
+model, in one model `Volt Shutters` straight in Workspace. None comes down on anybody. A survivor who is
+inside all the same is set down before the gate, an infected outside the nearest doorway. Whoever places
+something for others to reach, or a body, asks `holds`: SpawnPlacement, ItemPlacer, VersusService and
+WallyService do.
 
 ### `Director/SleeperService.lua` → `"SleeperService"`
 ```lua
@@ -994,7 +1015,7 @@ Same Registry pattern, same lifecycle.
 | `UI/ItemIcon.lua` | *(none — a helper)* | the hotbar tiles' pictures: each item drawn from its own model in a ViewportFrame, in its own colours and textures, on a lighter plate, with its state in the tint and the plate; a gun is turned by `Shared/Util/ModelFacing`, which first person and `PlaceholderFactory` ask as well, so a picture and both hands always agree (`WeaponConfig.modelRotation` corrects all three, and the gun in `UI/WeaponPreview`; `iconRotation`, which only pictures read, is for the four Classic Tools Roblox holds itself); an empty slot's small dim sign is borrowed from `UI/PadGlyph`; built only when a slot's item changes; see `docs/LOOK.md`, and `studio-scripts/IconSheet.lua` to see them all |
 | `UI/CrosshairController.lua` | `"CrosshairController"` | spread-driven crosshair, in the player's own style (`setStyle`; the spread is not theirs to change); `sample(parent)` draws the picture of it in SETTINGS. For a gun with a `scope` in WeaponConfig it says when the eye is at it, and `getScope()` how far |
 | `UI/ScopeView.lua` | *(none — a helper)* | what that eye sees: a round picture with a mil dot cross, black round it out to the edges of the glass, its middle lit in the player's crosshair color, and a soft shadow when the view swings. CrosshairController steps it. The gun is not hidden meanwhile: `ViewmodelController` holds it down out of the picture, so its bolt is still worked and heard and a shot starts from its muzzle |
-| `UI/HitmarkerController.lua` | `"HitmarkerController"` | hit / headshot / kill marks + damage numbers (headshot gold, heavy pops, one boss damage stack per body); builds and steps THE RUN rail (`UI/KillRun.lua`) and CRIT & CONFIRM's kill diamond and struck-through kill tag (`UI/KillConfirm.lua`) |
+| `UI/HitmarkerController.lua` | `"HitmarkerController"` | hit / headshot / kill marks + damage numbers (a head hit orange, gold when it killed, heavy pops, one boss damage stack per body); builds and steps THE RUN rail (`UI/KillRun.lua`) and CRIT & CONFIRM's kill diamond and struck-through kill tag (`UI/KillConfirm.lua`) |
 | `UI/PromptController.lua` | `"PromptController"` | interact prompts and hold progress, in the same words on every device; what taking something would drop; SHOVE NICK FREE; GIVE PAIN PILLS TO NICK; the taps of somebody held with nobody left to come; on touch the prompt is the button, sized to its own words |
 | `UI/CalloutController.lua` | `"CalloutController"` | pings and messages: a tap on PING asks the server to mark what is under the crosshair, a hold opens `UI/CalloutWheel.lua`, and what comes back (`Remotes.Event.Callout`) is drawn as a mark on the thing or a chip over the speaker, and so is what survivors say by themselves (`VoiceService`; the SURVIVOR CALLOUTS setting). `SurvivorService` decides what was pinged and what it is called, with `Shared/Config/CalloutConfig.lua`, and sends it to the pinger's own side only. Marks keep off LIFELINE's beacons, the waypoint's arrow and the countdown, each of which says where it is (`getBoxes`, `getCountdownRect`) |
 | `UI/SubtitleController.lua` | `"SubtitleController"` | callouts and captions, one line at a time. A line of rank 2, somebody in trouble, goes in front and cuts the running one short, which comes back after it; while nobody is speaking, also what a special infected is heard to do and which side it is on (`InfectedCue`, the INFECTED CAPTIONS setting) |
@@ -1006,7 +1027,7 @@ Same Registry pattern, same lifecycle.
 | `Effects/HitFeel.lua` | `"HitFeel"` | your own shot, on the frame you fire it: the puff, the thud and the jolt of what this screen has it meeting, the sparks, the hole and the knock on a wall, and which of the server's effects are its echo; see **What a hit does to a body** |
 | `Effects/Rumble.lua` | *(none — a helper)* | the buzz of a phone or a controller for your shots, your kills and what lands on you, ten a second at most; `CameraController` calls it, and VIBRATION in SETTINGS turns it off |
 | `Effects/OutlineController.lua` | `"OutlineController"` | teammate and item silhouettes, and the Campaign's next thing to do (`UI/CampaignGuide`) |
-| `Audio/MusicController.lua` | `"MusicController"` | Director-driven music cross-fades. In a wave of Classic and Campaign: the bed while it is quiet, the pulse from the howl on, the drums with the wall |
+| `Audio/MusicController.lua` | `"MusicController"` | Director-driven music cross-fades. In a wave of Classic and Campaign: the bed while it is quiet, the pulse from the howl on, the drums with the wall. At the gunsmith's bench a track of its own in the place of the bed |
 | `Audio/Buses.lua` | `"Buses"` | the five sound groups and what turns each one; see **The five sound groups**, under `Audio/AudioService.lua` |
 | `Audio/SoundCut.lua` | *(none — a helper)* | ends a trimmed recording (`AudioConfig`'s `length` and `fadeOut`) for the sounds a client plays out of a pool: the gun in your hands and the interface |
 | `Audio/SoundCheck.lua` | `"SoundCheck"` | fetches every id of the bank once, guns first, says which did not come, and has the cues of a refused one play their old sound (`Shared/Util/SoundStandIn`; the server asks for itself in `AudioService:start`) |
@@ -1273,7 +1294,8 @@ MatchmakingService:onClientBooted(player: Player)  -- the bootstrap's RequestIni
   reads whose it was (`PartyPicked`). Not somebody who is in the running round,
   whose client is still loading, or who has picked for themselves since. Nor
   somebody who used LEAVE MATCH, however long ago, until they say that they are back
-  (`cameBack`): a mode picked, PLAY AGAIN, a vote for the next map, READY UP, or JOIN.
+  (`cameBack`): a mode picked, PLAY AGAIN, a vote for the next map, READY UP, or JOIN. (The vote also puts
+  them in the next round, unless that is against other players: see Quick match.)
   RETURN TO LOBBY on the poster after a round is not leaving. Saying yes to an invitation
   while the lobby counts down to the host's pick is the same (`onPartyJoined`).
 - **Must degrade gracefully.** MemoryStore is unavailable in Studio and throws;
@@ -1308,9 +1330,12 @@ QuickMatchController:begin(only: string?)                                 -- cli
 - Never moved: somebody with a party of two or more, on a private server, or with company here.
 - `QuickMatchState` tells the client every change (`Looking`, `Alone`, `Moving`, `Found`, `Off`); the client says so
   itself if no answer comes. A failed move goes back to looking, without that server for half a minute.
-- EVERY MAN FOR THEMSELVES counts who asked for it (`headsFor`), not who is here. Whoever has said nothing is no vote
-  against it, and stays in the menu as it starts (`LeftMatch`), without the body they may still have from a round
-  that was won. Voting for the map is asking. Its lobby shows no
+- **Against other players only who picked it.** VERSUS and EVERY MAN FOR THEMSELVES (`GameModeConfig.AgainstPlayers`)
+  count who asked for them (`headsFor`), not who is here: VERSUS starts with four who did. Whoever has not stays in
+  the menu as it starts (`LeftMatch`), without the body they may still have from a round that was won. Neither a
+  vote for the map nor staying on after a win is asking; a host's pick is, for the party. `FL_Picked` tells each
+  client what its player has asked for: the vote's card and the menu's clock say PLAY TO JOIN to whoever is not in it.
+- Whoever has said nothing is no vote against EVERY MAN FOR THEMSELVES. Its lobby shows no
   clock and opens no vote until there are two.
 
 ### `Round/LobbyService.lua` → `"LobbyService"`

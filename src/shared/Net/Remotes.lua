@@ -116,7 +116,7 @@ local EVENTS: { string } = {
 	     played their own copy at once, and an instance in Workspace cannot be
 	     kept from one client, so the rest are told instead. See
 	     AudioService:_playExcluding and Audio/WorldSoundController. ]]
-	"WorldSound", -- {id, position, volume, pitch, near, far, length?, fadeOut?}
+	"WorldSound", -- {id, position, volume, pitch, near, far, length?, fadeOut?, from?, dull?}
 	--[[ Something in the world just broke: DestructionService (glass, designer
 	     destructibles) and BarricadeService (wood). A MOMENT, not state: the part
 	     is already hidden by replicated properties, and this only tells clients

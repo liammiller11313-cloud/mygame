@@ -533,7 +533,7 @@ function CrosshairController:flash(killed: boolean, isHeadshot: boolean?)
 	if killed then
 		state.flashColor = if isHeadshot then HITMARKER.HeadshotKillColor else CROSSHAIR.KillColor
 	else
-		state.flashColor = CROSSHAIR.HitColor
+		state.flashColor = if isHeadshot then HITMARKER.HeadshotColor else CROSSHAIR.HitColor
 	end
 	local duration = if killed then HITMARKER.KillDuration else HITMARKER.Duration
 	state.flashUntil = os.clock() + duration

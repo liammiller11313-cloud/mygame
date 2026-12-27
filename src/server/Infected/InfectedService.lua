@@ -511,9 +511,8 @@ function InfectedService:spawn(kind: string, position: Vector3, cframe: CFrame?,
 	--[[ ARMORED. Commons only: the modifier is about the horde, and a Tank that
 	     had also doubled would be a different modifier nobody asked for. It
 	     stacks on top of the tier multiplier rather than replacing it, so a riot
-	     body under ARMORED is the hardest thing in the game that is not a boss —
-	     and a headshot still kills it in one, because headshotAlwaysKills sits
-	     above every multiplier here. ]]
+	     body under ARMORED is the hardest Common there is: 240 health, which a
+	     rifle takes off with four or five to the head and an M24 with one. ]]
 	if kind == Enums.Infected.Common then
 		health = math.floor(health * ModifierConfig.commonHealthScale(Workspace) + 0.5)
 	end
@@ -523,7 +522,7 @@ function InfectedService:spawn(kind: string, position: Vector3, cframe: CFrame?,
 	     A boss was the one thing in the round that did not care how many
 	     survivors there were: RoundService already scales the horde, the spawn
 	     rate and the specials off GameModeConfig.headcountRow, and a solo player
-	     still met the identical 12,000-health Apex a full team does. See the boss
+	     still met the identical Apex a full team does. See the boss
 	     note in that table for the arithmetic — the short version is that it
 	     could not be killed inside the wave it spawns in.
 
@@ -544,37 +543,36 @@ function InfectedService:spawn(kind: string, position: Vector3, cframe: CFrame?,
 		local roster = if survivors and typeof(survivors.getRosterCount) == "function"
 			then survivors:getRosterCount()
 			else #Players:GetPlayers()
-		local crew = GameModeConfig.headcountRow(roster)
-		health = math.max(math.floor(health * crew.bossHealth + 0.5), 1)
-		--[[ AND FIRE SCALES WITH IT. burnDamagePerSecond is a flat number, so the
-		     moment the line above started moving a boss's health the molotov
-		     stopped meaning the same thing at every crew size — and it moved in
-		     the wrong direction, because a smaller team gets a smaller boss AND
-		     keeps the full 150 a second, and a bigger one a bigger boss for the same
-		     bottle.
+		--[[ An ordinary Tank has a column of his own there (GameModeConfig.bossScale says when he does
+		     not). The count is of those already up: this one is not among them yet. ]]
+		local scale = GameModeConfig.bossScale(
+			kind,
+			roster,
+			Workspace:GetAttribute(Attributes.Game.Mode),
+			if elite then elite.id else nil,
+			(self._countByKind[kind] or 0) == 0
+		)
+		health = math.max(math.floor(health * scale + 0.5), 1)
+		--[[ AND FIRE SCALES WITH IT, by the same number. burnDamagePerSecond is flat, so without this the
+		     molotov would not mean the same thing at every crew size, and wrongly so: a smaller team
+		     has the smaller boss and would keep the full 150 a second.
 
-		     The arithmetic, with a molotov's 22-second burn against a Tank:
+		     Nothing puts a burning body out (see ignite), so a Tank that has been lit falls to it by
+		     itself, 4,000 at 150 a second:
 
-		         crew   tank HP   molotov   share of the bar
-		         8         7600      3300               43%
-		         4         4000      3300               82%
-		         2         1720      3300              192%   dies to one
-		         1         1120      3300              295%   dies to one
+		         crew   Tank   lit, with this   and without
+		         8      7200   27 s             48 s
+		         4      3600   27 s             24 s
+		         2      1320   27 s              9 s
+		         1       520   27 s              3 s
 
-		     Fire IS the intended answer to a Tank — see the note on the number
-		     itself in InfectedConfig — but "answer" was meant to be "burns off
-		     four fifths of it while the team finishes the job", not "one thrown
-		     bottle deletes the boss". Below a full team it was the latter, which
-		     is the one crew size that most needs the fight to happen.
-
-		     Scaling burn by the SAME multiplier keeps that 82% true at every
-		     crew size, and it keeps every relative claim in InfectedConfig
-		     honest as well: the Tank's 150 is still six times the Metallic's 25
-		     and the Bacteria Monster's 200 is still the highest in the game,
-		     because they all move together.
+		     and in about half of that with a team that goes on shooting. Fire IS the intended answer
+		     to a Tank (see the note on the number itself in InfectedConfig), and this keeps it one
+		     whatever his health is set to. It keeps every relative claim there honest as well: his 150
+		     is six times the Metallic's 25 and the Bacteria Monster's 200 is the highest in the game.
 
 		     Bosses only, for the same reason the health scale is bosses only. ]]
-		burnScale = crew.bossHealth
+		burnScale = scale
 	end
 
 	humanoid.MaxHealth = health

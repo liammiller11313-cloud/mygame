@@ -65,8 +65,10 @@ BAND_MAX = int(re.search(r"EconomyConfig\.MaxKillReward = (\d+)", read("src/shar
 # ── the assumptions, all in one place ───────────────────────────────────────
 # A four-survivor team fighting a horde held near its target population. At the
 # Director's SustainPeak target of 46 alive this is conservative; during Relax it
-# is generous. It is the average across a whole round that matters.
-TEAM_KILLS_PER_SECOND = 1.2
+# is generous. It is the average across a whole round that matters. It was 1.2 while
+# one round to any head was a body; three quarters of that horde comes now, for guns
+# that need more (GameModeConfig's SHARE).
+TEAM_KILLS_PER_SECOND = 0.9
 PLAYERS = 4
 # One player's share of the team's kills. Above an even 25% because the model is
 # for a DECENT player — the one the pacing target is written for.

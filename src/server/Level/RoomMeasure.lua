@@ -18,8 +18,8 @@
 	── WHERE IT ENDS ───────────────────────────────────────────────────────────
 	At the walls, and at the gate, which is not looked at but walked up to and never through. A room with a
 	window in it, or with no gate, has no such end: when the walk goes on past MOST_CELLS it is done again and
-	keeps to what has a ceiling over it or lies within the room's own model. If that does not end either, or
-	there is hardly any floor, nothing is known about it and `measure` says so.
+	keeps to what has a ceiling over it or lies within the room's own model. If that does not end within
+	MOST_INSIDE either, or there is hardly any floor, nothing is known about it and `measure` says so.
 
 	`pause` is called every few looks. The caller stops there when its share of a frame is used up.
 ]]
@@ -32,6 +32,8 @@ local UP = Vector3.yAxis
 
 -- How many cells of one stud a room can have. A hall of 40 by 60 is one.
 local MOST_CELLS = 2600
+-- And when the walk keeps to what is under a roof, so that it cannot get lost: a whole floor of a building.
+local MOST_INSIDE = 5200
 -- Less floor than this is a cupboard, or the top of a table.
 local LEAST_CELLS = 24
 
@@ -81,6 +83,8 @@ export type Room = {
 	cells: { [number]: Cell },
 	list: { Cell },
 	walls: { Wall },
+	-- Under the windows, for a room of more than MOST_CELLS.
+	sills: { Wall },
 	-- How high it is over most of the floor, nil for a room without one.
 	ceiling: number?,
 	-- What the cells take up.
@@ -401,7 +405,7 @@ local function walk(env: any, kept: boolean): ({ [number]: Cell }?, { Cell }, { 
 			end
 			cells[key(ix, iz)] = found
 			table.insert(list, found)
-			if #list > MOST_CELLS then
+			if #list > (if kept then MOST_INSIDE else MOST_CELLS) then
 				return nil, list, ways
 			end
 		end
@@ -441,6 +445,13 @@ end
 
 -- ── the walls ───────────────────────────────────────────────────────────────
 
+--[[ By how it looks, by what it is made of, or by its name: a pane may be milky and hardly see-through. ]]
+local function isWindow(part: BasePart): boolean
+	return part.Transparency > GLASS
+		or part.Material == Enum.Material.Glass
+		or string.find(string.lower(part.Name), "window", 1, true) ~= nil
+end
+
 --[[ The wall one cell has on its side `way`: how far off its plane is and how high it goes. Nil for a hole, a
      window, or what is not square to the room. ]]
 local function wallOf(env: any, cell: Cell, way: Vector3): (number?, number)
@@ -453,7 +464,7 @@ local function wallOf(env: any, cell: Cell, way: Vector3): (number?, number)
 			frame:PointToWorldSpace(Vector3.new(cell.ix, cell.floor + y, cell.iz)),
 			out * WALL_REACH
 		)
-		if not hit or hit.Normal:Dot(out) > -SQUARE or hit.Instance.Transparency > GLASS then
+		if not hit or hit.Normal:Dot(out) > -SQUARE or isWindow(hit.Instance) then
 			return nil
 		end
 		return hit.Distance
@@ -475,6 +486,66 @@ local function wallOf(env: any, cell: Cell, way: Vector3): (number?, number)
 		high = top
 	end
 	return low, high
+end
+
+--[[ What there is of wall under the windows: solid at LOW, a pane at MIDDLE. Something low can stand there and nothing
+     hangs. In whole cells, for it only has to be near enough. ]]
+local function sillsOf(env: any, cells: { [number]: Cell }, list: { Cell }): { Wall }
+	local sills: { Wall } = {}
+	local frame: CFrame = env.frame
+	for index, way in WAYS do
+		local out = frame:VectorToWorldSpace(way)
+		local rows: { [number]: { any } } = {}
+		for _, cell in list do
+			if cells[key(cell.ix + way.X, cell.iz + way.Z)] then
+				continue
+			end
+			local at = Vector3.new(cell.ix, cell.floor, cell.iz)
+			local low = look(env, frame:PointToWorldSpace(at + UP * LOW), out * WALL_REACH)
+			local high = low and look(env, frame:PointToWorldSpace(at + UP * MIDDLE), out * WALL_REACH)
+			if
+				low
+				and high
+				and low.Normal:Dot(out) < -SQUARE
+				and not isWindow(low.Instance)
+				and isWindow(high.Instance)
+			then
+				local across = if way.X ~= 0 then cell.ix * way.X else cell.iz * way.Z
+				rows[across] = rows[across] or {}
+				table.insert(
+					rows[across],
+					{ along = if way.X ~= 0 then cell.iz else cell.ix, at = across + low.Distance }
+				)
+			end
+		end
+		local order = {}
+		for across in rows do
+			table.insert(order, across)
+		end
+		table.sort(order)
+		for _, across in order do
+			local row = rows[across]
+			table.sort(row, function(a, b)
+				return a.along < b.along
+			end)
+			local open: Wall? = nil
+			for _, piece in row do
+				if open and piece.along - open.to < 0.6 and math.abs(piece.at - open.at) <= SAME_PLANE then
+					open.to = piece.along + 0.5
+				else
+					open = {
+						way = index,
+						at = piece.at,
+						from = piece.along - 0.5,
+						to = piece.along + 0.5,
+						high = MIDDLE + 1,
+					}
+					table.insert(sills, open)
+				end
+			end
+		end
+	end
+	return sills
 end
 
 local function wallsOf(env: any, cells: { [number]: Cell }, list: { Cell }): { Wall }
@@ -661,7 +732,10 @@ function RoomMeasure.measure(ask: Ask): (Room?, string?)
 		end
 		if not cells then
 			why = if #list > MOST_CELLS
-				then "it has no end: there is an opening in it besides the gate, and no ceiling to tell inside from out"
+				then string.format(
+					"it has no end, or is bigger than the %d studs of floor that can be measured under one roof",
+					MOST_INSIDE
+				)
 				else why
 			continue
 		elseif #list < LEAST_CELLS then
@@ -738,6 +812,7 @@ function RoomMeasure.measure(ask: Ask): (Room?, string?)
 			cells = cells,
 			list = list,
 			walls = walls,
+			sills = if #list > MOST_CELLS then sillsOf(env, cells, list) else {},
 			ceiling = if ceiling < math.huge then ceiling else nil,
 			low = low,
 			high = high,
@@ -832,6 +907,13 @@ function RoomMeasure.floorAt(room: any, x: number, z: number, near: number?): nu
 	local over = Vector3.new(x, (near or 0) + FLOOR_FROM, z)
 	local hit = look(room, room.frame:PointToWorldSpace(over), UP * -FLOOR_DOWN)
 	return if hit and hit.Normal.Y > 0.9 then room.frame:PointToObjectSpace(hit.Position).Y else nil
+end
+
+--[[ Whether a ramp begins at a place: floor one can walk up, and nothing can stand on. ]]
+function RoomMeasure.isRamp(room: any, x: number, z: number, near: number): boolean
+	local hit =
+		look(room, room.frame:PointToWorldSpace(Vector3.new(x, near + FLOOR_FROM, z)), UP * -FLOOR_DOWN)
+	return hit ~= nil and hit.Normal.Y <= 0.9 and hit.Normal.Y > 0.3 and hit.Instance.CanCollide
 end
 
 --[[ And the ceiling over it, or nil. ]]

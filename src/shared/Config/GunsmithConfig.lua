@@ -31,7 +31,7 @@
 	can be felt without a rule of docs/WEAPON_BALANCE.md giving way.
 
 	No part changes damage, pellets or what a round goes through. A Common has 50 health and an
-	M4A1 does 28, so more damage is nothing for a long while and then everything: see the head of
+	M4A1 does 21, so more damage is nothing for a long while and then everything: see the head of
 	RequisitionConfig, which turned down the same idea for the same reason. The three things that do
 	move the number of bodies a second (magazine, rate of fire, reload) are held by a limit, and
 	GunBuild works it out for whatever is on the gun, so no pile of parts gets past it.
@@ -449,7 +449,7 @@ GunsmithConfig.Marks = table.freeze({ "Bone", "DogTags", "Wally", "Tiger", "Gold
 -- ── a name ──────────────────────────────────────────────────────────────────
 
 -- The level a gun may be given a name from, and how long that may be. Roblox filters it (server).
-GunsmithConfig.NameLevel = 2
+GunsmithConfig.NameLevel = 1
 GunsmithConfig.NameLength = 14
 
 -- ── what each gun takes ─────────────────────────────────────────────────────

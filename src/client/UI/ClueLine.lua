@@ -76,28 +76,30 @@ end
 function ClueLine.step(step: CampaignGuide.Step)
 	local turn, away, far = CampaignGuide.wayTo(step)
 	local pointing = far ~= "" and away > step.reach
+	-- On a card with one row there is no line under it: where to go, until they are there.
+	local words = if step.alone and pointing and not ui.sub.Visible then step.alone else step.say
 	if pointing then
 		ui.needle.Rotation = turn
 	end
 	-- Three figures whatever it says, so the sentence stands still while they count.
 	local widest = if pointing then "888m" else far
 	if
-		step.say ~= said.say
+		words ~= said.say
 		or pointing ~= said.pointing
 		or place.wide ~= said.wide
 		or (not pointing and far ~= said.far)
 	then
-		said.say, said.pointing, said.wide = step.say, pointing, place.wide
+		said.say, said.pointing, said.wide = words, pointing, place.wide
 		local before = if pointing then NEEDLE + GAP else 0
 		local after = if widest == "" then 0 else TouchLayout.textWidth(widest, FAR, FONT.Numeric) + GAP
 		local room = place.wide - before
 		-- How far goes before the sentence is cut into: the sign over the thing says it too.
-		local fits = TouchLayout.textWidth(step.say, SAY_LEAST, FONT.Heading) <= room - after
+		local fits = TouchLayout.textWidth(words, SAY_LEAST, FONT.Heading) <= room - after
 		local size =
-			TouchLayout.fitText(step.say, FONT.Heading, if fits then room - after else room, SAY, SAY_LEAST)
+			TouchLayout.fitText(words, FONT.Heading, if fits then room - after else room, SAY, SAY_LEAST)
 		ui.needle.Visible = pointing
 		ui.far.Visible = fits and widest ~= ""
-		ui.say.Text = step.say
+		ui.say.Text = words
 		ui.say.TextSize = size
 		ui.say.Position = UDim2.fromOffset(place.left + before, ui.far.Position.Y.Offset)
 		ui.say.Size = UDim2.fromOffset(room, ROW)

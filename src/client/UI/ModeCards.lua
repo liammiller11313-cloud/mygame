@@ -11,9 +11,9 @@
 	is tested against is live and still from the first frame.
 
 	── A DRAWING, OR A PICTURE ─────────────────────────────────────────────────
-	A mode with a photograph of its own (UITheme.ModeCard.Pictures) has it over
-	the whole card, behind the words. One without draws the one thing its rules
-	come down to, out of plain frames and out of the config that owns it:
+	A mode with a photograph of its own (UITheme.ModeCard.Pictures) has it on its
+	card. One without draws the one thing its rules come down to, out of plain
+	frames and out of the config that owns it:
 
 	    CLASSIC    a tube for every wave there is to survive
 	    VERSUS     the survivors and the infected, either side of the tape
@@ -27,10 +27,13 @@
 	under the title is the menu's own pitch for the mode, and the one at the foot
 	is MapDossier's, so no number on a card is typed here.
 
-	A picture is hardly ever the shape of a card: an upright card shows less than
-	a third of one that is 16 to 9, and a tablet's nearly all of it. So the config
-	says what in it the card is about, and pictureRect puts that in the middle of
-	whatever card there is, or as near to it as the picture's own edge allows.
+	A picture is hardly ever the shape of a card. On a tablet's, which lies down,
+	nearly all of it is to be seen: there it fills the card, behind the words, and
+	the config says what goes in the middle (pictureRect). An upright card, a
+	computer's, would show less than a third of it, with its lower half under the
+	words. There it stands over the words, as wide as the config says it must be
+	seen, and runs out into the card's own ground behind the title (uprightRect).
+	What is left over it is its own sky, drawn out to the top of the card.
 
 	── CURRENT, AND FOCUSED ────────────────────────────────────────────────────
 	The mode this server's lobby is on has the Accent edge and a bar down its
@@ -118,9 +121,19 @@ type Light = {
 type Bracket = { frame: Frame, x: number, y: number, inX: number, inY: number }
 
 -- What UITheme.ModeCard.Pictures says of a mode's photograph.
-type Pictured = { image: string, shape: number, x: number, y: number }
+type Pictured = { image: string, shape: number, x: number, y: number, left: number, right: number }
 
-type Photo = { label: ImageLabel, shade: Frame, gradient: UIGradient, from: Pictured }
+--[[ `runsOut` is what the picture's foot fades by, `sky` the window over it with the top of the
+     same picture in it: both for an upright card only. ]]
+type Photo = {
+	label: ImageLabel,
+	runsOut: UIGradient,
+	sky: Frame,
+	skyLabel: ImageLabel,
+	shade: Frame,
+	gradient: UIGradient,
+	from: Pictured,
+}
 
 export type Card = {
 	face: Frame,
@@ -552,17 +565,39 @@ function ModeCards.pictureRect(
 	return x - BLEED, y - BLEED, wide, tall
 end
 
+--[[ The same on an upright card `width` wide, where the picture stands with its foot `foot`
+     down: from the config's `left` to its `right` across the card, whatever height that makes. ]]
+function ModeCards.uprightRect(width: number, foot: number, from: Pictured): (number, number, number, number)
+	local left, right = share(from.left), share(from.right)
+	local shape = from.shape
+	if typeof(shape) ~= "number" or not (shape > 0 and shape < math.huge) then
+		shape = 16 / 9
+	end
+	if right - left < 0.1 then
+		left, right = 0.28, 0.72
+	end
+	-- A px past the card on both sides, as in pictureRect.
+	local wide = (width + 2 * BLEED) / (right - left)
+	local tall = wide / shape
+	return -BLEED - left * wide, foot - tall, wide, tall
+end
+
+local function keypoints(stops: { { number } }): NumberSequence
+	local keys = {}
+	for _, stop in stops do
+		table.insert(keys, NumberSequenceKeypoint.new(stop[1], stop[2]))
+	end
+	return NumberSequence.new(keys)
+end
+
 --[[ The dark over a photograph, on a card whose title begins `top` of its height
      down. What lies over the number and the tag stays where it is; what rises
      under the words goes up with them. ]]
 local function shadeFrom(top: number, lying: boolean): NumberSequence
-	local stops = {}
 	if lying then
-		for _, stop in CARD.PictureShadeLying do
-			table.insert(stops, NumberSequenceKeypoint.new(stop[1], stop[2]))
-		end
-		return NumberSequence.new(stops)
+		return keypoints(CARD.PictureShadeLying)
 	end
+	local stops = {}
 	local up = math.min(top - CARD.PictureWordsAt, 0)
 	local last = 0
 	for index, stop in CARD.PictureShade do
@@ -590,15 +625,28 @@ local function buildPicture(face: Frame, definition: any): Photo?
 	local window = Widgets.frame(face, "Window", COLOR.Background, 1)
 	window.Size = UDim2.fromScale(1, 1)
 	window.ClipsDescendants = true
-	local label = Instance.new("ImageLabel")
-	label.Name = "Picture"
-	label.BackgroundTransparency = 1
-	label.Size = UDim2.fromScale(1, 1)
-	label.ScaleType = Enum.ScaleType.Crop
-	label.ImageColor3 = CARD.PictureRest
-	label.Image = from.image
-	label.Visible = false
-	label.Parent = window
+	local function hung(name: string, parent: Frame, fit: Enum.ScaleType): ImageLabel
+		local label = Instance.new("ImageLabel")
+		label.Name = name
+		label.BackgroundTransparency = 1
+		label.Size = UDim2.fromScale(1, 1)
+		label.ScaleType = fit
+		label.ImageColor3 = CARD.PictureRest
+		label.Image = from.image
+		label.Visible = false
+		label.Parent = parent
+		return label
+	end
+	local label = hung("Picture", window, Enum.ScaleType.Crop)
+	local runsOut = Instance.new("UIGradient")
+	runsOut.Rotation = 90
+	runsOut.Transparency = keypoints(CARD.PictureRunsOut)
+	runsOut.Enabled = false
+	runsOut.Parent = label
+	local sky = Widgets.frame(face, "Sky", COLOR.Background, 1)
+	sky.ClipsDescendants = true
+	sky.Visible = false
+	local skyLabel = hung("SkyPicture", sky, Enum.ScaleType.Stretch)
 
 	local shade = Widgets.frame(face, "Shade", COLOR.Background, 0)
 	shade.Size = UDim2.fromScale(1, 1)
@@ -606,7 +654,15 @@ local function buildPicture(face: Frame, definition: any): Photo?
 	local gradient = Instance.new("UIGradient")
 	gradient.Rotation = 90
 	gradient.Parent = shade
-	return { label = label, shade = shade, gradient = gradient, from = from }
+	return {
+		label = label,
+		runsOut = runsOut,
+		sky = sky,
+		skyLabel = skyLabel,
+		shade = shade,
+		gradient = gradient,
+		from = from,
+	}
 end
 
 --[[ Words over a photograph: a step brighter than on the plain card, and a dark
@@ -644,7 +700,9 @@ local function hangPicture(card: Card, photo: Photo)
 				rest = false,
 				lit = false,
 				write = function(lit: boolean)
-					picture.ImageColor3 = if lit then Color3.new(1, 1, 1) else CARD.PictureRest
+					local light = if lit then Color3.new(1, 1, 1) else CARD.PictureRest
+					picture.ImageColor3 = light
+					photo.skyLabel.ImageColor3 = light
 				end,
 			},
 		}
@@ -652,6 +710,7 @@ local function hangPicture(card: Card, photo: Photo)
 			card.focusT = 0
 		end
 		picture.Visible = true
+		photo.skyLabel.Visible = true
 		photo.shade.Visible = true
 		overPicture(card)
 	end)
@@ -892,8 +951,24 @@ function ModeCards.layout(_self: ModeCards, card: Card, width: number, height: n
 
 	local photo = card.photo
 	if photo then
-		put(photo.label, ModeCards.pictureRect(width, height, photo.from))
-		photo.gradient.Transparency = shadeFrom(foot / math.max(height, 1), lying and pitched)
+		local upright = not lying
+		photo.runsOut.Enabled = upright
+		photo.sky.Visible = false
+		if upright then
+			local left, top, wide, tall = ModeCards.uprightRect(width, foot + CARD.PictureUnder, photo.from)
+			put(photo.label, left, top, wide, tall)
+			photo.gradient.Transparency = keypoints(CARD.PictureShadeUpright)
+			if top > 0 then
+				-- Over the picture's own top, so that the two meet on one line of it.
+				local down = top + CARD.PictureSky * tall
+				photo.sky.Visible = true
+				put(photo.sky, 0, 0, width, down)
+				put(photo.skyLabel, left, 0, wide, down / CARD.PictureSky)
+			end
+		else
+			put(photo.label, ModeCards.pictureRect(width, height, photo.from))
+			photo.gradient.Transparency = shadeFrom(foot / math.max(height, 1), pitched)
+		end
 	end
 end
 

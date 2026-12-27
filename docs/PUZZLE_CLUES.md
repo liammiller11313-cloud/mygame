@@ -183,7 +183,7 @@ the subtitle line. At 4/4 it reads:
 
 ```
 CLUES  4/4
-HEAD TO THE CODE DOOR AT KFC
+HEAD TO THE FRIED CHICKEN DOOR
 ```
 
 Out of order, it says which clue you actually need:
@@ -223,7 +223,7 @@ ROOM SIGN
 - **One step at a time.** The mark moves on for the whole team the moment anybody does the
   step. Somebody who joins late sees the step the team is at.
 - **It gives nothing away early.** The code is on the card once all four clues are found
-  (`TYPE 5832 AT THE DOOR`), and on the keypad itself when it opens. The order of the fuse
+  (`TYPE 5832 AT THE DOOR`, and under it `HEAD TO THE FRIED CHICKEN DOOR`; a card with room for one line says the second until they are there), and on the keypad itself when it opens. The order of the fuse
   boxes is there once their four clues are read (`THE ORDER IS 3, 1, 4, 2`). By then the
   papers have said it to everybody.
 - **In the Backrooms** a clue somebody has read already is passed over, and so is one that is

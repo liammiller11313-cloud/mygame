@@ -359,8 +359,8 @@ local QUEST_POOL: { Quest } = table.freeze({
 	}),
 	table.freeze({
 		id = "heads60",
-		text = "Land 60 headshots",
-		card = "60 HEADSHOTS",
+		text = "Kill 60 with a headshot",
+		card = "60 HEADSHOT KILLS",
 		stat = "headshots",
 		target = 60,
 		xp = 300,
@@ -492,7 +492,7 @@ ProgressionConfig.FirstWin = table.freeze({
 local WEEK_POOL: { Quest } = table.freeze({
 	table.freeze({
 		id = "weekheads300",
-		text = "Land 300 headshots",
+		text = "Kill 300 with a headshot",
 		stat = "headshots",
 		target = 300,
 		xp = 1000,

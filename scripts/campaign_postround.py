@@ -257,7 +257,7 @@ def matchmaking_checks():
                     "the head count, which is lobbyPlayers'",
                 ),
                 (
-                    "if count >= minPlayersFor(mode) and (mode ~= EVERYMAN or forEveryMan > 1) then",
+                    "if (if AGAINST[mode] then headsFor(mode) else count) >= minPlayersFor(mode) then",
                     "the test of which modes can start, after that head count (counting the players "
                     "about to be sent home, one player's Versus pick could claim Versus and then lose "
                     "it to Classic when they went)",

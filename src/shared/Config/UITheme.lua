@@ -848,14 +848,13 @@ UITheme.Hitmarker = table.freeze({
 
 		The kill mark is red and the headshot mark is orange, and until now a
 		headshot kill drew the red one — so the single most rewarded act in the
-		game, the one the main menu teaches and the one the 4x multiplier exists
+		game, the one the main menu teaches and the one the head's multiplier exists
 		for, produced exactly the same feedback as a body shot that happened to
 		finish something off.
 
-		Worse, it was not merely rare: Commons have headshotAlwaysKills, so a head
-		hit on the enemy you shoot three hundred times a round is ALWAYS lethal and
-		therefore ALWAYS took the kill branch. The orange headshot mark was
-		mathematically unreachable on 95% of the things in the level.
+		The orange is for a head that was hit and lives, which is what the first of
+		two from a pistol is. So the two have to be told apart at a glance: orange
+		says again, gold says done.
 
 		Bright gold rather than a blend of the two: this is the good outcome, and
 		it should not read as a shade of either half.
@@ -1999,19 +1998,46 @@ UITheme.ModeCard = table.freeze({
 	         shape  how many times as wide as it is tall. A script cannot ask a
 	                picture that, so it has to be right here.
 	         x, y   what in it the card is about, as a share of its width from the
-	                left and of its height from the top. The card has that in its
-	                middle, or as near to it as the picture's edge allows, whatever
-	                is asked: nothing of a card is ever left empty.
+	                left and of its height from the top, on a card lying down (a
+	                tablet's, a phone's). The card has that in its middle, or as near
+	                to it as the picture's edge allows, whatever is asked: nothing of
+	                a card is ever left empty.
+	         left,  what of its width an upright card shows, a computer's: from here
+	         right  to here, all of it, over the words and never behind them. The
+	                closer together the two, the bigger the picture; 0.44 apart it
+	                just reaches the top of the card, and further apart its sky is
+	                drawn out up to there.
 
-	     A card on a computer is upright and shows less than a third of a picture that
-	     is 16 to 9, so `x` is worth setting: 0.3 for somebody who stands left of the
-	     middle. docs/ASSET_WISHLIST.md says what makes a good one and how to put it
-	     in. ]]
+	     docs/ASSET_WISHLIST.md says what makes a good one and how to put it in. ]]
 	Pictures = table.freeze({
-		Campaign = table.freeze({ image = "rbxassetid://140535780770701", shape = 16 / 9, x = 0.5, y = 0.5 }),
-		Classic = table.freeze({ image = "", shape = 16 / 9, x = 0.5, y = 0.5 }),
-		Versus = table.freeze({ image = "rbxassetid://93742356640033", shape = 16 / 9, x = 0.5, y = 0.5 }),
-		EveryMan = table.freeze({ image = "rbxassetid://122728557660128", shape = 16 / 9, x = 0.5, y = 0.5 }),
+		-- The helicopter's cabin and the four people under it.
+		Campaign = table.freeze({
+			image = "rbxassetid://140535780770701",
+			shape = 16 / 9,
+			x = 0.5,
+			y = 0.5,
+			left = 0.29,
+			right = 0.73,
+		}),
+		Classic = table.freeze({ image = "", shape = 16 / 9, x = 0.5, y = 0.5, left = 0.28, right = 0.72 }),
+		-- Two of the survivors, and all of the Tank they face.
+		Versus = table.freeze({
+			image = "rbxassetid://93742356640033",
+			shape = 16 / 9,
+			x = 0.5,
+			y = 0.5,
+			left = 0.21,
+			right = 0.97,
+		}),
+		-- The four who are in front, and the crowd between them.
+		EveryMan = table.freeze({
+			image = "rbxassetid://122728557660128",
+			shape = 16 / 9,
+			x = 0.5,
+			y = 0.5,
+			left = 0.26,
+			right = 0.88,
+		}),
 	}),
 	--[[ What a photograph is multiplied by on a card nobody is looking at, and how
 	     clear the dark over it is, from its top edge to its foot: enough for the
@@ -2035,6 +2061,15 @@ UITheme.ModeCard = table.freeze({
 		{ 0.52, 0.34 },
 		{ 1, 0.2 },
 	}),
+	--[[ An upright card has its picture over the words. How far the picture's foot goes
+	     down behind the top of the title, how it runs out into the card's own ground
+	     on the way there (how clear it is, from its top edge to its foot), how much of
+	     its top is the sky that is drawn out over what is left above it, and the dark
+	     over all of that: only the number and the tag need any. ]]
+	PictureUnder = 22,
+	PictureRunsOut = table.freeze({ { 0, 0 }, { 0.8, 0 }, { 1, 1 } }),
+	PictureSky = 0.08,
+	PictureShadeUpright = table.freeze({ { 0, 0.4 }, { 0.16, 0.86 }, { 1, 0.86 } }),
 	-- The dark edge round every word over a photograph, which may be white just there.
 	PictureEdgeClear = 0.35,
 	-- The focus brackets stand this far outside the card.
@@ -2454,8 +2489,8 @@ UITheme.Shop = table.freeze({
 	Better and worse: Better is the project's orange with an arrow up, Worse is dark ink with an arrow
 	down. No red, and never by color alone.
 
-	Compact is a phone, below that many reference pixels of height. Tap is the least a finger is given on
-	any screen. TapeWide and TapeTall are a tape's, with its two lines inside it. The clipboard is Sheet,
+	Compact is a phone, below that many reference pixels of height, and any window narrower than Narrow. Tap is
+	the least a finger is given on any screen. TapeWide and TapeTall are a tape's, with its two lines inside it. The clipboard is Sheet,
 	the button under it Button tall, the target Target square and only where there is room for it.
 ]]
 UITheme.Gunsmith = table.freeze({
@@ -2488,6 +2523,7 @@ UITheme.Gunsmith = table.freeze({
 	Chalk = Color3.fromRGB(240, 230, 206),
 
 	Compact = 620,
+	Narrow = 700,
 	Tap = 56,
 	TapeTall = 52,
 	TapeLeast = 105,

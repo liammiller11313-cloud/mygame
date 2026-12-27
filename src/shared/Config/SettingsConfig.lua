@@ -242,7 +242,7 @@ SettingsConfig.Definitions = table.freeze({
 	},
 
 	-- ── audio ───────────────────────────────────────────────────────────────
-	--[[ Four rows over five groups of sound: Audio/Buses says which group is
+	--[[ Four rows over six groups of sound: Audio/Buses says which group is
 	     whose. AMBIENCE has the hum of machines, the weather, the drone that
 	     plays between waves and what is heard outside the main menu. The
 	     infected's own noises in a round are SOUND EFFECTS, because they are

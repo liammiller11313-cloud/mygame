@@ -18,7 +18,7 @@ local RigUtil = {}
 --[[
 	Which hit region a part belongs to. Unknown parts resolve to Torso, which is
 	the 1.0x multiplier — an unrecognised accessory should never accidentally
-	become a 4x headshot surface or a 0x freebie.
+	become a headshot surface or a 0x freebie.
 ]]
 function RigUtil.getHitRegion(part: BasePart): string
 	local region = GameConfig.PartRegions[part.Name]

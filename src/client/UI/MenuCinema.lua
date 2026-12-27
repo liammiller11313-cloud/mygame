@@ -125,7 +125,7 @@ local OUTBREAK = UITheme.Outbreak
      list of keys would teach them. They were a column down the right of the
      menu; they are the subtitles' standing half now, one at a time. ]]
 local RULES = table.freeze({
-	"HEADSHOTS KILL ANYTHING COMMON, WITH ANY GUN.",
+	"AIM FOR THE HEAD. ARMS AND LEGS COUNT LESS.",
 	"GRAY HEALTH DRAINS. THE REST DOES NOT.",
 	"GO DOWN THREE TIMES AND YOU STAY DOWN.",
 	"AMMO CRATES ARE ONE USE AND COME BACK SLOWLY.",

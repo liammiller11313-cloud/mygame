@@ -262,8 +262,8 @@ local FLINCH = table.freeze({
 	Wire = 0.8,
 	--[[ A boss answers a big one: from this much health in one hit it shows at least the
 	     first of these, and one more point of it for every so much on top, up to Most. A close
-	     shotgun blast is about 200, which rocks a Tank by 5 to 6 degrees. ]]
-	Heavy = 100,
+	     blast of any shotgun is 80 to 140, which rocks a Tank by about 5 degrees. ]]
+	Heavy = 70,
 	HeavyShows = 0.5,
 	HeavyMore = 0.002,
 	HeavyMost = 0.8,

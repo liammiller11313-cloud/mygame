@@ -16,10 +16,11 @@
 	dismantle something:
 
 	  * DAMAGE does nothing, and then breaks everything. A Common is 50 health
-	    and an M4A1 round is 28, so it dies in two. +50% damage is still two.
-	    The number is invisible on the body you shoot forty times a minute right
-	    up until a big enough stack flips the breakpoint and the horde stops
-	    existing. There is almost no useful range in between.
+	    and an M4A1 round is 21, so it dies of one to the head or three to the
+	    chest. +15% damage is still one and three. The number is invisible on the
+	    body you shoot forty times a minute right up until a big enough stack
+	    flips the breakpoint and the horde stops existing. There is almost no
+	    useful range in between.
 	  * MOVEMENT SPEED deletes the Tank. Survivor SprintSpeed is 26 and a Tank's
 	    runSpeed is 24 — a two-stud margin, and that margin IS the Tank. It is
 	    the reason the Apex was given health and reach and deliberately no speed.
@@ -27,8 +28,8 @@
 	    40, PillHealth 50, "medkit heals 80% of what is missing", IncapHealth
 	    300. Rescaling it rescales all of them at once.
 	  * CRIT CHANCE is the RNG version of the thing this game asks you to earn
-	    with your crosshair. `headshotAlwaysKills` is the skill expression;
-	    selling a dice roll that does the same job devalues it.
+	    with your crosshair. What a head is worth over an arm is the skill
+	    expression; selling a dice roll that does the same job devalues it.
 
 	So none of them are here. What is here is HORIZONTAL: things that change how
 	a round is played rather than how big its numbers are. Not one of these

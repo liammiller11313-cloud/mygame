@@ -355,9 +355,9 @@ export type BonusGoal = {
 
 	A round draws one of `Goals`. `full` is what four players are asked for, and
 	any other number is asked for its share of it, by the same headcount scale the
-	horde itself is sized with (GameModeConfig.Headcount's population): 18, 28,
-	46 or 60 Infected, and 6, 9, 15 or 20 headshots, for one, two, three and four,
-	up to 135 and 45 for eight. Against the kills scripts/economy.py has a team making, that is a
+	horde itself is sized with (GameModeConfig.Headcount's population): 12, 21,
+	35 or 45 Infected, and 4, 7, 12 or 15 headshots, for one, two, three and four,
+	up to 101 and 34 for eight. Against the kills scripts/economy.py has a team making, that is a
 	little over half of what it would have put down in the time anyway: worth
 	hurrying for, and never a reason to go looking for trouble.
 

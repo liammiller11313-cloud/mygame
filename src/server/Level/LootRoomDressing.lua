@@ -16,7 +16,7 @@
 	── MEASURED, THEN PLANNED, THEN BUILT ──────────────────────────────────────
 	RoomMeasure walks the room and says where its walls are. Then one thing after the other gets the best place
 	there is for it, in the order of WISHES, until the room or the budget (MOST_PARTS) is used up. In a narrow
-	passage that is little more than what hangs on the walls, and in a hall it is all of it. The same room gets
+	passage that is little more than the board with the shop's name, and in a hall it is all of it. The same room gets
 	the same things in the same places every time.
 
 	What is kept free, and nothing big ever stands there:
@@ -54,21 +54,25 @@ local Registry = require(Shared.Util.Registry)
 local Trove = require(Shared.Util.Trove)
 
 local RoomMeasure = require(script.Parent.RoomMeasure)
+local ShutRoom = require(script.Parent.ShutRoom)
 local VoltShop = require(script.Parent.Parent.Assets.VoltShop)
 
 local LootRoomDressing = {}
 
 local UP = Vector3.yAxis
 
--- By the word in PuzzleConfig: what the room is called in the Output, and what there is to put into it.
+--[[ By the word in PuzzleConfig: what the room is called in the Output, and what there is to put into it.
+     `together`: money that lies far from the weapon is laid beside it. ]]
 local STYLES = {
-	Volt = { name = "VOLT", shop = VoltShop },
+	Volt = { name = "VOLT", shop = VoltShop, together = true },
 }
 
 -- What may be spent of a frame, in seconds.
 local SHARE = 0.002
 
 local MOST_PARTS = 160
+-- For a whole floor of a building, which is a room of more than BIG studs of floor.
+local BIG, MOST_PARTS_BIG = 2600, 260
 -- Lamps that light the room. The coil's is one more.
 local MOST_LAMPS = 3
 
@@ -82,10 +86,11 @@ local REST = 13
 -- Between two things that stand on the floor: side by side, or far enough for somebody to walk between them.
 local BESIDE = 0.12
 local SLOT, WALKED = 0.35, 2.2
--- How far a thing stands off the wall: in front of its paint.
-local OFF_WALL = 0.09
+-- How far a thing stands off the wall: not at all for the eye, and its back does not flicker in the wall's face.
+local OFF_WALL = 0.02
 -- From these eyes in the gateway the weapon has to be seen as it was before.
 local EYES = { 4.4, 5 }
+local LOOK_ROUND = 6
 
 -- How uneven the floor under a thing can be.
 local LEVEL = 0.12
@@ -93,43 +98,42 @@ local LEVEL = 0.12
 local OVER_SHELVES = 7.6
 local EYE_HIGH = 5.4
 
-local PAINT_HIGH = 3.4
 -- How far the light of a lamp may fall out of the gate.
 local SPILL = 6
-local MOST_PAINT = 14
+-- Money further than this from the weapon is laid beside it: so near, and with so much room to walk past it.
+local APART, NEAREST, FURTHEST, LANE = 14, 1.6, 9, 5.4
 
 -- ── what goes in, the most important first ──────────────────────────────────
 
 --[[ `flat` hangs on a wall. `near` is what it wants to be close to, `far` what it keeps away from, and the
-     numbers are how much each of them counts. ]]
+     numbers are how much each of them counts. `low` may stand under a window. ]]
 local WISHES = {
 	{ kind = "ShopSign", flat = true, sign = true },
 	{ kind = "Coil", near = "weapon", corner = 4, seen = 10 },
-	{ kind = "Tape" },
 	{ kind = "Shelf", seen = 5, long = 3, front = 2 },
 	{ kind = "Cabinet", seen = 6, back = 3 },
-	{ kind = "FuseBoard", flat = true, seen = 3, back = 1 },
-	{ kind = "Pipes" },
 	{ kind = "Shelf", seen = 3, long = 3, apart = 0.35 },
 	{ kind = "Bench", seen = 4, long = 2, apart = 0.2 },
-	{ kind = "Danger", flat = true, near = "Coil", seen = 3 },
-	{ kind = "Stencil", flat = true, seen = 6, front = 8, narrow = true },
-	{ kind = "Dark", flat = true, seen = 5, apart = 0.25, front = 8 },
-	{ kind = "Clock", flat = true, seen = 5, apart = 0.3 },
-	{ kind = "WallShelf", flat = true, seen = 4, front = 8, narrow = true },
-	{ kind = "WallShelf", flat = true, seen = 4, front = 6, apart = 0.3, narrow = true },
-	{ kind = "Charger", seen = 3, apart = 0.3 },
-	{ kind = "Shelf", seen = 2, long = 3, apart = 0.35 },
 	{ kind = "Crates", seen = 2, corner = 3, apart = 0.3 },
-	{ kind = "Staff", flat = true, seen = 2, apart = 0.5, front = 3 },
-	{ kind = "Bites", flat = true, seen = 3, apart = 0.5 },
+	{ kind = "Shelf", seen = 2, long = 3, apart = 0.35 },
 	{ kind = "Drum", seen = 2, corner = 3, apart = 0.3 },
-	{ kind = "Stool" },
-	{ kind = "Plan", flat = true, seen = 3, apart = 0.5 },
 	{ kind = "Shelf", seen = 1, long = 3, apart = 0.35 },
-	{ kind = "Litter" },
-	{ kind = "WallShelf", flat = true, seen = 3, apart = 0.5 },
-	{ kind = "WallShelf", flat = true, seen = 3, apart = 0.5 },
+} :: { any }
+
+--[[ What a whole floor gets after that. `mouth` is how much it counts to be near the other doorways: where people
+     walk in, and not in the last corner of a side room. ]]
+local MORE = {
+	{ kind = "Shelf", near = "weapon", seen = 8 },
+	{ kind = "Counter", low = true, long = 2, mouth = 0.5 },
+	{ kind = "Crates", low = true, seen = 6, apart = 0.3 },
+	{ kind = "Shelf", long = 2, mouth = 0.4, apart = 0.3 },
+	{ kind = "Drum", low = true, seen = 6, apart = 0.4 },
+	{ kind = "Crates", low = true, seen = 6, apart = 0.4 },
+	{ kind = "Shelf", long = 2, mouth = 0.4, apart = 0.3 },
+	{ kind = "Crates", low = true, mouth = 0.3, apart = 0.5 },
+	{ kind = "Drum", low = true, corner = 3, apart = 0.7 },
+	{ kind = "Shelf", long = 3, apart = 0.7 },
+	{ kind = "Crates", low = true, apart = 0.7 },
 } :: { any }
 
 -- ── the spark, in seconds ───────────────────────────────────────────────────
@@ -339,6 +343,10 @@ local function planFor(room: any, ask: any): any
 		count = 0,
 		dice = Random.new(79),
 		wide = 0,
+		most = if #room.list > BIG then MOST_PARTS_BIG else MOST_PARTS,
+		mouths = {},
+		-- Round the money: where it is laid by the weapon people walk past the two in a bend.
+		clear = if ask.openings then LANE else CLEAR,
 	}
 	for name, thing in { weapon = ask.weapon, money = ask.money } do
 		local box = RoomMeasure.boxIn(room.frame, thing)
@@ -361,9 +369,39 @@ local function planFor(room: any, ask: any): any
 	if first then
 		table.insert(plan.path, Vector3.new(first.ix, 0, first.iz))
 	end
+	--[[ From every other doorway to that way, and to the foot of a ramp: people come through there, and go up. ]]
+	local function goes(at: Vector3)
+		local cell = cellNear(room, at, cost)
+		while cell and not held[cell] do
+			held[cell] = true
+			table.insert(plan.path, Vector3.new(cell.ix, 0, cell.iz))
+			cell = came[cell]
+		end
+	end
+	for _, opening in ask.openings or {} do
+		local own = room.frame:ToObjectSpace(opening.frame)
+		if math.abs(own.Y) < 2 then
+			local inward = Vector3.new(-own.ZVector.X, 0, -own.ZVector.Z).Unit
+			local at = Vector3.new(own.X, 0, own.Z)
+			table.insert(plan.mouths, { at = at, inward = inward, wide = opening.wide })
+			goes(at + inward * 1.5)
+		end
+	end
+	if ask.openings then
+		for _, cell in room.list do
+			for _, way in RoomMeasure.Ways do
+				if
+					not room.cells[RoomMeasure.key(cell.ix + way.X, cell.iz + way.Z)]
+					and RoomMeasure.isRamp(room, cell.ix + way.X, cell.iz + way.Z, cell.floor)
+				then
+					goes(Vector3.new(cell.ix, 0, cell.iz))
+				end
+			end
+		end
+	end
 	--[[ And into every other part of the room, or two shelves could shut the passage to the one behind it. Not into
 	     its corners: those are what the furniture is for. ]]
-	for _ = 1, 4 do
+	for _ = 1, if #room.list > BIG then 16 else 4 do
 		local far, most = nil, REST
 		for _, cell in room.list do
 			if cost[cell] then
@@ -396,6 +434,19 @@ local function planFor(room: any, ask: any): any
 	local side = Vector3.new(door.inward.Z, 0, -door.inward.X)
 	local step = door.at + door.inward * 0.6
 	plan.eye = step + UP * EYE_HIGH
+	--[[ Where one looks round from. In a building that is every few steps of the way to the weapon as well. ]]
+	plan.eyes = { plan.eye }
+	if #room.list > BIG and plan.loot.weapon then
+		local box = plan.loot.weapon
+		local cell, steps = cellNear(room, (box.low + box.high) / 2, cost), 0
+		while cell do
+			if steps % LOOK_ROUND == LOOK_ROUND - 1 then
+				table.insert(plan.eyes, Vector3.new(cell.ix, EYE_HIGH, cell.iz))
+			end
+			steps += 1
+			cell = came[cell]
+		end
+	end
 	local weapon: Box? = plan.loot.weapon
 	if weapon then
 		local middle = (weapon.low + weapon.high) / 2
@@ -420,6 +471,19 @@ local function planFor(room: any, ask: any): any
 	return plan
 end
 
+--[[ Whether it is behind the gate or another doorway: a strip as wide as that is, and where one stands askew
+     all round it. ]]
+local function shutsIn(door: any, box: Box, flat: boolean?): boolean
+	local middle = (box.low + box.high) / 2
+	local half = (box.high - box.low) / 2
+	local side = Vector3.new(door.inward.Z, 0, -door.inward.X)
+	local off = middle - door.at
+	local deep = off:Dot(door.inward) - half:Dot(door.inward:Abs())
+	local beside = math.abs(off:Dot(side)) - half:Dot(side:Abs())
+	-- (What hangs may hang beside it, and on the leaf of an open door. Not in the doorway itself.)
+	return deep < (if flat then 1.2 else DOORWAY) and beside < door.wide / 2 + (if flat then 1 else 0.3)
+end
+
 --[[ Whether something that takes up `box` may be there. `flat` is what hangs on a wall: it may hang beside the
      weapon and over the way, for it is in nobody's. ]]
 local function mayStand(plan: any, box: Box, flat: boolean?, solid: any?): boolean
@@ -439,8 +503,15 @@ local function mayStand(plan: any, box: Box, flat: boolean?, solid: any?): boole
 		end
 	end
 	if not flat then
-		for _, thing in plan.loot do
-			if between(box, thing) < CLEAR then
+		for name, thing in plan.loot do
+			local clear = if name == "money" then plan.clear else CLEAR
+			-- (What stands at the same wall as the money is beside it and not over the way.)
+			if name == "money" and plan.laid then
+				local way: Vector3, at: number = plan.laid.way, plan.laid.at
+				local face = math.max(box.low:Dot(way), box.high:Dot(way))
+				clear = if math.abs(face - at) < 0.2 then 0.6 else clear
+			end
+			if between(box, thing) < clear then
 				return false
 			end
 		end
@@ -449,16 +520,20 @@ local function mayStand(plan: any, box: Box, flat: boolean?, solid: any?): boole
 				return false
 			end
 		end
-		-- Behind the gate: a strip as wide as it is, and at a gate that stands askew all round it.
-		local door = room.door
-		local middle = (box.low + box.high) / 2
-		local half = (box.high - box.low) / 2
-		local side = Vector3.new(door.inward.Z, 0, -door.inward.X)
-		local off = middle - door.at
-		local deep = off:Dot(door.inward) - half:Dot(door.inward:Abs())
-		local beside = math.abs(off:Dot(side)) - half:Dot(side:Abs())
-		if deep < DOORWAY and beside < door.wide / 2 + 0.3 then
+		if shutsIn(room.door, box) then
 			return false
+		end
+		for _, mouth in plan.mouths do
+			if shutsIn(mouth, box) then
+				return false
+			end
+		end
+	end
+	if flat then
+		for _, mouth in plan.mouths do
+			if shutsIn(mouth, box, true) then
+				return false
+			end
 		end
 	end
 	for _, line in plan.lines do
@@ -525,7 +600,7 @@ local function put(
 	turn: number?
 ): boolean
 	local thing = plan.shop.build(kind, size, plan.room.frame * frame, plan.dice, turn)
-	if plan.count + thing.count > MOST_PARTS then
+	if plan.count + thing.count > plan.most then
 		thing.model:Destroy()
 		return false
 	end
@@ -536,22 +611,6 @@ local function put(
 		{ kind = kind, box = box, flat = flat, frame = frame, size = size, thing = thing }
 	)
 	return true
-end
-
--- What belongs together and has no place of its own, under one name.
-local function take(plan: any, name: string): any
-	local group = plan.groups and plan.groups[name]
-	if not group then
-		plan.groups = plan.groups or {}
-		group = plan.shop.group(name)
-		plan.groups[name] = group
-		table.insert(plan.things, group)
-	end
-	return group
-end
-
-local function within(plan: any, more: number): boolean
-	return plan.count + more <= MOST_PARTS
 end
 
 --[[ How good a place is: seen from the gate, on a long wall, in a corner, near this and away from that. ]]
@@ -566,7 +625,11 @@ local function worth(plan: any, wish: any, wall: any, along: number, box: Box): 
 	local at = math.round(along)
 	if known[at] == nil then
 		local side = Vector3.new(math.abs(way.Z), 0, math.abs(way.X))
-		known[at] = RoomMeasure.sees(room, plan.eye, way * (wall.at - 1.2) + side * along + UP * EYE_HIGH)
+		known[at] = false
+		for _, eye in plan.eyes do
+			known[at] = known[at]
+				or RoomMeasure.sees(room, eye, way * (wall.at - 1.2) + side * along + UP * EYE_HIGH)
+		end
 	end
 	score += if known[at] then (wish.seen or 0) else 0
 	local facing = way:Dot(door.inward)
@@ -597,6 +660,22 @@ local function worth(plan: any, wish: any, wall: any, along: number, box: Box): 
 		end
 		score += wish.apart * math.min(least, 16)
 	end
+	if wish.mouth then
+		-- Near a doorway one sees it from. What stands behind the next wall is not near.
+		local nearest = plan.nearest[wall]
+		if nearest[at] == nil then
+			nearest[at] = 40
+			local side = Vector3.new(math.abs(way.Z), 0, math.abs(way.X))
+			local spot = way * (wall.at - 1.2) + side * along + UP * EYE_HIGH
+			for _, mouth in plan.mouths do
+				local from = mouth.at + mouth.inward * 1.5 + UP * EYE_HIGH
+				if (spot - from).Magnitude < nearest[at] and RoomMeasure.sees(room, from, spot) then
+					nearest[at] = (spot - from).Magnitude
+				end
+			end
+		end
+		score -= wish.mouth * nearest[at]
+	end
 	if wish.sign then
 		-- Straight ahead of whoever comes in, and high up.
 		local side = Vector3.new(door.inward.Z, 0, -door.inward.X)
@@ -607,34 +686,14 @@ local function worth(plan: any, wish: any, wall: any, along: number, box: Box): 
 	return score - away * 0.01
 end
 
--- Whether there is another wall across from this one so near that nothing deep can stand here: a passage.
-local function narrowAt(plan: any, wall: any): boolean
-	for _, other in plan.room.walls do
-		local across = (other.way - wall.way) % 4 == 2
-		if
-			across
-			and other.at + wall.at < 11
-			and math.min(other.to, wall.to) - math.max(other.from, wall.from) > 5
-		then
-			return true
-		end
-	end
-	return false
-end
-
--- How high up a wall the middle of a thing that hangs there goes, or nil when the wall is too low for it.
-local function hangsAt(wish: any, size: any, wall: any): number?
+-- How high up a wall the middle of a thing that hangs there goes: over the shelves where there is room for it.
+local function hangsAt(size: any, wall: any): number
 	local half = size.high / 2
-	if wish.sign then
-		local over = OVER_SHELVES + 0.2 + half
-		-- (And under the pipes.)
-		if over + half + 1 <= wall.high then
-			return math.min(over + 0.6, wall.high - 1 - half)
-		end
-		return math.min(EYE_HIGH + 0.6, wall.high - 0.4 - half)
+	local over = OVER_SHELVES + 0.2 + half
+	if over + half + 1 <= wall.high then
+		return math.min(over + 0.6, wall.high - 1 - half)
 	end
-	local high = math.min(size.at or EYE_HIGH + 0.2, wall.high - 0.6 - half)
-	return if size.at and high < size.at then nil else high
+	return math.min(EYE_HIGH + 0.6, wall.high - 0.4 - half)
 end
 
 --[[ Finds the best place on all the walls for a thing in any of its sizes, and puts it there. The bigger one, unless
@@ -643,13 +702,13 @@ local function hang(plan: any, wish: any, turn: number): boolean
 	local room = plan.room
 	local best, most: any = nil, -math.huge
 	for step, size in plan.shop.Catalog[wish.kind].sizes do
-		for _, wall in room.walls do
-			local high = if wish.flat then hangsAt(wish, size, wall) else 0
-			local low = if high and wish.flat then high - size.high / 2 else 0
-			if not high or wall.to - wall.from < size.wide + 0.1 or (wish.flat and low < 3) then
+		for _, wall in if wish.low then plan.standing else room.walls do
+			local high = if wish.flat then hangsAt(size, wall) else 0
+			local low = if wish.flat then high - size.high / 2 else 0
+			if wall.to - wall.from < size.wide + 0.1 or (wish.flat and low < 3) then
 				continue
 			end
-			if low + size.high > wall.high - 0.1 or (wish.narrow and not narrowAt(plan, wall)) then
+			if low + size.high > wall.high - 0.1 then
 				continue
 			end
 			local from, to = wall.from + size.wide / 2 + 0.05, wall.to - size.wide / 2 - 0.05
@@ -796,13 +855,7 @@ local function fromCeiling(plan: any, spot: any, kind: string, along: Vector3): 
 			end
 			local over = ceiling - cell.floor
 			-- Never lower than one can jump at, and never so high that it lights nothing.
-			size.drop = math.clamp(over - 10.6, if over > 9.5 then 0.6 else 0.05, 8)
-			if kind == "DeadTube" then
-				size.drop = math.min(size.drop, over - 8)
-				if size.drop < 0.3 then
-					return nil
-				end
-			end
+			size.drop = math.clamp(over - 10.6, if over > 9.5 then 0.6 else 0.01, 8)
 			local half = along * size.wide / 2 + Vector3.new(along.Z, 0, along.X) * size.deep / 2
 			local middle = Vector3.new(x, 0, z)
 			local box = {
@@ -863,284 +916,6 @@ local function lamps(plan: any)
 	plan.along = along
 end
 
---[[ A straight pipe under the ceiling between two places, along one axis of the room, where the ceiling goes on
-     at the same height all the way. ]]
-local function overhead(plan: any, from: Vector3, to: Vector3, ceiling: number): boolean
-	local room = plan.room
-	local long = flatDistance(from, to)
-	if long < 0.6 then
-		return true
-	elseif not within(plan, 1) then
-		return false
-	end
-	for share = 0, 1, 1 / math.max(math.ceil(long), 1) do
-		local at = from:Lerp(to, share)
-		local cell = room.cells[RoomMeasure.key(math.round(at.X), math.round(at.Z))]
-		if not cell or not cell.ceiling or math.abs(cell.ceiling - ceiling) > 0.15 then
-			return false
-		end
-	end
-	local y = UP * (ceiling - 0.11)
-	local thick = Vector3.new(0.08, 0.08, 0.08)
-	local a, b = from + y, to + y
-	if not RoomMeasure.isClear(room, a:Min(b) - thick, a:Max(b) + thick) then
-		return false
-	end
-	local group = take(plan, "Pipes")
-	plan.shop.pipe(group, room.frame, a, b, 0.18)
-	plan.count += 1
-	return true
-end
-
---[[ The pipes: from the cabinet, or else the fuse board, up its wall and from lamp to lamp. And along the longest
-     walls a pair of them right under the ceiling, for a shop's walls have such things. ]]
-local function pipes(plan: any)
-	local room = plan.room
-	local source = nil
-	for _, kind in { "FuseBoard", "Cabinet" } do
-		for _, other in plan.placed do
-			source = if other.kind == kind then other else source
-		end
-	end
-	local group = take(plan, "Pipes")
-	local longest = table.clone(room.walls)
-	table.sort(longest, function(a, b)
-		local one, two = a.to - a.from, b.to - b.from
-		return if math.abs(one - two) > 0.01 then one > two else a.way < b.way
-	end)
-	local piped = 0
-	for _, wall in longest do
-		if piped >= 2 or wall.to - wall.from < 8 or not within(plan, 2) then
-			break
-		end
-		local high = wall.high - 0.5
-		local long = wall.to - wall.from - 0.3
-		local box = boxAt(wall, (wall.from + wall.to) / 2, long, 0.22, high - 0.4, high + 0.15)
-		if mayStand(plan, box, true) and RoomMeasure.isClear(room, box.low, box.high) then
-			local a = frameAt(wall, wall.from + 0.15, high) * Vector3.new(0, 0, 0.04)
-			local b = frameAt(wall, wall.to - 0.15, high) * Vector3.new(0, 0, 0.04)
-			plan.shop.pipe(group, room.frame, a, b, 0.2)
-			plan.shop.pipe(group, room.frame, a - UP * 0.26, b - UP * 0.26, 0.15, true)
-			plan.count += 2
-			piped += 1
-			table.insert(plan.placed, { kind = "Pipe", box = box, flat = true })
-		end
-	end
-
-	local hung = plan.hung
-	local last: Vector3? = nil
-	if source and hung[1] and hung[1].ceiling and within(plan, 3) then
-		local frame: CFrame = source.frame
-		local top = source.box.high.Y
-		local ceiling =
-			RoomMeasure.ceilingAt(room, frame.X + frame.ZVector.X * 0.3, frame.Z + frame.ZVector.Z * 0.3)
-		if ceiling and math.abs(ceiling - hung[1].ceiling) < 0.15 and ceiling - top > 0.4 then
-			local x = if source.kind == "Cabinet" then source.size.wide * 0.3 else 0
-			local foot = frame.Position + frame.XVector * x + frame.ZVector * 0.14
-			local a = Vector3.new(foot.X, top, foot.Z)
-			local b = Vector3.new(foot.X, ceiling - 0.05, foot.Z)
-			local out = Vector3.new(0.09, 0, 0.09)
-			local box = { low = a - out, high = b + out }
-			local free = RoomMeasure.isClear(room, box.low + UP * 0.05, box.high - UP * 0.1)
-			for _, other in plan.placed do
-				free = free and (other == source or other.kind == "Pipe" or not overlaps(box, other.box, 0))
-			end
-			if free then
-				plan.shop.pipe(group, room.frame, a, b, 0.18)
-				plan.count += 1
-				last = Vector3.new(foot.X, 0, foot.Z) + frame.ZVector * 0.5
-				overhead(plan, Vector3.new(foot.X, 0, foot.Z), last, ceiling)
-			end
-		end
-	end
-	for index, lamp in hung do
-		if not lamp.ceiling then
-			break
-		end
-		if last then
-			local corner = if index == 1 or plan.along.Z > 0.5
-				then Vector3.new(last.X, 0, lamp.at.Z)
-				else Vector3.new(lamp.at.X, 0, last.Z)
-			local other = Vector3.new(last.X + lamp.at.X, 0, last.Z + lamp.at.Z) - corner
-			if
-				not (
-					overhead(plan, last, corner, lamp.ceiling)
-					and overhead(plan, corner, lamp.at, lamp.ceiling)
-				)
-			then
-				local _ = overhead(plan, last, other, lamp.ceiling)
-					and overhead(plan, other, lamp.at, lamp.ceiling)
-			end
-		end
-		last = lamp.at
-	end
-end
-
--- ── paint, tape and what lies about ─────────────────────────────────────────
-
-local function paint(plan: any)
-	local room = plan.room
-	local walls = table.clone(room.walls)
-	table.sort(walls, function(a, b)
-		local one, two = a.to - a.from, b.to - b.from
-		return if math.abs(one - two) > 0.01 then one > two else a.at * a.way < b.at * b.way
-	end)
-	local group = take(plan, "Paint")
-	local used = 0
-	for _, wall in walls do
-		local long = wall.to - wall.from
-		if long < 1.2 or used + 2 > MOST_PAINT or not within(plan, 2) then
-			break
-		end
-		if wall.high < PAINT_HIGH + 1 then
-			continue
-		end
-		local way = RoomMeasure.Ways[wall.way]
-		local cell = room.cells[RoomMeasure.key(
-			math.round(way.X * (wall.at - 0.6) + math.abs(way.Z) * (wall.from + wall.to) / 2),
-			math.round(way.Z * (wall.at - 0.6) + math.abs(way.X) * (wall.from + wall.to) / 2)
-		)]
-		local floor = if cell then cell.floor else 0
-		local frame = frameAt(wall, (wall.from + wall.to) / 2, floor) * CFrame.new(0, 0, -OFF_WALL)
-		plan.shop.paint(group, room.frame * frame, long, PAINT_HIGH)
-		plan.count += 2
-		used += 2
-	end
-end
-
---[[ Yellow and black round the weapon, off it on every side. In a corner only on the sides that are open. ]]
-local function tape(plan: any)
-	local room = plan.room
-	local weapon: Box? = plan.loot.weapon
-	if not weapon then
-		return
-	end
-	local group = take(plan, "Tape")
-	local low, high = weapon.low - Vector3.new(1, 0, 1), weapon.high + Vector3.new(1, 0, 1)
-	local middle = (weapon.low + weapon.high) / 2
-	-- Where a wall is nearer than that, the tape ends at the wall and there is none along it.
-	local open = {}
-	for index, side in RoomMeasure.Ways do
-		local reach = (if side.X + side.Z > 0 then high - middle else middle - low):Dot(side:Abs())
-		local eye = Vector3.new(middle.X, 0.6, middle.Z)
-		local free = reach + 0.35
-		while free > 0.5 and not RoomMeasure.sees(room, eye, eye + side * free) do
-			free -= 0.1
-		end
-		open[index] = free > reach + 0.3
-		if not open[index] then
-			free -= 0.25
-			local cut = Vector3.new(middle.X, 0, middle.Z) + side * free
-			if side.X > 0 then
-				high = Vector3.new(cut.X, high.Y, high.Z)
-			elseif side.X < 0 then
-				low = Vector3.new(cut.X, low.Y, low.Z)
-			elseif side.Z > 0 then
-				high = Vector3.new(high.X, high.Y, cut.Z)
-			else
-				low = Vector3.new(low.X, low.Y, cut.Z)
-			end
-		end
-	end
-	middle = (low + high) / 2
-	for index, side in RoomMeasure.Ways do
-		if not open[index] then
-			continue
-		end
-		local across = Vector3.new(math.abs(side.Z), 0, math.abs(side.X))
-		local reach = (high - low) / 2
-		local center = middle + side * reach
-		local long = (high - low):Dot(across) + (if side.X ~= 0 then 0.34 else -0.34)
-		center = Vector3.new(center.X, 0, center.Z)
-		local free = within(plan, 1)
-		local floor = nil
-		for share = -0.5, 0.5, 0.25 do
-			local at = center + across * long * share
-			local cell = room.cells[RoomMeasure.key(math.round(at.X), math.round(at.Z))]
-			local here = if cell then RoomMeasure.floorAt(room, at.X, at.Z, cell.floor) else nil
-			free = free and here ~= nil and math.abs(here - (floor or here)) < 0.02
-			floor = floor or here
-		end
-		if free and floor then
-			local half = across * long / 2 + side:Abs() * 0.17
-			free = RoomMeasure.isClear(
-				room,
-				center - half + UP * (floor + 0.05),
-				center + half + UP * (floor + 0.3)
-			)
-		end
-		-- And not over the money, which may lie beside it.
-		local money: Box? = plan.loot.money
-		if free and money then
-			local half = across * long / 2 + side:Abs() * 0.17
-			free = between({ low = center - half, high = center + half }, money) > 0.1
-		end
-		if free and floor then
-			local out = side
-			local frame = CFrame.fromMatrix(center + UP * floor, UP:Cross(out), UP, out)
-			plan.shop.tape(group, room.frame * frame, long)
-			plan.count += 1
-		end
-	end
-end
-
-local LITTER = {
-	{ kind = "Stool", by = "Bench", half = Vector3.new(1.2, 0, 0.7), high = 1.3, parts = 3 },
-	{ kind = "Carton", by = "Shelf", half = Vector3.new(1.8, 0, 1), high = 0.95, parts = 4 },
-	{ kind = "Paper", by = "Cabinet", half = Vector3.new(0.5, 0, 0.6), high = 0.05, parts = 1 },
-	{ kind = "Paper", by = "Charger", half = Vector3.new(0.5, 0, 0.6), high = 0.05, parts = 1 },
-	{ kind = "Paper", by = "Bench", half = Vector3.new(0.5, 0, 0.6), high = 0.05, parts = 1 },
-}
-
-local function drop(plan: any, index: number)
-	local room = plan.room
-	local group = take(plan, "Litter")
-	do
-		local thing = LITTER[index]
-		local host = nil
-		for _, other in plan.placed do
-			host = if other.kind == thing.by then other else host
-		end
-		if not host or not within(plan, thing.parts) then
-			return
-		end
-		local best, least: any = nil, math.huge
-		for _, cell in room.list do
-			local at = Vector3.new(cell.ix, cell.floor, cell.iz)
-			local far = awayFrom(host.box, cell.ix, cell.iz)
-			if far > 7 or far + index * 0.001 >= least then
-				continue
-			end
-			local reach = math.max(thing.half.X, thing.half.Z)
-			local out = Vector3.new(reach, 0, reach)
-			local box = { low = at - out, high = at + out + UP * thing.high }
-			if
-				mayStand(plan, box, false)
-				and floorUnder(plan, box)
-				and RoomMeasure.isClear(room, box.low + UP * 0.1, box.high + UP * 0.1)
-			then
-				best, least = { at = at, box = box }, far
-			end
-		end
-		if best then
-			local turn = CFrame.Angles(0, index * 1.9, 0)
-			plan.shop.litter(group, room.frame * CFrame.new(best.at) * turn, thing.kind)
-			plan.count += thing.parts
-			table.insert(plan.placed, { kind = thing.kind, box = best.box, flat = false })
-		end
-	end
-end
-
-local function stool(plan: any)
-	drop(plan, 1)
-end
-
-local function litter(plan: any)
-	for index = 2, #LITTER do
-		drop(plan, index)
-	end
-end
-
 -- ── the whole ───────────────────────────────────────────────────────────────
 
 --[[ How bright the lamps are, for the room they have to light. A lamp in Roblox shines nearly as bright at the
@@ -1176,15 +951,12 @@ end
 local function listed(plan: any): string
 	local names = plan.shop.Names
 	local counted: { [string]: number }, order = {}, {}
-	local small = 0
 	for _, one in plan.placed do
 		if names[one.kind] then
 			if not counted[one.kind] then
 				table.insert(order, one.kind)
 			end
 			counted[one.kind] = (counted[one.kind] or 0) + 1
-		elseif one.flat and one.kind ~= "Tube" and one.kind ~= "WallLamp" and one.kind ~= "Pipe" then
-			small += 1
 		end
 	end
 	local out = {}
@@ -1192,18 +964,93 @@ local function listed(plan: any): string
 		local count = counted[kind]
 		table.insert(out, string.format("%d %s", count, names[kind][if count == 1 then 1 else 2]))
 	end
-	table.insert(out, string.format("%d signs and boards", small))
 	table.insert(out, string.format("%d lamp%s", #plan.hung, if #plan.hung == 1 then "" else "s"))
 	return table.concat(out, ", ")
 end
 
--- The wishes that are no thing of the catalog but a round through the whole room.
-local OWN: { [string]: (any) -> () } = {
-	Tape = tape,
-	Pipes = pipes,
-	Stool = stool,
-	Litter = litter,
-}
+--[[ Lays the money beside the weapon, when the map has it somewhere else in the building: at a wall, along it, so that
+     one sees both from the gate and walks past them with LANE studs to spare. In the copy that is played, and
+     once: after that it is near. Answers how far it went, or nil when it stays. ]]
+local function together(room: any, ask: any): (number?, any?)
+	local weapon, money = RoomMeasure.boxIn(room.frame, ask.weapon), RoomMeasure.boxIn(room.frame, ask.money)
+	if not weapon or not money or not ask.money:IsA("PVInstance") or between(weapon, money) <= APART then
+		return nil
+	end
+	local size = money.high - money.low
+	local long, deep = math.max(size.X, size.Z), math.min(size.X, size.Z)
+	local door = room.door
+	local side = Vector3.new(door.inward.Z, 0, -door.inward.X)
+	local eye = door.at + door.inward * 0.6 + UP * EYE_HIGH
+	local sight = (weapon.low + weapon.high) / 2
+	local best: any, most = nil, -math.huge
+	for _, wall in room.walls do
+		local way = RoomMeasure.Ways[wall.way]
+		for along = wall.from + long / 2 + 0.3, wall.to - long / 2 - 0.3, 0.5 do
+			local box = boxAt(wall, along, long, deep, 0, size.Y)
+			local off = between(box, weapon)
+			pause()
+			if off < NEAREST or off > FURTHEST or shutsIn(door, box) then
+				continue
+			end
+			local middle = (box.low + box.high) / 2
+			-- Room to walk past it, and past the weapon when that lies over the way.
+			local lane = math.huge
+			for _, aside in { -0.5, 0, 0.5 } do
+				local from = middle + Vector3.new(math.abs(way.Z), 0, math.abs(way.X)) * long * aside
+				from = Vector3.new(from.X, 1.4, from.Z) - way * (deep / 2)
+				if not RoomMeasure.sees(room, from, from - way * LANE) then
+					lane = 0
+				end
+			end
+			local over = if way.X ~= 0
+				then box.low.Z < weapon.high.Z and weapon.low.Z < box.high.Z
+				else box.low.X < weapon.high.X and weapon.low.X < box.high.X
+			if lane < LANE or (over and off < LANE) then
+				continue
+			end
+			local hidden = false
+			for _, aside in { -0.42, 0, 0.42 } do
+				hidden = hidden or crosses(box, eye + side * door.wide * aside, sight)
+			end
+			local score = -off * 0.4
+				+ (if RoomMeasure.sees(room, eye, Vector3.new(middle.X, EYE_HIGH, middle.Z)) then 6 else 0)
+				- (if hidden then 8 else 0)
+				-- Of two places the one in front: first the money, then the weapon, and then what guards it.
+				- (middle - door.at):Dot(door.inward) * 0.1
+			if score <= most + 1e-3 then
+				continue
+			end
+			local floor = floorUnder({ room = room }, box)
+			local inset = Vector3.new(0.05, 0, 0.05)
+			if
+				floor
+				and RoomMeasure.isClear(
+					room,
+					box.low + inset + UP * (floor + 0.2),
+					box.high - inset + UP * floor
+				)
+			then
+				best, most =
+					{
+						middle = middle,
+						floor = floor,
+						turned = (way.X ~= 0) ~= (size.Z > size.X),
+						laid = { way = way, at = wall.at },
+					}, score
+			end
+		end
+	end
+	if not best then
+		return nil
+	end
+	local was = (money.low + money.high) / 2
+	local from = room.frame * CFrame.new(was.X, money.low.Y, was.Z)
+	local to = room.frame
+		* CFrame.new(best.middle.X, best.floor, best.middle.Z)
+		* CFrame.Angles(0, if best.turned then math.pi / 2 else 0, 0)
+	ask.money:PivotTo(to * from:ToObjectSpace(ask.money:GetPivot()))
+	return flatDistance(was, best.middle), best.laid
+end
 
 --[[ Measures, plans and builds. Runs in its own thread, see `prepare`. ]]
 local function furnish(mine: State, ask: any)
@@ -1232,32 +1079,50 @@ local function furnish(mine: State, ask: any)
 		return
 	end
 
-	local plan = planFor(room, ask)
-	plan.seen = {}
-	for _, wall in room.walls do
-		plan.seen[wall] = {}
-	end
-	lamps(plan)
-	paint(plan)
-	local shelves = 0
-	for _, wish in WISHES do
-		if wish.kind == "Shelf" or wish.kind == "WallShelf" then
-			shelves += 1
-		end
-		local own = OWN[wish.kind]
-		if own then
-			own(plan)
-		else
-			hang(plan, wish, shelves)
+	-- The other doorways, for whoever shuts them has looked for them already.
+	local openings = nil
+	while ask.shut and not openings do
+		openings = ShutRoom.openings(due == math.huge)
+		if not openings then
+			coroutine.yield()
 		end
 	end
-	if #plan.hung > 0 and plan.hung[1].ceiling and #room.list > 200 then
-		-- Between two lamps, or over a corner of a room that has only one.
-		local a = plan.hung[#plan.hung].at
-		local b = if #plan.hung > 1 then plan.hung[#plan.hung - 1].at else a + plan.along * 7
-		fromCeiling(plan, { at = (a + b) / 2 }, "DeadTube", plan.along)
+	ask.openings = openings
+	local moved, laid = nil, nil
+	if ask.style.together then
+		moved, laid = together(room, ask)
+	end
+	if moved then
+		print(
+			string.format(
+				"[LootRoom] %s: the money lay %.0f studs away, so in this copy it lies beside the weapon",
+				mine.mapId,
+				moved
+			)
+		)
 	end
 
+	local plan = planFor(room, ask)
+	plan.laid = laid
+	plan.seen, plan.nearest = {}, {}
+	-- What is `low` may stand under a window too.
+	plan.standing = table.clone(room.walls)
+	table.move(room.sills, 1, #room.sills, #plan.standing + 1, plan.standing)
+	for _, wall in plan.standing do
+		plan.seen[wall], plan.nearest[wall] = {}, {}
+	end
+	lamps(plan)
+	local shelves = 0
+	local wishes = table.clone(WISHES)
+	if #room.list > BIG then
+		table.move(MORE, 1, #MORE, #wishes + 1, wishes)
+	end
+	for _, wish in wishes do
+		if wish.kind == "Shelf" then
+			shelves += 1
+		end
+		hang(plan, wish, shelves)
+	end
 	local model = Instance.new("Model")
 	model.Name = "Volt Stock Room"
 	for _, thing in plan.things do
@@ -1313,7 +1178,8 @@ local function go(mine: State, seconds: number)
 end
 
 --[[ Begins to furnish the room: `ask` is the map (`root`, `mapId`), PuzzleConfig's word (`dress`), and the room's
-     model, the gate, the weapon and the money as PuzzleService found them, each of which may be missing. ]]
+     model, the gate, the weapon and the money as PuzzleService found them, each of which may be missing. `shut` when
+     ShutRoom keeps the room's other doorways shut: they are kept free then, and the money is laid by the weapon. ]]
 function LootRoomDressing.prepare(ask: any)
 	LootRoomDressing.clear()
 	local style = STYLES[ask.dress]

@@ -141,10 +141,10 @@ GoreConfig.Scoring = table.freeze({
 		own health.
 
 		Without this the ratio is unbounded, and on the smallest body in the game
-		it barely varied. A Common has 50 health and a head hit is multiplied by
-		four, so a headshot from anything heavier than an SMG overkills it by 46
-		to 330 — a ratio of 0.9 to 6.6, in a formula whose other three terms add
-		up to at most 1.5. The overkill term stopped discriminating between a
+		it barely varied. A Common has 50 health and a head hit was multiplied by
+		four when this was written, so a headshot from anything heavier than an SMG
+		overkilled it by 46 to 330 — a ratio of 0.9 to 6.6, in a formula whose other
+		three terms add up to at most 1.5. A blade's still is, and an M24's. The overkill term stopped discriminating between a
 		carbine and a sniper rifle and drowned them both, and the result was that
 		ordinary rifle fire burst commons: the "I shoot them and they disappear"
 		report, and the reason the 35-second protected corpse a headshot is
@@ -706,7 +706,7 @@ GoreConfig.Blood = table.freeze({
 --[[
 	How long a body a player EARNED stays on the floor.
 
-	A headshot is the point of this game — it is why the head multiplier is 4x and
+	A headshot is the point of this game — it is why the head counts for more and
 	why the crosshair exists — and until now it produced exactly the same corpse as
 	a burst into the shins, gone on the same clock. The body is the receipt, so a
 	headshot leaves one that outlasts the fight it happened in.

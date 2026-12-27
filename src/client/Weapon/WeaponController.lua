@@ -187,6 +187,15 @@ local BURST_RESET = 0.35
      eighteen more for the GC, for audio that is 60ms long. ]]
 local SOUND_POOL_SIZE = 8
 
+--[[ Never two shells at once: each one going in ends the one before it, over HUSH and not with
+     a snap. One that comes sooner than SHELL_APART went in with the last, in a frame that took
+     long enough for several, and the two are one sound. ]]
+local HUSH = table.freeze({ length = 0.06, fadeOut = 0.06 })
+local SHELL_APART = 0.1
+--[[ And one beginning of a reload. The server may be late with its answer, or say no, and the
+     trigger that is still held asks again and again: asked again this soon, it is the same one. ]]
+local BEGUN_AGAIN = 1.2
+
 -- How long a predicted tracer stays remembered, for ImpactController to
 -- recognise the server's echo of a shot we already drew. One round trip plus
 -- slack; anything older cannot be an echo of ours.
@@ -264,6 +273,8 @@ local state = {
 	     lunges. See WeaponConfig.LungeProfile. ]]
 	lastSwingAt = -math.huge,
 	reload = nil :: any,
+	-- When the last one was asked for of the gun in hand. See BEGUN_AGAIN.
+	begunAt = -math.huge,
 
 	--[[ HOLD TO RELOAD, off unless the player's settings say so. When the button
 	     went down, or 0 for no press waiting to become a reload, and until when
@@ -298,6 +309,9 @@ local state = {
 local echoes = table.create(ECHO_SLOTS)
 local echoCursor = 0
 local sounds: { Sound } = {}
+-- The last shell's, for as long as nothing else has been played on it, and when that was.
+local shellSound: Sound? = nil
+local shellAt = -math.huge
 
 --[[ The one weapon that makes a continuous noise. Held rather than pooled: a
      loop has to be the SAME Sound from the moment the trigger goes down to the
@@ -409,6 +423,9 @@ local function playLocal(definition: any)
 		sounds[soundCursor] = sound
 		trove:add(sound)
 	end
+	if sound == shellSound then
+		shellSound = nil
+	end
 
 	sound.SoundId = AudioConfig.pickId(definition)
 	-- The definition's own volume: these play under SoundService, whose master
@@ -418,6 +435,20 @@ local function playLocal(definition: any)
 	sound.PlaybackSpeed = math.random() * (definition.pitchMax - definition.pitchMin) + definition.pitchMin
 	SoundCut.set(sound, definition, sound.PlaybackSpeed)
 	sound:Play()
+end
+
+-- One shell going in. See HUSH.
+local function playShell(definition: any)
+	local now = os.clock()
+	if now - shellAt < SHELL_APART or not AudioConfig.isConfigured(definition) then
+		return
+	end
+	shellAt = now
+	if shellSound then
+		SoundCut.set(shellSound, HUSH, 1)
+	end
+	playLocal(definition)
+	shellSound = sounds[soundCursor]
 end
 
 -- ── the character, as the cone model sees it ────────────────────────────────
@@ -617,6 +648,9 @@ local function endReload(finished: boolean)
 		return
 	end
 	state.reload = nil
+	if finished then
+		state.begunAt = -math.huge
+	end
 	local viewmodel = Registry.find("ViewmodelController")
 	if viewmodel then
 		viewmodel:onReloadFinished(finished)
@@ -691,6 +725,7 @@ local function refreshLoadout(force: boolean)
 		-- Nor may a press for the last one fire this one, or that one when it comes back.
 		state.clickAt = 0
 		state.refillAt = 0
+		state.begunAt = -math.huge
 		endReload(false)
 
 		if definition then
@@ -1708,6 +1743,8 @@ local function fireOnce(pressed: boolean?)
 		end
 	end
 
+	-- Whatever reload comes after a shot is a new one, and is heard to begin.
+	state.begunAt = -math.huge
 	shotsSent += 1
 	Remotes.Event.FireWeapon:FireServer({
 		origin = origin,
@@ -1763,7 +1800,10 @@ function WeaponController:beginReload(): boolean
 		timer = 0,
 		startedAt = os.clock(),
 	}
-	playLocal(cue(definition, "MagOut"))
+	if os.clock() - state.begunAt >= BEGUN_AGAIN then
+		playLocal(cue(definition, "MagOut"))
+	end
+	state.begunAt = os.clock()
 
 	local viewmodel = Registry.find("ViewmodelController")
 	if viewmodel then
@@ -1808,7 +1848,7 @@ local function stepReload(dt: number)
 				WeaponController.ammoChanged:fire(state.ammo, state.reserve)
 				-- (One that was seen to go in made this sound then: a flare is home well before the gun is shut.)
 				if not reload.heard then
-					playLocal(cue(definition, "ShellInsert"))
+					playShell(cue(definition, "ShellInsert"))
 				end
 				if viewmodel then
 					viewmodel:onShellLoaded(shell)
@@ -2021,7 +2061,7 @@ end
      (Weapon/GunMotion) is heard when it is seen to do it. ]]
 function WeaponController:onGunMoved(event: string)
 	if event == "Shells" then
-		playLocal(cue(state.definition, "ShellInsert"))
+		playShell(cue(state.definition, "ShellInsert"))
 		if state.reload then
 			state.reload.heard = true
 		end

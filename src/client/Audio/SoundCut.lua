@@ -12,10 +12,14 @@
 
 	A pooled Sound that is used again is a new sound: whatever was going to end the last one is
 	forgotten here, or the tail of one shot would cut off the shot after it. For the same reason it is
-	here that a Sound gets the filter of a `dull` row, or is rid of the last one's (Audio/Dull).
+	here that a Sound gets the filter of a `dull` row, or is rid of the last one's (Audio/Dull), and
+	begins where its row says (Util/SoundStart).
 ]]
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
+
+local SoundStart = require(ReplicatedStorage:WaitForChild("Shared").Util.SoundStart)
 
 local Dull = require(script.Parent.Dull)
 
@@ -28,6 +32,7 @@ local turns: { [Sound]: Turn } = setmetatable({} :: any, { __mode = "k" })
 
 function SoundCut.set(sound: Sound, definition: any, speed: number)
 	Dull.set(sound, definition.dull == true)
+	SoundStart.set(sound, definition.from)
 	local turn = turns[sound]
 	if not turn then
 		turn = { count = 0 }

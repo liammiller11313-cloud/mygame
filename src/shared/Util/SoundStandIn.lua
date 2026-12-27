@@ -24,7 +24,10 @@ local AudioConfig = require(script.Parent.Parent.Config.AudioConfig)
 local SoundStandIn = {}
 
 -- What a stand-in brings back. How far a cue carries and how much it matters is the cue's own.
-local BROUGHT = { "id", "ids", "volume", "pitchMin", "pitchMax", "length", "fadeOut" }
+local BROUGHT = { "id", "ids", "volume", "pitchMin", "pitchMax", "length", "fadeOut", "from" }
+
+-- Every id that was refused so far.
+local gone: { [string]: boolean } = {}
 
 --[[ Recordings the game has had since its first weeks, to ask with. See `ask`. ]]
 local KNOWN = { AudioConfig.Id.PistolShot, AudioConfig.Id.ShotgunBlast, AudioConfig.Id.M4Shot }
@@ -53,9 +56,11 @@ local function each(visit: (row: any, label: string) -> ())
 	end
 end
 
---[[ `id` was refused: every cue with a stand-in that plays it has what it had before. One of
-     several recordings is only taken off its list. Returns the cues' names. ]]
+--[[ `id` was refused: every cue with a stand-in that plays it has what it had before. If that has a
+     stand-in too, it is the next in line, and is had at once where the first was refused already. One
+     of several recordings is only taken off its list. Returns the cues' names. ]]
 function SoundStandIn.refuse(id: string): { string }
+	gone[id] = true
 	local back = {}
 	each(function(row: any, label: string)
 		if row.ids then
@@ -72,11 +77,13 @@ function SoundStandIn.refuse(id: string): { string }
 		elseif row.id ~= id then
 			return
 		end
-		local was = row.standIn
-		for _, field in BROUGHT do
-			row[field] = was[field]
-		end
-		row.standIn = nil
+		repeat
+			local was = row.standIn
+			for _, field in BROUGHT do
+				row[field] = was[field]
+			end
+			row.standIn = was.standIn
+		until not row.standIn or not gone[row.id]
 		row.refused = id
 		table.insert(back, label)
 	end)

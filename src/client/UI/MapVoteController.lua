@@ -92,6 +92,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local AudioConfig = require(Shared.Config.AudioConfig)
 local Enums = require(Shared.Enums)
+local GameModeConfig = require(Shared.Config.GameModeConfig)
 local MapConfig = require(Shared.Config.MapConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
@@ -359,16 +360,20 @@ local function lastPlayed(): string
 	return tostring(Attributes.get(Workspace, Attributes.Game.CurrentMap, ""))
 end
 
---[[ The mode the winner will be played in: the lobby's while the menu is open,
-     the round's attribute otherwise. ]]
+--[[ The mode the winner will be played in: the lobby's while the menu is open or it is
+     counting down to one, the round's attribute otherwise. (After a win the menu is closed
+     and somebody in it can have changed what comes next: the card went on saying CLASSIC.) ]]
 local function votedMode(): string
 	local mode = ""
 	local menu = Registry.find("MainMenuController")
 	if menu and typeof(menu.isOpen) == "function" and typeof(menu.getLobbyState) == "function" then
 		local okOpen, open = pcall(menu.isOpen, menu)
-		if okOpen and open == true then
-			local ok, lobby = pcall(menu.getLobbyState, menu)
-			if ok and typeof(lobby) == "table" and typeof(lobby.mode) == "string" then
+		local ok, lobby = pcall(menu.getLobbyState, menu)
+		if okOpen and ok and typeof(lobby) == "table" and typeof(lobby.mode) == "string" then
+			local counting = lobby.awaitingChoice ~= true
+				and lobby.inProgress ~= true
+				and lobby.canStart == true
+			if open == true or counting then
 				mode = lobby.mode
 			end
 		end
@@ -417,13 +422,27 @@ local function refreshWords()
 	if not board then
 		return
 	end
+	--[[ Against other players a vote is no place in the round, and the card says what is, in the
+	     words of the menu's own clock. A phone's has no kicker: there they take the narrow line
+	     that says how many have voted. ]]
+	local menu = Registry.find("MainMenuController")
+	local apart = if menu and menu:mustPick()
+		then GameModeConfig.modeTitle(votedMode(), true) .. " NEXT · PLAY TO JOIN"
+		else nil
 	local mode = modeTitle()
-	ui.kicker.Text = tracked(if mode ~= "" then mode .. " · NEXT ROUND" else "NEXT ROUND")
+	ui.kicker.Text = tracked(apart or (if mode ~= "" then mode .. " · NEXT ROUND" else "NEXT ROUND"))
+
+	ui.kicker.TextColor3 = if apart then COLOR.AccentBright else COLOR.TextDim
 
 	local total = totalVotes()
 	local turnout = if state.resolved
 		then string.format("%d VOTE%s CAST", total, if total == 1 then "" else "S")
 		else string.format("%d OF %d VOTED", total, #Players:GetPlayers())
+	local alone = apart ~= nil and not board.kicker
+	if alone then
+		turnout = apart :: string
+	end
+	ui.turnout.TextColor3 = if alone then COLOR.AccentBright else COLOR.TextSecondary
 
 	local scheme = state.scheme
 	local count = #cards
@@ -1780,6 +1799,12 @@ function MapVoteController:start()
 
 	trove:connect(Remotes.Event.MapVoteStarted.OnClientEvent, onVoteStarted)
 	trove:connect(Remotes.Event.MapVoteUpdated.OnClientEvent, onVoteUpdated)
+	-- What comes next can change under it. Deferred, for the menu to have read it first.
+	trove:connect(Remotes.Event.LobbyStateChanged.OnClientEvent, function()
+		if state.live then
+			task.defer(refreshWords)
+		end
+	end)
 	trove:connect(Remotes.Event.MapVoteResult.OnClientEvent, onVoteResult)
 	trove:connect(Remotes.Event.MapLoading.OnClientEvent, onMapLoading)
 

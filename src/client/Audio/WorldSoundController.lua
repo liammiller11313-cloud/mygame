@@ -29,6 +29,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
+local SoundStart = require(Shared.Util.SoundStart)
 local Trove = require(Shared.Util.Trove)
 
 local Buses = require(script.Parent.Buses)
@@ -43,12 +44,19 @@ local EMITTER_SIZE = Vector3.new(0.2, 0.2, 0.2)
      frame must not land on the same emitter. ]]
 local JUST_STARTED = 0.2
 
+--[[ One pair of hands is heard to do one thing at a time. A shell ends the one before it over
+     HUSH, or a tube being filled is a row of recordings over each other. Two that arrive closer
+     than APART were held up on the way and are one. ]]
+local HUSH = 0.06
+local APART = 0.1
+
 type Emitter = {
 	part: BasePart,
 	sound: Sound,
 	startedAt: number,
 	turn: number, -- goes up with every use, so an old fade cannot stop a new sound
 	fade: Tween?,
+	hands: number?, -- whose reload it is a piece of, while it has not been ended by the next
 }
 
 local WorldSoundController = {}
@@ -135,6 +143,25 @@ local function scheduleCut(emitter: Emitter, length: number, fadeOut: number, pi
 	end)
 end
 
+-- The same piece of the same player's reload again: false when it is not to be heard twice.
+local function takesOver(id: string, whose: number, now: number): boolean
+	for _, emitter in emitters do
+		if emitter.hands == whose and emitter.sound.SoundId == id then
+			if now - emitter.startedAt < APART then
+				return false
+			end
+			emitter.hands = nil
+			emitter.turn += 1
+			if emitter.fade then
+				emitter.fade:Cancel()
+				emitter.fade = nil
+			end
+			scheduleCut(emitter, HUSH, HUSH, 1)
+		end
+	end
+	return true
+end
+
 --[[
 	Plays one sound at one place in the world, for this player only.
 
@@ -152,7 +179,12 @@ function WorldSoundController:play(payload: any)
 	end
 
 	local now = os.clock()
+	local whose = tonumber(payload.hands)
+	if whose and not takesOver(id, whose, now) then
+		return
+	end
 	local emitter = take(id, now)
+	emitter.hands = whose
 	emitter.turn += 1
 	emitter.startedAt = now
 	if emitter.fade then
@@ -175,6 +207,7 @@ function WorldSoundController:play(payload: any)
 	sound.RollOffMaxDistance = tonumber(payload.far) or 200
 	emitter.part.CFrame = CFrame.new(position)
 	sound.TimePosition = 0
+	SoundStart.set(sound, payload.from)
 	sound:Play()
 
 	local length = tonumber(payload.length)

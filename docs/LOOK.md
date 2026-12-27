@@ -165,11 +165,12 @@ that is current. `AccentBright` is for what is lit: a title being looked at, the
 lamp, the last ten seconds. PARTY has both for as long as somebody's invitation waits
 behind it. The party's row over PLAY is round, as people are: a colored plate with a
 letter under each face, a green ring and tick for READY (`UITheme.Party`), the one green
-in the menu. A mode with a photograph (`UITheme.ModeCard.Pictures`) has it over the
-whole card, dimmed until it is looked at, with the dark rising under its name, its words
-a step brighter and a dark edge round every letter. An upright card shows less than a
-third of a picture 16 to 9: the config says what in it the card is about, and that
-stands in the card's middle. One without draws what its rules come down to, out of the
+in the menu. A mode with a photograph (`UITheme.ModeCard.Pictures`) has it dimmed until it
+is looked at, its words a step brighter and a dark edge round every letter. A card that
+lies down (a tablet's, a phone's) has it over the whole card, with the dark rising under
+its name. An upright one (a computer's) has it over its words, never behind them: from
+`left` to `right` of the picture across the card, running out into the card's own ground
+behind the name, with its sky drawn out up to the top. One without draws what its rules come down to, out of the
 configs: a tube for every wave, the two sides of the tape, the light towers wired to the
 mast, one of four still standing. Under a card's name stands what the mode is, a
 sentence to a line where there is room, on a computer and on a tablet; under that who

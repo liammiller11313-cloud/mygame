@@ -110,6 +110,7 @@ function HitFeel.play(name: string, position: Vector3)
 	sound.far = definition.rollOffMax or 200
 	sound.length = definition.length
 	sound.fadeOut = definition.fadeOut
+	sound.from = definition.from
 	player:play(sound)
 end
 

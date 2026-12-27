@@ -511,7 +511,7 @@ function StatsService:start()
 
 	--[[ Kills. Read the region off the context that killed it rather than
 	     re-deriving it, so a headshot credited here is the same event that got
-	     the 4x multiplier and the bone impact sound. ]]
+	     the head's multiplier and the bone impact sound. ]]
 	if infected and infected.died then
 		serviceTrove:add(infected.died:connect(function(model, kind, ctx, target, held)
 			local attacker = ctx and ctx.attacker

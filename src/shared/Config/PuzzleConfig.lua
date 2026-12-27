@@ -346,6 +346,10 @@ export type GateSpec = {
 	     the copy that is played, and lights it as the gate goes. Leave it out and
 	     the room is as it was built. ]]
 	dress: string?,
+	--[[ A room with other ways in besides its gate: every one of them is behind a roll-down shutter until the
+	     gate goes (server Level/ShutRoom), on the copy that is played. Not in EVERY MAN FOR THEMSELVES, where
+	     people begin inside it and the light can close round it. ]]
+	shut: boolean?,
 }
 
 --[[
@@ -865,6 +869,8 @@ local DEFINITIONS: { PuzzleDefinition } = {
 			     shelves, a workbench, the switch cabinet the generators feed, a
 			     Tesla coil beside the rifle. ]]
 			dress = "Volt",
+			-- Three doorways on each long side, one at the back and two upstairs, all of them open.
+			shut = true,
 		}),
 
 		--[[ Half the vault's cash and the same restock, because the generators

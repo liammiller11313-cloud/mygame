@@ -250,7 +250,6 @@ local function buildName(self, trove: any, on: any)
 	box.Font = FONT.Heading
 	box.TextSize = 34
 	box.TextColor3 = SMITH.LabelInk
-	box.PlaceholderText = "TAP AND TYPE A NAME"
 	box.PlaceholderColor3 = SMITH.LabelInk:Lerp(SMITH.Label, 0.45)
 	box.Text = ""
 	box.Size = UDim2.fromScale(1, 1)
@@ -474,7 +473,7 @@ function Glass.layout(self, touch: boolean)
 	self.factor = ScaleLayer.getFactor()
 	self.edges = edges
 	self.touch = touch
-	local compact = tall < SMITH.Compact
+	local compact = tall < SMITH.Compact or wide < SMITH.Narrow
 	self.compact = compact
 	local side = math.max(if compact then 12 else math.clamp(wide * 0.016, 18, 28), insets.titleSafeX)
 	local top = math.max(if compact then 6 else 14, insets.titleSafeY)
@@ -729,6 +728,8 @@ local function drawName(self, model: any)
 	if shown then
 		self.label.count.Text = model.name.count
 		self.label.box.TextEditable = model.name.open
+		-- A phone shows no keys for a tape that is shut, so it must not ask to be typed on.
+		self.label.box.PlaceholderText = if model.name.open then "TAP AND TYPE A NAME" else model.name.shut
 	end
 end
 
@@ -838,7 +839,7 @@ function Glass.draw(self, model: any)
 	self.back:show(true)
 	self.look:show(home and model.canLook)
 	local level = self.level
-	level.holder.Visible = home and model.level ~= nil
+	level.holder.Visible = false
 	if model.level then
 		level.word.Text = model.level.word
 		level.line.Text = model.level.line
@@ -852,6 +853,9 @@ function Glass.draw(self, model: any)
 		end
 		level.line.TextSize = small
 		local wide = word + line + 34
+		-- Not where there is no room for it, on a screen that is held upright. The sheet says the level too.
+		local from = self:_levelFrom()
+		level.holder.Visible = home and self.pane - 8 - from >= wide
 		level.holder.Size = UDim2.fromOffset(wide, 30)
 		level.word.Position = UDim2.fromOffset(10, 2)
 		level.word.Size = UDim2.fromOffset(word + 2, 24)
@@ -870,10 +874,14 @@ function Glass.draw(self, model: any)
 	self.dirty = true
 end
 
---[[ Tells a player something, for a moment. ]]
+--[[ Tells a player something, for a moment: over the gun, and where that is no wider than a hand, over the
+     sheet as well. ]]
 function Glass.tell(self, text: string)
-	self.say:set(text, nil, "offer", 38, nil, 120, math.min(self.pane - 40, 620))
-	self.say.holder.Position = UDim2.fromOffset(self.pane * 0.5, (if self.compact then 92 else 108))
+	local room = math.max(math.min(self.pane - 40, 620), math.min(self.wide - 24, 300))
+	-- (Upright there is nothing under the bench, and the way back would be under the words.)
+	local high = if self.tall > self.wide then self.foot + 40 elseif self.compact then 92 else 108
+	self.say:set(text, nil, "offer", 38, nil, 120, room)
+	self.say.holder.Position = UDim2.fromOffset(math.max(self.pane * 0.5, room * 0.5 + 12), high)
 	self.say:show(true)
 	self.saidUntil = os.clock() + SMITH.Say
 end
@@ -980,6 +988,11 @@ function Glass._drawer(self, scene: any, see: (Vector3) -> Vector2, room: any, w
 	room.bottom = math.min(room.bottom, highest - 4)
 end
 
+-- Where the gun's level may begin: on a phone, beside the way to look at the gun.
+function Glass._levelFrom(self): number
+	return self.side + (if self.compact and self.look.holder.Visible then self.look.wide + 12 else 0)
+end
+
 --[[ Puts what belongs to the bench where the bench is now. `scene` answers where; `drawerOut` whether what is
      in the drawer can be seen. Called while anything moves, and once after every draw. ]]
 function Glass.follow(self, scene: any)
@@ -1012,8 +1025,8 @@ function Glass.follow(self, scene: any)
 	if self.level.holder.Visible then
 		local at = onGlass(scene:point("Block"))
 		local size = self.level.holder.Size
-		local first = room.left + (if compact and self.look.holder.Visible then self.look.wide + 12 else 0)
-		local x = math.clamp(at.X, first + size.X.Offset * 0.5, room.right - size.X.Offset * 0.5)
+		local first = self:_levelFrom() + size.X.Offset * 0.5
+		local x = math.clamp(at.X, first, math.max(room.right - size.X.Offset * 0.5, first))
 		local y = math.min(at.Y + 8, self.foot - size.Y.Offset - (if self.touch then 0 else 36))
 		self.level.holder.Position = UDim2.fromOffset(x, y)
 		table.insert(walls, rectOf(self.level.holder))

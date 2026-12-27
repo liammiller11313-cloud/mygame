@@ -50,6 +50,10 @@ Attributes.Player = table.freeze({
 		full speed, with nothing to remember to restore.
 	]]
 	SpeedDrag = "FL_SpeedDrag", -- number, < 1 while something is slowing them
+	--[[ The mode this player has picked and not been answered about in any other way, "" for none
+	     (MatchmakingService). Their own screen reads it to say whether a round against other
+	     players that is being counted down to is one they are in (GameModeConfig.AgainstPlayers). ]]
+	Picked = "FL_Picked", -- string
 	--[[ Set on a player who chose to leave the match, and cleared when they pick
 	     a mode again. It is what makes RETURN TO MAIN MENU mean it: without it
 	     the next round spawns everybody in the server, which pulls somebody who

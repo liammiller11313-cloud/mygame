@@ -3,12 +3,14 @@
 	InfectedConfig — the enemy roster.
 
 	Health values are deliberately close to Left 4 Dead 2's, because those numbers
-	are load-bearing: a Common that dies to one rifle round and any headshot is
-	what makes a horde readable, and a Tank that eats four thousand points is what
-	makes a Tank an event rather than an obstacle.
+	are load-bearing: a Common that dies to one rifle round in the head and three
+	in the chest is what makes a horde readable, and a Tank that eats four thousand
+	points is what makes a Tank an event rather than an obstacle.
 
-	`headshotAlwaysKills` is the single most important field here. Without it a
-	horde is an HP sponge; with it, aiming is the whole skill expression.
+	`headshotAlwaysKills` is off for everybody. While it was on for the Commons every
+	gun in the shop killed every one of them with one bullet, and which gun it was
+	and where the rest of the magazine went did not matter. The head pays through
+	GameConfig.HitRegionMultipliers now, by what the gun does.
 ]]
 
 local Enums = require(script.Parent.Parent.Enums)
@@ -148,7 +150,7 @@ InfectedConfig.Definitions = {
 		turnSpeed = 540,
 		jumpPower = 32,
 
-		headshotAlwaysKills = true,
+		headshotAlwaysKills = false,
 		damageResistance = 1.0,
 		stumbleResistance = 0.0,
 		burnDamagePerSecond = 25,
@@ -933,10 +935,10 @@ InfectedConfig.CommonTiers = table.freeze({
 	takes four times as long and you have four times as long to make a mistake.
 
 	── WHY THE NUMBERS ARE WHAT THEY ARE ───────────────────────────────────────
-	Health 3.0 puts it at 12,000. Four survivors killing a 4,000-health Tank take
-	somewhere around thirty seconds of good shooting; this is a ninety-second
-	fight inside a 144-second wave, which leaves room to lose people and still
-	finish it, and no room at all to be careless.
+	Health 3.0 puts it at 12,000, of which four survivors get 9,000 (every boss has a
+	share of it by how many are playing: GameModeConfig.bossScale). This is a
+	ninety-second fight inside a 144-second wave, which leaves room to lose people
+	and still finish it, and no room at all to be careless.
 
 	Damage 1.35 is 32 a hit rather than 24. Deliberately restrained: a survivor
 	has 100 health, so an ordinary Tank needs five hits and this one needs four.

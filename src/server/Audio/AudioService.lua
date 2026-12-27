@@ -71,6 +71,7 @@ local AudioConfig = require(Shared.Config.AudioConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local SoundStandIn = require(Shared.Util.SoundStandIn)
+local SoundStart = require(Shared.Util.SoundStart)
 local Trove = require(Shared.Util.Trove)
 
 type SoundDefinition = AudioConfig.SoundDefinition
@@ -448,8 +449,11 @@ function AudioService:_playExcluding(definition: SoundDefinition, position: Vect
 		far = definition.rollOffMax or 200,
 		length = definition.length,
 		fadeOut = definition.fadeOut,
+		from = definition.from,
 		-- A shot through a suppressor (Util/ShotSound). Nothing is sent for any other.
 		dull = if (definition :: any).dull then true else nil,
+		-- Whose reload it is a piece of: the next one like it ends it (client WorldSoundController).
+		hands = if self._catalog[definition] == "WeaponReload" then exclude.UserId else nil,
 	}
 	for _, player in listeners do
 		Remotes.Event.WorldSound:FireClient(player, payload)
@@ -733,6 +737,8 @@ function AudioService:_buildSound(definition: SoundDefinition): Sound
 	sound.RollOffMinDistance = definition.rollOffMin or 12
 	sound.RollOffMaxDistance = definition.rollOffMax or 200
 	sound.PlayOnRemove = false
+	-- Before it has a parent, so that it arrives at every client with the Sound.
+	SoundStart.set(sound, definition.from)
 	return sound
 end
 
@@ -825,7 +831,8 @@ function AudioService:_sweep()
 			if sound and length > 0 then
 				-- Only knowable once the asset has streamed in, so it is
 				-- recomputed every sweep rather than fixed at play time.
-				voice.expiresAt = voice.startedAt + length / math.max(sound.PlaybackSpeed, 0.05) + TAIL_GRACE
+				local left = math.max(length - (voice.definition.from or 0), 0)
+				voice.expiresAt = voice.startedAt + left / math.max(sound.PlaybackSpeed, 0.05) + TAIL_GRACE
 			end
 			finished = now >= voice.expiresAt
 		end

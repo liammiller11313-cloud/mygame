@@ -28,15 +28,17 @@
 	── THE NUMBERS THAT MATTER ──────────────────────────────────────────────────
 	A Common has 50 health, so `damage` reads directly as a shots-to-kill count,
 	and that is how these are balanced:
-	    marksman rifles   1 body shot
-	    assault rifles    2 body shots
-	    SMGs              3 body shots (the UMP-45 and the AKS-74U 2, the MP7A1 4)
-	    the shotguns      1 blast at arm's length
+	                      head   chest
+	    marksman rifles   1      2 (the M1A EBR and the M24 1)
+	    rifles and LMGs   1      3 (the M16A4, the HK417 and the M60E4 2)
+	    SMGs              2      3 to 5
+	    pistols           2      3 to 5 (the Magnum 1 and 2)
+	    the shotguns      1 blast within 15 studs
+	An arm costs about twice what the chest does, and a leg a little less than that.
 	A third of the horde is not plain: a Reinforced one has 100 and a Riot one 160.
-	Every weapon kills a Common in ONE headshot regardless, because
-	InfectedConfig.Common.headshotAlwaysKills is true. That rule is the game:
-	it is what makes a horde readable instead of spongy, and it is worth more
-	than any damage number in this file.
+	No hit kills by where it lands alone. The head is worth two and a half times the
+	chest and the gun has to bring the rest, so where a magazine goes and which gun
+	it is both count.
 
 	── WHAT EACH CLASS IS FOR ───────────────────────────────────────────────────
 	A gun is best at ONE thing, and the class says which. Inside a class guns are
@@ -44,31 +46,31 @@
 	    pistols     always there, never empty; half of what a rifle does
 	    SMGs        light and quick within 80 studs; every round does little
 	    rifles      good everywhere, best nowhere
-	    LMGs        the most over a long fight (220 a second with the reload counted in);
+	    LMGs        the most over a long fight (160 a second with the reload counted in);
 	                slow to carry, blind from the hip, six seconds of nothing at the end
-	    marksman    one body shot for a plain Common and through the one behind it, and the
+	    marksman    one to the head for a plain Common and for a Reinforced one, and the
 	                same at 300 studs; a missed shot costs, and at arm's length they are slow
-	    shotguns    one trigger pull, one or two bodies, within 25 studs; by 100 studs a
+	    shotguns    one trigger pull, one or two bodies, within 20 studs; by 100 studs a
 	                quarter of it is left, half with the Shotgun
 	    melee       see THE MELEE LADDER
-	With the reload counted in, everything held in two hands does 130 to 195 a second
-	to one body, and only the two LMGs and the DAO-12 drum do more (the M24 does 78, and
-	is not for that). Before they were set against each other the DAO-12 did 250, the
-	M1A EBR 249, the MK11 and the Scoped Mk-18 217, each of them with a second thing it
-	was best at.
+	With the reload counted in, an SMG does 90 to 115 a second to one body, a shotgun at
+	arm's length 90 to 140, a rifle or a marksman rifle 130 to 145, and only the two LMGs do more
+	(the M24 does 78, and is not for that).
 
 	── GUNS OF ONE CARTRIDGE ────────────────────────────────────────────────────
-	They hit about alike, and a longer barrel a little harder: 5.56 does 26 to 28 (40 from
-	the long M16A4, which only fires as fast as a finger), 7.62 x 51 does 38 and 42 from
-	an automatic. The marksman rifles stand above that on purpose. A Common has 50, so a
-	gun that is to kill one with a single body shot needs 51 whatever it is loaded with,
-	and an automatic that did 51 would be the only gun worth buying.
+	They hit about alike, and a longer barrel a little harder: 5.56 does 20 or 21 (28 from
+	the long M16A4, which only fires as fast as a finger), 7.62 x 51 does 27 and 30 from
+	an automatic. The marksman rifles stand above that on purpose, at 40 to 56, and the
+	M24 far above it. A Reinforced one has 100, so a gun that is to drop one with a
+	single hit to the head needs 40 whatever it is loaded with, and an automatic that did
+	40 would be the only gun worth buying.
 
 	docs/WEAPON_BALANCE.md has every gun's numbers side by side and how they were got.
 
 	── HOW DAMAGE IS COMPUTED ───────────────────────────────────────────────────
 	  final = damage
-	          * regionMultiplier      (GameConfig.HitRegionMultipliers, head 4x)
+	          * regionMultiplier      (GameConfig.HitRegionMultipliers, head 2.5x;
+	                                 BladeRegionMultipliers for a swing)
 	          * falloffMultiplier     (lerped between falloffStart and falloffEnd)
 	          * penetrationFalloff ^ (bodies already passed through)
 ]]
@@ -642,9 +644,9 @@ WeaponConfig.RackPoint = 0.42
 
 WeaponConfig.Definitions = {
 
-	--[[ The sidearm everyone starts with. .45 ACP means two body shots on a
-	     Common where a 9mm would take three, and the seven-round magazine is
-	     what stops that from being strictly better than a primary. ]]
+	--[[ The sidearm everyone starts with. .45 ACP means three to the chest of a
+	     Common where a 9mm takes four, and the eight-round magazine is what
+	     stops that from being strictly better than a primary. ]]
 	[Enums.Weapon.M1911A1] = {
 		id = Enums.Weapon.M1911A1,
 		displayName = "M1911A1",
@@ -658,7 +660,7 @@ WeaponConfig.Definitions = {
 		class = "Pistol",
 		fireMode = "Semi",
 
-		damage = 28,
+		damage = 19,
 		rpm = 400,
 		pellets = 1,
 		magSize = 8,
@@ -717,7 +719,7 @@ WeaponConfig.Definitions = {
 		class = "Pistol",
 		fireMode = "Semi",
 
-		damage = 18,
+		damage = 13,
 		rpm = 450,
 		pellets = 1,
 		magSize = 15,
@@ -763,7 +765,7 @@ WeaponConfig.Definitions = {
 		knockback = 7,
 	},
 
-	--[[ Six rounds, and every one of them removes a Common from the world.
+	--[[ Six rounds, and the only pistol that needs just one of them to the head.
 	     The trade is a two-second reload and recoil that throws your aim off
 	     the target entirely — you do not spray a Magnum, you place it. ]]
 	[Enums.Weapon.Magnum357] = {
@@ -774,9 +776,9 @@ WeaponConfig.Definitions = {
 		class = "Pistol",
 		fireMode = "Semi",
 
-		--[[ 65, and it was 68: no harder than the MK11's 7.62. It takes as many shots for everything
-		     as it did, a Common with one to the leg included (65 x 0.78 = 50.7 of 50). ]]
-		damage = 65,
+		--[[ 45: no harder than the MK11's 7.62. A head shot is 112, which drops a Reinforced one as
+		     well, and a plain Common takes two to the chest or to a leg (45 x 0.6 = 27 each). ]]
+		damage = 45,
 		rpm = 200,
 		pellets = 1,
 		magSize = 6,
@@ -924,7 +926,7 @@ WeaponConfig.Definitions = {
 
 	--[[ Two magazines' worth without a reload, and it is the reason the pair
 	     exists: the 1911 places shots and this one keeps firing. Nine millimetre
-	     means three body shots on a Common where the .45 takes two, so the
+	     means four to the chest of a Common where the .45 takes three, so the
 	     twenty rounds are not free — they are the same total damage spread over
 	     more trigger pulls and more time upright. ]]
 	--[[ The enum id stays DualBerettas and the model is a Glock and a P220, which
@@ -946,7 +948,7 @@ WeaponConfig.Definitions = {
 		     muzzle. See PlaceholderFactory.adoptDualWeapon. ]]
 		dualWield = true,
 
-		damage = 19,
+		damage = 14,
 		--[[ As fast as two hands click. It was 620, which no finger reaches: the number promised
 		     what the gun never did, and in EVERY MAN FOR THEMSELVES, where a gun's pace decides what
 		     one hit does, it made the pair the weakest pistol there. ]]
@@ -1013,7 +1015,7 @@ WeaponConfig.Definitions = {
 		class = "Pistol",
 		fireMode = "Auto",
 
-		damage = 17,
+		damage = 12,
 		rpm = 1100,
 		pellets = 1,
 		magSize = 18,
@@ -1072,7 +1074,7 @@ WeaponConfig.Definitions = {
 		class = "Shotgun",
 		fireMode = "Semi",
 
-		damage = 21,
+		damage = 16,
 		rpm = 220,
 		pellets = 8,
 		magSize = 2,
@@ -1131,8 +1133,8 @@ WeaponConfig.Definitions = {
 		given up the fallback the slot is for, in exchange for the one thing no
 		other weapon in the game does: deleting a Tank, or a whole horde, once.
 
-		The direct hit is deliberately small. Sixty is less than the M1911 does to
-		a head, and that is the point — the damage is the explosion, so a rocket
+		The direct hit is deliberately small. Sixty is about half what the Magnum does
+		to a head, and that is the point — the damage is the explosion, so a rocket
 		that lands at somebody's feet is worth the same as one that hits them in
 		the chest, and there is no reward for sniping with it. See
 		BallisticsService, which detonates at wherever the shot lands.
@@ -1393,7 +1395,7 @@ WeaponConfig.Definitions = {
 		placeable = false,
 	},
 
-	--[[ The gore weapon. Ten pellets at contact range does not kill a Common,
+	--[[ The gore weapon. Ten pellets at contact range does not just kill a Common,
 	     it disassembles one. Falls off to almost nothing past a corridor's
 	     length, which is exactly the trade it should make. Reloads shell by
 	     shell, and firing mid-reload keeps whatever you already loaded — that
@@ -1406,10 +1408,10 @@ WeaponConfig.Definitions = {
 		class = "Shotgun",
 		fireMode = "Pump",
 
-		--[[ A blast is 200 and it was 230: this did all the Tactical Shotty does and nearly half as
-		     much again. 200 still drops a Riot body (160) with one good blast at arm's length, and
-		     the tight cone and the long reach are what the other 800 Dollars buy. ]]
-		damage = 20,
+		--[[ A blast is 140, which drops a Reinforced body (100) at arm's length when most of it
+		     lands; a Riot one (160) takes two. Up close that is hardly more than the Tactical Shotty
+		     does: the tight cone and the long reach are what the other 800 Dollars buy. ]]
+		damage = 14,
 		rpm = 75,
 		pellets = 10,
 		magSize = 8,
@@ -1474,9 +1476,9 @@ WeaponConfig.Definitions = {
 		class = "Shotgun",
 		fireMode = "Pump",
 
-		--[[ One more than the Shotgun's pellet and two pellets fewer. At 20 it did 30 percent less
-		     than a gun 800 Dollars dearer; it is a sixth now. ]]
-		damage = 21,
+		--[[ Two more than the Shotgun's pellet and two pellets fewer: 128 a blast to its 140, at arm's
+		     length. What a gun 800 Dollars dearer has over it is how far that goes. ]]
+		damage = 16,
 		rpm = 75,
 		pellets = 8,
 		magSize = 6,
@@ -1524,9 +1526,9 @@ WeaponConfig.Definitions = {
 
 	--[[ Semi-automatic, which changes what a shotgun IS here. The pump guns make
 	     you decide between each shell; this one lets you empty eight into a
-	     Charger and asks for nearly four seconds back afterwards. Less per pellet to
-	     pay for it. The quickest way there is to do 450 damage at arm's length, and
-	     over a whole wave no more than a pump gun: that is what the pump guns keep. ]]
+	     Charger and asks for nearly four seconds back afterwards. Less in a shell to
+	     pay for it. The quickest shotgun to do 450 damage at arm's length.
+	     What the pump guns keep is the single shell that drops a Reinforced one. ]]
 	[Enums.Weapon.M1014] = {
 		id = Enums.Weapon.M1014,
 		displayName = "M1014",
@@ -1535,7 +1537,7 @@ WeaponConfig.Definitions = {
 		class = "Shotgun",
 		fireMode = "Semi",
 
-		damage = 17,
+		damage = 12,
 		rpm = 200,
 		pellets = 8,
 		magSize = 8,
@@ -1604,7 +1606,7 @@ WeaponConfig.Definitions = {
 		class = "Shotgun",
 		fireMode = "Semi",
 
-		damage = 15,
+		damage = 10,
 		--[[ Its trigger turns the drum as well, so it is the slow one of the two. At 240 it was the
 		     quickest shotgun, the one with the most shells and the best thing against a Tank there
 		     was, all at once, and nobody had a reason to buy a pump gun. ]]
@@ -1649,16 +1651,16 @@ WeaponConfig.Definitions = {
 		shellEject = true,
 
 		--[[ 0.55, the Tactical's, and it was 0.40, for the reason given on the
-		     M1014: a full chest blast at contact range scored 1.08 against the
-		     1.15 a gib needs, so nearly nine point-blank chest kills in ten fell
-		     over in one piece even with the whole blast counted. Gore only. ]]
+		     M1014. A blast is 72, so on a Common it takes all eight pellets in the
+		     chest at contact range to score the 1.15 a gib needs, and it scores
+		     that with nothing to spare. Gore only. ]]
 		gibPower = 0.55,
 		dismemberPower = 0.55,
 		knockback = 30,
 	},
 
 	--[[ Seventy-one rounds at a thousand a minute. It empties in four seconds
-	     and it is glorious. Individually the weakest round in the game; the
+	     and it is glorious. No bullet in the game does less than one of these; the
 	     answer to being surrounded is simply to hold the trigger down. ]]
 	[Enums.Weapon.PPSh41] = {
 		id = Enums.Weapon.PPSh41,
@@ -1668,7 +1670,7 @@ WeaponConfig.Definitions = {
 		class = "SMG",
 		fireMode = "Auto",
 
-		damage = 17,
+		damage = 12,
 		rpm = 1000,
 		pellets = 1,
 		magSize = 71,
@@ -1728,7 +1730,7 @@ WeaponConfig.Definitions = {
 		class = "SMG",
 		fireMode = "Auto",
 
-		damage = 19,
+		damage = 13,
 		rpm = 1100,
 		pellets = 1,
 		magSize = 30,
@@ -1774,7 +1776,7 @@ WeaponConfig.Definitions = {
 		knockback = 9,
 	},
 
-	--[[ Tiny, fast and extremely controllable. The lowest damage per round of
+	--[[ Tiny, fast and extremely controllable. As little damage per round as
 	     anything here, which makes it the weapon you pick when you would
 	     rather never miss than ever hit hard. ]]
 	[Enums.Weapon.MP7A1] = {
@@ -1787,7 +1789,7 @@ WeaponConfig.Definitions = {
 		class = "SMG",
 		fireMode = "Auto",
 
-		damage = 16,
+		damage = 12,
 		rpm = 950,
 		pellets = 1,
 		magSize = 40,
@@ -1834,9 +1836,10 @@ WeaponConfig.Definitions = {
 	},
 
 	--[[ The SMG for people who want a rifle. Slow for its class, heavy per
-	     round, and the .45 hits hard enough that two body shots drop a Common.
+	     round, and the .45 hits hard enough that three to the chest drop a Common.
 	     Kicks noticeably more than its siblings. It is the gun everybody starts
-	     with, so that is the first thing the game teaches: two, and the next one. ]]
+	     with, so that is the first thing the game teaches: three there or two to
+	     the head, and the next one. ]]
 	[Enums.Weapon.UMP45] = {
 		id = Enums.Weapon.UMP45,
 		displayName = "UMP-45",
@@ -1845,9 +1848,9 @@ WeaponConfig.Definitions = {
 		class = "SMG",
 		fireMode = "Auto",
 
-		--[[ 25, not 24, and that one point is two body shots on a Common where there were three. Only
-		     within 95 studs, where it starts to fall off. ]]
-		damage = 25,
+		--[[ 17, not 16, and that one point is three to the chest of a Common where it would be four.
+		     Only to about 100 studs, just past where it starts to fall off. ]]
+		damage = 17,
 		rpm = 600,
 		pellets = 1,
 		magSize = 25,
@@ -1904,10 +1907,10 @@ WeaponConfig.Definitions = {
 		class = "SMG",
 		fireMode = "Auto",
 
-		--[[ As much as the other rifle with its barrel cut down, the Mk 18. At 25 it was the free
-		     UMP-45 with a price, and the second shot stopped being enough at 85 studs; now it
-		     does just short of a hundred. ]]
-		damage = 26,
+		--[[ Between the free UMP-45 and the other rifle with its barrel cut down, the Mk 18. Three to
+		     the chest of a Common, as the UMP-45, and that holds a little further out: to about 110
+		     studs. What it is bought for is the rate. ]]
+		damage = 18,
 		rpm = 700,
 		pellets = 1,
 		magSize = 30,
@@ -1967,7 +1970,7 @@ WeaponConfig.Definitions = {
 		class = "Rifle",
 		fireMode = "Auto",
 
-		damage = 28,
+		damage = 21,
 		rpm = 750,
 		pellets = 1,
 		magSize = 30,
@@ -2026,7 +2029,7 @@ WeaponConfig.Definitions = {
 		class = "Rifle",
 		fireMode = "Auto",
 
-		damage = 27,
+		damage = 20,
 		rpm = 850,
 		pellets = 1,
 		magSize = 30,
@@ -2085,7 +2088,7 @@ WeaponConfig.Definitions = {
 		class = "Rifle",
 		fireMode = "Auto",
 
-		damage = 26,
+		damage = 21,
 		rpm = 800,
 		pellets = 1,
 		magSize = 30,
@@ -2144,9 +2147,9 @@ WeaponConfig.Definitions = {
 		class = "Rifle",
 		fireMode = "Auto",
 
-		--[[ 32 at 700, and it was 30 at 650: the dearest rifle did less than every other but one.
-		     Now it does a tenth more than the M4A1. ]]
-		damage = 32,
+		--[[ 23 at 700. It does a little more over a wave than the M4A1 and keeps it a little further
+		     out, as the dearest rifle should. ]]
+		damage = 23,
 		rpm = 700,
 		pellets = 1,
 		magSize = 30,
@@ -2192,7 +2195,7 @@ WeaponConfig.Definitions = {
 		knockback = 20,
 	},
 
-	--[[ The angriest gun in the set. Highest damage of any automatic here and
+	--[[ The angriest gun in the set. Hits hardest of the automatic assault rifles, with
 	     a vertical climb that will walk your sights off a target in half a
 	     magazine. Fire it in threes and it is the best rifle in the game;
 	     hold the trigger and it is the worst. ]]
@@ -2204,7 +2207,7 @@ WeaponConfig.Definitions = {
 		class = "Rifle",
 		fireMode = "Auto",
 
-		damage = 34,
+		damage = 24,
 		rpm = 600,
 		pellets = 1,
 		magSize = 30,
@@ -2263,9 +2266,9 @@ WeaponConfig.Definitions = {
 		class = "Rifle",
 		fireMode = "Semi",
 
-		--[[ 40, and it was 34, which did no more than the free UMP-45 and cost 5,200. Still two body
-		     shots for a Common; what it gains is a shot less on nearly every special. ]]
-		damage = 40,
+		--[[ 28, which is two to the chest of a Common where every automatic of its cartridge takes
+		     three. That is what it has for having to be clicked. ]]
+		damage = 28,
 		--[[ As fast as a finger, and it was 800, which is what this gun does when it is held down and
 		     this one cannot be. Nothing changes in the hands. What does: the FIRE RATE bar tells the
 		     truth, a clicking program gets no machine gun out of it, and in EVERY MAN FOR THEMSELVES,
@@ -2329,9 +2332,9 @@ WeaponConfig.Definitions = {
 		class = "Rifle",
 		fireMode = "Auto",
 
-		--[[ The HK416A5's own number: it is the same gun and the same cartridge. At 30 the cheapest
-		     rifle on the shelf beat the A5 and the AK-12, which cost 2,000 and 3,000 more. ]]
-		damage = 27,
+		--[[ The HK416A5's own number: it is the same gun and the same cartridge. With more than that
+		     the cheapest rifle on the shelf would beat the A5, which costs 2,000 more. ]]
+		damage = 20,
 		rpm = 800,
 		pellets = 1,
 		magSize = 30,
@@ -2393,10 +2396,10 @@ WeaponConfig.Definitions = {
 		class = "Rifle",
 		fireMode = "Auto",
 
-		--[[ Two body shots for a Common, three for a Reinforced one, four for a Riot one and six for a
-		     Hunter, exactly as at 46. What it no longer does is outshoot the M4A1 by a third as an
-		     automatic with a heavier round: a fifth, and it empties its twenty in two seconds. ]]
-		damage = 42,
+		--[[ To the chest, two for a Common, four for a Reinforced one, six for a Riot one and nine for a
+		     Hunter. While it fires it does a seventh more than the M4A1, and it empties its twenty in
+		     two seconds: with the reload counted in the two come out even. ]]
+		damage = 30,
 		rpm = 600,
 		pellets = 1,
 		magSize = 20,
@@ -2457,7 +2460,7 @@ WeaponConfig.Definitions = {
 		class = "LMG",
 		fireMode = "Auto",
 
-		damage = 28,
+		damage = 20,
 		rpm = 800,
 		pellets = 1,
 		magSize = 100,
@@ -2511,7 +2514,7 @@ WeaponConfig.Definitions = {
 
 	--[[ The other one, and the heavier answer: 7.62 at two thirds the rate. Where
 	     the M249 wins by never stopping, this wins by what each round does on the
-	     way through — thirty-eight a hit through three bodies is a wall of fire
+	     way through — twenty-seven a hit through three bodies is a wall of fire
 	     that a horde walks into rather than through. Slowest weapon in the game to
 	     raise, aim, move with and reload; there is no version of carrying it that
 	     is not a commitment. ]]
@@ -2523,7 +2526,7 @@ WeaponConfig.Definitions = {
 		class = "LMG",
 		fireMode = "Auto",
 
-		damage = 38,
+		damage = 27,
 		rpm = 550,
 		pellets = 1,
 		magSize = 100,
@@ -2581,13 +2584,13 @@ WeaponConfig.Definitions = {
 		class = "Marksman",
 		fireMode = "Semi",
 
-		damage = 52,
+		damage = 40,
 		rpm = 380,
 		pellets = 1,
-		--[[ Twenty, as the other two that fire as you click, and it was thirty: 217 a second with
-		     the reload in it, more than any rifle, and one body shot for a plain Common on top.
-		     The rate stays: this is the one of them that keeps up with a finger. The damage
-		     stays: one body shot is what a marksman rifle is. ]]
+		--[[ Twenty, as the other two that fire as you click: with thirty it would do more over a wave
+		     than a machine gun. The rate is what it has, the one of them that keeps up with a
+		     finger, and 40 is the least that drops a Reinforced one with one to the head, which is
+		     what a marksman rifle is. ]]
 		magSize = 20,
 		reserveMax = 240,
 		penetration = 2,
@@ -2632,10 +2635,10 @@ WeaponConfig.Definitions = {
 		knockback = 26,
 	},
 
-	--[[ Full-power 7.62 in a semi-automatic rifle. One body shot per Common, one to
-	     the head for a Hunter, and three plain Commons in a line fall to one round:
-	     a corridor lined up correctly is a free multi-kill. The reward for being the
-	     player who stops and aims, and only for that one: it is the slowest of the
+	--[[ Full-power 7.62 in a semi-automatic rifle. One to the chest per Common, two to
+	     the head for a Hunter, and four plain Commons whose heads line up fall to one
+	     round: a corridor lined up correctly is a free multi-kill. The reward for being
+	     the player who stops and aims, and only for that one: it is the slowest of the
 	     three that fire as you click, and firing it faster than it settles opens the
 	     cone until it hits nothing at a distance. ]]
 	[Enums.Weapon.M1AEBR] = {
@@ -2648,10 +2651,10 @@ WeaponConfig.Definitions = {
 		class = "Marksman",
 		fireMode = "Semi",
 
-		--[[ 80 at 200, and it was 88 at 280. That was 411 a second, more than anything with a belt,
-		     through four bodies, at any range: the best at everything it could be used for. 80 is
-		     the least that still goes through three plain Commons (80, 64, 51). ]]
-		damage = 80,
+		--[[ 56 at 200. The only rifle but the M24 that drops a plain Common with one to the chest,
+		     and there is enough over the 50 for that to hold past 1,000 studs. The one behind it is left
+		     standing (45), and the rate is what keeps this from being the best at everything. ]]
+		damage = 56,
 		rpm = 200,
 		pellets = 1,
 		magSize = 20,
@@ -2700,9 +2703,9 @@ WeaponConfig.Definitions = {
 		knockback = 32,
 	},
 
-	--[[ The quick one, which is the whole argument against the M1A beside it: less per
-	     shot and two in a line instead of three, but it settles between shots, and you
-	     can miss twice without it mattering. The one marksman weapon that can hold a
+	--[[ The quick one, which is the whole argument against the M1A beside it: two to the
+	     chest for a Common instead of one, but it settles between shots, and you can
+	     miss twice without it mattering. The one marksman weapon that can hold a
 	     lane on its own. ]]
 	[Enums.Weapon.MK11] = {
 		id = Enums.Weapon.MK11,
@@ -2712,10 +2715,10 @@ WeaponConfig.Definitions = {
 		class = "Marksman",
 		fireMode = "Semi",
 
-		--[[ It was 78, which was 217 a second with the reload in it and every shot through three more
-		     bodies: a rifle, a machine gun and a sniper's rifle for the price of a carbine. 65 kills
-		     the same Common, and the one behind it (65, 51). ]]
-		damage = 65,
+		--[[ 46: one to the head for a Reinforced one, and for four plain ones in a line (115, 90, 70,
+		     55). Much more, with every shot through three more bodies, and it would be a rifle, a
+		     machine gun and a sniper's rifle for the price of a carbine. ]]
+		damage = 46,
 		rpm = 260,
 		pellets = 1,
 		magSize = 20,
@@ -2765,10 +2768,10 @@ WeaponConfig.Definitions = {
 	     and is the most demanding weapon here. Fifty rounds a minute is one shot
 	     roughly every second and a bit, and it has five before a reload. What it
 	     buys is the hardest bullet you can buy and a round that goes through
-	     more than any other: at 125 a body shot and 500 a head, no special that is not
-	     a boss survives one to the head, a Boomer or a Spitter does not survive one
-	     anywhere in the chest, and a Hunter takes two. It is the gun for whoever does
-	     the specials while somebody else does the horde.
+	     more than any other: at 125 to the chest and 312 to the head, no special but the
+	     Charger and the bosses survives one to the head, a Boomer or a Spitter does not
+	     survive one anywhere in the chest, and a Hunter takes two. It is the gun for
+	     whoever does the specials while somebody else does the horde.
 
 	     Fifty RPM is the fire mode. There is no "Bolt" in FireMode and there does
 	     not need to be — a Semi that can only be fired once a second IS a bolt
@@ -2785,9 +2788,9 @@ WeaponConfig.Definitions = {
 		class = "Marksman",
 		fireMode = "Semi",
 
-		--[[ It was 95, seven more than a gun that fired nearly six times as fast. A head shot left a Charger
-		     standing (380 of 450) and a Hunter took three to the body, so there was nothing it was
-		     the right answer to. ]]
+		--[[ 125, more than twice what any other rifle does. A head shot leaves a Charger standing (312 of
+		     450) and a second one ends it, and a Hunter takes two to the chest. At 95 it took three,
+		     and there was nothing this was the right answer to. ]]
 		damage = 125,
 		rpm = 50,
 		pellets = 1,
@@ -2877,20 +2880,20 @@ WeaponConfig.Definitions = {
 
 		A gun's damage per second is a burst figure that a magazine interrupts.
 		Counted honestly — magazine, then reload, then magazine — the best gun in
-		the game sustains 226 and the median sustains 175. The Fire Axe sustained
-		620, because there is nothing to interrupt. So the best melee was more
-		than twice the best GUN at the one job melee is not supposed to be for, while also
-		being the answer to crowds, while also never running out of ammunition.
+		the game sustains 161 and a rifle about 130. The Fire Axe sustained 620,
+		because there is nothing to interrupt. So the best melee was far past the
+		best GUN at the one job melee is not supposed to be for, while also being
+		the answer to crowds, while also never running out of ammunition.
 
 		It showed up at the top of the roster as well: a 600-damage axe deleted a
 		450-health Charger in ONE swing, which made the paragraph above about
 		damage being "a statement about Chargers" say something nobody intended.
 
-		The column is now scaled so the best melee sustains 274: a fifth over the
-		best gun and half again the median. On paper. A swing needs the thing within
-		arm's reach, and everything worth 274 a second hits back there: nobody stands
+		The column is now scaled so the best melee sustains 274: two thirds over the
+		best gun and twice a rifle. On paper. A swing needs the thing within arm's
+		reach, and everything worth 274 a second hits back there: nobody stands
 		beside a Tank for the fifteen seconds an axe needs, and the getting in and the
-		getting out again are not in the number. A rifle does its 175 from across the
+		getting out again are not in the number. A rifle does its 130 from across the
 		room.
 
 		CROWD IS UNTOUCHED, and that is the point of doing it this way. `rpm` and
@@ -3243,9 +3246,9 @@ WeaponConfig.Definitions = {
 
 		── THE DAMAGE IS DELIBERATELY BAD ──────────────────────────────────────
 		2 per pellet, eight pellets, ten times a second: 160 a second against a
-		body that is touching you. The shotgun does 250 and the M249 does 373, so
-		this is the WORST close-range weapon in the game measured the way weapons
-		are usually measured — and by 42 studs falloffMin has taken it to 24.
+		body that is touching you. A pump shotgun does 130 to 140 and the M249 does
+		267, so this is a middling close-range weapon measured the way weapons are
+		usually measured — and by 42 studs falloffMin has taken it to 24.
 
 		That is correct, and it is worth stating because the first version of
 		these numbers was 480 and quietly made a vault reward the best gun in the
@@ -3365,8 +3368,8 @@ WeaponConfig.Definitions = {
 		flamethrower is a WIDE, SHORT cone whose damage mostly happens after the
 		trigger comes up — you paint a doorway and walk away. This is a NARROW,
 		LONG bolt whose damage all happens at once, and its trick is that it goes
-		THROUGH: penetration six with a gentle falloff means one shot down a
-		corridor kills the whole corridor, and one shot into an open street kills
+		THROUGH: penetration six with a gentle falloff means two shots down a
+		corridor kill the first four in it, and two shots into an open street kill
 		whatever the first body was standing in front of.
 
 		Which is why one is Clinton's and one is Zombieville's. A cone is worth
@@ -3398,19 +3401,19 @@ WeaponConfig.Definitions = {
 
 		     This is the one thing that stops penetration six being simply the
 		     best gun in the game. Everything else here is a sidegrade against the
-		     flamethrower; the spool is the price of a bolt that kills a corridor,
+		     flamethrower; the spool is the price of a bolt that goes down a whole corridor,
 		     and it is paid at the moment a player would most like not to pay
 		     it — the instant the corridor lines up. See WeaponConfig's type for
 		     why it decays rather than being a flat tax or a one-off. ]]
 		spinUp = 0.33,
 		spinHold = 2.0,
 
-		--[[ Fifty-eight is a Common a bolt, and the one behind it; a second bolt takes
-		     the rest of the line. It was 26, two bolts for the first body and five
-		     for the last, and the gun behind five generators did less than the pistol
-		     everybody has. It sounds strong until you notice there are only forty of
-		     them and no way to get a forty-first. See magSize. ]]
-		damage = 58,
+		--[[ Forty is one bolt to the head of a Common or two to the chest, and the second
+		     one drops the three behind it as well; the last of a line takes three. A gun
+		     behind five generators must not do less than the pistol everybody has. It
+		     sounds strong until you notice there are only forty of them and no way to
+		     get a forty-first. See magSize. ]]
+		damage = 40,
 		rpm = 165,
 		--[[ One. The arc is a line, not a cone — everything this weapon does that
 		     is interesting is in `penetration` below, and a second pellet would
@@ -3422,8 +3425,8 @@ WeaponConfig.Definitions = {
 		magSize = 40,
 		reserveMax = 0,
 		--[[ The weapon. Six bodies deep with only a gentle taper, so a bolt fired
-		     into a queue kills the queue — nothing else in the roster reaches past
-		     three, and the RPG-7 that does it by explosion cannot do it down a
+		     into a queue hurts the whole queue — no other gun reaches past five, and
+		     the RPG-7 that does it by explosion cannot do it down a
 		     corridor without killing the person holding it. ]]
 		penetration = 6,
 		penetrationFalloff = 0.88,
@@ -3540,13 +3543,13 @@ WeaponConfig.Definitions = {
 		     code knows; it only ever behaved as Semi.) ]]
 		fireMode = "Semi",
 
-		--[[ A Hunter, a Jockey or a Tongue in one ball, and a Charger in two.
-
-		     It was 150, which left a Hunter standing for the second and a half this
-		     takes to be ready again, and a rifle off the shelf did better. Eight
-		     balls and no refill: now they are eight specials, and that is a reward
-		     worth throwing four breakers for. ]]
-		damage = 260,
+		--[[ One ball to the head drops a Hunter, a Jockey, a Tongue and even a Charger
+		     (450 of 450), within the 30 studs before it falls off. To the chest the
+		     first three take two and a Charger three, with the second and a half this
+		     takes to be ready again in between. Eight balls and no refill: they are
+		     eight specials for whoever aims them, and that is a reward worth throwing
+		     four breakers for. ]]
+		damage = 180,
 		--[[ One ball. A blunderbuss firing shot would be a third shotgun and the
 		     game already has five; everything interesting here is in the fact
 		     that it is one projectile that has to be pointed. ]]
@@ -3653,10 +3656,10 @@ WeaponConfig.Definitions = {
 		basically "make it feel like that".
 
 		── WHICH MEANS THE WIDEST SPREAD IN THE GAME ───────────────────────────
-		Fourteen pellets, more than anything else in the roster, at twelve damage
-		each and a hip spread of nine degrees. Point blank that is a wall — over
-		a hundred and fifty into one body, three Commons at once if they are
-		stacked in a doorway. At twenty studs it is a scattering of chip damage,
+		Fourteen pellets, more than anything else in the roster, at seven damage
+		each and a hip spread of nine degrees. Point blank that is a wall — just
+		under a hundred into one body, two Commons at once if they are stacked in
+		a doorway. At twenty studs it is a scattering of chip damage,
 		and that gap IS the weapon: it does not reward aim, it rewards letting
 		them come.
 
@@ -3688,11 +3691,11 @@ WeaponConfig.Definitions = {
 		     saw a pump the shooter never did. ]]
 		fireMode = "Pump",
 
-		--[[ Twelve a pellet against the DAO-12's fifteen, and six more pellets to
+		--[[ Seven a pellet against the DAO-12's nine, and six more pellets to
 		     put it with. Lower per hit and far higher in total, which is the
 		     whole trade: everything lands at contact range and almost nothing
 		     lands past twenty studs. ]]
-		damage = 12,
+		damage = 7,
 		pellets = 14,
 		rpm = 75,
 		--[[ Twenty shells and nowhere to get a twenty-first. ]]
@@ -3922,9 +3925,8 @@ WeaponConfig.Definitions = {
 		knockback = 18,
 	},
 
-	--[[ Sprays, and barely stings. Four body shots on a Common where an SMG
-	     takes three, at a rate no other weapon in the roster matches — the gun
-	     for somebody who would rather hold the trigger than aim.
+	--[[ Sprays, and barely stings — the gun for somebody who would rather paint
+	     than aim. What a ball takes off a body is its own Tool's business.
 
 	     And it paints, which is the half it shipped without. See PaintProfile. ]]
 	[Enums.Weapon.ClassicPaintballGun] = {
@@ -4004,13 +4006,12 @@ WeaponConfig.Definitions = {
 		},
 
 		--[[
-			Forty-two a ball at three hundred a minute is 210 a second, against the
-			217 it did before and a roster median of 330. Almost exactly where it
-			was on paper, and nowhere near where it was in a fight: what it gave up
-			is the spray, and a miss now costs a ball that has already left the
-			barrel. Two balls to a Common, either way.
+			What the screens say, and nothing else: its own Tool does the damage.
+			Thirty a ball at three hundred a minute is 150 a second, against 260
+			for a rifle. What it gave up in a fight is the spray, and a miss now
+			costs a ball that has already left the barrel.
 		]]
-		damage = 42,
+		damage = 30,
 		rpm = 300,
 		pellets = 1,
 		--[[ Long, because the classic never reloaded at all. This is as close as a

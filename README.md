@@ -19,7 +19,7 @@ server in half and lets the other side play the special infected.
 | System | What it does |
 |---|---|
 | **AI Director** | Watches how hard the team is being pressed and deliberately backs off, so the next horde lands on a team that just had time to breathe. Pacing, population, special scheduling, boss placement and item placement all flow from it. |
-| **Ballistics** | Hitscan with per-region damage (4× headshots), penetration, distance falloff, per-shot bloom and deterministic shotgun spread that guarantees tracers land where pellets land. |
+| **Ballistics** | Hitscan with per-region damage (2.5× for the head, half for an arm), penetration, distance falloff, per-shot bloom and deterministic shotgun spread that guarantees tracers land where pellets land. |
 | **Gore** | Bodies that fall away from the shot, lose the limb that was hit, or burst into their own pieces, and stay where they land; three-layer blood, wall decals, and hit-stop on kills. |
 | **Survivors** | The full L4D health model: temp health that decays, incapacitation, bleed-out, revives, black-and-white, ledge hangs, friendly fire. |
 | **Infected** | A common horde built from 13 rig variants, plus the Hunter (pounces and pins), Jockey (rides you and steers), Charger (charges in a straight line you can dodge), Witch (summons the horde and hunts you) and Tank. |
@@ -27,7 +27,7 @@ server in half and lets the other side play the special infected.
 | **Gunsmith** | A workbench, in the menu and one in every map: 20 parts for Dollars, paint and charms for Scrip, a name of your own, and a level for every gun that opens the next thing. What is put on a gun is on it everywhere. [`docs/GUNSMITH.md`](docs/GUNSMITH.md) |
 | **UI** | A Left 4 Dead HUD in black, white and orange — survivor bars bottom-left, ammo bottom-right, teammate silhouettes through walls, a wave clock up top, and almost nothing else. |
 
-> **Running a playtest?** Start at [`docs/PLAYTEST_ALPHA_79.md`](docs/PLAYTEST_ALPHA_79.md):
+> **Running a playtest?** Start at [`docs/PLAYTEST_ALPHA_79X.md`](docs/PLAYTEST_ALPHA_79X.md):
 > everything new, in the order worth trying it. Playing with somebody on another
 > device is [`docs/PLAYING_WITH_A_FRIEND.md`](docs/PLAYING_WITH_A_FRIEND.md), from the
 > invitation to what to do when one of you drops out.
@@ -194,9 +194,9 @@ reasoning behind it. Nothing is hard-coded elsewhere.
 
 A few worth knowing about:
 
-- **`GameConfig.HitRegionMultipliers.Head = 4.0`** and
-  **`InfectedConfig.Common.headshotAlwaysKills = true`** are what make aiming the
-  whole skill expression. A horde without these is an HP sponge.
+- **`GameConfig.HitRegionMultipliers`** (head 2.5, chest 1, leg 0.6, arm 0.5) is what makes
+  aiming the skill expression. One rifle round to the head drops a plain Common, and it
+  takes three to the chest or five to an arm. Swings have their own table beside it.
 - **`GameModeConfig.Waves`** is the shape of a whole round. It's validated at boot
   to total exactly `Classic.TotalDuration`, so if you change a wave's length you
   must change another to match — the timer and the waves can't drift apart.

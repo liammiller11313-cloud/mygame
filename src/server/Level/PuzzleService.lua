@@ -118,6 +118,7 @@ local Trove = require(Shared.Util.Trove)
 
 local LightMarks = require(script.Parent.Parent.Assets.LightMarks)
 local LootRoomDressing = require(script.Parent.LootRoomDressing)
+local ShutRoom = require(script.Parent.ShutRoom)
 local MoneyStack = require(script.Parent.Parent.Assets.MoneyStack)
 
 local GA = Attributes.Game
@@ -1931,6 +1932,7 @@ function PuzzleService:clear()
 	runningTrove:clean()
 	-- And what a bare loot room was furnished with, which is ours and not the map's.
 	LootRoomDressing.clear()
+	ShutRoom.clear()
 
 	--[[ Through the same function that opened it, so there is one place that
 	     knows what a closed door looks like. It used to be restored inline here
@@ -3036,8 +3038,38 @@ function PuzzleService:arm(random: Random?)
 	     opens. Last, for by now the weapon that is played lies where the owner's lay. Guarded, because
 	     shelves are nothing to lose an objective over. ]]
 	local gate = definition.gate
+	--[[ And every other way into it is shut, before anybody can walk there. Not in EVERY MAN FOR THEMSELVES: people
+	     and drops begin inside the building, and the light may close round it. There it is only looked where the
+	     doorways are, for the furniture to keep out of them. ]]
+	local mode = if round and typeof(round.getMode) == "function" then round:getMode() else nil
+	local shut = gate ~= nil and gate.shut == true and state.gateRoom ~= nil
+	if shut then
+		local needed: { Instance } = {}
+		for _, list in { state.generators, state.clues } do
+			for _, model in list do
+				table.insert(needed, model)
+			end
+		end
+		local ok, why = pcall(ShutRoom.shut, {
+			mapId = definition.map,
+			root = root,
+			room = state.gateRoom,
+			gate = state.door,
+			within = state.weaponDrop or state.stockpile,
+			needs = needed,
+			open = mode == GameModeConfig.Modes.EveryMan,
+		})
+		if not ok then
+			warn("[PuzzleService] the loot room's other doorways could not be shut: " .. tostring(why))
+		end
+		local wally = Registry.find("WallyService")
+		if wally and typeof(wally.keepOut) == "function" then
+			pcall(wally.keepOut, wally)
+		end
+	end
 	if gate and gate.dress then
 		local ok, why = pcall(LootRoomDressing.prepare, {
+			shut = shut,
 			dress = gate.dress,
 			mapId = definition.map,
 			root = root,
@@ -3075,6 +3107,11 @@ local function openTheRoom(player: Player, line: string)
 	pointGuide()
 
 	setDoorOpen(true)
+	local up, reason = pcall(ShutRoom.open)
+	if not up then
+		warn("[PuzzleService] the loot room's shutters did not go up: " .. tostring(reason))
+		ShutRoom.clear()
+	end
 	armLoot()
 	--[[ And the way in, on the map where the loot room is somewhere else
 	     entirely. Beside armLoot because it is the same promise: nothing behind

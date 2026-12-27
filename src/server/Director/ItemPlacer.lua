@@ -52,6 +52,7 @@ local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
 local Registry = require(Shared.Util.Registry)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
+local ShutRoom = require(script.Parent.Parent.Level.ShutRoom)
 
 local PLACEMENT = DirectorConfig.ItemPlacement
 
@@ -449,7 +450,7 @@ end
      the workbench and, for one of the game's own, with nothing standing on it. A
      pad whose model was picked up or destroyed is free again, and forgotten here. ]]
 local function takesStock(pad: BasePart): boolean
-	if reserved[pad] or underBench(pad) then
+	if reserved[pad] or underBench(pad) or ShutRoom.holds(pad.Position + Vector3.yAxis) then
 		return false
 	end
 	local existing = occupied[pad]
@@ -523,7 +524,7 @@ end
      own pads, by whoever is about to claim one (Wally, the light towers and
      their puzzles); none of them ever sees one of the game's own. ]]
 function ItemPlacer:isPadFree(pad: BasePart): boolean
-	if reserved[pad] or underBench(pad) then
+	if reserved[pad] or underBench(pad) or ShutRoom.holds(pad.Position + Vector3.yAxis) then
 		return false
 	end
 	local existing = occupied[pad]

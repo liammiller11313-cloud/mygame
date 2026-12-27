@@ -1,8 +1,8 @@
 --!nonstrict
 --[[
-	Buses — the five groups every sound plays through, and what turns each one.
+	Buses — the six groups every sound plays through, and what turns each one.
 
-	SETTINGS has four volumes and SoundService has five groups. This is where the
+	SETTINGS has four volumes and SoundService has six groups. This is where the
 	one becomes the other:
 
 	  FL_Master         MASTER x SOUND EFFECTS. This client's own sounds: the
@@ -13,6 +13,9 @@
 	                    not here: MusicController multiplies it into each of them.
 	  FL_AmbienceBus    MASTER x AMBIENCE. The quiet bed between waves, rain, and
 	                    what is heard outside the main menu.
+	  FL_BenchBus       MASTER. The music of the gunsmith's bench, with MUSIC multiplied
+	                    in as above. It has a group to itself because most people sit
+	                    there from the menu: see BEHIND THE MENU.
 	  FL_World          MASTER x SOUND EFFECTS. Everything the server plays, and the
 	                    two things out in the world that this client plays for
 	                    itself: a teammate's gun, and everybody's footsteps.
@@ -41,7 +44,8 @@
 	over a screen they were trying to read. The world's two groups are turned down
 	to BEHIND_MENU for as long as that is so, and the round's music with them: its
 	drums and its boss theme are the same fight. Not to nothing: a fight going on
-	outside is worth hearing about from the screen that has the way into it.
+	outside is worth hearing about from the screen that has the way into it. The
+	bench's music is theirs and nobody's fight, and stays as loud as it is.
 ]]
 
 local Players = game:GetService("Players")
@@ -117,6 +121,7 @@ local function apply()
 	local own = level.master * TRIM
 	turn(GROUPS.Music, own * (if filmOn then 0 elseif musicQuiet then BEHIND_MENU else 1))
 	turn(GROUPS.Ambience, own * level.ambience)
+	turn(GROUPS.Bench, own)
 
 	local world = level.master / MASTER_DEFAULT * (if filmOn then 0 elseif behind then BEHIND_MENU else 1)
 	turn(GROUPS.World, world * level.effects)
@@ -193,7 +198,7 @@ end
 -- ── lifecycle ───────────────────────────────────────────────────────────────
 
 function Buses:init()
-	for _, name in { GROUPS.Music, GROUPS.Ambience } do
+	for _, name in { GROUPS.Music, GROUPS.Ambience, GROUPS.Bench } do
 		local group = Instance.new("SoundGroup")
 		group.Name = name
 		group.Parent = SoundService

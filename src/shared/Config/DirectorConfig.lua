@@ -82,10 +82,15 @@ DirectorConfig.WaveShape = table.freeze({
 	Places = 4, -- the most that are looked at for one that is as open as that
 	WallFurthest = 150, -- studs from the nearest survivor
 	Room = 1.3, -- how far over the wave's own number of bodies a wall may go
-	-- And the most that may be up at once, by how many are playing: one alone is never met by more than he can turn round for.
-	MostUp = table.freeze({ 14, 38, 52, 60, 60, 60, 60, 60 }),
+	--[[ And the most that may be up at once, by how many are playing: one alone is never met by more than he can turn
+	     round for. It was fourteen while a round to any head was a body less, and that was more than anybody alone got
+	     through; with guns that need two or three it has to be five, coming two at a time and not as a crowd. ]]
+	MostUp = table.freeze({ 5, 38, 52, 60, 60, 60, 60, 60 }),
 	Batch = 5,
 	BatchEvery = 0.3,
+	BatchAlone = 2,
+	BatchEveryAlone = 0.7,
+	BossFirst = 25, -- seconds, at most, that a team is given with a boss who is up before the next wall is begun
 	MissedMost = 3, -- bodies in a row that find no room there, before it is another place
 	WayTries = 4, -- places on that side that are asked whether anybody can walk from them
 
@@ -108,16 +113,17 @@ DirectorConfig.WaveShape = table.freeze({
 		How many bodies a wave is worth, for each second of it: at full strength, times what the wave's own two scales
 		come to (their product to the power of `Steep`), times `Team` by headcount. Fitted to what the drip really sent
 		over whole rounds before this (eleven of them, one to eight players), so that a round is worth the same money
-		and XP. It rose far less from wave to wave than the scales say, because the team's own speed was what held it
+		and XP. (It was 2.2 a second then. Three quarters of that since the guns kill no longer with one round to any
+		head: see GameModeConfig's SHARE.) It rose far less from wave to wave than the scales say, because the team's own speed was what held it
 		up, and the last wave's long minutes were never worth as much as a short wave's: past LongFrom seconds each
 		counts for LongWorth of one.
 		Three and four get about a tenth more than the drip sent them. A wall from one side is a kinder thing than a
 		drip from everywhere, and kindest to a team that can face it together: with the same bodies four players went
 		down half as often as before, and each of them less often than one of two.
 	]]
-	BodiesPerSecond = 2.2,
+	BodiesPerSecond = 1.65,
 	Steep = 0.35,
-	Team = table.freeze({ 0.31, 0.45, 0.85, 1.15, 1.25, 1.38, 1.5, 1.6 }),
+	Team = table.freeze({ 0.17, 0.45, 0.85, 1.15, 1.25, 1.38, 1.5, 1.6 }),
 	LongFrom = 60,
 	LongWorth = 0.4,
 
@@ -276,6 +282,8 @@ DirectorConfig.PanicEvent = table.freeze({
 	WaveInterval = 9,
 	Duration = 45,
 	SpawnRadius = 150,
+	-- For one alone it only fills up to this many, whatever else is about. An awake Witch calls one every twenty seconds.
+	MostUpAlone = 7,
 })
 
 --[[ The Director also decides what you find. A team that is hurting finds pills;

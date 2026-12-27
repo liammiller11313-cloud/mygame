@@ -33,6 +33,7 @@ local DirectorConfig = require(Shared.Config.DirectorConfig)
 local MapConfig = require(Shared.Config.MapConfig)
 local RaycastUtil = require(Shared.Util.RaycastUtil)
 local Registry = require(Shared.Util.Registry)
+local ShutRoom = require(script.Parent.Parent.Level.ShutRoom)
 local SpawnVolume = require(script.Parent.SpawnVolume)
 local RigUtil = require(Shared.Util.RigUtil)
 local Types = require(Shared.Types)
@@ -679,7 +680,7 @@ function SpawnPlacement.settle(point: Vector3, kind: string?): Vector3?
 	if not belongsToMap(floor, root) or not isFloorSurface(floor, root) then
 		return nil
 	end
-	if not SpawnVolume.fitsKind(ground, kind, ignore) then
+	if ShutRoom.holds(ground + Vector3.yAxis) or not SpawnVolume.fitsKind(ground, kind, ignore) then
 		return nil
 	end
 	return ground
@@ -1188,7 +1189,8 @@ function SpawnPlacement.find(survivors: { Model }, options: SpawnOptions?): (Vec
 			     reaches anyone. SpawnVolume asks about the whole box the body
 			     stands in, sized from the kind's own scale, so a Tank is told the
 			     truth about a gap that fits a Common. ]]
-			if not SpawnVolume.fits(ground, bodySize, ignore) then
+			-- (And not behind the shutters of a loot room, where it would stand until they go up.)
+			if ShutRoom.holds(ground + Vector3.yAxis) or not SpawnVolume.fits(ground, bodySize, ignore) then
 				blocked += 1
 				continue
 			end

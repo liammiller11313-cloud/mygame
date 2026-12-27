@@ -62,6 +62,7 @@ local Teleport = require(script.Parent.Teleport)
 local MM = GameModeConfig.Matchmaking
 local MODES = GameModeConfig.Modes
 local EVERYMAN = MODES.EveryMan
+local AGAINST: { [string]: boolean } = GameModeConfig.AgainstPlayers
 
 --[[ MemoryStoreService does not exist on every platform this code can be run on
      (and asking for a service that is not there throws), so even the lookup is
@@ -279,6 +280,7 @@ local sentAwaiting = false
 local sentRunning = false
 local sentJoinable = true
 local sentPickedBy = ""
+local sentStarring = ""
 local sentAt = 0
 
 -- ════════════════════════════════════════════════════════════════════════════
@@ -338,9 +340,29 @@ local function othersAsking(player: Player?): number
 	return count
 end
 
--- The heads a mode's limits are held against.
+--[[ Whether this player is one of those a round of `mode` against other players takes. In a
+     party's own server that has played, silence goes along with the others (tallyPreferredMode),
+     but for EVERY MAN FOR THEMSELVES, which is always asked for. ]]
+local function asksFor(player: Player, mode: string): boolean
+	if desired[player] == nil and mode ~= EVERYMAN then
+		return IS_PRIVATE and begunHere
+	end
+	return desired[player] == mode
+end
+
+--[[ The heads a mode's limits are held against. Against other players that is whoever has
+     picked it, and nobody else: see GameModeConfig.AgainstPlayers. ]]
 local function headsFor(mode: string): number
-	return if mode == EVERYMAN then othersAsking(nil) else playerCount()
+	if not AGAINST[mode] then
+		return playerCount()
+	end
+	local count = 0
+	for _, player in Players:GetPlayers() do
+		if inMatch(player) and asksFor(player, mode) then
+			count += 1
+		end
+	end
+	return count
 end
 
 -- What a sentence calls a mode.
@@ -518,8 +540,8 @@ end
      And whoever picks ANY mode in the seconds a round takes to set itself up is
      in that round, as they were going to be when the countdown reached zero a
      moment ago. Refused, they were left out of it with nothing on the screen:
-     the menu closes on everybody as the round starts. (On everybody who asked, in EVERY
-     MAN FOR THEMSELVES: there another mode is no way into the fight.) ]]
+     the menu closes on everybody as the round starts. (On everybody who asked, where
+     players fight each other: there another mode is no way into the fight.) ]]
 local function belongsHere(player: Player, mode: string): boolean
 	local service = round()
 	if not service or not roundIsRunning() then
@@ -528,7 +550,7 @@ local function belongsHere(player: Player, mode: string): boolean
 	if typeof(service.isSettingUp) == "function" then
 		local ok, settingUp = pcall(service.isSettingUp, service)
 		if ok and settingUp == true then
-			return mode == EVERYMAN or roundMode() ~= EVERYMAN
+			return mode == roundMode() or not AGAINST[roundMode()]
 		end
 	end
 	if roundMode() ~= mode or mode == MODES.Versus or mode == EVERYMAN then
@@ -848,7 +870,7 @@ local function tallyPreferredMode(): string?
 	local votes: { [string]: number } = {}
 	local anyEligible = false
 	for _, mode in MODES do
-		if count >= minPlayersFor(mode) and (mode ~= EVERYMAN or forEveryMan > 1) then
+		if (if AGAINST[mode] then headsFor(mode) else count) >= minPlayersFor(mode) then
 			votes[mode] = 0
 			anyEligible = true
 		end
@@ -934,6 +956,53 @@ local function pickedBy(): string
 	return ""
 end
 
+-- Whether this player has a part in the round running now, or is let into it.
+local function inRound(player: Player): boolean
+	if not roundIsRunning() or not inMatch(player) then
+		return false
+	end
+	if admittedMidRound[player] then
+		return true
+	end
+	local survivors = Registry.find("SurvivorService")
+	if
+		survivors
+		and typeof(survivors.getState) == "function"
+		and survivors:getState(player) ~= Enums.SurvivorState.Spectating
+	then
+		return true
+	end
+	local versus = Registry.find("VersusService")
+	return roundMode() == MODES.Versus
+		and versus ~= nil
+		and typeof(versus.getSide) == "function"
+		and versus:getSide(player) ~= nil
+end
+
+--[[ Who the menu's card names, { UserId, DisplayName } each, and by that how many it
+     counts: while a round runs whoever is in it, on their feet or not, and whoever is let
+     into it. Before that, and while its bodies are still on their way, whoever the next one
+     takes: against other players that is whoever asked for it. Somebody who only reads
+     the menu while others play is in neither the names nor the number. ]]
+local function starring(mode: string, running: boolean): { { any } }
+	local service = round()
+	local settled = running
+	if running and service and typeof(service.isSettingUp) == "function" then
+		local ok, settingUp = pcall(service.isSettingUp, service)
+		settled = not (ok and settingUp == true)
+	end
+	local list = {}
+	for _, player in Players:GetPlayers() do
+		local isIn = if settled
+			then inRound(player)
+			else inMatch(player) and (not AGAINST[mode] or asksFor(player, mode))
+		if isIn then
+			table.insert(list, { player.UserId, player.DisplayName })
+		end
+	end
+	return list
+end
+
 --[[ Everything the main menu needs to draw itself. `endsAt` is an absolute
      workspace:GetServerTimeNow() stamp for the same reason FL_WaveEndsAt is: the
      menu renders a smooth countdown from a value that only changes when the
@@ -941,14 +1010,16 @@ end
 local function buildPayload(): { [string]: any }
 	local running = roundIsRunning()
 	local mode = if running then roundMode() else (claimedMode or GameModeConfig.DefaultMode)
-	local players = headsFor(mode)
+	local who = starring(mode, running)
 	return {
 		mode = mode,
 		countdown = countdownSeconds(),
 		endsAt = if isCounting() then countdownEndsAt else 0,
-		players = players,
+		-- How many are in the list below it, always: the menu shows the two side by side.
+		players = #who,
+		starring = who,
 		maxPlayers = maxPlayersFor(mode),
-		canStart = claimedMode ~= nil and players >= minPlayersFor(mode),
+		canStart = claimedMode ~= nil and headsFor(mode) >= minPlayersFor(mode),
 		--[[ True while the lobby is deliberately not counting down because nobody
 		     has picked a mode. The menu needs this to say CHOOSE A MODE rather
 		     than WAITING FOR SURVIVORS: one is an instruction and the other is a
@@ -966,6 +1037,11 @@ end
 local function broadcastLobbyState(force: boolean?)
 	local payload = buildPayload()
 	local now = os.clock()
+	-- One gone and another come in the same step leave the number as it was.
+	local named = ""
+	for _, one in payload.starring do
+		named ..= one[1] .. " "
+	end
 
 	local unchanged = payload.mode == sentMode
 		and payload.countdown == sentCountdown
@@ -977,6 +1053,7 @@ local function broadcastLobbyState(force: boolean?)
 		-- the menu's JOIN IN PROGRESS goes on it, not up to RESEND_INTERVAL later.
 		and payload.joinable == sentJoinable
 		and payload.pickedBy == sentPickedBy
+		and named == sentStarring
 	if not force and unchanged and now - sentAt < RESEND_INTERVAL then
 		return
 	end
@@ -986,6 +1063,7 @@ local function broadcastLobbyState(force: boolean?)
 	sentAwaiting = payload.awaitingChoice
 	sentJoinable = payload.joinable
 	sentPickedBy = payload.pickedBy
+	sentStarring = named
 	Remotes.Event.LobbyStateChanged:FireAllClients(payload)
 end
 
@@ -1237,7 +1315,7 @@ local function beginRound(mode: string)
 		--[[ Nobody is put into this fight for reading a menu. Outside the match they
 		     are not spawned, their menu stays up, and the card there says how the
 		     round stands. ]]
-		if mode == EVERYMAN and inMatch(player) and desired[player] ~= EVERYMAN then
+		if AGAINST[mode] and inMatch(player) and not asksFor(player, mode) then
 			player:SetAttribute(Attributes.Player.LeftMatch, true)
 			--[[ And out of the roster, as LEAVE MATCH does it. Whoever won the last round still stands in its
 			     body: left there it would be in this one, hunted while its player reads the menu, and theirs
@@ -1532,8 +1610,14 @@ function MatchmakingService:requestMode(player: Player, requested: string): bool
 		-- with the body left standing, they would sit in the menu and lose its lives.)
 		local bodies = Registry.find("SurvivorService")
 		local bodiless = not bodies or bodies:getState(player) == Enums.SurvivorState.Spectating
-		if running == EVERYMAN and mode ~= EVERYMAN and settingUp == true and bodiless then
-			-- Its bodies are still being handed out, and this player did not ask for one.
+		if
+			AGAINST[running]
+			and mode ~= running
+			and bodiless
+			and (settingUp == true or running == MODES.Versus)
+		then
+			-- Its bodies are still being handed out, or will be again at half time, and this player did not ask
+			-- for one.
 			player:SetAttribute(Attributes.Player.LeftMatch, true)
 		end
 		local promise = if running == MODES.Campaign or not inMatch(player)
@@ -1577,29 +1661,6 @@ function MatchmakingService:requestMode(player: Player, requested: string): bool
 		end
 	end
 	return false
-end
-
--- Whether this player has a part in the round running now, or is let into it.
-local function inRound(player: Player): boolean
-	if not roundIsRunning() or not inMatch(player) then
-		return false
-	end
-	if admittedMidRound[player] then
-		return true
-	end
-	local survivors = Registry.find("SurvivorService")
-	if
-		survivors
-		and typeof(survivors.getState) == "function"
-		and survivors:getState(player) ~= Enums.SurvivorState.Spectating
-	then
-		return true
-	end
-	local versus = Registry.find("VersusService")
-	return roundMode() == MODES.Versus
-		and versus ~= nil
-		and typeof(versus.getSide) == "function"
-		and versus:getSide(player) ~= nil
 end
 
 --[[ Whether a member goes along with what their host has just picked: somebody
@@ -2116,6 +2177,11 @@ local function stepSearches(self: any, now: number)
 			self:stopSearch(player, why)
 			continue
 		end
+		-- A VERSUS that began without them put them out of it (beginRound). It is over.
+		if not roundIsRunning() and not inMatch(player) then
+			player:SetAttribute(Attributes.Player.LeftMatch, false)
+			refreshClaim()
+		end
 		local company = companyHere(self, player, search.only)
 		if company then
 			found(player, search, company)
@@ -2128,7 +2194,10 @@ local function stepSearches(self: any, now: number)
 		local running = roundIsRunning()
 		if not running and claimedMode ~= nil and claimedMode ~= EVERYMAN then
 			-- They wait for one mode and somebody here has picked another, which can start.
-			say(player, search, "Looking", string.format("%s starts here first. You are in it.", claimedMode))
+			local words = if AGAINST[claimedMode]
+				then "%s starts here first."
+				else "%s starts here first. You are in it."
+			say(player, search, "Looking", string.format(words, claimedMode))
 		elseif now - search.since >= MM.SearchAloneAfter then
 			say(
 				player,
@@ -2214,6 +2283,19 @@ local function stepLobby()
 	end
 end
 
+-- What each player has asked for, for their own screen (Attributes.Player.Picked).
+local function publishPicks()
+	for _, player in Players:GetPlayers() do
+		local picked = desired[player] or ""
+		if picked == "" and claimedMode and AGAINST[claimedMode] and asksFor(player, claimedMode) then
+			picked = claimedMode
+		end
+		if player:GetAttribute(Attributes.Player.Picked) ~= picked then
+			player:SetAttribute(Attributes.Player.Picked, picked)
+		end
+	end
+end
+
 --[[ Everything this service does on a clock, in one connection.
 
      Round state is polled rather than subscribed, and the reason given used to
@@ -2267,6 +2349,7 @@ function MatchmakingService:_step()
 		stepLobby()
 	end
 	stepSearches(self, serverNow())
+	publishPicks()
 	broadcastLobbyState(false)
 
 	if remoteDisabled or advertiseInFlight then

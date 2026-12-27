@@ -245,7 +245,12 @@ local function work(): Step?
 		step = CampaignGuide.make("loot.clue", string.format(GUIDE.ClueFind, order), word)
 		step.mark = string.format(GUIDE.ClueMark, order)
 	elseif kind == STEP.Code then
-		step = CampaignGuide.make("loot.code", string.format(GUIDE.CodeType, word), GUIDE.CodeSub)
+		--[[ WHICH door is the server's to say, in the same words as with the guide off: the card's own
+		     line has them, and is not up while this is (VaultController). ]]
+		local hint = wordOf(GA.TrackerHint)
+		local where = if hint ~= "" then hint else GUIDE.CodeSub
+		step = CampaignGuide.make("loot.code", string.format(GUIDE.CodeType, word), where)
+		step.alone = where
 		step.mark = GUIDE.CodeMark
 	elseif kind == STEP.Machine then
 		step = CampaignGuide.make("loot.machine", string.format(GUIDE.MachinePower, order), GUIDE.MachineSub)

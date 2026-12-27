@@ -208,6 +208,9 @@ Unchanged in the ways that matter — four thousand health, immune to a shove,
 faster than a survivor who stops to shoot, swing and rock. What changed is that
 no two of them are the same any more.
 
+**He walks after whoever is nearest, and throws at whoever is furthest away** of those he can see
+from 26 studs on. While he chases one, the others are not left to shoot in peace.
+
 ### The opening
 
 Rolled when it stands up, spent within about ten seconds, and it decides what the
@@ -334,31 +337,48 @@ something that is not the map`.
 
 ## How many people turned up
 
-Every boss health figure on this page is the **four-player** one. It is the only
-number in the table that used to be a constant, and that was the single most
-over-tuned thing in the game.
+Every boss health figure on this page is the one of `InfectedConfig`, before the
+team is counted. It is the only number in the table that used to be a constant,
+and that was the single most over-tuned thing in the game.
 
-A median primary does roughly 150 damage a second with perfect uptime and no
-reloading under fire. Four survivors put an Apex Tank's 12,000 down in twenty
-seconds of that — the ninety-second fight it was designed to be, once dodging and
-reloading are added back. One survivor needs **eighty seconds of perfect uptime**,
-realistically well past two minutes, while it chases them, and the finale wave is
-144 seconds long. Solo, the Apex was not hard; it was arithmetically impossible.
+A median primary does roughly 130 damage a second, reloads and all. Four survivors
+put the 9,000 their Apex Tank has down in under twenty seconds of that — the
+ninety-second fight it was designed to be, once dodging is added back. One survivor
+would need **seventy seconds of perfect uptime**, realistically well past two
+minutes, while it chases them, and the finale wave is 144 seconds long. Solo, the
+Apex was not hard; it was arithmetically impossible.
 
 `GameModeConfig.Headcount` now carries a `bossHealth` column alongside the
 population, spawn-rate and specials scales, applied by `InfectedService:spawn`
 after the tier and elite multipliers:
 
-| Players | ×health | Tank | Apex Tank | Metallic | a 2nd Tank, where a pack can come |
-|---|---|---|---|---|---|
-| 1 | 0.28 | 1,120 | 3,360 | 1,680 | never |
-| 2 | 0.43 | 1,720 | 5,160 | 2,580 | never |
-| 3 | 0.76 | 3,040 | 9,120 | 4,560 | 15% |
-| 4 | 1.00 | 4,000 | 12,000 | 6,000 | 35% |
-| 5 | 1.25 | 5,000 | 15,000 | 7,500 | 45% |
-| 6 | 1.50 | 6,000 | 18,000 | 9,000 | 55% |
-| 7 | 1.70 | 6,800 | 20,400 | 10,200 | 65% |
-| 8 | 1.90 | 7,600 | 22,800 | 11,400 | 75% |
+| Players | ×health | ×health, Tank | Tank | Apex Tank | Metallic | a 2nd Tank, where a pack can come |
+|---|---|---|---|---|---|---|
+| 1 | 0.15 | **0.13** | 520 | 1,800 | 900 | never |
+| 2 | 0.32 | **0.33** | 1,320 | 3,870 | 1,935 | never |
+| 3 | 0.57 | **0.80** | 3,200 | 6,840 | 3,420 | never |
+| 4 | 0.75 | **0.90** | 3,600 | 9,000 | 4,500 | 35% |
+| 5 | 0.94 | **1.15** | 4,600 | 11,250 | 5,625 | 45% |
+| 6 | 1.13 | **1.40** | 5,600 | 13,500 | 6,750 | 55% |
+| 7 | 1.28 | **1.60** | 6,400 | 15,300 | 7,650 | 65% |
+| 8 | 1.43 | **1.80** | 7,200 | 17,100 | 8,550 | 75% |
+
+The first of the two went down by a quarter when the guns got weaker (alpha 79x), so that
+everybody but the Tank stands as long as before. In the table of `GameModeConfig` the old numbers
+are still written, and `SHARE` beside it is that quarter.
+
+**The Tank has a number of his own** (`tankHealth`, the second column), so that how long he stands
+can be set without touching anybody else: the owner wants about a minute of him for a team of three.
+Alone or as two it is about half of one, because there he is lost to more often the longer he stands.
+`GameModeConfig.bossScale` says who gets which. The other one still counts for an Apex and a
+Harbinger, in VERSUS and in EVERY MAN FOR THEMSELVES. The second and the third of a pack have 40% of
+the first one's (`PackTank`). Fire goes by whichever it is, so a lit Tank falls by itself in 27
+seconds at every size of team.
+
+**No crowd is begun on top of him**, nor of a Metallic or the Bacteria Monster, for 25 seconds at most
+(`DirectorConfig.WaveShape.BossFirst`), whether he belongs to this wave or is left over from the one
+before. A wave that waits so long has fewer zombies in it, up to about half when he stays to its end.
+Campaign's finale is the exception: there everything comes at once.
 
 A boss fight
 alone is worse than its bar suggests for reasons the bar does not show: nobody

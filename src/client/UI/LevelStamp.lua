@@ -2,11 +2,13 @@
 --[[
 	LevelStamp — LEVEL UP's chip: LEVEL N, stencilled, slammed onto the award
 	card on the first level a round crosses, and then left in the card's corner.
+	It lands beside the XP that earned it and never on it: `+83 XP` counts to its
+	end in the same second, and nobody saw the end of it.
 
 	ProgressionConfig calls the first level-up "the single most important moment
 	this system has", and until this the award card marked it by turning one
 	line of text a brighter orange. This is the moment given a shape: a chip in
-	the sign face the panels are titled in, slammed down over the number that
+	the sign face the panels are titled in, slammed down beside the number that
 	earned it, with one square shockwave off its edges and the card knocked by
 	the blow — then it gets out of the way, into the top-right corner the detail
 	line used to have, and stays there for as long as the card does.
@@ -14,10 +16,11 @@
 	── THE STAMP, IN TIME ──────────────────────────────────────────────────────
 	Seconds after play(), every one of them from UITheme.AwardFx:
 
-	    0.00   the chip appears at StampFrom (2.4x), centred on the card
-	    0.10   impact: down to StampRest (1.25) on inQuad. UI.LevelUp and
-	           UI.Stamp, one square shockwave, the card jolts Jolt pixels
-	    0.70   it has held StampHold over the headline; now it glides to its
+	    0.00   the chip appears at StampFrom (2.4x), over where it will land
+	    0.10   impact: down to StampRest (1.25, less beside a long number) on
+	           inQuad. UI.LevelUp and UI.Stamp, one square shockwave, the card
+	           jolts Jolt pixels
+	    0.70   it has held StampHold beside the headline; now it glides to its
 	           slot, shrinking to StampSlot over StampSettle
 	    0.90   at rest in the corner, for good
 
@@ -80,7 +83,7 @@ local alpha = UiMotion.alpha
 --[[ The chip's border, and how dark its fill is. Three pixels rather than the
      house hairline because this is a stamp, not a panel: the ink sits heavy on
      the edge. The fill is the dark the badges on the results poster rest on,
-     so the chip reads over the headline it lands on. ]]
+     so the chip reads over the bar it lands on. ]]
 local BORDER = 2
 local FILL = 0.15
 
@@ -101,7 +104,7 @@ local BAND_SLIDE = 24
 local BAND_TIME = MOTION.FastOut
 
 --[[ A later crossing's punch, relative to wherever the chip rests: 1.25 to 1.4
-     and back while it holds over the headline, the same proportion once it is
+     and back while it holds beside the headline, the same proportion once it is
      in its corner. ]]
 local BUMP = AWARD.BumpPunch / AWARD.StampRest
 local BUMP_TIME = FEEL.PunchTime
@@ -146,6 +149,7 @@ export type LevelStamp = typeof(setmetatable(
 		-- Where it lands and where it rests, in the card's own pixels.
 		centreX: number,
 		centreY: number,
+		landScale: number,
 		slotX: number,
 		slotY: number,
 		slotScale: number,
@@ -190,14 +194,14 @@ local function apply(self: LevelStamp)
 
 	local size, x, y = self.slotScale, self.slotX, self.slotY
 	if phase == "slam" then
-		size = lerp(AWARD.StampFrom, AWARD.StampRest, ease.inQuad(alpha(self.t, AWARD.StampTime)))
+		size = lerp(AWARD.StampFrom, self.landScale, ease.inQuad(alpha(self.t, AWARD.StampTime)))
 		x, y = self.centreX, self.centreY
 	elseif phase == "hold" then
-		size = AWARD.StampRest
+		size = self.landScale
 		x, y = self.centreX, self.centreY
 	elseif phase == "glide" then
 		local glide = ease.outQuad(alpha(self.t - GLIDE_AT, AWARD.StampSettle))
-		size = lerp(AWARD.StampRest, self.slotScale, glide)
+		size = lerp(self.landScale, self.slotScale, glide)
 		x = lerp(self.centreX, self.slotX, glide)
 		y = lerp(self.centreY, self.slotY, glide)
 	end
@@ -248,8 +252,8 @@ local function apply(self: LevelStamp)
 			self.shownShock = spread
 			local grown = ease.outQuad(spread)
 			self.shock.Size = UDim2.fromOffset(
-				lerp(AWARD.StampWidth * AWARD.StampRest, AWARD.ShockWidth, grown),
-				lerp(AWARD.StampHeight * AWARD.StampRest, AWARD.ShockHeight, grown)
+				lerp(AWARD.StampWidth * self.landScale, AWARD.ShockWidth, grown),
+				lerp(AWARD.StampHeight * self.landScale, AWARD.ShockHeight, grown)
 			)
 			self.shockStroke.Thickness = lerp(SHOCK_FROM, SHOCK_TO, spread)
 			self.shockStroke.Transparency = 1 - ink * (1 - spread)
@@ -399,6 +403,7 @@ function LevelStamp.new(card: Frame): LevelStamp
 
 		centreX = 0,
 		centreY = 0,
+		landScale = AWARD.StampRest,
 		slotX = 0,
 		slotY = 0,
 		slotScale = AWARD.StampSlot,
@@ -433,8 +438,8 @@ end
 --[[
 	Where the stamp lands and where it rests, in the card's own pixels.
 
-	`centreX/centreY` is the middle of the card, where the slam comes down over
-	the headline. `slotX/slotY` is the middle of the chip once it is in its
+	`centreX/centreY` is where the middle of the chip comes down, beside the
+	headline, and `landScale` how big it is there. `slotX/slotY` is the middle of the chip once it is in its
 	corner, at `slotScale`. On a phone the chip is square to the card: a tilted
 	one that size clips the headline beside it.
 ]]
@@ -442,6 +447,7 @@ function LevelStamp.layout(
 	self: LevelStamp,
 	centreX: number,
 	centreY: number,
+	landScale: number,
 	slotX: number,
 	slotY: number,
 	slotScale: number,
@@ -449,6 +455,7 @@ function LevelStamp.layout(
 )
 	self.centreX = centreX
 	self.centreY = centreY
+	self.landScale = landScale
 	self.slotX = slotX
 	self.slotY = slotY
 	self.slotScale = slotScale
@@ -456,7 +463,7 @@ function LevelStamp.layout(
 	apply(self)
 end
 
---[[ The round's first level crossed: the slam, the hold over the headline, the
+--[[ The round's first level crossed: the slam, the hold beside the headline, the
      glide into the corner. Under Reduce Motion the chip is simply placed, and
      the level-up is still heard. ]]
 function LevelStamp.play(self: LevelStamp, level: number, milestone: boolean)

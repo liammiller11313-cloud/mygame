@@ -2209,6 +2209,11 @@ function DirectorService:isTeamStruggling(): boolean
 	return self._shortStress > 0 or self._healthStress >= DirectorConfig.WaveShape.HurtAt
 end
 
+-- Whether the wave that is running is somebody's who has nobody with them.
+function DirectorService:isAlone(): boolean
+	return self._budget.headcount == 1
+end
+
 -- What this many players get of everything a full team would. Four, outside a wave round.
 function DirectorService:_crew(): GameModeConfig.HeadcountRow
 	return GameModeConfig.headcountRow(self._budget.headcount or 4)
@@ -2238,6 +2243,13 @@ function DirectorService:_updatePanic(now: number)
 		1,
 		math.floor(PANIC.WaveSize * self._profile.populationScale * self:_crew().population + 0.5)
 	)
+	if self:isAlone() then
+		local infected = Registry.find("InfectedService")
+		local up = if infected
+			then infected:getCount(Enums.Infected.Common) - infected:getDormantCount()
+			else 0
+		scaled = math.min(scaled, PANIC.MostUpAlone - up - self:_queuedCount(SOURCE_PANIC))
+	end
 	for _ = 1, scaled do
 		if not self:_enqueue(SOURCE_PANIC, Enums.Infected.Common, panic.position, PANIC.SpawnRadius) then
 			break

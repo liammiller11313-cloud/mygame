@@ -37,6 +37,12 @@
 
 	And while the game holds its breath (Attributes.Game.HushUntil), the bed alone.
 
+	── AT THE GUNSMITH'S BENCH ─────────────────────────────────────────────────
+	The bench has a track of its own in the place of the bed (`atTheBench`). For
+	whoever sits there from the menu it is all there is, because a round that runs
+	meanwhile is somebody else's. At the workbench inside a round it plays only
+	where it would be quiet: the pulse before a wave, the drums and a boss go first.
+
 	── EVERYTHING CROSS-FADES ──────────────────────────────────────────────────
 	Cues are never cut. Each one carries its own fadeIn and fadeOut in
 	AudioConfig.Music, and the mixer below runs an envelope per cue toward those
@@ -114,7 +120,11 @@ local CUE = table.freeze({
 	WaveCleared = "WaveCleared",
 	Defeat = "Defeat",
 	Victory = "Victory",
+	Gunsmith = "Gunsmith",
 })
+
+-- The cues that are not in the round's own group (Audio/Buses).
+local BUS = table.freeze({ [CUE.Ambient] = "Ambience", [CUE.Gunsmith] = "Bench" })
 
 --[[ The four values RoundService writes to Attributes.Game.WavePhase. There is
      no shared enum for them; RoundService and WaveController each declare the
@@ -264,7 +274,7 @@ local function buildSound(name: string, cue: any, index: number): Sound
 	sound.Looped = cue.looped == true and (cue.loopCrossfade or 0) <= 0
 	sound.Volume = 0
 	-- Before it has a parent, or the menu takes it for an effect (Audio/Buses).
-	Buses:join(sound, if name == CUE.Ambient then "Ambience" else "Music")
+	Buses:join(sound, BUS[name] or "Music")
 	--[[ Parented under SoundService rather than to a part: music is not a thing
 	     happening somewhere in the room, and a positional music track would
 	     swing across the stereo field every time the player turned around. ]]
@@ -330,7 +340,7 @@ end
      AudioConfig.Mix.DuckMusicOnTank while one is alive, which is what lets the
      tank theme sit on top without simply being louder than the mix. ]]
 local function duckFor(name: string): number
-	if state.tankActive and name ~= CUE.TankTheme then
+	if state.tankActive and name ~= CUE.TankTheme and name ~= CUE.Gunsmith then
 		return MIX.DuckMusicOnTank
 	end
 	return 1
@@ -544,7 +554,8 @@ local function applyTrack(name: string)
 		-- Out of the group the menu puts whatever arrives under SoundService in.
 		Buses:join(sound, "Music")
 	end
-	local duck = if state.tankActive or name == CUE.WitchTheme then MIX.DuckMusicOnTank else 1
+	local under = state.tankActive or name == CUE.WitchTheme or name == CUE.Gunsmith
+	local duck = if under then MIX.DuckMusicOnTank else 1
 	local wanted = base * duck * musicScale
 	if math.abs(sound.Volume - wanted) > 0.001 then
 		sound.Volume = wanted
@@ -642,6 +653,18 @@ local function resolveCue(now: number): string
 	return PACING_CUE[state.pacing] or CUE.Ambient
 end
 
+--[[ And at the gunsmith's bench, which has a track of its own. `cue` is what would play without it, "" where the
+     map has its own. With MUSIC at nothing that is what plays, or the bench would not even have its air. ]]
+local function atTheBench(cue: string): string
+	local bench = Registry.find("GunsmithController")
+	if musicScale <= 0 or not bench or bench:isOpen() ~= true then
+		return cue
+	end
+	local menu = Registry.find("MainMenuController")
+	local fromMenu = menu ~= nil and menu:isOpen() == true
+	return if fromMenu or cue == CUE.Ambient or cue == "" then CUE.Gunsmith else cue
+end
+
 -- Whether the player has left this cue any volume to be heard at.
 local function turnedUp(name: string): boolean
 	return (if name == CUE.Ambient then ambienceScale else musicScale) > 0
@@ -695,7 +718,7 @@ end
 
 local function mix(deltaTime: number)
 	local now = os.clock()
-	local wanted = resolveCue(now)
+	local wanted = atTheBench(resolveCue(now))
 
 	--[[ On the mix clock rather than per frame, and unconditionally: a map with
 	     no Sound of its own finds nothing and returns, which is every map but

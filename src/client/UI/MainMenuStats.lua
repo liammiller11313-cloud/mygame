@@ -147,8 +147,8 @@ local function onHitConfirmed(payload: any)
 	end
 	localStats.kills += 1
 	if payload.isHeadshot == true then
-		-- Headshot KILLS, not headshot hits: on a Common the two are the same
-		-- thing by design, and on a Tank a graze is not worth a line on a board.
+		-- Headshot KILLS, not headshot hits: a pistol needs two for a Common, and
+		-- on a Tank a graze is not worth a line on a board.
 		localStats.headshots += 1
 	end
 end

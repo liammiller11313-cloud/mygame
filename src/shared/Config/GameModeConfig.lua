@@ -31,6 +31,10 @@ GameModeConfig.Modes = table.freeze({
 
 GameModeConfig.DefaultMode = GameModeConfig.Modes.Classic
 
+--[[ The modes played against other players. Whoever is in one has picked it: neither a vote for a map nor
+     staying on after a round puts anybody into it (MatchmakingService, MapVoteService). ]]
+GameModeConfig.AgainstPlayers = table.freeze({ Versus = true, EveryMan = true })
+
 --[[ What makes one wave unlike the others, where it has something: laid over DirectorConfig.WaveShape, field by
      field, by Director/WaveShape. In Classic and Campaign only. ]]
 export type WaveShape = {
@@ -377,10 +381,11 @@ GameModeConfig.Waves = {
 	is the team moving as a unit and a second one is what tests that.
 
 	The pack is scaled by how many people are actually holding guns, not by the
-	wave. Below three survivors it never fires at all: a second Tank on a duo is
-	not harder, it is over. And it only fires on a wave that opted in with
-	`bossPack`, which wave 5 does not: the first Tank of a player's first round
-	is the one that teaches the fight, and you cannot learn it from two.
+	wave. Below four survivors it never fires at all: a second Tank on a duo is
+	not harder, it is over, and on three it was two minutes of nothing else. And
+	it only fires on a wave that opted in with `bossPack`, which wave 5 does not:
+	the first Tank of a player's first round is the one that teaches the fight,
+	and you cannot learn it from two.
 ]]
 
 --[[
@@ -590,9 +595,9 @@ end
 	and you get what ONE player carries against one of four, who carries 1.00:
 
 	    players   horde   how fast   specials   how often   boss health   2nd Tank
-	       1       1.20     2.00       1.16*       1.80         1.12         never
+	       1       1.08     2.00       1.16*       1.32         0.80         never
 	       2       0.92     1.28       0.80        1.12         0.86         never
-	       3       1.03     1.19       0.99        1.15         1.01         15%
+	       3       1.03     1.19       0.99        1.15         1.01         never
 	       4       1.00     1.00       1.00        1.00         1.00         35%
 	       5       1.04     1.04       0.96        1.08         1.00         45%
 	       6       1.07     1.07       0.93        1.10         1.00         55%
@@ -638,6 +643,9 @@ export type HeadcountRow = {
 	--[[ Multiplier on a BOSS's health at spawn, and on what fire does to it.
 	     Applied by InfectedService and nothing else; see the boss note below. ]]
 	bossHealth: number,
+	--[[ And the Tank's own, in place of that, for an ordinary one the team stands against together:
+	     see GameModeConfig.bossScale, which is the one reader. ]]
+	tankHealth: number,
 	--[[ Where a wave can send a pack of Tanks: the chance of a second one, and of
 	     a third GIVEN a second. Read with how many are on their feet
 	     (RoundService's uprightCount says why), the only number here that is. ]]
@@ -651,33 +659,51 @@ export type HeadcountRow = {
 
 --[[
 	── AND THE BOSS BAR ────────────────────────────────────────────────────────
-	A median primary does about 150 damage a second with perfect uptime. Four
-	survivors put the finale's 12,000 down in twenty seconds of that, which is the
-	ninety-second fight the Apex was made to be once the dodging and the reloading
-	are added back. One survivor needs eighty seconds of PERFECT uptime while the
-	thing chases them, and the finale wave is 144 seconds long: with a full bar it
-	was not a hard fight alone, it could not be won.
+	A median primary does about 130 damage a second, reloads and all
+	(scripts/weapon_balance.py). Four survivors put the finale's 9,000 down in under
+	twenty seconds of that, which is the ninety-second fight the Apex was made to be
+	once the dodging is added back. One survivor needs seventy seconds of PERFECT
+	uptime while the thing chases them, and the finale wave is 144 seconds long: with
+	a full bar it was not a hard fight alone, it could not be won.
 
 	A boss fight alone is also worse than its bar: nobody else draws its attention
-	and nobody picks you up. 28% of an Apex is 3,360, well under a minute of real
-	solo shooting.
+	and nobody picks you up. So alone an Apex has 1,800.
 ]]
+--[[
+	── WHAT THE GUNS TAKE OUT OF IT ────────────────────────────────────────────
+	The waves and the table below were written for guns that put any Common down with one
+	round to the head. The ones the game has now need about half as many rounds again, so of
+	everything that comes at the team, this much comes: how many are up, a panic's waves,
+	a nest, the bonus goal (`population`), how often a special does (`specialPace`), and how
+	much a boss has (`bossHealth`), so that he stands as long as he did. The Tank's own number
+	is not one of them: he is meant to stand longer.
+	What a wave's walls are worth in bodies has the same share in it already
+	(DirectorConfig.WaveShape.BodiesPerSecond).
+
+	It is meant to be a harder night than it was, not the same one: bots who play as they did
+	then get about a wave less far with it. At two thirds they got as far as before. Move this
+	and that number together, and nothing else, when every gun changes at once.
+]]
+local SHARE = 0.75
+
 local function row(
 	population: number,
 	spawnRate: number,
 	specials: number,
 	specialPace: number,
 	bossHealth: number,
+	tankHealth: number,
 	secondTank: number,
 	thirdTank: number,
 	holdersFrom: number
 ): HeadcountRow
 	return table.freeze({
-		population = population,
+		population = population * SHARE,
 		spawnRate = spawnRate,
 		specials = specials,
-		specialPace = specialPace,
-		bossHealth = bossHealth,
+		specialPace = specialPace * SHARE,
+		bossHealth = bossHealth * SHARE,
+		tankHealth = tankHealth,
 		secondTank = secondTank,
 		thirdTank = thirdTank,
 		holdersFrom = holdersFrom,
@@ -685,18 +711,20 @@ local function row(
 end
 
 GameModeConfig.Headcount = table.freeze({
-	--  horde  speed  specials  pace  boss   2nd    3rd Tank  holders from
-	row(0.30, 0.50, 0.29, 0.45, 0.28, 0.00, 0.00, 8),
-	row(0.46, 0.64, 0.40, 0.56, 0.43, 0.00, 0.00, 1),
-	row(0.77, 0.89, 0.74, 0.86, 0.76, 0.15, 0.00, 1),
+	--  horde  speed  specials  pace  boss  Tank   2nd    3rd Tank  holders from
+	row(0.27, 0.50, 0.29, 0.33, 0.20, 0.13, 0.00, 0.00, 8),
+	row(0.46, 0.64, 0.40, 0.56, 0.43, 0.33, 0.00, 0.00, 1),
+	row(0.77, 0.89, 0.74, 0.86, 0.76, 0.80, 0.00, 0.00, 1),
 	--[[ Four is 1.0 across the board by definition: it is the team the wave
 	     table was written against, and a scale that touched it would be a
-	     retune of every wave hiding in a lookup. ]]
-	row(1.00, 1.00, 1.00, 1.00, 1.00, 0.35, 0.20, 1),
-	row(1.30, 1.30, 1.20, 1.35, 1.25, 0.45, 0.22, 1),
-	row(1.60, 1.60, 1.40, 1.65, 1.50, 0.55, 0.25, 1),
-	row(1.92, 1.90, 1.60, 2.00, 1.70, 0.65, 0.30, 1),
-	row(2.25, 2.20, 1.80, 2.30, 1.90, 0.75, 0.35, 1),
+	     retune of every wave hiding in a lookup. The Tank's column is the one that
+	     is not measured from there: it is set so that he stands for about a minute,
+	     and half of one against somebody alone or two. ]]
+	row(1.00, 1.00, 1.00, 1.00, 1.00, 0.90, 0.35, 0.00, 1),
+	row(1.30, 1.30, 1.20, 1.35, 1.25, 1.15, 0.45, 0.22, 1),
+	row(1.60, 1.60, 1.40, 1.65, 1.50, 1.40, 0.55, 0.25, 1),
+	row(1.92, 1.90, 1.60, 2.00, 1.70, 1.60, 0.65, 0.30, 1),
+	row(2.25, 2.20, 1.80, 2.30, 1.90, 1.80, 0.75, 0.35, 1),
 }) :: { HeadcountRow }
 
 --[[ The row for a headcount, clamped into the table. The one reader of it: an
@@ -704,6 +732,37 @@ GameModeConfig.Headcount = table.freeze({
 function GameModeConfig.headcountRow(players: number): HeadcountRow
 	local count = math.clamp(math.floor(tonumber(players) or 1), 1, #GameModeConfig.Headcount)
 	return GameModeConfig.Headcount[count]
+end
+
+--[[
+	What a boss's health is multiplied by, for so many players.
+
+	An ordinary Tank has a number of his own (`tankHealth`), so that how long he stands can be set
+	without the Metallic, the Witch and the Bacteria Monster getting longer with him. He keeps
+	everybody's (`bossHealth`) where a longer fight would be the wrong one:
+
+	  * with a tier. An Apex or a Harbinger has three times the health and more on top already, and
+	    has to fall inside the last wave;
+	  * in VERSUS, where a player may be in him, and in EVERY MAN FOR THEMSELVES, where nobody helps.
+
+	And who comes while another one is still up (`alone` is false), the second and third of a pack,
+	has PackTank of it: two of the long ones would be a wall and not a fight.
+]]
+GameModeConfig.PackTank = 0.4
+
+function GameModeConfig.bossScale(
+	kind: string,
+	players: number,
+	mode: any,
+	tier: string?,
+	alone: boolean
+): number
+	local crew = GameModeConfig.headcountRow(players)
+	local together = mode ~= GameModeConfig.Modes.Versus and mode ~= GameModeConfig.Modes.EveryMan
+	if kind == Enums.Infected.Tank and tier == nil and together then
+		return if alone then crew.tankHealth else crew.tankHealth * GameModeConfig.PackTank
+	end
+	return crew.bossHealth
 end
 
 GameModeConfig.Classic = table.freeze({

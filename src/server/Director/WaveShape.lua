@@ -18,14 +18,17 @@
 
 	── HOW MANY ────────────────────────────────────────────────────────────────
 	What the drip sent in a wave like this one was measured over whole rounds, and `bodiesFor` is that
-	(DirectorConfig.WaveShape). The walkers come out of it and the walls share the rest, so a round has as many
-	kills in it as before, and pays the same. A team in trouble gets a smaller wall by the same pressure that
+	(DirectorConfig.WaveShape). The walkers come out of it and the walls share the rest. Since the guns take two
+	rounds to a head it is three quarters of that for a team, and less than half for somebody alone, whose kills
+	pay double for it (EconomyConfig.AloneWorth). A team in trouble gets a smaller wall by the same pressure that
 	thinned the drip, waits up to HoldMost longer for it, and is never sent what it had no time left to meet.
+	Somebody alone gets theirs a few at a time.
 
 	── WHAT CAN CUT IN ─────────────────────────────────────────────────────────
 	A panic (an alarm, a surge event) is a wall of its own: the shape stands back until it is over and goes on from
 	Clear. A hush (DirectorService:hush, a tower that was just lit) ends whatever was coming; what had not been sent
-	yet goes into the next wall. A boss changes nothing here: he has his own music.
+	yet goes into the next wall. And no wall is begun on top of a boss who has to be stood against, for the first
+	BossFirst seconds: the fight is with him.
 
 	One shape a wave, made by `begin` and held by DirectorService, which calls `step` and `send` on its own tick and
 	drops it as the wave ends. Every time in it is the Director's own clock, so a pause stops it too.
@@ -128,6 +131,20 @@ end
 -- Whether what is still up is enough to keep the team busy: no moment for another wall.
 local function isBusy(director: any, up: number): boolean
 	return up > math.max(director:_populationTarget() * SHAPE.BusyAt, SHAPE.WallLeast)
+end
+
+--[[ A boss who has to be stood against is up, this wave's or one left over from the wave before, and the street has
+     not been quiet for so long that the wave would run out on him. A team in Campaign's finale is not let off. ]]
+local function isWithBoss(director: any, infected: any, shape: Shape, gone: number): boolean
+	if gone >= SHAPE.BossFirst or (shape.finale and not director:isAlone()) then
+		return false
+	end
+	for kind in InfectedConfig.PeakBosses do
+		if infected:getCount(kind) > 0 then
+			return true
+		end
+	end
+	return false
 end
 
 -- ── where from ──────────────────────────────────────────────────────────────
@@ -444,6 +461,9 @@ function WaveShape.step(director: any, shape: Shape, now: number)
 			then SHAPE.Finale.Hold
 			elseif shape.lied then SHAPE.Fake.HoldMost
 			else SHAPE.HoldMost
+		if not shape.called and isWithBoss(director, infected, shape, gone) then
+			return
+		end
 		if shape.called or (gone >= shape.stalk and (whole or gone >= shape.stalk + hold)) then
 			shape.ease = if whole or shape.finale then 1 else SHAPE.Eased
 			-- Not for a team that had to be waited for: they have had their silence.
@@ -523,12 +543,13 @@ function WaveShape.send(director: any, shape: Shape, now: number)
 		SHAPE.MostUp[headcount],
 		COMMON_CEILING
 	) - up - queued
-	for _ = 1, math.min(SHAPE.Batch, shape.due - queued, room) do
+	local alone = headcount == 1
+	for _ = 1, math.min(if alone then SHAPE.BatchAlone else SHAPE.Batch, shape.due - queued, room) do
 		if not director:_enqueue(POPULATION, COMMON, shape.spot, SHAPE.WallWide) then
 			break
 		end
 	end
-	director._nextPopulationAt = now + SHAPE.BatchEvery
+	director._nextPopulationAt = now + (if alone then SHAPE.BatchEveryAlone else SHAPE.BatchEvery)
 end
 
 --[[ A body of the shape's stands on the map (or, `model` nil, found no room there). A wall is told where to go: put

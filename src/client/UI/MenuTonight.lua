@@ -54,6 +54,12 @@
 	One square a place in the lobby, lit for each survivor in it. In Versus a
 	tick stands under the last one it takes to start.
 
+	The pips, the count beside them and the names in STARRING are one list, the
+	server's (MatchmakingService's `starring`): who is in the round, or in the next
+	one while none runs. A client cannot tell for itself: who is let into a round
+	that runs already is on no attribute. Whoever reads this and is not in it does
+	not find their own name here, and with nobody in it says NOBODY YET.
+
 	── WHAT MOVES ──────────────────────────────────────────────────────────────
 	The photograph pushes in and back out over PushPeriod, too slowly to catch at
 	it. The corner brackets breathe with the bulb, as the rest of the menu's
@@ -91,7 +97,6 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
 local Registry = require(Shared.Util.Registry)
-local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
 local ImageCheck = require(script.Parent.ImageCheck)
@@ -123,6 +128,7 @@ local NOW_SHOWING = tracked("NOW SHOWING")
 local NEXT = tracked("NEXT")
 local TONIGHT = tracked("TONIGHT")
 local STARRING = tracked("STARRING")
+local NOBODY = "NOBODY YET"
 -- Between two names, or two facts: a middle dot (U+00B7), spaced.
 local DOT = " · "
 
@@ -185,7 +191,6 @@ type Gouge = { frame: Frame, length: number, thickness: number, floor: number }
 type Built = {
 	panel: Frame,
 	labels: Labels,
-	screen: ScreenGui?,
 	fill: Frame,
 	claws: Frame,
 	clawScale: UIScale,
@@ -216,7 +221,6 @@ local MenuTonight = {}
 -- The table UI/MenuIntro writes and step reads.
 local handle: Handle = { intro = { art = 1 } }
 
-local trove = Trove.new()
 local built: Built? = nil
 
 local state = {
@@ -240,7 +244,9 @@ local state = {
 	blurb = "",
 	loot = "",
 	finale = "",
-	-- The players changed since STARRING was last written, or its room did.
+	-- Who is in it, by the server's word, and whether they or their room changed since STARRING was written.
+	starring = {} :: { any },
+	starringKey = "",
 	rosterStale = true,
 	-- Which rows have anything in them, as last laid out.
 	rows = "",
@@ -325,20 +331,16 @@ local function decidedMap(): string?
 end
 
 --[[ STARRING, and as many names as the line has room for, up to StarringMax: the
-     player reading it first, the rest of the server in the order it holds them,
+     player reading it first if they are in it, the others in the server's order,
      and how many more there are. A name too long for the line on its own gives up
-     its end, so that the count after it is still read. `leaving` has left but is
-     still in the list. ]]
-local function drawStarring(parts: Built, leaving: Player?)
+     its end, so that the count after it is still read. ]]
+local function drawStarring(parts: Built)
 	state.rosterStale = false
 	local names = {}
 	local me = Players.LocalPlayer
-	if me then
-		table.insert(names, string.upper(me.DisplayName))
-	end
-	for _, other in Players:GetPlayers() do
-		if other ~= me and other ~= leaving then
-			table.insert(names, string.upper(other.DisplayName))
+	for _, one in state.starring do
+		if typeof(one) == "table" and typeof(one[2]) == "string" then
+			table.insert(names, if me and one[1] == me.UserId then 1 else #names + 1, string.upper(one[2]))
 		end
 	end
 
@@ -362,7 +364,12 @@ local function drawStarring(parts: Built, leaving: Player?)
 		end
 		shown -= 1
 	end
-	setText(label, if text == "" then "" else DIM_TAG .. STARRING .. "</font>  " .. escaped(text))
+	setText(
+		label,
+		DIM_TAG
+			.. STARRING
+			.. (if text == "" then "  " .. NOBODY .. "</font>" else "</font>  " .. escaped(text))
+	)
 end
 
 --[[ The server's sentence, set from its last line up so that a long one grows
@@ -626,11 +633,9 @@ function MenuTonight:attach(panel: Frame, labels: Labels)
 	halo.Enabled = false
 	halo.Parent = labels.number
 
-	local screen = panel:FindFirstAncestorWhichIsA("ScreenGui")
 	local parts: Built = {
 		panel = panel,
 		labels = labels,
-		screen = screen,
 		fill = fill,
 		claws = claws,
 		clawScale = clawScale,
@@ -655,19 +660,6 @@ function MenuTonight:attach(panel: Frame, labels: Labels)
 		halo = halo,
 	}
 	built = parts
-
-	--[[ Who is here changes for the whole of a round with the menu shut. Then it
-	     is only noted: the menu refreshes this as it opens. ]]
-	local function roster(leaving: Player?)
-		state.rosterStale = true
-		if screen and screen.Enabled then
-			drawStarring(parts, leaving)
-		end
-	end
-	trove:connect(Players.PlayerAdded, function()
-		roster(nil)
-	end)
-	trove:connect(Players.PlayerRemoving, roster)
 end
 
 -- The one table UI/MenuIntro writes: the photograph's light, 0 to 1.
@@ -789,7 +781,7 @@ function MenuTonight:layout(
 		return fits
 	end
 	local blurbLines = if measure(state.blurb, SHEET.BlurbLine, FONT.Body) > inner then SHEET.BlurbRows else 1
-	local starring = claim(parts.starring, SHEET.StarringRow, parts.starring.Text ~= "")
+	local starring = claim(parts.starring, SHEET.StarringRow, true)
 	local loot = claim(parts.loot, SHEET.DossierRow, state.loot ~= "")
 	local finale = claim(parts.finale, SHEET.DossierRow, state.finale ~= "")
 	local blurb = claim(parts.blurb, blurbLines * SHEET.BlurbLine, state.blurb ~= "")
@@ -936,12 +928,18 @@ function MenuTonight:refresh()
 		parts.tick.Visible = versus
 	end
 
-	if state.rosterStale then
+	-- The names came with the number, and are written with it.
+	state.starring = if typeof(lobby.starring) == "table" then lobby.starring else {}
+	local key = ""
+	for _, one in state.starring do
+		key ..= tostring(one[1]) .. " "
+	end
+	if state.rosterStale or state.starringKey ~= key then
+		state.starringKey = key
 		drawStarring(parts)
 	end
 	-- Laid out again only when a row has something to say that had not, or the reverse.
-	local rows =
-		table.concat({ state.mapId, state.loot, if parts.starring.Text == "" then "" else "names" }, "|")
+	local rows = table.concat({ state.mapId, state.loot }, "|")
 	if state.rows ~= rows then
 		state.rows = rows
 		if state.width > 0 then
@@ -1024,7 +1022,6 @@ function MenuTonight:step(dt: number, level: number)
 end
 
 function MenuTonight:destroy()
-	trove:destroy()
 	built = nil
 	state.rosterStale = true
 	state.rows = ""

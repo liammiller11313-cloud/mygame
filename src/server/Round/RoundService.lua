@@ -615,6 +615,18 @@ local function setDirectorActive(active: boolean)
 	director:setActive(active)
 end
 
+--[[ Whoever in this server has not walked out. The roster a round is actually
+     for, as opposed to everybody connected to it. ]]
+local function playersInTheMatch(): number
+	local count = 0
+	for _, player in Players:GetPlayers() do
+		if player:GetAttribute(Attributes.Player.LeftMatch) ~= true then
+			count += 1
+		end
+	end
+	return count
+end
+
 --[[
 	Rolls the round's one condition, publishes it, and lets everything that cares
 	read it off Workspace.
@@ -632,7 +644,7 @@ end
 local function rollModifier()
 	local chosen: any = nil
 	if mode == GameModeConfig.Modes.Classic then
-		chosen = ModifierConfig.roll(random)
+		chosen = ModifierConfig.roll(random, playersInTheMatch() == 1)
 	end
 	setGameAttribute(Attributes.Game.Modifier, if chosen then chosen.id else "")
 	activeModifier = chosen
@@ -759,18 +771,6 @@ end
 -- ════════════════════════════════════════════════════════════════════════════
 --  The schedule
 -- ════════════════════════════════════════════════════════════════════════════
-
---[[ Whoever in this server has not walked out. The roster a round is actually
-     for, as opposed to everybody connected to it. ]]
-local function playersInTheMatch(): number
-	local count = 0
-	for _, player in Players:GetPlayers() do
-		if player:GetAttribute(Attributes.Player.LeftMatch) ~= true then
-			count += 1
-		end
-	end
-	return count
-end
 
 --[[
 	Prep, then every wave and its breather, as offsets from the start of the
@@ -2738,7 +2738,15 @@ function RoundService:letIn(player: Player): string
 		return "watch"
 	end
 	if mode == GameModeConfig.Modes.Versus then
-		return if self:isSettingUp() then "in" else "watch"
+		if not self:isSettingUp() then
+			-- Nobody has a side for having joined the server. Whoever asks for VERSUS gets one here.
+			local versus = Registry.find("VersusService")
+			if not versus or not versus:isActive() then
+				return "watch"
+			end
+			versus:assignTeam(player)
+		end
+		return "in"
 	end
 	local rivals = everyMan()
 	if rivals then

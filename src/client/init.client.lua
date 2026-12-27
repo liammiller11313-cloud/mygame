@@ -47,9 +47,16 @@ do
 	black.BorderSizePixel = 0
 	black.Size = UDim2.fromScale(1, 1)
 	black.Parent = curtain
-	curtain.Parent = (Players.LocalPlayer :: Player):WaitForChild("PlayerGui")
+	local playerGui = (Players.LocalPlayer :: Player):WaitForChild("PlayerGui")
+	curtain.Parent = playerGui
 	task.delay(15, function()
 		curtain:Destroy()
+	end)
+	--[[ Sideways, said by the running game as well. StarterGui says it already (default.project.json), and there
+	     are iPhones that turn upright all the same: everything here is laid out for a wide screen, and the
+	     GUNSMITH shut itself the moment it was opened on one that was held upright. ]]
+	pcall(function()
+		(playerGui :: PlayerGui).ScreenOrientation = Enum.ScreenOrientation.LandscapeSensor
 	end)
 end
 

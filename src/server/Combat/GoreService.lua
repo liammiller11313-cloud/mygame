@@ -678,13 +678,12 @@ end
 	go on popping by the two gates exactly as they did.
 
 	── A BULLET THROUGH THE HEAD TAKES THE HEAD ────────────────────────────────
-	At any range and however far past zero it went. A headshot multiplies a
-	round by four, so on a 50-health Common it fills the overkill term by itself,
-	and with the head's bonus and the contact bonus on top an AKM at eight studs
-	scored 1.19 against the 1.15 a gib needs. In a playtest seven AKM headshots
-	in nine burst the whole body and two took the head off, which made the kill
-	this game is built around look like the one that is not aimed, and threw
-	away the corpse it is meant to earn (GoreConfig.Corpse).
+	At any range and however far past zero it went. A heavy round through the head
+	fills the overkill term of a 50-health Common by itself, and with the head's
+	bonus and the contact bonus on top it passes the 1.15 a gib needs. In a playtest
+	seven AKM headshots in nine burst the whole body and two took the head off, which
+	made the kill this game is built around look like the one that is not aimed, and
+	threw away the corpse it is meant to earn (GoreConfig.Corpse).
 
 	Bullets only. A shotgun held to a face is the one gun that may still take
 	everything, and a melee blow to the head keeps the rules it had.
@@ -742,7 +741,7 @@ end
 	gibThreshold bursts it on raw overkill whatever the formula said, which is
 	how "this one always comes apart" gets written for a single archetype — and
 	how a threshold set carelessly low overrules every term above it in silence.
-	Read a gibThreshold against its kind's HEALTH and against the 4x head
+	Read a gibThreshold against its kind's HEALTH and against the head's
 	multiplier before believing it says what it means to.
 
 	AND TWO KILLS NEVER REACH EITHER GIB GATE. A bullet through the head, and a
@@ -784,7 +783,7 @@ function GoreService:evaluate(model: Model, ctx, overkill: number, maxHealth: nu
 	end
 
 	--[[ Capped, and the cap is load-bearing rather than defensive. An uncapped
-	     ratio on a 50-health Common is 0.9 to 6.6 for any headshot at all, which
+	     ratio on a 50-health Common is up to 5 for a heavy headshot, which
 	     swamps the weapon, the region and the range put together. See
 	     GoreConfig.Scoring.OverkillRatioCap. ]]
 	local overkillRatio = math.min(math.max(overkill, 0) / math.max(maxHealth, 1), SCORING.OverkillRatioCap)

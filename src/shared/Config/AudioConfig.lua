@@ -13,7 +13,7 @@
 
 	  2. FLESH AND BONE MUST DIFFER. `Impact.Flesh` and `Impact.Bone` are the
 	     sounds that tell a player whether they hit a body or a head. If those two
-	     are interchangeable then the 4x headshot multiplier has no audible
+	     are interchangeable then the headshot multiplier has no audible
 	     existence and aiming stops feeling like it matters.
 
 	Any entry still left empty is handled gracefully: AudioService warns once at
@@ -48,6 +48,11 @@ export type SoundDefinition = {
 	     interface (Audio/SoundCut). ]]
 	length: number?,
 	fadeOut: number?,
+	--[[ How far into the recording the cue begins, in seconds of it: what comes before is a quiet
+	     beginning. `length` counts from here. See `startsAt` below. Honoured wherever `length`
+	     is (Util/SoundStart), but not by the menu's far-off sounds and the film before a
+	     Campaign, which play their rows themselves. ]]
+	from: number?,
 	--[[ What this cue sounded like before it had a recording of its own, for when
 	     Roblox refuses the new one, and the id that was refused, once it has been.
 	     See `instead` below. ]]
@@ -107,6 +112,15 @@ local TRIM_MAX = 11
 local function trimmed(definition: SoundDefinition, length: number, fadeOut: number): SoundDefinition
 	definition.length = math.min(length, TRIM_MAX)
 	definition.fadeOut = math.min(fadeOut, definition.length or length)
+	return definition
+end
+
+--[[ A recording that has a quiet beginning, played from where it is loud. `from` is measured, by
+     studio-scripts/CheckStarts.lua, and is a little before that: a start in the middle of the
+     hit clicks. Of the recording, never of the cue: what it had before (`instead`) begins at its
+     own beginning. ]]
+local function startsAt(definition: SoundDefinition, from: number): SoundDefinition
+	definition.from = math.max(from, 0)
 	return definition
 end
 
@@ -327,6 +341,10 @@ local ID = table.freeze({
 	BoltPull = "rbxassetid://98953193435712",
 	Pistol45 = "rbxassetid://128219302451473",
 	Shotgun12Gauge = "rbxassetid://9112913564",
+	-- The owner's, of 27 December, for a shotgun that was heard to fire without a sound.
+	ShotgunShot = "rbxassetid://132711300701696",
+	-- And the owner's music for the gunsmith's bench, of the same day.
+	GunsmithTheme = "rbxassetid://133631639970771",
 	SmgShot = "rbxassetid://100331367800149",
 	MachineGunShot = "rbxassetid://138651783706047",
 	BeastRoar = "rbxassetid://84192939008257",
@@ -423,6 +441,10 @@ AudioConfig.IntroVoice = {
      have to be cut to its first here, at about a third of a second. ]]
 local PUMP_SHOT, PUMP_SHOT_FADE = 1.0, 0.4
 local AUTO_SHOT, AUTO_SHOT_FADE = 0.9, 0.45
+--[[ And how much of the shell's recording is one shell. Nobody has measured it. It may hold one
+     or a whole reload, so it is let go before a second one could come: the guns that are loaded
+     shell by shell take about 0.4 s for each. ]]
+local SHELL_IN, SHELL_IN_FADE = 0.45, 0.1
 
 --[[
 	Per-weapon fire sounds. Several guns deliberately share a sample — one AK
@@ -462,7 +484,10 @@ AudioConfig.WeaponFire = {
 	     is further than anything else fires, deliberately — one player firing
 	     this in a maze of identical corridors should be a thing the other three
 	     hear and can walk towards. ]]
-	[Enums.Weapon.FlintLock] = sound(ID.ShotgunBlast, 1.0, 0.72, 0.8, 620, 5),
+	[Enums.Weapon.FlintLock] = instead(
+		sound(ID.ShotgunBlast, 1.0, 0.72, 0.8, 620, 5),
+		trimmed(sound(ID.Shotgun12Gauge, 1.0, 0.72, 0.78, 620, 5), PUMP_SHOT, PUMP_SHOT_FADE)
+	),
 	--[[ The same sample the modern shotguns fire, dropped a little and thrown
 	     further. Not as far down as the flintlock's — this is a 12-gauge and not
 	     a charge in a tube — but heavier than the DAO-12's, because a pump that
@@ -471,7 +496,10 @@ AudioConfig.WeaponFire = {
 	     what it sounds like. ]]
 	[Enums.Weapon.NostalgicPump] = instead(
 		trimmed(sound(ID.Shotgun12Gauge, 1.0, 0.86, 0.92, 560, 5), PUMP_SHOT, PUMP_SHOT_FADE),
-		sound(ID.ShotgunBlast, 1.0, 0.86, 0.94, 560, 5)
+		instead(
+			trimmed(sound(ID.ShotgunShot, 1.0, 0.86, 0.94, 560, 5), PUMP_SHOT, PUMP_SHOT_FADE),
+			sound(ID.ShotgunBlast, 1.0, 0.86, 0.94, 560, 5)
+		)
 	),
 	[Enums.Weapon.M1911A1] = instead(
 		trimmed(sound(ID.Pistol45, 0.72, 0.97, 1.04, 320, 4), 1.5, 0.6),
@@ -485,7 +513,13 @@ AudioConfig.WeaponFire = {
 	[Enums.Weapon.M9] = sound(ID.PistolShot, 0.68, 1.06, 1.14, 300, 4),
 	[Enums.Weapon.DualBerettas] = sound(ID.PistolShot, 0.66, 1.08, 1.18, 300, 4),
 	[Enums.Weapon.Glock18] = sound(ID.PistolShot, 0.62, 1.12, 1.22, 290, 4),
-	[Enums.Weapon.SawnOff] = sound(ID.ShotgunBlast, 1.0, 1.02, 1.1, 480, 5),
+	[Enums.Weapon.SawnOff] = instead(
+		trimmed(sound(ID.ShotgunShot, 1.0, 1.02, 1.1, 480, 5), AUTO_SHOT, AUTO_SHOT_FADE),
+		instead(
+			trimmed(sound(ID.Shotgun12Gauge, 1.0, 1.05, 1.1, 480, 5), AUTO_SHOT, AUTO_SHOT_FADE),
+			sound(ID.ShotgunBlast, 1.0, 1.02, 1.1, 480, 5)
+		)
+	),
 	--[[ A flare gun is a hollow THUMP, not a crack — a low-pressure shell
 	     lobbing a lit stick. Refused, it is the shotgun's blast again, dropped a
 	     long way and quietened: the body of it without its snap. It
@@ -498,17 +532,37 @@ AudioConfig.WeaponFire = {
 	),
 	[Enums.Weapon.Shotgun] = instead(
 		trimmed(sound(ID.Shotgun12Gauge, 1.0, 1.0, 1.05, 500, 5), PUMP_SHOT, PUMP_SHOT_FADE),
-		sound(ID.ShotgunBlast, 1.0, 0.96, 1.04, 500, 5)
+		instead(
+			trimmed(sound(ID.ShotgunShot, 1.0, 0.96, 1.04, 500, 5), PUMP_SHOT, PUMP_SHOT_FADE),
+			sound(ID.ShotgunBlast, 1.0, 0.96, 1.04, 500, 5)
+		)
 	),
-	--[[ Two shotgun samples, one for the pumps and one for the rest, pitched apart. The
-	     DAO-12 sits highest because twelve rapid shells reading as twelve of the same boom
-	     is a wall of noise; the Tactical is the heavier of the two modern pumps. ]]
+	--[[ Two shotgun samples, one for the pumps and one for the rest, pitched apart, and each is
+	     the other's stand-in. Behind both is the blast every shotgun had before them, so that
+	     none is ever fired in silence. The DAO-12 sits highest because twelve rapid shells
+	     reading as twelve of the same boom is a wall of noise; the Tactical is the heavier of
+	     the two modern pumps. ]]
 	[Enums.Weapon.TacticalShotty] = instead(
 		trimmed(sound(ID.Shotgun12Gauge, 1.0, 0.93, 0.98, 510, 5), PUMP_SHOT, PUMP_SHOT_FADE),
-		sound(ID.ShotgunBlast, 1.0, 0.93, 1.0, 510, 5)
+		instead(
+			trimmed(sound(ID.ShotgunShot, 1.0, 0.93, 1.0, 510, 5), PUMP_SHOT, PUMP_SHOT_FADE),
+			sound(ID.ShotgunBlast, 1.0, 0.93, 1.0, 510, 5)
+		)
 	),
-	[Enums.Weapon.M1014] = sound(ID.ShotgunBlast, 0.92, 1.0, 1.08, 470, 5),
-	[Enums.Weapon.DAO12] = sound(ID.ShotgunBlast, 0.86, 1.06, 1.14, 450, 4),
+	[Enums.Weapon.M1014] = instead(
+		trimmed(sound(ID.ShotgunShot, 0.92, 1.0, 1.08, 470, 5), AUTO_SHOT, AUTO_SHOT_FADE),
+		instead(
+			trimmed(sound(ID.Shotgun12Gauge, 0.92, 1.03, 1.08, 470, 5), AUTO_SHOT, AUTO_SHOT_FADE),
+			sound(ID.ShotgunBlast, 0.92, 1.0, 1.08, 470, 5)
+		)
+	),
+	[Enums.Weapon.DAO12] = instead(
+		trimmed(sound(ID.ShotgunShot, 0.86, 1.06, 1.14, 450, 4), AUTO_SHOT, AUTO_SHOT_FADE),
+		instead(
+			trimmed(sound(ID.Shotgun12Gauge, 0.86, 1.09, 1.14, 450, 4), AUTO_SHOT, AUTO_SHOT_FADE),
+			sound(ID.ShotgunBlast, 0.86, 1.06, 1.14, 450, 4)
+		)
+	),
 
 	-- Submachine guns: pitched up and quieter the smaller the round.
 	[Enums.Weapon.PPSh41] = instead(
@@ -753,7 +807,7 @@ AudioConfig.WeaponVoice = {
 	     shell and the dry click, so the shared bank's magazine drop and pump
 	     rack (which it used to borrow) stay silent. ]]
 	[Enums.Weapon.FlareGun] = {
-		ShellInsert = sound(ID.ShotgunShell, 0.55, 0.9, 0.98, 60, 2),
+		ShellInsert = trimmed(sound(ID.ShotgunShell, 0.55, 0.9, 0.98, 60, 2), SHELL_IN, SHELL_IN_FADE),
 		DryFire = sound(ID.DryFire, 0.6, 0.98, 1.02, 40, 3),
 	},
 	[Enums.Weapon.TeslaRifle] = {
@@ -901,17 +955,17 @@ AudioConfig.WeaponReload = {
 	     what tells them apart is what they are. ]]
 	MagOut = instead(
 		trimmed(sound(ID.MagOut, 0.5, 0.97, 1.03, 60, 2), 1.2, 0.3),
-		sound(ID.GunReload, 0.5, 0.98, 1.06, 60, 2)
+		trimmed(sound(ID.GunReload, 0.5, 0.98, 1.06, 60, 2), 1.2, 0.3)
 	),
 	MagIn = instead(
 		trimmed(sound(ID.MagIn, 0.5, 0.97, 1.03, 60, 2), 1.2, 0.3),
-		sound(ID.GunReload, 0.5, 0.92, 1.0, 60, 2)
+		trimmed(sound(ID.GunReload, 0.5, 0.92, 1.0, 60, 2), 1.2, 0.3)
 	),
 	Bolt = instead(
 		trimmed(sound(ID.BoltPull, 0.5, 0.97, 1.03, 60, 2), 1.2, 0.3),
-		sound(ID.GunReload, 0.45, 1.08, 1.16, 60, 2)
+		trimmed(sound(ID.GunReload, 0.45, 1.08, 1.16, 60, 2), 1.2, 0.3)
 	),
-	ShellInsert = sound(ID.ShotgunShell, 0.55, 0.96, 1.06, 60, 2),
+	ShellInsert = trimmed(sound(ID.ShotgunShell, 0.55, 0.96, 1.06, 60, 2), SHELL_IN, SHELL_IN_FADE),
 	Pump = sound(ID.ShotgunPump, 0.7, 0.97, 1.03, 90, 3),
 	DryFire = sound(ID.DryFire, 0.6, 0.98, 1.02, 40, 3),
 	-- A hammer that is drawn back until it is caught: the same click, smaller.
@@ -1475,9 +1529,10 @@ AudioConfig.Infected = {
 	TankFootstep = sound(ID.HeavyFootsteps, 0.7, 0.95, 1.05, 280, 5),
 	--[[ The arms going up before the swing. Short-range beside the roar: it is
 	     for whoever is about to be hit. No caption, because the swing lands in
-	     0.4 s, which is less than it takes to read one. ]]
+	     0.4 s, which is less than it takes to read one. The recording is quiet for
+	     its first 0.52 s (measured in Roblox): from its beginning it came after the blow. ]]
 	TankSwing = instead(
-		trimmed(sound(ID.MonsterGrunt, 0.95, 0.9, 0.97, 240, 8), 1, 0.35),
+		startsAt(trimmed(sound(ID.MonsterGrunt, 0.95, 0.9, 0.97, 240, 8), 1, 0.35), 0.5),
 		sound(ID.MonsterBellow, 0.9, 0.8, 0.88, 240, 8)
 	),
 	--[[ A swing that hit nobody, and the window that opens behind it. A DIFFERENT
@@ -2020,6 +2075,8 @@ export type MusicDefinition = {
 	-- this many seconds of the tail with the head on every repeat. Without it you
 	-- hear a hard silence-then-restart every time a track comes round.
 	loopCrossfade: number,
+	-- What it is when Roblox will not give this game the id. See Util/SoundStandIn.
+	standIn: any?,
 }
 
 AudioConfig.Music = {
@@ -2087,6 +2144,17 @@ AudioConfig.Music = {
 		looped = false,
 		loopCrossfade = 0,
 	},
+	--[[ At the gunsmith's bench, in the place of the bed. Nobody has measured how loud the
+	     recording is. Refused, the bench has the bed it had before. ]]
+	Gunsmith = {
+		id = ID.GunsmithTheme,
+		volume = 0.34,
+		fadeIn = 1.2,
+		fadeOut = 1.6,
+		looped = true,
+		loopCrossfade = 2.0,
+		standIn = { id = ID.HorrorAmbience, volume = 0.28, fadeOut = 4.0 },
+	},
 } :: { [string]: MusicDefinition }
 
 --[[ Mixing. MaxConcurrent exists because a 46-strong horde dying to a shotgun
@@ -2147,9 +2215,19 @@ AudioConfig.Groups = table.freeze({
 	Effects = "FL_Master",
 	Music = "FL_MusicBus",
 	Ambience = "FL_AmbienceBus",
+	Bench = "FL_BenchBus",
 	World = "FL_World",
 	WorldAmbience = "FL_WorldAmbience",
 })
+
+--[[ What is heard as a reload begins of a shotgun that has no magazine to drop. A tube is just
+     there: the first sound is a shell. The Sawn-Off's catch is thrown, as small a click as a hammer's. ]]
+local BEGINS: { [string]: string } = {
+	[Enums.Weapon.Shotgun] = "",
+	[Enums.Weapon.TacticalShotty] = "",
+	[Enums.Weapon.M1014] = "",
+	[Enums.Weapon.SawnOff] = "Cock",
+}
 
 --[[ True when a definition has a usable id. Every play path checks this so a
      partially-filled bank stays silent instead of erroring. ]]
@@ -2166,7 +2244,8 @@ function AudioConfig.weaponCue(weaponId: string?, name: string): any
 	if voice then
 		return voice[name]
 	end
-	return (AudioConfig.WeaponReload :: any)[name]
+	local begins = if name == "MagOut" and weaponId then BEGINS[weaponId] else nil
+	return (AudioConfig.WeaponReload :: any)[begins or name]
 end
 
 function AudioConfig.isConfigured(definition: { id: string, ids: { string }? }?): boolean

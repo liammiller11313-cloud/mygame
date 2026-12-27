@@ -75,6 +75,8 @@ local CANS_A_PAGE, CHARMS_A_PAGE, PARTS_A_PAGE = 6, 4, 4
 -- For so long after something was put on, the button only says so: the second half of a hurried double press on
 -- BUY must not take off what the first half paid for.
 local JUST_ON = 0.55
+-- So many frames one after the other may go wrong before the bench is given up.
+local GIVE_UP = 20
 -- A part let go of this near to its place is on it, in reference pixels, and a finger holds it this far over itself.
 local SNAP, OVER_FINGER = 90, 64
 
@@ -120,6 +122,7 @@ local state = {
 	taught = false,
 	run = 0,
 	began = 0,
+	wrong = 0, -- frames in a row that failed
 	sat = nil :: Vector3?,
 	drawerOut = false,
 	scheme = "Desktop",
@@ -376,7 +379,14 @@ local function offer(): any?
 			return { text = "NOT RIGHT NOW", look = "quiet", note = "NOTHING CAN BE SAVED RIGHT NOW" }
 		elseif trimmed(state.typed) == gun.tag then
 			if gun.tag == "" then
-				return { text = "TYPE A NAME", look = "quiet", note = "OTHER PLAYERS CAN READ IT" }
+				-- A finger gets its keys from here as well. A keyboard and a controller only read it.
+				local finger = state.scheme == "Touch"
+				return {
+					text = "TYPE A NAME",
+					look = if finger then "go" else "quiet",
+					note = "OTHER PLAYERS CAN READ IT",
+					does = if finger then "type" else nil,
+				}
 			end
 			return {
 				text = "TAKE IT OFF",
@@ -747,6 +757,8 @@ local function modelOf(): any
 			then ""
 			else string.format("%d OF %d LETTERS", #state.typed, GunsmithConfig.NameLength),
 		open = gun.level >= GunsmithConfig.NameLevel and SmithStore:isReady() and state.punch == nil,
+		-- What a tape that takes no letters says: why, as the button does, and nothing under a name being punched.
+		shut = if model.button and not state.punch then model.button.text else "",
 	}
 	model.help = helpFor(view, model.button, model.pages)
 	if view == "Look" then
@@ -994,6 +1006,8 @@ end
 
 local finish: (why: string) -> ()
 local leave: () -> ()
+-- What is written on the glass goes where the bench is now. If that goes wrong it stays where it was.
+local follow: () -> ()
 
 function press.back()
 	if not state.open or state.leaving then
@@ -1091,6 +1105,12 @@ function press.place(which: string | number)
 		return
 	end
 	go(at)
+	--[[ A finger gets its keys with this same tap, if there is anything to type for: once the tape lies where it
+	     belongs, and with no wait between, so that it is still the tap that asks for them. ]]
+	if state.at == "Name" and state.scheme == "Touch" and (offer() :: any).does then
+		follow()
+		glass.label.box:CaptureFocus()
+	end
 end
 
 -- Puts that on the gun to look at.
@@ -1157,7 +1177,9 @@ function press.main()
 	if not does then
 		return
 	end
-	if does == "name" or does == "unname" then
+	if does == "type" then
+		glass.label.box:CaptureFocus()
+	elseif does == "name" or does == "unname" then
 		local text = if does == "name" then trimmed(state.typed) else ""
 		glass.label.box:ReleaseFocus()
 		if SmithStore:name(state.weaponId, text) then
@@ -1359,6 +1381,15 @@ end
 
 -- ── sitting down and getting up ─────────────────────────────────────────────
 
+function follow()
+	local ok, why = pcall(glass.follow, glass, scene)
+	if not ok then
+		Hold.guarded("writing", function()
+			error(why, 0)
+		end)
+	end
+end
+
 local function stepAll(dt: number)
 	if not state.open then
 		return
@@ -1382,12 +1413,12 @@ local function stepAll(dt: number)
 	punchStep(dt)
 	glass:step()
 	if moved or scene:isGliding() then
-		glass:follow(scene)
+		follow()
 	end
 	local out = isDrawer(state.at) and scene:isDrawerOut()
 	if out ~= state.drawerOut then
 		state.drawerOut = out
-		glass:follow(scene)
+		follow()
 		if out then
 			-- What lies there has been seen as soon as the drawer stands open: the flags stay until one looks away.
 			local seen = pageList()
@@ -1501,6 +1532,28 @@ function leave()
 	end)
 end
 
+--[[ Why it does not open, said where it was asked for. A button that does nothing looks broken, and on a phone
+     nobody can read the output. ]]
+local function refuse(words: string)
+	UiSound.play(AudioConfig.UI.MenuBack)
+	if menuIsOpen() then
+		callController("MenuParty", "notice", words)
+	else
+		callController("HudController", "showNotice", words)
+	end
+end
+
+-- The file and the line of an error, which is all a player has to tell anybody: "GLASS 1017".
+local function placeOf(why: any): string
+	local file, line = string.match(tostring(why), "([%w_]+)%.?l?u?a?u?:(%d+):")
+	return if file then string.upper(file) .. " " .. line else "NO LINE"
+end
+
+local function broke(why: any)
+	finish("error")
+	refuse("THE GUNSMITH DID NOT OPEN. TELL US: " .. placeOf(why))
+end
+
 -- Nobody sits down while a film runs.
 local function allowed(): boolean
 	for _, name in { "IntroController", "CutsceneController", "ExitController" } do
@@ -1534,7 +1587,11 @@ function GunsmithController:open(weaponId: string?, from: string?)
 		return
 	end
 	local id = asked or BoardList.first(came)
-	if not id or not allowed() then
+	if not id then
+		refuse("THERE IS NO GUN HERE TO WORK ON")
+		return
+	elseif not allowed() then
+		refuse("THE FILM IS NOT OVER YET. TRY AGAIN")
 		return
 	end
 	state.open = true
@@ -1547,9 +1604,10 @@ function GunsmithController:open(weaponId: string?, from: string?)
 	state.drawerOut = false
 	state.dark, state.darkTo = 1, 0
 	state.began = os.clock()
+	state.wrong = 0
 	glass.gui.Enabled = true
 	glass:dim(1)
-	local ok = Hold.guarded("sitting down", function()
+	local ok, wrong = Hold.guarded("sitting down", function()
 		hold = Hold.take(glass.gui, came == "round")
 		local camera = Workspace.CurrentCamera
 		glass:layout(state.scheme == "Touch")
@@ -1564,16 +1622,29 @@ function GunsmithController:open(weaponId: string?, from: string?)
 		scene:lightUp()
 		RunService:BindToRenderStep(RENDER_NAME, RENDER_PRIORITY, function(dt: number)
 			local fine, why = pcall(stepAll, dt)
-			if not fine then
-				Hold.guarded("frame", function()
-					error(why, 0)
-				end)
-				finish("error")
+			if fine then
+				state.wrong = 0
+				return
+			end
+			Hold.guarded("frame", function()
+				error(why, 0)
+			end)
+			-- One that goes wrong costs that frame. When they all do, there is nothing to sit at.
+			state.wrong += 1
+			if state.wrong >= GIVE_UP then
+				broke(why)
 			end
 		end)
+		if glass.tall > glass.wide then
+			glass:tell(
+				if state.scheme == "Touch"
+					then "TURN YOUR SCREEN SIDEWAYS FOR MORE ROOM"
+					else "MAKE THE WINDOW WIDER FOR MORE ROOM"
+			)
+		end
 	end)
 	if not ok then
-		finish("error")
+		broke(wrong)
 	end
 end
 

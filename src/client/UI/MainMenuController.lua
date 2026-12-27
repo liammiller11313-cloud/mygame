@@ -426,6 +426,8 @@ local lobby = {
 	countdown = 0,
 	endsAt = 0,
 	players = 0,
+	-- Who those are, { UserId, DisplayName } each: in the round, or in the next one.
+	starring = {} :: { any },
 	maxPlayers = GameModeConfig.Classic.MaxPlayers,
 	canStart = false,
 	--[[ The lobby is deliberately not counting down because nobody in this
@@ -879,6 +881,21 @@ end
 
 -- ── lobby presentation ──────────────────────────────────────────────────────
 
+--[[ Whether the round being counted down to is against other players and this one has not
+     picked it. Then they are not in it, whatever else they did (GameModeConfig.AgainstPlayers). ]]
+local function mustPick(): boolean
+	return not lobby.inProgress
+		and not lobby.awaitingChoice
+		and GameModeConfig.AgainstPlayers[lobby.mode] == true
+		and player:GetAttribute(PA.Picked) ~= lobby.mode
+end
+
+--[[ Whether the count is the others' and not this player's: that, or the last round sent
+     them home, or they left it. ]]
+local function isLeftOut(): boolean
+	return mustPick() or (not state.committed and player:GetAttribute(PA.LeftMatch) == true)
+end
+
 local function setMessage(text: string)
 	state.message = text
 	state.messageUntil = if text == "" then 0 else os.clock() + MENU.MESSAGE_LIFETIME
@@ -927,7 +944,9 @@ local function refreshEntries()
 end
 
 --[[ The big number, and what it means. Three honest states: a lobby counting
-     down, a round already running, and a lobby with nobody in it to start one. ]]
+     down, a round already running, and a lobby with nobody in it to start one.
+     With no number to say there is none, and the line under it says why: a dash
+     this big reads as a gray bar, and as something that did not load. ]]
 --[[ Reads the map straight off the Workspace attribute MapService writes, so it
      is correct the instant a swap lands with no extra remote. ]]
 local function refreshMapLine()
@@ -968,7 +987,7 @@ local function refreshLobby()
 		if lobby.mode == MODES.EveryMan then
 			wave = 0
 		end
-		lobbyBig.Text = if wave > 0 then string.format("%d", wave) else "—"
+		lobbyBig.Text = if wave > 0 then string.format("%d", wave) else ""
 		lobbyBig.TextColor3 = COLOR.TextPrimary
 		--[[ And a Campaign round says how far the team has got, for somebody
 		     deciding whether to join it: its light towers until the last one is
@@ -993,19 +1012,19 @@ local function refreshLobby()
 		     colour: it is the only thing that knows how little time is left. It
 		     says the same of the caption, on the second the number turns; the
 		     server sends the lobby again every second, and this has to agree. ]]
-		LobbyClock.setLeftOut(not state.committed and player:GetAttribute(PA.LeftMatch) == true)
+		LobbyClock.setLeftOut(isLeftOut())
 		lobbyCaption.Text = LobbyClock.words(state.countdownShown)
 	elseif lobby.awaitingChoice then
 		--[[ Nobody has picked, so there is no clock and the server is not waiting
 		     on anyone to arrive — it is waiting on THIS player. Saying WAITING FOR
 		     SURVIVORS here was a lie about whose turn it is, and it read as the
 		     menu being stuck. ]]
-		lobbyBig.Text = "—"
+		lobbyBig.Text = ""
 		lobbyBig.TextColor3 = COLOR.TextDim
 		lobbyCaption.Text = "CHOOSE A MODE TO START"
 		state.countdownShown = -1
 	else
-		lobbyBig.Text = "—"
+		lobbyBig.Text = ""
 		lobbyBig.TextColor3 = COLOR.TextDim
 		lobbyCaption.Text = "WAITING FOR " .. who
 		state.countdownShown = -1
@@ -1034,6 +1053,7 @@ local function onLobbyState(payload: any)
 	lobby.countdown = tonumber(payload.countdown) or 0
 	lobby.endsAt = tonumber(payload.endsAt) or 0
 	lobby.players = tonumber(payload.players) or 0
+	lobby.starring = if typeof(payload.starring) == "table" then payload.starring else {}
 	lobby.maxPlayers = tonumber(payload.maxPlayers) or lobby.maxPlayers
 	lobby.waveIndex = tonumber(payload.waveIndex) or 0
 	lobby.canStart = payload.canStart == true
@@ -1632,11 +1652,9 @@ function MainMenuController:refreshPlayLine(invitedBy: string?)
 		return
 	end
 	local invited = inviteFrom ~= ""
-	--[[ Only for a player the last round sent home, or who left it: anybody else
-	     here goes into the next round without pressing anything. ]]
-	local friend = if player:GetAttribute(PA.LeftMatch) == true and not state.committed
-		then lobby.pickedBy
-		else ""
+	--[[ Only for somebody who is not in it: see isLeftOut. Anybody else here goes into the
+	     next round without pressing anything. ]]
+	local friend = if isLeftOut() then lobby.pickedBy else ""
 	-- Once PLAY is pressed the way to an invitation is PARTY, which is lit while somebody is asking.
 	if state.heading then
 		state.heading.invited(invited)
@@ -2489,7 +2507,7 @@ local function buildLobby()
 	lobbyBig.Position = UDim2.new(1, 0, 0, y + TITLE_LINE * 0.5)
 	lobbyBig.Size = UDim2.new(1, 0, 0, TITLE_LINE)
 	lobbyBig.TextXAlignment = Enum.TextXAlignment.Right
-	lobbyBig.Text = "—"
+	lobbyBig.Text = ""
 	state.lastTen = LastTen.new({ number = lobbyBig, tape = tape })
 	advance(TITLE_LINE, 0)
 
@@ -3715,6 +3733,11 @@ function MainMenuController:getLobbyState(): any
 	return table.clone(lobby)
 end
 
+-- For the map vote's card, which is over this menu and is no way into a round against other players.
+function MainMenuController:mustPick(): boolean
+	return mustPick()
+end
+
 --[[ Shows the result screen by hand. Only for a developer checking the layout
      without dying fifteen waves in. ]]
 function MainMenuController:showResults(payload: any)
@@ -3862,6 +3885,8 @@ function MainMenuController:start()
 		end
 		yieldToRound()
 	end)
+
+	trove:connect(player:GetAttributeChangedSignal(PA.Picked), refreshLobby)
 
 	trove:connect(Workspace:GetAttributeChangedSignal(GA.CurrentMap), refreshMapLine)
 	trove:connect(Remotes.Event.MapLoading.OnClientEvent, refreshMapLine)

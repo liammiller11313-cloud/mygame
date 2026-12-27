@@ -60,7 +60,7 @@ an empty bank.
 | breaker switch | a light tower's lamps coming on, and the Backrooms' exit (`Campaign.TowerLit`); smaller and higher as the loot room behind VOLT gets its light (`LootRoom.Breaker`) | 2 s and 1.2 s |
 | metal clang | a boss about to knock out a lit tower (`Campaign.TowerThreat`) | 1.4 s |
 | electric spark | the current closing in a light tower's fuse (`Campaign.FuseSpark`); quiet and higher from the coil in the loot room (`LootRoom.CoilSpark`) | 0.9 s and 0.7 s |
-| monster grunt | the Tank's arms going up, 0.4 s before the blow (`Infected.TankSwing`) | 1 s, from its very beginning |
+| monster grunt | the Tank's arms going up, 0.4 s before the blow (`Infected.TankSwing`) | 1 s, from 0.5 s in: the recording is quiet for its first 0.52 s (`startsAt`) |
 | syringe injection | an adrenaline shot (`Survivor.AdrenalineUse`) | 1.5 s |
 
 Three things to listen for in all of these, because nobody here has heard them:
@@ -70,6 +70,9 @@ Three things to listen for in all of these, because nobody here has heard them:
 - **The door.** 0.3 s of it is one hit even out of a fast row of them. If the recording is a single hit with
   a tail, the 0.3 in `AudioConfig.Film.Door` can be 0.6.
 - **How loud.** Each volume is the first number after the id, in the cue's own row.
+
+`studio-scripts/CheckStarts.lua` measures the first of these for every warning in the game: how far into its recording it is loud, how
+long that is after its beginning is played, and when the blow lands. A row that is late gets a start (`startsAt` in `AudioConfig`).
 
 Nobody has measured any of these outside Studio. `studio-scripts/CheckSounds.lua` does: which of them
 this place may play, how long each is, and then it plays them. **A gun's recording has to be
@@ -148,7 +151,7 @@ Only two sounds, and they carry an enormous amount of weight:
 
 - **Flesh** — a wet, heavy thud. Close-mic'd, no reverb.
 - **Bone** — a sharper, higher crack. **This is the headshot sound.** If flesh and
-  bone sound the same, the 4× headshot multiplier has no audible existence and
+  bone sound the same, the headshot multiplier has no audible existence and
   aiming stops feeling like it matters.
 
 ### Gore
@@ -183,7 +186,7 @@ Each needs to be identifiable in under half a second through a firefight.
 | **Witch startle** | A shriek, then silence. |
 | **Tank roar** | The set-piece announcement. Huge, guttural, longer than you think it needs to be. |
 | **Tank footstep** | Heavy, low, ground-shaking. Loops while it runs. Should be audible through walls. |
-| **Tank swing** (`TankSwing`) | **Filled.** One short grunt of effort with a hard front. The blow lands 0.4 s after it starts, so all of the warning is in the first tenth. |
+| **Tank swing** (`TankSwing`) | **Filled.** One short grunt of effort with a hard front. The blow lands 0.4 s after it starts, so all of the warning is in the first tenth. The recording that is there now has half a second of nothing before it, and is played from 0.5 s in. |
 
 ### Metallic — two of the seven are placeholders today
 Roar, wind, pound wind, vent and slam have recordings of their own. The other `Metallic*` cues in
@@ -606,6 +609,7 @@ Two things to check on every result before you commit to it:
 | Wave cleared | `success sting`, `victory short` |
 | Defeat | `failure sting`, `game over`, `dark ending` |
 | Victory | `victory music`, `triumphant short` |
+| Gunsmith's bench — **filled** (the owner's, 27 December) | |
 
 Add `loop` to any music search — you specifically want seamless loops, and
 tracks tagged that way are far more likely to fade in and out cleanly.

@@ -219,8 +219,8 @@ local COUNT_UNIT = 100
 local WAIT_CAP = 6
 
 --[[ How long a phone's named XP keeps the detail line's place once the count is
-     done. The LEVEL stamp slams across the middle of the card for most of the
-     count, so without this the names were up and hardly ever seen. The card
+     done. The LEVEL stamp lands on the end of that line for most of the count,
+     so without this the names were up and hardly ever seen. The card
      leaves when it always did: this comes out of its hold. Under Reduce Motion
      the count takes no time and nothing covers the names, so what they get here
      is all they get, and it is longer. ]]
@@ -920,9 +920,14 @@ local function layout(compact: boolean, dock: any?)
 	run.captionWidth = math.max(width - left - chipColumn, 0)
 	caption.Size = UDim2.fromOffset(run.captionWidth, TEXT.Tiny + 2)
 
+	--[[ Where it comes down: as big as there is room for between that number and the
+	     card's right edge, against that edge and over the bar's row, so that the number
+	     it is for and the levels it is between can be read all through the slam's hold. ]]
+	local landScale = math.clamp(besideHeadline / span, slotScale, AWARD.StampRest)
 	stamp:layout(
-		width / 2,
-		height / 2,
+		width - LAYOUT.PanelPadding - span * landScale / 2,
+		math.min(height / 2, run.bottomY - (AWARD.StampHeight / 2 + LevelStamp.Border) * landScale),
+		landScale,
 		width - LAYOUT.PanelPadding - span * slotScale / 2,
 		rows.SlotY,
 		slotScale,

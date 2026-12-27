@@ -20,10 +20,11 @@
 
 	  hits?     the film's fist on the door (Film.Door) and hand on the window (Film.Window). The
 	            film plays the beginning of each, and again for every hit there is to see: listen to
-	            whether the recording is one hit or several, and how long the first of them is.
+	            whether the recording is one hit or several, and how long the first of them is. The
+	            same for a shell going into a shotgun (WeaponReload.ShellInsert): one, or a whole tube?
 
 	It changes nothing. Say PLAY = false for the list only. NEW = true is only the thirty-four of
-	25 and 26 December.
+	25 and 26 December and the shotguns' two of the 27th.
 ]]
 local PLAY = true
 local NEW = false
@@ -31,7 +32,9 @@ local LONG_FOR_A_SHOT = 1.6 -- seconds; a single shot with its tail is mostly sh
 local WAIT = 10 -- seconds, at most, for one to arrive
 -- One shot each, by the bank they are in; and what is one hit out of a recording that may have several.
 local SHOTS = { WeaponFire = true, Suppressed = true }
-local HITS = { ["Film.Door"] = true, ["Film.Window"] = true }
+local HITS = { ["Film.Door"] = true, ["Film.Window"] = true, ["WeaponReload.ShellInsert"] = true }
+-- In the list although there is no older sound behind it.
+local ALSO = { ["WeaponReload.ShellInsert"] = true }
 local LATEST = {
 	RpgLaunch = true,
 	FlareGunShot = true,
@@ -69,6 +72,11 @@ local LATEST = {
 	ElectricSpark = true,
 	MonsterGrunt = true,
 	SyringeInjection = true,
+	-- The shotguns' of 27 December: the shot, and the shell it is loaded with.
+	ShotgunShot = true,
+	ShotgunShell = true,
+	-- And the gunsmith's music.
+	GunsmithTheme = true,
 }
 
 local ContentProvider = game:GetService("ContentProvider")
@@ -84,7 +92,10 @@ for category, bank in AudioConfig do
 		continue
 	end
 	for key, row in bank do
-		if typeof(row) == "table" and (row.standIn or row.refused) then
+		if
+			typeof(row) == "table"
+			and (row.standIn or row.refused or ALSO[category .. "." .. tostring(key)])
+		then
 			for _, id in if row.refused then { row.refused } else row.ids or { row.id } do
 				local entry = byId[id]
 				if not entry then

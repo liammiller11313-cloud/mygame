@@ -1323,7 +1323,7 @@ local function auditHitRegions(kind: string, model: Model)
 			"nohead:" .. kind,
 			string.format(
 				"the %s rig has no part named in GameConfig.PartRegions as a head; every shot on it "
-					.. "will score as a torso hit and headshotAlwaysKills can never fire",
+					.. "will score as a torso hit and none of them counts as a headshot",
 				kind
 			)
 		)
@@ -3486,8 +3486,16 @@ local function finishPickup(model: Model): Model?
 		return nil
 	end
 
+	--[[ Measured straight up and down. A box is taken in the axes of the model's own root, and a kit
+	     whose root lies on its side gave its length for its height: the glow went that far under it,
+	     and the item, resting on the glow, hung over the floor. ]]
+	model.PrimaryPart = nil
+	model.WorldPivot = CFrame.new(model:GetPivot().Position)
+
 	local box, extents = model:GetBoundingBox()
-	local handle = prop("Handle", V(0.4, 0.4, 0.4), CFrame.new(box.Position), UITheme.Outline.ItemColor)
+	-- No taller than what it is the middle of, or a syringe lying down rests on it and not on its own side.
+	local tall = math.min(0.4, extents.Y)
+	local handle = prop("Handle", V(0.4, tall, 0.4), CFrame.new(box.Position), UITheme.Outline.ItemColor)
 	handle.Transparency = 1
 	handle.CanQuery = false
 	handle.Parent = model

@@ -179,7 +179,7 @@ function Tape.set(
 		ShopTag.width(text, self.size, FONT.Stencil),
 		if self.line.Visible then ShopTag.width(line :: string, SMITH.Small, FONT.Body) else 0
 	) + 26
-	local length = wide or math.clamp(math.ceil(need), least or 0, room)
+	local length = wide or math.min(math.max(math.ceil(need), least or 0), room)
 	self.word.TextSize = self.size
 	local ink = ShopTag.width(text, self.size, FONT.Stencil)
 	if ink > length - 16 then

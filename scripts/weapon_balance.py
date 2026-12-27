@@ -62,7 +62,7 @@ for match in re.finditer(r"\[Enums\.Weapon\.(\w+)\] = \{\n(.*?)\n\t\},", bare(re
         key: number(body, key)
         for key in (
             "damage pellets rpm magSize reserveMax penetration penetrationFalloff reloadTime reloadPerShell "
-            "spreadHip spreadAim"
+            "spreadHip spreadAim falloffStart"
         ).split()
     }
     gun["class"] = re.search(r'class = "(\w+)"', body).group(1)
@@ -160,18 +160,33 @@ for name, gun in of("Pistol", "SMG", "Rifle", "Marksman", "Shotgun").items():
     )
     if gun["class"] in ("SMG", "Rifle", "Marksman"):
         rule(
-            gun["sustained"] <= 200,
-            f"{name} does {gun['sustained']:.0f} a second with its reload counted in; the class stays under 200",
+            gun["sustained"] <= 150,
+            f"{name} does {gun['sustained']:.0f} a second with its reload counted in; the class stays under 150",
         )
 
-# What the header says a body shot does.
+# What the header says a shot does, in shots for a plain Common (and a Reinforced one).
 common = health["Common"]
-for name, gun in of("Marksman").items():
-    rule(shots(gun, common) == 1, f"{name} is a marksman rifle and needs {shots(gun, common)} body shots for a Common")
-for name, gun in of("Rifle", "LMG").items():
-    rule(shots(gun, common) == 2, f"{name} takes {shots(gun, common)} body shots for a Common; an automatic takes two")
+REGION = {k: float(v) for k, v in re.findall(r"\[Enums\.HitRegion\.(\w+)\] = ([\d.]+)", bare(read("GameConfig.lua")).split("GameConfig.HitRegionMultipliers = ")[1].split("})")[0])}
+rule("headshotAlwaysKills = true" not in read("InfectedConfig.lua"), "a head shot kills whatever the gun does: the numbers below mean nothing")
+ONE_HEAD = {"Rifle": True, "LMG": True, "Marksman": True, "SMG": False, "Pistol": False}
+CHEST = {"Rifle": (2, 3), "LMG": (2, 3), "Marksman": (1, 2), "SMG": (3, 5), "Pistol": (2, 5)}
+for name, gun in of(*CHEST).items():
+    if name == "FlareGun":
+        continue  # its burn does the killing
+    head, chest, arm = shots(gun, common, REGION["Head"]), shots(gun, common), shots(gun, common, REGION["Arm"])
+    want = 1 if ONE_HEAD[gun["class"]] or name == "Magnum357" else 2
+    rule(head == want, f"{name} takes {head} head shots for a Common; its class takes {want}")
+    low, high = CHEST[gun["class"]]
+    rule(low <= chest <= high, f"{name} takes {chest} chest shots for a Common; its class takes {low} to {high}")
+    rule(arm > chest or name == "M24", f"{name} takes no more shots to the arm than to the chest")
+    if gun["class"] == "Marksman":
+        rule(shots(gun, tiers["Reinforced"], REGION["Head"]) == 1, f"{name} is a marksman rifle and needs two head shots for a Reinforced one")
 for name in ("UMP45", "M1911A1"):
-    rule(shots(weapons[name], common) == 2, f"{name} is what everybody starts with and must drop a Common in two")
+    rule(shots(weapons[name], common) == 3, f"{name} is what everybody starts with and must drop a Common in three to the chest")
+# A head shot that is only just enough stops being enough where the falloff starts: that has to be far away.
+for name, gun in of("Pistol", "SMG", "Rifle", "LMG", "Marksman").items():
+    if common <= gun["damage"] * REGION["Head"] < common * 1.02:
+        rule(gun["falloffStart"] >= 150, f"{name} does just one Common to the head, and only as far as {gun['falloffStart']:.0f} studs")
 
 # The dearest gun of a class is never the worst of it, and none is worth twice another.
 for kind in ("SMG", "Rifle", "LMG", "Marksman", "Shotgun"):
@@ -278,7 +293,7 @@ for name, own in bench.items():
     base = weapons[name]
     most = base["sustained"] * LMG_ROOM if base["class"] == "LMG" else floor
     if base["class"] in ("SMG", "Rifle", "Marksman"):
-        most = 200
+        most = 150
     count, top, soonest, wrong = 0, 0, math.inf, None
     for names in itertools.product(*[[None] + own.get(slot, []) for slot in SLOTS]):
         gun = with_parts(base, [part for part in names if part])

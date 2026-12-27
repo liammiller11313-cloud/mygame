@@ -61,6 +61,7 @@ local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 local WallyConfig = require(Shared.Config.WallyConfig)
+local ShutRoom = require(script.Parent.Parent.Level.ShutRoom)
 
 local GA = Attributes.Game
 local WA = Attributes.Wally
@@ -495,7 +496,7 @@ function chooseFallbackSpot(): Vector3?
 			local miss = math.abs(along - WallyConfig.BandTarget)
 			if miss < bestError then
 				local ground = groundBelow(node.Position)
-				if ground and not atBench(ground) then
+				if ground and not atBench(ground) and not ShutRoom.holds(ground + Vector3.yAxis) then
 					best = ground
 					bestError = miss
 				end
@@ -654,6 +655,19 @@ function WallyService:onPrep()
 	state.health = WallyConfig.MaxHealth
 	if placeOnFloor(home) then
 		say("", "Wally the night-light is out there somewhere. Listen for his tune.")
+	end
+end
+
+--[[ The loot room's shutters are only known once its puzzle is set up, and with deferred signals that is after
+     `onPrep`. Whoever sets it up asks here: if he was put behind them, he is put out once more, somewhere else. ]]
+function WallyService:keepOut()
+	if
+		state.phase == "Ground"
+		and not state.found
+		and state.homePosition
+		and ShutRoom.holds(state.homePosition + Vector3.yAxis)
+	then
+		self:onPrep()
 	end
 end
 

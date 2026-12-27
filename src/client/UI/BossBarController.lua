@@ -2,7 +2,7 @@
 --[[
 	BossBarController — how much is left of the thing in front of you.
 
-	A Common dies in one shot and a special dies in a magazine, so neither needs
+	A Common dies in a few shots and a special dies in a magazine, so neither needs
 	a number: you find out by shooting it. A Tank does not work that way. Four
 	thousand health is thirty seconds of a whole team's output, and the finale's
 	Apex Tank is twelve thousand — a minute and a half in which the only feedback

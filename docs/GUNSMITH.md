@@ -102,7 +102,8 @@ by being used, 1 to 20, and each gun needs the level for itself.
 | ROCKET WALLY | ◈ 200 | 10 |
 | GOLD WALLY | ◈ 250 | 15 |
 
-A name can be given from level 2 on, 14 letters at most. It is Roblox's filter that decides what others see.
+A name can be given from level 1 on, so a brand new gun can have one, 14 letters at most. It is Roblox's filter that decides what
+others see.
 
 The prices, levels and numbers are all in `src/shared/Config/GunsmithConfig.lua`. After a change, `python3 -I scripts/economy.py --check`
 and `python3 -I scripts/weapon_balance.py --check` say whether the game still adds up. `python3 -I scripts/imports.py` says whether the
@@ -123,7 +124,7 @@ part of `scripts/check.sh`.
 | SIGHT, MUZZLE, GRIP, MAGAZINE, STOCK, ACTION | the drawer with the parts for that place. Tap one and it flies onto the gun to look at: trying is free, for any part. The clipboard shows what gets better (orange, arrow up) and worse (dark, arrow down). BUY pays with Dollars and screws it on in the same press. The button then says IT IS YOURS for half a second before it says TAKE IT OFF, so a double press does not take off what it paid for. Whoever is got up by the wave, or has gone on to another gun or drawer before the answer comes, has the part on the gun it was bought for all the same |
 | PAINT | six cans a page. The can sprays the gun from the muzzle to the butt. Scrip |
 | CHARMS | four a page. Scrip |
-| NAME | a strip of red tape to type on. From level 2 on. Roblox filters it |
+| NAME | a strip of red tape to type on. From level 1 on. Roblox filters it. On a phone or tablet the same tap brings up the keys, and the big button TYPE A NAME brings them back. A strip that cannot be typed on says why |
 | LOOK AT IT | the gun whole, held up; drag or push the right stick to turn it |
 | the gun's name at the top | the board: a canvas comes down over the tools, and in front of it hangs every gun you own. One you do not own is painted on the canvas in its own shape, flat and dark |
 
@@ -153,6 +154,8 @@ part of `scripts/check.sh`.
 - Out of blocks (no Gunsmith-1.glb) a phone or tablet leaves out what is too thin to see (614 parts become 405 on an iPad), and thin parts throw no shadow anywhere.
 - Under 620 reference pixels of height it is a phone: smaller sheet, the target behind it, one tape on the gun while a drawer is open.
 - Everything is destroyed when one gets up. Nothing is created per frame.
+
+**The bench has music of its own** (`AudioConfig.Music.Gunsmith`, the owner's; `Audio/MusicController`, `atTheBench`). From the menu it is all there is, whatever round runs meanwhile. At the workbench inside a round it takes the place of the quiet bed only: the pulse before a wave, the drums and a boss go first. MUSIC in the settings turns it, and at nothing the bed stays. If Roblox does not give the recording out, the bench has the bed.
 
 **Recordings that would do it good** (until then sounds the game has stand in): a spray can's ball rattling, a brass cartridge into a wooden hole, a gun part set down on rubber. The can, the wrench, the drawers and the keys of the label maker are recordings of the owner's.
 

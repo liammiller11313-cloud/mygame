@@ -86,6 +86,7 @@ local Trove = require(Shared.Util.Trove)
 -- Not a service: a plain placement module, required directly the same way
 -- DirectorService requires it and InfectedService requires InfectedBrain.
 local SpawnPlacement = require(script.Parent.Parent.Director.SpawnPlacement)
+local ShutRoom = require(script.Parent.Parent.Level.ShutRoom)
 
 local VERSUS = GameModeConfig.Versus
 local SPAWNING = DirectorConfig.Spawning
@@ -957,6 +958,10 @@ end
 	ahead of the team the AI should spawn has nothing to say about that.
 ]]
 local function isLegalSpawn(ground: Vector3): boolean
+	-- Behind the loot room's shutters nobody would get out again.
+	if ShutRoom.holds(ground + Vector3.yAxis) then
+		return false
+	end
 	local survivors = Registry.find("SurvivorService")
 	if not survivors then
 		return true
@@ -1665,6 +1670,17 @@ function VersusService:_beginHalf()
 		warnOnce("noround", "RoundService is not registered; Versus has no wave clock to ride")
 		return
 	end
+	-- Whoever came since the last half: with a side if VERSUS is what they picked, and out of it if not.
+	for _, player in Players:GetPlayers() do
+		if inMatch(player) and not slots[player] then
+			if player:GetAttribute(Attributes.Player.Picked) == GameModeConfig.Modes.Versus then
+				assign(player)
+			else
+				player:SetAttribute(Attributes.Player.LeftMatch, true)
+			end
+		end
+	end
+	rebalance()
 	round:startRound(GameModeConfig.Modes.Versus)
 	self:_convert(round)
 end
@@ -2153,18 +2169,6 @@ end
 --  Boot
 -- ════════════════════════════════════════════════════════════════════════════
 
-function VersusService:_onPlayerAdded(player: Player)
-	if not active and not wanted then
-		return
-	end
-	assign(player)
-	rebalance()
-	if active then
-		self:_applyRoles()
-		broadcastSpawnOptions()
-	end
-end
-
 function VersusService:_onPlayerRemoving(player: Player)
 	lastRoundWon[player] = nil
 	local slot = slots[player]
@@ -2230,9 +2234,7 @@ function VersusService:start()
 		self:requestSpawnAs(player, kind)
 	end)
 
-	serviceTrove:connect(Players.PlayerAdded, function(player)
-		self:_onPlayerAdded(player)
-	end)
+	-- (Nobody has a side for having joined the server: RoundService.letIn asks for one, for whoever picks VERSUS.)
 	serviceTrove:connect(Players.PlayerRemoving, function(player)
 		self:_onPlayerRemoving(player)
 	end)

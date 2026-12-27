@@ -795,8 +795,8 @@ end
 	body's stack (see pushBossHit).
 
 	A hit that lands inside AGGREGATE_WINDOW of the last joins that number, and
-	can only RAISE it: a headshot pellet turns the burst gold, a kill in it
-	makes it heavy. Never the other way, so the pellet that missed the head
+	can only RAISE it: a headshot pellet turns the burst orange, one that kills
+	turns it gold, a special's death in it makes it heavy. Never the other way, so the pellet that missed the head
 	does not take the gold back off the one that found it.
 ]]
 local function pushNumber(
@@ -805,7 +805,8 @@ local function pushNumber(
 	isHeadshot: boolean,
 	isBoss: boolean,
 	heavy: boolean,
-	boss: Instance?
+	boss: Instance?,
+	killed: boolean
 )
 	if not state.damageNumbers or damage <= 0 then
 		return
@@ -823,8 +824,10 @@ local function pushNumber(
 		recent.total += damage
 		recent.elapsed = 0
 		recent.label.Text = digits(recent.total)
-		if isHeadshot then
+		if isHeadshot and killed then
 			recent.color = MARK.HeadshotKillColor
+		elseif isHeadshot and recent.color ~= MARK.HeadshotKillColor then
+			recent.color = MARK.HeadshotColor
 		end
 		if heavy then
 			recent.heavy = true
@@ -842,12 +845,13 @@ local function pushNumber(
 	entry.originX = x + random:NextNumber(-NUMBER_SPREAD, NUMBER_SPREAD)
 	entry.originY = y + random:NextNumber(-NUMBER_SPREAD * 0.5, NUMBER_SPREAD * 0.5)
 	entry.label.Text = digits(damage)
-	--[[ The gold is HeadshotKillColor, the kill X's and the crosshair's gold
-	     for a headshot kill, rather than the lighter HeadshotColor of the
-	     non-lethal headshot mark. A Common's head hit is always lethal
-	     (headshotAlwaysKills), so this is the colour nearly every gold number
-	     in the game appears next to. ]]
-	entry.color = if isHeadshot then MARK.HeadshotKillColor else COLOR.TextPrimary
+	--[[ Orange for a head that was hit and lives, as the mark beside it. Gold,
+	     the kill X's and the crosshair's, for the one that killed: with a small gun
+	     the first of two has to be told from the second. ]]
+	entry.color = if not isHeadshot
+		then COLOR.TextPrimary
+		elseif killed then MARK.HeadshotKillColor
+		else MARK.HeadshotColor
 	entry.heavy = heavy
 	if heavy then
 		wantPop(entry, CONFIRM.HeavyPop, CONFIRM.HeavyPopTime)
@@ -937,7 +941,10 @@ function HitmarkerController:mark(
 		--[[ Another player, in EVERY MAN FOR THEMSELVES: the mark, the sound and their name, once.
 		     No part of THE RUN and no number, which are the zombies'. ]]
 		punch(if isHeadshot then marks.HeadshotKill else marks.Kill, 1)
-		UiSound.play(if isHeadshot then AudioConfig.UI.HeadshotMarker else AudioConfig.UI.KillMarker)
+		if isHeadshot then
+			UiSound.play(AudioConfig.UI.HeadshotMarker)
+		end
+		UiSound.play(AudioConfig.UI.KillMarker)
 		local x, y = screenPointFor(position)
 		KillConfirm.onRival(rival, isHeadshot, x, y, now)
 	elseif killed then
@@ -957,7 +964,7 @@ function HitmarkerController:mark(
 		     Tank going down is the loudest thing that happens in a round. ]]
 		--[[ And it sounds like one. The boss cue still outranks everything — a Tank
 		     going down is the loudest thing in a round however it died — but below
-		     that a headshot kill gets the headshot cue rather than the plain one,
+		     that a headshot kill gets the headshot cue on top of the plain one,
 		     which is the sound the player has been trained to want.
 
 		     The boss cue is the one kill sound the ladder leaves alone. It is a
@@ -967,11 +974,12 @@ function HitmarkerController:mark(
 		if weight >= 1 then
 			UiSound.play(AudioConfig.UI.BossKillMarker)
 		else
-			UiSound.play(
-				if isHeadshot then AudioConfig.UI.HeadshotMarker else AudioConfig.UI.KillMarker,
-				pitch,
-				LADDER_PITCH_ALPHA
-			)
+			--[[ A head that was only hurt has the tick alone. The one that killed has the
+			     thump under it, or the first of two would sound like the second. ]]
+			if isHeadshot then
+				UiSound.play(AudioConfig.UI.HeadshotMarker, pitch, LADDER_PITCH_ALPHA)
+			end
+			UiSound.play(AudioConfig.UI.KillMarker, pitch, LADDER_PITCH_ALPHA)
 		end
 		--[[ And the camera. A Common kill is deliberately zero trauma — they die
 		     three hundred times a round and anything that moves the screen for
@@ -1001,7 +1009,15 @@ function HitmarkerController:mark(
 	end
 
 	if damage then
-		pushNumber(damage, position, isHeadshot == true, isBoss == true, killed == true and weight > 0, boss)
+		pushNumber(
+			damage,
+			position,
+			isHeadshot == true,
+			isBoss == true,
+			killed == true and weight > 0,
+			boss,
+			killed == true
+		)
 	end
 end
 

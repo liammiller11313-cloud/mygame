@@ -35,7 +35,7 @@ HitFeelConfig.Stride = {
 	-- A Common, by where it was hit. A leg makes it limp for a moment.
 	Common = {
 		[REGION.Torso] = { Keep = 0.4, For = 0.2 },
-		[REGION.Head] = { Keep = 0.4, For = 0.2 },
+		[REGION.Head] = { Keep = 0.15, For = 0.35 },
 		[REGION.Leg] = { Keep = 0.35, For = 0.45 },
 		[REGION.Arm] = { Keep = 0.7, For = 0.15 },
 	} :: { [string]: Hold },

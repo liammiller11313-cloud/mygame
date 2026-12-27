@@ -86,6 +86,12 @@ local LAST = { "MenuOutside", "Music" }
 -- Sounds on their way together: enough to be through the fight's in a few
 -- seconds, and few enough to leave the line to the pictures.
 local AT_ONCE = 4
+--[[ How many others go before one of the fight's that did not come is asked for again, and how many
+     seconds it is at least: a connection has to have the time to come back, and those others may fail
+     at once. Not the whole list, though: until it is given up for good its cue is silent, and only
+     then has its old sound (Util/SoundStandIn). ]]
+local AGAIN_AFTER = 8
+local AGAIN_WAIT = 3
 -- How long it waits at most for the client to have nothing else to fetch, and
 -- how often it looks. A fight is rarely that close to a join.
 local HOLD = 15
@@ -95,7 +101,7 @@ local HOLD_POLL = 0.5
      than a number, and its turn: the earliest of the banks it is in. One sample is
      shared by several cues on purpose — the reload's three phases all ride
      GunReload — so the names are a list. ]]
-type Cue = { id: string, labels: { string }, turn: number, tried: boolean? }
+type Cue = { id: string, labels: { string }, turn: number, tried: boolean?, due: number? }
 
 local function turnOf(category: string): number
 	return table.find(FIRST, category) or (if table.find(LAST, category) then math.huge else #FIRST + 1)
@@ -249,12 +255,16 @@ function SoundCheck.run()
 	local stopped = false
 
 	--[[ Takes the next one off the list until there are none. A sound that did not
-	     come goes to the end of it for a second try before anything is said: a
-	     connection that dropped one is no fault of the id. ]]
+	     come gets a second try before anything is said, soon for the fight's and
+	     after all the others for the rest: a connection that dropped one is no
+	     fault of the id. ]]
 	local function lane()
 		while at < #pending and not stopped do
 			at += 1
 			local cue = pending[at]
+			if cue.due then
+				task.wait(math.max(cue.due - os.clock(), 0))
+			end
 			local ok, why = pcall(fetch, cue.id)
 			if not ok then
 				if not stopped then
@@ -263,7 +273,10 @@ function SoundCheck.run()
 				end
 			elseif why and not cue.tried then
 				cue.tried = true
-				table.insert(pending, cue)
+				cue.due = os.clock() + AGAIN_WAIT
+				local last = #pending + 1
+				local soon = if cue.turn <= #FIRST then math.min(at + AGAIN_AFTER, last) else last
+				table.insert(pending, soon, cue)
 			elseif why then
 				failed += 1
 				local back = #SoundStandIn.refuse(cue.id)

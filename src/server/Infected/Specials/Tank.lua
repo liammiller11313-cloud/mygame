@@ -245,6 +245,7 @@ type State = {
 	leftNext: boolean,
 	nextExposure: number,
 	target: Player?,
+	mark: Player?, -- whom the rock in its hands is for: see rockMark
 	rock: BasePart?,
 	rockFrom: Vector3,
 	rockLife: number,
@@ -297,6 +298,7 @@ local function ensure(model: Model): State
 			tempo = 1,
 			enraged = false,
 			target = nil,
+			mark = nil,
 			rock = nil,
 			rockFrom = Vector3.zero,
 			rockLife = 0,
@@ -410,6 +412,39 @@ local function nearestSurvivor(root: BasePart): (Player?, BasePart?)
 end
 
 -- ─── the rock ────────────────────────────────────────────────────────────────
+
+--[[
+	Whom the next rock is for: the furthest one it can see, of those who are on their feet.
+
+	It walks after whoever is nearest, and it used to throw at that one too. So while it chased one
+	of three, the other two stood where they were and shot, and nothing ever came their way. With
+	this, distance is no answer for anybody. Alone there is only one to throw at, and it is thrown
+	from as far and as often as ever.
+]]
+local function rockMark(root: BasePart, state: State): Player?
+	local survivors: any = Registry.find("SurvivorService")
+	if not survivors then
+		return nil
+	end
+	local best: Player? = nil
+	local bestDistance = ROCK_MIN_RANGE
+	for _, player in survivors:getAliveSurvivors() do
+		local character, victimRoot = Support.rootOf(player)
+		if not character or not victimRoot or survivors:isIncapacitated(player) then
+			continue
+		end
+		local distance = (victimRoot.Position - root.Position).Magnitude
+		if distance < bestDistance or distance > ROCK_MAX_RANGE then
+			continue
+		end
+		state.ignore[2] = character
+		if RaycastUtil.hasLineOfSight(root.Position, victimRoot.Position, state.ignore) then
+			best, bestDistance = player, distance
+		end
+		state.ignore[2] = nil
+	end
+	return best
+end
 
 local function destroyRock(state: State)
 	local rock = state.rock
@@ -881,22 +916,23 @@ local function stepPursue(model: Model, brain: any, state: State, root: BasePart
 		return
 	end
 
-	if now >= state.nextRock and distance >= ROCK_MIN_RANGE and distance <= ROCK_MAX_RANGE then
-		state.ignore[2] = character
-		local visible = RaycastUtil.hasLineOfSight(root.Position, targetRoot.Position, state.ignore)
-		state.ignore[2] = nil
-		if visible and not state.rock then
-			Support.pauseBrain(brain)
-			Support.telegraph(brain, ROCK_TEAR_TIME)
-			Support.act(brain, "throw", ROCK_TEAR_TIME)
-			if humanoid then
-				humanoid.WalkSpeed = 0
-			end
-			tearRock(model, root, state)
-			Support.playSound("TankRoar", root)
-			state.phase = PHASE.Tear
-			state.phaseTime = 0
+	if now >= state.nextRock and not state.rock then
+		local mark = rockMark(root, state)
+		if not mark then
+			state.nextRock = now + SCAN_INTERVAL -- a ray for each of them: not on every frame
+			return
 		end
+		state.mark = mark
+		Support.pauseBrain(brain)
+		Support.telegraph(brain, ROCK_TEAR_TIME)
+		Support.act(brain, "throw", ROCK_TEAR_TIME)
+		if humanoid then
+			humanoid.WalkSpeed = 0
+		end
+		tearRock(model, root, state)
+		Support.playSound("TankRoar", root)
+		state.phase = PHASE.Tear
+		state.phaseTime = 0
 	end
 end
 
@@ -1007,7 +1043,7 @@ end
 
 local function stepTear(model: Model, brain: any, state: State, root: BasePart, dt: number)
 	local rock = state.rock
-	local _, targetRoot = Support.rootOf(state.target)
+	local _, targetRoot = Support.rootOf(state.mark)
 
 	if not rock or not targetRoot then
 		destroyRock(state)

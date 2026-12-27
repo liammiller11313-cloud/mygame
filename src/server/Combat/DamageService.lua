@@ -11,13 +11,14 @@
 	The order of operations below is the contract from docs/ARCHITECTURE.md and it
 	is load-bearing. Region multiplier BEFORE falloff BEFORE resistance means a
 	distant headshot still reads as a headshot; applying resistance first would
-	let a boss eat the 4x and make aiming pointless against exactly the enemy you
-	most need to aim at.
+	let a boss eat the head's 2.5x and make aiming pointless against exactly the
+	enemy you most need to aim at.
 
 	── headshotAlwaysKills ─────────────────────────────────────────────────────
-	A head hit on an infected whose definition sets the flag is lethal. Not
-	"probably lethal", not "lethal above some damage threshold" — lethal. That one
-	rule is what turns a 46-strong horde from an HP sponge into a readable crowd.
+	A head hit on an infected whose definition sets the flag is lethal, whatever
+	the gun. Nobody has it today: with it on the Commons every gun killed every one
+	of them with one bullet, and which gun it was did not matter. The step stays for
+	a creature that is meant to have one weak spot and nothing else.
 
 	It is applied by RAISING the damage to exactly the target's remaining health,
 	never to infinity. Overkill drives the gore roll, so a pistol tap that pops a
@@ -435,8 +436,8 @@ end
 	decides (the M1014 and the DAO-12 went up to the Tactical's 0.55 to go with
 	this; see GoreConfig.Scoring). The cap does not touch the other gate: a
 	kind's own gibThreshold is weighed against the raw overkill, so it sees the
-	whole blast too, and a full-health Spitter (threshold 60) now bursts to any
-	blast of 170 or more, as it would to one bullet that hard in the chest. Both
+	whole blast too, and a full-health Spitter (threshold 60) bursts to any
+	blast of 170 or more, which takes one through the head. Both
 	are at arm's length only: from ShotgunGibRange out no blast bursts a body
 	that can lose a limb, however much of it landed, and there the tally only
 	decides whether a limb comes off (ShotgunGibsOnlyUpClose).
@@ -669,7 +670,10 @@ function DamageService:applyDamage(target: Model, baseDamage: number, ctx: Damag
 	local healthBefore = math.max(humanoid.Health, 0)
 
 	-- ── 2. hit region ────────────────────────────────────────────────────────
-	local damage = baseDamage * GameConfig.HitRegionMultipliers[region]
+	local worth = if ctx.damageType == Enums.DamageType.Melee
+		then GameConfig.BladeRegionMultipliers
+		else GameConfig.HitRegionMultipliers
+	local damage = baseDamage * worth[region]
 
 	--[[ ── 3. distance falloff, then penetration falloff ────────────────────────
 	     How far it carries is the gun's as it was when it was fired, which the shot brings with it
@@ -820,7 +824,7 @@ function DamageService:applyDamage(target: Model, baseDamage: number, ctx: Damag
 		damage *= (infectedDefinition :: any).damageResistance
 	end
 
-	-- ── 5. headshotAlwaysKills. This rule is the game. ───────────────────────
+	-- ── 5. headshotAlwaysKills. Nobody has it today; see the header. ─────────
 	if
 		infectedDefinition
 		and region == Enums.HitRegion.Head
@@ -1147,7 +1151,7 @@ function DamageService:applyDamage(target: Model, baseDamage: number, ctx: Damag
 	end
 
 	-- The bone/flesh split is not decoration: it is the only audible existence
-	-- the 4x head multiplier has.
+	-- the head's multiplier has.
 	local audio = Registry.find("AudioService")
 	if audio then
 		local key = if isHeadshot then "Bone" else "Flesh"
@@ -1295,7 +1299,7 @@ function DamageService:applyExplosion(
 				     an arrow pointing at themselves, and a Tank rock pointed at the
 				     Tank rather than where it landed. ]]
 				sourcePosition = context.sourcePosition or position,
-				-- A blast has no aim. Charging it the 4x head multiplier because
+				-- A blast has no aim. Charging it the head's multiplier because
 				-- a rig's head happened to be nearest would make grenades random.
 				region = Enums.HitRegion.Torso,
 				hitPosition = root.Position - direction * math.min(distance, root.Size.Magnitude),

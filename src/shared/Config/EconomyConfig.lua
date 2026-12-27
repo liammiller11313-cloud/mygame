@@ -184,6 +184,11 @@ EconomyConfig.HeadshotBonus = 1
      SurvivorService:isSlideKill's to say. ]]
 EconomyConfig.SlideKillBonus = 1
 
+--[[ What a kill is worth to somebody who plays Classic or Campaign alone, times this. They are sent less
+     than half of what they were before alpha 79x, and it would be half the money for the same evening.
+     DirectorService:isAlone says who is. ]]
+EconomyConfig.AloneWorth = 2
+
 --[[
 	The top of the band, enforced rather than described.
 

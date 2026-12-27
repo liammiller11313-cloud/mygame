@@ -35,13 +35,13 @@ Hold.__index = Hold
 
 local warned: { [string]: boolean } = {}
 
-local function guarded(what: string, step: () -> ()): boolean
+local function guarded(what: string, step: () -> ()): (boolean, any)
 	local ok, why = pcall(step)
 	if not ok and not warned[what] then
 		warned[what] = true
 		warn(string.format("[Gunsmith] %s: %s", what, tostring(why)))
 	end
-	return ok
+	return ok, why
 end
 Hold.guarded = guarded
 

@@ -30,10 +30,9 @@
 	condition, it is a punishment. The team's answer to a modifier should be
 	playing differently, not being smaller.
 
-	`headshotAlwaysKills` in particular survives everything here, which is why
-	ARMORED works: it doubles what a body shot costs and leaves a headshot at
-	exactly one round. The modifier that makes the horde tankiest is the one that
-	rewards aim hardest.
+	ARMORED is the one that comes near it. It gives the horde half again its health,
+	which every gun feels and nobody has to be told how to answer: the head is still
+	the quickest way, and it is quicker by more.
 ]]
 
 local Attributes = require(script.Parent.Parent.Net.Attributes)
@@ -55,6 +54,7 @@ export type Modifier = {
 	spawnRateScale: number?, -- multiplier on how fast they arrive
 	atmosphereFloor: number?, -- 0-1, how far into nightfall the round STARTS
 	eliteBosses: boolean?, -- every boss arrives as an Apex
+	forTeams: boolean?, -- never drawn for somebody who plays alone
 	blocksRestock: boolean?, -- breathers stop restocking the map
 	blocksCrateRespawn: boolean?, -- a spent ammo crate stays spent
 	specialWeights: { [string]: number }?, -- multipliers on the Director's pick
@@ -107,15 +107,13 @@ local CATALOGUE: { Modifier } = {
 	table.freeze({
 		id = "Armored",
 		counter = "Incendiary",
-		counterLine = "Twice the health per body. Fire keeps working after the magazine stops.",
+		counterLine = "Half again the health per body. Fire keeps working after the magazine stops.",
 		displayName = "ARMORED ZOMBIES",
-		blurb = "Body shots barely register. Aim higher.",
-		--[[ 50 health becomes 110, so an M4A1 round goes from two body shots to
-		     four — and a headshot stays at exactly one, because
-		     headshotAlwaysKills is above every multiplier in this file. That is
-		     the whole modifier: it does not make the horde harder to kill, it
-		     makes SPRAYING harder and leaves aiming untouched. ]]
-		commonHealthScale = 2.2,
+		blurb = "Tougher bodies. The head is still the quickest way.",
+		--[[ 50 health becomes 75, so an M4A1 goes from three to the chest to four and
+		     from one to the head to two. It was 2.2 while any headshot killed anything:
+		     with heads that count what the gun does, that would have been six and three. ]]
+		commonHealthScale = 1.5,
 	}),
 	table.freeze({
 		id = "DoubleSpawn",
@@ -166,6 +164,8 @@ local CATALOGUE: { Modifier } = {
 		     directly answer, because a Tank is a movement problem and the answer
 		     to a bigger one is the same answer for longer. ]]
 		eliteBosses = true,
+		-- Three times a boss with nobody else to look at is no harder round, it is a lost one.
+		forTeams = true,
 	}),
 	table.freeze({
 		id = "NoAmmo",
@@ -238,15 +238,20 @@ function ModifierConfig.active(root: Instance): Modifier?
 end
 
 --[[ Picks one at random, or nil when the roll says none. Handed a Random so a
-     caller that needs a reproducible round can supply its own. ]]
-function ModifierConfig.roll(random: Random): Modifier?
+     caller that needs a reproducible round can supply its own. Somebody who plays
+     `alone` is drawn another in place of one that is for teams. ]]
+function ModifierConfig.roll(random: Random, alone: boolean?): Modifier?
 	if #CATALOGUE == 0 then
 		return nil
 	end
 	if random:NextNumber() >= ModifierConfig.Chance then
 		return nil
 	end
-	return CATALOGUE[random:NextInteger(1, #CATALOGUE)]
+	local drawn = CATALOGUE[random:NextInteger(1, #CATALOGUE)]
+	while alone and drawn.forTeams do
+		drawn = CATALOGUE[random:NextInteger(1, #CATALOGUE)]
+	end
+	return drawn
 end
 
 -- ── the readers ─────────────────────────────────────────────────────────────

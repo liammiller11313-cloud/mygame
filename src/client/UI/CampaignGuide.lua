@@ -102,6 +102,7 @@ export type Step = {
 	id: string,
 	say: string,
 	sub: string,
+	alone: string?, -- said instead of both while there is a way to go, where there is room for one line
 	goal: any,
 	mark: string,
 	reach: number,

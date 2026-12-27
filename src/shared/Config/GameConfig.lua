@@ -26,7 +26,7 @@ local GameConfig = {}
 	none. If it is stale, the log says so honestly: the code in Studio is at least
 	as new as this date, and no newer than the push that set it.
 ]]
-GameConfig.BuildStamp = "2026-12-26-alpha79"
+GameConfig.BuildStamp = "2026-12-27-alpha79x"
 
 --[[
 	What the game calls itself, on screen.
@@ -106,11 +106,23 @@ GameConfig.MaxSurvivors = 4
 GameConfig.RespawnClosetsEnabled = true
 
 --[[
-	Damage multiplier per body region. The 4x head is the number that makes the
-	whole combat loop work: it means a careful player kills a Common in one shot
-	with anything, and a careless one burns a magazine on the same crowd.
+	What a bullet is worth by where it lands. The head is two and a half times the
+	chest, so a rifle puts a plain Common down with one there and a pistol or a small
+	machine pistol with two. An arm is half and a leg a little more than half, so
+	shooting low costs a careless player a magazine on the same crowd.
 ]]
 GameConfig.HitRegionMultipliers = table.freeze({
+	[Enums.HitRegion.Head] = 2.5,
+	[Enums.HitRegion.Torso] = 1.0,
+	[Enums.HitRegion.Arm] = 0.5,
+	[Enums.HitRegion.Leg] = 0.6,
+})
+
+--[[
+	The same for a swing. A blade or a bat that lands puts a plain Common down wherever it
+	lands, which is what a player buys it for, so it does not lose half on an arm.
+]]
+GameConfig.BladeRegionMultipliers = table.freeze({
 	[Enums.HitRegion.Head] = 4.0,
 	[Enums.HitRegion.Torso] = 1.0,
 	[Enums.HitRegion.Arm] = 0.72,
@@ -126,7 +138,7 @@ GameConfig.PartRegions = table.freeze({
 	Head = Enums.HitRegion.Head,
 	-- The supplied Hunter rig carries a visible "FakeHead" over a hidden "Head".
 	-- Without this line a shot that visibly lands on the head resolves as a torso
-	-- hit: no 4x multiplier, no headshotAlwaysKills, no decapitation. A hitbox
+	-- hit: none of the head's damage, no headshot counted, no decapitation. A hitbox
 	-- that disagrees with what the player can see is the worst bug a shooter has.
 	FakeHead = Enums.HitRegion.Head,
 	--[[ The Tongue's tongue. It is the creature's whole silhouette at range —

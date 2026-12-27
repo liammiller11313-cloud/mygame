@@ -354,7 +354,8 @@ end
 
 --[[ What the clock is counting to, in words, for the chip and for the menu's
      poster. Somebody who was sent home after a round is not in the next one
-     until they press PLAY or vote, and a bare countdown told them they were. ]]
+     until they press PLAY or vote, nor is anybody in one against other players who
+     has not picked it, and a bare countdown told them they were. ]]
 function LobbyClock.words(whole: number): string
 	if leftOut then
 		return "PLAY TO JOIN"

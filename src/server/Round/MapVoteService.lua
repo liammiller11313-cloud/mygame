@@ -321,6 +321,12 @@ end
 	there is a countdown to join: after a win that everybody walks away from
 	while the vote is up there is a vote and no round claimed, and nobody is put
 	in one by it. On its own thread, because requestMode may yield.
+
+	And never into a round against other players. The vote is up while the winners of a Classic
+	round read their poster, and two people in the menu could turn the countdown behind it into
+	EVERY MAN FOR THEMSELVES: a vote for a map then put its voter into that. Who is in a VERSUS or
+	an EVERY MAN has picked it. The card itself says so (MapVoteController), and so does the
+	menu's clock after it.
 ]]
 local function joinCountdown(player: Player)
 	local matchmaking = Registry.find("MatchmakingService")
@@ -331,10 +337,10 @@ local function joinCountdown(player: Player)
 	if lobby.awaitingChoice or lobby.inProgress then
 		return
 	end
-	-- Everybody here is in the next round but whoever has left. In EVERY MAN FOR THEMSELVES only who asks.
+	-- Everybody here is in the next round but whoever has left.
 	if
-		player:GetAttribute(Attributes.Player.LeftMatch) ~= true
-		and (lobby.mode ~= GameModeConfig.Modes.EveryMan or matchmaking:hasPicked(player))
+		GameModeConfig.AgainstPlayers[lobby.mode]
+		or player:GetAttribute(Attributes.Player.LeftMatch) ~= true
 	then
 		return
 	end
