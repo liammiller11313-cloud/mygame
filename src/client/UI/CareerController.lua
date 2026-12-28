@@ -104,6 +104,7 @@ local UITheme = require(Shared.Config.UITheme)
 
 local FreeCursor = require(script.Parent.FreeCursor)
 local GamepadFocus = require(script.Parent.GamepadFocus)
+local Later = require(script.Parent.Later)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local ServiceRecord = require(script.Parent.ServiceRecord)
 local ServiceTag = require(script.Parent.ServiceTag)
@@ -263,6 +264,7 @@ local CareerController = {}
 local trove = Trove.new()
 
 local gui: ScreenGui
+local furnish: () -> ()
 local panel: Frame
 local levelLabel: TextLabel
 --[[ The 2-px rule under the level number, in the grade's colour, as wide as
@@ -1532,7 +1534,10 @@ local function build()
 	gui.Enabled = false
 	gui.Parent = player:WaitForChild("PlayerGui")
 	trove:add(gui)
+end
 
+-- What is in it, built when somebody first reaches for it: see UI/Later.
+local function fillPage()
 	local layer = ScaleLayer.new(gui, "Scaled")
 	local chrome = Widgets.panel(layer, trove, "CAREER", function()
 		CareerController:close()
@@ -1690,6 +1695,11 @@ local function build()
 
 	applyTouchSizing()
 	refreshPanelSize()
+	-- Two views, so either bumper is the other one.
+	trove:add(TabKeys.on(gui, viewRow, function()
+		switchView()
+		return viewLanding()
+	end))
 end
 
 --[[ The open's cascade: the XP bar from empty, the quests after it, each
@@ -1741,6 +1751,7 @@ function CareerController:open()
 	if state.open then
 		return
 	end
+	furnish()
 	state.open = true
 	gui.Enabled = true
 	refreshPanelSize()
@@ -1802,6 +1813,7 @@ end
 
 function CareerController:init()
 	build()
+	furnish = Later.on("CareerController", fillPage)
 end
 
 function CareerController:start()
@@ -1882,11 +1894,6 @@ function CareerController:start()
 
 	trove:add(WayBack.on(gui, function()
 		CareerController:close()
-	end))
-	-- Two views, so either bumper is the other one.
-	trove:add(TabKeys.on(gui, viewRow, function()
-		switchView()
-		return viewLanding()
 	end))
 end
 

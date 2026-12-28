@@ -1331,6 +1331,7 @@ return function(S: any)
 					bot.jumpAt = clock.now + 1.5
 					local humanoid = c.humanoid()
 					if humanoid then
+						humanoid.Jump = false
 						humanoid.Jump = true
 					end
 				end

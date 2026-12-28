@@ -483,7 +483,7 @@ local function openOut()
 	local place = tonumber(player:GetAttribute(PA.Place)) or 0
 	outPlace.Text = RivalsPoster.ordinal(place)
 	outOf.Text = string.format("OF %d", math.max(state.most, place))
-	outBeaten.Text = plural(tonumber(player:GetAttribute(PA.Beaten)) or 0, "PLAYER BEATEN", "PLAYERS BEATEN")
+	outBeaten.Text = plural(tonumber(player:GetAttribute(PA.Beaten)) or 0, "PLAYER KILL", "PLAYER KILLS")
 	outZombies.Text = plural(tonumber(player:GetAttribute(PA.RoundKills)) or 0, "ZOMBIE", "ZOMBIES")
 	state.outShown = true
 	state.outUp = true

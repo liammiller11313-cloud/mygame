@@ -46,9 +46,11 @@ How many hits a plain Common takes, near enough for the gun to have its full for
 |---|---|---|---|---|
 | Pistols | 2 (Glock 18: 3) | 4 to 7 | 8 to 13 | 7 to 11 |
 | .357 Magnum | 1 | 2 | 4 | 3 |
-| SMGs | 2 (PPSh-41, MP7A1: 3) | 4 to 6 | 8 to 12 | 7 to 10 |
+| Desert Eagle | 1 | 3 | 5 | 4 |
+| SMGs | 2 (PPSh-41, MP7A1, MAC-10: 3) | 4 to 6 | 8 to 12 | 7 to 10 |
 | Rifles, machine guns | 2 (M16A4, HK417: 1) | 3 or 4 | 5 to 8 | 4 to 6 |
 | Marksman rifles | 1 | 2 (M24: 1) | 3 or 4 (M24: 1) | 2 to 4 (M24: 1) |
+| Lever-Action, Crossbow | 1 | 1 | 2 | 2 (Crossbow: 1) |
 | Shotguns, a whole blast | 1 | 1 | 1 or 2 | 1 or 2 |
 
 In one line: a marksman rifle, the M16A4, the HK417 and the Magnum put a plain Common down with one to
@@ -67,6 +69,10 @@ The owner found the guns far too strong, so a bullet does about a third less now
   the M24 for a Reinforced one too). A miss costs, and at arm's length they are slow. The M24 is for
   specials: a head shot does 325, a Hunter's or a Jockey's whole health where you are alone and most of
   it in a team; the Charger takes two, the bosses many.
+- **Lever-Action**: one round, one body, and through two more behind it; eight of them, and a gate that takes one at a time. A
+  shot can come out in the middle of loading. Slower than everything else that is held at the shoulder but the M24.
+- **Crossbow**: one bolt through up to three (a Tank or a Witch stops it), heard at 5 percent of the distance, and a second and
+  a half to draw it again. The fewest zombies a minute of all guns. It is for whoever does not want to be heard.
 - **Shotguns**: one or two bodies a shell within 20 studs, little at 100. The pump guns get the
   most out of a shell, the M1014 empties itself quickest into one big thing, the DAO-12 goes on longest.
 - **Melee**: the ladder is in `WeaponConfig`.
@@ -88,6 +94,7 @@ are not in it, so read it for one gun against another and not for what a round w
 | M1911A1 | 11 | 21 | 13.3 | any number |
 | M9 | 12 | 24 | 16.4 | any number |
 | .357 Magnum | 12 | 21 | 6.6 | any number |
+| Desert Eagle | 12 | 22 | 8.4 | any number |
 | Dual Pistols | 12 | 25 | 16.4 | any number |
 | Glock 18 | 16 | 30 | 20.5 | any number |
 | Sawn-Off | 17 | 24 | 2.1 | any number |
@@ -99,6 +106,8 @@ are not in it, so read it for one gun against another and not for what a round w
 | Kriss Vector .45 | 25 | 45 | 16.4 | 26 |
 | MP7A1 | 25 | 44 | 18.3 | 28 |
 | UMP-45 | 21 | 37 | 13.3 | 26 |
+| MAC-10 | 23 | 42 | 18.3 | 21 |
+| P90 | 25 | 45 | 16.4 | 27 |
 | AKS-74U | 24 | 42 | 13.3 | 27 |
 | M4A1 | 27 | 47 | 11.7 | 31 |
 | HK416A5 | 27 | 47 | 12.5 | 29 |
@@ -114,6 +123,8 @@ are not in it, so read it for one gun against another and not for what a round w
 | M1A EBR | 22 | 37 | 5.2 | 38 |
 | MK11 Mod 0 | 24 | 41 | 5.8 | 35 |
 | M24 Sniper | 12 | 18 | 2.6 | 25 |
+| Lever-Action | 15 | 24 | 3.8 | 27 |
+| Crossbow | 9 | 14 | 3.2 | 19 |
 
 ## With parts on them
 
@@ -131,7 +142,7 @@ the shooter's own screen alike, and holds it to a limit: 105 a second with the r
 submachine guns, rifles and marksman rifles, 107 for pistols and shotguns, and for a machine gun six
 percent over its own. A pile that would be over it reloads longer until it is not.
 
-`scripts/weapon_balance.py` works out every pile there can be, 33,931 of them, and holds each to the
+`scripts/weapon_balance.py` works out every pile there can be, 34,081 of them, and holds each to the
 rules of this page. What the table under WITH PARTS says:
 
 | | plain | the most with parts | a player falls in, plain | the soonest with parts |
@@ -154,14 +165,14 @@ does there it does by its rate, by how far it carries and by how it handles.
 
 **A suppressor** is heard at 40 percent of the distance, by the horde, by sleepers, by the Witch and by
 the Caller. That is worth most to somebody alone, and it costs reach: a round loses its force from 170 studs
-on where the plain M4A1 begins at 200.
+on where the plain M4A1 begins at 200. The Crossbow is quiet by itself (`quiet = 0.05`).
 
 A new part: put it into `GunsmithConfig.Parts`, name it for the guns that take it, and run the script.
 
 ## EVERY MAN FOR THEMSELVES
 
 There a gun's damage is not asked. `EveryManConfig.hitDamage` works it out from the class and the
-pace, so that good body hits beat somebody at full health in 0.6 to 1.5 seconds with any gun. Two
+pace, so that good body hits beat somebody at full health in 0.6 to 1.5 seconds with any gun but the Crossbow, which needs two bolts and so two seconds. Two
 used to stand outside that. The Sawn-Off did it in 0.27 with both barrels; now they leave the
 other one at 11 health, unless they were to the head. The M16A4 needed 2.3, because its rate said
 800 a minute and a finger does half of that. So `rpm` and `magSize` are what to be careful with:

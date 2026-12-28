@@ -39,6 +39,9 @@ The game's real server (`src/server/init.server.lua` and every module it loads, 
 
 `FAIL` is an `expect` or a `till` that did not hold. `ERROR xN` is something that threw, once, with its count and its trace in the game's own files; `(caught by the game)` before it means that the game caught it and warned, which counts as an error all the same (a warning with a line of the game's code in it, or the bootstrap's `FAILED`). `ENGINE has no X:Y` means the game called something of Roblox nobody has written here: add it with `A.define` in `server/engine.luau`, `cloud.luau` or `world.luau`.
 
+A place, a speed or a wait that is not a number (0/0) is an error where it is given, with its trace. A body with such a place is
+gone for good, and it shows only much later.
+
 ### Scenarios that are here
 
 | Scenario | Looks at |
@@ -62,6 +65,7 @@ Whole rounds, played by bots from the menu to the end and back into it:
 | `campaign_full` | the film, every tower with its puzzle, the finale, the helicopter, the menu; kept alive as well |
 | `solo` | one player, Classic and Campaign, whom nobody helps: mostly the other end, the wipe |
 | `versus_full` | two halves with the sides changed, points, winners and losers |
+| `versus_press` | somebody plays a special and presses for an attack that cannot come: too close, nobody in reach, a wall in between, too soon. They read why, once for each press, nobody else does, and stepping back in time still brings the attack |
 | `everyman_full` | until one is left; everybody has a place of his own |
 
 One thing each:
@@ -160,6 +164,37 @@ What came with alpha 80a, one part of it each:
 | `walls_refused` | what the server says to a press that cannot be: through a wall (twice, and then it gives in), from too far off, with a defibrillator and nobody under it, for a hold that a hit or a few steps broke off |
 | `watts_round` | THE LONG NIGHT on the whole server: a round lights what SeasonConfig says it does, the first of a day pays more and only once, whoever did nothing has nothing, the gifts are taken over the real remotes, and a server that restarts knows all of it |
 | `watts_switch` | FL_DebugTest "Season:<watts>" in a Studio: a street to look at with no season in the game, gifts taken and bought with it, a whole round on it, and all of it gone with "Season:off" and never in the store |
+
+What came with alpha 80b:
+
+| Scenario | Looks at |
+|---|---|
+| `fix_again` | PLAY AGAIN asks for the mode just played while another one is next, and what the server says then |
+| `fix_menu_rpg` | what the shop says about the RPG-7 is what it does to a horde, to whoever fires it and to a Tank |
+| `fix_menu_servers` | FIND SERVERS with more lobbies than fit on one page of the list: the best ones are shown, and a pressed row is found again |
+| `fix_menu_silence` | the lobby's mode when some say nothing: silence is no vote |
+| `fix_near_gold` | the golden gun when whoever has it dies, closes the game, leaves the match or falls into a hole: it lies there again with the rounds that were left in it |
+| `fix_near_gold_more` | the golden gun after it has been left behind once: twice into a hole, its pad kept and given back, two who press for it at once, a swap and a death, and none of it left on the floor by whoever wins with it and goes to the menu |
+| `fix_near_nowhere` | bots in the Backrooms, eight on DEVIL whom nothing can hurt (`map=` `players=` `difficulty=` `mode=` `god=0`): every search of the Director that found no place, for whom and by which rule, and that none is lost that is asked for once |
+| `fix_near_paid` | a kill while the results are up pays nothing, because the card is out (`outcome=wipe`) |
+| `fix_near_pause` | somebody alone pauses and leaves the match, and their game never says that the pause is over |
+| `fix_near_room` | a Charger, a Hunter, a Jockey and a Tongue put down too near for what they do, 30 s each: how often they attack and how, how long they back off, and that it is never into a wall or off an edge (`only=still/passage/wall/corner/ledge/walks/two` `kind=` `players=` `difficulty=` `trace=1`) |
+| `fix_near_spitter` | a Spitter who has stared at somebody over something low goes on with them when her acid is ready, and not after a shove or when they are far away |
+| `fix_near_worst` | a special that is going back for room, and what can happen to it just then: a shove, a pipe bomb, CRYO BLAST that comes or wears off, a wall between them, a death, somebody who leaves, the end of the round (`only=` `kind=`) |
+| `fix_results_versus` | what the posters of a VERSUS match are told while people leave it: `infected` is who played them as the half ended (also somebody taken over to the empty side), who won comes after the poster and once, with points that agree, and a Classic round afterwards says neither. How long the last poster stays: 14 seconds after a VERSUS match, 8 after a Classic round |
+| `fix_season_early` | a gift pressed before THE LONG NIGHT begins is answered with IT HAS NOT BEGUN YET, one after it with THE LONG NIGHT IS OVER, and one while it is on is given |
+| `guns_lib` | (no test itself) the import of the five new guns made up for the tests: a box for every mesh of `Assets/ImportedGuns`; `lib.only`, `lib.without` and `lib.picture` make it a worse one |
+| `last_evening_books` | one evening of four people with the five new guns, over two servers, the second without their file: after every round of every mode the poster, RECORDS, the record of a life and the kills by gun say the same number, and what is written when somebody goes is what they had (`seconds=40` of fighting in each) |
+| `last_evening_gold` | the golden gun of a round that was won with it in somebody's hands is not in the next one, though they close the game or leave as that is being set up (`after=` seconds) |
+| `last_evening_late` | a special that found no place and is tried for again does not come into a silence that has begun, or over what the wave may have; with nothing changed it comes |
+| `last_evening_saved` | a friend who is got up while the results are up is worth neither dollars nor XP, and the stamp says neither (outcome=win or wipe) |
+| `last_evening_sides` | a second VERSUS match for the four who are left of eight is two against two |
+| `last_evening_versus` | two VERSUS matches in one evening, and two of six pick another mode in between: they are in the menu, with no side and no ghost in the fight, and are let in again once they ask (late=1: they change their mind while the match is being set up) |
+| `last_evening_with` | another scenario on a server that has the file of the five new guns, played by people who own and carry them (`of=att_money_ledger` and whatever that one takes) |
+| `newguns_absent` | a whole evening without `Guns-6.glb`, with the owner of the game and a friend: not one of the five is named in anything the server sends, in an attribute, in a text or in the place. `mode=` for Campaign and EVERY MAN |
+| `newguns_file` | the five guns that need `Guns-6.glb`, on one server after the other with the same stores: no file, the file, none again, the file again, and files that are not right. No trace of them without it, and nobody loses anything |
+| `newguns_round` | the five in a round: a round a shot and no faster than it says, the lever-action loaded one by one and shot in the middle of that, the crossbow's bolt through three and not through a Tank or a Witch and heard by nobody, the floor and the loot |
+| `newguns_rules` | the five guns against somebody whose client has been changed: none is had without paying for it, stands in a slot it does not belong in, takes a part it has no place for or shoots faster than it may. And what a gun is quiet for: a nest and a Witch sleep on beside the crossbow, and wake for any other |
 
 Those that end in `_off` want a copy of the project in which the part is switched off in its config.
 
@@ -337,6 +372,39 @@ It fails on an error or a warning of the client, on a remote it does not have an
 
 For what a press leads to there is `wire/live.luau`: the real server and one real client in one run, talking to each other (`scenes/att_wire_play_now.luau` plays a newcomer's first two rounds with it).
 
+What came with alpha 80b:
+
+| Scene | Looks at |
+|---|---|
+| `fix_camera_menu` | the camera keeps its place and its turn while there is nobody to look out of, as in the menu after a round: what one frame rounds the next must not have three times |
+| `fix_cards_aside` | an invitation on the menu and on every page of a phone lies on no way out and on no clock, and < BACK and CLOSE work with it there; IN YOUR INVENTORY is gone after four seconds and covers no button (run with boot=0) |
+| `fix_cleared` | the card of a won wave worth $310, $1,480, $12,480 and $99,999: on the glass, off the keys, not under the level's card |
+| `fix_dead` | a dead player is told when they are back once at a time: by the death card, then by the watch card |
+| `fix_long_words` | words that something small lay on, or that were cut: the papers under the lamps before and after they are taken, NEW on every tile of INVENTORY, sixteen wide letters on a gun's tag (run with boot=0) |
+| `fix_menu_later` | every page that is built late: nothing of it is there before, all of it is in the frame it is opened in, and it looks as if it had always been there (run with boot=0) |
+| `fix_menu_light` | how often the menu changes its brightness in any one second, the bulb, LIGHT and the photograph together: three times at most (hz=60 for=300) |
+| `fix_menu_lightsout` | the same as the lobby's clock runs out and the lights go (hz=60; `for=` is how many countdowns) |
+| `fix_menu_offsale` | Roblox says OFF SALE while the shop is open: only the tab goes, and whoever is at the guns keeps the gun they look at (boot=0, at=gun or at=pass) |
+| `fix_menu_passes` | what a game pass costs is what Roblox says, and one that is off sale is not on the wall (alone, shop=fail, shop=slow, shop=off) |
+| `fix_name_keys` | NAME at the workbench under a finger: the first press brings the keys, and pressing twice leaves them there |
+| `fix_narrow` | twelve posters with and without the lobby's clock and with the XP card: every word on the glass, in its box, off the others, off Roblox's buttons. `only=held` for one, `window=640x800` for a window of that size |
+| `fix_near_back` | a Charger, a Hunter, a Jockey and a Tongue go backwards and to a side, looking at whoever they back away from: a foot on the ground stays where it is there (`lines=1` prints every part of every frame, from which a picture can be made) |
+| `fix_notices` | two or three lines that come in the same second: every piece of news is up long enough to be read, a warning waits for nothing, and what it cut short comes back after it |
+| `fix_results_turn` | the posters after a round while the phone is turned over them, there and back, and after a won round on HARD and on DEVIL: every word on the glass, in its box, off the others and off Roblox's buttons, and who won a VERSUS match still there |
+| `fix_rivals` | EVERY MAN: 4 PLAYER KILLS on the out card and the poster, never BEAT 4 PLAYERS |
+| `fix_sides` | the end of a VERSUS half and of the match, for both sides: who put the light out has won that half and does not read WIPED OUT in red; who won the match by points is on the last poster. The table is headed PLAYERS, and the winner's music is for whoever won, the infected too |
+| `fix_thumbs` | what a thumb presses in a round and what Roblox's bar leaves free: the pause button is 44 points and drawn as before, the bar is read one way (also with topbar=safe), nothing shows through the list of PAUSE, and a press on another loadout asks for no keys |
+| `fix_thumbs_cards` | cards that come by themselves at the worst moment: a page opened while an invitation is still coming down, a second one to the same page, and an invitation, a line of the party, a badge and IN YOUR INVENTORY together, which do not lie on each other on a phone (run with boot=0) |
+| `last_hands_busy` | (pc1080, boot=0, `only=Crossbow` for one) the five guns of Util/NewGuns in one's own hands when a reload is broken off by another gun, a shove, a slide, a pin, a fall, a death, and by losing the gun: every piece and both arms are back where they were |
+| `last_hands_end` | the music when a round is over, for survivors and for the infected of a VERSUS half, whichever arrives first, the round's state or the results |
+| `last_hands_friend` | (boot=0) a lever-action rifle and a crossbow in a friend's hands (Effects/WorkedGuns): no weld of the server's is left on what moves, also when the pieces or the welds come after the gun; in a heal, put away in a stroke, watched by the dead, dead and gone |
+| `last_screens_lists` | a gun that is asked for in the shop or in INVENTORY is whole on the wall, however far down it hangs and however large the screen is; FIRE RATE is what the gun does, also where one round is all it holds; THE REST IS IN THE SHOP counts what is in the shop (`shop=off`: the pass is off sale) |
+| `last_screens_watch` | a dead player who watches the others has two arrows, NEXT and BACK, and up again AIM is AIM |
+| `last_screens_words` | what stands under a setting is a sentence and says none of the builder's words |
+| `newguns_hands` | the five in one's own hands and in somebody else's, with the real server behind them: the pieces, the lever and the hammer ahead of the bolt, casings that fall out of the P90, one string and one pair of limbs at any time (boot=0; shoots with the mouse, so on a computer) |
+| `newguns_pages` | the menu's pages while the server says that none of the five is in, that all are, and that none is again; `models=1` gives the shelf plain models |
+| `street_ends` | what the plate on THE STREET says about the end of the season, from eight days to the last minute, and that it names the last day on the player's own calendar (put TZ=America/Chicago in front of the command) |
+
 What came with alpha 80a:
 
 | Scene | Looks at |
@@ -471,7 +539,7 @@ SHOT("codes")
 
 ### Switches
 
-`signals=immediate` (deferred otherwise), `hz=60`, `studio=1`, `reduced=1` (Reduce Motion), `console=1`, `assets=fail`, `avatar=fail`, `shop=fail`, `topbar=safe` (below), `limit=<virtual seconds>`, `limit_s=<real ones>`, `all=1` (says every check), `v=1` (what the game prints and warns), `pictures='{"rbxassetid://1":"/a.png"}'`.
+`signals=immediate` (deferred otherwise), `hz=60`, `studio=1`, `reduced=1` (Reduce Motion), `console=1`, `assets=fail`, `avatar=fail`, `shop=fail` (`slow`: ten seconds for an answer, `off`: the passes are off sale), `topbar=safe` (below), `limit=<virtual seconds>`, `limit_s=<real ones>`, `all=1` (says every check), `v=1` (what the game prints and warns), `pictures='{"rbxassetid://1":"/a.png"}'`.
 
 ### Pictures
 

@@ -49,6 +49,13 @@ return {
 				end)
 				S.G.core.S.task.spawn(function()
 					local known = nil
+					-- One that whoever had it left behind is the same gun again, and no second one.
+					local service = S.service("FindService")
+					local left = service.left
+					service.left = function(self, model, lost)
+						known = model
+						return left(self, model, lost)
+					end
 					while not over do
 						S.wait(0.5)
 						for _, thing in tags:GetTagged(Attributes.PickupTag) do

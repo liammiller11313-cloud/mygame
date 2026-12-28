@@ -90,6 +90,8 @@ export type Charm = {
 	season: boolean?, -- as a paint's
 }
 
+local NewGuns = require(script.Parent.Parent.Util.NewGuns)
+
 local GunsmithConfig = {}
 
 -- The places on a gun, in the order the tapes are read in: from what one looks through to what is inside.
@@ -621,6 +623,10 @@ GunsmithConfig.Guns = table.freeze({
 	},
 	M1AEBR = { Sight = FAR_SIGHTS, Muzzle = MUZZLES, Grip = GRIPS, Mag = MAGS, Stock = STOCKS, Action = PULL },
 	M24 = { Muzzle = MUZZLES, Stock = STOCKS, Action = PULL }, -- its scope stays
+	LeverAction = { Stock = STOCKS, Action = PULL }, -- the tube ends at the muzzle
+	--[[ Nothing to screw anything onto, and nothing to quieten. No trigger either: it shoots once and is drawn again, so
+	     one that comes back faster would be paid for and do nothing. ]]
+	Crossbow = { Sight = FAR_SIGHTS, Stock = STOCKS },
 	-- submachine guns
 	UMP45 = { Sight = ALL_SIGHTS, Muzzle = MUZZLES, Grip = GRIPS, Mag = MAGS, Action = AUTO }, -- its stock is folded
 	AKS74U = { Sight = ALL_SIGHTS, Muzzle = MUZZLES, Grip = GRIPS, Mag = MAGS, Stock = PAD, Action = AUTO },
@@ -634,6 +640,8 @@ GunsmithConfig.Guns = table.freeze({
 	},
 	MP7A1 = { Sight = ALL_SIGHTS, Muzzle = MUZZLES, Grip = LAMPS, Mag = MAGS, Stock = PAD, Action = AUTO }, -- its own grip folds down
 	PPSh41 = { Mag = LOOP, Stock = STOCKS, Action = AUTO },
+	MAC10 = { Muzzle = MUZZLES, Mag = MAGS, Action = AUTO }, -- its bolt runs in the top, where a sight would be
+	P90 = { Muzzle = MUZZLES, Grip = LAMPS, Mag = LOOP, Action = AUTO }, -- its sight stays, and the magazine lies along the top
 	-- light machine guns: a sight on one rides on the lid
 	M249 = { Sight = NEAR_SIGHTS, Muzzle = MUZZLES, Grip = GRIPS, Mag = LOOP, Stock = PAD, Action = AUTO },
 	M60E4 = { Sight = NEAR_SIGHTS, Muzzle = MUZZLES, Grip = GRIPS, Mag = LOOP, Stock = PAD, Action = AUTO },
@@ -662,11 +670,30 @@ GunsmithConfig.Guns = table.freeze({
 	M9 = { Sight = ONE_DOT, Muzzle = PISTOL_MUZZLES, Mag = MAGS, Action = PULL },
 	Glock18 = { Sight = ONE_DOT, Muzzle = PISTOL_MUZZLES, Grip = LAMPS, Mag = MAGS, Action = AUTO },
 	Magnum357 = { Sight = ONE_DOT, Muzzle = table.freeze({ "Comp" }), Action = PULL },
+	DesertEagle = { Sight = ONE_DOT, Muzzle = table.freeze({ "Comp" }), Mag = MAGS, Action = PULL },
 	DualBerettas = {},
 	FlareGun = {},
 	-- and the launcher
 	RPG7 = {},
 }) :: { [string]: { [string]: { string } } }
+
+local onBench: { [string]: { [string]: { string } } } = {}
+local onBenchAt = -1
+
+--[[ The guns that lie on the bench of this server: all of the above but one whose file has not been imported
+     (Util/NewGuns). Everything asks this; the table itself is for the scripts that check it. ]]
+function GunsmithConfig.guns(): { [string]: { [string]: { string } } }
+	if onBenchAt ~= NewGuns.version() then
+		onBenchAt = NewGuns.version()
+		onBench = {}
+		for weaponId, places in GunsmithConfig.Guns do
+			if NewGuns.isIn(weaponId) then
+				onBench[weaponId] = places
+			end
+		end
+	end
+	return onBench
+end
 
 -- ── the level of a gun ──────────────────────────────────────────────────────
 
@@ -779,12 +806,12 @@ end
 
 -- Whether this gun lies on the bench at all.
 function GunsmithConfig.takes(weaponId: any): boolean
-	return typeof(weaponId) == "string" and GunsmithConfig.Guns[weaponId] ~= nil
+	return typeof(weaponId) == "string" and GunsmithConfig.guns()[weaponId] ~= nil
 end
 
 -- Whether this gun has a place for that part. Paint and charms go on every gun of the bench.
 function GunsmithConfig.fits(weaponId: string, id: string): boolean
-	local places = GunsmithConfig.Guns[weaponId]
+	local places = GunsmithConfig.guns()[weaponId]
 	if not places then
 		return false
 	end
@@ -802,7 +829,7 @@ end
 --[[ Calls `look` with everything that goes on this gun and the level it wants: parts, then paint, then charms. What lies
      under a lamp of THE LONG NIGHT is left out: a gun's level does not open it, so no level may promise it. ]]
 local function eachFor(weaponId: string, look: (id: string, level: number) -> ())
-	local places = GunsmithConfig.Guns[weaponId]
+	local places = GunsmithConfig.guns()[weaponId]
 	if not places then
 		return
 	end

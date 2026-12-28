@@ -9,6 +9,7 @@
 	  BreakOpen   its barrels tip open: the Sawn-Off
 	  Magazine    a slide or a bolt that runs, and a magazine: pistols, submachine guns, rifles
 	  Shells      one shell after the other: the pump guns, and one that needs no pumping
+	  Levered     round by round as well, and a lever that is worked after every shot
 	  Pair        two pistols, one in each hand
 	  Staged      all that are loaded like no other, each as it is written down in Plays
 	  TubeLoad    a launcher that is its owner's own model, made ready for that: what it is loaded with
@@ -38,6 +39,7 @@ local BreakOpen = require(Guns.BreakOpen)
 local Charm = require(Guns.Charm)
 local Fitted = require(Guns.Fitted)
 local Held = require(Guns.Held)
+local Levered = require(Guns.Levered)
 local Lights = require(Guns.Lights)
 local TubeLoad = require(Guns.TubeLoad)
 local Magazine = require(Guns.Magazine)
@@ -49,11 +51,12 @@ local Shells = require(Guns.Shells)
 local GunMotion = {}
 
 local rig: Rig.Rig? = nil
-local kind: "BreakOpen" | "Magazine" | "Pair" | "Staged" | "Shells" | nil = nil
+local kind: "BreakOpen" | "Levered" | "Magazine" | "Pair" | "Staged" | "Shells" | nil = nil
 local full = 1
 
 function GunMotion.clear()
 	BreakOpen.stop()
+	Levered.stop()
 	Magazine.stop()
 	Pair.stop()
 	Staged.stop()
@@ -138,6 +141,9 @@ function GunMotion.fit(built: Model, magazine: number, one: boolean, launcher: s
 	elseif BreakOpen.fits(found) then
 		kind = "BreakOpen"
 		BreakOpen.start(found, full)
+	elseif Levered.fits(found) then
+		kind = "Levered"
+		Levered.start(found)
 	elseif Shells.fits(found) then
 		kind = "Shells"
 		Shells.start(found)
@@ -171,13 +177,15 @@ function GunMotion.lean(held: number): (CFrame, Vector3)
 		return Pair.lean(held)
 	elseif kind == "Staged" then
 		return Staged.lean(held)
+	elseif kind == "Levered" then
+		return Levered.lean(held)
 	end
 	return (if kind == "Shells" then Shells.lean else Magazine.lean)(held)
 end
 
--- Whether it has a fore-end that is seen to be worked. Then what was fired comes out with that.
+-- Whether it has a fore-end that is seen to be worked, or a lever. Then what was fired comes out with that.
 function GunMotion.pumps(): boolean
-	return kind == "Shells" and rig ~= nil and rig.pieces[GunPieces.Pump] ~= nil
+	return kind == "Levered" or kind == "Shells" and rig ~= nil and rig.pieces[GunPieces.Pump] ~= nil
 end
 
 --[[ Whether it leaves the picture for its reload, and so has to from the sights as well: two pistols,
@@ -189,6 +197,7 @@ end
 --[[ It was out of the picture for a while, behind a menu or a cutscene, and stood still meanwhile. What it
      was doing after a shot is over then: it is not to be seen or heard all that later. ]]
 function GunMotion.settle()
+	Levered.settle()
 	Magazine.settle()
 	Pair.settle()
 	Staged.settle()
@@ -210,12 +219,17 @@ function GunMotion.keeps(): boolean
 	return GunMotion.pumps() or (kind == "Staged" and Staged.keeps())
 end
 
--- The fore-end is worked, now: a beat after a shot, and at the end of a reload.
+-- The fore-end is worked, now, or the lever: a beat after a shot, and at the end of a reload.
 function GunMotion.pump()
-	if GunMotion.pumps() then
+	if kind == "Levered" then
+		Levered.pump()
+	elseif GunMotion.pumps() then
 		Shells.pump()
 	end
 end
+
+-- For a chute in its underside. A casing is thrown to the right and a little up, and this makes that straight down.
+local CHUTE = CFrame.Angles(0, 0, math.rad(-113))
 
 --[[ Where a hull or a casing leaves it, in the world, and it flies to the right of that: where the
      gun says, or beside the bolt, or the slide. Nil for a gun nothing is known of. ]]
@@ -223,7 +237,8 @@ function GunMotion.port(built: Model): CFrame?
 	if kind == "Pair" then
 		return Pair.port()
 	elseif rig and rig.eject then
-		return built:GetPivot() * CFrame.new(rig.eject)
+		-- (Below the grip there is nothing to throw it: it falls out.)
+		return built:GetPivot() * CFrame.new(rig.eject) * (if rig.eject.Y < 0 then CHUTE else CFrame.identity)
 	end
 	local bolt = rig and (rig.pieces[GunPieces.Bolt] or rig.pieces[GunPieces.Slide])
 	if not bolt then
@@ -273,6 +288,8 @@ function GunMotion.step(
 		events, fallen = BreakOpen.step(now, pivot, dt, ammo, progress)
 	elseif kind == "Staged" then
 		events, fallen = Staged.step(now, pivot, dt, ammo, progress, tail or -1, reserve or -1)
+	elseif kind == "Levered" then
+		events = Levered.step(now, pivot, dt, ammo, progress, tail or -1)
 	elseif kind == "Shells" then
 		events = Shells.step(now, pivot, dt, ammo, progress, tail or -1)
 	elseif kind == "Magazine" then

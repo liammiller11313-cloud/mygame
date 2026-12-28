@@ -224,6 +224,7 @@ type State = {
 	hit: { [Player]: boolean }, -- who this charge has already thrown aside
 	ignore: { Instance },
 	probe: RaycastParams,
+	room: Support.Room,
 }
 
 -- Weak keys: a Charger despawned rather than killed never reaches onDeath, and a
@@ -267,6 +268,7 @@ local function ensure(model: Model): State
 			hit = {},
 			ignore = ignore,
 			probe = probe,
+			room = Support.newRoom(),
 		}
 		states[model] = state
 	end
@@ -889,6 +891,7 @@ local function stepStalk(model: Model, brain: any, state: State, root: BasePart,
 	local target = state.target
 	local _, targetRoot = Support.rootOf(target)
 	if not target or not targetRoot then
+		Support.deny(brain, if now < state.readyAt then "NotYet" else "Nobody")
 		return
 	end
 
@@ -899,9 +902,11 @@ local function stepStalk(model: Model, brain: any, state: State, root: BasePart,
 	end
 
 	if now < state.readyAt then
+		Support.deny(brain, "NotYet")
 		return
 	end
-	if distance < CHARGE_MIN_RANGE or distance > CHARGE_MAX_RANGE then
+	if distance > CHARGE_MAX_RANGE then
+		Support.deny(brain, "Nobody")
 		return
 	end
 
@@ -913,6 +918,23 @@ local function stepStalk(model: Model, brain: any, state: State, root: BasePart,
 	-- A charge into a wall is a wasted charge, so it needs a real sightline to
 	-- the target before it commits to one.
 	if not sees(state, root, character, targetRoot) then
+		Support.deny(brain, "NoWay")
+		return
+	end
+	if
+		(distance < CHARGE_MIN_RANGE or state.room.backing)
+		and not Support.makeRoom(
+			model,
+			brain,
+			state.room,
+			root,
+			targetRoot,
+			distance,
+			CHARGE_MIN_RANGE,
+			DEFINITION.walkSpeed,
+			dt
+		)
+	then
 		return
 	end
 
@@ -1127,6 +1149,7 @@ function Charger.onUpdate(model: Model, brain: any, dt: number)
 		stepRecover(model, brain, state)
 	else
 		stepStalk(model, brain, state, root, dt, now)
+		Support.keepRoom(model, brain, state.room, state.phase == PHASE.Stalk, dt)
 	end
 end
 

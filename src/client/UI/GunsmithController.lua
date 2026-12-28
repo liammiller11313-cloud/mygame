@@ -41,6 +41,7 @@ local EconomyConfig = require(Shared.Config.EconomyConfig)
 local Enums = require(Shared.Enums)
 local GunBuild = require(Shared.Util.GunBuild)
 local GunsmithConfig = require(Shared.Config.GunsmithConfig)
+local NewGuns = require(Shared.Util.NewGuns)
 local ProgressionConfig = require(Shared.Config.ProgressionConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
@@ -54,6 +55,7 @@ local Glass = require(script.Parent.Gunsmith.Glass)
 local Glyph = require(script.Parent.Glyph)
 local Hold = require(script.Parent.Gunsmith.Hold)
 local Keys = require(script.Parent.Gunsmith.Keys)
+local Later = require(script.Parent.Later)
 local OnMat = require(script.Parent.Gunsmith.OnMat)
 local SafeArea = require(script.Parent.SafeArea)
 local Scene = require(script.Parent.Gunsmith.Scene)
@@ -86,6 +88,8 @@ local player = Players.LocalPlayer
 local GunsmithController = {}
 local trove = Trove.new()
 
+local gui: ScreenGui
+local furnish: () -> ()
 local glass: any = nil
 local keys: any = nil
 
@@ -113,6 +117,8 @@ local state = {
 	-- The name being typed; and the letters on their way onto the tape.
 	typed = "",
 	typing = false,
+	-- When a finger's press on NAME asked for the keys. 0 while they are on their way back, -1 for never.
+	keysAt = -1,
 	punch = nil :: any,
 	-- How dark the glass is, and where it is going.
 	dark = 0,
@@ -227,7 +233,7 @@ local function idsOf(at: string): { string }
 	elseif at == "Charm" then
 		return inDrawer(GunsmithConfig.CharmOrder)
 	end
-	local places = GunsmithConfig.Guns[state.weaponId]
+	local places = GunsmithConfig.guns()[state.weaponId]
 	return places and places[at] or {}
 end
 
@@ -289,7 +295,7 @@ local function nothingYet(): boolean
 	if state.taught or not SmithStore:isReady() then
 		return false
 	end
-	for weaponId in GunsmithConfig.Guns do
+	for weaponId in GunsmithConfig.guns() do
 		if SmithStore:gun(weaponId).text ~= "" then
 			return false
 		end
@@ -679,7 +685,7 @@ local function modelOf(): any
 	local model: any =
 		{ view = view, page = state.page, pages = 1, slots = {}, shelf = {}, items = {}, guns = {} }
 
-	local places = if how == "all" then GunsmithConfig.Guns[state.weaponId] else {}
+	local places = if how == "all" then GunsmithConfig.guns()[state.weaponId] else {}
 	for _, slot in GunsmithConfig.Slots do
 		if places[slot] then
 			local news = false
@@ -1136,7 +1142,7 @@ function press.place(which: string | number)
 	end
 	local how = standing()
 	if isSlot(at) then
-		local places = GunsmithConfig.Guns[state.weaponId]
+		local places = GunsmithConfig.guns()[state.weaponId]
 		if how ~= "all" or not places or not places[at] then
 			return
 		end
@@ -1151,6 +1157,7 @@ function press.place(which: string | number)
 	     belongs, and with no wait between, so that it is still the tap that asks for them. ]]
 	if state.at == "Name" and state.scheme == "Touch" and (offer() :: any).does then
 		follow()
+		state.keysAt = os.clock()
 		glass.label.box:CaptureFocus()
 	end
 end
@@ -1223,6 +1230,7 @@ function press.main()
 		glass.label.box:CaptureFocus()
 	elseif does == "name" or does == "unname" then
 		local text = if does == "name" then trimmed(state.typed) else ""
+		state.keysAt = -1
 		glass.label.box:ReleaseFocus()
 		if SmithStore:name(state.weaponId, text) then
 			UiSound.play(AudioConfig.UI.MenuConfirm)
@@ -1380,7 +1388,34 @@ local function keyboardTop(): number
 	return if ok and typeof(top) == "number" then top / glass.factor else 0
 end
 
+--[[ NAME is pressed twice by many a thumb, and the second press lands beside the tape, which has gone up over the
+     keys by then: that took the keys away as they came. For so long after the first press they come back. ]]
+local TWICE = 0.6
+local BACK_AFTER = 0.1
+
 function press.typing(on: boolean, enter: boolean?)
+	local since = state.keysAt
+	if
+		not on
+		and not enter
+		and state.open
+		and state.at == "Name"
+		and since > 0
+		and os.clock() - since < TWICE
+	then
+		state.keysAt = 0
+		task.delay(BACK_AFTER, function()
+			if
+				state.open
+				and not state.leaving
+				and state.at == "Name"
+				and state.keysAt == 0
+				and not state.punch
+			then
+				glass.label.box:CaptureFocus()
+			end
+		end)
+	end
 	state.typing = on
 	if not on then
 		-- Also when BACK took the box away: the tape must not hang there without keys the next time.
@@ -1624,6 +1659,10 @@ end
 function GunsmithController:open(weaponId: string?, from: string?)
 	local came = if typeof(from) == "string" then from else "menu"
 	local asked = if typeof(weaponId) == "string" and weaponId ~= "" then weaponId else nil
+	-- One whose file is not there cannot lie on the mat.
+	if asked and not NewGuns.isIn(asked) then
+		asked = nil
+	end
 	if state.open and not state.leaving then
 		-- Asked again without a gun, as the bench in a round is by a second press: what lies there stays.
 		if asked and asked ~= state.weaponId then
@@ -1645,6 +1684,7 @@ function GunsmithController:open(weaponId: string?, from: string?)
 		refuse("THE FILM IS NOT OVER YET. TRY AGAIN")
 		return
 	end
+	furnish()
 	state.open = true
 	state.leaving = false
 	state.run += 1
@@ -1714,6 +1754,7 @@ end
 
 --[[ Where something is on this screen, for whoever shows somebody new around (UI/TourController). ]]
 function GunsmithController:spot(name: string): ({ GuiObject }, GuiButton?)
+	furnish()
 	if name == "Back" then
 		return { glass.back.holder }, glass.back.holder
 	elseif name == "Main" then
@@ -1879,17 +1920,20 @@ end
 -- ── lifecycle ───────────────────────────────────────────────────────────────
 
 function GunsmithController:init()
-	glass = Glass.new(trove, press)
-	keys = Keys.new(glass.gui, press)
+	gui = Glass.screen(trove)
+	furnish = Later.on("GunsmithController", function()
+		glass = Glass.new(gui, trove, press)
+		keys = Keys.new(gui, press)
+	end)
 end
 
 function GunsmithController:start()
-	trove:add(WayBack.on(glass.gui, function()
+	trove:add(WayBack.on(gui, function()
 		press.back()
 	end))
-	trove:connect(glass.gui:GetPropertyChangedSignal("Enabled"), function()
+	trove:connect(gui:GetPropertyChangedSignal("Enabled"), function()
 		-- PAUSED has gone from in front of it, and a controller is on one of its buttons again.
-		if glass.gui.Enabled and scene then
+		if gui.Enabled and scene then
 			refresh()
 		end
 	end)

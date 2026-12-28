@@ -26,7 +26,7 @@ PATTERNS = ('Solid', 'Blotch', 'Tiger', 'Wally', 'Gold', 'Gilt')
 NIGHT = ('Rain', 'Static', 'Cracks', 'Edition', 'Drips', 'Pools')                 # the six of THE LONG NIGHT, for models/Paint-3.glb
 NOT_ON_THE_BENCH = ('Flamethrower', 'FlintLock', 'TeslaRifle')
 STEPS = {'Gold': 64, 'Gilt': 256, 'Pools': 256}                         # shades in a picture: 34 where nothing is said. A light that fades into the dark needs them
-SMALL = ('DualBerettasL', 'DualBerettasR', 'FlareGun', 'FlintLock', 'Glock18', 'M1911A1', 'M9', 'Magnum357')     # twice as many texels a stud as a rifle
+SMALL = ('DualBerettasL', 'DualBerettasR', 'FlareGun', 'FlintLock', 'Glock18', 'M1911A1', 'M9', 'Magnum357', 'DesertEagle', 'MAC10')     # twice as many texels a stud as a rifle
 
 c4 = lambda a: np.ascontiguousarray(a, 'f4')
 def S(x, a, b): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
@@ -86,6 +86,8 @@ class Gun:
         g.name, g.W = name, size; g.pieces, P, N, U, I = guns.load(name); T = np.concatenate([P, N, U], 2).reshape(-1, 24); G = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0])
         img = np.zeros((size, size, 9), 'f4'); id_ = np.full((size, size), -1, 'i4'); g.twice = C.raster(c4(T), np.ascontiguousarray(I, 'i4'), len(T), size, size, img, id_)
         g.on = id_ >= 0; g.id = id_[g.on]; q = img[g.on]; g.P, g.N, g.G = (c4(q[:, a:a + 3]) for a in (0, 3, 6)); g.lo, g.hi = P.min((0, 1)), P.max((0, 1)); g.long = g.hi[2] - g.lo[2]; g.small = name in SMALL
+        # (a triangle that is next to nothing in the unwrap throws the few texels it covers far off the gun: back onto it with them)
+        off = ~((g.P > g.lo - .01) & (g.P < g.hi + .01)).all(1); g.P[off] = np.clip(np.nan_to_num(g.P[off]), g.lo, g.hi); g.N[off] = g.G[off]
         f = os.path.join(HERE, 'cache', f'{name}_{size}.npz')
         if os.path.exists(f): z = np.load(f); g.sky, g.whole, g.edge, g.wide = z['sky'], z['whole'], z['edge'], float(z['wide'])
         elif size > 512 and os.path.exists(f.replace(f'_{size}.', '_512.')): g.smaller(np.load(f.replace(f'_{size}.', '_512.')), P, T, I)

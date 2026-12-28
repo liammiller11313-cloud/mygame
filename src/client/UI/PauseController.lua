@@ -117,6 +117,9 @@ local player = Players.LocalPlayer
 
 -- ── layout, in reference pixels ─────────────────────────────────────────────
 local BUTTON_SIZE = LAYOUT.PauseButtonSize
+--[[ What a finger has of it: 45 points on the smallest phone, where the disk is 30. It reaches into the corner,
+     where nothing else is, and not to the button with the people on it at its left. ]]
+local BUTTON_REACH = 20
 
 --[[ Drawn as two bars rather than set as a pause character: the display faces
      this interface uses are Latin text faces, and a glyph one of them happens
@@ -141,6 +144,9 @@ local ENTRY_HEIGHT = PANEL.RowHeightTouch
 local ENTRY_GAP = 8
 -- How see-through the question is.
 local ASK_FILL = 0.08
+--[[ And how much of the world is seen through a row of the list. On a phone the list is as tall as the glass: the
+     round's clock is behind RESUME and the item slots are behind LEAVE MATCH, and both came through the words. ]]
+local ENTRY_FILL = if UserInputService.TouchEnabled then 0.03 else PANEL.RaisedFill
 
 local ENTRIES = {
 	{ id = "Resume", title = "RESUME", line = "Back to it." },
@@ -882,10 +888,12 @@ local function buildButton()
 	pauseButton.AnchorPoint = Vector2.new(1, 0)
 	pauseButton.Position = UDim2.new(1, -LAYOUT.ScreenMargin, 0, LAYOUT.ScreenMargin)
 	pauseButton.Size = UDim2.fromOffset(BUTTON_SIZE, BUTTON_SIZE)
-	pauseButton.BackgroundColor3 = COLOR.Panel
-	pauseButton.BackgroundTransparency = 0.25
-
-	Widgets.edge(pauseButton)
+	Widgets.round(pauseButton)
+	local disk = Widgets.face(pauseButton)
+	disk.BackgroundColor3 = COLOR.Panel
+	disk.BackgroundTransparency = 0.25
+	Widgets.edge(disk)
+	Widgets.reach(pauseButton, BUTTON_REACH, 0, 0, BUTTON_REACH)
 
 	for index = 1, 2 do
 		local bar = Widgets.frame(pauseButton, "Bar" .. index, COLOR.TextSecondary, 0)
@@ -913,7 +921,7 @@ local function buildEntry(index: number, definition: any, row: number)
 		then UDim2.new(0.5, -ENTRY_GAP * 0.5, 0, ENTRY_HEIGHT)
 		else UDim2.new(1, 0, 0, ENTRY_HEIGHT)
 	button.BackgroundColor3 = COLOR.PanelRaised
-	button.BackgroundTransparency = PANEL.RaisedFill
+	button.BackgroundTransparency = ENTRY_FILL
 	local stroke = Widgets.edge(button, SHAPE.Row)
 
 	local bar = Widgets.stripe(button, "Bar", COLOR.Accent)

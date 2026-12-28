@@ -25,6 +25,9 @@ There is no reply remote and there does not need to be one. The answer is the
 `FL_Paused` attribute on Workspace, which every client watches anyway — a
 refusal is simply the attribute not changing.
 
+Leaving the match ends it, on the server, and whoever has left cannot ask for one. A round that stands still never looks
+whether it is lost, so a pause nobody was in could hold a server for good.
+
 ### It lasts as long as anything of it is up
 
 SETTINGS, HOW TO PLAY, BACKPACK, CAREER, RANKS and REQUISITIONS each take the place of

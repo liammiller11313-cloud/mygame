@@ -53,11 +53,14 @@ local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
+local FreeSpot = require(script.Parent.FreeSpot)
 local GamepadFocus = require(script.Parent.GamepadFocus)
 local Glyph = require(script.Parent.Glyph)
 local LobbyClock = require(script.Parent.LobbyClock)
 local PartyFace = require(script.Parent.PartyFace)
+local SafeArea = require(script.Parent.SafeArea)
 local ScaleLayer = require(script.Parent.ScaleLayer)
+local TouchLayout = require(script.Parent.TouchLayout)
 local UiMotion = require(script.Parent.UiMotion)
 local UiSound = require(script.Parent.UiSound)
 local Widgets = require(script.Parent.Widgets)
@@ -96,6 +99,12 @@ local CARD_PAD = 16
 local CARD_FACE = 60
 local CARD_BUTTON = 60
 local CARD_TOP = 14
+-- The same card on a phone: one line, because there is no page there with room for two.
+local CARD_LOW = 72
+local CARD_LOW_FACE = 48
+local CARD_LOW_BUTTON = 104
+-- A page that has just opened is asked again after this: it is laid out then, and has come to rest.
+local SETTLES = 0.4
 local NOTICE_HEIGHT = 58
 -- Over a map vote, whose first words start 67 px down on a computer.
 local NOTICE_HEIGHT_VOTE = 46
@@ -640,6 +649,13 @@ local function buildCard()
 		height = height,
 		face = face,
 		name = name,
+		words = words,
+		join = join,
+		no = no,
+		x = 0,
+		falls = {},
+		spotFor = "",
+		spotAt = 0,
 		keys = {
 			{ sign = joinKey, code = Enum.KeyCode.ButtonX },
 			{ sign = noKey, code = Enum.KeyCode.ButtonY },
@@ -662,8 +678,40 @@ local function buildCard()
 	end)
 end
 
+-- One line on a phone, and two on everything larger.
+local function shapeCard(low: boolean)
+	if card.low == low then
+		return
+	end
+	card.low = low
+	local face = if low then CARD_LOW_FACE else CARD_FACE
+	local pad = if low then (CARD_LOW - CARD_LOW_FACE) / 2 else CARD_PAD
+	card.height = if low then CARD_LOW else CARD_PAD * 2 + CARD_FACE + 14 + CARD_BUTTON
+	card.face:resize(face)
+	card.face.frame.Position = UDim2.fromOffset(pad, pad)
+	local left = pad + face + (if low then 10 else 16)
+	local right = if low then CARD_LOW_BUTTON * 2 + 8 * 3 else CARD_PAD
+	card.name.TextSize = if low then TEXT.Large else TEXT.Heading
+	card.name.Position = UDim2.fromOffset(left, if low then 12 else CARD_PAD + 2)
+	card.name.Size = UDim2.new(1, -left - right, 0, if low then 26 else 32)
+	card.words.TextSize = if low then TEXT.Small else TEXT.Large - 2
+	card.words.Position = UDim2.fromOffset(left, if low then 38 else CARD_PAD + 36)
+	card.words.Size = UDim2.new(1, -left - right, 0, if low then 20 else 22)
+	for index, button in { card.join, card.no } do
+		if low then
+			button.Position = UDim2.new(1, -(CARD_LOW_BUTTON + 8) * (3 - index), 0, 8)
+			button.Size = UDim2.fromOffset(CARD_LOW_BUTTON, CARD_LOW - 16)
+		else
+			button.Position =
+				UDim2.new((index - 1) / 2, if index == 1 then CARD_PAD else 5, 1, -CARD_PAD - CARD_BUTTON)
+			button.Size = UDim2.new(0.5, -CARD_PAD - 5, 0, CARD_BUTTON)
+		end
+	end
+end
+
 --[[ Where the card hangs: at the top in the middle, or under the lobby's clock while
-     that is there. And no wider than the screen it is on. ]]
+     that is there. And no wider than the screen it is on. On a phone it goes where it
+     takes the least away from the page that is open (UI/FreeSpot), and never the way out. ]]
 function MenuParty:_place()
 	if not card or not card.gui.Enabled then
 		return
@@ -682,19 +730,43 @@ function MenuParty:_place()
 		width = CARD_WIDTH
 	end
 	local tall = if state.vote then NOTICE_HEIGHT_VOTE else NOTICE_HEIGHT
+	local screen, x = TouchLayout.now(), 0
+	local aside = UITheme.Panel.StepAside and screen.touch and screen.short
+	shapeCard(aside)
+	if aside and not state.vote then
+		local both = if not card.frame.Visible
+			then tall
+			else card.height + (if card.notice.Visible then 10 + tall else 0)
+		local now = os.clock()
+		local key = string.format("%s %d %d %d", FreeSpot.page(card.gui), top, width, both)
+		if card.spotFor ~= key then
+			card.spotFor, card.spotAt = key, now + SETTLES
+			card.spotX, card.spotTop = FreeSpot.find(card.gui, width, both, top)
+		elseif card.spotAt > 0 and now >= card.spotAt then
+			card.spotAt = 0
+			card.spotX, card.spotTop = FreeSpot.find(card.gui, width, both, top)
+		end
+		x, top = card.spotX - math.floor(SafeArea.usable(card.gui) / 2 + 0.5), card.spotTop
+	end
 	if
 		card.top ~= top
 		or card.width ~= width
 		or card.tall ~= tall
+		or card.x ~= x
+		or card.shaped ~= card.low
 		or card.noticeUnder ~= card.frame.Visible
 	then
-		card.tall = tall
+		card.tall, card.x, card.shaped = tall, x, card.low
 		card.noticeFace:resize(tall - 16)
 		card.top, card.width, card.noticeUnder = top, width, card.frame.Visible
-		card.frame.Position = UDim2.new(0.5, 0, 0, top)
+		-- A page that opens while it is still coming down: the way down led to the old place, and ended there.
+		for _, fall in card.falls do
+			fall:Cancel()
+		end
+		card.frame.Position = UDim2.new(0.5, x, 0, top)
 		card.frame.Size = UDim2.fromOffset(width, card.height)
 		card.notice.Position =
-			UDim2.new(0.5, 0, 0, top + (if card.frame.Visible then card.height + 10 else 0))
+			UDim2.new(0.5, x, 0, top + (if card.frame.Visible then card.height + 10 else 0))
 		card.notice.Size = UDim2.fromOffset(width, tall)
 	end
 end
@@ -702,15 +774,17 @@ end
 -- Down into its place, or simply there with motion turned down.
 local function drop(frame: Frame, y: number)
 	if UiMotion.isReduced() then
-		frame.Position = UDim2.new(0.5, 0, 0, y)
+		frame.Position = UDim2.new(0.5, card.x, 0, y)
 		return
 	end
-	frame.Position = UDim2.new(0.5, 0, 0, y - DROP)
-	TweenService:Create(
+	frame.Position = UDim2.new(0.5, card.x, 0, y - DROP)
+	local fall = TweenService:Create(
 		frame,
 		TweenInfo.new(DROP_TIME, Enum.EasingStyle.Quart, Enum.EasingDirection.Out),
-		{ Position = UDim2.new(0.5, 0, 0, y) }
-	):Play()
+		{ Position = UDim2.new(0.5, card.x, 0, y) }
+	)
+	card.falls[frame] = fall
+	fall:Play()
 end
 
 function MenuParty:_refreshCard()
@@ -735,6 +809,10 @@ function MenuParty:_refreshCard()
 	local arrived = up and state.offered ~= offer
 	state.offered = if up then offer else ""
 	card.frame.Visible = up
+	if arrived then
+		-- Looked for anew: the page is the one the last card came to, and what is on it need not be.
+		card.spotFor = ""
+	end
 	self:_place()
 	if arrived then
 		UiSound.play(AudioConfig.UI.Callout)
@@ -772,6 +850,9 @@ function MenuParty:notice(text: string, about: string?)
 	card.notice.Visible = true
 	card.gui.Enabled = true
 	card.noticeUnder = nil
+	if not card.frame.Visible then
+		card.spotFor = ""
+	end
 	self:_place()
 	drop(card.notice, card.top + (if card.frame.Visible then card.height + 10 else 0))
 end

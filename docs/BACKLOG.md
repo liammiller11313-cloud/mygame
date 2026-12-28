@@ -16,6 +16,23 @@ each one names where the answer ended up.
 
 ---
 
+## The day Beta goes out
+
+What has to change on that one day, all of it in one version:
+
+- [ ] `GameConfig.Version` says BETA. It stands in the corner of the main menu.
+- [ ] `BEFORE_BETA = false` at the top of `src/server/Economy/BadgeService.lua`: ALPHA SURVIVOR is not given any more, and whoever
+      has it keeps it.
+- [ ] The name card **ALPHA** ("for playing before Beta") stops with it. Today everybody has it, and nothing about it is stored:
+      `LookConfig.isEarned` says yes to anybody. From that day on it has to go by the badge in the profile.
+- [ ] Whoever played before the badge was there (before alpha 80a) and has not been back since has neither. When a Beta server
+      reads a profile for the first time, one that has rounds in it and no badge belongs to such a player, and gets both. A new
+      player's profile is empty at that moment. So the profile needs a mark that a Beta server has seen it.
+- [ ] `docs/STORE_PAGE.md` says "This game is in alpha", and so does the text on Roblox.
+- [ ] Restart all servers (Creator Dashboard).
+
+---
+
 ## Still open
 
 ### 1. Jump does not work on iPad

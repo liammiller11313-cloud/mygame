@@ -72,6 +72,7 @@ local Workspace = game:GetService("Workspace")
 local HitFeel = require(script.Parent.HitFeel)
 local MuzzleFlash = require(script.Parent.MuzzleFlash)
 local TeamLasers = require(script.Parent.TeamLasers)
+local WorkedGuns = require(script.Parent.WorkedGuns)
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local BenchRoom = require(Shared.Util.BenchRoom)
@@ -1505,6 +1506,7 @@ local function onWeaponFired(payload: any)
 	local text = if isPlayer and typeof(payload.weaponId) == "string"
 		then GunBuild.of(shooter, payload.weaponId)
 		else nil
+	WorkedGuns.fired(shooter, payload.weaponId)
 	ImpactController:muzzleFlash(frame, direction.Unit, payload.weaponId, text)
 end
 
@@ -1554,6 +1556,7 @@ local function update(_deltaTime: number)
 	updateFlashes(now)
 	updateHoles(now)
 	TeamLasers.step(folder, now, enabled)
+	WorkedGuns.step(now)
 end
 
 function ImpactController:init()
@@ -1565,6 +1568,7 @@ function ImpactController:init()
 	trove:connect(Players.PlayerRemoving, function(leaving: Player)
 		muzzles[leaving] = nil
 		TeamLasers.leave(leaving)
+		WorkedGuns.leave(leaving)
 	end)
 
 	adoptDeviceScale()
@@ -1583,6 +1587,7 @@ end
 
 function ImpactController:destroy()
 	TeamLasers.clear()
+	WorkedGuns.clear()
 	trove:destroy()
 	table.clear(tracers)
 	tracerHost = nil

@@ -39,6 +39,9 @@
 	  Adding one at roughly $5,000 keeps the pace where it is; adding one at
 	  $20,000 does not, and the model will say so.
 
+	  With the five guns of Util/NewGuns, which are only there once their file is, it
+	  is 37 weapons, $194,900 and 2.22 won rounds each. economy.py counts them in.
+
 	  The RPG-7 is in none of these numbers. It is marked `prestige`, which takes
 	  it out of the roster sum on purpose — see the field itself. economy.py
 	  prints it on its own line, at ten further won rounds, so it is measured
@@ -93,6 +96,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Enums = require(Shared.Enums)
+local NewGuns = require(Shared.Util.NewGuns)
 
 local EconomyConfig = {}
 
@@ -397,6 +401,8 @@ EconomyConfig.Catalogue = table.freeze({
 	-- Nudged with the shotguns it belongs to. The highest single-pull damage of
 	-- anything that is not a launcher, and two shells to deliver it with.
 	{ id = Enums.Weapon.SawnOff, category = "SECONDARY", price = 4600 },
+	-- Under the Magnum by as much as it does less.
+	{ id = Enums.Weapon.DesertEagle, category = "SECONDARY", price = 5000 },
 	{ id = Enums.Weapon.Magnum357, category = "SECONDARY", price = 6000 },
 	--[[
 		The RPG-7, and the most expensive thing in the game by a factor of two.
@@ -415,7 +421,7 @@ EconomyConfig.Catalogue = table.freeze({
 		category = "SECONDARY",
 		price = 24000,
 		prestige = true,
-		blurb = "Four rockets. Kills the Tank, the horde, and you.",
+		blurb = "Four rockets. Kills a horde, and you. Hurts a Tank.",
 	},
 
 	--[[
@@ -460,10 +466,16 @@ EconomyConfig.Catalogue = table.freeze({
 	-- SMGs. The UMP is the free primary, so everything near it is priced as a
 	-- sidegrade rather than as an upgrade.
 	{ id = Enums.Weapon.UMP45, category = "PRIMARY", price = 0 },
+	--[[ The second gun somebody new can pay for, after the M9: a round and a half. This row, the P90's, the Desert
+	     Eagle's, the Lever-Action's and the Crossbow's are only on the shelves once their file has been
+	     imported (stock, below). ]]
+	{ id = Enums.Weapon.MAC10, category = "PRIMARY", price = 2400 },
 	{ id = Enums.Weapon.PPSh41, category = "PRIMARY", price = 3500 },
 	{ id = Enums.Weapon.MP7A1, category = "PRIMARY", price = 4500 },
 	{ id = Enums.Weapon.AKS74U, category = "PRIMARY", price = 4800 },
 	{ id = Enums.Weapon.KrissVector, category = "PRIMARY", price = 6500 },
+	-- The dearest of them: the easiest to hit with, and fifty rounds of it.
+	{ id = Enums.Weapon.P90, category = "PRIMARY", price = 7200 },
 
 	-- Rifles. The middle and top of the roster.
 	{ id = Enums.Weapon.M4A1, category = "PRIMARY", price = 5500 },
@@ -486,6 +498,9 @@ EconomyConfig.Catalogue = table.freeze({
 
 	-- Marksman. Priced above the rifles because they reward a different game
 	-- rather than a better one.
+	-- (These two are the cheap end of it: one is worked by hand, and the other has one bolt.)
+	{ id = Enums.Weapon.Crossbow, category = "PRIMARY", price = 5400 },
+	{ id = Enums.Weapon.LeverAction, category = "PRIMARY", price = 6000 },
 	{ id = Enums.Weapon.ScopedMk18, category = "PRIMARY", price = 9000 },
 	{ id = Enums.Weapon.MK11, category = "PRIMARY", price = 7200 },
 	{ id = Enums.Weapon.M24, category = "PRIMARY", price = 7600 },
@@ -525,10 +540,29 @@ for _, entry in EconomyConfig.Catalogue do
 	byId[entry.id] = entry
 end
 
+local onSale: { ShopEntry } = {}
+local onSaleAt = -1
+
+--[[ What the shop has on its shelves, in catalogue order: every row but those of a gun whose file has
+     not been imported (Util/NewGuns). Whatever lists, counts or adds up the catalogue goes through
+     here; the table itself is for the scripts that check it. ]]
+function EconomyConfig.stock(): { ShopEntry }
+	if onSaleAt ~= NewGuns.version() then
+		onSaleAt = NewGuns.version()
+		onSale = {}
+		for _, entry in EconomyConfig.Catalogue do
+			if NewGuns.isIn(entry.id) then
+				table.insert(onSale, entry)
+			end
+		end
+	end
+	return onSale
+end
+
 --[[ The catalogue row for an id, or nil. Nil means "not a thing this game
      sells", which is the answer a purchase request for a made-up id gets. ]]
 function EconomyConfig.get(id: string): ShopEntry?
-	if typeof(id) ~= "string" then
+	if typeof(id) ~= "string" or not NewGuns.isIn(id) then
 		return nil
 	end
 	return byId[id]
@@ -539,7 +573,7 @@ end
      the reading order a shop wants and it is not worth sorting at runtime. ]]
 function EconomyConfig.inCategory(category: string): { ShopEntry }
 	local out = {}
-	for _, entry in EconomyConfig.Catalogue do
+	for _, entry in EconomyConfig.stock() do
 		if entry.category == category then
 			table.insert(out, entry)
 		end
@@ -551,7 +585,7 @@ end
      returns nil rather than 0: zero is the price of the free starting weapons
      and must not also mean "cannot be bought". ]]
 function EconomyConfig.priceOf(id: string): number?
-	local entry = byId[id]
+	local entry = EconomyConfig.get(id)
 	if not entry or entry.soon then
 		return nil
 	end
@@ -565,7 +599,7 @@ end
      so nothing about the first round changes when the shop arrives. ]]
 function EconomyConfig.defaultOwned(): { [string]: boolean }
 	local owned = {}
-	for _, entry in EconomyConfig.Catalogue do
+	for _, entry in EconomyConfig.stock() do
 		if not entry.soon and entry.price <= 0 then
 			owned[entry.id] = true
 		end

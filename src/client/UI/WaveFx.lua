@@ -178,6 +178,8 @@ local STAMP_PAD = 10
 local STAMP_GAP = 16
 -- Between the pieces of the tally line.
 local TALLY_GAP = 18
+-- The longest money a phone's tally has room for with the XP beside it: +$999.
+local MONEY_ON_PHONE = 5
 
 -- Both jolts are one keyframe and an implied return to zero (UiMotion.Shake).
 local LAND_JOLT = table.freeze({ WAVE.LandDrop })
@@ -490,8 +492,20 @@ local function layoutTally(p: Parts)
 		total += downWidth + TALLY_GAP
 	end
 
-	local left = -total / 2
 	local screen = TouchLayout.now()
+	--[[ A wave worth four figures is a longer line than a phone has: it began under the level's card at the far
+	     left, and upright it filled the glass from edge to edge. The XP goes, which that card counts anyway. ]]
+	if
+		xp
+		and (
+			(screen.short and #card.moneyText > MONEY_ON_PHONE)
+			or total > screen.width - LAYOUT.ScreenMargin * 2
+		)
+	then
+		total -= xpWidth + TALLY_GAP
+		xp = nil
+	end
+	local left = -total / 2
 	if screen.short then
 		-- Left of the middle on a phone, where a full line is longer than up to the pad: NO ONE DOWN ran into MELEE.
 		local _, to = TouchLayout.promptRoom(screen)

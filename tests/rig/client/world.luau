@@ -86,7 +86,7 @@ return function(E)
 		-- `by` is what every part's frame is multiplied with from the left.
 		for _, each in object._k do
 			if each._c.isa.BasePart then
-				I.put(each, "CFrame", by * each._p.CFrame)
+				I.put(each, "CFrame", T.straight(by * each._p.CFrame))
 				follow(each)
 			elseif each._c.isa.Model and each._b and each._b.pivot then
 				each._b.pivot = by * each._b.pivot
@@ -101,7 +101,7 @@ return function(E)
 			local from = pivotOf(self)
 			local by = to * from:Inverse()
 			if self._c.isa.BasePart then
-				I.put(self, "CFrame", to * self._p.PivotOffset:Inverse())
+				I.put(self, "CFrame", T.straight(to * self._p.PivotOffset:Inverse()))
 				follow(self)
 			elseif self._c.name == "Camera" then
 				I.put(self, "CFrame", to)

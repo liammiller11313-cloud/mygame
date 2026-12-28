@@ -313,7 +313,7 @@ local function buildWords(self)
 	words.Size = UDim2.new(1, -16, 1, -14)
 	words.Position = UDim2.fromOffset(8, 12)
 	words.TextWrapped = true
-	words.Text = "TAP A TAPE.\nTAKE A PART OUT OF THE DRAWER.\nMAKE IT YOURS."
+	words.Text = "PICK A TAPE.\nTAKE A PART OUT OF THE DRAWER.\nMAKE IT YOURS."
 	local held = Widgets.frame(paper, "Tape", SMITH.Tape, 0.15)
 	held.AnchorPoint = Vector2.new(0.5, 0.5)
 	held.Position = UDim2.fromScale(0.5, 0)
@@ -338,7 +338,8 @@ end
 --[[ `on` is what is done with a press: back(), look(), board(), step(by), page(by), place(name), item(index),
      grab(index) -> boolean, drag(index, at), drop(index, at), gun(index), main(), typed(text),
      typing(on, enter?), turn(way), held(on). ]]
-function Glass.new(trove: any, on: any)
+-- The screen by itself, off and with nothing in it: `new` fills it when it is first sat down at (UI/Later).
+function Glass.screen(trove: any): ScreenGui
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "FL_Gunsmith"
 	gui.ResetOnSpawn = false
@@ -348,6 +349,10 @@ function Glass.new(trove: any, on: any)
 	gui.Enabled = false
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 	trove:add(gui)
+	return gui
+end
+
+function Glass.new(gui: ScreenGui, trove: any, on: any)
 	local layer = ScaleLayer.new(gui, "Scaled")
 
 	--[[ Nothing of the bench is pressed but through a tape or a tag, and a press beside them must not reach the
@@ -492,7 +497,7 @@ function Glass.layout(self, touch: boolean)
 	-- A phone's home bar lies over the last bit of the glass, whether it says so or not.
 	self.foot = if compact then math.min(tall - 4, 488) else tall - math.max(12, insets.titleSafeY)
 	local clock = SMITH.ClockWide * 0.5
-	local bar, buttons = insets.top - edges.top, insets.left - edges.left
+	local bar, buttons = insets.top, insets.left
 
 	-- ── the right side: money, sheet, button, target ──
 	local sheet = SMITH.Sheet
@@ -565,6 +570,7 @@ function Glass.layout(self, touch: boolean)
 	tag.paper.Size = UDim2.new(1, -arm * 1.1, 1, 0)
 	tag.button.Position = UDim2.fromOffset(arm, 0)
 	tag.button.Size = UDim2.new(1, -arm * 2, 1, 0)
+	Widgets.reach(tag.button, 0, math.max(UITheme.Panel.Thumb - tagTall, 0))
 	tag.room = room - arm * 2 - 6
 	for step, arrow in { [-1] = tag.before, [1] = tag.after } do
 		arrow:set(if step < 0 then "<" else ">", nil, "plain", tagTall - 8, 44)

@@ -51,6 +51,10 @@ local MAKER = {
 	tall = function(across: number, _compact: boolean): number
 		return math.floor((across - 18) / 4) + FOOT + 16
 	end,
+	-- A card says who it is and which level.
+	words = function(_thing: any): boolean
+		return true
+	end,
 	build = function(tile: any)
 		tile.name = Widgets.label(tile.face, "Name", FONT.Heading, 16, SMITH.Ink)
 		tile.name.TextTruncate = Enum.TextTruncate.AtEnd

@@ -257,7 +257,7 @@ end
      can be held count (ProfileService.holds): a gun out of a pass is worked on like any other. ]]
 local function gunFor(profiles: any, player: Player, id: string, level: number): (boolean, boolean)
 	local takes = false
-	for weaponId in GunsmithConfig.Guns do
+	for weaponId in GunsmithConfig.guns() do
 		if GunsmithConfig.fits(weaponId, id) and profiles:holds(player, weaponId) then
 			takes = true
 			if profiles:getGunLevel(player, weaponId) >= level then
@@ -709,7 +709,7 @@ function GunsmithService:sitDown(player: Player)
 		deskOf(player).moved = false
 		if isAtBench(player) then
 			local theirs: { [string]: boolean } = {}
-			for weaponId in GunsmithConfig.Guns do
+			for weaponId in GunsmithConfig.guns() do
 				theirs[weaponId] = profiles:holds(player, weaponId)
 			end
 			refit(player, theirs)
@@ -748,7 +748,7 @@ function GunsmithService:setTest(on: boolean): number
 	for _, player in Players:GetPlayers() do
 		if profiles and profiles:lendBench(player, on, TEST_DOLLARS, TEST_SCRIP) then
 			count += 1
-			refit(player, GunsmithConfig.Guns :: any)
+			refit(player, GunsmithConfig.guns() :: any)
 		end
 	end
 	return count

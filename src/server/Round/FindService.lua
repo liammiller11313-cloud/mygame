@@ -17,7 +17,9 @@
 	gold is the workbench's own (Shared/Util/GunPaint): a picture where the owner has imported Gold-1.glb, polished
 	metal where not, and it needs a gun with pieces that paint goes on, so one that has none is only laid out when
 	there is no other. It is the round's: an ordinary pickup with a line of a build on it, which goes with whoever
-	carries it, lies there in gold when it is dropped, and never comes near a profile.
+	carries it, lies there in gold when it is dropped, and never comes near a profile. Whoever dies with it or leaves
+	leaves it where they were, with what is in it and without the enchantment, which a death always spends; and where
+	nobody could get at it there, it is back where it was found.
 
 	── WHERE IT LIES ───────────────────────────────────────────────────────────
 	On a pad of the map's own, where a restock would lay a medkit, and nowhere else: whoever built the map chose
@@ -98,18 +100,21 @@ local random = Random.new()
 local gold: Gold? = nil
 local wanted: boolean? = nil
 local prizeTold = false
+-- Where it was found, and the pad it has been put back on.
+local home: { at: CFrame, pad: BasePart? }? = nil
+local lent: { model: Model, pad: BasePart }? = nil
 -- Counted up with every one that is laid out or cleared away, for the line that waits its turn.
 local turn = 0
 
 -- ── telling it ──────────────────────────────────────────────────────────────
 
 -- `mine` to whoever has it and `theirs` to everybody else, on the line for what just happened.
-local function tell(player: Player, mine: string, theirs: string)
+local function tell(player: Player, mine: string?, theirs: string)
 	for _, other in Players:GetPlayers() do
-		Remotes.Event.Notice:FireClient(
-			other,
-			{ text = if other == player then mine else theirs, tone = "Good" }
-		)
+		local text = if other == player then mine else theirs
+		if text then
+			Remotes.Event.Notice:FireClient(other, { text = text, tone = "Good" })
+		end
 	end
 end
 
@@ -339,11 +344,65 @@ local function onBreak(wave: number)
 	end
 end
 
+-- ── nobody has it any more ──────────────────────────────────────────────────
+
+function FindService:stays(): boolean
+	-- Not once the round is over: whoever goes to the menu from the results leaves nobody anything.
+	local round = Registry.find("RoundService")
+	return ClassicConfig.isOn("Finds")
+		and ClassicConfig.Finds.Stays == true
+		and round ~= nil
+		and round:isRunning()
+end
+
+local function giveBack()
+	local placer = Registry.find("ItemPlacer")
+	if lent and placer then
+		placer:releasePad(lent.pad)
+	end
+	lent = nil
+end
+
+--[[ InventoryService's word that it lies there again, because `player` had it and has died or gone. It gleams as it
+     did, so that it is found again, and whoever is still up is told; `lost` is where nobody could get at it. ]]
+function FindService:left(player: Player, model: Model, lost: boolean)
+	if lost and home then
+		model:PivotTo(home.at)
+		local pad, placer = home.pad, Registry.find("ItemPlacer")
+		if pad and placer and (placer:isPadFree(pad) or placer:canGiveWay(pad, true)) then
+			placer:reservePad(pad)
+			giveBack()
+			lent = { model = model, pad = pad }
+		end
+	end
+	model:SetAttribute(Attributes.Pickup.Gold, true)
+	gleam(model)
+	-- (Not of the last one up: then the round is over, and nobody goes looking for it.)
+	local survivors = Registry.find("SurvivorService")
+	for _, other in survivors and survivors:getAliveSurvivors() or {} do
+		if other ~= player then
+			local name = CalloutConfig.pickupName(model)
+			tell(
+				player,
+				nil,
+				if lost and home
+					then string.format("THE %s IS BACK WHERE IT WAS FOUND", name)
+					else string.format("%s LEFT THE %s BEHIND", player.DisplayName, name)
+			)
+			return
+		end
+	end
+end
+
 -- ── somebody has it ─────────────────────────────────────────────────────────
 
 local function onPickedUp(player: Player, slot: string, itemId: string, model: Instance)
 	local one = gold
+	if lent and model == lent.model then
+		giveBack()
+	end
 	if one and model == one.model then
+		home = { at = one.model:GetPivot(), pad = one.pad }
 		-- (The model is InventoryService's to destroy, and is gone after this.)
 		local enchant = EnchantConfig.get(one.enchantId)
 		clearGold()
@@ -373,6 +432,8 @@ end
 
 local function forgetRound()
 	clearGold()
+	giveBack()
+	home = nil
 	wanted = nil
 	prizeTold = false
 end

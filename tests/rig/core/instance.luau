@@ -252,7 +252,34 @@ return function(T: any, A: any, S: any)
 		end
 		notify(self, key)
 	end
+	-- A place, a turn or a speed that is not a number (0/0): once a body has one, nothing gets it back.
+	local function noNumber(value: any): boolean
+		local kind = typeof(value)
+		if kind == "Vector3" then
+			return value ~= value or value.X ~= value.X or value.Y ~= value.Y or value.Z ~= value.Z
+		elseif kind == "CFrame" then
+			local p, look, up = value.Position, value.LookVector, value.UpVector
+			return p.X ~= p.X or p.Y ~= p.Y or p.Z ~= p.Z or look.X ~= look.X or up.Y ~= up.Y
+		end
+		return kind == "number" and value ~= value
+	end
+	I.noNumber = noNumber
+	function I.sayNoNumber(value: any, what: string)
+		if noNumber(value) then
+			S.report(what .. " was given something that is not a number (0/0)", debug.traceback())
+		end
+	end
 	local function newIndex(self, key, value)
+		if noNumber(value) then
+			S.report(
+				string.format(
+					"%s.%s was given something that is not a number (0/0)",
+					self._p.ClassName,
+					tostring(key)
+				),
+				debug.traceback()
+			)
+		end
 		assign(self, key, value)
 	end
 

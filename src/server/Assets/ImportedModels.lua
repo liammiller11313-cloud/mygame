@@ -9,6 +9,8 @@
 	imports it once, and puts it in Assets.Weapons with every other gun of the place.
 	The steps are in docs/WEAPON_MODELS.md. Until then the gun is the owner's own model, or
 	the one WeaponModels builds out of parts. Once it is there it is used, and theirs waits.
+	Five have neither, and are not in the game until their file is (Shared/Util/NewGuns): which
+	of those could be made ready is said there, at the end of `settle`.
 	One file can bring several guns.
 
 	── WHAT IT IS MISSING WHEN IT ARRIVES ──────────────────────────────────────
@@ -41,6 +43,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Enums = require(Shared.Enums)
 local GunPieces = require(Shared.Util.GunPieces)
 local ModelFacing = require(Shared.Util.ModelFacing)
+local NewGuns = require(Shared.Util.NewGuns)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
 
 local ImportedGuns = require(script.Parent.ImportedGuns)
@@ -168,7 +171,8 @@ local function meshesOf(entry: Instance, recipe: Recipe): ({ [string]: BasePart 
 		while at and at ~= entry and not called do
 			local said = fold(at.Name)
 			for name in recipe.meshes do
-				if string.sub(said, 1, #fold(name)) == fold(name) then
+				-- (The longest that fits: a string that hangs loose is not the one that is drawn.)
+				if string.sub(said, 1, #fold(name)) == fold(name) and (not called or #name > #called) then
 					called = name
 				end
 			end
@@ -299,10 +303,11 @@ function ImportedModels.dress(entry: Model, weaponId: string): string?
 		part.CanCollide = false
 		part.CanTouch = false
 		part.Locked = true
-		if not recipe.bulk[name] then
+		local move = recipe.moves[name]
+		-- (What only first person ever shows counts for nothing, however large it is.)
+		if not recipe.bulk[name] or (move and GunPieces.Brought[move[1]]) then
 			part:SetAttribute(WeaponModels.Detail, true)
 		end
-		local move = recipe.moves[name]
 		if move then
 			part:SetAttribute(GunPieces.Attribute, move[1])
 			part:SetAttribute(GunPieces.Reach, move[4])
@@ -426,7 +431,7 @@ local function unpack()
 				continue
 			end
 			for weaponId, found in inside do
-				local definition = WeaponConfig.get(weaponId)
+				local definition = WeaponConfig.known(weaponId)
 				local own = Instance.new("Model")
 				own.Name = if definition then definition.modelName else weaponId
 				own:SetAttribute(CAME_IN, child.Name)
@@ -466,7 +471,7 @@ local function pairUp(): { string }
 	local lines: { string } = {}
 	for weaponId, halves in PAIRS do
 		local left, right = RECIPES[halves[1]], RECIPES[halves[2]]
-		local definition = WeaponConfig.get(weaponId)
+		local definition = WeaponConfig.known(weaponId)
 		if not left or not right or not definition then
 			continue
 		end
@@ -551,7 +556,7 @@ end
      there is one, the other for first person. ]]
 local function othersModels(weaponId: string, ours: { Model }): { Instance }
 	local list: { Instance } = {}
-	local definition = WeaponConfig.get(weaponId)
+	local definition = WeaponConfig.known(weaponId)
 	if not definition then
 		return list
 	end
@@ -600,8 +605,9 @@ function ImportedModels.settle(): { string }
 		end
 	end
 	table.sort(order)
+	local ready: { string } = {}
 	for _, weaponId in order do
-		local definition = WeaponConfig.get(weaponId)
+		local definition = WeaponConfig.known(weaponId)
 		-- (Half of a pair is no weapon.)
 		local imports = if definition then find(weaponId) else {}
 		local entry = imports[1]
@@ -637,12 +643,14 @@ function ImportedModels.settle(): { string }
 			table.insert(
 				lines,
 				string.format(
-					"the %s out of %s %s, so the game draws %s. Import the file again with the "
+					"the %s out of %s %s, so %s. Import the file again with the "
 						.. "importer's own settings: docs/WEAPON_MODELS.md.",
 					definition.displayName,
 					file,
 					wrong,
-					if #others > 0 then "yours" else "the old one"
+					if NewGuns.isNew(weaponId)
+						then "it is not in the game"
+						else "the game draws " .. (if #others > 0 then "yours" else "the old one")
 				)
 			)
 			continue
@@ -657,6 +665,7 @@ function ImportedModels.settle(): { string }
 			other.Name ..= ASIDE
 		end
 		entry.Name = name
+		table.insert(ready, weaponId)
 		if home == Workspace then
 			local assets = ReplicatedStorage:FindFirstChild("Assets") or Instance.new("Folder")
 			assets.Name = "Assets"
@@ -689,6 +698,7 @@ function ImportedModels.settle(): { string }
 			)
 		end
 	end
+	NewGuns.settle(ready)
 	return lines
 end
 

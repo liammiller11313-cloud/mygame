@@ -214,6 +214,7 @@ type State = {
 	pinFrom: Vector3, -- where the victim's root was when the pin began
 	pinSince: number, -- when the pin began, for the Studio log
 	dying: boolean, -- onDeath is letting go: the corpse keeps Pinner (endFloorPin)
+	room: Support.Room,
 }
 
 -- Weak keys: a Hunter that is despawned rather than killed never reaches
@@ -250,6 +251,7 @@ local function ensure(model: Model): State
 			pinFrom = Vector3.zero,
 			pinSince = 0,
 			dying = false,
+			room = Support.newRoom(),
 		}
 		states[model] = state
 	end
@@ -739,6 +741,7 @@ local function stepStalk(model: Model, brain: any, state: State, root: BasePart,
 	local target = state.target
 	local targetRoot = targetRootOf(target)
 	if not target or not targetRoot then
+		Support.deny(brain, if now < state.readyAt then "NotYet" else "Nobody")
 		return
 	end
 
@@ -752,9 +755,11 @@ local function stepStalk(model: Model, brain: any, state: State, root: BasePart,
 	end
 
 	if now < state.readyAt then
+		Support.deny(brain, "NotYet")
 		return
 	end
-	if distance < POUNCE_MIN_RANGE or distance > POUNCE_MAX_RANGE then
+	if distance > POUNCE_MAX_RANGE then
+		Support.deny(brain, "Nobody")
 		return
 	end
 
@@ -768,17 +773,33 @@ local function stepStalk(model: Model, brain: any, state: State, root: BasePart,
 	state.ignore[2] = character
 	local visible = RaycastUtil.hasLineOfSight(root.Position, targetRoot.Position, state.ignore, "Infected")
 	state.ignore[2] = nil
-	if not visible then
-		return
-	end
 	if
-		not Support.hasClearArc(
+		not visible
+		or not Support.hasClearArc(
 			state.ignore,
 			root.Position,
 			targetRoot.Position,
 			character,
 			math.max(Support.apexOf(flightTo(root, targetRoot.Position)), ARC_LEAST),
 			"Infected"
+		)
+	then
+		Support.deny(brain, "NoWay")
+		return
+	end
+
+	if
+		(distance < POUNCE_MIN_RANGE or state.room.backing)
+		and not Support.makeRoom(
+			model,
+			brain,
+			state.room,
+			root,
+			targetRoot,
+			distance,
+			POUNCE_MIN_RANGE,
+			DEFINITION.walkSpeed,
+			dt
 		)
 	then
 		return
@@ -978,6 +999,7 @@ function Hunter.onUpdate(model: Model, brain: any, dt: number)
 		stepCrouch(model, brain, state, root, dt)
 	else
 		stepStalk(model, brain, state, root, dt, now)
+		Support.keepRoom(model, brain, state.room, state.phase == PHASE.Stalk, dt)
 	end
 end
 

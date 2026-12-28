@@ -575,6 +575,23 @@ What is SEEN to leave one is `Specials/Spew`: the Spitter's acid in the air, the
 Boomer's stream of bile and the burst when it pops. All of it comes after the
 creature has decided, and none of it is read back. See **The acid in the air**.
 
+**Too near to leap** (`InfectedConfig.Near`, `Support.makeRoom`, `Support.keepRoom`). A Charger (10 studs), a Hunter (16), a
+Jockey (8) and a Tongue (22) need that much distance for what they are feared for. Nearer than that they only clawed, for as
+long as somebody stood still. Now one that is ready claws for `Claws` seconds more (0.6; 2 for somebody alone), goes back
+facing them until it has its distance and `Past` studs more, and then attacks with the same warning as ever. After `Most`
+seconds (2), or with no room behind it, it goes for them from where it is. Never into a wall, never off an edge, never on a
+body a player drives in VERSUS. `Near.Enabled` is the switch. Thirty seconds of somebody alone on EASY who stands still, with
+the special put down 3, 6 or 9 studs away (`fix_near_room`):
+
+| | before | now | first attack | damage before | now |
+|---|---|---|---|---|---|
+| Charger | 0 charges, 22 claws | 2 charges, 14 claws | 4.3 s | 132 | about 100 |
+| Hunter | 0 pounces, 43 to 47 claws | 3 pounces, 16 claws | 4.6 s | 184 | about 160 |
+| Jockey | 0 leaps, 38 claws | 4 leaps, 13 claws | 3.9 s | 76 | about 54 |
+| Tongue | 0 grabs, 31 claws | 2 grabs, 20 claws | 8.6 s | 62 | about 48 |
+
+A Spitter goes on with whoever she has been staring at when her acid is ready.
+
 ### `Assets/PuddleModel.lua`
 ```lua
 PuddleModel.acid(disc: BasePart)                       -- the Spitter's pool
@@ -692,6 +709,11 @@ question `SpawnVolume` deliberately does not:
 The first two relax on the ladder; the last two do not. A failure names which
 rule did the rejecting, so a starving Director logs `18 in sight, 4 too close`
 rather than `could not spawn`.
+
+An anchor need not be where somebody could stand. The lamps that go out one by one hang in the Backrooms' ceiling, and
+whatever was sent from there was looked for at the lamp's height and lost. The ring round such a place is drawn over the
+floor under it (`overFloor`). And a special, or one of a panic or an event, which are asked for once, is tried for six
+seconds before it is given up (`TRY_FOR` in the Director).
 
 ### `Director/ItemPlacer.lua`
 ```lua
@@ -1205,8 +1227,9 @@ RoundService.roundEnded: Signal                  -- (outcome)
   Victory; a Campaign round is won only by its escape, when CampaignService ends
   it.
 - After `endRound` the results poster has `GameModeConfig.resultsTime(mode)` to
-  itself: `Matchmaking.ResultsDuration` (8 s), or `CampaignResultsDuration` (20 s)
-  after a Campaign. Then a Classic or Versus win opens the map vote, if anybody is left in
+  itself: `Matchmaking.ResultsDuration` (8 s), `CampaignResultsDuration` (20 s)
+  after a Campaign, or `MatchResultsDuration` (14 s) when the last half of a VERSUS
+  match was lost, because who won the match is only said on that poster. Then a Classic or Versus win opens the map vote, if anybody is left in
   the match to play the next one, and the lobby counts down to the next round off
   each player's last pick. A wipe, and every Campaign round win or lose, instead
   sends the team back to the main menu
@@ -1475,6 +1498,9 @@ MatchmakingService:onClientBooted(player: Player)  -- the bootstrap's RequestIni
 - **A round whose start breaks off** half way is given back to the lobby (`RoundService:isSettingUp`), as long
   as nobody has a body yet.
 
+**Who has said nothing has no vote** for the lobby's mode (`GameModeConfig.Matchmaking.SilenceCounts = false`). It used to
+count as one for Classic. If nobody has decided, or what they picked cannot start with these people, it is Classic as before.
+
 ### Quick match (`Round/QuickSearch.lua`, `UI/QuickMatchController.lua`)
 
 ```lua
@@ -1559,6 +1585,8 @@ LobbyService:hasCompany(player: Player): boolean            -- somebody else is 
   browser again, and moves them. Until the move is made nothing else about them
   has changed, so a server that is full or gone leaves them where they were, with
   a sentence.
+- **FIND SERVERS reads up to `ListPages` pages of 100** (5; 0 is one page of 24, as before), sorts all of it with
+  `QuickSearch.sooner` and shows the best `ListShown` (24). The code of a listed row is looked for in the same pages.
 
 ### `Round/CampaignService.lua` → `"CampaignService"`
 The third mode's objectives: the light towers, the radio mast (the map's
@@ -1751,6 +1779,9 @@ leaves it alone). Each bone carries the name of its part and where it lies in it
 pose, a clip, a flinch or a fall needs to know nothing of it. `Attributes.Infected.Poses` names the file it moves by when that is
 not its kind's. A new one is a row in `BoneRig`'s list.
 
+- **A gait may go backwards** (`back = true` in a file's `gaits`, and an act that names it): the feet go the way the body
+  goes, whichever way it looks. It is how a special makes room before it leaps. A standing foot slides 0 to 1 stud a second
+  at 10 to 13 studs of speed; with the ordinary walk it was more than 20.
 - **Both sides run the same function**, in `PreSimulation`, into `Motor6D.Transform`. What
   only one side knows may still the body (Reduce Motion) and never bend it.
 - **`C0` stays as it was**: the server's, and on a screen `InfectedMotion`'s, which keeps
@@ -2078,6 +2109,9 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
 | `UI/ScaleLayer.lua` | *(none — a helper, not a controller)* | resolution independence for every ScreenGui |
 | `UI/GamepadFocus.lua` | *(none — a helper)* | GuiService.SelectedObject, so a controller can reach a screen |
 | `UI/WayBack.lua` | *(none — a helper)* | B and Backspace: which screen a press closes. One listener for all of them; the one on top goes, and only that one. `front()` is that screen, for anything else that belongs to it alone |
+| `Effects/WorkedGuns.lua` | *(none, a helper)* | what moves on the guns in everybody else's hands: a lever and its bolt after each shot, a crossbow that stands there drawn or shot. Nothing is sent for it |
+| `UI/Later.lua` | *(none, a helper)* | a page is built when somebody reaches for it; see **Pages that are built late** |
+| `UI/FreeSpot.lua` | *(none, a helper)* | where a card that comes by itself may lie on the page that is open: `find(gui, width, tall, top)` looks at every button and every word that is on, and answers with the place that takes the least away. Never on the way out (`Back`, `Close`, `Resume`), on Roblox's two buttons, on the lobby's clock or on another card (`CARDS`, where a new one has to go in). Asked when a card comes and when another page opens. An invitation to a party uses it on phones, IN YOUR INVENTORY on phones and tablets. `UITheme.Panel.StepAside` |
 | `UI/TabKeys.lua` | *(none — a helper)* | LB and RB through the tabs of the screen on top, sunk so that they are not a weapon as well, and the two signs at the ends of the row while a controller is in use |
 | `UI/ImageCheck.lua` | *(none — a helper)* | fetches every image id once and warns by name when one will not draw |
 | `UI/TouchController.lua` | `"TouchController"` | the on-screen pad, only under the touch scheme; an ability's button is its readout there, from `AbilityController:getReadout`. `point(verb)` makes one button glow until it is pressed, for whoever is teaching; `takeDrag()` is how far the thumbs on FIRE, JUMP and CROUCH have slid, which `CameraController` turns the view by |
@@ -2139,6 +2173,7 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
 | `UI/BestLine.lua` | *(none, a helper)* | YOUR BEST or NEW BEST for the results poster: Classic's `bestWave`, Campaign's `bestCampaignWave`, against the wave this round reached. Read when RoundEnded comes, which is before the new record does. Nothing for a first round, a record that was not read, Versus, EVERY MAN and somebody who only watched. `UITheme.Reveal.Best` |
 | `UI/TeamLine.lua` | *(none, a helper)* | the line under the results' table: what a Classic team did together, kills, saves and jobs. ResultsReveal draws it where 20 points are left above PLAY AGAIN, so never on a phone |
 | `UI/TeamPoster.lua` | *(none — helper)* | how a Campaign ends for two or more: the team's numbers, a card for each player, NOBODY LEFT BEHIND; and where everything on that screen stands (`plan`). Made, stepped and skipped by UI/ResultsReveal, which works out the titles and why each is somebody's |
+| `UI/SidePoster.lua` | *(none, a helper)* | what the results poster says to somebody who played the infected in VERSUS: `write(payload, labels, wave, waves, clock)` (true if they won the half, false if not, nil if they were no infected) and `match(match)`, the line with who won. Called by UI/MainMenuController |
 | `UI/ModeCards.lua`, `UI/MenuOutside.lua` | *(none — helpers)* | the faces of the mode cards, stepped by MainMenuController; what is heard outside the safe room, and the dust, stepped by MenuCinema |
 | `UI/SafeArea.lua`, `UI/MapDossier.lua`, `UI/FilmGrain.lua` | *(none — helpers)* | for the menu overhaul: the screen's insets and a television's title-safe margin in reference px, with a `changed` signal, and the calls every scrim, tint and bar in the client reaches the edges of the glass by on a phone with a notch (`cover`, `inner`, `bleed`, `edges`); each map's and mode's case-file lines read from MapConfig, PuzzleConfig, WeaponConfig, InfectedConfig, GameModeConfig and CampaignConfig; the film grain (specks and scratches, 12 fps, owner-stepped, none under Reduce Motion). See `docs/UI_MOTION.md` |
 | `UI/ServiceRecord.lua`, `UI/Covering.lua` | *(none — helpers)* | CAREER's SERVICE RECORD view; the list of screens that draw over the round |
@@ -2531,6 +2566,11 @@ name of its own goes into `KEPT` in ProfileService as well, or it is taken for a
 **Unknown is not wrong.** A look or a badge this build has never heard of is kept unread and written back as it was,
 worn or not, and no screen is told of it.
 
+**A gun that is not there today.** The five guns of `Guns-6.glb` are only in the game while that file is in the place
+(`Util/NewGuns`). While it is not, what somebody owns, has killed and carries of them waits in `profile.arms`, and goes into the
+record under its own name all the same. A server of an older build would drop it there, so it is in the second copy as well
+(`armsOf`). `tests/rig/worlds/newguns_worlds.py` plays that through, with a server of alpha 79z in between.
+
 `tests/rig/worlds/saving_worlds.py` plays all of this through with the real code of alpha 74, 75, 76 and 79z on
 one DataStore. `scripts/economy.py` holds the prices against an hour a day: the first card in the first evenings, and
 not everything in a week.
@@ -2870,6 +2910,30 @@ A phone with a notch draws wider than it lets a button stand. The menu's ScreenG
 goes to the edges of the glass, so the photograph, the letterbox and the grounds of
 the results poster and HOLD ON fill it, and everything read or pressed hangs from a
 frame over the safe area (`SafeArea.inner`).
+
+Roblox's own bar is read in one place, `SafeArea.read()`. Its answer counts from the corner inside the notch, on every
+device: it asks `GuiService:GetInsetArea` for the bar and takes the notch off itself, so it does not matter whether
+`TopbarInset` counts from the glass or from inside the notch. Nobody subtracts `SafeArea.edges()` from it. If that call is
+missing, or its width does not fit, `TopbarInset` is taken as it is.
+
+### Pages that are built late
+
+`Later.on(name, build)` gives back `furnish`, which builds once; the screen calls it first thing in `open` (and `come`,
+`ask`, `spot`), so everything is there in the frame it is opened in. `Later.ready(name)` builds it a little sooner: the
+menu's row calls it when a mouse, a thumb or a controller reaches the word. CAREER, INVENTORY, THE STREET, GUNSMITH and the
+vote for the difficulty are built this way (the last builds itself 1.5 s after the vote for the map starts, long before it
+can come up). Each still makes its ScreenGui in `init`, because which screen is in front, and what `WayBack` closes first,
+goes by that order. The menu alone went from 9,094 things to about 5,500 on an iPhone 14, and from 9,151 to about 5,570 on a
+computer. `Enabled` in UI/Later is the switch. A line that belongs to a page goes into the function `Later` calls, not into
+`init`.
+
+### What a finger presses
+
+Everything a thumb presses is at least 56 reference pixels either way (`UITheme.Panel.Thumb`), drawn or not; that is
+about 42 points on a phone. `Widgets.reach(button, up, down, left?, right?)` makes the part that is pressed larger than what
+is drawn: the button grows and its own padding keeps everything on it where it was. Only on screens with touch.
+`Widgets.face(button)` is the drawn plate for a button whose own color would grow with it, and `Widgets.closeReach` does it
+for the CLOSE of a panel, up over the panel's edge. `tests/rig/scenes/touch.luau` goes over every button there is.
 
 ### Every button answers
 

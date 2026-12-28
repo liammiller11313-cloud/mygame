@@ -679,13 +679,13 @@ function TourSpot.step(self: any, dt: number): boolean
 		self.placed, self.clocked = target or false, clock
 		local room = self:room()
 		local avoid: { Rect } = {}
-		local insets, edges = SafeArea.read(), SafeArea.edges()
+		local insets = SafeArea.read()
 		if insets.top > 0 and insets.left > 0 then
 			table.insert(avoid, {
 				left = 0,
 				top = 0,
-				right = insets.left - edges.left + 6,
-				bottom = insets.top - edges.top + 4,
+				right = insets.left + 6,
+				bottom = insets.top + 4,
 			})
 		end
 		local way = self:measure(self.way)

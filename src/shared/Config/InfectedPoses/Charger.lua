@@ -152,6 +152,48 @@ local Charger = {
 	},
 
 	gaits = {
+		-- A bull that takes a run-up: low, the big arm up before it, one heavy step after the other.
+		back = {
+			back = true,
+			stride = 5.6,
+			speed = 13,
+			least = 0.62,
+			feet = {
+				R = { down = 0.02, up = 0.56, ahead = 0.05, lift = 0.4, out = 0.42, heel = 14, toe = 16 },
+				L = { down = 0.52, up = 0.06, ahead = 0.05, lift = 0.4, out = 0.36, heel = 14, toe = 16 },
+			},
+			steps = { R = "ChargerStep" },
+			keys = {
+				{
+					at = 0.05,
+					pose = {
+						hips = { 0.1, -0.5, 0.2 },
+						trunk = { -20, 10, -8 },
+						waist = { -12, 8, -4 },
+						neck = { 28, -16, 8 },
+						shoulderR = { 58, 0, 20 },
+						elbowR = 62,
+						shoulderL = { 20, 0, -18 },
+						elbowL = 84,
+					},
+				},
+				{ at = 0.3, pose = { hips = { 0.02, -0.34, 0.2 }, shoulderR = { 50, 0, 22 } } },
+				{
+					at = 0.55,
+					pose = {
+						hips = { -0.1, -0.5, 0.2 },
+						trunk = { -22, 16, -2 },
+						waist = { -12, 12, -2 },
+						neck = { 30, -26, 4 },
+						shoulderR = { 66, 0, 18 },
+						elbowR = 70,
+						shoulderL = { 34, 0, -18 },
+					},
+				},
+				{ at = 0.8, pose = { hips = { 0, -0.34, 0.2 } } },
+			},
+		},
+
 		-- Shoulder first, low, and in strides far too long for it.
 		charge = {
 			stride = 13.5,
@@ -920,6 +962,16 @@ local Charger = {
 					},
 				},
 			},
+		},
+
+		-- Too near for what it is about to do: it makes room, and does not take its eyes off them.
+		back = {
+			gait = "back",
+			into = 0.14,
+			out = 0.16,
+			hold = true,
+			still = true,
+			keys = { { at = 0 } },
 		},
 	},
 }

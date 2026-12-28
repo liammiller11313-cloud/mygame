@@ -20,6 +20,8 @@ return {
 		local profiles = S.service("ProfileService")
 		profiles:addScrip(ana.player, 10)
 		local scrip = profiles:getScrip(ana.player)
+		-- The day the real season begins, which "off" gives back. (The engine's clock is before it.)
+		local begins = S.lib("Config/SeasonConfig").StartsAt
 		S.attr("FL_DebugTest", "Season:lots")
 		S.wait(1)
 		S.expect(S.printed("Season takes a number of watts", 0) ~= nil, "nonsense is refused with a word")
@@ -70,7 +72,8 @@ return {
 		S.attr("FL_DebugTest", "Season:off")
 		S.wait(1)
 		S.expect(
-			ana.last.ProgressionSynced[1].season == nil and ana.last.ProgressionSynced[1].seasonStartsAt == 0,
+			ana.last.ProgressionSynced[1].season == nil
+				and ana.last.ProgressionSynced[1].seasonStartsAt == begins,
 			"no season again"
 		)
 		S.expect(

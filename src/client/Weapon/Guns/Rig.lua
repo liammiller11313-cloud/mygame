@@ -22,7 +22,7 @@ local Rig = {}
 export type Piece = {
 	part: BasePart,
 	rest: CFrame,
-	-- What it turns about or slides along: the X of this.
+	-- What it turns about or slides along: the X of this. One that is only seen or not has its own place.
 	axle: CFrame,
 	-- How far it goes, as the server says: degrees, or studs at the size it is drawn in.
 	reach: number,
@@ -84,6 +84,7 @@ local TURNS = table.freeze({
 	[GunPieces.Cover] = true,
 	[GunPieces.Belt] = true,
 	[GunPieces.Frizzen] = true,
+	[GunPieces.Lever] = true,
 })
 local IDENTITY = CFrame.identity
 

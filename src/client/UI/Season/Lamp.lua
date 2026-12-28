@@ -306,6 +306,24 @@ end
 
 -- ── a paper on the string ───────────────────────────────────────────────────
 
+--[[ The size a paper's words are set in, and whether they take two lines: a name that fits on one only in type too small
+     to be read, as on a phone. ]]
+local LEAST = 10
+local TWO_LINES = 9
+
+local function fit(text: string, wide: number, compact: boolean): (number, boolean)
+	local most = if compact then 14 else 16
+	local size = math.min(most, math.floor(most * (wide - 8) / ShopTag.width(text, most, FONT.Stencil)))
+	if size >= LEAST then
+		return size, false
+	end
+	return LEAST + 1, true
+end
+
+local function nameOf(gift: any): string
+	return (ThingPicture.words(gift.kind, gift.id, gift.amount))
+end
+
 local function paper(self: any, gift: any, more: boolean, y: number, wide: number, tall: number)
 	local spec = self.spec
 	local button = Widgets.button(self.pivot, if more then "More" else "Gift")
@@ -324,6 +342,9 @@ local function paper(self: any, gift: any, more: boolean, y: number, wide: numbe
 
 	local pad = if spec.compact then 5 else 7
 	local line = if spec.compact then 17 else 20
+	if gift.kind ~= "Scrip" and select(2, fit(nameOf(gift), wide, spec.compact)) then
+		line += TWO_LINES
+	end
 	local high = tall - 12 - line
 	local window = box(sheet, "Window", SMITH.Rule, pad, 12, wide - pad * 2, high, 3)
 	window.BackgroundTransparency = if gift.kind == "Charm" or gift.kind == "Scrip" then 0.45 else 1
@@ -645,12 +666,10 @@ function Lamp.say(self: any, tag: any, state: State)
 		-- The picture says how many. Said again down here it would look like a price.
 		text = "SCRIP"
 	else
-		text = (ThingPicture.words(gift.kind, gift.id, gift.amount))
+		text = nameOf(gift)
 	end
-	local most = if self.spec.compact then 14 else 16
-	local ink = ShopTag.width(text, most, FONT.Stencil)
 	tag.word.Text = text
-	tag.word.TextSize = math.max(math.min(most, math.floor(most * (tag.wide - 8) / ink)), 10)
+	tag.word.TextSize, tag.word.TextWrapped = fit(text, tag.wide, self.spec.compact)
 	tag.word.TextTruncate = Enum.TextTruncate.AtEnd
 	tag.strip.BackgroundTransparency = if state == "waiting" then 0 else 1
 	tag.word.TextColor3 = if state == "yours" then SMITH.InkSoft else SMITH.Ink

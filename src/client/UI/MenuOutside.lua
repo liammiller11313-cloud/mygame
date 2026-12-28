@@ -328,7 +328,7 @@ local function stepHeavy(self: MenuOutside)
 		self.nextDip += 1
 		local backdrop = Registry.find("MenuBackdrop")
 		if backdrop and typeof(backdrop.blink) == "function" then
-			pcall(backdrop.blink, backdrop, dip[2], dip[3])
+			pcall(backdrop.blink, backdrop, dip[2], dip[3], true)
 		end
 	end
 

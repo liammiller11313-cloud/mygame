@@ -109,6 +109,8 @@ local REQUEST_COOLDOWN = 1
 --[[ How many advertised servers to pull per browse. The map hands them back
      fullest first, so the tail of a longer page is servers we would never pick. ]]
 local BROWSE_COUNT = 24
+-- And to a page of the whole list (Matchmaking.ListPages). Roblox gives two hundred at most.
+local LIST_COUNT = 100
 -- More than a server can hold: what the sort key of one that waits has on top of its players.
 local LISTED_FIRST = 100
 
@@ -318,6 +320,15 @@ end
 ]]
 local function inMatch(player: Player): boolean
 	return player:GetAttribute(Attributes.Player.LeftMatch) ~= true
+end
+
+--[[ Whoever is put out of a VERSUS here gives up their side, as with LEAVE MATCH. It is theirs from one match to the
+     next: they sat in the menu, and a ghost of theirs stood in the fight and counted for one side of it. ]]
+local function leaveSides(player: Player)
+	local versus = Registry.find("VersusService")
+	if versus and typeof(versus.leaveMatch) == "function" then
+		pcall(versus.leaveMatch, versus, player)
+	end
 end
 
 local function playerCount(): number
@@ -661,10 +672,40 @@ local function isEntryJoinable(entry: any, mode: string): boolean
 	return false
 end
 
+--[[ The rest of the servers there are, after the first page and onto it, for a list that is to be the
+     best of all. A page is asked for from where the last one ended. One that does not come ends it:
+     what is there already is a list. It costs a request for each server that is read, and there are
+     as many of those to spend as there are players to fill the servers. ]]
+local function readOn(map: any, page: { any })
+	local got = #page
+	local wanted = BROWSE_COUNT
+	for _ = 1, MM.ListPages do
+		local last = page[#page]
+		if got < wanted or typeof(last) ~= "table" then
+			return
+		end
+		wanted = LIST_COUNT
+		local ok, more = pcall(
+			map.GetRangeAsync,
+			map,
+			Enum.SortDirection.Descending,
+			LIST_COUNT,
+			nil,
+			{ key = last.key, sortKey = last.sortKey }
+		)
+		if not ok or typeof(more) ~= "table" then
+			return
+		end
+		got = #more
+		table.move(more, 1, got, #page + 1, page)
+	end
+end
+
 --[[ Every other server running `mode` that would have this player, fullest
      first. Returns an empty list in Studio, during an outage, and whenever the
-     browser genuinely has nothing — all three mean the same thing to the caller. ]]
-local function browse(mode: string): { any }
+     browser genuinely has nothing — all three mean the same thing to the caller.
+     Out of one page, which is enough for whoever is sent to the fullest; `all` of them for a list. ]]
+local function browse(mode: string, all: boolean?): { any }
 	local map = memoryMap()
 	if not map then
 		return {}
@@ -676,11 +717,17 @@ local function browse(mode: string): { any }
 		return {}
 	end
 	remoteFailures = 0
+	if all then
+		readOn(map, page)
+	end
 
 	local candidates = {}
+	-- (One whose number of players changes between two pages is on both.)
+	local had: { [string]: boolean } = {}
 	for _, item in page do
 		local entry = if typeof(item) == "table" then item.value else nil
-		if isEntryJoinable(entry, mode) then
+		if isEntryJoinable(entry, mode) and not had[entry.jobId] then
+			had[entry.jobId] = true
 			table.insert(candidates, entry)
 		end
 	end
@@ -746,7 +793,7 @@ function MatchmakingService:advertise()
 		waveIndex = roundWaveIndex(),
 	}
 
-	--[[ One page is all anybody reads, and a server where somebody waits for a second player
+	--[[ One page is all that QUICK MATCH reads, and a server where somebody waits for a second player
 	     has the fewest people of all. Those come first, or on a busy day nobody finds them;
 	     whoever reads the page puts it in their own order. ]]
 	local place = if mode == EVERYMAN and not running then LISTED_FIRST + players else players
@@ -782,13 +829,12 @@ end
 --[[
 	One round per server, so the lobby's mode is a vote.
 
-	Every player present counts, and anyone who has not picked is counted for the
-	default rather than abstaining: one person choosing Versus must not be able to
-	drag three silent players into it, and a room that actually wants Versus still
-	gets it. One silent player is another matter: that is a tie, and a tie goes to
-	the one who picked. In a party's own server, once it has played, silence is no
-	vote at all: whoever has said nothing there has just come in by the party's
-	code, and goes along with what the others pick.
+	Whoever has not picked is no vote at all: they are still reading, and three of them
+	used to turn one person's CAMPAIGN into CLASSIC. It drags nobody into a fight against
+	players, which takes only those who asked for it (beginRound). Only while nothing that
+	was picked can be started here are they counted for the default, and in a party's own
+	server, once it has played, not even then. (Matchmaking.SilenceCounts is how it was:
+	each of them a vote for the default as soon as anybody had picked anything.)
 
 	EVERY MAN FOR THEMSELVES is asked for and never defaulted into: while it is all that
 	anybody here has picked, silence is no vote against it either, and whoever said
@@ -801,9 +847,8 @@ end
 	the wrong mode.
 
 	── NOBODY HAS CHOSEN YET IS NOT A VOTE FOR THE DEFAULT ─────────────────────
-	Silence counts as a vote for the default ONCE somebody has actually picked
-	something — that is what stops one player dragging three quiet ones into
-	Versus. It must not be what STARTS the lobby, and for a while it was: a
+	Silence may be counted for the default ONCE somebody has actually picked
+	something. It must not be what STARTS the lobby, and for a while it was: a
 	server with one player who had touched nothing claimed the default mode and
 	began counting down within a second of them spawning in.
 
@@ -882,7 +927,13 @@ local function tallyPreferredMode(): string?
 	end
 
 	local picks: { [string]: number } = {}
-	local silence = if IS_PRIVATE and begunHere then nil else GameModeConfig.DefaultMode
+	local decided = false
+	for _, player in players do
+		decided = decided or votes[desired[player] or ""] ~= nil
+	end
+	local silence = if (IS_PRIVATE and begunHere) or (decided and not MM.SilenceCounts)
+		then nil
+		else GameModeConfig.DefaultMode
 	for _, player in players do
 		local vote = desired[player] or silence
 		if vote and votes[vote] then
@@ -1356,6 +1407,7 @@ local function beginRound(mode: string)
 			if survivors then
 				pcall(survivors.leaveRound, survivors, player)
 			end
+			leaveSides(player)
 		end
 		-- And whoever was still looking has a round now, if not the one they looked for.
 		if searching[player] and inMatch(player) and not teleporting[player] then
@@ -1508,7 +1560,7 @@ local function joinListed(player: Player, jobId: any)
 		tell(player, "That list is out of date. Refresh it and pick again.", false)
 		return
 	end
-	for _, entry in browse(row.mode) do
+	for _, entry in browse(row.mode, true) do
 		if entry.jobId == row.jobId then
 			tell(player, "Taking you to that server.", false)
 			if not teleportTo(player, { entry }, row.mode) then
@@ -1651,6 +1703,7 @@ function MatchmakingService:requestMode(player: Player, requested: string): bool
 			-- Its bodies are still being handed out, or will be again at half time, and this player did not ask
 			-- for one.
 			player:SetAttribute(Attributes.Player.LeftMatch, true)
+			leaveSides(player)
 		end
 		local promise = if running == MODES.Campaign or not inMatch(player)
 			then "Pick a mode again when it ends."
@@ -1823,7 +1876,15 @@ function MatchmakingService:browseServers(mode: string): { any }
 	if not wanted then
 		return {}
 	end
-	return browse(wanted)
+	local found = browse(wanted, true)
+	if MM.ListPages > 0 then
+		-- In the order QUICK MATCH would try them: one that has not begun, then the one with more people.
+		table.sort(found, QuickSearch.sooner)
+		for index = #found, MM.ListShown + 1, -1 do
+			found[index] = nil
+		end
+	end
+	return found
 end
 
 function MatchmakingService:getLobbyState(): { [string]: any }

@@ -350,7 +350,7 @@ local function detailFor(itemId: string): string
 		table.insert(parts, string.format("%d RND MAG", definition.magSize))
 	end
 	if definition.rpm > 0 and definition.slot ~= SLOT.Melee then
-		table.insert(parts, string.format("%d RPM", math.floor(definition.rpm + 0.5)))
+		table.insert(parts, string.format("%d RPM", math.floor(GunBuild.rate(definition) + 0.5)))
 	end
 	return table.concat(parts, " · ")
 end

@@ -23,7 +23,7 @@ local SeasonConfig = {}
 SeasonConfig.Enabled = true
 
 SeasonConfig.Id = "LongNight1"
--- os.time() of the first second, UTC: Monday, December 28, 2026. It ends on Monday, February 22, 2027. 0: no season.
+-- os.time() of the first second, UTC: Monday, December 28, 2026. It ends on Monday, February 22, 2027, 00:00 UTC. 0: no season.
 SeasonConfig.StartsAt = 1798416000
 -- At least so many. It ends on the first Monday, 00:00 UTC, after them, when the weekly orders turn over as well.
 SeasonConfig.Weeks = 8

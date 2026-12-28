@@ -82,7 +82,7 @@ for _, page in PAGES do
 		end
 		if it:isOpen() then
 			gui = gui or playerGui:FindFirstChild(page[2])
-			-- An invitation asks for an answer, and on a phone it lies on < BACK until it has one.
+			-- An invitation asks for an answer, and it takes the first press until it has one.
 			if come[1] == "invitation" and not DEVICE.pad then
 				local before = #sent
 				tap(playerGui.FL_PartyInvite:FindFirstChild("NotNow", true))

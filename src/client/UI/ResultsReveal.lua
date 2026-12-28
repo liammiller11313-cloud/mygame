@@ -264,6 +264,32 @@ local COMPACT = table.freeze({
 	ClockWidth = 0.28,
 })
 
+--[[
+	A tall screen that is not wide: a phone held upright (460 reference pixels across), half a tablet's window (647).
+	The poster is the large one there, with its words cut down to the width: HELD THE LINE ran off the glass, the
+	money lay on the kills and every badge on a name. So it starts higher, the facts follow the rule instead of
+	hanging from a fraction of the screen, and the money has a line of its own under them.
+]]
+local NARROW = table.freeze({
+	Below = 860,
+	TitleTop = 104,
+	TitleSize = 70,
+	TitleRoom = 0.8,
+	-- From the rule to the kills, and from the facts to the money.
+	KillsGap = 10,
+	MoneyGap = 4,
+	-- What the money and the two lines under it need over the names.
+	BreakdownRoom = 30,
+	NameWidth = 0.46,
+	-- Under this there is room for two of the numbers beside a name, and for no badge.
+	SlimBelow = 560,
+	SlimNameWidth = 0.52,
+	ButtonWidth = 0.56,
+	-- The middle of the award card, over the buttons.
+	AwardUp = 74,
+})
+local SLIM_DROPS = "headshots"
+
 --[[ The column that goes on a phone. Four numbers do not fit beside a name at
      that width, and of the four this is the one nobody reads first. ]]
 local COMPACT_DROPS = "damageTaken"
@@ -710,6 +736,9 @@ type State = {
 	refs: Refs,
 	trove: Trove.Trove,
 	compact: boolean,
+	-- Tall and not wide (NARROW), and how far down the facts start then.
+	narrow: boolean,
+	factsTop: number,
 	-- How wide and tall the screen is, in reference pixels.
 	width: number,
 	height: number,
@@ -793,6 +822,7 @@ type State = {
 	badgeCount: number,
 	badgesDone: number,
 	waveText: string?,
+	waveRich: boolean, -- it has colors in it (setReached)
 	timeText: string?,
 	verdictLength: number,
 	breakdownLength: number,
@@ -1246,7 +1276,7 @@ end
 
 local function applyChip(self: Reveal, fx: RowFx, index: number, poster: number)
 	local chip = fx.chip
-	if fx.title == nil then
+	if fx.title == nil or (self.narrow and self.width < NARROW.SlimBelow) then
 		setVisible(self, chip, false)
 		return
 	end
@@ -1473,7 +1503,7 @@ local function applyFactsText(self: Reveal)
 	end
 	local best = self.flags.best
 	local fresh = self.compact and best ~= nil and best.new
-	self.refs.wave.RichText = fresh
+	self.refs.wave.RichText = fresh or self.waveRich
 	if fresh then
 		-- Up to the wave's name, which goes for it. The line is as long as it was.
 		wave = string.format(
@@ -1523,9 +1553,16 @@ local function fitOutcome(self: Reveal): (number, number)
 	return math.max(size, TEXT.Large), 0
 end
 
+-- `size`, or as much of it as lets the words end inside `room`.
+local function within(label: TextLabel, size: number, room: number, text: string?): number
+	local words = string.gsub(text or label.Text, "<[^>]+>", "")
+	return math.floor(size * math.min(room / math.max(TouchLayout.textWidth(words, size, label.Font), 1), 1))
+end
+
 local function layoutTitle(self: Reveal)
 	local refs = self.refs
-	local compact = self.compact
+	local compact, narrow = self.compact, self.narrow
+	local width = self.width * NARROW.TitleRoom
 
 	--[[ Anchored at its left middle for good, so the slam grows out of the
 	     poster's margin rather than out of the corner of a box. ]]
@@ -1533,7 +1570,15 @@ local function layoutTitle(self: Reveal)
 	local size, lower = TEXT.Title, 0
 	if compact then
 		size, lower = fitOutcome(self)
+	elseif narrow then
+		size = within(refs.outcome, NARROW.TitleSize, width)
+		line = size + 6
+	else
+		-- HELD THE LINE ON DEVIL is wider than the table under it on a tablet.
+		size = within(refs.outcome, TEXT.Title, width)
 	end
+	local top = if narrow then 0 else TITLE_TOP
+	local down = if narrow then NARROW.TitleTop else 0
 	self.lower = lower
 	local outcome = refs.outcome
 	outcome.AnchorPoint = Vector2.new(0, 0.5)
@@ -1544,7 +1589,7 @@ local function layoutTitle(self: Reveal)
 		local left = if lower > 0 then MENU.COLUMN_X * self.width else outcomeLeft(self)
 		rebase(self.outcomeSlot, 0, left, 0, COMPACT.OutcomeY + down + line / 2)
 	else
-		rebase(self.outcomeSlot, MENU.COLUMN_X, 0, TITLE_TOP, line / 2)
+		rebase(self.outcomeSlot, MENU.COLUMN_X, 0, top, down + line / 2)
 	end
 
 	local verdict = refs.verdict
@@ -1555,9 +1600,9 @@ local function layoutTitle(self: Reveal)
 		verdict.TextScaled = true
 		self.verdictLimit.Parent = verdict
 	else
-		verdict.Position = UDim2.new(MENU.COLUMN_X, 0, TITLE_TOP, TITLE_LINE)
+		verdict.Position = UDim2.new(MENU.COLUMN_X, 0, top, down + line)
 		verdict.Size = UDim2.new(0.8, 0, 0, TEXT.Large + 6)
-		verdict.TextSize = TEXT.Large
+		verdict.TextSize = if narrow then within(verdict, TEXT.Large, width) else TEXT.Large
 		verdict.TextScaled = false
 		self.verdictLimit.Parent = nil
 	end
@@ -1565,7 +1610,9 @@ local function layoutTitle(self: Reveal)
 	if compact then
 		rebase(self.ruleSlot, MENU.COLUMN_X, 0, 0, COMPACT.RuleY + self.lower)
 	else
-		rebase(self.ruleSlot, MENU.COLUMN_X, 0, TITLE_TOP, TITLE_LINE + TEXT.Large + LAYOUT.PanelPadding * 2)
+		local under = down + line + TEXT.Large + LAYOUT.PanelPadding * 2
+		rebase(self.ruleSlot, MENU.COLUMN_X, 0, top, under)
+		self.factsTop = under + NARROW.KillsGap
 	end
 end
 
@@ -1574,15 +1621,22 @@ local function layoutFacts(self: Reveal)
 	local wave = refs.wave
 	local kills = self.killsLabel
 	kills.Visible = self.killsTotal ~= nil
+	-- Where the facts hang from, and the width they have to end in.
+	local narrow = self.narrow
+	local top = if narrow then 0 else FACTS_TOP
+	local down = if narrow then self.factsTop else 0
+	local width = self.width * NARROW.TitleRoom
 	if self.compact then
 		-- As large as the thirty pixels between the rule and the names let it be.
 		kills.TextSize = TEXT.Heading - 4
 		kills.Size = UDim2.new(REVEAL.CompactDockX - MENU.COLUMN_X, -COMPACT.DockGap, 0, TEXT.Heading)
 		rebase(self.killsSlot, MENU.COLUMN_X, 0, 0, COMPACT.KillsY + self.lower)
 	else
-		kills.TextSize = TEXT.Display
-		kills.Size = UDim2.new(0.6, 0, 0, TEXT.Display + 6)
-		rebase(self.killsSlot, MENU.COLUMN_X, 0, FACTS_TOP, -LAYOUT.ElementGap)
+		kills.TextSize = if narrow
+			then within(kills, TEXT.Display, width, killsText(self.killsTotal or 0))
+			else TEXT.Display
+		kills.Size = UDim2.new(if narrow then NARROW.TitleRoom else 0.6, 0, 0, TEXT.Display + 6)
+		rebase(self.killsSlot, MENU.COLUMN_X, 0, top, down - LAYOUT.ElementGap)
 	end
 	if self.compact then
 		rebase(self.factsSlot, MENU.COLUMN_X, 0, 0, COMPACT.FactsY + self.lower)
@@ -1591,13 +1645,13 @@ local function layoutFacts(self: Reveal)
 		wave.TextScaled = true
 		self.factsLimit.Parent = wave
 	elseif self.killsTotal then
-		rebase(self.factsSlot, MENU.COLUMN_X, 0, FACTS_TOP, TEXT.Display + LAYOUT.ElementGap)
-		wave.Size = UDim2.new(0.6, 0, 0, TEXT.Large + 6)
+		rebase(self.factsSlot, MENU.COLUMN_X, 0, top, down + TEXT.Display + LAYOUT.ElementGap)
+		wave.Size = UDim2.new(if narrow then NARROW.TitleRoom else 0.6, 0, 0, TEXT.Large + 6)
 		wave.TextSize = TEXT.Large
 		wave.TextScaled = false
 		self.factsLimit.Parent = nil
 	else
-		rebase(self.factsSlot, MENU.COLUMN_X, 0, FACTS_TOP, 0)
+		rebase(self.factsSlot, MENU.COLUMN_X, 0, top, down)
 		wave.Size = UDim2.new(0.8, 0, 0, TEXT.Heading + 6)
 		wave.TextSize = TEXT.Heading
 		wave.TextScaled = false
@@ -1605,7 +1659,7 @@ local function layoutFacts(self: Reveal)
 	end
 	-- TIME rides on the facts line on a phone, and under a count of kills, so its own line goes.
 	refs.time.Visible = not self.compact and not self.killsTotal
-	rebase(self.timeSlot, MENU.COLUMN_X, 0, FACTS_TOP, TEXT.Heading + LAYOUT.ElementGap)
+	rebase(self.timeSlot, MENU.COLUMN_X, 0, top, down + TEXT.Heading + LAYOUT.ElementGap)
 	refs.time.Size = UDim2.new(0.8, 0, 0, TEXT.Heading + 6)
 	self.bestLabel.Visible = self.flags.best ~= nil and self.killsTotal ~= nil and not self.compact
 	-- A new one as large as the line over it, and the old one under it like a note.
@@ -1615,8 +1669,8 @@ local function layoutFacts(self: Reveal)
 		self.bestSlot,
 		MENU.COLUMN_X,
 		0,
-		FACTS_TOP,
-		TEXT.Display + LAYOUT.ElementGap + TEXT.Large + 6 + BEST_GAP
+		top,
+		down + TEXT.Display + LAYOUT.ElementGap + TEXT.Large + 6 + BEST_GAP
 	)
 	applyFactsText(self)
 end
@@ -1645,19 +1699,35 @@ local function layoutPayout(self: Reveal)
 		line.Position = UDim2.new(1 - MENU.COLUMN_X, 0, MONEY_TOP, TEXT.Display + 4)
 		line.Size = UDim2.new(0.6, 0, 0, TEXT.Body * 2)
 	end
+	if self.narrow then
+		-- Beside YOUR BEST, under the facts, and what it is made of where there is still room over the names.
+		local top = self.factsTop + TEXT.Display + LAYOUT.ElementGap + TEXT.Large + 6 + NARROW.MoneyGap
+		payout.Position = UDim2.new(1 - MENU.COLUMN_X, 0, 0, top)
+		line.Position = UDim2.new(1 - MENU.COLUMN_X, 0, 0, top + TEXT.Display + 4)
+		-- With what the night on HARD or DEVIL was worth it is a long line.
+		line.Size = UDim2.new(NARROW.TitleRoom, 0, 0, TEXT.Body * 2)
+		line.Visible = top + TEXT.Display + 4 + NARROW.BreakdownRoom
+			<= self.height * ROWS_TOP - MENU.RESULT_ROW_HEIGHT + 4
+	end
 end
 
 local function layoutRows(self: Reveal)
 	local refs = self.refs
 	local compact = self.compact
-	local nameWidth = if compact then REVEAL.CompactNameWidth else MENU.NAME_WIDTH
+	local narrow = self.narrow
+	local slim = narrow and self.width < NARROW.SlimBelow
+	local nameWidth = if compact
+		then REVEAL.CompactNameWidth
+		elseif slim then NARROW.SlimNameWidth
+		elseif narrow then NARROW.NameWidth
+		else MENU.NAME_WIDTH
 	local rowHeight = if compact then REVEAL.CompactRowHeight else MENU.RESULT_ROW_HEIGHT
 
 	-- Which column each stat lands in on this screen; 0 for the one a phone drops.
 	local columnAt: { [string]: number } = {}
 	local count = 0
 	for _, key in self.columnKeys do
-		if compact and key == COMPACT_DROPS then
+		if ((compact or narrow) and key == COMPACT_DROPS) or (slim and key == SLIM_DROPS) then
 			columnAt[key] = 0
 		else
 			count += 1
@@ -1698,7 +1768,7 @@ local function layoutRows(self: Reveal)
 		row.frame.Size = UDim2.new(ROW_WIDTH, 0, 0, rowHeight)
 		--[[ A row with a badge gives its name the chip's width and a gap, and the
 		     name truncates rather than running under the stamp. ]]
-		local inset = if fx.title then fx.chipWidth + CHIP_GAP else 0
+		local inset = if fx.title and not slim then fx.chipWidth + CHIP_GAP else 0
 		--[[ And a row with a service tag starts its name after the tag and
 		     ServiceTag.Gap, at the left of the name column, centred on the row.
 		     On a phone the name column is narrow, so the callsign at the end of
@@ -1773,7 +1843,10 @@ local function layoutButtons(self: Reveal)
 	local refs = self.refs
 	local compact = self.compact
 	local height = if compact then REVEAL.CompactButtonHeight else BUTTON_HEIGHT
-	local width = if compact then COMPACT.ButtonWidth else BUTTON_WIDTH
+	local width = if compact
+		then COMPACT.ButtonWidth
+		elseif self.narrow then NARROW.ButtonWidth
+		else BUTTON_WIDTH
 
 	refs.again.AnchorPoint = Vector2.new(0, 1)
 	refs.continue.AnchorPoint = Vector2.new(0, 1)
@@ -1809,6 +1882,10 @@ local function layoutButtons(self: Reveal)
 		clock.AnchorPoint = Vector2.new(1, 1)
 		clock.Position = UDim2.new(1 - MENU.COLUMN_X, 0, 1, -LAYOUT.ScreenMargin * 2)
 		clock.Size = UDim2.new(0.4, 0, 0, TEXT.Body)
+		if self.narrow then
+			-- Beside PLAY AGAIN, which is the shorter of the two.
+			clock.Position -= UDim2.fromOffset(0, BUTTON_HEIGHT + LAYOUT.ElementGap)
+		end
 	end
 	clock.TextSize = TEXT.Small
 end
@@ -1854,6 +1931,10 @@ local function layoutTeam(self: Reveal)
 	rebase(self.ruleSlot, 0, plan.x, 0, plan.ruleY)
 	placeRight(refs.payout, plan, plan.moneyY, plan.moneySize)
 	placeRight(refs.returnLabel, plan, plan.clockY, plan.clockSize)
+	if self.width < NARROW.Below then
+		-- It has the whole of the lowest line there.
+		refs.returnLabel.Size = UDim2.fromOffset(plan.width, plan.clockSize)
+	end
 
 	for _, button in { refs.again, refs.continue } do
 		button.AnchorPoint = Vector2.new(0, 0)
@@ -2023,6 +2104,8 @@ function ResultsReveal.new(refs: Refs): Reveal
 		refs = refs,
 		trove = Trove.new(),
 		compact = false,
+		narrow = false,
+		factsTop = 0,
 		width = 0,
 		height = 0,
 		lower = 0,
@@ -2095,6 +2178,7 @@ function ResultsReveal.new(refs: Refs): Reveal
 		badgeCount = 0,
 		badgesDone = 0,
 		waveText = nil,
+		waveRich = false,
 		timeText = nil,
 		verdictLength = 0,
 		breakdownLength = 0,
@@ -2138,6 +2222,7 @@ end
      keeps moving, from its new resting place. ]]
 function ResultsReveal.layout(self: Reveal, referenceHeight: number, referenceWidth: number)
 	self.compact = referenceHeight < COMPACT_BELOW
+	self.narrow = not self.compact and referenceWidth < NARROW.Below
 	self.width = referenceWidth
 	self.height = referenceHeight
 	layoutAll(self)
@@ -2145,6 +2230,14 @@ function ResultsReveal.layout(self: Reveal, referenceHeight: number, referenceWi
 		self.idle = false
 		apply(self)
 	end
+end
+
+--[[ What was reached becomes something else after the poster went up: who won a VERSUS match is known a moment later
+     than how its last half ended. `text` may have colors in it. ]]
+function ResultsReveal.setReached(self: Reveal, text: string)
+	self.waveText = text
+	self.waveRich = true
+	applyFactsText(self)
 end
 
 -- The same, on the screen it has: the outcome has become a longer word.
@@ -2223,6 +2316,7 @@ function ResultsReveal.play(self: Reveal, payload: any, flags: Flags)
 	self.bestHeard = not (best and best.new and mode == "full")
 
 	self.waveText = refs.wave.Text
+	self.waveRich = false
 	self.timeText = refs.time.Text
 	local verdictText = refs.verdict.Text
 	self.verdictLength = utf8.len(verdictText) or #verdictText
@@ -2555,6 +2649,11 @@ function ResultsReveal.isCompact(self: Reveal): boolean
 	return if plan then plan.compact else self.compact
 end
 
+-- Whether a line that is long on a tablet is too long here: a phone, whichever way it is held.
+function ResultsReveal.isShort(self: Reveal): boolean
+	return ResultsReveal.isCompact(self) or self.width < NARROW.SlimBelow
+end
+
 -- Whether the poster up now is a team's Campaign (UI/TeamPoster) and not the table.
 function ResultsReveal.isTeam(self: Reveal): boolean
 	return self.live and self.teamOn
@@ -2564,6 +2663,11 @@ end
      foot, by its middle, in reference pixels. Nil for its own place, as over the table. ]]
 function ResultsReveal.awardDock(self: Reveal): { x: number, y: number, top: number, width: number }?
 	local plan = self.plan
+	if self.live and self.narrow and not plan then
+		-- At the top it stood under Roblox's buttons and over the word, which is as wide as the screen here.
+		local buttons = self.height - LAYOUT.ScreenMargin * 2 - BUTTON_HEIGHT * 2 - LAYOUT.ElementGap
+		return { x = self.width / 2, y = buttons - NARROW.AwardUp, top = 0, width = self.width * ROW_WIDTH }
+	end
 	return if self.live and plan then plan.dock else nil
 end
 

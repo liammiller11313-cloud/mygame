@@ -295,6 +295,10 @@ local MARKER = table.freeze({ Height = 3, Inset = 14, Foot = 3, Held = 0.75 })
 local NOTICE_LINE = TEXT.Large + 6
 local NOTICE_SECONDS = 2.2
 local NOTICE_FADE = 0.5
+--[[ News that comes while another line is up waits until that one has been up for Least seconds, so that both are read.
+     It is dropped when it has waited for Stale seconds, or when more than Most are waiting. Most = 0: the last one
+     is over the others at once, as it was. ]]
+local NOTICE_WAIT = table.freeze({ Least = 1.3, Stale = 5, Most = 3 })
 
 --[[
 	"+$4", when something dies.
@@ -406,7 +410,17 @@ local itemSlots: {
 } =
 	{}
 local objective: { frame: Frame, label: TextLabel, bar: Frame, fill: Frame }
-local notice: { label: TextLabel, bounds: UITextSizeConstraint, until_: number, held: boolean? }
+type News = { text: string, color: Color3, since: number }
+-- `shown` is how long the line that is up has been seen, `news` that line unless it is a warning, `waiting` what comes after it.
+local notice: {
+	label: TextLabel,
+	bounds: UITextSizeConstraint,
+	until_: number,
+	held: boolean?,
+	shown: number,
+	news: News?,
+	waiting: { News },
+}
 local earnLabels: { { label: TextLabel, until_: number, amount: number } } = {}
 local earnCursor = 0
 local wallet: { label: TextLabel, litUntil: number }? = nil
@@ -1811,15 +1825,61 @@ local function placeNotice()
 	label.Position = UDim2.new(0.5, 0, 0, TopStack.top("Notice") - 2)
 end
 
--- Puts a notice up for NOTICE_SECONDS, over whichever is there.
-local function showNotice(text: string, color: Color3)
+-- Puts a line up for NOTICE_SECONDS, over whichever is there.
+local function putNotice(text: string, color: Color3, news: News?)
 	notice.label.Text = text
 	notice.label.TextColor3 = color
 	notice.label.TextTransparency = 0
 	notice.label.TextStrokeTransparency = 0.4
 	notice.label.Visible = notice.held ~= true
 	notice.until_ = os.clock() + NOTICE_SECONDS
+	notice.shown = 0
+	notice.news = news
 	placeNotice()
+end
+
+--[[ A warning is about what somebody is doing right now: it is up at once, and news it cut short comes back after it.
+     News waits its turn (NOTICE_WAIT). The same words a second time only stay up longer. ]]
+local function showNotice(text: string, color: Color3, warning: boolean?)
+	local news = if warning then nil else { text = text, color = color, since = os.clock() }
+	local waiting = notice.waiting
+	if
+		NOTICE_WAIT.Most > 0
+		and notice.until_ > 0
+		and notice.label.Text ~= text
+		and notice.shown < NOTICE_WAIT.Least
+	then
+		if news then
+			for _, other in waiting do
+				if other.text == text then
+					return
+				end
+			end
+			table.insert(waiting, news)
+			if #waiting > NOTICE_WAIT.Most then
+				table.remove(waiting, 1)
+			end
+			return
+		elseif notice.news then
+			table.insert(waiting, 1, notice.news)
+		end
+	end
+	putNotice(text, color, news)
+end
+
+-- What comes after the line that is up, if that one has been read.
+local function nextNotice(now: number)
+	local waiting = notice.waiting
+	if #waiting == 0 or notice.until_ > 0 and notice.shown < NOTICE_WAIT.Least then
+		return
+	end
+	local news = table.remove(waiting, 1) :: News
+	while news and now - news.since > NOTICE_WAIT.Stale do
+		news = table.remove(waiting, 1) :: News
+	end
+	if news then
+		putNotice(news.text, news.color, news)
+	end
 end
 
 local function setObjective(text: string, progress: number?)
@@ -2243,6 +2303,8 @@ local function update(dt: number)
 		end
 		if held then
 			notice.until_ += dt
+		else
+			notice.shown += dt
 		end
 		local remaining = notice.until_ - now
 		if remaining <= 0 then
@@ -2257,6 +2319,7 @@ local function update(dt: number)
 			notice.label.TextStrokeTransparency = 0.4 + fade * 0.6
 		end
 	end
+	nextNotice(now)
 
 	for index = #killFeed, 1, -1 do
 		local entry = killFeed[index]
@@ -2630,8 +2693,8 @@ end
 	— holds for a couple of seconds, and fades. (A phone's countdown is there, so
 	on one it is the last line of the strip under the clock instead.)
 
-	One at a time, replaced rather than queued. A second warning arriving means
-	the first is no longer the most important thing to say.
+	One at a time. A second warning is over the first at once: that one is no longer
+	the most important thing to say. News waits until the line before it is read.
 ]]
 local function buildNotice()
 	-- Where it goes, and how large it is set, is placeNotice's.
@@ -2647,7 +2710,7 @@ local function buildNotice()
 	bounds.MinTextSize = TEXT.Body
 	bounds.Parent = label
 
-	notice = { label = label, bounds = bounds, until_ = 0 }
+	notice = { label = label, bounds = bounds, until_ = 0, shown = 0, waiting = {} }
 	placeNotice()
 end
 
@@ -2817,7 +2880,7 @@ end
 function HudController:showNotice(text: string)
 	if text ~= "" then
 		Refusal.sound()
-		showNotice(string.upper(text), COLOR.Danger)
+		showNotice(string.upper(text), COLOR.Danger, true)
 	end
 end
 
@@ -3154,10 +3217,8 @@ function HudController:start()
 		if text == "" or text == "SOMEBODY ELSE TOOK THIS CRATE" then
 			return
 		end
-		showNotice(
-			string.upper(text),
-			if tostring(payload.tone) == "Good" then COLOR.Accent else COLOR.Danger
-		)
+		local good = tostring(payload.tone) == "Good"
+		showNotice(string.upper(text), if good then COLOR.Accent else COLOR.Danger, not good)
 
 		--[[
 			A stinger, for the notices that are a moment rather than a line.

@@ -135,6 +135,27 @@ local InfectedConfig = {}
 ]]
 InfectedConfig.HazardTag = "FL_InfectedHazard"
 
+--[[
+	── ROOM TO LEAP ────────────────────────────────────────────────────────────
+	A Charger, a Hunter, a Jockey and a Tongue each have a distance they need for what they are
+	feared for. Nearer than that they only clawed, for as long as somebody stood still, and players
+	said of them that they "barely ever attack". So whoever of them is ready and too near goes back
+	first, with its eyes on them, until it has its distance. With no room behind it, or once `Most`
+	seconds are over, it goes for them from where it is. The warning before the attack is as long
+	as ever. Off, they claw as they did. Specials/Support.makeRoom does it.
+
+	`Claws` is how long it claws first, once it is ready, and `Alone` the same for somebody with
+	nobody to pull it off them: with neither, rounds were about a wave shorter in 18 played alone.
+]]
+InfectedConfig.Near = table.freeze({
+	Enabled = true,
+	Most = 2, -- seconds
+	Past = 3, -- studs further back than it needs, or a step after it would be too near again
+	Pace = 0.85, -- of its walk
+	Claws = 0.6, -- seconds
+	Alone = 2,
+})
+
 InfectedConfig.Definitions = {
 
 	--[[ The horde. Individually trivial and that is the design: a Common exists

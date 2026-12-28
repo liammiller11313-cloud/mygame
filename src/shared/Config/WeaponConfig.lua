@@ -77,6 +77,7 @@
 ]]
 
 local Enums = require(script.Parent.Parent.Enums)
+local NewGuns = require(script.Parent.Parent.Util.NewGuns)
 
 export type FireMode = "Semi" | "Auto" | "Pump" | "Melee"
 export type WeaponClass = "Pistol" | "SMG" | "Rifle" | "LMG" | "Marksman" | "Shotgun" | "Melee" | "Launcher"
@@ -356,8 +357,11 @@ export type WeaponDefinition = {
 	     (UI/ScopeView) and not over the gun. Only for one whose model shows a scope: with irons and a
 	     small aimFov, as the MK11, one still looks along the gun. ]]
 	scope: string?,
+	--[[ What it shoots stays in a Tank or a Witch and goes no further, whatever it has left: a bolt with
+	     feathers on it is no bullet. ]]
+	boltStops: boolean?,
 	--[[ Four that no gun has out of its box and only a part from the workbench brings (Config
-	     /GunsmithConfig, Util/GunBuild). A sight one looks through, with a mark of its own: aimed, the
+	     /GunsmithConfig, Util/GunBuild), but for the Crossbow, which is quiet by itself. A sight one looks through, with a mark of its own: aimed, the
 	     crosshair goes away for it. How much of a shot the horde hears. How far its flashlight reaches,
 	     against everybody's. And a laser under the barrel. ]]
 	optic: boolean?,
@@ -764,6 +768,64 @@ WeaponConfig.Definitions = {
 		gibPower = 0.03,
 		dismemberPower = 0.15,
 		knockback = 7,
+	},
+	--[[ The step before the Magnum: seven rounds, an ordinary magazine, and most of the kick. One to the head
+	     of a Common like the revolver, one more to the chest, and hardly anything left for whoever
+	     stands behind. ]]
+	[Enums.Weapon.DesertEagle] = {
+		id = Enums.Weapon.DesertEagle,
+		displayName = "Desert Eagle",
+		modelName = "Desert Eagle",
+		slot = Enums.Slot.Secondary,
+		class = "Pistol",
+		fireMode = "Semi",
+
+		--[[ 22: one to the head of a plain Common (55), three to the chest where the Magnum takes two, five to
+		     an arm. ]]
+		damage = 22,
+		rpm = 230,
+		pellets = 1,
+		magSize = 7,
+		reserveMax = -1,
+		penetration = 2,
+		penetrationFalloff = 0.5,
+
+		falloffStart = 150,
+		falloffEnd = 460,
+		falloffMin = 0.62,
+		maxRange = 1000,
+
+		spreadHip = 2.1,
+		spreadAim = 0.26,
+		spreadMoving = 1.1,
+		spreadMax = 6.5,
+		bloomPerShot = 1.5,
+		bloomRecovery = 4.6,
+
+		recoilVertical = 3.4,
+		recoilHorizontal = 0.8,
+		recoilRecovery = 6.5,
+		kickback = 0.42,
+
+		reloadTime = 2.1,
+		reloadPerShell = 0,
+		drawTime = 0.42,
+		aimTime = 0.21,
+
+		walkSpeedScale = 1,
+		aimWalkSpeedScale = 0.7,
+		aimFov = 60,
+
+		shakeMagnitude = 1.6,
+		shakeRoughness = 11,
+		tracerWidth = 0.08,
+		tracerColor = WHITE_HOT,
+		muzzleFlashSize = 1.7,
+		shellEject = true,
+
+		gibPower = 0.25,
+		dismemberPower = 0.6,
+		knockback = 28,
 	},
 
 	--[[ Six rounds, and the only pistol that needs just one of them to the head.
@@ -1897,6 +1959,124 @@ WeaponConfig.Definitions = {
 		knockback = 13,
 	},
 
+	--[[ The cheapest gun with a stock on it, and what a new player saves up for after a better pistol. It
+	     empties itself before one has let go, climbs, and is done at the end of a room. In a doorway
+	     nothing at this price does as much. (This one and the P90, the Desert Eagle, the Lever-Action
+	     and the Crossbow are only there once their file is: Util/NewGuns.) ]]
+	[Enums.Weapon.MAC10] = {
+		id = Enums.Weapon.MAC10,
+		displayName = "MAC-10",
+		modelName = "MAC-10",
+		slot = Enums.Slot.Primary,
+		class = "SMG",
+		fireMode = "Auto",
+
+		--[[ 9 at 1100: a Common is down in a quarter of a second at arm's length, and three to the head do it.
+		     Thirty rounds are gone in 1.6 seconds, half of them past whatever stands twenty steps away. ]]
+		damage = 9,
+		rpm = 1100,
+		pellets = 1,
+		magSize = 30,
+		reserveMax = 360,
+		penetration = 1,
+		penetrationFalloff = 0.5,
+
+		falloffStart = 45,
+		falloffEnd = 190,
+		falloffMin = 0.32,
+		maxRange = 450,
+
+		spreadHip = 3.2,
+		spreadAim = 1.7,
+		spreadMoving = 1.2,
+		spreadMax = 10,
+		bloomPerShot = 0.5,
+		bloomRecovery = 7,
+
+		recoilVertical = 0.6,
+		recoilHorizontal = 0.75,
+		recoilRecovery = 12,
+		kickback = 0.11,
+
+		reloadTime = 2,
+		reloadPerShell = 0,
+		drawTime = 0.36,
+		aimTime = 0.16,
+
+		walkSpeedScale = 1,
+		aimWalkSpeedScale = 0.76,
+		aimFov = 66,
+
+		shakeMagnitude = 0.45,
+		shakeRoughness = 16,
+		tracerWidth = 0.05,
+		tracerColor = AMBER,
+		muzzleFlashSize = 1.15,
+		shellEject = true,
+
+		gibPower = 0.04,
+		dismemberPower = 0.18,
+		knockback = 8,
+	},
+
+	--[[ The other end of the same class, and its dearest. What is paid for is fifty rounds that go where
+	     they are meant to; what it costs besides is the reload, which is as long as a drum's. ]]
+	[Enums.Weapon.P90] = {
+		id = Enums.Weapon.P90,
+		displayName = "P90",
+		modelName = "P90",
+		slot = Enums.Slot.Primary,
+		class = "SMG",
+		fireMode = "Auto",
+
+		--[[ Not the most a second of the submachine guns, and the one that puts the most of it where it
+		     is looked at: next to no climb, the narrowest cone, the longest reach of them. ]]
+		damage = 10,
+		rpm = 900,
+		pellets = 1,
+		magSize = 50,
+		reserveMax = 400,
+		penetration = 1,
+		penetrationFalloff = 0.6,
+
+		falloffStart = 100,
+		falloffEnd = 340,
+		falloffMin = 0.5,
+		maxRange = 720,
+
+		spreadHip = 1.8,
+		spreadAim = 0.55,
+		spreadMoving = 1.1,
+		spreadMax = 5.5,
+		bloomPerShot = 0.24,
+		bloomRecovery = 8,
+
+		recoilVertical = 0.32,
+		recoilHorizontal = 0.22,
+		recoilRecovery = 14,
+		kickback = 0.07,
+
+		reloadTime = 3,
+		reloadPerShell = 0,
+		drawTime = 0.44,
+		aimTime = 0.19,
+
+		walkSpeedScale = 0.98,
+		aimWalkSpeedScale = 0.74,
+		aimFov = 60,
+
+		shakeMagnitude = 0.35,
+		shakeRoughness = 14,
+		tracerWidth = 0.05,
+		tracerColor = AMBER,
+		muzzleFlashSize = 0.8,
+		shellEject = true,
+
+		gibPower = 0.05,
+		dismemberPower = 0.2,
+		knockback = 9,
+	},
+
 	--[[ A rifle cut down until it stopped behaving like one. Loud, blasty,
 	     wildly inaccurate past twenty metres, and completely at home in a
 	     stairwell. Sits between the SMGs and the rifles on purpose. ]]
@@ -2762,6 +2942,128 @@ WeaponConfig.Definitions = {
 		gibPower = 0.3,
 		dismemberPower = 0.75,
 		knockback = 30,
+	},
+
+	--[[ Hits like nothing else its price, goes through two bodies, and wants its lever worked after every
+	     shot: a hundred a minute and no more. Its eight go in one by one through the gate in its side, and
+	     a shot breaks that off at any moment, as with the pump guns. "Pump" is what the game calls a gun
+	     that is worked by hand between two shots; here it is the lever (Weapon/Guns/Levered). ]]
+	[Enums.Weapon.LeverAction] = {
+		id = Enums.Weapon.LeverAction,
+		displayName = "Lever-Action",
+		modelName = "Lever-Action",
+		slot = Enums.Slot.Primary,
+		class = "Marksman",
+		fireMode = "Pump",
+
+		--[[ 56: one to the chest of a plain Common, two to an arm or a leg; a Reinforced one takes two, or one
+		     to the head. The second Common in a line gets just enough, and a third one is left with five. ]]
+		damage = 56,
+		rpm = 105,
+		pellets = 1,
+		magSize = 8,
+		reserveMax = 96,
+		penetration = 2,
+		penetrationFalloff = 0.9,
+
+		falloffStart = 220,
+		falloffEnd = 700,
+		falloffMin = 0.7,
+		maxRange = 1500,
+
+		spreadHip = 2.6,
+		spreadAim = 0.25,
+		spreadMoving = 1.6,
+		spreadMax = 7,
+		bloomPerShot = 1.4,
+		bloomRecovery = 4.5,
+
+		recoilVertical = 3,
+		recoilHorizontal = 0.55,
+		recoilRecovery = 7,
+		kickback = 0.42,
+
+		reloadTime = 0.5,
+		reloadPerShell = 0.33,
+		drawTime = 0.5,
+		aimTime = 0.24,
+
+		walkSpeedScale = 0.96,
+		aimWalkSpeedScale = 0.66,
+		aimFov = 52,
+
+		shakeMagnitude = 1.6,
+		shakeRoughness = 11,
+		tracerWidth = 0.08,
+		tracerColor = AMBER,
+		muzzleFlashSize = 1.6,
+		shellEject = true,
+
+		gibPower = 0.3,
+		dismemberPower = 0.7,
+		knockback = 34,
+	},
+
+	--[[ One bolt, and then it is drawn again. It hits like a rifle's best shot once in two seconds, so it loses to
+	     every one of them in the open; and nobody hears it. A nest sleeps on, the horde does not come for
+	     it, and a doorway with three in a row is one shot. `quiet` is its own here and not a suppressor's. ]]
+	[Enums.Weapon.Crossbow] = {
+		id = Enums.Weapon.Crossbow,
+		displayName = "Crossbow",
+		modelName = "Crossbow",
+		slot = Enums.Slot.Primary,
+		class = "Marksman",
+		fireMode = "Semi",
+
+		--[[ 95: one to the chest of a plain Common, and two to an arm; a Reinforced one is left with five. The
+		     two behind the first get 86 and 77, which is enough for either. Never a Tank or a Witch and
+		     somebody behind them: it stays in those (`boltStops`). ]]
+		damage = 95,
+		rpm = 120,
+		pellets = 1,
+		magSize = 1,
+		reserveMax = 60,
+		penetration = 2,
+		penetrationFalloff = 0.9,
+		boltStops = true,
+
+		falloffStart = 160,
+		falloffEnd = 520,
+		falloffMin = 0.75,
+		maxRange = 900,
+
+		spreadHip = 2.4,
+		spreadAim = 0.12,
+		spreadMoving = 1.8,
+		spreadMax = 6,
+		bloomPerShot = 1,
+		bloomRecovery = 5,
+
+		recoilVertical = 0.9,
+		recoilHorizontal = 0.2,
+		recoilRecovery = 9,
+		kickback = 0.18,
+
+		reloadTime = 1.5,
+		reloadPerShell = 0,
+		drawTime = 0.55,
+		aimTime = 0.27,
+
+		walkSpeedScale = 0.97,
+		aimWalkSpeedScale = 0.68,
+		aimFov = 50,
+		quiet = 0.05,
+
+		shakeMagnitude = 0.4,
+		shakeRoughness = 8,
+		tracerWidth = 0.05,
+		tracerColor = Color3.fromRGB(214, 204, 186),
+		muzzleFlashSize = 0,
+		shellEject = false,
+
+		gibPower = 0.1,
+		dismemberPower = 0.3,
+		knockback = 26,
 	},
 
 	--[[ Bolt-action, in a game about being surrounded — which sounds like a joke
@@ -4454,8 +4756,17 @@ end
 --[[
 	Looks up a weapon by id, returning nil for an unknown id rather than
 	erroring — callers receive ids over the network and must handle garbage.
+
+	A gun whose file has not been imported (Util/NewGuns) is unknown in just that way, and to the
+	four below as well.
 ]]
 function WeaponConfig.get(weaponId: string): WeaponDefinition?
+	return if NewGuns.isIn(weaponId) then WeaponConfig.Definitions[weaponId] else nil
+end
+
+--[[ The same for a gun that is not in the game just now: for what looks for its file, and for a
+     save that must not lose it. Nothing that lists, sells, gives or draws a gun asks this. ]]
+function WeaponConfig.known(weaponId: string): WeaponDefinition?
 	return WeaponConfig.Definitions[weaponId]
 end
 
@@ -4480,15 +4791,27 @@ function WeaponConfig.firesWhileDowned(definition: WeaponDefinition?): boolean
 		and (definition :: any).nativeTool ~= true
 end
 
---[[ Every definition, keyed by weapon id. Safe to iterate. ]]
+local inGame: { [string]: WeaponDefinition } = {}
+local inGameAt = -1
+
+--[[ Every definition of a weapon that is in the game, keyed by weapon id. Safe to iterate. ]]
 function WeaponConfig.all(): { [string]: WeaponDefinition }
-	return WeaponConfig.Definitions
+	if inGameAt ~= NewGuns.version() then
+		inGameAt = NewGuns.version()
+		inGame = {}
+		for id, definition in WeaponConfig.Definitions do
+			if NewGuns.isIn(id) then
+				inGame[id] = definition
+			end
+		end
+	end
+	return inGame
 end
 
 --[[ Every weapon id that lives in the given inventory slot. ]]
 function WeaponConfig.idsForSlot(slot: string): { string }
 	local ids = {}
-	for id, definition in WeaponConfig.Definitions do
+	for id, definition in WeaponConfig.all() do
 		if definition.slot == slot then
 			table.insert(ids, id)
 		end
@@ -4501,7 +4824,7 @@ end
      map offers a spread of weapon types rather than four rifles in a row. ]]
 function WeaponConfig.idsForClass(class: WeaponClass): { string }
 	local ids = {}
-	for id, definition in WeaponConfig.Definitions do
+	for id, definition in WeaponConfig.all() do
 		if definition.class == class then
 			table.insert(ids, id)
 		end

@@ -1,6 +1,6 @@
 --[[
-	cards_off — the list switched off (PlayerListConfig.Enabled = false, which the scene writes before anything of the
-	client has run: start it with boot=0): no key, no button, no error, and Roblox's own list comes and goes as it did.
+	cards_off — the list switched off: no key, no button, no error, and Roblox's own list comes and goes as it did. On a
+	copy of the project with PlayerListConfig.Enabled = false, and with the usual start.
 ]]
 
 local config = require(moduleAt("shared/Config/PlayerListConfig"))

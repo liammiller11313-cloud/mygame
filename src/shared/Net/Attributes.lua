@@ -617,6 +617,10 @@ Attributes.Game = table.freeze({
 	     to pause, it should set the same flag. ]]
 	Paused = "FL_Paused", -- boolean
 
+	--[[ Which of the guns that need their file (Util/NewGuns) this server has. Nil until it has
+	     looked. Read through NewGuns and nowhere else. ]]
+	NewGuns = "FL_NewGuns", -- string, weapon ids between commas, "" for none
+
 	--[[ The random event that is running, or "" when none is. Three attributes
 	     rather than a remote for the state itself, because a client that joins
 	     mid-event has to be able to see it — a remote only ever tells you what

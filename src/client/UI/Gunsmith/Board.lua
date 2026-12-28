@@ -43,7 +43,7 @@ end
 --[[ In the order the shop sells them, which is by kind and then by price. ]]
 local function ranks(): { [string]: number }
 	local at = {}
-	for index, entry in EconomyConfig.Catalogue do
+	for index, entry in EconomyConfig.stock() do
 		at[entry.id] = index
 	end
 	return at
@@ -71,7 +71,7 @@ function Board.mine(from: string?): { string }
 		return held
 	end
 	local ids = {}
-	for weaponId in GunsmithConfig.Guns do
+	for weaponId in GunsmithConfig.guns() do
 		if Board.owns(weaponId) then
 			table.insert(ids, weaponId)
 		end
@@ -88,7 +88,7 @@ function Board.all(from: string?): { { id: string, mine: boolean } }
 	end
 	if from ~= "round" then
 		local others = {}
-		for weaponId in GunsmithConfig.Guns do
+		for weaponId in GunsmithConfig.guns() do
 			if not table.find(mine, weaponId) then
 				table.insert(others, weaponId)
 			end

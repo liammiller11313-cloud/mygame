@@ -9,12 +9,11 @@
 	have shown that — the lights coming on — it skipped.
 
 	So now they come on. The bulb behind the menu (UI/MenuBackdrop) is held in
-	the dark while the splash is up, gives two discrete flicks, and catches;
+	the dark while the splash is up, gives one flick, and catches;
 	the letterbox closes in round the picture, FADING slams down onto its line
-	as the bulb catches, LIGHT strikes on with the signature, and PLAY and the
-	nav row arrive under it. Everything is at rest by about 1.45 s (1.67 once
-	the NOW SHOWING sheet's photograph is passed in, which strikes on last),
-	and a press at any point finishes it on that frame.
+	as the bulb catches, LIGHT comes on with it and fails once more, and PLAY and
+	the nav row arrive under it. Everything is at rest by about 1.5 s, and
+	a press at any point finishes it on that frame.
 
 	── THE BEATS ───────────────────────────────────────────────────────────────
 	From UITheme.MenuFeel. t = 0 is the first frame nothing covers the menu (see
@@ -23,15 +22,16 @@
 	Visible and selectable the whole time, so a pad's focus lands on it from t 0.
 
 	    0.02         the cold start's generator is due (see THE FRAME)
-	    0.12, 0.34   the two flicks from IntroFlicks, UI.TubeStrike on each.
-	                 Two flicks, not a strobe
+	    0.12         the flick from IntroFlicks, with UI.TubeStrike. What is lit
+	                 here changes three times in any second and no more: on and
+	                 off with this, on at 0.55, out at 1.21 and on at 1.31
 	    0.30-0.80    the letterbox closes in from the edges over BarsTime on
 	                 outCubic, and the gate in its corners fades in with it
 	    0.40         the kicker types on over KickerTime
 	    0.55         ON. The bulb ramps to full over IntroRamp. FADING slams from
 	                 FadingFrom to 1 over FadingTime — UI.Slam as it lands, at
-	                 0.69 — and LIGHT strikes on with Feel.StrikeSafe, because it
-	                 is large type, UI.TubeStrike on every on-edge
+	                 0.69 — and LIGHT comes on, is out for a moment at 1.21 and
+	                 on for good (IntroStrike), UI.TubeStrike on every on-edge
 	    0.70         the title rule draws over RuleTime
 	    0.80         PLAY: the word slides in from PlaySlide on a spring with one
 	                 overshoot, the bar fills top to bottom over PlayBarTime, the
@@ -41,8 +41,8 @@
 	                 apart, NavTime each; the hairlines between them come up
 	                 with the first, and CAREER's dot on a phone with
 	                 CAREER's own cell. No flicks
-	    0.95-1.67    the NOW SHOWING sheet's photograph strikes on at ArtAt with
-	                 Feel.StrikeSafe, silently, when the menu passes its handle
+	    1.31         the NOW SHOWING sheet's photograph comes on at ArtAt, silently,
+	                 in the frame LIGHT does, when the menu passes its handle
 
 	Tonight's sheet, all of it but its photograph, and the nameplate are not
 	animated: they are reference, and they are there over the dark from t 0.
@@ -58,7 +58,7 @@
 	switches on, with no frame round it.
 
 	The cinema's handle also carries `generator`, the zombie-vibe addendum's
-	cold open: a generator coughs and catches just before the two flicks. This
+	cold open: a generator coughs and catches just before the flick. This
 	raises it to 1 on the first frame of a cold start, calm or not, that is at
 	least UITheme.Outbreak.GeneratorAt in, or in finish() if a press ends the
 	cold start before that. It never lowers it and a return never touches it,
@@ -71,7 +71,7 @@
 
 	    the splash     while it runs, and then while its black lifts. isRunning
 	                   goes false on the first frame of the splash's fade-out,
-	                   which put both flicks behind 69% and 26% black, so t 0
+	                   which put the flick behind 69% black, so t 0
 	                   waits for SplashController:getCover to come under
 	                   SPLASH_CLEAR instead, about 0.45 s into that fade
 	    a vote         while its card is up (UI/Covering's voteUp: the map vote's card
@@ -164,7 +164,6 @@ local MenuFeel = require(script.Parent.MenuFeel)
 local UiMotion = require(script.Parent.UiMotion)
 local UiSound = require(script.Parent.UiSound)
 
-local FEEL = UITheme.Feel
 local LAYOUT = UITheme.Layout
 local LIGHTS = UITheme.MenuFeel
 local MOTION = UITheme.Motion
@@ -419,7 +418,7 @@ local function drawTitle(self: MenuIntro)
 			fading = alpha(on, SLAM_FADE)
 			-- inQuad: it accelerates into the line, and the Slam is the impact.
 			scale = lerp(LIGHTS.FadingFrom, 1, ease.inQuad(alpha(on, LIGHTS.FadingTime)))
-			light = UiMotion.strikeAt(on, FEEL.StrikeSafe)
+			light = UiMotion.strikeAt(on, LIGHTS.IntroStrike)
 		end
 		local drawn = t - LIGHTS.RuleAt
 		ruleOn = if drawn >= 0 then 1 else 0
@@ -530,7 +529,7 @@ end
 
 	    cold start   the bars close from BarsAt over BarsTime on outCubic,
 	                 open (0) until then, and the gate inks with them; the
-	                 photograph strikes on at ArtAt with Feel.StrikeSafe
+	                 photograph comes on at ArtAt
 	    return       the bars and the gate closed from frame 0; the photograph
 	                 comes up with ON, over ReturnLength from RETURN_ON
 	    calm         the bars and the gate closed from frame 0; the photograph
@@ -549,7 +548,7 @@ local function drawFrame(self: MenuIntro)
 		art = alpha(t, LIGHTS.ReducedFade)
 	elseif self.kind == "boot" then
 		bars = ease.outCubic(alpha(t - LIGHTS.BarsAt, LIGHTS.BarsTime))
-		art = UiMotion.strikeAt(t - LIGHTS.ArtAt, FEEL.StrikeSafe)
+		art = if t >= LIGHTS.ArtAt then 1 else 0
 	else
 		art = ease.outQuad(alpha(t - RETURN_ON, LIGHTS.ReturnLength))
 	end
@@ -586,7 +585,7 @@ local function sound(self: MenuIntro)
 	if boot then
 		local on = t - LIGHTS.IntroOnAt
 		if on >= 0 then
-			self.strikeHeard = UiMotion.strikeTicks(on, FEEL.StrikeSafe, CUE.TubeStrike, self.strikeHeard)
+			self.strikeHeard = UiMotion.strikeTicks(on, LIGHTS.IntroStrike, CUE.TubeStrike, self.strikeHeard)
 		end
 		if not self.slammed and on >= LIGHTS.FadingTime then
 			self.slammed = true
@@ -611,8 +610,8 @@ local function begin(self: MenuIntro)
 	self.booted = true
 	self.calm = UiMotion.isReduced()
 	--[[ The sheet's photograph is the last thing either kind of intro draws,
-	     so it sets the length when the menu has passed one: ArtAt and a
-	     StrikeSafe on a cold start (1.67 s), RETURN_ON and ReturnLength on a
+	     so it sets the length when the menu has passed one: ArtAt on a cold
+	     start, RETURN_ON and ReturnLength on a
 	     return. Without it nothing is waiting on the art, and holding the
 	     intro open for it would only keep isPlaying true for nothing (LAST
 	     TEN leaves the lights alone while it is). ]]
@@ -623,8 +622,8 @@ local function begin(self: MenuIntro)
 	elseif self.kind == "boot" then
 		self.length = math.max(
 			UiMotion.stagger(#self.refs.nav, self.navGap, self.navAt) + LIGHTS.NavTime,
-			LIGHTS.IntroOnAt + UiMotion.strikeLength(FEEL.StrikeSafe),
-			if art then LIGHTS.ArtAt + UiMotion.strikeLength(FEEL.StrikeSafe) else 0
+			LIGHTS.IntroOnAt + UiMotion.strikeLength(LIGHTS.IntroStrike),
+			if art then LIGHTS.ArtAt else 0
 		)
 		callController("MenuBackdrop", "strike", LIGHTS.IntroFlicks, LIGHTS.IntroOnAt, LIGHTS.IntroRamp)
 	else

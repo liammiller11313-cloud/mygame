@@ -36,14 +36,14 @@ local PAGE = "Weapons"
 -- The board behind the gun: most of them are black, and black on dark is a hole.
 local BOARD = Color3.fromRGB(196, 184, 152)
 
--- "KIT 1", "KIT 1 AND 3", "KIT 1, 2 AND 3".
+-- "LOADOUT 1", "LOADOUT 1 AND 3", "LOADOUT 1, 2 AND 3": the word of the page they are on, and of this menu.
 local function kitsText(kits: { number }): string
 	if #kits == 0 then
 		return ""
 	elseif #kits == 1 then
-		return "KIT " .. kits[1]
+		return "LOADOUT " .. kits[1]
 	end
-	return "KIT " .. table.concat(kits, ", ", 1, #kits - 1) .. " AND " .. kits[#kits]
+	return "LOADOUT " .. table.concat(kits, ", ", 1, #kits - 1) .. " AND " .. kits[#kits]
 end
 
 -- ── a tile ──────────────────────────────────────────────────────────────────
@@ -107,7 +107,12 @@ local MAKER = {
 		elseif not thing.level then
 			table.insert(words, thing.class)
 		end
-		tile.line.Text = table.concat(words, "  ·  ")
+		local line = table.concat(words, "  ·  ")
+		if #words > 1 and ShopTag.width(line, 13, FONT.Body) * 1.05 > across - 16 then
+			-- (Its level stands on the strip as well, the loadouts nowhere else.)
+			line = words[#words]
+		end
+		tile.line.Text = line
 		tile.line.Position = UDim2.fromOffset(8, tall - foot + 21)
 		tile.line.Size = UDim2.fromOffset(across - 16, 16)
 		tile.line.TextColor3 = if #thing.kits > 0 then SMITH.Better:Lerp(SMITH.Ink, 0.35) else SMITH.InkSoft
@@ -232,20 +237,20 @@ function Weapons.new(host: Instance, trove: any, context: any)
 			for index = 1, LoadoutConfig.MaxLoadouts do
 				local inside = table.find(thing.kits, index) ~= nil
 				table.insert(acts, {
-					word = "KIT " .. index,
-					line = if inside then "it is in" else "put it in",
+					word = if inside then "IT IS IN" else "PUT IN",
+					line = "loadout " .. index,
 					look = if inside then "open" else "plain",
 					press = function()
 						if inside then
-							leaf:say("IT IS IN KIT " .. index .. " ALREADY.", true)
+							leaf:say("IT IS IN LOADOUT " .. index .. " ALREADY.", true)
 						elseif Own.putInKit(index, thing.slot, thing.id) then
 							UiSound.play(AudioConfig.UI.MeleeDraw)
 							leaf:say(
-								string.format("YOU START WITH IT WHENEVER YOU TAKE KIT %d.", index),
+								string.format("YOU START WITH IT WHENEVER YOU TAKE LOADOUT %d.", index),
 								true
 							)
 						else
-							leaf:say("YOUR KITS ARE STILL LOADING.")
+							leaf:say("YOUR LOADOUTS ARE STILL LOADING.")
 						end
 					end,
 				})

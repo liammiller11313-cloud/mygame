@@ -60,6 +60,8 @@ export type Maker = {
 	--[[ For tiles with something on them that lies crooked, which the list does not cut off: whether its edge goes
 	     through this one now. ]]
 	cut: ((tile: any, on: boolean) -> ())?,
+	-- Whether the picture of this one is words, which the NEW in its corner would lie on.
+	words: ((thing: any) -> boolean)?,
 }
 
 export type Section = {
@@ -115,10 +117,12 @@ local function dress(self: any, tile: any)
 	tile.edge.Thickness = if picked then 3 else 1.5
 	local new = self.isNew(tile.key)
 	if new and not tile.flag then
+		-- In the corner over the picture. Where the picture is words, in the one under it, beside YOURS.
+		local low = tile.maker.words ~= nil and tile.maker.words(tile.thing)
 		local flag = Paper.flag(tile.face)
 		flag.Rotation = 0
-		flag.AnchorPoint = Vector2.new(1, 0)
-		flag.Position = UDim2.new(1, -4, 0, 4)
+		flag.AnchorPoint = Vector2.new(1, if low then 1 else 0)
+		flag.Position = if low then UDim2.new(1, -4, 1, -3) else UDim2.new(1, -4, 0, 4)
 		tile.flag = flag
 	end
 	if tile.flag then
@@ -456,7 +460,7 @@ function Grid.reveal(self: any, key: string)
 	local at = self.list.CanvasPosition.Y
 	local most = math.max(self.list.CanvasSize.Y.Offset - self.tall, 0)
 	local low, high = tile.top + tile.tall + 8 - self.tall, math.max(tile.top - 34, 0)
-	self.list.CanvasPosition = Vector2.new(0, math.clamp(math.clamp(at, low, math.max(high, low)), 0, most))
+	self.list.CanvasPosition = Vector2.new(0, ScaleLayer.scroll(at, low, high, most))
 end
 
 --[[ Something that has just come: its tile lights up and goes back. A color and not a movement, but under Reduce

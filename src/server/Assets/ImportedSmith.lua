@@ -3,9 +3,10 @@
 	ImportedSmith — the gunsmith's workbench, the parts that go on guns, the charms and the coats of paint,
 	laid ready for everybody who needs them (Shared/Util/SmithPieces).
 
-	Five files out of models/, each imported once: Gunsmith-1.glb with the bench and everything on it,
+	Six files out of models/, each imported once: Gunsmith-1.glb with the bench and everything on it,
 	Paint-1.glb and Paint-2.glb with a coat for every gun and pattern, Gold-1.glb with every gun's coat of
-	gold, and Paint-3.glb with the six patterns of THE LONG NIGHT. How the first is found and what is done with
+	gold, Paint-3.glb with the six patterns of THE LONG NIGHT, and Paint-4.glb with all of that for the five guns
+	that came in Guns-6.glb. How the first is found and what is done with
 	it: ImportedSet. What is not there, or did not come in well, is built out of blocks (Shared/Util/PartBlocks
 	and BenchBlocks), so that every part can be bought, fitted and seen in a place where nobody has imported
 	anything.
@@ -17,6 +18,7 @@
 	make and any script can copy (Shared/Util/GunPaint). The gold came later than the others and in a file of its
 	own. A place without that file has nothing wrong with it: gold is plain metal there, as it was. The same
 	goes for Paint-3: without it the six wear the patterns that are there (GunPaint.worn), and one line says so.
+	And for Paint-4: without it those five are painted in one plain color.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -25,6 +27,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GunsmithConfig = require(Shared.Config.GunsmithConfig)
 local GunPaint = require(Shared.Util.GunPaint)
+local NewGuns = require(Shared.Util.NewGuns)
 local SeasonConfig = require(Shared.Config.SeasonConfig)
 local SmithPieces = require(Shared.Util.SmithPieces)
 
@@ -113,6 +116,8 @@ local NAMED = 6
 local PATTERNS = { [fold(GunPaint.Gilt)] = GunPaint.Gilt }
 -- Those that came later, with the paints of THE LONG NIGHT, and how many they are.
 local LATER: { [string]: boolean } = {}
+-- Of the guns that came with Guns-6.glb: how many coats each has, and how many came without a picture.
+local ofNew = { guns = {} :: { [string]: number }, gray = 0 }
 local laterOnes = 0
 for _, paint in GunsmithConfig.Paints do
 	PATTERNS[fold(paint.pattern)] = paint.pattern
@@ -130,7 +135,8 @@ local function coatOf(name: string): string?
 		return nil
 	end
 	local id = string.match(gun, "^(%w+)[LR]$")
-	if not GunsmithConfig.takes(gun) and not (id and GunsmithConfig.takes(id)) then
+	-- (Of all guns there can be: which of the new ones are in is not known yet, ImportedModels comes after this.)
+	if not GunsmithConfig.Guns[gun] and not (id and GunsmithConfig.Guns[id]) then
 		return nil
 	end
 	local said = fold(rest)
@@ -161,7 +167,7 @@ end
 local function counted(with: { [string]: boolean }): (number, number, string)
 	local names: { string } = {}
 	local have = 0
-	for id in GunsmithConfig.Guns do
+	for id in GunsmithConfig.guns() do
 		if with[id] or (with[id .. "L"] and with[id .. "R"]) then
 			have += 1
 		else
@@ -248,6 +254,7 @@ local function coats(): { string }
 	local night = { found = 0, gray = 0, guns = {} :: { [string]: boolean } }
 	local each: { [string]: number } = {}
 	local came: { [Instance]: boolean } = {}
+	ofNew.guns, ofNew.gray = {}, 0
 	for _, place in places() do
 		for _, part in place:GetDescendants() do
 			if not part:IsA("BasePart") then
@@ -263,9 +270,15 @@ local function coats(): { string }
 				then gilt
 				elseif LATER[pattern :: string] then night
 				else paint
+			-- (The files for the older guns are whole or not without those, and these have a line of their own.)
+			local new = NewGuns.isNew(gun)
 			local look = part:FindFirstChildWhichIsA("SurfaceAppearance")
 			if not look then
-				of.gray += 1
+				if new then
+					ofNew.gray += 1
+				else
+					of.gray += 1
+				end
 				part:Destroy()
 				continue
 			end
@@ -283,6 +296,10 @@ local function coats(): { string }
 			part.CanTouch = false
 			part.CanQuery = false
 			part.Parent = folder
+			if new then
+				ofNew.guns[gun :: string] = (ofNew.guns[gun :: string] or 0) + 1
+				continue
+			end
 			of.found += 1
 			of.guns[gun :: string] = true
 			if of == night then
@@ -371,6 +388,41 @@ function ImportedSmith.settle(): { string }
 		table.insert(lines, line)
 	end
 	return lines
+end
+
+--[[ How it is with the paint of the guns out of Guns-6.glb, once ImportedModels has said which of them are in. Nothing
+     when none is: then nobody needs Paint-4.glb. ]]
+function ImportedSmith.settleNew(): { string }
+	local wanted = 0
+	for _ in PATTERNS do
+		wanted += 1
+	end
+	local have, lost = 0, {} :: { string }
+	for _, id in NewGuns.Ids do
+		if not NewGuns.isIn(id) then
+			continue
+		elseif (ofNew.guns[id] or 0) >= wanted then
+			have += 1
+		else
+			table.insert(lost, id)
+		end
+	end
+	if #lost == 0 then
+		return if have > 0
+			then { string.format("the paint and the gold of the new guns are in, for %d of them.", have) }
+			else {}
+	elseif ofNew.gray > 0 then
+		return {
+			"the paint of the new guns came without its textures, so they are painted plain. Import Paint-4.glb again "
+				.. "with the importer's own settings: docs/GUNSMITH.md.",
+		}
+	end
+	return {
+		string.format(
+			"%s painted in one plain color until Paint-4.glb is imported. Nothing is broken.",
+			table.concat(lost, ", ") .. (if #lost == 1 then " is" else " are")
+		),
+	}
 end
 
 return ImportedSmith

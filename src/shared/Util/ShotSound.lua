@@ -59,7 +59,7 @@ end
 -- `quiet` as the gun's definition has it, or nil. Nil for a weapon without a sound of its own.
 function ShotSound.of(weaponId: string, quiet: number?): SoundDefinition?
 	local row = AudioConfig.WeaponFire[weaponId]
-	if not row or not quiet or quiet >= 1 then
+	if not row or not quiet or quiet >= 1 or AudioConfig.QuietByItself[weaponId] then
 		return row
 	end
 	local kind = AudioConfig.suppressedShot(weaponId)

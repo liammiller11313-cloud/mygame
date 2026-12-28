@@ -27,12 +27,12 @@ server in half and lets the other side play the special infected.
 | **Gunsmith** | A workbench, in the menu and one in every map: 20 parts for Dollars, paint and charms for Scrip, a name of your own, and a level for every gun that opens the next thing. What is put on a gun is on it everywhere. [`docs/GUNSMITH.md`](docs/GUNSMITH.md) |
 | **Inventory** | Everything you own in one place, under the menu's light: the three kits, weapons, cosmetics, name cards, badges and records, with what is new marked once. [`docs/INVENTORY.md`](docs/INVENTORY.md) |
 | **A Classic round** | Six parts with a name each, boards to nail up in doorways, jobs the radio asks for, a golden gun some nights, and it gets light when you hold out. [`docs/CLASSIC.md`](docs/CLASSIC.md) |
-| **The Long Night** | A season: a dark street with thirty lamps, and a gift under every one that your rounds light. The first one runs until February 22, 2027. [`docs/SEASON.md`](docs/SEASON.md) |
+| **The Long Night** | A season: a dark street with thirty lamps, and a gift under every one that your rounds light. The first one runs until February 21, 2027. [`docs/SEASON.md`](docs/SEASON.md) |
 | **Alone** | Wally the Night-Light gets you up when you go down: twice on EASY, once on MEDIUM and HARD, never on DEVIL. Keep him whole. New players press PLAY NOW once and are in a round. [`docs/SOLO.md`](docs/SOLO.md) |
 | **What players say** | HOW WAS THAT ROUND? after a few rounds, a note to the maker of the game at any time, and a page only the owner has to read them on. [`docs/FEEDBACK.md`](docs/FEEDBACK.md) |
 | **UI** | A Left 4 Dead HUD in black, white and orange — survivor bars bottom-left, ammo bottom-right, teammate silhouettes through walls, a wave clock up top, and almost nothing else. |
 
-> **Running a playtest?** Start at [`docs/PLAYTEST_ALPHA_80A.md`](docs/PLAYTEST_ALPHA_80A.md):
+> **Running a playtest?** Start at [`docs/PLAYTEST_ALPHA_80B.md`](docs/PLAYTEST_ALPHA_80B.md):
 > everything new, in the order worth trying it. Playing with somebody on another
 > device is [`docs/PLAYING_WITH_A_FRIEND.md`](docs/PLAYING_WITH_A_FRIEND.md), from the
 > invitation to what to do when one of you drops out.

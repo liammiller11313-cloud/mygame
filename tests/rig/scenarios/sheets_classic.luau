@@ -69,13 +69,15 @@ return {
 			end, 120, "the first wave")
 			return dare
 		end
+		-- Nobody here fights for the other or runs: nothing hurts them, and what holds one of them is pushed off.
+		survivors.damage = function() end
 		local function skipTo(wave: number)
 			S.till(function()
 				for _, c in S.G.clients do
-					if not c.gone and c.standing() then
-						survivors:heal(c.player, 60, false, nil)
-					elseif not c.gone and c.state() == "Incapacitated" then
-						survivors:revive(c.player, nil)
+					local by = not c.gone and c.state() == "Pinned" and survivors:getPinnedBy(c.player)
+					if by then
+						survivors:setPinned(c.player, nil)
+						S.service("InfectedService"):stagger(by, S.G.core.T.Vector3.new(0, 0, 1), 1.5)
 					end
 				end
 				return (S.attr(GA.WaveIndex) or 0) >= wave

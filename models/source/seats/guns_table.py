@@ -152,7 +152,7 @@ def one(gid, g, pt):
     d['topRail'] = bool(best and best['pitch'])
     d['topRuns'] = [q for q in top if q['y'] > mz[1] - .05]; d['underRuns'] = [q for q in under if q['z'][0] < -.6 and q['z'][0] > mz[2] - .02]
     # room round the axis for something longer or thicker at the front: how near the rest of the gun comes to it
-    mouth = min(float(P_[n]['low'][2]) for n in ('Muzzle', 'Barrel', 'Barrels') if n in P_); own = {'Muzzle', 'Barrel', 'Barrels', 'Rocket', 'Flare'}
+    mouth = min([float(P_[n]['low'][2]) for n in ('Muzzle', 'Barrel', 'Barrels') if n in P_] or [float(low[2])]); own = {'Muzzle', 'Barrel', 'Barrels', 'Rocket', 'Flare'}
     v = np.concatenate([P_[n]['tri'].reshape(-1, 3) for n in seen if n not in own] or [np.full((1, 3), 9.)]); q = v[v[:, 2] < mouth + .30]; clear = round(float(np.hypot(q[:, 0] - mz[0], q[:, 1] - mz[1]).min()), 3) if len(q) else None
     # the muzzle: what stands on the axis at the front, and how thick
     T = {n: P_[n]['tri'].reshape(-1, 3) for n in seen}; last = [(float(v[:, 2].min()), n) for n, v in T.items()]; end, who = min(last)

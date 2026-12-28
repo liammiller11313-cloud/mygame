@@ -606,6 +606,39 @@ local function isVisible(point: Vector3, anyway: boolean?): boolean
 	return false
 end
 
+--[[
+	Where the ring round an anchor is drawn: at the anchor, or over the floor under it when that is further down.
+
+	A candidate has to be at the height somebody stands at (GROUND_RISE), and an anchor is not always there. The
+	lamps that go out one by one hang in the Backrooms' ceiling, and every point round such a lamp was inside the
+	ceiling or on top of it: whatever was sent from there had nowhere to go, all of it, each time.
+]]
+local ANCHOR_HIGH = 6
+local STAND = 3
+
+local function overFloor(anchor: Vector3, root: Instance?): Vector3
+	local from = anchor
+	-- The lamp's own housing first, and whatever else hangs there.
+	for _ = 1, 4 do
+		local ground, normal, floor = RaycastUtil.groundAt(from, GROUND_SEARCH_HEIGHT, ignore, 0)
+		if not ground or not normal then
+			return anchor
+		end
+		if
+			normal.Y >= MIN_GROUND_NORMAL_Y
+			and anchor.Y - ground.Y > ANCHOR_HIGH
+			and belongsToMap(floor, root)
+			and isFloorSurface(floor, root)
+		then
+			return ground + Vector3.new(0, STAND, 0)
+		elseif anchor.Y - ground.Y > ANCHOR_HIGH then
+			return anchor
+		end
+		from = ground - Vector3.new(0, 0.1, 0)
+	end
+	return anchor
+end
+
 -- ════════════════════════════════════════════════════════════════════════════
 --  find
 -- ════════════════════════════════════════════════════════════════════════════
@@ -803,6 +836,8 @@ function SpawnPlacement.find(survivors: { Model }, options: SpawnOptions?): (Vec
 			teamCovered = true
 		end
 	end
+
+	local ringAt = if anchor then overFloor(anchor, root) else nil
 
 	refreshNodes()
 	local useNodes = #nodeCache > 0
@@ -1036,7 +1071,7 @@ function SpawnPlacement.find(survivors: { Model }, options: SpawnOptions?): (Vec
 				end
 			end
 			if not candidate then
-				local origin = anchor
+				local origin = ringAt
 				if not origin then
 					origin = survey[random:NextInteger(1, surveyCount)].position
 				end
@@ -1202,7 +1237,7 @@ function SpawnPlacement.find(survivors: { Model }, options: SpawnOptions?): (Vec
 			if
 				opts.together
 				and anchor
-				and not RaycastUtil.hasLineOfSight(anchor + up, ground + up, ignore, "Infected")
+				and not RaycastUtil.hasLineOfSight((ringAt or anchor) + up, ground + up, ignore, "Infected")
 			then
 				blocked += 1
 				continue

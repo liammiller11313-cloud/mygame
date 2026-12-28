@@ -13,9 +13,11 @@ The steps are in [`docs/WEAPON_MODELS.md`](../docs/WEAPON_MODELS.md#the-guns-out
 | `Guns-3.glb` | the Kriss Vector, the MP7A1, the M249, the M60E4, the DAO-12, the Flamethrower, the Tesla Rifle and the FlintLock: the owner's guns too |
 | `Guns-4.glb` | the Glock-18, the Dual Pistols, the .357 Magnum, the Flare Gun, the AK-12, the PPSh-41, the M24 and the M1A EBR: the owner's guns too. The Dual Pistols are two guns in it, one for each hand |
 | `Guns-5.glb` | the RPG-7, the M1014, the Tactical Shotty, the M16A4, the Mk 18, the HK416A5, the HK417, the MK11 and the Scoped Mk-18: the last of the owner's guns |
+| `Guns-6.glb` | five new guns: the MAC-10, the P90, the Desert Eagle, the Lever-Action and the Crossbow. Without this file they are not in the game at all |
 | `Gunsmith-1.glb` | the gunsmith's workbench with everything on it, 20 parts for guns, 8 charms and a painted sample of each paint: 76 meshes and five sets of textures ([`docs/GUNSMITH.md`](../docs/GUNSMITH.md)) |
 | `Paint-1.glb`, `Paint-2.glb` | the coats of paint: a small square for every gun and pattern, whose picture is that gun painted |
 | `Paint-3.glb` | the same for the six paints of THE LONG NIGHT. Without it they wear patterns out of the first two |
+| `Paint-4.glb` | the paint, the six paints of THE LONG NIGHT and the gold for the five guns of `Guns-6.glb`. Not needed without that one |
 | `Gold-1.glb` | the gold: a square for every gun with that gun in polished gold, and what the gold mirrors is in the picture |
 | `LivingRoom-1.glb` | the living room THE LAST QUIET NIGHT happens in: 58 meshes and six sets of 1024 textures |
 | `Puzzle-1.glb` | what the light towers' puzzles ask for: the gas can, the key, the fuse, its case and the junction box: 21 meshes and five sets of 1024 textures. Without it the game lays them out of parts, as before |
@@ -28,6 +30,7 @@ The steps are in [`docs/WEAPON_MODELS.md`](../docs/WEAPON_MODELS.md#the-guns-out
 | `pack_smith.py` | the same for the workbench, its parts and its charms |
 | `pack_coats.py` | the same for the paint |
 | `pack_gold.py` | the same for the gold |
+| `squeeze.py` | the same `.glb` with its pictures packed tighter: a fifth less to upload, and not one texel changes |
 | `source/room/` | what the room is made of, a folder a set, and in `tool/` what bakes and draws it |
 | `source/cutscenes/` | what the street, the house and the helicopter are made of, a folder a set. They are baked with the room's `tool/` |
 | `source/puzzle/` | what the can, the key, the fuse, its case and the junction box are made of, a folder each |
@@ -95,6 +98,9 @@ The game knows how by the pieces a gun has (`Weapon/Guns/Plays`):
 | `Cover`, `Mag` for its box, `Belt` on that, `Charge` | a machine gun with a belt |
 | `Bolt` that `spins`, `Shell`, `port` | a rifle with a bolt: the right hand works it after every shot |
 | `Hammer` and `Frizzen` | a flintlock |
+| `Mag` whose way out points up | one with the magazine along its top, under the sight: it comes out toward the eye |
+| `Lever`, `Bolt`, `Shell`, `port` | a lever rifle: the lever after every shot, and round after round pushed in at the gate |
+| `String` and `Limbs`, `StringShot` and `LimbsShot`, `Arrow` | a crossbow: two of each that bends, one seen while it is drawn and one once it is shot |
 
 Two pistols, one for each hand, are two guns in two folders, `DualBerettasL` and `DualBerettasR`.
 
@@ -103,7 +109,8 @@ Then
     python3 models/pack.py models/Guns-1.glb UMP45=<folder> M1911A1=<folder>
 
 puts the guns into one file, gives every mesh a name nobody else's has, keeps each `gun.json`
-under `source/guns/`, and writes `src/server/Assets/ImportedGuns.lua` out of all of them.
+under `source/guns/`, and writes `src/server/Assets/ImportedGuns.lua` out of all of them. `python3 models/squeeze.py models/Guns-6.glb`
+after it makes the file smaller.
 
 ## The living room
 

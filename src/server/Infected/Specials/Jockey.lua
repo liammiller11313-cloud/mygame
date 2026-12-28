@@ -201,6 +201,7 @@ type State = {
 	mover: LinearVelocity?,
 	moverAttachment: Attachment?,
 	ignore: { Instance },
+	room: Support.Room,
 }
 
 -- Weak keys: a Jockey despawned rather than killed never reaches onDeath, and a
@@ -231,6 +232,7 @@ local function ensure(model: Model): State
 			-- Reused for every cast this Jockey ever runs, so neither the leap
 			-- check nor the steering probes allocate an ignore list.
 			ignore = { model },
+			room = Support.newRoom(),
 		}
 		states[model] = state
 	end
@@ -704,6 +706,7 @@ local function stepStalk(model: Model, brain: any, state: State, root: BasePart,
 	local target = state.target
 	local _, targetRoot = Support.rootOf(target)
 	if not target or not targetRoot then
+		Support.deny(brain, if now < state.readyAt then "NotYet" else "Nobody")
 		return
 	end
 
@@ -717,9 +720,11 @@ local function stepStalk(model: Model, brain: any, state: State, root: BasePart,
 	end
 
 	if now < state.readyAt then
+		Support.deny(brain, "NotYet")
 		return
 	end
-	if distance < LEAP_MIN_RANGE or distance > LEAP_MAX_RANGE then
+	if distance > LEAP_MAX_RANGE then
+		Support.deny(brain, "Nobody")
 		return
 	end
 
@@ -742,6 +747,24 @@ local function stepStalk(model: Model, brain: any, state: State, root: BasePart,
 			character,
 			math.max(Support.apexOf(flightTo(root, targetRoot.Position)), ARC_LEAST),
 			"Infected"
+		)
+	then
+		Support.deny(brain, "NoWay")
+		return
+	end
+
+	if
+		(distance < LEAP_MIN_RANGE or state.room.backing)
+		and not Support.makeRoom(
+			model,
+			brain,
+			state.room,
+			root,
+			targetRoot,
+			distance,
+			LEAP_MIN_RANGE,
+			DEFINITION.walkSpeed,
+			dt
 		)
 	then
 		return
@@ -912,6 +935,7 @@ function Jockey.onUpdate(model: Model, brain: any, dt: number)
 		stepGather(model, brain, state, root, dt)
 	else
 		stepStalk(model, brain, state, root, dt, now)
+		Support.keepRoom(model, brain, state.room, state.phase == PHASE.Stalk, dt)
 	end
 end
 

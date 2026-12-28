@@ -396,8 +396,15 @@ return function(core: any)
 			end)
 			local out = {}
 			for _, item in list do
+				-- (A bound that has a sort key is a place in the order, as the items are.)
 				local under = low and low.key and not (item.key > low.key)
+				if low and low.sortKey ~= nil then
+					under = not before(low, item)
+				end
 				local over = high and high.key and not (item.key < high.key)
+				if high and high.sortKey ~= nil then
+					over = not before(item, high)
+				end
 				if not under and not over and #out < count then
 					table.insert(out, item)
 				end

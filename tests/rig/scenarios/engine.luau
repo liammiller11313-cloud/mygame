@@ -217,6 +217,31 @@ return {
 			top,
 			196.2 * flight * flight / 8
 		)
+		--[[ A press is heard, also where nobody can jump, and is over once the jump is taken or the key let go. (What is
+		     counted is every change: with deferred signals the jump is taken before anybody hears of the press.) ]]
+		local heard = 0
+		local listens = humanoid:GetPropertyChangedSignal("Jump"):Connect(function()
+			heard += 1
+		end)
+		humanoid.JumpPower = 0
+		humanoid.Jump = true
+		S.wait(0.1)
+		S.expect(heard == 1 and humanoid.Jump == true, "a press with no power: %d changes", heard)
+		humanoid.Jump = true
+		humanoid.Jump = false
+		humanoid.JumpPower = 50
+		humanoid.Jump = true
+		S.wait(0.1)
+		S.expect(
+			heard == 4 and humanoid.Jump == false and humanoid.FloorMaterial == Enum.Material.Air,
+			"let go, pressed with power and taken: %d changes, it is in the air: %s",
+			heard,
+			tostring(humanoid.FloorMaterial)
+		)
+		listens:Disconnect()
+		S.till(function()
+			return humanoid.FloorMaterial ~= Enum.Material.Air
+		end, 3, "it lands")
 		-- Damage, a shield, and death.
 		local shield = new("ForceField", body)
 		humanoid:TakeDamage(30)
@@ -249,6 +274,38 @@ return {
 		S.expect(near(lid.Position.Y - crate.Position.Y, 1.25, 0.01), "its lid did not come with it")
 		crate.CFrame = CF.new(far + V3(-20, 10, 10))
 		S.expect(near(lid.Position.Z - far.Z, 10, 0.01), "a weld does not carry its other part")
+		-- A model moved from its own pivot in every frame stays what it is, however long that goes on.
+		local fan = new("Model", world)
+		local hub, wing = new("Part"), new("Part")
+		hub.Anchored, wing.Anchored = true, true
+		hub.CFrame, wing.CFrame = CF.new(far + V3(0, 60, 0)), CF.new(far + V3(3, 60, 0))
+		hub.Parent, wing.Parent = fan, fan
+		fan.PrimaryPart = hub
+		for _ = 1, 900 do
+			fan:PivotTo(fan:GetPivot() * CF.Angles(0.01, 0.02, 0) + V3(0.01, 0, 0))
+		end
+		S.expect(
+			near(hub.CFrame.RightVector.Magnitude, 1, 1e-4)
+				and near((wing.Position - hub.Position).Magnitude, 3, 0.01),
+			"after 900 steps its axis is %.3g long and its wing %.3g away",
+			hub.CFrame.RightVector.Magnitude,
+			(wing.Position - hub.Position).Magnitude
+		)
+		fan:Destroy()
+		-- What is not a number is named where it is given, and the clock goes on.
+		local log, none = Sch.errors, 0 / 0
+		local had = #log
+		local woke = false
+		Sch.task.delay(none, function()
+			woke = true
+		end)
+		wing.Transparency = none
+		hub.CFrame = CF.new(none, 0, 0)
+		S.wait(0.2)
+		S.expect(#log == had + 3 and woke, "of three such values %d were named", #log - had)
+		while #log > had do
+			table.remove(log)
+		end
 
 		-- ── time ────────────────────────────────────────────────────────────
 		local order = {}

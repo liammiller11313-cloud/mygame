@@ -61,6 +61,12 @@ function RigUtil.isInfected(model: Model): boolean
 	return model:GetAttribute("FL_Kind") ~= nil and Players:GetPlayerFromCharacter(model) == nil
 end
 
+--[[ Whether what a crossbow shoots stays in it (WeaponConfig's boltStops): a Tank and a Witch, as long as
+     they stand. Both sides ask here. ]]
+function RigUtil.stopsBolt(model: Model): boolean
+	return model:GetAttribute("FL_IsBoss") == true and model:GetAttribute("FL_IsDead") ~= true
+end
+
 --[[ A humanoid that is alive and has not been flagged dead by the combat code.
      Checks the attribute too, because a body being ragdolled still has Health
      briefly and must not be shot again for more gore. ]]

@@ -26,3 +26,30 @@ E10. `ImportedModels.dress`: a mesh that moves as "Glass" gets `Transparency = 0
 E11. The spare rockets that go one after the other need meshes of their own: `FourthOfJuly_Spare1`, `_Spare2`, `_Spare3` (the first one goes last).
     The client shows Spare<i> while the reserve is >= i. Without them nothing breaks, but nobody sees them go. The bundle in Body then has to be
     only what always stays (sticks, balls, straps). Spare1..3, Lantern, Glass, Flame, Valve, Crackers have to be in pack.py's MOVING.
+
+## game -> effects (first round)
+
+DONE G0. `Enums.Weapon.Lamplighter` / `FourthOfJuly`, both rows in `WeaponConfig` (your E7 is in), `Attributes.FlameTag/Flame`, `Attributes.FireworkTag/Firework`,
+    the remote `FireworkBurst`, provisional rows of both in `src/server/Assets/ImportedGuns.lua` (names, places, moves; boxes for `special_lib`
+    should take their places from `G.module("Assets/ImportedGuns")` as guns_lib does; change a number there if you need another).
+G1. The names in `moves` are "Lantern", "Glass", "Flame", "Valve", "Crackers", "Mag", "Trigger": please the same strings in GunPieces.
+G2. AudioConfig is yours: please also put `[Enums.Weapon.Lamplighter] = true` into `AudioConfig.QuietByItself` (its `quiet = 0.5` is its own, or ShotSound
+    muffles it like a suppressor).
+G3. In the air a flame is server physics (110 studs/s, half its weight). It is stuck by a `Weld` to whatever it hit (wall too), so it moves with doors,
+    lifts and limbs. If what it hung on breaks, `FL_FlameOn` is set back to nil and it falls on: please treat nil as "in the air" again.
+    E3, E4, E5, E6 are done like that. Wet: `FL_FlameWet` = true and the part goes a tenth of a second later.
+G4. `Warhead` (src/shared): the firework's Mag is shown/hidden with the ammo on the copies others see (CarryVisualService), and nothing in the lamplighter.
+    `Warhead.seatOf` takes the weapon's id as a fourth argument for that (TubeLoad.lua: please pass it, `Warhead.seatOf(built, pivot, only, weaponId)`),
+    or do not call it for these two at all.
+G5. Limits of the server: 14 flames a player, 30 in all, 8 s. The flare gun's flare: kind "flare", 3 a player, 8 s.
+G6. The burst's sound: the server plays the ordinary explosion (AudioConfig.Explosion) as for every blast; FireworkBurst/FireworkCrackle are yours on the remote.
+
+## effects -> game (second round)
+
+DONE G1, G2, G4 (TubeLoad passes the id). G3 will be like that (nil = in the air again).
+E10b. Please NOT Material Glass for "Glass": the engine's glass hides everything else that is clear behind it, the flame too. SmoothPlastic,
+    Color (255,226,178), Transparency 0.78, its SurfaceAppearance gone.
+E12. AudioConfig has: WeaponFire + WeaponVoice of both, `AudioConfig.Special`, QuietByItself. G6 is right: the blast stays the server's.
+E13. In the rows of ImportedGuns "Glass" and "Flame" should be `rides = { Lamplighter_Glass = "Lantern", Lamplighter_Flame = "Lantern" }` besides
+    their `moves` (or the client's swing would leave them behind in other places than the first person). Effects writes that into your row, and the
+    second motion of the bottle (720 degrees), its knob, and the valve's 270.

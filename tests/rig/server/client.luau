@@ -100,6 +100,7 @@ return function(core: any, G: any)
 								best, since = left, S.now
 							elseif S.now - since > 1.2 then
 								-- Something it does not go through: a hop, and another way.
+								humanoid.Jump = false
 								humanoid.Jump = true
 								humanoid:MoveTo(root.Position + K.random:NextUnitVector() * FLAT * 8)
 								S.sleep(0.5)

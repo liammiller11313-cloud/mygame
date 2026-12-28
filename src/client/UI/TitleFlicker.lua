@@ -36,11 +36,14 @@ export type TitleFlicker = {
 	endsAt: number,
 	nextAt: number,
 	depth: number,
+	once: boolean,
 	alphaAt: (self: TitleFlicker, now: number) -> number,
 }
 
-function TitleFlicker.new(): TitleFlicker
-	return setmetatable({ endsAt = 0, nextAt = 0, depth = 0 }, TitleFlicker)
+--[[ `once`: a dip is one drop, with no buzz in it. For the menu's title, which is large, has a
+     bulb behind it that fails as well, and may not change more than three times in a second. ]]
+function TitleFlicker.new(once: boolean?): TitleFlicker
+	return setmetatable({ endsAt = 0, nextAt = 0, depth = 0, once = once == true }, TitleFlicker)
 end
 
 --[[ The transparency this fixture should sit at right now. Schedules its own
@@ -54,7 +57,7 @@ function TitleFlicker:alphaAt(now: number): number
 
 	local alpha = BASE + BREATH * (0.5 + 0.5 * math.sin(now * BREATH_SPEED))
 	if now < self.endsAt then
-		alpha += self.depth * (0.5 + 0.5 * math.sin(now * BUZZ_SPEED))
+		alpha += self.depth * (if self.once then 0.75 else 0.5 + 0.5 * math.sin(now * BUZZ_SPEED))
 	end
 	return math.clamp(alpha, 0, MAX)
 end

@@ -70,6 +70,8 @@ ClassicConfig.Finds = table.freeze({
 	Guns = table.freeze({ "M4A1", "AKM", "HK416D", "M24" }),
 	Near = 40,
 	Far = 160,
+	-- Whoever dies with the golden one, or leaves, leaves it there for the others. Off, it goes with them.
+	Stays = true,
 })
 
 -- How loud the drums are in each part, and from which wave on there is no soft bed under a wave any more.

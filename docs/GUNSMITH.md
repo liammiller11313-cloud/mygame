@@ -7,7 +7,7 @@ breaks of Classic and Campaign. What you put on a gun is on it everywhere: in yo
 ## For the owner: bringing the files in
 
 The gunsmith works without them: the bench, the parts and the charms are then built out of simple blocks, and a painted gun
-is one plain color. The files make it what the pictures show. **Five files, each once:**
+is one plain color. The files make it what the pictures show. **Six files, each once:**
 
 | file in `models/` | what is in it |
 |---|---|
@@ -16,6 +16,7 @@ is one plain color. The files make it what the pictures show. **Five files, each
 | `Paint-2.glb` | the paint for the other 15 |
 | `Gold-1.glb` | the gold for all 31. Whoever has the other three already needs only this one |
 | `Paint-3.glb` | the six paints of THE LONG NIGHT for all 31: RAIN, STATIC, CRACKED, LATE EDITION, CANDLE WAX and STREET LAMPS. Whoever has the other four already needs only this one |
+| `Paint-4.glb` | the paint, the gold and the six paints of THE LONG NIGHT for the five guns of `Guns-6.glb` ([where the guns come from](WEAPON_MODELS.md#the-guns-out-of-blender)). Not needed without that file |
 
 1. In Studio, with the place open and not playing: **Import 3D** (on the Home tab, or under File), and pick the file out of
    `~/Documents/mygame/models`.
@@ -26,12 +27,14 @@ is one plain color. The files make it what the pictures show. **Five files, each
    in **Weapons** is fine too), and save the place.
 
 Then press Play and look at the server's Output. It says one line for each: `the gunsmith's workbench ...`,
-`the coats of paint are in: 160 coats for 31 guns. The gold is in, for 31 guns.` and
-`the 6 paints of THE LONG NIGHT are in, for 31 guns.` Do not rename or join the pieces. If a line says that something came without
+`the coats of paint are in: 160 coats for 31 guns. The gold is in, for 31 guns.`,
+`the 6 paints of THE LONG NIGHT are in, for 31 guns.` and, with `Guns-6.glb` and `Paint-4.glb` in,
+`the paint and the gold of the new guns are in, for 5 of them.` Do not rename or join the pieces. If a line says that something came without
 its pictures, delete it and import the file again. If it says that some guns are painted plain, one of the first two paint files is
 missing. If it says that the gold is not in, golden guns are plain metal until `Gold-1.glb` is there. If it says that the paints of
 THE LONG NIGHT wear older patterns, `Paint-3.glb` is not there: RAIN is a gray-blue tiger then, for example. Nothing is broken, and
-whoever owns one of the six has the real pattern as soon as the file is in. A file that lies beside **Assets** and not in it is used
+whoever owns one of the six has the real pattern as soon as the file is in. If it says that some guns are painted in one plain color
+until `Paint-4.glb` is imported, it is that one. A file that lies beside **Assets** and not in it is used
 all the same. (Only for the workbench does the Output then say to move it.)
 
 **One look nobody can take for you:** at the workbench, put the paint **WALLY NIGHT** on a gun. The Wallys on it have to be
@@ -147,7 +150,7 @@ part of `scripts/check.sh`.
 
 **So that it pays as well as costs.** For paint and charms the clipboard turns into REACH IT, THEN BUY IT: the six looks a gun is known by on its way up (`GunsmithConfig.Marks`), how near the level of the next one is, and once that is there how much of its price is in the purse (`◈ 60 OF 160`, then `BUY ◈ 160`, then `YOURS`). A tag in the drawer says both as long as the level is missing (`LEVEL 10 · ◈ 160`; the tag of a can on a phone may have room for the level only), and so does the line under the big button. What was bought for one gun and is still too early for this one says `YOURS · LEVEL 10`. A thing that is not paid for yet has a pencil bar on its tag as full as the purse is (`82 OF 120`). Every level a gun has is a cartridge in the block; the new ones drop in when the gun lies there again, and what they opened has a NEW flag until its drawer was open. The menu's GUNSMITH has the same flag.
 
-**Keys.** 1 to 6 the places, arrows and ENTER along what can be pressed, Q and E another gun (or page), R look at it, BACKSPACE back. In NAME the tape is in that list too: ENTER, or A on a controller, types. Controller: A, B back, LB and RB another gun (or page), X the big button, Y look at it, right stick turns. While a friend's invitation hangs over the bench X and Y are its JOIN and NOT NOW, and nothing else.
+**Keys.** 1 to 6 the places, arrows and ENTER along what can be pressed, Q and E another gun (or page), R look at it, BACKSPACE back. In NAME the tape is in that list too: ENTER, or A on a controller, types. Under a finger the first press on NAME brings the keys, and pressing it twice does not take them away. Controller: A, B back, LB and RB another gun (or page), X the big button, Y look at it, right stick turns. While a friend's invitation hangs over the bench X and Y are its JOIN and NOT NOW, and nothing else.
 
 **What closes it.** A round that starts for you, a map vote, a teleport, a film. In a round also: going down, being carried 8 studs away, or the server saying so. What was only tried is gone, what was fitted is sent first.
 
@@ -264,7 +267,7 @@ not the bench, not the shop, not the pass, no login, no code and no round played
 every part at the bench without buying it, and with the switch on they have to buy those as well. Paint and charms the owner always buys, like
 everybody else.
 
-**Checks.** `scripts/weapon_balance.py` holds all 33,931 piles of parts to the rules of the guns, and refuses a part that costs nothing.
+**Checks.** `scripts/weapon_balance.py` holds all 34,081 piles of parts to the rules of the guns, and refuses a part that costs nothing.
 `scripts/economy.py` holds what the bench costs against a won round and against the pass.
 
 ---

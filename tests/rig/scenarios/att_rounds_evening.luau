@@ -347,14 +347,25 @@ return {
 			c.fire("RequestMode", "Classic")
 			wants[name] = "Classic"
 		end
+		--[[ A Campaign that was being set up takes them all along, and by rule its wipe sends them to the menu: there
+		     they pick again, as people do. ]]
+		local asked = S.G.core.S.now
 		S.till(function()
+			if S.attr(GA.RoundState) ~= "InProgress" and S.G.core.S.now - asked > 25 then
+				asked = S.G.core.S.now
+				for _, c in people do
+					if c.root() == nil then
+						c.fire("RequestMode", "Classic")
+					end
+				end
+			end
 			for _, c in people do
 				if c.root() == nil or c.state() ~= "Healthy" then
 					return false
 				end
 			end
 			return S.attr(GA.RoundState) == "InProgress"
-		end, 150, "a round for everybody at the end: " .. table.concat(trail, "; "))
+		end, 900, "a round for everybody at the end: " .. table.concat(trail, "; "))
 		over = true
 		S.log("%d rounds", rounds)
 		S.expect(rounds >= 3, "only %d rounds", rounds)

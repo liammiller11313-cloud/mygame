@@ -189,6 +189,10 @@ local MAKER = {
 		tile.line.Size = UDim2.fromOffset(across - 14, 15)
 		tile.line.TextColor3 = if worn then SMITH.Better:Lerp(SMITH.Ink, 0.3) else SMITH.InkSoft
 	end,
+	-- A callsign, and a name in its color.
+	words = function(thing: any): boolean
+		return thing.kind ~= "Paint" and thing.kind ~= "Charm" and thing.kind ~= "Light"
+	end,
 	picture = function(tile: any, on: boolean)
 		if tile.window then
 			tile.window:Destroy()

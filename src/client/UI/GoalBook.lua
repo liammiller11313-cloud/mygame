@@ -70,6 +70,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AbilityConfig = require(Shared.Config.AbilityConfig)
 local EconomyConfig = require(Shared.Config.EconomyConfig)
+local NewGuns = require(Shared.Util.NewGuns)
 local ProgressionConfig = require(Shared.Config.ProgressionConfig)
 local RecordConfig = require(Shared.Config.RecordConfig)
 local Registry = require(Shared.Util.Registry)
@@ -118,20 +119,28 @@ GoalBook.changed = Signal.new()
 local trove = Trove.new()
 
 --[[ Every weapon there is to own, in catalogue order, the free ones as well, and the
-     prestige rows beside it. Built once: the catalogue is frozen. ]]
+     prestige rows beside it. Built once, and again when a gun turns up that needs its
+     file (Util/NewGuns): the catalogue is frozen. ]]
 local ROSTER: { any } = {}
 local PRESTIGE: { any } = {}
 local IN_ROSTER: { [string]: boolean } = {}
-for _, entry in EconomyConfig.Catalogue do
-	if not entry.soon then
-		if entry.prestige then
-			table.insert(PRESTIGE, entry)
-		else
-			table.insert(ROSTER, entry)
-			IN_ROSTER[entry.id] = true
+local function takeStock()
+	table.clear(ROSTER)
+	table.clear(PRESTIGE)
+	table.clear(IN_ROSTER)
+	for _, entry in EconomyConfig.stock() do
+		if not entry.soon then
+			if entry.prestige then
+				table.insert(PRESTIGE, entry)
+			else
+				table.insert(ROSTER, entry)
+				IN_ROSTER[entry.id] = true
+			end
 		end
 	end
 end
+takeStock()
+NewGuns.changed:connect(takeStock)
 
 --[[ The last SAMPLE_COUNT amounts each kind of round pay came to this session,
      oldest first. ]]

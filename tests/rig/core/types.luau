@@ -663,6 +663,19 @@ function C.Orthonormalize(self)
 	look /= magnitude(look)
 	return make(self.Position, cross(look, up), up, look)
 end
+--[[ What Roblox does to whatever a part's CFrame is given (CFrame:Orthonormalize says so). Without it a body moved from
+     its own pivot in every frame has three times the rounding of one frame in the next: at the end of a long charge it
+     was infinitely far away, and then its place was not a number. ]]
+local STRAIGHT = 1e-6
+function T.straight(cf: any): any
+	local r: vector, u: vector, k: vector = cf.RightVector, cf.UpVector, cf.LookVector
+	local long = create(dot(r, r) - 1, dot(u, u) - 1, dot(k, k) - 1)
+	local skew = create(dot(r, u), dot(u, k), dot(r, k))
+	if magnitude(long) > STRAIGHT or magnitude(skew) > STRAIGHT then
+		return C.Orthonormalize(cf)
+	end
+	return cf
+end
 function C.FuzzyEq(self, other, epsilon: number?)
 	local e = epsilon or 1e-5
 	return V.FuzzyEq(self.Position, other.Position, e)

@@ -15,6 +15,11 @@ and in few shades, so that all guns are one import. Only the newspaper keeps 102
     python3 models/source/coats/make_coats.py bench set=night                                     (into out_night, about two minutes a gun)
     python3 models/pack_coats.py models/source/coats/out_night first=3 patterns=night             (models/Paint-3.glb, and no other)
 
+Guns that come later get a file with everything for them, their gold as well. `Paint-4.glb` was made like this, once each of the five had been
+painted by day and by night:
+
+    python3 models/pack_coats.py models/source/coats/out also=models/source/coats/out_night first=4 patterns=all guns=MAC10,P90,DesertEagle,LeverAction,Crossbow
+
 `pack_gold.py` makes `models/Gold-1.glb` of `Gilt.png` and `Gilt_normal.png`: the gun in gold, with what the gold mirrors in the
 picture. The game wears it as it is. `Gold.png` is the first try at gold, which no gun wears any more.
 

@@ -17,6 +17,11 @@
 	falls and tumbles: nobody wants it back. With rounds left in it, and a hand that is on the gun
 	already, that hand takes it out and away. A gun that is held in one hand always drops it, and
 	has the other hand out of the picture but for the reload.
+
+	ONE THAT LIES ALONG THE TOP OF THE GUN, under its sight (a P90), comes out toward the eye: its hind
+	end is lifted, and from there it slides back the way it then lies. The hand has it by its left side,
+	takes it away over the left of the gun and brings the new one the same way, and never drops it: it
+	would fall onto the gun. The top is turned to the eye meanwhile, and not the well.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -96,8 +101,25 @@ local TWO_HANDS_EMPTY = {
 	{ 0.87, -0.05, 0.02, 0.04, 5, 3, -5 },
 	{ 1, 0, 0, 0, 0, 0, 0 },
 }
+-- And one that is loaded from above: the top turned to the eye, and a little farther from it.
+local FROM_ABOVE = {
+	{ 0, 0, 0, 0, 0, 0, 0 },
+	{ 0.1, -0.22, 0.06, -0.28, 3, 16, 20 },
+	{ 0.58, -0.24, 0.05, -0.32, 3, 17, 22 },
+	{ 0.7, -0.16, 0.05, -0.12, 4, 11, 12 },
+	{ 0.95, 0, 0, 0, 0, 0, 0 },
+}
+local FROM_ABOVE_EMPTY = {
+	{ 0, 0, 0, 0, 0, 0, 0 },
+	{ 0.1, -0.22, 0.06, -0.28, 3, 16, 20 },
+	{ 0.58, -0.24, 0.05, -0.32, 3, 17, 22 },
+	{ 0.76, -0.12, 0.07, -0.06, 6, 0, -14 },
+	{ 0.87, -0.11, 0.06, -0.04, 5, 0, -13 },
+	{ 1, 0, 0, 0, 0, 0, 0 },
+}
 -- What the gun does when the magazine is driven home, when the handle is pulled, and when the slide lands.
 local HOME = { 0, 0.05, 0.01, 4, 0, 3 }
+local PRESSED_DOWN = { 0, -0.035, 0, -2.5, 0, 0 }
 local PULLED = { 0, 0, 0.05, 2, 0, 0 }
 local LANDS = { 0, -0.012, -0.03, -3.5, 0, 0 }
 local SLAPPED = { 0.014, 0, 0, 0, -1.2, 2.5 }
@@ -108,6 +130,14 @@ local AWAY = Vector3.new(-0.45, -1.35, 0.45)
 -- A new one is lined up this share of its way under the well, and comes there at this slant.
 local LINED_UP = 0.8
 local SLANT_PITCH, SLANT_ROLL = math.rad(-24), math.rad(20)
+--[[ One on top of the gun: when its hind end goes up, when it slides out, when it is taken away, when the
+     next one is under the sight, and when that is laid down. Where the hand has it: how far out of its left
+     side, below its upper edge, and behind its middle, as a share of its length. And what the way there bends around. ]]
+local LIFT, SLIDE, CARRY = { 0.11, 0.15 }, { 0.14, 0.21 }, { 0.2, 0.34 }
+local PUSH, LAY = { 0.55, 0.605 }, { 0.6, 0.62 }
+local LINED_UP_ABOVE = 0.95
+local ITS_SIDE, ITS_EDGE, BEHIND_IT = 0.06, 0.06, 0.2
+local AROUND = Vector3.new(-0.5, 0.35, 0.1)
 -- The palm is under it, and beside the handle, on whichever side that is.
 local PALM = Vector3.new(0, -0.1, 0.02)
 local BESIDE = 0.1
@@ -159,6 +189,8 @@ local state = {
 	-- Where the left hand goes, from where it holds the gun: under the magazine, and at the handle.
 	palm = Vector3.zero,
 	handle = Vector3.zero,
+	-- It lies on top of the gun, and this lower edge of it, its front one, stays where it is as the hind end goes up.
+	edge = nil :: Vector3?,
 	-- And at the catch of a bolt that stands open, for a gun that has its handle at the back.
 	catch = nil :: Vector3?,
 	away = false,
@@ -229,6 +261,11 @@ function Magazine.start(rig: Rig, magazine: number, one: boolean)
 		if one then
 			rig.hold = under
 		end
+		local size, rest = mag.part.Size, mag.rest
+		if not one and mag.axle.XVector.Y > 0 then
+			under = rest * Vector3.new(-size.X / 2 - ITS_SIDE, size.Y / 2 - ITS_EDGE, size.Z * BEHIND_IT)
+			state.edge = rest * Vector3.new(0, -size.Y / 2, -size.Z / 2)
+		end
 		state.palm = under - rig.hold
 	end
 	local bolt = rig.pieces[GunPieces.Bolt]
@@ -264,6 +301,7 @@ function Magazine.stop()
 	state.away = false
 	state.palm = Vector3.zero
 	state.handle = Vector3.zero
+	state.edge = nil
 	state.catch = nil
 	state.pose = { 0, 0, 0, 0, 0, 0 }
 	state.turn = CFrame.identity
@@ -289,6 +327,7 @@ function Magazine.lean(held: number): (CFrame, Vector3)
 	if u >= 0 then
 		local track = if state.one
 			then ONE_HAND
+			elseif state.edge then (if state.empty and state.drawn then FROM_ABOVE_EMPTY else FROM_ABOVE)
 			elseif state.empty and state.drawn then TWO_HANDS_EMPTY
 			elseif state.empty and state.catch then TWO_HANDS_CATCH
 			else TWO_HANDS
@@ -298,7 +337,7 @@ function Magazine.lean(held: number): (CFrame, Vector3)
 		local lands = if state.empty then bump(u, letGo()[2] - 0.01, 0.1) else 0
 		local slapped = if state.empty and state.catch then bump(u, SLAP - 0.01, 0.07) else 0
 		for i in pose do
-			pose[i] += HOME[i] * home + PULLED[i] * pulled + LANDS[i] * lands + SLAPPED[i] * slapped
+			pose[i] += (if state.edge then PRESSED_DOWN else HOME)[i] * home + PULLED[i] * pulled + LANDS[i] * lands + SLAPPED[i] * slapped
 		end
 		state.pose = pose
 	end
@@ -343,6 +382,30 @@ local function dropped(mag: Rig.Piece, pivot: CFrame, seconds: number): CFrame
 		* middle
 		* CFrame.Angles(-TUMBLES * free, 0, TUMBLES * 0.4 * free)
 		* middle:Inverse()
+end
+
+-- From one place to another around a third.
+local function around(from: Vector3, by: Vector3, to: Vector3, a: number): Vector3
+	return from:Lerp(by, a):Lerp(by:Lerp(to, a), a)
+end
+
+--[[ One that lies on the gun, during a reload: what takes it from where it lies, and where the hand is. The way
+     it slides is how it lies once its hind end is up. ]]
+local function above(mag: Rig.Piece, edge: Vector3, away: Vector3, progress: number): (CFrame, Vector3)
+	local way = mag.axle.XVector
+	local up, out, gone
+	if progress < BRING[1] then
+		up, out = smooth(share(progress, LIFT)), smooth(share(progress, SLIDE))
+		gone = smooth(share(progress, CARRY))
+	else
+		up, out = 1 - share(progress, LAY), LINED_UP_ABOVE * (1 - smooth(share(progress, PUSH)))
+		gone = 1 - smooth(share(progress, BRING))
+	end
+	local lifted = CFrame.new(edge) * CFrame.Angles(-math.asin(way.Y) * up, 0, 0) * CFrame.new(-edge)
+	local lies = CFrame.new(way * (mag.reach * out)) * lifted
+	local held = state.palm + (lies * mag.rest.Position - mag.rest.Position)
+	local hand = around(held, held + AROUND, away, gone)
+	return CFrame.new(hand - held) * lies, hand
 end
 
 --[[ One frame. `ammo` is what is in the gun, `progress` how far its reload has got, or -1.
@@ -427,8 +490,14 @@ function Magazine.step(rig: Rig, pivot: CFrame, dt: number, ammo: number, progre
 		local carried = CFrame.identity
 		local seen = true
 		local takes = not state.one and not state.empty
+		local edge = state.edge
 		if loading and progress < BRING[1] then
-			if takes then
+			if edge then
+				local lies, held = above(mag, edge, away, progress)
+				hand = (held :: Vector3) * (if progress < GRAB[2] then smooth(share(progress, GRAB)) else 1)
+				carried = lies
+				seen = progress < CARRY[2]
+			elseif takes then
 				-- The hand has it: out of the well with it, and away.
 				hand = state.palm * smooth(share(progress, GRAB))
 				hand += way * (mag.reach * smooth(share(progress, PULL_OUT)))
@@ -449,7 +518,13 @@ function Magazine.step(rig: Rig, pivot: CFrame, dt: number, ammo: number, progre
 			local comes = smooth(share(progress, BRING))
 			local pushed = share(progress, SEAT)
 			hand = away:Lerp(state.palm + lined, comes):Lerp(state.palm, pushed * pushed)
-			if progress < SEAT[2] then
+			if edge then
+				local lies, held = above(mag, edge, away, progress)
+				hand = held
+				if progress < SEAT[2] then
+					carried = lies
+				end
+			elseif progress < SEAT[2] then
 				-- Its foot is in the palm, and it straightens as it comes under the well.
 				local heel = CFrame.new(rig.hold + state.palm - PALM)
 				carried = CFrame.new(hand - state.palm)

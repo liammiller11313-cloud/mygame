@@ -230,6 +230,8 @@ type State = {
 	owned: BasePart?,
 	line: { Instance }?, -- everything the tongue is drawn with, destroyed together
 	ignore: { Instance },
+	near: Player?, -- nobody is far enough away, and this one is too near
+	room: Support.Room,
 }
 
 -- Weak keys: a Tongue despawned rather than killed never reaches onDeath.
@@ -250,6 +252,8 @@ local function ensure(model: Model): State
 			owned = nil,
 			line = nil,
 			ignore = { model },
+			near = nil,
+			room = Support.newRoom(),
 		}
 		states[model] = state
 	end
@@ -273,7 +277,7 @@ end
 local ISOLATION_FULL = 60
 local ISOLATION_BIAS = 0.55
 
-local function pickTarget(model: Model, root: BasePart): Player?
+local function pickTarget(model: Model, root: BasePart, least: number, most: number): Player?
 	local survivors: any = Registry.find("SurvivorService")
 	if not survivors or typeof(survivors.getAliveSurvivors) ~= "function" then
 		return nil
@@ -296,7 +300,7 @@ local function pickTarget(model: Model, root: BasePart): Player?
 		end
 		local delta = victimRoot.Position - root.Position
 		local distance = delta.Magnitude
-		if distance < GRAB_MIN_RANGE or distance > GRAB_RANGE then
+		if distance < least or distance > most then
 			continue
 		end
 		if facing:Dot(delta.Unit) < math.cos(GRAB_CONE) then
@@ -950,6 +954,33 @@ function Tongue.onUpdate(model: Model, brain: any, dt: number)
 	end
 
 	if now < state.nextGrabAt or Support.isStaggered(brain) then
+		state.near = nil
+		Support.keepRoom(model, brain, state.room, true, dt)
+		return
+	end
+
+	-- Too near to whoever there is: it goes back first, or does without. See Support.makeRoom.
+	local near = state.near
+	local _, nearRoot = Support.rootOf(near)
+	-- (Nor with somebody between them by now: the aim would be over as it begins, and the grab spent for nothing.)
+	local free = near ~= nil
+		and nearRoot ~= nil
+		and lineHolds(model, root, near)
+		and Support.makeRoom(
+			model,
+			brain,
+			state.room,
+			root,
+			nearRoot,
+			(nearRoot.Position - root.Position).Magnitude,
+			GRAB_MIN_RANGE,
+			DEFINITION.walkSpeed,
+			dt
+		)
+	Support.keepRoom(model, brain, state.room, not free, dt)
+	if near and free then
+		state.near = nil
+		beginAim(model, brain, state, root, near)
 		return
 	end
 
@@ -959,11 +990,13 @@ function Tongue.onUpdate(model: Model, brain: any, dt: number)
 	end
 	state.scanClock = 0
 
-	local target = pickTarget(model, root)
+	local target = pickTarget(model, root, GRAB_MIN_RANGE, GRAB_RANGE)
+	state.near = if target then nil else pickTarget(model, root, 0, GRAB_MIN_RANGE + 4)
 	--[[ Renewed on every scan, and cleared when there is nobody in the cone —
 	     which for a Tongue is most of the time. See Support.claim. ]]
 	Support.claim(model, target)
 	if target then
+		Support.keepRoom(model, brain, state.room, false, dt)
 		beginAim(model, brain, state, root, target)
 	end
 end

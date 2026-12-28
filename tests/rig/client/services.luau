@@ -560,14 +560,14 @@ return function(E)
 		SetTeleportGui = function() end,
 	})
 	local function productInfo(_, id: number, kind)
-		task.wait(0.1)
+		task.wait(if options.shop == "slow" then 10 else 0.1)
 		if options.shop == "fail" then
 			error("HTTP 500 (Internal Server Error)", 2)
 		end
 		return {
 			Name = "Pass " .. id,
-			PriceInRobux = 199,
-			IsForSale = true,
+			PriceInRobux = if options.shop == "off" then nil else 199,
+			IsForSale = options.shop ~= "off",
 			AssetId = id,
 			ProductId = id,
 			Description = "",

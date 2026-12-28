@@ -107,6 +107,9 @@ local PANEL_WIDTH = 620
 local HEADER_HEIGHT = PANEL.HeaderHeight
 local TAB_HEIGHT = if UserInputService.TouchEnabled then PANEL.TabHeightTouch else PANEL.TabHeight
 local FOOTER_HEIGHT = PANEL.FooterHeight
+-- How far a finger reaches past a tab (Widgets.reach): to the first row, and into the header.
+local TAB_DOWN = 7
+local TAB_UP = if UserInputService.TouchEnabled then math.max(PANEL.Thumb - TAB_HEIGHT - TAB_DOWN, 0) else 0
 
 local ROW_HEIGHT = PANEL.RowHeight
 local ROW_HEIGHT_TOUCH = PANEL.RowHeightTouch
@@ -125,6 +128,8 @@ local STEP_WIDTH_TOUCH = 52
 local STEP_WIDTH_NARROW = 40
 local STEP_GAP_TOUCH = LAYOUT.ElementGap * 2
 local STEP_PLATE_INSET = 7
+-- And this far past its plate, into the space between the two.
+local STEP_REACH = 2
 -- What is left beside them for the number.
 local VALUE_WIDTH = 70
 
@@ -1356,6 +1361,7 @@ local function buildRow(definition: any, index: number): any
 			step.AnchorPoint = Vector2.new(1, 0.5)
 			step.Position = UDim2.new(1, -offsetFromRight, 0.5, lift)
 			step.Size = UDim2.fromOffset(buttonWidth, buttonHeight)
+			Widgets.reach(step, 0, 0, STEP_REACH, STEP_REACH)
 			--[[ The plate is the button itself for a mouse, and a frame inside it
 			     for a thumb: see STEP_WIDTH_TOUCH. ]]
 			local plate: GuiObject = step
@@ -1798,6 +1804,7 @@ local function buildTab(category: string, index: number, total: number)
 			UiSound.play(AudioConfig.UI.MenuHover)
 		end
 	end)
+	Widgets.reach(tab.button, TAB_UP, TAB_DOWN)
 	table.insert(tabs, tab)
 end
 
@@ -1828,6 +1835,8 @@ local function build()
 	for index, category in SettingsConfig.Categories do
 		buildTab(category, index, #SettingsConfig.Categories)
 	end
+	-- From the first row up, so CLOSE ends where the last tab begins.
+	Widgets.closeReach(chrome.close, math.min(HEADER_HEIGHT + 2 - TAB_UP, HEADER_HEIGHT))
 
 	list = Widgets.scroller(panel, "Rows")
 	placeList(0)
@@ -1850,6 +1859,8 @@ local function build()
 	reset.AnchorPoint = Vector2.new(1, 1)
 	reset.Position = UDim2.new(1, -LAYOUT.PanelPadding, 1, 0)
 	reset.Size = UDim2.fromOffset(140, FOOTER_HEIGHT)
+	-- Down over the edge of the panel: over it is the last row.
+	Widgets.reach(reset, 0, math.max(PANEL.Thumb - FOOTER_HEIGHT, 0))
 	Widgets.round(reset, SHAPE.Row)
 	local resetLabel = Widgets.label(reset, "Label", FONT.Body, TEXT.Small, COLOR.TextDim)
 	resetLabel.Size = UDim2.fromScale(1, 1)

@@ -64,6 +64,13 @@ Size: the Lamplighter about 4.3 studs long, the tube about 3.2; compare with a f
 - Not at the gunsmith's bench (as the flare gun). They count for records, badges, kills and money like any other gun.
 - A server of the older version between two visits (80a: `$N/a80/rel80a`; 80b: `$N/c80/base`) must lose nothing: neither the loadout's choice nor anything else in the profile.
 
+## The new icon of the LAMPLIGHTER pass
+
+The owner has asked for it by name (28 December): the picture on Roblox still shows an older design, a searchlight. The frame in the style of the two old icons is ready:
+`python3 -I $N/c80/icon/icon.py <the weapon, 2048 x 2048, clear ground> <folder> glow=<x,y,r>` puts the weapon into the brass ring on the green ground (x and y from the middle, -0.5 to 0.5: where the flame is) and writes 1024, 512 and 150.
+The lantern has to be large in it, so that one knows it at 150 x 150; the pole may run out over the ring, as the rocket does on the other icon.
+When `$N/c80/for_owner/Lamplighter_pass_icon.png` is there already it was made from the finished model with this: make it again only if the model looks different since.
+
 ## Who writes what (two people work in one tree, `$N/a80/att/special/tree`)
 
 **The server's and the lists' part ("game")**: everything in `src/server`, `src/shared`, `src/client/UI`, `scripts`, and the tests for them. **The eyes' and ears' part ("effects")**: `src/client/Effects`, `src/client/Weapon`, `src/client/init…` for the new modules, and scenes for them. Whoever needs something in the other's half writes it into `$N/a80/att/special/WISHES.md` and says there when a wish is fulfilled.

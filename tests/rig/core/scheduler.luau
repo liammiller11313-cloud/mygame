@@ -208,7 +208,20 @@ return function(T: any)
 		deferCall(entry)
 		return thread
 	end
+	--[[ A wait of "not a number" seconds. In the heap below it would be neither before nor after anything else, and
+	     everything behind it would wait for good. What Roblox makes of one is not written down anywhere. ]]
+	local function isNumber(seconds: any, who: string): any
+		if seconds ~= seconds then
+			S.report(
+				string.format("task.%s was given a time that is not a number (0/0)", who),
+				debug.traceback()
+			)
+			return 0
+		end
+		return seconds
+	end
 	function task.delay(seconds: number?, f: any, ...)
+		seconds = isNumber(seconds, "delay")
 		if f == nil then
 			error("invalid argument #2 to 'delay' (function or thread expected)", 2)
 		end
@@ -220,6 +233,7 @@ return function(T: any)
 		return thread
 	end
 	function task.wait(seconds: number?): number
+		seconds = isNumber(seconds, "wait")
 		local thread = running()
 		local from = S.now
 		local entry = { thread = thread, at = from + math.max(tonumber(seconds) or 0, 0), n = 0 }

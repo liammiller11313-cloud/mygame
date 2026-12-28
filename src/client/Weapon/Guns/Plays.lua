@@ -12,6 +12,8 @@
 	  <piece>+  the same with the piece all the way out
 	  port      where a shell goes in
 
+	A string is taken in its middle, which is its hindmost point.
+
 	A third thing in a key is so far beside the place, in the gun's own frame and in studs as it is
 	drawn. How the gun is held is as in Guns/Magazine: how far from the hip (right, up, toward the eye),
 	then its muzzle up, its muzzle to the left and its top to the left, in degrees.
@@ -90,6 +92,8 @@ export type Play = {
 	-- What only a reload shows, and what is only there while something is loaded.
 	hidden: { string }?,
 	loaded: { [string]: boolean }?,
+	-- And what is only there while nothing is, each in the place of another that then is not.
+	spent: { [string]: string }?,
 	-- When the thumb has the hammer back after a shot, in seconds, if that is not the usual.
 	thumb: { number }?,
 	-- What it fires leaves a case in it: nothing flies out with the shot.
@@ -397,6 +401,57 @@ local BOLT: Play = {
 -- It is not loaded in this game: eight balls and no more. The lock is what there is to see.
 local FLINTLOCK: Play = { keeps = true, thumb = { 0.5, 0.72 } }
 
+--[[ What it fires is gone, its string hangs before it and its limbs are open. The muzzle goes down, the left hand
+     takes the string back until it is caught, and then brings a bolt and draws that back along the
+     rail until it lies against it. The right one never leaves the grip. ]]
+local CROSSBOW: Play = {
+	keeps = true,
+	loaded = { [P.Arrow] = true, [P.String] = true, [P.Limbs] = true },
+	spent = { [P.StringShot] = P.String, [P.LimbsShot] = P.Limbs },
+	reload = {
+		pose = {
+			{ 0, 0, 0, 0, 0, 0, 0 },
+			{ 0.12, -0.16, 0.1, 0.1, -12, 10, 6 },
+			{ 0.38, -0.18, 0.12, 0.16, -14, 10, 8 },
+			{ 0.52, -0.18, 0.1, 0.12, 4, 14, -8 },
+			{ 0.82, -0.18, 0.1, 0.12, 5, 14, -8 },
+			{ 0.92, -0.05, 0.03, 0.03, 3, 4, -2 },
+			{ 1, 0, 0, 0, 0, 0, 0 },
+		},
+		pushes = {
+			{ 0.17, 0.12, 0, -0.03, -0.03, -2, 0, 0 },
+			{ 0.35, 0.08, 0, 0.02, 0.05, 3, 0, 0 },
+			{ 0.79, 0.07, 0, 0, 0.04, 1, 0, -2 },
+		},
+		left = {
+			{ 0, "home" },
+			{ 0.03, "home" },
+			{ 0.16, P.StringShot },
+			{ 0.19, P.StringShot },
+			{ 0.35, P.String },
+			{ 0.38, P.String },
+			{ 0.5, "away" },
+			{ 0.54, "away" },
+			{ 0.68, P.Arrow .. "+" },
+			{ 0.8, P.Arrow },
+			{ 0.83, P.Arrow },
+			{ 0.95, "home" },
+		},
+		carries = {
+			{ piece = P.Arrow, from = 0.54, to = 0.8, tilt = V(22, 20, 0), leans = { 0.54, 0.68 } },
+		},
+		seen = {
+			-- (They change places halfway, under the hand that draws them.)
+			[P.StringShot] = { { 0, 0.27 } },
+			[P.LimbsShot] = { { 0, 0.27 } },
+			[P.String] = { { 0.27, FOREVER } },
+			[P.Limbs] = { { 0.27, FOREVER } },
+			[P.Arrow] = { { 0.54, FOREVER } },
+		},
+		says = { { 0.35, "Cocked" }, { 0.8, "MagIn" } },
+	},
+}
+
 --[[ Which of them a gun is, by the pieces it has: `has` names those, and with a tilde behind it those
      with a second motion. Nil for a gun that is loaded like others. ]]
 function Plays.of(has: { [string]: any }): Play?
@@ -406,6 +461,8 @@ function Plays.of(has: { [string]: any }): Play?
 		return FLARE
 	elseif has[P.Rocket] then
 		return LAUNCHER
+	elseif has[P.Arrow] then
+		return CROSSBOW
 	elseif has[P.Cover] or has[P.Belt] then
 		return BELT
 	elseif has[P.Bolt .. "~"] then
@@ -421,6 +478,7 @@ Plays.All = table.freeze({
 	Revolver = REVOLVER,
 	Flare = FLARE,
 	Launcher = LAUNCHER,
+	Crossbow = CROSSBOW,
 	Belt = BELT,
 	Bolt = BOLT,
 	Flintlock = FLINTLOCK,

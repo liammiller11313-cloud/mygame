@@ -246,6 +246,9 @@ local CROWDING_WARN_INTERVAL = 45
 	population deficit is recomputed every interval and asks again.
 ]]
 local PLACEMENT_BACKOFF = 0.35
+--[[ For how long after its first search a special, or one of a panic or an event, is still tried for. They are asked
+     for once, and were gone when eight people happened to look everywhere at that moment. ]]
+local TRY_FOR = 6
 
 --[[ How long a boss waits before trying again after a failed placement. A boss
      keeps its flow slot until it is actually standing in the level, so this is
@@ -2539,6 +2542,19 @@ function DirectorService:_drainQueue(now: number)
 			break
 		end
 
+		--[[ A special that is being tried for again comes only if it might be asked for now: not over what the wave
+		     may have, and not into a silence that has begun meanwhile (what an event sends to a place is its own). ]]
+		if
+			request.since
+			and request.source == SOURCE_SPECIAL
+			and (
+				self:_aliveSpecials() >= self._budget.maxSpecialsAlive
+				or (not request.anchor and (self:isHushed() or not self:_specialsAllowed()))
+			)
+		then
+			continue
+		end
+
 		--[[ A boss whose kind is at its ceiling waits WITHOUT a search. The
 		     spawn below would refuse it anyway, and the request went straight
 		     back in the queue, so a Witch that survived wave 8, or a Metallic
@@ -2569,8 +2585,26 @@ function DirectorService:_drainQueue(now: number)
 			-- Dropped, not retried. The population deficit is recomputed every
 			-- interval and will ask again; retrying in place would spend the
 			-- whole spawn budget re-running a search that just failed.
-			self._starved += 1
-			self._starvedReason = failure or "unknown"
+			local waits = false
+			if request.source ~= SOURCE_POPULATION and request.source ~= SOURCE_BOSS then
+				local since = request.since or now
+				waits = now - since < TRY_FOR
+					and self:_enqueue(
+						request.source,
+						request.kind,
+						request.anchor,
+						request.radius,
+						request.flank,
+						request.elite
+					)
+				if waits then
+					self._queue[self._queueTail].since = since
+				end
+			end
+			if not waits then
+				self._starved += 1
+				self._starvedReason = failure or "unknown"
+			end
 			self:_tallyStarve(failure)
 			if self._shape and request.source == SOURCE_POPULATION then
 				WaveShape.placed(self, self._shape, nil)

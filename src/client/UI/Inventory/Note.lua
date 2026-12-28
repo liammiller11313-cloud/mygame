@@ -5,7 +5,8 @@
 
 	Somebody who has just bought a gun in the shop asks where it is now. This says it at that moment and in that
 	place, and a press on it goes there. It asks for nothing: it goes by itself, takes no highlight from a controller,
-	and only its own strip can be pressed. It hangs under the place of the lobby's clock.
+	and only its own strip can be pressed. It hangs under the place of the lobby's clock, and on a screen that is
+	touched where it covers nothing that is pressed there (UI/FreeSpot).
 ]]
 
 local Players = game:GetService("Players")
@@ -16,10 +17,12 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AudioConfig = require(Shared.Config.AudioConfig)
 local UITheme = require(Shared.Config.UITheme)
 
+local FreeSpot = require(script.Parent.Parent.FreeSpot)
 local Paper = require(script.Parent.Parent.Gunsmith.Paper)
 local SafeArea = require(script.Parent.Parent.SafeArea)
 local ScaleLayer = require(script.Parent.Parent.ScaleLayer)
 local ShopTag = require(script.Parent.Parent.ShopTag)
+local TouchLayout = require(script.Parent.Parent.TouchLayout)
 local UiMotion = require(script.Parent.Parent.UiMotion)
 local UiSound = require(script.Parent.Parent.UiSound)
 local Widgets = require(script.Parent.Parent.Widgets)
@@ -27,7 +30,8 @@ local Widgets = require(script.Parent.Parent.Widgets)
 local FONT = UITheme.Font
 local SMITH = UITheme.Gunsmith
 
-local STAYS = 6
+-- Two lines to read and one press: no longer than that, because it lies on a page that is being used.
+local STAYS = 4
 local TALL = 60
 local WIDEST = 430
 local COMES = TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
@@ -98,13 +102,18 @@ end
 
 function Note.place(self: any)
 	local wide = SafeArea.usable(self.gui)
-	local insets, edges = SafeArea.read(), SafeArea.edges()
+	local insets = SafeArea.read()
 	local words = ShopTag.width(self.word.Text, 21, FONT.Stencil)
 	local across = math.clamp(words + 124, 250, math.min(WIDEST, wide - 20))
 	self.button.Size = UDim2.fromOffset(across, TALL)
 	-- Under the clock, and under Roblox's own bar where the screen stands upright.
-	local top = math.max(insets.titleSafeY, SMITH.ClockTall + 4, insets.top - edges.top + 4)
-	self.home = UDim2.new(0.5, 0, 0, top)
+	local top = math.max(insets.titleSafeY, SMITH.ClockTall + 4, insets.top + 4)
+	local x = math.floor(wide * 0.5 + 0.5)
+	if UITheme.Panel.StepAside and TouchLayout.now().touch then
+		-- Where it takes nothing away that is pressed, and as few words as can be.
+		x, top = FreeSpot.find(self.gui, across, TALL, top)
+	end
+	self.home = UDim2.new(0, x, 0, top)
 	self.button.Position = self.home
 	self.title.Position = UDim2.fromOffset(14, 7)
 	self.title.Size = UDim2.fromOffset(across - 104, 18)

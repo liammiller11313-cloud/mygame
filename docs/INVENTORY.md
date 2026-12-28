@@ -14,7 +14,7 @@ not there, and the rest is.
 | Page | What is on it | What can be done |
 |---|---|---|
 | LOADOUT | the three kits | everything the LOADOUTS screen could: it is the same editor |
-| WEAPONS | every weapon you have, drawn as you made it at the workbench, with its gun level, its name, its paint and the kits it is in. A game pass's are on top, YOURS FOR GOOD | put it into kit 1, 2 or 3; SHOP |
+| WEAPONS | every weapon you have, drawn as you made it at the workbench, with its gun level, its name, its paint and the kits it is in. A game pass's are on top, YOURS FOR GOOD. A gun that needs its file (`Util/NewGuns`) is not here while the file is missing, and is not shown as lost | put it into kit 1, 2 or 3; SHOP |
 | COSMETICS | paint, charms, name colors, callsigns, accents: yours first, then what is still to be had and how | wear it, buy a name color, or go to the GUNSMITH or CAREER, where the rest of it is |
 | NAME CARDS | YOURS and STILL TO GET, each with your own name on it | the one you press is tried on at your avatar's feet. Wear it, take it off, or buy it: first the level, then the Scrip |
 | BADGES | EARNED and STILL TO GET, each with its sentence | pin it to the first, second or third place of your name card |

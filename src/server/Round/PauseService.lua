@@ -139,6 +139,10 @@ end
 	running.
 ]]
 local function mayPause(player: Player): boolean
+	-- Nor somebody who has walked out of the match: there is nothing of theirs in it to hold still.
+	if player:GetAttribute(Attributes.Player.LeftMatch) == true then
+		return false
+	end
 	for _, other in Players:GetPlayers() do
 		if other ~= player and loaded[other] then
 			return false
@@ -261,6 +265,15 @@ end
 
 function PauseService:start()
 	serviceTrove:connect(Remotes.Event.SetPause.OnServerEvent, onRequest)
+
+	--[[ Whoever leaves the match takes their pause with them. The game's own menu says that it
+	     is over (PauseController), but that is a client's word: without it the round stood still
+	     with nobody in it, and a round that stands still never looks whether it is lost. ]]
+	serviceTrove:connect(Remotes.Event.LeaveMatch.OnServerEvent, function(player: Player)
+		if owner == player then
+			release()
+		end
+	end)
 
 	--[[ A second player ends it on the spot. This is the whole safety story for the
 	     feature: the only condition that makes a pause honest is being alone, and

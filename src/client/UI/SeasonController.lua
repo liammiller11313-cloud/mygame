@@ -49,6 +49,7 @@ local UITheme = require(Shared.Config.UITheme)
 
 local FreeCursor = require(script.Parent.FreeCursor)
 local GamepadFocus = require(script.Parent.GamepadFocus)
+local Later = require(script.Parent.Later)
 local Paper = require(script.Parent.Gunsmith.Paper)
 local SafeArea = require(script.Parent.SafeArea)
 local ScaleLayer = require(script.Parent.ScaleLayer)
@@ -97,6 +98,7 @@ SeasonController.changed = Signal.new()
 
 local trove = Trove.new()
 local gui: ScreenGui
+local furnish = function() end
 local ui: any = {}
 local street: any
 local card: any
@@ -595,7 +597,7 @@ local function layout()
 	ui.hasSheets = sheetsModule() ~= nil
 
 	-- ── the top: clear of Roblox's own buttons, and of the lobby's clock in the middle ──
-	local bar, buttons = insets.top - edges.top, insets.left - edges.left
+	local bar, buttons = insets.top, insets.left
 	ui.headTall = if low or narrow then 46 else 52
 	ui.headTop = math.max(insets.titleSafeY, if narrow then bar + 4 else 8)
 	local mid = ui.headTop + ui.headTall * 0.5
@@ -826,7 +828,10 @@ local function build()
 	gui.Enabled = false
 	gui.Parent = player:WaitForChild("PlayerGui")
 	trove:add(gui)
+end
 
+-- What is in it, built when somebody first reaches for it: see UI/Later.
+local function fill()
 	local layer = ScaleLayer.new(gui, "Scaled")
 	-- The night is drawn on it. It eats a stray press and reaches past the safe area to the glass.
 	local scrim = Widgets.scrim(layer, 0)
@@ -891,6 +896,14 @@ local function build()
 	ui.keyPlace = Widgets.frame(layer, "KeyPlace", COLOR.Background, 1)
 	ui.keys = Widgets.frame(ui.keyPlace, "Keys", COLOR.Background, 1)
 	ui.keys.Size = UDim2.fromScale(1, 1)
+	trove:add(TabKeys.on(gui, ui.keys, function(step: number)
+		if not ui.hasSheets then
+			return false
+		end
+		UiSound.play(AudioConfig.UI.MenuPage)
+		turnTo(TabKeys.beside(TABS :: { string }, state.tab, step))
+		return landing()
+	end))
 end
 
 -- ── what arrives ────────────────────────────────────────────────────────────
@@ -1017,6 +1030,7 @@ local function come(tab: string, lamp: number?)
 	if not gui or not (SeasonConfig.isOn(now()) or SeasonConfig.isOver(now())) then
 		return
 	end
+	furnish()
 	local kept = season()
 	local asked = if typeof(lamp) == "number" and SeasonConfig.Lamps[lamp] then lamp else nil
 	if state.open then
@@ -1106,7 +1120,9 @@ end
 function SeasonController:spot(name: string): ({ GuiObject }, GuiButton?)
 	if not gui then
 		return {}, nil
-	elseif name == "Close" then
+	end
+	furnish()
+	if name == "Close" then
 		return { ui.back.holder }, ui.back.holder
 	elseif name == "Take" then
 		local button = card:button()
@@ -1126,6 +1142,7 @@ function SeasonController:init()
 	-- No season is announced, so there is nothing to build: a day that is set is set before the server starts.
 	if SeasonConfig.Enabled and SeasonConfig.StartsAt > 0 then
 		build()
+		furnish = Later.on("SeasonController", fill)
 	end
 end
 
@@ -1210,14 +1227,6 @@ function SeasonController:start()
 	end
 	trove:add(WayBack.on(gui, function()
 		SeasonController:close()
-	end))
-	trove:add(TabKeys.on(gui, ui.keys, function(step: number)
-		if not ui.hasSheets then
-			return false
-		end
-		UiSound.play(AudioConfig.UI.MenuPage)
-		turnTo(TabKeys.beside(TABS :: { string }, state.tab, step))
-		return landing()
 	end))
 end
 

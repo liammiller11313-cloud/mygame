@@ -1054,6 +1054,12 @@ local function isBody(result: RaycastResult): boolean
 		or RigUtil.getCharacterFromPart(result.Instance) ~= nil
 end
 
+-- The same for what a crossbow shoots, which stays in a Tank or a Witch (boltStops).
+local function isBodyToBolt(result: RaycastResult): boolean
+	local model = RigUtil.getCharacterFromPart(result.Instance)
+	return not (model and RigUtil.stopsBolt(model)) and isBody(result)
+end
+
 --[[ And what costs nothing to go through: a corpse, and the loose things. ]]
 local function isCorpse(result: RaycastResult): boolean
 	if LOOSE[result.Instance.CollisionGroup] then
@@ -1101,6 +1107,10 @@ local function sightings(
 	local listed: { [Model]: any } = {}
 	local rivals = Rivals.isOn()
 	tracerParams() -- who is left out of this shot, kept in castBodies
+	local through: (RaycastResult) -> boolean = isBody
+	if definition.boltStops then
+		through = isBodyToBolt
+	end
 	for _, pellet in ShotPattern.generate(direction, seed, definition.pellets, spread) do
 		local hits = RaycastUtil.pierce(
 			origin,
@@ -1108,7 +1118,7 @@ local function sightings(
 			definition.maxRange,
 			definition.penetration,
 			castBodies,
-			isBody,
+			through,
 			isCorpse
 		)
 		for _, hit in hits do

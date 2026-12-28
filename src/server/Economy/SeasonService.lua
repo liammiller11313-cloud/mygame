@@ -58,6 +58,7 @@ local SAVE_AFTER = 5
 local REASON = table.freeze({
 	notready = "YOUR PROFILE IS STILL LOADING",
 	over = "THE LONG NIGHT IS OVER",
+	early = "IT HAS NOT BEGUN YET",
 	dark = "LIGHT THIS LAMP FIRST",
 	taken = "YOU HAVE THIS ALREADY",
 	owned = "THIS IS YOURS ALREADY",

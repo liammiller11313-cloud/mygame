@@ -84,6 +84,7 @@ local DifficultyCard = require(script.Parent.DifficultyCard)
 local FreeCursor = require(script.Parent.FreeCursor)
 local GamepadFocus = require(script.Parent.GamepadFocus)
 local Glyph = require(script.Parent.Glyph)
+local Later = require(script.Parent.Later)
 local LobbyClock = require(script.Parent.LobbyClock)
 local MenuFeel = require(script.Parent.MenuFeel)
 local SafeArea = require(script.Parent.SafeArea)
@@ -151,6 +152,7 @@ DifficultyPage.asked = Signal.new()
 
 local trove = Trove.new()
 local screen: ScreenGui? = nil
+local furnish = function() end
 local ui: { [string]: any } = {}
 local cards: { any } = {}
 local feel: any = nil
@@ -687,6 +689,7 @@ local function readVotes(list: any): { any }
 end
 
 local function ask(payload: any)
+	furnish()
 	-- Over the last one's answer, if that is still up: then that is let go of first.
 	setVisible(false)
 	for _, card in cards do
@@ -989,7 +992,11 @@ local function build()
 	gui.Parent = player:WaitForChild("PlayerGui")
 	trove:add(gui)
 	screen = gui
+end
 
+-- What is in it, built when somebody first reaches for it: see UI/Later.
+local function fill()
+	local gui = screen :: ScreenGui
 	local layer = ScaleLayer.new(gui, "Scaled")
 	--[[ The ground takes every press that misses a sheet. It is one flat color, and has to be:
 	     what is torn out of the paper is painted with it (DifficultyCard). ]]
@@ -1142,6 +1149,7 @@ end
 function DifficultyPage:init()
 	if HardnessConfig.Enabled then
 		build()
+		furnish = Later.on("DifficultyPage", fill)
 	end
 end
 
@@ -1177,6 +1185,8 @@ function DifficultyPage:start()
 		state.decided = nil
 		state.mapId = ""
 		putAway()
+		-- This is what comes next. The map's own page has come in by then, and nothing moves on it but the clock.
+		task.delay(1.5, furnish)
 	end)
 	-- Nobody is going into a round any more: what was decided was for one that is not coming.
 	trove:connect(Remotes.Event.LobbyStateChanged.OnClientEvent, function(lobby: any)

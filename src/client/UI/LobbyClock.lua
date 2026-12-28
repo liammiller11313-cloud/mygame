@@ -161,6 +161,17 @@ local function chipTop(): number
 	return math.max(TOP_MARGIN, SafeArea.read().titleSafeY)
 end
 
+--[[ How far right of the middle it hangs: nowhere but on a phone held upright, where Roblox's own buttons reach
+     over the middle and lay on the number. ]]
+local BESIDE_BUTTONS = 8
+local function chipShift(): number
+	local camera = Workspace.CurrentCamera
+	local width = if camera then camera.ViewportSize.X / ScaleLayer.getFactor() else 0
+	local most = (width - CHIP_WIDTH) / 2 - TOP_MARGIN
+	local need = SafeArea.read().left + BESIDE_BUTTONS - (width - CHIP_WIDTH) / 2
+	return math.ceil(math.clamp(need, 0, math.max(most, 0)))
+end
+
 --[[ Built on first use rather than at boot. A player who never opens the menu —
      one dropped straight into a round in progress — never pays for this. ]]
 local function build()
@@ -186,7 +197,7 @@ local function build()
 
 	local frame = Widgets.frame(root, "Chip", COLOR.Panel, 0.12)
 	frame.AnchorPoint = Vector2.new(0.5, 0)
-	frame.Position = UDim2.new(0.5, 0, 0, chipTop())
+	frame.Position = UDim2.new(0.5, chipShift(), 0, chipTop())
 	frame.Size = UDim2.fromOffset(CHIP_WIDTH, CHIP_HEIGHT)
 	local stroke = Widgets.stroke(frame, COLOR.Border, LAYOUT.BorderThickness)
 
@@ -218,9 +229,9 @@ local function build()
 	     whenever SafeArea says the screen moved: a resize, a new camera, or
 	     the camera's first real size arriving after this was built. ]]
 	insetConnection = SafeArea.changed:connect(function()
-		local top = chipTop()
-		if chip and chip.Position.Y.Offset ~= top then
-			chip.Position = UDim2.new(0.5, 0, 0, top)
+		local top, shift = chipTop(), chipShift()
+		if chip and (chip.Position.Y.Offset ~= top or chip.Position.X.Offset ~= shift) then
+			chip.Position = UDim2.new(0.5, shift, 0, top)
 		end
 	end)
 end

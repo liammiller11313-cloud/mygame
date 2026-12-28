@@ -314,7 +314,7 @@ function Tag.set(
 	local half = (tall - top - foot) * 0.52
 	local function fit(label: TextLabel, most: number)
 		local ink = ShopTag.width(label.Text, most, FONT.Stencil)
-		label.TextSize = if ink > wide - 10 then math.max(math.floor(most * (wide - 10) / ink), 12) else most
+		label.TextSize = if ink > wide - 10 then math.max(math.floor(most * (wide - 10) / ink), 10) else most
 	end
 	-- (What is left for the two lines, which a purse's bar takes some of.)
 	local room = tall - top - foot

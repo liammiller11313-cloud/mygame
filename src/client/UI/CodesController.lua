@@ -84,6 +84,7 @@ local panel: Frame
 local closeButton: TextButton
 local field: TextBox
 local redeemButton: TextButton
+local redeemFace: Frame
 local redeemLabel: TextLabel
 local messageLabel: TextLabel
 
@@ -176,7 +177,7 @@ local function refreshButton()
 	if not state.pending and state.open and GuiService.SelectedObject == nil then
 		GamepadFocus.capture(redeemButton)
 	end
-	redeemButton.BackgroundTransparency = if state.pending then 0.6 else 0.15
+	redeemFace.BackgroundTransparency = if state.pending then 0.6 else 0.15
 end
 
 local function submit()
@@ -324,6 +325,8 @@ local function build()
 		there was just no way to enter it.
 	]]
 	field.Parent = box
+	-- Up over the box's own edge, where only the line over it is.
+	Widgets.reach(field, math.max(PANEL.Thumb - FIELD_HEIGHT, 0), 0)
 	Widgets.round(field, SHAPE.Row)
 	GamepadFocus.field(field)
 
@@ -331,9 +334,14 @@ local function build()
 	redeemButton.AnchorPoint = Vector2.new(1, 0)
 	redeemButton.Position = UDim2.new(1, -LAYOUT.PanelPadding, 0, fieldTop + FIELD_HEIGHT + LAYOUT.ElementGap)
 	redeemButton.Size = UDim2.fromOffset(200, BUTTON_HEIGHT)
-	redeemButton.BackgroundColor3 = COLOR.PanelRaised
-	redeemButton.BackgroundTransparency = PANEL.ActionFill
-	Widgets.edge(redeemButton, SHAPE.Row)
+	Widgets.round(redeemButton, SHAPE.Row)
+	redeemFace = Widgets.face(redeemButton)
+	redeemFace.BackgroundColor3 = COLOR.PanelRaised
+	redeemFace.BackgroundTransparency = PANEL.ActionFill
+	Widgets.edge(redeemFace, SHAPE.Row)
+	-- Down, into the line that says what came of it, and over that line for a finger's sake.
+	redeemButton.ZIndex = 2
+	Widgets.reach(redeemButton, 0, math.max(PANEL.Thumb - BUTTON_HEIGHT, 0))
 
 	redeemLabel = Widgets.label(redeemButton, "Label", FONT.Heading, TEXT.Body, COLOR.AccentBright)
 	redeemLabel.Size = UDim2.fromScale(1, 1)
