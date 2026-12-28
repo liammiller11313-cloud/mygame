@@ -1,3 +1,7 @@
+1a03c85 test engine: a part's rotation is straightened as in Roblox, and what is not a number is named where it is given
+de18be5 shop: a tab keeps the part a thumb was given when the tabs are placed again
+e6fe28d fix-menu
+c1788f1 versus: the infected's own music, a longer last poster, a table of players
 ec3f272 fix-results
 0704e10 fix-thumbs
 1407fd2 fix-mine

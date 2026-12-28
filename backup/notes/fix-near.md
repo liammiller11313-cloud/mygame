@@ -35,3 +35,20 @@ lost. The ring round such a place is now drawn over the floor under it. And a sp
 which are asked for once, is tried for six seconds before it is given up.
 
 **The Spitter** goes on with whoever she has been staring at when her acid is ready.
+
+**Found and not mended: a Metallic whose place is no number.** One round in 11 (four players, MEDIUM, Zombieville, seed 5) went on
+for ever after a team wipe in wave 11. A Metallic was falling at 260 studs a second with NaN for its place. Its walk was then
+played at speed NaN, and the test engine's timer for that never came due and held up everything that waits. Neither
+Metallic.lua nor InfectedBrain.lua is changed here; where the NaN comes from is not known. In real Roblox the body
+would be lost, whether more would happen is not known. To see it again, from fix/near/snap2 (any change to a file makes it another round):
+`python3 -I tests/rig/bench.py . mode=Classic players=4 difficulty=Medium rounds=1 seed=5 at_once=1`.
+fix/near/gdb_run.sh with hold.gdb and peek6.luau stops it at its end and shows the bodies.
+
+**Rounds of bots, Classic on MEDIUM, before and after**
+
+| | rounds | won | wave | minutes | downs each | deaths each |
+|---|---|---|---|---|---|---|
+| alone, before | 18 | 2 | 12.2 | 11.0 | 1.8 | 0 |
+| alone, after | 18 | 2 | 12.2 | 10.8 | 1.8 | 0 |
+| four, before | 12 | 0 | 11.3 | 9.8 | 1.6 | 0.7 |
+| four, after | 11 | 1 | 10.9 | 9.3 | 1.3 | 0.6 |

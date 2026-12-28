@@ -71,7 +71,7 @@ index 945f645..dc79281 100644
    wave. Shortening `Relax` makes it relentless; lengthening it makes it tense.
  - **`GoreConfig.Scoring`** decides when a body ragdolls, loses a limb, or comes
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index f3cc27f..adf4785 100644
+index f3cc27f..283fd06 100644
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
 @@ -225,6 +225,27 @@ Common's claw does `IncapClawScale` (0.35) to somebody on the floor. All of it i
@@ -251,7 +251,19 @@ index f3cc27f..adf4785 100644
  RoundService.waveChanged: Signal                 -- (index, definition)
  RoundService.phaseChanged: Signal                -- (isBreather, index)
  RoundService.roundEnded: Signal                  -- (outcome)
-@@ -1184,7 +1266,7 @@ EVERY MAN FOR THEMSELVES it is Medium, always. MEDIUM is 1 in every column: `scr
+@@ -1123,8 +1205,9 @@ RoundService.roundEnded: Signal                  -- (outcome)
+   Victory; a Campaign round is won only by its escape, when CampaignService ends
+   it.
+ - After `endRound` the results poster has `GameModeConfig.resultsTime(mode)` to
+-  itself: `Matchmaking.ResultsDuration` (8 s), or `CampaignResultsDuration` (20 s)
+-  after a Campaign. Then a Classic or Versus win opens the map vote, if anybody is left in
++  itself: `Matchmaking.ResultsDuration` (8 s), `CampaignResultsDuration` (20 s)
++  after a Campaign, or `MatchResultsDuration` (14 s) when the last half of a VERSUS
++  match was lost, because who won the match is only said on that poster. Then a Classic or Versus win opens the map vote, if anybody is left in
+   the match to play the next one, and the lobby counts down to the next round off
+   each player's last pick. A wipe, and every Campaign round win or lose, instead
+   sends the team back to the main menu
+@@ -1184,7 +1267,7 @@ EVERY MAN FOR THEMSELVES it is Medium, always. MEDIUM is 1 in every column: `scr
    in the match is asked; a vote from the menu counts its voter in, as one for a map does. A tie goes to the
    easier one. Nobody voted: MEDIUM, or EASY where nobody is past level `Newcomers`. Alone, the first press
    settles it. Settled (no vote still out could change it), 2 seconds are left, and somebody joining gets
@@ -260,7 +272,7 @@ index f3cc27f..adf4785 100644
    before the round, the others are asked.
  - **The lobby waits for it** and for nothing else: `holds` is asked when the countdown is over, ends a map
    vote that is still open as the round's start would have, and says no as soon as the winner has stood for
-@@ -1202,6 +1284,33 @@ EVERY MAN FOR THEMSELVES it is Medium, always. MEDIUM is 1 in every column: `scr
+@@ -1202,6 +1285,33 @@ EVERY MAN FOR THEMSELVES it is Medium, always. MEDIUM is 1 in every column: `scr
    `night = { hardness, extra, scrip }`; it is in their sums already. `scripts/economy.py` holds what an
    evening on each of them earns against one on MEDIUM.
  
@@ -294,7 +306,7 @@ index f3cc27f..adf4785 100644
  ### Every man for themselves (`Round/EveryManService.lua`, `Round/EveryManSpots.lua`)
  
  ```lua
-@@ -1356,6 +1465,11 @@ MatchmakingService:onClientBooted(player: Player)  -- the bootstrap's RequestIni
+@@ -1356,6 +1466,11 @@ MatchmakingService:onClientBooted(player: Player)  -- the bootstrap's RequestIni
  - **The lobby's clock ends.** Another mode in front gives a new one of `LobbyCountdown`, but never further than a
    minute from the first (`LOBBY_LONGEST`): where one player's pick decides, they could hold everybody up for
    as long as they liked.
@@ -306,7 +318,7 @@ index f3cc27f..adf4785 100644
  - **A move that comes to nothing.** Roblox can take a move and never carry it out, and say nothing. After
    35 seconds (`MOVE_LOST`) the player can pick again here; their own screen gives up HOLD ON at 40.
  - **A round whose start breaks off** half way is given back to the lobby (`RoundService:isSettingUp`), as long
-@@ -1492,7 +1606,8 @@ CampaignService:hasEscaped(player: Player): boolean
+@@ -1492,7 +1607,8 @@ CampaignService:hasEscaped(player: Player): boolean
    and the amber circle, built at the unlock: the parts the game talks to),
    `TowerPuzzleModels` (what those look like: rows of parts and the lettering on
    them, which nothing looks up) and `TowerPuzzleThings` (the same for the can, the key and
@@ -316,7 +328,7 @@ index f3cc27f..adf4785 100644
    `Landing` (where the helicopter sets down), `Cutscene` (the server side of the
    escape), `Ladder` (the wave schedule), `ModelKit` (names, ground, the sky
    over a point, supplied models, and the journal that puts every borrowed map
-@@ -1770,6 +1885,31 @@ would be a worse bug than the one this fixes. It samples the line between each
+@@ -1770,6 +1886,31 @@ would be a worse bug than the one this fixes. It samples the line between each
  body's last position and its current one, so a fast fall cannot tunnel through a
  shallow net — endpoints alone miss a 4-stud net from 82 of 115 start heights.
  
@@ -348,7 +360,7 @@ index f3cc27f..adf4785 100644
  ### `Level/DestructionService.lua` → `"DestructionService"`
  
  Glass that shatters, designer destructibles that splinter, and the world's half of
-@@ -1848,6 +1988,8 @@ are*.
+@@ -1848,6 +1989,8 @@ are*.
  AtmosphereService:setPhaseFromRound(elapsed: number, total: number)
  AtmosphereService:flash(duration: number, intensity: number)   -- explosions, lightning
  AtmosphereService:setBossMood(active: boolean)
@@ -357,7 +369,7 @@ index f3cc27f..adf4785 100644
  ```
  Interpolates `Lighting.ClockTime`, `Ambient`, `OutdoorAmbient`, `Brightness`,
  `FogEnd`, `ExposureCompensation` and an `Atmosphere` instance's `Density`/`Haze`.
-@@ -1858,6 +2000,13 @@ In Campaign the elapsed time goes through `CampaignService:getSkyElapsed` first:
+@@ -1858,6 +2001,13 @@ In Campaign the elapsed time goes through `CampaignService:getSkyElapsed` first:
  notch darker for every light tower that has gone out, and never lighter than
  `CampaignConfig.Finale.SkyFloor` of the arc once the radio mast is powered.
  
@@ -371,7 +383,7 @@ index f3cc27f..adf4785 100644
  ### `Combat/ProjectileService.lua` → `"ProjectileService"` — **built**
  ```lua
  ProjectileService:throw(player: Player, itemId: string?, origin: Vector3?, direction: Vector3?, power: number?)
-@@ -1894,7 +2043,9 @@ enchantment book in front of the first live survivor (`EnchantService:dropBook`)
+@@ -1894,7 +2044,9 @@ enchantment book in front of the first live survivor (`EnchantService:dropBook`)
  Last Light on its own clock through ExtractionService's real step, recording
  nothing, `Dark` runs wave 13's lights (`DarkWave:now`), `Wall` brings the wave's next wall or a false alarm
  (`DirectorService:callSurge`), and `Restock` runs `LevelService:restockItems` with a report table and
@@ -382,7 +394,7 @@ index f3cc27f..adf4785 100644
  `Round/PoseLineup` and `Round/ModelLineup`; the second stands up the things the
  game builds in code, from the builders a round calls and taken down to their looks
  (anchored, found by no ray and no touch, no tags, no attributes, no sounds). Where
-@@ -1918,6 +2069,8 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
+@@ -1918,6 +2070,8 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
  | `UI/MainMenuController.lua` | `"MainMenuController"` | the title, PLAY, the mode page, the nav row, the words on tonight's sheet and on the results poster, and where the menu stands |
  | `UI/WaveController.lua` | `"WaveController"` | wave timer, wave pips, wave announcements |
  | `UI/InfectedController.lua` | `"InfectedController"` | Versus special-infected class picker |
@@ -391,7 +403,7 @@ index f3cc27f..adf4785 100644
  | `UI/MapVoteController.lua` | `"MapVoteController"` | end-of-round and fresh-server map vote |
  | `UI/DifficultyPage.lua` | `"DifficultyPage"` | HOW HARD IS TONIGHT?, the vote after it: the page, its clock, this player's press and what takes it away. Drawn from `DifficultyVoteState` alone, which carries the whole vote every time; answers with `CastDifficultyVote`. `isOpen()` from the moment it is asked, `getDecided()` from the answer until the round starts, `open()`, `close()`, and two signals: `changed`, and `asked` for a new question. It pushes itself to the menu like the map's (`setVoteOpen(on, "DifficultyPage", quiet)`), and is off with `HardnessConfig.Enabled` |
  | `UI/DifficultyCard.lua` | *(none, a helper)* | one of its four sheets of paper: the tears, all out of Frames, the words, the faces (`UI/PartyFace`), the stamp. Colors by the number of claws, `UITheme.Difficulty` |
-@@ -1937,7 +2090,7 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
+@@ -1937,7 +2091,7 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
  | `UI/LessonController.lua` | `"LessonController"` | TIPS: one card, one tip at a time, at the moment it matters, with a tick when it is done and never again after that. `MOMENTS` says when each is due and what counts as having done it; what it says is `Shared/Config/LessonConfig`; see *Tips and the first page* |
  | `UI/BriefController.lua` | `"BriefController"` | TONIGHT'S JOB, once, at the ready gate of a first Campaign round, in the place of REQUISITIONS; and HOW TO PLAY, from PAUSE and SETTINGS |
  | `UI/TourController.lua` | `"TourController"` | WALLY SHOWS YOU AROUND: a first-time player through the money, the shop, the inventory, the orders, friends and the modes, with everything dark but the one thing meant; `TourSpot` draws it, `TourFace` is Wally, `Shared/Config/TourConfig` has the words; see *The way round the menu* |
@@ -400,7 +412,7 @@ index f3cc27f..adf4785 100644
  | `UI/TurretSeat.lua` | *(none — a helper)* | for the one who sits in a turret: their own head, what they wear and whatever else of them the line of sight runs through is not drawn, and the line at the foot of the screen says how to get out. Driven by `TurretController` |
  | `UI/SettingsController.lua` | `"SettingsController"` | every player preference, and the panel that edits them |
  | `UI/UiMotion.lua` | *(none — a helper)* | the motion toolkit every animated piece of UI is built on; see `docs/UI_MOTION.md` |
-@@ -1950,6 +2103,7 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
+@@ -1950,6 +2104,7 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
  | `UI/KillConfirm.lua` | *(none — a helper)* | CRIT & CONFIRM's kill diamond and struck-through kill tag, and the plates SLIDE KILL and a melee finisher get; built and stepped by HitmarkerController |
  | `UI/LifelineBeacon.lua`, `UI/LifelineStamp.lua` | *(none — helpers)* | LIFELINE's beacon drawing, and its SAVED stamp: the name, and under it +40 XP, +$25 for whoever did it |
  | `UI/SplashLight.lua`, `UI/SplashFoot.lua`, `UI/SplashLoad.lua`, `UI/SplashCard.lua` | *(none — helpers)* | the loading screen SplashController runs: the torch and the lamp over the studio's picture, the tip and the bar at the foot, what is fetched for the menu meanwhile, and the plain title card for when it is off |
@@ -408,7 +420,7 @@ index f3cc27f..adf4785 100644
  | `UI/MenuIntro.lua`, `UI/MenuFeel.lua` | *(none — helpers)* | LIGHTS ON: the title switching on with the bulb behind the menu — held, dark and silent, while the splash's black lifts and while the map vote's card is up — and the focus, press and pull-chain of PLAY and the nav row, scaled on a face inside each button so its hit rect never moves; stepped by MainMenuController |
  | `UI/LastTen.lua` | *(none — a helper)* | LAST TEN: the lobby countdown's last ten seconds, the chip over the shop (`UI/LobbyClock`) in step with it, and the lights going out on zero — a silent zero with the lights left up while the map vote's card is over the menu; stepped by MainMenuController |
  | `UI/VoteWinner.lua` | *(none — a helper)* | LAST TEN's map-vote winner beat; stepped by MapVoteController |
-@@ -1962,6 +2116,14 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
+@@ -1962,6 +2117,14 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
  | `UI/GunOutline.lua` | *(none — a helper)* | the painted outline of a kind of gun, for one with no model |
  | `UI/ShopFloor.lua` | *(none — a helper)* | the shop's balance roll, and Career's fills, streak pips and claims; see `docs/UI_MOTION.md` |
  | `UI/InventoryController.lua` | `"InventoryController"` | INVENTORY: everything that belongs to a player, in six pages, under the menu's light; the first is LoadoutController's editor. `open(page?)`, `close()`, `isOpen()`, `reopen()`, `hasNews()`, `changed`, `spot(name)`; see `docs/INVENTORY.md` |
@@ -423,7 +435,7 @@ index f3cc27f..adf4785 100644
  | `UI/Inventory/*.lua` | *(none — helpers)* | its pages and what they are made of. `Own` is the only one that asks the mirrors and sends anything |
  | `UI/ServiceTag.lua` | `"ServiceTag"` | a level as a graded chip, a title as RichText, and a player's card as one line; see **Progression on screen** |
  | `UI/NametagController.lua` | `"NametagController"` | teammate nametags in prep and breathers |
-@@ -1971,9 +2133,11 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
+@@ -1971,9 +2134,11 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
  | `UI/MenuTonight.lua` | `"MenuTonight"` | NOW SHOWING: takes over the lobby panel MainMenuController builds (`attach`) and is the only writer of where its lines stand; the map's picture, STARRING and the pips; `getLeft()` for whatever has to stop short of it |
  | `UI/PicturePatches.lua` | *(none — a helper)* | `attach(label, behind)` once for a label that may show a picture with a red cross in it: small patches in the color of what is beside it, from `PictureConfig.Covers`, that stay where they belong however the label is cropped, resized, tinted or faded. MenuTonight, VoteCaseFile and MapVoteController |
  | `UI/MenuParty.lua` | `"MenuParty"` | who you are playing with, on the menu itself: the row of round places between the title and PLAY, an invitation's card (X and Y on a controller), and one line of news; attached, laid out and stepped by MainMenuController, told the party by PlayController (`show`) |
@@ -437,7 +449,7 @@ index f3cc27f..adf4785 100644
  | `UI/TeamPoster.lua` | *(none — helper)* | how a Campaign ends for two or more: the team's numbers, a card for each player, NOBODY LEFT BEHIND; and where everything on that screen stands (`plan`). Made, stepped and skipped by UI/ResultsReveal, which works out the titles and why each is somebody's |
  | `UI/ModeCards.lua`, `UI/MenuOutside.lua` | *(none — helpers)* | the faces of the mode cards, stepped by MainMenuController; what is heard outside the safe room, and the dust, stepped by MenuCinema |
  | `UI/SafeArea.lua`, `UI/MapDossier.lua`, `UI/FilmGrain.lua` | *(none — helpers)* | for the menu overhaul: the screen's insets and a television's title-safe margin in reference px, with a `changed` signal, and the calls every scrim, tint and bar in the client reaches the edges of the glass by on a phone with a notch (`cover`, `inner`, `bleed`, `edges`); each map's and mode's case-file lines read from MapConfig, PuzzleConfig, WeaponConfig, InfectedConfig, GameModeConfig and CampaignConfig; the film grain (specks and scratches, 12 fps, owner-stepped, none under Reduce Motion). See `docs/UI_MOTION.md` |
-@@ -1988,11 +2152,12 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
+@@ -1988,11 +2153,12 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
  | `UI/CampaignGuide.lua` | *(none — a helper)* | the one next thing to do in a Campaign round, for whoever the camera is behind: `read()` gives the sentence, the line under it, where it is and what the sign over it says, worked out from what the server publishes and never empty. The card, the sign, the outline, the towers' boards, the prompt at their box and the tips all ask it, so no two can disagree; the words are `CampaignConfig.Guide` |
  | `UI/ClueGuide.lua` | *(none — a helper)* | the same for a Classic round: what comes next on the way to the loot room, out of what PuzzleService publishes (`GA.ClueStep`, `PuzzleConfig.GoalTag`); drawn by the sign, the outline and the counter's card |
  | `UI/ClueLine.lua` | *(none — a helper)* | its two lines on that card: an arrow, what to do, how far, and what it is |
@@ -451,7 +463,7 @@ index f3cc27f..adf4785 100644
  | `UI/EchoBoard.lua` | *(none — a helper)* | REPEAT THE SIGNAL: a light tower's four lamps that show a row and are pressed in the same order (`Level/Generators/Echo`); opened, stepped, sent and closed by GeneratorController, as the next two are |
  | `UI/DialBoard.lua` | *(none — a helper)* | TUNE THE SIGNAL: a radio's knob, two arrows, a screen with a wave on it and LOCK (`Level/Generators/Dial`) |
  | `UI/CrankBoard.lua` | *(none — a helper)* | START THE GENERATOR: a cord to hold and let go while a needle is in the green, and the engine it turns (`Level/Generators/Crank`) |
-@@ -2200,6 +2365,9 @@ Two lights per survivor, and they are not the same light:
+@@ -2200,6 +2366,9 @@ Two lights per survivor, and they are not the same light:
    (`Client/Effects/FlashlightController`), because a gun points where the ARM
    points and a player aims with the CAMERA. `ViewmodelController` switches off
    the owner's world beam for them alone, so nobody sees two coincident lights.
@@ -461,7 +473,7 @@ index f3cc27f..adf4785 100644
  
  It is always on, with no toggle — a toggle needs a key, and only a keyboard has
  one to spare. `GameConfig.Flashlight` carries the reasoning and the numbers, both
-@@ -2318,7 +2486,7 @@ purchase of survivability rather than of preference.
+@@ -2318,7 +2487,7 @@ purchase of survivability rather than of preference.
  | `Shared/Config/LookConfig.lua` | *(none, data)* | the cards and colors: what each opens at and costs, and which are earned |
  | `Shared/Config/BadgeConfig.lua` | *(none, data)* | the badges, in the order of their page |
  | `Economy/ProfileService.lua` | `"ProfileService"` | `looks`, `badges` and `history` in the profile, and every rule of who has what |
@@ -470,7 +482,7 @@ index f3cc27f..adf4785 100644
  | `Economy/RoundBook.lua` | `"RoundBook"` | writes each round into the history of whoever was in it |
  
  ```lua
-@@ -2326,7 +2494,7 @@ ProfileService:getLooks(player): { owned, worn }     -- owned: everything that m
+@@ -2326,7 +2495,7 @@ ProfileService:getLooks(player): { owned, worn }     -- owned: everything that m
                                                       -- worn: { Card: id?, Color: id?, Badges: "A,B"? }, nil for none
  ProfileService:getWorn(player): worn                 -- that half alone
  ProfileService:ownsLook(player, id): boolean
@@ -479,7 +491,7 @@ index f3cc27f..adf4785 100644
  ProfileService:wearLook(player, kind, id): boolean   -- "" takes it off. True when that is what is worn now
  ProfileService:getBadges(player): { [id]: true }
  ProfileService:earnBadge(player, id): boolean        -- true the first time only
-@@ -2353,11 +2521,12 @@ listens to `ProfileService.leaving`, which is fired before, and does not wait in
+@@ -2353,11 +2522,12 @@ listens to `ProfileService.leaving`, which is fired before, and does not wait in
  
  **The second copy.** A server of an older build writes only the fields it knows, so an evening on one would cost a
  player every card they had bought. The workbench had that problem first, and has a second copy under a key of its
@@ -494,7 +506,7 @@ index f3cc27f..adf4785 100644
  
  **Unknown is not wrong.** A look or a badge this build has never heard of is kept unread and written back as it was,
  worn or not, and no screen is told of it.
-@@ -2366,6 +2535,75 @@ worn or not, and no screen is told of it.
+@@ -2366,6 +2536,75 @@ worn or not, and no screen is told of it.
  one DataStore. `scripts/economy.py` holds the prices against an hour a day: the first card in the first evenings, and
  not everything in a week.
  
@@ -570,7 +582,7 @@ index f3cc27f..adf4785 100644
  ### The gunsmith
  
  `docs/GUNSMITH.md` has all of it: for the owner, and a chapter for each half with what to know before changing something.
-@@ -2377,8 +2615,10 @@ not everything in a week.
+@@ -2377,8 +2616,10 @@ not everything in a week.
  | `Shared/Util/GunBuild.lua` | *(none, a helper)* | a build as one line (`"M4A1\|Sight=Holo;Paint=Rust"`) and the finished numbers of a gun with it, the same on both sides |
  | `Shared/Util/GunName.lua` | *(none, a helper)* | which letters a gun's name may have |
  | `Shared/Util/GunParts.lua`, `GunPaint.lua`, `SmithPieces.lua` | *(none, helpers)* | put a build on a fresh copy of a gun: `GunParts.fit(model, weaponId, line, name)`; the coats of paint; the pieces by name |
@@ -582,7 +594,7 @@ index f3cc27f..adf4785 100644
  | `Assets/ImportedSmith.lua`, `ImportedSmithPieces.lua` | *(none, helpers)* | what the owner imported, laid out in `ReplicatedStorage` (`FL_Gunsmith`, `FL_Coats`); the second is written by `models/pack_smith.py` |
  | `Economy/GunsmithService.lua` | `"GunsmithService"` | buying, putting on, naming, and what a gun learns. Every request is checked here |
  | `Round/GunBench.lua` | `"GunBench"` | the bench inside a round (its own section above) |
-@@ -2395,9 +2635,9 @@ a long career look like one.
+@@ -2395,9 +2636,9 @@ a long career look like one.
  
  | File | Owns |
  |---|---|
@@ -594,7 +606,7 @@ index f3cc27f..adf4785 100644
  | `Client/UI/Covering.lua` | the one list of screens that draw over the round; LoadoutController's picker and the orders card both read it. A pure module, not registered and not in CONTROLLERS |
  | `Client/UI/ServiceTag.lua` | a level drawn as a graded chip and a title as RichText, read from `FL_Level`, `FL_Callsign` and `FL_Accent`. Registered and in CONTROLLERS, with no init or start |
  | `Client/UI/NametagController.lua` | teammate tags in prep and breathers (chip, name, AFK, title), compact during a wave; NAMETAGS FULL / COMPACT / OFF in Settings. It asks `LifelineController:isTeammate`, so Versus never tags the other side |
-@@ -2481,6 +2721,8 @@ and the one on the results cannot differ.
+@@ -2481,6 +2722,8 @@ and the one on the results cannot differ.
  | `shots`, `hits`, `accuracy` | `BallisticsService.resolved` fires once for every trigger pull the server turned into a ray, with whether it hit an infected or a survivor. A swing, a rocket and the four Classic Tools never get that far, so none of them is ever a miss |
  | `shotgunDamage` | health really taken off a target by a weapon of class `Shotgun` |
  | `heals`, `bonus`, `lights` | credited by the service that saw it, through `StatsService:credit`: a medkit used on a teammate, a bonus goal met, a light tower's ring stood in |
@@ -603,7 +615,7 @@ index f3cc27f..adf4785 100644
  | `downs` | every time they were knocked down. `incaps` cannot say this: it is read off an attribute a medkit puts back to 0 |
  | `revives` | getting a teammate up off the floor, a defibrillator, a closet, and a pull from a ledge, the last at most once a minute for the same person hanging |
  | `frees` | a special shoved or killed while it had hold of a teammate, once for each special |
-@@ -2516,6 +2758,8 @@ alone, so two servers a few seconds apart cannot wipe each other's counters.
+@@ -2516,6 +2759,8 @@ alone, so two servers a few seconds apart cannot wipe each other's counters.
  |---|---|---|
  | Three daily orders | `ProgressionConfig.QuestPool`, from the day number | `quests`, `questDay` |
  | First win of the day, 500 XP | `ProgressionConfig.FirstWin`, a fourth order that is always up | the same two |
@@ -612,7 +624,7 @@ index f3cc27f..adf4785 100644
  | Three weekly orders, 1,000 XP and 80 Scrip each | `ProgressionConfig.WeekPool`, from the week number (Monday to Monday, UTC) | `weekly`, `questWeek`, and `lifetime.weeklies` when all three are done |
  | Winning beside a friend, 100 XP | `ProgressionService`, which asks Roblox at the start of each wave so that nothing waits at the end. Everybody in a private server counts as a friend | nothing |
  | A rescue, $25 at once, the first 6 a round and once in 45 s for the same friend | `EconomyService:payRescue`, from `EconomyConfig.RescueReward`; not in Versus or EVERY MAN FOR THEMSELVES | the money only |
-@@ -2523,9 +2767,13 @@ alone, so two servers a few seconds apart cannot wipe each other's counters.
+@@ -2523,9 +2768,13 @@ alone, so two servers a few seconds apart cannot wipe each other's counters.
  | The daily drop | `ProgressionConfig.DailyDrop`, rolled by the server once a day's claim is accepted | the money only |
  | A campaign escaped | `LeaderboardService`, for whoever was on the helicopter | `lifetime.campaignWins` and one counter a map (`RecordConfig.Campaigns`) |
  | Weapon mastery | nothing is paid: marks and titles | `weaponKills`; the eight counts by kind of weapon are added up from it every time |
@@ -628,7 +640,7 @@ index f3cc27f..adf4785 100644
  named on the award card through one list, `ProgressionConfig.Bonuses`: another
  one needs a row there and a line in `awardRound`, and no screen has to change.
  
-@@ -2623,6 +2871,17 @@ goes to the edges of the glass, so the photograph, the letterbox and the grounds
+@@ -2623,6 +2872,17 @@ goes to the edges of the glass, so the photograph, the letterbox and the grounds
  the results poster and HOLD ON fill it, and everything read or pressed hangs from a
  frame over the safe area (`SafeArea.inner`).
  
@@ -646,7 +658,7 @@ index f3cc27f..adf4785 100644
  ### Tips and the first page
  
  A new player is told what to do when there is something to do. `Shared/Config/
-@@ -2643,6 +2902,16 @@ To add one: a row in `LessonConfig`, and a row in `MOMENTS` with `now`, `wait` a
+@@ -2643,6 +2903,16 @@ To add one: a row in `LessonConfig`, and a row in `MOMENTS` with `now`, `wait` a
  puzzle is taught in pictures (`strip`), the first time each kind is met, by the step
  `UI/CampaignGuide` says is next.
  
@@ -1959,6 +1971,55 @@ index 6f47c59..dcb3561 100644
       "the menu no longer calls LobbyClock.follow twice: from refreshVisibility, as the poster, the vote or HOLD ON "
       "comes and goes, and from its poll, which is all that notices a panel open over them. One countdown on screen "
       "takes both, and HOLD ON has none of this server's", 2),
+diff --git a/scripts/campaign_postround.py b/scripts/campaign_postround.py
+index 7de2352..d47e7be 100644
+--- a/scripts/campaign_postround.py
++++ b/scripts/campaign_postround.py
+@@ -19,7 +19,8 @@ wrapping folded, so moving or dropping one fails here rather than in a playtest:
+    sends home, before roundEnded fires and its timers start: after a Campaign
+    round everybody without LeftMatch, after a wipe the same less anybody still
+    waiting to play (asksToPlay). Once the poster has had its time (20 s after a
+-   Campaign, 8 after the rest: GameModeConfig.resultsTime), a Campaign round, won
++   Campaign, 14 after a lost VERSUS half that was the last, 8 after the rest:
++   GameModeConfig.resultsTime), a Campaign round, won
+    or lost, sends those players home (LeftMatch, ReturnToMenu) and returns. That
+    branch comes after the Versus half-time return and before the wipe block, which goes by the same list, and the map
+    vote, which stays Classic's and Versus's.
+@@ -94,7 +95,7 @@ def round_checks():
+             ),
+             (
+                 "local rest = if campaignRun or (outcome == Enums.RoundState.TeamWipe and not halfTime) "
+-                "then GameModeConfig.resultsTime(mode) + HOME_GAP "
++                "then GameModeConfig.resultsTime(mode, outcome == Enums.RoundState.TeamWipe) + HOME_GAP "
+                 "else GameModeConfig.Matchmaking.PostRoundDuration self.restUntil = serverNow() + rest",
+                 "how long the lobby waits for the server (a moment past the send-home, or the vote's whole time "
+                 "after a win and between Versus halves), said before roundEnded, where MatchmakingService asks it",
+@@ -105,7 +106,7 @@ def round_checks():
+                 "everybody on it when it hears this)",
+             ),
+             (
+-                "task.delay(GameModeConfig.resultsTime(mode), function() "
++                "task.delay(GameModeConfig.resultsTime(mode, outcome == Enums.RoundState.TeamWipe), function() "
+                 "if mine ~= generation then return end",
+                 "the results timer, which must come after that note (the round's mode and roster "
+                 "are only this round's until the next one starts)",
+@@ -263,12 +264,13 @@ def matchmaking_checks():
+                     "it to Classic when they went)",
+                 ),
+                 (
+-                    "local silence = if IS_PRIVATE and begunHere then nil else GameModeConfig.DefaultMode "
++                    "local silence = if (IS_PRIVATE and begunHere) or (decided and not MM.SilenceCounts) then nil "
++                    "else GameModeConfig.DefaultMode "
+                     "for _, player in players do local vote = desired[player] or silence "
+                     "if vote and votes[vote] then votes[vote] += 1 if pickedFresh[player] then "
+                     "picks[vote] = (picks[vote] or 0) + 1 end end end",
+-                    "the vote, over those same heads (silence counts for the default outside that "
+-                    "window, as it always has, but for nothing in a party's own server that has played, "
++                    "the vote, over those same heads (silence counts for the default only while nobody "
++                    "has decided, and for nothing at all in a party's own server that has played, "
+                     "where the silent one has just come in by the code), with the picks made since the "
+                     "last round counted apart",
+                 ),
 diff --git a/scripts/campaign_puzzles.py b/scripts/campaign_puzzles.py
 index f15d800..a7cf7d4 100644
 --- a/scripts/campaign_puzzles.py
@@ -2362,10 +2423,20 @@ index f8dc94c..3e78c16 100644
      ("TouchController", "local lit = aiming and not special"),
      # The pad lets go of a key only on its own way out: this runs at every resize, and a computer never has the pad up.
 diff --git a/src/client/Audio/MusicController.lua b/src/client/Audio/MusicController.lua
-index 403fa38..d14ca26 100644
+index 403fa38..f4ba840 100644
 --- a/src/client/Audio/MusicController.lua
 +++ b/src/client/Audio/MusicController.lua
-@@ -37,6 +37,16 @@
+@@ -16,7 +16,8 @@
+ 	  Attributes.Game.TankActive   TankTheme, and everything else ducks by
+ 	                               AudioConfig.Mix.DuckMusicOnTank
+ 	  Attributes.Game.RoundState   Victory / TeamWipe end the music with their
+-	                               own one-shot cue
++	                               own one-shot cue, each the other's for whoever
++	                               played the infected of a VERSUS half
+ 	  Remotes.Event.WaveChanged    the WaveCleared sting on a breather edge
+ 	  a Witch nearby, awake        WitchTheme. One that still sits and cries has
+ 	                               the break to herself: no theme, which would say
+@@ -37,6 +38,16 @@
  
  	And while the game holds its breath (Attributes.Game.HushUntil), the bed alone.
  
@@ -2382,7 +2453,7 @@ index 403fa38..d14ca26 100644
  	── AT THE GUNSMITH'S BENCH ─────────────────────────────────────────────────
  	The bench has a track of its own in the place of the bed (`atTheBench`). For
  	whoever sits there from the menu it is all there is, because a round that runs
-@@ -89,6 +99,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
+@@ -89,6 +100,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
  local Attributes = require(Shared.Net.Attributes)
  local MapConfig = require(Shared.Config.MapConfig)
  local AudioConfig = require(Shared.Config.AudioConfig)
@@ -2390,7 +2461,15 @@ index 403fa38..d14ca26 100644
  local DirectorConfig = require(Shared.Config.DirectorConfig)
  local Enums = require(Shared.Enums)
  local GameModeConfig = require(Shared.Config.GameModeConfig)
-@@ -346,6 +357,15 @@ local function duckFor(name: string): number
+@@ -250,6 +262,7 @@ local witches: { [Model]: boolean } = {}
+ local state = {
+ 	pacing = PACING.Relax,
+ 	round = ROUND.Lobby,
++	hunted = false, -- the round that is over was a VERSUS half, and this player was one of the infected
+ 	tankActive = false,
+ 	phase = PHASE.Over,
+ 	waveIndex = 0,
+@@ -346,6 +359,15 @@ local function duckFor(name: string): number
  	return 1
  end
  
@@ -2406,7 +2485,7 @@ index 403fa38..d14ca26 100644
  --[[ Equal-power rather than linear across the loop overlap: the tail and the
       head of a track are uncorrelated, so two half-volume copies are audibly
       QUIETER than one full one, and a linear crossfade dips every time round. ]]
-@@ -356,7 +376,7 @@ local function applyVolume(name: string, voice: Voice)
+@@ -356,7 +378,7 @@ local function applyVolume(name: string, voice: Voice)
  	end
  	-- No master trim here: the group each of these is in already carries it.
  	local slider = if name == CUE.Ambient then 1 else musicScale
@@ -2415,7 +2494,7 @@ index 403fa38..d14ca26 100644
  
  	for index, sound in voice.sounds do
  		local share: number
-@@ -562,6 +582,36 @@ local function applyTrack(name: string)
+@@ -562,15 +584,43 @@ local function applyTrack(name: string)
  	end
  end
  
@@ -2452,6 +2531,18 @@ index 403fa38..d14ca26 100644
  --[[ What should be playing right now, in priority order. Every branch is a
       state read; nothing here is stateful, so the same inputs always produce the
       same cue and the mixer never has to be told twice. ]]
+ local function resolveCue(now: number): string
+-	if state.round == ROUND.Victory then
+-		return CUE.Victory
+-	end
+-	if state.round == ROUND.TeamWipe then
+-		return CUE.Defeat
++	if state.round == ROUND.Victory or state.round == ROUND.TeamWipe then
++		-- The infected of VERSUS have won the half that the survivors lost.
++		return if (state.round == ROUND.Victory) ~= state.hunted then CUE.Victory else CUE.Defeat
+ 	end
+ 	-- A Tank outranks everything the wave schedule has to say, because while one
+ 	-- is alive nothing else on the map matters.
 @@ -593,6 +643,10 @@ local function resolveCue(now: number): string
  	if mapOwnsMusic() then
  		return ""
@@ -2479,6 +2570,38 @@ index 403fa38..d14ca26 100644
  	end
  	if phase == PHASE.Prep or phase == PHASE.Breather then
  		--[[ WaveEndsAt is an absolute workspace:GetServerTimeNow() stamp, so the
+@@ -697,6 +755,9 @@ local function setRound(newRound: any)
+ 		return
+ 	end
+ 	state.round = newRound
++	if newRound ~= ROUND.Victory and newRound ~= ROUND.TeamWipe then
++		state.hunted = false
++	end
+ 	if newRound == ROUND.Lobby or newRound == ROUND.Victory or newRound == ROUND.TeamWipe then
+ 		clearOverride()
+ 	end
+@@ -886,6 +947,13 @@ local function onRoundStateChanged(payload: any)
+ 	setRound(payload.state)
+ end
+ 
++-- Off the row the poster reads it from: the sides change with the half, so the attribute may say the next one.
++local function onRoundEnded(payload: any)
++	local scores = if typeof(payload) == "table" then payload.scores else nil
++	local mine = if typeof(scores) == "table" then scores[player.Name] else nil
++	state.hunted = typeof(mine) == "table" and mine.infected == true
++end
++
+ -- ── the Witch watch ─────────────────────────────────────────────────────────
+ 
+ local function considerInfected(instance: Instance)
+@@ -1032,6 +1100,7 @@ function MusicController:start()
+ 
+ 	trove:connect(Remotes.Event.DirectorEvent.OnClientEvent, onDirectorEvent)
+ 	trove:connect(Remotes.Event.RoundStateChanged.OnClientEvent, onRoundStateChanged)
++	trove:connect(Remotes.Event.RoundEnded.OnClientEvent, onRoundEnded)
+ 	trove:connect(Remotes.Event.WaveChanged.OnClientEvent, onWaveChanged)
+ 
+ 	local infected = Workspace:FindFirstChild("Infected")
 diff --git a/src/client/Effects/BossScare.lua b/src/client/Effects/BossScare.lua
 index 3e3f72d..b4a9760 100644
 --- a/src/client/Effects/BossScare.lua
@@ -4350,11 +4473,150 @@ index dd4bb58..3452e5a 100644
  
  Registry.register("BoardsController", BoardsController)
  
+diff --git a/src/client/UI/BulbFlicker.lua b/src/client/UI/BulbFlicker.lua
+index 016c863..c24f6b3 100644
+--- a/src/client/UI/BulbFlicker.lua
++++ b/src/client/UI/BulbFlicker.lua
+@@ -14,9 +14,11 @@
+ 
+ 	  * a slow breath — two sines on deliberately non-harmonic periods, so the bulb is never
+ 	    quite still and never repeats
+-	  * a STUTTER — every few seconds, a fast burst of on-off over a fraction of a second. This
+-	    is the one that reads as a failing bulb rather than a dimmer, because real filaments do
+-	    not fade, they interrupt
++	  * a STUTTER — every few seconds the light is gone for a moment, and half of the time once
++	    more a good second later. This is the one that reads as a failing bulb rather than a
++	    dimmer, because real filaments do not fade, they interrupt. It was a burst of on-off, up
++	    to eleven a second, over a whole screen: it is never more than three changes in any second
++	    now, which is what an eye that a flicker hurts can take
+ 	  * a BROWN-OUT — rarely, a slow sag most of the way down and a slower recovery, which is
+ 	    what makes the stutters feel like symptoms
+ 
+@@ -32,12 +34,14 @@ BulbFlicker.__index = BulbFlicker
+      not being able to predict the next one. ]]
+ local STUTTER_GAP_MIN = 3.5
+ local STUTTER_GAP_MAX = 12.0
+-local STUTTER_MIN = 0.10
+-local STUTTER_MAX = 0.42
++local STUTTER_MIN = 0.06
++local STUTTER_MAX = 0.16
+ 
+---[[ How fast a stutter chops, in on-off decisions a second. Fast enough to read
+-     as electrical rather than as animation. ]]
+-local STUTTER_HZ = 22
++--[[ How often it goes a second time, and how long after. Never under a second: the two together
++     would be four changes in one. ]]
++local STUTTER_AGAIN = 0.5
++local STUTTER_AGAIN_MIN = 1.0
++local STUTTER_AGAIN_MAX = 1.5
+ 
+ -- And the rarer, slower sag. See the header.
+ local BROWNOUT_GAP_MIN = 24.0
+@@ -58,6 +62,7 @@ export type BulbFlicker = typeof(setmetatable(
+ 		random: Random,
+ 		nextStutterAt: number,
+ 		stutterUntil: number,
++		again: boolean,
+ 		nextBrownoutAt: number,
+ 		brownoutAt: number,
+ 	},
+@@ -69,6 +74,7 @@ function BulbFlicker.new(random: Random?): BulbFlicker
+ 		random = random or Random.new(),
+ 		nextStutterAt = 0,
+ 		stutterUntil = 0,
++		again = false,
+ 		nextBrownoutAt = 0,
+ 		brownoutAt = 0,
+ 	}, BulbFlicker) :: any
+@@ -84,8 +90,8 @@ end
+ 
+ --[[ Where a brown-out is in its own arc: 1 for "not in one", falling to
+      BROWNOUT_FLOOR and back. Returned as a MULTIPLIER so it composes with the
+-     breath and the stutter rather than overriding them — a bulb sagging and
+-     stuttering at the same time is the best thing this effect does. ]]
++     breath and the stutter rather than overriding them. The two are kept a
++     second apart: together they were more than three changes in one. ]]
+ local function brownoutLevel(self: BulbFlicker, now: number): number
+ 	if self.brownoutAt <= 0 then
+ 		return 1
+@@ -109,21 +115,23 @@ end
+ 
+ --[[ The stutter: a square wave rather than anything smooth. A filament failing
+      does not fade, it interrupts, and an eased flicker reads as a dimmer being
+-     turned by hand. Sampled off the clock so the chop is frame-rate independent
+-     — on a 144Hz screen an every-frame toggle would be inaudibly fast and on a
+-     30Hz one it would be a strobe. ]]
++     turned by hand. ]]
+ local function stutterLevel(self: BulbFlicker, now: number): number
+-	if now >= self.stutterUntil then
+-		return 1
+-	end
+-	local step = math.floor((self.stutterUntil - now) * STUTTER_HZ)
+-	return if step % 2 == 0 then 1 else 0.14
++	return if now < self.stutterUntil then 0.14 else 1
+ end
+ 
+ -- Whatever is in flight, dropped: a script owns the light now.
+ function BulbFlicker.still(self: BulbFlicker)
+ 	self.brownoutAt = 0
+ 	self.stutterUntil = 0
++	self.again = false
++end
++
++--[[ No stutter and no brown-out for so long from `now`: something else that is lit has just flickered, and the two
++     would be one flicker to whoever looks at it. ]]
++function BulbFlicker.wait(self: BulbFlicker, now: number, seconds: number)
++	self.nextStutterAt = math.max(self.nextStutterAt, now + seconds)
++	self.nextBrownoutAt = math.max(self.nextBrownoutAt, now + seconds)
+ end
+ 
+ --[[ Both timers from `now`, and nothing of either in flight: a steady bulb first, whatever it
+@@ -137,12 +145,23 @@ end
+ 
+ function BulbFlicker.level(self: BulbFlicker, now: number, wild: boolean): number
+ 	if wild then
++		if self.brownoutAt > 0 then
++			self.nextStutterAt = math.max(self.nextStutterAt, now + 1)
++		end
+ 		if now >= self.nextStutterAt then
+ 			self.stutterUntil = now + self.random:NextNumber(STUTTER_MIN, STUTTER_MAX)
+-			scheduleStutter(self, now)
++			self.nextBrownoutAt = math.max(self.nextBrownoutAt, self.stutterUntil + 1)
++			self.again = not self.again and self.random:NextNumber() < STUTTER_AGAIN
++			if self.again then
++				self.nextStutterAt = self.stutterUntil
++					+ self.random:NextNumber(STUTTER_AGAIN_MIN, STUTTER_AGAIN_MAX)
++			else
++				scheduleStutter(self, now)
++			end
+ 		end
+ 		if self.brownoutAt <= 0 and now >= self.nextBrownoutAt then
+ 			self.brownoutAt = now
++			self.nextStutterAt = math.max(self.nextStutterAt, now + 1)
+ 		end
+ 	end
+ 	--[[ Two sines that do not share a period, so the resting bulb never settles into a rhythm a
 diff --git a/src/client/UI/CareerController.lua b/src/client/UI/CareerController.lua
-index 9ba1b96..7f0b0d3 100644
+index 9ba1b96..b2ac5bc 100644
 --- a/src/client/UI/CareerController.lua
 +++ b/src/client/UI/CareerController.lua
-@@ -761,6 +761,17 @@ local function buildQuestRow(name: string, order: number, quest: ProgressionConf
+@@ -104,6 +104,7 @@ local UITheme = require(Shared.Config.UITheme)
+ 
+ local FreeCursor = require(script.Parent.FreeCursor)
+ local GamepadFocus = require(script.Parent.GamepadFocus)
++local Later = require(script.Parent.Later)
+ local ScaleLayer = require(script.Parent.ScaleLayer)
+ local ServiceRecord = require(script.Parent.ServiceRecord)
+ local ServiceTag = require(script.Parent.ServiceTag)
+@@ -263,6 +264,7 @@ local CareerController = {}
+ local trove = Trove.new()
+ 
+ local gui: ScreenGui
++local furnish: () -> ()
+ local panel: Frame
+ local levelLabel: TextLabel
+ --[[ The 2-px rule under the level number, in the grade's colour, as wide as
+@@ -761,6 +763,17 @@ local function buildQuestRow(name: string, order: number, quest: ProgressionConf
  	count.Size = UDim2.new(1, across, 0, TEXT.Small + 2)
  	count.Text = ""
  
@@ -4372,6 +4634,57 @@ index 9ba1b96..7f0b0d3 100644
  	table.insert(questRows, { id = quest.id, fill = fill, count = count, text = text })
  end
  
+@@ -1521,7 +1534,10 @@ local function build()
+ 	gui.Enabled = false
+ 	gui.Parent = player:WaitForChild("PlayerGui")
+ 	trove:add(gui)
++end
+ 
++-- What is in it, built when somebody first reaches for it: see UI/Later.
++local function fillPage()
+ 	local layer = ScaleLayer.new(gui, "Scaled")
+ 	local chrome = Widgets.panel(layer, trove, "CAREER", function()
+ 		CareerController:close()
+@@ -1679,6 +1695,11 @@ local function build()
+ 
+ 	applyTouchSizing()
+ 	refreshPanelSize()
++	-- Two views, so either bumper is the other one.
++	trove:add(TabKeys.on(gui, viewRow, function()
++		switchView()
++		return viewLanding()
++	end))
+ end
+ 
+ --[[ The open's cascade: the XP bar from empty, the quests after it, each
+@@ -1730,6 +1751,7 @@ function CareerController:open()
+ 	if state.open then
+ 		return
+ 	end
++	furnish()
+ 	state.open = true
+ 	gui.Enabled = true
+ 	refreshPanelSize()
+@@ -1791,6 +1813,7 @@ end
+ 
+ function CareerController:init()
+ 	build()
++	furnish = Later.on("CareerController", fillPage)
+ end
+ 
+ function CareerController:start()
+@@ -1872,11 +1895,6 @@ function CareerController:start()
+ 	trove:add(WayBack.on(gui, function()
+ 		CareerController:close()
+ 	end))
+-	-- Two views, so either bumper is the other one.
+-	trove:add(TabKeys.on(gui, viewRow, function()
+-		switchView()
+-		return viewLanding()
+-	end))
+ end
+ 
+ function CareerController:destroy()
 diff --git a/src/client/UI/CodesController.lua b/src/client/UI/CodesController.lua
 index f1a1417..4fc2c65 100644
 --- a/src/client/UI/CodesController.lua
@@ -4534,10 +4847,26 @@ index 6b0c94c..649ff87 100644
  	knob.turned.Rotation = (self.progress.at - self.span / 2) * TURN + swing * 62
  end
 diff --git a/src/client/UI/DifficultyPage.lua b/src/client/UI/DifficultyPage.lua
-index eeed1eb..1cd9796 100644
+index eeed1eb..95f5d20 100644
 --- a/src/client/UI/DifficultyPage.lua
 +++ b/src/client/UI/DifficultyPage.lua
-@@ -500,15 +500,15 @@ function refreshWords()
+@@ -84,6 +84,7 @@ local DifficultyCard = require(script.Parent.DifficultyCard)
+ local FreeCursor = require(script.Parent.FreeCursor)
+ local GamepadFocus = require(script.Parent.GamepadFocus)
+ local Glyph = require(script.Parent.Glyph)
++local Later = require(script.Parent.Later)
+ local LobbyClock = require(script.Parent.LobbyClock)
+ local MenuFeel = require(script.Parent.MenuFeel)
+ local SafeArea = require(script.Parent.SafeArea)
+@@ -151,6 +152,7 @@ DifficultyPage.asked = Signal.new()
+ 
+ local trove = Trove.new()
+ local screen: ScreenGui? = nil
++local furnish = function() end
+ local ui: { [string]: any } = {}
+ local cards: { any } = {}
+ local feel: any = nil
+@@ -500,15 +502,15 @@ function refreshWords()
  	end
  	local cast = #state.votes
  	local asked = math.max(state.voters, cast)
@@ -4557,6 +4886,43 @@ index eeed1eb..1cd9796 100644
  end
  
  --[[ The faces, sheet by sheet, from the server's list with this player's own press laid over it. ]]
+@@ -687,6 +689,7 @@ local function readVotes(list: any): { any }
+ end
+ 
+ local function ask(payload: any)
++	furnish()
+ 	-- Over the last one's answer, if that is still up: then that is let go of first.
+ 	setVisible(false)
+ 	for _, card in cards do
+@@ -989,7 +992,11 @@ local function build()
+ 	gui.Parent = player:WaitForChild("PlayerGui")
+ 	trove:add(gui)
+ 	screen = gui
++end
+ 
++-- What is in it, built when somebody first reaches for it: see UI/Later.
++local function fill()
++	local gui = screen :: ScreenGui
+ 	local layer = ScaleLayer.new(gui, "Scaled")
+ 	--[[ The ground takes every press that misses a sheet. It is one flat color, and has to be:
+ 	     what is torn out of the paper is painted with it (DifficultyCard). ]]
+@@ -1142,6 +1149,7 @@ end
+ function DifficultyPage:init()
+ 	if HardnessConfig.Enabled then
+ 		build()
++		furnish = Later.on("DifficultyPage", fill)
+ 	end
+ end
+ 
+@@ -1177,6 +1185,8 @@ function DifficultyPage:start()
+ 		state.decided = nil
+ 		state.mapId = ""
+ 		putAway()
++		-- This is what comes next. The map's own page has come in by then, and nothing moves on it but the clock.
++		task.delay(1.5, furnish)
+ 	end)
+ 	-- Nobody is going into a round any more: what was decided was for one that is not coming.
+ 	trove:connect(Remotes.Event.LobbyStateChanged.OnClientEvent, function(lobby: any)
 diff --git a/src/client/UI/EchoBoard.lua b/src/client/UI/EchoBoard.lua
 index fee6c9d..de4a761 100644
 --- a/src/client/UI/EchoBoard.lua
@@ -7252,7 +7618,7 @@ index 3a52d95..5a4636c 100644
  			table.insert(self.under, square)
  			table.insert(item.stays, {
 diff --git a/src/client/UI/Gunsmith/Glass.lua b/src/client/UI/Gunsmith/Glass.lua
-index b09e78f..0c7de63 100644
+index b09e78f..7a81ab5 100644
 --- a/src/client/UI/Gunsmith/Glass.lua
 +++ b/src/client/UI/Gunsmith/Glass.lua
 @@ -187,6 +187,15 @@ local function hands(self, trove: any, on: any)
@@ -7287,7 +7653,28 @@ index b09e78f..0c7de63 100644
  		self.hooks[index] = { button = button, tag = tag, outline = nil, drawn = "" }
  	end
  end
-@@ -481,7 +492,7 @@ function Glass.layout(self, touch: boolean)
+@@ -327,7 +338,8 @@ end
+ --[[ `on` is what is done with a press: back(), look(), board(), step(by), page(by), place(name), item(index),
+      grab(index) -> boolean, drag(index, at), drop(index, at), gun(index), main(), typed(text),
+      typing(on, enter?), turn(way), held(on). ]]
+-function Glass.new(trove: any, on: any)
++-- The screen by itself, off and with nothing in it: `new` fills it when it is first sat down at (UI/Later).
++function Glass.screen(trove: any): ScreenGui
+ 	local gui = Instance.new("ScreenGui")
+ 	gui.Name = "FL_Gunsmith"
+ 	gui.ResetOnSpawn = false
+@@ -337,6 +349,10 @@ function Glass.new(trove: any, on: any)
+ 	gui.Enabled = false
+ 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+ 	trove:add(gui)
++	return gui
++end
++
++function Glass.new(gui: ScreenGui, trove: any, on: any)
+ 	local layer = ScaleLayer.new(gui, "Scaled")
+ 
+ 	--[[ Nothing of the bench is pressed but through a tape or a tag, and a press beside them must not reach the
+@@ -481,7 +497,7 @@ function Glass.layout(self, touch: boolean)
  	-- A phone's home bar lies over the last bit of the glass, whether it says so or not.
  	self.foot = if compact then math.min(tall - 4, 488) else tall - math.max(12, insets.titleSafeY)
  	local clock = SMITH.ClockWide * 0.5
@@ -7296,7 +7683,7 @@ index b09e78f..0c7de63 100644
  
  	-- ── the right side: money, sheet, button, target ──
  	local sheet = SMITH.Sheet
-@@ -554,6 +565,7 @@ function Glass.layout(self, touch: boolean)
+@@ -554,6 +570,7 @@ function Glass.layout(self, touch: boolean)
  	tag.paper.Size = UDim2.new(1, -arm * 1.1, 1, 0)
  	tag.button.Position = UDim2.fromOffset(arm, 0)
  	tag.button.Size = UDim2.new(1, -arm * 2, 1, 0)
@@ -7373,10 +7760,14 @@ index 0ce99f9..2b6e51c 100644
  		Pieces.put(charm, bench * CFrame.new(-1.6 + (index - 1) * 0.36, 0.42, -2.08))
  	end
 diff --git a/src/client/UI/GunsmithController.lua b/src/client/UI/GunsmithController.lua
-index 8a76401..6d2f128 100644
+index 8a76401..34b3adc 100644
 --- a/src/client/UI/GunsmithController.lua
 +++ b/src/client/UI/GunsmithController.lua
-@@ -57,6 +57,7 @@ local Keys = require(script.Parent.Gunsmith.Keys)
+@@ -54,9 +54,11 @@ local Glass = require(script.Parent.Gunsmith.Glass)
+ local Glyph = require(script.Parent.Glyph)
+ local Hold = require(script.Parent.Gunsmith.Hold)
+ local Keys = require(script.Parent.Gunsmith.Keys)
++local Later = require(script.Parent.Later)
  local OnMat = require(script.Parent.Gunsmith.OnMat)
  local SafeArea = require(script.Parent.SafeArea)
  local Scene = require(script.Parent.Gunsmith.Scene)
@@ -7384,7 +7775,16 @@ index 8a76401..6d2f128 100644
  local SmithStore = require(script.Parent.SmithStore)
  local UiMotion = require(script.Parent.UiMotion)
  local UiSound = require(script.Parent.UiSound)
-@@ -112,6 +113,8 @@ local state = {
+@@ -85,6 +87,8 @@ local player = Players.LocalPlayer
+ local GunsmithController = {}
+ local trove = Trove.new()
+ 
++local gui: ScreenGui
++local furnish: () -> ()
+ local glass: any = nil
+ local keys: any = nil
+ 
+@@ -112,6 +116,8 @@ local state = {
  	-- The name being typed; and the letters on their way onto the tape.
  	typed = "",
  	typing = false,
@@ -7393,7 +7793,7 @@ index 8a76401..6d2f128 100644
  	punch = nil :: any,
  	-- How dark the glass is, and where it is going.
  	dark = 0,
-@@ -199,11 +202,32 @@ local function onGun(at: string): string?
+@@ -199,11 +205,32 @@ local function onGun(at: string): string?
  	return GunBuild.partAt(build, at)
  end
  
@@ -7428,7 +7828,7 @@ index 8a76401..6d2f128 100644
  	end
  	local places = GunsmithConfig.Guns[state.weaponId]
  	return places and places[at] or {}
-@@ -443,6 +467,17 @@ local function offer(): any?
+@@ -443,6 +470,17 @@ local function offer(): any?
  	elseif onGun(state.at) == id then
  		return { text = OFF_WORDS[state.at] or "TAKE IT OFF", look = "offer", note = blurb, does = "off" }
  	end
@@ -7446,7 +7846,7 @@ index 8a76401..6d2f128 100644
  	local level = gunNow().level
  	if level < item.level then
  		return {
-@@ -493,8 +528,13 @@ local function itemOf(id: string, fresh: { [string]: boolean }): any
+@@ -493,8 +531,13 @@ local function itemOf(id: string, fresh: { [string]: boolean }): any
  	local price, look, near = nil, "plain", nil
  	-- The same in fewer words, for a tag that is too narrow for them.
  	local brief = nil
@@ -7460,7 +7860,7 @@ index 8a76401..6d2f128 100644
  	elseif level < definition.level then
  		price = if owns
  			then "YOURS · LEVEL " .. definition.level
-@@ -683,6 +723,9 @@ local function modelOf(): any
+@@ -683,6 +726,9 @@ local function modelOf(): any
  
  	if view == "Drawer" then
  		model.pages = pagesOf(at)
@@ -7470,7 +7870,7 @@ index 8a76401..6d2f128 100644
  		for index, id in pageList() do
  			model.items[index] = itemOf(id, fresh)
  		end
-@@ -1110,6 +1153,7 @@ function press.place(which: string | number)
+@@ -1110,6 +1156,7 @@ function press.place(which: string | number)
  	     belongs, and with no wait between, so that it is still the tap that asks for them. ]]
  	if state.at == "Name" and state.scheme == "Touch" and (offer() :: any).does then
  		follow()
@@ -7478,7 +7878,7 @@ index 8a76401..6d2f128 100644
  		glass.label.box:CaptureFocus()
  	end
  end
-@@ -1182,6 +1226,7 @@ function press.main()
+@@ -1182,6 +1229,7 @@ function press.main()
  		glass.label.box:CaptureFocus()
  	elseif does == "name" or does == "unname" then
  		local text = if does == "name" then trimmed(state.typed) else ""
@@ -7486,7 +7886,7 @@ index 8a76401..6d2f128 100644
  		glass.label.box:ReleaseFocus()
  		if SmithStore:name(state.weaponId, text) then
  			UiSound.play(AudioConfig.UI.MenuConfirm)
-@@ -1206,6 +1251,13 @@ function press.main()
+@@ -1206,6 +1254,13 @@ function press.main()
  		-- A part is unscrewed. A charm is unhooked, and a paint is only gone.
  		UiSound.play(if isSlot(at) then AudioConfig.UI.WrenchOff else AudioConfig.UI.MeleeDraw)
  		refresh()
@@ -7500,7 +7900,7 @@ index 8a76401..6d2f128 100644
  	elseif does == "buy" and id then
  		if state.trying ~= id then
  			try(id)
-@@ -1332,7 +1384,34 @@ local function keyboardTop(): number
+@@ -1332,7 +1387,34 @@ local function keyboardTop(): number
  	return if ok and typeof(top) == "number" then top / glass.factor else 0
  end
  
@@ -7535,6 +7935,48 @@ index 8a76401..6d2f128 100644
  	state.typing = on
  	if not on then
  		-- Also when BACK took the box away: the tape must not hang there without keys the next time.
+@@ -1597,6 +1679,7 @@ function GunsmithController:open(weaponId: string?, from: string?)
+ 		refuse("THE FILM IS NOT OVER YET. TRY AGAIN")
+ 		return
+ 	end
++	furnish()
+ 	state.open = true
+ 	state.leaving = false
+ 	state.run += 1
+@@ -1666,6 +1749,7 @@ end
+ 
+ --[[ Where something is on this screen, for whoever shows somebody new around (UI/TourController). ]]
+ function GunsmithController:spot(name: string): ({ GuiObject }, GuiButton?)
++	furnish()
+ 	if name == "Back" then
+ 		return { glass.back.holder }, glass.back.holder
+ 	elseif name == "Main" then
+@@ -1831,17 +1915,20 @@ end
+ -- ── lifecycle ───────────────────────────────────────────────────────────────
+ 
+ function GunsmithController:init()
+-	glass = Glass.new(trove, press)
+-	keys = Keys.new(glass.gui, press)
++	gui = Glass.screen(trove)
++	furnish = Later.on("GunsmithController", function()
++		glass = Glass.new(gui, trove, press)
++		keys = Keys.new(gui, press)
++	end)
+ end
+ 
+ function GunsmithController:start()
+-	trove:add(WayBack.on(glass.gui, function()
++	trove:add(WayBack.on(gui, function()
+ 		press.back()
+ 	end))
+-	trove:connect(glass.gui:GetPropertyChangedSignal("Enabled"), function()
++	trove:connect(gui:GetPropertyChangedSignal("Enabled"), function()
+ 		-- PAUSED has gone from in front of it, and a controller is on one of its buttons again.
+-		if glass.gui.Enabled and scene then
++		if gui.Enabled and scene then
+ 			refresh()
+ 		end
+ 	end)
 diff --git a/src/client/UI/HelpClock.lua b/src/client/UI/HelpClock.lua
 index 88a5dba..7b5df76 100644
 --- a/src/client/UI/HelpClock.lua
@@ -8760,10 +9202,10 @@ index 7a13103..5db7320 100644
  function Store.progress(thing: any): string
  	return string.format("%s OF %s", Store.commas(thing.done or 0), Store.commas(thing.of or 1))
 diff --git a/src/client/UI/InventoryController.lua b/src/client/UI/InventoryController.lua
-index 67d00f8..4a00e96 100644
+index 67d00f8..c75bc5c 100644
 --- a/src/client/UI/InventoryController.lua
 +++ b/src/client/UI/InventoryController.lua
-@@ -49,6 +49,8 @@ local Remotes = require(Shared.Net.Remotes)
+@@ -49,8 +49,11 @@ local Remotes = require(Shared.Net.Remotes)
  local Trove = require(Shared.Util.Trove)
  local UITheme = require(Shared.Config.UITheme)
  
@@ -8771,8 +9213,11 @@ index 67d00f8..4a00e96 100644
 +local Covering = require(script.Parent.Covering)
  local FreeCursor = require(script.Parent.FreeCursor)
  local GamepadFocus = require(script.Parent.GamepadFocus)
++local Later = require(script.Parent.Later)
  local Paper = require(script.Parent.Gunsmith.Paper)
-@@ -67,7 +69,6 @@ local Card = require(Folder.Card)
+ local SafeArea = require(script.Parent.SafeArea)
+ local ScaleLayer = require(script.Parent.ScaleLayer)
+@@ -67,7 +70,6 @@ local Card = require(Folder.Card)
  local Figure = require(Folder.Figure)
  local Note = require(Folder.Note)
  local Own = require(Folder.Own)
@@ -8780,7 +9225,15 @@ index 67d00f8..4a00e96 100644
  local Room = require(Folder.Room)
  
  local COLOR = UITheme.Color
-@@ -232,7 +233,9 @@ local function drawPurse()
+@@ -109,6 +111,7 @@ InventoryController.changed = Own.changed
+ 
+ local trove = Trove.new()
+ local gui: ScreenGui
++local furnish = function() end
+ local ui: any = {}
+ local room: any
+ local figure: any
+@@ -232,7 +235,9 @@ local function drawPurse()
  	local dollars = Own.ask("ProfileController", "getDollars") or 0
  	local scrip = Own.ask("ProgressionController", "getScrip") or 0
  	ui.dollars:set(EconomyConfig.format(dollars), nil, "plain", ui.headTall)
@@ -8791,7 +9244,7 @@ index 67d00f8..4a00e96 100644
  	local tall = ui.headTall
  	local x = ui.right - ui.scrip.wide * 0.5
  	ui.scrip.holder.Position = UDim2.fromOffset(x, ui.headTop + tall * 0.5)
-@@ -273,11 +276,7 @@ end
+@@ -273,11 +278,7 @@ end
  
  -- As the shop's: a vote that waits behind a screen that hides it.
  local function drawBack()
@@ -8804,7 +9257,7 @@ index 67d00f8..4a00e96 100644
  	ui.back:set(
  		if waiting then "VOTE NOW" else "< BACK",
  		nil,
-@@ -305,7 +304,7 @@ local function layout()
+@@ -305,7 +306,7 @@ local function layout()
  	if wide <= 0 or tall <= 0 then
  		return
  	end
@@ -8813,7 +9266,7 @@ index 67d00f8..4a00e96 100644
  	local compact, narrow = tall < COMPACT, wide < NARROW
  	local side = math.max(
  		if compact then 10 elseif narrow then 12 else math.clamp(wide * 0.02, 18, 34),
-@@ -315,7 +314,7 @@ local function layout()
+@@ -315,7 +316,7 @@ local function layout()
  	ui.right = wide - side
  
  	-- ── the top: clear of Roblox's own buttons, and of the lobby's clock in the middle ──
@@ -8822,7 +9275,18 @@ index 67d00f8..4a00e96 100644
  	ui.headTall = if compact or narrow then 46 else 52
  	ui.headTop = math.max(insets.titleSafeY, if narrow then bar + 4 else 8)
  	local head = ui.headTop + ui.headTall + (if compact then 8 else 16)
-@@ -558,7 +557,7 @@ local function build()
+@@ -535,7 +536,10 @@ local function build()
+ 	gui.Enabled = false
+ 	gui.Parent = player:WaitForChild("PlayerGui")
+ 	trove:add(gui)
++end
+ 
++-- What is in it, built when somebody first reaches for it: see UI/Later.
++local function fill()
+ 	local layer = ScaleLayer.new(gui, "Scaled")
+ 	-- The wall stands on it. It eats a stray press and reaches past the safe area to the glass.
+ 	local scrim = Widgets.scrim(layer, 0)
+@@ -558,7 +562,7 @@ local function build()
  	ui.cardPlace = Widgets.frame(front, "Card", COLOR.Background, 1)
  	ui.plates = {}
  	for index = 1, BadgeConfig.Worn do
@@ -8831,7 +9295,23 @@ index 67d00f8..4a00e96 100644
  		plate.frame.AnchorPoint = Vector2.new(0.5, 0.5)
  		plate.frame.Visible = false
  		plate.frame.ZIndex = 5
-@@ -646,22 +645,38 @@ end
+@@ -631,6 +635,15 @@ local function build()
+ 			end,
+ 		})
+ 	end
++	trove:add(TabKeys.on(gui, ui.keys, function(step: number)
++		local ids = {}
++		for index, page in PAGES do
++			ids[index] = page.id
++		end
++		UiSound.play(AudioConfig.UI.MenuHover)
++		turnTo(TabKeys.beside(ids, state.page, step))
++		return landing()
++	end))
+ end
+ 
+ -- ── what arrives ────────────────────────────────────────────────────────────
+@@ -646,22 +659,38 @@ end
  
  --[[ Where the line may be said now: in the menu, and not over the bench, a tour or another word like it. A badge has
       a card of its own that comes up with it (UI/BadgeCard): that has the first word, and this comes after it. ]]
@@ -8878,7 +9358,7 @@ index 67d00f8..4a00e96 100644
  		return
  	end
  	-- The last of them is enough: the NEW marks have all of them.
-@@ -676,10 +691,10 @@ local function tell(page: string, words: string)
+@@ -676,10 +705,10 @@ local function tell(page: string, words: string)
  			if state.owed and not Own.hasNews(state.owed.page) then
  				-- They have found it by themselves.
  				state.owed = nil
@@ -8891,7 +9371,7 @@ index 67d00f8..4a00e96 100644
  			end
  		end
  		state.waiting = false
-@@ -709,6 +724,11 @@ function InventoryController:isOpen(): boolean
+@@ -709,6 +738,11 @@ function InventoryController:isOpen(): boolean
  	return state.open
  end
  
@@ -8903,7 +9383,31 @@ index 67d00f8..4a00e96 100644
  -- Whether something waits here that has not been looked at: the orange square at the menu's word.
  function InventoryController:hasNews(): boolean
  	return Own.hasNews()
-@@ -854,18 +874,21 @@ function InventoryController:start()
+@@ -720,6 +754,7 @@ function InventoryController:open(page: string?)
+ 		callController("LoadoutController", "open")
+ 		return
+ 	end
++	furnish()
+ 	local wanted = if typeof(page) == "string" and pages[page] then page else nil
+ 	if not wanted then
+ 		for _, each in PAGES do
+@@ -793,6 +828,7 @@ end
+ 
+ -- For UI/TourController: what to light of it by name, and the button a controller goes to.
+ function InventoryController:spot(name: string): ({ GuiObject }, GuiButton?)
++	furnish()
+ 	if name == "Close" then
+ 		return { ui.back.holder }, ui.back.holder
+ 	elseif tabs[name] then
+@@ -806,6 +842,7 @@ end
+ function InventoryController:init()
+ 	if InventoryConfig.Enabled then
+ 		build()
++		furnish = Later.on("InventoryController", fill)
+ 		note = Note.new(trove, function(page: string)
+ 			-- The way there from the shop: it goes, or two rooms would stand in each other.
+ 			callController("ShopController", "close")
+@@ -854,18 +891,21 @@ function InventoryController:start()
  			InventoryController:close()
  		end
  	end)
@@ -8933,6 +9437,22 @@ index 67d00f8..4a00e96 100644
  
  	trove:add(SafeArea.changed:connect(function()
  		if state.open then
+@@ -886,15 +926,6 @@ function InventoryController:start()
+ 			InventoryController:close()
+ 		end
+ 	end))
+-	trove:add(TabKeys.on(gui, ui.keys, function(step: number)
+-		local ids = {}
+-		for index, page in PAGES do
+-			ids[index] = page.id
+-		end
+-		UiSound.play(AudioConfig.UI.MenuHover)
+-		turnTo(TabKeys.beside(ids, state.page, step))
+-		return landing()
+-	end))
+ end
+ 
+ function InventoryController:destroy()
 diff --git a/src/client/UI/JobGuide.lua b/src/client/UI/JobGuide.lua
 new file mode 100644
 index 0000000..ce43421
@@ -9132,6 +9652,70 @@ index 0000000..bc09581
 +end
 +
 +return KilledBy
+diff --git a/src/client/UI/Later.lua b/src/client/UI/Later.lua
+new file mode 100644
+index 0000000..29af333
+--- /dev/null
++++ b/src/client/UI/Later.lua
+@@ -0,0 +1,58 @@
++--!strict
++--[[
++	Later — a page is built when somebody reaches for it, not while the game loads.
++
++	── WHY ─────────────────────────────────────────────────────────────────────
++	Every page of the menu used to be built at boot and stood switched off behind it. Five of
++	them (how hard it is to be, INVENTORY, GUNSMITH, CAREER and THE STREET) were two fifths of
++	the nine thousand instances a phone held while all it showed was a title and eight words,
++	and most visits open one of them or none.
++
++	── HOW ─────────────────────────────────────────────────────────────────────
++	A screen makes its ScreenGui at boot, as ever: which of two is in front goes by which was
++	made first, and UI/WayBack is told of it there. What is in it waits here:
++
++		furnish = Later.on("CareerController", function()
++			...
++		end)
++
++	`furnish` builds it once and does nothing after that. The screen calls it first thing in its
++	own `open`, so it is all there in the frame it is opened in, however quick somebody is and
++	whoever opens it. `ready` builds it by its name a little sooner: the menu's row calls that
++	when a mouse, a thumb or a controller reaches its word, which is before the press is over.
++
++	Off, everything is built at boot as it was.
++]]
++
++local Later = {
++	Enabled = true,
++}
++
++local waiting: { [string]: () -> () } = {}
++
++function Later.on(name: string, build: () -> ()): () -> ()
++	local built = false
++	local function furnish()
++		if not built then
++			built = true
++			waiting[name] = nil
++			build()
++		end
++	end
++	if Later.Enabled then
++		waiting[name] = furnish
++	else
++		furnish()
++	end
++	return furnish
++end
++
++-- Now, if it has not been built. A name nobody waits under is nothing to do.
++function Later.ready(name: string)
++	local furnish = waiting[name]
++	if furnish then
++		furnish()
++	end
++end
++
++return Later
 diff --git a/src/client/UI/LessonController.lua b/src/client/UI/LessonController.lua
 index b7883db..a90d26c 100644
 --- a/src/client/UI/LessonController.lua
@@ -9492,7 +10076,7 @@ index b7883db..a90d26c 100644
  		end
  	end)
 diff --git a/src/client/UI/LoadoutController.lua b/src/client/UI/LoadoutController.lua
-index 1c05333..9e1bc4b 100644
+index 1c05333..ac9ff35 100644
 --- a/src/client/UI/LoadoutController.lua
 +++ b/src/client/UI/LoadoutController.lua
 @@ -467,6 +467,11 @@ local function refreshCards()
@@ -9507,7 +10091,35 @@ index 1c05333..9e1bc4b 100644
  	end
  
  	local isActive = state.editing == active
-@@ -1237,6 +1242,17 @@ local function buildCard(index: number, parent: Frame)
+@@ -689,7 +694,9 @@ local function buildPickRow(slot: string, weaponId: string, index: number)
+ 		status.Text = if current then "EQUIPPED" elseif pass then "YOUR PACK" else ""
+ 		status.TextColor3 = if current then COLOR.Accent else COLOR.TextDim
+ 	elseif pass then
+-		status.Text = "PASS · " .. PassConfig.format(pass.robux)
++		local passStore = Registry.find("PassController")
++		status.Text = "PASS · "
++			.. (if passStore then passStore:priceText(pass.id) else PassConfig.format(pass.robux))
+ 	else
+ 		status.Text = if price then "LOCKED · " .. EconomyConfig.format(price) else "LOCKED"
+ 	end
+@@ -789,6 +796,16 @@ function LoadoutController:_openPicker(slot: string)
+ 		     profile is still loading, which correctly lists nothing code-only
+ 		     rather than guessing. ]]
+ 		local candidates = LoadoutConfig.candidates(slot, if store then store:getOwned() else nil)
++		-- A pass that is off sale is not offered: nor are its weapons, to somebody who does not have them.
++		local passStore = Registry.find("PassController")
++		for index = #candidates, 1, -1 do
++			local pass = PassConfig.forWeapon(candidates[index])
++			if pass and passStore and not passStore:isOffered(pass.id) then
++				if not (store and store:owns(candidates[index])) then
++					table.remove(candidates, index)
++				end
++			end
++		end
+ 		--[[ What is yours comes first, and before that what came with a game pass. Those four have no
+ 		     row in the shop's catalogue, so they stood at the very end, under thirty locked guns, and
+ 		     whoever had paid for them looked for them in vain. ]]
+@@ -1237,6 +1254,17 @@ local function buildCard(index: number, parent: Frame)
  	title.Size = UDim2.new(1, -(LAYOUT.PanelPadding * 2 + BADGE_WIDTH + CARD_GAP), 0, TEXT.Large)
  	title.Text = nameFor(index)
  	title.Parent = button
@@ -9525,7 +10137,7 @@ index 1c05333..9e1bc4b 100644
  	--[[ Renameable on a controller. The box sits inside the loadout card, so a
  	     pad could select the CARD and never the name in it — see
  	     GamepadFocus.field. ]]
-@@ -1287,6 +1303,7 @@ local function buildCard(index: number, parent: Frame)
+@@ -1287,6 +1315,7 @@ local function buildCard(index: number, parent: Frame)
  		button = button,
  		stroke = stroke,
  		title = title,
@@ -9578,7 +10190,7 @@ index b5fcfba..9d26741 100644
  	end)
  end
 diff --git a/src/client/UI/MainMenuController.lua b/src/client/UI/MainMenuController.lua
-index 76e0f20..c49036c 100644
+index 76e0f20..ca62c7e 100644
 --- a/src/client/UI/MainMenuController.lua
 +++ b/src/client/UI/MainMenuController.lua
 @@ -405,6 +405,8 @@ local state = {
@@ -9590,6 +10202,15 @@ index 76e0f20..c49036c 100644
  	booted = false,
  	-- What updateFlicker last wrote to LIGHT and its rule, so it writes only a change.
  	lightShown = -1,
+@@ -453,7 +455,7 @@ local lobby = {
+ 	pickedBy = "",
+ }
+ 
+-local flicker = TitleFlicker.new()
++local flicker = TitleFlicker.new(true)
+ 
+ local restore = {
+ 	--[[ Owned here, written by FreeCursor — these screens nest, so a shared slot
 @@ -837,8 +839,12 @@ local function refreshVisibility()
  		end
  	end
@@ -9628,8 +10249,12 @@ index 76e0f20..c49036c 100644
  	refreshEntries()
  	-- And PLAY, which says so when somebody else has picked.
  	MainMenuController:refreshPlayLine(inviteFrom)
-@@ -1492,9 +1505,15 @@ local function showResults(payload: any)
+@@ -1490,11 +1503,19 @@ local function showResults(payload: any)
+ 		wave = resultWave,
+ 		header = resultsLayer:FindFirstChild("Header"),
  		tracked = tracked,
++		-- The table of a VERSUS half has the infected in it as well.
++		sides = Attributes.get(Workspace, GA.Mode, "") == MODES.Versus,
  	})
  	resultTime.Text = string.format("TIME SURVIVED   %s", clockText(elapsed))
 +	-- And the infected of VERSUS theirs: a half the survivors lost is one they won.
@@ -9645,7 +10270,7 @@ index 76e0f20..c49036c 100644
  
  	--[[
  		The payout, if it has arrived.
-@@ -1527,12 +1546,14 @@ local function showResults(payload: any)
+@@ -1527,12 +1548,14 @@ local function showResults(payload: any)
  		times, rather than on the frame the poster appears.
  	]]
  	state.reveal:play(payload, {
@@ -9662,7 +10287,33 @@ index 76e0f20..c49036c 100644
  	})
  
  	--[[ Where this poster goes when its clock runs out, and how long that
-@@ -1654,6 +1675,8 @@ function MainMenuController:close()
+@@ -1552,7 +1575,7 @@ local function showResults(payload: any)
+ 	state.returnAt = os.clock()
+ 		+ (
+ 			if state.returnHome
+-				then GameModeConfig.resultsTime(Attributes.get(Workspace, GA.Mode, ""))
++				then GameModeConfig.resultsTime(Attributes.get(Workspace, GA.Mode, ""), not survived)
+ 				else GameModeConfig.Matchmaking.PostRoundDuration
+ 		)
+ 	state.returnShown = -1
+@@ -1571,7 +1594,16 @@ end
+ 	read off it after that call, which is what moves it.
+ ]]
+ local function updateFlicker(now: number)
++	-- Not while the lights come on and not beside the bulb's own: three changes in any second are the most there may be.
++	if state.intro:isPlaying() or state.intro:level() < 0.8 then
++		flicker.nextAt = math.max(flicker.nextAt, now + 1)
++		flicker.endsAt = math.min(flicker.endsAt, now)
++	end
+ 	local resting = flicker:alphaAt(now)
++	-- (Told a little ahead: the bulb may not start one in the very frame this does.)
++	if now < flicker.endsAt or now > flicker.nextAt - 0.2 then
++		callController("MenuBackdrop", "wait", 1.2)
++	end
+ 	local light, rule = state.intro:fixture(resting, now < flicker.endsAt)
+ 	if state.lightShown ~= light then
+ 		state.lightShown = light
+@@ -1654,6 +1686,8 @@ function MainMenuController:close()
  		state.results = false
  		confetti:clear()
  		state.reveal:clear()
@@ -9671,7 +10322,7 @@ index 76e0f20..c49036c 100644
  	end
  	state.open = false
  	--[[ The chip outlives the menu's own ScreenGui by design — it draws above the
-@@ -1671,6 +1694,12 @@ function MainMenuController:close()
+@@ -1671,6 +1705,12 @@ function MainMenuController:close()
  	if typing then
  		typing:ReleaseFocus()
  	end
@@ -9684,7 +10335,7 @@ index 76e0f20..c49036c 100644
  	--[[ And the PLAY panel, and whatever the row at the foot has up. Left up,
  	     they cover the round the menu has just made way for: LOADOUTS and four
  	     others stayed over a player's own body while the controls under them
-@@ -1742,6 +1771,20 @@ function MainMenuController:refreshPlayLine(invitedBy: string?)
+@@ -1742,6 +1782,20 @@ function MainMenuController:refreshPlayLine(invitedBy: string?)
  		elseif invited then "PLAY · INVITE"
  		elseif friend ~= "" then "PLAY · " .. friend .. " IS IN"
  		else "PLAY"
@@ -9705,7 +10356,7 @@ index 76e0f20..c49036c 100644
  	if playLine.Text == line and label.Text == word then
  		return
  	end
-@@ -1929,6 +1972,7 @@ local function requestMode(mode: string)
+@@ -1929,6 +1983,7 @@ local function requestMode(mode: string)
  		return
  	end
  	state.lastRequestAt = now
@@ -9713,7 +10364,7 @@ index 76e0f20..c49036c 100644
  	state.pending = mode
  	state.pendingUntil = os.clock() + MENU.PENDING_TIMEOUT
  	setMessage("")
-@@ -1977,6 +2021,27 @@ local function playAgain()
+@@ -1977,6 +2032,27 @@ local function playAgain()
  	requestMode(mode)
  end
  
@@ -9741,7 +10392,7 @@ index 76e0f20..c49036c 100644
  -- ── round state ─────────────────────────────────────────────────────────────
  
  local function onRoundState(newState: string)
-@@ -2102,7 +2167,10 @@ local function update(dt: number)
+@@ -2102,7 +2178,10 @@ local function update(dt: number)
  	     be up with the menu shut. ]]
  	if now >= state.chipCheckAt then
  		state.chipCheckAt = now + MENU.CHIP_POLL
@@ -9753,7 +10404,7 @@ index 76e0f20..c49036c 100644
  	end
  
  	if not (state.open or state.results) then
-@@ -2134,6 +2202,12 @@ local function update(dt: number)
+@@ -2134,6 +2213,12 @@ local function update(dt: number)
  			callController("MenuTonight", "step", dt, level)
  			callController("MenuParty", "step", level, state.intro:isPlaying())
  			state.cards:step(dt, level)
@@ -9766,7 +10417,7 @@ index 76e0f20..c49036c 100644
  		end
  
  		if state.pending ~= "" and now >= state.pendingUntil then
-@@ -2163,7 +2237,7 @@ local function update(dt: number)
+@@ -2163,7 +2248,7 @@ local function update(dt: number)
  			-- Right under the money, on a poster where everything else is the team's.
  			if state.reveal:isTeam() and payoutShown then
  				-- That poster has no second line under the money. On a phone the outcome alone says it.
@@ -9775,7 +10426,7 @@ index 76e0f20..c49036c 100644
  				resultReturn.Text = "YOURS · "
  					.. (if night ~= "" then night .. " · " else "")
  					.. resultReturn.Text
-@@ -2400,8 +2474,16 @@ local function buildPlay()
+@@ -2400,8 +2485,16 @@ local function buildPlay()
  		     party, a friend's code, a server picked by hand, are three buttons on
  		     that page (see buildModes), so two presses is a round. ]]
  		state.playFeel:release()
@@ -9793,7 +10444,7 @@ index 76e0f20..c49036c 100644
  end
  
  --[[
-@@ -2690,7 +2772,21 @@ local NAV_ENTRIES = {
+@@ -2690,7 +2783,21 @@ local NAV_ENTRIES = {
  		line = "GLOBAL  ALL-TIME  TOP 100",
  		controller = "LeaderboardController",
  	},
@@ -9816,7 +10467,7 @@ index 76e0f20..c49036c 100644
  	{
  		id = "Settings",
  		title = "SETTINGS",
-@@ -2831,7 +2927,7 @@ local function buildNav()
+@@ -2831,7 +2938,7 @@ local function buildNav()
  		     Made before MenuFeel takes the cell over, so it rides the cell's
  		     face with the rest of what the cell draws. ]]
  		local pip, word = nil, 0
@@ -9825,7 +10476,7 @@ index 76e0f20..c49036c 100644
  			pip = Widgets.frame(holder, "Pip", COLOR.Accent, 0)
  			local TextService = game:GetService("TextService")
  			local ok, bounds = pcall(
-@@ -2857,6 +2953,15 @@ local function buildNav()
+@@ -2857,6 +2964,15 @@ local function buildNav()
  					mine.Visible = inventory:hasNews()
  				end))
  			end
@@ -9841,7 +10492,20 @@ index 76e0f20..c49036c 100644
  		elseif definition.id == "Gunsmith" then
  			--[[ And GUNSMITH's: a gun has reached a level and something on the bench is
  			     there that was not before. Gone once it has been looked at there. ]]
-@@ -3000,6 +3105,22 @@ local function buildTeleport()
+@@ -2906,6 +3022,12 @@ local function buildNav()
+ 		holder.Selectable = not definition.soon
+ 
+ 		if not definition.soon then
++			-- Its page is built as the word is reached for, by whatever reaches: before the press is over (UI/Later).
++			for _, reached in { holder.MouseEnter, holder.MouseButton1Down, holder.SelectionGained } do
++				trove:connect(reached, function()
++					require(script.Parent.Later).ready(definition.controller)
++				end)
++			end
+ 			trove:connect(holder.Activated, function()
+ 				feel:release()
+ 				UiSound.play(AudioConfig.UI.MenuConfirm)
+@@ -3000,6 +3122,22 @@ local function buildTeleport()
  	line.TextXAlignment = Enum.TextXAlignment.Center
  	line.ZIndex = 4
  	line.Text = "MOVING YOU TO ANOTHER SERVER"
@@ -9864,7 +10528,7 @@ index 76e0f20..c49036c 100644
  end
  
  --[[ One scoreboard row. Built hidden and unplaced: where it sits, how wide its
-@@ -3339,6 +3460,17 @@ local function layoutColumns(referenceHeight: number, referenceWidth: number)
+@@ -3339,6 +3477,17 @@ local function layoutColumns(referenceHeight: number, referenceWidth: number)
  		end
  	end
  
@@ -9882,7 +10546,7 @@ index 76e0f20..c49036c 100644
  	--[[
  		THE MODE PAGE: the heading row at the top of the same band, and the cards
  		under it, side by side down to one gap above the nav row.
-@@ -3522,6 +3654,18 @@ local function layoutColumns(referenceHeight: number, referenceWidth: number)
+@@ -3522,6 +3671,18 @@ local function layoutColumns(referenceHeight: number, referenceWidth: number)
  	callController("MenuTonight", "layout", referenceHeight, referenceWidth, topBar, navTop, compact)
  	local tonight = Registry.find("MenuTonight")
  	local sheetLeft = if tonight then tonight:getLeft() else (1 - MENU.COLUMN_X) * referenceWidth
@@ -9901,7 +10565,7 @@ index 76e0f20..c49036c 100644
  	-- The party's row, in the room that is left between the title's line and PLAY.
  	callController(
  		"MenuParty",
-@@ -3548,7 +3692,12 @@ local function layoutColumns(referenceHeight: number, referenceWidth: number)
+@@ -3548,7 +3709,12 @@ local function layoutColumns(referenceHeight: number, referenceWidth: number)
  	     WAVE line printed over the verdict and the third row of names ran under
  	     PLAY AGAIN. See UI/ResultsReveal. ]]
  	if state.reveal then
@@ -9914,7 +10578,7 @@ index 76e0f20..c49036c 100644
  	end
  	--[[ The smallest type on both screens goes up a size on a phone, where Tiny is
  	     nine real pixels: the version, and the scoreboard's column heads, which
-@@ -3928,6 +4077,16 @@ function MainMenuController:start()
+@@ -3928,6 +4094,16 @@ function MainMenuController:start()
  		end
  	end)
  
@@ -9931,6 +10595,121 @@ index 76e0f20..c49036c 100644
  	--[[
  		The server sending everybody home after a wipe.
  
+diff --git a/src/client/UI/MenuBackdrop.lua b/src/client/UI/MenuBackdrop.lua
+index 3b63c52..927b000 100644
+--- a/src/client/UI/MenuBackdrop.lua
++++ b/src/client/UI/MenuBackdrop.lua
+@@ -82,9 +82,13 @@
+ 	    hold(level)            pinned — the splash is still up
+ 	    strike(flicks, on, r)  scripted flicks, then a ramp up to full
+ 	    ignite(seconds)        from wherever it is, up to full
+-	    powerDown(s, floor)    two dips, then down to the floor, and it stays
++	    powerDown(s, floor)    a dip, then down to the floor, and it stays
+ 	    blink(level, seconds)  one dip laid OVER whatever it is doing
+ 
++	Nothing here changes more than three times in any second, together with the
++	title over it (tests/rig/scenes/fix_menu_light.luau): a whole screen that
++	flickers faster can hurt somebody.
++
+ 	A strike or an ignite that reaches full hands the bulb back to itself and
+ 	re-arms the stutter and the brown-out exactly as setActive does, so the
+ 	first thing after the lights come on is a steady bulb. While a program is
+@@ -129,14 +133,13 @@ local EPSILON = 0.004
+      the stutter at the bottom of a brown-out used to reach 0.03. ]]
+ local LEVEL_FLOOR = 0.04
+ 
+---[[ powerDown's shape. Two dips, each {at, length, depth} as fractions of the
++--[[ powerDown's shape. A dip, {at, length, depth} as fractions of the
+      power-down's own length and of the level it started from, then a sag from
+      DOWN_EASE_FROM of the way through to the floor. Never below DOWN_FLOOR,
+      whatever floor is asked for: lights going out for a round are a
+      transition, not a blackout (UITheme.LastTen.PowerFloor is the same rule). ]]
+ local DOWN_DIPS = table.freeze({
+ 	table.freeze({ 0, 0.10, 0.35 }),
+-	table.freeze({ 0.28, 0.08, 0.2 }),
+ })
+ local DOWN_EASE_FROM = 0.5
+ local DOWN_FLOOR = 0.15
+@@ -190,6 +193,10 @@ local program = {
+ 	-- The blink, which is an overlay rather than a mode.
+ 	blinkUntil = 0,
+ 	blinkLevel = 1,
++	-- When the title last flickered (MenuBackdrop:wait).
++	titleAt = -math.huge,
++	-- Whether the lights go out without their dip (MenuBackdrop:powerDown).
++	plain = false,
+ }
+ 
+ -- ── build ───────────────────────────────────────────────────────────────────
+@@ -375,7 +382,7 @@ local function programAt(now: number): (number, boolean)
+ 		return program.from + (1 - program.from) * outQuad(a), a >= 1
+ 	elseif mode == "down" then
+ 		local seconds = program.seconds
+-		if not state.steady then
++		if not state.steady and not program.plain then
+ 			for _, dip in DOWN_DIPS do
+ 				local at = dip[1] * seconds
+ 				if t >= at and t < at + dip[2] * seconds then
+@@ -500,6 +507,12 @@ function MenuBackdrop:getLevel(): number
+ 	return state.level
+ end
+ 
++-- The title over it has just flickered: the bulb does not for so long, or the two would be one flicker.
++function MenuBackdrop:wait(seconds: number)
++	program.titleAt = state.clock
++	bulb:wait(state.clock, seconds)
++end
++
+ --[[ Pins the bulb at `level` — not even the breath moves it — until the next
+      call. The menu holds it nearly dark while the splash is up, so the title has
+      something to switch on. ]]
+@@ -536,10 +549,13 @@ function MenuBackdrop:ignite(seconds: number)
+ 	refresh()
+ end
+ 
+---[[ The lights going out: two discrete dips, then a sag over the rest of
++--[[ The lights going out: a dip, then a sag over the rest of
+      `seconds` to max(floor, DOWN_FLOOR), and it stays there until something
+-     else is asked — an ignite to bring it back, normally. ]]
++     else is asked — an ignite to bring it back, normally. Without the dip when
++     something here has flickered in the second before. ]]
+ function MenuBackdrop:powerDown(seconds: number, floor: number)
++	local flickered = math.max(bulb.stutterUntil, program.titleAt, program.blinkUntil)
++	program.plain = bulb.brownoutAt > 0 or state.clock - flickered < 1
+ 	begin("down")
+ 	program.seconds = math.max(tonumber(seconds) or 0, 0)
+ 	program.level = math.clamp(math.max(tonumber(floor) or DOWN_FLOOR, DOWN_FLOOR), LEVEL_FLOOR, 1)
+@@ -553,12 +569,14 @@ end
+ 	The one call that does not replace the program. A blink is a jolt of the
+ 	same light, not a new way of lighting it — so a pull during a power-down
+ 	dips the dark rather than switching the room back on. Nothing under
+-	setSteady.
++	setSteady. `idly`: nobody pressed anything, so not within a second of the
++	light's own flicker or the title's.
+ ]]
+-function MenuBackdrop:blink(level: number, seconds: number)
+-	if state.steady then
++function MenuBackdrop:blink(level: number, seconds: number, idly: boolean?)
++	if state.steady or (idly and state.clock - math.max(bulb.stutterUntil, program.titleAt) < 1) then
+ 		return
+ 	end
++	bulb:wait(state.clock, 1 + seconds)
+ 	program.blinkLevel = math.clamp(tonumber(level) or 1, 0, 1)
+ 	program.blinkUntil = state.clock + math.max(tonumber(seconds) or 0, 0)
+ 	refresh()
+diff --git a/src/client/UI/MenuCinema.lua b/src/client/UI/MenuCinema.lua
+index e9584b6..ea02412 100644
+--- a/src/client/UI/MenuCinema.lua
++++ b/src/client/UI/MenuCinema.lua
+@@ -33,7 +33,7 @@
+ 	── THE COLD OPEN ───────────────────────────────────────────────────────────
+ 	On the session's first LIGHTS ON the bars start open, at no height, and
+ 	close in from the edges from UITheme.MenuFeel.BarsAt over BarsTime while
+-	the bulb gives its two flicks, the gate fading in with them. On a return
++	the bulb gives its flick, the gate fading in with them. On a return
+ 	from a round, and under Reduce Motion, they are closed from the first
+ 	frame. UI/MenuIntro keeps that time and never touches anything here: it
+ 	writes numbers into the one table handle() returns —
 diff --git a/src/client/UI/MenuFeel.lua b/src/client/UI/MenuFeel.lua
 index c069b52..683575e 100644
 --- a/src/client/UI/MenuFeel.lua
@@ -9944,6 +10723,156 @@ index c069b52..683575e 100644
  	local face = Widgets.frame(button, "Face", COLOR.Background, 1)
  	face.AnchorPoint = Vector2.new(0.5, 0.5)
  	face.Position = UDim2.fromScale(0.5, 0.5)
+diff --git a/src/client/UI/MenuIntro.lua b/src/client/UI/MenuIntro.lua
+index 8ec91c9..a66fcfb 100644
+--- a/src/client/UI/MenuIntro.lua
++++ b/src/client/UI/MenuIntro.lua
+@@ -9,12 +9,11 @@
+ 	have shown that — the lights coming on — it skipped.
+ 
+ 	So now they come on. The bulb behind the menu (UI/MenuBackdrop) is held in
+-	the dark while the splash is up, gives two discrete flicks, and catches;
++	the dark while the splash is up, gives one flick, and catches;
+ 	the letterbox closes in round the picture, FADING slams down onto its line
+-	as the bulb catches, LIGHT strikes on with the signature, and PLAY and the
+-	nav row arrive under it. Everything is at rest by about 1.45 s (1.67 once
+-	the NOW SHOWING sheet's photograph is passed in, which strikes on last),
+-	and a press at any point finishes it on that frame.
++	as the bulb catches, LIGHT comes on with it and fails once more, and PLAY and
++	the nav row arrive under it. Everything is at rest by about 1.5 s, and
++	a press at any point finishes it on that frame.
+ 
+ 	── THE BEATS ───────────────────────────────────────────────────────────────
+ 	From UITheme.MenuFeel. t = 0 is the first frame nothing covers the menu (see
+@@ -23,15 +22,16 @@
+ 	Visible and selectable the whole time, so a pad's focus lands on it from t 0.
+ 
+ 	    0.02         the cold start's generator is due (see THE FRAME)
+-	    0.12, 0.34   the two flicks from IntroFlicks, UI.TubeStrike on each.
+-	                 Two flicks, not a strobe
++	    0.12         the flick from IntroFlicks, with UI.TubeStrike. What is lit
++	                 here changes three times in any second and no more: on and
++	                 off with this, on at 0.55, out at 1.21 and on at 1.31
+ 	    0.30-0.80    the letterbox closes in from the edges over BarsTime on
+ 	                 outCubic, and the gate in its corners fades in with it
+ 	    0.40         the kicker types on over KickerTime
+ 	    0.55         ON. The bulb ramps to full over IntroRamp. FADING slams from
+ 	                 FadingFrom to 1 over FadingTime — UI.Slam as it lands, at
+-	                 0.69 — and LIGHT strikes on with Feel.StrikeSafe, because it
+-	                 is large type, UI.TubeStrike on every on-edge
++	                 0.69 — and LIGHT comes on, is out for a moment at 1.21 and
++	                 on for good (IntroStrike), UI.TubeStrike on every on-edge
+ 	    0.70         the title rule draws over RuleTime
+ 	    0.80         PLAY: the word slides in from PlaySlide on a spring with one
+ 	                 overshoot, the bar fills top to bottom over PlayBarTime, the
+@@ -41,8 +41,8 @@
+ 	                 apart, NavTime each; the hairlines between them come up
+ 	                 with the first, and CAREER's dot on a phone with
+ 	                 CAREER's own cell. No flicks
+-	    0.95-1.67    the NOW SHOWING sheet's photograph strikes on at ArtAt with
+-	                 Feel.StrikeSafe, silently, when the menu passes its handle
++	    1.31         the NOW SHOWING sheet's photograph comes on at ArtAt, silently,
++	                 in the frame LIGHT does, when the menu passes its handle
+ 
+ 	Tonight's sheet, all of it but its photograph, and the nameplate are not
+ 	animated: they are reference, and they are there over the dark from t 0.
+@@ -58,7 +58,7 @@
+ 	switches on, with no frame round it.
+ 
+ 	The cinema's handle also carries `generator`, the zombie-vibe addendum's
+-	cold open: a generator coughs and catches just before the two flicks. This
++	cold open: a generator coughs and catches just before the flick. This
+ 	raises it to 1 on the first frame of a cold start, calm or not, that is at
+ 	least UITheme.Outbreak.GeneratorAt in, or in finish() if a press ends the
+ 	cold start before that. It never lowers it and a return never touches it,
+@@ -71,7 +71,7 @@
+ 
+ 	    the splash     while it runs, and then while its black lifts. isRunning
+ 	                   goes false on the first frame of the splash's fade-out,
+-	                   which put both flicks behind 69% and 26% black, so t 0
++	                   which put the flick behind 69% black, so t 0
+ 	                   waits for SplashController:getCover to come under
+ 	                   SPLASH_CLEAR instead, about 0.45 s into that fade
+ 	    a vote         while its card is up (UI/Covering's voteUp: the map vote's card
+@@ -164,7 +164,6 @@ local MenuFeel = require(script.Parent.MenuFeel)
+ local UiMotion = require(script.Parent.UiMotion)
+ local UiSound = require(script.Parent.UiSound)
+ 
+-local FEEL = UITheme.Feel
+ local LAYOUT = UITheme.Layout
+ local LIGHTS = UITheme.MenuFeel
+ local MOTION = UITheme.Motion
+@@ -419,7 +418,7 @@ local function drawTitle(self: MenuIntro)
+ 			fading = alpha(on, SLAM_FADE)
+ 			-- inQuad: it accelerates into the line, and the Slam is the impact.
+ 			scale = lerp(LIGHTS.FadingFrom, 1, ease.inQuad(alpha(on, LIGHTS.FadingTime)))
+-			light = UiMotion.strikeAt(on, FEEL.StrikeSafe)
++			light = UiMotion.strikeAt(on, LIGHTS.IntroStrike)
+ 		end
+ 		local drawn = t - LIGHTS.RuleAt
+ 		ruleOn = if drawn >= 0 then 1 else 0
+@@ -530,7 +529,7 @@ end
+ 
+ 	    cold start   the bars close from BarsAt over BarsTime on outCubic,
+ 	                 open (0) until then, and the gate inks with them; the
+-	                 photograph strikes on at ArtAt with Feel.StrikeSafe
++	                 photograph comes on at ArtAt
+ 	    return       the bars and the gate closed from frame 0; the photograph
+ 	                 comes up with ON, over ReturnLength from RETURN_ON
+ 	    calm         the bars and the gate closed from frame 0; the photograph
+@@ -549,7 +548,7 @@ local function drawFrame(self: MenuIntro)
+ 		art = alpha(t, LIGHTS.ReducedFade)
+ 	elseif self.kind == "boot" then
+ 		bars = ease.outCubic(alpha(t - LIGHTS.BarsAt, LIGHTS.BarsTime))
+-		art = UiMotion.strikeAt(t - LIGHTS.ArtAt, FEEL.StrikeSafe)
++		art = if t >= LIGHTS.ArtAt then 1 else 0
+ 	else
+ 		art = ease.outQuad(alpha(t - RETURN_ON, LIGHTS.ReturnLength))
+ 	end
+@@ -586,7 +585,7 @@ local function sound(self: MenuIntro)
+ 	if boot then
+ 		local on = t - LIGHTS.IntroOnAt
+ 		if on >= 0 then
+-			self.strikeHeard = UiMotion.strikeTicks(on, FEEL.StrikeSafe, CUE.TubeStrike, self.strikeHeard)
++			self.strikeHeard = UiMotion.strikeTicks(on, LIGHTS.IntroStrike, CUE.TubeStrike, self.strikeHeard)
+ 		end
+ 		if not self.slammed and on >= LIGHTS.FadingTime then
+ 			self.slammed = true
+@@ -611,8 +610,8 @@ local function begin(self: MenuIntro)
+ 	self.booted = true
+ 	self.calm = UiMotion.isReduced()
+ 	--[[ The sheet's photograph is the last thing either kind of intro draws,
+-	     so it sets the length when the menu has passed one: ArtAt and a
+-	     StrikeSafe on a cold start (1.67 s), RETURN_ON and ReturnLength on a
++	     so it sets the length when the menu has passed one: ArtAt on a cold
++	     start, RETURN_ON and ReturnLength on a
+ 	     return. Without it nothing is waiting on the art, and holding the
+ 	     intro open for it would only keep isPlaying true for nothing (LAST
+ 	     TEN leaves the lights alone while it is). ]]
+@@ -623,8 +622,8 @@ local function begin(self: MenuIntro)
+ 	elseif self.kind == "boot" then
+ 		self.length = math.max(
+ 			UiMotion.stagger(#self.refs.nav, self.navGap, self.navAt) + LIGHTS.NavTime,
+-			LIGHTS.IntroOnAt + UiMotion.strikeLength(FEEL.StrikeSafe),
+-			if art then LIGHTS.ArtAt + UiMotion.strikeLength(FEEL.StrikeSafe) else 0
++			LIGHTS.IntroOnAt + UiMotion.strikeLength(LIGHTS.IntroStrike),
++			if art then LIGHTS.ArtAt else 0
+ 		)
+ 		callController("MenuBackdrop", "strike", LIGHTS.IntroFlicks, LIGHTS.IntroOnAt, LIGHTS.IntroRamp)
+ 	else
+diff --git a/src/client/UI/MenuOutside.lua b/src/client/UI/MenuOutside.lua
+index 3b0bab6..756f8ce 100644
+--- a/src/client/UI/MenuOutside.lua
++++ b/src/client/UI/MenuOutside.lua
+@@ -328,7 +328,7 @@ local function stepHeavy(self: MenuOutside)
+ 		self.nextDip += 1
+ 		local backdrop = Registry.find("MenuBackdrop")
+ 		if backdrop and typeof(backdrop.blink) == "function" then
+-			pcall(backdrop.blink, backdrop, dip[2], dip[3])
++			pcall(backdrop.blink, backdrop, dip[2], dip[3], true)
+ 		end
+ 	end
+ 
 diff --git a/src/client/UI/MenuParty.lua b/src/client/UI/MenuParty.lua
 index 341719e..de7896a 100644
 --- a/src/client/UI/MenuParty.lua
@@ -10670,6 +11599,117 @@ index 46d66fc..64e624c 100644
  
  	trove:connect(Remotes.Event.RoundStateChanged.OnClientEvent, function(payload: any)
  		if typeof(payload) ~= "table" or typeof(payload.state) ~= "string" then
+diff --git a/src/client/UI/PassController.lua b/src/client/UI/PassController.lua
+index cafd745..4b69fa7 100644
+--- a/src/client/UI/PassController.lua
++++ b/src/client/UI/PassController.lua
+@@ -5,6 +5,13 @@
+ 	Deliberately the thinnest controller in the game. It holds three facts per
+ 	pass and asks the server for a prompt; it decides nothing.
+ 
++	── AND WHAT ONE COSTS ───────────────────────────────────────────────────────
++	Roblox owns the price, and a pass can be off sale: neither is ours to write
++	down. Roblox is asked for both as the game starts, once, and the answer is
++	kept. Nothing waits for it: until it comes, and when it never does, the
++	price is PassConfig's and the pass is for sale. A pass that is off sale is
++	not offered, except to whoever owns it, who still finds it as theirs.
++
+ 	── WHY "KNOWN" IS A SEPARATE FLAG ───────────────────────────────────────────
+ 	The obvious mirror is `owned[id] = true/false`, which collapses two very
+ 	different states into one. PassService's ownership check is a web call that
+@@ -17,10 +24,12 @@
+ 	row, and the shop branches on it. See ShopController.passStatus.
+ ]]
+ 
++local MarketplaceService = game:GetService("MarketplaceService")
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ 
+ local Shared = ReplicatedStorage:WaitForChild("Shared")
+ local PassConfig = require(Shared.Config.PassConfig)
++local EngineCompat = require(Shared.Util.EngineCompat)
+ local Registry = require(Shared.Util.Registry)
+ local Remotes = require(Shared.Net.Remotes)
+ local Signal = require(Shared.Util.Signal)
+@@ -28,13 +37,21 @@ local Trove = require(Shared.Util.Trove)
+ 
+ local PassController = {}
+ 
++-- false: the prices are PassConfig's and every pass is for sale, as it was.
++PassController.AskRoblox = true
++-- A call that fails is made again after so many seconds, and after the last of them no more.
++local ASK_AGAIN = table.freeze({ 5, 30 })
++
+ local trove = Trove.new()
+ 
+ -- passes[id] = { owns: boolean, known: boolean }
+ local passes: { [string]: { owns: boolean, known: boolean } } = {}
+ 
+---[[ Fired whenever the server's answer changes, so the shop can redraw without
+-     polling. The only reason this file has a signal at all. ]]
++-- What Roblox said: sales[id] = { robux: number?, offSale: boolean }
++local sales: { [string]: { robux: number?, offSale: boolean } } = {}
++
++--[[ Fired whenever the server's answer changes, or Roblox has said what a pass
++     costs, so the shop can redraw without polling. The only reason this file has a signal at all. ]]
+ PassController.changed = Signal.new()
+ 
+ function PassController:owns(passId: string): boolean
+@@ -49,11 +66,42 @@ function PassController:isKnown(passId: string): boolean
+ 	return entry ~= nil and entry.known == true
+ end
+ 
++-- What it costs, as it is written on the tag.
++function PassController:priceText(passId: string): string
++	local pass, sale = PassConfig.get(passId), sales[passId]
++	return PassConfig.format(if sale and sale.robux then sale.robux elseif pass then pass.robux else 0)
++end
++
++-- Whether it is shown at all: it is for sale, or it is theirs.
++function PassController:isOffered(passId: string): boolean
++	local sale = sales[passId]
++	return self:owns(passId) or not (sale and sale.offSale)
++end
++
++-- Yields for as long as Roblox takes.
++local function askPrice(pass: PassConfig.Pass)
++	local getInfo = EngineCompat.method(MarketplaceService, "GetProductInfoAsync", "GetProductInfo")
++	for try = 0, #ASK_AGAIN do
++		if try > 0 then
++			task.wait(ASK_AGAIN[try])
++		end
++		local ok, info = pcall(getInfo, MarketplaceService, pass.gamePassId, Enum.InfoType.GamePass)
++		if ok and typeof(info) == "table" then
++			sales[pass.id] = {
++				robux = if typeof(info.PriceInRobux) == "number" then info.PriceInRobux else nil,
++				offSale = info.IsForSale == false,
++			}
++			PassController.changed:fire()
++			return
++		end
++	end
++end
++
+ --[[ Asks the server to put Roblox's purchase prompt on screen. Refused locally
+      for a pass that is not in the catalogue or one already owned, so the common
+      mistakes never reach the wire; everything else is the server's call. ]]
+ function PassController:promptPurchase(passId: string): boolean
+-	if not PassConfig.get(passId) or self:owns(passId) then
++	if not PassConfig.get(passId) or self:owns(passId) or not self:isOffered(passId) then
+ 		return false
+ 	end
+ 	Remotes.Event.RequestPassPurchase:FireServer(passId)
+@@ -81,6 +129,11 @@ function PassController:start()
+ 		end
+ 		PassController.changed:fire()
+ 	end)
++	if PassController.AskRoblox then
++		for _, pass in PassConfig.Passes do
++			task.spawn(askPrice, pass)
++		end
++	end
+ end
+ 
+ function PassController:destroy()
 diff --git a/src/client/UI/PauseController.lua b/src/client/UI/PauseController.lua
 index 06929d0..fde4b31 100644
 --- a/src/client/UI/PauseController.lua
@@ -13057,7 +14097,7 @@ index dcca746..9b05310 100644
  	state.outShown = true
  	state.outUp = true
 diff --git a/src/client/UI/RivalsPoster.lua b/src/client/UI/RivalsPoster.lua
-index 18873e7..bd36866 100644
+index 18873e7..49237db 100644
 --- a/src/client/UI/RivalsPoster.lua
 +++ b/src/client/UI/RivalsPoster.lua
 @@ -3,9 +3,12 @@
@@ -13076,7 +14116,7 @@ index 18873e7..bd36866 100644
  
  	The zombies stay where they are after every round, in KILLS: they are not said twice.
  
-@@ -63,7 +66,7 @@ function RivalsPoster.write(verdict: any, labels: any): boolean
+@@ -63,11 +66,11 @@ function RivalsPoster.write(verdict: any, labels: any): boolean
  	local column = labels.header and labels.header:FindFirstChild("revives")
  	local rows = RivalsPoster.rows(verdict)
  	if column then
@@ -13085,6 +14125,11 @@ index 18873e7..bd36866 100644
  	end
  	local people = labels.header and labels.header:FindFirstChild("Name")
  	if people then
+-		people.Text = labels.tracked(if rows then "PLAYERS" else "SURVIVORS")
++		people.Text = labels.tracked(if rows or labels.sides then "PLAYERS" else "SURVIVORS")
+ 	end
+ 	if not rows then
+ 		return false
 @@ -88,11 +91,11 @@ function RivalsPoster.write(verdict: any, labels: any): boolean
  		elseif name ~= "" then name .. " WAS THE LAST ONE STANDING."
  		else "NOBODY IS LEFT STANDING."
@@ -16782,10 +17827,10 @@ index 0000000..145f6b6
 +return Ways
 diff --git a/src/client/UI/SeasonController.lua b/src/client/UI/SeasonController.lua
 new file mode 100644
-index 0000000..4fdc6fe
+index 0000000..02dba1f
 --- /dev/null
 +++ b/src/client/UI/SeasonController.lua
-@@ -0,0 +1,1234 @@
+@@ -0,0 +1,1243 @@
 +--!nonstrict
 +--[[
 +	SeasonController — THE STREET, the page of THE LONG NIGHT (Shared/Config/SeasonConfig): a dark street in the rain
@@ -16837,6 +17882,7 @@ index 0000000..4fdc6fe
 +
 +local FreeCursor = require(script.Parent.FreeCursor)
 +local GamepadFocus = require(script.Parent.GamepadFocus)
++local Later = require(script.Parent.Later)
 +local Paper = require(script.Parent.Gunsmith.Paper)
 +local SafeArea = require(script.Parent.SafeArea)
 +local ScaleLayer = require(script.Parent.ScaleLayer)
@@ -16885,6 +17931,7 @@ index 0000000..4fdc6fe
 +
 +local trove = Trove.new()
 +local gui: ScreenGui
++local furnish = function() end
 +local ui: any = {}
 +local street: any
 +local card: any
@@ -17614,7 +18661,10 @@ index 0000000..4fdc6fe
 +	gui.Enabled = false
 +	gui.Parent = player:WaitForChild("PlayerGui")
 +	trove:add(gui)
++end
 +
++-- What is in it, built when somebody first reaches for it: see UI/Later.
++local function fill()
 +	local layer = ScaleLayer.new(gui, "Scaled")
 +	-- The night is drawn on it. It eats a stray press and reaches past the safe area to the glass.
 +	local scrim = Widgets.scrim(layer, 0)
@@ -17679,6 +18729,14 @@ index 0000000..4fdc6fe
 +	ui.keyPlace = Widgets.frame(layer, "KeyPlace", COLOR.Background, 1)
 +	ui.keys = Widgets.frame(ui.keyPlace, "Keys", COLOR.Background, 1)
 +	ui.keys.Size = UDim2.fromScale(1, 1)
++	trove:add(TabKeys.on(gui, ui.keys, function(step: number)
++		if not ui.hasSheets then
++			return false
++		end
++		UiSound.play(AudioConfig.UI.MenuPage)
++		turnTo(TabKeys.beside(TABS :: { string }, state.tab, step))
++		return landing()
++	end))
 +end
 +
 +-- ── what arrives ────────────────────────────────────────────────────────────
@@ -17805,6 +18863,7 @@ index 0000000..4fdc6fe
 +	if not gui or not (SeasonConfig.isOn(now()) or SeasonConfig.isOver(now())) then
 +		return
 +	end
++	furnish()
 +	local kept = season()
 +	local asked = if typeof(lamp) == "number" and SeasonConfig.Lamps[lamp] then lamp else nil
 +	if state.open then
@@ -17894,7 +18953,9 @@ index 0000000..4fdc6fe
 +function SeasonController:spot(name: string): ({ GuiObject }, GuiButton?)
 +	if not gui then
 +		return {}, nil
-+	elseif name == "Close" then
++	end
++	furnish()
++	if name == "Close" then
 +		return { ui.back.holder }, ui.back.holder
 +	elseif name == "Take" then
 +		local button = card:button()
@@ -17914,6 +18975,7 @@ index 0000000..4fdc6fe
 +	-- No season is announced, so there is nothing to build: a day that is set is set before the server starts.
 +	if SeasonConfig.Enabled and SeasonConfig.StartsAt > 0 then
 +		build()
++		furnish = Later.on("SeasonController", fill)
 +	end
 +end
 +
@@ -17998,14 +19060,6 @@ index 0000000..4fdc6fe
 +	end
 +	trove:add(WayBack.on(gui, function()
 +		SeasonController:close()
-+	end))
-+	trove:add(TabKeys.on(gui, ui.keys, function(step: number)
-+		if not ui.hasSheets then
-+			return false
-+		end
-+		UiSound.play(AudioConfig.UI.MenuPage)
-+		turnTo(TabKeys.beside(TABS :: { string }, state.tab, step))
-+		return landing()
 +	end))
 +end
 +
@@ -18275,10 +19329,93 @@ index e95b100..3a2e988 100644
  	local resetLabel = Widgets.label(reset, "Label", FONT.Body, TEXT.Small, COLOR.TextDim)
  	resetLabel.Size = UDim2.fromScale(1, 1)
 diff --git a/src/client/UI/ShopController.lua b/src/client/UI/ShopController.lua
-index 76c3180..8241937 100644
+index 76c3180..95616c5 100644
 --- a/src/client/UI/ShopController.lua
 +++ b/src/client/UI/ShopController.lua
-@@ -1104,6 +1104,9 @@ local function buildTab(category: string, index: number, total: number)
+@@ -375,6 +375,27 @@ local function passes(): any
+ 	return Registry.find("PassController")
+ end
+ 
++-- The passes there are to look at: not one that is off sale, unless it is theirs.
++local function offeredPasses(): { any }
++	local store, out = passes(), {}
++	for _, pass in PassConfig.Passes do
++		if not store or store:isOffered(pass.id) then
++			table.insert(out, pass)
++		end
++	end
++	return out
++end
++
++-- The tabs that have something in them.
++local function categories(): { string }
++	local out = table.clone(EconomyConfig.Categories)
++	local at = table.find(out, PASS_CATEGORY)
++	if at and #offeredPasses() == 0 then
++		table.remove(out, at)
++	end
++	return out
++end
++
+ --[[ The PassConfig entry `state.selected` names, or nil for a weapon. One
+      lookup, so nothing else in the file has to know that the two catalogues
+      share an id space by not overlapping. ]]
+@@ -402,7 +423,7 @@ local function passStatus(pass: any): (string, Color3, boolean)
+ 	if not store:isKnown(pass.id) then
+ 		return "CHECKING…", COLOR.TextDim, false
+ 	end
+-	return PassConfig.format(pass.robux), COLOR.Accent, true
++	return store:priceText(pass.id), COLOR.Accent, true
+ end
+ 
+ --[[ The name to print for a catalogue entry: the weapon's own if it is real,
+@@ -687,8 +708,9 @@ local function refreshPrice()
+ 	local yours = isYours(state.selected)
+ 	local pass = selectedPass()
+ 	local price = EconomyConfig.priceOf(state.selected)
++	local passStore = passes()
+ 	local text = if pass
+-		then PassConfig.format(pass.robux)
++		then (if passStore then passStore:priceText(pass.id) else PassConfig.format(pass.robux))
+ 		elseif price == nil then "SOON"
+ 		elseif price <= 0 then "FREE"
+ 		else EconomyConfig.format(price)
+@@ -882,15 +904,31 @@ local function firstPick(entries: { any }): string?
+ 	return rack:first()
+ end
+ 
++-- The tabs that have something in them, side by side, and the list of them.
++local function placeTabs(): { string }
++	local shown = categories()
++	for _, tab in tabs do
++		local index = table.find(shown, tab.category)
++		tab.button.Visible = index ~= nil
++		if index then
++			-- Only the share of the row: the rest of both is what a thumb was given on top (Widgets.reach).
++			local size, at = tab.button.Size, tab.button.Position
++			tab.button.Size = UDim2.new(1 / #shown, size.X.Offset, size.Y.Scale, size.Y.Offset)
++			tab.button.Position = UDim2.new((index - 1) / #shown, at.X.Offset, at.Y.Scale, at.Y.Offset)
++		end
++	end
++	return shown
++end
++
+ local function renderCategory(category: string)
++	local shown = placeTabs()
++	category = if table.find(shown, category) then category else shown[1]
+ 	state.category = category
+ 	--[[ The one place the two catalogues meet. The rack needs an `id` and a name
+ 	     and a PassConfig entry has both, so a pass hangs on the same kind of hook
+ 	     as a rifle — only where the list comes from differs, and statusOf already
+ 	     knows how to price each. ]]
+-	local entries = if category == PASS_CATEGORY
+-		then PassConfig.Passes
+-		else EconomyConfig.inCategory(category)
++	local entries = if category == PASS_CATEGORY then offeredPasses() else EconomyConfig.inCategory(category)
+ 	rack:fill(entries)
+ 	for _, tab in tabs do
+ 		tab.choose(tab.category == category)
+@@ -1104,6 +1142,9 @@ local function buildTab(category: string, index: number, total: number)
  			renderCategory(category)
  		end
  	end)
@@ -18288,7 +19425,7 @@ index 76c3180..8241937 100644
  	table.insert(tabs, tab)
  end
  
-@@ -1231,9 +1234,11 @@ local function build()
+@@ -1231,9 +1272,11 @@ local function build()
  	ui.title.Text = "SHOP"
  
  	ui.close = Widgets.button(front, "Close")
@@ -18303,7 +19440,7 @@ index 76c3180..8241937 100644
  	Widgets.outlineHover(trove, ui.close, closeEdge)
  	ui.closeLabel = Widgets.label(ui.close, "Label", FONT.Heading, TEXT.Body, COLOR.TextPrimary)
  	ui.closeLabel.Size = UDim2.fromScale(1, 1)
-@@ -1294,7 +1299,7 @@ local function layout()
+@@ -1294,7 +1337,7 @@ local function layout()
  	if wide <= 0 or tall <= 0 then
  		return
  	end
@@ -18312,7 +19449,7 @@ index 76c3180..8241937 100644
  	local compact = tall < SHOP.Compact
  	ui.compact = compact
  	local side = math.max(if compact then 12 else math.clamp(wide * 0.022, 20, 40), insets.titleSafeX)
-@@ -1302,8 +1307,8 @@ local function layout()
+@@ -1302,8 +1345,8 @@ local function layout()
  	local right = wide - side
  
  	-- ── the top ──
@@ -18323,7 +19460,7 @@ index 76c3180..8241937 100644
  	local header = math.max(if compact then 64 else 84, bar + 4)
  	local titleSize = if compact then 32 else 46
  	ui.title.TextSize = titleSize
-@@ -1313,6 +1318,7 @@ local function layout()
+@@ -1313,6 +1356,7 @@ local function layout()
  	local closeWide, closeTall = if compact then 88 else 108, if compact then 48 else 46
  	ui.close.Position = UDim2.fromOffset(right - closeWide, (header - closeTall) * 0.5)
  	ui.close.Size = UDim2.fromOffset(closeWide, closeTall)
@@ -18331,7 +19468,7 @@ index 76c3180..8241937 100644
  	local moneyRight = right - closeWide - (if compact then 14 else 26)
  	local money = if compact then 28 else 42
  	ui.balance.TextSize = money
-@@ -1458,8 +1464,8 @@ local function refreshClose()
+@@ -1458,8 +1502,8 @@ local function refreshClose()
  	local waiting = Covering.voteWaiting()
  	ui.closeLabel.Text = if waiting then "VOTE NOW" else "CLOSE"
  	ui.closeLabel.TextColor3 = if waiting then COLOR.Background else COLOR.TextPrimary
@@ -18342,7 +19479,7 @@ index 76c3180..8241937 100644
  end
  
  -- ── public API ──────────────────────────────────────────────────────────────
-@@ -1527,6 +1533,8 @@ function ShopController:open(category: string?, itemId: string?)
+@@ -1527,6 +1571,8 @@ function ShopController:open(category: string?, itemId: string?)
  		     somehow already up would silently ignore the request. ]]
  		renderCategory(state.category)
  		focusItem()
@@ -18351,6 +19488,35 @@ index 76c3180..8241937 100644
  		return
  	end
  	state.open = true
+@@ -1666,6 +1712,19 @@ function ShopController:start()
+ 				UiSound.play(AudioConfig.UI.WaveCleared)
+ 				showMessage("PURCHASED", COLOR.Accent)
+ 			end
++			--[[ One that turned out to be off sale leaves the wall, and one that
++			     turned out to be theirs comes back to it. The tabs with it. ]]
++			local hung = 0
++			for _, pass in PassConfig.Passes do
++				hung += if rack.byId[pass.id] then 1 else 0
++			end
++			if state.category == PASS_CATEGORY and hung ~= #offeredPasses() then
++				renderCategory(state.category)
++				GamepadFocus.capture(rack:buttonOf(state.selected))
++			else
++				-- Somebody at the guns keeps the one they are looking at.
++				placeTabs()
++			end
+ 			refresh()
+ 			--[[ The pass on show just became theirs: the same tag torn off and the
+ 			     same stamp a gun gets. No roll, because Robux never touch the
+@@ -1745,7 +1804,7 @@ function ShopController:start()
+ 	end))
+ 	trove:add(TabKeys.on(gui, ui.tabs, function(step: number)
+ 		UiSound.play(AudioConfig.UI.MenuHover)
+-		renderCategory(TabKeys.beside(EconomyConfig.Categories, state.category, step))
++		renderCategory(TabKeys.beside(categories(), state.category, step))
+ 		return rack:buttonOf(state.selected)
+ 	end))
+ end
 diff --git a/src/client/UI/SidePoster.lua b/src/client/UI/SidePoster.lua
 new file mode 100644
 index 0000000..66e217c
@@ -19823,6 +20989,36 @@ index 0000000..46955e8
 +end
 +
 +return TipLine
+diff --git a/src/client/UI/TitleFlicker.lua b/src/client/UI/TitleFlicker.lua
+index 5f2d738..b785d0a 100644
+--- a/src/client/UI/TitleFlicker.lua
++++ b/src/client/UI/TitleFlicker.lua
+@@ -36,11 +36,14 @@ export type TitleFlicker = {
+ 	endsAt: number,
+ 	nextAt: number,
+ 	depth: number,
++	once: boolean,
+ 	alphaAt: (self: TitleFlicker, now: number) -> number,
+ }
+ 
+-function TitleFlicker.new(): TitleFlicker
+-	return setmetatable({ endsAt = 0, nextAt = 0, depth = 0 }, TitleFlicker)
++--[[ `once`: a dip is one drop, with no buzz in it. For the menu's title, which is large, has a
++     bulb behind it that fails as well, and may not change more than three times in a second. ]]
++function TitleFlicker.new(once: boolean?): TitleFlicker
++	return setmetatable({ endsAt = 0, nextAt = 0, depth = 0, once = once == true }, TitleFlicker)
+ end
+ 
+ --[[ The transparency this fixture should sit at right now. Schedules its own
+@@ -54,7 +57,7 @@ function TitleFlicker:alphaAt(now: number): number
+ 
+ 	local alpha = BASE + BREATH * (0.5 + 0.5 * math.sin(now * BREATH_SPEED))
+ 	if now < self.endsAt then
+-		alpha += self.depth * (0.5 + 0.5 * math.sin(now * BUZZ_SPEED))
++		alpha += self.depth * (if self.once then 0.75 else 0.5 + 0.5 * math.sin(now * BUZZ_SPEED))
+ 	end
+ 	return math.clamp(alpha, 0, MAX)
+ end
 diff --git a/src/client/UI/TouchController.lua b/src/client/UI/TouchController.lua
 index be14dcc..413a956 100644
 --- a/src/client/UI/TouchController.lua
@@ -31529,10 +32725,19 @@ index 3d0d7fb..d1c3cba 100644
  
  --[[
 diff --git a/src/server/Round/MatchmakingService.lua b/src/server/Round/MatchmakingService.lua
-index 8dde188..6c52591 100644
+index 8dde188..371a561 100644
 --- a/src/server/Round/MatchmakingService.lua
 +++ b/src/server/Round/MatchmakingService.lua
-@@ -223,6 +223,8 @@ local along = {
+@@ -109,6 +109,8 @@ local REQUEST_COOLDOWN = 1
+ --[[ How many advertised servers to pull per browse. The map hands them back
+      fullest first, so the tail of a longer page is servers we would never pick. ]]
+ local BROWSE_COUNT = 24
++-- And to a page of the whole list (Matchmaking.ListPages). Roblox gives two hundred at most.
++local LIST_COUNT = 100
+ -- More than a server can hold: what the sort key of one that waits has on top of its players.
+ local LISTED_FIRST = 100
+ 
+@@ -223,6 +225,8 @@ local along = {
  	takenBy = setmetatable({}, { __mode = "k" }) :: any,
  	ownWay = setmetatable({}, { __mode = "k" }) :: any,
  	walkedOut = setmetatable({}, { __mode = "k" }) :: any,
@@ -31541,7 +32746,125 @@ index 8dde188..6c52591 100644
  	-- Who has been told that EVERY MAN FOR THEMSELVES cannot start for one, and cannot be searched for.
  	toldAlone = setmetatable({}, { __mode = "k" }) :: any,
  }
-@@ -1332,6 +1334,7 @@ local function beginRound(mode: string)
+@@ -659,10 +663,40 @@ local function isEntryJoinable(entry: any, mode: string): boolean
+ 	return false
+ end
+ 
++--[[ The rest of the servers there are, after the first page and onto it, for a list that is to be the
++     best of all. A page is asked for from where the last one ended. One that does not come ends it:
++     what is there already is a list. It costs a request for each server that is read, and there are
++     as many of those to spend as there are players to fill the servers. ]]
++local function readOn(map: any, page: { any })
++	local got = #page
++	local wanted = BROWSE_COUNT
++	for _ = 1, MM.ListPages do
++		local last = page[#page]
++		if got < wanted or typeof(last) ~= "table" then
++			return
++		end
++		wanted = LIST_COUNT
++		local ok, more = pcall(
++			map.GetRangeAsync,
++			map,
++			Enum.SortDirection.Descending,
++			LIST_COUNT,
++			nil,
++			{ key = last.key, sortKey = last.sortKey }
++		)
++		if not ok or typeof(more) ~= "table" then
++			return
++		end
++		got = #more
++		table.move(more, 1, got, #page + 1, page)
++	end
++end
++
+ --[[ Every other server running `mode` that would have this player, fullest
+      first. Returns an empty list in Studio, during an outage, and whenever the
+-     browser genuinely has nothing — all three mean the same thing to the caller. ]]
+-local function browse(mode: string): { any }
++     browser genuinely has nothing — all three mean the same thing to the caller.
++     Out of one page, which is enough for whoever is sent to the fullest; `all` of them for a list. ]]
++local function browse(mode: string, all: boolean?): { any }
+ 	local map = memoryMap()
+ 	if not map then
+ 		return {}
+@@ -674,11 +708,17 @@ local function browse(mode: string): { any }
+ 		return {}
+ 	end
+ 	remoteFailures = 0
++	if all then
++		readOn(map, page)
++	end
+ 
+ 	local candidates = {}
++	-- (One whose number of players changes between two pages is on both.)
++	local had: { [string]: boolean } = {}
+ 	for _, item in page do
+ 		local entry = if typeof(item) == "table" then item.value else nil
+-		if isEntryJoinable(entry, mode) then
++		if isEntryJoinable(entry, mode) and not had[entry.jobId] then
++			had[entry.jobId] = true
+ 			table.insert(candidates, entry)
+ 		end
+ 	end
+@@ -744,7 +784,7 @@ function MatchmakingService:advertise()
+ 		waveIndex = roundWaveIndex(),
+ 	}
+ 
+-	--[[ One page is all anybody reads, and a server where somebody waits for a second player
++	--[[ One page is all that QUICK MATCH reads, and a server where somebody waits for a second player
+ 	     has the fewest people of all. Those come first, or on a busy day nobody finds them;
+ 	     whoever reads the page puts it in their own order. ]]
+ 	local place = if mode == EVERYMAN and not running then LISTED_FIRST + players else players
+@@ -780,13 +820,12 @@ end
+ --[[
+ 	One round per server, so the lobby's mode is a vote.
+ 
+-	Every player present counts, and anyone who has not picked is counted for the
+-	default rather than abstaining: one person choosing Versus must not be able to
+-	drag three silent players into it, and a room that actually wants Versus still
+-	gets it. One silent player is another matter: that is a tie, and a tie goes to
+-	the one who picked. In a party's own server, once it has played, silence is no
+-	vote at all: whoever has said nothing there has just come in by the party's
+-	code, and goes along with what the others pick.
++	Whoever has not picked is no vote at all: they are still reading, and three of them
++	used to turn one person's CAMPAIGN into CLASSIC. It drags nobody into a fight against
++	players, which takes only those who asked for it (beginRound). Only while nothing that
++	was picked can be started here are they counted for the default, and in a party's own
++	server, once it has played, not even then. (Matchmaking.SilenceCounts is how it was:
++	each of them a vote for the default as soon as anybody had picked anything.)
+ 
+ 	EVERY MAN FOR THEMSELVES is asked for and never defaulted into: while it is all that
+ 	anybody here has picked, silence is no vote against it either, and whoever said
+@@ -799,9 +838,8 @@ end
+ 	the wrong mode.
+ 
+ 	── NOBODY HAS CHOSEN YET IS NOT A VOTE FOR THE DEFAULT ─────────────────────
+-	Silence counts as a vote for the default ONCE somebody has actually picked
+-	something — that is what stops one player dragging three quiet ones into
+-	Versus. It must not be what STARTS the lobby, and for a while it was: a
++	Silence may be counted for the default ONCE somebody has actually picked
++	something. It must not be what STARTS the lobby, and for a while it was: a
+ 	server with one player who had touched nothing claimed the default mode and
+ 	began counting down within a second of them spawning in.
+ 
+@@ -880,7 +918,13 @@ local function tallyPreferredMode(): string?
+ 	end
+ 
+ 	local picks: { [string]: number } = {}
+-	local silence = if IS_PRIVATE and begunHere then nil else GameModeConfig.DefaultMode
++	local decided = false
++	for _, player in players do
++		decided = decided or votes[desired[player] or ""] ~= nil
++	end
++	local silence = if (IS_PRIVATE and begunHere) or (decided and not MM.SilenceCounts)
++		then nil
++		else GameModeConfig.DefaultMode
+ 	for _, player in players do
+ 		local vote = desired[player] or silence
+ 		if vote and votes[vote] then
+@@ -1332,6 +1376,7 @@ local function beginRound(mode: string)
  	-- a party's START included.
  	table.clear(pickedFresh)
  	begunHere = true
@@ -31549,7 +32872,16 @@ index 8dde188..6c52591 100644
  	table.clear(along.takenBy)
  	table.clear(along.ownWay)
  	local lobbies = Registry.find("LobbyService")
-@@ -1706,6 +1709,7 @@ end
+@@ -1505,7 +1550,7 @@ local function joinListed(player: Player, jobId: any)
+ 		tell(player, "That list is out of date. Refresh it and pick again.", false)
+ 		return
+ 	end
+-	for _, entry in browse(row.mode) do
++	for _, entry in browse(row.mode, true) do
+ 		if entry.jobId == row.jobId then
+ 			tell(player, "Taking you to that server.", false)
+ 			if not teleportTo(player, { entry }, row.mode) then
+@@ -1706,6 +1751,7 @@ end
       along with their host again. ]]
  function MatchmakingService:cameBack(player: Player)
  	along.walkedOut[player] = nil
@@ -31557,7 +32889,24 @@ index 8dde188..6c52591 100644
  end
  
  --[[ One member brought along: their request made for them, and a line that says
-@@ -2267,6 +2271,36 @@ local function restUntil(): number
+@@ -1819,7 +1865,15 @@ function MatchmakingService:browseServers(mode: string): { any }
+ 	if not wanted then
+ 		return {}
+ 	end
+-	return browse(wanted)
++	local found = browse(wanted, true)
++	if MM.ListPages > 0 then
++		-- In the order QUICK MATCH would try them: one that has not begun, then the one with more people.
++		table.sort(found, QuickSearch.sooner)
++		for index = #found, MM.ListShown + 1, -1 do
++			found[index] = nil
++		end
++	end
++	return found
+ end
+ 
+ function MatchmakingService:getLobbyState(): { [string]: any }
+@@ -2267,6 +2321,36 @@ local function restUntil(): number
  	return if typeof(said) == "number" and said > now then said else now + MM.PostRoundDuration
  end
  
@@ -31594,7 +32943,7 @@ index 8dde188..6c52591 100644
  --[[ The lobby clock. Held rather than ticked whenever starting would be wrong,
       so there is exactly one moment a round can begin: the countdown reaching
       zero with enough people to play it. ]]
-@@ -2307,6 +2341,12 @@ local function stepLobby()
+@@ -2307,6 +2391,12 @@ local function stepLobby()
  		countdownEndsAt = math.min(countdownEndsAt, now + MM.LobbyCountdownWithFullServer)
  	end
  
@@ -31607,8 +32956,30 @@ index 8dde188..6c52591 100644
  	if now >= countdownEndsAt and not isHeld(mode) then
  		beginRound(mode)
  	end
+diff --git a/src/server/Round/QuickSearch.lua b/src/server/Round/QuickSearch.lua
+index fa41708..dbfabaf 100644
+--- a/src/server/Round/QuickSearch.lua
++++ b/src/server/Round/QuickSearch.lua
+@@ -51,7 +51,7 @@ function QuickSearch.better(a: Entry, b: Entry): boolean
+ end
+ 
+ -- What to try first: a round that has not begun, then the fuller one, then the mode that needs people most.
+-local function sooner(a: Entry, b: Entry): boolean
++function QuickSearch.sooner(a: Entry, b: Entry): boolean
+ 	if inLobby(a) ~= inLobby(b) then
+ 		return inLobby(a)
+ 	end
+@@ -74,7 +74,7 @@ function QuickSearch.pick(page: { Entry }, own: Entry?, only: string?, canJoin:
+ 				and QuickSearch.waits(own)
+ 				and QuickSearch.waits(entry)
+ 				and not QuickSearch.better(entry, own)
+-			if not theyCome and (best == nil or sooner(entry, best)) then
++			if not theyCome and (best == nil or QuickSearch.sooner(entry, best)) then
+ 				best = entry
+ 			end
+ 		end
 diff --git a/src/server/Round/RoundService.lua b/src/server/Round/RoundService.lua
-index bdbbf6c..9b305ea 100644
+index bdbbf6c..c32236a 100644
 --- a/src/server/Round/RoundService.lua
 +++ b/src/server/Round/RoundService.lua
 @@ -53,6 +53,7 @@ local AudioConfig = require(Shared.Config.AudioConfig)
@@ -31764,6 +33135,24 @@ index bdbbf6c..9b305ea 100644
  	else
  		setObjective("The team is down.")
  		say("", "They're all down.", SAY_ANNOUNCE)
+@@ -1960,7 +2021,7 @@ function RoundService:endRound(outcome: string)
+ 	     only held after a win: after a wipe it was twenty seconds of a countdown standing
+ 	     still, for somebody who had pressed PLAY AGAIN long before. ]]
+ 	local rest = if campaignRun or (outcome == Enums.RoundState.TeamWipe and not halfTime)
+-		then GameModeConfig.resultsTime(mode) + HOME_GAP
++		then GameModeConfig.resultsTime(mode, outcome == Enums.RoundState.TeamWipe) + HOME_GAP
+ 		else GameModeConfig.Matchmaking.PostRoundDuration
+ 	self.restUntil = serverNow() + rest
+ 
+@@ -1983,7 +2044,7 @@ function RoundService:endRound(outcome: string)
+ 		swap at the start of the next round is a reparent either way — the delay
+ 		costs presentation time, not loading time.
+ 	]]
+-	task.delay(GameModeConfig.resultsTime(mode), function()
++	task.delay(GameModeConfig.resultsTime(mode, outcome == Enums.RoundState.TeamWipe), function()
+ 		if mine ~= generation then
+ 			return
+ 		end
 @@ -2157,6 +2218,8 @@ function RoundService:_buildScores(): { [string]: any }
  				and state ~= Enums.SurvivorState.Incapacitated
  				and state ~= Enums.SurvivorState.LedgeHanging,
@@ -33886,7 +35275,7 @@ index d541465..084c28b 100644
  
  function ClassicConfig.isClassic(): boolean
 diff --git a/src/shared/Config/EconomyConfig.lua b/src/shared/Config/EconomyConfig.lua
-index a182d03..761ec03 100644
+index a182d03..8dbccaf 100644
 --- a/src/shared/Config/EconomyConfig.lua
 +++ b/src/shared/Config/EconomyConfig.lua
 @@ -112,6 +112,25 @@ EconomyConfig.StartingDollars = 2000
@@ -33915,6 +35304,15 @@ index a182d03..761ec03 100644
  --[[ The ceiling. Not a balance number — a storage one. DataStore values are
       JSON and a number that has been corrupted or tampered into something
       enormous should be clamped on the way in rather than written back out. ]]
+@@ -396,7 +415,7 @@ EconomyConfig.Catalogue = table.freeze({
+ 		category = "SECONDARY",
+ 		price = 24000,
+ 		prestige = true,
+-		blurb = "Four rockets. Kills the Tank, the horde, and you.",
++		blurb = "Four rockets. Kills a horde, and you. Hurts a Tank.",
+ 	},
+ 
+ 	--[[
 diff --git a/src/shared/Config/EventConfig.lua b/src/shared/Config/EventConfig.lua
 index 3b90853..13fc321 100644
 --- a/src/shared/Config/EventConfig.lua
@@ -34043,7 +35441,7 @@ index 1ac1cb1..ed04b78 100644
  
  --[[
 diff --git a/src/shared/Config/GameModeConfig.lua b/src/shared/Config/GameModeConfig.lua
-index 542d9ee..b86086b 100644
+index 542d9ee..6375a9a 100644
 --- a/src/shared/Config/GameModeConfig.lua
 +++ b/src/shared/Config/GameModeConfig.lua
 @@ -715,7 +715,7 @@ export type HeadcountRow = {
@@ -34106,6 +35504,44 @@ index 542d9ee..b86086b 100644
 +	LobbyCountdownAlone = 5,
  	--[[
  		The end of a round, in two acts.
+ 
+@@ -1134,11 +1142,21 @@ GameModeConfig.Matchmaking = table.freeze({
+ 	     has to stay under PostRoundDuration. PLAY AGAIN and MAIN MENU are up after two seconds,
+ 	     for whoever will not wait. ]]
+ 	CampaignResultsDuration = 20,
++	--[[ And after the last half of a VERSUS match that the survivors did not see the end of. The server says who has
++	     won the match a moment after that poster is up, and nothing else says it. No vote follows this one either. ]]
++	MatchResultsDuration = 14,
+ 	PostRoundDuration = 30, -- results, then the vote, then back to the lobby
+ 
+ 	MemoryStoreMapName = "FL_OpenRounds",
+ 	MemoryStoreTtl = 90, -- seconds; a server must re-advertise inside this window
+ 	AdvertiseInterval = 30,
++	--[[ The list of servers somebody opens: how many pages of a hundred are read for it, so that
++	     it is the best of all there are and not of the fullest two dozen, and how many of
++	     them are shown. No pages is the list as it was: one read, of 24. ]]
++	ListPages = 5,
++	ListShown = 24,
++	-- Whether somebody who has not picked a mode is a vote for the default while others have picked one.
++	SilenceCounts = false,
+ 	-- QUICK MATCH: how often somebody who waits looks at the other servers again, and after
+ 	-- how long they are told that nobody is around. It goes on looking either way.
+ 	SearchBrowseEvery = 6,
+@@ -1190,11 +1208,13 @@ GameModeConfig.Matchmaking = table.freeze({
+ })
+ 
+ --[[ How long the results have the screen after a round of `mode`: when the server sends the
+-     team home or opens the vote, and what the poster's own clock counts to. ]]
+-function GameModeConfig.resultsTime(mode: string): number
++     team home or opens the vote, and what the poster's own clock counts to. `wiped`: the
++     survivors did not make it, and nobody votes. ]]
++function GameModeConfig.resultsTime(mode: string, wiped: boolean?): number
+ 	local times = GameModeConfig.Matchmaking
+ 	return if mode == GameModeConfig.Modes.Campaign
+ 		then times.CampaignResultsDuration
++		elseif mode == GameModeConfig.Modes.Versus and wiped then times.MatchResultsDuration
+ 		else times.ResultsDuration
+ end
  
 diff --git a/src/shared/Config/GunsmithConfig.lua b/src/shared/Config/GunsmithConfig.lua
 index 0fe07d4..12f3675 100644
@@ -34799,7 +36235,7 @@ index ffa9a60..649e714 100644
  	-- For somebody a round took out of the middle of the tour, or before they had begun it.
  	rest = "SHOW ME THE REST",
 diff --git a/src/shared/Config/UITheme.lua b/src/shared/Config/UITheme.lua
-index 66ebab8..16a4c69 100644
+index 66ebab8..a4d27e7 100644
 --- a/src/shared/Config/UITheme.lua
 +++ b/src/shared/Config/UITheme.lua
 @@ -705,6 +705,12 @@ UITheme.Panel = table.freeze({
@@ -34865,6 +36301,51 @@ index 66ebab8..16a4c69 100644
  })
  
  --[[
+@@ -1698,11 +1740,17 @@ UITheme.MenuFeel = table.freeze({
+ 	ChromeFloor = 0.3,
+ 	IntroHold = 0.04,
+ 	--[[ {at, length, level}: when a flick fires, how long it holds, and how
+-	     bright the backdrop goes for it. Two discrete flicks, not a strobe.
+-	     ReturnFlick is the single one a return from a round gets. ]]
+-	IntroFlicks = table.freeze({ table.freeze({ 0.12, 0.05, 0.70 }), table.freeze({ 0.34, 0.04, 0.85 }) }),
++	     bright the backdrop goes for it. One, and then it catches: with a
++	     second one between them the picture changed five times in half a
++	     second, and three in any second are the most a whole screen may.
++	     ReturnFlick is what a return from a round gets. ]]
++	IntroFlicks = table.freeze({ table.freeze({ 0.12, 0.07, 0.75 }) }),
+ 	IntroOnAt = 0.55,
+ 	IntroRamp = 0.25,
++	--[[ LIGHT, from IntroOnAt: on with the bulb, out once when that is over, and on
++	     for good. With the flick before it that is never a fourth change in
++	     one second, and the photograph comes on in the same frame (ArtAt). ]]
++	IntroStrike = table.freeze({ 0.66, 0.10 }),
+ 	KickerAt = 0.40,
+ 	KickerTime = 0.3,
+ 	FadingFrom = 1.10,
+@@ -1724,10 +1772,10 @@ UITheme.MenuFeel = table.freeze({
+ 	ReducedFade = 0.4,
+ 	--[[ The cold open's beats (UI/MenuIntro): the letterbox closes from
+ 	     BarsAt over BarsTime (outCubic) as the gate fades in, and the NOW
+-	     SHOWING sheet's photograph strikes on at ArtAt, silently. ]]
++	     SHOWING sheet's photograph comes on at ArtAt, silently, as LIGHT does. ]]
+ 	BarsAt = 0.30,
+ 	BarsTime = 0.5,
+-	ArtAt = 0.95,
++	ArtAt = 1.31,
+ })
+ 
+ --[[
+@@ -2354,8 +2402,8 @@ UITheme.Outbreak = table.freeze({
+ 	OutsideHushBelow = 10,
+ 	OutsideHush = 0.2,
+ 	OutsidePoll = 0.25,
+-	-- The heavy one, footfalls overhead: the bulb dips twice, {at, level, seconds}.
+-	Dips = table.freeze({ table.freeze({ 0.25, 0.62, 0.07 }), table.freeze({ 0.47, 0.8, 0.05 }) }),
++	-- The heavy one, footfalls overhead: the bulb dips twice, a second apart, {at, level, seconds}.
++	Dips = table.freeze({ table.freeze({ 0.25, 0.62, 0.07 }), table.freeze({ 1.3, 0.8, 0.05 }) }),
+ 	DustAt = 0.3,
+ 	DustCount = 8,
+ 	DustCountTouch = 4,
 diff --git a/src/shared/Config/WallyConfig.lua b/src/shared/Config/WallyConfig.lua
 index ee8fa69..ed58b00 100644
 --- a/src/shared/Config/WallyConfig.lua
@@ -36236,7 +37717,7 @@ index 85356b9..79c3826 100644
  		and findFolder(root, DestructionConfig.Destructible.FolderName)
 diff --git a/tests/rig/README.md b/tests/rig/README.md
 new file mode 100644
-index 0000000..d12cf40
+index 0000000..574b92a
 --- /dev/null
 +++ b/tests/rig/README.md
 @@ -0,0 +1,506 @@
@@ -36721,7 +38202,7 @@ index 0000000..d12cf40
 +
 +### Switches
 +
-+`signals=immediate` (deferred otherwise), `hz=60`, `studio=1`, `reduced=1` (Reduce Motion), `console=1`, `assets=fail`, `avatar=fail`, `shop=fail`, `topbar=safe` (below), `limit=<virtual seconds>`, `limit_s=<real ones>`, `all=1` (says every check), `v=1` (what the game prints and warns), `pictures='{"rbxassetid://1":"/a.png"}'`.
++`signals=immediate` (deferred otherwise), `hz=60`, `studio=1`, `reduced=1` (Reduce Motion), `console=1`, `assets=fail`, `avatar=fail`, `shop=fail` (`slow`: ten seconds for an answer, `off`: the passes are off sale), `topbar=safe` (below), `limit=<virtual seconds>`, `limit_s=<real ones>`, `all=1` (says every check), `v=1` (what the game prints and warns), `pictures='{"rbxassetid://1":"/a.png"}'`.
 +
 +### Pictures
 +
@@ -52941,7 +54422,7 @@ index 0000000..401d4a0
 +end
 diff --git a/tests/rig/client/services.luau b/tests/rig/client/services.luau
 new file mode 100644
-index 0000000..697a2df
+index 0000000..1d5ced3
 --- /dev/null
 +++ b/tests/rig/client/services.luau
 @@ -0,0 +1,640 @@
@@ -53507,14 +54988,14 @@ index 0000000..697a2df
 +		SetTeleportGui = function() end,
 +	})
 +	local function productInfo(_, id: number, kind)
-+		task.wait(0.1)
++		task.wait(if options.shop == "slow" then 10 else 0.1)
 +		if options.shop == "fail" then
 +			error("HTTP 500 (Internal Server Error)", 2)
 +		end
 +		return {
 +			Name = "Pass " .. id,
-+			PriceInRobux = 199,
-+			IsForSale = true,
++			PriceInRobux = if options.shop == "off" then nil else 199,
++			IsForSale = options.shop ~= "off",
 +			AssetId = id,
 +			ProductId = id,
 +			Description = "",
@@ -54567,7 +56048,7 @@ index 0000000..fcfbf79
 +end
 diff --git a/tests/rig/client/world.luau b/tests/rig/client/world.luau
 new file mode 100644
-index 0000000..84390d7
+index 0000000..6ca0cfb
 --- /dev/null
 +++ b/tests/rig/client/world.luau
 @@ -0,0 +1,528 @@
@@ -54659,7 +56140,7 @@ index 0000000..84390d7
 +		-- `by` is what every part's frame is multiplied with from the left.
 +		for _, each in object._k do
 +			if each._c.isa.BasePart then
-+				I.put(each, "CFrame", by * each._p.CFrame)
++				I.put(each, "CFrame", T.straight(by * each._p.CFrame))
 +				follow(each)
 +			elseif each._c.isa.Model and each._b and each._b.pivot then
 +				each._b.pivot = by * each._b.pivot
@@ -54674,7 +56155,7 @@ index 0000000..84390d7
 +			local from = pivotOf(self)
 +			local by = to * from:Inverse()
 +			if self._c.isa.BasePart then
-+				I.put(self, "CFrame", to * self._p.PivotOffset:Inverse())
++				I.put(self, "CFrame", T.straight(to * self._p.PivotOffset:Inverse()))
 +				follow(self)
 +			elseif self._c.name == "Camera" then
 +				I.put(self, "CFrame", to)
@@ -55976,10 +57457,10 @@ index 0000000..ae52bf2
 +end
 diff --git a/tests/rig/core/instance.luau b/tests/rig/core/instance.luau
 new file mode 100644
-index 0000000..b757b67
+index 0000000..dcb06de
 --- /dev/null
 +++ b/tests/rig/core/instance.luau
-@@ -0,0 +1,1103 @@
+@@ -0,0 +1,1130 @@
 +--!native
 +--[[
 +	instance — the tree: Instance.new, parents and children, attributes, tags, Clone, Destroy, and every property
@@ -56234,7 +57715,34 @@ index 0000000..b757b67
 +		end
 +		notify(self, key)
 +	end
++	-- A place, a turn or a speed that is not a number (0/0): once a body has one, nothing gets it back.
++	local function noNumber(value: any): boolean
++		local kind = typeof(value)
++		if kind == "Vector3" then
++			return value ~= value or value.X ~= value.X or value.Y ~= value.Y or value.Z ~= value.Z
++		elseif kind == "CFrame" then
++			local p, look, up = value.Position, value.LookVector, value.UpVector
++			return p.X ~= p.X or p.Y ~= p.Y or p.Z ~= p.Z or look.X ~= look.X or up.Y ~= up.Y
++		end
++		return kind == "number" and value ~= value
++	end
++	I.noNumber = noNumber
++	function I.sayNoNumber(value: any, what: string)
++		if noNumber(value) then
++			S.report(what .. " was given something that is not a number (0/0)", debug.traceback())
++		end
++	end
 +	local function newIndex(self, key, value)
++		if noNumber(value) then
++			S.report(
++				string.format(
++					"%s.%s was given something that is not a number (0/0)",
++					self._p.ClassName,
++					tostring(key)
++				),
++				debug.traceback()
++			)
++		end
 +		assign(self, key, value)
 +	end
 +
@@ -57479,10 +58987,10 @@ index 0000000..c039569
 +end
 diff --git a/tests/rig/core/scheduler.luau b/tests/rig/core/scheduler.luau
 new file mode 100644
-index 0000000..e3c9128
+index 0000000..aad400e
 --- /dev/null
 +++ b/tests/rig/core/scheduler.luau
-@@ -0,0 +1,503 @@
+@@ -0,0 +1,517 @@
 +--!native
 +--[[
 +	scheduler — time that is only counted, threads, signals and the order of a frame.
@@ -57693,7 +59201,20 @@ index 0000000..e3c9128
 +		deferCall(entry)
 +		return thread
 +	end
++	--[[ A wait of "not a number" seconds. In the heap below it would be neither before nor after anything else, and
++	     everything behind it would wait for good. What Roblox makes of one is not written down anywhere. ]]
++	local function isNumber(seconds: any, who: string): any
++		if seconds ~= seconds then
++			S.report(
++				string.format("task.%s was given a time that is not a number (0/0)", who),
++				debug.traceback()
++			)
++			return 0
++		end
++		return seconds
++	end
 +	function task.delay(seconds: number?, f: any, ...)
++		seconds = isNumber(seconds, "delay")
 +		if f == nil then
 +			error("invalid argument #2 to 'delay' (function or thread expected)", 2)
 +		end
@@ -57705,6 +59226,7 @@ index 0000000..e3c9128
 +		return thread
 +	end
 +	function task.wait(seconds: number?): number
++		seconds = isNumber(seconds, "wait")
 +		local thread = running()
 +		local from = S.now
 +		local entry = { thread = thread, at = from + math.max(tonumber(seconds) or 0, 0), n = 0 }
@@ -58861,10 +60383,10 @@ index 0000000..0587fa4
 +end
 diff --git a/tests/rig/core/types.luau b/tests/rig/core/types.luau
 new file mode 100644
-index 0000000..2fdc4fb
+index 0000000..d63b01a
 --- /dev/null
 +++ b/tests/rig/core/types.luau
-@@ -0,0 +1,1584 @@
+@@ -0,0 +1,1597 @@
 +--!native
 +--[[
 +	types — Roblox's value types: Vector3, CFrame, Color3, UDim2, sequences, Random, RaycastParams and the rest.
@@ -59529,6 +61051,19 @@ index 0000000..2fdc4fb
 +	local look = self.LookVector - up * dot(self.LookVector, up)
 +	look /= magnitude(look)
 +	return make(self.Position, cross(look, up), up, look)
++end
++--[[ What Roblox does to whatever a part's CFrame is given (CFrame:Orthonormalize says so). Without it a body moved from
++     its own pivot in every frame has three times the rounding of one frame in the next: at the end of a long charge it
++     was infinitely far away, and then its place was not a number. ]]
++local STRAIGHT = 1e-6
++function T.straight(cf: any): any
++	local r: vector, u: vector, k: vector = cf.RightVector, cf.UpVector, cf.LookVector
++	local long = create(dot(r, r) - 1, dot(u, u) - 1, dot(k, k) - 1)
++	local skew = create(dot(r, u), dot(u, k), dot(r, k))
++	if magnitude(long) > STRAIGHT or magnitude(skew) > STRAIGHT then
++		return C.Orthonormalize(cf)
++	end
++	return cf
 +end
 +function C.FuzzyEq(self, other, epsilon: number?)
 +	local e = epsilon or 1e-5
@@ -69762,10 +71297,10 @@ index 0000000..68c8522
 +}
 diff --git a/tests/rig/scenarios/engine.luau b/tests/rig/scenarios/engine.luau
 new file mode 100644
-index 0000000..d382e3e
+index 0000000..8a0ef3b
 --- /dev/null
 +++ b/tests/rig/scenarios/engine.luau
-@@ -0,0 +1,320 @@
+@@ -0,0 +1,352 @@
 +--[[
 +	engine — the test of the test engine: what Roblox is known to do, asked of the engine itself. If this fails, what the
 +	other scenarios say is worth nothing.
@@ -70017,6 +71552,38 @@ index 0000000..d382e3e
 +		S.expect(near(lid.Position.Y - crate.Position.Y, 1.25, 0.01), "its lid did not come with it")
 +		crate.CFrame = CF.new(far + V3(-20, 10, 10))
 +		S.expect(near(lid.Position.Z - far.Z, 10, 0.01), "a weld does not carry its other part")
++		-- A model moved from its own pivot in every frame stays what it is, however long that goes on.
++		local fan = new("Model", world)
++		local hub, wing = new("Part"), new("Part")
++		hub.Anchored, wing.Anchored = true, true
++		hub.CFrame, wing.CFrame = CF.new(far + V3(0, 60, 0)), CF.new(far + V3(3, 60, 0))
++		hub.Parent, wing.Parent = fan, fan
++		fan.PrimaryPart = hub
++		for _ = 1, 900 do
++			fan:PivotTo(fan:GetPivot() * CF.Angles(0.01, 0.02, 0) + V3(0.01, 0, 0))
++		end
++		S.expect(
++			near(hub.CFrame.RightVector.Magnitude, 1, 1e-4)
++				and near((wing.Position - hub.Position).Magnitude, 3, 0.01),
++			"after 900 steps its axis is %.3g long and its wing %.3g away",
++			hub.CFrame.RightVector.Magnitude,
++			(wing.Position - hub.Position).Magnitude
++		)
++		fan:Destroy()
++		-- What is not a number is named where it is given, and the clock goes on.
++		local log, none = Sch.errors, 0 / 0
++		local had = #log
++		local woke = false
++		Sch.task.delay(none, function()
++			woke = true
++		end)
++		wing.Transparency = none
++		hub.CFrame = CF.new(none, 0, 0)
++		S.wait(0.2)
++		S.expect(#log == had + 3 and woke, "of three such values %d were named", #log - had)
++		while #log > had do
++			table.remove(log)
++		end
 +
 +		-- ── time ────────────────────────────────────────────────────────────
 +		local order = {}
@@ -71996,17 +73563,241 @@ index 0000000..ba23dcb
 +		end
 +	end,
 +}
+diff --git a/tests/rig/scenarios/fix_menu_rpg.luau b/tests/rig/scenarios/fix_menu_rpg.luau
+new file mode 100644
+index 0000000..4a53a7a
+--- /dev/null
++++ b/tests/rig/scenarios/fix_menu_rpg.luau
+@@ -0,0 +1,49 @@
++--[[
++	fix_menu_rpg — what the shop says of the RPG-7 is what it does: all the rockets there are for it, each of them right on
++	the Tank of four players, leave him standing. (Alone he has an eighth of his health, and one or two are enough: that
++	is why the words say that it hurts him, and not that it does not kill him.)
++]]
++
++return {
++	seconds = 300,
++	config = { studio = true },
++	run = function(S)
++		local checks = S.use("checks")
++		local definition = S.lib("Config/WeaponConfig").get("RPG7")
++		local words = S.lib("Config/EconomyConfig").get("RPG7").blurb
++		local rockets = definition.magSize + definition.reserveMax
++		S.expect(
++			rockets == 4 and string.find(words, "Four rockets"),
++			"%d rockets, and it says: %s",
++			rockets,
++			words
++		)
++
++		local clients = S.round({ map = S.opt("map", "Zombieville"), players = 4 })
++		S.ready(clients)
++		S.till(function()
++			return S.attr("FL_WavePhase") == "Active"
++		end, 60, "the first wave is on")
++		S.expect(checks.switch("Calm:on"))
++		S.expect(checks.switch("Tank"))
++		local tank = S.till(function()
++			return S.service("InfectedService"):getAlive("Tank")[1]
++		end, 40, "the Tank is there")
++		local full = tank:GetAttribute("FL_Health")
++		S.log("he stands with %d of %d", full, tank:GetAttribute("FL_MaxHealth"))
++		for _ = 1, rockets do
++			S.service("DamageService"):applyExplosion(
++				tank:GetPivot().Position,
++				definition.blastRadius,
++				definition.blastDamage,
++				{ attacker = clients[1].player, damageType = "Explosive", weaponId = "RPG7" }
++			)
++			S.wait(0.5)
++		end
++		local left = tank:GetAttribute("FL_Health") or 0
++		S.log("a Tank of %d has %d left after %d rockets", full, left, rockets)
++		S.expect(left < full, "the rockets do hurt him")
++		S.expect(left > 0, "%d rockets killed him", rockets)
++		S.expect(string.find(words, "Kills the Tank") == nil, "and it says that they kill him: %s", words)
++	end,
++}
+diff --git a/tests/rig/scenarios/fix_menu_servers.luau b/tests/rig/scenarios/fix_menu_servers.luau
+new file mode 100644
+index 0000000..9ccb72b
+--- /dev/null
++++ b/tests/rig/scenarios/fix_menu_servers.luau
+@@ -0,0 +1,105 @@
++--[[
++	fix_menu_servers — the list of servers is the best of all there are. A busy evening: seventy servers of CLASSIC with
++	more people on each than on the nine that play VERSUS, which come last in what Roblox keeps. Whoever asks for VERSUS
++	sees those nine, first the ones that have not begun, then the fuller ones, and can go to each of them. Of CLASSIC they
++	see the two dozen best, each once, in the same order; and with nobody else about, nothing.
++]]
++
++return {
++	seconds = 300,
++	run = function(S)
++		local GameModes = S.lib("Config/GameModeConfig")
++		local MM = GameModes.Matchmaking
++		local c = S.join("Ana")
++		S.till(function()
++			return c.loaded
++		end, 30, "loaded")
++		local kept = {}
++		S.E.memory[MM.MemoryStoreMapName] = kept
++		local function server(id: string, mode: string, state: string, players: number, wave: number?)
++			kept[id] = {
++				value = { jobId = id, mode = mode, state = state, players = players, waveIndex = wave or 0 },
++				sortKey = players,
++				ends = math.huge,
++			}
++		end
++		local function list(mode: string): { any }
++			local before = c.count.ServerListUpdated or 0
++			S.wait(3)
++			c.fire("RequestServerList", mode)
++			S.till(function()
++				return (c.count.ServerListUpdated or 0) > before
++			end, 10, "the list comes")
++			return c.last.ServerListUpdated[1].servers
++		end
++		local function ids(rows: { any }): string
++			local out = {}
++			for _, row in rows do
++				table.insert(out, row.jobId)
++			end
++			return table.concat(out, " ")
++		end
++
++		S.expect(#list("Classic") == 0, "servers where there are none")
++
++		for index = 1, 70 do
++			-- One in ten has not begun.
++			local waits = index % 10 == 0
++			server(
++				string.format("classic%02d", index),
++				"Classic",
++				if waits then "Lobby" else "InProgress",
++				2 + index % 6,
++				if waits then 0 else index % 5 + 1
++			)
++		end
++		server("versus-a", "Versus", "InProgress", 1, 1)
++		server("versus-b", "Versus", "Lobby", 1)
++		for index = 1, 6 do
++			server("versus-" .. index, "Versus", "InProgress", 1, 1)
++		end
++		server("versus-late", "Versus", "InProgress", 1, 14)
++		server("versus-full", "Versus", "Lobby", GameModes.Versus.MaxPlayers)
++
++		local rows = list("Versus")
++		S.log("VERSUS: %s", ids(rows))
++		S.expect(#rows == 8, "%d of 8 servers with VERSUS are on the list", #rows)
++		S.expect(rows[1] and rows[1].jobId == "versus-b", "first the one that has not begun")
++
++		rows = list("Classic")
++		S.log("CLASSIC: %s", ids(rows))
++		S.expect(#rows == MM.ListShown, "%d servers with CLASSIC are shown", #rows)
++		local seen, begun, last = {}, false, math.huge
++		for _, row in rows do
++			S.expect(not seen[row.jobId], "%s is on it twice", row.jobId)
++			seen[row.jobId] = true
++			if row.state ~= "Lobby" and not begun then
++				begun, last = true, math.huge
++			end
++			S.expect(
++				row.state ~= "Lobby" or not begun,
++				"%s waits and comes after one that has begun",
++				row.jobId
++			)
++			S.expect(row.players <= last, "%s is fuller than the one before it", row.jobId)
++			last = row.players
++		end
++		local waiting = 0
++		for index = 10, 70, 10 do
++			waiting += if seen["classic" .. index] then 1 else 0
++		end
++		S.expect(waiting == 7, "%d of the 7 that have not begun are shown", waiting)
++
++		-- A store that says nothing is an empty list, and no error.
++		S.E.memoryDown = true
++		S.expect(#list("Versus") == 0, "a list out of a store that is down")
++		S.E.memoryDown = false
++
++		-- And the last of them can be gone to.
++		list("Versus")
++		c.fire("RequestMode", "Versus", "versus-6")
++		S.wait(2)
++		local went = S.E.teleports[#S.E.teleports]
++		S.expect(went ~= nil, "nobody was sent anywhere")
++	end,
++}
+diff --git a/tests/rig/scenarios/fix_menu_silence.luau b/tests/rig/scenarios/fix_menu_silence.luau
+new file mode 100644
+index 0000000..70bfff1
+--- /dev/null
++++ b/tests/rig/scenarios/fix_menu_silence.luau
+@@ -0,0 +1,51 @@
++--[[
++	fix_menu_silence — whoever has not picked a mode yet is no vote for one. Four people in the menu: with nobody deciding
++	the lobby waits; one picks CAMPAIGN and that is what comes, whatever three do not say; somebody else's CLASSIC is one
++	vote against it and no more; and where the only pick is one that cannot start here, it is CLASSIC as it always was.
++]]
++
++return {
++	seconds = 300,
++	run = function(S)
++		local clients = { S.join("Ana"), S.join("Ben"), S.join("Cat"), S.join("Dan") }
++		S.till(function()
++			for _, c in clients do
++				if not c.loaded then
++					return false
++				end
++			end
++			return true
++		end, 30, "everybody has loaded")
++		local ana, ben, cat = clients[1], clients[2], clients[3]
++		local function lobby(): any
++			return ana.last.LobbyStateChanged[1]
++		end
++		S.wait(6)
++		S.expect(lobby().awaitingChoice == true, "nobody has decided, and it counts down")
++
++		ana.fire("RequestMode", "Campaign")
++		S.wait(2)
++		S.expect(lobby().mode == "Campaign", "one of four picks CAMPAIGN and it is %s", lobby().mode)
++		S.expect(lobby().pickedBy == "Ana", "picked by %s", tostring(lobby().pickedBy))
++
++		-- One each is a tie, which stays what it is.
++		ben.fire("RequestMode", "Classic")
++		S.wait(2)
++		S.expect(lobby().mode == "Campaign", "one against one is %s", lobby().mode)
++		cat.fire("RequestMode", "Classic")
++		S.wait(2)
++		S.expect(lobby().mode == "Classic", "two against one is %s", lobby().mode)
++
++		-- A mode for four that one person asks for, on a new server.
++		S.restart()
++		local eve = S.join("Eve")
++		local others = { S.join("Fay"), S.join("Gus"), S.join("Hal") }
++		S.till(function()
++			return eve.loaded and others[1].loaded and others[2].loaded and others[3].loaded
++		end, 30, "they have loaded")
++		eve.fire("RequestMode", "Versus")
++		S.wait(2)
++		local now = eve.last.LobbyStateChanged[1]
++		S.expect(now.mode == "Classic", "VERSUS for one of four is %s", now.mode)
++	end,
++}
 diff --git a/tests/rig/scenarios/fix_results_versus.luau b/tests/rig/scenarios/fix_results_versus.luau
 new file mode 100644
-index 0000000..badd28e
+index 0000000..b099ff0
 --- /dev/null
 +++ b/tests/rig/scenarios/fix_results_versus.luau
-@@ -0,0 +1,166 @@
+@@ -0,0 +1,187 @@
 +--[[
 +	fix_results_versus — what the posters of a VERSUS match are told, while people leave it at the worst moment: whose
 +	row says `infected` is who played them in the half that ended, also for somebody whose match ends with the other
-+	side gone; who won comes after the poster and once, with the points of the side it is sent to; and a Classic round
-+	on the same server afterwards says neither.
++	side gone; who won comes after the poster and once, with the points of the side it is sent to; that poster stays up
++	for as long as MatchResultsDuration says and then the team goes home; and a Classic round on the same server
++	afterwards says neither and has its own eight seconds.
 +]]
 +
 +return {
@@ -72014,6 +73805,17 @@ index 0000000..badd28e
 +	config = { studio = true },
 +	run = function(S)
 +		local GA = S.lib("Net/Attributes").Game
++		local MM = S.lib("Config/GameModeConfig").Matchmaking
++		local clock = S.G.core.S
++		-- How long after `from` this player is sent home to the menu.
++		local function home(c, from: number, seconds: number, tag: string)
++			S.till(function()
++				return c.gone or c.get("Player", "LeftMatch") == true
++			end, 40, tag .. ": everybody goes home")
++			local took = clock.now - from
++			S.log("%s: %s is sent home after %.1f s", tag, c.name, took)
++			S.expect(math.abs(took - seconds) <= 1, "%s: sent home after %.1f s, not %d", tag, took, seconds)
++		end
 +		for _, case in { "all stay", "one leaves the match", "one is gone at half time", "a side is gone" } do
 +			local clients = S.round({ mode = "Versus", map = "Clinton", players = 4 })
 +			local told = {}
@@ -72109,7 +73911,9 @@ index 0000000..badd28e
 +			for _, c in clients do
 +				table.clear(told[c])
 +			end
-+			if S.attr(GA.RoundState) == "InProgress" then
++			local ended = clock.now
++			local whole = S.attr(GA.RoundState) == "InProgress"
++			if whole then
 +				S.service("RoundService"):endRound("TeamWipe")
 +			end
 +			S.wait(1)
@@ -72147,6 +73951,11 @@ index 0000000..badd28e
 +					)
 +				end
 +			end
++			if whole then
++				for c in was do
++					home(c, ended, MM.MatchResultsDuration, case)
++				end
++			end
 +			S.restart()
 +		end
 +
@@ -72160,12 +73969,14 @@ index 0000000..badd28e
 +			return S.attr(GA.RoundState) == "InProgress"
 +		end, 60, "Classic runs")
 +		S.wait(5)
++		local ended = clock.now
 +		S.service("RoundService"):endRound("TeamWipe")
 +		S.wait(1)
 +		for name, row in last and last.scores or {} do
 +			S.expect(row.infected == nil, "Classic: nobody is infected (%s)", name)
 +		end
 +		S.expect(last ~= nil, "Classic: there is a poster")
++		home(clients[1], ended, MM.ResultsDuration, "Classic")
 +	end,
 +}
 diff --git a/tests/rig/scenarios/fix_season_early.luau b/tests/rig/scenarios/fix_season_early.luau
@@ -89964,6 +91775,554 @@ index 0000000..df17133
 +	end
 +	sheet:Destroy()
 +end
+diff --git a/tests/rig/scenes/fix_menu_later.luau b/tests/rig/scenes/fix_menu_later.luau
+new file mode 100644
+index 0000000..952c9bf
+--- /dev/null
++++ b/tests/rig/scenes/fix_menu_later.luau
+@@ -0,0 +1,92 @@
++--[[
++	fix_menu_later — what the menu holds before anybody has pressed anything, and that a page which is built later (UI/Later)
++	is all there in the very frame it is asked for: by its word, at once and without one, and on a controller. THE
++	STREET is one of them: a season began three days ago. The vote for how hard it is to be has its sheets before it is on
++	the screen. Run with boot=0.
++]]
++require(moduleAt("shared/Config/SeasonConfig")).StartsAt = os.time() - 3 * 86400
++boot()
++Registry, PA = require(moduleAt("shared/Util/Registry")), require(moduleAt("shared/Net/Attributes")).Player
++
++local function all(object: Instance): number
++	return #object:GetDescendants() + 1
++end
++
++menu()
++run(3)
++local standing = all(playerGui)
++print("INSTANCES", standing)
++-- It was 9,094 on an iPhone 14 and 9,151 on a computer in alpha 80a.
++expect(standing <= 6060, "the menu alone holds %d instances", standing)
++SHOT("menu")
++
++local Menu = Registry.find("MainMenuController")
++local PAGES = {
++	{ word = "Inventory", gui = "FL_Inventory", least = 700, name = "InventoryController" },
++	{ word = "Career", gui = "FL_Career", least = 700, name = "CareerController" },
++	{ word = "Gunsmith", gui = "FL_Gunsmith", least = 700, name = "GunsmithController" },
++	{ word = "Season", gui = "FL_Season", least = 300, name = "SeasonController" },
++}
++
++--[[ Half of the devices press the words, which builds a page as the word is reached for. The rest call the page by
++     itself, with nothing before it: as the player list, the shop and Wally's tour do. ]]
++local pressed = DEVICE.pad or DEVICE.name == "iphone14" or DEVICE.name == "ipad9"
++for _, page in PAGES do
++	local word = Menu:spot(page.word)[1]
++	expect(word ~= nil, "%s is a word of the menu", page.word)
++	if word then
++		local gui, controller = playerGui[page.gui], Registry.find(page.name)
++		if pressed then
++			tap(word)
++		else
++			controller:open()
++		end
++		local first = all(gui)
++		expect(gui.Enabled and controller:isOpen(), "%s opens", page.word)
++		expect(first >= page.least, "%s is there at once (%d instances)", page.word, first)
++		run(1.5)
++		local later = all(gui)
++		-- (Its own list may be filled by an answer that comes a moment later.)
++		expect(first >= later * 0.8, "%s: %d at once and %d a moment later", page.word, first, later)
++		SHOT(string.lower(page.word))
++		-- The way back is still its own.
++		if DEVICE.pad then
++			pad(Enum.KeyCode.ButtonB)
++		else
++			controller:close()
++		end
++		run(1.2)
++		expect(not controller:isOpen() and not gui.Enabled, "%s closes", page.word)
++		-- And once more: nothing is built twice.
++		controller:open()
++		run(1.5)
++		expect(all(gui) <= later * 1.1, "%s is not built twice (%d, then %d)", page.word, later, all(gui))
++		controller:close()
++		run(1.2)
++	end
++end
++-- Whoever has been to all of them has no more than there was at the start before.
++print("AFTER ALL OF THEM", all(playerGui))
++
++-- ── how hard it is to be ────────────────────────────────────────────────────
++local function ask(open: boolean)
++	hear("DifficultyVoteState", {
++		open = open,
++		endsAt = workspace:GetServerTimeNow() + 12,
++		votes = {},
++		voters = 2,
++		alone = false,
++	})
++end
++local sheets = playerGui.FL_Difficulty
++local asked = false
++sheets:GetPropertyChangedSignal("Enabled"):Connect(function()
++	if sheets.Enabled then
++		asked = true
++		expect(all(sheets) > 800, "the sheets are there as the vote comes up (%d)", all(sheets))
++	end
++end)
++ask(true)
++run(2.5)
++expect(asked, "the vote came up")
++SHOT("difficulty")
+diff --git a/tests/rig/scenes/fix_menu_light.luau b/tests/rig/scenes/fix_menu_light.luau
+new file mode 100644
+index 0000000..06fda33
+--- /dev/null
++++ b/tests/rig/scenes/fix_menu_light.luau
+@@ -0,0 +1,122 @@
++--[[
++	fix_menu_light — what is lit in the menu changes at most three times in any second: the bulb behind it, the word LIGHT
++	and the photograph on tonight's sheet, taken together, while the lights come on and for five minutes after. Two that
++	change in the same moment are one change. Run with hz=60. for= is how many seconds of the menu are watched, tell=1 says each change.
++]]
++local FOR = tonumber(CFG.extra["for"]) or 300
++local MOST = 3
++local now = 0
++local changes: { { at: number, who: string } } = {}
++
++--[[ A change is a move of a fifth of the way or more in one direction; the next one is the next that goes the other
++     way. It is written down for the moment it began in. ]]
++local function watcher(who: string, read: () -> number?)
++	local turn, turnAt, last, way = nil :: number?, 0, 0, 0
++	return function()
++		local value = read()
++		if not value then
++			return
++		end
++		if not turn then
++			turn, last, turnAt = value, value, now
++			return
++		end
++		if (value - last) * way < 0 or (way ~= 0 and value == last) then
++			-- It has stopped or turned round: what comes next starts here.
++			turn, turnAt, way = last, now, 0
++		end
++		if way == 0 and math.abs(value - (turn :: number)) >= 0.2 then
++			way = math.sign(value - (turn :: number))
++			table.insert(changes, { at = turnAt, who = who })
++		elseif way == 0 and math.abs(value - last) < 0.002 then
++			turn, turnAt = value, now
++		end
++		last = value
++	end
++end
++
++local gui = playerGui.FL_MainMenu
++local backdrop, intro = Registry.find("MenuBackdrop"), nil
++local light = nil
++for _, each in gui:GetDescendants() do
++	if each:IsA("TextLabel") and each.Text == "LIGHT" then
++		light = light or each
++	end
++end
++expect(light ~= nil, "the word LIGHT")
++local tonight = Registry.find("MenuTonight"):handle().intro
++local watchers = {
++	watcher("bulb", function()
++		return backdrop:getLevel()
++	end),
++	-- What the bulb takes from it is the bulb's.
++	watcher("LIGHT", function()
++		return 1 - light.TextTransparency
++	end),
++	watcher("photograph", function()
++		return tonight.art
++	end),
++}
++local function look(dt: number)
++	now += dt
++	if gui.Enabled then
++		for _, each in watchers do
++			each()
++		end
++	end
++end
++game:GetService("RunService").RenderStepped:Connect(look)
++
++menu()
++run(5)
++-- And once more the way it is after a round.
++local Menu = Registry.find("MainMenuController")
++Menu:close()
++run(1)
++Menu:open()
++run(FOR)
++
++table.sort(changes, function(a, b)
++	return a.at < b.at
++end)
++local moments = {}
++for _, change in changes do
++	local before = moments[#moments]
++	-- (Two frames of difference are none. The same one twice is two changes, however quick.)
++	if before and change.at - before.at < 0.04 and not string.find(before.who, change.who, 1, true) then
++		before.who ..= "+" .. change.who
++	else
++		table.insert(moments, { at = change.at, who = change.who })
++	end
++end
++local worst, where = 0, 0
++for index, first in moments do
++	local n = 0
++	for other = index, #moments do
++		if moments[other].at - first.at >= 0.99 then
++			break
++		end
++		n += 1
++	end
++	if n > worst then
++		worst, where = n, index
++	end
++	if CFG.extra.tell then
++		print(string.format("%7.2f %s", first.at, first.who))
++	end
++end
++local told = {}
++for index = where, math.min(where + worst - 1, #moments) do
++	table.insert(told, string.format("%s at %.2f", moments[index].who, moments[index].at))
++end
++print(
++	string.format(
++		"%d changes in %.0f s, at most %d in one second: %s",
++		#moments,
++		now,
++		worst,
++		table.concat(told, ", ")
++	)
++)
++expect(#moments >= 40, "the light still flickers (%d changes)", #moments)
++expect(worst <= MOST, "%d changes in one second", worst)
+diff --git a/tests/rig/scenes/fix_menu_lightsout.luau b/tests/rig/scenes/fix_menu_lightsout.luau
+new file mode 100644
+index 0000000..82ed99e
+--- /dev/null
++++ b/tests/rig/scenes/fix_menu_lightsout.luau
+@@ -0,0 +1,136 @@
++--[[
++	fix_menu_lightsout — the menu's light at the end of a countdown changes at most three times in any second as well, with
++	whatever it did by itself just before: forty countdowns, each at another moment of the flicker. Whoever is not in the round
++	keeps the menu, and there the lights come on again. Run with hz=60. (The counting is fix_menu_light's, but for one sag.)
++]]
++local MOST = 3
++local now = 0
++local changes: { { at: number, who: string, way: number } } = {}
++
++--[[ A change is a move of a fifth of the way or more in one direction; the next one is the next that goes the other
++     way. It is written down for the moment it began in. ]]
++local function watcher(who: string, read: () -> number?)
++	local turn, turnAt, last, way = nil :: number?, 0, 0, 0
++	return function()
++		local value = read()
++		if not value then
++			return
++		end
++		if not turn then
++			turn, last, turnAt = value, value, now
++			return
++		end
++		if (value - last) * way < 0 or (way ~= 0 and value == last) then
++			-- It has stopped or turned round: what comes next starts here.
++			turn, turnAt, way = last, now, 0
++		end
++		if way == 0 and math.abs(value - (turn :: number)) >= 0.2 then
++			way = math.sign(value - (turn :: number))
++			table.insert(changes, { at = turnAt, who = who, way = way })
++		elseif way == 0 and math.abs(value - last) < 0.002 then
++			turn, turnAt = value, now
++		end
++		last = value
++	end
++end
++
++local gui = playerGui.FL_MainMenu
++local backdrop, intro = Registry.find("MenuBackdrop"), nil
++local light = nil
++for _, each in gui:GetDescendants() do
++	if each:IsA("TextLabel") and each.Text == "LIGHT" then
++		light = light or each
++	end
++end
++expect(light ~= nil, "the word LIGHT")
++local tonight = Registry.find("MenuTonight"):handle().intro
++local watchers = {
++	watcher("bulb", function()
++		return backdrop:getLevel()
++	end),
++	-- What the bulb takes from it is the bulb's.
++	watcher("LIGHT", function()
++		return 1 - light.TextTransparency
++	end),
++	watcher("photograph", function()
++		return tonight.art
++	end),
++}
++local function look(dt: number)
++	now += dt
++	if gui.Enabled then
++		for _, each in watchers do
++			each()
++		end
++	end
++end
++game:GetService("RunService").RenderStepped:Connect(look)
++
++menu()
++run(5)
++for turn = 1, tonumber(CFG.extra["for"]) or 40 do
++	-- (Not a whole number of anything, so that each one ends somewhere else in the flicker.)
++	local seconds = 5 + turn % 7 * 0.37
++	hear("LobbyStateChanged", {
++		mode = "Classic",
++		countdown = seconds,
++		endsAt = workspace:GetServerTimeNow() + seconds,
++		players = 1,
++		starring = { { me.UserId, me.DisplayName } },
++		maxPlayers = 8,
++		canStart = true,
++		awaitingChoice = false,
++		inProgress = false,
++		waveIndex = 0,
++		joinable = true,
++		pickedBy = me.Name,
++	})
++	run(11.3)
++end
++
++table.sort(changes, function(a, b)
++	return a.at < b.at
++end)
++local moments = {}
++for _, change in changes do
++	local before = moments[#moments]
++	-- (LIGHT goes down with the bulb. Where a dip of its own has just ended it joins it a moment late: one sag, not two.)
++	local same = moments[#moments - 1]
++	-- (Two frames of difference are none. The same one twice is two changes, however quick.)
++	if before and change.at - before.at < 0.04 and not string.find(before.who, change.who, 1, true) then
++		before.who ..= "+" .. change.who
++	elseif not (same and same.who == "bulb" and same.way == change.way and change.at - same.at < 0.12) then
++		table.insert(moments, { at = change.at, who = change.who, way = change.way })
++	end
++end
++local worst, where = 0, 0
++for index, first in moments do
++	local n = 0
++	for other = index, #moments do
++		if moments[other].at - first.at >= 0.99 then
++			break
++		end
++		n += 1
++	end
++	if n > worst then
++		worst, where = n, index
++	end
++	if CFG.extra.tell then
++		print(string.format("%7.2f %s", first.at, first.who))
++	end
++end
++local told = {}
++for index = where, math.min(where + worst - 1, #moments) do
++	table.insert(told, string.format("%s at %.2f", moments[index].who, moments[index].at))
++end
++print(
++	string.format(
++		"%d changes in %.0f s, at most %d in one second: %s",
++		#moments,
++		now,
++		worst,
++		table.concat(told, ", ")
++	)
++)
++expect(#moments >= 100, "the lights went out (%d changes)", #moments)
++expect(worst <= MOST, "%d changes in one second", worst)
+diff --git a/tests/rig/scenes/fix_menu_offsale.luau b/tests/rig/scenes/fix_menu_offsale.luau
+new file mode 100644
+index 0000000..a5c6736
+--- /dev/null
++++ b/tests/rig/scenes/fix_menu_offsale.luau
+@@ -0,0 +1,72 @@
++--[[
++	fix_menu_offsale — Roblox says that a pass is off sale while somebody stands in the shop. What they were looking at
++	stays under the lamp, with the thumb or the controller where it was, and only the tab with nothing in it goes. With the
++	pass itself under the lamp the shop goes to the guns. Run with boot=0.
++]]
++local EngineCompat = require(moduleAt("shared/Util/EngineCompat"))
++local own, answer = EngineCompat.method, nil :: any
++EngineCompat.method = function(instance: Instance, preferred: string, fallback: string)
++	if preferred ~= "GetProductInfoAsync" then
++		return own(instance, preferred, fallback)
++	end
++	return function()
++		while not answer do
++			task.wait(0.1)
++		end
++		return answer
++	end
++end
++boot()
++Registry, PA = require(moduleAt("shared/Util/Registry")), require(moduleAt("shared/Net/Attributes")).Player
++local Pass = require(moduleAt("shared/Config/PassConfig")).Passes[1]
++local GuiService = game:GetService("GuiService")
++local shop, gui = Registry.find("ShopController"), playerGui.FL_Shop
++
++local function shown(name: string): GuiObject?
++	for _, each in gui:GetDescendants() do
++		if each:IsA("GuiButton") and each.Name == name and ui.shown(each) then
++			return each
++		end
++	end
++	return nil
++end
++local function said(text: string): number
++	local times = 0
++	for _, each in gui:GetDescendants() do
++		if each:IsA("TextLabel") and each.Text == text and ui.shown(each) then
++			times += 1
++		end
++	end
++	return times
++end
++
++menu({ passes = { [Pass.id] = { owns = false, known = true } } })
++local at = CFG.extra.at or "gun"
++shop:open(if at == "gun" then "PRIMARY" else "PASSES", if at == "gun" then "M249" else nil)
++run(1)
++expect(shown("PASSES") ~= nil, "the tab is there until Roblox has answered")
++local list = shown("M249")
++if at == "gun" then
++	expect(list ~= nil and said("M249") == 2, "the M249 lies under the lamp")
++end
++local stood = GuiService.SelectedObject
++SHOT(at .. "_before")
++answer = { PriceInRobux = nil, IsForSale = false }
++run(1)
++SHOT(at .. "_after")
++expect(shown("PASSES") == nil, "the tab with nothing in it is gone")
++expect(said(Pass.displayName) == 0, "and so is the pass")
++if at == "gun" then
++	-- (Once on the wall and once under the lamp.)
++	expect(said("M249") == 2, "the M249 still lies under the lamp")
++	if DEVICE.pad then
++		expect(
++			GuiService.SelectedObject ~= nil and GuiService.SelectedObject.Name == (stood :: any).Name,
++			"the controller is where it was (%s, now %s)",
++			tostring(stood),
++			tostring(GuiService.SelectedObject)
++		)
++	end
++else
++	expect(shown("UMP45") ~= nil, "the shop is on the guns")
++end
+diff --git a/tests/rig/scenes/fix_menu_passes.luau b/tests/rig/scenes/fix_menu_passes.luau
+new file mode 100644
+index 0000000..6da7384
+--- /dev/null
++++ b/tests/rig/scenes/fix_menu_passes.luau
+@@ -0,0 +1,96 @@
++--[[
++	fix_menu_passes — what a game pass costs is what Roblox says it costs, one that is off sale is not offered, and whoever
++	owns it has it either way.
++
++	Roblox by `shop=`:  (nothing) 199 Robux   fail  it never answers   slow  it takes ten seconds   off  it is off sale
++]]
++local how = CFG.extra.shop or "on"
++local Pass = require(moduleAt("shared/Config/PassConfig")).Passes[1]
++local shop = Registry.find("ShopController")
++local gui = playerGui.FL_Shop
++local ours = "R$ " .. Pass.robux
++local theirs = "R$ 199"
++
++local function said(root, text: string): boolean
++	for _, each in root:GetDescendants() do
++		if each:IsA("TextLabel") and each.Text == text and ui.shown(each) then
++			return true
++		end
++	end
++	return false
++end
++local function tab(): GuiObject?
++	for _, each in gui:GetDescendants() do
++		if each:IsA("GuiButton") and each.Name == "PASSES" and each.Visible then
++			return each
++		end
++	end
++	return nil
++end
++local function owns(value: boolean)
++	hear("PassesSynced", { [Pass.id] = { owns = value, known = true } })
++	run(0.3)
++end
++
++menu({ passes = { [Pass.id] = { owns = false, known = true } } })
++local before = os.clock()
++shop:open("PASSES")
++expect(os.clock() - before < 0.05, "the shop does not wait for Roblox")
++run(0.6)
++SHOT(how)
++if how == "off" then
++	expect(
++		not said(gui, Pass.displayName) and not said(gui, ours) and not said(gui, theirs),
++		"it is not on the wall"
++	)
++	expect(tab() == nil, "and there is no tab with nothing in it")
++	expect(said(gui, "PRIMARY"), "the shop stands on the guns")
++	if DEVICE.pad then
++		for _ = 1, 4 do
++			key(Enum.KeyCode.ButtonR1)
++			run(0.2)
++		end
++		expect(not said(gui, Pass.displayName), "RB does not find it either")
++	end
++	expect(not Registry.find("PassController"):promptPurchase(Pass.id), "and it cannot be bought")
++	owns(true)
++	expect(tab() ~= nil, "it turned out to be theirs: the tab is back")
++	shop:open("PASSES", Pass.id)
++	run(0.6)
++	SHOT("off_owner")
++	expect(said(gui, Pass.displayName) and said(gui, "YOURS"), "and it hangs there as theirs")
++else
++	local first = if how == "on" then theirs else ours
++	expect(said(gui, Pass.displayName), "the pass is there")
++	expect(said(gui, first), "its price is %s", first)
++	expect(said(gui, "BUY"), "and it can be bought")
++	run(12)
++	if how == "slow" then
++		first = theirs
++	end
++	expect(said(gui, first), "and later it is %s", first)
++	expect(said(gui, theirs) ~= said(gui, ours), "one price and not two")
++end
++shop:close()
++owns(false)
++
++-- The guns of the pass, where a loadout is put together.
++local loadout = Registry.find("LoadoutController")
++loadout:open()
++run(0.5)
++loadout:_openPicker("Melee")
++run(0.5)
++local picker = playerGui.FL_Loadouts
++local row = picker:FindFirstChild("ClassicSword", true)
++expect(picker:FindFirstChild("Machete", true) ~= nil, "the list of melee weapons is there")
++if how == "off" then
++	expect(row == nil, "the pass's sword is not offered in the loadout")
++else
++	local price = "PASS · " .. (if how == "fail" then ours else theirs)
++	expect(
++		row and row.Status.Text == price,
++		"the sword says %s: %s",
++		price,
++		row and row.Status.Text or "no row"
++	)
++end
 diff --git a/tests/rig/scenes/fix_name_keys.luau b/tests/rig/scenes/fix_name_keys.luau
 new file mode 100644
 index 0000000..84fd63d
@@ -90666,15 +93025,16 @@ index 0000000..51ab7a2
 +end
 diff --git a/tests/rig/scenes/fix_sides.luau b/tests/rig/scenes/fix_sides.luau
 new file mode 100644
-index 0000000..d913015
+index 0000000..4fc2afa
 --- /dev/null
 +++ b/tests/rig/scenes/fix_sides.luau
-@@ -0,0 +1,146 @@
+@@ -0,0 +1,161 @@
 +--[[
 +	fix_sides — what the end of a VERSUS half says to each side, between the halves and after the second one: whoever
 +	played the infected and put the light out has won that half and does not read WIPED OUT in red, whoever they did not
 +	get reads that, the survivors' words stay, and who won the match by points is on the last poster, where the caption
-+	that says it cannot be seen.
++	that says it cannot be seen. That poster stays longer than others, the table under it is of PLAYERS, and whoever has
++	won the half hears the music of a round that was won.
 +]]
 +local W = game:GetService("Workspace")
 +local GA = Attributes.Game
@@ -90743,6 +93103,15 @@ index 0000000..d913015
 +	run(6)
 +end
 +
++-- What the table is of, and what plays: "Victory" or "Defeat".
++local function also(tag: string, people: string, cue: string)
++	local head = label("Outcome"):FindFirstAncestor("Results"):FindFirstChild("Header", true)
++	local word = string.gsub(head:FindFirstChild("Name").Text, "%A", "")
++	expect(word == people, "%s: the table is of %s, not %s", tag, word, people)
++	local plays = Registry.find("MusicController"):getCue()
++	expect(plays == cue, "%s: the music is %s, not %s", tag, plays, cue)
++end
++
 +local function says(tag: string, outcome: string, verdict: string, red: boolean, more: string)
 +	local word, line, reached, time = label("Outcome"), label("Verdict"), label("Wave"), label("Time")
 +	expect(word.Text == outcome, "%s: %s", tag, word.Text)
@@ -90766,12 +93135,16 @@ index 0000000..d913015
 +
 +half(true, false, nil)
 +says("infected won half", "YOU GOT THEM", "THE HORDE TOOK THEM ON WAVE 5.", false, "THEY LASTED   5:12")
++also("infected won half", "PLAYERS", "Victory")
 +half(false, false, nil)
 +says("survivor lost half", "WIPED OUT", "THE LIGHT WENT OUT ON WAVE 5.", true, "TIME SURVIVED   5:12")
++also("survivor lost half", "PLAYERS", "Defeat")
 +half(true, true, nil, 15)
 +says("infected lost half", "THEY HELD OUT", "15 WAVES, AND THEY ARE STILL BREATHING.", true, "THEY LASTED")
++also("infected lost half", "PLAYERS", "Defeat")
 +half(false, true, nil, 15)
 +expect(label("Outcome").Text == "SURVIVED", "who held out: %s", label("Outcome").Text)
++also("who held out", "PLAYERS", "Victory")
 +half(true, false, nil, 0)
 +says("infected won early", "YOU GOT THEM", "THE HORDE TOOK THEM BEFORE THE FIRST WAVE.", false, "NO WAVES")
 +
@@ -90816,6 +93189,7 @@ index 0000000..d913015
 +})
 +run(6)
 +says("classic after it", "WIPED OUT", "THE LIGHT WENT OUT ON WAVE 4.", true, "REACHED   WAVE 4 OF 15")
++also("classic after it", "SURVIVORS", "Defeat")
 diff --git a/tests/rig/scenes/fix_thumbs.luau b/tests/rig/scenes/fix_thumbs.luau
 new file mode 100644
 index 0000000..0129974
@@ -97688,10 +100062,10 @@ index 0000000..10105a6
 +end
 diff --git a/tests/rig/server/cloud.luau b/tests/rig/server/cloud.luau
 new file mode 100644
-index 0000000..5a2d6e0
+index 0000000..45ab817
 --- /dev/null
 +++ b/tests/rig/server/cloud.luau
-@@ -0,0 +1,730 @@
+@@ -0,0 +1,737 @@
 +--[[
 +	cloud — what lies outside a server: DataStores, MemoryStore, Messaging, Teleport, game passes, badges, the text
 +	filter, avatars and names.
@@ -98090,8 +100464,15 @@ index 0000000..5a2d6e0
 +			end)
 +			local out = {}
 +			for _, item in list do
++				-- (A bound that has a sort key is a place in the order, as the items are.)
 +				local under = low and low.key and not (item.key > low.key)
++				if low and low.sortKey ~= nil then
++					under = not before(low, item)
++				end
 +				local over = high and high.key and not (item.key < high.key)
++				if high and high.sortKey ~= nil then
++					over = not before(item, high)
++				end
 +				if not under and not over and #out < count then
 +					table.insert(out, item)
 +				end
@@ -100745,10 +103126,10 @@ index 0000000..62b000f
 +end
 diff --git a/tests/rig/server/physics.luau b/tests/rig/server/physics.luau
 new file mode 100644
-index 0000000..8b745b8
+index 0000000..a14e1ca
 --- /dev/null
 +++ b/tests/rig/server/physics.luau
-@@ -0,0 +1,1043 @@
+@@ -0,0 +1,1045 @@
 +--!native
 +--[[
 +	physics — what moves by itself: Humanoids that walk, jump and fall, loose parts that drop and come to rest, and
@@ -100940,6 +103321,7 @@ index 0000000..8b745b8
 +			if type(position) ~= "vector" then
 +				error("Argument 1 missing or nil", 2)
 +			end
++			I.sayNoNumber(position, "Humanoid:MoveTo")
 +			local h = stateOf(self)
 +			h.walkTo, h.walkPart, h.walkSince = position, part, S.now
 +			h.heading = ZERO
@@ -100948,6 +103330,7 @@ index 0000000..8b745b8
 +		end,
 +		Move = function(self, direction, _relative)
 +			local h = stateOf(self)
++			I.sayNoNumber(direction, "Humanoid:Move")
 +			h.walkTo = nil
 +			h.idle = false
 +			local length = magnitude(direction)
@@ -102155,10 +104538,10 @@ index 0000000..41445bc
 +end
 diff --git a/tests/rig/server/world.luau b/tests/rig/server/world.luau
 new file mode 100644
-index 0000000..4693e42
+index 0000000..d4a4d89
 --- /dev/null
 +++ b/tests/rig/server/world.luau
-@@ -0,0 +1,1925 @@
+@@ -0,0 +1,1928 @@
 +--!native
 +--[[
 +	world — the parts of Workspace as turned boxes: where they are, what holds together, and every question the
@@ -102696,7 +105079,7 @@ index 0000000..4693e42
 +	-- ── placing parts ───────────────────────────────────────────────────────
 +
 +	local function placeAssembly(a: any, cf: any)
-+		putRoot(a.root, cf)
++		putRoot(a.root, T.straight(cf))
 +		a.version += 1
 +		if not a.moving then
 +			if a.anchored then
@@ -102714,6 +105097,7 @@ index 0000000..4693e42
 +
 +	--[[ What `part.CFrame = cf` does. ]]
 +	local function setCFrame(part: any, cf: any)
++		cf = T.straight(cf)
 +		local b = part._b
 +		if not b then
 +			local props = part._p
@@ -102919,6 +105303,7 @@ index 0000000..4693e42
 +		},
 +		GetMass = volumeMass,
 +		ApplyImpulse = function(part, impulse)
++			I.sayNoNumber(impulse, "BasePart:ApplyImpulse")
 +			local a = W.assemblyOf(part)
 +			if a and not a.anchored then
 +				a.velocity += impulse / assemblyMass(part)
@@ -103801,6 +106186,7 @@ index 0000000..4693e42
 +		if T.typeof(target) ~= "CFrame" then
 +			error("Unable to cast " .. T.typeof(target) .. " to CoordinateFrame", 3)
 +		end
++		I.sayNoNumber(target, "PVInstance:PivotTo")
 +		if model._c.isa.BasePart then
 +			setCFrame(model, target * T.inverseCFrame(model.PivotOffset))
 +			if #model._k == 0 then

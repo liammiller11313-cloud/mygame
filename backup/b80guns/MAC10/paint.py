@@ -61,7 +61,7 @@ left = lambda y, z, w=WU: mk.flat((-w, y, z), LEFT); right = lambda y, z, w=WU: 
 MAKER = words([('NORTH 4 WORKS', (0, .0520), .0370), ('SMG CAL .45', (0, 0), .0320), ('LOT 0610', (0, -.0500), .0320)], left(.340, .4360), seed=3)
 PROOF = mk.Canvas(-.06, .06, -.05, .05); mk.drawing(PROOF, 'anchor', (0, 0), .052, .0036)
 SERIAL = words([('417', (0, 0), .0360)], right(.560, .4350), seed=9)
-LEVER = words([('ONE', (-.0980, .0000), .0290), ('ALL', (.1900, .0030), .0290)], left(SEL[0], SEL[1], WL), filled=(.62, .60, .54), worn=.25, size=(.6, .2), seed=14)
+LEVER = words([('ONE', (-.0980, .0000), .0290), ('ALL', (.1900, .0030), .0290)], left(SEL[0], SEL[1], WL), filled=(.62, .60, .54), worn=.12, size=(.6, .2), seed=12)
 TALLY = mk.Canvas(-.09, .09, -.14, .14); [TALLY.stroke([(-.052 + i * .0165 + e, .036), (-.055 + i * .0165 - e, -.008 + e)], .0030, .0016, 1, True) for i, e in enumerate((.001, -.001, .002, 0))]; TALLY.stroke([(-.066, .002), (.012, .030)], .0030, .0014, 1, True); [TALLY.stroke([(.026 + i * .017, .034), (.024 + i * .017, -.006 - e)], .0030, .0016, 1, True) for i, e in enumerate((.002, -.003))]
 
 upper = over(sheet((.082, .086, .084), 3), MAKER, SERIAL, mk.cut(PROOF, left(.7450, .4400), .0022, .14), sooty(lambda p: S(p[:, 1], .74, Y1) * S(np.abs(p[:, 2] - B), .20, .05), .42, 5), sooty(lambda p: (p[:, 0] > .10) * blob(p, (WU, PORT[0] - .02, .44), (.1, .075, .055)), .55, 8))

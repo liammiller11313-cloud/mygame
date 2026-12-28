@@ -2,7 +2,7 @@
 import subprocess,sys,os,re,glob,time
 from concurrent.futures import ThreadPoolExecutor,as_completed
 R='/home/user/mygame/.claude/worktrees/alpha80/tests/rig'
-T=os.path.realpath(sys.argv[1]); O=sys.argv[2]; J=int(sys.argv[3]); a=sys.argv[4:]
+T=os.path.realpath(sys.argv[1]); R=T+'/tests/rig' if os.path.exists(T+'/tests/rig/server.py') else R; O=sys.argv[2]; J=int(sys.argv[3]); a=sys.argv[4:]
 kind=a.pop(0) if a and a[0] in ('s','c','sc') else 'sc'
 opt=[x for x in a if ('=' in x or x=='off') and not x.startswith('devices=')]; dev=next((x[8:] for x in a if x.startswith('devices=')),'pc1080,iphone14,ipad10'); flt=[f for x in a if '=' not in x and x!='off' for f in x.split(',') if f]
 os.makedirs(O,exist_ok=True); jobs=[]
