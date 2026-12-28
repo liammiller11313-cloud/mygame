@@ -1,6 +1,6 @@
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/src/client/Effects/WorkedGuns.lua /tmp/claude-0/s/685061719814/scratchpad/b80/last/hands/tree/src/client/Effects/WorkedGuns.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/src/client/Effects/WorkedGuns.lua	2026-12-28 13:08:46.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/hands/tree/src/client/Effects/WorkedGuns.lua	2026-12-28 13:27:33.263819170 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/hands/tree/src/client/Effects/WorkedGuns.lua	2026-12-28 13:29:17.573435023 +0000
 @@ -30,6 +30,9 @@
  local HANDS = "FL_CarriedHands" -- CarryVisualService's
  local EVERY = 1 / 10
@@ -20,7 +20,29 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	lever: Moving?,
  	bolt: Moving?,
  	-- A crossbow's pieces by their names, and how it was shown last.
-@@ -118,7 +123,7 @@
+@@ -67,7 +72,7 @@
+ 	return found
+ end
+ 
+---[[ Takes a piece off the server's weld and onto one that can be told where it is. Nil when it hangs on
++--[[ Takes a piece off the server's welds and onto one that can be told where it is. Nil when it hangs on
+      nothing, which is the part everything else hangs on. ]]
+ local function take(mount: Model, part: BasePart, turns: boolean): Moving?
+ 	local root = mount.PrimaryPart
+@@ -75,8 +80,10 @@
+ 	if not root or part == root or not axle or not axle:IsA("Attachment") then
+ 		return nil
+ 	end
+-	for _, joint in root:GetChildren() do
+-		if joint:IsA("WeldConstraint") and joint.Part1 == part then
++	-- Two of them hold it: one lies in the piece itself, from when the model was built, and one in the root, from
++	-- when it was put in the hand. One that is left holds it as well as two.
++	for _, joint in mount:GetDescendants() do
++		if joint:IsA("WeldConstraint") and joint.Part0 == root and joint.Part1 == part then
+ 			joint.Enabled = false
+ 		end
+ 	end
+@@ -118,7 +125,7 @@
  	return 1 - gone * gone
  end
  
@@ -29,7 +51,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  local function entryOf(other: Player): Entry?
  	local character = other.Character
  	local mount = character and character:FindFirstChild(HANDS)
-@@ -128,15 +133,26 @@
+@@ -128,15 +135,26 @@
  		return nil
  	end
  	if not entry or entry.mount ~= mount then
@@ -58,7 +80,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	end
  	return entry
  end
-@@ -169,7 +185,7 @@
+@@ -169,7 +187,7 @@
  		return
  	end
  	local entry = entryOf(shooter)
@@ -69,8 +91,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  end
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/tests/rig/scenes/last_hands_busy.luau /tmp/claude-0/s/685061719814/scratchpad/b80/last/hands/tree/tests/rig/scenes/last_hands_busy.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/tests/rig/scenes/last_hands_busy.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/hands/tree/tests/rig/scenes/last_hands_busy.luau	2026-12-28 13:20:09.833463085 +0000
-@@ -0,0 +1,294 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/hands/tree/tests/rig/scenes/last_hands_busy.luau	2026-12-28 13:37:13.352618210 +0000
+@@ -0,0 +1,337 @@
 +--[[
 +	last_hands_busy — the five new guns (Shared/Util/NewGuns) in one's own hands while somebody does everything at once:
 +	shoots and reloads at once, breaks a reload off with another gun, aims in it, slides, is pinned, goes down and gets up,
@@ -207,7 +229,10 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +			table.insert(wrong, string.format("%s is %.2f and %.0f degrees off", name, off, math.deg(turn)))
 +		end
 +		if math.abs(now.seen[name] - fresh.seen[name]) > 0.01 then
-+			table.insert(wrong, string.format("%s is seen through %.1f, not %.1f", name, now.seen[name], fresh.seen[name]))
++			table.insert(
++				wrong,
++				string.format("%s is seen through %.1f, not %.1f", name, now.seen[name], fresh.seen[name])
++			)
 +		end
 +	end
 +	expect(#wrong == 0, "%s: %s", after, table.concat(wrong, "; ", 1, math.min(#wrong, 4)))
@@ -279,6 +304,28 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	fill()
 +	same(fresh, id .. ", aimed in a reload")
 +
++	-- Shoved, sprinted and slid in it.
++	shoot()
++	run(0.6)
++	key(Enum.KeyCode.R)
++	run(long * 0.3)
++	key(Enum.KeyCode.V)
++	run(0.2)
++	key(Enum.KeyCode.R)
++	run(0.2)
++	input.keyDown(Enum.KeyCode.W)
++	input.keyDown(Enum.KeyCode.LeftShift)
++	run(0.6)
++	key(Enum.KeyCode.C)
++	run(0.3)
++	shoot()
++	run(0.8)
++	input.keyUp(Enum.KeyCode.LeftShift)
++	input.keyUp(Enum.KeyCode.W)
++	run(1.5)
++	fill()
++	same(fresh, id .. ", shoved and slid in a reload")
++
 +	-- Pinned in it.
 +	shoot()
 +	run(0.6)
@@ -307,7 +354,12 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		service:incapacitate(player, {})
 +	end)
 +	run(1)
-+	expect(me:GetAttribute(Attributes.Player.State) == "Incapacitated", "%s: down (%s)", id, tostring(me:GetAttribute(Attributes.Player.State)))
++	expect(
++		me:GetAttribute(Attributes.Player.State) == "Incapacitated",
++		"%s: down (%s)",
++		id,
++		tostring(me:GetAttribute(Attributes.Player.State))
++	)
 +	shoot()
 +	run(0.5)
 +	survivors(function(service, player)
@@ -362,13 +414,26 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	print("DONE " .. id)
 +end
 +
++-- Out of the round with a crossbow half drawn: nothing of it is left on the screen.
++shoot()
++run(0.6)
++key(Enum.KeyCode.R)
++run(0.8)
++live.behind(function()
++	live.ana.fire("LeaveMatch")
++	return true
++end)
++till(function()
++	return View:getMuzzle() == nil
++end, 20, "the gun is gone with the round")
++
 +for _, line in live.errors() do
 +	expect(false, "the server: %s", line)
 +end
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/tests/rig/scenes/last_hands_friend.luau /tmp/claude-0/s/685061719814/scratchpad/b80/last/hands/tree/tests/rig/scenes/last_hands_friend.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/tests/rig/scenes/last_hands_friend.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/hands/tree/tests/rig/scenes/last_hands_friend.luau	2026-12-28 13:26:45.249477851 +0000
-@@ -0,0 +1,279 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/hands/tree/tests/rig/scenes/last_hands_friend.luau	2026-12-28 13:37:13.408618213 +0000
+@@ -0,0 +1,310 @@
 +--[[
 +	last_hands_friend — a lever-action rifle and a crossbow in a friend's hands (Effects/WorkedGuns) when things do not
 +	come in order: the gun is there before its pieces and its welds are, as Roblox sends it on a slow line, they put it
@@ -502,6 +567,21 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	end
 +	return most, last
 +end
++-- How many of the server's welds hold a piece that is worked: in Roblox one of them is enough for it to stand still.
++local function held(): number
++	local here, count = pieces(theirs()), 0
++	expect(here.Lever:FindFirstChild("FL_Worked") ~= nil, "the lever hangs on a weld of its own")
++	for _, joint in theirs():GetDescendants() do
++		if
++			joint:IsA("WeldConstraint")
++			and joint.Enabled
++			and (joint.Part1 == here.Lever or joint.Part1 == here.Bolt)
++		then
++			count += 1
++		end
++	end
++	return count
++end
 +local function bow(): string
 +	local here, out = pieces(theirs()), {}
 +	for _, name in { "Arrow", "String", "Limbs", "StringShot", "LimbsShot" } do
@@ -559,25 +639,24 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +shoot()
 +local most, last = swing(1.2)
 +expect(most > 45 and last < 1, "the lever swings %.0f degrees and rests at %.0f", most, last)
++expect(held() == 0, "%d welds still hold the lever and the bolt", held())
 +again(0.2, function(item)
 +	return item:IsA("BasePart") and item:GetAttribute(GunPieces.Attribute) ~= nil
 +end)
 +shoot()
 +most, last = swing(1.2)
-+expect(most > 45 and last < 1, "its pieces came late: the lever swings %.0f degrees and rests at %.0f", most, last)
++expect(
++	most > 45 and last < 1,
++	"its pieces came late: the lever swings %.0f degrees and rests at %.0f",
++	most,
++	last
++)
 +real()
 +-- A weld that comes when the piece has long been taken off it holds it all the same: the lever stood still.
 +again(0.2, function(item)
 +	return item:IsA("WeldConstraint")
 +end)
-+local held = 0
-+local here = pieces(theirs())
-+for _, joint in theirs():GetDescendants() do
-+	if joint:IsA("WeldConstraint") and joint.Enabled and (joint.Part1 == here.Lever or joint.Part1 == here.Bolt) then
-+		held += 1
-+	end
-+end
-+expect(held == 0 and here.Lever:FindFirstChild("FL_Worked") ~= nil, "its welds came late: %d still hold what moves", held)
++expect(held() == 0, "its welds came late: %d still hold what moves", held())
 +
 +real()
 +
@@ -619,9 +698,26 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +run(0.5)
 +expect(bow() == "StringShot LimbsShot", "and after it %s", bow())
 +
-+-- Shot and gone, on their way through a stroke.
++-- Watched by somebody who is dead.
 +give("LeverAction", "Lever")
++live.behind(function()
++	server.service("SurvivorService"):kill(live.ana.player, {})
++	return true
++end)
++run(8)
++live.behind(function()
++	ben.shoot(ben.eye() + vector.create(0, 60, 0))
++	return true
++end)
++most, last = swing(1.2)
++expect(most > 45 and last < 1, "watched, the lever swings %.0f degrees and rests at %.0f", most, last)
++live.behind(function()
++	server.service("SurvivorService"):spawnSurvivor(live.ana.player)
++	return true
++end)
 +run(1)
++
++-- Shot and gone, on their way through a stroke.
 +shoot()
 +run(0.3)
 +live.behind(function()

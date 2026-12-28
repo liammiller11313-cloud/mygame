@@ -183,8 +183,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	local shot = definition.damage * definition.pellets
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/tests/rig/scenes/last_screens_lists.luau /tmp/claude-0/s/685061719814/scratchpad/b80/last/screens/tree/tests/rig/scenes/last_screens_lists.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/tests/rig/scenes/last_screens_lists.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/screens/tree/tests/rig/scenes/last_screens_lists.luau	2026-12-28 13:20:12.621481301 +0000
-@@ -0,0 +1,123 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/screens/tree/tests/rig/scenes/last_screens_lists.luau	2026-12-28 13:32:52.188602686 +0000
+@@ -0,0 +1,126 @@
 +--[[
 +	last_screens_lists — three things the lists of guns say and show, with the five new ones in them.
 +
@@ -274,7 +274,10 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +local Bench = Registry.find("GunsmithController")
 +Bench:open("Crossbow")
 +run(2.5)
-+expect(said(playerGui.FL_Gunsmith, "40") and not said(playerGui.FL_Gunsmith, "120"), "the bench: FIRE RATE 40")
++expect(
++	said(playerGui.FL_Gunsmith, "40") and not said(playerGui.FL_Gunsmith, "120"),
++	"the bench: FIRE RATE 40"
++)
 +Bench:close()
 +run(1.5)
 +

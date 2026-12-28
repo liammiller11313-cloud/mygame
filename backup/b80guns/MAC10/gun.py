@@ -148,7 +148,7 @@ def barrel():
 
 # ── the bolt and its knob ────────────────────────────────────────────────────
 def bolt():
-    o = sh.Obj('Bolt', at=(0, KY, .575), slides=BACK, far=FAR); x = .1200; zt = ZT - .0270
+    o = sh.Obj('Bolt', at=(0, KY, .575), slides=BACK, far=FAR); o.moves['handle'] = [0.0, KY, .64]; x = .1200; zt = ZT - .0270
     k = o.mark(); sh.box(o, (-x, -.135, .3380), (x, BREECH - .002, zt), 'bolt', .0060, 'y', r=.012, seg=1, dens=.9)
     cut(o, k, lambda t: sh.turned(t, [(0, .0400), (.0080, .0400), (.05, .0400)], 'boltcut', (0, BREECH - .0100, B), FRONT, 14, dens=.8),                                       # the breech face
         *[lambda t, z=z: sh.box(t, (.1160, -.20, z), (.14, BREECH - .055, z + .010), 'boltcut', 0, 'y', seg=1, dens=.8) for z in (.4060, .4300)])
