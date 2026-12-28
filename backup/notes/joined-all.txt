@@ -1,3 +1,7 @@
+70589da tests: an evening's last round is asked for again after a Campaign's wipe
+2a3e56d last look, the hands: a friend's lever and bow, however late their pieces come
+8229aff last look, the server: sides of VERSUS, a late special, a rescue after the end
+435c13d the camera keeps its place when there is nobody to look out of
 6e4ee23 playtest: casings, the golden gun at the workbench
 6f69e9c tests: a push on something anchored is no fault; the tape's players hold out
 5906146 the golden gun stays gold at the workbench

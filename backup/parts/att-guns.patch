@@ -3309,8 +3309,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  	local kind = AudioConfig.suppressedShot(weaponId)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests/rig/scenarios/guns_lib.luau att/guns/tree/tests/rig/scenarios/guns_lib.luau
 --- t9base/tests/rig/scenarios/guns_lib.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/guns/tree/tests/rig/scenarios/guns_lib.luau	2026-12-28 09:30:16.531737454 +0000
-@@ -0,0 +1,133 @@
++++ att/guns/tree/tests/rig/scenarios/guns_lib.luau	2026-12-28 13:53:09.417501947 +0000
+@@ -0,0 +1,134 @@
 +--[[
 +	guns_lib — the import of the five new guns, made up for a test: a box for every mesh, by the name and in the place
 +	the game's own table (Assets/ImportedGuns) has for it, with a picture on each. For the scenarios and the scenes
@@ -3323,56 +3323,57 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +	it a worse one.
 +]]
 +
-+-- How large each of them is: right, up and along the barrel.
++-- How large each of them is in models/Guns-6.glb: right, up and along the barrel.
 +local SIZES = {
 +	MAC10 = {
-+		Body = { 0.34, 0.72, 1.5 },
-+		Barrel = { 0.12, 0.12, 0.4 },
-+		Bolt = { 0.1, 0.14, 0.3 },
-+		Mag = { 0.16, 1, 0.22 },
-+		Trigger = { 0.05, 0.16, 0.06 },
-+		Stock = { 0.24, 0.3, 0.5 },
-+		Strap = { 0.06, 0.5, 0.1 },
++		Body = { 0.333, 1.1, 1.415 },
++		Barrel = { 0.189, 0.192, 0.891 },
++		Bolt = { 0.246, 0.344, 0.735 },
++		Mag = { 0.18, 1.38, 0.25 },
++		Trigger = { 0.056, 0.198, 0.081 },
++		Stock = { 0.266, 0.269, 1.044 },
++		Strap = { 0.162, 0.419, 0.174 },
 +	},
 +	P90 = {
-+		Body = { 0.36, 1, 2.7 },
-+		Barrel = { 0.1, 0.1, 0.3 },
-+		Mag = { 0.3, 0.18, 1.75 },
-+		Bolt = { 0.43, 0.07, 0.14 },
-+		Trigger = { 0.05, 0.16, 0.06 },
-+		Sight = { 0.18, 0.24, 0.6 },
++		Body = { 0.4, 0.996, 2.727 },
++		Barrel = { 0.132, 0.132, 0.348 },
++		Mag = { 0.291, 0.228, 1.676 },
++		Bolt = { 0.456, 0.136, 1.168 },
++		Trigger = { 0.092, 0.387, 0.129 },
++		Sight = { 0.355, 0.5, 0.614 },
 +	},
 +	DesertEagle = {
-+		Body = { 0.2, 0.95, 1.45 },
-+		Slide = { 0.22, 0.26, 1.62 },
-+		SightRear = { 0.14, 0.06, 0.08 },
-+		Barrel = { 0.16, 0.16, 0.95 },
-+		Hammer = { 0.06, 0.2, 0.12 },
-+		Trigger = { 0.05, 0.18, 0.07 },
-+		Mag = { 0.15, 0.85, 0.3 },
++		Body = { 0.23, 0.471, 1.662 },
++		Barrel = { 0.204, 0.329, 0.978 },
++		Slide = { 0.251, 0.286, 1.518 },
++		SightRear = { 0.141, 0.051, 0.114 },
++		Hammer = { 0.072, 0.293, 0.191 },
++		Trigger = { 0.057, 0.229, 0.093 },
++		Grip = { 0.255, 0.594, 0.489 },
++		Mag = { 0.171, 0.877, 0.482 },
 +	},
 +	LeverAction = {
-+		Body = { 0.2, 0.42, 1.2 },
-+		Barrel = { 0.12, 0.12, 3.3 },
-+		Tube = { 0.11, 0.11, 3.2 },
-+		Stock = { 0.18, 0.6, 1.9 },
-+		Guard = { 0.24, 0.24, 1.3 },
-+		Lever = { 0.08, 0.5, 0.95 },
-+		Bolt = { 0.1, 0.1, 0.6 },
-+		Hammer = { 0.05, 0.2, 0.1 },
-+		Trigger = { 0.05, 0.18, 0.06 },
-+		Shell = { 0.07, 0.07, 0.36 },
++		Body = { 0.267, 0.517, 1.57 },
++		Barrel = { 0.178, 0.302, 2.95 },
++		Tube = { 0.127, 0.128, 2.843 },
++		Stock = { 0.29, 0.783, 2.134 },
++		Guard = { 0.202, 0.206, 1.532 },
++		Lever = { 0.142, 0.727, 1.62 },
++		Bolt = { 0.106, 0.104, 0.645 },
++		Hammer = { 0.065, 0.351, 0.22 },
++		Trigger = { 0.038, 0.24, 0.054 },
++		Shell = { 0.082, 0.082, 0.353 },
 +	},
 +	Crossbow = {
-+		Body = { 0.26, 0.62, 4.7 },
-+		Limbs = { 1.9, 0.3, 1.6 },
-+		LimbsShot = { 2.9, 0.3, 1.1 },
-+		String = { 1.8, 0.03, 1.75 },
-+		StringShot = { 2.7, 0.03, 0.35 },
-+		Arrow = { 0.12, 0.12, 3 },
-+		Trigger = { 0.05, 0.18, 0.07 },
-+		Sight = { 0.1, 0.2, 0.2 },
-+		Quiver = { 1.5, 0.18, 0.3 },
++		Body = { 0.999, 1.573, 5.732 },
++		Limbs = { 2.995, 0.236, 0.986 },
++		LimbsShot = { 3.555, 0.236, 0.779 },
++		String = { 2.971, 0.257, 1.755 },
++		StringShot = { 3.539, 0.257, 0.346 },
++		Arrow = { 0.193, 0.211, 2.995 },
++		Trigger = { 0.054, 0.227, 0.064 },
++		Sight = { 0.211, 0.325, 0.21 },
++		Quiver = { 2.556, 0.284, 0.655 },
 +	},
 +}
 +local IDS = { "MAC10", "P90", "DesertEagle", "LeverAction", "Crossbow" }
@@ -4062,7 +4063,16 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests/rig/scenarios/paints_worn.luau att/guns/tree/tests/rig/scenarios/paints_worn.luau
 --- t9base/tests/rig/scenarios/paints_worn.luau	2026-12-28 09:01:47.000000000 +0000
-+++ att/guns/tree/tests/rig/scenarios/paints_worn.luau	2026-12-28 11:08:55.817480938 +0000
++++ att/guns/tree/tests/rig/scenarios/paints_worn.luau	2026-12-28 13:52:27.883568810 +0000
+@@ -1,7 +1,7 @@
+ --[[
+ 	paints_worn — which coat every gun of the bench gets for the six paints of THE LONG NIGHT, and what the Output says:
+ 	with no paint file at all, with the first two only, with Paint-3 beside them, with a Paint-3 that is not whole, and with
+-	one that came without its pictures. A gun may wear the older pattern a paint is like. It may never be left flat while
++	one that came without its pictures. The five guns out of Guns-6.glb have all of theirs in Paint-4. A gun may wear the older pattern a paint is like. It may never be left flat while
+ 	there is a coat for it.
+ ]]
+ 
 @@ -28,7 +28,7 @@
  
  		-- The guns as they are in the files: a pair is two.
@@ -4072,6 +4082,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
  			count += 1
  			if id == "DualBerettas" then
  				table.insert(guns, id .. "L")
+@@ -47,7 +47,7 @@
+ 			assets.Parent = ServerStorage
+ 			local model = Instance.new("Model")
+ 			model.Name = name
+-			for _, gun in guns do
++			for _, gun in options.guns or guns do
+ 				for _, pattern in patterns do
+ 					if not (options.without and options.without[gun]) then
+ 						local part = Instance.new("MeshPart")
 @@ -118,7 +118,7 @@
  
  		-- Every gun in every one of the six. `wants(paint, weaponId)` is the pattern it has to have.
@@ -4090,6 +4109,88 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
  			S.expect(worn(id, "Tiger")[1] == "Tiger" and worn(id, "Bone")[1] == "Solid", "%s: the old paints are as they were", id)
  		end
  
+@@ -218,6 +218,81 @@
+ 			return paint.pattern
+ 		end)
+ 		S.expect(worn("M4A1", "Tiger")[1] == "flat", "an old paint is one plain color, as it was")
++
++		-- ── the five new guns, which have everything in one file ──
++		local NewGuns = S.lib("Util/NewGuns")
++		local EVERY = { "Gilt" }
++		for _, list in { OLD, NEW } do
++			for _, pattern in list do
++				table.insert(EVERY, pattern)
++			end
++		end
++		-- (As the server does it: the old files are looked at before it knows which of the five are in.)
++		local function first()
++			NewGuns.settle({})
++			ours, said = lines()
++			NewGuns.settle(table.clone(NewGuns.Ids))
++		end
++		local function said4()
++			local list = Imported.settleNew()
++			for _, line in list do
++				S.log("%s", line)
++			end
++			return #list, list[1] or ""
++		end
++
++		S.log("── Paint-4, and none of the five is in")
++		fresh()
++		file("Paint-1", OLD)
++		file("Paint-3", NEW)
++		file("Paint-4", EVERY, { guns = NewGuns.Ids })
++		ours, said = lines()
++		S.expect(string.find(said, `{#guns * #OLD} coats for {count} guns. `, 1, true) ~= nil, "the old files are counted alone")
++		S.expect(#ours == 1 and string.find(ours[1], `are in, for {count} guns`, 1, true) ~= nil, "and the six too")
++		S.expect(said4() == 0, "nobody hears of guns that are not in the game")
++
++		S.log("── the five are in")
++		NewGuns.settle(table.clone(NewGuns.Ids))
++		local number, line = said4()
++		S.expect(number == 1 and string.find(line, "are in, for 5 of them", 1, true) ~= nil, "their paint is in")
++		all("Paint-4", function(paint)
++			return paint.pattern
++		end)
++		for _, id in NewGuns.Ids do
++			S.expect(worn(id, "Tiger")[1] == "Tiger" and worn(id, "Bone")[1] == "Solid", "%s: the old paints too", id)
++			local gun, part = Instance.new("Model"), Instance.new("MeshPart")
++			part.Name = `{id}_Barrel`
++			part.Parent = gun
++			GunPaint.apply(gun, id, "Gold")
++			local look = part:FindFirstChildOfClass("SurfaceAppearance")
++			S.expect(look and look.Name == `{id}|Gilt`, "%s: the gold is on it", id)
++			gun:Destroy()
++		end
++
++		S.log("── the five are in, and their paint is not")
++		fresh()
++		file("Paint-1", OLD)
++		file("Paint-3", NEW)
++		first()
++		S.expect(string.find(said, `{#guns * #OLD} coats for {count} guns. `, 1, true) ~= nil, "nobody is sent for the old files")
++		S.expect(#ours == 1 and string.find(ours[1], "are in", 1, true) ~= nil, "nor for the six")
++		number, line = said4()
++		S.expect(number == 1 and string.find(line, "until Paint-4.glb is imported", 1, true) ~= nil, "it names the file")
++		S.expect(string.find(line, "MAC10, P90, DesertEagle, LeverAction, Crossbow", 1, true) ~= nil, "and the guns")
++		for _, id in NewGuns.Ids do
++			S.expect(worn(id, "Tiger")[1] == "flat", "%s: one plain color", id)
++		end
++
++		S.log("── Paint-4 without its pictures")
++		fresh()
++		file("Paint-1", OLD)
++		file("Paint-3", NEW)
++		file("Paint-4", EVERY, { guns = NewGuns.Ids, gray = true })
++		first()
++		S.expect(not string.find(said, "without their textures", 1, true), "the old files are not blamed for it")
++		number, line = said4()
++		S.expect(number == 1 and string.find(line, "Import Paint-4.glb again", 1, true) ~= nil, "it says so")
++		NewGuns.settle({})
+ 		fresh()
+ 	end,
+ }
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests/rig/scenes/newguns_hands.luau att/guns/tree/tests/rig/scenes/newguns_hands.luau
 --- t9base/tests/rig/scenes/newguns_hands.luau	1970-01-01 00:00:00.000000000 +0000
 +++ att/guns/tree/tests/rig/scenes/newguns_hands.luau	2026-12-28 10:45:53.309439924 +0000

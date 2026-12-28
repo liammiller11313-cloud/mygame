@@ -2649,6 +2649,23 @@ index 3e3f72d..b4a9760 100644
  	monster's voice, which everybody hears from where he stands. It is what happens to one
  	player, on their own screen, who has him in front of them and did not a moment ago: the
  	sound is played flat, as music is, and the view starts.
+diff --git a/src/client/Effects/CameraController.lua b/src/client/Effects/CameraController.lua
+index c19420d..31c5d62 100644
+--- a/src/client/Effects/CameraController.lua
++++ b/src/client/Effects/CameraController.lua
+@@ -1467,7 +1467,11 @@ function CameraController:start()
+ 		local written = state.written
+ 		state.written = nil
+ 		if camera and written and camera.CFrame == written then
+-			camera.CFrame = camera.CFrame * state.applied:Inverse()
++			--[[ Straightened: with no body to look out of, as in the menu, Roblox's camera leaves the CFrame as it
++			     finds it. Taking back and putting on again then has three times the rounding of one frame in the
++			     next, and half a second later the camera has no place at all, for good. Roblox straightens what a
++			     part is given and says nothing of cameras. ]]
++			camera.CFrame = (camera.CFrame * state.applied:Inverse()):Orthonormalize()
+ 		end
+ 		state.applied = CFrame.identity
+ 		-- What Roblox is about to turn: see scaleLook.
 diff --git a/src/client/Effects/FlashlightController.lua b/src/client/Effects/FlashlightController.lua
 index bb4e7f2..a9a47aa 100644
 --- a/src/client/Effects/FlashlightController.lua
@@ -3239,10 +3256,10 @@ index ef832f0..c803441 100644
  	self.skipEdge = Widgets.stroke(skip, COLOR.BorderBright, 1)
 diff --git a/src/client/Effects/WorkedGuns.lua b/src/client/Effects/WorkedGuns.lua
 new file mode 100644
-index 0000000..e28d910
+index 0000000..90ef1c5
 --- /dev/null
 +++ b/src/client/Effects/WorkedGuns.lua
-@@ -0,0 +1,224 @@
+@@ -0,0 +1,242 @@
 +--!strict
 +--[[
 +	WorkedGuns — what moves on the guns in everybody else's hands, on this player's screen.
@@ -3275,6 +3292,9 @@ index 0000000..e28d910
 +local HANDS = "FL_CarriedHands" -- CarryVisualService's
 +local EVERY = 1 / 10
 +local FAR = 90
++--[[ A gun is there before all of its pieces and welds are: Roblox promises nothing about when they come. One that
++     was looked over too early was never worked, for as long as it was held. Nobody shoots sooner than this either. ]]
++local ARRIVES = 0.4
 +-- One stroke of a lever, in seconds, as in Weapon/Guns/Levered: down, held there, and home.
 +local DOWN, HELD, HOME = 0.12, 0.03, 0.13
 +
@@ -3289,6 +3309,8 @@ index 0000000..e28d910
 +
 +type Entry = {
 +	mount: Instance?,
++	-- When it is to be looked over, or 0 once it has been.
++	due: number,
 +	lever: Moving?,
 +	bolt: Moving?,
 +	-- A crossbow's pieces by their names, and how it was shown last.
@@ -3312,7 +3334,7 @@ index 0000000..e28d910
 +	return found
 +end
 +
-+--[[ Takes a piece off the server's weld and onto one that can be told where it is. Nil when it hangs on
++--[[ Takes a piece off the server's welds and onto one that can be told where it is. Nil when it hangs on
 +     nothing, which is the part everything else hangs on. ]]
 +local function take(mount: Model, part: BasePart, turns: boolean): Moving?
 +	local root = mount.PrimaryPart
@@ -3320,8 +3342,10 @@ index 0000000..e28d910
 +	if not root or part == root or not axle or not axle:IsA("Attachment") then
 +		return nil
 +	end
-+	for _, joint in root:GetChildren() do
-+		if joint:IsA("WeldConstraint") and joint.Part1 == part then
++	-- Two of them hold it: one lies in the piece itself, from when the model was built, and one in the root, from
++	-- when it was put in the hand. One that is left holds it as well as two.
++	for _, joint in mount:GetDescendants() do
++		if joint:IsA("WeldConstraint") and joint.Part0 == root and joint.Part1 == part then
 +			joint.Enabled = false
 +		end
 +	end
@@ -3363,7 +3387,7 @@ index 0000000..e28d910
 +	return 1 - gone * gone
 +end
 +
-+-- The gun in somebody's hands, looked over once for each one they take up. Nil for one nothing on which is worked.
++-- The gun in somebody's hands, looked over once for each one they take up. Nil for empty hands.
 +local function entryOf(other: Player): Entry?
 +	local character = other.Character
 +	local mount = character and character:FindFirstChild(HANDS)
@@ -3373,15 +3397,26 @@ index 0000000..e28d910
 +		return nil
 +	end
 +	if not entry or entry.mount ~= mount then
++		entry = {
++			mount = mount,
++			due = os.clock() + ARRIVES,
++			lever = nil,
++			bolt = nil,
++			bow = nil,
++			loose = nil,
++			at = 0,
++		} :: Entry
++		entries[other] = entry
++	end
++	if entry.due > 0 and os.clock() >= entry.due then
++		entry.due = 0
 +		local pieces = pieceOf(mount)
-+		entry = { mount = mount, lever = nil, bolt = nil, bow = nil, loose = nil, at = 0 }
 +		if pieces[GunPieces.Lever] then
 +			entry.lever = take(mount, pieces[GunPieces.Lever], true)
 +			entry.bolt = if pieces[GunPieces.Bolt] then take(mount, pieces[GunPieces.Bolt], false) else nil
 +		elseif pieces[GunPieces.Arrow] then
 +			entry.bow = pieces
 +		end
-+		entries[other] = entry
 +	end
 +	return entry
 +end
@@ -3414,7 +3449,7 @@ index 0000000..e28d910
 +		return
 +	end
 +	local entry = entryOf(shooter)
-+	if entry and entry.lever then
++	if entry then
 +		entry.at = os.clock() + 60 / math.max(definition.rpm, 1) * WeaponConfig.PumpPoint
 +	end
 +end
@@ -24535,7 +24570,7 @@ index ed8a77e..637c1d5 100644
  		end
  		return false
 diff --git a/src/server/Director/DirectorService.lua b/src/server/Director/DirectorService.lua
-index 942b7b3..7f3e13e 100644
+index 942b7b3..1381131 100644
 --- a/src/server/Director/DirectorService.lua
 +++ b/src/server/Director/DirectorService.lua
 @@ -246,6 +246,9 @@ local CROWDING_WARN_INTERVAL = 45
@@ -24557,7 +24592,27 @@ index 942b7b3..7f3e13e 100644
       somebody alone while another one is there, or was a moment ago (GameModeConfig.Alone, HolderGap). ]]
  function DirectorService:_mayHold(): boolean
  	if self._waveMode and self._budget.waveIndex < self:_crew().holdersFrom then
-@@ -2569,8 +2572,26 @@ function DirectorService:_drainQueue(now: number)
+@@ -2539,6 +2542,19 @@ function DirectorService:_drainQueue(now: number)
+ 			break
+ 		end
+ 
++		--[[ A special that is being tried for again comes only if it might be asked for now: not over what the wave
++		     may have, and not into a silence that has begun meanwhile (what an event sends to a place is its own). ]]
++		if
++			request.since
++			and request.source == SOURCE_SPECIAL
++			and (
++				self:_aliveSpecials() >= self._budget.maxSpecialsAlive
++				or (not request.anchor and (self:isHushed() or not self:_specialsAllowed()))
++			)
++		then
++			continue
++		end
++
+ 		--[[ A boss whose kind is at its ceiling waits WITHOUT a search. The
+ 		     spawn below would refuse it anyway, and the request went straight
+ 		     back in the queue, so a Witch that survived wave 8, or a Metallic
+@@ -2569,8 +2585,26 @@ function DirectorService:_drainQueue(now: number)
  			-- Dropped, not retried. The population deficit is recomputed every
  			-- interval and will ask again; retrying in place would spend the
  			-- whole spawn budget re-running a search that just failed.
@@ -35347,7 +35402,7 @@ index 3d0d7fb..d1c3cba 100644
  
  --[[
 diff --git a/src/server/Round/MatchmakingService.lua b/src/server/Round/MatchmakingService.lua
-index 8dde188..371a561 100644
+index 8dde188..2280011 100644
 --- a/src/server/Round/MatchmakingService.lua
 +++ b/src/server/Round/MatchmakingService.lua
 @@ -109,6 +109,8 @@ local REQUEST_COOLDOWN = 1
@@ -35368,7 +35423,23 @@ index 8dde188..371a561 100644
  	-- Who has been told that EVERY MAN FOR THEMSELVES cannot start for one, and cannot be searched for.
  	toldAlone = setmetatable({}, { __mode = "k" }) :: any,
  }
-@@ -659,10 +663,40 @@ local function isEntryJoinable(entry: any, mode: string): boolean
+@@ -318,6 +322,15 @@ local function inMatch(player: Player): boolean
+ 	return player:GetAttribute(Attributes.Player.LeftMatch) ~= true
+ end
+ 
++--[[ Whoever is put out of a VERSUS here gives up their side, as with LEAVE MATCH. It is theirs from one match to the
++     next: they sat in the menu, and a ghost of theirs stood in the fight and counted for one side of it. ]]
++local function leaveSides(player: Player)
++	local versus = Registry.find("VersusService")
++	if versus and typeof(versus.leaveMatch) == "function" then
++		pcall(versus.leaveMatch, versus, player)
++	end
++end
++
+ local function playerCount(): number
+ 	local count = 0
+ 	for _, player in Players:GetPlayers() do
+@@ -659,10 +672,40 @@ local function isEntryJoinable(entry: any, mode: string): boolean
  	return false
  end
  
@@ -35411,7 +35482,7 @@ index 8dde188..371a561 100644
  	local map = memoryMap()
  	if not map then
  		return {}
-@@ -674,11 +708,17 @@ local function browse(mode: string): { any }
+@@ -674,11 +717,17 @@ local function browse(mode: string): { any }
  		return {}
  	end
  	remoteFailures = 0
@@ -35430,7 +35501,7 @@ index 8dde188..371a561 100644
  			table.insert(candidates, entry)
  		end
  	end
-@@ -744,7 +784,7 @@ function MatchmakingService:advertise()
+@@ -744,7 +793,7 @@ function MatchmakingService:advertise()
  		waveIndex = roundWaveIndex(),
  	}
  
@@ -35439,7 +35510,7 @@ index 8dde188..371a561 100644
  	     has the fewest people of all. Those come first, or on a busy day nobody finds them;
  	     whoever reads the page puts it in their own order. ]]
  	local place = if mode == EVERYMAN and not running then LISTED_FIRST + players else players
-@@ -780,13 +820,12 @@ end
+@@ -780,13 +829,12 @@ end
  --[[
  	One round per server, so the lobby's mode is a vote.
  
@@ -35459,7 +35530,7 @@ index 8dde188..371a561 100644
  
  	EVERY MAN FOR THEMSELVES is asked for and never defaulted into: while it is all that
  	anybody here has picked, silence is no vote against it either, and whoever said
-@@ -799,9 +838,8 @@ end
+@@ -799,9 +847,8 @@ end
  	the wrong mode.
  
  	── NOBODY HAS CHOSEN YET IS NOT A VOTE FOR THE DEFAULT ─────────────────────
@@ -35471,7 +35542,7 @@ index 8dde188..371a561 100644
  	server with one player who had touched nothing claimed the default mode and
  	began counting down within a second of them spawning in.
  
-@@ -880,7 +918,13 @@ local function tallyPreferredMode(): string?
+@@ -880,7 +927,13 @@ local function tallyPreferredMode(): string?
  	end
  
  	local picks: { [string]: number } = {}
@@ -35486,7 +35557,7 @@ index 8dde188..371a561 100644
  	for _, player in players do
  		local vote = desired[player] or silence
  		if vote and votes[vote] then
-@@ -1332,6 +1376,7 @@ local function beginRound(mode: string)
+@@ -1332,6 +1385,7 @@ local function beginRound(mode: string)
  	-- a party's START included.
  	table.clear(pickedFresh)
  	begunHere = true
@@ -35494,7 +35565,15 @@ index 8dde188..371a561 100644
  	table.clear(along.takenBy)
  	table.clear(along.ownWay)
  	local lobbies = Registry.find("LobbyService")
-@@ -1505,7 +1550,7 @@ local function joinListed(player: Player, jobId: any)
+@@ -1353,6 +1407,7 @@ local function beginRound(mode: string)
+ 			if survivors then
+ 				pcall(survivors.leaveRound, survivors, player)
+ 			end
++			leaveSides(player)
+ 		end
+ 		-- And whoever was still looking has a round now, if not the one they looked for.
+ 		if searching[player] and inMatch(player) and not teleporting[player] then
+@@ -1505,7 +1560,7 @@ local function joinListed(player: Player, jobId: any)
  		tell(player, "That list is out of date. Refresh it and pick again.", false)
  		return
  	end
@@ -35503,7 +35582,15 @@ index 8dde188..371a561 100644
  		if entry.jobId == row.jobId then
  			tell(player, "Taking you to that server.", false)
  			if not teleportTo(player, { entry }, row.mode) then
-@@ -1706,6 +1751,7 @@ end
+@@ -1648,6 +1703,7 @@ function MatchmakingService:requestMode(player: Player, requested: string): bool
+ 			-- Its bodies are still being handed out, or will be again at half time, and this player did not ask
+ 			-- for one.
+ 			player:SetAttribute(Attributes.Player.LeftMatch, true)
++			leaveSides(player)
+ 		end
+ 		local promise = if running == MODES.Campaign or not inMatch(player)
+ 			then "Pick a mode again when it ends."
+@@ -1706,6 +1762,7 @@ end
       along with their host again. ]]
  function MatchmakingService:cameBack(player: Player)
  	along.walkedOut[player] = nil
@@ -35511,7 +35598,7 @@ index 8dde188..371a561 100644
  end
  
  --[[ One member brought along: their request made for them, and a line that says
-@@ -1819,7 +1865,15 @@ function MatchmakingService:browseServers(mode: string): { any }
+@@ -1819,7 +1876,15 @@ function MatchmakingService:browseServers(mode: string): { any }
  	if not wanted then
  		return {}
  	end
@@ -35528,7 +35615,7 @@ index 8dde188..371a561 100644
  end
  
  function MatchmakingService:getLobbyState(): { [string]: any }
-@@ -2267,6 +2321,36 @@ local function restUntil(): number
+@@ -2267,6 +2332,36 @@ local function restUntil(): number
  	return if typeof(said) == "number" and said > now then said else now + MM.PostRoundDuration
  end
  
@@ -35565,7 +35652,7 @@ index 8dde188..371a561 100644
  --[[ The lobby clock. Held rather than ticked whenever starting would be wrong,
       so there is exactly one moment a round can begin: the countdown reaching
       zero with enough people to play it. ]]
-@@ -2307,6 +2391,12 @@ local function stepLobby()
+@@ -2307,6 +2402,12 @@ local function stepLobby()
  		countdownEndsAt = math.min(countdownEndsAt, now + MM.LobbyCountdownWithFullServer)
  	end
  
@@ -36309,10 +36396,51 @@ index 7019d11..46b5fa6 100644
  				.. "Poses:pin:<Kind>:<name>, Poses:up:<name>), Models (Models:<group>, Models:off), Tour (Tour:paid), Intro, "
  				.. "Job:<Signal, Power, Nest>, Boards:<n>, Stage:<n>, Gold, Morning, Voices (Voices:Dana), Puzzle (Puzzle:<kind>, Puzzle:<kind>:<level>, Puzzle:off) and Voice:<moment>",
 diff --git a/src/server/Round/VersusService.lua b/src/server/Round/VersusService.lua
-index c5bff67..cdd8e76 100644
+index c5bff67..b6c91ed 100644
 --- a/src/server/Round/VersusService.lua
 +++ b/src/server/Round/VersusService.lua
-@@ -1774,6 +1774,14 @@ function VersusService:_announceMatch(final: { [string]: number }, winner: strin
+@@ -365,17 +365,17 @@ end
+ 
+ --[[ Never leave a side empty. A one-sided versus round is a Classic round with
+      half the players watching, and the swap that would fix it is nine minutes
+-     away. ]]
+-local function rebalance()
++     away. `level`: and never two more on one side than on the other, which is for a match that is about to begin. ]]
++local function rebalance(level: boolean?)
+ 	if #order < 2 then
+ 		return
+ 	end
+ 	local countA, countB = countSide(SIDE_A), countSide(SIDE_B)
+-	if countA > 0 and countB > 0 then
++	if countA > 0 and countB > 0 and not (level and math.abs(countA - countB) > 1) then
+ 		return
+ 	end
+ 
+-	local empty = if countA == 0 then SIDE_A else SIDE_B
++	local empty = if countA < countB then SIDE_A else SIDE_B
+ 	local full = if empty == SIDE_A then SIDE_B else SIDE_A
+ 
+ 	-- The most recently added player moves: whoever has been on the full side
+@@ -386,6 +386,9 @@ local function rebalance()
+ 		if slot and slot.side == full then
+ 			slot.side = empty
+ 			announce(player, slot)
++			if level then
++				rebalance(true)
++			end
+ 			return
+ 		end
+ 	end
+@@ -1725,6 +1728,8 @@ function VersusService:_convert(round: any)
+ 	if half == 1 then
+ 		scores[SIDE_A] = 0
+ 		scores[SIDE_B] = 0
++		-- (And with sides alike: they are kept, and whoever went home may all have been on one of them.)
++		rebalance(true)
+ 	end
+ 
+ 	-- RoundService publishes the absolute stamp the round ends at, so the start
+@@ -1774,6 +1779,14 @@ function VersusService:_announceMatch(final: { [string]: number }, winner: strin
  		Remotes.Event.Subtitle:FireClient(player, {
  			speaker = "",
  			text = text,
@@ -37318,7 +37446,7 @@ index 0000000..4511b60
 +
 +return table.freeze(SpawnApart)
 diff --git a/src/server/Survivors/SurvivorService.lua b/src/server/Survivors/SurvivorService.lua
-index f543b87..ad83f70 100644
+index f543b87..4672ff1 100644
 --- a/src/server/Survivors/SurvivorService.lua
 +++ b/src/server/Survivors/SurvivorService.lua
 @@ -52,11 +52,15 @@ local Rivals = require(Shared.Util.Rivals)
@@ -37535,7 +37663,20 @@ index f543b87..ad83f70 100644
  end
  
  --[[ Standing back up. Most of what a survivor comes up with is TEMP health, so a
-@@ -2937,7 +3044,7 @@ end
+@@ -2698,7 +2805,11 @@ function SurvivorService:_announceRescue(
+ 	if not again then
+ 		local before = roundXp(rescuer)
+ 		self.saved:fire(rescuer, player, how, kind)
+-		xp = roundXp(rescuer) - before
++		-- (Once the round is over its card is out, and nothing that is done after it is counted or paid, as with a kill.)
++		local round = Registry.find("RoundService")
++		if not round or round:isRunning() then
++			xp = roundXp(rescuer) - before
++		end
+ 		local economy = if xp > 0 then Registry.find("EconomyService") else nil
+ 		if economy and typeof(economy.payRescue) == "function" then
+ 			dollars = economy:payRescue(rescuer, player)
+@@ -2937,7 +3048,7 @@ end
       where what has them is a player, nor in EVERY MAN FOR THEMSELVES, where nobody ever
       comes and a pin is meant to be the end of it. ]]
  function SurvivorService:_canTear(record, now: number): boolean
@@ -37544,7 +37685,7 @@ index f543b87..ad83f70 100644
  	local again = if self:getRosterCount() == 1 then GameModeConfig.Alone.TearAgain else S.TearFreeAgain
  	if
  		record.state ~= STATE.Pinned
-@@ -3142,6 +3249,7 @@ function SurvivorService:_respawn(player: Player, cframe: CFrame?, health: numbe
+@@ -3142,6 +3253,7 @@ function SurvivorService:_respawn(player: Player, cframe: CFrame?, health: numbe
  	record.stamina = S.MaxStamina
  	record.sprintLocked = false
  	record.spawnCFrame = cframe
@@ -37552,7 +37693,7 @@ index f543b87..ad83f70 100644
  
  	--[[ The incap ledger, cleared HERE rather than at two of the three call
  	     sites.
-@@ -3371,6 +3479,68 @@ function SurvivorService:_classify(record, target: Instance)
+@@ -3371,6 +3483,68 @@ function SurvivorService:_classify(record, target: Instance)
  	return nil
  end
  
@@ -37621,7 +37762,7 @@ index f543b87..ad83f70 100644
  function SurvivorService:_beginInteract(player: Player, target: Instance)
  	local record = records[player]
  	if not record or not self:_isUpright(record) or not record.root then
-@@ -3404,6 +3574,9 @@ function SurvivorService:_beginInteract(player: Player, target: Instance)
+@@ -3404,6 +3578,9 @@ function SurvivorService:_beginInteract(player: Player, target: Instance)
  	     pickup and WallyService decides everything about taking him, range
  	     included. ]]
  	if CollectionService:HasTag(target, Attributes.WallyTag) then
@@ -37631,7 +37772,7 @@ index f543b87..ad83f70 100644
  		local wally = Registry.find("WallyService")
  		if wally and typeof(wally.claim) == "function" then
  			wally:claim(player, target)
-@@ -3419,6 +3592,9 @@ function SurvivorService:_beginInteract(player: Player, target: Instance)
+@@ -3419,6 +3596,9 @@ function SurvivorService:_beginInteract(player: Player, target: Instance)
  		return
  	end
  	if CollectionService:HasTag(target, Attributes.EnchantBookTag) then
@@ -37641,7 +37782,7 @@ index f543b87..ad83f70 100644
  		local enchants = Registry.find("EnchantService")
  		if enchants and typeof(enchants.claimBook) == "function" then
  			enchants:claimBook(player, target)
-@@ -3431,9 +3607,15 @@ function SurvivorService:_beginInteract(player: Player, target: Instance)
+@@ -3431,9 +3611,15 @@ function SurvivorService:_beginInteract(player: Player, target: Instance)
  		local position = pivotOf(target)
  		if position and distanceSquared(record.root.Position, position) <= PICKUP_RANGE * PICKUP_RANGE then
  			local inventory = Registry.find("InventoryService")
@@ -37658,7 +37799,7 @@ index f543b87..ad83f70 100644
  		end
  		return
  	end
-@@ -3448,6 +3630,9 @@ function SurvivorService:_beginInteract(player: Player, target: Instance)
+@@ -3448,6 +3634,9 @@ function SurvivorService:_beginInteract(player: Player, target: Instance)
  	if not position or distanceSquared(record.root.Position, position) > INTERACT_RANGE * INTERACT_RANGE then
  		return
  	end
@@ -37668,7 +37809,7 @@ index f543b87..ad83f70 100644
  
  	-- Whatever this player was holding before, they are not holding it now.
  	self:_cancelInteraction(record)
-@@ -3470,10 +3655,18 @@ function SurvivorService:_beginInteract(player: Player, target: Instance)
+@@ -3470,10 +3659,18 @@ function SurvivorService:_beginInteract(player: Player, target: Instance)
  				Remotes.Event.Notice:FireClient(player, {
  					text = string.upper(targetPlayer.DisplayName) .. " IS ALREADY BEING HELPED",
  					tone = "Warn",
@@ -37687,7 +37828,7 @@ index f543b87..ad83f70 100644
  		other.helper = player
  	end
  
-@@ -3571,8 +3764,9 @@ function SurvivorService:_give(record, other)
+@@ -3571,8 +3768,9 @@ function SurvivorService:_give(record, other)
  end
  
  --[[ Ends what this player is holding. A revive keeps what it had for whoever takes hold next
@@ -37699,7 +37840,7 @@ index f543b87..ad83f70 100644
  	local interaction = record.interaction
  	if not interaction then
  		return
-@@ -3614,7 +3808,10 @@ function SurvivorService:_cancelInteraction(record, lost: boolean?)
+@@ -3614,7 +3812,10 @@ function SurvivorService:_cancelInteraction(record, lost: boolean?)
  	end
  
  	self:_publishProgress(record, 0)
@@ -37711,7 +37852,7 @@ index f543b87..ad83f70 100644
  end
  
  --[[ Who is holding the interact key on `target` right now, or nil: `asker`, when
-@@ -3643,13 +3840,16 @@ function SurvivorService:endHold(player: Player, target: Instance)
+@@ -3643,13 +3844,16 @@ function SurvivorService:endHold(player: Player, target: Instance)
  	end
  end
  
@@ -37732,7 +37873,7 @@ index f543b87..ad83f70 100644
  	if helper then
  		local helperRecord = records[helper]
  		if
-@@ -3657,7 +3857,7 @@ function SurvivorService:_cancelHelp(record)
+@@ -3657,7 +3861,7 @@ function SurvivorService:_cancelHelp(record)
  			and helperRecord.interaction
  			and helperRecord.interaction.targetPlayer == record.player
  		then
@@ -37741,7 +37882,7 @@ index f543b87..ad83f70 100644
  		end
  	end
  end
-@@ -3667,8 +3867,8 @@ function SurvivorService:_breakInteractionsInvolving(player: Player)
+@@ -3667,8 +3871,8 @@ function SurvivorService:_breakInteractionsInvolving(player: Player)
  	if not record then
  		return
  	end
@@ -37752,7 +37893,7 @@ index f543b87..ad83f70 100644
  end
  
  --[[ A hit that is not enough to break a revive this survivor is giving or getting: it stands
-@@ -3683,14 +3883,14 @@ function SurvivorService:_shakeInteractionsInvolving(player: Player)
+@@ -3683,14 +3887,14 @@ function SurvivorService:_shakeInteractionsInvolving(player: Player)
  	if helping and LIFTS[helping.kind] then
  		self:_holdUp(helping, S.ReviveHeldUp)
  	else
@@ -37769,7 +37910,7 @@ index f543b87..ad83f70 100644
  	end
  end
  
-@@ -3765,7 +3965,10 @@ function SurvivorService:_completeInteraction(record)
+@@ -3765,7 +3969,10 @@ function SurvivorService:_completeInteraction(record)
  			-- Nothing to give, so the crate is kept. Said, or a full bar that
  			-- ends in nothing reads as a crate that does not work. Not "full":
  			-- an empty Flamethrower gets nothing either, having no reserve.
@@ -37781,7 +37922,7 @@ index f543b87..ad83f70 100644
  		end
  	elseif kind == INTERACT.Work then
  		WorkHolds.done(interaction.work, player, target)
-@@ -3867,7 +4070,7 @@ function SurvivorService:_stepInteraction(record, dt: number)
+@@ -3867,7 +4074,7 @@ function SurvivorService:_stepInteraction(record, dt: number)
  	end
  
  	if distanceSquared(record.root.Position, position) > INTERACT_RANGE * INTERACT_RANGE then
@@ -37790,7 +37931,7 @@ index f543b87..ad83f70 100644
  		return
  	end
  
-@@ -3930,6 +4133,13 @@ function SurvivorService:_stepRecord(record, dt: number, now: number)
+@@ -3930,6 +4137,13 @@ function SurvivorService:_stepRecord(record, dt: number, now: number)
  		record.gone = 0
  	end
  
@@ -37804,7 +37945,7 @@ index f543b87..ad83f70 100644
  	local player = record.player
  	local humanoid = record.humanoid
  	if not humanoid or humanoid.Parent == nil then
-@@ -3962,8 +4172,11 @@ function SurvivorService:_stepRecord(record, dt: number, now: number)
+@@ -3962,8 +4176,11 @@ function SurvivorService:_stepRecord(record, dt: number, now: number)
  	--[[ God (Studio only; see godMode): nobody already down bleeds out, and
  	     nobody already hanging lets go. Both clocks stand where they are, and
  	     a teammate's revive or pull-up works as it always does. Asked only of
@@ -41939,10 +42080,10 @@ index 85356b9..79c3826 100644
  		and findFolder(root, DestructionConfig.Destructible.FolderName)
 diff --git a/tests/rig/README.md b/tests/rig/README.md
 new file mode 100644
-index 0000000..bc102bb
+index 0000000..622270b
 --- /dev/null
 +++ b/tests/rig/README.md
-@@ -0,0 +1,515 @@
+@@ -0,0 +1,518 @@
 +# The test engine
 +
 +What stands in for Roblox when there is no Studio: the game runs in it unmodified, on a clock that is only counted. `core/` is what both sides share.
@@ -42376,6 +42517,9 @@ index 0000000..bc102bb
 +| `sheets_page` | MISSIONS, in a panel of the size THE STREET gives it: the four sheets on every device, empty, half full and full; the arrows, a finger across the sheet and the arrow keys; a new stamp that comes down once and is news until then; and tonight's dare |
 +| `sheets_vote` | the map vote with somebody's mission sheets known: a card says how many stamps its map has, where that fits, and says nothing of them where it does not, or in a copy of the project with SheetConfig.Enabled = false |
 +| `stages_card` | a part of the round on the card of its first wave: every part's name stands whole on the tape, also the longest one on the smallest phone, the waves between have the line they always had, the last wave its lockup, and nobody's payload can break it |
++| `last_hands_end` | the music when a round is over, for survivors and for the infected of a VERSUS half, whichever arrives first, the round's state or the results |
++| `last_hands_friend` | (boot=0) a lever-action rifle and a crossbow in a friend's hands (Effects/WorkedGuns): no weld of the server's is left on what moves, also when the pieces or the welds come after the gun; in a heal, put away in a stroke, watched by the dead, dead and gone |
++| `last_hands_busy` | (pc1080, boot=0, `only=Crossbow` for one) the five guns of Util/NewGuns in one's own hands when a reload is broken off by another gun, a shove, a slide, a pin, a fall, a death, and by losing the gun: every piece and both arms are back where they were |
 +| `stages_music` | what plays in a Classic round (MusicController) |
 +| `stages_results` | the team's line under the table of a Classic round (UI/TeamLine): the sums of the rows above it and the radio's jobs, clear of PLAY AGAIN and of the award card, not on a phone, not alone, not in Versus, and with eight names only where there is still room |
 +| `stages_rows` | the two new bests on INVENTORY's RECORDS: both rows are there, whole, with what the profile says, and with a line instead of a number for somebody who has none yet |
@@ -70512,10 +70656,10 @@ index 0000000..293937d
 +}
 diff --git a/tests/rig/scenarios/att_rounds_evening.luau b/tests/rig/scenarios/att_rounds_evening.luau
 new file mode 100644
-index 0000000..efaf6cc
+index 0000000..4c34bf6
 --- /dev/null
 +++ b/tests/rig/scenarios/att_rounds_evening.luau
-@@ -0,0 +1,362 @@
+@@ -0,0 +1,373 @@
 +--[[
 +	att_rounds_evening — people come, go, walk out and change their minds at every moment of an evening: before anybody has
 +	picked, in each vote, in the countdown, while the map loads, in the film, the prep, a wave, a break, over the results.
@@ -70865,14 +71009,25 @@ index 0000000..efaf6cc
 +			c.fire("RequestMode", "Classic")
 +			wants[name] = "Classic"
 +		end
++		--[[ A Campaign that was being set up takes them all along, and by rule its wipe sends them to the menu: there
++		     they pick again, as people do. ]]
++		local asked = S.G.core.S.now
 +		S.till(function()
++			if S.attr(GA.RoundState) ~= "InProgress" and S.G.core.S.now - asked > 25 then
++				asked = S.G.core.S.now
++				for _, c in people do
++					if c.root() == nil then
++						c.fire("RequestMode", "Classic")
++					end
++				end
++			end
 +			for _, c in people do
 +				if c.root() == nil or c.state() ~= "Healthy" then
 +					return false
 +				end
 +			end
 +			return S.attr(GA.RoundState) == "InProgress"
-+		end, 150, "a round for everybody at the end: " .. table.concat(trail, "; "))
++		end, 900, "a round for everybody at the end: " .. table.concat(trail, "; "))
 +		over = true
 +		S.log("%d rounds", rounds)
 +		S.expect(rounds >= 3, "only %d rounds", rounds)
@@ -81229,6 +81384,926 @@ index 0000000..c3905ad
 +			)
 +			S.expect(after == before.wave, "and then the new one (%s of %d)", tostring(after), before.wave)
 +		end
++	end,
++}
+diff --git a/tests/rig/scenarios/last_evening_books.luau b/tests/rig/scenarios/last_evening_books.luau
+new file mode 100644
+index 0000000..11f5e44
+--- /dev/null
++++ b/tests/rig/scenarios/last_evening_books.luau
+@@ -0,0 +1,429 @@
++--[[
++	last_evening_books — one evening of four people who own and carry the five new guns, over two servers: the first has
++	their file, the second has not, and then it is there again. Classic lost, EVERY MAN, Classic won, Campaign and
++	VERSUS with both of its halves, one after the other, with real fighting in each. After every round
++	the poster, the row in RECORDS, the record of a life and the kills by gun have to say the same number of kills, and
++	what is written when somebody goes is what they had. A gun somebody has put down is somebody else's in that round and
++	nobody's in the next; the one who has it takes it to the workbench.
++
++	    seconds=40 (of fighting in each round)
++]]
++
++local lib: any
++return {
++	seconds = 6000,
++	config = { studio = true },
++	before = function(S)
++		lib = loadchunk(readfile(S.opt("tree") .. "/tests/rig/scenarios/guns_lib.luau"), "=guns_lib")()(S)
++		lib.on = true
++	end,
++	run = function(S)
++		local GA = S.lib("Net/Attributes").Game
++		local PICKUP = S.lib("Net/Attributes").Pickup
++		local names = { "Ana", "Ben", "Cat", "Dan" }
++		local guns = { "MAC10", "P90", "LeverAction", "Crossbow" }
++		local function profiles(): any
++			return S.service("ProfileService")
++		end
++		local function stored(c: any): any
++			return S.E.peek("FL_Profiles_v1", "player_" .. c.player.UserId)
++		end
++		local clients: { any } = {}
++		local function come()
++			clients = {}
++			for _, name in names do
++				table.insert(clients, S.join(name))
++			end
++			for _, c in clients do
++				S.till(function()
++					return c.loaded and profiles():isReady(c.player)
++				end, 40, c.name .. " has a profile")
++			end
++		end
++		local function sum(kills: any): number
++			local n = 0
++			for _, count in kills or {} do
++				n += count
++			end
++			return n
++		end
++		-- What a gun has killed in somebody's life, whether it is there today or not, by what would be written.
++		local function book(c: any): any
++			local life = profiles():getLifetime(c.player)
++			local profile = profiles():get(c.player)
++			return {
++				kills = life.kills,
++				rounds = life.rounds,
++				guns = sum(profile.weaponKills) + sum(profile.arms.kills),
++				rows = #profiles():getHistory(c.player),
++				dollars = profiles():getDollars(c.player),
++			}
++		end
++
++		local function play(mode: string, outcome: string, map: string?, act: (() -> ())?)
++			local tag = mode .. " " .. outcome
++			local round = S.service("RoundService")
++			S.round({ mode = mode, map = map, clients = clients, difficulty = nil })
++			S.ready(clients)
++			S.till(function()
++				return S.attr(GA.RoundState) == "InProgress"
++					and (S.attr(GA.WavePhase) == "Active" or mode == "Campaign")
++			end, 240, tag .. ": it is on")
++			local before, poster = {}, nil
++			for _, c in clients do
++				before[c.name] = book(c)
++				c.on("RoundEnded", function(payload)
++					poster = payload
++				end)
++			end
++			local help = S.use("checks").help(clients)
++			if act then
++				act()
++			end
++			local team = S.use("bots").team(clients, { skill = 0.9 })
++			S.wait(S.opt("seconds", 40))
++			S.use("bots").stop(team)
++			help()
++			poster = nil
++			round:endRound(outcome)
++			S.wait(4)
++			S.expect(poster ~= nil, "%s: no poster", tag)
++			local all = 0
++			for _, c in clients do
++				local now, was = book(c), before[c.name]
++				local said = poster and poster.scores[c.name]
++				local kills = said and said.kills or 0
++				all += kills
++				S.expect(
++					now.rows == math.min(was.rows + 1, 8),
++					"%s: %s has %d rows after %d",
++					tag,
++					c.name,
++					now.rows,
++					was.rows
++				)
++				local row = profiles():getHistory(c.player)[1]
++				S.expect(
++					row and row.mode == mode,
++					"%s: the last row of %s is %s",
++					tag,
++					c.name,
++					tostring(row and row.mode)
++				)
++				S.expect(
++					row and row.kills == kills,
++					"%s: %s: %s in RECORDS, %d on the poster",
++					tag,
++					c.name,
++					tostring(row and row.kills),
++					kills
++				)
++				if mode ~= "EveryMan" then
++					S.expect(
++						now.kills - was.kills == kills,
++						"%s: %s: %d in the record, %d on the poster",
++						tag,
++						c.name,
++						now.kills - was.kills,
++						kills
++					)
++				end
++				S.expect(
++					now.guns - was.guns <= kills,
++					"%s: %s: %d by gun, %d in all",
++					tag,
++					c.name,
++					now.guns - was.guns,
++					kills
++				)
++				S.log(
++					"%s, %s: %d kills, %d by gun, $%d",
++					tag,
++					c.name,
++					kills,
++					now.guns - was.guns,
++					now.dollars - was.dollars
++				)
++			end
++			S.expect(all > 0, "%s: nobody has killed anything", tag)
++			return poster
++		end
++		-- (After a win the vote for the next map is held before the lobby is back.)
++		local function menu(map: string?)
++			local asked = 0
++			S.till(function()
++				if map and S.now() - asked > 1 then
++					asked = S.now()
++					for _, c in clients do
++						c.fire("CastMapVote", map)
++					end
++				end
++				return S.attr(GA.RoundState) == "Lobby"
++			end, 90, "the lobby")
++			S.wait(2)
++		end
++
++		-- ── a server with the file ──────────────────────────────────────────
++
++		come()
++		for index, c in clients do
++			profiles():addDollars(c.player, 40000)
++			for _, id in { guns[index], "DesertEagle" } do
++				c.fire("PurchaseItem", id)
++				S.wait(0.6)
++				S.expect(profiles():owns(c.player, id), "%s has not bought the %s", c.name, id)
++			end
++			c.fire(
++				"SetLoadout",
++				{ index = 1, slots = { Primary = guns[index], Secondary = "DesertEagle", Melee = "Knife" } }
++			)
++			S.wait(0.5)
++		end
++		local ana, ben = clients[1], clients[2]
++		play("Classic", "TeamWipe", "Clinton", function()
++			for index, c in clients do
++				S.expect(
++					c.get("Loadout", "PrimaryId") == guns[index],
++					"%s carries a %s",
++					c.name,
++					tostring(c.get("Loadout", "PrimaryId"))
++				)
++			end
++			-- Ana puts the MAC-10 down, Ben takes it for the P90, and the P90 lies there.
++			local inventory = S.service("InventoryService")
++			local down = inventory:dropWeapon(ana.player, "Primary")
++			ben.place(down:GetPivot().Position + vector.create(2, 1, 0))
++			S.wait(0.4)
++			ben.fire("BeginInteract", down)
++			S.wait(0.8)
++			S.expect(
++				ben.get("Loadout", "PrimaryId") == "MAC10",
++				"Ben has a %s",
++				tostring(ben.get("Loadout", "PrimaryId"))
++			)
++			local left = nil
++			for _, thing in S.world():GetDescendants() do
++				if
++					thing:GetAttribute(PICKUP.ItemId) == "P90"
++					and thing:GetAttribute(PICKUP.Slot) == "Primary"
++				then
++					left = thing
++				end
++			end
++			S.expect(left ~= nil, "the P90 is gone")
++			if left then
++				ana.place(left:GetPivot().Position + vector.create(2, 1, 0))
++				S.wait(0.4)
++				ana.fire("BeginInteract", left)
++				S.wait(0.8)
++				S.expect(
++					ana.get("Loadout", "PrimaryId") == "P90",
++					"Ana has a %s",
++					tostring(ana.get("Loadout", "PrimaryId"))
++				)
++			end
++			S.expect(not profiles():owns(ben.player, "MAC10"), "a gun off the floor is Ben's for good")
++			-- At the workbench: Ben's own P90 is changed while Ana carries it.
++			local bench = S.service("GunBench")
++			local isAt = bench.isAt
++			bench.isAt = function()
++				return true
++			end
++			profiles():addGunXp(ben.player, "P90", 1e9)
++			profiles():grantOnBench(ben.player, "Rust")
++			profiles():grantOnBench(ben.player, "Compact")
++			ben.fire("SmithFit", { weaponId = "P90", build = { paint = "Rust" } })
++			ben.fire("SmithFit", { weaponId = "MAC10", build = { paint = "Rust" } })
++			S.wait(3)
++			S.expect(
++				string.find(S.service("GunsmithService"):getBuild(ben.player, "P90"), "Rust", 1, true) ~= nil,
++				"Ben's P90 is not painted"
++			)
++			S.expect(
++				string.find(tostring(ben.get("Loadout", "PrimaryBuild")), "Rust", 1, true) == nil,
++				"Ana's MAC-10 is painted by Ben"
++			)
++			S.expect(
++				string.find(tostring(ana.get("Loadout", "PrimaryBuild")), "Rust", 1, true) == nil,
++				"what Ana carries changes under her hands"
++			)
++			bench.isAt = isAt
++		end)
++		menu()
++		play("EveryMan", "Victory", "Zombieville", function()
++			for index, c in clients do
++				S.log("%s has a %s", c.name, tostring(c.get("Loadout", "PrimaryId")))
++			end
++		end)
++		menu("Backrooms")
++		play("Classic", "Victory", "Backrooms", function()
++			for index, c in clients do
++				S.expect(
++					c.get("Loadout", "PrimaryId") == guns[index],
++					"in the next round %s carries a %s",
++					c.name,
++					tostring(c.get("Loadout", "PrimaryId"))
++				)
++			end
++			S.expect(
++				string.find(tostring(ben.get("Loadout", "PrimaryBuild")), "Rust", 1, true) ~= nil,
++				"Ben's P90 comes without its paint"
++			)
++		end)
++		-- Whoever closes the game is written, and comes back with it.
++		local had, was = book(ben), profiles():getGunLevel(ben.player, "P90")
++		S.leave(ben)
++		S.wait(4)
++		local record = stored(ben)
++		S.expect(record.dollars == had.dollars and record.lifetime.kills == had.kills, "Ben was not written")
++		S.expect(record.lock == nil or record.lock == false or type(record.lock) == "table", "a lock")
++		clients[2] = S.join("Ben")
++		ben = clients[2]
++		S.till(function()
++			return ben.loaded and profiles():isReady(ben.player)
++		end, 60, "Ben is back")
++		S.expect(
++			profiles():getGunLevel(ben.player, "P90") == was and book(ben).kills == had.kills,
++			"Ben has lost something"
++		)
++		menu()
++
++		-- ── one without ─────────────────────────────────────────────────────
++
++		local books = {}
++		for _, c in clients do
++			books[c.name] = book(c)
++		end
++		lib.on = false
++		S.restart()
++		S.wait(1)
++		come()
++		for _, c in clients do
++			local now = book(c)
++			for key, value in books[c.name] do
++				S.expect(
++					now[key] == value,
++					"without the file %s has %d %s, not %d",
++					c.name,
++					now[key],
++					key,
++					value
++				)
++			end
++		end
++		play("Campaign", "TeamWipe", "Crossroads", function()
++			for _, c in clients do
++				S.expect(
++					c.get("Loadout", "PrimaryId") == "UMP45",
++					"without the file %s carries a %s",
++					c.name,
++					tostring(c.get("Loadout", "PrimaryId"))
++				)
++				S.expect(
++					c.get("Loadout", "SecondaryId") == "M1911A1",
++					"and a %s",
++					tostring(c.get("Loadout", "SecondaryId"))
++				)
++			end
++		end)
++		menu()
++		-- ── and with it again ───────────────────────────────────────────────
++
++		for _, c in clients do
++			books[c.name] = book(c)
++		end
++		lib.on = true
++		S.restart()
++		S.wait(1)
++		come()
++		for index, c in clients do
++			local now = book(c)
++			for key, value in books[c.name] do
++				S.expect(
++					now[key] == value,
++					"back with the file %s has %d %s, not %d",
++					c.name,
++					now[key],
++					key,
++					value
++				)
++			end
++			S.expect(
++				profiles():activeLoadout(c.player).Primary == guns[index],
++				"%s has a %s",
++				c.name,
++				profiles():activeLoadout(c.player).Primary
++			)
++		end
++		-- VERSUS is one row for its two halves, with the kills of both.
++		local round, versus = S.service("RoundService"), S.service("VersusService")
++		S.round({ mode = "Versus", map = "Clinton", clients = clients })
++		local kills, posters = {}, 0
++		ana = clients[1]
++		ana.on("RoundEnded", function(payload)
++			posters += 1
++			for _, c in clients do
++				kills[c.name] = (kills[c.name] or 0) + (payload.scores[c.name].kills or 0)
++			end
++		end)
++		local before = {}
++		for _, c in clients do
++			before[c.name] = book(c)
++		end
++		for half = 1, 2 do
++			S.till(function()
++				return round:isRunning() and versus:getHalf() == half
++			end, 120, "half " .. half)
++			S.ready(clients)
++			S.till(function()
++				return S.attr(GA.WavePhase) == "Active"
++			end, 200, "the first wave of half " .. half)
++			local team = S.use("bots").team(clients, { skill = 0.9 })
++			S.wait(S.opt("seconds", 40))
++			S.use("bots").stop(team)
++			if S.attr(GA.RoundState) == "InProgress" and versus:getHalf() == half then
++				round:endRound("TeamWipe")
++			end
++			S.till(function()
++				return posters == half
++			end, 20, "the poster of half " .. half)
++			S.wait(4)
++		end
++		for _, c in clients do
++			local now, was_ = book(c), before[c.name]
++			local row = profiles():getHistory(c.player)[1]
++			S.log("VERSUS, %s: %d kills, %s in RECORDS", c.name, kills[c.name], tostring(row and row.kills))
++			S.expect(
++				now.rows == was_.rows + 1,
++				"VERSUS: %s has %d rows after %d",
++				c.name,
++				now.rows,
++				was_.rows
++			)
++			S.expect(
++				row.mode == "Versus" and row.kills == kills[c.name],
++				"VERSUS: %s has %s in RECORDS, %d on the posters",
++				c.name,
++				tostring(row.kills),
++				kills[c.name]
++			)
++			S.expect(
++				now.kills - was_.kills == kills[c.name],
++				"VERSUS: %d in the record of %s",
++				now.kills - was_.kills,
++				c.name
++			)
++			-- PLAY AGAIN, by two of them while it is up.
++			if c == clients[1] or c == clients[2] then
++				c.fire("RequestMode", "Classic")
++			end
++		end
++		S.till(function()
++			return S.attr(GA.RoundState) == "InProgress" and clients[1].root() and clients[2].root()
++		end, 150, "a round for the two who play again")
++		S.expect(
++			clients[3].get("Player", "LeftMatch") == true and clients[3].root() == nil,
++			"Cat asked for nothing and is in the round"
++		)
++	end,
++}
+diff --git a/tests/rig/scenarios/last_evening_gold.luau b/tests/rig/scenarios/last_evening_gold.luau
+new file mode 100644
+index 0000000..a0c4697
+--- /dev/null
++++ b/tests/rig/scenarios/last_evening_gold.luau
+@@ -0,0 +1,101 @@
++--[[
++	last_evening_gold — the golden gun of a Classic round that was won with it in somebody's hands is not in the next one:
++	whoever had it closes the game, or leaves the match, just as the next round is being set up (`after=` seconds later).
++]]
++
++return {
++	seconds = 2000,
++	config = { studio = true },
++	run = function(S)
++		local checks = S.use("checks")
++		local Attributes = S.lib("Net/Attributes")
++		local GA, PICKUP = Attributes.Game, Attributes.Pickup
++		local tags = S.G.services.CollectionService
++		local function golden(text: any): boolean
++			return typeof(text) == "string" and string.find(text, "Paint=Gold", 1, true) ~= nil
++		end
++		local function lying(): number
++			local n = 0
++			for _, pickup in tags:GetTagged(Attributes.PickupTag) do
++				if pickup:IsDescendantOf(S.world()) and golden(pickup:GetAttribute(PICKUP.Build)) then
++					n += 1
++				end
++			end
++			return n
++		end
++		local clients = S.round({ map = S.opt("map", "Zombieville"), players = 3 })
++		for turn, after in { 0, 0.3, 1, 2, 4 } do
++			S.ready(clients)
++			S.till(function()
++				return S.attr(GA.WavePhase) == "Active"
++			end, 120, "the first wave")
++			checks.switch("Calm:on")
++			S.wait(1)
++			S.expect(checks.switch("Gold:here"))
++			S.wait(0.3)
++			local ana = clients[1]
++			for _, pickup in tags:GetTagged(Attributes.PickupTag) do
++				if pickup:GetAttribute(PICKUP.Gold) == true then
++					ana.place(pickup:GetPivot().Position + vector.create(2, 1, 0))
++					S.wait(0.3)
++					ana.fire("BeginInteract", pickup)
++					S.wait(0.5)
++					break
++				end
++			end
++			S.expect(
++				golden(ana.get("Loadout", "PrimaryBuild")),
++				"turn %d: %s has no golden gun",
++				turn,
++				ana.name
++			)
++			S.expect(checks.switch("EndRound:win"))
++			S.wait(3)
++			for _, c in clients do
++				c.fire("RequestMode", "Classic")
++			end
++			S.till(function()
++				return S.attr(GA.RoundState) == "Starting"
++			end, 120, "the next round")
++			S.wait(after)
++			local still = golden(ana.get("Loadout", "PrimaryBuild"))
++			if turn % 2 == 1 then
++				S.leave(ana)
++				table.remove(clients, 1)
++			else
++				ana.fire("LeaveMatch")
++				S.wait(0.2)
++				ana.fire("RequestMode", "Classic")
++			end
++			S.wait(1)
++			S.log(
++				"%.1f s into it: %s it still, %d on the floor",
++				after,
++				if still then "has" else "has not",
++				lying()
++			)
++			S.expect(
++				lying() == 0,
++				"%.1f s into the next round %d golden guns lie on the floor",
++				after,
++				lying()
++			)
++			if turn % 2 == 1 then
++				table.insert(clients, S.join("New" .. turn))
++				S.wait(3)
++				clients[#clients].fire("RequestMode", "Classic")
++			end
++			S.till(function()
++				return S.attr(GA.RoundState) == "InProgress"
++			end, 120, "it is on")
++			S.till(function()
++				for _, c in clients do
++					if not c.root() then
++						return false
++					end
++				end
++				return true
++			end, 90, "everybody is in it")
++		end
++	end,
++}
+diff --git a/tests/rig/scenarios/last_evening_late.luau b/tests/rig/scenarios/last_evening_late.luau
+new file mode 100644
+index 0000000..fe3014d
+--- /dev/null
++++ b/tests/rig/scenarios/last_evening_late.luau
+@@ -0,0 +1,73 @@
++--[[
++	last_evening_late — a special that found no place is tried for again for some seconds (DirectorService, TRY_FOR). In
++	those seconds things change: a silence begins, the wave has as many specials as it may have, the wave is over. Then
++	it does not come after all, as one that is asked for in that moment would not; and with nothing changed it does.
++]]
++
++return {
++	seconds = 900,
++	config = { studio = true },
++	run = function(S)
++		local GA = S.lib("Net/Attributes").Game
++		local clients = S.round({ map = "Zombieville", players = 4 })
++		S.ready(clients)
++		S.till(function()
++			return S.attr(GA.WavePhase) == "Active"
++		end, 120, "the first wave")
++		S.expect(S.use("checks").switch("God:on"))
++		local director, infected = S.service("DirectorService"), S.service("InfectedService")
++		-- Nothing by itself: only what is asked for here.
++		director._updateSpecials = function() end
++		local budget = director._budget
++		local shut = false
++		local place = director._placeFor
++		director._placeFor = function(self, request, now)
++			if shut and request.source == "special" then
++				return nil, "shut for this test"
++			end
++			return place(self, request, now)
++		end
++		local function count(): number
++			return director:_aliveSpecials()
++		end
++		local function clear()
++			for _, body in S.K.infected() do
++				body.model:Destroy()
++			end
++			S.wait(1)
++		end
++		local function try(what: string, change: () -> (), comes: boolean)
++			clear()
++			budget.maxSpecialsAlive = 1
++			budget.isBreather = false
++			S.expect(count() == 0, "%s: %d are there before", what, count())
++			shut = true
++			director:_enqueue("special", "Spitter", nil, nil)
++			S.wait(2)
++			S.expect(
++				director:_queuedCount("special") == 1,
++				"%s: it is not tried for any more after 2 s",
++				what
++			)
++			change()
++			local before = count()
++			S.wait(0.5)
++			shut = false
++			S.wait(4)
++			local came = count() - before
++			S.log("%s: %d came", what, came)
++			S.expect(came == (if comes then 1 else 0), "%s: %d came", what, came)
++			S.attr(GA.HushUntil, 0)
++			S.expect(director:_queuedCount("special") == 0, "%s: it is still in the queue", what)
++		end
++		try("nothing changes", function() end, true)
++		try("a silence", function()
++			director:hush(8)
++		end, false)
++		try("as many as the wave may have", function()
++			local at = clients[1].root().Position + vector.create(20, 2, 0)
++			S.expect(infected:spawn("Tongue", at) ~= nil, "no Tongue")
++		end, false)
++		try("nothing changes, again", function() end, true)
++	end,
++}
+diff --git a/tests/rig/scenarios/last_evening_saved.luau b/tests/rig/scenarios/last_evening_saved.luau
+new file mode 100644
+index 0000000..7939dac
+--- /dev/null
++++ b/tests/rig/scenarios/last_evening_saved.luau
+@@ -0,0 +1,80 @@
++--[[
++	last_evening_saved — a friend who is got up while the results are up. In the round that is worth money and XP, and both
++	stand on its card. Once the card is out it is worth neither, and the stamp says neither: as with a kill
++	(fix_near_paid). outcome=win or wipe.
++]]
++
++return {
++	seconds = 600,
++	config = { studio = true },
++	run = function(S)
++		local checks = S.use("checks")
++		local GA = S.lib("Net/Attributes").Game
++		local clients = S.round({ map = "Zombieville", players = 3 })
++		local ana = clients[1]
++		local card, stamp
++		ana.on("RoundPayout", function(payload)
++			card = payload
++		end)
++		ana.on("Rescued", function(payload)
++			stamp = payload
++		end)
++		S.ready(clients)
++		S.till(function()
++			return S.attr(GA.WavePhase) == "Active"
++		end, 120, "the first wave")
++		checks.switch("Calm:on")
++		local survivors, profiles = S.service("SurvivorService"), S.service("ProfileService")
++		local function down(c)
++			survivors:incapacitate(c.player, { kind = "Test" })
++			S.wait(0.3)
++			ana.place(c.root().Position + vector.create(3, 0, 0))
++			S.wait(0.5)
++			ana.fire("BeginInteract", c.body())
++		end
++		local function up(c)
++			S.till(function()
++				return survivors:getState(c.player) ~= "Incapacitated"
++			end, 8, c.name .. " is up")
++			S.wait(0.3)
++		end
++		local before = profiles:getDollars(ana.player)
++		down(clients[2])
++		up(clients[2])
++		local paid = profiles:getDollars(ana.player) - before
++		S.expect(
++			paid > 0 and stamp and stamp.dollars == paid and stamp.xp > 0,
++			"in the round it paid $%d",
++			paid
++		)
++		-- And one that is begun in the round and done when it is over.
++		stamp = nil
++		down(clients[3])
++		S.wait(2)
++		S.expect(checks.switch("EndRound:" .. S.opt("outcome", "win")))
++		S.till(function()
++			return card ~= nil
++		end, 10, "the card")
++		S.wait(0.3)
++		local balance = profiles:getDollars(ana.player)
++		S.expect(card.balance == balance, "the card says $%d and there are $%d", card.balance, balance)
++		up(clients[3])
++		local late = profiles:getDollars(ana.player) - balance
++		S.log(
++			"in the round $%d, while the card is up $%d; the stamp says $%s and %s XP",
++			paid,
++			late,
++			tostring(stamp and stamp.dollars),
++			tostring(stamp and stamp.xp)
++		)
++		S.expect(
++			late == 0,
++			"a friend who gets up while the results are up pays $%d, and that is on no card",
++			late
++		)
++		S.expect(
++			stamp and stamp.dollars == 0 and stamp.xp == 0,
++			"and the stamp says that it was worth something"
++		)
++	end,
++}
+diff --git a/tests/rig/scenarios/last_evening_sides.luau b/tests/rig/scenarios/last_evening_sides.luau
+new file mode 100644
+index 0000000..d7a606b
+--- /dev/null
++++ b/tests/rig/scenarios/last_evening_sides.luau
+@@ -0,0 +1,47 @@
++--[[
++	last_evening_sides — a second VERSUS match for those who are left of the first: eight have played it, the four of one
++	side ask for another one and the four of the other go home. It is two against two, and not three against one.
++]]
++
++return {
++	seconds = 2500,
++	run = function(S)
++		local GA = S.lib("Net/Attributes").Game
++		local round, versus = S.service("RoundService"), S.service("VersusService")
++		local clients = S.round({ mode = "Versus", map = "Clinton", players = 8 })
++		local function half(index: number)
++			S.till(function()
++				return round:isRunning()
++					and versus:getHalf() == index
++					and S.attr(GA.RoundState) == "InProgress"
++			end, 200, "half " .. index)
++			S.wait(6)
++		end
++		local function sides(): (number, number)
++			local count = { Survivor = 0, Infected = 0 }
++			for _, c in clients do
++				local role = c.attr("FL_VersusRole")
++				if role and c.get("Player", "LeftMatch") ~= true then
++					count[role] += 1
++				end
++			end
++			return count.Survivor, count.Infected
++		end
++		half(1)
++		local up, down = sides()
++		S.expect(up == 4 and down == 4, "eight are %d against %d", up, down)
++		round:endRound("TeamWipe")
++		half(2)
++		local side = versus:getSide(clients[1].player)
++		round:endRound("TeamWipe")
++		S.wait(3)
++		for _, c in clients do
++			c.fire(if versus:getSide(c.player) == side then "RequestMode" else "LeaveMatch", "Versus")
++		end
++		S.wait(1)
++		half(1)
++		up, down = sides()
++		S.log("the four that are left: %d against %d", up, down)
++		S.expect(up == 2 and down == 2, "the four that are left are %d against %d", up, down)
++	end,
++}
+diff --git a/tests/rig/scenarios/last_evening_versus.luau b/tests/rig/scenarios/last_evening_versus.luau
+new file mode 100644
+index 0000000..ac3a081
+--- /dev/null
++++ b/tests/rig/scenarios/last_evening_versus.luau
+@@ -0,0 +1,92 @@
++--[[
++	last_evening_versus — two VERSUS matches in one evening. After the first, two of six pick another mode while the
++	others ask for VERSUS again: the second match begins without the two. They are in the menu, with no side, no body and
++	no ghost in the fight, also when its second half begins, and they are let in again once they ask for it. `late=1`:
++	they change their mind only while that match is being set up.
++]]
++
++return {
++	seconds = 2500,
++	run = function(S)
++		local GA = S.lib("Net/Attributes").Game
++		local round, versus = S.service("RoundService"), S.service("VersusService")
++		local late = S.opt("late", 0) == 1
++		local clients = S.round({ mode = "Versus", map = "Clinton", players = 6 })
++		local function half(index: number)
++			S.till(function()
++				return round:isRunning() and versus:getHalf() == index
++			end, 150, "half " .. index)
++			S.till(function()
++				return S.attr(GA.RoundState) == "InProgress"
++			end, 150, "half " .. index .. " is on")
++			S.wait(6)
++		end
++		half(1)
++		round:endRound("TeamWipe")
++		half(2)
++		-- One of each side of that half.
++		local others = {}
++		for _, side in { "Survivor", "Infected" } do
++			for _, c in clients do
++				if c.attr("FL_VersusRole") == side then
++					table.insert(others, c)
++					break
++				end
++			end
++		end
++		S.expect(#others == 2, "%d sides have somebody on them", #others)
++		round:endRound("TeamWipe")
++		S.wait(3)
++		for _, c in clients do
++			c.fire("RequestMode", if table.find(others, c) and not late then "Campaign" else "Versus")
++		end
++		S.till(function()
++			return S.attr(GA.RoundState) == "Starting"
++		end, 150, "the second match")
++		if late then
++			S.wait(S.opt("after", 0))
++			for _, c in others do
++				c.fire("RequestMode", "Campaign")
++			end
++		end
++		local function out(tag: string)
++			S.expect(S.attr(GA.Mode) == "Versus", "%s: it is %s", tag, tostring(S.attr(GA.Mode)))
++			for _, c in others do
++				local left = c.get("Player", "LeftMatch") == true
++				S.log(
++					"%s: %s, %s, %s, side %s",
++					tag,
++					c.name,
++					if left then "out" else "in",
++					if c.body() then c.body().Name else "no body",
++					tostring(versus:getSide(c.player))
++				)
++				-- (Whoever had a body already when they changed their mind is in it.)
++				if not late or left then
++					S.expect(left, "%s: %s asked for another mode and is in it", tag, c.name)
++					S.expect(
++						c.body() == nil,
++						"%s: %s reads the menu and has a body in the fight",
++						tag,
++						c.name
++					)
++					S.expect(versus:getSide(c.player) == nil, "%s: %s has a side", tag, c.name)
++				end
++			end
++		end
++		half(1)
++		out("first half")
++		round:endRound("TeamWipe")
++		half(2)
++		out("second half")
++		-- And back in.
++		local one = others[1]
++		one.fire("RequestMode", "Versus")
++		S.wait(20)
++		S.expect(
++			versus:getSide(one.player) ~= nil and one.get("Player", "LeftMatch") ~= true,
++			"%s asks for VERSUS and has no side",
++			one.name
++		)
++	end,
++}
+diff --git a/tests/rig/scenarios/last_evening_with.luau b/tests/rig/scenarios/last_evening_with.luau
+new file mode 100644
+index 0000000..c6a0236
+--- /dev/null
++++ b/tests/rig/scenarios/last_evening_with.luau
+@@ -0,0 +1,56 @@
++--[[
++	last_evening_with — another scenario, played on a server that has the file of the five new guns, by people who own
++	and carry them.
++
++	    of=att_money_ledger (and whatever that one takes)
++]]
++
++local lib: any
++local function other(S: any): any
++	local name = S.opt("of", "att_money_ledger")
++	return loadchunk(readfile(S.opt("tree") .. "/tests/rig/scenarios/" .. name .. ".luau"), "=" .. name)()
++end
++
++return {
++	seconds = 9000,
++	config = { studio = true },
++	before = function(S)
++		lib = loadchunk(readfile(S.opt("tree") .. "/tests/rig/scenarios/guns_lib.luau"), "=guns_lib")()(S)
++		lib.on = true
++		local plan = other(S)
++		if plan.before then
++			plan.before(S)
++		end
++	end,
++	run = function(S)
++		local profiles = S.service("ProfileService")
++		local carried = 0
++		local kits = {
++			{ Primary = "MAC10", Secondary = "DesertEagle", Melee = "Knife" },
++			{ Primary = "P90", Secondary = "DesertEagle", Melee = "Knife" },
++			{ Primary = "LeverAction", Secondary = "M1911A1", Melee = "Knife" },
++			{ Primary = "Crossbow", Secondary = "DesertEagle", Melee = "Knife" },
++		}
++		local count = 0
++		S.G.services.Players.PlayerAdded:Connect(function(player)
++			count += 1
++			local kit = kits[(count - 1) % #kits + 1]
++			while player.Parent and not profiles:isReady(player) do
++				S.wait(0.2)
++			end
++			if not player.Parent then
++				return
++			end
++			for _, slot in { "Primary", "Secondary" } do
++				if not profiles:owns(player, kit[slot]) then
++					profiles:grant(player, kit[slot])
++				end
++			end
++			profiles:setLoadout(player, 1, kit)
++			carried += if profiles:activeLoadout(player).Primary == kit.Primary then 1 else 0
++		end)
++		other(S).run(S)
++		S.log("%d came with one of the five", carried)
++		S.expect(carried > 0, "nobody had one of the five")
 +	end,
 +}
 diff --git a/tests/rig/scenarios/leave_pay.luau b/tests/rig/scenarios/leave_pay.luau
@@ -97381,6 +98456,71 @@ index 0000000..1c59c7d
 +		)
 +	end
 +end
+diff --git a/tests/rig/scenes/fix_camera_menu.luau b/tests/rig/scenes/fix_camera_menu.luau
+new file mode 100644
+index 0000000..0758b2f
+--- /dev/null
++++ b/tests/rig/scenes/fix_camera_menu.luau
+@@ -0,0 +1,59 @@
++--[[
++	fix_camera_menu — the camera keeps a place and a turn while there is nobody to look out of: the menu after a round. The
++	controller takes its shake off before Roblox's camera and puts it on again after it; without straightening, what one
++	frame rounds the next has three times, and half a second later the camera was nowhere (0/0) until the game was left.
++]]
++menu()
++round({ wave = 3 })
++local camera = workspace.CurrentCamera
++local Camera = Registry.find("CameraController")
++
++local function crooked(): number
++	local cf = camera.CFrame
++	local worst = 0
++	for _, side in { cf.RightVector, cf.UpVector, cf.LookVector } do
++		worst = math.max(worst, math.abs(side.Magnitude - 1))
++		if side.Magnitude ~= side.Magnitude then
++			return math.huge
++		end
++	end
++	return if cf.Position ~= cf.Position then math.huge else worst
++end
++
++-- Looking somewhere that is no round number, as after any round.
++camera.CFrame = CFrame.new(150.47, 4.5, -5.203)
++	* CFrame.Angles(0, math.rad(-91.37), 0)
++	* CFrame.Angles(math.rad(-7.7), 0, 0)
++run(1)
++expect(crooked() < 1e-4, "in the round it is straight (%g)", crooked())
++local body = me.Character
++me:SetAttribute(PA.State, "Spectating")
++me.Character = nil
++if body then
++	body:Destroy()
++end
++camera.CFrame = CFrame.new(150.47, 4.5, -5.203)
++	* CFrame.Angles(0, math.rad(-91.37), 0)
++	* CFrame.Angles(math.rad(-7.7), 0, 0)
++local was = camera.CFrame
++for second = 1, 20 do
++	run(1)
++	if
++		not expect(
++			crooked() < 1e-4,
++			"%d s without a body: the camera's own size is off by %g",
++			second,
++			crooked()
++		)
++	then
++		break
++	end
++end
++expect((camera.CFrame.Position - was.Position).Magnitude < 0.05, "and it stays where it was left")
++expect(camera.CFrame.LookVector:Dot(was.LookVector) > 0.9999, "looking where it looked")
++Camera:addTrauma(0.6)
++run(4)
++expect(
++	crooked() < 1e-4 and camera.CFrame.LookVector:Dot(was.LookVector) > 0.9999,
++	"and a shake comes and goes"
++)
 diff --git a/tests/rig/scenes/fix_cards_aside.luau b/tests/rig/scenes/fix_cards_aside.luau
 new file mode 100644
 index 0000000..d94fedf
@@ -101975,6 +103115,725 @@ index 0000000..d4566ed
 +		)
 +	end
 +	SHOT("best " .. best)
++end
+diff --git a/tests/rig/scenes/last_hands_busy.luau b/tests/rig/scenes/last_hands_busy.luau
+new file mode 100644
+index 0000000..a68e1b9
+--- /dev/null
++++ b/tests/rig/scenes/last_hands_busy.luau
+@@ -0,0 +1,339 @@
++--[[
++	last_hands_busy — the five new guns (Shared/Util/NewGuns) in one's own hands while somebody does everything at once:
++	shoots and reloads at once, breaks a reload off with another gun, aims in it, slides, is pinned, goes down and gets up,
++	dies and comes back, and loses the gun. After each of them the gun is whole: every piece and both arms are where they
++	were on a fresh one, and nothing is left of what was in the hand. For a computer (pc1080). boot=0.
++]]
++
++local X = CFG.extra
++local live = loadchunk(readfile(CFG.rig .. "/wire/live.luau"), "=tests/rig/wire/live.luau")()(
++	E,
++	CFG,
++	{ map = X.map, studio = true }
++)
++local lib = loadchunk(readfile(CFG.here .. "/../scenarios/guns_lib.luau"), "=guns_lib")()(live.server)
++lib.on = true
++loadchunk(readfile(CFG.rig .. "/wire/eyes.luau"), "=tests/rig/wire/eyes.luau")()()
++live.start()
++live.join()
++expect(E.boot() ~= nil, "the client came up")
++Registry = require(moduleAt("shared/Util/Registry"))
++local Attributes = require(moduleAt("shared/Net/Attributes"))
++local Weapons = require(moduleAt("shared/Config/WeaponConfig"))
++local GunPieces = require(moduleAt("shared/Util/GunPieces"))
++local LA = Attributes.Loadout
++local server = live.server
++local w, h = ui.viewport()
++
++local function till(f, seconds: number, what: string)
++	for _ = 1, seconds * 10 do
++		if f() then
++			return true
++		end
++		run(0.1)
++	end
++	return expect(false, "after %d s still not: %s", seconds, what)
++end
++run(4)
++if Registry.find("SplashController"):isRunning() then
++	input.down(w / 2, h / 2)
++	run(0.07)
++	input.up()
++end
++till(function()
++	return Registry.find("MainMenuController"):page() == "Root"
++end, 40, "the menu")
++live.behind(function()
++	local ben = server.join("Ben")
++	server.wait(1)
++	for _, c in { live.ana, ben } do
++		c.fire("RequestMode", "Classic")
++	end
++	server.till(function()
++		for _, c in { live.ana, ben } do
++			c.fire("CastMapVote", "Zombieville")
++		end
++		server.wait(0.5)
++		return live.ana.root() ~= nil
++	end, 90, "a round begins")
++	return true
++end)
++till(function()
++	return me.Character ~= nil and workspace:GetAttribute("FL_RoundState") == "InProgress"
++end, 60, "a round")
++live.behind(function()
++	server.till(function()
++		for _, c in server.K.clients or { live.ana } do
++			c.fire("SetReady", true)
++		end
++		server.wait(1)
++		return server.attr("FL_WavePhase") == "Active"
++	end, 120, "a wave")
++	local checks = server.use("checks")
++	checks.switch("God:on")
++	checks.switch("Calm:on")
++	for _, body in server.K.infected() do
++		body.model:Destroy()
++	end
++	return true
++end)
++run(3)
++
++local View, Gun = Registry.find("ViewmodelController"), Registry.find("WeaponController")
++local slotKey = { Primary = Enum.KeyCode.One, Secondary = Enum.KeyCode.Two }
++local function give(id: string, ammo: number?)
++	live.behind(function()
++		server.service("InventoryService"):giveWeapon(live.ana.player, id, ammo)
++		return true
++	end)
++	run(0.2)
++	key(slotKey[Weapons.get(id).slot])
++	run(1.8)
++end
++
++type Look = { at: { [string]: CFrame }, seen: { [string]: number } }
++local function looks(): Look?
++	local model = View:getModel()
++	local body
++	for _, part in model and model:GetDescendants() or {} do
++		if part:IsA("MeshPart") and string.sub(part.Name, -5) == "_Body" then
++			body = part
++		end
++	end
++	if not body then
++		return nil
++	end
++	local out: Look = { at = {}, seen = {} }
++	local names = {}
++	for _, part in model:GetDescendants() do
++		if part:IsA("BasePart") and part.Name ~= "FL_MuzzleFlash" then
++			names[part.Name] = (names[part.Name] or 0) + 1
++			local name = part.Name .. "#" .. names[part.Name]
++			out.at[name] = body.CFrame:ToObjectSpace(part.CFrame)
++			out.seen[name] = part.Transparency
++		end
++	end
++	return out
++end
++local function same(fresh: Look, after: string)
++	local now = looks()
++	expect(now ~= nil, "%s: the gun is in the hand", after)
++	if not now then
++		return
++	end
++	local wrong = {}
++	for name, at in fresh.at do
++		local other = now.at[name]
++		if not other then
++			table.insert(wrong, name .. " is gone")
++			continue
++		end
++		local off = (other.Position - at.Position).Magnitude
++		local _, turn = (at:Inverse() * other):ToAxisAngle()
++		if off > 0.02 or math.abs(turn) > 0.03 then
++			table.insert(wrong, string.format("%s is %.2f and %.0f degrees off", name, off, math.deg(turn)))
++		end
++		if math.abs(now.seen[name] - fresh.seen[name]) > 0.01 then
++			table.insert(
++				wrong,
++				string.format("%s is seen through %.1f, not %.1f", name, now.seen[name], fresh.seen[name])
++			)
++		end
++	end
++	expect(#wrong == 0, "%s: %s", after, table.concat(wrong, "; ", 1, math.min(#wrong, 4)))
++end
++local function shoot()
++	input.down(w / 2, h / 2)
++	run(0.07)
++	input.up()
++end
++local function fill()
++	till(function()
++		local ammo = Gun:getAmmo()
++		if ammo >= Gun:getDefinition().magSize then
++			return not Gun:isReloading()
++		end
++		if not Gun:isReloading() then
++			key(Enum.KeyCode.R)
++		end
++		return false
++	end, 12, "it is loaded")
++	run(1.2)
++end
++local function survivors(f)
++	live.behind(function()
++		f(server.service("SurvivorService"), live.ana.player)
++		return true
++	end)
++end
++
++local other = { Primary = "Secondary", Secondary = "Primary" }
++for _, id in if X.only then { X.only } else lib.IDS do
++	give(id)
++	local definition = Weapons.get(id)
++	local fresh = looks()
++	expect(fresh ~= nil, "%s is in the hand", id)
++	if not fresh then
++		continue
++	end
++	local long = if definition.reloadPerShell > 0 then definition.reloadPerShell else definition.reloadTime
++	local mine, away = slotKey[definition.slot], slotKey[other[definition.slot]]
++
++	local full = Gun:getAmmo()
++	shoot()
++	expect(Gun:getAmmo() < full, "%s: it shoots (%d of %d)", id, Gun:getAmmo(), full)
++	key(Enum.KeyCode.R)
++	run(0.05)
++	fill()
++	same(fresh, id .. ", loaded the moment it was shot")
++
++	for _, share in { 0.2, 0.5, 0.75, 0.95 } do
++		shoot()
++		run(definition.drawTime)
++		key(Enum.KeyCode.R)
++		run(long * share)
++		key(away)
++		run(0.4)
++		key(mine)
++		run(1)
++		fill()
++		same(fresh, string.format("%s, put away %d%% into a reload", id, share * 100))
++	end
++
++	-- Up to the eye in the middle of it, and down again.
++	shoot()
++	run(0.6)
++	key(Enum.KeyCode.R)
++	run(long * 0.4)
++	Gun:setAiming(true)
++	run(0.5)
++	Gun:setAiming(false)
++	fill()
++	same(fresh, id .. ", aimed in a reload")
++
++	-- Shoved (R3), sprinted and slid in it.
++	shoot()
++	run(0.6)
++	key(Enum.KeyCode.R)
++	run(long * 0.3)
++	key(Enum.KeyCode.ButtonR3)
++	run(0.2)
++	key(Enum.KeyCode.R)
++	run(0.2)
++	input.keyDown(Enum.KeyCode.W)
++	input.keyDown(Enum.KeyCode.LeftShift)
++	run(0.6)
++	key(Enum.KeyCode.C)
++	run(0.3)
++	shoot()
++	run(0.8)
++	input.keyUp(Enum.KeyCode.LeftShift)
++	input.keyUp(Enum.KeyCode.W)
++	run(1.5)
++	fill()
++	same(fresh, id .. ", shoved and slid in a reload")
++
++	-- Pinned in it.
++	shoot()
++	run(0.6)
++	key(Enum.KeyCode.R)
++	run(long * 0.5)
++	survivors(function(service, player)
++		service:setPinned(player, nil, "Hunter")
++	end)
++	run(1)
++	survivors(function(service, player)
++		service:clearPinned(player)
++	end)
++	run(1.5)
++	key(mine)
++	fill()
++	same(fresh, id .. ", pinned in a reload")
++
++	-- Down, and up again.
++	shoot()
++	run(0.15)
++	live.behind(function()
++		server.use("checks").switch("God:off")
++		return true
++	end)
++	survivors(function(service, player)
++		service:incapacitate(player, {})
++	end)
++	run(1)
++	expect(
++		me:GetAttribute(Attributes.Player.State) == "Incapacitated",
++		"%s: down (%s)",
++		id,
++		tostring(me:GetAttribute(Attributes.Player.State))
++	)
++	shoot()
++	run(0.5)
++	survivors(function(service, player)
++		service:revive(player, nil)
++		-- (A medkit, or the third time would be the last.)
++		service:applyMedkitHeal(player)
++	end)
++	live.behind(function()
++		server.use("checks").switch("God:on")
++		return true
++	end)
++	run(2)
++	key(mine)
++	run(1)
++	fill()
++	same(fresh, id .. ", after they were down")
++
++	-- Dead in the middle of a reload, and brought back: the gun they have then is one like it, and shoots.
++	shoot()
++	run(0.6)
++	key(Enum.KeyCode.R)
++	run(long * 0.5)
++	survivors(function(service, player)
++		service:kill(player, {})
++	end)
++	run(2)
++	expect(View:getMuzzle() == nil, "%s: the dead hold nothing", id)
++	survivors(function(service, player)
++		-- (Not with a defibrillator, which Classic takes only as often as there are lives.)
++		service:spawnSurvivor(player)
++	end)
++	run(2)
++	give(id)
++	fill()
++	expect(View:getMuzzle() ~= nil, "%s: a gun is in the hands of somebody who came back", id)
++	same(fresh, id .. ", after they were dead")
++
++	-- Taken away in the middle of one.
++	shoot()
++	run(0.6)
++	key(Enum.KeyCode.R)
++	run(long * 0.5)
++	live.behind(function()
++		server.service("InventoryService"):dropWeapon(live.ana.player, definition.slot)
++		return true
++	end)
++	run(1)
++	expect(Gun:getWeaponId() ~= id and not Gun:isReloading(), "%s: gone, and with it the reload", id)
++	give(id)
++	fill()
++	same(fresh, id .. ", taken away and had again")
++	print("DONE " .. id)
++end
++
++-- Out of the round with a crossbow half drawn: nothing of it is left on the screen.
++shoot()
++run(0.6)
++key(Enum.KeyCode.R)
++run(0.8)
++live.behind(function()
++	live.ana.fire("LeaveMatch")
++	return true
++end)
++till(function()
++	return View:getMuzzle() == nil
++end, 20, "the gun is gone with the round")
++
++for _, line in live.errors() do
++	expect(false, "the server: %s", line)
++end
+diff --git a/tests/rig/scenes/last_hands_end.luau b/tests/rig/scenes/last_hands_end.luau
+new file mode 100644
+index 0000000..9dddca6
+--- /dev/null
++++ b/tests/rig/scenes/last_hands_end.luau
+@@ -0,0 +1,52 @@
++--[[
++	last_hands_end — the music when a round is over (MusicController), for who came through, who did not, and the
++	infected of a VERSUS half, whichever of the two arrives first: what the round is now, or the results. And after it.
++]]
++
++menu()
++local Music = Registry.find("MusicController")
++local W = game:GetService("Workspace")
++local GA = Attributes.Game
++round({ wave = 1 })
++run(1)
++
++for _, case in
++	{
++		{ "a survivor who came through", "Victory", nil, "Victory" },
++		{ "a survivor who did not", "TeamWipe", nil, "Defeat" },
++		{ "an infected whose victims came through", "Victory", true, "Defeat" },
++		{ "an infected who had them all", "TeamWipe", true, "Victory" },
++	}
++do
++	for _, resultsFirst in { false, true } do
++		W:SetAttribute(GA.RoundState, "InProgress")
++		run(1)
++		local before = Music:getCue()
++		expect(before ~= "Victory" and before ~= "Defeat", "%s: %s in the round before it", case[1], before)
++		local function results()
++			hear("RoundEnded", {
++				outcome = case[2],
++				scores = { [me.Name] = { kills = 3, infected = case[3] }, Somebody = { kills = 1 } },
++			})
++		end
++		if resultsFirst then
++			results()
++			W:SetAttribute(GA.RoundState, case[2])
++		else
++			W:SetAttribute(GA.RoundState, case[2])
++			results()
++		end
++		run(1)
++		expect(
++			Music:getCue() == case[4],
++			"%s (results first: %s): %s",
++			case[1],
++			tostring(resultsFirst),
++			Music:getCue()
++		)
++	end
++end
++W:SetAttribute(GA.RoundState, "Lobby")
++run(1)
++local after = Music:getCue()
++expect(after ~= "Victory" and after ~= "Defeat", "in the lobby after it: %s", after)
+diff --git a/tests/rig/scenes/last_hands_friend.luau b/tests/rig/scenes/last_hands_friend.luau
+new file mode 100644
+index 0000000..5528099
+--- /dev/null
++++ b/tests/rig/scenes/last_hands_friend.luau
+@@ -0,0 +1,310 @@
++--[[
++	last_hands_friend — a lever-action rifle and a crossbow in a friend's hands (Effects/WorkedGuns) when things do not
++	come in order: the gun is there before its pieces and its welds are, as Roblox sends it on a slow line, they put it
++	away in the middle of a stroke, die or leave in it, and wrap a medkit with a crossbow that has been shot.
++	boot=0.
++]]
++
++local X = CFG.extra
++local live = loadchunk(readfile(CFG.rig .. "/wire/live.luau"), "=tests/rig/wire/live.luau")()(
++	E,
++	CFG,
++	{ map = X.map, studio = true }
++)
++local lib = loadchunk(readfile(CFG.here .. "/../scenarios/guns_lib.luau"), "=guns_lib")()(live.server)
++lib.on = true
++loadchunk(readfile(CFG.rig .. "/wire/eyes.luau"), "=tests/rig/wire/eyes.luau")()()
++live.start()
++live.join()
++expect(E.boot() ~= nil, "the client came up")
++Registry = require(moduleAt("shared/Util/Registry"))
++local Attributes = require(moduleAt("shared/Net/Attributes"))
++local Weapons = require(moduleAt("shared/Config/WeaponConfig"))
++local GunPieces = require(moduleAt("shared/Util/GunPieces"))
++local LA = Attributes.Loadout
++local server = live.server
++local w, h = ui.viewport()
++
++local function till(f, seconds: number, what: string)
++	for _ = 1, seconds * 10 do
++		if f() then
++			return true
++		end
++		run(0.1)
++	end
++	return expect(false, "after %d s still not: %s", seconds, what)
++end
++run(4)
++if Registry.find("SplashController"):isRunning() then
++	input.down(w / 2, h / 2)
++	run(0.07)
++	input.up()
++end
++till(function()
++	return Registry.find("MainMenuController"):page() == "Root"
++end, 40, "the menu")
++local ben = live.behind(function()
++	return server.join("Ben")
++end)
++live.behind(function()
++	server.wait(1)
++	for _, c in { live.ana, ben } do
++		c.fire("RequestMode", "Classic")
++	end
++	server.till(function()
++		for _, c in { live.ana, ben } do
++			c.fire("CastMapVote", "Zombieville")
++		end
++		server.wait(0.5)
++		return live.ana.root() ~= nil
++	end, 90, "a round begins")
++	return true
++end)
++till(function()
++	return me.Character ~= nil and workspace:GetAttribute("FL_RoundState") == "InProgress"
++end, 60, "a round")
++live.behind(function()
++	server.till(function()
++		for _, c in server.K.clients or { live.ana } do
++			c.fire("SetReady", true)
++		end
++		server.wait(1)
++		return server.attr("FL_WavePhase") == "Active"
++	end, 120, "a wave")
++	local checks = server.use("checks")
++	checks.switch("God:on")
++	checks.switch("Calm:on")
++	for _, body in server.K.infected() do
++		body.model:Destroy()
++	end
++	return true
++end)
++run(3)
++
++local other: any
++for _, each in game:GetService("Players"):GetPlayers() do
++	other = if each ~= me then each else other
++end
++local function theirs(): any
++	return other.Character and other.Character:FindFirstChild("FL_CarriedHands")
++end
++local function pieces(model: any): { [string]: any }
++	local out = {}
++	for _, part in model and model:GetDescendants() or {} do
++		local name = part:GetAttribute(GunPieces.Attribute)
++		if name then
++			out[name] = part
++		end
++	end
++	return out
++end
++local function give(id: string, piece: string)
++	live.behind(function()
++		server.service("InventoryService"):giveWeapon(ben.player, id)
++		ben.switch("Primary")
++		return true
++	end)
++	till(function()
++		return pieces(theirs())[piece] ~= nil
++	end, 8, "Ben has the " .. id)
++end
++local function shoot()
++	live.behind(function()
++		ben.place(live.ana.root().Position + vector.create(6, 0, -8))
++		ben.shoot(ben.eye() + vector.create(0, 60, 0))
++		return true
++	end)
++end
++-- How far the lever goes in the next `seconds`, and where it is after them, in degrees.
++local function swing(seconds: number): (number, number)
++	local most, last, from = 0, 0, nil
++	for _ = 1, seconds * 30 do
++		run(1 / 30)
++		local lever = pieces(theirs()).Lever
++		local weld = lever and lever:FindFirstChild("FL_Worked")
++		if weld then
++			from = from or weld.C0
++			local _, angle = (from:Inverse() * weld.C0):ToAxisAngle()
++			last = math.deg(angle)
++			most = math.max(most, last)
++		end
++	end
++	return most, last
++end
++-- How many of the server's welds hold a piece that is worked: in Roblox one of them is enough for it to stand still.
++local function held(): number
++	local here, count = pieces(theirs()), 0
++	expect(here.Lever:FindFirstChild("FL_Worked") ~= nil, "the lever hangs on a weld of its own")
++	for _, joint in theirs():GetDescendants() do
++		if
++			joint:IsA("WeldConstraint")
++			and joint.Enabled
++			and (joint.Part1 == here.Lever or joint.Part1 == here.Bolt)
++		then
++			count += 1
++		end
++	end
++	return count
++end
++local function bow(): string
++	local here, out = pieces(theirs()), {}
++	for _, name in { "Arrow", "String", "Limbs", "StringShot", "LimbsShot" } do
++		if here[name] and here[name].Transparency < 0.5 then
++			table.insert(out, name)
++		end
++	end
++	return table.concat(out, " ")
++end
++--[[ The gun in their hands comes again, and what `late` names of it comes `seconds` after the rest. ]]
++local function again(seconds: number, late: (Instance) -> boolean)
++	local old = theirs()
++	local new = old:Clone()
++	local kept: { { any } } = {}
++	-- (As the server has it: nothing of this screen's own on it.)
++	for _, item in new:GetDescendants() do
++		if item.Name == "FL_Worked" then
++			item:Destroy()
++		elseif item:IsA("WeldConstraint") then
++			item.Enabled = true
++		end
++	end
++	for _, item in new:GetDescendants() do
++		if late(item) then
++			table.insert(kept, { item, item.Parent })
++		end
++	end
++	expect(#kept > 0, "something comes late (%d)", #kept)
++	for _, pair in kept do
++		pair[1].Parent = nil
++	end
++	old:Destroy()
++	new.Parent = other.Character
++	run(seconds)
++	for _, pair in kept do
++		pair[1].Parent = pair[2]
++	end
++	run(0.6)
++end
++-- And the real one again: the server never heard of any of that.
++local function real()
++	theirs():Destroy()
++	for _, slot in { "Secondary", "Primary" } do
++		live.behind(function()
++			ben.switch(slot)
++			return true
++		end)
++		run(1)
++	end
++	expect(theirs() ~= nil, "Ben has it in their hands again")
++end
++
++give("LeverAction", "Lever")
++run(1)
++shoot()
++local most, last = swing(1.2)
++expect(most > 45 and last < 1, "the lever swings %.0f degrees and rests at %.0f", most, last)
++expect(held() == 0, "%d welds still hold the lever and the bolt", held())
++again(0.2, function(item)
++	return item:IsA("BasePart") and item:GetAttribute(GunPieces.Attribute) ~= nil
++end)
++shoot()
++most, last = swing(1.2)
++expect(
++	most > 45 and last < 1,
++	"its pieces came late: the lever swings %.0f degrees and rests at %.0f",
++	most,
++	last
++)
++real()
++-- A weld that comes when the piece has long been taken off it holds it all the same: the lever stood still.
++again(0.2, function(item)
++	return item:IsA("WeldConstraint")
++end)
++expect(held() == 0, "its welds came late: %d still hold what moves", held())
++
++real()
++
++-- Put away in the middle of a stroke, and had again.
++shoot()
++run(0.35)
++live.behind(function()
++	ben.switch("Secondary")
++	return true
++end)
++run(1)
++live.behind(function()
++	ben.switch("Primary")
++	return true
++end)
++run(1.5)
++shoot()
++most, last = swing(1.2)
++expect(most > 45 and last < 1, "had again, the lever swings %.0f degrees and rests at %.0f", most, last)
++
++give("Crossbow", "Arrow")
++run(1)
++expect(bow() == "Arrow String Limbs", "a crossbow that is loaded shows %s", bow())
++again(0.2, function(item)
++	return item:IsA("BasePart") and item:GetAttribute(GunPieces.Attribute) ~= nil
++end)
++shoot()
++run(0.6)
++expect(bow() == "StringShot LimbsShot", "its pieces came late: a shot one shows %s", bow())
++
++real()
++
++-- A medkit wrapped with it in the hands: nothing of the gun is seen, and then it is the shot one again.
++other:SetAttribute(Attributes.Player.HealSeconds, 2)
++other:SetAttribute(Attributes.Player.Healing, "Self")
++run(1)
++expect(bow() == "", "in the middle of wrapping, the crossbow shows %s", bow())
++other:SetAttribute(Attributes.Player.Healing, "")
++run(0.5)
++expect(bow() == "StringShot LimbsShot", "and after it %s", bow())
++
++-- Watched by somebody who is dead.
++give("LeverAction", "Lever")
++live.behind(function()
++	server.service("SurvivorService"):kill(live.ana.player, {})
++	return true
++end)
++run(8)
++live.behind(function()
++	ben.shoot(ben.eye() + vector.create(0, 60, 0))
++	return true
++end)
++most, last = swing(1.2)
++expect(most > 45 and last < 1, "watched, the lever swings %.0f degrees and rests at %.0f", most, last)
++live.behind(function()
++	server.service("SurvivorService"):spawnSurvivor(live.ana.player)
++	return true
++end)
++run(1)
++
++-- Shot and gone, on their way through a stroke.
++shoot()
++run(0.3)
++live.behind(function()
++	server.service("SurvivorService"):kill(ben.player, {})
++	return true
++end)
++run(1.5)
++expect(theirs() == nil, "the dead carry nothing")
++live.behind(function()
++	server.service("SurvivorService"):spawnSurvivor(ben.player)
++	return true
++end)
++run(1)
++give("LeverAction", "Lever")
++run(1)
++shoot()
++run(0.3)
++live.behind(function()
++	server.G.leave(ben)
++	return true
++end)
++run(2)
++
++for _, line in live.errors() do
++	expect(false, "the server: %s", line)
 +end
 diff --git a/tests/rig/scenes/leave_ask.luau b/tests/rig/scenes/leave_ask.luau
 new file mode 100644

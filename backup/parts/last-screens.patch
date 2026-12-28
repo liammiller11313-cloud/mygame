@@ -313,12 +313,16 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +SHOT("inventory")
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/tests/rig/scenes/last_screens_watch.luau /tmp/claude-0/s/685061719814/scratchpad/b80/last/screens/tree/tests/rig/scenes/last_screens_watch.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/tests/rig/scenes/last_screens_watch.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/screens/tree/tests/rig/scenes/last_screens_watch.luau	2026-12-28 13:23:21.922792129 +0000
-@@ -0,0 +1,31 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/screens/tree/tests/rig/scenes/last_screens_watch.luau	2026-12-28 13:54:35.840680178 +0000
+@@ -0,0 +1,35 @@
 +--[[
 +	last_screens_watch — a dead player who watches the others is told TAP THE ARROWS TO CHANGE, and there are two of them:
 +	NEXT where FIRE was and BACK where AIM was. AIM kept its sights and its own word. Up again it is AIM.
 +]]
++if not DEVICE.touch then
++	expect(true, "a screen for fingers only")
++	return
++end
 +menu()
 +round({ wave = 6, mates = 3 })
 +
