@@ -1,0 +1,592 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/client/UI/GoalBook.lua att/guns/tree/src/client/UI/GoalBook.lua
+--- t9base/src/client/UI/GoalBook.lua	2026-12-28 09:01:47.000000000 +0000
++++ att/guns/tree/src/client/UI/GoalBook.lua	2026-12-28 09:11:35.309456195 +0000
+@@ -70,6 +70,7 @@
+ local Shared = ReplicatedStorage:WaitForChild("Shared")
+ local AbilityConfig = require(Shared.Config.AbilityConfig)
+ local EconomyConfig = require(Shared.Config.EconomyConfig)
++local NewGuns = require(Shared.Util.NewGuns)
+ local ProgressionConfig = require(Shared.Config.ProgressionConfig)
+ local RecordConfig = require(Shared.Config.RecordConfig)
+ local Registry = require(Shared.Util.Registry)
+@@ -118,20 +119,28 @@
+ local trove = Trove.new()
+ 
+ --[[ Every weapon there is to own, in catalogue order, the free ones as well, and the
+-     prestige rows beside it. Built once: the catalogue is frozen. ]]
++     prestige rows beside it. Built once, and again when a gun turns up that needs its
++     file (Util/NewGuns): the catalogue is frozen. ]]
+ local ROSTER: { any } = {}
+ local PRESTIGE: { any } = {}
+ local IN_ROSTER: { [string]: boolean } = {}
+-for _, entry in EconomyConfig.Catalogue do
+-	if not entry.soon then
+-		if entry.prestige then
+-			table.insert(PRESTIGE, entry)
+-		else
+-			table.insert(ROSTER, entry)
+-			IN_ROSTER[entry.id] = true
++local function takeStock()
++	table.clear(ROSTER)
++	table.clear(PRESTIGE)
++	table.clear(IN_ROSTER)
++	for _, entry in EconomyConfig.stock() do
++		if not entry.soon then
++			if entry.prestige then
++				table.insert(PRESTIGE, entry)
++			else
++				table.insert(ROSTER, entry)
++				IN_ROSTER[entry.id] = true
++			end
+ 		end
+ 	end
+ end
++takeStock()
++NewGuns.changed:connect(takeStock)
+ 
+ --[[ The last SAMPLE_COUNT amounts each kind of round pay came to this session,
+      oldest first. ]]
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/client/UI/Gunsmith/Board.lua att/guns/tree/src/client/UI/Gunsmith/Board.lua
+--- t9base/src/client/UI/Gunsmith/Board.lua	2026-12-28 09:01:47.000000000 +0000
++++ att/guns/tree/src/client/UI/Gunsmith/Board.lua	2026-12-28 09:11:23.033432507 +0000
+@@ -43,7 +43,7 @@
+ --[[ In the order the shop sells them, which is by kind and then by price. ]]
+ local function ranks(): { [string]: number }
+ 	local at = {}
+-	for index, entry in EconomyConfig.Catalogue do
++	for index, entry in EconomyConfig.stock() do
+ 		at[entry.id] = index
+ 	end
+ 	return at
+@@ -71,7 +71,7 @@
+ 		return held
+ 	end
+ 	local ids = {}
+-	for weaponId in GunsmithConfig.Guns do
++	for weaponId in GunsmithConfig.guns() do
+ 		if Board.owns(weaponId) then
+ 			table.insert(ids, weaponId)
+ 		end
+@@ -88,7 +88,7 @@
+ 	end
+ 	if from ~= "round" then
+ 		local others = {}
+-		for weaponId in GunsmithConfig.Guns do
++		for weaponId in GunsmithConfig.guns() do
+ 			if not table.find(mine, weaponId) then
+ 				table.insert(others, weaponId)
+ 			end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/client/UI/Gunsmith/Sheet.lua att/guns/tree/src/client/UI/Gunsmith/Sheet.lua
+--- t9base/src/client/UI/Gunsmith/Sheet.lua	2026-12-28 09:01:47.000000000 +0000
++++ att/guns/tree/src/client/UI/Gunsmith/Sheet.lua	2026-12-28 09:11:35.301468255 +0000
+@@ -17,6 +17,7 @@
+ 
+ local Shared = ReplicatedStorage:WaitForChild("Shared")
+ local GunsmithConfig = require(Shared.Config.GunsmithConfig)
++local NewGuns = require(Shared.Util.NewGuns)
+ local WeaponConfig = require(Shared.Config.WeaponConfig)
+ 
+ local Sheet = {}
+@@ -120,17 +121,18 @@
+ }
+ Sheet.Rows = #KINDS
+ 
+--- The least and the most there is of each, worked out once.
++-- The least and the most there is of each, worked out once for the guns there are.
+ local ends: { { number } }? = nil
++local endsAt = -1
+ local function endsOf(): { { number } }
+-	if ends then
++	if ends and endsAt == NewGuns.version() then
+ 		return ends
+ 	end
+ 	local found = {}
+ 	for index in KINDS do
+ 		found[index] = { math.huge, -math.huge }
+ 	end
+-	for weaponId in GunsmithConfig.Guns do
++	for weaponId in GunsmithConfig.guns() do
+ 		local gun = WeaponConfig.get(weaponId)
+ 		if gun then
+ 			for index, kind in KINDS do
+@@ -146,7 +148,7 @@
+ 		pair[1] -= room
+ 		pair[2] += room
+ 	end
+-	ends = found
++	ends, endsAt = found, NewGuns.version()
+ 	return found
+ end
+ 
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/client/UI/GunsmithController.lua att/guns/tree/src/client/UI/GunsmithController.lua
+--- t9base/src/client/UI/GunsmithController.lua	2026-12-28 09:01:47.000000000 +0000
++++ att/guns/tree/src/client/UI/GunsmithController.lua	2026-12-28 09:11:23.038646415 +0000
+@@ -227,7 +227,7 @@
+ 	elseif at == "Charm" then
+ 		return inDrawer(GunsmithConfig.CharmOrder)
+ 	end
+-	local places = GunsmithConfig.Guns[state.weaponId]
++	local places = GunsmithConfig.guns()[state.weaponId]
+ 	return places and places[at] or {}
+ end
+ 
+@@ -289,7 +289,7 @@
+ 	if state.taught or not SmithStore:isReady() then
+ 		return false
+ 	end
+-	for weaponId in GunsmithConfig.Guns do
++	for weaponId in GunsmithConfig.guns() do
+ 		if SmithStore:gun(weaponId).text ~= "" then
+ 			return false
+ 		end
+@@ -679,7 +679,7 @@
+ 	local model: any =
+ 		{ view = view, page = state.page, pages = 1, slots = {}, shelf = {}, items = {}, guns = {} }
+ 
+-	local places = if how == "all" then GunsmithConfig.Guns[state.weaponId] else {}
++	local places = if how == "all" then GunsmithConfig.guns()[state.weaponId] else {}
+ 	for _, slot in GunsmithConfig.Slots do
+ 		if places[slot] then
+ 			local news = false
+@@ -1136,7 +1136,7 @@
+ 	end
+ 	local how = standing()
+ 	if isSlot(at) then
+-		local places = GunsmithConfig.Guns[state.weaponId]
++		local places = GunsmithConfig.guns()[state.weaponId]
+ 		if how ~= "all" or not places or not places[at] then
+ 			return
+ 		end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/client/UI/ShopController.lua att/guns/tree/src/client/UI/ShopController.lua
+--- t9base/src/client/UI/ShopController.lua	2026-12-28 09:01:47.000000000 +0000
++++ att/guns/tree/src/client/UI/ShopController.lua	2026-12-28 09:11:35.305513981 +0000
+@@ -93,6 +93,7 @@
+ local EconomyConfig = require(Shared.Config.EconomyConfig)
+ local GameModeConfig = require(Shared.Config.GameModeConfig)
+ local GunsmithConfig = require(Shared.Config.GunsmithConfig)
++local NewGuns = require(Shared.Util.NewGuns)
+ local PassConfig = require(Shared.Config.PassConfig)
+ local Registry = require(Shared.Util.Registry)
+ local Remotes = require(Shared.Net.Remotes)
+@@ -305,7 +306,7 @@
+ 	--[[ Over what the shop SELLS, not every weapon in the game. Vault specials
+ 	     and pass-only classics set ranges nothing for sale approaches, and the
+ 	     hardest-hitting gun on the shelf drew two thirds of DAMAGE. ]]
+-	for _, entry in EconomyConfig.Catalogue do
++	for _, entry in EconomyConfig.stock() do
+ 		local definition = if entry.soon then nil else WeaponConfig.get(entry.id)
+ 		--[[ Neither family. A weapon that sets a range nothing else can approach
+ 		     is a weapon that has redefined the scale for everybody else. ]]
+@@ -329,14 +330,18 @@
+ 	return out
+ end
+ 
+-local GUN_EXTREMES = extremesOf(GUN_STATS, false)
++local gunExtremes = extremesOf(GUN_STATS, false)
+ local MELEE_EXTREMES = extremesOf(MELEE_STATS, true)
++-- (A gun that needs its file can come after this one has loaded: see Util/NewGuns.)
++NewGuns.changed:connect(function()
++	gunExtremes = extremesOf(GUN_STATS, false)
++end)
+ 
+ --[[ Where a weapon sits between its own family's worst and best for one stat,
+      0-1. Inverted stats are flipped so a full row always means "good". ]]
+ local function statFraction(definition: any, stat: any): number
+ 	local value = statValue(definition, stat.key)
+-	local range = (if isMelee(definition) then MELEE_EXTREMES else GUN_EXTREMES)[stat.key]
++	local range = (if isMelee(definition) then MELEE_EXTREMES else gunExtremes)[stat.key]
+ 	if typeof(value) ~= "number" or not range or range.max <= range.min then
+ 		return 0
+ 	end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/client/UI/TourController.lua att/guns/tree/src/client/UI/TourController.lua
+--- t9base/src/client/UI/TourController.lua	2026-12-28 09:01:47.000000000 +0000
++++ att/guns/tree/src/client/UI/TourController.lua	2026-12-28 09:11:23.029040342 +0000
+@@ -368,7 +368,7 @@
+ -- The cheapest gun, blade or club that is for sale and not theirs; with `rich`, that they can pay for.
+ local function cheapest(rich: boolean): any
+ 	local best = nil
+-	for _, entry in EconomyConfig.Catalogue do
++	for _, entry in EconomyConfig.stock() do
+ 		if
+ 			ask("ProfileController", "canPin", entry.id) == true
+ 			and (not rich or ask("ProfileController", "canAfford", entry.id) == true)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/server/Assets/ImportedSmith.lua att/guns/tree/src/server/Assets/ImportedSmith.lua
+--- t9base/src/server/Assets/ImportedSmith.lua	2026-12-28 09:01:47.000000000 +0000
++++ att/guns/tree/src/server/Assets/ImportedSmith.lua	2026-12-28 09:11:23.038078737 +0000
+@@ -161,7 +161,7 @@
+ local function counted(with: { [string]: boolean }): (number, number, string)
+ 	local names: { string } = {}
+ 	local have = 0
+-	for id in GunsmithConfig.Guns do
++	for id in GunsmithConfig.guns() do
+ 		if with[id] or (with[id .. "L"] and with[id .. "R"]) then
+ 			have += 1
+ 		else
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/server/Economy/GunsmithService.lua att/guns/tree/src/server/Economy/GunsmithService.lua
+--- t9base/src/server/Economy/GunsmithService.lua	2026-12-28 09:01:47.000000000 +0000
++++ att/guns/tree/src/server/Economy/GunsmithService.lua	2026-12-28 09:11:23.035788117 +0000
+@@ -257,7 +257,7 @@
+      can be held count (ProfileService.holds): a gun out of a pass is worked on like any other. ]]
+ local function gunFor(profiles: any, player: Player, id: string, level: number): (boolean, boolean)
+ 	local takes = false
+-	for weaponId in GunsmithConfig.Guns do
++	for weaponId in GunsmithConfig.guns() do
+ 		if GunsmithConfig.fits(weaponId, id) and profiles:holds(player, weaponId) then
+ 			takes = true
+ 			if profiles:getGunLevel(player, weaponId) >= level then
+@@ -709,7 +709,7 @@
+ 		deskOf(player).moved = false
+ 		if isAtBench(player) then
+ 			local theirs: { [string]: boolean } = {}
+-			for weaponId in GunsmithConfig.Guns do
++			for weaponId in GunsmithConfig.guns() do
+ 				theirs[weaponId] = profiles:holds(player, weaponId)
+ 			end
+ 			refit(player, theirs)
+@@ -748,7 +748,7 @@
+ 	for _, player in Players:GetPlayers() do
+ 		if profiles and profiles:lendBench(player, on, TEST_DOLLARS, TEST_SCRIP) then
+ 			count += 1
+-			refit(player, GunsmithConfig.Guns :: any)
++			refit(player, GunsmithConfig.guns() :: any)
+ 		end
+ 	end
+ 	return count
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/shared/Config/EconomyConfig.lua att/guns/tree/src/shared/Config/EconomyConfig.lua
+--- t9base/src/shared/Config/EconomyConfig.lua	2026-12-28 09:01:47.000000000 +0000
++++ att/guns/tree/src/shared/Config/EconomyConfig.lua	2026-12-28 09:11:23.024642777 +0000
+@@ -93,6 +93,7 @@
+ 
+ local Shared = ReplicatedStorage:WaitForChild("Shared")
+ local Enums = require(Shared.Enums)
++local NewGuns = require(Shared.Util.NewGuns)
+ 
+ local EconomyConfig = {}
+ 
+@@ -525,10 +526,29 @@
+ 	byId[entry.id] = entry
+ end
+ 
++local onSale: { ShopEntry } = {}
++local onSaleAt = -1
++
++--[[ What the shop has on its shelves, in catalogue order: every row but those of a gun whose file has
++     not been imported (Util/NewGuns). Whatever lists, counts or adds up the catalogue goes through
++     here; the table itself is for the scripts that check it. ]]
++function EconomyConfig.stock(): { ShopEntry }
++	if onSaleAt ~= NewGuns.version() then
++		onSaleAt = NewGuns.version()
++		onSale = {}
++		for _, entry in EconomyConfig.Catalogue do
++			if NewGuns.isIn(entry.id) then
++				table.insert(onSale, entry)
++			end
++		end
++	end
++	return onSale
++end
++
+ --[[ The catalogue row for an id, or nil. Nil means "not a thing this game
+      sells", which is the answer a purchase request for a made-up id gets. ]]
+ function EconomyConfig.get(id: string): ShopEntry?
+-	if typeof(id) ~= "string" then
++	if typeof(id) ~= "string" or not NewGuns.isIn(id) then
+ 		return nil
+ 	end
+ 	return byId[id]
+@@ -539,7 +559,7 @@
+      the reading order a shop wants and it is not worth sorting at runtime. ]]
+ function EconomyConfig.inCategory(category: string): { ShopEntry }
+ 	local out = {}
+-	for _, entry in EconomyConfig.Catalogue do
++	for _, entry in EconomyConfig.stock() do
+ 		if entry.category == category then
+ 			table.insert(out, entry)
+ 		end
+@@ -551,7 +571,7 @@
+      returns nil rather than 0: zero is the price of the free starting weapons
+      and must not also mean "cannot be bought". ]]
+ function EconomyConfig.priceOf(id: string): number?
+-	local entry = byId[id]
++	local entry = EconomyConfig.get(id)
+ 	if not entry or entry.soon then
+ 		return nil
+ 	end
+@@ -565,7 +585,7 @@
+      so nothing about the first round changes when the shop arrives. ]]
+ function EconomyConfig.defaultOwned(): { [string]: boolean }
+ 	local owned = {}
+-	for _, entry in EconomyConfig.Catalogue do
++	for _, entry in EconomyConfig.stock() do
+ 		if not entry.soon and entry.price <= 0 then
+ 			owned[entry.id] = true
+ 		end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/shared/Config/GunsmithConfig.lua att/guns/tree/src/shared/Config/GunsmithConfig.lua
+--- t9base/src/shared/Config/GunsmithConfig.lua	2026-12-28 09:01:47.000000000 +0000
++++ att/guns/tree/src/shared/Config/GunsmithConfig.lua	2026-12-28 09:11:35.297461084 +0000
+@@ -90,6 +90,8 @@
+ 	season: boolean?, -- as a paint's
+ }
+ 
++local NewGuns = require(script.Parent.Parent.Util.NewGuns)
++
+ local GunsmithConfig = {}
+ 
+ -- The places on a gun, in the order the tapes are read in: from what one looks through to what is inside.
+@@ -668,6 +670,24 @@
+ 	RPG7 = {},
+ }) :: { [string]: { [string]: { string } } }
+ 
++local onBench: { [string]: { [string]: { string } } } = {}
++local onBenchAt = -1
++
++--[[ The guns that lie on the bench of this server: all of the above but one whose file has not been imported
++     (Util/NewGuns). Everything asks this; the table itself is for the scripts that check it. ]]
++function GunsmithConfig.guns(): { [string]: { [string]: { string } } }
++	if onBenchAt ~= NewGuns.version() then
++		onBenchAt = NewGuns.version()
++		onBench = {}
++		for weaponId, places in GunsmithConfig.Guns do
++			if NewGuns.isIn(weaponId) then
++				onBench[weaponId] = places
++			end
++		end
++	end
++	return onBench
++end
++
+ -- ── the level of a gun ──────────────────────────────────────────────────────
+ 
+ GunsmithConfig.MaxLevel = 20
+@@ -779,12 +799,12 @@
+ 
+ -- Whether this gun lies on the bench at all.
+ function GunsmithConfig.takes(weaponId: any): boolean
+-	return typeof(weaponId) == "string" and GunsmithConfig.Guns[weaponId] ~= nil
++	return typeof(weaponId) == "string" and GunsmithConfig.guns()[weaponId] ~= nil
+ end
+ 
+ -- Whether this gun has a place for that part. Paint and charms go on every gun of the bench.
+ function GunsmithConfig.fits(weaponId: string, id: string): boolean
+-	local places = GunsmithConfig.Guns[weaponId]
++	local places = GunsmithConfig.guns()[weaponId]
+ 	if not places then
+ 		return false
+ 	end
+@@ -802,7 +822,7 @@
+ --[[ Calls `look` with everything that goes on this gun and the level it wants: parts, then paint, then charms. What lies
+      under a lamp of THE LONG NIGHT is left out: a gun's level does not open it, so no level may promise it. ]]
+ local function eachFor(weaponId: string, look: (id: string, level: number) -> ())
+-	local places = GunsmithConfig.Guns[weaponId]
++	local places = GunsmithConfig.guns()[weaponId]
+ 	if not places then
+ 		return
+ 	end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/shared/Config/LoadoutConfig.lua att/guns/tree/src/shared/Config/LoadoutConfig.lua
+--- t9base/src/shared/Config/LoadoutConfig.lua	2026-12-28 09:01:47.000000000 +0000
++++ att/guns/tree/src/shared/Config/LoadoutConfig.lua	2026-12-28 09:11:23.026732523 +0000
+@@ -234,7 +234,7 @@
+ 	local out = {}
+ 	local seen: { [string]: boolean } = {}
+ 
+-	for _, entry in EconomyConfig.Catalogue do
++	for _, entry in EconomyConfig.stock() do
+ 		if not entry.soon and LoadoutConfig.fits(slot, entry.id) then
+ 			table.insert(out, entry.id)
+ 			seen[entry.id] = true
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/shared/Config/WeaponConfig.lua att/guns/tree/src/shared/Config/WeaponConfig.lua
+--- t9base/src/shared/Config/WeaponConfig.lua	2026-12-28 09:01:47.000000000 +0000
++++ att/guns/tree/src/shared/Config/WeaponConfig.lua	2026-12-28 09:11:50.110565790 +0000
+@@ -77,6 +77,7 @@
+ ]]
+ 
+ local Enums = require(script.Parent.Parent.Enums)
++local NewGuns = require(script.Parent.Parent.Util.NewGuns)
+ 
+ export type FireMode = "Semi" | "Auto" | "Pump" | "Melee"
+ export type WeaponClass = "Pistol" | "SMG" | "Rifle" | "LMG" | "Marksman" | "Shotgun" | "Melee" | "Launcher"
+@@ -4454,8 +4455,17 @@
+ --[[
+ 	Looks up a weapon by id, returning nil for an unknown id rather than
+ 	erroring — callers receive ids over the network and must handle garbage.
++
++	A gun whose file has not been imported (Util/NewGuns) is unknown in just that way, and to the
++	four below as well.
+ ]]
+ function WeaponConfig.get(weaponId: string): WeaponDefinition?
++	return if NewGuns.isIn(weaponId) then WeaponConfig.Definitions[weaponId] else nil
++end
++
++--[[ The same for a gun that is not in the game just now: for what looks for its file, and for a
++     save that must not lose it. Nothing that lists, sells, gives or draws a gun asks this. ]]
++function WeaponConfig.known(weaponId: string): WeaponDefinition?
+ 	return WeaponConfig.Definitions[weaponId]
+ end
+ 
+@@ -4480,15 +4490,27 @@
+ 		and (definition :: any).nativeTool ~= true
+ end
+ 
+---[[ Every definition, keyed by weapon id. Safe to iterate. ]]
++local inGame: { [string]: WeaponDefinition } = {}
++local inGameAt = -1
++
++--[[ Every definition of a weapon that is in the game, keyed by weapon id. Safe to iterate. ]]
+ function WeaponConfig.all(): { [string]: WeaponDefinition }
+-	return WeaponConfig.Definitions
++	if inGameAt ~= NewGuns.version() then
++		inGameAt = NewGuns.version()
++		inGame = {}
++		for id, definition in WeaponConfig.Definitions do
++			if NewGuns.isIn(id) then
++				inGame[id] = definition
++			end
++		end
++	end
++	return inGame
+ end
+ 
+ --[[ Every weapon id that lives in the given inventory slot. ]]
+ function WeaponConfig.idsForSlot(slot: string): { string }
+ 	local ids = {}
+-	for id, definition in WeaponConfig.Definitions do
++	for id, definition in WeaponConfig.all() do
+ 		if definition.slot == slot then
+ 			table.insert(ids, id)
+ 		end
+@@ -4501,7 +4523,7 @@
+      map offers a spread of weapon types rather than four rifles in a row. ]]
+ function WeaponConfig.idsForClass(class: WeaponClass): { string }
+ 	local ids = {}
+-	for id, definition in WeaponConfig.Definitions do
++	for id, definition in WeaponConfig.all() do
+ 		if definition.class == class then
+ 			table.insert(ids, id)
+ 		end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/shared/Net/Attributes.lua att/guns/tree/src/shared/Net/Attributes.lua
+--- t9base/src/shared/Net/Attributes.lua	2026-12-28 09:01:47.000000000 +0000
++++ att/guns/tree/src/shared/Net/Attributes.lua	2026-12-28 09:10:45.301529041 +0000
+@@ -617,6 +617,10 @@
+ 	     to pause, it should set the same flag. ]]
+ 	Paused = "FL_Paused", -- boolean
+ 
++	--[[ Which of the guns that need their file (Util/NewGuns) this server has. Nil until it has
++	     looked. Read through NewGuns and nowhere else. ]]
++	NewGuns = "FL_NewGuns", -- string, weapon ids between commas, "" for none
++
+ 	--[[ The random event that is running, or "" when none is. Three attributes
+ 	     rather than a remote for the state itself, because a client that joins
+ 	     mid-event has to be able to see it — a remote only ever tells you what
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/shared/Util/NewGuns.lua att/guns/tree/src/shared/Util/NewGuns.lua
+--- t9base/src/shared/Util/NewGuns.lua	1970-01-01 00:00:00.000000000 +0000
++++ att/guns/tree/src/shared/Util/NewGuns.lua	2026-12-28 09:10:45.226416767 +0000
+@@ -0,0 +1,109 @@
++--!strict
++--[[
++	NewGuns — the guns that are only there once their file has been imported, and whether they are.
++
++	Every other gun has a stand-in: the owner's own model, or one built out of parts. These have
++	none on purpose. A gun nobody has imported yet is not in the game: it is not sold, not found,
++	not given, not picked by a bot and not counted, and nobody reads its name anywhere.
++
++	THIS IS THE ONE PLACE THAT SAYS SO. The server finds the meshes before it has looked a single
++	weapon up (Assets/ImportedModels.settle), and says here which of these guns it could make ready.
++	That goes to every client as one attribute on Workspace. Nobody has to ask here one by one:
++	WeaponConfig, EconomyConfig and GunsmithConfig answer about a gun that is not in as they do
++	about one they have never heard of, and everything else asks those three.
++
++	WHO STILL SEES THEM ALL: ImportedModels, which looks for their meshes, and ProfileService,
++	which must not forget that somebody owns one. Both ask for WeaponConfig.known.
++
++	A client that is quicker than the server's answer hears `changed` when it comes. A list that
++	is made once and kept asks `version` whether it is still the right one.
++]]
++
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local RunService = game:GetService("RunService")
++local Workspace = game:GetService("Workspace")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local Enums = require(Shared.Enums)
++local Attributes = require(Shared.Net.Attributes)
++local Signal = require(Shared.Util.Signal)
++
++local ATTRIBUTE = Attributes.Game.NewGuns
++
++local NewGuns = {}
++
++-- In the order they are named in. All five are in models/Guns-6.glb.
++NewGuns.Ids = table.freeze({
++	Enums.Weapon.MAC10,
++	Enums.Weapon.P90,
++	Enums.Weapon.DesertEagle,
++	Enums.Weapon.LeverAction,
++	Enums.Weapon.Crossbow,
++})
++
++NewGuns.changed = Signal.new()
++
++local new: { [string]: boolean } = {}
++for _, id in NewGuns.Ids do
++	new[id] = true
++end
++
++local here: { [string]: boolean } = {}
++local version = 0
++
++-- Whether it is one of the guns this file is about.
++function NewGuns.isNew(weaponId: any): boolean
++	return new[weaponId] == true
++end
++
++-- Whether a gun is in the game. True for every one this file is not about.
++function NewGuns.isIn(weaponId: any): boolean
++	return new[weaponId] ~= true or here[weaponId] == true
++end
++
++-- Goes up by one whenever the answer changes.
++function NewGuns.version(): number
++	return version
++end
++
++local function take(ids: { string })
++	local now: { [string]: boolean } = {}
++	for _, id in ids do
++		if new[id] then
++			now[id] = true
++		end
++	end
++	local same = true
++	for id in new do
++		same = same and now[id] == here[id]
++	end
++	if not same then
++		here = now
++		version += 1
++		NewGuns.changed:fire()
++	end
++end
++
++--[[ The server's, once, at its start: those that were found and could be made ready. Without any it
++     says that too, so that a client can tell "none" from "not yet". ]]
++function NewGuns.settle(ids: { string })
++	take(ids)
++	local list: { string } = {}
++	for _, id in NewGuns.Ids do
++		if here[id] then
++			table.insert(list, id)
++		end
++	end
++	Workspace:SetAttribute(ATTRIBUTE, table.concat(list, ","))
++end
++
++if RunService:IsClient() then
++	local function read()
++		local said = Workspace:GetAttribute(ATTRIBUTE)
++		take(if typeof(said) == "string" then string.split(said, ",") else {})
++	end
++	Workspace:GetAttributeChangedSignal(ATTRIBUTE):Connect(read)
++	read()
++end
++
++return NewGuns

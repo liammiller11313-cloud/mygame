@@ -30,6 +30,7 @@ def base(o):
     n = 4; G, K = ring_of(W, .11, n, [(-.030, .030), (0, .055), (0, .100), (.014, .112), (.014, .148), (0, .160), (0, .462)])
     # the sides: one strip for each, parted at the middle of the corners
     r = n // 2; G = [np.roll(np.array(g), -r, 0) for g in G]; grid(o, G, 'shell', parts=[(i * n, i * n + n, 1.15 if i in (1,) else .95) for i in range(4)])
+    cap(o, o.add(ring_of(W, .11, n, [(-.030, .030)])[0][0]), 'shell', (0, 0, -1), .15)      # its underside, nearly on the floor
     # the rim: a drawn aluminum channel over the edge
     G, K = ring_of(W, .11, n, [(.001, .447), (.020, .452), (.020, .497), (.014, .502), (.014, .508), (.020, .513), (.020, .570), (.010, .580), (-.052, .580), (-.060, .572), (-.060, .470)]); G = [np.roll(np.array(g), -r, 0) for g in G]; grid(o, [G[i] for i in (0, 1, 6, 7, 8, 9, 10)], 'rim', parts=[(i * n, i * n + n, .95) for i in range(4)])
     # the foam and its three beds

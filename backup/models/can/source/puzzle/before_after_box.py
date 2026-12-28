@@ -50,7 +50,7 @@ def own(at):
     part((1.8, 1.6, .1), Matrix.Translation((0, .35, -.5)), (30, 32, 34), 'SmoothPlastic', (), at); part((1.62, .544, .004), Matrix.Translation((0, .814, -.552)), (10, 14, 12), 'SmoothPlastic', (), at); words('NO FUSE', (0, .814, -.556), (1.2, .22), (255, 72, 60), at, False)
     part((.42, .42, .42), Matrix.Translation((.6, 1.47, 0)), (220, 40, 30), 'Neon', ('ball',), at); below = Matrix.Translation((0, .35 - 1.6 * .19, -.55)); lay('SOCKET', at, below); f = at @ TURN @ below @ TURN.inverted(); words('70A', (0, 0, -.103), (.5, .26), INK, f)
     for i in range(7): [bar((.81 - 1.62 * (.2 + i * .1), y, -.101), (.113, .03), INK, f) for y in (.236, -.236)]
-    words('MAIN FUSE', (0, -.565, -.637), (1.5, .14), WHITE, at, False); words('JB-1', (.45, -.80, -.6135), (.7, .155), INK, at)
+    words('MAIN FUSE', (0, -.565, -.637), (1.5, .14), WHITE, at, False); words('JB-1', (.45, -.812, -.6135), (.7, .125), INK, at)
 def danger(at, size, place): x, y, z = at; bar((x, y + size[1] * .27, z), (size[0], size[1] * .46), RED, place); words('DANGER', (x, y + size[1] * .27, z - .004), (size[0] * .8, size[1] * .27), WHITE, place); words('HIGH VOLTAGE', (x, y - size[1] * .22, z - .004), (size[0] * .84, size[1] * .24), INK, place)
 
 

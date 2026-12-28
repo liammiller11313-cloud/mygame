@@ -229,6 +229,19 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/c
  		elseif out and Attributes.get(player, PA.State, "Spectating") ~= "Spectating" then
  			out = false
  			local picker = Registry.find("LoadoutController")
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/client/UI/SpectateController.lua att/wire/tree/src/client/UI/SpectateController.lua
+--- t4base/src/client/UI/SpectateController.lua	2026-12-28 07:34:51.000000000 +0000
++++ att/wire/tree/src/client/UI/SpectateController.lua	2026-12-28 09:04:22.797450448 +0000
+@@ -517,6 +517,9 @@
+ 	if not state.watching then
+ 		return
+ 	end
++	-- The results come up over a body that is gone already, and the card shone through their first lines.
++	local menu = Registry.find("MainMenuController")
++	gui.Enabled = not state.fallen and not state.covered and not (menu ~= nil and menu:isOpen())
+ 
+ 	--[[ Their name is on the card in the colour, and with the number, they had when
+ 	     it was drawn, and both can change under it: this player can pick the other
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/client/UI/TourController.lua att/wire/tree/src/client/UI/TourController.lua
 --- t4base/src/client/UI/TourController.lua	2026-12-28 07:34:51.000000000 +0000
 +++ att/wire/tree/src/client/UI/TourController.lua	2026-12-28 08:13:02.809478585 +0000
@@ -626,6 +639,35 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +	end
 +end
 +expect(seen > 0, "the card is there")
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests/rig/scenes/att_wire_nobody.luau att/wire/tree/tests/rig/scenes/att_wire_nobody.luau
+--- t4base/tests/rig/scenes/att_wire_nobody.luau	1970-01-01 00:00:00.000000000 +0000
++++ att/wire/tree/tests/rig/scenes/att_wire_nobody.luau	2026-12-28 09:04:45.558521863 +0000
+@@ -0,0 +1,25 @@
++--[[
++	att_wire_nobody — the round is over and the server has taken the body away: the results are up, and the card of
++	who is watched does not stand behind their words.
++]]
++menu()
++round({ wave = 15, mode = "Classic" })
++local card = playerGui.FL_Spectate
++hear("RoundEnded", {
++	outcome = "Victory",
++	waveReached = 15,
++	elapsed = 900,
++	extracted = {},
++	extraction = false,
++	halfTime = false,
++	scores = { [me.Name] = { kills = 175, headshots = 70, revives = 0, damageTaken = 80, alive = true } },
++	dawn = true,
++})
++run(4)
++expect(not card.Enabled, "with the body still there: no card")
++me:SetAttribute(Attributes.Player.State, "Spectating")
++me.Character:Destroy()
++me.Character = nil
++run(4)
++SHOT("results")
++expect(not card.Enabled, "and none behind the results once it is gone")
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests/rig/scenes/att_wire_play_now.luau att/wire/tree/tests/rig/scenes/att_wire_play_now.luau
 --- t4base/tests/rig/scenes/att_wire_play_now.luau	1970-01-01 00:00:00.000000000 +0000
 +++ att/wire/tree/tests/rig/scenes/att_wire_play_now.luau	2026-12-28 08:26:38.361515466 +0000

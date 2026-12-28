@@ -9,7 +9,7 @@ def cut_lines(look):
     """The bow's faces: a ring cut near the rim, a thinner one inside it, and N4."""
     cv = mk.Canvas(-.27, .27, -.27, .27, 1000); t = np.linspace(0, 2 * math.pi, 120)
     cv.stroke(np.stack([.230 * np.cos(t), .230 * np.sin(t)], 1), .0070); cv.stroke(np.stack([.219 * np.cos(t), .219 * np.sin(t)], 1), .0035, None, .7)
-    mk.text(cv, 'N4', (-.150, 0), .061, 'stamp', .0105, 0, True, .8, 4, .5)
+    mk.text(cv, 'N4', (-.146, 0), .052, 'stamp', .0095, 0, True, .8, 4, .5)
     return mk.cut(cv, mk.flat(key.BOW, look, READ if look is UP else (0, 1, 0), .05, .8), .0060, .24)
 
 

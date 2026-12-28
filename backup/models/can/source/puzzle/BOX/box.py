@@ -24,6 +24,7 @@ def cabinet(o):
     G = [[(x - math.copysign(q, x) * (abs(x) > .5), y + q * (y < -.3), z) for x, y in P] for q, z in ((.020, -1.185), (0, -1.165), (0, 1.165), (.020, 1.185))]; I = grid(o, G, 'sheet_', closed=False, parts=[(0, K // 2 - 2, 1.0), (K // 2 - 2, K // 2 + 1, .55), (K // 2 + 1, K - 1, 1.0)]); cap(o, I[0], 'sheet_', (0, 0, -1), .45); cap(o, I[-1], 'sheet_', (0, 0, 1), .25)
     # the frame, with the opening for the plate and the shallow field of the lower cover
     prism(o, rect(2.0, 2.4, .030, 3), through('y'), [(0, .40), (0, .616), (.012, .630)], 'frame', [Hole(rounded([(-.893, -.452), (.893, -.452), (.893, 1.146), (-.893, 1.146)], .022, 2), .008, dens=.5), Hole(rect(1.80, .40, .022, 2, (0, -.880)), .008, .052, dens=.5)], dens=1.05, side='frameside', side_dens=.7, caps=(False, True))
+    grid(o, [[(a, .400, b) for a, b in rect(2.0 - q, 2.4 - q, .030, 3)] for q in (0, .170)], 'frameside', out=(0, -1, 0), dens=.4)      # its back, seen from behind the box
     plate(o, rect(1.768, .372, .020, 2, (0, -.880)), lambda a, b, h: A(a, h, b), [(0, .575), (0, .584), (.007, .590)], 'cover', 1.05)
     # the bezel of the screen
     prism(o, rect(1.776, .632, .035, 3, (0, .829)), through('y'), [(0, .540), (0, .584), (.010, .595)], 'bezel', [Hole(rect(1.632, .556, .022, 2, (0, .814)), .012, dens=.8)], dens=.9, caps=(False, True))
@@ -104,10 +105,10 @@ def papers(right, left):
 def pipes(left, right):
     """Out of the cabinet's side, round an elbow and into the wall behind it, and the two lugs the cabinet hangs by."""
     o = left; z = -.63
-    prism(o, circle(.158, 6, .26), look_frame((-.935, -.02, z), (-1, 0, 0)), [(0, -.01), (0, .062), (.012, .070)], 'nut', caps=(False, True), dens=.8); turned(o, [(.066, .134), (.108, .134), (.122, .118)], 'nut', (-.935, -.02, z), (-1, 0, 0), 12, caps=(False, False), dens=.7)
+    prism(o, circle(.158, 6, .26), look_frame((-.935, -.02, z), (-1, 0, 0)), [(0, -.01), (0, .062), (.012, .070)], 'nut', caps=(False, True), dens=.8); turned(o, [(.066, .134), (.108, .134), (.122, .118), (.122, .092)], 'nut', (-.935, -.02, z), (-1, 0, 0), 12, caps=(False, False), dens=.7)
     bend = [(-1.300 + .125 - .125 * math.sin(t), -.02 - .125 + .125 * math.cos(t), z) for t in np.linspace(0, math.pi / 2, 5)]; tube(o, [(-.99, -.02, z), *bend, (-1.300, -.460, z)], .098, 'pipe', 12, dens=.8, longest=2, caps=(False, False))
-    for c, d in (((-1.128, -.02, z), (-1, 0, 0)), ((-1.300, -.205, z), (0, -1, 0))): turned(o, [(-.004, .100), (.002, .112), (.040, .112), (.046, .100)], 'nut', c, d, 12, caps=(False, False), dens=.6)
-    turned(o, [(0, .176), (.030, .176), (.040, .166), (.040, .120), (.062, .112), (.062, .098)], 'flange', (-1.300, -.475, z), (0, 1, 0), 14, caps=(False, False), dens=.7); T, U = Twins(), Twins()
+    for c, d in (((-1.128, -.02, z), (-1, 0, 0)), ((-1.300, -.205, z), (0, -1, 0))): turned(o, [(-.004, .092), (.002, .112), (.040, .112), (.046, .092)], 'nut', c, d, 12, caps=(False, False), dens=.6)
+    turned(o, [(0, .176), (.030, .176), (.040, .166), (.040, .120), (.062, .112), (.062, .092)], 'flange', (-1.300, -.475, z), (0, 1, 0), 14, caps=(False, False), dens=.7); T, U = Twins(), Twins()
     for zz in (.90, -.95):
         with T: slab(o, (-1.020, -.475, zz), (0, 1, 0), .180, .260, .046, 'lug', r=.035, dens=.8)
         with U: nut(o, (-1.045, -.429, zz), (0, 1, 0), .050, .026)
@@ -123,9 +124,9 @@ def stand(o):
         with V: nut(o, (x, -.200, FLOOR + .078), (0, 0, 1), .062, .042)
         with W: nut(o, (x, -.665, FLOOR + .078), (0, 0, 1), .050, .034)
         for s in (-1, 1):
-            with X: v = o.add([(x + s * .080, -.52, FLOOR + .30), (x + s * .080, -.52, FLOOR + .07), (x + s * .235, -.52, FLOOR + .07)]); [cap(o, v, 'footplate', (0, q, 0), .5) for q in (1, -1)]
-    for z, y, h in ((.45, -.452, .060), (FLOOR + .75, -.448, .060)): slab(o, (0, y - .02, z), (0, 1, 0), 1.440 if z < 0 else 1.180, .120, h, 'strap', r=.020, dens=.6); slab(o, (0, y - .02, z), (0, -1, 0), 1.440 if z < 0 else 1.180, .120, .010, 'strap', r=.020, dens=.4)
+            with X: prism(o, np.array([(s * .070, .30), (s * .235, .085), (s * .235, .07), (s * .070, .07)][::s]), lambda a, b, h, x=x: A(x + a, -.52 + h, FLOOR + b), [(0, -.012), (0, .012)], 'footplate', dens=.5)
+    for z, y, h in ((.45, -.452, .060), (FLOOR + .75, -.448, .060)): slab(o, (0, y - .02, z), (0, 1, 0), 1.452 if z < 0 else 1.180, .120, h, 'strap', r=.020, dens=.6); slab(o, (0, y - .02, z), (0, -1, 0), 1.452 if z < 0 else 1.180, .120, .010, 'strap', r=.020, dens=.4)
     a, b = A(-.560, -.520, FLOOR + .86), A(.560, -.520, FLOOR + 2.24); tube(o, run(a, b, 2), .050, 'strap', 4, dens=.5, flat=.6, longest=1.2, caps=(False, False), up=(0, 1, 0))
     prism(o, circle(.190, 6, .3), look_frame((.24, -.02, -1.180), (0, 0, -1)), [(0, -.01), (0, .112), (.014, .124)], 'nut', caps=(False, True), dens=.7); prism(o, circle(.105, 6, .1), look_frame((-.20, -.02, -1.180), (0, 0, -1)), [(0, -.01), (0, .080), (.010, .090)], 'nut', caps=(False, True), dens=.7)
     tube(o, run((.24, -.02, -1.25), (.24, -.02, low), 3), .115, 'pipe', 12, dens=.6, longest=1.0, caps=(False, False)); tube(o, run((-.20, -.02, -1.22), (-.20, -.02, low), 3), .062, 'cable', 8, dens=.5, longest=1.0, caps=(False, False))
-    turned(o, [(-.004, .117), (.004, .130), (.060, .130), (.068, .117)], 'nut', (.24, -.02, -2.40), (0, 0, 1), 12, caps=(False, False), dens=.5)
+    turned(o, [(-.004, .108), (.004, .130), (.060, .130), (.068, .108)], 'nut', (.24, -.02, -2.40), (0, 0, 1), 12, caps=(False, False), dens=.5)

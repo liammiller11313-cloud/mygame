@@ -1,3 +1,6 @@
+6b4c70c The busy round's test hands out no boards after the round
+c60d2af at-wire
+b4b2958 THE STREET, MISSIONS and the note to the owner are on the list of pages whose every button is pressed
 e9ebac6 EVIDENCE fits its card
 56d4ce4 The documents know the whole set of puzzle things, the boards and the cord
 ace1657 can
