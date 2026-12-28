@@ -2,7 +2,7 @@
 --[[
 	WaveController — the round clock, the wave pips, and the wave announcements.
 
-	Classic is seventeen minutes long and the only question it asks is whether
+	Classic is fifteen minutes long and the only question it asks is whether
 	the team is still standing at the end of them. That makes the clock the score,
 	not decoration, so it sits top centre above everything else the HUD says.
 
@@ -77,7 +77,7 @@
 	and comes back after it.
 
 	── CAMPAIGN ────────────────────────────────────────────────────────────────
-	A Campaign round (FL_Mode) has no seventeen minutes and no fifteen waves:
+	A Campaign round (FL_Mode) has no fifteen minutes and no fifteen waves:
 	the ladder climbs until the team gets out. So in Campaign the label is the
 	true count of waves fought (FL_CampaignWave: WAVE 23, never "/ 15"), the
 	finale's three waves read FINALE 1/3 to 3/3, and the pip row is gone. The
@@ -100,8 +100,8 @@
 	── PERFORMANCE ─────────────────────────────────────────────────────────────
 	One RenderStepped. The clock and the countdown reformat their text only when
 	the whole second they are showing actually changes, so a countdown running
-	for seventeen minutes allocates about a thousand short strings rather than
-	sixty thousand.
+	for fifteen minutes allocates about nine hundred short strings rather than
+	fifty-four thousand.
 ]]
 
 local Players = game:GetService("Players")
@@ -563,12 +563,14 @@ local function phaseDuration(): number
 		return if holding() then READY_CAP else PREP_DURATION
 	end
 	local wave = GameModeConfig.getWave(state.waveIndex)
-	if state.phase == PHASE.Active then
-		return wave.duration
-	elseif state.phase == PHASE.Breather then
-		return wave.breather
-	end
-	return 0
+	local seconds = if state.phase == PHASE.Active
+		then wave.duration
+		elseif state.phase == PHASE.Breather then wave.breather
+		else 0
+	-- The same waves last longer in Campaign.
+	return if Attributes.get(Workspace, GA.Mode, "") == GameModeConfig.Modes.Campaign
+		then CampaignConfig.waveSeconds(seconds)
+		else seconds
 end
 
 --[[
@@ -1289,7 +1291,7 @@ end
 	MARQUEE asks this before it shows a boss card. A boss wave releases its
 	first boss on the frame its poster goes up, so instead of a card landing on
 	the poster, the poster's subtitle is re-typed as the card's line — `text`,
-	"TANK · FIRE IS THE ANSWER.", in `color`, the tier's — and no card shows.
+	"TANK · BURN IT AND KEEP SHOOTING.", in `color`, the tier's — and no card shows.
 
 	True only when a boss poster went up inside UITheme.Marquee.FoldWindow and
 	has not yet taken a line (WaveFx.foldBossLine has the rest of the rule). A

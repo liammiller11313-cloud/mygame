@@ -1379,7 +1379,7 @@ local function showResult(outcome: string, subtitle: string)
 	if infectedSide then
 		title = if victory then "THE SURVIVORS HELD OUT" else "THE HORDE TOOK THEM"
 	else
-		-- Seventeen minutes and fifteen waves. There is no door to reach and
+		-- Fifteen minutes and fifteen waves. There is no door to reach and
 		-- nowhere to have got to: holding out IS the win condition.
 		title = if victory then "YOU HELD OUT" else "THE SURVIVORS DIDN'T MAKE IT"
 		--[[ Campaign's win is the other way round: a helicopter, not a clock.

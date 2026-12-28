@@ -36,13 +36,13 @@
 	be the fifth system in the game that can kill a Tank.
 
 	── THE BALANCE TRAP, WRITTEN DOWN SO IT IS NOT WALKED INTO AGAIN ───────────
-	Fire is the Tank's designed weakness. Its burnDamagePerSecond is 150 against
+	Fire is the Tank's designed weakness. Its burnDamagePerSecond is 80 against
 	every ordinary body's 25-45, because a molotov is meant to be the answer to a
 	Tank — see InfectedConfig, and see RequisitionConfig.IncendiarySkipsBosses,
 	which is the same trap caught once already for the incendiary-rounds purchase.
 
 	`ignite` reads the rate off the TARGET, so an Ember sword swung at a Tank
-	would deliver a molotov's full 150 a second for the price of a swing, over and
+	would deliver a molotov's full 80 a second for the price of a swing, over and
 	over, with no throw and no cooldown. That is not a strong enchantment, it is
 	the boss fight deleted — and it would also undo the Metallic, which exists
 	specifically to take the molotov away from a team that opens every boss with
@@ -199,8 +199,8 @@ local DEFINITIONS: { [string]: Enchant } = {
 			ever retuned: the per-hit cap below is what bounds a single pellet,
 			and the pellet COUNT is what multiplies it.
 
-			At six per cent and a cap of four, a rifle round returns about two
-			health and a point-blank shell about thirteen. Enough to matter while
+			At six per cent and a cap of four, a rifle round returns about one
+			health and a point-blank shell about six. Enough to matter while
 			you are shooting and nowhere near enough to replace a medkit, which is
 			exactly where this should sit: it changes where you stand, not whether
 			you need healing.
@@ -288,7 +288,7 @@ EnchantConfig.Drop = table.freeze({
 		enchanted twice over by wave 12.
 
 		Per wave, the round's four boss waves (5, 8, 11 and 15) give at most four
-		books across about seventeen minutes. That is roughly one per player on a
+		books across about fifteen minutes. That is roughly one per player on a
 		full team, and a real decision on a duo.
 	]]
 	OnePerWave = true,
@@ -309,7 +309,7 @@ EnchantConfig.Drop = table.freeze({
 		minutes later, and nothing downstream can be unbalanced by it.
 
 		── AND IT IS GENUINELY USEFUL, NOT A CONSOLATION ───────────────────────
-		Wave 15 runs 144 seconds at 1.70 population with five specials alive, and
+		Wave 15 runs 130 seconds at 1.70 population with five specials alive, and
 		the boss is released at the top of it. A team that kills a Harbinger in
 		ninety seconds has fifty left against the heaviest horde in the game with
 		four enchanted weapons, which is the best possible last minute this game

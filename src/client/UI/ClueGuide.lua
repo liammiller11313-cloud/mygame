@@ -9,10 +9,10 @@
 
 	── WHERE IT COMES FROM ─────────────────────────────────────────────────────
 	PuzzleService publishes what the step is and tags the thing it is about, so a late joiner
-	has it too. On Crossroads there is nothing to point at in common: four fires have to burn
-	at once, and four people running to the same one would lose the other three. There each
-	player is given fires of their own, shared out by number, and keeps the one they are on
-	their way to.
+	has it too. On Crossroads there is nothing to point at in common: there are four fires to
+	light, in any order, and four people running to the same one would get to the others no
+	sooner than one alone. There each player is given fires of their own, shared out by number,
+	and keeps the one they are on their way to.
 
 	── WHEN THERE IS NONE ──────────────────────────────────────────────────────
 	Outside Classic, on a map without a loot room, with the setting off, and from the moment
@@ -104,26 +104,27 @@ local function placeOf(who: Player): (number, number)
 	return table.find(ids, who.UserId) or 1, math.max(#ids, 1)
 end
 
---[[ Which of the `dark` ones is theirs, of `total`. The one they are on their way to, for as long
-     as it is out: nobody is turned round a step from it because another has burned down. Alone,
-     the next one round the ring from `newest`, the one lit last. Among several, their own, the
-     lowest number first; and with their own burning they help from the other end, because the
-     lowest is the one whoever it belongs to is on. ]]
+--[[ Which of the `dark` ones is theirs, of `total`. The one they are on their way to, for as long as
+     it is out: nobody is turned round a step from it. Alone, the one nearest to `from`. Among
+     several, their own, the lowest number first; and with their own burning they help from the
+     other end, because the lowest is the one whoever it belongs to is on. With more of them than
+     fires it goes round again: the fifth has the first one's. ]]
 local function pick(
-	dark: { [number]: Instance },
+	dark: { [number]: Model },
 	total: number,
 	place: number,
 	crew: number,
-	newest: number
+	from: Vector3?
 ): number
 	if dark[led] then
 		return led
 	end
 	local best, least = 0, math.huge
-	for order in dark do
+	local shares = math.clamp(crew, 1, math.max(total, 1))
+	for order, model in dark do
 		local cost = if crew == 1
-			then (order - newest - 1) % total
-			elseif (order - place) % crew == 0 then order
+			then if from then (model:GetPivot().Position - from).Magnitude else order
+			elseif (order - place) % shares == 0 then order
 			else total * 2 - order
 		if cost < least then
 			best, least = order, cost
@@ -137,40 +138,28 @@ local function fires(eyes: any): Step?
 		led, ledWho = 0, eyes.who
 	end
 	local place, crew = placeOf(eyes.who)
-	local total, now = 0, Workspace:GetServerTimeNow()
-	local dark: { [number]: Instance } = {}
-	-- The one that goes out next, and when; and the one that has the longest to burn.
-	local first, ends = 0, math.huge
-	local newest, latest = 0, 0
+	local total = 0
+	local dark: { [number]: Model } = {}
 	for _, model in CollectionService:GetTagged(PuzzleConfig.BeaconTag) do
 		local order = tonumber(model:GetAttribute(PZ.BeaconOrder)) or 0
-		if order < 1 or not model:IsDescendantOf(Workspace) then
+		if order < 1 or not model:IsA("Model") or not model:IsDescendantOf(Workspace) then
 			continue
 		end
 		total += 1
-		local until_ = tonumber(model:GetAttribute(PZ.BeaconUntil)) or 0
-		if model:GetAttribute(PZ.BeaconLit) == true and until_ > now then
-			if until_ < ends then
-				first, ends = order, until_
-			end
-			if until_ > latest then
-				newest, latest = order, until_
-			end
-		else
+		if model:GetAttribute(PZ.BeaconLit) ~= true then
 			dark[order] = model
 		end
 	end
-	led = pick(dark, total, place, crew, newest)
+	led = pick(dark, total, place, crew, eyes.body or eyes.at)
 	if led == 0 then
 		return nil
 	end
-	local sub = if first > 0
-		then string.format(GUIDE.FireOut, first, math.max(math.ceil(ends - now), 0))
-		else string.format(GUIDE.FireSub, total)
-	local step = CampaignGuide.make("loot.fire", string.format(GUIDE.FireLight, led), sub)
+	local step = CampaignGuide.make(
+		"loot.fire",
+		string.format(GUIDE.FireLight, led),
+		string.format(GUIDE.FireSub, total)
+	)
 	step.goal, step.mark = dark[led], string.format(GUIDE.FireMark, led)
-	-- Nearly out: said as a warning, because a circuit is lost with it.
-	step.warn = first > 0 and ends - now <= 5
 	return step
 end
 

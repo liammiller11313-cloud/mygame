@@ -71,6 +71,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
+local CampaignConfig = require(Shared.Config.CampaignConfig)
 local DirectorConfig = require(Shared.Config.DirectorConfig)
 local Enums = require(Shared.Enums)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
@@ -78,8 +79,8 @@ local ModifierConfig = require(Shared.Config.ModifierConfig)
 local Registry = require(Shared.Util.Registry)
 local Trove = require(Shared.Util.Trove)
 
---[[ 10Hz. ClockTime travels about five and a half hours across a seventeen
-     minute round — 0.0005 of an hour per tick — so the sun moves far below the
+--[[ 10Hz. ClockTime travels about five and a half hours across a fifteen
+     minute round — 0.0006 of an hour per tick — so the sun moves far below the
      threshold of a visible step and the whole pass costs a dozen property
      compares. A flash is the only thing in here that runs at frame rate. ]]
 local TICK_INTERVAL = 0.1
@@ -114,8 +115,8 @@ local EPSILON = 1e-4
 	Every other property here is a shader uniform: writing it costs a uniform
 	upload. ClockTime MOVES THE SUN, which dirties the cached static half of the
 	ShadowMap cascade for every shadow-casting instance in the map. At a 0.1s
-	tick over a seventeen-minute round the clock travels 17.2 -> 22.6 hours, so a
-	tick moves it by about 0.0005 hours — a hundredth of a degree of sun, well
+	tick over a fifteen-minute round the clock travels 17.2 -> 22.6 hours, so a
+	tick moves it by about 0.0006 hours — a hundredth of a degree of sun, well
 	under EPSILON's ability to notice it is pointless, and a shadow rebuild every
 	tenth of a second for the whole round.
 
@@ -190,7 +191,7 @@ local GUTTER_ENVELOPE = { 0.0, 0.85, 0.30, 1.0, 0.95, 0.55, 0.70, 0.25, 0.10, 0.
 
 --[[
 	The fog is never quite still. Two sines at periods that do not divide into
-	each other, so the pattern never repeats across a seventeen-minute round,
+	each other, so the pattern never repeats across a fifteen-minute round,
 	moving the far plane by a few percent and the density by a hair.
 
 	Every individual frame of this is below the threshold anybody could point at.
@@ -637,7 +638,7 @@ local function lerp(a: number, b: number, alpha: number): number
 end
 
 --[[ Smoothstep the alpha inside each segment. With five keyframes over
-     seventeen minutes a linear blend would change slope at every joint, and a
+     fifteen minutes a linear blend would change slope at every joint, and a
      slope change in a sky is the one thing the eye does catch. ]]
 local function smooth(alpha: number): number
 	return alpha * alpha * (3 - 2 * alpha)
@@ -1028,7 +1029,7 @@ function AtmosphereService:setPhaseFromRound(elapsed: number, total: number)
 		DARKNESS starts the round further down its own ramp.
 
 		The floor is a REMAP, not a clamp: the round still travels from the floor
-		to full night across the same seventeen minutes rather than sitting at one
+		to full night across the same fifteen minutes rather than sitting at one
 		look for all of them. That matters more than it sounds — the whole reason
 		this file exists is that losing the light gradually is frightening and
 		being handed a dark room is merely dark, and a modifier that flattened the
@@ -1230,20 +1231,22 @@ function AtmosphereService:_step(now: number)
 	if round then
 		if isRoundRunning(round) then
 			local elapsed = typeof(round.getElapsed) == "function" and round:getElapsed() or 0
+			local total = TOTAL_DURATION
 			--[[ A Campaign round runs the same dusk-to-night arc over its first
-			     seventeen minutes (its ladder is Classic's schedule) and holds full
+			     seventeen minutes (Classic's fifteen, times Ladder.Longer) and holds full
 			     dark after them; CampaignService only darkens it a notch per light
 			     tower that has gone out, and floors it once the mast is powered. ]]
 			if typeof(round.getMode) == "function" and round:getMode() == GameModeConfig.Modes.Campaign then
+				total *= CampaignConfig.Ladder.Longer
 				local campaign = Registry.find("CampaignService")
 				if campaign and typeof(campaign.getSkyElapsed) == "function" then
-					local ok, adjusted = pcall(campaign.getSkyElapsed, campaign, elapsed, TOTAL_DURATION)
+					local ok, adjusted = pcall(campaign.getSkyElapsed, campaign, elapsed, total)
 					if ok and typeof(adjusted) == "number" then
 						elapsed = adjusted
 					end
 				end
 			end
-			self:setPhaseFromRound(elapsed, TOTAL_DURATION)
+			self:setPhaseFromRound(elapsed, total)
 		elseif mode == MODE.Round then
 			-- The round is over. Hand the place back exactly as we found it and
 			-- stop writing; the next round starts the whole arc again at dusk.

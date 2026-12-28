@@ -75,8 +75,8 @@ export type Ability = {
 	codeOnly: boolean?,
 	--[[ Seconds, and the server owns the clock.
 
-	     Five minutes for all five, which against a 1020-second round is three or
-	     four uses of one ability in a whole match. That is the point: at
+	     Five minutes for all five, which against a 900-second round is three
+	     uses of one ability in a whole match. That is the point: at
 	     thirty seconds a Shield was something you pressed whenever it was lit,
 	     and the interesting question about an ability is not whether to use it
 	     but WHEN. A number this long makes every activation a decision the
@@ -279,7 +279,7 @@ local DEFINITIONS: { Ability } = {
 			A heal is not chosen. It is asked for, by somebody else, at whatever
 			moment they went down — and a five-minute lockout means the answer is
 			usually "not yet", which turns the ability into something you carry
-			rather than something you use. Three uses across a seventeen-minute
+			rather than something you use. Three uses across a fifteen-minute
 			round is not a medic.
 
 			Three minutes is five uses, and still long enough that it cannot

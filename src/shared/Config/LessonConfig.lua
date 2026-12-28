@@ -308,6 +308,8 @@ LessonConfig.PadMark = "pad"
 -- And the way round the menu (UI/TourController): that it was offered, and its card after a first round.
 LessonConfig.TourMark = "tour"
 LessonConfig.TourPaidMark = "tourpaid"
+-- The first visits, for the loading screen, whose first tips are for somebody new (TipConfig.order).
+LessonConfig.VisitMarks = table.freeze({ "visit1", "visit2", "visit3" })
 
 local byId: { [string]: Lesson } = {}
 for _, lesson in LESSONS do
@@ -328,6 +330,7 @@ function LessonConfig.isMark(word: string): boolean
 		or word == LessonConfig.PadMark
 		or word == LessonConfig.TourMark
 		or word == LessonConfig.TourPaidMark
+		or table.find(LessonConfig.VisitMarks, word) ~= nil
 end
 
 -- ── the HOW TO PLAY page ────────────────────────────────────────────────────

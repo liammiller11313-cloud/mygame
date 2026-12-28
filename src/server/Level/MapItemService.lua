@@ -652,7 +652,7 @@ function MapItemService:_step()
 	for _, spot in spots do
 		--[[ A carrier who left took the item with them and will never spend it.
 		     Without this the map loses one per disconnect for the rest of the
-		     round, which over seventeen minutes is most of them. ]]
+		     round, which over fifteen minutes is most of them. ]]
 		if spot.carrier and spot.carrier.Parent == nil then
 			startRefill(spot)
 		end

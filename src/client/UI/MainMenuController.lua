@@ -745,7 +745,7 @@ local function refreshVisibility()
 	menuRoot.Visible = lobbyVisible and not state.teleporting
 	--[[ The backdrop's flicker runs off RenderStepped, so it is told when it is
 	     on screen rather than left running: the menu is hidden for the whole
-	     seventeen minutes of a round, and a per-frame connection behind a hidden
+	     fifteen minutes of a round, and a per-frame connection behind a hidden
 	     frame is work per frame for nobody. ]]
 	callController("MenuBackdrop", "setActive", lobbyVisible and not state.covered)
 	--[[ And the sounds of a round going on without this player, whose camera is

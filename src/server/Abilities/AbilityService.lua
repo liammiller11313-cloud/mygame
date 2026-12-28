@@ -587,7 +587,7 @@ function AbilityService:start()
 		round with nothing to clear it.
 
 		Cheap insurance while cooldowns were thirty seconds, and worth being sure
-		about at five minutes: against a seventeen-minute round, carrying one over
+		about at five minutes: against a fifteen-minute round, carrying one over
 		is a third of the next match spent waiting for something the player spent
 		the last one on.
 	]]

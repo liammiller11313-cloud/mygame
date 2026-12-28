@@ -670,7 +670,7 @@ LOOT_SAYS = (
     (LOOT["ClueFind"] % 4, "HANDWRITTEN NOTE"), (LOOT["CodeType"] % "5832", LOOT["CodeSub"]),
     (LOOT["MachinePower"] % 5, LOOT["MachineSub"]), (LOOT["BoxOn"] % 4, LOOT["BoxSub"] % "3, 1, 4, 2"),
     (LOOT["BoxAny"], LOOT["BoxAnySub"]), (LOOT["FireLight"] % 4, LOOT["FireSub"] % 4),
-    (LOOT["FireLight"] % 4, LOOT["FireOut"] % (3, 48)), (LOOT["RoomGo"], LOOT["RoomSub"]))
+    (LOOT["RoomGo"], LOOT["RoomSub"]))
 OBJECTIVE_BAR = number("HudController", "OBJECTIVE_BAR")
 STRIP_WIDTHS = table_numbers(source("TopStack"), "number } = table.freeze(")
 NOTICE_LINE = LARGE + 6

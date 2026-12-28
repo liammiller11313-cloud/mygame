@@ -6,7 +6,7 @@
 	do not move. That is a good round and it is the SAME round, and the tenth
 	time a player reaches wave 11 they are reaching a wave 11 they have already
 	solved. A modifier is the answer to that: one named rule, rolled at the top
-	of the round, announced, and true for the whole seventeen minutes.
+	of the round, announced, and true for the whole fifteen minutes.
 
 	── ONE, NOT A STACK ────────────────────────────────────────────────────────
 	Exactly one per round. Not because two could not be interesting but because
@@ -110,9 +110,10 @@ local CATALOGUE: { Modifier } = {
 		counterLine = "Half again the health per body. Fire keeps working after the magazine stops.",
 		displayName = "ARMORED ZOMBIES",
 		blurb = "Tougher bodies. The head is still the quickest way.",
-		--[[ 50 health becomes 75, so an M4A1 goes from three to the chest to four and
-		     from one to the head to two. It was 2.2 while any headshot killed anything:
-		     with heads that count what the gun does, that would have been six and three. ]]
+		--[[ 50 health becomes 75, so an M4A1 goes from four to the chest to five and an
+		     M16A4 from one to the head to two. It was 2.2 while any headshot killed
+		     anything: with heads that count what the gun does, that would have been eight
+		     and three. ]]
 		commonHealthScale = 1.5,
 	}),
 	table.freeze({
@@ -144,7 +145,7 @@ local CATALOGUE: { Modifier } = {
 		displayName = "DARKNESS",
 		blurb = "The sun is already gone. You have a torch and that is all.",
 		--[[ The round's light ramp normally runs a full evening into night over
-		     seventeen minutes. This starts it two thirds of the way down, so
+		     fifteen minutes. This starts it two thirds of the way down, so
 		     wave 1 opens at the look wave 9 usually has and the finale is darker
 		     still — the ramp is preserved rather than flattened, because a round
 		     that is uniformly black has no arc and stops being frightening about

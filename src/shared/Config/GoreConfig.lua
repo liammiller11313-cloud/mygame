@@ -111,8 +111,8 @@ GoreConfig.Enabled = true
 	The cap bounds this term and nothing else. The kind's own gibThreshold is
 	weighed against the raw overkill, and for a shotgun that is the whole blast
 	too. So inside ShotgunGibRange a blast bursts any kind it overkills by its
-	threshold: a full-health Spitter (110 health, threshold 60) to any blast of
-	170 or more.
+	threshold: a full-health Spitter (130 health, threshold 60) to any blast of
+	190 or more.
 
 	THE SECOND GATE IS SUFFICIENT ON ITS OWN. `overkill >= gibThreshold` bursts a
 	body whatever the score says (short of the two kills above), which is what

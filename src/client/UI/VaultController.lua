@@ -1692,10 +1692,8 @@ function VaultController:start()
 	trove:connect(Workspace:GetAttributeChangedSignal(GA.TrackerLabel), refreshTracker)
 	trove:connect(Workspace:GetAttributeChangedSignal(GA.TrackerHint), refreshTracker)
 
-	--[[ A beacon the player just lit, or could not. There is only one refusal it
-	     can carry — the gate is already open — so this is mostly here for the
-	     confirm, which on an objective played by four people in four corners is
-	     the one piece of feedback that is theirs alone. ]]
+	--[[ A beacon the player just lit, or could not, because somebody else was
+	     quicker. Mostly here for the confirm. ]]
 	trove:connect(Remotes.Event.BeaconResult.OnClientEvent, function(payload: any)
 		if typeof(payload) ~= "table" then
 			return
@@ -1711,12 +1709,12 @@ function VaultController:start()
 	end)
 
 	--[[
-		And somebody else's, which on this objective is the whole game.
+		And somebody else's.
 
-		Four survivors spread across Crossroads are making a timing decision
-		together and cannot see each other. They CAN see the fires — that is what
-		the map is for — but a fire tells you a beacon is lit and not who lit it
-		or how many are up. This line is the callout nobody has to make.
+		Four survivors spread across Crossroads cannot see each other. They CAN see
+		the fires — that is what the map is for — but a fire tells you a beacon is
+		lit and not who lit it or how many are. This line is the callout nobody has
+		to make.
 	]]
 	trove:connect(Remotes.Event.BeaconLit.OnClientEvent, function(payload: any)
 		if typeof(payload) ~= "table" then
@@ -1731,7 +1729,7 @@ function VaultController:start()
 				"say",
 				who.DisplayName,
 				string.format(
-					"Beacon %s is up. %s of %s burning.",
+					"Beacon %s is lit. That's %s of %s.",
 					tostring(payload.order),
 					tostring(payload.lit),
 					tostring(payload.total)

@@ -88,6 +88,30 @@ strength. It is over 1 because these bands are the only edges they have: the fou
 in `UI/OverlayController` and the second haze layer are left off there, which saves
 more than two full screens of blending in every frame.
 
+## The loading screen
+
+A torch finds the studio's picture in the dark, a breaker goes home, and on the chime
+all of it is lit; a tip and a bar stand at the foot while the menu's pictures and
+sounds are fetched. It lasts as long as that takes, 4.5 seconds at the least and 12 at
+the most, and any press ends it once the picture is lit.
+
+| What | Where |
+| --- | --- |
+| The studio's picture, how long it lasts, on or off (`LOADING_SCREEN`) | `UI/SplashController` |
+| The torch, the lamp and the dust | `UI/SplashLight` |
+| The bar, the tip and the line that says how to skip | `UI/SplashFoot` |
+| What is fetched | `UI/SplashLoad` |
+| The tips' words, and tips on or off (`Enabled`) | `Shared/Config/TipConfig` |
+
+- **The light lies over the picture and never behind it.** So it does not matter whether
+  the picture has a clear ground or a black one. A white one would show as a white box.
+- **A round soft light is two straight gradients**, one in a `CanvasGroup` with the other:
+  a bell curve times a bell curve is round.
+- **Never more than three changes of brightness within a second.** Count again after
+  moving any of the times in `UI/SplashLight`.
+- **Every tip has to be true.** Each says in `from` where; whoever changes that place
+  reads the tip again.
+
 ## The main menu
 
 A photograph, and everything that makes it this game's photograph is stacked on

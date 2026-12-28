@@ -281,26 +281,17 @@ local state = {
 	--[[
 		── THE BEACON KIND ──────────────────────────────────────────────────────
 		The four fires by number, the reverse lookup that turns a pressed prop
-		back into "which one is this", and the server-time stamp each of them
-		goes out at.
+		back into "which one is this", and which of them burn. One that is lit
+		stays lit until the round is over.
 
-		`burn` is this round's window, taken at arm from the headcount — see
-		PuzzleConfig.beaconBurn. Sampled rather than read live, because a player
-		leaving mid-objective must not change a fire that is already burning, and
-		one joining must not shorten the next. It only ever grows: with friends
-		gone, the ones who are left light longer fires from then on.
-
-		Nothing here is a secret. Every one of these is published on the prop as
-		an attribute, because a beacon's state is a fact about the world that a
-		player two hundred studs away is meant to be able to read.
+		Nothing here is a secret. It is published on the prop as an attribute,
+		because a beacon's state is a fact about the world that a player two hundred
+		studs away is meant to be able to read.
 	]]
 	beacons = {} :: { [number]: Model },
 	beaconOf = {} :: { [Model]: number },
-	beaconUntil = {} :: { [number]: number },
-	-- When a pause began that they are waiting out (stepBeacons).
-	beaconsHeldAt = nil :: number?,
+	beaconLit = {} :: { [number]: boolean },
 	beaconLooks = {} :: { [BasePart]: { color: Color3, material: Enum.Material } },
-	burn = 0,
 
 	--[[ The doors that MOVE a player, and where each of them lands. Resolved at
 	     arm, tagged when the design says they may be used — see armDoorways. ]]
@@ -1130,8 +1121,8 @@ end
 
 	The column is the whole point of this creature of a puzzle. Crossroads is
 	four corners around an open middle with sightlines the whole way across, and
-	a team splitting up to light four fires needs to know which of them are still
-	going WITHOUT anybody reading a card — so what a lit beacon gets is a shaft of
+	a team splitting up to light four fires needs to know which of them are lit
+	WITHOUT anybody reading a card — so what a lit beacon gets is a shaft of
 	light tall enough and bright enough to be read from the far corner. That is
 	the objective's entire user interface, and the map draws it.
 
@@ -2037,7 +2028,6 @@ function PuzzleService:clear()
 			CollectionService:RemoveTag(model, PuzzleConfig.BeaconTag)
 			model:SetAttribute(PZ.BeaconOrder, nil)
 			model:SetAttribute(PZ.BeaconLit, nil)
-			model:SetAttribute(PZ.BeaconUntil, nil)
 			model:SetAttribute(PZ.CluePrompt, nil)
 			if beaconSet then
 				setBeaconFire(model, beaconSet, false)
@@ -2082,10 +2072,8 @@ function PuzzleService:clear()
 	table.clear(state.fuseLooks)
 	table.clear(state.beacons)
 	table.clear(state.beaconOf)
-	table.clear(state.beaconUntil)
-	state.beaconsHeldAt = nil
+	table.clear(state.beaconLit)
 	table.clear(state.beaconLooks)
-	state.burn = 0
 	table.clear(state.sequence)
 	table.clear(warnedSurface)
 	table.clear(state.clueSeen)
@@ -2794,28 +2782,13 @@ local function armFuses(definition: any, folder: Instance?, root: Instance, rand
 	return true
 end
 
---[[ How many there are to carry the fires. In Versus only the survivor side: the whole server
-     clamped to four gave a 2v2 or 3v3 the window meant for four runners. ]]
-local function fireCrew(): number
-	local crew = 0
-	local versus = Registry.find("VersusService")
-	local versusActive = versus ~= nil and typeof(versus.isActive) == "function" and versus:isActive() == true
-	for _, player in Players:GetPlayers() do
-		if not versusActive or versus:getTeam(player) == Enums.Team.Survivor then
-			crew += 1
-		end
-	end
-	return math.max(crew, 1)
-end
-
 --[[
-	Crossroads' shape: four fires that will not stay lit.
+	Crossroads' shape: four fires, and a gate that goes with the last of them.
 
 	Nothing is generated here and there is no template, which makes this the
 	shortest arming function in the file. The other three roll a code, an order or
-	a sequence because KNOWING is their difficulty; this one's difficulty is a
-	clock and the distance between four corners, and a team that has run it fifty
-	times still has to run it.
+	a sequence because KNOWING is their difficulty; this one's is getting to four
+	corners.
 
 	── EVERY BEACON OR NONE ────────────────────────────────────────────────────
 	Same rule the generators and the fuse boxes follow, and it bites harder here
@@ -2863,11 +2836,9 @@ local function armBeacons(definition: any, folder: Instance?, root: Instance): b
 
 		state.beacons[order] = model
 		state.beaconOf[model] = order
-		state.beaconUntil[order] = 0
 
 		model:SetAttribute(PZ.BeaconOrder, order)
 		model:SetAttribute(PZ.BeaconLit, false)
-		model:SetAttribute(PZ.BeaconUntil, 0)
 		model:SetAttribute(PZ.CluePrompt, string.format("%s %d", set.prompt, order))
 		CollectionService:AddTag(model, PuzzleConfig.BeaconTag)
 		setBeaconFire(model, set, false)
@@ -2913,33 +2884,6 @@ local function armBeacons(definition: any, folder: Instance?, root: Instance): b
 		end
 	end
 
-	--[[
-		This round's window, taken ONCE.
-
-		Read live it would be a fire that got shorter when somebody joined —
-		including mid-run, which on an objective whose whole content is a clock is
-		the one thing that must not move. The crew that starts the round owns the
-		difficulty of it, until some of it leaves: one player with the 26 seconds
-		meant for four can never do it, so onLightBeacon asks again, and takes the
-		answer when it is longer.
-	]]
-	--[[
-		Counted off the SERVER, not off the survivors.
-
-		`arm` runs when the round state reaches Starting, which is before bodies
-		exist — getAliveSurvivors is empty at that moment, so reading it here
-		would hand a full team of four the fifty-second solo window every single
-		round. Nothing about that would look broken; the objective would just be
-		free, and the one number the whole puzzle is made of would silently be
-		the wrong one.
-
-		Everybody connected when a round starts is in that round, so the player
-		list is the honest measure. beaconBurn clamps it, so a fifth watching from
-		the lobby cannot shrink the window below what four were tuned against.
-	]]
-	local crew = fireCrew()
-	state.burn = PuzzleConfig.beaconBurn(set, crew)
-
 	Workspace:SetAttribute(GA.VaultPresent, true)
 	Workspace:SetAttribute(GA.VaultSolved, false)
 	Workspace:SetAttribute(GA.CluesFound, 0)
@@ -2947,17 +2891,9 @@ local function armBeacons(definition: any, folder: Instance?, root: Instance): b
 	--[[ The instruction is the whole puzzle and it fits on one line, which is
 	     rarer than it sounds: nothing about this objective has to be explained
 	     twice. ]]
-	setTracker("BEACONS", "LIGHT ALL FOUR AT ONCE")
+	setTracker("BEACONS", "LIGHT ALL FOUR")
 
-	print(
-		string.format(
-			"[PuzzleService] %s armed with %d beacons, %ds burn for a crew of %d",
-			definition.id,
-			set.count,
-			math.floor(state.burn),
-			crew
-		)
-	)
+	print(string.format("[PuzzleService] %s armed with %d beacons", definition.id, set.count))
 	return true
 end
 
@@ -4127,105 +4063,23 @@ local function beaconCount(): number
 	return if set then set.count else 0
 end
 
---[[
-	How many are burning right now.
-
-	Counted from the STAMPS rather than kept as a running total, and that is the
-	one decision this objective's correctness rests on. A tally would have to be
-	incremented when a fire is lit and decremented when it expires, and the two
-	events do not happen in the same place — so a missed decrement anywhere leaves
-	a gate that opens on three beacons and a bug nobody could reproduce. Four
-	comparisons against a clock cannot drift.
-]]
-local function litCount(now: number): number
-	local total = beaconCount()
+-- How many of them burn.
+local function litCount(): number
 	local lit = 0
-	for order = 1, total do
-		if (state.beaconUntil[order] or 0) > now then
+	for order = 1, beaconCount() do
+		if state.beaconLit[order] then
 			lit += 1
 		end
 	end
 	return lit
 end
 
---[[ Publishes the count to everybody's card. Skipped once the room is open: the
-     fires burn down afterwards like any others, and a counter that fell back to
-     zero behind a solved objective would be telling the team they had lost
-     something they had already spent. ]]
-local function publishLit(now: number)
-	if state.solved then
-		return
-	end
-	Workspace:SetAttribute(GA.CluesFound, litCount(now))
-end
-
---[[ Puts out anything whose time is up. Driven from a Heartbeat rather than from
-     a player's press, because going OUT is the one thing in this objective that
-     happens when nobody is doing anything. ]]
-local function stepBeacons()
-	--[[ The guard comes before the clock, not after. This runs on every server
-	     on every frame for the life of the game, and three maps in four will
-	     never arm a beacon — so the common case has to be two comparisons and a
-	     return, rather than two comparisons and a call into
-	     Workspace:GetServerTimeNow. ]]
-	if not beaconsArmed() then
-		return
-	end
-	local now = serverNow()
-	--[[ Alone and paused, everything else stands still, and so do the fires: when it goes on,
-	     each that burns gets the time back. ]]
-	if Workspace:GetAttribute(GA.Paused) == true then
-		state.beaconsHeldAt = state.beaconsHeldAt or now
-		return
-	end
-	if state.beaconsHeldAt then
-		local held = now - state.beaconsHeldAt
-		state.beaconsHeldAt = nil
-		for order = 1, beaconCount() do
-			local until_ = state.beaconUntil[order] or 0
-			if until_ > 0 then
-				state.beaconUntil[order] = until_ + held
-				local model = state.beacons[order]
-				if model and model.Parent then
-					model:SetAttribute(PZ.BeaconUntil, until_ + held)
-				end
-			end
-		end
-	end
-	local set = state.definition.beacons
-	local changed = false
-
-	for order = 1, beaconCount() do
-		local until_ = state.beaconUntil[order] or 0
-		if until_ > 0 and now >= until_ then
-			state.beaconUntil[order] = 0
-			changed = true
-			local model = state.beacons[order]
-			if model and model.Parent then
-				model:SetAttribute(PZ.BeaconLit, false)
-				model:SetAttribute(PZ.BeaconUntil, 0)
-				setBeaconFire(model, set, false)
-			end
-		end
-	end
-
-	if changed then
-		publishLit(now)
-	end
-end
-
 --[[
 	A player lighting one.
 
 	The thinnest handler in the file, because there is nothing to check that is
-	not physical: no order, no code, no answer. What the server owns is the CLOCK
-	— when this fire goes out, and whether four of them happened to be burning at
-	the same instant — and neither of those is a number a client could send.
-
-	Re-lighting one that is already going is allowed and is not an oversight. A
-	player who runs back to top up the first beacon while the fourth is still
-	being walked to is playing the objective exactly as intended, and refusing
-	that would make the puzzle harder in a way that reads as broken.
+	not physical: no order, no code, no answer. It burns until the round is over,
+	so one that is lit is done and offers nothing more (UI/PromptController).
 ]]
 local function onLightBeacon(player: Player, target: any)
 	if typeof(target) ~= "Instance" or not beaconsArmed() then
@@ -4251,31 +4105,25 @@ local function onLightBeacon(player: Player, target: any)
 	end
 
 	local total = beaconCount()
-	if state.solved then
+	if state.solved or state.beaconLit[order] then
+		-- Two pressed in the same moment, and this one was second.
 		Remotes.Event.BeaconResult:FireClient(player, {
 			ok = false,
 			order = order,
-			lit = total,
+			lit = litCount(),
 			total = total,
-			reason = "The gate is already open.",
+			reason = if state.solved then "The gate is already open." else "It's already lit.",
 		})
 		return
 	end
 
-	--[[ Lit, and the stamp is the state. Written to the prop as well as held
-	     here, so a survivor across the field and one who joined thirty seconds
-	     ago read the same fire. ]]
-	local set = state.definition.beacons
-	-- Fewer of them than it began with: this one burns as long as the ones who are left need.
-	state.burn = math.max(state.burn, PuzzleConfig.beaconBurn(set, fireCrew()))
-	local until_ = now + state.burn
-	state.beaconUntil[order] = until_
-
+	--[[ Written to the prop as well as held here, so a survivor across the field
+	     and one who joined thirty seconds ago read the same fire. ]]
+	state.beaconLit[order] = true
 	local model = state.beacons[order]
 	if model and model.Parent then
 		model:SetAttribute(PZ.BeaconLit, true)
-		model:SetAttribute(PZ.BeaconUntil, until_)
-		setBeaconFire(model, set, true)
+		setBeaconFire(model, state.definition.beacons, true)
 
 		local audio = Registry.find("AudioService")
 		local speaker = speakerOf(model)
@@ -4284,21 +4132,18 @@ local function onLightBeacon(player: Player, target: any)
 		end
 	end
 
-	local lit = litCount(now)
-	publishLit(now)
+	local lit = litCount()
+	Workspace:SetAttribute(GA.CluesFound, lit)
 
 	Remotes.Event.BeaconResult:FireClient(player, {
 		ok = true,
 		order = order,
 		lit = lit,
 		total = total,
-		until_ = until_,
 	})
 
-	--[[ And everybody is told, which matters more here than on any other
-	     objective. Four players spread across a map are making a timing decision
-	     together, and the count moving is the only way three of them learn that
-	     the fourth is in position. ]]
+	--[[ And everybody is told. Four players are spread over four corners, and the
+	     count moving is how three of them learn what the fourth has done. ]]
 	Remotes.Event.BeaconLit:FireAllClients({
 		player = player,
 		order = order,
@@ -4307,11 +4152,10 @@ local function onLightBeacon(player: Player, target: any)
 	})
 
 	if lit < total then
-		setTracker("BEACONS", "LIGHT ALL FOUR AT ONCE")
 		return
 	end
 
-	--[[ All four, at the same instant. The gate goes, the room arms, the team is
+	--[[ All four. The gate goes, the room arms, the team is
 	     paid, and the arrow goes up — which on a map this open is less about
 	     finding the room than about telling four people who are standing in four
 	     different corners that they can stop running. ]]
@@ -4385,18 +4229,6 @@ function PuzzleService:start()
 	serviceTrove:connect(Remotes.Event.PullFuse.OnServerEvent, onPullFuse)
 	serviceTrove:connect(Remotes.Event.UseDoorway.OnServerEvent, onUseDoorway)
 	serviceTrove:connect(Remotes.Event.LightBeacon.OnServerEvent, onLightBeacon)
-
-	--[[
-		The only per-frame work this service does, and the only objective that
-		needs any.
-
-		Three of the four are answered entirely by a player pressing something:
-		nothing about a code, an order or a sequence changes while everybody
-		stands still. A beacon goes OUT on its own, so something has to be
-		watching a clock — and it is guarded on the kind, so on the other three
-		maps this costs one comparison a frame and nothing else.
-	]]
-	serviceTrove:connect(RunService.Heartbeat, stepBeacons)
 
 	serviceTrove:connect(Players.PlayerRemoving, function(player: Player)
 		attempts[player] = nil

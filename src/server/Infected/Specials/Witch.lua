@@ -19,7 +19,7 @@
 	with one sob heard.
 
 	This is NOT the Left 4 Dead witch: she does not one-shot and she does not run
-	away. InfectedConfig says what she is (1000 health, 45 damage, runSpeed 30), and
+	away; she sits down beside whoever she has put on the floor. InfectedConfig says what she is (1000 health, 45 damage, runSpeed 30), and
 	the shape of the encounter is the two things she does the moment she is
 	disturbed, at the same time:
 
@@ -123,6 +123,14 @@ local FALLBACK_GROUND_SEARCH = 40
 -- weather. The horde she already called does not go away with her.
 local GIVE_UP_TIME = DEFINITION.loseInterestTime
 
+--[[ And with whoever woke her on the floor she has had what she got up for. She sits down where she is and cries
+     again, and for this many seconds she hears and sees nobody: the time to get a friend up from under her eyes. Only
+     somebody who means it wakes her in it, with more than CALM_WOUND of her health: a stray round or two out of the
+     fight beside her does not. She used to go on to the next one, and the next, and since she is out there in more
+     waves than one (GameModeConfig.Waves, `witchChance`) that was a lost round each time. ]]
+local CALM = 30
+local CALM_WOUND = 0.1
+
 local STARTLE_CAMERA_IMPULSE = table.freeze({
 	position = Vector3.new(0, 0.1, 0.2),
 	rotation = Vector3.new(-2.5, 0, 0),
@@ -140,6 +148,8 @@ type State = {
 	stared: number, -- how long somebody has been too near, going down again while nobody is
 	shotBy: Player?, -- whoever fired near her since she was last looked at
 	lostTime: number,
+	calmUntil: number,
+	calmHealth: number, -- what she had when she sat down again
 	ignore: { Instance },
 }
 
@@ -161,6 +171,8 @@ local function ensure(model: Model): State
 			stared = 0,
 			shotBy = nil,
 			lostTime = 0,
+			calmUntil = 0,
+			calmHealth = 0,
 			ignore = { model },
 		}
 		states[model] = state
@@ -277,6 +289,7 @@ local function checkDisturbance(model: Model, root: BasePart, state: State, elap
 		return nil
 	end
 
+	local calm = os.clock() < state.calmUntil
 	local origin = root.Position
 	local seen: Player? = nil
 	local seenDistance = math.huge
@@ -285,7 +298,8 @@ local function checkDisturbance(model: Model, root: BasePart, state: State, elap
 
 	for _, player in survivors:getAliveSurvivors() do
 		local character, victimRoot = Support.rootOf(player)
-		if not character or not victimRoot then
+		-- Whoever is on the floor disturbs nobody, and least of all her: she put them there.
+		if not character or not victimRoot or survivors:isIncapacitated(player) then
 			continue
 		end
 
@@ -297,6 +311,9 @@ local function checkDisturbance(model: Model, root: BasePart, state: State, elap
 		if distance < blamedDistance then
 			blamedDistance = distance
 			blamed = player
+		end
+		if calm then
+			continue
 		end
 
 		-- Close enough to have shoved her, whatever is in the way.
@@ -321,9 +338,13 @@ local function checkDisturbance(model: Model, root: BasePart, state: State, elap
 
 	local shotBy = state.shotBy
 	state.shotBy = nil
-	if hurt then
+	if calm then
+		state.stared = 0
+		local gone = state.calmHealth - state.lastHealth
+		return if humanoid and gone > humanoid.MaxHealth * CALM_WOUND then shotBy or blamed else nil
+	elseif hurt then
 		return shotBy or seen or blamed
-	elseif shotBy then
+	elseif shotBy and not survivors:isIncapacitated(shotBy) then
 		return shotBy
 	end
 	if not seen then
@@ -369,8 +390,11 @@ local function wake(brain: any, state: State, root: BasePart, by: Player, dt: nu
 
 	-- The horde is called on the same frame she stands up, not when she reaches
 	-- somebody. Whoever woke her has already spent that; the only question left
-	-- is whether the team fights her before it lands.
-	summon(root, state, now)
+	-- is whether the team fights her before it lands. Woken again a moment after
+	-- the last one, she has none to call.
+	if now >= state.nextSummon then
+		summon(root, state, now)
+	end
 
 	local _, victimRoot = Support.rootOf(by)
 	if victimRoot then
@@ -494,9 +518,15 @@ local function stepHunt(model: Model, brain: any, state: State, root: BasePart, 
 		end
 	end
 
-	-- She holds a grudge: whoever woke her stays the target for as long as they
-	-- are on their feet. Only when they are gone does she take the nearest.
-	if not victimAlive then
+	-- She holds a grudge, and against nobody else: whoever woke her is the target for
+	-- as long as they are on their feet, and with them down she is done. See CALM.
+	if victim and (not victimAlive or survivors:isIncapacitated(victim)) then
+		sitDown(model, brain, state)
+		state.calmUntil = os.clock() + CALM
+		state.calmHealth = state.lastHealth
+		return
+	end
+	if not victim then
 		state.victim = nearest
 		victim = nearest
 	end

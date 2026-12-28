@@ -154,29 +154,23 @@ PuzzleConfig.Kind = table.freeze({
 	Fuses = "Fuses",
 
 	--[[
-		Crossroads': four fires that will not stay lit, and a room that opens the
-		moment all four are burning at once.
+		Crossroads': four fires, and a room that opens when all four burn.
 
-		── THE FIRST ONE THAT IS ABOUT WHERE THE TEAM IS ───────────────────────
-		The other three are about what one player knows. Clinton is four
-		documents and a code; the Backrooms is four documents and an order;
-		Zombieville is a route walked in sequence. Every one of them can be
-		solved by one person while the other three shoot, and every one of them
-		is a thing you READ or a thing you WALK.
+		── THE ONE THAT IS ABOUT WHERE THE TEAM IS ─────────────────────────────
+		The other three are about what somebody knows: Clinton is four documents
+		and a code, the Backrooms is four documents and an order, Zombieville is a
+		route walked in sequence. Here there is nothing to read and nothing to work
+		out. There are four corners round an open middle, and somebody has to get
+		to each of them through the horde.
 
-		This one cannot. A beacon burns down and goes out, so lighting the fourth
-		is worth nothing if the first has died — which means four players split
-		up and count down, and one player runs a circuit against a clock. It is
-		the only objective in the game where the answer is "be in four places",
-		and Crossroads is the only map whose geometry makes that legible: you can
-		see the other three corners from any of them, so a team knows it is late
-		without anybody saying so.
+		A fire that is lit stays lit until the round is over. They used to go out
+		again after half a minute, so that a team had to be in four places at once,
+		and that read as a fault: people lit the same beacon again and again.
 
 		── AND IT NEEDS NO CLUES AT ALL ────────────────────────────────────────
 		Nothing is generated, nothing is written on a prop, and there is no code.
-		The whole difficulty is distance and a horde, which is what this map has
-		and the other three do not. That also makes it the cheapest of the four
-		to build: four props, a room, a gate.
+		That also makes it the cheapest of the four to build: four props, a room,
+		a gate.
 	]]
 	Beacons = "Beacons",
 })
@@ -224,8 +218,7 @@ PuzzleConfig.Guide = table.freeze({
 	BoxAny = "TRY THE FUSE BOXES",
 	BoxAnySub = "THEY GO ON IN ONE ORDER ONLY",
 	FireLight = "LIGHT BEACON %d",
-	FireSub = "ALL %d HAVE TO BURN AT ONCE",
-	FireOut = "BEACON %d GOES OUT IN %d",
+	FireSub = "LIGHT ALL %d TO OPEN IT",
 	FireMark = "BEACON %d",
 	RoomGo = "GET TO THE LOOT ROOM",
 	RoomSub = "IT'S OPEN",
@@ -401,28 +394,11 @@ export type FuseSet = {
 	room the designer did not intend (a Charger, a physics fluke, a future
 	change) would be a player stuck in a box until they died.
 ]]
---[[
-	The four fires, and how long one stays lit.
-
-	`burnBase` is the window at a full crew of four and `burnPerMissing` is what
-	each empty slot adds to it. Fewer players is EASIER here, the same rule the
-	rest of the game follows — and it is load-bearing rather than generous,
-	because this is the one objective whose difficulty is being in several places
-	and a solo player is only ever in one.
-
-	The arithmetic, so the numbers can be argued with: four corners of Crossroads
-	is three legs after the first, and a survivor covers a leg in something like
-	ten seconds when nothing is in the way. Twenty-six seconds is a comfortable
-	relay for four people who split up and a flat impossibility alone; fifty is a
-	hard, unbroken sprint for one person who knows the route. Both are meant to
-	feel like exactly that.
-]]
+-- The four fires. One that is lit stays lit, so how many there are is all there is to say.
 export type BeaconSpec = {
 	object: string,
 	count: number,
 	prompt: string,
-	burnBase: number,
-	burnPerMissing: number,
 	--[[ A part inside the beacon whose colour and material say it is burning —
 	     matched forgivingly. Optional: a beacon without one still gets the fire
 	     and the column of light the service builds, which is what a player
@@ -1190,35 +1166,29 @@ local DEFINITIONS: { PuzzleDefinition } = {
 
 	--[[
 		── CROSSROADS ───────────────────────────────────────────────────────────
-		Four fires that will not stay lit, and a gate that goes the moment all
-		four are burning together.
+		Four fires, and a gate that goes when the last of them is lit.
 
 		── WHY THIS MAP GETS THIS OBJECTIVE ────────────────────────────────────
-		Because it is the only one that can hold it. Clinton is a building and
-		the Backrooms is a maze, and in both of those you cannot see where your
-		team is — which is exactly why both of them are objectives about reading.
-		Crossroads is four corners around an open middle with sightlines the
-		whole way across, so a burning beacon two hundred studs away is a piece
+		Clinton is a building and the Backrooms is a maze, and in both of those you
+		cannot see where your team is, which is why both are objectives about
+		reading. Crossroads is four corners around an open middle with sightlines
+		the whole way across, so a burning beacon two hundred studs away is a piece
 		of information the map delivers for free and no card has to.
 
 		Nothing here is randomised, and that is not a gap. The other three
 		objectives roll a code, an order or a sequence because knowing is their
-		difficulty; this one’s difficulty is a clock and a distance, and a
-		team that has played it fifty times still has to run it.
+		difficulty; this one's is the way there.
 	]]
 	table.freeze({
 		id = "CrossroadsBeacons",
 		map = "Crossroads",
 		kind = PuzzleConfig.Kind.Beacons,
 
-		--[[ The four the designer built, by the names they carry. See BeaconSpec
-		     for where the two burn numbers come from. ]]
+		-- The four the designer built, by the names they carry.
 		beacons = table.freeze({
 			object = "Beacon",
 			count = 4,
 			prompt = "BEACON",
-			burnBase = 26,
-			burnPerMissing = 8,
 			light = "Light",
 		}),
 
@@ -1256,12 +1226,9 @@ local DEFINITIONS: { PuzzleDefinition } = {
 			}),
 		}),
 
-		--[[ Between Zombieville's fifteen hundred and the Backrooms' twenty-five.
-		     It is less reading than either investigation and more running than
-		     the generators, and unlike any of them it can fail on a clock — a
-		     team that lights three and loses the first has spent the walk and got
-		     nothing, which is a cost the other three cannot charge. ]]
-		reward = table.freeze({ dollars = 2_000, restockItems = true }),
+		--[[ What Zombieville pays, and the least of the four: there is nothing to read and
+		     nothing to solve, only four corners to get to. ]]
+		reward = table.freeze({ dollars = 1_500, restockItems = true }),
 	}),
 }
 
@@ -1352,19 +1319,6 @@ end
 
 function PuzzleConfig.beaconName(set: BeaconSpec, order: number): string
 	return PuzzleConfig.numberedName(set, order)
-end
-
---[[
-	How long a beacon burns, for the crew that is actually playing.
-
-	Clamped at both ends rather than trusted: an empty server and a five-player
-	future both get an answer instead of a window of nil seconds, and the floor is
-	the full-crew number so a hypothetical sixth player cannot shrink it below
-	what the objective was tuned against.
-]]
-function PuzzleConfig.beaconBurn(set: BeaconSpec, headcount: number?): number
-	local crew = math.clamp(math.floor(tonumber(headcount) or 1), 1, 4)
-	return set.burnBase + set.burnPerMissing * (4 - crew)
 end
 
 --[[

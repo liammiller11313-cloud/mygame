@@ -34,7 +34,7 @@ local PictureConfig = {}
 
 PictureConfig.Refused = {
 	-- The label of the pain pills, on the part "Paint" of every bottle on every map.
-	["71391765427627"] = "",
+	["71391765427627"] = "rbxassetid://113992219153076",
 } :: { [any]: any }
 
 --[[

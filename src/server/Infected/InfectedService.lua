@@ -80,6 +80,7 @@ local Types = require(Shared.Types)
 local InfectedBrain = require(script.Parent.InfectedBrain)
 local InfectedPoser = require(script.Parent.InfectedPoser)
 local Support = require(script.Parent.Specials.Support)
+local TeamForm = require(script.Parent.Parent.Round.TeamForm)
 
 local InfectedService = {}
 
@@ -293,6 +294,12 @@ local function calmMode(): boolean
 		and typeof(switches.isCalm) == "function"
 		and switches.isCalm() == true
 		and RunService:IsStudio()
+end
+
+-- What somebody trying out how strong a Tank ought to be has set his health to (TankHealth), by the same rules.
+local function tankShare(): number
+	local switches = if RunService:IsStudio() then Registry.find("TestSwitches") else nil
+	return if switches and typeof(switches.tankShare) == "function" then switches.tankShare() else 1
 end
 
 -- ════════════════════════════════════════════════════════════════════════════
@@ -512,7 +519,7 @@ function InfectedService:spawn(kind: string, position: Vector3, cframe: CFrame?,
 	     had also doubled would be a different modifier nobody asked for. It
 	     stacks on top of the tier multiplier rather than replacing it, so a riot
 	     body under ARMORED is the hardest Common there is: 240 health, which a
-	     rifle takes off with four or five to the head and an M24 with one. ]]
+	     rifle takes off with five to seven to the head and an M24 with one. ]]
 	if kind == Enums.Infected.Common then
 		health = math.floor(health * ModifierConfig.commonHealthScale(Workspace) + 0.5)
 	end
@@ -531,18 +538,27 @@ function InfectedService:spawn(kind: string, position: Vector3, cframe: CFrame?,
 	     weaker as the team died would pay a team for losing people, and this is
 	     the one fight where that would be most obvious.
 
-	     Commons and ordinary specials are deliberately untouched. Their answer is
-	     the population and spawn-rate scales, which change how MANY arrive; a
-	     Common with less health would change what a bullet does, and a survivor
-	     should not have to re-learn their weapon because somebody left. ]]
+	     Commons are deliberately untouched. Their answer is the population and
+	     spawn-rate scales, which change how MANY arrive; a Common with less
+	     health would change what a bullet does, and a survivor should not have
+	     to re-learn their weapon because somebody left. The specials have a
+	     scale of their own (GameModeConfig.specialHealth). ]]
 	local burnScale = 1
-	if definition.isBoss then
+	local roster = 1
+	if definition.isSpecial then
 		-- The same roster RoundService scales the waves on: who is in the fight,
 		-- not who is connected.
 		local survivors = Registry.find("SurvivorService")
-		local roster = if survivors and typeof(survivors.getRosterCount) == "function"
+		roster = if survivors and typeof(survivors.getRosterCount) == "function"
 			then survivors:getRosterCount()
 			else #Players:GetPlayers()
+	end
+	if definition.isSpecial and not definition.isBoss then
+		local mode = Workspace:GetAttribute(Attributes.Game.Mode)
+		health =
+			math.floor(health * GameModeConfig.specialHealth(roster, mode) * TeamForm.special("Health") + 0.5)
+	end
+	if definition.isBoss then
 		--[[ An ordinary Tank has a column of his own there (GameModeConfig.bossScale says when he does
 		     not). The count is of those already up: this one is not among them yet. ]]
 		local scale = GameModeConfig.bossScale(
@@ -550,26 +566,19 @@ function InfectedService:spawn(kind: string, position: Vector3, cframe: CFrame?,
 			roster,
 			Workspace:GetAttribute(Attributes.Game.Mode),
 			if elite then elite.id else nil,
-			(self._countByKind[kind] or 0) == 0
+			(self._countByKind[kind] or 0) == 0,
+			if InfectedConfig.PeakBosses[kind] then TeamForm.now() else 1
 		)
+		if kind == Enums.Infected.Tank then
+			scale *= tankShare()
+		end
 		health = math.max(math.floor(health * scale + 0.5), 1)
 		--[[ AND FIRE SCALES WITH IT, by the same number. burnDamagePerSecond is flat, so without this the
 		     molotov would not mean the same thing at every crew size, and wrongly so: a smaller team
-		     has the smaller boss and would keep the full 150 a second.
+		     has the smaller boss and would keep the full 80 a second.
 
-		     Nothing puts a burning body out (see ignite), so a Tank that has been lit falls to it by
-		     itself, 4,000 at 150 a second:
-
-		         crew   Tank   lit, with this   and without
-		         8      7200   27 s             48 s
-		         4      3600   27 s             24 s
-		         2      1320   27 s              9 s
-		         1       520   27 s              3 s
-
-		     and in about half of that with a team that goes on shooting. Fire IS the intended answer
-		     to a Tank (see the note on the number itself in InfectedConfig), and this keeps it one
-		     whatever his health is set to. It keeps every relative claim there honest as well: his 150
-		     is six times the Metallic's 25 and the Bacteria Monster's 200 is the highest in the game.
+		     So a second of it is a fiftieth of a Tank, 80 of 4,000, for one player and for eight. How
+		     long it goes on is `burnSeconds` (see ignite).
 
 		     Bosses only, for the same reason the health scale is bosses only. ]]
 		burnScale = scale
@@ -742,6 +751,8 @@ function InfectedService:spawn(kind: string, position: Vector3, cframe: CFrame?,
 		burnWeapon = nil :: string?,
 		burnLastAt = 0,
 		burnNextAt = 0,
+		-- When it goes out by itself. Never, on most of them.
+		burnUntil = math.huge,
 
 		-- A boss's: how many of its marks are behind it, and one that is still to be shown.
 		stumbles = 0,
@@ -1586,11 +1597,10 @@ end
 --[[
 	Sets an infected on fire.
 
-	Burning runs until the body dies, with no timer — that is deliberate, and it
-	is the reason InfectedConfig gives a Tank burnDamagePerSecond = 150 while
-	giving it 4000 health. Fire is the intended answer to a Tank: a molotov that
-	expired after a few seconds would deal a fraction of that and turn the one
-	counter the team has into a decoration.
+	Burning runs until the body dies, with no timer: a Common that is lit is a
+	dead one. A boss it only takes a part of. He burns for as long as he stands in
+	the flames, which light him again and again, and `burnSeconds` more
+	(InfectedConfig says why).
 
 	`source` is the player who lit it, kept for kill credit, and `weaponId` the gun
 	they lit it with, if it was a gun, so that a kill the fire finishes still counts
@@ -1607,12 +1617,13 @@ function InfectedService:ignite(model: Model, source: Player?, weaponId: string?
 		record.burnWeapon = weaponId
 	end
 
+	local now = os.clock()
+	record.burnUntil = now + (record.definition.burnSeconds or math.huge)
 	if record.burning then
 		return -- already alight; re-igniting must not stack flames or damage
 	end
 	record.burning = true
 
-	local now = os.clock()
 	record.burnLastAt = now
 	-- Jittered: one molotov lights a dozen commons on the same frame, and their
 	-- damage ticks must not then land on the same frame forever after.
@@ -1700,6 +1711,10 @@ end
      rate the entity is being updated at. ]]
 function InfectedService:_stepBurn(record: any, now: number)
 	if now < record.burnNextAt then
+		return
+	end
+	if now >= record.burnUntil then
+		self:_stopBurning(record, 0)
 		return
 	end
 
@@ -2092,6 +2107,7 @@ function InfectedService:setPaused(on: boolean)
 		if record.burnLastAt > 0 then
 			record.burnLastAt += pausedFor
 			record.burnNextAt += pausedFor
+			record.burnUntil += pausedFor
 		end
 	end
 end

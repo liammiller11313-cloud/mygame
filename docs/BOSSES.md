@@ -10,9 +10,9 @@ reads it rather than naming kinds again.
 | | Health | Fire does | Bar | Counter |
 |---|---|---|---|---|
 | **Witch** | 1000 | 45/s | no | avoid her, or kill her in one go |
-| **Tank** | 4000 | 150/s | yes | keep moving, fire in turns, burn it, bait a whiff |
+| **Tank** | 4000 | 80/s, for 8 s | yes | keep moving, fire in turns, burn it, bait a whiff |
 | **Metallic** | 6000 | **25/s** | yes | don't be in the lane, then fill the window |
-| **Bacteria Monster** | 3000 | **200/s** | yes | burn it, and stop standing still |
+| **Bacteria Monster** | 3000 | 60/s, for 8 s | yes | burn it again and again, and stop standing still |
 
 **Arms up means an attack is coming**, from these four and from every other
 special. Both arms go up and forward for the whole of a wind-up and come down as
@@ -40,7 +40,8 @@ numbers and the switch are `HitFeelConfig.Stumble`.
 
 ## The Witch
 
-**First she only cries.** When the next wave's dice hold her (wave 8, sometimes 11), she is put down as
+**First she only cries.** When the next wave's dice hold her (wave 8 mostly, sometimes 11, and since alpha 79y
+4, 6, 7, 9, 10, 12, 13 and 14 as well), she is put down as
 the wave before it ends: 90 studs or more from everybody, with no line to anybody, whichever way they
 look. The break then has no build-up music, she has no theme, and nothing on any screen names her:
 not the callout, which used to shout *"WITCH!"*, and not the caption, which reads `[A WOMAN CRYING]`. The
@@ -111,10 +112,11 @@ winning it from.
 
 ### The counter is fire
 
-`burnDamagePerSecond` is **200** — the highest in the game, eight times the
-Metallic's — and **while it burns it stops seeding entirely**. Damage taken while
-alight isn't banked either, so burning it is a way to *stop* the blooms, never a
-way to defer them.
+**While it burns it stops seeding entirely.** Damage taken while alight isn't banked
+either, so burning it is a way to *stop* the blooms, never a way to defer them. It
+burns for as long as it stands in the flames and eight seconds more, and each second
+is a fiftieth of it (`burnDamagePerSecond` 60 of 3000). Until alpha 79x it was 200 and
+never went out: one bottle was the whole fight, in fifteen seconds.
 
 That's deliberate symmetry. The Metallic exists partly to take the opening
 molotov away from a team that throws one at every boss; this hands it straight
@@ -172,7 +174,7 @@ aimed at one of the three answers a team already has for a Tank:
 - **Fire in turns** → the **charge**. It is *slower* than a Tank and can be
   walked away from — and then it crosses the gap in one committed line. Backing
   down a corridor is the mistake. Sidestepping is the answer.
-- **Burn it** → **nothing**. `burnDamagePerSecond` is 25 against the Tank's 150.
+- **Burn it** → **nothing**. `burnDamagePerSecond` is 25 against the Tank's 80.
   A team that opens with the molotov that always worked has spent it.
 
 ### The window
@@ -341,11 +343,11 @@ Every boss health figure on this page is the one of `InfectedConfig`, before the
 team is counted. It is the only number in the table that used to be a constant,
 and that was the single most over-tuned thing in the game.
 
-A median primary does roughly 130 damage a second, reloads and all. Four survivors
-put the 9,000 their Apex Tank has down in under twenty seconds of that — the
+A median primary does roughly 90 damage a second, reloads and all. Four survivors
+put the 7,200 their Apex Tank has down in twenty seconds of that — the
 ninety-second fight it was designed to be, once dodging is added back. One survivor
-would need **seventy seconds of perfect uptime**, realistically well past two
-minutes, while it chases them, and the finale wave is 144 seconds long. Solo, the
+would need **eighty seconds of perfect uptime**, realistically well past two
+minutes, while it chases them, and the finale wave is 130 seconds long. Solo, the
 Apex was not hard; it was arithmetically impossible.
 
 `GameModeConfig.Headcount` now carries a `bossHealth` column alongside the
@@ -354,28 +356,52 @@ after the tier and elite multipliers:
 
 | Players | ×health | ×health, Tank | Tank | Apex Tank | Metallic | a 2nd Tank, where a pack can come |
 |---|---|---|---|---|---|---|
-| 1 | 0.15 | **0.13** | 520 | 1,800 | 900 | never |
-| 2 | 0.32 | **0.33** | 1,320 | 3,870 | 1,935 | never |
-| 3 | 0.57 | **0.80** | 3,200 | 6,840 | 3,420 | never |
-| 4 | 0.75 | **0.90** | 3,600 | 9,000 | 4,500 | 35% |
-| 5 | 0.94 | **1.15** | 4,600 | 11,250 | 5,625 | 45% |
-| 6 | 1.13 | **1.40** | 5,600 | 13,500 | 6,750 | 55% |
-| 7 | 1.28 | **1.60** | 6,400 | 15,300 | 7,650 | 65% |
-| 8 | 1.43 | **1.80** | 7,200 | 17,100 | 8,550 | 75% |
+| 1 | 0.09 | **0.12** | 480 | 1,080 | 540 | never |
+| 2 | 0.26 | **0.28** | 1,120 | 3,096 | 1,548 | never |
+| 3 | 0.46 | **0.62** | 2,480 | 5,472 | 2,736 | never |
+| 4 | 0.60 | **0.74** | 2,960 | 7,200 | 3,600 | 35% |
+| 5 | 0.75 | **0.92** | 3,680 | 9,000 | 4,500 | 45% |
+| 6 | 0.90 | **1.10** | 4,400 | 10,800 | 5,400 | 55% |
+| 7 | 1.02 | **1.25** | 5,000 | 12,240 | 6,120 | 65% |
+| 8 | 1.14 | **1.42** | 5,680 | 13,680 | 6,840 | 75% |
 
-The first of the two went down by a quarter when the guns got weaker (alpha 79x), so that
-everybody but the Tank stands as long as before. In the table of `GameModeConfig` the old numbers
-are still written, and `SHARE` beside it is that quarter.
+That is what a **usual** team meets. In Classic and Campaign it is multiplied by how hard this team
+hits, from 0.65 to 2.25: see *He is made to match* below.
+
+The first of the two went down with the guns (alpha 79x and 79y), so that a usual team has everybody but
+the Tank down in about the time it always did. In the table of `GameModeConfig` the old numbers
+are still written, and `BOSS_SHARE` beside it is what is left of them.
+
+### He is made to match
+
+One health for everybody was the wrong one for nearly everybody. In alpha 79x bots who shoot like good
+players (two shots in three hit, a third of those the head) had the Tank down in 25 seconds as three and in
+nine alone; with a fire bottle in 16. Bots who shoot like most people needed twice to three times as long
+and lost one fight in six. What was right for the first was a massacre for the others.
+
+So when one of them gets up, the server asks how hard this team hits (`Round/TeamForm`): how many of
+their shots have hit this round, times what the gun in their hands does in a second with the reload counted
+in, against a usual player's 45 in 100 with the free UMP-45. The team's is the middle of theirs. It is read
+once, when he comes, and holds for the whole fight. The numbers are `GameModeConfig.Form`; `Enabled =
+false` gives everybody the table above. Not in VERSUS and not in EVERY MAN FOR THEMSELVES.
 
 **The Tank has a number of his own** (`tankHealth`, the second column), so that how long he stands
 can be set without touching anybody else: the owner wants about a minute of him for a team of three.
-Alone or as two it is about half of one, because there he is lost to more often the longer he stands.
 `GameModeConfig.bossScale` says who gets which. The other one still counts for an Apex and a
 Harbinger, in VERSUS and in EVERY MAN FOR THEMSELVES. The second and the third of a pack have 40% of
-the first one's (`PackTank`). Fire goes by whichever it is, so a lit Tank falls by itself in 27
-seconds at every size of team.
+the first one's (`PackTank`).
 
-**No crowd is begun on top of him**, nor of a Metallic or the Bacteria Monster, for 25 seconds at most
+**What a hit is worth on him** (`GameConfig.BossRegionMultipliers`, for him, the Metallic and the
+Bacteria Monster): head 1.25, chest 1, arm and leg 0.8, and a swing half of what it does to anything
+else. On everything else a head is two and a half times the chest for a bullet and four times for a
+blade, and there is no missing a head that size: whoever could aim had him down in a few seconds.
+
+**Fire goes out.** Each second is a fiftieth of him, whatever the size of the team, and he burns for
+as long as he stands in it and `burnSeconds` (8) more. A bottle he runs through takes about a fifth of
+him, one he is held in for all of its 22 seconds six tenths. Up to alpha 79x he burned until he fell, 27 seconds after any
+bottle, and more health did not help him.
+
+**No crowd is begun on top of him**, nor of a Metallic or the Bacteria Monster, for 40 seconds at most
 (`DirectorConfig.WaveShape.BossFirst`), whether he belongs to this wave or is left over from the one
 before. A wave that waits so long has fewer zombies in it, up to about half when he stays to its end.
 Campaign's finale is the exception: there everything comes at once.
@@ -415,6 +441,9 @@ know it is a Tank.
 | 8 | Witch | Tank, 30% |
 | 11 | Tank | Metallic or Witch, 40% |
 | 15 | Apex Tank | Metallic, 50% |
+
+On top of that a **Witch** may be out there in waves 4 (15%), 6 (25%), 7, 9 and 10 (30%), 12, 13 and 14 (35%):
+`witchChance`. She is put down in the break before, as in wave 8. Not in VERSUS, and not in Campaign's overtime.
 
 A **substitute never inherits the wave's elite tier**. Wave 15's Apex triples
 health, which on a Tank is the finale and on a Metallic is eighteen thousand

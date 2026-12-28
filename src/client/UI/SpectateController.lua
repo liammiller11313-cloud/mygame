@@ -7,7 +7,7 @@
 	locked first person and lets them zoom out to 128 studs, with a comment
 	saying that is "most of what makes death bearable". It is not, because the
 	camera is still pointed at YOUR OWN BODY. A player who dies at the start of a
-	seventeen-minute round spends the rest of it looking at the spot they died in
+	fifteen-minute round spends the rest of it looking at the spot they died in
 	while the fight walks away from them.
 
 	This is the other half: pick a teammate and follow them.
@@ -127,7 +127,7 @@ local leaveLabel: TextLabel
      phone — where the interface is drawn at ScaleLayer's 0.75 floor — is 19.5
      REAL pixels against this project's 42. It is the only control on the screen
      and it is offered to somebody who has just been told they cannot play for
-     seventeen minutes; being unable to press it is the worst version of that. ]]
+     fifteen minutes; being unable to press it is the worst version of that. ]]
 local LEAVE_HEIGHT = UITheme.Panel.RowHeightTouch
 -- Not as wide as the card: on the narrowest phone that reached under the thumb on AIM.
 local LEAVE_WIDTH = 240

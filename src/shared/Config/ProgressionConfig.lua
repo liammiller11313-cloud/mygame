@@ -3,7 +3,7 @@
 	ProgressionConfig — levels, Scrip, and the quests that pay them.
 
 	Dollars are the ROUND economy: they come from what you did in the last
-	seventeen minutes and they buy the guns you carry into the next seventeen.
+	fifteen minutes and they buy the guns you carry into the next fifteen.
 	EconomyConfig owns that and it is a closed loop — a player who has bought the
 	roster has finished it.
 

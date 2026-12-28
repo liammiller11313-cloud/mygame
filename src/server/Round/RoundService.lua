@@ -1,6 +1,6 @@
 --!nonstrict
 --[[
-	RoundService — the seventeen minutes.
+	RoundService — the fifteen minutes.
 
 	A round is a fixed schedule: fifteen seconds of prep, then fifteen waves with a
 	breather after each, totalling exactly GameModeConfig.Classic.TotalDuration.
@@ -181,7 +181,7 @@ local bodiesOut = false -- startRound has asked for a body for everybody in the 
      ATTRIBUTE is what every other file reads. ]]
 local activeModifier: any = nil
 
---[[ Campaign's hold on the clock. A Campaign round has no seventeen-minute
+--[[ Campaign's hold on the clock. A Campaign round has no fifteen-minute
      end: its schedule is the Ladder, extended as it runs, until power-on
      replaces the rest of it with the finale's three waves; when the last of
      those ends with the team alive the round holds still for the escape
@@ -989,7 +989,7 @@ function RoundService:_enterPrep(entry)
 			then "Be the last one standing"
 			else "Requisition and ready up — wave 1 waits for the team"
 	)
-	--[[ Campaign has no seventeen minutes to promise, so its opener is the
+	--[[ Campaign has no fifteen minutes to promise, so its opener is the
 	     radio's instead: what the towers are for. ]]
 	if mode == CAMPAIGN then
 		say(CampaignConfig.Copy.Radio, CampaignConfig.Copy.PrepSay, SAY_ANNOUNCE)
@@ -1074,7 +1074,8 @@ function RoundService:_enterWave(entry)
 	if mode == CAMPAIGN or mode == GameModeConfig.Modes.Classic then
 		local director = Registry.find("DirectorService")
 		if director and typeof(director.beginShape) == "function" then
-			director:beginShape(wave.duration, wave.shape, entry.finale ~= nil)
+			local longer = if mode == CAMPAIGN then CampaignConfig.Ladder.Longer else 1
+			director:beginShape(wave.duration, wave.shape, entry.finale ~= nil, longer)
 		end
 	end
 
@@ -1133,7 +1134,7 @@ function RoundService:_enterWave(entry)
 	--[[ Boss releases are staggered and generation-guarded: a Tank requested for
 	     the finale must not walk in three seconds after a team wipe ended the
 	     round. ]]
-	if #wave.bosses > 0 then
+	if GameModeConfig.mayRelease(wave) then
 		--[[ Rolled once, here, and everything downstream reads the RESULT: the
 		     callout, the stagger and the spawns all have to agree, and a wave
 		     that announced a Metallic and sent a Tank would be a bug rather than a
@@ -1198,7 +1199,7 @@ function RoundService:_enterBreather(entry)
 		(mode == CAMPAIGN or mode == GameModeConfig.Modes.Classic)
 		and following
 		and following.phase == PHASE.Active
-		and #following.wave.bosses > 0
+		and GameModeConfig.mayRelease(following.wave)
 	then
 		for _, release in bossesOf(following) do
 			if release.kind == Enums.Infected.Witch then
@@ -1260,7 +1261,7 @@ function RoundService:_restock(wave)
 	end
 
 	-- The wave's own odds decide whether the map gets anything back. Wave 5 (the
-	-- first Tank) is 0.7 and wave 15 is 0, which is the difficulty curve doing its
+	-- first Tank) is 0.9 and wave 15 is 0, which is the difficulty curve doing its
 	-- work quietly rather than through a number on the screen.
 	--[[ NO AMMO DROPS suppresses this and only this. The AIRDROP requisition
 	     calls restockItems directly and still works, which is the point: the
@@ -2489,7 +2490,7 @@ function RoundService:_step()
 	end
 
 	-- An empty server is not a wipe and not a victory. Put the round back in the
-	-- lobby so the next person to join gets a fresh seventeen minutes rather than
+	-- lobby so the next person to join gets a fresh fifteen minutes rather than
 	-- dropping into the middle of one nobody played.
 	if #Players:GetPlayers() == 0 then
 		self:_returnToLobby()
@@ -2609,7 +2610,9 @@ end
      GameModeConfig, so it is never nil — a caller in the lobby gets wave 1 and
      has FL_WavePhase to tell it that the round has not started. ]]
 function RoundService:getWave(): any
-	return GameModeConfig.getWave(math.max(waveIndex, 1))
+	-- The row that is being fought: Campaign's lasts longer than Classic's of the same number.
+	local entry = schedule[cursor]
+	return if entry and entry.wave then entry.wave else GameModeConfig.getWave(math.max(waveIndex, 1))
 end
 
 function RoundService:isBreather(): boolean
@@ -3078,7 +3081,7 @@ function RoundService:start()
 			rest of the server's life, with no body and no intention of playing.
 			canTeamRecover then answers true forever on their behalf, _checkWipe
 			can never fire, and the NEXT round cannot end when its real survivors
-			go down — it runs its full seventeen minutes with somebody bleeding
+			go down — it runs its full fifteen minutes with somebody bleeding
 			out on the floor and nobody left to reach them.
 
 			leaveRound already returns false for a player who is Spectating, so

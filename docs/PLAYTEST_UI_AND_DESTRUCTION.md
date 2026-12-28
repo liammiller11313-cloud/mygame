@@ -174,8 +174,9 @@ See `DESTRUCTION.md` for the rules and how to make things breakable.
       square glowing box round the top of the beacon.
 - [ ] From the far corner of the map at night you can still tell which of the
       four are burning.
-- [ ] When it burns down and goes out, the flames, the column and the light on
-      the ground all go at once, and lighting it again brings them back.
+- [ ] It burns until the round is over, and a lit one offers no LIGHT. When the
+      next round starts on the same map, the flames, the column and the light on
+      the ground are gone, and lighting it brings them back.
 
 ## Bosses and hits
 

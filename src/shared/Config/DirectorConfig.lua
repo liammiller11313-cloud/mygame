@@ -60,9 +60,9 @@ DirectorConfig.Population = table.freeze({
 ]]
 DirectorConfig.WaveShape = table.freeze({
 	-- The quiet a wave opens with, and the shorter one where two walls have to fit.
-	StalkMin = 8,
-	StalkMax = 13,
-	StalkMid = 9.5,
+	StalkMin = 6,
+	StalkMax = 10,
+	StalkMid = 7.5,
 	Walkers = 2, -- the most that are about in it
 	WalkerEvery = 3,
 
@@ -73,7 +73,7 @@ DirectorConfig.WaveShape = table.freeze({
 	Eased = 0.7, -- and when it has been waited for in vain, how much of a wall it gets
 	BusyAt = 0.4, -- it is busy with this much of what the wave lets be up at once
 
-	SurgeEvery = 26, -- a wall for each of these in the wave: one, two from wave 9 on, five in the last
+	SurgeEvery = 22, -- a wall for each of these in a wave of Classic's: one, two from wave 9 on
 	SurgeMost = 12, -- a wall that is still coming by then has no more to send
 	WallLeast = 4, -- bodies
 	WallWide = 30, -- studs round the one place they come from
@@ -90,7 +90,7 @@ DirectorConfig.WaveShape = table.freeze({
 	BatchEvery = 0.3,
 	BatchAlone = 2,
 	BatchEveryAlone = 0.7,
-	BossFirst = 25, -- seconds, at most, that a team is given with a boss who is up before the next wall is begun
+	BossFirst = 40, -- seconds, at most, that a team is given with a boss who is up before the next wall is begun
 	MissedMost = 3, -- bodies in a row that find no room there, before it is another place
 	WayTries = 4, -- places on that side that are asked whether anybody can walk from them
 
@@ -106,7 +106,7 @@ DirectorConfig.WaveShape = table.freeze({
 	-- Five and more meet the roster's ceiling, not the wave's: no more fit on the map at once, so they come for longer
 	-- and more often. Eight still get about a quarter less than the drip sent them, which was full from horn to horn;
 	-- to make that up the quiet would have to go.
-	Big = table.freeze({ From = 5, SurgeEvery = 20, SurgeMost = 15, ClearMost = 6 }),
+	Big = table.freeze({ From = 5, SurgeEvery = 17, SurgeMost = 15, ClearMost = 6 }),
 	CalledFor = 12, -- a noise this long before a wave begins brings its first wall at once
 
 	--[[
@@ -121,23 +121,22 @@ DirectorConfig.WaveShape = table.freeze({
 		drip from everywhere, and kindest to a team that can face it together: with the same bodies four players went
 		down half as often as before, and each of them less often than one of two.
 	]]
-	BodiesPerSecond = 1.65,
+	BodiesPerSecond = 1.25, -- it was 1.65: a quarter less, for the specials who do get hold of somebody now (alpha 79y)
 	Steep = 0.35,
-	Team = table.freeze({ 0.17, 0.45, 0.85, 1.15, 1.25, 1.38, 1.5, 1.6 }),
+	Team = table.freeze({ 0.13, 0.45, 0.85, 1.15, 1.25, 1.38, 1.5, 1.6 }),
 	LongFrom = 60,
 	LongWorth = 0.4,
 
-	--[[ How much longer the next special is waited for in a wave with a shape, by how many are playing. The wait gets
-	     shorter in a peak and longer for a team under pressure, and with real quiet between the walls there is less
-	     pressure: left alone, everybody met about twice as many specials as in the drip. One or two players get as
-	     many as before the shape. Three and more keep the most of it: they have friends to be freed by, and
-	     everything else about the walls is kinder to a team than to somebody alone. ]]
-	SpecialWait = table.freeze({ 1.75, 1.75, 1.3, 1, 1, 1, 1, 1 }),
+	--[[ How much longer the next special is waited for in a wave with a shape, by how many are playing. It was up to
+	     1.75 for two versions, to keep them as few as they were before the shape: one a wave for a team of three, and
+	     three or four grabs in a whole round. That was a boring round (alpha 79y). Somebody alone still gets a little
+	     more time. ]]
+	SpecialWait = table.freeze({ 1.2, 1.1, 1, 1, 1, 1, 1, 1 }),
 	--[[ THE FALSE ALARM. The howl goes up, and nothing comes; the wall lands when somebody has said that it was
 	     nothing. Often enough to be told about and rare enough that a howl is still believed. Not in the boss waves,
 	     nor in a wave with a shape of its own. ]]
 	Fake = table.freeze({
-		FromWave = 6,
+		FromWave = 6, -- in Campaign; Classic's sixth is too short for one (NeedsLeft), so there it is from the ninth on
 		Chance = 0.35, -- of a wave that may
 		Most = 2, -- a round
 		NothingMin = 14,
@@ -157,7 +156,7 @@ DirectorConfig.Spawning = table.freeze({
 		it got, and what stopped the rest.
 
 		On by default while the game is in testing, and it is one print per wave
-		rather than one per body — a whole seventeen-minute round is about twenty
+		rather than one per body — a whole fifteen-minute round is about twenty
 		lines. The expensive diagnostics in this system are already conditional;
 		this one is cheap enough not to be.
 
@@ -256,11 +255,20 @@ DirectorConfig.Spawning = table.freeze({
 DirectorConfig.Specials = table.freeze({
 	BaseInterval = 26,
 	IntervalJitter = 10,
-	MinIntervalBetweenAny = 12,
+	MinIntervalBetweenAny = 7,
 	MaxAliveTotal = 3,
 	RelaxMultiplier = 2.2, -- specials come far less often while relaxing
 	PeakMultiplier = 0.55,
 	MinFlowBeforeFirst = 120, -- give the team a moment before the first one
+	-- From this wave on two of them come together at least this often, whatever mood the round is in.
+	PairFrom = 6,
+	PairLeast = 0.35,
+	--[[ While a boss is up who has to be stood against, this much of what a wave lets be alive at once, and the next one
+	     is waited for so many times as long: he is the fight. That is none beside the first Tank and one beside the
+	     later ones. ]]
+	WithBoss = 0.34,
+	WithBossWait = 1.6,
+	SameAgain = 0.35, -- how likely the kind that came last is to come next, against its own odds
 })
 
 --[[ Bosses are placed by flow distance, not by timer, so every playthrough of a

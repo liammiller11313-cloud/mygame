@@ -655,8 +655,8 @@ local function buildPickRow(slot: string, weaponId: string, index: number)
 	status.TextXAlignment = Enum.TextXAlignment.Right
 	if owned then
 		local current = editing()[slot] == weaponId
-		status.Text = if current then "EQUIPPED" else ""
-		status.TextColor3 = COLOR.Accent
+		status.Text = if current then "EQUIPPED" elseif pass then "YOUR PACK" else ""
+		status.TextColor3 = if current then COLOR.Accent else COLOR.TextDim
 	elseif pass then
 		status.Text = "PASS · " .. PassConfig.format(pass.robux)
 	else
@@ -760,6 +760,18 @@ function LoadoutController:_openPicker(slot: string)
 		     profile is still loading, which correctly lists nothing code-only
 		     rather than guessing. ]]
 		local candidates = LoadoutConfig.candidates(slot, if store then store:getOwned() else nil)
+		--[[ What is yours comes first, and before that what came with a game pass. Those four have no
+		     row in the shop's catalogue, so they stood at the very end, under thirty locked guns, and
+		     whoever had paid for them looked for them in vain. ]]
+		local place: { [string]: number } = {}
+		for index, weaponId in candidates do
+			local yours = store ~= nil and store:owns(weaponId)
+			place[weaponId] = index
+				+ (if not yours then 2000 elseif PassConfig.forWeapon(weaponId) then 0 else 1000)
+		end
+		table.sort(candidates, function(one: string, other: string)
+			return place[one] < place[other]
+		end)
 		for index, weaponId in candidates do
 			buildPickRow(slot, weaponId, index)
 		end

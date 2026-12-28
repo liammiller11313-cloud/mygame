@@ -280,12 +280,12 @@ The horn is a real one since alpha 79 (`CarHorn` in `AudioConfig.Event`): one ho
 The one event that asks for something and pays for it: a short goal for the whole
 team, met by fighting where they already are.
 
-| | 1 player | 2 | 3 | 4 or more |
-|---|---|---|---|---|
-| `PUT DOWN n INFECTED` | 28 | 36 | 50 | 60 |
-| `GET n HEADSHOT KILLS` | 9 | 12 | 17 | 20 |
+| | 1 player | 2 | 3 | 4 | 8 |
+|---|---|---|---|---|---|
+| `PUT DOWN n INFECTED` | 11 | 19 | 31 | 41 | 92 |
+| `GET n HEADSHOT KILLS` | 4 | 6 | 10 | 14 | 31 |
 
-- One of the two is drawn, and announced: *75 XP BONUS: PUT DOWN 36 INFECTED IN 90
+- One of the two is drawn, and announced: *75 XP BONUS: PUT DOWN 19 INFECTED IN 90
   SECONDS*. The count and the clock then stand on the banner (below).
 - **Everybody in the round gets the same 75 XP** if the team gets there
   (`ProgressionConfig.Xp.Bonus`), whoever did the killing, so two friends never
@@ -307,8 +307,8 @@ team, met by fighting where they already are.
 The numbers are `EventConfig.Bonus.Goals`: `full` is what four players are asked
 for, and any other number of players gets its share by the scale the horde itself is sized
 with (`GameModeConfig.Headcount`'s `population`). They are first guesses. The
-Output says how each one went, `[RandomEvents] the bonus is done: 36 INFECTED, and
-2 survivor(s) paid` or `the bonus was not met: 21 of 36 INFECTED`, which is what to
+Output says how each one went, `[RandomEvents] the bonus is done: 19 INFECTED, and
+2 survivor(s) paid` or `the bonus was not met: 12 of 19 INFECTED`, which is what to
 correct them with. To ask for something else, add a row: any counter `StatsService`
 keeps can be a goal, and `scripts/touch_hud.py` says so if its word is too long for
 the banner.
@@ -327,16 +327,16 @@ geometric distribution — events clustering early, occasionally none at all —
 no tuning fixes the shape. Scheduling gives a flat distribution inside a band the
 config states plainly.
 
-Nothing starts after **15:00** of a 17-minute round. The finale is the hardest
-part of the mode already.
+Nothing starts after **12:50** of a 15-minute round, which is when its last wave
+does. The finale is the hardest part of the mode already.
 
 **The final wave is never fought in the dark (Classic).** A Blackout or a Power
 Failure may start only if its whole run ends before the last wave starts: the
-wave table puts that at 14:36 (876 s), so a Blackout (90 s) can start up to
-13:05 and a Power Failure (120 s) up to 12:35. Those are times since prep opened;
-the HUD clock counts down from 17:00, so on it the last wave starts at 2:24 left,
-a Blackout can start no later than 3:55 left and a Power Failure no later than
-4:25 left. Worked out from the wave table and
+wave table puts that at 12:50 (770 s), so a Blackout (90 s) can start up to
+11:20 and a Power Failure (120 s) up to 10:50. Those are times since prep opened;
+the HUD clock counts down from 15:00, so on it the last wave starts at 2:10 left,
+a Blackout can start no later than 3:40 left and a Power Failure no later than
+4:10 left. Worked out from the wave table and
 the event's own duration, not written down anywhere, so changing either moves it.
 Last Light's run to the flare, the last wave and the sleeper nests that wake when
 the lights come back all stay out of the dark. Versus and Campaign are unchanged
@@ -344,7 +344,7 @@ the lights come back all stay out of the dark. Versus and Campaign are unchanged
 
 ### What that produces
 
-Ninety-eight whole Classic rounds on the bench, 24 or 25 on each of the four maps' stand-ins, one to four
+Ninety-eight whole Classic rounds on the bench, of the 17 minutes a round had until alpha 79y, 24 or 25 on each of the four maps' stand-ins, one to four
 players, the real server code with the lamps and cars of alpha72 in it, and nobody fighting: whatever came was
 taken away by a clock, and somebody was down about an eighth of the time.
 
@@ -434,7 +434,7 @@ bar.
 It is the *announcement*, not a status bar — what is happening afterwards is the
 weather, the dark and the noise.
 
-**The bonus's banner is a counter**, `BONUS   12 / 36 INFECTED   0:41`, because there
+**The bonus's banner is a counter**, `BONUS   12 / 19 INFECTED   0:41`, because there
 is nothing else on the screen to read its count or its clock off. It stays up until
 the event is over, two seconds longer when it is met, with `DONE` where the clock
 was. The number jumps as it moves (not under Reduce Motion), the clock is red for the
@@ -568,6 +568,8 @@ workspace:SetAttribute("FL_DebugTest", "God:on")
 workspace:SetAttribute("FL_DebugTest", "Calm:on")
 workspace:SetAttribute("FL_DebugTest", "Smith")
 workspace:SetAttribute("FL_DebugTest", "Smith:off")
+workspace:SetAttribute("FL_DebugTest", "Guns:70")
+workspace:SetAttribute("FL_DebugTest", "TankHealth:150")
 workspace:SetAttribute("FL_DebugTest", "EndRound")
 workspace:SetAttribute("FL_DebugTest", "EndRound:wipe")
 workspace:SetAttribute("FL_DebugTest", "Voice:Pinned")
@@ -621,7 +623,8 @@ body, the small things nearest. See *Models*.
 `Restock` and `EndRound` need a round running too, but its prep counts. `God`
 and `Calm` can be set at any time, the lobby and prep included, and stay set
 until you change them or the
-Play session ends. `Poses` and `Models` need only a player with a body.
+Play session ends. So can `Guns` and `TankHealth`, and they stay as well: `Guns:100` and
+`TankHealth:100` put them back. Every wave 1 says in the Output which of the four are on. `Poses` and `Models` need only a player with a body.
 
 The attribute is cleared as soon as it is read, so setting the same value again
 does it again. Every line it prints starts `[TestSwitches] FL_DebugTest`, the
@@ -647,6 +650,8 @@ the Play session starts.
 | `Crying` | the Witch, put down now as the break before her wave does it: 90 studs off or more, out of everybody's line, and only her crying says so. The Output says how far off and where. It works with Calm on. (`Special:Witch` puts one 24 studs in front of you, which wakes her in 2.5 s) |
 | `Nest` | a sleeper nest now, by the Director's own rules, from wave 4 on. The `[Sleepers]` line says how far off; go and listen for the breathing |
 | `Calm` | switches Calm mode on or off; `Calm:on` and `Calm:off` set it outright. Turning it on removes every infected that is up except the bosses, and while it is on nothing but a boss spawns. See *God and Calm* below |
+| `Guns:70` | every gun does 70% of its damage to the zombies from now on, shotguns too, to find out while playing how strong they ought to be. Any percent from 10 to 1000, always of what the game has (`Guns:50` after `Guns:70` is half and not a third), and `Guns:100` is the game as it is. Blades, bombs, fire, the turret, the Brickbattle tools and what a gun does to another player are not touched |
+| `TankHealth:150` | every Tank that comes from now on has 150% of his health, an Apex too, by the same rules; one that is up keeps his. Fire goes with it: a second of burning is always a fiftieth of him |
 | `EndRound` | ends the round now as a win (`EndRound:win` is the same), or `EndRound:wipe` as a team wipe, in any mode, through `RoundService:endRound`, the call a real ending makes. The results poster comes up and everything after it follows as it would after that ending, rewards and all (saved, with Studio API access on). See *Ending a round* below |
 | `Voice:Pinned` | one line a survivor says by himself, now and past all of its waits, by the player who joined last, so with two players the first sees the chip. The moments are the keys of `CalloutConfig.Auto`: Pinned, Fading, LastLife, Thanks, Gift, Special, Listen, Coming, Medkit, Hurt, Alone, Dry, Swarm, Reload |
 
@@ -660,6 +665,8 @@ What each one prints when it works:
   `[TestSwitches] FL_DebugTest "Restock": offered 2 of 5 sections, the ones near the team (survivors at route 4), and placed 5 items. The pads now hold 5 items, and 3 pads are claimed for the round. ...`
 - `[TestSwitches] FL_DebugTest "God:on": God is ON: no survivor takes damage, goes down or dies from anything the game does, ...`
 - `[TestSwitches] FL_DebugTest "Calm:on": Calm is ON: removed 23 Commons, 2 Hunters and 1 Spitter (the bosses stay: 1 Tank). Nothing but a boss spawns until Calm:off: ...`
+- `[TestSwitches] FL_DebugTest "Guns:70": every gun does 70% of its damage to the zombies from now on`
+- `[TestSwitches] FL_DebugTest "TankHealth:150": every Tank from now on has 150% of his health`
 - `[TestSwitches] FL_DebugTest "Models:pickups": 8 of 8 stand in front of <name>; yours: PAIN PILLS, MOLOTOV; the rest are ours; Models:off clears them, and so do the end of the round or the map, and ten minutes`
 - `[TestSwitches] FL_DebugTest "EndRound": ended the Campaign round as a Victory, through RoundService:endRound; the results poster and the post-round flow follow as after a real ending. Its rewards are real too: the round's money, XP and leaderboard stats are paid, and saved to your profile and the leaderboards when Studio API access is on`
 
@@ -709,7 +716,7 @@ one beside it, nothing oval in this game may be Neon, and the same goes for Glas
 `EndRound` is for checking what happens after a round: the results poster, then
 either the map vote and the lobby counting down to the next round (a Classic or
 Versus win) or everybody back at the main menu (a wipe, and every Campaign round,
-won or lost). Without it, a Classic win takes seventeen minutes to reach, and a
+won or lost). Without it, a Classic win takes fifteen minutes to reach, and a
 Campaign win needs every tower lit and the finale survived. The command bar
 cannot end the round itself, because it gets its own copy of the game's modules,
 not the ones running the round.

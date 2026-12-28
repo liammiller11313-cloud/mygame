@@ -170,7 +170,7 @@ end
 	may start only if its whole run, plus one tick for the director to notice
 	it has ended, is over before the final wave begins: Blackout's 90 s and
 	Power Failure's 120 s against the wave table's own start for the last
-	wave (876 s today), not a number copied here. Classic only: Versus keeps
+	wave (770 s today), not a number copied here. Classic only: Versus keeps
 	its draws as they were, and Campaign's finale already refuses every event.
 ]]
 local function darkIntoFinalWave(definition: any, seconds: number): boolean
@@ -344,7 +344,7 @@ end
 local function pool(now: number): ({ any }, number)
 	local out, total = {}, 0
 	local seconds = elapsed()
-	--[[ A Campaign round has no seventeen minutes and can run well past them,
+	--[[ A Campaign round has no fifteen minutes and can run well past them,
 	     where every event's window has closed. Its event clock stops at
 	     Events.ClockCap, just inside them all, so a long round keeps getting
 	     events. ]]

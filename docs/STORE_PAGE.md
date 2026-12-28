@@ -104,7 +104,7 @@ line with a number that climbs is worth sending; a handful of different ones is 
 
 **A new version** while people play: publish, then **Restart Servers** with *only servers with outdated versions* left on
 and **Delay server restart** at 20 minutes or more. New players go to new servers meanwhile, and a round of Classic is
-over in seventeen.
+over in fifteen.
 
 Roblox renames these pages now and then. Its own help:
 [Version History](https://create.roblox.com/docs/projects/version-history),

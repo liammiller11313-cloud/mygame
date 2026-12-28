@@ -12,10 +12,10 @@
 	ONE WEAPON IS WORTH ABOUT TWO WON ROUNDS. That is the number every other
 	number here is derived from:
 
-	  a round pays  ~$1,030 in kills + $1,100 for a win + $28 a wave survived
-	                ≈ $2,550 for a won round, ~$1,000 for a deep loss
-	  the roster    32 purchasable weapons, $160,500
-	  therefore     ≈ 62 winning rounds at 1.94 each, and a loss still moves you
+	  a round pays  ~$790 in kills + $1,150 for a win + $28 a wave survived
+	                ≈ $2,360 for a won round, ~$1,070 for a deep loss
+	  the roster    32 purchasable weapons, $168,900
+	  therefore     ≈ 71 winning rounds at 2.21 each, and a loss still moves you
 	                forward
 
 	  (The wave bonus was 60 when the round was seven waves; it is 28 across
@@ -218,8 +218,10 @@ EconomyConfig.MinKillReward = 2
      than the price side on purpose: melee is content a player should be able to
      reach early, and paying more for a FINISHED round is the lever that costs
      nothing anywhere else. scripts/economy.py is what decides whether this
-     number is right; it fails the build outside 30-40 rounds. ]]
-EconomyConfig.VictoryBonus = 1100
+     number is right; it fails the build outside 30-40 rounds.
+     And from 1100 when Classic went from 17 minutes to 15 (alpha 79y): there are fewer kills in it,
+     and a won round is to be worth what it was. ]]
+EconomyConfig.VictoryBonus = 1150
 EconomyConfig.DefeatBonus = 200
 --[[ 28, down from 60, when the round went from seven waves to fifteen.
 

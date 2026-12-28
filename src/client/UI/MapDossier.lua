@@ -46,7 +46,7 @@
 	in a player range:
 
 		LOOT ROOM · 5 GENERATORS › TESLA RIFLE
-		1–8 · SOLO OK · 17 MIN
+		1–8 · SOLO OK · 15 MIN
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -154,7 +154,7 @@ local function solo(rules: any): string?
 	return if typeof(rules) == "table" and whole(rules.MinPlayersToStart) == 1 then "SOLO OK" else nil
 end
 
--- "17 MIN", to the next whole minute.
+-- "15 MIN", to the next whole minute.
 local function minutes(seconds: any): string?
 	local count = whole(seconds)
 	return if count then string.format("%d MIN", math.ceil(count / 60)) else nil

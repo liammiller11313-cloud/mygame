@@ -89,7 +89,6 @@ SCREENS = {
     "FL_RivalsDark": (DECORATION, "the dark at the edges outside the light, in EVERY MAN FOR THEMSELVES"),
     "FL_CutsceneFade": (DECORATION, "the black either side of the film"),
     "FL_WayOut": (DECORATION, "the black and the white of the walk out of the exit door"),
-    "FL_Splash": (DECORATION, "black, with the studio's mark in the middle of it, nowhere near an edge"),
     "FL_Curtain": (DECORATION, "the black before the splash, while the modules are still being read"),
     "FL_LightBeam": (BACKDROP, "the column falls from the top of the glass and stands over a countdown "
                      "centred on the safe area, so only its top goes past"),
@@ -110,6 +109,8 @@ SCREENS = {
     "FL_Gunsmith": (BACKDROP, "the workbench: a clear scrim that catches every press, and the dark it opens and shuts in; "
                     "tapes and tags are placed from WorldToViewportPoint and stay safe"),
     # Words or buttons on something of the screen's own that fills the picture.
+    "FL_Splash": (BACKDROP, "black, with the studio's picture and its light in the middle; the tip and the bar at the "
+                  "foot stay safe"),
     "FL_Cutscene": (BACKDROP, "letterbox bars and black; the lines on the bars stay safe"),
     "FL_Intro": (BACKDROP, "the black and the letterbox of the film before a Campaign round; the words and SKIP stay safe"),
     "FL_MainMenu": (BACKDROP, "the picture behind the menu, its letterbox, the results' scrim"),
@@ -194,6 +195,8 @@ CARRIED = {
 # (file, piece): can be pressed, and goes to the glass all the same.
 PRESSED = {
     ("SplashController.lua", "button"): "the whole picture, so that no press reaches the menu under the splash",
+    ("SplashLight.lua", "label"): "the studio's name, for a picture that did not come: in the middle of the picture, "
+                                  "at most SplashLight's WIDE of it, and no notch is anywhere near",
     ("TourSpot.lua", "side"): "the dark round the lit thing, which keeps a press from what is under it, at a notch too",
 }
 

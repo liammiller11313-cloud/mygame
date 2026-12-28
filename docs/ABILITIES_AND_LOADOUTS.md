@@ -42,8 +42,8 @@ already made.
 
 ## Cooldowns are five minutes
 
-All five abilities, up from 30–90 seconds. Against a 1020-second round that is
-three or four uses of one ability in a whole match.
+All five abilities, up from 30–90 seconds. Against a 900-second round that is
+three uses of one ability in a whole match.
 
 That is the point. At thirty seconds a Shield was something you pressed whenever
 it was lit, and the interesting question about an ability is not *whether* to use

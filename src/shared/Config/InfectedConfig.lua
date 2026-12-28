@@ -3,8 +3,8 @@
 	InfectedConfig — the enemy roster.
 
 	Health values are deliberately close to Left 4 Dead 2's, because those numbers
-	are load-bearing: a Common that dies to one rifle round in the head and three
-	in the chest is what makes a horde readable, and a Tank that eats four thousand
+	are load-bearing: a Common that dies to two rifle rounds in the head and three
+	or four in the chest is what makes a horde readable, and a Tank that eats four thousand
 	points is what makes a Tank an event rather than an obstacle.
 
 	`headshotAlwaysKills` is off for everybody. While it was on for the Commons every
@@ -41,6 +41,8 @@ export type InfectedDefinition = {
 	damageResistance: number, -- multiplier applied to all incoming damage
 	stumbleResistance: number, -- 0 stumbles to any shove, 1 never stumbles
 	burnDamagePerSecond: number,
+	--[[ How long it burns after the last flame it stood in, in seconds. Nil: until it falls. ]]
+	burnSeconds: number?,
 
 	attack: AttackDefinition,
 
@@ -220,7 +222,7 @@ InfectedConfig.Definitions = {
 	[Enums.Infected.Hunter] = {
 		id = Enums.Infected.Hunter,
 		displayName = "Hunter",
-		health = 250,
+		health = 300,
 		isBoss = false,
 		isSpecial = true,
 
@@ -228,14 +230,14 @@ InfectedConfig.Definitions = {
 		runSpeed = 30,
 		sprintChance = 1.0,
 		turnSpeed = 720,
-		jumpPower = 95, -- the crouch-and-leap arc
+		jumpPower = 60, -- over what is in its way; the pounce has a climb of its own
 
 		headshotAlwaysKills = false,
 		damageResistance = 1.0,
 		stumbleResistance = 0.25,
 		burnDamagePerSecond = 30,
 
-		attack = { damage = 6, range = 5, cooldown = 0.55, windup = 0.1 },
+		attack = { damage = 4, range = 5, cooldown = 0.55, windup = 0.1 },
 
 		sightRange = 320,
 		hearingRange = 400,
@@ -265,7 +267,7 @@ InfectedConfig.Definitions = {
 	[Enums.Infected.Jockey] = {
 		id = Enums.Infected.Jockey,
 		displayName = "Jockey",
-		health = 250,
+		health = 325,
 		isBoss = false,
 		isSpecial = true,
 
@@ -273,14 +275,14 @@ InfectedConfig.Definitions = {
 		runSpeed = 28,
 		sprintChance = 1.0,
 		turnSpeed = 720,
-		jumpPower = 78,
+		jumpPower = 48,
 
 		headshotAlwaysKills = false,
 		damageResistance = 1.0,
 		stumbleResistance = 0.15,
 		burnDamagePerSecond = 30,
 
-		attack = { damage = 4, range = 5, cooldown = 0.7, windup = 0.1 },
+		attack = { damage = 2, range = 5, cooldown = 0.7, windup = 0.1 },
 
 		sightRange = 300,
 		hearingRange = 380,
@@ -306,16 +308,16 @@ InfectedConfig.Definitions = {
 	[Enums.Infected.Charger] = {
 		id = Enums.Infected.Charger,
 		displayName = "Charger",
-		health = 450,
+		health = 500,
 		isBoss = false,
 		isSpecial = true,
 
 		walkSpeed = 13,
 		runSpeed = 24, -- how it stalks: faster than a survivor who walks, slower than one who sprints
-		chargeSpeed = 44, -- the charge and nothing else; terrifying in a corridor
+		chargeSpeed = 52, -- the charge and nothing else; terrifying in a corridor
 		playedSpeed = 44, -- a player's own Charger, which has no brain to close the distance for it
 		sprintChance = 1.0,
-		turnSpeed = 95, -- clumsy on purpose: this is the dodge window
+		turnSpeed = 150, -- in the wind-up; once it runs it hardly turns (Specials/Charger)
 		jumpPower = 30,
 
 		headshotAlwaysKills = false,
@@ -323,7 +325,7 @@ InfectedConfig.Definitions = {
 		stumbleResistance = 0.7,
 		burnDamagePerSecond = 30,
 
-		attack = { damage = 11, range = 7, cooldown = 1.1, windup = 0.3 },
+		attack = { damage = 6, range = 7, cooldown = 1.1, windup = 0.3 },
 
 		sightRange = 340,
 		hearingRange = 360,
@@ -375,7 +377,7 @@ InfectedConfig.Definitions = {
 
 		-- The constrict, once a victim is reeled in. Low and relentless rather
 		-- than spiky: the threat is the isolation, not the damage.
-		attack = { damage = 5, range = 6, cooldown = 0.8, windup = 0.15 },
+		attack = { damage = 2, range = 6, cooldown = 0.8, windup = 0.15 },
 
 		sightRange = 420,
 		hearingRange = 300,
@@ -414,7 +416,7 @@ InfectedConfig.Definitions = {
 		isSpecial = true,
 
 		walkSpeed = 9,
-		runSpeed = 13,
+		runSpeed = 17,
 		sprintChance = 0.1,
 		turnSpeed = 150,
 		jumpPower = 20,
@@ -474,7 +476,7 @@ InfectedConfig.Definitions = {
 	[Enums.Infected.Spitter] = {
 		id = Enums.Infected.Spitter,
 		displayName = "Spitter",
-		health = 110,
+		health = 130,
 		isBoss = false,
 		isSpecial = true,
 
@@ -575,7 +577,13 @@ InfectedConfig.Definitions = {
 		headshotAlwaysKills = false,
 		damageResistance = 1.0,
 		stumbleResistance = 1.0,
-		burnDamagePerSecond = 150, -- fire is the intended answer to a Tank
+		--[[ Fire is still the answer to a Tank, and no longer all of it. It never went out, so one
+		     bottle had any Tank down in 27 seconds by itself, whatever his health was, and in half of
+		     that with a team shooting. Now each second is a fiftieth of him, and he burns for as long
+		     as he stands in it and eight seconds more: a bottle he runs through takes a fifth of him,
+		     one he is held in for all of its 22 seconds six tenths. ]]
+		burnDamagePerSecond = 80,
+		burnSeconds = 8,
 
 		attack = { damage = 24, range = 11, cooldown = 1.4, windup = 0.4 },
 
@@ -626,7 +634,7 @@ InfectedConfig.Definitions = {
 		learns to sidestep beats it; a team that backs up in a straight corridor
 		does not.
 
-		FIRE IS NOT THE ANSWER. burnDamagePerSecond is 25 against the Tank's 150,
+		FIRE IS NOT THE ANSWER. burnDamagePerSecond is 25 against the Tank's 80,
 		and that is the single most important number on this table. Fire is the
 		Tank's counter and every team learns it; meeting the next boss with the
 		same molotov and watching it walk through the flames is what tells them
@@ -750,13 +758,14 @@ InfectedConfig.Definitions = {
 		would not.
 
 		── AND FIRE IS THE ANSWER AGAIN ────────────────────────────────────────
-		burnDamagePerSecond is 200, the highest in the game and eight times the
-		Metallic's. That is deliberate symmetry: the Metallic exists partly to
-		take the molotov away from a team that opens every boss fight with one,
+		A second of fire is a fiftieth of him, as it is of a Tank, where a Metallic
+		loses a part in 240. That is deliberate symmetry: the Metallic exists partly
+		to take the molotov away from a team that opens every boss fight with one,
 		and this thing hands it straight back. While it burns it also stops
-		seeding — see the module — so fire both hurts it most and stops the floor
+		seeding — see the module — so fire both hurts it and stops the floor
 		spreading, which is the cleanest possible way to say "this is the answer"
-		without a tutorial.
+		without a tutorial. It goes out like a Tank's does (burnSeconds): one
+		bottle is a breath for the team and not the end of him.
 
 		── HEALTH IS LOW, ON PURPOSE ───────────────────────────────────────────
 		Three thousand, under a Tank's four and half a Metallic's six. It is not
@@ -789,8 +798,10 @@ InfectedConfig.Definitions = {
 		headshotAlwaysKills = false,
 		damageResistance = 1.0,
 		stumbleResistance = 1.0,
-		--[[ The highest in the game, and the point of the fight. See the header. ]]
-		burnDamagePerSecond = 200,
+		--[[ The point of the fight: while he burns he seeds nothing. As much of him a second as of a
+		     Tank, and it goes out the same way. ]]
+		burnDamagePerSecond = 60,
+		burnSeconds = 8,
 
 		--[[ It barely swings. Getting hit by this thing means you let a creature
 		     that moves at eleven studs a second walk into you, which is a mistake
@@ -935,9 +946,9 @@ InfectedConfig.CommonTiers = table.freeze({
 	takes four times as long and you have four times as long to make a mistake.
 
 	── WHY THE NUMBERS ARE WHAT THEY ARE ───────────────────────────────────────
-	Health 3.0 puts it at 12,000, of which four survivors get 9,000 (every boss has a
+	Health 3.0 puts it at 12,000, of which four usual survivors get 7,200 (every boss has a
 	share of it by how many are playing: GameModeConfig.bossScale). This is a
-	ninety-second fight inside a 144-second wave, which leaves room to lose people
+	ninety-second fight inside a 130-second wave, which leaves room to lose people
 	and still finish it, and no room at all to be careless.
 
 	Damage 1.35 is 32 a hit rather than 24. Deliberately restrained: a survivor
@@ -1064,7 +1075,7 @@ InfectedConfig.EliteTiers = table.freeze({
 		── THE NUMBERS, SOLVED AGAINST THE FINALE IT HAS TO BEAT ───────────────
 		The thing this has to be measurably harder than is the Apex Tank, which
 		is 4,000 at three times over, so 12,000 — the hardest ending this game
-		currently ships and one a competent team beats inside wave 15's 144
+		currently ships and one a competent team beats inside wave 15's 130
 		seconds.
 
 		At 3.6 the two it can be land either side of that:

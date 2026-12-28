@@ -26,7 +26,7 @@ In this doc, in order:
 
 ## 1. How a round goes
 
-There is no seventeen-minute clock. The waves keep coming, harder and harder,
+There is no fifteen-minute clock. The waves keep coming, harder and harder,
 until the team gets out or goes down. The numbers here are the committed ones,
 most of them from `src/shared/Config/CampaignConfig.lua`; section 5 says which
 ones you can change.
@@ -655,8 +655,10 @@ IN 30`, and can be closed before that.)
 
 ### Overtime
 
-Waves 1 to 14 are Classic's own, at the same times, with the same bosses on waves
-5, 8 and 11. After wave 14 comes **overtime**: wave 14 again and again, a little
+Waves 1 to 14 are Classic's own, with the same bosses on waves 5, 8 and 11, and each
+about an eighth longer: Classic is a clock and this is a job, and nobody is to be
+hurried at a light tower. The special infected come a little later and one fewer at a
+time (`CampaignConfig.Ladder`: `Longer`, `SpecialsLater`, `SpecialsFewer`). After wave 14 comes **overtime**: wave 14 again and again, a little
 harder each time. Each overtime wave adds 6 % to the horde and 4 % to its spawn
 rate (up to 60 % and 40 %), one more special every third wave (up to two more),
 and a Tank every third wave. It is called `Overtime` and announced
@@ -851,7 +853,7 @@ the one every other map has. They never say tower, mast or helicopter
 
 ### Everything else in a Campaign round
 
-- **Random events** happen, by Campaign's rules. The event clock stops at 830
+- **Random events** happen, by Campaign's rules. The event clock stops at 725
   seconds, so a long round never runs out of them. The heavy ones (Blackout,
   Power Failure, Zombie Surge) wait while a tower is being lit: the tower you are
   lighting for the first time, from its first sliver of bar until it is lit, and
@@ -863,8 +865,8 @@ the one every other map has. They never say tower, mast or helicopter
   its *"There is no transport"* script in Campaign, does not begin while RADIO has just
   spoken, and waits for RADIO between its lines. The frights keep to their part of a wave here as well
   (docs/RANDOM_EVENTS.md, *The frights*).
-- **The bonus** is one of those events: put down 36 Infected in 90 seconds, or get
-  12 headshot kills (the numbers for two players), for 75 XP each. It is met
+- **The bonus** is one of those events: put down 19 Infected in 90 seconds, or get
+  6 headshot kills (the numbers for two players), for 75 XP each. It is met
   wherever the team happens to be fighting, a tower's ring included, and it is
   the banner's alone: the card and the sign go on as if it
   were not there. POWER ON stops it unpaid if it has not been met by then
@@ -2203,8 +2205,8 @@ With `Debug.PreviewCutscene` off (as committed):
       Debug), so no junction box, fuse case, note, tag or amber circle is left and
       nobody has a fuse at the hip, there is no Campaign card, and the wave pips
       and the clock are back.
-- [ ] Classic still shows `Wave 3 of 15 — …`, the 17:00 clock,
-      `30 seconds! Hold on!` at 16:30, and the EVAC flare at 16:20.
+- [ ] Classic still shows `Wave 3 of 15 — …`, the 15:00 clock,
+      `30 seconds! Hold on!` at 14:30, and the EVAC flare at 14:20.
 - [ ] The Classic vote still offers BACKROOMS.
 - [ ] A Classic win still goes on as it always has: the poster, the map vote 8
       seconds in, then the lobby counting down, and the next Classic round starts

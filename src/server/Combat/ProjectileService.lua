@@ -19,9 +19,9 @@
 	             from buys ten seconds that no amount of ammunition can.
 	  MOLOTOV    denies ground. It is not damage, it is a wall you can put
 	             anywhere, and it is the intended counter to a Tank —
-	             InfectedConfig gives a Tank burnDamagePerSecond 150 against 4000
-	             health precisely so that a Tank walking through fire is a Tank
-	             the team can beat.
+	             every second he burns is a fiftieth of him (InfectedConfig),
+	             precisely so that a Tank walking through fire is a Tank the team
+	             can beat.
 	  HAZARDOUS  moves a horde the way a pipe bomb does, but slowly and for a
 	  WASTE      long time: fifty seconds of split drum that the wave walks to
 	             and stands in. That length is the item. A pipe bomb is thrown at
@@ -219,7 +219,7 @@ local FIRE_HEIGHT = 9 -- vertical reach; fire on the floor below must not burn y
      So a molotov is a wall to you and to the horde, and a warm inconvenience to
      your team. In EVERY MAN FOR THEMSELVES it burns everybody (DamageService knows
      how much). Infected are NOT damaged from here: InfectedService:ignite owns burning,
-     including the 150/s that makes fire the answer to a Tank. ]]
+     including what a second of it takes off a Tank and when it goes out. ]]
 local FIRE_SURVIVOR_DPS = 34
 
 -- Ceiling on simultaneous pools. The oldest is retired rather than a new throw
@@ -2022,14 +2022,17 @@ function ProjectileService:_collectBodies(): any
 		if infected then
 			for _, model in infected:getAlive() do
 				local root = RigUtil.getRoot(model)
+				local definition = InfectedConfig.get(model:GetAttribute(Attributes.Infected.Kind) :: any)
+				local goesOut = definition ~= nil and definition.burnSeconds ~= nil
 				if
 					root
 					and RigUtil.isAlive(model)
-					and model:GetAttribute(Attributes.Infected.Burning) ~= true
+					and (goesOut or model:GetAttribute(Attributes.Infected.Burning) ~= true)
 				then
 					-- Already burning bodies are skipped here rather than inside
 					-- ignite, so a full horde standing in a pool is one table
-					-- lookup each instead of a service call each.
+					-- lookup each instead of a service call each. Not one whose
+					-- fire goes out by itself: that counts from the last flame.
 					table.insert(snapshot.infected, model)
 					snapshot.positions[model] = root.Position
 				end

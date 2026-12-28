@@ -469,7 +469,7 @@ will sound wrong every time it fades up mid-round.
 | **Witch theme** | Near the Witch | Strings, detuned, wrong-sounding. Quiet. It should make players uneasy rather than aggressive. |
 | **Wave cleared** | Wave survived | 3–4 second release sting. Resolution. |
 | **Defeat** | Team wiped | One-shot. Low, final, no hope in it. |
-| **Victory** | Survived 17:00 | One-shot. Earned, exhausted, not triumphant — you survived, you didn't win. |
+| **Victory** | Survived 15:00 | One-shot. Earned, exhausted, not triumphant — you survived, you didn't win. |
 
 ---
 

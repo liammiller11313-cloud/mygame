@@ -369,9 +369,9 @@ end
 	what a brickbattle rocket is for, and on Crossroads — the one map built out
 	of parts loose enough to notice — you can see it happen.
 
-	The loot room is the exception. It is the payoff for four beacons held alight
-	at once, and a team that blows the walls off it has skipped the objective
-	rather than beaten it. `LostTemple` is Crossroads', and the reward is behind
+	The loot room is the exception. It is the payoff for lighting all four beacons,
+	and a team that blows the walls off it has skipped the objective rather than
+	beaten it. `LostTemple` is Crossroads', and the reward is behind
 	its `Gate`.
 
 	Protection is anchoring, applied when the map loads. An anchored part is one
@@ -831,7 +831,7 @@ MapConfig.Vote = table.freeze({
 
 		So the first round of a server is voted for like every other round. The
 		vote covers the screen while it runs (see UI/MapVoteController) because
-		choosing where you are about to spend seventeen minutes deserves more
+		choosing where you are about to spend fifteen minutes deserves more
 		than a strip along the bottom of the HUD.
 	]]
 	OnFreshServer = true,

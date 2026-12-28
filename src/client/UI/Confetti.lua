@@ -4,7 +4,7 @@
 
 	Fired from the two bottom corners like a pair of cannons rather than dropped
 	from the top: a burst reads as celebration, a drizzle reads as snow, and the
-	screen this appears on only ever appears when a team survived all seventeen
+	screen this appears on only ever appears when a team survived all fifteen
 	minutes.
 
 	Kept on the palette — orange, white and gold, the same three the survivor

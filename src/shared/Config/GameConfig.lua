@@ -26,7 +26,7 @@ local GameConfig = {}
 	none. If it is stale, the log says so honestly: the code in Studio is at least
 	as new as this date, and no newer than the push that set it.
 ]]
-GameConfig.BuildStamp = "2026-12-27-alpha79x"
+GameConfig.BuildStamp = "2026-12-27-alpha79y"
 
 --[[
 	What the game calls itself, on screen.
@@ -107,9 +107,9 @@ GameConfig.RespawnClosetsEnabled = true
 
 --[[
 	What a bullet is worth by where it lands. The head is two and a half times the
-	chest, so a rifle puts a plain Common down with one there and a pistol or a small
-	machine pistol with two. An arm is half and a leg a little more than half, so
-	shooting low costs a careless player a magazine on the same crowd.
+	chest, so a rifle puts a plain Common down with two there where the chest takes four.
+	An arm is half and a leg a little more than half, so shooting low costs a careless
+	player a magazine on the same crowd.
 ]]
 GameConfig.HitRegionMultipliers = table.freeze({
 	[Enums.HitRegion.Head] = 2.5,
@@ -128,6 +128,31 @@ GameConfig.BladeRegionMultipliers = table.freeze({
 	[Enums.HitRegion.Arm] = 0.72,
 	[Enums.HitRegion.Leg] = 0.78,
 })
+
+--[[
+	And on a boss the team stands and fights (InfectedConfig.PeakBosses), for both. There is no
+	missing a head that size, so at two and a half times the chest it was not a weak spot but
+	where everybody shot, and with a blade, at four times, a Tank for one player fell to one swing.
+	A swing is worth half of what it is on anything else, which is still as much as a rifle does.
+]]
+GameConfig.BossRegionMultipliers = table.freeze({
+	[Enums.HitRegion.Head] = 1.25,
+	[Enums.HitRegion.Torso] = 1.0,
+	[Enums.HitRegion.Arm] = 0.8,
+	[Enums.HitRegion.Leg] = 0.8,
+})
+GameConfig.BossBladeScale = 0.5
+
+--[[ A special that has hold of somebody takes this many times as much, from everything. They have a lot
+     of health (GameModeConfig.SpecialHealth), and a friend on the floor cannot wait for all of it. ]]
+GameConfig.HolderTakes = 2
+
+--[[ And while it has them, and for HeldGrace seconds after, a plain zombie does only this much of its damage to them.
+     The crowd used to pile onto whoever was held, and that and not the special killed them: every grab was a death,
+     most of all in the seconds after a friend had freed them. This way a grab is a call for help, with the time to
+     answer it and to get away. ]]
+GameConfig.HeldTakesFromCommons = 0.3
+GameConfig.HeldGrace = 3
 
 --[[
 	Maps Roblox rig part names onto hit regions. Covers R6 and R15 so the combat
@@ -366,7 +391,7 @@ GameConfig.Survivor = table.freeze({
 		mistake, few enough that a player who keeps running into the horde stops
 		costing their team a defibrillator every ninety seconds.
 
-		A round is seventeen minutes. Three is a real budget across that and still
+		A round is fifteen minutes. Three is a real budget across that and still
 		short enough to be worth protecting, which is the whole point: it turns
 		"I can always come back" into "we cannot keep doing this".
 

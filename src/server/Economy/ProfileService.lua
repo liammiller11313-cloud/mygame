@@ -1961,7 +1961,7 @@ end
 	The return is the point. A caller publishing to a global board needs to know
 	what changed — a Best that was not beaten must not be written, because
 	writing it costs a request to say nothing, and there are three boards and
-	four players and a round every seventeen minutes.
+	four players and a round every fifteen minutes.
 
 	Each field is folded by its own rule: LeaderboardConfig.isBest decides
 	whether a number replaces the stored one when it is larger, or adds to it,

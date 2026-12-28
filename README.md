@@ -7,7 +7,7 @@ shallow framework. The killing is the product — hit registration, gore, feedba
 and pacing get the attention, and everything else serves them.
 
 **Four ways to play.** *Campaign* gives every map a job: three things to switch on, and a
-way out to hold until it opens. *Classic* is seventeen minutes, fifteen escalating waves, and
+way out to hold until it opens. *Classic* is fifteen minutes, fifteen escalating waves, and
 the question of whether anyone is still standing at the end. *Every Man for Themselves* is
 you, the zombies and everybody else, and the last one standing wins. *Versus* splits the
 server in half and lets the other side play the special infected.

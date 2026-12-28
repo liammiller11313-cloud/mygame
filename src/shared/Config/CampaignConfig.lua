@@ -5,7 +5,7 @@
 	CAMPAIGN is the third mode. Light the LIGHT TOWERS along the route one after
 	another; once every one has been lit, power flows to the map's RADIO MAST
 	(the "Finale Beacon" model the map's author places). Power it on, survive the
-	finale horde, and leave on the helicopter. There is no seventeen-minute
+	finale horde, and leave on the helicopter. There is no fifteen-minute
 	clock: the wave ladder keeps climbing until the team gets out or goes down.
 
 	── WHY THIS IS NOT IN GameModeConfig ───────────────────────────────────────
@@ -128,9 +128,19 @@ CampaignConfig.Models = table.freeze({
 })
 
 CampaignConfig.Ladder = table.freeze({
-	-- Waves 1 to 14 of GameModeConfig.Waves, as written there. Retuning
-	-- Classic retunes these: same horde, same bosses on 5, 8 and 11.
+	-- Waves 1 to 14 of GameModeConfig.Waves. Retuning Classic retunes these:
+	-- same horde, same bosses on 5, 8 and 11.
 	Rows = 14,
+	--[[ But each lasts longer here. Classic is a clock, and went from 17 minutes
+	     to 15 (alpha 79y); this is a job to be done, and a slow team needs the
+	     time it always had before Overtime. So a wave and its breather are this
+	     many times Classic's (CampaignConfig.waveSeconds). ]]
+	Longer = 17 / 15,
+	--[[ And the team has its hands full with the towers. The next special is
+	     waited for this many times as long as in Classic, and where a wave lets
+	     several be alive at once it lets this many fewer. ]]
+	SpecialsLater = 1.5,
+	SpecialsFewer = 1,
 	-- FL_WaveIndex never shows more than this before the finale.
 	StageCap = 14,
 	BuildAhead = 6, -- overtime waves built at round start
@@ -149,6 +159,11 @@ CampaignConfig.Ladder = table.freeze({
 	OvertimeAnnouncement = "THE DARK IS WINNING",
 	OvertimeTankAnnouncement = "TANK INBOUND",
 })
+
+-- How long a wave or a breather of Classic's lasts here, in whole seconds.
+function CampaignConfig.waveSeconds(seconds: number): number
+	return math.floor(seconds * CampaignConfig.Ladder.Longer + 0.5)
+end
 
 CampaignConfig.Clock = table.freeze({
 	--[[ FL_RoundEndsAt before the finale. Campaign has no end time, but every
@@ -1121,7 +1136,7 @@ CampaignConfig.Cutscene = table.freeze({
 
 CampaignConfig.Events = table.freeze({
 	Enabled = true, -- false: no random events in Campaign at all
-	ClockCap = 830, -- just under the smallest maxTime in EventConfig
+	ClockCap = 725, -- just under the smallest maxTime in EventConfig
 })
 
 CampaignConfig.Join = table.freeze({

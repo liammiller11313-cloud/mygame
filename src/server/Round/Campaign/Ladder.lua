@@ -2,15 +2,16 @@
 --[[
 	Ladder — Campaign's wave schedule.
 
-	Classic's waves 1 to 14 exactly as GameModeConfig writes them, each with its
-	breather, so they start where Classic's do. Then OVERTIME: wave 14's row
+	Classic's waves 1 to 14 as GameModeConfig writes them, each with its breather,
+	and each lasting a little longer than there, with the specials a little later and
+	fewer (CampaignConfig.Ladder says why). Then OVERTIME: wave 14's row
 	again and again, a little harder every time, until the team gets out or
-	goes down. There is no seventeen-minute end to it. When the radio mast is
+	goes down. There is no fifteen-minute end to it. When the radio mast is
 	powered, RoundService throws away whatever is left of the ladder and puts
 	the three finale waves in its place.
 
 	Pure. It reads GameModeConfig, CampaignConfig and Enums and nothing else, holds
-	nothing but a cache of overtime rows (each built once, the first time its
+	nothing but a cache of rows (each built once, the first time its
 	rung is asked for, then the same frozen table every time), and nothing runs
 	at require time. RoundService requires it and owns the clock;
 	scripts/campaign_ladder.py ports it function for function and runs the
@@ -80,11 +81,23 @@ export type Entry = {
 	campaign: boolean,
 }
 
--- rung -> its overtime row, built the first time it is asked for.
-local overtimeRows: { [number]: any } = {}
+-- rung -> its row, built the first time it is asked for.
+local rows: { [number]: any } = {}
+
+-- Classic's wave as it is fought here: longer, and with a little less of what grabs you (CampaignConfig.Ladder).
+local function ladderRow(rung: number): any
+	local row = table.clone(GameModeConfig.Waves[math.max(rung, 1)])
+	row.duration = CampaignConfig.waveSeconds(row.duration)
+	row.breather = CampaignConfig.waveSeconds(row.breather)
+	row.specialInterval *= LADDER.SpecialsLater
+	if row.maxSpecialsAlive > 1 then
+		row.maxSpecialsAlive = math.max(row.maxSpecialsAlive - LADDER.SpecialsFewer, 1)
+	end
+	return table.freeze(row)
+end
 
 local function overtimeRow(rung: number): any
-	local base = GameModeConfig.Waves[LADDER.Rows]
+	local base = Ladder.rowFor(LADDER.Rows)
 	local k = rung - LADDER.Rows
 	local tank = k % LADDER.OvertimeTankEvery == 0
 
@@ -102,20 +115,18 @@ local function overtimeRow(rung: number): any
 	row.bossPool = nil
 	row.bossPoolChance = nil
 	row.bossPack = false
+	row.witchChance = nil
 	row.announcement = if tank then LADDER.OvertimeTankAnnouncement else LADDER.OvertimeAnnouncement
 	return table.freeze(row)
 end
 
---[[ The wave a rung fights: GameModeConfig.Waves[rung] itself up to Rows,
-     the very table Classic plays, then the overtime row for it. ]]
+--[[ The wave a rung fights: Classic's of the same number up to Rows, as long as
+     it lasts here, then the overtime row for it. ]]
 function Ladder.rowFor(rung: number): any
-	if rung <= LADDER.Rows then
-		return GameModeConfig.Waves[math.max(rung, 1)]
-	end
-	local row = overtimeRows[rung]
+	local row = rows[rung]
 	if not row then
-		row = overtimeRow(rung)
-		overtimeRows[rung] = row
+		row = if rung <= LADDER.Rows then ladderRow(rung) else overtimeRow(rung)
+		rows[rung] = row
 	end
 	return row
 end

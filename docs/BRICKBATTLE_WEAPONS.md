@@ -188,7 +188,7 @@ read in the file it lives in.
 
 | The original | In the game |
 |---|---|
-| 5 damage | 30 on the screens — two body shots on a Common. What it really takes off a body is in its own Tool in the place, which the game does not change |
+| 5 damage | 21 on the screens — three body shots on a Common. It was 30 until every gun lost a third (alpha 79y). What it really takes off a body is in its own Tool in the place, which the game does not change |
 | **One ball per click, and the ball is a real object that crosses the room** | **one ball per click, and the ball is a real object that crosses the room.** This row used to say "Auto, 1000rpm, hitscan" — it was a Kriss Vector that painted things. 200 studs/s, a fifth of a second across a room, and a miss now costs a ball that has already left |
 | The ball has gravity and drops | **it does not.** The one deliberate departure: the classic was aimed down a mouse cursor sitting on the target, which hides the drop. A centre-screen crosshair does not, and a ball that falls 24 studs over 100 makes it lie |
 | Repaints anything under `1.2 * 200` mass | `PaintService`, the same 240 limit, for the same reason: it is a size rule wearing a mass rule's clothes |

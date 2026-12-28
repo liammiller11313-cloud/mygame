@@ -994,19 +994,16 @@ local function classifyInstance(instance: Instance): (Instance?, string?, string
 			return node, "THROW", label, false, COLOR.Accent
 		end
 		--[[
-			A beacon, on the map that has them.
-
-			Lit ones are DIMMED rather than untagged, which is the opposite of
-			what a fuse box or a generator does — and the difference is that those
-			are finished when they are done and this one is not. A burning beacon
-			is going to go out, and running back to top it up is the objective
-			being played correctly, so the prompt has to stay. What the colour
-			says is "this one is handled, for now".
+			A beacon, on the map that has them. One that burns is done, and offers
+			nothing, like a generator that runs. It keeps its tag, because the guide
+			counts them and nothing may be blown up or painted that has it.
 		]]
 		if CollectionService:HasTag(node, PuzzleConfig.BeaconTag) then
+			if node:GetAttribute(PUZZLE.BeaconLit) == true then
+				return nil, nil, nil, false, nil
+			end
 			local label = tostring(node:GetAttribute(PUZZLE.CluePrompt) or "BEACON")
-			local lit = node:GetAttribute(PUZZLE.BeaconLit) == true
-			return node, "LIGHT", label, false, if lit then COLOR.TextDim else COLOR.Accent
+			return node, "LIGHT", label, false, COLOR.Accent
 		end
 		--[[ A door that moves you. Tagged only while the server will honour it,
 		     so the boarded one offers nothing until the boards are off — the same
@@ -1397,9 +1394,7 @@ local function handlePuzzlePress(): boolean
 		return true
 	end
 	if state.verb == "LIGHT" then
-		--[[ Asked, not decided. The clock is the server's — when this fire goes
-		     out, and whether four of them were burning at the same instant — and
-		     neither is a number this side could be trusted with. ]]
+		-- Asked, not decided: whether it is lit, and whether it was the last, the server says.
 		Remotes.Event.LightBeacon:FireServer(target)
 		return true
 	end
@@ -1428,8 +1423,7 @@ local function beginInteract()
 	end
 	--[[ Stamped before the puzzle branch. Puzzle presses never get a hold
 	     reply, so an unstamped one was re-fired on every scan while the key
-	     was held: a lit beacon re-lit, and re-announced to the team, four
-	     times a second. ]]
+	     was held. ]]
 	state.lastRequest = os.clock()
 	if handlePuzzlePress() then
 		return

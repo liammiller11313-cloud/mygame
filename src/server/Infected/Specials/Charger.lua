@@ -3,8 +3,8 @@
 	Charger — winds up, commits, and cannot change its mind.
 
 	The charge is a contract with the player: you get a bellow and a visible
-	wind-up, the Charger turns at 95 degrees a second while it winds up and NOT AT
-	ALL once it launches, and from that moment it is a 44 stud/second object
+	wind-up in which it turns after you, it corrects its course for the first
+	STEER_FOR of a second, and from that moment it is a 52 stud/second object
 	travelling in a straight line. Dodging it is one of the best things a survivor
 	does in this game, and every rule below exists to protect that moment.
 
@@ -13,9 +13,11 @@
 	    allowed one, and clawed: most of them never charged at all.
 	  * The tell comes first. ChargerCharge plays at the START of the wind-up, not
 	    at the launch — a warning that arrives with the attack is not a warning.
-	  * The heading is sampled once, at launch, and then frozen. There is no
-	    mid-charge correction anywhere in this file. A Charger that homes is a
-	    Charger nobody can dodge, and it would quietly delete the whole mechanic.
+	  * It charges at where somebody will be, not at where they stood. Aimed at the
+	    spot and never corrected it hit nobody who was walking, which is everybody:
+	    three charges in four went past, and players said it "does nothing". Now
+	    only stepping aside late gets out of its way, and that always does: after
+	    STEER_FOR the heading is frozen.
 	  * A miss is punished. The charge overshoots to the end of its lane and the
 	    Charger then stands there, stopped and doing nothing, for MISS_RECOVERY.
 	    That window is the reward for reading the tell.
@@ -51,8 +53,8 @@ local ATTACK = DEFINITION.attack
 
 local PHASE = table.freeze({
 	Stalk = "Stalk", -- the brain drives; we only look for a lane
-	WindUp = "WindUp", -- rooted, bellowing, turning at a clumsy 95 deg/s
-	Charge = "Charge", -- committed, straight, no steering of any kind
+	WindUp = "WindUp", -- rooted, bellowing, turning after them
+	Charge = "Charge", -- committed: a short correction, and then straight
 	Pummel = "Pummel", -- a victim is on the floor and being hit on cooldown
 	Recover = "Recover", -- stopped and vulnerable, whether it hit or missed
 })
@@ -60,13 +62,13 @@ local PHASE = table.freeze({
 -- The tell. Long enough to hear, turn, and step out of the lane; it is the
 -- single most important number in the file. attack.windup (0.3) is the pummel's
 -- tell and is far too short to dodge a charge from.
-local WINDUP_TIME = 0.85
+local WINDUP_TIME = 0.7
 
 -- Range band. Inside the minimum there is no lane to run and the brain's ordinary
 -- swing is the right attack; past the maximum the charge expires before it
--- arrives and the team gets a free 450-health target walking in a straight line.
+-- arrives and the team gets a free 500-health target walking in a straight line.
 -- A charge covers 120, and whoever it is for walks on during the wind-up.
-local CHARGE_MIN_RANGE = 12
+local CHARGE_MIN_RANGE = 10
 local CHARGE_MAX_RANGE = 105
 local CHARGE_SPEED = DEFINITION.chargeSpeed or DEFINITION.runSpeed
 
@@ -75,6 +77,10 @@ local CHARGE_SPEED = DEFINITION.chargeSpeed or DEFINITION.runSpeed
 local CHARGE_MAX_TIME = 3.0
 local CHARGE_MAX_DISTANCE = 120
 local CHARGE_LOOKAHEAD = 40 -- how far ahead the move order is re-issued
+-- And with somebody in its arms no further than this from where it took them: near enough for a friend to be there in
+-- two or three seconds. To the end of its lane it was a hundred studs, and three in four were on the floor before
+-- anybody came.
+local CARRY_MOST = 42
 
 --[[ The lane, for scoring a charge before committing to one. Half-width is the
      body plus a little, because a survivor clipped at the edge is still thrown;
@@ -91,7 +97,7 @@ local LANE_RADIUS = ATTACK.range
 --[[ And not all round it. A charge takes who is before it: as far to either side of its line
      as the arm goes, nobody it has already passed, and nobody a storey up or down. A jump is
      no way out of it. Whoever is left is asked once more whether a wall is in between. ]]
-local LANE_SIDE = 4.5
+local LANE_SIDE = 5
 local LANE_BEHIND = 1
 local LANE_HEIGHT = 6
 
@@ -156,10 +162,17 @@ local STALL_TIME = 0.35
 -- diagnose its own acceleration as a wall.
 local CHARGE_SPINUP = 0.4
 
+--[[ How it aims. `Ahead` is how much of where somebody is going it reckons with. For STEER_FOR seconds it still turns
+     after them, this many degrees a second; a charge from thirty studs is over just after that, one from a hundred
+     goes straight for most of its way. ]]
+local CHARGE_AHEAD = 0.9
+local STEER_FOR = 0.55
+local STEER_DEGREES = 60
+
 local MISS_RECOVERY = 2.0 -- the punish window; the reward for dodging
 local SHOVED_RECOVERY = 1.5 -- what a shove that ends an attack buys the team
 local SLAM_RECOVERY = 0.7 -- after a pummel ends, before it is a threat again
-local CHARGE_COOLDOWN = 7.0 -- between charges, so a lane is not a treadmill
+local CHARGE_COOLDOWN = 5.0 -- between charges, so a lane is not a treadmill
 local SPAWN_SETTLE = 1.2 -- never charge out of the spawn frame
 -- Somebody it cannot see counts as this much further off, so that anybody it could charge comes
 -- first. It went for whoever was nearest, stood before the wall they were behind, and left
@@ -205,6 +218,7 @@ type State = {
 	carried: Model?, -- the character whose collisions and pose we changed
 	heading: Vector3, -- frozen at launch; never rewritten mid-charge
 	launchFrom: Vector3,
+	takenAt: Vector3, -- where whoever it carries was picked up
 	stallTime: number,
 	recoverFor: number,
 	hit: { [Player]: boolean }, -- who this charge has already thrown aside
@@ -247,6 +261,7 @@ local function ensure(model: Model): State
 			carried = nil,
 			heading = Vector3.zAxis,
 			launchFrom = Vector3.zero,
+			takenAt = Vector3.zero,
 			stallTime = 0,
 			recoverFor = MISS_RECOVERY,
 			hit = {},
@@ -438,7 +453,7 @@ end
 
 --[[ Stopped, empty-handed and doing nothing for `delay`. Every ending uses it: the
      overshoot after a miss, the beat after a pummel, and a shove that ended either.
-     Standing still with 450 health in the open IS the vulnerability — there is no damage
+     Standing still with 500 health in the open IS the vulnerability — there is no damage
      multiplier anywhere in the game and there should not be one here. What it looks like
      is the caller's to say (Support.act): the three have nothing in common. ]]
 local function beginRecover(model: Model, brain: any, state: State, delay: number)
@@ -609,9 +624,35 @@ local function beginWindUp(
 	state.phaseTime = 0
 end
 
+-- Where they will be when it gets there.
+local function aimAt(root: BasePart, targetRoot: BasePart): Vector3
+	return Support.aheadOf(
+		targetRoot,
+		(targetRoot.Position - root.Position).Magnitude / CHARGE_SPEED,
+		CHARGE_AHEAD
+	)
+end
+
+-- The heading a little further round to whom it is after.
+local function steer(state: State, root: BasePart, dt: number)
+	local _, targetRoot = Support.rootOf(state.target)
+	if not targetRoot then
+		return
+	end
+	local delta = aimAt(root, targetRoot) - root.Position
+	local flat = Vector3.new(delta.X, 0, delta.Z)
+	-- Past them already: it does not turn round.
+	if flat.Magnitude < 1 or flat:Dot(state.heading) <= 0 then
+		return
+	end
+	local apart = math.atan2(state.heading:Cross(flat.Unit).Y, state.heading:Dot(flat.Unit))
+	local most = math.rad(STEER_DEGREES) * dt
+	state.heading = CFrame.Angles(0, math.clamp(apart, -most, most), 0):VectorToWorldSpace(state.heading)
+end
+
 local function launch(model: Model, brain: any, state: State, root: BasePart)
-	-- The heading is taken HERE and never again. Everything about the dodge
-	-- depends on this line being the last decision the Charger makes.
+	-- The heading is taken HERE, and corrected for STEER_FOR seconds (stepCharge). The rest of the charge is what the
+	-- dodge depends on.
 	local facing = root.CFrame.LookVector
 	local flat = Vector3.new(facing.X, 0, facing.Z)
 	state.heading = if flat.Magnitude > 0.05 then flat.Unit else Vector3.zAxis
@@ -681,6 +722,7 @@ local function sweepLane(model: Model, brain: any, state: State, root: BasePart)
 		if not state.carrying and isCarriable(survivors, player) then
 			if survivors:setPinned(player, model, Enums.Infected.Charger) == true then
 				state.victim = player
+				state.takenAt = origin
 				-- The wall probe must not stop on the body it is carrying.
 				state.ignore[2] = character
 				refreshProbe(state)
@@ -769,6 +811,8 @@ local function slam(model: Model, brain: any, state: State, root: BasePart, into
 	if brain and typeof(brain.stop) == "function" then
 		brain:stop()
 	end
+	-- A body needs a moment to brake from this speed, and would slide on over whoever it has just put down.
+	root.AssemblyLinearVelocity = Vector3.new(0, root.AssemblyLinearVelocity.Y, 0)
 
 	-- Put them on the ground at the Charger's feet before ownership goes back, so
 	-- the position their own client wakes up with is the one the server chose.
@@ -876,10 +920,7 @@ local function stepWindUp(model: Model, brain: any, state: State, root: BasePart
 		return
 	end
 
-	-- The only tracking a charge ever gets, and it is deliberately bad. A player
-	-- who strafes during the wind-up is aimed at where they used to be, which is
-	-- exactly the dodge the 95 deg/s turnSpeed exists to sell.
-	Support.faceTowards(brain, root, targetRoot.Position, dt)
+	Support.faceTowards(brain, root, aimAt(root, targetRoot), dt)
 
 	if state.phaseTime >= WINDUP_TIME then
 		launch(model, brain, state, root)
@@ -893,9 +934,13 @@ local function stepCharge(model: Model, brain: any, state: State, root: BasePart
 		humanoid.WalkSpeed = speed
 	end
 
+	if state.phaseTime < STEER_FOR and not state.carrying then
+		steer(state, root, dt)
+	end
+
 	-- brain:moveTo is the sanctioned way to drive a paused body: it throttles the
 	-- MoveTo re-issue and clears any path the brain had cached. The destination
-	-- is always straight down the frozen heading, so this cannot steer.
+	-- is always straight down the heading.
 	local ahead = root.Position + state.heading * CHARGE_LOOKAHEAD
 	if brain and typeof(brain.moveTo) == "function" then
 		brain:moveTo(ahead)
@@ -935,7 +980,9 @@ local function stepCharge(model: Model, brain: any, state: State, root: BasePart
 
 	local travelled = (root.Position - state.launchFrom).Magnitude
 	local blocked = state.stallTime >= STALL_TIME or hitWall(model, state, root, planar * dt)
-	local spent = state.phaseTime >= CHARGE_MAX_TIME or travelled >= CHARGE_MAX_DISTANCE
+	local spent = state.phaseTime >= CHARGE_MAX_TIME
+		or travelled >= CHARGE_MAX_DISTANCE
+		or (state.carrying and (root.Position - state.takenAt).Magnitude >= CARRY_MOST)
 
 	if not blocked and not spent then
 		return

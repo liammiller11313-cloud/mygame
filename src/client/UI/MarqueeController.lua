@@ -162,7 +162,7 @@ local CARD_REQUEST: Stage.RequestOptions = table.freeze({
 --[[
 	The line under the name: how to fight it, in as few words as a player can
 	take in mid-horde. Every one is the counter InfectedConfig's own notes give
-	for that boss — fire for a Tank and for a Bacteria Monster, the overheat
+	for that boss — fire and bullets for a Tank and for a Bacteria Monster, the overheat
 	window after a Metallic's charge — so the card never teaches anything the
 	creature does not actually do.
 
@@ -175,7 +175,7 @@ local CARD_REQUEST: Stage.RequestOptions = table.freeze({
 local ANY_KIND = "*"
 
 local KIND_LINES: { [string]: string } = table.freeze({
-	[Enums.Infected.Tank] = "FIRE IS THE ANSWER.",
+	[Enums.Infected.Tank] = "BURN IT AND KEEP SHOOTING.",
 	[Enums.Infected.Metallic] = "FIRE WON'T WORK. HIT IT AFTER IT CHARGES.",
 	[Enums.Infected.BacteriaMonster] = "DON'T STAND STILL. BURN IT.",
 })

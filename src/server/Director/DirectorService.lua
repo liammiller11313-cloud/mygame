@@ -120,6 +120,7 @@ local Signal = require(Shared.Util.Signal)
 local Trove = require(Shared.Util.Trove)
 
 local SpawnPlacement = require(script.Parent.SpawnPlacement)
+local TeamForm = require(script.Parent.Parent.Round.TeamForm)
 local WaveShape = require(script.Parent.WaveShape)
 
 local INTENSITY = DirectorConfig.Intensity
@@ -1641,6 +1642,9 @@ function DirectorService:_pickSpecial(): string?
 		     turn up, and a team that has stopped expecting a Hunter is a team a
 		     Hunter kills. ]]
 		local weight = ModifierConfig.specialWeightScale(Workspace, id) / math.max(definition.spawnCost, 1)
+		if id == self._lastSpecialKind then
+			weight *= SPECIALS.SameAgain
+		end
 		total += weight
 		table.insert(weights, { id = id, weight = weight })
 	end
@@ -1669,10 +1673,17 @@ function DirectorService:_updateSpecials(now: number)
 	if sinceLast < SPECIALS.MinIntervalBetweenAny / math.max(self:_crew().specialPace, 1) then
 		return
 	end
-	if sinceLast < self._specialRoll * self:_specialIntervalMultiplier() then
+	-- And how good this team is (Round/TeamForm): a special is another thing to somebody who hardly hits.
+	local wait = self:_specialIntervalMultiplier() / TeamForm.special("Come")
+	local most = math.max(math.floor(self._budget.maxSpecialsAlive * TeamForm.special("Alive") + 0.5), 1)
+	if Workspace:GetAttribute(Attributes.Game.TankActive) == true then
+		wait *= SPECIALS.WithBossWait
+		most = math.floor(most * SPECIALS.WithBoss)
+	end
+	if sinceLast < self._specialRoll * wait then
 		return
 	end
-	if self:_aliveSpecials() >= self._budget.maxSpecialsAlive then
+	if self:_aliveSpecials() >= most then
 		return
 	end
 	--[[ MinFlowBeforeFirst is a campaign rule — it stops a special landing in the
@@ -1691,6 +1702,7 @@ function DirectorService:_updateSpecials(now: number)
 	if not kind then
 		return
 	end
+	self._lastSpecialKind = kind
 	if self:_enqueue(SOURCE_SPECIAL, kind, nil, nil) then
 		-- Charged at the request, not at the rig: a special that cannot be
 		-- placed still costs its slot, otherwise a starved placement search
@@ -1705,10 +1717,14 @@ function DirectorService:_updateSpecials(now: number)
 		     never exceed what the wave allowed — it only spends the budget in
 		     one moment instead of two. ]]
 		local temperament = Registry.find("DirectorTemperament")
-		if temperament and temperament:shouldPairSpecials() then
-			if self:_aliveSpecials() + 1 < self._budget.maxSpecialsAlive then
+		if
+			temperament
+			and temperament:shouldPairSpecials(if self._waveMode then self._budget.waveIndex else 0)
+		then
+			if self:_aliveSpecials() + 1 < most then
 				local partner = self:_pickSpecial()
 				if partner then
+					self._lastSpecialKind = partner
 					self:_enqueue(SOURCE_SPECIAL, partner, nil, nil)
 				end
 			end
@@ -1906,6 +1922,11 @@ function DirectorService:releaseBoss(kind: string, elite: string?): Model?
 	local infected = Registry.find("InfectedService")
 	if not infected then
 		warn("[DirectorService] releaseBoss: InfectedService is not registered")
+		return nil
+	end
+
+	-- Nobody was told of her, so with as many of them out there as may be she does not wait for one to fall.
+	if kind == Enums.Infected.Witch and infected:getCount(kind) >= InfectedConfig.get(kind).maxAlive then
 		return nil
 	end
 
@@ -2108,10 +2129,11 @@ end
 --[[
 	The wave that begins now gets a shape (Director/WaveShape). RoundService calls this right after the wave's budget,
 	in Classic and Campaign only, and with that says which modes have one: `seconds` the wave lasts, its own `shape`
-	from GameModeConfig.Waves if it has one, and whether it is one of Campaign's three last. It is over with the wave:
-	the next breather, the round's end or the next call.
+	from GameModeConfig.Waves if it has one, whether it is one of Campaign's three last, and how many times as long as
+	Classic's it is (`longer`), so that both get the same number of walls. It is over with the wave: the next breather,
+	the round's end or the next call.
 ]]
-function DirectorService:beginShape(seconds: number, row: any?, finale: boolean?)
+function DirectorService:beginShape(seconds: number, row: any?, finale: boolean?, longer: number?)
 	if not self._active or (self._budget.populationScale or 0) <= 0 then
 		return
 	end
@@ -2123,7 +2145,8 @@ function DirectorService:beginShape(seconds: number, row: any?, finale: boolean?
 	-- A noise in the breather's last seconds: they are on their way already.
 	local called = now - self._wallCalledAt < DirectorConfig.WaveShape.CalledFor
 	local crew = self._budget.headcount or 4
-	self._shape = WaveShape.begin(self._budget.waveIndex, now, seconds, row, finale == true, called, crew)
+	self._shape =
+		WaveShape.begin(self._budget.waveIndex, now, seconds, row, finale == true, called, crew, longer or 1)
 end
 
 --[[ Which part of its shape the wave is in, "Stalk", "Warn", "Surge", "Clear" or "Lull", or nil where there is no
@@ -2206,7 +2229,14 @@ end
 
 -- Somebody is down, or the team is nearly as hurt as the game's own word for hurt: no moment for another wall.
 function DirectorService:isTeamStruggling(): boolean
-	return self._shortStress > 0 or self._healthStress >= DirectorConfig.WaveShape.HurtAt
+	if self._shortStress > 0 or self._healthStress >= DirectorConfig.WaveShape.HurtAt then
+		return true
+	end
+	-- Or something has hold of one of them, or had a moment ago: the next wall gives the others that long.
+	local survivors = Registry.find("SurvivorService")
+	return survivors ~= nil
+		and typeof(survivors.isAnybodyHeld) == "function"
+		and survivors:isAnybodyHeld(GameConfig.HeldGrace)
 end
 
 -- Whether the wave that is running is somebody's who has nobody with them.

@@ -5,7 +5,7 @@
 	In Versus half the server plays the special infected. The server side of that
 	is complete: VersusService puts those players in a ghost, offers them the
 	kinds nobody else is currently using, and waits for one to be chosen. Nothing
-	on the client ever answered, so the infected half spent the whole seventeen
+	on the client ever answered, so the infected half spent the whole fifteen
 	minutes as an invisible hovering ghost. This is the missing half.
 
 	The screen is deliberately not the survivor HUD. Playing infected is a
@@ -59,7 +59,7 @@ local BLURB = {
 	[Enums.Infected.Tongue] = "DRAG ONE OUT FROM RANGE · BREAK THE LINE TO ESCAPE",
 	[Enums.Infected.Boomer] = "BURST ON DEATH · BLIND THEM AND CALL THE HORDE",
 	[Enums.Infected.Spitter] = "ACID ON THE GROUND · MAKE A CORNER COST SOMETHING",
-	[Enums.Infected.Tank] = "FOUR THOUSAND HEALTH · THROW THE WORLD AT THEM",
+	[Enums.Infected.Tank] = "MOST HEALTH OF ALL · THROW THE WORLD AT THEM",
 	--[[ She had no line at all, which the paragraph below this table claimed
 	     was impossible — "the blurbs above cover every special". The kill feed
 	     reads this table, so killing a Witch drew a row with nothing in it.
@@ -72,7 +72,7 @@ local BLURB = {
 	     missing from it is a kill with no line against it. Says what it does to
 	     YOU rather than what it is, like the rest — the drills are the thing to
 	     recognise and the lane is the thing to leave. ]]
-	[Enums.Infected.Metallic] = "SIX THOUSAND HEALTH · DRILLS A LANE STRAIGHT THROUGH YOU",
+	[Enums.Infected.Metallic] = "DRILLS A LANE STRAIGHT THROUGH YOU · GET OUT OF IT",
 	--[[ Says what it does to YOU, like the rest. Not "it is slow" — slow is the
 	     least useful true thing about it — but that the floor you are shooting
 	     from is the thing it is attacking. ]]

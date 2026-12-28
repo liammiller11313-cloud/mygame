@@ -6,7 +6,8 @@ says what a class is for and puts the guns side by side. After changing a number
     python3 -I scripts/weapon_balance.py
 
 It prints damage a second, the same with the reload counted in, and how many body shots each
-zombie takes; and it fails when one gun is best at everything, a dear one is the worst of its
+zombie takes (and with `--crowd` what each gun does to a horde in the hands of two kinds of player);
+and it fails when one gun is best at everything, a dear one is the worst of its
 class, a clicked gun promises a rate no finger has, or a gun beats a player before they can turn
 round. `scripts/check.sh` runs it.
 
@@ -20,12 +21,22 @@ on top (Savage 1.4 is the most); nothing the team buys in a round adds damage. F
 A swing has its own numbers (head 4, chest 1, leg 0.78, arm 0.72, `GameConfig.BladeRegionMultipliers`),
 so a blade or a bat that lands still drops a plain Common wherever it lands.
 
+**On a boss the team stands and fights** (the Tank, the Metallic, the Bacteria Monster) both are
+different: head 1.25, chest 1, arm and leg 0.8, and a swing does half (`GameConfig.BossRegionMultipliers`,
+`BossBladeScale`). There is no missing a head that size. See docs/BOSSES.md.
+
 | | Health | | Health |
 |---|---|---|---|
-| Common | 50 | Boomer | 125 |
-| Reinforced | 100 | Spitter | 110 |
-| Riot | 160 | Charger | 450 |
-| Hunter, Jockey, Tongue | 250 | Tank / Metallic, for four players | 4000 / 6000 |
+| Common | 50 | Hunter | 300 |
+| Reinforced | 100 | Jockey | 325 |
+| Riot | 160 | Tongue | 250 |
+| Boomer | 125 | Charger | 500 |
+| Spitter | 130 | Tank / Metallic | see docs/BOSSES.md |
+
+That is a special infected against somebody alone. In Classic and Campaign he has more the more of you
+there are: x 1.05 for two, 1.15 for three, 1.25 for four, up to 1.65 for eight (`GameModeConfig.SpecialHealth`).
+And while he holds one of you he takes twice as much from everything (`GameConfig.HolderTakes`): hard to
+stop on his way, quickly shot off a friend.
 
 Under ARMORED ZOMBIES a Common has half again as much: 75, 150 and 240.
 
@@ -33,17 +44,17 @@ How many hits a plain Common takes, near enough for the gun to have its full for
 
 | | Head | Chest | Arm | Leg |
 |---|---|---|---|---|
-| Pistols | 2 | 3 to 5 | 6 to 9 | 5 to 7 |
-| .357 Magnum | 1 | 2 | 3 | 2 |
-| SMGs | 2 | 3 to 5 | 6 to 9 | 5 to 7 |
-| Rifles, machine guns | 1 | 3 (M16A4, HK417, M60E4: 2) | 4 or 5 | 3 to 5 |
-| Marksman rifles | 1 | 2 (M1A EBR, M24: 1) | 2 or 3 (M24: 1) | 2 or 3 (M24: 1) |
-| Shotguns, a whole blast | 1 | 1 | 1 (DAO-12, M1014: 2) | 1 (DAO-12: 2) |
+| Pistols | 2 (Glock 18: 3) | 4 to 7 | 8 to 13 | 7 to 11 |
+| .357 Magnum | 1 | 2 | 4 | 3 |
+| SMGs | 2 (PPSh-41, MP7A1: 3) | 4 to 6 | 8 to 12 | 7 to 10 |
+| Rifles, machine guns | 2 (M16A4, HK417: 1) | 3 or 4 | 5 to 8 | 4 to 6 |
+| Marksman rifles | 1 | 2 (M24: 1) | 3 or 4 (M24: 1) | 2 to 4 (M24: 1) |
+| Shotguns, a whole blast | 1 | 1 | 1 or 2 | 1 or 2 |
 
-In one line: a rifle, a machine gun, a marksman rifle and the Magnum put a plain Common down with one
-to the head, pistols and SMGs with two; three to the chest from most; an arm costs about twice as many.
-The HK416D, the HK416A5 and the M249 do exactly 50 to a head, so past the distance where they begin to
-lose force (180 to 200 studs), or through another body, they take two.
+In one line: a marksman rifle, the M16A4, the HK417 and the Magnum put a plain Common down with one to
+the head, everything else with two or three; three or four to the chest from a rifle; an arm costs about
+twice as many. (Up to alpha 79x every rifle did it with one to the head and most with three to the chest.
+The owner found the guns far too strong, so a bullet does about a third less now.)
 
 ## What each class is for
 
@@ -52,95 +63,89 @@ lose force (180 to 200 studs), or through another body, they take two.
 - **Rifles**: good everywhere, best nowhere.
 - **Machine guns**: the most over a long fight. Slow to carry, wild from the hip, and six seconds
   of nothing when the belt is out.
-- **Marksman rifles**: one to the head for a plain Common and for a Reinforced one, at 300 studs as
-  at ten. A miss costs, and at arm's length they are slow. The M24 is for specials: one head shot
-  drops every one but the Charger and the bosses.
+- **Marksman rifles**: one to the head for a plain Common, at 300 studs as at ten (the M1A EBR and
+  the M24 for a Reinforced one too). A miss costs, and at arm's length they are slow. The M24 is for
+  specials: a head shot does 325, a Hunter's or a Jockey's whole health where you are alone and most of
+  it in a team; the Charger takes two, the bosses many.
 - **Shotguns**: one or two bodies a shell within 20 studs, little at 100. The pump guns get the
   most out of a shell, the M1014 empties itself quickest into one big thing, the DAO-12 goes on longest.
 - **Melee**: the ladder is in `WeaponConfig`.
 
-Guns of one cartridge hit about alike: 5.56 does 20 or 21, or 28 from the long M16A4; an automatic
-with 7.62 x 51 does 27 or 30. The marksman rifles stand above that, at 40 to 56 and the M24 at 125, because
+Guns of one cartridge hit about alike: 5.56 does 14 or 15, or 21 from the long M16A4; an automatic
+with 7.62 x 51 does 19 or 21. The marksman rifles stand above that, at 27 to 43 and the M24 at 130, because
 a gun that drops a Reinforced one with one to the head has to do 40.
 
 ## Side by side
 
-From a simulation of the server's own rules (cone, bloom, falloff, penetration, where it lands,
-reloads), not from play. A *usual* player hits a lone body with 45 shots in 100, one hit in eight of
-them a head, and clicks 5.5 times a second; a *sure* one always aims at the middle of the chest and
-clicks as fast as the gun allows, up to eight. Both let a held gun rest for a moment when its cone has
-grown past what stands there. Commons a minute is out of a crowd that does not end, a third of it
-Reinforced or Riot. The Hunter and the Charger stand alone at 40 studs, the Metallic at 30; a boss has
-four players on it who aim at its middle at the usual pace. Recoil is not in it.
+A calculation, not play: `scripts/weapon_balance.py --crowd`. The horde does not end, a third of it is
+Reinforced or Riot, and everybody is guessed at the same way. A *usual* player hits with 45 shots in 100,
+one hit in eight of them a head, and clicks 5.5 times a second; a *good* one with 65, a third of them
+heads, and clicks 7 times. A shotgun's blast is one up close. Spread, distance and a horde that bites back
+are not in it, so read it for one gun against another and not for what a round will bring.
 
-How close the crowd stands and how long a player takes from one body to the next are guesses, so read
-the table for one gun against another and not for what a round will bring. A difference of a tenth is
-none, and the shotguns and the M24 may do a quarter better in a crowd than it says.
-
-| | Commons a minute, usual, at 10 studs | at 40 | at 100 | sure, at 40 | Hunter, usual, s | Charger, sure, s | Tank, four of them, at 10 / 40 / 100, s | Metallic, four, s |
-|---|---|---|---|---|---|---|---|---|
-| M1911A1 | 26 | 32 | 35 | 46 | 10.7 | 6.5 | 23 / 23 / 23 | 35 |
-| M9 | 26 | 32 | 30 | 50 | 11.9 | 7.7 | 26 / 26 / 31 | 39 |
-| Dual Pistols | 27 | 33 | 35 | 53 | 10.7 | 6.1 | 24 / 24 / 25 | 36 |
-| Glock 18 | 37 | 33 | 24 | 40 | 16.9 | 12.2 | 16 / 32 / 51 | 39 |
-| .357 Magnum | 34 | 45 | 49 | 60 | 7.7 | 4.8 | 16 / 16 / 17 | 25 |
-| UMP-45 | 44 | 55 | 58 | 79 | 5.5 | 4.8 | 12 / 12 / 14 | 20 |
-| PPSh-41 | 53 | 65 | 66 | 90 | 3.0 | 2.2 | 9 / 10 / 10 | 16 |
-| MP7A1 | 51 | 63 | 63 | 87 | 4.6 | 2.3 | 10 / 10 / 12 | 16 |
-| AKS-74U | 50 | 63 | 59 | 92 | 5.0 | 2.1 | 10 / 11 / 17 | 16 |
-| Kriss Vector | 50 | 62 | 63 | 88 | 4.5 | 3.9 | 11 / 11 / 12 | 16 |
-| HK416D | 69 | 89 | 100 | 126 | 3.2 | 1.6 | 8 / 8 / 9 | 13 |
-| M16A4 | 57 | 73 | 82 | 126 | 4.0 | 2.1 | 10 / 10 / 10 | 16 |
-| M4A1 | 67 | 87 | 98 | 123 | 3.1 | 1.7 | 8 / 8 / 8 | 12 |
-| AKM | 66 | 88 | 96 | 121 | 3.3 | 1.8 | 8 / 8 / 11 | 13 |
-| HK417 | 74 | 100 | 112 | 145 | 3.2 | 1.4 | 8 / 8 / 9 | 13 |
-| HK416A5 | 69 | 89 | 100 | 128 | 3.1 | 1.6 | 8 / 8 / 8 | 13 |
-| Mk 18 CQBR | 70 | 90 | 99 | 130 | 3.0 | 1.6 | 7 / 7 / 8 | 12 |
-| AK-12 | 68 | 88 | 100 | 124 | 2.9 | 1.6 | 7 / 7 / 7 | 12 |
-| M249 | 76 | 97 | 109 | 142 | 2.2 | 1.6 | 5 / 5 / 5 | 7 |
-| M60E4 | 81 | 107 | 118 | 162 | 2.4 | 1.8 | 5 / 5 / 5 | 7 |
-| MK11 | 73 | 98 | 113 | 139 | 3.2 | 2.1 | 9 / 9 / 9 | 13 |
-| M24 | 39 | 53 | 59 | 85 | 6.8 | 3.6 | 14 / 14 / 14 | 22 |
-| Scoped Mk-18 | 66 | 87 | 99 | 134 | 3.2 | 1.7 | 8 / 8 / 8 | 13 |
-| M1A EBR | 71 | 97 | 110 | 154 | 3.2 | 2.4 | 9 / 9 / 9 | 12 |
-| Tactical Shotty | 54 | 54 | 11 | 72 | 8.0 | 4.4 | 10 / 16 / 135 | 19 |
-| Shotgun | 55 | 63 | 27 | 92 | 4.8 | 2.7 | 9 / 11 / 49 | 15 |
-| Sawn-Off | 49 | 41 | 7 | 50 | 13.3 | 10.2 | 12 / 24 / 373 | 27 |
-| DAO-12 | 70 | 61 | 10 | 80 | 7.4 | 4.4 | 8 / 15 / 230 | 16 |
-| M1014 | 69 | 67 | 13 | 94 | 5.9 | 2.4 | 7 / 12 / 127 | 15 |
+| | Zombies a minute, usual | good | bullets for each, usual | zombies for all that is carried |
+|---|---|---|---|---|
+| M1911A1 | 11 | 21 | 13.3 | any number |
+| M9 | 12 | 24 | 16.4 | any number |
+| .357 Magnum | 12 | 21 | 6.6 | any number |
+| Dual Pistols | 12 | 25 | 16.4 | any number |
+| Glock 18 | 16 | 30 | 20.5 | any number |
+| Sawn-Off | 17 | 24 | 2.1 | any number |
+| Shotgun | 21 | 29 | 1.9 | 46 |
+| Tactical Shotty | 19 | 27 | 2.1 | 32 |
+| M1014 | 27 | 38 | 2.5 | 29 |
+| DAO-12 | 25 | 35 | 3.3 | 25 |
+| PPSh-41 | 26 | 46 | 18.3 | 27 |
+| Kriss Vector .45 | 25 | 45 | 16.4 | 26 |
+| MP7A1 | 25 | 44 | 18.3 | 28 |
+| UMP-45 | 21 | 37 | 13.3 | 26 |
+| AKS-74U | 24 | 42 | 13.3 | 27 |
+| M4A1 | 27 | 47 | 11.7 | 31 |
+| HK416A5 | 27 | 47 | 12.5 | 29 |
+| Mk 18 CQBR | 28 | 49 | 11.7 | 31 |
+| AK-12 | 28 | 50 | 10.3 | 32 |
+| AKM | 26 | 46 | 10.3 | 32 |
+| M16A4 | 23 | 47 | 8.7 | 38 |
+| HK416D | 26 | 46 | 12.5 | 29 |
+| HK417 | 25 | 45 | 8.7 | 28 |
+| M249 | 30 | 53 | 12.5 | 40 |
+| M60E4 | 30 | 53 | 9.7 | 41 |
+| Scoped Mk-18 | 24 | 44 | 7.0 | 37 |
+| M1A EBR | 22 | 37 | 5.2 | 38 |
+| MK11 Mod 0 | 24 | 41 | 5.8 | 35 |
+| M24 Sniper | 12 | 18 | 2.6 | 25 |
 
 ## With parts on them
 
 The workbench (`src/shared/Config/GunsmithConfig.lua`) changes how a gun handles: how it kicks, how
 fast it comes up, how wide it shoots, how far, how loud. **No part changes damage, pellets or what a
 round goes through**, so nothing in the table above needs another number of shots. A Common has 50
-health and an M4A1 does 21: more damage is nothing for a long while and then everything.
+health and an M4A1 does 15: more damage is nothing for a long while and then everything.
 
 Every part gives something and costs something, and the bench shows both. That is a rule the script
 holds: a part with nothing under `costs` fails it, and so does one that touches a number it should not.
 
 Three things do move how much a gun does over a long fight: its magazine, its rate and its reload.
 `src/shared/Util/GunBuild.lua` works out what a pile of parts makes of a gun, for the server and for
-the shooter's own screen alike, and holds it to a limit: 150 a second with the reload counted in for
-submachine guns, rifles and marksman rifles, 153 for pistols and shotguns, and for a machine gun six
-percent over its own. A pile that would be over it reloads longer until it is not. Of all there are
-only the Scoped Mk-18 with LIGHT TRIGGER and LONG MAGAZINE ever is, and it pays with a fortieth of a second.
+the shooter's own screen alike, and holds it to a limit: 105 a second with the reload counted in for
+submachine guns, rifles and marksman rifles, 107 for pistols and shotguns, and for a machine gun six
+percent over its own. A pile that would be over it reloads longer until it is not.
 
 `scripts/weapon_balance.py` works out every pile there can be, 33,931 of them, and holds each to the
 rules of this page. What the table under WITH PARTS says:
 
 | | plain | the most with parts | a player falls in, plain | the soonest with parts |
 |---|---|---|---|---|
-| M4A1 | 131 | 138 | 1.12 s | 1.07 s |
-| AK-12 | 136 | 144 | 1.11 s | 1.06 s |
-| M16A4 | 134 | 142 | 1.23 s | 1.23 s |
-| Scoped Mk-18 | 143 | 150 | 0.95 s | 0.92 s |
-| M249 | 154 | 160 | 1.20 s | 1.14 s |
-| M1014 | 121 | 136 | 0.90 s | 0.85 s |
-| DAO-12 | 123 | 128 | 0.73 s | 0.69 s |
-| Glock 18 | 76 | 82 | 0.65 s | 0.62 s |
+| M4A1 | 93 | 99 | 1.12 s | 1.07 s |
+| AK-12 | 100 | 105 | 1.11 s | 1.06 s |
+| M16A4 | 101 | 105 | 1.23 s | 1.23 s |
+| Scoped Mk-18 | 96 | 102 | 0.95 s | 0.92 s |
+| M249 | 107 | 112 | 1.20 s | 1.14 s |
+| M1014 | 99 | 107 | 0.90 s | 0.85 s |
+| DAO-12 | 96 | 99 | 0.73 s | 0.69 s |
+| Glock 18 | 51 | 54 | 0.65 s | 0.62 s |
 
-So the best that can be put on a gun is worth 3 to 12 percent.
+So the best that can be put on a gun is worth 3 to 11 percent.
 
 **In EVERY MAN FOR THEMSELVES** parts count too, but a hit is worth what the plain gun's is
 (`DamageService.rivalDamage`). `hitDamage` makes damage out of the rate and the magazine, in whole

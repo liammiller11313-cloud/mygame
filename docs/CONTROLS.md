@@ -371,7 +371,7 @@ before the game stops handing you another one.
 ## When you die you watch the team
 
 Dying used to unlock the camera and leave it pointed at your own body, so a
-player killed early spent the rest of a seventeen-minute round looking at the
+player killed early spent the rest of a fifteen-minute round looking at the
 spot they died in while the fight walked away from them.
 
 Now it follows a teammate. **Fire cycles forward, Aim cycles back** — the same

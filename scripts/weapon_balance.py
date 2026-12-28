@@ -10,6 +10,7 @@ everything again, or a dear one is worse than a cheap one of its own class.
 
     ./scripts/weapon_balance.py            the table, and the rules
     ./scripts/weapon_balance.py --check    the rules only, exit 1 when one is broken
+    ./scripts/weapon_balance.py --crowd    what a gun does to a crowd in the hands of a usual and of a good player
 
 The columns:
     a second     damage a second while the trigger is held
@@ -32,6 +33,7 @@ docs/WEAPON_BALANCE.md, from a run of the same numbers with all three.
 import itertools
 import math
 import pathlib
+import random
 import re
 import sys
 
@@ -151,6 +153,7 @@ def rule(ok, words):
 
 
 # One gun, one thing it is best at. The machine guns are best over a long fight.
+MOST = 105  # what a submachine gun, a rifle or a marksman rifle does a second with its reload counted in, at most
 floor = min(gun["sustained"] for gun in of("LMG").values())
 for name, gun in of("Pistol", "SMG", "Rifle", "Marksman", "Shotgun").items():
     rule(
@@ -160,29 +163,32 @@ for name, gun in of("Pistol", "SMG", "Rifle", "Marksman", "Shotgun").items():
     )
     if gun["class"] in ("SMG", "Rifle", "Marksman"):
         rule(
-            gun["sustained"] <= 150,
-            f"{name} does {gun['sustained']:.0f} a second with its reload counted in; the class stays under 150",
+            gun["sustained"] <= MOST,
+            f"{name} does {gun['sustained']:.0f} a second with its reload counted in; the class stays under {MOST}",
         )
 
 # What the header says a shot does, in shots for a plain Common (and a Reinforced one).
 common = health["Common"]
 REGION = {k: float(v) for k, v in re.findall(r"\[Enums\.HitRegion\.(\w+)\] = ([\d.]+)", bare(read("GameConfig.lua")).split("GameConfig.HitRegionMultipliers = ")[1].split("})")[0])}
 rule("headshotAlwaysKills = true" not in read("InfectedConfig.lua"), "a head shot kills whatever the gun does: the numbers below mean nothing")
-ONE_HEAD = {"Rifle": True, "LMG": True, "Marksman": True, "SMG": False, "Pistol": False}
-CHEST = {"Rifle": (2, 3), "LMG": (2, 3), "Marksman": (1, 2), "SMG": (3, 5), "Pistol": (2, 5)}
+HEADS = {"Rifle": 2, "LMG": 2, "Marksman": 1, "SMG": 2, "Pistol": 2}
+# The slow heavy ones of a class do it with one, the ones that spray with three.
+OWN_HEADS = {"Magnum357": 1, "M16A4": 1, "HK417": 1, "Glock18": 3, "PPSh41": 3, "MP7A1": 3}
+CHEST = {"Rifle": (3, 4), "LMG": (3, 4), "Marksman": (1, 2), "SMG": (4, 6), "Pistol": (2, 7)}
 for name, gun in of(*CHEST).items():
     if name == "FlareGun":
         continue  # its burn does the killing
     head, chest, arm = shots(gun, common, REGION["Head"]), shots(gun, common), shots(gun, common, REGION["Arm"])
-    want = 1 if ONE_HEAD[gun["class"]] or name == "Magnum357" else 2
-    rule(head == want, f"{name} takes {head} head shots for a Common; its class takes {want}")
+    want = OWN_HEADS.get(name, HEADS[gun["class"]])
+    rule(head == want, f"{name} takes {head} head shots for a Common; it should take {want}")
     low, high = CHEST[gun["class"]]
     rule(low <= chest <= high, f"{name} takes {chest} chest shots for a Common; its class takes {low} to {high}")
     rule(arm > chest or name == "M24", f"{name} takes no more shots to the arm than to the chest")
-    if gun["class"] == "Marksman":
-        rule(shots(gun, tiers["Reinforced"], REGION["Head"]) == 1, f"{name} is a marksman rifle and needs two head shots for a Reinforced one")
+for name in ("M1AEBR", "M24"):
+    rule(shots(weapons[name], tiers["Reinforced"], REGION["Head"]) == 1, f"{name} needs two head shots for a Reinforced one")
+rule(shots(weapons["M24"], health["Hunter"], REGION["Head"]) == 1, "the M24 needs two head shots for a Hunter, and has nothing left to be bought for")
 for name in ("UMP45", "M1911A1"):
-    rule(shots(weapons[name], common) == 3, f"{name} is what everybody starts with and must drop a Common in three to the chest")
+    rule(shots(weapons[name], common) == 4, f"{name} is what everybody starts with and must drop a Common in four to the chest")
 # A head shot that is only just enough stops being enough where the falloff starts: that has to be far away.
 for name, gun in of("Pistol", "SMG", "Rifle", "LMG", "Marksman").items():
     if common <= gun["damage"] * REGION["Head"] < common * 1.02:
@@ -293,7 +299,7 @@ for name, own in bench.items():
     base = weapons[name]
     most = base["sustained"] * LMG_ROOM if base["class"] == "LMG" else floor
     if base["class"] in ("SMG", "Rifle", "Marksman"):
-        most = 150
+        most = MOST
     count, top, soonest, wrong = 0, 0, math.inf, None
     for names in itertools.product(*[[None] + own.get(slot, []) for slot in SLOTS]):
         gun = with_parts(base, [part for part in names if part])
@@ -316,7 +322,7 @@ for name, own in bench.items():
             rule(False, f"{name} with {pile} {wrong}")
     piles[name] = (count, top, soonest)
 
-if "--check" not in sys.argv:
+if "--check" not in sys.argv and "--crowd" not in sys.argv:
     order = ["Pistol", "SMG", "Rifle", "LMG", "Marksman", "Shotgun", "Special", "Launcher", "Melee"]
     print(
         f"{'':23}{'price':>7}{'a second':>10}{'sustained':>11}{'Common':>8}{'Reinf.':>8}{'Riot':>6}"
@@ -340,6 +346,41 @@ if "--check" not in sys.argv:
     for name, (count, top, soonest) in piles.items():
         print(f"  {name:21}{count:>7,}{weapons[name]['sustained']:>11.0f}{top:>10.0f}{weapons[name]['player']:>8.2f}{soonest:>9.2f}")
     print()
+
+# ── a crowd ───────────────────────────────────────────────────────────────────
+# A guess at people, the same for every gun: how many shots in 100 hit, how many of those the head, an arm and
+# a leg, how often a finger clicks, and how long they take from one body to the next.
+PLAYERS = {"usual": (0.45, 0.125, 0.15, 0.15, 5.5, 0.35), "good": (0.65, 0.33, 0.10, 0.10, 7.0, 0.25)}
+
+
+def crowd(gun, player, kills=4000):
+    """Zombies a minute, bullets for each, and zombies for all that is carried, out of a horde that does not end."""
+    hits, head, arm, leg, clicks, aim = PLAYERS[player]
+    dice, clock, fired, left = random.Random(7), 0.0, 0, gun["magSize"]
+    for _ in range(kills):
+        body = dice.choices((common, tiers["Reinforced"], tiers["Police"]), (68, 21, 11))[0]
+        while body > 1e-9:
+            if left < 1:
+                clock, left = clock + gun["reloadTime"] + gun["reloadPerShell"] * gun["magSize"], gun["magSize"]
+            left, fired, clock = left - 1, fired + 1, clock + pace(gun, clicks)
+            if gun["pellets"] > 1:  # a blast up close: more of them hit, with three pellets in four
+                if dice.random() < min(hits * 1.6, 1):
+                    body -= gun["damage"] * sum(dice.random() < 0.75 for _ in range(int(gun["pellets"])))
+            elif dice.random() < hits:
+                where = dice.choices(("Head", "Arm", "Leg", "Torso"), (head, arm, leg, 1 - head - arm - leg))[0]
+                body -= gun["damage"] * REGION[where]
+        clock += aim
+    each = fired / kills
+    return kills / clock * 60, each, (gun["magSize"] + gun["reserveMax"]) / each if gun["reserveMax"] > 0 else 0
+
+
+if "--crowd" in sys.argv:
+    print(f"{'':16}{'usual':>8}{'good':>7}{'bullets each':>14}{'with all carried':>18}")
+    for name, gun in of("Pistol", "SMG", "Rifle", "LMG", "Marksman", "Shotgun").items():
+        if name == "FlareGun":
+            continue
+        (slow, each, carried), (fast, _, _) = crowd(gun, "usual"), crowd(gun, "good")
+        print(f"{name:16}{slow:>8.0f}{fast:>7.0f}{each:>14.1f}{f'{carried:.0f}' if carried else 'any number':>18}")
 
 if problems:
     print("WEAPON BALANCE:")

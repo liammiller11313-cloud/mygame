@@ -88,16 +88,19 @@ local CROUCH_TIME = 0.55
 local POUNCE_MIN_RANGE = 16
 local POUNCE_MAX_RANGE = 85
 
--- Horizontal speed cap for the leap. jumpPower fixes the flight time, so this is
--- what actually bounds the reach; it is set just above POUNCE_MAX_RANGE / flight
--- so a maximum-range pounce is exactly at the limit rather than clipped by it.
-local POUNCE_MAX_SPEED = 95
+-- How it flies (Support, A LEAP THAT LANDS): flat and fast from close by, over
+-- people's heads from as far as it goes.
+local POUNCE_SPEED = 92
+local POUNCE_LEAST = 0.4 -- seconds
+local POUNCE_MOST = 0.95
+local POUNCE_AHEAD = 0.8 -- how much of where somebody is going it reckons with
+local POUNCE_BEND = 50
 
 -- Damage multipliers applied to attack.damage at zero distance and at
--- POUNCE_FULL_DISTANCE. 0.5x -> 5x over 75 studs turns attack.damage 6 into a
--- 3-to-30 spread: a bump, or most of a survivor's health bar for crossing a room.
-local POUNCE_MIN_MULTIPLIER = 0.5
-local POUNCE_MAX_MULTIPLIER = 5.0
+-- POUNCE_FULL_DISTANCE. 2x -> 8.5x over 75 studs turns attack.damage 4 into an
+-- 8-to-34 spread: a blow, or a third of a survivor's health for crossing a room.
+local POUNCE_MIN_MULTIPLIER = 2
+local POUNCE_MAX_MULTIPLIER = 8.5
 local POUNCE_FULL_DISTANCE = 75
 
 -- Contact radius while airborne. attack.range is the claw's reach and is the
@@ -105,11 +108,11 @@ local POUNCE_FULL_DISTANCE = 75
 -- start clawing.
 local POUNCE_CONTACT_RADIUS = ATTACK.range
 
--- The arc test raises the sightline this far before checking the far half, which
--- is roughly where the parabola sits at its midpoint. Two rays, not a swept
--- parabola: a Hunter that refuses to leap through a doorway it could clear is a
--- far smaller problem than one that spends a horde's worth of raycasts.
-local ARC_CLEARANCE = 12
+-- The arc test raises the sightline to where the arc is highest before checking
+-- the far half, and never by less than this. Two rays, not a swept parabola: a
+-- Hunter that refuses to leap through a doorway it could clear is a far smaller
+-- problem than one that spends a horde's worth of raycasts.
+local ARC_LEAST = 4
 
 local MIN_AIR_TIME = 0.25 -- ignore the floor for this long; we start on it
 local MAX_AIR_TIME = 2.5 -- a leap that never lands was a leap into geometry
@@ -198,6 +201,8 @@ type State = {
 	victim: Player?,
 	launchFrom: Vector3,
 	airTime: number,
+	flight: number, -- how long this leap takes
+	over: Vector3, -- and the way it goes over the ground
 	ignore: { Instance },
 	floorPin: boolean, -- this pin is a floor pin (decided once, when it lands)
 	pinFloorY: number, -- the floor the seat stands on this frame (eased)
@@ -230,6 +235,8 @@ local function ensure(model: Model): State
 			victim = nil,
 			launchFrom = Vector3.zero,
 			airTime = 0,
+			flight = 0,
+			over = Vector3.zero,
 			-- Reused for every sight test this Hunter ever runs, so the pounce
 			-- check costs no allocation at all.
 			ignore = { model },
@@ -556,9 +563,10 @@ local function backToStalk(model: Model, brain: any, state: State, delay: number
 	-- Whatever this Hunter was going for, it is not going for it now.
 	Support.unclaim(model)
 
-	if not keepSpeed then
-		local humanoid = model:FindFirstChildOfClass("Humanoid")
-		if humanoid then
+	local humanoid = model:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid.JumpPower = DEFINITION.jumpPower -- a leap has its own (Support.leap)
+		if not keepSpeed then
 			humanoid.WalkSpeed = DEFINITION.runSpeed
 		end
 	end
@@ -645,6 +653,10 @@ local function beginCrouch(
 	state.phaseTime = 0
 end
 
+local function flightTo(root: BasePart, at: Vector3): number
+	return Support.flightOver(root.Position, at, POUNCE_SPEED, POUNCE_LEAST, POUNCE_MOST)
+end
+
 local function launch(
 	model: Model,
 	brain: any,
@@ -653,23 +665,12 @@ local function launch(
 	targetRoot: BasePart,
 	dt: number
 )
-	local gravity = Workspace.Gravity
-	-- jumpPower is an initial upward velocity, so the flight time is fixed and
-	-- the horizontal speed is what has to cover the gap.
-	local flight = (2 * DEFINITION.jumpPower) / math.max(gravity, 1)
+	local at = Support.aheadOf(targetRoot, flightTo(root, targetRoot.Position), POUNCE_AHEAD)
+	local flight = flightTo(root, at)
 
-	local delta = targetRoot.Position - root.Position
-	local flat = Vector3.new(delta.X, 0, delta.Z)
-	local speed = math.min(flat.Magnitude / flight, POUNCE_MAX_SPEED)
-	local heading = if flat.Magnitude > 0.05 then flat.Unit else root.CFrame.LookVector
-
-	Support.faceTowards(brain, root, targetRoot.Position, dt)
-	root.AssemblyLinearVelocity = heading * speed + Vector3.new(0, DEFINITION.jumpPower, 0)
-
-	local humanoid = model:FindFirstChildOfClass("Humanoid")
-	if humanoid then
-		humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
-	end
+	Support.faceTowards(brain, root, at, dt)
+	state.over = Support.leap(model:FindFirstChildOfClass("Humanoid"), root, at, flight)
+	state.flight = flight
 	Support.playSound("HunterPounce", root)
 	-- Still up in the air, reaching: landing on somebody or on the floor lowers them.
 	Support.telegraph(brain, MAX_AIR_TIME)
@@ -776,7 +777,7 @@ local function stepStalk(model: Model, brain: any, state: State, root: BasePart,
 			root.Position,
 			targetRoot.Position,
 			character,
-			ARC_CLEARANCE,
+			math.max(Support.apexOf(flightTo(root, targetRoot.Position)), ARC_LEAST),
 			"Infected"
 		)
 	then
@@ -805,6 +806,8 @@ end
 
 local function stepFlight(model: Model, brain: any, state: State, root: BasePart, dt: number)
 	state.airTime += dt
+	local left = state.flight - state.airTime
+	state.over = Support.bendLeap(root, targetRootOf(state.target), state.over, left, POUNCE_BEND, dt)
 
 	local survivors: any = Registry.find("SurvivorService")
 	if survivors then

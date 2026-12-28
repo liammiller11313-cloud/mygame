@@ -224,8 +224,10 @@ function DirectorTemperament:getBurstScale(): number
 	return math.max(1 - burst * 0.55, 0.25)
 end
 
-function DirectorTemperament:shouldPairSpecials(): boolean
-	return random:NextNumber() < state.temperament.pairChance
+function DirectorTemperament:shouldPairSpecials(wave: number?): boolean
+	local specials = DirectorConfig.Specials
+	local least = if (wave or 0) >= specials.PairFrom then specials.PairLeast else 0
+	return random:NextNumber() < math.max(state.temperament.pairChance, least)
 end
 
 --[[ True when the next group should come from BEHIND the team rather than from

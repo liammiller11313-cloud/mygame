@@ -46,12 +46,12 @@
 	the sooner they have to leave the place they were winning it from.
 
 	── AND THE COUNTER IS FIRE ─────────────────────────────────────────────────
-	While it BURNS it stops seeding, and its burnDamagePerSecond is 200 — the
-	highest in the game, eight times the Metallic's. That is deliberate
-	symmetry: the Metallic exists partly to take the opening molotov away from a
-	team that throws one at every boss, and this hands it straight back as the
-	whole answer. Fire hurts it most AND stops the floor spreading, which says
-	"this is what you do" without a line of tutorial text.
+	While it BURNS it stops seeding, and each second takes a fiftieth of it. That
+	is deliberate symmetry: the Metallic exists partly to take the opening molotov
+	away from a team that throws one at every boss, and this hands it straight
+	back. The fire goes out a few seconds after it has left the flames
+	(InfectedConfig, burnSeconds), and then it seeds again: burning it buys the
+	floor time, and buying it again is the fight.
 
 	── WHAT IT IS NOT ──────────────────────────────────────────────────────────
 	It is not a damage race. Three thousand health is under a Tank's and half a

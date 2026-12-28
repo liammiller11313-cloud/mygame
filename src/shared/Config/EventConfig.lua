@@ -142,10 +142,10 @@ EventConfig.Frights = table.freeze({
 	Again = 15, -- seconds until the next draw, after one whose moment never came or that nobody was fit for
 })
 
---[[ Nothing starts inside the last stretch of a round. The finale is the hardest
-     part of the mode already; an event landing at 16:30 either does nothing
+--[[ Nothing starts inside the last stretch of a round: this is when the last wave does. The finale is
+     the hardest part of the mode already; an event landing in the middle of it either does nothing
      worth noticing or decides the round, and neither is good. ]]
-EventConfig.NoStartAfter = 900
+EventConfig.NoStartAfter = 770
 
 --[[
 	Back-to-back heavy events are blocked even when the dice allow them.
@@ -343,7 +343,7 @@ export type BonusGoal = {
 	stat: string,
 	-- What a full team of four has to put on it in the event's `duration`.
 	full: number,
-	-- The word after the count on the banner: 12 / 36 INFECTED.
+	-- The word after the count on the banner: 12 / 19 INFECTED.
 	noun: string,
 	-- What the announcement asks for, with the number in it.
 	ask: string,
@@ -355,9 +355,9 @@ export type BonusGoal = {
 
 	A round draws one of `Goals`. `full` is what four players are asked for, and
 	any other number is asked for its share of it, by the same headcount scale the
-	horde itself is sized with (GameModeConfig.Headcount's population): 12, 21,
-	35 or 45 Infected, and 4, 7, 12 or 15 headshots, for one, two, three and four,
-	up to 101 and 34 for eight. Against the kills scripts/economy.py has a team making, that is a
+	horde itself is sized with (GameModeConfig.Headcount's population): 11, 19,
+	31 or 41 Infected, and 4, 6, 10 or 14 headshots, for one, two, three and four,
+	up to 92 and 31 for eight. Against the kills scripts/economy.py has a team making, that is a
 	little over half of what it would have put down in the time anyway: worth
 	hurrying for, and never a reason to go looking for trouble.
 
@@ -396,7 +396,7 @@ local DEFINITIONS: { EventDefinition } = {
 		duration = 120,
 		cooldown = 300,
 		minTime = 60,
-		maxTime = 900,
+		maxTime = 770,
 		minWave = 1,
 		maxWave = 99,
 		repeatable = true,
@@ -417,7 +417,7 @@ local DEFINITIONS: { EventDefinition } = {
 		     has not found its second gun yet is the version of this that is not
 		     fair. ]]
 		minTime = 120,
-		maxTime = 900,
+		maxTime = 770,
 		minWave = 2,
 		maxWave = 99,
 		repeatable = true,
@@ -432,7 +432,7 @@ local DEFINITIONS: { EventDefinition } = {
 		duration = 90,
 		cooldown = 420,
 		minTime = 180,
-		maxTime = 900,
+		maxTime = 770,
 		minWave = 3,
 		maxWave = 99,
 		repeatable = true,
@@ -447,7 +447,7 @@ local DEFINITIONS: { EventDefinition } = {
 		duration = 135,
 		cooldown = 420,
 		minTime = 180,
-		maxTime = 880,
+		maxTime = 770,
 		minWave = 3,
 		maxWave = 99,
 		repeatable = true,
@@ -466,7 +466,7 @@ local DEFINITIONS: { EventDefinition } = {
 		duration = 120,
 		cooldown = 480,
 		minTime = 300,
-		maxTime = 880,
+		maxTime = 770,
 		minWave = 4,
 		maxWave = 99,
 		repeatable = true,
@@ -485,7 +485,7 @@ local DEFINITIONS: { EventDefinition } = {
 		duration = 60,
 		cooldown = 420,
 		minTime = 240,
-		maxTime = 860,
+		maxTime = 755,
 		minWave = 3,
 		maxWave = 99,
 		repeatable = true,
@@ -502,7 +502,7 @@ local DEFINITIONS: { EventDefinition } = {
 		duration = 60,
 		cooldown = 200,
 		minTime = 120,
-		maxTime = 860,
+		maxTime = 755,
 		minWave = 3,
 		maxWave = 99,
 		repeatable = true,
@@ -520,7 +520,7 @@ local DEFINITIONS: { EventDefinition } = {
 		duration = 14,
 		cooldown = 0,
 		minTime = 150,
-		maxTime = 860,
+		maxTime = 755,
 		minWave = 3,
 		maxWave = 99,
 		repeatable = false,
@@ -539,7 +539,7 @@ local DEFINITIONS: { EventDefinition } = {
 		duration = 150,
 		cooldown = 420,
 		minTime = 180,
-		maxTime = 840,
+		maxTime = 735,
 		minWave = 2,
 		maxWave = 99,
 		repeatable = true,
@@ -557,7 +557,7 @@ local DEFINITIONS: { EventDefinition } = {
 		duration = 30,
 		cooldown = 0,
 		minTime = 90,
-		maxTime = 900,
+		maxTime = 770,
 		minWave = 1,
 		maxWave = 99,
 		repeatable = false,
@@ -578,7 +578,7 @@ local DEFINITIONS: { EventDefinition } = {
 		duration = 90,
 		cooldown = 0,
 		minTime = 150,
-		maxTime = 840,
+		maxTime = 735,
 		minWave = 3,
 		maxWave = 99,
 		repeatable = false,
@@ -598,7 +598,7 @@ local DEFINITIONS: { EventDefinition } = {
 		duration = 26,
 		cooldown = 0,
 		minTime = 180,
-		maxTime = 840,
+		maxTime = 735,
 		minWave = 4,
 		maxWave = 99,
 		repeatable = false,
@@ -616,7 +616,7 @@ local DEFINITIONS: { EventDefinition } = {
 		duration = 4,
 		cooldown = 120,
 		minTime = 120,
-		maxTime = 860,
+		maxTime = 755,
 		minWave = 2,
 		maxWave = 99,
 		repeatable = true,

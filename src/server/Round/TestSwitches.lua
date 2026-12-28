@@ -4,7 +4,7 @@
 	show, and two switches that keep a solo test alive long enough to see them.
 
 	── WHY ──────────────────────────────────────────────────────────────────────
-	Three things in this game can only be seen late in a seventeen-minute
+	Three things in this game can only be seen late in a fifteen-minute
 	Classic round. An enchantment book needs a boss killed, and the first boss
 	is wave 5. The Tank's rock needs a Tank, and a solo Tank has to be survived
 	long enough to throw one. Last Light needs the last forty seconds of the
@@ -111,20 +111,28 @@
 	                well, so that buying can be looked at. Paint and charms the
 	                owner always buys
 
-	God and Calm are the two that stay set, and Smith until it is switched off or
+	  Guns:<percent>  every gun does so much of its damage to the zombies from now
+	                on, to find out while playing how strong they ought to be.
+	                Guns:70 is weaker by a third, Guns:100 what the game has.
+	                Blades, bombs and fire are not touched
+	  TankHealth:<percent>  the same for the health of every Tank that comes from
+	                now on. One that is up keeps his
+
+	God, Calm, Guns and TankHealth stay set, and Smith until it is switched off or
 	the session ends (Economy/GunsmithService, which gives it to whoever joins as
-	well). God and Calm are plain booleans in this
-	file, false when every Play session starts, never saved and never
-	replicated. The services they change ask isGod() and isCalm() by name at
-	the moment it matters, a read cheap enough for the damage path, and check
-	RunService:IsStudio() themselves after it, so nothing left in memory could
-	reach a live game:
+	well). They are plain values in this file, off when every Play session
+	starts, never saved and never replicated. The services they change ask
+	isGod(), isCalm(), gunShare() and tankShare() by name at the moment it
+	matters, a read cheap enough for the damage path, and check
+	RunService:IsStudio() themselves, so nothing left in memory could reach a
+	live game:
 
 	  SurvivorService  damage(), the downed and hanging clocks, a ledge's
 	                   catch, and the Humanoid.Died handler, which turns a
 	                   death the engine causes (the void, a Brickbattle tool)
 	                   into a respawn at a spawn point
 	  InfectedService  spawn(), the one door every infected comes through
+	  DamageService    applyDamage(), for a bullet or a pellet
 	  DirectorService  its spawn queue, before any placement search
 
 	Neither ends with the round, so every wave 1 says which are still on.
@@ -191,6 +199,9 @@ local nextSpecial = 1
      Studio. Nothing saves them and nothing replicates them. ]]
 local godOn = false
 local calmOn = false
+
+-- What Guns and TankHealth are set to, as a share of what the game has. The same rules.
+local shares = { Guns = 1, TankHealth = 1 }
 
 local function report(value: string, text: string)
 	print(string.format("[TestSwitches] FL_DebugTest %q: %s", value, text))
@@ -725,7 +736,7 @@ end
 	lobby countdown, or the main menu) are exactly what a real ending gets.
 
 	It is for checking what happens after a round without playing one out:
-	seventeen minutes for a Classic win, and a Campaign round has to light
+	fifteen minutes for a Classic win, and a Campaign round has to light
 	every tower and survive the finale. A command bar cannot call endRound
 	itself, because it gets its own copy of the game's modules, not the ones
 	running the round. A Campaign win this way skips the finale and the escape
@@ -797,6 +808,41 @@ end
      the Director's spawn queue ask, with the same Studio check of their own. ]]
 function TestSwitches.isCalm(): boolean
 	return calmOn
+end
+
+-- What a gun's damage and a Tank's health are to be multiplied by. One, unless somebody is trying them out.
+function TestSwitches.gunShare(): number
+	return shares.Guns
+end
+
+function TestSwitches.tankShare(): number
+	return shares.TankHealth
+end
+
+local function setShare(value: string, which: string, argument: string?): string
+	local percent = tonumber((string.gsub(argument or "", "%%$", "")))
+	if not percent or percent ~= percent or percent < 10 or percent > 1000 then
+		return refuse(
+			value,
+			string.format(
+				"it takes percent of what the game has, from 10 to 1000: %s:70, or %s:100 for none of it. It is at %d",
+				which,
+				which,
+				math.round(shares[which] * 100)
+			)
+		)
+	end
+	shares[which] = percent / 100
+	report(
+		value,
+		if which == "Guns"
+			then string.format(
+				"every gun does %d%% of its damage to the zombies from now on",
+				math.round(percent)
+			)
+			else string.format("every Tank from now on has %d%% of his health", math.round(percent))
+	)
+	return "done"
 end
 
 --[[ What a God or Calm value asks for: "on" or "off" in any case, or nothing
@@ -1242,6 +1288,12 @@ function TestSwitches:debugTest(value: string): string
 	if key == "smith" then
 		return setSmith(value, argument)
 	end
+	if key == "guns" then
+		return setShare(value, "Guns", argument)
+	end
+	if key == "tankhealth" then
+		return setShare(value, "TankHealth", argument)
+	end
 	if key == "wall" then
 		return callWall(value, argument)
 	end
@@ -1307,7 +1359,7 @@ function TestSwitches:debugTest(value: string): string
 		value,
 		string.format(
 			"not a test switch; the values are Book, Book:<%s>, Special, Special:<%s>, Tank, LastLight, Dark, Restock, LootRoom, God (God:on, "
-				.. "God:off), Calm (Calm:on, Calm:off), Smith (Smith:on, Smith:off), Wall (Wall:fake), Crying, Nest, EndRound (EndRound:win, EndRound:wipe), Poses "
+				.. "God:off), Calm (Calm:on, Calm:off), Smith (Smith:on, Smith:off), Guns:<percent>, TankHealth:<percent>, Wall (Wall:fake), Crying, Nest, EndRound (EndRound:win, EndRound:wipe), Poses "
 				.. "(Poses:off, Poses:cycle, Poses:<column>, Poses:down:<name>, Poses:hang:<name>, "
 				.. "Poses:pin:<Kind>:<name>, Poses:up:<name>), Models (Models:<group>, Models:off), Tour (Tour:paid), Intro, "
 				.. "Voices (Voices:Dana) and Voice:<moment>",
@@ -1341,7 +1393,7 @@ function TestSwitches:start()
 		end
 	end)
 
-	--[[ God and Calm outlive the round they were set in, so the top of every
+	--[[ These outlive the round they were set in, so the top of every
 	     round says which are still on. A tester who forgot one would
 	     otherwise read a quiet wave, or a survivor who will not go down, as a
 	     bug in the game. Under the same prefix as every other line here, or
@@ -1359,6 +1411,11 @@ function TestSwitches:start()
 			end
 			if calmOn then
 				table.insert(on, "Calm")
+			end
+			for which, share in shares do
+				if share ~= 1 then
+					table.insert(on, string.format("%s:%d", which, math.round(share * 100)))
+				end
 			end
 			if #on > 0 then
 				print(

@@ -24,7 +24,7 @@
 	second and a half. See THE WINDOW below — it is the answer to a Tank that was
 	otherwise beaten purely by spending ammunition.
 
-	Fire is the intended counter — burnDamagePerSecond is 150, six times a
+	Fire is the intended counter — burnDamagePerSecond is 80, three times a
 	Common's — and that lives in InfectedService's ignite path, not here.
 
 	The music reacts to Attributes.Game.TankActive, which InfectedService owns and

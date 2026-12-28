@@ -3,7 +3,7 @@
 	GameModeConfig — the round structure.
 
 	Fading Light is not a campaign game. There are no safe rooms and no chapters.
-	A round is a fixed 17 minutes of holding out against fifteen escalating waves,
+	A round is a fixed 15 minutes of holding out against fifteen escalating waves,
 	and the only question is whether the team is still standing at the end.
 
 	That changes what the AI Director is for. In Left 4 Dead the Director decides
@@ -46,6 +46,7 @@ export type WaveShape = {
 	lull: number?, -- seconds between two walls, and `again` of a second quiet, none if it is not given
 	again: number?,
 	room: number?, -- how far over the wave's own number of bodies a wall may go
+	bodies: number?, -- how much of the bodies a wave like it is worth: less, where a boss is the fight
 }
 
 export type WaveDefinition = {
@@ -67,6 +68,10 @@ export type WaveDefinition = {
 	     wave, and the callout is spoken from its result. ]]
 	bossPool: { string }?,
 	bossPoolChance: number?,
+	--[[ And how often a Witch is out there as well, whatever else the wave sends: put
+	     down in the break before it, far off and crying. She was one wave in
+	     fifteen, and most rounds never met her. ]]
+	witchChance: number?,
 	--[[ Whether a Tank this wave releases may bring company. Off unless a wave
 	     says otherwise, because the wave that teaches the Tank must send exactly
 	     one — see the pack notes below GameModeConfig.Waves. ]]
@@ -78,24 +83,27 @@ export type WaveDefinition = {
 }
 
 --[[
-	Fifteen waves totalling exactly 17:00 including the opening prep window.
+	Fifteen waves totalling exactly 15:00 including the opening prep window.
 
-	  prep 15s + waves 830s + breathers 175s = 1020s
+	  prep 15s + waves 744s + breathers 141s = 900s
+
+	(It was 17:00 until alpha 79y. Campaign has no end to its clock and keeps the longer waves of
+	that time: CampaignConfig.Ladder.Longer.)
 
 	── WHY FIFTEEN AND NOT SEVEN ───────────────────────────────────────────────
-	The round used to be seven long waves. Same seventeen minutes, same total
+	The round used to be seven long waves. Same length, same total
 	horde, but the shape was wrong for what this game actually is: a wave-defence
 	round where the number on the screen IS the score. Seven of anything does not
 	feel like an achievement to count through, and a 180-second wave is long
 	enough that a team stops experiencing it as a wave at all — it becomes
 	weather.
 
-	Fifteen short waves fix both. A wave is now 36 to 62 seconds with a 10-to-15
+	Fifteen short waves fix both. A wave is now 30 to 58 seconds with an 8-to-12
 	second breather behind it, so the cycle of "brace, fight, breathe, brace"
 	runs fifteen times instead of seven and the count climbs fast enough to be
 	worth watching. Nothing about the total pressure changed: the population
-	curve is the same weighted average across the same 830 seconds of fighting,
-	so a round still costs the same ammunition and pays the same money. It is the
+	curve is the same weighted average across the same seconds of fighting,
+	so a round still cost the same ammunition and paid the same money. It is the
 	same round with more punctuation.
 
 	The breathers are shorter than they were, and that is the one real trade.
@@ -105,74 +113,83 @@ export type WaveDefinition = {
 	that job without adding five minutes to the round.
 
 	── THE SHAPE ───────────────────────────────────────────────────────────────
-	  1-4    teach. No specials at all for the first two; one from wave 3. The
-	         fourth is the first that comes from behind.
-	  5      the first Tank, and the first time the team has to move as a unit.
-	  6-7    the aftermath, and the first wave that does not let up: two walls,
-	         one on the heels of the other.
-	  8      the Witch, on top of a horde: something to fear that is not a
-	         bullet sponge.
+	The owner's own plan for the fifteen minutes (December), in waves:
 
-	Bosses land on 5, 8, 11 and 15 — one every three waves.
-	  9-14   the long climb. A second Tank at 11 and, by 14, four specials alive
-	         at once. Ten is one long silence and one huge wall. Thirteen is
-	         where the light finally goes.
-	  15     the finale. One Tank, but not one of THOSE Tanks — see
-	         `bossTier` and InfectedConfig.EliteTiers. 144 seconds, the longest
-	         wave in the round by a factor of two, and the honest expectation is
-	         that most teams die on it.
+	  1-3    PREPARATION. Few of them and long breaks: look round, loot, get
+	         ready. Two breaks in three put things out again (`itemDropChance`),
+	         and there is one special in the third.
+	  4-6    ESCALATION. More of everything, a special at a time, the first
+	         events. The fourth is the first that comes from behind; the fifth
+	         brings the first Tank, and the first time the team has to move as a
+	         unit.
+	  7-9    PRESSURE. Two or three specials at a time and short breaks. Seven does not
+	         let up, two walls, one on the heels of the other. Eight has the Witch
+	         on top of a horde: something to fear that is not a bullet sponge.
+	  10-12  SURVIVAL. Ten is one long silence and one huge wall, eleven the
+	         second Tank, or a Metallic in his place. And after each of them there
+	         is nearly always something to find.
+	  13-14  THE FINAL STRETCH. Hardly a break. Thirteen is where the light
+	         finally goes; fourteen lets four specials be up at once.
+	  15     THE FINAL STAND. One Tank, but not one of THOSE Tanks: see
+	         `bossTier` and InfectedConfig.EliteTiers. The longest wave in the
+	         round by a factor of two, and the honest expectation is that most
+	         teams die on it.
+
+	Bosses land on 5, 8, 11 and 15, one every three waves, and those waves are
+	longer than their neighbors: the fight is meant to end in the wave it began in.
 ]]
 GameModeConfig.Waves = {
 	{
 		index = 1,
 		name = "First Contact",
-		duration = 36,
-		breather = 10,
-		populationScale = 0.50,
+		duration = 30,
+		breather = 11,
+		populationScale = 0.46,
 		spawnRateScale = 0.75,
 		maxSpecialsAlive = 0,
 		specialInterval = 0,
 		bosses = {},
-		itemDropChance = 0.30,
+		itemDropChance = 0.65,
 		announcement = "THEY'RE COMING",
 	},
 	{
 		index = 2,
 		name = "Stirring",
-		duration = 38,
-		breather = 10,
-		populationScale = 0.58,
+		duration = 32,
+		breather = 11,
+		populationScale = 0.54,
 		spawnRateScale = 0.80,
 		maxSpecialsAlive = 0,
 		specialInterval = 0,
 		bosses = {},
-		itemDropChance = 0.35,
+		itemDropChance = 0.65,
 		announcement = "MORE OF THEM",
 	},
 	{
 		index = 3,
 		name = "Spreading",
-		duration = 40,
+		duration = 34,
 		breather = 12,
-		populationScale = 0.66,
+		populationScale = 0.62,
 		spawnRateScale = 0.85,
 		maxSpecialsAlive = 1,
-		specialInterval = 40,
+		specialInterval = 28,
 		bosses = {},
-		itemDropChance = 0.40,
+		itemDropChance = 0.65,
 		announcement = "THEY KNOW WHERE YOU ARE",
 	},
 	{
 		index = 4,
 		name = "Swarm",
-		duration = 42,
-		breather = 12,
+		duration = 36,
+		breather = 10,
 		populationScale = 0.74,
 		spawnRateScale = 0.90,
 		maxSpecialsAlive = 1,
-		specialInterval = 36,
+		specialInterval = 25,
 		bosses = {},
-		itemDropChance = 0.45,
+		witchChance = 0.15,
+		itemDropChance = 0.60,
 		announcement = "HOLD THE LINE",
 		-- And the line is behind them.
 		shape = { from = "behind" },
@@ -180,39 +197,43 @@ GameModeConfig.Waves = {
 	{
 		index = 5,
 		name = "Heavy",
-		duration = 44,
+		duration = 46,
 		breather = 12,
 		populationScale = 0.82,
 		spawnRateScale = 0.95,
-		maxSpecialsAlive = 2,
-		specialInterval = 32,
+		maxSpecialsAlive = 1,
+		specialInterval = 25,
 		bosses = { Enums.Infected.Tank },
-		itemDropChance = 0.70,
+		itemDropChance = 0.90,
 		announcement = "TANK INBOUND",
+		-- One wall and no more, and not a big one: the fight is with him.
+		shape = { walls = 1, bodies = 0.6 },
 	},
 	{
 		index = 6,
 		name = "Aftermath",
-		duration = 46,
-		breather = 14,
+		duration = 40,
+		breather = 10,
 		populationScale = 0.90,
 		spawnRateScale = 1.00,
 		maxSpecialsAlive = 2,
-		specialInterval = 30,
+		specialInterval = 22,
 		bosses = {},
-		itemDropChance = 0.45,
+		witchChance = 0.25,
+		itemDropChance = 0.60,
 		announcement = "KEEP MOVING",
 	},
 	{
 		index = 7,
 		name = "No Let Up",
-		duration = 48,
-		breather = 12,
-		populationScale = 0.98,
+		duration = 42,
+		breather = 9,
+		populationScale = 1.02,
 		spawnRateScale = 1.05,
 		maxSpecialsAlive = 2,
-		specialInterval = 28,
+		specialInterval = 20,
 		bosses = {},
+		witchChance = 0.30,
 		itemDropChance = 0.50,
 		announcement = "NO LET UP",
 		-- What it says: a second wall on the heels of the first.
@@ -221,12 +242,12 @@ GameModeConfig.Waves = {
 	{
 		index = 8,
 		name = "The Crying",
-		duration = 50,
-		breather = 12,
-		populationScale = 1.06,
+		duration = 46,
+		breather = 11,
+		populationScale = 1.08,
 		spawnRateScale = 1.08,
-		maxSpecialsAlive = 3,
-		specialInterval = 26,
+		maxSpecialsAlive = 2,
+		specialInterval = 20,
 		bosses = { Enums.Infected.Witch },
 		--[[ She is out already when this begins: put down in the break before
 		     it, where she can be heard (RoundService's _enterBreather). With a
@@ -238,46 +259,49 @@ GameModeConfig.Waves = {
 		bossPool = { Enums.Infected.Tank },
 		bossPoolChance = 0.30,
 		bossPack = true,
-		itemDropChance = 0.60,
+		itemDropChance = 0.80,
 		announcement = "SOMETHING IS CALLING THEM",
+		shape = { walls = 1, bodies = 0.7 },
 	},
 	{
 		index = 9,
 		name = "Cornered",
-		duration = 52,
-		breather = 14,
-		populationScale = 1.14,
+		duration = 46,
+		breather = 9,
+		populationScale = 1.16,
 		spawnRateScale = 1.12,
 		maxSpecialsAlive = 3,
-		specialInterval = 26,
+		specialInterval = 17,
 		bosses = {},
+		witchChance = 0.30,
 		itemDropChance = 0.50,
 		announcement = "THEY HAVE THE STREETS",
 	},
 	{
 		index = 10,
 		name = "Overrun",
-		duration = 54,
-		breather = 14,
-		populationScale = 1.22,
+		duration = 48,
+		breather = 9,
+		populationScale = 1.26,
 		spawnRateScale = 1.16,
 		maxSpecialsAlive = 3,
-		specialInterval = 24,
+		specialInterval = 16,
 		bosses = {},
-		itemDropChance = 0.55,
+		witchChance = 0.30,
+		itemDropChance = 0.80,
 		announcement = "OVERRUN",
 		-- Nothing, for much too long. Then all of it at once.
-		shape = { stalk = 20, walls = 1, surge = 18, room = 1.7 },
+		shape = { stalk = 16, walls = 1, surge = 18, room = 1.7 },
 	},
 	{
 		index = 11,
 		name = "Iron",
-		duration = 56,
-		breather = 12,
-		populationScale = 1.30,
+		duration = 58,
+		breather = 11,
+		populationScale = 1.32,
 		spawnRateScale = 1.20,
 		maxSpecialsAlive = 3,
-		specialInterval = 24,
+		specialInterval = 17,
 		bosses = { Enums.Infected.Tank },
 		--[[ Three ways this wave can go, which is the most any wave gets. By
 		     eleven the team has fought a Tank and a Witch and has a plan for
@@ -285,64 +309,68 @@ GameModeConfig.Waves = {
 		bossPool = { Enums.Infected.Metallic, Enums.Infected.Witch },
 		bossPoolChance = 0.40,
 		bossPack = true,
-		itemDropChance = 0.70,
+		itemDropChance = 0.90,
 		announcement = "ANOTHER ONE",
+		shape = { bodies = 0.7 },
 	},
 	{
 		index = 12,
 		name = "Breaking",
-		duration = 58,
-		breather = 14,
-		populationScale = 1.38,
+		duration = 50,
+		breather = 9,
+		populationScale = 1.40,
 		spawnRateScale = 1.24,
 		maxSpecialsAlive = 4,
-		specialInterval = 22,
+		specialInterval = 15,
 		bosses = {},
-		itemDropChance = 0.55,
+		witchChance = 0.35,
+		itemDropChance = 0.80,
 		announcement = "IT IS NOT STOPPING",
 	},
 	{
 		index = 13,
 		name = "The Dark",
-		duration = 60,
-		breather = 12,
-		populationScale = 1.46,
+		duration = 52,
+		breather = 8,
+		populationScale = 1.50,
 		spawnRateScale = 1.28,
 		maxSpecialsAlive = 4,
-		specialInterval = 20,
+		specialInterval = 14,
 		--[[ No boss, deliberately. Bosses land on 5, 8, 11 and 15 — one every
 		     three waves, which is a rhythm a team can feel coming — and thirteen
 		     is where the map goes properly dark instead (see AtmosphereService).
 		     The darkness is this wave's event; a Witch on top of it would be the
 		     thing the team remembers and the dark would be scenery. ]]
 		bosses = {},
+		witchChance = 0.35,
 		itemDropChance = 0.60,
 		announcement = "THE LIGHTS ARE GOING",
 		-- The longest silence of the round, for the lights to go out in.
-		shape = { stalk = 24, walls = 1, surge = 16 },
+		shape = { stalk = 19, walls = 1, surge = 16 },
 	},
 	{
 		index = 14,
 		name = "Everything",
-		duration = 62,
-		breather = 15,
-		populationScale = 1.54,
+		duration = 54,
+		breather = 9,
+		populationScale = 1.58,
 		spawnRateScale = 1.32,
 		maxSpecialsAlive = 4,
-		specialInterval = 20,
+		specialInterval = 14,
 		bosses = {},
-		itemDropChance = 0.75,
+		witchChance = 0.35,
+		itemDropChance = 0.80,
 		announcement = "EVERYTHING THEY HAVE LEFT",
 	},
 	{
 		index = 15,
 		name = "Last Light",
-		duration = 144,
+		duration = 130,
 		breather = 0,
 		populationScale = 1.70,
 		spawnRateScale = 1.40,
 		maxSpecialsAlive = 5,
-		specialInterval = 16,
+		specialInterval = 13,
 		bosses = { Enums.Infected.Tank },
 		--[[ The wave the whole round is counting up to. Its Tank is spawned
 		     through InfectedConfig.EliteTiers rather than as an ordinary one: same
@@ -356,6 +384,7 @@ GameModeConfig.Waves = {
 		bossPoolChance = 0.50,
 		itemDropChance = 0.00,
 		announcement = "SURVIVE",
+		shape = { walls = 5 },
 	},
 } :: { WaveDefinition }
 
@@ -574,7 +603,23 @@ function GameModeConfig.rollBosses(
 		end
 	end
 
+	-- She comes on top of the rest, and never twice.
+	if not fixed and (wave.witchChance or 0) > 0 and rng:NextNumber() < (wave.witchChance :: number) then
+		local out = false
+		for _, release in releases do
+			out = out or release.kind == Enums.Infected.Witch
+		end
+		if not out then
+			table.insert(releases, { kind = Enums.Infected.Witch, tier = nil })
+		end
+	end
+
 	return releases
+end
+
+-- Whether a wave can send any boss at all.
+function GameModeConfig.mayRelease(wave: WaveDefinition): boolean
+	return #wave.bosses > 0 or (wave.witchChance or 0) > 0
 end
 
 --[[
@@ -659,32 +704,37 @@ export type HeadcountRow = {
 
 --[[
 	── AND THE BOSS BAR ────────────────────────────────────────────────────────
-	A median primary does about 130 damage a second, reloads and all
-	(scripts/weapon_balance.py). Four survivors put the finale's 9,000 down in under
+	A median primary does about 90 damage a second, reloads and all
+	(scripts/weapon_balance.py). Four survivors put the finale's 7,200 down in
 	twenty seconds of that, which is the ninety-second fight the Apex was made to be
-	once the dodging is added back. One survivor needs seventy seconds of PERFECT
-	uptime while the thing chases them, and the finale wave is 144 seconds long: with
+	once the dodging is added back. One survivor would need eighty seconds of PERFECT
+	uptime while the thing chases them, and the finale wave is 130 seconds long: with
 	a full bar it was not a hard fight alone, it could not be won.
 
 	A boss fight alone is also worse than its bar: nobody else draws its attention
-	and nobody picks you up. So alone an Apex has 1,800.
+	and nobody picks you up. So alone an Apex has 1,080.
 ]]
 --[[
 	── WHAT THE GUNS TAKE OUT OF IT ────────────────────────────────────────────
 	The waves and the table below were written for guns that put any Common down with one
-	round to the head. The ones the game has now need about half as many rounds again, so of
+	round to the head. The ones the game has now need two or three times as many, so of
 	everything that comes at the team, this much comes: how many are up, a panic's waves,
-	a nest, the bonus goal (`population`), how often a special does (`specialPace`), and how
-	much a boss has (`bossHealth`), so that he stands as long as he did. The Tank's own number
-	is not one of them: he is meant to stand longer.
+	a nest, the bonus goal (`population`).
 	What a wave's walls are worth in bodies has the same share in it already
 	(DirectorConfig.WaveShape.BodiesPerSecond).
 
-	It is meant to be a harder night than it was, not the same one: bots who play as they did
-	then get about a wave less far with it. At two thirds they got as far as before. Move this
-	and that number together, and nothing else, when every gun changes at once.
+	It is meant to be a harder night than it was, not the same one. When the guns lost another
+	third (alpha 79y: they were "way too buffed") this went down by only a tenth, for with fewer
+	zombies to go with it nobody had noticed the first time, and that tenth is for the specials,
+	who do get hold of somebody now. How often a special comes had the same share in it for one
+	version, and nobody met them any more: see SpecialHealth.
+
+	BOSS_SHARE is the same for how much a boss has (`bossHealth`), so that a usual team has him
+	down in about the time it did. The Tank's own column is not one of them: he is meant to stand
+	longer.
 ]]
-local SHARE = 0.75
+local SHARE = 0.68
+local BOSS_SHARE = 0.6
 
 local function row(
 	population: number,
@@ -701,8 +751,8 @@ local function row(
 		population = population * SHARE,
 		spawnRate = spawnRate,
 		specials = specials,
-		specialPace = specialPace * SHARE,
-		bossHealth = bossHealth * SHARE,
+		specialPace = specialPace,
+		bossHealth = bossHealth * BOSS_SHARE,
 		tankHealth = tankHealth,
 		secondTank = secondTank,
 		thirdTank = thirdTank,
@@ -712,20 +762,41 @@ end
 
 GameModeConfig.Headcount = table.freeze({
 	--  horde  speed  specials  pace  boss  Tank   2nd    3rd Tank  holders from
-	row(0.27, 0.50, 0.29, 0.33, 0.20, 0.13, 0.00, 0.00, 8),
-	row(0.46, 0.64, 0.40, 0.56, 0.43, 0.33, 0.00, 0.00, 1),
-	row(0.77, 0.89, 0.74, 0.86, 0.76, 0.80, 0.00, 0.00, 1),
+	row(0.27, 0.50, 0.34, 0.32, 0.15, 0.12, 0.00, 0.00, 8),
+	row(0.46, 0.64, 0.50, 0.62, 0.43, 0.28, 0.00, 0.00, 1),
+	row(0.77, 0.89, 0.85, 0.88, 0.76, 0.62, 0.00, 0.00, 1),
 	--[[ Four is 1.0 across the board by definition: it is the team the wave
 	     table was written against, and a scale that touched it would be a
 	     retune of every wave hiding in a lookup. The Tank's column is the one that
 	     is not measured from there: it is set so that he stands for about a minute,
-	     and half of one against somebody alone or two. ]]
-	row(1.00, 1.00, 1.00, 1.00, 1.00, 0.90, 0.35, 0.00, 1),
-	row(1.30, 1.30, 1.20, 1.35, 1.25, 1.15, 0.45, 0.22, 1),
-	row(1.60, 1.60, 1.40, 1.65, 1.50, 1.40, 0.55, 0.25, 1),
-	row(1.92, 1.90, 1.60, 2.00, 1.70, 1.60, 0.65, 0.30, 1),
-	row(2.25, 2.20, 1.80, 2.30, 1.90, 1.80, 0.75, 0.35, 1),
+	     and a little less against somebody alone or two. ]]
+	row(1.00, 1.00, 1.00, 1.00, 1.00, 0.74, 0.35, 0.00, 1),
+	row(1.30, 1.30, 1.20, 1.35, 1.25, 0.92, 0.45, 0.22, 1),
+	row(1.60, 1.60, 1.40, 1.65, 1.50, 1.10, 0.55, 0.25, 1),
+	row(1.92, 1.90, 1.60, 2.00, 1.70, 1.25, 0.65, 0.30, 1),
+	row(2.25, 2.20, 1.80, 2.30, 1.90, 1.42, 0.75, 0.35, 1),
 }) :: { HeadcountRow }
+
+--[[
+	── AND THE SPECIALS ARE TOUGHER FOR A TEAM ─────────────────────────────────
+	Alone, one of them is somebody's whole fight. Three who turn round and shoot at once had the same
+	one down before he had done anything, and with that Classic was a queue of Commons ("special
+	infected have low hp and they barely ever attack people"). So in Classic and in Campaign each has
+	this many times his health by how many play. Not in VERSUS, where a player is in him, and not in
+	EVERY MAN FOR THEMSELVES, where nobody shoots him with you.
+
+	The other half of it is that whoever HOLDS somebody takes more from everything
+	(GameConfig.HolderTakes): hard to stop on his way, quickly shot off a friend.
+]]
+GameModeConfig.SpecialHealth = table.freeze({ 1, 1.05, 1.15, 1.25, 1.35, 1.45, 1.55, 1.65 })
+
+function GameModeConfig.specialHealth(players: number, mode: any): number
+	if mode ~= GameModeConfig.Modes.Classic and mode ~= GameModeConfig.Modes.Campaign then
+		return 1
+	end
+	local scales = GameModeConfig.SpecialHealth
+	return scales[math.clamp(math.floor(tonumber(players) or 1), 1, #scales)]
+end
 
 --[[ The row for a headcount, clamped into the table. The one reader of it: an
      empty server and a ninth player both get an answer rather than a nil index. ]]
@@ -747,6 +818,9 @@ end
 
 	And who comes while another one is still up (`alone` is false), the second and third of a pack,
 	has PackTank of it: two of the long ones would be a wall and not a fight.
+
+	`form` is how hard this team hits (server/Round/TeamForm): one for a usual one, more for a good one. Both
+	columns are for a usual team, and where the team fights him together it is multiplied by that.
 ]]
 GameModeConfig.PackTank = 0.4
 
@@ -755,15 +829,48 @@ function GameModeConfig.bossScale(
 	players: number,
 	mode: any,
 	tier: string?,
-	alone: boolean
+	alone: boolean,
+	form: number?
 ): number
 	local crew = GameModeConfig.headcountRow(players)
-	local together = mode ~= GameModeConfig.Modes.Versus and mode ~= GameModeConfig.Modes.EveryMan
-	if kind == Enums.Infected.Tank and tier == nil and together then
-		return if alone then crew.tankHealth else crew.tankHealth * GameModeConfig.PackTank
+	if mode == GameModeConfig.Modes.Versus or mode == GameModeConfig.Modes.EveryMan then
+		return crew.bossHealth
 	end
-	return crew.bossHealth
+	local scale = crew.bossHealth
+	if kind == Enums.Infected.Tank and tier == nil then
+		scale = if alone then crew.tankHealth else crew.tankHealth * GameModeConfig.PackTank
+	end
+	return scale * (form or 1)
 end
+
+--[[
+	How a team is sized up for that. A usual player hits with `Hits` of their shots and has `Gun`, the one
+	everybody starts with: that is a form of one. Two in three with a good rifle is about two.
+
+	A blast that hits with one pellet counts as a hit, so a shotgun is taken for `Blast` of what it says.
+	Fewer than `Shots` of them say nothing yet, and are taken for a usual player's.
+]]
+GameModeConfig.Form = table.freeze({
+	Enabled = true,
+	Hits = 0.45,
+	Gun = Enums.Weapon.UMP45,
+	Blast = 0.6,
+	Shots = 40,
+	Least = 0.65,
+	Most = 2.25,
+})
+
+--[[
+	The same number for the special infected, each of the three within these two. `Come`: the wait for the
+	next is divided by it, so that a team that shoots badly has half as long again. `Alive`: how many of
+	those a wave allows may be there at once. `Health`: how much one stands, over and above SpecialHealth.
+	In Classic and in Campaign only.
+]]
+GameModeConfig.SpecialForm = table.freeze({
+	Come = table.freeze({ 0.65, 1.05 }),
+	Alive = table.freeze({ 0.6, 0.85 }),
+	Health = table.freeze({ 0.85, 1.15 }),
+}) :: { [string]: { number } }
 
 GameModeConfig.Classic = table.freeze({
 	PrepDuration = 15, -- the calm before wave 1: pick up a gun, find your team
@@ -791,7 +898,7 @@ GameModeConfig.Classic = table.freeze({
 		between agreeing and being shot at.
 	]]
 	ReadyCap = 45,
-	TotalDuration = 1020, -- 17:00, the number the round timer counts down from
+	TotalDuration = 900, -- 15:00, the number the round timer counts down from
 	MaxPlayers = 8,
 	MinPlayersToStart = 1, -- solo is allowed; the Director scales down for it
 

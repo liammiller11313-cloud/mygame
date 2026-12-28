@@ -24,7 +24,7 @@
 	into their lifetime totals, and publish the fields that MOVED. Not all of
 	them — ProfileService.recordLifetime returns which changed, and a Best that
 	was not beaten did not change. Three boards, four players, one round every
-	seventeen minutes; publishing only what moved keeps that comfortably inside a
+	fifteen minutes; publishing only what moved keeps that comfortably inside a
 	budget that is measured per minute.
 
 	The same fold keeps two things no board shows: the campaigns a player has got

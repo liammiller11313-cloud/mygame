@@ -10,8 +10,9 @@ stageOf, extend, build, finale) and runs the port against GameModeConfig and
 CampaignConfig as they are written, so what it checks is the schedule the
 round plays:
 
-  * rungs 1 to 14 are GameModeConfig.Waves[1..14] field for field, and start
-    and end on exactly Classic's seconds, breathers included;
+  * rungs 1 to 14 are GameModeConfig.Waves[1..14] field for field, but for the
+    four CampaignConfig.Ladder changes: each lasts Longer times Classic's, to
+    the second and breathers included, and has its specials later and fewer;
   * the stage (FL_WaveIndex) never passes StageCap before the finale, so the
     wave bonus, wave XP, quests, events, sleepers and joining all see a number
     in Classic's range however long a team stalls;
@@ -37,7 +38,7 @@ plays.
 Then the Classic invariants (the build plan's section 15.5): RoundService still
 holds every Classic objective line and callout verbatim, each in the arm of its
 `mode == CAMPAIGN` branch that Classic takes, the unconditional Victory at the
-schedule's end, Classic's seventeen-minute clock and the Classic-only modifier
+schedule's end, Classic's fifteen-minute clock and the Classic-only modifier
 roll; and every Campaign edit to a shared system is still behind its guard (in
 RoundService every branch and every Campaign-only method's refusal, see
 ROUND_GUARDS, and in WaveController and OverlayController the HUD's, see
@@ -439,9 +440,21 @@ except (ConfigError, OSError, KeyError, ValueError, AttributeError, IndexError, 
 
 LUAU_PORTED = (
     (
+        "local function ladderRow(",
+        "ladder_row",
+        "local function ladderRow(rung: number): any "
+        "local row = table.clone(GameModeConfig.Waves[math.max(rung, 1)]) "
+        "row.duration = CampaignConfig.waveSeconds(row.duration) "
+        "row.breather = CampaignConfig.waveSeconds(row.breather) "
+        "row.specialInterval *= LADDER.SpecialsLater "
+        "if row.maxSpecialsAlive > 1 then "
+        "row.maxSpecialsAlive = math.max(row.maxSpecialsAlive - LADDER.SpecialsFewer, 1) end "
+        "return table.freeze(row) end",
+    ),
+    (
         "local function overtimeRow(",
         "overtime_row",
-        "local function overtimeRow(rung: number): any local base = GameModeConfig.Waves[LADDER.Rows] "
+        "local function overtimeRow(rung: number): any local base = Ladder.rowFor(LADDER.Rows) "
         "local k = rung - LADDER.Rows local tank = k % LADDER.OvertimeTankEvery == 0 "
         "local row = table.clone(base) row.name = LADDER.OvertimeName "
         "row.populationScale = base.populationScale "
@@ -452,16 +465,16 @@ LUAU_PORTED = (
         "row.specialInterval = math.max(base.specialInterval - LADDER.OvertimeIntervalStep * k, "
         "LADDER.OvertimeIntervalFloor) "
         "row.bosses = table.freeze(if tank then {Enums.Infected.Tank} else {}) row.bossPool = nil "
-        "row.bossPoolChance = nil row.bossPack = false "
+        "row.bossPoolChance = nil row.bossPack = false row.witchChance = nil "
         "row.announcement = if tank then LADDER.OvertimeTankAnnouncement else LADDER.OvertimeAnnouncement "
         "return table.freeze(row) end",
     ),
     (
         "function Ladder.rowFor(",
         "row_for",
-        "function Ladder.rowFor(rung: number): any if rung <= LADDER.Rows then "
-        "return GameModeConfig.Waves[math.max(rung, 1)] end local row = overtimeRows[rung] "
-        "if not row then row = overtimeRow(rung) overtimeRows[rung] = row end return row end",
+        "function Ladder.rowFor(rung: number): any local row = rows[rung] "
+        "if not row then row = if rung <= LADDER.Rows then ladderRow(rung) else overtimeRow(rung) "
+        "rows[rung] = row end return row end",
     ),
     (
         "function Ladder.stageOf(",
@@ -507,11 +520,25 @@ LUAU_PORTED = (
 )
 
 PHASE = {"Prep": "Prep", "Active": "Active", "Breather": "Breather"}
-_overtime_rows = {}
+_rows = {}
+
+
+def wave_seconds(seconds):
+    return math.floor(seconds * LADDER["Longer"] + 0.5)
+
+
+def ladder_row(rung):
+    row = dict(WAVES[max(rung, 1) - 1])
+    row["duration"] = wave_seconds(row["duration"])
+    row["breather"] = wave_seconds(row["breather"])
+    row["specialInterval"] *= LADDER["SpecialsLater"]
+    if row["maxSpecialsAlive"] > 1:
+        row["maxSpecialsAlive"] = max(row["maxSpecialsAlive"] - LADDER["SpecialsFewer"], 1)
+    return row
 
 
 def overtime_row(rung):
-    base = WAVES[LADDER["Rows"] - 1]
+    base = row_for(LADDER["Rows"])
     k = rung - LADDER["Rows"]
     tank = k % LADDER["OvertimeTankEvery"] == 0
     row = dict(base)
@@ -532,16 +559,15 @@ def overtime_row(rung):
     row.pop("bossPool", None)
     row.pop("bossPoolChance", None)
     row["bossPack"] = False
+    row.pop("witchChance", None)
     row["announcement"] = LADDER["OvertimeTankAnnouncement"] if tank else LADDER["OvertimeAnnouncement"]
     return row
 
 
 def row_for(rung):
-    if rung <= LADDER["Rows"]:
-        return WAVES[max(rung, 1) - 1]
-    if rung not in _overtime_rows:
-        _overtime_rows[rung] = overtime_row(rung)
-    return _overtime_rows[rung]
+    if rung not in _rows:
+        _rows[rung] = ladder_row(rung) if rung <= LADDER["Rows"] else overtime_row(rung)
+    return _rows[rung]
 
 
 def stage_of(rung):
@@ -683,9 +709,9 @@ def config_checks():
         check(wave.get("index") == position, f"GameModeConfig.Waves[{position}] says index {wave.get('index')}")
     total = PREP + sum(w["duration"] + w["breather"] for w in WAVES)
     check(
-        total == CLASSIC["TotalDuration"] == 1020,
+        total == CLASSIC["TotalDuration"] == 900,
         f"Classic's schedule is prep {PREP} + waves and breathers = {total}s against TotalDuration "
-        f"{CLASSIC['TotalDuration']}s; it must still be the seventeen minutes (1020 s)",
+        f"{CLASSIC['TotalDuration']}s; it must still be the fifteen minutes (900 s)",
     )
     check(WAVES[-1]["breather"] == 0, "Classic's last wave has a breather; the schedule must end on it")
     for word in ("duration", "breather", "populationScale"):
@@ -781,8 +807,16 @@ def ladder_checks():
         f"build() made {len(waves)} waves, not Rows + BuildAhead = {rows + LADDER['BuildAhead']}",
     )
 
-    # Rungs 1..Rows: Classic's own waves, to the second, breathers and all.
+    # Rungs 1..Rows: Classic's own waves in Classic's order, each Longer times as long, with the specials a little
+    # later and a little fewer (CampaignConfig.Ladder) and everything else as Classic has it.
+    check(
+        1 <= LADDER["Longer"] <= 1.3 and LADDER["SpecialsLater"] >= 1 and LADDER["SpecialsFewer"] >= 0,
+        f"Ladder.Longer {LADDER['Longer']}, SpecialsLater {LADDER['SpecialsLater']}, SpecialsFewer "
+        f"{LADDER['SpecialsFewer']}: a Campaign wave is never shorter than Classic's, nor its specials more",
+    )
+    changed = {"duration", "breather", "specialInterval", "maxSpecialsAlive"}
     classic_by_key = {(phase, index): (s, e, w) for phase, index, s, e, w in classic}
+    climbed = PREP
     for item in schedule[1:]:
         if item["rung"] > rows:
             break
@@ -790,21 +824,34 @@ def ladder_checks():
         if not check(key in classic_by_key, f"rung {item['rung']}'s {item['phase']} has no Classic twin"):
             continue
         starts, ends, wave = classic_by_key[key]
+        length, twin = item["endsAt"] - item["startsAt"], ends - starts
         check(
-            (item["startsAt"], item["endsAt"]) == (starts, ends),
-            f"rung {item['rung']}'s {item['phase']} runs {item['startsAt']}-{item['endsAt']}s, Classic's "
-            f"{starts}-{ends}s: waves 1 to {rows} must start exactly where Classic's do",
+            item["startsAt"] == climbed and abs(length - twin * LADDER["Longer"]) <= 0.5,
+            f"rung {item['rung']}'s {item['phase']} runs {item['startsAt']}-{item['endsAt']}s, {length}s against "
+            f"Classic's {twin}s: it must be Ladder.Longer ({LADDER['Longer']:.3f}) times that, to the second",
         )
+        climbed = item["endsAt"]
         for field in WAVE_FIELDS:
+            if field in changed:
+                continue
             check(
                 item["wave"].get(field) == wave.get(field),
                 f"rung {item['rung']}'s {field} is {item['wave'].get(field)!r}, GameModeConfig.Waves"
                 f"[{item['rung']}] says {wave.get(field)!r}",
             )
+        check(
+            item["wave"]["specialInterval"] >= wave["specialInterval"]
+            and (wave["maxSpecialsAlive"] > 0) == (item["wave"]["maxSpecialsAlive"] > 0)
+            and item["wave"]["maxSpecialsAlive"] <= wave["maxSpecialsAlive"],
+            f"rung {item['rung']} has more specials than Classic's wave, or none where that has one",
+        )
         check(item["index"] == item["rung"], f"rung {item['rung']} publishes stage {item['index']}")
+    # A team that lights a tower every few waves must have the time it always had before OVERTIME (17:00 less Classic's
+    # last wave, until alpha 79y).
+    check(climbed >= 855, f"the ladder reaches OVERTIME after {climbed}s; it must leave a slow team 14:15 at the least")
 
     # Overtime, k = 1..60.
-    base = WAVES[rows - 1]
+    base = row_for(rows)
     previous = base
     for k in range(1, 61):
         rung = rows + k
@@ -1533,7 +1580,7 @@ def invariant_checks():
         round_code,
         r"roundEndsAt = startedAt \+ \( ?if mode == CAMPAIGN then CampaignConfig\.Clock\.NoClockHorizon elseif "
         r"mode == EVERYMAN then schedule\[#schedule\]\.endsAt else CLASSIC\.TotalDuration ?\)",
-        "startRound's round end is no longer Classic's seventeen minutes outside Campaign and EVERY MAN",
+        "startRound's round end is no longer Classic's fifteen minutes outside Campaign and EVERY MAN",
     )
     # Every Campaign-only call RoundService makes is behind the mode or campaignService().
     for method in ("onPrep", "getClause", "getRespawnCFrame", "getPressureScale", "onFinaleSurvived", "resolve"):
@@ -1600,8 +1647,9 @@ def invariant_checks():
     guarded(
         atmosphere,
         r'if typeof\(round\.getMode\) == "function" and round:getMode\(\) == GameModeConfig\.Modes\.Campaign then '
-        r'local campaign = Registry\.find\("CampaignService"\).*?end end self:setPhaseFromRound\(elapsed, TOTAL_DURATION\)',
-        "AtmosphereService's sky is no longer Classic's setPhaseFromRound(elapsed, TOTAL_DURATION) with a "
+        r'total \*= CampaignConfig\.Ladder\.Longer local campaign = Registry\.find\("CampaignService"\)'
+        r'.*?end end self:setPhaseFromRound\(elapsed, total\)',
+        "AtmosphereService's sky is no longer Classic's setPhaseFromRound(elapsed, total) with a "
         "Campaign-only adjustment",
     )
 
@@ -1782,7 +1830,7 @@ def main():
 
     rows = LADDER["Rows"]
     print(
-        f"campaign ladder: rungs 1-{rows} are Classic's waves to the second; overtime stays in its caps "
+        f"campaign ladder: rungs 1-{rows} are Classic's waves, {LADDER['Longer']:.2f} times as long; overtime stays in its caps "
         f"(a Tank every {LADDER['OvertimeTankEvery']} waves); stage <= {LADDER['StageCap']} until the finale's "
         f"{'/'.join(str(r['index']) for r in FINALE_WAVES)} "
         f"({sum(r['duration'] for r in FINALE_WAVES)} s, {3 * FINALE['QuickWaveSeconds']} quick, never under the "

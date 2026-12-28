@@ -312,7 +312,9 @@ DamageService.damageDealt: Signal   -- (target, result, ctx)
 Responsibilities, in order:
 1. Reject if target is already dead or the context is invalid.
 2. Multiply by `GameConfig.HitRegionMultipliers[ctx.region]`, or by
-   `GameConfig.BladeRegionMultipliers` for a swing.
+   `GameConfig.BladeRegionMultipliers` for a swing. On a boss of
+   `InfectedConfig.PeakBosses` it is `GameConfig.BossRegionMultipliers` for both,
+   and `BossBladeScale` on top for a swing.
 3. Apply `WeaponConfig.getFalloffMultiplier` and penetration falloff.
 4. Apply `InfectedConfig.damageResistance` or survivor friendly-fire scaling.
 5. Honour `headshotAlwaysKills`, which makes any head hit lethal. Nobody has it
@@ -471,7 +473,7 @@ InfectedService:getCount(kind: string?): number
 InfectedService:stagger(model: Model, direction: Vector3, duration: number)
 InfectedService:flinch(model: Model, region: string)                       -- a bullet that did not kill
 InfectedService:knockBack(model: Model, direction: Vector3, distance: number, pellets: number)
-InfectedService:ignite(model: Model, source: Player?, weaponId: string?)   -- whose fire, and which gun's: a burnt body counts for both
+InfectedService:ignite(model: Model, source: Player?, weaponId: string?)   -- whose fire, and which gun's: a burnt body counts for both. Until it falls, or `burnSeconds` after the last call
 InfectedService.spawned: Signal   -- (model, kind)
 InfectedService.died: Signal      -- (model, kind, ctx)
 ```
@@ -602,7 +604,7 @@ breather sends nobody in any mode.
 
 The howl goes to the screens as the `DirectorEvent` `SurgeWarning` ({wave, position,
 side, seconds}), to the server as `surgeWarned`, and in words as an `InfectedCue`
-([THE HORDE, FAR OFF]). From wave 6 on, at most twice a round, nothing follows it for
+([THE HORDE, FAR OFF]). From wave 9 on (6 in Campaign), at most twice a round, nothing follows it for
 14 to 20 s; only `surgeWarned` knows which. An event that wants a moment of its own
 asks `getWaveStep` whose moment it is, and `hush` or `triggerPanicEvent` makes the
 shape stand back by itself.
@@ -1059,7 +1061,7 @@ Client rules:
 
 This supersedes the campaign/safe-room model in the sections above (the old
 chapters, not today's Campaign mode). **There are no safe rooms and no
-chapters.** A Classic round is a fixed 17 minutes of holding out against fifteen
+chapters.** A Classic round is a fixed 15 minutes of holding out against fifteen
 escalating waves, defined in `Shared/Config/GameModeConfig.lua`. A Campaign round
 has no clock: it climbs Classic's first fourteen waves and then overtime, until
 POWER ON swaps what is left for the finale's three waves, and it ends when the
@@ -1886,6 +1888,7 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
 | `UI/BarFx.lua` | *(none — a helper)* | BLEED BARS: what a survivor panel does when its health moves — the damage chunk, border and stripe flashes, jolts, the shine and UP; stepped by HudController |
 | `UI/KillConfirm.lua` | *(none — a helper)* | CRIT & CONFIRM's kill diamond and struck-through kill tag, and the plates SLIDE KILL and a melee finisher get; built and stepped by HitmarkerController |
 | `UI/LifelineBeacon.lua`, `UI/LifelineStamp.lua` | *(none — helpers)* | LIFELINE's beacon drawing, and its SAVED stamp: the name, and under it +40 XP, +$25 for whoever did it |
+| `UI/SplashLight.lua`, `UI/SplashFoot.lua`, `UI/SplashLoad.lua`, `UI/SplashCard.lua` | *(none — helpers)* | the loading screen SplashController runs: the torch and the lamp over the studio's picture, the tip and the bar at the foot, what is fetched for the menu meanwhile, and the plain title card for when it is off |
 | `UI/MenuIntro.lua`, `UI/MenuFeel.lua` | *(none — helpers)* | LIGHTS ON: the title switching on with the bulb behind the menu — held, dark and silent, while the splash's black lifts and while the map vote's card is up — and the focus, press and pull-chain of PLAY and the nav row, scaled on a face inside each button so its hit rect never moves; stepped by MainMenuController |
 | `UI/LastTen.lua` | *(none — a helper)* | LAST TEN: the lobby countdown's last ten seconds, the chip over the shop (`UI/LobbyClock`) in step with it, and the lights going out on zero — a silent zero with the lights left up while the map vote's card is over the menu; stepped by MainMenuController |
 | `UI/VoteWinner.lua` | *(none — a helper)* | LAST TEN's map-vote winner beat; stepped by MapVoteController |

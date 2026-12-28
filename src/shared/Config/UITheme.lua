@@ -318,7 +318,7 @@ UITheme.Backdrop = table.freeze({
 
 	--[[ Multiplied into the image, so it both grades and darkens. Warm, because
 	     the bulb is the only warm thing left in this game's palette and the round
-	     spends seventeen minutes taking it away. ]]
+	     spends fifteen minutes taking it away. ]]
 	Tint = Color3.fromRGB(178, 138, 96),
 
 	--[[

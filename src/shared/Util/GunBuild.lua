@@ -200,11 +200,11 @@ local CLICKS = 8
      with a little room. A light machine gun is held to itself: doing the most over a long fight is what
      it is for. ]]
 local LIMIT = table.freeze({
-	SMG = 150,
-	Rifle = 150,
-	Marksman = 150,
-	Pistol = 153,
-	Shotgun = 153,
+	SMG = 105,
+	Rifle = 105,
+	Marksman = 105,
+	Pistol = 107,
+	Shotgun = 107,
 })
 local LMG_ROOM = 1.06
 -- A finger's fastest, by the same script, and what one player may fire in a second whatever it is

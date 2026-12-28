@@ -430,6 +430,75 @@ function Support.hasClearArc(
 end
 
 --[[
+	── A LEAP THAT LANDS ───────────────────────────────────────────────────────
+	The Hunter and the Jockey used to jump as high as they can, straight at where somebody stood. The
+	flight took the better part of a second whatever the distance, and whoever simply went on walking
+	was thirteen studs further by then: in whole rounds one Hunter's leap in six landed, and no
+	Jockey's ever did. So a leap has the time its distance needs and no more, which makes a short one
+	low, it is aimed where they will be, and in the air it bends after them a little.
+
+	A little: turned round in the last moment, or stepped aside, it still goes past. That is the dodge.
+]]
+
+-- Where somebody will be in so many seconds, going on as they go now, or only for a `share` of it.
+function Support.aheadOf(targetRoot: BasePart, seconds: number, share: number): Vector3
+	local velocity = targetRoot.AssemblyLinearVelocity
+	return targetRoot.Position + Vector3.new(velocity.X, 0, velocity.Z) * seconds * share
+end
+
+-- How long a leap over this distance takes at `speed`, never under `least` nor over `most`.
+function Support.flightOver(from: Vector3, to: Vector3, speed: number, least: number, most: number): number
+	local delta = to - from
+	return math.clamp(Vector3.new(delta.X, 0, delta.Z).Magnitude / speed, least, most)
+end
+
+-- How far over its start such a leap goes: what the arc is asked for before it, too.
+function Support.apexOf(seconds: number): number
+	return Workspace.Gravity * seconds * seconds / 8
+end
+
+--[[ Throws a body so that it is at `at` after `seconds`, and returns the way it goes over the ground, for
+     bendLeap. The Humanoid's own jump would put its full power in place of the climb given here. ]]
+function Support.leap(humanoid: Humanoid?, root: BasePart, at: Vector3, seconds: number): Vector3
+	local delta = at - root.Position
+	local over = Vector3.new(delta.X, 0, delta.Z) / seconds
+	local climb = math.max(delta.Y / seconds + Workspace.Gravity * seconds / 2, 12)
+	if humanoid then
+		humanoid.JumpPower = climb
+	end
+	root.AssemblyLinearVelocity = over + Vector3.new(0, climb, 0)
+	if humanoid then
+		humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+	end
+	return over
+end
+
+--[[ One step of the flight. `over` is the way it goes, `left` the seconds until it comes down, `bend` how many studs a
+     second it may change that way by in a second. Written each step, because a Humanoid in the air with nowhere to walk
+     to brakes. Returns the new way. ]]
+function Support.bendLeap(
+	root: BasePart,
+	targetRoot: BasePart?,
+	over: Vector3,
+	left: number,
+	bend: number,
+	dt: number
+): Vector3
+	if targetRoot and left > 0.05 then
+		local delta = targetRoot.Position - root.Position
+		local change = Vector3.new(delta.X, 0, delta.Z) / left - over
+		local most = bend * dt
+		over += if change.Magnitude > most then change.Unit * most else change
+	end
+	-- Something has stopped it: pushed on against a wall it would hang there instead of falling.
+	local goes = root.AssemblyLinearVelocity
+	if Vector3.new(goes.X, 0, goes.Z).Magnitude >= over.Magnitude * 0.25 then
+		root.AssemblyLinearVelocity = Vector3.new(over.X, goes.Y, over.Z)
+	end
+	return over
+end
+
+--[[
 	Throws a survivor, and gives them back.
 
 	Ownership has to move to the server for the velocity to survive the victim's

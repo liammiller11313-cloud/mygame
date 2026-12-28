@@ -2,8 +2,8 @@
 --[[
 	ProgressionService — the second axis. Levels, Scrip, quests, the pass.
 
-	EconomyService pays Dollars for what you did in the last seventeen minutes,
-	and those Dollars buy the guns you carry into the next seventeen. That loop is
+	EconomyService pays Dollars for what you did in the last fifteen minutes,
+	and those Dollars buy the guns you carry into the next fifteen. That loop is
 	closed and finite by design: a player who has bought the roster has finished
 	it. This file owns the loop that is not.
 

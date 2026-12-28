@@ -129,11 +129,14 @@ end
 --[[ About how much health a hit is worth, as DamageService works it out but for what the player
      has bought. Only ever for how hard a body jolts. ]]
 local function worth(definition: any, hit: BodyHit, origin: Vector3): number
-	local kind = InfectedConfig.get(hit.model:GetAttribute(Attributes.Infected.Kind) :: any)
-	local region = RigUtil.getHitRegion(hit.part)
+	local id = hit.model:GetAttribute(Attributes.Infected.Kind) :: any
+	local kind = InfectedConfig.get(id)
+	local regions = if kind and InfectedConfig.PeakBosses[id]
+		then GameConfig.BossRegionMultipliers
+		else GameConfig.HitRegionMultipliers
 	return definition.damage
 		* hit.pellets
-		* (GameConfig.HitRegionMultipliers[region] or 1)
+		* (regions[RigUtil.getHitRegion(hit.part)] or 1)
 		* WeaponConfig.getFalloffMultiplier(definition, (hit.point - origin).Magnitude)
 		* (if kind then kind.damageResistance else 1)
 end

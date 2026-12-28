@@ -2,7 +2,7 @@
 --[[
 	VersusService — half the server plays the horde.
 
-	The mode is one match of two halves. Each half is a full seventeen-minute
+	The mode is one match of two halves. Each half is a full fifteen-minute
 	round on RoundService's clock: one side holds out against the same fifteen
 	waves the other side is about to face, and then the teams swap and do it
 	again. Nothing here owns a wave, a timer or a spawn budget — RoundService

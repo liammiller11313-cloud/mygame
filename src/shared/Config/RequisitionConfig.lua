@@ -16,8 +16,8 @@
 	dismantle something:
 
 	  * DAMAGE does nothing, and then breaks everything. A Common is 50 health
-	    and an M4A1 round is 21, so it dies of one to the head or three to the
-	    chest. +15% damage is still one and three. The number is invisible on the
+	    and an M4A1 round is 15, so it dies of two to the head or four to the
+	    chest. +10% damage is still two and four. The number is invisible on the
 	    body you shoot forty times a minute right up until a big enough stack
 	    flips the breakpoint and the horde stops existing. There is almost no
 	    useful range in between.
@@ -82,12 +82,12 @@ RequisitionConfig.SurplusReserveScale = 1.5
 --[[
 	Bosses do not catch fire from a bullet.
 
-	A Tank's burnDamagePerSecond is 150 against every other body's 25-45, because
-	fire IS the intended answer to a Tank — that is the molotov's job and the
+	A Tank's burnDamagePerSecond is 80 against every other body's 25-45, because
+	fire is the intended answer to a Tank — that is the molotov's job and the
 	reason a molotov is worth carrying. Incendiary ROUNDS keeping a Tank
-	permanently alight for the price of shooting it would do 150 a second for
-	free, which is 80 seconds of the Apex's 144-second wave and the finale
-	solving itself. A tracer lights a body; it is not a bottle of petrol.
+	permanently alight for the price of shooting it would do 80 a second for
+	free, on top of what they do, and never let it go out. A tracer lights a body;
+	it is not a bottle of petrol.
 ]]
 RequisitionConfig.IncendiarySkipsBosses = true
 

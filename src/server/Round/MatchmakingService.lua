@@ -1227,7 +1227,7 @@ local function admit(player: Player, mode: string)
 			And they are on the team at the next breather, in Classic and in
 			Campaign: RoundService drops an admitted joiner in there, and this
 			is how it knows one (isAdmitted). Classic used to make them watch
-			the whole round out, up to seventeen minutes of it, for being half
+			the whole round out, up to fifteen minutes of it, for being half
 			a minute late. Campaign's finale has no breathers, and they join
 			as its next wave starts. Before the first wave, or in a breather,
 			there is nothing to interrupt and they are in at once.
@@ -1341,7 +1341,7 @@ local function beginRound(mode: string)
 	if not ok then
 		warnOnce("startfailed", "RoundService:startRound threw: " .. tostring(err))
 		--[[ A round that broke off half way is given back, or the server stays in it for
-		     seventeen minutes with nobody on the map. Only while its bodies are not out:
+		     fifteen minutes with nobody on the map. Only while its bodies are not out:
 		     after that everybody plays, and what threw was some last small thing. ]]
 		if typeof(service.isSettingUp) == "function" and typeof(service._returnToLobby) == "function" then
 			local asked, half = pcall(service.isSettingUp, service)
@@ -2266,7 +2266,7 @@ local function stepLobby()
 			MatchmakingService:_searchForLonely()
 		end
 		-- Held at full. A countdown that reaches zero with nobody to play is how a
-		-- server ends up running seventeen minutes of waves for an empty map.
+		-- server ends up running fifteen minutes of waves for an empty map.
 		countingSince = now
 		countdownEndsAt = now + MM.LobbyCountdown
 		return

@@ -303,7 +303,7 @@ local function installAmbience(clone: Model, definition: any)
 			installedSky = child
 		elseif child:IsA("Sound") and not installedMusic then
 			--[[ Looped without asking. A background track that plays once and
-			     stops leaves the rest of a seventeen-minute round in silence,
+			     stops leaves the rest of a fifteen-minute round in silence,
 			     which is never what a map's music was for. ]]
 			child.Looped = true
 

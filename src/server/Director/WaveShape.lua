@@ -119,6 +119,7 @@ local function bodiesFor(director: any, shape: Shape): number
 		* math.max(scale * rate, 0) ^ SHAPE.Steep
 		* team
 		* seconds
+		* (shape.row.bodies or 1)
 		* director:getDifficultyProfile().populationScale
 		* director:getLean()
 end
@@ -306,7 +307,8 @@ function WaveShape.forget()
 end
 
 --[[ The shape of the wave that begins now. `row` is its own `shape` in GameModeConfig.Waves, if it has one, and
-     `called` says that a noise in the breather has already brought the first wall, `headcount` how many play. ]]
+     `called` says that a noise in the breather has already brought the first wall, `headcount` how many play, and
+     `longer` how many times as long as Classic's the wave is. ]]
 function WaveShape.begin(
 	wave: number,
 	now: number,
@@ -314,7 +316,8 @@ function WaveShape.begin(
 	row: any?,
 	finale: boolean,
 	called: boolean,
-	headcount: number
+	headcount: number,
+	longer: number
 ): Shape
 	local own = row or {}
 	local last = SHAPE.Finale
@@ -322,7 +325,7 @@ function WaveShape.begin(
 		own = { stalk = last.Stalk, clear = last.ClearMost, lull = last.Lull, again = last.Again }
 	end
 	local big = if headcount >= SHAPE.Big.From then SHAPE.Big else SHAPE
-	local every = if finale then last.SurgeEvery else big.SurgeEvery
+	local every = if finale then last.SurgeEvery else big.SurgeEvery * longer
 	local walls = own.walls or math.max(1, math.floor(seconds / every))
 	local quiet = if own.stalk
 		then own.stalk
@@ -462,6 +465,15 @@ function WaveShape.step(director: any, shape: Shape, now: number)
 			elseif shape.lied then SHAPE.Fake.HoldMost
 			else SHAPE.HoldMost
 		if not shape.called and isWithBoss(director, infected, shape, gone) then
+			return
+		end
+		-- A boss had nearly all of the wave: no howl for a wall that would only land in the break.
+		if
+			not shape.called
+			and not shape.finale
+			and left <= SHAPE.NeedsLeft
+			and gone > shape.stalk + SHAPE.HoldMost + 1
+		then
 			return
 		end
 		if shape.called or (gone >= shape.stalk and (whole or gone >= shape.stalk + hold)) then

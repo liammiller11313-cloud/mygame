@@ -583,7 +583,7 @@ function WaveTubes.build(pips: { Pip }, space: GuiObject)
 	     got to. A child of the live fill, anchored on its right edge, so it rides
 	     the fill as WaveController grows it without a single write from here.
 	     It does not flicker. A flickering light on the edge of the screen for
-	     seventeen minutes is a nuisance, not a signature. ]]
+	     fifteen minutes is a nuisance, not a signature. ]]
 	local spark = Instance.new("Frame")
 	spark.Name = "Spark"
 	spark.AnchorPoint = Vector2.new(0.5, 0.5)

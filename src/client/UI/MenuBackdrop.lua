@@ -70,7 +70,7 @@
 	── AND IT ONLY RUNS WHILE IT IS ON SCREEN ──────────────────────────────────
 	setActive is driven from the menu's own visibility. A RenderStepped
 	connection behind a hidden frame is a frame of work per frame for something
-	nobody is looking at, and the menu is hidden for the whole seventeen minutes
+	nobody is looking at, and the menu is hidden for the whole fifteen minutes
 	of a round.
 
 	── AND THE MENU CAN TELL IT WHAT TO DO ─────────────────────────────────────
@@ -485,7 +485,7 @@ function MenuBackdrop:setActive(on: boolean)
 	end
 
 	--[[ Both timers are re-armed on every open rather than left running, so a
-	     menu that has been closed for seventeen minutes does not come back
+	     menu that has been closed for fifteen minutes does not come back
 	     mid-brown-out — and so the first thing a player sees on opening it is a
 	     steady bulb rather than the tail of an event they did not witness. ]]
 	bulb:rearm(state.clock)

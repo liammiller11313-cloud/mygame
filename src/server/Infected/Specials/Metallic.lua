@@ -17,7 +17,7 @@
 	                        backing down a corridor is the mistake. Sidestepping
 	                        is the answer, and only sidestepping.
 	    BURN IT          -> nothing. burnDamagePerSecond is 25 against a Tank's
-	                        150, and a team that opens with the molotov that
+	                        80, and a team that opens with the molotov that
 	                        always worked has spent it.
 
 	── AND ONE THING THAT IS GIVEN BACK ────────────────────────────────────────

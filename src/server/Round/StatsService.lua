@@ -229,7 +229,7 @@ end
 	report on the round that just happened. The player list is the opposite: it
 	is what somebody checks in the middle of their fourth round to see how the
 	team has been doing all evening, and a column that silently zeroes every
-	seventeen minutes is worse than no column.
+	fifteen minutes is worse than no column.
 
 	So the two are kept apart. Reading the player list off `stats` would have
 	looked correct and quietly reset itself.

@@ -36,6 +36,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -95,6 +96,14 @@ local function warnOnce(key: string, message: string)
 	end
 	warned[key] = true
 	warn("[DamageService] " .. message)
+end
+
+--[[ What somebody trying out how strong the guns ought to be has set them to (Round/TestSwitches, Guns).
+     Asked in Studio only. ]]
+local IN_STUDIO = RunService:IsStudio()
+local function gunShare(): number
+	local switches = Registry.find("TestSwitches")
+	return if switches and typeof(switches.gunShare) == "function" then switches.gunShare() else 1
 end
 
 local function isFiniteNumber(value: any): boolean
@@ -437,7 +446,7 @@ end
 	this; see GoreConfig.Scoring). The cap does not touch the other gate: a
 	kind's own gibThreshold is weighed against the raw overkill, so it sees the
 	whole blast too, and a full-health Spitter (threshold 60) bursts to any
-	blast of 170 or more, which takes one through the head. Both
+	blast of 190 or more, which takes one through the head. Both
 	are at arm's length only: from ShotgunGibRange out no blast bursts a body
 	that can lose a limb, however much of it landed, and there the tally only
 	decides whether a limb comes off (ShotgunGibsOnlyUpClose).
@@ -670,10 +679,18 @@ function DamageService:applyDamage(target: Model, baseDamage: number, ctx: Damag
 	local healthBefore = math.max(humanoid.Health, 0)
 
 	-- ── 2. hit region ────────────────────────────────────────────────────────
-	local worth = if ctx.damageType == Enums.DamageType.Melee
-		then GameConfig.BladeRegionMultipliers
-		else GameConfig.HitRegionMultipliers
+	local blade = ctx.damageType == Enums.DamageType.Melee
+	local worth = if blade then GameConfig.BladeRegionMultipliers else GameConfig.HitRegionMultipliers
 	local damage = baseDamage * worth[region]
+	if infectedDefinition and InfectedConfig.PeakBosses[kind] then
+		damage = baseDamage
+			* GameConfig.BossRegionMultipliers[region]
+			* (if blade then GameConfig.BossBladeScale else 1)
+	end
+	local isRound = ctx.damageType == Enums.DamageType.Bullet or ctx.damageType == Enums.DamageType.Pellet
+	if IN_STUDIO and not isSurvivor and ctx.attacker and isRound then
+		damage *= gunShare()
+	end
 
 	--[[ ── 3. distance falloff, then penetration falloff ────────────────────────
 	     How far it carries is the gun's as it was when it was fired, which the shot brings with it
@@ -815,6 +832,18 @@ function DamageService:applyDamage(target: Model, baseDamage: number, ctx: Damag
 				coming IN. A survivor's outgoing damage, their teammates' health and
 				the Director's pacing are all untouched by it.
 			]]
+			local by = ctx.attackerModel
+			if by and by:GetAttribute(Attributes.Infected.Kind) == Enums.Infected.Common then
+				local survivors = Registry.find("SurvivorService")
+				if
+					survivors
+					and typeof(survivors.wasHeld) == "function"
+					and survivors:wasHeld(player, GameConfig.HeldGrace)
+				then
+					damage *= GameConfig.HeldTakesFromCommons
+				end
+			end
+
 			-- Not against rivals: everybody meets the same zombies there.
 			if not Rivals.isOn() then
 				damage *= personalDamageScale(player)
@@ -822,6 +851,18 @@ function DamageService:applyDamage(target: Model, baseDamage: number, ctx: Damag
 		end
 	else
 		damage *= (infectedDefinition :: any).damageResistance
+		-- Whoever holds somebody is busy, and comes off them the sooner for it. Not in VERSUS, where a player is in him
+		-- and none of the health that makes up for it is given (GameModeConfig.SpecialHealth).
+		if
+			infectedDefinition.isSpecial
+			and not infectedDefinition.isBoss
+			and Workspace:GetAttribute(Attributes.Game.Mode) ~= "Versus"
+		then
+			local survivors = Registry.find("SurvivorService")
+			if survivors and typeof(survivors.heldBy) == "function" and survivors:heldBy(target) then
+				damage *= GameConfig.HolderTakes
+			end
+		end
 	end
 
 	-- ── 5. headshotAlwaysKills. Nobody has it today; see the header. ─────────
@@ -910,7 +951,6 @@ function DamageService:applyDamage(target: Model, baseDamage: number, ctx: Damag
 
 	--[[ A round that left it alive breaks its step (HitFeelConfig). Bullets and pellets only:
 	     fire comes four times a second, and a blade and a blast have a push of their own. ]]
-	local isRound = ctx.damageType == Enums.DamageType.Bullet or ctx.damageType == Enums.DamageType.Pellet
 	if isRound and not isSurvivor and result.dealt > 0 and not result.killed then
 		local infected = Registry.find("InfectedService")
 		if infected and typeof(infected.flinch) == "function" then
@@ -934,11 +974,11 @@ function DamageService:applyDamage(target: Model, baseDamage: number, ctx: Damag
 		  * BULLETS ONLY. A melee swing, a molotov, an explosion and a special's
 		    claw all reach this function too, and "your machete sets things
 		    alight" is a different purchase nobody bought.
-		  * NEVER A BOSS. A Tank's burnDamagePerSecond is 150 against everything
+		  * NEVER A BOSS. A Tank's burnDamagePerSecond is 80 against everything
 		    else's 25-45, because fire is the intended answer to a Tank and a
 		    molotov is what delivers it. Keeping one permanently alight for the
-		    price of shooting it is 150 free damage a second — 80 seconds of the
-		    Apex's 144-second wave. See RequisitionConfig.IncendiarySkipsBosses.
+		    price of shooting it is 80 free damage a second, on top of what the
+		    guns do. See RequisitionConfig.IncendiarySkipsBosses.
 		  * AFTER THE DAMAGE. Igniting a body the shot already killed is wasted
 		    work and a flame on a corpse.
 	]]
@@ -986,7 +1026,7 @@ function DamageService:applyDamage(target: Model, baseDamage: number, ctx: Damag
 
 			The rule is inherited from incendiary rounds directly above, and it is
 			the same trap: `ignite` reads burnDamagePerSecond off the TARGET, and a
-			Tank's is 150 against every ordinary body's 25-45 because fire is the
+			Tank's is 80 against every ordinary body's 25-45 because fire is the
 			intended answer to a Tank and a molotov is what delivers it. A sword
 			that lights one would deliver a molotov's full rate per swing, with no
 			throw and no cooldown, forever.

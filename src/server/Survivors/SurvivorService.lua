@@ -578,6 +578,7 @@ function SurvivorService:_ensureRecord(player: Player)
 
 		pinnedBy = nil,
 		pinnedKind = "",
+		letGoAt = -math.huge, -- when something last let go of them
 
 		interaction = nil, -- what this player is performing on someone else
 		helper = nil, -- the player currently working on this one
@@ -1077,7 +1078,7 @@ function SurvivorService:_computeWalkSpeed(record): number
 		Sprint is now ASKED FOR rather than assumed.
 
 		This granted SprintSpeed to anybody with stamina, so every survivor ran
-		flat out for seventeen minutes and the bar emptied whether or not they
+		flat out for fifteen minutes and the bar emptied whether or not they
 		wanted it spent. You could not move quietly, could not bank wind before a
 		Charger lane, and could not tell why you had slowed down.
 
@@ -2841,6 +2842,9 @@ end
 	it back a moment later, so the refusal is the correct outcome, not a failure.
 ]]
 function SurvivorService:_clearPinFields(record)
+	if record.pinnedBy ~= nil then
+		record.letGoAt = os.clock()
+	end
 	record.pinnedBy = nil
 	record.pinnedKind = ""
 	table.clear(record.taps)
@@ -2872,6 +2876,22 @@ end
 function SurvivorService:getPinnedBy(player: Player): Model?
 	local record = records[player]
 	return record and record.pinnedBy or nil
+end
+
+-- Whether something has hold of them, or had until `within` seconds ago.
+function SurvivorService:wasHeld(player: Player, within: number): boolean
+	local record = records[player]
+	return record ~= nil and (record.pinnedBy ~= nil or os.clock() - record.letGoAt < within)
+end
+
+-- The same of anybody at all.
+function SurvivorService:isAnybodyHeld(within: number): boolean
+	for player in records do
+		if self:wasHeld(player, within) then
+			return true
+		end
+	end
+	return false
 end
 
 -- Whom this special has hold of, or nil.

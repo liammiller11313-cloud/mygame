@@ -29,7 +29,7 @@
 
 	The pin is answerable exactly the way every other pin in the game is: a
 	teammate's shove (MeleeService clears the pin and staggers whatever was
-	holding them), enough damage to a 250-health special, or the victim going
+	holding them), enough damage to a 325-health special, or the victim going
 	down. This module polls the pin's owner every tick and lets go the instant it
 	is no longer the owner, so no counter depends on the Jockey cooperating.
 
@@ -72,12 +72,17 @@ local PHASE = table.freeze({
 -- prevented, which is where a mechanic stops being funny.
 local GATHER_TIME = 0.4
 
--- jumpPower 78 fixes the flight time at roughly 0.8s, so the speed cap is what
--- actually bounds the reach. The band is deliberately short: the Jockey is an
--- ambusher that comes round a corner, not a second Hunter.
-local LEAP_MIN_RANGE = 10
-local LEAP_MAX_RANGE = 30
-local LEAP_MAX_SPEED = 46
+-- The band is deliberately short: the Jockey is an ambusher that comes round a
+-- corner, not a second Hunter.
+local LEAP_MIN_RANGE = 8
+local LEAP_MAX_RANGE = 28
+--[[ How it flies (Support, A LEAP THAT LANDS). It is a hop at somebody's back: two and a
+     half studs high from close by, five from as far as it goes. ]]
+local LEAP_SPEED = 62
+local LEAP_LEAST = 0.32 -- seconds
+local LEAP_MOST = 0.46 -- it goes for the shoulders, not over the roof
+local LEAP_AHEAD = 0.85 -- how much of where somebody is going it reckons with
+local LEAP_BEND = 60
 
 -- Contact radius while airborne; attack.range is the claw's reach and is the
 -- right number here too, since landing on someone means being close enough to
@@ -87,7 +92,7 @@ local CONTACT_RADIUS = ATTACK.range
 -- Two rays rather than a swept parabola, exactly as the Hunter does it: the cost
 -- of refusing a leap it could have made is far lower than the cost of spending a
 -- horde's raycast budget on arcs.
-local ARC_CLEARANCE = 8
+local ARC_LEAST = 3
 
 local MIN_AIR_TIME = 0.2 -- ignore the floor for this long; we start on it
 local MAX_AIR_TIME = 1.6 -- a leap that never lands went into geometry
@@ -191,6 +196,8 @@ type State = {
 	rideTime: number,
 	heading: Vector3,
 	airTime: number,
+	flight: number, -- how long this leap takes
+	over: Vector3, -- and the way it goes over the ground
 	mover: LinearVelocity?,
 	moverAttachment: Attachment?,
 	ignore: { Instance },
@@ -217,6 +224,8 @@ local function ensure(model: Model): State
 			rideTime = 0,
 			heading = Vector3.zAxis,
 			airTime = 0,
+			flight = 0,
+			over = Vector3.zero,
 			mover = nil,
 			moverAttachment = nil,
 			-- Reused for every cast this Jockey ever runs, so neither the leap
@@ -478,9 +487,10 @@ local function backToStalk(model: Model, brain: any, state: State, delay: number
 	state.victim = nil
 	state.readyAt = os.clock() + delay
 
-	if not keepSpeed then
-		local humanoid = model:FindFirstChildOfClass("Humanoid")
-		if humanoid then
+	local humanoid = model:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid.JumpPower = DEFINITION.jumpPower -- a leap has its own (Support.leap)
+		if not keepSpeed then
 			humanoid.WalkSpeed = DEFINITION.runSpeed
 		end
 	end
@@ -614,6 +624,10 @@ local function beginGather(
 	state.phaseTime = 0
 end
 
+local function flightTo(root: BasePart, at: Vector3): number
+	return Support.flightOver(root.Position, at, LEAP_SPEED, LEAP_LEAST, LEAP_MOST)
+end
+
 local function launch(
 	model: Model,
 	brain: any,
@@ -622,22 +636,12 @@ local function launch(
 	targetRoot: BasePart,
 	dt: number
 )
-	-- jumpPower is an initial upward velocity, so the flight time is fixed and
-	-- the horizontal speed is what has to cover the gap.
-	local flight = (2 * DEFINITION.jumpPower) / math.max(Workspace.Gravity, 1)
+	local at = Support.aheadOf(targetRoot, flightTo(root, targetRoot.Position), LEAP_AHEAD)
+	local flight = flightTo(root, at)
 
-	local delta = targetRoot.Position - root.Position
-	local flat = Vector3.new(delta.X, 0, delta.Z)
-	local speed = math.min(flat.Magnitude / flight, LEAP_MAX_SPEED)
-	local heading = if flat.Magnitude > 0.05 then flat.Unit else root.CFrame.LookVector
-
-	Support.faceTowards(brain, root, targetRoot.Position, dt)
-	root.AssemblyLinearVelocity = heading * speed + Vector3.new(0, DEFINITION.jumpPower, 0)
-
-	local humanoid = model:FindFirstChildOfClass("Humanoid")
-	if humanoid then
-		humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
-	end
+	Support.faceTowards(brain, root, at, dt)
+	state.over = Support.leap(model:FindFirstChildOfClass("Humanoid"), root, at, flight)
+	state.flight = flight
 	Support.playSound("JockeyRide", root)
 	-- Still up in the air, reaching: a back or the floor lowers them.
 	Support.telegraph(brain, MAX_AIR_TIME)
@@ -736,7 +740,7 @@ local function stepStalk(model: Model, brain: any, state: State, root: BasePart,
 			root.Position,
 			targetRoot.Position,
 			character,
-			ARC_CLEARANCE,
+			math.max(Support.apexOf(flightTo(root, targetRoot.Position)), ARC_LEAST),
 			"Infected"
 		)
 	then
@@ -765,6 +769,8 @@ end
 
 local function stepLeap(model: Model, brain: any, state: State, root: BasePart, dt: number)
 	state.airTime += dt
+	local _, targetRoot = Support.rootOf(state.target)
+	state.over = Support.bendLeap(root, targetRoot, state.over, state.flight - state.airTime, LEAP_BEND, dt)
 
 	local survivors: any = Registry.find("SurvivorService")
 	if survivors then

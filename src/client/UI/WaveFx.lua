@@ -1211,7 +1211,7 @@ end
 	_enterWave), so the boss card would land on top of a poster that is already
 	shouting about that boss — the same news twice, in two places, at once. So
 	the poster takes it. Its subtitle is re-typed from its first letter as
-	`text` ("TANK · FIRE IS THE ANSWER."), in `color`, the boss's tier colour,
+	`text` ("TANK · BURN IT AND KEEP SHOOTING."), in `color`, the boss's tier colour,
 	and MarqueeController shows no card.
 
 	Only a boss poster, only inside Marquee.FoldWindow of it going up, once a
