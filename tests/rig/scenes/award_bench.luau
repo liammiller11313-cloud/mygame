@@ -123,7 +123,10 @@ expect(
 	"THE STREET is opened at that lamp, and one has got up (%s)",
 	tostring(went)
 )
-expect(#sent == asked, "and nothing was bought")
+-- The page asks the server how it stands, and that is all.
+for at = asked + 1, #sent do
+	expect(sent[at].name == "RequestProgression", "and nothing was bought: %s", tostring(sent[at].name))
+end
 if Registry.find("SeasonController").close then
 	Registry.find("SeasonController"):close()
 	run(0.5)

@@ -83,7 +83,7 @@ def fittings(b):
     # lower tang, with the slot of the trigger and the little stud that holds the lever shut
     def ring(y, w): t = belly(y) - .0065; return [(w, y, t + .036), (-w, y, t + .036), (-w, y, t + .004), (-w + .004, y, t), (w - .004, y, t), (w, y, t + .004)]
     ys = [-.050, -.042, -.020, .10, .28, .45, .555]; I = sh.grid(b, [ring(y, w) for y, w in zip(ys, [.012, .022, .0310, .0330, .0360, .0400, .0440])], 'tang', dens=.9, parts=[(0, 1, .2), (1, 6, .9)]); sh.cap(b, I[0], 'tang', BACK, .8); sh.cap(b, I[-1], 'tang', FRONT, .2)
-    sh.turned(b, [(-.004, .0095), (.0080, .0095), (.0110, .0060)], 'screw', (0, .330, belly(.330) - .0065), DOWN, 10, caps=(False, True)); sh.plate(b, sh.rect(.034, .105, .012, 3, (0, .455)), lambda a, y, h: np.array([-a, y, belly(y) - .0065 - h]), [(0, -.002), (0, .0010)], 'slot', .7)
+    sh.turned(b, [(-.004, .0095), (.0080, .0095), (.0110, .0060)], 'screw', (0, .330, belly(.330) - .0065), DOWN, 10, caps=(False, True)); sh.plate(b, sh.rect(.034, .105, .012, 3, (0, .455)), lambda a, y, h: np.array([-a, y, belly(y) - .0065 - h]), [(0, -.004), (0, .0032)], 'slot', .7)
     ring_and_tag(b); inside(b)
 RINGAT = (.800, -.012)
 def ring_and_tag(b):
@@ -208,7 +208,7 @@ def lever():
     o = sh.Obj('Lever', at=(0, *PIN), turns=RIGHT, degrees=SWING); T_ = sh.by_turn(LOOP, 34, .85); q = sh.spline(LOOP, t=T_)
     wide = np.interp(T_, [0, .10, .25, .5, .8, 1], [.0380, .0400, .0440, .0480, .0430, .0340]); thick = np.interp(T_, [0, .08, .14, .30, .5, .72, 1], [.0250, .0235, .0215, .0195, .0195, .0185, .0150]); sh.sweep(o, q, wide, thick, .0062, 'lever', dens=1.1, crown=.0016)
     # the part that goes up into the receiver: round about the pin, with the arm that draws the bolt
-    P = sh.rounded([(PIN[0] + .056, -.2100), (PIN[0] + .058, -.2700), (.700, -.3080), (.690, -.2820), (.900, -.2440), (1.030, -.1900), (1.180, -.1760)], (.03, .035, .008, .006, .04, .02, .03), 4); solid(o, P, sh.through('x'), sh.soft_edge(-.0380, .0380, .0040, seg=1), 'lever', dens=1.0)
+    P = sh.rounded([(PIN[0] + .056, -.2100), (PIN[0] + .058, -.2700), (.700, -.3080), (.690, -.2820), (.900, -.2440), (1.030, -.1900), (1.180, -.1760)], (.03, .035, .008, .006, .04, .02, .03), 4); solid(o, P, sh.through('x'), sh.soft_edge(-.0364, .0364, .0040, seg=1), 'lever', dens=1.0)
     lace(o); return o
 def lace(o):
     """A thong of leather wound round the loop so that it does not cut one's fingers; its two ends hang from a knot."""

@@ -30,6 +30,7 @@ local OWN = {
 	{ "%.Scrim$", "the sheet behind a page, which closes it" },
 	{ "%.Sink$", "keeps a press off what is under it" },
 	{ "%.Catch$", "keeps a press off what is under it" },
+	{ "^FL_Feedback%.Scaled%.Sheet$", "the paper itself: keeps a press off what is under it" },
 	{ "^FL_Tour%..*Dark%d$", "the dark of the tour: the lit thing answers", "sight" },
 	{ "%.Figure$", "is turned, not pressed" },
 	{ "^FL_Hud%.", "a slot of the hotbar: the weapon answers" },

@@ -1,3 +1,23 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/scripts/imports.py att/guns/tree/scripts/imports.py
+--- t9base/scripts/imports.py	2026-12-28 09:01:47.000000000 +0000
++++ att/guns/tree/scripts/imports.py	2026-12-28 10:19:59.349433042 +0000
+@@ -79,7 +79,16 @@
+     patterns |= later.keys()
+ else:
+     print("note: models/Paint-3.glb is not there. The paints of THE LONG NIGHT wear the patterns they are like.")
++# A gun whose own file is not in models/ is not in the game either (Shared/Util/NewGuns), and needs no coats yet.
++table = (ASSETS / "ImportedGuns.lua").read_text(encoding="utf-8")
++home = dict(re.findall(r'^\t(\w+) = \{\n\t\tfile = "([^"]+)"', table, re.M))
++away = [gun for gun in guns if gun in home and not (MODELS / home[gun]).exists()]
++if away:
++    files = ", ".join(sorted({"models/" + home[gun] for gun in away}))
++    print(f"note: {files} is not there. Not in the game without it: {', '.join(away)}.")
+ for gun in guns:
++    if gun in away:
++        continue
+     for one in (gun + "L", gun + "R") if f"PT_{gun}L_Solid" in coats else (gun,):
+         lost = sorted(p for p in patterns if f"PT_{one}_{p}" not in coats)
+         if lost:
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/scripts/weapon_balance.py att/guns/tree/scripts/weapon_balance.py
 --- t9base/scripts/weapon_balance.py	2026-12-28 09:01:47.000000000 +0000
 +++ att/guns/tree/scripts/weapon_balance.py	2026-12-28 09:16:57.870030144 +0000
@@ -1118,7 +1138,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/c
  		flash:show(muzzle.WorldCFrame, definition, if camera then camera.CFrame else nil)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/client/Weapon/WeaponController.lua att/guns/tree/src/client/Weapon/WeaponController.lua
 --- t9base/src/client/Weapon/WeaponController.lua	2026-12-28 09:01:47.000000000 +0000
-+++ att/guns/tree/src/client/Weapon/WeaponController.lua	2026-12-28 09:23:40.293635657 +0000
++++ att/guns/tree/src/client/Weapon/WeaponController.lua	2026-12-28 10:19:59.345539989 +0000
 @@ -1054,6 +1054,12 @@
  		or RigUtil.getCharacterFromPart(result.Instance) ~= nil
  end
@@ -1132,12 +1152,23 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/c
  --[[ And what costs nothing to go through: a corpse, and the loose things. ]]
  local function isCorpse(result: RaycastResult): boolean
  	if LOOSE[result.Instance.CollisionGroup] then
-@@ -1108,7 +1114,7 @@
+@@ -1101,6 +1107,10 @@
+ 	local listed: { [Model]: any } = {}
+ 	local rivals = Rivals.isOn()
+ 	tracerParams() -- who is left out of this shot, kept in castBodies
++	local through: (RaycastResult) -> boolean = isBody
++	if definition.boltStops then
++		through = isBodyToBolt
++	end
+ 	for _, pellet in ShotPattern.generate(direction, seed, definition.pellets, spread) do
+ 		local hits = RaycastUtil.pierce(
+ 			origin,
+@@ -1108,7 +1118,7 @@
  			definition.maxRange,
  			definition.penetration,
  			castBodies,
 -			isBody,
-+			if definition.boltStops then isBodyToBolt else isBody,
++			through,
  			isCorpse
  		)
  		for _, hit in hits do
@@ -1319,7 +1350,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  		meshes = {
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/server/Assets/ImportedModels.lua att/guns/tree/src/server/Assets/ImportedModels.lua
 --- t9base/src/server/Assets/ImportedModels.lua	2026-12-28 09:01:47.000000000 +0000
-+++ att/guns/tree/src/server/Assets/ImportedModels.lua	2026-12-28 09:20:48.699144562 +0000
++++ att/guns/tree/src/server/Assets/ImportedModels.lua	2026-12-28 10:21:04.239918619 +0000
 @@ -9,6 +9,8 @@
  	imports it once, and puts it in Assets.Weapons with every other gun of the place.
  	The steps are in docs/WEAPON_MODELS.md. Until then the gun is the owner's own model, or
@@ -1337,20 +1368,17 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  local WeaponConfig = require(Shared.Config.WeaponConfig)
  
  local ImportedGuns = require(script.Parent.ImportedGuns)
-@@ -168,7 +171,11 @@
+@@ -168,7 +171,8 @@
  		while at and at ~= entry and not called do
  			local said = fold(at.Name)
  			for name in recipe.meshes do
 -				if string.sub(said, 1, #fold(name)) == fold(name) then
 +				-- (The longest that fits: a string that hangs loose is not the one that is drawn.)
-+				if
-+					string.sub(said, 1, #fold(name)) == fold(name)
-+					and (not called or #name > #called)
-+				then
++				if string.sub(said, 1, #fold(name)) == fold(name) and (not called or #name > #called) then
  					called = name
  				end
  			end
-@@ -299,10 +306,11 @@
+@@ -299,10 +303,11 @@
  		part.CanCollide = false
  		part.CanTouch = false
  		part.Locked = true
@@ -1364,7 +1392,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  		if move then
  			part:SetAttribute(GunPieces.Attribute, move[1])
  			part:SetAttribute(GunPieces.Reach, move[4])
-@@ -426,7 +434,7 @@
+@@ -426,7 +431,7 @@
  				continue
  			end
  			for weaponId, found in inside do
@@ -1373,7 +1401,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  				local own = Instance.new("Model")
  				own.Name = if definition then definition.modelName else weaponId
  				own:SetAttribute(CAME_IN, child.Name)
-@@ -466,7 +474,7 @@
+@@ -466,7 +471,7 @@
  	local lines: { string } = {}
  	for weaponId, halves in PAIRS do
  		local left, right = RECIPES[halves[1]], RECIPES[halves[2]]
@@ -1382,7 +1410,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  		if not left or not right or not definition then
  			continue
  		end
-@@ -551,7 +559,7 @@
+@@ -551,7 +556,7 @@
       there is one, the other for first person. ]]
  local function othersModels(weaponId: string, ours: { Model }): { Instance }
  	local list: { Instance } = {}
@@ -1391,7 +1419,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  	if not definition then
  		return list
  	end
-@@ -600,8 +608,9 @@
+@@ -600,8 +605,9 @@
  		end
  	end
  	table.sort(order)
@@ -1402,7 +1430,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  		-- (Half of a pair is no weapon.)
  		local imports = if definition then find(weaponId) else {}
  		local entry = imports[1]
-@@ -637,12 +646,14 @@
+@@ -637,12 +643,14 @@
  			table.insert(
  				lines,
  				string.format(
@@ -1419,7 +1447,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  				)
  			)
  			continue
-@@ -657,6 +668,7 @@
+@@ -657,6 +665,7 @@
  			other.Name ..= ASIDE
  		end
  		entry.Name = name
@@ -1427,7 +1455,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  		if home == Workspace then
  			local assets = ReplicatedStorage:FindFirstChild("Assets") or Instance.new("Folder")
  			assets.Name = "Assets"
-@@ -689,6 +701,7 @@
+@@ -689,6 +698,7 @@
  			)
  		end
  	end
@@ -1449,7 +1477,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  		else
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/server/Combat/BallisticsService.lua att/guns/tree/src/server/Combat/BallisticsService.lua
 --- t9base/src/server/Combat/BallisticsService.lua	2026-12-28 09:01:47.000000000 +0000
-+++ att/guns/tree/src/server/Combat/BallisticsService.lua	2026-12-28 09:23:40.289491502 +0000
++++ att/guns/tree/src/server/Combat/BallisticsService.lua	2026-12-28 10:19:59.341506253 +0000
 @@ -432,6 +432,13 @@
  	return typeof(root) == "Instance" and part:IsDescendantOf(root)
  end
@@ -1464,30 +1492,43 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  --[[
  	What a round passes through at no cost to its penetration, of the things
  	isPierceable lets it through. A body that the round could not hurt, or
-@@ -1076,7 +1083,7 @@
+@@ -1035,6 +1042,12 @@
+ 		end
+ 	end
+ 
++	-- What this gun's rounds go on through.
++	local through: (RaycastResult) -> boolean = isPierceable
++	if definition.boltStops then
++		through = isPierceableByBolt
++	end
++
+ 	--[[
+ 		── WHAT THE SHOOTER SAW ───────────────────────────────────────────────────
+ 		The bodies in `sightings` are judged where the shooter saw them, before
+@@ -1076,7 +1089,7 @@
  				maxDistance,
  				definition.penetration,
  				ignore,
 -				isPierceable,
-+				if definition.boltStops then isPierceableByBolt else isPierceable,
++				through,
  				isFreePass
  			)
  			--[[ Any infected will do, or any rival: the round meets whoever is in front of that
-@@ -1101,7 +1108,7 @@
+@@ -1101,7 +1114,7 @@
  			maxDistance,
  			definition.penetration,
  			unseen,
 -			isPierceable,
-+			if definition.boltStops then isPierceableByBolt else isPierceable,
++			through,
  			isFreePass
  		)
  		return hits, pelletDirection
-@@ -1331,7 +1338,7 @@
+@@ -1331,7 +1344,7 @@
  				maxDistance - stepped,
  				math.max(definition.penetration - spent, 0),
  				skip,
 -				isPierceable,
-+				if definition.boltStops then isPierceableByBolt else isPierceable,
++				through,
  				isFreePass
  			)
  			for _, later in resumed do
@@ -3130,8 +3171,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests/rig/scenarios/newguns_file.luau att/guns/tree/tests/rig/scenarios/newguns_file.luau
 --- t9base/tests/rig/scenarios/newguns_file.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/guns/tree/tests/rig/scenarios/newguns_file.luau	2026-12-28 09:58:38.631838632 +0000
-@@ -0,0 +1,296 @@
++++ att/guns/tree/tests/rig/scenarios/newguns_file.luau	2026-12-28 10:21:04.223918618 +0000
+@@ -0,0 +1,293 @@
 +--[[
 +	newguns_file — the five guns that are only there once their file is (Shared/Util/NewGuns), on one server after the
 +	other with the same stores: no file, the file, no file again, the file again, and files that are not right.
@@ -3346,13 +3387,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +			{ index = 3, slots = { Primary = "M4A1", Secondary = "M1911A1", Melee = "Knife" } }
 +		)
 +		S.wait(0.5)
-+		ana.fire(
-+			"SetLoadout",
-+			{
-+				index = 1,
-+				slots = { Primary = "UMP45", Secondary = "M1911A1", Melee = "Knife", Ability1 = "" },
-+			}
-+		)
++		ana.fire("SetLoadout", {
++			index = 1,
++			slots = { Primary = "UMP45", Secondary = "M1911A1", Melee = "Knife", Ability1 = "" },
++		})
 +		S.wait(0.5)
 +		profiles():recordWeapons(ana.player, { M4A1 = 5 })
 +		S.expect(profiles():flush(ana.player), "it could not be saved")

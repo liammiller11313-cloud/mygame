@@ -98,27 +98,54 @@ a Tank is. **They are no people**, and they are only good for comparing one line
 | the same four, HARD | 10 | 0 | 8.1 |
 | the same four, DEVIL | 8 | 0 | 6.0 |
 
-The same with the test engine's own players (`tests/rig/bench.py`, skill 0.5, Zombieville), who aim about as well and
-are slower to understand what is going on. They stand still in the Spitter's acid until they are down, which ends most
-rounds of somebody alone:
+The same with the test engine's own players (`tests/rig/bench.py`, Zombieville, skill 0.5; those who have never played
+0.2 and with what the game does for newcomers, good ones 1). They aim about as well, are slower to understand what is going
+on, step out of acid and fire, put work down to fight, and are given the light towers' puzzles for nothing. They nail no
+boards and do none of the radio's jobs:
 
-| | rounds | won | the wave they got to, on average |
-|---|---|---|---|
-| one player, alpha 79z | 20 | 0 | 5.3 |
-| one player, EASY | 20 | 2 | 9.3 |
-| one player, MEDIUM | 20 | 0 | 4.8 |
-| one player, HARD | 12 | 0 | 4.0 |
-| four, alpha 79z | 12 | 0 | 7.8 |
-| four, EASY | 7 | 2 | 13.9 |
-| one who walks out of acid and fire, alpha 79z | 8 | 0 | 8.6 |
-| one who walks out of acid and fire, EASY | 12 | 1 | 10.6 |
-| one who walks out of acid and fire, MEDIUM | 7 | 0 | 9.4 |
+| | rounds | won | the wave they got to | went down, each |
+|---|---|---|---|---|
+| Classic, one player who has never played, EASY | 6 | 4 | 13.8 | 1.7 |
+| Classic, one player, alpha 79z | 7 | 0 | 8.7 | 1.0 |
+| Classic, one player, EASY | 7 | 5 | 14.3 | 1.6 |
+| Classic, one player, MEDIUM | 7 | 2 | 13.0 | 1.7 |
+| Classic, one player, HARD | 6 | 0 | 9.2 | 2.0 |
+| Classic, three who have never played, EASY | 6 | 1 | 12.3 | 1.6 |
+| Classic, four, alpha 79z | 7 | 0 | 10.4 | 1.6 |
+| Classic, four, EASY | 7 | 4 | 14.4 | 1.2 |
+| Classic, four, MEDIUM | 7 | 0 | 10.4 | 1.2 |
+| Classic, four, HARD | 7 | 0 | 8.3 | 1.4 |
+| Classic, four, DEVIL | 6 | 0 | 6.7 | 1.5 |
+| Classic, four good ones, MEDIUM | 6 | 1 | 12.5 | 1.5 |
+| Classic, four good ones, HARD | 6 | 0 | 11.0 | 2.0 |
+| Classic, four good ones, DEVIL | 6 | 0 | 6.5 | 1.5 |
+| Campaign, one player, alpha 79z | 6 | 0 | 4.8 | 1.0 |
+| Campaign, one player, EASY | 6 | 6 | 7.2 | 0.2 |
+| Campaign, one player, MEDIUM | 6 | 4 | 7.0 | 0.8 |
+| Campaign, one player, HARD | 6 | 0 | 5.3 | 2.0 |
+| Campaign, four who have never played, EASY | 6 | 6 | 8.0 | 0.4 |
+| Campaign, four, alpha 79z | 6 | 3 | 7.8 | 1.0 |
+| Campaign, four, EASY | 6 | 6 | 7.5 | 0.3 |
+| Campaign, four, MEDIUM | 6 | 5 | 7.3 | 0.6 |
+| Campaign, four, HARD | 6 | 0 | 7.5 | 1.1 |
+| Campaign, four, DEVIL | 6 | 0 | 7.2 | 1.2 |
+| Campaign, four good ones, HARD | 6 | 3 | 6.7 | 1.0 |
+| Campaign, four good ones, DEVIL | 6 | 0 | 5.8 | 1.2 |
 
-What was aimed at, for average players: a team wins two in three on EASY, two in five on MEDIUM, one in six on HARD
-and one in twenty or less on DEVIL, and somebody alone about half on EASY. **That is not reached for certain.** Alone on
-EASY is close to it with the first kind of bot and far from it with the second (one win in twelve). MEDIUM for a team is
-the game as it was, and none of these bots won that: whether people do is for people to say. If MEDIUM is to be
-won more often, that is a change to the waves and not to this table.
+**Few rounds each**: four won out of seven can mean one in four as well as four in five. What can be said is this.
+
+- MEDIUM for a team plays like alpha 79z, as it should: the same waves, about the same falls.
+- Somebody alone never won in alpha 79z. On EASY that is more than half of the rounds now, on MEDIUM about one in three.
+- What was aimed at, for average players: a team wins two in three on EASY, two in five on MEDIUM, one in six on HARD and one in
+  twenty or less on DEVIL, and somebody alone about half on EASY. **EASY is there**, alone and for a team.
+- In Classic, MEDIUM is harder than that for these players, who run far apart, nail nothing up and open no loot room. Good ones
+  get to wave 12 to 15 on it and win now and then. HARD in Classic wants good players who stay together.
+- In Campaign, EASY and MEDIUM come out easier than aimed at, because the towers' puzzles are given away here. A real team stands
+  at a box for half a minute or more, with everything that comes in that time. Good players win HARD there about every other time.
+- Nobody won DEVIL.
+
+What it feels like is for people to say (`PLAYTEST_ALPHA_80A.md`, chapter 5). If MEDIUM in Classic is to be won more often, that
+is a change to the waves and not to this table.
 
 ## To change something
 
