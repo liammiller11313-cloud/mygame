@@ -586,8 +586,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  -- ── Crosshair ───────────────────────────────────────────────────────────────
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/buttons_every.luau two/buttons/tree/tests/rig/scenes/buttons_every.luau
 --- ground2/tests/rig/scenes/buttons_every.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/buttons/tree/tests/rig/scenes/buttons_every.luau	2026-12-28 06:16:33.525472001 +0000
-@@ -0,0 +1,658 @@
++++ two/buttons/tree/tests/rig/scenes/buttons_every.luau	2026-12-28 06:19:53.837456380 +0000
+@@ -0,0 +1,663 @@
 +--[[
 +	buttons_every — opens every page of the game and presses every button on it: each shows that it is held, gives up
 +	showing it when the finger slides off, and makes a sound when it is let go. What does not is a FAIL with its name.
@@ -645,6 +645,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +		"touch",
 +	},
 +}
++
++-- What lies in the gunsmith's drawer is dragged to the gun.
++local CARRIED = "%.Compartment%d+$"
 +
 +-- ── what is heard ───────────────────────────────────────────────────────────
 +
@@ -975,12 +978,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +		from = #heard
 +		input.keyUp(A)
 +	else
-+		-- Off it, and up: nothing has been pressed.
-+		for i = 1, 4 do
-+			input.move(x + 40 * i, y)
-+			step()
++		-- Off it, and up: nothing has been pressed. (What can be carried off is only held.)
++		if not string.find(name, CARRIED) then
++			for i = 1, 4 do
++				input.move(x + 40 * i, y)
++				step()
++			end
++			input.move(2, DEVICE.h * 0.5)
 +		end
-+		input.move(2, DEVICE.h * 0.5)
 +		if sheet then
 +			expect(
 +				object:FindFirstChild("PressSheet") == nil or DEVICE.touch,
@@ -1111,7 +1116,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +		local pressed = false
 +		for _, each in candidates() do
 +			if
-+				(kinds[each.kind] or 0) >= (page.kinds or KINDS)
++				(kinds[each.kind] or 0) >= (not X.kinds and page.kinds or KINDS)
 +				or (page.leave and string.find(each.name, page.leave))
 +			then
 +				done[each.name] = true

@@ -898,7 +898,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  		end,
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Inventory/Cosmetics.lua two/award/tree/src/client/UI/Inventory/Cosmetics.lua
 --- ground2/src/client/UI/Inventory/Cosmetics.lua	2026-12-28 05:43:49.331126152 +0000
-+++ two/award/tree/src/client/UI/Inventory/Cosmetics.lua	2026-12-28 06:04:18.783002873 +0000
++++ two/award/tree/src/client/UI/Inventory/Cosmetics.lua	2026-12-28 06:18:47.131054490 +0000
 @@ -7,6 +7,10 @@
  	certain gun, so the strip leads there. A color is bought here, for the same Scrip as the name cards next door. A
  	callsign or an accent comes from the pass or from the service record, and the strip says how.
@@ -910,29 +910,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	Name colors are tried on while they are picked, on the card at the avatar's feet.
  ]]
  
-@@ -36,6 +40,8 @@
- -- What a name is written on elsewhere in the game: a color is judged on that and not on paper.
- local DARK = Color3.fromRGB(30, 28, 24)
- local LENS = 26
-+-- The wall a flashlight's color is shown on.
-+local WALL = Color3.fromRGB(23, 21, 19)
- 
- local SCRIP = ProgressionConfig.CurrencyName
- 
-@@ -54,7 +60,8 @@
- --[[ A coat of paint as a small board one has tried it on: each pattern by the way it is laid on (Util/GunPaint). ]]
- local function coat(parent: GuiObject, paint: any, wide: number, tall: number)
- 	local first, second = paint.first, paint.second
--	local pattern = paint.pattern
-+	-- (The street's patterns are pictures of their own: without those, a paint is known by the one it is laid on like.)
-+	local pattern = paint.like or paint.pattern
- 	local board = Widgets.frame(parent, "Coat", if pattern == "Solid" then first else rgb(255, 255, 255), 0)
- 	board.Size = UDim2.fromOffset(wide, tall)
- 	Widgets.round(board, 4)
-@@ -149,6 +156,39 @@
+@@ -149,6 +153,50 @@
  	return window
  end
  
++-- The wall a flashlight's color is shown on.
++local WALL = Color3.fromRGB(23, 21, 19)
++
 +--[[ A flashlight's color as one sees it in a round: a pool of light on a dark wall, whitest in the middle, and the
 +     lamp it comes from. ]]
 +local function pool(board: GuiObject, color: Color3, wide: number, tall: number)
@@ -941,14 +925,16 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	board.ClipsDescendants = true
 +	-- The joints of a wall, which show where the light falls.
 +	for row = 1, 3 do
-+		local joint = Widgets.frame(board, "Joint", rgb(8, 7, 6), 0.35)
++		local joint = Widgets.frame(board, "Joint", Color3.fromRGB(8, 7, 6), 0.35)
 +		joint.Position = UDim2.fromOffset(0, math.floor(tall * row / 4))
 +		joint.Size = UDim2.fromOffset(wide, 1)
 +	end
 +	local x, y = wide * 0.56, tall * 0.48
 +	for index, ring in { { 1.18, 0.88 }, { 0.92, 0.8 }, { 0.68, 0.66 }, { 0.44, 0.45 }, { 0.22, 0.3 } } do
 +		local size = tall * ring[1]
-+		local tone = if index >= 4 then color:Lerp(rgb(255, 255, 255), (index - 3) * 0.3) else color
++		local tone = if index >= 4
++			then color:Lerp(Color3.fromRGB(255, 255, 255), (index - 3) * 0.3)
++			else color
 +		local disc = Widgets.frame(board, "Pool", tone, ring[2])
 +		disc.Size = UDim2.fromOffset(size * 1.16, size)
 +		disc.Position = UDim2.fromOffset(x - size * 0.58, y - size * 0.5)
@@ -958,7 +944,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	local lamp = Widgets.frame(board, "Lamp", WALL, 1)
 +	lamp.Size = UDim2.fromOffset(34, 14)
 +	lamp.Position = UDim2.fromOffset(6, tall - 20)
-+	for _, piece in { { 0, 4, 21, 7, rgb(74, 70, 64) }, { 20, 2, 9, 11, rgb(104, 98, 88) }, { 29, 2, 3, 11, color } } do
++	for _, piece in
++		{
++			{ 0, 4, 21, 7, Color3.fromRGB(74, 70, 64) },
++			{ 20, 2, 9, 11, Color3.fromRGB(104, 98, 88) },
++			{ 29, 2, 3, 11, color },
++		}
++	do
 +		local part = Widgets.frame(lamp, "Piece", piece[5], 0)
 +		part.Position = UDim2.fromOffset(piece[1], piece[2])
 +		part.Size = UDim2.fromOffset(piece[3], piece[4])
@@ -969,7 +961,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  -- ── a tile ──────────────────────────────────────────────────────────────────
  
  local function drawPicture(tile: any, thing: any, wide: number, tall: number)
-@@ -164,6 +204,9 @@
+@@ -164,6 +212,9 @@
  	if thing.kind == "Paint" then
  		coat(tile.board, thing.entry, wide, tall)
  		return
@@ -979,7 +971,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	end
  	tile.board.BackgroundColor3 = DARK
  	tile.board.BackgroundTransparency = 0
-@@ -182,6 +225,13 @@
+@@ -182,6 +233,13 @@
  		else string.upper(game:GetService("Players").LocalPlayer.DisplayName)
  	word.TextTruncate = Enum.TextTruncate.AtEnd
  	ShopTag.fit(word, wide - 14, 20, 12)
@@ -993,7 +985,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  end
  
  local function lineOf(thing: any): string
-@@ -194,6 +244,8 @@
+@@ -194,6 +252,8 @@
  		return "PASS TIER " .. thing.tier
  	elseif thing.of then
  		return Store.progress(thing)
@@ -1002,7 +994,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	end
  	if thing.entry then
  		-- The gun's own level, not the player's.
-@@ -330,7 +382,24 @@
+@@ -330,7 +390,24 @@
  		end,
  		about = function(thing: any): any
  			local kind = thing.kind
@@ -1953,7 +1945,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/award_card.luau two/award/tree/tests/rig/scenes/award_card.luau
 --- ground2/tests/rig/scenes/award_card.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/award/tree/tests/rig/scenes/award_card.luau	2026-12-28 06:11:13.309475346 +0000
++++ two/award/tree/tests/rig/scenes/award_card.luau	2026-12-28 06:22:13.742589989 +0000
 @@ -0,0 +1,177 @@
 +--[[
 +	award_card — the card after a round, with THE LONG NIGHT and without: which words it says where, that the lamp goes on
@@ -2057,9 +2049,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +local glow = on:FindFirstChild("Glow", true)
 +expect(glow.BackgroundTransparency < 0.95, "the lamp is lit")
 +expect(card.AbsolutePosition.Y + card.AbsoluteSize.Y >= tag.AbsolutePosition.Y + tag.AbsoluteSize.Y - 6 or on ~= tag, "the scrap ends where the card ends")
-+checkGlass(award)
++checkGlass(award, "award")
 +for _, each in spills(award) do
-+	expect(false, "%s runs over: %s", each.object.Name, each.text)
++	expect(false, "%s runs over: %s", tostring(each.object or each.name or each), tostring(each.text or each.why))
 +end
 +SHOT("season")
 +local with = untilGone(began)
@@ -2084,9 +2076,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +	if tag.Visible or each.watts ~= 100 then
 +		expect(string.find(words, each.says, 1, true) ~= nil, "%d on %d says %s", each.watts, each.before, words)
 +	end
-+	checkGlass(award)
++	checkGlass(award, "award")
 +	for _, spill in spills(award) do
-+		expect(false, "%s runs over: %s", spill.object.Name, spill.text)
++		expect(false, "%s runs over: %s", tostring(spill.object or spill.name or spill), tostring(spill.text or spill.why))
 +	end
 +	untilGone(os.clock())
 +	K.again(Menu)
@@ -2104,9 +2096,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +if DEVICE.h >= 480 then
 +	expect(string.find(text("Extras"), "ESCAPED", 1, true) or string.find(text("Extras"), "STAMP", 1, true), "with the stamp among the named XP: %s", text("Extras"))
 +end
-+checkGlass(award)
++checkGlass(award, "award")
 +for _, spill in spills(award) do
-+	expect(false, "%s runs over: %s", spill.object.Name, spill.text)
++	expect(false, "%s runs over: %s", tostring(spill.object or spill.name or spill), tostring(spill.text or spill.why))
 +end
 +SHOT("poster")
 +untilGone(os.clock())
@@ -2520,7 +2512,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/award_names.luau two/award/tree/tests/rig/scenes/award_names.luau
 --- ground2/tests/rig/scenes/award_names.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/award/tree/tests/rig/scenes/award_names.luau	2026-12-28 06:15:40.518634357 +0000
++++ two/award/tree/tests/rig/scenes/award_names.luau	2026-12-28 06:22:07.682836858 +0000
 @@ -0,0 +1,157 @@
 +--[[
 +	award_names — the season's three names in the callsign's place wherever one is shown: over a head, in WHO IS HERE, in
@@ -2563,7 +2555,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +
 +local function clean(root, where: string)
 +	for _, spill in spills(root) do
-+		expect(false, "%s: %s runs over: %s", where, spill.object.Name, spill.text)
++		expect(false, "%s: %s", where, tostring(spill.text or spill))
 +	end
 +end
 +local function find(root, text: string)

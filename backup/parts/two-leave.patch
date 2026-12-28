@@ -127,7 +127,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	rowsFolder.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, 4 * ROW_HEIGHT + 3 * ROW_GAP)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/PauseController.lua two/leave/tree/src/client/UI/PauseController.lua
 --- ground2/src/client/UI/PauseController.lua	2026-12-28 05:43:49.341962199 +0000
-+++ two/leave/tree/src/client/UI/PauseController.lua	2026-12-28 06:12:06.885560875 +0000
++++ two/leave/tree/src/client/UI/PauseController.lua	2026-12-28 06:25:31.541531467 +0000
 @@ -60,6 +60,16 @@
  	The server decides what leaving means to a body: see SurvivorService.
  	leaveRound. It is deliberately not a death — a player who quits must not be
@@ -206,7 +206,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  local buttonGui: ScreenGui
  local pauseButton: TextButton
  
-@@ -345,6 +377,61 @@
+@@ -345,6 +377,62 @@
  	state.standing = state.live and isStanding()
  end
  
@@ -225,6 +225,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	local mode = Attributes.get(Workspace, GA.Mode, GameModeConfig.DefaultMode)
 +	local mine = Attributes.get(player, PA.State, STATE.Spectating)
 +	local prep = Workspace:GetAttribute(GA.RoundState) == Enums.RoundState.Starting
++		or Workspace:GetAttribute(GA.WavePhase) == "Prep"
 +	local goesOn, costs, first, last = false, true, "THE OTHERS GO ON.", ""
 +
 +	if mode == MODES.EveryMan then
@@ -268,7 +269,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  local function sendPause(wanted: boolean)
  	state.askedAt = os.clock()
  	Remotes.Event.SetPause:FireServer(wanted)
-@@ -467,6 +554,14 @@
+@@ -467,6 +555,14 @@
  	if resume then
  		resume.line.Text = resume.words .. (if hardness then " Tonight is " .. hardness.name .. "." else "")
  	end
@@ -283,7 +284,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	--[[ And the party's code, while there is one: somebody whose game closed needs
  	     it to come back to a party's own server, and the page that shows it
  	     cannot be opened without leaving the round. ]]
-@@ -518,8 +613,80 @@
+@@ -518,8 +614,80 @@
  
  -- ── the entries ─────────────────────────────────────────────────────────────
  
@@ -364,7 +365,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	state.open = false
  	gui.Enabled = false
  	GamepadFocus.release(entries[1] and entries[1].button)
-@@ -619,6 +786,25 @@
+@@ -619,6 +787,25 @@
  	end
  end
  
@@ -390,7 +391,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  --[[ Looked at every frame there is something to look after. The panel the list led to can be
       put away by its CLOSE, its key, B or whatever comes next, and each of those ends here.
       And what ends it all does not say so to this file: the round over, a death, the main
-@@ -725,6 +911,9 @@
+@@ -725,6 +912,9 @@
  	line.Size = UDim2.new(1, -LAYOUT.PanelPadding, 0, TEXT.Body)
  	line.Text = definition.line
  
@@ -400,7 +401,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	entries[index] =
  		{ button = button, stroke = stroke, bar = bar, title = title, line = line, words = definition.line }
  
-@@ -739,7 +928,92 @@
+@@ -739,7 +929,92 @@
  	end)
  	trove:connect(button.Activated, function()
  		UiSound.play(AudioConfig.UI.MenuConfirm)
@@ -494,7 +495,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	end)
  end
  
-@@ -759,9 +1033,7 @@
+@@ -759,9 +1034,7 @@
  
  	local layer = ScaleLayer.new(gui, "Scaled")
  	local scrim = Widgets.scrim(layer, PANEL.Scrim)
@@ -505,7 +506,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  
  	panel = Widgets.frame(layer, "Panel", COLOR.Background, 1)
  	--[[ Top-anchored, and placed by layoutStack below rather than pinned to the
-@@ -908,6 +1180,7 @@
+@@ -908,6 +1181,7 @@
  		row += if definition.side == "Right" then 0 else 1
  		buildEntry(index, definition, row)
  	end
@@ -513,7 +514,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  
  	buildButton()
  end
-@@ -964,7 +1237,7 @@
+@@ -964,7 +1238,7 @@
       while the list is up. ]]
  function PauseController:choose(id: string)
  	if state.open then
@@ -522,7 +523,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	end
  end
  
-@@ -1034,9 +1307,7 @@
+@@ -1034,9 +1308,7 @@
  			PauseController:open()
  		end
  	end)
@@ -533,7 +534,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  
  	--[[
  		The pad's view button, on RELEASE rather than on press.
-@@ -1098,6 +1369,7 @@
+@@ -1098,6 +1370,7 @@
  	end)
  
  	trove:connect(RunService.Heartbeat, look)
@@ -1488,8 +1489,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/leave_ask.luau two/leave/tree/tests/rig/scenes/leave_ask.luau
 --- ground2/tests/rig/scenes/leave_ask.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/leave/tree/tests/rig/scenes/leave_ask.luau	2026-12-28 06:16:42.845475222 +0000
-@@ -0,0 +1,252 @@
++++ two/leave/tree/tests/rig/scenes/leave_ask.luau	2026-12-28 06:24:00.093463402 +0000
+@@ -0,0 +1,255 @@
 +--[[
 +	leave_ask — LEAVE MATCH asks first: what it says in every kind of round and where it does not ask at all, a double
 +	tap where the finger already was, the way out by B, BACKSPACE, a press beside it and by waiting, where a
@@ -1593,7 +1594,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +	local x, y, w, h = absolute(piece("Menu"))
 +	if not DEVICE.pad then
 +		for _ = 1, 2 do
-+			input.down(x + w * across, y + h / 2)
++			input.down(ui.real(x + w * across, y + h / 2))
 +			run(0.05)
 +			input.up()
 +			run(0.06)
@@ -1603,6 +1604,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +		if asked() then
 +			expect(across > 0.6, "at %.1f the second one is STAY", across)
 +			pause:close()
++		else
++			expect(pause:isOpen(), "at %.1f it is the list", across)
 +		end
 +		open()
 +	end
@@ -1611,9 +1614,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +-- ── a press that was there before the question, however late it lets go ──────
 +if not DEVICE.pad then
 +	open()
-+	local x, y, w, h = absolute(piece("Leave"))
++	-- (Where LEAVE comes up. It has no place before it is there.)
++	local x, y, w, h = absolute(piece("Menu"))
 +	for _ = 1, 2 do
-+		input.down(x + w / 2, y + h / 2)
++		input.down(ui.real(x + w * 0.9, y + h / 2))
 +		run(0.05)
 +		if not asked() then
 +			input.up()

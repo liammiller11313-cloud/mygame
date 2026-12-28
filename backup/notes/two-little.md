@@ -6,7 +6,7 @@
 
 ## docs/GUNSMITH.md, under the table of the charms
 - Eight more belong to THE LONG NIGHT and lie under its lamps: MATCHBOX, CANDLE, CASSETTE, LITTLE FLASHLIGHT, OLD KEY, LITTLE TV, STREET LAMP, SLEEPY WALLY. They are built out of blocks (`Util/PartBlocks`), and no file has to be imported for them. Four of them glow: CANDLE, LITTLE FLASHLIGHT, LITTLE TV, STREET LAMP.
-- While the season goes on they hang on the bench to the left of the others, on a computer; on phones and tablets they are in the drawer only.
+- They do not hang on the board of the bench, which has nails for those that are sold there.
 - A new charm out of blocks stays inside 0.14 to either side, 0.125 to the front and back and 0.42 down, and its largest block is at the cord: the seats on the guns were measured for that. `tests/rig/scenarios/little_charms.luau` checks it on all 31 guns.
 
 ## For the tester (Studio)

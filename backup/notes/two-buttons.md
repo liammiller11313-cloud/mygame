@@ -20,6 +20,10 @@ EVERY BUTTON ANSWERS: a button of `Widgets.button` lays a dark sheet over itself
 
 On a touch screen every tile has a clear button `Over<n>` above the wires, because a finger is given to what lies on top.
 
+### the row of `UI/Gunsmith/Glass.lua`, one more sentence
+
+What lies in the drawer or hangs on the board answers by its paper tag, which goes half clear while it is held.
+
 ## docs/LOOK.md, under "A sheet nobody sees"
 
   Two boards of the light towers and generators had the same fault up to alpha79z: the wires of the fuse board and the

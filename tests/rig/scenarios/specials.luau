@@ -1,7 +1,8 @@
 --[[
 	specials — every special infected and every boss, one at a time, put down by the tester's switch (Special:<kind>) in
 	front of a survivor who does nothing. Each has to do somebody harm within half a minute, those that hold somebody
-	have to hold; then a friend shoots it, it has to die of that, and whoever it held has to be free.
+	have to hold; then a friend shoots it, it has to die of that, and whoever it held has to be free. At the end the
+	common infected, shot in one part of the body only.
 ]]
 
 local HOLDS = { Jockey = true, Charger = true, Tongue = true, Hunter = true }
@@ -130,6 +131,26 @@ return {
 					return true
 				end, 5, "the dead " .. kind .. " is off the list of the living")
 			end
+		end
+		-- And the ones there are most of: each part of the body alone is enough to kill one.
+		if S.opt("kind", "Common") == "Common" then
+			checks.switch("God:on")
+			for _, part in { "Head", "UpperTorso", "LeftUpperArm", "RightUpperLeg" } do
+				infected:despawnAll()
+				friend.place(at(-200, 0.2, 0))
+				victim.place(at(-200, 0.2, 40))
+				S.wait(0.5)
+				-- The tester's quiet keeps them away too: it is off for as long as it takes to put one down.
+				checks.switch("Calm:off")
+				local one = infected:spawn("Common", at(-184, 0.5, 0), nil, nil)
+				S.expect(one ~= nil, "no Common was put down")
+				friend.aim = part
+				local lasted = one and checks.slay(friend, one, 20)
+				S.log("Common, shot in the %s: %s s", part, tostring(lasted))
+				S.expect(lasted ~= nil, "a Common shot in the %s does not die in 20 s", part)
+				checks.switch("Calm:on")
+			end
+			friend.aim = nil
 		end
 		checks.switch("God:off")
 		checks.switch("Calm:off")

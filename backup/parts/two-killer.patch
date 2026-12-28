@@ -1421,6 +1421,88 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  })
  
  --[[
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenarios/killer_word.luau two/killer/tree/tests/rig/scenarios/killer_word.luau
+--- ground2/tests/rig/scenarios/killer_word.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/killer/tree/tests/rig/scenarios/killer_word.luau	2026-12-28 06:26:37.877470673 +0000
+@@ -0,0 +1,78 @@
++--[[
++	killer_word: what the server says of a death, and when: the kill feed names what it was, by a kind this game has,
++	in the same second as the state; and the record a poster compares with is still the old one when the round is over.
++]]
++
++return {
++	seconds = 1500,
++	run = function(S)
++		local clients = S.round({ map = "Zombieville", mode = "Classic", players = 2 })
++		local Infected = S.lib("Config/InfectedConfig")
++		local Death = S.lib("Config/UITheme").Death
++		local deaths, named = 0, 0
++		local ended = {}
++		local looks: { () -> () } = {}
++		for _, client in clients do
++			local fed, killer = -math.huge, nil
++			client.on("KillFeed", function(payload)
++				if payload.victim == client.player.Name then
++					fed, killer = S.now(), payload.killer
++					S.expect(type(killer) == "string", "the killer is a word: %s", tostring(killer))
++					S.expect(
++						killer == "" or Infected.Definitions[killer] ~= nil,
++						"and a kind there is, or nobody: %s",
++						tostring(killer)
++					)
++					named += if killer ~= "" then 1 else 0
++				end
++			end)
++			client.on("RoundEnded", function(payload)
++				local synced = client.last.ProgressionSynced
++				ended[client] = {
++					wave = payload.waveReached,
++					best = synced and synced[1].lifetime and synced[1].lifetime.bestWave,
++				}
++			end)
++			local was, died = client.state(), nil
++			table.insert(looks, function()
++				local now = client.state()
++				if now == "Dead" and was ~= "Dead" then
++					deaths += 1
++					died = S.now()
++				end
++				was = now
++				-- The word may come a moment after the state.
++				if died and S.now() - died > 0.2 then
++					S.expect(
++						math.abs(died - fed) < Death.Within,
++						"the word comes with the death (%.2f s apart)",
++						died - fed
++					)
++					S.log("%s: got by '%s'", client.player.Name, tostring(killer))
++					died = nil
++				end
++			end)
++		end
++		S.ready(clients)
++		-- Nobody lifts a hand.
++		S.till(function()
++			for _, look in looks do
++				look()
++			end
++			return ended[clients[1]] and ended[clients[2]]
++		end, 1200, "the round is over")
++		S.wait(5)
++		S.expect(deaths >= 2, "both were got (%d)", deaths)
++		S.expect(named > 0, "and at least one by something with a name (%d)", named)
++		for _, client in clients do
++			local before = ended[client]
++			local after = client.last.ProgressionSynced[1].lifetime.bestWave
++			S.expect(
++				before.best == 0,
++				"at the end of the round the record is the old one (%s)",
++				tostring(before.best)
++			)
++			S.expect(after == before.wave, "and then the new one (%s of %d)", tostring(after), before.wave)
++		end
++	end,
++}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/killer_best.luau two/killer/tree/tests/rig/scenes/killer_best.luau
 --- ground2/tests/rig/scenes/killer_best.luau	1970-01-01 00:00:00.000000000 +0000
 +++ two/killer/tree/tests/rig/scenes/killer_best.luau	2026-12-28 06:00:34.510989542 +0000
@@ -2019,8 +2101,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +expect(tip() == "", "and no tips there")
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/killer_hold.luau two/killer/tree/tests/rig/scenes/killer_hold.luau
 --- ground2/tests/rig/scenes/killer_hold.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/killer/tree/tests/rig/scenes/killer_hold.luau	2026-12-28 06:15:50.686251127 +0000
-@@ -0,0 +1,47 @@
++++ two/killer/tree/tests/rig/scenes/killer_hold.luau	2026-12-28 06:19:46.345464735 +0000
+@@ -0,0 +1,50 @@
 +--[[
 +	killer_hold: the tip under MOVING YOU TO ANOTHER SERVER. Start it with boot=0: the scene puts its own hand on the
 +	signal that Roblox gives on the way, before anything of the client has run.
@@ -2028,6 +2110,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +
 +local way = Instance.new("BindableEvent")
 +rawset(me._p, "OnTeleport", way.Event)
++boot()
++Registry = require(moduleAt("shared/Util/Registry"))
++PA = require(moduleAt("shared/Net/Attributes")).Player
 +menu()
 +
 +local TipConfig = require(moduleAt("shared/Config/TipConfig"))
@@ -2070,8 +2155,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +expect(names > 4 or not TipConfig.Waiting.HoldOn, "another one each time (%d)", names)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/killer_off.luau two/killer/tree/tests/rig/scenes/killer_off.luau
 --- ground2/tests/rig/scenes/killer_off.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/killer/tree/tests/rig/scenes/killer_off.luau	2026-12-28 06:15:50.839044011 +0000
-@@ -0,0 +1,63 @@
++++ two/killer/tree/tests/rig/scenes/killer_off.luau	2026-12-28 06:17:39.253482672 +0000
+@@ -0,0 +1,64 @@
 +--[[
 +	killer_off: with every switch of this off, the game is what it was: YOU ARE DEAD for every killer, no tip while
 +	you wait or under HOLD ON, and no line about a best. Run it on a copy of the tree with these set to false:
@@ -2126,7 +2211,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +		extraction = false,
 +	})
 +	run(6)
-+	for _, each in words(playerGui) do
++	local gui = playerGui:FindFirstChild("Results", true):FindFirstAncestorWhichIsA("ScreenGui")
++	for _, each in words(gui) do
 +		expect(
 +			not string.find(each.object.Text, "BEST%s+WAVE") and not string.find(each.object.Text, "NEW BEST"),
 +			"no best: %s",

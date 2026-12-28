@@ -13,8 +13,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  --[[ One screen's own answer. Anything that is not registered, has no isOpen,
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/FeedbackCard.lua two/feedback/tree/src/client/UI/FeedbackCard.lua
 --- ground2/src/client/UI/FeedbackCard.lua	1970-01-01 00:00:00.000000000 +0000
-+++ two/feedback/tree/src/client/UI/FeedbackCard.lua	2026-12-28 06:08:46.897449324 +0000
-@@ -0,0 +1,556 @@
++++ two/feedback/tree/src/client/UI/FeedbackCard.lua	2026-12-28 06:23:16.590890610 +0000
+@@ -0,0 +1,570 @@
 +--!nonstrict
 +--[[
 +	FeedbackCard — the paper UI/FeedbackController asks on: HOW WAS THAT ROUND? with Wally's three faces, his THANKS,
@@ -107,8 +107,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	wally.frame.AnchorPoint = Vector2.new(0.5, 0)
 +	local label = Paper.centred(button, "Word", FONT.Stencil, WORD - 4, SMITH.Ink)
 +	label.Text = FeedbackConfig.Faces[index]
-+	local row =
-+		{ button = button, plate = plate, ring = ring, wally = wally, label = label, over = false, down = false }
++	local row = {
++		button = button,
++		plate = plate,
++		ring = ring,
++		wally = wally,
++		label = label,
++		over = false,
++		down = false,
++	}
 +	self.trove:connect(button.MouseEnter, function()
 +		row.over = true
 +		self:paint()
@@ -170,7 +177,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +--[[ `calls` is what the presses lead to: face(index), why(), leave(), send() and away(), the last for a press on the
 +     dark behind the page. ]]
 +function FeedbackCard.new(layer: Frame, trove: any, calls: any): any
-+	local self: any = setmetatable({ trove = trove, calls = calls, faces = {}, view = nil, at = 0 }, FeedbackCard)
++	local self: any =
++		setmetatable({ trove = trove, calls = calls, faces = {}, view = nil, at = 0 }, FeedbackCard)
 +	self.scrim = Widgets.scrim(layer, SCRIM)
 +	self.scrim.Visible = false
 +	trove:connect(self.scrim.Activated, calls.away)
@@ -232,10 +240,16 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	local asked = view.kind == "Ask" or view.kind == "Write"
 +	for index, row in self.faces do
 +		local picked = view.face == index
-+		local plain = view.kind == "Thanks" or view.kind == "Sent" or (view.kind == "Write" and not view.faces)
++		local plain = view.kind == "Thanks"
++			or view.kind == "Sent"
++			or (view.kind == "Write" and not view.faces)
 +		row.plate.Visible = not plain
 +		row.plate.BackgroundColor3 = if picked and asked then SMITH.TapeOpen else SMITH.Tape
-+		row.plate.BackgroundTransparency = if picked then 0.15 elseif row.down then 0.1 elseif row.over then 0.3 else 0.55
++		row.plate.BackgroundTransparency = if picked
++			then 0.15
++			elseif row.down then 0.1
++			elseif row.over then 0.3
++			else 0.55
 +		row.ring.Transparency = if picked then 0.1 elseif row.over or row.down then 0.45 else 0.82
 +		row.wally.frame.Position = UDim2.new(0.5, 0, 0, if plain then 0 elseif row.down then 7 else 4)
 +	end
@@ -422,7 +436,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +--[[ `view` is all there is to know: kind, face, faces (whether they can be pressed), box (whether there is something
 +     to write with), text, hint, typing, sending, ready, said and loud (what stands beside SEND), about (the line
 +     under the title), tap, wide and tall (the room there is, from the top of the glass to its foot or to the
-+     keyboard), top (the foot of Roblox's own bar), strip (how much is to the right of its buttons), region. ]]
++     keyboard), top (the foot of Roblox's own bar), strip (how much is to the right of its buttons), region, paged (thanks in the middle, with the dark behind). ]]
 +function FeedbackCard.place(self: any, view: any)
 +	local kind = view.kind
 +	self.view = view
@@ -435,7 +449,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	self.leave:show(kind ~= "Sent" and not (kind == "Thanks" and not view.box))
 +	self.send:show(writes)
 +	self.wally.frame.Visible = kind == "Sent" and view.face == nil
-+	self.scrim.Visible = writes
++	self.scrim.Visible = writes or view.paged
 +
 +	local wide, tall, x, y
 +	if writes then
@@ -491,7 +505,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +			y = region.y + math.max((region.tall - tall) / 2, 0)
 +		else
 +			x = (view.wide - wide) / 2
-+			y = math.min(view.top + 8, view.tall - tall - 8)
++			y = if view.paged then (view.tall - tall) / 2 else math.min(view.top + 8, view.tall - tall - 8)
 +		end
 +	end
 +	for _, row in self.faces do
@@ -573,8 +587,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +return FeedbackCard
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/FeedbackController.lua two/feedback/tree/src/client/UI/FeedbackController.lua
 --- ground2/src/client/UI/FeedbackController.lua	1970-01-01 00:00:00.000000000 +0000
-+++ two/feedback/tree/src/client/UI/FeedbackController.lua	2026-12-28 06:11:25.733755115 +0000
-@@ -0,0 +1,839 @@
++++ two/feedback/tree/src/client/UI/FeedbackController.lua	2026-12-28 06:23:16.581438362 +0000
+@@ -0,0 +1,881 @@
 +--!nonstrict
 +--[[
 +	FeedbackController — Wally asks HOW WAS THAT ROUND?, and TELL SPACECASE201 is there for everybody at any time.
@@ -687,6 +701,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	said = nil :: string?,
 +	loud = false,
 +	overMenu = false,
++	-- His thanks where the page was, with the dark behind them: in a round, and in front of SETTINGS.
++	paged = false,
 +	suppressed = false,
 +	held = false,
 +	stillUntil = 0,
@@ -724,7 +740,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +--[[ Whether there is anything here to write with. A television has keys of its own that come up for a controller;
 +     a computer with a controller and no keyboard has none. ]]
 +local function canWrite(): boolean
-+	return UserInputService.KeyboardEnabled or UserInputService.TouchEnabled or GuiService:IsTenFootInterface()
++	return UserInputService.KeyboardEnabled
++		or UserInputService.TouchEnabled
++		or GuiService:IsTenFootInterface()
 +end
 +
 +-- ── is it a good moment ─────────────────────────────────────────────────────
@@ -761,7 +779,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +
 +-- How many rounds they have finished, or nil while that is not known for certain.
 +local function rounds(): number?
-+	if ask("ProgressionController", "isReady") ~= true or ask("ProgressionController", "isDegraded") == true then
++	if
++		ask("ProgressionController", "isReady") ~= true
++		or ask("ProgressionController", "isDegraded") == true
++	then
 +		return nil
 +	end
 +	local lifetime = ask("ProgressionController", "getLifetime")
@@ -909,7 +930,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +		keys = keys > 0,
 +		top = screen.topbar,
 +		strip = wide - screen.chrome - 14,
-+		region = if writes then nil else freeGround(wide),
++		region = if writes or state.paged then nil else freeGround(wide),
++		paged = state.paged,
 +	})
 +end
 +
@@ -931,18 +953,31 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	ask("TouchController", "setVisible", not value)
 +end
 +
++-- Whether another page is up under this one.
++local function overPage(): boolean
++	for _, name in Covering.Screens do
++		if name ~= "FeedbackController" and ask(name, "isOpen") == true then
++			return true
++		end
++	end
++	return false
++end
++
 +local function show(kind: string)
 +	local was = state.kind
++	state.paged = kind == "Sent" and was == "Write" and (not menuIsOpen() or overPage())
 +	state.kind, state.at = kind, 0
 +	-- In front of the menu while he only asks, and in front of the page it was opened from while somebody writes.
-+	gui.DisplayOrder = if kind == "Write" then UITheme.DisplayOrder.Settings + 1 else UITheme.DisplayOrder.Menu + 1
++	gui.DisplayOrder = if kind == "Write" or state.paged
++		then UITheme.DisplayOrder.Settings + 1
++		else UITheme.DisplayOrder.Menu + 1
 +	gui.Enabled = true
 +	state.dirty = true
 +	if kind == "Write" and was ~= "Write" then
 +		state.overMenu = menuIsOpen()
 +		setSuppressed(not state.overMenu)
 +		FreeCursor.take(restore)
-+	elseif was == "Write" and kind ~= "Write" then
++	elseif was == "Write" and kind ~= "Write" and not state.paged then
 +		FreeCursor.giveBack(restore)
 +		setSuppressed(false)
 +	end
@@ -958,7 +993,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	local at = GuiService.SelectedObject
 +	GamepadFocus.release(card:first())
 +	if menuIsOpen() then
-+		if state.kind == "Write" then
++		if state.kind == "Write" or state.paged then
 +			ask("MainMenuController", "reassertSuppression")
 +		elseif at and at:IsDescendantOf(gui) then
 +			local _, play = ask("MainMenuController", "spot", "Play")
@@ -979,7 +1014,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	gui.Enabled = false
 +	state.aside = false
 +	state.said, state.loud, state.typing = nil, false, false
-+	if was == "Write" then
++	if was == "Sent" then
++		state.face = nil
++	end
++	if was == "Write" or state.paged then
 +		-- First gone, then given back: whether another page is up is asked of all of them, this one too.
 +		state.kind = nil
 +		FreeCursor.giveBack(restore)
@@ -987,7 +1025,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +		state.kind = was
 +	end
 +	handBack()
-+	state.kind = nil
++	state.kind, state.paged = nil, false
 +end
 +
 +local function isPhone(): boolean
@@ -1060,7 +1098,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +
 +function calls.away()
 +	-- Beside the page: the end of the writing for somebody who is writing, and no way to lose what is written.
-+	if state.kind == "Write" and not state.typing and os.clock() >= state.stillUntil and state.draft == "" then
++	if state.paged then
++		hide()
++	elseif
++		state.kind == "Write"
++		and not state.typing
++		and os.clock() >= state.stillUntil
++		and state.draft == ""
++	then
 +		calls.leave()
 +	end
 +end
@@ -1091,7 +1136,6 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +		state.sent = ""
 +		show("Sent")
 +		card:answer(face)
-+		state.face = nil
 +		return
 +	end
 +	state.sending, state.sent = os.clock(), text
@@ -1100,7 +1144,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +end
 +
 +local function forget()
-+	state.draft, state.face = "", nil
++	state.draft = ""
 +	card.box.Text = ""
 +end
 +
@@ -1171,6 +1215,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +end
 +
 +local function stepQuestion(dt: number)
++	if state.paged then
++		state.at += dt
++		if state.at >= THANKED or ask("CutsceneController", "isRunning") == true then
++			hide()
++		end
++		return
++	end
 +	local free = menuIsFree()
 +	if not menuIsOpen() then
 +		-- A round has begun, or they went to another place.
@@ -1210,7 +1261,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +
 +local function stepPage()
 +	if state.overMenu ~= menuIsOpen() then
-+		if state.overMenu or ask("MainMenuController", "page") == nil then
++		if state.overMenu then
 +			takenAlong()
 +			return
 +		end
@@ -1290,7 +1341,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +--[[ TELL SPACECASE201, from SETTINGS, from PAUSE and from the strip of tape on the menu. Not in the middle of a film:
 +     it would lie over it, and hand the controls back behind it. ]]
 +function FeedbackController:tell()
-+	if not FeedbackConfig.Enabled or not gui or state.kind == "Write" or ask("CutsceneController", "isRunning") == true then
++	if
++		not FeedbackConfig.Enabled
++		or not gui
++		or FeedbackController:isOpen()
++		or ask("CutsceneController", "isRunning") == true
++	then
 +		return
 +	end
 +	if state.kind then
@@ -1307,12 +1363,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +
 +-- Whether the page for a line is up: a page over the round like any other (UI/Covering, UI/PauseController).
 +function FeedbackController:isOpen(): boolean
-+	return state.kind == "Write"
++	return state.kind == "Write" or (state.kind == "Sent" and state.paged)
 +end
 +
 +-- Whether he is asking, or saying his thanks, on the menu.
 +function FeedbackController:isAsking(): boolean
-+	return state.kind ~= nil and state.kind ~= "Write" and not state.aside
++	return state.kind ~= nil and not FeedbackController:isOpen() and not state.aside
 +end
 +
 +function FeedbackController:close()
@@ -1416,8 +1472,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +return FeedbackController
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/FeedbackPage.lua two/feedback/tree/src/client/UI/FeedbackPage.lua
 --- ground2/src/client/UI/FeedbackPage.lua	1970-01-01 00:00:00.000000000 +0000
-+++ two/feedback/tree/src/client/UI/FeedbackPage.lua	2026-12-28 06:14:14.521443778 +0000
-@@ -0,0 +1,612 @@
++++ two/feedback/tree/src/client/UI/FeedbackPage.lua	2026-12-28 06:18:46.759054468 +0000
+@@ -0,0 +1,629 @@
 +--!nonstrict
 +--[[
 +	FeedbackPage — WHAT PLAYERS SAY, for the owner of the game: one day of faces and notes, leafed through day by day.
@@ -1633,10 +1689,20 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +		wally:step(0)
 +		wally.frame.AnchorPoint = Vector2.new(0.5, 0)
 +		wally.frame.Position = UDim2.fromOffset(PAD + cell * (index - 0.5), 14)
-+		local figure =
-+			line(sheet, tostring(faces[index]), FONT.Stencil, 34, SMITH.Ink, PAD + cell * (index - 1), 84, cell)
++		local figure = line(
++			sheet,
++			tostring(faces[index]),
++			FONT.Stencil,
++			34,
++			SMITH.Ink,
++			PAD + cell * (index - 1),
++			84,
++			cell
++		)
 +		figure.TextXAlignment = Enum.TextXAlignment.Center
-+		local share = if all > 0 then string.format("%d%%", math.floor(faces[index] * 100 / all + 0.5)) else "-"
++		local share = if all > 0
++			then string.format("%d%%", math.floor(faces[index] * 100 / all + 0.5))
++			else "-"
 +		local under = line(
 +			sheet,
 +			FeedbackConfig.Faces[index] .. " " .. share,
@@ -1742,7 +1808,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	--[[ The head: what this is, CLOSE, and the days. In one row where there is room for that, and on a phone held
 +	     upright in two. ]]
 +	local page = state.page
-+	local dayWords = if page and page.day then string.upper(page.day) else if state.back == 0 then "TODAY" else "READING"
++	local dayWords = if page and page.day
++		then string.upper(page.day)
++		else if state.back == 0 then "TODAY" else "READING"
 +	if state.back == 0 then
 +		dayWords = "TODAY"
 +	elseif state.back == 1 then
@@ -1769,7 +1837,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	day.holder.Position = UDim2.fromOffset(middle, row2)
 +	for side, arrow in { [-1] = before, [1] = after } do
 +		local can = if side < 0 then state.back < FeedbackConfig.DaysBack else state.back > 0
-+		arrow:set(if side < 0 then "<" else ">", nil, if can then "open" else "far", 36, math.max(tap - 6, 40))
++		arrow:set(
++			if side < 0 then "<" else ">",
++			nil,
++			if can then "open" else "far",
++			36,
++			math.max(tap - 6, 40)
++		)
 +		arrow.holder.Size = UDim2.fromOffset(tap, tap)
 +		arrow.holder.Position = UDim2.fromOffset(middle + side * (dayWide / 2 + 10 + tap / 2), row2)
 +	end
@@ -1790,13 +1864,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +
 +	if not page then
 +		if state.silent then
-+			remark(
-+				notes,
-+				"NO ANSWER CAME. PRESS THE DAY TO ASK ONCE MORE.",
-+				y,
-+				noteWide,
-+				COLOR.Accent
-+			)
++			remark(notes, "NO ANSWER CAME. PRESS THE DAY TO ASK ONCE MORE.", y, noteWide, COLOR.Accent)
 +		else
 +			remark(notes, "READING WHAT THEY SAID.", y, noteWide)
 +		end
@@ -1856,7 +1924,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +		y += tap + 8
 +	elseif (tonumber(page.told) or 0) > #list then
 +		-- A shard keeps its newest hundred, and one page carries two hundred.
-+		y += remark(notes, string.format("%d WERE WRITTEN THAT DAY. THESE ARE THE NEWEST.", page.told), y, noteWide)
++		y += remark(
++			notes,
++			string.format("%d WERE WRITTEN THAT DAY. THESE ARE THE NEWEST.", page.told),
++			y,
++			noteWide
++		)
 +	end
 +	notes.CanvasSize = UDim2.fromOffset(0, y + 8)
 +end
@@ -2151,7 +2224,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  --[[ Everything back to the shipped defaults, the keys with it. Applied through the
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/TourFace.lua two/feedback/tree/src/client/UI/TourFace.lua
 --- ground2/src/client/UI/TourFace.lua	2026-12-28 04:15:40.000000000 +0000
-+++ two/feedback/tree/src/client/UI/TourFace.lua	2026-12-28 06:01:26.910363002 +0000
++++ two/feedback/tree/src/client/UI/TourFace.lua	2026-12-28 06:18:46.599054459 +0000
 @@ -6,6 +6,8 @@
  		wally:lookAt(from, at)   -- his own middle and a point, in the same px; no point is ahead
  		wally:step(dt)           -- once a frame, while he is seen
@@ -2182,7 +2255,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	piece(self, 50, 40, 68, 60, HIDE, HEAD)
  	-- The tusks are under the cheeks they grow from.
  	for _, side in { -1, 1 } do
-@@ -124,16 +129,82 @@
+@@ -124,16 +129,90 @@
  	self.hopAt = self.clock
  end
  
@@ -2195,7 +2268,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +     its first step. ]]
 +function TourFace.mood(self: any, which: string)
 +	self.is = which
-+	local function part(x: number, y: number, w: number, h: number, color: Color3, layer: number, turn: number?): any
++	local function part(
++		x: number,
++		y: number,
++		w: number,
++		h: number,
++		color: Color3,
++		layer: number,
++		turn: number?
++	): any
 +		local row = piece(self, x, y, w, h, color, layer)
 +		row.frame.Rotation = turn or 0
 +		row.frame.ZIndex = 2
@@ -2267,7 +2348,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  		for _, row in self.pieces do
  			if row.rest == nil then
  				row.frame.Position = UDim2.fromScale(
-@@ -149,7 +220,8 @@
+@@ -149,7 +228,8 @@
  		ring.frame.BackgroundTransparency = ring.rest - breath
  	end
  
@@ -2292,8 +2373,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  -- How long to wait for a controller module to replicate before giving up on it.
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Economy/FeedbackService.lua two/feedback/tree/src/server/Economy/FeedbackService.lua
 --- ground2/src/server/Economy/FeedbackService.lua	1970-01-01 00:00:00.000000000 +0000
-+++ two/feedback/tree/src/server/Economy/FeedbackService.lua	2026-12-28 05:55:56.327977865 +0000
-@@ -0,0 +1,681 @@
++++ two/feedback/tree/src/server/Economy/FeedbackService.lua	2026-12-28 06:18:46.715054465 +0000
+@@ -0,0 +1,687 @@
 +--!nonstrict
 +--[[
 +	FeedbackService — HOW WAS THAT ROUND? and TELL SPACECASE201: takes the faces and the lines, keeps them, and
@@ -2477,7 +2558,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	page.first = readThrees(raw.first)
 +	page.phone = readThrees(raw.phone)
 +	for _, note in if typeof(raw.notes) == "table" then raw.notes else {} do
-+		if typeof(note) == "table" and typeof(note.t) == "string" and #page.notes < FeedbackConfig.NotesKept then
++		if
++			typeof(note) == "table"
++			and typeof(note.t) == "string"
++			and #page.notes < FeedbackConfig.NotesKept
++		then
 +			table.insert(page.notes, note)
 +		end
 +	end
@@ -2674,7 +2759,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	pcall(function()
 +		AnalyticsService:LogCustomEvent(player, "RoundFace", math.floor((FACES - face) * 100 / (FACES - 1)), {
 +			[Enum.AnalyticsCustomFieldKeys.CustomField01.Name] = FeedbackConfig.Faces[face],
-+			[Enum.AnalyticsCustomFieldKeys.CustomField02.Name] = if where.mode ~= "" then where.mode else "Menu",
++			[Enum.AnalyticsCustomFieldKeys.CustomField02.Name] = if where.mode ~= ""
++				then where.mode
++				else "Menu",
 +		})
 +	end)
 +end
@@ -3547,8 +3634,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/feedback_card.luau two/feedback/tree/tests/rig/scenes/feedback_card.luau
 --- ground2/tests/rig/scenes/feedback_card.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/feedback/tree/tests/rig/scenes/feedback_card.luau	2026-12-28 06:16:08.394678448 +0000
-@@ -0,0 +1,307 @@
++++ two/feedback/tree/tests/rig/scenes/feedback_card.luau	2026-12-28 06:18:46.079054428 +0000
+@@ -0,0 +1,335 @@
 +--[[
 +	feedback_card — HOW WAS THAT ROUND? as a player has it: when Wally asks and when he does not, a face, a line written
 +	with the keyboard up, an answer of every kind, and the round that takes somebody who is still writing.
@@ -3704,7 +3791,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +	expect(box:IsFocused(), "the box has the keyboard")
 +	type_(string.rep("W", 170))
 +	run(0.5)
-+	expect(utf8.len(box.Text) == 160, "a hundred and sixty letters and no more (%d)", utf8.len(box.Text) or -1)
++	expect(
++		utf8.len(box.Text) == 160,
++		"a hundred and sixty letters and no more (%d)",
++		utf8.len(box.Text) or -1
++	)
 +	look("typing")
 +	local x, y, w, h = absolute(sheet)
 +	if input.OnScreenKeyboardVisible then
@@ -3715,7 +3806,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +		expect(false, "there is no keyboard")
 +	end
 +	expect(y >= -1 and x >= DEVICE.left - 1, "the page is on the glass")
-+	expect(box.TextBounds.Y <= box.AbsoluteSize.Y + 2, "all of it is in the box: %.0f of %.0f", box.TextBounds.Y, box.AbsoluteSize.Y)
++	expect(
++		box.TextBounds.Y <= box.AbsoluteSize.Y + 2,
++		"all of it is in the box: %.0f of %.0f",
++		box.TextBounds.Y,
++		box.AbsoluteSize.Y
++	)
 +
 +	-- SEND with the keys still up: one press has to do.
 +	tap(sheet.Send)
@@ -3726,7 +3822,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +	run(0.7)
 +	expect(#told() == 2, "and a second one does not send it twice")
 +	look("sending")
-+	hear("FeedbackAnswer", { ok = false, what = "Text", reason = "ONE MESSAGE A MINUTE. TRY AGAIN IN 34 SECONDS." })
++	hear(
++		"FeedbackAnswer",
++		{ ok = false, what = "Text", reason = "ONE MESSAGE A MINUTE. TRY AGAIN IN 34 SECONDS." }
++	)
 +	run(0.5)
 +	look("refused")
 +	expect(#box.Text == 160, "what was refused is still there")
@@ -3790,7 +3889,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +
 +local function four()
 +	local now = workspace:GetServerTimeNow()
-+	hear("LobbyStateChanged", { mode = "Classic", countdown = 24, endsAt = now + 24, players = 1, canStart = true })
++	hear(
++		"LobbyStateChanged",
++		{ mode = "Classic", countdown = 24, endsAt = now + 24, players = 1, canStart = true }
++	)
 +	Feedback:tell()
 +	run(0.6)
 +	look("tell")
@@ -3804,15 +3906,28 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +	run(0.5)
 +	type_("too dark in the sewer")
 +	run(0.5)
-+	expect(string.find(sheet.Say.Text, "THE ROUND STARTS IN") ~= nil, "the clock is said on the page (%s)", sheet.Say.Text)
++	expect(
++		string.find(sheet.Say.Text, "THE ROUND STARTS IN") ~= nil,
++		"the clock is said on the page (%s)",
++		sheet.Say.Text
++	)
 +	look("clock")
-+	hear("LobbyStateChanged", { mode = "Classic", countdown = 0, joined = true, inProgress = true, players = 1 })
++	hear(
++		"LobbyStateChanged",
++		{ mode = "Classic", countdown = 0, joined = true, inProgress = true, players = 1 }
++	)
 +	run(0.5)
 +	expect(up() == nil and not screen.Enabled, "the page goes with the menu")
 +	expect(not box:IsFocused(), "and the keyboard with it")
 +	local line = told()[1]
-+	expect(line and line.text == "too dark in the sewer" and line.face == 3 and line.from == "Menu", "and what was written is sent")
-+	expect(Registry.find("InputController").isEnabled == nil or Registry.find("InputController"):isEnabled(), "the gun answers")
++	expect(
++		line and line.text == "too dark in the sewer" and line.face == 3 and line.from == "Menu",
++		"and what was written is sent"
++	)
++	expect(
++		Registry.find("InputController").isEnabled == nil or Registry.find("InputController"):isEnabled(),
++		"the gun answers"
++	)
 +end
 +
 +-- ── 5. somebody new, whom Wally shows around first ──────────────────────────
@@ -3856,3 +3971,347 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +end
 +
 +(({ one, two, three, four, five } :: any)[part or 1])()
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/feedback_page.luau two/feedback/tree/tests/rig/scenes/feedback_page.luau
+--- ground2/tests/rig/scenes/feedback_page.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/feedback/tree/tests/rig/scenes/feedback_page.luau	2026-12-28 06:22:17.659067005 +0000
+@@ -0,0 +1,159 @@
++--[[
++	feedback_page — WHAT PLAYERS SAY: nobody but the owner has the row or the screen; for the owner a full day, an empty
++	one, one that is late, one that could not be read, and the days leafed through.
++]]
++
++local GameConfig = require(moduleAt("shared/Config/GameConfig"))
++local Page = Registry.find("FeedbackPage")
++local Settings = Registry.find("SettingsController")
++
++menu({ rounds = 30 })
++run(1)
++
++local function find(screen, name: string)
++	return screen and screen:FindFirstChild(name, true)
++end
++local function rowOf(name: string)
++	Settings:open()
++	run(0.6)
++	tap(find(playerGui.FL_Settings, "GAMEPLAY"))
++	run(0.5)
++	return find(playerGui.FL_Settings, name)
++end
++
++expect(playerGui:FindFirstChild("FL_FeedbackPage") == nil, "nobody else has the screen")
++expect(rowOf("playersSay") == nil, "nor the row")
++Page:open()
++run(0.5)
++expect(not Page:isOpen(), "nor can it be opened")
++Settings:close()
++run(0.5)
++
++-- From here on this is the owner of the game, whose client has built the page as it started.
++me._p.UserId = GameConfig.Owners[1]
++Page:init()
++Page:start()
++local row = rowOf("playersSay")
++expect(row ~= nil, "the owner has the row")
++SHOT("settings")
++tap(row)
++run(0.6)
++local screen = playerGui.FL_FeedbackPage
++local board = screen.Scaled.Board
++expect(Page:isOpen(), "and it opens")
++expect(sent[#sent].name == "AskFeedback" and sent[#sent].args[1] == 0, "today is asked for")
++checkFingers(screen, "reading")
++SHOT("reading")
++
++local function has(words: string): boolean
++	for _, each in board.Notes:GetDescendants() do
++		if each:IsA("TextLabel") and string.find(each.Text, words, 1, true) then
++			return true
++		end
++	end
++	return false
++end
++expect(has("READING"), "it says that it is reading")
++
++local notes = {}
++local T = {
++	"The barn on Crossroads is great but I never find the way to the tower.",
++	"more guns pls",
++	"The Charger came through the wall behind me and I screamed so loud my brother came in. Best game on here. Please make a night with no light at all, only the walrus lamp.",
++	"I could not find the generator in Clinton and then it was over",
++	"too hard alone",
++	"WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
++}
++for i = 1, 47 do
++	table.insert(notes, {
++		text = T[(i - 1) % #T + 1],
++		face = ({ 1, 1, 3, nil, 2, 1 })[(i - 1) % 6 + 1],
++		mode = ({ "Classic", "Campaign", "" })[i % 3 + 1],
++		map = ({ "Clinton", "Crossroads", "" })[i % 3 + 1],
++		difficulty = ({ "Hard", "Easy" })[i % 3 + 1],
++		wave = ({ 7, 0, 0 })[i % 3 + 1],
++		won = i % 4 == 0,
++		first = i % 2 == 0,
++		phone = i % 3 == 0,
++		version = 412,
++	})
++end
++hear("FeedbackPage", {
++	back = 0,
++	day = "Monday, December 28",
++	faces = { 128, 41, 17 },
++	first = { 60, 22, 9 },
++	phone = { 70, 30, 12 },
++	told = 61,
++	missing = 0,
++	by = {
++		{ mode = "Classic", map = "Clinton", faces = { 50, 9, 3 } },
++		{ mode = "Classic", map = "Zombieville", faces = { 40, 20, 9 } },
++		{ mode = "Campaign", map = "Crossroads", faces = { 30, 8, 5 } },
++		{ mode = "", map = "", faces = { 8, 4, 0 } },
++	},
++	notes = notes,
++})
++run(0.5)
++checkFingers(screen, "page")
++checkGlass(screen, "page")
++local bad = spills(screen)
++expect(#bad == 0, "%d words run over their box, %s", #bad, tostring(bad[1]))
++SHOT("page")
++expect(find(screen, "Note30") ~= nil and find(screen, "Note31") == nil, "thirty slips at once")
++local list = board.Notes
++list.CanvasPosition = Vector2.new(0, 99999)
++run(0.3)
++SHOT("foot")
++tap(find(screen, "More"))
++run(0.5)
++expect(find(screen, "Note47") ~= nil and find(screen, "More") == nil, "and the rest for one press")
++
++-- The days.
++tap(board.After)
++run(0.2)
++expect(sent[#sent].args[1] == 0, "there is no day after today")
++tap(board.Before)
++run(0.2)
++tap(board.Before)
++run(0.3)
++expect(sent[#sent].args[1] == 2, "two days back")
++hear("FeedbackPage", { back = 1, day = "Sunday, December 27", faces = { 9, 9, 9 }, by = {}, notes = {} })
++run(0.3)
++expect(has("READING"), "the answer for a day that was left is not shown")
++hear("FeedbackPage", {
++	back = 2,
++	day = "Saturday, December 26",
++	faces = { 0, 0, 0 },
++	first = { 0, 0, 0 },
++	phone = { 0, 0, 0 },
++	told = 0,
++	missing = 3,
++	by = {},
++	notes = {},
++})
++run(0.3)
++expect(has("NOBODY WROTE") and has("3 OF THE 8"), "an empty day, and that three parts are missing")
++SHOT("empty")
++hear("FeedbackPage", { back = 2, failed = true })
++run(0.3)
++expect(has("DID NOT ANSWER"), "a store that is down")
++tap(board.Day)
++run(0.3)
++expect(sent[#sent].name == "AskFeedback" and sent[#sent].args[1] == 2, "pressing the day asks again")
++run(15)
++expect(has("NO ANSWER CAME"), "and silence is said")
++-- What a page of a later version might leave out.
++hear("FeedbackPage", { back = 2 })
++hear(
++	"FeedbackPage",
++	{ back = 2, by = { 7, { mode = 3 } }, notes = { 5, { text = 7, face = 9, wave = "x" } }, faces = "?" }
++)
++run(0.3)
++
++tap(board.Leave)
++run(0.5)
++expect(not Page:isOpen() and Settings:isOpen(), "CLOSE leads back to SETTINGS")
++Settings:close()
++run(0.5)
++expect(#board.Notes:GetChildren() == 0, "nothing is kept for a page that is shut")
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/feedback_tell.luau two/feedback/tree/tests/rig/scenes/feedback_tell.luau
+--- ground2/tests/rig/scenes/feedback_tell.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/feedback/tree/tests/rig/scenes/feedback_tell.luau	2026-12-28 06:23:16.601462624 +0000
+@@ -0,0 +1,177 @@
++--[[
++	feedback_tell — TELL SPACECASE201 from its three places: the strip of tape on the menu, SETTINGS, and PAUSE in the
++	middle of a round, where the gun, the cursor and the list behind it have to be as they were afterwards.
++]]
++
++guns()
++local Menu = menu({ rounds = 40 })
++run(2)
++
++local Config = require(moduleAt("shared/Config/FeedbackConfig"))
++local Feedback, Settings, Pause, Input =
++	Registry.find("FeedbackController"),
++	Registry.find("SettingsController"),
++	Registry.find("PauseController"),
++	Registry.find("InputController")
++
++local function find(screen, name: string)
++	return screen and screen:FindFirstChild(name, true)
++end
++local function rowOf(name: string)
++	Settings:open()
++	run(0.6)
++	tap(find(playerGui.FL_Settings, "GAMEPLAY"))
++	run(0.5)
++	return find(playerGui.FL_Settings, name)
++end
++
++if not Config.Enabled then
++	expect(not playerGui:FindFirstChild("FL_Feedback"), "switched off there is no screen")
++	expect(not find(playerGui.FL_MainMenu, "Tell"), "and no tape on the menu")
++	expect(rowOf("tellOwner") == nil, "and no row in SETTINGS")
++	Settings:close()
++	Feedback:tell()
++	run(0.5)
++	expect(not Feedback:isOpen(), "and nothing opens")
++	who({ rounds = 41 })
++	run(4)
++	round({})
++	Menu:close()
++	run(1)
++	Pause:open()
++	run(0.6)
++	expect(not find(playerGui.FL_Pause, "Tell"), "and PAUSE is as it was")
++	SHOT("off")
++	return
++end
++
++local screen = playerGui.FL_Feedback
++local sheet = screen.Scaled.Sheet
++local box = sheet.Paper.Input
++
++-- ── the strip of tape ───────────────────────────────────────────────────────
++
++local tape = find(playerGui.FL_MainMenu, "Tell")
++print("tape on the menu:", tape ~= nil and tape.Visible)
++if tape and tape.Visible then
++	checkFingers(playerGui.FL_MainMenu, "menu", if DEVICE.h > DEVICE.w then nil else {})
++	tap(tape)
++	run(0.7)
++	expect(Feedback:isOpen(), "the tape opens the page")
++	SHOT("tape")
++	-- A face alone is enough to send, and pressed again it is taken back.
++	tap(sheet.Face1)
++	run(0.3)
++	tap(sheet.Face1)
++	run(0.3)
++	tap(sheet.Face2)
++	run(0.3)
++	SHOT("picked")
++	tap(sheet.Send)
++	run(0.4)
++	local last = sent[#sent]
++	expect(
++		last.name == "SendFeedback" and last.args[1].face == 2 and last.args[1].from == "Menu",
++		"a face alone goes"
++	)
++	expect(last.args[1].text == nil, "without a line")
++	run(4)
++	expect(not screen.Enabled, "and he goes by himself")
++	tap(Menu:spot("Play")[1])
++	run(1)
++	expect(not tape.Visible, "there is no tape on the page of modes")
++	tap(Menu:spot("Back")[1])
++	run(1.2)
++end
++
++-- ── SETTINGS ────────────────────────────────────────────────────────────────
++
++local row = rowOf("tellOwner")
++expect(row ~= nil, "SETTINGS has it")
++expect(find(playerGui.FL_Settings, "playersSay") == nil, "and nobody but the owner has the other row")
++if row then
++	SHOT("settings")
++	tap(row)
++	run(0.7)
++	expect(Feedback:isOpen(), "and it opens")
++	checkFingers(screen, "over settings")
++	tap(sheet.Leave)
++	run(0.4)
++	expect(not Feedback:isOpen() and Settings:isOpen(), "CLOSE leads back to SETTINGS")
++end
++Settings:close()
++run(0.5)
++expect(Menu:page() == "Root", "and that to the menu")
++
++-- ── PAUSE, in a round ───────────────────────────────────────────────────────
++
++round({})
++Menu:close()
++run(1.5)
++expect(Input:isEnabled(), "in a round the gun answers")
++Pause:open()
++run(0.7)
++local entry = find(playerGui.FL_Pause, "Tell")
++expect(entry ~= nil and entry.Visible, "PAUSE has it")
++checkFingers(playerGui.FL_Pause, "pause")
++checkGlass(playerGui.FL_Pause, "pause")
++SHOT("pause")
++tap(entry)
++run(0.8)
++expect(Feedback:isOpen(), "and it opens")
++expect(not Input:isEnabled(), "nobody shoots while they write")
++expect(
++	not playerGui.FL_Pause.Enabled or not playerGui.FL_Pause.Scaled.Panel.Visible or not Pause:isOpen(),
++	"the list is away"
++)
++SHOT("round")
++if DEVICE.pad then
++	-- To the box with the stick, and its own keys with A.
++	expect(
++		walk(box) ~= nil or game:GetService("GuiService").SelectedObject == box,
++		"a controller gets to the box"
++	)
++	expect(walk(sheet.Send) ~= nil, "and to SEND")
++else
++	tap(box)
++	run(0.5)
++	type_("no way out of the barn")
++	run(0.3)
++	SHOT("round_typing")
++	-- Sent from here he says his thanks where the page was, and then the list is back.
++	tap(sheet.Send)
++	run(0.3)
++	hear("FeedbackAnswer", { ok = true, what = "Text" })
++	run(0.5)
++	expect(Feedback:isOpen() and not box.Parent.Visible and sheet.Visible, "THANKS in the round")
++	expect(not Input:isEnabled(), "and still nobody shoots")
++	checkGlass(screen, "thanks")
++	SHOT("round_sent")
++	run(3)
++	expect(not Feedback:isOpen() and Pause:isOpen(), "the list of PAUSE is back by itself")
++	tap(find(playerGui.FL_Pause, "Tell"))
++	run(0.8)
++	expect(Feedback:isOpen() and box.Text == "", "a new page is empty")
++end
++if DEVICE.pad then
++	pad(Enum.KeyCode.ButtonB)
++else
++	tap(sheet.Leave)
++end
++run(0.8)
++expect(not Feedback:isOpen(), "CLOSE closes")
++expect(Pause:isOpen(), "and the list of PAUSE is back")
++Pause:close()
++run(0.6)
++expect(Input:isEnabled(), "after it the gun answers again")
++expect(not screen.Enabled and not screen.Scaled.Scrim.Visible, "and no sheet of glass is left")
++
++-- The round ends while they write: what they wrote is not lost, and the page can still be closed.
++Feedback:tell()
++run(0.5)
++Menu:open()
++run(1)
++expect(Feedback:isOpen(), "the page stays when the round ends")
++tap(sheet.Leave)
++run(0.5)
++expect(not Feedback:isOpen(), "and closes")

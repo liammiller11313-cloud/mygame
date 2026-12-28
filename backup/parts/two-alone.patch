@@ -1,3 +1,99 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/docs/DIFFICULTY.md two/alone/tree/docs/DIFFICULTY.md
+--- ground2/docs/DIFFICULTY.md	2026-12-28 05:43:49.020784138 +0000
++++ two/alone/tree/docs/DIFFICULTY.md	2026-12-28 06:25:45.513476235 +0000
+@@ -31,6 +31,7 @@
+ - A tie goes to the easier one.
+ - Nobody voted: MEDIUM. But if nobody in the match is past level 4, EASY.
+ - Alone, the first press settles it.
++- Alone, and it is your very first round: nobody is asked, it is EASY (`SOLO.md`, PLAY NOW).
+ - The countdown waits for the vote if it has to, and the time on the screen says so from the start. After a won
+   round nobody waits longer than before: the next one still begins 50 seconds after the last.
+ - Whoever joins late plays what the others picked.
+@@ -75,6 +76,7 @@
+ | the quiet at the head of a wave | 6 to 10 seconds | 8 to 12: a medkit takes five |
+ | a wall waits for you | under 52 health | under 64 health, for up to 10 seconds |
+ | medkits | by the dice | a restock puts one out first when none lies about |
++| going down | the end of the round | Wally gets you up, if he is whole: twice on EASY, once on MEDIUM and HARD (`SOLO.md`) |
+ 
+ ### Measured
+ 
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/docs/SOLO.md two/alone/tree/docs/SOLO.md
+--- ground2/docs/SOLO.md	1970-01-01 00:00:00.000000000 +0000
++++ two/alone/tree/docs/SOLO.md	2026-12-28 06:25:53.094518066 +0000
+@@ -0,0 +1,73 @@
++# Playing alone
++
++Three things for whoever has no friend online tonight, since alpha 80a. What makes the waves themselves fairer for one
++player (specials, walls, quiet, medkits) is older and stands in `DIFFICULTY.md`, "One player alone".
++
++## 1. Wally gets you up
++
++Alone, going down used to be the end of the round. Now, if you carry Wally the Night-Light and he is not broken, he
++does what a friend would have done: five seconds, and you stand again with a revive's health. On a ledge he pulls you up.
++
++| | EASY | MEDIUM | HARD | DEVIL |
++|---|---|---|---|---|
++| times in a round | 2 | 1 | 1 | never |
++
++- Only with nobody else in the round, and only in Classic and Campaign. As soon as a second one plays, it is the
++  friend's job. A friend who comes while he is at it can take over where he is.
++- He has to be whole. A smashed Wally helps nobody, and he says so when it happens.
++- When you stand up, everything within 10 studs stumbles as from a shove, or you would stand up into the crowd that put
++  you down. A boss does not.
++- Something that hits you while you lie there can still kill you. A special that grabs you ends it.
++- A long PAUSE stops his clock and yours.
++- A second fall counts as a second fall: the next one after that kills, as with a friend.
++- It is no revive in anybody's statistics and pays nothing.
++
++The first time somebody alone carries him, a tip says so: WALLY GETS YOU UP / IF YOU GO DOWN ALONE. KEEP HIM SAFE.
++
++**To change it:** `WallyConfig.Alone`. `Enabled = false` takes all of it out. `Clear = 0` takes the stumble out: that is
++the first thing to go if MEDIUM alone is ever won by more than about one in two.
++
++### Measured
++
++Twelve whole Classic rounds each on the test engine's Zombieville, one bot, the same twelve seeds before and after. They
++are no people (`DIFFICULTY.md`), and only good for comparing the lines with each other.
++
++| | won before | won with him | wave before | wave with him |
++|---|---|---|---|---|
++| EASY | 0 of 12 | 6 of 12 | 9.3 | 13.2 |
++| MEDIUM | 0 of 12 | @M | 5.0 | @W |
++
++## 2. Orders that can be done alone
++
++GET 4 TEAMMATES BACK ON THEIR FEET (daily) and the same with 10 (weekly) could not be done by somebody without
++teammates. Now **every two waves alone count as one**. The target stays what it is, and real revives still count on top.
++
++- CAREER says it under both: ALONE: EVERY 2 WAVES COUNT AS ONE. The card in the round says REVIVE 4 OR WAVE 8 while you
++  are alone.
++- The waves that count are those that began with nobody else in the round. A friend who joins takes nothing away and
++  adds nothing. After that the round counts no more waves, even when the friend goes again.
++- Paid at the round's end, with everything else, once.
++
++How it works: `Round/AloneBook` writes the wave into `FL_AloneWave`, and `ProgressionConfig.deltaAlone` turns it into the
++number, for the pay and for the screens alike. To give another order the same: `alonePer` in its row. Without that line
++an order is as before.
++
++## 3. PLAY NOW
++
++Somebody who has never finished a round sees PLAY NOW with STRAIGHT INTO A ROUND under it. **One press asks for a
++round.** The smaller ALL MODES beside it is the old way.
++
++- Which round: the one that is running or being counted down on this server, if it is Classic or Campaign and somebody is
++  in it. Else Campaign.
++- A party invitation and a friend's pick go first, with the words they always had.
++- Then the map is asked for. How hard it is to be is not: alone, a first round is EASY. If somebody joins before it
++  starts, both are asked.
++- Wally's first card has PLAY NOW as the bright button and SHOW ME AROUND FIRST as the quiet one. Whoever presses PLAY NOW
++  is offered the tour after that round, for the same money.
++- As long as the profile has not come, or could not be read, PLAY is PLAY.
++
++**To change it:** `TourConfig.PlayNow = false`, and PLAY, the card and the vote are as they were. The words are in
++`TourConfig.Now`.
++
++**In Studio** a profile is only read with API access on (Game Settings, Security). Without it the game cannot know whether
++it is a first round, and PLAY stays PLAY.
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/CareerController.lua two/alone/tree/src/client/UI/CareerController.lua
 --- ground2/src/client/UI/CareerController.lua	2026-12-28 04:15:40.000000000 +0000
 +++ two/alone/tree/src/client/UI/CareerController.lua	2026-12-28 06:00:20.421497242 +0000
@@ -1827,13 +1923,16 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenarios/alone_wally.luau two/alone/tree/tests/rig/scenarios/alone_wally.luau
 --- ground2/tests/rig/scenarios/alone_wally.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/alone/tree/tests/rig/scenarios/alone_wally.luau	2026-12-28 05:58:27.398631101 +0000
-@@ -0,0 +1,289 @@
++++ two/alone/tree/tests/rig/scenarios/alone_wally.luau	2026-12-28 06:26:12.117500481 +0000
+@@ -0,0 +1,318 @@
 +--[[
 +	alone_wally — Wally gets somebody up who is alone (WallyConfig.Alone), and nobody else.
 +
 +	One round is started and its state put back before each part: what is looked at is a fall and what
 +	comes of it, and the round's end is only counted, not let happen, until the last part.
++
++	off=1 is a tree with WallyConfig.Alone.Enabled = false: a fall is the end, as it was. leave=1 is somebody who
++	leaves the match, and then the server, while he is at it.
 +]]
 +
 +return {
@@ -1899,6 +1998,32 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +				n += if thing.Name == "WallyHelpingLight" or thing.Name == "WallyHelping" then 1 else 0
 +			end
 +			return n
++		end
++
++		if S.opt("off", 0) == 1 then
++			fresh("Easy")
++			fall()
++			S.wait(4)
++			S.expect(#ends > 0 and me.state() ~= "Hurt", "with the switch off somebody was got up")
++			S.expect(lights() == 0 and me.get("Player", "HelpedBy") == 0 and #said == 0, "something of his is there")
++			return
++		end
++		if S.opt("leave", 0) == 1 then
++			fresh("Medium")
++			fall()
++			S.wait(2)
++			me.fire("LeaveMatch")
++			S.wait(1)
++			S.expect(lights() == 0, "he is still at it with nobody there (%d)", lights())
++			S.wait(6)
++			S.expect(me.state() ~= "Hurt" and me.state() ~= "Healthy", "somebody who left was got up (%s)", me.state())
++			fresh("Medium")
++			fall()
++			S.wait(2)
++			S.leave(me)
++			S.wait(6)
++			S.expect(lights() == 0, "he is still at it with nobody on the server (%d)", lights())
++			return
 +		end
 +
 +		-- ── once on MEDIUM ──────────────────────────────────────────────────
@@ -2130,10 +2255,172 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
  			end
  			return out
  		end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/alone_floor.luau two/alone/tree/tests/rig/scenes/alone_floor.luau
+--- ground2/tests/rig/scenes/alone_floor.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/alone/tree/tests/rig/scenes/alone_floor.luau	2026-12-28 06:21:04.681468792 +0000
+@@ -0,0 +1,158 @@
++--[[
++	alone_floor — what somebody who plays alone reads: that Wally is getting them up, off the floor and off a ledge, with
++	the seconds; the tip that says he will; the order that waves count for, on the card in the round and in CAREER; and
++	none of it with company.
++]]
++local Attributes = require(moduleAt("shared/Net/Attributes"))
++local Wally = require(moduleAt("shared/Config/WallyConfig"))
++local Progression = require(moduleAt("shared/Config/ProgressionConfig"))
++local GA, LA = Attributes.Game, Attributes.Loadout
++
++local function found(text: string, gui: Instance?): any
++	for _, screen in if gui then { gui } else playerGui:GetChildren() do
++		if screen:IsA("ScreenGui") and screen.Enabled then
++			for _, each in words(screen) do
++				local plain = string.gsub(each.object.Text, "<[^>]+>", "")
++				if string.find(plain, text, 1, true) then
++					return each.object
++				end
++			end
++		end
++	end
++	return nil
++end
++-- On the orders card, which on a phone is folded up to its first line and is only read there when something moves.
++local function onCard(text: string): boolean
++	for _, item in playerGui:GetDescendants() do
++		if item:IsA("TextLabel") and item.Text == text then
++			return true
++		end
++	end
++	return false
++end
++local function has(set, id: string): boolean
++	for _, quest in set do
++		if quest.id == id then
++			return true
++		end
++	end
++	return false
++end
++-- A day with REVIVE 4 on it whose week has REVIVE 10.
++local day = 20000
++while
++	not has(Progression.questsForDay(day), "revive4")
++	or not has(Progression.questsForWeek(Progression.weekOf(day * Progression.QuestPeriod)), "weekrevive10")
++do
++	day += 1
++end
++E.S.epoch = day * Progression.QuestPeriod + 3600
++
++menu({ rounds = 4 })
++local function sync()
++	local function rows(set)
++		local out = {}
++		for _, quest in set do
++			table.insert(out, { id = quest.id, progress = 0, target = quest.target })
++		end
++		return out
++	end
++	local week = Progression.weekOf(day * Progression.QuestPeriod)
++	hear("ProgressionSynced", {
++		xp = 48210, level = 4, into = 900, cost = 1750, scrip = 40, passTier = 2, degraded = false,
++		quests = rows(Progression.questsForDay(day)), weekly = rows(Progression.questsForWeek(week)),
++		login = { day = 3, streak = 3, pending = false, dollars = 300, scrip = 15 }, day = day,
++		week = week, lifetime = { rounds = 4 },
++	})
++end
++sync()
++run(0.5)
++
++-- ── CAREER ──────────────────────────────────────────────────────────────────
++local career = Registry.find("CareerController")
++career:open()
++run(1.5)
++local LINE = "ALONE: EVERY 2 WAVES COUNT AS ONE"
++local shown = 0
++for _, item in playerGui:GetDescendants() do
++	if item.Name == "Alone" and item:IsA("TextLabel") then
++		shown += 1
++		expect(item.Text == LINE, "the line says %s", item.Text)
++	end
++end
++expect(shown == 2, "the line stands under %d orders", shown)
++SHOT("career")
++local row = nil
++for _, item in playerGui:GetDescendants() do
++	if item.Name == "Alone" and item:IsA("TextLabel") and not row then
++		row = item
++	end
++end
++local list = row:FindFirstAncestorWhichIsA("ScrollingFrame")
++if list then
++	list.CanvasPosition += Vector2.new(0, 170)
++	run(0.3)
++	SHOT("career_down")
++end
++career:close()
++run(1)
++
++-- ── the round, alone ────────────────────────────────────────────────────────
++me:SetAttribute(PA.AloneWave, 1)
++round({ mates = 0, wave = 1 })
++me:SetAttribute(LA.ThrowableId, require(moduleAt("shared/Enums")).Throwable.Wally)
++run(1)
++expect(onCard("REVIVE 4 OR WAVE 8"), "the card says how it is done alone")
++SHOT("card")
++hear("StatsUpdated", { [me.Name] = { kills = 12, revives = 0, since = 1 } })
++workspace:SetAttribute(GA.WaveIndex, 4)
++me:SetAttribute(PA.AloneWave, 4)
++run(0.5)
++expect(onCard("2/4") or onCard("2 / 4"), "four waves are two of four")
++expect(onCard("REVIVE 4 OR WAVE 8"), "and the card still says wave 8")
++SHOT("card4")
++workspace:SetAttribute(GA.WaveIndex, 1)
++me:SetAttribute(PA.AloneWave, 1)
++local tip = 0
++for _ = 1, 120 do
++	if found("WALLY GETS YOU UP") then
++		break
++	end
++	run(0.5)
++	tip += 0.5
++end
++expect(found("WALLY GETS YOU UP") ~= nil, "the tip came after %.0f s", tip)
++expect(found("KEEP HIM SAFE") ~= nil, "both its lines")
++run(0.6)
++SHOT("tip")
++
++local function down(state: string, says: string, tag: string)
++	me:SetAttribute(PA.State, state)
++	me:SetAttribute(PA.Health, 0)
++	me:SetAttribute(PA.IncapLeft, 0.8)
++	me:SetAttribute(PA.HelpedBy, Wally.Alone.HelperId)
++	me:SetAttribute(PA.HelpEndsAt, workspace:GetServerTimeNow() + Wally.Alone.Seconds)
++	run(1.4)
++	local label = found(says)
++	expect(label ~= nil, "%s: it does not say %s", tag, says)
++	for _, screen in playerGui:GetChildren() do
++		if screen:IsA("ScreenGui") and screen.Enabled then
++			checkGlass(screen, tag .. " " .. screen.Name)
++		end
++	end
++	SHOT(tag)
++	me:SetAttribute(PA.HelpedBy, 0)
++	me:SetAttribute(PA.HelpEndsAt, 0)
++	run(0.5)
++	expect(found("WALLY IS") == nil, "%s: he has gone and it still says so", tag)
++	me:SetAttribute(PA.State, "Hurt")
++	me:SetAttribute(PA.Health, 40)
++	run(1)
++end
++down("Incapacitated", "WALLY IS GETTING YOU UP", "floor")
++down("LedgeHanging", "WALLY IS PULLING YOU UP", "ledge")
++
++-- ── somebody comes ──────────────────────────────────────────────────────────
++round({ mates = 1, wave = 3 })
++run(1)
++expect(not onCard("REVIVE 4 OR WAVE 8") and onCard("REVIVE 4 TEAMMATES"), "with company the card is the old one")
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/alone_play_now.luau two/alone/tree/tests/rig/scenes/alone_play_now.luau
 --- ground2/tests/rig/scenes/alone_play_now.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/alone/tree/tests/rig/scenes/alone_play_now.luau	2026-12-28 06:16:03.581432820 +0000
-@@ -0,0 +1,291 @@
++++ two/alone/tree/tests/rig/scenes/alone_play_now.luau	2026-12-28 06:22:52.373493451 +0000
+@@ -0,0 +1,298 @@
 +--[[
 +	alone_play_now — PLAY for somebody who has never finished a round: what it says while that is not known yet, for
 +	somebody new, and for everybody else; what one press sends; an invitation and a friend's pick before it; the round
@@ -2334,7 +2621,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +-- ── PLAY NOW ────────────────────────────────────────────────────────────────
 +now("nobody here", Mode.Campaign)
 +checkGlass(playerGui.FL_MainMenu, "now")
-+checkFingers(playerGui.FL_MainMenu, "now")
++-- (On a phone held upright the row at the foot has cells of 36, as before.)
++local narrow = {}
++if DEVICE.name == "up17" then
++	for _, name in { "Shop", "Inventory", "Gunsmith", "Abilities", "Career", "Ranks", "Codes", "Settings" } do
++		narrow[name] = "36 wide on this one"
++	end
++end
++checkFingers(playerGui.FL_MainMenu, "now", narrow)
 +SHOT("now")
 +if DEVICE.pad then
 +	expect(GuiService.SelectedObject == play(), "a controller is on PLAY NOW")

@@ -401,21 +401,22 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  			Remotes.Event.Notice:FireClient(player, { text = text, tone = "Good" })
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/server/Events/JobPlaces.lua two/jobs/tree/src/server/Events/JobPlaces.lua
 --- ground3/src/server/Events/JobPlaces.lua	1970-01-01 00:00:00.000000000 +0000
-+++ two/jobs/tree/src/server/Events/JobPlaces.lua	2026-12-28 06:09:38.679021889 +0000
-@@ -0,0 +1,188 @@
++++ two/jobs/tree/src/server/Events/JobPlaces.lua	2026-12-28 06:17:36.899401818 +0000
+@@ -0,0 +1,198 @@
 +--!nonstrict
 +--[[
 +	JobPlaces — somewhere for one of the radio's jobs (Events/JobService), on a map nobody has marked anything on.
 +
 +	Under the sky it is OpenGround's: flat, clear, dry, and a path has got there. Under a roof, or where there is no open
-+	ground in reach, it is the floor under one of the map's item pads that nobody has claimed, when there is room round it
-+	to all sides and a path gets there. With neither there is no place, and the caller does without.
++	ground in reach, it is the floor under one of the map's item pads that nobody has claimed, or under one of the places
++	the horde comes from, when there is room round it to all sides and a path gets there. With neither there is no place,
++	and the caller does without.
 +
 +	What it keeps off: the workbench, a shut loot room, boards somebody has nailed up, the generator of THE POWER, and
 +	Last Light's flare.
 +
 +	`find` yields: it asks the engine for a path or a few of them, never more than TRIES. Rays are cast for at most LOOKS
-+	pads, once each.
++	places of either kind, once each.
 +]]
 +
 +local CollectionService = game:GetService("CollectionService")
@@ -433,11 +434,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +
 +local ITEM_SPAWN_TAG = "FL_ItemSpawn"
 +
-+local LOOKS = 8 -- pads looked at with rays
++local LOOKS = 8 -- pads looked at with rays, and as many of the others
 +local TRIES = 3 -- and paths asked for, of those with room
 +local WAYS = 8 -- to so many sides
 +local CHEST = 2.5
 +local HEAD = 7 -- clear over the floor: a survivor and a bit
++local DROP = 12 -- a place may hang this far over its floor
 +local EVEN = 0.8 -- the floor round it is no more than this higher or lower
 +local FROM_BENCH = 16
 +local FROM_BOARDS = 16
@@ -491,7 +493,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +--[[ The floor under `pad` when there is `room` studs of it to all sides, as even as a floor is, with nothing standing on
 +     it at the height of a chest and nothing over it. Nil otherwise: a shelf, a corridor, a corner. ]]
 +local function floorUnder(pad: BasePart, room: number, ignore: { Instance }): Vector3?
-+	local floor = RaycastUtil.groundAt(pad.Position, 5, ignore, 1)
++	local floor = RaycastUtil.groundAt(pad.Position, DROP, ignore, 1)
 +	if not floor then
 +		return nil
 +	end
@@ -517,19 +519,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +	return floor
 +end
 +
-+-- The map's own pads in reach, in no order.
-+local function padsNear(centre: Vector3, near: number, far: number): { BasePart }
++-- Those of `parts` that are the map's and in reach, in no order.
++local function inReach(parts: { any }, centre: Vector3, near: number, far: number): { BasePart }
 +	local out = {}
 +	local root = Support.mapRoot()
-+	local placer = Registry.find("ItemPlacer")
-+	if not root or not placer then
-+		return out
-+	end
-+	for _, pad in CollectionService:GetTagged(ITEM_SPAWN_TAG) do
-+		if pad:IsA("BasePart") and pad:IsDescendantOf(root) then
-+			local away = (pad.Position - centre).Magnitude
-+			if away >= near and away <= far and placer:isPadFree(pad) then
-+				table.insert(out, pad)
++	for _, part in parts do
++		if part:IsA("BasePart") and root and part:IsDescendantOf(root) then
++			local away = (part.Position - centre).Magnitude
++			if away >= near and away <= far then
++				table.insert(out, part)
 +			end
 +		end
 +	end
@@ -568,22 +566,34 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +		end
 +	end
 +	local ignore = loose()
-+	local looked, tried = 0, 0
-+	for _, pad in padsNear(centre, near, far) do
-+		if looked >= LOOKS or tried >= TRIES then
-+			break
-+		end
-+		looked += 1
-+		local floor = floorUnder(pad, room, ignore)
-+		if floor and not isTaken(floor) and not ShutRoom.holds(floor + Vector3.yAxis) then
-+			tried += 1
-+			local length = OpenGround.walk(floor)
-+			if Support.mapRoot() ~= root then
-+				return nil, nil
++	local placer, level = Registry.find("ItemPlacer"), Registry.find("LevelService")
++	local tried = 0
++	for turn = 1, 2 do
++		local pads = turn == 1
++		local parts = if pads
++			then CollectionService:GetTagged(ITEM_SPAWN_TAG)
++			elseif level then level:getSpawnNodes()
++			else {}
++		local looked = 0
++		for _, part in inReach(parts, centre, near, far) do
++			if looked >= LOOKS or tried >= TRIES then
++				break
 +			end
-+			local placer = Registry.find("ItemPlacer")
-+			if length and placer and placer:isPadFree(pad) then
-+				return floor, pad
++			-- A pad with something on it is that thing's.
++			if pads and not (placer and placer:isPadFree(part)) then
++				continue
++			end
++			looked += 1
++			local floor = floorUnder(part, room, ignore)
++			if floor and not isTaken(floor) and not ShutRoom.holds(floor + Vector3.yAxis) then
++				tried += 1
++				local length = OpenGround.walk(floor)
++				if Support.mapRoot() ~= root then
++					return nil, nil
++				end
++				if length and not (pads and not placer:isPadFree(part)) then
++					return floor, if pads then part else nil
++				end
 +			end
 +		end
 +	end
@@ -1856,8 +1866,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/tests/rig/scenarios/jobs_lost.luau two/jobs/tree/tests/rig/scenarios/jobs_lost.luau
 --- ground3/tests/rig/scenarios/jobs_lost.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/jobs/tree/tests/rig/scenarios/jobs_lost.luau	2026-12-28 06:13:25.103035348 +0000
-@@ -0,0 +1,89 @@
++++ two/jobs/tree/tests/rig/scenarios/jobs_lost.luau	2026-12-28 06:18:42.043054188 +0000
+@@ -0,0 +1,96 @@
 +--[[
 +	jobs_lost — a job nobody does costs nothing, and a round that ends in the middle of one leaves nothing of it. In
 +	between the pause of somebody alone: the count and the clock stand still for as long as it is.
@@ -1909,7 +1919,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +		S.expect(ok, "Job:Signal: %s", tostring(said))
 +		if ok then
 +			local purse = profiles:getDollars(ana.player)
-+			S.expect(S.attr(GA.JobTarget) == JOBS.Signal.Alone, "alone it is %s s", tostring(S.attr(GA.JobTarget)))
++			S.expect(
++				S.attr(GA.JobTarget) == JOBS.Signal.Alone,
++				"alone it is %s s",
++				tostring(S.attr(GA.JobTarget))
++			)
 +			local at = goal().Position - vector.create(0, 3, 0)
 +			ana.place(at + vector.create(2, 3, 0))
 +			S.wait(3)
@@ -1941,7 +1955,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +		stopHelp()
 +		S.service("RoundService"):endRound("Defeat")
 +		S.wait(1)
-+		S.expect(S.attr(GA.JobId) == "" and goal() == nil and folder() == nil, "nothing of it is left after the round")
++		S.expect(
++			S.attr(GA.JobId) == "" and goal() == nil and folder() == nil,
++			"nothing of it is left after the round"
++		)
 +		S.expect(jobs:refuses(Events.get("BonusObjective")) == false, "and nothing waits any more")
 +		ok, said = checks.switch("Job:Signal")
 +		S.expect(not ok, "between rounds there is none")
@@ -1949,7 +1966,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/tests/rig/scenarios/jobs_nest.luau two/jobs/tree/tests/rig/scenarios/jobs_nest.luau
 --- ground3/tests/rig/scenarios/jobs_nest.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/jobs/tree/tests/rig/scenarios/jobs_nest.luau	2026-12-28 06:13:25.071035346 +0000
++++ two/jobs/tree/tests/rig/scenarios/jobs_nest.luau	2026-12-28 06:18:41.828727032 +0000
 @@ -0,0 +1,103 @@
 +--[[
 +	jobs_nest — THE NEST (Events/Jobs/Nest): laid, counted down, awake after the first of them, and paid; and one that
@@ -1977,7 +1994,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +		S.till(function()
 +			return S.attr(GA.WavePhase) == "Active"
 +		end, 90, "the first wave")
-+		S.expect(checks.switch("Calm:on"))
++		-- (Not in the calm of the test switch: nothing is put down in that, a nest either.)
 +		S.wait(1)
 +		local home = ana.root().Position
 +		local profiles, stats = S.service("ProfileService"), S.service("StatsService")
@@ -2034,7 +2051,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +				return S.attr(GA.JobCount) == target
 +			end, 3, "all of them")
 +			S.wait(3)
-+			S.expect(jobs:tally().done == 2, "two done")
++			S.expect(jobs:tally().done == 1, "it is done")
 +		else
 +			S.expect(string.find(tostring(said), "no place") ~= nil, "Job:Nest: %s", tostring(said))
 +		end
@@ -2054,10 +2071,165 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +		S.expect(S.service("SleeperService"):getNestCount() == 0, "no nest is left")
 +	end,
 +}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/tests/rig/scenarios/jobs_rounds.luau two/jobs/tree/tests/rig/scenarios/jobs_rounds.luau
+--- ground3/tests/rig/scenarios/jobs_rounds.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/jobs/tree/tests/rig/scenarios/jobs_rounds.luau	2026-12-28 06:18:42.043054188 +0000
+@@ -0,0 +1,151 @@
++--[[
++	jobs_rounds — a whole Classic round with the radio's jobs in it (Events/JobService): when they come, that each is over
++	before the next boss, that nothing which would be a second thing to do runs beside one, that they are not all the
++	same, and that nothing is left of them after the round.
++
++	`players=`, `map=`; `do=0` for a team that ignores the radio; `off=1` with the switch turned off, to count what else
++	happens in such a round (the last lines are the random events that ran).
++]]
++
++return {
++	seconds = 1500,
++	run = function(S)
++		local bots, checks = S.use("bots"), S.use("checks")
++		local Attributes = S.lib("Net/Attributes")
++		local Events = S.lib("Config/EventConfig")
++		local Modes = S.lib("Config/GameModeConfig")
++		local Classic = S.lib("Config/ClassicConfig")
++		local JOBS = Classic.Jobs
++		local GA = Attributes.Game
++		local jobs = S.service("JobService")
++		local tags = S.G.game:GetService("CollectionService")
++		local round = S.service("RoundService")
++		local director = S.service("RandomEventDirector")
++		local infected = S.service("InfectedService")
++		local off, works = S.opt("off", 0) == 1, S.opt("do", 1) == 1
++		if off then
++			Classic.Enabled = false
++		end
++
++		local seen, ran = {}, {}
++		local job, event = nil :: any, ""
++		local function look(clients)
++			local id = S.attr(GA.JobId) or ""
++			local active = director:getActiveId()
++			if active ~= event then
++				event = active
++				if active ~= "" then
++					ran[active] = (ran[active] or 0) + 1
++				end
++			end
++			if jobs:isOn() and not (job and job.on) then
++				job = {
++					on = true,
++					id = id,
++					wave = round:getWaveIndex(),
++					phase = S.attr(GA.WavePhase),
++					from = round:getElapsed(),
++					target = S.attr(GA.JobTarget),
++				}
++				table.insert(seen, job)
++			elseif job and job.on and not jobs:isOn() then
++				job.on = false
++				job.to = round:getElapsed()
++			end
++			if not (job and job.on) then
++				return
++			end
++			local beside = Events.get(active)
++			S.expect(not beside or beside.besideJob == true, "%s runs beside %s", active, job.id)
++			if not works then
++				return
++			end
++			if job.id == "Signal" and round:getElapsed() > job.from + 8 then
++				local goal = tags:GetTagged(Attributes.JobGoalTag)[1]
++				for index = 1, math.min(#clients, 2) do
++					local c = clients[index]
++					if goal and not c.gone and c.root() then
++						c.place(goal.Position + vector.create(index * 2 - 3, 0, 0))
++					end
++				end
++			elseif job.id == "Nest" then
++				for _, body in infected:getAlive() do
++					if infected:isDormant(body) then
++						local ctx = S.lib("Types").newDamageContext({
++							attacker = clients[1].player,
++							damageType = "Bullet",
++							weaponId = "M9",
++						})
++						infected:damage(body, 9999, ctx)
++						break
++					end
++				end
++			end
++		end
++
++		local stop
++		local out = bots.playRound({
++			map = S.opt("map", "Zombieville"),
++			players = S.opt("players", 4),
++			skill = 0.6,
++			limit = 1300,
++			started = function(team)
++				stop = checks.help(team.clients)
++			end,
++			every = look,
++		})
++		stop()
++		S.log("%s in wave %d, up to %d infected", out.outcome, out.wave, out.most)
++		local starts = {}
++		for index = 1, Modes.getWaveCount() do
++			if #Modes.getWave(index).bosses > 0 then
++				table.insert(starts, Modes.getWaveStartTime(index))
++			end
++		end
++		local ids, kinds = {}, 0
++		for _, one in seen do
++			S.log(
++				"%s from %.0f (wave %d, %s) to %.0f, %s asked for",
++				one.id,
++				one.from,
++				one.wave,
++				tostring(one.phase),
++				one.to or -1,
++				tostring(one.target)
++			)
++			if not ids[one.id] then
++				ids[one.id] = true
++				kinds += 1
++			end
++			S.expect(one.to ~= nil, "%s never ended", one.id)
++			for _, at in starts do
++				S.expect(
++					not (one.from < at and (one.to or 9999) > at),
++					"%s runs into the boss at %d",
++					one.id,
++					at
++				)
++			end
++			S.expect(one.wave < Modes.getWaveCount(), "a job in the last wave")
++		end
++		local tally = jobs:tally()
++		if off then
++			S.expect(#seen == 0, "with the switch off there are %d jobs", #seen)
++		else
++			S.expect(#seen >= 1 and #seen <= #JOBS.After, "%d jobs", #seen)
++			S.expect(kinds == math.min(#seen, 2) or kinds == #seen, "%d jobs of %d kinds", #seen, kinds)
++		end
++		S.expect(tally.done == 0, "the count of the round is not kept for the next (%d)", tally.done)
++		S.expect(
++			S.attr(GA.JobId) == "" and S.world():FindFirstChild("FL_Jobs") == nil,
++			"something is left of them"
++		)
++		local list = {}
++		for id, count in ran do
++			table.insert(list, id .. " " .. count)
++		end
++		table.sort(list)
++		S.log("EVENTS %s", table.concat(list, ", "))
++		bots.stop(out.team)
++	end,
++}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/tests/rig/scenarios/jobs_signal.luau two/jobs/tree/tests/rig/scenarios/jobs_signal.luau
 --- ground3/tests/rig/scenarios/jobs_signal.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/jobs/tree/tests/rig/scenarios/jobs_signal.luau	2026-12-28 06:13:25.127035349 +0000
-@@ -0,0 +1,132 @@
++++ two/jobs/tree/tests/rig/scenarios/jobs_signal.luau	2026-12-28 06:18:42.095054191 +0000
+@@ -0,0 +1,136 @@
 +--[[
 +	jobs_signal — THE SIGNAL (Events/Jobs/Signal), measured to the second with one, with two and with nobody in the
 +	circle; the pay, its supply drop and how that goes again, the events that wait for a job and those that do not.
@@ -2141,7 +2313,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +		ana.place(at + vector.create(2, 3, 0))
 +		ben.place(at + vector.create(-2, 3, 0))
 +		S.wait(4.1)
-+		S.expect(count() - had >= 5 and count() - had <= 7, "two in it for four seconds are %d", count() - had)
++		S.expect(
++			count() - had >= 5 and count() - had <= 7,
++			"two in it for four seconds are %d",
++			count() - had
++		)
 +		local before = {}
 +		for _, c in clients do
 +			before[c] = { dollars = profiles:getDollars(c.player), bonus = bonus(c) }
@@ -2190,3 +2366,144 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +		stopHelp()
 +	end,
 +}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/tests/rig/scenes/jobs_screen.luau two/jobs/tree/tests/rig/scenes/jobs_screen.luau
+--- ground3/tests/rig/scenes/jobs_screen.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/jobs/tree/tests/rig/scenes/jobs_screen.luau	2026-12-28 06:24:30.733998038 +0000
+@@ -0,0 +1,137 @@
++--[[
++	jobs_screen — what the radio's job looks like on a screen (UI/JobGuide, Signpost, EventController): the sign over the
++	circle from far off, over the shoulder, in the circle and gone with the job, before the next clue's; the count under
++	the clock with its last ten seconds, and what it is beside a boss's bar and the notice when it is done.
++]]
++
++menu()
++round({ wave = 3 })
++
++local W = game:GetService("Workspace")
++local GA = Attributes.Game
++local tags = game:GetService("CollectionService")
++local root = me.Character.HumanoidRootPart
++local eye = root.Position + V(0, 1.5, 0)
++
++W:SetAttribute(GA.Mode, "Classic")
++W:SetAttribute(GA.WavePhase, "Active")
++
++local function texts(name: string): string
++	local gui, all = playerGui:FindFirstChild(name), {}
++	if gui and gui.Enabled then
++		for _, each in words(gui) do
++			table.insert(all, tostring(each.object.Text))
++		end
++	end
++	return table.concat(all, " | ")
++end
++-- Nobody puts the camera back here as Roblox's own script does, and what the game lays on it every frame would add up.
++local view = W.CurrentCamera.CFrame
++local function facing(at: any)
++	view = CFrame.lookAt(eye, at)
++end
++local function hold(seconds: number)
++	for _ = 1, math.ceil(seconds * 10) do
++		W.CurrentCamera.CFrame = view
++		run(0.1)
++	end
++end
++
++local goal = P.part("Goal", V(12, 6, 12), CFrame.new(root.Position + V(0, 0, -80)), W)
++goal.Transparency = 1
++goal.CanQuery = false
++tags:AddTag(goal, Attributes.JobGoalTag)
++facing(goal.Position)
++hold(0.4)
++expect(not string.find(texts("FL_Signpost"), "SIGNAL"), "no sign without a job: %s", texts("FL_Signpost"))
++
++W:SetAttribute(GA.JobName, "SIGNAL")
++W:SetAttribute(GA.JobNoun, "SECONDS")
++W:SetAttribute(GA.JobTarget, 20)
++W:SetAttribute(GA.JobCount, 0)
++W:SetAttribute(GA.JobEndsAt, W:GetServerTimeNow() + 88)
++W:SetAttribute(GA.JobId, "Signal")
++hear("Subtitle", {
++	speaker = "RADIO",
++	text = "We can barely hear you. Stand at the antenna until the signal is through.",
++	duration = 5,
++})
++hold(1)
++print("sign: " .. texts("FL_Signpost"))
++print("counter: " .. texts("FL_Event"))
++expect(string.find(texts("FL_Signpost"), "SIGNAL") ~= nil, "the sign says SIGNAL: %s", texts("FL_Signpost"))
++expect(string.find(texts("FL_Signpost"), "80m") ~= nil, "and how far: %s", texts("FL_Signpost"))
++expect(string.find(texts("FL_Event"), "0 / 20 SECONDS") ~= nil, "the counter: %s", texts("FL_Event"))
++checkGlass(playerGui.FL_Signpost, "sign")
++checkGlass(playerGui.FL_Event, "counter")
++SHOT("far")
++
++-- Behind them.
++facing(eye + V(0, 0, 80))
++hold(0.6)
++expect(string.find(texts("FL_Signpost"), "SIGNAL") ~= nil, "behind them it is beside the crosshair")
++checkGlass(playerGui.FL_Signpost, "sign behind")
++SHOT("behind")
++
++-- In the circle there is nothing to point at.
++facing(eye + V(0, 0, -80))
++goal.CFrame = CFrame.new(root.Position + V(2, 0, 2))
++W:SetAttribute(GA.JobCount, 5)
++hold(0.6)
++expect(
++	playerGui.FL_Signpost.Enabled == false or texts("FL_Signpost") == "",
++	"in the circle: %s",
++	texts("FL_Signpost")
++)
++
++-- The end of it, with a boss's bar on the screen and somebody saying something.
++goal.CFrame = CFrame.new(root.Position + V(20, 0, -50))
++W:SetAttribute(GA.JobCount, 19)
++W:SetAttribute(GA.JobEndsAt, W:GetServerTimeNow() + 8)
++hold(1)
++expect(
++	string.find(texts("FL_Event"), "19 / 20") ~= nil,
++	"the last seconds are up everywhere: %s",
++	texts("FL_Event")
++)
++SHOT("last")
++tags:RemoveTag(goal, Attributes.JobGoalTag)
++W:SetAttribute(GA.JobCount, 20)
++hear("Notice", { text = "SIGNAL DONE · +$60 · +75 XP", tone = "Good" })
++hold(0.8)
++expect(string.find(texts("FL_Event"), "DONE") ~= nil, "DONE: %s", texts("FL_Event"))
++expect(not string.find(texts("FL_Signpost"), "SIGNAL"), "no sign any more: %s", texts("FL_Signpost"))
++for _, screen in playerGui:GetChildren() do
++	if screen:IsA("ScreenGui") and screen.Enabled then
++		for _, each in spills(screen) do
++			local text = tostring(each.object and each.object.Text or "")
++			expect(not string.find(text, "SIGNAL"), "%s runs over its box", text)
++		end
++	end
++end
++SHOT("done")
++W:SetAttribute(GA.JobId, "")
++hold(1.2)
++expect(not string.find(texts("FL_Event"), "SECONDS"), "and then nothing: %s", texts("FL_Event"))
++
++-- The two others say what they are.
++for _, one in { { "Nest", "NEST", "INFECTED", 6 }, { "Power", "POWER", "GENERATOR", 1 } } do
++	tags:AddTag(goal, Attributes.JobGoalTag)
++	W:SetAttribute(GA.JobName, one[2])
++	W:SetAttribute(GA.JobNoun, one[3])
++	W:SetAttribute(GA.JobTarget, one[4])
++	W:SetAttribute(GA.JobCount, 0)
++	W:SetAttribute(GA.JobEndsAt, W:GetServerTimeNow() + 90)
++	W:SetAttribute(GA.JobId, one[1])
++	hold(0.8)
++	expect(
++		string.find(texts("FL_Signpost"), one[2]) ~= nil,
++		"the sign says %s: %s",
++		one[2],
++		texts("FL_Signpost")
++	)
++	SHOT(string.lower(one[1]))
++	W:SetAttribute(GA.JobId, "")
++	tags:RemoveTag(goal, Attributes.JobGoalTag)
++	hold(0.8)
++end

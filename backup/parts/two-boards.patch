@@ -1,3 +1,446 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/client/UI/BoardsController.lua two/boards/tree/src/client/UI/BoardsController.lua
+--- ground3/src/client/UI/BoardsController.lua	2026-12-28 06:01:31.860094703 +0000
++++ two/boards/tree/src/client/UI/BoardsController.lua	2026-12-28 06:17:04.270248594 +0000
+@@ -1,23 +1,432 @@
+ --!strict
+ --[[
+-	BoardsController — the boards on this screen.
++	BoardsController — the boards on this screen (Classic: Config/ClassicConfig.Boards, Level/BoardService).
+ 
+-	(Its place in the boot list. What it does is in Config/ClassicConfig and comes with it.)
++	Four things, all of them only to look at. The holding is the prompt's (UI/PromptController), and what comes of it
++	is the server's.
++
++	── THE OFFER ───────────────────────────────────────────────────────────────
++	`offer(root)`: NAIL BOARDS UP at the opening this player stands before, asked by the prompt when there is nothing
++	else to do. It comes out of Shared/Util/Openings, from the player's own body, which is what the server will ask
++	from as well. Where there is an opening and there may be no boards, it says so in words with nothing to press.
++
++	── THE WORDS ON A SET AND ON THE STACK ─────────────────────────────────────
++	What USE does at boards that are up depends on who asks: with a set on one's back a broken one is mended, without
++	it is taken down. So the server leaves the words off (Attributes.Work) and every screen writes its own, on its own
++	copy, a few times a second. The stack at the workbench has none in a wave or for somebody whose back is full, and
++	the prompt is the workbench's then.
++
++	── A KEY THAT IS STILL DOWN ────────────────────────────────────────────────
++	The prompt starts a hold again by itself for as long as the key is down, which is right for a revive. Here it would
++	nail a set up, take it down and nail it up again. So while USE is down nothing is offered but more of what it was
++	pressed for.
++
++	── AND TO SEE ──────────────────────────────────────────────────────────────
++	Pale planks where they would go, and beside the slots a small count of what is carried.
+ ]]
+ 
++local CollectionService = game:GetService("CollectionService")
++local Players = game:GetService("Players")
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local RunService = game:GetService("RunService")
++local Workspace = game:GetService("Workspace")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local Attributes = require(Shared.Net.Attributes)
++local BenchRoom = require(Shared.Util.BenchRoom)
++local ClassicConfig = require(Shared.Config.ClassicConfig)
++local Enums = require(Shared.Enums)
++local Openings = require(Shared.Util.Openings)
++local Registry = require(Shared.Util.Registry)
++local Remotes = require(Shared.Net.Remotes)
++local Trove = require(Shared.Util.Trove)
++local UITheme = require(Shared.Config.UITheme)
++
++local ScaleLayer = require(script.Parent.ScaleLayer)
++local TouchLayout = require(script.Parent.TouchLayout)
++local Widgets = require(script.Parent.Widgets)
++
++local COLOR = UITheme.Color
++local FONT = UITheme.Font
++local LAYOUT = UITheme.Layout
++local SHAPE = UITheme.Shape
++local TEXT = UITheme.TextSize
++local PA = Attributes.Player
++local STATE = Enums.SurvivorState
++local WHY = Openings.Why
++local WORK = Attributes.Work
++
++local player = Players.LocalPlayer
+ 
+-local Registry = require(ReplicatedStorage:WaitForChild("Shared").Util.Registry)
++type Offer = { verb: string, subject: string, note: string? }
++
++-- The server's words for the same (Level/BoardService).
++local NAIL, MEND, DOWN, TAKE = "NAIL", "MEND", "TAKE DOWN", "TAKE"
++local OURS: { [string]: boolean } = { [NAIL] = true, [MEND] = true, [DOWN] = true, [TAKE] = true }
++
++local COPY = table.freeze({
++	Nail = "BOARDS UP",
++	Set = "THE BOARDS",
++	Take = "BOARDS",
++	Left = "%d LEFT",
++	Takes = "%d SETS",
++	Wait = "WAIT FOR",
++	Body = "A CLEAR WAY",
++	No = "NO BOARDS",
++})
++local SAYS: { [string]: string } = table.freeze({
++	[WHY.Start] = "SO NEAR THE START",
++	[WHY.Goal] = "NEAR AN OBJECTIVE",
++	[WHY.Bench] = "NEAR THE WORKBENCH",
++	[WHY.OnlyWay] = "ON THE ONLY WAY",
++	[WHY.Breaks] = "ON WHAT BREAKS",
++	[WHY.Most] = "WHILE %d ARE UP",
++})
++
++-- Seconds between two looks at the sets and the stack, and how long an offer is good for the ghost.
++local WORDS_EVERY = 0.2
++local OFFER_LASTS = 0.25
++-- Further off than this nobody asks what a set would say.
++local NEAR = 16
+ 
+ local BoardsController = {}
++local trove = Trove.new()
++
++local input: any = nil
++local gui: ScreenGui
++local chip: Frame
++local count: TextLabel
++
++local state = {
++	-- What USE went down for, until it is let go of; and what the server is running for us.
++	began = nil :: string?,
++	holding = false,
++	offer = nil :: Offer?,
++	opening = nil :: Openings.Opening?,
++	offeredAt = -math.huge,
++	wordsIn = 0,
++	shown = -1,
++	left = -1,
++}
++
++-- The sets and stacks that have words of ours on them.
++local worded: { [Instance]: boolean } = {}
++
++-- ── what there is ───────────────────────────────────────────────────────────
++
++local function carried(): number
++	return if ClassicConfig.isOn("Boards") then tonumber(player:GetAttribute(PA.Boards)) or 0 else 0
++end
++
++local function isUsing(): boolean
++	return input ~= nil and input:isDown(input.Action.Interact) == true
++end
++
++-- Whether that may be offered while USE is down: only what it was pressed for.
++local function goesOn(verb: string): boolean
++	if not isUsing() then
++		state.began = nil
++		return true
++	end
++	return state.began == nil or state.began == verb
++end
++
++local function rootOf(): BasePart?
++	local character = player.Character
++	local root = character and character:FindFirstChild("HumanoidRootPart")
++	return if root and root:IsA("BasePart") then root else nil
++end
++
++-- ── the offer ───────────────────────────────────────────────────────────────
++
++local function refusal(why: string): Offer?
++	if why == WHY.Body then
++		return { verb = COPY.Wait, subject = COPY.Body, note = nil }
++	end
++	local says = SAYS[why]
++	if not says then
++		return nil
++	end
++	return {
++		verb = COPY.No,
++		subject = if why == WHY.Most then string.format(says, Openings.most()) else says,
++		note = nil,
++	}
++end
+ 
+ --[[ What PromptController offers at the place one stands when there is nothing else to do there: { verb, subject, note },
+-     or nil. Asked ten times a second. The server asks the same of itself (Round/WorkHolds.offerSelf). ]]
+-function BoardsController:offer(_root: BasePart): { verb: string, subject: string, note: string? }?
+-	return nil
++     or nil. Asked ten times a second, and costs nothing for somebody without boards. ]]
++function BoardsController:offer(root: BasePart): Offer?
++	-- A hold that runs is the server's by now, and it does not look for the place again either.
++	if state.holding and state.offer then
++		state.offeredAt = os.clock()
++		return state.offer
++	end
++	state.offer, state.opening = nil, nil
++	local have = carried()
++	if have <= 0 or not goesOn(NAIL) then
++		return nil
++	end
++	local opening, why = Openings.at(root, player)
++	if opening then
++		state.offer = { verb = NAIL, subject = COPY.Nail, note = string.format(COPY.Left, have) }
++		state.opening = opening
++		state.offeredAt = os.clock()
++		return state.offer
++	end
++	return if why then refusal(why) else nil
++end
++
++-- ── words ───────────────────────────────────────────────────────────────────
++
++local function write(thing: Instance, verb: string?, subject: string?, note: string?)
++	if thing:GetAttribute(WORK.Verb) ~= verb then
++		thing:SetAttribute(WORK.Verb, verb)
++	end
++	if thing:GetAttribute(WORK.Subject) ~= subject then
++		thing:SetAttribute(WORK.Subject, subject)
++	end
++	if thing:GetAttribute(WORK.Note) ~= note then
++		thing:SetAttribute(WORK.Note, note)
++	end
++	worded[thing] = if verb then true else nil
+ end
+ 
+-function BoardsController:start() end
++local VERB: { [string]: string } = { Nail = NAIL, Mend = MEND, Down = DOWN }
++
++local function wordSet(set: Model, from: Vector3?, have: number)
++	if not from or (set:GetPivot().Position - from).Magnitude > NEAR then
++		write(set, nil, nil, nil)
++		return
++	end
++	local task = Openings.task(set, have)
++	local verb = VERB[task]
++	if not goesOn(verb) or not Openings.reaches(set, from, task) then
++		write(set, nil, nil, nil)
++	elseif task == "Nail" then
++		write(set, verb, COPY.Nail, nil)
++	else
++		write(set, verb, COPY.Set, if task == "Mend" then string.format(COPY.Left, have) else nil)
++	end
++end
++
++local function wordStack(stack: Model, from: Vector3?, have: number)
++	local bench = stack.Parent
++	local free = ClassicConfig.Boards.Most - have
++	if
++		from
++		and bench
++		and free > 0
++		and bench:GetAttribute(Attributes.GunBench.Open) == true
++		and (stack:GetPivot().Position - from).Magnitude <= NEAR
++		and goesOn(TAKE)
++		and BenchRoom.isOpenTo(bench, from)
++	then
++		local takes = math.min(ClassicConfig.Boards.Take, free)
++		write(stack, TAKE, COPY.Take, if takes > 1 then string.format(COPY.Takes, takes) else nil)
++	else
++		write(stack, nil, nil, nil)
++	end
++end
++
++local function word()
++	local root = if ClassicConfig.isOn("Boards") then rootOf() else nil
++	local from = root and root.Position
++	local have = carried()
++	for _, set in CollectionService:GetTagged(Attributes.BoardsTag) do
++		if set:IsA("Model") and set:IsDescendantOf(Workspace) then
++			wordSet(set, from, have)
++		end
++	end
++	for _, stack in CollectionService:GetTagged(Attributes.BoardStackTag) do
++		if stack:IsA("Model") and stack:IsDescendantOf(Workspace) then
++			wordStack(stack, from, have)
++		end
++	end
++	for thing in worded do
++		if not thing:IsDescendantOf(Workspace) then
++			worded[thing] = nil
++		elseif
++			not CollectionService:HasTag(thing, Attributes.BoardsTag)
++			and not CollectionService:HasTag(thing, Attributes.BoardStackTag)
++		then
++			-- One that has come down keeps its place for a moment, and has nothing more to say.
++			write(thing, nil, nil, nil)
++		end
++	end
++end
++
++-- ── where they would go ─────────────────────────────────────────────────────
++
++local GHOST = Color3.fromRGB(236, 198, 138)
++local GHOST_CLEAR = 0.72
++
++local ghost: { model: Folder, planks: { Part } }? = nil
++
++local function buildGhost()
++	local model = Instance.new("Folder")
++	model.Name = "FL_BoardsGhost"
++	local planks: { Part } = {}
++	for _ = 1, ClassicConfig.Boards.Planks do
++		local plank = Instance.new("Part")
++		plank.Name = "Ghost"
++		plank.Anchored = true
++		plank.CanCollide = false
++		plank.CanQuery = false
++		plank.CanTouch = false
++		plank.CastShadow = false
++		plank.Color = GHOST
++		plank.Material = Enum.Material.SmoothPlastic
++		plank.Transparency = GHOST_CLEAR
++		local line = Instance.new("SelectionBox")
++		line.Adornee = plank
++		line.Color3 = GHOST
++		line.LineThickness = 0.02
++		line.Transparency = 0.25
++		line.Parent = plank
++		plank.Parent = model
++		table.insert(planks, plank)
++	end
++	return { model = model, planks = planks }
++end
++
++local function showGhost()
++	local opening = state.opening
++	local up = opening ~= nil and not state.holding and os.clock() - state.offeredAt < OFFER_LASTS
++	if not up then
++		if ghost and ghost.model.Parent then
++			ghost.model.Parent = nil
++		end
++		return
++	end
++	local made = ghost
++	if not made then
++		made = buildGhost()
++		ghost = made
++	end
++	-- The same seed always: it does not fidget while one looks at it. The real ones each have their own.
++	for index, piece in Openings.planks(opening :: Openings.Opening, 7) do
++		local plank = (made :: any).planks[index]
++		plank.Size = piece.size
++		plank.CFrame = piece.frame
++	end
++	if (made :: any).model.Parent ~= Workspace then
++		(made :: any).model.Parent = Workspace
++	end
++end
++
++-- ── how many ────────────────────────────────────────────────────────────────
++
++local CHIP_WIDTH, CHIP_HEIGHT = 62, 30
++-- The papers a team has read are a tile at the slots' left end, or on that end where there is no room beside it.
++local TILE = 62
++local WOOD, WOOD_DARK = Color3.fromRGB(176, 132, 84), Color3.fromRGB(134, 98, 60)
++
++local function buildChip()
++	gui = Instance.new("ScreenGui")
++	gui.Name = "FL_BoardsHud"
++	gui.ResetOnSpawn = false
++	gui.IgnoreGuiInset = true
++	gui.DisplayOrder = UITheme.DisplayOrder.Hud
++	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
++	gui.Enabled = false
++	gui.Parent = player:WaitForChild("PlayerGui")
++	trove:add(gui)
++	local layer = ScaleLayer.new(gui, "Scaled")
++
++	chip = Widgets.frame(layer, "Boards", COLOR.Panel, 0.35)
++	chip.AnchorPoint = Vector2.new(0, 1)
++	chip.Size = UDim2.fromOffset(CHIP_WIDTH, CHIP_HEIGHT)
++	Widgets.edge(chip, SHAPE.Tile, COLOR.BorderBright)
++	for index, turn in { 24, -24 } do
++		local plank = Widgets.frame(chip, "Plank", if index == 1 then WOOD_DARK else WOOD, 0)
++		plank.AnchorPoint = Vector2.new(0.5, 0.5)
++		plank.Position = UDim2.new(0, 19, 0.5, 0)
++		plank.Size = UDim2.fromOffset(25, 6)
++		plank.Rotation = turn
++		Widgets.round(plank, 1)
++	end
++	count = Widgets.label(chip, "Count", FONT.Numeric, TEXT.Body, COLOR.TextPrimary)
++	count.AnchorPoint = Vector2.new(1, 0.5)
++	count.Position = UDim2.new(1, -9, 0.5, 0)
++	count.Size = UDim2.new(0, 24, 1, 0)
++	count.TextXAlignment = Enum.TextXAlignment.Right
++end
++
++local function showChip()
++	local hud = Registry.find("HudController")
++	local survivor = Attributes.get(player, PA.State, "")
++	local have = if hud
++			and hud:isVisible()
++			and survivor ~= STATE.Dead
++			and survivor ~= STATE.Spectating
++		then carried()
++		else 0
++	if have ~= state.shown then
++		state.shown = have
++		gui.Enabled = have > 0
++		count.Text = "x" .. tostring(have)
++	end
++	if have <= 0 then
++		return
++	end
++	local left = hud:getHotbarLeft()
++	if left ~= state.left then
++		state.left = left
++		local beside = TouchLayout.now().width - left - LAYOUT.ItemSlotGap - 6 - TILE >= LAYOUT.ScreenMargin
++		chip.Position = UDim2.new(
++			1,
++			-left + (if beside then 0 else TILE + LAYOUT.ElementGap),
++			1,
++			-(LAYOUT.ScreenMargin + LAYOUT.HotbarSlotHeight + LAYOUT.ElementGap)
++		)
++	end
++end
++
++-- ── lifecycle ───────────────────────────────────────────────────────────────
++
++local function update(dt: number)
++	state.wordsIn -= dt
++	if state.wordsIn <= 0 then
++		state.wordsIn = WORDS_EVERY
++		word()
++		showChip()
++	end
++	showGhost()
++end
++
++function BoardsController:init()
++	buildChip()
++end
++
++function BoardsController:start()
++	input = Registry.find("InputController")
++	trove:connect(Remotes.Event.InteractPromptChanged.OnClientEvent, function(payload: any)
++		if typeof(payload) ~= "table" then
++			return
++		end
++		local verb = string.upper(tostring(payload.verb or ""))
++		if payload.visible then
++			state.holding = OURS[verb] == true
++			if state.holding then
++				state.began = verb
++			end
++		else
++			state.holding = false
++			-- At once, and not at the next look: the key may still be down.
++			state.wordsIn = 0
++		end
++	end)
++	trove:connect(RunService.RenderStepped, update)
++end
++
++function BoardsController:destroy()
++	trove:destroy()
++	if ghost then
++		ghost.model:Destroy()
++		ghost = nil
++	end
++end
+ 
+ Registry.register("BoardsController", BoardsController)
+ 
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/client/UI/LessonController.lua two/boards/tree/src/client/UI/LessonController.lua
 --- ground3/src/client/UI/LessonController.lua	2026-12-28 05:43:49.096135102 +0000
 +++ two/boards/tree/src/client/UI/LessonController.lua	2026-12-28 06:16:17.049455597 +0000
@@ -283,8 +726,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  return BarricadeService
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/server/Level/BoardService.lua two/boards/tree/src/server/Level/BoardService.lua
 --- ground3/src/server/Level/BoardService.lua	2026-12-28 05:54:32.467887959 +0000
-+++ two/boards/tree/src/server/Level/BoardService.lua	2026-12-28 06:16:17.013457755 +0000
-@@ -1,17 +1,1021 @@
++++ two/boards/tree/src/server/Level/BoardService.lua	2026-12-28 06:17:04.911048414 +0000
+@@ -1,17 +1,1037 @@
 ---!strict
 +--!nonstrict
  --[[
@@ -533,7 +976,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +
 +local function isMarked(at: Vector3, why: string): boolean
 +	for _, part in CollectionService:GetTagged(Attributes.NoBoardsTag) do
-+		if part:IsA("BasePart") and part:GetAttribute(BOARDS.Why) == why and (part.Position - at).Magnitude < 1 then
++		if
++			part:IsA("BasePart")
++			and part:GetAttribute(BOARDS.Why) == why
++			and (part.Position - at).Magnitude < 1
++		then
 +			return true
 +		end
 +	end
@@ -852,7 +1299,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +	if set and (setOf[set.model] ~= set or set.goneAt ~= nil) then
 +		return false
 +	end
-+	local reach = if hold.set and hold.task == "Down" then GameConfig.Interaction.Range else RULES.Reach + LEASH
++	local reach = if hold.set and hold.task == "Down"
++		then GameConfig.Interaction.Range
++		else RULES.Reach + LEASH
 +	if levelAway(opening.frame.Position, root.Position) > reach then
 +		return false
 +	end
@@ -1038,7 +1487,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +
 +local function benchOf(stack: Instance): Model?
 +	local bench = stack.Parent
-+	return if bench and bench:IsA("Model") and CollectionService:HasTag(bench, Attributes.GunBenchTag)
++	return if bench
++			and bench:IsA("Model")
++			and CollectionService:HasTag(bench, Attributes.GunBenchTag)
 +		then bench
 +		else nil
 +end
@@ -1053,7 +1504,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +		return nil
 +	end
 +	local at = placeOf(stack)
-+	if not at or levelAway(at, root.Position) > STACK_REACH or not BenchRoom.isOpenTo(bench, root.Position) then
++	if
++		not at
++		or levelAway(at, root.Position) > STACK_REACH
++		or not BenchRoom.isOpenTo(bench, root.Position)
++	then
 +		return nil
 +	end
 +	return RULES.TakeSeconds
@@ -1197,7 +1652,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +--[[ Whether there is a set of boards within `range` of `position`. ]]
 +function BoardService:near(position: Vector3, range: number): boolean
 +	for _, set in sets do
-+		if not set.goneAt and (set.opening.frame.Position + Vector3.new(0, 3, 0) - position).Magnitude <= range then
++		if
++			not set.goneAt
++			and (set.opening.frame.Position + Vector3.new(0, 3, 0) - position).Magnitude <= range
++		then
 +			return true
 +		end
 +	end
@@ -1237,7 +1695,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +	for _, player in Players:GetPlayers() do
 +		carry(player, count)
 +	end
-+	return "done", string.format("%d on every back; hold USE in a doorway (%d sets are up)", count, self:count())
++	return "done",
++		string.format("%d on every back; hold USE in a doorway (%d sets are up)", count, self:count())
 +end
 +
 +-- ── lifecycle ───────────────────────────────────────────────────────────────
@@ -1373,8 +1832,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  -- A Common at a piece of wood tears at it with both hands, and no more than so many at one plank and at one set.
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/shared/Config/LessonConfig.lua two/boards/tree/src/shared/Config/LessonConfig.lua
 --- ground3/src/shared/Config/LessonConfig.lua	2026-12-28 04:15:40.000000000 +0000
-+++ two/boards/tree/src/shared/Config/LessonConfig.lua	2026-12-28 06:16:17.041435870 +0000
-@@ -200,6 +200,15 @@
++++ two/boards/tree/src/shared/Config/LessonConfig.lua	2026-12-28 06:17:04.189473869 +0000
+@@ -200,6 +200,14 @@
  			Gamepad = { why = "PRESS IT, THEN FIRE, TO SET HIM DOWN", action = "Slot3" },
  		},
  	},
@@ -1385,7 +1844,6 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +		why = "STAND IN FRONT OF A DOORWAY",
 +		action = "Interact",
 +		read = true,
-+		on = { Touch = { picture = "Team" } },
 +	},
  	{ id = "ping", rank = 20, say = "POINT THINGS OUT", why = "YOUR TEAM SEES THE MARK", action = "Ping" },
  
@@ -1410,8 +1868,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/shared/Util/Openings.lua two/boards/tree/src/shared/Util/Openings.lua
 --- ground3/src/shared/Util/Openings.lua	1970-01-01 00:00:00.000000000 +0000
-+++ two/boards/tree/src/shared/Util/Openings.lua	2026-12-28 06:16:17.009537482 +0000
-@@ -0,0 +1,442 @@
++++ two/boards/tree/src/shared/Util/Openings.lua	2026-12-28 06:17:04.814197354 +0000
+@@ -0,0 +1,438 @@
 +--!strict
 +--[[
 +	Openings — where boards can be nailed up (Classic: Level/BoardService, UI/BoardsController).
@@ -1532,11 +1990,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +	local pieces: { Piece } = {}
 +	for _, side in { -1, 1 } do
 +		table.insert(pieces, {
-+			frame = opening.frame * CFrame.new(
-+				side * (opening.width / 2 - 0.2),
-+				Openings.High / 2,
-+				PLANK_THICK / 2 + 0.12
-+			),
++			frame = opening.frame
++				* CFrame.new(side * (opening.width / 2 - 0.2), Openings.High / 2, PLANK_THICK / 2 + 0.12),
 +			size = Vector3.new(0.4, Openings.High, 0.24),
 +		})
 +	end
@@ -1665,10 +2120,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +	local width, right = found.width, found.right
 +	local middle = found.middle
 +	-- Whoever would nail stands before it, not in it, and sees it.
-+	if
-+		levelAway(middle, from) > RULES.Reach
-+		or Workspace:Raycast(from, middle - from, rayParams)
-+	then
++	if levelAway(middle, from) > RULES.Reach or Workspace:Raycast(from, middle - from, rayParams) then
 +		return nil
 +	end
 +	local floor = Workspace:Raycast(middle, UP * -(CHEST + KERB + 0.5), rayParams)
@@ -1749,7 +2201,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +		for _, side in { 1, -1 } do
 +			local hit = Workspace:Raycast(at, across * (side * RULES.Widest), rayParams)
 +			rays += 1
-+			local face = if hit and math.abs(hit.Normal.Y) < SHEER and holds(hit.Instance)
++			local face = if hit
++					and math.abs(hit.Normal.Y) < SHEER
++					and holds(hit.Instance)
 +				then flat(hit.Normal)
 +				else nil
 +			if hit and face and face:Dot(across * -side) > ACROSS then
@@ -1854,3 +2308,599 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +end
 +
 +return table.freeze(Openings)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/tests/rig/scenarios/boards_horde.luau two/boards/tree/tests/rig/scenarios/boards_horde.luau
+--- ground3/tests/rig/scenarios/boards_horde.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/boards/tree/tests/rig/scenarios/boards_horde.luau	2026-12-28 06:26:35.272412664 +0000
+@@ -0,0 +1,225 @@
++--[[
++	boards_horde — boards on a real map (Level/BoardService): where they can go there, how long a Common, twelve
++	Commons and a Charger take to come through, that the infected do come through and nobody stays behind them, that
++	the map has as many parts after it as before, and what sixty of them cost a server with every set up.
++
++	`map=` takes another map than Zombieville. The engine's ways do not know that one can pass through a plank
++	(PathfindingModifier.PassThrough), so its search is told here to look through the boards, as Roblox does.
++]]
++
++return {
++	seconds = 900,
++	config = { studio = true },
++	run = function(S)
++		local checks = S.use("checks")
++		local Attributes = S.lib("Net/Attributes")
++		local Config = S.lib("Config/ClassicConfig")
++		local Openings = S.lib("Util/Openings")
++		local boards, infected = S.service("BoardService"), S.service("InfectedService")
++		local clients = S.round({ map = S.opt("map", "Zombieville"), players = 4 })
++		S.ready(clients)
++		S.expect(checks.switch("Calm:on"))
++		local W, G = S.world(), S.G
++		local Tags = G.game:GetService("CollectionService")
++		local T, new = G.core.T, G.core.I.Instance.new
++		local Vector3, CFrame = T.Vector3, T.CFrame
++		local ana = clients[1]
++
++		-- The search looks through the boards.
++		do
++			local ray, box = G.W.ray, G.W.overlapBox
++			local seen: { [any]: boolean } = {}
++			G.W.ray = function(a, b, params, d)
++				seen[params] = true
++				return ray(a, b, params, d)
++			end
++			G.W.overlapBox = function(a, b, params, d)
++				seen[params] = true
++				return box(a, b, params, d)
++			end
++			local at = ana.root().Position
++			G.N.search(at, at + Vector3.new(30, 0, 30))
++			G.W.ray, G.W.overlapBox = ray, box
++			for params in seen do
++				params.FilterDescendantsInstances = { W.FL_Classic.Boards }
++			end
++		end
++
++		-- ── where ───────────────────────────────────────────────────────────
++		local root = S.service("MapService"):getCurrentRoot()
++		local function parts(): number
++			local n = 0
++			for _, each in root:GetDescendants() do
++				n += if each:IsA("BasePart") then 1 else 0
++			end
++			return n
++		end
++		local before = parts()
++		local level = S.service("LevelService")
++		local probe = new("Part")
++		probe.Size = Vector3.new(2, 2, 1)
++		local spots: { any } = {}
++		local reasons: { [string]: number } = {}
++		local looks, most = 0, 0
++		local function look(at)
++			for step = 0, 5 do
++				local yaw = CFrame.Angles(0, math.rad(step * 60), 0)
++				probe.CFrame = CFrame.new(at) * yaw
++				looks += 1
++				local began = os.clock()
++				local opening, why = Openings.at(probe, nil)
++				most = math.max(most, os.clock() - began)
++				if opening then
++					local new_ = true
++					for _, spot in spots do
++						if (spot.opening.frame.Position - opening.frame.Position).Magnitude < 6 then
++							new_ = false
++							break
++						end
++					end
++					if new_ then
++						table.insert(spots, { opening = opening, from = probe.CFrame })
++					end
++				elseif why then
++					reasons[why] = (reasons[why] or 0) + 1
++				end
++			end
++		end
++		local home = ana.root().Position
++		for x = -160, 160, 8 do
++			for z = -160, 160, 8 do
++				local down = T.RaycastParams.new()
++				down.RespectCanCollide = true
++				for _, high in { 4, 40 } do
++					local hit = W:Raycast(Vector3.new(home.X + x, home.Y + high, home.Z + z), Vector3.new(0, -60, 0), down)
++					if hit and hit.Normal.Y > 0.9 and math.abs(hit.Position.Y - home.Y) < 14 then
++						look(hit.Position + Vector3.new(0, 3.1, 0))
++					end
++				end
++			end
++		end
++		S.log("%d openings from %d looks, the longest %.1f ms", #spots, looks, most * 1000)
++		for why, n in reasons do
++			S.log("  %s: %d times", why, n)
++		end
++		for i = 1, math.min(#spots, 12) do
++			local o = spots[i].opening
++			S.log("  %.1f wide at %s, %.0f from the start", o.width, tostring(o.frame.Position), (o.frame.Position - home).Magnitude)
++		end
++		if #spots == 0 then
++			S.expect(S.opt("map", nil) ~= nil, "nowhere to nail anything up")
++			return
++		end
++
++		-- ── nailed up ───────────────────────────────────────────────────────
++		local function sets(): { any }
++			return Tags:GetTagged(Attributes.BoardsTag)
++		end
++		local tried = 0
++		for _, spot in spots do
++			if #sets() >= Openings.most() or tried > 14 then
++				break
++			end
++			tried += 1
++			local had = #sets()
++			ana.player:SetAttribute(Attributes.Player.Boards, 2)
++			ana.body():PivotTo(spot.from)
++			ana.root().AssemblyLinearVelocity = Vector3.new(0, 0, 0)
++			S.wait(0.3)
++			ana.fire("BeginInteract", ana.body())
++			S.wait(2.6)
++			ana.fire("CancelInteract")
++			S.wait(1)
++			if #sets() > had then
++				spot.set = sets()[#sets()]
++				S.wait(4)
++				if not spot.set:IsDescendantOf(W) then
++					S.log("the set at %s was on the only way", tostring(spot.opening.frame.Position))
++				end
++			else
++				S.log("the server says no at %s", tostring(spot.opening.frame.Position))
++			end
++		end
++		S.log("%d sets are up of %d tried", #sets(), tried)
++		S.expect(#sets() > 0, "the server took none of %d places", tried)
++
++		-- Only what is put there on purpose comes from here on.
++		checks.switch("Calm:off")
++		local spawn, mine = infected.spawn, false
++		infected.spawn = function(...)
++			return if mine then spawn(...) else nil
++		end
++
++		-- ── torn down ───────────────────────────────────────────────────────
++		local function attack(who, kind: string, count: number, spot): number?
++			local set, opening = spot.set, spot.opening
++			local side = opening.frame * CFrame.new(0, 3, 6)
++			who.body():PivotTo(side)
++			S.wait(0.2)
++			mine = true
++			for index = 1, count do
++				local at = opening.frame * CFrame.new((index % 3 - 1) * 1.6, 3, -6 - index // 3 * 2)
++				S.expect(infected:spawn(kind, at.Position, at) ~= nil, "no %s could be made", kind)
++			end
++			mine = false
++			local began = S.now()
++			while S.now() - began < 90 do
++				S.wait(0.2)
++				if S.opt("trace", nil) and (S.now() - began) % 3 < 0.2 then
++					local m = W.Infected:FindFirstChildWhichIsA("Model")
++					S.log(
++						"  %s at %s, %s (%s) at %s",
++						m and m.Name or "nobody",
++						m and tostring(opening.frame:PointToObjectSpace(m:GetPivot().Position)) or "",
++						who.name, who.state(),
++						tostring(opening.frame:PointToObjectSpace(who.root().Position))
++					)
++				end
++				who.player:SetAttribute(Attributes.Player.Health, 100)
++				if Openings.standing(set) < Config.Boards.Planks then
++					if not spot.first then
++						spot.first = S.now() - began
++					end
++					if Openings.standing(set) == 0 then
++						return S.now() - began
++					end
++				end
++			end
++			return nil
++		end
++		local held = {}
++		for _, spot in spots do
++			if spot.set and spot.set:IsDescendantOf(W) and Openings.standing(spot.set) == 4 then
++				table.insert(held, spot)
++			end
++		end
++		for index, case in { { "Common", 1 }, { "Common", 12 }, { "Charger", 1 } } do
++			local spot = held[index]
++			if spot then
++				local took = attack(clients[index + 1], case[1], case[2], spot)
++				S.log(
++					"%d x %s: the first plank after %.1f s, all of it after %s s",
++					case[2],
++					case[1],
++					spot.first or -1,
++					if took then string.format("%.1f", took) else "more than 90"
++				)
++				infected:despawnAll()
++				S.wait(1)
++			end
++		end
++		S.wait(4)
++		S.expect(parts() == before, "the map had %d parts and has %d", before, parts())
++		S.log("%d sets are left", #sets())
++
++		-- ── a wave with what is up ──────────────────────────────────────────
++		infected.spawn = spawn
++		for _, c in clients do
++			c.fight({ home = home, sway = 0.6, aim = "Head" })
++		end
++		local errors = S.errors()
++		S.wait(S.opt("for", 45))
++		S.expect(S.errors() == errors, "%d errors in the wave", S.errors() - errors)
++		S.log("%d sets after the wave, %d infected about", boards:count(), S.attr("FL_InfectedAlive") or 0)
++	end,
++}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/tests/rig/scenarios/boards_server.luau two/boards/tree/tests/rig/scenarios/boards_server.luau
+--- ground3/tests/rig/scenarios/boards_server.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/boards/tree/tests/rig/scenarios/boards_server.luau	2026-12-28 06:26:35.281449438 +0000
+@@ -0,0 +1,363 @@
++--[[
++	boards_server — boards in Classic, the server's half (Level/BoardService), on a floor of the scenario's own above
++	the map: taken at the workbench, carried, nailed up plank by plank, let go of and gone on with, mended, taken
++	down, broken; where none may go; what a client says that is not so; and that a round leaves nothing behind.
++
++	The engine's ways do not know that one can pass through a plank (PathfindingModifier), so a set on the only way
++	is always taken down again here. The rest stands where there is a way round.
++]]
++
++return {
++	seconds = 900,
++	config = { studio = true },
++	run = function(S)
++		local checks = S.use("checks")
++		local Attributes = S.lib("Net/Attributes")
++		local Config = S.lib("Config/ClassicConfig")
++		local Openings = S.lib("Util/Openings")
++		local BA, PA = Attributes.Barricade, Attributes.Player
++		local RULES = Config.Boards
++		local boards, wood = S.service("BoardService"), S.service("BarricadeService")
++		local clients = S.round({ map = "Zombieville", players = 2 })
++		S.ready(clients)
++		local ana, ben = clients[1], clients[2]
++		local W = S.world()
++		local Tags = S.G.game:GetService("CollectionService")
++		local T = S.G.core.T
++		local Vector3, CFrame, new = T.Vector3, T.CFrame, S.G.core.I.Instance.new
++		S.expect(checks.switch("Calm:on"))
++
++		-- ── a place to try it at ────────────────────────────────────────────
++		local base = ana.root().Position + Vector3.new(0, 180, 0)
++		local home = new("Folder")
++		home.Name = "TestGround"
++		home.Parent = W
++		local function part(name: string, size: any, at: any): any
++			local made = new("Part")
++			made.Name = name
++			made.Size = size
++			made.Position = base + at
++			made.Anchored = true
++			made.Parent = home
++			return made
++		end
++		part("Floor", Vector3.new(160, 1, 80), Vector3.new(0, -0.5, 0))
++		--[[ A wall with a gap `wide` across at `x`, thirty studs long, and a way round both ends. ]]
++		local function gap(x: number, wide: number, z: number?): (any, any)
++			local long = 12
++			local one = part("Wall", Vector3.new(long, 9, 1), Vector3.new(x - wide / 2 - long / 2, 4.5, z or 0))
++			local two = part("Wall", Vector3.new(long, 9, 1), Vector3.new(x + wide / 2 + long / 2, 4.5, z or 0))
++			return one, two
++		end
++		local function stand(c, x: number, z: number, toward: any?)
++			local at = base + Vector3.new(x, 3.2, z)
++			c.body():PivotTo(CFrame.lookAt(at, at + (toward or Vector3.new(0, 0, -1))))
++			c.root().AssemblyLinearVelocity = Vector3.new(0, 0, 0)
++			S.wait(0.3)
++		end
++		local function has(c): number
++			return c.get("Player", "Boards") or 0
++		end
++		local function give(c, count: number)
++			c.player:SetAttribute(PA.Boards, count)
++		end
++		local function sets(): { any }
++			return Tags:GetTagged(Attributes.BoardsTag)
++		end
++		local function up(set): number
++			return (Openings.standing(set))
++		end
++		local function hold(c, target, seconds: number)
++			c.fire("BeginInteract", target)
++			S.wait(seconds)
++			c.fire("CancelInteract")
++			S.wait(0.2)
++		end
++		local function clean()
++			for _, set in sets() do
++				for _, plank in set:GetChildren() do
++					if plank:HasTag(S.lib("Config/BarricadeConfig").Tag) then
++						wood:damage(plank, 1000)
++					end
++				end
++			end
++			S.wait(3.6)
++			S.expect(#sets() == 0 and boards:count() == 0, "%d sets are left after cleaning", #sets())
++		end
++		local tagged = #Tags:GetTagged(S.lib("Config/BarricadeConfig").Tag)
++		local function woodCount(): number
++			return #Tags:GetTagged(S.lib("Config/BarricadeConfig").Tag)
++		end
++		gap(0, 5)
++
++		-- ── from nothing to a set ───────────────────────────────────────────
++		stand(ana, 0, 4)
++		local seen, why = Openings.at(ana.root(), ana.player)
++		S.expect(seen ~= nil, "no opening in a five stud gap: %s", tostring(why))
++		S.expect(seen == nil or math.abs(seen.width - 5) < 0.2, "it is %.1f wide", seen and seen.width or 0)
++		S.expect(
++			seen == nil or (seen.frame.Position - base).Magnitude < 0.6,
++			"its middle is %s away",
++			tostring(seen and seen.frame.Position - base)
++		)
++		hold(ana, ana.body(), 3)
++		S.expect(#sets() == 0, "boards out of nowhere: somebody without any nailed some up")
++
++		give(ana, 2)
++		ana.fire("BeginInteract", ana.body())
++		S.wait(0.2)
++		S.expect(#sets() == 0 and has(ana) == 2, "nothing is up and nothing paid after a fifth of a second")
++		local prompt = ana.last.InteractPromptChanged and ana.last.InteractPromptChanged[1]
++		S.expect(prompt and prompt.verb == "NAIL", "the prompt says %s", tostring(prompt and prompt.verb))
++		S.wait(0.9)
++		S.expect(#sets() == 1, "%d sets after a second", #sets())
++		local set = sets()[1]
++		S.expect(set and up(set) == 2, "%s planks after a second", tostring(set and up(set)))
++		S.expect(has(ana) == 1, "one set is paid with the first plank (%d left)", has(ana))
++		ana.fire("CancelInteract")
++		S.wait(3)
++		S.expect(up(set) == 2 and #sets() == 1, "let go of, what is up stays up (%d)", up(set))
++		-- Ben, who has none, goes on with it.
++		stand(ben, 0, 4)
++		S.expect(Openings.task(set, 0) == "Nail", "an unfinished set is gone on with")
++		hold(ben, set, 1.5)
++		S.expect(set:GetAttribute(Attributes.Boards.Done) == true, "somebody else finishes it from where it was")
++		S.expect(up(set) == 4 and has(ben) == 0 and has(ana) == 1, "%d planks, %d and %d sets", up(set), has(ben), has(ana))
++		for _, plank in set:GetChildren() do
++			if plank.Name == "Plank" then
++				S.expect(
++					plank.CanCollide and plank.Anchored and wood:isBarricade(plank) and plank:GetAttribute(BA.Health) == RULES.Health,
++					"a plank is solid, held and has %s health",
++					tostring(plank:GetAttribute(BA.Health))
++				)
++				local pass = plank:FindFirstChildWhichIsA("PathfindingModifier")
++				S.expect(pass and pass.PassThrough and pass.Label == "FL_Boards", "a zombie finds no way through a plank")
++			end
++		end
++		S.wait(6)
++		S.expect(#sets() == 1, "a set with a way round it stays")
++		S.expect(boards:near(set:GetPivot().Position, 5), "`near` knows it")
++
++		-- ── mended, broken, taken down ──────────────────────────────────────
++		local function plankOf(which): any
++			for _, plank in which:GetChildren() do
++				if plank.Name == "Plank" and (plank:GetAttribute(BA.Health) or 0) > 0 then
++					return plank
++				end
++			end
++			return nil
++		end
++		for _ = 1, 4 do
++			wood:damage(plankOf(set), 30)
++		end
++		S.wait(0.2)
++		S.expect(up(set) == 3, "one plank of a hundred goes with four blows of thirty (%d up)", up(set))
++		S.expect(Openings.task(set, 1) == "Mend" and Openings.task(set, 0) == "Down", "mend with boards, down without")
++		hold(ana, set, 2.6)
++		local _, left = Openings.standing(set)
++		S.expect(up(set) == 4 and left == 1 and has(ana) == 0, "mended: %d up, %.2f, %d left", up(set), left, has(ana))
++		-- From the far side, by somebody with nothing.
++		stand(ben, 0, -4, Vector3.new(0, 0, 1))
++		hold(ben, set, 1.4)
++		S.expect(#sets() == 0 and has(ben) == 1, "taken down from behind: %d sets, %d on the back", #sets(), has(ben))
++		S.expect(woodCount() == tagged, "%d barricades are left over", woodCount() - tagged)
++
++		-- One blow that is too much for a plank.
++		give(ana, 1)
++		stand(ana, 0, 4)
++		stand(ben, 30, 30)
++		hold(ana, ana.body(), 2.6)
++		S.expect(#sets() == 1 and up(sets()[1]) == 4, "a set in one go")
++		set = sets()[1]
++		wood:damage(plankOf(set), RULES.Blow)
++		S.wait(0.2)
++		S.expect(up(set) == 0, "a Charger's blow takes all of it (%d up)", up(set))
++		S.wait(3.6)
++		S.expect(#sets() == 0 and not set.Parent, "and nothing is left of it")
++		S.expect(woodCount() == tagged, "%d barricades are left over", woodCount() - tagged)
++
++		-- Two at it at once are twice as fast.
++		give(ana, 1)
++		stand(ana, -1.2, 4)
++		stand(ben, 1.2, 4)
++		give(ben, 0)
++		ana.fire("BeginInteract", ana.body())
++		S.wait(0.5)
++		set = sets()[1]
++		S.expect(set ~= nil, "nothing to help with after half a second")
++		if set then
++			ben.fire("BeginInteract", set)
++			S.wait(1.35)
++			S.expect(set:GetAttribute(Attributes.Boards.Done) == true, "two of them are not faster")
++		end
++		ana.fire("CancelInteract")
++		ben.fire("CancelInteract")
++		S.wait(1)
++		clean()
++
++		-- A hit in the middle of it.
++		give(ana, 1)
++		stand(ana, 0, 4)
++		stand(ben, 30, 30)
++		ana.fire("BeginInteract", ana.body())
++		S.wait(0.9)
++		S.service("SurvivorService"):damage(
++			ana.player,
++			3,
++			S.lib("Types").newDamageContext({ damageType = "Melee" })
++		)
++		S.wait(3)
++		S.expect(#sets() == 1 and up(sets()[1]) < 4, "a hit ends the nailing")
++		clean()
++
++		-- ── where they cannot go ────────────────────────────────────────────
++		local function refused(what: string, x: number, z: number, expected: string?, toward: any?)
++			give(ana, 2)
++			stand(ana, x, z, toward)
++			local _, reason = Openings.at(ana.root(), ana.player)
++			S.expect(reason == expected, "%s: %s instead of %s", what, tostring(reason), tostring(expected))
++			hold(ana, ana.body(), 2.7)
++			S.expect(#sets() == 0 and has(ana) == 2, "%s: %d sets, %d left", what, #sets(), has(ana))
++		end
++		refused("with one's back to it", 0, 4, nil, Vector3.new(0, 0, 1))
++		refused("from too far off", 0, 14, nil)
++		refused("in it", 0, 0.4, nil)
++		gap(40, 14)
++		refused("too wide", 40, 4, nil)
++		gap(-40, 2)
++		refused("too narrow", -40, 4, nil)
++		stand(ben, 0, 0.1)
++		refused("somebody in the way", 0, 4, "Body")
++		stand(ben, 30, 30)
++		local goal = part("Goal", Vector3.new(1, 1, 1), Vector3.new(4, 2, -4))
++		Tags:AddTag(goal, Attributes.JobGoalTag)
++		refused("at an objective", 0, 4, "Goal")
++		goal:Destroy()
++		local mark = part("Mark", Vector3.new(1, 1, 1), Vector3.new(6, 1, 0))
++		mark:SetAttribute(Attributes.Boards.Reach, 10)
++		mark:SetAttribute(Attributes.Boards.Why, "Start")
++		Tags:AddTag(mark, Attributes.NoBoardsTag)
++		refused("near the start", 0, 4, "Start")
++		mark:Destroy()
++		-- Straight at a wall, and at one side that is loose.
++		refused("before a wall", 7, 4, nil)
++		local loose = part("Loose", Vector3.new(5, 5, 1), Vector3.new(0, 2.5, -2))
++		refused("with something behind", 0, 4, nil)
++		loose:Destroy()
++
++		-- ── what a client says ──────────────────────────────────────────────
++		give(ana, 1)
++		stand(ana, 0, 4)
++		for _ = 1, 40 do
++			ana.fire("BeginInteract", ana.body())
++			S.wait(0.05)
++		end
++		ana.fire("CancelInteract")
++		S.wait(0.2)
++		S.expect(#sets() <= 1 and has(ana) >= 0, "%d sets from forty presses in two seconds", #sets())
++		clean()
++		give(ana, 1)
++		hold(ana, ana.body(), 2.6)
++		set = sets()[1]
++		stand(ben, 0, 60)
++		hold(ben, set, 2)
++		S.expect(#sets() == 1 and up(set) == 4, "taken down from sixty studs away")
++		ben.fire("BeginInteract", W:FindFirstChild("FL_Classic"))
++		ben.fire("BeginInteract", 0 / 0)
++		ben.fire("BeginInteract", plankOf(set))
++		S.wait(2)
++		S.expect(#sets() == 1, "taken down with rubbish")
++		-- Through a wall.
++		stand(ben, 9, -1.2)
++		hold(ben, set, 1.5)
++		S.expect(#sets() == 1, "taken down through the wall beside it")
++		stand(ana, 0, 14)
++		clean()
++
++		-- ── at the workbench ────────────────────────────────────────────────
++		local bench = Tags:GetTagged(Attributes.GunBenchTag)[1]
++		S.log("the bench: %s", tostring(bench))
++		if bench then
++			local stack = bench:FindFirstChild("Boards")
++			S.expect(stack ~= nil and stack:HasTag(Attributes.BoardStackTag), "no boards stand at the bench")
++			local gun = S.service("GunBench")
++			local function before(c)
++				local body = bench.PrimaryPart
++				local spot = body.CFrame * CFrame.new(0, 0, body.Size.Z / 2 + 2.6)
++				local local_ = body.CFrame:PointToObjectSpace(stack:GetPivot().Position)
++				spot = spot * CFrame.new(math.clamp(local_.X, -4, 4), 0, 0)
++				c.place(Vector3.new(spot.Position.X, body.Position.Y - body.Size.Y / 2, spot.Position.Z))
++				S.wait(0.3)
++			end
++			give(ana, 0)
++			before(ana)
++			local wasOpen = gun.isOpen
++			gun.isOpen = function()
++				return false
++			end
++			hold(ana, stack, 1.8)
++			S.expect(has(ana) == 0, "taken while the bench is shut")
++			gun.isOpen = function()
++				return true
++			end
++			hold(ana, stack, 1.8)
++			S.expect(has(ana) == RULES.Take, "%d sets after one hold", has(ana))
++			hold(ana, stack, 1.8)
++			S.expect(has(ana) == RULES.Most, "%d sets after two", has(ana))
++			hold(ana, stack, 1.8)
++			S.expect(has(ana) == RULES.Most, "%d sets after three", has(ana))
++			S.expect(ana.body():FindFirstChild("FL_CarriedBoards") ~= nil, "nothing on the back")
++			gun.isOpen = wasOpen
++		else
++			S.expect(false, "no bench on this map in this round")
++		end
++
++		-- ── too many ────────────────────────────────────────────────────────
++		S.expect(Openings.most() == RULES.Standing, "%d sets at once for two", Openings.most())
++
++		-- ── the only way there is ───────────────────────────────────────────
++		part("Wall", Vector3.new(80, 9, 1), Vector3.new(-42.5, 4.5, 26))
++		part("Wall", Vector3.new(80, 9, 1), Vector3.new(42.5, 4.5, 26))
++		give(ana, 2)
++		give(ben, 0)
++		stand(ben, 0, 10)
++		stand(ana, 0, 22, Vector3.new(0, 0, 1))
++		hold(ana, ana.body(), 2.6)
++		S.expect(#sets() == 1 and has(ana) == 1, "%d sets before the only way", #sets())
++		S.till(function()
++			return #sets() == 0
++		end, 25, "a set on the only way comes down again")
++		S.expect(has(ana) == 2, "and goes back to whoever put it up (%d)", has(ana))
++		local _, reason = Openings.at(ana.root(), ana.player)
++		S.expect(reason == "OnlyWay", "and the place is not offered again: %s", tostring(reason))
++
++		-- ── in its own time ─────────────────────────────────────────────────
++		give(ana, 1)
++		stand(ana, 0, 4)
++		hold(ana, ana.body(), 2.6)
++		S.expect(#sets() == 1, "%d sets to grow old", #sets())
++		S.wait(RULES.Lasts - 5)
++		S.expect(#sets() == 1, "it is gone before its time")
++		S.wait(16)
++		S.expect(#sets() == 0, "it does not come loose by itself")
++
++		-- ── a death, and the end of the round in the middle of a hold ───────
++		give(ben, 3)
++		S.service("SurvivorService"):kill(ben.player, { kind = "Test" })
++		S.wait(0.5)
++		S.expect(has(ben) == 0, "the dead carry %d", has(ben))
++		give(ana, 2)
++		stand(ana, 0, 4)
++		ana.fire("BeginInteract", ana.body())
++		S.wait(1.2)
++		S.expect(#sets() == 1, "%d sets before the end", #sets())
++		S.expect(checks.switch("EndRound:win"))
++		S.till(function()
++			return S.attr("FL_RoundState") ~= "InProgress"
++		end, 30, "the round is over")
++		S.wait(1)
++		S.expect(#sets() == 0 and has(ana) == 0, "%d sets and %d boards are left after the round", #sets(), has(ana))
++		S.expect(#Tags:GetTagged(Attributes.NoBoardsTag) == 0, "marks are left after the round")
++		S.expect(#W.FL_Classic.Boards:GetChildren() == 0, "%d things are left in the folder", #W.FL_Classic.Boards:GetChildren())
++	end,
++}

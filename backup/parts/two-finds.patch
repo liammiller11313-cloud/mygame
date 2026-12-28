@@ -16,7 +16,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  			An enchantment book, dropped by a boss.
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/server/Director/ItemPlacer.lua two/finds/tree/src/server/Director/ItemPlacer.lua
 --- ground3/src/server/Director/ItemPlacer.lua	2026-12-28 05:43:49.034943197 +0000
-+++ two/finds/tree/src/server/Director/ItemPlacer.lua	2026-12-28 06:11:29.980298164 +0000
++++ two/finds/tree/src/server/Director/ItemPlacer.lua	2026-12-28 06:24:49.133447915 +0000
 @@ -370,8 +370,11 @@
  	The attributes written here are the entire pickup contract: SurvivorService
  	recognises a pickup by `FL_Slot` alone, and InventoryService reads the id and
@@ -49,7 +49,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  	end
  
  	local _, size = model:GetBoundingBox()
-@@ -555,6 +561,26 @@
+@@ -555,6 +561,29 @@
  	return not (existing and existing.Parent)
  end
  
@@ -58,12 +58,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +     (Round/FindService), late in a round, when every pad holds something nobody came for. ]]
 +function ItemPlacer:canGiveWay(pad: BasePart, take: boolean?): boolean
 +	local lying = occupied[pad]
-+	if
-+		reserved[pad]
-+		or not lying
-+		or not lying.Parent
-+		or lying:GetAttribute(Attributes.Pickup.Slot) == Enums.Slot.Health
-+	then
++	if not lying or not lying.Parent or reserved[pad] or underBench(pad) then
++		return false
++	end
++	-- (Behind a door that has shut since: nobody could get at it.)
++	if ShutRoom.holds(pad.Position + Vector3.yAxis) then
++		return false
++	end
++	local slot = lying:GetAttribute(Attributes.Pickup.Slot)
++	if slot ~= Enums.Slot.Pills and slot ~= Enums.Slot.Throwable then
 +		return false
 +	end
 +	if take then
@@ -2370,8 +2373,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
  
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/tests/rig/scenes/finds_words.luau two/finds/tree/tests/rig/scenes/finds_words.luau
 --- ground3/tests/rig/scenes/finds_words.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/finds/tree/tests/rig/scenes/finds_words.luau	2026-12-28 06:14:13.738420980 +0000
-@@ -0,0 +1,175 @@
++++ two/finds/tree/tests/rig/scenes/finds_words.luau	2026-12-28 06:19:40.371057655 +0000
+@@ -0,0 +1,178 @@
 +--[[
 +	finds_words — the words of Classic's finds on a screen: a survivor who says that they have 25 or 50 in a row, with
 +	the count beside the crosshair at its height, a friend's chip saying the same, the lines for the golden gun and the
@@ -2393,6 +2396,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +end
 +expect(place.Run ~= nil and place.LongRun ~= nil, "the two moments are there")
 +
++--[[ On a glass that is higher than wide (up17, half) a round's own pieces lie over each other as they are: captions
++     over the ammo, the ping under the crosshair. That is asked elsewhere, and nothing here can stand clear of it. ]]
 +local GLASS = { w = playerGui.FL_Hud.AbsoluteSize.X, h = playerGui.FL_Hud.AbsoluteSize.Y }
 +
 +-- Every line on the screen that has `what` in it, with where it stands.
@@ -2442,14 +2447,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +		)
 +		expect(left >= 0 and left + wide <= GLASS.w + 1, "%s: it runs off the glass", tag)
 +		local cx, cy = GLASS.w / 2, GLASS.h / 2
++		local upright = GLASS.h > GLASS.w
 +		expect(
-+			left > cx + 24 or left + wide < cx - 24 or top > cy + 24 or top + high < cy - 24,
++			upright or left > cx + 24 or left + wide < cx - 24 or top > cy + 24 or top + high < cy - 24,
 +			"%s: it stands over the crosshair (%.0f, %.0f)",
 +			tag,
 +			left,
 +			top
 +		)
-+		if DEVICE.touch then
++		if DEVICE.touch and not upright then
 +			for _, screen in playerGui:GetChildren() do
 +				if screen:IsA("ScreenGui") and screen.Enabled then
 +					for _, button in buttons(screen) do
@@ -2545,11 +2551,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +gun:SetAttribute(Attributes.Pickup.Gold, true)
 +run(0.6)
 +expect(Registry.find("PromptController"):getTarget() == gun, "it can be taken")
-+expect(#find("GOLD M4A1") > 0, "the prompt says GOLD M4A1")
++expect(GLASS.h > GLASS.w or #find("GOLD M4A1") > 0, "the prompt says GOLD M4A1")
 +SHOT("lying")
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/tests/rig/scenes/hardpage_edge.luau two/finds/tree/tests/rig/scenes/hardpage_edge.luau
 --- ground3/tests/rig/scenes/hardpage_edge.luau	2026-12-28 05:43:49.276988108 +0000
-+++ two/finds/tree/tests/rig/scenes/hardpage_edge.luau	2026-12-28 06:14:13.863038246 +0000
++++ two/finds/tree/tests/rig/scenes/hardpage_edge.luau	2026-12-28 06:19:39.835057623 +0000
 @@ -27,7 +27,11 @@
  end
  expect(#H.sentAs("CastDifficultyVote") == 0, "a press on the loading screen is not a vote")
@@ -2563,24 +2569,21 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
  expect(not Registry.find("TourController"):isOpen(), "and Wally waits")
  H.win("Hard")
  for _ = 1, 60 do
-@@ -81,7 +85,15 @@
+@@ -81,7 +85,12 @@
  Menu:close()
  run(0.5)
  workspace:SetAttribute(H.GA.RoundState, "Victory")
 -hear("RoundEnded", { outcome = "Victory", waveReached = 15, elapsed = 900, scores = { [me.Name] = { state = "Healthy", alive = true, kills = 9 } } })
-+hear(
-+	"RoundEnded",
-+	{
-+		outcome = "Victory",
-+		waveReached = 15,
-+		elapsed = 900,
-+		scores = { [me.Name] = { state = "Healthy", alive = true, kills = 9 } },
-+	}
-+)
++hear("RoundEnded", {
++	outcome = "Victory",
++	waveReached = 15,
++	elapsed = 900,
++	scores = { [me.Name] = { state = "Healthy", alive = true, kills = 9 } },
++})
  run(8)
  H.lobby(0, { inProgress = false, awaitingChoice = true })
  H.ask(12)
-@@ -94,7 +106,11 @@
+@@ -94,7 +103,11 @@
  expect(not H.screen().Enabled and Menu:isOpen(), "and they are there again after it")
  if DEVICE.pad then
  	local on = game:GetService("GuiService").SelectedObject

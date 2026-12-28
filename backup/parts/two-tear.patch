@@ -1,6 +1,6 @@
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/client/Effects/InfectedMotion.lua two/tear/tree/src/client/Effects/InfectedMotion.lua
 --- ground3/src/client/Effects/InfectedMotion.lua	2026-12-28 04:15:40.000000000 +0000
-+++ two/tear/tree/src/client/Effects/InfectedMotion.lua	2026-12-28 06:14:40.279039817 +0000
++++ two/tear/tree/src/client/Effects/InfectedMotion.lua	2026-12-28 06:20:20.561470929 +0000
 @@ -9,6 +9,9 @@
  	  claw    a Common's. The server only counts it (Attributes.Infected.Claw). Both arms
  	          are drawn up and swung down through the front, one hand ahead of the other,
@@ -65,14 +65,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +end
 +
 +local TEAR = table.freeze({
-+	pose(HAUL * 0.24, 102, 82, 14, -10, 6, 0.5), -- up onto it
-+	pose(HAUL * 0.35, 96, 78, 15, -4, 12, 0.8), -- and hold
-+	pose(HAUL * 0.58, 88, 72, -10, 12, 52, 1), -- the first haul
-+	pose(HAUL * 0.72, 95, 80, 6, -6, 20, 0.9), -- it holds, and pulls it back in
-+	pose(HAUL, 84, 74, -17, 14, 74, 1), -- with all it has: here it gives
-+	pose(HAUL + 0.13, 156, 138, -18, 6, 22, 0.8), -- the hands fly up over its head
-+	pose(HAUL + 0.34, 74, 60, 5, 0, 24, 0.5),
-+	pose(HAUL + 0.52, 58, 50, 6, 0, 16, 0.4), -- ready for the next
++	pose(HAUL * 0.24, 100, 82, 15, -10, 4, 0.5), -- up onto it
++	pose(HAUL * 0.35, 94, 78, 16, -4, 16, 0.8), -- and hold
++	pose(HAUL * 0.58, 80, 66, -11, 12, 10, 1), -- the first haul, hanging from it with its whole weight
++	pose(HAUL * 0.72, 90, 76, 8, -6, 26, 0.9), -- it holds, and pulls it back in
++	pose(HAUL, 78, 66, -17, 15, 6, 1), -- with all it has: here it gives
++	pose(HAUL + 0.13, 138, 122, -18, 6, 62, 0.8), -- the hands fly up over its head
++	pose(HAUL + 0.34, 72, 58, 5, 0, 34, 0.5),
++	pose(HAUL + 0.52, 58, 50, 7, 0, 20, 0.4), -- ready for the next
 +	pose(HAUL + 0.95, 0, 0, 0, 0, 0, 0),
 +})
 +-- From when to when it has hold of it: the head shakes so long, this far and this fast.
@@ -651,8 +651,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  		local part = result.Instance
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/server/Infected/Tearing.lua two/tear/tree/src/server/Infected/Tearing.lua
 --- ground3/src/server/Infected/Tearing.lua	1970-01-01 00:00:00.000000000 +0000
-+++ two/tear/tree/src/server/Infected/Tearing.lua	2026-12-28 06:13:15.189736756 +0000
-@@ -0,0 +1,579 @@
++++ two/tear/tree/src/server/Infected/Tearing.lua	2026-12-28 06:18:13.073259264 +0000
+@@ -0,0 +1,583 @@
 +--!nonstrict
 +--[[
 +	Tearing — wood in the way of a body: seen, and torn down.
@@ -714,7 +714,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +local OTHER_SIDE = 10
 +-- Where one without a place stops, and what counts as having got there.
 +local WAIT_AT = 5.6
-+local THERE = 0.7
++local THERE = 0.4
 +-- One that is held up on its way (another body's place, a car) tears from where it is after this long.
 +local HELD_UP = 0.35
 +local WALK_MOST = 2.5
@@ -932,6 +932,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +	brain.barricade = place.part
 +	brain.barricadeAim = brain.root.Position + place.inward * 6
 +	brain:_setState(brain.State.Attack)
++	-- It knows that somebody is in there. Going by its eyes it would forget them behind a shut door.
++	brain.lastAwareAt = now
 +	place.hauls += 1
 +	brain.hauls = (brain.hauls or 0) % 1000 + 1
 +	brain.model:SetAttribute(Attributes.Infected.Tear, brain.hauls)
@@ -1042,7 +1044,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +			or brain.pressedFor > HELD_UP
 +			or now > place.since + WALK_MOST
 +			-- An order that puts it within a step is not one it would be seen to follow.
-+			or (left < THERE * 2 and brain.pressedFor > 0.1)
++			or (left < THERE * 4 and brain.pressedFor > 0.1)
 +		then
 +			place.there = true
 +		else
@@ -1179,6 +1181,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +			brain.moveIssued = nil
 +		end
 +		brain.waitsAt = wood
++		brain.lastAwareAt = now
 +		if now >= brain.repathAt then
 +			brain.repathAt = now + random:NextNumber(REVIEW_MIN, REVIEW_MAX)
 +			brain:_requestPath(goal)
@@ -1188,6 +1191,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +	end
 +	brain.waitsAt = nil
 +	brain.moveIssued = nil
++	brain.pressedFor = 0
 +	place.there = false
 +	place.since = now
 +	place.askAt = now + 1
@@ -1821,10 +1825,300 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  })
  
  function ClassicConfig.isClassic(): boolean
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/studio-scripts/MapAudit.lua two/tear/tree/studio-scripts/MapAudit.lua
+--- ground3/studio-scripts/MapAudit.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/tear/tree/studio-scripts/MapAudit.lua	2026-12-28 06:22:19.783067131 +0000
+@@ -138,6 +138,7 @@
+ local EventConfig = config("EventConfig")
+ local DestructionConfig = config("DestructionConfig")
+ local BarricadeConfig = config("BarricadeConfig")
++local ClassicConfig = config("ClassicConfig")
+ local GameModeConfig = config("GameModeConfig")
+ local CampaignConfig = config("CampaignConfig")
+ local DirectorConfig = config("DirectorConfig")
+@@ -2348,6 +2349,111 @@
+ 	end
+ end
+ 
++--[[ Level/WildWood, test for test: the map's own doors and fences a zombie that
++     cannot get on would tear down in Classic with ClassicConfig.Wild on. It is
++     off as the game ships, and this is the list to look at before it is
++     switched on. The game asks two more things on the spot, whether a body fits
++     through and whether there is a floor behind, so this is the most it could be. ]]
++local function auditWildWood(root: Model, id: string)
++	local wild = ClassicConfig and ClassicConfig.Wild
++	if not wild or not wild.MinVolume or not BarricadeConfig then
++		return
++	end
++	local folder = findFolder(root, BarricadeConfig.FolderName)
++	local names, memo, refused = protectedNames(id), {}, {}
++
++	local function isLoose(part: BasePart): boolean
++		if not BarricadeConfig.Materials[part.Material] then
++			return false
++		end
++		if not part.Anchored or not part.CanCollide or part.Transparency >= 0.98 then
++			return false
++		end
++		local size = part.Size
++		local volume = size.X * size.Y * size.Z
++		if volume < wild.MinVolume or volume > wild.MaxVolume then
++			return false
++		end
++		if math.max(size.X, size.Y, size.Z) > wild.Longest then
++			return false
++		end
++		local thinnest, axis = size.X, Vector3.xAxis
++		if size.Y < thinnest then
++			thinnest, axis = size.Y, Vector3.yAxis
++		end
++		if size.Z < thinnest then
++			thinnest, axis = size.Z, Vector3.zAxis
++		end
++		return thinnest <= wild.Thickest
++			and math.abs(part.CFrame:VectorToWorldSpace(axis).Y) < BarricadeConfig.FloorNormalDot
++	end
++	local function isOwned(part: BasePart): boolean
++		if folder and part:IsDescendantOf(folder) then
++			return true -- a barricade already
++		end
++		if
++			protectedAncestor(part, root, names, memo) or destructibleWood(part, root, names, memo, refused)
++		then
++			return true
++		end
++		local node: Instance? = part
++		while node and node ~= root do
++			for _, tag in node:GetTags() do
++				if tag == wild.KeepTag or string.sub(tag, 1, 3) == "FL_" then
++					return true
++				end
++			end
++			if node:IsA("Model") and node:FindFirstChildOfClass("Humanoid") then
++				return true
++			end
++			node = node.Parent
++		end
++		return part:FindFirstChildWhichIsA("ProximityPrompt", true) ~= nil
++			or part:FindFirstChildWhichIsA("ClickDetector", true) ~= nil
++	end
++
++	local groups, byLabel, total = {}, {}, 0
++	for _, part in partsOf(root) do
++		if isLoose(part) and not isOwned(part) then
++			total += 1
++			local label = string.format("%s > %s", part.Parent.Name, part.Name)
++			local group = byLabel[label]
++			if not group then
++				group = { label = label, count = 0 }
++				byLabel[label] = group
++				table.insert(groups, group)
++			end
++			group.count += 1
++		end
++	end
++	info(
++		string.format(
++			"wood the horde could tear: %d (%s)",
++			total,
++			if wild.SkipMaps[id]
++				then "never on this map: ClassicConfig.Wild.SkipMaps"
++				elseif wild.Enabled then string.format(
++					"ClassicConfig.Wild is on: up to %d of them a round",
++					wild.Most
++				)
++				else "ClassicConfig.Wild is off, so none of it goes"
++		)
++	)
++	if total == 0 then
++		return
++	end
++	table.sort(groups, function(a, b)
++		if a.count ~= b.count then
++			return a.count > b.count
++		end
++		return a.label < b.label
++	end)
++	for index = 1, math.min(10, #groups) do
++		info(string.format("    %s x %d", groups[index].label, groups[index].count))
++	end
++	info(string.format("  whatever should stay standing: tag it %s", wild.KeepTag))
++end
++
+ -- ── item pads ───────────────────────────────────────────────────────────────
+ 
+ -- LevelService stands a survivor this far over the top of the spawn (SPAWN_ROOT_HEIGHT).
+@@ -2878,6 +2984,7 @@
+ 		info(string.format("  %d Glass/Ice part(s) will NOT break: %s", count, why))
+ 	end
+ 	auditBarricades(root, id)
++	auditWildWood(root, id)
+ 	local destructibles = tagCounts.FL_Destructible or 0
+ 	local destructibleFolder = DestructionConfig
+ 		and findFolder(root, DestructionConfig.Destructible.FolderName)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/tests/rig/scenarios/tear_wild.luau two/tear/tree/tests/rig/scenarios/tear_wild.luau
+--- ground3/tests/rig/scenarios/tear_wild.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/tear/tree/tests/rig/scenarios/tear_wild.luau	2026-12-28 06:25:05.638545085 +0000
+@@ -0,0 +1,155 @@
++--[[
++	tear_wild — the map's own wood (Level/WildWood), with its switch turned on for this test only: of a door, a house
++	wall, a floor, a bed, a crate, the gate of a loot room, a door that is tagged to stay and a door with nothing
++	behind it, one door goes, and in the next round every property of every part is what it was. With the switch as
++	the game ships it, nothing goes at all.
++
++	BarricadeService:add belongs to the part about boards. Where it is not there yet, a small one stands in for it.
++]]
++
++-- A refusal is believed so long (WildWood), and a second more.
++local BELIEVED = 9
++
++return {
++	seconds = 1500,
++	config = { studio = true, maps = "bare" },
++	run = function(S)
++		local checks = S.use("checks")
++		local core = S.G.core
++		local T, new = core.T, core.I.Instance.new
++		local V3, CF = T.Vector3, T.CFrame
++		local Attributes, Classic = S.lib("Net/Attributes"), S.lib("Config/ClassicConfig")
++		local tags = S.G.game:GetService("CollectionService")
++		local clients = S.round({ map = "Clinton", players = 1, difficulty = "Easy" })
++		S.ready(clients)
++		local ana = clients[1]
++		S.expect(checks.switch("God:on"))
++		local infected, barricades = S.service("InfectedService"), S.service("BarricadeService")
++		local spawn = infected.spawn
++		infected.spawn = function()
++			return nil
++		end
++		infected:despawnAll()
++		if not barricades.add then
++			S.log("no BarricadeService:add in this tree: a folder of its own stands in for it")
++			barricades.add = function(self, part, health)
++				part:SetAttribute(Attributes.Barricade.MaxHealth, health)
++				part:SetAttribute(Attributes.Barricade.Health, health)
++				return true
++			end
++		end
++
++		local root = S.service("MapService"):getCurrentRoot()
++		local Wild = S.module("Level/WildWood")
++		local parts, before = {}, {}
++		local FIELDS = { "Size", "Transparency", "CanCollide", "CanQuery", "CanTouch", "Anchored", "Material", "Color" }
++		local function put(name, size, frame, material, parent)
++			local p = new("Part")
++			p.Name, p.Size, p.CFrame, p.Anchored = name, size, frame, true
++			p.Material = material or "Wood"
++			p.Parent = parent or root
++			parts[name] = p
++			return p
++		end
++		-- Each stands alone, 20 studs from the next, and a body in front of it looks east.
++		local function row(i)
++			return CF.new(-60, 0, -150 + i * 20)
++		end
++		put("Door", V3.new(0.4, 7, 4), row(0) * CF.new(0, 3.5, 0))
++		put("HouseWall", V3.new(1, 12, 24), row(1) * CF.new(0, 6, 4) * CF.new(0, 0, -4))
++		put("Floor", V3.new(8, 0.5, 5), row(3) * CF.new(0, 2.6, 0))
++		put("Bed", V3.new(4, 2, 7), row(4) * CF.new(0, 2, 0))
++		local crates = new("Folder")
++		crates.Name = "Destructibles"
++		crates.Parent = root
++		put("Crate", V3.new(1, 4, 4), row(5) * CF.new(0, 2, 0), "Wood", crates)
++		put("Room", V3.new(0.5, 7, 5), row(6) * CF.new(0, 3.5, 0))
++		tags:AddTag(parts.Room, "FL_VaultDoor")
++		put("Kept", V3.new(0.4, 7, 4), row(7) * CF.new(0, 3.5, 0))
++		tags:AddTag(parts.Kept, Classic.Wild.KeepTag)
++		-- A door on a balcony: the ground behind it is forty studs down.
++		put("Balcony", V3.new(10, 1, 8), row(8) * CF.new(-5, 39.5, 0), "Concrete")
++		put("DoorToNowhere", V3.new(0.4, 7, 4), row(8) * CF.new(-0.2, 43.5, 0))
++		-- A wooden door with a brick wall right behind it is no way either.
++		put("Blind", V3.new(0.4, 7, 4), row(9) * CF.new(0, 3.5, 0))
++		put("Brick", V3.new(1, 10, 8), row(9) * CF.new(1.2, 5, 0), "Brick")
++		for name, p in parts do
++			before[name] = {}
++			for _, field in FIELDS do
++				before[name][field] = p[field]
++			end
++		end
++		S.service("DestructionService"):restoreAll()
++		S.wait(0.2)
++
++		local function offerAll()
++			local went = {}
++			for name, p in parts do
++				local high = if name == "DoorToNowhere" then 43 else 3
++				local from = V3.new(-63, high, p.Position.Z)
++				if name == "Floor" or name == "Bed" then
++					from = V3.new(-65.5, 3, p.Position.Z)
++				end
++				if name ~= "Balcony" and name ~= "Brick" and Wild.offer(from, from + V3.new(20, 0, 0)) then
++					table.insert(went, name)
++				end
++			end
++			table.sort(went)
++			return table.concat(went, " ")
++		end
++
++		S.expect(offerAll() == "", "with the switch off something goes")
++		local real = Classic.isOn
++		Classic.isOn = function(part)
++			return part == "Wild" and Classic.isClassic() or real(part)
++		end
++		local went = offerAll()
++		S.expect(went == "Door", "what goes: %s", went)
++		S.expect(parts.Door:GetAttribute(Attributes.Barricade.Health) ~= nil, "the door is not armed")
++
++		-- The switch on, a body that stands before that door, and somebody behind it.
++		if barricades.getStandingCount and barricades.remove then
++			-- A house with no other way in, and the door as it was before anybody asked.
++			barricades:restore()
++			S.wait(BELIEVED)
++			local house = new("Folder")
++			house.Parent = root
++			for _, wall in {
++				{ V3.new(1, 12, 7), CF.new(0, 6, -5.5) },
++				{ V3.new(1, 12, 7), CF.new(0, 6, 5.5) },
++				{ V3.new(16, 12, 1), CF.new(8, 6, -8.5) },
++				{ V3.new(16, 12, 1), CF.new(8, 6, 8.5) },
++				{ V3.new(1, 12, 18), CF.new(16, 6, 0) },
++			} do
++				local p = new("Part")
++				p.Size, p.CFrame, p.Anchored, p.Material = wall[1], row(0) * wall[2], true, "Concrete"
++				p.Parent = house
++			end
++			S.expect(parts.Door:GetAttribute(Attributes.Barricade.Health) == nil, "the door stays armed")
++			ana.place(vector.create(-48, 0.2, -150))
++			S.wait(1)
++			local body = spawn(infected, "Common", V3.new(-72, 0, -150))
++			local brain = infected:getBrain(body)
++			brain:setTarget(ana.body())
++			S.till(function()
++				return not parts.Door.CanCollide
++			end, 60, "the door comes down")
++			S.till(function()
++				return brain.root.Position.X > -58
++			end, 12, "and it comes through")
++		end
++		infected:despawnAll()
++		barricades:restore()
++		S.wait(0.5)
++		for name, p in parts do
++			for _, field in FIELDS do
++				S.expect(p[field] == before[name][field], "%s: %s is %s now", name, field, tostring(p[field]))
++			end
++		end
++		if barricades.remove then
++			S.expect(parts.Door:GetAttribute(Attributes.Barricade.Health) == nil, "the door is armed in the next round")
++			S.expect(not tags:HasTag(parts.Door, "FL_Barricade"), "and still tagged")
++		end
++		Classic.isOn = real
++	end,
++}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/tests/rig/scenarios/tear_wood.luau two/tear/tree/tests/rig/scenarios/tear_wood.luau
 --- ground3/tests/rig/scenarios/tear_wood.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/tear/tree/tests/rig/scenarios/tear_wood.luau	2026-12-28 06:16:51.542873008 +0000
-@@ -0,0 +1,391 @@
++++ two/tear/tree/tests/rig/scenarios/tear_wood.luau	2026-12-28 06:18:13.077438659 +0000
+@@ -0,0 +1,399 @@
 +--[[
 +	tear_wood — boards in a doorway and the horde outside (Infected/Tearing): one Common whose victim is round the
 +	corner finds the boards on its way, tears them off plank by plank and comes in; it takes an open door that is not
@@ -1851,8 +2145,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +		S.ready(clients)
 +		local ana = clients[1]
 +		local infected, barricades = S.service("InfectedService"), S.service("BarricadeService")
-+		S.expect(checks.switch("Calm:on"))
 +		S.expect(checks.switch("God:on"))
++		-- Nobody comes but who is put down here. (The switch Calm keeps these out as well.)
++		local spawn = infected.spawn
++		infected.spawn = function()
++			return nil
++		end
 +		infected:despawnAll()
 +
 +		-- ── the place: a room of 30 by 30 with a door of 5 in its south wall, and one of 5 in the west ──────
@@ -1970,7 +2268,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +		end
 +
 +		local function common(x, z)
-+			local body = infected:spawn("Common", V3.new(x, 3, z))
++			local body = spawn(infected, "Common", V3.new(x, 0, z))
 +			assert(body, "no Common")
 +			-- One that runs, and lives.
 +			local brain = infected:getBrain(body)
@@ -2177,7 +2475,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +		boards()
 +		ana.place(at(X, 0.2, Z + 8))
 +		local broken = ana.count.WorldBroken or 0
-+		local tank = infected:spawn("Tank", V3.new(X, 8, Z - 34))
++		local tank = spawn(infected, "Tank", V3.new(X, 0, Z - 34))
 +		infected:getBrain(tank):setTarget(ana.body())
 +		local all = S.till(function()
 +			return standing() < 4 and standing()
@@ -2202,7 +2500,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +			end
 +			one, brain = common(X, Z - 26)
 +			S.till(function()
-+				return (one:GetAttribute(Attributes.Infected.Claw) or 0) >= 2
++				local left = 0
++				for _, p in planks do
++					left += p:GetAttribute(Attributes.Barricade.Health)
++				end
++				return left < 380
 +			end, 15, "it claws at the wood as before (" .. how .. ")")
 +			S.expect(tears(one) == 0 and brain.tearing == nil, "it tears with the %s off", how)
 +			S.till(function()

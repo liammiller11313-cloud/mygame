@@ -117,7 +117,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  		--[[ WaveEndsAt is an absolute workspace:GetServerTimeNow() stamp, so the
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/client/UI/ResultsReveal.lua two/stages/tree/src/client/UI/ResultsReveal.lua
 --- ground3/src/client/UI/ResultsReveal.lua	2026-12-28 05:43:49.264557121 +0000
-+++ two/stages/tree/src/client/UI/ResultsReveal.lua	2026-12-28 06:11:33.852874546 +0000
++++ two/stages/tree/src/client/UI/ResultsReveal.lua	2026-12-28 06:22:49.785512480 +0000
 @@ -157,6 +157,7 @@
  local KillTally = require(script.Parent.KillTally)
  local LobbyClock = require(script.Parent.LobbyClock)
@@ -126,27 +126,60 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  local TeamPoster = require(script.Parent.TeamPoster)
  local TouchLayout = require(script.Parent.TouchLayout)
  local MENU = require(script.Parent.MainMenuLayout)
-@@ -195,6 +196,9 @@
+@@ -195,6 +196,13 @@
  local FACTS_TOP = 0.32
  local MONEY_TOP = 0.3
  local ROWS_TOP = 0.5
++--[[ After a Classic round that was won it gets light outside (AtmosphereService), and this poster is as good as
++     black. So it opens a little, from the top, where the sky is: how clear it gets at its top, at the table
++     and at its foot, and in which seconds. Little enough for every word on it to be read against a sunrise. ]]
++local DAWN = table.freeze({ Top = 0.5, Table = 0.2, Foot = 0.1, From = 0.8, Time = 5.5 })
 +-- The team's line under the last name (UI/TeamLine), and what it needs to itself between the names and PLAY AGAIN.
-+local TEAM_LINE = TEXT.Body + 6
++local TEAM_LINE = TEXT.Large + 6
 +local TEAM_LINE_ROOM = 20
  
  --[[ The height, in reference pixels, under which the phone's poster is used.
       Higher than the menu's own COMPACT_HEIGHT: the rows here start half way
-@@ -713,6 +717,9 @@
+@@ -713,6 +721,13 @@
  	killsCount: UiMotion.CountUp,
  	killsTotal: number?,
  	killsRun: boolean,
++	-- Whether it gets light behind this one, how far it has opened for that, and what opens it.
++	dawn: boolean,
++	dawnShown: number,
++	dawnGround: UIGradient,
 +	teamLine: TextLabel,
 +	-- What it says this time, nil for a poster without it.
 +	teamWords: string?,
  	againSlot: Slot,
  	continueSlot: Slot,
  	outcomeScale: UIScale,
-@@ -1271,6 +1278,11 @@
+@@ -1038,6 +1053,24 @@
+ 	setFill(self, self.refs.light, value)
+ end
+ 
++--[[ How far the poster has opened for the morning, in fiftieths, so that it is written a few times a second and
++     not at all once it is there. The gradient is on the ground alone and touches no word. ]]
++local function applyDawn(self: Reveal)
++	local share = 0
++	if self.dawn then
++		share = math.floor(ease.outQuad(alpha(self.t - DAWN.From, DAWN.Time)) * 50 + 0.5) / 50
++	end
++	if share == self.dawnShown then
++		return
++	end
++	self.dawnShown = share
++	self.dawnGround.Transparency = NumberSequence.new({
++		NumberSequenceKeypoint.new(0, DAWN.Top * share),
++		NumberSequenceKeypoint.new(0.5, DAWN.Table * share),
++		NumberSequenceKeypoint.new(1, DAWN.Foot * share),
++	})
++end
++
+ -- The outcome, the verdict under it, and the rule under that.
+ local function applyTitle(self: Reveal)
+ 	local refs = self.refs
+@@ -1271,6 +1304,11 @@
  		setWidth(self, row.rule, sweep, false)
  		applyChip(self, fx, index, poster)
  	end
@@ -158,7 +191,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  end
  
  local function applyButtons(self: Reveal)
-@@ -1645,6 +1657,26 @@
+@@ -1645,6 +1683,26 @@
  	end
  end
  
@@ -185,7 +218,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  local function sizeButtonLabel(
  	label: TextLabel,
  	limit: UITextSizeConstraint,
-@@ -1772,6 +1804,7 @@
+@@ -1772,6 +1830,7 @@
  	if self.teamOn then
  		refs.time.Visible = false
  		self.killsLabel.Visible = false
@@ -193,7 +226,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  		layoutTeam(self)
  		return
  	end
-@@ -1780,6 +1813,7 @@
+@@ -1780,6 +1839,7 @@
  	layoutFacts(self)
  	layoutPayout(self)
  	layoutRows(self)
@@ -201,35 +234,62 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  	layoutButtons(self)
  end
  
-@@ -1817,6 +1851,10 @@
+@@ -1817,6 +1877,15 @@
  	kills.ZIndex = 2
  	kills.Visible = false
  
-+	local teamLine = Widgets.label(refs.layer, "TeamLine", FONT.Heading, TEXT.Body, COLOR.TextSecondary)
++	local teamLine = Widgets.label(refs.layer, "TeamLine", FONT.Heading, TEXT.Large, COLOR.TextSecondary)
 +	teamLine.ZIndex = 2
 +	teamLine.Visible = false
++
++	local dawnGround = Instance.new("UIGradient")
++	dawnGround.Name = "Dawn"
++	dawnGround.Rotation = 90
++	dawnGround.Parent = refs.root
 +
  	local headerLabels: { [string]: TextLabel } = {}
  	for _, child in refs.header:GetChildren() do
  		if child:IsA("TextLabel") then
-@@ -1918,6 +1956,8 @@
+@@ -1918,6 +1987,11 @@
  		killsCount = UiMotion.CountUp.new(kills, killsText),
  		killsTotal = nil,
  		killsRun = false,
++		dawn = false,
++		dawnShown = 0,
++		dawnGround = dawnGround,
 +		teamLine = teamLine,
 +		teamWords = nil,
  		againSlot = newSlot(refs.again),
  		continueSlot = newSlot(refs.continue),
  		outcomeScale = outcomeScale,
-@@ -2099,6 +2139,8 @@
+@@ -2099,6 +2173,10 @@
  		self.killsLabel.Text = killsText(if mode == "full" then 0 else self.killsTotal)
  	end
  	applyFactsText(self)
++	self.dawn = typeof(payload) == "table" and payload.dawn == true and not flags.halfTime
++	applyDawn(self)
 +	self.teamWords = if flags.halfTime then nil else TeamLine.words(payload)
 +	self.teamLine.Text = self.teamWords or ""
  	local most, names = 0, 0
  	if typeof(scores) == "table" then
  		for _, record in scores do
+@@ -2300,6 +2378,7 @@
+ 		layoutAll(self)
+ 		self.idle = false
+ 	end
++	applyDawn(self)
+ 	if self.idle then
+ 		return
+ 	end
+@@ -2369,6 +2448,8 @@
+ 	self.finished = false
+ 	self.buttonsShown = false
+ 	self.focusPending = false
++	self.dawn = false
++	applyDawn(self)
+ 	self.payTotal = nil
+ 	self.payPhase = "none"
+ 	self.jolt:settle()
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/client/UI/TeamLine.lua two/stages/tree/src/client/UI/TeamLine.lua
 --- ground3/src/client/UI/TeamLine.lua	1970-01-01 00:00:00.000000000 +0000
 +++ two/stages/tree/src/client/UI/TeamLine.lua	2026-12-28 06:11:26.942421486 +0000
@@ -635,7 +695,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/server/Round/RoundService.lua two/stages/tree/src/server/Round/RoundService.lua
 --- ground3/src/server/Round/RoundService.lua	2026-12-28 05:43:49.039082033 +0000
-+++ two/stages/tree/src/server/Round/RoundService.lua	2026-12-28 06:10:59.843026713 +0000
++++ two/stages/tree/src/server/Round/RoundService.lua	2026-12-28 06:22:49.765757711 +0000
 @@ -53,6 +53,7 @@
  local CampaignConfig = require(Shared.Config.CampaignConfig)
  local Enums = require(Shared.Enums)
@@ -721,7 +781,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  		local level = Registry.find("LevelService")
  		if level and typeof(level.restockItems) == "function" then
  			local placed = level:restockItems()
-@@ -1896,6 +1926,15 @@
+@@ -1896,6 +1926,23 @@
  	campaignFinale = false
  	campaignCutsceneAt = 0
  
@@ -734,29 +794,33 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +		end
 +	end
 +
++	-- Won, over a map with a sky: it gets light now (AtmosphereService). Under a roof nobody would see it.
++	local atmosphere = Registry.find("AtmosphereService")
++	local dawn = victory
++		and ClassicConfig.isOn("Morning")
++		and atmosphere ~= nil
++		and typeof(atmosphere.hasSky) == "function"
++		and atmosphere:hasSky()
++
  	Remotes.Event.RoundEnded:FireAllClients({
  		outcome = outcome,
  		waveReached = waveIndex,
-@@ -1912,6 +1951,8 @@
+@@ -1912,6 +1959,10 @@
  		-- Campaign's verdict (towers lit, the mast, the finale, the waves fought,
  		-- who escaped); nil, and so absent, in every other mode.
  		campaign = campaignVerdict,
 +		-- Classic's: how many of the radio's jobs were done, of how many; absent when it asked for none.
 +		jobs = jobsVerdict,
++		-- Classic's as well: it gets light behind the poster, which lets some of it through.
++		dawn = if dawn then true else nil,
  		-- Who won, and everybody's place (EveryManService.resolve); absent in every other mode.
  		everyman = rivalsVerdict,
  	})
-@@ -1928,7 +1969,20 @@
+@@ -1928,7 +1979,14 @@
  		say("", CampaignConfig.Copy.VictorySay, SAY_ANNOUNCE)
  	elseif victory then
  		setObjective("You held out.")
 -		say("", "That's it. We held.", SAY_ANNOUNCE)
-+		-- Over a map with a sky it gets light now (AtmosphereService). Under a roof nobody would see it.
-+		local atmosphere = Registry.find("AtmosphereService")
-+		local dawn = ClassicConfig.isOn("Morning")
-+			and atmosphere ~= nil
-+			and typeof(atmosphere.hasSky) == "function"
-+			and atmosphere:hasSky()
 +		say(
 +			"",
 +			if dawn then "That's it. We held. It's getting light." else "That's it. We held.",
@@ -768,7 +832,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  	else
  		setObjective("The team is down.")
  		say("", "They're all down.", SAY_ANNOUNCE)
-@@ -2641,6 +2695,28 @@
+@@ -2641,6 +2699,28 @@
  	)
  end
  
@@ -1027,7 +1091,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  --[[ How a best reads: 21:40, 3,146 XP, 7. "" while there is none, which a screen
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/shared/Net/Remotes.lua two/stages/tree/src/shared/Net/Remotes.lua
 --- ground3/src/shared/Net/Remotes.lua	2026-12-28 05:47:07.058281846 +0000
-+++ two/stages/tree/src/shared/Net/Remotes.lua	2026-12-28 06:10:34.937521902 +0000
++++ two/stages/tree/src/shared/Net/Remotes.lua	2026-12-28 06:22:49.777507166 +0000
 @@ -181,9 +181,9 @@
  	"Notice", -- {text: string, tone: string?, sting: boolean?}  tone: "Warn" (default) | "Good"
  
@@ -1036,13 +1100,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +	"WaveChanged", -- {index, name, announcement, isBreather, endsAt, stage?}: `stage` on the wave a part of a Classic round begins with
  	-- `everyman` only after that mode: {winner, winnerName, elapsed, places: {{userId, name, display, place, beaten, kills, left}}}
 -	"RoundEnded", -- {outcome, waveReached, elapsed, scores, extracted, extraction, wally, halfTime, everyman?}
-+	"RoundEnded", -- {outcome, waveReached, elapsed, scores, extracted, extraction, wally, halfTime, everyman?, jobs?}: `jobs` = {done, asked}, Classic's (JobService)
++	"RoundEnded", -- {outcome, waveReached, elapsed, scores, extracted, extraction, wally, halfTime, everyman?, jobs?, dawn?}: `jobs` = {done, asked}, Classic's (JobService); `dawn` when it gets light (AtmosphereService)
  	--[[ `jobId` only from a row of FIND SERVERS, and only good for a row
  	     ServerListUpdated last sent this player: it asks for that server and no
  	     other. Every other pick is a mode alone, and the matchmaker's to place. ]]
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/tests/rig/scenarios/stages_morning.luau two/stages/tree/tests/rig/scenarios/stages_morning.luau
 --- ground3/tests/rig/scenarios/stages_morning.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/stages/tree/tests/rig/scenarios/stages_morning.luau	2026-12-28 06:16:26.601454317 +0000
++++ two/stages/tree/tests/rig/scenarios/stages_morning.luau	2026-12-28 06:17:39.562980045 +0000
 @@ -0,0 +1,217 @@
 +--[[
 +	stages_morning — the light after a Classic round (AtmosphereService). Won: it comes without a jump, over seven
@@ -1215,7 +1279,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +		local was, at, light, line = won({ map = "Backrooms", players = 1 }, "under a roof")
 +		S.expect(math.abs(was - at) < 0.1, "under a roof the sun stays (%.2f, %.2f)", was, at)
 +		S.expect(same(place, light) ~= nil and not string.find(line, "light"), "but the rooms are lighter: %s", line)
-+		_, _, light = won({ map = "Clinton", mode = "Campaign", players = 1 }, "Campaign")
++		_, _, light = won({ map = "Crossroads", mode = "Campaign", players = 1 }, "Campaign")
 +		S.expect(same(place, light) == nil, "Campaign has none: %s", tostring(same(place, light)))
 +		local rows = ClassicConfig.Morning
 +		ClassicConfig.Morning = { Enabled = false, Seconds = 7 }
@@ -1410,3 +1474,333 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +		ClassicConfig.Enabled = true
 +	end,
 +}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/tests/rig/scenarios/stages_records.luau two/stages/tree/tests/rig/scenarios/stages_records.luau
+--- ground3/tests/rig/scenarios/stages_records.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/stages/tree/tests/rig/scenarios/stages_records.luau	2026-12-28 06:17:39.650673044 +0000
+@@ -0,0 +1,104 @@
++--[[
++	stages_records — the longest run and the most kills of a round, in the record (LeaderboardConfig.blankLifetime,
++	RecordConfig.Bests): a profile from before they existed loads and gets them, the first round shouts neither, a
++	better one does and a worse one changes nothing, all the old numbers stay, and nothing is written for a profile
++	that could not be read (`datastore=down`) or with the switch off.
++]]
++-- all also runs it with: datastore=down
++
++local STORE = "FL_Profiles_v1"
++local KEY = "player_8001"
++
++return {
++	seconds = 900,
++	run = function(S)
++		local Records = S.lib("Config/RecordConfig")
++		local ClassicConfig = S.lib("Config/ClassicConfig")
++		local E = S.E
++		local down = E.dataDown
++		if down then
++			S.allow("502: API Services rejected request")
++		else
++			-- As alpha 79z left it: neither of the two is there.
++			E.poke(STORE, KEY, {
++				dollars = 900,
++				xp = 5000,
++				lifetime = { rounds = 7, kills = 900, bestRound = 40, bestRevives = 3, victories = 2 },
++			})
++		end
++		S.service("SurvivorService").damage = function() end
++		local stats = S.service("StatsService")
++		local says: { [string]: number } = {}
++		local snapshot = stats.snapshot
++		stats.snapshot = function(self)
++			local out = snapshot(self)
++			for _, row in out do
++				for key, value in says do
++					row[key] = value
++				end
++			end
++			return out
++		end
++		local profiles = S.service("ProfileService")
++		local ana = S.join("Ana", { userId = 8001 })
++		S.till(function()
++			return profiles:isReady(ana.player)
++		end, 150, "the profile")
++		local function life()
++			return table.clone(profiles:getLifetime(ana.player))
++		end
++		if not down then
++			local at = life()
++			S.expect(at.bestRun == 0 and at.bestKills == 0, "an old profile has them at nothing")
++			S.expect(at.rounds == 7 and at.kills == 900 and at.bestRevives == 3, "and all it had")
++		end
++		-- One round: what it says of the two, and what is beaten by it.
++		local function play(run: number, kills: number)
++			local before = life()
++			S.round({ clients = { ana }, players = 1 })
++			S.ready({ ana })
++			S.wait(3)
++			says = { bestRun = run, kills = kills }
++			S.service("RoundService"):endRound("TeamWipe")
++			S.wait(3)
++			says = {}
++			local beaten = {}
++			for _, each in Records.beaten(before, life()) do
++				beaten[each.stat] = each.label
++			end
++			S.till(function()
++				return S.attr("FL_RoundState") == "Lobby"
++			end, 90, "the lobby")
++			return beaten
++		end
++
++		local beaten = play(12, 80)
++		if down then
++			S.expect(life().bestRun == 0, "a profile that could not be read keeps no record")
++			S.leave(ana)
++			S.wait(100)
++			S.expect(next(E.data) == nil or next(E.data[STORE] or {}) == nil, "and nothing is written")
++			return
++		end
++		S.expect(life().bestRun == 12 and life().bestKills == 80, "%d and %d", life().bestRun, life().bestKills)
++		S.expect(not beaten.bestRun and not beaten.bestKills, "the first ones are no news")
++		beaten = play(41, 1212)
++		S.expect(beaten.bestRun == "LONGEST RUN 41", "%s", tostring(beaten.bestRun))
++		S.expect(beaten.bestKills == "MOST KILLS IN A ROUND 1,212", "%s", tostring(beaten.bestKills))
++		beaten = play(9, 30)
++		S.expect(not beaten.bestRun and not beaten.bestKills, "a worse round beats nothing")
++		S.expect(life().bestRun == 41 and life().bestKills == 1212, "and takes nothing away")
++
++		local runs = ClassicConfig.Runs
++		ClassicConfig.Runs = { Enabled = false }
++		play(99, 9999)
++		S.expect(life().bestRun == 41 and life().bestKills == 1212, "with the switch off they stand still")
++		ClassicConfig.Runs = runs
++
++		S.leave(ana)
++		S.wait(5)
++		local kept = E.peek(STORE, KEY).lifetime
++		S.expect(kept.bestRun == 41 and kept.bestKills == 1212, "they are in the store")
++		S.expect(kept.rounds == 11 and kept.bestRevives == 3 and kept.victories == 2, "beside the old ones")
++	end,
++}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/tests/rig/scenes/stages_card.luau two/stages/tree/tests/rig/scenes/stages_card.luau
+--- ground3/tests/rig/scenes/stages_card.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/stages/tree/tests/rig/scenes/stages_card.luau	2026-12-28 06:22:10.506801662 +0000
+@@ -0,0 +1,95 @@
++--[[
++	stages_card — a part of the round on the card of its first wave: every part's name stands whole on the tape, also
++	the longest one on the smallest phone, the waves between have the line they always had, the last wave its lockup,
++	and nobody's payload can break it. Then the break's caption, at its longest, inside the glass.
++]]
++
++menu()
++round({ wave = 3 })
++local GameModeConfig = require(moduleAt("shared/Config/GameModeConfig"))
++local ClassicConfig = require(moduleAt("shared/Config/ClassicConfig"))
++local W = game:GetService("Workspace")
++
++local function subtitle(): any
++	for _, screen in playerGui:GetChildren() do
++		if screen:IsA("ScreenGui") and screen.Enabled then
++			for _, each in words(screen) do
++				if each.object.Name == "Subtitle" then
++					return each
++				end
++			end
++		end
++	end
++	return nil
++end
++
++local function wave(index: number, stage: any)
++	local row = GameModeConfig.getWave(index)
++	W:SetAttribute(Attributes.Game.WaveIndex, index)
++	hear("WaveChanged", {
++		index = index,
++		name = row.name,
++		announcement = row.announcement,
++		isBreather = false,
++		endsAt = W:GetServerTimeNow() + 50,
++		stage = stage,
++	})
++	run(1.6)
++end
++
++for index = 1, 14 do
++	local part = ClassicConfig.Stages.List[ClassicConfig.stageOf(index)]
++	local begins = part.from == index
++	wave(index, if begins then part.name else nil)
++	local line = subtitle()
++	local wanted = if begins
++		then string.format("%s · WAVE %d OF 15", part.name, index)
++		else string.upper(string.format("WAVE %d OF 15 — %s", index, GameModeConfig.getWave(index).name))
++	expect(line ~= nil and line.object.Text == wanted, "wave %d: %s", index, tostring(line and line.object.Text))
++	if line then
++		local x, _, w = absolute(line.object)
++		expect(x >= 0 and x + w <= DEVICE.w, "wave %d: the line is %.0f to %.0f", index, x, x + w)
++		expect(line.object.TextFits ~= false, "wave %d: the line fits", index)
++	end
++	if index == 1 or index == 4 or index == 13 then
++		SHOT("wave" .. index)
++	end
++	run(3)
++end
++wave(5, 42)
++local odd = subtitle()
++expect(odd and string.find(odd.object.Text, "^WAVE 5 OF 15 — ") ~= nil, "a part that is no name is none")
++run(3)
++wave(15, "FINAL STAND")
++SHOT("last")
++run(4)
++
++-- What is said in the break, the longest there is.
++W:SetAttribute(Attributes.Game.WavePhase, "Breather")
++W:SetAttribute(Attributes.Game.WaveEndsAt, W:GetServerTimeNow() + 9)
++for _, text in
++	{
++		"Final stretch is over. +30 XP. This is the last one. Hold on.",
++		"Wave 9 down. It will be quiet first. Do not trust it. 12 seconds.",
++		"That's it. We held. It's getting light.",
++	}
++do
++	hear("Subtitle", { speaker = "", text = text, duration = 3.2 })
++	run(1.2)
++	local found
++	for _, screen in playerGui:GetChildren() do
++		if screen:IsA("ScreenGui") and screen.Enabled then
++			for _, each in words(screen) do
++				if string.find(each.object.Text, string.sub(text, 1, 12), 1, true) then
++					found = each
++				end
++			end
++		end
++	end
++	expect(found ~= nil, "it is written: %s", text)
++	if found then
++		expect(found.object.TextFits ~= false, "and whole: %s", text)
++	end
++	SHOT("said" .. string.sub(text, 1, 5))
++	run(3)
++end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/tests/rig/scenes/stages_results.luau two/stages/tree/tests/rig/scenes/stages_results.luau
+--- ground3/tests/rig/scenes/stages_results.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/stages/tree/tests/rig/scenes/stages_results.luau	2026-12-28 06:23:00.813490831 +0000
+@@ -0,0 +1,119 @@
++--[[
++	stages_results — the team's line under the table of a Classic round (UI/TeamLine): the sums of the rows above it and
++	the radio's jobs, clear of PLAY AGAIN and of the award card, not on a phone, not alone, not in Versus, and with
++	eight names only where there is still room. And a record that was beaten is named on the award card.
++]]
++
++local Reduced = CFG.extra.reduced == "1"
++menu()
++round({ wave = 15, mates = 3 })
++local W = game:GetService("Workspace")
++local GA = Attributes.Game
++local gui = playerGui.FL_MainMenu or playerGui:FindFirstChild("Results", true)
++local NAMES = { "NightOwl_77", "BrickLayer", "LampLighter_XL", "Moth", "Dana_R", "Wick", "Ember" }
++
++local function over(others: number, extra: any, mode: string?)
++	W:SetAttribute(GA.Mode, mode or "Classic")
++	W:SetAttribute(GA.WavePhase, "Over")
++	W:SetAttribute(GA.RoundEndsAt, 0)
++	W:SetAttribute(GA.RoundState, "Victory")
++	local scores = {
++		[me.Name] = { state = "Healthy", alive = true, incaps = 0, kills = 212, headshots = 31, revives = 2, saves = 3 },
++	}
++	for index = 1, others do
++		scores[NAMES[index]] = { state = "Hurt", alive = true, incaps = 1, kills = 400, headshots = 9, revives = 1, saves = 1 }
++	end
++	local payload = { outcome = "Victory", waveReached = 15, elapsed = 900, scores = scores }
++	for key, value in extra or {} do
++		payload[key] = value
++	end
++	hear("RoundPayout", { kills = 1240, bonus = 2860, waves = 15, victory = true, total = 4100, balance = 16500 })
++	hear("RoundEnded", payload)
++end
++local function line(): any
++	for _, each in words(gui) do
++		if each.object.Name == "TeamLine" then
++			return each
++		end
++	end
++	return nil
++end
++-- How clear the poster is at its top: the morning behind it.
++local function opened(): number
++	local ground = gui:FindFirstChild("Results", true):FindFirstChild("Dawn")
++	return ground.Transparency.Keypoints[1].Value
++end
++local function off(rect: any, tag: string)
++	for _, each in buttons(gui) do
++		local r = each.rect
++		local wide = math.min(rect[3], r[3]) - math.max(rect[1], r[1])
++		local high = math.min(rect[4], r[4]) - math.max(rect[2], r[2])
++		expect(not (wide > 0 and high > 0), "%s: the line lies on %s", tag, each.object.Name)
++	end
++	for _, screen in playerGui:GetChildren() do
++		if screen:IsA("ScreenGui") and screen.Enabled then
++			for _, each in words(screen) do
++				if each.object.Name ~= "TeamLine" then
++					local r = each.rect
++					local wide = math.min(rect[3], r[3]) - math.max(rect[1], r[1])
++					local high = math.min(rect[4], r[4]) - math.max(rect[2], r[2])
++					expect(not (wide > 1 and high > 1), "%s: the line lies on '%s'", tag, each.object.Text)
++				end
++			end
++		end
++	end
++end
++local roomy = Registry.find("MainMenuController") ~= nil and DEVICE.h >= 700 and DEVICE.w >= 1000
++
++-- Four of them, two of three jobs, and with it a run that was beaten.
++over(3, { jobs = { done = 2, asked = 3 }, dawn = true })
++run(0.5)
++expect(opened() == 0, "the poster opens closed (%.2f)", opened())
++run(7)
++expect(opened() > 0.4, "and lets the morning through (%.2f)", opened())
++local shown = line()
++print("line: " .. tostring(shown and shown.object.Text))
++if roomy then
++	expect(
++		shown ~= nil and shown.object.Text == "THE TEAM: 1,412 KILLS · 6 SAVES · 2 OF 3 JOBS",
++		"it says %s",
++		tostring(shown and shown.object.Text)
++	)
++end
++if shown then
++	off(shown.rect, "four")
++else
++	expect(not roomy, "a screen with room has it")
++end
++SHOT("four")
++run(6)
++if shown then
++	off(line().rect, "four, later")
++end
++
++-- Eight.
++over(7, { jobs = { done = 0, asked = 1 } })
++run(6)
++shown = line()
++if shown then
++	off(shown.rect, "eight")
++end
++SHOT("eight")
++expect(opened() == 0, "a poster without a morning is closed (%.2f)", opened())
++
++-- Alone, in Versus, a broken payload.
++over(0)
++run(5)
++expect(line() == nil, "nobody is a team alone")
++over(3, nil, "Versus")
++run(5)
++expect(line() == nil, "Versus has two")
++over(1, { jobs = { done = 9, asked = "x" } })
++run(5)
++shown = line()
++if roomy then
++	expect(shown and shown.object.Text == "THE TEAM: 612 KILLS · 4 SAVES", "%s", tostring(shown and shown.object.Text))
++end
++if Reduced then
++	expect(not roomy or shown ~= nil, "and with Reduce Motion as well")
++end

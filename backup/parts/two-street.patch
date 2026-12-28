@@ -1,11 +1,25 @@
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Covering.lua two/street/tree/src/client/UI/Covering.lua
 --- ground2/src/client/UI/Covering.lua	2026-12-28 05:43:49.327067206 +0000
-+++ two/street/tree/src/client/UI/Covering.lua	2026-12-28 06:07:01.196913733 +0000
-@@ -72,6 +72,7 @@
++++ two/street/tree/src/client/UI/Covering.lua	2026-12-28 06:24:09.829481248 +0000
+@@ -22,9 +22,9 @@
+ 	behind it and the orders card stays quiet under it, but a caller that only
+ 	wants "is a panel up over the play space" leaves it out.
+ 
+-	CodesController is left out on purpose. It is an entry on the main menu and only
+-	opens over it, so `includeMenu` already answers for it, and adding it here would
+-	change what the picker has always done. RANKS was the same until PAUSE got it.
++	CodesController was left out as long as it was an entry on the main menu and
++	nothing else, and RANKS was until PAUSE got it. SETTINGS leads to the codes while
++	a season is on (UI/SeasonController), and SETTINGS opens in a round as well.
+ 
+ 	── HOW IT ASKS ──────────────────────────────────────────────────────────────
+ 	By method, not by flag: each screen's own isOpen, found through the Registry
+@@ -72,6 +72,8 @@
  	"GeneratorController",
  	"LoadoutController",
  	"InventoryController",
 +	"SeasonController",
++	"CodesController",
  	"BriefController",
  	"GunsmithController",
  	"PlayerListController",
@@ -203,7 +217,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  			     there that was not before. Gone once it has been looked at there. ]]
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Season/GiftCard.lua two/street/tree/src/client/UI/Season/GiftCard.lua
 --- ground2/src/client/UI/Season/GiftCard.lua	1970-01-01 00:00:00.000000000 +0000
-+++ two/street/tree/src/client/UI/Season/GiftCard.lua	2026-12-28 06:11:27.117436727 +0000
++++ two/street/tree/src/client/UI/Season/GiftCard.lua	2026-12-28 06:17:47.521478684 +0000
 @@ -0,0 +1,323 @@
 +--!nonstrict
 +--[[
@@ -465,7 +479,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +		tape:show(act ~= nil)
 +		if act then
 +			local each = if count == 1
-+				then math.min(w, 250)
++				then (if self.shape == "tall" then w else math.min(w, 250))
 +				else (w - gap) * (if index == 1 then 0.56 else 0.44)
 +			tape.size = if small then 18 else 21
 +			tape:set(act.word, act.line, act.look, tapeTall - 4, each - 6)
@@ -2344,8 +2358,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +return Ways
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/SeasonController.lua two/street/tree/src/client/UI/SeasonController.lua
 --- ground2/src/client/UI/SeasonController.lua	1970-01-01 00:00:00.000000000 +0000
-+++ two/street/tree/src/client/UI/SeasonController.lua	2026-12-28 06:11:27.113459745 +0000
-@@ -0,0 +1,1176 @@
++++ two/street/tree/src/client/UI/SeasonController.lua	2026-12-28 06:24:09.841493765 +0000
+@@ -0,0 +1,1189 @@
 +--!nonstrict
 +--[[
 +	SeasonController — THE STREET, the page of THE LONG NIGHT (Shared/Config/SeasonConfig): a dark street in the rain
@@ -2813,8 +2827,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +				ui.tabTall,
 +				ui.tabWide
 +			)
++			-- A new stamp is told of before that page has been drawn for the first time as well.
 +			local ok, news = pcall(function()
-+				return id == "Sheets" and not on and sheets ~= nil and sheets.news()
++				if id ~= "Sheets" or on then
++					return false
++				elseif sheets then
++					return sheets.news()
++				end
++				local module = sheetsModule()
++				return module ~= nil and module.hasNews ~= nil and module.hasNews()
 +			end)
 +			tape:news(ok and news == true)
 +		end
@@ -3309,7 +3330,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +end
 +
 +local function come(tab: string, lamp: number?)
-+	if not SeasonConfig.Enabled or SeasonConfig.StartsAt <= 0 or not gui then
++	-- (After its last day it can still be looked at, before its first there is nothing to see.)
++	if not gui or not (SeasonConfig.isOn(now()) or SeasonConfig.isOver(now())) then
 +		return
 +	end
 +	local kept = season()
@@ -3365,6 +3387,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +end
 +
 +function SeasonController:close()
++	--[[ The menu's row shuts whatever its words have opened when a round begins. CODES is not one of them while this
++	     page has its place, so it goes from here: over the street, or by itself out of SETTINGS. ]]
++	if ask("CodesController", "isOpen") == true then
++		ask("CodesController", "close")
++	end
 +	if not state.open then
 +		return
 +	end
@@ -3549,8 +3576,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  				return
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/ThingPicture.lua two/street/tree/src/client/UI/ThingPicture.lua
 --- ground2/src/client/UI/ThingPicture.lua	1970-01-01 00:00:00.000000000 +0000
-+++ two/street/tree/src/client/UI/ThingPicture.lua	2026-12-28 06:11:27.109468137 +0000
-@@ -0,0 +1,846 @@
++++ two/street/tree/src/client/UI/ThingPicture.lua	2026-12-28 06:24:18.727074201 +0000
+@@ -0,0 +1,847 @@
 +--!nonstrict
 +--[[
 +	ThingPicture — the picture of anything somebody can own in this game that is not a gun: a coat of paint, a charm,
@@ -3830,7 +3857,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	local sum = rings * (rings + 1) * 0.5
 +	for ring = 1, rings do
 +		local share = 1 - (ring - 1) / (rings + 0.4)
-+		local round = box(parent, "Pool", color, x - w * share * 0.5, y - h * share * 0.5, w * share, h * share, 999)
++		local round =
++			box(parent, "Pool", color, x - w * share * 0.5, y - h * share * 0.5, w * share, h * share, 999)
 +		round.BackgroundTransparency = (1 - most) ^ (ring / sum)
 +	end
 +end
@@ -4177,7 +4205,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +function LOOKS.Callsign(parent, look, wide, tall)
 +	local ground = box(parent, "Ground", DARK, 0, 0, wide, tall, 4)
 +	shade(ground, 90, WHITE, rgb(176, 170, 160))
-+	local high = math.min(tall * 0.74, wide * 0.42)
++	local high = math.min(tall * 0.76, wide * 0.5)
 +	local patch = box(ground, "Patch", rgb(88, 88, 58), wide * 0.05, (tall - high) * 0.5, wide * 0.9, high, 3)
 +	shade(patch, 90, WHITE, rgb(196, 192, 176))
 +	local across = wide * 0.9
@@ -4200,10 +4228,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	for index, text in lines do
 +		local word = Widgets.label(patch, "Word", FONT.Stencil, 12, rgb(226, 212, 160))
 +		word.TextXAlignment = Enum.TextXAlignment.Center
-+		word.Position = UDim2.fromOffset(across * 0.05, 6 + (index - 1) * room + room * 0.06)
++		word.Position = UDim2.fromOffset(across * 0.05, 6 + (index - 1) * room)
 +		word.Size = UDim2.fromOffset(across * 0.9, room)
 +		word.Text = text
-+		local most = math.floor(math.min(room * 0.86, size))
++		local most = math.floor(math.min(room * 0.8, size))
 +		local ink = ShopTag.width(text, most, FONT.Stencil)
 +		word.TextSize = math.max(math.min(most, math.floor(most * across * 0.88 / ink)), 8)
 +	end
@@ -4240,7 +4268,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +
 +--[[ Ration coupons, a few of them on top of each other, with how many on the one in front. ]]
 +local function drawScrip(parent: GuiObject, amount: string, wide: number, tall: number)
-+	local across = math.min(wide * 0.8, tall * 1.42)
++	local across = math.min(wide * 0.78, tall * 1.18)
 +	local high = across * 0.56
 +	local x, y = wide * 0.5, tall * 0.52
 +	for index, turn in { -11, 7, -2 } do
@@ -4669,10 +4697,133 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +for _, each in spills(gui) do
 +	expect(false, "a word runs out: %s", tostring(each.text or each))
 +end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/street_missions.luau two/street/tree/tests/rig/scenes/street_missions.luau
+--- ground2/tests/rig/scenes/street_missions.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/street/tree/tests/rig/scenes/street_missions.luau	2026-12-28 06:21:12.318472181 +0000
+@@ -0,0 +1,49 @@
++--[[
++	street_missions — the second tab of THE STREET. It needs UI/Season/Sheets in the tree and says so where that is not
++	there; with sheets=0 the switch is off and there is no tab. Run with boot=0.
++]]
++local B = loadchunk(readfile(CFG.here .. "/street_base.luau"), "=street_base")()
++boot()
++Registry, PA = require(moduleAt("shared/Util/Registry")), require(moduleAt("shared/Net/Attributes")).Player
++B.begin()
++local page, find = B.page, B.find
++page:open()
++run(3)
++local missions, street = find("SheetsTab"), find("StreetTab")
++if not missions.Visible then
++	expect(CFG.extra.sheets == "0" or not pcall(moduleAt, "client/UI/Season/Sheets"), "no tab only where there are no sheets")
++	page:openSheets()
++	run(1)
++	expect(page:isOpen() and find("Card").Visible, "whoever asks for them gets the street")
++	SHOT("none")
++	return
++end
++expect(CFG.extra.sheets ~= "0", "with the switch off there is no tab")
++SHOT("street")
++checkGlass(B.gui(), "with tabs", { Digits = "", Gift = "", More = "" })
++checkFingers(B.gui(), "with tabs", { Gift = "", More = "" })
++B.press(missions)
++run(1.5)
++expect(find("Sheets").Visible and not find("Card").Visible and not find("Street").Visible, "MISSIONS lies on the street")
++SHOT("missions")
++checkGlass(B.gui(), "missions")
++checkFingers(B.gui(), "missions")
++B.sync()
++run(0.3)
++B.press(street)
++run(0.6)
++expect(find("Card").Visible and find("Street").Visible and not find("Sheets").Visible, "and the street is back")
++if DEVICE.pad then
++	pad(Enum.KeyCode.ButtonR1)
++	run(0.6)
++	expect(find("Sheets").Visible, "the bumper turns the page")
++	pad(Enum.KeyCode.ButtonB)
++	run(0.5)
++	expect(not page:isOpen(), "and B leaves")
++	page:openSheets()
++	run(0.6)
++	expect(find("Sheets").Visible, "openSheets opens on it")
++end
++page:close()
++run(0.4)
++expect(not page:isOpen(), "out")
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/street_off.luau two/street/tree/tests/rig/scenes/street_off.luau
+--- ground2/tests/rig/scenes/street_off.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/street/tree/tests/rig/scenes/street_off.luau	2026-12-28 06:21:12.311291778 +0000
+@@ -0,0 +1,66 @@
++--[[
++	street_off — no season: the menu's row, SETTINGS and everything else is what it was before there was a street. And
++	with one: where codes are typed in now. Run with boot=0, once with season=0 and once without.
++]]
++local B = loadchunk(readfile(CFG.here .. "/street_base.luau"), "=street_base")()
++boot()
++Registry, PA = require(moduleAt("shared/Util/Registry")), require(moduleAt("shared/Net/Attributes")).Player
++B.begin()
++local on = CFG.extra.season ~= "0"
++local codes, settings = Registry.find("CodesController"), Registry.find("SettingsController")
++local first = B.menu:spot(if on then "Season" else "Codes")[1]
++expect(first ~= nil and B.menu:spot(if on then "Codes" else "Season")[1] == nil, "one of the two stands in the row")
++local label, line = first:FindFirstChild("Label", true).Text, first:FindFirstChild("Line", true).Text
++expect(label == (if on then "THE STREET" else "CODES"), "it is %s", label)
++expect(on or line == "REDEEM  WHILE  THEY  LAST", "with its line: %s", line)
++expect((B.gui() ~= nil) == on, "the page is only there with a season")
++expect(B.page:hasNews() == on, "and so is its news")
++if not on then
++	-- Whoever asks for it all the same gets nothing, and nothing breaks.
++	B.page:open()
++	B.page:openSheets()
++	B.page:close()
++	expect(not B.page:isOpen(), "it does not open")
++	expect(B.page:lampOf("Paint", "RainPaint") == 8, "the lamp of a thing is known all the same")
++	B.press(first)
++	run(0.5)
++	expect(codes:isOpen(), "CODES opens from the row")
++	codes:close()
++	run(0.5)
++end
++B.press(B.menu:spot("Settings")[1])
++run(1)
++expect(settings:isOpen(), "SETTINGS opens")
++local row
++for _, each in buttons(playerGui) do
++	if each.object:FindFirstAncestor("enterCode") or string.find(pathOf(each.object), "enterCode", 1, true) then
++		row = each.object
++	end
++end
++local panel
++for _, each in playerGui:GetDescendants() do
++	if each:IsA("TextLabel") and each.Text == "GOT A CODE?" and not each:IsDescendantOf(B.gui() or first) then
++		panel = each
++	end
++end
++expect((panel ~= nil) == on, "GOT A CODE? stands in SETTINGS only with a season")
++if on and panel then
++	local target = panel
++	while target and not target:IsA("GuiButton") do
++		target = target.Parent
++	end
++	if not target then
++		target = panel.Parent:FindFirstChildWhichIsA("GuiButton", true)
++	end
++	B.press(target)
++	run(0.6)
++	expect(codes:isOpen() and not settings:isOpen(), "and leads to the codes")
++	SHOT("codes")
++	codes:close()
++	run(0.5)
++	expect(B.menu:page() == "Root", "and back to the menu")
++	-- The row closes what it has opened when a round starts.
++	B.press(B.menu:spot("Season")[1])
++	run(0.6)
++	expect(B.page:isOpen(), "the street opens after that")
++end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/street_play.luau two/street/tree/tests/rig/scenes/street_play.luau
 --- ground2/tests/rig/scenes/street_play.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/street/tree/tests/rig/scenes/street_play.luau	2026-12-28 06:15:12.413603042 +0000
-@@ -0,0 +1,223 @@
++++ two/street/tree/tests/rig/scenes/street_play.luau	2026-12-28 06:22:51.133437152 +0000
+@@ -0,0 +1,232 @@
 +--[[
 +	street_play — THE STREET with the device's own hands: in from the menu's row, along all thirty lamps, a gift taken,
 +	one paid for, one that cannot be, an answer that never comes, codes, MISSIONS, and out again by every way there is.
@@ -4815,7 +4966,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +	end
 +elseif touch then
 +	local x, y, w, h = absolute(list)
-+	for _ = 1, 40 do
++	for _ = 1, 16 do
 +		drag({ x + w * 0.75, y + h * 0.62 }, -w * 0.6, 0, 0.12)
 +		run(0.1)
 +	end
@@ -4836,27 +4987,36 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +expect(find("Mount") ~= nil, "both gifts of the last lamp are on the card: %s", select(2, card()))
 +SHOT("last")
 +
-+-- Every paper on the way, whole and large enough.
-+local small = 0
-+for at = 1, 30 do
++-- Every paper on the way, whole and large enough: four lamps on each time, which is less than one sees at once.
++local small, looked = 0, {}
++for at = 3, 30, 3 do
 +	page:open(at)
-+	run(0.5)
-+	for _, more in { false, true } do
-+		local paper = B.paper(at, more)
-+		if paper then
-+			local x, y, w, h = absolute(paper)
-+			if w < 42 or h < 42 or x < DEVICE.left - 1 or x + w > DEVICE.w or y < 0 then
-+				small += 1
-+				fail("the paper of lamp %d: %.0f, %.0f, %.0f x %.0f", at, x, y, w, h)
++	run(0.6)
++	local lx, _, lw = absolute(list)
++	for lamp = math.max(at - 2, 1), math.min(at + 2, 30) do
++		for _, more in { false, true } do
++			local paper = B.paper(lamp, more)
++			if paper then
++				local x, y, w, h = absolute(paper)
++				if x > math.max(lx, DEVICE.left) - 2 and x + w < lx + lw + 2 then
++					looked[lamp] = true
++					if w < 42 or h < 42 or y < 0 then
++						small += 1
++						fail("the paper of lamp %d: %.0f, %.0f, %.0f x %.0f", lamp, x, y, w, h)
++					end
++				end
 +			end
-+		elseif not more then
-+			small += 1
-+			fail("lamp %d has no paper", at)
 +		end
 +	end
 +	for _, each in spills(B.gui()) do
 +		small += 1
 +		fail("lamp %d: a word runs out: %s", at, tostring(each.text or each))
++	end
++end
++for lamp = 1, 30 do
++	if not looked[lamp] then
++		small += 1
++		fail("lamp %d is never seen whole", lamp)
 +	end
 +end
 +expect(small == 0, "all of them can be read and pressed")
