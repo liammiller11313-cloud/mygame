@@ -43,7 +43,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/MainMenuController.lua fix/results/tree/src/client/UI/MainMenuController.lua
 --- rel80a/src/client/UI/MainMenuController.lua	2026-12-28 10:32:44.000000000 +0000
-+++ fix/results/tree/src/client/UI/MainMenuController.lua	2026-12-28 10:40:23.349613126 +0000
++++ fix/results/tree/src/client/UI/MainMenuController.lua	2026-12-28 11:29:15.216161799 +0000
 @@ -1505,9 +1505,15 @@
  		tracked = tracked,
  	})
@@ -72,13 +72,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  		extracted = extracted,
  		halfTime = state.halfTime,
  		-- No badges for a team where there is none.
-@@ -4066,6 +4072,14 @@
+@@ -4066,6 +4072,16 @@
  		end
  	end)
  
 +	-- How a VERSUS match ended, which the server says right after its last half: the captions are under the poster.
 +	trove:connect(Remotes.Event.Subtitle.OnClientEvent, function(payload: any)
-+		local words = if typeof(payload) == "table" then require(script.Parent.SidePoster).match(payload.match) else nil
++		local words = if typeof(payload) == "table"
++			then require(script.Parent.SidePoster).match(payload.match)
++			else nil
 +		if words and state.results and not state.halfTime then
 +			state.reveal:setReached(words)
 +		end
@@ -552,7 +554,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
 +return SidePoster
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/SpectateController.lua fix/results/tree/src/client/UI/SpectateController.lua
 --- rel80a/src/client/UI/SpectateController.lua	2026-12-28 10:32:44.000000000 +0000
-+++ fix/results/tree/src/client/UI/SpectateController.lua	2026-12-28 10:36:57.357440201 +0000
++++ fix/results/tree/src/client/UI/SpectateController.lua	2026-12-28 11:29:14.848161777 +0000
 @@ -173,6 +173,8 @@
  	fallen = false,
  	-- And out of it, with that mode's own card up (RivalsController): this one waits.
@@ -580,16 +582,20 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  	local target = state.target
  	--[[ Which of the two ways there is no way back matters to the player reading
  	     it: waiting for a rescue is something a teammate can still fix, and being
-@@ -356,7 +365,7 @@
+@@ -356,7 +365,11 @@
  
  	-- Only for a death: somebody late or only watching has no lives to count.
  	local back = ""
 -	if not state.late and Attributes.get(player, PA.State, STATE.Spectating) == STATE.Dead then
-+	if not state.late and not state.told and Attributes.get(player, PA.State, STATE.Spectating) == STATE.Dead then
++	if
++		not state.late
++		and not state.told
++		and Attributes.get(player, PA.State, STATE.Spectating) == STATE.Dead
++	then
  		local way = DeathNotice.wayBack(player)
  		if way ~= "" then
  			back = way .. " \194\183 " .. DeathNotice.lives(player)
-@@ -547,6 +556,11 @@
+@@ -547,6 +560,11 @@
  		end
  	end
  

@@ -67,9 +67,10 @@ def cuts(m, g, k):
     q = on * S(p[:, 1], x_(476.4), x_(476.8)) * (1 - S(p[:, 1], x_(480.2), x_(480.6))); t = 1 - S(np.abs(su.frac(a / (2 * np.pi) * 30 + .5) - .5), .10, .24); m.h -= (.0024 * q * t).astype(f32); m.c *= (1 - .5 * q * t)[:, None]
 hider = over(coat(STEEL, .90, .40, 41, brushed=1, wear=1.1), cuts, sooty(1, x_(486), x_(508), .70))
 def dial_marks(m, g, k):
-    """What the selector says, on its rim's top: S white, 1 white, A red."""
-    p, n = g.P[k], g.N[k]; a = np.degrees(np.arctan2(p[:, 1] - x_(322), p[:, 0])); r = np.hypot(p[:, 0], p[:, 1] - x_(322)); up = S(n[:, 2], .6, .9)
-    for at, c in ((0, WHITE), (38, RED), (-38, WHITE), (180, WHITE), (142, RED), (218, WHITE)): d = np.abs((a - at + 180) % 360 - 180) * math.pi / 180 * r; w = ((1 - S(np.hypot(d, r - .076), .0100, .0125)) * up).astype(f32); m.c = mix(m.c, c, .9 * w); m.m *= 1 - w; m.r = mix(m.r, .6, w)
+    """The selector: a red pointer across its button, and on the rim, where it stands out of the guard on both sides, a white mark between two red ones."""
+    p, n = g.P[k], g.N[k]; u, v = p[:, 0], p[:, 1] - x_(322); r = np.hypot(u, v); a = np.degrees(np.arctan2(v, u)); h = p[:, 2] - z_(15); knob = S(h, .034, .036) * S(n[:, 2], .6, .9)
+    w = (knob * (1 - S(np.abs(v), .0040, .0062)) * (1 - S(r, .026, .029))).astype(f32); m.c = mix(m.c, RED, .92 * w); m.m *= 1 - w; m.r = mix(m.r, .6, w); m.h -= .002 * w
+    for at, c in ((0, WHITE), (180, WHITE), (24, RED), (156, RED), (-24, RED), (204, RED)): d = np.abs((a - at + 180) % 360 - 180) * math.pi / 180 * r; w = ((1 - S(d, .0055, .0080)) * S(r, .080, .084) * S(h, -.0200, -.0180) * (1 - S(h, .024, .026))).astype(f32); m.c = mix(m.c, c, .92 * w); m.m *= 1 - w; m.r = mix(m.r, .6, w)
 dial = over(coat((.115, .113, .108), .82, .44, 84, wear=1.3), dial_marks, dusty(.3))
 
 # ── the clear magazine ───────────────────────────────────────────────────────

@@ -47,8 +47,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  	redeemLabel.Size = UDim2.fromScale(1, 1)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/FreeSpot.lua fix/thumbs/tree/src/client/UI/FreeSpot.lua
 --- rel80a/src/client/UI/FreeSpot.lua	1970-01-01 00:00:00.000000000 +0000
-+++ fix/thumbs/tree/src/client/UI/FreeSpot.lua	2026-12-28 11:13:22.580105171 +0000
-@@ -0,0 +1,231 @@
++++ fix/thumbs/tree/src/client/UI/FreeSpot.lua	2026-12-28 11:32:45.306591542 +0000
+@@ -0,0 +1,242 @@
 +--!nonstrict
 +--[[
 +	FreeSpot — where a card that comes by itself may lie, on the page that is open.
@@ -231,6 +231,17 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
 +			and screen.DisplayOrder >= ORDER.Settings
 +		then
 +			break
++		end
++	end
++	-- And clear of the other cards that have come: an invitation lay on SEE IT of the note, and the note on JOIN.
++	for name in CARDS do
++		local other = Players.LocalPlayer.PlayerGui:FindFirstChild(name)
++		local layer = if other and other ~= gui and other.Enabled then other:FindFirstChild("Scaled") else nil
++		for _, each in if layer then layer:GetChildren() else {} do
++			if each:IsA("GuiObject") and each.Visible then
++				local at, size = (each.AbsolutePosition - origin) / factor, each.AbsoluteSize / factor
++				table.insert(pieces, { x = at.X, y = at.Y, right = at.X + size.X, bottom = at.Y + size.Y, cost = 8 })
++			end
 +		end
 +	end
 +	local insets = SafeArea.read()
@@ -483,7 +494,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  		secondary = secondary,
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/MenuParty.lua fix/thumbs/tree/src/client/UI/MenuParty.lua
 --- rel80a/src/client/UI/MenuParty.lua	2026-12-28 10:32:44.000000000 +0000
-+++ fix/thumbs/tree/src/client/UI/MenuParty.lua	2026-12-28 11:02:37.645465156 +0000
++++ fix/thumbs/tree/src/client/UI/MenuParty.lua	2026-12-28 11:33:16.821457590 +0000
 @@ -53,11 +53,14 @@
  local Trove = require(Shared.Util.Trove)
  local UITheme = require(Shared.Config.UITheme)
@@ -512,7 +523,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  local NOTICE_HEIGHT = 58
  -- Over a map vote, whose first words start 67 px down on a computer.
  local NOTICE_HEIGHT_VOTE = 46
-@@ -640,6 +649,12 @@
+@@ -640,6 +649,13 @@
  		height = height,
  		face = face,
  		name = name,
@@ -520,12 +531,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
 +		join = join,
 +		no = no,
 +		x = 0,
++		falls = {},
 +		spotFor = "",
 +		spotAt = 0,
  		keys = {
  			{ sign = joinKey, code = Enum.KeyCode.ButtonX },
  			{ sign = noKey, code = Enum.KeyCode.ButtonY },
-@@ -662,8 +677,40 @@
+@@ -662,8 +678,40 @@
  	end)
  end
  
@@ -567,7 +579,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  function MenuParty:_place()
  	if not card or not card.gui.Enabled then
  		return
-@@ -682,19 +729,39 @@
+@@ -682,19 +730,43 @@
  		width = CARD_WIDTH
  	end
  	local tall = if state.vote then NOTICE_HEIGHT_VOTE else NOTICE_HEIGHT
@@ -602,6 +614,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  		card.noticeFace:resize(tall - 16)
  		card.top, card.width, card.noticeUnder = top, width, card.frame.Visible
 -		card.frame.Position = UDim2.new(0.5, 0, 0, top)
++		-- A page that opens while it is still coming down: the way down led to the old place, and ended there.
++		for _, fall in card.falls do
++			fall:Cancel()
++		end
 +		card.frame.Position = UDim2.new(0.5, x, 0, top)
  		card.frame.Size = UDim2.fromOffset(width, card.height)
  		card.notice.Position =
@@ -610,7 +626,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  		card.notice.Size = UDim2.fromOffset(width, tall)
  	end
  end
-@@ -702,14 +769,14 @@
+@@ -702,15 +774,17 @@
  -- Down into its place, or simply there with motion turned down.
  local function drop(frame: Frame, y: number)
  	if UiMotion.isReduced() then
@@ -619,15 +635,41 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  		return
  	end
 -	frame.Position = UDim2.new(0.5, 0, 0, y - DROP)
+-	TweenService:Create(
 +	frame.Position = UDim2.new(0.5, card.x, 0, y - DROP)
- 	TweenService:Create(
++	local fall = TweenService:Create(
  		frame,
  		TweenInfo.new(DROP_TIME, Enum.EasingStyle.Quart, Enum.EasingDirection.Out),
 -		{ Position = UDim2.new(0.5, 0, 0, y) }
+-	):Play()
 +		{ Position = UDim2.new(0.5, card.x, 0, y) }
- 	):Play()
++	)
++	card.falls[frame] = fall
++	fall:Play()
  end
  
+ function MenuParty:_refreshCard()
+@@ -735,6 +809,10 @@
+ 	local arrived = up and state.offered ~= offer
+ 	state.offered = if up then offer else ""
+ 	card.frame.Visible = up
++	if arrived then
++		-- Looked for anew: the page is the one the last card came to, and what is on it need not be.
++		card.spotFor = ""
++	end
+ 	self:_place()
+ 	if arrived then
+ 		UiSound.play(AudioConfig.UI.Callout)
+@@ -772,6 +850,9 @@
+ 	card.notice.Visible = true
+ 	card.gui.Enabled = true
+ 	card.noticeUnder = nil
++	if not card.frame.Visible then
++		card.spotFor = ""
++	end
+ 	self:_place()
+ 	drop(card.notice, card.top + (if card.frame.Visible then card.height + 10 else 0))
+ end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/PauseController.lua fix/thumbs/tree/src/client/UI/PauseController.lua
 --- rel80a/src/client/UI/PauseController.lua	2026-12-28 10:32:44.000000000 +0000
 +++ fix/thumbs/tree/src/client/UI/PauseController.lua	2026-12-28 10:42:23.176160448 +0000
@@ -1364,6 +1406,120 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +end
 +pause:close()
 +run(0.5)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenes/fix_thumbs_cards.luau fix/thumbs/tree/tests/rig/scenes/fix_thumbs_cards.luau
+--- rel80a/tests/rig/scenes/fix_thumbs_cards.luau	1970-01-01 00:00:00.000000000 +0000
++++ fix/thumbs/tree/tests/rig/scenes/fix_thumbs_cards.luau	2026-12-28 11:35:30.816184126 +0000
+@@ -0,0 +1,110 @@
++--[[
++	fix_thumbs_cards — cards that come by themselves, at the worst moment and more than one at a time. A page is opened
++	while an invitation is still coming down: it ends where it would have come to on that page, not where it was going.
++	A second invitation to the same page looks for its place anew. An invitation, a line of the party, a badge and IN
++	YOUR INVENTORY do not lie on each other on a phone, whichever was first; on a tablet the last of them keeps off the
++	invitation. On a computer all of them are at the top in the middle, as ever, and nothing is asked here.
++
++	Run with boot=0, as everything of THE STREET is.
++]]
++
++local B = loadchunk(readfile(CFG.here .. "/street_base.luau"), "=street_base")()
++boot()
++Registry, PA = require(moduleAt("shared/Util/Registry")), require(moduleAt("shared/Net/Attributes")).Player
++guns()
++B.begin()
++if not DEVICE.touch then
++	return
++end
++local PHONE = DEVICE.h < 500
++local card, note, badge = playerGui.FL_PartyInvite, playerGui.FL_InventoryNote, playerGui.FL_BadgeCard
++local own = require(moduleAt("client/UI/Inventory/Own"))
++
++local function party(invitedBy: string, host: string?)
++	hear("PartyState", {
++		inParty = host ~= nil,
++		host = host or "",
++		members = if host then { host, me.Name } else {},
++		ready = {},
++		invited = {},
++		mode = "Classic",
++		code = "",
++		invitedBy = invitedBy,
++	})
++end
++local function gun()
++	own.arrived:fire("Weapons", { "M4A1" }, false)
++end
++local function rect(object)
++	local x, y, w, h = absolute(object)
++	return { x, y, x + w, y + h }
++end
++local function apart(a, b): boolean
++	return a[1] >= b[3] - 0.5 or b[1] >= a[3] - 0.5 or a[2] >= b[4] - 0.5 or b[2] >= a[4] - 0.5
++end
++local ask = card.Scaled.Card
++
++if PHONE then
++	for _, name in { "Season", "Inventory", "Shop" } do
++		local page = Registry.find(name .. "Controller")
++		page:open()
++		run(2)
++		party("Moth")
++		run(1.5)
++		local there = rect(ask)
++		party("")
++		page:close()
++		run(1)
++		for _, late in { 0.05, 0.12, 0.2 } do
++			party("Moth")
++			run(late)
++			page:open()
++			run(2)
++			local now = rect(ask)
++			expect(
++				math.abs(now[1] - there[1]) < 2 and math.abs(now[2] - there[2]) < 2,
++				"%s opened %.2f s after an invitation: it lies at %d, %d and belongs at %d, %d",
++				name,
++				late,
++				now[1],
++				now[2],
++				there[1],
++				there[2]
++			)
++			party("")
++			page:close()
++			run(1)
++		end
++	end
++end
++
++party("Moth")
++run(1)
++gun()
++run(1)
++if expect(note.Enabled and ask.Visible, "both are there") then
++	expect(apart(rect(note.Scaled.Go), rect(ask)), "the note comes second and lies on the invitation")
++	SHOT("note_second")
++end
++run(5)
++party("")
++run(1)
++if PHONE then
++	gun()
++	run(0.6)
++	party("Moth")
++	run(1)
++	if expect(note.Enabled and ask.Visible, "both are there, the other way round") then
++		expect(apart(rect(note.Scaled.Go), rect(ask)), "the invitation comes second and lies on the note")
++		SHOT("invitation_second")
++	end
++	run(5)
++	hear("BadgeEarned", { ids = { "FirstLight" }, before = false })
++	run(1.5)
++	party("", "Moth")
++	run(1)
++	if expect(badge.Enabled and card.Scaled.Notice.Visible, "a badge and a line of the party are there") then
++		expect(apart(rect(badge.Scaled.Badge), rect(card.Scaled.Notice)), "the line lies on the badge")
++		SHOT("line_and_badge")
++	end
++end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenes/touch.luau fix/thumbs/tree/tests/rig/scenes/touch.luau
 --- rel80a/tests/rig/scenes/touch.luau	2026-12-28 10:32:44.000000000 +0000
 +++ fix/thumbs/tree/tests/rig/scenes/touch.luau	2026-12-28 10:59:41.901481023 +0000
