@@ -52,7 +52,7 @@ def rocket(o, base, way, side, r, long, cone, stick, names, seg=11, fuse=True, u
     """A small rocket. base: the middle of its lower end, way: where it points, side: where its stick is tied on. names: of paper, cone, end, stick, tape."""
     f = sh.look_frame(base, way, side); paper, tip, end, wood, tape = names; w = A3(*way) / np.linalg.norm(way)
     sh.turned(o, [(0, r), (long * .30, r * 1.02), (long * .42, r * 1.02), (long, r)], (paper, tape, paper), base, way, seg, caps=(False, False), up=side)
-    G = [[f(q * math.cos(a), q * math.sin(a), h) for a in np.arange(seg) * 2 * np.pi / seg + np.pi / 2] for q, h in ((r, 0), (r * .77, .002), (r * .72, .026), (r * .36, .026), (r * .30, -.014))]; I = sh.grid(o, G, end, out=-w, plane=(f(1, 0, 0) - f(0, 0, 0), f(0, 1, 0) - f(0, 0, 0)), dens=1.2); sh.cap(o, I[-1], 'slot', -w, .5)
+    G = [[f(q * math.cos(a), q * math.sin(a), h) for a in np.arange(seg) * 2 * np.pi / seg - np.pi / 2] for q, h in ((r, 0), (r * .77, .002), (r * .72, .026), (r * .36, .026), (r * .30, -.014))]; I = sh.grid(o, G, end, out=-w, plane=(f(1, 0, 0) - f(0, 0, 0), f(0, 1, 0) - f(0, 0, 0)), dens=1.2); sh.cap(o, I[-1], 'slot', -w, .5)
     sh.turned(o, [(long - .003, r * .96), (long, r * 1.13), (long + cone * .52, r * .64), (long + cone * .97, r * .10)], tip, base, way, seg, caps=(False, True), up=side)
     s = r + .0085; band(o, [f(0, s, long * up), f(0, s, -stick)], .017, .015, wood, f(0, 1, 0) - f(0, 0, 0))
     if fuse: sh.tube(o, sh.spline([f(0, 0, -.006), f(.004, -.012, -.040), f(-.006, -.034, -.062), f(.006, -.052, -.052)], 5), .0066, 'fuse', 3, caps=(False, True))
