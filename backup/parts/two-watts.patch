@@ -1751,7 +1751,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenarios/watts_round.luau two/watts/tree/tests/rig/scenarios/watts_round.luau
 --- ground2/tests/rig/scenarios/watts_round.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/watts/tree/tests/rig/scenarios/watts_round.luau	2026-12-28 06:10:25.010813084 +0000
++++ two/watts/tree/tests/rig/scenarios/watts_round.luau	2026-12-28 06:14:13.547470567 +0000
 @@ -0,0 +1,272 @@
 +--[[
 +	watts_round — THE LONG NIGHT on the whole server: a round lights what SeasonConfig says it does, the first of a day
@@ -1961,7 +1961,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +		)
 +		S.expect(ana.last.ProfileSynced[1].looks.owned.NameNightOwl == true, "NIGHT OWL is not there")
 +		-- And worn, where a callsign is.
-+		ana.fire("WearPass", "Callsign", "NameNightOwl")
++		ana.fire("SetWornReward", "Callsign", "NameNightOwl")
 +		S.wait(1)
 +		S.expect(ana.attr("FL_Callsign") == "NameNightOwl", "worn is %s", tostring(ana.attr("FL_Callsign")))
 +

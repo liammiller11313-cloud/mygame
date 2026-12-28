@@ -1,3 +1,347 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/client/UI/JobGuide.lua two/jobs/tree/src/client/UI/JobGuide.lua
+--- ground3/src/client/UI/JobGuide.lua	1970-01-01 00:00:00.000000000 +0000
++++ two/jobs/tree/src/client/UI/JobGuide.lua	2026-12-28 06:11:30.062436692 +0000
+@@ -0,0 +1,90 @@
++--!nonstrict
++--[[
++	JobGuide — where the radio's job is, in a Classic round (server Events/JobService).
++
++	CampaignGuide's and ClueGuide's third brother: one answer, the same kind of step, for the sign over the thing
++	(Signpost). The words and the count are under the clock (EventController). A job is there for a minute and a half and
++	goes before the next clue, whose card on the left stays where it is.
++
++	Everything comes off Workspace: the job's name, and the thing the server has tagged. So a late joiner has it too, and
++	a job with no place of its own has no sign.
++]]
++
++local CollectionService = game:GetService("CollectionService")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local Workspace = game:GetService("Workspace")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local Attributes = require(Shared.Net.Attributes)
++
++local CampaignGuide = require(script.Parent.CampaignGuide)
++
++local GA = Attributes.Game
++
++type Step = CampaignGuide.Step
++
++-- One answer for everybody who asks within this many seconds, as CampaignGuide's.
++local KEEP = 0.08
++-- From how near the thing needs no more than a mark, in studs: its own size, within these two.
++local LEAST, MOST = 5, 14
++
++local JobGuide = {}
++
++-- The thing the reach was worked out for, once each.
++local measured: Instance? = nil
++local reach = LEAST
++
++local function wordOf(name: string): string
++	local value = Workspace:GetAttribute(name)
++	return if typeof(value) == "string" then value else ""
++end
++
++local function goalOf(): Instance?
++	for _, thing in CollectionService:GetTagged(Attributes.JobGoalTag) do
++		if thing:IsDescendantOf(Workspace) and (thing:IsA("BasePart") or thing:IsA("Model")) then
++			return thing
++		end
++	end
++	return nil
++end
++
++local function work(): Step?
++	local id = wordOf(GA.JobId)
++	if id == "" then
++		return nil
++	end
++	local goal: any = goalOf()
++	if not goal then
++		measured = nil
++		return nil
++	end
++	if goal ~= measured then
++		measured = goal
++		local size = if goal:IsA("Model") then goal:GetExtentsSize() else goal.Size
++		reach = math.clamp(math.max(size.X, size.Z) / 2, LEAST, MOST)
++	end
++	local name = wordOf(GA.JobName)
++	local step = CampaignGuide.make("job." .. id, name, "")
++	step.goal, step.mark, step.reach = goal, name, reach
++	-- A part is a place and not a thing: a circle to stand in. In it there is nothing left to point at.
++	local body = CampaignGuide.eyes().body
++	if body and goal:IsA("BasePart") then
++		local offset = body - goal.Position
++		step.inRing = Vector2.new(offset.X, offset.Z).Magnitude <= reach and math.abs(offset.Y) <= 8
++	end
++	return step
++end
++
++local kept: Step? = nil
++local keptAt = -math.huge
++
++--[[ Where the job is, or nil. The same table to everybody who asks within KEEP: read it, never write to it. ]]
++function JobGuide.read(): Step?
++	local now = os.clock()
++	if now - keptAt >= KEEP or now < keptAt then
++		kept, keptAt = work(), now
++	end
++	return kept
++end
++
++return JobGuide
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/client/UI/Signpost.lua two/jobs/tree/src/client/UI/Signpost.lua
+--- ground3/src/client/UI/Signpost.lua	2026-12-28 05:43:49.098137245 +0000
++++ two/jobs/tree/src/client/UI/Signpost.lua	2026-12-28 06:11:30.113591789 +0000
+@@ -1,7 +1,7 @@
+ --!nonstrict
+ --[[
+ 	Signpost — the sign over the next thing to do in a Campaign round, and over the next clue
+-	to the loot room in a Classic one.
++	to the loot room in a Classic one, or over what the radio asks for there (UI/JobGuide).
+ 
+ 	The card at the top of the screen says FIND THE FUSE (UI/CampaignController). This
+ 	stands over the fuse and says FUSE  26m, through whatever is in between: a line of
+@@ -48,6 +48,7 @@
+ local CampaignGuide = require(script.Parent.CampaignGuide)
+ local ClueGuide = require(script.Parent.ClueGuide)
+ local Covering = require(script.Parent.Covering)
++local JobGuide = require(script.Parent.JobGuide)
+ local KillTally = require(script.Parent.KillTally)
+ local ScaleLayer = require(script.Parent.ScaleLayer)
+ local TopStack = require(script.Parent.TopStack)
+@@ -573,7 +574,7 @@
+ --[[ One frame of it. Returns whether there is something to do that it is about, drawn or not,
+      which is what the team's own arrow stands down for. ]]
+ function Signpost.step(dt: number, cinematic: boolean): boolean
+-	local step = CampaignGuide.read() or ClueGuide.read()
++	local step = CampaignGuide.read() or JobGuide.read() or ClueGuide.read()
+ 	if not step then
+ 		hide()
+ 		return false
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/server/Assets/AntennaModel.lua two/jobs/tree/src/server/Assets/AntennaModel.lua
+--- ground3/src/server/Assets/AntennaModel.lua	1970-01-01 00:00:00.000000000 +0000
++++ two/jobs/tree/src/server/Assets/AntennaModel.lua	2026-12-28 06:11:31.095028571 +0000
+@@ -0,0 +1,100 @@
++--!strict
++--[[
++	AntennaModel — the field antenna in the middle of THE SIGNAL's circle (Events/Jobs/Signal).
++
++	A radio in an olive case on the floor, a mast on three legs over it and three bars across its top, the way a field
++	antenna is put up in a hurry. The lamp on the case is the only light, amber, and small: it says where the thing is at
++	night and lights nothing else up.
++
++	Every part is anchored, collides with nothing, answers no raycast and takes no touch: people fight standing in it.
++	Nothing runs at require time.
++]]
++
++local AntennaModel = {}
++
++local MATERIAL = Enum.Material
++
++local STEEL = Color3.fromRGB(116, 116, 112)
++local DARK = Color3.fromRGB(38, 38, 36)
++local OLIVE = Color3.fromRGB(82, 86, 58)
++local AMBER = Color3.fromRGB(255, 176, 72)
++
++local TALL = 5.6
++local LEGS = 3
++local LEG_UP, LEG_OUT = 2.2, 1.3 -- where a leg meets the mast, and how far out its foot is
++local BARS = table.freeze({ 2.6, 2, 1.4 })
++
++-- The lamp on the case, for whoever makes it blink.
++export type Antenna = { model: Model, lamp: BasePart, light: PointLight }
++
++local function part(name: string, size: Vector3, frame: CFrame, color: Color3, material: Enum.Material): Part
++	local piece = Instance.new("Part")
++	piece.Name = name
++	piece.Size = size
++	piece.CFrame = frame
++	piece.Color = color
++	piece.Material = material
++	piece.Anchored = true
++	piece.CanCollide = false
++	piece.CanQuery = false
++	piece.CanTouch = false
++	piece.CastShadow = false
++	piece.TopSurface = Enum.SurfaceType.Smooth
++	piece.BottomSurface = Enum.SurfaceType.Smooth
++	return piece
++end
++
++-- `at` is the floor under it. `turn` in radians.
++function AntennaModel.build(at: Vector3, turn: number): Antenna
++	local model = Instance.new("Model")
++	model.Name = "Antenna"
++	local base = CFrame.new(at) * CFrame.Angles(0, turn, 0)
++
++	local mast =
++		part("Mast", Vector3.new(0.18, TALL, 0.18), base * CFrame.new(0, TALL / 2, 0), STEEL, MATERIAL.Metal)
++	mast.Parent = model
++	for leg = 1, LEGS do
++		local way = CFrame.Angles(0, leg / LEGS * math.pi * 2, 0)
++		local foot, top = base * way * Vector3.new(0, 0, LEG_OUT), base * Vector3.new(0, LEG_UP, 0)
++		local rod = part(
++			"Leg",
++			Vector3.new(0.12, 0.12, (top - foot).Magnitude),
++			CFrame.lookAt((foot + top) / 2, top),
++			STEEL,
++			MATERIAL.Metal
++		)
++		rod.Parent = model
++	end
++	for index, wide in BARS do
++		local bar = part(
++			"Bar",
++			Vector3.new(wide, 0.1, 0.1),
++			base * CFrame.new(0, TALL - 0.2 - (index - 1) * 0.5, 0),
++			STEEL,
++			MATERIAL.Metal
++		)
++		bar.Parent = model
++	end
++
++	local case = base * CFrame.new(0.95, 0, 0.5) * CFrame.Angles(0, math.rad(24), 0)
++	part("Case", Vector3.new(1.5, 0.95, 0.8), case * CFrame.new(0, 0.475, 0), OLIVE, MATERIAL.Metal).Parent =
++		model
++	part("Panel", Vector3.new(1.3, 0.7, 0.06), case * CFrame.new(0, 0.5, 0.42), DARK, MATERIAL.SmoothPlastic).Parent =
++		model
++	local lamp =
++		part("Lamp", Vector3.new(0.22, 0.16, 0.22), case * CFrame.new(0.5, 1.02, 0), AMBER, MATERIAL.Neon)
++	lamp.Parent = model
++
++	local light = Instance.new("PointLight")
++	light.Name = "FL_AntennaLight"
++	light.Color = AMBER
++	light.Range = 14
++	light.Brightness = 0.9
++	light.Shadows = false
++	light.Parent = lamp
++
++	model.PrimaryPart = mast
++	return { model = model, lamp = lamp, light = light }
++end
++
++return AntennaModel
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/server/Director/SleeperService.lua two/jobs/tree/src/server/Director/SleeperService.lua
+--- ground3/src/server/Director/SleeperService.lua	2026-12-28 05:43:49.035040864 +0000
++++ two/jobs/tree/src/server/Director/SleeperService.lua	2026-12-28 06:11:31.223028578 +0000
+@@ -231,7 +231,7 @@
+      inside the distance band, clear of Witches and of other nests. Shuffled,
+      so the same map does not hide its nests in the same rooms every round; in
+      Campaign the nearest to where the team is going first. ]]
+-local function candidateAnchors(characters: { Model }): { Vector3 }
++local function candidateAnchors(characters: { Model }, near: number?, far: number?): { Vector3 }
+ 	local maps = Registry.find("MapService")
+ 	local root = if maps and typeof(maps.getCurrentRoot) == "function" then maps:getCurrentRoot() else nil
+ 	if not root then
+@@ -276,7 +276,7 @@
+ 				continue
+ 			end
+ 			local distance = nearestDistance(position, characters)
+-			if distance < CONFIG.MinDistance or distance > CONFIG.MaxDistance then
++			if distance < (near or CONFIG.MinDistance) or distance > (far or CONFIG.MaxDistance) then
+ 				continue
+ 			end
+ 			local clear = not going or (going - position).Magnitude >= CONFIG.TowerClear
+@@ -321,17 +321,18 @@
+ --[[ How many sleepers this nest gets: the configured range, scaled by the same
+      headcount row the horde uses, floored, and capped by the room the Commons
+      ceiling has left once the active horde's headroom is kept back. ]]
+-local function nestSize(infected: any): number
++local function nestSize(infected: any, asked: number?): number
+ 	local survivors = Registry.find("SurvivorService")
+ 	local roster = if survivors and typeof(survivors.getRosterCount) == "function"
+ 		then survivors:getRosterCount()
+ 		else 4
+ 	local crew = GameModeConfig.headcountRow(roster)
+ 	local wanted = random:NextInteger(CONFIG.NestSizeMin, CONFIG.NestSizeMax)
+-	local size = math.max(
+-		math.floor(wanted * crew.population * HardnessConfig.current().populationScale + 0.5),
+-		CONFIG.NestSizeFloor
+-	)
++	local size = asked
++		or math.max(
++			math.floor(wanted * crew.population * HardnessConfig.current().populationScale + 0.5),
++			CONFIG.NestSizeFloor
++		)
+ 
+ 	local definition = InfectedConfig.get(COMMON)
+ 	local ceiling = if definition
+@@ -348,12 +349,17 @@
+ 
+ --[[ Lays one nest, or returns nil when there is no legal place or no room for
+      one right now. `reason` is "wave", "dark" or "forced", for the trace line;
+-     `darkFor` is how long the lights will be out, for a nest laid in the dark.
++     `darkFor` is how long the lights will be out, for a nest laid in the dark, and `asked` is what the radio's job
++     wants of it (layFor).
+ 
+      Only the SEARCH happens here. The bodies are built from `pending` a couple
+      per frame (see buildPending), the same ceiling the Director's spawn queue
+      keeps, so a Blackout that lays two nests is not twenty rigs in one frame. ]]
+-local function layNest(reason: string, darkFor: number?): any?
++local function layNest(
++	reason: string,
++	darkFor: number?,
++	asked: { size: number, near: number, far: number }?
++): any?
+ 	if #nests >= CONFIG.MaxNests then
+ 		return nil
+ 	end
+@@ -363,7 +369,7 @@
+ 		return nil
+ 	end
+ 
+-	local size = nestSize(infected)
++	local size = nestSize(infected, if asked then asked.size else nil)
+ 	if size < CONFIG.NestSizeFloor then
+ 		return nil
+ 	end
+@@ -387,7 +393,9 @@
+ 	}
+ 	local centre: Vector3? = nil
+ 	local tries = 0
+-	for _, anchor in candidateAnchors(characters) do
++	for _, anchor in
++		candidateAnchors(characters, if asked then asked.near else nil, if asked then asked.far else nil)
++	do
+ 		if tries >= MAX_ANCHOR_TRIES then
+ 			break
+ 		end
+@@ -857,6 +865,31 @@
+ 	return layNest("forced") ~= nil
+ end
+ 
++--[[ For the radio's job (Events/Jobs/Nest), which comes in a break and before the first wave the dice have one for.
++     Whether there is room for so many now, ... ]]
++function SleeperService:hasRoomFor(size: number): boolean
++	local infected = Registry.find("InfectedService")
++	return CONFIG.Enabled
++		and #nests < CONFIG.MaxNests
++		and infected ~= nil
++		and typeof(infected.setDormant) == "function"
++		and nestSize(infected, size) >= size
++end
++
++--[[ ... one laid now, `near` to `far` studs from the nearest survivor, or nil when there is no place. The nest itself, to
++     be read: `centre`, `bodies`, and `pending` until they all stand there. ... ]]
++function SleeperService:layFor(size: number, near: number, far: number): any?
++	if not self:hasRoomFor(size) then
++		return nil
++	end
++	return layNest("job", nil, { size = size, near = near, far = far })
++end
++
++-- ... and whether it is still asleep.
++function SleeperService:isAsleep(nest: any): boolean
++	return table.find(nests, nest) ~= nil
++end
++
+ function SleeperService:init()
+ 	table.clear(nests)
+ 	scanAccumulator = 0
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/server/Events/Events/BonusObjective.lua two/jobs/tree/src/server/Events/Events/BonusObjective.lua
 --- ground3/src/server/Events/Events/BonusObjective.lua	2026-12-28 05:43:49.035803592 +0000
 +++ two/jobs/tree/src/server/Events/Events/BonusObjective.lua	2026-12-28 06:08:07.557443998 +0000
@@ -249,8 +593,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +return JobPlaces
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/server/Events/JobService.lua two/jobs/tree/src/server/Events/JobService.lua
 --- ground3/src/server/Events/JobService.lua	2026-12-28 05:54:32.467954106 +0000
-+++ two/jobs/tree/src/server/Events/JobService.lua	2026-12-28 06:10:01.867023267 +0000
-@@ -1,17 +1,758 @@
++++ two/jobs/tree/src/server/Events/JobService.lua	2026-12-28 06:11:31.143028574 +0000
+@@ -1,17 +1,766 @@
 ---!strict
 +--!nonstrict
  --[[
@@ -742,7 +1086,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +		publish(nil)
 +	end
 +	guarded(modules[context.id], "stop", context, why)
-+	print(string.format("[JobService] %s %s at %d of %d", context.id, why, context.shown.count, context.shown.target))
++	print(
++		string.format(
++			"[JobService] %s %s at %d of %d",
++			context.id,
++			why,
++			context.shown.count,
++			context.shown.target
++		)
++	)
 +end
 +
 +-- ── ten times a second ──────────────────────────────────────────────────────
@@ -1013,6 +1365,332 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  
  Registry.register("JobService", JobService)
  
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/server/Events/Jobs/Nest.lua two/jobs/tree/src/server/Events/Jobs/Nest.lua
+--- ground3/src/server/Events/Jobs/Nest.lua	1970-01-01 00:00:00.000000000 +0000
++++ two/jobs/tree/src/server/Events/Jobs/Nest.lua	2026-12-28 06:11:30.727028549 +0000
+@@ -0,0 +1,116 @@
++--!nonstrict
++--[[
++	THE NEST — some of them are asleep near by; get rid of them before they wake (Events/JobService).
++
++	The nest is one of SleeperService's own, laid for this: out of sight, beside something the map has to offer. How it
++	breathes, what wakes it and what it does then are that service's. Here its dead are counted, whether they woke or
++	not, and a sign stands over the place for as long as they sleep. Awake they come to the team by themselves.
++
++	When the time is up it is an ordinary nest and gives up waiting like any other.
++]]
++
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local ClassicConfig = require(Shared.Config.ClassicConfig)
++local Registry = require(Shared.Util.Registry)
++
++local NEST = ClassicConfig.Jobs.Nest
++
++-- What it takes to be one: a nest in a tight corner can turn out smaller than it was meant to be.
++local LEAST = 3
++local BUILDING = 3 -- seconds its bodies may take to stand there, two a frame
++
++local Nest = { id = "Nest" }
++
++local function sizeFor(team: number): number
++	return if team <= 1 then NEST.Alone elseif team >= NEST.BigFrom then NEST.Big else NEST.Team
++end
++
++local function takeDown(state: any)
++	if state.goal then
++		state.goal:Destroy()
++		state.goal = nil
++	end
++end
++
++function Nest.supported(context: any): boolean
++	local sleepers = Registry.find("SleeperService")
++	return sleepers ~= nil
++		and typeof(sleepers.layFor) == "function"
++		and sleepers:hasRoomFor(sizeFor(context.team))
++end
++
++-- Yields until the bodies stand there: only then is it known how many they are.
++function Nest.start(context: any): boolean?
++	local state = context.state
++	takeDown(state)
++	local sleepers = Registry.get("SleeperService")
++	local nest = sleepers:layFor(sizeFor(context.team), NEST.Near, NEST.Far)
++	if not nest then
++		return false
++	end
++	local waited = 0
++	while nest.pending and waited < BUILDING do
++		waited += task.wait()
++		if context.over then
++			return false
++		end
++	end
++	if nest.pending or #nest.bodies < LEAST then
++		-- Too few to ask for. They stay what they are, and wake like any other.
++		return false
++	end
++	state.nest, state.bodies = nest, table.clone(nest.bodies)
++	local goal = Instance.new("Part")
++	goal.Name = "Nest"
++	goal.Size = Vector3.new(12, 6, 12)
++	goal.Transparency = 1
++	goal.Anchored = true
++	goal.CanCollide = false
++	goal.CanQuery = false
++	goal.CanTouch = false
++	goal.CFrame = CFrame.new(nest.centre + Vector3.yAxis * 3)
++	goal.Parent = context.folder
++	state.goal = goal
++	context.show("NEST", "INFECTED", #state.bodies)
++	context.goal(goal)
++	context.say("Some of them are asleep near you. Get rid of them before they wake up.", 5)
++	return nil
++end
++
++function Nest.update(context: any): string
++	local state = context.state
++	local infected = Registry.find("InfectedService")
++	local left = 0
++	for _, body in state.bodies do
++		if body.Parent and infected and infected:isTracked(body) then
++			left += 1
++		end
++	end
++	context.count(#state.bodies - left)
++	if left == 0 then
++		return "done"
++	end
++	if state.goal and not Registry.get("SleeperService"):isAsleep(state.nest) then
++		context.goal(nil)
++		takeDown(state)
++	end
++	return "going"
++end
++
++function Nest.stop(context: any, why: string)
++	takeDown(context.state)
++	context.state.nest, context.state.bodies = nil, nil
++	if why == "done" then
++		context.say("That is one nest less. Good work.", 3)
++	elseif why == "lost" then
++		context.say("Leave them. Just keep your distance.", 3)
++	end
++end
++
++function Nest.clear(context: any)
++	takeDown(context.state)
++end
++
++return Nest
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/server/Events/Jobs/Signal.lua two/jobs/tree/src/server/Events/Jobs/Signal.lua
+--- ground3/src/server/Events/Jobs/Signal.lua	1970-01-01 00:00:00.000000000 +0000
++++ two/jobs/tree/src/server/Events/Jobs/Signal.lua	2026-12-28 06:11:30.707028548 +0000
+@@ -0,0 +1,202 @@
++--!nonstrict
++--[[
++	THE SIGNAL — stand in the circle until the radio hears you (Events/JobService).
++
++	An amber circle somewhere on the map with a field antenna in it. While somebody on their feet stands in it the count
++	goes up, half as fast again with two or more, and it never goes down. At the half the horde hears it as well, and the
++	wave's next wall comes now (DirectorService:callSurge). When it is through, a supply drop lands right there and stays
++	for DROP_STAYS seconds.
++
++	Where somebody stands is the server's own measuring. Nothing is asked of a client.
++]]
++
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local ClassicConfig = require(Shared.Config.ClassicConfig)
++local Registry = require(Shared.Util.Registry)
++
++local AntennaModel = require(script.Parent.Parent.Parent.Assets.AntennaModel)
++local LightMarks = require(script.Parent.Parent.Parent.Assets.LightMarks)
++local SupplyDrop = require(script.Parent.Parent.Events.SupplyDrop)
++
++local JOBS = ClassicConfig.Jobs
++local SIGNAL = JOBS.Signal
++
++local AMBER = Color3.fromRGB(255, 170, 60)
++local CLEAR, CLEAR_IN = 0.45, 0.12 -- how see-through the band is, with nobody in it and with somebody
++local LOW, HIGH = -1, 9 -- how far over the circle's floor a body in it may be: a jump counts, the floor above does not
++local BLINK = 0.6
++local DROP_STAYS = 60
++
++local random = Random.new()
++
++local Signal = { id = "Signal" }
++
++local function takeDown(state: any)
++	if state.marks then
++		state.marks:Destroy()
++		state.marks = nil
++	end
++	state.ring, state.antenna = nil, nil
++end
++
++local function takeDrop(state: any)
++	local drop = state.drop
++	state.drop = nil
++	if drop then
++		pcall(SupplyDrop.stop, drop)
++		drop.marker:Destroy()
++	end
++end
++
++local function mark(name: string, at: Vector3, size: Vector3, parent: Instance): Part
++	local part = Instance.new("Part")
++	part.Name = name
++	part.Size = size
++	part.Transparency = 1
++	part.Anchored = true
++	part.CanCollide = false
++	part.CanQuery = false
++	part.CanTouch = false
++	part.CFrame = CFrame.new(at)
++	part.Parent = parent
++	return part
++end
++
++function Signal.supported(context: any): boolean
++	context.state.at = context.place(JOBS.Near, JOBS.Far, SIGNAL.Radius)
++	return context.state.at ~= nil
++end
++
++function Signal.start(context: any)
++	local state = context.state
++	takeDown(state)
++	takeDrop(state)
++	local at = state.at
++	local marks = Instance.new("Folder")
++	marks.Name = "Signal"
++	marks.Parent = context.folder
++	state.marks = marks
++	state.ring = LightMarks.ring("Circle", at, Vector3.zAxis, {
++		radius = SIGNAL.Radius,
++		band = 0.32,
++		color = AMBER,
++		clear = CLEAR,
++		ticks = 24,
++	}, marks)
++	state.antenna = AntennaModel.build(at, random:NextNumber() * math.pi * 2)
++	state.antenna.model.Parent = marks
++	-- As wide as the circle, for the sign and for whoever reads from it that they are there (UI/JobGuide).
++	local goal =
++		mark("Goal", at + Vector3.yAxis * 3, Vector3.new(SIGNAL.Radius * 2, 6, SIGNAL.Radius * 2), marks)
++
++	state.seconds, state.held, state.blink = 0, false, 0
++	state.called = false
++	state.quarter = 0
++	state.needs = if context.team <= 1 then SIGNAL.Alone else SIGNAL.Seconds
++	context.show("SIGNAL", "SECONDS", state.needs)
++	context.goal(goal)
++	context.say("We can barely hear you. Stand at the antenna until the signal is through.", 5)
++end
++
++local function inCircle(context: any): number
++	local at, count = context.state.at, 0
++	for _, entry in context.players() do
++		local offset = entry.root.Position - at
++		if
++			offset.Y >= LOW
++			and offset.Y <= HIGH
++			and offset.X * offset.X + offset.Z * offset.Z <= SIGNAL.Radius * SIGNAL.Radius
++		then
++			count += 1
++		end
++	end
++	return count
++end
++
++function Signal.update(context: any, dt: number): string
++	local state = context.state
++	local count = inCircle(context)
++	local held = count > 0
++	if held ~= state.held then
++		state.held = held
++		LightMarks.colorRing(state.ring, AMBER, if held then CLEAR_IN else CLEAR)
++		state.antenna.light.Enabled = true
++	end
++	if not held then
++		return "going"
++	end
++	state.blink += dt
++	if state.blink >= BLINK then
++		state.blink = 0
++		state.antenna.light.Enabled = not state.antenna.light.Enabled
++	end
++
++	state.seconds += dt * (if count > 1 then SIGNAL.More else 1)
++	context.count(state.seconds)
++	if state.seconds >= state.needs then
++		return "done"
++	end
++	local quarter = math.floor(state.seconds / state.needs * 4)
++	if quarter > state.quarter then
++		state.quarter = quarter
++		context.play("UI", "Callout", state.at + Vector3.yAxis * 2)
++	end
++	if not state.called and state.seconds >= state.needs / 2 then
++		state.called = true
++		context.say("Keep it up. They can hear it too, so watch your backs.", 3)
++		local director = Registry.find("DirectorService")
++		if director then
++			director:callSurge()
++		end
++	end
++	return "going"
++end
++
++function Signal.stop(context: any, why: string)
++	local state = context.state
++	takeDown(state)
++	if why == "lost" then
++		context.say("We lost you. We will try again later.", 3)
++	elseif why == "done" then
++		local marker = mark("Drop", state.at - Vector3.yAxis * 0.1, Vector3.new(4, 0.2, 4), context.folder)
++		local drop = { state = {}, marker = marker, quiet = true }
++		local ok, landed, reason = pcall(SupplyDrop.start, drop)
++		state.drop = drop
++		state.dropLeft = DROP_STAYS
++		if not ok or landed == false then
++			warn(
++				"[JobService] the signal is through and no drop came: "
++					.. tostring(if ok then reason else landed)
++			)
++			takeDrop(state)
++		end
++		context.say(
++			if state.drop
++				then "Loud and clear. Supplies are coming down right where you are."
++				else "Loud and clear. Good work.",
++			4
++		)
++	end
++end
++
++function Signal.rest(context: any, dt: number): boolean
++	local state = context.state
++	if not state.drop then
++		return false
++	end
++	state.dropLeft -= dt
++	if state.dropLeft <= 0 then
++		takeDrop(state)
++		return false
++	end
++	return true
++end
++
++function Signal.clear(context: any)
++	takeDown(context.state)
++	takeDrop(context.state)
++end
++
++return Signal
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/server/Events/OpenGround.lua two/jobs/tree/src/server/Events/OpenGround.lua
 --- ground3/src/server/Events/OpenGround.lua	2026-12-28 04:15:40.000000000 +0000
 +++ two/jobs/tree/src/server/Events/OpenGround.lua	2026-12-28 06:08:07.545581668 +0000
@@ -1176,3 +1854,339 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  	}),
  }
  
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/tests/rig/scenarios/jobs_lost.luau two/jobs/tree/tests/rig/scenarios/jobs_lost.luau
+--- ground3/tests/rig/scenarios/jobs_lost.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/jobs/tree/tests/rig/scenarios/jobs_lost.luau	2026-12-28 06:13:25.103035348 +0000
+@@ -0,0 +1,89 @@
++--[[
++	jobs_lost — a job nobody does costs nothing, and a round that ends in the middle of one leaves nothing of it. In
++	between the pause of somebody alone: the count and the clock stand still for as long as it is.
++]]
++
++return {
++	seconds = 1500,
++	config = { studio = true },
++	run = function(S)
++		local checks = S.use("checks")
++		local Attributes = S.lib("Net/Attributes")
++		local Events = S.lib("Config/EventConfig")
++		local JOBS = S.lib("Config/ClassicConfig").Jobs
++		local GA = Attributes.Game
++		local jobs = S.service("JobService")
++		local tags = S.G.game:GetService("CollectionService")
++		local W = S.world()
++		local map = S.opt("map", "Zombieville")
++
++		local clients = S.round({ map = map, players = 1 })
++		local ana = clients[1]
++		S.expect(S.attr(GA.JobId) == "", "no job before the round")
++		S.ready(clients)
++		S.till(function()
++			return S.attr(GA.WavePhase) == "Active"
++		end, 90, "the first wave")
++		S.expect(checks.switch("Calm:on"))
++		S.wait(1)
++		local home = ana.root().Position
++		local profiles, stats = S.service("ProfileService"), S.service("StatsService")
++		local function bonus(c): number
++			return stats:get(c.player).bonus or 0
++		end
++		local function goal(): any
++			return tags:GetTagged(Attributes.JobGoalTag)[1]
++		end
++		local function folder(): any
++			return W:FindFirstChild("FL_Jobs")
++		end
++		local function count(): number
++			return S.attr(GA.JobCount) or -1
++		end
++		-- The horde's first cares are not what this is about: somebody keeps them on their feet.
++		local stopHelp = checks.help(clients)
++
++		local ok, said
++		-- ── nobody does it, and the round ends in the middle of one ─────────
++		ok, said = checks.switch("Job:Signal")
++		S.expect(ok, "Job:Signal: %s", tostring(said))
++		if ok then
++			local purse = profiles:getDollars(ana.player)
++			S.expect(S.attr(GA.JobTarget) == JOBS.Signal.Alone, "alone it is %s s", tostring(S.attr(GA.JobTarget)))
++			local at = goal().Position - vector.create(0, 3, 0)
++			ana.place(at + vector.create(2, 3, 0))
++			S.wait(3)
++			local left = S.attr(GA.JobEndsAt) - W:GetServerTimeNow()
++			ana.fire("SetPause", true)
++			S.till(function()
++				return S.attr(GA.Paused) == true
++			end, 3, "the pause")
++			local had = count()
++			S.wait(60)
++			S.expect(count() == had and had >= 2, "in the pause it went from %d to %d", had, count())
++			ana.fire("SetPause", false)
++			S.till(function()
++				return S.attr(GA.Paused) ~= true
++			end, 3, "it goes on")
++			ana.place(home)
++			S.wait(0.5)
++			local now = S.attr(GA.JobEndsAt) - W:GetServerTimeNow()
++			S.expect(math.abs(left - now) < 2, "%.0f s were left before it and %.0f after", left, now)
++			purse = profiles:getDollars(ana.player)
++			S.wait(now + 1)
++			S.expect(S.attr(GA.JobId) == "", "time is up and it is gone (%s)", tostring(S.attr(GA.JobId)))
++			S.expect(goal() == nil and folder():FindFirstChild("Signal") == nil, "with its circle")
++			S.expect(jobs:tally().done == jobs:tally().asked - 1, "it was not done")
++			S.expect(profiles:getDollars(ana.player) <= purse + 40, "and pays nothing")
++		end
++		ok, said = checks.switch("Job:Signal")
++		S.log("and once more: %s", tostring(said))
++		stopHelp()
++		S.service("RoundService"):endRound("Defeat")
++		S.wait(1)
++		S.expect(S.attr(GA.JobId) == "" and goal() == nil and folder() == nil, "nothing of it is left after the round")
++		S.expect(jobs:refuses(Events.get("BonusObjective")) == false, "and nothing waits any more")
++		ok, said = checks.switch("Job:Signal")
++		S.expect(not ok, "between rounds there is none")
++	end,
++}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/tests/rig/scenarios/jobs_nest.luau two/jobs/tree/tests/rig/scenarios/jobs_nest.luau
+--- ground3/tests/rig/scenarios/jobs_nest.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/jobs/tree/tests/rig/scenarios/jobs_nest.luau	2026-12-28 06:13:25.071035346 +0000
+@@ -0,0 +1,103 @@
++--[[
++	jobs_nest — THE NEST (Events/Jobs/Nest): laid, counted down, awake after the first of them, and paid; and one that
++	is still asleep when the round ends goes with it.
++]]
++
++return {
++	seconds = 1500,
++	config = { studio = true },
++	run = function(S)
++		local checks = S.use("checks")
++		local Attributes = S.lib("Net/Attributes")
++		local Events = S.lib("Config/EventConfig")
++		local JOBS = S.lib("Config/ClassicConfig").Jobs
++		local GA = Attributes.Game
++		local jobs = S.service("JobService")
++		local tags = S.G.game:GetService("CollectionService")
++		local W = S.world()
++		local map = S.opt("map", "Zombieville")
++
++		local clients = S.round({ map = map, players = 2 })
++		local ana, ben = clients[1], clients[2]
++		S.expect(S.attr(GA.JobId) == "", "no job before the round")
++		S.ready(clients)
++		S.till(function()
++			return S.attr(GA.WavePhase) == "Active"
++		end, 90, "the first wave")
++		S.expect(checks.switch("Calm:on"))
++		S.wait(1)
++		local home = ana.root().Position
++		local profiles, stats = S.service("ProfileService"), S.service("StatsService")
++		local function bonus(c): number
++			return stats:get(c.player).bonus or 0
++		end
++		local function goal(): any
++			return tags:GetTagged(Attributes.JobGoalTag)[1]
++		end
++		local function folder(): any
++			return W:FindFirstChild("FL_Jobs")
++		end
++		local function count(): number
++			return S.attr(GA.JobCount) or -1
++		end
++		-- The horde's first cares are not what this is about: somebody keeps them on their feet.
++		local stopHelp = checks.help(clients)
++
++		-- ── THE NEST ────────────────────────────────────────────────────────
++		-- It lies as in the breaks it is made for; and a wave's own dead are not counted for it.
++		ana.place(home)
++		ben.place(home + vector.create(4, 0, 0))
++		S.wait(1)
++		ok, said = checks.switch("Job:Nest")
++		S.log("Job:Nest: %s", tostring(said))
++		if ok then
++			S.wait(0.3)
++			local target = S.attr(GA.JobTarget)
++			S.expect(
++				S.attr(GA.JobId) == "Nest" and target >= 3 and target <= JOBS.Nest.Team,
++				"%s of them",
++				tostring(target)
++			)
++			local infected = S.service("InfectedService")
++			local lie = {}
++			for _, body in infected:getAlive() do
++				if infected:isDormant(body) then
++					table.insert(lie, body)
++				end
++			end
++			S.expect(#lie >= target, "%d are asleep", #lie)
++			S.expect(goal() ~= nil, "a sign stands over them")
++			local ctx = S.lib("Types")
++				.newDamageContext({ attacker = ana.player, damageType = "Bullet", weaponId = "M9" })
++			infected:damage(lie[1], 9999, ctx)
++			S.wait(0.8)
++			S.expect(count() == 1, "one down is %d", count())
++			S.expect(goal() == nil, "awake they need no sign")
++			-- A pause: the count and the clock stand still.
++			for index = 2, #lie do
++				infected:damage(lie[index], 9999, ctx)
++			end
++			S.till(function()
++				return S.attr(GA.JobCount) == target
++			end, 3, "all of them")
++			S.wait(3)
++			S.expect(jobs:tally().done == 2, "two done")
++		else
++			S.expect(string.find(tostring(said), "no place") ~= nil, "Job:Nest: %s", tostring(said))
++		end
++
++		-- And one that nobody has touched when the round ends.
++		if ok then
++			S.till(function()
++				return S.attr(GA.JobId) == ""
++			end, 10, "the counter is free")
++			ok, said = checks.switch("Job:Nest")
++			S.log("another: %s", tostring(said))
++		end
++		stopHelp()
++		S.service("RoundService"):endRound("Defeat")
++		S.wait(1)
++		S.expect(S.attr(GA.JobId) == "" and goal() == nil and folder() == nil, "nothing is left of it")
++		S.expect(S.service("SleeperService"):getNestCount() == 0, "no nest is left")
++	end,
++}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/tests/rig/scenarios/jobs_signal.luau two/jobs/tree/tests/rig/scenarios/jobs_signal.luau
+--- ground3/tests/rig/scenarios/jobs_signal.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/jobs/tree/tests/rig/scenarios/jobs_signal.luau	2026-12-28 06:13:25.127035349 +0000
+@@ -0,0 +1,132 @@
++--[[
++	jobs_signal — THE SIGNAL (Events/Jobs/Signal), measured to the second with one, with two and with nobody in the
++	circle; the pay, its supply drop and how that goes again, the events that wait for a job and those that do not.
++]]
++
++return {
++	seconds = 1500,
++	config = { studio = true },
++	run = function(S)
++		local checks = S.use("checks")
++		local Attributes = S.lib("Net/Attributes")
++		local Events = S.lib("Config/EventConfig")
++		local JOBS = S.lib("Config/ClassicConfig").Jobs
++		local GA = Attributes.Game
++		local jobs = S.service("JobService")
++		local tags = S.G.game:GetService("CollectionService")
++		local W = S.world()
++		local map = S.opt("map", "Zombieville")
++
++		local clients = S.round({ map = map, players = 2 })
++		local ana, ben = clients[1], clients[2]
++		S.expect(S.attr(GA.JobId) == "", "no job before the round")
++		S.ready(clients)
++		S.till(function()
++			return S.attr(GA.WavePhase) == "Active"
++		end, 90, "the first wave")
++		S.expect(checks.switch("Calm:on"))
++		S.wait(1)
++		local home = ana.root().Position
++		local profiles, stats = S.service("ProfileService"), S.service("StatsService")
++		local function bonus(c): number
++			return stats:get(c.player).bonus or 0
++		end
++		local function goal(): any
++			return tags:GetTagged(Attributes.JobGoalTag)[1]
++		end
++		local function folder(): any
++			return W:FindFirstChild("FL_Jobs")
++		end
++		local function count(): number
++			return S.attr(GA.JobCount) or -1
++		end
++		-- The horde's first cares are not what this is about: somebody keeps them on their feet.
++		local stopHelp = checks.help(clients)
++
++		-- ── THE SIGNAL ──────────────────────────────────────────────────────
++		S.expect(jobs:refuses(Events.get("SupplyDrop")) == false, "nothing has to wait before there is a job")
++		local ok, said = checks.switch("Job:Signal")
++		S.log("Job:Signal: %s", tostring(said))
++		S.expect(ok, "Job:Signal: %s", tostring(said))
++		S.wait(0.3)
++		S.expect(S.attr(GA.JobId) == "Signal", "the job is %s", tostring(S.attr(GA.JobId)))
++		S.expect(
++			S.attr(GA.JobTarget) == JOBS.Signal.Seconds,
++			"%s seconds are asked for",
++			tostring(S.attr(GA.JobTarget))
++		)
++		S.expect(jobs:isOn() and jobs:current() == "Signal", "the service says so too")
++		local at = goal().Position - vector.create(0, 3, 0)
++		local away = vector.magnitude((at - home) * vector.create(1, 0, 1))
++		S.log("%.0f studs away, at %s", away, tostring(at))
++		S.expect(away > JOBS.Near - 15 and away < JOBS.Far + 15, "it is %.0f studs away", away)
++		S.expect(jobs:refuses(Events.get("SupplyDrop")), "the supply drop waits for it")
++		S.expect(jobs:refuses(Events.get("BonusObjective")), "and the bonus")
++		S.expect(not jobs:refuses(Events.get("HeavyRain")), "the rain does not")
++		S.expect(not jobs:refuses(Events.get("Knocking")), "nor the knocking")
++		local ends = S.attr(GA.JobEndsAt) - W:GetServerTimeNow()
++		S.expect(ends > 60 and ends <= JOBS.Most[1], "there are %.0f s for it", ends)
++
++		S.wait(3)
++		S.expect(count() == 0, "with nobody there it counts nothing (%d)", count())
++		ana.place(at + vector.create(2, 3, 0))
++		S.wait(4.1)
++		S.expect(count() == 4 or count() == 3, "four seconds alone in it are %d", count())
++		-- Over it, on another floor, and just outside: neither is in it.
++		local had = count()
++		ana.place(at + vector.create(JOBS.Signal.Radius + 1.5, 3, 0))
++		S.wait(2)
++		S.expect(count() <= had + 1, "outside of the band nothing counts (%d after %d)", count(), had)
++		had = count()
++		ana.place(at + vector.create(2, 3, 0))
++		ben.place(at + vector.create(-2, 3, 0))
++		S.wait(4.1)
++		S.expect(count() - had >= 5 and count() - had <= 7, "two in it for four seconds are %d", count() - had)
++		local before = {}
++		for _, c in clients do
++			before[c] = { dollars = profiles:getDollars(c.player), bonus = bonus(c) }
++		end
++		S.till(function()
++			return count() >= JOBS.Signal.Seconds
++		end, 12, "it is done")
++		S.wait(0.3)
++		S.expect(S.attr(GA.JobId) == "Signal", "the finished count stays up a moment")
++		S.expect(goal() == nil, "the sign goes at once")
++		for _, c in clients do
++			S.expect(
++				profiles:getDollars(c.player) - before[c].dollars >= JOBS.Dollars,
++				"%s got $%d",
++				c.name,
++				profiles:getDollars(c.player) - before[c].dollars
++			)
++			S.expect(bonus(c) == before[c].bonus + 1, "%s has %d bonus goals", c.name, bonus(c))
++			local notice = c.last.Notice and c.last.Notice[1]
++			S.expect(
++				notice and string.find(notice.text, "SIGNAL DONE") ~= nil,
++				"%s reads %s",
++				c.name,
++				tostring(notice and notice.text)
++			)
++		end
++		S.expect(jobs:tally().done == 1 and jobs:tally().asked == 1, "one asked for and one done")
++		local function near(): number
++			local found = 0
++			for _, pickup in tags:GetTagged(Attributes.PickupTag) do
++				if vector.magnitude(pickup:GetPivot().Position - at) < 8 then
++					found += 1
++				end
++			end
++			return found
++		end
++		S.expect(near() >= 4, "%d things lie in the circle", near())
++		S.wait(2.5)
++		S.expect(S.attr(GA.JobId) == "" and not jobs:isOn(), "then the counter is free again")
++		S.expect(folder() and folder():FindFirstChild("Signal") == nil, "the circle and its antenna are gone")
++		S.wait(50)
++		S.expect(near() >= 1, "after fifty seconds the drop is there")
++		S.wait(12)
++		S.expect(near() == 0, "after a minute it is not (%d)", near())
++
++		stopHelp()
++	end,
++}

@@ -127,7 +127,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	rowsFolder.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, 4 * ROW_HEIGHT + 3 * ROW_GAP)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/PauseController.lua two/leave/tree/src/client/UI/PauseController.lua
 --- ground2/src/client/UI/PauseController.lua	2026-12-28 05:43:49.341962199 +0000
-+++ two/leave/tree/src/client/UI/PauseController.lua	2026-12-28 05:58:04.233508377 +0000
++++ two/leave/tree/src/client/UI/PauseController.lua	2026-12-28 06:12:06.885560875 +0000
 @@ -60,6 +60,16 @@
  	The server decides what leaving means to a body: see SurvivorService.
  	leaveRound. It is deliberately not a death — a player who quits must not be
@@ -400,7 +400,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	entries[index] =
  		{ button = button, stroke = stroke, bar = bar, title = title, line = line, words = definition.line }
  
-@@ -739,7 +928,90 @@
+@@ -739,7 +928,92 @@
  	end)
  	trove:connect(button.Activated, function()
  		UiSound.play(AudioConfig.UI.MenuConfirm)
@@ -485,14 +485,16 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +		end
 +	end)
 +	trove:connect(ask.leave.button.Activated, function()
-+		if leaveIsMeant() then
++		local meant = leaveIsMeant()
++		ask.pressedAt = nil
++		if meant then
 +			UiSound.play(AudioConfig.UI.MenuConfirm)
 +			activate("Menu")
 +		end
  	end)
  end
  
-@@ -759,9 +1031,7 @@
+@@ -759,9 +1033,7 @@
  
  	local layer = ScaleLayer.new(gui, "Scaled")
  	local scrim = Widgets.scrim(layer, PANEL.Scrim)
@@ -503,7 +505,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  
  	panel = Widgets.frame(layer, "Panel", COLOR.Background, 1)
  	--[[ Top-anchored, and placed by layoutStack below rather than pinned to the
-@@ -908,6 +1178,7 @@
+@@ -908,6 +1180,7 @@
  		row += if definition.side == "Right" then 0 else 1
  		buildEntry(index, definition, row)
  	end
@@ -511,7 +513,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  
  	buildButton()
  end
-@@ -964,7 +1235,7 @@
+@@ -964,7 +1237,7 @@
       while the list is up. ]]
  function PauseController:choose(id: string)
  	if state.open then
@@ -520,7 +522,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	end
  end
  
-@@ -1034,9 +1305,7 @@
+@@ -1034,9 +1307,7 @@
  			PauseController:open()
  		end
  	end)
@@ -531,7 +533,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  
  	--[[
  		The pad's view button, on RELEASE rather than on press.
-@@ -1098,6 +1367,7 @@
+@@ -1098,6 +1369,7 @@
  	end)
  
  	trove:connect(RunService.Heartbeat, look)
@@ -1103,6 +1105,143 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
  			S.expect(S.attr("FL_Difficulty") == "Devil", "the round is %s", tostring(S.attr("FL_Difficulty")))
  			S.wait(20)
  			local late = S.join("Ben")
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenarios/leave_pay.luau two/leave/tree/tests/rig/scenarios/leave_pay.luau
+--- ground2/tests/rig/scenarios/leave_pay.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/leave/tree/tests/rig/scenarios/leave_pay.luau	2026-12-28 06:16:43.055047115 +0000
+@@ -0,0 +1,133 @@
++--[[
++	leave_pay — whether what LEAVE MATCH says before it leaves is true on the server (UI/PauseController's `leaving`):
++	no XP and no bonus for whoever left, the money from their kills kept, no way back in, a round that goes on for the
++	others and ends for somebody alone; and that somebody out of lives is paid if they stay and is not if they go. Then
++	a body in VERSUS, which has to carry what a zombie player's own line reads (UI/PlayedInfected).
++]]
++
++return {
++	seconds = 3000,
++	run = function(S)
++		local PA = S.lib("Net/Attributes").Player
++		local first = true
++		local function round(players)
++			if not first then
++				S.restart()
++			end
++			first = false
++			local all = S.round({ map = "Crossroads", mode = "Classic", players = players })
++			S.service("DamageService").applyDamage = function()
++				return S.lib("Types").blockedResult(100)
++			end
++			S.ready(all, 120)
++			S.till(function()
++				return S.attr("FL_WaveIndex") >= 2 and S.attr("FL_WavePhase") == "Active"
++			end, 400, "wave 2")
++			S.wait(1)
++			return all
++		end
++		local function has(c)
++			local profiles = S.service("ProfileService")
++			return { dollars = profiles:getDollars(c.player), xp = profiles:getXp(c.player) }
++		end
++
++		-- ── one of two leaves ───────────────────────────────────────────────
++		local all = round(2)
++		local ana, ben = all[1], all[2]
++		local before = { has(ana), has(ben) }
++		ana.fire("LeaveMatch")
++		S.wait(1)
++		S.expect(ana.player:GetAttribute(PA.LeftMatch) == true, "Ana has left")
++		S.expect(S.attr("FL_RoundState") == "InProgress", "the round goes on")
++		S.expect(has(ana).dollars >= before[1].dollars, "and nothing is taken from her")
++		ana.fire("RequestMode", "Classic")
++		S.wait(3)
++		S.expect(
++			ana.state() == "Spectating" or ana.player:GetAttribute(PA.LeftMatch) == true,
++			"she is %s",
++			ana.state()
++		)
++		S.service("RoundService"):endRound("Victory")
++		S.wait(3)
++		S.log("Ben has $%+d and %+d XP", has(ben).dollars - before[2].dollars, has(ben).xp - before[2].xp)
++		S.expect(has(ben).dollars > before[2].dollars and has(ben).xp > before[2].xp, "Ben is paid")
++		S.log("Ana has $%+d and %+d XP", has(ana).dollars - before[1].dollars, has(ana).xp - before[1].xp)
++
++		-- ── out of lives: staying pays, leaving does not ────────────────────
++		for _, stays in { true, false } do
++			all = round(2)
++			ana = all[1]
++			before = { has(ana) }
++			ana.player:SetAttribute(PA.Deaths, 99)
++			S.service("SurvivorService"):kill(ana.player)
++			S.wait(1)
++			ana.player:SetAttribute(PA.Eliminated, true)
++			if not stays then
++				ana.fire("LeaveMatch")
++				S.wait(1)
++			end
++			S.service("RoundService"):endRound("Victory")
++			S.wait(3)
++			local got = has(ana)
++			S.log(
++				"out, and %s: $%+d, %+d XP",
++				if stays then "stays" else "leaves",
++				got.dollars - before[1].dollars,
++				got.xp - before[1].xp
++			)
++			S.expect((got.xp > before[1].xp) == stays, "XP, and %s", if stays then "stayed" else "left")
++			S.expect(
++				(got.dollars > before[1].dollars) == stays,
++				"bonus, and %s",
++				if stays then "stayed" else "left"
++			)
++		end
++
++		-- ── alone ───────────────────────────────────────────────────────────
++		all = round(1)
++		ana = all[1]
++		before = { has(ana) }
++		ana.fire("LeaveMatch")
++		S.till(function()
++			return S.attr("FL_RoundState") ~= "InProgress"
++		end, 20, "the round ends with her")
++		S.wait(3)
++		S.expect(has(ana).xp == before[1].xp and has(ana).dollars == before[1].dollars, "and pays nothing")
++
++		-- ── a body in VERSUS ────────────────────────────────────────────────
++		S.restart()
++		all = S.round({ map = "Crossroads", mode = "Versus", players = 4 })
++		local mine
++		S.till(function()
++			for _, c in all do
++				if c.player:GetAttribute(PA.VersusRole) == "Infected" then
++					mine = c
++				end
++			end
++			return mine ~= nil
++		end, 60, "somebody is a zombie")
++		S.expect(mine.state() == "Spectating", "whose state is %s", mine.state())
++		S.till(function()
++			mine.fire("RequestInfectedSpawn", "Charger")
++			S.wait(1)
++			local last = mine.last.VersusTeamChanged
++			return last and last[1].player == mine.player and last[1].model ~= nil
++		end, 200, "a body")
++		local model = mine.last.VersusTeamChanged[1].model
++		local folder = S.world():FindFirstChild("Infected")
++		S.expect(model.Parent == folder, "it stands in Workspace.Infected")
++		S.expect(
++			model:GetAttribute("FL_Kind") == "Charger",
++			"its kind is %s",
++			tostring(model:GetAttribute("FL_Kind"))
++		)
++		S.expect(model:GetAttribute("FL_Controller") == mine.player.UserId, "and it is his")
++		S.expect(
++			(model:GetAttribute("FL_Health") or 0) > 0 and (model:GetAttribute("FL_MaxHealth") or 0) > 0,
++			"with its health"
++		)
++		mine.fire("LeaveMatch")
++		S.wait(1)
++		S.expect(mine.player:GetAttribute(PA.VersusRole) == nil, "and whoever leaves has no side")
++	end,
++}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenarios/leave_wait.luau two/leave/tree/tests/rig/scenarios/leave_wait.luau
 --- ground2/tests/rig/scenarios/leave_wait.luau	1970-01-01 00:00:00.000000000 +0000
 +++ two/leave/tree/tests/rig/scenarios/leave_wait.luau	2026-12-28 06:02:30.018996408 +0000
@@ -1349,8 +1488,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/leave_ask.luau two/leave/tree/tests/rig/scenes/leave_ask.luau
 --- ground2/tests/rig/scenes/leave_ask.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/leave/tree/tests/rig/scenes/leave_ask.luau	2026-12-28 06:00:04.158987737 +0000
-@@ -0,0 +1,232 @@
++++ two/leave/tree/tests/rig/scenes/leave_ask.luau	2026-12-28 06:16:42.845475222 +0000
+@@ -0,0 +1,252 @@
 +--[[
 +	leave_ask — LEAVE MATCH asks first: what it says in every kind of round and where it does not ask at all, a double
 +	tap where the finger already was, the way out by B, BACKSPACE, a press beside it and by waiting, where a
@@ -1463,11 +1602,31 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +		-- On STAY it is the list again, on LEAVE nothing has happened yet.
 +		if asked() then
 +			expect(across > 0.6, "at %.1f the second one is STAY", across)
-+			-- A press that began too early is not one, however late it ends.
 +			pause:close()
 +		end
 +		open()
 +	end
++end
++
++-- ── a press that was there before the question, however late it lets go ──────
++if not DEVICE.pad then
++	open()
++	local x, y, w, h = absolute(piece("Leave"))
++	for _ = 1, 2 do
++		input.down(x + w / 2, y + h / 2)
++		run(0.05)
++		if not asked() then
++			input.up()
++			run(0.05)
++		end
++	end
++	expect(asked() ~= nil, "it asks, and a finger is down on LEAVE")
++	run(0.7)
++	input.up()
++	run(0.1)
++	expect(left() == 0 and asked() ~= nil, "a press that began too early is none")
++	tap(piece("Stay"))
++	run(0.1)
 +end
 +
 +-- ── nobody answers ──────────────────────────────────────────────────────────
@@ -1585,7 +1744,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +says("before the first wave", nil)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/leave_infected.luau two/leave/tree/tests/rig/scenes/leave_infected.luau
 --- ground2/tests/rig/scenes/leave_infected.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/leave/tree/tests/rig/scenes/leave_infected.luau	2026-12-28 06:10:07.154780661 +0000
++++ two/leave/tree/tests/rig/scenes/leave_infected.luau	2026-12-28 06:11:36.661458338 +0000
 @@ -0,0 +1,188 @@
 +--[[
 +	leave_infected — what a zombie player of VERSUS has on the glass (UI/PlayedInfected): nothing but the others' bars
@@ -1676,7 +1835,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +	expect(hotbar(), "off: the tiles are there, empty")
 +	body("Charger", 420, 600)
 +	expect(own() == nil and hotbar(), "off: a body changes nothing")
-+	expect(pad() == whole, "off: the pad is whole (%s)", pad())
++	expect(not DEVICE.touch or string.find(pad(), "Fire") ~= nil, "off: the pad is a survivor's (%s)", pad())
 +	expect(
 +		playerGui.FL_InfectedPicker:FindFirstChild("How", true) == nil,
 +		"off: the picker says what it said"

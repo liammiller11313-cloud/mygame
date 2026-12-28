@@ -1,3 +1,1237 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/client/Effects/InfectedMotion.lua two/tear/tree/src/client/Effects/InfectedMotion.lua
+--- ground3/src/client/Effects/InfectedMotion.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/tear/tree/src/client/Effects/InfectedMotion.lua	2026-12-28 06:14:40.279039817 +0000
+@@ -9,6 +9,9 @@
+ 	  claw    a Common's. The server only counts it (Attributes.Infected.Claw). Both arms
+ 	          are drawn up and swung down through the front, one hand ahead of the other,
+ 	          the chest goes in after them, and the hands are down as the damage lands.
++	  tear    a Common's at a piece of wood, counted in Attributes.Infected.Tear. Both hands go
++	          up onto it and take hold, the body hauls once and once more with all it has, the
++	          head shaking, and as the wood gives the hands fly up over its head.
+ 	  arms    a special's. The server really raises those for a wind-up and lowers them as
+ 	          the blow lands. Here they swing up and strike down instead of jumping.
+ 	  reel    a shove (Attributes.Infected.Shoved): thrown the way the push went with the
+@@ -39,6 +42,7 @@
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ 
+ local Shared = ReplicatedStorage:WaitForChild("Shared")
++local ClassicConfig = require(Shared.Config.ClassicConfig)
+ local Enums = require(Shared.Enums)
+ local InfectedConfig = require(Shared.Config.InfectedConfig)
+ 
+@@ -76,6 +80,66 @@
+ 	HeadTwist = 0.7,
+ })
+ 
++--[[
++	A haul at a piece of wood, as what everything is at a moment of it. Seconds; degrees: the
++	leading arm and the other one up from hanging, the chest forward, the shoulder of the
++	leading hand back; how far an elbow is bent, on a body that has some; and how much it has
++	its feet apart to pull from, 0 to 1. The first row is where it comes from, whatever that is.
++
++	The wood gives on the server at ClassicConfig.Tear.Haul, which is the row marked so. The
++	next haul comes about half a second later and starts from wherever this one has got to.
++]]
++type Pose = {
++	at: number,
++	lead: number,
++	other: number,
++	lean: number,
++	pull: number,
++	elbow: number,
++	brace: number,
++}
++
++local HAUL = ClassicConfig.Tear.Haul
++
++local function pose(
++	at: number,
++	lead: number,
++	other: number,
++	lean: number,
++	pull: number,
++	elbow: number,
++	brace: number
++): Pose
++	return table.freeze({
++		at = at,
++		lead = math.rad(lead),
++		other = math.rad(other),
++		lean = math.rad(lean),
++		pull = math.rad(pull),
++		elbow = math.rad(elbow),
++		brace = brace,
++	}) :: Pose
++end
++
++local TEAR = table.freeze({
++	pose(HAUL * 0.24, 102, 82, 14, -10, 6, 0.5), -- up onto it
++	pose(HAUL * 0.35, 96, 78, 15, -4, 12, 0.8), -- and hold
++	pose(HAUL * 0.58, 88, 72, -10, 12, 52, 1), -- the first haul
++	pose(HAUL * 0.72, 95, 80, 6, -6, 20, 0.9), -- it holds, and pulls it back in
++	pose(HAUL, 84, 74, -17, 14, 74, 1), -- with all it has: here it gives
++	pose(HAUL + 0.13, 156, 138, -18, 6, 22, 0.8), -- the hands fly up over its head
++	pose(HAUL + 0.34, 74, 60, 5, 0, 24, 0.5),
++	pose(HAUL + 0.52, 58, 50, 6, 0, 16, 0.4), -- ready for the next
++	pose(HAUL + 0.95, 0, 0, 0, 0, 0, 0),
++})
++-- From when to when it has hold of it: the head shakes so long, this far and this fast.
++local GRIPS, GIVES = TEAR[2].at, TEAR[5].at
++local SHAKE = math.rad(13)
++local SHAKES = 44 -- radians a second
++-- One foot out in front and the other behind it, and the knee of the front one, on a body that has some.
++local BRACE = math.rad(24)
++local BRACE_KNEE = math.rad(30)
++
+ local ARMS = table.freeze({
+ 	Raise = 0.16, -- a special's, up to where the server holds them
+ 	Raised = math.rad(40), -- the server moving an arm by more than this means a wind-up
+@@ -184,6 +248,19 @@
+ 	joint: Joint,
+ 	height: number, -- how far up in front the server holds it, from hanging
+ 	lift: number, -- and how much further up it is drawn
++	elbow: Joint?, -- an R15 body's, which only a haul bends
++	bend: number, -- and how far it is
++}
++
++--[[ One haul at a piece of wood: how old it is, which arm leads, and where everything was. ]]
++type Haul = {
++	age: number,
++	lead: number,
++	from: { number },
++	bent: { number },
++	leanFrom: number,
++	twistFrom: number,
++	braceFrom: number,
+ }
+ 
+ --[[ One swing of the arms: up from where each is to its `top`, then down through the front
+@@ -227,6 +304,9 @@
+ 
+ 	clock: number,
+ 	swing: Swing?,
++	haul: Haul?, -- and never both
++	brace: number, -- how far its feet are apart, and which one is in front: 1 the right, -1 the left
++	braceSide: number,
+ 	lean: number, -- as last drawn, forward
+ 	twist: number,
+ 
+@@ -347,7 +427,8 @@
+ 	{ "Left Leg", "LeftUpperLeg", "LeftLowerLeg" },
+ 	{ "Right Leg", "RightUpperLeg", "RightLowerLeg" },
+ }
+-local SHOULDERS = { { "Left Arm", "LeftUpperArm" }, { "Right Arm", "RightUpperArm" } }
++local SHOULDERS =
++	{ { "Left Arm", "LeftUpperArm", "LeftLowerArm" }, { "Right Arm", "RightUpperArm", "RightLowerArm" } }
+ 
+ --[[
+ 	A body's state, made once its joints are all here.
+@@ -391,6 +472,9 @@
+ 		buckledWay = 1,
+ 		clock = 0,
+ 		swing = nil,
++		haul = nil,
++		brace = 0,
++		braceSide = 1,
+ 		lean = 0,
+ 		twist = 0,
+ 		shovedUntil = 0,
+@@ -409,7 +493,13 @@
+ 	for _, names in SHOULDERS do
+ 		local joint = jointOf(motors[names[1]] or motors[names[2]])
+ 		if joint then
+-			table.insert(motion.arms, { joint = joint, height = heightOf(joint), lift = 0 })
++			table.insert(motion.arms, {
++				joint = joint,
++				height = heightOf(joint),
++				lift = 0,
++				elbow = jointOf(motors[names[3]]),
++				bend = 0,
++			})
+ 		end
+ 	end
+ 	for index, names in LEGS do
+@@ -442,6 +532,7 @@
+ 	end
+ 	-- The left shoulder goes back with a turn about +Y, and the left arm is the first.
+ 	local side = if lead == 1 then 1 else -1
++	motion.haul = nil
+ 	motion.swing = {
+ 		age = 0,
+ 		raise = raise,
+@@ -470,6 +561,42 @@
+ 	begin(motion, lead, CLAW.Raise, CLAW.Raise, CLAW.Raise + CLAW.Strike + CLAW.Settle, top, 1)
+ end
+ 
++--[[ A Common hauls at a piece of wood, for the `count`-th time in its life. ]]
++function InfectedMotion.tear(motion: Motion, count: number)
++	local lead = (count + motion.hand) % 2 + 1
++	local from, bent = {}, {}
++	for index, arm in motion.arms do
++		from[index] = arm.lift
++		bent[index] = arm.bend
++	end
++	motion.swing = nil
++	motion.haul = {
++		age = 0,
++		lead = lead,
++		from = from,
++		bent = bent,
++		leanFrom = motion.lean,
++		twistFrom = motion.twist,
++		braceFrom = motion.brace,
++	}
++	if motion.brace == 0 then
++		motion.braceSide = if motion.hand == 1 then 1 else -1
++	end
++end
++
++--[[ Which two rows of TEAR a haul is between, and how far. No row before the first. ]]
++local function rowsAt(age: number): (Pose?, Pose?, number)
++	local before: Pose? = nil
++	for _, row in TEAR do
++		if age < row.at then
++			local since = if before then before.at else 0
++			return before, row, smooth((age - since) / (row.at - since))
++		end
++		before = row
++	end
++	return before, nil, 1
++end
++
+ local function letGo(motion: Motion)
+ 	begin(motion, motion.hand + 1, ARMS.LetGo, math.huge, ARMS.LetGo, { 0, 0 }, 0)
+ end
+@@ -562,7 +689,7 @@
+ function InfectedMotion.shove(motion: Motion, push: Vector3, seconds: number, calm: boolean)
+ 	motion.shovedUntil = motion.clock + seconds
+ 	local swing = motion.swing
+-	if swing and swing.over < math.huge then
++	if motion.haul or (swing and swing.over < math.huge) then
+ 		letGo(motion)
+ 	end
+ 	if calm or push.Magnitude < 0.05 then
+@@ -646,6 +773,22 @@
+ 	return Vector3.new(-motion.flingWay * FLING.Arm * amount, 0, side * FLING.Out * amount)
+ end
+ 
++--[[ The feet of one that pulls at something: one out in front, the other behind it. An R6 leg is
++     one piece, so it goes out half as far, or its foot is seen to leave the floor. `under` is what
++     an R6 body's legs already do under the chest. ]]
++local function standApart(motion: Motion, brace: number, under: Vector3)
++	motion.brace = brace
++	for index, leg in motion.legs do
++		local front = (if index == 2 then 1 else -1) == motion.braceSide
++		if motion.pelvis then
++			put(leg.hip, Vector3.xAxis * (BRACE * brace * (if front then 1 else -0.7)))
++			put(leg.knee, Vector3.xAxis * (if front then -BRACE_KNEE * brace else 0))
++		else
++			put(leg.hip, under + Vector3.xAxis * (BRACE * 0.55 * brace * (if front then 1 else -1)))
++		end
++	end
++end
++
+ -- ── every frame ─────────────────────────────────────────────────────────────
+ 
+ --[[ One step of the spring. `kicked` is false while a shove carries the body: that has a
+@@ -733,6 +876,26 @@
+ 			lean, twist = chestAt(swing)
+ 		end
+ 	end
++	local haul = motion.haul
++	local before: Pose?, after: Pose?, share = nil, nil, 0
++	local shake, brace = 0, 0
++	if haul then
++		haul.age += dt
++		before, after, share = rowsAt(haul.age)
++		if after then
++			local side = if haul.lead == 1 then 1 else -1
++			lean = between(if before then before.lean else haul.leanFrom, after.lean, share)
++			twist = between(if before then before.pull * side else haul.twistFrom, after.pull * side, share)
++			brace = between(if before then before.brace else haul.braceFrom, after.brace, share)
++			if haul.age > GRIPS and haul.age < GIVES then
++				local held = (haul.age - GRIPS) / (GIVES - GRIPS)
++				shake = SHAKE * math.sin(motion.clock * SHAKES) * math.sin(held * math.pi)
++			end
++		else
++			motion.haul = nil
++			haul = nil
++		end
++	end
+ 	motion.lean, motion.twist = lean, twist
+ 
+ 	local over = if calm then Vector3.zero else overNow(motion, 0)
+@@ -742,6 +905,17 @@
+ 		if swing then
+ 			lift = liftAt(swing, index, swing.age - (if index == swing.lead then 0 else CLAW.Lag))
+ 		end
++		local bend = 0
++		if haul and after then
++			local leads = index == haul.lead
++			-- The last row is hanging, wherever the server has that; the others are up from there.
++			local function up(row: Pose): number
++				local angle = if leads then row.lead else row.other
++				return if angle > 0 then angle - arm.height else 0
++			end
++			lift = between(if before then up(before) else haul.from[index], up(after), share)
++			bend = between(if before then before.elbow else haul.bent[index], after.elbow, share)
++		end
+ 		if reeling then
+ 			-- Whichever has the arm higher: a claw that was on its way, or the shove.
+ 			local thrown = REEL.Arms * CLAW.Top * (if index == motion.hand + 1 then 1 else REEL.OtherArm)
+@@ -749,6 +923,10 @@
+ 		end
+ 		arm.lift = lift
+ 		put(arm.joint, Vector3.xAxis * lift + flung(motion, index))
++		if bend ~= arm.bend then
++			arm.bend = bend
++			put(arm.elbow, Vector3.xAxis * bend)
++		end
+ 	end
+ 
+ 	if sways and not calm then
+@@ -763,7 +941,7 @@
+ 		chest = Vector3.new(-(pitch + lean), twist, -roll) + over * REEL.Chest
+ 		head = Vector3.new(
+ 			pitch * SWAY.Head + lean * CLAW.HeadLean,
+-			-twist * CLAW.HeadTwist,
++			-twist * CLAW.HeadTwist + shake,
+ 			roll * SWAY.Head
+ 		) + overNow(motion, REEL.HeadLag) * REEL.Head
+ 		chest = heldTo(chest, MOST) * motion.small
+@@ -775,8 +953,15 @@
+ 	local legs = Vector3.new(-chest.X * back, 0, -chest.Z * back)
+ 	local leaning, looking, down = buckle(motion, legs)
+ 	if not motion.buckled then
+-		for _, hip in motion.hips do
+-			put(hip, legs)
++		if calm then
++			brace = 0
++		end
++		if brace ~= 0 or motion.brace ~= 0 then
++			standApart(motion, brace, legs)
++		else
++			for _, hip in motion.hips do
++				put(hip, legs)
++			end
+ 		end
+ 	end
+ 	local twisted, facing = flingTurns(motion)
+@@ -788,7 +973,7 @@
+      there with its arms up is not. ]]
+ function InfectedMotion.isBusy(motion: Motion): boolean
+ 	local swing = motion.swing
+-	if swing and (swing.over < math.huge or swing.age < swing.raise + CLAW.Lag) then
++	if motion.haul or (swing and (swing.over < math.huge or swing.age < swing.raise + CLAW.Lag)) then
+ 		return true
+ 	end
+ 	return motion.clock - motion.reelAt < motion.reelFor
+@@ -797,14 +982,20 @@
+ --[[ One frame of a body too far off for anything but a flinch. Whatever else it was in the
+      middle of is put back. ]]
+ function InfectedMotion.stepFar(motion: Motion, chestTurn: Vector3, headTurn: Vector3)
+-	if motion.at or motion.swing or motion.reelFor > 0 then
++	if motion.at or motion.swing or motion.haul or motion.reelFor > 0 then
+ 		endSway(motion)
+ 		motion.swing = nil
++		motion.haul = nil
+ 		motion.lean, motion.twist = 0, 0
+ 		motion.reelFor = 0
+ 		for _, arm in motion.arms do
+ 			arm.lift = 0
++			arm.bend = 0
+ 			put(arm.joint, Vector3.zero)
++			put(arm.elbow, Vector3.zero)
++		end
++		if motion.brace ~= 0 then
++			standApart(motion, 0, Vector3.zero)
+ 		end
+ 		for _, hip in motion.hips do
+ 			put(hip, Vector3.zero)
+@@ -880,6 +1071,7 @@
+ 		end
+ 		put(arm.joint, (Vector3.xAxis * arm.lift + flung(motion, index)) * motion.fade)
+ 		left = left or arm.joint.written ~= nil
++		fade(arm.elbow)
+ 	end
+ 	return left
+ end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/client/Effects/InfectedPoseController.lua two/tear/tree/src/client/Effects/InfectedPoseController.lua
+--- ground3/src/client/Effects/InfectedPoseController.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/tear/tree/src/client/Effects/InfectedPoseController.lua	2026-12-28 06:15:25.057494230 +0000
+@@ -124,6 +124,10 @@
+ local MOTION_DISTANCE_SQUARED = 90 * 90
+ local SPECIAL_DISTANCE_SQUARED = 90 * 90
+ local SWAY_DISTANCE_SQUARED = 60 * 60
++--[[ Tearing at wood goes on for a while in one place, and is the thing to see from across a
++     street: it says where they will come through. It is drawn from further off than a claw. ]]
++local TEAR_DISTANCE_SQUARED = 120 * 120
++local TEAR_LASTS = 1.6 -- seconds after a haul in which there may be another
+ -- A body that is only swaying is worked out every so many frames.
+ local SWAY_STRIDE = 1
+ 
+@@ -165,6 +169,7 @@
+ 	FAR_STRIDE = Device.pick({ Mobile = 4, Tablet = 4 }, 3)
+ 	MOTION_DISTANCE_SQUARED = Device.pick({ Mobile = 30, Tablet = 40 }, 90) ^ 2
+ 	SWAY_DISTANCE_SQUARED = Device.pick({ Mobile = 18, Tablet = 24 }, 60) ^ 2
++	TEAR_DISTANCE_SQUARED = Device.pick({ Mobile = 75, Tablet = 90 }, 120) ^ 2
+ 	SWAY_STRIDE = if Device.isHandheld() then 2 else 1
+ 	LEGS_INTERVAL = if Device.isHandheld() then 0.2 else 0.1
+ 	dropRigShadows = Device.isHandheld()
+@@ -439,6 +444,9 @@
+ 	isNear: boolean, -- near enough for all of it, as of last frame
+ 	claws: any, -- the server's count of its claws and its last shove, as last seen
+ 	shoved: any,
++	tears: any, -- and of its hauls at a piece of wood, and until when it is drawn from further off
++	tearsSeen: boolean,
++	tearsUntil: number,
+ 	skipped: number, -- frames without a step, and the seconds in them
+ 	skippedFor: number,
+ 	-- Its legs. See matchLegs.
+@@ -857,7 +865,24 @@
+ 	local frame = root.CFrame
+ 	local offset = frame.Position - origin
+ 	local distanceSquared = offset:Dot(offset)
+-	if distanceSquared > (if motion.raises then SPECIAL_DISTANCE_SQUARED else MOTION_DISTANCE_SQUARED) then
++	local tears = body.tears
++	if motion.raises or distanceSquared > TEAR_DISTANCE_SQUARED then
++		body.tearsSeen = false
++	else
++		tears = body.model:GetAttribute(IA.Tear)
++		if not body.tearsSeen then
++			-- What it tore at out there is over.
++			body.tearsSeen = true
++			body.tears = tears
++		elseif tears ~= body.tears then
++			body.tearsUntil = clock + TEAR_LASTS
++		end
++	end
++	if
++		clock >= body.tearsUntil
++		and distanceSquared
++			> (if motion.raises then SPECIAL_DISTANCE_SQUARED else MOTION_DISTANCE_SQUARED)
++	then
+ 		body.isNear = false
+ 		InfectedMotion.stepFar(motion, chest, head)
+ 		return
+@@ -884,6 +909,12 @@
+ 			InfectedMotion.claw(motion, claws)
+ 		end
+ 	end
++	if tears ~= body.tears then
++		body.tears = tears
++		if typeof(tears) == "number" then
++			InfectedMotion.tear(motion, tears)
++		end
++	end
+ 
+ 	--[[ A body that only sways can miss a frame. One whose arms the server raises cannot:
+ 	     the frame it does that in would show them up there already. ]]
+@@ -1065,6 +1096,9 @@
+ 		motion = nil,
+ 		isNear = false,
+ 		claws = nil,
++		tears = nil,
++		tearsSeen = false,
++		tearsUntil = 0,
+ 		shoved = nil,
+ 		skipped = 0,
+ 		skippedFor = 0,
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/server/Infected/InfectedBrain.lua two/tear/tree/src/server/Infected/InfectedBrain.lua
+--- ground3/src/server/Infected/InfectedBrain.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/tear/tree/src/server/Infected/InfectedBrain.lua	2026-12-28 06:12:21.777551522 +0000
+@@ -88,6 +88,7 @@
+ local AbilityConfig = require(Shared.Config.AbilityConfig)
+ local Attributes = require(Shared.Net.Attributes)
+ local BarricadeConfig = require(Shared.Config.BarricadeConfig)
++local ClassicConfig = require(Shared.Config.ClassicConfig)
+ local WallyConfig = require(Shared.Config.WallyConfig)
+ local Enums = require(Shared.Enums)
+ local HitFeelConfig = require(Shared.Config.HitFeelConfig)
+@@ -98,6 +99,7 @@
+ local InfectedPose = require(Shared.Util.InfectedPose)
+ local RigUtil = require(Shared.Util.RigUtil)
+ local SpawnVolume = require(script.Parent.Parent.Director.SpawnVolume)
++local Tearing = require(script.Parent.Tearing)
+ local Trove = require(Shared.Util.Trove)
+ local Types = require(Shared.Types)
+ 
+@@ -490,6 +492,15 @@
+ 		     tick starts the identical swing — a body beating on a wall forever
+ 		     without ever marking it. ]]
+ 		barricadeAim = nil :: Vector3?,
++		--[[ Wood on its way, and the place it has at some (Infected/Tearing, which is the only one
++		     to read these): when it looks next and whether there was any, when it asks next, until
++		     when it leaves it alone, the place, and what it waits behind. ]]
++		woodAt = now + random:NextNumber(0, 0.2),
++		woodNear = false,
++		woodProbeAt = 0,
++		woodGivenUp = 0,
++		tearing = nil :: any,
++		waitsAt = nil :: BasePart?,
+ 		--[[ The turret this body has broken off to attack, if any. Held ACROSS
+ 		     ticks rather than for one windup like `barricade`, because attacking
+ 		     an emplacement is a whole errand — walk to it, then swing at it —
+@@ -590,6 +601,10 @@
+ 		AgentRadius = bodySize.X * 0.5,
+ 		AgentHeight = bodySize.Y,
+ 		AgentCanJump = true,
++		-- Boards across a door are a way, and a long one: a door that is open is taken first.
++		Costs = if ClassicConfig.isOn("Boards")
++			then { [Attributes.BoardsTag] = ClassicConfig.Boards.Cost }
++			else nil,
+ 	})
+ 	self.path = trove:add(path)
+ 
+@@ -1176,6 +1191,7 @@
+ 	-- windup pose ragdolls with its arms in the wrong place.
+ 	self:_setSwingPose(false)
+ 	self:act(nil)
++	Tearing.drop(self)
+ 
+ 	if self.humanoid and self.humanoid.Parent and self.root and self.root.Parent then
+ 		self.humanoid:MoveTo(self.root.Position)
+@@ -1320,7 +1336,9 @@
+ 			self.lurePosition = nil
+ 			self.wanderUntil = 0
+ 		else
+-			self:_travelTo(self.lurePosition, now)
++			if not Tearing.step(self, self.lurePosition, now, dt, false) then
++				self:_travelTo(self.lurePosition, now)
++			end
+ 			return
+ 		end
+ 	end
+@@ -1528,16 +1546,12 @@
+ 		claw range through it, being hit through the door — which is both the
+ 		obvious exploit and the obvious bug report. Ahead of it, the only thing
+ 		this body can reach is the thing actually between them.
++
++		Tearing looks along its path and not only at the survivor, and sees to a
++		Common from there on: it has a place at the wood and tears at it.
+ 	]]
+-	if now >= self.attackReadyAt then
+-		local aim = targetRoot.Position
+-		local wood = self:_blockingBarricade(aim)
+-		if wood then
+-			self.barricade = wood
+-			self.barricadeAim = aim
+-			self:_beginSwing(wood, now, dt)
+-			return
+-		end
++	if Tearing.step(self, targetRoot.Position, now, dt, distance <= attack.range) then
++		return
+ 	end
+ 
+ 	if
+@@ -1693,7 +1707,9 @@
+ 		     turned and hit a box instead, sparing the hit the telegraph promised.
+ 		     The whole reason the telegraph is worth having is that it is kept. ]]
+ 		local model = self.emplacement
+-		if not model then
++		if self.barricade then
++			return Tearing.step(self, self.barricade.Position, now, dt, false)
++		elseif not model then
+ 			return false
+ 		end
+ 		local part = self.emplacementRoot
+@@ -1814,6 +1830,9 @@
+ 		self:_setState(State.Chase)
+ 		self:_setSpeed(self.chaseSpeed)
+ 	end
++	if Tearing.step(self, part.Position, now, dt, false) then
++		return true
++	end
+ 	self:_leavePlace()
+ 	self:_travelTo(part.Position, now)
+ 	return true
+@@ -1890,28 +1909,6 @@
+ end
+ 
+ --[[
+-	The breakable thing between this body and whoever it is chasing.
+-
+-	BarricadeService owns the raycast and the include-list; this only decides how
+-	far to look. Reach rather than sight: a door across the room is not something
+-	to stop and swing at, and the config's own probe range caps it so a Tank's
+-	long arms cannot start chewing on carpentry from further away than the
+-	feature was designed for.
+-
+-	Nil whenever the service is absent, which is the honest answer during a boot
+-	that has not reached Level/BarricadeService yet.
+-]]
+-function InfectedBrain:_blockingBarricade(targetPosition: Vector3): BasePart?
+-	local service = Registry.find("BarricadeService")
+-	if not service then
+-		return nil
+-	end
+-	local reach =
+-		math.min(self.definition.attack.range + BarricadeConfig.ReachBonus, BarricadeConfig.ProbeRange)
+-	return service:blocking(self.root.Position, targetPosition, reach)
+-end
+-
+---[[
+ 	A landed swing against wood.
+ 
+ 	Re-probed at the moment of impact rather than trusting the part chosen at the
+@@ -1923,8 +1920,14 @@
+ 
+ 	Along the body's own LookVector, because it spent the whole windup turning to
+ 	face this thing.
++
++	One that tears has its hands on a plank, and Tearing says what comes of that.
+ ]]
+ function InfectedBrain:_landBarricadeSwing(part: BasePart, now: number)
++	if self.tearing then
++		Tearing.land(self, now)
++		return
++	end
+ 	local aim = self.barricadeAim
+ 	self.swinging = false
+ 	self.barricade = nil
+@@ -1940,7 +1943,7 @@
+ 		return
+ 	end
+ 
+-	local origin = self.root.Position
++	local origin = Tearing.eyeOf(self)
+ 	local reach =
+ 		math.min(self.definition.attack.range + BarricadeConfig.ReachBonus, BarricadeConfig.ProbeRange)
+ 	--[[ Down the same line the probe used when it chose this, so a swing that was
+@@ -1949,7 +1952,7 @@
+ 	     somehow arrived here without one. ]]
+ 	local towards = aim or (origin + self.root.CFrame.LookVector * reach)
+ 	local still = service:blocking(origin, towards, reach)
+-	if not still then
++	if not still or Tearing.smashes(self, service, still) then
+ 		return
+ 	end
+ 
+@@ -1963,6 +1966,8 @@
+ --[[ Aborts a windup without paying its damage — used by stagger, pause and
+      death, all of which must leave the arms where they started. ]]
+ function InfectedBrain:_cancelSwing()
++	-- Whatever takes a body off its swing takes it off the wood as well.
++	Tearing.drop(self)
+ 	if not self.swinging then
+ 		return
+ 	end
+@@ -2124,6 +2129,7 @@
+ 			and delta.Magnitude <= DIRECT_CHASE_RANGE
+ 			and math.abs(delta.Y) <= MAX_DIRECT_HEIGHT_DELTA
+ 			and RaycastUtil.hasLineOfSight(root.Position, destination, self:_sightIgnore(), "Infected")
++			and not Tearing.isShut(self, destination)
+ 
+ 		if canGoDirect then
+ 			self.waypoints = nil
+@@ -2306,6 +2312,8 @@
+ 
+ 	if self.stuckFor >= STUCK_TIME then
+ 		self.stuckFor = 0
++		local victim = if self.target then RigUtil.getRoot(self.target) else nil
++		Tearing.stuck(self, self.lurePosition or (victim and victim.Position))
+ 		self.humanoid.Jump = true
+ 		self.waypoints = nil
+ 		self.moveIssued = nil
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/server/Infected/Specials/Charger.lua two/tear/tree/src/server/Infected/Specials/Charger.lua
+--- ground3/src/server/Infected/Specials/Charger.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/tear/tree/src/server/Infected/Specials/Charger.lua	2026-12-28 06:12:21.788374837 +0000
+@@ -779,6 +779,12 @@
+ 		return false
+ 	end
+ 
++	-- Boards across a door hold up nobody who comes at a run.
++	local barricades: any = Registry.find("BarricadeService")
++	if barricades and barricades:smash(result.Instance, root.Position) then
++		return false
++	end
++
+ 	local destruction: any = Registry.find("DestructionService")
+ 	if destruction and typeof(destruction.hit) == "function" then
+ 		local part = result.Instance
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/server/Infected/Tearing.lua two/tear/tree/src/server/Infected/Tearing.lua
+--- ground3/src/server/Infected/Tearing.lua	1970-01-01 00:00:00.000000000 +0000
++++ two/tear/tree/src/server/Infected/Tearing.lua	2026-12-28 06:13:15.189736756 +0000
+@@ -0,0 +1,579 @@
++--!nonstrict
++--[[
++	Tearing — wood in the way of a body: seen, and torn down.
++
++	A special claws at wood as it claws at anything. A Common in Classic does something of its own: it goes up to the
++	planks, gets both hands behind one, hauls at it and rips it off. Every screen draws that for itself (client
++	Effects/InfectedMotion.tear) from a count, Attributes.Infected.Tear, one for each haul, and the wood gives in the
++	moment the hands come free. A haul takes as long as a claw and its rest together, so wood lasts as long as it did.
++
++	── WHERE THEY STAND ────────────────────────────────────────────────────────
++	Bodies of the horde pass through each other, and all of them come for the same door. So each has a place at the
++	wood, given out by BarricadeService:claimPlace: up to three side by side with their hands on it, the rest behind
++	them in the gaps, reaching over their shoulders. The spots are numbered:
++
++	        8 . . 7 . . 6         the row behind
++	          3 . . 1 . . 2       the front row, 1 in the middle (two of them: 2 and 3)
++	        ===================   the wood
++
++	and 11 on for the same on its other side. Whoever finds no place waits a few steps behind until one is free.
++
++	── WHAT IT COSTS ───────────────────────────────────────────────────────────
++	InfectedBrain calls step() every tick of every body on its way to somebody. A body with no wood near it is through
++	after one comparison, and five times a second after a look at a short list of numbers (BarricadeService:isNear).
++	Only one that is near some asks where the wood is, and no more often than PROBE_INTERVAL.
++
++	The state is the brain's: `woodAt`, `woodNear`, `woodProbeAt`, `woodGivenUp` and `tearing`, the place it has.
++	`tearing` is nil for everybody who tears at nothing, and brain:_cancelSwing gives a place back.
++]]
++
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local Attributes = require(Shared.Net.Attributes)
++local BarricadeConfig = require(Shared.Config.BarricadeConfig)
++local ClassicConfig = require(Shared.Config.ClassicConfig)
++local Enums = require(Shared.Enums)
++local RaycastUtil = require(Shared.Util.RaycastUtil)
++local Registry = require(Shared.Util.Registry)
++local WildWood = require(script.Parent.Parent.Level.WildWood)
++
++local Tearing = {}
++
++local HAUL = ClassicConfig.Tear.Haul
++
++-- How often a body asks whether there is wood about, and, near some, whether it is in its way.
++local LOOK_INTERVAL = 0.2
++local PROBE_INTERVAL = 0.15
++-- A Common's root over the floor, which is what a waypoint lies on.
++local ROOT_HEIGHT = 3
++
++-- The rows, in studs from the middle of the wood: arm's length, and behind the one in front.
++local FRONT = 2
++local BEHIND = 3.7
++-- A body is two studs wide. So far apart they stand, and so far from the end of the wood.
++local SIDE_BY_SIDE = 2.2
++local FROM_END = 1
++-- A plank goes over the opening it is nailed across by as much on both sides (Level/BoardService).
++local OVERLAP = 0.5
++local OTHER_SIDE = 10
++-- Where one without a place stops, and what counts as having got there.
++local WAIT_AT = 5.6
++local THERE = 0.7
++-- One that is held up on its way (another body's place, a car) tears from where it is after this long.
++local HELD_UP = 0.35
++local WALK_MOST = 2.5
++-- How often one at the wood asks whether this is still its way.
++local REVIEW_MIN, REVIEW_MAX = 1.6, 2.6
++local ASK_AGAIN = 0.4
++-- After two hauls that found nothing it leaves the wood alone for so long.
++local MISSES = 2
++local SULK = 3
++-- One in so many hauls comes with a voice.
++local VOICE_EVERY = 3
++
++-- What no plank holds up: the whole set goes in one blow.
++local SMASHES = table.freeze({
++	[Enums.Infected.Tank] = true,
++	[Enums.Infected.Metallic] = true,
++	[Enums.Infected.BacteriaMonster] = true,
++})
++
++local random = Random.new()
++
++local function reachOf(brain: any): number
++	return math.min(brain.definition.attack.range + BarricadeConfig.ReachBonus, BarricadeConfig.ProbeRange)
++end
++
++--[[ Where it looks from: as high over the floor as a Common's root. From the middle of a boss
++     one looks over the top of a set of boards. ]]
++function Tearing.eyeOf(brain: any): Vector3
++	local scale = brain.definition.scale or 1
++	return brain.root.Position - Vector3.new(0, math.max(scale - 1, 0) * ROOT_HEIGHT, 0)
++end
++
++-- Whether nothing at all stands between it and there: no wall and no wood.
++local function seesClear(brain: any, goal: Vector3): boolean
++	return RaycastUtil.hasLineOfSight(brain.root.Position, goal, brain:_sightIgnore(), "Infected")
++		and not Tearing.isShut(brain, goal)
++end
++
++--[[
++	The wood in the way, and what was being looked at when it was found.
++
++	A body that follows a path is asked along the path: a door round the corner is not on the
++	line to whoever is behind it, and the boards on that line are none of its business while
++	its way leads round them. The line itself is asked when it walks straight, and first of all
++	when its victim is `close` enough to be clawed: nobody is clawed through a door, and with
++	nothing in between there is somebody better to claw than wood.
++]]
++local function probe(brain: any, barricades: any, goal: Vector3, close: boolean): (BasePart?, Vector3?)
++	local reach = reachOf(brain)
++	local from = Tearing.eyeOf(brain)
++	if close then
++		local wood = barricades:blocking(from, goal, reach)
++		if wood then
++			return wood, goal
++		elseif seesClear(brain, goal) then
++			return nil, nil
++		end
++	end
++	local points = brain.waypoints
++	local index = brain.waypointIndex
++	if points and points[index] then
++		local at, left = from, reach
++		for step = index, math.min(index + 2, #points) do
++			local to = points[step].Position + Vector3.new(0, ROOT_HEIGHT, 0)
++			local far = (to - at).Magnitude
++			if far > 0.5 then
++				local wood = barricades:blocking(at, to, left)
++				if wood then
++					return wood, to
++				end
++				left -= far
++				if left < 0.5 then
++					break
++				end
++				at = to
++			end
++		end
++		return nil, nil
++	end
++	local wood = barricades:blocking(from, goal, reach)
++	return wood, if wood then goal else nil
++end
++
++-- ── the spots ───────────────────────────────────────────────────────────────
++
++--[[ The wood as the spots see it: its middle, the way along it, the way out of it towards
++     `here`, which side that is, how thick it is and how wide the opening. Nil for wood that
++     lies flat. ]]
++local function layOf(part: BasePart, here: Vector3): any
++	local frame, size = part.CFrame, part.Size
++	-- The way through it is its thinnest side that is not up or down.
++	local across, thick = nil, math.huge
++	for _, axis in { { frame.XVector, size.X }, { frame.YVector, size.Y }, { frame.ZVector, size.Z } } do
++		if math.abs(axis[1].Y) < 0.7 and axis[2] < thick then
++			across, thick = axis[1], axis[2]
++		end
++	end
++	if not across then
++		return nil
++	end
++	local through = Vector3.new(across.X, 0, across.Z).Unit
++	local along = Vector3.new(-through.Z, 0, through.X)
++	local wide = math.abs(frame.XVector:Dot(along)) * size.X
++		+ math.abs(frame.YVector:Dot(along)) * size.Y
++		+ math.abs(frame.ZVector:Dot(along)) * size.Z
++	local side = if (here - part.Position):Dot(through) >= 0 then 1 else -1
++	return {
++		middle = part.Position,
++		along = along,
++		out = through * side,
++		side = side,
++		thick = thick,
++		wide = wide,
++	}
++end
++
++--[[ How many stand in front, and the spots of one side: how far along, and how far out. ]]
++local function spotsOf(lay: any, isSet: boolean): { [number]: Vector2 }
++	local half = lay.wide * 0.5 - FROM_END - (if isSet then OVERLAP else 0)
++	local front = math.clamp(math.floor(half * 2 / (FROM_END * 2)) + 1, 1, 3)
++	local apart = if front > 1 then math.clamp(half * 2 / (front - 1), FROM_END * 2, SIDE_BY_SIDE) else 0
++	local near, far = lay.thick * 0.5 + FRONT, lay.thick * 0.5 + BEHIND
++	local spots = {}
++	if front == 1 then
++		spots[1] = Vector2.new(0, near)
++		spots[6] = Vector2.new(SIDE_BY_SIDE * 0.5, far)
++		spots[8] = Vector2.new(-SIDE_BY_SIDE * 0.5, far)
++	elseif front == 2 then
++		spots[2] = Vector2.new(apart * 0.5, near)
++		spots[3] = Vector2.new(-apart * 0.5, near)
++		spots[6] = Vector2.new(apart, far)
++		spots[7] = Vector2.new(0, far)
++		spots[8] = Vector2.new(-apart, far)
++	else
++		spots[1] = Vector2.new(0, near)
++		spots[2] = Vector2.new(apart, near)
++		spots[3] = Vector2.new(-apart, near)
++		spots[6] = Vector2.new(apart * 0.5, far)
++		spots[8] = Vector2.new(-apart * 0.5, far)
++	end
++	return spots
++end
++
++local function placeOf(lay: any, spot: Vector2, height: number): Vector3
++	local at = lay.middle + lay.along * spot.X + lay.out * spot.Y
++	return Vector3.new(at.X, height, at.Z)
++end
++
++--[[ Asks for a place at this wood. The front row first, and in each row the spot that is
++     nearest; none that has no floor. ]]
++local function claim(brain: any, barricades: any, wood: BasePart): any
++	local here = brain.root.Position
++	local lay = layOf(wood, here)
++	if not lay then
++		return nil
++	end
++	local spots = spotsOf(lay, wood.Parent ~= nil and wood.Parent:HasTag(Attributes.BoardsTag))
++	local shift = if lay.side > 0 then 0 else OTHER_SIDE
++	local wishes, far = {}, {}
++	for number, spot in spots do
++		local wish = number + shift
++		far[wish] = (placeOf(lay, spot, here.Y) - here).Magnitude + (if number >= 6 then 100 else 0)
++		table.insert(wishes, wish)
++	end
++	table.sort(wishes, function(a: number, b: number): boolean
++		return if far[a] ~= far[b] then far[a] < far[b] else a < b
++	end)
++	local ok, plank, spot = barricades:claimPlace(wood, brain.model, wishes)
++	if not ok then
++		return nil
++	end
++	local at = if spot then placeOf(lay, spots[spot - shift], here.Y) else here
++	if not brain:_hasFloor(at, ROOT_HEIGHT) then
++		at = here
++	end
++	return { part = plank, at = at, inward = -lay.out }
++end
++
++-- ── at the wood ─────────────────────────────────────────────────────────────
++
++--[[ Gives the place back. Called with every swing that is cut short (InfectedBrain:_cancelSwing),
++     by a body that dies, and by one whose way is another by now. ]]
++function Tearing.drop(brain: any)
++	local place = brain.tearing
++	if not place then
++		return
++	end
++	brain.tearing = nil
++	brain.moveIssued = nil
++	brain:_leavePlace()
++	local barricades = Registry.find("BarricadeService")
++	if barricades and place.part then
++		barricades:freePlace(nil, brain.model)
++	end
++end
++
++-- Stands where it is. Not brain:stop(), which throws its path away.
++local function stand(brain: any)
++	if not brain.standing or brain.moveIssued then
++		brain.standing = true
++		brain.moveIssued = nil
++		brain.humanoid:MoveTo(brain.root.Position)
++	end
++end
++
++local function face(brain: any, inward: Vector3, dt: number)
++	brain:faceTowards(brain.root.Position + inward * 6, dt)
++end
++
++--[[ One haul: the hands are on it for HAUL seconds, and then it gives. ]]
++local function haul(brain: any, place: any, now: number)
++	brain.swinging = true
++	brain.walkingSwing = false
++	brain.windupEnds = now + HAUL
++	brain.barricade = place.part
++	brain.barricadeAim = brain.root.Position + place.inward * 6
++	brain:_setState(brain.State.Attack)
++	place.hauls += 1
++	brain.hauls = (brain.hauls or 0) % 1000 + 1
++	brain.model:SetAttribute(Attributes.Infected.Tear, brain.hauls)
++	if place.hauls % VOICE_EVERY == 1 then
++		local audio = Registry.find("AudioService")
++		if audio then
++			audio:play("Infected", "CommonAttack", brain.root)
++		end
++	end
++end
++
++--[[ And its end (InfectedBrain:_landBarricadeSwing). By the part it has its hands on, not by
++     whatever a cast finds first: that is what comes off. ]]
++function Tearing.land(brain: any, now: number)
++	local attack = brain.definition.attack
++	local place = brain.tearing
++	brain.swinging = false
++	brain.barricade = nil
++	brain.barricadeAim = nil
++	brain.attackReadyAt = now + math.max(attack.windup + attack.cooldown - HAUL, 0.1)
++	brain:_setState(brain.State.Chase)
++
++	local barricades = Registry.find("BarricadeService")
++	local part = place.part
++	if not barricades or not barricades:isBarricade(part) then
++		return -- Somebody else had it off first.
++	end
++	local here = Tearing.eyeOf(brain)
++	local half = part.Size * 0.5
++	local inside = part.CFrame:PointToObjectSpace(here)
++	local nearest = part.CFrame:PointToWorldSpace(
++		Vector3.new(
++			math.clamp(inside.X, -half.X, half.X),
++			math.clamp(inside.Y, -half.Y, half.Y),
++			math.clamp(inside.Z, -half.Z, half.Z)
++		)
++	)
++	if (nearest - here).Magnitude > reachOf(brain) then
++		place.misses += 1
++		if place.misses >= MISSES then
++			brain.woodGivenUp = now + SULK
++			Tearing.drop(brain)
++		end
++		return
++	end
++	place.misses = 0
++	barricades:damage(part, brain.attackDamage * BarricadeConfig.InfectedDamageScale, here)
++end
++
++--[[ Whether the wood is still in its way. It stands there with its path in its pocket, so it asks
++     for a new one now and then, as it would on the way; and `goal` can have come round to this
++     side, where nothing is in between any more. ]]
++local function isStillTheWay(brain: any, barricades: any, goal: Vector3): boolean
++	if seesClear(brain, goal) then
++		brain.waypoints = nil
++		return false
++	end
++	local wood = probe(brain, barricades, goal, false)
++	brain:_requestPath(goal)
++	return wood ~= nil
++end
++
++local function atPlace(
++	brain: any,
++	barricades: any,
++	goal: Vector3,
++	now: number,
++	dt: number,
++	close: boolean
++): boolean
++	local place = brain.tearing
++
++	if now >= place.askAt then
++		place.askAt = now + 1
++		local ok, plank = barricades:claimPlace(place.part, brain.model)
++		if ok then
++			place.part = plank
++		end
++	end
++	if not barricades:isBarricade(place.part) then
++		-- That one is off. If there is another behind or beside it the next look finds it.
++		Tearing.drop(brain)
++		brain.woodProbeAt = 0
++		return false
++	end
++	if close and now >= place.closeAt then
++		-- Somebody has come within its reach on this side.
++		place.closeAt = now + ASK_AGAIN
++		if seesClear(brain, goal) then
++			brain.waypoints = nil
++			Tearing.drop(brain)
++			return false
++		end
++	end
++	if now >= place.reviewAt then
++		place.reviewAt = now + random:NextNumber(REVIEW_MIN, REVIEW_MAX)
++		if not isStillTheWay(brain, barricades, goal) then
++			Tearing.drop(brain)
++			return false
++		end
++	end
++
++	if not place.there then
++		local here = brain.root.Position
++		local left = Vector3.new(place.at.X - here.X, 0, place.at.Z - here.Z).Magnitude
++		if
++			left < THERE
++			or brain.pressedFor > HELD_UP
++			or now > place.since + WALK_MOST
++			-- An order that puts it within a step is not one it would be seen to follow.
++			or (left < THERE * 2 and brain.pressedFor > 0.1)
++		then
++			place.there = true
++		else
++			brain:_leavePlace()
++			brain:_setAutoRotate(true)
++			brain:_setSpeed(brain.chaseSpeed * (if left < 4 then 0.6 else 1))
++			brain:_moveTo(place.at, now)
++			return true
++		end
++	end
++
++	stand(brain)
++	face(brain, place.inward, dt)
++	if now >= brain.attackReadyAt then
++		haul(brain, place, now)
++	end
++	return true
++end
++
++--[[ One that found no place: up to a few steps behind the others, and there it waits. It stands
++     off from whoever waits beside it as it would round a survivor. ]]
++local function waitBehind(brain: any, wood: BasePart, now: number, dt: number)
++	local here = brain.root.Position
++	local lay = layOf(wood, here)
++	if not lay then
++		return
++	end
++	local offset = here - lay.middle
++	local depth = offset:Dot(lay.out)
++	local looked = brain:_lookRound(now)
++	local standing = brain.standing
++	if depth > WAIT_AT + (if standing then 1.5 else 0) and brain.queue:Dot(lay.out) < 0.3 then
++		brain:_leavePlace()
++		brain:_setAutoRotate(true)
++		brain:_setSpeed(brain.chaseSpeed * 0.6)
++		local side = math.clamp(offset:Dot(lay.along), -lay.wide * 0.7, lay.wide * 0.7)
++		brain:_moveTo(placeOf(lay, Vector2.new(side, WAIT_AT - 0.5), here.Y), now)
++		return
++	end
++	if looked or not standing then
++		brain.step = if brain.push.Magnitude > 0.35 then brain:_stepOut(lay.out, nil) else nil
++	end
++	if brain.step then
++		brain.standing = true
++		brain:_setSpeed(brain.definition.walkSpeed)
++		brain:_moveTo(here + brain.step * 2.5, now)
++	else
++		stand(brain)
++	end
++	face(brain, -lay.out, dt)
++end
++
++-- ── every tick ──────────────────────────────────────────────────────────────
++
++--[[
++	Called with where a body is going, before it goes a step further: true when wood has taken
++	the tick, and there is no walking on and no clawing at anybody.
++
++	`close` says that `goal` is somebody within reach of its claw.
++]]
++function Tearing.step(brain: any, goal: Vector3, now: number, dt: number, close: boolean): boolean
++	-- A swing at wood that had begun before a lure or a turret called it finishes at the wood.
++	if brain.swinging then
++		local wood = brain.barricade
++		if not wood then
++			return false
++		end
++		brain:faceTowards(brain.barricadeAim or wood.Position, dt)
++		if now >= brain.windupEnds then
++			brain:_landBarricadeSwing(wood, now)
++		end
++		return true
++	end
++
++	if now >= brain.woodAt then
++		brain.woodAt = now + LOOK_INTERVAL
++		local barricades = Registry.find("BarricadeService")
++		brain.woodNear = barricades ~= nil and barricades:isNear(brain.root.Position)
++	end
++	if not brain.woodNear then
++		if brain.tearing then
++			Tearing.drop(brain)
++		end
++		return false
++	end
++
++	local barricades = Registry.find("BarricadeService")
++	if brain.tearing then
++		if atPlace(brain, barricades, goal, now, dt, close) then
++			return true
++		end
++	end
++	if now < brain.woodGivenUp then
++		return false
++	end
++
++	-- One that waits keeps waiting between two looks, and a claw is never thrown without one.
++	local waiting = brain.waitsAt
++	if now < brain.woodProbeAt then
++		if waiting then
++			if barricades:isBarricade(waiting) then
++				waitBehind(brain, waiting, now, dt)
++				return true
++			end
++			brain.waitsAt = nil
++		end
++		if not close or now < brain.attackReadyAt then
++			return false
++		end
++	end
++	local tears = brain.keepsRoom and ClassicConfig.isOn("Tear")
++	if not tears and now < brain.attackReadyAt then
++		return false
++	end
++	brain.woodProbeAt = now + (if waiting then ASK_AGAIN else PROBE_INTERVAL)
++
++	local wood, aim = probe(brain, barricades, goal, close)
++	if not wood or not aim then
++		brain.waitsAt = nil
++		return false
++	end
++
++	if not tears then
++		-- The claw every body has.
++		brain.barricade = wood
++		brain.barricadeAim = aim
++		brain:_beginSwing(wood, now, dt)
++		return true
++	end
++
++	local place = claim(brain, barricades, wood)
++	if not place then
++		if not waiting then
++			brain.moveIssued = nil
++		end
++		brain.waitsAt = wood
++		if now >= brain.repathAt then
++			brain.repathAt = now + random:NextNumber(REVIEW_MIN, REVIEW_MAX)
++			brain:_requestPath(goal)
++		end
++		waitBehind(brain, wood, now, dt)
++		return true
++	end
++	brain.waitsAt = nil
++	brain.moveIssued = nil
++	place.there = false
++	place.since = now
++	place.askAt = now + 1
++	place.closeAt = now
++	place.reviewAt = now + random:NextNumber(REVIEW_MIN, REVIEW_MAX)
++	place.hauls = 0
++	place.misses = 0
++	brain.tearing = place
++	return atPlace(brain, barricades, goal, now, dt, close)
++end
++
++--[[ Whether wood stands on a line a body could otherwise walk. A ray goes between two planks, a
++     body does not, and one that takes the gap for a way never asks for another. ]]
++function Tearing.isShut(brain: any, goal: Vector3): boolean
++	local barricades = Registry.find("BarricadeService")
++	if not barricades or barricades:getStandingCount() == 0 then
++		return false
++	end
++	local from = Tearing.eyeOf(brain)
++	return barricades:blocking(from, goal, (goal - from).Magnitude) ~= nil
++end
++
++--[[ One blow of a body that is no Common (InfectedBrain:_landBarricadeSwing): true when it was
++     one that takes the whole set of boards with it. ]]
++function Tearing.smashes(brain: any, barricades: any, wood: BasePart): boolean
++	return SMASHES[brain.definition.id] == true and barricades:smash(wood, brain.root.Position)
++end
++
++--[[ A body has been walking on the spot for a while (InfectedBrain:_trackStuck). If it is a piece
++     of the map's own loose wood that holds it, that can be torn down from now on. ]]
++function Tearing.stuck(brain: any, goal: Vector3?)
++	if not brain.keepsRoom or not ClassicConfig.isOn("Wild") then
++		return
++	end
++	local points = brain.waypoints
++	local point = points and points[brain.waypointIndex]
++	local towards = if point then point.Position + Vector3.new(0, ROOT_HEIGHT, 0) else goal
++	if towards and WildWood.offer(Tearing.eyeOf(brain), towards) then
++		brain.woodAt = 0
++		brain.woodProbeAt = 0
++	end
++end
++
++return Tearing
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/server/Level/BarricadeService.lua two/tear/tree/src/server/Level/BarricadeService.lua
 --- ground3/src/server/Level/BarricadeService.lua	2026-12-28 04:15:40.000000000 +0000
 +++ two/tear/tree/src/server/Level/BarricadeService.lua	2026-12-28 06:10:20.501473937 +0000
@@ -321,6 +1555,232 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  --[[ Inside something this service protects by NAME, on the live map: the
       protected folders, the item folders, MapConfig.Indestructible and every
       name the map's puzzle lists. See protectedByName. BarricadeService's
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/server/Level/WildWood.lua two/tear/tree/src/server/Level/WildWood.lua
+--- ground3/src/server/Level/WildWood.lua	1970-01-01 00:00:00.000000000 +0000
++++ two/tear/tree/src/server/Level/WildWood.lua	2026-12-28 06:13:15.099454936 +0000
+@@ -0,0 +1,222 @@
++--!strict
++--[[
++	WildWood — the map's own loose wood, one door or one fence at a time.
++
++	OFF as the game ships (ClassicConfig.Wild): it is the one thing here that takes apart what somebody built, and it
++	waits until they have seen for each map what that would be (studio-scripts/MapAudit.lua lists it).
++
++	BarricadeConfig.ArmByMaterial armed every wooden part of a map as the round began, a maze and the beds with it.
++	This arms nothing at all until a zombie has walked on the spot for a while, and then only the wood it stands
++	before, if ALL of this is true:
++
++	  * it is a door, a panel or a few boards beside each other by size: upright, thin, no longer than a door is high;
++	  * nobody else owns it: nothing of a puzzle or a loot room, no crate, nothing a designer marked to break, and
++	    nothing with one of the game's own tags on it or above it. Whoever wants a part to stay tags it FL_Keep;
++	  * with it gone a body gets through, and stands on a floor of about the same height behind it. Many a house is an
++	    empty shell, and a hole into nothing would swallow a horde;
++	  * there were fewer than ClassicConfig.Wild.Most of them this round.
++
++	From then on it is a barricade like any other (BarricadeService:add): torn down, hidden, and back in the next round.
++
++	A plain module with nothing to start. Infected/Tearing asks it.
++]]
++
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local Workspace = game:GetService("Workspace")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local Attributes = require(Shared.Net.Attributes)
++local BarricadeConfig = require(Shared.Config.BarricadeConfig)
++local ClassicConfig = require(Shared.Config.ClassicConfig)
++local Registry = require(Shared.Util.Registry)
++
++local WildWood = {}
++
++local WILD = ClassicConfig.Wild
++
++-- As wide and high as a Common, so that what lets this through lets one through.
++local BODY = Vector3.new(1.8, 4, 0.2)
++-- How far ahead the wood may be, and how far behind it a body has to find its feet.
++local AHEAD = 5
++local PAST = 2.5
++-- The root over the floor, and how much higher or lower the floor may be over there.
++local ROOT_HEIGHT = 3
++local STEP = 3
++-- Boards narrower than a body stand in a row: so many of them make one hole.
++local ROW = 3
++-- Not the same place over and over: a refusal is believed for so long, within so many studs.
++local BELIEVED = 8
++local SAME_PLACE = 4
++
++local params = RaycastParams.new()
++params.FilterType = Enum.RaycastFilterType.Exclude
++params.IgnoreWater = true
++params.RespectCanCollide = true
++params.CollisionGroup = "Infected"
++
++local armed: { BasePart } = {}
++local refusedAt: { Vector3 } = {}
++local refusedWhen: { number } = {}
++
++--[[ Whether a part is loose wood by its own properties. MapAudit has the same test, for the
++     list it prints. ]]
++function WildWood.isLoose(part: BasePart): boolean
++	if not BarricadeConfig.Materials[part.Material] then
++		return false
++	end
++	if not part.Anchored or not part.CanCollide or part.Transparency >= 0.98 then
++		return false
++	end
++	local size = part.Size
++	local volume = size.X * size.Y * size.Z
++	if volume < WILD.MinVolume or volume > WILD.MaxVolume then
++		return false
++	end
++	if math.max(size.X, size.Y, size.Z) > WILD.Longest then
++		return false
++	end
++	local thinnest, axis = size.X, Vector3.xAxis
++	if size.Y < thinnest then
++		thinnest, axis = size.Y, Vector3.yAxis
++	end
++	if size.Z < thinnest then
++		thinnest, axis = size.Z, Vector3.zAxis
++	end
++	if thinnest > WILD.Thickest then
++		return false
++	end
++	return math.abs(part.CFrame:VectorToWorldSpace(axis).Y) < BarricadeConfig.FloorNormalDot
++end
++
++--[[ Whether it is anybody's. The names are DestructionService's list; the tags are all of the
++     game's own, because every one of them says that this thing has a job. ]]
++local function isOwned(part: BasePart, root: Instance): boolean
++	local destruction: any = Registry.find("DestructionService")
++	if not destruction then
++		return true
++	end
++	if destruction:isProtectedByName(part) or destruction:isBreakable(part) then
++		return true
++	end
++	local node: Instance? = part
++	while node and node ~= root do
++		for _, tag in node:GetTags() do
++			if tag == WILD.KeepTag or string.sub(tag, 1, 3) == "FL_" then
++				return true
++			end
++		end
++		if node:IsA("Model") and node:FindFirstChildOfClass("Humanoid") then
++			return true
++		end
++		node = node.Parent
++	end
++	return part:FindFirstChildWhichIsA("ProximityPrompt", true) ~= nil
++		or part:FindFirstChildWhichIsA("ClickDetector", true) ~= nil
++end
++
++-- How many are this round's. A new round puts all of them back (BarricadeService:restore).
++local function countArmed(): number
++	for index = #armed, 1, -1 do
++		local part = armed[index]
++		if not part.Parent or part:GetAttribute(Attributes.Barricade.MaxHealth) == nil then
++			table.remove(armed, index)
++		end
++	end
++	return #armed
++end
++
++--[[ The wood between a body at `from` and a place behind it, or nil when it is not wood, not
++     only wood, or there is nowhere to go behind it. ]]
++local function find(from: Vector3, way: Vector3, root: Instance): { BasePart }?
++	local found: { BasePart } = {}
++	local ignore: { Instance } = {}
++	local frame = CFrame.lookAlong(from, way)
++	local reach = AHEAD
++	while true do
++		params.FilterDescendantsInstances = ignore
++		local hit = Workspace:Blockcast(frame, BODY, way * reach, params)
++		if not hit then
++			break
++		end
++		local part = hit.Instance
++		if
++			#found >= ROW
++			or not part:IsA("BasePart")
++			or not part:IsDescendantOf(root)
++			or not WildWood.isLoose(part)
++			or isOwned(part, root)
++		then
++			return nil
++		end
++		if #found == 0 then
++			-- Past the first of them by a body's length, whatever stands beside it.
++			reach = hit.Distance + WILD.Thickest + PAST
++		end
++		table.insert(found, part)
++		table.insert(ignore, part)
++	end
++	if #found == 0 then
++		return nil
++	end
++
++	local down = Vector3.new(0, -(ROOT_HEIGHT + STEP), 0)
++	local floor = Workspace:Raycast(from + way * reach, down, params)
++	if not floor or math.abs(floor.Distance - ROOT_HEIGHT) > STEP then
++		return nil
++	end
++	return found
++end
++
++--[[
++	A Common at `from` cannot get on to `towards`. True when what holds it is wood it can tear
++	at from now on.
++]]
++function WildWood.offer(from: Vector3, towards: Vector3): boolean
++	if not ClassicConfig.isOn("Wild") or not BarricadeConfig.Enabled then
++		return false
++	end
++	local barricades: any = Registry.find("BarricadeService")
++	local maps: any = Registry.find("MapService")
++	local root = maps and maps:getCurrentRoot()
++	if not root or not barricades or typeof(barricades.add) ~= "function" then
++		return false
++	end
++	if WILD.SkipMaps[maps:getCurrentId()] then
++		return false
++	end
++	local flat = Vector3.new(towards.X - from.X, 0, towards.Z - from.Z)
++	if flat.Magnitude < 0.5 then
++		return false
++	end
++
++	local now = os.clock()
++	for index = #refusedAt, 1, -1 do
++		if now - refusedWhen[index] > BELIEVED then
++			table.remove(refusedAt, index)
++			table.remove(refusedWhen, index)
++		elseif (refusedAt[index] - from).Magnitude < SAME_PLACE then
++			return false
++		end
++	end
++
++	local room = WILD.Most - countArmed()
++	local wood = if room > 0 then find(from, flat.Unit, root) else nil
++	if not wood or #wood > room then
++		table.insert(refusedAt, from)
++		table.insert(refusedWhen, now)
++		return false
++	end
++	for _, part in wood do
++		local size = part.Size
++		local health = math.clamp(
++			math.floor(size.X * size.Y * size.Z * BarricadeConfig.HealthPerStud),
++			BarricadeConfig.MinHealth,
++			BarricadeConfig.MaxHealth
++		)
++		barricades:add(part, health)
++		table.insert(armed, part)
++	end
++	return true
++end
++
++return WildWood
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/shared/Config/AudioConfig.lua two/tear/tree/src/shared/Config/AudioConfig.lua
 --- ground3/src/shared/Config/AudioConfig.lua	2026-12-28 04:15:40.000000000 +0000
 +++ two/tear/tree/src/shared/Config/AudioConfig.lua	2026-12-28 06:10:20.517571467 +0000
@@ -333,3 +1793,426 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  } :: { [string]: SoundDefinition }
  
  --[[
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/shared/Config/ClassicConfig.lua two/tear/tree/src/shared/Config/ClassicConfig.lua
+--- ground3/src/shared/Config/ClassicConfig.lua	2026-12-28 05:47:58.722365744 +0000
++++ two/tear/tree/src/shared/Config/ClassicConfig.lua	2026-12-28 06:13:15.181473025 +0000
+@@ -121,8 +121,10 @@
+ 	Cost = 5,
+ })
+ 
+--- A Common at a piece of wood tears at it with both hands, and no more than so many at one plank and at one set.
+-ClassicConfig.Tear = table.freeze({ Enabled = true, AtPlank = 3, AtSet = 5 })
++--[[ A Common at a piece of wood tears at it with both hands, and no more than so many at one plank and at one set.
++     `Haul` is how long one has its hands on the wood before it gives, in seconds. What a haul takes off the wood is a
++     claw's (BarricadeConfig.InfectedDamageScale), and one comes as often as a claw does. ]]
++ClassicConfig.Tear = table.freeze({ Enabled = true, AtPlank = 3, AtSet = 5, Haul = 0.62 })
+ 
+ --[[ The maps' own loose wood: one door or fence board is made breakable at the moment a zombie is stuck at it. OFF until
+      the owner has seen, for each map, what that would be (studio-scripts/MapAudit.lua lists it). ]]
+@@ -131,6 +133,11 @@
+ 	Most = 8,
+ 	SkipMaps = table.freeze({ Backrooms = true }) :: { [string]: boolean },
+ 	KeepTag = "FL_Keep",
++	-- What counts as loose, in studs: a door leaf is 14 studs cubed, a fence panel 20, a house wall 200 and more.
++	MinVolume = 3,
++	MaxVolume = 60,
++	Thickest = 1.2,
++	Longest = 9,
+ })
+ 
+ function ClassicConfig.isClassic(): boolean
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/tests/rig/scenarios/tear_wood.luau two/tear/tree/tests/rig/scenarios/tear_wood.luau
+--- ground3/tests/rig/scenarios/tear_wood.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/tear/tree/tests/rig/scenarios/tear_wood.luau	2026-12-28 06:16:51.542873008 +0000
+@@ -0,0 +1,391 @@
++--[[
++	tear_wood — boards in a doorway and the horde outside (Infected/Tearing): one Common whose victim is round the
++	corner finds the boards on its way, tears them off plank by plank and comes in; it takes an open door that is not
++	far; a crowd gives out its places, five at a set and three at a plank, and nobody stands in anybody; a shove, a death
++	and a new victim give a place back; what hangs on a plank goes with it and comes back; a Tank goes through in one
++	blow; and with the switch off, or in another mode, it is the claw of before.
++
++	The boards are made here (four planks in a folder with Attributes.BoardsTag, in a Barricades folder of the map), so
++	that this needs nothing of Level/BoardService. The engine's paths know no PathfindingModifier.PassThrough: what the
++	game asks of it is done here, for the rays of its path search only.
++]]
++
++return {
++	seconds = 2400,
++	config = { studio = true, maps = "bare" },
++	run = function(S)
++		local checks = S.use("checks")
++		local core = S.G.core
++		local T, new = core.T, core.I.Instance.new
++		local at, V3, CF = vector.create, T.Vector3, T.CFrame
++		local Attributes, Classic = S.lib("Net/Attributes"), S.lib("Config/ClassicConfig")
++		local tags = S.G.game:GetService("CollectionService")
++		local clients = S.round({ map = "Clinton", players = 1, difficulty = "Easy" })
++		S.ready(clients)
++		local ana = clients[1]
++		local infected, barricades = S.service("InfectedService"), S.service("BarricadeService")
++		S.expect(checks.switch("Calm:on"))
++		S.expect(checks.switch("God:on"))
++		infected:despawnAll()
++
++		-- ── the place: a room of 30 by 30 with a door of 5 in its south wall, and one of 5 in the west ──────
++		local root = S.service("MapService"):getCurrentRoot()
++		local wood = new("Folder")
++		wood.Name = "Barricades"
++		wood.Parent = root
++		local function wall(size, position)
++			local p = new("Part")
++			p.Name, p.Size, p.Position, p.Anchored = "TestWall", size, position, true
++			p.Material = "Concrete"
++			p.Parent = root
++			return p
++		end
++		local X, Z = -90, -90 -- its middle
++		local function side(z0, z1)
++			return (z0 + z1) / 2, math.abs(z1 - z0)
++		end
++		wall(V3.new(30, 12, 1), V3.new(X, 6, Z + 15)) -- north
++		wall(V3.new(1, 12, 30), V3.new(X + 15, 6, Z)) -- east
++		wall(V3.new(12.5, 12, 1), V3.new(X - 8.75, 6, Z - 15)) -- south, on both sides of the door
++		wall(V3.new(12.5, 12, 1), V3.new(X + 8.75, 6, Z - 15))
++		wall(V3.new(5, 5, 1), V3.new(X, 9.5, Z - 15))
++		local mid, long = side(Z - 15, Z + 7.5)
++		wall(V3.new(1, 12, long), V3.new(X - 15, 6, mid)) -- west, with its door at the north end
++		wall(V3.new(1, 12, 2.5), V3.new(X - 15, 6, Z + 13.75))
++		local shut = wall(V3.new(1, 12, 5), V3.new(X - 15, 6, Z + 10))
++
++		local planks = {}
++		local set
++		local function boards()
++			for _, old in wood:GetChildren() do
++				old:Destroy()
++			end
++			table.clear(planks)
++			set = new("Folder")
++			set.Name = "Set"
++			set.Parent = wood
++			for i = 1, 4 do
++				local p = new("Part")
++				p.Name = "Plank" .. i
++				p.Size = V3.new(6, 0.9, 0.35)
++				p.CFrame = CF.new(X, 0.6 + 0.45 + (i - 1) * 1.35, Z - 15) * CF.Angles(0, 0, math.rad(i - 2.5))
++				p.Anchored = true
++				p.Material = "WoodPlanks"
++				p.Parent = set
++				planks[i] = p
++			end
++			tags:AddTag(set, Attributes.BoardsTag)
++			local sign = new("Decal")
++			sign.Name, sign.Transparency = "Sign", 0.25
++			sign.Parent = planks[2]
++			barricades:arm()
++			for _, p in planks do
++				p:SetAttribute(Attributes.Barricade.Health, 100)
++			end
++		end
++		local function standing()
++			local n = 0
++			for _, p in planks do
++				n += if p.CanCollide then 1 else 0
++			end
++			return n
++		end
++
++		-- ── what PassThrough does ───────────────────────────────────────────────────────────────────────────
++		local W = S.G.W
++		local ray, through = W.ray, T.RaycastParams.new()
++		through.RespectCanCollide = true
++		through.FilterType = "Exclude"
++		W.ray = function(from, way, params, ...)
++			if
++				params
++				and params.RespectCanCollide
++				and params.CollisionGroup == "Default"
++				and #params.FilterDescendantsInstances == 0
++			then
++				through.FilterDescendantsInstances = planks
++				params = through
++			end
++			return ray(from, way, params, ...)
++		end
++		local members = core.A.class("Path").members
++		local compute = members.ComputeAsync
++		local openDoor = nil
++		local function measure(points)
++			local sum, crosses = 0, false
++			for i = 2, #points do
++				local a, b = points[i - 1].Position, points[i].Position
++				sum += (b - a).Magnitude
++				if standing() > 0 and (a.Z - (Z - 15)) * (b.Z - (Z - 15)) < 0 and math.abs(a.X - X) < 4 then
++					crosses = true
++				end
++			end
++			return sum, crosses
++		end
++		members.ComputeAsync = function(self, from, to)
++			compute(self, from, to)
++			local points = self:GetWaypoints()
++			local length, crosses = measure(points)
++			if not crosses or not openDoor then
++				return
++			end
++			-- Eight studs deep and Boards.Cost for each of them (Level/BoardService).
++			length += 8 * (Classic.Boards.Cost - 1)
++			compute(self, from, openDoor)
++			local first = self:GetWaypoints()
++			compute(self, openDoor, to)
++			local second = self:GetWaypoints()
++			table.remove(second, 1)
++			for _, point in second do
++				table.insert(first, point)
++			end
++			self._b.points = if #second > 0 and measure(first) < length then first else points
++		end
++
++		local function common(x, z)
++			local body = infected:spawn("Common", V3.new(x, 3, z))
++			assert(body, "no Common")
++			-- One that runs, and lives.
++			local brain = infected:getBrain(body)
++			brain:setTarget(ana.body())
++			return body, brain
++		end
++		local function clear()
++			infected:despawnAll()
++			S.wait(0.5)
++		end
++		local function tears(body)
++			return body:GetAttribute(Attributes.Infected.Tear) or 0
++		end
++
++		-- ── one of them, and somebody round the corner ──────────────────────────────────────────────────────
++		boards()
++		S.expect(barricades:getArmedCount() == 4, "%d planks armed", barricades:getArmedCount())
++		ana.place(at(X + 11, 0.2, Z + 11))
++		S.wait(1)
++		local one, brain = common(X - 24, Z - 40)
++		local from = S.now()
++		local first = S.till(function()
++			return tears(one) > 0 and S.now()
++		end, 25, "one Common begins to tear at the boards round the corner")
++		S.expect((one:GetAttribute(Attributes.Infected.Claw) or 0) == 0, "it claws at the air as well")
++		local fell = {}
++		local last = 4
++		local deadline = S.now() + 90
++		while S.now() < deadline and standing() > 0 do
++			S.wait(0.1)
++			local n = standing()
++			if n < last then
++				last = n
++				table.insert(fell, string.format("%.1f", S.now() - (first or from)))
++			end
++			local place = brain.tearing
++			if place and place.there then
++				local here = brain.root.Position
++				S.expect(math.abs(here.Z - (Z - 15)) > 1.2, "it stands in the wood")
++			end
++		end
++		S.log("alone: at the boards after %.1f s, planks off after %s s", (first or 0) - from, table.concat(fell, ", "))
++		S.expect(standing() == 0, "%d planks still stand", standing())
++		S.expect(#fell == 4, "they came off one by one (%d times)", #fell)
++		local took = S.now() - (first or from)
++		S.expect(took > 30 and took < 48, "one Common takes %.1f s for a set of 400", took)
++		local sign = planks[2]:FindFirstChild("Sign")
++		S.expect(sign and sign.Transparency == 1, "what hung on the plank still hangs there")
++		S.till(function()
++			return (brain.root.Position - ana.root().Position).Magnitude < 5
++		end, 15, "it comes in")
++		clear()
++		barricades:restore()
++		S.expect(sign.Transparency == 0.25, "the sign is back as it was (%.2f)", sign.Transparency)
++		S.expect(planks[2].CanCollide and planks[2].Transparency == 0, "and so is the plank")
++
++		-- ── a door that is open, twenty five studs further ──────────────────────────────────────────────────
++		boards()
++		shut.CanCollide, shut.CanQuery = false, false
++		openDoor = V3.new(X - 15, 0, Z + 10)
++		ana.place(at(X - 8, 0.2, Z + 10))
++		S.wait(9)
++		one, brain = common(X - 34, Z - 24)
++		S.till(function()
++			return (brain.root.Position - ana.root().Position).Magnitude < 5
++		end, 15, "it takes the open door")
++		S.expect(tears(one) == 0 and standing() == 4, "it stopped at the boards on its way (%d hauls)", tears(one))
++		shut.CanCollide, shut.CanQuery = true, true
++		openDoor = nil
++		clear()
++
++		-- ── a crowd ─────────────────────────────────────────────────────────────────────────────────────────
++		boards()
++		ana.place(at(X, 0.2, Z - 5))
++		S.wait(1)
++		local crowd = {}
++		for i = 1, 14 do
++			local body, mind = common(X - 26 + i * 4, Z - 44 - (i % 3) * 4)
++			table.insert(crowd, { body = body, brain = mind })
++		end
++		from = S.now()
++		local most, atOne, near, worst, clawed = 0, 0, 0, math.huge, false
++		local begun
++		while S.now() < from + 60 and standing() > 0 do
++			S.wait(0.1)
++			local n, by = 0, {}
++			local there = {}
++			for _, each in crowd do
++				local place = each.brain.tearing
++				if place then
++					n += 1
++					by[place.part] = (by[place.part] or 0) + 1
++					atOne = math.max(atOne, by[place.part])
++					if place.there then
++						table.insert(there, each.brain.root.Position)
++					end
++				end
++				if each.brain.waitsAt and each.brain.standing then
++					near = math.max(near, 1)
++				end
++			end
++			if n > 0 and not begun then
++				begun = S.now()
++			end
++			most = math.max(most, n)
++			for i, a in there do
++				for j = i + 1, #there do
++					worst = math.min(worst, (a - there[j]).Magnitude)
++				end
++			end
++			clawed = clawed or ana.get("Player", "Health") < 100
++		end
++		S.log(
++			"fourteen: %d tear at once, %d at one plank, the nearest two %.1f studs apart; through in %.1f s",
++			most,
++			atOne,
++			worst,
++			S.now() - (begun or from)
++		)
++		S.expect(most == 5 and atOne <= 3, "%d at the set, %d at one plank", most, atOne)
++		S.expect(worst > 1.3, "two of them stand %.2f studs apart", worst)
++		S.expect(near > 0, "nobody waited")
++		S.expect(standing() == 0, "%d planks still stand", standing())
++		S.till(function()
++			local n = 0
++			for _, each in crowd do
++				n += if each.brain.root.Position.Z > Z - 14 then 1 else 0
++			end
++			return n >= 12
++		end, 15, "and then they all come in")
++		clear()
++
++		-- ── what gives a place back ─────────────────────────────────────────────────────────────────────────
++		boards()
++		one, brain = common(X, Z - 26)
++		S.till(function()
++			return tears(one) >= 2
++		end, 15, "it tears again")
++		local before = tears(one)
++		infected:stagger(one, V3.new(0, 0, -1), 1.2)
++		S.expect(brain.tearing == nil and not brain.swinging, "a shove leaves it its place")
++		S.wait(0.8)
++		S.expect(tears(one) == before, "it tears while it stumbles")
++		S.till(function()
++			return tears(one) > before
++		end, 6, "and it comes back to it")
++		local health = 0
++		for _, p in planks do
++			health += p:GetAttribute(Attributes.Barricade.Health)
++		end
++		S.expect(health < 400, "nothing has come off it")
++		infected:despawn(one)
++		local wishes = {}
++		for i = 1, 8 do
++			wishes[i] = i
++		end
++		local bodies = {}
++		for i = 1, 6 do
++			bodies[i] = new("Model")
++			bodies[i].Parent = S.world()
++		end
++		local got = 0
++		for i = 1, 6 do
++			got += if barricades:claimPlace(planks[1], bodies[i], wishes) then 1 else 0
++		end
++		S.expect(got == 5, "%d of six have a place, the dead one has given its back", got)
++		barricades:freePlace(planks[1], bodies[1])
++		S.expect(barricades:claimPlace(planks[1], bodies[6], wishes) == true, "a place that is free is had again")
++		S.wait(3.5)
++		S.expect(
++			barricades:claimPlace(planks[1], bodies[1], wishes) == true,
++			"a place nobody asks for any more is free"
++		)
++		for _, body in bodies do
++			body:Destroy()
++		end
++		clear()
++
++		-- ── a lure behind the boards ────────────────────────────────────────────────────────────────────────
++		boards()
++		one, brain = common(X, Z - 34)
++		brain:lureTo(V3.new(X, 3, Z), 8)
++		S.till(function()
++			return tears(one) > 0
++		end, 8, "one that is called through the boards tears at them")
++		clear()
++
++		-- ── somebody comes round behind it ──────────────────────────────────────────────────────────────────
++		boards()
++		ana.place(at(X, 0.2, Z - 5))
++		one, brain = common(X, Z - 26)
++		S.till(function()
++			return tears(one) >= 1
++		end, 15, "it tears a third time")
++		checks.switch("God:off")
++		ana.place(at(X + 5, 0.2, Z - 20))
++		S.till(function()
++			return ana.get("Player", "Health") < 100
++		end, 6, "somebody beside it is clawed, and not the wood")
++		checks.switch("God:on")
++		clear()
++
++		-- ── a Tank ──────────────────────────────────────────────────────────────────────────────────────────
++		boards()
++		ana.place(at(X, 0.2, Z + 8))
++		local broken = ana.count.WorldBroken or 0
++		local tank = infected:spawn("Tank", V3.new(X, 8, Z - 34))
++		infected:getBrain(tank):setTarget(ana.body())
++		local all = S.till(function()
++			return standing() < 4 and standing()
++		end, 20, "a Tank hits the boards")
++		S.expect(all == 0, "a Tank leaves %s planks", tostring(all))
++		S.wait(0.3)
++		S.expect((ana.count.WorldBroken or 0) == broken + 1, "one blow is one event")
++		clear()
++
++		-- ── switched off, and in another mode ───────────────────────────────────────────────────────────────
++		for _, how in { "switch", "mode" } do
++			boards()
++			ana.place(at(X, 0.2, Z - 5))
++			local mode = S.attr("FL_Mode")
++			local real = Classic.isOn
++			if how == "mode" then
++				S.attr("FL_Mode", "Versus")
++			else
++				Classic.isOn = function(part)
++					return part ~= "Tear" and real(part)
++				end
++			end
++			one, brain = common(X, Z - 26)
++			S.till(function()
++				return (one:GetAttribute(Attributes.Infected.Claw) or 0) >= 2
++			end, 15, "it claws at the wood as before (" .. how .. ")")
++			S.expect(tears(one) == 0 and brain.tearing == nil, "it tears with the %s off", how)
++			S.till(function()
++				return standing() < 4
++			end, 25, "and the wood gives (" .. how .. ")")
++			Classic.isOn = real
++			S.attr("FL_Mode", mode)
++			clear()
++		end
++
++		members.ComputeAsync, W.ray = compute, ray
++	end,
++}

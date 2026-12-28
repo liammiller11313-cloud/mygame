@@ -1329,8 +1329,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +return table.freeze(ReachClear)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenarios/walls_apart.luau two/walls/tree/tests/rig/scenarios/walls_apart.luau
 --- ground2/tests/rig/scenarios/walls_apart.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/walls/tree/tests/rig/scenarios/walls_apart.luau	2026-12-28 06:03:09.106998731 +0000
-@@ -0,0 +1,162 @@
++++ two/walls/tree/tests/rig/scenarios/walls_apart.luau	2026-12-28 06:11:48.409495312 +0000
+@@ -0,0 +1,164 @@
 +--[[
 +	walls_apart — nobody is put down inside anybody (Survivors/SpawnApart): eight at the start, whoever comes back by a
 +	defibrillator where the helper kneels, two onto one place that is taken, one who joins late, a place at the edge of a
@@ -1364,7 +1364,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +			return nearest
 +		end
 +		S.wait(1)
-+		S.expect(closest() >= 3, "seven at the start, %.1f apart", closest())
++		if on then
++			S.expect(closest() >= 3, "seven at the start, %.1f apart", closest())
++		end
 +		S.ready(clients)
 +		S.attr("FL_DebugTest", "Calm:on")
 +		S.wait(1)
@@ -1868,8 +1870,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/walls_reach.luau two/walls/tree/tests/rig/scenes/walls_reach.luau
 --- ground2/tests/rig/scenes/walls_reach.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/walls/tree/tests/rig/scenes/walls_reach.luau	2026-12-28 06:09:55.231022872 +0000
-@@ -0,0 +1,371 @@
++++ two/walls/tree/tests/rig/scenes/walls_reach.luau	2026-12-28 06:11:56.699030093 +0000
+@@ -0,0 +1,391 @@
 +--[[
 +	walls_reach — what the prompt offers and what it does not (Util/ReachClear), and what it says when a press or a hold
 +	came to nothing. A medkit in the next room, on a table, in a shelf with a solid hull, under a low ceiling; a friend
@@ -2241,3 +2243,23 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +look(0.1)
 +expect((heard() == 1) == words, "the server's no has its sound")
 +SHOT("no")
++
++-- With REDUCE MOTION on nothing turns: only the edge goes red.
++if tile and words then
++	local Motion = require(moduleAt("client/UI/UiMotion"))
++	local red = require(moduleAt("shared/Config/UITheme")).Color.Danger
++	look(1)
++	Motion.setReduced(true)
++	if DEVICE.touch then
++		tap(tile.Tap)
++	else
++		key(Enum.KeyCode.Five)
++	end
++	step(1)
++	local edge = tile:FindFirstChildWhichIsA("UIStroke", true)
++	expect(tile.Rotation == 0, "nothing turns with less motion (%.1f)", tile.Rotation)
++	expect(edge ~= nil and edge.Color == red, "but the edge is red")
++	look(1)
++	expect(edge ~= nil and edge.Color ~= red, "and as it was a moment later")
++	Motion.setReduced(false)
++end

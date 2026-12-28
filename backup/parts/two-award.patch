@@ -1224,6 +1224,82 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  		and Own.ask("TourController", "isOpen") ~= true
  		and Own.ask("AwardController", "isAtTop") ~= true
  end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/PlayerListController.lua two/award/tree/src/client/UI/PlayerListController.lua
+--- ground2/src/client/UI/PlayerListController.lua	2026-12-28 05:43:49.170934814 +0000
++++ two/award/tree/src/client/UI/PlayerListController.lua	2026-12-28 06:15:40.478622219 +0000
+@@ -63,6 +63,7 @@
+ local RivalsPoster = require(script.Parent.RivalsPoster)
+ local SafeArea = require(script.Parent.SafeArea)
+ local ScaleLayer = require(script.Parent.ScaleLayer)
++local ServiceTag = require(script.Parent.ServiceTag)
+ local TouchLayout = require(script.Parent.TouchLayout)
+ local UiSound = require(script.Parent.UiSound)
+ local WayBack = require(script.Parent.WayBack)
+@@ -149,6 +150,7 @@
+ 	badges: { any },
+ 	worn: string,
+ 	marks: { Widgets.Chip },
++	callsign: TextLabel,
+ 	status: TextLabel,
+ 	line: TextLabel,
+ 	actions: Frame,
+@@ -475,6 +477,8 @@
+ 	local edge = Widgets.edge(plate, SHAPE.Tile)
+ 
+ 	local card = NameCard.new(frame, 200)
++	-- The callsign or title they wear, as it stands over their head and in RANKS.
++	local callsign = Widgets.label(frame, "Callsign", FONT.Heading, TEXT.Small, COLOR.TextSecondary)
+ 	local status = Widgets.label(frame, "Status", FONT.Heading, TEXT.Large, COLOR.TextPrimary)
+ 	status.TextXAlignment = Enum.TextXAlignment.Right
+ 	local line = Widgets.label(frame, "Line", FONT.Body, TEXT.Small, COLOR.TextSecondary)
+@@ -510,6 +514,7 @@
+ 		badges = {},
+ 		worn = "",
+ 		marks = marks,
++		callsign = callsign,
+ 		status = status,
+ 		line = line,
+ 		actions = actions,
+@@ -657,6 +662,21 @@
+ 		row.line.Position = UDim2.fromOffset(left, tall / 2 - 8)
+ 		row.line.Size = UDim2.fromOffset(wordWide, 14)
+ 	end
++	--[[ The callsign, between the badges and the words: under the one mark somebody has, or in its place. Two marks are
++	     two lines already, and a narrow row has no room for a third thing: there it is left out. ]]
++	local called = row.callsign.Text
++	row.callsign.Visible = called ~= "" and roomy and not (first.Visible and second.Visible)
++	if row.callsign.Visible then
++		local room = right - wordWide - x - 6
++		local marked = first.Visible or second.Visible
++		row.callsign.TextSize = TouchLayout.fitText(called, FONT.Heading, room, TEXT.Small, TEXT.Tiny)
++		row.callsign.Position = UDim2.fromOffset(x, tall / 2 + (if marked then 4 else -9))
++		row.callsign.Size = UDim2.fromOffset(room, 18)
++		if marked then
++			local mark = if first.Visible then first else second
++			mark.Position = UDim2.fromOffset(x, tall / 2 - 11)
++		end
++	end
+ 	-- One line each, however narrow the window: smaller before cut.
+ 	row.status.TextSize = TouchLayout.fitText(
+ 		row.status.Text,
+@@ -699,6 +719,9 @@
+ 	row.status.Text = now.word
+ 	row.status.TextColor3 = now.color
+ 	row.line.Text = now.line
++	local tag = ServiceTag.read(other)
++	row.callsign.Text = if tag then tag.title else ""
++	row.callsign.TextColor3 = if tag and tag.accent then tag.accent else COLOR.TextSecondary
+ 
+ 	-- You, or your party, or a friend: the nearest of them. A friend in the party is said as both.
+ 	local group = now.group
+@@ -919,6 +942,7 @@
+ 	PA.VersusRole,
+ 	PA.Place,
+ 	PA.WornBadges,
++	PA.Callsign,
+ }
+ 
+ local function hear(row: Row)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/SeasonWord.lua two/award/tree/src/client/UI/SeasonWord.lua
 --- ground2/src/client/UI/SeasonWord.lua	1970-01-01 00:00:00.000000000 +0000
 +++ two/award/tree/src/client/UI/SeasonWord.lua	2026-12-28 05:58:57.914614766 +0000
@@ -1593,6 +1669,128 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +end
 +
 +return table.freeze(TorchColor)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenarios/award_light.luau two/award/tree/tests/rig/scenarios/award_light.luau
+--- ground2/tests/rig/scenarios/award_light.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/award/tree/tests/rig/scenarios/award_light.luau	2026-12-28 06:16:45.997452266 +0000
+@@ -0,0 +1,118 @@
++--[[
++	award_light — the color of a flashlight, as everybody else sees it: the lamp on the gun in Ana's hands is hers, the
++	wall it falls on is as bright as under the plain one, and it changes without the gun being built again. Nobody can
++	put on one they do not have, and a flood of asking costs nothing.
++]]
++
++return {
++	seconds = 500,
++	run = function(S)
++		local Torch = S.lib("Util/TorchColor")
++		local Game = S.lib("Config/GameConfig")
++		local PLAIN = Game.Flashlight
++		local PA = S.lib("Net/Attributes").Player
++		local Look = S.lib("Config/LookConfig")
++
++		-- Every color of the game first: never brighter than the plain one, and as bright where a lamp may be.
++		local plain = Torch.seen(PLAIN.Color)
++		for _, look in Look.byKind("Light") do
++			local color, times = Torch.of(look.id)
++			S.expect(color == look.color, "%s is its color", look.id)
++			local seen = Torch.seen(color) * times / plain
++			S.expect(seen <= 1.0001 and seen > 0.97, "%s lights a wall %.3f times as much", look.id, seen)
++			S.expect(times <= 2, "%s is turned up %.2f times", look.id, times)
++		end
++		local color, times = Torch.of("LightNobodyHas")
++		S.expect(color == PLAIN.Color and times == 1, "an unknown one is the plain light")
++
++		local ana, ben = S.join("Ana", { userId = 5101 }), S.join("Ben", { userId = 5102 })
++		S.wait(4)
++		local profiles = S.service("ProfileService")
++		local wear, puts = profiles.getWorn, profiles.wearLook
++		S.round({ map = "Zombieville", clients = { ana, ben } })
++		S.ready({ ana, ben })
++		S.till(function()
++			return S.attr("FL_RoundState") == "InProgress"
++		end, 90, "the round")
++		S.wait(2)
++
++		local function lampOf(c)
++			for _, each in c.player.Character:GetDescendants() do
++				if each.Name == "FL_Torch" and each:IsA("SpotLight") then
++					return each
++				end
++			end
++			return nil
++		end
++		local lamp = lampOf(ana)
++		S.expect(lamp ~= nil, "Ana has a lamp on her gun")
++		if not lamp then
++			return
++		end
++		local gun, was = lamp.Parent.Parent, lamp.Brightness
++		S.expect(lamp.Color == PLAIN.Color, "it is the plain one")
++
++		-- Not hers: nothing happens.
++		ana.fire("WearLook", "Light", "LightDarkroom")
++		S.wait(1)
++		S.expect(ana.attr(PA.WornLight) == "" or ana.attr(PA.WornLight) == nil, "one she does not have is not put on")
++		S.expect(lamp.Color == PLAIN.Color, "and her lamp stays as it is")
++
++		-- Hers from now on.
++		local had = { LightDarkroom = true, LightMoon = true }
++		local worn = nil
++		profiles.wearLook = function(_, player, kind, id)
++			if player == ana.player and kind == "Light" and (id == "" or had[id]) then
++				worn = if id ~= "" then id else nil
++				profiles.changed:fire(player)
++				return true
++			end
++			return false
++		end
++		profiles.getWorn = function(self, player)
++			local all = wear(self, player)
++			if player == ana.player then
++				all = table.clone(all)
++				all.Light = worn
++			end
++			return all
++		end
++		ana.fire("WearLook", "Light", "LightDarkroom")
++		S.wait(1)
++		S.expect(ana.attr(PA.WornLight) == "LightDarkroom", "she wears it: %s", tostring(ana.attr(PA.WornLight)))
++		local now = lampOf(ana)
++		S.expect(now == lamp and lamp.Parent.Parent == gun, "her gun was not built again for it")
++		S.expect(lamp.Color == Look.get("LightDarkroom").color, "the lamp has the color")
++		local same = Torch.seen(lamp.Color) * lamp.Brightness / (plain * was)
++		S.expect(math.abs(same - 1) < 0.03, "a wall is %.3f times as bright", same)
++		S.expect(lampOf(ben).Color == PLAIN.Color, "Ben's is his own")
++
++		-- A thousand times in ten seconds: what is written stays few.
++		local writes = 0
++		local link = ana.player:GetAttributeChangedSignal(PA.WornLight):Connect(function()
++			writes += 1
++		end)
++		for _ = 1, 50 do
++			for turn = 1, 20 do
++				ana.fire("WearLook", "Light", if turn % 2 == 0 then "LightMoon" else "LightDarkroom")
++			end
++			S.wait(0.2)
++		end
++		link:Disconnect()
++		S.expect(writes <= 45, "%d writes in ten seconds", writes)
++		for _, odd in { 5, true, {}, "", string.rep("x", 5000), "CardNeon", "__index" } do
++			ana.fire("WearLook", "Light", odd)
++		end
++		S.wait(1)
++
++		-- Another gun in hand has it from the start; and off again, it is the plain light.
++		ana.fire("WearLook", "Light", "LightMoon")
++		S.wait(1)
++		S.expect(lampOf(ana).Color == Look.get("LightMoon").color, "the moon now")
++		ana.fire("WearLook", "Light", "")
++		S.wait(1)
++		lamp = lampOf(ana)
++		S.expect(lamp.Color == PLAIN.Color and math.abs(lamp.Brightness - was) < 0.01, "taken off, it is the plain light again")
++		profiles.wearLook, profiles.getWorn = puts, wear
++	end,
++}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/award_bench.luau two/award/tree/tests/rig/scenes/award_bench.luau
 --- ground2/tests/rig/scenes/award_bench.luau	1970-01-01 00:00:00.000000000 +0000
 +++ two/award/tree/tests/rig/scenes/award_bench.luau	2026-12-28 06:02:53.457475850 +0000
@@ -1755,8 +1953,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/award_card.luau two/award/tree/tests/rig/scenes/award_card.luau
 --- ground2/tests/rig/scenes/award_card.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/award/tree/tests/rig/scenes/award_card.luau	2026-12-28 06:09:38.614270889 +0000
-@@ -0,0 +1,169 @@
++++ two/award/tree/tests/rig/scenes/award_card.luau	2026-12-28 06:11:13.309475346 +0000
+@@ -0,0 +1,177 @@
 +--[[
 +	award_card — the card after a round, with THE LONG NIGHT and without: which words it says where, that the lamp goes on
 +	after the XP has counted, that all of it leaves when the card always left, and that without a season it is the card
@@ -1812,10 +2010,6 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +	end
 +	return nil
 +end
-+local lit = 0
-+local UiSound = require(moduleAt("client/UI/UiSound"))
-+local Audio = require(moduleAt("shared/Config/AudioConfig"))
-+local play = UiSound.play
 +
 +-- ── no season ───────────────────────────────────────────────────────────────
 +K.season(nil)
@@ -1869,7 +2063,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +end
 +SHOT("season")
 +local with = untilGone(began)
-+expect(with <= plain + 0.15 and with <= 8.05, "it leaves when it always left (%.2f and %.2f)", with, plain)
++expect(with <= plain + 0.3 and with <= 7.8, "it leaves before the vote, as it always did (%.2f and %.2f)", with, plain)
 +expect(not tag.Visible and not row.Visible, "and takes it along")
 +K.again(Menu)
 +
@@ -1877,7 +2071,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +for _, each in
 +	{
 +		{ watts = 20, before = 700, says = "MORE FOR LAMP" },
-+		{ watts = 100, before = 3800, says = "ALL 30 LAMPS ARE LIT" },
++		{ watts = 100, before = 3850, says = "ALL 30 LAMPS ARE LIT" },
 +		{ watts = 60, before = 0, says = "LAMPS 2 AND 3" },
 +		{ watts = 90, before = 60, says = "LAMP 4" },
 +	}
@@ -1926,6 +2120,18 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +hear("ProgressionAwarded", { kind = "Login", streak = 12, scrip = 15, dollars = 300 })
 +run(1)
 +expect(not tag.Visible and not row.Visible, "a login card has nothing of it")
++
++-- ── Reduce Motion ───────────────────────────────────────────────────────────
++Registry.find("SettingsController"):set("reduceMotion", true)
++run(2)
++K.finish({ watts = 157, before = 655, levels = 1 })
++untilUp()
++run(1)
++expect(tag.Visible or row.Visible, "with Reduce Motion it is there")
++local steady = (if tag.Visible then tag else row):FindFirstChild("Glow", true)
++expect(steady.BackgroundTransparency < 0.95, "and the lamp is lit from the start")
++untilGone(os.clock())
++expect(not tag.Visible and not row.Visible, "and goes with the card")
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/award_inventory.luau two/award/tree/tests/rig/scenes/award_inventory.luau
 --- ground2/tests/rig/scenes/award_inventory.luau	1970-01-01 00:00:00.000000000 +0000
 +++ two/award/tree/tests/rig/scenes/award_inventory.luau	2026-12-28 05:59:27.054371167 +0000
@@ -2215,6 +2421,64 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +end
 +
 +return K
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/award_light.luau two/award/tree/tests/rig/scenes/award_light.luau
+--- ground2/tests/rig/scenes/award_light.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/award/tree/tests/rig/scenes/award_light.luau	2026-12-28 06:16:46.017066872 +0000
+@@ -0,0 +1,54 @@
++--[[
++	award_light — one's own flashlight in another color: the beam and the light on the hands take it at once, as bright on
++	a wall as the plain one, through a round, with an id nobody knows, and off again. And it is chosen on the shelf of
++	INVENTORY, where only somebody who has one sees a shelf at all.
++]]
++local K = loadchunk(readfile(CFG.here .. "/award_kit.luau"), "=award_kit")()
++local Torch = require(moduleAt("shared/Util/TorchColor"))
++local Look = require(moduleAt("shared/Config/LookConfig"))
++local PLAIN = require(moduleAt("shared/Config/GameConfig")).Flashlight
++local Menu = menu()
++workspace:SetAttribute(K.GA.CurrentMap, "Zombieville")
++workspace:SetAttribute(K.GA.RoundState, "InProgress")
++Menu:close()
++round({ seconds = 2 })
++run(1)
++local camera = workspace.CurrentCamera
++local function lamp()
++	return camera:FindFirstChild("FL_Torch")
++end
++expect(lamp() ~= nil, "the flashlight is on")
++local beam, soft = lamp().Beam, lamp():FindFirstChild("Hands", true)
++expect(beam.Color == PLAIN.Color, "plain with nothing worn")
++local plain = Torch.seen(beam.Color) * beam.Brightness
++local plainSoft = Torch.seen(soft.Color) * soft.Brightness
++local writes = 0
++beam:GetPropertyChangedSignal("Color"):Connect(function()
++	writes += 1
++end)
++for _, look in Look.byKind("Light") do
++	me:SetAttribute(PA.WornLight, look.id)
++	run(0.2)
++	expect(beam.Color == look.color and soft.Color == look.color, "%s: both have it", look.id)
++	local same = Torch.seen(beam.Color) * beam.Brightness / plain
++	local hands = Torch.seen(soft.Color) * soft.Brightness / plainSoft
++	expect(same > 0.97 and same < 1.01, "%s: a wall is %.3f times as bright", look.id, same)
++	expect(hands > 0.97 and hands < 1.01, "%s: the hands are %.3f times as bright", look.id, hands)
++	SHOT(look.id)
++end
++expect(writes == #Look.byKind("Light"), "the color is written when it changes and not every frame (%d)", writes)
++me:SetAttribute(PA.WornLight, "LightNobodyHas")
++run(0.2)
++expect(beam.Color == PLAIN.Color, "an unknown one is the plain light")
++me:SetAttribute(PA.WornLight, "LightMoon")
++run(0.1)
++-- Down, up again, and the lamp is the one that was chosen.
++me:SetAttribute(PA.State, "Dead")
++run(0.5)
++me:SetAttribute(PA.State, "Healthy")
++run(0.5)
++expect(beam.Color == Look.get("LightMoon").color, "after a death it is still the moon")
++me:SetAttribute(PA.WornLight, "")
++run(0.2)
++expect(beam.Color == PLAIN.Color, "off again it is plain")
++expect(math.abs(Torch.seen(beam.Color) * beam.Brightness / plain - 1) < 0.02, "and as bright as it was")
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/award_look.luau two/award/tree/tests/rig/scenes/award_look.luau
 --- ground2/tests/rig/scenes/award_look.luau	1970-01-01 00:00:00.000000000 +0000
 +++ two/award/tree/tests/rig/scenes/award_look.luau	2026-12-28 06:05:54.437664875 +0000
@@ -2254,3 +2518,164 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +	run(6)
 +	K.again(Menu)
 +end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/award_names.luau two/award/tree/tests/rig/scenes/award_names.luau
+--- ground2/tests/rig/scenes/award_names.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/award/tree/tests/rig/scenes/award_names.luau	2026-12-28 06:15:40.518634357 +0000
+@@ -0,0 +1,157 @@
++--[[
++	award_names — the season's three names in the callsign's place wherever one is shown: over a head, in WHO IS HERE, in
++	RANKS and on the menu's nameplate, next to the old ones and the titles. And its five name colors, on every card.
++
++	Whoever wears a name keeps it when the season is over, so none of this asks whether there is one.
++]]
++local NameCard = require(moduleAt("client/UI/NameCard"))
++local Look = require(moduleAt("shared/Config/LookConfig"))
++local ServiceTag = require(moduleAt("client/UI/ServiceTag"))
++local GA = Attributes.Game
++local Menu = menu()
++
++local WHO = {
++	{ "NameNightOwl", "NIGHT OWL", "ColorHoney" },
++	{ "NameLastAwake", "LAST ONE AWAKE", "ColorSignPink" },
++	{ "NameKeepsLights", "KEEPS THE LIGHTS ON", "ColorStorm" },
++	{ "", "", "ColorGreenLight" },
++	{ "NobodyKnowsThis", "", "ColorMoonlight" },
++}
++local NAMES = { "xX_SurvivorKing_99Xx", "Marcus", "Zoe", "LampLighter", "Bill" }
++local others = {}
++for index, each in WHO do
++	local who = E.addPlayer("user_" .. index, 2000 + index, NAMES[index])
++	who:SetAttribute(PA.Level, index * 19)
++	who:SetAttribute(PA.Callsign, each[1])
++	who:SetAttribute(PA.WornColor, each[3])
++	who:SetAttribute(PA.State, "Healthy")
++	who:SetAttribute(PA.RoundKills, 90 - index)
++	if index == 3 then
++		who:SetAttribute(PA.Idle, true)
++	end
++	others[index] = who
++	local tag = ServiceTag.read(who)
++	expect(tag.title == each[2], "%s is read as '%s'", each[1], tag.title)
++end
++me:SetAttribute(PA.Callsign, "NameKeepsLights")
++me:SetAttribute(PA.WornColor, "ColorHoney")
++run(1)
++
++local function clean(root, where: string)
++	for _, spill in spills(root) do
++		expect(false, "%s: %s runs over: %s", where, spill.object.Name, spill.text)
++	end
++end
++local function find(root, text: string)
++	for _, each in root:GetDescendants() do
++		if each:IsA("TextLabel") and string.find(each.ContentText, text, 1, true) and each.Visible then
++			return each
++		end
++	end
++	return nil
++end
++
++-- ── the menu ────────────────────────────────────────────────────────────────
++expect(find(gui("FL_MainMenu"), "KEEPS THE LIGHTS ON") ~= nil, "the menu's plate says it")
++clean(gui("FL_MainMenu"), "menu")
++
++-- ── WHO IS HERE ─────────────────────────────────────────────────────────────
++local List = Registry.find("PlayerListController")
++List:open()
++run(1)
++local screen = gui("FL_PlayerList")
++local roomy = false
++for index, each in WHO do
++	if each[2] ~= "" then
++		local label = find(screen, each[2])
++		roomy = roomy or label ~= nil
++	end
++end
++if DEVICE.w >= 900 then
++	expect(roomy, "the list says them")
++end
++clean(screen, "list")
++checkGlass(screen, "list")
++SHOT("list")
++if roomy then
++	others[1]:SetAttribute(PA.Callsign, "")
++	run(0.3)
++	expect(find(screen, "NIGHT OWL") == nil, "taken off, it goes at once")
++	others[1]:SetAttribute(PA.Callsign, "NameNightOwl")
++	run(0.3)
++	expect(find(screen, "NIGHT OWL") ~= nil, "and comes back")
++end
++List:close()
++run(0.5)
++
++-- ── RANKS ───────────────────────────────────────────────────────────────────
++local Ranks = Registry.find("LeaderboardController")
++workspace:SetAttribute(GA.RoundState, "InProgress")
++Ranks:open()
++run(1.5)
++local ranks = gui("FL_Leaderboard") or gui("FL_Leaderboards")
++expect(ranks ~= nil, "RANKS is there")
++if ranks then
++	SHOT("ranks")
++	clean(ranks, "ranks")
++end
++Ranks:close()
++run(0.5)
++
++-- ── the five colors, on every card ──────────────────────────────────────────
++local function channel(v: number): number
++	return if v <= 0.03928 then v / 12.92 else ((v + 0.055) / 1.055) ^ 2.4
++end
++local function light(c: Color3): number
++	return 0.2126 * channel(c.R) + 0.7152 * channel(c.G) + 0.0722 * channel(c.B)
++end
++local sheet = newInstance("ScreenGui", "Colors", playerGui)
++sheet.IgnoreGuiInset = true
++sheet.DisplayOrder = 500
++local back = newInstance("Frame", "Back", sheet)
++back.Size = UDim2.fromScale(1, 1)
++back.BackgroundColor3 = Color3.fromRGB(26, 24, 20)
++local cards = { "" }
++for _, look in Look.byKind("Card") do
++	table.insert(cards, look.id)
++end
++local five, least = {}, math.huge
++for _, look in Look.byKind("Color") do
++	if look.season then
++		table.insert(five, look)
++	end
++end
++expect(#five == 5, "five colors (%d)", #five)
++local size = math.min(200, (DEVICE.w - 60) / 5 - 6)
++for row, id in cards do
++	for column, look in five do
++		local card = NameCard.new(back, size)
++		card:show({ name = look.name, level = 24, card = id, color = look.color })
++		card.root.Position = UDim2.fromOffset(20 + (column - 1) * (size + 6), 6 + (row - 1) * (size / 4 + 4))
++		local a, b = light(card.name.TextColor3), light(card.ground)
++		local seen = (math.max(a, b) + 0.05) / (math.min(a, b) + 0.05)
++		least = math.min(least, seen)
++		expect(seen >= 4.4, "%s on %s reads %.1f to 1", look.id, id, seen)
++	end
++end
++print(string.format("least contrast of a name: %.1f to 1", least))
++run(0.4)
++SHOT("colors")
++sheet:Destroy()
++
++-- ── over a head ─────────────────────────────────────────────────────────────
++Menu:close()
++me:SetAttribute(PA.State, "Healthy")
++run(1)
++local seen = 0
++for _, each in playerGui:GetDescendants() do
++	if each:IsA("BillboardGui") and string.find(each.Name, "Nametag", 1, true) then
++		local title = each:FindFirstChild("Title", true)
++		if title and title.Text ~= "" then
++			seen += 1
++			local wide = game:GetService("TextService"):GetTextSize(title.ContentText, title.TextSize, title.Font, Vector2.new(2000, 100)).X
++			expect(wide <= title.Size.X.Offset, "%s is %d wide over a head of %d", title.ContentText, wide, title.Size.X.Offset)
++		end
++	end
++end
++expect(seen == 3, "three of them have their name over their head (%d)", seen)

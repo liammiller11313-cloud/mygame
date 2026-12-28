@@ -1,23 +1,338 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/client/Audio/MusicController.lua two/stages/tree/src/client/Audio/MusicController.lua
+--- ground3/src/client/Audio/MusicController.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/stages/tree/src/client/Audio/MusicController.lua	2026-12-28 06:11:27.109468137 +0000
+@@ -37,6 +37,16 @@
+ 
+ 	And while the game holds its breath (Attributes.Game.HushUntil), the bed alone.
+ 
++	── CLASSIC GETS HEAVIER ────────────────────────────────────────────────────
++	A Classic round has six parts (ClassicConfig.Stages), and three things say how
++	far it is (ClassicConfig.Music). The drums are a little louder in each part than
++	in the one before. From wave 13 on a wave has no soft bed any more: where nothing
++	is coming it is the low pulse, except while the game holds its breath and in the
++	silence wave 13 opens with, whose whole point it is. And once the flare of Last
++	Light burns, the boss's track plays to the bell, boss or no boss. There are no
++	new recordings in it: it is when and how loud. None of the three is for
++	somebody in the main menu, whose round it is not.
++
+ 	── AT THE GUNSMITH'S BENCH ─────────────────────────────────────────────────
+ 	The bench has a track of its own in the place of the bed (`atTheBench`). For
+ 	whoever sits there from the menu it is all there is, because a round that runs
+@@ -89,6 +99,7 @@
+ local Attributes = require(Shared.Net.Attributes)
+ local MapConfig = require(Shared.Config.MapConfig)
+ local AudioConfig = require(Shared.Config.AudioConfig)
++local ClassicConfig = require(Shared.Config.ClassicConfig)
+ local DirectorConfig = require(Shared.Config.DirectorConfig)
+ local Enums = require(Shared.Enums)
+ local GameModeConfig = require(Shared.Config.GameModeConfig)
+@@ -346,6 +357,15 @@
+ 	return 1
+ end
+ 
++--[[ How loud the drums are in this part of a Classic round, against what they are elsewhere. It changes at the
++     start of a wave, where the drums are down, and by a twentieth or so. ]]
++local function drumsFor(name: string): number
++	if name ~= CUE.Horde or not ClassicConfig.isOn("Music") then
++		return 1
++	end
++	return ClassicConfig.Music.Drums[ClassicConfig.stageOf(state.waveIndex)] or 1
++end
++
+ --[[ Equal-power rather than linear across the loop overlap: the tail and the
+      head of a track are uncorrelated, so two half-volume copies are audibly
+      QUIETER than one full one, and a linear crossfade dips every time round. ]]
+@@ -356,7 +376,7 @@
+ 	end
+ 	-- No master trim here: the group each of these is in already carries it.
+ 	local slider = if name == CUE.Ambient then 1 else musicScale
+-	local base = cue.volume * slider * duckFor(name) * voice.gain
++	local base = cue.volume * slider * duckFor(name) * drumsFor(name) * voice.gain
+ 
+ 	for index, sound in voice.sounds do
+ 		local share: number
+@@ -562,6 +582,36 @@
+ 	end
+ end
+ 
++--[[ Classic's last waves, for somebody who is in them: the main menu has the round of the others behind it,
++     and gets no more of its music than it always did. ]]
++local function lateInClassic(): boolean
++	if state.waveIndex < ClassicConfig.Music.NoCalmFrom or not ClassicConfig.isOn("Music") then
++		return false
++	end
++	local menu = Registry.find("MainMenuController")
++	return not (menu ~= nil and menu:isOpen() == true)
++end
++
++--[[ Wave 13 opens with the longest silence of the round, for the lights to go out in. WaveEndsAt moves with a
++     pause, so how long the wave has been going is read off it. ]]
++local function inTheSilence(): boolean
++	local wave = GameModeConfig.getWave(state.waveIndex)
++	local stalk = if wave.shape then wave.shape.stalk else nil
++	return stalk ~= nil and state.waveEndsAt - Workspace:GetServerTimeNow() > wave.duration - stalk
++end
++
++-- No soft bed any more: but for that silence, and but for a Witch who sits and cries, as before a wave.
++local function noCalm(): boolean
++	return lateInClassic() and not inTheSilence() and not somebodyMourns()
++end
++
++-- Last Light: the flare is up, and the arrow says EVAC. As LastLightController knows it.
++local function flareBurns(): boolean
++	return state.phase == PHASE.Active
++		and state.waveIndex >= WAVE_COUNT
++		and Attributes.get(Workspace, GA.WaypointLabel, "") == GameModeConfig.Extraction.Label
++end
++
+ --[[ What should be playing right now, in priority order. Every branch is a
+      state read; nothing here is stateful, so the same inputs always produce the
+      same cue and the mixer never has to be told twice. ]]
+@@ -607,6 +657,10 @@
+ 	if Attributes.get(Workspace, GA.CampaignState, "") == "Cutscene" then
+ 		return PACING_CUE[state.pacing] or CUE.Ambient
+ 	end
++	--[[ Ahead of a panic's drums: the flare calls everybody in, and this is what plays then. ]]
++	if flareBurns() and lateInClassic() then
++		return CUE.TankTheme
++	end
+ 	if state.overrideCue ~= "" and now < state.overrideUntil then
+ 		return state.overrideCue
+ 	end
+@@ -621,9 +675,13 @@
+ 			return CUE.Ambient
+ 		elseif state.pacing == PACING.BuildUp then
+ 			-- The quiet at the top of a wave, unless something has just howled.
+-			return if now < state.warnedUntil then CUE.Buildup else CUE.Ambient
++			if now < state.warnedUntil or noCalm() then
++				return CUE.Buildup
++			end
++			return CUE.Ambient
+ 		end
+-		return PACING_CUE[state.pacing] or CUE.Ambient
++		local cue = PACING_CUE[state.pacing] or CUE.Ambient
++		return if cue == CUE.Ambient and noCalm() then CUE.Buildup else cue
+ 	end
+ 	if phase == PHASE.Prep or phase == PHASE.Breather then
+ 		--[[ WaveEndsAt is an absolute workspace:GetServerTimeNow() stamp, so the
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/client/UI/ResultsReveal.lua two/stages/tree/src/client/UI/ResultsReveal.lua
+--- ground3/src/client/UI/ResultsReveal.lua	2026-12-28 05:43:49.264557121 +0000
++++ two/stages/tree/src/client/UI/ResultsReveal.lua	2026-12-28 06:11:33.852874546 +0000
+@@ -157,6 +157,7 @@
+ local KillTally = require(script.Parent.KillTally)
+ local LobbyClock = require(script.Parent.LobbyClock)
+ local SafeArea = require(script.Parent.SafeArea)
++local TeamLine = require(script.Parent.TeamLine)
+ local TeamPoster = require(script.Parent.TeamPoster)
+ local TouchLayout = require(script.Parent.TouchLayout)
+ local MENU = require(script.Parent.MainMenuLayout)
+@@ -195,6 +196,9 @@
+ local FACTS_TOP = 0.32
+ local MONEY_TOP = 0.3
+ local ROWS_TOP = 0.5
++-- The team's line under the last name (UI/TeamLine), and what it needs to itself between the names and PLAY AGAIN.
++local TEAM_LINE = TEXT.Body + 6
++local TEAM_LINE_ROOM = 20
+ 
+ --[[ The height, in reference pixels, under which the phone's poster is used.
+      Higher than the menu's own COMPACT_HEIGHT: the rows here start half way
+@@ -713,6 +717,9 @@
+ 	killsCount: UiMotion.CountUp,
+ 	killsTotal: number?,
+ 	killsRun: boolean,
++	teamLine: TextLabel,
++	-- What it says this time, nil for a poster without it.
++	teamWords: string?,
+ 	againSlot: Slot,
+ 	continueSlot: Slot,
+ 	outcomeScale: UIScale,
+@@ -1271,6 +1278,11 @@
+ 		setWidth(self, row.rule, sweep, false)
+ 		applyChip(self, fx, index, poster)
+ 	end
++	-- The sum of them, once every one of them has counted.
++	local summed = if calm
++		then calmAlpha(self, 0)
++		else alpha(poster - REVEAL.RowsAt - REVEAL.RowTime - REVEAL.CellCount, REVEAL.RowTime)
++	setText(self, self.teamLine, 1 - summed)
+ end
+ 
+ local function applyButtons(self: Reveal)
+@@ -1645,6 +1657,26 @@
+ 	end
+ end
+ 
++--[[ The team's line, under however many names there are. Only a poster with room for it has one: a phone's
++     has none, and neither has a table that reaches down to the buttons. ]]
++local function layoutTeamLine(self: Reveal)
++	local rows = 0
++	for _, fx in self.rowFx do
++		if fx.filled then
++			rows += 1
++		end
++	end
++	local top = self.height * ROWS_TOP + rows * MENU.RESULT_ROW_HEIGHT + LAYOUT.ElementGap
++	local buttons = self.height - LAYOUT.ScreenMargin * 2 - BUTTON_HEIGHT * 2 - LAYOUT.ElementGap
++	local label = self.teamLine
++	label.Position = UDim2.new(MENU.COLUMN_X, 0, 0, top)
++	label.Size = UDim2.new(ROW_WIDTH, 0, 0, TEAM_LINE)
++	label.Visible = self.teamWords ~= nil
++		and rows > 0
++		and not self.compact
++		and top + TEAM_LINE + TEAM_LINE_ROOM <= buttons
++end
++
+ local function sizeButtonLabel(
+ 	label: TextLabel,
+ 	limit: UITextSizeConstraint,
+@@ -1772,6 +1804,7 @@
+ 	if self.teamOn then
+ 		refs.time.Visible = false
+ 		self.killsLabel.Visible = false
++		self.teamLine.Visible = false
+ 		layoutTeam(self)
+ 		return
+ 	end
+@@ -1780,6 +1813,7 @@
+ 	layoutFacts(self)
+ 	layoutPayout(self)
+ 	layoutRows(self)
++	layoutTeamLine(self)
+ 	layoutButtons(self)
+ end
+ 
+@@ -1817,6 +1851,10 @@
+ 	kills.ZIndex = 2
+ 	kills.Visible = false
+ 
++	local teamLine = Widgets.label(refs.layer, "TeamLine", FONT.Heading, TEXT.Body, COLOR.TextSecondary)
++	teamLine.ZIndex = 2
++	teamLine.Visible = false
++
+ 	local headerLabels: { [string]: TextLabel } = {}
+ 	for _, child in refs.header:GetChildren() do
+ 		if child:IsA("TextLabel") then
+@@ -1918,6 +1956,8 @@
+ 		killsCount = UiMotion.CountUp.new(kills, killsText),
+ 		killsTotal = nil,
+ 		killsRun = false,
++		teamLine = teamLine,
++		teamWords = nil,
+ 		againSlot = newSlot(refs.again),
+ 		continueSlot = newSlot(refs.continue),
+ 		outcomeScale = outcomeScale,
+@@ -2099,6 +2139,8 @@
+ 		self.killsLabel.Text = killsText(if mode == "full" then 0 else self.killsTotal)
+ 	end
+ 	applyFactsText(self)
++	self.teamWords = if flags.halfTime then nil else TeamLine.words(payload)
++	self.teamLine.Text = self.teamWords or ""
+ 	local most, names = 0, 0
+ 	if typeof(scores) == "table" then
+ 		for _, record in scores do
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/client/UI/TeamLine.lua two/stages/tree/src/client/UI/TeamLine.lua
+--- ground3/src/client/UI/TeamLine.lua	1970-01-01 00:00:00.000000000 +0000
++++ two/stages/tree/src/client/UI/TeamLine.lua	2026-12-28 06:11:26.942421486 +0000
+@@ -0,0 +1,72 @@
++--!strict
++--[[
++	TeamLine — what a Classic team did together, in one line under the table of the results:
++
++	    THE TEAM: 812 KILLS · 6 SAVES · 2 OF 3 JOBS
++
++	The table is about who did what, and a round is held by all of them. The numbers are the sums of the very rows that
++	stand above, so nobody can catch the two disagreeing, and the jobs are what the server says of them (JobService,
++	RoundEnded.jobs), absent when the radio asked for nothing.
++
++	Words only. UI/ResultsReveal draws the line, where its table leaves room for one: never on a phone.
++]]
++
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++
++local ClassicConfig = require(ReplicatedStorage:WaitForChild("Shared").Config.ClassicConfig)
++
++local TeamLine = {}
++
++local function whole(value: any): number
++	return if typeof(value) == "number" and value == value then math.max(math.floor(value), 0) else 0
++end
++
++local function commas(value: number): string
++	local text = string.format("%d", value)
++	while true do
++		local longer, found = string.gsub(text, "^(%d+)(%d%d%d)", "%1,%2")
++		if found == 0 then
++			return text
++		end
++		text = longer
++	end
++end
++
++local function counted(value: number, one: string, many: string): string
++	return commas(value) .. " " .. (if value == 1 then one else many)
++end
++
++-- Nil for anything but a Classic round of two or more.
++function TeamLine.words(payload: any): string?
++	if typeof(payload) ~= "table" or typeof(payload.scores) ~= "table" then
++		return nil
++	end
++	if not ClassicConfig.Enabled or not ClassicConfig.isClassic() then
++		return nil
++	end
++	local names, kills, saves = 0, 0, 0
++	for _, row in payload.scores do
++		if typeof(row) == "table" then
++			names += 1
++			kills += whole(row.kills)
++			saves += whole(row.saves)
++		end
++	end
++	if names < 2 then
++		return nil
++	end
++	local line = "THE TEAM: " .. counted(kills, "KILL", "KILLS") .. " · " .. counted(saves, "SAVE", "SAVES")
++	local jobs = payload.jobs
++	if typeof(jobs) == "table" and whole(jobs.asked) > 0 then
++		local asked = whole(jobs.asked)
++		line ..= string.format(
++			" · %d OF %d %s",
++			math.min(whole(jobs.done), asked),
++			asked,
++			if asked == 1 then "JOB" else "JOBS"
++		)
++	end
++	return line
++end
++
++return TeamLine
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/client/UI/WaveController.lua two/stages/tree/src/client/UI/WaveController.lua
 --- ground3/src/client/UI/WaveController.lua	2026-12-28 05:43:49.265965970 +0000
-+++ two/stages/tree/src/client/UI/WaveController.lua	2026-12-28 06:08:29.169460104 +0000
-@@ -983,9 +983,15 @@
++++ two/stages/tree/src/client/UI/WaveController.lua	2026-12-28 06:10:59.867026715 +0000
+@@ -983,11 +983,18 @@
  		     that follows it is not. ]]
  		shown = WaveFx.lockup(announcement, state.blockTop + BLOCK_HEIGHT)
  	else
+-		shown = WaveFx.slam(
+-			announcement,
+-			string.format("WAVE %d OF %d — %s", index, WAVE_COUNT, tostring(payload.name or wave.name)),
+-			if #wave.bosses > 0 then "boss" else "normal"
+-		)
 +		--[[ A part of the round begins with this wave (StageService): its name stands before the
 +		     count, and the wave's own gives way, or the line is too long for a phone. ]]
 +		local stage = payload.stage
 +		local under = if typeof(stage) == "string" and stage ~= ""
 +			then string.format("%s · WAVE %d OF %d", stage, index, WAVE_COUNT)
-+			else string.format("WAVE %d OF %d — %s", index, WAVE_COUNT, tostring(payload.name or wave.name))
- 		shown = WaveFx.slam(
- 			announcement,
--			string.format("WAVE %d OF %d — %s", index, WAVE_COUNT, tostring(payload.name or wave.name)),
-+			under,
- 			if #wave.bosses > 0 then "boss" else "normal"
- 		)
++			else string.format(
++				"WAVE %d OF %d — %s",
++				index,
++				WAVE_COUNT,
++				tostring(payload.name or wave.name)
++			)
++		shown = WaveFx.slam(announcement, under, if #wave.bosses > 0 then "boss" else "normal")
  	end
+ 	if shown then
+ 		hideCallout()
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/server/Economy/ProgressionService.lua two/stages/tree/src/server/Economy/ProgressionService.lua
 --- ground3/src/server/Economy/ProgressionService.lua	2026-12-28 05:43:49.035662535 +0000
 +++ two/stages/tree/src/server/Economy/ProgressionService.lua	2026-12-28 06:08:29.157459462 +0000
@@ -42,7 +357,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  	end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/server/Level/AtmosphereService.lua two/stages/tree/src/server/Level/AtmosphereService.lua
 --- ground3/src/server/Level/AtmosphereService.lua	2026-12-28 04:15:40.000000000 +0000
-+++ two/stages/tree/src/server/Level/AtmosphereService.lua	2026-12-28 06:10:34.953479180 +0000
++++ two/stages/tree/src/server/Level/AtmosphereService.lua	2026-12-28 06:10:59.343026683 +0000
 @@ -52,6 +52,16 @@
  	back and only the instances this service created are destroyed. Nothing the
  	user placed is ever destroyed.
@@ -161,7 +476,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  	mode = MODE.Restored
  end
  
-@@ -909,6 +982,35 @@
+@@ -909,6 +982,38 @@
  	resolved = true
  end
  
@@ -176,8 +491,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +	local alpha = smooth(math.clamp(share, 0, 1)) * (if roofed then ROOFED else 1)
 +	for key, night in from do
 +		if key ~= "clock" or not roofed then
-+			(target :: any)[key] =
-+				mixed(mixed(night, (GRAY :: any)[key], alpha), mixed((GRAY :: any)[key], (DAWN :: any)[key], alpha), alpha)
++			(target :: any)[key] = mixed(
++				mixed(night, (GRAY :: any)[key], alpha),
++				mixed((GRAY :: any)[key], (DAWN :: any)[key], alpha),
++				alpha
++			)
 +		end
 +	end
 +	target.fogEnd = math.max(target.fogEnd, MIN_FOG_END)
@@ -197,7 +515,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  --[[ Writes the resolved look, plus whatever the current flash is worth. The
       flash is added on top of `target` rather than stored anywhere, which is what
       lets a pulse end by writing the correctly interpolated value back instead of
-@@ -939,7 +1041,7 @@
+@@ -939,7 +1044,7 @@
  
  	--[[ Quantised, not epsilon-gated: see CLOCK_QUANTUM. Rounded rather than
  	     floored so the ramp cannot drift behind its own schedule. ]]
@@ -206,7 +524,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  	writeNumber(Lighting, "ClockTime", clock, "clock")
  	writeNumber(Lighting, "Brightness", (target.brightness + flash * FLASH_TO_LIGHT) * dim, "brightness")
  	writeNumber(Lighting, "ExposureCompensation", target.exposure, "exposure")
-@@ -1141,6 +1243,31 @@
+@@ -1141,6 +1246,31 @@
  	return progress
  end
  
@@ -238,7 +556,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  function AtmosphereService:getWeather(): string?
  	return weatherActive
  end
-@@ -1226,8 +1353,18 @@
+@@ -1226,8 +1356,18 @@
  	return false
  end
  
@@ -258,7 +576,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  	if round then
  		if isRoundRunning(round) then
  			local elapsed = typeof(round.getElapsed) == "function" and round:getElapsed() or 0
-@@ -1247,6 +1384,26 @@
+@@ -1247,6 +1387,26 @@
  				end
  			end
  			self:setPhaseFromRound(elapsed, total)
@@ -285,7 +603,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  		elseif mode == MODE.Round then
  			-- The round is over. Hand the place back exactly as we found it and
  			-- stop writing; the next round starts the whole arc again at dusk.
-@@ -1326,6 +1483,18 @@
+@@ -1326,6 +1486,18 @@
  	end
  
  	resolve()
@@ -304,7 +622,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  	commit(flashAmount(now), gutterAmount(now), breathAmount(now))
  end
  
-@@ -1396,8 +1565,9 @@
+@@ -1396,8 +1568,9 @@
  		if accumulator < TICK_INTERVAL then
  			return
  		end
@@ -317,7 +635,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/server/Round/RoundService.lua two/stages/tree/src/server/Round/RoundService.lua
 --- ground3/src/server/Round/RoundService.lua	2026-12-28 05:43:49.039082033 +0000
-+++ two/stages/tree/src/server/Round/RoundService.lua	2026-12-28 06:08:29.165574552 +0000
++++ two/stages/tree/src/server/Round/RoundService.lua	2026-12-28 06:10:59.843026713 +0000
 @@ -53,6 +53,7 @@
  local CampaignConfig = require(Shared.Config.CampaignConfig)
  local Enums = require(Shared.Enums)
@@ -428,7 +746,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  		-- Who won, and everybody's place (EveryManService.resolve); absent in every other mode.
  		everyman = rivalsVerdict,
  	})
-@@ -1928,7 +1969,16 @@
+@@ -1928,7 +1969,20 @@
  		say("", CampaignConfig.Copy.VictorySay, SAY_ANNOUNCE)
  	elseif victory then
  		setObjective("You held out.")
@@ -439,14 +757,18 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +			and atmosphere ~= nil
 +			and typeof(atmosphere.hasSky) == "function"
 +			and atmosphere:hasSky()
-+		say("", if dawn then "That's it. We held. It's getting light." else "That's it. We held.", SAY_ANNOUNCE)
++		say(
++			"",
++			if dawn then "That's it. We held. It's getting light." else "That's it. We held.",
++			SAY_ANNOUNCE
++		)
 +		if dawn then
 +			playUi(AudioConfig.UI.Dawn)
 +		end
  	else
  		setObjective("The team is down.")
  		say("", "They're all down.", SAY_ANNOUNCE)
-@@ -2641,6 +2691,28 @@
+@@ -2641,6 +2695,28 @@
  	)
  end
  
@@ -477,8 +799,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  	return serverNow() - spokeAt
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/server/Round/StageService.lua two/stages/tree/src/server/Round/StageService.lua
 --- ground3/src/server/Round/StageService.lua	2026-12-28 05:54:32.467915739 +0000
-+++ two/stages/tree/src/server/Round/StageService.lua	2026-12-28 06:08:28.999259205 +0000
-@@ -1,17 +1,130 @@
++++ two/stages/tree/src/server/Round/StageService.lua	2026-12-28 06:10:58.779026650 +0000
+@@ -1,17 +1,131 @@
  --!strict
  --[[
 -	StageService — the six parts of a Classic round.
@@ -591,7 +913,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +		return "refused", string.format("it is Stage:1 to Stage:%d", #STAGES.List)
 +	end
 +	if not ClassicConfig.isOn("Stages") then
-+		return "refused", "there are parts in a Classic round only, and this is none (or ClassicConfig has them off)"
++		return "refused",
++			"there are parts in a Classic round only, and this is none (or ClassicConfig has them off)"
 +	end
 +	local round: any = Registry.find("RoundService")
 +	if not round or not round:skipTo(stage.from) then
@@ -717,3 +1040,373 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  	--[[ `jobId` only from a row of FIND SERVERS, and only good for a row
  	     ServerListUpdated last sent this player: it asks for that server and no
  	     other. Every other pick is a mode alone, and the matchmaker's to place. ]]
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/tests/rig/scenarios/stages_morning.luau two/stages/tree/tests/rig/scenarios/stages_morning.luau
+--- ground3/tests/rig/scenarios/stages_morning.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/stages/tree/tests/rig/scenarios/stages_morning.luau	2026-12-28 06:16:26.601454317 +0000
+@@ -0,0 +1,217 @@
++--[[
++	stages_morning — the light after a Classic round (AtmosphereService). Won: it comes without a jump, over seven
++	seconds, stays through the results and the vote, and the lobby has the place's own light again to the last digit.
++	Lost, everybody gone, Campaign, the switch off: the place's own light at once, as ever. A round that starts after
++	one begins at dusk. Under a roof the sun stays where it is. And the last seconds before the bell pale a little.
++
++	With `studio=true` also the test switches: Morning in the middle of a round, Stage:<n>.
++]]
++-- all also runs it with: studio=true
++
++return {
++	seconds = 1200,
++	run = function(S)
++		local ClassicConfig = S.lib("Config/ClassicConfig")
++		local Lighting = S.G.game:GetService("Lighting")
++		local round = S.service("RoundService")
++		local sky = S.service("AtmosphereService")
++		S.service("SurvivorService").damage = function() end
++		-- Neither lightning nor a darker round: only the light itself is measured.
++		sky.flash = function() end
++		S.lib("Config/ModifierConfig").atmosphereFloor = function()
++			return 0
++		end
++
++		local NUMBERS = { "ClockTime", "Brightness", "ExposureCompensation", "FogStart", "FogEnd" }
++		local COLORS = { "Ambient", "OutdoorAmbient", "FogColor" }
++		local function look()
++			local out = {}
++			for _, name in NUMBERS do
++				out[name] = Lighting[name]
++			end
++			for _, name in COLORS do
++				out[name] = Lighting[name]
++			end
++			for _, child in Lighting:GetChildren() do
++				table.insert(out, child.ClassName .. ":" .. child.Name)
++			end
++			table.sort(out)
++			return out
++		end
++		local function same(a, b): string?
++			for name, value in a do
++				if b[name] ~= value then
++					return string.format("%s is %s, not %s", tostring(name), tostring(b[name]), tostring(value))
++				end
++			end
++			return if #a == #b then nil else "there is something else in the light"
++		end
++		local function luma(color)
++			return color.R * 0.3 + color.G * 0.59 + color.B * 0.11
++		end
++		-- The place's own, put away before anything was written: what a restore owes it.
++		local place
++		local restore = sky._restore
++		sky._restore = function(self)
++			restore(self)
++			place = place or look()
++			S.expect(same(place, look()) == nil, "restored: %s", tostring(same(place, look())))
++		end
++		local function lobby()
++			S.till(function()
++				return S.attr("FL_RoundState") == "Lobby"
++			end, 120, "the lobby")
++			S.wait(0.5)
++		end
++		-- How far the light moves in a tick, at most, while `seconds` pass.
++		local function watch(seconds)
++			local most, clocks, before = 0, 0, look()
++			for _ = 1, math.floor(seconds / 0.1) do
++				S.wait(0.1)
++				local now = look()
++				most = math.max(most, math.abs(luma(now.OutdoorAmbient) - luma(before.OutdoorAmbient)))
++				most = math.max(most, math.abs(now.Brightness - before.Brightness) / 4)
++				local turned = math.abs(now.ClockTime - before.ClockTime)
++				clocks = math.max(clocks, math.min(turned, 24 - turned))
++				before = now
++			end
++			return most, clocks
++		end
++
++		-- Lost first: the place's own light, at once.
++		local clients = S.round({ map = "Zombieville", players = 2 })
++		S.ready(clients)
++		S.wait(3)
++		S.expect(round:skipTo(15), "on to the last break")
++		S.wait(1)
++		round:endRound("TeamWipe")
++		S.wait(0.4)
++		S.expect(place ~= nil and same(place, look()) == nil, "lost: %s", tostring(place and same(place, look())))
++		lobby()
++
++		-- Won.
++		clients = S.round({ map = "Zombieville", clients = clients })
++		S.ready(clients)
++		S.expect(Lighting.ClockTime > 17 and Lighting.ClockTime < 18, "it begins at dusk (%.2f)", Lighting.ClockTime)
++		S.expect(round:skipTo(15), "on to the last break")
++		S.wait(1)
++		local dark = Lighting.OutdoorAmbient
++		S.till(function()
++			return round:getTimeRemaining() < 12.5
++		end, 160, "the last seconds")
++		local before = luma(Lighting.OutdoorAmbient)
++		S.till(function()
++			return round:getTimeRemaining() < 0.4
++		end, 20, "the bell")
++		local paled = luma(Lighting.OutdoorAmbient)
++		S.expect(paled > before + 0.01 and paled < before + 0.06, "it pales from %.3f to %.3f", before, paled)
++		local chimes = clients[1].count.Subtitle
++		local most, turned = watch(1.5)
++		S.expect(S.attr("FL_RoundState") == "Victory", "won (%s)", tostring(S.attr("FL_RoundState")))
++		S.expect(
++			clients[1].last.Subtitle[1].text == "That's it. We held. It's getting light." and chimes ~= nil,
++			"it is said: %s",
++			clients[1].last.Subtitle[1].text
++		)
++		local more, further = watch(7)
++		most, turned = math.max(most, more), math.max(turned, further)
++		S.expect(most < 0.03, "a step of %.3f in the light", most)
++		S.expect(turned < 0.4, "a step of %.2f hours in the sky", turned)
++		S.expect(
++			math.abs(Lighting.ClockTime - 6.1) < 0.02 and luma(Lighting.OutdoorAmbient) > luma(dark) + 0.25,
++			"it is morning: %.2f, %.2f",
++			Lighting.ClockTime,
++			luma(Lighting.OutdoorAmbient)
++		)
++		S.till(function()
++			return clients[1].last.MapVoteStarted ~= nil
++		end, 60, "the vote")
++		S.expect(math.abs(Lighting.ClockTime - 6.1) < 0.02, "and still at the vote (%.2f)", Lighting.ClockTime)
++		lobby()
++		S.expect(same(place, look()) == nil, "the lobby: %s", tostring(same(place, look())))
++
++		-- The next one begins at dusk again, and everybody leaves in the middle of the next morning.
++		S.till(function()
++			return S.attr("FL_RoundState") == "Starting"
++		end, 90, "the next round")
++		S.wait(1)
++		S.expect(Lighting.ClockTime > 17 and Lighting.ClockTime < 18, "dusk again (%.2f)", Lighting.ClockTime)
++		S.ready(clients)
++		S.wait(2)
++		round:endRound("Victory")
++		S.wait(3)
++		S.expect(Lighting.ClockTime ~= place.ClockTime, "a morning")
++		for _, each in clients do
++			S.leave(each)
++		end
++		lobby()
++		S.expect(same(place, look()) == nil, "everybody left: %s", tostring(same(place, look())))
++
++		-- Under a roof, in Campaign, and switched off.
++		local function won(options, what)
++			local team = S.round(options)
++			S.ready(team)
++			S.wait(2)
++			local clock = Lighting.ClockTime
++			round:endRound("Victory")
++			S.wait(8)
++			local at, light = Lighting.ClockTime, look()
++			local line = team[1].last.Subtitle[1].text
++			S.log("%s: the clock is at %.2f, %q", what, at, line)
++			lobby()
++			S.expect(same(place, look()) == nil, "%s, the lobby: %s", what, tostring(same(place, look())))
++			for _, each in team do
++				S.leave(each)
++			end
++			S.wait(2)
++			return clock, at, light, line
++		end
++		local was, at, light, line = won({ map = "Backrooms", players = 1 }, "under a roof")
++		S.expect(math.abs(was - at) < 0.1, "under a roof the sun stays (%.2f, %.2f)", was, at)
++		S.expect(same(place, light) ~= nil and not string.find(line, "light"), "but the rooms are lighter: %s", line)
++		_, _, light = won({ map = "Clinton", mode = "Campaign", players = 1 }, "Campaign")
++		S.expect(same(place, light) == nil, "Campaign has none: %s", tostring(same(place, light)))
++		local rows = ClassicConfig.Morning
++		ClassicConfig.Morning = { Enabled = false, Seconds = 7 }
++		_, _, light, line = won({ map = "Zombieville", players = 1 }, "switched off")
++		S.expect(same(place, light) == nil, "off, none: %s", tostring(same(place, light)))
++		S.expect(line == "That's it. We held.", "and nothing said of it: %s", line)
++		ClassicConfig.Morning = rows
++
++		if not S.opt("studio", false) then
++			return
++		end
++		clients = S.round({ map = "Clinton", players = 1 })
++		S.attr("FL_DebugTest", "Stage:4")
++		S.wait(0.5)
++		S.expect(S.attr("FL_WaveIndex") == 0, "not while it waits for READY")
++		S.ready(clients)
++		S.wait(2)
++		S.attr("FL_DebugTest", "Stage:4")
++		S.wait(0.5)
++		S.expect(
++			S.attr("FL_WaveIndex") == 9 and S.attr("FL_WavePhase") == "Breather",
++			"the break before part 4 (wave %s, %s)",
++			tostring(S.attr("FL_WaveIndex")),
++			tostring(S.attr("FL_WavePhase"))
++		)
++		S.till(function()
++			return S.attr("FL_WaveIndex") == 10
++		end, 20, "and then it begins")
++		S.wait(0.5)
++		S.expect(clients[1].last.WaveChanged[1].stage == "SURVIVAL", "with its name on the card")
++		local night = Lighting.ClockTime
++		S.attr("FL_DebugTest", "Morning")
++		most, turned = watch(10)
++		S.expect(most < 0.03, "a step of %.3f", most)
++		S.expect(math.abs(Lighting.ClockTime - 6.1) < 0.02, "morning in a round (%.2f)", Lighting.ClockTime)
++		more = watch(10)
++		S.expect(more < 0.07, "a step of %.3f on the way back", more)
++		S.expect(math.abs(Lighting.ClockTime - night) < 0.2, "and night again (%.2f)", Lighting.ClockTime)
++		S.attr("FL_DebugTest", "Morning")
++		S.wait(8)
++		round:endRound("TeamWipe")
++		S.wait(0.5)
++		S.expect(same(place, look()) == nil, "lost in the middle of one: %s", tostring(same(place, look())))
++	end,
++}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/tests/rig/scenarios/stages_parts.luau two/stages/tree/tests/rig/scenarios/stages_parts.luau
+--- ground3/tests/rig/scenarios/stages_parts.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/stages/tree/tests/rig/scenarios/stages_parts.luau	2026-12-28 06:12:44.351714668 +0000
+@@ -0,0 +1,145 @@
++--[[
++	stages_parts — the six parts of a Classic round (Round/StageService), with waves of a few seconds: each part's name
++	on the card of its first wave and on no other, each break's line once, five payments for everybody who is not dead
++	and none for whoever is, supplies for certain at the end of a part, the XP in the round's pay, the team's line of
++	jobs, and none of all that in Versus, in Campaign or with the switch off.
++]]
++
++return {
++	seconds = 1200,
++	run = function(S)
++		local GameModeConfig = S.lib("Config/GameModeConfig")
++		local ClassicConfig = S.lib("Config/ClassicConfig")
++		local Progression = S.lib("Config/ProgressionConfig")
++		local Attributes = S.lib("Net/Attributes")
++		local GA = Attributes.Game
++		for _, wave in GameModeConfig.Waves do
++			wave.duration = 5
++			wave.breather = if wave.breather > 0 then 7 else 0
++			wave.itemDropChance = 0
++			wave.bosses = {}
++			wave.witchChance = 0
++		end
++		local survivors = S.service("SurvivorService")
++		survivors.damage = function() end
++		-- A third job of the radio's, whose service is somebody else's.
++		local jobs = S.service("JobService")
++		jobs.tally = function()
++			return { done = 2, asked = 3 }
++		end
++		local level = S.service("LevelService")
++		local restocks, restock = 0, level.restockItems
++		level.restockItems = function(self)
++			restocks += 1
++			return restock(self)
++		end
++
++		local clients = S.round({ map = "Zombieville", players = 2 })
++		local ana, ben = clients[1], clients[2]
++		local cards, breaks, said = {}, {}, {}
++		ana.on("WaveChanged", function(payload)
++			if payload.isBreather then
++				breaks[payload.index] = true
++				S.expect(payload.stage == nil, "a break carries no part")
++			else
++				cards[payload.index] = payload.stage or ""
++			end
++		end)
++		ana.on("Subtitle", function(payload)
++			said[payload.text] = (said[payload.text] or 0) + 1
++		end)
++		S.expect(S.attr(GA.Stage) == 1, "the preparation is part 1 (%s)", tostring(S.attr(GA.Stage)))
++		S.ready(clients)
++		restocks = 0
++		local stats = S.service("StatsService")
++		local function stages(c)
++			local row = stats:snapshot()[c.name]
++			return row and row.stages or 0
++		end
++
++		-- Ben is dead as the second part ends, and is paid for the four others.
++		S.till(function()
++			return S.attr(GA.WaveIndex) == 6 and S.attr(GA.WavePhase) == "Active"
++		end, 120, "wave 6")
++		S.expect(stages(ben) == 1, "one part is behind them (%d)", stages(ben))
++		S.expect(S.attr(GA.Stage) == 2, "wave 6 is part 2 (%s)", tostring(S.attr(GA.Stage)))
++		local getState = survivors.getState
++		survivors.getState = function(self, player)
++			return if player == ben.player then "Dead" else getState(self, player)
++		end
++		S.till(function()
++			return S.attr(GA.WavePhase) == "Breather"
++		end, 20, "the break after wave 6")
++		S.wait(0.2)
++		survivors.getState = getState
++		S.expect(stages(ana) == 2 and stages(ben) == 1, "paid %d and %d", stages(ana), stages(ben))
++		S.expect(S.attr(GA.Stage) == 2, "the break still belongs to it (%s)", tostring(S.attr(GA.Stage)))
++		S.wait(1)
++		S.expect(restocks == 2, "two parts, two restocks (%d)", restocks)
++
++		S.till(function()
++			return ana.last.RoundEnded ~= nil
++		end, 260, "the round ends")
++		local ended = ana.last.RoundEnded[1]
++		S.expect(ended.outcome == "Victory", "it ended as %s", tostring(ended.outcome))
++		S.expect(restocks == 5, "five parts, five restocks (%d)", restocks)
++		S.expect(
++			ended.scores[ana.name].stages == 5 and ended.scores[ben.name].stages == 4,
++			"%s and %s parts",
++			tostring(ended.scores[ana.name].stages),
++			tostring(ended.scores[ben.name].stages)
++		)
++		S.expect(ended.jobs and ended.jobs.done == 2 and ended.jobs.asked == 3, "the jobs go with it")
++		for wave = 1, 15 do
++			local stage = ClassicConfig.Stages.List[ClassicConfig.stageOf(wave)]
++			local wanted = if stage.from == wave then stage.name else ""
++			S.expect(cards[wave] == wanted, "wave %d's card says %q", wave, tostring(cards[wave]))
++			if wave < 15 then
++				S.expect(breaks[wave] == true, "there is a break after wave %d", wave)
++				local tease, found = ClassicConfig.Stages.Tease[wave + 1], 0
++				for text, count in said do
++					if string.find(text, tease, 1, true) then
++						found += count
++						S.expect(
++							(string.find(text, "is over. +30 XP.", 1, true) ~= nil) == (stage.to == wave),
++							"after wave %d: %s",
++							wave,
++							text
++						)
++					end
++				end
++				S.expect(found == 1, "%q was said %d times", tease, found)
++			end
++		end
++		S.expect(said["Final stretch is over. +30 XP. This is the last one. Hold on."] == 1, "the last break's line")
++
++		-- In the pay, and as much of it as was promised.
++		local row = table.clone(ended.scores[ana.name])
++		local with = Progression.fieldXp(row, 15)
++		row.stages = nil
++		S.expect(with - Progression.fieldXp(row, 15) == 150, "five parts are 150 XP")
++		S.till(function()
++			return ana.last.ProgressionAwarded ~= nil
++		end, 10, "the award")
++		S.expect(ana.last.ProgressionAwarded[1].xp >= with + Progression.Xp.Victory, "it is paid with the round")
++		S.wait(1)
++		S.expect(S.attr(GA.Stage) == 0, "no part after the round (%s)", tostring(S.attr(GA.Stage)))
++		S.till(function()
++			return S.attr(GA.RoundState) == "Lobby"
++		end, 90, "the lobby")
++
++		-- Elsewhere, and switched off: not a word.
++		local service = S.service("StageService")
++		for _, mode in { "Versus", "Campaign", "EveryMan" } do
++			S.attr("FL_Mode", mode)
++			S.expect(service:starts(4) == nil and not service:isEnd(3), "%s has no parts", mode)
++			S.expect(service:finish(3, 8) == nil, "%s says nothing of them", mode)
++		end
++		S.attr("FL_Mode", "Classic")
++		S.expect(service:starts(4) == "ESCALATION" and service:isEnd(3), "Classic has")
++		ClassicConfig.Enabled = false
++		S.expect(service:starts(4) == nil and not service:isEnd(3), "and not with the switch off")
++		S.expect(service:finish(3, 8) == nil, "nothing is said with the switch off")
++		ClassicConfig.Enabled = true
++	end,
++}

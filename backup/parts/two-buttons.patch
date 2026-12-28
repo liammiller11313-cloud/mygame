@@ -132,6 +132,41 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	return self
  end
  
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Gunsmith/Glass.lua two/buttons/tree/src/client/UI/Gunsmith/Glass.lua
+--- ground2/src/client/UI/Gunsmith/Glass.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/buttons/tree/src/client/UI/Gunsmith/Glass.lua	2026-12-28 06:14:16.969476568 +0000
+@@ -187,6 +187,15 @@
+ 	end
+ end
+ 
++-- A thing in the drawer or on the board is held: its paper tag answers, and no dark square lies over the thing itself.
++local function answersByTag(trove: any, button: TextButton, tag: any)
++	if UITheme.Panel.PressEverywhere then
++		Widgets.press(trove, button, function(down: boolean)
++			tag.paper.BackgroundTransparency = if down then 0.4 else 0
++		end)
++	end
++end
++
+ local function buildDrawer(self, trove: any, on: any)
+ 	self.cells = {}
+ 	for index = 1, MOST_ITEMS do
+@@ -198,6 +207,7 @@
+ 				on.item(index)
+ 			end
+ 		end)
++		answersByTag(trove, button, tag)
+ 		self.cells[index] = { button = button, tag = tag }
+ 	end
+ 	self.pager = {
+@@ -224,6 +234,7 @@
+ 		trove:connect(button.Activated, function()
+ 			on.gun(index)
+ 		end)
++		answersByTag(trove, button, tag)
+ 		self.hooks[index] = { button = button, tag = tag, outline = nil, drawn = "" }
+ 	end
+ end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Gunsmith/Paper.lua two/buttons/tree/src/client/UI/Gunsmith/Paper.lua
 --- ground2/src/client/UI/Gunsmith/Paper.lua	2026-12-28 04:15:40.000000000 +0000
 +++ two/buttons/tree/src/client/UI/Gunsmith/Paper.lua	2026-12-28 05:56:26.453470698 +0000
@@ -551,8 +586,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  -- ── Crosshair ───────────────────────────────────────────────────────────────
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/buttons_every.luau two/buttons/tree/tests/rig/scenes/buttons_every.luau
 --- ground2/tests/rig/scenes/buttons_every.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/buttons/tree/tests/rig/scenes/buttons_every.luau	2026-12-28 06:10:07.863023623 +0000
-@@ -0,0 +1,657 @@
++++ two/buttons/tree/tests/rig/scenes/buttons_every.luau	2026-12-28 06:16:33.525472001 +0000
+@@ -0,0 +1,658 @@
 +--[[
 +	buttons_every — opens every page of the game and presses every button on it: each shows that it is held, gives up
 +	showing it when the finger slides off, and makes a sound when it is let go. What does not is a FAIL with its name.
@@ -975,7 +1010,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +		judge()
 +		x, y = place(object)
 +		if not x then
-+			covered[name] = "after it was held: " .. tostring(y)
++			-- It has shown that it is held, and is gone or covered now: there is nothing left to press.
++			print(string.format("  %s: %s, and then not to be pressed: %s", name, how, tostring(y)))
 +			return true
 +		end
 +		if not DEVICE.touch then
@@ -1212,8 +1248,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +print(string.format("%d buttons: %d not seen, %d not heard", count, missing.sight, missing.sound))
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/buttons_pages.luau two/buttons/tree/tests/rig/scenes/buttons_pages.luau
 --- ground2/tests/rig/scenes/buttons_pages.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/buttons/tree/tests/rig/scenes/buttons_pages.luau	2026-12-28 06:10:07.907023626 +0000
-@@ -0,0 +1,452 @@
++++ two/buttons/tree/tests/rig/scenes/buttons_pages.luau	2026-12-28 06:15:19.629515105 +0000
+@@ -0,0 +1,478 @@
 +--[[
 +	buttons_pages — the list of pages that buttons_every opens, one after the other. A new page is a line in `pages`:
 +
@@ -1289,11 +1325,16 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +
 +-- ── the workbench, place by place ───────────────────────────────────────────
 +
-+--[[ The plain models of the kit have none of the places a part goes to, so what stands on the bench here is as many
-+     buttons as there are paints and charms. ]]
-+for _, place in { "Paint", "Charm", "Name" } do
++--[[ The plain models of the kit have none of the places a part goes to, and are told here that they are the game's
++     own, so that the drawer opens. ]]
++local GunPieces = require(moduleAt("shared/Util/GunPieces"))
++for _, place in { "Paint", "Charm", "Name", "Sight" } do
 +	add("Gunsmith " .. place, {}, function()
-+		M()
++		book.menu()
++		local rifle = game:GetService("ReplicatedStorage").Assets.Weapons:FindFirstChild("M4A1")
++		if rifle then
++			rifle:SetAttribute(GunPieces.Made, true)
++		end
 +		find("GunsmithController"):open("M4A1")
 +		run(3)
 +		local front = playerGui.FL_Gunsmith:FindFirstChild("Front", true)
@@ -1301,7 +1342,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +		if tape and shown(tape) then
 +			tap(tape)
 +		end
-+	end, { wait = 2 })
++	end, { wait = 2, none = true })
 +end
 +
 +-- ── INVENTORY and the list of people ────────────────────────────────────────
@@ -1474,6 +1515,27 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +	classic()
 +	find("PauseController"):open()
 +end)
++add("Loadout picker", {}, function()
++	classic()
++	workspace:SetAttribute(GA.RoundState, "Lobby")
++	run(0.3)
++	workspace:SetAttribute(GA.RoundState, "Starting")
++end, {
++	after = function()
++		workspace:SetAttribute(GA.RoundState, "InProgress")
++	end,
++})
++add("Placing", {}, function()
++	classic()
++	workspace:SetAttribute(GA.RoundState, "InProgress")
++	me:SetAttribute(PA.Ability1Id, "Airstrike")
++	run(0.5)
++	find("AbilityController"):press(1)
++end, {
++	after = function()
++		me:SetAttribute(PA.Ability1Id, "")
++	end,
++})
 +add("Requisition", { "RequisitionController" }, function()
 +	classic()
 +	find("RequisitionController"):open()

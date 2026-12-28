@@ -83,7 +83,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  		now = function()
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/MainMenuController.lua two/alone/tree/src/client/UI/MainMenuController.lua
 --- ground2/src/client/UI/MainMenuController.lua	2026-12-28 05:43:49.336936106 +0000
-+++ two/alone/tree/src/client/UI/MainMenuController.lua	2026-12-28 06:08:14.915016909 +0000
++++ two/alone/tree/src/client/UI/MainMenuController.lua	2026-12-28 06:16:03.569634107 +0000
 @@ -405,6 +405,8 @@
  	     buildPlay and run by layoutColumns and refreshPlayLine. Held here for
  	     the budget. ]]
@@ -93,7 +93,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	booted = false,
  	-- What updateFlicker last wrote to LIGHT and its rule, so it writes only a change.
  	lightShown = -1,
-@@ -1742,6 +1744,12 @@
+@@ -1742,6 +1744,16 @@
  		elseif invited then "PLAY · INVITE"
  		elseif friend ~= "" then "PLAY · " .. friend .. " IS IN"
  		else "PLAY"
@@ -102,11 +102,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +		local now, under =
 +			state.playNow:words(invited or friend ~= "", state.committed or state.pending ~= "")
 +		word, line = now or word, under or line
++		-- And the poster, where nobody has picked and it says what to press.
++		if lobby.awaitingChoice and not (lobby.inProgress or lobby.canStart or state.committed) then
++			lobbyCaption.Text = state.playNow:caption() or "CHOOSE A MODE TO START"
++		end
 +	end
  	if playLine.Text == line and label.Text == word then
  		return
  	end
-@@ -1977,6 +1985,21 @@
+@@ -1977,6 +1989,21 @@
  	requestMode(mode)
  end
  
@@ -128,7 +132,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  -- ── round state ─────────────────────────────────────────────────────────────
  
  local function onRoundState(newState: string)
-@@ -2134,6 +2157,12 @@
+@@ -2134,6 +2161,12 @@
  			callController("MenuTonight", "step", dt, level)
  			callController("MenuParty", "step", level, state.intro:isPlaying())
  			state.cards:step(dt, level)
@@ -141,7 +145,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  		end
  
  		if state.pending ~= "" and now >= state.pendingUntil then
-@@ -2400,8 +2429,16 @@
+@@ -2400,8 +2433,16 @@
  		     party, a friend's code, a server picked by hand, are three buttons on
  		     that page (see buildModes), so two presses is a round. ]]
  		state.playFeel:release()
@@ -159,25 +163,25 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  end
  
  --[[
-@@ -3339,6 +3376,18 @@
- 		end
- 	end
- 
-+	-- And PLAY NOW, which on a phone makes room for ALL MODES beside it.
+@@ -3522,6 +3563,18 @@
+ 	callController("MenuTonight", "layout", referenceHeight, referenceWidth, topBar, navTop, compact)
+ 	local tonight = Registry.find("MenuTonight")
+ 	local sheetLeft = if tonight then tonight:getLeft() else (1 - MENU.COLUMN_X) * referenceWidth
++	-- And PLAY NOW, with ALL MODES where there is room for it (UI/PlayNow).
 +	if state.playNow then
-+		local playWidth = if compact then MENU.PLAY_WIDTH_COMPACT else MENU.PLAY_WIDTH
 +		state.playNow:layout(
 +			MENU.COLUMN_X * referenceWidth,
 +			playTop,
-+			playWidth * referenceWidth,
++			(if compact then MENU.PLAY_WIDTH_COMPACT else MENU.PLAY_WIDTH) * referenceWidth,
 +			playHeight,
-+			compact
++			compact,
++			sheetLeft,
++			navTop
 +		)
 +	end
-+
- 	--[[
- 		THE MODE PAGE: the heading row at the top of the same band, and the cards
- 		under it, side by side down to one gap above the nav row.
+ 	-- The party's row, in the room that is left between the title's line and PLAY.
+ 	callController(
+ 		"MenuParty",
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/OrdersController.lua two/alone/tree/src/client/UI/OrdersController.lua
 --- ground2/src/client/UI/OrdersController.lua	2026-12-28 04:15:40.000000000 +0000
 +++ two/alone/tree/src/client/UI/OrdersController.lua	2026-12-28 06:00:20.417473641 +0000
@@ -217,8 +221,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	return (if helper then Identity.rich(helper) else "SOMEBODY") .. rest,
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/PlayNow.lua two/alone/tree/src/client/UI/PlayNow.lua
 --- ground2/src/client/UI/PlayNow.lua	1970-01-01 00:00:00.000000000 +0000
-+++ two/alone/tree/src/client/UI/PlayNow.lua	2026-12-28 06:07:56.599015821 +0000
-@@ -0,0 +1,174 @@
++++ two/alone/tree/src/client/UI/PlayNow.lua	2026-12-28 06:16:03.573418275 +0000
+@@ -0,0 +1,211 @@
 +--!nonstrict
 +--[[
 +	PlayNow — PLAY for somebody who has never finished a round: one press, and they are in one.
@@ -226,7 +230,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	Everybody else presses PLAY and then a mode. Whoever is here for the first time cannot know what
 +	four modes are before having played one, and every press between them and a zombie is one more at
 +	which to leave. So for them PLAY says PLAY NOW and asks for a round at once, and what it used to do
-+	is a smaller button beside it, ALL MODES.
++	is a smaller button by it, ALL MODES.
 +
 +	── FOR WHOM ────────────────────────────────────────────────────────────────
 +	`rounds` is 0 for certain: the progression has come and is not a makeshift one. Until then PLAY is
@@ -295,6 +299,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	self.busy = false
 +	self.waiting = false
 +	self.base = nil :: any
++	self.under = false
 +
 +	local all = Widgets.button(play.Parent, "AllModes")
 +	all.Visible = false
@@ -315,6 +320,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	end)
 +	all.Activated:Connect(modes)
 +	all.NextSelectionLeft = play
++	all.NextSelectionUp = play
 +	self.all = all
 +	return self
 +end
@@ -336,6 +342,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	return nil, nil
 +end
 +
++-- What the poster's foot says while nobody here has picked, or nil for its own words.
++function PlayNow:caption(): string?
++	return if self.says == "Now"
++		then WORDS.caption
++		elseif self.says == "Coming" then WORDS.captionComing
++		else nil
++end
++
 +--[[ The mode one press asks for, or nil where a press turns the page to the modes as ever. By what PLAY
 +     says at that moment, so that nobody presses one thing and gets another. ]]
 +function PlayNow:mode(lobby: any): string?
@@ -349,32 +363,57 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	return if CampaignConfig.Enabled then MODES.Campaign else MODES.Classic
 +end
 +
-+--[[ Where PLAY stands on this screen, from layoutColumns once it has placed it: all in reference px. ]]
-+function PlayNow:layout(left: number, top: number, width: number, height: number, compact: boolean)
-+	self.base = { left = left, top = top, width = width, height = height, compact = compact }
++--[[ Where PLAY stands on this screen, and what is right of it and under it: tonight's poster and the row at
++     the foot. From layoutColumns once it has placed all three, in reference px. ]]
++function PlayNow:layout(
++	left: number,
++	top: number,
++	width: number,
++	height: number,
++	compact: boolean,
++	poster: number,
++	foot: number
++)
++	self.base = {
++		left = left,
++		top = top,
++		width = width,
++		height = height,
++		compact = compact,
++		poster = poster,
++		foot = foot,
++	}
 +	self:place()
 +end
 +
-+--[[ ALL MODES beside PLAY, on its foot. In a window there is room for it between PLAY and tonight's poster.
-+     On a phone there is not, and PLAY makes that room: two words in 260 are still the biggest thing on
-+     the screen. ]]
++--[[ ALL MODES, on PLAY's own foot between it and the poster, where a window is wide enough. Under PLAY on a
++     screen that stands upright, clear of the subtitle line. On a phone there is neither, and PLAY makes the
++     room: two words in 260 are still the biggest thing on the screen. ]]
 +function PlayNow:place()
 +	local base = self.base
 +	if not base then
 +		return
 +	end
-+	local width = base.width
 +	local wide = if base.compact then WIDE_COMPACT else WIDE
 +	local gap = if base.compact then GAP_COMPACT else GAP
-+	if self.says == "Now" and base.compact then
-+		width -= wide + gap
++	local tall = if base.compact then base.height else TALL
++	local width = base.width
++	local x, y = base.left + width + gap, base.top + base.height - tall
++	local over = x + wide + GAP - base.poster
++	if self.says ~= "Now" then
++		over = 0
++	elseif over > 0 and base.foot - (y + tall) >= gap + TALL + UITheme.Cinema.SubtitleRoom then
++		x, y, tall, over = base.left, base.top + base.height + gap, TALL, 0
++	elseif over > 0 then
++		width -= over
++		x -= over
 +	end
 +	self.play.Position = UDim2.fromOffset(base.left + width * 0.5, base.top + base.height * 0.5)
 +	self.play.Size = UDim2.fromOffset(width, base.height)
 +	self.fit(width - MENU.ENTRY_TEXT_INSET * 2 - 2)
-+	local tall = if base.compact then base.height else TALL
-+	self.all.Position = UDim2.fromOffset(base.left + width + gap, base.top + base.height - tall)
++	self.all.Position = UDim2.fromOffset(x, y)
 +	self.all.Size = UDim2.fromOffset(wide, tall)
++	self.under = y > base.top + base.height
 +end
 +
 +--[[ Once a frame. ALL MODES comes and goes with PLAY, and stays away while the lights are still coming on.
@@ -383,7 +422,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	local shown = self.says == "Now" and self.play.Visible and (not playing or level > 0.6)
 +	if self.all.Visible ~= shown then
 +		self.all.Visible = shown
-+		self.play.NextSelectionRight = if shown then self.all else nil
++		local beside = shown and not self.under
++		self.play.NextSelectionRight = if beside then self.all else nil
++		self.play.NextSelectionDown = if shown and self.under then self.all else nil
 +		if not shown and GuiService.SelectedObject == self.all and self.play.Visible then
 +			GuiService.SelectedObject = self.play
 +		end
@@ -1426,8 +1467,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	}),
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/shared/Config/TourConfig.lua two/alone/tree/src/shared/Config/TourConfig.lua
 --- ground2/src/shared/Config/TourConfig.lua	2026-12-28 05:43:49.357498656 +0000
-+++ two/alone/tree/src/shared/Config/TourConfig.lua	2026-12-28 06:07:56.675315545 +0000
-@@ -252,6 +252,24 @@
++++ two/alone/tree/src/shared/Config/TourConfig.lua	2026-12-28 06:11:33.117438412 +0000
+@@ -252,6 +252,27 @@
  	again = "AND ROUND AGAIN",
  })
  
@@ -1444,6 +1485,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	coming = "GET READY",
 +	comingLine = "YOUR ROUND IS COMING  ·  PRESS TO CHANGE IT",
 +	all = "ALL MODES",
++	-- At the foot of tonight's poster, for as long as nobody has picked.
++	caption = "PRESS PLAY NOW TO START",
++	captionComing = "FINDING YOUR ROUND",
 +	-- On his card, in the place of Offer's why, go and no.
 +	why = "PLAY RIGHT AWAY, OR LET ME SHOW YOU AROUND.",
 +	tour = "SHOW ME AROUND FIRST",
@@ -1504,6 +1548,168 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	--[[ A medkit being used, for as long as it is: "Self", or "Friend" while it goes on
  	     somebody else, "" for nobody, and how many seconds the whole of it takes. For
  	     the arms of whoever is healing on everybody else's screen (SurvivorPoseSelect,
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenarios/alone_first.luau two/alone/tree/tests/rig/scenarios/alone_first.luau
+--- ground2/tests/rig/scenarios/alone_first.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/alone/tree/tests/rig/scenarios/alone_first.luau	2026-12-28 06:16:03.557466949 +0000
+@@ -0,0 +1,158 @@
++--[[
++	alone_first — somebody's very first round, alone: the map is asked for, how hard it is to be is not, and it is EASY
++	(TourConfig.PlayNow, Round/DifficultyVoteService). And everybody who is not that is asked as ever. Each case has a
++	server of its own; `case=<part of its name>` runs one of them, `off=1` is a tree with the switch off.
++]]
++
++return {
++	seconds = 3000,
++	run = function(S)
++		local Hard = S.lib("Config/HardnessConfig")
++		local only, off = S.opt("case", nil), S.opt("off", 0) == 1
++		local first = true
++
++		local function started()
++			local state = S.attr("FL_RoundState")
++			return state == "Starting" or state == "InProgress"
++		end
++		local function open(c)
++			local last = c.last.DifficultyVoteState
++			return last ~= nil and last[1].open
++		end
++		local function join(name, rounds)
++			local c = S.join(name)
++			S.till(function()
++				return c.loaded
++			end, 20, "somebody has loaded")
++			S.wait(1)
++			S.service("ProfileService"):getLifetime(c.player).rounds = rounds
++			return c
++		end
++		local function pick(c)
++			c.fire("RequestMode", "Campaign")
++			S.till(function()
++				return (c.count.MapVoteStarted or 0) > 0
++			end, 5, "the vote for the map")
++			S.wait(0.5)
++		end
++		local function said()
++			return S.service("MatchmakingService"):getLobbyState().endsAt - S.world():GetServerTimeNow()
++		end
++		local function case(name, f)
++			if only and not string.find(name, only, 1, true) then
++				return
++			end
++			if not first then
++				S.restart()
++			end
++			first = false
++			S.log("== %s", name)
++			f()
++		end
++
++		if off then
++			case("the switch is off", function()
++				local a = join("Ana", 0)
++				pick(a)
++				a.fire("CastMapVote", "Crossroads")
++				S.till(function()
++					return open(a)
++				end, 5, "the vote on the difficulty")
++			end)
++			return
++		end
++
++		case("a first round", function()
++			local a = join("Ana", 0)
++			local from = S.now()
++			pick(a)
++			local clock = said()
++			S.expect(math.abs(clock - (20 - (S.now() - from))) < 1.5, "the clock says %.1f s", clock)
++			a.fire("CastMapVote", "Crossroads")
++			S.wait(3.5)
++			S.expect(not S.service("MapVoteService"):isActive(), "one press settles the map")
++			S.till(started, 40, "the round starts")
++			S.expect(S.now() - from > 18 and S.now() - from < 22, "it started after %.1f s", S.now() - from)
++			S.expect((a.count.DifficultyVoteState or 0) == 0, "nothing was said of a difficulty (%d)", a.count.DifficultyVoteState or 0)
++			S.expect(S.attr("FL_Difficulty") == "Easy", "it is %s", tostring(S.attr("FL_Difficulty")))
++			S.expect(S.attr("FL_CurrentMap") == "Crossroads", "on %s", tostring(S.attr("FL_CurrentMap")))
++		end)
++
++		case("nobody presses anything", function()
++			local a = join("Ana", 0)
++			local from = S.now()
++			pick(a)
++			S.till(started, 40, "the round starts")
++			S.expect(S.now() - from < 22, "it started after %.1f s", S.now() - from)
++			S.expect(S.attr("FL_Difficulty") == "Easy", "it is %s", tostring(S.attr("FL_Difficulty")))
++		end)
++
++		case("one round behind them", function()
++			local a = join("Ana", 1)
++			pick(a)
++			a.fire("CastMapVote", "Crossroads")
++			S.till(function()
++				return open(a)
++			end, 5, "the vote on the difficulty")
++			a.fire("CastDifficultyVote", "Hard")
++			S.till(started, 40, "the round starts")
++			S.expect(S.attr("FL_Difficulty") == "Hard", "it is %s", tostring(S.attr("FL_Difficulty")))
++		end)
++
++		case("a profile that could not be read", function()
++			local a = join("Ana", 0)
++			local profiles = S.service("ProfileService")
++			local real = profiles.isDegraded
++			profiles.isDegraded = function()
++				return true
++			end
++			pick(a)
++			a.fire("CastMapVote", "Crossroads")
++			S.till(function()
++				return open(a)
++			end, 5, "the vote on the difficulty")
++			profiles.isDegraded = real
++		end)
++
++		case("two on their first", function()
++			local a, b = join("Ana", 0), join("Bea", 0)
++			pick(a)
++			a.fire("CastMapVote", "Crossroads")
++			b.fire("CastMapVote", "Crossroads")
++			S.till(function()
++				return open(a) and open(b)
++			end, 25, "the vote on the difficulty")
++		end)
++
++		case("a friend comes before it starts", function()
++			local a = join("Ana", 0)
++			pick(a)
++			a.fire("CastMapVote", "Crossroads")
++			S.wait(3)
++			S.expect(not open(a), "alone, nothing was asked")
++			local b = join("Bea", 40)
++			S.till(function()
++				return open(a) and open(b)
++			end, 5, "both are asked")
++			b.fire("CastDifficultyVote", "Medium")
++			S.wait(0.4)
++			a.fire("CastDifficultyVote", "Medium")
++			S.till(started, 60, "the round starts")
++			S.expect(S.attr("FL_Difficulty") == "Medium", "it is %s", tostring(S.attr("FL_Difficulty")))
++		end)
++
++		case("changes their mind", function()
++			-- VERSUS has no difficulty, and Campaign again is a first round again.
++			local a = join("Ana", 0)
++			pick(a)
++			a.fire("CastMapVote", "Crossroads")
++			S.wait(1.5)
++			a.fire("RequestMode", "Classic")
++			S.wait(2)
++			S.till(started, 60, "the round starts")
++			S.expect(S.attr("FL_Mode") == "Classic" and S.attr("FL_Difficulty") == "Easy", "it is %s on %s", tostring(S.attr("FL_Mode")), tostring(S.attr("FL_Difficulty")))
++			S.expect((a.count.DifficultyVoteState or 0) == 0, "and nobody asked")
++			S.expect(Hard.get("Easy") ~= nil, "there is an EASY")
++		end)
++	end,
++}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenarios/alone_orders.luau two/alone/tree/tests/rig/scenarios/alone_orders.luau
 --- ground2/tests/rig/scenarios/alone_orders.luau	1970-01-01 00:00:00.000000000 +0000
 +++ two/alone/tree/tests/rig/scenarios/alone_orders.luau	2026-12-28 06:05:25.179006820 +0000
@@ -1912,10 +2118,22 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +		S.expect(lights() == 0 and me.get("Player", "HelpedBy") == 0, "he goes on after the end")
 +	end,
 +}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenarios/hardness_vote.luau two/alone/tree/tests/rig/scenarios/hardness_vote.luau
+--- ground2/tests/rig/scenarios/hardness_vote.luau	2026-12-28 05:43:49.045874326 +0000
++++ two/alone/tree/tests/rig/scenarios/hardness_vote.luau	2026-12-28 06:13:42.908576053 +0000
+@@ -47,6 +47,8 @@
+ 			S.wait(1)
+ 			for _, c in out do
+ 				c.player:SetAttribute("FL_Level", level or 10)
++				-- Not their first round: whoever is alone at that is not asked (alone_first).
++				S.service("ProfileService"):getLifetime(c.player).rounds = 3
+ 			end
+ 			return out
+ 		end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/alone_play_now.luau two/alone/tree/tests/rig/scenes/alone_play_now.luau
 --- ground2/tests/rig/scenes/alone_play_now.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/alone/tree/tests/rig/scenes/alone_play_now.luau	2026-12-28 06:10:21.225447565 +0000
-@@ -0,0 +1,278 @@
++++ two/alone/tree/tests/rig/scenes/alone_play_now.luau	2026-12-28 06:16:03.581432820 +0000
+@@ -0,0 +1,291 @@
 +--[[
 +	alone_play_now — PLAY for somebody who has never finished a round: what it says while that is not known yet, for
 +	somebody new, and for everybody else; what one press sends; an invitation and a friend's pick before it; the round
@@ -1964,8 +2182,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +	end
 +	return out
 +end
-+local people = {}
++local nobody = true -- has picked
++local function caption(): string
++	return playerGui.FL_MainMenu:FindFirstChild("Lobby", true):FindFirstChild("Caption", true).Text
++end
 +local function lobby(extra)
++	nobody = not extra or extra.awaitingChoice ~= false
 +	local payload = {
 +		mode = Mode.Classic, countdown = 0, endsAt = 0, players = 0, starring = {}, maxPlayers = 8, canStart = false,
 +		awaitingChoice = true, inProgress = false, waveIndex = 0, joinable = true, pickedBy = "",
@@ -1983,20 +2205,29 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +	expect(line() == "CHOOSE A MODE AND FIND A ROUND", "%s: under it %s", tag, line())
 +	expect(not all() or not all().Visible, "%s: ALL MODES is there", tag)
 +	expect(MENU:playsNow() == nil, "%s: a press asks for a round", tag)
++	expect(caption() == "CHOOSE A MODE TO START", "%s: the poster says %s", tag, caption())
 +end
 +local function now(tag: string, mode: string)
 +	expect(word() == "PLAY NOW", "%s: PLAY says %s", tag, word())
 +	expect(line() == "STRAIGHT INTO A ROUND", "%s: under it %s", tag, line())
 +	expect(all().Visible, "%s: no ALL MODES", tag)
 +	expect(MENU:playsNow() == mode, "%s: it asks for %s", tag, tostring(MENU:playsNow()))
++	if caption() ~= "" and not string.find(caption(), "ROUND") and MENU:page() == "Root" and nobody then
++		expect(caption() == Tour.Now.caption, "%s: the poster says %s", tag, caption())
++	end
 +	local a, b = absolute(play()), absolute(all())
 +	expect(b.w >= 42 and b.h >= 42, "%s: ALL MODES is %.0f x %.0f", tag, b.w, b.h)
-+	expect(b.x >= a.x + a.w + 5, "%s: ALL MODES stands on PLAY", tag)
-+	expect(math.abs((b.y + b.h) - (a.y + a.h)) < 1, "%s: and not on its foot", tag)
-+	expect(a.w > b.w * 1.8, "%s: PLAY is only %.0f wide", tag, a.w)
-+	local tonight = Registry.find("MenuTonight")
-+	local left = tonight:getLeft() * b.scale
-+	expect(b.x + b.w <= left - 4, "%s: ALL MODES ends at %.0f, the poster begins at %.0f", tag, b.x + b.w, left)
++	if b.y > a.y + a.h then
++		expect(b.y >= a.y + a.h + 5 and math.abs(a.x - b.x) < 1, "%s: ALL MODES is not under PLAY", tag)
++		expect(b.y + b.h < absolute(MENU:spot("Shop")[1]).y - 20, "%s: it stands on the row at the foot", tag)
++	else
++		expect(b.x >= a.x + a.w + 5, "%s: ALL MODES stands on PLAY", tag)
++		expect(math.abs((b.y + b.h) - (a.y + a.h)) < 1, "%s: and not on its foot", tag)
++		expect(a.w > b.w * 1.8, "%s: PLAY is only %.0f wide", tag, a.w)
++	end
++	local poster = absolute(playerGui.FL_MainMenu:FindFirstChild("Lobby", true))
++	expect(b.x + b.w <= poster.x - 7, "%s: ALL MODES ends at %.0f, the poster begins at %.0f", tag, b.x + b.w, poster.x)
++	expect(play():FindFirstChild("Label", true).TextFits ~= false, "%s: its words do not fit", tag)
 +end
 +
 +menu({ rounds = 5, level = 1, tourPaid = false })

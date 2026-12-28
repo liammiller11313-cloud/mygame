@@ -74,8 +74,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  				state.pay = if any then total else state.pay
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Economy/EconomyService.lua two/first/tree/src/server/Economy/EconomyService.lua
 --- ground2/src/server/Economy/EconomyService.lua	2026-12-28 05:43:49.035321601 +0000
-+++ two/first/tree/src/server/Economy/EconomyService.lua	2026-12-28 05:58:44.513484017 +0000
-@@ -218,6 +218,21 @@
++++ two/first/tree/src/server/Economy/EconomyService.lua	2026-12-28 06:10:48.270201837 +0000
+@@ -218,6 +218,23 @@
  	end
  	local rivals = if Rivals.isOn() then Registry.find("EveryManService") else nil
  	local entry = tallyFor(player)
@@ -83,10 +83,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	     that counts this round only after this: LeaderboardService answers roundEnded as well, and is
 +	     further down MODULES (init.server.lua). Nothing on the way there waits, so the money and the
 +	     count go out in the same write. Not in EVERY MAN FOR THEMSELVES, which is not in that count,
-+	     and not on a profile that could not be read, which says 0 of everybody. ]]
++	     and not on a profile that could not be read, which says 0 of everybody. A round that was over
++	     before its first wave is on no record, and could be the first one again and again. ]]
 +	local first = 0
 +	if
 +		not rivals
++		and waves >= 1
 +		and profiles
 +		and profiles:isReady(player)
 +		and not profiles:isDegraded(player)
@@ -97,7 +99,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	local total = if rivals
  		then rivals:payFor(player) -- by place, and nothing for the stages: everybody who lives sees them
  		else (if won then EconomyConfig.VictoryBonus else EconomyConfig.DefeatBonus)
-@@ -232,12 +247,13 @@
+@@ -232,12 +249,13 @@
  	     `night` is on the card by itself, and its Scrip is ProgressionService's to pay. ]]
  	local night = NightPay.of(player, won)
  	local extra = if won then NightPay.extra(night, EconomyConfig.VictoryBonus) else 0
@@ -112,7 +114,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  
  	Remotes.Event.RoundPayout:FireClient(player, {
  		kills = entry.kills,
-@@ -251,6 +267,7 @@
+@@ -251,6 +269,7 @@
  		total = earnedThisRound(entry),
  		balance = if profiles then profiles:getDollars(player) else 0,
  		night = if night then { hardness = night.hardness, extra = extra, scrip = night.scrip } else nil,
@@ -1127,8 +1129,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenarios/first_match.luau two/first/tree/tests/rig/scenarios/first_match.luau
 --- ground2/tests/rig/scenarios/first_match.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/first/tree/tests/rig/scenarios/first_match.luau	2026-12-28 06:01:01.662991156 +0000
-@@ -0,0 +1,303 @@
++++ two/first/tree/tests/rig/scenarios/first_match.luau	2026-12-28 06:10:48.273538299 +0000
+@@ -0,0 +1,311 @@
 +--[[
 +	first_match — the first match pays, once in a life and never to somebody who has rounds; the first one of a day
 +	pays a little, won or lost; and the fuller book counts what it says.
@@ -1380,6 +1382,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +				call.store
 +			)
 +		end
++		-- A round that is over before its first wave is on nobody's record, and pays no first match.
++		table.clear(pays)
++		S.round({ difficulty = "Medium", clients = { dan, ana } })
++		S.wait(2)
++		S.service("RoundService"):endRound("TeamWipe")
++		S.wait(3)
++		S.log("a round without a wave: %d of %d waves", S.attr(GA.WaveIndex) or 0, pays.Dan and pays.Dan.waves or -1)
++		S.expect(not (pays.Dan and pays.Dan.first) and book(dan).rounds == 0, "a round without a wave was a first match")
 +		-- And Dan's first round with a team is still his first.
 +		play(same({ difficulty = "Medium" }, { dan, ana }), 1, "TeamWipe")
 +		S.expect(
@@ -1508,8 +1518,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
  
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/first_career.luau two/first/tree/tests/rig/scenes/first_career.luau
 --- ground2/tests/rig/scenes/first_career.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/first/tree/tests/rig/scenes/first_career.luau	2026-12-28 06:08:04.700015599 +0000
-@@ -0,0 +1,129 @@
++++ two/first/tree/tests/rig/scenes/first_career.luau	2026-12-28 06:11:41.110967025 +0000
+@@ -0,0 +1,137 @@
 +--[[
 +	first_career — what somebody sees of their first match, in the menu: the orders of the day with the first match among
 +	them, and THIS WEEK still within reach of a thumb; the service record with its new rows; the card that names what a
@@ -1559,6 +1569,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +	end
 +	return nil
 +end
++-- A list moved up by a thumb, or by a wheel where there is one.
++local function push(list: any, far: number)
++	if DEVICE.touch then
++		drag(list, 0, -far, 0.25)
++	else
++		wheel(list, -4)
++	end
++end
 +local function whole(gui: any, tag: string)
 +	for _, each in spills(gui) do
 +		fail("%s: '%s' takes %.0f x %.0f and has %.0f x %.0f", tag, each.text, each.wide, each.high, each.room, each.tall)
@@ -1584,10 +1602,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +	if not DEVICE.pad and list.AbsoluteCanvasSize.Y > list.AbsoluteSize.Y + 2 then
 +		local size = list.AbsoluteSize
 +		for _ = 1, 6 do
-+			drag(list, 0, -size.Y * 0.6, 0.25)
++			push(list, size.Y * 0.6)
 +			run(0.6)
 +		end
-+		expect(list.CanvasPosition.Y > 0, "a thumb moves it")
++		expect(list.CanvasPosition.Y > 0, "it can be moved")
 +	end
 +	run(0.5)
 +	SHOT("career_week")
@@ -1617,7 +1635,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +local rows = row and row:FindFirstAncestorWhichIsA("ScrollingFrame")
 +if rows and not DEVICE.pad then
 +	for _ = 1, 12 do
-+		drag(rows, 0, -rows.AbsoluteSize.Y * 0.6, 0.25)
++		push(rows, rows.AbsoluteSize.Y * 0.6)
 +		run(0.4)
 +		if row.AbsolutePosition.Y < rows.AbsolutePosition.Y + rows.AbsoluteSize.Y - 40 then
 +			break
