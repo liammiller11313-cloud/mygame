@@ -61,6 +61,7 @@ local DirectorConfig = require(Shared.Config.DirectorConfig)
 local Enums = require(Shared.Enums)
 local EventConfig = require(Shared.Config.EventConfig)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
+local HardnessConfig = require(Shared.Config.HardnessConfig)
 local InfectedConfig = require(Shared.Config.InfectedConfig)
 local MapConfig = require(Shared.Config.MapConfig)
 local ModifierConfig = require(Shared.Config.ModifierConfig)
@@ -95,6 +96,7 @@ local POWERED_STATES = table.freeze({ Finale = true, Cutscene = true, Ended = tr
 --[[ Candidate anchors tried per nest before giving up for now. Each try is one
      anchored placement search, so this is the cost ceiling of a placement. ]]
 local MAX_ANCHOR_TRIES = 6
+local JOB_ANCHOR_TRIES = 8 -- for the radio's job, three times a round at most
 
 --[[ Attempts for the search that clears a nest's centre. Smaller than the
      horde's, because the area is small and the anchors are many. ]]
@@ -230,7 +232,7 @@ end
      inside the distance band, clear of Witches and of other nests. Shuffled,
      so the same map does not hide its nests in the same rooms every round; in
      Campaign the nearest to where the team is going first. ]]
-local function candidateAnchors(characters: { Model }): { Vector3 }
+local function candidateAnchors(characters: { Model }, near: number?, far: number?): { Vector3 }
 	local maps = Registry.find("MapService")
 	local root = if maps and typeof(maps.getCurrentRoot) == "function" then maps:getCurrentRoot() else nil
 	if not root then
@@ -275,7 +277,7 @@ local function candidateAnchors(characters: { Model }): { Vector3 }
 				continue
 			end
 			local distance = nearestDistance(position, characters)
-			if distance < CONFIG.MinDistance or distance > CONFIG.MaxDistance then
+			if distance < (near or CONFIG.MinDistance) or distance > (far or CONFIG.MaxDistance) then
 				continue
 			end
 			local clear = not going or (going - position).Magnitude >= CONFIG.TowerClear
@@ -320,14 +322,18 @@ end
 --[[ How many sleepers this nest gets: the configured range, scaled by the same
      headcount row the horde uses, floored, and capped by the room the Commons
      ceiling has left once the active horde's headroom is kept back. ]]
-local function nestSize(infected: any): number
+local function nestSize(infected: any, asked: number?): number
 	local survivors = Registry.find("SurvivorService")
 	local roster = if survivors and typeof(survivors.getRosterCount) == "function"
 		then survivors:getRosterCount()
 		else 4
 	local crew = GameModeConfig.headcountRow(roster)
 	local wanted = random:NextInteger(CONFIG.NestSizeMin, CONFIG.NestSizeMax)
-	local size = math.max(math.floor(wanted * crew.population + 0.5), CONFIG.NestSizeFloor)
+	local size = asked
+		or math.max(
+			math.floor(wanted * crew.population * HardnessConfig.current().populationScale + 0.5),
+			CONFIG.NestSizeFloor
+		)
 
 	local definition = InfectedConfig.get(COMMON)
 	local ceiling = if definition
@@ -344,12 +350,17 @@ end
 
 --[[ Lays one nest, or returns nil when there is no legal place or no room for
      one right now. `reason` is "wave", "dark" or "forced", for the trace line;
-     `darkFor` is how long the lights will be out, for a nest laid in the dark.
+     `darkFor` is how long the lights will be out, for a nest laid in the dark, and `asked` is what the radio's job
+     wants of it (layFor).
 
      Only the SEARCH happens here. The bodies are built from `pending` a couple
      per frame (see buildPending), the same ceiling the Director's spawn queue
      keeps, so a Blackout that lays two nests is not twenty rigs in one frame. ]]
-local function layNest(reason: string, darkFor: number?): any?
+local function layNest(
+	reason: string,
+	darkFor: number?,
+	asked: { size: number, near: number, far: number }?
+): any?
 	if #nests >= CONFIG.MaxNests then
 		return nil
 	end
@@ -359,7 +370,7 @@ local function layNest(reason: string, darkFor: number?): any?
 		return nil
 	end
 
-	local size = nestSize(infected)
+	local size = nestSize(infected, if asked then asked.size else nil)
 	if size < CONFIG.NestSizeFloor then
 		return nil
 	end
@@ -383,8 +394,10 @@ local function layNest(reason: string, darkFor: number?): any?
 	}
 	local centre: Vector3? = nil
 	local tries = 0
-	for _, anchor in candidateAnchors(characters) do
-		if tries >= MAX_ANCHOR_TRIES then
+	for _, anchor in
+		candidateAnchors(characters, if asked then asked.near else nil, if asked then asked.far else nil)
+	do
+		if tries >= (if asked then JOB_ANCHOR_TRIES else MAX_ANCHOR_TRIES) then
 			break
 		end
 		tries += 1
@@ -851,6 +864,33 @@ function SleeperService:forceNest(): boolean
 		return false
 	end
 	return layNest("forced") ~= nil
+end
+
+--[[ For the radio's job (Events/Jobs/Nest), which comes in a break and before the first wave the dice have one for.
+     How many of `size` there is room for now, 0 when that is too few for a nest, ... ]]
+function SleeperService:roomFor(size: number): number
+	local infected = Registry.find("InfectedService")
+	if not (CONFIG.Enabled and infected and typeof(infected.setDormant) == "function") then
+		return 0
+	elseif #nests >= CONFIG.MaxNests then
+		return 0
+	end
+	local room = nestSize(infected, size)
+	return if room >= CONFIG.NestSizeFloor then room else 0
+end
+
+--[[ ... one laid now, `near` to `far` studs from the nearest survivor, or nil when there is no place. The nest itself, to
+     be read: `centre`, `bodies`, and `pending` until they all stand there. ... ]]
+function SleeperService:layFor(size: number, near: number, far: number): any?
+	if self:roomFor(size) == 0 then
+		return nil
+	end
+	return layNest("job", nil, { size = size, near = near, far = far })
+end
+
+-- ... and whether it is still asleep.
+function SleeperService:isAsleep(nest: any): boolean
+	return table.find(nests, nest) ~= nil
 end
 
 function SleeperService:init()

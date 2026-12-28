@@ -108,6 +108,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Registry = require(Shared.Util.Registry)
 local UITheme = require(Shared.Config.UITheme)
 
+local Covering = require(script.Parent.Covering)
 local FilmGrain = require(script.Parent.FilmGrain)
 local LobbyClock = require(script.Parent.LobbyClock)
 local MENU = require(script.Parent.MainMenuLayout)
@@ -448,18 +449,11 @@ local function stepSubtitle(line: Subtitle, dt: number, on: boolean, outdoors: a
 	end
 end
 
---[[ Whether the map vote or a full panel is over the poster. The vote is asked
-     through the Registry; the panels are LobbyClock's question, so that no
-     second list of them has to be kept. ]]
+--[[ Whether a vote or a full panel is over the poster. The votes are Covering's
+     question and the panels LobbyClock's, so that no second list of either has
+     to be kept. ]]
 local function askCovered(): boolean
-	local vote = Registry.find("MapVoteController")
-	if vote and typeof(vote.isOpen) == "function" then
-		local ok, open = pcall(vote.isOpen, vote)
-		if ok and open == true then
-			return true
-		end
-	end
-	return LobbyClock.isCovered()
+	return Covering.voteUp() or LobbyClock.isCovered()
 end
 
 -- ── the API ─────────────────────────────────────────────────────────────────

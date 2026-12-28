@@ -1237,6 +1237,42 @@ if None not in (_results, _post, _vote) and _results + _vote > _post:
         f"so the winner is thrown away and the next round reloads the old map"
     )
 
+# And after a won Classic round the difficulty is voted on as well (DifficultyVoteService), behind the map and into the
+# countdown that follows the results. It holds that countdown when it has to; it is not to have to, or everybody
+# would wait longer for the next round than they did before there was such a vote.
+_hardness = read(ROOT / "src/shared/Config/HardnessConfig.lua")
+_asked = re.search(r"^HardnessConfig\.Vote = .*?\bSeconds = ([\d.]+).*?\bShow = ([\d.]+)", _hardness, re.M | re.S)
+_ask, _show = (float(_asked.group(1)), float(_asked.group(2))) if _asked else (None, None)
+_count = _number_in("GameModeConfig.lua", "GameModeConfig.Matchmaking", "LobbyCountdown")
+if None in (_results, _post, _vote, _ask, _show, _count):
+    problems.append("audit.py cannot find how long the votes after a round are, so nothing holds them to its clock")
+elif _results + _vote + _ask + _show > _post + _count:
+    problems.append(
+        f"after a won round the map ({_vote}s) and the difficulty ({_ask:g}s and {_show}s for its winner) are voted on "
+        f"{_results}s in, which ends {_results + _vote + _ask + _show:g}s after it: later than the next one could "
+        f"begin ({_post}s + {_count}s of countdown)"
+    )
+
+# MEDIUM is the game every other number was made for: 1 in each of its columns, but for what your own blast costs you,
+# which is GameConfig's.
+_rows = {
+    m.group(1): dict(re.findall(r"\b(\w+) = ([\d.]+),", m.group(0)))
+    for m in re.finditer(r'\{\s*id = "(\w+)",.*?\n\t\}', _hardness, re.S)
+}
+_medium = _rows.get("Medium", {})
+for _key, _want in (
+    ("infectedDamage", 1), ("populationScale", 1), ("specialInterval", 1), ("specialHealth", 1),
+    ("bossHealth", 1), ("supplies", 1), ("win", 1), ("scrip", 0), ("friendlyFire", 0.25),
+):
+    if float(_medium.get(_key, "nan")) != _want:
+        problems.append(f"HardnessConfig: MEDIUM's {_key} is {_medium.get(_key)} and has to be {_want}: tune a wave, "
+                        f"a price or GameConfig instead, or everything written for the game is about another one")
+for _key, _way in (("infectedDamage", 1), ("populationScale", 1), ("specialInterval", -1), ("specialHealth", 1),
+                   ("bossHealth", 1), ("supplies", -1), ("win", 1), ("scrip", 1), ("friendlyFire", 1)):
+    _row = [_way * float(_rows[i][_key]) for i in ("Easy", "Medium", "Hard", "Devil") if _key in _rows.get(i, {})]
+    if len(_row) != 4 or _row != sorted(_row):
+        problems.append(f"HardnessConfig: {_key} does not go one way from EASY to DEVIL")
+
 
 # ── 14. One animation id may not be declared under two different rigs ───────
 #
@@ -2005,7 +2041,8 @@ for _p in files:
 # Every other modal in that folder already worked it out: real pixels over the
 # scale factor is the reference viewport, and the panel is min(want, that minus
 # margins). So the rule is simply that a file which builds one of these panels
-# has to have asked the question.
+# has to have asked the question, of the camera or of SafeArea.usable, which
+# answers it for a screen that has never been drawn as well.
 _modal_ok = ("ScaleLayer.getFactor", "ViewportSize")
 for _p in files:
     if "client" not in _p.parts or _p.stem == "Widgets":
@@ -2013,7 +2050,7 @@ for _p in files:
     _src = read(_p)
     if "Widgets.panel(" not in _src:
         continue
-    if not all(_needle in _src for _needle in _modal_ok):
+    if "SafeArea.usable(" not in _src and not all(_needle in _src for _needle in _modal_ok):
         problems.append(
             f"{_p.name} builds a Widgets.panel and never measures the viewport — a modal "
             f"that sets a fixed size draws off the top and the bottom of any screen shorter "

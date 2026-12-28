@@ -192,6 +192,7 @@ local arrowScale: UIScale
 local wave: any = nil
 -- LessonController, found at start(), for where a tip's card is. Optional in the same way.
 local lesson: any = nil
+local badge: any = nil
 
 local state = {
 	--[[ Whether the ring is being drawn at all. Held rather than read off
@@ -641,6 +642,10 @@ local function step(dt: number)
 	     its arrow, pointing back, were printed over TAKE YOUR PILLS. ]]
 	if not covered and lesson then
 		local tipLeft, tipTop, tipRight, tipFoot = lesson:getRect()
+		-- A badge's card has the same place, and is never there together with a tip.
+		if not tipLeft and badge then
+			tipLeft, tipTop, tipRight, tipFoot = badge:getRect()
+		end
 		if tipLeft then
 			covered = (
 				pointing
@@ -741,6 +746,7 @@ function WaypointController:start()
 	-- Asked every frame the arrow is drawn for where the countdown is; see countdownRect.
 	wave = Registry.find("WaveController")
 	lesson = Registry.find("LessonController")
+	badge = Registry.find("BadgeController")
 	trove:add(TouchLayout.onChanged(sizeCaption))
 	sizeCaption()
 	trove:connect(Workspace:GetAttributeChangedSignal(GA.WaypointPosition), refresh)

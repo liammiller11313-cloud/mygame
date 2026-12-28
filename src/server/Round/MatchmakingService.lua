@@ -223,6 +223,8 @@ local along = {
 	takenBy = setmetatable({}, { __mode = "k" }) :: any,
 	ownWay = setmetatable({}, { __mode = "k" }) :: any,
 	walkedOut = setmetatable({}, { __mode = "k" }) :: any,
+	-- Who has said that they play in the round that comes next, with a pick or with a vote (nothingOpen).
+	said = setmetatable({}, { __mode = "k" }) :: any,
 	-- Who has been told that EVERY MAN FOR THEMSELVES cannot start for one, and cannot be searched for.
 	toldAlone = setmetatable({}, { __mode = "k" }) :: any,
 }
@@ -934,11 +936,40 @@ local function isCounting(): boolean
 		and (claimedMode ~= EVERYMAN or headsFor(EVERYMAN) >= minPlayersFor(EVERYMAN))
 end
 
+--[[ When the round will start, which is what the screens are told. It is the end of the countdown, but in Classic and
+     Campaign, where the vote on how hard it is to be is held under it and is not cut off (DifficultyVoteService). ]]
+local function startsAt(): number
+	local hardness = Registry.find("DifficultyVoteService")
+	if not hardness or not claimedMode then
+		return countdownEndsAt
+	end
+	local ok, held = pcall(hardness.heldUntil, hardness, claimedMode, countdownEndsAt)
+	if not ok then
+		warnOnce("heldUntil", "DifficultyVoteService:heldUntil threw: " .. tostring(held))
+		return countdownEndsAt
+	end
+	return math.max(countdownEndsAt, held)
+end
+
+--[[ Whether that vote is still in the way of a round whose countdown is over. One that throws is not: a lobby that
+     can never start is worse than a round on MEDIUM. ]]
+local function isHeld(mode: string): boolean
+	local hardness = Registry.find("DifficultyVoteService")
+	if not hardness then
+		return false
+	end
+	local ok, held = pcall(hardness.holds, hardness, mode)
+	if not ok then
+		warnOnce("holds", "DifficultyVoteService:holds threw: " .. tostring(held))
+	end
+	return ok and held == true
+end
+
 local function countdownSeconds(): number
 	if not isCounting() then
 		return 0
 	end
-	return math.max(math.ceil(countdownEndsAt - serverNow()), 0)
+	return math.max(math.ceil(startsAt() - serverNow()), 0)
 end
 
 --[[ Whose pick the lobby is counting down to, for everybody else's menu. Between
@@ -1014,7 +1045,7 @@ local function buildPayload(): { [string]: any }
 	return {
 		mode = mode,
 		countdown = countdownSeconds(),
-		endsAt = if isCounting() then countdownEndsAt else 0,
+		endsAt = if isCounting() then startsAt() else 0,
 		-- How many are in the list below it, always: the menu shows the two side by side.
 		players = #who,
 		starring = who,
@@ -1303,6 +1334,7 @@ local function beginRound(mode: string)
 	-- a party's START included.
 	table.clear(pickedFresh)
 	begunHere = true
+	table.clear(along.said)
 	table.clear(along.takenBy)
 	table.clear(along.ownWay)
 	local lobbies = Registry.find("LobbyService")
@@ -1677,6 +1709,7 @@ end
      along with their host again. ]]
 function MatchmakingService:cameBack(player: Player)
 	along.walkedOut[player] = nil
+	along.said[player] = true
 end
 
 --[[ One member brought along: their request made for them, and a line that says
@@ -2238,6 +2271,36 @@ local function restUntil(): number
 	return if typeof(said) == "number" and said > now then said else now + MM.PostRoundDuration
 end
 
+--[[ Whether there is nothing left that the countdown gives time for: the map has been voted for, the difficulty
+     too, and everybody on this server has picked, those in the menu included.
+
+     Never for people who are still coming or going. A party's own server fills up one loading screen at a time, and
+     its first round waits for all of them; a search may bring somebody any moment. And with one map to play there was
+     no vote at all, so nothing says that anybody is there.
+
+     isHeld is asked last. It opens the vote on the difficulty if that is due, and would close the one on the map. ]]
+local function nothingOpen(mode: string): boolean
+	local maps = Registry.find("MapVoteService")
+	if not maps or maps:isActive() or not maps:hasDecided() or #maps:getOptions() < 2 then
+		return false
+	end
+	if (IS_PRIVATE and not begunHere) or next(searching) ~= nil then
+		return false
+	end
+	for _, player in Players:GetPlayers() do
+		-- A vote for the map or the difficulty says it as well, but puts nobody into a round against other players.
+		local picked = desired[player] ~= nil or (along.said[player] and not AGAINST[mode])
+		if not picked or not inMatch(player) then
+			return false
+		end
+		if not booted[player] or arriving[player] or teleporting[player] then
+			return false
+		end
+	end
+	local parties = Registry.find("LobbyService")
+	return not (parties and parties:isSending()) and not isHeld(mode)
+end
+
 --[[ The lobby clock. Held rather than ticked whenever starting would be wrong,
      so there is exactly one moment a round can begin: the countdown reaching
      zero with enough people to play it. ]]
@@ -2278,7 +2341,13 @@ local function stepLobby()
 		countdownEndsAt = math.min(countdownEndsAt, now + MM.LobbyCountdownWithFullServer)
 	end
 
-	if now >= countdownEndsAt then
+	-- Nor has one in which everything is settled. Only ever less than there was.
+	local rest = if #Players:GetPlayers() == 1 then MM.LobbyCountdownAlone else MM.LobbyCountdownDecided
+	if now + rest < countdownEndsAt and nothingOpen(mode) then
+		countdownEndsAt = now + rest
+	end
+
+	if now >= countdownEndsAt and not isHeld(mode) then
 		beginRound(mode)
 	end
 end

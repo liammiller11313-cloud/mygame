@@ -52,10 +52,15 @@ local Rivals = require(Shared.Util.Rivals)
 local SettingsConfig = require(Shared.Config.SettingsConfig)
 local Signal = require(Shared.Util.Signal)
 local Trove = require(Shared.Util.Trove)
+local WallyConfig = require(Shared.Config.WallyConfig)
 local Types = require(Shared.Types)
 local EngineCompat = require(Shared.Util.EngineCompat)
+local ReachClear = require(Shared.Util.ReachClear)
 
+local WorkHolds = require(script.Parent.Parent.Round.WorkHolds)
+local Refusal = require(script.Parent.Refusal)
 local SlideRules = require(script.Parent.SlideRules)
+local SpawnApart = require(script.Parent.SpawnApart)
 local SurvivorColours = require(script.Parent.SurvivorColours)
 
 local S = GameConfig.Survivor
@@ -93,6 +98,8 @@ local INTERACT = table.freeze({
 	-- Campaign's radio mast (or signal tower): only ever offered on the
 	-- FL_CampaignPower target, which only Campaign tags.
 	PowerOn = "PowerOn",
+	-- Whatever else there is to work at, by whoever put it there (Round/WorkHolds).
+	Work = "Work",
 })
 
 --[[ The holds that get somebody up, all of them REVIVE or PULL UP to whoever is holding. A
@@ -142,10 +149,15 @@ local INTERACT_REQUEST_INTERVAL = 0.1
 
 -- How long a body that has been asked for is still counted on (canTeamRecover).
 local BODY_OVERDUE = 20
+-- Longer than anybody pauses for, in seconds (_stepWally).
+local PAUSE_IS_LONG = 1e6
 -- And how long one may be out of the world before that is a death (_stepRecord).
 local GONE_FOR = 1
 
-local SurvivorService = {}
+local SurvivorService = {
+	-- What has been handed over with a wall before it, so that the Output names each thing once. See _walledOff.
+	_walledTold = setmetatable({}, { __mode = "k" }) :: { [Instance]: boolean },
+}
 
 SurvivorService.stateChanged = Signal.new() -- (player, newState, oldState)
 SurvivorService.damaged = Signal.new() -- (player, amount, ctx)
@@ -589,6 +601,8 @@ function SurvivorService:_ensureRecord(player: Player)
 		--[[ What a hold on this one had done when it was let go of: { kind, share, till, heldUp },
 		     `heldUp` as in the hold's own: until when a claw has it standing still. ]]
 		lifted = nil,
+		--[[ Wally getting them up, who are alone: { elapsed, paused }. See _callWally. ]]
+		wally = nil,
 		cried = false, -- whether `fading` has been said for this down
 
 		taps = {}, -- when each of the last taps on SHOVE landed, while something has hold of them
@@ -666,6 +680,7 @@ function SurvivorService:_destroyRecord(player: Player)
 		return
 	end
 	self:_cancelInteraction(record)
+	self:_endWally(record)
 	self:_cancelHelp(record)
 	self:_endSlide(record)
 	record.trove:destroy()
@@ -733,12 +748,15 @@ end
 	asked for, and once in a while Roblox takes a minute over an avatar or never
 	finishes it: somebody still without one BODY_OVERDUE later is not coming in
 	time to help anybody, and a round waiting on them would never end.
+
+	And somebody alone whom Wally is getting up (_callWally): that is over in seconds,
+	one way or the other.
 ]]
 function SurvivorService:canTeamRecover(): boolean
 	local now = os.clock()
 	for _, record in records do
 		local upright = self:_isUpright(record) and (record.character ~= nil or now < record.bodyDueAt)
-		if upright or record.state == STATE.Pinned then
+		if upright or record.state == STATE.Pinned or record.wally then
 			return true
 		end
 	end
@@ -834,9 +852,10 @@ function SurvivorService:_publishTear(record, left: number)
 end
 
 --[[ Who is helping this survivor and when they will be done, for the screens that
-     count it down. Only on the one being helped. With no helper it is nobody. ]]
-function SurvivorService:_publishHelp(record, helper: Player?, duration: number?)
-	local userId = if helper then helper.UserId else 0
+     count it down. Only on the one being helped. With no helper it is nobody, and a
+     number is a helper who is no player (WallyConfig.Alone.HelperId). ]]
+function SurvivorService:_publishHelp(record, helper: (Player | number)?, duration: number?)
+	local userId = if typeof(helper) == "number" then helper elseif helper then helper.UserId else 0
 	if record.pub.helpedBy == userId then
 		return
 	end
@@ -951,6 +970,8 @@ function SurvivorService:_setState(record, newState: string)
 	record.state = newState
 	record.lifted = nil
 	record.cried = false
+	-- Up, dead or out of the round: whichever it is, there is nobody left for him to get up.
+	self:_endWally(record)
 
 	--[[ Every way out of a hang comes through here — pulled up, let go, killed,
 	     or the round ending under them — so this is the one place that can let
@@ -1585,6 +1606,11 @@ function SurvivorService:_onCharacterAdded(player: Player, character: Model)
 			end)
 		end
 
+		-- Beside whoever stands there already. Not in the film of the escape, and EVERY MAN sees to it itself.
+		if not record.forFilm and not Rivals.isOn() then
+			spawnAt = SpawnApart.beside(spawnAt, player)
+		end
+		record.forFilm = nil
 		character:PivotTo(spawnAt)
 		record.spawnCFrame = nil
 
@@ -2460,6 +2486,7 @@ function SurvivorService:applyPills(player: Player, itemId: string): boolean
 			Remotes.Event.Notice:FireClient(player, {
 				text = "ALREADY AT FULL HEALTH",
 				tone = "Warn",
+				no = true,
 			})
 			return false
 		end
@@ -2521,6 +2548,83 @@ function SurvivorService:incapacitate(player: Player, ctx)
 	end
 
 	playAt(AudioConfig.Survivor.Incap, record.root)
+	self:_callWally(record)
+end
+
+--[[
+	Somebody alone has gone down, or hangs: Wally gets them up, if he still can (WallyConfig.Alone).
+
+	Alone at the moment of the fall, and by nobody's word but this service's own count. Whoever
+	loses a friend while lying there does not get him, and whoever gets one keeps him.
+
+	The time is counted as every hold's is, in the steps of the one loop, and stands still in a
+	pause: what a paused player looks at must not get up behind the menu into a horde that
+	has not moved. A claw does not hold him up, as it does a friend, because nobody is there
+	to keep the claws off; being torn up on the floor still ends it.
+]]
+function SurvivorService:_callWally(record)
+	local wally = Registry.find("WallyService")
+	if
+		not wally
+		or record.wally
+		or not record.root
+		or self:getRosterCount() ~= 1
+		or not self:_mayBeHelped(record)
+		or not wally:mayHelp()
+	then
+		return
+	end
+	record.wally = { elapsed = 0, paused = false }
+	self:_publishHelp(record, WallyConfig.Alone.HelperId, WallyConfig.Alone.Seconds)
+	wally:beginHelp(record.ledgeRecovery or record.root.Position, record.root.CFrame.RightVector)
+end
+
+-- On the floor or hanging: what a friend's hands are for.
+function SurvivorService:_mayBeHelped(record): boolean
+	return record.state == STATE.Incapacitated or record.state == STATE.LedgeHanging
+end
+
+function SurvivorService:_endWally(record)
+	if not record.wally then
+		return
+	end
+	record.wally = nil
+	self:_publishProgress(record, 0)
+	self:_publishHelp(record)
+	local wally = Registry.find("WallyService")
+	if wally then
+		wally:endHelp()
+	end
+end
+
+function SurvivorService:_stepWally(record, dt: number)
+	local help, wally = record.wally, Registry.find("WallyService")
+	-- A round that ends in the middle of it has ended.
+	if not wally or not roundRunning() or not self:_mayBeHelped(record) then
+		self:_endWally(record)
+		return
+	end
+	local seconds = WallyConfig.Alone.Seconds
+	local paused = Workspace:GetAttribute(Attributes.Game.Paused) == true
+	if paused ~= help.paused then
+		help.paused = paused
+		-- The screens count down to a moment, so in a pause that moment is put a long way off.
+		local now = Workspace:GetServerTimeNow()
+		local heldUntil = if paused then now + PAUSE_IS_LONG else 0
+		record.player:SetAttribute(PA.HelpHeldUntil, heldUntil)
+		record.player:SetAttribute(PA.HelpEndsAt, math.max(now, heldUntil) + seconds - help.elapsed)
+	end
+	if paused then
+		return
+	end
+	help.elapsed += dt
+	local share = math.clamp(help.elapsed / seconds, 0, 1)
+	self:_publishProgress(record, share)
+	wally:stepHelp(share)
+	if share >= 1 then
+		self:revive(record.player, nil)
+		wally:gotUp(if record.root then record.root.Position else nil)
+	end
 end
 
 --[[
@@ -2584,6 +2688,7 @@ function SurvivorService:ledgeHang(player: Player, pose: CFrame?, recovery: Vect
 	holdAtLedge(record)
 	self:_setState(record, STATE.LedgeHanging)
 	self:_publish(record)
+	self:_callWally(record)
 end
 
 --[[ Standing back up. Most of what a survivor comes up with is TEMP health, so a
@@ -2934,9 +3039,11 @@ end
      where what has them is a player, nor in EVERY MAN FOR THEMSELVES, where nobody ever
      comes and a pin is meant to be the end of it. ]]
 function SurvivorService:_canTear(record, now: number): boolean
+	-- (Sooner for somebody who plays alone, and it costs them less: GameModeConfig.Alone, TearAgain and TearCost.)
+	local again = if self:getRosterCount() == 1 then GameModeConfig.Alone.TearAgain else S.TearFreeAgain
 	if
 		record.state ~= STATE.Pinned
-		or now < record.tornAt + S.TearFreeAgain
+		or now < record.tornAt + again
 		or Rivals.isOn()
 		or Workspace:GetAttribute(Attributes.Game.Mode) == GameModeConfig.Modes.Versus
 	then
@@ -2989,9 +3096,10 @@ function SurvivorService:tapFree(player: Player): Model?
 
 	local by = record.pinnedBy
 	record.tornAt = now
-	local lent = math.min(record.tempHealth, S.TearFreeCost)
+	local cost = if self:getRosterCount() == 1 then GameModeConfig.Alone.TearCost else S.TearFreeCost
+	local lent = math.min(record.tempHealth, cost)
 	record.tempHealth -= lent
-	record.health = math.max(record.health - (S.TearFreeCost - lent), math.min(record.health, 1))
+	record.health = math.max(record.health - (cost - lent), math.min(record.health, 1))
 	self:clearPinned(player)
 	return by
 end
@@ -3136,6 +3244,7 @@ function SurvivorService:_respawn(player: Player, cframe: CFrame?, health: numbe
 	record.stamina = S.MaxStamina
 	record.sprintLocked = false
 	record.spawnCFrame = cframe
+	record.forFilm = forCutscene == true
 
 	--[[ The incap ledger, cleared HERE rather than at two of the three call
 	     sites.
@@ -3356,7 +3465,75 @@ function SurvivorService:_classify(record, target: Instance)
 		end
 	end
 
+	local work = WorkHolds.of(record.player, target)
+	local seconds = work and WorkHolds.can(work, record.player, target)
+	if work and seconds then
+		return INTERACT.Work, nil, seconds, work.verb
+	end
+
 	return nil
+end
+
+--[[
+	Whether a wall is a reason to turn this press down, in which case it has been said.
+
+	Asked for what is taken, for a crate, and for whatever is done to a friend. Not for somebody who hangs from a
+	ledge, who is behind it by nature, and for no puzzle and no hold of a round's own: there is nothing to be had by
+	doing those through a wall, and everything to be lost by one that cannot be done.
+
+	It gives in. After WallRefusals times on one thing the next press goes through, and the Output names the thing
+	once, so that whoever built the map can go and look at it. See GameConfig.Interaction.
+]]
+function SurvivorService:_walledOff(record, target: Instance, kind: string?, targetPlayer: Player?): boolean
+	local rule = GameConfig.Interaction
+	if not rule.WallsServer then
+		return false
+	end
+	if kind ~= nil and not targetPlayer and kind ~= INTERACT.Resupply then
+		return false
+	end
+	if kind == INTERACT.LedgePull then
+		return false
+	end
+	local thing: Instance? = target
+	if targetPlayer then
+		thing = records[targetPlayer] and records[targetPlayer].character
+	end
+	local from, eyes = ReachClear.from(record.character)
+	if not thing or not from or not eyes then
+		return false
+	end
+	local wall = ReachClear.wallTo(from, eyes, thing, true)
+	if not wall then
+		record.walled = nil
+		return false
+	end
+	local now = os.clock()
+	local walled = record.walled
+	if not walled or walled.thing ~= thing or now - walled.at > rule.WallPatience then
+		walled = { thing = thing, times = 0, at = now }
+		record.walled = walled
+	end
+	walled.at = now
+	walled.times += 1
+	if walled.times <= rule.WallRefusals then
+		Refusal.say(record.player, "THERE IS A WALL IN BETWEEN", true)
+		return true
+	end
+	record.walled = nil
+	if not targetPlayer and not self._walledTold[thing] then
+		self._walledTold[thing] = true
+		print(
+			string.format(
+				"[SurvivorService] %s was asked for %d times through %s, and handed over. If nothing is "
+					.. "wrong with the way it stands there, all is well.",
+				thing:GetFullName(),
+				walled.times,
+				wall:GetFullName()
+			)
+		)
+	end
+	return false
 end
 
 function SurvivorService:_beginInteract(player: Player, target: Instance)
@@ -3392,6 +3569,9 @@ function SurvivorService:_beginInteract(player: Player, target: Instance)
 	     pickup and WallyService decides everything about taking him, range
 	     included. ]]
 	if CollectionService:HasTag(target, Attributes.WallyTag) then
+		if self:_walledOff(record, target) then
+			return
+		end
 		local wally = Registry.find("WallyService")
 		if wally and typeof(wally.claim) == "function" then
 			wally:claim(player, target)
@@ -3407,6 +3587,9 @@ function SurvivorService:_beginInteract(player: Player, target: Instance)
 		return
 	end
 	if CollectionService:HasTag(target, Attributes.EnchantBookTag) then
+		if self:_walledOff(record, target) then
+			return
+		end
 		local enchants = Registry.find("EnchantService")
 		if enchants and typeof(enchants.claimBook) == "function" then
 			enchants:claimBook(player, target)
@@ -3419,9 +3602,15 @@ function SurvivorService:_beginInteract(player: Player, target: Instance)
 		local position = pivotOf(target)
 		if position and distanceSquared(record.root.Position, position) <= PICKUP_RANGE * PICKUP_RANGE then
 			local inventory = Registry.find("InventoryService")
-			if inventory then
+			if inventory and not self:_walledOff(record, target) then
 				inventory:pickup(player, target)
 			end
+		elseif
+			position
+			and distanceSquared(record.root.Position, position) <= INTERACT_RANGE * INTERACT_RANGE
+		then
+			-- The prompt measures to the spot that was looked at, and this to the middle of the thing.
+			Refusal.say(player, "STEP UP TO IT")
 		end
 		return
 	end
@@ -3434,6 +3623,9 @@ function SurvivorService:_beginInteract(player: Player, target: Instance)
 	local position = targetPlayer and records[targetPlayer].root and records[targetPlayer].root.Position
 		or pivotOf(target)
 	if not position or distanceSquared(record.root.Position, position) > INTERACT_RANGE * INTERACT_RANGE then
+		return
+	end
+	if self:_walledOff(record, target, kind, targetPlayer) then
 		return
 	end
 
@@ -3458,9 +3650,17 @@ function SurvivorService:_beginInteract(player: Player, target: Instance)
 				Remotes.Event.Notice:FireClient(player, {
 					text = string.upper(targetPlayer.DisplayName) .. " IS ALREADY BEING HELPED",
 					tone = "Warn",
+					no = true,
 				})
 			end
 			return
+		end
+		--[[ Wally has been at it: he steps back, and what he had done is the start they have,
+		     as after anybody else who let go. ]]
+		if other.wally and LIFTS[kind] then
+			local share = other.wally.elapsed / WallyConfig.Alone.Seconds
+			self:_endWally(other)
+			other.lifted = { kind = kind, share = share, till = now + S.ReviveKept }
 		end
 		other.helper = player
 	end
@@ -3478,8 +3678,13 @@ function SurvivorService:_beginInteract(player: Player, target: Instance)
 	if kind == INTERACT.Pour then
 		elapsed = Registry.find("CampaignService"):pourShare(player) * scaled
 	end
+	local work = if kind == INTERACT.Work then WorkHolds.of(player, target) else nil
+	if work then
+		elapsed = WorkHolds.share(work, player, target) * scaled
+	end
 	record.interaction = {
 		kind = kind,
+		work = work,
 		target = target,
 		targetPlayer = targetPlayer,
 		duration = scaled,
@@ -3510,6 +3715,8 @@ function SurvivorService:_beginInteract(player: Player, target: Instance)
 		subject = tostring(Workspace:GetAttribute(Attributes.Game.CampaignMastLabel) or subject)
 	elseif kind == INTERACT.Pour then
 		subject = CampaignConfig.Copy.PromptCan
+	elseif work then
+		subject = WorkHolds.subjectOf(work, target)
 	end
 	Remotes.Event.InteractPromptChanged:FireClient(player, {
 		visible = true,
@@ -3552,8 +3759,9 @@ function SurvivorService:_give(record, other)
 end
 
 --[[ Ends what this player is holding. A revive keeps what it had for whoever takes hold next
-     inside ReviveKept seconds, unless `lost`: a special, a boss, or going down themselves. ]]
-function SurvivorService:_cancelInteraction(record, lost: boolean?)
+     inside ReviveKept seconds, unless `lost`: a special, a boss, or going down themselves.
+     `why` is told to them, for a hold they did not let go of: "Far" or "Hit". ]]
+function SurvivorService:_cancelInteraction(record, lost: boolean?, why: string?)
 	local interaction = record.interaction
 	if not interaction then
 		return
@@ -3565,6 +3773,13 @@ function SurvivorService:_cancelInteraction(record, lost: boolean?)
 	elseif interaction.kind == INTERACT.Pour then
 		Registry.find("CampaignService")
 			:pourStopped(record.player, interaction.elapsed / interaction.duration)
+	elseif interaction.work and not interaction.finished then
+		WorkHolds.stopped(
+			interaction.work,
+			record.player,
+			interaction.target,
+			math.clamp(interaction.elapsed / interaction.duration, 0, 1)
+		)
 	end
 
 	local targetPlayer = interaction.targetPlayer
@@ -3588,7 +3803,10 @@ function SurvivorService:_cancelInteraction(record, lost: boolean?)
 	end
 
 	self:_publishProgress(record, 0)
-	Remotes.Event.InteractPromptChanged:FireClient(record.player, { visible = false })
+	Remotes.Event.InteractPromptChanged:FireClient(record.player, {
+		visible = false,
+		why = if GameConfig.Interaction.SayWhy then why else nil,
+	})
 end
 
 --[[ Who is holding the interact key on `target` right now, or nil: `asker`, when
@@ -3617,13 +3835,16 @@ function SurvivorService:endHold(player: Player, target: Instance)
 	end
 end
 
---[[ Cancels whatever someone else is doing TO this survivor. ]]
-function SurvivorService:_cancelHelp(record)
+--[[ Cancels whatever someone else is doing TO this survivor. `why` as above, for whoever does it. ]]
+function SurvivorService:_cancelHelp(record, why: string?)
 	local helper = record.helper
 	record.helper = nil
 	record.lifted = nil
-	self:_publishProgress(record, 0)
-	self:_publishHelp(record)
+	-- A special's hit breaks a friend's revive. It is not a friend who has them.
+	if not record.wally then
+		self:_publishProgress(record, 0)
+		self:_publishHelp(record)
+	end
 	if helper then
 		local helperRecord = records[helper]
 		if
@@ -3631,7 +3852,7 @@ function SurvivorService:_cancelHelp(record)
 			and helperRecord.interaction
 			and helperRecord.interaction.targetPlayer == record.player
 		then
-			self:_cancelInteraction(helperRecord)
+			self:_cancelInteraction(helperRecord, nil, why)
 		end
 	end
 end
@@ -3641,8 +3862,8 @@ function SurvivorService:_breakInteractionsInvolving(player: Player)
 	if not record then
 		return
 	end
-	self:_cancelInteraction(record, true)
-	self:_cancelHelp(record)
+	self:_cancelInteraction(record, true, "Hit")
+	self:_cancelHelp(record, "Hit")
 end
 
 --[[ A hit that is not enough to break a revive this survivor is giving or getting: it stands
@@ -3657,14 +3878,14 @@ function SurvivorService:_shakeInteractionsInvolving(player: Player)
 	if helping and LIFTS[helping.kind] then
 		self:_holdUp(helping, S.ReviveHeldUp)
 	else
-		self:_cancelInteraction(record)
+		self:_cancelInteraction(record, nil, "Hit")
 	end
 	local helper = record.helper and records[record.helper]
 	local helped = helper and helper.interaction
 	if helped and helped.targetPlayer == player and LIFTS[helped.kind] then
 		self:_holdUp(helped, S.ReviveHeldUp)
 	elseif record.helper then
-		self:_cancelHelp(record)
+		self:_cancelHelp(record, "Hit")
 	end
 end
 
@@ -3687,6 +3908,7 @@ function SurvivorService:_completeInteraction(record)
 	local kind = interaction.kind
 	local targetPlayer = interaction.targetPlayer
 	local target = interaction.target
+	interaction.finished = true
 	self:_cancelInteraction(record, true)
 
 	local inventory = Registry.find("InventoryService")
@@ -3738,8 +3960,13 @@ function SurvivorService:_completeInteraction(record)
 			-- Nothing to give, so the crate is kept. Said, or a full bar that
 			-- ends in nothing reads as a crate that does not work. Not "full":
 			-- an empty Flamethrower gets nothing either, having no reserve.
-			Remotes.Event.Notice:FireClient(player, { text = "NOTHING HERE FOR YOUR GUNS", tone = "Warn" })
+			Remotes.Event.Notice:FireClient(
+				player,
+				{ text = "NOTHING HERE FOR YOUR GUNS", tone = "Warn", no = true }
+			)
 		end
+	elseif kind == INTERACT.Work then
+		WorkHolds.done(interaction.work, player, target)
 	elseif kind == INTERACT.Pour then
 		Registry.find("CampaignService"):onPoured(player, target)
 	elseif kind == INTERACT.PowerOn then
@@ -3801,6 +4028,15 @@ function SurvivorService:_stepInteraction(record, dt: number)
 		self:_cancelInteraction(record)
 		return
 	end
+	-- Work that is no longer to be done, or not by them: asked ten times a second, for it may have to look round.
+	local work = interaction.work
+	if work and os.clock() >= (interaction.askAt or 0) then
+		interaction.askAt = os.clock() + 0.1
+		if not WorkHolds.can(work, record.player, target) then
+			self:_cancelInteraction(record)
+			return
+		end
+	end
 
 	local position
 	local targetPlayer = interaction.targetPlayer
@@ -3829,12 +4065,22 @@ function SurvivorService:_stepInteraction(record, dt: number)
 	end
 
 	if distanceSquared(record.root.Position, position) > INTERACT_RANGE * INTERACT_RANGE then
-		self:_cancelInteraction(record)
+		self:_cancelInteraction(record, nil, "Far")
 		return
 	end
 
 	if not interaction.heldUp or os.clock() >= interaction.heldUp then
 		interaction.elapsed += dt
+	end
+	if work then
+		local share = WorkHolds.step(work, record.player, target, dt)
+		if share then
+			interaction.elapsed = share * interaction.duration
+		end
+		-- It may have put an end to itself, or to whoever was at it.
+		if record.interaction ~= interaction then
+			return
+		end
 	end
 	local alpha = math.clamp(interaction.elapsed / interaction.duration, 0, 1)
 	self:_publishProgress(record, alpha)
@@ -3882,6 +4128,13 @@ function SurvivorService:_stepRecord(record, dt: number, now: number)
 		record.gone = 0
 	end
 
+	--[[ Ahead of the body as well: a round waits for him (canTeamRecover), so this has to come
+	     to its end whatever has become of theirs. ]]
+	if record.wally then
+		self:_stepWally(record, dt)
+		state = record.state
+	end
+
 	local player = record.player
 	local humanoid = record.humanoid
 	if not humanoid or humanoid.Parent == nil then
@@ -3914,8 +4167,11 @@ function SurvivorService:_stepRecord(record, dt: number, now: number)
 	--[[ God (Studio only; see godMode): nobody already down bleeds out, and
 	     nobody already hanging lets go. Both clocks stand where they are, and
 	     a teammate's revive or pull-up works as it always does. Asked only of
-	     a survivor in one of those two states, so the rest pay nothing. ]]
-	local held = (state == STATE.Incapacitated or state == STATE.LedgeHanging) and godMode()
+	     a survivor in one of those two states, so the rest pay nothing.
+
+	     Nor does anybody bleed in a pause that Wally is waiting out with them. ]]
+	local held = (state == STATE.Incapacitated or state == STATE.LedgeHanging)
+		and (godMode() or (record.wally ~= nil and record.wally.paused))
 	if state == STATE.Incapacitated and not held then
 		record.incapHealth -= S.IncapBleedPerSecond * dt
 		if record.incapHealth <= 0 then

@@ -887,7 +887,7 @@ function MenuTonight:refresh()
 	end
 	setText(parts.header, word)
 
-	local mode = tostring(lobby.mode)
+	local mode = tostring(if menu and menu.tonightMode then menu:tonightMode() else lobby.mode)
 	if state.mapId ~= mapId or state.mode ~= mode then
 		state.mapId, state.mode = mapId, mode
 		local map = MapDossier.map(mapId, mode)

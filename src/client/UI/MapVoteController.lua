@@ -143,6 +143,9 @@ local RESULT_HOLD = 8
      latest pick is sent on a trailing edge that respects that gap. ]]
 local CAST_GAP = 0.4
 
+-- The lobby's clock and the vote's are the same thing to a player when they end this close together.
+local SAME_CLOCK = 3
+
 --[[ The number keys, one per file. Nine, because a roster that grows past
      four maps should not quietly lose its keyboard. ]]
 local KEYS = table.freeze({
@@ -1087,7 +1090,11 @@ local function stepClock(dt: number, serverNow: number)
 		return
 	end
 	local value = nil
-	if lobbyEnds > 0 then
+	--[[ The lobby's own, unless the round waits for a second vote after this one (UI/DifficultyPage):
+	     then its clock has that in it as well, and a number that is a dozen seconds longer than
+	     the fuse beside it is no time anybody has. ]]
+	local shared = lobbyEnds > 0 and (state.resolved or lobbyEnds - deadline <= SAME_CLOCK)
+	if shared then
 		value = math.max(math.ceil(lobbyEnds - serverNow), 0)
 	elseif not state.resolved then
 		value = math.max(math.ceil(deadline - serverNow), 0)
@@ -1110,7 +1117,7 @@ local function stepClock(dt: number, serverNow: number)
 		end
 		--[[ The vote's own last five, only with no lobby clock running: under
 		     an idle vote LAST TEN is that clock's only voice. ]]
-		if lobbyEnds <= 0 and ink > 0 and typeof(previous) == "number" and value < previous then
+		if not shared and ink > 0 and typeof(previous) == "number" and value < previous then
 			if value == 5 or value == 4 then
 				UiSound.play(CUE.ClockTick)
 			elseif value >= 1 and value <= 3 then
@@ -1750,6 +1757,14 @@ function MapVoteController:dismiss()
 	state.dismissed = true
 	setVisible(false)
 	UiSound.play(CUE.MenuBack)
+end
+
+--[[ The next question is up, over this one's answer (UI/DifficultyPage): the answer has been read,
+     and goes without a sound. Not a vote that is still open, which would be a new one. ]]
+function MapVoteController:leave()
+	if state.visible and state.resolved then
+		setVisible(false)
+	end
 end
 
 function MapVoteController:isOpen(): boolean

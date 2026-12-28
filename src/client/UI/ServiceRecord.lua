@@ -249,13 +249,42 @@ local function holds(title: RecordConfig.Title, lifetime: { [string]: number }):
 	return GameConfig.isOwner(player) or RecordConfig.titleEarned(title.id, lifetime)
 end
 
+-- ── what it says ────────────────────────────────────────────────────────────
+
+--[[ A ladder in words, for the row here and for the one in INVENTORY (UI/Inventory/Records), which is the same
+     record on paper: the number, what comes next and how far it is, whether there is anything left to climb, and
+     how much of the way to the next rung is done. ]]
+function ServiceRecord.words(
+	ladder: RecordConfig.Ladder,
+	lifetime: { [string]: number }
+): (string, string, boolean, number)
+	local stat = ladder.stat
+	local value = ProgressionConfig.statOf(lifetime, stat)
+	local prev, nextAt = RecordConfig.nextRung(stat, value)
+	local after
+	if isBadge(ladder) then
+		after = if nextAt then "NOT ESCAPED YET" else "BADGE EARNED"
+	elseif nextAt then
+		--[[ A rung with a name of its own reads as that name: NEXT ALL FIFTEEN,
+		     NEXT FIRST BOSS. "NEXT 1 · 1 TO GO" says nothing a new player can
+		     use. A counted rung says how far: NEXT 250 · 12 TO GO. ]]
+		local named = ladder.labels ~= nil or (ladder.first ~= nil and nextAt == ladder.rungs[1])
+		after = if named
+			then "NEXT " .. RecordConfig.label(stat, nextAt)
+			else string.format("NEXT %s · %s TO GO", commas(nextAt), commas(nextAt - value))
+	else
+		after = "LADDER COMPLETE"
+	end
+	local share = if nextAt then math.clamp((value - prev) / (nextAt - prev), 0, 1) else 1
+	return commas(value), after, nextAt == nil, share
+end
+
 -- ── drawing ─────────────────────────────────────────────────────────────────
 
 local function drawLadder(row: any, lifetime: { [string]: number }, live: { [string]: number }?)
 	local ladder = row.ladder
 	local stat = ladder.stat
-	local value = ProgressionConfig.statOf(lifetime, stat)
-	local prev, nextAt = RecordConfig.nextRung(stat, value)
+	local valueText, after, complete, fraction = ServiceRecord.words(ladder, lifetime)
 
 	row.caption.Text = if isBadge(ladder)
 		then ladder.caption
@@ -263,7 +292,11 @@ local function drawLadder(row: any, lifetime: { [string]: number }, live: { [str
 			"%s   %s",
 			ladder.caption,
 			tint(
-				string.format("%d OF %d", RecordConfig.reached(stat, value), #ladder.rungs),
+				string.format(
+					"%d OF %d",
+					RecordConfig.reached(stat, ProgressionConfig.statOf(lifetime, stat)),
+					#ladder.rungs
+				),
 				COLOR.TextSecondary
 			)
 		)
@@ -271,7 +304,6 @@ local function drawLadder(row: any, lifetime: { [string]: number }, live: { [str
 	--[[ This round's share, while there is one. pendingRound().live carries
 	     the LiveStats keys only, so the end-of-round counters never get one. ]]
 	local extra = if live then ProgressionConfig.statOf(live, stat) else 0
-	local valueText = commas(value)
 	local liveText = if extra > 0 then string.format(" +%s PENDING", commas(extra)) else ""
 	row.value.Text = if liveText ~= ""
 		then valueText .. tint(liveText, COLOR.TextDim, TEXT.Small)
@@ -287,24 +319,9 @@ local function drawLadder(row: any, lifetime: { [string]: number }, live: { [str
 		row.nextLabel.Size = UDim2.new(1, -(PAD * 2 + LAYOUT.ElementGap + used), 0, VALUE_HEIGHT)
 	end
 
-	if isBadge(ladder) then
-		row.nextLabel.Text = if nextAt then "NOT ESCAPED YET" else "BADGE EARNED"
-		row.nextLabel.TextColor3 = if nextAt then COLOR.TextSecondary else COLOR.Accent
-	elseif nextAt then
-		--[[ A rung with a name of its own reads as that name: NEXT ALL FIFTEEN,
-		     NEXT FIRST BOSS. "NEXT 1 · 1 TO GO" says nothing a new player can
-		     use. A counted rung says how far: NEXT 250 · 12 TO GO. ]]
-		local named = ladder.labels ~= nil or (ladder.first ~= nil and nextAt == ladder.rungs[1])
-		row.nextLabel.Text = if named
-			then "NEXT " .. RecordConfig.label(stat, nextAt)
-			else string.format("NEXT %s · %s TO GO", commas(nextAt), commas(nextAt - value))
-		row.nextLabel.TextColor3 = COLOR.TextSecondary
-	else
-		row.nextLabel.Text = "LADDER COMPLETE"
-		row.nextLabel.TextColor3 = COLOR.Accent
-	end
+	row.nextLabel.Text = after
+	row.nextLabel.TextColor3 = if complete then COLOR.Accent else COLOR.TextSecondary
 
-	local fraction = if nextAt then math.clamp((value - prev) / (nextAt - prev), 0, 1) else 1
 	--[[ A fill already heading for this number is left to land. A redraw with
 	     a new one gives way to the true value, as the quest bars do. ]]
 	if row.tween and row.target == fraction then
@@ -420,7 +437,8 @@ local function drawFact(row: any, store: any, lifetime: { [string]: number })
 	row.value.TextColor3 = if text ~= "" then COLOR.TextPrimary else COLOR.TextDim
 end
 
-local function favouriteText(store: any): string
+-- The gun they reach for most, and how many it has had: "" before there is one.
+function ServiceRecord.favourite(store: any): string
 	local favourite = if typeof(store.getFavourite) == "function" then store:getFavourite() else nil
 	if not favourite then
 		return ""
@@ -576,7 +594,7 @@ function ServiceRecord.new(parent: Instance, trove: any, options: Options)
 			end
 			section(ladder.group)
 			if ladder.stat == RecordConfig.Mastery.Pistol then
-				buildFactRow(self, place(), "FAVORITE WEAPON", favouriteText)
+				buildFactRow(self, place(), "FAVORITE WEAPON", ServiceRecord.favourite)
 			end
 		end
 		buildLadderRow(self, place(), ladder)

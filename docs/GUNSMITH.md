@@ -1,13 +1,13 @@
 # The gunsmith
 
 A workbench where you change your guns: other sights, muzzles, grips, magazines, stocks and insides, paint, a charm, and a
-name of your own. It opens from the main menu, from the shop and from LOADOUTS, and there is one in every map for the quiet
+name of your own. It opens from the main menu, from the shop and from INVENTORY, and there is one in every map for the quiet
 breaks of Classic and Campaign. What you put on a gun is on it everywhere: in your hands, in your friends' eyes, on the floor.
 
 ## For the owner: bringing the files in
 
 The gunsmith works without them: the bench, the parts and the charms are then built out of simple blocks, and a painted gun
-is one plain color. The files make it what the pictures show. **Four files, each once:**
+is one plain color. The files make it what the pictures show. **Five files, each once:**
 
 | file in `models/` | what is in it |
 |---|---|
@@ -15,22 +15,29 @@ is one plain color. The files make it what the pictures show. **Four files, each
 | `Paint-1.glb` | the paint for 16 guns. It looks like a wall of small colored squares |
 | `Paint-2.glb` | the paint for the other 15 |
 | `Gold-1.glb` | the gold for all 31. Whoever has the other three already needs only this one |
+| `Paint-3.glb` | the six paints of THE LONG NIGHT for all 31: RAIN, STATIC, CRACKED, LATE EDITION, CANDLE WAX and STREET LAMPS. Whoever has the other four already needs only this one |
 
 1. In Studio, with the place open and not playing: **Import 3D** (on the Home tab, or under File), and pick the file out of
    `~/Documents/mygame/models`.
-2. Leave every setting as it is, and press **Import**. The two paint files hold about 110 pictures each, so give them a few
-   minutes. Roblox looks at every picture before others can see it, so some paint may be missing for a while in a published game.
+2. Leave every setting as it is, and press **Import**. The first two paint files hold about 110 pictures each and `Paint-3.glb`
+   more than twice as many, so give them a few minutes. Roblox looks at every picture before others can see it, so some paint may
+   be missing for a while in a published game.
 3. A model with the file's name stands in the **Workspace** now. Drag it into **ReplicatedStorage → Assets** (beside your guns
    in **Weapons** is fine too), and save the place.
 
-Then press Play and look at the server's Output. It says one line for each: `the gunsmith's workbench ...` and
-`the coats of paint are in: 160 coats for 31 guns. The gold is in, for 31 guns.` Do not rename or join the pieces. If a line says
-that something came without its pictures, delete it and import the file again. If it says that some guns are painted plain, one of the
-two paint files is missing. If it says that the gold is not in, golden guns are plain metal until `Gold-1.glb` is there. A file that
-lies beside **Assets** and not in it is used all the same. (Only for the workbench does the Output then say to move it.)
+Then press Play and look at the server's Output. It says one line for each: `the gunsmith's workbench ...`,
+`the coats of paint are in: 160 coats for 31 guns. The gold is in, for 31 guns.` and
+`the 6 paints of THE LONG NIGHT are in, for 31 guns.` Do not rename or join the pieces. If a line says that something came without
+its pictures, delete it and import the file again. If it says that some guns are painted plain, one of the first two paint files is
+missing. If it says that the gold is not in, golden guns are plain metal until `Gold-1.glb` is there. If it says that the paints of
+THE LONG NIGHT wear older patterns, `Paint-3.glb` is not there: RAIN is a gray-blue tiger then, for example. Nothing is broken, and
+whoever owns one of the six has the real pattern as soon as the file is in. A file that lies beside **Assets** and not in it is used
+all the same. (Only for the workbench does the Output then say to move it.)
 
 **One look nobody can take for you:** at the workbench, put the paint **WALLY NIGHT** on a gun. The Wallys on it have to be
 **light** on a dark ground. If they are dark, the import has lost the clear places of the pictures; say so, and nothing else is broken.
+
+And with `Paint-3.glb` in, put **LATE EDITION** on the M4A1: it has to be **dark print on light paper**. The rest of the six are then right as well.
 
 **The bench in the maps needs nothing from you.** The game finds a place against a wall near the start by itself. To choose it
 yourself, put one Part named exactly `Gunsmith Bench` into that map's own model (more under
@@ -102,6 +109,16 @@ by being used, 1 to 20, and each gun needs the level for itself.
 | ROCKET WALLY | ◈ 200 | 10 |
 | GOLD WALLY | ◈ 250 | 15 |
 
+**Eight more belong to THE LONG NIGHT** and lie under its lamps (docs/SEASON.md): MATCHBOX, CANDLE, CASSETTE, LITTLE FLASHLIGHT,
+OLD KEY, LITTLE TV, STREET LAMP and SLEEPY WALLY. They are built out of blocks (`Util/PartBlocks`), so no file has to be imported
+for them. CANDLE, LITTLE FLASHLIGHT, LITTLE TV and STREET LAMP glow. They do not hang on the board of the bench, which has nails
+for those that are sold there. While the season runs PAINT has four pages and CHARMS one more; what lies on the street says
+LAMP and its number there, and the big button is THE STREET. In a round it only says the lamp. Nothing of it is ever "opened at
+level 20": `GunsmithConfig.openedAt` and `nextFor` leave the rows with `season` out.
+
+A new charm out of blocks stays within 0.14 to either side, 0.125 to the front and back and 0.42 down, with its largest block at
+the cord: the seats on the guns were measured for that.
+
 A name can be given from level 1 on, so a brand new gun can have one, 14 letters at most. It is Roblox's filter that decides what
 others see.
 
@@ -116,7 +133,7 @@ part of `scripts/check.sh`.
 
 **What it is.** You sit down at a workbench. Your gun lies on the mat in pieces, strips of tape name its places, a drawer slides out with the real parts in it, and one big button always says the next thing. It is a real 3D bench seen by the game's own camera, with the words lying on the glass in front of it.
 
-**Ways in.** GUNSMITH in the main menu (after LOADOUTS), the GUNSMITH button on a gun you own in the shop, the same button in LOADOUTS for the gun in the window, and the bench inside a round (the server says when: `SmithBench`). Getting up goes back to where you came from. Except for the bench in a round, it opens only from the menu: not while a round runs with you in it, and not while a map vote waits.
+**Ways in.** GUNSMITH in the main menu (after INVENTORY), the GUNSMITH button on a gun you own in the shop, the same button in INVENTORY for the gun in the window of LOADOUT and for paint and charms in COSMETICS, and the bench inside a round (the server says when: `SmithBench`). Getting up goes back to where you came from. Except for the bench in a round, it opens only from the menu: not while a round runs with you in it, and not while a map vote waits.
 
 **What you can do there**
 | tape | what happens |

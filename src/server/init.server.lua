@@ -30,10 +30,10 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
-local DirectorConfig = require(Shared.Config.DirectorConfig)
 local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
+local HardnessConfig = require(Shared.Config.HardnessConfig)
 local InfectedConfig = require(Shared.Config.InfectedConfig)
 local EngineCompat = require(Shared.Util.EngineCompat)
 local ModelNames = require(Shared.Util.ModelNames)
@@ -205,6 +205,8 @@ local MODULES = {
      when the world DOES appear, it appears before any other start() runs. ]]
 	"Level/MapService",
 	"Round/MapVoteService",
+	-- After it: how hard the round is to be is asked once the map is known.
+	"Round/DifficultyVoteService",
 	"Round/RoundService",
 	--[[ After RoundService, whose roundEnded signal it subscribes to and whose
 	     phase attributes decide whether buying is open. Before the services that
@@ -261,9 +263,15 @@ local MODULES = {
 	     Move either one above Versus and half the server gets paid for losing.
 	     See VersusService.wonLastRound. ]]
 	"Economy/EconomyService",
+	--[[ The mission sheets. Before ProgressionService: a profile that comes in is stamped for what it has done before,
+	     and then sent out. ]]
+	"Economy/SheetService",
 	-- Reads what ProfileService loaded and what StatsService counted; registers
 	-- before either is asked for anything, and only listens once started.
 	"Economy/ProgressionService",
+	--[[ THE LONG NIGHT: what a round lights, and the gifts under the lamps. ProgressionService asks it for the watts of
+	     a round before it writes, by registry name. It pays nothing by itself when a round ends. ]]
+	"Economy/SeasonService",
 	--[[ After ProfileService but beholden to none of it: pass ownership is asked
 	     of Roblox and cached in memory, never written to a profile. ]]
 	"Economy/PassService",
@@ -289,9 +297,19 @@ local MODULES = {
 	     roundEnded handler. If it ever slips, a feat is announced one sync
 	     late, never lost: the client compares lifetime sync to sync. ]]
 	"Economy/LeaderboardService",
+	--[[ Writes the round into the history of everybody who was in it. After Versus and EVERY MAN, whose word for
+	     who has won it takes, for the reason EconomyService gives above. It writes before anything yields, so the
+	     flushes of the services above it carry the row. ]]
+	"Economy/RoundBook",
+	--[[ Name cards, name colors and the badges on them: what is bought, what is worn, and the three attributes
+	     everybody else's screen reads. After ProfileService, whose loaded and changed it listens to. ]]
+	"Economy/LookService",
 	--[[ The settings screen's choices, for the next visit. A store of its own, so
 	     it waits for nothing here and nothing waits for it. ]]
 	"Economy/SettingsStore",
+	--[[ How the rounds were and what players say, for the owner. A store of its own as well. It asks ProfileService
+	     which round somebody has just played, when they say something about it. ]]
+	"Economy/FeedbackService",
 	--[[ After ProfileService, whose ability set and slot list it reads and writes,
 	     and after ProgressionService for tidiness rather than need. Abilities are
 	     bought with Dollars through ProfileService's own spend, so this does not
@@ -303,6 +321,8 @@ local MODULES = {
 	"Economy/GunsmithService",
 	"Survivors/LoadoutService",
 	"Survivors/SurvivorService",
+	-- How far somebody has come in a round with nobody else in it: listens to the service above it.
+	"Round/AloneBook",
 	"Survivors/InventoryService",
 	-- Both listen to InventoryService's signals, so they load after it. MapItemService
 	-- owns the spawn points; CarryVisualService owns what ends up on a back.
@@ -344,6 +364,8 @@ local MODULES = {
 	--[[ The workbench that stands on the map. MapService hands it every map it loads and LevelService every
 	     round that starts, both by registry name; whoever puts something on a floor asks it for room. ]]
 	"Round/GunBench",
+	-- Classic's boards: taken at the workbench, nailed up, torn down. After BarricadeService and the bench.
+	"Level/BoardService",
 	--[[ Campaign's objectives: the light towers, the radio mast, the helicopter.
 	     Inert in every other mode. After Wally because RoundService's prep calls
 	     both in that order; it pays nothing on roundEnded, so its place relative
@@ -360,6 +382,13 @@ local MODULES = {
 	"Survivors/VoiceService",
 	-- Stats listens to signals the combat services own, so it loads after them.
 	"Round/StatsService",
+	--[[ What Classic has besides its waves (Config/ClassicConfig): the six parts of a round, and what is found in it.
+	     Both listen to the round and credit what they see to StatsService. ]]
+	"Round/StageService",
+	"Round/FindService",
+	--[[ After everything whose word it takes at a round's end: Versus and EVERY MAN for who has won, and the two that
+	     write the round into the profile (ProgressionService, LeaderboardService). See Config/BadgeConfig. ]]
+	"Economy/BadgeService",
 	"Level/AtmosphereService",
 	--[[ Last of the level services, and after every system it borrows: the sky it
 	     asks for a grade, the Director it asks for a horde, ItemPlacer for a drop,
@@ -370,6 +399,8 @@ local MODULES = {
 	"Events/RandomEventDirector",
 	-- Wave 13's lamps, which the round promises by name. Asks the director for them.
 	"Events/DarkWave",
+	-- And what the radio asks for in Classic, beside the director's own events. See Events/Jobs.
+	"Events/JobService",
 	-- The cars' alarms. After DestructionService, which tells it what has been hit.
 	"Level/AlarmService",
 	--[[ The Studio test switches (FL_DebugTest): a book, a Tank or a Last Light
@@ -519,7 +550,7 @@ local function seedGameAttributes()
 		[Attributes.Game.WavePhase] = IDLE_WAVE_PHASE,
 		[Attributes.Game.WaveEndsAt] = 0,
 		[Attributes.Game.RoundEndsAt] = 0,
-		[Attributes.Game.Difficulty] = DirectorConfig.DefaultDifficulty,
+		[Attributes.Game.Difficulty] = HardnessConfig.Default,
 	}
 	for name, value in defaults do
 		if Workspace:GetAttribute(name) == nil then
@@ -561,6 +592,10 @@ local function nameModels()
 	-- And the workbench, for the same reason: a charm among the weapons is not one either.
 	settle("ImportedSmith", function()
 		return require(script.Assets.ImportedSmith).settle()
+	end)
+	-- What the light towers' puzzles ask for: a key or a can among the weapons is none.
+	settle("ImportedPuzzle", function()
+		return require(script.Assets.ImportedPuzzle).settle()
 	end)
 	-- The guns this game brings itself go next: one of them that is not used gives up its name.
 	settle("ImportedModels", function()
@@ -794,32 +829,6 @@ local cachedState: { [string]: any }? = nil
 local cachedAt = 0
 local reportedStateFailure = false
 
---[[
-	The difficulty in force, mirrored into its attribute on the way past.
-
-	DirectorService owns the value and is the only thing that can change it, but
-	it publishes no attribute for it — and Attributes.Game.Difficulty exists in
-	the contract with no writer. This is the one place that already asks, so it
-	is the cheapest honest place to keep the attribute current: a client reading
-	FL_Difficulty then sees what the damage code is using rather than the boot
-	default. Never a loop; the payload cache already bounds how often it runs.
-]]
-local function currentDifficulty(): string
-	local published = Attributes.get(Workspace, Attributes.Game.Difficulty, DirectorConfig.DefaultDifficulty)
-
-	local director = Registry.find("DirectorService")
-	if director and typeof(director.getDifficulty) == "function" then
-		local ok, name = protect(director.getDifficulty, director)
-		if ok and typeof(name) == "string" and name ~= "" then
-			if name ~= published then
-				Workspace:SetAttribute(Attributes.Game.Difficulty, name)
-			end
-			return name
-		end
-	end
-	return published
-end
-
 --[[ The lobby has no attribute: MatchmakingService owns it in memory and pushes
      LobbyStateChanged when it moves. Somebody who joins between two broadcasts
      would otherwise get a main menu insisting the server is an empty lobby while
@@ -873,7 +882,7 @@ local function buildInitialState(): { [string]: any }
 		wavePhase = Attributes.get(Workspace, Attributes.Game.WavePhase, IDLE_WAVE_PHASE),
 		waveEndsAt = Attributes.get(Workspace, Attributes.Game.WaveEndsAt, 0),
 		roundEndsAt = Attributes.get(Workspace, Attributes.Game.RoundEndsAt, 0),
-		difficulty = currentDifficulty(),
+		difficulty = HardnessConfig.current().id,
 		maxSurvivors = GameConfig.MaxSurvivors,
 		serverTime = Workspace:GetServerTimeNow(),
 		survivors = roster,
@@ -949,7 +958,7 @@ Remotes.Function.RequestInitialState.OnServerInvoke = function(player: Player)
 			wavePhase = IDLE_WAVE_PHASE,
 			waveEndsAt = 0,
 			roundEndsAt = 0,
-			difficulty = DirectorConfig.DefaultDifficulty,
+			difficulty = HardnessConfig.Default,
 			maxSurvivors = GameConfig.MaxSurvivors,
 			serverTime = Workspace:GetServerTimeNow(),
 			survivors = {},

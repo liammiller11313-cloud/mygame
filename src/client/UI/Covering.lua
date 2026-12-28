@@ -22,9 +22,9 @@
 	behind it and the orders card stays quiet under it, but a caller that only
 	wants "is a panel up over the play space" leaves it out.
 
-	CodesController is left out on purpose. It is an entry on the main menu and only
-	opens over it, so `includeMenu` already answers for it, and adding it here would
-	change what the picker has always done. RANKS was the same until PAUSE got it.
+	CodesController was left out as long as it was an entry on the main menu and
+	nothing else, and RANKS was until PAUSE got it. SETTINGS leads to the codes while
+	a season is on (UI/SeasonController), and SETTINGS opens in a round as well.
 
 	── HOW IT ASKS ──────────────────────────────────────────────────────────────
 	By method, not by flag: each screen's own isOpen, found through the Registry
@@ -71,8 +71,15 @@ Covering.Screens = table.freeze({
 	"VaultController",
 	"GeneratorController",
 	"LoadoutController",
+	"InventoryController",
+	"SeasonController",
+	"CodesController",
 	"BriefController",
 	"GunsmithController",
+	"PlayerListController",
+	-- Its page to write on, not Wally's question on the menu; and the page where the owner reads those.
+	"FeedbackController",
+	"FeedbackPage",
 })
 
 --[[ One screen's own answer. Anything that is not registered, has no isOpen,
@@ -96,6 +103,39 @@ function Covering.anyOpen(includeMenu: boolean?): boolean
 	for _, name in Covering.Screens do
 		if isOpen(name) then
 			return true
+		end
+	end
+	return false
+end
+
+--[[
+	The two questions of an evening, which come up behind whatever is open: where (the map's
+	vote) and how hard (the difficulty's). Not panels over the round, so not in the list
+	above, but five screens have to know about them and none should know only one.
+]]
+Covering.Votes = table.freeze({ "MapVoteController", "DifficultyPage" })
+
+-- Whether either is on the screen, its answer included.
+function Covering.voteUp(): boolean
+	for _, name in Covering.Votes do
+		if isOpen(name) then
+			return true
+		end
+	end
+	return false
+end
+
+--[[ Whether either is still waiting to be answered. The winner stays up for a moment after, and
+     then there is nothing left to vote on. ]]
+function Covering.voteWaiting(): boolean
+	for _, name in Covering.Votes do
+		if isOpen(name) then
+			local ok, decided = pcall(function()
+				return Registry.find(name):getDecided()
+			end)
+			if ok and decided == nil then
+				return true
+			end
 		end
 	end
 	return false

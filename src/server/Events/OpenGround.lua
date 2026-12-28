@@ -26,11 +26,13 @@
 	The list is made once per loaded map, and its longest frame is Campaign's own finder, no more.
 ]]
 
+local CollectionService = game:GetService("CollectionService")
 local PathfindingService = game:GetService("PathfindingService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Attributes = require(Shared.Net.Attributes)
 local MapConfig = require(Shared.Config.MapConfig)
 local Registry = require(Shared.Util.Registry)
 local RigUtil = require(Shared.Util.RigUtil)
@@ -50,6 +52,8 @@ local WET = 14 -- how far over the floor water is looked for
 local ENOUGH = 3
 -- How far from the workbench (Round/GunBench): the circle of Last Light's flare, and a step round it.
 local FROM_BENCH = 16
+-- And from the generator of a Classic round (Jobs/Power): a flare or a crate must not land in it.
+local FROM_STATION = 24
 
 export type Spot = {
 	at: Vector3, -- on the floor
@@ -199,6 +203,14 @@ local function walk(from: Vector3, to: Vector3): number?
 	return if (last - to).Magnitude <= ARRIVED then length else nil
 end
 
+-- How far it is on foot to `to` from where the team is, or nil when there is no way, or none of WALK studs. Yields.
+function OpenGround.walk(to: Vector3): number?
+	local centre = Support.teamCentre()
+	local from = centre and whoWalks(centre)
+	local length = if from then walk(from, to) else nil
+	return if length and length <= WALK then length else nil
+end
+
 --[[ Those between `near` and `far` studs of `centre` and not within `clear` studs of anything in
      `keepOff`, in a random order, the ones no path has reached yet after the rest. ]]
 local function within(
@@ -211,10 +223,14 @@ local function within(
 	local out = {}
 	-- Asked every time: the places are found once a map, and the bench stands in some of its rounds.
 	local bench = Registry.find("GunBench")
+	local stations = CollectionService:GetTagged(Attributes.JobStationTag)
 	for _, spot in spotsNow() do
 		local distance = (spot.at - centre).Magnitude
 		local free = distance >= near and distance <= far
 		free = free and not (bench and bench:isNear(spot.at, FROM_BENCH))
+		for _, station in stations do
+			free = free and (station:GetPivot().Position - spot.at).Magnitude >= FROM_STATION
+		end
 		for _, other in keepOff or {} do
 			free = free and (spot.at - other).Magnitude >= (clear or 0)
 		end

@@ -54,6 +54,10 @@
 	Somebody with no body in the round and no kill has no such line, and REACHED and
 	TIME the two they always had.
 
+	Under them is YOUR BEST, or NEW BEST with a stamp (UI/BestLine says which, and when there is
+	none). A phone has no line to spare there: YOUR BEST is left out, and NEW BEST stands in
+	REACHED's own line, where the wave's name was.
+
 	In the table KILLS is the largest figure of a row, and the most of them has the
 	skull and the orange.
 
@@ -154,9 +158,11 @@ local EconomyConfig = require(Shared.Config.EconomyConfig)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
+local BestLine = require(script.Parent.BestLine)
 local KillTally = require(script.Parent.KillTally)
 local LobbyClock = require(script.Parent.LobbyClock)
 local SafeArea = require(script.Parent.SafeArea)
+local TeamLine = require(script.Parent.TeamLine)
 local TeamPoster = require(script.Parent.TeamPoster)
 local TouchLayout = require(script.Parent.TouchLayout)
 local MENU = require(script.Parent.MainMenuLayout)
@@ -195,6 +201,14 @@ local TITLE_TOP = 0.14
 local FACTS_TOP = 0.32
 local MONEY_TOP = 0.3
 local ROWS_TOP = 0.5
+--[[ After a Classic round that was won it gets light outside (AtmosphereService), and this poster is as good as
+     black. So it opens a little, from the top, where the sky is: how clear it gets at its top, under the
+     headline, at the table and at its foot, and in which seconds. Little enough for the smallest gray line on it
+     to be read against a sunrise. ]]
+local DAWN = table.freeze({ Top = 0.42, Headline = 0.2, Table = 0.1, Foot = 0.06, From = 0.8, Time = 5.5 })
+-- The team's line under the last name (UI/TeamLine), and what it needs to itself between the names and PLAY AGAIN.
+local TEAM_LINE = TEXT.Large + 6
+local TEAM_LINE_ROOM = 20
 
 --[[ The height, in reference pixels, under which the phone's poster is used.
      Higher than the menu's own COMPACT_HEIGHT: the rows here start half way
@@ -257,6 +271,9 @@ local COMPACT_DROPS = "damageTaken"
 --[[ REACHED and TIME share one line on a phone. Spaced like the gaps inside
      each of them, so the join reads as a pause rather than as a third fact. ]]
 local FACTS_JOIN = "   ·   "
+
+-- Between that line and YOUR BEST under it.
+local BEST_GAP = 4
 
 -- The skull before the most kills, how far from the number, and how much a row's number grows.
 local SKULL = 15
@@ -636,6 +653,8 @@ export type Flags = {
 	extracted: boolean,
 	halfTime: boolean,
 	versus: boolean,
+	-- YOUR BEST, or NEW BEST, where there is one (UI/BestLine).
+	best: BestLine.Best?,
 }
 
 local NO_FLAGS: Flags = table.freeze({
@@ -713,6 +732,17 @@ type State = {
 	killsCount: UiMotion.CountUp,
 	killsTotal: number?,
 	killsRun: boolean,
+	-- Whether it gets light behind this one, how far it has opened for that, and what opens it.
+	dawn: boolean,
+	dawnShown: number,
+	dawnGround: UIGradient,
+	teamLine: TextLabel,
+	-- What it says this time, nil for a poster without it.
+	teamWords: string?,
+	-- YOUR BEST under it, and whether NEW BEST has had its stamp.
+	bestLabel: TextLabel,
+	bestSlot: Slot,
+	bestHeard: boolean,
 	againSlot: Slot,
 	continueSlot: Slot,
 	outcomeScale: UIScale,
@@ -1038,6 +1068,25 @@ local function applyLight(self: Reveal)
 	setFill(self, self.refs.light, value)
 end
 
+--[[ How far the poster has opened for the morning, in fiftieths, so that it is written a few times a second and
+     not at all once it is there. The gradient is on the ground alone and touches no word. ]]
+local function applyDawn(self: Reveal)
+	local share = 0
+	if self.dawn then
+		share = math.floor(ease.outQuad(alpha(self.t - DAWN.From, DAWN.Time)) * 50 + 0.5) / 50
+	end
+	if share == self.dawnShown then
+		return
+	end
+	self.dawnShown = share
+	self.dawnGround.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, DAWN.Top * share),
+		NumberSequenceKeypoint.new(0.25, DAWN.Headline * share),
+		NumberSequenceKeypoint.new(0.5, DAWN.Table * share),
+		NumberSequenceKeypoint.new(1, DAWN.Foot * share),
+	})
+end
+
 -- The outcome, the verdict under it, and the rule under that.
 local function applyTitle(self: Reveal)
 	local refs = self.refs
@@ -1137,6 +1186,16 @@ local function applyFacts(self: Reveal)
 	ink, dx = lineAt(self, REVEAL.LinesAt + REVEAL.LineGap)
 	setText(self, refs.time, ink)
 	place(self.timeSlot, dx, 0)
+	local best = self.flags.best
+	if best then
+		ink, dx = lineAt(self, REVEAL.BestAt)
+		setText(self, self.bestLabel, ink)
+		place(self.bestSlot, dx, 0)
+		if ink <= 0 and not self.bestHeard then
+			self.bestHeard = true
+			UiSound.play(CUE.Stamp)
+		end
+	end
 
 	local heading = if self.mode ~= "full"
 		then 1 - calmAlpha(self, 0)
@@ -1271,6 +1330,11 @@ local function applyRows(self: Reveal)
 		setWidth(self, row.rule, sweep, false)
 		applyChip(self, fx, index, poster)
 	end
+	-- The sum of them, once every one of them has counted.
+	local summed = if calm
+		then calmAlpha(self, 0)
+		else alpha(poster - REVEAL.RowsAt - REVEAL.RowTime - REVEAL.CellCount, REVEAL.RowTime)
+	setText(self, self.teamLine, 1 - summed)
 end
 
 local function applyButtons(self: Reveal)
@@ -1366,6 +1430,7 @@ local function finish(self: Reveal)
 	end
 	self.lightHeard = math.huge
 	self.team:hush()
+	self.bestHeard = true
 	self.jolt:settle()
 	self.punch:settle()
 	if self.payPhase == "waiting" or self.payPhase == "counting" then
@@ -1405,6 +1470,17 @@ local function applyFactsText(self: Reveal)
 	local wave, time = self.waveText, self.timeText
 	if wave == nil or time == nil then
 		return
+	end
+	local best = self.flags.best
+	local fresh = self.compact and best ~= nil and best.new
+	self.refs.wave.RichText = fresh
+	if fresh then
+		-- Up to the wave's name, which goes for it. The line is as long as it was.
+		wave = string.format(
+			'%s · <font color="%s">NEW BEST</font>',
+			string.gsub(wave, " · .*$", ""),
+			KILLS_HEX
+		)
 	end
 	local text = if self.compact or self.killsTotal then wave .. FACTS_JOIN .. time else wave
 	local label = self.refs.wave
@@ -1531,6 +1607,17 @@ local function layoutFacts(self: Reveal)
 	refs.time.Visible = not self.compact and not self.killsTotal
 	rebase(self.timeSlot, MENU.COLUMN_X, 0, FACTS_TOP, TEXT.Heading + LAYOUT.ElementGap)
 	refs.time.Size = UDim2.new(0.8, 0, 0, TEXT.Heading + 6)
+	self.bestLabel.Visible = self.flags.best ~= nil and self.killsTotal ~= nil and not self.compact
+	-- A new one as large as the line over it, and the old one under it like a note.
+	self.bestLabel.TextSize = if self.flags.best and self.flags.best.new then TEXT.Large else TEXT.Body
+	self.bestLabel.Size = UDim2.new(0.6, 0, 0, self.bestLabel.TextSize + 4)
+	rebase(
+		self.bestSlot,
+		MENU.COLUMN_X,
+		0,
+		FACTS_TOP,
+		TEXT.Display + LAYOUT.ElementGap + TEXT.Large + 6 + BEST_GAP
+	)
 	applyFactsText(self)
 end
 
@@ -1643,6 +1730,26 @@ local function layoutRows(self: Reveal)
 		-- Centred on its own middle, so it slams and tilts about its middle.
 		fx.chip.Position = UDim2.new(nameWidth, -fx.chipWidth / 2, 0.5, 0)
 	end
+end
+
+--[[ The team's line, under however many names there are. Only a poster with room for it has one: a phone's
+     has none, and neither has a table that reaches down to the buttons. ]]
+local function layoutTeamLine(self: Reveal)
+	local rows = 0
+	for _, fx in self.rowFx do
+		if fx.filled then
+			rows += 1
+		end
+	end
+	local top = self.height * ROWS_TOP + rows * MENU.RESULT_ROW_HEIGHT + LAYOUT.ElementGap
+	local buttons = self.height - LAYOUT.ScreenMargin * 2 - BUTTON_HEIGHT * 2 - LAYOUT.ElementGap
+	local label = self.teamLine
+	label.Position = UDim2.new(MENU.COLUMN_X, 0, 0, top)
+	label.Size = UDim2.new(ROW_WIDTH, 0, 0, TEAM_LINE)
+	label.Visible = self.teamWords ~= nil
+		and rows > 0
+		and not self.compact
+		and top + TEAM_LINE + TEAM_LINE_ROOM <= buttons
 end
 
 local function sizeButtonLabel(
@@ -1772,6 +1879,8 @@ local function layoutAll(self: Reveal)
 	if self.teamOn then
 		refs.time.Visible = false
 		self.killsLabel.Visible = false
+		self.teamLine.Visible = false
+		self.bestLabel.Visible = false
 		layoutTeam(self)
 		return
 	end
@@ -1780,6 +1889,7 @@ local function layoutAll(self: Reveal)
 	layoutFacts(self)
 	layoutPayout(self)
 	layoutRows(self)
+	layoutTeamLine(self)
 	layoutButtons(self)
 end
 
@@ -1816,6 +1926,18 @@ function ResultsReveal.new(refs: Refs): Reveal
 	kills.RichText = true
 	kills.ZIndex = 2
 	kills.Visible = false
+	local best = Widgets.label(refs.layer, "Best", FONT.Heading, TEXT.Body, COLOR.TextSecondary)
+	best.ZIndex = 2
+	best.Visible = false
+
+	local teamLine = Widgets.label(refs.layer, "TeamLine", FONT.Heading, TEXT.Large, COLOR.TextSecondary)
+	teamLine.ZIndex = 2
+	teamLine.Visible = false
+
+	local dawnGround = Instance.new("UIGradient")
+	dawnGround.Name = "Dawn"
+	dawnGround.Rotation = 90
+	dawnGround.Parent = refs.root
 
 	local headerLabels: { [string]: TextLabel } = {}
 	for _, child in refs.header:GetChildren() do
@@ -1918,6 +2040,14 @@ function ResultsReveal.new(refs: Refs): Reveal
 		killsCount = UiMotion.CountUp.new(kills, killsText),
 		killsTotal = nil,
 		killsRun = false,
+		dawn = false,
+		dawnShown = 0,
+		dawnGround = dawnGround,
+		teamLine = teamLine,
+		teamWords = nil,
+		bestLabel = best,
+		bestSlot = newSlot(best),
+		bestHeard = true,
 		againSlot = newSlot(refs.again),
 		continueSlot = newSlot(refs.continue),
 		outcomeScale = outcomeScale,
@@ -2017,6 +2147,11 @@ function ResultsReveal.layout(self: Reveal, referenceHeight: number, referenceWi
 	end
 end
 
+-- The same, on the screen it has: the outcome has become a longer word.
+function ResultsReveal.refit(self: Reveal)
+	ResultsReveal.layout(self, self.height, self.width)
+end
+
 --[[ A row whose player wears the same word for good that they have just been given for the round
      (FIELD MEDIC and HEADHUNTER are on the pass too): the stamp stays, and the one after the
      name goes for as long as this poster is up. fillRows writes the name again each time. ]]
@@ -2079,6 +2214,14 @@ function ResultsReveal.play(self: Reveal, payload: any, flags: Flags)
 		then COLOR.TextPrimary
 		else COLOR.AccentDim
 
+	local best = flags.best
+	if best then
+		self.bestLabel.Text = best.text
+		self.bestLabel.TextColor3 = if best.new then COLOR.AccentBright else COLOR.TextSecondary
+	end
+	-- Only a new one is heard, and nothing is on a poster that keeps still.
+	self.bestHeard = not (best and best.new and mode == "full")
+
 	self.waveText = refs.wave.Text
 	self.timeText = refs.time.Text
 	local verdictText = refs.verdict.Text
@@ -2094,6 +2237,10 @@ function ResultsReveal.play(self: Reveal, payload: any, flags: Flags)
 		self.killsLabel.Text = killsText(if mode == "full" then 0 else self.killsTotal)
 	end
 	applyFactsText(self)
+	self.dawn = typeof(payload) == "table" and payload.dawn == true and not flags.halfTime
+	applyDawn(self)
+	self.teamWords = if flags.halfTime then nil else TeamLine.words(payload)
+	self.teamLine.Text = self.teamWords or ""
 	local most, names = 0, 0
 	if typeof(scores) == "table" then
 		for _, record in scores do
@@ -2295,6 +2442,7 @@ function ResultsReveal.update(self: Reveal, dt: number)
 		layoutAll(self)
 		self.idle = false
 	end
+	applyDawn(self)
 	if self.idle then
 		return
 	end
@@ -2364,6 +2512,8 @@ function ResultsReveal.clear(self: Reveal)
 	self.finished = false
 	self.buttonsShown = false
 	self.focusPending = false
+	self.dawn = false
+	applyDawn(self)
 	self.payTotal = nil
 	self.payPhase = "none"
 	self.jolt:settle()

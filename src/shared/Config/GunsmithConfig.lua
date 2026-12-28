@@ -76,6 +76,10 @@ export type Paint = {
 	pattern: string,
 	first: Color3,
 	second: Color3,
+	--[[ It lies under a lamp of THE LONG NIGHT (SeasonConfig) and is not sold at the bench. `like` is the pattern it
+	     wears until its own has been imported (models/Paint-3.glb). ]]
+	season: boolean?,
+	like: string?,
 }
 
 export type Charm = {
@@ -83,6 +87,7 @@ export type Charm = {
 	name: string,
 	price: number, -- in Scrip, as a paint's
 	level: number,
+	season: boolean?, -- as a paint's
 }
 
 local GunsmithConfig = {}
@@ -363,6 +368,30 @@ local function paint(
 	})
 end
 
+--[[ One that comes from the street. The lamp was its level, so any gun wears it; the price is what it will cost when
+     it comes back one day, and must not be 0: what has no price is thrown away on load (ProfileService). ]]
+local function seasonPaint(
+	id: string,
+	name: string,
+	price: number,
+	pattern: string,
+	like: string,
+	first: Color3,
+	second: Color3
+): Paint
+	return table.freeze({
+		id = id,
+		name = name,
+		price = price,
+		level = 1,
+		pattern = pattern,
+		first = first,
+		second = second,
+		season = true,
+		like = like,
+	})
+end
+
 GunsmithConfig.Paints = table.freeze({
 	-- The cheapest thing there is, for whoever sits down there for the first time.
 	Bone = paint("Bone", "BONE", 20, 1, "Solid", rgb(232, 222, 200)),
@@ -390,6 +419,54 @@ GunsmithConfig.Paints = table.freeze({
 	--[[ The dearest, and on a gun that has reached the last level and on no other: whoever is seen with it
 	     has paid for it and has done that as well. ]]
 	Gold = paint("Gold", "GOLD", 350, 20, "Gold", rgb(232, 182, 72)),
+
+	-- (No pattern's name may begin with another's: ImportedSmith tells the coats apart by how they begin.)
+	RainPaint = seasonPaint("RainPaint", "RAIN", 180, "Rain", "Tiger", rgb(126, 148, 166), rgb(34, 42, 54)),
+	StaticPaint = seasonPaint(
+		"StaticPaint",
+		"STATIC",
+		200,
+		"Static",
+		"Blotch",
+		rgb(214, 218, 220),
+		rgb(38, 40, 44)
+	),
+	CrackedPaint = seasonPaint(
+		"CrackedPaint",
+		"CRACKED",
+		200,
+		"Cracks",
+		"Tiger",
+		rgb(176, 92, 62),
+		rgb(40, 26, 22)
+	),
+	EditionPaint = seasonPaint(
+		"EditionPaint",
+		"LATE EDITION",
+		220,
+		"Edition",
+		"Blotch",
+		rgb(222, 212, 186),
+		rgb(52, 46, 40)
+	),
+	WaxPaint = seasonPaint(
+		"WaxPaint",
+		"CANDLE WAX",
+		260,
+		"Drips",
+		"Blotch",
+		rgb(238, 220, 176),
+		rgb(96, 48, 40)
+	),
+	LampsPaint = seasonPaint(
+		"LampsPaint",
+		"STREET LAMPS",
+		300,
+		"Pools",
+		"Blotch",
+		rgb(250, 198, 96),
+		rgb(26, 30, 44)
+	),
 }) :: { [string]: Paint }
 
 -- In the order the cans stand on the shelf.
@@ -412,12 +489,23 @@ GunsmithConfig.PaintOrder = table.freeze({
 	"WallyNight",
 	"Toxic",
 	"Gold",
+	"RainPaint",
+	"StaticPaint",
+	"CrackedPaint",
+	"EditionPaint",
+	"WaxPaint",
+	"LampsPaint",
 })
 
 -- ── charms ──────────────────────────────────────────────────────────────────
 
 local function charm(id: string, name: string, price: number, level: number): Charm
 	return table.freeze({ id = id, name = name, price = price, level = level })
+end
+
+-- As a paint of the season is.
+local function seasonCharm(id: string, name: string, price: number): Charm
+	return table.freeze({ id = id, name = name, price = price, level = 1, season = true })
 end
 
 GunsmithConfig.Charms = table.freeze({
@@ -429,6 +517,15 @@ GunsmithConfig.Charms = table.freeze({
 	Bulb = charm("Bulb", "LIGHT BULB", 140, 6),
 	RocketWally = charm("RocketWally", "ROCKET WALLY", 200, 10),
 	GoldWally = charm("GoldWally", "GOLD WALLY", 250, 15),
+
+	Matchbox = seasonCharm("Matchbox", "MATCHBOX", 80),
+	Candle = seasonCharm("Candle", "CANDLE", 90),
+	Cassette = seasonCharm("Cassette", "CASSETTE", 100),
+	LittleFlashlight = seasonCharm("LittleFlashlight", "LITTLE FLASHLIGHT", 110),
+	OldKey = seasonCharm("OldKey", "OLD KEY", 110),
+	LittleTv = seasonCharm("LittleTv", "LITTLE TV", 130),
+	StreetLamp = seasonCharm("StreetLamp", "STREET LAMP", 160),
+	SleepyWally = seasonCharm("SleepyWally", "SLEEPY WALLY", 200),
 }) :: { [string]: Charm }
 
 -- In the order they hang on the nails.
@@ -441,6 +538,14 @@ GunsmithConfig.CharmOrder = table.freeze({
 	"Bulb",
 	"RocketWally",
 	"GoldWally",
+	"Matchbox",
+	"Candle",
+	"Cassette",
+	"LittleFlashlight",
+	"OldKey",
+	"LittleTv",
+	"StreetLamp",
+	"SleepyWally",
 })
 
 -- What a gun is known by on its way up, in the order of their levels: the clipboard's own page.
@@ -694,7 +799,8 @@ function GunsmithConfig.fits(weaponId: string, id: string): boolean
 	return list ~= nil and table.find(list, id) ~= nil
 end
 
--- Calls `look` with everything that goes on this gun and the level it wants: parts, then paint, then charms.
+--[[ Calls `look` with everything that goes on this gun and the level it wants: parts, then paint, then charms. What lies
+     under a lamp of THE LONG NIGHT is left out: a gun's level does not open it, so no level may promise it. ]]
 local function eachFor(weaponId: string, look: (id: string, level: number) -> ())
 	local places = GunsmithConfig.Guns[weaponId]
 	if not places then
@@ -706,10 +812,14 @@ local function eachFor(weaponId: string, look: (id: string, level: number) -> ()
 		end
 	end
 	for _, id in GunsmithConfig.PaintOrder do
-		look(id, GunsmithConfig.Paints[id].level)
+		if not GunsmithConfig.Paints[id].season then
+			look(id, GunsmithConfig.Paints[id].level)
+		end
 	end
 	for _, id in GunsmithConfig.CharmOrder do
-		look(id, GunsmithConfig.Charms[id].level)
+		if not GunsmithConfig.Charms[id].season then
+			look(id, GunsmithConfig.Charms[id].level)
+		end
 	end
 end
 

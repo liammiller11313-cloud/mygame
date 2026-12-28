@@ -122,6 +122,7 @@ local Rivals = require(Shared.Util.Rivals)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
+local HardnessWord = require(script.Parent.HardnessWord)
 local RivalsKit = require(script.Parent.RivalsKit)
 local RoundBar = require(script.Parent.RoundBar)
 local ScaleLayer = require(script.Parent.ScaleLayer)
@@ -763,6 +764,10 @@ local function refresh()
 		waveLabel.Text = string.format("WAVE %d / %d", state.waveIndex, WAVE_COUNT)
 		waveLabel.TextColor3 = COLOR.TextSecondary
 	end
+	-- And how hard it is going to be, while there is time to read it: PREPARE · HARD. Not on MEDIUM.
+	if state.phase == PHASE.Prep and not rivals then
+		waveLabel.Text = HardnessWord.after(waveLabel.Text)
+	end
 	state.label = waveLabel.Text
 	state.labelColor = waveLabel.TextColor3
 	state.told = -1
@@ -978,11 +983,18 @@ local function onWaveChanged(payload: any)
 		     that follows it is not. ]]
 		shown = WaveFx.lockup(announcement, state.blockTop + BLOCK_HEIGHT)
 	else
-		shown = WaveFx.slam(
-			announcement,
-			string.format("WAVE %d OF %d — %s", index, WAVE_COUNT, tostring(payload.name or wave.name)),
-			if #wave.bosses > 0 then "boss" else "normal"
-		)
+		--[[ A part of the round begins with this wave (StageService): its name stands before the
+		     count, and the wave's own gives way, or the line is too long for a phone. ]]
+		local stage = payload.stage
+		local under = if typeof(stage) == "string" and stage ~= ""
+			then string.format("%s · WAVE %d OF %d", stage, index, WAVE_COUNT)
+			else string.format(
+				"WAVE %d OF %d — %s",
+				index,
+				WAVE_COUNT,
+				tostring(payload.name or wave.name)
+			)
+		shown = WaveFx.slam(announcement, under, if #wave.bosses > 0 then "boss" else "normal")
 	end
 	if shown then
 		hideCallout()

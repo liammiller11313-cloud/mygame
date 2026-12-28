@@ -22,6 +22,8 @@
 	with a suppressor on it would be drawn smaller than one without.
 ]]
 
+local RunService = game:GetService("RunService")
+
 local GunBuild = require(script.Parent.GunBuild)
 local GunPaint = require(script.Parent.GunPaint)
 local GunPieces = require(script.Parent.GunPieces)
@@ -213,15 +215,15 @@ local function add(
 	return parts
 end
 
--- A point of a piece that is on the gun, in the gun's space.
-local function pointOf(gun: Gun, parts: { BasePart }, name: string): Vector3?
+--[[ A point of a piece that is on the gun, in the gun's space, and the point itself, for what is written on it. ]]
+local function pointOf(gun: Gun, parts: { BasePart }, name: string): (Vector3?, Attachment?)
 	for _, part in parts do
 		local found = SmithPieces.point(part, name)
 		if found then
-			return gun.space:PointToObjectSpace(part.CFrame * found.Position)
+			return gun.space:PointToObjectSpace(part.CFrame * found.Position), found
 		end
 	end
-	return nil
+	return nil, nil
 end
 
 local function glow(gun: Gun, at: Vector3, wide: number, color: Color3, slot: string, on: string?): Part
@@ -453,18 +455,26 @@ local function charm(gun: Gun, id: string)
 	axle.Name = GunPieces.Axle
 	axle.CFrame = body.CFrame:ToObjectSpace(gun.space * hung)
 	axle.Parent = body
-	local bright = pointOf(gun, parts, SmithPieces.Glow)
+	local bright, mark = pointOf(gun, parts, SmithPieces.Glow)
 	if bright then
-		-- Round the glass and not in it: nothing shines through a mesh. And a little of it falls on the gun.
-		local shine = glow(gun, bright, BULB_WIDE * size.X, WARM, "Charm", GunPieces.Charm)
+		-- The light bulb's, unless the charm says how wide it shines and in what color. One 0 wide has only the light.
+		local wide = tonumber(mark and mark:GetAttribute(SmithPieces.Wide)) or BULB_WIDE
+		local tone = mark and mark:GetAttribute(SmithPieces.Tone)
+		local color = if typeof(tone) == "Color3" then tone else WARM
+		-- Round the glass and not in it: nothing shines through a mesh.
+		local shine = glow(gun, bright, math.max(wide, 0.02) * size.X, color, "Charm", GunPieces.Charm)
 		shine.Name = "FL_Glow"
-		shine.Transparency = 0.5
-		local light = Instance.new("PointLight")
-		light.Color = WARM
-		light.Range = 3
-		light.Brightness = 0.16
-		light.Shadows = false
-		light.Parent = shine
+		shine.Transparency = if wide > 0 then 0.5 else 1
+		--[[ And a little of it falls on the gun: on the one in one's own hands and on the bench, which each screen
+		     builds for itself. The server's are everybody else's, and eight of those would be eight lights more. ]]
+		if RunService:IsClient() then
+			local light = Instance.new("PointLight")
+			light.Color = color
+			light.Range = 3
+			light.Brightness = 0.16
+			light.Shadows = false
+			light.Parent = shine
+		end
 	end
 end
 

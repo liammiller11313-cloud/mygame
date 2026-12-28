@@ -510,7 +510,8 @@ GUARDS = (
      "the lobby panel no longer redraws as a tower is lit or the door shuts: LobbyStateChanged is not re-sent "
      "for either, so its caption would lag by up to the slow repeat"),
     # The menu's one countdown, and the statements its model leans on without evaluating.
-    (MAIN_MENU, "LobbyClock.follow(state.open or state.teleporting, state.voteOpen)",
+    (MAIN_MENU, "LobbyClock.follow( state.open or state.teleporting or (state.results and state.reveal:isCompact()), "
+     "state.voteOpen )",
      "the menu no longer calls LobbyClock.follow twice: from refreshVisibility, as the poster, the vote or HOLD ON "
      "comes and goes, and from its poll, which is all that notices a panel open over them. One countdown on screen "
      "takes both, and HOLD ON has none of this server's", 2),

@@ -92,6 +92,9 @@ export type EventDefinition = {
 	--[[ No banner, no siren and no line, on any screen: what happens says it. For the ones that are
 	     over before a banner is read, or that a banner would give away. ]]
 	quiet: boolean?,
+	--[[ May begin while the radio has a job for the team in Classic (server/Events/JobService): what is only in the
+	     air, and what asks nothing of anybody. The others wait until it is over. ]]
+	besideJob: boolean?,
 }
 
 local EventConfig = {}
@@ -404,6 +407,7 @@ local DEFINITIONS: { EventDefinition } = {
 		     is one storm described twice. ]]
 		conflicts = { ID.Thunderstorm },
 		intensity = 0.2,
+		besideJob = true,
 	}),
 	table.freeze({
 		id = ID.DenseFog,
@@ -423,6 +427,7 @@ local DEFINITIONS: { EventDefinition } = {
 		repeatable = true,
 		conflicts = {},
 		intensity = 0.35,
+		besideJob = true,
 	}),
 	table.freeze({
 		id = ID.Blackout,
@@ -453,6 +458,7 @@ local DEFINITIONS: { EventDefinition } = {
 		repeatable = true,
 		conflicts = { ID.HeavyRain },
 		intensity = 0.35,
+		besideJob = true,
 	}),
 	--[[ The blackout's louder sibling: the lights go out in stages, the emergency
 	     set comes on, and it takes longer to come back. Rarer for the same
@@ -510,6 +516,7 @@ local DEFINITIONS: { EventDefinition } = {
 		conflicts = {},
 		intensity = 0.4,
 		quiet = true,
+		besideJob = true,
 	}),
 	--[[ Three heavy blows from close by, three more, and then a few come out of there. ]]
 	table.freeze({
@@ -527,6 +534,7 @@ local DEFINITIONS: { EventDefinition } = {
 		conflicts = {},
 		intensity = 0.4,
 		quiet = true,
+		besideJob = true,
 	}),
 	table.freeze({
 		id = ID.SupplyDrop,
@@ -605,6 +613,7 @@ local DEFINITIONS: { EventDefinition } = {
 		conflicts = { ID.Blackout, ID.PowerFailure },
 		intensity = 0.4,
 		quiet = true,
+		besideJob = true,
 	}),
 	--[[ A parked car near the team gets an alarm, and a small red light on its dash. The draw only arms
 	     it; a shot sets it off, any time later in the round (Level/AlarmService, at most two a round). ]]
@@ -623,6 +632,7 @@ local DEFINITIONS: { EventDefinition } = {
 		conflicts = {},
 		intensity = 0.1,
 		quiet = true,
+		besideJob = true,
 	}),
 }
 

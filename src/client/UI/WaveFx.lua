@@ -139,6 +139,7 @@ local ScaleLayer = require(script.Parent.ScaleLayer)
 local Stage = require(script.Parent.Stage)
 local TitleFlicker = require(script.Parent.TitleFlicker)
 local TopStack = require(script.Parent.TopStack)
+local TouchLayout = require(script.Parent.TouchLayout)
 local UiMotion = require(script.Parent.UiMotion)
 local UiSound = require(script.Parent.UiSound)
 local WaveTubes = require(script.Parent.WaveTubes)
@@ -490,6 +491,12 @@ local function layoutTally(p: Parts)
 	end
 
 	local left = -total / 2
+	local screen = TouchLayout.now()
+	if screen.short then
+		-- Left of the middle on a phone, where a full line is longer than up to the pad: NO ONE DOWN ran into MELEE.
+		local _, to = TouchLayout.promptRoom(screen)
+		left = math.min(left, to - screen.width / 2 - total)
+	end
 	if kills then
 		place(p.kills, left, killsWidth)
 		left += killsWidth + TALLY_GAP
@@ -1165,6 +1172,14 @@ function WaveFx.slam(title: string, subtitle: string, tone: string): boolean
 	card.folded = false
 
 	p.title.Text = string.upper(title)
+	-- The longest of them ran under the pad's first button on a phone.
+	local screen = TouchLayout.now()
+	local _, _, half = TouchLayout.stripFloor(screen)
+	local pad = screen.short and screen.touch
+	p.title.TextScaled = not pad
+	if pad then
+		p.title.TextSize = TouchLayout.fitText(p.title.Text, FONT.Display, half * 2, TEXT.Display, TEXT.Body)
+	end
 	p.title.TextColor3 = if boss then COLOR.Danger else COLOR.TextPrimary
 	p.title.TextTransparency = 1
 	local line = string.upper(subtitle)

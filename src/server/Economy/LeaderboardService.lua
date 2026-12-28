@@ -61,7 +61,6 @@
 	screen in the game and must never be the thing that stops a round starting.
 ]]
 
-local BadgeService = game:GetService("BadgeService")
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -71,7 +70,6 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
-local EngineCompat = require(Shared.Util.EngineCompat)
 local Enums = require(Shared.Enums)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
 local LeaderboardConfig = require(Shared.Config.LeaderboardConfig)
@@ -81,6 +79,8 @@ local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local Rivals = require(Shared.Util.Rivals)
 local Trove = require(Shared.Util.Trove)
+
+local RobloxBadges = require(script.Parent.RobloxBadges)
 
 local GA = Attributes.Game
 
@@ -254,19 +254,12 @@ end
 	counters alone: the owner's account wears every title without earning them,
 	and a badge is public and for ever.
 
-	Never from Studio, where a test would hand out the real thing, and never for a
-	profile that could not be read. Every call can fail and none of them matters
-	to a round, so each badge is asked about on a thread of its own.
+	How one is given, and to whom never, is RobloxBadges. Every call can fail and none
+	of them matters to a round, so each badge is asked about on a thread of its own.
 ]]
 local function awardBadges(player: Player)
 	local profiles = Registry.find("ProfileService")
-	if
-		RunService:IsStudio()
-		or not profiles
-		or not profiles:isReady(player)
-		or profiles:isDegraded(player)
-		or player.UserId <= 0
-	then
+	if not profiles or not RobloxBadges.mayGive(player) then
 		return
 	end
 	local asked = badgesAsked[player]
@@ -281,37 +274,9 @@ local function awardBadges(player: Player)
 		end
 		asked[badgeId] = true
 		task.spawn(function()
-			local known, has = pcall(function()
-				return BadgeService:UserHasBadgeAsync(player.UserId, badgeId)
-			end)
-			if known and has == true then
-				return
-			end
-			local awarded, answer = pcall(function()
-				return EngineCompat.method(BadgeService, "AwardBadgeAsync", "AwardBadge")(
-					BadgeService,
-					player.UserId,
-					badgeId
-				)
-			end)
-			-- (Whoever has left meanwhile has nothing to be asked for, or warned about.)
-			if player.Parent and (not awarded or answer ~= true) then
-				--[[ Asked again after their next round: most failures are a busy minute.
-				     A plain "no" is usually an id from another experience, or a badge
-				     that is switched off, which is worth saying where the id was
-				     pasted: nothing else would show that no badge ever came. ]]
+			if not RobloxBadges.give(player, badgeId, "the title " .. title.id) then
+				-- Asked again after their next round.
 				asked[badgeId] = nil
-				warnOnce(
-					"badge" .. badgeId,
-					string.format(
-						"could not award badge %d for the title %s: %s",
-						badgeId,
-						title.id,
-						if awarded
-							then "Roblox said no. Is it a badge of this experience, and is it enabled?"
-							else tostring(answer)
-					)
-				)
 			end
 		end)
 	end

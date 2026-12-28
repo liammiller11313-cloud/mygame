@@ -6,6 +6,8 @@
 		wally:lookAt(from, at)   -- his own middle and a point, in the same px; no point is ahead
 		wally:step(dt)           -- once a frame, while he is seen
 		wally:hop()              -- pleased
+		wally:droop()            -- not pleased
+		wally:mood("Sad")        -- a face to press on (UI/FeedbackController): "Good", "Ok" or "Sad"
 
 	He is the walrus on the floor of every map (Round/WallyService, Assets/PickupModels), so he has that
 	one's head: brown, two pale cheeks, two tusks, whiskers, and the lit belly under it. Drawn from
@@ -36,6 +38,7 @@ local TURN = 7
 local BREATH = 3.4
 local BLINK = 0.12
 local HOP = 0.45
+local DROOP = 0.9
 
 local TourFace = {}
 TourFace.__index = TourFace
@@ -86,8 +89,10 @@ function TourFace.new(parent: Instance, size: number): any
 	end
 
 	piece(self, 50, 80, 72, 42, HIDE_DARK, 0)
-	piece(self, 50, 91, 46, 22, LIT, 0)
-	piece(self, 50, 92, 30, 13, Color3.fromRGB(255, 240, 205), 0)
+	self.bellies = {
+		piece(self, 50, 91, 46, 22, LIT, 0),
+		piece(self, 50, 92, 30, 13, Color3.fromRGB(255, 240, 205), 0),
+	}
 	piece(self, 50, 40, 68, 60, HIDE, HEAD)
 	-- The tusks are under the cheeks they grow from.
 	for _, side in { -1, 1 } do
@@ -124,16 +129,90 @@ function TourFace.hop(self: any)
 	self.hopAt = self.clock
 end
 
+function TourFace.droop(self: any)
+	self.droopAt = self.clock
+end
+
+--[[ One of the three faces he makes when he asks how it was. What changes is what one still sees of him at the size
+     of a thumb: the mouth, the eyes, and the light in his belly, which is on, low or out. Once for each head, before
+     its first step. ]]
+function TourFace.mood(self: any, which: string)
+	self.is = which
+	local function part(
+		x: number,
+		y: number,
+		w: number,
+		h: number,
+		color: Color3,
+		layer: number,
+		turn: number?
+	): any
+		local row = piece(self, x, y, w, h, color, layer)
+		row.frame.Rotation = turn or 0
+		row.frame.ZIndex = 2
+		return row
+	end
+	for _, row in self.bellies do
+		if which == "Sad" then
+			row.frame.BackgroundColor3 = Color3.fromRGB(74, 56, 47)
+		elseif which == "Ok" then
+			row.frame.BackgroundColor3 = row.frame.BackgroundColor3:Lerp(HIDE_DARK, 0.5)
+		end
+	end
+	for index, ring in self.halo do
+		ring.rest = if which == "Good" then 0.93 - index * 0.004 else 1
+		ring.frame.BackgroundTransparency = ring.rest
+	end
+	if which == "Good" then
+		-- Two arches for eyes, and a mouth wide open under his nose.
+		for index, eye in self.eyes do
+			eye.frame.Visible, self.glints[index].frame.Visible = false, false
+			for side = -1, 1, 2 do
+				part(eye.x + side * 3.6, 32, 10.5, 4.4, INK, EYES, side * 42)
+			end
+		end
+		self.glints = {}
+		local mouth = part(50, 62, 25, 19, INK, CHEEKS)
+		mouth.frame:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(0.46, 0)
+		part(50, 67, 14, 8, Color3.fromRGB(196, 92, 78), CHEEKS)
+		-- The upper lip, which makes a smile out of a hole.
+		part(50, 53.5, 29, 8, CHEEK, CHEEKS)
+	elseif which == "Ok" then
+		part(50, 63, 24, 4.6, INK, CHEEKS)
+		-- Lids half way down.
+		for _, eye in self.eyes do
+			part(eye.x, 27, 16, 7, HIDE, EYES)
+			part(eye.x, 29.6, 14, 2.6, HIDE_DARK, EYES)
+		end
+	else
+		-- An arch, out of three bars, and brows that go up in the middle.
+		part(50, 60.5, 14, 4.6, INK, CHEEKS)
+		for side = -1, 1, 2 do
+			part(50 + side * 9.4, 64, 12, 4.6, INK, CHEEKS, side * 46)
+			part(50 + side * 19, 20.5, 17, 4.4, HIDE_DARK, EYES, side * 24)
+		end
+		local tear = part(74, 44, 6, 9, Color3.fromRGB(150, 196, 222), CHEEKS)
+		tear.frame.ZIndex = 3
+	end
+	-- The nose is in front of whatever is new.
+	self.nose.frame.ZIndex = 3
+end
+
 function TourFace.step(self: any, dt: number)
 	self.clock += dt
 	local reduced = UiMotion.isReduced()
 	local turn = if reduced then self.want else self.turn:Lerp(self.want, math.min(dt * TURN, 1))
 	local hop = (self.clock - self.hopAt) / HOP
 	local lift = if hop < 1 and not reduced then math.sin(hop * math.pi) * 9 else 0
-	local moved = lift > 0 or self.lifted or (turn - self.turn).Magnitude > 1e-3 or not self.placed
+	local sink = (self.clock - (self.droopAt or -math.huge)) / DROOP
+	if sink < 1 and not reduced then
+		-- Down quickly, a while down there, and up again.
+		lift -= math.min(math.sin(math.min(sink, 1) * math.pi) * 1.6, 1) * 7
+	end
+	local moved = lift ~= 0 or self.lifted or (turn - self.turn).Magnitude > 1e-3 or not self.placed
 	self.turn = turn
 	if moved then
-		self.lifted, self.placed = lift > 0, true
+		self.lifted, self.placed = lift ~= 0, true
 		for _, row in self.pieces do
 			if row.rest == nil then
 				row.frame.Position = UDim2.fromScale(
@@ -149,7 +228,8 @@ function TourFace.step(self: any, dt: number)
 		ring.frame.BackgroundTransparency = ring.rest - breath
 	end
 
-	local shut = self.clock >= self.blinkAt
+	-- Eyes that laugh are shut already.
+	local shut = self.clock >= self.blinkAt and self.is ~= "Good"
 	if shut and self.clock >= self.blinkAt + BLINK then
 		shut = false
 		-- Never on a beat: a blink that comes like a clock is a lamp.

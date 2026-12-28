@@ -466,6 +466,8 @@ function MenuFeel.attach(self: MenuFeel, button: GuiButton, parts: Parts, opts: 
 	     draw order, because they move in the order they were made. A Frame is
 	     not Active, so every press still lands on the button underneath. ]]
 	local drawn = button:GetChildren()
+	-- It is pressed here, by its face, and has no use for the sheet every other button has.
+	Widgets.still(button)
 	local face = Widgets.frame(button, "Face", COLOR.Background, 1)
 	face.AnchorPoint = Vector2.new(0.5, 0.5)
 	face.Position = UDim2.fromScale(0.5, 0.5)

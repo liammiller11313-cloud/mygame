@@ -16,6 +16,10 @@
 	is there for the SurfaceAppearance on it and for nothing else. Where they were not imported, a gun is
 	one plain color: poorer, but one sees which paint it is.
 
+	The paints of THE LONG NIGHT have patterns of their own, which came in a file of their own (models/Paint-3.glb).
+	Until that is imported they wear the older pattern their row in GunsmithConfig names as `like`, in their own
+	two colors: `worn` says which it is, and everybody who asks for a coat asks there.
+
 	Gold is the one that is not mixed. What makes gold of a yellow is what is mirrored in it, and an evening
 	in this game has next to nothing to mirror: all metal and polished it was flat mustard in the owner's
 	pictures, and on Roblox's own metal it was again. So what a golden gun mirrors is painted on. Its coat,
@@ -145,6 +149,26 @@ local function coatOf(gun: string, pattern: string): SurfaceAppearance?
 	return sample and sample:FindFirstChildOfClass("SurfaceAppearance")
 end
 
+--[[ Which pattern that paint has on that weapon here: its own, or the one it is like while its own has not been
+     imported. A pair wears the same on both, so a pattern only one of the two came with does not count. The
+     paint's own when there is neither: then there is no coat to be had by any name. ]]
+function GunPaint.worn(weaponId: string, paint: GunsmithConfig.Paint): string
+	local like = paint.like
+	if not like then
+		return paint.pattern
+	end
+	for _, pattern in { paint.pattern, like } do
+		local all = true
+		for _, gun in PAIRS[weaponId] or { weaponId } do
+			all = all and coatOf(gun, pattern) ~= nil
+		end
+		if all then
+			return pattern
+		end
+	end
+	return paint.pattern
+end
+
 local function bare(part: Instance)
 	for _, child in part:GetChildren() do
 		if child:IsA("SurfaceAppearance") then
@@ -183,8 +207,9 @@ function GunPaint.has(weaponId: string, paintId: string): boolean
 	elseif paint.pattern == "Gold" then
 		return true
 	end
+	local pattern = GunPaint.worn(weaponId, paint)
 	for _, gun in PAIRS[weaponId] or { weaponId } do
-		if not coatOf(gun, paint.pattern) then
+		if not coatOf(gun, pattern) then
 			return false
 		end
 	end
@@ -212,7 +237,7 @@ function GunPaint.one(part: Instance, weaponId: string, paintId: string): boolea
 		end
 		return true
 	end
-	local coat = gun and coatOf(gun, paint.pattern)
+	local coat = gun and coatOf(gun, GunPaint.worn(weaponId, paint))
 	if not coat then
 		--[[ Its own picture is dark steel, and no color comes through that. One plain color is what somebody
 		     who has paid for it can see. ]]

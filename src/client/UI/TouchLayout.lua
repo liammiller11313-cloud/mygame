@@ -46,6 +46,7 @@ local TextService = game:GetService("TextService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local PlayerListConfig = require(Shared.Config.PlayerListConfig)
 local Registry = require(Shared.Util.Registry)
 local UITheme = require(Shared.Config.UITheme)
 
@@ -251,6 +252,17 @@ function TouchLayout.fitText(
 	return size
 end
 
+-- `text` as much of it as `room` holds at that size, with three dots for the rest. Whole letters, whatever alphabet.
+function TouchLayout.cutText(text: string, font: Enum.Font, size: number, room: number): string
+	local cut = text
+	local letters = utf8.len(text) or 0
+	while letters > 1 and TouchLayout.textWidth(cut, size, font) > room do
+		letters -= 1
+		cut = string.sub(text, 1, (utf8.offset(text, letters + 1) or 1) - 1) .. "…"
+	end
+	return cut
+end
+
 -- ── the left column ─────────────────────────────────────────────────────────
 --[[
 	From the top: Roblox's own buttons, the orders card, the clue card, the
@@ -453,6 +465,14 @@ function TouchLayout.padLeft(screen: Screen, top: number, bottom: number): numbe
 	return left
 end
 
+--[[ How far in from the margin the buttons in the top right corner reach: PAUSE, and under a thumb the one with the
+     people on it (UI/PlayerListController) to the left of it, whose key a keyboard and a controller have. The two
+     stand on one line at their feet, which is what the pad's top row has to stay under (button). ]]
+function TouchLayout.corner(screen: Screen): number
+	return LAYOUT.PauseButtonSize
+		+ (if screen.touch and PlayerListConfig.Enabled then GAP + PlayerListConfig.ButtonSize else 0)
+end
+
 --[[ How many rows of the kill feed clear the top of the pad: the ability row
      while one of its buttons is up or PING is on it, the row under it
      otherwise. ]]
@@ -482,7 +502,7 @@ function TouchLayout.feedWidth(
 ): number
 	local deep = MARGIN + rows * rowHeight > TouchLayout.blockTop(screen) + PIPS_AT
 	local half = math.max(if deep then PIPS_HALF else CLOCK_HALF, beside)
-	local right = MARGIN + LAYOUT.PauseButtonSize + GAP
+	local right = MARGIN + TouchLayout.corner(screen) + GAP
 	return math.min(most, math.floor(screen.width / 2 - half - GAP - right))
 end
 

@@ -49,6 +49,7 @@ local UITheme = require(Shared.Config.UITheme)
 
 local Ahead = require(script.Parent.Gunsmith.Ahead)
 local BoardList = require(script.Parent.Gunsmith.Board)
+local Covering = require(script.Parent.Covering)
 local Glass = require(script.Parent.Gunsmith.Glass)
 local Glyph = require(script.Parent.Glyph)
 local Hold = require(script.Parent.Gunsmith.Hold)
@@ -56,6 +57,7 @@ local Keys = require(script.Parent.Gunsmith.Keys)
 local OnMat = require(script.Parent.Gunsmith.OnMat)
 local SafeArea = require(script.Parent.SafeArea)
 local Scene = require(script.Parent.Gunsmith.Scene)
+local SeasonWord = require(script.Parent.SeasonWord)
 local SmithStore = require(script.Parent.SmithStore)
 local UiMotion = require(script.Parent.UiMotion)
 local UiSound = require(script.Parent.UiSound)
@@ -198,11 +200,32 @@ local function onGun(at: string): string?
 	return GunBuild.partAt(build, at)
 end
 
+--[[ What a drawer has in it. What lies on the street of THE LONG NIGHT is in there while that goes on, and for whoever
+     has it: any other time it would be a thing nobody can get (UI/SeasonWord). ]]
+local function inDrawer(order: { string }): { string }
+	local ids = {}
+	for _, id in order do
+		if SeasonWord.shown(GunsmithConfig.item(id), SmithStore:owns(id)) then
+			table.insert(ids, id)
+		end
+	end
+	return ids
+end
+
+-- Under which lamp of the street this lies, for one that is not theirs. Nil for everything else.
+local function placeOf(id: string): SeasonWord.Place?
+	local definition, kind = GunsmithConfig.item(id)
+	if kind == "Part" or not definition or not (definition :: any).season or SmithStore:owns(id) then
+		return nil
+	end
+	return SeasonWord.placeOf(kind, id)
+end
+
 local function idsOf(at: string): { string }
 	if at == "Paint" then
-		return GunsmithConfig.PaintOrder
+		return inDrawer(GunsmithConfig.PaintOrder)
 	elseif at == "Charm" then
-		return GunsmithConfig.CharmOrder
+		return inDrawer(GunsmithConfig.CharmOrder)
 	end
 	local places = GunsmithConfig.Guns[state.weaponId]
 	return places and places[at] or {}
@@ -442,6 +465,17 @@ local function offer(): any?
 	elseif onGun(state.at) == id then
 		return { text = OFF_WORDS[state.at] or "TAKE IT OFF", look = "offer", note = blurb, does = "off" }
 	end
+	local place = placeOf(id)
+	if place then
+		-- No level and no price at this bench: it is had on the street, and the way there is from the menu.
+		local way = state.from ~= "round" and menuIsOpen() and SeasonWord.canOpen()
+		return {
+			text = if way then "THE STREET" else SeasonWord.short(place),
+			look = if way then "go" else "quiet",
+			note = SeasonWord.how(place),
+			does = if way then "street" else nil,
+		}
+	end
 	local level = gunNow().level
 	if level < item.level then
 		return {
@@ -492,8 +526,13 @@ local function itemOf(id: string, fresh: { [string]: boolean }): any
 	local price, look, near = nil, "plain", nil
 	-- The same in fewer words, for a tag that is too narrow for them.
 	local brief = nil
+	local place = placeOf(id)
 	if on then
 		price = "ON IT"
+	elseif place then
+		price = SeasonWord.short(place)
+		brief = "LAMP " .. place.lamp
+		look = "far"
 	elseif level < definition.level then
 		price = if owns
 			then "YOURS · LEVEL " .. definition.level
@@ -682,6 +721,9 @@ local function modelOf(): any
 
 	if view == "Drawer" then
 		model.pages = pagesOf(at)
+		-- (A season can end while somebody sits here, and its cans are gone from under the last page.)
+		state.page = math.clamp(state.page, 1, model.pages)
+		model.page = state.page
 		for index, id in pageList() do
 			model.items[index] = itemOf(id, fresh)
 		end
@@ -1205,6 +1247,13 @@ function press.main()
 		-- A part is unscrewed. A charm is unhooked, and a paint is only gone.
 		UiSound.play(if isSlot(at) then AudioConfig.UI.WrenchOff else AudioConfig.UI.MeleeDraw)
 		refresh()
+	elseif does == "street" and id then
+		local place = placeOf(id)
+		if place and callController("MapVoteController", "isOpen") ~= true then
+			-- Up from the bench first: the one must not lie over the other.
+			finish("street")
+			SeasonWord.open(place)
+		end
 	elseif does == "buy" and id then
 		if state.trying ~= id then
 			try(id)
@@ -1499,6 +1548,8 @@ function finish(why: string)
 			callController("ShopController", "open", entry and entry.category, weaponId)
 		elseif from == "loadout" then
 			callController("LoadoutController", "open")
+		elseif from == "inventory" then
+			callController("InventoryController", "reopen")
 		end
 	end
 end
@@ -1582,8 +1633,8 @@ function GunsmithController:open(weaponId: string?, from: string?)
 	elseif state.open then
 		finish("again")
 	end
-	-- One that is not a round's own is the menu's: not in the middle of a wave, and not over a map vote.
-	if came ~= "round" and (not menuIsOpen() or callController("MapVoteController", "isOpen") == true) then
+	-- One that is not a round's own is the menu's: not in the middle of a wave, and not over a vote.
+	if came ~= "round" and (not menuIsOpen() or Covering.voteUp()) then
 		return
 	end
 	local id = asked or BoardList.first(came)
@@ -1887,6 +1938,12 @@ function GunsmithController:start()
 	trove:connect(Remotes.Event.MapVoteStarted.OnClientEvent, function()
 		finish("vote")
 	end)
+	local difficulty = Registry.find("DifficultyPage")
+	if difficulty then
+		trove:add(difficulty.asked:connect(function()
+			finish("vote")
+		end))
+	end
 	-- What the round has to say to somebody who sits at the bench in it. The HUD that says it otherwise is off.
 	trove:connect(Remotes.Event.Notice.OnClientEvent, function(payload: any)
 		if

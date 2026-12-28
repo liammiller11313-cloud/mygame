@@ -82,11 +82,11 @@ Two clients (Test → Clients and Servers → 2 players) cover most of it.
       this round reads **DONE … PENDING** in dim text, not the banked orange.
 - [ ] **SERVICE RECORD** toggle: **CAMPAIGNS ESCAPED**, **PERSONAL BESTS**,
       **LIFETIME**, **WEAPON MASTERY** and **EARNED TITLES**, with
-      **N OF 127 MARKS · M OF 26 TITLES** over them and the bars filling from
+      **N OF 145 MARKS · M OF 27 TITLES** over them and the bars filling from
       empty. A best with nothing in it yet is a dash. Tap an earned title to
       wear it. **HEAVY WEAPONS** is the RPG-7, the rockets, the Flamethrower, the
       Tesla Rifle and the FlintLock.
-- [ ] The left column: the daily claim, three orders, **First win of the day**,
+- [ ] The left column: the daily claim, three orders, **First match of the day**, **First win of the day**,
       then **THIS WEEK · ENDS IN n DAYS** and three more when you scroll. The
       caption over it says **TODAY · WEEKLY ORDERS BELOW**. In a week that earns a
       title (your first, fourth and twelfth finished one) the line goes on with **ALL
@@ -99,6 +99,11 @@ Two clients (Test → Clients and Servers → 2 players) cover most of it.
       CAREER then lands on the SERVICE RECORD (once DAILY and TIER READY are
       dealt with), and the marker clears. If you chose THE PASS this session,
       the toggle reads **SERVICE RECORD •** instead.
+- [ ] A new account, first round in Classic: a medkit and pills in the slots, and **A MEDKIT AND PILLS TO START WITH** once the
+      wait for READY is over. Second and third round: pills. Fourth: nothing.
+- [ ] That first round, lost: the award card says **FIRST MATCH +150**, and Wally's card in the menu **$750 FOR YOUR FIRST
+      MATCH. SPEND IT, OR SAVE IT.** The second round says neither.
+- [ ] **SERVICE RECORD** has WAVES SURVIVED, FURTHEST CAMPAIGN WAVE, LONGEST SURVIVED (a time), EVERY MAN MATCHES and EVERY MAN WINS.
 - [ ] Phone emulator (568×320 and 844×390): nothing overlaps, and the record
       list scrolls.
 

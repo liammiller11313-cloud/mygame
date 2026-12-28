@@ -1,7 +1,7 @@
 --!nonstrict
 --[[
 	Signpost — the sign over the next thing to do in a Campaign round, and over the next clue
-	to the loot room in a Classic one.
+	to the loot room in a Classic one, or over what the radio asks for there (UI/JobGuide).
 
 	The card at the top of the screen says FIND THE FUSE (UI/CampaignController). This
 	stands over the fuse and says FUSE  26m, through whatever is in between: a line of
@@ -48,6 +48,7 @@ local Arrow = require(script.Parent.Arrow)
 local CampaignGuide = require(script.Parent.CampaignGuide)
 local ClueGuide = require(script.Parent.ClueGuide)
 local Covering = require(script.Parent.Covering)
+local JobGuide = require(script.Parent.JobGuide)
 local KillTally = require(script.Parent.KillTally)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local TopStack = require(script.Parent.TopStack)
@@ -573,7 +574,7 @@ end
 --[[ One frame of it. Returns whether there is something to do that it is about, drawn or not,
      which is what the team's own arrow stands down for. ]]
 function Signpost.step(dt: number, cinematic: boolean): boolean
-	local step = CampaignGuide.read() or ClueGuide.read()
+	local step = CampaignGuide.read() or JobGuide.read() or ClueGuide.read()
 	if not step then
 		hide()
 		return false
@@ -607,7 +608,9 @@ function Signpost.step(dt: number, cinematic: boolean): boolean
 	local turn, away, far = CampaignGuide.wayTo(step)
 	write(step.mark, far)
 	local screen = TouchLayout.now()
-	local tipped = screen.short and call("LessonController", "isUp") == true
+	-- (A badge's card has the tips' place.)
+	local tipped = screen.short
+		and (call("LessonController", "isUp") == true or call("BadgeController", "isUp") == true)
 	-- With a floor between them it is not a few steps away, however near it is across the ground.
 	local level = far == "" or string.find(far, "^%d") ~= nil
 	local near = level and away <= step.reach + SIGN.Near

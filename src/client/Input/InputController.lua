@@ -43,6 +43,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local AbilityConfig = require(Shared.Config.AbilityConfig)
 local Enums = require(Shared.Enums)
+local PlayerListConfig = require(Shared.Config.PlayerListConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local Signal = require(Shared.Util.Signal)
@@ -102,6 +103,10 @@ local Action = table.freeze({
 	--[[ The papers the team has read (UI/NotesController). A verb for the same
 	     reasons, and one a controller has as well: see the ability layer. ]]
 	Notes = "Notes",
+	--[[ WHO IS HERE (UI/PlayerListController): everybody on this server. The one verb here that is only
+	     watched (`pass`): it has to be heard in the menu as well, where this controller is off, and its key
+	     is a look for as long as it is held. ]]
+	PlayerList = "PlayerList",
 	--[[ One per ability slot, named rather than generated because Action is a
 	     frozen literal and a verb somebody rebinds has to have a stable name.
 	     There are four because AbilityConfig.SlotCeiling is four; how many are
@@ -139,7 +144,7 @@ local Action = table.freeze({
 	  X, Y, A, B    use, reload, jump, crouch
 	  L3, R3        sprint, shove
 	  D-pad         ▲ pills, ▼ medkit, ► throwable, ◄ ping
-	  View          the pause menu; held, the abilities and the notes; a walrus's SPECIAL
+	  View          the pause menu; held, the abilities, the notes and who is here; a walrus's SPECIAL
 
 	The bumpers go round the weapons because that is what they do in Roblox's own
 	hotbar and in other shooters that have one, and because no thumb leaves its stick
@@ -317,6 +322,12 @@ local BINDINGS: { Binding } = {
 	     (LAYER_NOTES_KEY). A thumb has the tile beside the hotbar. ]]
 	{ action = Action.Notes, keys = { Enum.KeyCode.N } },
 }
+
+--[[ Tab, where every shooter has it and where Roblox had its own list, which is off for good. Nothing on a pad here:
+     there it is the view button held, and ▼ (LAYER_LIST_KEY). A thumb has a button beside PAUSE. ]]
+if PlayerListConfig.Enabled then
+	table.insert(BINDINGS, { action = Action.PlayerList, keys = { Enum.KeyCode.Tab }, pass = true })
+end
 
 --[[
 	── THE ABILITY SLOTS ───────────────────────────────────────────────────────
@@ -1099,6 +1110,13 @@ local function forward(action: string)
 			pcall(notes.open, notes)
 		end
 		return
+	elseif action == Action.PlayerList then
+		-- From a controller only: its key is watched and never gets here. Opens it, and puts it away again.
+		local people = Registry.find("PlayerListController")
+		if people and typeof(people.toggle) == "function" then
+			pcall(people.toggle, people)
+		end
+		return
 	end
 
 	--[[ The ability slots, matched on the verb's NAME rather than with a branch
@@ -1310,6 +1328,10 @@ local LAYER_NOTES_KEY = Enum.KeyCode.DPadUp
 -- Its latch in sunkFace, whose other keys are the ability slots.
 local NOTES_LATCH = 0
 
+-- And ▼ for who is here (Action.PlayerList), a medkit without the view button.
+local LAYER_LIST_KEY = Enum.KeyCode.DPadDown
+local LIST_LATCH = -1
+
 --[[ Above the ordinary bindings so the face buttons are seen first, and by
      enough that a future layer could sit between them. ]]
 local LAYER_PRIORITY = PRIORITY + 100
@@ -1354,8 +1376,9 @@ function InputController:isAbilityLayerOpen(): boolean
 	return layerOpen()
 end
 
--- One button of the layer: `action` while the view button is held, and what it always was otherwise.
-local function bindLayered(name: string, latch: number, key: Enum.KeyCode, action: string)
+--[[ One button of the layer: `action` while the view button is held, and what it always was otherwise. `always` for one
+     that is heard while a screen has the controls as well. ]]
+local function bindLayered(name: string, latch: number, key: Enum.KeyCode, action: string, always: boolean?)
 	ContextActionService:BindActionAtPriority(
 		PREFIX .. name,
 		function(_: string, state: Enum.UserInputState): Enum.ContextActionResult?
@@ -1382,7 +1405,7 @@ local function bindLayered(name: string, latch: number, key: Enum.KeyCode, actio
 				     same answer. ]]
 				sunkFace[latch] = true
 				layer.consumed = true
-				if enabled and UserInputService:GetFocusedTextBox() == nil then
+				if (enabled or always) and UserInputService:GetFocusedTextBox() == nil then
 					forward(action)
 				end
 				return Enum.ContextActionResult.Sink
@@ -1434,6 +1457,9 @@ local function bindAbilityLayer()
 		bindLayered("AbilityFace" .. index, index, LAYER_FACE_KEYS[index], "Ability" .. index)
 	end
 	bindLayered("LayerNotes", NOTES_LATCH, LAYER_NOTES_KEY, Action.Notes)
+	if PlayerListConfig.Enabled then
+		bindLayered("LayerList", LIST_LATCH, LAYER_LIST_KEY, Action.PlayerList, true)
+	end
 end
 
 local function unbindAbilityLayer()
@@ -1442,6 +1468,7 @@ local function unbindAbilityLayer()
 		ContextActionService:UnbindAction(PREFIX .. "AbilityFace" .. index)
 	end
 	ContextActionService:UnbindAction(PREFIX .. "LayerNotes")
+	ContextActionService:UnbindAction(PREFIX .. "LayerList")
 	--[[ Unbinding cancels nothing, so a button held through a scheme change
 	     never delivers its release edge. Cleared here or the latch would answer
 	     the NEXT press's release with the last one's decision. ]]

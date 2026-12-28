@@ -67,6 +67,7 @@ local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
 local GoreConfig = require(Shared.Config.GoreConfig)
+local HardnessConfig = require(Shared.Config.HardnessConfig)
 local HitFeelConfig = require(Shared.Config.HitFeelConfig)
 local InfectedConfig = require(Shared.Config.InfectedConfig)
 local ModifierConfig = require(Shared.Config.ModifierConfig)
@@ -555,8 +556,14 @@ function InfectedService:spawn(kind: string, position: Vector3, cframe: CFrame?,
 	end
 	if definition.isSpecial and not definition.isBoss then
 		local mode = Workspace:GetAttribute(Attributes.Game.Mode)
-		health =
-			math.floor(health * GameModeConfig.specialHealth(roster, mode) * TeamForm.special("Health") + 0.5)
+		-- By how many play, by how well they shoot, and by how hard the round was voted to be.
+		health = math.floor(
+			health
+					* GameModeConfig.specialHealth(roster, mode)
+					* TeamForm.special("Health")
+					* HardnessConfig.current().specialHealth
+				+ 0.5
+		)
 	end
 	if definition.isBoss then
 		--[[ An ordinary Tank has a column of his own there (GameModeConfig.bossScale says when he does
@@ -568,7 +575,7 @@ function InfectedService:spawn(kind: string, position: Vector3, cframe: CFrame?,
 			if elite then elite.id else nil,
 			(self._countByKind[kind] or 0) == 0,
 			if InfectedConfig.PeakBosses[kind] then TeamForm.now() else 1
-		)
+		) * HardnessConfig.current().bossHealth
 		if kind == Enums.Infected.Tank then
 			scale *= tankShare()
 		end

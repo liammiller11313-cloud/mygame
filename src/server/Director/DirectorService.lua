@@ -111,6 +111,7 @@ local EveryManConfig = require(Shared.Config.EveryManConfig)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
 local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
+local HardnessConfig = require(Shared.Config.HardnessConfig)
 local InfectedConfig = require(Shared.Config.InfectedConfig)
 local ModifierConfig = require(Shared.Config.ModifierConfig)
 local Registry = require(Shared.Util.Registry)
@@ -489,9 +490,6 @@ function DirectorService:init()
 	self._pausedAt = 0
 	self._pauseOffset = 0
 
-	self._difficulty = DirectorConfig.DefaultDifficulty
-	self._profile = DirectorConfig.Difficulty[DirectorConfig.DefaultDifficulty]
-
 	self._state = STATE.Relax
 	self._stateEnteredAt = self:_now()
 	self._stateIntensity = 0
@@ -535,6 +533,8 @@ function DirectorService:init()
 	self._lastSpecialAt = 0
 	self._specialRoll = SPECIALS.BaseInterval
 	self._specialsSpawned = 0
+	-- When a special who holds people was last there or on his way, for somebody alone (_mayHold).
+	self._holderAt = -math.huge
 
 	self._nextTankFlow = rollFlowInterval(BOSSES.TankFlowInterval, BOSSES.TankFlowJitter)
 	self._nextWitchFlow = rollFlowInterval(BOSSES.WitchFlowInterval, BOSSES.WitchFlowJitter)
@@ -1458,7 +1458,7 @@ function DirectorService:_populationTarget(): number
 	if not plan then
 		return 0
 	end
-	local scale = self._profile.populationScale * self._pressure
+	local scale = HardnessConfig.current().populationScale * self._pressure
 	if not self._budget.isBreather then
 		scale *= self._budget.populationScale
 	end
@@ -1548,7 +1548,7 @@ end
      rides on top of that — the same scalar that thins the horde stretches the
      wait, so at the bottom of the band wave 10's 24s becomes 53s. ]]
 function DirectorService:_specialIntervalMultiplier(): number
-	local multiplier = self._profile.specialInterval
+	local multiplier = HardnessConfig.current().specialInterval
 	if self._state == STATE.Relax then
 		multiplier *= SPECIALS.RelaxMultiplier
 	elseif self._state == STATE.SustainPeak then
@@ -1607,6 +1607,27 @@ function DirectorService:_aliveSpecials(): number
 	return total
 end
 
+--[[ Whether a special who HOLDS somebody may be sent now. Not before the wave this headcount says; and never at
+     somebody alone while another one is there, or was a moment ago (GameModeConfig.Alone, HolderGap). ]]
+function DirectorService:_mayHold(): boolean
+	if self._waveMode and self._budget.waveIndex < self:_crew().holdersFrom then
+		return false
+	end
+	local gap = GameModeConfig.Alone.HolderGap
+	if gap <= 0 or not self:isAlone() then
+		return true
+	end
+	local infected = Registry.find("InfectedService")
+	if infected then
+		for kind in HOLDS do
+			if infected:getCount(kind) > 0 then
+				return false
+			end
+		end
+	end
+	return self:_now() - self._holderAt >= gap
+end
+
 --[[
 	Picks a special, weighted by the inverse of its spawnCost: the config already
 	says what each one is worth, so a Charger at 28 turns up less often than a
@@ -1618,7 +1639,7 @@ function DirectorService:_pickSpecial(): string?
 
 	local total = 0
 	local weights = {}
-	local holding = not self._waveMode or self._budget.waveIndex >= self:_crew().holdersFrom
+	local holding = self:_mayHold()
 	for _, id in SPECIAL_IDS do
 		local definition = InfectedConfig.get(id)
 		if not definition or (HOLDS[id] and not holding) then
@@ -1663,6 +1684,15 @@ function DirectorService:_pickSpecial(): string?
 end
 
 function DirectorService:_updateSpecials(now: number)
+	-- One who is up counts until he is gone, whoever sent him.
+	if self:isAlone() then
+		local infected = Registry.find("InfectedService")
+		for kind in HOLDS do
+			if infected and infected:getCount(kind) > 0 then
+				self._holderAt = now
+			end
+		end
+	end
 	if not self:_specialsAllowed() or self:isHushed() then
 		return
 	end
@@ -1709,6 +1739,9 @@ function DirectorService:_updateSpecials(now: number)
 		-- turns into three specials arriving the instant one gets through.
 		self._lastSpecialAt = now
 		self._specialRoll = self:_rollSpecialInterval()
+		if HOLDS[kind] then
+			self._holderAt = now
+		end
 
 		--[[ Coordinated pairs. One special at a time is answerable by one
 		     survivor turning around; two at once forces the team to split its
@@ -2094,6 +2127,13 @@ function DirectorService:sendFrom(position: Vector3, kind: string, count: number
 		return 0
 	end
 	local special = kind ~= Enums.Infected.Common
+	if HOLDS[kind] then
+		-- An event's Hunter goes by the same rule as a wave's, where there is nobody to shoot him off.
+		if GameModeConfig.Alone.HolderGap > 0 and self:isAlone() and not self:_mayHold() then
+			return 0
+		end
+		self._holderAt = self:_now()
+	end
 	local wanted = math.clamp(math.floor(tonumber(count) or 0), 0, 12)
 	if special then
 		wanted = math.clamp(self._budget.maxSpecialsAlive - self:_aliveSpecials(), 0, wanted)
@@ -2229,7 +2269,8 @@ end
 
 -- Somebody is down, or the team is nearly as hurt as the game's own word for hurt: no moment for another wall.
 function DirectorService:isTeamStruggling(): boolean
-	if self._shortStress > 0 or self._healthStress >= DirectorConfig.WaveShape.HurtAt then
+	local hurtAt = if self:isAlone() then GameModeConfig.Alone.HurtAt else DirectorConfig.WaveShape.HurtAt
+	if self._shortStress > 0 or self._healthStress >= hurtAt then
 		return true
 	end
 	-- Or something has hold of one of them, or had a moment ago: the next wall gives the others that long.
@@ -2271,7 +2312,7 @@ function DirectorService:_updatePanic(now: number)
 	-- By the crew too: twenty-two at once is a wave for four and the end of one alone.
 	local scaled = math.max(
 		1,
-		math.floor(PANIC.WaveSize * self._profile.populationScale * self:_crew().population + 0.5)
+		math.floor(PANIC.WaveSize * HardnessConfig.current().populationScale * self:_crew().population + 0.5)
 	)
 	if self:isAlone() then
 		local infected = Registry.find("InfectedService")
@@ -2756,31 +2797,26 @@ end
 --  Difficulty
 -- ════════════════════════════════════════════════════════════════════════════
 
---[[ Scales infected damage, population and special frequency without touching
-     any of the tuning above, so Advanced stays recognisably the same game as
-     Normal. DamageService reads this every quarter second. ]]
+--[[ How hard the round is, by its HardnessConfig id. RoundService says it as a round starts, with what the vote came to
+     (Round/DifficultyVoteService), and nobody says anything else until the next one.
+
+     The attribute is where it is kept, and there is no second copy: whatever asks, the Director, the damage, a
+     special's health or a screen, asks HardnessConfig.current(), and that reads this. ]]
 function DirectorService:setDifficulty(name: string): boolean
-	local profile = DirectorConfig.Difficulty[name]
-	if not profile then
-		warn(string.format("[DirectorService] setDifficulty(%q): no such preset", tostring(name)))
+	if not HardnessConfig.get(name) then
+		warn(string.format("[DirectorService] setDifficulty(%q): no such difficulty", tostring(name)))
 		return false
 	end
-	self._difficulty = name
-	self._profile = profile
-	--[[ Published the moment it changes. The state snapshot mirrors it too, but
-	     only when some client asks for one, and BLEED BARS sizes its flash and
-	     jolt to the damage multiplier in force: a change nobody asked about
-	     would leave every screen escalating for the old difficulty. ]]
 	setGameAttribute(Attributes.Game.Difficulty, name)
 	return true
 end
 
 function DirectorService:getDifficulty(): string
-	return self._difficulty
+	return HardnessConfig.current().id
 end
 
-function DirectorService:getDifficultyProfile()
-	return self._profile
+function DirectorService:getDifficultyProfile(): HardnessConfig.Hardness
+	return HardnessConfig.current()
 end
 
 -- ════════════════════════════════════════════════════════════════════════════

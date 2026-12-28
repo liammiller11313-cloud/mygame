@@ -1071,8 +1071,10 @@ ROUND_GUARDS = (
         'local payload = {index = entry.index, name = if wave then wave.name else "", announcement = if wave '
         'then wave.announcement else "", isBreather = isBreather, endsAt = phaseEndsAt} if mode == CAMPAIGN then '
         "payload.rung = entry.rung payload.finale = entry.finale payload.campaign = true end "
+        'if not isBreather then payload.stage = askStages("starts", entry.index) end '
         "Remotes.Event.WaveChanged:FireAllClients(payload)",
-        "WaveChanged is no longer Classic's five fields with Campaign's three added in Campaign only",
+        "WaveChanged is no longer five fields with Campaign's three added in Campaign only, and `stage` when a part "
+        "of a Classic round begins",
     ),
     (
         'setObjective(if rivals then "Be the last one standing" else "Requisition and ready up — wave 1 waits for '
@@ -1107,8 +1109,8 @@ ROUND_GUARDS = (
         'if mode == CAMPAIGN then lastLine = {"breather", entry, seconds} setObjective(campaignLine("breather", '
         'entry, seconds)) say("", string.format("Wave %d down. %d seconds — reload.", entry.rung or entry.index, '
         'seconds), SAY_ANNOUNCE) else setObjective(string.format("Regroup — wave %d in %d seconds", '
-        'entry.index + 1, seconds)) say("", string.format("Wave %d down. %d seconds — reload.", entry.index, '
-        "seconds), SAY_ANNOUNCE) end",
+        'entry.index + 1, seconds)) say("", line or string.format("Wave %d down. %d seconds — reload.", '
+        "entry.index, seconds), SAY_ANNOUNCE) end",
         "_enterBreather's line and callout are no longer Classic's outside Campaign",
     ),
     (
@@ -1150,7 +1152,8 @@ ROUND_GUARDS = (
     (
         "if victory and mode == CAMPAIGN then setObjective(CampaignConfig.Copy.VictoryLine) say(\"\", "
         'CampaignConfig.Copy.VictorySay, SAY_ANNOUNCE) elseif victory then setObjective("You held out.") '
-        "say(\"\", \"That's it. We held.\", SAY_ANNOUNCE) else",
+        "say(\"\", if dawn then \"That's it. We held. It's getting light.\" else \"That's it. We held.\", "
+        "SAY_ANNOUNCE) if dawn then playUi(AudioConfig.UI.Dawn) end else",
         "endRound's victory line is no longer Classic's outside Campaign",
     ),
     (
@@ -1254,8 +1257,9 @@ ROUND_GUARDS = (
     (
         "local fresh = not hasSpent(player) local dead = not fresh and state == Enums.SurvivorState.Dead "
         "dropped[id] = {fresh = fresh, deaths = if fresh then 0 else "
-        "player:GetAttribute(Attributes.Player.Deaths) or 0, falls = if fresh or dead then 0 else "
-        "player:GetAttribute(Attributes.Player.IncapCount) or 0, dead = dead, breathers = breathers}",
+        "player:GetAttribute(Attributes.Player.Deaths) or 0, falls = if fresh then 0 elseif dead then "
+        "CLASSIC.RespawnFalls else player:GetAttribute(Attributes.Player.IncapCount) or 0, dead = dead, "
+        "breathers = breathers}",
         "what somebody had spent when they left the server is no longer kept by UserId (a rejoin is a new "
         "Player: without it, a fresh body and every life back), or not that they had spent nothing (without it, "
         "the menu for whoever drops out while the map loads or in the prep)",

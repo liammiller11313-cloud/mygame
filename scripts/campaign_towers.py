@@ -1157,8 +1157,8 @@ def shared_checks():
     )
     code = luau.code_of(stats)
     check(
-        re.search(r"local CREDITABLE = table\.freeze\(\{ lights = true, heals = true, bonus = true, hushes = true \}\)", code) is not None,
-        "StatsService.credit's allow-list must be { lights = true, heals = true, bonus = true, hushes = true } and nothing else",
+        re.search(r"local CREDITABLE = table\.freeze\(\{ lights = true, heals = true, bonus = true, hushes = true, stages = true \}\)", code) is not None,
+        "StatsService.credit's allow-list must be { lights = true, heals = true, bonus = true, hushes = true, stages = true } and nothing else",
     )
     check(
         re.search(r"function StatsService:credit\(.*?if not CREDITABLE\[key\]", code) is not None,

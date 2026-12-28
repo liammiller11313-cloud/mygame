@@ -186,12 +186,19 @@ function LeaderboardConfig.blankLifetime(): { [string]: number }
 	return {
 		rounds = 0,
 		victories = 0,
+		-- Waves lived to the end of, and the matches of EVERY MAN FOR THEMSELVES, which are in none of the totals above.
+		wavesSurvived = 0,
+		rivalRounds = 0,
+		rivalWins = 0,
 		kills = 0,
 		specialKills = 0,
 		bossKills = 0,
 		headshots = 0,
 		revives = 0,
 		bestWave = 0,
+		-- The same in Campaign, by the waves that were fought, and the longest anybody held out, in seconds.
+		bestCampaignWave = 0,
+		longestRound = 0,
 		-- Campaigns escaped: every one, and by map (RecordConfig.Campaigns).
 		campaignWins = 0,
 		escZombieville = 0,
@@ -205,6 +212,9 @@ function LeaderboardConfig.blankLifetime(): { [string]: number }
 		fastestEscape = 0,
 		bestRevives = 0,
 		bestRound = 0,
+		-- The longest run of kills and the most kills, of one round each (ClassicConfig.Runs).
+		bestRun = 0,
+		bestKills = 0,
 	}
 end
 

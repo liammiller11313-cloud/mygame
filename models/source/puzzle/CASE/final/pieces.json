@@ -1,0 +1,4 @@
+{
+  "PZ_Case": {"center": [0.0, 0.5113, -0.0245], "size": [2.1189, 1.0227, 2.0637], "triangles": 2752, "file": "CASE"},
+  "PZ_CaseLid": {"center": [0.0, 1.4113, 1.1212], "size": [1.7, 1.6783, 0.5376], "triangles": 392, "file": "CASE"}
+}

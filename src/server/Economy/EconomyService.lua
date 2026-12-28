@@ -48,6 +48,8 @@ local Remotes = require(Shared.Net.Remotes)
 local Rivals = require(Shared.Util.Rivals)
 local Trove = require(Shared.Util.Trove)
 
+local NightPay = require(script.Parent.NightPay)
+
 local GA = Attributes.Game
 
 --[[ How often one client may attempt a purchase. See the handler: every refusal
@@ -215,7 +217,28 @@ local function settleOne(player: Player, won: boolean, waves: number, early: boo
 		return
 	end
 	local rivals = if Rivals.isOn() then Registry.find("EveryManService") else nil
+	-- The first wave empties the tally. Over before that, it still has the round before in it (onRoundEnded).
+	if waves < 1 then
+		tally[player.UserId] = nil
+	end
 	local entry = tallyFor(player)
+	--[[ The first round they have ever finished. Whether it is one is what the lifetime record says, and
+	     that counts this round only after this: LeaderboardService answers roundEnded as well, and is
+	     further down MODULES (init.server.lua). Nothing on the way there waits, so the money and the
+	     count go out in the same write. Not in EVERY MAN FOR THEMSELVES, which is not in that count,
+	     and not on a profile that could not be read, which says 0 of everybody. A round that was over
+	     before its first wave is on no record, and could be the first one again and again. ]]
+	local first = 0
+	if
+		not rivals
+		and waves >= 1
+		and profiles
+		and profiles:isReady(player)
+		and not profiles:isDegraded(player)
+		and (profiles:getLifetime(player).rounds or 0) == 0
+	then
+		first = EconomyConfig.FirstMatchPay
+	end
 	local total = if rivals
 		then rivals:payFor(player) -- by place, and nothing for the stages: everybody who lives sees them
 		else (if won then EconomyConfig.VictoryBonus else EconomyConfig.DefeatBonus)
@@ -226,7 +249,17 @@ local function settleOne(player: Player, won: boolean, waves: number, early: boo
 	if campaign and typeof(campaign.leftNobodyBehind) == "function" and campaign:leftNobodyBehind() then
 		total += EconomyConfig.TeamBonus
 	end
-	pay(player, total, "bonus")
+	--[[ And how hard it was: a won round's bonus is worth more on HARD and DEVIL and a little less on EASY.
+	     `night` is on the card by itself, and its Scrip is ProgressionService's to pay. ]]
+	local night = NightPay.of(player, won)
+	local extra = if won then NightPay.extra(night, EconomyConfig.VictoryBonus) else 0
+	total += extra + first
+	local missing = total - pay(player, total, "bonus")
+	if missing > 0 and extra > 0 then
+		-- What the round's ceiling took is not said to have been paid.
+		extra = math.max(extra - missing, 0)
+	end
+	first = math.max(first - missing, 0)
 
 	Remotes.Event.RoundPayout:FireClient(player, {
 		kills = entry.kills,
@@ -239,6 +272,8 @@ local function settleOne(player: Player, won: boolean, waves: number, early: boo
 		victory = won,
 		total = earnedThisRound(entry),
 		balance = if profiles then profiles:getDollars(player) else 0,
+		night = if night then { hardness = night.hardness, extra = extra, scrip = night.scrip } else nil,
+		first = if first > 0 then first else nil,
 	})
 
 	--[[ Written out now rather than at the next autosave. A player who
@@ -265,6 +300,12 @@ local function onRoundEnded(outcome: string)
 	local victory = outcome == Enums.RoundState.Victory
 	local waves = Attributes.get(Workspace, GA.WaveIndex, 0)
 	waves = if typeof(waves) == "number" then math.max(math.floor(waves), 0) else 0
+
+	--[[ Over before its first wave: that pays nothing, as it gives no XP (ProgressionService). What is in the
+	     tally and in `present` is still the round before, whose money would be on this one's card a second time. ]]
+	if waves < 1 and not Rivals.isOn() then
+		return
+	end
 
 	--[[
 		In Versus the outcome is only half the answer.
@@ -466,6 +507,7 @@ function EconomyService:start()
 				if index <= 1 then
 					resetRound()
 				end
+				NightPay.wave(index)
 				markPresent()
 			end))
 		end

@@ -224,6 +224,14 @@ dull thud for everything else. Today all five are the impact samples above playe
 louder and lower; a real **glass shatter** is the one worth finding first, because a
 window going is the break a team should hear over a firefight.
 
+**Nailing boards up** (`AudioConfig.Boards`, Classic). All four are put together out of the impacts on wood and metal for now:
+
+| Row | What it should be |
+|---|---|
+| `Hammer`, `Nail` | a hammer on a nail in wood: one blow, dry, 0.2 to 0.3 s, three takes |
+| `Saw` | one stroke of a hand saw, about 0.4 s |
+| `Down` | planks let go of, about 0.6 s |
+
 **Survivor:** Hurt grunts, incap (a heavy fall plus pained breathing), death,
 revived (a gasp — relief), medkit use, pills, **looped labored breathing** that
 fades in below the hurt threshold, footsteps.

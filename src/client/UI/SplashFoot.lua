@@ -32,10 +32,10 @@ local Registry = require(Shared.Util.Registry)
 local TipConfig = require(Shared.Config.TipConfig)
 local UITheme = require(Shared.Config.UITheme)
 
-local KeyCap = require(script.Parent.KeyCap)
 local RoundBar = require(script.Parent.RoundBar)
 local SafeArea = require(script.Parent.SafeArea)
 local ScaleLayer = require(script.Parent.ScaleLayer)
+local TipLine = require(script.Parent.TipLine)
 local UiMotion = require(script.Parent.UiMotion)
 local Widgets = require(script.Parent.Widgets)
 
@@ -253,16 +253,10 @@ function SplashFoot:setTips(tips: { TipConfig.Tip }): string?
 end
 
 function SplashFoot:_write(tip: TipConfig.Tip, mode: string): boolean
-	local key = if tip.action and mode ~= "Touch" then KeyCap.words(tip.action, mode) else ""
-	--[[ What is pushed in is called PRESS WHEEL on a cap. In a sentence that says press already it is
-	     the MOUSE WHEEL: there is nothing round the word to say which wheel. ]]
-	key = string.gsub(string.gsub(key, "^PRESS WHEEL$", "the MOUSE WHEEL"), "^PRESS ", "the ")
-	local said = TipConfig.read(tip, mode, key)
+	local said = TipLine.read(tip, mode)
 	if not said then
 		return false
 	end
-	-- A key may be one of the three signs RichText reads as its own.
-	said = string.gsub(string.gsub(string.gsub(said, "&", "&amp;"), "<", "&lt;"), ">", "&gt;")
 	local ink = COLOR.AccentBright
 	self.tipLabel.Text = string.format(
 		'<font face="Oswald" color="rgb(%d,%d,%d)">%s</font>  %s',

@@ -256,6 +256,16 @@ function MapVoteService:hasDecided(): boolean
 	return decided
 end
 
+-- When the open vote closes, as things stand.
+function MapVoteService:getEndsAt(): number
+	return endsAt
+end
+
+-- The mode of the round that comes next, and whether that is settled (upcomingMode). DifficultyVoteService asks as well.
+function MapVoteService:getUpcomingMode(): (string, boolean)
+	return upcomingMode()
+end
+
 --[[ `mode` is the mode of the round being voted for; nil works it out (see
      upcomingMode), which is what RoundService and the idle vote both pass. The
      options are only the maps that mode may use (MapConfig.allowsMode), which
@@ -347,6 +357,15 @@ local function joinCountdown(player: Player)
 	task.spawn(matchmaking.requestMode, matchmaking, player, lobby.mode)
 end
 
+-- Somebody has voted, for a map or for how hard it is to be, and with that has said that they are playing.
+function MapVoteService:countIn(player: Player)
+	local matchmaking = Registry.find("MatchmakingService")
+	if matchmaking then
+		matchmaking:cameBack(player)
+	end
+	joinCountdown(player)
+end
+
 function MapVoteService:cast(player: Player, mapId: string)
 	if not active then
 		return
@@ -361,11 +380,7 @@ function MapVoteService:cast(player: Player, mapId: string)
 		return
 	end
 	votes[player] = mapId
-	local matchmaking = Registry.find("MatchmakingService")
-	if matchmaking then
-		matchmaking:cameBack(player)
-	end
-	joinCountdown(player)
+	self:countIn(player)
 	--[[ Before the broadcast, so the shortened deadline rides out with the tally
 	     that caused it rather than one update behind. ]]
 	shortenIfSettled()
@@ -386,6 +401,12 @@ function MapVoteService:_finish(winner: string)
 	local mapService = Registry.find("MapService")
 	if mapService then
 		mapService:prewarm(winner)
+	end
+
+	-- And now that it is known where, how hard (nothing at all in the modes that have no difficulty).
+	local hardness = Registry.find("DifficultyVoteService")
+	if hardness then
+		hardness:begin()
 	end
 end
 

@@ -80,7 +80,8 @@ def complain(message):
 @lru_cache(None)
 def source(name):
     folder = CONFIG if name in ("UITheme", "GameModeConfig", "CampaignConfig", "AbilityConfig", "EventConfig",
-                                "CalloutConfig", "LoadoutConfig", "WeaponConfig", "PuzzleConfig") else UI
+                                "CalloutConfig", "LoadoutConfig", "WeaponConfig", "PuzzleConfig",
+                                "PlayerListConfig") else UI
     with open(os.path.join(folder, name + ".lua"), encoding="utf-8") as handle:
         return handle.read()
 
@@ -377,6 +378,16 @@ def ping_apart(s):
     return s.touch and not s.short
 
 
+# The button with the people on it, WHO IS HERE (PlayerListConfig). 0 with the list switched off.
+PEOPLE = (float(re.search(r"^PlayerListConfig\.ButtonSize = (\d+)", source("PlayerListConfig"), re.M).group(1))
+          if re.search(r"^PlayerListConfig\.Enabled = true", source("PlayerListConfig"), re.M) else 0)
+
+
+def corner(s):
+    """TouchLayout.corner: PAUSE, and under a thumb the people beside it."""
+    return LAYOUT["PauseButtonSize"] + (GAP + PEOPLE if s.touch and PEOPLE else 0)
+
+
 def feed_rows(s, abilities, row, most):
     _, foot, size = button(s, "Ability1" if abilities or ping_apart(s) else PAD_ENDS[0])
     top = s.height - foot - size - T["RingHeld"]
@@ -386,7 +397,7 @@ def feed_rows(s, abilities, row, most):
 def feed_width(s, rows, row, most, beside):
     deep = MARGIN + rows * row > block_top(s) + T["PIPS_AT"]
     half = max(T["PIPS_HALF"] if deep else T["CLOCK_HALF"], beside)
-    right = MARGIN + LAYOUT["PauseButtonSize"] + GAP
+    right = MARGIN + corner(s) + GAP
     return min(most, math.floor(s.width / 2 - half - GAP - right))
 
 
@@ -1575,7 +1586,7 @@ class Hud:
         yield self.feed_piece(rows, room, self.s.touch or room < FEED_W)
 
     def feed_piece(self, rows, room, fitted):
-        right = self.s.width - MARGIN - LAYOUT["PauseButtonSize"] - GAP
+        right = self.s.width - MARGIN - self.corner() - GAP
         piece = Piece("kill feed")
         said = FEED if self.at["mixed"] else FEED[:1] * 9
         for index, (who, gun, head, whom) in enumerate(said[:rows]):
@@ -1586,6 +1597,15 @@ class Hud:
                     gun = ""
                 size = fit_text(line + gun + tail, "body", room, size, 12)
                 if text_width(line + gun + tail, size, "body") > room:
+                    # A name too long at the smallest size ends in dots, the killer's first and down to half the room.
+                    mark = "HS  " if head else ""
+                    left = room - text_width("  ×  " + gun + mark, size, "body")
+                    who = cut(who, size, "body", max(left - text_width(whom, size, "body"), left / 2))
+                    whom = cut(whom, size, "body", left - text_width(who, size, "body"))
+                    line, tail = f"{who}  ×  ", mark + whom
+                    if min(len(who), len(whom)) < 6:
+                        complain(f"{s.name}: a name in the kill feed is down to {min(who, whom, key=len)}, in {self.at['name']}")
+                if text_width(line + gun + tail, size, "body") > room:
                     complain(f"{self.s.name}: a row of the kill feed is cut off at {room:.0f} px, in {self.at['name']}")
             piece.text(line + gun + tail, size, "body", right, 22 + index * 18 + (18 - size) / 2, "right", "dim")
         # The holder clips, so however long a row is its ink stops there.
@@ -1593,8 +1613,19 @@ class Hud:
         piece.box = (max(piece.box[0], right - room), *piece.box[1:])
         return piece
 
+    def corner(self):
+        return corner(self.s)
+
+    def people(self):
+        """WHO IS HERE, left of PAUSE and on one line with it at the foot: all of what takes a finger."""
+        s, left = self.s, self.s.width - MARGIN - corner(self.s)
+        if s.touch and PEOPLE:
+            yield (Piece("people button", taps=True)
+                   .panel(left, MARGIN + LAYOUT["PauseButtonSize"] - PEOPLE, PEOPLE, PEOPLE, 0))
+
     def corners(self):
         s = self.s
+        yield from self.people()
         x = s.width - MARGIN - LAYOUT["PauseButtonSize"]
         size = LAYOUT["PauseButtonSize"]
         yield (Piece("pause button", taps=True).panel(x, MARGIN, size, size)
@@ -2318,7 +2349,9 @@ def pad_words():
     words += [(name, word) for name, word in re.findall(r'action = Action\.(\w+),[^{}]*\{[^{}]*\},[^{}]*?touch = "([A-Z]+)"', keys)
               if name in T["Pad"]]
     heavy = re.findall(r"(\w+) = true", re.search(r"^local PROMINENT\b.*$", pad, re.M).group(0))
-    words = [(name, word, LARGE if name in heavy else BODY) for name, word in words + [("Interact", "PING"), ("Jump", "GET OUT")]]
+    words = [(name, word, LARGE if name in heavy else BODY) for name, word in words + [("Interact", "PING"), ("Jump", "GET OUT")] +
+             # What JUMP does for a zombie player of VERSUS (UI/PlayedInfected).
+             [("Jump", word) for word in re.findall(r'"([A-Z]+)"', re.search(r"^local VERB\b.*?^local ANY_VERB.*?$", source("PlayedInfected"), re.M | re.S).group(0))]]
     words += [("Interact", word, BODY) for word in sorted(does)]
     return words, tuple(float(share) for share in named.groups())
 
@@ -2495,7 +2528,7 @@ def billboards():
 # The two files copied from top to bottom, and the functions copied out of the others, by the checksum of their code:
 # comments, wrapping and spacing do not count. When one changes, this fails. Copy the change into the function here that
 # does the same job, look at --sheet, and put the new number in; the message says what it is.
-ENTIRE = {"TouchLayout": 1995944449, "TopStack": 1768352493}
+ENTIRE = {"TouchLayout": 2790059395, "TopStack": 1768352493}
 WHOLE = {
     "WaveController": (
         ("local function sizeNumber(", 1283347035), ("local function placeCallout(", 380181115),
@@ -2504,10 +2537,10 @@ WHOLE = {
     ),
     "HudController": (
         ("local function shapePanel(", 2345068083), ("local function relayout(", 1192202524),
-        ("local function feedLimit(", 2355855023), ("local function setRow(", 2154035109),
-        ("local function layoutFeed(", 3408998236), ("local function placeWallet(", 3679646650),
+        ("local function feedLimit(", 2355855023), ("local function setRow(", 3856733904),
+        ("local function layoutFeed(", 1799931147), ("local function placeWallet(", 3679646650),
         ("local function positionObjective(", 2347109540), ("local function placeNotice(", 3486874818),
-        ("local function earnPosition(", 3393782312), ("function HudController:getPanelTop(", 2479756392),
+        ("local function earnPosition(", 3393782312), ("function HudController:getPanelTop(", 2042468950),
     ),
     "TeamPanel": (
         ("function TeamPanel.fit(", 1657789066),
@@ -2593,7 +2626,7 @@ STATEMENTS = (
     ("WaveController", 'waveLabel.Text = if finale then calloutCaption.Text '
                        'else string.format("%s %d", waitingFor, whole)'),
     ("WaveController", "caption ~= CAPTION.AllIn and not rowed"),
-    ("HudController", "panelHolder.Position = UDim2.new(0, LAYOUT.ScreenMargin, 1, -foot)"),
+    ("HudController", "panelHolder.Position = UDim2.new(0, LAYOUT.ScreenMargin, 1, -(foot + TeamPanel.under))"),
     ("HudController", "local foot = TouchLayout.panelFoot(TouchLayout.now())"),
     ("HudController", "local PANEL_SHAPE = table.freeze({ Left = SHAPE.StripeInset + SHAPE.StripeWidth + 8, Right = 12, Word = 96,"),
     ("HudController", "Full = table.freeze({ nameY = 3, line = 18, text = TEXT.Body, bar = LAYOUT.HealthBarHeight, foot = 8,"),
@@ -2678,7 +2711,7 @@ STATEMENTS = (
     ("TouchController", "newButton(binding.action, binding.touch, place.size, PROMINENT[binding.action])"),
     ("TouchController", "count.TextSize = SECONDS_SIZE"),
     ("TouchController", "local size = if entry.prominent then TEXT.Large else TEXT.Body"),
-    ("TouchController", 'local word = if seated then "GET OUT" else entry.word'),
+    ("TouchController", 'local word = if seated then "GET OUT" elseif jumps ~= "" then jumps else entry.word'),
     ("TouchController", "setSeconds(entry, if special then 0 else seconds)"),
     ("TouchController", "local lit = aiming and not special"),
     # The pad lets go of a key only on its own way out: this runs at every resize, and a computer never has the pad up.

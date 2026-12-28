@@ -70,6 +70,19 @@
 	                    { xp, parts, paint, charm, name } }, terms }; a gun's level is derived
 	                    from its xp, as the player's is, and `terms` says under which rule
 	                    of what costs something it was written (SMITH_TERMS)
+	    looks           name cards and colors: { owned = { [id] = true }, worn = { Card = id,
+	                    Color = id, Badges = "A,B" } }. `owned` is what was bought. What is
+	                    earned is never in it (LookConfig.isEarned), nor what the owner of
+	                    the game has for being that
+	    badges          { [id] = true }, what BadgeService says has been earned
+	    history         the last rounds, newest first, HISTORY_ROWS at most: { mode, map,
+	                    difficulty, wave, won, kills, revives, when }
+	    season          THE LONG NIGHT (SeasonConfig): { id, watts, taken, bought, day }. `taken`
+	                    and `bought` hold a bit for every lamp, `day` is the last one whose first
+	                    round was paid for. Left out until there is something in it
+	    seasons         the same by id, of every season that is not the one of this build
+	    sheets          the stamps on the mission sheets: { [mapId] = { [stampId] = true } }
+	    told            { day, count }, how many texts they have sent the owner that day
 
 	Nothing else — and half of these were once missing from this list while
 	`serialise` wrote them and `migrate` read them back, which is exactly the
@@ -95,6 +108,28 @@
 	never heard of, and a profile that comes back without it is given that one.
 	And from alpha 75 on what this build does not know at the bench is carried
 	along unread, so the same does not begin anew with the next part or gun.
+
+	`looks`, `badges` and `history` have their second copy inside that one: at the
+	bench, under the name of a gun there is not (KEEPSAKES). Beside `smith` in the
+	spare it would not have lasted a minute, because a server of alpha 75 to 79
+	writes the spare anew with the bench alone in it. But a gun it does not know it
+	carries along unread, in the profile and in the spare, so a whole evening there
+	costs a player nothing of theirs. One from before the bench drops all of it, and
+	the spare has it. Neither needs a request more than there was. And the copy is
+	written for ever once there has been one, empty or not: with it gone, a card
+	that was taken off could come back out of an old spare.
+
+	So A NEW FIELD THAT COSTS SOMETHING GOES INTO keepsakesOf AND migrateKeepsakes
+	as well as into `serialise`. What this build does not know in there is carried
+	along too (`later`), so it is safe with a server of this one from the first day.
+	`season`, `seasons`, `sheets` and `told` do that in streetOf and migrateStreet.
+
+	── A SEASON THIS BUILD DOES NOT KNOW ────────────────────────────────────────
+	While servers are being replaced, one that still runs the last season is given a
+	profile that is in the next one already. Counting on in it, or starting its own
+	over the top of it, would cost somebody their street. So a season with another id
+	is put aside whole, under that id (`seasons`), and is taken up again by the build
+	that knows it. Nothing in there is ever thrown away.
 
 	But builds before the lock's life was cut to LOCK_TTL refreshed a quiet
 	player's lock less often than that, so somebody who goes straight from one of
@@ -132,6 +167,13 @@ local GameConfig = require(Shared.Config.GameConfig)
 local GunBuild = require(Shared.Util.GunBuild)
 local GunName = require(Shared.Util.GunName)
 local GunsmithConfig = require(Shared.Config.GunsmithConfig)
+local BadgeConfig = require(Shared.Config.BadgeConfig)
+local GameModeConfig = require(Shared.Config.GameModeConfig)
+local HardnessConfig = require(Shared.Config.HardnessConfig)
+local LookConfig = require(Shared.Config.LookConfig)
+local MapConfig = require(Shared.Config.MapConfig)
+local SeasonConfig = require(Shared.Config.SeasonConfig)
+local SheetConfig = require(Shared.Config.SheetConfig)
 local Trove = require(Shared.Util.Trove)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
 
@@ -159,6 +201,12 @@ local KEY_PREFIX = "player_"
 --[[ The second copy of a profile's `smith`, { at, smith }, in the same store. Read only when a profile has
      none. See ADDING A FIELD. ]]
 local SPARE_PREFIX = "smith_"
+--[[ Where the second copy of `looks`, `badges` and `history` lies among the guns of the bench. No gun may ever
+     be called this, and the name never changes. See ADDING A FIELD. ]]
+local KEEPSAKES = "Keepsakes"
+
+-- So many rounds are remembered.
+local HISTORY_ROWS = 8
 
 --[[
 	How long a lock is trusted after its last refresh.
@@ -239,6 +287,11 @@ ProfileService.changed = Signal.new()
 ]]
 ProfileService.unlocked = Signal.new()
 
+--[[ (player: Player) — they are leaving the server, and this is the last moment something can still go into
+     their profile: it is let go of and written as soon as every handler has returned. A handler of
+     PlayerRemoving is too late, or not, by the order Roblox calls them in. None may wait for anything. ]]
+ProfileService.leaving = Signal.new()
+
 --[[ One gun of the workbench: how far it has come, what is on it and what it is called. `name` is what
      its owner typed, cleaned and NOT filtered: nobody else may be shown it (see gunTags). ]]
 export type Gun = {
@@ -253,6 +306,34 @@ export type Smith = {
 	owned: { [string]: boolean },
 	guns: { [string]: Gun },
 	terms: number,
+}
+
+-- What is worn: a card and a color by id, and the pinned badges with commas between them. Nil is none.
+export type Worn = {
+	Card: string?,
+	Color: string?,
+	Badges: string?,
+}
+
+-- One round as it is remembered. `difficulty` is nil in the modes that have none, and `when` is os.time().
+export type HistoryRow = {
+	mode: string,
+	map: string,
+	difficulty: string?,
+	wave: number,
+	won: boolean,
+	kills: number,
+	revives: number,
+	when: number,
+}
+
+-- Where somebody is on THE STREET. `taken` and `bought` hold a bit for every lamp (SeasonConfig.has).
+export type Season = {
+	id: string,
+	watts: number,
+	taken: number,
+	bought: number,
+	day: number,
 }
 
 export type Profile = {
@@ -337,14 +418,36 @@ export type Profile = {
 	--[[ Guns of the bench that this build has never heard of, as they were stored: a later one sells them,
 	     and somebody has been there. Written back as they are, and nothing else is done with them. ]]
 	smithLater: { [string]: any },
+	-- What was bought of LookConfig, and what is worn, bought or earned.
+	looks: { owned: { [string]: boolean }, worn: Worn },
+	badges: { [string]: boolean },
+	history: { HistoryRow },
+	-- Always the season of this build: seasonNow is what asks for it.
+	season: Season,
+	sheets: { [string]: { [string]: boolean } },
+	told: { day: number, count: number },
+	--[[ What a later build has put beside those three and this one has never heard of: looks and badges by id,
+	     what is worn of them by kind, and whole fields by name. Seasons of other builds by id, later ones and
+	     earlier ones, and stamps by map. Written back as it is. ]]
+	later: {
+		owned: { [string]: boolean },
+		worn: { [string]: any },
+		badges: { [string]: boolean },
+		fields: { [string]: any },
+		seasons: { [string]: any },
+		sheets: { [string]: { [string]: boolean } },
+	},
+	-- Whether any of it has ever been in this profile: then the second copy is written for good (KEEPSAKES).
+	keeps: boolean,
 	--[[ Not persisted. The names of its guns as Roblox lets others read them, asked for anew every time
 	     a profile is loaded (GunsmithService). A gun that has a name and is not in here has not been
 	     answered for yet, or has been answered with no. ]]
 	gunTags: { [string]: string },
 	--[[ Not persisted. In Studio, while the bench is being tried out with money and levels nobody earned
-	     (TestSwitches, "Smith"): the whole profile as it really was, in the shape it is stored in, which is
-	     what is saved and what comes back; and the names of its guns, which are not in there. ]]
-	lent: { record: any, gunTags: { [string]: string } }?,
+	     (TestSwitches, "Smith"), or THE STREET with watts nobody earned ("Season"): the whole profile as it
+	     really was, in the shape it is stored in, which is what is saved and what comes back; and the names of
+	     its guns, which are not in there. `bench` is that it is the first of the two, or both. ]]
+	lent: { record: any, gunTags: { [string]: string }, bench: boolean }?,
 	--[[ Not persisted. True when this profile could not be read and must never
 	     be written — see THE ONE RULE. ]]
 	degraded: boolean,
@@ -446,6 +549,21 @@ end
 
 -- ── the shape ───────────────────────────────────────────────────────────────
 
+local function deepCopy(value: any): any
+	if typeof(value) ~= "table" then
+		return value
+	end
+	local copy = {}
+	for key, inner in value do
+		copy[key] = deepCopy(inner)
+	end
+	return copy
+end
+
+local function blankSeason(id: string): Season
+	return { id = id, watts = 0, taken = 0, bought = 0, day = 0 }
+end
+
 local function blankProfile(): Profile
 	return {
 		version = PROFILE_VERSION,
@@ -483,6 +601,14 @@ local function blankProfile(): Profile
 		tourPaid = false,
 		smith = { owned = {}, guns = {}, terms = SMITH_TERMS },
 		smithLater = {},
+		looks = { owned = {}, worn = {} },
+		badges = {},
+		history = {},
+		season = blankSeason(SeasonConfig.Id),
+		sheets = {},
+		told = { day = 0, count = 0 },
+		later = { owned = {}, worn = {}, badges = {}, fields = {}, seasons = {}, sheets = {} },
+		keeps = false,
 		gunTags = {},
 		degraded = false,
 		dirty = false,
@@ -627,7 +753,12 @@ local function migrateSmith(stored: any, profile: Profile)
 	local handedOver = typeof(terms) ~= "number" or terms < SMITH_TERMS
 	local guns = if typeof(stored) == "table" and typeof(stored.guns) == "table" then stored.guns else {}
 	for weaponId, raw in guns do
-		if isId(weaponId) and typeof(raw) == "table" and not GunsmithConfig.takes(weaponId) then
+		if
+			isId(weaponId)
+			and weaponId ~= KEEPSAKES
+			and typeof(raw) == "table"
+			and not GunsmithConfig.takes(weaponId)
+		then
 			profile.smithLater[weaponId] = raw
 		end
 	end
@@ -666,9 +797,347 @@ local function migrateSmith(stored: any, profile: Profile)
 	end
 end
 
+-- ── name cards, colors, badges and the last rounds ──────────────────────────
+
+--[[ As isId, for these. More room than any has today: an id of a later build that is dropped for its length
+     would be something a player has paid for. ]]
+local LONGEST_LOOK = 48
+local function isLookId(id: any): boolean
+	return typeof(id) == "string" and id ~= "" and #id <= LONGEST_LOOK
+end
+
+-- No line of pinned badges is longer (BadgeConfig.split reads no more either).
+local LONGEST_WORN = 200
+
+--[[ Whether this profile has that card or color: bought, or earned by its lifetime record, which is asked every
+     time. The owner of the game has every one, and nothing is written down for it. ]]
+local function hasLook(profile: Profile, look: LookConfig.Look, isOwner: boolean?): boolean
+	return isOwner == true
+		or profile.looks.owned[look.id] == true
+		or LookConfig.isEarned(look, profile.lifetime)
+end
+
+-- Whether `id` is a name of LookConfig that is theirs, to be worn in the callsign's place.
+local function hasName(profile: Profile, id: string, isOwner: boolean?): boolean
+	local look = LookConfig.get(id)
+	return look ~= nil and look.kind == "Callsign" and hasLook(profile, look, isOwner)
+end
+
+-- The pinned badges of `ids` that have been earned, as one line, and "" for none.
+local function earnedOf(profile: Profile, ids: any): string
+	local kept = {}
+	for _, id in BadgeConfig.split(ids) do
+		if profile.badges[id] then
+			table.insert(kept, id)
+		end
+	end
+	return table.concat(kept, ",")
+end
+
+--[[ One row of the history, checked, as a new table, or nil for one that cannot be shown: a mode or a map this
+     build does not have. Out of the store and out of the game by the same way, so nothing that DataStores
+     cannot hold, NaN above all, ever gets as far as a write: that would be a profile which cannot be saved. ]]
+local function historyRow(raw: any): HistoryRow?
+	if
+		typeof(raw) ~= "table"
+		or typeof(raw.mode) ~= "string"
+		or not GameModeConfig.Modes[raw.mode]
+		or typeof(raw.map) ~= "string"
+		or not MapConfig.get(raw.map)
+	then
+		return nil
+	end
+	local hardness = if HardnessConfig.Modes[raw.mode] then HardnessConfig.get(raw.difficulty) else nil
+	return {
+		mode = raw.mode,
+		map = raw.map,
+		difficulty = if hardness then hardness.id else nil,
+		wave = storedNumber(raw.wave, 999),
+		won = raw.won == true,
+		kills = storedNumber(raw.kills, LeaderboardConfig.MaxValue),
+		revives = storedNumber(raw.revives, LeaderboardConfig.MaxValue),
+		-- Nothing has been played tomorrow, whatever was stored.
+		when = storedNumber(raw.when, os.time()),
+	}
+end
+
+-- ── THE LONG NIGHT and the mission sheets ───────────────────────────────────
+
+-- More than every lamp there will ever be takes. What is in a profile past it is no number anybody has earned.
+local MAX_WATTS = 99_999
+-- All the bits a number of SeasonConfig.has can hold.
+local MAX_BITS = 0xFFFFFFFF
+local MAX_TOLD = 9_999
+
+local function seasonRow(id: string, raw: any): Season
+	return {
+		id = id,
+		watts = storedNumber(raw.watts, MAX_WATTS),
+		taken = storedNumber(raw.taken, MAX_BITS),
+		bought = storedNumber(raw.bought, MAX_BITS),
+		day = storedNumber(raw.day, MAX_QUEST_DAY),
+	}
+end
+
+--[[ The season this build plays, which is the one everything below reads and writes. The id is asked every time and
+     not only at a load, because a test may turn it. ]]
+local function seasonNow(profile: Profile): Season
+	local season = profile.season
+	local id = SeasonConfig.Id
+	if season.id ~= id then
+		local aside = profile.later.seasons
+		if season.watts > 0 or season.taken ~= 0 or season.bought ~= 0 or season.day ~= 0 then
+			aside[season.id] = season
+		end
+		season = if typeof(aside[id]) == "table" then seasonRow(id, aside[id]) else blankSeason(id)
+		aside[id] = nil
+		profile.season = season
+	end
+	return season
+end
+
+--[[
+	`season`, `seasons`, `sheets` and `told` out of the store: each from its own field, or from the second copy where
+	that is missing or cannot be read, as migrateKeepsakes does it, which calls this.
+]]
+local function migrateStreet(stored: any, copy: any, profile: Profile)
+	local later = profile.later
+	local function field(name: string, usable: (any) -> boolean): any
+		for _, from in { stored, copy } do
+			local value = from[name]
+			if typeof(value) == "table" and usable(value) then
+				return value
+			end
+		end
+		return {}
+	end
+	local function anything(value: any): boolean
+		return next(value) ~= nil
+	end
+
+	for id, raw in field("seasons", anything) do
+		if isLookId(id) and typeof(raw) == "table" then
+			later.seasons[id] = raw
+		end
+	end
+	local season = field("season", function(value)
+		return isLookId(value.id)
+	end)
+	if season.id == SeasonConfig.Id then
+		profile.season = seasonRow(season.id, season)
+		later.seasons[season.id] = nil
+	else
+		if season.id then
+			later.seasons[season.id] = season
+		end
+		local own = later.seasons[SeasonConfig.Id]
+		if own then
+			profile.season = seasonRow(SeasonConfig.Id, own)
+			later.seasons[SeasonConfig.Id] = nil
+		end
+	end
+
+	for map, stamps in field("sheets", anything) do
+		if not isLookId(map) or typeof(stamps) ~= "table" then
+			continue
+		end
+		for id, value in stamps do
+			if value == true and isLookId(id) then
+				local into = if SheetConfig.isMap(map) and SheetConfig.get(id)
+					then profile.sheets
+					else later.sheets
+				into[map] = into[map] or {}
+				into[map][id] = true
+			end
+		end
+	end
+
+	local told = field("told", anything)
+	profile.told = { day = storedNumber(told.day, MAX_QUEST_DAY), count = storedNumber(told.count, MAX_TOLD) }
+end
+
+--[[ The four of them as they are stored, each nil while there is nothing in it, and new tables on every call, for
+     keepsakesOf's reason. With no season and no stamp a profile is written as it was before there were any. ]]
+local function streetOf(profile: Profile): (any, any, any, any)
+	local season = seasonNow(profile)
+	local seasons = {}
+	for id, raw in profile.later.seasons do
+		seasons[id] = deepCopy(raw)
+	end
+	local sheets: { [string]: { [string]: boolean } } = {}
+	for _, from in { profile.later.sheets, profile.sheets } do
+		for map, stamps in from do
+			sheets[map] = sheets[map] or {}
+			for id in stamps do
+				sheets[map][id] = true
+			end
+		end
+	end
+	return if season.watts > 0
+			or season.taken ~= 0
+			or season.bought ~= 0
+			or season.day ~= 0
+		then table.clone(season)
+		else nil,
+		if next(seasons) then seasons else nil,
+		if next(sheets) then sheets else nil,
+		if profile.told.count > 0 then table.clone(profile.told) else nil
+end
+
+-- What of the second copy has a name of its own here. Everything else in it is a later build's.
+local KEPT = table.freeze({
+	looks = true,
+	badges = true,
+	history = true,
+	season = true,
+	seasons = true,
+	sheets = true,
+	told = true,
+	counts = true,
+})
+
+--[[
+	`looks`, `badges` and `history` out of the store, and what migrateStreet reads.
+
+	Each from its own field, and from the second copy (KEEPSAKES) where that is missing or cannot be read: then
+	the last to save this player was a server that does not know it. `fromSpare` is that the bench, and the copy
+	with it, came out of the spare, which can be older than the profile. A profile that has any of the three
+	itself is then believed alone, or what has been taken off since would be back on.
+
+	An id this build does not know goes to `later`. What is worn is kept only if it is had, asked anew at every
+	load, so a card whose price has changed or whose record is not there any more is not worn for ever.
+
+	Takes a profile whose `lifetime` has been read.
+]]
+local function migrateKeepsakes(
+	stored: any,
+	smith: any,
+	fromSpare: boolean,
+	profile: Profile,
+	isOwner: boolean?
+)
+	local copy: any = if typeof(smith) == "table" and typeof(smith.guns) == "table"
+		then smith.guns[KEEPSAKES]
+		else nil
+	local itself = false
+	for name in KEPT do
+		itself = itself or stored[name] ~= nil
+	end
+	if typeof(copy) ~= "table" or (fromSpare and itself) then
+		copy = {}
+	else
+		profile.keeps = true
+	end
+	profile.keeps = profile.keeps or itself
+	local function field(name: string): any
+		local own = stored[name]
+		local value = if typeof(own) == "table" then own else copy[name]
+		return if typeof(value) == "table" then value else {}
+	end
+	local later = profile.later
+	for name, value in copy do
+		if isLookId(name) and not KEPT[name] then
+			later.fields[name] = value
+		end
+	end
+	migrateStreet(stored, copy, profile)
+
+	--[[ The record's own field is a list an older build shortens to the counters it knows. What is missing in it
+	     comes out of the copy, and a counter of a later build stays there. ]]
+	local lifetime = if typeof(stored.lifetime) == "table" then stored.lifetime else {}
+	local counts: { [string]: any } = {}
+	for key, value in if typeof(copy.counts) == "table" then copy.counts else {} do
+		if isLookId(key) and profile.lifetime[key] == nil then
+			counts[key] = value
+		elseif isLookId(key) and lifetime[key] == nil then
+			profile.lifetime[key] = storedNumber(value, LeaderboardConfig.MaxValue)
+		end
+	end
+	later.fields.counts = counts
+
+	local badges = field("badges")
+	for id, value in badges do
+		if value == true and isLookId(id) then
+			local into = if BadgeConfig.get(id) then profile.badges else later.badges
+			into[id] = true
+		end
+	end
+
+	local looks = field("looks")
+	for id, value in if typeof(looks.owned) == "table" then looks.owned else {} do
+		if value == true and isLookId(id) then
+			local look = LookConfig.get(id)
+			if not look then
+				later.owned[id] = true
+			elseif not look.earn then
+				profile.looks.owned[id] = true
+			end
+		end
+	end
+	local worn = if typeof(looks.worn) == "table" then looks.worn else {}
+	for kind, value in worn do
+		if kind == "Badges" then
+			local ids = earnedOf(profile, value)
+			profile.looks.worn.Badges = if ids ~= "" then ids else nil
+			-- One of them is of a later build, which knows whether it is earned: the line as it was, until it is changed.
+			if typeof(value) == "string" and #value <= LONGEST_WORN then
+				for id in string.gmatch(value, "%w+") do
+					if not BadgeConfig.get(id) then
+						later.worn.Badges = value
+					end
+				end
+			end
+		elseif table.find(LookConfig.Kinds, kind) then
+			local look = LookConfig.get(value)
+			if look and look.kind == kind and hasLook(profile, look, isOwner) then
+				(profile.looks.worn :: any)[kind] = value
+			elseif not look and isLookId(value) then
+				later.worn[kind] = value
+			end
+		elseif isLookId(kind) then
+			later.worn[kind] = value
+		end
+	end
+
+	-- In the order they lie there, which is the newest first. What is no list has nothing at 1.
+	local rows = field("history")
+	for index = 1, math.min(#rows, HISTORY_ROWS * 4) do
+		local row = historyRow(rows[index])
+		if row and #profile.history < HISTORY_ROWS then
+			table.insert(profile.history, row)
+		end
+	end
+end
+
+--[[ `looks`, `badges` and `history` as they are stored, each nil while there is nothing in it. New tables on every
+     call: they are written twice, and nobody has said that a DataStore takes one table in two places. ]]
+local function keepsakesOf(profile: Profile): (any, any, any)
+	local later = profile.later
+	local owned: { [string]: boolean } = table.clone(later.owned)
+	for id in profile.looks.owned do
+		owned[id] = true
+	end
+	local worn: { [string]: any } = table.clone(profile.looks.worn) :: any
+	for kind, value in later.worn do
+		worn[kind] = value
+	end
+	local badges: { [string]: boolean } = table.clone(later.badges)
+	for id in profile.badges do
+		badges[id] = true
+	end
+	local history = {}
+	for index, row in profile.history do
+		history[index] = table.clone(row)
+	end
+	return if next(owned) or next(worn) then { owned = owned, worn = worn } else nil,
+		if next(badges) then badges else nil,
+		if #history > 0 then history else nil
+end
+
 --[[ `isOwner` is passed in rather than looked up because the profile does not
-     know whose it is. It decides two things only: an owner wears any earned
-     title by derivation, and an owner never keeps a purchase goal.
+     know whose it is. It decides three things only: an owner wears any earned
+     title by derivation, and any card and color; and an owner never keeps a
+     purchase goal.
 
      `spare` is the second copy of `smith`, for a profile that has lost it. ]]
 local function migrate(stored: any, isOwner: boolean?, spare: any?): Profile
@@ -871,7 +1340,10 @@ local function migrate(stored: any, isOwner: boolean?, spare: any?): Profile
 	end
 
 	-- After the kills by weapon and the Scrip, which it reads and adds to.
-	migrateSmith(if stored.smith == nil then spare else stored.smith, profile)
+	local smith = if stored.smith == nil then spare else stored.smith
+	migrateSmith(smith, profile)
+	-- After the lifetime record, which says what is earned.
+	migrateKeepsakes(stored, smith, stored.smith == nil, profile, isOwner)
 
 	--[[ A worn reward is kept only if the track still has it AND the tier it
 	     sits at has actually been claimed. The second half matters: without it,
@@ -888,6 +1360,10 @@ local function migrate(stored: any, isOwner: boolean?, spare: any?): Profile
 			     by derivation for an owner. ]]
 			if not keep and tier == 0 and kind == "Callsign" and RecordConfig.getTitle(id) then
 				keep = isOwner == true or RecordConfig.titleEarned(id, recordOf(profile))
+			end
+			-- And a name out of LookConfig: the looks have been read above.
+			if not keep and tier == 0 and kind == "Callsign" then
+				keep = hasName(profile, id, isOwner)
 			end
 			if keep then
 				profile[field] = id
@@ -937,6 +1413,18 @@ local function serialise(profile: Profile, lock: any): any
 	for weaponId, gun in smith.guns do
 		guns[weaponId] = gun
 	end
+	local looks, badges, history = keepsakesOf(profile)
+	local season, seasons, sheets, told = streetOf(profile)
+	if profile.keeps then
+		local copy: { [string]: any } = table.clone(profile.later.fields)
+		copy.looks, copy.badges, copy.history = keepsakesOf(profile)
+		copy.season, copy.seasons, copy.sheets, copy.told = streetOf(profile)
+		copy.counts = table.clone(copy.counts or {})
+		for key, value in profile.lifetime do
+			copy.counts[key] = value
+		end
+		guns[KEEPSAKES] = copy
+	end
 	return {
 		version = PROFILE_VERSION,
 		dollars = math.clamp(math.floor(profile.dollars), 0, EconomyConfig.MaxDollars),
@@ -971,6 +1459,14 @@ local function serialise(profile: Profile, lock: any): any
 		smith = if next(owned) or next(guns)
 			then { owned = owned, guns = guns, terms = smith.terms }
 			else nil,
+		-- And all of these until there is something in them.
+		looks = looks,
+		badges = badges,
+		history = history,
+		season = season,
+		seasons = seasons,
+		sheets = sheets,
+		told = told,
 		lock = lock,
 	}
 end
@@ -1269,6 +1765,11 @@ local function publishRecord(player: Player, profile: Profile)
 	player:SetAttribute(PA.Marks, RecordConfig.marksOf(recordOf(profile)))
 end
 
+-- Whether the bench is only being tried out (`lent`): the owner of the game has no more there then than others do.
+local function isBenchLent(profile: Profile): boolean
+	return profile.lent ~= nil and profile.lent.bench
+end
+
 --[[ What this player may put on a gun, apart from the gun's level: bought, or without a price. The owner
      of the game has every part, as every weapon, except while they are trying out what buying is like
      (`lent`). Paint and charms they buy like everybody else: they asked for that, and with all of them in
@@ -1281,7 +1782,8 @@ local function hasOnBench(player: Player, profile: Profile, id: string): boolean
 	if not definition then
 		return false
 	end
-	return definition.price == 0 or (kind == "Part" and GameConfig.isOwner(player) and not profile.lent)
+	return definition.price == 0
+		or (kind == "Part" and GameConfig.isOwner(player) and not isBenchLent(profile))
 end
 
 --[[ What is on a gun as it may be handed out: a new table each time, and nothing in it that is not
@@ -1302,7 +1804,7 @@ end
      goes to nobody, themselves included. ]]
 local function smithPayload(player: Player, profile: Profile): any
 	local owned = profile.smith.owned
-	if GameConfig.isOwner(player) and not profile.lent then
+	if GameConfig.isOwner(player) and not isBenchLent(profile) then
 		-- Every part (hasOnBench).
 		owned = table.clone(owned)
 		for id in GunsmithConfig.Parts do
@@ -1321,6 +1823,46 @@ local function smithPayload(player: Player, profile: Profile): any
 		}
 	end
 	return { owned = owned, guns = guns }
+end
+
+--[[ Whether the cards and colors this player has are all there are, for being the owner of the game. Not while
+     they are trying out what buying, or THE STREET, is like for somebody else (`lent`). ]]
+local function hasAllLooks(player: Player, profile: Profile): boolean
+	return GameConfig.isOwner(player) and not profile.lent
+end
+
+--[[ What is worn, as far as it is had now, as a new table. The stored one has been checked at the load, so this
+     differs only for the owner of the game while they try out buying. Nothing of what is switched off. ]]
+local function wornOf(player: Player, profile: Profile): Worn
+	local worn: Worn = {}
+	if LookConfig.Enabled then
+		local all = hasAllLooks(player, profile)
+		for _, kind in LookConfig.Kinds do
+			local id = (profile.looks.worn :: any)[kind]
+			local look = LookConfig.get(id)
+			if look and hasLook(profile, look, all) then
+				(worn :: any)[kind] = id
+			end
+		end
+	end
+	if BadgeConfig.Enabled then
+		worn.Badges = profile.looks.worn.Badges
+	end
+	return worn
+end
+
+-- What is had of LookConfig, by whichever road, and what is worn. A new table.
+local function looksPayload(player: Player, profile: Profile): { owned: { [string]: boolean }, worn: Worn }
+	local owned: { [string]: boolean } = {}
+	if LookConfig.Enabled then
+		local all = hasAllLooks(player, profile)
+		for _, look in LookConfig.List do
+			if hasLook(profile, look, all) then
+				owned[look.id] = true
+			end
+		end
+	end
+	return { owned = owned, worn = wornOf(player, profile) }
 end
 
 --[[ The whole profile, to the one client it belongs to. Sent on load and after
@@ -1353,8 +1895,25 @@ function ProfileService:sync(player: Player)
 		goal = profile.goal,
 		tourPaid = profile.tourPaid,
 		smith = smithPayload(player, profile),
+		looks = looksPayload(player, profile),
+		badges = if BadgeConfig.Enabled then profile.badges else {},
+		history = profile.history,
 		degraded = profile.degraded,
 	})
+end
+
+--[[ One of those for everything that happens in this step, once it is over: several badges can come at once,
+     and with the end of a round a row for everybody. ]]
+local syncing: { [Player]: boolean } = {}
+local function syncSoon(player: Player)
+	if syncing[player] then
+		return
+	end
+	syncing[player] = true
+	task.defer(function()
+		syncing[player] = nil
+		ProfileService:sync(player)
+	end)
 end
 
 --[[
@@ -1712,6 +2271,10 @@ end
 
 local function releaseProfile(player: Player)
 	local profile = profiles[player]
+	-- Not for one that has had its last write: a closing server lets go of everybody before they are taken out.
+	if profile and not profile.released then
+		ProfileService.leaving:fire(player)
+	end
 	profiles[player] = nil
 	loading[player] = nil
 	dueAt[player] = nil
@@ -2243,6 +2806,10 @@ function ProfileService:setWorn(player: Player, kind: string, id: string): boole
 		if not allowed and tier == 0 and kind == "Callsign" and RecordConfig.getTitle(id) then
 			allowed = GameConfig.isOwner(player) or RecordConfig.titleEarned(id, recordOf(profile))
 		end
+		-- And a name out of LookConfig that is theirs.
+		if not allowed and tier == 0 and kind == "Callsign" and LookConfig.Enabled then
+			allowed = hasName(profile, id, hasAllLooks(player, profile))
+		end
 		if not allowed then
 			return false
 		end
@@ -2452,15 +3019,40 @@ function ProfileService:setGunTag(player: Player, weaponId: string, shown: strin
 	end
 end
 
-local function deepCopy(value: any): any
-	if typeof(value) ~= "table" then
-		return value
+-- Puts the whole profile aside, for lendBench and lendSeason. Every save writes that one from here on.
+local function putAside(profile: Profile): any
+	local lent = profile.lent
+	if not lent then
+		lent = { record = deepCopy(serialise(profile, nil)), gunTags = profile.gunTags, bench = false }
+		profile.lent = lent
+		profile.gunTags = table.clone(profile.gunTags)
 	end
-	local copy = {}
-	for key, inner in value do
-		copy[key] = deepCopy(inner)
+	return lent
+end
+
+-- And back: everything as it was, whatever has been done with it meanwhile.
+local function bringBack(player: Player, profile: Profile)
+	local lent = profile.lent :: any
+	profile.lent = nil
+	-- As a load would read it, and into the same table: half the server holds on to that one.
+	local back = migrate(lent.record, GameConfig.isOwner(player)) :: any
+	for key in lent.record do
+		(profile :: any)[key] = back[key]
 	end
-	return copy
+	-- These are left out of a record while there is nothing in them.
+	profile.goal, profile.weaponKills = back.goal, back.weaponKills
+	profile.tourPaid = back.tourPaid
+	profile.smith, profile.smithLater = back.smith, back.smithLater
+	profile.looks, profile.badges, profile.history = back.looks, back.badges, back.history
+	profile.season, profile.sheets, profile.told = back.season, back.sheets, back.told
+	profile.later, profile.keeps = back.later, back.keeps
+	profile.gunTags = lent.gunTags
+end
+
+local function lendingChanged(player: Player, profile: Profile)
+	publishProgression(player, profile)
+	publishRecord(player, profile)
+	markChanged(player, profile, true)
 end
 
 --[[
@@ -2472,12 +3064,11 @@ end
 ]]
 function ProfileService:lendBench(player: Player, on: boolean, dollars: number, scrip: number): boolean
 	local profile = profiles[player]
-	if not profile or not RunService:IsStudio() or (profile.lent ~= nil) == on then
+	if not profile or not RunService:IsStudio() or isBenchLent(profile) == on then
 		return false
 	end
 	if on then
-		profile.lent = { record = deepCopy(serialise(profile, nil)), gunTags = profile.gunTags }
-		profile.gunTags = table.clone(profile.gunTags)
+		putAside(profile).bench = true
 		local guns: { [string]: Gun } = {}
 		for weaponId in GunsmithConfig.Guns do
 			local gun = profile.smith.guns[weaponId]
@@ -2488,28 +3079,494 @@ function ProfileService:lendBench(player: Player, on: boolean, dollars: number, 
 		profile.smith = { owned = table.clone(profile.smith.owned), guns = guns, terms = SMITH_TERMS }
 		profile.dollars, profile.scrip = dollars, scrip
 	else
-		local lent = profile.lent :: any
-		profile.lent = nil
-		-- As a load would read it, and into the same table: half the server holds on to that one.
-		local back = migrate(lent.record, GameConfig.isOwner(player)) :: any
-		for key in lent.record do
-			(profile :: any)[key] = back[key]
-		end
-		-- These are left out of a record while there is nothing in them.
-		profile.goal, profile.weaponKills = back.goal, back.weaponKills
-		profile.tourPaid = back.tourPaid
-		profile.smith, profile.smithLater = back.smith, back.smithLater
-		profile.gunTags = lent.gunTags
+		bringBack(player, profile)
 	end
-	publishProgression(player, profile)
-	publishRecord(player, profile)
-	markChanged(player, profile, true)
+	lendingChanged(player, profile)
+	return true
+end
+
+--[[ The same for THE STREET, on the same terms: on, the profile is put aside and addWatts lights lamps nobody has
+     earned; off, all is as it was. False when it was that way already, and for "off" while the bench is lent as
+     well: that one gives back both. ]]
+function ProfileService:lendSeason(player: Player, on: boolean): boolean
+	local profile = profiles[player]
+	if not profile or not RunService:IsStudio() or (profile.lent ~= nil) == on or isBenchLent(profile) then
+		return false
+	end
+	if on then
+		putAside(profile)
+	else
+		bringBack(player, profile)
+	end
+	lendingChanged(player, profile)
 	return true
 end
 
 function ProfileService:isLent(player: Player): boolean
 	local profile = profiles[player]
 	return profile ~= nil and profile.lent ~= nil
+end
+
+-- ── name cards, colors and badges ───────────────────────────────────────────
+
+--[[ What this player has of LookConfig, and what they wear: { owned = { [id] = true }, worn = { Card, Color,
+     Badges } }, new tables. `owned` is everything they may put on, bought or earned. ]]
+function ProfileService:getLooks(player: Player): { owned: { [string]: boolean }, worn: Worn }
+	local profile = profiles[player]
+	if not profile then
+		return { owned = {}, worn = {} }
+	end
+	return looksPayload(player, profile)
+end
+
+-- The second half of that alone, for whoever asks at every change (LookService).
+function ProfileService:getWorn(player: Player): Worn
+	local profile = profiles[player]
+	return if profile then wornOf(player, profile) else {}
+end
+
+function ProfileService:ownsLook(player: Player, id: string): boolean
+	local profile = profiles[player]
+	local look = LookConfig.get(id)
+	return LookConfig.Enabled
+		and profile ~= nil
+		and look ~= nil
+		and hasLook(profile, look, hasAllLooks(player, profile))
+end
+
+--[[
+	Buys a card or a color: the level first, then the Scrip, and the one is taken and the other given in one step
+	with nothing in it that can wait. So two presses that land together are two whole purchases, and the second
+	finds it owned.
+
+	The second answer says what was in the way, in one word, and LookService says it to the player: "notready",
+	"unknown" (also while LookConfig is off), "owned", "earned" (it is not for sale), "season" (it lies under a lamp
+	of THE STREET), "level", "scrip". Not written out: whoever calls this does that.
+]]
+function ProfileService:buyLook(player: Player, id: string): (boolean, string?)
+	local profile = profiles[player]
+	if not profile then
+		return false, "notready"
+	end
+	local look = LookConfig.get(id)
+	if not look or not LookConfig.Enabled then
+		return false, "unknown"
+	elseif hasLook(profile, look, hasAllLooks(player, profile)) then
+		return false, "owned"
+	elseif look.earn or look.price <= 0 then
+		return false, "earned"
+	elseif look.season then
+		return false, "season"
+	elseif ProgressionConfig.resolve(profile.xp) < look.level then
+		return false, "level"
+	elseif profile.scrip < look.price then
+		return false, "scrip"
+	end
+	profile.scrip -= look.price
+	profile.looks.owned[look.id] = true
+	profile.keeps = true
+	publishProgression(player, profile)
+	markChanged(player, profile, true)
+	return true, nil
+end
+
+--[[ Puts a card or a color on, or takes it off with "". True when that is what is worn from now on, also when it
+     was already; false, and nothing changed, for one that is not had or is of another kind. "Badges" is
+     wearBadges. No sync, as for a build at the bench: LookService sends one for all of them. ]]
+function ProfileService:wearLook(player: Player, kind: string, id: string): boolean
+	if kind == "Badges" then
+		return ProfileService:wearBadges(player, id)
+	end
+	local profile = profiles[player]
+	if
+		not profile
+		or not LookConfig.Enabled
+		or typeof(id) ~= "string"
+		or not table.find(LookConfig.Kinds, kind)
+	then
+		return false
+	end
+	if id ~= "" then
+		local look = LookConfig.get(id)
+		if not look or look.kind ~= kind or not hasLook(profile, look, hasAllLooks(player, profile)) then
+			return false
+		end
+	end
+	local worn = profile.looks.worn :: any
+	local wanted = if id ~= "" then id else nil
+	if worn[kind] == wanted and profile.later.worn[kind] == nil then
+		return true
+	end
+	worn[kind] = wanted
+	profile.later.worn[kind] = nil
+	profile.keeps = true
+	markChanged(player, profile, false)
+	return true
+end
+
+function ProfileService:getBadges(player: Player): { [string]: boolean }
+	local profile = profiles[player]
+	return if profile and BadgeConfig.Enabled then table.clone(profile.badges) else {}
+end
+
+--[[ Writes a badge down. True only the first time, which is what BadgeService takes for its word to say so and to
+     ask Roblox for theirs. With a profile that could not be read it is theirs for the evening, and the answer is
+     yes as well: isDegraded says which it was. Written with the next save, or at once by a flush. ]]
+function ProfileService:earnBadge(player: Player, id: string): boolean
+	local profile = profiles[player]
+	if not profile or not BadgeConfig.Enabled or not BadgeConfig.get(id) or profile.badges[id] then
+		return false
+	end
+	profile.badges[id] = true
+	profile.keeps = true
+	markChanged(player, profile, false)
+	syncSoon(player)
+	return true
+end
+
+--[[ Pins badges to the card: ids with commas between them, up to BadgeConfig.Worn, and "" for none. Kept to those
+     that have been earned, as a build is kept to what is owned; false when that leaves nothing of something. ]]
+function ProfileService:wearBadges(player: Player, ids: string): boolean
+	local profile = profiles[player]
+	if not profile or not BadgeConfig.Enabled or typeof(ids) ~= "string" or #ids > LONGEST_WORN then
+		return false
+	end
+	local wanted = earnedOf(profile, ids)
+	if wanted == "" and ids ~= "" then
+		return false
+	end
+	local worn = profile.looks.worn
+	local line = if wanted ~= "" then wanted else nil
+	if worn.Badges == line and profile.later.worn.Badges == nil then
+		return true
+	end
+	worn.Badges = line
+	profile.later.worn.Badges = nil
+	profile.keeps = true
+	markChanged(player, profile, false)
+	return true
+end
+
+-- ── THE LONG NIGHT ──────────────────────────────────────────────────────────
+
+--[[ Where this player is on THE STREET, and the stamps on their sheets: new tables, never nil. With no season, and
+     before the profile is here, the first is a street with nothing lit but what costs nothing. ]]
+function ProfileService:getSeason(player: Player): Season
+	local profile = profiles[player]
+	return if profile then table.clone(seasonNow(profile)) else blankSeason(SeasonConfig.Id)
+end
+
+function ProfileService:getSheets(player: Player): { [string]: { [string]: boolean } }
+	local sheets = {}
+	local profile = profiles[player]
+	for map, stamps in if profile then profile.sheets else {} do
+		sheets[map] = table.clone(stamps)
+	end
+	return sheets
+end
+
+--[[ Lights so much of the street, and says what there was before and what there is now, which is the same when nothing
+     was added: outside of a season, and for a number that is none. `day` is the day a first round is paid for with
+     them, written in the same step, so that it cannot be paid for twice. ]]
+function ProfileService:addWatts(player: Player, watts: number, day: number?): (number, number)
+	local profile = profiles[player]
+	if not profile then
+		return 0, 0
+	end
+	local season = seasonNow(profile)
+	local before = season.watts
+	if
+		not SeasonConfig.isOn(os.time())
+		or typeof(watts) ~= "number"
+		or watts ~= watts
+		or watts < 1
+		or watts == math.huge
+	then
+		return before, before
+	end
+	season.watts = math.min(before + math.floor(watts), MAX_WATTS)
+	if day then
+		season.day = storedNumber(day, MAX_QUEST_DAY)
+	end
+	profile.keeps = true
+	markChanged(player, profile, false)
+	return before, season.watts
+end
+
+--[[ Whether a gift is theirs already. What is stored and not what may be put on: the owner of the game may put on
+     everything, and would never see a thing come out of a lamp. ]]
+local function hasGift(profile: Profile, gift: SeasonConfig.Gift): boolean
+	local id = gift.id or ""
+	if gift.kind == "Look" then
+		return profile.looks.owned[id] == true
+	end
+	return gift.kind ~= "Scrip" and profile.smith.owned[id] == true
+end
+
+--[[ Puts one gift into the profile, and says what it has become: the thing itself, or SeasonConfig.Instead in Scrip
+     (`instead` is then what lies there) for one that is theirs already, and for one this build no longer has. Nobody
+     is told and nothing is marked: whoever calls it does that once, after the last of them. ]]
+local function give(profile: Profile, gift: SeasonConfig.Gift): any
+	local function scrip(amount: number, instead: string?): any
+		profile.scrip = math.clamp(math.floor(profile.scrip + amount), 0, ProgressionConfig.MaxScrip)
+		return { kind = "Scrip", amount = amount, instead = instead }
+	end
+	if gift.kind == "Scrip" then
+		return scrip(gift.amount or 0)
+	end
+	local id = gift.id or ""
+	local there
+	if gift.kind == "Look" then
+		there = LookConfig.get(id) ~= nil
+	else
+		local definition, kind = GunsmithConfig.item(id)
+		-- (Without a price a load would take it away again: migrateSmith.)
+		there = definition ~= nil and kind == gift.kind and definition.price > 0
+	end
+	if not there or hasGift(profile, gift) then
+		return scrip(SeasonConfig.Instead, id)
+	end
+	if gift.kind == "Look" then
+		profile.looks.owned[id] = true
+	else
+		profile.smith.owned[id] = true
+	end
+	return { kind = gift.kind, id = id }
+end
+
+-- Both things under a lamp of the first row, as one: `also` is what came with it.
+local function giveLamp(profile: Profile, lamp: SeasonConfig.Lamp): any
+	local gift = give(profile, lamp.gift)
+	if lamp.also then
+		gift.also = give(profile, lamp.also)
+	end
+	return gift
+end
+
+local function giftGiven(player: Player, profile: Profile)
+	profile.keeps = true
+	publishProgression(player, profile)
+	markChanged(player, profile, true)
+end
+
+--[[ The lamp somebody has pressed, or why it is not to be had, in one word: "notready", "over" (there is no season
+     now), "unknown" (no such lamp), "dark" (not lit yet). ]]
+local function lampFor(profile: Profile?, lamp: any): (SeasonConfig.Lamp?, string?)
+	if not profile then
+		return nil, "notready"
+	elseif not SeasonConfig.isOn(os.time()) then
+		return nil, "over"
+	elseif typeof(lamp) ~= "number" or not SeasonConfig.Lamps[lamp] then
+		return nil, "unknown"
+	elseif lamp > SeasonConfig.litBy(seasonNow(profile).watts) then
+		return nil, "dark"
+	end
+	return SeasonConfig.Lamps[lamp], nil
+end
+
+--[[
+	Takes what lies under a lamp that is lit. The bit and the gift are one step with nothing in it that can wait, so a
+	client that asks two hundred times is given it once. For the evening with a profile that could not be read, as
+	everything that is earned.
+
+	Answers whether it worked, why not in one word (lampFor, and "taken"), and what was given: { kind, id or amount },
+	with `also` for a second thing and `instead` where Scrip stands in for one. Not written out: whoever calls this
+	does that.
+]]
+function ProfileService:takeGift(player: Player, lamp: number): (boolean, string?, any?)
+	local profile = profiles[player]
+	local row, why = lampFor(profile, lamp)
+	if not profile or not row then
+		return false, why, nil
+	end
+	local season = seasonNow(profile)
+	if SeasonConfig.has(season.taken, lamp) then
+		return false, "taken", nil
+	end
+	season.taken = SeasonConfig.with(season.taken, lamp)
+	local gift = giveLamp(profile, row)
+	giftGiven(player, profile)
+	return true, nil, gift
+end
+
+--[[ Buys what lies beside a lit lamp: price, bit and thing in one step, as takeGift. The other words for no are
+     "taken" (bought already), "degraded" (nothing is sold to a profile that will not be saved, the bench's rule),
+     "owned" and "scrip". What is theirs from elsewhere is never paid for: the lamp is marked and costs nothing. ]]
+function ProfileService:buyGift(player: Player, lamp: number): (boolean, string?, any?)
+	local profile = profiles[player]
+	local row, why = lampFor(profile, lamp)
+	local more = if row then row.more else nil
+	if not profile or not row or not more then
+		return false, why or "unknown", nil
+	end
+	local season = seasonNow(profile)
+	local price = more.price or 0
+	if SeasonConfig.has(season.bought, lamp) then
+		return false, "taken", nil
+	elseif profile.degraded and not profile.lent then
+		return false, "degraded", nil
+	elseif hasGift(profile, more) then
+		season.bought = SeasonConfig.with(season.bought, lamp)
+		profile.keeps = true
+		markChanged(player, profile, false)
+		return false, "owned", nil
+	elseif profile.scrip < price then
+		return false, "scrip", nil
+	end
+	profile.scrip -= price
+	season.bought = SeasonConfig.with(season.bought, lamp)
+	local gift = give(profile, more)
+	giftGiven(player, profile)
+	return true, nil, gift
+end
+
+--[[ What is lit on one street and was not taken, given. True when there was anything. Not for a street nobody has
+     been on: its first lamp costs nothing, and everybody who comes long after a season would have a gift of it. ]]
+local function handOut(profile: Profile, season: Season, lamps: { SeasonConfig.Lamp }): boolean
+	if season.watts <= 0 and season.taken == 0 then
+		return false
+	end
+	local left, given = season.watts, false
+	for index, lamp in lamps do
+		if left < lamp.cost then
+			break
+		end
+		left -= lamp.cost
+		if not SeasonConfig.has(season.taken, index) then
+			season.taken = SeasonConfig.with(season.taken, index)
+			giveLamp(profile, lamp)
+			given = true
+		end
+	end
+	return given
+end
+
+--[[
+	The end of a season: every gift of the first row that is lit and was not taken is given by itself. True when
+	something was. Asked at every load and whenever the day is looked at (ProgressionService.rollOver), and it does
+	nothing at all while the season goes on, or with none.
+
+	A season before this one is settled by its own rows, which whoever starts the next leaves in SeasonConfig.Past,
+	{ [id] = its Lamps }. One that is not in there is put aside and kept (see the header). What is given is
+	marked as taken and the row stays, so an older server that knows that season cannot give it a second time.
+]]
+function ProfileService:settleSeason(player: Player): boolean
+	local profile = profiles[player]
+	if not profile or not SeasonConfig.Enabled then
+		return false
+	end
+	local season = seasonNow(profile)
+	local given = SeasonConfig.isOver(os.time()) and handOut(profile, season, SeasonConfig.Lamps)
+	local aside = profile.later.seasons
+	for id, lamps in (SeasonConfig :: any).Past or {} do
+		if typeof(aside[id]) == "table" then
+			local old = seasonRow(id, aside[id])
+			if handOut(profile, old, lamps) then
+				aside[id] = old
+				given = true
+			end
+		end
+	end
+	if given then
+		giftGiven(player, profile)
+	end
+	return given
+end
+
+--[[ Puts a stamp on a map's sheet. True only when it is new and has been written down, which is what SheetService
+     takes for its word to pay for it. For the evening with a profile that could not be read, as a badge is. ]]
+function ProfileService:stamp(player: Player, map: string, stampId: string): boolean
+	local profile = profiles[player]
+	if
+		not profile
+		or not SheetConfig.Enabled
+		or not SheetConfig.isMap(map)
+		or not SheetConfig.get(stampId)
+	then
+		return false
+	end
+	local sheet = profile.sheets[map] or {}
+	if sheet[stampId] then
+		return false
+	end
+	sheet[stampId] = true
+	profile.sheets[map] = sheet
+	profile.keeps = true
+	markChanged(player, profile, false)
+	return true
+end
+
+-- ── texts to the owner ──────────────────────────────────────────────────────
+
+local function dayNow(): number
+	return math.floor(os.time() / ProgressionConfig.QuestPeriod)
+end
+
+--[[ How many texts this player has sent the owner today, and one more. In the profile, so that another server does not
+     begin at none again (Economy/FeedbackService). A day ahead of this server's is one whose clock is a little fast,
+     as with the orders of the day, and its texts count. ]]
+function ProfileService:toldToday(player: Player): number
+	local profile = profiles[player]
+	local day = dayNow()
+	if not profile or (profile.told.day ~= day and profile.told.day ~= day + 1) then
+		return 0
+	end
+	return profile.told.count
+end
+
+function ProfileService:addTold(player: Player)
+	local profile = profiles[player]
+	if not profile then
+		return
+	end
+	local count = ProfileService:toldToday(player)
+	profile.told = {
+		day = if count > 0 then profile.told.day else dayNow(),
+		count = math.min(count + 1, MAX_TOLD),
+	}
+	profile.keeps = true
+	markChanged(player, profile, false)
+end
+
+-- ── the last rounds ─────────────────────────────────────────────────────────
+
+--[[
+	Puts a round at the top of the history, and drops the oldest past HISTORY_ROWS. False when there is no profile
+	to put it into, or it is no round this build can show.
+
+	`instead` is the `when` of a row this one takes the place of: somebody lost their connection, which was
+	written down as they went, and came back and played it to the end (RoundBook). It is one round. Looked for
+	wherever it is by now, because they can have played another one elsewhere in between.
+]]
+function ProfileService:addHistory(player: Player, row: HistoryRow, instead: number?): boolean
+	local profile = profiles[player]
+	local clean = historyRow(row)
+	if not profile or not clean then
+		return false
+	end
+	local history = profile.history
+	if instead then
+		for index, old in history do
+			if old.when == instead and old.mode == clean.mode and old.map == clean.map and not old.won then
+				table.remove(history, index)
+				break
+			end
+		end
+	end
+	table.insert(history, 1, clean)
+	while #history > HISTORY_ROWS do
+		table.remove(history)
+	end
+	profile.keeps = true
+	markChanged(player, profile, false)
+	syncSoon(player)
+	return true
+end
+
+-- Newest first. The rows are the profile's own: they are read and never written.
+function ProfileService:getHistory(player: Player): { HistoryRow }
+	local profile = profiles[player]
+	return if profile then table.clone(profile.history) else {}
 end
 
 -- ── codes ───────────────────────────────────────────────────────────────────
@@ -2901,11 +3958,7 @@ function ProfileService:start()
 			return
 		end
 		-- Collected first: a release yields, and a player can leave while it does.
-		local held = {}
-		for player, profile in profiles do
-			held[player] = profile
-		end
-		for player, profile in held do
+		for player, profile in table.clone(profiles) do
 			-- Final, so the autosave loop, still running through these seconds,
 			-- cannot land a lock-refreshing write after it.
 			task.spawn(letGo, player, profile)

@@ -118,14 +118,27 @@
 	                well, so that buying can be looked at. Paint and charms the
 	                owner always buys
 
+	  Season:<watts>  so many watts on THE STREET for everybody in the server, to look at the lamps and
+	                take what lies there (Season:900). With no season in the game one begins today,
+	                here and until it is taken back. Nothing of it is saved, nor anything else that is
+	                earned while it is on: Season:off puts back what they had (while Smith is on as
+	                well, Smith:off does)
+
+	  Badge:<id>    the card of that badge (Config/BadgeConfig), on every screen here, as if it had just been
+	                earned; Badge:before the one card for everything done before there were badges, with
+	                all of them on it. Nobody gets one by it
+
 	  Guns:<percent>  every gun does so much of its damage to the zombies from now
 	                on, to find out while playing how strong they ought to be.
 	                Guns:70 is weaker by a third, Guns:100 what the game has.
 	                Blades, bombs and fire are not touched
+	  Hard:<difficulty>  the next Classic or Campaign round is Easy, Medium, Hard or
+	                Devil, whatever is voted, and only that one; the vote is
+	                held all the same. Hard:off takes it back
 	  TankHealth:<percent>  the same for the health of every Tank that comes from
 	                now on. One that is up keeps his
 
-	God, Calm, Guns, TankHealth and Puzzle stay set, and Smith until it is switched off or
+	God, Calm, Guns, TankHealth and Puzzle stay set, and Smith and Season until they are switched off or
 	the session ends (Economy/GunsmithService, which gives it to whoever joins as
 	well). They are plain values in this file, off when every Play session
 	starts, never saved and never replicated. The services they change ask
@@ -156,10 +169,12 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
+local BadgeConfig = require(Shared.Config.BadgeConfig)
 local CalloutConfig = require(Shared.Config.CalloutConfig)
 local CampaignConfig = require(Shared.Config.CampaignConfig)
 local EnchantConfig = require(Shared.Config.EnchantConfig)
 local Enums = require(Shared.Enums)
+local HardnessConfig = require(Shared.Config.HardnessConfig)
 local InfectedConfig = require(Shared.Config.InfectedConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
@@ -167,6 +182,15 @@ local RigUtil = require(Shared.Util.RigUtil)
 local Trove = require(Shared.Util.Trove)
 
 local GA = Attributes.Game
+
+-- Which service answers a switch that is about Classic's extras (Config/ClassicConfig).
+local CLASSIC = table.freeze({
+	job = "JobService",
+	boards = "BoardService",
+	stage = "StageService",
+	gold = "FindService",
+	morning = "AtmosphereService",
+}) :: { [string]: string }
 
 local TestSwitches = {}
 
@@ -914,6 +938,19 @@ local function setSmith(value: string, argument: string?): string
 	return "done"
 end
 
+local function setSeason(value: string, argument: string?): string
+	local street = Registry.find("SeasonService")
+	if not street then
+		return refuse(value, "there is no SeasonService")
+	end
+	local ok, text = street:debug(argument)
+	if not ok then
+		return refuse(value, text)
+	end
+	report(value, text)
+	return "done"
+end
+
 --[[ How the Calm line names a kind: its id split into words where the case
      changes ("BacteriaMonster" is "Bacteria Monster"), and the plurals a
      plain "s" gets wrong. ]]
@@ -1286,6 +1323,33 @@ local function setPuzzle(value: string, argument: string?): string
 	return "done"
 end
 
+-- ── Hard ────────────────────────────────────────────────────────────────────
+
+-- How hard the next round is to be, without a vote on it (DifficultyVoteService:want).
+local function setHard(value: string, argument: string?): string
+	local vote = Registry.find("DifficultyVoteService")
+	if not vote or not HardnessConfig.Enabled then
+		return refuse(value, "there is no vote on the difficulty here (HardnessConfig.Enabled)")
+	end
+	local asked = string.lower(argument or "")
+	if asked == "off" then
+		vote:want(nil)
+		report(value, "the next round is what it is voted to be")
+		return "done"
+	end
+	for _, id in HardnessConfig.Order do
+		if string.lower(id) == asked then
+			vote:want(id)
+			report(value, "the next Classic or Campaign round is " .. id .. ", whatever is voted")
+			return "done"
+		end
+	end
+	return refuse(
+		value,
+		"it is Hard:<difficulty> or Hard:off, of " .. listed(table.clone(HardnessConfig.Order))
+	)
+end
+
 -- ── the switch ──────────────────────────────────────────────────────────────
 
 --[[
@@ -1328,11 +1392,17 @@ function TestSwitches:debugTest(value: string): string
 	if key == "smith" then
 		return setSmith(value, argument)
 	end
+	if key == "season" then
+		return setSeason(value, argument)
+	end
 	if key == "guns" then
 		return setShare(value, "Guns", argument)
 	end
 	if key == "tankhealth" then
 		return setShare(value, "TankHealth", argument)
+	end
+	if key == "hard" then
+		return setHard(value, argument)
 	end
 	if key == "wall" then
 		return callWall(value, argument)
@@ -1371,6 +1441,21 @@ function TestSwitches:debugTest(value: string): string
 		report(value, text)
 		return status
 	end
+	if key == "badge" then
+		local before = argument == "before"
+		if not before and not BadgeConfig.get(argument) then
+			return refuse(
+				value,
+				"it is Badge:before, or Badge:<" .. table.concat(BadgeConfig.Order, ", ") .. ">"
+			)
+		end
+		Remotes.Event.BadgeEarned:FireAllClients({
+			ids = if before then table.clone(BadgeConfig.Order) else { argument },
+			before = before,
+		})
+		report(value, "shown to everybody; nobody has earned one by it")
+		return "done"
+	end
 	if key == "tour" then
 		local which = string.lower(argument or "")
 		if which ~= "" and which ~= "paid" then
@@ -1398,14 +1483,28 @@ function TestSwitches:debugTest(value: string): string
 		report(value, text)
 		return status
 	end
+	-- What Classic has besides its waves: each service says itself what it did (`test`), or why not.
+	local classic = CLASSIC[key]
+	if classic then
+		local service = Registry.find(classic)
+		if not service or typeof(service.test) ~= "function" then
+			return refuse(value, classic .. " has nothing to show for that")
+		end
+		local status, text = service:test(key, argument)
+		if status == "refused" then
+			return refuse(value, text)
+		end
+		report(value, text)
+		return status
+	end
 	return refuse(
 		value,
 		string.format(
 			"not a test switch; the values are Book, Book:<%s>, Special, Special:<%s>, Tank, LastLight, Dark, Restock, LootRoom, God (God:on, "
-				.. "God:off), Calm (Calm:on, Calm:off), Smith (Smith:on, Smith:off), Guns:<percent>, TankHealth:<percent>, Wall (Wall:fake), Crying, Nest, EndRound (EndRound:win, EndRound:wipe), Poses "
+				.. "God:off), Calm (Calm:on, Calm:off), Smith (Smith:on, Smith:off), Season:<watts> (Season:off), Guns:<percent>, TankHealth:<percent>, Hard:<Easy, Medium, Hard, Devil> (Hard:off), Badge:<id>, Wall (Wall:fake), Crying, Nest, EndRound (EndRound:win, EndRound:wipe), Poses "
 				.. "(Poses:off, Poses:cycle, Poses:<column>, Poses:down:<name>, Poses:hang:<name>, "
 				.. "Poses:pin:<Kind>:<name>, Poses:up:<name>), Models (Models:<group>, Models:off), Tour (Tour:paid), Intro, "
-				.. "Voices (Voices:Dana), Puzzle (Puzzle:<kind>, Puzzle:<kind>:<level>, Puzzle:off) and Voice:<moment>",
+				.. "Job:<Signal, Power, Nest>, Boards:<n>, Stage:<n>, Gold, Morning, Voices (Voices:Dana), Puzzle (Puzzle:<kind>, Puzzle:<kind>:<level>, Puzzle:off) and Voice:<moment>",
 			enchantNames(),
 			listed(specialKinds())
 		)

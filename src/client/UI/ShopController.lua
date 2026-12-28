@@ -100,6 +100,7 @@ local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
 
+local Covering = require(script.Parent.Covering)
 local FreeCursor = require(script.Parent.FreeCursor)
 local GamepadFocus = require(script.Parent.GamepadFocus)
 local GoalBook = require(script.Parent.GoalBook)
@@ -626,13 +627,13 @@ end
 
 --[[ To the workbench with the gun that lies here, for one that is this player's. It stands where the line
      over the button is, which has nothing to say about a gun one owns but what has just happened: for as
-     long as it says that, the line has the place. Only from the menu, and not while a map vote waits behind
+     long as it says that, the line has the place. Only from the menu, and not while a vote waits behind
      this: the bench opens nowhere else (UI/GunsmithController). ]]
 local function refreshSmith()
-	local menu, vote = Registry.find("MainMenuController"), Registry.find("MapVoteController")
+	local menu = Registry.find("MainMenuController")
 	ui.smith.Visible = menu ~= nil
 		and menu:isOpen() == true
-		and not (vote ~= nil and vote:isOpen() == true)
+		and not Covering.voteUp()
 		and os.clock() >= state.messageUntil
 		and GunsmithConfig.takes(state.selected)
 		and isYours(state.selected)
@@ -1451,12 +1452,10 @@ local function setSuppressed(value: boolean)
 	callController("TouchController", "setVisible", not value)
 end
 
---[[ The way out, and what it leads to: the vote for the next map opens behind
-     whatever is up, and a shop that fills the screen would swallow it whole. ]]
+--[[ The way out, and what it leads to: the votes for the next map and for how hard it is to be
+     open behind whatever is up, and a shop that fills the screen would swallow them whole. ]]
 local function refreshClose()
-	local vote = Registry.find("MapVoteController")
-	-- Until it is decided: the winner stays up for a moment after, and there is nothing left to vote on.
-	local waiting = vote ~= nil and vote:isOpen() and vote:getDecided() == nil
+	local waiting = Covering.voteWaiting()
 	ui.closeLabel.Text = if waiting then "VOTE NOW" else "CLOSE"
 	ui.closeLabel.TextColor3 = if waiting then COLOR.Background else COLOR.TextPrimary
 	ui.close.BackgroundColor3 = if waiting then COLOR.Accent else COLOR.Background
@@ -1528,6 +1527,8 @@ function ShopController:open(category: string?, itemId: string?)
 		     somehow already up would silently ignore the request. ]]
 		renderCategory(state.category)
 		focusItem()
+		-- The shelf has been built anew, and what a controller stood on went with the old one.
+		GamepadFocus.capture(rack:buttonOf(state.selected))
 		return
 	end
 	state.open = true
@@ -1735,6 +1736,10 @@ function ShopController:start()
 		trove:connect(news.OnClientEvent, function()
 			task.defer(refreshClose)
 		end)
+	end
+	local difficulty = Registry.find("DifficultyPage")
+	if difficulty then
+		trove:add(difficulty.changed:connect(refreshClose))
 	end
 
 	trove:add(WayBack.on(gui, function()

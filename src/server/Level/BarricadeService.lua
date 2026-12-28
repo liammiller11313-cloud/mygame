@@ -73,6 +73,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local BarricadeConfig = require(Shared.Config.BarricadeConfig)
+local ClassicConfig = require(Shared.Config.ClassicConfig)
 local DestructionConfig = require(Shared.Config.DestructionConfig)
 local Enums = require(Shared.Enums)
 local MapConfig = require(Shared.Config.MapConfig)
@@ -81,6 +82,9 @@ local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 
 local BA = Attributes.Barricade
+local TEAR = ClassicConfig.Tear
+-- A single piece of wood longer than this from corner to corner has room for a set's worth.
+local WIDE = 13
 local GA = Attributes.Game
 
 local BarricadeService = {}
@@ -101,6 +105,8 @@ type Snapshot = {
 	     said. The planks fly away from it, which on the inside of a door the
 	     horde is coming through means into the room. ]]
 	lastFrom: Vector3?,
+	-- A broken one's decals, signs and lights, as they were (DestructionService:hideLooks).
+	looks: { any }?,
 }
 
 local armed: { Snapshot } = {}
@@ -135,15 +141,27 @@ local BREAK_SPLINTER_BURSTS = 1.5
      door's own, and the blast's violence is already in everything around it. ]]
 local PLANK_POWER = 0.9
 
+--[[ How far off a piece of wood a body begins to look for it: what it reaches, and what it
+     runs until it asks the next time. ]]
+local NEAR = BarricadeConfig.ProbeRange + 6
+
 -- Seeds for the planks, in GoreService's range.
 local SEED_MAX = 2 ^ 31 - 1
 local random = Random.new()
 
+--[[ What still stands, for isNear: where it is, and how far from there a body is still near it. ]]
+local standingAt: { Vector3 } = {}
+local standingReach: { number } = {}
+
 local function refreshProbeList()
 	local live = table.create(#armed)
+	table.clear(standingAt)
+	table.clear(standingReach)
 	for _, entry in armed do
 		if not entry.broken and entry.part.Parent then
 			table.insert(live, entry.part)
+			table.insert(standingAt, entry.part.Position)
+			table.insert(standingReach, entry.part.Size.Magnitude * 0.5 + NEAR)
 		end
 	end
 	probeParams.FilterDescendantsInstances = live
@@ -317,6 +335,30 @@ local function claimedBy(part: BasePart): string?
 	return nil
 end
 
+--[[ A shop sign, a poster or a lamp on a door goes with the door. DestructionService does the
+     same for everything it breaks, so it is asked to do it here as well. ]]
+local function hideLooks(entry: Snapshot)
+	local destruction = Registry.find("DestructionService")
+	if destruction and typeof(destruction.hideLooks) == "function" then
+		entry.looks = destruction:hideLooks(entry.part)
+	end
+end
+
+local function showLooks(entry: Snapshot)
+	local destruction = Registry.find("DestructionService")
+	if entry.looks and destruction and typeof(destruction.showLooks) == "function" then
+		destruction:showLooks(entry.looks)
+	end
+	entry.looks = nil
+end
+
+--[[ Who stands at which wood, by the set of boards it belongs to or by the part itself. A
+     body has one place, which is its until it gives it back, or stops asking for it: one
+     that died or was sent somewhere else must never keep the others out. See claimPlace. ]]
+type Place = { body: Instance, part: BasePart, spot: number, till: number }
+local places: { [Instance]: { Place } } = {}
+local PLACE_LASTS = 3
+
 -- ── arming ──────────────────────────────────────────────────────────────────
 
 --[[ Past this many the scan has almost certainly armed scenery, and says so.
@@ -362,6 +404,7 @@ function BarricadeService:restore()
 			part.Transparency = entry.transparency
 			part.CanCollide = entry.canCollide
 			part.CanQuery = entry.canQuery
+			showLooks(entry)
 			part:SetAttribute(BA.Health, nil)
 			part:SetAttribute(BA.MaxHealth, nil)
 			CollectionService:RemoveTag(part, BarricadeConfig.Tag)
@@ -369,6 +412,7 @@ function BarricadeService:restore()
 	end
 	table.clear(armed)
 	table.clear(byPart)
+	table.clear(places)
 	refreshProbeList()
 end
 
@@ -561,9 +605,17 @@ local function throwPlanks(entry: Snapshot, batch: { any }?)
 	end
 end
 
+--[[ The set of boards a part is a plank of, or the part itself. ]]
+local function setOf(part: BasePart): Instance
+	local parent = part.Parent
+	return if parent and CollectionService:HasTag(parent, Attributes.BoardsTag) then parent else part
+end
+
 local function breakDown(entry: Snapshot, batch: { any }?)
 	local part = entry.part
 	entry.broken = true
+	-- Before the splinters, which are to be seen.
+	hideLooks(entry)
 
 	local emitter = splinters(part)
 	if emitter then
@@ -573,7 +625,8 @@ local function breakDown(entry: Snapshot, batch: { any }?)
 		     nobody can see. ]]
 		Debris:AddItem(emitter.Parent, BarricadeConfig.SplinterLifetime + 0.5)
 	end
-	playSound("Break", part)
+	-- One plank of several gives with a crack of its own, a door with a crash.
+	playSound(if setOf(part) ~= part then "Plank" else "Break", part)
 	throwPlanks(entry, batch)
 
 	part.CanCollide = false
@@ -583,6 +636,162 @@ local function breakDown(entry: Snapshot, batch: { any }?)
 	CollectionService:RemoveTag(part, BarricadeConfig.Tag)
 
 	refreshProbeList()
+end
+
+-- What still stands of the set `part` belongs to.
+local function standingOf(part: BasePart): { BasePart }
+	local set = setOf(part)
+	local found = {}
+	for _, piece in if set == part then { part } else set:GetDescendants() do
+		local entry = byPart[piece]
+		if entry and not entry.broken then
+			table.insert(found, piece)
+		end
+	end
+	return found
+end
+
+--[[
+	A place at a piece of wood for a body that wants to tear at it: true when it has one.
+
+	No more than ClassicConfig.Tear.AtPlank at one plank and AtSet at one set of boards, or a
+	horde stands in itself at a door. One plank has its three: the body gets another one of the
+	same set. A wide single part counts as a set, a door as a plank.
+
+	`wishes` is where along the wood it would like to stand, best first (Infected/Tearing says
+	what the numbers mean), and what comes back is the plank it got and which of those spots.
+	Whoever has a place asks again now and then, or it is gone after PLACE_LASTS.
+]]
+function BarricadeService:claimPlace(
+	part: BasePart,
+	body: Instance,
+	wishes: { number }?
+): (boolean, BasePart?, number?)
+	local entry = byPart[part]
+	if not entry or entry.broken then
+		return false
+	end
+	local now = os.clock()
+	local set = setOf(part)
+	local here = places[set]
+	if not here then
+		here = {}
+		places[set] = here
+	end
+
+	local at: { [BasePart]: number } = {}
+	local taken: { [number]: boolean } = {}
+	local mine: Place? = nil
+	for index = #here, 1, -1 do
+		local place = here[index]
+		if place.body == body then
+			mine = place
+		elseif now > place.till or not place.body.Parent then
+			table.remove(here, index)
+		else
+			at[place.part] = (at[place.part] or 0) + 1
+			taken[place.spot] = true
+		end
+	end
+	local function free(plank: BasePart): boolean
+		return (at[plank] or 0) < TEAR.AtPlank
+	end
+	if mine then
+		mine.till = now + PLACE_LASTS
+		if self:isBarricade(mine.part) then
+			return true, mine.part, mine.spot
+		end
+	elseif #here >= (if set == part and part.Size.Magnitude < WIDE then TEAR.AtPlank else TEAR.AtSet) then
+		return false
+	end
+
+	local plank: BasePart? = if set == part or free(part) then part else nil
+	if not plank then
+		for _, other in standingOf(part) do
+			if free(other) and (not plank or (at[other] or 0) < (at[plank] or 0)) then
+				plank = other
+			end
+		end
+	end
+	if not plank then
+		return false
+	end
+
+	if mine then
+		mine.part = plank
+		return true, plank, mine.spot
+	end
+	local spot = 0
+	for _, wish in wishes or {} do
+		if not taken[wish] then
+			spot = wish
+			break
+		end
+	end
+	if wishes and spot == 0 then
+		return false
+	end
+	table.insert(here, { body = body, part = plank, spot = spot, till = now + PLACE_LASTS })
+	return true, plank, spot
+end
+
+--[[ Gives it back. Without a part, whatever place the body has. ]]
+function BarricadeService:freePlace(part: BasePart?, body: Instance)
+	local set = if part and part.Parent then setOf(part) else nil
+	for key, here in places do
+		if set and key ~= set then
+			continue
+		end
+		for index = #here, 1, -1 do
+			if here[index].body == body then
+				table.remove(here, index)
+			end
+		end
+		if #here == 0 then
+			places[key] = nil
+		end
+	end
+end
+
+--[[ One blow of something that no plank holds up (a Tank, a Charger at a run): what stands of
+     that set comes down at once. False for wood that is no set of boards, which takes its blows
+     by `damage` like everything else. ]]
+function BarricadeService:smash(part: BasePart, from: Vector3?): boolean
+	if not self:isBarricade(part) or setOf(part) == part then
+		return false
+	end
+	local batch = {}
+	local standing = standingOf(part)
+	for _, plank in standing do
+		self:damage(plank, math.huge, from, batch)
+	end
+	if #batch > 0 then
+		Remotes.fireInRange("WorldBroken", part.Position, DestructionConfig.Network.CullDistance, {
+			breaks = batch,
+		})
+	end
+	return true
+end
+
+--[[ Whether any wood that still stands is near enough to be worth a look. A few numbers for
+     each piece and no cast, so that a horde far from all of it pays nothing. ]]
+function BarricadeService:isNear(position: Vector3): boolean
+	for index, at in standingAt do
+		local reach = standingReach[index]
+		if
+			math.abs(at.X - position.X) < reach
+			and math.abs(at.Z - position.Z) < reach
+			and math.abs(at.Y - position.Y) < reach
+		then
+			return true
+		end
+	end
+	return false
+end
+
+--[[ How much still stands. ]]
+function BarricadeService:getStandingCount(): number
+	return #standingAt
 end
 
 --[[
@@ -705,6 +914,54 @@ end
 function BarricadeService:destroy()
 	serviceTrove:destroy()
 	self:restore()
+end
+
+-- ── wood that is put up in the middle of a round ────────────────────────────
+
+--[[
+	One more barricade, with health of its own: a plank somebody nailed up (Level/BoardService). From here on it is
+	one like any other, found by the horde and broken by it. Whoever adds one takes it away again with `remove`; if a
+	new round arms first, `restore` lets go of it with the rest.
+]]
+function BarricadeService:add(part: BasePart, health: number): boolean
+	if not BarricadeConfig.Enabled or byPart[part] or not part.Parent then
+		return false
+	end
+	local entry: Snapshot = {
+		part = part,
+		transparency = part.Transparency,
+		canCollide = part.CanCollide,
+		canQuery = part.CanQuery,
+		broken = false,
+		lastHitAt = 0,
+		lastFrom = nil,
+	}
+	table.insert(armed, entry)
+	byPart[part] = entry
+	part:SetAttribute(BA.MaxHealth, health)
+	part:SetAttribute(BA.Health, health)
+	CollectionService:AddTag(part, BarricadeConfig.Tag)
+	refreshProbeList()
+	return true
+end
+
+--[[ And it is none any more, broken or whole. What it looks like stays as it is: it goes with whoever put it up. ]]
+function BarricadeService:remove(part: BasePart)
+	local entry = byPart[part]
+	if not entry then
+		return
+	end
+	byPart[part] = nil
+	local at = table.find(armed, entry)
+	if at then
+		table.remove(armed, at)
+	end
+	if part.Parent then
+		part:SetAttribute(BA.Health, nil)
+		part:SetAttribute(BA.MaxHealth, nil)
+		CollectionService:RemoveTag(part, BarricadeConfig.Tag)
+	end
+	refreshProbeList()
 end
 
 Registry.register("BarricadeService", BarricadeService)

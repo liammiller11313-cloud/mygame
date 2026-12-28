@@ -74,7 +74,7 @@
 	                   which put both flicks behind 69% and 26% black, so t 0
 	                   waits for SplashController:getCover to come under
 	                   SPLASH_CLEAR instead, about 0.45 s into that fade
-	    the map vote   while its card is up (MapVoteController:isOpen: the card
+	    a vote         while its card is up (UI/Covering's voteUp: the map vote's card
 	                   on screen, the result's hold included). It covers the
 	                   menu for a whole lobby countdown on a fresh server and
 	                   after a wipe, and for the first seconds of the menu after
@@ -159,6 +159,7 @@ local Registry = require(Shared.Util.Registry)
 local Spring = require(Shared.Util.Spring)
 local UITheme = require(Shared.Config.UITheme)
 
+local Covering = require(script.Parent.Covering)
 local MenuFeel = require(script.Parent.MenuFeel)
 local UiMotion = require(script.Parent.UiMotion)
 local UiSound = require(script.Parent.UiSound)
@@ -261,13 +262,11 @@ export type Refs = {
 	     boot, and their resting transparency once it has arrived. ]]
 	navSeparators: { Frame }?,
 	navSeparatorRest: number?,
-	--[[ CAREER's dot on a phone, for the same reason: inked with CAREER's
-	     own cell (navPipCell, one of `nav`), the cell it rides on, and solid
+	--[[ The dots at CAREER's word and at INVENTORY's, for the same reason: each
+	     inked with its own cell (one of `nav`), the cell it rides on, and solid
 	     once the row is up. Without the cell it goes with the first, as the
-	     rule does. Whether it shows at all is MainMenuController's
-	     refreshCareerLine. ]]
-	navPip: Frame?,
-	navPipCell: MenuFeel.Handle?,
+	     rule does. Whether one shows at all is MainMenuController's. ]]
+	navPips: { { pip: Frame, cell: MenuFeel.Handle? } }?,
 }
 
 local MenuIntro = {}
@@ -347,7 +346,7 @@ local function heldBy(): Hold?
 	if ask("SplashController", "isRunning") == true then
 		return "splash"
 	end
-	if ask("MapVoteController", "isOpen") == true then
+	if Covering.voteUp() then
 		return "vote"
 	end
 	local cover = ask("SplashController", "getCover")
@@ -512,15 +511,14 @@ local function drawButtons(self: MenuIntro)
 			end
 		end
 	end
-	--[[ CAREER's dot comes up with CAREER's cell, the fourth, which arrives
-	     three staggers after the first: lit with the first, it sat solid on a
+	--[[ A dot comes up with its own cell, CAREER's being the fifth, which arrives
+	     four staggers after the first: lit with the first, it sat solid on a
 	     cell that was still dark and low. ]]
-	local pip = refs.navPip
-	if pip then
-		local cell = refs.navPipCell
+	for index, each in refs.navPips or {} do
+		local cell = each.cell
 		local ink = 1 - (if cell then cell.intro.text else first)
-		if changed(self, "navPip", ink) then
-			pip.BackgroundTransparency = ink
+		if changed(self, "navPip" .. index, ink) then
+			each.pip.BackgroundTransparency = ink
 		end
 	end
 end
@@ -673,9 +671,10 @@ local function finish(self: MenuIntro, lightsOn: boolean)
 			end
 		end
 	end
-	local pip = refs.navPip
-	if pip and changed(self, "navPip", 0) then
-		pip.BackgroundTransparency = 0
+	for index, each in refs.navPips or {} do
+		if changed(self, "navPip" .. index, 0) then
+			each.pip.BackgroundTransparency = 0
+		end
 	end
 	--[[ The frame at rest. A cold start ending here, even on a press while
 	     the splash's black was still lifting and before GeneratorAt came

@@ -38,6 +38,7 @@ local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
+local Covering = require(script.Parent.Covering)
 local GamepadFocus = require(script.Parent.GamepadFocus)
 local LobbyClock = require(script.Parent.LobbyClock)
 local MENU = require(script.Parent.MainMenuLayout)
@@ -114,9 +115,9 @@ local function isSmall(): boolean
 	return state.small and LOOKING[state.kind] == true and state.kind ~= "Moving"
 end
 
--- The map vote covers the menu, and it opens as two have found each other.
+-- The votes cover the menu, and the first opens as two have found each other.
 local function voting(): boolean
-	return isUp("MapVoteController")
+	return Covering.voteUp()
 end
 
 --[[ Where it hangs, in reference px: under the menu's top bar, where the player's name and

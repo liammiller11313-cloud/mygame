@@ -61,14 +61,17 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local Enums = require(Shared.Enums)
+local EconomyConfig = require(Shared.Config.EconomyConfig)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
 local ProgressionConfig = require(Shared.Config.ProgressionConfig)
 local RecordConfig = require(Shared.Config.RecordConfig)
+local SeasonConfig = require(Shared.Config.SeasonConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local Signal = require(Shared.Util.Signal)
@@ -138,6 +141,10 @@ local state = {
 	     has said. Only for the words over them (ordersKept): what they pay does
 	     not depend on it. ]]
 	day = nil :: number?,
+	--[[ Where THE LONG NIGHT stands (SeasonConfig), nil while there is none, and the stamps on the mission sheets.
+	     Both as of the last sync. ]]
+	season = nil :: { id: string, watts: number, taken: number, bought: number, endsAt: number }?,
+	sheets = {} :: { [string]: { [string]: boolean } },
 	week = nil :: number?,
 	--[[ The gun with the most kills and how many, or nil until there is one. ]]
 	favourite = nil :: { id: string, kills: number }?,
@@ -293,6 +300,23 @@ end
      table but never write to it. Empty until the first sync. ]]
 function ProgressionController:getLifetime(): { [string]: number }
 	return state.lifetime
+end
+
+--[[ THE LONG NIGHT as the server has written it down, or nil: no season, or no sync yet. `taken` and `bought` hold a
+     bit for every lamp (SeasonConfig.has). ]]
+function ProgressionController:getSeason(): {
+	id: string,
+	watts: number,
+	taken: number,
+	bought: number,
+	endsAt: number,
+}?
+	return state.season
+end
+
+-- { [map] = { [stamp] = true } }, never nil.
+function ProgressionController:getSheets(): { [string]: { [string]: boolean } }
+	return state.sheets
 end
 
 -- The gun with the most kills and how many of them, or nil before there is one.
@@ -453,8 +477,14 @@ function ProgressionController:summaryLine(): string
 	if not state.ready then
 		return ""
 	end
-	local line = string.format("LEVEL %d   %s %d", state.level, ProgressionConfig.CurrencySymbol, state.scrip)
+	-- (EconomyConfig.format for the commas, without its dollar sign.)
+	local scrip = string.sub(EconomyConfig.format(state.scrip), 2)
+	local line = string.format("LEVEL %d   %s %s", state.level, ProgressionConfig.CurrencySymbol, scrip)
 	local marker = self:marker()
+	-- On an iPad the three of them went onto two lines. The level is the one that also stands at the top.
+	if marker == "DAILY" or marker == "TIER" or marker == "TITLE" or marker == "MARK" then
+		line = string.format("%s %s", ProgressionConfig.CurrencySymbol, scrip)
+	end
 	if marker == "DAILY" then
 		line ..= "   •  DAILY READY"
 	elseif marker == "TIER" then
@@ -489,8 +519,13 @@ local function liveDelta(quest: ProgressionConfig.Quest, committed: number): num
 		return if next(state.round) then math.max(waveIndex() - committed, 0) else 0
 	end
 	--[[ Read through statOf, the function ProgressionService.questDelta pays
-	     with, so the bar and the payout read the row identically. ]]
+	     with, so the bar and the payout read the row identically. And the waves of
+	     somebody alone through deltaAlone, for the same reason, and only beside a row of
+	     this round's: the number itself outlives the round it is about. ]]
 	return ProgressionConfig.statOf(state.round, quest.stat)
+		+ if next(state.round)
+			then ProgressionConfig.deltaAlone(quest, player:GetAttribute(PA.AloneWave))
+			else 0
 end
 
 --[[ Today's quest set: the server's, in its order. Worked out from this
@@ -564,6 +599,16 @@ end
 --[[ Today's three quests, and the first win of the day after them. ]]
 function ProgressionController:questView(): { QuestView }
 	return viewOf(todaysQuests(), state.quests)
+end
+
+--[[ What the card in a round says for an order that somebody alone gets with waves, or nil for every
+     other order, and for whoever has company or is not in a wave yet. ]]
+function ProgressionController:aloneCard(quest: ProgressionConfig.Quest): string?
+	local alone = tonumber(player:GetAttribute(PA.AloneWave)) or 0
+	if not quest.alonePer or not inRoundWindow() or alone < waveIndex() then
+		return nil
+	end
+	return ProgressionConfig.aloneText(quest, math.max(quest.target - (state.quests[quest.id] or 0), 1))
 end
 
 --[[ The week's three. ]]
@@ -944,6 +989,39 @@ local function takeOrders(list: any, counters: { [string]: number }): { string }
 	return order
 end
 
+-- THE LONG NIGHT and the mission sheets out of a sync. Replaced whole, like the rest: what is not sent is not there.
+local function takeStreet(payload: any)
+	-- Only in Studio, and only while a season is tried out before its day: this side has a copy of the config of its own.
+	if RunService:IsStudio() and typeof(payload.seasonStartsAt) == "number" then
+		SeasonConfig.StartsAt = payload.seasonStartsAt
+	end
+	local season = payload.season
+	state.season = if typeof(season) == "table" and typeof(season.id) == "string"
+		then {
+			id = season.id,
+			watts = math.max(math.floor(tonumber(season.watts) or 0), 0),
+			taken = math.max(math.floor(tonumber(season.taken) or 0), 0),
+			bought = math.max(math.floor(tonumber(season.bought) or 0), 0),
+			endsAt = math.max(math.floor(tonumber(season.endsAt) or 0), 0),
+		}
+		else nil
+	local sheets: { [string]: { [string]: boolean } } = {}
+	if typeof(payload.sheets) == "table" then
+		for map, stamps in payload.sheets do
+			if typeof(map) == "string" and typeof(stamps) == "table" then
+				local kept: { [string]: boolean } = {}
+				for id, there in stamps do
+					if typeof(id) == "string" and there == true then
+						kept[id] = true
+					end
+				end
+				sheets[map] = kept
+			end
+		end
+	end
+	state.sheets = sheets
+end
+
 local function onSynced(payload: any)
 	if typeof(payload) ~= "table" then
 		return
@@ -973,6 +1051,8 @@ local function onSynced(payload: any)
 		else nil
 	questOrder = takeOrders(payload.quests, state.quests)
 	weekOrder = takeOrders(payload.weekly, state.weekly)
+
+	takeStreet(payload)
 
 	--[[ A sync is the server's answer to everything outstanding, including a
 	     claim. Clearing it here rather than only in the award handler means a
@@ -1112,6 +1192,10 @@ function ProgressionController:init()
 		noteLive(starting)
 	end)
 	trove:connect(Workspace:GetAttributeChangedSignal(GA.WaveIndex), function()
+		noteLive(false)
+	end)
+	-- A moment behind it: whether that wave was one alone.
+	trove:connect(player:GetAttributeChangedSignal(PA.AloneWave), function()
 		noteLive(false)
 	end)
 	--[[ Walking out, picking a mode again, and being handed a body or a side all

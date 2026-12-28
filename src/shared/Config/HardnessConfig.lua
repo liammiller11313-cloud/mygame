@@ -131,11 +131,15 @@ HardnessConfig.Default = "Medium"
      level yet. ]]
 HardnessConfig.Newcomers = 4
 
+--[[ How much of a round somebody has to have been in, as a share of its waves, to be paid for how hard it was
+     (server/Economy/NightPay). A late arrival still has all of an ordinary win. ]]
+HardnessConfig.Stay = 0.5
+
 -- The modes that ask.
 HardnessConfig.Modes = table.freeze({ Classic = true, Campaign = true }) :: { [string]: boolean }
 
 --[[ The vote. It opens when the map is known. `Alone` is for somebody by themselves, who has nobody to wait for: their
-     first press settles it. `Settled` is what is left once everybody has voted, and `Show` how long the winner stands. ]]
+     first press settles it. `Settled` is what is left once no vote that is still out could change it, and `Show` how long the winner stands. ]]
 HardnessConfig.Vote = table.freeze({ Seconds = 12, Settled = 2, Show = 1.6 })
 
 --[[ On these a player's own PERSONAL DIFFICULTY (SettingsConfig) does not count: what is paid for living through DEVIL

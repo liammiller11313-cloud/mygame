@@ -62,10 +62,12 @@ local Remotes = require(Shared.Net.Remotes)
 local Rivals = require(Shared.Util.Rivals)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
+local WallyConfig = require(Shared.Config.WallyConfig)
 
 local DeathNotice = require(script.Parent.DeathNotice)
 local HelpClock = require(script.Parent.HelpClock)
 local Identity = require(script.Parent.Identity)
+local KilledBy = require(script.Parent.KilledBy)
 local LensBlood = require(script.Parent.LensBlood)
 local PinCard = require(script.Parent.PinCard)
 local RoundBar = require(script.Parent.RoundBar)
@@ -703,6 +705,11 @@ end
      because the bar under it says only that it is going well. As it is drawn, with
      the name in its colour, and as plain words, which are what is measured. ]]
 local function helpLine(seconds: number): (string, string)
+	if HelpClock.isWally(player) then
+		local rest = if state.survivorState == STATE.LedgeHanging then "PULLING" else "GETTING"
+		rest = string.format(" IS %s YOU UP \194\183 %d", rest, seconds)
+		return Identity.tint("WALLY", WallyConfig.GlowColor) .. rest, "WALLY" .. rest
+	end
 	local helper = HelpClock.helper(player)
 	local rest = string.format(" IS %s \194\183 %d", HELPING[state.survivorState], seconds)
 	return (if helper then Identity.rich(helper) else "SOMEBODY") .. rest,
@@ -749,7 +756,7 @@ local function refreshState()
 		local rivals = Rivals.isOn()
 		statusTitle.Text = if eliminated
 			then if rivals then "YOU ARE OUT" else "OUT FOR THE ROUND"
-			else "YOU ARE DEAD"
+			else KilledBy.title(state.diedAt) or "YOU ARE DEAD"
 		statusTitle.TextColor3 = COLOR.Danger
 		if eliminated or not seconds then
 			line = if eliminated and not rivals
@@ -1599,6 +1606,12 @@ function OverlayController:getCardBox(): (number?, number?, number?, number?)
 	return at.X.Offset - half, at.Y.Offset, at.X.Offset + half, at.Y.Offset + size.Y.Offset
 end
 
+--[[ What got a player who is dead (KilledBy.kind), for the tip that is about it. Nil while they
+     are not, or when nobody can say. ]]
+function OverlayController:getKiller(): string?
+	return if state.survivorState == STATE.Dead then KilledBy.kind(state.diedAt) else nil
+end
+
 --[[ The helicopter cutscene's hold on the screen: everything the takeover
      cards hide, hidden for as long as it runs. Kept apart from the cards so
      that whichever of the two lets go last is the one that gives the HUD back.
@@ -1705,6 +1718,8 @@ end
 function OverlayController:start()
 	trove:connect(Remotes.Event.DamageTaken.OnClientEvent, onDamageTaken)
 	trove:connect(Remotes.Event.ScreenEffect.OnClientEvent, onScreenEffect)
+	-- The death can be on the card before the word who did it.
+	KilledBy.listen(trove, refreshState)
 
 	trove:connect(Remotes.Event.RoundStateChanged.OnClientEvent, function(payload: any)
 		if typeof(payload) ~= "table" or typeof(payload.state) ~= "string" then

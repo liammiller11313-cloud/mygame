@@ -34,6 +34,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
+local Enums = require(Shared.Enums)
 local EventConfig = require(Shared.Config.EventConfig)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
 local MapConfig = require(Shared.Config.MapConfig)
@@ -408,6 +409,27 @@ function Support.teamCentre(): Vector3?
 		end
 	end
 	return if count > 0 then total / count else nil
+end
+
+--[[ Whether this player is one of the people doing what the radio asks for: in the round, whatever
+     state it has left them in. The dead wait for a breather and are paid with
+     everybody else, and so is somebody whose connection dropped, who is back and
+     waiting for theirs: what they did before it is in the count. Somebody who
+     walked out to the menu is not, and neither is somebody who has only been
+     watching. ]]
+function Support.isTakingPart(player: Player): boolean
+	if player:GetAttribute(Attributes.Player.LeftMatch) == true then
+		return false
+	end
+	local survivors = Registry.find("SurvivorService")
+	if not survivors or typeof(survivors.getState) ~= "function" then
+		return false
+	end
+	if survivors:getState(player) ~= Enums.SurvivorState.Spectating then
+		return true
+	end
+	local round = Registry.find("RoundService")
+	return round ~= nil and typeof(round.isComingBack) == "function" and round:isComingBack(player)
 end
 
 return Support

@@ -177,7 +177,7 @@ function PartyPage.new(panel: Frame, trove: any, hooks: Hooks)
 	self.away.LayoutOrder = 900
 	trove:connect(self.away.Activated, function()
 		UiSound.play(AudioConfig.UI.MenuConfirm)
-		self:_inviteAway()
+		self:inviteAway()
 	end)
 	self.shut = self:_button(list, "Shut", "CLOSE THIS PARTY", COLOR.TextSecondary)
 	self.shut.LayoutOrder = 901
@@ -586,17 +586,18 @@ end
 --[[ Roblox's own window, with the party's code in what it sends. Whoever says yes
      arrives with that code and is put into the party (LobbyService's onArrival).
      With no party yet one is opened first and its code waited for; with no code to
-     be had the invitation still brings them to the game. ]]
-function PartyPage:_inviteAway()
+     be had the invitation still brings them to the game. `asItIs` opens none: for
+     WHO IS HERE, which can be up in the middle of a round. ]]
+function PartyPage:inviteAway(asItIs: boolean?)
 	if self.inviting then
 		return
 	end
 	self.inviting = true
 	task.spawn(function()
-		if not self.hooks.party().inParty then
+		if not asItIs and not self.hooks.party().inParty then
 			self.hooks.open()
 		end
-		local ends = os.clock() + CODE_PATIENCE
+		local ends = os.clock() + (if asItIs then 0 else CODE_PATIENCE)
 		while self.hooks.party().code == "" and os.clock() < ends do
 			task.wait(0.1)
 		end

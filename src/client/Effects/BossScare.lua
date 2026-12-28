@@ -2,7 +2,7 @@
 --[[
 	BossScare — you turn a corner and he is there.
 
-	The owner found a sound for that moment for his Bacteria Monster. It is not the
+	The owner found a sound for that moment for their Bacteria Monster. It is not the
 	monster's voice, which everybody hears from where he stands. It is what happens to one
 	player, on their own screen, who has him in front of them and did not a moment ago: the
 	sound is played flat, as music is, and the view starts.

@@ -37,6 +37,16 @@
 
 	And while the game holds its breath (Attributes.Game.HushUntil), the bed alone.
 
+	── CLASSIC GETS HEAVIER ────────────────────────────────────────────────────
+	A Classic round has six parts (ClassicConfig.Stages), and three things say how
+	far it is (ClassicConfig.Music). The drums are a little louder in each part than
+	in the one before. From wave 13 on a wave has no soft bed any more: where nothing
+	is coming it is the low pulse, except while the game holds its breath and in the
+	silence wave 13 opens with, whose whole point it is. And once the flare of Last
+	Light burns, the boss's track plays to the bell, boss or no boss. There are no
+	new recordings in it: it is when and how loud. None of the three is for
+	somebody in the main menu, whose round it is not.
+
 	── AT THE GUNSMITH'S BENCH ─────────────────────────────────────────────────
 	The bench has a track of its own in the place of the bed (`atTheBench`). For
 	whoever sits there from the menu it is all there is, because a round that runs
@@ -89,6 +99,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local MapConfig = require(Shared.Config.MapConfig)
 local AudioConfig = require(Shared.Config.AudioConfig)
+local ClassicConfig = require(Shared.Config.ClassicConfig)
 local DirectorConfig = require(Shared.Config.DirectorConfig)
 local Enums = require(Shared.Enums)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
@@ -346,6 +357,15 @@ local function duckFor(name: string): number
 	return 1
 end
 
+--[[ How loud the drums are in this part of a Classic round, against what they are elsewhere. It changes at the
+     start of a wave, where the drums are down, and by a twentieth or so. ]]
+local function drumsFor(name: string): number
+	if name ~= CUE.Horde or not ClassicConfig.isOn("Music") then
+		return 1
+	end
+	return ClassicConfig.Music.Drums[ClassicConfig.stageOf(state.waveIndex)] or 1
+end
+
 --[[ Equal-power rather than linear across the loop overlap: the tail and the
      head of a track are uncorrelated, so two half-volume copies are audibly
      QUIETER than one full one, and a linear crossfade dips every time round. ]]
@@ -356,7 +376,7 @@ local function applyVolume(name: string, voice: Voice)
 	end
 	-- No master trim here: the group each of these is in already carries it.
 	local slider = if name == CUE.Ambient then 1 else musicScale
-	local base = cue.volume * slider * duckFor(name) * voice.gain
+	local base = cue.volume * slider * duckFor(name) * drumsFor(name) * voice.gain
 
 	for index, sound in voice.sounds do
 		local share: number
@@ -562,6 +582,36 @@ local function applyTrack(name: string)
 	end
 end
 
+--[[ Classic's last waves, for somebody who is in them: the main menu has the round of the others behind it,
+     and gets no more of its music than it always did. ]]
+local function lateInClassic(): boolean
+	if state.waveIndex < ClassicConfig.Music.NoCalmFrom or not ClassicConfig.isOn("Music") then
+		return false
+	end
+	local menu = Registry.find("MainMenuController")
+	return not (menu ~= nil and menu:isOpen() == true)
+end
+
+--[[ Wave 13 opens with the longest silence of the round, for the lights to go out in. WaveEndsAt moves with a
+     pause, so how long the wave has been going is read off it. ]]
+local function inTheSilence(): boolean
+	local wave = GameModeConfig.getWave(state.waveIndex)
+	local stalk = if wave.shape then wave.shape.stalk else nil
+	return stalk ~= nil and state.waveEndsAt - Workspace:GetServerTimeNow() > wave.duration - stalk
+end
+
+-- No soft bed any more: but for that silence, and but for a Witch who sits and cries, as before a wave.
+local function noCalm(): boolean
+	return lateInClassic() and not inTheSilence() and not somebodyMourns()
+end
+
+-- Last Light: the flare is up, and the arrow says EVAC. As LastLightController knows it.
+local function flareBurns(): boolean
+	return state.phase == PHASE.Active
+		and state.waveIndex >= WAVE_COUNT
+		and Attributes.get(Workspace, GA.WaypointLabel, "") == GameModeConfig.Extraction.Label
+end
+
 --[[ What should be playing right now, in priority order. Every branch is a
      state read; nothing here is stateful, so the same inputs always produce the
      same cue and the mixer never has to be told twice. ]]
@@ -593,6 +643,10 @@ local function resolveCue(now: number): string
 	if mapOwnsMusic() then
 		return ""
 	end
+	--[[ Ahead of a panic's drums: the flare calls everybody in, and this is what plays then. ]]
+	if flareBurns() and lateInClassic() then
+		return CUE.TankTheme
+	end
 	--[[ Campaign's escape. The round holds on the finale's last wave until it
 	     ends (FL_WavePhase stays Active through the flight), but the horde is
 	     gone and the drums are not the helicopter coming in: the Director's
@@ -621,9 +675,13 @@ local function resolveCue(now: number): string
 			return CUE.Ambient
 		elseif state.pacing == PACING.BuildUp then
 			-- The quiet at the top of a wave, unless something has just howled.
-			return if now < state.warnedUntil then CUE.Buildup else CUE.Ambient
+			if now < state.warnedUntil or noCalm() then
+				return CUE.Buildup
+			end
+			return CUE.Ambient
 		end
-		return PACING_CUE[state.pacing] or CUE.Ambient
+		local cue = PACING_CUE[state.pacing] or CUE.Ambient
+		return if cue == CUE.Ambient and noCalm() then CUE.Buildup else cue
 	end
 	if phase == PHASE.Prep or phase == PHASE.Breather then
 		--[[ WaveEndsAt is an absolute workspace:GetServerTimeNow() stamp, so the

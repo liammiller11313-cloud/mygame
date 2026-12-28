@@ -56,15 +56,20 @@
 	    crossing a remote is a tier number somebody sets to 20.
 	  * A degraded profile still earns, for the session, and still saves nothing.
 	    That is ProfileService's rule and this file does not get an opinion on it.
+	  * THE LONG NIGHT's watts and the mission sheets are SeasonService's. This file
+	    tells it what was won and finished, at the one place where it is known and
+	    before the write, and sends on what it answers.
 ]]
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local CampaignConfig = require(Shared.Config.CampaignConfig)
+local ClassicConfig = require(Shared.Config.ClassicConfig)
 local EngineCompat = require(Shared.Util.EngineCompat)
 local Enums = require(Shared.Enums)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
@@ -72,7 +77,11 @@ local ProgressionConfig = require(Shared.Config.ProgressionConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local Rivals = require(Shared.Util.Rivals)
+local SeasonConfig = require(Shared.Config.SeasonConfig)
+local SheetConfig = require(Shared.Config.SheetConfig)
 local Trove = require(Shared.Util.Trove)
+
+local NightPay = require(script.Parent.NightPay)
 
 local GA = Attributes.Game
 local XP = ProgressionConfig.Xp
@@ -90,6 +99,7 @@ local CLAIM_COOLDOWN = 0.35
 local WAVE_STAT = "wave"
 local VICTORY_STAT = "victory"
 local CLEAN_ESCAPE_STAT = "cleanEscape"
+local PLAYED_STAT = "played"
 
 --[[ Everybody in a private server got there by a party, its code or the owner's
      own link, so they are together whatever Roblox's friend list says. ]]
@@ -183,6 +193,10 @@ local function rollOver(player: Player): boolean
 		profiles:rollWeek(player, thisWeek())
 		rolled = true
 	end
+	-- And THE LONG NIGHT, when it is over: what is lit and was never taken is theirs now.
+	if profiles:settleSeason(player) then
+		rolled = true
+	end
 	return rolled
 end
 
@@ -210,6 +224,23 @@ local function currentWave(): number
 		return 0
 	end
 	return math.max(math.floor(value), 0)
+end
+
+--[[ THE LONG NIGHT as a client gets it, or nil when there is none: then it draws nothing and says nothing. One that is
+     over is still sent, because its street can be looked at: `endsAt` says that it is. ]]
+local function seasonFor(profiles: any, player: Player): any?
+	local now = os.time()
+	if not SeasonConfig.isOn(now) and not (SeasonConfig.Enabled and SeasonConfig.isOver(now)) then
+		return nil
+	end
+	local season = profiles:getSeason(player)
+	return {
+		id = season.id,
+		watts = season.watts,
+		taken = season.taken,
+		bought = season.bought,
+		endsAt = SeasonConfig.endsAt(),
+	}
 end
 
 --[[ Everything one client needs to draw its own progression, and nothing anybody
@@ -300,6 +331,11 @@ local function snapshotFor(player: Player): any?
 			one sync late, never lost.
 		]]
 		lifetime = profiles:getRecord(player),
+		season = seasonFor(profiles, player),
+		sheets = if SheetConfig.Enabled then profiles:getSheets(player) else nil,
+		--[[ In Studio, a season that is tried out before its day (SeasonService.debug) begins on the server's copy of
+		     the config alone, and the client's own would say that there is none. ]]
+		seasonStartsAt = if RunService:IsStudio() then SeasonConfig.StartsAt else nil,
 	}
 end
 
@@ -501,7 +537,13 @@ local function questDelta(
 	if quest.stat == CLEAN_ESCAPE_STAT then
 		return if cleanEscape(player, row) then 1 else 0
 	end
+	--[[ Whoever gets here took part and did not walk out (onRoundEnded, settleEarly). A round that
+	     was over before its first wave is no match; EVERY MAN FOR THEMSELVES has none to reach. ]]
+	if quest.stat == PLAYED_STAT then
+		return if waveReached >= 1 or Rivals.isOn() then 1 else 0
+	end
 	return ProgressionConfig.statOf(row, quest.stat)
+		+ ProgressionConfig.deltaAlone(quest, player:GetAttribute(Attributes.Player.AloneWave))
 end
 
 -- Whether every one of `orders` is finished in `counters`.
@@ -608,7 +650,11 @@ local function awardRound(player: Player, row: any, waveReached: number, victory
 	if wally then
 		table.insert(bonuses, { id = "wally", xp = XP.Wally })
 	end
-	pay(earned, 0)
+	--[[ And how hard it was. The Scrip goes in with the round's own, and not through a level: it is paid for living
+	     through HARD or DEVIL and for nothing else. ]]
+	local night = NightPay.of(player, victory)
+	local extra = if victory then NightPay.extra(night, XP.Victory) else 0
+	pay(earned + extra, if night then night.scrip else 0)
 
 	--[[ The orders of the day and the week this round was played under. The sets
 	     are read off the profile, not off the clock: see the header. ]]
@@ -633,12 +679,15 @@ local function awardRound(player: Player, row: any, waveReached: number, victory
 
 	local daily, day = profiles:getQuests(player)
 	local finished = settle(ProgressionConfig.questsForDay(day), daily, profiles.addQuestProgress)
-	--[[ The first win of the day is an order everywhere but on the card, where it
-	     is named rather than counted: "2 ORDERS COMPLETE" would hide it. ]]
-	local first = table.find(finished, ProgressionConfig.FirstWin.id)
-	if first then
-		table.remove(finished, first)
-		table.insert(bonuses, 1, { id = ProgressionConfig.FirstWin.id, xp = ProgressionConfig.FirstWin.xp })
+	--[[ The first match and the first win of the day are orders everywhere but on the
+	     card, where they are named rather than counted: "2 ORDERS COMPLETE" would hide
+	     them. The win is put in last, and so comes first. ]]
+	for _, named in { ProgressionConfig.FirstMatch, ProgressionConfig.FirstWin } do
+		local at = table.find(finished, named.id)
+		if at then
+			table.remove(finished, at)
+			table.insert(bonuses, 1, { id = named.id, xp = named.xp })
+		end
 	end
 
 	local weekly, week = profiles:getWeekly(player)
@@ -655,15 +704,54 @@ local function awardRound(player: Player, row: any, waveReached: number, victory
 		if #finishedWeekly > 0 and allDone(weekOrders, (profiles:getWeekly(player))) then
 			kept.weeklies = 1
 		end
-		--[[ Versus sets no bests: half of it is played as the infected, and the
+		--[[ EVERY MAN FOR THEMSELVES leaves its own two counts and nothing else: the boards and
+		     the bests are about surviving together. LeaderboardService never hears of it, so
+		     they are kept here, where whoever ran out of lives early comes by as well.
+
+		     Versus sets no bests: half of it is played as the infected, and the
 		     other half against people. The best round is the number on this very
 		     card, orders and all, so the card and the record always agree. ]]
-		if Attributes.get(Workspace, GA.Mode, GameModeConfig.DefaultMode) ~= GameModeConfig.Modes.Versus then
+		local mode = Attributes.get(Workspace, GA.Mode, GameModeConfig.DefaultMode)
+		if Rivals.isOn() then
+			kept.rivalRounds = 1
+			kept.rivalWins = if victory then 1 else 0
+		elseif mode ~= GameModeConfig.Modes.Versus then
+			local book = Registry.find("StatsService")
+			if book and typeof(book.stayOf) == "function" then
+				kept.wavesSurvived, kept.longestRound = book:stayOf(player, victory)
+			end
+			local round = Registry.find("RoundService")
+			if mode == GameModeConfig.Modes.Campaign and round then
+				kept.bestCampaignWave = round:getCampaignWave()
+			end
 			kept.bestRevives = ProgressionConfig.statOf(row, "revives")
 			kept.bestRound = xpEarned
 			kept.fastestEscape = escapeSeconds(player)
+			if ClassicConfig.Enabled and ClassicConfig.Runs.Enabled then
+				kept.bestRun = ProgressionConfig.statOf(row, "bestRun")
+				kept.bestKills = ProgressionConfig.statOf(row, "kills")
+			end
 		end
 		profiles:recordLifetime(player, kept)
+	end
+
+	--[[ What it lit on THE STREET, and the stamps it put on the sheets. After the orders, which light something as well,
+	     and before the flush like everything else. A mistake in there costs the watts, and not the round. ]]
+	local lit: any = nil
+	local street = Registry.find("SeasonService")
+	if street then
+		local ok, answer = pcall(street.payRound, street, player, row, {
+			waves = waveReached,
+			won = victory,
+			winScale = if night then night.win else 1,
+			orders = #finished,
+			weekly = #finishedWeekly,
+		})
+		if ok then
+			lit = answer
+		else
+			warn(string.format("[ProgressionService] no watts for %s: %s", player.Name, tostring(answer)))
+		end
 	end
 
 	--[[ Paid for: now midnight may take the old orders away. Before the flush, so
@@ -693,6 +781,8 @@ local function awardRound(player: Player, row: any, waveReached: number, victory
 			quests = finished,
 			weekly = finishedWeekly,
 			bonuses = bonuses,
+			night = if night then { hardness = night.hardness, extra = extra, scrip = night.scrip } else nil,
+			season = lit,
 		})
 	end
 end
@@ -928,6 +1018,11 @@ function ProgressionService:settleEarly(player: Player)
 	local stats = Registry.find("StatsService")
 	local rows = if stats then stats:snapshot() else {}
 	task.spawn(awardRound, player, rows[player.Name], currentWave(), false, false)
+end
+
+--[[ Everything of theirs, sent to them again: for whoever has changed something in it that no attribute carries. ]]
+function ProgressionService:sync(player: Player)
+	sync(player)
 end
 
 function ProgressionService:init() end

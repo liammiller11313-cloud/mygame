@@ -6,10 +6,10 @@ Built quality-first: a small number of systems done properly, rather than a broa
 shallow framework. The killing is the product — hit registration, gore, feedback
 and pacing get the attention, and everything else serves them.
 
-**Four ways to play.** *Campaign* gives every map a job: three things to switch on, and a
-way out to hold until it opens. *Classic* is fifteen minutes, fifteen escalating waves, and
-the question of whether anyone is still standing at the end. *Every Man for Themselves* is
-you, the zombies and everybody else, and the last one standing wins. *Versus* splits the
+**Four ways to play.** *Campaign*: work together to light the towers and escape in a helicopter.
+*Classic*: survive to the last wave and loot the loot rooms, in fifteen minutes and fifteen
+waves. *Every Man for Themselves* is Classic, but you also have to survive the other
+players. *Versus* splits the
 server in half and lets the other side play the special infected.
 
 ---
@@ -25,9 +25,14 @@ server in half and lets the other side play the special infected.
 | **Infected** | A common horde built from 13 rig variants, plus the Hunter (pounces and pins), Jockey (rides you and steers), Charger (charges in a straight line you can dodge), Witch (summons the horde and hunts you) and Tank. |
 | **Atmosphere** | The round opens at dusk and is pitch dark by wave 7, driven off the round clock rather than a free-running timer — so the light level always reads as how far through the round you are. The title is meant literally. |
 | **Gunsmith** | A workbench, in the menu and one in every map: 20 parts for Dollars, paint and charms for Scrip, a name of your own, and a level for every gun that opens the next thing. What is put on a gun is on it everywhere. [`docs/GUNSMITH.md`](docs/GUNSMITH.md) |
+| **Inventory** | Everything you own in one place, under the menu's light: the three kits, weapons, cosmetics, name cards, badges and records, with what is new marked once. [`docs/INVENTORY.md`](docs/INVENTORY.md) |
+| **A Classic round** | Six parts with a name each, boards to nail up in doorways, jobs the radio asks for, a golden gun some nights, and it gets light when you hold out. [`docs/CLASSIC.md`](docs/CLASSIC.md) |
+| **The Long Night** | A season: a dark street with thirty lamps, and a gift under every one that your rounds light. The first one runs until February 22, 2027. [`docs/SEASON.md`](docs/SEASON.md) |
+| **Alone** | Wally the Night-Light gets you up when you go down: twice on EASY, once on MEDIUM and HARD, never on DEVIL. Keep him whole. New players press PLAY NOW once and are in a round. [`docs/SOLO.md`](docs/SOLO.md) |
+| **What players say** | HOW WAS THAT ROUND? after a few rounds, a note to the maker of the game at any time, and a page only the owner has to read them on. [`docs/FEEDBACK.md`](docs/FEEDBACK.md) |
 | **UI** | A Left 4 Dead HUD in black, white and orange — survivor bars bottom-left, ammo bottom-right, teammate silhouettes through walls, a wave clock up top, and almost nothing else. |
 
-> **Running a playtest?** Start at [`docs/PLAYTEST_ALPHA_79X.md`](docs/PLAYTEST_ALPHA_79X.md):
+> **Running a playtest?** Start at [`docs/PLAYTEST_ALPHA_80A.md`](docs/PLAYTEST_ALPHA_80A.md):
 > everything new, in the order worth trying it. Playing with somebody on another
 > device is [`docs/PLAYING_WITH_A_FRIEND.md`](docs/PLAYING_WITH_A_FRIEND.md), from the
 > invitation to what to do when one of you drops out.
@@ -159,11 +164,11 @@ something in reach (docs/MAPS_AND_CRATES.md).
 
 ### Sounds
 
-**Every sound id in `src/shared/Config/AudioConfig.lua` is intentionally empty.**
+**Sound ids live in `src/shared/Config/AudioConfig.lua`, and a few are still empty on purpose.**
 Audio asset ids are account-specific and can't be guessed — a made-up number
-either fails to load or pulls in somebody else's unrelated audio. So the game
-runs silent until you fill them in, warning once per missing id and then staying
-quiet.
+either fails to load or pulls in somebody else's unrelated audio. So a sound without
+one is silent, with one warning per missing id. What is still wanted is in
+[`docs/AUDIO_NEEDED.md`](docs/AUDIO_NEEDED.md).
 
 Upload or pick your audio in Studio and paste the ids in. If you're doing it a
 few at a time, this is the order that buys the most:
@@ -183,7 +188,8 @@ reasoning behind it. Nothing is hard-coded elsewhere.
 
 | File | Governs |
 |---|---|
-| `GameModeConfig.lua` | The seven-wave schedule, Versus rules, matchmaking |
+| `GameModeConfig.lua` | The fifteen-wave schedule, Versus rules, matchmaking |
+| `ClassicConfig.lua` | What a Classic round has beside its waves: the parts, the radio's jobs, boards, the golden gun, the morning, each with its own switch |
 | `WeaponConfig.lua` | Damage, RPM, spread, recoil, reloads, falloff, gib bias |
 | `InfectedConfig.lua` | Health, speeds, attacks, awareness, spawn cost, gore |
 | `GameConfig.lua` | Survivor health model, hit regions, shove, hit validation |
@@ -200,6 +206,11 @@ A few worth knowing about:
 - **`GameModeConfig.Waves`** is the shape of a whole round. It's validated at boot
   to total exactly `Classic.TotalDuration`, so if you change a wave's length you
   must change another to match — the timer and the waves can't drift apart.
+- **`GameModeConfig.Matchmaking.LobbyCountdownDecided`** and **`LobbyCountdownAlone`** are the seconds to the next round
+  once everything is voted for (8, and 5 alone). At 20 they do nothing.
+- **`GameModeConfig.Versus.OwnLine`** is a zombie player's own health on the glass.
+- **`GameConfig.Interaction`** keeps USE from reaching through walls (`WallsClient`, `WallsServer`) and has a press that did
+  nothing say why (`SayWhy`).
 - **`DirectorConfig.Pacing`** min/max dwell times control the rhythm inside a
   wave. Shortening `Relax` makes it relentless; lengthening it makes it tense.
 - **`GoreConfig.Scoring`** decides when a body ragdolls, loses a limb, or comes

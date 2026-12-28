@@ -68,6 +68,33 @@ local WallyConfig = table.freeze({
 	GlowRangeEnd = 7,
 	GlowBrightnessStart = 1.8,
 	GlowBrightnessEnd = 0.7,
+
+	--[[
+		── SOMEBODY ALONE ──────────────────────────────────────────────────────────
+		A team of four has nine falls between them and somebody to end each. One player had
+		one fall, and three seconds later the round was over. So in Classic and Campaign he
+		gets somebody up who is alone: after Seconds, which is what a friend takes, and as
+		often in a round as Times says for how hard it is. Nobody is supposed to see the
+		morning on DEVIL.
+
+		Only while he has not been smashed, so the best thing to carry alone is a walrus.
+		He need not have been found: whoever does not know about him yet meets him that
+		way. Whoever comes up has what any revive gives, a third fall is still the last,
+		and it is no revive in anybody's statistics.
+
+		Every Common, and every special that can be shoved, within Clear studs stumbles as
+		from a shove when he is done. Without that one stands up into the same crowd.
+
+		HelperId is what Attributes.Player.HelpedBy says while it is him. No player has it:
+		a test server in Studio counts its own from -1 down.
+	]]
+	Alone = table.freeze({
+		Enabled = true,
+		Seconds = 5,
+		Times = table.freeze({ Easy = 2, Medium = 1, Hard = 1, Devil = 0 }) :: { [string]: number },
+		Clear = 10,
+		HelperId = -7000,
+	}),
 })
 
 return WallyConfig

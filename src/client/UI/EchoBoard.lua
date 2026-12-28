@@ -504,7 +504,8 @@ function EchoBoard._teach(self: any, dt: number)
 	self.hand.show(
 		lamp.Position.X.Offset + lamp.Size.X.Offset / 2,
 		lamp.Position.Y.Offset + lamp.Size.Y.Offset / 2 + self.sheet:px(8) + away,
-		down
+		down,
+		lamp
 	)
 end
 

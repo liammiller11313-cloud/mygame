@@ -30,6 +30,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local AudioConfig = require(Shared.Config.AudioConfig)
 local Enums = require(Shared.Enums)
+local GameModeConfig = require(Shared.Config.GameModeConfig)
 local InfectedConfig = require(Shared.Config.InfectedConfig)
 local Device = require(Shared.Util.Device)
 local Registry = require(Shared.Util.Registry)
@@ -85,6 +86,12 @@ local BLURB = {
      and their modules do not yet take a player's input. Their lines are here
      ready for the day they do, and because the kill feed reads from the same
      table. ]]
+
+-- What none of the rows says: with which button. Under the clock, so it is read while there is time to.
+local HOW = if GameModeConfig.Versus.OwnLine then "JUMP IS YOUR ATTACK" else nil
+local HOW_HEIGHT = if HOW then TEXT.Body + 3 else 0
+-- On a phone or tablet it stands under PAUSE and the people button, which it lay over: a finger has no other way out.
+local UNDER_CORNER = if HOW then 52 else 0
 
 local ROW_HEIGHT = 58
 local ROW_GAP = LAYOUT.ElementGap
@@ -274,16 +281,12 @@ local function buildRows()
 		blurb.Size = UDim2.new(1, -(ROW_WORDS + 8), 0, TEXT.Body)
 		blurb.Text = BLURB[kind] or ""
 
-		local button = Instance.new("TextButton")
-		button.Name = "Hit"
-		button.BackgroundTransparency = 1
-		button.Text = ""
+		-- Reachable without a cursor as well: on a console this screen is the only way
+		-- into a round of Versus.
+		local button = Widgets.button(row, "Hit")
+		Widgets.round(button, SHAPE.Tile)
 		button.Size = UDim2.fromScale(1, 1)
 		button.ZIndex = 4
-		button.Parent = row
-		-- Reachable without a cursor: on a console this screen is the only way
-		-- into a round of Versus.
-		GamepadFocus.style(button)
 
 		local entry = {
 			kind = kind,
@@ -454,7 +457,7 @@ local function update()
 		clockLabel.Text = if chosenName ~= "" and state.queued
 			then string.format("%s IN %d", chosenName, remaining)
 			elseif chosenName ~= "" then string.format("TAP %s AGAIN · %d", chosenName, remaining)
-			else string.format("MATERIALISING IN %d", remaining)
+			else string.format("MATERIALIZING IN %d", remaining)
 		clockLabel.TextColor3 = COLOR.TextSecondary
 	elseif chosenName ~= "" and state.queued then
 		clockLabel.Text = chosenName
@@ -474,7 +477,7 @@ end
 local function placeRoot()
 	if Device.isHandheld() then
 		root.AnchorPoint = Vector2.new(1, 0)
-		root.Position = UDim2.new(1, -LAYOUT.ScreenMargin, 0, LAYOUT.ScreenMargin)
+		root.Position = UDim2.new(1, -LAYOUT.ScreenMargin, 0, LAYOUT.ScreenMargin + UNDER_CORNER)
 	else
 		root.AnchorPoint = Vector2.new(0, 0.5)
 		root.Position = UDim2.new(0, LAYOUT.ScreenMargin, 0.5, 0)
@@ -509,11 +512,21 @@ local function build()
 	clockLabel.Position = UDim2.fromOffset(TEXT_LEFT, LAYOUT.PanelPadding + TEXT.Heading + 6)
 	clockLabel.Size = UDim2.new(1, -TEXT_LEFT * 2, 0, TEXT.Body)
 
+	if HOW then
+		local how = newLabel(root, "How", FONT.Heading, TEXT.Small, COLOR.AccentBright)
+		how.Position = UDim2.fromOffset(TEXT_LEFT, LAYOUT.PanelPadding + TEXT.Heading + 6 + TEXT.Body + 2)
+		how.Size = UDim2.new(1, -TEXT_LEFT * 2, 0, TEXT.Body)
+		how.Text = HOW
+	end
+
 	local rule = Widgets.glow(root, "Rule")
-	rule.Position = UDim2.fromOffset(LAYOUT.PanelPadding, LAYOUT.PanelPadding + TEXT.Heading + TEXT.Body + 11)
+	rule.Position = UDim2.fromOffset(
+		LAYOUT.PanelPadding,
+		LAYOUT.PanelPadding + TEXT.Heading + TEXT.Body + HOW_HEIGHT + 11
+	)
 	rule.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, SHAPE.Glow)
 
-	local rowsTop = LAYOUT.PanelPadding + TEXT.Heading + TEXT.Body + 20
+	local rowsTop = LAYOUT.PanelPadding + TEXT.Heading + TEXT.Body + HOW_HEIGHT + 20
 	rowsFolder = newFrame(root, "Rows", COLOR.Background, 1)
 	rowsFolder.Position = UDim2.fromOffset(LAYOUT.PanelPadding, rowsTop)
 	rowsFolder.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, 4 * ROW_HEIGHT + 3 * ROW_GAP)

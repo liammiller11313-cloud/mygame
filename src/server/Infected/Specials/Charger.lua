@@ -779,6 +779,12 @@ local function hitWall(model: Model, state: State, root: BasePart, travel: numbe
 		return false
 	end
 
+	-- Boards across a door hold up nobody who comes at a run.
+	local barricades: any = Registry.find("BarricadeService")
+	if barricades and barricades:smash(result.Instance, root.Position) then
+		return false
+	end
+
 	local destruction: any = Registry.find("DestructionService")
 	if destruction and typeof(destruction.hit) == "function" then
 		local part = result.Instance

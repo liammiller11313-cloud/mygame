@@ -34,6 +34,12 @@
 	Its faces are drawn on the plate's front under the screen: z 0 on the
 	plate, the origin in the middle of the room the screen leaves.
 
+	── OUT OF BLENDER ──────────────────────────────────────────────────────────
+	The box, the fuse and its case are meshes where the place has them
+	(TowerPuzzleMeshes): the same middle, the same size, the same names. What the
+	game asks for by its place stays a part, unseen (`film`): the box's body, the
+	case's base, and the two the game writes on, the rail and the number plate.
+
 	Nothing runs at require time but the tables.
 ]]
 
@@ -41,6 +47,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GeneratorConfig = require(Shared.Config.GeneratorConfig)
+
+local TowerPuzzleMeshes = require(script.Parent.TowerPuzzleMeshes)
 
 local M = Enum.Material
 local FONT = Enum.Font
@@ -171,6 +179,20 @@ local function lay(model: Model, frame: CFrame, rows: { { any } }, mirrored: boo
 end
 
 TowerPuzzleModels.lay = lay
+
+--[[ The first of `rows` called `name`, unseen, `out` nearer to the reader than it is drawn: a
+     mesh has its looks, and the game still finds it, or writes on it. ]]
+local function film(model: Model, frame: CFrame, rows: { { any } }, name: string, out: number?): BasePart
+	for _, row in rows do
+		if row[1] == name then
+			local part = piece(name, row[2], frame * CFrame.new(0, 0, -(out or 0)) * row[3], row[4], row[5])
+			part.Transparency = 1
+			part.Parent = model
+			return part
+		end
+	end
+	error("no row is called " .. name)
+end
 
 -- A length of wire or pipe from `a` to `b`, as a row.
 local function run(
@@ -400,6 +422,57 @@ local function pocket(part: BasePart)
 	end
 end
 
+-- The number of a box on its plate. Returns what it is written on.
+local function number(part: BasePart, index: number): SurfaceGui
+	local gui = surface(part, PRINT_PIXELS, PRINT_DISTANCE, true)
+	line(gui, string.format("JB-%d", index), 0.04, 0.56, INK, FONT.GothamBlack)
+	return gui
+end
+
+-- What the rail under the face says for a `kind` of face, if anything.
+local function railPrint(part: BasePart, kind: string)
+	local rail = RAIL_PRINT[kind]
+	if rail then
+		line(surface(part, PRINT_PIXELS, PRINT_DISTANCE), rail, 0.16, 0.68, ENGRAVED, FONT.GothamBold)
+	end
+end
+
+-- The drop the mesh of the stand is made for: JunctionHeight less half a box. For any other it is laid out of parts.
+local STAND_DROP = 2.35
+
+--[[ The same cabinet out of its meshes, or nil where they are not all here. The door and the
+     conduit are made for either side, so that what is written on the door can be read on both. ]]
+local function meshCabinet(
+	model: Model,
+	frame: CFrame,
+	kind: string,
+	mount: string,
+	index: number,
+	drop: number,
+	mirrored: boolean
+): BasePart?
+	local door = if mirrored then "BoxDoorLeft" else "BoxDoorRight"
+	local pipe = if mirrored then "BoxPipeRight" else "BoxPipeLeft"
+	if not TowerPuzzleMeshes.has({ "Box", "BoxSigns", door, pipe, "BoxStand" }) then
+		return nil
+	end
+	TowerPuzzleMeshes.lay(model, frame, "Box")
+	TowerPuzzleMeshes.lay(model, frame, door)
+	if mount == "Face" then
+		TowerPuzzleMeshes.lay(model, frame, pipe)
+	elseif mount == "Ground" and math.abs(drop - STAND_DROP) < 0.02 then
+		TowerPuzzleMeshes.lay(model, frame, "BoxStand")
+	elseif mount == "Ground" then
+		lay(model, frame, stand(drop))
+	end
+	railPrint(film(model, frame, CABINET, "Rail", 0.02), kind)
+	if kind ~= "Panel" then
+		TowerPuzzleMeshes.lay(model, frame, "BoxSigns")
+		number(film(model, frame, PLATES, "Box Plate", 0.01), index)
+	end
+	return film(model, frame, CABINET, "Body")
+end
+
 --[[ The cabinet of light tower `index`'s junction box round `frame` (its
      middle, looking out): all of it but the plate, the lamp and the kind's
      face. `mount` is the plan's: a "Ground" box's floor is `drop` under its
@@ -413,6 +486,10 @@ function TowerPuzzleModels.cabinet(
 	drop: number,
 	mirrored: boolean
 ): BasePart
+	local meshes = meshCabinet(model, frame, kind, mount, index, drop, mirrored)
+	if meshes then
+		return meshes
+	end
 	local box = lay(model, frame, CABINET)
 	local door = lay(model, frame * (if mirrored then mirror(HINGE) else HINGE), DOOR, mirrored)
 	if mount == "Ground" then
@@ -426,16 +503,11 @@ function TowerPuzzleModels.cabinet(
 	for stripe = 0, 7 do
 		block(stripes, (stripe * 2 + 0.5) / 16, 0, 1 / 16, 1, HAZARD)
 	end
-	local rail = RAIL_PRINT[kind]
-	if rail then
-		line(surface(box.Rail, PRINT_PIXELS, PRINT_DISTANCE), rail, 0.16, 0.68, ENGRAVED, FONT.GothamBold)
-	end
+	railPrint(box.Rail, kind)
 	-- A torn-open wiring bay's hatch hangs over them; any other face leaves them bare.
 	if kind ~= "Panel" then
 		local plates = lay(model, frame, PLATES)
-		local gui = surface(plates["Box Plate"], PRINT_PIXELS, PRINT_DISTANCE, true)
-		line(gui, string.format("JB-%d", index), 0.04, 0.56, INK, FONT.GothamBlack)
-		line(gui, "240 V   60 HZ", 0.6, 0.34, INK, FONT.GothamBold)
+		line(number(plates["Box Plate"], index), "240 V   60 HZ", 0.6, 0.34, INK, FONT.GothamBold)
 		danger(plates["Danger Plate"])
 	end
 	danger(door["Door Sign"])
@@ -615,7 +687,8 @@ TowerPuzzleModels.FUSE_LIE = 0.24
 
 -- The fuse along `frame`'s X. Returns its glowing element, which carries its light.
 function TowerPuzzleModels.fuse(model: Model, frame: CFrame): BasePart
-	return lay(model, frame, FUSE).Window
+	local made = TowerPuzzleMeshes.lay(model, frame, "Fuse") or lay(model, frame, FUSE)
+	return made.Window
 end
 
 -- ── the case ────────────────────────────────────────────────────────────────
@@ -668,6 +741,9 @@ local SLOT = at(0, 0.713, 0)
 
 -- The case on `frame` (its floor point, its front looking at the ring). Returns its base.
 function TowerPuzzleModels.case(model: Model, frame: CFrame): BasePart
+	if TowerPuzzleMeshes.lay(model, frame, "Case") then
+		return film(model, frame, CASE, "Base")
+	end
 	local base = lay(model, frame, CASE).Base
 	local lid = lay(model, frame * LID_HINGE, LID)
 	local front = surface(base, STENCIL_PIXELS, STENCIL_DISTANCE)

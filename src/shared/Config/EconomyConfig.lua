@@ -112,6 +112,25 @@ EconomyConfig.StartingDollars = 2000
      that alone buys one of the two, and it is still no primary. ]]
 EconomyConfig.TourPay = 500
 
+--[[ On top of what the round itself pays, for the first one somebody ever plays to its end, won or
+     lost. Once in a profile's life, and nothing for anybody who has rounds already. The $2,000 they
+     start on, the tour and a lost round come to about $3,000 together, and the cheapest primary is
+     $3,400: this is the difference, so that a first evening ends with a gun of one's own. 0 is off. ]]
+EconomyConfig.FirstMatchPay = 750
+
+--[[ What somebody in their first rounds spawns with beside their guns, once a round: a row for each
+     round, by how many they have finished. Classic and Campaign only, because in VERSUS and EVERY MAN
+     FOR THEMSELVES it would be against somebody. Three rounds, by when the pads and the crates are
+     known. Survivors/NewcomerKit gives it. ]]
+EconomyConfig.Newcomers = {
+	Enabled = true,
+	Kits = {
+		{ "Medkit", "PainPills" },
+		{ "PainPills" },
+		{ "PainPills" },
+	},
+}
+
 --[[ The ceiling. Not a balance number — a storage one. DataStore values are
      JSON and a number that has been corrupted or tampered into something
      enormous should be clamped on the way in rather than written back out. ]]

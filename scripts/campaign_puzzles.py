@@ -80,10 +80,12 @@ Needs only Python 3, runs isolated (python3 -I), and borrows campaign_ladder.py'
 Luau reader, putting scripts/ on sys.path itself.
 """
 import itertools
+import json
 import math
 import os
 import random
 import re
+import struct
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -114,6 +116,7 @@ FLOW_PATH = ("src", "shared", "Util", "WireFlow.lua")
 ECONOMY_PATH = ("src", "shared", "Config", "EconomyConfig.lua")
 ORDER_PATH = ("src", "server", "Level", "Puzzles", "TowerOrder.lua")
 DEAL_PATH = ("src", "server", "Round", "Campaign", "TowerPuzzleDeal.lua")
+PIECES_PATH = ("src", "server", "Assets", "ImportedPuzzlePieces.lua")
 THINGS_PATH = ("src", "server", "Round", "Campaign", "TowerPuzzleThings.lua")
 
 
@@ -2576,21 +2579,76 @@ def looks_on_tower_checks(rows, centre):
                     corner = pin + posed(corner, swing)
                 # The box looks out along the tower's +Z, and its own front is -Z: half a turn about Y.
                 corners.append((centre.X - corner.X, centre.Y + corner.Y, centre.Z - corner.Z))
-            low, high = [min(axis) for axis in zip(*corners)], [max(axis) for axis in zip(*corners)]
-            for row in rows:
-                size, c = row["size"] * 0.5, row["centre"]
-                if row["clear"]:
-                    continue
-                inset = 0.01  # it may rest against the housing, as its lugs and its flange do
-                into = (
-                    low[0] + inset < c.X + size.X
-                    and high[0] - inset > c.X - size.X
-                    and low[1] + inset < c.Y + size.Y
-                    and high[1] - inset > c.Y - size.Y
-                    and low[2] + inset < c.Z + size.Z
-                    and high[2] - inset > c.Z - size.Z
-                )
-                check(not into, f"the junction box's {match.group(1)} goes into the built-in tower's {row['name']}")
+            clear_of_tower(rows, match.group(1), corners)
+    meshes_on_tower_checks(rows, centre)
+
+
+def clear_of_tower(rows, name, corners):
+    """Whether the box round `corners` goes into no part of the tower."""
+    low, high = [min(axis) for axis in zip(*corners)], [max(axis) for axis in zip(*corners)]
+    for row in rows:
+        size, c = row["size"] * 0.5, row["centre"]
+        if row["clear"]:
+            continue
+        inset = 0.01  # it may rest against the housing, as its lugs and its flange do
+        into = (
+            low[0] + inset < c.X + size.X
+            and high[0] - inset > c.X - size.X
+            and low[1] + inset < c.Y + size.Y
+            and high[1] - inset > c.Y - size.Y
+            and low[2] + inset < c.Z + size.Z
+            and high[2] - inset > c.Z - size.Z
+        )
+        if not check(not into, f"the junction box's {name} goes into the built-in tower's {row['name']}"):
+            return False
+    return True
+
+
+# The box out of Blender, and those of its pieces that hang on the tower's face with the Panel on its -X side, as the rows are drawn.
+MESHES = os.path.join(HERE, "..", "models", "Puzzle-1.glb")
+ON_FACE = ("PZ_Box", "PZ_BoxSigns", "PZ_BoxDoorR", "PZ_BoxPapersR", "PZ_BoxPipeL")
+
+
+def mesh_triangles():
+    """{piece: its triangles in the box's own space}, out of the file the owner imports."""
+    with open(MESHES, "rb") as file:
+        data = file.read()
+    size = struct.unpack("<I", data[12:16])[0]
+    doc, binary = json.loads(data[20 : 20 + size]), data[28 + size :]
+    text = luau.read(*PIECES_PATH)
+
+    def numbers(index, form, count):
+        accessor = doc["accessors"][index]
+        start = doc["bufferViews"][accessor["bufferView"]].get("byteOffset", 0) + accessor.get("byteOffset", 0)
+        return struct.unpack_from(f"<{accessor['count'] * count}{form}", binary, start)
+
+    out = {}
+    for node in doc["nodes"]:
+        if node["name"] not in ON_FACE:
+            continue
+        origin = re.search(rf"^\t{node['name']} = \{{.*?origin = V\(([^)]*)\)", text, re.M | re.S)
+        origin = [float(v) for v in origin.group(1).split(",")] if origin else [0.0, 0.0, 0.0]
+        shift = [a - b for a, b in zip(node.get("translation", [0, 0, 0]), origin)]
+        part = doc["meshes"][node["mesh"]]["primitives"][0]
+        flat = numbers(part["attributes"]["POSITION"], "f", 3)
+        points = [tuple(flat[i + k] + shift[k] for k in range(3)) for i in range(0, len(flat), 3)]
+        kind = {5121: "B", 5123: "H", 5125: "I"}[doc["accessors"][part["indices"]]["componentType"]]
+        order = numbers(part["indices"], kind, 1)
+        out[node["name"]] = [[points[v] for v in order[i : i + 3]] for i in range(0, len(order), 3)]
+    return out
+
+
+def meshes_on_tower_checks(rows, centre):
+    """The same of the box out of Blender, triangle by triangle. A checkout without the models has nothing to measure."""
+    if not os.path.exists(MESHES):
+        return
+    pieces = mesh_triangles()
+    for name in ON_FACE:
+        if not check(name in pieces, f"models/Puzzle-1.glb has no {name}"):
+            continue
+        for triangle in pieces[name]:
+            if not clear_of_tower(rows, name, [(centre.X - x, centre.Y + y, centre.Z - z) for x, y, z in triangle]):
+                break
 
 
 def junction_checks():

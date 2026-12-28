@@ -475,16 +475,17 @@ local function buildTile()
 	countLabel.TextXAlignment = Enum.TextXAlignment.Right
 
 	-- Over the tile and up to a finger's height, whatever the tile is drawn at.
-	tap = Instance.new("TextButton")
-	tap.Name = "Tap"
+	tap = Widgets.button(tile, "Tap")
 	tap.AnchorPoint = Vector2.new(0.5, 1)
 	tap.Position = UDim2.fromScale(0.5, 1)
-	tap.BackgroundTransparency = 1
-	tap.AutoButtonColor = false
 	tap.Selectable = false
-	tap.Text = ""
 	tap.ZIndex = 4
-	tap.Parent = tile
+	-- What of it is seen, and goes dark: the tile and not all that a finger may hit.
+	local plate = Widgets.frame(tap, "Plate", COLOR.Panel, 1)
+	plate.AnchorPoint = Vector2.new(0.5, 1)
+	plate.Position = UDim2.fromScale(0.5, 1)
+	plate.Size = UDim2.new(1, -TILE_GAP, 0, TILE_HEIGHT)
+	Widgets.round(plate, SHAPE.Tile)
 	trove:connect(tap.Activated, function()
 		NotesController:open()
 	end)

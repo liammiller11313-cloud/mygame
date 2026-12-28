@@ -83,7 +83,10 @@ Attributes.Player = table.freeze({
 	--[[ And until when a claw has it standing still: up to here the clock shows what was left
 	     when the claw landed. HelpEndsAt is moved on by the same time. See UI/HelpClock. ]]
 	HelpHeldUntil = "FL_HelpHeldUntil", -- number, server time, 0 for never
-	HelpedBy = "FL_HelpedBy", -- number, the helper's UserId, 0 for nobody
+	HelpedBy = "FL_HelpedBy", -- number, the helper's UserId, 0 for nobody (and WallyConfig.Alone.HelperId for Wally)
+	--[[ The last wave of this round, or of the one that is just over, that began with
+	     nobody else in it, 0 with company from the start: Round/AloneBook. ]]
+	AloneWave = "FL_AloneWave", -- number
 	--[[ A medkit being used, for as long as it is: "Self", or "Friend" while it goes on
 	     somebody else, "" for nobody, and how many seconds the whole of it takes. For
 	     the arms of whoever is healing on everybody else's screen (SurvivorPoseSelect,
@@ -232,6 +235,8 @@ Attributes.Player = table.freeze({
 	WornCard = "FL_WornCard", -- string, a LookConfig id or ""
 	WornColor = "FL_WornColor", -- string, a LookConfig id or ""
 	WornBadges = "FL_WornBadges", -- string, BadgeConfig ids
+	WornLight = "FL_WornLight", -- string, a LookConfig id or "": the color of their flashlight, for everybody
+	Boards = "FL_Boards", -- integer, the boards on their back in Classic (Level/BoardService), 0 to ClassicConfig.Boards.Most
 	--[[ Three more facts about a player that other players' screens draw: the gun
 	     they have the most kills with, how many campaigns they have escaped and
 	     how many marks their service record has. Written by ProfileService from
@@ -437,6 +442,8 @@ Attributes.Infected = table.freeze({
 	     its own has thrown. Every change is one, and each screen draws it (client
 	     Effects/InfectedMotion). A count and not a flag, so two in a row are two. ]]
 	Claw = "FL_Claw",
+	-- integer, counted up like Claw, for a Common that tears at wood (InfectedMotion.tear).
+	Tear = "FL_Tear",
 	--[[ Vector3: the way a shove threw it, flat, as long as the seconds it stumbles for.
 	     Written by InfectedService:stagger; each screen draws the body reel. ]]
 	Shoved = "FL_Shoved",
@@ -470,6 +477,8 @@ Attributes.Pickup = table.freeze({
 	-- What was on a gun somebody dropped, and the name on it: whoever picks it up has both.
 	Build = "FL_Build", -- string, as Attributes.Loadout.PrimaryBuild
 	Tag = "FL_Tag", -- string
+	-- On the one golden gun of a Classic round for as long as nobody has had it (Round/FindService).
+	Gold = "FL_Gold", -- boolean
 	--[[ On the ones nobody supplied a model for, which the game builds itself: the
 	     items in Assets/PickupModels and a gun of its own. Two things on a client
 	     go by it. The outline lies lightly over them (Effects/OutlineController),
@@ -719,6 +728,18 @@ Attributes.Game = table.freeze({
 	HushUntil = "FL_HushUntil", -- number, server time until which nobody new is sent and the music holds its breath
 	RoundEndsAt = "FL_RoundEndsAt", -- number, server time the whole round ends
 	Difficulty = "FL_Difficulty", -- string, a HardnessConfig id: Easy, Medium, Hard, Devil
+	--[[ The one stamp of a mission sheet Wally asks for tonight (SheetConfig), as "Zombieville:Clean", or "". ]]
+	Dare = "FL_Dare", -- string
+	-- Classic: which of its six parts the round is in (ClassicConfig.Stages), 0 outside of it.
+	Stage = "FL_Stage", -- integer
+	--[[ Classic: what the radio asks for (Events/JobService). JobId is "" while it asks for nothing; the counter under
+	     the clock (EventController) shows the rest: "SIGNAL 4 / 20 SECONDS". ]]
+	JobId = "FL_JobId", -- string
+	JobName = "FL_JobName", -- string
+	JobNoun = "FL_JobNoun", -- string
+	JobCount = "FL_JobCount", -- integer
+	JobTarget = "FL_JobTarget", -- integer
+	JobEndsAt = "FL_JobEndsAt", -- number, server time
 	CurrentMap = "FL_CurrentMap", -- string, MapConfig map id
 	MapPhase = "FL_MapPhase", -- string, "Ready" | "Unload" | "Load"
 	--[[
@@ -891,6 +912,27 @@ Attributes.GunBenchTag = "FL_GunBench"
 Attributes.GunBench = table.freeze({
 	Open = "FL_BenchOpen", -- boolean
 })
+
+--[[ Something one holds USE at, that is none of the kinds SurvivorService knows by itself (Round/WorkHolds): the
+     prompt reads what it says from the thing. With Waits it is only words. ]]
+Attributes.Work = table.freeze({
+	Verb = "FL_WorkVerb", -- string
+	Subject = "FL_WorkSubject", -- string
+	Note = "FL_WorkNote", -- string
+	Waits = "FL_WorkWaits", -- boolean
+})
+Attributes.BoardStackTag = "FL_BoardStack" -- the planks at the workbench
+Attributes.BoardsTag = "FL_Boards" -- a set of planks across an opening
+--[[ A place no boards may go near (Level/BoardService puts these down, nobody sees them). Both sides read them, so
+     that the prompt and the server never disagree. ]]
+Attributes.NoBoardsTag = "FL_NoBoards"
+Attributes.Boards = table.freeze({
+	Done = "FL_BoardsDone", -- boolean, on a set: all of it was nailed up once
+	Reach = "FL_NoBoardsReach", -- number, on such a place: how far it counts
+	Why = "FL_NoBoardsWhy", -- string, on such a place: Openings.Why
+})
+Attributes.JobStationTag = "FL_JobStation" -- THE POWER's generator
+Attributes.JobGoalTag = "FL_JobGoal" -- where the radio's job is, for the sign over it
 
 Attributes.EnchantBookTag = "FL_EnchantBook"
 Attributes.EnchantBook = table.freeze({

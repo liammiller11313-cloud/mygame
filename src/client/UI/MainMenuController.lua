@@ -347,6 +347,16 @@ local state = {
 	     polled, because the menu has no reason to know when votes happen and
 	     every reason to get out of the way when one does. ]]
 	voteOpen = false,
+	--[[ Which of the two it is, by name: how hard it is to be is asked right after the map
+	     (UI/DifficultyPage), and for a moment both are up. And whether that is a question
+	     to somebody alone, who is not counted down at. ]]
+	votes = {} :: { [string]: boolean },
+	voteQuiet = false,
+	-- The outcome on the results poster as it was written, and whether that is one to have lived through.
+	outcome = "",
+	verdict = "",
+	survived = false,
+	nightPaid = "",
 	--[[ And has been for long enough that its ground is solid. From then on the
 	     menu is not drawn: it was a whole screen painted for nobody, under
 	     another one, on a tablet that has few to spare. `voteOpenedAt` is which
@@ -395,6 +405,8 @@ local state = {
 	     buildPlay and run by layoutColumns and refreshPlayLine. Held here for
 	     the budget. ]]
 	fitPlayLine = nil :: any,
+	-- PLAY for somebody's first round, and ALL MODES beside it (UI/PlayNow). Nil with that switched off.
+	playNow = nil :: any,
 	booted = false,
 	-- What updateFlicker last wrote to LIGHT and its rule, so it writes only a change.
 	lightShown = -1,
@@ -505,6 +517,7 @@ local function yieldToRound()
 	if now and not state.inRound then
 		MainMenuController:close()
 		callController("MapVoteController", "dismiss")
+		callController("DifficultyPage", "close")
 	end
 	state.inRound = now
 end
@@ -613,6 +626,8 @@ local function pushSuppression(value: boolean)
 	     in Roblox, so an untold button would sit invisible behind the menu and
 	     still be pressable. ]]
 	callController("PauseController", "setButtonVisible", not value)
+	-- And the one beside it, with the people on it: the menu has it in another place (refreshVisibility).
+	callController("PlayerListController", "setButtonVisible", not value)
 	--[[ The round's moments go with the HUD they belong to: a boss card, an IN
 	     THE LIGHT box or a beacon pointing at a teammate means nothing over a
 	     scoreboard, and every one of them draws on its own ScreenGui, so hiding
@@ -671,6 +686,9 @@ end
 	off. (A switch-off made while a cinematic holds them cannot be told from
 	this file's own, so anything that ever turns emotes off belongs here too.)
 	Chat is left alone: the team keeps talking through the escape.
+
+	WITH THE GAME'S OWN LIST (PlayerListConfig, UI/PlayerListController) Roblox's never comes
+	up at all, whatever the three reasons say. What is above about it is for when that is off.
 ]]
 local function applyCoreGui()
 	local fading = false
@@ -680,7 +698,8 @@ local function applyCoreGui()
 		fading = ok and value == true
 	end
 	local cinematic = state.cinematic or fading
-	local listDown = state.suppressed or cinematic
+	local own = require(Shared.Config.PlayerListConfig).Enabled
+	local listDown = own or state.suppressed or cinematic
 	local starterGui = game:GetService("StarterGui")
 	pcall(starterGui.SetCoreGuiEnabled, starterGui, Enum.CoreGuiType.PlayerList, not listDown)
 	local emotes = Enum.CoreGuiType.EmotesMenu
@@ -764,6 +783,12 @@ local function refreshVisibility()
 	)
 	-- And an invitation's card (UI/MenuParty), which must not lie on the vote's buttons.
 	callController("MenuParty", "setActive", lobbyVisible and not state.teleporting, state.voteOpen)
+	-- And the button for who is here (UI/PlayerListController), which has no business under any of those either.
+	callController(
+		"PlayerListController",
+		"setMenu",
+		lobbyVisible and not state.voteOpen and not state.teleporting and not state.covered
+	)
 	resultsRoot.Visible = state.results and not state.teleporting
 	teleportRoot.Visible = state.teleporting
 	setSuppressed(state.open or state.results)
@@ -814,8 +839,12 @@ local function refreshVisibility()
 		end
 	end
 
-	-- ONE COUNTDOWN, in the header: whichever of the two is up now, or HOLD ON.
-	LobbyClock.follow(state.open or state.teleporting, state.voteOpen)
+	-- ONE COUNTDOWN, in the header: whichever of the two is up now, or HOLD ON. (And a phone's results: they have the
+	-- outcome where the chip hangs, and a clock of their own at the foot.)
+	LobbyClock.follow(
+		state.open or state.teleporting or (state.results and state.reveal:isCompact()),
+		state.voteOpen
+	)
 end
 
 --[[
@@ -877,6 +906,9 @@ local function setPage(page: string, back: boolean?)
 	     a pad left pointing at a hidden entry eats every press. refreshVisibility
 	     owns which button that is. ]]
 	refreshVisibility()
+	if state.playNow then
+		MainMenuController:refreshPlayLine(inviteFrom)
+	end
 end
 
 -- ── lobby presentation ──────────────────────────────────────────────────────
@@ -963,7 +995,9 @@ local function refreshMapLine()
 end
 
 local function refreshLobby()
-	lobbyMode.Text = GameModeConfig.modeTitle(lobby.mode, true)
+	--[[ And how hard, once that is decided or while it is being played (UI/HardnessWord): CLASSIC · HARD. ]]
+	lobbyMode.Text =
+		require(script.Parent.HardnessWord).tonight(GameModeConfig.modeTitle(lobby.mode, true), lobby)
 	-- Nobody in EVERY MAN FOR THEMSELVES is on a team of survivors.
 	local who = if lobby.mode == MODES.EveryMan then "PLAYERS" else "SURVIVORS"
 	-- A phone's poster has the pips to say what is being counted, and no room for the word.
@@ -1034,7 +1068,11 @@ local function refreshLobby()
 	     loadout screen — see UI/LobbyClock. Being pulled into a round from
 	     inside a shop with no warning is the bug that giving people time to
 	     browse would otherwise create. ]]
-	LobbyClock.set(if lobby.inProgress then 0 else lobby.endsAt, state.committed or lobby.canStart)
+	-- (Between two halves of Versus the server counts on, for the lobby it would be: the results say when the half begins.)
+	LobbyClock.set(
+		if lobby.inProgress or (state.results and state.halfTime) then 0 else lobby.endsAt,
+		state.committed or lobby.canStart
+	)
 	refreshEntries()
 	-- And PLAY, which says so when somebody else has picked.
 	MainMenuController:refreshPlayLine(inviteFrom)
@@ -1266,9 +1304,30 @@ local function applyPayout(payload: any)
 	if not resultPayout then
 		return
 	end
+	--[[ And where the server says that the round was survived on something else than MEDIUM, the
+	     outcome says so too: SURVIVED ON HARD. The word it stands behind is kept, for the next
+	     poster and for money that comes twice. ]]
+	local hardnessWord = require(script.Parent.HardnessWord)
+	local paid = if state.survived then hardnessWord.paid(payload) else nil
+	local outcome, verdict = hardnessWord.outcome(state.outcome, paid), state.verdict
+	if outcome ~= state.outcome and state.reveal and state.reveal:isCompact() then
+		--[[ A phone's headline shares its line with Roblox's buttons and the clock's place, and twice as
+		     long it would be half as large. There the line under it begins with it: SURVIVED, and
+		     then ON HARD. ]]
+		outcome, verdict = state.outcome, hardnessWord.outcome("", paid) .. ". " .. verdict
+	end
+	if state.outcome ~= "" and (resultOutcome.Text ~= outcome or resultVerdict.Text ~= verdict) then
+		resultOutcome.Text = outcome
+		resultVerdict.Text = verdict
+		-- It is a longer word, and a phone's poster sets it as large as it has room for.
+		if state.results and state.reveal then
+			state.reveal:refit()
+		end
+	end
 	if typeof(payload) ~= "table" then
 		resultPayout.Text = ""
 		resultPayoutLine.Text = ""
+		state.nightPaid = ""
 	else
 		local total = math.max(tonumber(payload.total) or 0, 0)
 		local kills = math.max(tonumber(payload.kills) or 0, 0)
@@ -1302,12 +1361,25 @@ local function applyPayout(payload: any)
 				held ..= " · " .. goal
 			end
 		end
-		resultPayoutLine.Text = string.format(
-			"%s FROM KILLS · %s FOR THE ROUND\n%s",
+		local first = string.format(
+			"%s FROM KILLS · %s FOR THE ROUND",
 			EconomyConfig.format(kills),
-			EconomyConfig.format(bonus),
-			held
+			EconomyConfig.format(bonus)
 		)
+		--[[ What the night itself was worth, which is in the round's part. A phone's line has no room
+		     for all three (phoneChars), and what the kills paid is the one said there all round. ]]
+		local extra = hardnessWord.earned(paid)
+		if extra ~= "" then
+			first = (
+				if state.reveal and state.reveal:isCompact()
+					then EconomyConfig.format(bonus) .. " FOR THE ROUND"
+					else first
+			)
+				.. " · "
+				.. extra
+		end
+		state.nightPaid = extra
+		resultPayoutLine.Text = first .. "\n" .. held
 	end
 	if state.reveal then
 		state.reveal:payout(payload)
@@ -1433,6 +1505,9 @@ local function showResults(payload: any)
 		tracked = tracked,
 	})
 	resultTime.Text = string.format("TIME SURVIVED   %s", clockText(elapsed))
+	-- For applyPayout, which says how hard it was behind it. Never between two halves, nor against others.
+	state.outcome, state.verdict = resultOutcome.Text, resultVerdict.Text
+	state.survived = survived and not everyman
 
 	--[[
 		The payout, if it has arrived.
@@ -1471,6 +1546,8 @@ local function showResults(payload: any)
 		halfTime = state.halfTime,
 		-- No badges for a team where there is none.
 		versus = everyman ~= nil or Attributes.get(Workspace, GA.Mode, "") == MODES.Versus,
+		-- Now, while the record is still what it was before this round.
+		best = require(script.Parent.BestLine).of(payload),
 	})
 
 	--[[ Where this poster goes when its clock runs out, and how long that
@@ -1592,6 +1669,8 @@ function MainMenuController:close()
 		state.results = false
 		confetti:clear()
 		state.reveal:clear()
+		-- As in open(): the round that begins may be over before its first wave, and that one pays nothing.
+		payoutShown = nil
 	end
 	state.open = false
 	--[[ The chip outlives the menu's own ScreenGui by design — it draws above the
@@ -1609,6 +1688,12 @@ function MainMenuController:close()
 	if typing then
 		typing:ReleaseFocus()
 	end
+	-- What SETTINGS had opened over itself. (Not the page at the ready gate, which is the round's own.)
+	local brief: any = Registry.find("BriefController")
+	if brief and brief:isHowTo() then
+		callController("BriefController", "close")
+	end
+	callController("FeedbackPage", "close")
 	--[[ And the PLAY panel, and whatever the row at the foot has up. Left up,
 	     they cover the round the menu has just made way for: LOADOUTS and four
 	     others stayed over a player's own body while the controls under them
@@ -1680,6 +1765,20 @@ function MainMenuController:refreshPlayLine(invitedBy: string?)
 		elseif invited then "PLAY · INVITE"
 		elseif friend ~= "" then "PLAY · " .. friend .. " IS IN"
 		else "PLAY"
+	-- One press and a round, for somebody who has never had one. After an invitation and a friend.
+	if state.playNow then
+		local now, under =
+			state.playNow:words(invited or friend ~= "", state.committed or state.pending ~= "")
+		word, line = now or word, under or line
+		-- And the poster, where nobody has picked and it says what to press.
+		if lobby.awaitingChoice and not (lobby.inProgress or lobby.canStart or state.committed) then
+			-- (Not over the modes themselves: PLAY NOW is on the other page.)
+			lobbyCaption.Text = if state.page == "Modes"
+				then "CHOOSE A MODE TO START"
+				else state.playNow:caption() or "CHOOSE A MODE TO START"
+			lobbyMode.Text = GameModeConfig.modeTitle(self:tonightMode(), true)
+		end
+	end
 	if playLine.Text == line and label.Text == word then
 		return
 	end
@@ -1760,8 +1859,13 @@ end
 	until its result had been held. Deferred, because this is called from the
 	middle of the card showing itself.
 ]]
-function MainMenuController:setVoteOpen(value: boolean)
-	value = value == true
+function MainMenuController:setVoteOpen(value: boolean, who: string?, quiet: boolean?)
+	local name = who or "MapVoteController"
+	state.votes[name] = if value == true then true else nil
+	if name == "DifficultyPage" then
+		state.voteQuiet = value == true and quiet == true
+	end
+	value = next(state.votes) ~= nil
 	if state.voteOpen == value then
 		return
 	end
@@ -1781,6 +1885,7 @@ function MainMenuController:setVoteOpen(value: boolean)
 	end
 	if value and inRound() then
 		task.defer(callController, "MapVoteController", "dismiss")
+		task.defer(callController, "DifficultyPage", "close")
 	end
 end
 
@@ -1861,6 +1966,7 @@ local function requestMode(mode: string)
 		return
 	end
 	state.lastRequestAt = now
+	Widgets.heard(AudioConfig.UI.MenuConfirm)
 	state.pending = mode
 	state.pendingUntil = os.clock() + MENU.PENDING_TIMEOUT
 	setMessage("")
@@ -1907,6 +2013,27 @@ local function playAgain()
 	UiSound.play(AudioConfig.UI.MenuConfirm)
 	MainMenuController:open()
 	requestMode(mode)
+end
+
+--[[ PLAY NOW, from PLAY itself and from Wally's first card (UI/TourController). False where PLAY is not that
+     at this moment, and nothing is asked for. ]]
+function MainMenuController:playNow(): boolean
+	local mode = self:playsNow()
+	if mode then
+		requestMode(mode)
+	end
+	return mode ~= nil
+end
+
+-- The mode it would ask for, or nil.
+function MainMenuController:playsNow(): string?
+	return if state.playNow then state.playNow:mode(lobby) else nil
+end
+
+-- The mode the poster is about: the one PLAY NOW asks for, as long as nobody here has picked one.
+function MainMenuController:tonightMode(): string
+	local free = lobby.awaitingChoice and not (lobby.inProgress or lobby.canStart or state.committed)
+	return (if free then self:playsNow() else nil) or lobby.mode
 end
 
 -- ── round state ─────────────────────────────────────────────────────────────
@@ -1997,7 +2124,7 @@ local function updateCountdown(dt: number)
 	-- Under HOLD ON the menu shows no clock, so there is none to count out loud.
 	state.lastTen:step(
 		dt,
-		if state.teleporting then -1 else whole,
+		if state.teleporting or state.voteQuiet then -1 else whole,
 		remaining,
 		state.intro:isPlaying(),
 		state.voteOpen
@@ -2034,7 +2161,10 @@ local function update(dt: number)
 	     be up with the menu shut. ]]
 	if now >= state.chipCheckAt then
 		state.chipCheckAt = now + MENU.CHIP_POLL
-		LobbyClock.follow(state.open or state.teleporting, state.voteOpen)
+		LobbyClock.follow(
+			state.open or state.teleporting or (state.results and state.reveal:isCompact()),
+			state.voteOpen
+		)
 	end
 
 	if not (state.open or state.results) then
@@ -2066,6 +2196,12 @@ local function update(dt: number)
 			callController("MenuTonight", "step", dt, level)
 			callController("MenuParty", "step", level, state.intro:isPlaying())
 			state.cards:step(dt, level)
+			if
+				state.playNow
+				and state.playNow:step(level, state.intro:isPlaying(), state.committed or state.pending ~= "")
+			then
+				MainMenuController:refreshPlayLine(inviteFrom)
+			end
 		end
 
 		if state.pending ~= "" and now >= state.pendingUntil then
@@ -2094,7 +2230,11 @@ local function update(dt: number)
 			)
 			-- Right under the money, on a poster where everything else is the team's.
 			if state.reveal:isTeam() and payoutShown then
-				resultReturn.Text = "YOURS · " .. resultReturn.Text
+				-- That poster has no second line under the money. On a phone the outcome alone says it.
+				local night = if state.reveal:isCompact() then "" else state.nightPaid
+				resultReturn.Text = "YOURS · "
+					.. (if night ~= "" then night .. " · " else "")
+					.. resultReturn.Text
 			end
 		elseif remaining > 0 then
 			resultReturn.Text = string.format("SECOND HALF IN %d", remaining)
@@ -2328,8 +2468,16 @@ local function buildPlay()
 		     party, a friend's code, a server picked by hand, are three buttons on
 		     that page (see buildModes), so two presses is a round. ]]
 		state.playFeel:release()
-		setPage("Modes")
+		-- And for somebody's first round it is one: see UI/PlayNow.
+		if not MainMenuController:playNow() then
+			setPage("Modes")
+		end
 	end)
+	if require(Shared.Config.TourConfig).PlayNow then
+		state.playNow = require(script.Parent.PlayNow).new(button, state.feel, state.fitPlayLine, function()
+			setPage("Modes")
+		end)
+	end
 end
 
 --[[
@@ -2575,8 +2723,10 @@ end
 	Eight compact entries rather than eight more cards: these are not modes. A
 	mode is a thing you commit to; these are places you visit first.
 
-	GUNSMITH stands behind LOADOUTS, because what one does there is done to the
-	guns one has just picked. CAREER's line is the one entry here that changes —
+	INVENTORY has the place LOADOUTS had, and the kits are the first page of it.
+	With InventoryConfig switched off the row says LOADOUTS again and opens them by
+	themselves. GUNSMITH stands behind it, because what one does there is done to
+	the guns one has just picked. CAREER's line is the one entry here that changes —
 	it carries the level and the Scrip balance, so the number sits on the button
 	that opens the screen explaining it rather than in a fifth corner of the menu.
 ]]
@@ -2585,12 +2735,19 @@ local NAV_ENTRIES = {
 	     advertises a tab which no longer exists is the cheapest kind of lie an
 	     interface tells, and the hardest to notice from inside. ]]
 	{ id = "Shop", title = "SHOP", line = "GUNS  MELEE  PASSES", controller = "ShopController" },
-	{
-		id = "Loadouts",
-		title = "LOADOUTS",
-		line = "THREE KITS  ONE ACTIVE",
-		controller = "LoadoutController",
-	},
+	if require(Shared.Config.InventoryConfig).Enabled
+		then {
+			id = "Inventory",
+			title = "INVENTORY",
+			line = "GUNS  CARDS  BADGES",
+			controller = "InventoryController",
+		}
+		else {
+			id = "Loadouts",
+			title = "LOADOUTS",
+			line = "THREE KITS  ONE ACTIVE",
+			controller = "LoadoutController",
+		},
 	{ id = "Gunsmith", title = "GUNSMITH", line = "PARTS  PAINT  CHARMS", controller = "GunsmithController" },
 	{
 		id = "Abilities",
@@ -2609,7 +2766,21 @@ local NAV_ENTRIES = {
 		line = "GLOBAL  ALL-TIME  TOP 100",
 		controller = "LeaderboardController",
 	},
-	{ id = "Codes", title = "CODES", line = "REDEEM  WHILE  THEY  LAST", controller = "CodesController" },
+	--[[ THE STREET has the place of CODES while a season is on (Shared/Config/SeasonConfig): a ninth word would make
+	     all of them too small on a phone. Codes are typed in from there and from SETTINGS then. ]]
+	if require(Shared.Config.SeasonConfig).isOn(Workspace:GetServerTimeNow())
+		then {
+			id = "Season",
+			title = "THE STREET",
+			line = "30  LAMPS  30  GIFTS",
+			controller = "SeasonController",
+		}
+		else {
+			id = "Codes",
+			title = "CODES",
+			line = "REDEEM  WHILE  THEY  LAST",
+			controller = "CodesController",
+		},
 	{
 		id = "Settings",
 		title = "SETTINGS",
@@ -2750,7 +2921,7 @@ local function buildNav()
 		     Made before MenuFeel takes the cell over, so it rides the cell's
 		     face with the rest of what the cell draws. ]]
 		local pip, word = nil, 0
-		if definition.id == "Career" then
+		if definition.id == "Career" or definition.id == "Inventory" or definition.id == "Season" then
 			pip = Widgets.frame(holder, "Pip", COLOR.Accent, 0)
 			local TextService = game:GetService("TextService")
 			local ok, bounds = pcall(
@@ -2765,6 +2936,26 @@ local function buildNav()
 			word = if ok then bounds.X * 1.04 else TEXT.Large * 2
 			pip.Size = UDim2.fromOffset(MENU.CAREER_PIP, MENU.CAREER_PIP)
 			pip.Visible = false
+			--[[ INVENTORY's is the same square and says that something new is in there which has
+			     not been looked at, on every screen: its line has no words for that. ]]
+			local inventory = if definition.id == "Inventory"
+				then Registry.find("InventoryController")
+				else nil
+			if inventory then
+				local mine = pip
+				trove:add(inventory.changed:connect(function()
+					mine.Visible = inventory:hasNews()
+				end))
+			end
+			-- THE STREET's: a gift hangs there. Its line says how many, or which lamp one is at.
+			local street = if definition.id == "Season" then Registry.find("SeasonController") else nil
+			if street then
+				local mine = pip
+				trove:add(street.changed:connect(function()
+					mine.Visible = street:hasNews()
+					line.Text = street:line()
+				end))
+			end
 		elseif definition.id == "Gunsmith" then
 			--[[ And GUNSMITH's: a gun has reached a level and something on the bench is
 			     there that was not before. Gone once it has been looked at there. ]]
@@ -2801,7 +2992,7 @@ local function buildNav()
 			id = definition.id,
 			-- The panel it opens, so that close can take it down.
 			controller = definition.controller,
-			-- nil on the first cell, and on every cell but CAREER.
+			-- nil on the first cell, and on every cell but CAREER and INVENTORY.
 			separator = separator,
 			pip = pip,
 			word = word,
@@ -2849,10 +3040,13 @@ local function refreshCareerLine()
 				entry.pip.Position = UDim2.new(
 					0.5,
 					math.ceil(entry.word / 2 / layers[1].scale.Scale) + 5,
-					0.5,
-					-MENU.CAREER_PIP * 1.5
+					-- Off a phone the word has a line under it, and stands at the top of the cell.
+					if compactLayout then 0.5 else 0,
+					if compactLayout then -MENU.CAREER_PIP * 1.5 else 1
 				)
-				entry.pip.Visible = compactLayout and gotMarker and marker ~= nil
+				if entry.id == "Career" then
+					entry.pip.Visible = compactLayout and gotMarker and marker ~= nil
+				end
 			end
 		end
 	end
@@ -2905,6 +3099,22 @@ local function buildTeleport()
 	line.TextXAlignment = Enum.TextXAlignment.Center
 	line.ZIndex = 4
 	line.Text = "MOVING YOU TO ANOTHER SERVER"
+
+	-- And one thing to read while it does, another each time.
+	local tip = Widgets.label(teleportLayer, "Tip", FONT.Body, TEXT.Body, COLOR.TextPrimary)
+	tip.AnchorPoint = Vector2.new(0.5, 0)
+	tip.Position = UDim2.new(0.5, 0, 0.5, LAYOUT.PanelPadding * 6 + TEXT.Large)
+	tip.Size = UDim2.new(0.8, 0, 0, TEXT.Body * 2 + 8)
+	tip.TextXAlignment = Enum.TextXAlignment.Center
+	tip.TextYAlignment = Enum.TextYAlignment.Top
+	tip.TextWrapped = true
+	tip.RichText = true
+	tip.ZIndex = 4
+	trove:connect(teleportRoot:GetPropertyChangedSignal("Visible"), function()
+		if teleportRoot.Visible then
+			tip.Text = require(script.Parent.TipLine).forTheWay()
+		end
+	end)
 end
 
 --[[ One scoreboard row. Built hidden and unplaced: where it sits, how wide its
@@ -3244,6 +3454,17 @@ local function layoutColumns(referenceHeight: number, referenceWidth: number)
 		end
 	end
 
+	--[[ TELL SPACECASE201, a strip of tape on the free ground between PLAY and the row of names, over the subtitle's
+	     line where there is one (UI/FeedbackController, which draws none where it does not fit). ]]
+	callController(
+		"FeedbackController",
+		"placeStrip",
+		navRow.Parent,
+		MENU.COLUMN_X * referenceWidth,
+		playTop + playHeight + LAYOUT.ElementGap,
+		navTop - (if compact then LAYOUT.ElementGap else UITheme.Cinema.SubtitleLift + TEXT.Body)
+	)
+
 	--[[
 		THE MODE PAGE: the heading row at the top of the same band, and the cards
 		under it, side by side down to one gap above the nav row.
@@ -3427,6 +3648,18 @@ local function layoutColumns(referenceHeight: number, referenceWidth: number)
 	callController("MenuTonight", "layout", referenceHeight, referenceWidth, topBar, navTop, compact)
 	local tonight = Registry.find("MenuTonight")
 	local sheetLeft = if tonight then tonight:getLeft() else (1 - MENU.COLUMN_X) * referenceWidth
+	-- And PLAY NOW, with ALL MODES where there is room for it (UI/PlayNow).
+	if state.playNow then
+		state.playNow:layout(
+			MENU.COLUMN_X * referenceWidth,
+			playTop,
+			(if compact then MENU.PLAY_WIDTH_COMPACT else MENU.PLAY_WIDTH) * referenceWidth,
+			playHeight,
+			compact,
+			sheetLeft,
+			navTop
+		)
+	end
 	-- The party's row, in the room that is left between the title's line and PLAY.
 	callController(
 		"MenuParty",
@@ -3632,19 +3865,19 @@ local function build()
 	--[[ And the intro, after everything it switches on exists. It writes
 	     nothing until the first open() plays it. ]]
 	local navFeels = {}
-	--[[ And the hairlines between the cells and CAREER's dot, which come up
-	     with the row rather than sitting lit in the dark at boot: the dot
-	     with CAREER's own cell, the one it rides on, so it is never lit on a
-	     cell that has not arrived yet. ]]
+	--[[ And the hairlines between the cells and the two dots, CAREER's and
+	     INVENTORY's, which come up with the row rather than sitting lit in the
+	     dark at boot: each dot with its own cell, the one it rides on, so it is
+	     never lit on a cell that has not arrived yet. ]]
 	local separators = {}
-	local pip, pipCell = nil, nil
+	local pips = {}
 	for _, entry in navEntries do
 		table.insert(navFeels, entry.feel)
 		if entry.separator then
 			table.insert(separators, entry.separator)
 		end
-		if entry.pip and not pip then
-			pip, pipCell = entry.pip, entry.feel
+		if entry.pip then
+			table.insert(pips, { pip = entry.pip, cell = entry.feel })
 		end
 	end
 	--[[ The cinema's handle and the poster's, the tables the intro writes the
@@ -3666,8 +3899,7 @@ local function build()
 		tonight = if tonight then tonight:handle() else nil,
 		navSeparators = separators,
 		navSeparatorRest = MENU.NAV_SEPARATOR,
-		navPip = pip,
-		navPipCell = pipCell,
+		navPips = pips,
 	})
 
 	--[[ The root page is the built state, not just the opened one: the cards are
@@ -3896,6 +4128,12 @@ function MainMenuController:start()
 	     fields changes, or on its slow repeat. ]]
 	for _, key in { GA.CampaignTowersEver, GA.CampaignState } do
 		trove:connect(Workspace:GetAttributeChangedSignal(key), refreshLobby)
+	end
+	-- And how hard the round is, or is going to be, which stands behind its mode.
+	trove:connect(Workspace:GetAttributeChangedSignal(GA.Difficulty), refreshLobby)
+	local difficulty = Registry.find("DifficultyPage")
+	if difficulty then
+		trove:add(difficulty.changed:connect(refreshLobby))
 	end
 	trove:connect(Remotes.Event.HitConfirmed.OnClientEvent, MainMenuStats.onHitConfirmed)
 

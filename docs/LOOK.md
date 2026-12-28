@@ -312,6 +312,10 @@ Everything drawn over the game is round, by its size (`UITheme.Shape`):
   from one round corner to the other.
 - **Nothing to press got smaller.** What takes the tap is still the whole square of the
   tile, corners and half the gap beside it included.
+- **YOUR BEST** stands under REACHED on the results poster, dim, and NEW BEST in orange and a size
+  larger, with one stamp. A phone has no line to spare: YOUR BEST is left out there, and NEW BEST
+  takes the place of the wave's name in REACHED (WAVE 9 OF 15 · NEW BEST), which keeps the line
+  as long as it was.
 
 The crosshair keeps its square ends: its ticks are a few pixels, and a round one would be
 a blur in the middle of the screen.
@@ -548,6 +552,13 @@ Two `scripts/audit.py` checks exist because of bugs in this area:
   (`Active`: the shop's and the gunsmith's `Front`); and a button lies over the words
   beside it. No mouse shows any of this: try every new page with a finger, in Studio's
   device emulator at the least.
+  Two boards of the light towers and generators had the same fault up to alpha79z: the wires of the fuse board and the
+  arrows between the dials of ALIGN EVERY DIAL each hung in a clear sheet over what has to be pressed.
+  The hand that shows how a board is worked hangs inside the button it points at (`BoardSigns.hand`, `on`), for the same
+  reason: over it from outside, it took the very press it was asking for.
+  `tests/rig/scenes/buttons_every.luau` fails on every button that something of its own screen lies over.
+- **Every button answers.** Make it with `Widgets.button` and it goes dark under the finger and ticks by itself. A round
+  or rotated piece drawn in a clear button is named `Plate`, or named with `Widgets.downOn`, or the dark is a square.
 - **A property the class does not have.** Setting one throws, and inside a
   controller's `init()` the boot runner swallows it and reports one failed
   service among forty — the symptom is a layer of the interface that silently

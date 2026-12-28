@@ -189,6 +189,13 @@ RecordConfig.Ladders = table.freeze({
 		rungs = table.freeze({ 1, 5, 10, 25, 50, 100, 250, 500, 1000 }),
 		first = "FIRST VICTORY",
 	}),
+	-- Waves lived to the end of, in Classic and Campaign. The one a team dies in is not one of them.
+	table.freeze({
+		stat = "wavesSurvived",
+		caption = "WAVES SURVIVED",
+		unit = "WAVES",
+		rungs = table.freeze({ 10, 50, 100, 250, 500, 1000, 2500 }),
+	}),
 	table.freeze({
 		stat = "kills",
 		caption = "INFECTED PUT DOWN",
@@ -238,6 +245,22 @@ RecordConfig.Ladders = table.freeze({
 		unit = "WEEKS",
 		rungs = table.freeze({ 1, 4, 12, 26, 52 }),
 		first = "FIRST WEEK",
+	}),
+	--[[ EVERY MAN FOR THEMSELVES by itself: it is no round survived together, so it is in
+	     none of the counts above and on no board. ]]
+	table.freeze({
+		stat = "rivalRounds",
+		caption = "EVERY MAN MATCHES",
+		unit = "EVERY MAN MATCHES",
+		rungs = table.freeze({ 1, 5, 10, 25, 50 }),
+		first = "FIRST EVERY MAN MATCH",
+	}),
+	table.freeze({
+		stat = "rivalWins",
+		caption = "EVERY MAN WINS",
+		unit = "EVERY MAN WINS",
+		rungs = table.freeze({ 1, 5, 10, 25, 50 }),
+		first = "FIRST EVERY MAN WIN",
 	}),
 	--[[ The eight kinds of weapon, each with the same six rungs. Written out
 	     rather than built in a loop, because audit.py reads this file as text. ]]
@@ -301,6 +324,7 @@ RecordConfig.Significance = table.freeze({
 	"escBackrooms",
 	"weeklies",
 	"victories",
+	"rivalWins",
 	"bossKills",
 	"revives",
 	"specialKills",
@@ -314,6 +338,8 @@ RecordConfig.Significance = table.freeze({
 	"pistolKills",
 	"meleeKills",
 	"kills",
+	"wavesSurvived",
+	"rivalRounds",
 	"rounds",
 	"bestWave",
 })
@@ -507,8 +533,12 @@ export type Best = {
 RecordConfig.Bests = table.freeze({
 	table.freeze({ stat = "fastestEscape", caption = "FASTEST ESCAPE", short = "%s ESCAPE", least = true }),
 	table.freeze({ stat = "bestWave", caption = "FURTHEST WAVE", short = "WAVE %s", onLadder = true }),
+	table.freeze({ stat = "bestCampaignWave", caption = "FURTHEST CAMPAIGN WAVE", short = "WAVE %s" }),
 	table.freeze({ stat = "bestRound", caption = "BEST ROUND", short = "%s" }),
+	table.freeze({ stat = "longestRound", caption = "LONGEST SURVIVED", short = "%s SURVIVED" }),
 	table.freeze({ stat = "bestRevives", caption = "MOST REVIVES IN A ROUND", short = "%s REVIVES" }),
+	table.freeze({ stat = "bestRun", caption = "LONGEST RUN", short = "%s IN A ROW" }),
+	table.freeze({ stat = "bestKills", caption = "MOST KILLS IN A ROUND", short = "%s KILLS" }),
 } :: { Best })
 
 --[[ How a best reads: 21:40, 3,146 XP, 7. "" while there is none, which a screen
@@ -518,7 +548,7 @@ function RecordConfig.bestText(stat: string, value: any): string
 	if v <= 0 then
 		return ""
 	end
-	if stat == "fastestEscape" then
+	if stat == "fastestEscape" or stat == "longestRound" then
 		if v >= 3600 then
 			return string.format("%d:%02d:%02d", v // 3600, v % 3600 // 60, v % 60)
 		end

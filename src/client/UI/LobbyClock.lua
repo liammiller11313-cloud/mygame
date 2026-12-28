@@ -47,7 +47,7 @@
 	with the lobby's own number beside it. With the chip up as
 	well, the root page showed the same number twice, so the chip steps aside
 	wherever one of those is on screen and comes back the moment something
-	covers them: a full panel (SHOP, LOADOUTS, ABILITIES, CAREER, RANKS, CODES,
+	covers them: a full panel (SHOP, INVENTORY, ABILITIES, CAREER, RANKS, CODES,
 	SETTINGS, the PLAY panel, anything in UI/Covering), or neither the poster
 	nor the vote being up while the clock is armed — the results poster, say.
 	The countdown is hardly ever off screen; it is only never on it twice. The

@@ -15,6 +15,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local AudioConfig = require(Shared.Config.AudioConfig)
 local GunsmithConfig = require(Shared.Config.GunsmithConfig)
 local ProgressionConfig = require(Shared.Config.ProgressionConfig)
 local UITheme = require(Shared.Config.UITheme)
@@ -142,8 +143,10 @@ function Clipboard.new(parent: Instance, trove: any)
 	bit.holder.Position = UDim2.new(0.5, 0, 1, -8)
 	self.corner = corner
 	trove:connect(corner.Activated, function()
+		Widgets.heard(AudioConfig.UI.MenuPage)
 		self:turn(not self.turned)
 	end)
+	Widgets.downOn(corner, bit.holder)
 	return self
 end
 

@@ -177,6 +177,9 @@ local hideAt = 0
      the team has got, and how much of that the counter is showing. ]]
 local bonus = {
 	on = false,
+	-- The job's id when it is one of the radio's jobs that is counted, else "". See counted.
+	what = "",
+	job = false,
 	goal = "",
 	count = -1,
 	target = 0,
@@ -416,15 +419,36 @@ local function hold()
 	bonus.upUntil = os.clock() + HOLD_SECONDS
 end
 
+--[[ What there is to count, or nil: what the radio asks for in Classic (Events/JobService), by its id, or the bonus. The
+     two never run together, and a job goes first. The counter below is the same for both, and is called the bonus's in
+     what follows because that was here first. ]]
+local function counted(): string?
+	local job = Workspace:GetAttribute(GA.JobId)
+	if typeof(job) == "string" and job ~= "" then
+		return job
+	end
+	return if Workspace:GetAttribute(GA.EventId) == ID.BonusObjective then "" else nil
+end
+
+-- The attributes that say how far it is: the goal, the count, the target and the end.
+local COUNTS = table.freeze({
+	job = table.freeze({ GA.JobNoun, GA.JobCount, GA.JobTarget, GA.JobEndsAt }),
+	bonus = table.freeze({ GA.EventGoal, GA.EventCount, GA.EventTarget, GA.EventEndsAt }),
+})
+
 --[[ What Workspace says of the bonus, onto the counter. Called when any of it
      changes, so it writes the count once per change and never on a clock. ]]
 local function readBonus()
 	if not bonus.on then
 		return
 	end
-	local goal = Workspace:GetAttribute(GA.EventGoal)
-	local count = tonumber(Workspace:GetAttribute(GA.EventCount)) or 0
-	local target = tonumber(Workspace:GetAttribute(GA.EventTarget)) or 0
+	local from = if bonus.job then COUNTS.job else COUNTS.bonus
+	local goal = Workspace:GetAttribute(from[1])
+	local count = tonumber(Workspace:GetAttribute(from[2])) or 0
+	local target = tonumber(Workspace:GetAttribute(from[3])) or 0
+	if bonus.job then
+		counterWord.Text = tostring(Workspace:GetAttribute(GA.JobName) or "")
+	end
 	if typeof(goal) ~= "string" or goal == "" or target <= 0 then
 		-- The event and its numbers are separate attributes; the rest are on their way.
 		return
@@ -477,7 +501,7 @@ local function stepBonus(dt: number)
 	if not bonus.on or bonus.target <= 0 then
 		return
 	end
-	local endsAt = tonumber(Workspace:GetAttribute(GA.EventEndsAt)) or 0
+	local endsAt = tonumber(Workspace:GetAttribute(if bonus.job then GA.JobEndsAt else GA.EventEndsAt)) or 0
 	if Workspace:GetAttribute(GA.Paused) == true then
 		bonus.stillUntil = os.clock() + PAUSE_SETTLE
 	end
@@ -515,11 +539,15 @@ end
 --[[ Whether the bonus is running, off FL_EventId, so a player who drops in
      halfway through has its counter as well. Neither half does anything the
      second time. ]]
-local function setBonus(on: boolean)
-	if bonus.on == on then
+local function setBonus(what: string?)
+	local on = what ~= nil
+	if bonus.on == on and (not on or bonus.what == what) then
 		return
 	end
 	bonus.on = on
+	bonus.what = what or ""
+	bonus.job = on and what ~= ""
+	counterWord.Text = "BONUS"
 	bonus.goal = ""
 	bonus.count = -1
 	bonus.target = 0
@@ -754,7 +782,7 @@ local function refreshWorld()
 		stopRain()
 	end
 
-	setBonus(id == ID.BonusObjective)
+	setBonus(counted())
 	if bonus.on then
 		-- Its banner says all of this and more, to a joiner and to everybody else.
 		return
@@ -878,7 +906,10 @@ function EventController:start()
 	--[[ The state, which is what a joiner reads and what an ending event
 	     clears. The banner's remote only ever fires for people who were here. ]]
 	trove:connect(Workspace:GetAttributeChangedSignal(GA.EventId), refreshWorld)
-	for _, name in { GA.EventGoal, GA.EventCount, GA.EventTarget } do
+	trove:connect(Workspace:GetAttributeChangedSignal(GA.JobId), refreshWorld)
+	for _, name in
+		{ GA.EventGoal, GA.EventCount, GA.EventTarget, GA.JobName, GA.JobNoun, GA.JobCount, GA.JobTarget }
+	do
 		trove:connect(Workspace:GetAttributeChangedSignal(name), readBonus)
 	end
 	-- A wave ending or starting is what a phone's counter makes way for. See counterInTheWay.
@@ -889,7 +920,12 @@ function EventController:start()
 	     un-scheduled. The bonus's clock is on the same one. ]]
 	trove:connect(RunService.Heartbeat, function(dt: number)
 		if hideAt > 0 and os.clock() >= hideAt then
-			hide()
+			-- An event that ran beside a job has had its name read: the job's counter comes back.
+			if bonus.on and bonus.up then
+				raise("Counter")
+			else
+				hide()
+			end
 		end
 		stepBonus(dt)
 		stepFade()
