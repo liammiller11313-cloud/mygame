@@ -40,3 +40,6 @@ same DisplayOrder and lies in front only when it was made later.
   that change to `UI/ThingPicture` (`ThingPicture.coat`, `ThingPicture.hang`). New paints without a pattern there show their two colors.
 - MISSIONS appears by itself as soon as `UI/Season/Sheets.lua` is there and `SheetConfig.Enabled` is on. Tried with the sheets' own page:
   street_missions, pc1080, iphone14, pcpad and up17.
+- `scripts/screen_edges.py`: one line for `FL_Season` in `SCREENS`.
+- `scripts/remotes.py` still names `FeedbackPage` as dead: that is the feedback part's.
+- It also names `TakeGift`, `BuyGift` and `GiftTaken` until the watts part (Economy/SeasonService) is in the same tree.

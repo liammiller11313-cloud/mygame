@@ -53,3 +53,9 @@ while a Witch cries), and once the flare of Last Light burns the Tank's track pl
 ## README.md
 
 Nothing beyond the feature list: "Classic has six parts, each named on the card of its first wave, and it gets light when you hold out."
+
+## Checks that pin exact source text
+
+`scripts/campaign_ladder.py` (three lines: WaveChanged's fields, the break's line, the victory line) and
+`scripts/campaign_towers.py` (StatsService's allow-list) hold RoundService and StatsService word for word. They are
+moved along with this change; whoever joins another part that touches the same lines moves them again.

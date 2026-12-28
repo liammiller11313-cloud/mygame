@@ -1468,8 +1468,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
  end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/BadgeCard.lua joined/tree/src/client/UI/BadgeCard.lua
 --- base/src/client/UI/BadgeCard.lua	1970-01-01 00:00:00.000000000 +0000
-+++ joined/tree/src/client/UI/BadgeCard.lua	2026-12-28 06:45:55.658626058 +0000
-@@ -0,0 +1,608 @@
++++ joined/tree/src/client/UI/BadgeCard.lua	2026-12-28 07:15:10.141441832 +0000
+@@ -0,0 +1,610 @@
 +--!nonstrict
 +--[[
 +	BadgeCard — what comes up when a badge has been earned. Registered as "BadgeController".
@@ -1513,6 +1513,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +local AudioConfig = require(Shared.Config.AudioConfig)
 +local BadgeConfig = require(Shared.Config.BadgeConfig)
 +local Enums = require(Shared.Enums)
++local InventoryConfig = require(Shared.Config.InventoryConfig)
 +local Registry = require(Shared.Util.Registry)
 +local Remotes = require(Shared.Net.Remotes)
 +local Trove = require(Shared.Util.Trove)
@@ -1773,7 +1774,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	local title = if #ids == 1
 +		then "A BADGE FOR WHAT YOU HAVE DONE SO FAR"
 +		else string.format("%d BADGES FOR WHAT YOU HAVE DONE SO FAR", #ids)
-+	local foot = "SEE THEM IN YOUR INVENTORY"
++	-- (With INVENTORY switched off there is nowhere to look at them.)
++	local foot = if InventoryConfig.Enabled then "SEE THEM IN YOUR INVENTORY" else "THEY ARE YOURS FOR GOOD"
 +	local widest = math.min(WIDEST, room)
 +	local inside = widest - PAD * 2
 +	-- As many in a row as fit, and rows that are about as long as each other.
@@ -20358,8 +20360,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenarios/badges_rounds.luau joined/tree/tests/rig/scenarios/badges_rounds.luau
 --- base/tests/rig/scenarios/badges_rounds.luau	1970-01-01 00:00:00.000000000 +0000
-+++ joined/tree/tests/rig/scenarios/badges_rounds.luau	2026-12-28 07:07:28.721460189 +0000
-@@ -0,0 +1,150 @@
++++ joined/tree/tests/rig/scenarios/badges_rounds.luau	2026-12-28 07:15:49.575257930 +0000
+@@ -0,0 +1,140 @@
 +--[[
 +	badges_rounds — real rounds, begun by people who press PLAY and ended by RoundService itself: which badge each end
 +	is worth, to whom, and that nobody gets one a step before. Needs ProfileService's badges.
@@ -20408,13 +20410,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +					table.insert(line, id)
 +				end
 +			end
-+			S.expect(
-+				table.concat(line, " ") == want,
-+				"%s, %s: was told [%s]",
-+				when,
-+				c.name,
-+				table.concat(line, " ")
-+			)
++			S.expect(table.concat(line, " ") == want, "%s, %s: was told [%s]", when, c.name, table.concat(line, " "))
 +		end
 +
 +		local function begin(clients, mode: string, hardness: string)
@@ -20467,11 +20463,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +		S.leave(ben)
 +		begin({ ana }, "Classic", "Devil")
 +		finish("Victory")
-+		is(
-+			ana,
-+			"FirstNight FirstLight AlphaSurvivor AllAlone SurvivedHard SurvivedDevil",
-+			"won alone on DEVIL"
-+		)
++		is(ana, "FirstNight FirstLight AlphaSurvivor AllAlone SurvivedHard SurvivedDevil", "won alone on DEVIL")
 +
 +		-- A Campaign: whoever got on the helicopter.
 +		S.leave(ana)
@@ -21806,8 +21798,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenarios/joined_evening.luau joined/tree/tests/rig/scenarios/joined_evening.luau
 --- base/tests/rig/scenarios/joined_evening.luau	1970-01-01 00:00:00.000000000 +0000
-+++ joined/tree/tests/rig/scenarios/joined_evening.luau	2026-12-28 07:04:06.055216111 +0000
-@@ -0,0 +1,301 @@
++++ joined/tree/tests/rig/scenarios/joined_evening.luau	2026-12-28 07:15:49.347257917 +0000
+@@ -0,0 +1,262 @@
 +--[[
 +	joined_evening — one evening from the first step to the last, on one server, with everything that came new in alpha
 +	80a in the order a player meets it: join, PLAY, the vote for the map, HOW HARD IS TONIGHT?, the round, what the
@@ -21816,8 +21808,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +]]
 +
 +-- Somebody who has played for a while: high enough for a card, with next to no Scrip.
-+local PROFILE =
-+	{ version = 1, xp = 60000, scrip = 110, dollars = 500, tourPaid = true, lifetime = { rounds = 4 } }
++local PROFILE = { version = 1, xp = 60000, scrip = 110, dollars = 500, tourPaid = true, lifetime = { rounds = 4 } }
 +local STORE = "FL_Profiles_v1"
 +
 +return {
@@ -21897,10 +21888,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +		local all = { ana, ben }
 +		ready(ana, ben)
 +		S.expect(#synced(ana).history == 0 and ana.attr("FL_WornCard") == "", "Ana begins with nothing new")
-+		S.expect(
-+			vote(ana) == nil or vote(ana).open ~= true,
-+			"nobody is asked before anybody has pressed PLAY"
-+		)
++		S.expect(vote(ana) == nil or vote(ana).open ~= true, "nobody is asked before anybody has pressed PLAY")
 +
 +		-- Both votes, and the round they are for.
 +		local function begin(winner: string)
@@ -21916,12 +21904,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +			S.till(function()
 +				return S.attr(GA.RoundState) == "Starting" or S.attr(GA.RoundState) == "InProgress"
 +			end, 60, "the round")
-+			S.expect(
-+				S.attr(GA.Difficulty) == winner,
-+				"it is %s and not %s",
-+				tostring(S.attr(GA.Difficulty)),
-+				winner
-+			)
++			S.expect(S.attr(GA.Difficulty) == winner, "it is %s and not %s", tostring(S.attr(GA.Difficulty)), winner)
 +			S.expect(S.attr(GA.CurrentMap) == map, "it is on %s", tostring(S.attr(GA.CurrentMap)))
 +			S.expect(S.attr(GA.Mode) == mode, "it is %s", tostring(S.attr(GA.Mode)))
 +			table.clear(asked)
@@ -21986,13 +21969,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +		end
 +		for _, c in all do
 +			for _, id in want do
-+				S.expect(
-+					table.find(told[c], id),
-+					"%s has not heard of %s (%s)",
-+					c.name,
-+					id,
-+					table.concat(told[c], " ")
-+				)
++				S.expect(table.find(told[c], id), "%s has not heard of %s (%s)", c.name, id, table.concat(told[c], " "))
 +				S.expect(synced(c).badges[id] == true, "%s: %s is not on the page BADGES", c.name, id)
 +			end
 +		end
@@ -22019,13 +21996,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +		-- (After a won round the next vote comes by itself: nobody has to press PLAY again.)
 +		local card = Looks.get("CardMovieTicket")
 +		local had = profiles:getScrip(ana.player)
-+		S.expect(
-+			had >= card.price,
-+			"a win on %s and what was there buy a card (%d of %d)",
-+			night,
-+			had,
-+			card.price
-+		)
++		S.expect(had >= card.price, "a win on %s and what was there buy a card (%d of %d)", night, had, card.price)
 +		ana.last.PurchaseResult = nil
 +		ana.fire("BuyLook", card.id)
 +		S.till(function()
@@ -22036,11 +22007,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +			"it was not sold: %s",
 +			tostring(ana.last.PurchaseResult[1].reason)
 +		)
-+		S.expect(
-+			had - profiles:getScrip(ana.player) == card.price,
-+			"it cost %d",
-+			had - profiles:getScrip(ana.player)
-+		)
++		S.expect(had - profiles:getScrip(ana.player) == card.price, "it cost %d", had - profiles:getScrip(ana.player))
 +		S.wait(0.5)
 +		ana.fire("WearLook", "Card", card.id)
 +		S.wait(0.5)
@@ -22071,17 +22038,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +		S.wait(1)
 +		S.service("RoundService"):endRound("TeamWipe")
 +		S.wait(3)
-+		S.expect(
-+			#told[ana] == before,
-+			"nothing new for a lost round: %s",
-+			table.concat(told[ana], " ", before + 1)
-+		)
++		S.expect(#told[ana] == before, "nothing new for a lost round: %s", table.concat(told[ana], " ", before + 1))
 +		local rows = synced(ana).history
 +		S.expect(
-+			#rows == 2
-+				and rows[1].won == false
-+				and rows[1].difficulty == "Easy"
-+				and rows[2].difficulty == night,
++			#rows == 2 and rows[1].won == false and rows[1].difficulty == "Easy" and rows[2].difficulty == night,
 +			"the newest row is on top"
 +		)
 +		S.expect(ana.last.RoundPayout[1].night.extra == 0, "and a lost EASY takes nothing away")
@@ -22095,24 +22055,17 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +		local again = join("Ana", 6001)
 +		ready(again)
 +		local mine = synced(again)
-+		S.expect(
-+			again.attr("FL_WornCard") == card.id,
-+			"the card is still on: %s",
-+			tostring(again.attr("FL_WornCard"))
-+		)
++		S.expect(again.attr("FL_WornCard") == card.id, "the card is still on: %s", tostring(again.attr("FL_WornCard")))
 +		S.expect(mine.looks.owned[card.id] == true and mine.looks.worn.Card == card.id, "and hers")
-+		S.expect(
-+			#mine.history == 2 and mine.badges[want[#want]] == true,
-+			"RECORDS and BADGES are as they were"
-+		)
++		S.expect(#mine.history == 2 and mine.badges[want[#want]] == true, "RECORDS and BADGES are as they were")
 +		S.wait(6)
 +		S.expect(#told[again] == 0, "and no badge is told twice: %s", table.concat(told[again], " "))
 +	end,
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenarios/saving_rounds.luau joined/tree/tests/rig/scenarios/saving_rounds.luau
 --- base/tests/rig/scenarios/saving_rounds.luau	1970-01-01 00:00:00.000000000 +0000
-+++ joined/tree/tests/rig/scenarios/saving_rounds.luau	2026-12-28 06:45:54.598065327 +0000
-@@ -0,0 +1,282 @@
++++ joined/tree/tests/rig/scenarios/saving_rounds.luau	2026-12-28 07:15:49.107257903 +0000
+@@ -0,0 +1,325 @@
 +--[[
 +	saving_rounds — the whole server, with a player whose profile alpha 79z wrote: nothing old is lost, a card is
 +	bought and worn through the real remotes, rounds and a match go into the history, somebody leaves in the middle
@@ -22282,8 +22235,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +		local profiles = loaded(ana)
 +		S.wait(2)
 +		local sent = synced(ana)
-+		S.expect(sent and next(sent.badges) == nil and #sent.history == 0 and next(sent.looks.worn) == nil, "the new fields are not empty")
-+		S.expect(sent and sent.looks.owned.CardClinton == true and sent.looks.owned.CardNeon == nil, "what the record earns is not had")
++		S.expect(sent and #sent.history == 0 and next(sent.looks.worn) == nil, "the new fields are not empty")
++		S.expect(
++			sent and sent.looks.owned.CardClinton == true and sent.looks.owned.CardNeon == nil,
++			"what the record earns is not had"
++		)
 +		S.expect(ana.attr("FL_WornCard") == "", "the card is %s", tostring(ana.attr("FL_WornCard")))
 +		S.leave(ana)
 +		S.wait(3)
@@ -22292,6 +22248,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +		for _, name in { "quests", "questDay", "weekly", "questWeek" } do
 +			after[name] = OLD[name]
 +		end
++		-- And whoever had done things before there were badges is given those on the first visit (BadgeService).
++		local kept = after.smith.guns.Keepsakes
++		S.expect(after.badges and after.badges.AlphaSurvivor == true, "ALPHA SURVIVOR is not saved")
++		S.expect(
++			kept and next(kept.badges) ~= nil and next(kept, next(kept)) == nil,
++			"the spare place has more than the badges"
++		)
++		after.badges, after.smith.guns.Keepsakes = OLD.badges, nil
 +		local problem = same(OLD, after, "profile")
 +		S.expect(problem == nil, "a visit changed something: %s", tostring(problem))
 +
@@ -22314,7 +22278,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +		S.expect(ana.attr("FL_WornCard") == "CardMovieTicket", "the card is %s", tostring(ana.attr("FL_WornCard")))
 +		S.expect(ana.attr("FL_WornColor") == "", "a color that was not bought is worn")
 +		S.expect(ana.attr("FL_WornBadges") == "FirstLight", "the badges are %s", tostring(ana.attr("FL_WornBadges")))
-+		S.expect(synced(ana).looks.worn.Card == "CardMovieTicket" and synced(ana).badges.FirstLight == true, "the screen was not told")
++		S.expect(
++			synced(ana).looks.worn.Card == "CardMovieTicket" and synced(ana).badges.FirstLight == true,
++			"the screen was not told"
++		)
 +
 +		-- A round that is won, with somebody who goes in the middle.
 +		local ben, cat, reader = S.join("Ben"), S.join("Cat"), nil
@@ -22326,21 +22293,38 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +		S.ready(clients)
 +		local GA = S.lib("Net/Attributes").Game
 +		S.till(function()
-+			return (S.attr(GA.WaveIndex) or 0) >= 1 and (ben.get("Player", "RoundKills") or 0) > 0 and (ana.get("Player", "RoundKills") or 0) > 0
++			return (S.attr(GA.WaveIndex) or 0) >= 1
++				and (ben.get("Player", "RoundKills") or 0) > 0
++				and (ana.get("Player", "RoundKills") or 0) > 0
 +		end, 200, "a wave and a kill each")
 +		local kills = ben.get("Player", "RoundKills")
 +		S.leave(ben)
 +		S.wait(3)
 +		local rows = profileOf(ben).history
-+		S.expect(rows and #rows == 1 and rows[1].won == false and rows[1].kills >= kills and rows[1].mode == "Classic" and rows[1].map == "Clinton" and rows[1].wave >= 1, "Ben has no row of what he left")
++		S.expect(
++			rows
++				and #rows == 1
++				and rows[1].won == false
++				and rows[1].kills >= kills
++				and rows[1].mode == "Classic"
++				and rows[1].map == "Clinton"
++				and rows[1].wave >= 1,
++			"Ben has no row of what he left"
++		)
 +		cat.fire("LeaveMatch")
 +		S.wait(1)
-+		S.expect(#profiles:getHistory(cat.player) == 1 and not profiles:getHistory(cat.player)[1].won, "Cat has no row of what she left")
++		S.expect(
++			#profiles:getHistory(cat.player) == 1 and not profiles:getHistory(cat.player)[1].won,
++			"Cat has no row of what she left"
++		)
 +		kills = ana.get("Player", "RoundKills")
 +		S.service("RoundService"):endRound("Victory")
 +		S.wait(2)
 +		rows = synced(ana).history
-+		S.expect(#rows == 1 and rows[1].won == true and rows[1].kills >= kills and rows[1].difficulty ~= nil, "Ana's row is wrong")
++		S.expect(
++			#rows == 1 and rows[1].won == true and rows[1].kills >= kills and rows[1].difficulty ~= nil,
++			"Ana's row is wrong"
++		)
 +		S.expect(#profiles:getHistory(cat.player) == 1, "Cat has %d rows", #profiles:getHistory(cat.player))
 +		S.expect(#profiles:getHistory(reader.player) == 0, "who never played has a round")
 +		S.leave(cat)
@@ -22355,7 +22339,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +		S.wait(2)
 +		problem = same(before, profiles:getLooks(ana.player), "looks")
 +		S.expect(problem == nil, "after a restart %s", tostring(problem))
-+		S.expect(ana.attr("FL_WornCard") == "CardMovieTicket" and ana.attr("FL_WornBadges") == "FirstLight", "not worn any more")
++		S.expect(
++			ana.attr("FL_WornCard") == "CardMovieTicket" and ana.attr("FL_WornBadges") == "FirstLight",
++			"not worn any more"
++		)
 +		S.expect(#profiles:getHistory(ana.player) == 1, "the round is gone")
 +
 +		-- A match of two halves.
@@ -22380,13 +22367,22 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +			end
 +		end
 +		local a, b = profiles:getHistory(ana.player), profiles:getHistory(ben.player)
-+		S.expect(#a == 2 and #b == 2 and a[1].mode == "Versus" and a[1].difficulty == nil, "the match is %d and %d rows", #a, #b)
++		S.expect(
++			#a == 2 and #b == 2 and a[1].mode == "Versus" and a[1].difficulty == nil,
++			"the match is %d and %d rows",
++			#a,
++			#b
++		)
 +		local won = 0
 +		for _, c in clients do
 +			local rows = profiles:getHistory(c.player)
 +			S.expect(rows[1] and rows[1].mode == "Versus", "%s has no row of the match", c.name)
 +			won += if rows[1] and rows[1].won then 1 else 0
-+			S.expect((rows[1] and rows[1].won) == (versus:getSide(c.player) == versus:getSide(ana.player)) == a[1].won, "%s is on the wrong side of it", c.name)
++			S.expect(
++				(rows[1] and rows[1].won) == (versus:getSide(c.player) == versus:getSide(ana.player)) == a[1].won,
++				"%s is on the wrong side of it",
++				c.name
++			)
 +		end
 +		S.expect(won == 2, "%d of four have won it", won)
 +		S.leave(ana)
@@ -22745,8 +22741,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +expect(not up(), "and holds up those behind it")
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/cards_list.luau joined/tree/tests/rig/scenes/cards_list.luau
 --- base/tests/rig/scenes/cards_list.luau	1970-01-01 00:00:00.000000000 +0000
-+++ joined/tree/tests/rig/scenes/cards_list.luau	2026-12-28 06:45:56.471572934 +0000
-@@ -0,0 +1,191 @@
++++ joined/tree/tests/rig/scenes/cards_list.luau	2026-12-28 07:15:48.019257838 +0000
+@@ -0,0 +1,235 @@
 +--[[
 +	cards_list — WHO IS HERE, in the main menu: by its button, by its key and from a controller, with however many people.
 +
@@ -22760,16 +22756,60 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +local Menu = menu()
 +
 +local NAMES = {
-+	"Marcus", "xX_SurvivorKing_99Xx", "Zoe", "NightOwl", "Francis_the_Second", "Bill", "LampLighter", "Ellis",
-+	"coach", "Rochelle", "BaconHair2014", "Nick", "Al", "TheLastBulb", "GrannyWithAShotgun", "Kai", "Mia_Plays",
-+	"Sam", "DustyRoads", "QuietPlace", "Ivy", "Otto", "Boomer_Bait", "Pim", "Jules", "OneMoreRound", "Theo", "Rae", "Wes",
++	"Marcus",
++	"xX_SurvivorKing_99Xx",
++	"Zoe",
++	"NightOwl",
++	"Francis_the_Second",
++	"Bill",
++	"LampLighter",
++	"Ellis",
++	"coach",
++	"Rochelle",
++	"BaconHair2014",
++	"Nick",
++	"Al",
++	"TheLastBulb",
++	"GrannyWithAShotgun",
++	"Kai",
++	"Mia_Plays",
++	"Sam",
++	"DustyRoads",
++	"QuietPlace",
++	"Ivy",
++	"Otto",
++	"Boomer_Bait",
++	"Pim",
++	"Jules",
++	"OneMoreRound",
++	"Theo",
++	"Rae",
++	"Wes",
 +}
 +local CARDS = {
-+	"", "CardStreetSign", "CardNeon", "CardEvidenceTag", "CardLicensePlate", "CardMovieTicket", "CardWarningTape",
-+	"CardNewMorning", "CardZombieville", "CardClinton", "CardCrossroads", "CardBackrooms", "CardAlpha",
++	"",
++	"CardStreetSign",
++	"CardNeon",
++	"CardEvidenceTag",
++	"CardLicensePlate",
++	"CardMovieTicket",
++	"CardWarningTape",
++	"CardNewMorning",
++	"CardZombieville",
++	"CardClinton",
++	"CardCrossroads",
++	"CardBackrooms",
++	"CardAlpha",
 +}
 +local COLORS = { "", "ColorMint", "", "ColorStreetlight", "", "ColorTvBlue", "", "ColorEmber", "ColorLilac" }
-+local BADGES = { "FirstNight,FirstLight,AlphaSurvivor", "", "EscapedClinton,BigGame", "FoundWally", "", "SurvivedDevil,AllAlone,LootRoom" }
++local BADGES = {
++	"FirstNight,FirstLight,AlphaSurvivor",
++	"",
++	"EscapedClinton,BigGame",
++	"FoundWally",
++	"",
++	"SurvivedDevil,AllAlone,LootRoom",
++}
 +local STATES = { "Healthy", "Incapacitated", "Healthy", "Dead", "Hurt", "Spectating", "Spectating" }
 +
 +me:SetAttribute(PA.WornCard, "CardNeon")
@@ -23116,8 +23156,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +expect(#ERRORS == 0, "no errors")
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/cards_round.luau joined/tree/tests/rig/scenes/cards_round.luau
 --- base/tests/rig/scenes/cards_round.luau	1970-01-01 00:00:00.000000000 +0000
-+++ joined/tree/tests/rig/scenes/cards_round.luau	2026-12-28 06:45:56.471679674 +0000
-@@ -0,0 +1,245 @@
++++ joined/tree/tests/rig/scenes/cards_round.luau	2026-12-28 07:15:47.939257833 +0000
+@@ -0,0 +1,301 @@
 +--[[
 +	cards_round — WHO IS HERE in the middle of a round: the look with the key held, the list that stays, the button
 +	beside PAUSE, what is said of everybody, and that the player has their controls back afterwards.
@@ -23134,18 +23174,59 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +round({ wave = 7, mode = mode, mates = math.min(count - 1, 7) })
 +
 +local NAMES = {
-+	"Marcus", "xX_SurvivorKing_99Xx", "Zoe", "NightOwl", "Francis_the_Second", "Bill", "LampLighter", "Ellis",
-+	"coach", "Rochelle", "BaconHair2014", "Nick", "Al", "TheLastBulb", "GrannyWithAShotgun", "Kai", "Mia_Plays",
-+	"Sam", "DustyRoads", "QuietPlace", "Ivy", "Otto", "Boomer_Bait", "Pim", "Jules", "OneMoreRound", "Theo", "Rae", "Wes",
++	"Marcus",
++	"xX_SurvivorKing_99Xx",
++	"Zoe",
++	"NightOwl",
++	"Francis_the_Second",
++	"Bill",
++	"LampLighter",
++	"Ellis",
++	"coach",
++	"Rochelle",
++	"BaconHair2014",
++	"Nick",
++	"Al",
++	"TheLastBulb",
++	"GrannyWithAShotgun",
++	"Kai",
++	"Mia_Plays",
++	"Sam",
++	"DustyRoads",
++	"QuietPlace",
++	"Ivy",
++	"Otto",
++	"Boomer_Bait",
++	"Pim",
++	"Jules",
++	"OneMoreRound",
++	"Theo",
++	"Rae",
++	"Wes",
 +}
 +local CARDS = {
-+	"CardStreetSign", "CardNewMorning", "CardMovieTicket", "CardWarningTape", "CardCrossroads", "CardEvidenceTag",
-+	"CardClinton", "CardLicensePlate", "CardZombieville", "CardBackrooms", "CardAlpha", "",
++	"CardStreetSign",
++	"CardNewMorning",
++	"CardMovieTicket",
++	"CardWarningTape",
++	"CardCrossroads",
++	"CardEvidenceTag",
++	"CardClinton",
++	"CardLicensePlate",
++	"CardZombieville",
++	"CardBackrooms",
++	"CardAlpha",
++	"",
 +}
 +local COLORS = { "", "ColorMint", "", "", "ColorTvBlue", "ColorEmber", "" }
 +local BADGES = {
-+	"FirstNight,FirstLight,AlphaSurvivor", "EscapedClinton,BigGame", "SurvivedDevil,AllAlone,LootRoom", "FoundWally",
-+	"", "Lifeline,CloseWork", "SevenNights",
++	"FirstNight,FirstLight,AlphaSurvivor",
++	"EscapedClinton,BigGame",
++	"SurvivedDevil,AllAlone,LootRoom",
++	"FoundWally",
++	"",
++	"Lifeline,CloseWork",
++	"SevenNights",
 +}
 +local STATES = { "Healthy", "Hurt", "Incapacitated", "Healthy", "Dead", "Spectating", "Spectating" }
 +local others = {}
@@ -23180,8 +23261,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +end)
 +if count > 4 then
 +	hear("PartyState", {
-+		inParty = true, host = me.Name, members = { me.Name, others[4].Name }, ready = {}, invited = {}, mode = mode,
-+		code = "KX7P2M", invitedBy = nil,
++		inParty = true,
++		host = me.Name,
++		members = { me.Name, others[4].Name },
++		ready = {},
++		invited = {},
++		mode = mode,
++		code = "KX7P2M",
++		invitedBy = nil,
 +	})
 +end
 +run(1)
@@ -23264,7 +23351,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +	expect(string.find(status(others[3]), "DOWN", 1, true) ~= nil, "somebody is down")
 +	expect(string.find(status(others[5]), "DEAD", 1, true) ~= nil, "somebody is dead")
 +	expect(string.find(status(others[6]), "WATCHING", 1, true) ~= nil, "somebody is watching")
-+	expect(string.find(status(others[7]), "IN THE MENU | $", 1) ~= nil, "somebody is in the menu, with nothing under it")
++	expect(
++		string.find(status(others[7]), "IN THE MENU | $", 1) ~= nil,
++		"somebody is in the menu, with nothing under it"
++	)
 +end
 +
 +if count == 1 then
@@ -23272,7 +23362,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +	expect(screen:FindFirstChild("Alone", true).Visible, "it says that nobody else is here")
 +	tap(row(me):FindFirstChild("Press", true))
 +	run(0.5)
-+	expect(row(me):FindFirstChild("Actions"):FindFirstChild("Nothing").Visible, "your own row says how the card is changed")
++	expect(
++		row(me):FindFirstChild("Actions"):FindFirstChild("Nothing").Visible,
++		"your own row says how the card is changed"
++	)
 +	SHOT("alone")
 +	List:close()
 +	run(0.3)
@@ -23315,7 +23408,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +if count > 4 then
 +	tap(row(others[4]):FindFirstChild("Press", true))
 +	run(0.6)
-+	expect(row(others[4]):FindFirstChild("Actions"):FindFirstChild("Nothing").Visible, "nothing to do with a friend in the party")
++	expect(
++		row(others[4]):FindFirstChild("Actions"):FindFirstChild("Nothing").Visible,
++		"nothing to do with a friend in the party"
++	)
 +	SHOT("friend")
 +end
 +
@@ -23365,8 +23461,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +expect(E.read(row(me):FindFirstChild("Status"), "Text") == before, "nobody writes on it while it is closed")
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/hardpage_edge.luau joined/tree/tests/rig/scenes/hardpage_edge.luau
 --- base/tests/rig/scenes/hardpage_edge.luau	1970-01-01 00:00:00.000000000 +0000
-+++ joined/tree/tests/rig/scenes/hardpage_edge.luau	2026-12-28 06:45:57.041603755 +0000
-@@ -0,0 +1,126 @@
++++ joined/tree/tests/rig/scenes/hardpage_edge.luau	2026-12-28 07:16:01.967258667 +0000
+@@ -0,0 +1,139 @@
 +--[[
 +	hardpage_edge — the page where something else is going on: under the loading screen for somebody who joins in the middle
 +	of the vote, over the round's results, with somebody at the workbench, with Wally showing somebody new around, and a
@@ -23396,7 +23492,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +end
 +expect(#H.sentAs("CastDifficultyVote") == 0, "a press on the loading screen is not a vote")
 +run(4)
-+expect(H.screen().Enabled and H.text("Hard", "Count") == "BEA", "they see the vote and who has voted (%s)", H.text("Hard", "Count"))
++expect(
++	H.screen().Enabled and H.text("Hard", "Count") == "BEA",
++	"they see the vote and who has voted (%s)",
++	H.text("Hard", "Count")
++)
 +expect(not Registry.find("TourController"):isOpen(), "and Wally waits")
 +H.win("Hard")
 +for _ = 1, 60 do
@@ -23450,7 +23550,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +Menu:close()
 +run(0.5)
 +workspace:SetAttribute(H.GA.RoundState, "Victory")
-+hear("RoundEnded", { outcome = "Victory", waveReached = 15, elapsed = 900, scores = { [me.Name] = { state = "Healthy", alive = true, kills = 9 } } })
++hear("RoundEnded", {
++	outcome = "Victory",
++	waveReached = 15,
++	elapsed = 900,
++	scores = { [me.Name] = { state = "Healthy", alive = true, kills = 9 } },
++})
 +run(8)
 +H.lobby(0, { inProgress = false, awaitingChoice = true })
 +H.ask(12)
@@ -23463,7 +23568,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +expect(not H.screen().Enabled and Menu:isOpen(), "and they are there again after it")
 +if DEVICE.pad then
 +	local on = game:GetService("GuiService").SelectedObject
-+	expect(on ~= nil and on:IsDescendantOf(playerGui.FL_MainMenu), "with the controller on them (%s)", pathOf(on))
++	expect(
++		on ~= nil and on:IsDescendantOf(playerGui.FL_MainMenu),
++		"with the controller on them (%s)",
++		pathOf(on)
++	)
 +end
 +H.round("Lobby")
 +Menu:open()
@@ -23618,8 +23727,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +return H
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/hardpage_look.luau joined/tree/tests/rig/scenes/hardpage_look.luau
 --- base/tests/rig/scenes/hardpage_look.luau	1970-01-01 00:00:00.000000000 +0000
-+++ joined/tree/tests/rig/scenes/hardpage_look.luau	2026-12-28 06:45:57.041689752 +0000
-@@ -0,0 +1,93 @@
++++ joined/tree/tests/rig/scenes/hardpage_look.luau	2026-12-28 07:15:47.751257822 +0000
+@@ -0,0 +1,101 @@
 +--[[
 +	hardpage_look — the page as it stands, with 1, 2, 4 and 8 people, for the eye and for the measures: nothing off the
 +	glass, nothing too small for a finger, no word outside its box, four names on one line.
@@ -23633,7 +23742,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +	checkGlass(gui, tag, { Digit = true })
 +	checkFingers(gui, tag)
 +	for _, each in spills(gui) do
-+		fail("%s: '%s' is %.0f x %.0f in a box of %.0f x %.0f", tag, each.text, each.wide, each.high, each.room, each.tall)
++		fail(
++			"%s: '%s' is %.0f x %.0f in a box of %.0f x %.0f",
++			tag,
++			each.text,
++			each.wide,
++			each.high,
++			each.room,
++			each.tall
++		)
 +	end
 +	-- The names stand on one line, row by row.
 +	local lines = {}
@@ -23750,8 +23867,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +expect(mode.Text == "CLASSIC", "in a round either (%s)", mode.Text)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/hardpage_play.luau joined/tree/tests/rig/scenes/hardpage_play.luau
 --- base/tests/rig/scenes/hardpage_play.luau	1970-01-01 00:00:00.000000000 +0000
-+++ joined/tree/tests/rig/scenes/hardpage_play.luau	2026-12-28 06:45:57.041757798 +0000
-@@ -0,0 +1,217 @@
++++ joined/tree/tests/rig/scenes/hardpage_play.luau	2026-12-28 07:15:47.583257812 +0000
+@@ -0,0 +1,224 @@
 +--[[
 +	hardpage_play — what the page does: a press seen at once and sent once, a change of mind, a state that was on its way
 +	already, a server that says no, the end of the vote that moves, HIDE and B, the shop that hears of it, the map's answer
@@ -23785,7 +23902,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +if DEVICE.pad then
 +	expect(game:GetService("GuiService").SelectedObject == H.hit("Medium"), "a controller lands on MEDIUM")
 +	key(Enum.KeyCode.DPadRight)
-+	expect(game:GetService("GuiService").SelectedObject == H.hit("Hard"), "right goes to HARD (%s)", pathOf(game:GetService("GuiService").SelectedObject))
++	expect(
++		game:GetService("GuiService").SelectedObject == H.hit("Hard"),
++		"right goes to HARD (%s)",
++		pathOf(game:GetService("GuiService").SelectedObject)
++	)
 +	run(0.3)
 +	SHOT("pad")
 +	key(Enum.KeyCode.DPadRight)
@@ -23903,7 +24024,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +
 +-- ── the map's answer first, and the mode that has none ──────────────────────
 +hear("MapVoteStarted", {
-+	options = { { id = "Zombieville", displayName = "ZOMBIEVILLE", blurb = "" }, { id = "Clinton", displayName = "CLINTON", blurb = "" } },
++	options = {
++		{ id = "Zombieville", displayName = "ZOMBIEVILLE", blurb = "" },
++		{ id = "Clinton", displayName = "CLINTON", blurb = "" },
++	},
 +	endsAt = H.now() + 10,
 +})
 +run(1.5)
@@ -23971,8 +24095,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +expect(string.find(sheetText(), "MEDIUM", 1, true) == nil, "MEDIUM is not announced (%s)", sheetText())
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/hardpage_word.luau joined/tree/tests/rig/scenes/hardpage_word.luau
 --- base/tests/rig/scenes/hardpage_word.luau	1970-01-01 00:00:00.000000000 +0000
-+++ joined/tree/tests/rig/scenes/hardpage_word.luau	2026-12-28 06:45:57.041796186 +0000
-@@ -0,0 +1,154 @@
++++ joined/tree/tests/rig/scenes/hardpage_word.luau	2026-12-28 07:15:47.835257827 +0000
+@@ -0,0 +1,192 @@
 +--[[
 +	hardpage_word — how hard tonight is, on the screens that were there before: the prepare minute, the pause sheet, the
 +	results with what it paid, the card with the round's XP, and tonight's sheet with a round running. Not a word of it in
@@ -24005,7 +24129,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +	pause:open()
 +	run(0.6)
 +	local text = playerGui.FL_Pause:FindFirstChild("Resume", true):FindFirstChild("Line").Text
-+	SHOT("pause_" .. tostring(workspace:GetAttribute(GA.Mode)) .. "_" .. tostring(workspace:GetAttribute(GA.Difficulty)))
++	SHOT(
++		"pause_" .. tostring(workspace:GetAttribute(GA.Mode)) .. "_" .. tostring(workspace:GetAttribute(GA.Difficulty))
++	)
 +	pause:close()
 +	run(0.3)
 +	return text
@@ -24037,12 +24163,30 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +	workspace:SetAttribute(GA.WavePhase, "Over")
 +	workspace:SetAttribute(GA.RoundEndsAt, 0)
 +	workspace:SetAttribute(GA.RoundState, outcome)
-+	local scores = { [me.Name] = { state = "Healthy", alive = true, incaps = 0, kills = 143, headshots = 31, revives = 2, damage = 9000 } }
++	local scores = {
++		[me.Name] = {
++			state = "Healthy",
++			alive = true,
++			incaps = 0,
++			kills = 143,
++			headshots = 31,
++			revives = 2,
++			damage = 9000,
++		},
++	}
 +	local over = { outcome = outcome, waveReached = 15, elapsed = 912, scores = scores }
 +	for key, value in extra or {} do
 +		over[key] = value
 +	end
-+	local pay = { kills = 1240, bonus = 2860, waves = 15, victory = outcome == "Victory", total = 4100, balance = 16500, night = night }
++	local pay = {
++		kills = 1240,
++		bonus = 2860,
++		waves = 15,
++		victory = outcome == "Victory",
++		total = 4100,
++		balance = 16500,
++		night = night,
++	}
 +	if not late then
 +		hear("RoundPayout", pay)
 +	end
@@ -24090,7 +24234,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +run(0.5)
 +finish("Victory", { hardness = "Hard", extra = 953, scrip = 15 })
 +expect(outcomeText() == "SURVIVED ON HARD", "the outcome says it (%s)", outcomeText())
-+expect(string.find(lineText(), "HARD +$953, +15 SCRIP", 1, true) ~= nil, "and the money (%s)", (string.gsub(lineText(), "\n", " / ")))
++expect(
++	string.find(lineText(), "HARD +$953, +15 SCRIP", 1, true) ~= nil,
++	"and the money (%s)",
++	(string.gsub(lineText(), "\n", " / "))
++)
 +SHOT("results")
 +away()
 +finish("Victory", { hardness = "Devil", extra = 0, scrip = 0 }, nil, true)
@@ -24099,7 +24247,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +SHOT("results_late")
 +away()
 +finish("Victory", { hardness = "Easy", extra = -400, scrip = 0 })
-+expect(string.find(lineText(), "EASY -$400", 1, true) ~= nil, "EASY says what it took (%s)", (string.gsub(lineText(), "\n", " / ")))
++expect(
++	string.find(lineText(), "EASY -$400", 1, true) ~= nil,
++	"EASY says what it took (%s)",
++	(string.gsub(lineText(), "\n", " / "))
++)
 +away()
 +finish("Victory", { hardness = "Medium", extra = 0, scrip = 0 })
 +expect(outcomeText() == "SURVIVED", "MEDIUM is quiet (%s)", outcomeText())
@@ -24111,7 +24263,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +expect(outcomeText() == "SURVIVED", "nothing where the server says nothing (%s)", outcomeText())
 +away()
 +-- A Campaign's poster.
-+finish("Victory", { hardness = "Devil", extra = 2210, scrip = 40 }, { campaign = { towersLit = 3, towersTotal = 3, wave = 17, escaped = { me.Name } } }, nil, "Campaign")
++finish(
++	"Victory",
++	{ hardness = "Devil", extra = 2210, scrip = 40 },
++	{ campaign = { towersLit = 3, towersTotal = 3, wave = 17, escaped = { me.Name } } },
++	nil,
++	"Campaign"
++)
 +expect(string.find(outcomeText(), " ON DEVIL", 1, true) ~= nil, "ESCAPED ON DEVIL (%s)", outcomeText())
 +SHOT("results_campaign")
 +
@@ -24125,12 +24283,16 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +run(2)
 +local film = playerGui:FindFirstChild("FL_Intro")
 +if expect(film ~= nil, "the film is on") then
-+	expect(film:FindFirstChild("Place", true).Text == "ZOMBIEVILLE · DEVIL", "its title says it (%s)", film:FindFirstChild("Place", true).Text)
++	expect(
++		film:FindFirstChild("Place", true).Text == "ZOMBIEVILLE · DEVIL",
++		"its title says it (%s)",
++		film:FindFirstChild("Place", true).Text
++	)
 +end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/inventory_act.luau joined/tree/tests/rig/scenes/inventory_act.luau
 --- base/tests/rig/scenes/inventory_act.luau	1970-01-01 00:00:00.000000000 +0000
-+++ joined/tree/tests/rig/scenes/inventory_act.luau	2026-12-28 06:45:57.672117129 +0000
-@@ -0,0 +1,262 @@
++++ joined/tree/tests/rig/scenes/inventory_act.luau	2026-12-28 07:15:48.651257875 +0000
+@@ -0,0 +1,314 @@
 +--[[
 +	inventory_act — what a press does: the way in and out, and on each page the thing that can be done there, with the
 +	device's own hands. What the server is asked for is read off what the client has sent.
@@ -24140,7 +24302,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +local inv, press, find = B.inv, B.press, B.find
 +local gui = B.gui()
 +local gs = game:GetService("GuiService")
-+local shop, bench, loadouts = Registry.find("ShopController"), Registry.find("GunsmithController"), Registry.find("LoadoutController")
++local shop, bench, loadouts =
++	Registry.find("ShopController"), Registry.find("GunsmithController"), Registry.find("LoadoutController")
 +local function clear()
 +	table.clear(B.log)
 +end
@@ -24222,8 +24385,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +press(act(weapons, 2))
 +run(0.6)
 +n, sent = B.sentOf("SetLoadout")
-+expect(n == 1 and sent[2].index == 2 and sent[2].slots.Primary == "AKM" and sent[2].slots.Melee == "Knife", "AKM goes into kit 2 with the rest of it")
-+expect(string.find(text(B.thing(weapons, "AKM"), "Line"), "KIT 2", 1, true) ~= nil, "and says so: %s", text(B.thing(weapons, "AKM"), "Line"))
++expect(
++	n == 1 and sent[2].index == 2 and sent[2].slots.Primary == "AKM" and sent[2].slots.Melee == "Knife",
++	"AKM goes into kit 2 with the rest of it"
++)
++expect(
++	string.find(text(B.thing(weapons, "AKM"), "Line"), "KIT 2", 1, true) ~= nil,
++	"and says so: %s",
++	text(B.thing(weapons, "AKM"), "Line")
++)
 +clear()
 +press(act(weapons, 2))
 +run(0.6)
@@ -24234,7 +24404,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +tap(act(weapons, 1))
 +tap(act(weapons, 3))
 +run(1.2)
-+expect(B.sentOf("SetLoadout") == 2 and B.kits[1].Melee == "Machete" and B.kits[3].Melee == "Machete", "two kits in a hurry are both told (%d)", (B.sentOf("SetLoadout")))
++expect(
++	B.sentOf("SetLoadout") == 2 and B.kits[1].Melee == "Machete" and B.kits[3].Melee == "Machete",
++	"two kits in a hurry are both told (%d)",
++	(B.sentOf("SetLoadout"))
++)
 +-- Into the same kit twice, before it has come back.
 +B.deaf = true
 +press(B.thing(weapons, "AKM"))
@@ -24244,9 +24418,16 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +tap(act(weapons, 1))
 +run(0.8)
 +n, sent = B.sentOf("SetLoadout")
-+expect(sent and sent[2].slots.Primary == "AKM" and sent[2].slots.Secondary == "M9", "the second gun does not take the first out again")
++expect(
++	sent and sent[2].slots.Primary == "AKM" and sent[2].slots.Secondary == "M9",
++	"the second gun does not take the first out again"
++)
 +run(3)
-+expect(not string.find(text(B.thing(weapons, "M9"), "Line"), "KIT 1", 1, true), "what the server never confirms is not claimed for long: %s", text(B.thing(weapons, "M9"), "Line"))
++expect(
++	not string.find(text(B.thing(weapons, "M9"), "Line"), "KIT 1", 1, true),
++	"what the server never confirms is not claimed for long: %s",
++	text(B.thing(weapons, "M9"), "Line")
++)
 +B.deaf = false
 +
 +-- ── cards: wear, take off, buy ──────────────────────────────────────────────
@@ -24267,30 +24448,53 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +clear()
 +press(B.thing(cards, "WARNING TAPE"))
 +expect(word(act(cards, 1)) == "BUY", "one that is not has BUY")
-+expect(string.find(cards.Tray.Line.Text, "FROM LEVEL 20, 150 SCRIP", 1, true) ~= nil, "with its level and price: %s", cards.Tray.Line.Text)
++expect(
++	string.find(cards.Tray.Line.Text, "FROM LEVEL 20, 150 SCRIP", 1, true) ~= nil,
++	"with its level and price: %s",
++	cards.Tray.Line.Text
++)
 +press(act(cards, 1))
 +run(0.8)
 +n, sent = B.sentOf("BuyLook")
 +expect(n == 1 and sent[2] == "CardWarningTape", "BUY asks the server for it")
-+expect(B.thing(cards, "WARNING TAPE").Face.New.Visible and word(act(cards, 1)) == "WEAR IT", "it is theirs, new, and can be put on")
-+expect(find("Scrip", gui).Strip.Word.Text == "◈ 235", "the Scrip at the top went down: %s", find("Scrip", gui).Strip.Word.Text)
++expect(
++	B.thing(cards, "WARNING TAPE").Face.New.Visible and word(act(cards, 1)) == "WEAR IT",
++	"it is theirs, new, and can be put on"
++)
++expect(
++	find("Scrip", gui).Strip.Word.Text == "◈ 235",
++	"the Scrip at the top went down: %s",
++	find("Scrip", gui).Strip.Word.Text
++)
 +clear()
 +press(B.thing(cards, "NEW MORNING"))
 +press(act(cards, 1))
-+expect(B.sentOf("BuyLook") == 0 and string.find(cards.Tray.Line.Text, "LEVEL 34", 1, true) ~= nil, "under its level nothing is asked: %s", cards.Tray.Line.Text)
++expect(
++	B.sentOf("BuyLook") == 0 and string.find(cards.Tray.Line.Text, "LEVEL 34", 1, true) ~= nil,
++	"under its level nothing is asked: %s",
++	cards.Tray.Line.Text
++)
 +B.scrip = 20
 +B.sync()
 +run(0.3)
 +press(B.thing(cards, "MOVIE TICKET"))
 +press(act(cards, 1))
-+expect(B.sentOf("BuyLook") == 0 and string.find(cards.Tray.Line.Text, "100 SCRIP SHORT", 1, true) ~= nil, "nor without the Scrip: %s", cards.Tray.Line.Text)
++expect(
++	B.sentOf("BuyLook") == 0 and string.find(cards.Tray.Line.Text, "100 SCRIP SHORT", 1, true) ~= nil,
++	"nor without the Scrip: %s",
++	cards.Tray.Line.Text
++)
 +B.scrip = 300
 +B.refuse = "NOT TODAY"
 +B.sync()
 +run(0.3)
 +press(act(cards, 1))
 +run(0.3)
-+expect(cards.Tray.Line.Text == "NOT TODAY" and word(act(cards, 1)) == "BUY", "a no from the server is said: %s", cards.Tray.Line.Text)
++expect(
++	cards.Tray.Line.Text == "NOT TODAY" and word(act(cards, 1)) == "BUY",
++	"a no from the server is said: %s",
++	cards.Tray.Line.Text
++)
 +B.refuse, B.silent = nil, true
 +press(act(cards, 1))
 +run(0.3)
@@ -24367,10 +24571,16 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +	expect(B.page("Records").Visible, "RB goes to the next page")
 +	key(Enum.KeyCode.ButtonL1)
 +	run(0.3)
-+	expect(gs.SelectedObject and gs.SelectedObject:IsDescendantOf(B.page("Badges")), "LB back, and the highlight is on the page")
++	expect(
++		gs.SelectedObject and gs.SelectedObject:IsDescendantOf(B.page("Badges")),
++		"LB back, and the highlight is on the page"
++	)
 +	key(Enum.KeyCode.ButtonA)
 +	run(0.3)
-+	expect(gs.SelectedObject and gs.SelectedObject:IsDescendantOf(B.page("Badges").Tray), "A goes on to what can be done")
++	expect(
++		gs.SelectedObject and gs.SelectedObject:IsDescendantOf(B.page("Badges").Tray),
++		"A goes on to what can be done"
++	)
 +	key(Enum.KeyCode.ButtonB)
 +	run(0.3)
 +	expect(inv:isOpen() and gs.SelectedObject and gs.SelectedObject.Name == "Thing", "B goes back to the tile")
@@ -24379,7 +24589,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +	key(Enum.KeyCode.ButtonB)
 +	run(0.5)
 +	expect(not inv:isOpen(), "and a second one goes out")
-+	expect(gs.SelectedObject and not gs.SelectedObject:IsDescendantOf(gui), "the highlight is in the menu: %s", pathOf(gs.SelectedObject))
++	expect(
++		gs.SelectedObject and not gs.SelectedObject:IsDescendantOf(gui),
++		"the highlight is in the menu: %s",
++		pathOf(gs.SelectedObject)
++	)
 +else
 +	press(find("Back", gui.Scaled.Front))
 +	run(0.5)
@@ -24395,8 +24609,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +expect(left == 0, "no picture is left drawing behind it (%d)", left)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/inventory_arrive.luau joined/tree/tests/rig/scenes/inventory_arrive.luau
 --- base/tests/rig/scenes/inventory_arrive.luau	1970-01-01 00:00:00.000000000 +0000
-+++ joined/tree/tests/rig/scenes/inventory_arrive.luau	2026-12-28 06:45:57.672154250 +0000
-@@ -0,0 +1,146 @@
++++ joined/tree/tests/rig/scenes/inventory_arrive.luau	2026-12-28 07:15:48.771257883 +0000
+@@ -0,0 +1,171 @@
 +--[[
 +	inventory_arrive — what is new and what is not, and who says so.
 +
@@ -24436,7 +24650,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +	expect(not note.Enabled and not pip.Visible, "what was theirs before is not announced")
 +	inv:open("Weapons")
 +	run(0.6)
-+	expect(B.heads(weapons())[1] == "BRICKBATTLER'S PACK", "and it is on top: %s", table.concat(B.heads(weapons()), ", "))
++	expect(
++		B.heads(weapons())[1] == "BRICKBATTLER'S PACK",
++		"and it is on top: %s",
++		table.concat(B.heads(weapons()), ", ")
++	)
 +	expect(B.flags(weapons()) == 0, "without a NEW: %d", B.flags(weapons()))
 +elseif X.case == "open" then
 +	inv:open("Weapons")
@@ -24449,7 +24667,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +	B.packed = true
 +	B.sync()
 +	run(0.5)
-+	expect(B.flags(weapons()) == 4 and #B.things(weapons()) == 7, "and the profile behind it changes nothing: %d of %d", B.flags(weapons()), #B.things(weapons()))
++	expect(
++		B.flags(weapons()) == 4 and #B.things(weapons()) == 7,
++		"and the profile behind it changes nothing: %d of %d",
++		B.flags(weapons()),
++		#B.things(weapons())
++	)
 +	expect(not note.Enabled, "nobody has to be told who is looking at it")
 +	inv:close()
 +	run(0.2)
@@ -24470,7 +24693,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +	B.owned.M249 = true
 +	B.sync()
 +	run(0.6)
-+	expect(note.Enabled and note.Scaled.Go.Strip.Word.Text == "M249", "a bought gun is said over the shop: %s", note.Scaled.Go.Strip.Word.Text)
++	expect(
++		note.Enabled and note.Scaled.Go.Strip.Word.Text == "M249",
++		"a bought gun is said over the shop: %s",
++		note.Scaled.Go.Strip.Word.Text
++	)
 +	expect(pip.Visible and inv:hasNews(), "and the square is at the word")
 +	SHOT("note")
 +	checkGlass(note, "note")
@@ -24478,7 +24705,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +	run(6.5)
 +	expect(not note.Enabled and pip.Visible, "it goes by itself, the square does not")
 +	buyPack()
-+	expect(note.Enabled and note.Scaled.Go.Strip.Word.Text == "BRICKBATTLER'S PACK", "the pack by its name: %s", note.Scaled.Go.Strip.Word.Text)
++	expect(
++		note.Enabled and note.Scaled.Go.Strip.Word.Text == "BRICKBATTLER'S PACK",
++		"the pack by its name: %s",
++		note.Scaled.Go.Strip.Word.Text
++	)
 +	if not DEVICE.pad then
 +		tap(note.Scaled.Go)
 +		run(0.8)
@@ -24515,11 +24746,19 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +	B.badges.FirstNight = true
 +	B.sync()
 +	run(0.5)
-+	expect(note.Enabled and note.Scaled.Go.Strip.Word.Text == "FIRST NIGHT", "a badge: %s", note.Scaled.Go.Strip.Word.Text)
++	expect(
++		note.Enabled and note.Scaled.Go.Strip.Word.Text == "FIRST NIGHT",
++		"a badge: %s",
++		note.Scaled.Go.Strip.Word.Text
++	)
 +	B.badges.FirstLight, B.badges.LightsOn = true, true
 +	B.sync()
 +	run(0.5)
-+	expect(note.Scaled.Go.Strip.Word.Text == "FIRST LIGHT AND 1 MORE", "two at once: %s", note.Scaled.Go.Strip.Word.Text)
++	expect(
++		note.Scaled.Go.Strip.Word.Text == "FIRST LIGHT AND 1 MORE",
++		"two at once: %s",
++		note.Scaled.Go.Strip.Word.Text
++	)
 +	B.looks.CardStreetSign = true
 +	B.sync()
 +	run(0.5)
@@ -24545,8 +24784,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/inventory_base.luau joined/tree/tests/rig/scenes/inventory_base.luau
 --- base/tests/rig/scenes/inventory_base.luau	1970-01-01 00:00:00.000000000 +0000
-+++ joined/tree/tests/rig/scenes/inventory_base.luau	2026-12-28 06:45:57.672185296 +0000
-@@ -0,0 +1,336 @@
++++ joined/tree/tests/rig/scenes/inventory_base.luau	2026-12-28 07:15:48.451257864 +0000
+@@ -0,0 +1,429 @@
 +--[[
 +	inventory_base — what the scenes of INVENTORY begin with: the client in the menu, somebody with things of their
 +	own, and a server that answers what the page asks it.
@@ -24603,7 +24842,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +		ColorTvBlue = true,
 +	}
 +	B.worn = { Card = "CardStreetSign", Color = "", Badges = "FirstNight,LightsOn" }
-+	for _, id in { "FirstNight", "FirstLight", "EscapedZombieville", "AlphaSurvivor", "LightsOn", "FoundWally", "LootRoom" } do
++	for _, id in
++		{ "FirstNight", "FirstLight", "EscapedZombieville", "AlphaSurvivor", "LightsOn", "FoundWally", "LootRoom" }
++	do
 +		B.badges[id] = true
 +	end
 +	B.smith = {
@@ -24616,19 +24857,89 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +	}
 +	local t = os.time()
 +	B.history = {
-+		{ mode = "Classic", map = "Zombieville", difficulty = "Medium", wave = 12, won = false, kills = 214, revives = 3, when = t - 600 },
-+		{ mode = "Campaign", map = "Clinton", difficulty = "Hard", wave = 0, won = true, kills = 163, revives = 1, when = t - 5000 },
-+		{ mode = "Classic", map = "Backrooms", difficulty = "Easy", wave = 15, won = true, kills = 402, revives = 0, when = t - 9000 },
++		{
++			mode = "Classic",
++			map = "Zombieville",
++			difficulty = "Medium",
++			wave = 12,
++			won = false,
++			kills = 214,
++			revives = 3,
++			when = t - 600,
++		},
++		{
++			mode = "Campaign",
++			map = "Clinton",
++			difficulty = "Hard",
++			wave = 0,
++			won = true,
++			kills = 163,
++			revives = 1,
++			when = t - 5000,
++		},
++		{
++			mode = "Classic",
++			map = "Backrooms",
++			difficulty = "Easy",
++			wave = 15,
++			won = true,
++			kills = 402,
++			revives = 0,
++			when = t - 9000,
++		},
 +		{ mode = "EveryMan", map = "Crossroads", wave = 0, won = false, kills = 31, revives = 0, when = t - 90000 },
 +		{ mode = "Versus", map = "Zombieville", wave = 4, won = true, kills = 55, revives = 6, when = t - 200000 },
-+		{ mode = "Classic", map = "Zombieville", difficulty = "Devil", wave = 6, won = false, kills = 88, revives = 1, when = t - 300000 },
-+		{ mode = "Classic", map = "Clinton", difficulty = "Medium", wave = 9, won = false, kills = 1, revives = 0, when = t - 400000 },
-+		{ mode = "Campaign", map = "Backrooms", difficulty = "Easy", wave = 0, won = true, kills = 96, revives = 2, when = t - 500000 },
++		{
++			mode = "Classic",
++			map = "Zombieville",
++			difficulty = "Devil",
++			wave = 6,
++			won = false,
++			kills = 88,
++			revives = 1,
++			when = t - 300000,
++		},
++		{
++			mode = "Classic",
++			map = "Clinton",
++			difficulty = "Medium",
++			wave = 9,
++			won = false,
++			kills = 1,
++			revives = 0,
++			when = t - 400000,
++		},
++		{
++			mode = "Campaign",
++			map = "Backrooms",
++			difficulty = "Easy",
++			wave = 0,
++			won = true,
++			kills = 96,
++			revives = 2,
++			when = t - 500000,
++		},
 +	}
 +	B.lifetime = {
-+		kills = 14210, rounds = 61, victories = 14, specialKills = 318, bossKills = 12, headshots = 3120, revives = 44, bestWave = 15,
-+		escZombieville = 1, escClinton = 1, rifleKills = 6100, pistolKills = 640, smgKills = 2210, shotgunKills = 900, meleeKills = 310,
-+		bestRound = 3146, bestRevives = 6, fastestEscape = 1300, weeklies = 1,
++		kills = 14210,
++		rounds = 61,
++		victories = 14,
++		specialKills = 318,
++		bossKills = 12,
++		headshots = 3120,
++		revives = 44,
++		bestWave = 15,
++		escZombieville = 1,
++		escClinton = 1,
++		rifleKills = 6100,
++		pistolKills = 640,
++		smgKills = 2210,
++		shotgunKills = 900,
++		meleeKills = 310,
++		bestRound = 3146,
++		bestRevives = 6,
++		fastestEscape = 1300,
++		weeklies = 1,
 +	}
 +end
 +if X.who == "all" then
@@ -24699,14 +25010,34 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +		kits[index] = table.clone(kit)
 +	end
 +	hear("ProfileSynced", {
-+		dollars = B.dollars, owned = owned, loadouts = kits, active = B.active, abilities = {}, abilitySlots = {}, goal = "",
-+		degraded = false, tourPaid = true,
++		dollars = B.dollars,
++		owned = owned,
++		loadouts = kits,
++		active = B.active,
++		abilities = {},
++		abilitySlots = {},
++		goal = "",
++		degraded = false,
++		tourPaid = true,
 +		smith = { owned = keys(B.smith.owned), guns = table.clone(B.smith.guns) },
-+		looks = B.sentLooks, badges = B.sentBadges, history = B.sentHistory,
++		looks = B.sentLooks,
++		badges = B.sentBadges,
++		history = B.sentHistory,
 +	})
 +	hear("ProgressionSynced", {
-+		xp = 48210, level = B.level, into = 900, cost = 1750, scrip = B.scrip, passTier = B.tier, degraded = false, quests = {}, weekly = {},
-+		login = { day = 3, streak = 3, pending = false, dollars = 300, scrip = 15 }, day = 20000, week = 2850, lifetime = table.clone(B.lifetime),
++		xp = 48210,
++		level = B.level,
++		into = 900,
++		cost = 1750,
++		scrip = B.scrip,
++		passTier = B.tier,
++		degraded = false,
++		quests = {},
++		weekly = {},
++		login = { day = 3, streak = 3, pending = false, dollars = 300, scrip = 15 },
++		day = 20000,
++		week = 2850,
++		lifetime = table.clone(B.lifetime),
 +	})
 +end
 +
@@ -24763,7 +25094,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +
 +-- ── the models ──────────────────────────────────────────────────────────────
 +
-+local assets = game:GetService("ReplicatedStorage"):FindFirstChild("Assets") or newInstance("Folder", "Assets", game:GetService("ReplicatedStorage"))
++local assets = game:GetService("ReplicatedStorage"):FindFirstChild("Assets")
++	or newInstance("Folder", "Assets", game:GetService("ReplicatedStorage"))
 +local folder = assets:FindFirstChild("Weapons") or newInstance("Folder", "Weapons", assets)
 +for id in Weapons.Definitions do
 +	if X.models ~= "0" and not folder:FindFirstChild(id) then
@@ -24885,8 +25217,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +return B
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/inventory_fit.luau joined/tree/tests/rig/scenes/inventory_fit.luau
 --- base/tests/rig/scenes/inventory_fit.luau	1970-01-01 00:00:00.000000000 +0000
-+++ joined/tree/tests/rig/scenes/inventory_fit.luau	2026-12-28 06:45:57.672243878 +0000
-@@ -0,0 +1,80 @@
++++ joined/tree/tests/rig/scenes/inventory_fit.luau	2026-12-28 07:15:48.227257850 +0000
+@@ -0,0 +1,89 @@
 +--[[
 +	inventory_fit — everything that can be pressed on every page: large enough for a thumb, on the glass, on top, not
 +	over another; type that can be read; words that have room. With every tile picked once, and with turn=1 after the
@@ -24919,7 +25251,16 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +	end
 +	for _, each in spills(gui) do
 +		if not each.object:IsDescendantOf(kits) and not each.object:FindFirstAncestor("NameCard") then
-+			fail("%s: '%s' takes %.0f x %.0f and has %.0f x %.0f (%s)", tag, each.text, each.wide, each.high, each.room, each.tall, pathOf(each.object))
++			fail(
++				"%s: '%s' takes %.0f x %.0f and has %.0f x %.0f (%s)",
++				tag,
++				each.text,
++				each.wide,
++				each.high,
++				each.room,
++				each.tall,
++				pathOf(each.object)
++			)
 +		end
 +	end
 +	for _, each in words(gui) do
@@ -24969,8 +25310,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/inventory_more.luau joined/tree/tests/rig/scenes/inventory_more.luau
 --- base/tests/rig/scenes/inventory_more.luau	1970-01-01 00:00:00.000000000 +0000
-+++ joined/tree/tests/rig/scenes/inventory_more.luau	2026-12-28 06:45:57.672277157 +0000
-@@ -0,0 +1,124 @@
++++ joined/tree/tests/rig/scenes/inventory_more.luau	2026-12-28 07:15:48.135257845 +0000
+@@ -0,0 +1,143 @@
 +--[[
 +	inventory_more — the rest of INVENTORY.
 +
@@ -25007,7 +25348,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +		run(0.1)
 +	end
 +	expect(count(gui) == before, "as many pieces as before: %d, then %d", before, count(gui))
-+	expect(count(playerGui.FL_Loadouts) == home, "and the kits are at home, whole: %d, then %d", home, count(playerGui.FL_Loadouts))
++	expect(
++		count(playerGui.FL_Loadouts) == home,
++		"and the kits are at home, whole: %d, then %d",
++		home,
++		count(playerGui.FL_Loadouts)
++	)
 +	expect(require(moduleAt("client/UI/FreeCursor")).isHeld() == true, "the menu alone has the cursor")
 +	loadouts:open()
 +	run(0.5)
@@ -25025,7 +25371,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +	if not DEVICE.pad then
 +		tap(B.find("Edit", playerGui.FL_LoadoutPicker))
 +		run(0.6)
-+		expect(loadouts:isOpen() and playerGui.FL_Loadouts.Enabled and not inv:isOpen(), "EDIT opens the editor by itself")
++		expect(
++			loadouts:isOpen() and playerGui.FL_Loadouts.Enabled and not inv:isOpen(),
++			"EDIT opens the editor by itself"
++		)
 +		expect(shown(B.find("SlotPrimary", playerGui.FL_Loadouts)), "with its rows in it")
 +		loadouts:close()
 +	end
@@ -25054,18 +25403,29 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +	inv:open("Cards")
 +	run(0.6)
 +	hear("MapVoteStarted", {
-+		options = { { id = "Zombieville", displayName = "ZOMBIEVILLE", blurb = "" }, { id = "Clinton", displayName = "CLINTON", blurb = "" } },
++		options = {
++			{ id = "Zombieville", displayName = "ZOMBIEVILLE", blurb = "" },
++			{ id = "Clinton", displayName = "CLINTON", blurb = "" },
++		},
 +		endsAt = workspace:GetServerTimeNow() + 20,
 +	})
 +	run(0.6)
-+	expect(B.find("Back", gui.Scaled.Front).Strip.Word.Text == "VOTE NOW", "the way out says VOTE NOW: %s", B.find("Back", gui.Scaled.Front).Strip.Word.Text)
++	expect(
++		B.find("Back", gui.Scaled.Front).Strip.Word.Text == "VOTE NOW",
++		"the way out says VOTE NOW: %s",
++		B.find("Back", gui.Scaled.Front).Strip.Word.Text
++	)
 +	tap(B.find("Back", gui.Scaled.Front))
 +	run(0.5)
 +	expect(not inv:isOpen(), "and leads to it")
 +elseif case == "tour" then
 +	Registry.find("TourController"):again()
 +	run(4)
-+	expect(Registry.find("TourController"):showing() == "Offer", "it is offered: %s", tostring(Registry.find("TourController"):showing()))
++	expect(
++		Registry.find("TourController"):showing() == "Offer",
++		"it is offered: %s",
++		tostring(Registry.find("TourController"):showing())
++	)
 +	local card = playerGui.FL_Tour
 +	local seen = false
 +	for _ = 1, 30 do
@@ -25097,8 +25457,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/inventory_off.luau joined/tree/tests/rig/scenes/inventory_off.luau
 --- base/tests/rig/scenes/inventory_off.luau	1970-01-01 00:00:00.000000000 +0000
-+++ joined/tree/tests/rig/scenes/inventory_off.luau	2026-12-28 06:45:57.672309774 +0000
-@@ -0,0 +1,42 @@
++++ joined/tree/tests/rig/scenes/inventory_off.luau	2026-12-28 07:15:48.299257855 +0000
+@@ -0,0 +1,46 @@
 +--[[
 +	inventory_off — with a part of it switched off. A switch is read as the client starts, so this is run on a copy of
 +	the tree in which one of them says false; it looks which, and with none of them off it has nothing to do.
@@ -25114,7 +25474,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +if not Inventory.Enabled then
 +	local entry = B.menu:spot("Loadouts")[1]
 +	expect(entry ~= nil and B.menu:spot("Inventory")[1] == nil, "the row has LOADOUTS")
-+	expect(entry:FindFirstChild("Label", true).Text == "LOADOUTS" and entry:FindFirstChild("Line", true).Text == "THREE KITS  ONE ACTIVE", "in its old words")
++	expect(
++		entry:FindFirstChild("Label", true).Text == "LOADOUTS"
++			and entry:FindFirstChild("Line", true).Text == "THREE KITS  ONE ACTIVE",
++		"in its old words"
++	)
 +	tap(entry)
 +	run(0.6)
 +	expect(loadouts:isOpen() and not inv:isOpen(), "and opens the kits by themselves")
@@ -25496,8 +25860,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/saving_mirror.luau joined/tree/tests/rig/scenes/saving_mirror.luau
 --- base/tests/rig/scenes/saving_mirror.luau	1970-01-01 00:00:00.000000000 +0000
-+++ joined/tree/tests/rig/scenes/saving_mirror.luau	2026-12-28 06:45:54.598127249 +0000
-@@ -0,0 +1,46 @@
++++ joined/tree/tests/rig/scenes/saving_mirror.luau	2026-12-28 07:15:48.843257887 +0000
+@@ -0,0 +1,61 @@
 +--[[
 +	saving_mirror — this client's copy of the cards, badges and rounds: there before anything has come, as it was sent
 +	afterwards, whole when what was sent is not, and told of to whoever listens.
@@ -25508,13 +25872,25 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +menu()
 +local none = profile:getLooks()
 +expect(type(none.owned) == "table" and type(none.worn) == "table", "looks before there are any")
-+expect(next(profile:getBadges()) == nil and #profile:getHistory() == 0, "no badges and no rounds from a server without them")
++expect(
++	next(profile:getBadges()) == nil and #profile:getHistory() == 0,
++	"no badges and no rounds from a server without them"
++)
 +
 +local told = 0
 +profile.changed:connect(function()
 +	told += 1
 +end)
-+local row = { mode = "Classic", map = "Clinton", difficulty = "Hard", wave = 15, won = true, kills = 212, revives = 3, when = 1767225600 }
++local row = {
++	mode = "Classic",
++	map = "Clinton",
++	difficulty = "Hard",
++	wave = 15,
++	won = true,
++	kills = 212,
++	revives = 3,
++	when = 1767225600,
++}
 +who({
 +	extra = {
 +		looks = { owned = { CardNeon = true, CardAlpha = true }, worn = { Card = "CardNeon", Badges = "BigGame" } },
@@ -25543,7 +25919,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +end)
 +hear("PurchaseResult", { itemId = "CardNeon", ok = false, reason = "40 MORE ◈" })
 +run(0.2)
-+expect(answer and answer[1] == "CardNeon" and answer[2] == false and answer[3] == "40 MORE ◈", "the reason comes through as it was said")
++expect(
++	answer and answer[1] == "CardNeon" and answer[2] == false and answer[3] == "40 MORE ◈",
++	"the reason comes through as it was said"
++)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/worlds/saving_worlds.luau joined/tree/tests/rig/worlds/saving_worlds.luau
 --- base/tests/rig/worlds/saving_worlds.luau	1970-01-01 00:00:00.000000000 +0000
 +++ joined/tree/tests/rig/worlds/saving_worlds.luau	2026-12-28 06:45:54.598168805 +0000

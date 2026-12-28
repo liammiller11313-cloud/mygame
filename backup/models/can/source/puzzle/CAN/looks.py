@@ -9,7 +9,9 @@ def _ridge():
     """How near a place of the face is to the shoulder of the X, on the X's own side."""
     cv = mk.Canvas(-.56, .56, -.78, .60, 260); X, Y = cv.grid(); d = np.max([mk.field(F, X, Y) for F in can.FIELDS], 0); cv.a = (np.exp(-((d + .012) / .017) ** 2)).astype(f32); low = mk.Canvas(-.56, .56, -.78, .60, 260); low.a = (np.exp(-((d - .034) / .020) ** 2)).astype(f32); return cv, low
 RIDGE, HOLLOW = _ridge()
-def ridge(g, k): p = g.P[k]; return RIDGE.at(p[:, 0], p[:, 2]) * (np.abs(g.N[k, 1]) > .6)
+def ridge(g, k):
+    """Worn where something has rubbed it, not all along: some corners are bare, some hardly touched."""
+    p = g.P[k]; return RIDGE.at(p[:, 0], p[:, 2]) * (np.abs(g.N[k, 1]) > .6) * (.60 + .50 * S(nz(p, 3.6, 3, 171) + .25 * nz(p, 11, 2, 172), -.10, .45))
 def hollow(m, g, k):
     """Dirt lies where the pressed fields begin."""
     p = g.P[k]; q = HOLLOW.at(p[:, 0], p[:, 2]) * (np.abs(g.N[k, 1]) > .5) * S(nz(p, 12, 4, 7) + .55, 0, 1.1); m.c = mix(m.c, (.045, .018, .010), .50 * q); m.r = mix(m.r, .74, q)

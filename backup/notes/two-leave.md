@@ -48,3 +48,7 @@ nothing if they have gone (`leave_pay` in the rig measures both). `UITheme.Pause
 
 `GameModeConfig.Matchmaking.LobbyCountdownDecided` and `LobbyCountdownAlone`: seconds to the next round once everything is
 voted for. At 20 they do nothing. `GameModeConfig.Versus.OwnLine`: a zombie player's own health on the glass.
+
+## scripts
+
+`screen_edges.py` lists FL_PlayedInfected; `touch_hud.py` has the new lines and pin of HudController and TouchController, and the words JUMP can say for a zombie player.

@@ -1,3 +1,15 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/scripts/screen_edges.py two/street/tree/scripts/screen_edges.py
+--- ground2/scripts/screen_edges.py	2026-12-28 05:44:20.419105724 +0000
++++ two/street/tree/scripts/screen_edges.py	2026-12-28 07:10:24.591758291 +0000
+@@ -106,6 +106,8 @@
+     "FL_Play": (BACKDROP, "a panel"),
+     "FL_PlayerList": (BACKDROP, "a panel"),
+     "FL_Requisitions": (BACKDROP, "a panel"),
++    "FL_Season": (BACKDROP, "the night, the road and the row of lamps reach the glass, on the scrim and beside it; the "
++                  "tapes and the papers stay safe"),
+     "FL_Settings": (BACKDROP, "a panel"),
+     "FL_Shop": (BACKDROP, "a panel"),
+     "FL_Vault": (BACKDROP, "a panel"),
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Covering.lua two/street/tree/src/client/UI/Covering.lua
 --- ground2/src/client/UI/Covering.lua	2026-12-28 05:43:49.327067206 +0000
 +++ two/street/tree/src/client/UI/Covering.lua	2026-12-28 06:24:09.829481248 +0000
@@ -4534,8 +4546,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/street_base.luau two/street/tree/tests/rig/scenes/street_base.luau
 --- ground2/tests/rig/scenes/street_base.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/street/tree/tests/rig/scenes/street_base.luau	2026-12-28 06:09:25.805474980 +0000
-@@ -0,0 +1,172 @@
++++ two/street/tree/tests/rig/scenes/street_base.luau	2026-12-28 07:16:40.679260968 +0000
+@@ -0,0 +1,182 @@
 +--[[
 +	street_base — what the scenes of THE STREET begin with: a season that began three days ago, the client in the menu,
 +	and a server that answers what the page asks for.
@@ -4594,7 +4606,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +		week = 2850,
 +		lifetime = { rounds = 12, kills = 2568, victories = 3 },
 +		season = if X.season ~= "0"
-+			then { id = Season.Id, watts = B.watts, taken = B.taken, bought = B.bought, endsAt = Season.endsAt() }
++			then {
++				id = Season.Id,
++				watts = B.watts,
++				taken = B.taken,
++				bought = B.bought,
++				endsAt = Season.endsAt(),
++			}
 +			else nil,
 +		sheets = {},
 +	})
@@ -4692,7 +4710,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +		return nil
 +	end
 +	for _, hanging in B.find("papers"):GetChildren() do
-+		if hanging.Name == "Hanging" and hanging.Position.X.Offset > left and hanging.Position.X.Offset < left + B.cell() then
++		if
++			hanging.Name == "Hanging"
++			and hanging.Position.X.Offset > left
++			and hanging.Position.X.Offset < left + B.cell()
++		then
 +			return hanging:FindFirstChild(if more then "More" else "Gift")
 +		end
 +	end
@@ -4755,8 +4777,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/street_missions.luau two/street/tree/tests/rig/scenes/street_missions.luau
 --- ground2/tests/rig/scenes/street_missions.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/street/tree/tests/rig/scenes/street_missions.luau	2026-12-28 06:21:12.318472181 +0000
-@@ -0,0 +1,49 @@
++++ two/street/tree/tests/rig/scenes/street_missions.luau	2026-12-28 07:16:40.663260967 +0000
+@@ -0,0 +1,58 @@
 +--[[
 +	street_missions — the second tab of THE STREET. It needs UI/Season/Sheets in the tree and says so where that is not
 +	there; with sheets=0 the switch is off and there is no tab. Run with boot=0.
@@ -4770,7 +4792,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +run(3)
 +local missions, street = find("SheetsTab"), find("StreetTab")
 +if not missions.Visible then
-+	expect(CFG.extra.sheets == "0" or not pcall(moduleAt, "client/UI/Season/Sheets"), "no tab only where there are no sheets")
++	expect(
++		CFG.extra.sheets == "0" or not pcall(moduleAt, "client/UI/Season/Sheets"),
++		"no tab only where there are no sheets"
++	)
 +	page:openSheets()
 +	run(1)
 +	expect(page:isOpen() and find("Card").Visible, "whoever asks for them gets the street")
@@ -4783,7 +4808,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +checkFingers(B.gui(), "with tabs", { Gift = "", More = "" })
 +B.press(missions)
 +run(1.5)
-+expect(find("Sheets").Visible and not find("Card").Visible and not find("Street").Visible, "MISSIONS lies on the street")
++expect(
++	find("Sheets").Visible and not find("Card").Visible and not find("Street").Visible,
++	"MISSIONS lies on the street"
++)
 +SHOT("missions")
 +checkGlass(B.gui(), "missions")
 +checkFingers(B.gui(), "missions")
@@ -4791,7 +4819,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +run(0.3)
 +B.press(street)
 +run(0.6)
-+expect(find("Card").Visible and find("Street").Visible and not find("Sheets").Visible, "and the street is back")
++expect(
++	find("Card").Visible and find("Street").Visible and not find("Sheets").Visible,
++	"and the street is back"
++)
 +if DEVICE.pad then
 +	pad(Enum.KeyCode.ButtonR1)
 +	run(0.6)
@@ -4808,8 +4839,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +expect(not page:isOpen(), "out")
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/street_off.luau two/street/tree/tests/rig/scenes/street_off.luau
 --- ground2/tests/rig/scenes/street_off.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/street/tree/tests/rig/scenes/street_off.luau	2026-12-28 06:57:29.297460989 +0000
-@@ -0,0 +1,62 @@
++++ two/street/tree/tests/rig/scenes/street_off.luau	2026-12-28 07:16:40.679260968 +0000
+@@ -0,0 +1,65 @@
 +--[[
 +	street_off — no season: the menu's row, SETTINGS and everything else is what it was before there was a street. And
 +	with one: where codes are typed in now. Run with boot=0, once with season=0 and once without.
@@ -4821,7 +4852,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +local on = CFG.extra.season ~= "0"
 +local codes, settings = Registry.find("CodesController"), Registry.find("SettingsController")
 +local first = B.menu:spot(if on then "Season" else "Codes")[1]
-+expect(first ~= nil and B.menu:spot(if on then "Codes" else "Season")[1] == nil, "one of the two stands in the row")
++expect(
++	first ~= nil and B.menu:spot(if on then "Codes" else "Season")[1] == nil,
++	"one of the two stands in the row"
++)
 +local label, line = first:FindFirstChild("Label", true).Text, first:FindFirstChild("Line", true).Text
 +expect(label == (if on then "THE STREET" else "CODES"), "it is %s", label)
 +expect(on or line == "REDEEM  WHILE  THEY  LAST", "with its line: %s", line)
@@ -4874,8 +4908,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/street_play.luau two/street/tree/tests/rig/scenes/street_play.luau
 --- ground2/tests/rig/scenes/street_play.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/street/tree/tests/rig/scenes/street_play.luau	2026-12-28 06:35:39.245982561 +0000
-@@ -0,0 +1,240 @@
++++ two/street/tree/tests/rig/scenes/street_play.luau	2026-12-28 07:16:40.707260970 +0000
+@@ -0,0 +1,255 @@
 +--[[
 +	street_play — THE STREET with the device's own hands: in from the menu's row, along all thirty lamps, a gift taken,
 +	one paid for, one that cannot be, an answer that never comes, codes, MISSIONS, and out again by every way there is.
@@ -4911,7 +4945,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +local entry = B.menu:spot("Season")[1]
 +expect(entry ~= nil and B.menu:spot("Codes")[1] == nil, "THE STREET stands in the row and CODES does not")
 +expect(entry:FindFirstChild("Label", true).Text == "THE STREET", "by its name")
-+expect(entry:FindFirstChild("Line", true).Text == "3  GIFTS  WAITING", "and says what waits: %s", entry:FindFirstChild("Line", true).Text)
++expect(
++	entry:FindFirstChild("Line", true).Text == "3  GIFTS  WAITING",
++	"and says what waits: %s",
++	entry:FindFirstChild("Line", true).Text
++)
 +expect(page:hasNews(), "that is news")
 +press(entry)
 +run(4)
@@ -4946,7 +4984,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +B.deaf = false
 +hear("GiftTaken", { lamp = lit - 2, more = false, ok = false, reason = "PLEASE WAIT A MOMENT" })
 +run(0.3)
-+expect(find("Card").Sheet.About.Text == "Please wait a moment", "a no is said: %s", find("Card").Sheet.About.Text)
++expect(
++	find("Card").Sheet.About.Text == "Please wait a moment",
++	"a no is said: %s",
++	find("Card").Sheet.About.Text
++)
 +-- What no server sends breaks nothing.
 +for _, odd in { {}, { lamp = 99, ok = true }, { lamp = "9", ok = true }, { lamp = 0.5, ok = true } } do
 +	hear("GiftTaken", odd)
@@ -4984,7 +5026,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +press(B.acts()[1])
 +run(0.4)
 +expect(B.sentOf("BuyGift") == 0, "what one cannot pay is not asked for")
-+expect(string.find(find("Card").Sheet.About.Text, "10 scrip short", 1, true) ~= nil, "and says how much is missing: %s", find("Card").Sheet.About.Text)
++expect(
++	string.find(find("Card").Sheet.About.Text, "10 scrip short", 1, true) ~= nil,
++	"and says how much is missing: %s",
++	find("Card").Sheet.About.Text
++)
 +
 +-- ── a lamp that is not lit ──────────────────────────────────────────────────
 +page:open(lit + 3)
@@ -5011,7 +5057,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +	end
 +	run(0.6)
 +	expect(card() == "LAMP 30", "the D-pad gets to the last lamp: %s", (card()))
-+	expect(selected.SelectedObject ~= nil and selected.SelectedObject:IsDescendantOf(B.gui()), "and the light is still on the page")
++	expect(
++		selected.SelectedObject ~= nil and selected.SelectedObject:IsDescendantOf(B.gui()),
++		"and the light is still on the page"
++	)
 +	SHOT("stick")
 +	for _, target in { find("Act1"), find("Code"), find("Back") } do
 +		local steps = walk(target)

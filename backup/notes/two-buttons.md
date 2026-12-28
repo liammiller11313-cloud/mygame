@@ -37,10 +37,15 @@ What lies in the drawer or hangs on the board answers by its paper tag, which go
 
 ## tests/rig/README.md, the table of scenes
 
-| `buttons_every` | opens every page of the game, holds and presses every button on it: each has to show it, to stop showing it when the finger slides off, to sound, and to be reachable. `only=Shop,Board*`, `list=1`, `shots=1`, `off=1 boot=0` |
+| `buttons_every` | opens every page of the game, holds and presses every button on it: each has to show it, to stop showing it when the finger slides off, to sound, and to be reachable. `only=Shop,Board*`, `list=1`, `shots=1`. In a tree with the switch off it fails nothing and lists what does not answer |
 | `buttons_pages` | the list of pages for it, not a scene of its own: a new page is one `add(...)` there; what is in the Registry with open, close and isOpen is found without it |
 
 ## README.md, the version list
 
 - Every button in the game now goes dark while you hold it and makes a sound.
 - On phones and tablets the fuse wires and the four dials of a light tower can be pressed.
+
+## docs/LOOK.md, the same place, one more sentence
+
+  The hand that shows how a board is worked hangs inside the button it points at (`BoardSigns.hand`, `on`), for the same
+  reason: over it from outside, it took the very press it was asking for.
