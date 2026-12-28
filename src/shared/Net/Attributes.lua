@@ -226,6 +226,12 @@ Attributes.Player = table.freeze({
 	Ability4ReadyAt = "FL_Ability4ReadyAt",
 	Callsign = "FL_Callsign", -- string, a ProgressionConfig reward id or ""
 	Accent = "FL_Accent", -- string, a ProgressionConfig reward id or ""
+	--[[ What their name stands on and is written in for everybody (LookConfig), and the badges pinned to it, with
+	     commas between them (BadgeConfig.split). "" is the plain card, the card's own color, and no badge. Written
+	     by the server from the saved profile. ]]
+	WornCard = "FL_WornCard", -- string, a LookConfig id or ""
+	WornColor = "FL_WornColor", -- string, a LookConfig id or ""
+	WornBadges = "FL_WornBadges", -- string, BadgeConfig ids
 	--[[ Three more facts about a player that other players' screens draw: the gun
 	     they have the most kills with, how many campaigns they have escaped and
 	     how many marks their service record has. Written by ProfileService from
@@ -712,7 +718,7 @@ Attributes.Game = table.freeze({
 	WaveEndsAt = "FL_WaveEndsAt", -- number, server time the current phase ends
 	HushUntil = "FL_HushUntil", -- number, server time until which nobody new is sent and the music holds its breath
 	RoundEndsAt = "FL_RoundEndsAt", -- number, server time the whole round ends
-	Difficulty = "FL_Difficulty", -- string, DirectorConfig.Difficulty key
+	Difficulty = "FL_Difficulty", -- string, a HardnessConfig id: Easy, Medium, Hard, Devil
 	CurrentMap = "FL_CurrentMap", -- string, MapConfig map id
 	MapPhase = "FL_MapPhase", -- string, "Ready" | "Unload" | "Load"
 	--[[

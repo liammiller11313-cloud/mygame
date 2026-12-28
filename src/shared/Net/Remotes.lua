@@ -275,7 +275,7 @@ local EVENTS: { string } = {
 	     anything changes it. One event rather than four because the shop and the
 	     loadout screen both need all of it and a partial profile is a screen
 	     that draws half a truth. ]]
-	"ProfileSynced", -- {dollars, owned: {[id]: true}, loadouts: {...}, active: number, abilities, abilitySlots, goal: string, degraded}
+	"ProfileSynced", -- {dollars, owned: {[id]: true}, loadouts: {...}, active: number, abilities, abilitySlots, goal: string, degraded, looks: {owned, worn}, badges: {[id]: true}, history: {...}}
 	--[[ The client asking for that push. A profile can finish loading before the
 	     client has finished booting, in which case the sync fired into a listener
 	     that did not exist yet — so the client asks once when it is ready rather
@@ -337,6 +337,15 @@ local EVENTS: { string } = {
 	     unyielding call whether there was anything owed. ]]
 	"ClaimDailyLogin", -- C->S ()
 	"SetWornReward", -- C->S (kind: "Callsign"|"Accent", id: string)
+
+	-- ── Name cards, name colors and badges (Config/LookConfig, Config/BadgeConfig) ──────
+	--[[ Buys a card or a color for Scrip. The answer is PurchaseResult with its id, and what is owned from then on
+	     comes in ProfileSynced, under `looks`. ]]
+	"BuyLook", -- C->S (id: string)
+	--[[ Puts one on, or takes it off with "". `kind` is one of LookConfig.Kinds, or "Badges" with up to
+	     BadgeConfig.Worn ids and commas between them. Everybody sees it by the attributes. ]]
+	"WearLook", -- C->S (kind: string, id: string)
+	"BadgeEarned", -- S->C {ids: {string}, before: boolean} — before: done before there were badges, all in one
 
 	-- ── Global leaderboards ─────────────────────────────────────────────────
 	--[[ Asks for one board's top page. The id is the only argument and an
@@ -439,6 +448,11 @@ local EVENTS: { string } = {
 	"CastMapVote", -- C->S (mapId: string)
 	"MapVoteUpdated", -- {tally: {[string]: number}, voters: number}
 	"MapVoteResult", -- {winner: string, tally: {[string]: number}}
+	--[[ How hard the round is to be (Config/HardnessConfig), asked once the map is known. The whole state every
+	     time: `winner` is nil while it is open, `votes` says who wants what, by UserId, and `alone` that there is
+	     nobody else to wait for. ]]
+	"DifficultyVoteState", -- S->C {open: boolean, endsAt: number, votes: {{userId: number, id: string}}, voters: number, alone: boolean, winner: string?}
+	"CastDifficultyVote", -- C->S (id: string)
 	"MapLoading", -- {mapId: string, phase: string}  "Unload" | "Load" | "Ready"
 	--[[
 		"I can see this map."
