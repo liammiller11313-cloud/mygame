@@ -22,6 +22,123 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/docs/
  
  MEDIUM is the game as it was, for two players and more. What each one does and pays is in `docs/DIFFICULTY.md`.
  
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/docs/PLAYTEST_ALPHA_80B.md fix/mine/tree/docs/PLAYTEST_ALPHA_80B.md
+--- rel80a/docs/PLAYTEST_ALPHA_80B.md	1970-01-01 00:00:00.000000000 +0000
++++ fix/mine/tree/docs/PLAYTEST_ALPHA_80B.md	2026-12-28 12:05:34.700291354 +0000
+@@ -0,0 +1,113 @@
++# Playtest: alpha 80b
++
++The patch before Beta. It has five new guns, and otherwise nothing that is new: it mends what was left open in 80a and what somebody would stumble over. **What has no tick yet in
++`docs/PLAYTEST_ALPHA_80A.md` is looked at on this build as well**, its chapter 2 first.
++
++Tick a box when it behaves. When one does not, write down what you saw, the map, the device, and the yellow or red lines of the Output.
++
++A line like `Special:Charger` is typed in Studio, in the **server's** command bar (Test tab, **Current: Server**), as
++`workspace:SetAttribute("FL_DebugTest", "Special:Charger")`. Nothing typed like that works in the published game.
++
++## 0. Before you start
++
++- [ ] `git pull`, `rojo serve`, **Connect**, Play: the client's line says that all controllers are loaded (the two numbers are the same), and no line in the Output is red.
++- [ ] **For the five new guns one file has to be imported:** `models/Guns-6.glb`, like the ones before it (not playing, **Import 3D**, change no settings, then drag it out of the Workspace into
++      ReplicatedStorage > Assets, and save). **Without it the five are not in the game at all**: nobody sees their names, in the shop or anywhere else.
++- [ ] Their paint is in `models/Paint-4.glb`, imported the same way. Without it a paint on one of the five is only a color.
++- [ ] After you publish: restart **all** servers (Creator Dashboard > the game > Configurations > Server management > Restart Servers).
++
++## 1. What is new
++
++| | Where | What it is |
++|---|---|---|
++| **MAC-10** | $2,400 | very fast, very loose, for up close. The second gun a new player can pay for |
++| **P90** | $7,200 | fifty rounds in the clear magazine on top, easy to hold on them, slow to reload |
++| **DESERT EAGLE** | $5,000, a sidearm | seven heavy rounds. It kicks |
++| **LEVER-ACTION** | $6,000 | one round, one body, and through two more behind it. The lever is worked after every shot, and it is loaded round by round. A shot can come out in the middle of that |
++| **CROSSBOW** | $5,400 | one bolt that goes through three in a row, nearly without a sound. Drawn again after every shot |
++| **Specials that stand too near** | every mode | a Charger, Hunter, Jockey or Tongue right in front of you goes back a few steps, facing you, and then attacks. Before, it only clawed for as long as you stood still |
++| **The golden gun** | CLASSIC | whoever dies with it or leaves lets it lie where they were, still in gold |
++| **The screens after a round** | VERSUS, EVERY MAN, a phone held upright | who won as the zombies reads YOU GOT THEM, not WIPED OUT. EVERY MAN counts PLAYER KILLS. Everything fits |
++| **Buttons** | phones and tablets | everything that is pressed takes a finger on at least 42 points, drawn as before |
++| **The menu** | everywhere | holds about 40 percent less while nothing is open: INVENTORY, GUNSMITH, CAREER, THE STREET and the difficulty page are built when somebody reaches for them |
++| **Game passes** | SHOP | the price is Roblox's own. A pass that is off sale is not shown, except to whoever owns it |
++| **News in a round** | the line in the middle | two or three things that happen at once are said one after the other. A warning waits for nothing |
++
++## 2. First: what only real Roblox can tell (about 25 minutes)
++
++### The five in the hand (Studio, 10 minutes)
++
++The Output says which guns came out of `Guns-6.glb`. For each of the five, from the owner's account (every gun is there):
++
++- [ ] It points forward, it is the right way up, the hands are on it and not in it, and the sight is in the middle when you aim.
++- [ ] A bullet comes out of the muzzle, not out of the middle of the gun.
++- [ ] **MAC-10**: the knob on top runs back and forth while it shoots. The magazine comes out of the grip.
++- [ ] **P90**: the magazine comes off the top, backward and up. One can see the rounds in it.
++- [ ] **DESERT EAGLE**: the slide goes back, the hammer lies back, and with the last round the slide stays open.
++- [ ] **LEVER-ACTION**: after a shot the lever swings down and home, the bolt comes back over the hammer and not through it. While loading, one round after the other goes in at the gate on the
++      right. Shoot in the middle of loading: it shoots.
++- [ ] **CROSSBOW**: the string is drawn before a shot and loose after it. The bolt lies in it, is gone when it is shot, and is laid in again at the end.
++- [ ] All of that also in **somebody else's** hands, seen from the side.
++- [ ] The five in the SHOP, INVENTORY and at the GUNSMITH: a picture or an outline, the right words, parts that sit on the gun and not beside it.
++- [ ] A shot from the CROSSBOW in a room full of sleeping ones: the others go on sleeping.
++
++### The gun that is not there (Studio, 3 minutes)
++
++- [ ] Buy the MAC-10 and put it in your first kit. Stop. Take `Guns-6` out of Assets (keep it somewhere), play again: no red line, you carry another gun, and the MAC-10 is nowhere.
++      Put the file back and play: it is in your kit again, with its kills and its level.
++
++### Do they still only claw? (Studio, 6 minutes)
++
++Alone, `God:on`. Stand still with your back free and bring one after another: `Special:Charger`, `Special:Hunter`, `Special:Jockey`, `Special:Tongue`.
++
++- [ ] Let it come right up to you. Within about five seconds it goes back a few steps with its face to you, and then it charges, pounces, leaps or grabs.
++- [ ] Do the feet go the way the body goes, or does it slide?
++- [ ] It never goes back into a wall, off a roof or for longer than two seconds.
++- [ ] `Special:Spitter`: after she has spat she backs off and stares at you. When her acid is ready she spits at you again, also when something low stands between you.
++
++### Pages that are built when they are asked for (the published game, 5 minutes, on the oldest device you have)
++
++- [ ] The menu comes up sooner than in 80a, or at least not later. Write down how it feels.
++- [ ] Open INVENTORY, GUNSMITH, CAREER and THE STREET, each for the first time after joining. **Does the screen stand still for a moment?** Write down which one, and for how long.
++      `Enabled = false` in `src/client/UI/Later.lua` brings the old way back.
++- [ ] Every page is complete in the moment it is there, and right the second time as well.
++
++## 3. On phones and tablets (iPad 9, iPad 10, an iPhone, about 10 minutes)
++
++- [ ] CAREER, SETTINGS, RANKS and ABILITIES on an iPhone: the title stands right of Roblox's two round buttons, not under them.
++- [ ] CLOSE, the tabs, minus and plus, Reset, REDEEM: each takes the first press.
++- [ ] INVENTORY, LOADOUT: a press on the picked kit's middle brings **no** keyboard. A press on its name does.
++- [ ] GUNSMITH, **NAME**: the first press brings the keys, and a quick second one does not take them away.
++- [ ] A friend invites you while THE STREET or INVENTORY is open: the invitation lies where nothing has to be pressed, never on **< BACK**.
++- [ ] The pause button in a round takes a thumb at the first try. Is it ever pressed by accident?
++- [ ] The names under the lamps of THE STREET are whole: KEEPS THE LIGHTS ON, ALL NIGHT DINER.
++- [ ] NEW on a name card or a callsign lies beside the words, never on them.
++- [ ] Hold the phone upright when a round is over: every word of the end screen fits.
++
++## 4. The rest, when there is time
++
++- [ ] **VERSUS**, as the zombies: take the last one. **YOU GOT THEM**. If they last all fifteen waves: **THEY HELD OUT**. After the second half it says who won the match, with the points.
++- [ ] **EVERY MAN**: the card when you are out and the end screen say how many **PLAYER KILLS** you had.
++- [ ] Die in a round with lives left: YOU ARE BACK AT THE NEXT BREATHER is said once at a time.
++- [ ] After any round: **PLAY AGAIN** asks for the mode you just played. If that one cannot start, it says what comes instead.
++- [ ] `Gold:here`, take it, and let yourself be killed: it lies there in gold, with the rounds that were left. Somebody else can take it.
++- [ ] Two of you, one has not picked a mode yet: only the one who has counts.
++- [ ] **FIND SERVERS** shows the ones that are best to join first.
++- [ ] The menu's light: it still flickers, and nothing in it flashes more than three times a second.
++- [ ] The SHOP: the RPG-7 says **Four rockets. Kills a horde, and you. Hurts a Tank.** BRICKBATTLER'S PACK costs what it costs on Roblox.
++- [ ] Two things at once, as when a friend takes the medkit and the power comes back: both are said, one after the other.
++- [ ] THE STREET says when THE LONG NIGHT ends in **your** time: in America on the evening of February 21, in Europe and east of it on February 22.
++
++## 5. If something is wrong
++
++| What is wrong | The switch |
++|---|---|
++| specials stand still or run away from you | `InfectedConfig.Near.Enabled` in `src/shared/Config` |
++| a page stands still when it is opened, or comes up half | `Enabled` in `src/client/UI/Later.lua` |
++| the shop shows a wrong price, or a pass is missing | `PassController.AskRoblox` in `src/client/UI/PassController.lua` |
++| a button takes presses that were not meant for it | `UITheme.Panel.Thumb = 0` |
++| an invitation lies somewhere odd | `UITheme.Panel.StepAside = false` |
++| the five guns are wrong in some way | take `Guns-6` out of Assets: they are gone, and nobody loses anything |
++
++It has only been played in a stand-in for Roblox so far, which draws no guns. What nobody can judge there: how the five sit in the hand, whether a page that is built when it is opened
++is felt on an old phone, and whether Roblox says what a pass costs.
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/docs/SEASON.md fix/mine/tree/docs/SEASON.md
 --- rel80a/docs/SEASON.md	2026-12-28 10:32:44.000000000 +0000
 +++ fix/mine/tree/docs/SEASON.md	2026-12-28 11:46:56.101998578 +0000
@@ -35,6 +152,18 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/docs/
  
  **The mission sheets go on when it is over** (`SheetConfig.Enabled`): Wally's dare is said, a map's card in the vote says 3 OF 8 STAMPS, and a new
  stamp pays its Scrip. Only the page with the sheets is part of THE STREET and cannot be opened without a season. If that is not wanted, switch
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/docs/UI_MOTION.md fix/mine/tree/docs/UI_MOTION.md
+--- rel80a/docs/UI_MOTION.md	2026-12-28 10:32:44.000000000 +0000
++++ fix/mine/tree/docs/UI_MOTION.md	2026-12-28 12:02:19.769537156 +0000
+@@ -332,7 +332,7 @@
+ | Boss card (Top) | the band at `TopStack.top("Boss")` (112), 72 tall + a 22 line strip (56 + 18 compact), layer 13; below `Moment.ShareHeight` (860) it takes turns with the Focus band. On touch, an arrival darkens only the top edge |
+ | Focus moments | 0.30: wave posters, cleared card (its slab only where its top, 0.30·h − 50, is above `TopStack.bottom()` as it goes up: under about 883 with boss bar, objective and event all up; at a phone's breather the objective line has stepped aside, so only with a boss bar or a banner up), Last Light lockup (slab ≤ 140, about 116 on a 520 phone), countdown, IN THE LIGHT box |
+ | Countdown | 104 tall round 0.30 wherever that is clear, which is every desktop with an ordinary strip; never above `TopStack.bottom()` + 6 nor onto the crosshair at full spread or the notice's line, and smaller where the two leave it less than that. See below |
+-| Notice | bottom-anchored at 0.42 (`TouchLayout.NoticeY`); on a phone the last line of the strip, 22 px type, only while it is up; smaller where it has to be, and words too long for one line even at 14 take two of those in the same 28 px. A crate you opened says RESUPPLIED on the objective line, or here while a phone's break has that line away |
++| Notice | bottom-anchored at 0.42 (`TouchLayout.NoticeY`); on a phone the last line of the strip, 22 px type, only while it is up; smaller where it has to be, and words too long for one line even at 14 take two of those in the same 28 px. A crate you opened says RESUPPLIED on the objective line, or here while a phone's break has that line away. News that comes while another line is up waits until that one has been read (1.3 s; at most three wait, none longer than 5 s: `NOTICE_WAIT` in HudController); a warning waits for nothing, and news it cut short comes back after it |
+ | Crosshair / kill diamond | ±53 at full spread, ±57 at the largest SIZE a player can choose (inside the 4 `TouchLayout` keeps clear of it) / ±59 |
+ | THE RUN rail | +64 to +120 right of centre, ±35 vertically, layer 16 — clear of the rings. Down in every state the crosshair hides for (Incapacitated, LedgeHanging, Pinned, Dead, Spectating): going down flushes the run as a takeover card does, "+$" goes back to its popups, and kills from the floor still climb the kill cue's ladder |
+ | Status card | as wide as its words, its top at 0.58·h − 60 (462 at 900) and never over the middle; on touch and on a phone in the interact prompt's place, which is empty then, so its words are off the pad and the countdown a dead player sees is clear of it (`TouchLayout.statusRoom`); layer 40 (Overlay), up while Incapacitated or LedgeHanging, and Dead for the first 3 s and again while somebody is bringing you back: the stencil title 0–38, line 42–66 (WAITING FOR HELP, or who is helping and the seconds they still need), warning 70–94, revive bar at 100, 8 tall; on a phone, which has 60 px there, 0–22, 22–38, 38–54 and 56, 4 tall. On a desktop its title crosses the rail's fuse and money, so the rail is down whenever the card is up |
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/Gunsmith/Paper.lua fix/mine/tree/src/client/UI/Gunsmith/Paper.lua
 --- rel80a/src/client/UI/Gunsmith/Paper.lua	2026-12-28 10:32:44.000000000 +0000
 +++ fix/mine/tree/src/client/UI/Gunsmith/Paper.lua	2026-12-28 11:54:07.393691656 +0000
@@ -205,6 +334,20 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  
  		--[[
  			A stinger, for the notices that are a moment rather than a line.
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/Inventory/Cards.lua fix/mine/tree/src/client/UI/Inventory/Cards.lua
+--- rel80a/src/client/UI/Inventory/Cards.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/mine/tree/src/client/UI/Inventory/Cards.lua	2026-12-28 11:56:43.209483582 +0000
+@@ -51,6 +51,10 @@
+ 	tall = function(across: number, _compact: boolean): number
+ 		return math.floor((across - 18) / 4) + FOOT + 16
+ 	end,
++	-- A card says who it is and which level.
++	words = function(_thing: any): boolean
++		return true
++	end,
+ 	build = function(tile: any)
+ 		tile.name = Widgets.label(tile.face, "Name", FONT.Heading, 16, SMITH.Ink)
+ 		tile.name.TextTruncate = Enum.TextTruncate.AtEnd
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/Inventory/Cosmetics.lua fix/mine/tree/src/client/UI/Inventory/Cosmetics.lua
 --- rel80a/src/client/UI/Inventory/Cosmetics.lua	2026-12-28 10:32:44.000000000 +0000
 +++ fix/mine/tree/src/client/UI/Inventory/Cosmetics.lua	2026-12-28 11:54:07.393420738 +0000
@@ -323,6 +466,37 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  	return string.format("ENDS %s %d", MONTHS[date.month], date.day)
  end
  
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/server/Economy/ProfileService.lua fix/mine/tree/src/server/Economy/ProfileService.lua
+--- rel80a/src/server/Economy/ProfileService.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/mine/tree/src/server/Economy/ProfileService.lua	2026-12-28 12:00:08.581780079 +0000
+@@ -3349,13 +3349,13 @@
+ 	markChanged(player, profile, true)
+ end
+ 
+---[[ The lamp somebody has pressed, or why it is not to be had, in one word: "notready", "over" (there is no season
+-     now), "unknown" (no such lamp), "dark" (not lit yet). ]]
++--[[ The lamp somebody has pressed, or why it is not to be had, in one word: "notready", "early" (the season is still
++     to come), "over" (there is none now), "unknown" (no such lamp), "dark" (not lit yet). ]]
+ local function lampFor(profile: Profile?, lamp: any): (SeasonConfig.Lamp?, string?)
+ 	if not profile then
+ 		return nil, "notready"
+ 	elseif not SeasonConfig.isOn(os.time()) then
+-		return nil, "over"
++		return nil, if os.time() < SeasonConfig.StartsAt then "early" else "over"
+ 	elseif typeof(lamp) ~= "number" or not SeasonConfig.Lamps[lamp] then
+ 		return nil, "unknown"
+ 	elseif lamp > SeasonConfig.litBy(seasonNow(profile).watts) then
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/server/Economy/SeasonService.lua fix/mine/tree/src/server/Economy/SeasonService.lua
+--- rel80a/src/server/Economy/SeasonService.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/mine/tree/src/server/Economy/SeasonService.lua	2026-12-28 12:00:08.571603193 +0000
+@@ -58,6 +58,7 @@
+ local REASON = table.freeze({
+ 	notready = "YOUR PROFILE IS STILL LOADING",
+ 	over = "THE LONG NIGHT IS OVER",
++	early = "IT HAS NOT BEGUN YET",
+ 	dark = "LIGHT THIS LAMP FIRST",
+ 	taken = "YOU HAVE THIS ALREADY",
+ 	owned = "THIS IS YOURS ALREADY",
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/shared/Config/SeasonConfig.lua fix/mine/tree/src/shared/Config/SeasonConfig.lua
 --- rel80a/src/shared/Config/SeasonConfig.lua	2026-12-28 10:32:44.000000000 +0000
 +++ fix/mine/tree/src/shared/Config/SeasonConfig.lua	2026-12-28 11:46:56.101791285 +0000
@@ -337,19 +511,89 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/s
  SeasonConfig.Weeks = 8
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/README.md fix/mine/tree/tests/rig/README.md
 --- rel80a/tests/rig/README.md	2026-12-28 10:32:44.000000000 +0000
-+++ fix/mine/tree/tests/rig/README.md	2026-12-28 11:47:21.817654918 +0000
-@@ -422,6 +422,7 @@
++++ fix/mine/tree/tests/rig/README.md	2026-12-28 12:01:36.217591276 +0000
+@@ -160,6 +160,7 @@
+ | `walls_refused` | what the server says to a press that cannot be: through a wall (twice, and then it gives in), from too far off, with a defibrillator and nobody under it, for a hold that a hit or a few steps broke off |
+ | `watts_round` | THE LONG NIGHT on the whole server: a round lights what SeasonConfig says it does, the first of a day pays more and only once, whoever did nothing has nothing, the gifts are taken over the real remotes, and a server that restarts knows all of it |
+ | `watts_switch` | FL_DebugTest "Season:<watts>" in a Studio: a street to look at with no season in the game, gifts taken and bought with it, a whole round on it, and all of it gone with "Season:off" and never in the store |
++| `fix_season_early` | a gift pressed before THE LONG NIGHT begins is answered with IT HAS NOT BEGUN YET, one after it with THE LONG NIGHT IS OVER, and one while it is on is given |
+ 
+ Those that end in `_off` want a copy of the project in which the part is switched off in its config.
+ 
+@@ -422,6 +423,9 @@
  | `stages_results` | the team's line under the table of a Classic round (UI/TeamLine): the sums of the rows above it and the radio's jobs, clear of PLAY AGAIN and of the award card, not on a phone, not alone, not in Versus, and with eight names only where there is still room |
  | `stages_rows` | the two new bests on INVENTORY's RECORDS: both rows are there, whole, with what the profile says, and with a line instead of a number for somebody who has none yet |
  | `street_base` | what the scenes of THE STREET begin with: a season that began three days ago, the client in the menu, and a server that answers what the page asks for |
 +| `street_ends` | what the plate on THE STREET says about the end of the season, from eight days to the last minute, and that it names the last day on the player's own calendar (put TZ=America/Chicago in front of the command) |
++| `fix_notices` | two or three lines that come in the same second: every piece of news is up long enough to be read, a warning waits for nothing, and what it cut short comes back after it |
++| `fix_long_words` | words that something small lay on, or that were cut: the papers under the lamps before and after they are taken, NEW on every tile of INVENTORY, sixteen wide letters on a gun's tag (run with boot=0) |
  | `street_look` | pictures of THE STREET as somebody finds it, after its lamps have gone on (run with boot=0 draw=1). watts, scrip, taken and bought as in street_base. at=9 opens it at a lamp, more=1 at the second paper of it, menu=1 takes a picture of the menu's row as well, early=0.9 one in the middle of the lamps going on |
  | `street_missions` | the second tab of THE STREET |
  | `street_off` | no season: the menu's row, SETTINGS and everything else is what it was before there was a street |
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenarios/fix_season_early.luau fix/mine/tree/tests/rig/scenarios/fix_season_early.luau
+--- rel80a/tests/rig/scenarios/fix_season_early.luau	1970-01-01 00:00:00.000000000 +0000
++++ fix/mine/tree/tests/rig/scenarios/fix_season_early.luau	2026-12-28 12:00:36.892273651 +0000
+@@ -0,0 +1,34 @@
++--[[
++	fix_season_early — a gift pressed before THE LONG NIGHT begins is answered with IT HAS NOT BEGUN YET, one after it
++	with THE LONG NIGHT IS OVER, and one while it is on is given. What is moved is the day the season begins.
++]]
++return {
++	seconds = 200,
++	config = { season = 3 },
++	run = function(S)
++		local Season = S.lib("Config/SeasonConfig")
++		local ana = S.round({ map = "Crossroads", mode = "Classic", players = 1 })[1]
++		S.wait(2)
++		local today, DAY = Season.StartsAt + 3 * 86400, 86400
++		local function press(startsAt: number): any
++			Season.StartsAt = startsAt
++			ana.fire("TakeGift", 1)
++			S.wait(0.6)
++			return ana.last.GiftTaken and ana.last.GiftTaken[1] or {}
++		end
++		local early = press(today + DAY)
++		S.expect(
++			early.ok == false and early.reason == "IT HAS NOT BEGUN YET",
++			"before: %s",
++			tostring(early.reason)
++		)
++		local over = press(today - 200 * DAY)
++		S.expect(
++			over.ok == false and over.reason == "THE LONG NIGHT IS OVER",
++			"after: %s",
++			tostring(over.reason)
++		)
++		local on = press(today - 3 * DAY)
++		S.expect(on.ok == true, "while it is on: %s", tostring(on.reason))
++	end,
++}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenarios/watts_switch.luau fix/mine/tree/tests/rig/scenarios/watts_switch.luau
+--- rel80a/tests/rig/scenarios/watts_switch.luau	2026-12-28 10:32:44.000000000 +0000
++++ fix/mine/tree/tests/rig/scenarios/watts_switch.luau	2026-12-28 12:02:33.012280554 +0000
+@@ -20,6 +20,8 @@
+ 		local profiles = S.service("ProfileService")
+ 		profiles:addScrip(ana.player, 10)
+ 		local scrip = profiles:getScrip(ana.player)
++		-- The day the real season begins, which "off" gives back. (The engine's clock is before it.)
++		local begins = S.lib("Config/SeasonConfig").StartsAt
+ 		S.attr("FL_DebugTest", "Season:lots")
+ 		S.wait(1)
+ 		S.expect(S.printed("Season takes a number of watts", 0) ~= nil, "nonsense is refused with a word")
+@@ -70,7 +72,8 @@
+ 		S.attr("FL_DebugTest", "Season:off")
+ 		S.wait(1)
+ 		S.expect(
+-			ana.last.ProgressionSynced[1].season == nil and ana.last.ProgressionSynced[1].seasonStartsAt == 0,
++			ana.last.ProgressionSynced[1].season == nil
++				and ana.last.ProgressionSynced[1].seasonStartsAt == begins,
+ 			"no season again"
+ 		)
+ 		S.expect(
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenes/fix_long_words.luau fix/mine/tree/tests/rig/scenes/fix_long_words.luau
 --- rel80a/tests/rig/scenes/fix_long_words.luau	1970-01-01 00:00:00.000000000 +0000
-+++ fix/mine/tree/tests/rig/scenes/fix_long_words.luau	2026-12-28 11:56:01.700257293 +0000
-@@ -0,0 +1,158 @@
++++ fix/mine/tree/tests/rig/scenes/fix_long_words.luau	2026-12-28 12:00:59.888275018 +0000
+@@ -0,0 +1,181 @@
 +--[[
 +	fix_long_words — words that something small lay on, or that were cut:
 +	every paper on THE STREET says the whole of what lies under its lamp, on a phone as well, before and after it is
@@ -493,20 +737,43 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +	if id == "Cosmetics" then
 +		local sign = nil
 +		for _, tile in list:GetChildren() do
-+			if
-+				tile:FindFirstChild("Face")
-+				and tile.Face:FindFirstChild("Name")
-+				and tile.Face.Name.Text == "KEEPS THE LIGHTS ON"
-+			then
++			local face = tile:FindFirstChild("Face")
++			local name = face and face:FindFirstChild("Name")
++			if name and name.Text == "KEEPS THE LIGHTS ON" then
 +				sign = tile
 +			end
 +		end
++		expect(sign ~= nil, "the callsign is in the list")
 +		if sign then
 +			list.CanvasPosition = Vector2.new(0, sign.Position.Y.Offset - 60)
 +			run(0.6)
 +			SHOT("new_callsigns")
 +		end
 +	end
++end
++
++-- ── a gun's tag at the workbench ────────────────────────────────────────────
++do
++	local Paper = require(moduleAt("client/UI/Gunsmith/Paper"))
++	local sheet = Instance.new("ScreenGui")
++	sheet.Name = "TagTest"
++	sheet.Parent = playerGui
++	-- As narrow as the board has them on a phone, and as wide as on a computer (Gunsmith/Glass, `hook.tag:set`).
++	for _, wide in { 118, 150, 190 } do
++		local tag = Paper.tag(sheet)
++		tag:set("WWWWWWWWWWWWWWWW", "LEVEL 12", "plain", wide, 44, nil)
++		run(0.1)
++		local ink = ShopTag.width(tag.name.Text, tag.name.TextSize, FONT.Stencil)
++		expect(
++			ink <= wide,
++			"sixteen wide letters stay on a tag of %d: %d at size %d",
++			wide,
++			ink,
++			tag.name.TextSize
++		)
++		tag.holder:Destroy()
++	end
++	sheet:Destroy()
 +end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenes/fix_notices.luau fix/mine/tree/tests/rig/scenes/fix_notices.luau
 --- rel80a/tests/rig/scenes/fix_notices.luau	1970-01-01 00:00:00.000000000 +0000

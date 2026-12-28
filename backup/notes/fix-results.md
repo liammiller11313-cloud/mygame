@@ -32,3 +32,13 @@ Scenario: `fix_again` — PLAY AGAIN asks for the mode just played while another
 - Dead: when you are back is said once.
 - Clearing a wave for over $1,000 on a phone: the line is shorter.
 - Holding the phone upright or playing in half a window: the end screens fit.
+
+## Added by the second look
+
+tests/rig/README.md, the table of scenes: `fix_results_turn` | the posters after a round while the phone is turned over them, there and back, and after a won round on HARD and on DEVIL: every word on the glass, in its box, off the others and off Roblox's buttons, and who won a VERSUS match still there
+
+Scenarios: `fix_results_versus` | what the posters of a VERSUS match are told while people leave it: `infected` is who played them as the half ended (also somebody taken over to the empty side), who won comes after the poster and once, with points that agree, and a Classic round afterwards says neither
+
+What players notice: an escape on HARD or DEVIL with NOBODY LEFT BEHIND on an iPad 9: the stamp no longer lies on the word. HELD THE LINE ON DEVIL ends over the end of the table there.
+
+Docs: `ResultsReveal:isShort()`: a phone, whichever way it is held; a team's Campaign poster leaves out what the night paid on it. When the phone is turned under a poster, the money's lines and the word are written again for the other plan (MainMenuController, layoutColumns).

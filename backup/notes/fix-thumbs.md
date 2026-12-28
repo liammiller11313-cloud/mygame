@@ -32,3 +32,4 @@ Roblox's bar is read in one place, `SafeArea.read()`. Its answer counts from the
 - FreeSpot also keeps a card off the other cards that are on (`FL_PartyInvite`, `FL_InventoryNote`, `FL_BadgeCard`). A new card that comes by itself goes into the list `CARDS` there.
 - Each new invitation or line of the party looks for its place anew, also on the same page. A page that opens while the invitation is still coming down ends that movement.
 - `tests/rig/README.md` has a line for the scene `fix_thumbs_cards` (run with boot=0).
+- The name of the picked loadout is pressed on 42 points that end above the middle of its card, so a press in the middle of the card brings no keyboard (LoadoutController).

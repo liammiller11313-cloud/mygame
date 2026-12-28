@@ -16,7 +16,7 @@
 **PassController**
 - Asks Roblox once, as the game starts, what each pass costs and whether it is for sale, and keeps it.
   `priceText(id)`, `isOffered(id)` (for sale, or theirs). Nothing waits for it. A call that fails is made again after
-  5 and after 30 seconds, then no more; until there is an answer the price is `PassConfig`'s and the pass is for sale.
+  5 and after 30 seconds, then no more. Until there is an answer the price is `PassConfig`'s and the pass is for sale.
 - A pass that is off sale is not on the shop's wall and its guns are not in the loadout's list, except for whoever owns it.
   With no pass to show there is no PASSES tab. Switch: `PassController.AskRoblox`.
 - So `robux` in PassConfig is only what is shown when Roblox does not answer. A new pass can go in while it is off sale.
@@ -32,7 +32,8 @@
   on the sheet counted together (tests/rig/scenes/fix_menu_light.luau). A change is one way, on or off.
 - The stutter is one drop of 0.06 to 0.16 s now, half of the time with a second one a good second later. It was up to
   nine changes in 0.4 s. THE STREET, INVENTORY and the shop have the same bulb and have it from there too.
-- LIGHT's own dip is one drop without the buzz in it (`TitleFlicker.new(true)`), and never within a second of the bulb's.
+- LIGHT's own dip is one drop without the buzz in it (`TitleFlicker.new(true)`). LIGHT, a stutter, a brown-out and the footfalls
+  overhead are kept a second apart (`BulbFlicker.wait`, `MenuBackdrop:wait`), so the bulb no longer stutters in a brown-out.
 - Lights on: a flick at 0.12, the bulb and LIGHT together at 0.55, LIGHT out at 1.21, LIGHT and the photograph on at 1.31.
 - Lights out at zero: one dip and down. The footfalls overhead: the two dips are a second apart.
 
@@ -46,3 +47,6 @@
 
 ## Words
 - RPG-7: "Four rockets. Kills a horde, and you. Hurts a Tank."
+
+## scripts/campaign_postround.py
+- It holds the line of the vote that counts silence word for word; the new line is in it.

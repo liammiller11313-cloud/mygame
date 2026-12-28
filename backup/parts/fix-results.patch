@@ -993,8 +993,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenarios/fix_results_versus.luau fix/results/tree/tests/rig/scenarios/fix_results_versus.luau
 --- rel80a/tests/rig/scenarios/fix_results_versus.luau	1970-01-01 00:00:00.000000000 +0000
-+++ fix/results/tree/tests/rig/scenarios/fix_results_versus.luau	2026-12-28 11:56:06.438760768 +0000
-@@ -0,0 +1,154 @@
++++ fix/results/tree/tests/rig/scenarios/fix_results_versus.luau	2026-12-28 11:59:20.756269125 +0000
+@@ -0,0 +1,166 @@
 +--[[
 +	fix_results_versus — what the posters of a VERSUS match are told, while people leave it at the worst moment: whose
 +	row says `infected` is who played them in the half that ended, also for somebody whose match ends with the other
@@ -1094,6 +1094,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +					end
 +				end
 +				S.wait(1)
++				-- One of those who are left is taken over to the empty side.
++				for c, role in roles() do
++					was[c] = if was[c] then role else nil
++				end
 +			end
 +			for _, c in clients do
 +				table.clear(told[c])
@@ -1119,7 +1123,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +				S.expect(at and poster and at > poster, "%s: after the poster is up", case)
 +				local match = if at then told[c][at].match else nil
 +				if match then
-+					S.log("%s: %s (%s) %s %s to %s", case, c.name, tostring(was[c]), tostring(match.won), tostring(match.mine), tostring(match.theirs))
++					S.log(
++						"%s: %s (%s) %s %s to %s",
++						case,
++						c.name,
++						tostring(was[c]),
++						tostring(match.won),
++						tostring(match.mine),
++						tostring(match.theirs)
++					)
 +					S.expect(
 +						match.won == nil and match.mine == match.theirs
 +							or match.won == (match.mine > match.theirs),
