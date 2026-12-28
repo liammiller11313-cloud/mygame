@@ -23877,7 +23877,7 @@ index 0000000..7c0eca2
 +
 +return table.freeze(BoardModel)
 diff --git a/src/server/Assets/ImportedGuns.lua b/src/server/Assets/ImportedGuns.lua
-index 17e4f21..f230d49 100644
+index 17e4f21..5ca1bac 100644
 --- a/src/server/Assets/ImportedGuns.lua
 +++ b/src/server/Assets/ImportedGuns.lua
 @@ -112,6 +112,43 @@ local GUNS: { [string]: any } = {
@@ -23894,7 +23894,7 @@ index 17e4f21..f230d49 100644
 +			Crossbow_StringShot = V(0, 0.6188, -2.7021),
 +			Crossbow_Arrow = V(0, 0.7205, -2.4875),
 +			Crossbow_Trigger = V(0, 0.1024, -0.5067),
-+			Crossbow_Sight = V(0.0115, 0.9768, -0.595),
++			Crossbow_Sight = V(0.0118, 0.9768, -0.595),
 +			Crossbow_Quiver = V(-0.112, 0.208, -2.925),
 +		},
 +		moves = {
@@ -85115,10 +85115,10 @@ index 0000000..f3e3fc2
 +}
 diff --git a/tests/rig/scenarios/paints_worn.luau b/tests/rig/scenarios/paints_worn.luau
 new file mode 100644
-index 0000000..45d051a
+index 0000000..25f0eef
 --- /dev/null
 +++ b/tests/rig/scenarios/paints_worn.luau
-@@ -0,0 +1,340 @@
+@@ -0,0 +1,365 @@
 +--[[
 +	paints_worn — which coat every gun of the bench gets for the six paints of THE LONG NIGHT, and what the Output says:
 +	with no paint file at all, with the first two only, with Paint-3 beside them, with a Paint-3 that is not whole, and with
@@ -85410,19 +85410,32 @@ index 0000000..45d051a
 +		file("Paint-3", NEW)
 +		file("Paint-4", EVERY, { guns = NewGuns.Ids })
 +		ours, said = lines()
-+		S.expect(string.find(said, `{#guns * #OLD} coats for {count} guns. `, 1, true) ~= nil, "the old files are counted alone")
-+		S.expect(#ours == 1 and string.find(ours[1], `are in, for {count} guns`, 1, true) ~= nil, "and the six too")
++		S.expect(
++			string.find(said, `{#guns * #OLD} coats for {count} guns. `, 1, true) ~= nil,
++			"the old files are counted alone"
++		)
++		S.expect(
++			#ours == 1 and string.find(ours[1], `are in, for {count} guns`, 1, true) ~= nil,
++			"and the six too"
++		)
 +		S.expect(said4() == 0, "nobody hears of guns that are not in the game")
 +
 +		S.log("── the five are in")
 +		NewGuns.settle(table.clone(NewGuns.Ids))
 +		local number, line = said4()
-+		S.expect(number == 1 and string.find(line, "are in, for 5 of them", 1, true) ~= nil, "their paint is in")
++		S.expect(
++			number == 1 and string.find(line, "are in, for 5 of them", 1, true) ~= nil,
++			"their paint is in"
++		)
 +		all("Paint-4", function(paint)
 +			return paint.pattern
 +		end)
 +		for _, id in NewGuns.Ids do
-+			S.expect(worn(id, "Tiger")[1] == "Tiger" and worn(id, "Bone")[1] == "Solid", "%s: the old paints too", id)
++			S.expect(
++				worn(id, "Tiger")[1] == "Tiger" and worn(id, "Bone")[1] == "Solid",
++				"%s: the old paints too",
++				id
++			)
 +			local gun, part = Instance.new("Model"), Instance.new("MeshPart")
 +			part.Name = `{id}_Barrel`
 +			part.Parent = gun
@@ -85437,11 +85450,20 @@ index 0000000..45d051a
 +		file("Paint-1", OLD)
 +		file("Paint-3", NEW)
 +		first()
-+		S.expect(string.find(said, `{#guns * #OLD} coats for {count} guns. `, 1, true) ~= nil, "nobody is sent for the old files")
++		S.expect(
++			string.find(said, `{#guns * #OLD} coats for {count} guns. `, 1, true) ~= nil,
++			"nobody is sent for the old files"
++		)
 +		S.expect(#ours == 1 and string.find(ours[1], "are in", 1, true) ~= nil, "nor for the six")
 +		number, line = said4()
-+		S.expect(number == 1 and string.find(line, "until Paint-4.glb is imported", 1, true) ~= nil, "it names the file")
-+		S.expect(string.find(line, "MAC10, P90, DesertEagle, LeverAction, Crossbow", 1, true) ~= nil, "and the guns")
++		S.expect(
++			number == 1 and string.find(line, "until Paint-4.glb is imported", 1, true) ~= nil,
++			"it names the file"
++		)
++		S.expect(
++			string.find(line, "MAC10, P90, DesertEagle, LeverAction, Crossbow", 1, true) ~= nil,
++			"and the guns"
++		)
 +		for _, id in NewGuns.Ids do
 +			S.expect(worn(id, "Tiger")[1] == "flat", "%s: one plain color", id)
 +		end
@@ -85452,7 +85474,10 @@ index 0000000..45d051a
 +		file("Paint-3", NEW)
 +		file("Paint-4", EVERY, { guns = NewGuns.Ids, gray = true })
 +		first()
-+		S.expect(not string.find(said, "without their textures", 1, true), "the old files are not blamed for it")
++		S.expect(
++			not string.find(said, "without their textures", 1, true),
++			"the old files are not blamed for it"
++		)
 +		number, line = said4()
 +		S.expect(number == 1 and string.find(line, "Import Paint-4.glb again", 1, true) ~= nil, "it says so")
 +		NewGuns.settle({})

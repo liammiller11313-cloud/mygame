@@ -1,0 +1,369 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/client/Weapon/Guns/Rig.lua att/special/tree/src/client/Weapon/Guns/Rig.lua
+--- c80base/src/client/Weapon/Guns/Rig.lua	2026-12-28 15:29:34.000000000 +0000
++++ att/special/tree/src/client/Weapon/Guns/Rig.lua	2026-12-28 16:10:03.853442866 +0000
+@@ -85,6 +85,7 @@
+ 	[GunPieces.Belt] = true,
+ 	[GunPieces.Frizzen] = true,
+ 	[GunPieces.Lever] = true,
++	[GunPieces.Valve] = true,
+ })
+ local IDENTITY = CFrame.identity
+ 
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/shared/Config/AmmoConfig.lua att/special/tree/src/shared/Config/AmmoConfig.lua
+--- c80base/src/shared/Config/AmmoConfig.lua	2026-12-28 15:29:34.000000000 +0000
++++ att/special/tree/src/shared/Config/AmmoConfig.lua	2026-12-28 16:09:30.205161332 +0000
+@@ -381,6 +381,9 @@
+ 	[Enums.Weapon.LeverAction] = { casing = "357", magazine = "" },
+ 	-- Nothing to throw out, and what goes in is its own bolt.
+ 	[Enums.Weapon.Crossbow] = { casing = "", magazine = "" },
++	-- The same twice more: a bottle of gas, and a rocket. Each is a piece of its own model.
++	[Enums.Weapon.Lamplighter] = { casing = "", magazine = "" },
++	[Enums.Weapon.FourthOfJuly] = { casing = "", magazine = "" },
+ 
+ 	--[[ Melee. Nothing on either side, said explicitly for all five rather than
+ 	     left absent for four of them — `forWeapon` returns nil either way, so the
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/shared/Config/WeaponConfig.lua att/special/tree/src/shared/Config/WeaponConfig.lua
+--- c80base/src/shared/Config/WeaponConfig.lua	2026-12-28 15:29:34.000000000 +0000
++++ att/special/tree/src/shared/Config/WeaponConfig.lua	2026-12-28 16:10:01.605760055 +0000
+@@ -289,6 +289,25 @@
+ 	wally: boolean?,
+ }
+ 
++--[[
++	A flame that stays where it lands.
++
++	The LAMPLIGHTER tosses them one at a time, and each keeps burning: on the wall, the floor or the
++	prop it met, or on the limb of whoever it met. The flare gun's flare is the same thing, brighter.
++	Server/Combat/FlameService owns them from the moment they leave the gun, `projectile` says how one
++	flies, and one without a `projectile` (the flare) begins to burn where the shot ended.
++]]
++export type FlameProfile = {
++	kind: string, -- "lamp" or "flare": which fire the client puts on it
++	weight: number?, -- of a part's own weight, while it flies: below 1 the arc is gentler
++	burns: number, -- seconds, from where it lands. On a body it is as long as the body's own fire
++	--[[ How near a zombie has to come to catch fire, in studs, and how many may before the flame is
++	     used up. Neither: it lights the place and nobody. ]]
++	reach: number?,
++	catches: number?,
++	most: number, -- burning at once, of one player's. The oldest goes out for a new one
++}
++
+ export type WeaponDefinition = {
+ 	id: string,
+ 	displayName: string,
+@@ -445,6 +464,11 @@
+ 	     every other one in the game including the other two launchers. See
+ 	     ProjectileProfile above, and ProjectileService:launch for the flight. ]]
+ 	projectile: ProjectileProfile?,
++	-- What a shot of it leaves burning. See FlameProfile above.
++	flame: FlameProfile?,
++	--[[ How many looks its blast has, one after another: it goes off as a firework, and the client
++	     draws that instead of the ordinary flash (the FireworkBurst remote). ]]
++	firework: number?,
+ 	--[[ Whether landing a shot sets the target on fire, through the same
+ 	     InfectedService:ignite the molotov and the Incendiary requisition use.
+ 	     Nil on every gun: bullets do not light people, and a flag that defaulted
+@@ -985,6 +1009,14 @@
+ 
+ 		-- The whole weapon, in one field. See DamageService.
+ 		ignites = true,
++
++		--[[ And what is left of the shot goes on burning where it landed, and lights the place. It lights
++		     nobody who walks by: what sets a zombie on fire is being hit with it. ]]
++		flame = {
++			kind = "flare",
++			burns = 8,
++			most = 3,
++		},
+ 	},
+ 
+ 	--[[ Two magazines' worth without a reload, and it is the reason the pair
+@@ -4680,6 +4712,172 @@
+ 		dismemberPower = 1.0,
+ 		knockback = 70,
+ 	},
++
++	-- ── ONE GAME PASS EACH ──────────────────────────────────────────────────
++	--[[
++		The two below are sold for Robux and for nothing else, and a player who has neither of them has
++		missed nothing in a fight. That is the promise, and it is measured: docs/WEAPON_BALANCE.md has both
++		beside every gun that costs in-game money. They stand between the middle and the upper third of
++		those, and are the best at nothing. What one pays for is how they look and how they shoot.
++
++		Neither is in the game until its file is (Util/NewGuns), and then neither is its pass.
++	]]
++
++	--[[ The old lamplighter's pole, cut down to a gun. Every shot tosses one small flame. On a zombie it
++	     burns until the zombie does not, and on a wall it waits eight seconds for the next one: a doorway
++	     with three flames round it is shut for a while. Against one body it is slow, because fire is; a
++	     Tank or a Witch does not catch fire from it at all (RequisitionConfig.IncendiarySkipsBosses,
++	     the same as with the flare gun). ]]
++	[Enums.Weapon.Lamplighter] = {
++		id = Enums.Weapon.Lamplighter,
++		displayName = "Lamplighter",
++		modelName = "Lamplighter",
++		slot = Enums.Slot.Primary,
++		class = "Launcher",
++		fireMode = "Auto",
++		passOnly = true,
++		placeable = false,
++
++		-- What the flame does as it hits. The rest is the fire's (InfectedConfig.burnDamagePerSecond).
++		damage = 14,
++		rpm = 150,
++		pellets = 1,
++		magSize = 12,
++		reserveMax = 72,
++		penetration = 0,
++		penetrationFalloff = 1,
++
++		projectile = {
++			speed = 110,
++			lifetime = 6,
++			size = Vector3.new(0.3, 0.3, 0.3),
++			color = Color3.fromRGB(255, 170, 84),
++			gravity = true,
++			spin = 0,
++		},
++		flame = {
++			kind = "lamp",
++			weight = 0.5,
++			burns = 8,
++			reach = 2.5,
++			catches = 3,
++			most = 14,
++		},
++		ignites = true,
++
++		falloffStart = 300,
++		falloffEnd = 600,
++		falloffMin = 1,
++		maxRange = 400,
++
++		spreadHip = 1.6,
++		spreadAim = 0.3,
++		spreadMoving = 0.8,
++		spreadMax = 3,
++		bloomPerShot = 0.15,
++		bloomRecovery = 6,
++
++		recoilVertical = 0.5,
++		recoilHorizontal = 0.15,
++		recoilRecovery = 9,
++		kickback = 0.12,
++
++		reloadTime = 2.6,
++		reloadPerShell = 0,
++		drawTime = 0.6,
++		aimTime = 0.26,
++
++		walkSpeedScale = 0.95,
++		aimWalkSpeedScale = 0.66,
++		aimFov = 60,
++		-- A puff of gas. Half of what a pistol is to the horde, by itself and not from a suppressor.
++		quiet = 0.5,
++
++		shakeMagnitude = 0.3,
++		shakeRoughness = 7,
++		tracerWidth = 0,
++		tracerColor = Color3.fromRGB(255, 170, 84),
++		muzzleFlashSize = 0.55,
++		shellEject = false,
++
++		gibPower = 0,
++		dismemberPower = 0,
++		knockback = 6,
++	},
++
++	--[[ A firework, made on a porch and fired from the hip. The rocket is slower than the launchers' and its
++	     blast a third of theirs: it clears a doorway and no street, and a Tank gets a scratch. Shot at the
++	     sky it goes off by itself. Its burst is another one every time (`firework`). ]]
++	[Enums.Weapon.FourthOfJuly] = {
++		id = Enums.Weapon.FourthOfJuly,
++		displayName = "Fourth of July",
++		modelName = "Fourth of July",
++		slot = Enums.Slot.Secondary,
++		class = "Launcher",
++		fireMode = "Semi",
++		passOnly = true,
++		placeable = false,
++
++		-- As with every round that flies, the blast is all of it. See ProjectileProfile.
++		damage = 0,
++		blastRadius = 15,
++		blastDamage = 130,
++
++		projectile = {
++			speed = 150,
++			-- Two hundred studs, and then it bursts where it is.
++			lifetime = 1.3,
++			size = Vector3.new(0.4, 0.4, 1.6),
++			color = Color3.fromRGB(196, 40, 34),
++			gravity = false,
++			spin = 0,
++		},
++		firework = 5,
++
++		rpm = 40,
++		pellets = 1,
++		magSize = 1,
++		reserveMax = 10,
++		penetration = 1,
++		penetrationFalloff = 1,
++
++		falloffStart = 400,
++		falloffEnd = 400,
++		falloffMin = 1,
++		maxRange = 400,
++
++		spreadHip = 1.6,
++		spreadAim = 0.3,
++		spreadMoving = 1.4,
++		spreadMax = 3,
++		bloomPerShot = 0,
++		bloomRecovery = 6,
++
++		recoilVertical = 3.2,
++		recoilHorizontal = 0.8,
++		recoilRecovery = 6,
++		kickback = 0.55,
++
++		reloadTime = 2.6,
++		reloadPerShell = 0,
++		drawTime = 0.6,
++		aimTime = 0.3,
++
++		walkSpeedScale = 0.96,
++		aimWalkSpeedScale = 0.66,
++		aimFov = 62,
++
++		shakeMagnitude = 1.6,
++		shakeRoughness = 10,
++		tracerWidth = 0,
++		tracerColor = Color3.fromRGB(255, 120, 80),
++		muzzleFlashSize = 1.5,
++		shellEject = false,
++
++		gibPower = 0,
++		dismemberPower = 0,
++		knockback = 40,
++	},
+ } :: { [string]: WeaponDefinition }
+ 
+ --[[
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/shared/Enums/init.lua att/special/tree/src/shared/Enums/init.lua
+--- c80base/src/shared/Enums/init.lua	2026-12-28 15:29:34.000000000 +0000
++++ att/special/tree/src/shared/Enums/init.lua	2026-12-28 16:09:30.169446876 +0000
+@@ -134,6 +134,11 @@
+ 	-- (Util/NewGuns)
+ 	LeverAction = "LeverAction",
+ 	Crossbow = "Crossbow",
++
++	--[[ One out of a game pass each, like the pack's four above, and only there once their file is
++	     (Util/NewGuns). A primary that tosses small flames, and a secondary that fires one firework. ]]
++	Lamplighter = "Lamplighter",
++	FourthOfJuly = "FourthOfJuly",
+ })
+ 
+ -- Inventory slot. A survivor holds exactly one item per slot, L4D2 style.
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/shared/Net/Attributes.lua att/special/tree/src/shared/Net/Attributes.lua
+--- c80base/src/shared/Net/Attributes.lua	2026-12-28 15:29:34.000000000 +0000
++++ att/special/tree/src/shared/Net/Attributes.lua	2026-12-28 16:09:30.193476573 +0000
+@@ -584,6 +584,30 @@
+ })
+ 
+ --[[
++	What flies out of the two special weapons and stays, written by FlameService and ProjectileService.
++
++	A flame is one small part nobody sees, in the air or stuck to something, with FlameTag on it. The
++	client puts the fire on it (docs/WEAPON_BALANCE.md has the rules, Effects the looks). `On` is not
++	there while it flies. `Wet` is set in the moment water puts it out, just before the part goes.
++
++	The firework's rocket is one such part too, with FireworkTag.
++]]
++Attributes.FlameTag = "FL_LampFlame"
++Attributes.Flame = table.freeze({
++	On = "FL_FlameOn", -- string, "wall" or "body" once it has stuck
++	Ends = "FL_FlameEnds", -- number, Workspace:GetServerTimeNow() when it goes out
++	Kind = "FL_FlameKind", -- string, "lamp" or "flare" (the flare gun's)
++	Normal = "FL_FlameNormal", -- Vector3, out of what it sticks to, set before `On`
++	By = "FL_FlameBy", -- number, the UserId of who sent it
++	Wet = "FL_FlameWet", -- boolean
++})
++Attributes.FireworkTag = "FL_FireworkRound"
++Attributes.Firework = table.freeze({
++	Look = "FL_FireworkLook", -- number, which of its bursts this one will be
++	By = "FL_FireworkBy", -- number, the UserId of who fired it
++})
++
++--[[
+ 	Written on a deployed turret model by the Turret ability.
+ 
+ 	The health bar over it is a client's job and the numbers behind it are the
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/shared/Net/Remotes.lua att/special/tree/src/shared/Net/Remotes.lua
+--- c80base/src/shared/Net/Remotes.lua	2026-12-28 15:29:34.000000000 +0000
++++ att/special/tree/src/shared/Net/Remotes.lua	2026-12-28 16:09:30.197515264 +0000
+@@ -111,6 +111,10 @@
+ 	"GoreEvent", -- {model, level, part, direction, force, shooter?, shot?} and more: see GoreService
+ 	"ImpactEffect", -- {position, normal, material, damageType, paint?, shooter?, shot?}
+ 	"TracerEffect", -- {origin, endPosition, weaponId}
++	--[[ The firework out of the FOURTH OF JULY has gone off, where, and which of its looks it has. The
++	     blast is dealt with; this is only what is seen, in the place of any other blast's flash.
++	     {position: Vector3, normal: Vector3? (of what it hit), look: number, inAir: boolean} ]]
++	"FireworkBurst",
+ 	--[[ A sound somebody ELSE's hands made, for this client to play where it
+ 	     happened: a gunshot, a swing, a reload cue. The player who made it
+ 	     played their own copy at once, and an instance in Workspace cannot be
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/shared/Util/GunPieces.lua att/special/tree/src/shared/Util/GunPieces.lua
+--- c80base/src/shared/Util/GunPieces.lua	2026-12-28 15:29:34.000000000 +0000
++++ att/special/tree/src/shared/Util/GunPieces.lua	2026-12-28 16:10:03.849477737 +0000
+@@ -92,6 +92,19 @@
+ GunPieces.Belt = "Belt"
+ -- Of a flintlock: what its hammer strikes, and is thrown open by it.
+ GunPieces.Frizzen = "Frizzen"
++--[[ Of the Lamplighter: a street lantern that hangs from its axle, the ring on the goose neck, and swings
++     there (Weapon/Guns/Lantern). Its panes and the drop of fire in it go along with it, and the wheel
++     of the valve is turned when the gas is let in. Its bottle is a Mag that is screwed in: the second
++     motion of that is the turns it takes. ]]
++GunPieces.Lantern = "Lantern"
++GunPieces.Glass = "Glass"
++GunPieces.Flame = "Flame"
++GunPieces.Valve = "Valve"
++--[[ Of the Fourth of July: a string of firecrackers that swings from its knot, and the spare rockets on
++     its back, "Spare1" to "Spare3": the first is the last one that is left. What it fires is its Mag. ]]
++GunPieces.Crackers = "Crackers"
++GunPieces.Spare = "Spare"
++GunPieces.Spares = 3
+ -- The points where what was fired leaves it: out of the side, and out of the open chambers.
+ GunPieces.Eject = "Eject"
+ GunPieces.Breech = "Breech"
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/shared/Util/NewGuns.lua att/special/tree/src/shared/Util/NewGuns.lua
+--- c80base/src/shared/Util/NewGuns.lua	2026-12-28 15:29:34.000000000 +0000
++++ att/special/tree/src/shared/Util/NewGuns.lua	2026-12-28 16:09:30.189440194 +0000
+@@ -10,7 +10,8 @@
+ 	weapon up (Assets/ImportedModels.settle), and says here which of these guns it could make ready.
+ 	That goes to every client as one attribute on Workspace. Nobody has to ask here one by one:
+ 	WeaponConfig, EconomyConfig and GunsmithConfig answer about a gun that is not in as they do
+-	about one they have never heard of, and everything else asks those three.
++	about one they have never heard of, and everything else asks those three. A game pass for a gun
++	that is not in is not there either (PassConfig.all), so nobody can buy one for nothing.
+ 
+ 	WHO STILL SEES THEM ALL: ImportedModels, which looks for their meshes, and ProfileService,
+ 	which must not forget that somebody owns one. Both ask for WeaponConfig.known.
+@@ -32,13 +33,15 @@
+ 
+ local NewGuns = {}
+ 
+--- In the order they are named in. All five are in models/Guns-6.glb.
++-- In the order they are named in. The first five are in models/Guns-6.glb, the last two in models/Guns-7.glb.
+ NewGuns.Ids = table.freeze({
+ 	Enums.Weapon.MAC10,
+ 	Enums.Weapon.P90,
+ 	Enums.Weapon.DesertEagle,
+ 	Enums.Weapon.LeverAction,
+ 	Enums.Weapon.Crossbow,
++	Enums.Weapon.Lamplighter,
++	Enums.Weapon.FourthOfJuly,
+ })
+ 
+ NewGuns.changed = Signal.new()

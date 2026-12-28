@@ -24,6 +24,9 @@ for n in evening screens hands; do d=$N/b80/last/$n; [ -d $d/tree ] || continue
 cp -f $N/a80/join/join.py $N/a80/join/solve.py $N/rigall.py $N/res.py $ST/backup/notes/ 2>/dev/null
 mkdir -p $ST/backup/b80guns; for g in MAC10 P90 DesertEagle LeverAction Crossbow; do mkdir -p $ST/backup/b80guns/$g; cp -f $N/b80/guns/models/source/guns/$g/*.py $N/b80/guns/models/source/guns/$g/*.json $ST/backup/b80guns/$g/ 2>/dev/null; done; cp -f $N/b80/guns/models/*.py $N/b80/guns/workflow.js $N/b80/guns/slot.sh $ST/backup/b80guns/ 2>/dev/null
 mkdir -p $ST/backup/rel_and_bal $ST/backup/puzzle_final; cp -f $N/rel/*.py $N/release.py $N/off.py $N/riglist.py $N/wfnow.py $N/bal/*.py $N/bal/*.luau $N/bal/*.txt $N/bal/q.jsonl $N/w1.sh $ST/backup/rel_and_bal/ 2>/dev/null; for g in CAN KEY FUSE CASE BOX; do cp -f $N/a80/two/can/tree/models/source/puzzle/$g/final/*.glb $ST/backup/puzzle_final/ 2>/dev/null; done
+# the two weapons of the game passes: how they are made, their order and what is agreed about them
+mkdir -p $ST/backup/c80; for g in Lamplighter FourthOfJuly; do mkdir -p $ST/backup/c80/$g; cp -f $N/c80/models/source/guns/$g/*.py $N/c80/models/source/guns/$g/*.json $ST/backup/c80/$g/ 2>/dev/null; done
+cp -f $N/c80/SPECIALS.md $N/c80/models/pack.py $N/c80/look/july_pass_icon.png $N/a80/att/special/*.md $ST/backup/c80/ 2>/dev/null
 cp -f $N/a80/CONTRACT.md $N/a80/CONTRACT2.md $ST/backup/notes/ 2>/dev/null
 cp -f $N/a80/join/merge3.py $N/pcheck.sh $N/backup/backup.sh $N/backup/models.py $ST/backup/notes/ 2>/dev/null
 cp -rf $N/rescued/tree/. $ST/backup/rescued/ 2>/dev/null
