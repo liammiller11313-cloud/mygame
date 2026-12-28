@@ -106,7 +106,7 @@ def softness():
     return np.array(s)
 def stock(b):
     soft = softness(); pillow(b, OUT, wide, soft, 'stock', step=.150, n=3, dens=1.12, longest=1.3); sh.shading('stock', pillow_skin(OUT, wide, soft))
-    P = sh.rounded(Q((-1.158, .240), (-1.206, .246), (-1.232, .215), (-1.236, .020), (-1.222, -.150), (-1.192, -.206), (-1.130, -.214), (-1.126, -.190), (-1.165, -.185), (-1.172, -.02)), (.004, .012, .02, .3, .06, .02, .006, .003, .03, .2), 3)
+    P = sh.rounded(Q((-1.146, .240), (-1.206, .246), (-1.232, .215), (-1.236, .020), (-1.222, -.150), (-1.192, -.206), (-1.130, -.214), (-1.126, -.190), (-1.146, -.185), (-1.150, -.02)), (.004, .012, .02, .3, .06, .02, .006, .003, .03, .2), 3)
     sh.prism(b, P, sh.through('x'), sh.soft_edge(-.0935, .0935, .012, seg=1), 'butt', dens=.9)
     for z in (.150, -.105): plug(b, (0, Y(-1.2355 + abs(z - .02) * .02), Z(z)), BACK, .0225, .004, seg=8)
 
@@ -117,7 +117,8 @@ def block(b):
     pl = PLATE; sh.prism(b, sh.rounded(pl, .016, 3), sh.through('x'), [(0, W - .003), (0, W + .0065), (.0035, W + .0100)], 'plate', caps=(False, True), dens=1.9, side_dens=.8)
     for y, z in PLATESCREWS: plug(b, (W + .0098, y, z), RIGHT, .0125, .0045, seg=8, dens=1.6)
     # the gauge: a case, a rim, a white face behind it, a hand of its own
-    y, z = GAUGE; c = (0, y, z); sh.turned(b, [(W - .003, .0860), (W + .010, .0860), (W + .014, .0800), (W + .030, .0800), (W + .0335, .0865), (W + .0440, .0865), (W + .0480, .0820)], ['gaugecase'] * 3 + ['rim'] * 3, c, RIGHT, 22, bore=[(W + .0480, .0745), (W + .0380, .0700)], bore_pid='dial', mouth_pid='rim', caps=(False, True), dens=1.25, bore_dens=2.7)
+    y, z = GAUGE; c = (0, y, z); cap = sh.cap; sh.cap = lambda o, J, pid, n, d, *q, **kw: cap(o, J, pid, n, 2.7 if pid == 'dial' else d, *q, **kw)          # its face is read: finer than anything else
+    sh.turned(b, [(W - .003, .0860), (W + .010, .0860), (W + .014, .0800), (W + .030, .0800), (W + .0335, .0865), (W + .0440, .0865), (W + .0480, .0820)], ['gaugecase'] * 3 + ['rim'] * 3, c, RIGHT, 22, bore=[(W + .0480, .0745), (W + .0380, .0700)], bore_pid='dial', mouth_pid='rim', caps=(False, True), dens=1.25, bore_dens=.4); sh.cap = cap
     a = math.radians(NEEDLE); d, e = A3(0, math.cos(a), math.sin(a)), A3(0, -math.sin(a), math.cos(a)); h = W + .0405; at = lambda u, v, k: A3(k, y, z) + d * u + e * v
     sh.prism(b, [(-.022, -.0062), (.050, -.0016), (.050, .0016), (-.022, .0062)], at, [(0, h - .0012), (0, h + .0012)], 'needle', dens=1.0); sh.turned(b, [(h - .002, .0095), (h + .004, .0080)], 'needlepin', c, RIGHT, 8, caps=(False, True), dens=1.0)
     # the regulator, on the left: a knurled cap over a collar, and a lid with four screws
@@ -196,7 +197,7 @@ def barrel():
     y = Y(1.905); T([(y - .002, .0560), (y + .002, .0730), (y + .046, .0730), (y + .054, .0670), (y + .064, .0740), (y + .092, .0740), (y + .104, .0600), (y + .150, .0300)], 'collar', 16, caps=(False, False), dens=1.1)
     T([(y + .148, .0300), (y + .205, .0250), (y + .208, .0310), (y + .232, .0310), (y + .236, .0240), (y + .306, .0150)], ['jet', 'collar', 'collar', 'collar', 'jet'], 9, caps=(False, True), dens=1.0)      # the jet that reaches through the lantern's back
     # the neck: forged round iron, thick where it stands on the pole, thin where it holds the ring; its end is a hook
-    P = np.array(Q(*NECK)); t = np.r_[sh.by_turn(P, 15, .7, .86), np.linspace(.885, 1, 6)]; iron = [rod(r, P, ([0, .10, .5, .84, .90, 1], [.0410, .0375, .0330, .0275, ROD, ROD * .92]), t, 'iron', 7, dens=1.05, longest=.95)]; q = sh.spline(P, t=t); e = q[-1]; d = q[-1] - q[-2]; sh.turned(r, [(-.012, .012), (-.003, .0240), (.012, .0255), (.024, .0100)], 'knob', (0, *e), (0, *d), 7, caps=(False, True), dens=.8, up=RIGHT)
+    P = np.array(Q(*NECK)); t = np.r_[sh.by_turn(P, 18, .7, .86), np.linspace(.885, 1, 6)]; iron = [rod(r, P, ([0, .10, .5, .84, .90, 1], [.0410, .0375, .0330, .0275, ROD, ROD * .92]), t, 'iron', 7, dens=1.05, longest=.95)]; q = sh.spline(P, t=t); e = q[-1]; d = q[-1] - q[-2]; sh.turned(r, [(-.012, .012), (-.003, .0240), (.012, .0255), (.024, .0100)], 'knob', (0, *e), (0, *d), 7, caps=(False, True), dens=.8, up=RIGHT)
     # what holds it on the pole: a strap with ears and a bolt through them, and a second one farther out that carries the scroll
     for y in (Y(1.585), Y(1.937)): T([(y - .024, POLE - .001), (y - .023, .0745), (y + .023, .0745), (y + .024, POLE - .001)], 'strap', 18, caps=(False, False), dens=.9)
     for y in (Y(1.585),):
@@ -310,4 +311,4 @@ MORE = dict(lamp=R4(0, CY, FOOT[2] + .16), jet=R4(0, Y(1.905) + .306, AXIS), see
 EXTRA = {'Glass': {'on': 'Lantern'}, 'Flame': {'on': 'Lantern'}, 'Mag': {'handle': R4(*(BOTTLE + LEAN * .36)), 'spins': {'at': R4(*(BOTTLE + LEAN * .04)), 'about': R4(*LEAN), 'degrees': 720}}, 'Valve': {'handle': R4(VALVE[0], VALVE[1], VALVE[2] + .02)}}
 CAMS = {   # name: (eye, looks at, focal length), in the gun's own studs
     'hero': ((5.25, 6.9, 1.62), (.0, 1.42, .40), 72), 'right': ((25, .99, .5), (0, .99, .45), 185), 'left': ((-25, .99, .5), (0, .99, .45), 185), 'top': ((0, .99, 24), (0, 1.0, 0), 150), 'front': ((3.0, 7.0, 1.7), (0, 2.3, .5), 70), 'back34': ((-4.6, -4.4, 2.6), (0, .9, .4), 50),
-    'lamp': ((2.1, 5.0, .9), (0, 2.75, .52), 72), 'lampback': ((-2.2, .7, 1.2), (0, 2.65, .55), 62), 'lampleft': ((-2.6, 4.2, .9), (0, 2.75, .5), 66), 'block': ((2.4, .75, .75), (0, .38, .22), 74), 'blockleft': ((-2.2, -.2, 1.0), (0, .45, .28), 70), 'fore': ((2.3, 2.2, .8), (0, 1.2, .30), 72), 'butt': ((2.4, -1.0, .75), (0, -.6, .15), 66), 'neck': ((2.6, 1.4, 1.25), (0, 2.15, .82), 66), 'under': ((2.4, 3.6, -1.8), (0, 1.3, .2), 48), 'roof': ((1.7, 4.0, 2.0), (0, 2.8, .85), 74)}
+    'lamp': ((2.1, 5.0, .9), (0, 2.75, .52), 72), 'lampback': ((-2.2, .7, 1.2), (0, 2.65, .55), 62), 'lampleft': ((-2.6, 4.2, .9), (0, 2.75, .5), 66), 'block': ((2.4, .75, .75), (0, .38, .22), 74), 'blockleft': ((-2.2, -.2, 1.0), (0, .45, .28), 70), 'fore': ((2.3, 2.2, .8), (0, 1.2, .30), 72), 'butt': ((2.4, -1.0, .75), (0, -.6, .15), 66), 'neck': ((2.6, 1.4, 1.25), (0, 2.15, .82), 66), 'under': ((1.9, 4.5, -.75), (0, 2.6, .30), 58), 'roof': ((1.7, 4.0, 2.0), (0, 2.8, .85), 74)}

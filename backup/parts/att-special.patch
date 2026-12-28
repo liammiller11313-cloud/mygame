@@ -4222,6 +4222,19 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
  	LeverAction = {
  		file = "Guns-6.glb",
  		meshes = {
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/server/Assets/ImportedSmith.lua att/special/tree/src/server/Assets/ImportedSmith.lua
+--- c80base/src/server/Assets/ImportedSmith.lua	2026-12-28 15:29:34.000000000 +0000
++++ att/special/tree/src/server/Assets/ImportedSmith.lua	2026-12-28 16:41:51.321461141 +0000
+@@ -399,7 +399,8 @@
+ 	end
+ 	local have, lost = 0, {} :: { string }
+ 	for _, id in NewGuns.Ids do
+-		if not NewGuns.isIn(id) then
++		if not NewGuns.isIn(id) or not GunsmithConfig.Guns[id] then
++			-- (Or one nobody can paint: a weapon out of a game pass has its own look.)
+ 			continue
+ 		elseif (ofNew.guns[id] or 0) >= wanted then
+ 			have += 1
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/server/Combat/BallisticsService.lua att/special/tree/src/server/Combat/BallisticsService.lua
 --- c80base/src/server/Combat/BallisticsService.lua	2026-12-28 15:29:34.000000000 +0000
 +++ att/special/tree/src/server/Combat/BallisticsService.lua	2026-12-28 16:13:09.444564980 +0000
@@ -6007,10 +6020,27 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
  	A.define("Trail", {
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/scenarios/paints_worn.luau att/special/tree/tests/rig/scenarios/paints_worn.luau
 --- c80base/tests/rig/scenarios/paints_worn.luau	2026-12-28 15:29:34.000000000 +0000
-+++ att/special/tree/tests/rig/scenarios/paints_worn.luau	2026-12-28 16:23:52.181212570 +0000
-@@ -289,19 +289,32 @@
++++ att/special/tree/tests/rig/scenarios/paints_worn.luau	2026-12-28 16:41:51.321988527 +0000
+@@ -263,6 +263,13 @@
+ 
+ 		-- ── the five new guns, which have everything in one file ──
+ 		local NewGuns = S.lib("Util/NewGuns")
++		-- Those that can be painted: the two out of a game pass cannot.
++		local FIVE = {}
++		for _, id in NewGuns.Ids do
++			if S.lib("Config/GunsmithConfig").Guns[id] then
++				table.insert(FIVE, id)
++			end
++		end
+ 		local EVERY = { "Gilt" }
+ 		for _, list in { OLD, NEW } do
+ 			for _, pattern in list do
+@@ -287,21 +294,34 @@
+ 		fresh()
+ 		file("Paint-1", OLD)
  		file("Paint-3", NEW)
- 		file("Paint-4", EVERY, { guns = NewGuns.Ids })
+-		file("Paint-4", EVERY, { guns = NewGuns.Ids })
++		file("Paint-4", EVERY, { guns = FIVE })
  		ours, said = lines()
 -		S.expect(string.find(said, `{#guns * #OLD} coats for {count} guns. `, 1, true) ~= nil, "the old files are counted alone")
 -		S.expect(#ours == 1 and string.find(ours[1], `are in, for {count} guns`, 1, true) ~= nil, "and the six too")
@@ -6035,8 +6065,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
  		all("Paint-4", function(paint)
  			return paint.pattern
  		end)
- 		for _, id in NewGuns.Ids do
+-		for _, id in NewGuns.Ids do
 -			S.expect(worn(id, "Tiger")[1] == "Tiger" and worn(id, "Bone")[1] == "Solid", "%s: the old paints too", id)
++		for _, id in FIVE do
 +			S.expect(
 +				worn(id, "Tiger")[1] == "Tiger" and worn(id, "Bone")[1] == "Solid",
 +				"%s: the old paints too",
@@ -6045,7 +6076,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
  			local gun, part = Instance.new("Model"), Instance.new("MeshPart")
  			part.Name = `{id}_Barrel`
  			part.Parent = gun
-@@ -316,11 +329,20 @@
+@@ -316,12 +336,21 @@
  		file("Paint-1", OLD)
  		file("Paint-3", NEW)
  		first()
@@ -6058,6 +6089,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
  		number, line = said4()
 -		S.expect(number == 1 and string.find(line, "until Paint-4.glb is imported", 1, true) ~= nil, "it names the file")
 -		S.expect(string.find(line, "MAC10, P90, DesertEagle, LeverAction, Crossbow", 1, true) ~= nil, "and the guns")
+-		for _, id in NewGuns.Ids do
 +		S.expect(
 +			number == 1 and string.find(line, "until Paint-4.glb is imported", 1, true) ~= nil,
 +			"it names the file"
@@ -6066,12 +6098,16 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +			string.find(line, "MAC10, P90, DesertEagle, LeverAction, Crossbow", 1, true) ~= nil,
 +			"and the guns"
 +		)
- 		for _, id in NewGuns.Ids do
++		for _, id in FIVE do
  			S.expect(worn(id, "Tiger")[1] == "flat", "%s: one plain color", id)
  		end
-@@ -331,7 +353,10 @@
+ 
+@@ -329,9 +358,12 @@
+ 		fresh()
+ 		file("Paint-1", OLD)
  		file("Paint-3", NEW)
- 		file("Paint-4", EVERY, { guns = NewGuns.Ids, gray = true })
+-		file("Paint-4", EVERY, { guns = NewGuns.Ids, gray = true })
++		file("Paint-4", EVERY, { guns = FIVE, gray = true })
  		first()
 -		S.expect(not string.find(said, "without their textures", 1, true), "the old files are not blamed for it")
 +		S.expect(
@@ -6083,8 +6119,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
  		NewGuns.settle({})
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/scenarios/special_fair.luau att/special/tree/tests/rig/scenarios/special_fair.luau
 --- c80base/tests/rig/scenarios/special_fair.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/special/tree/tests/rig/scenarios/special_fair.luau	2026-12-28 16:38:09.382701976 +0000
-@@ -0,0 +1,287 @@
++++ att/special/tree/tests/rig/scenarios/special_fair.luau	2026-12-28 16:47:30.993296908 +0000
+@@ -0,0 +1,319 @@
 +--[[
 +	special_fair — what every gun does, measured on the server with real shots, beside the LAMPLIGHTER and the FOURTH OF
 +	JULY: how long somebody needs for a Common, for five that stand together, for each special and for a Tank, and how
@@ -6145,220 +6181,142 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +			table.insert(ids, "FourthOfJuly")
 +		end
 +		local part, parts = string.match(S.opt("part", "1/1"), "(%d+)/(%d+)")
-+		local clients = S.round({ map = S.opt("map", "Zombieville"), players = 1 })
-+		local ana = clients[1]
-+		S.ready(clients)
-+		S.till(function()
-+			return S.attr("FL_WavePhase") == "Active"
-+		end, 300, "the first wave")
-+		S.expect(checks.switch("God:on"))
-+		S.expect(checks.switch("Calm:on"))
-+		local G = loadchunk(readfile(folder .. "special_ground.luau"), "=special_ground")()(S)(ana)
-+		local V = G.V
-+		G.clear()
-+		G.stand(ana, V(0, 0, 0))
-+		G.part("Wall", V(1, 30, 120), V(44.5, 15, 0))
-+		checks.switch("Calm:off")
-+		local inventory = S.service("InventoryService")
-+
-+		local function dead(body: any): boolean
-+			return not body.Parent or body:GetAttribute(Attributes.Infected.IsDead) == true
-+		end
-+		local shots = 0
-+		S.service("BallisticsService").fired:connect(function(who)
-+			if who == ana.player then
-+				shots += 1
-+			end
-+		end)
-+
-+		--[[ One shot of this player at one of `bodies`, if the gun is ready for it. `sure` is always the chest. ]]
-+		local clicked = 0
-+		local function pull(definition: any, bodies: { any }, sure: boolean)
-+			local target, burning = nil, nil
-+			for _, body in bodies do
-+				if not dead(body) then
-+					if (definition.ignites or definition.flame) and G.burns(body) then
-+						burning = burning or body
-+					else
-+						target = target or body
-+					end
-+				end
-+			end
-+			target = target or burning
-+			if not target or (definition.fireMode ~= "Auto" and S.now() - clicked < 1 / player.clicks) then
-+				return
-+			end
-+			local chest = target:FindFirstChild("UpperTorso") or target:FindFirstChild("HumanoidRootPart")
-+			local aim = chest.Position
-+			if not sure then
-+				local blast = (definition.pellets or 1) > 1
-+				if dice:NextNumber() < (if blast then math.min(player.hits * 1.6, 1) else player.hits) then
-+					if dice:NextNumber() < player.head and target:FindFirstChild("Head") then
-+						aim = target.Head.Position
-+					end
-+				else
-+					-- Past it, to one side, a little over or a little under.
-+					local side = if dice:NextNumber() < 0.5 then -1 else 1
-+					aim += V(0, dice:NextNumber(-1.5, 1.5), side * dice:NextNumber(2, 4))
-+				end
-+			end
-+			if ana.shoot(aim) then
-+				clicked = S.now()
++		local wanted = {}
++		for index, id in ids do
++			if index % tonumber(parts) == tonumber(part) % tonumber(parts) then
++				table.insert(wanted, id)
 +			end
 +		end
-+		local function arm(id: string)
-+			inventory:giveWeapon(ana.player, if Weapons.get(id).slot == "Primary" then "M4A1" else "M1911A1")
-+			inventory:giveWeapon(ana.player, id)
-+			ana.switch(Weapons.get(id).slot)
-+			S.wait(0.2)
-+			S.till(function()
-+				return ana.weapon() and ana.weapon().id == id
-+			end, 5, id .. " is in the hand")
-+			S.wait(1.2)
-+			ana.nextShot, ana.nextReload = 0, 0
-+			-- Aimed, or it is luck who stands in the way of it.
-+			ana.fire("SetAimState", true)
-+			S.wait(0.5)
-+			shots = 0
-+		end
-+		-- How long until all of these are dead, and how many shots; seconds nil when it takes longer than `most`.
-+		local function fell(id: string, bodies: { any }, sure: boolean, most: number): (number?, number)
-+			arm(id)
-+			local definition = Weapons.get(id)
-+			local from = S.now()
-+			local took
-+			while S.now() - from < most do
-+				local left = false
-+				for _, body in bodies do
-+					left = left or not dead(body)
-+				end
-+				if not left then
-+					took = S.now() - from
-+					break
-+				end
-+				pull(definition, bodies, sure)
-+				S.wait(0)
-+			end
-+			local used = shots
-+			for _, body in bodies do
-+				if body.Parent then
-+					body:Destroy()
-+				end
-+			end
-+			G.out()
-+			G.clear()
-+			return took, used
-+		end
-+		local function show(value: number?): string
-+			return if value then string.format("%.1f", value) else "-"
-+		end
-+
 +		local SPECIALS = { "Hunter", "Jockey", "Tongue", "Boomer", "Spitter", "Charger" }
 +		print(
 +			"ROW gun\tone s\tone shots\tfive s\tfive shots\t"
 +				.. table.concat(SPECIALS, "\t")
 +				.. "\tTank a second\ta minute\tfor all\tseconds of it"
 +		)
-+		for index, id in ids do
-+			if index % tonumber(parts) ~= tonumber(part) % tonumber(parts) then
-+				continue
++		-- A round of Classic is over in a quarter of an hour, and with it the shooting: a new server for every three.
++		for first = 1, #wanted, 3 do
++			local mine = table.move(wanted, first, math.min(first + 2, #wanted), 1, {})
++			if first > 1 then
++				S.restart()
 +			end
-+			local row = { id }
-+			local one, used = fell(id, { G.body("Common", V(18, 0, 0)) }, true, 20)
-+			table.insert(row, show(one))
-+			table.insert(row, tostring(used))
-+			-- Five close together, three times over.
-+			local sum, all = 0, 0
-+			for _ = 1, 3 do
-+				local bodies = {}
-+				for _, at in { V(18, 0, 0), V(20, 0, 2.5), V(20, 0, -2.5), V(22, 0, 1.2), V(22, 0, -1.2) } do
-+					table.insert(bodies, G.body("Common", at))
++			local clients = S.round({ map = S.opt("map", "Zombieville"), players = 1 })
++			local ana = clients[1]
++			S.ready(clients)
++			S.till(function()
++				return S.attr("FL_WavePhase") == "Active"
++			end, 300, "the first wave")
++			S.expect(checks.switch("God:on"))
++			S.expect(checks.switch("Calm:on"))
++			local G = loadchunk(readfile(folder .. "special_ground.luau"), "=special_ground")()(S)(ana)
++			local V = G.V
++			G.clear()
++			G.stand(ana, V(0, 0, 0))
++			G.part("Wall", V(1, 30, 120), V(44.5, 15, 0))
++			checks.switch("Calm:off")
++			local inventory, infected = S.service("InventoryService"), S.service("InfectedService")
++			-- They stand there and take it: nobody bites, jumps, spits or is given up for lost.
++			infected._trackMaroon = function()
++				return false
++			end
++			local function put(kind: string, at: any): any
++				local body = G.body(kind, at)
++				local record = body and infected._records[body]
++				if record then
++					record.special = nil
++					record.brain.update = function() end
 +				end
-+				local took, shot = fell(id, bodies, false, 60)
-+				sum += took or 60
-+				all += shot
++				return body
 +			end
-+			table.insert(row, show(sum / 3))
-+			table.insert(row, show(all / 3))
-+			for _, kind in SPECIALS do
-+				local seconds = 0
-+				for _ = 1, 3 do
-+					seconds += fell(id, { G.body(kind, V(18, 0, 0)) }, false, 60) or 60
++
++			local function dead(body: any): boolean
++				return not body.Parent or body:GetAttribute(Attributes.Infected.IsDead) == true
++			end
++			local shots = 0
++			S.service("BallisticsService").fired:connect(function(who)
++				if who == ana.player then
++					shots += 1
 +				end
-+				table.insert(row, show(seconds / 3))
-+			end
-+			-- What a Tank loses in 40 seconds, whose fire keeps burning included.
-+			do
-+				arm(id)
-+				local tank = G.body("Tank", V(20, 0, 0))
-+				local health = G.health(tank)
-+				local from = S.now()
-+				while S.now() - from < 40 and not dead(tank) do
-+					pull(Weapons.get(id), { tank }, false)
-+					S.wait(0)
-+				end
-+				table.insert(row, show((health - G.health(tank)) / (S.now() - from)))
-+				tank:Destroy()
-+				G.out()
-+				G.clear()
-+			end
-+			-- And the horde: six of them always, a third of them Reinforced or Riot, until nothing is left to shoot with.
-+			do
-+				arm(id)
-+				local definition = Weapons.get(id)
-+				local bodies = {}
-+				local spots = {
-+					V(14, 0, -3),
-+					V(16, 0, 4),
-+					V(18, 0, -8),
-+					V(20, 0, 0),
-+					V(22, 0, 8),
-+					V(24, 0, -4),
-+				}
-+				local killed, minute = 0, nil
-+				local from = S.now()
-+				local endless = definition.reserveMax < 0
-+				local dry
-+				while S.now() - from < (if endless then 60 else 600) do
-+					for place, at in spots do
-+						local body = bodies[place]
-+						if not body or dead(body) then
-+							if body then
-+								killed += 1
-+								if body.Parent then
-+									body:Destroy()
-+								end
-+							end
-+							local roll = dice:NextNumber()
-+							local fresh = G.body("Common", at)
-+							if roll > 0.68 and fresh then
-+								local humanoid = fresh:FindFirstChildOfClass("Humanoid")
-+								humanoid.MaxHealth = if roll > 0.89 then 160 else 100
-+								humanoid.Health = humanoid.MaxHealth
-+							end
-+							bodies[place] = fresh
++			end)
++
++			--[[ One shot of this player at one of `bodies`, if the gun is ready for it. `sure` is always the chest. ]]
++			local clicked = 0
++			local function pull(definition: any, bodies: { any }, sure: boolean)
++				local target, burning = nil, nil
++				for _, body in bodies do
++					if not dead(body) then
++						if (definition.ignites or definition.flame) and G.burns(body) then
++							burning = burning or body
++						else
++							target = target or body
 +						end
 +					end
-+					if not minute and S.now() - from >= 60 then
-+						minute = killed
-+					end
-+					-- (Counted, because the end of a wave fills everybody's pockets.)
-+					if not endless and shots >= definition.magSize + definition.reserveMax then
-+						-- What burns still burns down.
-+						dry = dry or S.now()
-+						if S.now() - dry > 9 then
-+							break
++				end
++				target = target or burning
++				if
++					not target or (definition.fireMode ~= "Auto" and S.now() - clicked < 1 / player.clicks)
++				then
++					return
++				end
++				local chest = target:FindFirstChild("UpperTorso") or target:FindFirstChild("HumanoidRootPart")
++				local aim = chest.Position
++				if not sure then
++					local blast = (definition.pellets or 1) > 1
++					if
++						dice:NextNumber() < (if blast then math.min(player.hits * 1.6, 1) else player.hits)
++					then
++						if dice:NextNumber() < player.head and target:FindFirstChild("Head") then
++							aim = target.Head.Position
 +						end
 +					else
-+						pull(definition, bodies, false)
++						-- Past it, to one side, a little over or a little under.
++						local side = if dice:NextNumber() < 0.5 then -1 else 1
++						aim += V(0, dice:NextNumber(-1.5, 1.5), side * dice:NextNumber(2, 4))
 +					end
++				end
++				if ana.shoot(aim) then
++					clicked = S.now()
++				end
++			end
++			local function arm(id: string)
++				ana.root().Anchored = false
++				G.stand(ana, V(0, 0, 0))
++				ana.root().Anchored = true
++				inventory:giveWeapon(
++					ana.player,
++					if Weapons.get(id).slot == "Primary" then "M4A1" else "M1911A1"
++				)
++				inventory:giveWeapon(ana.player, id)
++				ana.switch(Weapons.get(id).slot)
++				S.wait(0.2)
++				S.till(function()
++					return ana.weapon() and ana.weapon().id == id
++				end, 5, id .. " is in the hand")
++				S.wait(1.2)
++				ana.nextShot, ana.nextReload = 0, 0
++				-- Aimed, or it is luck who stands in the way of it.
++				ana.fire("SetAimState", true)
++				S.wait(0.5)
++				shots = 0
++			end
++			-- How long until all of these are dead, and how many shots; seconds nil when it takes longer than `most`.
++			local function fell(id: string, bodies: { any }, sure: boolean, most: number): (number?, number)
++				arm(id)
++				local definition = Weapons.get(id)
++				local from = S.now()
++				local took
++				while S.now() - from < most do
++					local left = false
++					for _, body in bodies do
++						left = left or not dead(body)
++					end
++					if not left then
++						took = S.now() - from
++						break
++					end
++					pull(definition, bodies, sure)
 +					S.wait(0)
 +				end
-+				local seconds = (dry or S.now()) - from
-+				minute = minute or killed / math.max(seconds, 1) * 60
-+				table.insert(row, show(minute))
-+				table.insert(row, if endless then "any number" else tostring(killed))
-+				table.insert(row, show(seconds))
++				local used = shots
 +				for _, body in bodies do
 +					if body.Parent then
 +						body:Destroy()
@@ -6366,10 +6324,120 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +				end
 +				G.out()
 +				G.clear()
++				return took, used
 +			end
-+			print("ROW " .. table.concat(row, "\t"))
++			local function show(value: number?): string
++				return if value then string.format("%.1f", value) else "-"
++			end
++
++			for _, id in mine do
++				local row = { id }
++				local one, used = fell(id, { put("Common", V(18, 0, 0)) }, true, 20)
++				table.insert(row, show(one))
++				table.insert(row, tostring(used))
++				-- Five close together, three times over.
++				local sum, all = 0, 0
++				for _ = 1, 3 do
++					local bodies = {}
++					for _, at in { V(18, 0, 0), V(20, 0, 2.5), V(20, 0, -2.5), V(22, 0, 1.2), V(22, 0, -1.2) } do
++						table.insert(bodies, put("Common", at))
++					end
++					local took, shot = fell(id, bodies, false, 60)
++					sum += took or 60
++					all += shot
++				end
++				table.insert(row, show(sum / 3))
++				table.insert(row, show(all / 3))
++				for _, kind in SPECIALS do
++					local seconds = 0
++					for _ = 1, 3 do
++						seconds += fell(id, { put(kind, V(18, 0, 0)) }, false, 60) or 60
++					end
++					table.insert(row, show(seconds / 3))
++				end
++				-- What a Tank loses in 40 seconds, whose fire keeps burning included.
++				do
++					arm(id)
++					local tank = put("Tank", V(20, 0, 0))
++					local health = G.health(tank)
++					local from = S.now()
++					while S.now() - from < 40 and not dead(tank) do
++						pull(Weapons.get(id), { tank }, false)
++						S.wait(0)
++					end
++					table.insert(row, show((health - G.health(tank)) / (S.now() - from)))
++					tank:Destroy()
++					G.out()
++					G.clear()
++				end
++				-- And the horde: six of them always, a third of them Reinforced or Riot, until nothing is left to shoot with.
++				do
++					arm(id)
++					local definition = Weapons.get(id)
++					local bodies = {}
++					local spots = {
++						V(14, 0, -3),
++						V(16, 0, 4),
++						V(18, 0, -8),
++						V(20, 0, 0),
++						V(22, 0, 8),
++						V(24, 0, -4),
++					}
++					local killed, minute = 0, nil
++					local from = S.now()
++					local endless = definition.reserveMax < 0
++					local dry
++					while S.now() - from < (if endless then 60 else 600) do
++						for place, at in spots do
++							local body = bodies[place]
++							if not body or dead(body) then
++								if body then
++									killed += 1
++									if body.Parent then
++										body:Destroy()
++									end
++								end
++								local roll = dice:NextNumber()
++								local fresh = put("Common", at)
++								if roll > 0.68 and fresh then
++									local humanoid = fresh:FindFirstChildOfClass("Humanoid")
++									humanoid.MaxHealth = if roll > 0.89 then 160 else 100
++									humanoid.Health = humanoid.MaxHealth
++								end
++								bodies[place] = fresh
++							end
++						end
++						if not minute and S.now() - from >= 60 then
++							minute = killed
++						end
++						-- (Counted, because the end of a wave fills everybody's pockets.)
++						if not endless and shots >= definition.magSize + definition.reserveMax then
++							-- What burns still burns down.
++							dry = dry or S.now()
++							if S.now() - dry > 9 then
++								break
++							end
++						else
++							pull(definition, bodies, false)
++						end
++						S.wait(0)
++					end
++					local seconds = (dry or S.now()) - from
++					minute = minute or killed / math.max(seconds, 1) * 60
++					table.insert(row, show(minute))
++					table.insert(row, if endless then "any number" else tostring(killed))
++					table.insert(row, show(seconds))
++					for _, body in bodies do
++						if body.Parent then
++							body:Destroy()
++						end
++					end
++					G.out()
++					G.clear()
++				end
++				print("ROW " .. table.concat(row, "\t"))
++			end
 +		end
-+		ana.fire("SetAimState", false)
 +	end,
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/scenarios/special_flames.luau att/special/tree/tests/rig/scenarios/special_flames.luau
@@ -7889,6 +7957,37 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +		S.wait(2)
 +	end,
 +}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/scenes/newguns_pages.luau att/special/tree/tests/rig/scenes/newguns_pages.luau
+--- c80base/tests/rig/scenes/newguns_pages.luau	2026-12-28 15:29:34.000000000 +0000
++++ att/special/tree/tests/rig/scenes/newguns_pages.luau	2026-12-28 16:41:51.322263293 +0000
+@@ -10,9 +10,16 @@
+ local Economy = require(moduleAt("shared/Config/EconomyConfig"))
+ local Weapons = require(moduleAt("shared/Config/WeaponConfig"))
+ local NewGuns = require(moduleAt("shared/Util/NewGuns"))
+-local ALL = table.concat(NewGuns.Ids, ",")
+-local NAMES = {}
++-- (Not the two that come out of a game pass: special_pages has those.)
++local FIVE = {}
+ for _, id in NewGuns.Ids do
++	if not Weapons.Definitions[id].passOnly then
++		table.insert(FIVE, id)
++	end
++end
++local ALL = table.concat(FIVE, ",")
++local NAMES = {}
++for _, id in FIVE do
+ 	NAMES[string.upper(Weapons.Definitions[id].displayName)] = id
+ end
+ 
+@@ -138,7 +145,7 @@
+ run(0.5)
+ expect(profile:getLoadout(1).Primary == "LeverAction", "then the %s", profile:getLoadout(1).Primary)
+ local all = pages("all")
+-for _, id in NewGuns.Ids do
++for _, id in FIVE do
+ 	local where = if Weapons.get(id).slot == "Primary" then "shop_primary" else "shop_secondary"
+ 	expect(all[where][id], "%s is in the shop: %s", id, list(all[where]))
+ end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/scenes/special_burst.luau att/special/tree/tests/rig/scenes/special_burst.luau
 --- c80base/tests/rig/scenes/special_burst.luau	1970-01-01 00:00:00.000000000 +0000
 +++ att/special/tree/tests/rig/scenes/special_burst.luau	2026-12-28 16:39:20.237267736 +0000
@@ -8505,8 +8604,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +round.ended()
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/scenes/special_pages.luau att/special/tree/tests/rig/scenes/special_pages.luau
 --- c80base/tests/rig/scenes/special_pages.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/special/tree/tests/rig/scenes/special_pages.luau	2026-12-28 16:39:51.225446252 +0000
-@@ -0,0 +1,288 @@
++++ att/special/tree/tests/rig/scenes/special_pages.luau	2026-12-28 16:49:36.039912330 +0000
+@@ -0,0 +1,289 @@
 +--[[
 +	special_pages — the two weapons out of a game pass on the pages of the menu. boot=0.
 +
@@ -8648,7 +8747,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +local function look(what: string)
 +	run(1.2)
 +	for _, gui in playerGui:GetChildren() do
-+		if gui:IsA("ScreenGui") and gui.Enabled then
++		-- (The menu lies under both of them.)
++		if gui:IsA("ScreenGui") and gui.Enabled and (gui.Name == "FL_Shop" or gui.Name == "FL_Inventory") then
 +			for _, one in spills(gui) do
 +				expect(false, "%s: '%s' is wider or higher than its place", what, one.text)
 +			end

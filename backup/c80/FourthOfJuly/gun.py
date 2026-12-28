@@ -157,7 +157,7 @@ SIDE = 270                                           # where its stick is: below
 def mag():
     o = sh.Obj('Mag', at=(0, MOUTH, Z), slides=FRONT, far=1.85); seg = 24
     sh.turned(o, [(MB, MR + .003), (MB + .050, MR + .003), (MB + .053, MR), (SEAT, MR)], ('hem', 'hem', 'body'), AXIS, FRONT, seg, caps=(False, False), dens=1.0)
-    k = TIP - SEAT; t = np.array([0, .18, .40, .62, .82, .965, 1.0]); q = .2475 * (1 - t ** 1.42) + np.array([0, 0, 0, 0, 0, .008, .011])
+    k = TIP - SEAT; t = np.array([0, .18, .40, .62, .82, .965, 1.0]); q = .2475 * (1 - t ** 1.42) + np.array([0, 0, 0, 0, 0, .007, .0055])
     sh.turned(o, [(SEAT + .002, MR - .010), (SEAT, .2400), (SEAT + .012, .2480)] + [(SEAT + .010 + (k - .010) * a, r) for a, r in zip(t[1:], q[1:])], ('conehem', 'conehem') + ('redcone',) * 6, AXIS, FRONT, seg, caps=(False, True), dens=1.15)
     # its lower end, which is what one sees of it in the air: a kraft rim, a clay floor, the pipe the fire comes out of
     rings = [(MR + .003, 0), (MR - .018, .002), (MR - .022, .045), (.100, .050), (.097, -.116), (.070, -.116), (.052, .010)]; a = np.arange(seg) * 2 * np.pi / seg - np.pi / 2; G = [[(q * math.cos(u), MB + h, Z + q * math.sin(u)) for u in a] for q, h in rings]
@@ -171,7 +171,7 @@ def crackers():
     sh.turned(o, [(-.012, .012), (.000, .019), (.013, .011)], 'greenfuse', k, (1, 0, -.2), 6, dens=.9); rng = np.random.default_rng(4)
     for i, j in enumerate(np.linspace(5, 28, 6).round().astype(int)):
         for s in (1, -1):
-            c = line[j] + A3(0, 0, .010 * s); turn = rng.uniform(-.35, .35); w = A3(.42 * s * (1 if i % 2 else -1) + turn * .6, .86 * s, -.55 + rng.uniform(-.18, .12)); w /= np.linalg.norm(w); a = c + w * .018
+            c = line[j] + A3(0, 0, .010 * s); turn = rng.uniform(-.35, .35); w = A3(.30 * s + .10 + turn * .5, .90 * s, -.62 + rng.uniform(-.16, .12)); w /= np.linalg.norm(w); a = c + w * .018
             with T: I = sh.turned(o, [(0, .0262), (.126, .0262)], 'cracker', a, w, 7, dens=1.0, up=(.2, .1, 1), caps=(False, False)); sh.cap(o, I[0], 'kraft', -w); sh.cap(o, I[-1], 'kraft', w)
             sh.tube(o, [c, a + w * .004], .0040, 'greenfuse', 3, caps=(False, False), dens=.5)
     return o
