@@ -36790,7 +36790,7 @@ index 0c203ed..2f247a0 100644
  		     Every other change of state asks for what is already worn, which
  		     costs two string compares. ]]
 diff --git a/src/server/Survivors/InventoryService.lua b/src/server/Survivors/InventoryService.lua
-index 4df1a51..4354f0b 100644
+index 4df1a51..070f99e 100644
 --- a/src/server/Survivors/InventoryService.lua
 +++ b/src/server/Survivors/InventoryService.lua
 @@ -44,6 +44,9 @@ local Signal = require(Shared.Util.Signal)
@@ -36823,7 +36823,24 @@ index 4df1a51..4354f0b 100644
  	end)
  
  	self:_publish(record)
-@@ -906,6 +915,7 @@ function InventoryService:useItem(player: Player, slot: string): boolean
+@@ -552,12 +561,15 @@ end
+ 	one that got smaller what does not fit any more goes back to the spare rounds: with
+ 	endless ones there is nothing to put back. A reload that was running was for the other
+ 	magazine and is over; new paint or a new name disturbs nothing.
++
++	The golden gun of a round is nobody's own: whoever changes theirs of that kind at the workbench finds the
++	change on theirs, in the next round, and this one stays gold.
+ ]]
+ function InventoryService:setBuild(player: Player, slot: string, text: string?, tag: string?): boolean
+ 	local record = records[player]
+ 	local entry = record and record.slots[slot]
+ 	local definition = entry and definitionOf(entry)
+-	if not definition then
++	if not definition or entry.gold then
+ 		return false
+ 	end
+ 	local new = weaponEntry(definition, entry.ammo, entry.reserve, text, tag)
+@@ -906,6 +918,7 @@ function InventoryService:useItem(player: Player, slot: string): boolean
  	if slot == Enums.Slot.Health then
  		if entry.itemId == Enums.HealthItem.Defibrillator then
  			-- Nothing to point it at from here; the target picks the interaction.
@@ -36831,7 +36848,7 @@ index 4df1a51..4354f0b 100644
  			return false
  		end
  		--[[ Named rather than assumed. The medkit used to be whatever was left
-@@ -924,7 +934,10 @@ function InventoryService:useItem(player: Player, slot: string): boolean
+@@ -924,7 +937,10 @@ function InventoryService:useItem(player: Player, slot: string): boolean
  		--[[ Refused before the five-second channel, not after it: at full
  		     health with a clean ledger the kit would heal nothing. ]]
  		if survivors and not survivors:wantsMedkit(player) then
@@ -36843,7 +36860,7 @@ index 4df1a51..4354f0b 100644
  			return false
  		end
  		local multiplier = survivors and survivors:getUseSpeedMultiplier(player) or 1
-@@ -1156,6 +1169,9 @@ function InventoryService:dropWeapon(player: Player, slot: string, aside: number
+@@ -1156,6 +1172,9 @@ function InventoryService:dropWeapon(player: Player, slot: string, aside: number
  	end
  	model.Parent = Workspace
  	drops[model] = true
@@ -36853,7 +36870,7 @@ index 4df1a51..4354f0b 100644
  
  	self:_clearSlot(record, slot)
  	return model
-@@ -1194,8 +1210,8 @@ function InventoryService:pickup(player: Player, model: Instance): boolean
+@@ -1194,8 +1213,8 @@ function InventoryService:pickup(player: Player, model: Instance): boolean
  	--[[ A loot room's gun comes up into the hands: whoever went through four clues for it wants to
  	     hold it, and was left holding a pistol. Never over something they are in the middle of, and
  	     any other gun off the floor still goes to its slot and no further. Asked before the old
@@ -36864,7 +36881,7 @@ index 4df1a51..4354f0b 100644
  		and not drops[model]
  		and not record.reload
  		and not record.use
-@@ -1221,6 +1237,7 @@ function InventoryService:pickup(player: Player, model: Instance): boolean
+@@ -1221,6 +1240,7 @@ function InventoryService:pickup(player: Player, model: Instance): boolean
  		or undo.
  	]]
  	if existing and not self:dropWeapon(player, slot) then
@@ -36872,7 +36889,7 @@ index 4df1a51..4354f0b 100644
  		return false
  	end
  
-@@ -1244,6 +1261,9 @@ function InventoryService:pickup(player: Player, model: Instance): boolean
+@@ -1244,6 +1264,9 @@ function InventoryService:pickup(player: Player, model: Instance): boolean
  	if not granted then
  		return false
  	end
@@ -36882,7 +36899,7 @@ index 4df1a51..4354f0b 100644
  
  	-- Before the Destroy, not after: a listener that wants to know where this
  	-- came from has to be able to read the model.
-@@ -1354,6 +1374,28 @@ function InventoryService:_spill(player: Player)
+@@ -1354,6 +1377,28 @@ function InventoryService:_spill(player: Player)
  	end
  end
  
@@ -36911,7 +36928,7 @@ index 4df1a51..4354f0b 100644
  -- ─── internals ───────────────────────────────────────────────────────────────
  
  function InventoryService:_clearSlot(record, slot: string)
-@@ -1549,6 +1591,7 @@ function InventoryService:init()
+@@ -1549,6 +1594,7 @@ function InventoryService:init()
  		self:_ensureRecord(player)
  	end)
  	serviceTrove:connect(Players.PlayerRemoving, function(player)
@@ -36919,7 +36936,7 @@ index 4df1a51..4354f0b 100644
  		self:_destroyRecord(player)
  	end)
  	for _, player in Players:GetPlayers() do
-@@ -1563,6 +1606,7 @@ function InventoryService:start()
+@@ -1563,6 +1609,7 @@ function InventoryService:start()
  		if Rivals.isOn() then
  			self:_spill(player)
  		end
@@ -36927,7 +36944,7 @@ index 4df1a51..4354f0b 100644
  		self:clearAll(player)
  	end))
  
-@@ -1581,6 +1625,7 @@ function InventoryService:start()
+@@ -1581,6 +1628,7 @@ function InventoryService:start()
  	if maps and maps.mapChanged then
  		serviceTrove:add(maps.mapChanged:connect(sweepDrops))
  	end
@@ -74787,7 +74804,7 @@ index 0000000..abf402b
 +}
 diff --git a/tests/rig/scenarios/checks.luau b/tests/rig/scenarios/checks.luau
 new file mode 100644
-index 0000000..775b73c
+index 0000000..f4a5158
 --- /dev/null
 +++ b/tests/rig/scenarios/checks.luau
 @@ -0,0 +1,377 @@
@@ -74854,7 +74871,7 @@ index 0000000..775b73c
 +			local slide = S.service("SurvivorService"):isSlideKill(ctx)
 +			local worth = Economy.rewardForKill(kind, ctx.region == "Head", slide)
 +			worth = math.floor(if director:isAlone() then worth * Economy.AloneWorth else worth)
-+			-- What still burns after the end is paid too, and comes after the card was written.
++			-- What still burns after the end comes after the card was written, and pays nothing.
 +			local key = if S.attr(GA.RoundState) == "InProgress" then "kills" else "late"
 +			row[key] += worth
 +		end)
@@ -74875,8 +74892,8 @@ index 0000000..775b73c
 +				end
 +				local gained = profiles:getDollars(c.player) - row.dollars
 +				S.expect(
-+					gained == card.total + row.late,
-+					"%s has $%d more, and the card says $%d (and $%d after it)",
++					gained == card.total,
++					"%s has $%d more, and the card says $%d (with $%d for what fell after it)",
 +					c.name,
 +					gained,
 +					card.total,
@@ -78147,15 +78164,16 @@ index 0000000..936aa59
 +}
 diff --git a/tests/rig/scenarios/fix_near_gold_more.luau b/tests/rig/scenarios/fix_near_gold_more.luau
 new file mode 100644
-index 0000000..c6de3ae
+index 0000000..fe08c23
 --- /dev/null
 +++ b/tests/rig/scenarios/fix_near_gold_more.luau
-@@ -0,0 +1,143 @@
+@@ -0,0 +1,168 @@
 +--[[
 +	fix_near_gold_more — the golden gun after it has been left behind once: put back where it was found twice over, with
 +	its pad kept for it and given back; swapped away for another gun and taken by somebody else, who then leaves with
-+	it; two who press for it in the same moment; whoever had it last wins the round with it, goes to the menu, and
-+	nothing of it lies there in the next one.
++	it; two who press for it in the same moment; whoever has it changes their own gun of that kind at the workbench, and
++	it stays gold; whoever had it last wins the round with it, goes to the menu, and nothing of it lies there in the next
++	one.
 +]]
 +
 +return {
@@ -78283,6 +78301,30 @@ index 0000000..c6de3ae
 +		end
 +		take(other, gun)
 +
++		-- They have one of these of their own, stand at the workbench and change it: this one is the round's.
++		local profiles, bench = S.service("ProfileService"), S.service("GunBench")
++		local holds, isAt = profiles.holds, bench.isAt
++		profiles.holds = function()
++			return true
++		end
++		bench.isAt = function()
++			return true
++		end
++		local id, coat = other.get("Loadout", "PrimaryId"), other.get("Loadout", "PrimaryBuild")
++		profiles:addGunXp(other.player, id, 1e9)
++		profiles:grantOnBench(other.player, "Rust")
++		other.fire("SmithFit", { weaponId = id, build = { paint = "Rust" } })
++		S.wait(3)
++		local own = S.service("GunsmithService"):getBuild(other.player, id)
++		S.expect(string.find(own, "Paint=Rust", 1, true) ~= nil, "their own is not painted: %s", own)
++		profiles.holds, bench.isAt = holds, isAt
++		S.expect(
++			other.get("Loadout", "PrimaryBuild") == coat,
++			"their own %s went onto the golden one: %s, now %s",
++			tostring(id),
++			tostring(coat),
++			tostring(other.get("Loadout", "PrimaryBuild"))
++		)
 +		-- The round is won with it in somebody's hands, and they go to the menu.
 +		S.expect(checks.switch("EndRound:win"))
 +		S.wait(3)
@@ -78514,10 +78556,10 @@ index 0000000..85c174d
 +}
 diff --git a/tests/rig/scenarios/fix_near_room.luau b/tests/rig/scenarios/fix_near_room.luau
 new file mode 100644
-index 0000000..384267d
+index 0000000..7e571bd
 --- /dev/null
 +++ b/tests/rig/scenarios/fix_near_room.luau
-@@ -0,0 +1,281 @@
+@@ -0,0 +1,282 @@
 +--[[
 +	fix_near_room — a special that starts nearer to somebody than it leaps from (InfectedConfig.Near, Support.makeRoom):
 +	a Charger, a Hunter, a Jockey and a Tongue at 3, 6 and 9 studs from somebody who stands still, for half a minute
@@ -78611,8 +78653,9 @@ index 0000000..384267d
 +			end
 +			local victim = clients[1]
 +			for i, c in clients do
++				-- (The others behind them: a friend who stands in the line breaks a tongue, as they should.)
 +				c.place(
-+					at(X + (if i == 1 then 0 else i * 3 - 12), ground + 0.2, Z - (if i == 1 then 0 else 1))
++					at(X + (if i == 1 then 0 else i * 2 - 6), ground + 0.2, Z - (if i == 1 then 0 else 8))
 +				)
 +			end
 +			if case == "two" and clients[2] then
@@ -85107,10 +85150,10 @@ index 0000000..8cae181
 +}
 diff --git a/tests/rig/scenarios/sheets_classic.luau b/tests/rig/scenarios/sheets_classic.luau
 new file mode 100644
-index 0000000..8785d4a
+index 0000000..263f83b
 --- /dev/null
 +++ b/tests/rig/scenarios/sheets_classic.luau
-@@ -0,0 +1,154 @@
+@@ -0,0 +1,156 @@
 +--[[
 +	sheets_classic — the mission sheets in Classic: PISTOLS AND BLADES with a real pistol up to wave 8 and forty kills, the
 +	same with one rifle kill among them, the loot room for whoever was alive as it opened, all fifteen waves for whoever was
@@ -85182,13 +85225,15 @@ index 0000000..8785d4a
 +			end, 120, "the first wave")
 +			return dare
 +		end
++		-- Nobody here fights for the other or runs: nothing hurts them, and what holds one of them is pushed off.
++		survivors.damage = function() end
 +		local function skipTo(wave: number)
 +			S.till(function()
 +				for _, c in S.G.clients do
-+					if not c.gone and c.standing() then
-+						survivors:heal(c.player, 60, false, nil)
-+					elseif not c.gone and c.state() == "Incapacitated" then
-+						survivors:revive(c.player, nil)
++					local by = not c.gone and c.state() == "Pinned" and survivors:getPinnedBy(c.player)
++					if by then
++						survivors:setPinned(c.player, nil)
++						S.service("InfectedService"):stagger(by, S.G.core.T.Vector3.new(0, 0, 1), 1.5)
 +					end
 +				end
 +				return (S.attr(GA.WaveIndex) or 0) >= wave
@@ -111401,10 +111446,10 @@ index 0000000..41445bc
 +end
 diff --git a/tests/rig/server/world.luau b/tests/rig/server/world.luau
 new file mode 100644
-index 0000000..d4a4d89
+index 0000000..8a0cdd8
 --- /dev/null
 +++ b/tests/rig/server/world.luau
-@@ -0,0 +1,1928 @@
+@@ -0,0 +1,1929 @@
 +--!native
 +--[[
 +	world — the parts of Workspace as turned boxes: where they are, what holds together, and every question the
@@ -112166,9 +112211,10 @@ index 0000000..d4a4d89
 +		},
 +		GetMass = volumeMass,
 +		ApplyImpulse = function(part, impulse)
-+			I.sayNoNumber(impulse, "BasePart:ApplyImpulse")
 +			local a = W.assemblyOf(part)
++			-- Something anchored weighs without end, and a push reckoned from that is no number. It moves nothing.
 +			if a and not a.anchored then
++				I.sayNoNumber(impulse, "BasePart:ApplyImpulse")
 +				a.velocity += impulse / assemblyMass(part)
 +				W.wake(a)
 +				a.rest = 0

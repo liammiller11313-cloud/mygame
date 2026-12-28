@@ -76,3 +76,6 @@ menu left it gleaming on the map's floor until the next round began.
 
 **Left as it is.** In VERSUS a player who presses for a leap too near to somebody gets nothing, as before: the step back is
 never done with a body somebody drives. Nobody is told that the golden gun lies there again; it only gleams.
+
+**The engine's own books** (tests/rig/scenarios/checks.luau `books`) counted a kill after the end as paid beside the card. They
+do not any more: `classic_full` failed with seed 1 by $2 since kills after the end pay nothing.

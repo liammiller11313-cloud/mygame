@@ -1,3 +1,7 @@
+6f69e9c tests: a push on something anchored is no fault; the tape's players hold out
+5906146 the golden gun stays gold at the workbench
+c0e3b61 fix-near
+3775c3f tests: a kill after the round pays nothing
 e8c5252 fix-near
 8f8753f new guns: the hammer's check measures against the bolt's real way
 3ecf034 new guns: a sharper look at the hammer
