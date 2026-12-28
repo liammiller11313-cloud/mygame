@@ -1,5 +1,5 @@
-5eb12a3 paints_worn in the project's form
-ccf7092 at-guns
+fda5dfe rel80b
+14be161 c80
 a1e7ee6 playtest: how the P90 is loaded now, and what the shop shows
 5ad18a2 at-guns
 760513c tests: the engine's jump is counted the same in both signal modes

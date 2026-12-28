@@ -28,7 +28,20 @@ def moves_of(moves, about):
     """{piece: how far} as matrices, those of the panes and the flame out of the lantern's."""
     out = {k: _moved(about['pieces'][k], v) for k, v in (moves or {}).items()}; [out.__setitem__(k, out[p]) for k, p in gun.PARENT.items() if p in out and k in about['pieces']]; return out
 
+def heart_last(path):
+    """The flame's faces in the file: first the drop, then the heart in it, so that a see-through flame is drawn from outside in and its heart lies over it."""
+    import struct
+    d = bytearray(open(path, 'rb').read()); n = struct.unpack('<I', d[12:16])[0]; j = json.loads(d[20:20 + n]); p = next(m for m in j['meshes'] if m['name'].startswith('Flame'))['primitives'][0]
+    def place(i): a = j['accessors'][i]; v = j['bufferViews'][a['bufferView']]; return 28 + n + v.get('byteOffset', 0) + a.get('byteOffset', 0), a['count'], {5123: '<u2', 5125: '<u4', 5126: '<f4'}[a['componentType']]
+    o, c, t = place(p['attributes']['POSITION']); P = np.frombuffer(bytes(d), t, c * 3, o).reshape(-1, 3).astype(float); o, c, t = place(p['indices']); I = np.frombuffer(bytes(d), t, c, o).reshape(-1, 3).copy(); _, same = np.unique(np.round(P, 5), axis=0, return_inverse=True); same = same.ravel(); T = same[I]; body = np.arange(same.max() + 1)
+    while True:                                                    # which faces hang together
+        low = body[T].min(1); new = body.copy(); np.minimum.at(new, T.ravel(), np.repeat(low, 3))
+        if (new == body).all(): break
+        body = new
+    b = body[T[:, 0]]; kinds = sorted(set(b.tolist()), key=lambda q: -np.ptp(P[I[b == q]].reshape(-1, 3)[:, 1])); assert len(kinds) == 2, kinds; I = np.concatenate([I[b == q] for q in kinds]); d[o:o + I.nbytes] = I.astype(t).tobytes(); open(path, 'wb').write(d)
+
 def after():
+    heart_last(os.path.join(HERE, gun.NAME + '.glb'))
     """What gun.json says beyond the kit."""
     p = os.path.join(HERE, 'gun.json'); a = json.load(open(p)); a.update(gun.MORE); a['lights'] = []; [a['pieces'][k].update(v) for k, v in gun.EXTRA.items()]; json.dump(a, open(p, 'w'), indent=1)
 
