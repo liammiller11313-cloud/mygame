@@ -653,6 +653,16 @@ return function(S: any)
 		return false
 	end
 
+	--[[ Work broken off because somebody is at one's throat: the gun comes first, a few steps back, until it is quiet
+	     again. Without it a bot alone went straight back to the box, five times a second, and never fired a shot. ]]
+	local function fendOff(bot: any, seconds: number)
+		local ends = clock.now + seconds
+		while clock.now < ends and able(bot) and bot.on and (burning(bot) or pressed(bot, false)) do
+			giveWay(bot)
+			clock.sleep(0.25)
+		end
+	end
+
 	--[[ Holds USE on something for its time. Lets go when it gets too hot; says whether it was held to the end. ]]
 	local function hold(bot: any, target: any, seconds: number, done: (() -> boolean)?): boolean
 		local c = bot.c
@@ -677,6 +687,9 @@ return function(S: any)
 			end
 		end
 		bot.busy = nil
+		if not ok then
+			fendOff(bot, 6)
+		end
 		return ok
 	end
 
@@ -700,6 +713,9 @@ return function(S: any)
 			book[key] = (book[key] or 0) + 0.2
 		end
 		bot.busy = nil
+		if not ok then
+			fendOff(bot, 8)
+		end
 		return ok
 	end
 

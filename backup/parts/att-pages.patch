@@ -129,7 +129,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/c
  	ui.scrip.holder.Position = UDim2.fromOffset(x, ui.headTop + tall * 0.5)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/client/UI/MainMenuController.lua att/pages/tree/src/client/UI/MainMenuController.lua
 --- t4base/src/client/UI/MainMenuController.lua	2026-12-28 07:34:51.000000000 +0000
-+++ att/pages/tree/src/client/UI/MainMenuController.lua	2026-12-28 07:54:08.299805661 +0000
++++ att/pages/tree/src/client/UI/MainMenuController.lua	2026-12-28 08:47:54.079322349 +0000
 @@ -902,6 +902,9 @@
  	     a pad left pointing at a hidden entry eats every press. refreshVisibility
  	     owns which button that is. ]]
@@ -140,19 +140,19 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/c
  end
  
  -- ── lobby presentation ──────────────────────────────────────────────────────
-@@ -1683,6 +1686,12 @@
- 	for _, entry in navEntries do
- 		callController(entry.controller, "close")
+@@ -1675,6 +1678,12 @@
+ 	if typing then
+ 		typing:ReleaseFocus()
  	end
-+	-- And what SETTINGS had opened over itself. (Not the page at the ready gate, which is the round's own.)
++	-- What SETTINGS had opened over itself. (Not the page at the ready gate, which is the round's own.)
 +	local brief: any = Registry.find("BriefController")
 +	if brief and brief:isHowTo() then
 +		callController("BriefController", "close")
 +	end
 +	callController("FeedbackPage", "close")
- end
- 
- --[[ The mode page, opened from outside. PlayController's QUICK PLAY hands the
+ 	--[[ And the PLAY panel, and whatever the row at the foot has up. Left up,
+ 	     they cover the round the menu has just made way for: LOADOUTS and four
+ 	     others stayed over a player's own body while the controls under them
 @@ -1753,7 +1762,10 @@
  		word, line = now or word, under or line
  		-- And the poster, where nobody has picked and it says what to press.
@@ -667,8 +667,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests/rig/scenes/att_pages_over.luau att/pages/tree/tests/rig/scenes/att_pages_over.luau
 --- t4base/tests/rig/scenes/att_pages_over.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/pages/tree/tests/rig/scenes/att_pages_over.luau	2026-12-28 08:38:43.723416948 +0000
-@@ -0,0 +1,145 @@
++++ att/pages/tree/tests/rig/scenes/att_pages_over.luau	2026-12-28 08:45:12.591576724 +0000
+@@ -0,0 +1,142 @@
 +--[[
 +	att_pages_over — what comes by itself while a page is open: a badge, a level's award, something new for INVENTORY, a
 +	countdown that begins, an invitation, the vote. For each page: nothing that comes takes the way out away, the
@@ -759,18 +759,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +				tap(playerGui.FL_PartyInvite:FindFirstChild("NotNow", true))
 +				run(0.4)
 +				expect(#sent > before, "%s: NOT NOW answers the invitation", name)
-+				hear(
-+					"PartyState",
-+					{
-+						inParty = false,
-+						host = "",
-+						members = {},
-+						ready = {},
-+						invited = {},
-+						mode = "",
-+						code = "",
-+					}
-+				)
++				hear("PartyState", {
++					inParty = false,
++					host = "",
++					members = {},
++					ready = {},
++					invited = {},
++					mode = "",
++					code = "",
++				})
 +				run(0.5)
 +			end
 +			if DEVICE.pad then

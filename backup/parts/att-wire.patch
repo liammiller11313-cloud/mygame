@@ -1,3 +1,16 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/scripts/campaign_lobby.py att/wire/tree/scripts/campaign_lobby.py
+--- t4base/scripts/campaign_lobby.py	2026-12-28 07:34:51.000000000 +0000
++++ att/wire/tree/scripts/campaign_lobby.py	2026-12-28 08:49:43.118554683 +0000
+@@ -510,7 +510,8 @@
+      "the lobby panel no longer redraws as a tower is lit or the door shuts: LobbyStateChanged is not re-sent "
+      "for either, so its caption would lag by up to the slow repeat"),
+     # The menu's one countdown, and the statements its model leans on without evaluating.
+-    (MAIN_MENU, "LobbyClock.follow(state.open or state.teleporting, state.voteOpen)",
++    (MAIN_MENU, "LobbyClock.follow( state.open or state.teleporting or (state.results and state.reveal:isCompact()), "
++     "state.voteOpen )",
+      "the menu no longer calls LobbyClock.follow twice: from refreshVisibility, as the poster, the vote or HOLD ON "
+      "comes and goes, and from its poll, which is all that notices a panel open over them. One countdown on screen "
+      "takes both, and HOLD ON has none of this server's", 2),
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/client/UI/BadgeCard.lua att/wire/tree/src/client/UI/BadgeCard.lua
 --- t4base/src/client/UI/BadgeCard.lua	2026-12-28 07:34:51.000000000 +0000
 +++ att/wire/tree/src/client/UI/BadgeCard.lua	2026-12-28 08:13:02.821438852 +0000
@@ -170,6 +183,18 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/c
  	end
  
  	if not (state.open or state.results) then
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/client/UI/PauseController.lua att/wire/tree/src/client/UI/PauseController.lua
+--- t4base/src/client/UI/PauseController.lua	2026-12-28 07:34:51.000000000 +0000
++++ att/wire/tree/src/client/UI/PauseController.lua	2026-12-28 08:44:41.156882075 +0000
+@@ -242,7 +242,7 @@
+ 	leave = nil :: any,
+ 	-- How far down its row is, and the entries that make way for it.
+ 	row = 0,
+-	under = { Career = true, Ranks = true, Settings = true, Menu = true } :: { [string]: boolean },
++	under = { Career = true, Ranks = true, Settings = true, Tell = true, Menu = true } :: { [string]: boolean },
+ }
+ 
+ local buttonGui: ScreenGui
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/client/UI/RequisitionController.lua att/wire/tree/src/client/UI/RequisitionController.lua
 --- t4base/src/client/UI/RequisitionController.lua	2026-12-28 07:34:51.000000000 +0000
 +++ att/wire/tree/src/client/UI/RequisitionController.lua	2026-12-28 08:00:06.642594249 +0000
