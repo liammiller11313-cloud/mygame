@@ -19,7 +19,8 @@ wrapping folded, so moving or dropping one fails here rather than in a playtest:
    sends home, before roundEnded fires and its timers start: after a Campaign
    round everybody without LeftMatch, after a wipe the same less anybody still
    waiting to play (asksToPlay). Once the poster has had its time (20 s after a
-   Campaign, 8 after the rest: GameModeConfig.resultsTime), a Campaign round, won
+   Campaign, 14 after a lost VERSUS half that was the last, 8 after the rest:
+   GameModeConfig.resultsTime), a Campaign round, won
    or lost, sends those players home (LeftMatch, ReturnToMenu) and returns. That
    branch comes after the Versus half-time return and before the wipe block, which goes by the same list, and the map
    vote, which stays Classic's and Versus's.
@@ -94,7 +95,7 @@ def round_checks():
             ),
             (
                 "local rest = if campaignRun or (outcome == Enums.RoundState.TeamWipe and not halfTime) "
-                "then GameModeConfig.resultsTime(mode) + HOME_GAP "
+                "then GameModeConfig.resultsTime(mode, outcome == Enums.RoundState.TeamWipe) + HOME_GAP "
                 "else GameModeConfig.Matchmaking.PostRoundDuration self.restUntil = serverNow() + rest",
                 "how long the lobby waits for the server (a moment past the send-home, or the vote's whole time "
                 "after a win and between Versus halves), said before roundEnded, where MatchmakingService asks it",
@@ -105,7 +106,7 @@ def round_checks():
                 "everybody on it when it hears this)",
             ),
             (
-                "task.delay(GameModeConfig.resultsTime(mode), function() "
+                "task.delay(GameModeConfig.resultsTime(mode, outcome == Enums.RoundState.TeamWipe), function() "
                 "if mine ~= generation then return end",
                 "the results timer, which must come after that note (the round's mode and roster "
                 "are only this round's until the next one starts)",
@@ -263,12 +264,13 @@ def matchmaking_checks():
                     "it to Classic when they went)",
                 ),
                 (
-                    "local silence = if IS_PRIVATE and begunHere then nil else GameModeConfig.DefaultMode "
+                    "local silence = if (IS_PRIVATE and begunHere) or (decided and not MM.SilenceCounts) then nil "
+                    "else GameModeConfig.DefaultMode "
                     "for _, player in players do local vote = desired[player] or silence "
                     "if vote and votes[vote] then votes[vote] += 1 if pickedFresh[player] then "
                     "picks[vote] = (picks[vote] or 0) + 1 end end end",
-                    "the vote, over those same heads (silence counts for the default outside that "
-                    "window, as it always has, but for nothing in a party's own server that has played, "
+                    "the vote, over those same heads (silence counts for the default only while nobody "
+                    "has decided, and for nothing at all in a party's own server that has played, "
                     "where the silent one has just come in by the code), with the picks made since the "
                     "last round counted apart",
                 ),

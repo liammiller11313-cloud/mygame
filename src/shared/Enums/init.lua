@@ -41,6 +41,8 @@ Enums.Weapon = table.freeze({
 	--[[ The seventh, from the supplied models. Capacity rather than punch — see
 	     WeaponConfig. ]]
 	M9 = "M9",
+	-- Only there once its file is, like the four further down that say so: Util/NewGuns.
+	DesertEagle = "DesertEagle",
 
 	--[[ Melee. Five, each with a different reason to carry it: reach, speed,
 	     damage, how many bodies one swing goes through. Every one of them has a
@@ -73,6 +75,9 @@ Enums.Weapon = table.freeze({
 	MP7A1 = "MP7A1",
 	UMP45 = "UMP45",
 	AKS74U = "AKS74U",
+	-- (Util/NewGuns)
+	MAC10 = "MAC10",
+	P90 = "P90",
 
 	-- Primary: rifles
 	M4A1 = "M4A1",
@@ -126,6 +131,9 @@ Enums.Weapon = table.freeze({
 	M1AEBR = "M1AEBR",
 	MK11 = "MK11",
 	M24 = "M24",
+	-- (Util/NewGuns)
+	LeverAction = "LeverAction",
+	Crossbow = "Crossbow",
 })
 
 -- Inventory slot. A survivor holds exactly one item per slot, L4D2 style.

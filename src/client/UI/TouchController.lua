@@ -1458,7 +1458,7 @@ local function refreshState()
 				running
 			)
 			idle = item ~= nil and running == nil and uses ~= nil and not uses:would(activeSlot)
-		elseif entry.action == "Aim" then
+		elseif entry.action == "Aim" and not arrow then
 			showGlyph(entry, PadGlyph.forAction(entry.action))
 		end
 		if not slot then

@@ -72,6 +72,9 @@ patterns = set(re.findall(r'^\t\w+ = paint\("\w+", "[^"]+", \d+, \d+, "(\w+)"', 
 later = dict(re.findall(r'= seasonPaint\(\s*"\w+",\s*"[^"]+",\s*\d+,\s*"(\w+)",\s*"(\w+)"', config))
 coats = set().union(*(meshes(p).keys() for p in MODELS.glob("Paint-*.glb")))
 golden = set().union(*(meshes(p).keys() for p in MODELS.glob("Gold-*.glb")))
+# (The guns out of Guns-6.glb have all of theirs in Paint-4.glb, the gold too.)
+golden |= {name for name in coats if name.endswith("_Gilt")}
+coats -= golden
 assert guns and patterns and len(later) == len(re.findall(r"= seasonPaint\(", config)), "scripts/imports.py cannot read GunsmithConfig any more"
 problems += [f"{own} is like {like}, which no paint in Paint-1 and 2 has" for own, like in later.items() if like not in patterns]
 night = any(name.rsplit("_", 1)[1] in later for name in coats)
@@ -79,13 +82,22 @@ if night:
     patterns |= later.keys()
 else:
     print("note: models/Paint-3.glb is not there. The paints of THE LONG NIGHT wear the patterns they are like.")
+# A gun whose own file is not in models/ is not in the game either (Shared/Util/NewGuns), and needs no coats yet.
+table = (ASSETS / "ImportedGuns.lua").read_text(encoding="utf-8")
+home = dict(re.findall(r'^\t(\w+) = \{\n\t\tfile = "([^"]+)"', table, re.M))
+away = [gun for gun in guns if gun in home and not (MODELS / home[gun]).exists()]
+if away:
+    files = ", ".join(sorted({"models/" + home[gun] for gun in away}))
+    print(f"note: {files} is not there. Not in the game without it: {', '.join(away)}.")
 for gun in guns:
+    if gun in away:
+        continue
     for one in (gun + "L", gun + "R") if f"PT_{gun}L_Solid" in coats else (gun,):
         lost = sorted(p for p in patterns if f"PT_{one}_{p}" not in coats)
         if lost:
             problems.append(f"no coat of paint in models/Paint-*.glb for {one}: {', '.join(lost)}")
         if f"PT_{one}_Gilt" not in golden:
-            problems.append(f"no coat of gold in models/Gold-*.glb for {one}")
+            problems.append(f"no coat of gold in models/Gold-*.glb or Paint-*.glb for {one}")
 
 if problems:
     print(f"── {len(problems)} PROBLEM(S) with the files to import ──")

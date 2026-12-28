@@ -535,7 +535,7 @@ return function(core: any)
 	-- ── placing parts ───────────────────────────────────────────────────────
 
 	local function placeAssembly(a: any, cf: any)
-		putRoot(a.root, cf)
+		putRoot(a.root, T.straight(cf))
 		a.version += 1
 		if not a.moving then
 			if a.anchored then
@@ -553,6 +553,7 @@ return function(core: any)
 
 	--[[ What `part.CFrame = cf` does. ]]
 	local function setCFrame(part: any, cf: any)
+		cf = T.straight(cf)
 		local b = part._b
 		if not b then
 			local props = part._p
@@ -759,7 +760,9 @@ return function(core: any)
 		GetMass = volumeMass,
 		ApplyImpulse = function(part, impulse)
 			local a = W.assemblyOf(part)
+			-- Something anchored weighs without end, and a push reckoned from that is no number. It moves nothing.
 			if a and not a.anchored then
+				I.sayNoNumber(impulse, "BasePart:ApplyImpulse")
 				a.velocity += impulse / assemblyMass(part)
 				W.wake(a)
 				a.rest = 0
@@ -1640,6 +1643,7 @@ return function(core: any)
 		if T.typeof(target) ~= "CFrame" then
 			error("Unable to cast " .. T.typeof(target) .. " to CoordinateFrame", 3)
 		end
+		I.sayNoNumber(target, "PVInstance:PivotTo")
 		if model._c.isa.BasePart then
 			setCFrame(model, target * T.inverseCFrame(model.PivotOffset))
 			if #model._k == 0 then

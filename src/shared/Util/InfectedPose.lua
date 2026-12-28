@@ -193,6 +193,7 @@ local GAIT_FIELDS = {
 	keys = true,
 	feet = true,
 	steps = true,
+	back = true,
 }
 local KIND_FIELDS = {
 	big = true,
@@ -440,6 +441,7 @@ local function readGait(raw: any, stance: { number }, build: string, where: stri
 		middle = middle,
 		feet = readFeet(raw.feet, where),
 		steps = raw.steps or {},
+		back = raw.back == true,
 	}
 end
 
@@ -900,7 +902,15 @@ end
 
 --[[ One gait's row, its feet with it. `long` is its stride in units, 0 for a body that turns
      where it stands and only lifts its feet. ]]
-local function gaitRow(gait: any, phase: number, long: number, calm: boolean, out: { number })
+local function gaitRow(
+	gait: any,
+	phase: number,
+	long: number,
+	calm: boolean,
+	out: { number },
+	wayX: number?,
+	wayZ: number?
+)
 	sampleRound(gait.keys, phase, out)
 	if calm then
 		for _, index in BOB do
@@ -915,6 +925,13 @@ local function gaitRow(gait: any, phase: number, long: number, calm: boolean, ou
 		out[first + 1] = lift
 		out[first + 2] = z
 		out[TURN[side]] = if long > 0 then pitch else pitch * 0.4
+		if gait.back and wayX and wayZ then
+			-- It goes there, and looks here: what stands on the ground goes the other way.
+			local reach = out[first + 2] + foot.ahead
+			out[first] -= wayX * reach
+			out[first + 2] = -wayZ * reach - foot.ahead
+			out[TURN[side]] *= -wayZ
+		end
 	end
 end
 
@@ -1095,7 +1112,12 @@ function InfectedPose.step(
 	local shown = max(smooth(moving), 0)
 	if shown > 0 or body.footing > 0.01 then
 		local unit = body.rest.unit
-		gaitRow(walk, phase, long / unit, calm, base)
+		local wayX, wayZ = 0, -1
+		if walk.back and speed > 0.1 then
+			local way = root:VectorToObjectSpace(body.velocity / speed)
+			wayX, wayZ = (if body.mirrored then -way.X else way.X), way.Z
+		end
+		gaitRow(walk, phase, long / unit, calm, base, wayX, wayZ)
 		if running > 0 then
 			gaitRow(run, phase, long / unit, calm, other)
 			lerpRow(base, base, other, running)

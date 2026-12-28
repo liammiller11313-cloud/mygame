@@ -866,6 +866,7 @@ local function stepPursue(model: Model, brain: any, state: State, root: BasePart
 	local target = state.target
 	local character, targetRoot = Support.rootOf(target)
 	if not target or not character or not targetRoot then
+		Support.deny(brain, "Far")
 		return
 	end
 
@@ -915,6 +916,13 @@ local function stepPursue(model: Model, brain: any, state: State, root: BasePart
 		state.swung = false
 		return
 	end
+
+	local why = if distance <= SWING_REACH then "NotYet" else "Far"
+	if distance >= ROCK_MIN_RANGE and distance <= ROCK_MAX_RANGE then
+		-- With no more than one look's time to go, it is for a clear throw that it waits, not for the rock.
+		why = if state.rock or state.nextRock - now > SCAN_INTERVAL then "NotYet" else "NoWay"
+	end
+	Support.deny(brain, why)
 
 	if now >= state.nextRock and not state.rock then
 		local mark = rockMark(root, state)

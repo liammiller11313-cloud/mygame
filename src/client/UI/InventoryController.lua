@@ -53,6 +53,7 @@ local BadgePlate = require(script.Parent.BadgePlate)
 local Covering = require(script.Parent.Covering)
 local FreeCursor = require(script.Parent.FreeCursor)
 local GamepadFocus = require(script.Parent.GamepadFocus)
+local Later = require(script.Parent.Later)
 local Paper = require(script.Parent.Gunsmith.Paper)
 local SafeArea = require(script.Parent.SafeArea)
 local ScaleLayer = require(script.Parent.ScaleLayer)
@@ -110,6 +111,7 @@ InventoryController.changed = Own.changed
 
 local trove = Trove.new()
 local gui: ScreenGui
+local furnish = function() end
 local ui: any = {}
 local room: any
 local figure: any
@@ -304,7 +306,7 @@ local function layout()
 	if wide <= 0 or tall <= 0 then
 		return
 	end
-	local insets, edges = SafeArea.read(), SafeArea.edges()
+	local insets = SafeArea.read()
 	local compact, narrow = tall < COMPACT, wide < NARROW
 	local side = math.max(
 		if compact then 10 elseif narrow then 12 else math.clamp(wide * 0.02, 18, 34),
@@ -314,7 +316,7 @@ local function layout()
 	ui.right = wide - side
 
 	-- ── the top: clear of Roblox's own buttons, and of the lobby's clock in the middle ──
-	local bar, buttons = insets.top - edges.top, insets.left - edges.left
+	local bar, buttons = insets.top, insets.left
 	ui.headTall = if compact or narrow then 46 else 52
 	ui.headTop = math.max(insets.titleSafeY, if narrow then bar + 4 else 8)
 	local head = ui.headTop + ui.headTall + (if compact then 8 else 16)
@@ -534,7 +536,10 @@ local function build()
 	gui.Enabled = false
 	gui.Parent = player:WaitForChild("PlayerGui")
 	trove:add(gui)
+end
 
+-- What is in it, built when somebody first reaches for it: see UI/Later.
+local function fill()
 	local layer = ScaleLayer.new(gui, "Scaled")
 	-- The wall stands on it. It eats a stray press and reaches past the safe area to the glass.
 	local scrim = Widgets.scrim(layer, 0)
@@ -630,6 +635,15 @@ local function build()
 			end,
 		})
 	end
+	trove:add(TabKeys.on(gui, ui.keys, function(step: number)
+		local ids = {}
+		for index, page in PAGES do
+			ids[index] = page.id
+		end
+		UiSound.play(AudioConfig.UI.MenuHover)
+		turnTo(TabKeys.beside(ids, state.page, step))
+		return landing()
+	end))
 end
 
 -- ── what arrives ────────────────────────────────────────────────────────────
@@ -740,6 +754,7 @@ function InventoryController:open(page: string?)
 		callController("LoadoutController", "open")
 		return
 	end
+	furnish()
 	local wanted = if typeof(page) == "string" and pages[page] then page else nil
 	if not wanted then
 		for _, each in PAGES do
@@ -813,6 +828,7 @@ end
 
 -- For UI/TourController: what to light of it by name, and the button a controller goes to.
 function InventoryController:spot(name: string): ({ GuiObject }, GuiButton?)
+	furnish()
 	if name == "Close" then
 		return { ui.back.holder }, ui.back.holder
 	elseif tabs[name] then
@@ -826,6 +842,7 @@ end
 function InventoryController:init()
 	if InventoryConfig.Enabled then
 		build()
+		furnish = Later.on("InventoryController", fill)
 		note = Note.new(trove, function(page: string)
 			-- The way there from the shop: it goes, or two rooms would stand in each other.
 			callController("ShopController", "close")
@@ -908,15 +925,6 @@ function InventoryController:start()
 		if not pages[state.page]:back() then
 			InventoryController:close()
 		end
-	end))
-	trove:add(TabKeys.on(gui, ui.keys, function(step: number)
-		local ids = {}
-		for index, page in PAGES do
-			ids[index] = page.id
-		end
-		UiSound.play(AudioConfig.UI.MenuHover)
-		turnTo(TabKeys.beside(ids, state.page, step))
-		return landing()
 	end))
 end
 

@@ -51,7 +51,9 @@ planks, one after the other. MEND puts back what was torn off, TAKE DOWN gives t
 - **The loot room.** The notes and signs of the map lead to it, in the order the CLUE sign shows. Everybody alive as it opens is paid, and one gun of its own lies in there. The first one to take
   it is named to everybody.
 - **The golden gun.** In one round out of four a gun in gold, with one of the bosses' enchantments on it, lies on the map in the break after wave 6 (or 9), and the radio says that somebody left something gold out there. Whoever
-  finds it has it for this round and no longer.
+  finds it has it for this round and no longer. It stays in the round: whoever dies with it, closes the game
+  or leaves the match leaves it where they were, in gold, with the rounds that were in it, for anybody to take. Where nobody could get at it (a pit), it lies
+  again where it was found. The enchantment does not come along. Whoever is still up reads who left it behind, or that it is back.
 - **A run.** Every kill within two and a half seconds of the last one goes on with it. At 25 and at 50 you say something about it, and the best one is in SERVICE RECORD.
 
 ## The morning
@@ -70,6 +72,7 @@ A mission sheet has three stamps for this mode: ALL 15 WAVES, THE LOOT ROOM, and
 | `Stages.Enabled` | on | no names of parts, no 30 XP, no certain restock |
 | `Runs.Enabled` | on | no runs, and none in the record |
 | `Finds.Enabled` | on | no golden gun, and nobody is told who took the loot room's |
+| `Finds.Stays` | on | the golden gun goes with whoever dies with it or leaves |
 | `Music.Enabled` | on | the drums are the same in every part |
 | `Morning.Enabled` | on | the place's own light is back at once, as after a lost round |
 | `Jobs.Enabled` | on | the radio asks for nothing |

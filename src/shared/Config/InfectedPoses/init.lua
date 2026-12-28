@@ -55,6 +55,8 @@
 	        the shares of the stride at which the foot lands and leaves. Where it is in between
 	        is worked out; do not write footR or footL into a walk's keys
 	  keys  { { at = 0, pose = { ... } }, { at = 0.5, ... } }   the rest of the body, round and round
+	  back = true   it goes backwards or to a side and looks ahead: the feet go the way the
+	        body does. Its own keys are for that as well
 	  steps { R = "ChargerStep" }   a sound of AudioConfig.Infected as that foot comes down
 
 	── AN ACT ──────────────────────────────────────────────────────────────────

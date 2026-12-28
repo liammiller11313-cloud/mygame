@@ -1927,6 +1927,11 @@ function SurvivorService:leaveRound(player: Player): boolean
 	--[[ Any interaction in flight is cancelled first. A player who leaves halfway
 	     through reviving a teammate must not leave a revive running against a
 	     survivor who is no longer there to finish it. ]]
+	-- (The golden gun is the round's, and is put down while there is a body to put it down at.)
+	local inventory = Registry.find("InventoryService")
+	if inventory then
+		inventory:leaveGold(player)
+	end
 	self:_cancelInteraction(record)
 	self:_cancelHelp(record)
 	-- And whatever had hold of them has not: a round can end in the middle of a pin.
@@ -2800,7 +2805,11 @@ function SurvivorService:_announceRescue(
 	if not again then
 		local before = roundXp(rescuer)
 		self.saved:fire(rescuer, player, how, kind)
-		xp = roundXp(rescuer) - before
+		-- (Once the round is over its card is out, and nothing that is done after it is counted or paid, as with a kill.)
+		local round = Registry.find("RoundService")
+		if not round or round:isRunning() then
+			xp = roundXp(rescuer) - before
+		end
 		local economy = if xp > 0 then Registry.find("EconomyService") else nil
 		if economy and typeof(economy.payRescue) == "function" then
 			dollars = economy:payRescue(rescuer, player)

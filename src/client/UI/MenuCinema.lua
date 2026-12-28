@@ -33,7 +33,7 @@
 	── THE COLD OPEN ───────────────────────────────────────────────────────────
 	On the session's first LIGHTS ON the bars start open, at no height, and
 	close in from the edges from UITheme.MenuFeel.BarsAt over BarsTime while
-	the bulb gives its two flicks, the gate fading in with them. On a return
+	the bulb gives its flick, the gate fading in with them. On a return
 	from a round, and under Reduce Motion, they are closed from the first
 	frame. UI/MenuIntro keeps that time and never touches anything here: it
 	writes numbers into the one table handle() returns —

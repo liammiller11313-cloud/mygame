@@ -5,7 +5,8 @@ nothing in it makes anybody stronger. On screen it is **THE LONG NIGHT**, its pa
 **WATTS**. THE PASS in CAREER is the older thing and goes on beside it.
 
 **It is on.** `StartsAt` in `src/shared/Config/SeasonConfig.lua` is 1798416000: Monday, December 28, 2026, 00:00 universal time, which was the evening
-of the 27th in America. It ends on **Monday, February 22, 2027**. With 0 there is no street: no watts, no page, nothing promised or sold.
+of the 27th in America. It ends eight weeks later, in the same hour: **on the evening of Sunday, February 21, 2027 in America** (6 PM Central),
+Monday the 22nd, 00:00 universal time. The page names the last day as the player's own calendar has it. With 0 there is no street: no watts, no page, nothing promised or sold.
 
 **The mission sheets go on when it is over** (`SheetConfig.Enabled`): Wally's dare is said, a map's card in the vote says 3 OF 8 STAMPS, and a new
 stamp pays its Scrip. Only the page with the sheets is part of THE STREET and cannot be opened without a season. If that is not wanted, switch

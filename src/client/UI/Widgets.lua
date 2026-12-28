@@ -1212,6 +1212,7 @@ function Widgets.panel(
 	closeLabel.Text = CLOSE_WORD
 	Widgets.hover(trove, close, closeLabel)
 	trove:connect(close.Activated, onClose)
+	Widgets.closeReach(close, PANEL.HeaderHeight)
 
 	--[[ A line of light, gone before it gets to either side, so it never meets the
 	     round line of the panel. ]]
@@ -1224,6 +1225,53 @@ function Widgets.panel(
 end
 
 --[[
+	What a finger can press is larger than what is drawn: `up`, `down`, `left` and
+	`right` are how far it reaches past the drawing. The drawing stays where it is,
+	because all that is on the button is held in by as much (UIPadding). So the button
+	itself has to be clear, and its face, if it has one, a piece in it: Widgets.face.
+
+	For a button that has just been given its place and its size, and only on glass that
+	can be touched. A mouse on such a glass has the same large buttons and never knows.
+]]
+function Widgets.reach(button: GuiObject, up: number, down: number, left: number?, right: number?)
+	if not UserInputService.TouchEnabled or PANEL.Thumb <= 0 then
+		return
+	end
+	local west, east = left or 0, right or 0
+	local anchor = button.AnchorPoint
+	button.Position += UDim2.fromOffset(anchor.X * (west + east) - west, anchor.Y * (up + down) - up)
+	button.Size += UDim2.fromOffset(west + east, up + down)
+	local held = button:FindFirstChild("Reach") :: UIPadding?
+	if not held then
+		held = Instance.new("UIPadding")
+		held.Name = "Reach"
+		held.Parent = button
+	end
+	held.PaddingTop, held.PaddingBottom = UDim.new(0, up), UDim.new(0, down)
+	held.PaddingLeft, held.PaddingRight = UDim.new(0, west), UDim.new(0, east)
+end
+
+-- What is drawn of a button that is itself clear: as large as it is, less how far it reaches. Made before its words.
+function Widgets.face(button: GuiButton): Frame
+	local face = Widgets.frame(button, "Face")
+	face.Size = UDim2.fromScale(1, 1)
+	Widgets.downOn(button, face)
+	return face
+end
+
+--[[ CLOSE of a panel: it reaches up, over the edge of the panel, where nothing else is and a press closes it
+     anyway. `foot` is where it ends, which is the header's unless something under it needs the room. ]]
+function Widgets.closeReach(close: TextButton, foot: number)
+	close.Position = UDim2.new(1, -LAYOUT.PanelPadding, 0, 0)
+	close.Size = UDim2.fromOffset(PANEL.CloseWidth, foot)
+	Widgets.reach(close, math.max(PANEL.Thumb - foot, 0), 0)
+	local label = close:FindFirstChild("Label")
+	if label and label:IsA("TextLabel") then
+		label.Size = UDim2.new(1, 0, 0, PANEL.HeaderHeight)
+	end
+end
+
+--[[
 	CLOSE for a thumb: it reaches a little below the header, where a board or a page has
 	nothing to press, because the header is 33 real pixels of a phone. The word stays
 	where it is. For the panels somebody opens in the middle of a fight.
@@ -1231,7 +1279,7 @@ end
 local THUMB = 60
 
 function Widgets.thumbClose(close: TextButton, touch: boolean)
-	close.Size = UDim2.fromOffset(PANEL.CloseWidth, if touch then THUMB else PANEL.HeaderHeight)
+	Widgets.closeReach(close, if touch then THUMB else PANEL.HeaderHeight)
 	local label = close:FindFirstChild("Label")
 	if label and label:IsA("TextLabel") then
 		label.Size = UDim2.new(1, 0, 0, PANEL.HeaderHeight)

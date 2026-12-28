@@ -432,6 +432,13 @@ local function isThrownProp(part: BasePart): boolean
 	return typeof(root) == "Instance" and part:IsDescendantOf(root)
 end
 
+--[[ The same for a gun whose rounds stay in a Tank or a Witch (boltStops), however far they would go:
+     whoever stands behind one is not hit. ]]
+local function isPierceableByBolt(result: RaycastResult): boolean
+	local model = RigUtil.getCharacterFromPart(result.Instance)
+	return not (model and RigUtil.stopsBolt(model)) and isPierceable(result)
+end
+
 --[[
 	What a round passes through at no cost to its penetration, of the things
 	isPierceable lets it through. A body that the round could not hurt, or
@@ -1035,6 +1042,12 @@ function BallisticsService:resolveShot(
 		end
 	end
 
+	-- What this gun's rounds go on through.
+	local through: (RaycastResult) -> boolean = isPierceable
+	if definition.boltStops then
+		through = isPierceableByBolt
+	end
+
 	--[[
 		── WHAT THE SHOOTER SAW ───────────────────────────────────────────────────
 		The bodies in `sightings` are judged where the shooter saw them, before
@@ -1076,7 +1089,7 @@ function BallisticsService:resolveShot(
 				maxDistance,
 				definition.penetration,
 				ignore,
-				isPierceable,
+				through,
 				isFreePass
 			)
 			--[[ Any infected will do, or any rival: the round meets whoever is in front of that
@@ -1101,7 +1114,7 @@ function BallisticsService:resolveShot(
 			maxDistance,
 			definition.penetration,
 			unseen,
-			isPierceable,
+			through,
 			isFreePass
 		)
 		return hits, pelletDirection
@@ -1331,7 +1344,7 @@ function BallisticsService:resolveShot(
 				maxDistance - stepped,
 				math.max(definition.penetration - spent, 0),
 				skip,
-				isPierceable,
+				through,
 				isFreePass
 			)
 			for _, later in resumed do

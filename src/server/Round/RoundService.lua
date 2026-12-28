@@ -2021,7 +2021,7 @@ function RoundService:endRound(outcome: string)
 	     only held after a win: after a wipe it was twenty seconds of a countdown standing
 	     still, for somebody who had pressed PLAY AGAIN long before. ]]
 	local rest = if campaignRun or (outcome == Enums.RoundState.TeamWipe and not halfTime)
-		then GameModeConfig.resultsTime(mode) + HOME_GAP
+		then GameModeConfig.resultsTime(mode, outcome == Enums.RoundState.TeamWipe) + HOME_GAP
 		else GameModeConfig.Matchmaking.PostRoundDuration
 	self.restUntil = serverNow() + rest
 
@@ -2044,7 +2044,7 @@ function RoundService:endRound(outcome: string)
 		swap at the start of the next round is a reparent either way — the delay
 		costs presentation time, not loading time.
 	]]
-	task.delay(GameModeConfig.resultsTime(mode), function()
+	task.delay(GameModeConfig.resultsTime(mode, outcome == Enums.RoundState.TeamWipe), function()
 		if mine ~= generation then
 			return
 		end
@@ -2218,6 +2218,8 @@ function RoundService:_buildScores(): { [string]: any }
 				and state ~= Enums.SurvivorState.Incapacitated
 				and state ~= Enums.SurvivorState.LedgeHanging,
 			incaps = Attributes.get(player, Attributes.Player.IncapCount, 0),
+			-- The side they played, for their own words on the poster: the sides change before it is read.
+			infected = if playsInfected(player) then true else nil,
 		}
 		local counted = tally[player.Name]
 		if typeof(counted) == "table" then

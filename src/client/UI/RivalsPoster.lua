@@ -3,9 +3,12 @@
 	RivalsPoster — what the end of EVERY MAN FOR THEMSELVES says on the results screen.
 
 	The poster is MainMenuController's and ResultsReveal's, as after every round. This only
-	has the words: your place in place of SURVIVED, who won, how many players you beat, and
-	the rows in the order everybody finished in, with their place where the others have
-	STANDING and DIED. REVIVES has nothing to count here, so that column is BEATEN.
+	has the words: your place in place of SURVIVED, who won, how often you killed another
+	player, and the rows in the order everybody finished in, with their place where the others
+	have STANDING and DIED. REVIVES has nothing to count here, so that column is PLAYER KILLS.
+
+	`beaten` is not how many players somebody finished ahead of: everybody has three lives, and
+	each one taken counts. BEAT 4 PLAYERS stood under 2ND OF 4.
 
 	The zombies stay where they are after every round, in KILLS: they are not said twice.
 
@@ -63,11 +66,11 @@ function RivalsPoster.write(verdict: any, labels: any): boolean
 	local column = labels.header and labels.header:FindFirstChild("revives")
 	local rows = RivalsPoster.rows(verdict)
 	if column then
-		column.Text = if rows then "BEATEN" else "REVIVES"
+		column.Text = if rows then "PLAYER KILLS" else "REVIVES"
 	end
 	local people = labels.header and labels.header:FindFirstChild("Name")
 	if people then
-		people.Text = labels.tracked(if rows then "PLAYERS" else "SURVIVORS")
+		people.Text = labels.tracked(if rows or labels.sides then "PLAYERS" else "SURVIVORS")
 	end
 	if not rows then
 		return false
@@ -88,11 +91,11 @@ function RivalsPoster.write(verdict: any, labels: any): boolean
 		elseif name ~= "" then name .. " WAS THE LAST ONE STANDING."
 		else "NOBODY IS LEFT STANDING."
 	labels.verdict.TextColor3 = if won then COLOR.AccentBright else COLOR.TextSecondary
-	-- Somebody who watched has beaten nobody, and no line about it.
+	-- Somebody who watched has killed nobody, and no line about it.
 	labels.wave.Text = if not mine
 		then ""
-		elseif mine.beaten == 1 then "BEAT 1 PLAYER"
-		else string.format("BEAT %d PLAYERS", mine.beaten)
+		elseif mine.beaten == 1 then "1 PLAYER KILL"
+		else string.format("%d PLAYER KILLS", mine.beaten)
 	return won
 end
 

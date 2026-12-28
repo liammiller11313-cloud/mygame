@@ -38,7 +38,7 @@ A line like `Boards:3` is typed in Studio, in the **server's** command bar (Test
 | **THE LONG NIGHT** | THE STREET in the menu, where CODES was | the battle pass, for no Robux at all: a dark street with thirty lamps. Every round lights a bit of it, and under every lamp lies a gift. MISSIONS is its second page |
 | **TELL SPACECASE201** | SETTINGS, PAUSE, the menu | a note to the owner. After the 1st, 4th and 12th round Wally asks HOW WAS THAT ROUND? |
 
-**THE LONG NIGHT is on**, from December 28 to February 22 (`docs/SEASON.md`). Codes are typed in on THE STREET now, at **GOT A CODE?**, and in SETTINGS.
+**THE LONG NIGHT is on**, from December 28 to the evening of February 21 (`docs/SEASON.md`). Codes are typed in on THE STREET now, at **GOT A CODE?**, and in SETTINGS.
 
 MEDIUM is the game as it was, for two players and more. What each one does and pays is in `docs/DIFFICULTY.md`.
 

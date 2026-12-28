@@ -715,7 +715,18 @@ function Spitter.onUpdate(model: Model, brain: any, dt: number)
 
 	-- Loaded again, so the body goes back to the brain and closes like anything
 	-- else. This is the window in which a Spitter is supposed to be shootable.
+	--[[ And it goes on with whoever it has been staring at. A brain that has been paused has nobody: with something low
+	     between them and no shot to hear it had lost its way back into the fight, and wandered off with its acid ready. ]]
+	local stared = if state.retreating then state.threatRoot else nil
 	endRetreat(model, brain, state)
+	if stared then
+		local nearest, distance = nearestSurvivor(root.Position)
+		local character, nearestRoot = Support.rootOf(nearest)
+		local survivors: any = Registry.find("SurvivorService")
+		if nearestRoot == stared and distance <= KEEP_LET_GO and not survivors:isIncapacitated(nearest) then
+			Support.setBrainTarget(brain, character)
+		end
+	end
 
 	state.scanClock += dt
 	if state.scanClock < SCAN_INTERVAL then

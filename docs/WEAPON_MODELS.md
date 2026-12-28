@@ -160,6 +160,7 @@ Same folder, same rules.
 | Secondary | M1911A1 | `M1911` · `M1911A1` | `1911` · `Colt 1911` · `Colt M1911` |
 | Secondary | M9 | `M9` | `Beretta M9` |
 | Secondary | .357 Magnum | `.357 Magnum` · `Magnum357` | `Magnum` · `Revolver` |
+| Secondary | Desert Eagle | `DesertEagle` · `Desert Eagle` | `Deagle` |
 | Secondary | Dual Pistols | `Dual Pistol` · `Dual Pistols` · `DualBerettas` | |
 | Secondary | Glock 18 | `Glock 18` · `Glock18` | `Glock` · `Glock 18C` · `G18` |
 | Secondary | Sawn-Off | `Sawn-Off` · `SawnOff` | `Sawed-Off` · `Sawed-Off Shotgun` · `Sawn-Off Shotgun` |
@@ -174,6 +175,8 @@ Same folder, same rules.
 | Primary | PPSh-41 | `(71 Mag) PPSh-41` · `PPSh41` · `PPSh-41` | `PPSh` |
 | Primary | Kriss Vector .45 | `Kriss Vector .45` · `KrissVector` | `Vector` |
 | Primary | MP7A1 | `MP7A1` | `MP7` |
+| Primary | MAC-10 | `MAC10` · `MAC-10` | `Mac 10` |
+| Primary | P90 | `P90` | |
 | Primary | UMP-45 | `UMP-45` · `UMP45` | `UMP` |
 | Primary | AKS-74U | `AKS-74U` · `AKS74U` | `AK-74U` |
 | Primary | M4A1 | `M4A1` | `M4` |
@@ -190,6 +193,8 @@ Same folder, same rules.
 | Primary | M1A EBR | `M1A EBR` · `M1AEBR` | `M14 EBR` |
 | Primary | MK11 Mod 0 | `MK11 Mod 0` · `MK11` | |
 | Primary | M24 Sniper | `M24 Sniper` · `M24` | `M24 Sniper Rifle` |
+| Primary | Lever-Action | `LeverAction` · `Lever-Action` | `Lever Action Rifle` · `Lever Rifle` |
+| Primary | Crossbow | `Crossbow` | |
 | Primary | Flamethrower | `Flamethrower` | `Flame Gun` |
 | Primary | Tesla Rifle | `Tesla Rifle` · `TeslaRifle` | |
 | Primary | FlintLock | `FlintLock` | `Flintlock Pistol` |
@@ -500,6 +505,7 @@ Studio is what uploads one, so each file takes these steps once:
 | `Guns-3.glb` | the Kriss Vector, the MP7A1, the M249, the M60E4, the DAO-12, the Flamethrower, the Tesla Rifle and the FlintLock |
 | `Guns-4.glb` | the Glock-18, the Dual Pistols, the .357 Magnum, the Flare Gun, the AK-12, the PPSh-41, the M24 and the M1A EBR |
 | `Guns-5.glb` | the RPG-7, the M1014, the Tactical Shotty, the M16A4, the Mk 18, the HK416A5, the HK417, the MK11 and the Scoped Mk-18 |
+| `Guns-6.glb` | the MAC-10, the P90, the Desert Eagle, the Lever-Action and the Crossbow |
 
 1. In Studio, with the place open: **Import 3D** (on the Home tab, or under File), and
    pick the file out of the project's folder (`~/Documents/mygame/models`).
@@ -516,6 +522,13 @@ move one of them.
 **Your own model of the same gun is not touched.** As long as the new one is in the folder,
 the game uses the new one, and yours waits there. Take the new one out, and yours is back.
 
+**The five in `Guns-6.glb` are different: without the file they are not in the game at all.** Nobody sees their names, in
+the shop or anywhere else. `Assets/ImportedModels` finds the meshes when the server starts and tells `Shared/Util/NewGuns`,
+which is the one place that knows which of the five are in; `WeaponConfig`, `EconomyConfig` and `GunsmithConfig` ask it, and
+everything else asks those. A gun with a mesh missing, or without its textures, counts as not there, and the Output says why.
+Take the file out again and nobody loses anything: whoever bought one carries what a new player has in that slot, and has the
+gun back in the same loadout, with its kills, its level and its name, when the file is back.
+
 **The same goes for the gun that lies in a loot room** (the Flamethrower in Clinton, the Tesla
 Rifle in Zombieville, the FlintLock in the Backrooms). That one is a model of yours that stands in
 the map. Once the new one is in **Assets → Weapons**, the new one lies there when a round starts: in
@@ -531,6 +544,13 @@ every shot and stand open when nothing is left, hammers fall, magazines come out
 ones go in, a pump is pumped and a shell pushed in after the other. On the guns with small
 lights in the metal those say what is left: they go dark one after the other as you shoot, and
 the reload lights them again.
+
+A `Lever` swings down and home after every shot and takes the `Bolt` with it, the hammer ahead of the bolt so that the two never
+meet; a round is pushed in at the gate, one after the other (`Weapon/Guns/Levered`). A crossbow has two of what bends: `String`
+and `Limbs` are seen while it is drawn, `StringShot` and `LimbsShot` once it is shot, and the `Arrow` is laid in at the end of the
+reload (`Weapon/Guns/Plays`). Both are also seen in other people's hands (`Effects/WorkedGuns`). A magazine that lies along the top of
+the gun, under its sight, as the P90's does, is lifted at its hind end, slides back toward the eye and is carried off over the left
+side (`Weapon/Guns/Magazine`): it is one whose way out points up.
 
 A rifle that is empty stands open, and is shut in one of two ways. Where its handle is on the side
 or in front (`Charge`, or a `handle` on the `Bolt`), the left hand draws it. Where the handle is at
@@ -567,7 +587,7 @@ The server's Output answers in one line for each gun:
 If the meshes come in and the textures do not, `models/textures/` has the pictures of the guns in the
 first three files as well: upload them in the Asset Manager, put a `SurfaceAppearance` in each mesh,
 and give it the four (`ColorMap`, `NormalMap`, `MetalnessMap`, `RoughnessMap`). Those of `Guns-3.glb`,
-`Guns-4.glb` and `Guns-5.glb` are only inside those files, to keep the download small: say so if you ever need them.
+`Guns-4.glb`, `Guns-5.glb` and `Guns-6.glb` are only inside those files, to keep the download small: say so if you ever need them.
 
 ## Two copies of one gun
 

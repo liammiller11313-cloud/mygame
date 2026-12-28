@@ -61,7 +61,7 @@ return function(S: any)
 			local slide = S.service("SurvivorService"):isSlideKill(ctx)
 			local worth = Economy.rewardForKill(kind, ctx.region == "Head", slide)
 			worth = math.floor(if director:isAlone() then worth * Economy.AloneWorth else worth)
-			-- What still burns after the end is paid too, and comes after the card was written.
+			-- What still burns after the end comes after the card was written, and pays nothing.
 			local key = if S.attr(GA.RoundState) == "InProgress" then "kills" else "late"
 			row[key] += worth
 		end)
@@ -82,8 +82,8 @@ return function(S: any)
 				end
 				local gained = profiles:getDollars(c.player) - row.dollars
 				S.expect(
-					gained == card.total + row.late,
-					"%s has $%d more, and the card says $%d (and $%d after it)",
+					gained == card.total,
+					"%s has $%d more, and the card says $%d (with $%d for what fell after it)",
 					c.name,
 					gained,
 					card.total,

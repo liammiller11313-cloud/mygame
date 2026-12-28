@@ -86,6 +86,7 @@ local Trove = require(Shared.Util.Trove)
 -- Not a service: a plain placement module, required directly the same way
 -- DirectorService requires it and InfectedService requires InfectedBrain.
 local SpawnPlacement = require(script.Parent.Parent.Director.SpawnPlacement)
+local Refusal = require(script.Parent.Parent.Survivors.Refusal)
 local ShutRoom = require(script.Parent.Parent.Level.ShutRoom)
 
 local VERSUS = GameModeConfig.Versus
@@ -150,6 +151,18 @@ local GHOST_HEALTH = 1000 -- never damaged; a number only so the Humanoid is ali
      nothing, and the player has to be given movement back rather than left
      standing in a wind-up that will never fire. ]]
 local ABILITY_ARM_WINDOW = 2.0
+
+--[[ And how long until whoever pressed is told why nothing happens, which their own module knows (brain.why, see
+     Support.deny). Longer than a module takes to look for somebody; the rest of the window is theirs to do
+     something about it, and it goes off as soon as it can. ]]
+local ABILITY_TELL_AFTER = 0.4
+local WHY = {
+	NotYet = "NOT READY YET",
+	Nobody = "NOBODY TO GRAB FROM HERE",
+	Far = "NOBODY IN REACH",
+	NoWay = "SOMETHING IS IN THE WAY",
+	Near = "TOO CLOSE. STEP BACK FIRST",
+}
 
 --[[ Backstop only. If a module ever commits and never hands the body back, the
      player would be a spectator inside their own zombie forever. ]]
@@ -348,6 +361,7 @@ local function assign(player: Player): any
 		pinUp = Vector3.zero,
 
 		armedAt = 0,
+		told = false, -- why this press comes to nothing
 		committedAt = 0,
 		readyAt = 0,
 		spawning = false, -- a materialise request is resolving
@@ -365,17 +379,17 @@ end
 
 --[[ Never leave a side empty. A one-sided versus round is a Classic round with
      half the players watching, and the swap that would fix it is nine minutes
-     away. ]]
-local function rebalance()
+     away. `level`: and never two more on one side than on the other, which is for a match that is about to begin. ]]
+local function rebalance(level: boolean?)
 	if #order < 2 then
 		return
 	end
 	local countA, countB = countSide(SIDE_A), countSide(SIDE_B)
-	if countA > 0 and countB > 0 then
+	if countA > 0 and countB > 0 and not (level and math.abs(countA - countB) > 1) then
 		return
 	end
 
-	local empty = if countA == 0 then SIDE_A else SIDE_B
+	local empty = if countA < countB then SIDE_A else SIDE_B
 	local full = if empty == SIDE_A then SIDE_B else SIDE_A
 
 	-- The most recently added player moves: whoever has been on the full side
@@ -386,6 +400,9 @@ local function rebalance()
 		if slot and slot.side == full then
 			slot.side = empty
 			announce(player, slot)
+			if level then
+				rebalance(true)
+			end
 			return
 		end
 	end
@@ -1318,6 +1335,10 @@ function VersusService:_requestAbility(slot: any)
 	end
 
 	slot.armedAt = os.clock()
+	slot.told = false
+	if slot.brain then
+		slot.brain.why = nil
+	end
 	slot.record.special = slot.special
 end
 
@@ -1447,6 +1468,10 @@ function VersusService:_stepAbility(slot: any)
 			self:_commit(slot)
 			return
 		end
+		if not slot.told and now - slot.armedAt >= ABILITY_TELL_AFTER then
+			slot.told = true
+			Refusal.say(slot.player, WHY[slot.brain and slot.brain.why] or WHY.Far)
+		end
 		if now - slot.armedAt >= ABILITY_ARM_WINDOW then
 			-- Nothing in reach. Give the player their feet back rather than
 			-- leaving them armed and pouncing at whatever wanders past.
@@ -1458,7 +1483,15 @@ function VersusService:_stepAbility(slot: any)
 	local finished = slot.brain == nil
 		or typeof(slot.brain.isPaused) ~= "function"
 		or not slot.brain:isPaused()
-	if finished or now - slot.committedAt >= ABILITY_MAX_DURATION then
+	if finished then
+		self:_disarm(slot)
+	elseif now - slot.committedAt >= ABILITY_MAX_DURATION then
+		-- Whoever it has hold of is let go with it: nobody is held by a body that walks off.
+		local survivors = Registry.find("SurvivorService")
+		local held = if survivors and slot.body then survivors:heldBy(slot.body) else nil
+		if held then
+			survivors:clearPinned(held)
+		end
 		self:_disarm(slot)
 	end
 end
@@ -1725,6 +1758,8 @@ function VersusService:_convert(round: any)
 	if half == 1 then
 		scores[SIDE_A] = 0
 		scores[SIDE_B] = 0
+		-- (And with sides alike: they are kept, and whoever went home may all have been on one of them.)
+		rebalance(true)
 	end
 
 	-- RoundService publishes the absolute stamp the round ends at, so the start
@@ -1774,6 +1809,14 @@ function VersusService:_announceMatch(final: { [string]: number }, winner: strin
 		Remotes.Event.Subtitle:FireClient(player, {
 			speaker = "",
 			text = text,
+			-- For the poster, which stands over the captions: who won the match is on it too (UI/SidePoster).
+			match = if slot
+				then {
+					won = if winner == nil then nil else slot.side == winner,
+					mine = if slot.side == SIDE_B then b else a,
+					theirs = if slot.side == SIDE_B then a else b,
+				}
+				else nil,
 			-- Longer than a wave callout on purpose. This is the last thing said
 			-- about a match that took two halves to decide.
 			duration = MATCH_RESULT_DURATION,

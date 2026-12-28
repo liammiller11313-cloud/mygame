@@ -4,28 +4,6 @@
 	its middle reaches it. On a computer the sizes are not asked.
 ]]
 
---[[ What was smaller than a thumb on 28 December 2026, with its smaller side on the smallest phone. A panel's header is
-     44 reference points high, which is 33 on a phone (Widgets.thumbClose says so and mends it for two panels only). ]]
-for name, least in
-	{
-		["FL_Loadouts%.Scaled%.Panel%.Body%.Cards%.Card%d%.Title"] = 16, -- the loadout's own name, to write in
-		["FL_Inventory%.Scaled%.Front%.Board%.Paper%.Page%.Loadout%.Body%.Cards%.Card%d%.Title"] = 16, -- and on its page there
-		["FL_Settings%.Scaled%.Panel%.Reset"] = 30,
-		["FL_%w+%.Scaled%.Panel%.Close"] = 33,
-		["FL_Abilities_Panel%.Scaled%.Panel%.Close"] = 33,
-		["FL_Codes_Panel%.Scaled%.Panel%.Close"] = 33,
-		["FL_Settings%.Scaled%.Panel%.Tabs%.%u+"] = 33,
-		["FL_Shop%.Scaled%.Front%.TabRow%.Tabs%.%u+"] = 33,
-		["FL_Codes_Panel%.Scaled%.Panel%.Redeem"] = 34,
-		["FL_Settings%.Scaled%.Panel%.Rows%.%w+%.Down"] = 34,
-		["FL_Settings%.Scaled%.Panel%.Rows%.%w+%.Up"] = 34,
-		["FL_Shop%.Scaled%.Front%.Close"] = 36,
-		["FL_Codes_Panel%.Scaled%.Panel%.Field%.Input"] = 39,
-		["FL_Gunsmith%.Scaled%.Front%.GunTag%.Choose"] = 39,
-	}
-do
-	table.insert(KNOWN, { name .. " is (%d+) x (%d+), less", least })
-end
 --[[ Held upright the game is not laid out: it asks Roblox to stay sideways (StarterGui.ScreenOrientation). What lies
      over what there is listed too, and only there. ]]
 if DEVICE.h > DEVICE.w then
@@ -37,6 +15,7 @@ if DEVICE.h > DEVICE.w then
 			"Loadouts: a press on FL_Loadouts%.Scaled%.Panel%.Body%.Right%.SetActive goes to",
 			"Loadouts: FL_Loadouts%.Scaled%.Panel%.Body%.Right%.SetActive and .-Gunsmith lie over",
 			"Abilities: FL_Abilities_Panel%.Scaled%.Panel%.Slots%.Slot2 is off the glass",
+			"FL_Settings%.Scaled%.Panel%.Rows%.%w+%.%a+ is %d+ x %d+, less",
 		}
 	do
 		table.insert(KNOWN, { pattern })

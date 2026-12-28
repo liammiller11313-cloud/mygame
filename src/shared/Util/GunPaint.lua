@@ -73,7 +73,13 @@ local KEEP = set(
 	"SightRear",
 	"SightFront",
 	"Ramrod",
-	"Frizzen"
+	"Frizzen",
+	"Lever",
+	"Arrow",
+	"String",
+	"StringShot",
+	"Quiver",
+	"Strap"
 )
 
 -- Gold is not sprayed on. A gun is taken apart for it, and these get theirs as well.
@@ -87,7 +93,8 @@ local GILT = set(
 	"Charge",
 	"Muzzle",
 	"Cylinder",
-	"Bipod"
+	"Bipod",
+	"Lever"
 )
 
 -- How much of the sky is mirrored in it where it has no coat.
@@ -108,6 +115,9 @@ local BY_GUN: { [string]: { [string]: boolean } } = table.freeze({
 	Glock18 = table.freeze({ Mag = false }),
 	M1911A1 = table.freeze({ Mag = false }),
 	M9 = table.freeze({ Mag = false }),
+	DesertEagle = table.freeze({ Mag = false }),
+	-- This one is clear, and one sees the rounds in it.
+	P90 = table.freeze({ Mag = false }),
 })
 
 --[[ Of a weapon, the names its models go by: a pair is two guns, and each has an unwrap and a coat

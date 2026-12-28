@@ -535,7 +535,7 @@ function ShopRack.reveal(self: any, id: string)
 	local most = math.max(self.list.CanvasSize.Y.Offset - self.height, 0)
 	local peek = self.cellHeight * 0.4
 	local low, high = cell.top + self.cellHeight + peek - self.height, cell.top - peek
-	self.list.CanvasPosition = Vector2.new(0, math.clamp(math.clamp(at, low, math.max(high, low)), 0, most))
+	self.list.CanvasPosition = Vector2.new(0, ScaleLayer.scroll(at, low, high, most))
 end
 
 -- The button of `id`, or the first one there is.

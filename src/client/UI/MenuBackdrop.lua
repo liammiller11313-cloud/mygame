@@ -82,8 +82,12 @@
 	    hold(level)            pinned — the splash is still up
 	    strike(flicks, on, r)  scripted flicks, then a ramp up to full
 	    ignite(seconds)        from wherever it is, up to full
-	    powerDown(s, floor)    two dips, then down to the floor, and it stays
+	    powerDown(s, floor)    a dip, then down to the floor, and it stays
 	    blink(level, seconds)  one dip laid OVER whatever it is doing
+
+	Nothing here changes more than three times in any second, together with the
+	title over it (tests/rig/scenes/fix_menu_light.luau): a whole screen that
+	flickers faster can hurt somebody.
 
 	A strike or an ignite that reaches full hands the bulb back to itself and
 	re-arms the stutter and the brown-out exactly as setActive does, so the
@@ -129,14 +133,13 @@ local EPSILON = 0.004
      the stutter at the bottom of a brown-out used to reach 0.03. ]]
 local LEVEL_FLOOR = 0.04
 
---[[ powerDown's shape. Two dips, each {at, length, depth} as fractions of the
+--[[ powerDown's shape. A dip, {at, length, depth} as fractions of the
      power-down's own length and of the level it started from, then a sag from
      DOWN_EASE_FROM of the way through to the floor. Never below DOWN_FLOOR,
      whatever floor is asked for: lights going out for a round are a
      transition, not a blackout (UITheme.LastTen.PowerFloor is the same rule). ]]
 local DOWN_DIPS = table.freeze({
 	table.freeze({ 0, 0.10, 0.35 }),
-	table.freeze({ 0.28, 0.08, 0.2 }),
 })
 local DOWN_EASE_FROM = 0.5
 local DOWN_FLOOR = 0.15
@@ -190,6 +193,10 @@ local program = {
 	-- The blink, which is an overlay rather than a mode.
 	blinkUntil = 0,
 	blinkLevel = 1,
+	-- When the title last flickered (MenuBackdrop:wait).
+	titleAt = -math.huge,
+	-- Whether the lights go out without their dip (MenuBackdrop:powerDown).
+	plain = false,
 }
 
 -- ── build ───────────────────────────────────────────────────────────────────
@@ -375,7 +382,7 @@ local function programAt(now: number): (number, boolean)
 		return program.from + (1 - program.from) * outQuad(a), a >= 1
 	elseif mode == "down" then
 		local seconds = program.seconds
-		if not state.steady then
+		if not state.steady and not program.plain then
 			for _, dip in DOWN_DIPS do
 				local at = dip[1] * seconds
 				if t >= at and t < at + dip[2] * seconds then
@@ -500,6 +507,12 @@ function MenuBackdrop:getLevel(): number
 	return state.level
 end
 
+-- The title over it has just flickered: the bulb does not for so long, or the two would be one flicker.
+function MenuBackdrop:wait(seconds: number)
+	program.titleAt = state.clock
+	bulb:wait(state.clock, seconds)
+end
+
 --[[ Pins the bulb at `level` — not even the breath moves it — until the next
      call. The menu holds it nearly dark while the splash is up, so the title has
      something to switch on. ]]
@@ -536,10 +549,13 @@ function MenuBackdrop:ignite(seconds: number)
 	refresh()
 end
 
---[[ The lights going out: two discrete dips, then a sag over the rest of
+--[[ The lights going out: a dip, then a sag over the rest of
      `seconds` to max(floor, DOWN_FLOOR), and it stays there until something
-     else is asked — an ignite to bring it back, normally. ]]
+     else is asked — an ignite to bring it back, normally. Without the dip when
+     something here has flickered in the second before. ]]
 function MenuBackdrop:powerDown(seconds: number, floor: number)
+	local flickered = math.max(bulb.stutterUntil, program.titleAt, program.blinkUntil)
+	program.plain = bulb.brownoutAt > 0 or state.clock - flickered < 1
 	begin("down")
 	program.seconds = math.max(tonumber(seconds) or 0, 0)
 	program.level = math.clamp(math.max(tonumber(floor) or DOWN_FLOOR, DOWN_FLOOR), LEVEL_FLOOR, 1)
@@ -553,12 +569,14 @@ end
 	The one call that does not replace the program. A blink is a jolt of the
 	same light, not a new way of lighting it — so a pull during a power-down
 	dips the dark rather than switching the room back on. Nothing under
-	setSteady.
+	setSteady. `idly`: nobody pressed anything, so not within a second of the
+	light's own flicker or the title's.
 ]]
-function MenuBackdrop:blink(level: number, seconds: number)
-	if state.steady then
+function MenuBackdrop:blink(level: number, seconds: number, idly: boolean?)
+	if state.steady or (idly and state.clock - math.max(bulb.stutterUntil, program.titleAt) < 1) then
 		return
 	end
+	bulb:wait(state.clock, 1 + seconds)
 	program.blinkLevel = math.clamp(tonumber(level) or 1, 0, 1)
 	program.blinkUntil = state.clock + math.max(tonumber(seconds) or 0, 0)
 	refresh()

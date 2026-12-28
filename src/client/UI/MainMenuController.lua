@@ -455,7 +455,7 @@ local lobby = {
 	pickedBy = "",
 }
 
-local flicker = TitleFlicker.new()
+local flicker = TitleFlicker.new(true)
 
 local restore = {
 	--[[ Owned here, written by FreeCursor — these screens nest, so a shared slot
@@ -1503,11 +1503,19 @@ local function showResults(payload: any)
 		wave = resultWave,
 		header = resultsLayer:FindFirstChild("Header"),
 		tracked = tracked,
+		-- The table of a VERSUS half has the infected in it as well.
+		sides = Attributes.get(Workspace, GA.Mode, "") == MODES.Versus,
 	})
 	resultTime.Text = string.format("TIME SURVIVED   %s", clockText(elapsed))
+	-- And the infected of VERSUS theirs: a half the survivors lost is one they won.
+	local side = require(script.Parent.SidePoster).write(payload, {
+		outcome = resultOutcome,
+		verdict = resultVerdict,
+		time = resultTime,
+	}, waveReached, waveCount, clockText(elapsed))
 	-- For applyPayout, which says how hard it was behind it. Never between two halves, nor against others.
 	state.outcome, state.verdict = resultOutcome.Text, resultVerdict.Text
-	state.survived = survived and not everyman
+	state.survived = survived and not everyman and side == nil
 
 	--[[
 		The payout, if it has arrived.
@@ -1540,8 +1548,8 @@ local function showResults(payload: any)
 		times, rather than on the frame the poster appears.
 	]]
 	state.reveal:play(payload, {
-		victory = if everyman then won else survived,
-		wipe = not survived,
+		victory = if everyman then won elseif side ~= nil then side else survived,
+		wipe = if side ~= nil then not side else not survived,
 		extracted = extracted,
 		halfTime = state.halfTime,
 		-- No badges for a team where there is none.
@@ -1567,7 +1575,7 @@ local function showResults(payload: any)
 	state.returnAt = os.clock()
 		+ (
 			if state.returnHome
-				then GameModeConfig.resultsTime(Attributes.get(Workspace, GA.Mode, ""))
+				then GameModeConfig.resultsTime(Attributes.get(Workspace, GA.Mode, ""), not survived)
 				else GameModeConfig.Matchmaking.PostRoundDuration
 		)
 	state.returnShown = -1
@@ -1586,7 +1594,16 @@ end
 	read off it after that call, which is what moves it.
 ]]
 local function updateFlicker(now: number)
+	-- Not while the lights come on and not beside the bulb's own: three changes in any second are the most there may be.
+	if state.intro:isPlaying() or state.intro:level() < 0.8 then
+		flicker.nextAt = math.max(flicker.nextAt, now + 1)
+		flicker.endsAt = math.min(flicker.endsAt, now)
+	end
 	local resting = flicker:alphaAt(now)
+	-- (Told a little ahead: the bulb may not start one in the very frame this does.)
+	if now < flicker.endsAt or now > flicker.nextAt - 0.2 then
+		callController("MenuBackdrop", "wait", 1.2)
+	end
 	local light, rule = state.intro:fixture(resting, now < flicker.endsAt)
 	if state.lightShown ~= light then
 		state.lightShown = light
@@ -2231,7 +2248,7 @@ local function update(dt: number)
 			-- Right under the money, on a poster where everything else is the team's.
 			if state.reveal:isTeam() and payoutShown then
 				-- That poster has no second line under the money. On a phone the outcome alone says it.
-				local night = if state.reveal:isCompact() then "" else state.nightPaid
+				local night = if state.reveal:isShort() then "" else state.nightPaid
 				resultReturn.Text = "YOURS · "
 					.. (if night ~= "" then night .. " · " else "")
 					.. resultReturn.Text
@@ -3005,6 +3022,12 @@ local function buildNav()
 		holder.Selectable = not definition.soon
 
 		if not definition.soon then
+			-- Its page is built as the word is reached for, by whatever reaches: before the press is over (UI/Later).
+			for _, reached in { holder.MouseEnter, holder.MouseButton1Down, holder.SelectionGained } do
+				trove:connect(reached, function()
+					require(script.Parent.Later).ready(definition.controller)
+				end)
+			end
 			trove:connect(holder.Activated, function()
 				feel:release()
 				UiSound.play(AudioConfig.UI.MenuConfirm)
@@ -3686,7 +3709,12 @@ local function layoutColumns(referenceHeight: number, referenceWidth: number)
 	     WAVE line printed over the verdict and the third row of names ran under
 	     PLAY AGAIN. See UI/ResultsReveal. ]]
 	if state.reveal then
+		local wasCompact = state.reveal:isCompact()
 		state.reveal:layout(referenceHeight, referenceWidth)
+		if state.results and wasCompact ~= state.reveal:isCompact() then
+			-- Turned under the poster: what the money's lines say, and the word, are the other plan's.
+			applyPayout(payoutShown)
+		end
 	end
 	--[[ The smallest type on both screens goes up a size on a phone, where Tiny is
 	     nine real pixels: the version, and the scoreboard's column heads, which
@@ -4063,6 +4091,16 @@ function MainMenuController:start()
 	trove:connect(Remotes.Event.RoundEnded.OnClientEvent, function(payload: any)
 		if not state.open then
 			showResults(payload)
+		end
+	end)
+
+	-- How a VERSUS match ended, which the server says right after its last half: the captions are under the poster.
+	trove:connect(Remotes.Event.Subtitle.OnClientEvent, function(payload: any)
+		local words = if typeof(payload) == "table"
+			then require(script.Parent.SidePoster).match(payload.match)
+			else nil
+		if words and state.results and not state.halfTime then
+			state.reveal:setReached(words)
 		end
 	end)
 

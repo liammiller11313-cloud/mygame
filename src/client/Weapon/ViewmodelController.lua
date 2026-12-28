@@ -2213,7 +2213,8 @@ function ViewmodelController:onFired(definition: any, _seed: number)
 		end
 	end
 
-	if flash and muzzle then
+	-- (A string throws no fire and no sparks.)
+	if flash and muzzle and definition.muzzleFlashSize > 0 then
 		local now = os.clock()
 		local camera = Workspace.CurrentCamera
 		flash:show(muzzle.WorldCFrame, definition, if camera then camera.CFrame else nil)

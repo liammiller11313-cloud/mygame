@@ -141,11 +141,18 @@ picture.
 One number from 0 to 1, built from three things that disagree: a slow breath, a
 **stutter** every few seconds, and a rare **brown-out**. The stutter is the one
 that reads as a failing bulb rather than a dimmer — real filaments do not fade,
-they interrupt. It never reaches zero, because a backdrop that goes fully black
+they interrupt. It is one drop of 0.06 to 0.16 s, half of the time with a second a good second later. It never reaches zero, because a backdrop that goes fully black
 reads as the game having crashed.
 
 The title runs its own fixture on the same idea (`TitleFlicker`), so the word
 LIGHT and the rule under it flicker together as one failing tube.
+
+**Nothing in the menu changes brightness more than three times in any second**, the bulb, the word LIGHT and the photograph
+on the sheet counted together (a change is one way, on or off; `fix_menu_light` and `fix_menu_lightsout` count them). LIGHT, a
+stutter, a brown-out and the footfalls overhead are kept a second apart (`BulbFlicker.wait`, `MenuBackdrop:wait`), LIGHT's own
+dip is one drop without a buzz in it (`TitleFlicker.new(true)`), and THE STREET, INVENTORY and the shop have it from the same
+bulb. Lights on: a flick at 0.12, the bulb and LIGHT together at 0.55, LIGHT out at 1.21, LIGHT and the photograph on at 1.31.
+Lights out at zero: one dip and down, and no dip when something has flickered in the second before (`MenuBackdrop:powerDown`).
 
 ### The letterbox
 

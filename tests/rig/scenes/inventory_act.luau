@@ -102,7 +102,7 @@ expect(
 	"AKM goes into kit 2 with the rest of it"
 )
 expect(
-	string.find(text(B.thing(weapons, "AKM"), "Line"), "KIT 2", 1, true) ~= nil,
+	string.find(text(B.thing(weapons, "AKM"), "Line"), "LOADOUT 2", 1, true) ~= nil,
 	"and says so: %s",
 	text(B.thing(weapons, "AKM"), "Line")
 )
@@ -136,7 +136,7 @@ expect(
 )
 run(3)
 expect(
-	not string.find(text(B.thing(weapons, "M9"), "Line"), "KIT 1", 1, true),
+	not string.find(text(B.thing(weapons, "M9"), "Line"), "LOADOUT 1", 1, true),
 	"what the server never confirms is not claimed for long: %s",
 	text(B.thing(weapons, "M9"), "Line")
 )

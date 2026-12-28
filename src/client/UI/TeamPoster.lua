@@ -90,11 +90,20 @@ local TALL = 900
 local NARROW = 280
 local VERY_NARROW = 190
 
+-- A tall screen under this width has the large plan, cut down to it: a phone held upright, half a tablet's window.
+local SLENDER = 860
+
 -- Clear of Roblox's own buttons, and of the lobby's countdown in the middle of the same line.
 local BUTTONS_GAP = 14
 local CLOCK_GAP = 8
 -- The outcome is never cut down further than this for the countdown.
 local LEAST_OUTCOME = 20
+
+-- The width the two ways on and +$14,100 have beside each other at their full size.
+local FOOT_ROOM = 690
+
+-- Narrower than this, a card row has no room for the stamp beside the word.
+local STAMP_BESIDE = 440
 
 -- Beats, in seconds; the ones that are the table's are read from UITheme.Reveal.
 local COUNT_TIME = 0.9
@@ -111,6 +120,8 @@ local STAMP_TURN = -4
 
 -- The names a player can see over the five numbers and the three.
 local TEAM_LINES = table.freeze({ "ZOMBIES KILLED", "SAVES", "HEALTH GIVEN", "FRIENDS COVERED", "SURVIVED" })
+-- The same over five narrow columns.
+local TEAM_SHORT = table.freeze({ "KILLS", "SAVES", "HEALED", "COVERED", "TIME" })
 local CARD_LINES = table.freeze({ "KILLS", "SAVES", "HEALED" })
 local TIME_LINE = 5
 
@@ -606,6 +617,7 @@ function TeamPoster.plan(self: View, height: number, width: number, outcome: str
 	table.clear(self.shown)
 	local inset = SafeArea.read()
 	local compact = height < LOW
+	local slender = not compact and width < SLENDER
 	-- 0 for the lowest screen that still has the large plan, 1 for a full one.
 	local tall = math.clamp((height - LOW) / (TALL - LOW), 0, 1)
 	local x = math.floor(math.max(MENU.COLUMN_X * width, inset.titleSafeX))
@@ -629,14 +641,40 @@ function TeamPoster.plan(self: View, height: number, width: number, outcome: str
 	local outcomeY = if compact then 37 else math.floor(lerp(88, 106, tall))
 	local verdictSize = if compact then 19 else 26
 	local verdictY = if compact then 61 else ruleY - math.floor(lerp(36, 46, tall))
+	-- A narrow screen's stamp stands beside the word at half its size, or has a line of its own under the verdict.
+	local ownLine = false
+	if slender then
+		local stamped = math.max(
+			TouchLayout.textWidth(self.stampLine.Text, 38, FONT.Stencil),
+			TouchLayout.textWidth(self.stampWorth.Text, 25, FONT.Heading)
+		) + 44
+		ownLine = self.together and room < STAMP_BESIDE and self.count <= ACROSS
+		local beside = if self.together and not ownLine then stamped / 2 + 24 else 0
+		-- And the word under the countdown.
+		outcomeSize = math.floor(math.min(outcomeSize * math.min((width * 0.8 - beside) / wide, 1), 66))
+		outcomeY, verdictY, ruleY = 104, 138, if ownLine then 232 else 176
+	elseif not compact then
+		-- In a low window Roblox's own buttons hang down into the word: it goes between them and the verdict.
+		outcomeSize = math.min(outcomeSize, math.floor((verdictY - inset.top) * 1.25))
+		outcomeY = math.max(outcomeY, math.ceil(inset.top + outcomeSize * 0.42))
+	end
 
 	-- The team's five numbers, each at the left of its fifth.
 	local numberSize = if compact then 42 else math.floor(lerp(58, 70, tall))
 	local lineSize = if compact then 16 else 19
 	local stripY = ruleY + (if compact then 2 else math.floor(lerp(2, 6, tall)))
 	local fifth = room / #TEAM_LINES
+	if slender then
+		local widest = 1
+		for index, total in self.totals do
+			local text = if index == TIME_LINE then clock(total) else tostring(total)
+			widest = math.max(widest, TouchLayout.textWidth(text, numberSize, FONT.Numeric))
+		end
+		numberSize = math.floor(numberSize * math.min((fifth - 8) / widest, 1))
+	end
 	for index = 1, #TEAM_LINES do
 		local number, label = self.numbers[index], self.labels[index]
+		label.Text = (if slender then TEAM_SHORT else TEAM_LINES)[index]
 		number.TextSize = numberSize
 		number.Position = UDim2.fromOffset(x + (index - 1) * fifth, stripY)
 		number.Size = UDim2.fromOffset(fifth, numberSize)
@@ -662,25 +700,38 @@ function TeamPoster.plan(self: View, height: number, width: number, outcome: str
 	self.stampWorth.TextSize = worthSize
 	self.stampWorth.Position = UDim2.fromOffset(0, stampSize + (if compact then 5 else 12))
 	self.stampWorth.Size = UDim2.new(1, 0, 0, worthSize)
+	if self.together and not ownLine then
+		-- ESCAPED ON DEVIL ran under it on a tablet: the word leaves it half its size at least.
+		local most = room - (outcomeX - x) - 24 - stampWidth * 0.5
+		local long = TouchLayout.textWidth(outcome, outcomeSize, FONT.Stencil)
+		outcomeSize = math.floor(outcomeSize * math.min(most / math.max(long, 1), 1))
+	end
 	local spare = room - TouchLayout.textWidth(outcome, outcomeSize, FONT.Stencil) - (outcomeX - x) - 24
-	self.stampRest = math.clamp(spare / stampWidth, 0.5, 1)
+	self.stampRest = if ownLine then 0.6 else math.clamp(spare / stampWidth, 0.5, 1)
 	self.stampTurn = if compact then 0 else STAMP_TURN
 	self.stamp.Position = UDim2.fromOffset(
 		x + room - stampWidth * self.stampRest / 2,
-		if compact then 42 else math.floor(lerp(78, 111, tall))
+		if compact
+			then 42
+			elseif ownLine then 198
+			elseif slender then outcomeY
+			else math.floor(lerp(78, 111, tall))
 	)
 
 	-- The foot: the two ways on at the left, your own money at the right.
 	local footHeight = if compact then REVEAL.CompactButtonHeight else 70
 	local footY = height - (if compact then footHeight + 12 else footHeight + math.floor(lerp(20, 50, tall)))
 	local buttonSize = if compact then 42 else 66
+	-- What of their size the two ways on and the money can have side by side.
+	local part = if slender then math.min(room / FOOT_ROOM, 1) else 1
+	buttonSize = math.floor(buttonSize * part)
 	local buttonWidth = math.clamp(
 		room * 0.22,
 		TouchLayout.textWidth("PLAY AGAIN", buttonSize, FONT.Display) + 12,
 		if compact then 176 else 300
 	)
-	local secondX = x + buttonWidth + (if compact then 14 else 30)
-	local moneySize = if compact then 46 else 76
+	local secondX = x + buttonWidth + (if compact then 14 else math.floor(30 * part))
+	local moneySize = if compact then 46 else math.floor(76 * part)
 	local clockSize = if compact then 16 else 18
 	local moneyY = footY + (footHeight - moneySize - clockSize) / 2 + (if compact then 0 else 8)
 
@@ -699,17 +750,26 @@ function TeamPoster.plan(self: View, height: number, width: number, outcome: str
 		- air
 	local dock = if right - left >= 220
 		then { x = (left + right) / 2, y = footY + footHeight / 2, top = cardFoot + 5, width = right - left }
+		elseif slender then { x = width / 2, y = footY - 70, top = 0, width = room }
 		else nil
 
 	--[[ The cards. However many there are, they share the row that four have: at the size of four, two
 	     or three left half of the screen empty. ]]
 	local gap = if compact then 10 else 18
 	local count = self.count
-	local rows = if count > ACROSS then 2 else 1
-	local columns = math.clamp(math.ceil(count / rows), 2, ACROSS)
+	local rows = if slender then math.ceil(count / 2) elseif count > ACROSS then 2 else 1
+	-- Four rows are as low as a phone's.
+	local low = compact or rows > 2
+	if low and slender then
+		gap = 8
+		cardFoot = footY - 6
+	end
+	local columns = if slender then 2 else math.clamp(math.ceil(count / rows), 2, ACROSS)
 	local quarter = math.floor(math.min((room - gap * (ACROSS - 1)) / ACROSS, 400))
 	local cardWidth = math.floor((quarter * ACROSS + gap * (ACROSS - columns)) / columns)
-	local most = if compact then (if rows == 1 then 250 else 136) else (if rows == 1 then 430 else 250)
+	local most = if low
+		then (if rows == 1 then 250 else 136)
+		else (if rows == 1 and not slender then 430 else 250)
 	local cardHeight = math.floor(math.min((cardFoot - cardTop - gap * (rows - 1)) / rows, most))
 	for index, card in self.cards do
 		local entry = card.entry
@@ -723,10 +783,10 @@ function TeamPoster.plan(self: View, height: number, width: number, outcome: str
 		card.frame.Size = UDim2.fromOffset(cardWidth, cardHeight)
 		card.stripe.Position = UDim2.fromOffset(SHAPE.Piece, 0)
 		card.stripe.Size = UDim2.new(1, -SHAPE.Piece * 2, 0, if compact then 3 else 4)
-		if rows == 1 then
+		if rows == 1 and not slender then
 			layTall(card, cardWidth, cardHeight, compact, cardWidth / quarter)
 		else
-			layWide(card, cardWidth, cardHeight, compact)
+			layWide(card, cardWidth, cardHeight, low)
 		end
 	end
 
@@ -740,7 +800,9 @@ function TeamPoster.plan(self: View, height: number, width: number, outcome: str
 		outcomeSize = outcomeSize,
 		verdictX = outcomeX,
 		verdictY = verdictY,
-		verdictWidth = x + room - outcomeX - (if self.together then stampWidth * self.stampRest + 20 else 0),
+		verdictWidth = x + room - outcomeX - (if self.together and not slender
+			then stampWidth * self.stampRest + 20
+			else 0),
 		verdictSize = verdictSize,
 		ruleY = ruleY,
 		footY = footY,
@@ -750,7 +812,7 @@ function TeamPoster.plan(self: View, height: number, width: number, outcome: str
 		secondX = secondX,
 		moneyY = moneyY,
 		moneySize = moneySize,
-		clockY = moneyY + moneySize - (if compact then 2 else 6),
+		clockY = if slender then footY + footHeight - 8 else moneyY + moneySize - (if compact then 2 else 6),
 		clockSize = clockSize,
 		dock = dock,
 	}

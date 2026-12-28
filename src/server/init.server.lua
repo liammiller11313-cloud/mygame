@@ -601,6 +601,10 @@ local function nameModels()
 	settle("ImportedModels", function()
 		return require(script.Assets.ImportedModels).settle()
 	end)
+	-- Only now it is known which of the new guns are in, and so whether their paint is missed.
+	settle("ImportedSmith", function()
+		return require(script.Assets.ImportedSmith).settleNew()
+	end)
 	settle("ModelNames", ModelNames.settle)
 end
 

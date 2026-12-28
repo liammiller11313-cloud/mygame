@@ -103,6 +103,15 @@ function Support.act(brain: any, name: string?, arg: any?)
 	end
 end
 
+--[[ Why it does not go for anybody just now, in one word: "NotYet", "Nobody" (whom it could grab), "Far", "NoWay"
+     or "Near". For whoever plays this body and has pressed for nothing (Round/VersusService says it to them), and
+     for nobody else. ]]
+function Support.deny(brain: any, why: string)
+	if brain then
+		brain.why = why
+	end
+end
+
 --[[ No claw for `seconds`: a body that has only just come off somebody, or is still rolling, has
      to be done with that first. The brain claws as soon as it has the body back otherwise, and
      somebody who stepped aside would be hit out of the middle of a roll. ]]
@@ -496,6 +505,207 @@ function Support.bendLeap(
 		root.AssemblyLinearVelocity = Vector3.new(over.X, goes.Y, over.Z)
 	end
 	return over
+end
+
+--[[
+	── ROOM TO LEAP ────────────────────────────────────────────────────────────
+	Ready to leap and too near to somebody for it: it goes back, looking at them, until it has its
+	distance (InfectedConfig.Near says why). It never backs into a wall or off an edge. Out of room,
+	stopped by whatever stands behind it, or out of time, it goes for them from where it is. With no
+	room to begin with it claws on until the time is over: a body that only stood there would be shot
+	for nothing.
+
+	A special owns a Room, asks makeRoom at every step of its stalk in which it could leap but for the
+	distance, and calls keepRoom after each. That gives the body back whenever nobody asked.
+]]
+local NEAR = InfectedConfig.Near
+local ROOM_LOOK = 0.15 -- seconds between two looks at what is behind it
+local ROOM_STEP = 6 -- studs it looks ahead of itself, backwards
+local ROOM_LEAST = 1.5 -- less room than this is none
+local ROOM_DROP = 4 -- a floor this much lower is an edge
+local ROOM_FANS = { 0, 35, -35, 70, -70 } -- degrees off straight back
+local ROOM_EYES = math.cos(math.rad(5)) -- it turns to them once it is this far off
+local CONTROLLER_ATTRIBUTE = "FL_Controller" -- VersusService writes it on a body a player drives
+
+export type Room = {
+	near: number, -- seconds it has been ready and too near
+	claws: number, -- and those in which it only claws yet
+	backing: boolean,
+	corner: boolean, -- there was no way back when it looked
+	asked: boolean,
+	nextLook: number,
+	at: Vector3, -- where it was at the last look, and how many looks it has not come from there
+	stuck: number,
+	side: number,
+	probe: RaycastParams?,
+	folder: Instance?,
+}
+
+function Support.newRoom(): Room
+	return {
+		near = 0,
+		claws = 0,
+		backing = false,
+		corner = false,
+		asked = false,
+		nextLook = 0,
+		at = Vector3.zero,
+		stuck = 0,
+		side = 1,
+		probe = nil,
+		folder = nil,
+	}
+end
+
+-- Where it can go back to, or nil.
+local function wayBack(model: Model, room: Room, root: BasePart, away: Vector3): Vector3?
+	local probe = room.probe
+	if not probe then
+		probe = RaycastParams.new()
+		probe.FilterType = Enum.RaycastFilterType.Exclude
+		probe.IgnoreWater = true
+		probe.RespectCanCollide = true
+		probe.CollisionGroup = "Infected" -- a shot-out window stops it, as it stops the leap
+		room.probe = probe
+	end
+	-- Other infected are no wall.
+	if room.folder ~= model.Parent then
+		room.folder = model.Parent
+		probe.FilterDescendantsInstances = { model.Parent :: Instance }
+	end
+
+	local origin, body = root.Position, root.Size.Z / 2 + 1
+	local best, bestFree = nil, ROOM_LEAST
+	for _, degrees in ROOM_FANS do
+		local heading = CFrame.Angles(0, math.rad(degrees * room.side), 0):VectorToWorldSpace(away)
+		local free = ROOM_STEP
+		for _, up in { 0, -1.8 } do
+			local hit = Workspace:Raycast(origin + Vector3.new(0, up, 0), heading * (ROOM_STEP + body), probe)
+			if hit then
+				free = math.min(free, hit.Distance - body)
+			end
+		end
+		if free <= bestFree then
+			continue
+		end
+		local solid = true
+		for _, share in { 0.5, 1 } do
+			local over = origin + heading * free * share
+			if not Workspace:Raycast(over, Vector3.new(0, -(3 + ROOM_DROP), 0), probe) then
+				solid = false
+			end
+		end
+		if solid then
+			best, bestFree = origin + heading * free, free
+			if free >= ROOM_STEP then
+				-- The same way round the next time: from one to the other it would only sway.
+				room.side *= if degrees < 0 then -1 else 1
+				break
+			end
+		end
+	end
+	return best
+end
+
+local function giveBack(model: Model, brain: any, room: Room)
+	room.backing = false
+	local humanoid = model:FindFirstChildOfClass("Humanoid")
+	--[[ The speed the brain believes in, and not the one it had before: that was a claw's when the step back cut one
+	     short, or CRYO BLAST has come or gone since, and the brain writes a speed only when it changes its mind. ]]
+	if humanoid then
+		humanoid.WalkSpeed = brain.speed
+	end
+	Support.resumeBrain(brain)
+end
+
+--[[ One step of it, `least` being the distance it needs and `distance` the one it has. True when it
+     may go for them now, from wherever it is. ]]
+function Support.makeRoom(
+	model: Model,
+	brain: any,
+	room: Room,
+	root: BasePart,
+	targetRoot: BasePart,
+	distance: number,
+	least: number,
+	speed: number,
+	dt: number
+): boolean
+	if model:GetAttribute(CONTROLLER_ATTRIBUTE) ~= nil then
+		-- Whoever plays it goes back themselves, or does not.
+		Support.deny(brain, "Near")
+		return false
+	end
+	if
+		not NEAR.Enabled
+		or not brain
+		or typeof(brain.moveTo) ~= "function"
+		or brain.lurePosition ~= nil -- a pipe bomb has it
+		or Support.isStaggered(brain)
+	then
+		return false
+	end
+	room.asked = true
+	if not room.backing then
+		local director = Registry.find("DirectorService")
+		room.claws += dt
+		if room.claws < (if director and director:isAlone() then NEAR.Alone else NEAR.Claws) then
+			return false
+		end
+	end
+	room.near += dt
+	if room.near >= NEAR.Most or (room.backing and distance >= least + NEAR.Past) then
+		return true
+	end
+	if room.corner then
+		return false
+	end
+
+	local delta = root.Position - targetRoot.Position
+	local away = Vector3.new(delta.X, 0, delta.Z)
+	away = if away.Magnitude > 0.1 then away.Unit else -root.CFrame.LookVector
+	room.nextLook -= dt
+	if room.nextLook <= 0 then
+		room.nextLook = ROOM_LOOK
+		room.stuck = if room.backing and (root.Position - room.at).Magnitude < 0.4 then room.stuck + 1 else 0
+		room.at = root.Position
+		local to = if room.stuck < 3 then wayBack(model, room, root, away) else nil
+		if not to then
+			room.corner = true
+			-- It has come some of the way: that is where it goes from.
+			return room.backing
+		end
+		if not room.backing then
+			room.backing = true
+			Support.pauseBrain(brain)
+			Support.act(brain, "back")
+			local humanoid = model:FindFirstChildOfClass("Humanoid")
+			if humanoid then
+				humanoid.WalkSpeed = Support.scaledSpeed(model, speed * NEAR.Pace) * (brain.chillScale or 1)
+			end
+		end
+		brain:moveTo(to)
+	end
+	if room.backing and root.CFrame.LookVector:Dot(-away) < ROOM_EYES then
+		Support.faceTowards(brain, root, targetRoot.Position, dt)
+	end
+	return false
+end
+
+--[[ After every step of a stalk. `stalking` is false once it has gone over to something else, which
+     has the body then. ]]
+function Support.keepRoom(model: Model, brain: any, room: Room, stalking: boolean, dt: number)
+	if not stalking then
+		room.near, room.claws, room.backing, room.corner = 0, 0, false, false
+	elseif not room.asked then
+		if room.backing then
+			giveBack(model, brain, room)
+		end
+		room.near = math.max(room.near - dt, 0)
+		room.claws = math.max(room.claws - dt, 0)
+		room.corner = room.corner and room.near > 0
+	end
+	room.asked = false
 end
 
 --[[

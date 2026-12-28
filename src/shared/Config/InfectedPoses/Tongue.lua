@@ -162,6 +162,51 @@ local Tongue = {
 		},
 	},
 
+	gaits = {
+		-- He gives ground as if he had all night: upright, a hand at his throat already.
+		back = {
+			back = true,
+			stride = 5.4,
+			speed = 11,
+			least = 0.66,
+			feet = {
+				R = { down = 0, up = 0.56, ahead = -0.05, lift = 0.34, out = 0.1, heel = 8, toe = 24 },
+				L = { down = 0.5, up = 0.06, ahead = -0.05, lift = 0.38, out = 0.12, heel = 8, toe = 24 },
+			},
+			keys = {
+				{
+					at = 0.05,
+					pose = {
+						hips = { 0.1, -0.16, -0.06 },
+						trunk = { 6, 8, -8 },
+						waist = { -6, 2, 14 },
+						neck = { 10, -10, -18 },
+						shoulderR = { 34, 50, 6 },
+						elbowR = 112,
+						wristR = { 0, 0, 0 },
+						r6_shoulderR = { 84, 0, -34 },
+						r6_elbowR = 0,
+						shoulderL = { -14, 0, -20 },
+						elbowL = 24,
+					},
+				},
+				{ at = 0.3, pose = { hips = { 0.16, 0, -0.06 }, neck = { 7, -8, -22 } } },
+				{
+					at = 0.55,
+					pose = {
+						hips = { -0.02, -0.16, -0.06 },
+						trunk = { 6, -8, -2 },
+						waist = { -6, 4, 10 },
+						neck = { 10, 4, -16 },
+						shoulderL = { 16, 0, -22 },
+						elbowL = 34,
+					},
+				},
+				{ at = 0.8, pose = { hips = { -0.06, 0, -0.06 }, neck = { 7, 0, -18 } } },
+			},
+		},
+	},
+
 	acts = {
 		-- He gathers it: back, chin up, a hand at the throat, and quite still. Then the head goes.
 		aim = {
@@ -743,6 +788,16 @@ local Tongue = {
 					},
 				},
 			},
+		},
+
+		-- Too near for what it is about to do: it makes room, and does not take its eyes off them.
+		back = {
+			gait = "back",
+			into = 0.14,
+			out = 0.16,
+			hold = true,
+			still = true,
+			keys = { { at = 0 } },
 		},
 	},
 }

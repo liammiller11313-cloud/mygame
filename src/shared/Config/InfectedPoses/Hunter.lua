@@ -168,6 +168,65 @@ local Hunter = {
 		},
 	},
 
+	gaits = {
+		-- A cat that draws away from what it is about to jump at: lower than it walks, and the
+		-- hands are the last to leave the ground.
+		back = {
+			back = true,
+			stride = 4.6,
+			speed = 14,
+			least = 0.6,
+			feet = {
+				R = { down = 0, up = 0.54, ahead = -0.6, lift = 0.35, out = 0.36, heel = -14, toe = 18 },
+				L = { down = 0.5, up = 0.04, ahead = -0.6, lift = 0.35, out = 0.36, heel = -14, toe = 18 },
+			},
+			keys = {
+				{
+					at = 0,
+					pose = {
+						hips = { 0.06, -0.62, 0.55 },
+						trunk = { -80, 0, -4 },
+						waist = { -6, 8, 0 },
+						neck = { 78, -6, 4 },
+						handL = { -1.05, 0.2, -0.75 },
+						handR = { 1.05, 0.2, -2.6 },
+						r6_trunk = { -86, 0, -3 },
+						r6_neck = { 82, -6, 4 },
+					},
+				},
+				{
+					at = 0.25,
+					pose = {
+						hips = { 0.1, -0.56, 0.55 },
+						handL = { -1, 0.2, -1.7 },
+						handR = { 1.2, 0.65, -1.6 },
+					},
+				},
+				{
+					at = 0.5,
+					pose = {
+						hips = { -0.06, -0.62, 0.55 },
+						trunk = { -80, 0, 4 },
+						waist = { -6, -8, 0 },
+						neck = { 78, 6, -4 },
+						handL = { -1.05, 0.2, -2.6 },
+						handR = { 1.05, 0.2, -0.75 },
+						r6_trunk = { -86, 0, 3 },
+						r6_neck = { 82, 6, -4 },
+					},
+				},
+				{
+					at = 0.75,
+					pose = {
+						hips = { -0.1, -0.56, 0.55 },
+						handL = { -1.2, 0.65, -1.6 },
+						handR = { 1, 0.2, -1.7 },
+					},
+				},
+			},
+		},
+	},
+
 	acts = {
 		-- Folds together, wriggles once like a cat, and is still.
 		crouch = {
@@ -617,6 +676,16 @@ local Hunter = {
 				},
 				{ at = 0.2, pose = { hips = { 0, -0.7, 0.45 } } },
 			},
+		},
+
+		-- Too near for what it is about to do: it makes room, and does not take its eyes off them.
+		back = {
+			gait = "back",
+			into = 0.14,
+			out = 0.16,
+			hold = true,
+			still = true,
+			keys = { { at = 0 } },
 		},
 	},
 }

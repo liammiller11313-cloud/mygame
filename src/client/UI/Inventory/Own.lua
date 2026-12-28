@@ -191,6 +191,7 @@ function Own.weapons(): ({ any }, number, number)
 	local owned = ownedWeapons()
 	local groups, have, total = {}, 0, 0
 	local packs: { [string]: any } = {}
+	local passStore = Registry.find("PassController")
 	for _, pass in PassConfig.Passes do
 		local group = { id = pass.id, title = pass.displayName, pack = true, things = {} }
 		packs[pass.id] = group
@@ -200,12 +201,16 @@ function Own.weapons(): ({ any }, number, number)
 		local group = { id = each.slot, title = each.title, things = {} }
 		table.insert(groups, group)
 		for _, id in LoadoutConfig.candidates(each.slot, owned) do
-			total += 1
+			local pass = PassConfig.forWeapon(id)
 			if not owned[id] then
+				-- The rest is in the SHOP, and what came with a pass that is off sale is not.
+				if not (pass and passStore) or passStore:isOffered(pass.id) then
+					total += 1
+				end
 				continue
 			end
+			total += 1
 			have += 1
-			local pass = PassConfig.forWeapon(id)
 			local definition: any = WeaponConfig.get(id)
 			local gun = SmithStore:gun(id)
 			table.insert(if pass then packs[pass.id].things else group.things, {

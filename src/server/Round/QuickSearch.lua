@@ -51,7 +51,7 @@ function QuickSearch.better(a: Entry, b: Entry): boolean
 end
 
 -- What to try first: a round that has not begun, then the fuller one, then the mode that needs people most.
-local function sooner(a: Entry, b: Entry): boolean
+function QuickSearch.sooner(a: Entry, b: Entry): boolean
 	if inLobby(a) ~= inLobby(b) then
 		return inLobby(a)
 	end
@@ -74,7 +74,7 @@ function QuickSearch.pick(page: { Entry }, own: Entry?, only: string?, canJoin: 
 				and QuickSearch.waits(own)
 				and QuickSearch.waits(entry)
 				and not QuickSearch.better(entry, own)
-			if not theyCome and (best == nil or sooner(entry, best)) then
+			if not theyCome and (best == nil or QuickSearch.sooner(entry, best)) then
 				best = entry
 			end
 		end

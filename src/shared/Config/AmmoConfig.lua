@@ -308,6 +308,7 @@ AmmoConfig.Magazines = {
 AmmoConfig.Weapons = {
 	[Enums.Weapon.M1911A1] = { casing = "45acp", magazine = "PistolMag" },
 	[Enums.Weapon.Magnum357] = { casing = "357", magazine = "RevolverSpeedloader" },
+	[Enums.Weapon.DesertEagle] = { casing = "357", magazine = "PistolMag" },
 	[Enums.Weapon.FlareGun] = { casing = "flare", magazine = "FlareShell" },
 	--[[ These three shipped without a row here, so they ejected nothing and
 	     reloaded nothing visible — the one piece of feedback that says a pistol
@@ -337,6 +338,8 @@ AmmoConfig.Weapons = {
 	[Enums.Weapon.MP7A1] = { casing = "9mm", magazine = "SmgMag" },
 	[Enums.Weapon.UMP45] = { casing = "45acp", magazine = "SmgMag" },
 	[Enums.Weapon.AKS74U] = { casing = "556", magazine = "AkMag" },
+	[Enums.Weapon.MAC10] = { casing = "45acp", magazine = "SmgMag" },
+	[Enums.Weapon.P90] = { casing = "9mm", magazine = "SmgMag" },
 
 	[Enums.Weapon.M4A1] = { casing = "556", magazine = "StanagMag" },
 	[Enums.Weapon.HK416A5] = { casing = "556", magazine = "StanagMag" },
@@ -374,6 +377,10 @@ AmmoConfig.Weapons = {
 	[Enums.Weapon.M1AEBR] = { casing = "762", magazine = "MarksmanMag" },
 	[Enums.Weapon.MK11] = { casing = "762", magazine = "MarksmanMag" },
 	[Enums.Weapon.M24] = { casing = "762", magazine = "MarksmanMag" },
+	-- Its rounds go in one by one and are a piece of its own model.
+	[Enums.Weapon.LeverAction] = { casing = "357", magazine = "" },
+	-- Nothing to throw out, and what goes in is its own bolt.
+	[Enums.Weapon.Crossbow] = { casing = "", magazine = "" },
 
 	--[[ Melee. Nothing on either side, said explicitly for all five rather than
 	     left absent for four of them — `forWeapon` returns nil either way, so the

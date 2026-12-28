@@ -234,7 +234,7 @@ function LoadoutConfig.candidates(slot: string, owned: { [string]: boolean }?): 
 	local out = {}
 	local seen: { [string]: boolean } = {}
 
-	for _, entry in EconomyConfig.Catalogue do
+	for _, entry in EconomyConfig.stock() do
 		if not entry.soon and LoadoutConfig.fits(slot, entry.id) then
 			table.insert(out, entry.id)
 			seen[entry.id] = true

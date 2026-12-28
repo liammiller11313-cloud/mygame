@@ -113,4 +113,18 @@ function ScaleLayer.getFactor(): number
 	return UITheme.scaleFor(currentHeight())
 end
 
+--[[ How far a list in a layer has to be scrolled from `at` so that what is wanted is in sight: `low` is the least that
+     brings its foot in, `high` the most that keeps its head, both in the list's own pixels, and `most` its end. Roblox
+     does not say whether CanvasPosition is counted in those or in the pixels of the glass, so what comes out is right
+     by both counts where there is room for that, and by the glass's where there is not. ]]
+function ScaleLayer.scroll(at: number, low: number, high: number, most: number): number
+	local factor = ScaleLayer.getFactor()
+	high = math.max(high, low)
+	local first, last = math.max(low, low * factor), math.min(high, high * factor)
+	if first > last then
+		first, last = low * factor, high * factor
+	end
+	return math.clamp(math.clamp(at, first, last), 0, most * math.max(factor, 1))
+end
+
 return ScaleLayer

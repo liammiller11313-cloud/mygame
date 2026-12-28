@@ -16,7 +16,8 @@
 	  Attributes.Game.TankActive   TankTheme, and everything else ducks by
 	                               AudioConfig.Mix.DuckMusicOnTank
 	  Attributes.Game.RoundState   Victory / TeamWipe end the music with their
-	                               own one-shot cue
+	                               own one-shot cue, each the other's for whoever
+	                               played the infected of a VERSUS half
 	  Remotes.Event.WaveChanged    the WaveCleared sting on a breather edge
 	  a Witch nearby, awake        WitchTheme. One that still sits and cries has
 	                               the break to herself: no theme, which would say
@@ -261,6 +262,7 @@ local witches: { [Model]: boolean } = {}
 local state = {
 	pacing = PACING.Relax,
 	round = ROUND.Lobby,
+	hunted = false, -- the round that is over was a VERSUS half, and this player was one of the infected
 	tankActive = false,
 	phase = PHASE.Over,
 	waveIndex = 0,
@@ -616,11 +618,9 @@ end
      state read; nothing here is stateful, so the same inputs always produce the
      same cue and the mixer never has to be told twice. ]]
 local function resolveCue(now: number): string
-	if state.round == ROUND.Victory then
-		return CUE.Victory
-	end
-	if state.round == ROUND.TeamWipe then
-		return CUE.Defeat
+	if state.round == ROUND.Victory or state.round == ROUND.TeamWipe then
+		-- The infected of VERSUS have won the half that the survivors lost.
+		return if (state.round == ROUND.Victory) ~= state.hunted then CUE.Victory else CUE.Defeat
 	end
 	-- A Tank outranks everything the wave schedule has to say, because while one
 	-- is alive nothing else on the map matters.
@@ -755,6 +755,9 @@ local function setRound(newRound: any)
 		return
 	end
 	state.round = newRound
+	if newRound ~= ROUND.Victory and newRound ~= ROUND.TeamWipe then
+		state.hunted = false
+	end
 	if newRound == ROUND.Lobby or newRound == ROUND.Victory or newRound == ROUND.TeamWipe then
 		clearOverride()
 	end
@@ -944,6 +947,13 @@ local function onRoundStateChanged(payload: any)
 	setRound(payload.state)
 end
 
+-- Off the row the poster reads it from: the sides change with the half, so the attribute may say the next one.
+local function onRoundEnded(payload: any)
+	local scores = if typeof(payload) == "table" then payload.scores else nil
+	local mine = if typeof(scores) == "table" then scores[player.Name] else nil
+	state.hunted = typeof(mine) == "table" and mine.infected == true
+end
+
 -- ── the Witch watch ─────────────────────────────────────────────────────────
 
 local function considerInfected(instance: Instance)
@@ -1090,6 +1100,7 @@ function MusicController:start()
 
 	trove:connect(Remotes.Event.DirectorEvent.OnClientEvent, onDirectorEvent)
 	trove:connect(Remotes.Event.RoundStateChanged.OnClientEvent, onRoundStateChanged)
+	trove:connect(Remotes.Event.RoundEnded.OnClientEvent, onRoundEnded)
 	trove:connect(Remotes.Event.WaveChanged.OnClientEvent, onWaveChanged)
 
 	local infected = Workspace:FindFirstChild("Infected")

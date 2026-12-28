@@ -43,6 +43,7 @@ local EconomyConfig = require(Shared.Config.EconomyConfig)
 local GameConfig = require(Shared.Config.GameConfig)
 local AbilityConfig = require(Shared.Config.AbilityConfig)
 local LoadoutConfig = require(Shared.Config.LoadoutConfig)
+local NewGuns = require(Shared.Util.NewGuns)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local Signal = require(Shared.Util.Signal)
@@ -410,10 +411,15 @@ end
 
 -- ── receiving ───────────────────────────────────────────────────────────────
 
+--[[ The loadouts as they came last. A gun that needs its file (Util/NewGuns) is none this screen knows
+     until it is told that the file is there, and one that was read before that has another in its place. ]]
+local sentLoadouts: any = nil
+
 local function onSynced(payload: any)
 	if typeof(payload) ~= "table" then
 		return
 	end
+	sentLoadouts = payload.loadouts
 
 	--[[ The attribute's balance when there is one: it is written on every change, and
 	     this payload can be older. CLAIM TODAY sends the profile a moment before it
@@ -484,6 +490,12 @@ end
 function ProfileController:init()
 	trove:connect(Remotes.Event.ProfileSynced.OnClientEvent, onSynced)
 	trove:connect(player:GetAttributeChangedSignal(PA.Dollars), onBalanceChanged)
+	trove:connect(NewGuns.changed, function()
+		if state.ready then
+			state.loadouts = LoadoutConfig.sanitiseAll(sentLoadouts, nil)
+			ProfileController.changed:fire()
+		end
+	end)
 
 	trove:connect(Remotes.Event.PurchaseResult.OnClientEvent, function(payload: any)
 		if typeof(payload) ~= "table" then

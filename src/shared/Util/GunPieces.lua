@@ -76,6 +76,15 @@ GunPieces.Rod = "Rod" -- throws them out, back along its axis
 GunPieces.Loader = "Loader" -- a ring of new ones, lying where it has just been pushed in; its axis is the way out
 -- Of a flare gun: the one in the chamber of its Barrels, and its axis is the way out.
 GunPieces.Flare = "Flare"
+-- Of a rifle worked by a lever: it swings down and forward about its pin, and takes the bolt back.
+GunPieces.Lever = "Lever"
+--[[ Of a crossbow: the bolt that lies on it, whose axis is the way out over the front. Its string and its
+     limbs are there twice, drawn and shot, and one of each is seen (Weapon/Guns/Plays). ]]
+GunPieces.Arrow = "Arrow"
+GunPieces.String = "String"
+GunPieces.StringShot = "StringShot"
+GunPieces.Limbs = "Limbs"
+GunPieces.LimbsShot = "LimbsShot"
 -- Of a launcher: what it fires, lying in its muzzle. Its axis is the way out.
 GunPieces.Rocket = "Rocket"
 -- Of a gun with a belt: the lid over the tray, and the end of the belt, which comes with the box.
@@ -93,6 +102,9 @@ GunPieces.Breech = "Breech"
 GunPieces.Brought = table.freeze({
 	[GunPieces.Shell] = true,
 	[GunPieces.Loader] = true,
+	-- (On every other copy a crossbow is drawn, and what it looks like without is only in the way.)
+	[GunPieces.StringShot] = true,
+	[GunPieces.LimbsShot] = true,
 })
 
 return table.freeze(GunPieces)

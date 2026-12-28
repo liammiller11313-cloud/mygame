@@ -57,14 +57,18 @@ function Meter.ends(endsAt: number): string
 	local left = endsAt - Workspace:GetServerTimeNow()
 	if left <= 0 then
 		return "IT IS OVER"
-	elseif left < 3600 * 2 then
+	elseif left < 3600 then
 		return "ENDS WITHIN THE HOUR"
+	elseif left < 3600 * 2 then
+		return "ENDS IN 1 HOUR"
 	elseif left < 86400 * 2 then
 		return string.format("ENDS IN %d HOURS", math.floor(left / 3600))
 	elseif left < 86400 * 8 then
 		return string.format("ENDS IN %d DAYS", math.floor(left / 86400))
 	end
-	local date = os.date("!*t", endsAt)
+	-- The last day somebody can play it, where they are: the season ends in the middle of the night in one place and on
+	-- the evening before in another.
+	local date = os.date("*t", endsAt - 1)
 	return string.format("ENDS %s %d", MONTHS[date.month], date.day)
 end
 

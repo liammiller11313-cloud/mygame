@@ -16,7 +16,9 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local GunBuild = require(Shared.Util.GunBuild)
 local GunsmithConfig = require(Shared.Config.GunsmithConfig)
+local NewGuns = require(Shared.Util.NewGuns)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
 
 local Sheet = {}
@@ -59,7 +61,7 @@ local KINDS: { Kind } = {
 	{
 		word = "FIRE RATE",
 		read = function(gun)
-			return gun.rpm
+			return GunBuild.rate(gun)
 		end,
 		say = whole,
 	},
@@ -120,17 +122,18 @@ local KINDS: { Kind } = {
 }
 Sheet.Rows = #KINDS
 
--- The least and the most there is of each, worked out once.
+-- The least and the most there is of each, worked out once for the guns there are.
 local ends: { { number } }? = nil
+local endsAt = -1
 local function endsOf(): { { number } }
-	if ends then
+	if ends and endsAt == NewGuns.version() then
 		return ends
 	end
 	local found = {}
 	for index in KINDS do
 		found[index] = { math.huge, -math.huge }
 	end
-	for weaponId in GunsmithConfig.Guns do
+	for weaponId in GunsmithConfig.guns() do
 		local gun = WeaponConfig.get(weaponId)
 		if gun then
 			for index, kind in KINDS do
@@ -146,7 +149,7 @@ local function endsOf(): { { number } }
 		pair[1] -= room
 		pair[2] += room
 	end
-	ends = found
+	ends, endsAt = found, NewGuns.version()
 	return found
 end
 

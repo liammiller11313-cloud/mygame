@@ -124,6 +124,19 @@
 	along too (`later`), so it is safe with a server of this one from the first day.
 	`season`, `seasons`, `sheets` and `told` do that in streetOf and migrateStreet.
 
+	── A GUN THAT IS NOT THERE TODAY ────────────────────────────────────────────
+	Five guns are only in the game while their file is in the place (Util/NewGuns).
+	With it gone nobody sees that somebody owns one, and nothing of theirs is lost by
+	that: what they bought, what they killed with it, the loadout it is in and the
+	pin on it wait in `arms`, and are written into the record under their own names
+	as if nothing had happened. Until then the slot holds what a new player has.
+
+	A server of a build before them drops an id it has never heard of from `owned`,
+	`weaponKills`, `goal` and the loadouts, and writes that. So all of it lies in the
+	second copy as well (armsOf), under `arms`, which such a server carries along
+	unread. A loadout comes back only if the slot still holds what that server had to
+	put there instead: whoever has chosen something else there has chosen it.
+
 	── A SEASON THIS BUILD DOES NOT KNOW ────────────────────────────────────────
 	While servers are being replaced, one that still runs the last season is given a
 	profile that is in the next one already. Counting on in it, or starting its own
@@ -167,6 +180,7 @@ local GameConfig = require(Shared.Config.GameConfig)
 local GunBuild = require(Shared.Util.GunBuild)
 local GunName = require(Shared.Util.GunName)
 local GunsmithConfig = require(Shared.Config.GunsmithConfig)
+local NewGuns = require(Shared.Util.NewGuns)
 local BadgeConfig = require(Shared.Config.BadgeConfig)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
 local HardnessConfig = require(Shared.Config.HardnessConfig)
@@ -336,6 +350,15 @@ export type Season = {
 	day: number,
 }
 
+-- What belongs to guns that are not in the game just now. See A GUN THAT IS NOT THERE TODAY.
+export type Arms = {
+	owned: { [string]: boolean },
+	kills: { [string]: number },
+	-- By loadout and by slot: the gun that is wanted there, whatever is in its place.
+	wishes: { [number]: { [string]: string } },
+	goal: string,
+}
+
 export type Profile = {
 	version: number,
 	dollars: number,
@@ -418,6 +441,7 @@ export type Profile = {
 	--[[ Guns of the bench that this build has never heard of, as they were stored: a later one sells them,
 	     and somebody has been there. Written back as they are, and nothing else is done with them. ]]
 	smithLater: { [string]: any },
+	arms: Arms,
 	-- What was bought of LookConfig, and what is worn, bought or earned.
 	looks: { owned: { [string]: boolean }, worn: Worn },
 	badges: { [string]: boolean },
@@ -601,6 +625,7 @@ local function blankProfile(): Profile
 		tourPaid = false,
 		smith = { owned = {}, guns = {}, terms = SMITH_TERMS },
 		smithLater = {},
+		arms = { owned = {}, kills = {}, wishes = {}, goal = "" },
 		looks = { owned = {}, worn = {} },
 		badges = {},
 		history = {},
@@ -663,15 +688,28 @@ local function syncAbilityMirror(profile: Profile)
 end
 
 local function classOf(weaponId: string): string?
-	local definition = WeaponConfig.get(weaponId)
+	-- (Known, and not only in: what somebody has done with a gun does not go with it.)
+	local definition = WeaponConfig.known(weaponId)
 	return if definition then definition.class else nil
+end
+
+-- The kills by gun, those with one that is not there today as well.
+local function killsOf(profile: Profile): { [string]: number }
+	if not next(profile.arms.kills) then
+		return profile.weaponKills
+	end
+	local all = table.clone(profile.weaponKills)
+	for weaponId, kills in profile.arms.kills do
+		all[weaponId] = kills
+	end
+	return all
 end
 
 --[[ The service record: the lifetime row and the kills by class of weapon, in
      one new table. What every title, mark and best is read from, here and on
      the client. ]]
 local function recordOf(profile: Profile): { [string]: number }
-	return RecordConfig.recordOf(profile.lifetime, profile.weaponKills, classOf)
+	return RecordConfig.recordOf(profile.lifetime, killsOf(profile), classOf)
 end
 
 --[[ The gun with the most kills, and how many. "" and 0 before there are any. A
@@ -762,7 +800,7 @@ local function migrateSmith(stored: any, profile: Profile)
 			profile.smithLater[weaponId] = raw
 		end
 	end
-	for weaponId in GunsmithConfig.Guns do
+	for weaponId in GunsmithConfig.guns() do
 		local raw = guns[weaponId]
 		local entry: any = if typeof(raw) == "table" then raw else {}
 		local before = (profile.weaponKills[weaponId] or 0) * GunsmithConfig.Xp.Before
@@ -994,6 +1032,7 @@ local KEPT = table.freeze({
 	sheets = true,
 	told = true,
 	counts = true,
+	arms = true,
 })
 
 --[[
@@ -1134,6 +1173,115 @@ local function keepsakesOf(profile: Profile): (any, any, any)
 		if #history > 0 then history else nil
 end
 
+-- ── guns that are not there today ───────────────────────────────────────────
+
+--[[ The second copy of what belongs to them, out of the bench or its spare. Whatever else is believed of a
+     spare, this may be read: owning and killing only ever grow, and a loadout is asked for itself. ]]
+local function armsIn(smith: any): any
+	local copy = if typeof(smith) == "table" and typeof(smith.guns) == "table"
+		then smith.guns[KEEPSAKES]
+		else nil
+	local arms = if typeof(copy) == "table" then copy.arms else nil
+	local function part(name: string): any
+		local value = if typeof(arms) == "table" then arms[name] else nil
+		return if typeof(value) == "table" then value else {}
+	end
+	-- It speaks of these guns and of no other: for all others the record itself is right.
+	local function theirs(rows: any): any
+		local out = {}
+		for _, id in NewGuns.Ids do
+			out[id] = rows[id]
+		end
+		return out
+	end
+	return {
+		owned = theirs(part("owned")),
+		kills = theirs(part("kills")),
+		loadouts = part("loadouts"),
+		goal = if typeof(arms) == "table" and typeof(arms.goal) == "string" then arms.goal else "",
+		callsign = if typeof(arms) == "table" and typeof(arms.callsign) == "string"
+			then arms.callsign
+			else "",
+	}
+end
+
+--[[ The stored loadouts with those guns back in them that a server which does not know them has taken out, and
+     beside them the ones that are wanted and not there. ]]
+local function wished(stored: any, arms: any): ({ any }, { [number]: { [string]: string } })
+	local out: { any } = {}
+	local wishes: { [number]: { [string]: string } } = {}
+	for index = 1, LoadoutConfig.MaxLoadouts do
+		local raw = if typeof(stored) == "table" then stored[index] else nil
+		local loadout: { [any]: any } = if typeof(raw) == "table" then table.clone(raw) else {}
+		local copy = arms.loadouts[tostring(index)]
+		for _, slot in LoadoutConfig.Slots do
+			local row = if typeof(copy) == "table" then copy[slot] else nil
+			if
+				typeof(row) == "table"
+				and NewGuns.isNew(row.gun)
+				and (loadout[slot] == nil or loadout[slot] == row.instead)
+			then
+				loadout[slot] = row.gun
+			end
+			local wanted = loadout[slot]
+			if NewGuns.isNew(wanted) and not NewGuns.isIn(wanted) then
+				wishes[index] = wishes[index] or {}
+				wishes[index][slot] = wanted
+			end
+		end
+		out[index] = loadout
+	end
+	return out, wishes
+end
+
+--[[ What of a profile is written twice for them: nil while there is none of it. Whether they are there today
+     makes no difference. A new table on every call, for keepsakesOf's reason. ]]
+local function armsOf(profile: Profile): any
+	local arms = profile.arms
+	local owned: { [string]: boolean }, kills: { [string]: number } = {}, {}
+	for _, id in NewGuns.Ids do
+		owned[id] = if profile.owned[id] or arms.owned[id] then true else nil
+		kills[id] = profile.weaponKills[id] or arms.kills[id]
+	end
+	local loadouts: { [string]: any } = {}
+	for index, loadout in profile.loadouts do
+		for _, slot in LoadoutConfig.Slots do
+			local wish = if arms.wishes[index] then arms.wishes[index][slot] else nil
+			local gun = wish or loadout[slot]
+			if NewGuns.isNew(gun) then
+				local row = loadouts[tostring(index)] or {}
+				row[slot] = { gun = gun, instead = LoadoutConfig.Default[slot] }
+				loadouts[tostring(index)] = row
+			end
+		end
+	end
+	local goal = if NewGuns.isNew(profile.goal) then profile.goal else arms.goal
+	--[[ A title that is only earned with the kills of one of these: a server that forgets the kills takes
+	     that off as well. ]]
+	local callsign = profile.callsign
+	if callsign ~= "" and next(kills) and RecordConfig.getTitle(callsign) then
+		local without = table.clone(profile.weaponKills)
+		for id in kills do
+			without[id] = nil
+		end
+		if RecordConfig.titleEarned(callsign, RecordConfig.recordOf(profile.lifetime, without, classOf)) then
+			callsign = ""
+		end
+	else
+		callsign = ""
+	end
+	if not next(owned) and not next(kills) and not next(loadouts) and goal == "" then
+		return nil
+	end
+	return {
+		owned = owned,
+		kills = kills,
+		loadouts = loadouts,
+		goal = if goal ~= "" then goal else nil,
+		callsign = if callsign ~= "" then callsign else nil,
+	}
+end
+
 --[[ `isOwner` is passed in rather than looked up because the profile does not
      know whose it is. It decides three things only: an owner wears any earned
      title by derivation, and any card and color; and an owner never keeps a
@@ -1150,13 +1298,22 @@ local function migrate(stored: any, isOwner: boolean?, spare: any?): Profile
 		profile.dollars = math.clamp(math.floor(stored.dollars), 0, EconomyConfig.MaxDollars)
 	end
 
-	if typeof(stored.owned) == "table" then
-		for id, value in stored.owned do
+	local smith = if stored.smith == nil then spare else stored.smith
+	local arms = armsIn(smith)
+
+	for _, owned in { stored.owned, arms.owned } do
+		if typeof(owned) ~= "table" then
+			continue
+		end
+		for id, value in owned do
 			--[[ Dropped rather than kept: an id no longer in the catalogue is a
 			     weapon that was removed, and carrying it forever means every
-			     future load pays to parse it. ]]
+			     future load pays to parse it. But for one that is only not there
+			     today: that one waits. ]]
 			if value == true and typeof(id) == "string" and EconomyConfig.get(id) then
 				profile.owned[id] = true
+			elseif value == true and NewGuns.isNew(id) then
+				profile.arms.owned[id] = true
 			end
 		end
 	end
@@ -1209,7 +1366,9 @@ local function migrate(stored: any, isOwner: boolean?, spare: any?): Profile
 		the right way round: the loadout is a preference, and a preference should
 		survive losing the thing it points at.
 	]]
-	profile.loadouts = LoadoutConfig.sanitiseAll(stored.loadouts, nil, nil)
+	local loadouts, wishes = wished(stored.loadouts, arms)
+	profile.loadouts = LoadoutConfig.sanitiseAll(loadouts, nil, nil)
+	profile.arms.wishes = wishes
 	--[[ Names are sanitised the same way and separately from the slots, because
 	     a profile saved before naming existed has loadouts and no names — see
 	     sanitiseNames, which answers a default for every one it does not find. ]]
@@ -1328,19 +1487,24 @@ local function migrate(stored: any, isOwner: boolean?, spare: any?): Profile
 	end
 	--[[ An id the game no longer has is dropped, as it is from `owned`, and so is
 	     a count of nothing: a row that says 0 is a row nobody needs. ]]
-	if typeof(stored.weaponKills) == "table" then
-		for weaponId, value in stored.weaponKills do
-			if typeof(weaponId) == "string" and WeaponConfig.get(weaponId) then
-				local kills = storedNumber(value, LeaderboardConfig.MaxValue)
-				if kills > 0 then
-					profile.weaponKills[weaponId] = kills
-				end
+	for _, counted in { stored.weaponKills, arms.kills } do
+		if typeof(counted) ~= "table" then
+			continue
+		end
+		for weaponId, value in counted do
+			local into = if typeof(weaponId) ~= "string"
+				then nil
+				elseif WeaponConfig.get(weaponId) then profile.weaponKills
+				elseif NewGuns.isNew(weaponId) then profile.arms.kills
+				else nil
+			local kills = if into then storedNumber(value, LeaderboardConfig.MaxValue) else 0
+			if into and kills > 0 then
+				into[weaponId] = math.max(into[weaponId] or 0, kills)
 			end
 		end
 	end
 
 	-- After the kills by weapon and the Scrip, which it reads and adds to.
-	local smith = if stored.smith == nil then spare else stored.smith
 	migrateSmith(smith, profile)
 	-- After the lifetime record, which says what is earned.
 	migrateKeepsakes(stored, smith, stored.smith == nil, profile, isOwner)
@@ -1352,6 +1516,9 @@ local function migrate(stored: any, isOwner: boolean?, spare: any?): Profile
 	for _, field in { "callsign", "accent" } do
 		local kind = if field == "accent" then "Accent" else "Callsign"
 		local id = stored[field]
+		if field == "callsign" and (id == nil or id == "") then
+			id = arms.callsign
+		end
 		if typeof(id) == "string" and id ~= "" then
 			local tier = ProgressionConfig.rewardTier(kind, id)
 			local keep = tier > 0 and tier <= profile.passTier
@@ -1374,8 +1541,10 @@ local function migrate(stored: any, isOwner: boolean?, spare: any?): Profile
 	--[[ Last, because it reads `owned` and `abilities` above: a pin on something
 	     bought since (on another server, or by a code) is dropped here rather
 	     than drawn as a goal the player has already reached. ]]
-	local goal = stored.goal
-	if
+	local goal = if stored.goal == nil and arms.goal ~= "" then arms.goal else stored.goal
+	if NewGuns.isNew(goal) and not NewGuns.isIn(goal) then
+		profile.arms.goal = if isOwner or profile.arms.owned[goal] then "" else goal
+	elseif
 		not isOwner
 		and typeof(goal) == "string"
 		and goal ~= ""
@@ -1415,6 +1584,8 @@ local function serialise(profile: Profile, lock: any): any
 	end
 	local looks, badges, history = keepsakesOf(profile)
 	local season, seasons, sheets, told = streetOf(profile)
+	local arms = armsOf(profile)
+	profile.keeps = profile.keeps or arms ~= nil
 	if profile.keeps then
 		local copy: { [string]: any } = table.clone(profile.later.fields)
 		copy.looks, copy.badges, copy.history = keepsakesOf(profile)
@@ -1423,13 +1594,32 @@ local function serialise(profile: Profile, lock: any): any
 		for key, value in profile.lifetime do
 			copy.counts[key] = value
 		end
+		copy.arms = arms
 		guns[KEEPSAKES] = copy
 	end
+	-- And in the record itself under their own names, for the next server that knows them.
+	local bought, kills, loadouts = profile.owned, killsOf(profile), profile.loadouts
+	if next(profile.arms.owned) then
+		bought = table.clone(bought)
+		for id in profile.arms.owned do
+			bought[id] = true
+		end
+	end
+	if next(profile.arms.wishes) then
+		loadouts = table.clone(loadouts)
+		for index, slots in profile.arms.wishes do
+			loadouts[index] = table.clone(loadouts[index])
+			for slot, id in slots do
+				loadouts[index][slot] = id
+			end
+		end
+	end
+	local goal = if profile.goal ~= "" then profile.goal else profile.arms.goal
 	return {
 		version = PROFILE_VERSION,
 		dollars = math.clamp(math.floor(profile.dollars), 0, EconomyConfig.MaxDollars),
-		owned = profile.owned,
-		loadouts = profile.loadouts,
+		owned = bought,
+		loadouts = loadouts,
 		loadoutNames = profile.loadoutNames,
 		active = profile.active,
 		abilities = profile.abilities,
@@ -1444,7 +1634,7 @@ local function serialise(profile: Profile, lock: any): any
 		loginClaimedDay = profile.loginClaimedDay,
 		lifetime = profile.lifetime,
 		-- Omitted until the first kill with one, as `goal` is while there is none.
-		weaponKills = if next(profile.weaponKills) then profile.weaponKills else nil,
+		weaponKills = if next(kills) then kills else nil,
 		passTier = profile.passTier,
 		redeemed = profile.redeemed,
 		passGrants = profile.passGrants,
@@ -1452,7 +1642,7 @@ local function serialise(profile: Profile, lock: any): any
 		callsign = profile.callsign,
 		accent = profile.accent,
 		-- Omitted when empty: most profiles never pin, and nine bytes on every save buys nothing.
-		goal = if profile.goal ~= "" then profile.goal else nil,
+		goal = if goal ~= "" then goal else nil,
 		-- And left out until it is so, for the same reason.
 		tourPaid = if profile.tourPaid then true else nil,
 		-- And the bench until a gun has been used or something bought.
@@ -2840,10 +3030,10 @@ function ProfileService:setGoal(player: Player, id: string): boolean
 	if id ~= "" and not goalAllowed(profile, id) then
 		return false
 	end
-	if profile.goal == id then
+	if profile.goal == id and profile.arms.goal == "" then
 		return false
 	end
-	profile.goal = id
+	profile.goal, profile.arms.goal = id, ""
 	markChanged(player, profile, false)
 	return true
 end
@@ -3042,7 +3232,7 @@ local function bringBack(player: Player, profile: Profile)
 	-- These are left out of a record while there is nothing in them.
 	profile.goal, profile.weaponKills = back.goal, back.weaponKills
 	profile.tourPaid = back.tourPaid
-	profile.smith, profile.smithLater = back.smith, back.smithLater
+	profile.smith, profile.smithLater, profile.arms = back.smith, back.smithLater, back.arms
 	profile.looks, profile.badges, profile.history = back.looks, back.badges, back.history
 	profile.season, profile.sheets, profile.told = back.season, back.sheets, back.told
 	profile.later, profile.keeps = back.later, back.keeps
@@ -3070,7 +3260,7 @@ function ProfileService:lendBench(player: Player, on: boolean, dollars: number, 
 	if on then
 		putAside(profile).bench = true
 		local guns: { [string]: Gun } = {}
-		for weaponId in GunsmithConfig.Guns do
+		for weaponId in GunsmithConfig.guns() do
 			local gun = profile.smith.guns[weaponId]
 			local copy: Gun = if gun then table.clone(gun) else { xp = 0 }
 			copy.xp = GunsmithConfig.xpFor(GunsmithConfig.MaxLevel)
@@ -3349,13 +3539,13 @@ local function giftGiven(player: Player, profile: Profile)
 	markChanged(player, profile, true)
 end
 
---[[ The lamp somebody has pressed, or why it is not to be had, in one word: "notready", "over" (there is no season
-     now), "unknown" (no such lamp), "dark" (not lit yet). ]]
+--[[ The lamp somebody has pressed, or why it is not to be had, in one word: "notready", "early" (the season is still
+     to come), "over" (there is none now), "unknown" (no such lamp), "dark" (not lit yet). ]]
 local function lampFor(profile: Profile?, lamp: any): (SeasonConfig.Lamp?, string?)
 	if not profile then
 		return nil, "notready"
 	elseif not SeasonConfig.isOn(os.time()) then
-		return nil, "over"
+		return nil, if os.time() < SeasonConfig.StartsAt then "early" else "over"
 	elseif typeof(lamp) ~= "number" or not SeasonConfig.Lamps[lamp] then
 		return nil, "unknown"
 	elseif lamp > SeasonConfig.litBy(seasonNow(profile).watts) then
@@ -3766,6 +3956,16 @@ function ProfileService:setLoadout(player: Player, index: number, loadout: any):
 		LoadoutConfig.sanitise(loadout, editableSet(player, profile, slot), abilitySet(player, profile))
 	if LoadoutConfig.equal(profile.loadouts[slot], cleaned) then
 		return false
+	end
+	-- Whoever puts another gun where one is waited for does not wait any more.
+	local wishes = profile.arms.wishes[slot]
+	if wishes then
+		for key in table.clone(wishes) do
+			if cleaned[key] ~= profile.loadouts[slot][key] then
+				wishes[key] = nil
+			end
+		end
+		profile.arms.wishes[slot] = if next(wishes) then wishes else nil
 	end
 	profile.loadouts[slot] = cleaned
 	--[[ An edit to the ACTIVE loadout can have changed its abilities, and the

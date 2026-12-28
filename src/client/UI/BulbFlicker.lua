@@ -14,9 +14,11 @@
 
 	  * a slow breath — two sines on deliberately non-harmonic periods, so the bulb is never
 	    quite still and never repeats
-	  * a STUTTER — every few seconds, a fast burst of on-off over a fraction of a second. This
-	    is the one that reads as a failing bulb rather than a dimmer, because real filaments do
-	    not fade, they interrupt
+	  * a STUTTER — every few seconds the light is gone for a moment, and half of the time once
+	    more a good second later. This is the one that reads as a failing bulb rather than a
+	    dimmer, because real filaments do not fade, they interrupt. It was a burst of on-off, up
+	    to eleven a second, over a whole screen: it is never more than three changes in any second
+	    now, which is what an eye that a flicker hurts can take
 	  * a BROWN-OUT — rarely, a slow sag most of the way down and a slower recovery, which is
 	    what makes the stutters feel like symptoms
 
@@ -32,12 +34,14 @@ BulbFlicker.__index = BulbFlicker
      not being able to predict the next one. ]]
 local STUTTER_GAP_MIN = 3.5
 local STUTTER_GAP_MAX = 12.0
-local STUTTER_MIN = 0.10
-local STUTTER_MAX = 0.42
+local STUTTER_MIN = 0.06
+local STUTTER_MAX = 0.16
 
---[[ How fast a stutter chops, in on-off decisions a second. Fast enough to read
-     as electrical rather than as animation. ]]
-local STUTTER_HZ = 22
+--[[ How often it goes a second time, and how long after. Never under a second: the two together
+     would be four changes in one. ]]
+local STUTTER_AGAIN = 0.5
+local STUTTER_AGAIN_MIN = 1.0
+local STUTTER_AGAIN_MAX = 1.5
 
 -- And the rarer, slower sag. See the header.
 local BROWNOUT_GAP_MIN = 24.0
@@ -58,6 +62,7 @@ export type BulbFlicker = typeof(setmetatable(
 		random: Random,
 		nextStutterAt: number,
 		stutterUntil: number,
+		again: boolean,
 		nextBrownoutAt: number,
 		brownoutAt: number,
 	},
@@ -69,6 +74,7 @@ function BulbFlicker.new(random: Random?): BulbFlicker
 		random = random or Random.new(),
 		nextStutterAt = 0,
 		stutterUntil = 0,
+		again = false,
 		nextBrownoutAt = 0,
 		brownoutAt = 0,
 	}, BulbFlicker) :: any
@@ -84,8 +90,8 @@ end
 
 --[[ Where a brown-out is in its own arc: 1 for "not in one", falling to
      BROWNOUT_FLOOR and back. Returned as a MULTIPLIER so it composes with the
-     breath and the stutter rather than overriding them — a bulb sagging and
-     stuttering at the same time is the best thing this effect does. ]]
+     breath and the stutter rather than overriding them. The two are kept a
+     second apart: together they were more than three changes in one. ]]
 local function brownoutLevel(self: BulbFlicker, now: number): number
 	if self.brownoutAt <= 0 then
 		return 1
@@ -109,21 +115,23 @@ end
 
 --[[ The stutter: a square wave rather than anything smooth. A filament failing
      does not fade, it interrupts, and an eased flicker reads as a dimmer being
-     turned by hand. Sampled off the clock so the chop is frame-rate independent
-     — on a 144Hz screen an every-frame toggle would be inaudibly fast and on a
-     30Hz one it would be a strobe. ]]
+     turned by hand. ]]
 local function stutterLevel(self: BulbFlicker, now: number): number
-	if now >= self.stutterUntil then
-		return 1
-	end
-	local step = math.floor((self.stutterUntil - now) * STUTTER_HZ)
-	return if step % 2 == 0 then 1 else 0.14
+	return if now < self.stutterUntil then 0.14 else 1
 end
 
 -- Whatever is in flight, dropped: a script owns the light now.
 function BulbFlicker.still(self: BulbFlicker)
 	self.brownoutAt = 0
 	self.stutterUntil = 0
+	self.again = false
+end
+
+--[[ No stutter and no brown-out for so long from `now`: something else that is lit has just flickered, and the two
+     would be one flicker to whoever looks at it. ]]
+function BulbFlicker.wait(self: BulbFlicker, now: number, seconds: number)
+	self.nextStutterAt = math.max(self.nextStutterAt, now + seconds)
+	self.nextBrownoutAt = math.max(self.nextBrownoutAt, now + seconds)
 end
 
 --[[ Both timers from `now`, and nothing of either in flight: a steady bulb first, whatever it
@@ -137,12 +145,23 @@ end
 
 function BulbFlicker.level(self: BulbFlicker, now: number, wild: boolean): number
 	if wild then
+		if self.brownoutAt > 0 then
+			self.nextStutterAt = math.max(self.nextStutterAt, now + 1)
+		end
 		if now >= self.nextStutterAt then
 			self.stutterUntil = now + self.random:NextNumber(STUTTER_MIN, STUTTER_MAX)
-			scheduleStutter(self, now)
+			self.nextBrownoutAt = math.max(self.nextBrownoutAt, self.stutterUntil + 1)
+			self.again = not self.again and self.random:NextNumber() < STUTTER_AGAIN
+			if self.again then
+				self.nextStutterAt = self.stutterUntil
+					+ self.random:NextNumber(STUTTER_AGAIN_MIN, STUTTER_AGAIN_MAX)
+			else
+				scheduleStutter(self, now)
+			end
 		end
 		if self.brownoutAt <= 0 and now >= self.nextBrownoutAt then
 			self.brownoutAt = now
+			self.nextStutterAt = math.max(self.nextStutterAt, now + 1)
 		end
 	end
 	--[[ Two sines that do not share a period, so the resting bulb never settles into a rhythm a

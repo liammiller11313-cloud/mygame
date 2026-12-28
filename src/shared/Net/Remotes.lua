@@ -151,7 +151,8 @@ local EVENTS: { string } = {
 	"CameraImpulse", -- {position: Vector3, rotation: Vector3, decay: number}
 	"DirectorEvent", -- {kind: string, payload: any} — horde/tank/music cues
 	-- `rank` 2 is somebody in trouble: it goes in front of whatever is waiting (UI/SubtitleController).
-	"Subtitle", -- {speaker: string, text: string, duration: number, rank: number?}
+	-- `match` = {won: boolean?, mine, theirs} on the one that says how a VERSUS match ended (UI/SidePoster).
+	"Subtitle", -- {speaker: string, text: string, duration: number, rank: number?, match: {}?}
 	--[[ A special infected was just heard: which row of AudioConfig.Infected, and
 	     where. Not a Subtitle, because nobody is speaking: the words are the
 	     row's own, which side they came from depends on where each player is

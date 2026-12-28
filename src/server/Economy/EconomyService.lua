@@ -165,6 +165,12 @@ local function onInfectedDied(_model: Model, kind: string, ctx: any)
 	if not attacker or typeof(attacker) ~= "Instance" or not attacker:IsA("Player") then
 		return
 	end
+	--[[ Nor once the round is over. Its card is out by then with the sum of it, and XP and the history
+	     have been counted: what still falls while the results are up was paid, and stood on no card. ]]
+	local round = Registry.find("RoundService")
+	if round and not round:isRunning() then
+		return
+	end
 	--[[ A survivor killed by a teammate is not an infected and never reaches
 	     here; this is the infected death signal. The region comes off the same
 	     context that decided the headshot multiplier, so the money and the

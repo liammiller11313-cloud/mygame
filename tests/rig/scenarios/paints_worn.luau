@@ -1,7 +1,7 @@
 --[[
 	paints_worn — which coat every gun of the bench gets for the six paints of THE LONG NIGHT, and what the Output says:
 	with no paint file at all, with the first two only, with Paint-3 beside them, with a Paint-3 that is not whole, and with
-	one that came without its pictures. A gun may wear the older pattern a paint is like. It may never be left flat while
+	one that came without its pictures. The five guns out of Guns-6.glb have all of theirs in Paint-4. A gun may wear the older pattern a paint is like. It may never be left flat while
 	there is a coat for it.
 ]]
 
@@ -32,7 +32,7 @@ return {
 
 		-- The guns as they are in the files: a pair is two.
 		local guns, count = {}, 0
-		for id in Smith.Guns do
+		for id in Smith.guns() do
 			count += 1
 			if id == "DualBerettas" then
 				table.insert(guns, id .. "L")
@@ -51,7 +51,7 @@ return {
 			assets.Parent = ServerStorage
 			local model = Instance.new("Model")
 			model.Name = name
-			for _, gun in guns do
+			for _, gun in options.guns or guns do
 				for _, pattern in patterns do
 					if not (options.without and options.without[gun]) then
 						local part = Instance.new("MeshPart")
@@ -138,7 +138,7 @@ return {
 
 		-- Every gun in every one of the six. `wants(paint, weaponId)` is the pattern it has to have.
 		local function all(what, wants)
-			for id in Smith.Guns do
+			for id in Smith.guns() do
 				for _, paint in six do
 					local want = wants(paint, id)
 					for _, has in worn(id, paint.id) do
@@ -215,7 +215,7 @@ return {
 		all("all three", function(paint)
 			return paint.pattern
 		end)
-		for id in Smith.Guns do
+		for id in Smith.guns() do
 			S.expect(
 				worn(id, "Tiger")[1] == "Tiger" and worn(id, "Bone")[1] == "Solid",
 				"%s: the old paints are as they were",
@@ -260,6 +260,106 @@ return {
 			return paint.pattern
 		end)
 		S.expect(worn("M4A1", "Tiger")[1] == "flat", "an old paint is one plain color, as it was")
+
+		-- ── the five new guns, which have everything in one file ──
+		local NewGuns = S.lib("Util/NewGuns")
+		local EVERY = { "Gilt" }
+		for _, list in { OLD, NEW } do
+			for _, pattern in list do
+				table.insert(EVERY, pattern)
+			end
+		end
+		-- (As the server does it: the old files are looked at before it knows which of the five are in.)
+		local function first()
+			NewGuns.settle({})
+			ours, said = lines()
+			NewGuns.settle(table.clone(NewGuns.Ids))
+		end
+		local function said4()
+			local list = Imported.settleNew()
+			for _, line in list do
+				S.log("%s", line)
+			end
+			return #list, list[1] or ""
+		end
+
+		S.log("── Paint-4, and none of the five is in")
+		fresh()
+		file("Paint-1", OLD)
+		file("Paint-3", NEW)
+		file("Paint-4", EVERY, { guns = NewGuns.Ids })
+		ours, said = lines()
+		S.expect(
+			string.find(said, `{#guns * #OLD} coats for {count} guns. `, 1, true) ~= nil,
+			"the old files are counted alone"
+		)
+		S.expect(
+			#ours == 1 and string.find(ours[1], `are in, for {count} guns`, 1, true) ~= nil,
+			"and the six too"
+		)
+		S.expect(said4() == 0, "nobody hears of guns that are not in the game")
+
+		S.log("── the five are in")
+		NewGuns.settle(table.clone(NewGuns.Ids))
+		local number, line = said4()
+		S.expect(
+			number == 1 and string.find(line, "are in, for 5 of them", 1, true) ~= nil,
+			"their paint is in"
+		)
+		all("Paint-4", function(paint)
+			return paint.pattern
+		end)
+		for _, id in NewGuns.Ids do
+			S.expect(
+				worn(id, "Tiger")[1] == "Tiger" and worn(id, "Bone")[1] == "Solid",
+				"%s: the old paints too",
+				id
+			)
+			local gun, part = Instance.new("Model"), Instance.new("MeshPart")
+			part.Name = `{id}_Barrel`
+			part.Parent = gun
+			GunPaint.apply(gun, id, "Gold")
+			local look = part:FindFirstChildOfClass("SurfaceAppearance")
+			S.expect(look and look.Name == `{id}|Gilt`, "%s: the gold is on it", id)
+			gun:Destroy()
+		end
+
+		S.log("── the five are in, and their paint is not")
+		fresh()
+		file("Paint-1", OLD)
+		file("Paint-3", NEW)
+		first()
+		S.expect(
+			string.find(said, `{#guns * #OLD} coats for {count} guns. `, 1, true) ~= nil,
+			"nobody is sent for the old files"
+		)
+		S.expect(#ours == 1 and string.find(ours[1], "are in", 1, true) ~= nil, "nor for the six")
+		number, line = said4()
+		S.expect(
+			number == 1 and string.find(line, "until Paint-4.glb is imported", 1, true) ~= nil,
+			"it names the file"
+		)
+		S.expect(
+			string.find(line, "MAC10, P90, DesertEagle, LeverAction, Crossbow", 1, true) ~= nil,
+			"and the guns"
+		)
+		for _, id in NewGuns.Ids do
+			S.expect(worn(id, "Tiger")[1] == "flat", "%s: one plain color", id)
+		end
+
+		S.log("── Paint-4 without its pictures")
+		fresh()
+		file("Paint-1", OLD)
+		file("Paint-3", NEW)
+		file("Paint-4", EVERY, { guns = NewGuns.Ids, gray = true })
+		first()
+		S.expect(
+			not string.find(said, "without their textures", 1, true),
+			"the old files are not blamed for it"
+		)
+		number, line = said4()
+		S.expect(number == 1 and string.find(line, "Import Paint-4.glb again", 1, true) ~= nil, "it says so")
+		NewGuns.settle({})
 		fresh()
 	end,
 }

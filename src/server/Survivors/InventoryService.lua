@@ -192,6 +192,10 @@ local function sweepDrops()
 	table.clear(drops)
 end
 
+--[[ Every golden gun on the floor (Round/FindService), and `gold` on the entry of whoever has it: a
+     coat of gold from the workbench says nothing about which gun is the round's. ]]
+local golds: { [Instance]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+
 --[[ `exclude` is the player who has already heard this one locally. See the
      note on leaving a listener out in AudioService: the reloading player's own
      client plays every reload cue flat and immediately on the frame they press
@@ -557,12 +561,15 @@ end
 	one that got smaller what does not fit any more goes back to the spare rounds: with
 	endless ones there is nothing to put back. A reload that was running was for the other
 	magazine and is over; new paint or a new name disturbs nothing.
+
+	The golden gun of a round is nobody's own: whoever changes theirs of that kind at the workbench finds the
+	change on theirs, in the next round, and this one stays gold.
 ]]
 function InventoryService:setBuild(player: Player, slot: string, text: string?, tag: string?): boolean
 	local record = records[player]
 	local entry = record and record.slots[slot]
 	local definition = entry and definitionOf(entry)
-	if not definition then
+	if not definition or entry.gold then
 		return false
 	end
 	local new = weaponEntry(definition, entry.ammo, entry.reserve, text, tag)
@@ -1165,6 +1172,9 @@ function InventoryService:dropWeapon(player: Player, slot: string, aside: number
 	end
 	model.Parent = Workspace
 	drops[model] = true
+	if entry.gold then
+		golds[model] = true
+	end
 
 	self:_clearSlot(record, slot)
 	return model
@@ -1253,6 +1263,9 @@ function InventoryService:pickup(player: Player, model: Instance): boolean
 
 	if not granted then
 		return false
+	end
+	if golds[model] or model:GetAttribute(PICKUP.Gold) == true then
+		record.slots[slot].gold = true
 	end
 
 	-- Before the Destroy, not after: a listener that wants to know where this
@@ -1360,6 +1373,28 @@ function InventoryService:_spill(player: Player)
 	for _, slot in { Enums.Slot.Throwable, Enums.Slot.Health, Enums.Slot.Pills } do
 		if record.slots[slot] and self:dropWeapon(player, slot, count * SPILL_APART) then
 			count += 1
+		end
+	end
+end
+
+--[[ The golden gun of a Classic round stays in the round. It went with the first who died with it, or
+     closed the game, and nobody else had anything of it. Where there is no floor under
+     them (a pit, or a body that has left the map) FindService puts it where it was found. ]]
+function InventoryService:leaveGold(player: Player)
+	local record = records[player]
+	local finds = Registry.find("FindService")
+	if not record or not finds or not finds:stays() then
+		return
+	end
+	for slot, entry in table.clone(record.slots) do
+		if entry.gold then
+			local root = rootOf(player)
+			local floor = root
+				and Workspace:Raycast(root.Position, Vector3.new(0, -DROP_PROBE, 0), dropParams)
+			local model = self:dropWeapon(player, slot)
+			if model then
+				finds:left(player, model, not floor)
+			end
 		end
 	end
 end
@@ -1559,6 +1594,7 @@ function InventoryService:init()
 		self:_ensureRecord(player)
 	end)
 	serviceTrove:connect(Players.PlayerRemoving, function(player)
+		self:leaveGold(player)
 		self:_destroyRecord(player)
 	end)
 	for _, player in Players:GetPlayers() do
@@ -1573,6 +1609,7 @@ function InventoryService:start()
 		if Rivals.isOn() then
 			self:_spill(player)
 		end
+		self:leaveGold(player)
 		self:clearAll(player)
 	end))
 

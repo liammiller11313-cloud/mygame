@@ -368,7 +368,7 @@ end
 -- The cheapest gun, blade or club that is for sale and not theirs; with `rich`, that they can pay for.
 local function cheapest(rich: boolean): any
 	local best = nil
-	for _, entry in EconomyConfig.Catalogue do
+	for _, entry in EconomyConfig.stock() do
 		if
 			ask("ProfileController", "canPin", entry.id) == true
 			and (not rich or ask("ProfileController", "canAfford", entry.id) == true)

@@ -267,6 +267,60 @@ local Jockey = {
 		},
 	},
 
+	gaits = {
+		-- Hop, hop, away from them, with both hands up and its face in theirs.
+		back = {
+			back = true,
+			stride = 5,
+			speed = 15,
+			least = 0.6,
+			feet = {
+				R = { down = 0, up = 0.38, ahead = 0.1, lift = 0.7, out = 0.42, heel = 8, toe = 26 },
+				L = { down = 0.1, up = 0.48, ahead = 0.1, lift = 0.7, out = 0.42, heel = 8, toe = 26 },
+			},
+			keys = {
+				{
+					at = 0,
+					pose = {
+						hips = { 0.05, -0.7, 0.3 },
+						r6_hips = { 0.05, -0.35, 0.3 },
+						trunk = { -36, 0, -3 },
+						waist = { -22, 5, 0 },
+						neck = { 52, -8, 10 },
+						shoulderR = { 92, 0, 40 },
+						elbowR = 104,
+						shoulderL = { 84, 0, -38 },
+						elbowL = 108,
+					},
+				},
+				{
+					at = 0.24,
+					pose = {
+						hips = { 0, -0.95, 0.35 },
+						r6_hips = { 0, -0.2, 0.35 },
+						trunk = { -42, 0, 0 },
+						neck = { 60, 0, -6 },
+						shoulderR = { 76, 0, 34 },
+						shoulderL = { 70, 0, -32 },
+					},
+				},
+				{
+					at = 0.5,
+					pose = {
+						hips = { -0.05, -0.45, 0.25 },
+						r6_hips = { -0.05, -0.35, 0.25 },
+						trunk = { -32, 0, 3 },
+						waist = { -18, -5, 0 },
+						neck = { 46, 8, -10 },
+						shoulderR = { 108, 0, 50 },
+						shoulderL = { 100, 0, -48 },
+					},
+				},
+				{ at = 0.76, pose = { hips = { 0, -0.2, 0.25 }, trunk = { -32, 0, 0 } } },
+			},
+		},
+	},
+
 	acts = {
 		-- Down on its heels, the arms far back.
 		gather = {
@@ -664,6 +718,16 @@ local Jockey = {
 					pose = { hips = { 0, -0.7, 0.25 }, trunk = { -46, 0, 0 }, neck = { 62, 0, 0 } },
 				},
 			},
+		},
+
+		-- Too near for what it is about to do: it makes room, and does not take its eyes off them.
+		back = {
+			gait = "back",
+			into = 0.14,
+			out = 0.16,
+			hold = true,
+			still = true,
+			keys = { { at = 0 } },
 		},
 	},
 }

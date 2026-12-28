@@ -91,6 +91,16 @@
 	height, falls back to GetGuiInset's height and no horizontal answer (left
 	0, right the screen's width), which is what every screen assumed before.
 
+	Nobody says whether that Rect counts from the corner of the glass or from
+	the corner inside the notch, and this game had it both ways: five screens
+	took the notch off it again, the others did not. GetInsetArea gives the
+	same strip in the coordinates the notch is given in, so read() measures it
+	from there, and what it answers counts from the corner of a ScreenGui that
+	keeps clear of the notch, which is where every screen here lays itself out
+	from. Nobody takes anything off it. Where the two do not agree on how wide
+	the strip is, the Rect is taken as it stands: too far in at worst, and
+	never under the buttons.
+
 	── THE CONSOLE'S FIVE PERCENT ──────────────────────────────────────────────
 	A television may lose the outer edge of the picture to overscan, and
 	consoles ask for anything that must be read to stay inside a title-safe
@@ -137,10 +147,14 @@ local TURN_SETTLE = 0.5
      32-bit number, so a third and two thirds need not make a whole. ]]
 local SCALE_SLACK = 0.001
 
+-- How far Roblox's two answers for the free strip of its bar may differ in width and still be the same strip.
+local STRIP_SLACK = 24
+
 --[[ What Roblox answers for the size of a ScreenGui it has never drawn, on every screen. ]]
 local NEVER_DRAWN = Vector2.new(800, 600)
 
 export type Insets = {
+	-- All of them from the corner inside the notch, where a screen's own layout begins.
 	-- The bottom edge of Roblox's top bar (0 when there is none).
 	top: number,
 	-- The right edge of Roblox's buttons on the left (0 when unknown).
@@ -220,6 +234,28 @@ local function deviceEdges(): Edges?
 		top = math.max(safe.Min.Y - full.Min.Y, 0),
 		right = math.max(full.Max.X - safe.Max.X, 0),
 		bottom = math.max(full.Max.Y - safe.Max.Y, 0),
+	}
+end
+
+--[[ Where the free strip of Roblox's bar lies, in REAL px from the corner inside the notch, or nil if it cannot be
+     had that way. `wide` is how wide TopbarInset says it is. ]]
+local function freeStrip(wide: number): Edges?
+	local ok, strip, safe = pcall(function()
+		local service = GuiService :: any
+		return service:GetInsetArea(Enum.ScreenInsets.TopbarSafeInsets),
+			service:GetInsetArea(Enum.ScreenInsets.DeviceSafeInsets)
+	end)
+	if not ok or typeof(strip) ~= "Rect" or typeof(safe) ~= "Rect" then
+		return nil
+	end
+	if strip.Height <= 0 or strip.Height > safe.Height / 2 or math.abs(strip.Width - wide) > STRIP_SLACK then
+		return nil
+	end
+	return {
+		left = strip.Min.X - safe.Min.X,
+		top = strip.Min.Y - safe.Min.Y,
+		right = strip.Max.X - safe.Min.X,
+		bottom = strip.Max.Y - safe.Min.Y,
 	}
 end
 
@@ -380,9 +416,10 @@ function SafeArea.read(): Insets
 		return GuiService.TopbarInset
 	end)
 	if ok and typeof(rect) == "Rect" and rect.Height > 0 then
-		top = rect.Max.Y / scale
-		left = rect.Min.X / scale
-		right = rect.Max.X / scale
+		local strip = freeStrip(rect.Width)
+		top = (if strip then strip.bottom else rect.Max.Y) / scale
+		left = (if strip then strip.left else rect.Min.X) / scale
+		right = (if strip then strip.right else rect.Max.X) / scale
 	else
 		top = GuiService:GetGuiInset().Y / scale
 	end

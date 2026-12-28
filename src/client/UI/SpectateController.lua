@@ -173,6 +173,8 @@ local state = {
 	fallen = false,
 	-- And out of it, with that mode's own card up (RivalsController): this one waits.
 	covered = false,
+	-- The death card is up and says when they are back, so this one does not say it as well.
+	told = false,
 	--[[ A cutscene owns the camera (setCinematic). Nothing here writes to it,
 	     and the watching label stays down, until the cutscene lets go. ]]
 	cinematic = false,
@@ -301,10 +303,17 @@ local function hintText(): string
 	return string.format("%s NEXT   %s BACK", nextGlyph, backGlyph)
 end
 
+-- Whether this player's own card (OverlayController) is up, which names the lives and the way back first.
+local function deathCardUp(): boolean
+	local overlay = Registry.find("OverlayController")
+	return overlay ~= nil and typeof(overlay.getCardBox) == "function" and overlay:getCardBox() ~= nil
+end
+
 -- Below, with the rest of the card's height, which redraw can change.
 local claimTop: () -> ()
 
 local function redraw()
+	state.told = deathCardUp()
 	local target = state.target
 	--[[ Which of the two ways there is no way back matters to the player reading
 	     it: waiting for a rescue is something a teammate can still fix, and being
@@ -356,7 +365,11 @@ local function redraw()
 
 	-- Only for a death: somebody late or only watching has no lives to count.
 	local back = ""
-	if not state.late and Attributes.get(player, PA.State, STATE.Spectating) == STATE.Dead then
+	if
+		not state.late
+		and not state.told
+		and Attributes.get(player, PA.State, STATE.Spectating) == STATE.Dead
+	then
 		local way = DeathNotice.wayBack(player)
 		if way ~= "" then
 			back = way .. " \194\183 " .. DeathNotice.lives(player)
@@ -545,6 +558,11 @@ local function update()
 			humanoid = subjectOf(state.target)
 			redraw()
 		end
+	end
+
+	-- The death card has gone, or is back for somebody who helps: what it says is said once.
+	if state.told ~= deathCardUp() then
+		redraw()
 	end
 
 	--[[ The seconds on the late card, and what a dead player is waiting for, which is

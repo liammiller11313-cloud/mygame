@@ -592,6 +592,83 @@ local GunSeats: { [string]: { [string]: Seat } } = {
 		Charm = { at = at(-0.2282, 0.6, -1), size = 1.3 },
 		Plate = { at = turned(-0.225, 0.6697, -0.07, 0, 0, 1, 0, 1, 0, -1, 0, 0), wide = 0.62, high = 0.13 },
 	},
+	MAC10 = {
+		Muzzle = { at = at(0, 0.405, -1.086), size = 1.25 },
+		Suppressor = { at = at(0, 0.405, -0.881), size = 1.25 },
+		Mag = { at = at(0, -1.017, -0.016), on = "Mag", wide = 0.18, deep = 0.25, size = 0.8 },
+		Charm = { at = at(-0.1605, 0.26, -0.66), size = 0.9 },
+		Plate = { at = turned(-0.159, 0.3, 0.18, 0, 0, 1, 0, 1, 0, -1, 0, 0), wide = 0.5, high = 0.1 },
+	},
+	P90 = {
+		Muzzle = { at = at(0, 0.3717, -1.1906), size = 1.12 },
+		Side = {
+			at = turned(-0.137, 0.385, -0.96, 0, 1, 0, -1, 0, 0, 0, 0, 1),
+			base = "RailBase",
+			long = 0.36,
+		},
+		Mag = {
+			at = turned(0, 0.52, -1.116, 1, 0, 0, 0, 0, -1, 0, 1, 0),
+			on = "Mag",
+			wide = 0.29,
+			deep = 0.22,
+			size = 0.8,
+		},
+		Charm = { at = at(-0.1685, 0.3, -0.99), size = 1 },
+		Plate = { at = turned(-0.1625, 0.3765, 0.37, 0, 0, 1, 0, 1, 0, -1, 0, 0), wide = 0.62, high = 0.13 },
+	},
+	DesertEagle = {
+		Sight = { at = at(0, 0.6091, -0.66), hide = { "SightRear" }, eye = -0.2818, size = 0.7 },
+		Muzzle = { at = at(0, 0.507, -1.4518), size = 1.1 },
+		Mag = { at = at(0, -0.4381, 0.052), on = "Mag", wide = 0.1714, deep = 0.3952, size = 0.6 },
+		Charm = { at = at(-0.0991, 0.22, -0.98), size = 0.72 },
+		Plate = {
+			at = turned(-0.108, 0.4244, -0.3518, 0, 0, 1, 0, 1, 0, -1, 0, 0),
+			on = "Slide",
+			wide = 0.4,
+			high = 0.085,
+		},
+	},
+	LeverAction = {
+		Butt = {
+			at = turned(0, 0.3573, 1.4746, 1, 0, 0, 0, 0.9989, -0.0467, 0, 0.0467, 0.9989),
+			wide = 0.2069,
+			high = 0.6607,
+		},
+		Comb = {
+			at = turned(0, 0.7607, 0.77, 1, 0, 0, 0, 0.9951, -0.0986, 0, 0.0986, 0.9951),
+			long = 0.6,
+			wide = 0.1558,
+			high = 0.09,
+		},
+		Charm = { at = at(-0.108, 0.66, -1.3), size = 1.2 },
+		Plate = { at = turned(-0.1042, 0.825, -2.47, 0, 0, 1, 0, 1, 0, -1, 0, 0), wide = 0.62, high = 0.1 },
+	},
+	Crossbow = {
+		Sight = {
+			at = at(0, 0.823, -0.6),
+			hide = { "Sight" },
+			base = "RailBase",
+			long = 0.5,
+			eye = -0.35,
+			size = 1.25,
+		},
+		Scope = {
+			at = at(0, 0.823, -0.46),
+			hide = { "Sight" },
+			base = "RailBase",
+			long = 0.98,
+			eye = -0.21,
+			size = 1.25,
+		},
+		Butt = { at = turned(0, 0.24, 1.482, 1, 0, 0, 0, 1, 0.0015, 0, -0.0015, 1), wide = 0.23, high = 0.73 },
+		Comb = {
+			at = turned(0, 0.6109, 1.04, 1, 0, 0, 0, 0.9989, -0.0464, 0, 0.0464, 0.9989),
+			wide = 0.2722,
+			high = 0.09,
+		},
+		Charm = { at = at(-0.1475, 0.42, -1), size = 1.2 },
+		Plate = { at = turned(-0.1206, 0.057, 0.87, 0, 0, 1, 0, 1, 0, -1, 0, 0), wide = 0.62, high = 0.13 },
+	},
 }
 
 for _, seats in GunSeats do

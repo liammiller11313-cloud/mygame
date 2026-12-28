@@ -92,7 +92,9 @@ local AudioConfig = require(Shared.Config.AudioConfig)
 local Enums = require(Shared.Enums)
 local EconomyConfig = require(Shared.Config.EconomyConfig)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
+local GunBuild = require(Shared.Util.GunBuild)
 local GunsmithConfig = require(Shared.Config.GunsmithConfig)
+local NewGuns = require(Shared.Util.NewGuns)
 local PassConfig = require(Shared.Config.PassConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
@@ -289,6 +291,8 @@ local function statValue(definition: any, key: string): number?
 		if perShell > 0 and magSize > 0 then
 			return magSize * perShell + value
 		end
+	elseif key == "rpm" then
+		return GunBuild.rate(definition)
 	elseif key == "damage" and not isMelee(definition) then
 		local pellets = tonumber(definition.pellets) or 1
 		-- And the blast, which is the weapon where there is one: an RPG-7 said it did 60.
@@ -305,7 +309,7 @@ local function extremesOf(stats: any, wantMelee: boolean): { [string]: { min: nu
 	--[[ Over what the shop SELLS, not every weapon in the game. Vault specials
 	     and pass-only classics set ranges nothing for sale approaches, and the
 	     hardest-hitting gun on the shelf drew two thirds of DAMAGE. ]]
-	for _, entry in EconomyConfig.Catalogue do
+	for _, entry in EconomyConfig.stock() do
 		local definition = if entry.soon then nil else WeaponConfig.get(entry.id)
 		--[[ Neither family. A weapon that sets a range nothing else can approach
 		     is a weapon that has redefined the scale for everybody else. ]]
@@ -329,14 +333,18 @@ local function extremesOf(stats: any, wantMelee: boolean): { [string]: { min: nu
 	return out
 end
 
-local GUN_EXTREMES = extremesOf(GUN_STATS, false)
+local gunExtremes = extremesOf(GUN_STATS, false)
 local MELEE_EXTREMES = extremesOf(MELEE_STATS, true)
+-- (A gun that needs its file can come after this one has loaded: see Util/NewGuns.)
+NewGuns.changed:connect(function()
+	gunExtremes = extremesOf(GUN_STATS, false)
+end)
 
 --[[ Where a weapon sits between its own family's worst and best for one stat,
      0-1. Inverted stats are flipped so a full row always means "good". ]]
 local function statFraction(definition: any, stat: any): number
 	local value = statValue(definition, stat.key)
-	local range = (if isMelee(definition) then MELEE_EXTREMES else GUN_EXTREMES)[stat.key]
+	local range = (if isMelee(definition) then MELEE_EXTREMES else gunExtremes)[stat.key]
 	if typeof(value) ~= "number" or not range or range.max <= range.min then
 		return 0
 	end
@@ -375,6 +383,27 @@ local function passes(): any
 	return Registry.find("PassController")
 end
 
+-- The passes there are to look at: not one that is off sale, unless it is theirs.
+local function offeredPasses(): { any }
+	local store, out = passes(), {}
+	for _, pass in PassConfig.Passes do
+		if not store or store:isOffered(pass.id) then
+			table.insert(out, pass)
+		end
+	end
+	return out
+end
+
+-- The tabs that have something in them.
+local function categories(): { string }
+	local out = table.clone(EconomyConfig.Categories)
+	local at = table.find(out, PASS_CATEGORY)
+	if at and #offeredPasses() == 0 then
+		table.remove(out, at)
+	end
+	return out
+end
+
 --[[ The PassConfig entry `state.selected` names, or nil for a weapon. One
      lookup, so nothing else in the file has to know that the two catalogues
      share an id space by not overlapping. ]]
@@ -402,7 +431,7 @@ local function passStatus(pass: any): (string, Color3, boolean)
 	if not store:isKnown(pass.id) then
 		return "CHECKING…", COLOR.TextDim, false
 	end
-	return PassConfig.format(pass.robux), COLOR.Accent, true
+	return store:priceText(pass.id), COLOR.Accent, true
 end
 
 --[[ The name to print for a catalogue entry: the weapon's own if it is real,
@@ -687,8 +716,9 @@ local function refreshPrice()
 	local yours = isYours(state.selected)
 	local pass = selectedPass()
 	local price = EconomyConfig.priceOf(state.selected)
+	local passStore = passes()
 	local text = if pass
-		then PassConfig.format(pass.robux)
+		then (if passStore then passStore:priceText(pass.id) else PassConfig.format(pass.robux))
 		elseif price == nil then "SOON"
 		elseif price <= 0 then "FREE"
 		else EconomyConfig.format(price)
@@ -882,15 +912,31 @@ local function firstPick(entries: { any }): string?
 	return rack:first()
 end
 
+-- The tabs that have something in them, side by side, and the list of them.
+local function placeTabs(): { string }
+	local shown = categories()
+	for _, tab in tabs do
+		local index = table.find(shown, tab.category)
+		tab.button.Visible = index ~= nil
+		if index then
+			-- Only the share of the row: the rest of both is what a thumb was given on top (Widgets.reach).
+			local size, at = tab.button.Size, tab.button.Position
+			tab.button.Size = UDim2.new(1 / #shown, size.X.Offset, size.Y.Scale, size.Y.Offset)
+			tab.button.Position = UDim2.new((index - 1) / #shown, at.X.Offset, at.Y.Scale, at.Y.Offset)
+		end
+	end
+	return shown
+end
+
 local function renderCategory(category: string)
+	local shown = placeTabs()
+	category = if table.find(shown, category) then category else shown[1]
 	state.category = category
 	--[[ The one place the two catalogues meet. The rack needs an `id` and a name
 	     and a PassConfig entry has both, so a pass hangs on the same kind of hook
 	     as a rifle — only where the list comes from differs, and statusOf already
 	     knows how to price each. ]]
-	local entries = if category == PASS_CATEGORY
-		then PassConfig.Passes
-		else EconomyConfig.inCategory(category)
+	local entries = if category == PASS_CATEGORY then offeredPasses() else EconomyConfig.inCategory(category)
 	rack:fill(entries)
 	for _, tab in tabs do
 		tab.choose(tab.category == category)
@@ -1104,6 +1150,9 @@ local function buildTab(category: string, index: number, total: number)
 			renderCategory(category)
 		end
 	end)
+	-- As far up as down: to the first shelf, and to the foot of the line with the title.
+	local reach = math.max(PANEL.Thumb - TAB_HEIGHT, 0) / 2
+	Widgets.reach(tab.button, reach, reach)
 	table.insert(tabs, tab)
 end
 
@@ -1231,9 +1280,11 @@ local function build()
 	ui.title.Text = "SHOP"
 
 	ui.close = Widgets.button(front, "Close")
-	ui.close.BackgroundColor3 = COLOR.Background
-	ui.close.BackgroundTransparency = 0.35
-	local closeEdge = Widgets.edge(ui.close, SHAPE.Row)
+	Widgets.round(ui.close, SHAPE.Row)
+	ui.closeFace = Widgets.face(ui.close)
+	ui.closeFace.BackgroundColor3 = COLOR.Background
+	ui.closeFace.BackgroundTransparency = 0.35
+	local closeEdge = Widgets.edge(ui.closeFace, SHAPE.Row)
 	Widgets.outlineHover(trove, ui.close, closeEdge)
 	ui.closeLabel = Widgets.label(ui.close, "Label", FONT.Heading, TEXT.Body, COLOR.TextPrimary)
 	ui.closeLabel.Size = UDim2.fromScale(1, 1)
@@ -1294,7 +1345,7 @@ local function layout()
 	if wide <= 0 or tall <= 0 then
 		return
 	end
-	local insets, edges = SafeArea.read(), SafeArea.edges()
+	local insets = SafeArea.read()
 	local compact = tall < SHOP.Compact
 	ui.compact = compact
 	local side = math.max(if compact then 12 else math.clamp(wide * 0.022, 20, 40), insets.titleSafeX)
@@ -1302,8 +1353,8 @@ local function layout()
 	local right = wide - side
 
 	-- ── the top ──
-	-- Clear of Roblox's own buttons, which both of these are measured from the glass.
-	local bar, buttons = insets.top - edges.top, insets.left - edges.left
+	-- Clear of Roblox's own buttons.
+	local bar, buttons = insets.top, insets.left
 	local header = math.max(if compact then 64 else 84, bar + 4)
 	local titleSize = if compact then 32 else 46
 	ui.title.TextSize = titleSize
@@ -1313,6 +1364,7 @@ local function layout()
 	local closeWide, closeTall = if compact then 88 else 108, if compact then 48 else 46
 	ui.close.Position = UDim2.fromOffset(right - closeWide, (header - closeTall) * 0.5)
 	ui.close.Size = UDim2.fromOffset(closeWide, closeTall)
+	Widgets.reach(ui.close, math.max(PANEL.Thumb - closeTall, 0), 0)
 	local moneyRight = right - closeWide - (if compact then 14 else 26)
 	local money = if compact then 28 else 42
 	ui.balance.TextSize = money
@@ -1458,8 +1510,8 @@ local function refreshClose()
 	local waiting = Covering.voteWaiting()
 	ui.closeLabel.Text = if waiting then "VOTE NOW" else "CLOSE"
 	ui.closeLabel.TextColor3 = if waiting then COLOR.Background else COLOR.TextPrimary
-	ui.close.BackgroundColor3 = if waiting then COLOR.Accent else COLOR.Background
-	ui.close.BackgroundTransparency = if waiting then 0 else 0.35
+	ui.closeFace.BackgroundColor3 = if waiting then COLOR.Accent else COLOR.Background
+	ui.closeFace.BackgroundTransparency = if waiting then 0 else 0.35
 end
 
 -- ── public API ──────────────────────────────────────────────────────────────
@@ -1668,6 +1720,19 @@ function ShopController:start()
 				UiSound.play(AudioConfig.UI.WaveCleared)
 				showMessage("PURCHASED", COLOR.Accent)
 			end
+			--[[ One that turned out to be off sale leaves the wall, and one that
+			     turned out to be theirs comes back to it. The tabs with it. ]]
+			local hung = 0
+			for _, pass in PassConfig.Passes do
+				hung += if rack.byId[pass.id] then 1 else 0
+			end
+			if state.category == PASS_CATEGORY and hung ~= #offeredPasses() then
+				renderCategory(state.category)
+				GamepadFocus.capture(rack:buttonOf(state.selected))
+			else
+				-- Somebody at the guns keeps the one they are looking at.
+				placeTabs()
+			end
 			refresh()
 			--[[ The pass on show just became theirs: the same tag torn off and the
 			     same stamp a gun gets. No roll, because Robux never touch the
@@ -1747,7 +1812,7 @@ function ShopController:start()
 	end))
 	trove:add(TabKeys.on(gui, ui.tabs, function(step: number)
 		UiSound.play(AudioConfig.UI.MenuHover)
-		renderCategory(TabKeys.beside(EconomyConfig.Categories, state.category, step))
+		renderCategory(TabKeys.beside(categories(), state.category, step))
 		return rack:buttonOf(state.selected)
 	end))
 end

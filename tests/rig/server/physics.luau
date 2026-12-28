@@ -189,6 +189,7 @@ return function(core: any, W: any)
 			if type(position) ~= "vector" then
 				error("Argument 1 missing or nil", 2)
 			end
+			I.sayNoNumber(position, "Humanoid:MoveTo")
 			local h = stateOf(self)
 			h.walkTo, h.walkPart, h.walkSince = position, part, S.now
 			h.heading = ZERO
@@ -197,6 +198,7 @@ return function(core: any, W: any)
 		end,
 		Move = function(self, direction, _relative)
 			local h = stateOf(self)
+			I.sayNoNumber(direction, "Humanoid:Move")
 			h.walkTo = nil
 			h.idle = false
 			local length = magnitude(direction)
@@ -235,14 +237,22 @@ return function(core: any, W: any)
 		GetStateEnabled = function(self, state)
 			return not stateOf(self).off[A.checkFor("Enum:HumanoidStateType")(state)]
 		end,
+		--[[ True from the press until the jump is taken or the key let go. In the air, or with no power to jump, there
+		     is no jump, and whoever listens hears of the press all the same: a special's attack in VERSUS is one. ]]
 		Jump = {
-			get = function()
-				return false
+			get = function(self)
+				return stateOf(self).pressed == true
 			end,
 			set = function(self, value)
 				local h = stateOf(self)
-				if value and h.grounded and self.JumpPower > 0 then
+				if (h.pressed == true) ~= value then
+					h.pressed = value
+					I.notify(self, "Jump")
+				end
+				if h.pressed and h.grounded and self.JumpPower > 0 then
 					self:ChangeState(STATE.Jumping)
+					h.pressed = false
+					I.notify(self, "Jump")
 				end
 			end,
 		},

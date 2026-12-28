@@ -173,7 +173,7 @@ REGION = {k: float(v) for k, v in re.findall(r"\[Enums\.HitRegion\.(\w+)\] = ([\
 rule("headshotAlwaysKills = true" not in read("InfectedConfig.lua"), "a head shot kills whatever the gun does: the numbers below mean nothing")
 HEADS = {"Rifle": 2, "LMG": 2, "Marksman": 1, "SMG": 2, "Pistol": 2}
 # The slow heavy ones of a class do it with one, the ones that spray with three.
-OWN_HEADS = {"Magnum357": 1, "M16A4": 1, "HK417": 1, "Glock18": 3, "PPSh41": 3, "MP7A1": 3}
+OWN_HEADS = {"Magnum357": 1, "DesertEagle": 1, "M16A4": 1, "HK417": 1, "Glock18": 3, "MAC10": 3, "PPSh41": 3, "MP7A1": 3}
 CHEST = {"Rifle": (3, 4), "LMG": (3, 4), "Marksman": (1, 2), "SMG": (4, 6), "Pistol": (2, 7)}
 for name, gun in of(*CHEST).items():
     if name == "FlareGun":
@@ -257,7 +257,7 @@ HANDLING = set(
     "aimTime spreadAim spreadHip spreadMoving bloomPerShot bloomRecovery drawTime aimWalkSpeedScale walkSpeedScale "
     "muzzleFlashSize recoilVertical recoilHorizontal kickback falloffStart falloffEnd magSize reloadTime reloadPerShell rpm".split()
 )
-rule(len(parts) >= 20 and len(bench) >= 31, f"only {len(parts)} parts and {len(bench)} guns were read out of GunsmithConfig")
+rule(len(parts) >= 20 and len(bench) >= 36, f"only {len(parts)} parts and {len(bench)} guns were read out of GunsmithConfig")
 for name, part in parts.items():
     rule(part["costs"], f"{name} costs nothing but money: whoever has bought it has a better gun, and that is all there is to it")
     rule(part["gives"] or part["more"], f"{name} gives nothing")

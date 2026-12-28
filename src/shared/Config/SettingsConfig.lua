@@ -119,7 +119,7 @@ SettingsConfig.Definitions = table.freeze({
 		kind = "choice",
 		options = { "HIGH", "MEDIUM", "LOW" },
 		default = "HIGH",
-		blurb = "How much blood, debris and particle the game draws.",
+		blurb = "How much blood, debris and other effects the game draws.",
 	},
 	{
 		key = "gore",

@@ -1142,11 +1142,21 @@ GameModeConfig.Matchmaking = table.freeze({
 	     has to stay under PostRoundDuration. PLAY AGAIN and MAIN MENU are up after two seconds,
 	     for whoever will not wait. ]]
 	CampaignResultsDuration = 20,
+	--[[ And after the last half of a VERSUS match that the survivors did not see the end of. The server says who has
+	     won the match a moment after that poster is up, and nothing else says it. No vote follows this one either. ]]
+	MatchResultsDuration = 14,
 	PostRoundDuration = 30, -- results, then the vote, then back to the lobby
 
 	MemoryStoreMapName = "FL_OpenRounds",
 	MemoryStoreTtl = 90, -- seconds; a server must re-advertise inside this window
 	AdvertiseInterval = 30,
+	--[[ The list of servers somebody opens: how many pages of a hundred are read for it, so that
+	     it is the best of all there are and not of the fullest two dozen, and how many of
+	     them are shown. No pages is the list as it was: one read, of 24. ]]
+	ListPages = 5,
+	ListShown = 24,
+	-- Whether somebody who has not picked a mode is a vote for the default while others have picked one.
+	SilenceCounts = false,
 	-- QUICK MATCH: how often somebody who waits looks at the other servers again, and after
 	-- how long they are told that nobody is around. It goes on looking either way.
 	SearchBrowseEvery = 6,
@@ -1198,11 +1208,13 @@ GameModeConfig.Matchmaking = table.freeze({
 })
 
 --[[ How long the results have the screen after a round of `mode`: when the server sends the
-     team home or opens the vote, and what the poster's own clock counts to. ]]
-function GameModeConfig.resultsTime(mode: string): number
+     team home or opens the vote, and what the poster's own clock counts to. `wiped`: the
+     survivors did not make it, and nobody votes. ]]
+function GameModeConfig.resultsTime(mode: string, wiped: boolean?): number
 	local times = GameModeConfig.Matchmaking
 	return if mode == GameModeConfig.Modes.Campaign
 		then times.CampaignResultsDuration
+		elseif mode == GameModeConfig.Modes.Versus and wiped then times.MatchResultsDuration
 		else times.ResultsDuration
 end
 

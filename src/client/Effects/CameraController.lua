@@ -1467,7 +1467,11 @@ function CameraController:start()
 		local written = state.written
 		state.written = nil
 		if camera and written and camera.CFrame == written then
-			camera.CFrame = camera.CFrame * state.applied:Inverse()
+			--[[ Straightened: with no body to look out of, as in the menu, Roblox's camera leaves the CFrame as it
+			     finds it. Taking back and putting on again then has three times the rounding of one frame in the
+			     next, and half a second later the camera has no place at all, for good. Roblox straightens what a
+			     part is given and says nothing of cameras. ]]
+			camera.CFrame = (camera.CFrame * state.applied:Inverse()):Orthonormalize()
 		end
 		state.applied = CFrame.identity
 		-- What Roblox is about to turn: see scaleLook.

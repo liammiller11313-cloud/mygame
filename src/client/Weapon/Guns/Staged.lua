@@ -1,7 +1,7 @@
 --!strict
 --[[
 	Staged — the guns that are loaded like no other: the revolver, the flare gun, the launchers, the
-	machine guns with a belt, the rifle with a bolt.
+	machine guns with a belt, the rifle with a bolt, the crossbow.
 
 	What each of them does is written down in Guns/Plays, as scenes: when which piece moves and how
 	far, where either hand is, what it carries, how the gun is held and what is heard. A scene is
@@ -84,6 +84,8 @@ local state = {
 -- What can be seen just now of the pieces that cannot always be.
 local seen: { [string]: boolean } = {}
 local often: { [string]: boolean } = {}
+-- And of those, what is only there while nothing is loaded.
+local spent: { [string]: boolean } = {}
 
 local function rest()
 	state.ammo = -1
@@ -104,6 +106,7 @@ local function rest()
 	table.clear(state.fell)
 	table.clear(seen)
 	table.clear(often)
+	table.clear(spent)
 	state.pose = { 0, 0, 0, 0, 0, 0 }
 	state.turn = IDENTITY
 	state.place = Vector3.zero
@@ -187,6 +190,13 @@ function Staged.start(rig: Rig, magazine: number, one: boolean)
 			often[scene.each.piece] = false
 		end
 	end
+	-- A gun that has a thing only once has that one always, however it looks.
+	for name, other in play.spent or {} do
+		local twice = rig.pieces[name] ~= nil and rig.pieces[other] ~= nil
+		often[name] = if twice then true else nil
+		often[other] = if twice then true else nil
+		spent[name] = if twice then true else nil
+	end
 end
 
 function Staged.stop()
@@ -253,7 +263,12 @@ local function placeOf(rig: Rig, name: string, hold: Vector3): Vector3
 		return Vector3.zero
 	end
 	local by = Rig.under(rig, called) * Rig.moved(piece, if out then piece.reach else nil)
-	return by * (piece.knob or piece.rest.Position) - hold
+	local point = piece.knob or piece.rest.Position
+	if called == GunPieces.String or called == GunPieces.StringShot then
+		-- (Its middle, where it is caught. It lies in the file as it lies on the gun.)
+		point = piece.knob or point + Vector3.new(0, 0, piece.part.Size.Z / 2)
+	end
+	return by * point - hold
 end
 
 -- Where a hand is at `u`, and whether it is anywhere in the picture.
@@ -420,9 +435,16 @@ function Staged.step(
 
 	movePieces(rig, play, scene, clock, dt, loading)
 	for name, usually in often do
-		seen[name] = usually and (loading or not (play.loaded and play.loaded[name]) or ammo > 0)
+		if spent[name] then
+			seen[name] = not loading and ammo <= 0
+		else
+			seen[name] = usually and (loading or not (play.loaded and play.loaded[name]) or ammo > 0)
+		end
 	end
 	for name, spans in if scene then scene.seen or {} else {} do
+		if often[name] == nil then
+			continue
+		end
 		seen[name] = false
 		for _, span in spans do
 			seen[name] = seen[name] or clock >= span[1] and clock < span[2]

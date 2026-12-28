@@ -506,6 +506,8 @@ AudioConfig.WeaponFire = {
 		sound(ID.PistolShot, 0.72, 0.97, 1.05, 320, 4)
 	),
 	[Enums.Weapon.Magnum357] = sound(ID.RevolverShot, 1.0, 0.94, 1.02, 560, 5),
+	-- The revolver's, a little shorter of breath.
+	[Enums.Weapon.DesertEagle] = sound(ID.RevolverShot, 0.9, 1.06, 1.14, 480, 4),
 	--[[ These four shipped with no row and this table is indexed directly — no
 	     fallback, no warning — so all four fired in silence. The Berettas and the
 	     Glock are the pistol sample pitched up for 9mm; the Sawn-Off is a shotgun
@@ -582,6 +584,15 @@ AudioConfig.WeaponFire = {
 	     again if its own recording is refused. ]]
 	[Enums.Weapon.UMP45] = varied({ ID.SmgFire, ID.UmpShot2, ID.UmpShot3 }, 0.68, 0.92, 0.99, 380, 4),
 	[Enums.Weapon.AKS74U] = sound(ID.AkShot, 0.78, 1.04, 1.12, 420, 4),
+	-- Two more of the same recordings: a bark under the Vector's, and a snap above it.
+	[Enums.Weapon.MAC10] = instead(
+		trimmed(sound(ID.SmgShot, 0.62, 0.93, 0.98, 330, 4), AUTO_SHOT, AUTO_SHOT_FADE),
+		sound(ID.SmgFire, 0.62, 1.06, 1.16, 330, 4)
+	),
+	[Enums.Weapon.P90] = instead(
+		trimmed(sound(ID.SmgShot, 0.56, 1.12, 1.18, 310, 4), AUTO_SHOT, AUTO_SHOT_FADE),
+		sound(ID.SmgFire, 0.56, 1.12, 1.22, 310, 4)
+	),
 
 	-- Rifles: the AR family off one sample, the Kalashnikovs off another.
 	[Enums.Weapon.M4A1] = sound(ID.M4Shot, 0.8, 0.98, 1.04, 420, 4),
@@ -611,6 +622,10 @@ AudioConfig.WeaponFire = {
 	[Enums.Weapon.ScopedMk18] = sound(ID.SniperShot, 0.9, 1.02, 1.06, 620, 5),
 	[Enums.Weapon.M1AEBR] = sound(ID.SniperShot, 1.0, 0.94, 1.0, 700, 5),
 	[Enums.Weapon.MK11] = sound(ID.SniperShot, 0.95, 0.98, 1.04, 680, 5),
+	[Enums.Weapon.LeverAction] = sound(ID.SniperShot, 0.92, 1.06, 1.12, 600, 5),
+	--[[ No shot at all: a string that is let go, which is the swing of a blade, short and high. A friend
+	     beside it hears it, and somebody in the next room does not. ]]
+	[Enums.Weapon.Crossbow] = sound(ID.MacheteSwing, 0.62, 1.42, 1.52, 70, 3),
 	--[[ The bolt gun carries furthest of anything that is not an explosion. One
 	     shot a second from across a map should be a landmark rather than a
 	     texture. The next shot is 1.2 s after it, so two of them never ring at once
@@ -809,6 +824,13 @@ AudioConfig.WeaponVoice = {
 	[Enums.Weapon.FlareGun] = {
 		ShellInsert = trimmed(sound(ID.ShotgunShell, 0.55, 0.9, 0.98, 60, 2), SHELL_IN, SHELL_IN_FADE),
 		DryFire = sound(ID.DryFire, 0.6, 0.98, 1.02, 40, 3),
+	},
+	--[[ The crossbow. Nothing on it is a magazine, so nothing drops one: the string is caught (a click with
+	     some weight), and the bolt is pushed home against it. ]]
+	[Enums.Weapon.Crossbow] = {
+		Cock = sound(ID.DryFire, 0.55, 0.72, 0.78, 40, 3),
+		MagIn = trimmed(sound(ID.ShotgunShell, 0.4, 1.12, 1.2, 45, 2), SHELL_IN, SHELL_IN_FADE),
+		DryFire = sound(ID.DryFire, 0.5, 0.86, 0.92, 40, 3),
 	},
 	[Enums.Weapon.TeslaRifle] = {
 		--[[ The capacitor spooling, on the first shot of a burst. See
@@ -1232,6 +1254,8 @@ local SUPPRESSED_KIND: { [string]: string } = {
 	[Enums.Weapon.AKS74U] = "SMG",
 	[Enums.Weapon.KrissVector] = "SMG",
 	[Enums.Weapon.MP7A1] = "SMG",
+	[Enums.Weapon.MAC10] = "SMG",
+	[Enums.Weapon.P90] = "SMG",
 	[Enums.Weapon.M249] = "LMG",
 	[Enums.Weapon.M60E4] = "LMG",
 	[Enums.Weapon.MK11] = "Marksman",
@@ -1243,6 +1267,12 @@ local SUPPRESSED_KIND: { [string]: string } = {
 function AudioConfig.suppressedShot(weaponId: string): SoundDefinition
 	return AudioConfig.Suppressed[SUPPRESSED_KIND[weaponId] or "Rifle"]
 end
+
+--[[ What is quiet without a suppressor: its own row is what it sounds like, and nothing is put in the
+     place of that (Util/ShotSound). ]]
+AudioConfig.QuietByItself = table.freeze({
+	[Enums.Weapon.Crossbow] = true,
+}) :: { [string]: boolean }
 
 local MELEE_IMPACT_KIND: { [string]: string } = {
 	[Enums.Weapon.BaseballBat] = "Blunt",
@@ -2308,6 +2338,11 @@ local BEGINS: { [string]: string } = {
 	[Enums.Weapon.TacticalShotty] = "",
 	[Enums.Weapon.M1014] = "",
 	[Enums.Weapon.SawnOff] = "Cock",
+	[Enums.Weapon.LeverAction] = "",
+}
+--[[ And what is heard as the lever of a rifle is worked: its bolt runs back and home, as the M24's does. ]]
+local WORKED: { [string]: string } = {
+	[Enums.Weapon.LeverAction] = "Bolt",
 }
 
 --[[ True when a definition has a usable id. Every play path checks this so a
@@ -2325,8 +2360,13 @@ function AudioConfig.weaponCue(weaponId: string?, name: string): any
 	if voice then
 		return voice[name]
 	end
-	local begins = if name == "MagOut" and weaponId then BEGINS[weaponId] else nil
-	return (AudioConfig.WeaponReload :: any)[begins or name]
+	local instead_ = nil
+	if weaponId and name == "MagOut" then
+		instead_ = BEGINS[weaponId]
+	elseif weaponId and name == "Pump" then
+		instead_ = WORKED[weaponId]
+	end
+	return (AudioConfig.WeaponReload :: any)[instead_ or name]
 end
 
 function AudioConfig.isConfigured(definition: { id: string, ids: { string }? }?): boolean

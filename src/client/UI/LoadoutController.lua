@@ -467,6 +467,11 @@ local function refreshCards()
 				card.title.Text = wanted
 			end
 		end
+		if card.called then
+			card.called.Text = card.title.Text
+			card.called.Visible = not isEditing
+			card.title.Visible = isEditing
+		end
 	end
 
 	local isActive = state.editing == active
@@ -526,7 +531,7 @@ local function refreshSlots()
 					"%s · %d DMG · %d RPM",
 					string.upper(definition.class),
 					definition.damage,
-					math.floor(definition.rpm + 0.5)
+					math.floor(GunBuild.rate(definition) + 0.5)
 				)
 				else ""
 		end
@@ -689,7 +694,9 @@ local function buildPickRow(slot: string, weaponId: string, index: number)
 		status.Text = if current then "EQUIPPED" elseif pass then "YOUR PACK" else ""
 		status.TextColor3 = if current then COLOR.Accent else COLOR.TextDim
 	elseif pass then
-		status.Text = "PASS · " .. PassConfig.format(pass.robux)
+		local passStore = Registry.find("PassController")
+		status.Text = "PASS · "
+			.. (if passStore then passStore:priceText(pass.id) else PassConfig.format(pass.robux))
 	else
 		status.Text = if price then "LOCKED · " .. EconomyConfig.format(price) else "LOCKED"
 	end
@@ -789,6 +796,16 @@ function LoadoutController:_openPicker(slot: string)
 		     profile is still loading, which correctly lists nothing code-only
 		     rather than guessing. ]]
 		local candidates = LoadoutConfig.candidates(slot, if store then store:getOwned() else nil)
+		-- A pass that is off sale is not offered: nor are its weapons, to somebody who does not have them.
+		local passStore = Registry.find("PassController")
+		for index = #candidates, 1, -1 do
+			local pass = PassConfig.forWeapon(candidates[index])
+			if pass and passStore and not passStore:isOffered(pass.id) then
+				if not (store and store:owns(candidates[index])) then
+					table.remove(candidates, index)
+				end
+			end
+		end
 		--[[ What is yours comes first, and before that what came with a game pass. Those four have no
 		     row in the shop's catalogue, so they stood at the very end, under thirty locked guns, and
 		     whoever had paid for them looked for them in vain. ]]
@@ -1237,6 +1254,17 @@ local function buildCard(index: number, parent: Frame)
 	title.Size = UDim2.new(1, -(LAYOUT.PanelPadding * 2 + BADGE_WIDTH + CARD_GAP), 0, TEXT.Large)
 	title.Text = nameFor(index)
 	title.Parent = button
+	--[[ For a finger the box is as tall as one needs, and there only on the card that is picked:
+	     a press on any other card picks it, wherever it lands, and does not bring up the keys. ]]
+	local called: TextLabel? = nil
+	if UserInputService.TouchEnabled and PANEL.Thumb > 0 then
+		called = Widgets.label(button, "Called", FONT.Heading, TEXT.Body, COLOR.TextPrimary)
+		called.Position, called.Size = title.Position, title.Size
+		called.TextTruncate = Enum.TextTruncate.AtEnd
+		-- And up into the gap over the card, so that it ends above the card's middle: a press there is for the card.
+		local up = title.Position.Y.Offset + CARD_GAP - 1
+		Widgets.reach(title, up, PANEL.Thumb - up - TEXT.Large)
+	end
 	--[[ Renameable on a controller. The box sits inside the loadout card, so a
 	     pad could select the CARD and never the name in it — see
 	     GamepadFocus.field. ]]
@@ -1287,6 +1315,7 @@ local function buildCard(index: number, parent: Frame)
 		button = button,
 		stroke = stroke,
 		title = title,
+		called = called,
 		badge = badge,
 		primary = primary,
 		secondary = secondary,

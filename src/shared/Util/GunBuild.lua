@@ -224,6 +224,15 @@ local function between(definition: WeaponDefinition): number
 	return if byHand(definition) then math.max(own, 1 / CLICKS) else own
 end
 
+--[[ Shots a minute, as a screen says it. A gun with one round in it cannot shoot faster than it is loaded: the
+     Crossbow's own 120 stood over the Lever-Action's 105, and it does forty. ]]
+function GunBuild.rate(definition: WeaponDefinition): number
+	if definition.magSize ~= 1 then
+		return definition.rpm
+	end
+	return math.min(definition.rpm, 60 / math.max(definition.reloadTime + definition.reloadPerShell, 0.01))
+end
+
 -- Damage a second to one body with the reload counted in, magazine after magazine.
 function GunBuild.sustained(definition: WeaponDefinition): number
 	local shot = definition.damage * definition.pellets

@@ -705,6 +705,12 @@ UITheme.Panel = table.freeze({
 	     a gun without a question. ]]
 	TabHeight = 30,
 	TabHeightTouch = 44,
+	-- What a finger needs either way: 42 points on the smallest phone, where a reference pixel is three quarters
+	-- of one. What is drawn smaller is pressed as if it were this large (Widgets.reach). 0 leaves it as it is drawn.
+	Thumb = 56,
+	-- A card that comes by itself looks for a place that is free, where the glass is touched (UI/FreeSpot). Off: at
+	-- the top in the middle, whatever is there.
+	StepAside = true,
 	FooterHeight = 40,
 	CloseWidth = 84,
 
@@ -1734,11 +1740,17 @@ UITheme.MenuFeel = table.freeze({
 	ChromeFloor = 0.3,
 	IntroHold = 0.04,
 	--[[ {at, length, level}: when a flick fires, how long it holds, and how
-	     bright the backdrop goes for it. Two discrete flicks, not a strobe.
-	     ReturnFlick is the single one a return from a round gets. ]]
-	IntroFlicks = table.freeze({ table.freeze({ 0.12, 0.05, 0.70 }), table.freeze({ 0.34, 0.04, 0.85 }) }),
+	     bright the backdrop goes for it. One, and then it catches: with a
+	     second one between them the picture changed five times in half a
+	     second, and three in any second are the most a whole screen may.
+	     ReturnFlick is what a return from a round gets. ]]
+	IntroFlicks = table.freeze({ table.freeze({ 0.12, 0.07, 0.75 }) }),
 	IntroOnAt = 0.55,
 	IntroRamp = 0.25,
+	--[[ LIGHT, from IntroOnAt: on with the bulb, out once when that is over, and on
+	     for good. With the flick before it that is never a fourth change in
+	     one second, and the photograph comes on in the same frame (ArtAt). ]]
+	IntroStrike = table.freeze({ 0.66, 0.10 }),
 	KickerAt = 0.40,
 	KickerTime = 0.3,
 	FadingFrom = 1.10,
@@ -1760,10 +1772,10 @@ UITheme.MenuFeel = table.freeze({
 	ReducedFade = 0.4,
 	--[[ The cold open's beats (UI/MenuIntro): the letterbox closes from
 	     BarsAt over BarsTime (outCubic) as the gate fades in, and the NOW
-	     SHOWING sheet's photograph strikes on at ArtAt, silently. ]]
+	     SHOWING sheet's photograph comes on at ArtAt, silently, as LIGHT does. ]]
 	BarsAt = 0.30,
 	BarsTime = 0.5,
-	ArtAt = 0.95,
+	ArtAt = 1.31,
 })
 
 --[[
@@ -2390,8 +2402,8 @@ UITheme.Outbreak = table.freeze({
 	OutsideHushBelow = 10,
 	OutsideHush = 0.2,
 	OutsidePoll = 0.25,
-	-- The heavy one, footfalls overhead: the bulb dips twice, {at, level, seconds}.
-	Dips = table.freeze({ table.freeze({ 0.25, 0.62, 0.07 }), table.freeze({ 0.47, 0.8, 0.05 }) }),
+	-- The heavy one, footfalls overhead: the bulb dips twice, a second apart, {at, level, seconds}.
+	Dips = table.freeze({ table.freeze({ 0.25, 0.62, 0.07 }), table.freeze({ 1.3, 0.8, 0.05 }) }),
 	DustAt = 0.3,
 	DustCount = 8,
 	DustCountTouch = 4,
