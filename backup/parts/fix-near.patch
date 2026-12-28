@@ -1,0 +1,1364 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/server/Infected/Specials/Charger.lua fix/near/tree/src/server/Infected/Specials/Charger.lua
+--- rel80a/src/server/Infected/Specials/Charger.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/near/tree/src/server/Infected/Specials/Charger.lua	2026-12-28 10:38:37.257532576 +0000
+@@ -224,6 +224,7 @@
+ 	hit: { [Player]: boolean }, -- who this charge has already thrown aside
+ 	ignore: { Instance },
+ 	probe: RaycastParams,
++	room: Support.Room,
+ }
+ 
+ -- Weak keys: a Charger despawned rather than killed never reaches onDeath, and a
+@@ -267,6 +268,7 @@
+ 			hit = {},
+ 			ignore = ignore,
+ 			probe = probe,
++			room = Support.newRoom(),
+ 		}
+ 		states[model] = state
+ 	end
+@@ -901,7 +903,7 @@
+ 	if now < state.readyAt then
+ 		return
+ 	end
+-	if distance < CHARGE_MIN_RANGE or distance > CHARGE_MAX_RANGE then
++	if distance > CHARGE_MAX_RANGE then
+ 		return
+ 	end
+ 
+@@ -915,6 +917,22 @@
+ 	if not sees(state, root, character, targetRoot) then
+ 		return
+ 	end
++	if
++		(distance < CHARGE_MIN_RANGE or state.room.backing)
++		and not Support.makeRoom(
++			model,
++			brain,
++			state.room,
++			root,
++			targetRoot,
++			distance,
++			CHARGE_MIN_RANGE,
++			DEFINITION.walkSpeed,
++			dt
++		)
++	then
++		return
++	end
+ 
+ 	beginWindUp(model, brain, state, root, targetRoot, dt)
+ end
+@@ -1127,6 +1145,7 @@
+ 		stepRecover(model, brain, state)
+ 	else
+ 		stepStalk(model, brain, state, root, dt, now)
++		Support.keepRoom(model, brain, state.room, state.phase == PHASE.Stalk, dt)
+ 	end
+ end
+ 
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/server/Infected/Specials/Hunter.lua fix/near/tree/src/server/Infected/Specials/Hunter.lua
+--- rel80a/src/server/Infected/Specials/Hunter.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/near/tree/src/server/Infected/Specials/Hunter.lua	2026-12-28 10:38:37.301522692 +0000
+@@ -214,6 +214,7 @@
+ 	pinFrom: Vector3, -- where the victim's root was when the pin began
+ 	pinSince: number, -- when the pin began, for the Studio log
+ 	dying: boolean, -- onDeath is letting go: the corpse keeps Pinner (endFloorPin)
++	room: Support.Room,
+ }
+ 
+ -- Weak keys: a Hunter that is despawned rather than killed never reaches
+@@ -250,6 +251,7 @@
+ 			pinFrom = Vector3.zero,
+ 			pinSince = 0,
+ 			dying = false,
++			room = Support.newRoom(),
+ 		}
+ 		states[model] = state
+ 	end
+@@ -754,7 +756,7 @@
+ 	if now < state.readyAt then
+ 		return
+ 	end
+-	if distance < POUNCE_MIN_RANGE or distance > POUNCE_MAX_RANGE then
++	if distance > POUNCE_MAX_RANGE then
+ 		return
+ 	end
+ 
+@@ -784,6 +786,23 @@
+ 		return
+ 	end
+ 
++	if
++		(distance < POUNCE_MIN_RANGE or state.room.backing)
++		and not Support.makeRoom(
++			model,
++			brain,
++			state.room,
++			root,
++			targetRoot,
++			distance,
++			POUNCE_MIN_RANGE,
++			DEFINITION.walkSpeed,
++			dt
++		)
++	then
++		return
++	end
++
+ 	beginCrouch(model, brain, state, root, targetRoot, dt)
+ end
+ 
+@@ -978,6 +997,7 @@
+ 		stepCrouch(model, brain, state, root, dt)
+ 	else
+ 		stepStalk(model, brain, state, root, dt, now)
++		Support.keepRoom(model, brain, state.room, state.phase == PHASE.Stalk, dt)
+ 	end
+ end
+ 
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/server/Infected/Specials/Jockey.lua fix/near/tree/src/server/Infected/Specials/Jockey.lua
+--- rel80a/src/server/Infected/Specials/Jockey.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/near/tree/src/server/Infected/Specials/Jockey.lua	2026-12-28 10:38:37.281475731 +0000
+@@ -201,6 +201,7 @@
+ 	mover: LinearVelocity?,
+ 	moverAttachment: Attachment?,
+ 	ignore: { Instance },
++	room: Support.Room,
+ }
+ 
+ -- Weak keys: a Jockey despawned rather than killed never reaches onDeath, and a
+@@ -231,6 +232,7 @@
+ 			-- Reused for every cast this Jockey ever runs, so neither the leap
+ 			-- check nor the steering probes allocate an ignore list.
+ 			ignore = { model },
++			room = Support.newRoom(),
+ 		}
+ 		states[model] = state
+ 	end
+@@ -719,7 +721,7 @@
+ 	if now < state.readyAt then
+ 		return
+ 	end
+-	if distance < LEAP_MIN_RANGE or distance > LEAP_MAX_RANGE then
++	if distance > LEAP_MAX_RANGE then
+ 		return
+ 	end
+ 
+@@ -747,6 +749,23 @@
+ 		return
+ 	end
+ 
++	if
++		(distance < LEAP_MIN_RANGE or state.room.backing)
++		and not Support.makeRoom(
++			model,
++			brain,
++			state.room,
++			root,
++			targetRoot,
++			distance,
++			LEAP_MIN_RANGE,
++			DEFINITION.walkSpeed,
++			dt
++		)
++	then
++		return
++	end
++
+ 	beginGather(model, brain, state, root, targetRoot, dt)
+ end
+ 
+@@ -912,6 +931,7 @@
+ 		stepGather(model, brain, state, root, dt)
+ 	else
+ 		stepStalk(model, brain, state, root, dt, now)
++		Support.keepRoom(model, brain, state.room, state.phase == PHASE.Stalk, dt)
+ 	end
+ end
+ 
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/server/Infected/Specials/Support.lua fix/near/tree/src/server/Infected/Specials/Support.lua
+--- rel80a/src/server/Infected/Specials/Support.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/near/tree/src/server/Infected/Specials/Support.lua	2026-12-28 10:38:37.491981227 +0000
+@@ -499,6 +499,195 @@
+ end
+ 
+ --[[
++	── ROOM TO LEAP ────────────────────────────────────────────────────────────
++	Ready to leap and too near to somebody for it: it goes back, looking at them, until it has its
++	distance (InfectedConfig.Near says why). It never backs into a wall or off an edge. Out of room,
++	stopped by whatever stands behind it, or out of time, it goes for them from where it is. With no
++	room to begin with it claws on until the time is over: a body that only stood there would be shot
++	for nothing.
++
++	A special owns a Room, asks makeRoom at every step of its stalk in which it could leap but for the
++	distance, and calls keepRoom after each. That gives the body back whenever nobody asked.
++]]
++local NEAR = InfectedConfig.Near
++local ROOM_LOOK = 0.15 -- seconds between two looks at what is behind it
++local ROOM_STEP = 6 -- studs it looks ahead of itself, backwards
++local ROOM_LEAST = 1.5 -- less room than this is none
++local ROOM_DROP = 4 -- a floor this much lower is an edge
++local ROOM_FANS = { 0, 35, -35, 70, -70 } -- degrees off straight back
++local ROOM_EYES = math.cos(math.rad(5)) -- it turns to them once it is this far off
++local CONTROLLER_ATTRIBUTE = "FL_Controller" -- VersusService writes it on a body a player drives
++
++export type Room = {
++	near: number, -- seconds it has been ready and too near
++	backing: boolean,
++	corner: boolean, -- there was no way back when it looked
++	asked: boolean,
++	nextLook: number,
++	at: Vector3, -- where it was at the last look, and how many looks it has not come from there
++	stuck: number,
++	side: number,
++	before: number, -- its speed before
++	probe: RaycastParams?,
++	folder: Instance?,
++}
++
++function Support.newRoom(): Room
++	return {
++		near = 0,
++		backing = false,
++		corner = false,
++		asked = false,
++		nextLook = 0,
++		at = Vector3.zero,
++		stuck = 0,
++		side = 1,
++		before = 0,
++		probe = nil,
++		folder = nil,
++	}
++end
++
++-- Where it can go back to, or nil.
++local function wayBack(model: Model, room: Room, root: BasePart, away: Vector3): Vector3?
++	local probe = room.probe
++	if not probe then
++		probe = RaycastParams.new()
++		probe.FilterType = Enum.RaycastFilterType.Exclude
++		probe.IgnoreWater = true
++		probe.RespectCanCollide = true
++		probe.CollisionGroup = "Infected" -- a shot-out window stops it, as it stops the leap
++		room.probe = probe
++	end
++	-- Other infected are no wall.
++	if room.folder ~= model.Parent then
++		room.folder = model.Parent
++		probe.FilterDescendantsInstances = { model.Parent :: Instance }
++	end
++
++	local origin, body = root.Position, root.Size.Z / 2 + 1
++	local best, bestFree = nil, ROOM_LEAST
++	for _, degrees in ROOM_FANS do
++		local heading = CFrame.Angles(0, math.rad(degrees * room.side), 0):VectorToWorldSpace(away)
++		local free = ROOM_STEP
++		for _, up in { 0, -1.8 } do
++			local hit = Workspace:Raycast(origin + Vector3.new(0, up, 0), heading * (ROOM_STEP + body), probe)
++			if hit then
++				free = math.min(free, hit.Distance - body)
++			end
++		end
++		if free <= bestFree then
++			continue
++		end
++		local solid = true
++		for _, share in { 0.5, 1 } do
++			local over = origin + heading * free * share
++			if not Workspace:Raycast(over, Vector3.new(0, -(3 + ROOM_DROP), 0), probe) then
++				solid = false
++			end
++		end
++		if solid then
++			best, bestFree = origin + heading * free, free
++			if free >= ROOM_STEP then
++				-- The same way round the next time: from one to the other it would only sway.
++				room.side *= if degrees < 0 then -1 else 1
++				break
++			end
++		end
++	end
++	return best
++end
++
++local function giveBack(model: Model, brain: any, room: Room)
++	room.backing = false
++	local humanoid = model:FindFirstChildOfClass("Humanoid")
++	-- A shove has set its own speed, and the brain goes on from that.
++	if humanoid and not Support.isStaggered(brain) then
++		humanoid.WalkSpeed = room.before
++	end
++	Support.resumeBrain(brain)
++end
++
++--[[ One step of it, `least` being the distance it needs and `distance` the one it has. True when it
++     may go for them now, from wherever it is. ]]
++function Support.makeRoom(
++	model: Model,
++	brain: any,
++	room: Room,
++	root: BasePart,
++	targetRoot: BasePart,
++	distance: number,
++	least: number,
++	speed: number,
++	dt: number
++): boolean
++	if
++		not NEAR.Enabled
++		or not brain
++		or typeof(brain.moveTo) ~= "function"
++		or brain.lurePosition ~= nil -- a pipe bomb has it
++		or Support.isStaggered(brain)
++		or model:GetAttribute(CONTROLLER_ATTRIBUTE) ~= nil
++	then
++		return false
++	end
++	room.asked = true
++	room.near += dt
++	if room.near >= NEAR.Most or (room.backing and distance >= least + NEAR.Past) then
++		return true
++	end
++	if room.corner then
++		return false
++	end
++
++	local delta = root.Position - targetRoot.Position
++	local away = Vector3.new(delta.X, 0, delta.Z)
++	away = if away.Magnitude > 0.1 then away.Unit else -root.CFrame.LookVector
++	room.nextLook -= dt
++	if room.nextLook <= 0 then
++		room.nextLook = ROOM_LOOK
++		room.stuck = if room.backing and (root.Position - room.at).Magnitude < 0.4 then room.stuck + 1 else 0
++		room.at = root.Position
++		local to = if room.stuck < 3 then wayBack(model, room, root, away) else nil
++		if not to then
++			room.corner = true
++			-- It has come some of the way: that is where it goes from.
++			return room.backing
++		end
++		if not room.backing then
++			room.backing = true
++			Support.pauseBrain(brain)
++			Support.act(brain, "back")
++			local humanoid = model:FindFirstChildOfClass("Humanoid")
++			if humanoid then
++				room.before = humanoid.WalkSpeed
++				humanoid.WalkSpeed = Support.scaledSpeed(model, speed) * (brain.chillScale or 1)
++			end
++		end
++		brain:moveTo(to)
++	end
++	if room.backing and root.CFrame.LookVector:Dot(-away) < ROOM_EYES then
++		Support.faceTowards(brain, root, targetRoot.Position, dt)
++	end
++	return false
++end
++
++--[[ After every step of a stalk. `stalking` is false once it has gone over to something else, which
++     has the body then. ]]
++function Support.keepRoom(model: Model, brain: any, room: Room, stalking: boolean, dt: number)
++	if not stalking then
++		room.near, room.backing, room.corner = 0, false, false
++	elseif not room.asked then
++		if room.backing then
++			giveBack(model, brain, room)
++		end
++		room.near = math.max(room.near - dt, 0)
++		room.corner = room.corner and room.near > 0
++	end
++	room.asked = false
++end
++
++--[[
+ 	Throws a survivor, and gives them back.
+ 
+ 	Ownership has to move to the server for the velocity to survive the victim's
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/server/Infected/Specials/Tongue.lua fix/near/tree/src/server/Infected/Specials/Tongue.lua
+--- rel80a/src/server/Infected/Specials/Tongue.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/near/tree/src/server/Infected/Specials/Tongue.lua	2026-12-28 10:38:48.765452450 +0000
+@@ -230,6 +230,8 @@
+ 	owned: BasePart?,
+ 	line: { Instance }?, -- everything the tongue is drawn with, destroyed together
+ 	ignore: { Instance },
++	near: Player?, -- nobody is far enough away, and this one is too near
++	room: Support.Room,
+ }
+ 
+ -- Weak keys: a Tongue despawned rather than killed never reaches onDeath.
+@@ -250,6 +252,8 @@
+ 			owned = nil,
+ 			line = nil,
+ 			ignore = { model },
++			near = nil,
++			room = Support.newRoom(),
+ 		}
+ 		states[model] = state
+ 	end
+@@ -273,7 +277,7 @@
+ local ISOLATION_FULL = 60
+ local ISOLATION_BIAS = 0.55
+ 
+-local function pickTarget(model: Model, root: BasePart): Player?
++local function pickTarget(model: Model, root: BasePart, least: number, most: number): Player?
+ 	local survivors: any = Registry.find("SurvivorService")
+ 	if not survivors or typeof(survivors.getAliveSurvivors) ~= "function" then
+ 		return nil
+@@ -296,7 +300,7 @@
+ 		end
+ 		local delta = victimRoot.Position - root.Position
+ 		local distance = delta.Magnitude
+-		if distance < GRAB_MIN_RANGE or distance > GRAB_RANGE then
++		if distance < least or distance > most then
+ 			continue
+ 		end
+ 		if facing:Dot(delta.Unit) < math.cos(GRAB_CONE) then
+@@ -950,6 +954,30 @@
+ 	end
+ 
+ 	if now < state.nextGrabAt or Support.isStaggered(brain) then
++		state.near = nil
++		Support.keepRoom(model, brain, state.room, true, dt)
++		return
++	end
++
++	-- Too near to whoever there is: it goes back first, or does without. See Support.makeRoom.
++	local near = state.near
++	local _, nearRoot = Support.rootOf(near)
++	local free = nearRoot ~= nil
++		and Support.makeRoom(
++			model,
++			brain,
++			state.room,
++			root,
++			nearRoot,
++			(nearRoot.Position - root.Position).Magnitude,
++			GRAB_MIN_RANGE,
++			DEFINITION.walkSpeed,
++			dt
++		)
++	Support.keepRoom(model, brain, state.room, not free, dt)
++	if near and free then
++		state.near = nil
++		beginAim(model, brain, state, root, near)
+ 		return
+ 	end
+ 
+@@ -959,11 +987,13 @@
+ 	end
+ 	state.scanClock = 0
+ 
+-	local target = pickTarget(model, root)
++	local target = pickTarget(model, root, GRAB_MIN_RANGE, GRAB_RANGE)
++	state.near = if target then nil else pickTarget(model, root, 0, GRAB_MIN_RANGE + 4)
+ 	--[[ Renewed on every scan, and cleared when there is nobody in the cone —
+ 	     which for a Tongue is most of the time. See Support.claim. ]]
+ 	Support.claim(model, target)
+ 	if target then
++		Support.keepRoom(model, brain, state.room, false, dt)
+ 		beginAim(model, brain, state, root, target)
+ 	end
+ end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/server/Round/PauseService.lua fix/near/tree/src/server/Round/PauseService.lua
+--- rel80a/src/server/Round/PauseService.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/near/tree/src/server/Round/PauseService.lua	2026-12-28 10:44:30.568427374 +0000
+@@ -139,6 +139,10 @@
+ 	running.
+ ]]
+ local function mayPause(player: Player): boolean
++	-- Nor somebody who has walked out of the match: there is nothing of theirs in it to hold still.
++	if player:GetAttribute(Attributes.Player.LeftMatch) == true then
++		return false
++	end
+ 	for _, other in Players:GetPlayers() do
+ 		if other ~= player and loaded[other] then
+ 			return false
+@@ -262,6 +266,15 @@
+ function PauseService:start()
+ 	serviceTrove:connect(Remotes.Event.SetPause.OnServerEvent, onRequest)
+ 
++	--[[ Whoever leaves the match takes their pause with them. The game's own menu says that it
++	     is over (PauseController), but that is a client's word: without it the round stood still
++	     with nobody in it, and a round that stands still never looks whether it is lost. ]]
++	serviceTrove:connect(Remotes.Event.LeaveMatch.OnServerEvent, function(player: Player)
++		if owner == player then
++			release()
++		end
++	end)
++
+ 	--[[ A second player ends it on the spot. This is the whole safety story for the
+ 	     feature: the only condition that makes a pause honest is being alone, and
+ 	     the moment that stops being true the pause has to stop with it. That is
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/server/Survivors/InventoryService.lua fix/near/tree/src/server/Survivors/InventoryService.lua
+--- rel80a/src/server/Survivors/InventoryService.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/near/tree/src/server/Survivors/InventoryService.lua	2026-12-28 10:44:30.593569733 +0000
+@@ -192,6 +192,10 @@
+ 	table.clear(drops)
+ end
+ 
++--[[ Every golden gun on the floor (Round/FindService), and `gold` on the entry of whoever has it: a
++     coat of gold from the workbench says nothing about which gun is the round's. ]]
++local golds: { [Instance]: boolean } = setmetatable({}, { __mode = "k" }) :: any
++
+ --[[ `exclude` is the player who has already heard this one locally. See the
+      note on leaving a listener out in AudioService: the reloading player's own
+      client plays every reload cue flat and immediately on the frame they press
+@@ -1165,6 +1169,9 @@
+ 	end
+ 	model.Parent = Workspace
+ 	drops[model] = true
++	if entry.gold then
++		golds[model] = true
++	end
+ 
+ 	self:_clearSlot(record, slot)
+ 	return model
+@@ -1254,6 +1261,9 @@
+ 	if not granted then
+ 		return false
+ 	end
++	if golds[model] or model:GetAttribute(PICKUP.Gold) == true then
++		record.slots[slot].gold = true
++	end
+ 
+ 	-- Before the Destroy, not after: a listener that wants to know where this
+ 	-- came from has to be able to read the model.
+@@ -1364,6 +1374,29 @@
+ 	end
+ end
+ 
++--[[ The golden gun of a Classic round stays in the round. It went with the first who died with it, or
++     closed the game, and nobody else had anything of it. `gone`: their body has left the map, and the
++     gun with it. FindService says where it lies then, and lets it be seen. ]]
++function InventoryService:_leaveGold(player: Player, gone: boolean?)
++	local record = records[player]
++	local finds = Registry.find("FindService")
++	if not record or not finds or not finds:stays() then
++		return
++	end
++	for slot, entry in table.clone(record.slots) do
++		if entry.gold then
++			local root = rootOf(player)
++			local floor = root
++				and not gone
++				and Workspace:Raycast(root.Position, Vector3.new(0, -DROP_PROBE, 0), dropParams)
++			local model = self:dropWeapon(player, slot)
++			if model then
++				finds:left(model, floor == nil or floor == false)
++			end
++		end
++	end
++end
++
+ -- ─── internals ───────────────────────────────────────────────────────────────
+ 
+ function InventoryService:_clearSlot(record, slot: string)
+@@ -1559,6 +1592,7 @@
+ 		self:_ensureRecord(player)
+ 	end)
+ 	serviceTrove:connect(Players.PlayerRemoving, function(player)
++		self:_leaveGold(player)
+ 		self:_destroyRecord(player)
+ 	end)
+ 	for _, player in Players:GetPlayers() do
+@@ -1573,6 +1607,7 @@
+ 		if Rivals.isOn() then
+ 			self:_spill(player)
+ 		end
++		self:_leaveGold(player)
+ 		self:clearAll(player)
+ 	end))
+ 
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/shared/Config/ClassicConfig.lua fix/near/tree/src/shared/Config/ClassicConfig.lua
+--- rel80a/src/shared/Config/ClassicConfig.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/near/tree/src/shared/Config/ClassicConfig.lua	2026-12-28 10:44:30.573451911 +0000
+@@ -70,6 +70,8 @@
+ 	Guns = table.freeze({ "M4A1", "AKM", "HK416D", "M24" }),
+ 	Near = 40,
+ 	Far = 160,
++	-- Whoever dies with the golden one, or leaves, leaves it there for the others. Off, it goes with them.
++	Stays = true,
+ })
+ 
+ -- How loud the drums are in each part, and from which wave on there is no soft bed under a wave any more.
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/shared/Config/InfectedConfig.lua fix/near/tree/src/shared/Config/InfectedConfig.lua
+--- rel80a/src/shared/Config/InfectedConfig.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/near/tree/src/shared/Config/InfectedConfig.lua	2026-12-28 10:38:37.225566737 +0000
+@@ -135,6 +135,21 @@
+ ]]
+ InfectedConfig.HazardTag = "FL_InfectedHazard"
+ 
++--[[
++	── ROOM TO LEAP ────────────────────────────────────────────────────────────
++	A Charger, a Hunter, a Jockey and a Tongue each have a distance they need for what they are
++	feared for. Nearer than that they only clawed, for as long as somebody stood still, and players
++	said of them that they "barely ever attack". So whoever of them is ready and too near goes back
++	first, with its eyes on them, until it has its distance. With no room behind it, or once `Most`
++	seconds are over, it goes for them from where it is. The warning before the attack is as long
++	as ever. Off, they claw as they did. Specials/Support.makeRoom does it.
++]]
++InfectedConfig.Near = table.freeze({
++	Enabled = true,
++	Most = 2, -- seconds
++	Past = 1.5, -- studs further back than it needs, or a step after it would be too near again
++})
++
+ InfectedConfig.Definitions = {
+ 
+ 	--[[ The horde. Individually trivial and that is the design: a Common exists
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/shared/Config/InfectedPoses/Charger.lua fix/near/tree/src/shared/Config/InfectedPoses/Charger.lua
+--- rel80a/src/shared/Config/InfectedPoses/Charger.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/near/tree/src/shared/Config/InfectedPoses/Charger.lua	2026-12-28 10:41:24.940430988 +0000
+@@ -152,6 +152,48 @@
+ 	},
+ 
+ 	gaits = {
++		-- A bull that takes a run-up: low, the big arm up before it, one heavy step after the other.
++		back = {
++			back = true,
++			stride = 5.6,
++			speed = 13,
++			least = 0.62,
++			feet = {
++				R = { down = 0.02, up = 0.56, ahead = 0.05, lift = 0.4, out = 0.42, heel = 14, toe = 16 },
++				L = { down = 0.52, up = 0.06, ahead = 0.05, lift = 0.4, out = 0.36, heel = 14, toe = 16 },
++			},
++			steps = { R = "ChargerStep" },
++			keys = {
++				{
++					at = 0.05,
++					pose = {
++						hips = { 0.1, -0.5, 0.2 },
++						trunk = { -20, 10, -8 },
++						waist = { -12, 8, -4 },
++						neck = { 28, -16, 8 },
++						shoulderR = { 58, 0, 20 },
++						elbowR = 62,
++						shoulderL = { 20, 0, -18 },
++						elbowL = 84,
++					},
++				},
++				{ at = 0.3, pose = { hips = { 0.02, -0.34, 0.2 }, shoulderR = { 50, 0, 22 } } },
++				{
++					at = 0.55,
++					pose = {
++						hips = { -0.1, -0.5, 0.2 },
++						trunk = { -22, 16, -2 },
++						waist = { -12, 12, -2 },
++						neck = { 30, -26, 4 },
++						shoulderR = { 66, 0, 18 },
++						elbowR = 70,
++						shoulderL = { 34, 0, -18 },
++					},
++				},
++				{ at = 0.8, pose = { hips = { 0, -0.34, 0.2 } } },
++			},
++		},
++
+ 		-- Shoulder first, low, and in strides far too long for it.
+ 		charge = {
+ 			stride = 13.5,
+@@ -921,6 +963,16 @@
+ 				},
+ 			},
+ 		},
++
++		-- Too near for what it is about to do: it makes room, and does not take its eyes off them.
++		back = {
++			gait = "back",
++			into = 0.14,
++			out = 0.16,
++			hold = true,
++			still = true,
++			keys = { { at = 0 } },
++		},
+ 	},
+ }
+ 
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/shared/Config/InfectedPoses/Hunter.lua fix/near/tree/src/shared/Config/InfectedPoses/Hunter.lua
+--- rel80a/src/shared/Config/InfectedPoses/Hunter.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/near/tree/src/shared/Config/InfectedPoses/Hunter.lua	2026-12-28 10:41:37.145467457 +0000
+@@ -168,6 +168,65 @@
+ 		},
+ 	},
+ 
++	gaits = {
++		-- A cat that draws away from what it is about to jump at: lower than it walks, and the
++		-- hands are the last to leave the ground.
++		back = {
++			back = true,
++			stride = 4.6,
++			speed = 14,
++			least = 0.6,
++			feet = {
++				R = { down = 0, up = 0.54, ahead = -0.6, lift = 0.35, out = 0.36, heel = -14, toe = 18 },
++				L = { down = 0.5, up = 0.04, ahead = -0.6, lift = 0.35, out = 0.36, heel = -14, toe = 18 },
++			},
++			keys = {
++				{
++					at = 0,
++					pose = {
++						hips = { 0.06, -0.62, 0.55 },
++						trunk = { -80, 0, -4 },
++						waist = { -6, 8, 0 },
++						neck = { 78, -6, 4 },
++						handL = { -1.05, 0.2, -0.75 },
++						handR = { 1.05, 0.2, -2.6 },
++						r6_trunk = { -86, 0, -3 },
++						r6_neck = { 82, -6, 4 },
++					},
++				},
++				{
++					at = 0.25,
++					pose = {
++						hips = { 0.1, -0.56, 0.55 },
++						handL = { -1, 0.2, -1.7 },
++						handR = { 1.2, 0.65, -1.6 },
++					},
++				},
++				{
++					at = 0.5,
++					pose = {
++						hips = { -0.06, -0.62, 0.55 },
++						trunk = { -80, 0, 4 },
++						waist = { -6, -8, 0 },
++						neck = { 78, 6, -4 },
++						handL = { -1.05, 0.2, -2.6 },
++						handR = { 1.05, 0.2, -0.75 },
++						r6_trunk = { -86, 0, 3 },
++						r6_neck = { 82, 6, -4 },
++					},
++				},
++				{
++					at = 0.75,
++					pose = {
++						hips = { -0.1, -0.56, 0.55 },
++						handL = { -1.2, 0.65, -1.6 },
++						handR = { 1, 0.2, -1.7 },
++					},
++				},
++			},
++		},
++	},
++
+ 	acts = {
+ 		-- Folds together, wriggles once like a cat, and is still.
+ 		crouch = {
+@@ -618,6 +677,16 @@
+ 				{ at = 0.2, pose = { hips = { 0, -0.7, 0.45 } } },
+ 			},
+ 		},
++
++		-- Too near for what it is about to do: it makes room, and does not take its eyes off them.
++		back = {
++			gait = "back",
++			into = 0.14,
++			out = 0.16,
++			hold = true,
++			still = true,
++			keys = { { at = 0 } },
++		},
+ 	},
+ }
+ 
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/shared/Config/InfectedPoses/Jockey.lua fix/near/tree/src/shared/Config/InfectedPoses/Jockey.lua
+--- rel80a/src/shared/Config/InfectedPoses/Jockey.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/near/tree/src/shared/Config/InfectedPoses/Jockey.lua	2026-12-28 10:41:24.945500413 +0000
+@@ -267,6 +267,60 @@
+ 		},
+ 	},
+ 
++	gaits = {
++		-- Hop, hop, away from them, with both hands up and its face in theirs.
++		back = {
++			back = true,
++			stride = 5,
++			speed = 15,
++			least = 0.6,
++			feet = {
++				R = { down = 0, up = 0.38, ahead = 0.1, lift = 0.7, out = 0.42, heel = 8, toe = 26 },
++				L = { down = 0.1, up = 0.48, ahead = 0.1, lift = 0.7, out = 0.42, heel = 8, toe = 26 },
++			},
++			keys = {
++				{
++					at = 0,
++					pose = {
++						hips = { 0.05, -0.7, 0.3 },
++						r6_hips = { 0.05, -0.35, 0.3 },
++						trunk = { -36, 0, -3 },
++						waist = { -22, 5, 0 },
++						neck = { 52, -8, 10 },
++						shoulderR = { 92, 0, 40 },
++						elbowR = 104,
++						shoulderL = { 84, 0, -38 },
++						elbowL = 108,
++					},
++				},
++				{
++					at = 0.24,
++					pose = {
++						hips = { 0, -0.95, 0.35 },
++						r6_hips = { 0, -0.2, 0.35 },
++						trunk = { -42, 0, 0 },
++						neck = { 60, 0, -6 },
++						shoulderR = { 76, 0, 34 },
++						shoulderL = { 70, 0, -32 },
++					},
++				},
++				{
++					at = 0.5,
++					pose = {
++						hips = { -0.05, -0.45, 0.25 },
++						r6_hips = { -0.05, -0.35, 0.25 },
++						trunk = { -32, 0, 3 },
++						waist = { -18, -5, 0 },
++						neck = { 46, 8, -10 },
++						shoulderR = { 108, 0, 50 },
++						shoulderL = { 100, 0, -48 },
++					},
++				},
++				{ at = 0.76, pose = { hips = { 0, -0.2, 0.25 }, trunk = { -32, 0, 0 } } },
++			},
++		},
++	},
++
+ 	acts = {
+ 		-- Down on its heels, the arms far back.
+ 		gather = {
+@@ -665,6 +719,16 @@
+ 				},
+ 			},
+ 		},
++
++		-- Too near for what it is about to do: it makes room, and does not take its eyes off them.
++		back = {
++			gait = "back",
++			into = 0.14,
++			out = 0.16,
++			hold = true,
++			still = true,
++			keys = { { at = 0 } },
++		},
+ 	},
+ }
+ 
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/shared/Config/InfectedPoses/Tongue.lua fix/near/tree/src/shared/Config/InfectedPoses/Tongue.lua
+--- rel80a/src/shared/Config/InfectedPoses/Tongue.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/near/tree/src/shared/Config/InfectedPoses/Tongue.lua	2026-12-28 10:41:24.948187155 +0000
+@@ -162,6 +162,51 @@
+ 		},
+ 	},
+ 
++	gaits = {
++		-- He gives ground as if he had all night: upright, a hand at his throat already.
++		back = {
++			back = true,
++			stride = 5.4,
++			speed = 11,
++			least = 0.66,
++			feet = {
++				R = { down = 0, up = 0.56, ahead = -0.05, lift = 0.34, out = 0.1, heel = 8, toe = 24 },
++				L = { down = 0.5, up = 0.06, ahead = -0.05, lift = 0.38, out = 0.12, heel = 8, toe = 24 },
++			},
++			keys = {
++				{
++					at = 0.05,
++					pose = {
++						hips = { 0.1, -0.16, -0.06 },
++						trunk = { 6, 8, -8 },
++						waist = { -6, 2, 14 },
++						neck = { 10, -10, -18 },
++						shoulderR = { 34, 50, 6 },
++						elbowR = 112,
++						wristR = { 0, 0, 0 },
++						r6_shoulderR = { 84, 0, -34 },
++						r6_elbowR = 0,
++						shoulderL = { -14, 0, -20 },
++						elbowL = 24,
++					},
++				},
++				{ at = 0.3, pose = { hips = { 0.16, 0, -0.06 }, neck = { 7, -8, -22 } } },
++				{
++					at = 0.55,
++					pose = {
++						hips = { -0.02, -0.16, -0.06 },
++						trunk = { 6, -8, -2 },
++						waist = { -6, 4, 10 },
++						neck = { 10, 4, -16 },
++						shoulderL = { 16, 0, -22 },
++						elbowL = 34,
++					},
++				},
++				{ at = 0.8, pose = { hips = { -0.06, 0, -0.06 }, neck = { 7, 0, -18 } } },
++			},
++		},
++	},
++
+ 	acts = {
+ 		-- He gathers it: back, chin up, a hand at the throat, and quite still. Then the head goes.
+ 		aim = {
+@@ -744,6 +789,16 @@
+ 				},
+ 			},
+ 		},
++
++		-- Too near for what it is about to do: it makes room, and does not take its eyes off them.
++		back = {
++			gait = "back",
++			into = 0.14,
++			out = 0.16,
++			hold = true,
++			still = true,
++			keys = { { at = 0 } },
++		},
+ 	},
+ }
+ 
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/shared/Config/InfectedPoses/init.lua fix/near/tree/src/shared/Config/InfectedPoses/init.lua
+--- rel80a/src/shared/Config/InfectedPoses/init.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/near/tree/src/shared/Config/InfectedPoses/init.lua	2026-12-28 10:41:24.919194388 +0000
+@@ -55,6 +55,8 @@
+ 	        the shares of the stride at which the foot lands and leaves. Where it is in between
+ 	        is worked out; do not write footR or footL into a walk's keys
+ 	  keys  { { at = 0, pose = { ... } }, { at = 0.5, ... } }   the rest of the body, round and round
++	  back = true   it goes backwards or to a side and looks ahead: the feet go the way the
++	        body does. Its own keys are for that as well
+ 	  steps { R = "ChargerStep" }   a sound of AudioConfig.Infected as that foot comes down
+ 
+ 	── AN ACT ──────────────────────────────────────────────────────────────────
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/shared/Util/InfectedPose.lua fix/near/tree/src/shared/Util/InfectedPose.lua
+--- rel80a/src/shared/Util/InfectedPose.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/near/tree/src/shared/Util/InfectedPose.lua	2026-12-28 10:42:53.621464801 +0000
+@@ -193,6 +193,7 @@
+ 	keys = true,
+ 	feet = true,
+ 	steps = true,
++	back = true,
+ }
+ local KIND_FIELDS = {
+ 	big = true,
+@@ -440,6 +441,7 @@
+ 		middle = middle,
+ 		feet = readFeet(raw.feet, where),
+ 		steps = raw.steps or {},
++		back = raw.back == true,
+ 	}
+ end
+ 
+@@ -900,7 +902,15 @@
+ 
+ --[[ One gait's row, its feet with it. `long` is its stride in units, 0 for a body that turns
+      where it stands and only lifts its feet. ]]
+-local function gaitRow(gait: any, phase: number, long: number, calm: boolean, out: { number })
++local function gaitRow(
++	gait: any,
++	phase: number,
++	long: number,
++	calm: boolean,
++	out: { number },
++	wayX: number?,
++	wayZ: number?
++)
+ 	sampleRound(gait.keys, phase, out)
+ 	if calm then
+ 		for _, index in BOB do
+@@ -915,6 +925,13 @@
+ 		out[first + 1] = lift
+ 		out[first + 2] = z
+ 		out[TURN[side]] = if long > 0 then pitch else pitch * 0.4
++		if gait.back and wayX and wayZ then
++			-- It goes there, and looks here: what stands on the ground goes the other way.
++			local reach = out[first + 2] + foot.ahead
++			out[first] -= wayX * reach
++			out[first + 2] = -wayZ * reach - foot.ahead
++			out[TURN[side]] *= -wayZ
++		end
+ 	end
+ end
+ 
+@@ -1095,7 +1112,12 @@
+ 	local shown = max(smooth(moving), 0)
+ 	if shown > 0 or body.footing > 0.01 then
+ 		local unit = body.rest.unit
+-		gaitRow(walk, phase, long / unit, calm, base)
++		local wayX, wayZ = 0, -1
++		if walk.back and speed > 0.1 then
++			local way = root:VectorToObjectSpace(body.velocity / speed)
++			wayX, wayZ = (if body.mirrored then -way.X else way.X), way.Z
++		end
++		gaitRow(walk, phase, long / unit, calm, base, wayX, wayZ)
+ 		if running > 0 then
+ 			gaitRow(run, phase, long / unit, calm, other)
+ 			lerpRow(base, base, other, running)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenarios/fix_near_room.luau fix/near/tree/tests/rig/scenarios/fix_near_room.luau
+--- rel80a/tests/rig/scenarios/fix_near_room.luau	1970-01-01 00:00:00.000000000 +0000
++++ fix/near/tree/tests/rig/scenarios/fix_near_room.luau	2026-12-28 10:40:15.429428239 +0000
+@@ -0,0 +1,243 @@
++--[[
++	fix_near_room — a special that starts nearer to somebody than it leaps from (InfectedConfig.Near, Support.makeRoom):
++	a Charger, a Hunter, a Jockey and a Tongue at 3, 6 and 9 studs from somebody who stands still, for half a minute
++	each. How often it leaps, claws and holds is counted; it has to leap at the first of them within six seconds, each
++	leap with its whole wind-up before it, never back off for longer than the config says, look at them while it does,
++	never go into a wall, and never leave. Then the same with less room: a passage as wide as one of the Backrooms',
++	a wall at its back, a ledge at its back, somebody who walks after it, two people.
++
++	Whoever it holds is shoved free after three seconds, as a friend would do it.
++
++	only=<case> kind=<kind> for one of them. players=, difficulty=: who plays (1, Easy).
++]]
++
++local KINDS = {
++	Charger = { tell = "windup", least = 10, takes = 0.7, first = 6 },
++	Hunter = { tell = "crouch", least = 16, takes = 0.55, first = 6 },
++	Jockey = { tell = "gather", least = 8, takes = 0.4, first = 6 },
++	Tongue = { tell = "aim", least = 22, takes = 0.55, first = 10 }, -- its first one is 4.4 s after it has come
++}
++local ORDER = { "Charger", "Hunter", "Jockey", "Tongue" }
++
++return {
++	seconds = 9000,
++	config = { studio = true, maps = "bare" },
++	run = function(S)
++		local checks = S.use("checks")
++		local core = S.G.core
++		local T, new = core.T, core.I.Instance.new
++		local V3, CF, at = T.Vector3, T.CFrame, vector.create
++		local players = tonumber(S.opt("players", 1))
++		local clients = S.round({ map = "Clinton", players = players, difficulty = S.opt("difficulty", "Easy") })
++		S.ready(clients)
++		local infected, survivors = S.service("InfectedService"), S.service("SurvivorService")
++		local most = (S.lib("Config/InfectedConfig").Near or { Most = 2 }).Most
++		S.expect(checks.switch("God:on"))
++		local spawn = infected.spawn
++		infected.spawn = function()
++			return nil
++		end
++		infected:despawnAll()
++
++		local root = S.service("MapService"):getCurrentRoot()
++		local built = {}
++		local function box(size, position)
++			local p = new("Part")
++			p.Name, p.Size, p.Position, p.Anchored, p.Material = "TestWall", size, position, true, "Concrete"
++			p.Parent = root
++			table.insert(built, p)
++		end
++		local X, Z = -90, -90
++
++		-- How it hits people, whoever they are: with God on nobody loses anything.
++		local damage = S.service("DamageService")
++		local apply, hits, harm = damage.applyDamage, 0, 0
++		damage.applyDamage = function(self, target, amount, ctx, ...)
++			if ctx and ctx.attackerModel then
++				hits += 1
++				harm += amount
++			end
++			return apply(self, target, amount, ctx, ...)
++		end
++
++		local function try(kind, distance, case)
++			local want = KINDS[kind]
++			for _, p in built do
++				p:Destroy()
++			end
++			table.clear(built)
++			infected:despawnAll()
++			for _, c in clients do
++				survivors:clearPinned(c.player)
++				survivors:spawnSurvivor(c.player)
++			end
++			S.wait(0.5)
++			local ground = 0
++			box(V3.new(1600, 2, 1600), V3.new(X, -0.99, Z)) -- a charge and a ride go far
++			if case == "passage" then
++				box(V3.new(1, 12, 120), V3.new(X - 5.5, 6, Z))
++				box(V3.new(1, 12, 120), V3.new(X + 5.5, 6, Z))
++				box(V3.new(12, 1, 120), V3.new(X, 14.5, Z))
++			elseif case == "wall" then
++				box(V3.new(60, 12, 1), V3.new(X, 6, Z + distance + 3))
++			elseif case == "corner" then
++				box(V3.new(12, 12, 1), V3.new(X, 6, Z + distance + 2.5))
++				box(V3.new(1, 12, 14), V3.new(X - 3, 6, Z + distance - 3))
++				box(V3.new(1, 12, 14), V3.new(X + 3, 6, Z + distance - 3))
++			elseif case == "ledge" then
++				ground = 30
++				box(V3.new(40, 1, 40 + distance), V3.new(X, 29.5, Z - 20 + distance / 2 + 1))
++			end
++			local victim = clients[1]
++			for i, c in clients do
++				c.place(at(X + (if i == 1 then 0 else i * 3 - 12), ground + 0.2, Z - (if i == 1 then 0 else 1)))
++			end
++			if case == "two" and clients[2] then
++				clients[2].place(at(X, ground + 0.2, Z + distance * 2)) -- one before it and one behind
++			end
++			S.wait(0.4)
++			local from = V3.new(X, ground + 3, Z + distance)
++			local body = spawn(infected, kind, from, CF.lookAt(from, V3.new(X, ground + 3, Z)))
++			S.expect(body ~= nil, "no %s was put down", kind)
++			if not body then
++				return
++			end
++			local brain, trunk = infected:getBrain(body), body:FindFirstChild("HumanoidRootPart")
++			hits, harm = 0, 0
++			local out = { leaps = 0, claws = 0, holds = 0, near = math.huge, far = 0, back = 0, longest = 0, first = nil }
++			local began, act, said, swinging, held, heldBy = S.now(), nil, 0, false, 0, nil
++			local backFor, faced, tells, last, seen, fell, high = 0, 0, {}, nil, nil, false, nil
++			while S.now() < began + 30 do
++				S.wait(0.05)
++				local now = S.now()
++				local dt = 1 / 20
++				local character = victim.player.Character
++				local word = brain.acting
++				local mine = character and character:FindFirstChild("HumanoidRootPart")
++				if not mine then
++					S.expect(false, "%s is gone (%s, %s)", victim.name, kind, case)
++					break
++				end
++				if not body.Parent then
++					S.expect(false, "the %s is gone (%s, %d studs), last at %s", kind, case, distance, tostring(seen))
++					break
++				end
++				if case == "walks" then
++					local there = trunk.Position
++					victim.walkTo(at(there.X, 0, there.Z), 0.05, 3.5)
++				end
++				local me = mine.Position
++				local delta = trunk.Position - me
++				seen = trunk.Position
++				if word == "back" then
++					high = high or trunk.Position.Y
++					fell = fell or trunk.Position.Y < high - 2
++				else
++					high = nil
++				end
++				local apart = math.sqrt(delta.X ^ 2 + delta.Z ^ 2)
++				out.near, out.far = math.min(out.near, apart), math.max(out.far, apart)
++				if word ~= act then
++					if word == want.tell then
++						out.leaps += 1
++						out.first = out.first or now - began
++						said = now
++					elseif act == want.tell and not (word == "shove" or word == "topple") then
++						table.insert(tells, now - said)
++					end
++					act = word
++				end
++				if word == "back" then
++					backFor += dt
++					out.back += dt
++					out.longest = math.max(out.longest, backFor)
++					local look = trunk.CFrame.LookVector
++					if backFor > 0.4 and look.X * -delta.X + look.Z * -delta.Z < apart * 0.85 and case ~= "two" and players == 1 then
++						faced += 1
++					end
++				else
++					backFor = 0
++				end
++				if brain.swinging and not swinging then
++					out.claws += 1
++				end
++				swinging = brain.swinging
++				if S.opt("trace", nil) and (word ~= last) then
++					S.log("%5.2f  %-9s %5.1f studs", now - began, tostring(word), apart)
++				end
++				last = word
++				for _, c in clients do
++					if c.state() == "Pinned" then
++						if held == 0 then
++							held, heldBy = now, c
++							out.holds += 1
++						end
++					end
++				end
++				if held > 0 and now - held > 3 then
++					held = 0
++					survivors:clearPinned(heldBy.player)
++					infected:stagger(body, T.Vector3.new(0, 0, 1), 1.5)
++				end
++			end
++			S.log(
++				"%-8s %-7s %d studs: first after %s s, %2d leaps, %2d holds, %2d claws, %3d hits of %3.0f in all, backs off %4.1f s in all, %.1f at the longest; %.1f to %.1f studs away",
++				kind,
++				case,
++				distance,
++				if out.first then string.format("%4.1f", out.first) else "never",
++				out.leaps,
++				out.holds,
++				out.claws,
++				hits,
++				harm,
++				out.back,
++				out.longest,
++				out.near,
++				out.far
++			)
++			S.expect(
++				out.first ~= nil and out.first <= want.first,
++				"a %s %d studs away (%s) goes for them within %d s (%s)",
++				kind,
++				distance,
++				case,
++				want.first,
++				tostring(out.first)
++			)
++			S.expect(out.longest <= most + 0.35, "a %s backs off for %.1f s (%s)", kind, out.longest, case)
++			S.expect(faced <= 2, "a %s backs off without looking at them (%s, %d)", kind, case, faced)
++			for _, long in tells do
++				S.expect(long >= want.takes - 0.08, "a %s leaps after a wind-up of %.2f s (%s)", kind, long, case)
++			end
++			if case == "passage" then
++				S.expect(math.abs(trunk.Position.X - X) < 5.2, "a %s is in the wall (%.1f)", kind, trunk.Position.X - X)
++			elseif case == "ledge" then
++				S.expect(not fell, "a %s backed off the ledge", kind)
++			end
++			return out
++		end
++
++		local cases = { "still", "passage", "wall", "corner", "ledge", "walks" }
++		if players > 1 then
++			table.insert(cases, "two")
++		end
++		for _, case in cases do
++			if S.opt("only", case) ~= case then
++				continue
++			end
++			for _, kind in ORDER do
++				if S.opt("kind", kind) == kind then
++					for _, distance in if case == "still" then { 3, 6, 9 } else { 5 } do
++						try(kind, distance, case)
++					end
++				end
++			end
++		end
++		infected.spawn = spawn
++		infected:despawnAll()
++		checks.switch("God:off")
++		checks.switch("EndRound:wipe")
++		checks.menu(clients)
++	end,
++}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenes/fix_near_back.luau fix/near/tree/tests/rig/scenes/fix_near_back.luau
+--- rel80a/tests/rig/scenes/fix_near_back.luau	1970-01-01 00:00:00.000000000 +0000
++++ fix/near/tree/tests/rig/scenes/fix_near_back.luau	2026-12-28 10:42:23.768558360 +0000
+@@ -0,0 +1,119 @@
++--[[
++	fix_near_back — how a special goes back (Config/InfectedPoses, `back`): a Charger, a Hunter, a Jockey and a Tongue
++	of fifteen parts walk backwards at the speed they do it with, and to a side, with their faces to whoever they look
++	at. A foot that is on the ground has to stay where it is there, or the body slides. lines=1 prints a line for each
++	frame, from which a picture can be made.
++]]
++local InfectedPose = require(moduleAt("shared/Util/InfectedPose"))
++local InfectedPoses = require(moduleAt("shared/Config/InfectedPoses"))
++local InfectedConfig = require(moduleAt("shared/Config/InfectedConfig"))
++local C, V3 = CFrame, Vector3
++local R15 = {
++	{ "LowerTorso", V3.new(2, 0.4, 1), "HumanoidRootPart", C.new(0, -1, 0), C.new(0, -0.2, 0), "Root" },
++	{ "UpperTorso", V3.new(2, 1.6, 1), "LowerTorso", C.new(0, 0.2, 0), C.new(0, -0.8, 0), "Waist" },
++	{ "Head", V3.new(1.2, 1.2, 1.2), "UpperTorso", C.new(0, 0.8, 0), C.new(0, -0.5, 0), "Neck" },
++}
++for _, s in { { "Left", -1 }, { "Right", 1 } } do
++	local n, d = s[1], s[2]
++	local function add(name, size, to, c0, c1, joint)
++		table.insert(R15, { n .. name, size, to, c0, c1, n .. joint })
++	end
++	add("UpperArm", V3.new(1, 1.17, 1), "UpperTorso", C.new(d, 0.56, 0), C.new(-0.5 * d, 0.39, 0), "Shoulder")
++	add("LowerArm", V3.new(1, 1.05, 1), n .. "UpperArm", C.new(0, -0.33, 0), C.new(0, 0.26, 0), "Elbow")
++	add("Hand", V3.new(1, 0.3, 1), n .. "LowerArm", C.new(0, -0.5, 0), C.new(0, 0.13, 0), "Wrist")
++	add("UpperLeg", V3.new(1, 1.22, 1), "LowerTorso", C.new(0.5 * d, -0.2, 0), C.new(0, 0.42, 0), "Hip")
++	add("LowerLeg", V3.new(1, 1.19, 1), n .. "UpperLeg", C.new(0, -0.4, 0), C.new(0, 0.46, 0), "Knee")
++	add("Foot", V3.new(1, 0.3, 1), n .. "LowerLeg", C.new(0, -0.55, 0), C.new(0, 0.1, 0), "Ankle")
++end
++
++local function bodyOf(name)
++	local model = newInstance("Model")
++	model.Name = name
++	local parts = {}
++	local function part(called, size)
++		local p = newInstance("Part")
++		p.Name, p.Size, p.Parent = called, size, model
++		parts[called] = p
++		return p
++	end
++	part("HumanoidRootPart", V3.new(2, 2, 1))
++	model.PrimaryPart = parts.HumanoidRootPart
++	for _, e in R15 do
++		part(e[1], e[2])
++	end
++	for _, e in R15 do
++		local m = newInstance("Motor6D")
++		m.Name, m.C0, m.C1, m.Part0, m.Part1 = e[6], e[4], e[5], parts[e[3]], parts[e[1]]
++		m.Parent = parts[e[1]]
++	end
++	local humanoid = newInstance("Humanoid")
++	humanoid.RigType = Enum.HumanoidRigType.R15
++	humanoid.HipHeight = 2
++	humanoid.Parent = model
++	model.Parent = workspace
++	return model
++end
++
++for _, kind in { "Charger", "Hunter", "Jockey", "Tongue" } do
++	local file = InfectedPoses.get(kind)
++	expect(file ~= nil, "%s has poses", kind)
++	local acts = file and (file.R15 or {}).acts
++	expect(acts and acts.back ~= nil, "%s knows how to go back", kind)
++	local speed = InfectedConfig.Definitions[kind].walkSpeed
++	-- 0 is straight back, and 50 degrees round from it is as far as a wall mostly makes it go.
++	for _, degrees in { 0, 50 } do
++		local body, why = InfectedPose.bind(bodyOf(kind .. degrees), file, 2)
++		expect(body ~= nil, "%s: %s", kind, tostring(why))
++		if not body then
++			continue
++		end
++		local dt = 1 / 60
++		local way = C.Angles(0, math.rad(degrees), 0) * V3.zAxis
++		local text = InfectedPose.write(if CFG.extra.old then "nothing" else "back", 0, nil)
++		local was, slides, counted, worst, low = {}, 0, 0, 0, math.huge
++		local at = V3.new(0, 3, 0)
++		for f = 0, 150 do
++			local t = f * dt
++			at += way * speed * dt
++			local root = C.new(at) -- it looks along -Z the whole time
++			InfectedPose.step(body, t, dt, root, text, nil, false)
++			InfectedPose.solve(body)
++			local where, line = {}, {}
++			for _, e in R15 do
++				where[e[1]] = root * InfectedPose.partAt(body, e[1])
++				local c = where[e[1]]
++				table.insert(line, string.format(
++					"%s:%s:%s",
++					e[1],
++					table.concat({ c:GetComponents() }, ","),
++					table.concat({ e[2].X, e[2].Y, e[2].Z }, ",")
++				))
++			end
++			for _, side in { "Left", "Right" } do
++				local sole = where[side .. "Foot"] * C.new(0, -0.15, 0)
++				low = math.min(low, sole.Position.Y)
++				local before = was[side]
++				-- Both times on the ground: how fast it goes over it.
++				if f > 40 and before and sole.Position.Y < 0.12 and before.Y < 0.12 then
++					local gone = sole.Position - before
++					local rate = V3.new(gone.X, 0, gone.Z).Magnitude / dt
++					slides += rate
++					counted += 1
++					worst = math.max(worst, rate)
++				end
++				was[side] = sole.Position
++				if CFG.extra.feet and side == "Right" and degrees == 0 and f > 40 and f < 75 then
++					local here = root:ToObjectSpace(sole)
++					print(string.format("%s %.2f  z %5.2f  y %5.2f  phase %.2f long %.2f", kind, t, here.Z, sole.Position.Y, body.stride, body.long))
++				end
++			end
++			if CFG.extra.lines then
++				print(string.format("LOOK|%s|%d|%.3f|%s", kind, degrees, t, table.concat(line, ";")))
++			end
++		end
++		local mean = slides / math.max(counted, 1)
++		print(string.format("%s %d: %d frames on the ground, a foot slides %.1f studs a second of %d (at worst %.1f), lowest %.2f", kind, degrees, counted, mean, speed, worst, low))
++		expect(counted > 20, "%s: its feet are on the ground (%d)", kind, counted)
++		expect(mean < speed * 0.3, "%s, %d degrees: its feet slide %.1f studs a second", kind, degrees, mean)
++	end
++end

@@ -1,0 +1,540 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/MainMenuController.lua fix/results/tree/src/client/UI/MainMenuController.lua
+--- rel80a/src/client/UI/MainMenuController.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/results/tree/src/client/UI/MainMenuController.lua	2026-12-28 10:40:23.349613126 +0000
+@@ -1505,9 +1505,15 @@
+ 		tracked = tracked,
+ 	})
+ 	resultTime.Text = string.format("TIME SURVIVED   %s", clockText(elapsed))
++	-- And the infected of VERSUS theirs: a half the survivors lost is one they won.
++	local side = require(script.Parent.SidePoster).write(payload, {
++		outcome = resultOutcome,
++		verdict = resultVerdict,
++		time = resultTime,
++	}, waveReached, waveCount, clockText(elapsed))
+ 	-- For applyPayout, which says how hard it was behind it. Never between two halves, nor against others.
+ 	state.outcome, state.verdict = resultOutcome.Text, resultVerdict.Text
+-	state.survived = survived and not everyman
++	state.survived = survived and not everyman and side == nil
+ 
+ 	--[[
+ 		The payout, if it has arrived.
+@@ -1540,8 +1546,8 @@
+ 		times, rather than on the frame the poster appears.
+ 	]]
+ 	state.reveal:play(payload, {
+-		victory = if everyman then won else survived,
+-		wipe = not survived,
++		victory = if everyman then won elseif side ~= nil then side else survived,
++		wipe = if side ~= nil then not side else not survived,
+ 		extracted = extracted,
+ 		halfTime = state.halfTime,
+ 		-- No badges for a team where there is none.
+@@ -4066,6 +4072,14 @@
+ 		end
+ 	end)
+ 
++	-- How a VERSUS match ended, which the server says right after its last half: the captions are under the poster.
++	trove:connect(Remotes.Event.Subtitle.OnClientEvent, function(payload: any)
++		local words = if typeof(payload) == "table" then require(script.Parent.SidePoster).match(payload.match) else nil
++		if words and state.results and not state.halfTime then
++			state.reveal:setReached(words)
++		end
++	end)
++
+ 	--[[
+ 		The server sending everybody home after a wipe.
+ 
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/ResultsReveal.lua fix/results/tree/src/client/UI/ResultsReveal.lua
+--- rel80a/src/client/UI/ResultsReveal.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/results/tree/src/client/UI/ResultsReveal.lua	2026-12-28 10:40:23.345537345 +0000
+@@ -793,6 +793,7 @@
+ 	badgeCount: number,
+ 	badgesDone: number,
+ 	waveText: string?,
++	waveRich: boolean, -- it has colors in it (setReached)
+ 	timeText: string?,
+ 	verdictLength: number,
+ 	breakdownLength: number,
+@@ -1473,7 +1474,7 @@
+ 	end
+ 	local best = self.flags.best
+ 	local fresh = self.compact and best ~= nil and best.new
+-	self.refs.wave.RichText = fresh
++	self.refs.wave.RichText = fresh or self.waveRich
+ 	if fresh then
+ 		-- Up to the wave's name, which goes for it. The line is as long as it was.
+ 		wave = string.format(
+@@ -2095,6 +2096,7 @@
+ 		badgeCount = 0,
+ 		badgesDone = 0,
+ 		waveText = nil,
++		waveRich = false,
+ 		timeText = nil,
+ 		verdictLength = 0,
+ 		breakdownLength = 0,
+@@ -2147,6 +2149,14 @@
+ 	end
+ end
+ 
++--[[ What was reached becomes something else after the poster went up: who won a VERSUS match is known a moment later
++     than how its last half ended. `text` may have colors in it. ]]
++function ResultsReveal.setReached(self: Reveal, text: string)
++	self.waveText = text
++	self.waveRich = true
++	applyFactsText(self)
++end
++
+ -- The same, on the screen it has: the outcome has become a longer word.
+ function ResultsReveal.refit(self: Reveal)
+ 	ResultsReveal.layout(self, self.height, self.width)
+@@ -2223,6 +2233,7 @@
+ 	self.bestHeard = not (best and best.new and mode == "full")
+ 
+ 	self.waveText = refs.wave.Text
++	self.waveRich = false
+ 	self.timeText = refs.time.Text
+ 	local verdictText = refs.verdict.Text
+ 	self.verdictLength = utf8.len(verdictText) or #verdictText
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/RivalsController.lua fix/results/tree/src/client/UI/RivalsController.lua
+--- rel80a/src/client/UI/RivalsController.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/results/tree/src/client/UI/RivalsController.lua	2026-12-28 10:37:25.477452713 +0000
+@@ -483,7 +483,7 @@
+ 	local place = tonumber(player:GetAttribute(PA.Place)) or 0
+ 	outPlace.Text = RivalsPoster.ordinal(place)
+ 	outOf.Text = string.format("OF %d", math.max(state.most, place))
+-	outBeaten.Text = plural(tonumber(player:GetAttribute(PA.Beaten)) or 0, "PLAYER BEATEN", "PLAYERS BEATEN")
++	outBeaten.Text = plural(tonumber(player:GetAttribute(PA.Beaten)) or 0, "PLAYER KILL", "PLAYER KILLS")
+ 	outZombies.Text = plural(tonumber(player:GetAttribute(PA.RoundKills)) or 0, "ZOMBIE", "ZOMBIES")
+ 	state.outShown = true
+ 	state.outUp = true
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/RivalsPoster.lua fix/results/tree/src/client/UI/RivalsPoster.lua
+--- rel80a/src/client/UI/RivalsPoster.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/results/tree/src/client/UI/RivalsPoster.lua	2026-12-28 10:37:25.473455501 +0000
+@@ -3,9 +3,12 @@
+ 	RivalsPoster — what the end of EVERY MAN FOR THEMSELVES says on the results screen.
+ 
+ 	The poster is MainMenuController's and ResultsReveal's, as after every round. This only
+-	has the words: your place in place of SURVIVED, who won, how many players you beat, and
+-	the rows in the order everybody finished in, with their place where the others have
+-	STANDING and DIED. REVIVES has nothing to count here, so that column is BEATEN.
++	has the words: your place in place of SURVIVED, who won, how often you killed another
++	player, and the rows in the order everybody finished in, with their place where the others
++	have STANDING and DIED. REVIVES has nothing to count here, so that column is PLAYER KILLS.
++
++	`beaten` is not how many players somebody finished ahead of: everybody has three lives, and
++	each one taken counts. BEAT 4 PLAYERS stood under 2ND OF 4.
+ 
+ 	The zombies stay where they are after every round, in KILLS: they are not said twice.
+ 
+@@ -63,7 +66,7 @@
+ 	local column = labels.header and labels.header:FindFirstChild("revives")
+ 	local rows = RivalsPoster.rows(verdict)
+ 	if column then
+-		column.Text = if rows then "BEATEN" else "REVIVES"
++		column.Text = if rows then "PLAYER KILLS" else "REVIVES"
+ 	end
+ 	local people = labels.header and labels.header:FindFirstChild("Name")
+ 	if people then
+@@ -88,11 +91,11 @@
+ 		elseif name ~= "" then name .. " WAS THE LAST ONE STANDING."
+ 		else "NOBODY IS LEFT STANDING."
+ 	labels.verdict.TextColor3 = if won then COLOR.AccentBright else COLOR.TextSecondary
+-	-- Somebody who watched has beaten nobody, and no line about it.
++	-- Somebody who watched has killed nobody, and no line about it.
+ 	labels.wave.Text = if not mine
+ 		then ""
+-		elseif mine.beaten == 1 then "BEAT 1 PLAYER"
+-		else string.format("BEAT %d PLAYERS", mine.beaten)
++		elseif mine.beaten == 1 then "1 PLAYER KILL"
++		else string.format("%d PLAYER KILLS", mine.beaten)
+ 	return won
+ end
+ 
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/SidePoster.lua fix/results/tree/src/client/UI/SidePoster.lua
+--- rel80a/src/client/UI/SidePoster.lua	1970-01-01 00:00:00.000000000 +0000
++++ fix/results/tree/src/client/UI/SidePoster.lua	2026-12-28 10:40:47.481457258 +0000
+@@ -0,0 +1,78 @@
++--!nonstrict
++--[[
++	SidePoster — what the end of a VERSUS half says to somebody who played it as the infected.
++
++	The poster is MainMenuController's, and its words are the survivors': WIPED OUT in red, THE
++	LIGHT WENT OUT ON WAVE 5. That half was won by whoever put it out, and they read that they had
++	lost it; and SURVIVED, STILL BREATHING when nobody they were after was dead. This has their
++	words for both, on the poster between the halves and on the one after the second.
++
++	Whose they are is on their row of RoundEnded's `scores` (`infected`), as the server had it when
++	the half ended. The sides change with the same half, so the attribute that says it now may
++	already say the next one.
++
++	That is about the half and not about the match: whoever puts the light out in the second one can
++	have lost by points, and whoever reads WIPED OUT can have won. The server says that a moment
++	later (VersusService), in a caption, and the captions are under this poster: so it is written
++	where REACHED WAVE 5 OF 15 stood, for both sides (`match`).
++	A plain module, called through MainMenuController, which is short of locals.
++]]
++
++local Players = game:GetService("Players")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local Enums = require(Shared.Enums)
++local UITheme = require(Shared.Config.UITheme)
++
++local COLOR = UITheme.Color
++
++local SidePoster = {}
++
++--[[ The words, for one of the infected: true when they won the half and false when they lost it.
++     Nil for everybody else, whose words stay as they are. `labels` is the poster's. ]]
++function SidePoster.write(payload: any, labels: any, wave: number, waves: number, clock: string): boolean?
++	local scores = if typeof(payload) == "table" then payload.scores else nil
++	local mine = if typeof(scores) == "table" then scores[Players.LocalPlayer.Name] else nil
++	if typeof(mine) ~= "table" or mine.infected ~= true then
++		return nil
++	end
++	local won = payload.outcome ~= Enums.RoundState.Victory
++	labels.outcome.Text = if won then "YOU GOT THEM" else "THEY HELD OUT"
++	labels.outcome.TextColor3 = if won then COLOR.TextPrimary else COLOR.Danger
++	labels.verdict.Text = if not won
++		then string.format("%d WAVES, AND THEY ARE STILL BREATHING.", waves)
++		elseif wave <= 0 then "THE HORDE TOOK THEM BEFORE THE FIRST WAVE."
++		else string.format("THE HORDE TOOK THEM ON WAVE %d.", wave)
++	labels.verdict.TextColor3 = if won then COLOR.AccentBright else COLOR.TextSecondary
++	labels.time.Text = string.format("THEY LASTED   %s", clock)
++	return won
++end
++
++-- 12,345. Points come as whole numbers, and what is none counts as 0.
++local function points(value: any): string
++	local number = tonumber(value)
++	local text = string.format("%d", if number and number > 0 and number < 1e9 then number else 0)
++	return (string.gsub(string.reverse(string.gsub(string.reverse(text), "(%d%d%d)", "%1,")), "^,", ""))
++end
++
++--[[ MATCH WON   2,368 TO 1,204, or nil where there is no match to speak of. In the poster's bright
++     orange for whoever won, and never in red: the headline may be that already. ]]
++function SidePoster.match(match: any): string?
++	if typeof(match) ~= "table" then
++		return nil
++	end
++	local mine, theirs = points(match.mine), points(match.theirs)
++	if match.won == nil then
++		return string.format("MATCH DRAWN   %s EACH", mine)
++	end
++	return string.format(
++		'<font color="#%s">MATCH %s</font>   %s TO %s',
++		(if match.won then COLOR.AccentBright else COLOR.TextPrimary):ToHex(),
++		if match.won then "WON" else "LOST",
++		mine,
++		theirs
++	)
++end
++
++return SidePoster
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/SpectateController.lua fix/results/tree/src/client/UI/SpectateController.lua
+--- rel80a/src/client/UI/SpectateController.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/results/tree/src/client/UI/SpectateController.lua	2026-12-28 10:36:57.357440201 +0000
+@@ -173,6 +173,8 @@
+ 	fallen = false,
+ 	-- And out of it, with that mode's own card up (RivalsController): this one waits.
+ 	covered = false,
++	-- The death card is up and says when they are back, so this one does not say it as well.
++	told = false,
+ 	--[[ A cutscene owns the camera (setCinematic). Nothing here writes to it,
+ 	     and the watching label stays down, until the cutscene lets go. ]]
+ 	cinematic = false,
+@@ -301,10 +303,17 @@
+ 	return string.format("%s NEXT   %s BACK", nextGlyph, backGlyph)
+ end
+ 
++-- Whether this player's own card (OverlayController) is up, which names the lives and the way back first.
++local function deathCardUp(): boolean
++	local overlay = Registry.find("OverlayController")
++	return overlay ~= nil and typeof(overlay.getCardBox) == "function" and overlay:getCardBox() ~= nil
++end
++
+ -- Below, with the rest of the card's height, which redraw can change.
+ local claimTop: () -> ()
+ 
+ local function redraw()
++	state.told = deathCardUp()
+ 	local target = state.target
+ 	--[[ Which of the two ways there is no way back matters to the player reading
+ 	     it: waiting for a rescue is something a teammate can still fix, and being
+@@ -356,7 +365,7 @@
+ 
+ 	-- Only for a death: somebody late or only watching has no lives to count.
+ 	local back = ""
+-	if not state.late and Attributes.get(player, PA.State, STATE.Spectating) == STATE.Dead then
++	if not state.late and not state.told and Attributes.get(player, PA.State, STATE.Spectating) == STATE.Dead then
+ 		local way = DeathNotice.wayBack(player)
+ 		if way ~= "" then
+ 			back = way .. " \194\183 " .. DeathNotice.lives(player)
+@@ -547,6 +556,11 @@
+ 		end
+ 	end
+ 
++	-- The death card has gone, or is back for somebody who helps: what it says is said once.
++	if state.told ~= deathCardUp() then
++		redraw()
++	end
++
+ 	--[[ The seconds on the late card, and what a dead player is waiting for, which is
+ 	     over the moment the last of the others goes down. Nothing else on it
+ 	     moves by itself. ]]
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/server/Round/RoundService.lua fix/results/tree/src/server/Round/RoundService.lua
+--- rel80a/src/server/Round/RoundService.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/results/tree/src/server/Round/RoundService.lua	2026-12-28 10:37:45.310472863 +0000
+@@ -2218,6 +2218,8 @@
+ 				and state ~= Enums.SurvivorState.Incapacitated
+ 				and state ~= Enums.SurvivorState.LedgeHanging,
+ 			incaps = Attributes.get(player, Attributes.Player.IncapCount, 0),
++			-- The side they played, for their own words on the poster: the sides change before it is read.
++			infected = if playsInfected(player) then true else nil,
+ 		}
+ 		local counted = tally[player.Name]
+ 		if typeof(counted) == "table" then
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/server/Round/VersusService.lua fix/results/tree/src/server/Round/VersusService.lua
+--- rel80a/src/server/Round/VersusService.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/results/tree/src/server/Round/VersusService.lua	2026-12-28 10:40:47.478952109 +0000
+@@ -1774,6 +1774,14 @@
+ 		Remotes.Event.Subtitle:FireClient(player, {
+ 			speaker = "",
+ 			text = text,
++			-- For the poster, which stands over the captions: who won the match is on it too (UI/SidePoster).
++			match = if slot
++				then {
++					won = if winner == nil then nil else slot.side == winner,
++					mine = if slot.side == SIDE_B then b else a,
++					theirs = if slot.side == SIDE_B then a else b,
++				}
++				else nil,
+ 			-- Longer than a wave callout on purpose. This is the last thing said
+ 			-- about a match that took two halves to decide.
+ 			duration = MATCH_RESULT_DURATION,
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/shared/Net/Remotes.lua fix/results/tree/src/shared/Net/Remotes.lua
+--- rel80a/src/shared/Net/Remotes.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/results/tree/src/shared/Net/Remotes.lua	2026-12-28 10:40:23.341469261 +0000
+@@ -151,7 +151,8 @@
+ 	"CameraImpulse", -- {position: Vector3, rotation: Vector3, decay: number}
+ 	"DirectorEvent", -- {kind: string, payload: any} — horde/tank/music cues
+ 	-- `rank` 2 is somebody in trouble: it goes in front of whatever is waiting (UI/SubtitleController).
+-	"Subtitle", -- {speaker: string, text: string, duration: number, rank: number?}
++	-- `match` = {won: boolean?, mine, theirs} on the one that says how a VERSUS match ended (UI/SidePoster).
++	"Subtitle", -- {speaker: string, text: string, duration: number, rank: number?, match: {}?}
+ 	--[[ A special infected was just heard: which row of AudioConfig.Infected, and
+ 	     where. Not a Subtitle, because nobody is speaking: the words are the
+ 	     row's own, which side they came from depends on where each player is
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenarios/fix_again.luau fix/results/tree/tests/rig/scenarios/fix_again.luau
+--- rel80a/tests/rig/scenarios/fix_again.luau	1970-01-01 00:00:00.000000000 +0000
++++ fix/results/tree/tests/rig/scenarios/fix_again.luau	2026-12-28 10:44:13.586243232 +0000
+@@ -0,0 +1,64 @@
++--[[
++	fix_again — PLAY AGAIN while the others here want another mode: it asks for the mode that was just played, as its
++	words say, and whoever pressed it is told what starts here instead, after a win and after a wipe, with EVERY MAN
++	next and out of EVERY MAN.
++]]
++
++return {
++	seconds = 1500,
++	config = { studio = true },
++	run = function(S)
++		local GA = S.lib("Net/Attributes").Game
++		for _, how in { "Victory", "TeamWipe" } do
++			for _, played in { "Classic", "EveryMan" } do
++				local other = if played == "Classic" then "EveryMan" else "Classic"
++				local tag = string.format("%s, then %s, %s", played, other, how)
++				local clients = S.round({ mode = played, map = "Clinton", players = 3 })
++				local ana = clients[1]
++				local answer, search = "", ""
++				ana.on("LobbyStateChanged", function(payload)
++					answer = payload.message or answer
++				end)
++				ana.on("QuickMatchState", function(payload)
++					search = if payload.text ~= "" then payload.text else search
++				end)
++				S.ready(clients)
++				S.till(function()
++					return S.attr(GA.RoundState) == "InProgress"
++				end, 60, "the round runs")
++				S.wait(8)
++				S.service("RoundService"):endRound(how)
++				S.wait(3)
++				answer = ""
++				-- The poster's button reads the mode of the round it is about, whatever the others press.
++				for _, i in { 2, 3 } do
++					clients[i].fire("LeaveMatch")
++					clients[i].fire("RequestMode", other)
++				end
++				S.wait(1)
++				S.expect(S.attr(GA.Mode) == played, "%s: the poster would ask for %s", tag, S.attr(GA.Mode))
++				ana.fire("LeaveMatch")
++				ana.fire("RequestMode", played)
++				S.wait(2)
++				local said = if played == "Classic" then answer else search
++				S.log("%s: reads '%s'", tag, said)
++				S.expect(
++					string.find(
++						string.upper(said),
++						if other == "EveryMan" then "STARTING EVERY MAN" else "CLASSIC STARTS HERE",
++						1,
++						true
++					) ~= nil,
++					"%s: it does not say what comes instead ('%s')",
++					tag,
++					said
++				)
++				S.till(function()
++					local state = S.attr(GA.RoundState)
++					return S.attr(GA.Mode) == other and (state == "Starting" or state == "InProgress")
++				end, 90, "what it said does start")
++				S.restart()
++			end
++		end
++	end,
++}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenes/fix_sides.luau fix/results/tree/tests/rig/scenes/fix_sides.luau
+--- rel80a/tests/rig/scenes/fix_sides.luau	1970-01-01 00:00:00.000000000 +0000
++++ fix/results/tree/tests/rig/scenes/fix_sides.luau	2026-12-28 10:41:19.526026837 +0000
+@@ -0,0 +1,140 @@
++--[[
++	fix_sides — what the end of a VERSUS half says to each side, between the halves and after the second one: whoever
++	played the infected and put the light out has won that half and does not read WIPED OUT in red, whoever they did not
++	get reads that, the survivors' words stay, and who won the match by points is on the last poster, where the caption
++	that says it cannot be seen.
++]]
++local W = game:GetService("Workspace")
++local GA = Attributes.Game
++local COLOR = require(moduleAt("shared/Config/UITheme")).Color
++
++menu()
++round({ wave = 5, mode = "Versus", mates = 3 })
++
++local function row(infected: boolean, kills: number)
++	return {
++		kills = kills,
++		revives = 0,
++		headshots = 0,
++		downs = 0,
++		deaths = 0,
++		damageTaken = 0,
++		alive = false,
++		state = if infected then "Spectating" else "Incapacitated",
++		infected = if infected then true else nil,
++	}
++end
++
++local function label(name: string)
++	for _, object in playerGui:GetDescendants() do
++		if object.Name == name and object:IsA("TextLabel") and object:FindFirstAncestor("Results") then
++			return object
++		end
++	end
++	return nil
++end
++
++local function plain(text: string): string
++	return (string.gsub(text, "<[^>]+>", ""))
++end
++
++-- A half as the server ends it: the poster, then the sides change, then the match's word.
++local function half(infected: boolean, won: boolean, last: any, wave: number?)
++	W:SetAttribute(GA.Mode, "Versus")
++	me:SetAttribute(PA.VersusRole, if infected then "Infected" else "Survivor")
++	me:SetAttribute(PA.State, if infected then "Spectating" else "Healthy")
++	W:SetAttribute(GA.RoundState, "InProgress")
++	hear("RoundStateChanged", { state = "InProgress", payload = {} })
++	run(1)
++	local outcome = if won then "Victory" else "TeamWipe"
++	W:SetAttribute(GA.RoundState, outcome)
++	hear("RoundEnded", {
++		outcome = outcome,
++		waveReached = wave or 5,
++		elapsed = 312,
++		extracted = {},
++		extraction = false,
++		halfTime = last == nil,
++		scores = {
++			[me.Name] = row(infected, if infected then 0 else 31),
++			NightOwl_77 = row(infected, 0),
++			BrickLayer = row(not infected, 22),
++			Moth = row(not infected, 40),
++		},
++	})
++	if last == nil then
++		me:SetAttribute(PA.VersusRole, if infected then "Survivor" else "Infected")
++	else
++		hear("Subtitle", { speaker = "", text = "MATCH", duration = 6, match = last })
++	end
++	hear("RoundPayout", { total = 1206, kills = 0, bonus = 1206, balance = 4192 })
++	run(6)
++end
++
++local function says(tag: string, outcome: string, verdict: string, red: boolean, more: string)
++	local word, line, reached, time = label("Outcome"), label("Verdict"), label("Wave"), label("Time")
++	expect(word.Text == outcome, "%s: %s", tag, word.Text)
++	expect(line.Text == verdict, "%s: %s", tag, line.Text)
++	expect((word.TextColor3 == COLOR.Danger) == red, "%s: %s is %sred", tag, word.Text, if red then "not " else "")
++	local facts = plain(reached.Text) .. " " .. time.Text
++	expect(string.find(facts, more, 1, true) ~= nil, "%s: %s in '%s'", tag, more, facts)
++	for _, each in spills(word:FindFirstAncestorWhichIsA("ScreenGui")) do
++		expect(false, "%s: '%s' runs over its box: %.0f in %.0f", tag, each.text, each.wide, each.room)
++	end
++	local x, _, w = absolute(word)
++	expect(x + math.min(word.TextBounds.X, w) <= DEVICE.w, "%s: %s is on the glass", tag, word.Text)
++	SHOT(string.gsub(tag, " ", "_"))
++end
++
++half(true, false, nil)
++says("infected won half", "YOU GOT THEM", "THE HORDE TOOK THEM ON WAVE 5.", false, "THEY LASTED   5:12")
++half(false, false, nil)
++says("survivor lost half", "WIPED OUT", "THE LIGHT WENT OUT ON WAVE 5.", true, "TIME SURVIVED   5:12")
++half(true, true, nil, 15)
++says("infected lost half", "THEY HELD OUT", "15 WAVES, AND THEY ARE STILL BREATHING.", true, "THEY LASTED")
++half(false, true, nil, 15)
++expect(label("Outcome").Text == "SURVIVED", "who held out: %s", label("Outcome").Text)
++half(true, false, nil, 0)
++says("infected won early", "YOU GOT THEM", "THE HORDE TOOK THEM BEFORE THE FIRST WAVE.", false, "NO WAVES")
++
++half(true, false, { won = false, mine = 1204, theirs = 12368 })
++says(
++	"infected won half and lost match",
++	"YOU GOT THEM",
++	"THE HORDE TOOK THEM ON WAVE 5.",
++	false,
++	"MATCH LOST   1,204 TO 12,368"
++)
++half(false, false, { won = true, mine = 2368, theirs = 1204 })
++says(
++	"survivor lost half and won match",
++	"WIPED OUT",
++	"THE LIGHT WENT OUT ON WAVE 5.",
++	true,
++	"MATCH WON   2,368 TO 1,204"
++)
++half(false, false, { mine = 900, theirs = 900 })
++says("drawn", "WIPED OUT", "THE LIGHT WENT OUT ON WAVE 5.", true, "MATCH DRAWN   900 EACH")
++-- What is no number, and a caption that is not about a match, break nothing.
++for _, odd in { "x", { won = true, mine = 0 / 0, theirs = {} }, 7 } do
++	half(true, false, odd)
++end
++
++-- And the round after it has a poster of its own again.
++W:SetAttribute(GA.Mode, "Classic")
++me:SetAttribute(PA.VersusRole, nil)
++me:SetAttribute(PA.State, "Healthy")
++W:SetAttribute(GA.RoundState, "InProgress")
++hear("RoundStateChanged", { state = "InProgress", payload = {} })
++run(1)
++W:SetAttribute(GA.RoundState, "TeamWipe")
++hear("RoundEnded", {
++	outcome = "TeamWipe",
++	waveReached = 4,
++	elapsed = 100,
++	extracted = {},
++	extraction = false,
++	scores = { [me.Name] = row(false, 3) },
++})
++run(6)
++says("classic after it", "WIPED OUT", "THE LIGHT WENT OUT ON WAVE 4.", true, "REACHED   WAVE 4 OF 15")

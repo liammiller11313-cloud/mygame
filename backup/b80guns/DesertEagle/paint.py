@@ -34,11 +34,11 @@ def inside(g, k, seed=81, light=1.0): m = su.dark(g, k, 2.6 * light); m.m[:] = .
 
 # ── the barrel ───────────────────────────────────────────────────────────────
 SLOPE = lambda q: A((q * (10.0 + 1.2), 0, 15.7 - 9.0)) / math.hypot(11.2, 6.7); MIDS = lambda q, x: A((q * W(12.35), Y(x), Z(4.4)))          # the two slopes of the roof, and a place in their middle
-STAMPR = mk.Canvas(-.50, .50, -.03, .03); mk.text(STAMPR, '.50 HEAVY', (-.395, -.016), .0320, w=.0033, seed=4); mk.text(STAMPR, 'NORTH 4', (.185, -.016), .0320, w=.0033, seed=9)
+STAMPR = mk.Canvas(-.50, .50, -.03, .03); mk.text(STAMPR, '.50 HEAVY', (-.395, -.016), .0320, w=.0033, seed=4); mk.text(STAMPR, 'PROOF 9', (.185, -.016), .0320, w=.0033, seed=9)
 STAMPL = mk.Canvas(-.50, .50, -.03, .03); mk.text(STAMPL, 'LOT 71', (.205, -.016), .0320, w=.0033, seed=14)
 def barrel(g, k):
     p, n = g.P[k], g.N[k]; m = blue(g, k, 3, 1.0, holster=1.0, scratches=30)
-    for q, cv in ((1, STAMPR), (-1, STAMPL)): c = on(cv, mk.flat(MIDS(q, 82), SLOPE(q), UP))(g, k); su.engrave(m, g, k, c, .0022, .10); su.fill(m, g, k, c, (.46, .45, .42), .62)
+    for q, cv in ((1, STAMPR), (-1, STAMPL)): c = on(cv, mk.flat(MIDS(q, 82), SLOPE(q), UP))(g, k); su.engrave(m, g, k, c, .0022, .10); su.fill(m, g, k, c, (.46, .45, .42), .50)
     x, h = xh(p); su.soot(m, p, .55 * S(-x + 4.0, 0, 5.5) * S(nz(p, 22, 4, 31), -.45, .8)); return m
 def rail(g, k):
     p, n = g.P[k], g.N[k]; m = blue(g, k, 11, .86, holster=.7, scratches=18, rough=.42, along=(1, 0, 0)); x, h = xh(p); return m
@@ -78,7 +78,7 @@ def port(g, k): m = brushed(g, k, 27, .82, stain=1.3, dirt=.9); p = g.P[k]; x, h
 def serr(g, k): return brushed(g, k, 29, .92, along=(0, .29, 1), dirt=1.1, edge=1.25)
 def bolt(g, k):
     """The one thing on it that is polished: rings of long turning, black from the powder in front."""
-    p, n = g.P[k], g.N[k]; x, h = xh(p); r = np.hypot(p[:, 0], p[:, 2] - BORE); a = np.arctan2(p[:, 2] - BORE, p[:, 0]); m = su.bright(g, k, 31, 1.16, 1.0, .7, 18, (0, 1, 0), .35); t = nz(V(p[:, 1] * 170, a * .6, 0), 1, 2, 44); m.c *= (1 + .13 * t)[:, None]; m.r = np.clip(m.r - .04 + .04 * t, .16, 1).astype(f32)
+    p, n = g.P[k], g.N[k]; x, h = xh(p); r = np.hypot(p[:, 0], p[:, 2] - BORE); a = np.arctan2(p[:, 2] - BORE, p[:, 0]); m = su.bright(g, k, 31, 1.16, 1.0, .7, 18, (0, 1, 0), .35); t = nz(V(p[:, 1] * 170, a * .6, 0), 1, 2, 44); m.c *= (1 + .13 * t)[:, None]; m.r = np.clip(m.r + .05 + .05 * t, .16, 1).astype(f32)
     w = S(np.cos(a - 1.0 - (x - 184) * .055), .86, .97) * S(x, 162, 166); m.c = mix(m.c, m.c * [.62, .60, .58], .55 * w); su.soot(m, p, .62 * np.exp(-np.clip(x - 151, 0, 99) / 8.5) * S(nz(p, 24, 4, 45) + .3, -.4, .9)); return m
 def piston(g, k): p = g.P[k]; x, h = xh(p); m = su.bright(g, k, 33, .8, stain=.8); su.soot(m, p, (.25 + .6 * S(-x, -20, -10)) * S(nz(p, (20, 7, 20), 4, 46), -.4, .8)); return m
 
@@ -94,7 +94,8 @@ def framein(g, k): m = brushed(g, k, 45, .70, stain=1.4, dirt=1.0, rough=.36, sc
 def spring(g, k):
     """A long spring on its rod, seen when the slide is back."""
     p = g.P[k]; c = np.where(p[:, 0] > 0, W(5.6), -W(5.6)); a = np.arctan2(p[:, 2] - Z(-24.6), p[:, 0] - c); t = su.frac(p[:, 1] / .0150 + a / (2 * math.pi)); w = np.abs(t - .5) * 2; on_ = S(1 - w, .25, .55); m = su.Mat(len(p), (.030, .029, .028), .9, .5); m.c = mix(m.c, A((.255, .245, .225)) * (.8 + .5 * S(1 - w, .5, 1))[:, None], on_); m.r = mix(m.r, .30, on_); m.h += (.0026 * np.sqrt(np.clip(1 - w ** 2, 0, 1))).astype(f32); su.grime(m, g, k, p, .5); return m
-def control(g, k): return blue(g, k, 51, 1.05, wear=1.25, rough=.33, dirt=.6)
+def control(g, k):
+    p, n = g.P[k], g.N[k]; m = blue(g, k, 51, 1.05, wear=1.25, rough=.33, dirt=.6); x, h = xh(p); w = S(np.abs(p[:, 0]), W(SW + 3.0), W(SW + 3.2)) * S(np.abs(n[:, 0]), .85, .95) * S(x, 222.6, 223.2) * (1 - S(x, 228.4, 229.0)); lines(m, p[:, 1] + .3 * p[:, 2], w, .0088, .0018, .55); return m          # the wing of the safety is cut for the thumb
 def button(g, k):
     p, n = g.P[k], g.N[k]; m = blue(g, k, 53, 1.0, wear=1.3, rough=.34); q = su.checker(p[:, 1], p[:, 2], .0100, 45, .72); w = S(np.abs(n[:, 0]), .9, .97); m.h -= (.0018 * (1 - q) * w).astype(f32); m.c *= (1 - .6 * (1 - S(q, .05, .6)) * w)[:, None]; m.c = mix(m.c, STEEL * .8, .45 * S(q, .75, 1) * w); return m
 def hammer(g, k):
@@ -147,7 +148,7 @@ def magfoot(g, k):
     p, n = g.P[k], g.N[k]; m = blue(g, k, 73, .95, wear=1.35, rough=.42, dirt=.7); su.paint_on(m, g, k, on(SEVEN, mk.flat((0, Y(233), Z(-145.4)), DOWN, (0, 1, 0), depth=.03))(g, k), (.70, .69, .63), .30); return m
 def case(g, k):
     p, n = g.P[k], g.N[k]; return su.brass(g, k, 75, .85, .5)
-def bead(g, k): m = su.brass(g, k, 77, 1.1, .3, .6); m.c *= 1.25; m.r[:] = .24; return m
+def bead(g, k): m = su.brass(g, k, 77, 1.1, .3, .6); m.c = mix(m.c, (.90, .56, .15), .75); m.m[:] = .35; m.r[:] = .30; return m          # half gold, half enamel: the eye has to find it in the dark too
 def dot(g, k): p = g.P[k]; m = su.Mat(len(p), (.74, .73, .66), 0.0, .5); m.c *= (1 + .06 * nz(p, 60, 2, 78))[:, None]; return m
 def sight(g, k):
     p, n = g.P[k], g.N[k]; m = blue(g, k, 79, .72, wear=.9, rough=.50); x, h = xh(p); w = S(-n[:, 1], .7, .85); lines(m, p[:, 2], w, .0084, .0010, .35); m.r = mix(m.r, .66, .8 * w); return m          # what the eye looks at is dull and cut across

@@ -60,11 +60,11 @@ def shell(b, pid='body', dens=1.0):
         for s in (1, -1):
             for j, t in enumerate(np.radians(turn)):
                 p = L + m * (rr * (1 - math.sin(t)) / K)[:, None]; x = half(L + m * (rr / K)[:, None]) - rr * (1 - math.cos(t)); rings[s, j] = (p, b.add(np.c_[s * x, X(p[:, 0]), Z(p[:, 1])]))
-        loops.append((L, rings)); keys = [(1, 1), (1, 2), (-1, 2), (-1, 1)]; I = np.stack([rings[q][1] for q in keys]); G = A(*[[b.v[i] for i in row] for row in I]); d = np.roll(L, -1, 0) - L; ln = np.linalg.norm(d, axis=1) * K; ang = np.arctan2(d[:, 1], d[:, 0]); t = np.degrees(np.abs((ang - np.roll(ang, 1) + np.pi) % (2 * np.pi) - np.pi)); s0 = int(np.argmax(t)); I, G, t, ln = np.roll(I, -s0, 1), np.roll(G, -s0, 1), np.roll(t, -s0), np.roll(ln, -s0); cuts = [0]; run = 0
+        loops.append((L, rings)); keys = [(1, 1), (1, 2), (-1, 2), (-1, 1)]; I = np.stack([rings[q][1] for q in keys]); G = A(*[[b.v[i] for i in row] for row in I]); d = np.roll(L, -1, 0) - L; ln = np.linalg.norm(d, axis=1) * K; ang = np.arctan2(d[:, 1], d[:, 0]); t = np.degrees(np.abs((ang - np.roll(ang, 1) + np.pi) % (2 * np.pi) - np.pi)); s0 = int(np.argmax(t)); I, G, t, ln = np.roll(I, -s0, 1), np.roll(G, -s0, 1), np.roll(t, -s0), np.roll(ln, -s0); crown = np.roll(((L + np.roll(L, -1, 0)) / 2) @ A(-.045, 1) > 146, -s0) & (k == 0) & np.roll((L + np.roll(L, -1, 0))[:, 0] / 2 < 192, -s0); cuts = [0]; run = 0
         for i in range(1, len(L)):
             run += ln[i - 1]
-            if run + ln[i] > .95: cuts.append(i); run = 0
-        cuts.append(len(L)); sh.grid(b, G, pid, idx=I, parts=[(u, v, dens * .95) for u, v in zip(cuts, cuts[1:])], inward=k > 0)
+            if run + ln[i] > .95 or crown[i] != crown[i - 1]: cuts.append(i); run = 0
+        cuts.append(len(L)); sh.grid(b, G, pid, idx=I, parts=[(u, v, dens * (1.5 if crown[u] else .9)) for u, v in zip(cuts, cuts[1:])], inward=k > 0)          # the stock's back lies right under the eye when one aims: sharper
     # the flanks: the outlines' inmost rings, points where the thickness changes, and triangles between them
     d = np.gradient(sh.resample(STEP[1:-1], 16), axis=0); line = sh.resample(STEP[1:-1], 16); n = np.stack([-d[:, 1], d[:, 0]], 1); n /= np.linalg.norm(n, axis=1)[:, None]; inner = [line + n * q for q in (-7, 0, 8)] + [A((60, 60), (60, 120), (110, 60), (110, 130), (155, 40), (155, 90), (155, 135), (270, 62), (266, 84), (264, 36), (402, 62), (404, 34), (300, 130), (230, 132), (276, 80), (262, 50), (256, 30), (272, 18), (289, 12), (248, 15), (266, 92), (285, 97), (404, 82), (401, 50), (412, 20), (396, 14), (427, 10), (408, 95), (428, 100))]; inner = np.concatenate(inner)
     top = [rings[1, 0][0] for _, rings in loops]; inside = lambda P, q: (lambda a, c: (((a[:, 1] > q[1]) != (c[:, 1] > q[1])) & (q[0] < (c[:, 0] - a[:, 0]) * (q[1] - a[:, 1]) / (c[:, 1] - a[:, 1] + 1e-12) + a[:, 0])).sum() % 2 == 1)(P, np.roll(P, -1, 0)); allin = lambda q: inside(top[0], q) and not inside(top[1], q) and not inside(top[2], q); far = lambda q: min(np.linalg.norm(t - q, axis=1).min() for t in top); inner = A(*[q for q in inner if allin(q) and far(q) > 5])
@@ -111,6 +111,8 @@ def upper(b):
         for y, r in ((279, .020), (404, .020)): nub(b, (s * W, x(y), z(137)), (s, 0, 0), r, .0065, 10, 'pushpin', kind='slot', turn=35 + y)
         # behind the slot, five shallow bars to take hold of it; in front a lug for the sling
         s > 0 and bars(b, lambda a, c, h, s=s: A(s * (W + h), a, c), [x(420 + 6.2 * i) for i in range(5)], .0085, z(126), z(145), .0075, 'ledge', .9, .6)
+    # the sling's swivel on the left in front: a lug and a wire loop that hangs in it
+    sh.box(b, (-W - .030, x(447.5), z(113.8)), (-W - .004, x(454.5), z(121.2)), 'ledge', .004, 'x', seg=1, dens=1.1); q = [(-W - .019, x(451), z(116.5)), (-W - .024, x(444.5), z(114)), (-W - .034, x(441), z(104)), (-W - .040, x(443), z(94)), (-W - .042, x(451), z(91.5)), (-W - .040, x(459), z(94)), (-W - .034, x(461), z(104)), (-W - .024, x(457.5), z(114))]; sh.tube(b, q, .0088, 'loop', 5, closed=True, dens=1.0)
     f = lambda a, c, h: A(a, x(459) + h, c); sh.prism(b, R([(-.128, z(111)), (.128, z(111)), (.128, z(145)), (-.128, z(145))], .020, 2), f, [(0, -.003), (0, .0065), (.004, .0100)], 'nosering', [sh.Hole(sh.circle(.0790, 18) + (0, BORE), 0, dens=.5)], 1.0, caps=(False, True))
     for s in (1, -1):
         for q in (115.5, 140.5): nub(b, (s * .106, x(459) + .0095, z(q)), FRONT, .0125, .0040, 8)

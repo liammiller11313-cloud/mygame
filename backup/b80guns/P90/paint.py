@@ -130,7 +130,11 @@ def band(m, g, k):
     p, n = g.P[k], g.N[k]; r = np.hypot(p[:, 0], p[:, 2] - AIM); a = np.arctan2(p[:, 2] - AIM, p[:, 0]); y = p[:, 1] - x_(RING[0]); on = S(r, .1145, .1160); q = on * S(y, .180, .184) * (1 - S(y, .262, .266)); t = 1 - S(np.abs(su.frac(a / (2 * np.pi) * 56 + .5) - .5), .12, .26); m.h -= (.0026 * q * t).astype(f32); m.c *= (1 - .5 * q * t)[:, None]
     w = ((1 - S(np.abs(y - .322), .0020, .0045)) * (r > .1) + (1 - S(np.abs(y - .066), .0020, .0045)) * (r > .1)).astype(f32); line(m, np.clip(w, 0, 1), .003)
 tube = over(coat((.066, .068, .072), .72, .46, 91, wear=1.15, scratches=30), band, words([('N4', (0, 0), .0340)], mk.flat((.1110, x_(RING[0]) + .108, AIM), RIGHT, depth=.02), DULL, .3), dusty(.2))
-mount = over(coat((.092, .092, .090), .76, .48, 92, wear=1.15, scratches=30), around, dusty(.25))
+def saddle(m, g, k):
+    """A pressed field on each leg of the arch, and the line of white paint that shows whether its screw has turned."""
+    p, n = g.P[k], g.N[k]; y, z = place(p); on = S(np.abs(n[:, 0]), .6, .85); e = np.maximum(np.abs(y - 341.5) - (31 - (z - 153) * .75), np.abs(z - 156) - 6.5); hole = np.hypot(y - 341, z - 153) - 7; f = ((1 - S(np.abs(e), .3, .9)) * S(hole, 0, 1) * on).astype(f32); m.h -= .0030 * f; m.c *= (1 - .60 * f)[:, None]; lit = ((1 - S(np.abs(e + 1.5), .2, .8)) * S(hole, 0, 1) * on).astype(f32); m.c = mix(m.c, m.c * 1.9 + .02, .45 * lit)
+    w = ((1 - S(np.abs((y - 341) * .5 - (z - 153) * .866), .5, .9)) * S(y, 345, 346) * (1 - S(y, 350, 351)) * on).astype(f32); m.c = mix(m.c, WHITE, .75 * w * S(nz(p, 60, 2, 98), -.9, -.2)); m.m *= 1 - .8 * w
+mount = over(coat((.100, .100, .098), .76, .48, 92, wear=1.15, scratches=30), saddle, around, dusty(.25))
 wood = L('birch', along=(0, 0, 1), seed=99)
 LOOKS = dict(body=body, recess=recess, bed=bed, inside=L('dark', light=1.7), chute=over(coat((.034, .034, .036), .7, .55, 36, wear=.7), dusty(.3)), slot=L('dark', light=1.6),
     pad=over(L('rubber', seed=66, colour=(.0200, .0196, .0188)), grooves(2, [z_(34 + 6.4 * i) for i in range(18)], .0050, .0065, lambda p, n: S(-n[:, 1], .3, .6) * (1 - S(np.abs(p[:, 0]), .105, .115))), dusty(.4)),
@@ -141,6 +145,6 @@ LOOKS = dict(body=body, recess=recess, bed=bed, inside=L('dark', light=1.7), chu
     bolt=L('bright', seed=71, light=.62, dirt=.6), handle=over(coat((.180, .178, .170), .88, .40, 75, wear=1.35, handled=[((.21, x_(383), z_(133)), (.05, .06, .06), .55), ((-.21, x_(383), z_(133)), (.05, .06, .06), .55)]), dusty(.15)),
     trigger=over(molded((.0520, .0500, .0460), 76, 1.3, polish=1.2, edge=PALE), grooves(2, [z_(48 + 5 * i) for i in range(9)], .0026, .0030, lambda p, n: S(n[:, 1], .5, .8) * (np.abs(p[:, 0]) < .034))),
     mount=mount, iron=over(coat((.060, .061, .064), .75, .5, 95, wear=1.2)), tube=tube, tubein=coat((.0135, .0140, .0150), .3, .72, 93, wear=.25, scratches=0, dirt=.2), reticle=coat((.42, .20, .045), .1, .55, 96, wear=0, scratches=0, dirt=0), knob=over(small(94, (.110, .110, .108)), dusty(.2)),
-    cord=L('cord', seed=97), bead=wood)
+    loop=small(68, wear=1.3), cord=L('cord', seed=97), bead=wood)
 CAMS = {'right': ((9, -.1, .20), (0, -.1, .20), 92), 'left': ((-9, -.1, .20), (0, -.1, .20), 92), 'hero': ((5.2, 5.6, 2.6), (0, -.12, .16), 88), 'heroleft': ((-5.2, 5.6, 2.6), (0, -.12, .16), 88), 'back34': ((-3.9, -5.0, 3.0), (0, -.1, .2), 80), 'back34r': ((3.9, -5.0, 3.0), (0, -.1, .2), 80), 'below': ((3.4, 1.4, -4.2), (0, -.2, .1), 78), 'above': ((0, -.1, 9), (0, -.099, 0), 92),
         'magc': ((1.2, -2.0, 2.3), (0, .05, .55), 62), 'ring': ((1.9, -1.4, 1.7), (0, .35, .62), 66), 'nosec': ((2.2, 3.2, 1.0), (0, .85, .35), 72), 'chutec': ((1.6, -1.0, -2.3), (0, -.55, -.1), 66), 'gripc': ((2.9, .4, .45), (0, .35, .0), 66), 'stockc': ((2.6, -2.2, .9), (0, -1.1, .25), 66)}

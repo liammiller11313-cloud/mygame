@@ -119,7 +119,7 @@ def stock(b):
     loft(b, [(-1.324, .1090, -.1190, .6080, .088), (-1.350, .1090, -.1200, .6070, .088)], A, 'spacer', 1.0, ends=(True, False)); loft(b, [(-1.348, .1130, -.1240, .6110, .09), (-1.440, .1150, -.1290, .6070, .09), (-1.470, .1090, -.1220, .5990, .086), (-1.482, .0880, -.1020, .5780, .07)], A, 'pad', 1.1, ends=(True, True))
     # cloth tape round the fore-end where it once split, and the cap on the grip
     T = lambda y, r: [(x * q, y + d, .372 + (z - .372) * q) for x, z, q, d in _round_fore(y, r)]
-    k = b.mark(); G = np.array([T(y, r) for y, r in ((1.180, -.008), (1.183, .010), (1.262, .0115), (1.345, .010), (1.349, -.008))]); sh.grid(b, G.transpose(1, 0, 2), 'tape', closed=False, dens=1.1); f = b.f[k[1]]; sh.normal_of([b.v[i] for i in f])[0] < 0 and flip(b, k)
+    k = b.mark(); G = np.array([T(y, r) for y, r in ((1.182, -.030), (1.183, .010), (1.262, .0115), (1.345, .010), (1.346, -.030))]); sh.grid(b, G.transpose(1, 0, 2), 'tape', closed=False, dens=1.1); f = b.f[k[1]]; sh.normal_of([b.v[i] for i in f])[0] < 0 and flip(b, k)
     sh.prism(b, sh.rounded([(-.098, -.115), (.098, -.115), (.098, .150), (-.098, .150)], (.06, .06, .07, .07), 3), lambda a, y, h: A3(a, y + .008 - .0, -.374 - .03 * (y - .0) * 0 - h), [(0, -.020), (.002, .020), (.012, .030)], 'gripcap', dens=.9, caps=(False, True)); plug(b, (0, .02, -.404), DOWN, .024, .004)
     for y, z in ((-1.02, -.098), (1.93, .218)): sh.turned(b, [(-.02, .021), (.012, .021), (.018, .013), (.040, .013)], 'stud', (0, y, z), DOWN, 8, caps=(False, True))
     for y, z in ((.30, .33), (1.05, .30)): [plug(b, (s * float(wide(np.array([y]), np.array([z]))[0]), y, z), (s, 0, 0), .024, .004, low=True) for s in (1, -1)]

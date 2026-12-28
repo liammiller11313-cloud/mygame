@@ -1,0 +1,514 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/CodesController.lua fix/thumbs/tree/src/client/UI/CodesController.lua
+--- rel80a/src/client/UI/CodesController.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/thumbs/tree/src/client/UI/CodesController.lua	2026-12-28 10:37:59.537450133 +0000
+@@ -84,6 +84,7 @@
+ local closeButton: TextButton
+ local field: TextBox
+ local redeemButton: TextButton
++local redeemFace: Frame
+ local redeemLabel: TextLabel
+ local messageLabel: TextLabel
+ 
+@@ -176,7 +177,7 @@
+ 	if not state.pending and state.open and GuiService.SelectedObject == nil then
+ 		GamepadFocus.capture(redeemButton)
+ 	end
+-	redeemButton.BackgroundTransparency = if state.pending then 0.6 else 0.15
++	redeemFace.BackgroundTransparency = if state.pending then 0.6 else 0.15
+ end
+ 
+ local function submit()
+@@ -324,6 +325,8 @@
+ 		there was just no way to enter it.
+ 	]]
+ 	field.Parent = box
++	-- Up over the box's own edge, where only the line over it is.
++	Widgets.reach(field, math.max(PANEL.Thumb - FIELD_HEIGHT, 0), 0)
+ 	Widgets.round(field, SHAPE.Row)
+ 	GamepadFocus.field(field)
+ 
+@@ -331,9 +334,14 @@
+ 	redeemButton.AnchorPoint = Vector2.new(1, 0)
+ 	redeemButton.Position = UDim2.new(1, -LAYOUT.PanelPadding, 0, fieldTop + FIELD_HEIGHT + LAYOUT.ElementGap)
+ 	redeemButton.Size = UDim2.fromOffset(200, BUTTON_HEIGHT)
+-	redeemButton.BackgroundColor3 = COLOR.PanelRaised
+-	redeemButton.BackgroundTransparency = PANEL.ActionFill
+-	Widgets.edge(redeemButton, SHAPE.Row)
++	Widgets.round(redeemButton, SHAPE.Row)
++	redeemFace = Widgets.face(redeemButton)
++	redeemFace.BackgroundColor3 = COLOR.PanelRaised
++	redeemFace.BackgroundTransparency = PANEL.ActionFill
++	Widgets.edge(redeemFace, SHAPE.Row)
++	-- Down, into the line that says what came of it, and over that line for a finger's sake.
++	redeemButton.ZIndex = 2
++	Widgets.reach(redeemButton, 0, math.max(PANEL.Thumb - BUTTON_HEIGHT, 0))
+ 
+ 	redeemLabel = Widgets.label(redeemButton, "Label", FONT.Heading, TEXT.Body, COLOR.AccentBright)
+ 	redeemLabel.Size = UDim2.fromScale(1, 1)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/Gunsmith/Glass.lua fix/thumbs/tree/src/client/UI/Gunsmith/Glass.lua
+--- rel80a/src/client/UI/Gunsmith/Glass.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/thumbs/tree/src/client/UI/Gunsmith/Glass.lua	2026-12-28 10:41:28.153433504 +0000
+@@ -492,7 +492,7 @@
+ 	-- A phone's home bar lies over the last bit of the glass, whether it says so or not.
+ 	self.foot = if compact then math.min(tall - 4, 488) else tall - math.max(12, insets.titleSafeY)
+ 	local clock = SMITH.ClockWide * 0.5
+-	local bar, buttons = insets.top - edges.top, insets.left - edges.left
++	local bar, buttons = insets.top, insets.left
+ 
+ 	-- ── the right side: money, sheet, button, target ──
+ 	local sheet = SMITH.Sheet
+@@ -565,6 +565,7 @@
+ 	tag.paper.Size = UDim2.new(1, -arm * 1.1, 1, 0)
+ 	tag.button.Position = UDim2.fromOffset(arm, 0)
+ 	tag.button.Size = UDim2.new(1, -arm * 2, 1, 0)
++	Widgets.reach(tag.button, 0, math.max(UITheme.Panel.Thumb - tagTall, 0))
+ 	tag.room = room - arm * 2 - 6
+ 	for step, arrow in { [-1] = tag.before, [1] = tag.after } do
+ 		arrow:set(if step < 0 then "<" else ">", nil, "plain", tagTall - 8, 44)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/Inventory/Note.lua fix/thumbs/tree/src/client/UI/Inventory/Note.lua
+--- rel80a/src/client/UI/Inventory/Note.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/thumbs/tree/src/client/UI/Inventory/Note.lua	2026-12-28 10:41:28.161430471 +0000
+@@ -98,12 +98,12 @@
+ 
+ function Note.place(self: any)
+ 	local wide = SafeArea.usable(self.gui)
+-	local insets, edges = SafeArea.read(), SafeArea.edges()
++	local insets = SafeArea.read()
+ 	local words = ShopTag.width(self.word.Text, 21, FONT.Stencil)
+ 	local across = math.clamp(words + 124, 250, math.min(WIDEST, wide - 20))
+ 	self.button.Size = UDim2.fromOffset(across, TALL)
+ 	-- Under the clock, and under Roblox's own bar where the screen stands upright.
+-	local top = math.max(insets.titleSafeY, SMITH.ClockTall + 4, insets.top - edges.top + 4)
++	local top = math.max(insets.titleSafeY, SMITH.ClockTall + 4, insets.top + 4)
+ 	self.home = UDim2.new(0.5, 0, 0, top)
+ 	self.button.Position = self.home
+ 	self.title.Position = UDim2.fromOffset(14, 7)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/InventoryController.lua fix/thumbs/tree/src/client/UI/InventoryController.lua
+--- rel80a/src/client/UI/InventoryController.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/thumbs/tree/src/client/UI/InventoryController.lua	2026-12-28 10:41:28.133474692 +0000
+@@ -304,7 +304,7 @@
+ 	if wide <= 0 or tall <= 0 then
+ 		return
+ 	end
+-	local insets, edges = SafeArea.read(), SafeArea.edges()
++	local insets = SafeArea.read()
+ 	local compact, narrow = tall < COMPACT, wide < NARROW
+ 	local side = math.max(
+ 		if compact then 10 elseif narrow then 12 else math.clamp(wide * 0.02, 18, 34),
+@@ -314,7 +314,7 @@
+ 	ui.right = wide - side
+ 
+ 	-- ── the top: clear of Roblox's own buttons, and of the lobby's clock in the middle ──
+-	local bar, buttons = insets.top - edges.top, insets.left - edges.left
++	local bar, buttons = insets.top, insets.left
+ 	ui.headTall = if compact or narrow then 46 else 52
+ 	ui.headTop = math.max(insets.titleSafeY, if narrow then bar + 4 else 8)
+ 	local head = ui.headTop + ui.headTall + (if compact then 8 else 16)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/LoadoutController.lua fix/thumbs/tree/src/client/UI/LoadoutController.lua
+--- rel80a/src/client/UI/LoadoutController.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/thumbs/tree/src/client/UI/LoadoutController.lua	2026-12-28 10:38:14.013491541 +0000
+@@ -467,6 +467,11 @@
+ 				card.title.Text = wanted
+ 			end
+ 		end
++		if card.called then
++			card.called.Text = card.title.Text
++			card.called.Visible = not isEditing
++			card.title.Visible = isEditing
++		end
+ 	end
+ 
+ 	local isActive = state.editing == active
+@@ -1237,6 +1242,15 @@
+ 	title.Size = UDim2.new(1, -(LAYOUT.PanelPadding * 2 + BADGE_WIDTH + CARD_GAP), 0, TEXT.Large)
+ 	title.Text = nameFor(index)
+ 	title.Parent = button
++	--[[ For a finger the box is as tall as one needs, and there only on the card that is picked:
++	     a press on any other card picks it, wherever it lands, and does not bring up the keys. ]]
++	local called: TextLabel? = nil
++	if UserInputService.TouchEnabled and PANEL.Thumb > 0 then
++		called = Widgets.label(button, "Called", FONT.Heading, TEXT.Body, COLOR.TextPrimary)
++		called.Position, called.Size = title.Position, title.Size
++		called.TextTruncate = Enum.TextTruncate.AtEnd
++		Widgets.reach(title, title.Position.Y.Offset, PANEL.Thumb - title.Position.Y.Offset - TEXT.Large)
++	end
+ 	--[[ Renameable on a controller. The box sits inside the loadout card, so a
+ 	     pad could select the CARD and never the name in it — see
+ 	     GamepadFocus.field. ]]
+@@ -1287,6 +1301,7 @@
+ 		button = button,
+ 		stroke = stroke,
+ 		title = title,
++		called = called,
+ 		badge = badge,
+ 		primary = primary,
+ 		secondary = secondary,
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/PauseController.lua fix/thumbs/tree/src/client/UI/PauseController.lua
+--- rel80a/src/client/UI/PauseController.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/thumbs/tree/src/client/UI/PauseController.lua	2026-12-28 10:42:23.176160448 +0000
+@@ -117,6 +117,9 @@
+ 
+ -- ── layout, in reference pixels ─────────────────────────────────────────────
+ local BUTTON_SIZE = LAYOUT.PauseButtonSize
++--[[ What a finger has of it: 45 points on the smallest phone, where the disk is 30. It reaches into the corner,
++     where nothing else is, and not to the button with the people on it at its left. ]]
++local BUTTON_REACH = 20
+ 
+ --[[ Drawn as two bars rather than set as a pause character: the display faces
+      this interface uses are Latin text faces, and a glyph one of them happens
+@@ -141,6 +144,9 @@
+ local ENTRY_GAP = 8
+ -- How see-through the question is.
+ local ASK_FILL = 0.08
++--[[ And how much of the world is seen through a row of the list. On a phone the list is as tall as the glass: the
++     round's clock is behind RESUME and the item slots are behind LEAVE MATCH, and both came through the words. ]]
++local ENTRY_FILL = if UserInputService.TouchEnabled then 0.03 else PANEL.RaisedFill
+ 
+ local ENTRIES = {
+ 	{ id = "Resume", title = "RESUME", line = "Back to it." },
+@@ -882,10 +888,12 @@
+ 	pauseButton.AnchorPoint = Vector2.new(1, 0)
+ 	pauseButton.Position = UDim2.new(1, -LAYOUT.ScreenMargin, 0, LAYOUT.ScreenMargin)
+ 	pauseButton.Size = UDim2.fromOffset(BUTTON_SIZE, BUTTON_SIZE)
+-	pauseButton.BackgroundColor3 = COLOR.Panel
+-	pauseButton.BackgroundTransparency = 0.25
+-
+-	Widgets.edge(pauseButton)
++	Widgets.round(pauseButton)
++	local disk = Widgets.face(pauseButton)
++	disk.BackgroundColor3 = COLOR.Panel
++	disk.BackgroundTransparency = 0.25
++	Widgets.edge(disk)
++	Widgets.reach(pauseButton, BUTTON_REACH, 0, 0, BUTTON_REACH)
+ 
+ 	for index = 1, 2 do
+ 		local bar = Widgets.frame(pauseButton, "Bar" .. index, COLOR.TextSecondary, 0)
+@@ -913,7 +921,7 @@
+ 		then UDim2.new(0.5, -ENTRY_GAP * 0.5, 0, ENTRY_HEIGHT)
+ 		else UDim2.new(1, 0, 0, ENTRY_HEIGHT)
+ 	button.BackgroundColor3 = COLOR.PanelRaised
+-	button.BackgroundTransparency = PANEL.RaisedFill
++	button.BackgroundTransparency = ENTRY_FILL
+ 	local stroke = Widgets.edge(button, SHAPE.Row)
+ 
+ 	local bar = Widgets.stripe(button, "Bar", COLOR.Accent)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/SafeArea.lua fix/thumbs/tree/src/client/UI/SafeArea.lua
+--- rel80a/src/client/UI/SafeArea.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/thumbs/tree/src/client/UI/SafeArea.lua	2026-12-28 10:41:28.125475293 +0000
+@@ -91,6 +91,16 @@
+ 	height, falls back to GetGuiInset's height and no horizontal answer (left
+ 	0, right the screen's width), which is what every screen assumed before.
+ 
++	Nobody says whether that Rect counts from the corner of the glass or from
++	the corner inside the notch, and this game had it both ways: five screens
++	took the notch off it again, the others did not. GetInsetArea gives the
++	same strip in the coordinates the notch is given in, so read() measures it
++	from there, and what it answers counts from the corner of a ScreenGui that
++	keeps clear of the notch, which is where every screen here lays itself out
++	from. Nobody takes anything off it. Where the two do not agree on how wide
++	the strip is, the Rect is taken as it stands: too far in at worst, and
++	never under the buttons.
++
+ 	── THE CONSOLE'S FIVE PERCENT ──────────────────────────────────────────────
+ 	A television may lose the outer edge of the picture to overscan, and
+ 	consoles ask for anything that must be read to stay inside a title-safe
+@@ -137,10 +147,14 @@
+      32-bit number, so a third and two thirds need not make a whole. ]]
+ local SCALE_SLACK = 0.001
+ 
++-- How far Roblox's two answers for the free strip of its bar may differ in width and still be the same strip.
++local STRIP_SLACK = 24
++
+ --[[ What Roblox answers for the size of a ScreenGui it has never drawn, on every screen. ]]
+ local NEVER_DRAWN = Vector2.new(800, 600)
+ 
+ export type Insets = {
++	-- All of them from the corner inside the notch, where a screen's own layout begins.
+ 	-- The bottom edge of Roblox's top bar (0 when there is none).
+ 	top: number,
+ 	-- The right edge of Roblox's buttons on the left (0 when unknown).
+@@ -223,6 +237,28 @@
+ 	}
+ end
+ 
++--[[ Where the free strip of Roblox's bar lies, in REAL px from the corner inside the notch, or nil if it cannot be
++     had that way. `wide` is how wide TopbarInset says it is. ]]
++local function freeStrip(wide: number): Edges?
++	local ok, strip, safe = pcall(function()
++		local service = GuiService :: any
++		return service:GetInsetArea(Enum.ScreenInsets.TopbarSafeInsets),
++			service:GetInsetArea(Enum.ScreenInsets.DeviceSafeInsets)
++	end)
++	if not ok or typeof(strip) ~= "Rect" or typeof(safe) ~= "Rect" then
++		return nil
++	end
++	if strip.Height <= 0 or strip.Height > safe.Height / 2 or math.abs(strip.Width - wide) > STRIP_SLACK then
++		return nil
++	end
++	return {
++		left = strip.Min.X - safe.Min.X,
++		top = strip.Min.Y - safe.Min.Y,
++		right = strip.Max.X - safe.Min.X,
++		bottom = strip.Max.Y - safe.Min.Y,
++	}
++end
++
+ --[[ What one px of offset inside `object` comes to on the screen: every UIScale
+      from it up to its ScreenGui, multiplied. The scale factor in a ScaleLayer,
+      1 straight on a ScreenGui, so the pieces below are measured right in
+@@ -380,9 +416,10 @@
+ 		return GuiService.TopbarInset
+ 	end)
+ 	if ok and typeof(rect) == "Rect" and rect.Height > 0 then
+-		top = rect.Max.Y / scale
+-		left = rect.Min.X / scale
+-		right = rect.Max.X / scale
++		local strip = freeStrip(rect.Width)
++		top = (if strip then strip.bottom else rect.Max.Y) / scale
++		left = (if strip then strip.left else rect.Min.X) / scale
++		right = (if strip then strip.right else rect.Max.X) / scale
+ 	else
+ 		top = GuiService:GetGuiInset().Y / scale
+ 	end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/SeasonController.lua fix/thumbs/tree/src/client/UI/SeasonController.lua
+--- rel80a/src/client/UI/SeasonController.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/thumbs/tree/src/client/UI/SeasonController.lua	2026-12-28 10:41:40.604389307 +0000
+@@ -595,7 +595,7 @@
+ 	ui.hasSheets = sheetsModule() ~= nil
+ 
+ 	-- ── the top: clear of Roblox's own buttons, and of the lobby's clock in the middle ──
+-	local bar, buttons = insets.top - edges.top, insets.left - edges.left
++	local bar, buttons = insets.top, insets.left
+ 	ui.headTall = if low or narrow then 46 else 52
+ 	ui.headTop = math.max(insets.titleSafeY, if narrow then bar + 4 else 8)
+ 	local mid = ui.headTop + ui.headTall * 0.5
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/SettingsController.lua fix/thumbs/tree/src/client/UI/SettingsController.lua
+--- rel80a/src/client/UI/SettingsController.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/thumbs/tree/src/client/UI/SettingsController.lua	2026-12-28 10:38:38.726558044 +0000
+@@ -107,6 +107,9 @@
+ local HEADER_HEIGHT = PANEL.HeaderHeight
+ local TAB_HEIGHT = if UserInputService.TouchEnabled then PANEL.TabHeightTouch else PANEL.TabHeight
+ local FOOTER_HEIGHT = PANEL.FooterHeight
++-- How far a finger reaches past a tab (Widgets.reach): to the first row, and into the header.
++local TAB_DOWN = 5
++local TAB_UP = if UserInputService.TouchEnabled then math.max(PANEL.Thumb - TAB_HEIGHT - TAB_DOWN, 0) else 0
+ 
+ local ROW_HEIGHT = PANEL.RowHeight
+ local ROW_HEIGHT_TOUCH = PANEL.RowHeightTouch
+@@ -125,6 +128,8 @@
+ local STEP_WIDTH_NARROW = 40
+ local STEP_GAP_TOUCH = LAYOUT.ElementGap * 2
+ local STEP_PLATE_INSET = 7
++-- And this far past its plate, into the space between the two.
++local STEP_REACH = 2
+ -- What is left beside them for the number.
+ local VALUE_WIDTH = 70
+ 
+@@ -1356,6 +1361,7 @@
+ 			step.AnchorPoint = Vector2.new(1, 0.5)
+ 			step.Position = UDim2.new(1, -offsetFromRight, 0.5, lift)
+ 			step.Size = UDim2.fromOffset(buttonWidth, buttonHeight)
++			Widgets.reach(step, 0, 0, STEP_REACH, STEP_REACH)
+ 			--[[ The plate is the button itself for a mouse, and a frame inside it
+ 			     for a thumb: see STEP_WIDTH_TOUCH. ]]
+ 			local plate: GuiObject = step
+@@ -1798,6 +1804,7 @@
+ 			UiSound.play(AudioConfig.UI.MenuHover)
+ 		end
+ 	end)
++	Widgets.reach(tab.button, TAB_UP, TAB_DOWN)
+ 	table.insert(tabs, tab)
+ end
+ 
+@@ -1828,6 +1835,8 @@
+ 	for index, category in SettingsConfig.Categories do
+ 		buildTab(category, index, #SettingsConfig.Categories)
+ 	end
++	-- From the first row up, so CLOSE ends where the last tab begins.
++	Widgets.closeReach(chrome.close, math.min(HEADER_HEIGHT + 2 - TAB_UP, HEADER_HEIGHT))
+ 
+ 	list = Widgets.scroller(panel, "Rows")
+ 	placeList(0)
+@@ -1850,6 +1859,8 @@
+ 	reset.AnchorPoint = Vector2.new(1, 1)
+ 	reset.Position = UDim2.new(1, -LAYOUT.PanelPadding, 1, 0)
+ 	reset.Size = UDim2.fromOffset(140, FOOTER_HEIGHT)
++	-- Down over the edge of the panel: over it is the last row.
++	Widgets.reach(reset, 0, math.max(PANEL.Thumb - FOOTER_HEIGHT, 0))
+ 	Widgets.round(reset, SHAPE.Row)
+ 	local resetLabel = Widgets.label(reset, "Label", FONT.Body, TEXT.Small, COLOR.TextDim)
+ 	resetLabel.Size = UDim2.fromScale(1, 1)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/ShopController.lua fix/thumbs/tree/src/client/UI/ShopController.lua
+--- rel80a/src/client/UI/ShopController.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/thumbs/tree/src/client/UI/ShopController.lua	2026-12-28 10:41:28.149515159 +0000
+@@ -1104,6 +1104,9 @@
+ 			renderCategory(category)
+ 		end
+ 	end)
++	-- As far up as down: to the first shelf, and to the foot of the line with the title.
++	local reach = math.max(PANEL.Thumb - TAB_HEIGHT, 0) / 2
++	Widgets.reach(tab.button, reach, reach)
+ 	table.insert(tabs, tab)
+ end
+ 
+@@ -1231,9 +1234,11 @@
+ 	ui.title.Text = "SHOP"
+ 
+ 	ui.close = Widgets.button(front, "Close")
+-	ui.close.BackgroundColor3 = COLOR.Background
+-	ui.close.BackgroundTransparency = 0.35
+-	local closeEdge = Widgets.edge(ui.close, SHAPE.Row)
++	Widgets.round(ui.close, SHAPE.Row)
++	ui.closeFace = Widgets.face(ui.close)
++	ui.closeFace.BackgroundColor3 = COLOR.Background
++	ui.closeFace.BackgroundTransparency = 0.35
++	local closeEdge = Widgets.edge(ui.closeFace, SHAPE.Row)
+ 	Widgets.outlineHover(trove, ui.close, closeEdge)
+ 	ui.closeLabel = Widgets.label(ui.close, "Label", FONT.Heading, TEXT.Body, COLOR.TextPrimary)
+ 	ui.closeLabel.Size = UDim2.fromScale(1, 1)
+@@ -1294,7 +1299,7 @@
+ 	if wide <= 0 or tall <= 0 then
+ 		return
+ 	end
+-	local insets, edges = SafeArea.read(), SafeArea.edges()
++	local insets = SafeArea.read()
+ 	local compact = tall < SHOP.Compact
+ 	ui.compact = compact
+ 	local side = math.max(if compact then 12 else math.clamp(wide * 0.022, 20, 40), insets.titleSafeX)
+@@ -1302,8 +1307,8 @@
+ 	local right = wide - side
+ 
+ 	-- ── the top ──
+-	-- Clear of Roblox's own buttons, which both of these are measured from the glass.
+-	local bar, buttons = insets.top - edges.top, insets.left - edges.left
++	-- Clear of Roblox's own buttons.
++	local bar, buttons = insets.top, insets.left
+ 	local header = math.max(if compact then 64 else 84, bar + 4)
+ 	local titleSize = if compact then 32 else 46
+ 	ui.title.TextSize = titleSize
+@@ -1313,6 +1318,7 @@
+ 	local closeWide, closeTall = if compact then 88 else 108, if compact then 48 else 46
+ 	ui.close.Position = UDim2.fromOffset(right - closeWide, (header - closeTall) * 0.5)
+ 	ui.close.Size = UDim2.fromOffset(closeWide, closeTall)
++	Widgets.reach(ui.close, math.max(PANEL.Thumb - closeTall, 0), 0)
+ 	local moneyRight = right - closeWide - (if compact then 14 else 26)
+ 	local money = if compact then 28 else 42
+ 	ui.balance.TextSize = money
+@@ -1458,8 +1464,8 @@
+ 	local waiting = Covering.voteWaiting()
+ 	ui.closeLabel.Text = if waiting then "VOTE NOW" else "CLOSE"
+ 	ui.closeLabel.TextColor3 = if waiting then COLOR.Background else COLOR.TextPrimary
+-	ui.close.BackgroundColor3 = if waiting then COLOR.Accent else COLOR.Background
+-	ui.close.BackgroundTransparency = if waiting then 0 else 0.35
++	ui.closeFace.BackgroundColor3 = if waiting then COLOR.Accent else COLOR.Background
++	ui.closeFace.BackgroundTransparency = if waiting then 0 else 0.35
+ end
+ 
+ -- ── public API ──────────────────────────────────────────────────────────────
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/TourSpot.lua fix/thumbs/tree/src/client/UI/TourSpot.lua
+--- rel80a/src/client/UI/TourSpot.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/thumbs/tree/src/client/UI/TourSpot.lua	2026-12-28 10:41:28.157447033 +0000
+@@ -679,13 +679,13 @@
+ 		self.placed, self.clocked = target or false, clock
+ 		local room = self:room()
+ 		local avoid: { Rect } = {}
+-		local insets, edges = SafeArea.read(), SafeArea.edges()
++		local insets = SafeArea.read()
+ 		if insets.top > 0 and insets.left > 0 then
+ 			table.insert(avoid, {
+ 				left = 0,
+ 				top = 0,
+-				right = insets.left - edges.left + 6,
+-				bottom = insets.top - edges.top + 4,
++				right = insets.left + 6,
++				bottom = insets.top + 4,
+ 			})
+ 		end
+ 		local way = self:measure(self.way)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/Widgets.lua fix/thumbs/tree/src/client/UI/Widgets.lua
+--- rel80a/src/client/UI/Widgets.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/thumbs/tree/src/client/UI/Widgets.lua	2026-12-28 10:37:59.521448630 +0000
+@@ -1212,6 +1212,7 @@
+ 	closeLabel.Text = CLOSE_WORD
+ 	Widgets.hover(trove, close, closeLabel)
+ 	trove:connect(close.Activated, onClose)
++	Widgets.closeReach(close, PANEL.HeaderHeight)
+ 
+ 	--[[ A line of light, gone before it gets to either side, so it never meets the
+ 	     round line of the panel. ]]
+@@ -1224,6 +1225,53 @@
+ end
+ 
+ --[[
++	What a finger can press is larger than what is drawn: `up`, `down`, `left` and
++	`right` are how far it reaches past the drawing. The drawing stays where it is,
++	because all that is on the button is held in by as much (UIPadding). So the button
++	itself has to be clear, and its face, if it has one, a piece in it: Widgets.face.
++
++	For a button that has just been given its place and its size, and only on glass that
++	can be touched. A mouse on such a glass has the same large buttons and never knows.
++]]
++function Widgets.reach(button: GuiObject, up: number, down: number, left: number?, right: number?)
++	if not UserInputService.TouchEnabled or PANEL.Thumb <= 0 then
++		return
++	end
++	local west, east = left or 0, right or 0
++	local anchor = button.AnchorPoint
++	button.Position += UDim2.fromOffset(anchor.X * (west + east) - west, anchor.Y * (up + down) - up)
++	button.Size += UDim2.fromOffset(west + east, up + down)
++	local held = button:FindFirstChild("Reach") :: UIPadding?
++	if not held then
++		held = Instance.new("UIPadding")
++		held.Name = "Reach"
++		held.Parent = button
++	end
++	held.PaddingTop, held.PaddingBottom = UDim.new(0, up), UDim.new(0, down)
++	held.PaddingLeft, held.PaddingRight = UDim.new(0, west), UDim.new(0, east)
++end
++
++-- What is drawn of a button that is itself clear: as large as it is, less how far it reaches. Made before its words.
++function Widgets.face(button: GuiButton): Frame
++	local face = Widgets.frame(button, "Face")
++	face.Size = UDim2.fromScale(1, 1)
++	Widgets.downOn(button, face)
++	return face
++end
++
++--[[ CLOSE of a panel: it reaches up, over the edge of the panel, where nothing else is and a press closes it
++     anyway. `foot` is where it ends, which is the header's unless something under it needs the room. ]]
++function Widgets.closeReach(close: TextButton, foot: number)
++	close.Position = UDim2.new(1, -LAYOUT.PanelPadding, 0, 0)
++	close.Size = UDim2.fromOffset(PANEL.CloseWidth, foot)
++	Widgets.reach(close, math.max(PANEL.Thumb - foot, 0), 0)
++	local label = close:FindFirstChild("Label")
++	if label and label:IsA("TextLabel") then
++		label.Size = UDim2.new(1, 0, 0, PANEL.HeaderHeight)
++	end
++end
++
++--[[
+ 	CLOSE for a thumb: it reaches a little below the header, where a board or a page has
+ 	nothing to press, because the header is 33 real pixels of a phone. The word stays
+ 	where it is. For the panels somebody opens in the middle of a fight.
+@@ -1231,7 +1279,7 @@
+ local THUMB = 60
+ 
+ function Widgets.thumbClose(close: TextButton, touch: boolean)
+-	close.Size = UDim2.fromOffset(PANEL.CloseWidth, if touch then THUMB else PANEL.HeaderHeight)
++	Widgets.closeReach(close, if touch then THUMB else PANEL.HeaderHeight)
+ 	local label = close:FindFirstChild("Label")
+ 	if label and label:IsA("TextLabel") then
+ 		label.Size = UDim2.new(1, 0, 0, PANEL.HeaderHeight)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/shared/Config/UITheme.lua fix/thumbs/tree/src/shared/Config/UITheme.lua
+--- rel80a/src/shared/Config/UITheme.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/thumbs/tree/src/shared/Config/UITheme.lua	2026-12-28 10:37:59.517611459 +0000
+@@ -705,6 +705,9 @@
+ 	     a gun without a question. ]]
+ 	TabHeight = 30,
+ 	TabHeightTouch = 44,
++	-- What a finger needs either way: 42 points on the smallest phone, where a reference pixel is three quarters
++	-- of one. What is drawn smaller is pressed as if it were this large (Widgets.reach). 0 leaves it as it is drawn.
++	Thumb = 56,
+ 	FooterHeight = 40,
+ 	CloseWidth = 84,
+ 
