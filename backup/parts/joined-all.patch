@@ -1514,10 +1514,10 @@ index 0000000..6360da7
 +your avatar stands right under the light, whether Roblox gives out the badges that are uploaded, whether the horde finds its way through boards, and how all of it runs on an old iPad.
 diff --git a/docs/PLAYTEST_ALPHA_80B.md b/docs/PLAYTEST_ALPHA_80B.md
 new file mode 100644
-index 0000000..5bae588
+index 0000000..992d413
 --- /dev/null
 +++ b/docs/PLAYTEST_ALPHA_80B.md
-@@ -0,0 +1,120 @@
+@@ -0,0 +1,125 @@
 +# Playtest: alpha 80b
 +
 +The patch before Beta. It has five new guns, and otherwise nothing that is new: it mends what was left open in 80a and what somebody would stumble over. **What has no tick yet in
@@ -1533,7 +1533,8 @@ index 0000000..5bae588
 +- [ ] `git pull`, `rojo serve`, **Connect**, Play: the client's line says that all controllers are loaded (the two numbers are the same), and no line in the Output is red.
 +- [ ] **For the five new guns one file has to be imported:** `models/Guns-6.glb`, like the ones before it (not playing, **Import 3D**, change no settings, then drag it out of the Workspace into
 +      ReplicatedStorage > Assets, and save). **Without it the five are not in the game at all**: nobody sees their names, in the shop or anywhere else.
-+- [ ] Their paint is in `models/Paint-4.glb`, imported the same way. Without it a paint on one of the five is only a color.
++- [ ] Their paint is in `models/Paint-4.glb`, imported the same way. The Output then says `the paint and the gold of the new guns
++      are in, for 5 of them.` Without it a paint on one of the five is only a color.
 +- [ ] After you publish: restart **all** servers (Creator Dashboard > the game > Configurations > Server management > Restart Servers).
 +
 +## 1. What is new
@@ -1608,6 +1609,10 @@ index 0000000..5bae588
 +
 +- [ ] **VERSUS**, as the zombies: take the last one. **YOU GOT THEM**, with the music of a won round. If they last all fifteen waves: **THEY HELD OUT**, with the other music. The table under it is headed
 +      PLAYERS. After the second half it says who won the match, with the points, and there is time to read it (14 seconds).
++- [ ] **VERSUS, playing a Hunter**: press for the attack where it cannot come. Right in front of somebody: TOO CLOSE.
++      STEP BACK FIRST, and if you step back within two seconds it still goes off. Far from everybody: NOBODY TO GRAB
++      FROM HERE. Behind a wall: SOMETHING IS IN THE WAY. Straight after an attack: NOT READY YET. Charger, Jockey and
++      Tank answer the same way. Nobody but you reads these lines.
 +- [ ] **VERSUS twice in one evening**: on the last screen one of you picks another mode while the others ask for VERSUS again. Whoever picked something else is in the menu and has nobody in the fight, and the
 +      sides are as even as they can be.
 +- [ ] **EVERY MAN**: the card when you are out and the end screen say how many **PLAYER KILLS** you had.
@@ -2324,7 +2329,7 @@ index a8ae7df..ef352b6 100644
  
      print(f"  free at the start  {len(free)}: {', '.join(e['id'] for e in free)}")
 diff --git a/scripts/imports.py b/scripts/imports.py
-index a620ed2..70c6e70 100644
+index a620ed2..03c7161 100644
 --- a/scripts/imports.py
 +++ b/scripts/imports.py
 @@ -50,6 +50,7 @@ for file, module, how in (
@@ -2335,7 +2340,7 @@ index a620ed2..70c6e70 100644
  ):
      known, path = pieces(module), MODELS / file
      if not path.exists():
-@@ -67,10 +68,27 @@ for file, module, how in (
+@@ -67,16 +68,36 @@ for file, module, how in (
  config = (ROOT / "src/shared/Config/GunsmithConfig.lua").read_text(encoding="utf-8")
  guns = re.findall(r"^\t(\w+) = \{", config[config.index("GunsmithConfig.Guns = ") :].split("\n}", 1)[0], re.M)
  patterns = set(re.findall(r'^\t\w+ = paint\("\w+", "[^"]+", \d+, \d+, "(\w+)"', config, re.M))
@@ -2344,6 +2349,9 @@ index a620ed2..70c6e70 100644
  coats = set().union(*(meshes(p).keys() for p in MODELS.glob("Paint-*.glb")))
  golden = set().union(*(meshes(p).keys() for p in MODELS.glob("Gold-*.glb")))
 -assert guns and patterns, "scripts/imports.py cannot read GunsmithConfig any more"
++# (The guns out of Guns-6.glb have all of theirs in Paint-4.glb, the gold too.)
++golden |= {name for name in coats if name.endswith("_Gilt")}
++coats -= golden
 +assert guns and patterns and len(later) == len(re.findall(r"= seasonPaint\(", config)), "scripts/imports.py cannot read GunsmithConfig any more"
 +problems += [f"{own} is like {like}, which no paint in Paint-1 and 2 has" for own, like in later.items() if like not in patterns]
 +night = any(name.rsplit("_", 1)[1] in later for name in coats)
@@ -2364,6 +2372,13 @@ index a620ed2..70c6e70 100644
      for one in (gun + "L", gun + "R") if f"PT_{gun}L_Solid" in coats else (gun,):
          lost = sorted(p for p in patterns if f"PT_{one}_{p}" not in coats)
          if lost:
+             problems.append(f"no coat of paint in models/Paint-*.glb for {one}: {', '.join(lost)}")
+         if f"PT_{one}_Gilt" not in golden:
+-            problems.append(f"no coat of gold in models/Gold-*.glb for {one}")
++            problems.append(f"no coat of gold in models/Gold-*.glb or Paint-*.glb for {one}")
+ 
+ if problems:
+     print(f"── {len(problems)} PROBLEM(S) with the files to import ──")
 diff --git a/scripts/screen_edges.py b/scripts/screen_edges.py
 index 0982b57..d0e99da 100644
 --- a/scripts/screen_edges.py
@@ -3261,10 +3276,10 @@ index ef832f0..c803441 100644
  	self.skipEdge = Widgets.stroke(skip, COLOR.BorderBright, 1)
 diff --git a/src/client/Effects/WorkedGuns.lua b/src/client/Effects/WorkedGuns.lua
 new file mode 100644
-index 0000000..90ef1c5
+index 0000000..3981e70
 --- /dev/null
 +++ b/src/client/Effects/WorkedGuns.lua
-@@ -0,0 +1,242 @@
+@@ -0,0 +1,250 @@
 +--!strict
 +--[[
 +	WorkedGuns — what moves on the guns in everybody else's hands, on this player's screen.
@@ -3302,6 +3317,8 @@ index 0000000..90ef1c5
 +local ARRIVES = 0.4
 +-- One stroke of a lever, in seconds, as in Weapon/Guns/Levered: down, held there, and home.
 +local DOWN, HELD, HOME = 0.12, 0.03, 0.13
++-- The bolt pushes the hammer back before it, which goes so much faster: or one would be seen in the other.
++local AHEAD = 2.2
 +
 +type Moving = {
 +	weld: Weld,
@@ -3318,6 +3335,7 @@ index 0000000..90ef1c5
 +	due: number,
 +	lever: Moving?,
 +	bolt: Moving?,
++	hammer: Moving?,
 +	-- A crossbow's pieces by their names, and how it was shown last.
 +	bow: { [string]: BasePart }?,
 +	loose: boolean?,
@@ -3407,6 +3425,7 @@ index 0000000..90ef1c5
 +			due = os.clock() + ARRIVES,
 +			lever = nil,
 +			bolt = nil,
++			hammer = nil,
 +			bow = nil,
 +			loose = nil,
 +			at = 0,
@@ -3419,6 +3438,9 @@ index 0000000..90ef1c5
 +		if pieces[GunPieces.Lever] then
 +			entry.lever = take(mount, pieces[GunPieces.Lever], true)
 +			entry.bolt = if pieces[GunPieces.Bolt] then take(mount, pieces[GunPieces.Bolt], false) else nil
++			entry.hammer = if pieces[GunPieces.Hammer]
++				then take(mount, pieces[GunPieces.Hammer], true)
++				else nil
 +		elseif pieces[GunPieces.Arrow] then
 +			entry.bow = pieces
 +		end
@@ -3494,6 +3516,7 @@ index 0000000..90ef1c5
 +			end
 +			put(entry.lever, share)
 +			put(entry.bolt, share)
++			put(entry.hammer, math.min(share * AHEAD, 1))
 +		end
 +	end
 +end
@@ -22808,7 +22831,7 @@ index 021fae7..6f1c2f4 100644
  	elseif kind == "Magazine" then
 diff --git a/src/client/Weapon/Guns/Levered.lua b/src/client/Weapon/Guns/Levered.lua
 new file mode 100644
-index 0000000..260ce0e
+index 0000000..20c963d
 --- /dev/null
 +++ b/src/client/Weapon/Guns/Levered.lua
 @@ -0,0 +1,276 @@
@@ -22858,7 +22881,7 @@ index 0000000..260ce0e
 +local DOWN, HELD, HOME = 0.12, 0.03, 0.13
 +-- The share of its way down on which the bolt has not begun to move yet: the lever unlocks it first.
 +local UNLOCKS = 0.15
-+-- The hammer is ahead of the bolt: it lies back before that has come over it. Measured on the model.
++-- The hammer is pushed back by the bolt and goes so much faster: slower, and the two would be in each other.
 +local AHEAD = 2.2
 +
 +--[[ How the gun is held meanwhile: how far from the hip (right, up, toward the eye, in first person's own
@@ -23660,36 +23683,46 @@ index 0000000..7c0eca2
 +
 +return table.freeze(BoardModel)
 diff --git a/src/server/Assets/ImportedGuns.lua b/src/server/Assets/ImportedGuns.lua
-index 17e4f21..109dc0c 100644
+index 17e4f21..9a57599 100644
 --- a/src/server/Assets/ImportedGuns.lua
 +++ b/src/server/Assets/ImportedGuns.lua
-@@ -112,6 +112,33 @@ local GUNS: { [string]: any } = {
+@@ -112,6 +112,43 @@ local GUNS: { [string]: any } = {
  		sight = V(0, 0.841, -0.782),
  		support = V(0, 0.138, -1.7),
  	},
 +	Crossbow = {
 +		file = "Guns-6.glb",
 +		meshes = {
-+			Crossbow_Body = V(0, 0.36, -1.1),
-+			Crossbow_Limbs = V(0, 0.69, -2.95),
-+			Crossbow_LimbsShot = V(0, 0.69, -3.2),
-+			Crossbow_String = V(0, 0.724, -1.85),
-+			Crossbow_StringShot = V(0, 0.724, -2.75),
-+			Crossbow_Arrow = V(0, 0.73, -2.45),
-+			Crossbow_Trigger = V(0, 0.06, -0.35),
-+			Crossbow_Sight = V(0, 0.95, -0.62),
-+			Crossbow_Quiver = V(0.01, 0.22, -2.93),
++			Crossbow_Body = V(0, 0.3785, -1.384),
++			Crossbow_Limbs = V(0, 0.69, -2.8176),
++			Crossbow_LimbsShot = V(0, 0.69, -2.9211),
++			Crossbow_String = V(0, 0.6188, -1.839),
++			Crossbow_StringShot = V(0, 0.6188, -2.7021),
++			Crossbow_Arrow = V(0, 0.7205, -2.4875),
++			Crossbow_Trigger = V(0, 0.1024, -0.5067),
++			Crossbow_Sight = V(0.0115, 0.9768, -0.595),
++			Crossbow_Quiver = V(-0.112, 0.208, -2.925),
 +		},
 +		moves = {
-+			Crossbow_Limbs = { "Limbs", V(0, 0.69, -2.95) },
-+			Crossbow_LimbsShot = { "LimbsShot", V(0, 0.69, -3.2) },
-+			Crossbow_String = { "String", V(0, 0.724, -1.85) },
-+			Crossbow_StringShot = { "StringShot", V(0, 0.724, -2.75) },
++			Crossbow_Limbs = { "Limbs", V(0, 0, 0) },
++			Crossbow_LimbsShot = { "LimbsShot", V(0, 0, 0) },
++			Crossbow_String = { "String", V(0, 0, 0) },
++			Crossbow_StringShot = { "StringShot", V(0, 0, 0) },
 +			Crossbow_Arrow = { "Arrow", V(0, 0.724, -0.985), V(0, 0, -1), 1.6, V(0, 0.744, -2.3) },
-+			Crossbow_Trigger = { "Trigger", V(0, 0.15, -0.35), V(1, 0, 0), -12 },
++			Crossbow_Trigger = { "Trigger", V(0, 0.2, -0.5), V(1, 0, 0), -12 },
 +		},
-+		bulk = { Crossbow_Body = true, Crossbow_Limbs = true, Crossbow_LimbsShot = true },
-+		handle = { V(0.3, 0.3, 0.3), V(0, 0.36, -1.1) },
++		always = {
++			{ V(0, 1.045, -3.262), V(0, 0, -1), 0.05, 0.0245, "green" },
++			{ V(0, 1.009, -3.262), V(0, 0, -1), 0.05, 0.0245, "yellow" },
++			{ V(0, 0.973, -3.262), V(0, 0, -1), 0.05, 0.0245, "red" },
++		},
++		bulk = {
++			Crossbow_Body = true,
++			Crossbow_Limbs = true,
++			Crossbow_LimbsShot = true,
++			Crossbow_String = true,
++		},
++		handle = { V(0.3, 0.3, 0.3), V(0, 0.3785, -1.384) },
 +		muzzle = V(0, 0.724, -3.995),
 +		sight = V(0, 1.045, -0.6),
 +		support = V(0, -0.02, -1.62),
@@ -23697,67 +23730,71 @@ index 17e4f21..109dc0c 100644
  	DAO12 = {
  		file = "Guns-3.glb",
  		meshes = {
-@@ -142,6 +169,36 @@ local GUNS: { [string]: any } = {
+@@ -142,6 +179,40 @@ local GUNS: { [string]: any } = {
  		sight = V(0, 0.745, -0.4241),
  		support = V(0, 0.07, -1.96),
  	},
 +	DesertEagle = {
 +		file = "Guns-6.glb",
 +		meshes = {
-+			DesertEagle_Body = V(0, 0.02, -0.2),
-+			DesertEagle_Slide = V(0, 0.44, -0.27),
-+			DesertEagle_SightRear = V(0.004, 0.6, 0.4),
-+			DesertEagle_Barrel = V(0, 0.46, -0.72),
-+			DesertEagle_Hammer = V(0, 0.44, 0.52),
-+			DesertEagle_Trigger = V(0, 0.12, -0.27),
-+			DesertEagle_Mag = V(0, -0.16, 0.05),
++			DesertEagle_Body = V(-0.0084, 0.2034, -0.5852),
++			DesertEagle_Barrel = V(0, 0.492, -0.9829),
++			DesertEagle_Slide = V(0, 0.468, -0.6388),
++			DesertEagle_SightRear = V(0.0015, 0.6311, 0.0117),
++			DesertEagle_Hammer = V(0, 0.4011, 0.156),
++			DesertEagle_Trigger = V(0, 0.1417, -0.3396),
++			DesertEagle_Grip = V(0, -0.0982, 0.0364),
++			DesertEagle_Mag = V(0, 0.0002, 0.0084),
 +		},
 +		moves = {
-+			DesertEagle_Slide = { "Slide", V(0, 0.44, -0.27), V(0, 0, 1), 0.42 },
-+			DesertEagle_Hammer = { "Hammer", V(0, 0.36, 0.48), V(1, 0, 0), 54 },
-+			DesertEagle_Trigger = { "Trigger", V(0, 0.21, -0.25), V(1, 0, 0), -12 },
-+			DesertEagle_Mag = { "Mag", V(0, 0.2, -0.02), V(0, -0.98, 0.2), 0.88 },
++			DesertEagle_Slide = { "Slide", V(0, 0.507, -0.494), V(0, 0, 1), 0.39 },
++			DesertEagle_Hammer = { "Hammer", V(0, 0.2795, 0.0845), V(1, 0, 0), 46 },
++			DesertEagle_Trigger = { "Trigger", V(0, 0.2567, -0.3445), V(1, 0, 0), -12 },
++			DesertEagle_Mag = { "Mag", V(0, 0.117, -0.0539), V(0, -0.9806, 0.1961), 0.88 },
 +		},
-+		rides = { DesertEagle_SightRear = "Slide" },
++		rides = {
++			DesertEagle_SightRear = "Slide",
++		},
 +		bulk = {
 +			DesertEagle_Body = true,
-+			DesertEagle_Slide = true,
 +			DesertEagle_Barrel = true,
++			DesertEagle_Slide = true,
++			DesertEagle_Grip = true,
 +			DesertEagle_Mag = true,
 +		},
-+		handle = { V(0.3, 0.3, 0.3), V(0, 0.02, -0.2) },
-+		muzzle = V(0, 0.46, -1.22),
-+		sight = V(0, 0.64, 0.4),
++		handle = { V(0.3, 0.3, 0.3), V(0, 0.2034, -0.5852) },
++		muzzle = V(0, 0.507, -1.4722),
++		sight = V(0, 0.6565, 0.0682),
 +		support = V(0, -0.1, -0.16),
-+		eject = V(0.12, 0.52, -0.25),
++		eject = V(0.078, 0.559, -0.338),
 +	},
  	DualBerettasL = {
  		file = "Guns-4.glb",
  		meshes = {
-@@ -447,6 +504,42 @@ local GUNS: { [string]: any } = {
+@@ -447,6 +518,42 @@ local GUNS: { [string]: any } = {
  		sight = V(0, 0.745, -0.062),
  		support = V(0, -0.1, -1.5),
  	},
 +	LeverAction = {
 +		file = "Guns-6.glb",
 +		meshes = {
-+			LeverAction_Body = V(0, 0.46, -0.5),
-+			LeverAction_Barrel = V(0, 0.58, -2.75),
-+			LeverAction_Tube = V(0, 0.42, -2.7),
-+			LeverAction_Stock = V(0.002, 0.08, 0.95),
-+			LeverAction_Guard = V(0, 0.44, -1.75),
-+			LeverAction_Lever = V(0, -0.02, -0.3),
-+			LeverAction_Bolt = V(0, 0.6, -0.5),
-+			LeverAction_Hammer = V(0, 0.68, 0.08),
-+			LeverAction_Trigger = V(0, 0.16, -0.3),
-+			LeverAction_Shell = V(0, 0.42, -0.98),
++			LeverAction_Body = V(-0.0314, 0.7529, -0.735),
++			LeverAction_Barrel = V(0, 1.002, -2.975),
++			LeverAction_Tube = V(0.0011, 0.806, -2.9214),
++			LeverAction_Stock = V(0.035, 0.4127, 0.5288),
++			LeverAction_Guard = V(0, 0.8078, -2.289),
++			LeverAction_Lever = V(-0.0146, 0.3795, -0.4071),
++			LeverAction_Bolt = V(0, 0.9588, -0.9455),
++			LeverAction_Hammer = V(0, 0.8631, -0.5391),
++			LeverAction_Trigger = V(0, 0.5031, -0.4583),
++			LeverAction_Shell = V(0, 0.8, -1.0804),
 +		},
 +		moves = {
-+			LeverAction_Lever = { "Lever", V(0, 0.22, -0.62), V(1, 0, 0), 55, V(0, -0.12, 0.02) },
-+			LeverAction_Bolt = { "Bolt", V(0, 0.6, -0.5), V(0, 0, 1), 0.55 },
-+			LeverAction_Hammer = { "Hammer", V(0, 0.55, 0.05), V(1, 0, 0), 40 },
-+			LeverAction_Trigger = { "Trigger", V(0, 0.24, -0.3), V(1, 0, 0), -9 },
-+			LeverAction_Shell = { "Shell", V(0, 0.42, -0.98), V(0, 0, -1), 0.42 },
++			LeverAction_Lever = { "Lever", V(0, 0.694, -1.16), V(1, 0, 0), 74, V(0, 0.3, 0.02) },
++			LeverAction_Bolt = { "Bolt", V(0, 0.92, -1.267), V(0, 0, 1), 0.385 },
++			LeverAction_Hammer = { "Hammer", V(0, 0.735, -0.602), V(1, 0, 0), 51 },
++			LeverAction_Trigger = { "Trigger", V(0, 0.62, -0.455), V(1, 0, 0), -9 },
++			LeverAction_Shell = { "Shell", V(0, 0.8, -1.085), V(0, 0, -1), 0.42 },
 +		},
 +		bulk = {
 +			LeverAction_Body = true,
@@ -23767,71 +23804,80 @@ index 17e4f21..109dc0c 100644
 +			LeverAction_Guard = true,
 +			LeverAction_Lever = true,
 +		},
-+		handle = { V(0.3, 0.3, 0.3), V(0, 0.46, -0.5) },
-+		muzzle = V(0, 0.58, -4.42),
-+		sight = V(0, 0.76, -1.25),
-+		support = V(0, 0.3, -1.9),
-+		port = V(0.11, 0.42, -0.62),
-+		eject = V(0, 0.72, -0.62),
++		handle = { V(0.3, 0.3, 0.3), V(0, 0.7529, -0.735) },
++		muzzle = V(0, 0.92, -4.46),
++		sight = V(0, 1.092, -2.04),
++		support = V(0, 0.316, -2.18),
++		port = V(0.096, 0.802, -1.225),
++		eject = V(0, 1.01, -1.1),
 +	},
  	M1014 = {
  		file = "Guns-5.glb",
  		meshes = {
-@@ -771,6 +864,29 @@ local GUNS: { [string]: any } = {
+@@ -771,6 +878,35 @@ local GUNS: { [string]: any } = {
  		sight = V(0, 0.5208, -0.0359),
  		support = V(0, -0.1796, -0.1616),
  	},
 +	MAC10 = {
 +		file = "Guns-6.glb",
 +		meshes = {
-+			MAC10_Body = V(0, 0.42, -0.25),
-+			MAC10_Barrel = V(0, 0.55, -1.18),
-+			MAC10_Bolt = V(0, 0.8, -0.5),
-+			MAC10_Mag = V(0, -0.35, 0.02),
-+			MAC10_Trigger = V(0, 0.13, -0.27),
-+			MAC10_Stock = V(0.04, 0.3, 0.62),
-+			MAC10_Strap = V(-0.03, 0.1, -1.05),
++			MAC10_Body = V(-0.0051, 0.1728, -0.1305),
++			MAC10_Barrel = V(0, 0.405, -0.6605),
++			MAC10_Bolt = V(0.0032, 0.51, -0.2325),
++			MAC10_Mag = V(0, -0.3312, -0.016),
++			MAC10_Trigger = V(0, 0.1073, -0.2796),
++			MAC10_Stock = V(0, 0.3378, 0.1699),
++			MAC10_Strap = V(0, -0.0625, -0.8154),
 +		},
 +		moves = {
-+			MAC10_Bolt = { "Bolt", V(0, 0.8, -0.575), V(0, 0, 1), 0.42, V(0, 0.88, -0.575) },
-+			MAC10_Mag = { "Mag", V(0, 0.1, 0.02), V(0, -1, 0), 0.86 },
++			MAC10_Bolt = { "Bolt", V(0, 0.575, -0.44), V(0, 0, 1), 0.4, V(0, 0.64, -0.44) },
++			MAC10_Mag = { "Mag", V(0, -0.345, -0.012), V(0, -1, 0), 0.86 },
 +			MAC10_Trigger = { "Trigger", V(0, 0.206, -0.256), V(1, 0, 0), -14 },
 +		},
-+		bulk = { MAC10_Body = true, MAC10_Mag = true, MAC10_Stock = true },
-+		handle = { V(0.3, 0.3, 0.3), V(0, 0.42, -0.25) },
-+		muzzle = V(0, 0.55, -1.4),
-+		sight = V(0, 0.86, 0.15),
++		bulk = {
++			MAC10_Body = true,
++			MAC10_Barrel = true,
++			MAC10_Bolt = true,
++			MAC10_Mag = true,
++			MAC10_Stock = true,
++		},
++		handle = { V(0.3, 0.3, 0.3), V(0, 0.1728, -0.1305) },
++		muzzle = V(0, 0.405, -1.106),
++		sight = V(0, 0.664, 0.566),
 +		support = V(0, -0.075, -0.805),
-+		eject = V(0.17, 0.62, -0.45),
++		eject = V(0.155, 0.426, -0.1725),
 +	},
  	MK11 = {
  		file = "Guns-5.glb",
  		meshes = {
-@@ -909,6 +1025,28 @@ local GUNS: { [string]: any } = {
+@@ -909,6 +1045,31 @@ local GUNS: { [string]: any } = {
  		sight = V(0, 0.955, -0.335),
  		support = V(0, 0.233, -1.78),
  	},
 +	P90 = {
 +		file = "Guns-6.glb",
 +		meshes = {
-+			P90_Body = V(0, 0.3, -0.3),
-+			P90_Barrel = V(0, 0.42, -1.78),
-+			P90_Mag = V(0, 0.78, -0.15),
-+			P90_Bolt = V(0, 0.52, -0.75),
-+			P90_Trigger = V(0, 0.05, -0.3),
-+			P90_Sight = V(0, 0.98, -0.55),
++			P90_Body = V(0.0001, 0.1094, 0.2351),
++			P90_Barrel = V(0, 0.3717, -1.2066),
++			P90_Mag = V(0, 0.5199, -0.2777),
++			P90_Bolt = V(0, 0.3865, -0.118),
++			P90_Trigger = V(0, 0.0618, -0.2673),
++			P90_Sight = V(0, 0.6925, -0.4307),
 +		},
 +		moves = {
-+			P90_Mag = { "Mag", V(0, 0.78, -0.95), V(0, 0.436, 0.9), 1.15 },
-+			P90_Bolt = { "Bolt", V(0, 0.52, -0.75), V(0, 0, 1), 0.33, V(0.215, 0.52, -0.74) },
-+			P90_Trigger = { "Trigger", V(0, 0.12, -0.28), V(1, 0, 0), -9 },
++			P90_Mag = { "Mag", V(0, 0.4808, 0.4205), V(0, 0.436, 0.9), 1.15 },
++			P90_Bolt = { "Bolt", V(0, 0.4071, -0.6608), V(0, 0, 1), 0.345, V(0.215, 0.4071, -0.6508) },
++			P90_Trigger = { "Trigger", V(0, 0.2183, -0.2242), V(1, 0, 0), -9 },
 +		},
-+		bulk = { P90_Body = true, P90_Mag = true },
-+		handle = { V(0.3, 0.3, 0.3), V(0, 0.3, -0.3) },
-+		muzzle = V(0, 0.42, -1.94),
-+		sight = V(0, 1.02, -0.3),
-+		support = V(0, -0.02, -0.92),
-+		eject = V(0, -0.18, 0.25),
++		always = {
++			{ V(0, 0.8024, -0.5361), V(1, 0, 0), 0.012, 0.012, "red" },
++		},
++		bulk = { P90_Body = true, P90_Mag = true, P90_Bolt = true, P90_Sight = true },
++		handle = { V(0.3, 0.3, 0.3), V(0, 0.1094, 0.2351) },
++		muzzle = V(0, 0.3717, -1.3906),
++		sight = V(0, 0.8024, -0.1888),
++		support = V(0, -0.0354, -0.7729),
++		eject = V(0, -0.3304, 0.6372),
 +	},
  	PPSh41 = {
  		file = "Guns-4.glb",
@@ -24172,10 +24218,10 @@ index 3ff44a1..dfaea34 100644
  	end
  	for _, part in import.all do
 diff --git a/src/server/Assets/ImportedSmith.lua b/src/server/Assets/ImportedSmith.lua
-index 34212d2..f2375f4 100644
+index 34212d2..e9195d2 100644
 --- a/src/server/Assets/ImportedSmith.lua
 +++ b/src/server/Assets/ImportedSmith.lua
-@@ -3,18 +3,20 @@
+@@ -3,18 +3,22 @@
  	ImportedSmith — the gunsmith's workbench, the parts that go on guns, the charms and the coats of paint,
  	laid ready for everybody who needs them (Shared/Util/SmithPieces).
  
@@ -24184,9 +24230,10 @@ index 34212d2..f2375f4 100644
 -	gold. How the first is found and what is done with it: ImportedSet. What is not there, or did not come in
 -	well, is built out of blocks (Shared/Util/PartBlocks and BenchBlocks), so that every part can be bought,
 -	fitted and seen in a place where nobody has imported anything.
-+	Five files out of models/, each imported once: Gunsmith-1.glb with the bench and everything on it,
++	Six files out of models/, each imported once: Gunsmith-1.glb with the bench and everything on it,
 +	Paint-1.glb and Paint-2.glb with a coat for every gun and pattern, Gold-1.glb with every gun's coat of
-+	gold, and Paint-3.glb with the six patterns of THE LONG NIGHT. How the first is found and what is done with
++	gold, Paint-3.glb with the six patterns of THE LONG NIGHT, and Paint-4.glb with all of that for the five guns
++	that came in Guns-6.glb. How the first is found and what is done with
 +	it: ImportedSet. What is not there, or did not come in well, is built out of blocks (Shared/Util/PartBlocks
 +	and BenchBlocks), so that every part can be bought, fitted and seen in a place where nobody has imported
 +	anything.
@@ -24199,23 +24246,27 @@ index 34212d2..f2375f4 100644
 -	own. A place without that file has nothing wrong with it: gold is plain metal there, as it was.
 +	own. A place without that file has nothing wrong with it: gold is plain metal there, as it was. The same
 +	goes for Paint-3: without it the six wear the patterns that are there (GunPaint.worn), and one line says so.
++	And for Paint-4: without it those five are painted in one plain color.
  ]]
  
  local ReplicatedStorage = game:GetService("ReplicatedStorage")
-@@ -23,6 +25,7 @@ local ServerStorage = game:GetService("ServerStorage")
+@@ -23,6 +27,8 @@ local ServerStorage = game:GetService("ServerStorage")
  local Shared = ReplicatedStorage:WaitForChild("Shared")
  local GunsmithConfig = require(Shared.Config.GunsmithConfig)
  local GunPaint = require(Shared.Util.GunPaint)
++local NewGuns = require(Shared.Util.NewGuns)
 +local SeasonConfig = require(Shared.Config.SeasonConfig)
  local SmithPieces = require(Shared.Util.SmithPieces)
  
  local Util = Shared:WaitForChild("Util")
-@@ -108,8 +111,15 @@ end
+@@ -108,8 +114,17 @@ end
  local NAMED = 6
  
  local PATTERNS = { [fold(GunPaint.Gilt)] = GunPaint.Gilt }
 +-- Those that came later, with the paints of THE LONG NIGHT, and how many they are.
 +local LATER: { [string]: boolean } = {}
++-- Of the guns that came with Guns-6.glb: how many coats each has, and how many came without a picture.
++local ofNew = { guns = {} :: { [string]: number }, gray = 0 }
 +local laterOnes = 0
  for _, paint in GunsmithConfig.Paints do
  	PATTERNS[fold(paint.pattern)] = paint.pattern
@@ -24226,7 +24277,17 @@ index 34212d2..f2375f4 100644
  end
  
  --[[ PT_M4A1_Blotch, whatever the importer hung on it. A pair has two coats of each: L and R behind the
-@@ -151,7 +161,7 @@ end
+@@ -120,7 +135,8 @@ local function coatOf(name: string): string?
+ 		return nil
+ 	end
+ 	local id = string.match(gun, "^(%w+)[LR]$")
+-	if not GunsmithConfig.takes(gun) and not (id and GunsmithConfig.takes(id)) then
++	-- (Of all guns there can be: which of the new ones are in is not known yet, ImportedModels comes after this.)
++	if not GunsmithConfig.Guns[gun] and not (id and GunsmithConfig.Guns[id]) then
+ 		return nil
+ 	end
+ 	local said = fold(rest)
+@@ -151,7 +167,7 @@ end
  local function counted(with: { [string]: boolean }): (number, number, string)
  	local names: { string } = {}
  	local have = 0
@@ -24235,7 +24296,7 @@ index 34212d2..f2375f4 100644
  		if with[id] or (with[id .. "L"] and with[id .. "R"]) then
  			have += 1
  		else
-@@ -201,12 +211,42 @@ local function gold(gilt: { [string]: boolean }, gray: number): string
+@@ -201,13 +217,44 @@ local function gold(gilt: { [string]: boolean }, gray: number): string
  	return "The gold is not: a golden gun is plain metal until Gold-1.glb is imported."
  end
  
@@ -24276,9 +24337,11 @@ index 34212d2..f2375f4 100644
 +	local night = { found = 0, gray = 0, guns = {} :: { [string]: boolean } }
 +	local each: { [string]: number } = {}
  	local came: { [Instance]: boolean } = {}
++	ofNew.guns, ofNew.gray = {}, 0
  	for _, place in places() do
  		for _, part in place:GetDescendants() do
-@@ -219,7 +259,10 @@ local function coats(): { string }
+ 			if not part:IsA("BasePart") then
+@@ -219,10 +266,19 @@ local function coats(): { string }
  			end
  			came[part.Parent :: Instance] = true
  			local gun, pattern = string.match(name, "^" .. SmithPieces.Coat .. "(%w+)_(%w+)$")
@@ -24287,11 +24350,27 @@ index 34212d2..f2375f4 100644
 +				then gilt
 +				elseif LATER[pattern :: string] then night
 +				else paint
++			-- (The files for the older guns are whole or not without those, and these have a line of their own.)
++			local new = NewGuns.isNew(gun)
  			local look = part:FindFirstChildWhichIsA("SurfaceAppearance")
  			if not look then
- 				of.gray += 1
-@@ -242,6 +285,9 @@ local function coats(): { string }
+-				of.gray += 1
++				if new then
++					ofNew.gray += 1
++				else
++					of.gray += 1
++				end
+ 				part:Destroy()
+ 				continue
+ 			end
+@@ -240,8 +296,15 @@ local function coats(): { string }
+ 			part.CanTouch = false
+ 			part.CanQuery = false
  			part.Parent = folder
++			if new then
++				ofNew.guns[gun :: string] = (ofNew.guns[gun :: string] or 0) + 1
++				continue
++			end
  			of.found += 1
  			of.guns[gun :: string] = true
 +			if of == night then
@@ -24300,7 +24379,7 @@ index 34212d2..f2375f4 100644
  		end
  	end
  	-- What they came in, when nothing is left in it.
-@@ -256,8 +302,12 @@ local function coats(): { string }
+@@ -256,8 +319,12 @@ local function coats(): { string }
  	folder.Parent = ReplicatedStorage
  
  	local ofGold = gold(gilt.guns, gilt.gray)
@@ -24314,7 +24393,7 @@ index 34212d2..f2375f4 100644
  			string.format(
  				"the coats of paint are in: %d coats for %d guns.%s %s",
  				paint.found,
-@@ -270,6 +320,10 @@ local function coats(): { string }
+@@ -270,6 +337,10 @@ local function coats(): { string }
  			"to see that the paint came in whole, look at WALLY NIGHT on the workbench: the Wallys on the gun have "
  				.. "to be light. If they are dark, the import lost a part of the pictures.",
  		}
@@ -24325,7 +24404,7 @@ index 34212d2..f2375f4 100644
  	end
  	local lines = {}
  	if paint.gray > 0 then
-@@ -283,6 +337,9 @@ local function coats(): { string }
+@@ -283,6 +354,9 @@ local function coats(): { string }
  	if gilt.found > 0 or gilt.gray > 0 then
  		table.insert(lines, string.lower(string.sub(ofGold, 1, 1)) .. string.sub(ofGold, 2))
  	end
@@ -24335,6 +24414,46 @@ index 34212d2..f2375f4 100644
  	return lines
  end
  
+@@ -316,4 +390,39 @@ function ImportedSmith.settle(): { string }
+ 	return lines
+ end
+ 
++--[[ How it is with the paint of the guns out of Guns-6.glb, once ImportedModels has said which of them are in. Nothing
++     when none is: then nobody needs Paint-4.glb. ]]
++function ImportedSmith.settleNew(): { string }
++	local wanted = 0
++	for _ in PATTERNS do
++		wanted += 1
++	end
++	local have, lost = 0, {} :: { string }
++	for _, id in NewGuns.Ids do
++		if not NewGuns.isIn(id) then
++			continue
++		elseif (ofNew.guns[id] or 0) >= wanted then
++			have += 1
++		else
++			table.insert(lost, id)
++		end
++	end
++	if #lost == 0 then
++		return if have > 0
++			then { string.format("the paint and the gold of the new guns are in, for %d of them.", have) }
++			else {}
++	elseif ofNew.gray > 0 then
++		return {
++			"the paint of the new guns came without its textures, so they are painted plain. Import Paint-4.glb again "
++				.. "with the importer's own settings: docs/GUNSMITH.md.",
++		}
++	end
++	return {
++		string.format(
++			"%s painted in one plain color until Paint-4.glb is imported. Nothing is broken.",
++			table.concat(lost, ", ") .. (if #lost == 1 then " is" else " are")
++		),
++	}
++end
++
+ return ImportedSmith
 diff --git a/src/server/Assets/StationModel.lua b/src/server/Assets/StationModel.lua
 new file mode 100644
 index 0000000..83ad9a5
@@ -31048,7 +31167,7 @@ index b0dbf21..b73c577 100644
  		self.waypoints = nil
  		self.moveIssued = nil
 diff --git a/src/server/Infected/Specials/Charger.lua b/src/server/Infected/Specials/Charger.lua
-index 8b69753..ceb191c 100644
+index 8b69753..85580ab 100644
 --- a/src/server/Infected/Specials/Charger.lua
 +++ b/src/server/Infected/Specials/Charger.lua
 @@ -224,6 +224,7 @@ type State = {
@@ -31080,19 +31199,34 @@ index 8b69753..ceb191c 100644
  	local destruction: any = Registry.find("DestructionService")
  	if destruction and typeof(destruction.hit) == "function" then
  		local part = result.Instance
-@@ -895,7 +903,7 @@ local function stepStalk(model: Model, brain: any, state: State, root: BasePart,
+@@ -883,6 +891,7 @@ local function stepStalk(model: Model, brain: any, state: State, root: BasePart,
+ 	local target = state.target
+ 	local _, targetRoot = Support.rootOf(target)
+ 	if not target or not targetRoot then
++		Support.deny(brain, if now < state.readyAt then "NotYet" else "Nobody")
+ 		return
+ 	end
+ 
+@@ -893,9 +902,11 @@ local function stepStalk(model: Model, brain: any, state: State, root: BasePart,
+ 	end
+ 
  	if now < state.readyAt then
++		Support.deny(brain, "NotYet")
  		return
  	end
 -	if distance < CHARGE_MIN_RANGE or distance > CHARGE_MAX_RANGE then
 +	if distance > CHARGE_MAX_RANGE then
++		Support.deny(brain, "Nobody")
  		return
  	end
  
-@@ -909,6 +917,22 @@ local function stepStalk(model: Model, brain: any, state: State, root: BasePart,
+@@ -907,6 +918,23 @@ local function stepStalk(model: Model, brain: any, state: State, root: BasePart,
+ 	-- A charge into a wall is a wasted charge, so it needs a real sightline to
+ 	-- the target before it commits to one.
  	if not sees(state, root, character, targetRoot) then
- 		return
- 	end
++		Support.deny(brain, "NoWay")
++		return
++	end
 +	if
 +		(distance < CHARGE_MIN_RANGE or state.room.backing)
 +		and not Support.makeRoom(
@@ -31107,12 +31241,10 @@ index 8b69753..ceb191c 100644
 +			dt
 +		)
 +	then
-+		return
-+	end
+ 		return
+ 	end
  
- 	beginWindUp(model, brain, state, root, targetRoot, dt)
- end
-@@ -1121,6 +1145,7 @@ function Charger.onUpdate(model: Model, brain: any, dt: number)
+@@ -1121,6 +1149,7 @@ function Charger.onUpdate(model: Model, brain: any, dt: number)
  		stepRecover(model, brain, state)
  	else
  		stepStalk(model, brain, state, root, dt, now)
@@ -31121,7 +31253,7 @@ index 8b69753..ceb191c 100644
  end
  
 diff --git a/src/server/Infected/Specials/Hunter.lua b/src/server/Infected/Specials/Hunter.lua
-index 5ba112d..00a7ceb 100644
+index 5ba112d..a44893b 100644
 --- a/src/server/Infected/Specials/Hunter.lua
 +++ b/src/server/Infected/Specials/Hunter.lua
 @@ -214,6 +214,7 @@ type State = {
@@ -31140,19 +31272,50 @@ index 5ba112d..00a7ceb 100644
  		}
  		states[model] = state
  	end
-@@ -754,7 +756,7 @@ local function stepStalk(model: Model, brain: any, state: State, root: BasePart,
+@@ -739,6 +741,7 @@ local function stepStalk(model: Model, brain: any, state: State, root: BasePart,
+ 	local target = state.target
+ 	local targetRoot = targetRootOf(target)
+ 	if not target or not targetRoot then
++		Support.deny(brain, if now < state.readyAt then "NotYet" else "Nobody")
+ 		return
+ 	end
+ 
+@@ -752,9 +755,11 @@ local function stepStalk(model: Model, brain: any, state: State, root: BasePart,
+ 	end
+ 
  	if now < state.readyAt then
++		Support.deny(brain, "NotYet")
  		return
  	end
 -	if distance < POUNCE_MIN_RANGE or distance > POUNCE_MAX_RANGE then
 +	if distance > POUNCE_MAX_RANGE then
++		Support.deny(brain, "Nobody")
  		return
  	end
  
-@@ -784,6 +786,23 @@ local function stepStalk(model: Model, brain: any, state: State, root: BasePart,
- 		return
- 	end
- 
+@@ -768,11 +773,9 @@ local function stepStalk(model: Model, brain: any, state: State, root: BasePart,
+ 	state.ignore[2] = character
+ 	local visible = RaycastUtil.hasLineOfSight(root.Position, targetRoot.Position, state.ignore, "Infected")
+ 	state.ignore[2] = nil
+-	if not visible then
+-		return
+-	end
+ 	if
+-		not Support.hasClearArc(
++		not visible
++		or not Support.hasClearArc(
+ 			state.ignore,
+ 			root.Position,
+ 			targetRoot.Position,
+@@ -780,6 +783,24 @@ local function stepStalk(model: Model, brain: any, state: State, root: BasePart,
+ 			math.max(Support.apexOf(flightTo(root, targetRoot.Position)), ARC_LEAST),
+ 			"Infected"
+ 		)
++	then
++		Support.deny(brain, "NoWay")
++		return
++	end
++
 +	if
 +		(distance < POUNCE_MIN_RANGE or state.room.backing)
 +		and not Support.makeRoom(
@@ -31166,14 +31329,10 @@ index 5ba112d..00a7ceb 100644
 +			DEFINITION.walkSpeed,
 +			dt
 +		)
-+	then
-+		return
-+	end
-+
- 	beginCrouch(model, brain, state, root, targetRoot, dt)
- end
- 
-@@ -978,6 +997,7 @@ function Hunter.onUpdate(model: Model, brain: any, dt: number)
+ 	then
+ 		return
+ 	end
+@@ -978,6 +999,7 @@ function Hunter.onUpdate(model: Model, brain: any, dt: number)
  		stepCrouch(model, brain, state, root, dt)
  	else
  		stepStalk(model, brain, state, root, dt, now)
@@ -31182,7 +31341,7 @@ index 5ba112d..00a7ceb 100644
  end
  
 diff --git a/src/server/Infected/Specials/Jockey.lua b/src/server/Infected/Specials/Jockey.lua
-index e2ada02..ce90847 100644
+index e2ada02..bde213f 100644
 --- a/src/server/Infected/Specials/Jockey.lua
 +++ b/src/server/Infected/Specials/Jockey.lua
 @@ -201,6 +201,7 @@ type State = {
@@ -31201,19 +31360,36 @@ index e2ada02..ce90847 100644
  		}
  		states[model] = state
  	end
-@@ -719,7 +721,7 @@ local function stepStalk(model: Model, brain: any, state: State, root: BasePart,
+@@ -704,6 +706,7 @@ local function stepStalk(model: Model, brain: any, state: State, root: BasePart,
+ 	local target = state.target
+ 	local _, targetRoot = Support.rootOf(target)
+ 	if not target or not targetRoot then
++		Support.deny(brain, if now < state.readyAt then "NotYet" else "Nobody")
+ 		return
+ 	end
+ 
+@@ -717,9 +720,11 @@ local function stepStalk(model: Model, brain: any, state: State, root: BasePart,
+ 	end
+ 
  	if now < state.readyAt then
++		Support.deny(brain, "NotYet")
  		return
  	end
 -	if distance < LEAP_MIN_RANGE or distance > LEAP_MAX_RANGE then
 +	if distance > LEAP_MAX_RANGE then
++		Support.deny(brain, "Nobody")
  		return
  	end
  
-@@ -747,6 +749,23 @@ local function stepStalk(model: Model, brain: any, state: State, root: BasePart,
- 		return
- 	end
- 
+@@ -743,6 +748,24 @@ local function stepStalk(model: Model, brain: any, state: State, root: BasePart,
+ 			math.max(Support.apexOf(flightTo(root, targetRoot.Position)), ARC_LEAST),
+ 			"Infected"
+ 		)
++	then
++		Support.deny(brain, "NoWay")
++		return
++	end
++
 +	if
 +		(distance < LEAP_MIN_RANGE or state.room.backing)
 +		and not Support.makeRoom(
@@ -31227,14 +31403,10 @@ index e2ada02..ce90847 100644
 +			DEFINITION.walkSpeed,
 +			dt
 +		)
-+	then
-+		return
-+	end
-+
- 	beginGather(model, brain, state, root, targetRoot, dt)
- end
- 
-@@ -912,6 +931,7 @@ function Jockey.onUpdate(model: Model, brain: any, dt: number)
+ 	then
+ 		return
+ 	end
+@@ -912,6 +935,7 @@ function Jockey.onUpdate(model: Model, brain: any, dt: number)
  		stepGather(model, brain, state, root, dt)
  	else
  		stepStalk(model, brain, state, root, dt, now)
@@ -31266,10 +31438,26 @@ index 2caa825..2426e82 100644
  	state.scanClock += dt
  	if state.scanClock < SCAN_INTERVAL then
 diff --git a/src/server/Infected/Specials/Support.lua b/src/server/Infected/Specials/Support.lua
-index e5fb3db..355df61 100644
+index e5fb3db..27a8b2f 100644
 --- a/src/server/Infected/Specials/Support.lua
 +++ b/src/server/Infected/Specials/Support.lua
-@@ -498,6 +498,203 @@ function Support.bendLeap(
+@@ -103,6 +103,15 @@ function Support.act(brain: any, name: string?, arg: any?)
+ 	end
+ end
+ 
++--[[ Why it does not go for anybody just now, in one word: "NotYet", "Nobody" (whom it could grab), "Far", "NoWay"
++     or "Near". For whoever plays this body and has pressed for nothing (Round/VersusService says it to them), and
++     for nobody else. ]]
++function Support.deny(brain: any, why: string)
++	if brain then
++		brain.why = why
++	end
++end
++
+ --[[ No claw for `seconds`: a body that has only just come off somebody, or is still rolling, has
+      to be done with that first. The brain claws as soon as it has the body back otherwise, and
+      somebody who stepped aside would be hit out of the middle of a roll. ]]
+@@ -498,6 +507,207 @@ function Support.bendLeap(
  	return over
  end
  
@@ -31397,13 +31585,17 @@ index e5fb3db..355df61 100644
 +	speed: number,
 +	dt: number
 +): boolean
++	if model:GetAttribute(CONTROLLER_ATTRIBUTE) ~= nil then
++		-- Whoever plays it goes back themselves, or does not.
++		Support.deny(brain, "Near")
++		return false
++	end
 +	if
 +		not NEAR.Enabled
 +		or not brain
 +		or typeof(brain.moveTo) ~= "function"
 +		or brain.lurePosition ~= nil -- a pipe bomb has it
 +		or Support.isStaggered(brain)
-+		or model:GetAttribute(CONTROLLER_ATTRIBUTE) ~= nil
 +	then
 +		return false
 +	end
@@ -31473,6 +31665,32 @@ index e5fb3db..355df61 100644
  --[[
  	Throws a survivor, and gives them back.
  
+diff --git a/src/server/Infected/Specials/Tank.lua b/src/server/Infected/Specials/Tank.lua
+index 2eca299..1908cf3 100644
+--- a/src/server/Infected/Specials/Tank.lua
++++ b/src/server/Infected/Specials/Tank.lua
+@@ -866,6 +866,7 @@ local function stepPursue(model: Model, brain: any, state: State, root: BasePart
+ 	local target = state.target
+ 	local character, targetRoot = Support.rootOf(target)
+ 	if not target or not character or not targetRoot then
++		Support.deny(brain, "Far")
+ 		return
+ 	end
+ 
+@@ -916,6 +917,13 @@ local function stepPursue(model: Model, brain: any, state: State, root: BasePart
+ 		return
+ 	end
+ 
++	local why = if distance <= SWING_REACH then "NotYet" else "Far"
++	if distance >= ROCK_MIN_RANGE and distance <= ROCK_MAX_RANGE then
++		-- With no more than one look's time to go, it is for a clear throw that it waits, not for the rock.
++		why = if state.rock or state.nextRock - now > SCAN_INTERVAL then "NotYet" else "NoWay"
++	end
++	Support.deny(brain, why)
++
+ 	if now >= state.nextRock and not state.rock then
+ 		local mark = rockMark(root, state)
+ 		if not mark then
 diff --git a/src/server/Infected/Specials/Tongue.lua b/src/server/Infected/Specials/Tongue.lua
 index de1dc74..d94b8c0 100644
 --- a/src/server/Infected/Specials/Tongue.lua
@@ -36612,10 +36830,45 @@ index 7019d11..46b5fa6 100644
  				.. "Poses:pin:<Kind>:<name>, Poses:up:<name>), Models (Models:<group>, Models:off), Tour (Tour:paid), Intro, "
  				.. "Job:<Signal, Power, Nest>, Boards:<n>, Stage:<n>, Gold, Morning, Voices (Voices:Dana), Puzzle (Puzzle:<kind>, Puzzle:<kind>:<level>, Puzzle:off) and Voice:<moment>",
 diff --git a/src/server/Round/VersusService.lua b/src/server/Round/VersusService.lua
-index c5bff67..b6c91ed 100644
+index c5bff67..c3641c3 100644
 --- a/src/server/Round/VersusService.lua
 +++ b/src/server/Round/VersusService.lua
-@@ -365,17 +365,17 @@ end
+@@ -86,6 +86,7 @@ local Trove = require(Shared.Util.Trove)
+ -- Not a service: a plain placement module, required directly the same way
+ -- DirectorService requires it and InfectedService requires InfectedBrain.
+ local SpawnPlacement = require(script.Parent.Parent.Director.SpawnPlacement)
++local Refusal = require(script.Parent.Parent.Survivors.Refusal)
+ local ShutRoom = require(script.Parent.Parent.Level.ShutRoom)
+ 
+ local VERSUS = GameModeConfig.Versus
+@@ -151,6 +152,18 @@ local GHOST_HEALTH = 1000 -- never damaged; a number only so the Humanoid is ali
+      standing in a wind-up that will never fire. ]]
+ local ABILITY_ARM_WINDOW = 2.0
+ 
++--[[ And how long until whoever pressed is told why nothing happens, which their own module knows (brain.why, see
++     Support.deny). Longer than a module takes to look for somebody; the rest of the window is theirs to do
++     something about it, and it goes off as soon as it can. ]]
++local ABILITY_TELL_AFTER = 0.4
++local WHY = {
++	NotYet = "NOT READY YET",
++	Nobody = "NOBODY TO GRAB FROM HERE",
++	Far = "NOBODY IN REACH",
++	NoWay = "SOMETHING IS IN THE WAY",
++	Near = "TOO CLOSE. STEP BACK FIRST",
++}
++
+ --[[ Backstop only. If a module ever commits and never hands the body back, the
+      player would be a spectator inside their own zombie forever. ]]
+ local ABILITY_MAX_DURATION = 30
+@@ -348,6 +361,7 @@ local function assign(player: Player): any
+ 		pinUp = Vector3.zero,
+ 
+ 		armedAt = 0,
++		told = false, -- why this press comes to nothing
+ 		committedAt = 0,
+ 		readyAt = 0,
+ 		spawning = false, -- a materialise request is resolving
+@@ -365,17 +379,17 @@ end
  
  --[[ Never leave a side empty. A one-sided versus round is a Classic round with
       half the players watching, and the swap that would fix it is nine minutes
@@ -36637,7 +36890,7 @@ index c5bff67..b6c91ed 100644
  	local full = if empty == SIDE_A then SIDE_B else SIDE_A
  
  	-- The most recently added player moves: whoever has been on the full side
-@@ -386,6 +386,9 @@ local function rebalance()
+@@ -386,6 +400,9 @@ local function rebalance()
  		if slot and slot.side == full then
  			slot.side = empty
  			announce(player, slot)
@@ -36647,7 +36900,46 @@ index c5bff67..b6c91ed 100644
  			return
  		end
  	end
-@@ -1725,6 +1728,8 @@ function VersusService:_convert(round: any)
+@@ -1318,6 +1335,10 @@ function VersusService:_requestAbility(slot: any)
+ 	end
+ 
+ 	slot.armedAt = os.clock()
++	slot.told = false
++	if slot.brain then
++		slot.brain.why = nil
++	end
+ 	slot.record.special = slot.special
+ end
+ 
+@@ -1447,6 +1468,10 @@ function VersusService:_stepAbility(slot: any)
+ 			self:_commit(slot)
+ 			return
+ 		end
++		if not slot.told and now - slot.armedAt >= ABILITY_TELL_AFTER then
++			slot.told = true
++			Refusal.say(slot.player, WHY[slot.brain and slot.brain.why] or WHY.Far)
++		end
+ 		if now - slot.armedAt >= ABILITY_ARM_WINDOW then
+ 			-- Nothing in reach. Give the player their feet back rather than
+ 			-- leaving them armed and pouncing at whatever wanders past.
+@@ -1458,7 +1483,15 @@ function VersusService:_stepAbility(slot: any)
+ 	local finished = slot.brain == nil
+ 		or typeof(slot.brain.isPaused) ~= "function"
+ 		or not slot.brain:isPaused()
+-	if finished or now - slot.committedAt >= ABILITY_MAX_DURATION then
++	if finished then
++		self:_disarm(slot)
++	elseif now - slot.committedAt >= ABILITY_MAX_DURATION then
++		-- Whoever it has hold of is let go with it: nobody is held by a body that walks off.
++		local survivors = Registry.find("SurvivorService")
++		local held = if survivors and slot.body then survivors:heldBy(slot.body) else nil
++		if held then
++			survivors:clearPinned(held)
++		end
+ 		self:_disarm(slot)
+ 	end
+ end
+@@ -1725,6 +1758,8 @@ function VersusService:_convert(round: any)
  	if half == 1 then
  		scores[SIDE_A] = 0
  		scores[SIDE_B] = 0
@@ -36656,7 +36948,7 @@ index c5bff67..b6c91ed 100644
  	end
  
  	-- RoundService publishes the absolute stamp the round ends at, so the start
-@@ -1774,6 +1779,14 @@ function VersusService:_announceMatch(final: { [string]: number }, winner: strin
+@@ -1774,6 +1809,14 @@ function VersusService:_announceMatch(final: { [string]: number }, winner: strin
  		Remotes.Event.Subtitle:FireClient(player, {
  			speaker = "",
  			text = text,
@@ -38176,7 +38468,7 @@ index f543b87..4672ff1 100644
  		record.incapHealth -= S.IncapBleedPerSecond * dt
  		if record.incapHealth <= 0 then
 diff --git a/src/server/init.server.lua b/src/server/init.server.lua
-index 176b8f3..99c5670 100644
+index 176b8f3..8f889c2 100644
 --- a/src/server/init.server.lua
 +++ b/src/server/init.server.lua
 @@ -263,9 +263,15 @@ local MODULES = {
@@ -38214,7 +38506,7 @@ index 176b8f3..99c5670 100644
  	"Survivors/InventoryService",
  	-- Both listen to InventoryService's signals, so they load after it. MapItemService
  	-- owns the spawn points; CarryVisualService owns what ends up on a back.
-@@ -582,6 +593,10 @@ local function nameModels()
+@@ -582,10 +593,18 @@ local function nameModels()
  	settle("ImportedSmith", function()
  		return require(script.Assets.ImportedSmith).settle()
  	end)
@@ -38225,6 +38517,14 @@ index 176b8f3..99c5670 100644
  	-- The guns this game brings itself go next: one of them that is not used gives up its name.
  	settle("ImportedModels", function()
  		return require(script.Assets.ImportedModels).settle()
+ 	end)
++	-- Only now it is known which of the new guns are in, and so whether their paint is missed.
++	settle("ImportedSmith", function()
++		return require(script.Assets.ImportedSmith).settleNew()
++	end)
+ 	settle("ModelNames", ModelNames.settle)
+ end
+ 
 diff --git a/src/shared/Config/AmmoConfig.lua b/src/shared/Config/AmmoConfig.lua
 index 47301f1..c79e3cc 100644
 --- a/src/shared/Config/AmmoConfig.lua
@@ -38912,58 +39212,89 @@ index 542d9ee..6375a9a 100644
  end
  
 diff --git a/src/shared/Config/GunSeats.lua b/src/shared/Config/GunSeats.lua
-index ce3c812..eb4418a 100644
+index ce3c812..c2abb07 100644
 --- a/src/shared/Config/GunSeats.lua
 +++ b/src/shared/Config/GunSeats.lua
-@@ -592,6 +592,52 @@ local GunSeats: { [string]: { [string]: Seat } } = {
+@@ -592,6 +592,83 @@ local GunSeats: { [string]: { [string]: Seat } } = {
  		Charm = { at = at(-0.2282, 0.6, -1), size = 1.3 },
  		Plate = { at = turned(-0.225, 0.6697, -0.07, 0, 0, 1, 0, 1, 0, -1, 0, 0), wide = 0.62, high = 0.13 },
  	},
-+	--[[ These five by eye, on the measures their makers were given: their models came after them. The script
-+	     has not been over them yet. ]]
 +	MAC10 = {
-+		Muzzle = { at = at(0, 0.55, -1.38) },
-+		Mag = { at = at(0, -0.85, 0.02), on = "Mag", wide = 0.16, deep = 0.22, size = 0.8 },
-+		Charm = { at = at(-0.18, 0.5, -0.3), size = 1 },
-+		Plate = { at = turned(-0.171, 0.5, -0.45, 0, 0, 1, 0, 1, 0, -1, 0, 0), wide = 0.5, high = 0.11 },
++		Muzzle = { at = at(0, 0.405, -1.086), size = 1.25 },
++		Suppressor = { at = at(0, 0.405, -0.881), size = 1.25 },
++		Mag = { at = at(0, -1.017, -0.016), on = "Mag", wide = 0.18, deep = 0.25, size = 0.8 },
++		Charm = { at = at(-0.1605, 0.26, -0.66), size = 0.9 },
++		Plate = { at = turned(-0.159, 0.3, 0.18, 0, 0, 1, 0, 1, 0, -1, 0, 0), wide = 0.5, high = 0.1 },
 +	},
 +	P90 = {
-+		Muzzle = { at = at(0, 0.42, -1.93) },
-+		Side = { at = turned(-0.19, 0.56, -1.2, 0, 1, 0, -1, 0, 0, 0, 0, 1), base = "RailBase", long = 0.36 },
-+		Mag = { at = turned(0, 0.8, 0.72, 1, 0, 0, 0, 0, -1, 0, 1, 0), on = "Mag", wide = 0.3, deep = 0.18 },
-+		Charm = { at = at(-0.19, 0.35, -0.7), size = 1.1 },
-+		Plate = { at = turned(-0.181, 0.4, 0.4, 0, 0, 1, 0, 1, 0, -1, 0, 0), wide = 0.6, high = 0.13 },
++		Muzzle = { at = at(0, 0.3717, -1.1906), size = 1.12 },
++		Side = {
++			at = turned(-0.137, 0.385, -0.96, 0, 1, 0, -1, 0, 0, 0, 0, 1),
++			base = "RailBase",
++			long = 0.36,
++		},
++		Mag = {
++			at = turned(0, 0.52, -1.116, 1, 0, 0, 0, 0, -1, 0, 1, 0),
++			on = "Mag",
++			wide = 0.29,
++			deep = 0.22,
++			size = 0.8,
++		},
++		Charm = { at = at(-0.1685, 0.3, -0.99), size = 1 },
++		Plate = { at = turned(-0.1625, 0.3765, 0.37, 0, 0, 1, 0, 1, 0, -1, 0, 0), wide = 0.62, high = 0.13 },
 +	},
 +	DesertEagle = {
-+		Sight = { at = at(0, 0.57, -0.5), base = "RailBase", long = 0.36, eye = -0.3, size = 0.6 },
-+		Muzzle = { at = at(0, 0.46, -1.195) },
-+		Mag = {
-+			at = turned(0, -0.58, 0.13, 1, 0, 0, 0, 0.98, -0.2, 0, 0.2, 0.98),
-+			on = "Mag",
-+			wide = 0.15,
-+			deep = 0.3,
-+			size = 0.7,
-+		},
-+		Charm = { at = at(-0.105, 0.24, -0.75), size = 0.76 },
++		Sight = { at = at(0, 0.6091, -0.66), hide = { "SightRear" }, eye = -0.2818, size = 0.7 },
++		Muzzle = { at = at(0, 0.507, -1.4518), size = 1.1 },
++		Mag = { at = at(0, -0.4381, 0.052), on = "Mag", wide = 0.1714, deep = 0.3952, size = 0.6 },
++		Charm = { at = at(-0.0991, 0.22, -0.98), size = 0.72 },
 +		Plate = {
-+			at = turned(-0.111, 0.44, -0.35, 0, 0, 1, 0, 1, 0, -1, 0, 0),
++			at = turned(-0.108, 0.4244, -0.3518, 0, 0, 1, 0, 1, 0, -1, 0, 0),
 +			on = "Slide",
-+			wide = 0.46,
-+			high = 0.1,
++			wide = 0.4,
++			high = 0.085,
 +		},
 +	},
 +	LeverAction = {
-+		Butt = { at = at(0, 0.02, 1.9), wide = 0.18, high = 0.6 },
-+		Comb = { at = at(0, 0.385, 1), wide = 0.18, high = 0.11 },
-+		Charm = { at = at(-0.11, 0.42, -0.8), size = 1.2 },
-+		Plate = { at = turned(-0.101, 0.5, -0.45, 0, 0, 1, 0, 1, 0, -1, 0, 0), wide = 0.6, high = 0.13 },
++		Butt = {
++			at = turned(0, 0.3573, 1.4746, 1, 0, 0, 0, 0.9989, -0.0467, 0, 0.0467, 0.9989),
++			wide = 0.2069,
++			high = 0.6607,
++		},
++		Comb = {
++			at = turned(0, 0.7607, 0.77, 1, 0, 0, 0, 0.9951, -0.0986, 0, 0.0986, 0.9951),
++			long = 0.6,
++			wide = 0.1558,
++			high = 0.09,
++		},
++		Charm = { at = at(-0.108, 0.66, -1.3), size = 1.2 },
++		Plate = { at = turned(-0.1042, 0.825, -2.47, 0, 0, 1, 0, 1, 0, -1, 0, 0), wide = 0.62, high = 0.1 },
 +	},
 +	Crossbow = {
-+		Sight = { at = at(0, 0.85, -0.55), hide = { "Sight" }, base = "RailBase", long = 0.5, eye = -0.3 },
-+		Butt = { at = at(0, 0.3, 1.25), wide = 0.22, high = 0.62 },
-+		Comb = { at = at(0, 0.68, 0.7), wide = 0.22, high = 0.11 },
-+		Charm = { at = at(-0.14, 0.4, -0.7), size = 1.2 },
-+		Plate = { at = turned(-0.131, 0.36, -0.35, 0, 0, 1, 0, 1, 0, -1, 0, 0), wide = 0.62, high = 0.13 },
++		Sight = {
++			at = at(0, 0.823, -0.6),
++			hide = { "Sight" },
++			base = "RailBase",
++			long = 0.5,
++			eye = -0.35,
++			size = 1.25,
++		},
++		Scope = {
++			at = at(0, 0.823, -0.46),
++			hide = { "Sight" },
++			base = "RailBase",
++			long = 0.98,
++			eye = -0.21,
++			size = 1.25,
++		},
++		Butt = { at = turned(0, 0.24, 1.482, 1, 0, 0, 0, 1, 0.0015, 0, -0.0015, 1), wide = 0.23, high = 0.73 },
++		Comb = {
++			at = turned(0, 0.6109, 1.04, 1, 0, 0, 0, 0.9989, -0.0464, 0, 0.0464, 0.9989),
++			wide = 0.2722,
++			high = 0.09,
++		},
++		Charm = { at = at(-0.1475, 0.42, -1), size = 1.2 },
++		Plate = { at = turned(-0.1206, 0.057, 0.87, 0, 0, 1, 0, 1, 0, -1, 0, 0), wide = 0.62, high = 0.13 },
 +	},
  }
  
@@ -40840,7 +41171,7 @@ index b2b21ac..382cf4e 100644
  function GunBuild.sustained(definition: WeaponDefinition): number
  	local shot = definition.damage * definition.pellets
 diff --git a/src/shared/Util/GunPaint.lua b/src/shared/Util/GunPaint.lua
-index e823e27..02de78a 100644
+index e823e27..459a819 100644
 --- a/src/shared/Util/GunPaint.lua
 +++ b/src/shared/Util/GunPaint.lua
 @@ -16,6 +16,10 @@
@@ -40854,7 +41185,42 @@ index e823e27..02de78a 100644
  	Gold is the one that is not mixed. What makes gold of a yellow is what is mirrored in it, and an evening
  	in this game has next to nothing to mirror: all metal and polished it was flat mustard in the owner's
  	pictures, and on Roblox's own metal it was again. So what a golden gun mirrors is painted on. Its coat,
-@@ -145,6 +149,26 @@ local function coatOf(gun: string, pattern: string): SurfaceAppearance?
+@@ -69,7 +73,13 @@ local KEEP = set(
+ 	"SightRear",
+ 	"SightFront",
+ 	"Ramrod",
+-	"Frizzen"
++	"Frizzen",
++	"Lever",
++	"Arrow",
++	"String",
++	"StringShot",
++	"Quiver",
++	"Strap"
+ )
+ 
+ -- Gold is not sprayed on. A gun is taken apart for it, and these get theirs as well.
+@@ -83,7 +93,8 @@ local GILT = set(
+ 	"Charge",
+ 	"Muzzle",
+ 	"Cylinder",
+-	"Bipod"
++	"Bipod",
++	"Lever"
+ )
+ 
+ -- How much of the sky is mirrored in it where it has no coat.
+@@ -104,6 +115,9 @@ local BY_GUN: { [string]: { [string]: boolean } } = table.freeze({
+ 	Glock18 = table.freeze({ Mag = false }),
+ 	M1911A1 = table.freeze({ Mag = false }),
+ 	M9 = table.freeze({ Mag = false }),
++	DesertEagle = table.freeze({ Mag = false }),
++	-- This one is clear, and one sees the rounds in it.
++	P90 = table.freeze({ Mag = false }),
+ })
+ 
+ --[[ Of a weapon, the names its models go by: a pair is two guns, and each has an unwrap and a coat
+@@ -145,6 +159,26 @@ local function coatOf(gun: string, pattern: string): SurfaceAppearance?
  	return sample and sample:FindFirstChildOfClass("SurfaceAppearance")
  end
  
@@ -40881,7 +41247,7 @@ index e823e27..02de78a 100644
  local function bare(part: Instance)
  	for _, child in part:GetChildren() do
  		if child:IsA("SurfaceAppearance") then
-@@ -183,8 +207,9 @@ function GunPaint.has(weaponId: string, paintId: string): boolean
+@@ -183,8 +217,9 @@ function GunPaint.has(weaponId: string, paintId: string): boolean
  	elseif paint.pattern == "Gold" then
  		return true
  	end
@@ -40892,7 +41258,7 @@ index e823e27..02de78a 100644
  			return false
  		end
  	end
-@@ -212,7 +237,7 @@ function GunPaint.one(part: Instance, weaponId: string, paintId: string): boolea
+@@ -212,7 +247,7 @@ function GunPaint.one(part: Instance, weaponId: string, paintId: string): boolea
  		end
  		return true
  	end
@@ -42326,10 +42692,10 @@ index 85356b9..79c3826 100644
  		and findFolder(root, DestructionConfig.Destructible.FolderName)
 diff --git a/tests/rig/README.md b/tests/rig/README.md
 new file mode 100644
-index 0000000..622270b
+index 0000000..a55ab15
 --- /dev/null
 +++ b/tests/rig/README.md
-@@ -0,0 +1,518 @@
+@@ -0,0 +1,519 @@
 +# The test engine
 +
 +What stands in for Roblox when there is no Studio: the game runs in it unmodified, on a clock that is only counted. `core/` is what both sides share.
@@ -42394,6 +42760,7 @@ index 0000000..622270b
 +| `campaign_full` | the film, every tower with its puzzle, the finale, the helicopter, the menu; kept alive as well |
 +| `solo` | one player, Classic and Campaign, whom nobody helps: mostly the other end, the wipe |
 +| `versus_full` | two halves with the sides changed, points, winners and losers |
++| `versus_press` | somebody plays a special and presses for an attack that cannot come: too close, nobody in reach, a wall in between, too soon. They read why, once for each press, nobody else does, and stepping back in time still brings the attack |
 +| `everyman_full` | until one is left; everybody has a place of his own |
 +
 +One thing each:
@@ -73333,10 +73700,10 @@ index 0000000..5e4a19c
 +}
 diff --git a/tests/rig/scenarios/bots.luau b/tests/rig/scenarios/bots.luau
 new file mode 100644
-index 0000000..7b94c48
+index 0000000..d6f826f
 --- /dev/null
 +++ b/tests/rig/scenarios/bots.luau
-@@ -0,0 +1,1587 @@
+@@ -0,0 +1,1588 @@
 +--[[
 +	bots — people who play, for the scenarios of whole rounds and for bench.py. A library, no scenario:
 +
@@ -74670,6 +75037,7 @@ index 0000000..7b94c48
 +					bot.jumpAt = clock.now + 1.5
 +					local humanoid = c.humanoid()
 +					if humanoid then
++						humanoid.Jump = false
 +						humanoid.Jump = true
 +					end
 +				end
@@ -75929,10 +76297,10 @@ index 0000000..68c8522
 +}
 diff --git a/tests/rig/scenarios/engine.luau b/tests/rig/scenarios/engine.luau
 new file mode 100644
-index 0000000..8a0ef3b
+index 0000000..c963b0b
 --- /dev/null
 +++ b/tests/rig/scenarios/engine.luau
-@@ -0,0 +1,352 @@
+@@ -0,0 +1,376 @@
 +--[[
 +	engine — the test of the test engine: what Roblox is known to do, asked of the engine itself. If this fails, what the
 +	other scenarios say is worth nothing.
@@ -76152,6 +76520,30 @@ index 0000000..8a0ef3b
 +			top,
 +			196.2 * flight * flight / 8
 +		)
++		-- A press is heard, also where nobody can jump, and is over once the jump is taken or the key let go.
++		local heard = 0
++		local listens = humanoid:GetPropertyChangedSignal("Jump"):Connect(function()
++			heard += if humanoid.Jump then 1 else 0
++		end)
++		humanoid.JumpPower = 0
++		humanoid.Jump = true
++		S.wait(0.1)
++		S.expect(heard == 1 and humanoid.Jump == true, "a press with no power: heard %d times", heard)
++		humanoid.Jump = true
++		humanoid.Jump = false
++		humanoid.JumpPower = 50
++		humanoid.Jump = true
++		S.wait(0.1)
++		S.expect(
++			heard == 2 and humanoid.Jump == false and humanoid.FloorMaterial == Enum.Material.Air,
++			"a press with power: heard %d times, it is in the air: %s",
++			heard,
++			tostring(humanoid.FloorMaterial)
++		)
++		listens:Disconnect()
++		S.till(function()
++			return humanoid.FloorMaterial ~= Enum.Material.Air
++		end, 3, "it lands")
 +		-- Damage, a shield, and death.
 +		local shield = new("ForceField", body)
 +		humanoid:TakeDamage(30)
@@ -79833,10 +80225,10 @@ index 0000000..02fd5af
 +}
 diff --git a/tests/rig/scenarios/guns_lib.luau b/tests/rig/scenarios/guns_lib.luau
 new file mode 100644
-index 0000000..9a413e8
+index 0000000..66db331
 --- /dev/null
 +++ b/tests/rig/scenarios/guns_lib.luau
-@@ -0,0 +1,133 @@
+@@ -0,0 +1,134 @@
 +--[[
 +	guns_lib — the import of the five new guns, made up for a test: a box for every mesh, by the name and in the place
 +	the game's own table (Assets/ImportedGuns) has for it, with a picture on each. For the scenarios and the scenes
@@ -79849,56 +80241,57 @@ index 0000000..9a413e8
 +	it a worse one.
 +]]
 +
-+-- How large each of them is: right, up and along the barrel.
++-- How large each of them is in models/Guns-6.glb: right, up and along the barrel.
 +local SIZES = {
 +	MAC10 = {
-+		Body = { 0.34, 0.72, 1.5 },
-+		Barrel = { 0.12, 0.12, 0.4 },
-+		Bolt = { 0.1, 0.14, 0.3 },
-+		Mag = { 0.16, 1, 0.22 },
-+		Trigger = { 0.05, 0.16, 0.06 },
-+		Stock = { 0.24, 0.3, 0.5 },
-+		Strap = { 0.06, 0.5, 0.1 },
++		Body = { 0.333, 1.1, 1.415 },
++		Barrel = { 0.189, 0.192, 0.891 },
++		Bolt = { 0.246, 0.344, 0.735 },
++		Mag = { 0.18, 1.38, 0.25 },
++		Trigger = { 0.056, 0.198, 0.081 },
++		Stock = { 0.266, 0.269, 1.044 },
++		Strap = { 0.162, 0.419, 0.174 },
 +	},
 +	P90 = {
-+		Body = { 0.36, 1, 2.7 },
-+		Barrel = { 0.1, 0.1, 0.3 },
-+		Mag = { 0.3, 0.18, 1.75 },
-+		Bolt = { 0.43, 0.07, 0.14 },
-+		Trigger = { 0.05, 0.16, 0.06 },
-+		Sight = { 0.18, 0.24, 0.6 },
++		Body = { 0.4, 0.996, 2.727 },
++		Barrel = { 0.132, 0.132, 0.348 },
++		Mag = { 0.291, 0.228, 1.676 },
++		Bolt = { 0.456, 0.136, 1.168 },
++		Trigger = { 0.092, 0.387, 0.129 },
++		Sight = { 0.355, 0.5, 0.614 },
 +	},
 +	DesertEagle = {
-+		Body = { 0.2, 0.95, 1.45 },
-+		Slide = { 0.22, 0.26, 1.62 },
-+		SightRear = { 0.14, 0.06, 0.08 },
-+		Barrel = { 0.16, 0.16, 0.95 },
-+		Hammer = { 0.06, 0.2, 0.12 },
-+		Trigger = { 0.05, 0.18, 0.07 },
-+		Mag = { 0.15, 0.85, 0.3 },
++		Body = { 0.23, 0.471, 1.662 },
++		Barrel = { 0.204, 0.329, 0.978 },
++		Slide = { 0.251, 0.286, 1.518 },
++		SightRear = { 0.141, 0.051, 0.114 },
++		Hammer = { 0.072, 0.293, 0.191 },
++		Trigger = { 0.057, 0.229, 0.093 },
++		Grip = { 0.255, 0.594, 0.489 },
++		Mag = { 0.171, 0.877, 0.482 },
 +	},
 +	LeverAction = {
-+		Body = { 0.2, 0.42, 1.2 },
-+		Barrel = { 0.12, 0.12, 3.3 },
-+		Tube = { 0.11, 0.11, 3.2 },
-+		Stock = { 0.18, 0.6, 1.9 },
-+		Guard = { 0.24, 0.24, 1.3 },
-+		Lever = { 0.08, 0.5, 0.95 },
-+		Bolt = { 0.1, 0.1, 0.6 },
-+		Hammer = { 0.05, 0.2, 0.1 },
-+		Trigger = { 0.05, 0.18, 0.06 },
-+		Shell = { 0.07, 0.07, 0.36 },
++		Body = { 0.267, 0.517, 1.57 },
++		Barrel = { 0.178, 0.302, 2.95 },
++		Tube = { 0.127, 0.128, 2.843 },
++		Stock = { 0.29, 0.783, 2.134 },
++		Guard = { 0.202, 0.206, 1.532 },
++		Lever = { 0.142, 0.727, 1.62 },
++		Bolt = { 0.106, 0.104, 0.645 },
++		Hammer = { 0.065, 0.351, 0.22 },
++		Trigger = { 0.038, 0.24, 0.054 },
++		Shell = { 0.082, 0.082, 0.353 },
 +	},
 +	Crossbow = {
-+		Body = { 0.26, 0.62, 4.7 },
-+		Limbs = { 1.9, 0.3, 1.6 },
-+		LimbsShot = { 2.9, 0.3, 1.1 },
-+		String = { 1.8, 0.03, 1.75 },
-+		StringShot = { 2.7, 0.03, 0.35 },
-+		Arrow = { 0.12, 0.12, 3 },
-+		Trigger = { 0.05, 0.18, 0.07 },
-+		Sight = { 0.1, 0.2, 0.2 },
-+		Quiver = { 1.5, 0.18, 0.3 },
++		Body = { 0.999, 1.573, 5.732 },
++		Limbs = { 2.995, 0.236, 0.986 },
++		LimbsShot = { 3.555, 0.236, 0.779 },
++		String = { 2.971, 0.257, 1.755 },
++		StringShot = { 3.539, 0.257, 0.346 },
++		Arrow = { 0.193, 0.211, 2.995 },
++		Trigger = { 0.054, 0.227, 0.064 },
++		Sight = { 0.211, 0.325, 0.21 },
++		Quiver = { 2.556, 0.284, 0.655 },
 +	},
 +}
 +local IDS = { "MAC10", "P90", "DesertEagle", "LeverAction", "Crossbow" }
@@ -84053,14 +84446,14 @@ index 0000000..c2d14f6
 +}
 diff --git a/tests/rig/scenarios/paints_worn.luau b/tests/rig/scenarios/paints_worn.luau
 new file mode 100644
-index 0000000..7d5533b
+index 0000000..45d051a
 --- /dev/null
 +++ b/tests/rig/scenarios/paints_worn.luau
-@@ -0,0 +1,265 @@
+@@ -0,0 +1,340 @@
 +--[[
 +	paints_worn — which coat every gun of the bench gets for the six paints of THE LONG NIGHT, and what the Output says:
 +	with no paint file at all, with the first two only, with Paint-3 beside them, with a Paint-3 that is not whole, and with
-+	one that came without its pictures. A gun may wear the older pattern a paint is like. It may never be left flat while
++	one that came without its pictures. The five guns out of Guns-6.glb have all of theirs in Paint-4. A gun may wear the older pattern a paint is like. It may never be left flat while
 +	there is a coat for it.
 +]]
 +
@@ -84110,7 +84503,7 @@ index 0000000..7d5533b
 +			assets.Parent = ServerStorage
 +			local model = Instance.new("Model")
 +			model.Name = name
-+			for _, gun in guns do
++			for _, gun in options.guns or guns do
 +				for _, pattern in patterns do
 +					if not (options.without and options.without[gun]) then
 +						local part = Instance.new("MeshPart")
@@ -84319,6 +84712,81 @@ index 0000000..7d5533b
 +			return paint.pattern
 +		end)
 +		S.expect(worn("M4A1", "Tiger")[1] == "flat", "an old paint is one plain color, as it was")
++
++		-- ── the five new guns, which have everything in one file ──
++		local NewGuns = S.lib("Util/NewGuns")
++		local EVERY = { "Gilt" }
++		for _, list in { OLD, NEW } do
++			for _, pattern in list do
++				table.insert(EVERY, pattern)
++			end
++		end
++		-- (As the server does it: the old files are looked at before it knows which of the five are in.)
++		local function first()
++			NewGuns.settle({})
++			ours, said = lines()
++			NewGuns.settle(table.clone(NewGuns.Ids))
++		end
++		local function said4()
++			local list = Imported.settleNew()
++			for _, line in list do
++				S.log("%s", line)
++			end
++			return #list, list[1] or ""
++		end
++
++		S.log("── Paint-4, and none of the five is in")
++		fresh()
++		file("Paint-1", OLD)
++		file("Paint-3", NEW)
++		file("Paint-4", EVERY, { guns = NewGuns.Ids })
++		ours, said = lines()
++		S.expect(string.find(said, `{#guns * #OLD} coats for {count} guns. `, 1, true) ~= nil, "the old files are counted alone")
++		S.expect(#ours == 1 and string.find(ours[1], `are in, for {count} guns`, 1, true) ~= nil, "and the six too")
++		S.expect(said4() == 0, "nobody hears of guns that are not in the game")
++
++		S.log("── the five are in")
++		NewGuns.settle(table.clone(NewGuns.Ids))
++		local number, line = said4()
++		S.expect(number == 1 and string.find(line, "are in, for 5 of them", 1, true) ~= nil, "their paint is in")
++		all("Paint-4", function(paint)
++			return paint.pattern
++		end)
++		for _, id in NewGuns.Ids do
++			S.expect(worn(id, "Tiger")[1] == "Tiger" and worn(id, "Bone")[1] == "Solid", "%s: the old paints too", id)
++			local gun, part = Instance.new("Model"), Instance.new("MeshPart")
++			part.Name = `{id}_Barrel`
++			part.Parent = gun
++			GunPaint.apply(gun, id, "Gold")
++			local look = part:FindFirstChildOfClass("SurfaceAppearance")
++			S.expect(look and look.Name == `{id}|Gilt`, "%s: the gold is on it", id)
++			gun:Destroy()
++		end
++
++		S.log("── the five are in, and their paint is not")
++		fresh()
++		file("Paint-1", OLD)
++		file("Paint-3", NEW)
++		first()
++		S.expect(string.find(said, `{#guns * #OLD} coats for {count} guns. `, 1, true) ~= nil, "nobody is sent for the old files")
++		S.expect(#ours == 1 and string.find(ours[1], "are in", 1, true) ~= nil, "nor for the six")
++		number, line = said4()
++		S.expect(number == 1 and string.find(line, "until Paint-4.glb is imported", 1, true) ~= nil, "it names the file")
++		S.expect(string.find(line, "MAC10, P90, DesertEagle, LeverAction, Crossbow", 1, true) ~= nil, "and the guns")
++		for _, id in NewGuns.Ids do
++			S.expect(worn(id, "Tiger")[1] == "flat", "%s: one plain color", id)
++		end
++
++		S.log("── Paint-4 without its pictures")
++		fresh()
++		file("Paint-1", OLD)
++		file("Paint-3", NEW)
++		file("Paint-4", EVERY, { guns = NewGuns.Ids, gray = true })
++		first()
++		S.expect(not string.find(said, "without their textures", 1, true), "the old files are not blamed for it")
++		number, line = said4()
++		S.expect(number == 1 and string.find(line, "Import Paint-4.glb again", 1, true) ~= nil, "it says so")
++		NewGuns.settle({})
 +		fresh()
 +	end,
 +}
@@ -88414,6 +88882,233 @@ index 0000000..913dcb9
 +		end
 +		bots.stop(team)
 +		checks.menu(clients, ends[2].outcome == "Victory")
++	end,
++}
+diff --git a/tests/rig/scenarios/versus_press.luau b/tests/rig/scenarios/versus_press.luau
+new file mode 100644
+index 0000000..240f37d
+--- /dev/null
++++ b/tests/rig/scenarios/versus_press.luau
+@@ -0,0 +1,221 @@
++--[[
++	versus_press — somebody plays a special in VERSUS and presses for its attack, and nothing comes of it: they read why,
++	once for each press. Too close to a survivor, nobody in reach, a wall in between, or pressed again too soon. Whoever
++	is told that they are too close and steps back in time has the attack all the same. Nobody else reads any of it.
++]]
++
++return {
++	seconds = 1500,
++	config = { studio = true },
++	run = function(S)
++		local checks = S.use("checks")
++		local Attributes = S.lib("Net/Attributes")
++		local GA = Attributes.Game
++		local I, T = S.G.core.I, S.G.core.T
++		local versus = S.service("VersusService")
++		local clients = S.round({ mode = "Versus", map = S.opt("map", "Zombieville"), players = 4 })
++		S.ready(clients)
++		S.till(function()
++			return S.attr(GA.WavePhase) == "Active"
++		end, 120, "the first wave")
++		S.expect(checks.switch("God:on"))
++		S.wait(1)
++
++		local WORDS = {
++			Near = "TOO CLOSE. STEP BACK FIRST",
++			Nobody = "NOBODY TO GRAB FROM HERE",
++			Far = "NOBODY IN REACH",
++			NoWay = "SOMETHING IS IN THE WAY",
++			NotYet = "NOT READY YET",
++		}
++		local isWord = {}
++		for _, text in WORDS do
++			isWord[text] = true
++		end
++		local read = {}
++		for _, c in clients do
++			read[c] = {}
++			c.on("Notice", function(payload)
++				if isWord[payload.text] then
++					table.insert(read[c], payload.text)
++				end
++			end)
++		end
++
++		local mine, them = nil, {}
++		for _, c in clients do
++			if c.get("Player", "VersusRole") == "Infected" then
++				mine = mine or c
++			else
++				table.insert(them, c)
++			end
++		end
++		S.expect(mine ~= nil and #them >= 1, "there are two sides")
++
++		-- A floor of its own, high over the map, with nothing on it.
++		local floor = I.Instance.new("Part")
++		floor.Name = "PressFloor"
++		floor.Anchored = true
++		floor.Size = T.Vector3.new(600, 4, 600)
++		floor.Position = T.Vector3.new(0, 398, 0)
++		floor.Parent = S.world()
++		local wall = I.Instance.new("Part")
++		wall.Name = "PressWall"
++		wall.Anchored = true
++		wall.Size = T.Vector3.new(60, 60, 2)
++		wall.Position = T.Vector3.new(0, 4000, 0)
++		wall.Parent = S.world()
++		local HERE = vector.create(0, 403, 0)
++		-- Where the game itself puts somebody who waits for a body, and where the others were.
++		local waits = {}
++		for _, c in them do
++			waits[c] = c.root().Position
++		end
++		local function stand(away: number)
++			-- One of them in front, the others at the far end: a friend beside them would be in the way, too.
++			for i, c in them do
++				c.place(if i == 1 then HERE else HERE + vector.create(i * 8, 0, -280))
++			end
++			mine.place(HERE + vector.create(0, 0, away))
++			S.wait(0.2)
++		end
++		local function speed(): number
++			local body = versus:getControlledModel(mine.player)
++			local humanoid = body and body:FindFirstChildOfClass("Humanoid")
++			return if humanoid then humanoid.WalkSpeed else -1
++		end
++		local function press()
++			for _, c in clients do
++				read[c] = {}
++			end
++			-- With no jump of their own: it would lift them up and out of the reach that this is about.
++			local humanoid = mine.humanoid()
++			humanoid.JumpPower = 0
++			humanoid.Jump = true
++			S.wait(0.1)
++			humanoid.Jump = false
++		end
++		-- What was read in the time a press has, by whoever pressed and by the others.
++		local function told(want: string?, how: string)
++			S.expect(
++				table.concat(read[mine], " / ") == (want or ""),
++				"%s: they read '%s'",
++				how,
++				table.concat(read[mine], " / ")
++			)
++			for _, c in clients do
++				S.expect(c == mine or #read[c] == 0, "%s: %s reads it too", how, c.name)
++			end
++		end
++
++		-- As a friend's shove does it: whoever is held is free, and whoever plays the body has it back (it is
++		-- anchored to them then, and loose for as long as it attacks).
++		local survivors = S.service("SurvivorService")
++		local function free()
++			S.till(function()
++				if them[1].state() == "Pinned" then
++					survivors:clearPinned(them[1].player)
++				end
++				local body = versus:getControlledModel(mine.player)
++				local root = body and body:FindFirstChild("HumanoidRootPart")
++				return them[1].state() ~= "Pinned" and root ~= nil and root.Anchored and speed() > 0.01
++			end, 10, "the body lets go")
++		end
++		-- And no body of the game's own comes into it.
++		local infected = S.service("InfectedService")
++		local over = false
++		S.G.core.S.task.spawn(function()
++			while not over do
++				for _, model in infected:getAlive() do
++					if model ~= versus:getControlledModel(mine.player) then
++						infected:despawn(model)
++					end
++				end
++				S.wait(0.25)
++			end
++		end)
++
++		for _, kind in { "Hunter", "Charger", "Jockey" } do
++			-- A new body, where the game gives them one: the map's own ground, out of sight.
++			local old = versus:getControlledModel(mine.player)
++			for c, at in waits do
++				c.place(at)
++			end
++			if old then
++				infected:despawn(old)
++				S.till(function()
++					return versus:getControlledModel(mine.player) == nil
++				end, 10, "the old body is gone")
++			end
++			local got = S.till(function()
++				local body = versus:getControlledModel(mine.player)
++				if not body then
++					mine.fire("RequestInfectedSpawn", kind)
++					S.wait(0.5)
++				end
++				return versus:getControlledModel(mine.player) ~= nil
++			end, 120, "a body of a " .. kind)
++			if not got then
++				continue
++			end
++			S.log("%s: %s", kind, versus:getControlledModel(mine.player).Name)
++			S.wait(3)
++
++			-- Right in front of them.
++			stand(5)
++			press()
++			S.wait(2.4)
++			told(WORDS.Near, kind .. ", too close")
++
++			-- Again, and this time they step back while it still counts.
++			stand(5)
++			press()
++			S.wait(0.6)
++			told(WORDS.Near, kind .. ", too close again")
++			stand(20)
++			local went = false
++			for _ = 1, 20 do
++				S.wait(0.05)
++				went = went or speed() <= 0.01
++			end
++			S.expect(went, "%s: it does not go off after the step back", kind)
++			S.expect(#read[mine] == 1, "%s: %d lines for one press", kind, #read[mine])
++
++			-- It has them, a friend shoves it off, and they press again at once.
++			S.till(function()
++				return them[1].state() == "Pinned"
++			end, 6, kind .. " has hold of them")
++			S.wait(0.5)
++			free()
++			stand(20)
++			press()
++			S.wait(0.5)
++			if speed() > 0.01 then
++				told(WORDS.NotYet, kind .. ", too soon")
++			else
++				-- (A Charger's own time is over by when its charge is: it goes again.)
++				S.expect(kind == "Charger" and #read[mine] == 0, "%s goes off again at once", kind)
++			end
++
++			-- Nobody anywhere near.
++			for _ = 1, 8 do
++				S.wait(1.5)
++				free()
++			end
++			stand(200)
++			press()
++			S.wait(2.4)
++			told(WORDS.Nobody, kind .. ", nobody in reach")
++
++			-- And a wall.
++			wall.Position = T.Vector3.new(0, 420, 10)
++			S.wait(0.2)
++			stand(20)
++			press()
++			S.wait(2.4)
++			told(WORDS.NoWay, kind .. ", a wall in between")
++			wall.Position = T.Vector3.new(0, 4000, 0)
++		end
++		over = true
 +	end,
 +}
 diff --git a/tests/rig/scenarios/votes.luau b/tests/rig/scenarios/votes.luau
@@ -108690,10 +109385,10 @@ index 0000000..7007add
 +end
 diff --git a/tests/rig/server/client.luau b/tests/rig/server/client.luau
 new file mode 100644
-index 0000000..10105a6
+index 0000000..5268c7d
 --- /dev/null
 +++ b/tests/rig/server/client.luau
-@@ -0,0 +1,637 @@
+@@ -0,0 +1,638 @@
 +--[[
 +	client — what a player's machine does, for a player who is a line in a scenario.
 +
@@ -108796,6 +109491,7 @@ index 0000000..10105a6
 +								best, since = left, S.now
 +							elseif S.now - since > 1.2 then
 +								-- Something it does not go through: a hop, and another way.
++								humanoid.Jump = false
 +								humanoid.Jump = true
 +								humanoid:MoveTo(root.Position + K.random:NextUnitVector() * FLAT * 8)
 +								S.sleep(0.5)
@@ -112397,10 +113093,10 @@ index 0000000..62b000f
 +end
 diff --git a/tests/rig/server/physics.luau b/tests/rig/server/physics.luau
 new file mode 100644
-index 0000000..a14e1ca
+index 0000000..306bca0
 --- /dev/null
 +++ b/tests/rig/server/physics.luau
-@@ -0,0 +1,1045 @@
+@@ -0,0 +1,1053 @@
 +--!native
 +--[[
 +	physics — what moves by itself: Humanoids that walk, jump and fall, loose parts that drop and come to rest, and
@@ -112640,14 +113336,22 @@ index 0000000..a14e1ca
 +		GetStateEnabled = function(self, state)
 +			return not stateOf(self).off[A.checkFor("Enum:HumanoidStateType")(state)]
 +		end,
++		--[[ True from the press until the jump is taken or the key let go. In the air, or with no power to jump, there
++		     is no jump, and whoever listens hears of the press all the same: a special's attack in VERSUS is one. ]]
 +		Jump = {
-+			get = function()
-+				return false
++			get = function(self)
++				return stateOf(self).pressed == true
 +			end,
 +			set = function(self, value)
 +				local h = stateOf(self)
-+				if value and h.grounded and self.JumpPower > 0 then
++				if (h.pressed == true) ~= value then
++					h.pressed = value
++					I.notify(self, "Jump")
++				end
++				if h.pressed and h.grounded and self.JumpPower > 0 then
 +					self:ChangeState(STATE.Jumping)
++					h.pressed = false
++					I.notify(self, "Jump")
 +				end
 +			end,
 +		},

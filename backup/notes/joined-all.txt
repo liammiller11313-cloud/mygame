@@ -1,3 +1,7 @@
+6b0c806 playtest: what the Output says about the new paint
+7719eda at-guns
+1c201e8 playtest: the Hunter's line
+436fd06 versus: a special's press that comes to nothing says why
 655192b the golden gun that was left behind is told to whoever is still up
 1faabae playtest: what the last look found
 0da04e2 the Crossbow has no trigger to buy; LOADOUT is the one word for the three sets of gear; PICK A TAPE
