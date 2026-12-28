@@ -3,7 +3,7 @@
     python build.py                          all of it into final/ (or into its own folder, if that is final/), then the check
     python build.py quick hero,right,hip,aim the shape in plain colours into work/ (also moves=Pump:.5, size=, samples=, crop)
     python build.py paint | check | shoot hero ... as in the kit's files.py
-    python build.py fp hip@phone,aim@ipad    first person of the finished file into work/          python build.py finals hero,fp_hip      what is handed over, into pics/"""
+    python build.py fp hip@phone,aim@ipad    first person of the finished file into work/          python build.py finals hero,fp_hip [to=folder]      what is handed over"""
 import sys, os, json
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); OUT = HERE if os.path.basename(HERE) == 'final' else os.path.join(HERE, 'final'); TOP = os.path.dirname(OUT)
 for up in (('..', '..'), ('..', '..', '..')):
@@ -43,11 +43,14 @@ def fpv(s, what, size, samples, moves, crop, tag, bigger=1):
     import firstperson as fp
     for w in what: h, _, z = w.partition('@'); s.draw(os.path.join(WORK, f'{tag}_{h}{"_" + z if z else ""}.png'), fp.SIZES.get(z) or size, h == 'aim', None, moves, samples, crop=LOOK[h] if crop is True else crop or None, bigger=bigger)
 def finals(names, size, samples):
-    """From the finished file with its four pictures and nothing else."""
-    import bpy, studio_bl as st, firstperson as fp
+    """From the finished file with its four pictures and nothing else, into guns/pics/P90 or into pics/. The red dot in the ring is the one the game sets there (gun.json, always)."""
+    import bpy, firstperson as fp
+    to = os.path.abspath(opt.get('to', PICS)); os.makedirs(to, exist_ok=True); all_ = {'Bolt': 1, 'Mag': 1, 'Trigger': 1}
     for n in names:
-        if n in ('fp_hip', 'fp_aim'): fp.Scene(OUT, gun.NAME).draw(os.path.join(PICS, n + '.png'), size, n == 'fp_aim', None, None, samples)
-        else: fi.shoot(OUT, gun.NAME, [n], size, samples, CAMS, out=os.path.join(PICS, 'x')); os.replace(os.path.join(PICS, f'x_{n}.png'), os.path.join(PICS, n + '.png'))
+        if n.startswith('fp_'):
+            about = json.load(open(os.path.join(OUT, 'gun.json'))); about['lights'] = [{**q, 'piece': 'Sight'} for q in about['always']]
+            fp.Scene(OUT, gun.NAME, about=about).draw(os.path.join(to, n + '.png'), size, n == 'fp_aim', 1, {'Mag': .45, 'Bolt': 1} if n == 'fp_moved' else None, samples, colour=(1.0, .04, .02), strength=6)
+        else: fi.shoot(OUT, gun.NAME, [n], size, samples, CAMS, all_ if n.startswith('moved') else None, out=os.path.join(to, 'x')); os.replace(os.path.join(to, f'x_{n}.png'), os.path.join(to, n + '.png'))
         print('finished', n, flush=True)
 
 if __name__ == '__main__':

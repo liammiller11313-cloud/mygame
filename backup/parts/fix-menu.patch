@@ -100,7 +100,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  			self.brownoutAt = now
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/CareerController.lua fix/menu/tree/src/client/UI/CareerController.lua
 --- rel80a/src/client/UI/CareerController.lua	2026-12-28 10:32:44.000000000 +0000
-+++ fix/menu/tree/src/client/UI/CareerController.lua	2026-12-28 10:36:42.645818961 +0000
++++ fix/menu/tree/src/client/UI/CareerController.lua	2026-12-28 11:00:11.362621391 +0000
 @@ -104,6 +104,7 @@
  
  local FreeCursor = require(script.Parent.FreeCursor)
@@ -124,7 +124,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
 +end
  
 +-- What is in it, built when somebody first reaches for it: see UI/Later.
-+local function fill()
++local function fillPage()
  	local layer = ScaleLayer.new(gui, "Scaled")
  	local chrome = Widgets.panel(layer, trove, "CAREER", function()
  		CareerController:close()
@@ -152,7 +152,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  
  function CareerController:init()
  	build()
-+	furnish = Later.on("CareerController", fill)
++	furnish = Later.on("CareerController", fillPage)
  end
  
  function CareerController:start()
@@ -398,7 +398,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  function InventoryController:destroy()
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/Later.lua fix/menu/tree/src/client/UI/Later.lua
 --- rel80a/src/client/UI/Later.lua	1970-01-01 00:00:00.000000000 +0000
-+++ fix/menu/tree/src/client/UI/Later.lua	2026-12-28 10:36:28.222351024 +0000
++++ fix/menu/tree/src/client/UI/Later.lua	2026-12-28 11:00:17.550864643 +0000
 @@ -0,0 +1,58 @@
 +--!strict
 +--[[
@@ -460,18 +460,19 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
 +return Later
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/LoadoutController.lua fix/menu/tree/src/client/UI/LoadoutController.lua
 --- rel80a/src/client/UI/LoadoutController.lua	2026-12-28 10:32:44.000000000 +0000
-+++ fix/menu/tree/src/client/UI/LoadoutController.lua	2026-12-28 10:52:48.513573786 +0000
-@@ -689,7 +689,8 @@
++++ fix/menu/tree/src/client/UI/LoadoutController.lua	2026-12-28 10:57:33.792048772 +0000
+@@ -689,7 +689,9 @@
  		status.Text = if current then "EQUIPPED" elseif pass then "YOUR PACK" else ""
  		status.TextColor3 = if current then COLOR.Accent else COLOR.TextDim
  	elseif pass then
 -		status.Text = "PASS · " .. PassConfig.format(pass.robux)
 +		local passStore = Registry.find("PassController")
-+		status.Text = "PASS · " .. (if passStore then passStore:priceText(pass.id) else PassConfig.format(pass.robux))
++		status.Text = "PASS · "
++			.. (if passStore then passStore:priceText(pass.id) else PassConfig.format(pass.robux))
  	else
  		status.Text = if price then "LOCKED · " .. EconomyConfig.format(price) else "LOCKED"
  	end
-@@ -789,6 +790,16 @@
+@@ -789,6 +791,16 @@
  		     profile is still loading, which correctly lists nothing code-only
  		     rather than guessing. ]]
  		local candidates = LoadoutConfig.candidates(slot, if store then store:getOwned() else nil)
@@ -765,7 +766,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/PassController.lua fix/menu/tree/src/client/UI/PassController.lua
 --- rel80a/src/client/UI/PassController.lua	2026-12-28 10:32:44.000000000 +0000
-+++ fix/menu/tree/src/client/UI/PassController.lua	2026-12-28 10:50:10.988075629 +0000
++++ fix/menu/tree/src/client/UI/PassController.lua	2026-12-28 11:01:20.213470538 +0000
 @@ -5,6 +5,13 @@
  	Deliberately the thinnest controller in the game. It holds three facts per
  	pass and asks the server for a prompt; it decides nothing.
@@ -793,7 +794,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  local Registry = require(Shared.Util.Registry)
  local Remotes = require(Shared.Net.Remotes)
  local Signal = require(Shared.Util.Signal)
-@@ -28,12 +37,20 @@
+@@ -28,13 +37,21 @@
  
  local PassController = {}
  
@@ -808,13 +809,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  local passes: { [string]: { owns: boolean, known: boolean } } = {}
  
 ---[[ Fired whenever the server's answer changes, so the shop can redraw without
+-     polling. The only reason this file has a signal at all. ]]
 +-- What Roblox said: sales[id] = { robux: number?, offSale: boolean }
 +local sales: { [string]: { robux: number?, offSale: boolean } } = {}
 +
-+--[[ Fired whenever the server's answer changes, or Roblox has said what a pass costs, so the shop can redraw without
-      polling. The only reason this file has a signal at all. ]]
++--[[ Fired whenever the server's answer changes, or Roblox has said what a pass
++     costs, so the shop can redraw without polling. The only reason this file has a signal at all. ]]
  PassController.changed = Signal.new()
  
+ function PassController:owns(passId: string): boolean
 @@ -49,11 +66,42 @@
  	return entry ~= nil and entry.known == true
  end
@@ -960,7 +963,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  function SeasonController:destroy()
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/ShopController.lua fix/menu/tree/src/client/UI/ShopController.lua
 --- rel80a/src/client/UI/ShopController.lua	2026-12-28 10:32:44.000000000 +0000
-+++ fix/menu/tree/src/client/UI/ShopController.lua	2026-12-28 10:50:00.993468474 +0000
++++ fix/menu/tree/src/client/UI/ShopController.lua	2026-12-28 10:57:34.588048820 +0000
 @@ -375,6 +375,27 @@
  	return Registry.find("PassController")
  end
@@ -1009,7 +1012,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  		elseif price == nil then "SOON"
  		elseif price <= 0 then "FREE"
  		else EconomyConfig.format(price)
-@@ -883,13 +905,23 @@
+@@ -883,14 +905,22 @@
  end
  
  local function renderCategory(category: string)
@@ -1028,13 +1031,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  	     and a PassConfig entry has both, so a pass hangs on the same kind of hook
  	     as a rifle — only where the list comes from differs, and statusOf already
  	     knows how to price each. ]]
- 	local entries = if category == PASS_CATEGORY
+-	local entries = if category == PASS_CATEGORY
 -		then PassConfig.Passes
-+		then offeredPasses()
- 		else EconomyConfig.inCategory(category)
+-		else EconomyConfig.inCategory(category)
++	local entries = if category == PASS_CATEGORY then offeredPasses() else EconomyConfig.inCategory(category)
  	rack:fill(entries)
  	for _, tab in tabs do
-@@ -905,6 +937,14 @@
+ 		tab.choose(tab.category == category)
+@@ -905,6 +935,14 @@
  	end
  end
  
@@ -1049,7 +1053,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  -- ── buying ──────────────────────────────────────────────────────────────────
  
  --[[
-@@ -1668,6 +1708,17 @@
+@@ -1668,6 +1706,17 @@
  				UiSound.play(AudioConfig.UI.WaveCleared)
  				showMessage("PURCHASED", COLOR.Accent)
  			end
@@ -1067,7 +1071,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  			refresh()
  			--[[ The pass on show just became theirs: the same tag torn off and the
  			     same stamp a gun gets. No roll, because Robux never touch the
-@@ -1747,7 +1798,7 @@
+@@ -1747,7 +1796,7 @@
  	end))
  	trove:add(TabKeys.on(gui, ui.tabs, function(step: number)
  		UiSound.play(AudioConfig.UI.MenuHover)
@@ -1273,6 +1277,18 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/s
  				best = entry
  			end
  		end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/shared/Config/EconomyConfig.lua fix/menu/tree/src/shared/Config/EconomyConfig.lua
+--- rel80a/src/shared/Config/EconomyConfig.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/menu/tree/src/shared/Config/EconomyConfig.lua	2026-12-28 10:56:43.133718922 +0000
+@@ -415,7 +415,7 @@
+ 		category = "SECONDARY",
+ 		price = 24000,
+ 		prestige = true,
+-		blurb = "Four rockets. Kills the Tank, the horde, and you.",
++		blurb = "Four rockets. Kills a horde, and you. Hurts a Tank.",
+ 	},
+ 
+ 	--[[
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/shared/Config/GameModeConfig.lua fix/menu/tree/src/shared/Config/GameModeConfig.lua
 --- rel80a/src/shared/Config/GameModeConfig.lua	2026-12-28 10:32:44.000000000 +0000
 +++ fix/menu/tree/src/shared/Config/GameModeConfig.lua	2026-12-28 10:39:59.893430399 +0000
@@ -1371,10 +1387,63 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
  			AssetId = id,
  			ProductId = id,
  			Description = "",
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenarios/fix_menu_rpg.luau fix/menu/tree/tests/rig/scenarios/fix_menu_rpg.luau
+--- rel80a/tests/rig/scenarios/fix_menu_rpg.luau	1970-01-01 00:00:00.000000000 +0000
++++ fix/menu/tree/tests/rig/scenarios/fix_menu_rpg.luau	2026-12-28 10:57:35.280048861 +0000
+@@ -0,0 +1,49 @@
++--[[
++	fix_menu_rpg — what the shop says of the RPG-7 is what it does: all the rockets there are for it, each of them right on
++	the Tank of four players, leave him standing. (Alone he has an eighth of his health, and one or two are enough: that
++	is why the words say that it hurts him, and not that it does not kill him.)
++]]
++
++return {
++	seconds = 300,
++	config = { studio = true },
++	run = function(S)
++		local checks = S.use("checks")
++		local definition = S.lib("Config/WeaponConfig").get("RPG7")
++		local words = S.lib("Config/EconomyConfig").get("RPG7").blurb
++		local rockets = definition.magSize + definition.reserveMax
++		S.expect(
++			rockets == 4 and string.find(words, "Four rockets"),
++			"%d rockets, and it says: %s",
++			rockets,
++			words
++		)
++
++		local clients = S.round({ map = S.opt("map", "Zombieville"), players = 4 })
++		S.ready(clients)
++		S.till(function()
++			return S.attr("FL_WavePhase") == "Active"
++		end, 60, "the first wave is on")
++		S.expect(checks.switch("Calm:on"))
++		S.expect(checks.switch("Tank"))
++		local tank = S.till(function()
++			return S.service("InfectedService"):getAlive("Tank")[1]
++		end, 40, "the Tank is there")
++		local full = tank:GetAttribute("FL_Health")
++		S.log("he stands with %d of %d", full, tank:GetAttribute("FL_MaxHealth"))
++		for _ = 1, rockets do
++			S.service("DamageService"):applyExplosion(
++				tank:GetPivot().Position,
++				definition.blastRadius,
++				definition.blastDamage,
++				{ attacker = clients[1].player, damageType = "Explosive", weaponId = "RPG7" }
++			)
++			S.wait(0.5)
++		end
++		local left = tank:GetAttribute("FL_Health") or 0
++		S.log("a Tank of %d has %d left after %d rockets", full, left, rockets)
++		S.expect(left < full, "the rockets do hurt him")
++		S.expect(left > 0, "%d rockets killed him", rockets)
++		S.expect(string.find(words, "Kills the Tank") == nil, "and it says that they kill him: %s", words)
++	end,
++}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenarios/fix_menu_servers.luau fix/menu/tree/tests/rig/scenarios/fix_menu_servers.luau
 --- rel80a/tests/rig/scenarios/fix_menu_servers.luau	1970-01-01 00:00:00.000000000 +0000
-+++ fix/menu/tree/tests/rig/scenarios/fix_menu_servers.luau	2026-12-28 10:39:59.929448919 +0000
-@@ -0,0 +1,101 @@
++++ fix/menu/tree/tests/rig/scenarios/fix_menu_servers.luau	2026-12-28 10:57:35.300048862 +0000
+@@ -0,0 +1,105 @@
 +--[[
 +	fix_menu_servers — the list of servers is the best of all there are. A busy evening: seventy servers of CLASSIC with
 +	more people on each than on the nine that play VERSUS, which come last in what Roblox keeps. Whoever asks for VERSUS
@@ -1453,7 +1522,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +			if row.state ~= "Lobby" and not begun then
 +				begun, last = true, math.huge
 +			end
-+			S.expect(row.state ~= "Lobby" or not begun, "%s waits and comes after one that has begun", row.jobId)
++			S.expect(
++				row.state ~= "Lobby" or not begun,
++				"%s waits and comes after one that has begun",
++				row.jobId
++			)
 +			S.expect(row.players <= last, "%s is fuller than the one before it", row.jobId)
 +			last = row.players
 +		end
@@ -1629,8 +1702,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +SHOT("difficulty")
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenes/fix_menu_light.luau fix/menu/tree/tests/rig/scenes/fix_menu_light.luau
 --- rel80a/tests/rig/scenes/fix_menu_light.luau	1970-01-01 00:00:00.000000000 +0000
-+++ fix/menu/tree/tests/rig/scenes/fix_menu_light.luau	2026-12-28 10:47:00.946613061 +0000
-@@ -0,0 +1,114 @@
++++ fix/menu/tree/tests/rig/scenes/fix_menu_light.luau	2026-12-28 10:57:35.364048866 +0000
+@@ -0,0 +1,122 @@
 +--[[
 +	fix_menu_light — what is lit in the menu changes at most three times in any second: the bulb behind it, the word LIGHT
 +	and the photograph on tonight's sheet, taken together, while the lights come on and for five minutes after. Two that
@@ -1742,13 +1815,21 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +for index = where, math.min(where + worst - 1, #moments) do
 +	table.insert(told, string.format("%s at %.2f", moments[index].who, moments[index].at))
 +end
-+print(string.format("%d changes in %.0f s, at most %d in one second: %s", #moments, now, worst, table.concat(told, ", ")))
++print(
++	string.format(
++		"%d changes in %.0f s, at most %d in one second: %s",
++		#moments,
++		now,
++		worst,
++		table.concat(told, ", ")
++	)
++)
 +expect(#moments >= 40, "the light still flickers (%d changes)", #moments)
 +expect(worst <= MOST, "%d changes in one second", worst)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenes/fix_menu_passes.luau fix/menu/tree/tests/rig/scenes/fix_menu_passes.luau
 --- rel80a/tests/rig/scenes/fix_menu_passes.luau	1970-01-01 00:00:00.000000000 +0000
-+++ fix/menu/tree/tests/rig/scenes/fix_menu_passes.luau	2026-12-28 10:52:48.517910004 +0000
-@@ -0,0 +1,88 @@
++++ fix/menu/tree/tests/rig/scenes/fix_menu_passes.luau	2026-12-28 10:57:35.380048867 +0000
+@@ -0,0 +1,96 @@
 +--[[
 +	fix_menu_passes — what a game pass costs is what Roblox says it costs, one that is off sale is not offered, and whoever
 +	owns it has it either way.
@@ -1790,7 +1871,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +run(0.6)
 +SHOT(how)
 +if how == "off" then
-+	expect(not said(gui, Pass.displayName) and not said(gui, ours) and not said(gui, theirs), "it is not on the wall")
++	expect(
++		not said(gui, Pass.displayName) and not said(gui, ours) and not said(gui, theirs),
++		"it is not on the wall"
++	)
 +	expect(tab() == nil, "and there is no tab with nothing in it")
 +	expect(said(gui, "PRIMARY"), "the shop stands on the guns")
 +	if DEVICE.pad then
@@ -1835,7 +1919,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +	expect(row == nil, "the pass's sword is not offered in the loadout")
 +else
 +	local price = "PASS · " .. (if how == "fail" then ours else theirs)
-+	expect(row and row.Status.Text == price, "the sword says %s: %s", price, row and row.Status.Text or "no row")
++	expect(
++		row and row.Status.Text == price,
++		"the sword says %s: %s",
++		price,
++		row and row.Status.Text or "no row"
++	)
 +end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/server/cloud.luau fix/menu/tree/tests/rig/server/cloud.luau
 --- rel80a/tests/rig/server/cloud.luau	2026-12-28 10:32:44.000000000 +0000

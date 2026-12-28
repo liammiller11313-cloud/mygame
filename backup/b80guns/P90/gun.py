@@ -189,7 +189,7 @@ def sight():
     # the arch over the magazine: legs on the upper's flanks, a roof, a saddle for the ring
     W, w = .1690, .1500; L = [(W, z(139)), (W, z(168)), (.150, z(177)), (.086, z(182)), (.070, z(187)), (-.070, z(187)), (-.086, z(182)), (-.150, z(177)), (-W, z(168)), (-W, z(139)), (-w, z(139)), (-w, z(171)), (-w + .012, z(172.6)), (w - .012, z(172.6)), (w, z(171)), (w, z(139))]
     sh.prism(o, A(*L), sh.through('y'), edge(x(292), x(396), .006, seg=1), 'mount', dens=1.15, longest=.35, corner=20)
-    lean = lambda p: A(p[0], mid + (p[1] - mid) * (1 - .32 * smooth(p[2], z(141), z(182))) + .035 * smooth(p[2], z(141), z(182)) * 0, p[2]); sh.moved(o, k, lean)
+    lean = lambda p: A(p[0], mid + (p[1] - mid) * (1 - .32 * smooth(p[2], z(141), z(182))), p[2]); sh.moved(o, k, lean)
     for s in (1, -1):
         for y in (301, 382): nub(o, (s * (W - .0005), x(y), z(144.5)), (s, 0, 0), .0165, .0055, 8)
         nub(o, (s * (W - .0005), mid, z(153)), (s, 0, 0), .0290, .0090, 12, 'pushpin', kind='slot', turn=20)

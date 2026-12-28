@@ -362,7 +362,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  		-- Also when BACK took the box away: the tape must not hang there without keys the next time.
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/Inventory/Note.lua fix/thumbs/tree/src/client/UI/Inventory/Note.lua
 --- rel80a/src/client/UI/Inventory/Note.lua	2026-12-28 10:32:44.000000000 +0000
-+++ fix/thumbs/tree/src/client/UI/Inventory/Note.lua	2026-12-28 10:46:50.337414072 +0000
++++ fix/thumbs/tree/src/client/UI/Inventory/Note.lua	2026-12-28 11:02:37.649437569 +0000
 @@ -5,7 +5,8 @@
  
  	Somebody who has just bought a gun in the shop asks where it is now. This says it at that moment and in that
@@ -410,7 +410,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
 -	self.home = UDim2.new(0.5, 0, 0, top)
 +	local top = math.max(insets.titleSafeY, SMITH.ClockTall + 4, insets.top + 4)
 +	local x = math.floor(wide * 0.5 + 0.5)
-+	if TouchLayout.now().touch then
++	if UITheme.Panel.StepAside and TouchLayout.now().touch then
 +		-- Where it takes nothing away that is pressed, and as few words as can be.
 +		x, top = FreeSpot.find(self.gui, across, TALL, top)
 +	end
@@ -480,7 +480,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  		secondary = secondary,
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/MenuParty.lua fix/thumbs/tree/src/client/UI/MenuParty.lua
 --- rel80a/src/client/UI/MenuParty.lua	2026-12-28 10:32:44.000000000 +0000
-+++ fix/thumbs/tree/src/client/UI/MenuParty.lua	2026-12-28 10:46:50.341409938 +0000
++++ fix/thumbs/tree/src/client/UI/MenuParty.lua	2026-12-28 11:02:37.645465156 +0000
 @@ -53,11 +53,14 @@
  local Trove = require(Shared.Util.Trove)
  local UITheme = require(Shared.Config.UITheme)
@@ -564,13 +564,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  function MenuParty:_place()
  	if not card or not card.gui.Enabled then
  		return
-@@ -682,19 +729,38 @@
+@@ -682,19 +729,39 @@
  		width = CARD_WIDTH
  	end
  	local tall = if state.vote then NOTICE_HEIGHT_VOTE else NOTICE_HEIGHT
 +	local screen, x = TouchLayout.now(), 0
-+	shapeCard(screen.touch and screen.short)
-+	if screen.touch and screen.short and not state.vote then
++	local aside = UITheme.Panel.StepAside and screen.touch and screen.short
++	shapeCard(aside)
++	if aside and not state.vote then
 +		local both = if not card.frame.Visible
 +			then tall
 +			else card.height + (if card.notice.Visible then 10 + tall else 0)
@@ -606,7 +607,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  		card.notice.Size = UDim2.fromOffset(width, tall)
  	end
  end
-@@ -702,14 +768,14 @@
+@@ -702,14 +769,14 @@
  -- Down into its place, or simply there with motion turned down.
  local function drop(frame: Frame, y: number)
  	if UiMotion.isReduced() then
@@ -765,13 +766,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  	local mid = ui.headTop + ui.headTall * 0.5
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/SettingsController.lua fix/thumbs/tree/src/client/UI/SettingsController.lua
 --- rel80a/src/client/UI/SettingsController.lua	2026-12-28 10:32:44.000000000 +0000
-+++ fix/thumbs/tree/src/client/UI/SettingsController.lua	2026-12-28 10:38:38.726558044 +0000
++++ fix/thumbs/tree/src/client/UI/SettingsController.lua	2026-12-28 10:59:41.850545651 +0000
 @@ -107,6 +107,9 @@
  local HEADER_HEIGHT = PANEL.HeaderHeight
  local TAB_HEIGHT = if UserInputService.TouchEnabled then PANEL.TabHeightTouch else PANEL.TabHeight
  local FOOTER_HEIGHT = PANEL.FooterHeight
 +-- How far a finger reaches past a tab (Widgets.reach): to the first row, and into the header.
-+local TAB_DOWN = 5
++local TAB_DOWN = 7
 +local TAB_UP = if UserInputService.TouchEnabled then math.max(PANEL.Thumb - TAB_HEIGHT - TAB_DOWN, 0) else 0
  
  local ROW_HEIGHT = PANEL.RowHeight
@@ -982,30 +983,63 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  		label.Size = UDim2.new(1, 0, 0, PANEL.HeaderHeight)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/shared/Config/UITheme.lua fix/thumbs/tree/src/shared/Config/UITheme.lua
 --- rel80a/src/shared/Config/UITheme.lua	2026-12-28 10:32:44.000000000 +0000
-+++ fix/thumbs/tree/src/shared/Config/UITheme.lua	2026-12-28 10:37:59.517611459 +0000
-@@ -705,6 +705,9 @@
++++ fix/thumbs/tree/src/shared/Config/UITheme.lua	2026-12-28 11:02:37.637569102 +0000
+@@ -705,6 +705,12 @@
  	     a gun without a question. ]]
  	TabHeight = 30,
  	TabHeightTouch = 44,
 +	-- What a finger needs either way: 42 points on the smallest phone, where a reference pixel is three quarters
 +	-- of one. What is drawn smaller is pressed as if it were this large (Widgets.reach). 0 leaves it as it is drawn.
 +	Thumb = 56,
++	-- A card that comes by itself looks for a place that is free, where the glass is touched (UI/FreeSpot). Off: at
++	-- the top in the middle, whatever is there.
++	StepAside = true,
  	FooterHeight = 40,
  	CloseWidth = 84,
  
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/README.md fix/thumbs/tree/tests/rig/README.md
+--- rel80a/tests/rig/README.md	2026-12-28 10:32:44.000000000 +0000
++++ fix/thumbs/tree/tests/rig/README.md	2026-12-28 11:00:23.769468607 +0000
+@@ -365,6 +365,9 @@
+ | `att_wire_won` | a round of Classic that is won, as the server says it: the results, and with them the lobby's clock, which runs for the vote and the next round from that moment on |
+ | `award_bench` | the street's paints and charms in the drawers of the workbench: LAMP 12 in place of a level and a price, four pages of paint, THE STREET as the way there from the menu and only words in a round; and nothing without a season |
+ | `award_card` | the card after a round, with THE LONG NIGHT and without: which words it says where, that the lamp goes on after the XP has counted, that all of it leaves when the card always left, and that without a season it is the card it was |
++| `fix_thumbs` | what a thumb presses in a round and what Roblox's bar leaves free: the pause button is 44 points and drawn as before, the bar is read one way (also with topbar=safe), nothing shows through the list of PAUSE, and a press on another loadout asks for no keys |
++| `fix_cards_aside` | an invitation on the menu and on every page of a phone lies on no way out and on no clock, and < BACK and CLOSE work with it there; IN YOUR INVENTORY is gone after four seconds and covers no button (run with boot=0) |
++| `fix_name_keys` | NAME at the workbench under a finger: the first press brings the keys, and pressing twice leaves them there |
+ | `award_inventory` | what THE LONG NIGHT has to do with INVENTORY: LAMP 12 in place of a level and a price, the way to THE STREET, the shelf for flashlights, the names among the callsigns; and nothing of it without a season. who=new, who=all as in inventory_base. page=<key> for one page's pictures alone |
+ | `award_kit` | what the scenes about the card after a round and about the season's things have in common |
+ | `award_light` | one's own flashlight in another color: the beam and the light on the hands take it at once, as bright on a wall as the plain one, through a round, with an id nobody knows, and off again |
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenes/att_pages_over.luau fix/thumbs/tree/tests/rig/scenes/att_pages_over.luau
+--- rel80a/tests/rig/scenes/att_pages_over.luau	2026-12-28 10:32:44.000000000 +0000
++++ fix/thumbs/tree/tests/rig/scenes/att_pages_over.luau	2026-12-28 11:01:42.067315234 +0000
+@@ -82,7 +82,7 @@
+ 		end
+ 		if it:isOpen() then
+ 			gui = gui or playerGui:FindFirstChild(page[2])
+-			-- An invitation asks for an answer, and on a phone it lies on < BACK until it has one.
++			-- An invitation asks for an answer, and it takes the first press until it has one.
+ 			if come[1] == "invitation" and not DEVICE.pad then
+ 				local before = #sent
+ 				tap(playerGui.FL_PartyInvite:FindFirstChild("NotNow", true))
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenes/fix_cards_aside.luau fix/thumbs/tree/tests/rig/scenes/fix_cards_aside.luau
 --- rel80a/tests/rig/scenes/fix_cards_aside.luau	1970-01-01 00:00:00.000000000 +0000
-+++ fix/thumbs/tree/tests/rig/scenes/fix_cards_aside.luau	2026-12-28 10:52:04.886280894 +0000
-@@ -0,0 +1,118 @@
++++ fix/thumbs/tree/tests/rig/scenes/fix_cards_aside.luau	2026-12-28 11:00:25.092058955 +0000
+@@ -0,0 +1,158 @@
 +--[[
 +	fix_cards_aside — a card that comes by itself and the page it comes to. On a phone an invitation to a party lies on
 +	no way out, on no button of Roblox and on no lobby clock, on the menu and on every page: < BACK and CLOSE are pressed
 +	with it on the screen. JOIN and NOT NOW are a thumb large and on the glass. Everywhere IN YOUR INVENTORY is gone
 +	after four seconds, and where the glass is touched it covers nothing that is pressed.
++
++	Run with boot=0, as everything of THE STREET is: the season begins before the game does.
 +]]
 +
++local B = loadchunk(readfile(CFG.here .. "/street_base.luau"), "=street_base")()
++boot()
++Registry, PA = require(moduleAt("shared/Util/Registry")), require(moduleAt("shared/Net/Attributes")).Player
 +guns()
-+local Menu = menu()
++B.begin()
 +local PHONE = DEVICE.touch and DEVICE.h < 500
 +local OUT = { Back = true, Close = true }
 +
@@ -1067,9 +1101,6 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +	}
 +do
 +	local panel, screen = Registry.find(page[1] .. "Controller"), playerGui:FindFirstChild(page[2])
-+	if page[1] == "Season" and not Menu:spot("Season")[1] then
-+		continue
-+	end
 +	panel:open()
 +	run(2)
 +	asked(screen, page[1])
@@ -1087,9 +1118,47 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +	run(1)
 +end
 +
-+-- The clock of the lobby and the invitation at once, over a page.
++-- With the lobby counting over an open page as well: the clock, the invitation and the way back, all three.
 +if PHONE then
-+	round({ phase = "Lobby" })
++	local inv = Registry.find("InventoryController")
++	inv:open("Loadout")
++	hear("LobbyStateChanged", {
++		mode = "Classic",
++		countdown = 60,
++		endsAt = workspace:GetServerTimeNow() + 60,
++		players = 1,
++		starring = {},
++		maxPlayers = 8,
++		canStart = true,
++		awaitingChoice = false,
++		inProgress = false,
++		waveIndex = 0,
++		joinable = true,
++		pickedBy = "",
++	})
++	run(1.5)
++	local clock = playerGui:FindFirstChild("FL_LobbyClock")
++	if expect(clock and clock.Enabled, "the lobby's clock is over the page") then
++		asked(playerGui.FL_Inventory, "clock")
++		local mine = rect(card:FindFirstChild("Join", true).Parent)
++		local chip = rect(clock:FindFirstChild("Chip", true))
++		expect(not over(mine, chip), "the invitation lies on the lobby's clock")
++	end
++	invite()
++	inv:close()
++	hear(
++		"LobbyStateChanged",
++		{
++			mode = "Classic",
++			countdown = 0,
++			endsAt = 0,
++			players = 1,
++			starring = {},
++			maxPlayers = 8,
++			awaitingChoice = true,
++		}
++	)
++	run(1)
 +end
 +
 +local note = playerGui.FL_InventoryNote
@@ -1117,8 +1186,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenes/fix_name_keys.luau fix/thumbs/tree/tests/rig/scenes/fix_name_keys.luau
 --- rel80a/tests/rig/scenes/fix_name_keys.luau	1970-01-01 00:00:00.000000000 +0000
-+++ fix/thumbs/tree/tests/rig/scenes/fix_name_keys.luau	2026-12-28 10:52:51.258760647 +0000
-@@ -0,0 +1,66 @@
++++ fix/thumbs/tree/tests/rig/scenes/fix_name_keys.luau	2026-12-28 11:00:25.096058955 +0000
+@@ -0,0 +1,70 @@
 +--[[
 +	fix_name_keys — NAME at the workbench under a finger: the first press brings the keys, on phones and tablets, and a
 +	thumb that presses twice does not take them away again. A press beside the tape a moment later does, as everywhere.
@@ -1165,7 +1234,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +	expect(box:IsFocused(), "and the keys as well (%d)", turn)
 +	expect(UserInputService.OnScreenKeyboardVisible, "which are on the glass (%d)", turn)
 +	local _, top, _, tall = absolute(front.Label)
-+	expect(top + tall <= DEVICE.h - UserInputService.OnScreenKeyboardSize.Y, "with the tape over them (%d)", turn)
++	expect(
++		top + tall <= DEVICE.h - UserInputService.OnScreenKeyboardSize.Y,
++		"with the tape over them (%d)",
++		turn
++	)
 +	if turn == 1 then
 +		SHOT("keys")
 +	end
@@ -1187,8 +1260,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +run(1)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenes/fix_thumbs.luau fix/thumbs/tree/tests/rig/scenes/fix_thumbs.luau
 --- rel80a/tests/rig/scenes/fix_thumbs.luau	1970-01-01 00:00:00.000000000 +0000
-+++ fix/thumbs/tree/tests/rig/scenes/fix_thumbs.luau	2026-12-28 10:52:51.329459483 +0000
-@@ -0,0 +1,83 @@
++++ fix/thumbs/tree/tests/rig/scenes/fix_thumbs.luau	2026-12-28 11:00:25.116058956 +0000
+@@ -0,0 +1,99 @@
 +--[[
 +	fix_thumbs — what a thumb presses in a round, and what Roblox's own bar leaves free, on phones and tablets.
 +
@@ -1207,12 +1280,16 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +if DEVICE.touch then
 +	-- Roblox's two buttons end 154 points from the corner inside the notch, and that is what the pages begin after.
 +	local left = Safe.read().left * Scale.getFactor()
-+	expect(math.abs(left - 154) < 2, "Roblox's buttons end at 154, and its bar is read as if they did at %d", left)
++	expect(
++		math.abs(left - 154) < 2,
++		"Roblox's buttons end at 154, and its bar is read as if they did at %d",
++		left
++	)
 +
 +	local inv = Registry.find("InventoryController")
 +	inv:open("Loadout")
 +	run(1.5)
-+	local cards = playerGui.FL_Inventory:FindFirstChild("Cards", true)
++	local cards = playerGui.FL_Inventory.Scaled.Front.Board.Paper.Page.Loadout.Body.Cards
 +	local box, picked = nil, nil
 +	for index = 1, 3 do
 +		local card = cards["Card" .. index]
@@ -1240,11 +1317,19 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +if DEVICE.touch then
 +	local press = buttons(playerGui.FL_PauseButton)[1]
 +	local r = press.rect
-+	expect(r[3] - r[1] >= 44 and r[4] - r[2] >= 44, "PAUSE takes a press on %d x %d points", r[3] - r[1], r[4] - r[2])
++	expect(
++		r[3] - r[1] >= 44 and r[4] - r[2] >= 44,
++		"PAUSE takes a press on %d x %d points",
++		r[3] - r[1],
++		r[4] - r[2]
++	)
 +	checkFingers(playerGui.FL_PauseButton, "pause button")
 +	for _, other in buttons(playerGui.FL_PeopleButton) do
 +		local o = other.rect
-+		expect(o[3] <= r[1] or o[1] >= r[3] or o[4] <= r[2] or o[2] >= r[4], "and lies clear of the people's button")
++		expect(
++			o[3] <= r[1] or o[1] >= r[3] or o[4] <= r[2] or o[2] >= r[4],
++			"and lies clear of the people's button"
++		)
 +	end
 +	if DEVICE.h < 500 then
 +		local face = press.object:FindFirstChild("Face")
@@ -1260,7 +1345,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +SHOT("pause")
 +if DEVICE.touch then
 +	for _, entry in buttons(playerGui.FL_Pause) do
-+		if entry.object.Name ~= "Close" and entry.object.Name ~= "Resume" and entry.object.BackgroundTransparency < 1 then
++		if
++			entry.object.Name ~= "Close"
++			and entry.object.Name ~= "Resume"
++			and entry.object.BackgroundTransparency < 1
++		then
 +			expect(
 +				entry.object.BackgroundTransparency < 0.05,
 +				"%s lets %d%% of the round through",
@@ -1272,3 +1361,43 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +end
 +pause:close()
 +run(0.5)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenes/touch.luau fix/thumbs/tree/tests/rig/scenes/touch.luau
+--- rel80a/tests/rig/scenes/touch.luau	2026-12-28 10:32:44.000000000 +0000
++++ fix/thumbs/tree/tests/rig/scenes/touch.luau	2026-12-28 10:59:41.901481023 +0000
+@@ -4,28 +4,6 @@
+ 	its middle reaches it. On a computer the sizes are not asked.
+ ]]
+ 
+---[[ What was smaller than a thumb on 28 December 2026, with its smaller side on the smallest phone. A panel's header is
+-     44 reference points high, which is 33 on a phone (Widgets.thumbClose says so and mends it for two panels only). ]]
+-for name, least in
+-	{
+-		["FL_Loadouts%.Scaled%.Panel%.Body%.Cards%.Card%d%.Title"] = 16, -- the loadout's own name, to write in
+-		["FL_Inventory%.Scaled%.Front%.Board%.Paper%.Page%.Loadout%.Body%.Cards%.Card%d%.Title"] = 16, -- and on its page there
+-		["FL_Settings%.Scaled%.Panel%.Reset"] = 30,
+-		["FL_%w+%.Scaled%.Panel%.Close"] = 33,
+-		["FL_Abilities_Panel%.Scaled%.Panel%.Close"] = 33,
+-		["FL_Codes_Panel%.Scaled%.Panel%.Close"] = 33,
+-		["FL_Settings%.Scaled%.Panel%.Tabs%.%u+"] = 33,
+-		["FL_Shop%.Scaled%.Front%.TabRow%.Tabs%.%u+"] = 33,
+-		["FL_Codes_Panel%.Scaled%.Panel%.Redeem"] = 34,
+-		["FL_Settings%.Scaled%.Panel%.Rows%.%w+%.Down"] = 34,
+-		["FL_Settings%.Scaled%.Panel%.Rows%.%w+%.Up"] = 34,
+-		["FL_Shop%.Scaled%.Front%.Close"] = 36,
+-		["FL_Codes_Panel%.Scaled%.Panel%.Field%.Input"] = 39,
+-		["FL_Gunsmith%.Scaled%.Front%.GunTag%.Choose"] = 39,
+-	}
+-do
+-	table.insert(KNOWN, { name .. " is (%d+) x (%d+), less", least })
+-end
+ --[[ Held upright the game is not laid out: it asks Roblox to stay sideways (StarterGui.ScreenOrientation). What lies
+      over what there is listed too, and only there. ]]
+ if DEVICE.h > DEVICE.w then
+@@ -37,6 +15,7 @@
+ 			"Loadouts: a press on FL_Loadouts%.Scaled%.Panel%.Body%.Right%.SetActive goes to",
+ 			"Loadouts: FL_Loadouts%.Scaled%.Panel%.Body%.Right%.SetActive and .-Gunsmith lie over",
+ 			"Abilities: FL_Abilities_Panel%.Scaled%.Panel%.Slots%.Slot2 is off the glass",
++			"FL_Settings%.Scaled%.Panel%.Rows%.%w+%.%a+ is %d+ x %d+, less",
+ 		}
+ 	do
+ 		table.insert(KNOWN, { pattern })

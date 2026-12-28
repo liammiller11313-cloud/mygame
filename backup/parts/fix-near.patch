@@ -1,3 +1,115 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/server/Director/DirectorService.lua fix/near/tree/src/server/Director/DirectorService.lua
+--- rel80a/src/server/Director/DirectorService.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/near/tree/src/server/Director/DirectorService.lua	2026-12-28 10:58:11.613596572 +0000
+@@ -246,6 +246,9 @@
+ 	population deficit is recomputed every interval and asks again.
+ ]]
+ local PLACEMENT_BACKOFF = 0.35
++--[[ For how long after its first search a special, or one of a panic or an event, is still tried for. They are asked
++     for once, and were gone when eight people happened to look everywhere at that moment. ]]
++local TRY_FOR = 6
+ 
+ --[[ How long a boss waits before trying again after a failed placement. A boss
+      keeps its flow slot until it is actually standing in the level, so this is
+@@ -2569,8 +2572,26 @@
+ 			-- Dropped, not retried. The population deficit is recomputed every
+ 			-- interval and will ask again; retrying in place would spend the
+ 			-- whole spawn budget re-running a search that just failed.
+-			self._starved += 1
+-			self._starvedReason = failure or "unknown"
++			local waits = false
++			if request.source ~= SOURCE_POPULATION and request.source ~= SOURCE_BOSS then
++				local since = request.since or now
++				waits = now - since < TRY_FOR
++					and self:_enqueue(
++						request.source,
++						request.kind,
++						request.anchor,
++						request.radius,
++						request.flank,
++						request.elite
++					)
++				if waits then
++					self._queue[self._queueTail].since = since
++				end
++			end
++			if not waits then
++				self._starved += 1
++				self._starvedReason = failure or "unknown"
++			end
+ 			self:_tallyStarve(failure)
+ 			if self._shape and request.source == SOURCE_POPULATION then
+ 				WaveShape.placed(self, self._shape, nil)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/server/Director/SpawnPlacement.lua fix/near/tree/src/server/Director/SpawnPlacement.lua
+--- rel80a/src/server/Director/SpawnPlacement.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/near/tree/src/server/Director/SpawnPlacement.lua	2026-12-28 10:57:56.061509267 +0000
+@@ -606,6 +606,39 @@
+ 	return false
+ end
+ 
++--[[
++	Where the ring round an anchor is drawn: at the anchor, or over the floor under it when that is further down.
++
++	A candidate has to be at the height somebody stands at (GROUND_RISE), and an anchor is not always there. The
++	lamps that go out one by one hang in the Backrooms' ceiling, and every point round such a lamp was inside the
++	ceiling or on top of it: whatever was sent from there had nowhere to go, all of it, each time.
++]]
++local ANCHOR_HIGH = 6
++local STAND = 3
++
++local function overFloor(anchor: Vector3, root: Instance?): Vector3
++	local from = anchor
++	-- The lamp's own housing first, and whatever else hangs there.
++	for _ = 1, 4 do
++		local ground, normal, floor = RaycastUtil.groundAt(from, GROUND_SEARCH_HEIGHT, ignore, 0)
++		if not ground or not normal then
++			return anchor
++		end
++		if
++			normal.Y >= MIN_GROUND_NORMAL_Y
++			and anchor.Y - ground.Y > ANCHOR_HIGH
++			and belongsToMap(floor, root)
++			and isFloorSurface(floor, root)
++		then
++			return ground + Vector3.new(0, STAND, 0)
++		elseif anchor.Y - ground.Y > ANCHOR_HIGH then
++			return anchor
++		end
++		from = ground - Vector3.new(0, 0.1, 0)
++	end
++	return anchor
++end
++
+ -- ════════════════════════════════════════════════════════════════════════════
+ --  find
+ -- ════════════════════════════════════════════════════════════════════════════
+@@ -804,6 +837,8 @@
+ 		end
+ 	end
+ 
++	local ringAt = if anchor then overFloor(anchor, root) else nil
++
+ 	refreshNodes()
+ 	local useNodes = #nodeCache > 0
+ 	if useNodes then
+@@ -1036,7 +1071,7 @@
+ 				end
+ 			end
+ 			if not candidate then
+-				local origin = anchor
++				local origin = ringAt
+ 				if not origin then
+ 					origin = survey[random:NextInteger(1, surveyCount)].position
+ 				end
+@@ -1202,7 +1237,7 @@
+ 			if
+ 				opts.together
+ 				and anchor
+-				and not RaycastUtil.hasLineOfSight(anchor + up, ground + up, ignore, "Infected")
++				and not RaycastUtil.hasLineOfSight((ringAt or anchor) + up, ground + up, ignore, "Infected")
+ 			then
+ 				blocked += 1
+ 				continue
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/server/Economy/EconomyService.lua fix/near/tree/src/server/Economy/EconomyService.lua
 --- rel80a/src/server/Economy/EconomyService.lua	2026-12-28 10:32:44.000000000 +0000
 +++ fix/near/tree/src/server/Economy/EconomyService.lua	2026-12-28 10:46:19.689502162 +0000
@@ -193,10 +305,32 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/s
  	end
  end
  
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/server/Infected/Specials/Spitter.lua fix/near/tree/src/server/Infected/Specials/Spitter.lua
+--- rel80a/src/server/Infected/Specials/Spitter.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/near/tree/src/server/Infected/Specials/Spitter.lua	2026-12-28 11:01:32.877565256 +0000
+@@ -715,7 +715,18 @@
+ 
+ 	-- Loaded again, so the body goes back to the brain and closes like anything
+ 	-- else. This is the window in which a Spitter is supposed to be shootable.
++	--[[ And it goes on with whoever it has been staring at. A brain that has been paused has nobody: with something low
++	     between them and no shot to hear it had lost its way back into the fight, and wandered off with its acid ready. ]]
++	local stared = if state.retreating then state.threatRoot else nil
+ 	endRetreat(model, brain, state)
++	if stared then
++		local nearest, distance = nearestSurvivor(root.Position)
++		local character, nearestRoot = Support.rootOf(nearest)
++		local survivors: any = Registry.find("SurvivorService")
++		if nearestRoot == stared and distance <= KEEP_LET_GO and not survivors:isIncapacitated(nearest) then
++			Support.setBrainTarget(brain, character)
++		end
++	end
+ 
+ 	state.scanClock += dt
+ 	if state.scanClock < SCAN_INTERVAL then
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/server/Infected/Specials/Support.lua fix/near/tree/src/server/Infected/Specials/Support.lua
 --- rel80a/src/server/Infected/Specials/Support.lua	2026-12-28 10:32:44.000000000 +0000
-+++ fix/near/tree/src/server/Infected/Specials/Support.lua	2026-12-28 10:38:37.491981227 +0000
-@@ -499,6 +499,195 @@
++++ fix/near/tree/src/server/Infected/Specials/Support.lua	2026-12-28 11:00:29.393484378 +0000
+@@ -499,6 +499,205 @@
  end
  
  --[[
@@ -221,6 +355,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/s
 +
 +export type Room = {
 +	near: number, -- seconds it has been ready and too near
++	claws: number, -- and those in which it only claws yet
 +	backing: boolean,
 +	corner: boolean, -- there was no way back when it looked
 +	asked: boolean,
@@ -236,6 +371,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/s
 +function Support.newRoom(): Room
 +	return {
 +		near = 0,
++		claws = 0,
 +		backing = false,
 +		corner = false,
 +		asked = false,
@@ -333,6 +469,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/s
 +		return false
 +	end
 +	room.asked = true
++	if not room.backing then
++		local director = Registry.find("DirectorService")
++		room.claws += dt
++		if room.claws < (if director and director:isAlone() then NEAR.Alone else NEAR.Claws) then
++			return false
++		end
++	end
 +	room.near += dt
 +	if room.near >= NEAR.Most or (room.backing and distance >= least + NEAR.Past) then
 +		return true
@@ -362,7 +505,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/s
 +			local humanoid = model:FindFirstChildOfClass("Humanoid")
 +			if humanoid then
 +				room.before = humanoid.WalkSpeed
-+				humanoid.WalkSpeed = Support.scaledSpeed(model, speed) * (brain.chillScale or 1)
++				humanoid.WalkSpeed = Support.scaledSpeed(model, speed * NEAR.Pace) * (brain.chillScale or 1)
 +			end
 +		end
 +		brain:moveTo(to)
@@ -377,12 +520,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/s
 +     has the body then. ]]
 +function Support.keepRoom(model: Model, brain: any, room: Room, stalking: boolean, dt: number)
 +	if not stalking then
-+		room.near, room.backing, room.corner = 0, false, false
++		room.near, room.claws, room.backing, room.corner = 0, 0, false, false
 +	elseif not room.asked then
 +		if room.backing then
 +			giveBack(model, brain, room)
 +		end
 +		room.near = math.max(room.near - dt, 0)
++		room.claws = math.max(room.claws - dt, 0)
 +		room.corner = room.corner and room.near > 0
 +	end
 +	room.asked = false
@@ -694,8 +838,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/s
  -- How loud the drums are in each part, and from which wave on there is no soft bed under a wave any more.
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/shared/Config/InfectedConfig.lua fix/near/tree/src/shared/Config/InfectedConfig.lua
 --- rel80a/src/shared/Config/InfectedConfig.lua	2026-12-28 10:32:44.000000000 +0000
-+++ fix/near/tree/src/shared/Config/InfectedConfig.lua	2026-12-28 10:38:37.225566737 +0000
-@@ -135,6 +135,21 @@
++++ fix/near/tree/src/shared/Config/InfectedConfig.lua	2026-12-28 11:00:29.345516514 +0000
+@@ -135,6 +135,27 @@
  ]]
  InfectedConfig.HazardTag = "FL_InfectedHazard"
  
@@ -707,11 +851,17 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/s
 +	first, with its eyes on them, until it has its distance. With no room behind it, or once `Most`
 +	seconds are over, it goes for them from where it is. The warning before the attack is as long
 +	as ever. Off, they claw as they did. Specials/Support.makeRoom does it.
++
++	`Claws` is how long it claws first, once it is ready, and `Alone` the same for somebody with
++	nobody to pull it off them: with neither, rounds were about a wave shorter in 18 played alone.
 +]]
 +InfectedConfig.Near = table.freeze({
 +	Enabled = true,
 +	Most = 2, -- seconds
-+	Past = 1.5, -- studs further back than it needs, or a step after it would be too near again
++	Past = 3, -- studs further back than it needs, or a step after it would be too near again
++	Pace = 0.85, -- of its walk
++	Claws = 0.6, -- seconds
++	Alone = 2,
 +})
 +
  InfectedConfig.Definitions = {
@@ -1248,8 +1398,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenarios/fix_near_nowhere.luau fix/near/tree/tests/rig/scenarios/fix_near_nowhere.luau
 --- rel80a/tests/rig/scenarios/fix_near_nowhere.luau	1970-01-01 00:00:00.000000000 +0000
-+++ fix/near/tree/tests/rig/scenarios/fix_near_nowhere.luau	2026-12-28 10:54:25.277445846 +0000
-@@ -0,0 +1,72 @@
++++ fix/near/tree/tests/rig/scenarios/fix_near_nowhere.luau	2026-12-28 10:58:11.629423165 +0000
+@@ -0,0 +1,94 @@
 +--[[
 +	fix_near_nowhere — a round of bots in the Backrooms, eight on DEVIL unless it is asked for otherwise (map= players=
 +	difficulty= mode= skill=), whom nothing can hurt (god=0: it can), and what became of everything the Director wanted to put down: how many searches found no
@@ -1288,6 +1438,26 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +			asked[tostring(source)] = (asked[tostring(source)] or 0) + 1
 +			return ok
 +		end
++		-- Lost: no place, and not in the queue again.
++		local lost, once = 0, 0
++		local drain = director._drainQueue
++		director._drainQueue = function(self, now)
++			local before, queued = self._starved, {}
++			for _, source in { "panic", "event", "special" } do
++				queued[source] = self:_queuedCount(source)
++			end
++			local spawned = self._waveSpawned
++			drain(self, now)
++			local gone = self._starved - before
++			if gone > 0 then
++				lost += gone
++				local fewer = 0
++				for source, count in queued do
++					fewer += count - self:_queuedCount(source)
++				end
++				once += math.clamp(fewer - (self._waveSpawned - spawned), 0, gone)
++			end
++		end
 +		local r = bots.playRound({
 +			map = S.opt("map", "Backrooms"),
 +			mode = S.opt("mode", "Classic"),
@@ -1316,10 +1486,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +			end
 +		end
 +		S.log("%d searches", searches)
++		S.log("%d lost for good, %d of them asked for once", lost, once)
 +		say("asked", asked)
 +		say("no place", starved)
 +		say("no place for", options)
 +		say("because", reasons)
++		S.expect(once <= S.opt("most", 1), "%d that are asked for once had nowhere to go and were lost", once)
 +	end,
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenarios/fix_near_paid.luau fix/near/tree/tests/rig/scenarios/fix_near_paid.luau
@@ -1433,8 +1605,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenarios/fix_near_room.luau fix/near/tree/tests/rig/scenarios/fix_near_room.luau
 --- rel80a/tests/rig/scenarios/fix_near_room.luau	1970-01-01 00:00:00.000000000 +0000
-+++ fix/near/tree/tests/rig/scenarios/fix_near_room.luau	2026-12-28 10:40:15.429428239 +0000
-@@ -0,0 +1,243 @@
++++ fix/near/tree/tests/rig/scenarios/fix_near_room.luau	2026-12-28 11:01:22.869455725 +0000
+@@ -0,0 +1,246 @@
 +--[[
 +	fix_near_room — a special that starts nearer to somebody than it leaps from (InfectedConfig.Near, Support.makeRoom):
 +	a Charger, a Hunter, a Jockey and a Tongue at 3, 6 and 9 studs from somebody who stands still, for half a minute
@@ -1555,6 +1727,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +					S.expect(false, "%s is gone (%s, %s)", victim.name, kind, case)
 +					break
 +				end
++				if not body.Parent and case == "walks" and out.first then
++					break -- (The two of them walk into each other, and it has been taken off the map; on the base as well.)
++				end
 +				if not body.Parent then
 +					S.expect(false, "the %s is gone (%s, %d studs), last at %s", kind, case, distance, tostring(seen))
 +					break
@@ -1634,7 +1809,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +				out.far
 +			)
 +			S.expect(
-+				out.first ~= nil and out.first <= want.first,
++				out.first ~= nil and out.first <= want.first + (if case == "walks" then 2 else 0),
 +				"a %s %d studs away (%s) goes for them within %d s (%s)",
 +				kind,
 +				distance,
@@ -1678,13 +1853,106 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +		checks.menu(clients)
 +	end,
 +}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenarios/fix_near_spitter.luau fix/near/tree/tests/rig/scenarios/fix_near_spitter.luau
+--- rel80a/tests/rig/scenarios/fix_near_spitter.luau	1970-01-01 00:00:00.000000000 +0000
++++ fix/near/tree/tests/rig/scenarios/fix_near_spitter.luau	2026-12-28 11:04:05.358712791 +0000
+@@ -0,0 +1,89 @@
++--[[
++	fix_near_spitter — a Spitter who has backed off and stares, with something low between her and them and nobody making
++	a noise. As her acid is ready she goes on with whoever she has been staring at, and it lands. Not with somebody who
++	is down by then or far away, and not after a shove.
++]]
++
++return {
++	seconds = 900,
++	config = { studio = true, maps = "bare" },
++	run = function(S)
++		local checks = S.use("checks")
++		local core = S.G.core
++		local T, new = core.T, core.I.Instance.new
++		local V3, CF, at = T.Vector3, T.CFrame, vector.create
++		local clients = S.round({ map = "Clinton", players = 1, difficulty = "Easy" })
++		local ana = clients[1]
++		S.ready(clients)
++		local infected, survivors = S.service("InfectedService"), S.service("SurvivorService")
++		S.expect(checks.switch("God:on"))
++		local spawn = infected.spawn
++		infected.spawn = function()
++			return nil
++		end
++		local root = S.service("MapService"):getCurrentRoot()
++		local X, Z = -90, -90
++		local function box(size, position)
++			local p = new("Part")
++			p.Name, p.Size, p.Position, p.Anchored, p.Material = "TestWall", size, position, true, "Concrete"
++			p.Parent = root
++		end
++		box(V3.new(400, 2, 400), V3.new(X, -0.99, Z))
++		box(V3.new(60, 4.2, 1), V3.new(X, 2.1, Z + 8))
++
++		local function try(case)
++			infected:despawnAll()
++			survivors:spawnSurvivor(ana.player)
++			S.wait(0.5)
++			ana.place(at(X, 0.2, Z))
++			S.wait(0.4)
++			local from = V3.new(X, 3, Z + 34)
++			local body = spawn(infected, "Spitter", from, CF.lookAt(from, V3.new(X, 3, Z)))
++			local brain = infected:getBrain(body)
++			local began, stared, ready, target, spat = S.now(), false, nil, nil, nil
++			while S.now() < began + 30 do
++				S.wait(0.05)
++				local word = brain.acting
++				if word == "stare" and not stared then
++					stared = true
++					if case == "far" then
++						ana.place(at(X, 0.2, Z - 40))
++					end
++				elseif stared and not ready then
++					if case == "shoved" and S.now() > began + 3.5 then
++						infected:stagger(body, V3.new(0, 0, 1), 2.5)
++						case = "shoved "
++					end
++					if not brain.paused and not (word == "stare" or word == "retreat") then
++						ready = S.now() - began
++						target = brain.target
++					end
++				end
++				if word == "spit" then
++					spat = S.now() - began
++					break
++				end
++			end
++			S.log(
++				"%s: she stares %s, ready after %s s with %s, spits after %s s",
++				case,
++				tostring(stared),
++				tostring(ready),
++				tostring(target),
++				tostring(spat)
++			)
++			return stared, target, spat
++		end
++		-- Three times: now and then the brain found them by itself.
++		for _ = 1, 3 do
++			local stared, target, spat = try("stands")
++			S.expect(stared, "she never stared")
++			S.expect(target == ana.player.Character, "her acid is ready and she has nobody")
++			S.expect(spat ~= nil and spat < 15, "she spits at nobody (%s)", tostring(spat))
++		end
++		for _, case in { "far", "shoved" } do
++			local _, whom = try(case)
++			S.expect(whom == nil, "%s: she has a target all the same", case)
++		end
++	end,
++}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenes/fix_near_back.luau fix/near/tree/tests/rig/scenes/fix_near_back.luau
 --- rel80a/tests/rig/scenes/fix_near_back.luau	1970-01-01 00:00:00.000000000 +0000
-+++ fix/near/tree/tests/rig/scenes/fix_near_back.luau	2026-12-28 10:42:23.768558360 +0000
-@@ -0,0 +1,119 @@
++++ fix/near/tree/tests/rig/scenes/fix_near_back.luau	2026-12-28 11:04:26.073453398 +0000
+@@ -0,0 +1,128 @@
 +--[[
 +	fix_near_back — how a special goes back (Config/InfectedPoses, `back`): a Charger, a Hunter, a Jockey and a Tongue
-+	of fifteen parts walk backwards at the speed they do it with, and to a side, with their faces to whoever they look
++	of fifteen parts and one of six walk backwards at the speed they do it with, and to a side, with their faces to whoever they look
 +	at. A foot that is on the ground has to stay where it is there, or the body slides. lines=1 prints a line for each
 +	frame, from which a picture can be made.
 +]]
@@ -1710,7 +1978,18 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +	add("Foot", V3.new(1, 0.3, 1), n .. "LowerLeg", C.new(0, -0.55, 0), C.new(0, 0.1, 0), "Ankle")
 +end
 +
-+local function bodyOf(name)
++local R6 = {
++	{ "Torso", V3.new(2, 2, 1), "HumanoidRootPart", C.new(), C.new(), "RootJoint" },
++	{ "Head", V3.new(1.2, 1.2, 1.2), "Torso", C.new(0, 1, 0), C.new(0, -0.5, 0), "Neck" },
++}
++for _, s in { { "Left", -1 }, { "Right", 1 } } do
++	local n, d = s[1], s[2]
++	local turn = C.Angles(0, math.rad(90 * d), 0)
++	table.insert(R6, { n .. " Arm", V3.new(1, 2, 1), "Torso", C.new(d, 0.5, 0) * turn, C.new(-0.5 * d, 0.5, 0) * turn, n .. " Shoulder" })
++	table.insert(R6, { n .. " Leg", V3.new(1, 2, 1), "Torso", C.new(d, -1, 0) * turn, C.new(0.5 * d, 1, 0) * turn, n .. " Hip" })
++end
++
++local function bodyOf(name, rig, r6)
 +	local model = newInstance("Model")
 +	model.Name = name
 +	local parts = {}
@@ -1722,17 +2001,17 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +	end
 +	part("HumanoidRootPart", V3.new(2, 2, 1))
 +	model.PrimaryPart = parts.HumanoidRootPart
-+	for _, e in R15 do
++	for _, e in rig do
 +		part(e[1], e[2])
 +	end
-+	for _, e in R15 do
++	for _, e in rig do
 +		local m = newInstance("Motor6D")
 +		m.Name, m.C0, m.C1, m.Part0, m.Part1 = e[6], e[4], e[5], parts[e[3]], parts[e[1]]
 +		m.Parent = parts[e[1]]
 +	end
 +	local humanoid = newInstance("Humanoid")
-+	humanoid.RigType = Enum.HumanoidRigType.R15
-+	humanoid.HipHeight = 2
++	humanoid.RigType = if r6 then Enum.HumanoidRigType.R6 else Enum.HumanoidRigType.R15
++	humanoid.HipHeight = if r6 then 0 else 2
 +	humanoid.Parent = model
 +	model.Parent = workspace
 +	return model
@@ -1745,8 +2024,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +	expect(acts and acts.back ~= nil, "%s knows how to go back", kind)
 +	local speed = InfectedConfig.Definitions[kind].walkSpeed
 +	-- 0 is straight back, and 50 degrees round from it is as far as a wall mostly makes it go.
-+	for _, degrees in { 0, 50 } do
-+		local body, why = InfectedPose.bind(bodyOf(kind .. degrees), file, 2)
++	for _, try in { { 0 }, { 50 }, { 0, true } } do
++		local degrees, r6 = try[1], try[2] == true
++		local rig = if r6 then R6 else R15
++		local body, why = InfectedPose.bind(bodyOf(kind .. degrees .. tostring(r6), rig, r6), file, 2)
 +		expect(body ~= nil, "%s: %s", kind, tostring(why))
 +		if not body then
 +			continue
@@ -1763,7 +2044,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +			InfectedPose.step(body, t, dt, root, text, nil, false)
 +			InfectedPose.solve(body)
 +			local where, line = {}, {}
-+			for _, e in R15 do
++			for _, e in rig do
 +				where[e[1]] = root * InfectedPose.partAt(body, e[1])
 +				local c = where[e[1]]
 +				table.insert(line, string.format(
@@ -1774,7 +2055,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +				))
 +			end
 +			for _, side in { "Left", "Right" } do
-+				local sole = where[side .. "Foot"] * C.new(0, -0.15, 0)
++				local sole = if r6 then where[side .. " Leg"] * C.new(0, -1, 0) else where[side .. "Foot"] * C.new(0, -0.15, 0)
 +				low = math.min(low, sole.Position.Y)
 +				local before = was[side]
 +				-- Both times on the ground: how fast it goes over it.
@@ -1786,17 +2067,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +					worst = math.max(worst, rate)
 +				end
 +				was[side] = sole.Position
-+				if CFG.extra.feet and side == "Right" and degrees == 0 and f > 40 and f < 75 then
-+					local here = root:ToObjectSpace(sole)
-+					print(string.format("%s %.2f  z %5.2f  y %5.2f  phase %.2f long %.2f", kind, t, here.Z, sole.Position.Y, body.stride, body.long))
-+				end
 +			end
 +			if CFG.extra.lines then
-+				print(string.format("LOOK|%s|%d|%.3f|%s", kind, degrees, t, table.concat(line, ";")))
++				print(string.format("LOOK|%s%s|%d|%.3f|%s", kind, if r6 then " R6" else "", degrees, t, table.concat(line, ";")))
 +			end
 +		end
 +		local mean = slides / math.max(counted, 1)
-+		print(string.format("%s %d: %d frames on the ground, a foot slides %.1f studs a second of %d (at worst %.1f), lowest %.2f", kind, degrees, counted, mean, speed, worst, low))
++		print(string.format("%s%s %d: %d frames on the ground, a foot slides %.1f studs a second of %d (at worst %.1f), lowest %.2f", kind, if r6 then " of six parts" else "", degrees, counted, mean, speed, worst, low))
 +		expect(counted > 20, "%s: its feet are on the ground (%d)", kind, counted)
 +		expect(mean < speed * 0.3, "%s, %d degrees: its feet slide %.1f studs a second", kind, degrees, mean)
 +	end

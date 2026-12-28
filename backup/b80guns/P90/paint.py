@@ -18,7 +18,7 @@ def line(m, w, deep=.0040, pale=0.0):
 def seams(m, g, k):
     """The line the mold left all round, and the joint where the back cap of the stock is set on."""
     p, n = g.P[k], g.N[k]; rim = 1 - S(np.abs(n[:, 0]), .35, .6); w = ((1 - S(np.abs(p[:, 0] + .0006 * nz(p, 30, 2, 5)), .0016, .0038)) * rim).astype(f32); m.h += .0016 * w; m.c = mix(m.c, np.asarray(COAL, f32) * 2.0 + .012, .60 * w)
-    y, z = place(p); at = 141 + 14 * S(z, 60, 84) * 0 + np.where(z < 58, 0, np.where(z < 72, (z - 58) * .9, 12.6)); d = np.abs(y - at) * K / np.where((z >= 58) & (z < 72), 1.35, 1); on = (np.abs(p[:, 0]) > .02) * (z > -5) * (z < 170); line(m, (1 - S(d, .0022, .0052)) * on); lit = ((1 - S(np.abs(d - .0078), .0012, .0040)) * on * (y > at)).astype(f32); m.c = mix(m.c, PALE, .30 * lit)
+    y, z = place(p); at = 141 + np.where(z < 58, 0, np.where(z < 72, (z - 58) * .9, 12.6)); d = np.abs(y - at) * K / np.where((z >= 58) & (z < 72), 1.35, 1); on = (np.abs(p[:, 0]) > .02) * (z > -5) * (z < 170); line(m, (1 - S(d, .0022, .0052)) * on); lit = ((1 - S(np.abs(d - .0078), .0012, .0040)) * on * (y > at)).astype(f32); m.c = mix(m.c, PALE, .30 * lit)
 def ridge(m, g, k):
     """Where the wide half steps down to the grips the skin is rubbed."""
     y, z = place(g.P[k]); q = np.stack([y, z], 1); s = np.empty(len(q), f32)
@@ -38,7 +38,7 @@ def tape(m, g, k):
     end = ((1 - S(np.abs(z - 66 - .1 * (y - 60)), .3, .9)) * (p[:, 0] < 0)).astype(f32); c = mix(c, (.03, .026, .02), .7 * end)
     m.c = mix(m.c, c, w); m.r = mix(m.r, .88, w); m.m *= 1 - w; m.h += .0026 * w + (.0007 * weave * w).astype(f32); e = ((1 - S(np.minimum(np.abs(t - a), np.abs(t - b)), .4, 1.5)) * (1 - w) * (y < 100)).astype(f32); m.c = mix(m.c, (.022, .020, .017), .6 * e)
 def pen(s):
-    cv = mk.Canvas(-.12, .12, -.14, .14); mk.text(cv, '16', (0, 0), .115, hand='brush', middle=True, w=.0085, unsteady=.3); return mk.penned(cv, mk.flat((s * .156, x_(66.0), z_(122)), (s, 0, 0), depth=.03))
+    cv = mk.Canvas(-.12, .12, -.14, .14); mk.text(cv, '16', (0, 0), .098, hand='brush', middle=True, w=.0085, unsteady=.3); return mk.penned(cv, mk.flat((s * .156, x_(66.0), z_(122)), (s, 0, 0), depth=.03))
 face = lambda s, y, z, w, d=.006: mk.flat((s * w, x_(y), z_(z)), (s, 0, 0), depth=d)
 def tick(m, g, k):
     """The mold's date wheel: a small ring with a pointer pressed into the plastic, below on the left."""
@@ -146,5 +146,5 @@ LOOKS = dict(body=body, recess=recess, bed=bed, inside=L('dark', light=1.7), chu
     trigger=over(molded((.0520, .0500, .0460), 76, 1.3, polish=1.2, edge=PALE), grooves(2, [z_(48 + 5 * i) for i in range(9)], .0026, .0030, lambda p, n: S(n[:, 1], .5, .8) * (np.abs(p[:, 0]) < .034))),
     mount=mount, iron=over(coat((.060, .061, .064), .75, .5, 95, wear=1.2)), tube=tube, tubein=coat((.0135, .0140, .0150), .3, .72, 93, wear=.25, scratches=0, dirt=.2), reticle=coat((.42, .20, .045), .1, .55, 96, wear=0, scratches=0, dirt=0), knob=over(small(94, (.110, .110, .108)), dusty(.2)),
     loop=small(68, wear=1.3), cord=L('cord', seed=97), bead=wood)
-CAMS = {'right': ((9, -.1, .20), (0, -.1, .20), 92), 'left': ((-9, -.1, .20), (0, -.1, .20), 92), 'hero': ((5.2, 5.6, 2.6), (0, -.12, .16), 88), 'heroleft': ((-5.2, 5.6, 2.6), (0, -.12, .16), 88), 'back34': ((-3.9, -5.0, 3.0), (0, -.1, .2), 80), 'back34r': ((3.9, -5.0, 3.0), (0, -.1, .2), 80), 'below': ((3.4, 1.4, -4.2), (0, -.2, .1), 78), 'above': ((0, -.1, 9), (0, -.099, 0), 92),
+CAMS = {'moved': ((-4.7, -4.6, 3.9), (0, -.42, .42), 66), 'movedr': ((4.9, 4.6, 3.3), (0, -.32, .42), 66), 'right': ((9, -.1, .20), (0, -.1, .20), 92), 'left': ((-9, -.1, .20), (0, -.1, .20), 92), 'hero': ((5.2, 5.6, 2.6), (0, -.12, .16), 88), 'heroleft': ((-5.2, 5.6, 2.6), (0, -.12, .16), 88), 'back34': ((-3.9, -5.0, 3.0), (0, -.1, .2), 80), 'back34r': ((3.9, -5.0, 3.0), (0, -.1, .2), 80), 'below': ((3.4, 1.4, -4.2), (0, -.2, .1), 78), 'above': ((0, -.1, 9), (0, -.099, 0), 92),
         'magc': ((1.2, -2.0, 2.3), (0, .05, .55), 62), 'ring': ((1.9, -1.4, 1.7), (0, .35, .62), 66), 'nosec': ((2.2, 3.2, 1.0), (0, .85, .35), 72), 'chutec': ((1.6, -1.0, -2.3), (0, -.55, -.1), 66), 'gripc': ((2.9, .4, .45), (0, .35, .0), 66), 'stockc': ((2.6, -2.2, .9), (0, -1.1, .25), 66)}
