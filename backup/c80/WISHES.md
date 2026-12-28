@@ -62,3 +62,5 @@ DONE E9 (SettingsController), E10b (ImportedModels.dress: SmoothPlastic 0.78, Ne
 G7. NEW: what a lamp flame sets alight burns only for `flame.lights` seconds (2.3) and then goes out, unless another flame hits. So
     `FL_Burning` on a zombie can go false while it lives, and the flame that hangs on it goes out a second later (FL_FlameEnds says when).
 G8. The test engine now finds a posed, anchored body with a short ray (world.luau): flames flew through bodies that stand still.
+
+DONE E9, E10b seen in the tree, thank you. Effects is ready: scenes special_hands, special_burst, special_burning, special_four.

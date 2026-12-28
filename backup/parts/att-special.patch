@@ -49,6 +49,90 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/docs
  ## What lies on THE STREET
  
  - **FLASHLIGHT** is one more shelf on COSMETICS: the color of your own light. It is there for somebody who has one, and for everybody
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/docs/WEAPON_BALANCE.md att/special/tree/docs/WEAPON_BALANCE.md
+--- c80base/docs/WEAPON_BALANCE.md	2026-12-28 16:02:09.331139853 +0000
++++ att/special/tree/docs/WEAPON_BALANCE.md	2026-12-28 18:00:22.596976657 +0000
+@@ -126,6 +126,80 @@
+ | Lever-Action | 15 | 24 | 3.8 | 27 |
+ | Crossbow | 9 | 14 | 3.2 | 19 |
+ 
++## The two that are game passes
++
++The LAMPLIGHTER and the FOURTH OF JULY cost Robux and nothing else, so they may not be what wins. What they do is fire and
++a blast, which the calculation above knows nothing of. So they are measured, with real shots on the real server, and every gun
++that costs Dollars beside them (and the UMP-45, which everybody has):
++
++    python3 -I tests/rig/server.py . special_fair part=1/12 -v      (and so on to 12/12; player=good for a good one)
++
++The same usual player as above: 45 shots in 100 hit, the others go by at two to four studs. Everybody stands still, 14 to 24 studs
++away, with a wall 38 away; reloads count. The numbers are seconds until it is dead (or all five are, who stand close together),
++each fight fought six times. Then what a Tank loses in a second, and last a horde of six at any time, a third of
++them Reinforced or Riot, that does not end: how many fall in the first minute, and how many until nothing is left to shoot with.
++Alone in Classic, and in the order of their mean place in all eleven columns:
++
++| | one Common | five | Hunter | Jockey | Tongue | Boomer | Spitter | Charger | a Tank, a second | the first minute | for all that is carried |
++|---|---|---|---|---|---|---|---|---|---|---|---|
++| M1014 | 0.1 | 5.0 | 3.4 | 7.2 | 2.6 | 0.7 | 0.9 | 6.6 | 69 | 40 | 40 |
++| M60E4 | 0.7 | 4.2 | 4.6 | 6.3 | 3.8 | 3.0 | 1.9 | 6.7 | 109 | 42 | 53 |
++| Shotgun | 0.9 | 5.1 | 3.7 | 3.5 | 3.7 | 2.4 | 1.2 | 6.5 | 102 | 35 | 67 |
++| M249 | 0.7 | 4.2 | 5.4 | 5.6 | 4.2 | 2.3 | 2.1 | 7.0 | 110 | 39 | 49 |
++| DAO-12 | 0.8 | 4.0 | 4.9 | 9.0 | 3.0 | 1.0 | 1.7 | 7.3 | 70 | 36 | 36 |
++| AKM | 0.6 | 6.3 | 7.7 | 6.7 | 6.2 | 2.6 | 1.7 | 10.3 | 72 | 34 | 37 |
++| HK417 | 0.5 | 5.6 | 9.1 | 7.7 | 6.2 | 2.0 | 2.6 | 8.2 | 91 | 35 | 36 |
++| AK-12 | 0.6 | 5.7 | 9.6 | 8.1 | 6.9 | 2.6 | 2.2 | 9.6 | 72 | 41 | 41 |
++| MK11 Mod 0 | 0.5 | 6.3 | 7.9 | 9.0 | 7.3 | 2.5 | 2.3 | 9.4 | 72 | 38 | 48 |
++| PPSh-41 | 0.7 | 4.6 | 5.8 | 9.3 | 5.4 | 2.7 | 2.3 | 10.6 | 60 | 37 | 37 |
++| Tactical Shotty | 1.7 | 5.7 | 6.4 | 7.6 | 6.1 | 2.0 | 1.6 | 9.3 | 52 | 32 | 43 |
++| M4A1 | 0.7 | 5.8 | 7.0 | 10.4 | 6.2 | 1.8 | 2.0 | 11.0 | 68 | 32 | 35 |
++| M1A EBR | 0.7 | 5.8 | 7.6 | 8.6 | 7.2 | 4.0 | 2.0 | 10.1 | 66 | 32 | 50 |
++| **Lamplighter** | 1.4 | 4.7 | 7.2 | 6.9 | 4.4 | 2.7 | 2.6 | 10.5 | 40 | 38 | 38 |
++| Mk 18 CQBR | 0.7 | 6.5 | 6.9 | 10.9 | 6.9 | 1.8 | 2.5 | 10.4 | 56 | 38 | 40 |
++| P90 | 0.7 | 6.4 | 8.1 | 8.6 | 7.4 | 3.0 | 1.8 | 9.5 | 60 | 34 | 34 |
++| MP7A1 | 0.7 | 5.9 | 6.9 | 9.7 | 6.5 | 4.2 | 1.8 | 11.6 | 64 | 34 | 34 |
++| Scoped Mk-18 | 0.7 | 7.4 | 8.8 | 10.1 | 5.6 | 2.3 | 2.4 | 10.8 | 43 | 31 | 45 |
++| Sawn-Off (sidearm) | 0.4 | 9.8 | 11.4 | 15.5 | 6.3 | 1.7 | 3.2 | 11.8 | 53 | 24 | any number |
++| AKS-74U | 0.6 | 6.7 | 9.1 | 9.1 | 9.0 | 3.1 | 1.9 | 13.1 | 55 | 34 | 36 |
++| M24 Sniper | 0.1 | 11.3 | 12.1 | 11.3 | 5.9 | 2.9 | 2.7 | 11.5 | 93 | 20 | 35 |
++| HK416D | 0.8 | 6.4 | 10.7 | 9.3 | 7.4 | 4.0 | 1.9 | 12.4 | 63 | 33 | 36 |
++| **Fourth of July** (sidearm) | 0.1 | 1.1 | 9.1 | 11.0 | 9.1 | 5.8 | 1.1 | 18.3 | 39 | 27 | 27 |
++| Kriss Vector .45 | 0.7 | 6.2 | 8.7 | 11.2 | 7.0 | 3.2 | 2.7 | 12.7 | 54 | 33 | 33 |
++| M16A4 | 0.9 | 8.0 | 7.4 | 11.4 | 5.8 | 3.2 | 3.4 | 12.0 | 54 | 30 | 44 |
++| HK416A5 | 0.8 | 7.0 | 9.4 | 11.5 | 8.0 | 3.6 | 2.0 | 11.3 | 63 | 32 | 34 |
++| RPG-7 (sidearm) | 0.1 | 0.1 | 4.0 | 17.2 | 9.6 | 3.2 | 2.4 | 36.4 | 50 | 14 | 14 |
++| UMP-45 | 0.8 | 6.3 | 9.3 | 10.9 | 8.0 | 2.8 | 2.2 | 11.8 | 41 | 31 | 34 |
++| MAC-10 | 0.5 | 7.8 | 9.6 | 8.4 | 7.9 | 4.5 | 4.1 | 14.5 | 50 | 29 | 29 |
++| Lever-Action | 0.7 | 15.1 | 13.5 | 10.1 | 11.2 | 3.4 | 5.9 | 11.4 | 26 | 23 | 35 |
++| Glock 18 (sidearm) | 1.1 | 13.9 | 18.2 | 21.3 | 13.6 | 4.4 | 6.7 | 20.4 | 33 | 17 | any number |
++| Desert Eagle (sidearm) | 0.9 | 13.6 | 18.9 | 16.0 | 14.7 | 5.5 | 5.6 | 21.8 | 22 | 14 | any number |
++| .357 Magnum (sidearm) | 1.1 | 16.6 | 15.2 | 16.7 | 12.2 | 10.4 | 4.1 | 23.1 | 31 | 14 | any number |
++| Flare Gun (sidearm) | 2.0 | 31.3 | 14.6 | 14.0 | 9.4 | 5.8 | 9.7 | 18.8 | 2 | 11 | any number |
++| Dual Pistols (sidearm) | 1.9 | 15.9 | 25.7 | 24.1 | 17.0 | 8.4 | 6.1 | 25.1 | 26 | 15 | any number |
++| M9 (sidearm) | 1.9 | 17.3 | 22.9 | 25.2 | 24.5 | 7.4 | 8.2 | 30.9 | 22 | 16 | any number |
++| Crossbow | 1.8 | 23.2 | 16.5 | 16.8 | 8.4 | 8.2 | 5.8 | 17.1 | 41 | 13 | 22 |
++
++Read one gun against another and not for what a round will bring: on other dice a number is a fifth more or less.
++
++- **The Lamplighter is 14th of 37**, between the upper third and the middle, and the best at nothing. Good against several who stand
++  together, because a flame that misses lies there and lights the next one; slow against a single one, because fire is; little
++  against a Tank, who does not catch fire. It shows least in good hands, because there is no head shot in a flame: with
++  `player=good` it is among the last five of the primaries.
++- **The Fourth of July is 23th**, a little under the middle. Among the sidearms, which is what it is carried instead of, only the
++  Sawn-Off does better. A rocket in five of them close together is all five, as with the RPG-7, and
++  eleven rockets are all there are, in a slot where nearly everything else never runs out. Four to six rockets for a Charger or
++  a Hunter, and in good hands it is in the lower half of the sidearms. Higher than that and it would be the best sidearm there is, for Robux.
++
++What the measuring changed. A flame used to burn on a zombie until it fell, as a molotov does. One flame was then enough for everybody
++but a boss, and 58 fell for a full load where the best rifle brings about 50: nearly twice as many a minute as from any gun in the
++shop. Now it burns three seconds (`flame.lights`): enough for a plain Common, two for a Reinforced one, four or five for a Hunter. The hit
++stayed at 14. The rocket stayed as it was planned, 130 in the middle and 15 studs: with 110 it was among the last ten,
++and `scripts/weapon_balance.py` holds it under a third of the RPG-7's.
++
++In EVERY MAN FOR THEMSELVES a flame that hits is worth 25, so it takes four; one that lies there burns a rival as weakly as a pool of fire,
++however many lie together; and the rocket takes 91 at the most.
++
+ ## With parts on them
+ 
+ The workbench (`src/shared/Config/GunsmithConfig.lua`) changes how a gun handles: how it kicks, how
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/docs/WEAPON_MODELS.md att/special/tree/docs/WEAPON_MODELS.md
 --- c80base/docs/WEAPON_MODELS.md	2026-12-28 16:02:09.331060825 +0000
 +++ att/special/tree/docs/WEAPON_MODELS.md	2026-12-28 16:59:04.697459589 +0000
@@ -110,6 +194,24 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/docs
  **The same goes for the gun that lies in a loot room** (the Flamethrower in Clinton, the Tesla
  Rifle in Zombieville, the FlintLock in the Backrooms). That one is a model of yours that stands in
  the map. Once the new one is in **Assets → Weapons**, the new one lies there when a round starts: in
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/scripts/weapon_balance.py att/special/tree/scripts/weapon_balance.py
+--- c80base/scripts/weapon_balance.py	2026-12-28 15:29:34.000000000 +0000
++++ att/special/tree/scripts/weapon_balance.py	2026-12-28 17:57:03.741489476 +0000
+@@ -216,6 +216,14 @@
+     if gun["class"] != "Launcher":
+         rule(gun["player"] >= 0.45, f"{name} beats a player at full health in {gun['player']:.2f} s")
+ 
++# What is sold for Robux must not be what wins. The measuring is tests/rig/scenarios/special_fair.luau, with real
++# shots; this only holds the two numbers that would carry off a horde if somebody raised them.
++rockets = re.search(r"\[Enums\.Weapon\.FourthOfJuly\] = \{.*?blastDamage = ([\d.]+)", bare(read("WeaponConfig.lua")), re.S)
++theirs = re.search(r"\[Enums\.Weapon\.RPG7\] = \{.*?blastDamage = ([\d.]+)", bare(read("WeaponConfig.lua")), re.S)
++lit = re.search(r"\[Enums\.Weapon\.Lamplighter\] = \{.*?flame = \{.*?lights = ([\d.]+)", bare(read("WeaponConfig.lua")), re.S)
++rule(rockets and theirs and float(rockets.group(1)) <= float(theirs.group(1)) / 3, "the Fourth of July's blast is over a third of the RPG-7's")
++rule(lit and float(lit.group(1)) <= 3, "the Lamplighter's flames burn on a zombie for more than three seconds, or until it falls")
++
+ # ── the workbench ─────────────────────────────────────────────────────────────
+ smith = bare(read("GunsmithConfig.lua"))
+ build = bare((ROOT / "src/shared/Util/GunBuild.lua").read_text(encoding="utf-8"))
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/client/Effects/FireworkShapes.lua att/special/tree/src/client/Effects/FireworkShapes.lua
 --- c80base/src/client/Effects/FireworkShapes.lua	1970-01-01 00:00:00.000000000 +0000
 +++ att/special/tree/src/client/Effects/FireworkShapes.lua	2026-12-28 16:55:08.344648459 +0000
@@ -1565,7 +1667,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +return LampFire
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/client/Effects/LampFlames.lua att/special/tree/src/client/Effects/LampFlames.lua
 --- c80base/src/client/Effects/LampFlames.lua	1970-01-01 00:00:00.000000000 +0000
-+++ att/special/tree/src/client/Effects/LampFlames.lua	2026-12-28 17:28:39.594743959 +0000
++++ att/special/tree/src/client/Effects/LampFlames.lua	2026-12-28 18:00:07.215305775 +0000
 @@ -0,0 +1,801 @@
 +--!strict
 +--[[
@@ -1852,7 +1954,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +	if not host or not host.Anchored or host.Transparency > 0.4 or not folder then
 +		return
 +	end
-+	local most = if weak() then SCORCHES // 2 else SCORCHES
++	local most = if weak() then math.floor(SCORCHES / 2) else SCORCHES
 +	scorchCursor = scorchCursor % most + 1
 +	local mark = scorches[scorchCursor]
 +	if not mark then
@@ -5841,7 +5943,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
  --[[ Formatted the way Roblox writes a price, so the shop's Robux column cannot
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/shared/Config/WeaponConfig.lua att/special/tree/src/shared/Config/WeaponConfig.lua
 --- c80base/src/shared/Config/WeaponConfig.lua	2026-12-28 15:29:34.000000000 +0000
-+++ att/special/tree/src/shared/Config/WeaponConfig.lua	2026-12-28 17:32:04.603523046 +0000
++++ att/special/tree/src/shared/Config/WeaponConfig.lua	2026-12-28 17:57:03.738638996 +0000
 @@ -289,6 +289,27 @@
  	wally: boolean?,
  }
@@ -5897,7 +5999,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
  	},
  
  	--[[ Two magazines' worth without a reload, and it is the reason the pair
-@@ -4680,6 +4714,173 @@
+@@ -4680,6 +4714,176 @@
  		dismemberPower = 1.0,
  		knockback = 70,
  	},
@@ -5906,15 +6008,18 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +	--[[
 +		The two below are sold for Robux and for nothing else, and a player who has neither of them has
 +		missed nothing in a fight. That is the promise, and it is measured: docs/WEAPON_BALANCE.md has both
-+		beside every gun that costs in-game money. They stand between the middle and the upper third of
-+		those, and are the best at nothing. What one pays for is how they look and how they shoot.
++		beside every gun that costs in-game money. The Lamplighter stands between the middle and the upper
++		third of those, the Fourth of July a little under the middle and behind the Sawn-Off, which is the best
++		of the sidearms one can earn. Neither is the best at anything. What one pays for is how they look and how they shoot.
 +
 +		Neither is in the game until its file is (Util/NewGuns), and then neither is its pass.
 +	]]
 +
 +	--[[ The old lamplighter's pole, cut down to a gun. Every shot tosses one small flame. On a zombie it
-+	     burns until the zombie does not, and on a wall it waits eight seconds for the next one: a doorway
-+	     with three flames round it is shut for a while. Against one body it is slow, because fire is; a
++	     burns three seconds (`lights`), which is a plain Common and nobody bigger, and on a wall it waits
++	     eight for the next one: a doorway with three flames round it is shut for a while. `lights` is what
++	     keeps it in its place: at first a flame burned until the zombie fell, one of them was enough for
++	     every special, and nothing one can earn came near it. Against one body it is slow, because fire is; a
 +	     Tank or a Witch does not catch fire from it at all (RequisitionConfig.IncendiarySkipsBosses,
 +	     the same as with the flare gun). ]]
 +	[Enums.Weapon.Lamplighter] = {
@@ -5950,7 +6055,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +			burns = 8,
 +			reach = 2.5,
 +			catches = 3,
-+			lights = 2.3,
++			lights = 3,
 +			most = 14,
 +		},
 +		ignites = true,
@@ -6257,7 +6362,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
  	end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/README.md att/special/tree/tests/rig/README.md
 --- c80base/tests/rig/README.md	2026-12-28 16:02:09.331323475 +0000
-+++ att/special/tree/tests/rig/README.md	2026-12-28 16:59:04.713470917 +0000
++++ att/special/tree/tests/rig/README.md	2026-12-28 17:51:50.992913133 +0000
 @@ -195,6 +195,12 @@
  | `newguns_file` | the five guns that need `Guns-6.glb`, on one server after the other with the same stores: no file, the file, none again, the file again, and files that are not right. No trace of them without it, and nobody loses anything |
  | `newguns_round` | the five in a round: a round a shot and no faster than it says, the lever-action loaded one by one and shot in the middle of that, the crossbow's bolt through three and not through a Tank or a Witch and heard by nobody, the floor and the loot |
@@ -6267,7 +6372,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +| `special_rules` | both against somebody whose client has been changed: without the pass, faster than they shoot, more than the bottle holds, from far away, with numbers that are none |
 +| `special_modes` | both in Campaign, EVERY MAN and VERSUS, against people who are specials too, and what the kills count for (`only=Campaign`, `EveryMan` or `Versus`) |
 +| `special_pass` | the passes: bought in the menu and in a round, owned with no file in the place, the file in the place and the pass off sale, Roblox not answering, the owner of the game, and a loadout that was saved with one |
-+| `special_fair` | no test but a measuring: every gun that costs Dollars, and the two, against a Common, five of them, each special, a Tank and a horde without an end. The table in docs/WEAPON_BALANCE.md is from it (`part=1/4 player=good times=6 guns=`). With `check=1` for the two alone it fails when one of them has left the place that table gives it |
++| `special_fair` | no test but a measuring: every gun that costs Dollars, and the two, against a Common, five of them, each special, a Tank and a horde without an end. The table in docs/WEAPON_BALANCE.md is from it (`part=1/12 player=good times=6 guns=`). With `check=1` for the two alone it fails when one of them has left the place that table gives it |
  
  Those that end in `_off` want a copy of the project in which the part is switched off in its config.
  
@@ -6397,15 +6502,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
  		NewGuns.settle({})
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/scenarios/special_fair.luau att/special/tree/tests/rig/scenarios/special_fair.luau
 --- c80base/tests/rig/scenarios/special_fair.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/special/tree/tests/rig/scenarios/special_fair.luau	2026-12-28 17:46:15.702672298 +0000
-@@ -0,0 +1,386 @@
++++ att/special/tree/tests/rig/scenarios/special_fair.luau	2026-12-28 17:51:50.945669880 +0000
+@@ -0,0 +1,381 @@
 +--[[
 +	special_fair — what every gun does, measured on the server with real shots, beside the LAMPLIGHTER and the FOURTH OF
 +	JULY: how long somebody needs for a Common, for five that stand together, for each special and for a Tank, and how
 +	far everything they carry goes against a horde that does not end. docs/WEAPON_BALANCE.md has the table.
 +
 +	  guns=UMP45,M4A1   only these (all that are sold for Dollars, and the two)
-+	  part=1/2         every second of them, for two runs at once
++	  part=1/12        every twelfth of them, for as many runs (two minutes each)
 +	  times=6          how often each fight is fought (6)
 +	  set=Lamplighter.flame.lights:3;FourthOfJuly.blastDamage:130     other numbers, to try them
 +	  player=good       a good player instead of a usual one; both are scripts/weapon_balance.py's
@@ -6474,12 +6579,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +				.. table.concat(SPECIALS, "\t")
 +				.. "\tTank a second\ta minute\tfor all\tseconds of it"
 +		)
-+		-- A new server for every three, so that nothing piles up.
-+		for first = 1, #wanted, 3 do
-+			local mine = table.move(wanted, first, math.min(first + 2, #wanted), 1, {})
-+			if first > 1 then
-+				S.restart()
-+			end
++		do
 +			local clients = S.round({ map = S.opt("map", "Zombieville"), players = 1 })
 +			local ana = clients[1]
 +			S.ready(clients)
@@ -6671,7 +6771,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +				return if value then string.format("%.1f", value) else "-"
 +			end
 +
-+			for _, id in mine do
++			for _, id in wanted do
 +				local row = { id }
 +				local one, used = fell(id, { put("Common", V(18, 0, 0)) }, true, 20)
 +				table.insert(row, show(one))
