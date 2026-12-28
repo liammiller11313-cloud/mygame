@@ -247,6 +247,7 @@ return function(T: any, path: string)
 		end
 		return check
 	end
+	A.checkFor = checkFor -- by the name of a type as api.json has it: "Enum:Material", "Ref:BasePart", "Float32"
 
 	-- ── defaults out of the file ────────────────────────────────────────────
 

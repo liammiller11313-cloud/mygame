@@ -46,17 +46,13 @@ end
 local vw, vh = DEVICE.w - DEVICE.left - DEVICE.right, DEVICE.h - DEVICE.top - DEVICE.bottom
 local top = -58
 
-local cover = make(
-	"TextButton",
-	screen,
-	{
-		Size = UDim2.fromScale(1, 1),
-		Text = "",
-		BackgroundColor3 = Color3.fromRGB(30, 34, 40),
-		AutoButtonColor = false,
-		Selectable = false,
-	}
-)
+local cover = make("TextButton", screen, {
+	Size = UDim2.fromScale(1, 1),
+	Text = "",
+	BackgroundColor3 = Color3.fromRGB(30, 34, 40),
+	AutoButtonColor = false,
+	Selectable = false,
+})
 local host = make(
 	"Frame",
 	cover,
@@ -90,16 +86,12 @@ make(
 	list,
 	{ PaddingLeft = UDim.new(0, 10), PaddingTop = UDim.new(0, 6), PaddingRight = UDim.new(0, 10) }
 )
-local layoutOf = make(
-	"UIListLayout",
-	list,
-	{
-		FillDirection = Enum.FillDirection.Horizontal,
-		Padding = UDim.new(0, 5),
-		HorizontalAlignment = Enum.HorizontalAlignment.Right,
-		SortOrder = Enum.SortOrder.LayoutOrder,
-	}
-)
+local layoutOf = make("UIListLayout", list, {
+	FillDirection = Enum.FillDirection.Horizontal,
+	Padding = UDim.new(0, 5),
+	HorizontalAlignment = Enum.HorizontalAlignment.Right,
+	SortOrder = Enum.SortOrder.LayoutOrder,
+})
 local b = make("Frame", list, { Size = UDim2.fromOffset(40, 20), LayoutOrder = 2 })
 local a = make("Frame", list, { Size = UDim2.new(0, 30, 1, 0), LayoutOrder = 1 })
 local gone = make("Frame", list, { Size = UDim2.fromOffset(40, 20), LayoutOrder = 3, Visible = false })
@@ -121,19 +113,31 @@ run(0.1)
 stands(list, 20, top + 70, 200, 56, "AutomaticSize grows round the tallest and the padding")
 list:Destroy()
 
+-- ── a grid ──
+local field = make("Frame", host, { Size = UDim2.fromOffset(200, 100) })
+make("UIGridLayout", field, {
+	CellSize = UDim2.fromOffset(60, 20),
+	CellPadding = UDim2.fromOffset(10, 5),
+	SortOrder = Enum.SortOrder.LayoutOrder,
+})
+local cells = {}
+for i = 1, 4 do
+	cells[i] = make("Frame", field, { LayoutOrder = i, Size = UDim2.fromOffset(5, 5) })
+end
+run(0.1)
+stands(cells[3], 20 + 140, top + 70, 60, 20, "three cells stand in a row of a grid")
+stands(cells[4], 20, top + 70 + 25, 60, 20, "and the fourth under the first")
+field:Destroy()
+
 -- ── words ──
 local TextService = game:GetService("TextService")
-local label = make(
-	"TextLabel",
-	host,
-	{
-		Size = UDim2.fromOffset(120, 30),
-		Font = Enum.Font.Oswald,
-		TextSize = 20,
-		Text = "HOLD THE LINE UNTIL DAWN",
-		TextXAlignment = Enum.TextXAlignment.Left,
-	}
-)
+local label = make("TextLabel", host, {
+	Size = UDim2.fromOffset(120, 30),
+	Font = Enum.Font.Oswald,
+	TextSize = 20,
+	Text = "HOLD THE LINE UNTIL DAWN",
+	TextXAlignment = Enum.TextXAlignment.Left,
+})
 run(0.1)
 local one = TextService:GetTextSize(label.Text, 20, Enum.Font.Oswald, Vector2.new(9999, 100))
 expect(one.Y == 20, "a line is as high as its TextSize (%d)", one.Y)
@@ -220,16 +224,12 @@ end
 under:Destroy()
 
 -- ── a list that scrolls ──
-local scroller = make(
-	"ScrollingFrame",
-	host,
-	{
-		Size = UDim2.fromOffset(200, 100),
-		CanvasSize = UDim2.new(),
-		AutomaticCanvasSize = Enum.AutomaticSize.Y,
-		ScrollBarThickness = 4,
-	}
-)
+local scroller = make("ScrollingFrame", host, {
+	Size = UDim2.fromOffset(200, 100),
+	CanvasSize = UDim2.new(),
+	AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	ScrollBarThickness = 4,
+})
 make("UIListLayout", scroller, { SortOrder = Enum.SortOrder.LayoutOrder })
 local rows = {}
 local pressed = {}
@@ -271,16 +271,12 @@ if not DEVICE.pad then
 end
 
 -- ── writing ──
-local box = make(
-	"TextBox",
-	host,
-	{
-		Size = UDim2.fromOffset(200, 50),
-		Position = UDim2.fromOffset(0, 120),
-		Text = "",
-		PlaceholderText = "NAME",
-	}
-)
+local box = make("TextBox", host, {
+	Size = UDim2.fromOffset(200, 50),
+	Position = UDim2.fromOffset(0, 120),
+	Text = "",
+	PlaceholderText = "NAME",
+})
 local left = nil
 box.FocusLost:Connect(function(entered: boolean)
 	left = entered

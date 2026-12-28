@@ -1,6 +1,72 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/docs/ARCHITECTURE.md cards/tree/docs/ARCHITECTURE.md
+--- base/docs/ARCHITECTURE.md	2026-12-28 04:15:40.000000000 +0000
++++ cards/tree/docs/ARCHITECTURE.md	2026-12-28 04:49:16.837871539 +0000
+@@ -1916,6 +1916,8 @@
+ | `UI/MenuTonight.lua` | `"MenuTonight"` | NOW SHOWING: takes over the lobby panel MainMenuController builds (`attach`) and is the only writer of where its lines stand; the map's picture, STARRING and the pips; `getLeft()` for whatever has to stop short of it |
+ | `UI/PicturePatches.lua` | *(none — a helper)* | `attach(label, behind)` once for a label that may show a picture with a red cross in it: small patches in the color of what is beside it, from `PictureConfig.Covers`, that stay where they belong however the label is cropped, resized, tinted or faded. MenuTonight, VoteCaseFile and MapVoteController |
+ | `UI/MenuParty.lua` | `"MenuParty"` | who you are playing with, on the menu itself: the row of round places between the title and PLAY, an invitation's card (X and Y on a controller), and one line of news; attached, laid out and stepped by MainMenuController, told the party by PlayController (`show`) |
++| `UI/PlayerListController.lua` | `"PlayerListController"` | WHO IS HERE, in the place of Roblox's player list, which `MainMenuController.applyCoreGui` keeps off for as long as `PlayerListConfig.Enabled`: `open()`, `close()`, `toggle()`, `isOpen()`, `leavesControls()` (true while Tab is only held). Its round button is told where it may be by MainMenuController (`setButtonVisible` in a round, beside the pause button's; `setMenu`), and PlayController says when the party is another one (`partyChanged`). No loop and no remote; rows listen to attributes only while it is up. Off, nothing of it is built |
++| `UI/NameCard.lua` | (a plain module) | the thirteen name cards of `LookConfig`, drawn out of frames, lines and gradients: `NameCard.new(parent, width)` (`width / 4` high) with `show(info)`, `resize(width)`, `live(on)`, `destroy()`; `NameCard.of(player)` reads what somebody wears, `NameCard.watch(player, fn)` says when that changes. A worn color is moved toward black or white until it can be read on the card. A new card is a row in `LookConfig` and a design under the same id here |
+ | `UI/PartyPage.lua`, `UI/PartyFace.lua` | *(none — helpers)* | the PARTY page of the PLAY panel (places, code, everybody else here, READY, Roblox's invite window), made by PlayController; one round place, used by both and by the card |
+ | `UI/TeamPoster.lua` | *(none — helper)* | how a Campaign ends for two or more: the team's numbers, a card for each player, NOBODY LEFT BEHIND; and where everything on that screen stands (`plan`). Made, stepped and skipped by UI/ResultsReveal, which works out the titles and why each is somebody's |
+ | `UI/ModeCards.lua`, `UI/MenuOutside.lua` | *(none — helpers)* | the faces of the mode cards, stepped by MainMenuController; what is heard outside the safe room, and the dust, stepped by MenuCinema |
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/docs/CONTROLS.md cards/tree/docs/CONTROLS.md
+--- base/docs/CONTROLS.md	2026-12-28 04:15:40.000000000 +0000
++++ cards/tree/docs/CONTROLS.md	2026-12-28 04:49:16.833451697 +0000
+@@ -36,6 +36,7 @@
+ | Backpack | B | pause menu | pause menu |
+ | Requisitions | T | pause menu | pause menu |
+ | Notes (the papers your team has read) | N | hold View, then D-pad ▲ | the paper tile at the hotbar's end |
++| Who is here | hold Tab for a look, press it to keep the list | hold View, then D-pad ▼ | the button with the people on it, beside the pause button |
+ 
+ **At the workbench** (`UI/Gunsmith/Keys`), which has the screen to itself:
+ 
+@@ -217,6 +218,23 @@
+ even in a round that started while it was open; and with Roblox's own menu up, or
+ while you are typing, they do nothing here.
+ 
++## Who is here
++
++Roblox's own player list is gone. **WHO IS HERE** is in its place: everybody on this server, each with the name card
++they wear, their badges, what they are doing (IN THE ROUND, DOWN, DEAD, WATCHING, IN THE MENU) and their kills this
++round; in VERSUS the side they are on, in EVERY MAN FOR THEMSELVES the place they finished in. You are first, then your
++party, then the others by their kills, then the menu. A friend and somebody who is AFK are marked.
++
++**Hold Tab and you only look.** You go on walking, aiming and shooting, and nothing on the list takes a press; let go
++and it is gone. **Press Tab** and it stays: the mouse is free, and Tab again, Backspace or CLOSE puts it away. On a
++controller hold View and press D-pad ▼; under a thumb tap the round button with the people on it, left of the pause
++button. In the menu the button is in the margin at the right for everybody. SETTINGS has WHO IS HERE under CONTROLS, if
++you want another key. It never stops the round.
++
++**Press somebody's row** and it says what can be done: ADD FRIEND, which opens Roblox's own window, and in the menu
++INVITE TO PARTY, by the rules of the PARTY page. On your own row there is CHANGE MY CARD, in the menu. `UI/PlayerListController`,
++`PlayerListConfig`.
++
+ ## In the shop
+ 
+ Press a gun on the wall and it lies under the lamp. Drag it there, with the mouse or a
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/scripts/screen_edges.py cards/tree/scripts/screen_edges.py
+--- base/scripts/screen_edges.py	2026-12-28 04:15:40.000000000 +0000
++++ cards/tree/scripts/screen_edges.py	2026-12-28 04:48:42.459544362 +0000
+@@ -102,6 +102,7 @@
+     "FL_Leaderboard": (BACKDROP, "a panel"),
+     "FL_Loadouts": (BACKDROP, "a panel"),
+     "FL_Play": (BACKDROP, "a panel"),
++    "FL_PlayerList": (BACKDROP, "a panel"),
+     "FL_Requisitions": (BACKDROP, "a panel"),
+     "FL_Settings": (BACKDROP, "a panel"),
+     "FL_Shop": (BACKDROP, "a panel"),
+@@ -154,6 +155,7 @@
+     "FL_RivalsOut": (WORDS, "the card of whoever is out of it, in the middle, with nothing behind it"),
+     "FL_QuickMatch": (WORDS, "the search for other players, a card at the top of the menu"),
+     "FL_PauseButton": (WORDS, "the pause button"),
++    "FL_PeopleButton": (WORDS, "the button for who is here: beside the pause button, and in the margin of the menu"),
+     "FL_Prompt": (WORDS, "the use prompt"),
+     "FL_Spectate": (WORDS, "who is being watched, and FIND ANOTHER SERVER under it"),
+     "FL_Subtitles": (WORDS, "the subtitles"),
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/scripts/touch_hud.py cards/tree/scripts/touch_hud.py
 --- base/scripts/touch_hud.py	2026-12-28 04:15:40.000000000 +0000
-+++ cards/tree/scripts/touch_hud.py	2026-12-28 04:32:14.038172469 +0000
++++ cards/tree/scripts/touch_hud.py	2026-12-28 04:49:45.618235462 +0000
 @@ -80,7 +80,8 @@
  @lru_cache(None)
  def source(name):
@@ -84,8 +150,16 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/scripts
          yield (Piece("pause button", taps=True).panel(x, MARGIN, size, size)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/Input/InputController.lua cards/tree/src/client/Input/InputController.lua
 --- base/src/client/Input/InputController.lua	2026-12-28 04:15:40.000000000 +0000
-+++ cards/tree/src/client/Input/InputController.lua	2026-12-28 04:37:38.149480682 +0000
-@@ -102,6 +102,10 @@
++++ cards/tree/src/client/Input/InputController.lua	2026-12-28 04:49:16.825521518 +0000
+@@ -43,6 +43,7 @@
+ local Attributes = require(Shared.Net.Attributes)
+ local AbilityConfig = require(Shared.Config.AbilityConfig)
+ local Enums = require(Shared.Enums)
++local PlayerListConfig = require(Shared.Config.PlayerListConfig)
+ local Registry = require(Shared.Util.Registry)
+ local Remotes = require(Shared.Net.Remotes)
+ local Signal = require(Shared.Util.Signal)
+@@ -102,6 +103,10 @@
  	--[[ The papers the team has read (UI/NotesController). A verb for the same
  	     reasons, and one a controller has as well: see the ability layer. ]]
  	Notes = "Notes",
@@ -96,7 +170,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
  	--[[ One per ability slot, named rather than generated because Action is a
  	     frozen literal and a verb somebody rebinds has to have a stable name.
  	     There are four because AbilityConfig.SlotCeiling is four; how many are
-@@ -139,7 +143,7 @@
+@@ -139,7 +144,7 @@
  	  X, Y, A, B    use, reload, jump, crouch
  	  L3, R3        sprint, shove
  	  D-pad         ▲ pills, ▼ medkit, ► throwable, ◄ ping
@@ -105,17 +179,20 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
  
  	The bumpers go round the weapons because that is what they do in Roblox's own
  	hotbar and in other shooters that have one, and because no thumb leaves its stick
-@@ -316,6 +320,9 @@
- 	--[[ N, and nothing on a pad here: there it is the view button held, and ▲
- 	     (LAYER_NOTES_KEY). A thumb has the tile beside the hotbar. ]]
+@@ -318,6 +323,12 @@
  	{ action = Action.Notes, keys = { Enum.KeyCode.N } },
-+	--[[ Tab, where every shooter has it and where Roblox had its own list, which is off for good. Nothing on a
-+	     pad here: there it is the view button held, and ▼ (LAYER_LIST_KEY). A thumb has a button beside PAUSE. ]]
-+	{ action = Action.PlayerList, keys = { Enum.KeyCode.Tab }, pass = true },
  }
  
++--[[ Tab, where every shooter has it and where Roblox had its own list, which is off for good. Nothing on a pad here:
++     there it is the view button held, and ▼ (LAYER_LIST_KEY). A thumb has a button beside PAUSE. ]]
++if PlayerListConfig.Enabled then
++	table.insert(BINDINGS, { action = Action.PlayerList, keys = { Enum.KeyCode.Tab }, pass = true })
++end
++
  --[[
-@@ -1099,6 +1106,13 @@
+ 	── THE ABILITY SLOTS ───────────────────────────────────────────────────────
+ 	Appended rather than written out, so the number of ability keys is
+@@ -1099,6 +1110,13 @@
  			pcall(notes.open, notes)
  		end
  		return
@@ -129,7 +206,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
  	end
  
  	--[[ The ability slots, matched on the verb's NAME rather than with a branch
-@@ -1310,6 +1324,10 @@
+@@ -1310,6 +1328,10 @@
  -- Its latch in sunkFace, whose other keys are the ability slots.
  local NOTES_LATCH = 0
  
@@ -140,7 +217,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
  --[[ Above the ordinary bindings so the face buttons are seen first, and by
       enough that a future layer could sit between them. ]]
  local LAYER_PRIORITY = PRIORITY + 100
-@@ -1354,8 +1372,9 @@
+@@ -1354,8 +1376,9 @@
  	return layerOpen()
  end
  
@@ -152,7 +229,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
  	ContextActionService:BindActionAtPriority(
  		PREFIX .. name,
  		function(_: string, state: Enum.UserInputState): Enum.ContextActionResult?
-@@ -1382,7 +1401,7 @@
+@@ -1382,7 +1405,7 @@
  				     same answer. ]]
  				sunkFace[latch] = true
  				layer.consumed = true
@@ -161,14 +238,24 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
  					forward(action)
  				end
  				return Enum.ContextActionResult.Sink
-@@ -1434,6 +1453,7 @@
+@@ -1434,6 +1457,9 @@
  		bindLayered("AbilityFace" .. index, index, LAYER_FACE_KEYS[index], "Ability" .. index)
  	end
  	bindLayered("LayerNotes", NOTES_LATCH, LAYER_NOTES_KEY, Action.Notes)
-+	bindLayered("LayerList", LIST_LATCH, LAYER_LIST_KEY, Action.PlayerList, true)
++	if PlayerListConfig.Enabled then
++		bindLayered("LayerList", LIST_LATCH, LAYER_LIST_KEY, Action.PlayerList, true)
++	end
  end
  
  local function unbindAbilityLayer()
+@@ -1442,6 +1468,7 @@
+ 		ContextActionService:UnbindAction(PREFIX .. "AbilityFace" .. index)
+ 	end
+ 	ContextActionService:UnbindAction(PREFIX .. "LayerNotes")
++	ContextActionService:UnbindAction(PREFIX .. "LayerList")
+ 	--[[ Unbinding cancels nothing, so a button held through a scheme change
+ 	     never delivers its release edge. Cleared here or the latch would answer
+ 	     the NEXT press's release with the last one's decision. ]]
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/Covering.lua cards/tree/src/client/UI/Covering.lua
 --- base/src/client/UI/Covering.lua	2026-12-28 04:15:40.000000000 +0000
 +++ cards/tree/src/client/UI/Covering.lua	2026-12-28 04:37:38.169831381 +0000
@@ -302,8 +389,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
  	setSuppressed(state.open or state.results)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/NameCard.lua cards/tree/src/client/UI/NameCard.lua
 --- base/src/client/UI/NameCard.lua	1970-01-01 00:00:00.000000000 +0000
-+++ cards/tree/src/client/UI/NameCard.lua	2026-12-28 04:29:36.207510140 +0000
-@@ -0,0 +1,1570 @@
++++ cards/tree/src/client/UI/NameCard.lua	2026-12-28 04:46:45.106536026 +0000
+@@ -0,0 +1,1572 @@
 +--!nonstrict
 +--[[
 +	NameCard — the card somebody's name is on, for everybody who sees it.
@@ -1633,6 +1720,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	design.draw(kit, info)
 +	self.kit = kit
 +	self.drawn = id
++	-- What the name stands on, for whoever puts another word on it.
++	self.ground = design.ground
 +	self.drawnNarrow = self.narrow
 +
 +	local function label(name: string, over: Face): TextLabel
@@ -1957,8 +2046,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
       through here as well, to be spaced out with the rest. ]]
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/PlayerListController.lua cards/tree/src/client/UI/PlayerListController.lua
 --- base/src/client/UI/PlayerListController.lua	1970-01-01 00:00:00.000000000 +0000
-+++ cards/tree/src/client/UI/PlayerListController.lua	2026-12-28 04:39:02.034017561 +0000
-@@ -0,0 +1,1407 @@
++++ cards/tree/src/client/UI/PlayerListController.lua	2026-12-28 04:46:45.114507052 +0000
+@@ -0,0 +1,1442 @@
 +--!nonstrict
 +--[[
 +	PlayerListController — WHO IS HERE: everybody on this server, each with their name card.
@@ -2061,11 +2150,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +local LIST_TOP = PANEL.HeaderHeight + HEAD_LINE + GAP
 +-- A row, and the air round the card in it.
 +local ROW = 80
-+local ROW_COMPACT = 62
++local ROW_COMPACT = 68
 +local ROW_NARROW = 56
 +local ROW_AIR = 5
 +-- What opens under a row: buttons a thumb high.
 +local ACTIONS = PANEL.RowHeightTouch + GAP * 2
++-- What is said to somebody who is here by themselves.
++local ALONE = 84
 +local BADGE = 40
 +local BADGE_SMALL = 28
 +-- With less than this beside the card, the badges and the words share one column.
@@ -2126,9 +2217,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	-- Up only for as long as the key is held: nothing is taken from the player, and nothing can be pressed.
 +	peek = false,
 +	suppressed = false,
-+	openedAt = -math.huge,
-+	-- The key that is down for a look, and since when.
-+	held = nil :: Enum.KeyCode?,
++	-- When the key was last pressed; the one that is down for a look, and since when.
++	pressedAt = -math.huge,
++	held = nil :: any,
 +	heldAt = 0,
 +	-- Whose row is open.
 +	menuOf = nil :: Player?,
@@ -2682,7 +2773,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +		row.party.Visible = mayInvite(other)
 +		local asked = sentTo(befriended, other)
 +		row.friendWord.Text = if asked then "ASKED" else "ADD FRIEND"
-+		row.friend.BackgroundTransparency = if asked then 0.6 else 0
++		row.friendWord.TextColor3 = if asked then COLOR.TextSecondary else COLOR.Background
++		row.friend.BackgroundTransparency = if asked then 1 else 0
 +		local there = table.find(partyNow().invited or {}, other.Name) ~= nil or sentTo(invited, other)
 +		row.partyWord.Text = if there then "INVITED" else "INVITE TO PARTY"
 +		row.partyWord.TextColor3 = if there then COLOR.TextSecondary else COLOR.TextPrimary
@@ -2775,11 +2867,31 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	end)
 +end
 +
-+local function drawHead()
++local function headCount(): number
 +	local count = 0
 +	for _ in rows do
 +		count += 1
 +	end
++	return count
++end
++
++--[[ As high as it has to be, with room for one row to open, and no higher than a panel gets: three people in a box made
++     for thirty look lost. ]]
++local function fitHeight()
++	local _, height = SafeArea.usable(gui)
++	local need = LIST_TOP + LAYOUT.PanelPadding + ACTIONS + Widgets.LineRoom * 2
++	need += headCount() * (state.rowTall + GAP)
++	if alone.frame.Visible then
++		need += ALONE + GAP
++	end
++	if away.Visible then
++		need += PANEL.RowHeightTouch + GAP
++	end
++	panel.Size = UDim2.fromOffset(panel.Size.X.Offset, math.floor(math.min(need, height * PANEL.HeightScale)))
++end
++
++local function drawHead()
++	local count = headCount()
 +	countLabel.Text = plural(count, "PLAYER IS HERE", "PLAYERS ARE HERE")
 +	local how = scheme()
 +	hintLabel.Text = if how == "Desktop"
@@ -2788,6 +2900,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +		else ""
 +	alone.frame.Visible = count <= 1
 +	away.Visible = not state.peek and callController("PlayController", "canInviteFriends") == true
++	fitHeight()
 +end
 +
 +--[[ How large everything is, for the screen there is now. ]]
@@ -2813,7 +2926,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +		elseif TouchLayout.isShort(height) then ROW_COMPACT
 +		else ROW
 +
-+	alone.frame.Size = UDim2.fromOffset(state.wide, 84)
++	alone.frame.Size = UDim2.fromOffset(state.wide, ALONE)
 +	alone.title.TextSize =
 +		TouchLayout.fitText(alone.title.Text, FONT.Heading, state.wide - 24, TEXT.Large, TEXT.Small)
 +	alone.line.TextSize =
@@ -2944,7 +3057,6 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	end
 +	state.open = true
 +	state.peek = peek
-+	state.openedAt = os.clock()
 +	state.menuOf = nil
 +	arm(not peek)
 +	gui.Enabled = true
@@ -3077,8 +3189,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +end
 +
 +--[[ Where the button is, and whether it is. In a round only under a thumb, left of PAUSE and level with it at the foot.
-+     In the menu for everybody, in the margin at the right that everything on that page keeps free, and at the foot of
-+     the page on a screen so narrow that there is no such margin. ]]
++     In the menu for everybody, in the margin at the right that everything on that page keeps free, and beside
++     the title on a screen so narrow that there is no such margin. ]]
 +function placeCorner()
 +	if not cornerGui then
 +		return
@@ -3113,8 +3225,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +			if screen.short then 8 else UITheme.Nameplate.Top
 +		)
 +	else
-+		cornerButton.AnchorPoint = Vector2.new(0, 1)
-+		cornerButton.Position = UDim2.new(0, LAYOUT.ScreenMargin, 1, -LAYOUT.ScreenMargin)
++		-- Beside FADING, which is the shortest line on the page and has nothing to the right of it.
++		cornerButton.AnchorPoint = Vector2.new(1, 0)
++		cornerButton.Position = UDim2.new(1, -LAYOUT.ScreenMargin, 0.13, 24)
 +	end
 +	local how = scheme()
 +	cornerWord.Text = if how == "Gamepad" then "VIEW+▼" else Glyph.forAction("PlayerList", how)
@@ -3168,12 +3281,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	title.Position = UDim2.fromOffset(12, 14)
 +	title.Size = UDim2.new(1, -24, 0, 28)
 +	title.TextXAlignment = Enum.TextXAlignment.Center
-+	title.Text = "IT IS JUST YOU RIGHT NOW"
++	title.Text = "JUST YOU FOR NOW"
 +	local line = Widgets.label(frame, "Line", FONT.Body, TEXT.Body, COLOR.TextSecondary)
 +	line.Position = UDim2.fromOffset(12, 44)
 +	line.Size = UDim2.new(1, -24, 0, 24)
 +	line.TextXAlignment = Enum.TextXAlignment.Center
-+	line.Text = "Everybody who joins is on this list, with their card."
++	line.Text = "The others show up here as they join, each with their card."
 +	alone = { frame = frame, title = title, line = line }
 +
 +	local word
@@ -3230,46 +3343,44 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	end
 +end
 +
-+-- The key of the keymap that is down now: whichever the player has put WHO IS HERE on.
-+local function keyDown(): Enum.KeyCode?
++-- What the player has WHO IS HERE on: Tab, unless they have moved it. A button of the mouse is possible too.
++local function myKeys(): { any }
 +	local input = Registry.find("InputController")
 +	for _, binding in if input then input:getBindings() else {} do
 +		if binding.action == "PlayerList" then
-+			for _, key in binding.keys do
-+				if
-+					typeof(key) == "EnumItem"
-+					and key.EnumType == Enum.KeyCode
-+					and UserInputService:IsKeyDown(key)
-+				then
-+					return key
-+				end
-+			end
++			return binding.keys
 +		end
 +	end
-+	return nil
++	return {}
 +end
 +
-+--[[ The key goes down. InputController only watches this one and lets it through, so it is heard in the menu as well,
-+     and over this panel, where every other verb is off. ]]
-+local function onKey()
-+	if UserInputService:GetFocusedTextBox() then
++local function keyOf(input: InputObject): any
++	return if input.KeyCode ~= Enum.KeyCode.Unknown then input.KeyCode else input.UserInputType
++end
++
++local function isDown(key: any): boolean
++	return if key.EnumType == Enum.KeyCode
++		then UserInputService:IsKeyDown(key)
++		else UserInputService:IsMouseButtonPressed(key)
++end
++
++--[[ The key goes down. It is heard in the menu as well, and over this panel, where every other verb is off: from Roblox
++     itself, and once more from InputController, for a press that something else had marked as its own by then. The two
++     are one press. ]]
++local function onKey(key: any)
++	local now = os.clock()
++	if now - state.pressedAt < SAME_PRESS or UserInputService:GetFocusedTextBox() then
 +		return
 +	end
++	state.pressedAt = now
 +	if state.open then
-+		-- Not on the press that opened it, heard twice.
-+		if os.clock() - state.openedAt >= SAME_PRESS then
-+			PlayerListController:close()
-+		end
++		PlayerListController:close()
 +		return
 +	end
 +	show(true)
 +	if state.open then
-+		state.held = keyDown()
-+		state.heldAt = os.clock()
-+		-- Let go already, in the same frame: that was a press.
-+		if state.held == nil then
-+			keep()
-+		end
++		state.held = key
++		state.heldAt = now
 +	end
 +end
 +
@@ -3295,15 +3406,28 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	end
 +	local input = Registry.find("InputController")
 +	if input then
-+		trove:add(input:onBegan(input.Action.PlayerList):connect(onKey))
++		trove:add(input:onBegan(input.Action.PlayerList):connect(function()
++			for _, key in myKeys() do
++				if isDown(key) then
++					onKey(key)
++					return
++				end
++			end
++		end))
 +		trove:add(input.schemeChanged:connect(function()
 +			placeCorner()
 +			refresh()
 +		end))
 +	end
++	trove:connect(UserInputService.InputBegan, function(began: InputObject, processed: boolean)
++		local key = keyOf(began)
++		if not processed and table.find(myKeys(), key) then
++			onKey(key)
++		end
++	end)
 +	-- The release is taken from Roblox itself: InputController lets go of every key as a panel comes up.
 +	trove:connect(UserInputService.InputEnded, function(ended: InputObject)
-+		if state.held and ended.KeyCode == state.held then
++		if state.held and keyOf(ended) == state.held then
 +			onKeyUp()
 +		end
 +	end)
@@ -3484,8 +3608,16 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/sha
 +return table.freeze(PlayerListConfig)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/shared/Config/SettingsConfig.lua cards/tree/src/shared/Config/SettingsConfig.lua
 --- base/src/shared/Config/SettingsConfig.lua	2026-12-28 04:15:40.000000000 +0000
-+++ cards/tree/src/shared/Config/SettingsConfig.lua	2026-12-28 04:37:38.157441357 +0000
-@@ -544,6 +544,16 @@
++++ cards/tree/src/shared/Config/SettingsConfig.lua	2026-12-28 04:49:16.829440162 +0000
+@@ -26,6 +26,7 @@
+ local AudioConfig = require(script.Parent.AudioConfig)
+ local GoreConfig = require(script.Parent.GoreConfig)
+ local LessonConfig = require(script.Parent.LessonConfig)
++local PlayerListConfig = require(script.Parent.PlayerListConfig)
+ 
+ local SettingsConfig = {}
+ 
+@@ -544,6 +545,16 @@
  		action = "Notes",
  		blurb = "The papers your team has read. Opens the last one.",
  	},
@@ -3502,10 +3634,49 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/sha
  	--[[ One row per ability slot. Written out rather than generated because this
  	     table is a frozen literal read by a panel that walks it. A controller
  	     reaches these with the view button held, which the row says and cannot
+@@ -729,6 +740,9 @@
+ 	if definition.schemes then
+ 		return table.find(definition.schemes, scheme) ~= nil
+ 	end
++	if definition.action == "PlayerList" and not PlayerListConfig.Enabled then
++		return false
++	end
+ 	return not (definition.kind == "keybind" and scheme == "Touch")
+ end
+ 
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/shared/Config/TipConfig.lua cards/tree/src/shared/Config/TipConfig.lua
+--- base/src/shared/Config/TipConfig.lua	2026-12-28 04:15:40.000000000 +0000
++++ cards/tree/src/shared/Config/TipConfig.lua	2026-12-28 04:48:55.889448890 +0000
+@@ -22,6 +22,8 @@
+ 	place, or this one.
+ ]]
+ 
++local PlayerListConfig = require(script.Parent.PlayerListConfig)
++
+ local TipConfig = {}
+ 
+ -- Off, there is a bar and no tips over it, and nothing about them is kept.
+@@ -191,6 +193,16 @@
+ 	},
+ }
+ 
++if PlayerListConfig.Enabled then
++	table.insert(REST, {
++		id = "whoishere",
++		say = "Hold %s to see who is here and how they are doing.",
++		action = "PlayerList",
++		touch = "Tap the people next to PAUSE to see who is here.",
++		from = "PlayerListController, PlayerListConfig.Enabled",
++	})
++end
++
+ for _, list in { FIRST, REST } do
+ 	for _, tip in list do
+ 		table.freeze(tip)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/cards_list.luau cards/tree/tests/rig/scenes/cards_list.luau
 --- base/tests/rig/scenes/cards_list.luau	1970-01-01 00:00:00.000000000 +0000
-+++ cards/tree/tests/rig/scenes/cards_list.luau	2026-12-28 04:38:24.654373123 +0000
-@@ -0,0 +1,187 @@
++++ cards/tree/tests/rig/scenes/cards_list.luau	2026-12-28 04:48:01.499428483 +0000
+@@ -0,0 +1,191 @@
 +--[[
 +	cards_list — WHO IS HERE, in the main menu: by its button, by its key and from a controller, with however many people.
 +
@@ -3567,7 +3738,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +		b = each.rect
 +	end
 +	for _, each in words(gui("FL_MainMenu")) do
-+		local r = each.rect
++		-- The words themselves: the box of a title is far wider than the title.
++		local r, box = table.clone(each.rect), each.item.box
++		if each.object.TextXAlignment == Enum.TextXAlignment.Left then
++			r[3] = math.min(r[3], ui.glass(box.inX, box.inY) + each.set.width)
++		end
 +		local over = math.min(b[3], r[3]) - math.max(b[1], r[1]) > 0 and math.min(b[4], r[4]) - math.max(b[2], r[2]) > 0
 +		expect(not over, "the button lies on %s '%s'", pathOf(each.object), each.text)
 +	end
@@ -3693,10 +3868,186 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +for _, line in ERRORS do
 +	print("ERROR", line)
 +end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/cards_names.luau cards/tree/tests/rig/scenes/cards_names.luau
+--- base/tests/rig/scenes/cards_names.luau	1970-01-01 00:00:00.000000000 +0000
++++ cards/tree/tests/rig/scenes/cards_names.luau	2026-12-28 04:48:42.458905823 +0000
+@@ -0,0 +1,140 @@
++--[[
++	cards_names — the thirteen name cards at 90, 180, 300 and 500, with a short and a long name, in every color: the name
++	stands on one line inside its place and can be read, and so does the level.
++
++	    sheet=1   the owner's picture: all of them at 500, 1600 wide (scenes are run on pc1080)
++]]
++
++local NameCard = require(moduleAt("client/UI/NameCard"))
++local Look = require(moduleAt("shared/Config/LookConfig"))
++local screen = newInstance("ScreenGui", "Cards", playerGui)
++screen.IgnoreGuiInset = true
++screen.DisplayOrder = 500
++local back = newInstance("Frame", "Back", screen)
++back.Size = UDim2.fromScale(1, 1)
++back.BackgroundColor3 = Color3.fromRGB(30, 28, 24)
++
++local ids = { "" }
++for _, look in Look.byKind("Card") do
++	table.insert(ids, look.id)
++end
++expect(#ids == 13, "there are thirteen cards (%d)", #ids)
++local colors = { false }
++for _, look in Look.byKind("Color") do
++	table.insert(colors, look.color)
++end
++
++local function channel(v: number): number
++	return if v <= 0.03928 then v / 12.92 else ((v + 0.055) / 1.055) ^ 2.4
++end
++local function light(c: Color3): number
++	return 0.2126 * channel(c.R) + 0.7152 * channel(c.G) + 0.0722 * channel(c.B)
++end
++local function contrast(a: Color3, b: Color3): number
++	local x, y = light(a), light(b)
++	return (math.max(x, y) + 0.05) / (math.min(x, y) + 0.05)
++end
++
++local LONG, SHORT = "xX_SurvivorKing_99Xx", "Max"
++local WIDEST = "WWWWWWWWWWWWWWWWWWWW"
++local least = math.huge
++for _, width in { 500, 300, 180, 90 } do
++	local shown = {}
++	for at, id in ids do
++		for turn, color in colors do
++			for _, name in { SHORT, LONG, WIDEST } do
++				local card = NameCard.new(back, width)
++				card:show({ name = name, level = ({ 1, 47, 100 })[turn % 3 + 1], card = id, color = color or nil })
++				card.root.Visible = false
++				table.insert(shown, { card = card, id = id, name = name, color = turn })
++			end
++		end
++		for _, each in shown do
++			each.card.root.Visible = true
++		end
++		run(0.1)
++		for _, item in words(screen) do
++			local object, set, box = item.object, item.set, item.item.box
++			if object.Name == "Name" or object.Name == "Level" then
++				expect(#set.lines == 1, "%s at %d: '%s' stands on %d lines", id, width, item.text, #set.lines)
++				expect(set.width <= box.inW + 0.5, "%s at %d: '%s' is %.1f wide in %.1f", id, width, item.text, set.width, box.inW)
++			end
++		end
++		for _, each in shown do
++			local seen = contrast(each.card.name.TextColor3, each.card.ground)
++			least = math.min(least, seen)
++			expect(seen >= 4.4, "%s in color %d reads %.1f to 1", id, each.color, seen)
++			expect(each.card.root.AbsoluteSize.X == width, "%s is %d wide", id, width)
++			each.card:destroy()
++		end
++		table.clear(shown)
++	end
++end
++print(string.format("least contrast of a name: %.1f to 1", least))
++
++-- The neon's bad letter: a tween that runs, stops with its screen, and is not there with Reduce Motion on.
++do
++	local Motion = require(moduleAt("client/UI/UiMotion"))
++	local card = NameCard.new(back, 300)
++	card:show({ name = "Marcus", level = 9, card = "CardNeon" })
++	expect(card.tween ~= nil, "the bad letter flickers")
++	card:live(false)
++	expect(card.tween == nil, "and stops when nobody looks")
++	Motion.setReduced(true)
++	card:live(true)
++	expect(card.tween == nil, "and does not under Reduce Motion")
++	Motion.setReduced(false)
++	-- One card, another look, another width: nothing of the one before stays.
++	card:show({ name = "Marcus", level = 9, card = "CardAlpha" })
++	card:resize(90)
++	card:resize(300)
++	card:show({ name = "Marcus", level = 9, card = "NoSuchCard" })
++	expect(card.drawn == "Plain", "a card nobody knows is the plain one")
++	expect(#card.root:GetChildren() == 1, "one face on a card (%d)", #card.root:GetChildren())
++	card:show({ name = "<b>&\"x", level = 9, card = "CardNeon" })
++	run(0.1)
++	card:destroy()
++end
++
++local NAMES = { "Marcus", "Zoe", "xX_SurvivorKing_99Xx", "NightOwl", "LampLighter", "Francis_the_Second", "Rochelle", "TheLastBulb", "Bill", "Ellis", "BaconHair2014", "Mia_Plays", "Tester" }
++local LEVELS = { 1, 12, 47, 23, 61, 35, 26, 58, 9, 72, 84, 100, 33 }
++if CFG.extra.sheet then
++	setDevice({ w = 1600, h = 812, left = 0, top = 0, right = 0, bottom = 0, touch = false, pad = false, mouse = true, keyboard = true, topbar = 58, dsf = 1 })
++	run(0.3)
++	for at, id in ids do
++		local last = at == #ids
++		local column, line = (at - 1) % 3, (at - 1) // 3
++		local card = NameCard.new(back, 500)
++		card.root.Position = UDim2.fromOffset(if last then 550 else 25 + column * 525, 24 + line * 156)
++		card:show({ name = NAMES[at], level = LEVELS[at], card = id })
++		local caption = newInstance("TextLabel", "Caption", back)
++		caption.BackgroundTransparency = 1
++		caption.Font = Enum.Font.RobotoCondensed
++		caption.TextSize = 14
++		caption.TextColor3 = Color3.fromRGB(150, 144, 130)
++		caption.Text = if id == "" then "EVERYBODY HAS THIS ONE" else Look.get(id).name
++		caption.Position = card.root.Position + UDim2.fromOffset(0, 128)
++		caption.Size = UDim2.fromOffset(500, 18)
++	end
++	run(0.4)
++	SHOT("sheet")
++else
++	local y = 14
++	for at, id in ids do
++		local x = 14
++		for turn, width in { 500, 300, 300, 180, 180, 90, 90 } do
++			local card = NameCard.new(back, width)
++			card.root.Position = UDim2.fromOffset(x, y)
++			card:show({
++				name = if turn % 2 == 1 then LONG else SHORT,
++				level = LEVELS[(at + turn) % #LEVELS + 1],
++				card = id,
++				color = colors[(at + turn * 2) % #colors + 1] or nil,
++			})
++			x += width + 14
++		end
++		y += 80
++	end
++	run(0.4)
++	SHOT("widths")
++end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/cards_off.luau cards/tree/tests/rig/scenes/cards_off.luau
+--- base/tests/rig/scenes/cards_off.luau	1970-01-01 00:00:00.000000000 +0000
++++ cards/tree/tests/rig/scenes/cards_off.luau	2026-12-28 04:46:45.130726246 +0000
+@@ -0,0 +1,28 @@
++--[[
++	cards_off — the list switched off (PlayerListConfig.Enabled = false, which the scene writes before anything of the
++	client has run: start it with boot=0): no key, no button, no error, and Roblox's own list comes and goes as it did.
++]]
++
++local config = require(moduleAt("shared/Config/PlayerListConfig"))
++expect(config.Enabled == false, "it is off: run this on a tree with PlayerListConfig.Enabled = false")
++local StarterGui = game:GetService("StarterGui")
++local own
++rawset(StarterGui, "SetCoreGuiEnabled", function(_, kind, on)
++	if kind == Enum.CoreGuiType.PlayerList then
++		own = on
++	end
++end)
++menu()
++local List = Registry.find("PlayerListController")
++expect(gui("FL_PeopleButton") == nil and gui("FL_PlayerList") == nil, "no button and no page")
++key(Enum.KeyCode.Tab)
++run(0.4)
++expect(not List:isOpen(), "Tab opens nothing")
++List:open()
++expect(not List:isOpen(), "nor does anybody else")
++round({ wave = 3 })
++expect(own == true, "Roblox's list is there in a round")
++Registry.find("MainMenuController"):open()
++run(1)
++expect(own == false, "and away behind the menu")
++expect(#ERRORS == 0, "no errors")
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/cards_round.luau cards/tree/tests/rig/scenes/cards_round.luau
 --- base/tests/rig/scenes/cards_round.luau	1970-01-01 00:00:00.000000000 +0000
-+++ cards/tree/tests/rig/scenes/cards_round.luau	2026-12-28 04:39:48.750327894 +0000
-@@ -0,0 +1,236 @@
++++ cards/tree/tests/rig/scenes/cards_round.luau	2026-12-28 04:42:21.945438339 +0000
+@@ -0,0 +1,232 @@
 +--[[
 +	cards_round — WHO IS HERE in the middle of a round: the look with the key held, the list that stays, the button
 +	beside PAUSE, what is said of everybody, and that the player has their controls back afterwards.
@@ -3754,11 +4105,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +me:SetAttribute(PA.WornBadges, "FirstLight,EscapedZombieville,MyOwnGun")
 +me:SetAttribute(PA.LeftMatch, false)
 +-- Two of them are friends, and one of those is in the party.
-+E.A.define("Player", {
-+	IsFriendsWithAsync = function(_, id: number)
-+		return id == others[1].UserId or (others[4] ~= nil and id == others[4].UserId)
-+	end,
-+})
++rawset(me, "IsFriendsWithAsync", function(_, id: number)
++	return id == others[1].UserId or (others[4] ~= nil and id == others[4].UserId)
++end)
 +if count > 4 then
 +	hear("PartyState", {
 +		inParty = true, host = me.Name, members = { me.Name, others[4].Name }, ready = {}, invited = {}, mode = mode,
@@ -3867,14 +4216,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +expect(actions.Visible and actions:FindFirstChild("Friend").Visible, "ADD FRIEND is there")
 +expect(not actions:FindFirstChild("Party").Visible, "INVITE TO PARTY is not, in a round")
 +local asked = 0
-+E.A.define("StarterGui", {
-+	SetCore = function(_, name, who)
-+		if name == "PromptSendFriendRequest" then
-+			asked += 1
-+			expect(who == others[2], "Roblox is asked about the right one")
-+		end
-+	end,
-+})
++rawset(E.service("StarterGui"), "SetCore", function(_, name, who)
++	if name == "PromptSendFriendRequest" then
++		asked += 1
++		expect(who == others[2], "Roblox is asked about the right one")
++	end
++end)
 +tap(actions:FindFirstChild("Friend"))
 +run(0.3)
 +tap(actions:FindFirstChild("Friend"))

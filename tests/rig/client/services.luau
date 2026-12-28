@@ -559,23 +559,25 @@ return function(E)
 		end,
 		SetTeleportGui = function() end,
 	})
+	local function productInfo(_, id: number, kind)
+		task.wait(0.1)
+		if options.shop == "fail" then
+			error("HTTP 500 (Internal Server Error)", 2)
+		end
+		return {
+			Name = "Pass " .. id,
+			PriceInRobux = 199,
+			IsForSale = true,
+			AssetId = id,
+			ProductId = id,
+			Description = "",
+			IconImageAssetId = 0,
+			ProductType = if kind then kind.Name else "Asset",
+		}
+	end
 	A.define("MarketplaceService", {
-		GetProductInfo = function(_, id: number, kind)
-			task.wait(0.1)
-			if options.shop == "fail" then
-				error("HTTP 500 (Internal Server Error)", 2)
-			end
-			return {
-				Name = "Pass " .. id,
-				PriceInRobux = 199,
-				IsForSale = true,
-				AssetId = id,
-				ProductId = id,
-				Description = "",
-				IconImageAssetId = 0,
-				ProductType = if kind then kind.Name else "Asset",
-			}
-		end,
+		GetProductInfoAsync = productInfo,
+		GetProductInfo = productInfo,
 		UserOwnsGamePassAsync = function(_, _user, pass: number)
 			task.wait(0.1)
 			return (E.passes or {})[pass] == true

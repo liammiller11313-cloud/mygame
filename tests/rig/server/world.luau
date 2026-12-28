@@ -154,7 +154,7 @@ return function(core: any)
 	local function gridIn(b: any)
 		local h: vector, p: vector = b.half, b.p
 		local ex: vector = vabs(b.r) * h.X + vabs(b.u) * h.Y + vabs(b.k) * h.Z
-		b.ex = ex
+		b.low, b.high = p - ex, p + ex -- the upright box round it: what does not touch that is not looked at closer
 		local x0, x1 = floor((p.X - ex.X) / CELL), floor((p.X + ex.X) / CELL)
 		local z0, z1 = floor((p.Z - ex.Z) / CELL), floor((p.Z + ex.Z) / CELL)
 		if not (x1 - x0 < 1000 and z1 - z0 < 1000) or (x1 - x0 + 1) * (z1 - z0 + 1) > 100 then
@@ -904,7 +904,9 @@ return function(core: any)
 
 	table.insert(I.onEnterWorkspace, function(self: any)
 		local isa = self._c.isa
-		if isa.BasePart then
+		if isa.Terrain then
+			return -- a part by class, and nowhere: there is no ground of that kind here
+		elseif isa.BasePart then
 			local cf = rawget(self._p, "CFrame") or IDENTITY
 			local b: any = {
 				part = self,
@@ -997,25 +999,23 @@ return function(core: any)
 
 	-- ── who counts ──────────────────────────────────────────────────────────
 
-	local filterMeta = {}
-	--[[ The set of a RaycastParams' list, made once for every list. ]]
+	--[[ The set of a RaycastParams' list, made once for every list that is put into one. ]]
 	local function filterSet(params: any): { [any]: boolean }?
-		local list = rawget(params, "FilterDescendantsInstances")
-		if not list then
+		local set = rawget(params, "_set")
+		if set then
+			return set
+		end
+		local list = rawget(params, "_list")
+		if not list or #list == 0 then
 			return nil
 		end
-		if rawget(params, "_list") == list then
-			return rawget(params, "_set")
-		end
-		local set = {}
+		set = {}
 		for _, instance in list do
 			set[instance] = true
 		end
-		rawset(params, "_list", list)
 		rawset(params, "_set", set)
 		return set
 	end
-	W.filterMeta = filterMeta
 
 	local function under(part: any, set: { [any]: boolean }): boolean
 		local at = part
@@ -1152,6 +1152,9 @@ return function(core: any)
 		stampNow += 1
 		local stamp = stampNow
 		local best, bestT = nil, 1.0000001
+		local collideOnly = current.collideOnly
+		local e: vector = o + d
+		local low: vector, high: vector = vmin(o, e), vmax(o, e)
 		for _, b in wide do
 			local t = meet(b, o, d, thick and thick(b))
 			if t < bestT and counts(b) then
@@ -1161,7 +1164,8 @@ return function(core: any)
 
 		if thick then
 			-- Every square under the way, with the thing's own size round it.
-			local e = o + d
+			local round = ONE * reach
+			low, high = low - round, high + round
 			local x0, x1 = floor((min(o.X, e.X) - reach) / CELL), floor((max(o.X, e.X) + reach) / CELL)
 			local z0, z1 = floor((min(o.Z, e.Z) - reach) / CELL), floor((max(o.Z, e.Z) + reach) / CELL)
 			for x = x0, x1 do
@@ -1171,6 +1175,10 @@ return function(core: any)
 						for _, b in list do
 							if b.stamp ~= stamp then
 								b.stamp = stamp
+								local gap: vector = vmax(b.low - high, low - b.high)
+								if gap.X > 0 or gap.Y > 0 or gap.Z > 0 or not b.query or (collideOnly and not b.collide) then
+									continue
+								end
 								local t = meet(b, o, d, thick(b))
 								if t < bestT and counts(b) then
 									best, bestT = b, t
@@ -1194,6 +1202,10 @@ return function(core: any)
 					for _, b in list do
 						if b.stamp ~= stamp then
 							b.stamp = stamp
+							local gap: vector = vmax(b.low - high, low - b.high)
+							if gap.X > 0 or gap.Y > 0 or gap.Z > 0 or not b.query or (collideOnly and not b.collide) then
+								continue
+							end
 							local t = meet(b, o, d)
 							if t < bestT and counts(b) then
 								best, bestT = b, t

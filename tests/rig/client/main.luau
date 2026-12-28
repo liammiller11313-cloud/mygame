@@ -493,16 +493,28 @@ for _, known in S.errors do
 		print(string.format("      (%d times: %s)", known.count, string.sub(known.message, 1, 120)))
 	end
 end
-for _, known in E.env.warnings do
-	if not string.find(known.message, "FAILED", 1, true) then
-		print(
-			string.format(
-				"WARN %s%s",
-				if known.count > 1 then known.count .. " times: " else "",
-				string.sub(string.gsub(known.message, "\n", " / "), 1, 300)
+-- What the game warned about on its own account, each once, the first twenty.
+local warned = 0
+for _, each in E.env.warnings do
+	if
+		not string.find(each.message, "FAILED", 1, true)
+		and not string.find(each.message, "tests/rig/", 1, true)
+	then
+		warned += 1
+		if warned <= 20 or loud then
+			local line = string.gsub(each.message, "%s*\n%s*", " / ")
+			print(
+				string.format(
+					"WARN %s%s",
+					if each.count > 1 then each.count .. " times: " else "",
+					string.sub(line, 1, 300)
+				)
 			)
-		)
+		end
 	end
+end
+if warned > 20 and not loud then
+	print(string.format("WARN and %d more (v=1 says them all)", warned - 20))
 end
 for name, times in E.A.missing do
 	print(string.format("ENGINE has no %s, asked %d times", name, times))

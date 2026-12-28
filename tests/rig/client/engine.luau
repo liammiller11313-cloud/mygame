@@ -73,6 +73,23 @@ return function(setup)
 		local items = (Enum :: any)[old[1]].items
 		items[old[2]] = items[old[2]] or items[old[3]]
 	end
+	-- v["X"] with a name that is only known when it runs: Luau asks the metatable for that, Roblox answers it.
+	local vectors = getmetatable(T.Vector3.zero :: any)
+	if vectors and not pcall(function()
+		return (T.Vector3.zero :: any)[string.upper("x")]
+	end) then
+		local others = vectors.__index
+		vectors.__index = function(v, key)
+			if key == "X" or key == "x" then
+				return v.X
+			elseif key == "Y" or key == "y" then
+				return v.Y
+			elseif key == "Z" or key == "z" then
+				return v.Z
+			end
+			return others(v, key)
+		end
+	end
 	-- An instance without any attribute answers nil. (core/instance.luau said false when this was written.)
 	A.define("Instance", {
 		GetAttribute = function(self, name: string)

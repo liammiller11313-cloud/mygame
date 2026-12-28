@@ -1,6 +1,6 @@
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/docs/ARCHITECTURE.md saving/tree/docs/ARCHITECTURE.md
 --- base/docs/ARCHITECTURE.md	2026-12-28 04:15:40.000000000 +0000
-+++ saving/tree/docs/ARCHITECTURE.md	2026-12-28 04:34:53.113637060 +0000
++++ saving/tree/docs/ARCHITECTURE.md	2026-12-28 04:41:59.961441900 +0000
 @@ -2254,6 +2254,61 @@
  walking slowly through, and a loadout that could carry a kit turns Dollars into a
  purchase of survivability rather than of preference.
@@ -56,7 +56,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/docs/AR
 +**Unknown is not wrong.** A look or a badge this build has never heard of is kept unread and written back as it was,
 +worn or not, and no screen is told of it.
 +
-+`tests/rig/scenarios/saving_worlds.py` plays all of this through with the real code of alpha 74, 75, 76 and 79z on
++`tests/rig/worlds/saving_worlds.py` plays all of this through with the real code of alpha 74, 75, 76 and 79z on
 +one DataStore. `scripts/economy.py` holds the prices against an hour a day: the first card in the first evenings, and
 +not everything in a week.
 +
@@ -1625,10 +1625,346 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/ser
  	--[[ The settings screen's choices, for the next visit. A store of its own, so
  	     it waits for nothing here and nothing waits for it. ]]
  	"Economy/SettingsStore",
-diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenarios/saving_worlds.luau saving/tree/tests/rig/scenarios/saving_worlds.luau
---- base/tests/rig/scenarios/saving_worlds.luau	1970-01-01 00:00:00.000000000 +0000
-+++ saving/tree/tests/rig/scenarios/saving_worlds.luau	2026-12-28 04:37:34.341621734 +0000
-@@ -0,0 +1,1219 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenarios/saving_rounds.luau saving/tree/tests/rig/scenarios/saving_rounds.luau
+--- base/tests/rig/scenarios/saving_rounds.luau	1970-01-01 00:00:00.000000000 +0000
++++ saving/tree/tests/rig/scenarios/saving_rounds.luau	2026-12-28 04:43:07.723500262 +0000
+@@ -0,0 +1,282 @@
++--[[
++	saving_rounds — the whole server, with a player whose profile alpha 79z wrote: nothing old is lost, a card is
++	bought and worn through the real remotes, rounds and a match go into the history, somebody leaves in the middle
++	and comes back, and a second server has all of it.
++]]
++
++-- As 79z's own ProfileService wrote it (saving_worlds makes one the same way).
++local OLD = {
++	abilities = {
++		Shield = true,
++	},
++	abilitySlots = {
++		"",
++		"",
++	},
++	accent = "",
++	active = 2,
++	callsign = "survivor",
++	codeWeapons = {},
++	dollars = 14845,
++	lifetime = {
++		bestRevives = 7,
++		bestRound = 7,
++		bestWave = 7,
++		bossKills = 7,
++		campaignWins = 7,
++		escBackrooms = 7,
++		escClinton = 7,
++		escCrossroads = 7,
++		escZombieville = 7,
++		fastestEscape = 7,
++		headshots = 7,
++		kills = 7,
++		revives = 7,
++		rounds = 7,
++		specialKills = 7,
++		victories = 7,
++		weeklies = 7,
++	},
++	loadoutNames = {
++		"LOADOUT 1",
++		"NIGHT KIT",
++		"LOADOUT 3",
++	},
++	loadouts = {
++		{
++			Ability1 = "",
++			Ability2 = "",
++			Melee = "Knife",
++			Primary = "UMP45",
++			Secondary = "M1911A1",
++		},
++		{
++			Ability1 = "",
++			Ability2 = "",
++			Melee = "Knife",
++			Primary = "UMP45",
++			Secondary = "M1911A1",
++		},
++		{
++			Ability1 = "",
++			Ability2 = "",
++			Melee = "Knife",
++			Primary = "UMP45",
++			Secondary = "M1911A1",
++		},
++	},
++	loginClaimedDay = 20700,
++	loginStreak = 1,
++	owned = {
++		Knife = true,
++		M1911A1 = true,
++		M4A1 = true,
++		UMP45 = true,
++	},
++	passGrants = {},
++	passTier = 1,
++	questDay = 20700,
++	questWeek = 0,
++	quests = {},
++	redeemed = {},
++	scrip = 3980,
++	smith = {
++		guns = {
++			M4A1 = {
++				charm = "Wally",
++				name = "OLD FAITHFUL",
++				paint = "Tiger",
++				parts = {
++					Muzzle = "Suppressor",
++				},
++				xp = 30210,
++			},
++			UMP45 = {
++				xp = 800,
++			},
++		},
++		owned = {
++			BoughtTiger = true,
++			BoughtWally = true,
++			Suppressor = true,
++			Tiger = true,
++			Wally = true,
++		},
++		terms = 2,
++	},
++	tourPaid = true,
++	version = 1,
++	weaponKills = {
++		Knife = 5,
++		M4A1 = 700,
++		UMP45 = 80,
++	},
++	weekly = {},
++	xp = 60000,
++}
++
++local STORE = "FL_Profiles_v1"
++
++local function same(a: any, b: any, path: string): string?
++	if type(a) ~= "table" or type(b) ~= "table" then
++		return if a == b then nil else string.format("%s: %s and %s", path, tostring(a), tostring(b))
++	end
++	for key, value in a do
++		local problem = same(value, b[key], path .. "." .. tostring(key))
++		if problem then
++			return problem
++		end
++	end
++	for key in b do
++		if a[key] == nil then
++			return path .. "." .. tostring(key) .. " is new"
++		end
++	end
++	return nil
++end
++
++return {
++	seconds = 1500,
++	run = function(S)
++		local function profileOf(client: any): any
++			return S.E.peek(STORE, "player_" .. client.userId)
++		end
++		local function synced(client: any): any
++			return client.last.ProfileSynced and client.last.ProfileSynced[1]
++		end
++		local function loaded(client: any): any
++			local profiles = S.service("ProfileService")
++			S.till(function()
++				return profiles:isReady(client.player)
++			end, 30, client.name .. " has a profile")
++			S.expect(not profiles:isDegraded(client.player), "%s has a blank one", client.name)
++			return profiles
++		end
++		local function press(client: any, id: string): any
++			client.last.PurchaseResult = nil
++			client.fire("BuyLook", id)
++			S.till(function()
++				return client.last.PurchaseResult
++			end, 3, "an answer about " .. id)
++			return client.last.PurchaseResult and client.last.PurchaseResult[1] or {}
++		end
++
++		-- An old profile, only looked at.
++		S.E.poke(STORE, "player_5001", OLD)
++		local ana = S.join("Ana", { userId = 5001 })
++		local profiles = loaded(ana)
++		S.wait(2)
++		local sent = synced(ana)
++		S.expect(sent and next(sent.badges) == nil and #sent.history == 0 and next(sent.looks.worn) == nil, "the new fields are not empty")
++		S.expect(sent and sent.looks.owned.CardClinton == true and sent.looks.owned.CardNeon == nil, "what the record earns is not had")
++		S.expect(ana.attr("FL_WornCard") == "", "the card is %s", tostring(ana.attr("FL_WornCard")))
++		S.leave(ana)
++		S.wait(3)
++		local after = profileOf(ana)
++		-- A new day has its own orders: the only thing a visit alone changes.
++		for _, name in { "quests", "questDay", "weekly", "questWeek" } do
++			after[name] = OLD[name]
++		end
++		local problem = same(OLD, after, "profile")
++		S.expect(problem == nil, "a visit changed something: %s", tostring(problem))
++
++		-- Bought and put on.
++		ana = S.join("Ana", { userId = 5001 })
++		loaded(ana)
++		S.wait(2)
++		local scrip = ana.get("Player", "Scrip")
++		local answer = press(ana, "CardMovieTicket")
++		S.expect(answer.ok == true and answer.price == 120, "not bought: %s", tostring(answer.reason))
++		S.expect(ana.get("Player", "Scrip") == scrip - 120, "paid %s", tostring(scrip - ana.get("Player", "Scrip")))
++		answer = press(ana, "CardMovieTicket")
++		S.expect(answer.ok == false and ana.get("Player", "Scrip") == scrip - 120, "bought twice")
++		ana.fire("WearLook", "Card", "CardMovieTicket")
++		ana.fire("WearLook", "Color", "ColorMint")
++		profiles:earnBadge(ana.player, "FirstLight")
++		S.wait(0.5)
++		ana.fire("WearLook", "Badges", "FirstLight,BigGame")
++		S.wait(1)
++		S.expect(ana.attr("FL_WornCard") == "CardMovieTicket", "the card is %s", tostring(ana.attr("FL_WornCard")))
++		S.expect(ana.attr("FL_WornColor") == "", "a color that was not bought is worn")
++		S.expect(ana.attr("FL_WornBadges") == "FirstLight", "the badges are %s", tostring(ana.attr("FL_WornBadges")))
++		S.expect(synced(ana).looks.worn.Card == "CardMovieTicket" and synced(ana).badges.FirstLight == true, "the screen was not told")
++
++		-- A round that is won, with somebody who goes in the middle.
++		local ben, cat, reader = S.join("Ben"), S.join("Cat"), nil
++		local clients = S.round({ map = "Clinton", clients = { ana, ben, cat } })
++		reader = S.join("Dan")
++		for _, c in clients do
++			c.fight({ home = c.root().Position, sway = 1.2 })
++		end
++		S.ready(clients)
++		local GA = S.lib("Net/Attributes").Game
++		S.till(function()
++			return (S.attr(GA.WaveIndex) or 0) >= 1 and (ben.get("Player", "RoundKills") or 0) > 0 and (ana.get("Player", "RoundKills") or 0) > 0
++		end, 200, "a wave and a kill each")
++		local kills = ben.get("Player", "RoundKills")
++		S.leave(ben)
++		S.wait(3)
++		local rows = profileOf(ben).history
++		S.expect(rows and #rows == 1 and rows[1].won == false and rows[1].kills >= kills and rows[1].mode == "Classic" and rows[1].map == "Clinton" and rows[1].wave >= 1, "Ben has no row of what he left")
++		cat.fire("LeaveMatch")
++		S.wait(1)
++		S.expect(#profiles:getHistory(cat.player) == 1 and not profiles:getHistory(cat.player)[1].won, "Cat has no row of what she left")
++		kills = ana.get("Player", "RoundKills")
++		S.service("RoundService"):endRound("Victory")
++		S.wait(2)
++		rows = synced(ana).history
++		S.expect(#rows == 1 and rows[1].won == true and rows[1].kills >= kills and rows[1].difficulty ~= nil, "Ana's row is wrong")
++		S.expect(#profiles:getHistory(cat.player) == 1, "Cat has %d rows", #profiles:getHistory(cat.player))
++		S.expect(#profiles:getHistory(reader.player) == 0, "who never played has a round")
++		S.leave(cat)
++		S.leave(reader)
++		ana.rest()
++
++		-- The server goes down, and the next one has it all.
++		local before = profiles:getLooks(ana.player)
++		S.restart()
++		ana = S.join("Ana", { userId = 5001 })
++		profiles = loaded(ana)
++		S.wait(2)
++		problem = same(before, profiles:getLooks(ana.player), "looks")
++		S.expect(problem == nil, "after a restart %s", tostring(problem))
++		S.expect(ana.attr("FL_WornCard") == "CardMovieTicket" and ana.attr("FL_WornBadges") == "FirstLight", "not worn any more")
++		S.expect(#profiles:getHistory(ana.player) == 1, "the round is gone")
++
++		-- A match of two halves.
++		ben = S.join("Ben", { userId = ben.userId })
++		local eve, fox = S.join("Eve"), S.join("Fox")
++		clients = S.round({ mode = "Versus", clients = { ana, ben, eve, fox }, map = "Clinton" })
++		GA = S.lib("Net/Attributes").Game
++		local versus, round = S.service("VersusService"), S.service("RoundService")
++		for half = 1, 2 do
++			S.till(function()
++				return round:isRunning() and versus:getHalf() == half
++			end, 120, "half " .. half)
++			S.ready(clients)
++			S.till(function()
++				return round:getWaveIndex() >= 1 and S.attr(GA.RoundState) == "InProgress"
++			end, 200, "the first wave of half " .. half)
++			S.wait(half * 15)
++			round:endRound("TeamWipe")
++			S.wait(1)
++			if half == 1 then
++				S.expect(#profiles:getHistory(ana.player) == 1, "a row at half time")
++			end
++		end
++		local a, b = profiles:getHistory(ana.player), profiles:getHistory(ben.player)
++		S.expect(#a == 2 and #b == 2 and a[1].mode == "Versus" and a[1].difficulty == nil, "the match is %d and %d rows", #a, #b)
++		local won = 0
++		for _, c in clients do
++			local rows = profiles:getHistory(c.player)
++			S.expect(rows[1] and rows[1].mode == "Versus", "%s has no row of the match", c.name)
++			won += if rows[1] and rows[1].won then 1 else 0
++			S.expect((rows[1] and rows[1].won) == (versus:getSide(c.player) == versus:getSide(ana.player)) == a[1].won, "%s is on the wrong side of it", c.name)
++		end
++		S.expect(won == 2, "%d of four have won it", won)
++		S.leave(ana)
++		S.leave(ben)
++		S.wait(4)
++		S.expect(#profileOf(ana).history == 2 and profileOf(ana).lock == nil, "not saved at the end")
++	end,
++}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/saving_mirror.luau saving/tree/tests/rig/scenes/saving_mirror.luau
+--- base/tests/rig/scenes/saving_mirror.luau	1970-01-01 00:00:00.000000000 +0000
++++ saving/tree/tests/rig/scenes/saving_mirror.luau	2026-12-28 04:43:44.838245468 +0000
+@@ -0,0 +1,46 @@
++--[[
++	saving_mirror — this client's copy of the cards, badges and rounds: there before anything has come, as it was sent
++	afterwards, whole when what was sent is not, and told of to whoever listens.
++]]
++
++local profile = Registry.find("ProfileController")
++
++menu()
++local none = profile:getLooks()
++expect(type(none.owned) == "table" and type(none.worn) == "table", "looks before there are any")
++expect(next(profile:getBadges()) == nil and #profile:getHistory() == 0, "no badges and no rounds from a server without them")
++
++local told = 0
++profile.changed:connect(function()
++	told += 1
++end)
++local row = { mode = "Classic", map = "Clinton", difficulty = "Hard", wave = 15, won = true, kills = 212, revives = 3, when = 1767225600 }
++who({
++	extra = {
++		looks = { owned = { CardNeon = true, CardAlpha = true }, worn = { Card = "CardNeon", Badges = "BigGame" } },
++		badges = { BigGame = true },
++		history = { row, row },
++	},
++})
++run(0.3)
++expect(profile:getLooks().owned.CardNeon == true and profile:getLooks().worn.Card == "CardNeon", "the cards")
++expect(profile:getLooks().worn.Badges == "BigGame" and profile:getBadges().BigGame == true, "the badges")
++expect(#profile:getHistory() == 2 and profile:getHistory()[1].kills == 212, "the rounds")
++expect(told > 0, "whoever listens is told")
++
++for _, junk in { 5, "text", { owned = 3, worn = "CardNeon" } } :: { any } do
++	who({ extra = { looks = junk, badges = 7, history = "none" } })
++	run(0.2)
++	local looks = profile:getLooks()
++	expect(type(looks.owned) == "table" and type(looks.worn) == "table", "tables, whatever came")
++	expect(type(profile:getBadges()) == "table" and type(profile:getHistory()) == "table", "and these two")
++end
++
++-- The answer to BuyLook comes by the way of every purchase.
++local answer: any = nil
++profile.purchaseAnswered:connect(function(id, ok, reason)
++	answer = { id, ok, reason }
++end)
++hear("PurchaseResult", { itemId = "CardNeon", ok = false, reason = "40 MORE ◈" })
++run(0.2)
++expect(answer and answer[1] == "CardNeon" and answer[2] == false and answer[3] == "40 MORE ◈", "the reason comes through as it was said")
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/worlds/saving_worlds.luau saving/tree/tests/rig/worlds/saving_worlds.luau
+--- base/tests/rig/worlds/saving_worlds.luau	1970-01-01 00:00:00.000000000 +0000
++++ saving/tree/tests/rig/worlds/saving_worlds.luau	2026-12-28 04:42:42.909512204 +0000
+@@ -0,0 +1,1224 @@
 +--[[
 +	saving_worlds — several servers at once on one DataStore, each running the build it is given, to see what becomes
 +	of a profile that goes from one to the other.
@@ -1638,7 +1974,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +	here takes what Roblox takes and nothing else: a value goes through JSON on the way in and out, and one that
 +	JSON cannot hold (NaN, a table with holes and names, a table in itself) is an error, as it is there.
 +
-+	    python3 -I tests/rig/scenarios/saving_worlds.py
++	    python3 -I tests/rig/worlds/saving_worlds.py
 +
 +	ARGS: the folder of the rig, this tree, "immediate" or "deferred" (when the handlers of an event run, which is
 +	a switch of the place), and then name=folder for each older build. One of them has to be z79.
@@ -1969,8 +2305,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +	if p.grantOnBench then
 +		p:grantOnBench(player, "Tiger")
 +		p:grantOnBench(player, "Suppressor")
-+		p:addGunXp(player, "M4A1", 5000)
-+		p:setBuild(player, "M4A1", { paint = "Tiger", parts = {} })
++		p:grantOnBench(player, "Wally")
++		p:addGunXp(player, "M4A1", 90000)
++		check("a build", p:setBuild(player, "M4A1", { paint = "Tiger", charm = "Wally", parts = { Muzzle = "Suppressor" } }))
 +		p:setGunName(player, "M4A1", "OLD FAITHFUL", "OLD FAITHFUL")
 +	end
 +	w.leave(player)
@@ -2756,6 +3093,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +	run(2)
 +	check("lost, at once", #a.rows(one) == 1 and a.rows(one)[1].won == false and a.rows(one)[1].kills == 3)
 +	a.reach(3)
++	a.w.leave(one)
++	run(3)
++	check("as far as they were in it", #profileOf(1501).history == 1 and profileOf(1501).history[1].wave == 2)
++	one = a.come(1501)
 +	a.finish("Victory")
 +	check("and not again at the end", #a.rows(one) == 1 and #a.rows(two) == 1 and #a.rows(three) == 0)
 +	a.home()
@@ -2848,14 +3189,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +end
 +print(string.format("%d right, %d wrong, %d errors", passed, failed, #S.errors))
 +exit(if failed == 0 and #S.errors == 0 then 0 else 1)
-diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenarios/saving_worlds.py saving/tree/tests/rig/scenarios/saving_worlds.py
---- base/tests/rig/scenarios/saving_worlds.py	1970-01-01 00:00:00.000000000 +0000
-+++ saving/tree/tests/rig/scenarios/saving_worlds.py	2026-12-28 04:33:46.449680774 +0000
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/worlds/saving_worlds.py saving/tree/tests/rig/worlds/saving_worlds.py
+--- base/tests/rig/worlds/saving_worlds.py	1970-01-01 00:00:00.000000000 +0000
++++ saving/tree/tests/rig/worlds/saving_worlds.py	2026-12-28 04:41:59.957445240 +0000
 @@ -0,0 +1,53 @@
 +#!/usr/bin/env python3
 +"""Runs saving_worlds.luau: profiles that go from a server of this build to one of an older build and back.
 +
-+    python3 -I tests/rig/scenarios/saving_worlds.py [--rig FOLDER] [name=FOLDER ...]
++    python3 -I tests/rig/worlds/saving_worlds.py [--rig FOLDER] [name=FOLDER ...]
 +
 +The older builds are taken out of git, into a folder of their own that is gone afterwards. Where there is no git,
 +give them as name=FOLDER, each a folder with src/ and default.project.json in it; one of them has to be z79.

@@ -1210,6 +1210,29 @@ function T.finish(Enum: any)
 	overlap.MaxParts = 0
 	overlap.Tolerance = 0
 	local rayMetaP, overlapMeta = openType("RaycastParams", ray, paramMethods), openType("OverlapParams", overlap, paramMethods)
+	-- The list is copied as it is put in, as Roblox does: a table that is filled again later changes nothing until
+	-- it is put in again. `_list` is the copy, `_set` what the world makes of it.
+	for _, meta in { rayMetaP, overlapMeta } do
+		local index, newindex = meta.__index, meta.__newindex
+		meta.__index = function(self, key)
+			if key == "FilterDescendantsInstances" then
+				local list = rawget(self, "_list")
+				return if list then table.clone(list) else {}
+			end
+			return index(self, key)
+		end
+		meta.__newindex = function(self, key, value)
+			if key == "FilterDescendantsInstances" then
+				if type(value) ~= "table" or getmetatable(value) ~= nil then
+					error("Unable to cast " .. typeof(value) .. " to Objects", 2)
+				end
+				rawset(self, "_list", table.clone(value))
+				rawset(self, "_set", nil)
+				return
+			end
+			newindex(self, key, value)
+		end
+	end
 	T.RaycastParams = {
 		new = function()
 			return setmetatable({}, rayMetaP)

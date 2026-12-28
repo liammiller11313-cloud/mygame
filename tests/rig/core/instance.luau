@@ -365,6 +365,13 @@ return function(T: any, A: any, S: any)
 
 	--[[ Whether something is under Workspace or under the game, written on it and everything in it. ]]
 	local function settle(self, world: boolean, inGame: boolean)
+		if self._c.name == "Workspace" then
+			self._w, self._g = true, inGame
+			for _, child in table.clone(self._k) do
+				settle(child, true, inGame)
+			end
+			return
+		end
 		if self._w == world and self._g == inGame then
 			return
 		end

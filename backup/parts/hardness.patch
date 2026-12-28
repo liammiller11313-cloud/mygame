@@ -1064,8 +1064,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/ser
  		end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/server/Round/DifficultyVoteService.lua hardness/tree/src/server/Round/DifficultyVoteService.lua
 --- base/src/server/Round/DifficultyVoteService.lua	1970-01-01 00:00:00.000000000 +0000
-+++ hardness/tree/src/server/Round/DifficultyVoteService.lua	2026-12-28 04:28:35.862661497 +0000
-@@ -0,0 +1,500 @@
++++ hardness/tree/src/server/Round/DifficultyVoteService.lua	2026-12-28 04:44:05.205447021 +0000
+@@ -0,0 +1,511 @@
 +--!nonstrict
 +--[[
 +	DifficultyVoteService — the vote on how hard the round is to be: EASY, MEDIUM, HARD or DEVIL.
@@ -1127,6 +1127,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/ser
 +-- The most this can be open for one round, however often it is closed and opened again, and the least it opens for.
 +local LONGEST = 30
 +local SHORTEST = 3
++-- How long nobody has to want a round before that count begins again: picking and unpicking is not a new lobby.
++local NEW_LOBBY = 10
 +
 +--[[ How often one player may vote. Each accepted vote goes out to everybody, and alternating between two of them is
 +     never the same vote twice (MapVoteService has the same). ]]
@@ -1145,6 +1147,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/ser
 +local decided: string? = nil
 +local decidedByVote = false -- somebody voted for it
 +local shownUntil = 0
++local quietSince: number? = nil -- since when nobody has picked a mode
 +local sent = "" -- what the screens were last told, so that they are told when it changes
 +local accumulator = 0
 +
@@ -1438,7 +1441,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/ser
 +     what the clock on the screens has to say. 0 when nothing is waited for. While the map is still being voted on, it is
 +     what this will take after it. ]]
 +function DifficultyVoteService:heldUntil(mode: string, at: number): number
-+	if not HardnessConfig.Modes[mode] or not (asks()) then
++	-- (Not `asks`: that wants to know the lobby's state, and this is a part of it.)
++	if not HardnessConfig.Enabled or not HardnessConfig.Modes[mode] then
 +		return 0
 +	end
 +	if active then
@@ -1488,11 +1492,18 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/ser
 +
 +	if lobby and not settled then
 +		-- Nobody is going into a round any more, and the next ones who are have not been asked.
-+		if active or decided or spent > 0 or next(votes) then
++		quietSince = quietSince or serverNow()
++		if active or decided or next(votes) then
++			local before = spent + (if active then serverNow() - openedAt else 0)
 +			forget()
++			spent = before
++		end
++		if serverNow() - (quietSince :: number) >= NEW_LOBBY then
++			spent = 0
 +		end
 +		return
 +	end
++	quietSince = nil
 +	if active then
 +		if not wants or #voters() == 0 then
 +			close()
@@ -2108,3 +2119,824 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/sha
  	"DifficultyVoteState", -- S->C {open: boolean, endsAt: number, votes: {{userId: number, id: string}}, voters: number, alone: boolean, winner: string?}
  	"CastDifficultyVote", -- C->S (id: string)
  	"MapLoading", -- {mapId: string, phase: string}  "Unload" | "Load" | "Ready"
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenarios/hardness_alone.luau hardness/tree/tests/rig/scenarios/hardness_alone.luau
+--- base/tests/rig/scenarios/hardness_alone.luau	1970-01-01 00:00:00.000000000 +0000
++++ hardness/tree/tests/rig/scenarios/hardness_alone.luau	2026-12-28 04:48:45.880381524 +0000
+@@ -0,0 +1,138 @@
++--[[
++	hardness_alone — one player through a whole Classic round (GameModeConfig.Alone), who is kept up by the server so that
++	every wave is seen. What comes at him is written down as it is put into the world, and held against what he was
++	promised: one special at a time, never one who holds people within HolderGap of another, his first three waves
++	each from one side and from in front, and a medkit within reach when none lies about.
++
++	`players=2` and an older tree run as well and only say what they saw. `difficulty=Devil`, `map=Crossroads`.
++]]
++
++return {
++	seconds = 1500,
++	run = function(S)
++		local players = S.opt("players", 1)
++		local Modes = S.lib("Config/GameModeConfig")
++		local rules = (Modes :: any).Alone
++		local holds = { Hunter = true, Jockey = true, Charger = true, Tongue = true }
++		local clients = S.round({ map = S.opt("map", "Zombieville"), players = players })
++		local director, infected = S.service("DirectorService"), S.service("InfectedService")
++		local survivors = S.service("SurvivorService")
++		if S.opt("difficulty", nil) then
++			director:setDifficulty(S.opt("difficulty", nil))
++		end
++		local me = clients[1]
++		local promised = rules ~= nil and players == 1
++
++		local wave = 0
++		local sides: { [number]: { vector } } = {}
++		local specials, holders, close, most, together = 0, 0, 0, 0, 0
++		local lastHolder = -math.huge -- when one was last up
++		local spawn = infected.spawn
++		function infected:spawn(kind, position, ...)
++			local model = spawn(self, kind, position, ...)
++			local root = me.root()
++			if model and root and S.attr("FL_WavePhase") == "Active" then
++				if kind == "Common" then
++					sides[wave] = sides[wave] or {}
++					local way = (position - root.Position) * vector.create(1, 0, 1)
++					table.insert(sides[wave], vector.normalize(way))
++				elseif not S.lib("Config/InfectedConfig").get(kind).isBoss then
++					specials += 1
++					if holds[kind] then
++						holders += 1
++						if S.now() - lastHolder < 20 then
++							close += 1
++						end
++						if promised then
++							S.expect(S.now() - lastHolder >= rules.HolderGap - 1, "wave %d: a %s %.0f s after the last one who holds", wave, kind, S.now() - lastHolder)
++							S.expect(wave >= Modes.headcountRow(1).holdersFrom, "a %s in wave %d", kind, wave)
++						end
++					end
++				end
++			end
++			return model
++		end
++
++		for _, c in clients do
++			c.fight({ home = c.root().Position, sway = 1.5 })
++		end
++		S.ready(clients)
++		local ended
++		me.on("RoundEnded", function()
++			ended = true
++		end)
++		local up, looks = 0, 0
++		while not ended and S.now() < 1450 do
++			S.wait(0.25)
++			wave = S.attr("FL_WaveIndex")
++			local now, held = 0, 0
++			for kind in { Hunter = 1, Jockey = 1, Charger = 1, Tongue = 1, Boomer = 1, Spitter = 1 } do
++				local n = infected:getCount(kind)
++				now += n
++				if holds[kind] then
++					held += n
++				end
++			end
++			if held > 0 then
++				lastHolder = S.now()
++			end
++			most, together = math.max(most, now), math.max(together, held)
++			if S.attr("FL_WavePhase") == "Active" then
++				up, looks = up + infected:getCount("Common"), looks + 1
++			end
++			for _, c in clients do
++				local state = c.state()
++				if state == "Incapacitated" or state == "LedgeHanging" then
++					survivors:revive(c.player, nil)
++				elseif state == "Healthy" or state == "Hurt" then
++					survivors:heal(c.player, 25, false, nil)
++				elseif state == "Dead" then
++					survivors:spawnSurvivor(c.player)
++				end
++			end
++		end
++		S.expect(ended, "the round is not over")
++
++		for number = 1, 3 do
++			local list = sides[number] or {}
++			local furthest = 0
++			for _, a in list do
++				for _, b in list do
++					furthest = math.max(furthest, math.deg(math.acos(math.clamp(vector.dot(a, b), -1, 1))))
++				end
++			end
++			S.log("wave %d: %d Commons, %.0f degrees between the two furthest apart", number, #list, furthest)
++			if promised then
++				S.expect(#list >= 3, "wave %d has %d Commons", number, #list)
++				S.expect(furthest < 90, "wave %d comes from two sides, %.0f degrees apart", number, furthest)
++			end
++		end
++		if promised then
++			S.expect(most <= 1, "%d specials at once", most)
++		end
++
++		-- A restock with nothing lying about puts a medkit out first, every time.
++		if promised then
++			local placer, level = S.service("ItemPlacer"), S.service("LevelService")
++			local without = 0
++			survivors:spawnSurvivor(me.player)
++			S.wait(2)
++			for _ = 1, 40 do
++				placer:clearPlaced()
++				level:restockItems()
++				local found = 0
++				for _, model in S.world():GetChildren() do
++					if model:GetAttribute("FL_Slot") == "Health" then
++						found += 1
++					end
++				end
++				without += if found == 0 then 1 else 0
++			end
++			S.expect(without == 0, "%d of 40 restocks had no medkit", without)
++		end
++		S.log(
++			"%d players: %d specials in the round, %d of them hold (%d within 20 s of another), up to %d at once and %d holding; %.1f Commons up on average; %d kills",
++			players, specials, holders, close, most, together, up / math.max(looks, 1), me.get("Player", "RoundKills") or 0
++		)
++	end,
++}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenarios/hardness_numbers.luau hardness/tree/tests/rig/scenarios/hardness_numbers.luau
+--- base/tests/rig/scenarios/hardness_numbers.luau	1970-01-01 00:00:00.000000000 +0000
++++ hardness/tree/tests/rig/scenarios/hardness_numbers.luau	2026-12-28 04:45:39.878310273 +0000
+@@ -0,0 +1,259 @@
++--[[
++	hardness_numbers — every number of every row of HardnessConfig, at the place where it is spent.
++
++	Asked of the running services themselves and not of the config: the Director's targets, waits, walls and panics by
++	wave and headcount, the health of every special and boss, what a hit costs, how much a restock lays out.
++
++	`list=1` prints them all ("N name value"), for holding two trees side by side: MEDIUM has to be to the last digit
++	what it was in alpha 79z, where there was no HardnessConfig. This runs there as well (`Normal` was its name):
++
++	    python3 -I tests/rig/server.py <79z> .../hardness_numbers.luau list=1 | grep "^N" > a
++	    python3 -I tests/rig/server.py <tree> .../hardness_numbers.luau list=1 | grep "^N" > b ; diff a b
++]]
++
++return {
++	seconds = 500,
++	config = { maps = "Zombieville" },
++	run = function(S)
++		local listed = S.opt("list", nil) ~= nil
++		local Modes = S.lib("Config/GameModeConfig")
++		local Infected = S.lib("Config/InfectedConfig")
++		local Types = S.lib("Types")
++		local WaveShape = S.module("Director/WaveShape")
++		local director, infected = S.service("DirectorService"), S.service("InfectedService")
++		local survivors, damage = S.service("SurvivorService"), S.service("DamageService")
++		local level, placer = S.service("LevelService"), S.service("ItemPlacer")
++		local new = pcall(S.lib, "Config/HardnessConfig") and director:getDifficultyProfile().supplies ~= nil
++		local names = if new then { "Easy", "Medium", "Hard", "Devil" } else { "Normal" }
++
++		local clients = S.round({ map = "Zombieville", players = 2 })
++		S.ready(clients)
++		S.till(function()
++			return S.attr("FL_WavePhase") == "Active"
++		end, 90, "the first wave")
++		S.wait(1)
++		-- From here on only this scenario speaks to the Director.
++		local round = S.service("RoundService")
++		round._step = function() end
++		director._tick = function() end
++		infected:despawnAll()
++
++		local got: { [string]: number } = {}
++		local function say(difficulty: string, name: string, value: number)
++			got[difficulty .. " " .. name] = value
++			if listed and (difficulty == "Medium" or difficulty == "Normal") then
++				print(string.format("N %s %.10g", name, value))
++			end
++		end
++
++		-- The moods stand still, so that two runs can be compared.
++		local moods = S.service("DirectorTemperament")
++		function moods:getPopulationScale()
++			return 1
++		end
++		moods.getSpawnRateScale, moods.getSpecialIntervalScale = moods.getPopulationScale, moods.getPopulationScale
++		function moods:shouldFlank()
++			return false
++		end
++		local form = S.module("Round/TeamForm")
++		S.log("the team's form is %s, and of its specials %s", tostring(form.now()), tostring(form.special("Health")))
++
++		local headcount = 1
++		function survivors:getRosterCount()
++			return headcount
++		end
++		local queued = 0
++		local enqueue, count = director._enqueue, director._queuedCount
++		local survivor = clients[1].player
++		local PA = S.lib("Net/Attributes").Player
++
++		local function hit(attacker: any?, own: boolean?): number
++			local body = survivor.Character
++			local root = body.HumanoidRootPart
++			local before = { survivor:GetAttribute(PA.Health), survivor:GetAttribute(PA.TempHealth) or 0 }
++			damage:applyDamage(
++				body,
++				20,
++				Types.newDamageContext({
++					attacker = if own then survivor else nil,
++					attackerModel = attacker,
++					damageType = if own then "Explosive" else "Special",
++					region = "Torso",
++					hitPosition = root.Position,
++					hitNormal = vector.create(0, 0, 1),
++					direction = vector.create(0, 0, -1),
++					distance = 3,
++				})
++			)
++			local lost = before[1] + before[2] - survivor:GetAttribute(PA.Health) - (survivor:GetAttribute(PA.TempHealth) or 0)
++			survivors:heal(survivor, 100)
++			return lost
++		end
++
++		for _, name in names do
++			director:setDifficulty(name)
++			S.expect(S.attr("FL_Difficulty") == name, "the attribute says %s and not %s", tostring(S.attr("FL_Difficulty")), name)
++			S.wait(2.1) -- (79z kept what a hit costs for two seconds)
++
++			-- ── the Director ──
++			director._enqueue = function()
++				queued += 1
++				return true
++			end
++			director._queuedCount = function()
++				return queued
++			end
++			for players = 1, 8 do
++				headcount = players
++				local crew = Modes.headcountRow(players)
++				for _, wave in Modes.Waves do
++					director:setActive(true)
++					director:setWaveBudget({
++						populationScale = wave.populationScale * crew.population,
++						spawnRateScale = wave.spawnRateScale * crew.spawnRate,
++						maxSpecialsAlive = if wave.maxSpecialsAlive > 0
++							then math.max(1, math.floor(wave.maxSpecialsAlive * crew.specials + 0.5))
++							else 0,
++						specialInterval = wave.specialInterval / crew.specialPace,
++						waveIndex = wave.index,
++						isBreather = false,
++						headcount = players,
++					})
++					director._pressure = 1
++					local at = string.format("%dp w%d", players, wave.index)
++					for _, state in { "Relax", "BuildUp", "SustainPeak", "PeakFade" } do
++						director._state = state
++						say(name, at .. " target " .. state, director:_populationTarget())
++					end
++					say(name, at .. " specials at once", director:getWaveBudget().maxSpecialsAlive)
++					say(name, at .. " special wait", director:_specialIntervalMultiplier() * director:getWaveBudget().specialInterval)
++					director:beginShape(wave.duration, wave.shape, false, 1)
++					local shape = director:getShape()
++					say(name, at .. " special wait in its shape", director:_specialIntervalMultiplier() * director:getWaveBudget().specialInterval)
++					say(name, at .. " walls", shape.walls)
++					local now = director:_now()
++					shape.step, shape.at = "Warn", now - 100
++					WaveShape.step(director, shape, now)
++					say(name, at .. " a wall", shape.due)
++					-- And how many of it may be up at once: all the queue takes of a wall without an end.
++					shape.due, queued = 1000, 0
++					for _ = 1, 100 do
++						WaveShape.send(director, shape, now)
++					end
++					say(name, at .. " up at once", queued)
++					queued = 0
++					director._shape = nil
++				end
++				local panic = director._panic
++				panic.active, panic.wavesLeft, panic.nextWaveAt, panic.endsAt = true, 1, 0, director:_now() + 60
++				panic.position, panic.toldAt, queued = vector.zero, 1, 0
++				director:_updatePanic(director:_now())
++				say(name, players .. "p a panic's wave", queued)
++				queued, panic.active = 0, false
++			end
++			director._enqueue, director._queuedCount = enqueue, count
++
++			-- ── health ──
++			for players = 1, 8 do
++				headcount = players
++				for _, kind in { "Common", "Hunter", "Jockey", "Charger", "Tongue", "Boomer", "Spitter", "Witch", "Tank", "Metallic", "BacteriaMonster" } do
++					for _, tier in { "", "Apex", "Harbinger" } do
++						if tier ~= "" and kind ~= "Tank" and kind ~= "BacteriaMonster" then
++							continue
++						end
++						local model = infected:spawn(kind, vector.create(900, 20, 900), nil, if tier ~= "" then tier else nil)
++						if not S.expect(model, "no %s", kind) then
++							continue
++						end
++						if kind ~= "Common" then
++							say(name, string.format("%dp %s%s health", players, tier, kind), model.Humanoid.MaxHealth)
++						end
++						infected:despawnAll()
++					end
++				end
++			end
++			headcount = 2
++
++			-- ── what a hit costs ──
++			local hunter = infected:spawn("Hunter", vector.create(900, 20, 900))
++			say(name, "a hit of 20 from a Hunter", hit(hunter))
++			say(name, "20 from the world", hit(nil))
++			say(name, "20 from his own blast", hit(nil, true))
++			survivor:SetAttribute(PA.Difficulty, "RELAXED")
++			say(name, "a hit of 20 at PERSONAL DIFFICULTY RELAXED", hit(hunter))
++			survivor:SetAttribute(PA.Difficulty, "NORMAL")
++			infected:despawnAll()
++
++			-- ── what lies about ──
++			local laid, least = 0, math.huge
++			for _ = 1, 150 do
++				placer:clearPlaced()
++				local report = {}
++				level:restockItems(report)
++				local now = 0
++				for _, row in report.sections do
++					now += row.placed or 0
++				end
++				laid += now
++				least = math.min(least, now)
++			end
++			placer:clearPlaced()
++			got[name .. " supplies"] = laid / 150
++			S.log("%s: a restock lays out %.2f on average, and never fewer than %d", name, laid / 150, least)
++			S.expect(least >= 1, "%s has a restock with nothing in it", name)
++		end
++		if not new then
++			return
++		end
++
++		-- ── each row does what it says ──
++		local Hard = S.lib("Config/HardnessConfig")
++		local medium = "Medium "
++		for _, row in Hard.List do
++			local own = row.id .. " "
++			local function ratio(name: string): number
++				return got[own .. name] / got[medium .. name]
++			end
++			local function near(name: string, wanted: number, slack: number)
++				S.expect(math.abs(ratio(name) - wanted) <= slack, "%s, %s: %.3f of MEDIUM's, and the row says %.3f", row.id, name, ratio(name), wanted)
++			end
++			near("4p w10 target SustainPeak", row.populationScale, 0.03)
++			near("4p w10 a wall", row.populationScale, 0.03)
++			near("4p a panic's wave", row.populationScale, 0.05)
++			near("4p w9 special wait", row.specialInterval, 1e-6)
++			near("4p w9 special wait in its shape", row.specialInterval, 1e-6)
++			for _, kind in { "Hunter", "Jockey", "Charger", "Tongue", "Boomer", "Spitter" } do
++				near("3p " .. kind .. " health", row.specialHealth, 0.01)
++			end
++			for _, kind in { "Witch", "Tank", "ApexTank", "HarbingerTank", "Metallic", "BacteriaMonster" } do
++				near("3p " .. kind .. " health", row.bossHealth, 0.01)
++			end
++			near("a hit of 20 from a Hunter", row.infectedDamage, 0.03)
++			near("20 from the world", row.infectedDamage, 0.03)
++			near("20 from his own blast", row.friendlyFire / Hard.get("Medium").friendlyFire, 0.03)
++			S.expect(math.abs(ratio("supplies") - row.supplies) <= 0.08, "%s: supplies %.2f, and the row says %.2f", row.id, ratio("supplies"), row.supplies)
++			local eased = got[own .. "a hit of 20 at PERSONAL DIFFICULTY RELAXED"] / got[own .. "a hit of 20 from a Hunter"]
++			S.expect(
++				math.abs(eased - (if Hard.NoPersonal[row.id] then 1 else 0.45)) < 0.03,
++				"%s: PERSONAL DIFFICULTY leaves %.2f of a hit",
++				row.id,
++				eased
++			)
++			-- Somebody alone: one special at a time in any wave, and at most three more Commons at once than on EASY.
++			for _, wave in Modes.Waves do
++				S.expect(got[own .. "1p w" .. wave.index .. " specials at once"] <= 1, "%s: two specials for one player in wave %d", row.id, wave.index)
++			end
++			S.log(
++				"%s alone in wave 10: %d up at once, a wall of %d, a special after %.0f s; a team of four: %d, %d, %.0f s",
++				row.id,
++				got[own .. "1p w10 up at once"],
++				got[own .. "1p w10 a wall"],
++				got[own .. "1p w10 special wait in its shape"],
++				got[own .. "4p w10 up at once"],
++				got[own .. "4p w10 a wall"],
++				got[own .. "4p w10 special wait in its shape"]
++			)
++		end
++		S.expect(not director:setDifficulty("God") and director:getDifficulty() == "Devil", "the Director takes a difficulty that does not exist")
++	end,
++}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenarios/hardness_pay.luau hardness/tree/tests/rig/scenarios/hardness_pay.luau
+--- base/tests/rig/scenarios/hardness_pay.luau	1970-01-01 00:00:00.000000000 +0000
++++ hardness/tree/tests/rig/scenarios/hardness_pay.luau	2026-12-28 04:47:46.613483607 +0000
+@@ -0,0 +1,143 @@
++--[[
++	hardness_pay — what a won round pays for how hard it was, to whom, and once: Dollars, XP and Scrip as they arrive in
++	the profile, and what the client is told. Rounds are begun as players begin them and ended by RoundService's own end.
++]]
++
++return {
++	seconds = 6000,
++	run = function(S)
++		local Hard = S.lib("Config/HardnessConfig")
++		local Economy = S.lib("Config/EconomyConfig")
++		local XP = S.lib("Config/ProgressionConfig").Xp
++		local first = true
++
++		--[[ One round on `id`, ended with `outcome` after `waves` waves. `act(all)` runs in the last of them. Returns what
++		     each player got, by name. ]]
++		local function night(id, outcome, options)
++			options = options or {}
++			if not first then
++				S.restart()
++			end
++			first = false
++			local director = S.service("DirectorService")
++			local all = S.round({ map = "Crossroads", mode = options.mode or "Classic", players = options.players or 2 })
++			director:setDifficulty(id)
++			-- Nobody is hurt and nothing dies: what is paid is the round's end alone.
++			S.service("DamageService").applyDamage = function()
++				return S.lib("Types").blockedResult(100)
++			end
++			S.ready(all, 120)
++			local waves = options.waves or 2
++			S.till(function()
++				return S.attr("FL_WaveIndex") >= waves and S.attr("FL_WavePhase") == "Active"
++			end, 400, "wave " .. waves)
++			S.wait(1)
++			if options.act then
++				options.act(all)
++			end
++			local profiles = S.service("ProfileService")
++			local before = {}
++			for _, c in all do
++				before[c] = { profiles:getDollars(c.player), profiles:getScrip(c.player), profiles:getXp(c.player) }
++				c.last.RoundPayout, c.last.ProgressionAwarded = nil, nil
++			end
++			S.service("RoundService"):endRound(outcome)
++			S.wait(3)
++			local got = {}
++			for _, c in all do
++				local paid, award = c.last.RoundPayout, c.last.ProgressionAwarded
++				got[c.name] = {
++					dollars = profiles:getDollars(c.player) - before[c][1],
++					scrip = profiles:getScrip(c.player) - before[c][2],
++					xp = profiles:getXp(c.player) - before[c][3],
++					paid = paid and paid[1],
++					award = award and award[1],
++				}
++			end
++			-- A second end of the same round pays nobody.
++			S.service("RoundService"):endRound(outcome)
++			S.wait(1)
++			for _, c in all do
++				S.expect(
++					profiles:getDollars(c.player) - before[c][1] == got[c.name].dollars,
++					"%s was paid twice",
++					c.name
++				)
++			end
++			return got
++		end
++
++		night("Medium", "Victory") -- the first win of the day, which pays more
++		local medium = night("Medium", "Victory")
++		S.expect(medium.Ana.dollars == Economy.VictoryBonus + 2 * Economy.WaveBonus, "MEDIUM pays $%d", medium.Ana.dollars)
++		S.expect(medium.Ana.paid.night.hardness == "Medium" and medium.Ana.paid.night.extra == 0, "and says it has no extra")
++
++		for _, id in { "Easy", "Hard", "Devil" } do
++			local row = Hard.get(id)
++			local got = night(id, "Victory")
++			local dollars = math.floor(Economy.VictoryBonus * row.win + 0.5) - Economy.VictoryBonus
++			local xp = math.floor(XP.Victory * row.win + 0.5) - XP.Victory
++			for _, name in { "Ana", "Ben" } do
++				local one, plain = got[name], medium[name]
++				S.expect(one.dollars - plain.dollars == dollars, "%s: %s has $%+d of it, and not $%+d", id, name, one.dollars - plain.dollars, dollars)
++				S.expect(one.xp - plain.xp == xp, "%s: %s has %+d XP of it, and not %+d", id, name, one.xp - plain.xp, xp)
++				local levels = one.award.scrip - one.award.night.scrip
++				S.expect(one.scrip - levels == row.scrip, "%s: %s has %d Scrip of it", id, name, one.scrip - levels)
++				S.expect(one.scrip == one.award.scrip, "%s: the card says %d Scrip, and %d came", id, one.award.scrip, one.scrip)
++				S.expect(one.paid.night.hardness == id and one.paid.night.extra == dollars and one.paid.night.scrip == row.scrip, "%s: what RoundPayout says", id)
++				S.expect(one.award.night.hardness == id and one.award.night.extra == xp, "%s: what ProgressionAwarded says", id)
++				S.expect(one.paid.total == one.dollars, "%s: the total on the card is $%d and $%d came", id, one.paid.total, one.dollars)
++			end
++			S.log("%s: $%+d, %+d XP, %d Scrip", id, dollars, xp, row.scrip)
++		end
++
++		-- Lost: nothing for DEVIL.
++		local lost, plain = night("Devil", "TeamWipe"), night("Medium", "TeamWipe")
++		S.expect(lost.Ana.dollars == plain.Ana.dollars and lost.Ana.xp == plain.Ana.xp and lost.Ana.scrip == plain.Ana.scrip, "a lost DEVIL pays $%d, and a lost MEDIUM $%d", lost.Ana.dollars, plain.Ana.dollars)
++		S.expect(lost.Ana.paid.night.extra == 0 and lost.Ana.paid.night.scrip == 0, "and says so")
++
++		-- Won, with one of them dead and one on the floor.
++		local survivors
++		local got = night("Devil", "Victory", {
++			act = function(all)
++				survivors = S.service("SurvivorService")
++				survivors:kill(all[1].player)
++				S.wait(1)
++				S.expect(all[1].state() == "Dead", "Ana is %s", all[1].state())
++			end,
++		})
++		S.expect(got.Ana.dollars == medium.Ana.dollars and got.Ana.paid.night.scrip == 0, "whoever is dead has an ordinary win: $%d", got.Ana.dollars)
++		S.expect(got.Ben.dollars > medium.Ben.dollars, "and whoever is not has all of it: $%d", got.Ben.dollars)
++		got = night("Easy", "Victory", {
++			act = function(all)
++				S.service("SurvivorService"):kill(all[1].player)
++				S.wait(1)
++			end,
++		})
++		S.expect(got.Ana.dollars == got.Ben.dollars, "on EASY dying pays no more than living: $%d and $%d", got.Ana.dollars, got.Ben.dollars)
++
++		-- Came for the last wave.
++		got = night("Devil", "Victory", {
++			waves = 5,
++			act = function(all)
++				local late = S.join("Late")
++				S.wait(3)
++				late.fire("RequestMode", "Classic")
++				S.till(function()
++					return late.state() == "Healthy"
++				end, 90, "Late is let in at the next break")
++				S.till(function()
++					return S.attr("FL_WaveIndex") >= 6 and S.attr("FL_WavePhase") == "Active"
++				end, 60, "wave 6")
++				table.insert(all, late)
++			end,
++		})
++		S.expect(got.Late.dollars == Economy.VictoryBonus + 6 * Economy.WaveBonus, "who came for the last wave has today's win and no more: $%d", got.Late.dollars)
++		S.expect(got.Late.paid.night.scrip == 0 and got.Late.award.night.scrip == 0, "and no Scrip")
++		S.expect(got.Ana.paid.night.extra > 0 and got.Ana.paid.night.scrip == Hard.get("Devil").scrip, "and the others have theirs")
++
++		-- EVERY MAN FOR THEMSELVES has no difficulty, even if something had written one.
++		got = night("Devil", "Victory", { mode = "EveryMan", waves = 1 })
++		S.expect(got.Ana.paid.night == nil and got.Ana.award.night == nil, "there is no night in EVERY MAN FOR THEMSELVES")
++	end,
++}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenarios/hardness_vote.luau hardness/tree/tests/rig/scenarios/hardness_vote.luau
+--- base/tests/rig/scenarios/hardness_vote.luau	1970-01-01 00:00:00.000000000 +0000
++++ hardness/tree/tests/rig/scenarios/hardness_vote.luau	2026-12-28 04:46:26.078576235 +0000
+@@ -0,0 +1,265 @@
++--[[
++	hardness_vote — the vote on the difficulty (Round/DifficultyVoteService), through the remotes a client has, in all its
++	cases. Each case has a server of its own. `case=<part of its name>` runs one of them.
++]]
++
++return {
++	seconds = 6000,
++	run = function(S)
++		local Hard = S.lib("Config/HardnessConfig")
++		local only = S.opt("case", nil)
++		local first = true
++
++		local W = {}
++		function W.state()
++			return S.attr("FL_RoundState")
++		end
++		function W.started()
++			return W.state() == "Starting" or W.state() == "InProgress"
++		end
++		function W.told(c)
++			local last = c.last.DifficultyVoteState
++			return last and last[1]
++		end
++		function W.open(c)
++			local now = W.told(c)
++			return now ~= nil and now.open
++		end
++		function W.left(c)
++			return W.told(c).endsAt - S.world():GetServerTimeNow()
++		end
++		function W.lobby()
++			return S.service("MatchmakingService"):getLobbyState()
++		end
++		function W.join(names, level)
++			local out = {}
++			for i, name in names do
++				out[i] = S.join(name)
++			end
++			S.till(function()
++				for _, c in out do
++					if not c.loaded then
++						return false
++					end
++				end
++				return true
++			end, 20, "everybody has loaded")
++			S.wait(1)
++			for _, c in out do
++				c.player:SetAttribute("FL_Level", level or 10)
++			end
++			return out
++		end
++		-- The mode is picked, the map is voted for by everybody, and the difficulty is asked for.
++		function W.ask(all, mode)
++			for _, c in all do
++				c.fire("RequestMode", mode or "Classic")
++			end
++			S.till(function()
++				return (all[1].count.MapVoteStarted or 0) > 0
++			end, 5, "the vote for the map")
++			S.wait(0.5)
++			for _, c in all do
++				c.fire("CastMapVote", "Crossroads")
++			end
++			S.till(function()
++				return W.open(all[1])
++			end, 25, "the vote for the difficulty")
++		end
++		function W.vote(c, id)
++			c.fire("CastDifficultyVote", id)
++			S.wait(0.4)
++		end
++		function W.start(seconds)
++			local from = S.now()
++			S.till(W.started, seconds or 80, "the round starts")
++			return S.now() - from
++		end
++
++		local function case(name, f)
++			if only and not string.find(name, only, 1, true) then
++				return
++			end
++			if not first then
++				S.restart()
++			end
++			first = false
++			S.log("== %s", name)
++			f()
++		end
++
++		case("alone", function()
++			local a = W.join({ "Ana" })[1]
++			local from = S.now()
++			W.ask({ a })
++			local now = W.told(a)
++			S.expect(now.alone and now.voters == 1 and #now.votes == 0 and now.winner == nil, "what is told as it opens")
++			S.expect(math.abs(W.left(a) - Hard.Vote.Seconds) < 0.6, "it is open for %.1f s", W.left(a))
++			W.vote(a, "Devil")
++			now = W.told(a)
++			S.expect(not now.open and now.winner == "Devil", "the first press settles it")
++			S.expect(#now.votes == 1 and now.votes[1].id == "Devil" and now.votes[1].userId == a.userId, "and says whose it was")
++			W.start()
++			S.expect(S.now() - from > 19 and S.now() - from < 22, "it started after %.1f s", S.now() - from)
++			S.expect(S.attr("FL_Difficulty") == "Devil", "the round is %s", tostring(S.attr("FL_Difficulty")))
++			S.wait(20)
++			local late = S.join("Ben")
++			S.wait(3)
++			S.expect(S.attr("FL_Difficulty") == "Devil" and W.told(late) == nil, "somebody who comes late meets the same, and is not asked")
++		end)
++
++		case("nobody votes", function()
++			local all = W.join({ "Ana", "Ben" })
++			all[1].fire("RequestMode", "Campaign")
++			S.wait(1)
++			local said = W.lobby().endsAt
++			W.start()
++			S.expect(math.abs(S.world():GetServerTimeNow() - said) < 1.5, "the clock was off by %.1f s", S.world():GetServerTimeNow() - said)
++			S.expect(S.attr("FL_Difficulty") == "Medium", "it is %s", tostring(S.attr("FL_Difficulty")))
++		end)
++
++		case("nobody votes, all of them new", function()
++			local all = W.join({ "Ana", "Ben" }, Hard.Newcomers)
++			all[1].fire("RequestMode", "Classic")
++			W.start()
++			S.expect(S.attr("FL_Difficulty") == "Easy", "it is %s", tostring(S.attr("FL_Difficulty")))
++		end)
++
++		case("two agree", function()
++			local all = W.join({ "Ana", "Ben" })
++			W.ask(all)
++			W.vote(all[1], "Hard")
++			S.expect(W.open(all[2]) and W.left(all[2]) > 9, "one of two does not shorten it")
++			local from = S.now()
++			W.vote(all[2], "Hard")
++			S.till(function()
++				return not W.open(all[1])
++			end, 5, "it closes")
++			S.expect(S.now() - from > 1.8 and S.now() - from < 2.8, "both have voted, and it closed %.1f s later", S.now() - from)
++			W.start()
++			S.expect(S.attr("FL_Difficulty") == "Hard", "it is %s", tostring(S.attr("FL_Difficulty")))
++		end)
++
++		case("a tie, and a change of mind", function()
++			local all = W.join({ "Ana", "Ben" })
++			W.ask(all)
++			W.vote(all[1], "Devil")
++			W.vote(all[2], "Devil")
++			S.wait(1)
++			W.vote(all[2], "Medium")
++			S.till(function()
++				return not W.open(all[1])
++			end, 5, "it closes")
++			S.expect(W.told(all[1]).winner == "Medium", "a tie of DEVIL and MEDIUM is %s", tostring(W.told(all[1]).winner))
++		end)
++
++		case("one joins and one leaves", function()
++			local all = W.join({ "Ana", "Ben", "Cat" })
++			W.ask(all)
++			W.vote(all[1], "Hard")
++			W.vote(all[2], "Hard")
++			S.expect(W.left(all[1]) < 2.1, "two of three for one of them settle it")
++			local d = S.join("Dan")
++			S.wait(0.6)
++			S.expect(W.open(d) and W.told(d).voters == 4, "Dan sees it")
++			S.expect(W.left(all[1]) > 7, "and it has its time back: %.1f s", W.left(all[1]))
++			S.leave(d)
++			S.leave(all[2])
++			S.wait(0.6)
++			S.expect(W.told(all[1]).voters == 2 and #W.told(all[1]).votes == 1, "both are gone, and Ben's vote with him")
++			W.start()
++			S.expect(S.attr("FL_Difficulty") == "Hard", "it is %s", tostring(S.attr("FL_Difficulty")))
++		end)
++
++		case("a flip to VERSUS", function()
++			local all = W.join({ "Ana", "Ben", "Cat", "Dan" })
++			W.ask(all)
++			W.vote(all[1], "Devil")
++			S.wait(1)
++			for _, c in all do
++				c.fire("RequestMode", "Versus")
++			end
++			S.wait(1.2)
++			local now = W.told(all[1])
++			S.expect(W.lobby().mode == "Versus" and not now.open and now.winner == nil, "it closed with no winner")
++			local from = S.now()
++			W.start()
++			S.expect(S.now() - from < 21, "VERSUS waited %.1f s", S.now() - from)
++			S.expect(S.attr("FL_Mode") == "Versus" and S.attr("FL_Difficulty") == "Medium", "%s on %s", S.attr("FL_Mode"), S.attr("FL_Difficulty"))
++		end)
++
++		case("EVERY MAN asks nothing", function()
++			local all = W.join({ "Ana", "Ben" })
++			for _, c in all do
++				c.fire("RequestMode", "EveryMan")
++			end
++			local took = W.start()
++			S.expect(took < 22, "it started after %.1f s", took)
++			S.expect(W.told(all[1]) == nil and S.attr("FL_Difficulty") == "Medium", "nobody was asked, and it is MEDIUM")
++		end)
++
++		case("a forced start", function()
++			local all = W.join({ "Ana", "Ben" })
++			W.ask(all)
++			W.vote(all[2], "Devil")
++			S.service("RoundService"):startRound("Classic")
++			S.expect(S.attr("FL_Difficulty") == "Devil", "it is %s", tostring(S.attr("FL_Difficulty")))
++			S.wait(2)
++			S.expect(not W.open(all[1]) and W.told(all[1]).winner == "Devil", "and the vote is closed")
++		end)
++
++		case("after a won round", function()
++			local all = W.join({ "Ana", "Ben" })
++			W.ask(all)
++			W.vote(all[1], "Hard")
++			W.vote(all[2], "Hard")
++			W.start()
++			S.ready(all)
++			S.till(function()
++				return S.attr("FL_WavePhase") == "Active"
++			end, 90, "the first wave")
++			local from, maps, asked = S.now(), all[1].count.MapVoteStarted, all[1].count.DifficultyVoteState
++			S.service("RoundService"):endRound("Victory")
++			S.till(function()
++				return (all[1].count.MapVoteStarted or 0) > maps
++			end, 15, "the map vote over the results")
++			S.expect((all[1].count.DifficultyVoteState or 0) == asked, "not before the map is known")
++			S.till(function()
++				return W.open(all[1])
++			end, 25, "the difficulty after it")
++			S.log("the map vote opened, and the difficulty %.1f s after the round", S.now() - from)
++			W.vote(all[2], "Easy")
++			S.till(function()
++				return not W.open(all[1])
++			end, 15, "it closes")
++			S.log("and was over after %.1f s", S.now() - from)
++			W.start()
++			S.expect(S.now() - from < 52, "the next round began %.1f s after the last, and it was 50", S.now() - from)
++			S.expect(S.attr("FL_Difficulty") == "Easy", "it is %s", tostring(S.attr("FL_Difficulty")))
++		end)
++
++		case("rubbish", function()
++			local all = W.join({ "Ana", "Ben" })
++			all[1].fire("CastDifficultyVote", "Devil")
++			S.wait(0.5)
++			S.expect(W.told(all[1]) == nil, "a vote while there is none does nothing")
++			W.ask(all)
++			for _, bad in { "God", "", "devil", 5, 0 / 0, true, { "Devil" }, string.rep("x", 50000), "__index" } do
++				W.vote(all[1], bad)
++			end
++			all[1].fire("CastDifficultyVote")
++			S.wait(0.4)
++			S.expect(W.open(all[1]) and #W.told(all[1]).votes == 0, "none of it is a vote")
++			local before = all[2].count.DifficultyVoteState
++			for i = 1, 300 do
++				all[1].fire("CastDifficultyVote", if i % 2 == 0 then "Hard" else "Devil")
++			end
++			S.wait(0.3)
++			S.expect(all[2].count.DifficultyVoteState - before <= 1, "300 votes at once were sent on %d times", all[2].count.DifficultyVoteState - before)
++			S.service("RoundService"):startRound("Classic")
++			all[1].fire("CastDifficultyVote", "Easy")
++			S.wait(1)
++			S.expect(S.attr("FL_Difficulty") == "Devil", "a vote in the round changes nothing: %s", tostring(S.attr("FL_Difficulty")))
++		end)
++	end,
++}

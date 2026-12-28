@@ -8,11 +8,15 @@ What the names mean is in tests/rig/README.md. The exit code is 0 only when noth
 import concurrent.futures
 import os
 import re
+import shutil
 import subprocess
 import sys
 
 RIG = os.path.dirname(os.path.abspath(__file__))
 RUNNER = os.environ.get("LUAURUN", "/usr/local/bin/luaurun")
+# With the addresses of a process at the same place every time, tables that have instances for keys are walked in the
+# same order every time: the same seed then plays the same round.
+SAME = ["setarch", os.uname().machine, "-R"] if shutil.which("setarch") else []
 
 
 def command(tree, scenario, rest):
@@ -20,7 +24,7 @@ def command(tree, scenario, rest):
     if not os.path.exists(path):
         known = sorted(f[:-5] for f in os.listdir(os.path.join(RIG, "scenarios")) if f.endswith(".luau"))
         sys.exit(f"no scenario {scenario}; there are: {', '.join(known)}")
-    return [RUNNER, os.path.join(RIG, "server", "main.luau"), RIG, os.path.abspath(tree), os.path.abspath(path), *rest]
+    return [*SAME, RUNNER, os.path.join(RIG, "server", "main.luau"), RIG, os.path.abspath(tree), os.path.abspath(path), *rest]
 
 
 def main():

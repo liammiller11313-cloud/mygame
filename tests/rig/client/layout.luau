@@ -13,6 +13,7 @@
 		bind.is(object, class)   IsA
 		bind.pair(x, y)          a Vector2
 		bind.setCanvas(object, at)   the engine's own write of CanvasPosition
+		bind.missing(what)       something this file does not lay out
 
 	Numbers are real points in Roblox's own coordinates: (0, 0) is under the top bar, inside the notch.
 
@@ -63,6 +64,9 @@ return function(bind, text)
 			local class = classOf(child)
 			if string.sub(class, 1, 2) == "UI" and not found[class] then
 				found[class] = child
+				if class == "UITableLayout" or class == "UIPageLayout" or class == "UIFlexItem" then
+					bind.missing("layout by " .. class)
+				end
 			end
 		end
 		return found
@@ -227,6 +231,55 @@ return function(bind, text)
 		return total, longest
 	end
 
+	-- ── a UIGridLayout ──────────────────────────────────────────────────────
+
+	--[[ Cells of one size, whatever the pieces say of theirs, in rows (or columns) as long as there is room. ]]
+	local function grid(
+		list,
+		kids,
+		x: number,
+		y: number,
+		w: number,
+		h: number,
+		scale: number
+	): (number, number)
+		local across = get(list, "FillDirection").Name == "Horizontal"
+		local cell, gap = get(list, "CellSize"), get(list, "CellPadding")
+		local cw, ch = cell.X.Scale * w + cell.X.Offset * scale, cell.Y.Scale * h + cell.Y.Offset * scale
+		local gx, gy = gap.X.Scale * w + gap.X.Offset * scale, gap.Y.Scale * h + gap.Y.Offset * scale
+		local rows = sorted(list, kids)
+		local count = #rows
+		if count == 0 then
+			return 0, 0
+		end
+		local fits = if across
+			then math.floor((w + gx + 0.01) / math.max(cw + gx, 0.01))
+			else math.floor((h + gy + 0.01) / math.max(ch + gy, 0.01))
+		local most = get(list, "FillDirectionMaxCells")
+		if most > 0 then
+			fits = math.min(fits, most)
+		end
+		fits = math.max(fits, 1)
+		local long, thick = math.min(count, fits), math.ceil(count / fits)
+		local columns, lines = if across then long else thick, if across then thick else long
+		local wide, high = columns * cw + (columns - 1) * gx, lines * ch + (lines - 1) * gy
+		local left = x + (w - wide) * ALIGN[get(list, "HorizontalAlignment").Name]
+		local top = y + (h - high) * ALIGN[get(list, "VerticalAlignment").Name]
+		local corner = get(list, "StartCorner").Name
+		for index, row in rows do
+			local i, j = (index - 1) % fits, math.floor((index - 1) / fits)
+			local column, line = if across then i else j, if across then j else i
+			if string.find(corner, "Right", 1, true) then
+				column = columns - 1 - column
+			end
+			if string.find(corner, "Bottom", 1, true) then
+				line = lines - 1 - line
+			end
+			place(row[1], x, y, w, h, scale, left + column * (cw + gx), top + line * (ch + gy), nil, cw, ch)
+		end
+		return wide, high
+	end
+
 	-- ── what is inside an object ────────────────────────────────────────────
 
 	--[[ Lays the children out in the room given and returns how far right and down they reach, measured from the
@@ -240,7 +293,7 @@ return function(bind, text)
 		h: number,
 		scale: number
 	): (number, number)
-		local list = own.UIListLayout
+		local list = own.UIListLayout or own.UIGridLayout
 		local kids, hidden = {}, {}
 		for _, child in childrenOf(object) do
 			if is(child, "GuiObject") then
@@ -262,7 +315,7 @@ return function(bind, text)
 			place(child, x, y, w, h, scale, nil, nil)
 		end
 		if list then
-			local wide, high = arrange(list, kids, x, y, w, h, scale)
+			local wide, high = (if own.UIListLayout then arrange else grid)(list, kids, x, y, w, h, scale)
 			boxes[list] = { w = wide, h = high }
 			return wide, high
 		end
@@ -289,10 +342,20 @@ return function(bind, text)
 		scale: number,
 		atX: number?,
 		atY: number?,
-		still: boolean?
+		still: boolean?,
+		cellW: number?,
+		cellH: number?
 	)
 		local box = boxes[object]
-		if box and not stale[object] and box.pw == pw and box.ph == ph and box.above == scale then
+		if
+			box
+			and not stale[object]
+			and box.pw == pw
+			and box.ph == ph
+			and box.above == scale
+			and box.cellW == cellW
+			and box.cellH == cellH
+		then
 			-- The same room and nothing new in it: at most it stands somewhere else.
 			if still then
 				return box
@@ -319,6 +382,10 @@ return function(bind, text)
 		local forH = if by == "RelativeXX" then pw else ph
 		local w = sizeX.Scale * forW + sizeX.Offset * scale
 		local h = sizeY.Scale * forH + sizeY.Offset * scale
+		if cellW then
+			-- In a grid the cell says how large it is, and its own Size nothing.
+			w, h = cellW, cellH :: number
+		end
 		w, h = math.max(w, 0), math.max(h, 0)
 
 		local function limits(times: number)
@@ -368,7 +435,7 @@ return function(bind, text)
 		local set = nil
 
 		box = box or {}
-		box.pw, box.ph, box.above = pw, ph, scale
+		box.pw, box.ph, box.above, box.cellW, box.cellH = pw, ph, scale, cellW, cellH
 		box.scale = all
 
 		local function corner()

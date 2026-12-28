@@ -1,3 +1,72 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/docs/ARCHITECTURE.md hardpage/tree/docs/ARCHITECTURE.md
+--- base/docs/ARCHITECTURE.md	2026-12-28 04:15:40.000000000 +0000
++++ hardpage/tree/docs/ARCHITECTURE.md	2026-12-28 04:46:21.279321814 +0000
+@@ -1870,6 +1870,9 @@
+ | `UI/WaveController.lua` | `"WaveController"` | wave timer, wave pips, wave announcements |
+ | `UI/InfectedController.lua` | `"InfectedController"` | Versus special-infected class picker |
+ | `UI/MapVoteController.lua` | `"MapVoteController"` | end-of-round and fresh-server map vote |
++| `UI/DifficultyPage.lua` | `"DifficultyPage"` | HOW HARD IS TONIGHT?, the vote after it: the page, its clock, this player's press and what takes it away. Drawn from `DifficultyVoteState` alone, which carries the whole vote every time; answers with `CastDifficultyVote`. `isOpen()` from the moment it is asked, `getDecided()` from the answer until the round starts, `open()`, `close()`, and two signals: `changed`, and `asked` for a new question. It pushes itself to the menu like the map's (`setVoteOpen(on, "DifficultyPage", quiet)`), and is off with `HardnessConfig.Enabled` |
++| `UI/DifficultyCard.lua` | *(none, a helper)* | one of its four sheets of paper: the tears, all out of Frames, the words, the faces (`UI/PartyFace`), the stamp. Colors by the number of claws, `UITheme.Difficulty` |
++| `UI/HardnessWord.lua` | *(none, a helper)* | how hard it is, in words, for every other screen: PREPARE · HARD, the title of the Campaign's film, the pause sheet's RESUME, tonight's sheet, SURVIVED ON HARD and what that paid (`night` in RoundPayout and ProgressionAwarded). Nothing in VERSUS and EVERY MAN, and MEDIUM only in the pause sheet |
+ | `UI/ScaleLayer.lua` | *(none — a helper, not a controller)* | resolution independence for every ScreenGui |
+ | `UI/GamepadFocus.lua` | *(none — a helper)* | GuiService.SelectedObject, so a controller can reach a screen |
+ | `UI/WayBack.lua` | *(none — a helper)* | B and Backspace: which screen a press closes. One listener for all of them; the one on top goes, and only that one. `front()` is that screen, for anything else that belongs to it alone |
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/docs/UI_MOTION.md hardpage/tree/docs/UI_MOTION.md
+--- base/docs/UI_MOTION.md	2026-12-28 04:15:40.000000000 +0000
++++ hardpage/tree/docs/UI_MOTION.md	2026-12-28 04:46:35.141570146 +0000
+@@ -34,6 +34,7 @@
+ | `src/client/UI/MenuOutside.lua` | what the safe room hears: one far-off sound at a time, the first 20 to 35 s after the menu opens and then 60 to 100 s apart, the heavy one with two dips of the bulb and a little dust from under the top bar, and the cold start's generator. Not during the intro, off the root page, at 14 s or less on the lobby clock, or under the vote or a panel; one in the air is let go of over 0.2 s when one of those starts (at 10 s on the clock). No loop of its own: built and stepped by MenuCinema |
+ | `src/client/UI/VoteBoardLayout.lua` | the map vote's fit, as arithmetic: the TOP or SIDE shell and the grid that gives the photos the most room inside the vote's own AbsoluteSize, never above Roblox's top bar, with GrowRoom left for the winner's 1.06; pure, mirrored line for line by `scripts/vote_board.py` |
+ | `src/client/UI/VoteCaseFile.lua` | one map on the vote as a case file: photo first, the strip, the hand-cut tallies, YOUR PICK, the keycap tab, the deal and the focus snap; pooled, stepped by MapVoteController |
++| `src/client/UI/DifficultyCard.lua` | one sheet of HOW HARD IS TONIGHT?: it falls into its place, one claw after another goes through it (`UITheme.Difficulty`, RipTime and RipGap), the faces, YOUR PICK and TONIGHT, the dark over the ones that lost, and the embers in the tears of the last one, written ten times a second; pooled, stepped by DifficultyPage. Under Reduce Motion it fades in torn and nothing breathes |
+ | `src/client/UI/Widgets.lua` (`panel`) | every modal panel rises in when its ScreenGui is enabled; `opts.door = "shutter"` gives a panel a roller door, and the line of light under the title runs in from the left as it goes up (no screen asks for one since the shop became a room) |
+ | `src/client/UI/ShopRoom.lua` | THE GUN COUNTER's light. The bulb is struck when the shop opens (`UITheme.Shop.Strike`, UI.PullChain), with everything in the shop in the dark until it catches; then it is the menu's bulb: it breathes, stutters and browns out as that one does (`UI/BulbFlicker`), and the film has the menu's scratches, twelve times a second (`UI/FilmGrain`). The gun under it never goes darker than `UITheme.Shop.GunLeast`. A sale is one jump of light that settles over 0.7 s. One loop, only while the shop is open, and it writes only when the level has moved |
+ | `src/client/UI/ShopTag.lua` | a sale: the tag falls off its string over 0.34 s (UI.MenuPage), the stamp lands 0.2 s after it began, from `ShopFx.OwnedFrom` of its size (UI.Stamp), with the light and one extra turn of the gun |
+@@ -362,7 +363,8 @@
+ | Menu subtitle | one centred line, its middle 36 above navTop, between `COLUMN_X` and 24 short of the sheet. Rules and orders take turns, typed on at 45 characters a second and held 8 s; the first comes 1.9 s after the lights. Root page only, gone at 10 s or less on the lobby clock, under the vote, on a phone, and where PLAY leaves it under 52. A caption whose sound was cut off by the vote, HOLD ON or a turn of the page does not come back; the next line does |
+ | Nav row | seven cells 56 tall between hairlines, each word centred in its cell with its underline 2 under it. On a phone the sub-line is gone and the word stands in the middle of the cell, the hairlines are 44 tall, and CAREER's dot stands 3 off the word's top right corner |
+ | Lobby clock's chip | ONE COUNTDOWN: never up with the sheet's number or the vote's seconds. It steps aside for those, and while it is up they are put away (UI/MenuTonight, `MapVoteController`), because a panel does not hide what is behind it. `LobbyClock.follow(posterUp, voteUp)`, called by MainMenuController whenever its own visibility changes and ten times a second, masks it on the root page, the mode page, under the vote and under HOLD ON (where there is no countdown at all: the clock is this server's, and the player is leaving it); it comes back over any full panel and with the results poster, whose outcome stops 8 short of it on a phone. It steps aside for the award card too, which rests in the same place on anything but a phone (`AwardController:isAtTop`): a Classic win starts the clock at once, and the chip used to stand across the XP and the LEVEL for as long as the card was up. It goes on counting while masked, so LAST TEN is right when it returns |
+-| FL_MapVote | measures its own AbsoluteSize over the factor (`SafeArea.usable`). That is the device-safe area, so a notch is already left out. Nothing goes above max(66, Roblox's top bar + 6), HIDE included: it shares the TOP footer, or the foot of the side column, with MAIN MENU, and they split a phone's column evenly. The board is not yet inside a console's 5% title-safe margin on the left, right and bottom (an open item). It is laid out again on a resize, a SafeArea change or an input-scheme change (UI/VoteBoardLayout): four maps at 1080p are SIDE 2x2, three are TOP 1x3. The seconds beside the fuse are the lobby's while LobbyClock runs, through the result's hold (ONE COUNTDOWN); the vote ticks its own last five only after a round. The winner's 1.06 grows into the GrowRoom left round the block. B and Backspace hide the vote only when no panel is over it and Roblox's own menu is shut (`UI/WayBack`: a press is for the screen on top and no other). A controller lands on the player's pick, else on the first file, and never while a panel is over the vote: it lands as the panel goes |
++| FL_MapVote | measures its own AbsoluteSize over the factor (`SafeArea.usable`). That is the device-safe area, so a notch is already left out. Nothing goes above max(66, Roblox's top bar + 6), HIDE included: it shares the TOP footer, or the foot of the side column, with MAIN MENU, and they split a phone's column evenly. The board is not yet inside a console's 5% title-safe margin on the left, right and bottom (an open item). It is laid out again on a resize, a SafeArea change or an input-scheme change (UI/VoteBoardLayout): four maps at 1080p are SIDE 2x2, three are TOP 1x3. The seconds beside the fuse are the lobby's while LobbyClock runs and ends within three seconds of the vote, and through the result's hold (ONE COUNTDOWN); where the round waits for the second vote as well they are the vote's own; the vote ticks its own last five only after a round. The winner's 1.06 grows into the GrowRoom left round the block. B and Backspace hide the vote only when no panel is over it and Roblox's own menu is shut (`UI/WayBack`: a press is for the screen on top and no other). A controller lands on the player's pick, else on the first file, and never while a panel is over the vote: it lands as the panel goes |
++| FL_Difficulty | the same measure, `DifficultyPage`'s `plan`: four sheets in a row from 760 reference px of width up, two by two under that (a phone held upright, half an iPad). A sheet is at most 320 wide and twice as tall as wide. On a phone held sideways the title stands in the row of Roblox's own bar, between its buttons and HIDE, and the fuse starts under them; everywhere else the header starts where the map vote's does. HIDE is at the end of the title's row, or over it where the row is too narrow. Comes up AFTER_MAP seconds after the map's answer, over it, and sends that page away once its own ground is solid |
+ | Panels, hotbar, ammo, wallet, boss bar | animate only inside their own rectangles; boss-kill shards stay within 60 px under the bar; a survivor panel's jolt is at most 6 px either side of its slot |
+ 
+ ### Phones and tablets
+@@ -611,3 +613,14 @@
+ | the NEXT stamp's `Visible` and scale | VoteWinner | VoteCaseFile builds it hidden and hides it in `reset` |
+ | `NextSelection*` on the files and the footer | `MapVoteController.relayout` | none |
+ | where a controller lands on the vote | `MapVoteController`'s `landPad`, never under a full panel | none |
++
++### How hard is tonight (`FL_Difficulty`)
++
++| Property | Its one writer | Who else asks, and how |
++|---|---|---|
++| the screen's `Enabled` | `DifficultyPage`'s `setVisible` | none |
++| the ground, the lamplight, the kicker, title, tape, fuse, seconds, the line under the sheets, HIDE, the close cover | DifficultyPage | none |
++| a sheet's place and size | `DifficultyCard.place` | DifficultyPage calls it |
++| everything on a sheet, its face's scale and place included | DifficultyCard | DifficultyPage says who voted, what is picked, what has the focus and who won |
++| `NextSelection*` on the sheets and HIDE | `DifficultyPage`'s `linkSelection` | none |
++| where a controller lands | `DifficultyPage`'s `landPad`: this player's pick, else MEDIUM; never under a full panel | none |
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/scripts/screen_edges.py hardpage/tree/scripts/screen_edges.py
+--- base/scripts/screen_edges.py	2026-12-28 04:15:40.000000000 +0000
++++ hardpage/tree/scripts/screen_edges.py	2026-12-28 04:40:11.453532867 +0000
+@@ -115,6 +115,7 @@
+     "FL_Intro": (BACKDROP, "the black and the letterbox of the film before a Campaign round; the words and SKIP stay safe"),
+     "FL_MainMenu": (BACKDROP, "the picture behind the menu, its letterbox, the results' scrim"),
+     "FL_MapVote": (BACKDROP, "ground, picture and scrims behind the case files"),
++    "FL_Difficulty": (BACKDROP, "ground and lamplight behind the four sheets that ask how hard tonight is"),
+     "FL_Marquee": (BACKDROP, "the boss card's band and the dark at the four edges, behind its name"),
+     "FL_Overlay": (BACKDROP, "the dark behind the card that says how the round ended"),
+     "FL_Pause": (BACKDROP, "the scrim behind the pause stack"),
+@@ -171,6 +172,8 @@
+ CLEAR = {
+     ("CrosshairController.lua", "reticle"): "holds the four lines",
+     ("Glass.lua", "front"): "holds the tapes, the tags, the clipboard and the buttons over the workbench",
++    ("DifficultyPage.lua", "root"): "the board: the pad's selection group",
++    ("DifficultyPage.lua", "sheets"): "holds the four sheets",
+     ("MapVoteController.lua", "root"): "the board: the pad's selection group",
+     ("MapVoteController.lua", "ui.cardsHolder"): "holds the case files",
+     ("MarqueeController.lua", "card"): "slides the band and the words in as one",
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/Effects/IntroController.lua hardpage/tree/src/client/Effects/IntroController.lua
 --- base/src/client/Effects/IntroController.lua	2026-12-28 04:15:40.000000000 +0000
 +++ hardpage/tree/src/client/Effects/IntroController.lua	2026-12-28 04:30:31.686154074 +0000
@@ -105,8 +174,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
  return table.freeze(Covering)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/DifficultyCard.lua hardpage/tree/src/client/UI/DifficultyCard.lua
 --- base/src/client/UI/DifficultyCard.lua	1970-01-01 00:00:00.000000000 +0000
-+++ hardpage/tree/src/client/UI/DifficultyCard.lua	2026-12-28 04:35:32.554289640 +0000
-@@ -0,0 +1,909 @@
++++ hardpage/tree/src/client/UI/DifficultyCard.lua	2026-12-28 04:48:59.585491453 +0000
+@@ -0,0 +1,916 @@
 +--!strict
 +--[[
 +	DifficultyCard — one of the four sheets on HOW HARD IS TONIGHT? (UI/DifficultyPage).
@@ -271,7 +340,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +		length = (box.h * sheet.Length * reach + box.over) / math.cos(lean)
 +	end
 +	-- In the middle of the picture where it is half way down.
-+	local x = box.w * 0.5 + off * across + (0.5 - t) * length * math.sin(lean) * 0.8
++	local x = box.w * (if sheet.Open then 0.465 else 0.5)
++		+ off * across
++		+ (0.5 - t) * length * math.sin(lean) * 0.8
 +	x += math.sin(t * math.pi) * length * BEND
 +	local y = start + t * length * math.cos(lean)
 +	local wide = sheet.Width * box.scale * (1 - 0.1 * math.abs(off))
@@ -292,9 +363,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	for _, hardness in HardnessConfig.List do
 +		longest = math.max(longest, TouchLayout.textWidth(hardness.name, 100, FONT.Stencil) / 100)
 +	end
-+	local name = math.floor(math.clamp(inner / longest, 24, if flat then 42 elseif compact then 46 else 64))
 +	-- Low and wide, as two by two on a phone held upright: the picture needs the height.
 +	local flat = h < w * 1.45
++	local name = math.floor(math.clamp(inner / longest, 24, if flat then 42 elseif compact then 46 else 64))
 +	local line = if flat then 16 elseif w >= 280 then 19 else TEXT.Body
 +	local pay = if w >= 280 then 18 elseif compact then 15 else 16
 +	local lineRows, payRows = 1, 0
@@ -369,7 +440,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	burn(paper, sheet.Burn, 180, down, UDim2.fromScale(1, 0), Vector2.new(1, 0))
 +
 +	-- A lamp on it, for the one that has the focus.
-+	local lit = Widgets.frame(paper, "Lit", COLOR.AccentBright, 1)
++	local lit = Widgets.frame(paper, "Lit", sheet.Lip, 1)
 +	lit.Size = UDim2.fromScale(1, 1)
 +
 +	local glows = marks == #LOOK.Sheets
@@ -510,6 +581,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	local hit = Widgets.button(frame, "Hit")
 +	hit.Size = UDim2.fromScale(1, 1)
 +	hit.ZIndex = 8
++	-- The outline a controller sees keeps its line and loses its fill: a wash over the whole sheet takes the dark out of the tears.
++	local ring = hit.SelectionImageObject
++	if ring and ring:IsA("Frame") then
++		ring.BackgroundTransparency = 1
++	end
 +
 +	local card: Card = {
 +		id = hardness.id,
@@ -853,7 +929,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +		return
 +	end
 +	card.focused = on
-+	card.lit.BackgroundTransparency = if on and card.winner == nil then 0.88 else 1
++	card.lit.BackgroundTransparency = if on and card.winner == nil then 0.86 else 1
 +	paintEdge(card)
 +end
 +
@@ -2294,8 +2370,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
  		if
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/HardnessWord.lua hardpage/tree/src/client/UI/HardnessWord.lua
 --- base/src/client/UI/HardnessWord.lua	1970-01-01 00:00:00.000000000 +0000
-+++ hardpage/tree/src/client/UI/HardnessWord.lua	2026-12-28 04:30:31.954668398 +0000
-@@ -0,0 +1,144 @@
++++ hardpage/tree/src/client/UI/HardnessWord.lua	2026-12-28 04:41:52.757418090 +0000
+@@ -0,0 +1,147 @@
 +--!strict
 +--[[
 +	HardnessWord — how hard tonight is, in words, for every screen that says so.
@@ -2414,10 +2490,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	return { hardness = hardness, extra = number(said.extra), scrip = number(said.scrip) }
 +end
 +
-+-- SURVIVED ON HARD. The outcome as it was where the server said nothing, and on MEDIUM.
++-- SURVIVED ON HARD, or ON HARD with nothing before it. As it was where the server said nothing, and on MEDIUM.
 +function HardnessWord.outcome(outcome: string, paid: Paid?): string
 +	local name = if paid then HardnessWord.name(paid.hardness) else ""
-+	return if name ~= "" then outcome .. " ON " .. name else outcome
++	if name == "" then
++		return outcome
++	end
++	return (if outcome ~= "" then outcome .. " ON " else "ON ") .. name
 +end
 +
 +--[[ And what that came to: HARD +$180, +15 SCRIP. "" where it paid nothing more and nothing less. ]]
@@ -2442,8 +2521,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +return table.freeze(HardnessWord)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/MainMenuController.lua hardpage/tree/src/client/UI/MainMenuController.lua
 --- base/src/client/UI/MainMenuController.lua	2026-12-28 04:15:40.000000000 +0000
-+++ hardpage/tree/src/client/UI/MainMenuController.lua	2026-12-28 04:38:43.113620103 +0000
-@@ -347,6 +347,15 @@
++++ hardpage/tree/src/client/UI/MainMenuController.lua	2026-12-28 04:41:52.755666213 +0000
+@@ -347,6 +347,16 @@
  	     polled, because the menu has no reason to know when votes happen and
  	     every reason to get out of the way when one does. ]]
  	voteOpen = false,
@@ -2454,12 +2533,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	voteQuiet = false,
 +	-- The outcome on the results poster as it was written, and whether that is one to have lived through.
 +	outcome = "",
++	verdict = "",
 +	survived = false,
 +	nightPaid = "",
  	--[[ And has been for long enough that its ground is solid. From then on the
  	     menu is not drawn: it was a whole screen painted for nobody, under
  	     another one, on a tablet that has few to spare. `voteOpenedAt` is which
-@@ -505,6 +514,7 @@
+@@ -505,6 +515,7 @@
  	if now and not state.inRound then
  		MainMenuController:close()
  		callController("MapVoteController", "dismiss")
@@ -2467,7 +2547,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
  	end
  	state.inRound = now
  end
-@@ -963,7 +973,9 @@
+@@ -963,7 +974,9 @@
  end
  
  local function refreshLobby()
@@ -2478,7 +2558,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
  	-- Nobody in EVERY MAN FOR THEMSELVES is on a team of survivors.
  	local who = if lobby.mode == MODES.EveryMan then "PLAYERS" else "SURVIVORS"
  	-- A phone's poster has the pips to say what is being counted, and no room for the word.
-@@ -1266,9 +1278,23 @@
+@@ -1266,9 +1279,30 @@
  	if not resultPayout then
  		return
  	end
@@ -2487,9 +2567,16 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	     poster and for money that comes twice. ]]
 +	local hardnessWord = require(script.Parent.HardnessWord)
 +	local paid = if state.survived then hardnessWord.paid(payload) else nil
-+	local outcome = hardnessWord.outcome(state.outcome, paid)
-+	if state.outcome ~= "" and resultOutcome.Text ~= outcome then
++	local outcome, verdict = hardnessWord.outcome(state.outcome, paid), state.verdict
++	if outcome ~= state.outcome and state.reveal and state.reveal:isCompact() then
++		--[[ A phone's headline shares its line with Roblox's buttons and the clock's place, and twice as
++		     long it would be half as large. There the line under it begins with it: SURVIVED, and
++		     then ON HARD. ]]
++		outcome, verdict = state.outcome, hardnessWord.outcome("", paid) .. ". " .. verdict
++	end
++	if state.outcome ~= "" and (resultOutcome.Text ~= outcome or resultVerdict.Text ~= verdict) then
 +		resultOutcome.Text = outcome
++		resultVerdict.Text = verdict
 +		-- It is a longer word, and a phone's poster sets it as large as it has room for.
 +		if state.results and state.reveal then
 +			state.reveal:refit()
@@ -2502,7 +2589,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
  	else
  		local total = math.max(tonumber(payload.total) or 0, 0)
  		local kills = math.max(tonumber(payload.kills) or 0, 0)
-@@ -1302,12 +1328,25 @@
+@@ -1302,12 +1336,25 @@
  				held ..= " · " .. goal
  			end
  		end
@@ -2532,17 +2619,17 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
  	end
  	if state.reveal then
  		state.reveal:payout(payload)
-@@ -1433,6 +1472,9 @@
+@@ -1433,6 +1480,9 @@
  		tracked = tracked,
  	})
  	resultTime.Text = string.format("TIME SURVIVED   %s", clockText(elapsed))
 +	-- For applyPayout, which says how hard it was behind it. Never between two halves, nor against others.
-+	state.outcome = resultOutcome.Text
++	state.outcome, state.verdict = resultOutcome.Text, resultVerdict.Text
 +	state.survived = survived and not everyman
  
  	--[[
  		The payout, if it has arrived.
-@@ -1760,8 +1802,13 @@
+@@ -1760,8 +1810,13 @@
  	until its result had been held. Deferred, because this is called from the
  	middle of the card showing itself.
  ]]
@@ -2558,7 +2645,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
  	if state.voteOpen == value then
  		return
  	end
-@@ -1781,6 +1828,7 @@
+@@ -1781,6 +1836,7 @@
  	end
  	if value and inRound() then
  		task.defer(callController, "MapVoteController", "dismiss")
@@ -2566,7 +2653,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
  	end
  end
  
-@@ -1997,7 +2045,7 @@
+@@ -1997,7 +2053,7 @@
  	-- Under HOLD ON the menu shows no clock, so there is none to count out loud.
  	state.lastTen:step(
  		dt,
@@ -2575,7 +2662,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
  		remaining,
  		state.intro:isPlaying(),
  		state.voteOpen
-@@ -2094,7 +2142,11 @@
+@@ -2094,7 +2150,11 @@
  			)
  			-- Right under the money, on a poster where everything else is the team's.
  			if state.reveal:isTeam() and payoutShown then
@@ -2588,7 +2675,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
  			end
  		elseif remaining > 0 then
  			resultReturn.Text = string.format("SECOND HALF IN %d", remaining)
-@@ -3897,6 +3949,12 @@
+@@ -3897,6 +3957,12 @@
  	for _, key in { GA.CampaignTowersEver, GA.CampaignState } do
  		trove:connect(Workspace:GetAttributeChangedSignal(key), refreshLobby)
  	end
@@ -2974,6 +3061,136 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/sha
  	THE OUTBREAK: the release pass's zombie touches, and there are only a few.
  	Read by UI/MenuOutside (the far-off sounds and the dust), UI/MenuCinema
  	(their captions, and the cold open's generator), UI/MenuIntro (when the
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/hardpage_edge.luau hardpage/tree/tests/rig/scenes/hardpage_edge.luau
+--- base/tests/rig/scenes/hardpage_edge.luau	1970-01-01 00:00:00.000000000 +0000
++++ hardpage/tree/tests/rig/scenes/hardpage_edge.luau	2026-12-28 04:44:47.058946218 +0000
+@@ -0,0 +1,126 @@
++--[[
++	hardpage_edge — the page where something else is going on: under the loading screen for somebody who joins in the middle
++	of the vote, over the round's results, with somebody at the workbench, with Wally showing somebody new around, and a
++	phone or a window that changes its shape under it.
++]]
++local H = loadchunk(readfile(CFG.here .. "/hardpage_kit.luau"), "=hardpage_kit")()
++local page = H.page()
++local Menu = Registry.find("MainMenuController")
++workspace:SetAttribute(H.GA.CurrentMap, H.map)
++
++-- ── somebody joins in the middle of it ──────────────────────────────────────
++who({ rounds = 0, level = 2, tourPaid = false })
++H.crowd(3)
++H.lobby(20)
++H.ask(12, { { H.people[1].UserId, "Hard" } })
++run(3)
++local splash = Registry.find("SplashController")
++if splash:isRunning() then
++	local w, h = ui.viewport()
++	if DEVICE.pad then
++		key(Enum.KeyCode.ButtonA)
++	else
++		input.down(w / 2, h / 2)
++		run(0.07)
++		input.up()
++	end
++end
++expect(#H.sentAs("CastDifficultyVote") == 0, "a press on the loading screen is not a vote")
++run(4)
++expect(H.screen().Enabled and H.text("Hard", "Count") == "BEA", "they see the vote and who has voted (%s)", H.text("Hard", "Count"))
++expect(not Registry.find("TourController"):isOpen(), "and Wally waits")
++H.win("Hard")
++for _ = 1, 60 do
++	if Menu:page() == "Root" then
++		break
++	end
++	run(0.3)
++end
++expect(Menu:page() == "Root", "then there is the menu")
++run(4)
++
++-- With Wally in the middle of it.
++local tour = Registry.find("TourController")
++print("Wally is " .. (if tour:isOpen() then "showing the way" else "not up"))
++H.lobby(20)
++H.ask(12)
++run(1.5)
++expect(H.screen().Enabled and not tour:isOpen(), "the vote is up and Wally has stepped aside")
++checkFingers(H.screen(), "with Wally")
++tap(H.hit("Easy"))
++expect(H.text("Easy", "Count") == "YOU", "and a press reaches it")
++H.win("Easy")
++run(3)
++expect(not H.screen().Enabled, "it goes")
++
++-- ── at the workbench ────────────────────────────────────────────────────────
++who({ rounds = 12, level = 24, tourPaid = true })
++if tour:isOpen() then
++	tour:destroy()
++end
++run(1)
++local bench = Registry.find("GunsmithController")
++bench:open()
++run(3)
++if expect(bench:isOpen(), "somebody sits at the bench") then
++	H.lobby(20)
++	H.ask(12)
++	run(2)
++	expect(not bench:isOpen() and H.screen().Enabled, "and gets up for the vote")
++	bench:open()
++	run(0.5)
++	expect(not bench:isOpen(), "it does not open under it")
++	H.win("Medium")
++	run(3)
++end
++
++-- ── over the results of a won round ─────────────────────────────────────────
++workspace:SetAttribute(H.GA.Mode, "Classic")
++workspace:SetAttribute(H.GA.RoundState, "InProgress")
++me:SetAttribute(PA.State, "Healthy")
++Menu:close()
++run(0.5)
++workspace:SetAttribute(H.GA.RoundState, "Victory")
++hear("RoundEnded", { outcome = "Victory", waveReached = 15, elapsed = 900, scores = { [me.Name] = { state = "Healthy", alive = true, kills = 9 } } })
++run(8)
++H.lobby(0, { inProgress = false, awaitingChoice = true })
++H.ask(12)
++run(1.2)
++expect(H.screen().Enabled, "it is over the results")
++checkFingers(H.screen(), "over the results")
++SHOT("over_results")
++H.win("Hard")
++run(3)
++expect(not H.screen().Enabled and Menu:isOpen(), "and they are there again after it")
++if DEVICE.pad then
++	local on = game:GetService("GuiService").SelectedObject
++	expect(on ~= nil and on:IsDescendantOf(playerGui.FL_MainMenu), "with the controller on them (%s)", pathOf(on))
++end
++H.round("Lobby")
++Menu:open()
++run(2)
++
++-- ── another shape ───────────────────────────────────────────────────────────
++H.lobby(30)
++H.ask(20, { { me.UserId, "Devil" } })
++run(1.5)
++local turned = table.clone(DEVICE)
++turned.w, turned.h = DEVICE.h, DEVICE.w
++turned.left, turned.top, turned.right, turned.bottom = 0, DEVICE.left, 0, if DEVICE.left > 0 then 34 else 0
++if not DEVICE.touch then
++	turned.w, turned.h = 1024, 700
++end
++local before = DEVICE
++setDevice(turned)
++run(1)
++checkGlass(H.screen(), "turned", { Digit = true })
++checkFingers(H.screen(), "turned")
++expect(H.sheet("Devil"):FindFirstChild("Stamp", true).Visible, "the pick is still there")
++SHOT("turned")
++setDevice(before)
++run(1)
++checkGlass(H.screen(), "back", { Digit = true })
++checkFingers(H.screen(), "back")
++H.round("Starting")
++run(1)
++expect(not H.screen().Enabled, "the round takes it")
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/hardpage_kit.luau hardpage/tree/tests/rig/scenes/hardpage_kit.luau
 --- base/tests/rig/scenes/hardpage_kit.luau	1970-01-01 00:00:00.000000000 +0000
 +++ hardpage/tree/tests/rig/scenes/hardpage_kit.luau	2026-12-28 04:31:24.118378013 +0000
@@ -3194,6 +3411,41 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +run(1.5)
 +measure("all on one")
 +SHOT("all_on_one")
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/hardpage_off.luau hardpage/tree/tests/rig/scenes/hardpage_off.luau
+--- base/tests/rig/scenes/hardpage_off.luau	1970-01-01 00:00:00.000000000 +0000
++++ hardpage/tree/tests/rig/scenes/hardpage_off.luau	2026-12-28 04:42:53.778289577 +0000
+@@ -0,0 +1,31 @@
++--[[
++	hardpage_off — for a copy of the project with HardnessConfig.Enabled = false: no page, no word, no error, whatever is
++	sent. (With the switch on it only says so.)
++]]
++local H = loadchunk(readfile(CFG.here .. "/hardpage_kit.luau"), "=hardpage_kit")()
++if H.config.Enabled then
++	print("the switch is on: nothing to see here")
++	return
++end
++local Menu = menu()
++expect(H.page() ~= nil and not H.page():isOpen(), "the page answers that it is not there")
++expect(H.screen() == nil, "and has no screen")
++H.crowd(3)
++H.lobby(20)
++H.ask(12)
++run(1)
++H.win("Hard")
++run(1)
++H.page():open()
++H.page():close()
++H.page():dismiss()
++run(1)
++expect(not H.page():isOpen() and H.page():getDecided() == nil and H.screen() == nil, "whatever is said to it")
++expect(Menu:page() == "Root", "the menu stands")
++local mode = playerGui.FL_MainMenu:FindFirstChild("Lobby", true):FindFirstChild("Mode", true)
++expect(mode.Text == "CLASSIC", "and says nothing of it (%s)", mode.Text)
++workspace:SetAttribute(H.GA.Mode, "Classic")
++workspace:SetAttribute(H.GA.Difficulty, "Hard")
++H.lobby(0, { inProgress = true })
++run(0.5)
++expect(mode.Text == "CLASSIC", "in a round either (%s)", mode.Text)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/hardpage_play.luau hardpage/tree/tests/rig/scenes/hardpage_play.luau
 --- base/tests/rig/scenes/hardpage_play.luau	1970-01-01 00:00:00.000000000 +0000
 +++ hardpage/tree/tests/rig/scenes/hardpage_play.luau	2026-12-28 04:38:43.117429733 +0000
@@ -3415,3 +3667,161 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +run(3)
 +gone("alone")
 +expect(string.find(sheetText(), "MEDIUM", 1, true) == nil, "MEDIUM is not announced (%s)", sheetText())
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/hardpage_word.luau hardpage/tree/tests/rig/scenes/hardpage_word.luau
+--- base/tests/rig/scenes/hardpage_word.luau	1970-01-01 00:00:00.000000000 +0000
++++ hardpage/tree/tests/rig/scenes/hardpage_word.luau	2026-12-28 04:42:53.770712493 +0000
+@@ -0,0 +1,154 @@
++--[[
++	hardpage_word — how hard tonight is, on the screens that were there before: the prepare minute, the pause sheet, the
++	results with what it paid, the card with the round's XP, and tonight's sheet with a round running. Not a word of it in
++	VERSUS and EVERY MAN, and MEDIUM only where somebody looks for it.
++]]
++local H = loadchunk(readfile(CFG.here .. "/hardpage_kit.luau"), "=hardpage_kit")()
++local GA = H.GA
++local Menu = menu()
++
++local function sheetText(): string
++	return playerGui.FL_MainMenu:FindFirstChild("Lobby", true):FindFirstChild("Mode", true).Text
++end
++local function begin(mode: string, hardness: string, campaign: boolean?)
++	workspace:SetAttribute(GA.CurrentMap, H.map)
++	workspace:SetAttribute(GA.Mode, mode)
++	workspace:SetAttribute(GA.Difficulty, hardness)
++	me:SetAttribute(PA.State, "Healthy")
++	me:SetAttribute(PA.LeftMatch, false)
++	workspace:SetAttribute(GA.WavePhase, "Prep")
++	workspace:SetAttribute(GA.WaveIndex, 0)
++	workspace:SetAttribute(GA.WaveEndsAt, H.now() + 30)
++	workspace:SetAttribute(GA.RoundEndsAt, H.now() + 900)
++	workspace:SetAttribute(GA.RoundState, "Starting")
++	H.mode = mode
++	H.lobby(0, { inProgress = true })
++	run(1)
++end
++local pause = Registry.find("PauseController")
++local function resume(): string
++	pause:open()
++	run(0.6)
++	local text = playerGui.FL_Pause:FindFirstChild("Resume", true):FindFirstChild("Line").Text
++	SHOT("pause_" .. tostring(workspace:GetAttribute(GA.Mode)) .. "_" .. tostring(workspace:GetAttribute(GA.Difficulty)))
++	pause:close()
++	run(0.3)
++	return text
++end
++local function wave(): string
++	return playerGui.FL_Wave:FindFirstChild("Wave", true).Text
++end
++
++-- ── the round, and the pause sheet in it ────────────────────────────────────
++begin("Classic", "Hard")
++expect(string.find(wave(), "HARD", 1, true) ~= nil, "the prepare minute says HARD (%s)", wave())
++SHOT("prepare")
++expect(resume() == "Back to it. Tonight is HARD.", "the pause sheet too")
++expect(sheetText() == "CLASSIC · HARD", "and tonight's sheet, for whoever looks in from the menu (%s)", sheetText())
++begin("Classic", "Medium")
++expect(string.find(wave(), "MEDIUM", 1, true) == nil, "MEDIUM is not announced (%s)", wave())
++expect(sheetText() == "CLASSIC", "nor on the sheet (%s)", sheetText())
++expect(resume() == "Back to it. Tonight is MEDIUM.", "but in the pause sheet")
++begin("Versus", "Medium")
++expect(resume() == "Back to it.", "nothing in VERSUS")
++expect(sheetText() == "VERSUS", "nowhere in it (%s)", sheetText())
++begin("Campaign", "Devil")
++expect(string.find(wave(), "DEVIL", 1, true) ~= nil, "in Campaign as well (%s)", wave())
++
++-- ── the results ─────────────────────────────────────────────────────────────
++local gui = playerGui.FL_MainMenu
++local function finish(outcome: string, night, extra, late: boolean?, mode: string?)
++	workspace:SetAttribute(GA.Mode, mode or "Classic")
++	workspace:SetAttribute(GA.WavePhase, "Over")
++	workspace:SetAttribute(GA.RoundEndsAt, 0)
++	workspace:SetAttribute(GA.RoundState, outcome)
++	local scores = { [me.Name] = { state = "Healthy", alive = true, incaps = 0, kills = 143, headshots = 31, revives = 2, damage = 9000 } }
++	local over = { outcome = outcome, waveReached = 15, elapsed = 912, scores = scores }
++	for key, value in extra or {} do
++		over[key] = value
++	end
++	local pay = { kills = 1240, bonus = 2860, waves = 15, victory = outcome == "Victory", total = 4100, balance = 16500, night = night }
++	if not late then
++		hear("RoundPayout", pay)
++	end
++	hear("RoundEnded", over)
++	if late then
++		run(0.4)
++		hear("RoundPayout", pay)
++	end
++	hear("ProgressionAwarded", {
++		kind = "Round",
++		xp = 1450,
++		scrip = 45,
++		levels = 1,
++		level = 24,
++		quests = {},
++		weekly = {},
++		bonuses = { { id = "firstWin", xp = 500 } },
++		night = if night then { hardness = night.hardness, extra = 240, scrip = night.scrip } else nil,
++	})
++	run(6)
++end
++-- The headline, and on a phone the beginning of the line under it.
++local phone = DEVICE.h < 480
++local function outcomeText(): string
++	local results = gui:FindFirstChild("Results", true)
++	local text, under = results:FindFirstChild("Outcome", true).Text, results:FindFirstChild("Verdict", true).Text
++	local on = string.match(under, "^(ON %u+)%.")
++	expect(phone or on == nil, "only a phone needs the line under it (%s)", under)
++	return if on then text .. " " .. on else text
++end
++local function lineText(): string
++	return gui:FindFirstChild("Results", true):FindFirstChild("PayoutLine", true).Text
++end
++local function away()
++	H.round("Lobby")
++	Menu:open()
++	run(1)
++	workspace:SetAttribute(GA.RoundState, "InProgress")
++	me:SetAttribute(PA.State, "Healthy")
++	Menu:close()
++	run(0.5)
++end
++workspace:SetAttribute(GA.RoundState, "InProgress")
++Menu:close()
++run(0.5)
++finish("Victory", { hardness = "Hard", extra = 953, scrip = 15 })
++expect(outcomeText() == "SURVIVED ON HARD", "the outcome says it (%s)", outcomeText())
++expect(string.find(lineText(), "HARD +$953, +15 SCRIP", 1, true) ~= nil, "and the money (%s)", (string.gsub(lineText(), "\n", " / ")))
++SHOT("results")
++away()
++finish("Victory", { hardness = "Devil", extra = 0, scrip = 0 }, nil, true)
++expect(outcomeText() == "SURVIVED ON DEVIL", "money that comes late (%s)", outcomeText())
++expect(string.find(lineText(), "DEVIL", 1, true) == nil, "and nothing extra for one who was dead")
++SHOT("results_late")
++away()
++finish("Victory", { hardness = "Easy", extra = -400, scrip = 0 })
++expect(string.find(lineText(), "EASY -$400", 1, true) ~= nil, "EASY says what it took (%s)", (string.gsub(lineText(), "\n", " / ")))
++away()
++finish("Victory", { hardness = "Medium", extra = 0, scrip = 0 })
++expect(outcomeText() == "SURVIVED", "MEDIUM is quiet (%s)", outcomeText())
++away()
++finish("TeamWipe", { hardness = "Hard", extra = 0, scrip = 0 })
++expect(outcomeText() == "WIPED OUT", "nobody survived (%s)", outcomeText())
++away()
++finish("Victory", nil, nil, nil, "Versus")
++expect(outcomeText() == "SURVIVED", "nothing where the server says nothing (%s)", outcomeText())
++away()
++-- A Campaign's poster.
++finish("Victory", { hardness = "Devil", extra = 2210, scrip = 40 }, { campaign = { towersLit = 3, towersTotal = 3, wave = 17, escaped = { me.Name } } }, nil, "Campaign")
++expect(string.find(outcomeText(), " ON DEVIL", 1, true) ~= nil, "ESCAPED ON DEVIL (%s)", outcomeText())
++SHOT("results_campaign")
++
++-- ── the film before a Campaign round ────────────────────────────────────────
++away()
++workspace:SetAttribute(GA.Mode, "Campaign")
++workspace:SetAttribute(GA.Difficulty, "Devil")
++workspace:SetAttribute(GA.RoundState, "Starting")
++me:SetAttribute(PA.Intro, "Round")
++workspace:SetAttribute(GA.IntroAt, H.now())
++run(2)
++local film = playerGui:FindFirstChild("FL_Intro")
++if expect(film ~= nil, "the film is on") then
++	expect(film:FindFirstChild("Place", true).Text == "ZOMBIEVILLE · DEVIL", "its title says it (%s)", film:FindFirstChild("Place", true).Text)
++end

@@ -293,12 +293,15 @@ if plan.config then
 	end
 end
 
-local started = clock()
+local started, cpuStarted = clock(), os.clock()
 if plan.before then
 	plan.before(X)
 end
 G.start()
 local done, died = false, false
+if config.profile then
+	profile(true)
+end
 local thread = coroutine.create(function()
 	plan.run(X)
 	done = true
@@ -321,6 +324,24 @@ elseif not done and S.now >= limit then
 	fail(string.format("not over after %d s of the server's time", limit))
 end
 setlimit()
+
+if config.profile then
+	-- Where the time went: on top of the stack, and anywhere in it.
+	local book, looks = profile()
+	local rows = {}
+	for name, n in book do
+		table.insert(rows, { name = name, own = n[1], all = n[2] })
+	end
+	for _, by in { "own", "all" } do
+		table.sort(rows, function(a, b)
+			return a[by] > b[by]
+		end)
+		print(string.format("-- %d looks, by %s", looks, by))
+		for i = 1, math.min(#rows, 34) do
+			print(string.format("%5.1f%% %5.1f%%  %s", rows[i].own / looks * 100, rows[i].all / looks * 100, rows[i].name))
+		end
+	end
+end
 
 -- ── the report ──────────────────────────────────────────────────────────────
 
@@ -364,7 +385,7 @@ print(
 		errors,
 		warnings,
 		S.now,
-		clock() - started
+		os.clock() - cpuStarted
 	)
 )
 exit(if #fails == 0 and errors == 0 then 0 else 1)

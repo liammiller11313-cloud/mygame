@@ -37,7 +37,11 @@ return function(T: any)
 				table.insert(lines, line)
 			end
 		end
-		where = table.concat(lines, "\n")
+		if #lines > 0 then
+			where = table.concat(lines, "\n")
+		else
+			where = (string.gsub(where, "\n+$", "")) -- it is the engine's own fault: all of it, then
+		end
 		local key = string.gsub(text, "%d+%.?%d*", "#") .. "\0" .. (lines[1] or "")
 		local known = errorByKey[key]
 		if known then
@@ -424,6 +428,14 @@ return function(T: any)
 			end
 		end
 	end
+	-- The garbage is collected a little in every frame, by how much was made: see gcstop in luaurun/README.md.
+	local used = 0
+	local function tidy()
+		local now = gcinfo()
+		gcstep(math.max(256, math.ceil((now - used) * 3)))
+		used = gcinfo()
+	end
+
 	--[[ One frame. ]]
 	function S.step()
 		local dt = 1 / S.hz
@@ -438,6 +450,7 @@ return function(T: any)
 		S.drain()
 		resumeDue()
 		phase("late", dt)
+		tidy()
 	end
 
 	--[[ Everything that is still waiting is thrown away: a server that has gone. ]]

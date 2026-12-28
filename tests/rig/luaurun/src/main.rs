@@ -1,6 +1,6 @@
 // luaurun <script.luau> [args...] : runs one Luau file with a few functions to read and write files.
 use mlua::{Compiler, Lua, LuaSerdeExt, MultiValue, Value, Variadic, VmState};
-use std::{cell::Cell, fs, process::exit, rc::Rc, time::Instant};
+use std::{cell::{Cell, RefCell}, collections::HashMap, fs, process::exit, rc::Rc, time::Instant};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -79,11 +79,43 @@ fn main() {
         g.set("setvectormeta", lua.create_function(|lua, t: mlua::Table| { lua.set_type_metatable::<mlua::Vector>(Some(t)); Ok(()) })?)?;
         // setlimit(seconds?) : whatever runs longer than that from now on without a new call of it is stopped with an error.
         let until = Rc::new(Cell::new(f64::INFINITY)); let seen = until.clone(); let count = Cell::new(0u32);
-        lua.set_interrupt(move |_| {
+        // profile(true) starts taking a look at the stack twice in a millisecond, profile() gives what was seen:
+        // { ["file:line function"] = { on top, anywhere } } and how many looks there were.
+        let looking = Rc::new(Cell::new(false));
+        let seen_at: Rc<RefCell<(u32, HashMap<String, (u32, u32)>)>> = Rc::new(RefCell::new((0, HashMap::new())));
+        let (on, book, last) = (looking.clone(), seen_at.clone(), Cell::new(0.0f64));
+        lua.set_interrupt(move |lua| {
+            if on.get() {
+                let now = start.elapsed().as_secs_f64();
+                if now - last.get() > 0.0005 {
+                    last.set(now);
+                    let mut b = book.borrow_mut(); b.0 += 1;
+                    let mut met: Vec<String> = Vec::new();
+                    for level in 0..60 {
+                        let Some(line) = lua.inspect_stack(level, |d| {
+                            let s = d.source();
+                            format!("{}:{} {}", s.short_src.as_deref().unwrap_or("?"), s.line_defined.unwrap_or(0), d.names().name.as_deref().unwrap_or("?"))
+                        }) else { break };
+                        if level == 0 { b.1.entry(line.clone()).or_default().0 += 1; }
+                        if !met.contains(&line) { b.1.entry(line.clone()).or_default().1 += 1; met.push(line); }
+                    }
+                }
+            }
             count.set(count.get().wrapping_add(1));
             if count.get() % 256 == 0 && start.elapsed().as_secs_f64() > seen.get() { seen.set(f64::INFINITY); return Err(mlua::Error::runtime("TIME LIMIT: this has been running for too long without a pause")); }
             Ok(VmState::Continue)
         });
+        g.set("profile", lua.create_function(move |lua, go: Option<bool>| {
+            looking.set(go == Some(true));
+            if go == Some(true) { seen_at.borrow_mut().1.clear(); seen_at.borrow_mut().0 = 0; return Ok((None, 0)); }
+            let t = lua.create_table()?;
+            for (k, v) in &seen_at.borrow().1 { t.set(k.clone(), vec![v.0, v.1])?; }
+            Ok((Some(t), seen_at.borrow().0))
+        })?)?;
+        // Luau's collector plans by the real clock, so what lies where in memory, and with it the order in which a table with
+        // instances for keys is walked, was another one on every run. Stopped and stepped by hand it is always the same.
+        g.set("gcstop", lua.create_function(|lua, ()| { lua.gc_stop(); Ok(()) })?)?;
+        g.set("gcstep", lua.create_function(|lua, kb: i32| lua.gc_step_kbytes(kb))?)?;
         g.set("setlimit", lua.create_function(move |_, s: Option<f64>| { until.set(s.map(|v| start.elapsed().as_secs_f64() + v).unwrap_or(f64::INFINITY)); Ok(()) })?)?;
         g.set("eprint", lua.create_function(|_, v: Variadic<Value>| {
             let t: Vec<String> = v.iter().map(|x| x.to_string().unwrap_or_default()).collect(); eprintln!("{}", t.join("\t")); Ok(())

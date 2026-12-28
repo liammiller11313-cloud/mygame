@@ -33,6 +33,9 @@ return function(core, device, text, layoutModule)
 			return object._c.isa[class] == true
 		end,
 		pair = T.Vector2.new,
+		missing = function(what)
+			A.missing[what] = (A.missing[what] or 0) + 1
+		end,
 		setCanvas = function(object, at)
 			I.put(object, "CanvasPosition", at)
 		end,
@@ -92,6 +95,7 @@ return function(core, device, text, layoutModule)
 		helper
 	)
 	hooks("UIListLayout", { "Padding", "Wraps" }, helper)
+	hooks("UIGridLayout", { "CellSize", "CellPadding", "StartCorner", "FillDirectionMaxCells" }, helper)
 
 	--[[ Font and FontFace are two names of one thing: whichever is set, the other follows. ]]
 	local function fontOf(face)
@@ -366,7 +370,7 @@ return function(core, device, text, layoutModule)
 					I.put(object, "AbsoluteWindowSize", box.window)
 				end
 			end
-			local list_ = box.own and box.own.UIListLayout
+			local list_ = box.own and (box.own.UIListLayout or box.own.UIGridLayout)
 			if list_ and layout.of[list_] then
 				local content = Vector2.new(layout.of[list_].w, layout.of[list_].h)
 				if list_._p.AbsoluteContentSize ~= content then

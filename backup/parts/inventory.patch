@@ -1,3 +1,166 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/README.md inventory/tree/README.md
+--- base/README.md	2026-12-28 04:15:40.000000000 +0000
++++ inventory/tree/README.md	2026-12-28 04:43:18.161424241 +0000
+@@ -25,6 +25,7 @@
+ | **Infected** | A common horde built from 13 rig variants, plus the Hunter (pounces and pins), Jockey (rides you and steers), Charger (charges in a straight line you can dodge), Witch (summons the horde and hunts you) and Tank. |
+ | **Atmosphere** | The round opens at dusk and is pitch dark by wave 7, driven off the round clock rather than a free-running timer — so the light level always reads as how far through the round you are. The title is meant literally. |
+ | **Gunsmith** | A workbench, in the menu and one in every map: 20 parts for Dollars, paint and charms for Scrip, a name of your own, and a level for every gun that opens the next thing. What is put on a gun is on it everywhere. [`docs/GUNSMITH.md`](docs/GUNSMITH.md) |
++| **Inventory** | Everything you own in one place, under the menu's light: the three kits, weapons, cosmetics, name cards, badges and records, with what is new marked once. [`docs/INVENTORY.md`](docs/INVENTORY.md) |
+ | **UI** | A Left 4 Dead HUD in black, white and orange — survivor bars bottom-left, ammo bottom-right, teammate silhouettes through walls, a wave clock up top, and almost nothing else. |
+ 
+ > **Running a playtest?** Start at [`docs/PLAYTEST_ALPHA_79X.md`](docs/PLAYTEST_ALPHA_79X.md):
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/docs/ARCHITECTURE.md inventory/tree/docs/ARCHITECTURE.md
+--- base/docs/ARCHITECTURE.md	2026-12-28 04:15:40.000000000 +0000
++++ inventory/tree/docs/ARCHITECTURE.md	2026-12-28 04:43:18.149529989 +0000
+@@ -1883,7 +1883,7 @@
+ | `UI/KeyCap.lua` | *(none — a helper)* | what to press, drawn: a key with soft corners, a controller's button, or the touch pad's own picture, off the live keymap; its tick. For the tips and the HOW TO PLAY page |
+ | `UI/LessonController.lua` | `"LessonController"` | TIPS: one card, one tip at a time, at the moment it matters, with a tick when it is done and never again after that. `MOMENTS` says when each is due and what counts as having done it; what it says is `Shared/Config/LessonConfig`; see *Tips and the first page* |
+ | `UI/BriefController.lua` | `"BriefController"` | TONIGHT'S JOB, once, at the ready gate of a first Campaign round, in the place of REQUISITIONS; and HOW TO PLAY, from PAUSE and SETTINGS |
+-| `UI/TourController.lua` | `"TourController"` | WALLY SHOWS YOU AROUND: a first-time player through the money, the shop, the loadout, the orders, friends and the modes, with everything dark but the one thing meant; `TourSpot` draws it, `TourFace` is Wally, `Shared/Config/TourConfig` has the words; see *The way round the menu* |
++| `UI/TourController.lua` | `"TourController"` | WALLY SHOWS YOU AROUND: a first-time player through the money, the shop, the inventory, the orders, friends and the modes, with everything dark but the one thing meant; `TourSpot` draws it, `TourFace` is Wally, `Shared/Config/TourConfig` has the words; see *The way round the menu* |
+ | `UI/PauseController.lua` | `"PauseController"` | the button in the corner and the list behind it; the one place that asks for the solo pause and lets it go, for as long as the list or a panel it led to is up; see `docs/PAUSE_AND_LEAVING.md` |
+ | `UI/TurretSeat.lua` | *(none — a helper)* | for the one who sits in a turret: their own head, what they wear and whatever else of them the line of sight runs through is not drawn, and the line at the foot of the screen says how to get out. Driven by `TurretController` |
+ | `UI/SettingsController.lua` | `"SettingsController"` | every player preference, and the panel that edits them |
+@@ -1908,6 +1908,8 @@
+ | `UI/ShopShells.lua` | *(none — a helper)* | a gun's numbers as shells, beside the gun you carry: bright for what you would gain, hollow for what you would lose |
+ | `UI/GunOutline.lua` | *(none — a helper)* | the painted outline of a kind of gun, for one with no model |
+ | `UI/ShopFloor.lua` | *(none — a helper)* | the shop's balance roll, and Career's fills, streak pips and claims; see `docs/UI_MOTION.md` |
++| `UI/InventoryController.lua` | `"InventoryController"` | INVENTORY: everything that belongs to a player, in six pages, under the menu's light; the first is LoadoutController's editor. `open(page?)`, `close()`, `isOpen()`, `reopen()`, `hasNews()`, `changed`, `spot(name)`; see `docs/INVENTORY.md` |
++| `UI/Inventory/*.lua` | *(none — helpers)* | its pages and what they are made of. `Own` is the only one that asks the mirrors and sends anything |
+ | `UI/ServiceTag.lua` | `"ServiceTag"` | a level as a graded chip, a title as RichText, and a player's card as one line; see **Progression on screen** |
+ | `UI/NametagController.lua` | `"NametagController"` | teammate nametags in prep and breathers |
+ | `UI/GoalBook.lua` | `"GoalBook"` | what the player is working toward, in words, with `~N ROUNDS` estimates |
+@@ -2200,7 +2202,7 @@
+ | `Server/Economy/ProfileService.lua` | the DataStore, the session lock, the in-memory profile |
+ | `Server/Economy/EconomyService.lua` | the earning rules and the purchase path |
+ | `Server/Survivors/LoadoutService.lua` | which two weapons you spawn holding |
+-| `Client/UI/ProfileController.lua` | this client's mirror; the shop and loadout screens both read it |
++| `Client/UI/ProfileController.lua` | this client's mirror; the shop, the loadout screen and INVENTORY read it |
+ | `Shared/Config/LeaderboardConfig.lua` | the three global boards, and the shape of a lifetime row |
+ | `Server/Economy/LeaderboardService.lua` | the OrderedDataStores: publishing at round end, paging on request. Nothing is published from Studio, and no row without a real account behind it (a Studio test's players are -1, -2) is published or shown |
+ | `Client/UI/LeaderboardController.lua` | the RANKS panel |
+@@ -2290,7 +2292,7 @@
+ | `Client/UI/ServiceTag.lua` | a level drawn as a graded chip and a title as RichText, read from `FL_Level`, `FL_Callsign` and `FL_Accent`. Registered and in CONTROLLERS, with no init or start |
+ | `Client/UI/NametagController.lua` | teammate tags in prep and breathers (chip, name, AFK, title), compact during a wave; NAMETAGS FULL / COMPACT / OFF in Settings. It asks `LifelineController:isTeammate`, so Versus never tags the other side |
+ | `Client/UI/GoalBook.lua` | what the player is working toward, in words: the purchase pin while `ProfileController:canPin` holds, else the cheapest unowned roster weapon or buyable ability, else the RPG-7, else ARSENAL COMPLETE; the roster count; the next-tier, next-level and nearest-mark lines; and `~N ROUNDS` estimates from this session's last five Round awards and RoundPayouts. It stores and sends nothing. In CONTROLLERS for its `start`, above MainMenuController |
+-| `Client/UI/ServiceRecord.lua` | the SERVICE RECORD view in CAREER's right column, swapped with the pass by the footer toggle, in sections: campaigns escaped, personal bests, the lifetime ladders with the next rung and a dim `+N PENDING` while a round is live, weapon mastery with the favourite weapon, and the earned titles, worn through SetWornReward. On screen it clears the menu's NEW MARK / NEW TITLE. A pure module required by CareerController |
++| `Client/UI/ServiceRecord.lua` | the SERVICE RECORD view in CAREER's right column, swapped with the pass by the footer toggle, in sections: campaigns escaped, personal bests, the lifetime ladders with the next rung and a dim `+N PENDING` while a round is live, weapon mastery with the favourite weapon, and the earned titles, worn through SetWornReward. On screen it clears the menu's NEW MARK / NEW TITLE. A pure module required by CareerController; `words` and `favourite` are what INVENTORY's RECORDS says as well |
+ | `Client/UI/MenuNameplate.lua` | the menu's top-right plate: chip, display name in the worn accent, XP bar, career line, wallet and GoalBook's purchase line. Attached by MainMenuController's build; redraws at most once a frame and not while the menu is disabled. In CONTROLLERS (before MenuBackdrop) with no init or start |
+ 
+ **The player card** is ServiceTag's as well: one line of what somebody has done,
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/docs/CONTROLS.md inventory/tree/docs/CONTROLS.md
+--- base/docs/CONTROLS.md	2026-12-28 04:15:40.000000000 +0000
++++ inventory/tree/docs/CONTROLS.md	2026-12-28 04:43:18.153446896 +0000
+@@ -207,8 +207,8 @@
+ ## Through the tabs
+ 
+ **LB and RB go through the tabs of a menu** on a controller: the categories in the
+-SHOP and in SETTINGS, the three loadouts, the boards in RANKS, and THE PASS and the
+-SERVICE RECORD in CAREER. They go round again at the ends. Both are drawn at the ends
++SHOP and in SETTINGS, the pages of INVENTORY, the three loadouts at the start of a round,
++the boards in RANKS, and THE PASS and the SERVICE RECORD in CAREER. They go round again at the ends. Both are drawn at the ends
+ of the tabs for as long as a controller is what you are using, and the highlight lands
+ in the new tab: on its first row, on the same slot of the other loadout, or on the tab
+ itself where the list has nothing to press.
+@@ -224,6 +224,13 @@
+ when you are short, and CARRY THIS when the gun is yours: that puts it in the loadout you
+ spawn with. CLOSE says VOTE NOW while a vote for the next map is waiting behind the shop.
+ 
++## In the inventory
++
++Press a thing, and the strip under it says what can be done with it. Your avatar turns under a
++finger or the mouse, with **A** and **D**, and with the right stick. On a controller the thing you
++stand on is the one the strip is about: **A** goes on to what can be done with it, and **B** comes
++back to it. BACK says VOTE NOW while a vote for the next map is waiting behind it.
++
+ ## On a console with a pointer
+ 
+ A PS5 drives a cursor with the DualSense touchpad, and an Xbox has a virtual
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/docs/GUNSMITH.md inventory/tree/docs/GUNSMITH.md
+--- base/docs/GUNSMITH.md	2026-12-28 04:15:40.000000000 +0000
++++ inventory/tree/docs/GUNSMITH.md	2026-12-28 04:43:18.157441899 +0000
+@@ -1,7 +1,7 @@
+ # The gunsmith
+ 
+ A workbench where you change your guns: other sights, muzzles, grips, magazines, stocks and insides, paint, a charm, and a
+-name of your own. It opens from the main menu, from the shop and from LOADOUTS, and there is one in every map for the quiet
++name of your own. It opens from the main menu, from the shop and from INVENTORY, and there is one in every map for the quiet
+ breaks of Classic and Campaign. What you put on a gun is on it everywhere: in your hands, in your friends' eyes, on the floor.
+ 
+ ## For the owner: bringing the files in
+@@ -116,7 +116,7 @@
+ 
+ **What it is.** You sit down at a workbench. Your gun lies on the mat in pieces, strips of tape name its places, a drawer slides out with the real parts in it, and one big button always says the next thing. It is a real 3D bench seen by the game's own camera, with the words lying on the glass in front of it.
+ 
+-**Ways in.** GUNSMITH in the main menu (after LOADOUTS), the GUNSMITH button on a gun you own in the shop, the same button in LOADOUTS for the gun in the window, and the bench inside a round (the server says when: `SmithBench`). Getting up goes back to where you came from. Except for the bench in a round, it opens only from the menu: not while a round runs with you in it, and not while a map vote waits.
++**Ways in.** GUNSMITH in the main menu (after INVENTORY), the GUNSMITH button on a gun you own in the shop, the same button in INVENTORY for the gun in the window of LOADOUT and for paint and charms in COSMETICS, and the bench inside a round (the server says when: `SmithBench`). Getting up goes back to where you came from. Except for the bench in a round, it opens only from the menu: not while a round runs with you in it, and not while a map vote waits.
+ 
+ **What you can do there**
+ | tape | what happens |
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/docs/INVENTORY.md inventory/tree/docs/INVENTORY.md
+--- base/docs/INVENTORY.md	1970-01-01 00:00:00.000000000 +0000
++++ inventory/tree/docs/INVENTORY.md	2026-12-28 04:43:18.118378641 +0000
+@@ -0,0 +1,60 @@
++# INVENTORY
++
++Everything that belongs to a player, in one place. It opens from the main menu, where LOADOUTS was. Behind it is the
++main menu's own light, the owner's picture with its scratches and its flicker, and one locker stands in it. Your own
++avatar stands under the bulb with your name card at their feet, the pages are taped to the locker as paper labels, and
++what is on the page is on the clipboard.
++
++`Config/InventoryConfig.Enabled` is its one switch. Off, the menu's row says LOADOUTS again and opens the three kits,
++as before, and nothing else of this is seen. With `LookConfig` or `BadgeConfig` switched off, NAME CARDS or BADGES is
++not there, and the rest is.
++
++## The pages
++
++| Page | What is on it | What can be done |
++|---|---|---|
++| LOADOUT | the three kits | everything the LOADOUTS screen could: it is the same editor |
++| WEAPONS | every weapon you have, drawn as you made it at the workbench, with its gun level, its name, its paint and the kits it is in. A game pass's are on top, YOURS FOR GOOD | put it into kit 1, 2 or 3; SHOP |
++| COSMETICS | paint, charms, name colors, callsigns, accents: yours first, then what is still to be had and how | wear it, buy a name color, or go to the GUNSMITH or CAREER, where the rest of it is |
++| NAME CARDS | YOURS and STILL TO GET, each with your own name on it | the one you press is tried on at your avatar's feet. Wear it, take it off, or buy it: first the level, then the Scrip |
++| BADGES | EARNED and STILL TO GET, each with its sentence | pin it to the first, second or third place of your name card |
++| RECORDS | your last eight rounds, and ALL TIME, which is CAREER's service record on paper | read |
++
++## Something new
++
++What was yours when you came in is not new. Whatever comes after that is, until you have looked at its page: it has
++NEW on it once, its page's label has a flag, and there is an orange square at the word INVENTORY in the menu. The strip
++IN YOUR INVENTORY says it over whatever is open in the menu, with a press leading there. In the middle of a round
++nothing is said, and the strip comes with the menu.
++
++A game pass counts as new only when it was known not to be yours before. Roblox sometimes takes a minute to say
++who has one, and a pack bought last year is not news.
++
++## For the next builder
++
++`UI/InventoryController` is the screen: the layout at every size, the way in and out, the labels. `UI/Inventory/`:
++
++- `Own`: what somebody has, asked of the mirrors that know, and what of it is new. The only file here that asks, and
++  the only one that sends: what is put on, what goes into a kit, and what is bought. The first two are drawn at once
++  and taken back if the server does not say the same; a purchase is never drawn early.
++- `Leaf`, `Grid`, `Tray`: a page of things, its tiles, and the strip with what can be done. A tile that is still
++  wanted is painted again and never made again, and the picture of a gun is only drawn while it is on the screen.
++- `Weapons`, `Cosmetics`, `Cards`, `Badges`: the four pages of that kind. Each says what there is (`sections`) and what
++  the strip says of the picked one (`about`). `Store` is the price and BUY for the two that sell something.
++- `Kits`: LoadoutController's own editor, taken out of its panel and hung in the page (`hang`, `hangAt`, `takeDown`).
++  `Records`: the rounds, and `ServiceRecord.words` for the ladders.
++- `Room`: the light (`UITheme.Backdrop`, as the menu and the shop have it) and the locker, which is out of Frames.
++  `Figure`: the avatar, and turning it. `Card`, `Plate`: a name card and a badge, drawn by `UI/NameCard` and
++  `UI/BadgePlate`, with something plain in their place while one of those is missing.
++- `Note`: IN YOUR INVENTORY.
++
++**A new kind of cosmetic** is one more shelf in `Own.shelves` and its picture in `Cosmetics`. **A new page** is a row in
++`InventoryConfig.Pages`, a file, and its line in `MADE_OF` and `LINES` of the controller; six labels are what a phone
++held sideways has room for.
++
++A list in Roblox does not cut off what lies crooked. Nothing on a tile is turned, and a Maker whose tiles have
++something crooked on them all the same says what to do with it at the list's edge (`cut`, in `Cards`).
++
++Scenes, in `tests/rig/scenes`: `inventory_fit` (sizes, places and type of everything, on nine devices), `inventory_act`
++(what each press does), `inventory_arrive` (what is new and what is not), `inventory_more`, `inventory_off` and
++`inventory_pics`.
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/scripts/screen_edges.py inventory/tree/scripts/screen_edges.py
 --- base/scripts/screen_edges.py	2026-12-28 04:15:40.000000000 +0000
 +++ inventory/tree/scripts/screen_edges.py	2026-12-28 04:30:40.397480289 +0000
@@ -3472,7 +3635,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +return Records
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/Inventory/Room.lua inventory/tree/src/client/UI/Inventory/Room.lua
 --- base/src/client/UI/Inventory/Room.lua	1970-01-01 00:00:00.000000000 +0000
-+++ inventory/tree/src/client/UI/Inventory/Room.lua	2026-12-28 04:24:16.817431964 +0000
++++ inventory/tree/src/client/UI/Inventory/Room.lua	2026-12-28 04:42:39.675097963 +0000
 @@ -0,0 +1,390 @@
 +--!nonstrict
 +--[[
@@ -3701,10 +3864,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +		-- The number it was given, on two rivets.
 +		local plate = box(front, "Number", BRASS, w * 0.5 - 27, 70, 54, 25, 3)
 +		shade(plate, 90, rgb(255, 255, 255), rgb(172, 160, 140))
-+		local figure = Widgets.label(plate, "Figure", FONT.Stencil, 18, SMITH.Ink)
-+		figure.Size = UDim2.fromScale(1, 1)
-+		figure.TextXAlignment = Enum.TextXAlignment.Center
-+		figure.Text = "13"
++		local digits = Widgets.label(plate, "Digits", FONT.Stencil, 18, SMITH.Ink)
++		digits.Size = UDim2.fromScale(1, 1)
++		digits.TextXAlignment = Enum.TextXAlignment.Center
++		digits.Text = "13"
 +		for _, at in { 4, 47 } do
 +			box(plate, "Rivet", IRON, at, 11, 3, 3, 2)
 +		end
@@ -4422,8 +4585,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +return Weapons
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/InventoryController.lua inventory/tree/src/client/UI/InventoryController.lua
 --- base/src/client/UI/InventoryController.lua	1970-01-01 00:00:00.000000000 +0000
-+++ inventory/tree/src/client/UI/InventoryController.lua	2026-12-28 04:39:41.037457260 +0000
-@@ -0,0 +1,899 @@
++++ inventory/tree/src/client/UI/InventoryController.lua	2026-12-28 04:41:28.873455722 +0000
+@@ -0,0 +1,906 @@
 +--!nonstrict
 +--[[
 +	InventoryController — INVENTORY: everything that belongs to a player, in one place.
@@ -5070,8 +5233,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	return if #keys > 1 then string.format("%s AND %d MORE", name, #keys - 1) else name
 +end
 +
-+-- Where the line may be said now: in the menu, and not over the bench, a tour or another word like it.
-+local function mayTell(): boolean
++--[[ Where the line may be said now: in the menu, and not over the bench, a tour or another word like it. A badge has
++     a card of its own that comes up with it (UI/BadgeCard): that has the first word, and this comes after it. ]]
++local function mayTell(page: string): boolean
++	if
++		Own.ask("BadgeController", "isUp") == true
++		or (page == "Badges" and (Own.ask("BadgeController", "waiting") or 0) > 0)
++	then
++		return false
++	end
 +	return menuIsOpen()
 +		and Own.ask("GunsmithController", "isOpen") ~= true
 +		and Own.ask("TourController", "isOpen") ~= true
@@ -5079,7 +5249,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +end
 +
 +local function tell(page: string, words: string)
-+	if mayTell() then
++	if mayTell(page) then
 +		note:show(page, words)
 +		return
 +	end
@@ -5095,7 +5265,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +			if state.owed and not Own.hasNews(state.owed.page) then
 +				-- They have found it by themselves.
 +				state.owed = nil
-+			elseif state.owed and mayTell() then
++			elseif state.owed and mayTell(state.owed.page) then
 +				local owed = state.owed
 +				state.owed = nil
 +				note:show(owed.page, owed.words)
@@ -5590,7 +5760,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
  	The countdown is hardly ever off screen; it is only never on it twice. The
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/MainMenuController.lua inventory/tree/src/client/UI/MainMenuController.lua
 --- base/src/client/UI/MainMenuController.lua	2026-12-28 04:15:40.000000000 +0000
-+++ inventory/tree/src/client/UI/MainMenuController.lua	2026-12-28 04:30:40.377593823 +0000
++++ inventory/tree/src/client/UI/MainMenuController.lua	2026-12-28 04:50:01.213620263 +0000
 @@ -2575,8 +2575,10 @@
  	Eight compact entries rather than eight more cards: these are not modes. A
  	mode is a thing you commit to; these are places you visit first.
@@ -5666,9 +5836,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
  			separator = separator,
  			pip = pip,
  			word = word,
-@@ -2852,7 +2872,9 @@
+@@ -2849,10 +2869,13 @@
+ 				entry.pip.Position = UDim2.new(
  					0.5,
- 					-MENU.CAREER_PIP * 1.5
+ 					math.ceil(entry.word / 2 / layers[1].scale.Scale) + 5,
+-					0.5,
+-					-MENU.CAREER_PIP * 1.5
++					-- Off a phone the word has a line under it, and stands at the top of the cell.
++					if compactLayout then 0.5 else 0,
++					if compactLayout then -MENU.CAREER_PIP * 1.5 else 1
  				)
 -				entry.pip.Visible = compactLayout and gotMarker and marker ~= nil
 +				if entry.id == "Career" then
@@ -5677,7 +5853,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
  			end
  		end
  	end
-@@ -3632,19 +3654,19 @@
+@@ -3632,19 +3655,19 @@
  	--[[ And the intro, after everything it switches on exists. It writes
  	     nothing until the first open() plays it. ]]
  	local navFeels = {}
@@ -5704,7 +5880,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
  		end
  	end
  	--[[ The cinema's handle and the poster's, the tables the intro writes the
-@@ -3666,8 +3688,7 @@
+@@ -3666,8 +3689,7 @@
  		tonight = if tonight then tonight:handle() else nil,
  		navSeparators = separators,
  		navSeparatorRest = MENU.NAV_SEPARATOR,
@@ -6036,6 +6212,54 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/sha
  
  --[[ The card it begins with. `pays` is said only to somebody the server would pay: once in a
       profile's life, and not while saving is down. ]]
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenarios/inventory_pack.luau inventory/tree/tests/rig/scenarios/inventory_pack.luau
+--- base/tests/rig/scenarios/inventory_pack.luau	1970-01-01 00:00:00.000000000 +0000
++++ inventory/tree/tests/rig/scenarios/inventory_pack.luau	2026-12-28 04:47:28.538235221 +0000
+@@ -0,0 +1,44 @@
++--[[
++	inventory_pack — what BRICKBATTLER'S PACK gives reaches its owner's machine, which is all INVENTORY can show: for
++	somebody who had it before they came, and for somebody who buys it in the middle of a round.
++]]
++
++return {
++	seconds = 400,
++	run = function(S)
++		local pack = S.lib("Config/PassConfig").Passes[1]
++		local market = game and game:GetService("MarketplaceService") or S.G.services.MarketplaceService
++		local before = S.join("Ana", { userId = 4001 })
++		S.E.give(4001, pack.gamePassId)
++		-- (Asked once when they came; whoever has it from the start is asked of at the join of a second visit.)
++		S.leave(before)
++		S.wait(3)
++		local ana, ben = S.join("Ana", { userId = 4001 }), S.join("Ben", { userId = 4002 })
++		local function owned(c)
++			local last = c.last.ProfileSynced
++			return if last then last[1].owned else {}
++		end
++		S.till(function()
++			return owned(ana)[pack.grantsWeapons[1]]
++		end, 30, "the pack of somebody who had it is in their profile")
++		for _, id in pack.grantsWeapons do
++			S.expect(owned(ana)[id] == true, "%s is Ana's", id)
++			S.expect(owned(ben)[id] ~= true, "%s is not Ben's", id)
++		end
++		S.round({ map = "Zombieville", clients = { ana, ben } })
++		S.wait(5)
++		S.expect(S.attr("FL_RoundState") ~= "Lobby", "a round is on")
++		market:PromptGamePassPurchase(ben.player, pack.gamePassId)
++		S.till(function()
++			local last = ben.last.PassesSynced
++			return last and last[1][pack.id] and last[1][pack.id].owns
++		end, 10, "the pass itself is Ben's a moment after he has paid")
++		S.till(function()
++			return owned(ben)[pack.grantsWeapons[1]]
++		end, 5, "and the profile with its weapons")
++		for _, id in pack.grantsWeapons do
++			S.expect(owned(ben)[id] == true, "%s is Ben's in the middle of the round", id)
++		end
++		S.expect(S.attr("FL_RoundState") ~= "Lobby", "and the round goes on")
++	end,
++}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/inventory_act.luau inventory/tree/tests/rig/scenes/inventory_act.luau
 --- base/tests/rig/scenes/inventory_act.luau	1970-01-01 00:00:00.000000000 +0000
 +++ inventory/tree/tests/rig/scenes/inventory_act.luau	2026-12-28 04:34:41.847193467 +0000
@@ -6794,8 +7018,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +return B
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/inventory_fit.luau inventory/tree/tests/rig/scenes/inventory_fit.luau
 --- base/tests/rig/scenes/inventory_fit.luau	1970-01-01 00:00:00.000000000 +0000
-+++ inventory/tree/tests/rig/scenes/inventory_fit.luau	2026-12-28 04:36:03.665761437 +0000
-@@ -0,0 +1,78 @@
++++ inventory/tree/tests/rig/scenes/inventory_fit.luau	2026-12-28 04:42:39.690983261 +0000
+@@ -0,0 +1,80 @@
 +--[[
 +	inventory_fit — everything that can be pressed on every page: large enough for a thumb, on the glass, on top, not
 +	over another; type that can be read; words that have room. With every tile picked once, and with turn=1 after the
@@ -6818,14 +7042,16 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +	-- The editor of the kits is older than this page and has its own measures.
 +	local kits = B.page("Loadout")
 +	for _, each in words(gui) do
-+		if not each.object:IsDescendantOf(kits) and each.set and not each.object.TextScaled then
++		-- (And a name card's letters follow the length of the name: UI/NameCard has its own scene for that.)
++		local own = each.object:IsDescendantOf(kits) or each.object:FindFirstAncestor("NameCard") ~= nil
++		if not own and each.set and not each.object.TextScaled then
 +			local _, _, _, _, k = absolute(each.object)
 +			local size = each.object.TextSize * (k or 1)
 +			expect(size >= 8.9, "%s: '%s' is set in %.1f points", tag, each.text, size)
 +		end
 +	end
 +	for _, each in spills(gui) do
-+		if not each.object:IsDescendantOf(kits) then
++		if not each.object:IsDescendantOf(kits) and not each.object:FindFirstAncestor("NameCard") then
 +			fail("%s: '%s' takes %.0f x %.0f and has %.0f x %.0f (%s)", tag, each.text, each.wide, each.high, each.room, each.tall, pathOf(each.object))
 +		end
 +	end
@@ -6873,6 +7099,180 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +		run(0.6)
 +		check(id .. " and back")
 +	end
++end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/inventory_more.luau inventory/tree/tests/rig/scenes/inventory_more.luau
+--- base/tests/rig/scenes/inventory_more.luau	1970-01-01 00:00:00.000000000 +0000
++++ inventory/tree/tests/rig/scenes/inventory_more.luau	2026-12-28 04:42:39.690788494 +0000
+@@ -0,0 +1,124 @@
++--[[
++	inventory_more — the rest of INVENTORY.
++
++	case=edit    the picker at the start of a round, and EDIT, which opens the editor by itself as ever
++	case=leak    opened and shut thirty times: nothing is left over, and nothing goes on running
++	case=figure  the avatar is turned by hand, by A and D, and rolls on
++	case=vote    a map vote comes while the page is open: the way out says so
++	case=tour    the way round the menu has the page as one of its steps
++]]
++local X = CFG.extra
++local case = X.case or "leak"
++local B = loadchunk(readfile(CFG.here .. "/inventory_base.luau"), "=inventory_base")()
++local inv = B.inv
++local gui = B.gui()
++local loadouts = Registry.find("LoadoutController")
++if case == "leak" then
++	local function count(root)
++		return #root:GetDescendants()
++	end
++	for _, id in B.PAGES do
++		inv:open(id)
++		run(0.4)
++	end
++	inv:close()
++	run(0.5)
++	local before = count(gui)
++	local home = count(playerGui.FL_Loadouts)
++	for i = 1, 30 do
++		inv:open(B.PAGES[(i - 1) % 6 + 1])
++		run(0.15)
++		B.sync()
++		run(0.05)
++		inv:close()
++		run(0.1)
++	end
++	expect(count(gui) == before, "as many pieces as before: %d, then %d", before, count(gui))
++	expect(count(playerGui.FL_Loadouts) == home, "and the kits are at home, whole: %d, then %d", home, count(playerGui.FL_Loadouts))
++	expect(require(moduleAt("client/UI/FreeCursor")).isHeld() == true, "the menu alone has the cursor")
++	loadouts:open()
++	run(0.5)
++	expect(loadouts:isOpen() and shown(B.find("Card1", playerGui.FL_Loadouts)), "their own panel still opens")
++	checkGlass(playerGui.FL_Loadouts, "kits at home")
++	SHOT("kits_home")
++	loadouts:close()
++elseif case == "edit" then
++	local GA = require(moduleAt("shared/Net/Attributes")).Game
++	B.menu:close()
++	run(0.5)
++	workspace:SetAttribute(GA.RoundState, "Starting")
++	run(0.6)
++	expect(loadouts:isPickerOpen(), "the picker comes with the round")
++	if not DEVICE.pad then
++		tap(B.find("Edit", playerGui.FL_LoadoutPicker))
++		run(0.6)
++		expect(loadouts:isOpen() and playerGui.FL_Loadouts.Enabled and not inv:isOpen(), "EDIT opens the editor by itself")
++		expect(shown(B.find("SlotPrimary", playerGui.FL_Loadouts)), "with its rows in it")
++		loadouts:close()
++	end
++elseif case == "figure" then
++	inv:open("Weapons")
++	run(0.6)
++	local figure = B.find("Figure")
++	if shown(figure) then
++		local camera = figure.Avatar.CurrentCamera
++		local before = camera.CFrame
++		drag(figure, 60, 0, 0.2)
++		local after = camera.CFrame
++		expect((after.Position - before.Position).Magnitude > 0.5, "a hand turns it")
++		run(0.2)
++		expect((camera.CFrame.Position - after.Position).Magnitude > 0.05, "and it rolls on")
++		run(3)
++		local still = camera.CFrame
++		run(0.5)
++		expect((camera.CFrame.Position - still.Position).Magnitude < 0.001, "and stands")
++		if DEVICE.keyboard and not DEVICE.pad then
++			key(Enum.KeyCode.D, 0.4)
++			expect((camera.CFrame.Position - still.Position).Magnitude > 0.5, "D turns it")
++		end
++	end
++elseif case == "vote" then
++	inv:open("Cards")
++	run(0.6)
++	hear("MapVoteStarted", {
++		options = { { id = "Zombieville", displayName = "ZOMBIEVILLE", blurb = "" }, { id = "Clinton", displayName = "CLINTON", blurb = "" } },
++		endsAt = workspace:GetServerTimeNow() + 20,
++	})
++	run(0.6)
++	expect(B.find("Back", gui.Scaled.Front).Strip.Word.Text == "VOTE NOW", "the way out says VOTE NOW: %s", B.find("Back", gui.Scaled.Front).Strip.Word.Text)
++	tap(B.find("Back", gui.Scaled.Front))
++	run(0.5)
++	expect(not inv:isOpen(), "and leads to it")
++elseif case == "tour" then
++	Registry.find("TourController"):again()
++	run(4)
++	expect(Registry.find("TourController"):showing() == "Offer", "it is offered: %s", tostring(Registry.find("TourController"):showing()))
++	local card = playerGui.FL_Tour
++	local seen = false
++	for _ = 1, 30 do
++		local at = Registry.find("TourController"):showing()
++		if at == "Inventory" then
++			seen = true
++			SHOT("tour")
++			break
++		end
++		if at == "Shop" then
++			Registry.find("ShopController"):open()
++			run(1)
++			Registry.find("ShopController"):close()
++			run(1)
++			continue
++		end
++		local go = nil
++		for _, each in buttons(card) do
++			go = if each.object.Name == "Go" then each.object else go
++		end
++		go = go or (buttons(card)[1] or {}).object
++		if not go then
++			break
++		end
++		tap(go)
++		run(1.2)
++	end
++	expect(seen, "INVENTORY is one of its steps")
++end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/inventory_off.luau inventory/tree/tests/rig/scenes/inventory_off.luau
+--- base/tests/rig/scenes/inventory_off.luau	1970-01-01 00:00:00.000000000 +0000
++++ inventory/tree/tests/rig/scenes/inventory_off.luau	2026-12-28 04:41:48.596629802 +0000
+@@ -0,0 +1,42 @@
++--[[
++	inventory_off — with a part of it switched off. A switch is read as the client starts, so this is run on a copy of
++	the tree in which one of them says false; it looks which, and with none of them off it has nothing to do.
++
++		cp -r <tree> /tmp/off && sed -i 's/^InventoryConfig.Enabled = true/InventoryConfig.Enabled = false/' /tmp/off/src/shared/Config/InventoryConfig.lua
++		python3 -I tests/rig/screens.py /tmp/off tests/rig/scenes/inventory_off.luau pc1080
++]]
++local Inventory = require(moduleAt("shared/Config/InventoryConfig"))
++local Look = require(moduleAt("shared/Config/LookConfig"))
++local Badge = require(moduleAt("shared/Config/BadgeConfig"))
++local B = loadchunk(readfile(CFG.here .. "/inventory_base.luau"), "=inventory_base")()
++local inv, loadouts = B.inv, Registry.find("LoadoutController")
++if not Inventory.Enabled then
++	local entry = B.menu:spot("Loadouts")[1]
++	expect(entry ~= nil and B.menu:spot("Inventory")[1] == nil, "the row has LOADOUTS")
++	expect(entry:FindFirstChild("Label", true).Text == "LOADOUTS" and entry:FindFirstChild("Line", true).Text == "THREE KITS  ONE ACTIVE", "in its old words")
++	tap(entry)
++	run(0.6)
++	expect(loadouts:isOpen() and not inv:isOpen(), "and opens the kits by themselves")
++	loadouts:close()
++	expect(B.gui() == nil and playerGui:FindFirstChild("FL_InventoryNote") == nil, "nothing else is there")
++	B.owned.M249 = true
++	B.sync()
++	run(1)
++	inv:close()
++	expect(not inv:hasNews(), "nothing is new")
++	run(8)
++elseif not Look.Enabled or not Badge.Enabled then
++	inv:open()
++	run(0.6)
++	local front = B.gui().Scaled.Front
++	expect((front:FindFirstChild("Cards") ~= nil) == Look.Enabled, "NAME CARDS is there or not")
++	expect((front:FindFirstChild("Badges") ~= nil) == Badge.Enabled, "BADGES too")
++	for _, id in B.PAGES do
++		inv:open(id)
++		run(0.5)
++		expect(inv:isOpen(), "%s", id)
++		checkFingers(B.gui(), id, { Scrim = "", Figure = "", Title = "" })
++	end
++	SHOT("parts")
++	inv:close()
 +end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/inventory_pics.luau inventory/tree/tests/rig/scenes/inventory_pics.luau
 --- base/tests/rig/scenes/inventory_pics.luau	1970-01-01 00:00:00.000000000 +0000

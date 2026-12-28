@@ -10,7 +10,7 @@
 		buttons(gui)                everything of a screen that can be pressed now
 		words(gui)                  everything that is written on it now
 		checkFingers(gui, tag)      large enough, on the glass, on top, clear of Roblox's own buttons, not over another
-		checkGlass(gui, tag)        nothing that is read or pressed is off the glass or behind the notch
+		checkGlass(gui, tag)        nothing that is read or pressed is off the glass, behind the notch or Roblox's buttons
 ]]
 
 local kit = {}
@@ -26,7 +26,16 @@ kit.profile = {
 	dollars = 12400,
 	scrip = 385,
 	rounds = 12, -- none means somebody new, whom Wally shows around
-	owned = { UMP45 = true, M1911A1 = true, Knife = true, M4A1 = true, Shotgun = true, AKM = true, M9 = true, Machete = true },
+	owned = {
+		UMP45 = true,
+		M1911A1 = true,
+		Knife = true,
+		M4A1 = true,
+		Shotgun = true,
+		AKM = true,
+		M9 = true,
+		Machete = true,
+	},
 	loadouts = {
 		{ Primary = "M4A1", Secondary = "M1911A1", Melee = "Knife" },
 		{ Primary = "UMP45", Secondary = "M1911A1", Melee = "Knife" },
@@ -87,7 +96,14 @@ function kit.who(changes)
 		login = { day = 3, streak = 3, pending = false, dollars = 300, scrip = 15 },
 		day = 20000,
 		week = 2850,
-		lifetime = { rounds = p.rounds, kills = p.rounds * 214, victories = p.rounds // 4, headshots = p.rounds * 40, revives = p.rounds * 2, bestWave = 12 },
+		lifetime = {
+			rounds = p.rounds,
+			kills = p.rounds * 214,
+			victories = math.floor(p.rounds / 4),
+			headshots = p.rounds * 40,
+			revives = p.rounds * 2,
+			bestWave = 12,
+		},
 	})
 	hear("PassesSynced", p.passes)
 	if not kit.settled then
@@ -138,7 +154,10 @@ function kit.quiet(gui, most: number?)
 		run(0.1)
 		local now = {}
 		for _, item in ui.pile(gui) do
-			table.insert(now, string.format("%.1f %.1f %.1f %.1f", item.box.x, item.box.y, item.box.w, item.box.h))
+			table.insert(
+				now,
+				string.format("%.1f %.1f %.1f %.1f", item.box.x, item.box.y, item.box.w, item.box.h)
+			)
 		end
 		local all = table.concat(now, "|")
 		if all == before then
@@ -184,16 +203,36 @@ local function seen(item)
 end
 kit.seen = seen
 
+--[[ A piece that is not seen because it stands beside the glass, and not because a list or a frame cuts it off. ]]
+local function beside(item, gui): boolean
+	local box = item.box
+	if item.turn or box.w <= 0 or box.h <= 0 or seen(item) then
+		return false
+	end
+	local at = item.object.Parent
+	while at and at:IsA("GuiObject") do
+		if at.ClipsDescendants or at.ClassName == "ScrollingFrame" or at.ClassName == "CanvasGroup" then
+			return false
+		end
+		at = at.Parent
+	end
+	local cut = ui.layout.meet(ui.clip(gui), { box.x, box.y, box.w, box.h })
+	return cut[3] <= 0.5 or cut[4] <= 0.5
+end
+
 --[[ What takes a press: buttons and boxes that are Active and can be seen. A sheet as large as the screen, which
-     only catches what falls beside, is none. ]]
-function kit.buttons(gui)
+     only catches what falls beside, is none. With `all` also what stands wholly beside the glass (its rect is nil). ]]
+function kit.buttons(gui, all: boolean?)
 	local out = {}
 	local w, h = ui.viewport()
 	for _, item in kit.pieces(gui) do
 		local object = item.object
 		if (object:IsA("GuiButton") or object:IsA("TextBox")) and object.Active then
 			local rect = seen(item)
-			if rect and not (item.box.w >= w * 0.9 and item.box.h >= h * 0.9) then
+			if
+				(rect or (all and beside(item, gui)))
+				and not (item.box.w >= w * 0.9 and item.box.h >= h * 0.9)
+			then
 				table.insert(out, { object = object, rect = rect, whole = item.box, item = item })
 			end
 		end
@@ -201,14 +240,20 @@ function kit.buttons(gui)
 	return out
 end
 
-function kit.words(gui)
+function kit.words(gui, all: boolean?)
 	local out = {}
 	for _, item in kit.pieces(gui) do
 		local object = item.object
 		if ui.layout.LABELS[object.ClassName] and object.Text ~= "" and object.TextTransparency < 1 then
 			local rect = seen(item)
-			if rect then
-				table.insert(out, { object = object, rect = rect, set = item.box.text, item = item, text = object.ContentText })
+			if rect or (all and beside(item, gui)) then
+				table.insert(out, {
+					object = object,
+					rect = rect,
+					set = item.box.text,
+					item = item,
+					text = object.ContentText,
+				})
 			end
 		end
 	end
@@ -235,7 +280,10 @@ local LEAST = 42
 
 -- Whether one rectangle has the other wholly in it: a net round a button, which gives way to it in the middle.
 local function round_(outer, inner): boolean
-	return inner[1] >= outer[1] - 2 and inner[2] >= outer[2] - 2 and inner[3] <= outer[3] + 2 and inner[4] <= outer[4] + 2
+	return inner[1] >= outer[1] - 2
+		and inner[2] >= outer[2] - 2
+		and inner[3] <= outer[3] + 2
+		and inner[4] <= outer[4] + 2
 end
 
 --[[ Everything on a screen that a thumb has to hit. `allow[name]` is a reason why one may be otherwise. ]]
@@ -251,7 +299,15 @@ function kit.checkFingers(gui, tag: string, allow)
 		local r, name = each.rect, pathOf(each.object)
 		local w, h = r[3] - r[1], r[4] - r[2]
 		if DEVICE.touch then
-			expect(w >= LEAST - 0.5 and h >= LEAST - 0.5, "%s: %s is %.0f x %.0f, less than %d points", tag, name, w, h, LEAST)
+			expect(
+				w >= LEAST - 0.5 and h >= LEAST - 0.5,
+				"%s: %s is %.0f x %.0f, less than %d points",
+				tag,
+				name,
+				w,
+				h,
+				LEAST
+			)
 		end
 		-- Through the hit test, in its middle.
 		local x, y = ui.real((r[1] + r[3]) / 2, (r[2] + r[4]) / 2)
@@ -272,7 +328,12 @@ function kit.checkFingers(gui, tag: string, allow)
 		local right = DEVICE.left + 12 + 142
 		if DEVICE.topbar > 0 then
 			expect(
-				not (r[1] < right and r[3] > DEVICE.left + 12 and r[2] < DEVICE.top + 55 and r[4] > DEVICE.top + 11),
+				not (
+						r[1] < right
+						and r[3] > DEVICE.left + 12
+						and r[2] < DEVICE.top + 55
+						and r[4] > DEVICE.top + 11
+					),
 				"%s: %s is under Roblox's own buttons (%.0f, %.0f)",
 				tag,
 				name,
@@ -326,18 +387,40 @@ function kit.checkGlass(gui, tag: string, allow)
 			DEVICE.h
 		)
 	end
-	for _, each in kit.words(gui) do
+	for _, each in kit.words(gui, true) do
 		if not allow[each.object.Name] and not each.item.turn and each.set and not cutByList(each.item) then
 			-- The words themselves, not the box they stand in.
 			local box, set = each.item.box, each.set
 			local ax, ay = each.object.TextXAlignment.Name, each.object.TextYAlignment.Name
-			local x = box.inX + (box.inW - set.width) * (if ax == "Left" then 0 elseif ax == "Right" then 1 else 0.5)
-			local y = box.inY + (box.inH - set.height) * (if ay == "Top" then 0 elseif ay == "Bottom" then 1 else 0.5)
+			local x = box.inX
+				+ (box.inW - set.width) * (if ax == "Left" then 0 elseif ax == "Right" then 1 else 0.5)
+			local y = box.inY
+				+ (box.inH - set.height) * (if ay == "Top" then 0 elseif ay == "Bottom" then 1 else 0.5)
 			x, y = ui.glass(x, y)
-			look(each.object, x, y, x + set.width, y + set.height, string.format("%s '%s'", pathOf(each.object), each.text))
+			look(
+				each.object,
+				x,
+				y,
+				x + set.width,
+				y + set.height,
+				string.format("%s '%s'", pathOf(each.object), each.text)
+			)
+			-- And not behind Roblox's own two buttons, which lie over everything.
+			local bx, by = DEVICE.left + 12, DEVICE.top + 11
+			local wide = math.min(x + set.width, bx + 142) - math.max(x, bx)
+			local high = math.min(y + set.height, by + 44) - math.max(y, by)
+			expect(
+				not (wide > 4 and high > 4),
+				"%s: %s '%s' is behind Roblox's own buttons by %.0f x %.0f",
+				tag,
+				pathOf(each.object),
+				each.text,
+				wide,
+				high
+			)
 		end
 	end
-	for _, each in kit.buttons(gui) do
+	for _, each in kit.buttons(gui, true) do
 		if not allow[each.object.Name] and not cutByList(each.item) then
 			local x, y = ui.glass(each.whole.x, each.whole.y)
 			look(each.object, x, y, x + each.whole.w, y + each.whole.h, pathOf(each.object))
@@ -352,7 +435,12 @@ function kit.spills(gui)
 	local out = {}
 	for _, each in kit.words(gui) do
 		local set, box = each.set, each.item.box
-		if set and not set.cut and (set.width > box.inW + 1.5 or set.height > box.inH + 1.5) and each.object.AutomaticSize.Name == "None" then
+		if
+			set
+			and not set.cut
+			and (set.width > box.inW + 1.5 or set.height > box.inH + 1.5)
+			and each.object.AutomaticSize.Name == "None"
+		then
 			table.insert(out, {
 				object = each.object,
 				text = each.text,
@@ -422,25 +510,28 @@ function kit.round(options)
 	end
 	kit.mates = kit.mates or {}
 	for i = #kit.mates + 1, o.mates or 3 do
-		local name = ({ "NightOwl_77", "BrickLayer", "LampLighter_XL", "Moth", "Dana_R", "Wick", "Ember" })[i] or ("Mate" .. i)
+		local name = ({ "NightOwl_77", "BrickLayer", "LampLighter_XL", "Moth", "Dana_R", "Wick", "Ember" })[i]
+			or ("Mate" .. i)
 		local mate = E.addPlayer(name, 2000 + i, name)
 		E.spawn(mate, V(4 * i, 3, -12))
 		table.insert(kit.mates, mate)
 		survivor(mate, i + 1, 100 - i * 22)
 	end
-	for name, value in {
-		[LA.PrimaryId] = o.primary or "M4A1",
-		[LA.PrimaryAmmo] = o.ammo or 30,
-		[LA.PrimaryReserve] = o.reserve or 240,
-		[LA.SecondaryId] = o.secondary or "M1911A1",
-		[LA.SecondaryAmmo] = 7,
-		[LA.MeleeId] = o.melee or "Knife",
-		[LA.ThrowableId] = o.throwable or "",
-		[LA.HealthItemId] = o.health or "",
-		[LA.PillItemId] = o.pills or "",
-		[LA.ActiveSlot] = o.slot or "Primary",
-		[LA.IsReloading] = false,
-	} do
+	for name, value in
+		{
+			[LA.PrimaryId] = o.primary or "M4A1",
+			[LA.PrimaryAmmo] = o.ammo or 30,
+			[LA.PrimaryReserve] = o.reserve or 240,
+			[LA.SecondaryId] = o.secondary or "M1911A1",
+			[LA.SecondaryAmmo] = 7,
+			[LA.MeleeId] = o.melee or "Knife",
+			[LA.ThrowableId] = o.throwable or "",
+			[LA.HealthItemId] = o.health or "",
+			[LA.PillItemId] = o.pills or "",
+			[LA.ActiveSlot] = o.slot or "Primary",
+			[LA.IsReloading] = false,
+		}
+	do
 		me:SetAttribute(name, value)
 	end
 	survivor(me, 1, o.hurt or 82)

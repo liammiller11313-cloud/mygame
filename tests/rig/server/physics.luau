@@ -203,7 +203,7 @@ return function(core: any, W: any)
 			h.heading = if length > 1 then direction / length else direction
 		end,
 		ChangeState = function(self, state)
-			state = A.checks["Enum:HumanoidStateType"](state)
+			state = A.checkFor("Enum:HumanoidStateType")(state)
 			local h = stateOf(self)
 			h.idle = false
 			if state == STATE.Dead then
@@ -226,12 +226,12 @@ return function(core: any, W: any)
 			return stateOf(self).state
 		end,
 		SetStateEnabled = function(self, state, on)
-			state = A.checks["Enum:HumanoidStateType"](state)
+			state = A.checkFor("Enum:HumanoidStateType")(state)
 			stateOf(self).off[state] = if on then nil else true
 			I.raise(self, "StateEnabledChanged", state, on)
 		end,
 		GetStateEnabled = function(self, state)
-			return not stateOf(self).off[A.checks["Enum:HumanoidStateType"](state)]
+			return not stateOf(self).off[A.checkFor("Enum:HumanoidStateType")(state)]
 		end,
 		Jump = {
 			get = function()
