@@ -2,7 +2,7 @@
 
 Studs, 5.9 to a meter. Muzzle +Y, top +Z, right side +X, (0, 0, 0) = the middle of the closed hand.
 Body (stock, block, gauge, plate, forearm with its cord, tag) · Barrel (pole, goose neck, hook, jet) · Lantern (roof, frame, burner, mouth; hangs on its ring and swings there) · Glass (four panes)
-· Flame (the drop of fire, round its own foot: a drop and a brighter heart in it) · Mag (the copper bottle) · Valve (the wheel on top) · Trigger.
+· Flame (the drop of fire, round its own foot: one clean drop; the game puts a small bright one of the same into it) · Mag (the copper bottle) · Valve (the wheel on top) · Trigger.
 The picture the owner chose was measured in a frame of its own: Q() and Y(), Z() bring its numbers to the hand's."""
 import sys, os, math
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, '..', '..', 'kit'))
@@ -197,7 +197,7 @@ def barrel():
     y = Y(1.905); T([(y - .002, .0560), (y + .002, .0730), (y + .046, .0730), (y + .054, .0670), (y + .064, .0740), (y + .092, .0740), (y + .104, .0600), (y + .150, .0300)], 'collar', 16, caps=(False, False), dens=1.1)
     T([(y + .148, .0300), (y + .205, .0250), (y + .208, .0310), (y + .232, .0310), (y + .236, .0240), (y + .306, .0150)], ['jet', 'collar', 'collar', 'collar', 'jet'], 9, caps=(False, True), dens=1.0)      # the jet that reaches through the lantern's back
     # the neck: forged round iron, thick where it stands on the pole, thin where it holds the ring; its end is a hook
-    P = np.array(Q(*NECK)); t = np.r_[sh.by_turn(P, 18, .7, .86), np.linspace(.885, 1, 6)]; iron = [rod(r, P, ([0, .10, .5, .84, .90, 1], [.0410, .0375, .0330, .0275, ROD, ROD * .92]), t, 'iron', 7, dens=1.05, longest=.95)]; q = sh.spline(P, t=t); e = q[-1]; d = q[-1] - q[-2]; sh.turned(r, [(-.012, .012), (-.003, .0240), (.012, .0255), (.024, .0100)], 'knob', (0, *e), (0, *d), 7, caps=(False, True), dens=.8, up=RIGHT)
+    P = np.array(Q(*NECK)); t = np.r_[sh.by_turn(P, 18, .7, .86), np.linspace(.885, 1, 6)]; iron = [rod(r, P, ([0, .10, .5, .84, .90, 1], [.0410, .0375, .0330, .0275, ROD, ROD * .92]), t, 'iron', 9, dens=1.05, longest=.95)]; q = sh.spline(P, t=t); e = q[-1]; d = q[-1] - q[-2]; sh.turned(r, [(-.012, .012), (-.003, .0240), (.012, .0255), (.024, .0100)], 'knob', (0, *e), (0, *d), 7, caps=(False, True), dens=.8, up=RIGHT)
     # what holds it on the pole: a strap with ears and a bolt through them, and a second one farther out that carries the scroll
     for y in (Y(1.585), Y(1.937)): T([(y - .024, POLE - .001), (y - .023, .0745), (y + .023, .0745), (y + .024, POLE - .001)], 'strap', 18, caps=(False, False), dens=.9)
     for y in (Y(1.585),):
@@ -205,7 +205,7 @@ def barrel():
         for s in (1, -1): sh.turned(r, [(.020, .0195), (.033, .0195), (.036, .0160)], 'bolt', (0, y, AXIS - .094), (s, 0, 0), 6, caps=(False, True), dens=1.2)
         for s in (1, -1): plug(r, (s * .0750, y, AXIS), (s, 0, 0), .0165, .005, 'bolt', 8)
     # the scroll: a lighter iron from the front strap, laid against the neck, curled up at its end
-    P = np.array(Q((1.940, .278), (1.925, .350), (1.868, .425), (1.797, .490), (1.777, .575), (1.815, .650), (1.890, .680), (1.955, .650), (1.975, .590), (1.945, .545), (1.905, .553), (1.898, .585))); iron.append(rod(r, P, ([0, .1, .6, 1], [.0290, .0205, .0185, .0130]), sh.by_turn(P, 18, .8), 'iron', 5, dens=.95, caps=(False, True))); sh.shading('iron', rod_skin(*iron))
+    P = np.array(Q((1.940, .278), (1.925, .350), (1.868, .425), (1.797, .490), (1.777, .575), (1.815, .650), (1.890, .680), (1.955, .650), (1.975, .590), (1.945, .545), (1.905, .553), (1.898, .585))); iron.append(rod(r, P, ([0, .1, .6, 1], [.0290, .0205, .0185, .0130]), sh.by_turn(P, 20, .8), 'iron', 6, dens=.95, caps=(False, True))); sh.shading('iron', rod_skin(*iron))
     for z, y0, y1 in ((.545, 1.722, 1.786),):
         a, b = A3(0, *Q((y0, z))[0]), A3(0, *Q((y1, z + .004))[0]); m = (a + b) / 2; w = (b - a)[1] / 2; L = sh.stadium((0, -w), (0, w), .0385, 6); hoopy(r, L, m, 'strap')
     # the hook that opens the taps, under the end of the pole
@@ -297,7 +297,7 @@ def drop(o, pid, tall, fat, lift, seg, prof, lobes=.055, dens=1.0):
         if sh.normal_of(p) @ c < 0: ix, uv = ix[::-1], uv[::-1]
         o.face(ix, uv, k, pid)
 def flame():
-    o = sh.Obj('Flame', at=FOOT); drop(o, 'flame', TALL, FAT, 0, 14, SHELL); drop(o, 'heart', TALL * .60, FAT * .56, .020, 8, [SHELL[i] for i in (0, 1, 2, 4, 6, 8, 9, 10)], .03, .6); return o
+    o = sh.Obj('Flame', at=FOOT); drop(o, 'flame', TALL, FAT, 0, 14, SHELL); return o
 
 def shape(folder=None):
     HEADS.clear(); G = sh.begin(folder or HERE, NAME, CLASS); body(); barrel(); lantern(); glass(); flame(); bottle(); valve(); trigger(); return G

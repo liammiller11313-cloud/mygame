@@ -183,14 +183,13 @@ def glass(g, k):
     d = np.clip(1 - S(edge + .012 * nz(q, 14, 4, 413), .0, .055), 0, 1); m.c = mix(m.c, (.160, .098, .045), .80 * d); m.r = mix(m.r, .60, .8 * d); so = S(z + .06 * nz(V(u * 11, z * 4, q[:, 2]), 1, 4, 414) - .35 * np.abs(u), ZT - .17, ZT - .02); m.c = mix(m.c, (.022, .016, .011), .85 * so); m.r = mix(m.r, .7, so)
     wipe = np.sin(np.hypot(u + .16, z - ZB - .10) * 260 + 2 * cl) * S(cl, .0, .5); m.c *= (1 + .10 * wipe)[:, None]; m.h += (.0009 * nz(q, 5, 2, 415)).astype(f32); return m
 kind(glass, 'sheet', (.55, .36, .15))
-def fire(g, k, heart=False):
+def fire(g, k):
     """The drop: blue where it leaves the burner, gold in its belly, orange above, red at the tip; three brighter tongues wind up it."""
     p = g.P[k]; t = (p[:, 2] - FOOT[2]) / gun.TALL; a = np.arctan2(p[:, 1] - CY, p[:, 0]); w = .5 + .5 * np.cos(3 * (a - 1.9 * t)); m = su.Mat(len(p), (1, .4, .1), 0., .9)
-    if heart: t = (t - .05) / .60; m.c = su.ramp(t, [(0, (1.0, .56, .20)), (.12, (1.0, .80, .46)), (.45, (1.0, .92, .68)), (.75, (1.0, .78, .38)), (1, (1.0, .52, .12))]); return m
     lick = nz(V(np.cos(a - 1.9 * t) * 1.6, np.sin(a - 1.9 * t) * 1.6, t * 2.6), 1, 3, 421); t2 = t + .07 * lick + .10 * (w - .5) * S(t, .1, .4); m.c = su.ramp(t2, [(-.05, (.110, .180, .900)), (.03, (.380, .260, .620)), (.09, (1.0, .450, .060)), (.22, (1.0, .680, .130)), (.38, (1.0, .700, .140)), (.54, (1.0, .500, .050)), (.74, (1.0, .270, .014)), (1.05, (.850, .080, .008))]); return m
-kind(fire, 'sheet', (1.0, .42, .06)); heart = kind(lambda g, k: fire(g, k, True), 'sheet', (1.0, .85, .50))
+kind(fire, 'sheet', (1.0, .42, .06))
 
 cord = over(L('cord', seed=501, colour=(.520, .430, .285), second=(.420, .335, .205), strand=.0150, dirt=.95), lambda m, g, k: m.c.__imul__((1 + .12 * nz(g.P[k], 5, 3, 502))[:, None]))
 LOOKS = dict(stock=stock, forearm=forearm, butt=butt, screw=screw, block=block, plate=plate, gaugecase=gaugecase, rim=rim, dial=dial, needle=plain((.420, .018, .008), .4), needlepin=plain((.02, .02, .02), .4, .8), knurled=knurled, lid=lid, collar=collar, nut=nut, neck=neck, guard=guard, trigger=steel(601, light=.75), stem=stem, hub=hub, wheel=wheel, spoke=wheel, thread=yellow(603, polish=.6), steelnut=steel(605, light=.7), bottle=bottle, hoop=hoop, cord=cord, link=link, tag=tag_, pole=pole, jet=yellow(607, polish=.4), iron=iron, knob=knob_, strap=strap, bolt=bolt,
-    hook=steel(609, light=.8), frame=frame, ceiling=ceiling, roof=roof, vent=vent, brass=brass, ring=ring, floorlow=floorlow, floor=floor, burner=burner, tip=tip, pipe=pipe, mouthin=mouthin, mouth=mouth, four=four, glass=glass, glassedge=plain((.10, .16, .10), .3), flame=fire, heart=heart)
+    hook=steel(609, light=.8), frame=frame, ceiling=ceiling, roof=roof, vent=vent, brass=brass, ring=ring, floorlow=floorlow, floor=floor, burner=burner, tip=tip, pipe=pipe, mouthin=mouthin, mouth=mouth, four=four, glass=glass, glassedge=plain((.10, .16, .10), .3), flame=fire)
 HANDS = [((0, 0, -.05), .22), ((0, Y(.905), .32), .24), (gun.VALVE, .10), ((0, Y(-.8), .42), .20)]

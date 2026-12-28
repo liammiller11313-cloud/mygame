@@ -11,7 +11,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys
 import numpy as np, shape as sh, surface as su, files as fi, firstperson as fp
 import gun, paint
 fi.NAMES = tuple(fi.NAMES) + ('Lantern', 'Glass', 'Flame', 'Valve'); WORK = os.path.join(HERE, 'work'); os.makedirs(WORK, exist_ok=True); CAMS = gun.CAMS; MOST = 10000
-GLASS, SHELL, BURN = .28, .72, 3.2                    # how solid the panes are, how solid the flame is, how strongly it shines
+GLASS, SHELL, BURN, WITHIN = .28, .58, 2.4, .60        # how solid the panes are, how solid the flame is, how strongly it shines, how large the bright one in it is
 shape = lambda: gun.shape(HERE)
 
 # what is behind the glass is seen through it: the panes and the flame cast no shadow into the pictures
@@ -21,27 +21,14 @@ def bake(objs, g, alone=()):
     for i, o in enumerate(q for q in objs if q.name in ('Glass', 'Flame')): co = np.empty(len(o.data.vertices) * 3, np.float32); o.data.vertices.foreach_get('co', co); home.append((o, co.copy())); co[2::3] += 40 + 20 * i; o.data.vertices.foreach_set('co', co); o.data.update()
     r = _bake(objs, g, alone); [(o.data.vertices.foreach_set('co', c), o.data.update()) for o, c in home]; return r
 su.bake_helpers = bake
-_cull = sh.cull; sh.cull = lambda *a: _cull(keep_parts=('heart', 'glass', 'glassedge'))          # the heart is seen through the drop
+_cull = sh.cull; sh.cull = lambda *a: _cull(keep_parts=('glass', 'glassedge'))
 # a piece that hangs on another goes along with it
 ABOUT = {}; _moved = fp.moved
 def moves_of(moves, about):
     """{piece: how far} as matrices, those of the panes and the flame out of the lantern's."""
     out = {k: _moved(about['pieces'][k], v) for k, v in (moves or {}).items()}; [out.__setitem__(k, out[p]) for k, p in gun.PARENT.items() if p in out and k in about['pieces']]; return out
 
-def heart_last(path):
-    """The flame's faces in the file: first the drop, then the heart in it, so that a see-through flame is drawn from outside in and its heart lies over it."""
-    import struct
-    d = bytearray(open(path, 'rb').read()); n = struct.unpack('<I', d[12:16])[0]; j = json.loads(d[20:20 + n]); p = next(m for m in j['meshes'] if m['name'].startswith('Flame'))['primitives'][0]
-    def place(i): a = j['accessors'][i]; v = j['bufferViews'][a['bufferView']]; return 28 + n + v.get('byteOffset', 0) + a.get('byteOffset', 0), a['count'], {5123: '<u2', 5125: '<u4', 5126: '<f4'}[a['componentType']]
-    o, c, t = place(p['attributes']['POSITION']); P = np.frombuffer(bytes(d), t, c * 3, o).reshape(-1, 3).astype(float); o, c, t = place(p['indices']); I = np.frombuffer(bytes(d), t, c, o).reshape(-1, 3).copy(); _, same = np.unique(np.round(P, 5), axis=0, return_inverse=True); same = same.ravel(); T = same[I]; body = np.arange(same.max() + 1)
-    while True:                                                    # which faces hang together
-        low = body[T].min(1); new = body.copy(); np.minimum.at(new, T.ravel(), np.repeat(low, 3))
-        if (new == body).all(): break
-        body = new
-    b = body[T[:, 0]]; kinds = sorted(set(b.tolist()), key=lambda q: -np.ptp(P[I[b == q]].reshape(-1, 3)[:, 1])); assert len(kinds) == 2, kinds; I = np.concatenate([I[b == q] for q in kinds]); d[o:o + I.nbytes] = I.astype(t).tobytes(); open(path, 'wb').write(d)
-
 def after():
-    heart_last(os.path.join(HERE, gun.NAME + '.glb'))
     """What gun.json says beyond the kit."""
     p = os.path.join(HERE, 'gun.json'); a = json.load(open(p)); a.update(gun.MORE); a['lights'] = []; [a['pieces'][k].update(v) for k, v in gun.EXTRA.items()]; json.dump(a, open(p, 'w'), indent=1)
 
@@ -62,8 +49,15 @@ def dress(objs, night=False, mats=None):
                 if c.links: l.new(c.links[0].from_socket, e); [l.remove(q) for q in list(c.links)]
                 else: e.default_value = c.default_value
                 c.default_value = (0, 0, 0, 1); b.inputs['Emission Strength'].default_value = BURN; b.inputs['Specular IOR Level'].default_value = 0
-                if 'Alpha' in b.inputs:                                                            # the heart is seen through the drop: only the drop, which is all that looks away from the middle first, is see-through
-                    b.inputs['Alpha'].default_value = SHELL
+                b.inputs['Alpha'].default_value = SHELL
+def core(objs):
+    """The small bright drop the game puts into the flame (Effects/LampFire, WITHIN), round the same foot. It goes wherever the flame goes."""
+    import bpy
+    from mathutils import Matrix, Vector
+    for o in objs:
+        if o.name.split('.')[0] != 'Flame': continue
+        me = o.data.copy(); v = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('co', v); v = v.reshape(-1, 3); tip = v[np.argmax(np.linalg.norm(v - v.mean(0), axis=1))]; foot = v[np.argsort(-np.linalg.norm(v - tip, axis=1))[:14]].mean(0); me.transform(Matrix.Translation(Vector(foot + (tip - foot) * .05)) @ Matrix.Scale(WITHIN, 4) @ Matrix.Translation(-Vector(foot)))
+        me.materials.clear(); m = bpy.data.materials.new('core'); m.use_nodes = True; b = m.node_tree.nodes['Principled BSDF']; b.inputs['Base Color'].default_value = (0, 0, 0, 1); b.inputs['Emission Color'].default_value = (1, .66, .24, 1); b.inputs['Emission Strength'].default_value = BURN * 1.6; me.materials.append(m); q = bpy.data.objects.new('Core', me); bpy.context.scene.collection.objects.link(q); q.parent = o
 def lit(where, k=1.0, strength=1.0, scale=1.0):
     """The light the flame gives, on the picture's stage."""
     import bpy
@@ -76,7 +70,7 @@ def studio(objs, about, names, size, samples, moves, out, night=False):
     f = sh.stage(objs); f.floor -= 4 * any(w.split('@')[0][-1] == '_' for w in names); B = np.array([[f.k, 0, 0, f((0, 0, 0))[0]], [0, f.k, 0, f((0, 0, 0))[1]], [0, 0, f.k, f((0, 0, 0))[2]], [0, 0, 0, 1]]); mv = moves_of(moves, about)
     for o in objs:
         if o.name in mv: o.matrix_world = Matrix((B @ mv[o.name] @ np.linalg.inv(B)).tolist()) @ o.matrix_world
-    bpy.context.view_layer.update(); st.lights(True, f.floor); at = np.array([*about.get('lamp', gun.MORE['lamp']), 1.0]); at = mv.get('Flame', np.eye(4)) @ at; lit(f(tuple(at[:3])), f.k, 1.6 if night else .8)
+    core(objs); bpy.context.view_layer.update(); st.lights(True, f.floor); at = np.array([*about.get('lamp', gun.MORE['lamp']), 1.0]); at = mv.get('Flame', np.eye(4)) @ at; lit(f(tuple(at[:3])), f.k, 1.6 if night else .8)
     if night:
         for q in bpy.data.objects:
             if q.type == 'LIGHT' and q.name.startswith('ST_'): q.data.energy *= .10
@@ -100,7 +94,7 @@ def clay(what, size, samples, moves, crop, tag):
 def first(s, what, size, samples, moves, crop, tag, bigger=1, out=WORK, night=False):
     import bpy
     from mathutils import Vector
-    dress(s.gun.values()); mv = moves_of(moves, s.about); lamp = None
+    dress(s.gun.values()); core(s.gun.values()); mv = moves_of(moves, s.about); lamp = None
     for w in what:
         h, _, z = w.partition('@'); V = fp.view(s.klass, s.k, s.about['points']['Sight'], h == 'aim', s.hip, s.tilt); p = (V @ mv.get('Flame', np.eye(4)) @ np.array([*s.about['lamp'], 1.0]))[:3]
         if lamp: bpy.data.objects.remove(lamp)

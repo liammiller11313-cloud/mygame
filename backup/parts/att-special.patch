@@ -96,7 +96,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/docs
  - **FLASHLIGHT** is one more shelf on COSMETICS: the color of your own light. It is there for somebody who has one, and for everybody
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/docs/PLAYTEST_ALPHA_80C.md att/special/tree/docs/PLAYTEST_ALPHA_80C.md
 --- c80base/docs/PLAYTEST_ALPHA_80C.md	1970-01-01 00:00:00.000000000 +0000
-+++ att/special/tree/docs/PLAYTEST_ALPHA_80C.md	2026-12-28 19:13:20.378830918 +0000
++++ att/special/tree/docs/PLAYTEST_ALPHA_80C.md	2026-12-28 20:04:08.866553887 +0000
 @@ -0,0 +1,103 @@
 +# Playtest: alpha 80c
 +
@@ -145,7 +145,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/docs
 +- [ ] It points forward, the hands are on both grips, and THIS END TOWARD YOU is toward you.
 +- [ ] Aim: the little star is in the middle. Is enough to be seen past the tube?
 +- [ ] The rocket flies out of the mouth of the tube and not out of its side.
-+- [ ] Reload: the new rocket goes in from the front.
++- [ ] Reload: the new rocket goes in from the front, and the hand is on it. The arm runs off the lower edge of the screen. Its cut end is never to be seen.
 +- [ ] The firecrackers swing. Shoot until three are left: from then on one of the small rockets on the tube is gone after every reload.
 +
 +## 3. What they do (Studio, 10 minutes, `Calm:off`, `God:on`)
@@ -1679,7 +1679,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +return Fireworks
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/client/Effects/LampFire.lua att/special/tree/src/client/Effects/LampFire.lua
 --- c80base/src/client/Effects/LampFire.lua	1970-01-01 00:00:00.000000000 +0000
-+++ att/special/tree/src/client/Effects/LampFire.lua	2026-12-28 16:20:06.709199167 +0000
++++ att/special/tree/src/client/Effects/LampFire.lua	2026-12-28 20:12:44.353797434 +0000
 @@ -0,0 +1,290 @@
 +--!strict
 +--[[
@@ -1735,7 +1735,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +
 +-- How clear the outer one is, and how large the one in it.
 +local CLEAR = 0.42
-+local WITHIN = 0.56
++local WITHIN = 0.6
 +--[[ When in a reload the bottle is off and the flame with it, and when the new gas lights: shares of it, for
 +     the hands (Weapon/Guns/Plays), the lantern in them and everybody else's. ]]
 +LampFire.OUT, LampFire.LIT = 0.16, 0.9
@@ -1973,8 +1973,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +return LampFire
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/client/Effects/LampFlames.lua att/special/tree/src/client/Effects/LampFlames.lua
 --- c80base/src/client/Effects/LampFlames.lua	1970-01-01 00:00:00.000000000 +0000
-+++ att/special/tree/src/client/Effects/LampFlames.lua	2026-12-28 18:00:07.215305775 +0000
-@@ -0,0 +1,801 @@
++++ att/special/tree/src/client/Effects/LampFlames.lua	2026-12-28 20:13:03.964935063 +0000
+@@ -0,0 +1,836 @@
 +--!strict
 +--[[
 +	LampFlames — every flame the Lamplighter has tossed, and the flare that stays burning.
@@ -2053,6 +2053,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +
 +-- The burnt spots: how many, how wide, how long they stay, and how long of that they fade.
 +local SCORCHES, SCORCH_WIDE = 24, 1.05
++--[[ Each is soot in three thin rounds, one on the other: how wide, how high and how far up the wall, as shares,
++     and how clear. A single round with one dark edge looked like a hole. A weak device leaves out the middle one. ]]
++local SOOT = {
++	{ wide = 1, high = 1.3, up = 0.2, clear = 0.82 },
++	{ wide = 0.7, high = 0.98, up = 0.11, clear = 0.74 },
++	{ wide = 0.4, high = 0.54, up = 0, clear = 0.62 },
++}
 +-- How soon after it landed there is one: its place comes over later than the word that it has landed.
 +local SCORCHED = 0.35
 +local SCORCH_STAYS, SCORCH_FADES = 14, 6
@@ -2094,8 +2101,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +	lit: boolean,
 +}
 +
++-- `soot` is its row in SOOT.
++type Round = { part: Part, soot: number }
 +type Lamp = { part: Part, light: PointLight, flame: Flame?, bright: number }
-+type Scorch = { part: Part, host: BasePart?, rest: CFrame, from: number, step: number }
++type Scorch = { rounds: { Round }, host: BasePart?, from: number, step: number }
 +
 +local trove = Trove.new()
 +local folder: Folder? = nil
@@ -2264,25 +2273,52 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +	scorchCursor = scorchCursor % most + 1
 +	local mark = scorches[scorchCursor]
 +	if not mark then
-+		local disc = Instance.new("Part")
-+		disc.Shape = Enum.PartType.Cylinder
-+		LampFire.plain(disc, "FL_LampScorch")
-+		disc.Material = Enum.Material.SmoothPlastic
-+		disc.Color = Color3.fromRGB(24, 19, 17)
-+		disc.Parent = folder
-+		mark = { part = disc, host = nil, rest = CFrame.identity, from = 0, step = -1 }
++		mark = { rounds = {}, host = nil, from = 0, step = -1 }
++		for i in SOOT do
++			if i ~= 2 or not weak() then
++				local disc = Instance.new("Part")
++				LampFire.plain(disc, "FL_LampScorch")
++				disc.Material = Enum.Material.SmoothPlastic
++				disc.Color = Color3.fromRGB(24, 19, 17)
++				disc.Transparency = 1
++				-- (A cylinder part is always round. This can be an oval.)
++				local oval = Instance.new("SpecialMesh")
++				oval.MeshType = Enum.MeshType.Cylinder
++				oval.Parent = disc
++				disc.Parent = folder
++				table.insert(mark.rounds, { part = disc, soot = i })
++			end
++		end
 +		scorches[scorchCursor] = mark
 +	end
-+	local wide = SCORCH_WIDE * (0.8 + 0.4 * math.random())
-+	mark.part.Size = Vector3.new(0.04, wide, wide * (0.78 + 0.22 * math.random()))
-+	local side = if math.abs(out.Y) > 0.9 then Vector3.xAxis else Vector3.yAxis
-+	local up = out:Cross(side).Unit
++	-- Up the wall, as the fire went. On a floor or a ceiling there is no up, and any way will do.
++	local flat = math.abs(out.Y) > 0.9
++	local up = if flat then Vector3.xAxis else Vector3.yAxis
++	up = (up - out * up:Dot(out)).Unit
 +	-- (A cylinder lies along its own X.)
-+	mark.part.CFrame = CFrame.fromMatrix(at + out * 0.012, out, up, out:Cross(up))
++	local lies = CFrame.fromMatrix(at, out, up, out:Cross(up))
++		* CFrame.Angles(if flat then math.random() * math.pi * 2 else 0, 0, 0)
++	local wide = SCORCH_WIDE * (0.85 + 0.35 * math.random())
++	for i, round in mark.rounds do
++		local soot, disc = SOOT[round.soot], round.part
++		local across = wide * soot.wide * (0.92 + 0.16 * math.random())
++		disc.Size =
++			Vector3.new(0.03, across * (if flat then 0.8 + 0.3 * math.random() else soot.high), across)
++		disc.CFrame = lies
++			* CFrame.new(0.004 * i, if flat then 0 else wide * soot.up, wide * 0.08 * (math.random() - 0.5))
++			* CFrame.Angles((math.random() - 0.5) * 0.5, 0, 0)
++	end
 +	mark.host = host
-+	mark.rest = host.CFrame:ToObjectSpace(mark.part.CFrame)
 +	mark.from = now
 +	mark.step = -1
++end
++
++local function hideScorch(mark: Scorch)
++	mark.host = nil
++	for _, round in mark.rounds do
++		round.part.Transparency = 1
++		round.part.CFrame = AWAY
++	end
 +end
 +
 +local function stepScorches(now: number)
@@ -2299,25 +2335,24 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +			or host.Transparency > 0.4
 +			or not host.Anchored
 +		then
-+			mark.host = nil
-+			mark.part.Transparency = 1
-+			mark.part.CFrame = AWAY
++			hideScorch(mark)
 +			continue
 +		end
 +		local gone = math.clamp((age - (SCORCH_STAYS - SCORCH_FADES)) / SCORCH_FADES, 0, 1)
 +		local step = math.floor(gone * 8)
 +		if step ~= mark.step then
 +			mark.step = step
-+			mark.part.Transparency = 0.42 + 0.58 * step / 8
++			for _, round in mark.rounds do
++				local clear = SOOT[round.soot].clear
++				round.part.Transparency = clear + (1 - clear) * step / 8
++			end
 +		end
 +	end
 +end
 +
 +local function wipe()
 +	for _, mark in scorches do
-+		mark.host = nil
-+		mark.part.Transparency = 1
-+		mark.part.CFrame = AWAY
++		hideScorch(mark)
 +	end
 +end
 +
@@ -4921,8 +4956,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
  
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/server/Combat/FlameService.lua att/special/tree/src/server/Combat/FlameService.lua
 --- c80base/src/server/Combat/FlameService.lua	1970-01-01 00:00:00.000000000 +0000
-+++ att/special/tree/src/server/Combat/FlameService.lua	2026-12-28 18:02:22.576522588 +0000
-@@ -0,0 +1,670 @@
++++ att/special/tree/src/server/Combat/FlameService.lua	2026-12-28 20:08:19.958013134 +0000
+@@ -0,0 +1,695 @@
 +--!nonstrict
 +--[[
 +	FlameService — the small flames that stay where they land.
@@ -4955,7 +4990,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +
 +	── WHAT IT HANGS ON ────────────────────────────────────────────────────────
 +	A weld to the very part it met, so it goes along with a door, a lift and an arm, on every screen.
-+	What breaks under it lets it fall, and it burns on where it lands, for the time it has left.
++	What breaks under it lets it fall, and so does a door that opens: it burns on where it lands, for
++	the time it has left. And it is on one side of the thing: nobody catches fire through a wall, a
++	shut door or a floor (reaches).
 +
 +	── LIMITS ──────────────────────────────────────────────────────────────────
 +	So many of one player's (FlameProfile.most), and MAX_FLAMES of everybody's. The oldest goes out
@@ -5002,6 +5039,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +local FAR_FUTURE = 600
 +local EPSILON = 1e-4
 +local WET_SECONDS = 0.1
++-- How far in front of what it sticks to one looks for somebody from.
++local OFF_WALL = 0.25
 +
 +local FlameService = {}
 +
@@ -5042,7 +5081,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +	return ignore
 +end
 +
++--[[ Nothing to hang on any more: broken, or a door that has opened. The game's own doors stay where they
++     are and fade, and nothing meets them from then on (PuzzleService, setDoorOpen). ]]
 +local function isBroken(host: BasePart): boolean
++	if not host.CanCollide and not host.CanQuery then
++		return true
++	end
 +	local destruction = Registry.find("DestructionService")
 +	return destruction ~= nil and destruction:isBroken(host) == true
 +end
@@ -5402,10 +5446,30 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +	end
 +end
 +
-+-- Whether a body of this size, standing with its root at `root`, is within `reach` of `spot`.
-+local function isNear(spot: Vector3, root: Vector3, scale: number, reach: number): boolean
++-- Everybody there is: a body does not stand in the way of the fire on somebody behind it.
++local function everybody(infected: any): { Instance }
++	local out: { Instance } = if infected then infected:getAlive() else {}
++	for _, player in Players:GetPlayers() do
++		if player.Character then
++			table.insert(out, player.Character)
++		end
++	end
++	return out
++end
++
++--[[ Whether the flame of `record` can light a body of this size with its root at `root`: near enough, and
++     nothing in between. Looked for from just in front of what it sticks to, at its own height first and
++     then at the middle of the body, which sees over a step or a crate. `bodies` is everybody. ]]
++local function reaches(record: any, root: Vector3, scale: number, bodies: { Instance }): boolean
++	local spot = record.part.Position
 +	local y = math.clamp(spot.Y, root.Y - SOLES * scale, root.Y + CROWN * scale)
-+	return (spot - Vector3.new(root.X, y, root.Z)).Magnitude <= reach
++	local nearest = Vector3.new(root.X, y, root.Z)
++	if (spot - nearest).Magnitude > record.profile.reach then
++		return false
++	end
++	-- (It turns along with what it hangs on, and its front is away from that: _stick.)
++	local from = spot + record.part.CFrame.LookVector * OFF_WALL
++	return RaycastUtil.hasLineOfSight(from, nearest, bodies) or RaycastUtil.hasLineOfSight(from, root, bodies)
 +end
 +
 +function FlameService:_look(now: number, elapsed: number)
@@ -5422,6 +5486,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +	end
 +
 +	local infected = Registry.find("InfectedService")
++	local bodies = everybody(infected)
 +	if infected then
 +		for _, model in infected:getAlive() do
 +			if model:GetAttribute(Attributes.Infected.Burning) == true then
@@ -5434,9 +5499,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +				continue
 +			end
 +			for index, record in waiting do
-+				if
-+					isNear(record.part.Position, root.Position, definition.scale or 1, record.profile.reach)
-+				then
++				if reaches(record, root.Position, definition.scale or 1, bodies) then
 +					infected:ignite(model, record.owner, record.weaponId, record.profile.lights)
 +					record.left -= 1
 +					if record.left <= 0 then
@@ -5457,10 +5520,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +				continue
 +			end
 +			for _, record in waiting do
-+				if
-+					record.owner ~= player
-+					and isNear(record.part.Position, root.Position, 1, record.profile.reach)
-+				then
++				if record.owner ~= player and reaches(record, root.Position, 1, bodies) then
 +					Registry.get("DamageService"):applyDamage(
 +						character,
 +						RIVAL_DPS * elapsed,
@@ -7752,6 +7812,255 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +		return G
 +	end
 +end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/scenarios/special_horde.luau att/special/tree/tests/rig/scenarios/special_horde.luau
+--- c80base/tests/rig/scenarios/special_horde.luau	1970-01-01 00:00:00.000000000 +0000
++++ att/special/tree/tests/rig/scenarios/special_horde.luau	2026-12-28 20:10:46.562522262 +0000
+@@ -0,0 +1,245 @@
++--[[
++	special_horde — the second measuring, beside special_fair: a horde that walks. Those there stand still and apart; here
++	they run at whoever shoots, close together, as they do in a round, which is where a blast and a flame on the floor are
++	worth the most. Eighteen of them at any time for a minute, a third of them Reinforced or Riot, against one player who
++	stands there, misses as the usual one does, shoves what is close and does not fire a rocket at their own feet if there
++	is another choice. It counts who fell in the minute, how many until nothing was left to shoot with, and what the
++	player lost. docs/WEAPON_BALANCE.md says what came of it.
++
++	  guns=UMP45,M4A1    these
++	  way=door           through a doorway eight studs wide, or `open` (they come from everywhere in front), or `both`
++	  alive=18           how many of them there are at any time
++	  set=...            other numbers, as special_fair takes them
++	  check=1            only the two, and it fails when one of them does more than its place allows
++]]
++
++local USUAL = { hits = 0.45, head = 0.125, clicks = 5.5 }
++local GOOD = { hits = 0.65, head = 0.34, clicks = 7 }
++-- The most of them that may fall in the minute, for `check`: see the table in the document.
++local MOST = { Lamplighter = { open = 48, door = 48 }, FourthOfJuly = { open = 48, door = 48 } }
++
++local special, five: any
++return {
++	seconds = 60000,
++	cpu = 3000,
++	config = { studio = true, hz = 20 },
++	before = function(S)
++		local folder = S.opt("tree") .. "/tests/rig/scenarios/"
++		special = loadchunk(readfile(folder .. "special_lib.luau"), "=special_lib")()(S)
++		special.on = true
++		five = loadchunk(readfile(folder .. "guns_lib.luau"), "=guns_lib")()(S)
++		five.on = true
++	end,
++	run = function(S)
++		local folder = S.opt("tree") .. "/tests/rig/scenarios/"
++		local checks = S.use("checks")
++		local Weapons, Attributes = S.lib("Config/WeaponConfig"), S.lib("Net/Attributes")
++		local player = if S.opt("player", "usual") == "good" then GOOD else USUAL
++		local dice = S.G.core.T.Random.new(S.opt("seed", 1))
++		local ids = {}
++		for id in string.gmatch(S.opt("guns", "Lamplighter,FourthOfJuly"), "%w+") do
++			table.insert(ids, id)
++		end
++		local ways = if S.opt("way", "both") == "both" then { "open", "door" } else { S.opt("way") }
++
++		local clients = S.round({ map = S.opt("map", "Zombieville"), players = 1 })
++		local ana = clients[1]
++		S.ready(clients)
++		S.till(function()
++			return S.attr("FL_WavePhase") == "Active"
++		end, 300, "the first wave")
++		S.expect(checks.switch("Calm:on"))
++		for path, value in string.gmatch(S.opt("set", ""), "([%w%.]+):([%d%.]+)") do
++			local place, last = Weapons.Definitions, nil
++			for name in string.gmatch(path, "%w+") do
++				place, last = if last then place[last] else place, name
++			end
++			place[last] = tonumber(value)
++		end
++		local G = loadchunk(readfile(folder .. "special_ground.luau"), "=special_ground")()(S)(ana)
++		local V = G.V
++		G.clear()
++		checks.switch("Calm:off")
++		local inventory, infected = S.service("InventoryService"), S.service("InfectedService")
++		local survivors = S.service("SurvivorService")
++		S.service("RoundService")._step = function() end
++		infected._trackMaroon = function()
++			return false
++		end
++		local ours, spawn = false, infected.spawn
++		infected.spawn = function(self, ...)
++			return if ours then spawn(self, ...) else nil
++		end
++		local function dead(body: any): boolean
++			return not body.Parent or body:GetAttribute(Attributes.Infected.IsDead) == true
++		end
++		local shots = 0
++		S.service("BallisticsService").fired:connect(function(who)
++			if who == ana.player then
++				shots += 1
++			end
++		end)
++
++		local function one(id: string, way: string): (number, number, number, number)
++			G.out()
++			G.clear()
++			local walls = {}
++			if way == "door" then
++				table.insert(walls, G.part("Left", V(1, 14, 60), V(26, 7, -34)))
++				table.insert(walls, G.part("Right", V(1, 14, 60), V(26, 7, 34)))
++			end
++			G.stand(ana, V(0, 0, 0))
++			local definition = Weapons.get(id)
++			inventory:giveWeapon(ana.player, if definition.slot == "Primary" then "M4A1" else "M1911A1")
++			inventory:giveWeapon(ana.player, id)
++			ana.switch(definition.slot)
++			S.till(function()
++				return ana.weapon() and ana.weapon().id == id
++			end, 5, id .. " is in the hand")
++			S.wait(1.2)
++			ana.nextShot, ana.nextReload = 0, 0
++			ana.fire("SetAimState", true)
++			S.wait(0.4)
++			shots = 0
++			local bodies: { any } = {}
++			local killed, minute, lost, clicked, shoved = 0, nil, 0, 0, 0
++			local from, dry = S.now(), nil
++			local blast = (definition.blastRadius or 0) > 0
++			local endless = definition.reserveMax < 0
++			-- A beat between one target and the next, as people have it.
++			local target: any = nil
++			local since = 0
++			while S.now() - from < 150 do
++				for index = #bodies, 1, -1 do
++					if dead(bodies[index]) then
++						table.remove(bodies, index)
++						killed += 1
++					end
++				end
++				if S.now() - from >= 60 then
++					minute = minute or killed
++					if endless then
++						break
++					end
++				end
++				while #bodies < S.opt("alive", 18) do
++					local at = V(dice:NextNumber(58, 74), 0, dice:NextNumber(-22, 22))
++					ours = true
++					local body = G.body("Common", at, true)
++					ours = false
++					if not body then
++						break
++					end
++					local roll = dice:NextNumber()
++					if roll > 0.68 then
++						local humanoid = body:FindFirstChildOfClass("Humanoid")
++						humanoid.MaxHealth = if roll > 0.89 then 160 else 100
++						humanoid.Health = humanoid.MaxHealth
++					end
++					table.insert(bodies, body)
++				end
++				-- What it cost, and she is whole again.
++				local health = ana.get("Player", "Health") or 100
++				if health < 100 then
++					lost += 100 - health
++					survivors:heal(ana.player, 200, false, nil)
++				end
++				if not endless and shots >= definition.magSize + definition.reserveMax then
++					dry = dry or S.now()
++					if S.now() - dry > 9 and minute then
++						break
++					end
++				else
++					local eye = ana.eye()
++					local close, best, worth = 0, nil, -math.huge
++					for _, body in bodies do
++						local root = body:FindFirstChild("HumanoidRootPart")
++						if not root or dead(body) then
++							continue
++						end
++						local far = (root.Position - eye).Magnitude
++						if far < 6 then
++							close += 1
++						end
++						if far > 60 or not S.K.sees(ana, root.Position) then
++							continue
++						end
++						local value = -far
++						if blast then
++							-- Where most of them are, and not in front of one's own feet.
++							for _, other in bodies do
++								local spot = other:FindFirstChild("HumanoidRootPart")
++								if spot and (spot.Position - root.Position).Magnitude < 9 then
++									value += 12
++								end
++							end
++							if far < 13 then
++								value -= 200
++							end
++						elseif definition.flame and G.burns(body) then
++							value -= 100
++						end
++						if value > worth then
++							best, worth = body, value
++						end
++					end
++					if close >= 2 and S.now() - shoved > 1.2 then
++						shoved = S.now()
++						ana.shove()
++					end
++					if best ~= target then
++						if target == nil or dead(target) or not definition.flame then
++							since = S.now()
++						end
++						target = best
++					end
++					if
++						best
++						and S.now() - since > 0.18
++						and (definition.fireMode == "Auto" or S.now() - clicked >= 1 / player.clicks)
++					then
++						local chest = best:FindFirstChild("UpperTorso") or best:FindFirstChild("HumanoidRootPart")
++						local aim = chest.Position
++						local spread = (definition.pellets or 1) > 1
++						if dice:NextNumber() < (if spread then math.min(player.hits * 1.6, 1) else player.hits) then
++							if dice:NextNumber() < player.head and best:FindFirstChild("Head") then
++								aim = best.Head.Position
++							end
++						else
++							local side = if dice:NextNumber() < 0.5 then -1 else 1
++							aim += V(0, dice:NextNumber(-1.5, 1.5), side * dice:NextNumber(2, 4))
++						end
++						local flies = definition.projectile
++						if flies and flies.gravity and definition.flame then
++							local takes = (V(aim.X - eye.X, 0, aim.Z - eye.Z).Magnitude - 2.5) / flies.speed
++							aim += V(0, 0.5 * 196.2 * (definition.flame.weight or 1) * takes * takes, 0)
++						end
++						if ana.ammo() <= 0 and not ana.get("Loadout", "IsReloading") then
++							ana.reload()
++						end
++						if ana.shoot(aim) then
++							clicked = S.now()
++						end
++					end
++				end
++				S.wait(0)
++			end
++			local seconds = (dry or S.now()) - from
++			for _, wall in walls do
++				wall:Destroy()
++			end
++			return minute or killed, killed, lost, seconds
++		end
++
++		for _, id in ids do
++			for _, way in ways do
++				local minute, all, lost, seconds = one(id, way)
++				print(string.format("ROW %s\t%s\t%d\t%d\t%.0f\t%.0f", id, way, minute, all, lost, seconds))
++				if S.opt("check") then
++					S.expect(minute <= MOST[id][way], "%s, %s: %d fell in the first minute", id, way, minute)
++					S.expect(minute >= 12, "%s, %s: only %d fell in the first minute", id, way, minute)
++				end
++			end
++		end
++	end,
++}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/scenarios/special_lib.luau att/special/tree/tests/rig/scenarios/special_lib.luau
 --- c80base/tests/rig/scenarios/special_lib.luau	1970-01-01 00:00:00.000000000 +0000
 +++ att/special/tree/tests/rig/scenarios/special_lib.luau	2026-12-28 18:51:51.192376181 +0000
@@ -8770,6 +9079,190 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +		end
 +		checks.switch("EndRound")
 +		S.wait(2)
++	end,
++}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/scenarios/special_walls.luau att/special/tree/tests/rig/scenarios/special_walls.luau
+--- c80base/tests/rig/scenarios/special_walls.luau	1970-01-01 00:00:00.000000000 +0000
++++ att/special/tree/tests/rig/scenarios/special_walls.luau	2026-12-28 20:08:59.454015482 +0000
+@@ -0,0 +1,180 @@
++--[[
++	special_walls — what a flame of the LAMPLIGHTER may not reach (Combat/FlameService). One that waits on a wall lights
++	nobody on the other side of it, nor behind a shut door, on the floor above or in the cellar, and it is not used up by
++	them; round an open corner it lights whoever comes near. In EVERY MAN FOR THEMSELVES the same goes for a rival. And a
++	door that opens lets go of what hung on it.
++	  only=Classic or EveryMan
++]]
++
++local lib: any
++return {
++	seconds = 1500,
++	config = { studio = true },
++	before = function(S)
++		local folder = S.opt("tree") .. "/tests/rig/scenarios/"
++		lib = loadchunk(readfile(folder .. "special_lib.luau"), "=special_lib")()(S)
++		lib.on = true
++	end,
++	run = function(S)
++		local folder = S.opt("tree") .. "/tests/rig/scenarios/"
++		local checks = S.use("checks")
++		local ground = loadchunk(readfile(folder .. "special_ground.luau"), "=special_ground")()(S)
++		local only = S.opt("only", "")
++
++		if only ~= "EveryMan" then
++			local clients = S.round({ map = S.opt("map", "Zombieville"), players = 1 })
++			local ana = clients[1]
++			S.ready(clients)
++			S.till(function()
++				return S.attr("FL_WavePhase") == "Active"
++			end, 300, "the first wave")
++			S.expect(checks.switch("God:on"))
++			S.expect(checks.switch("Calm:on"))
++			local G = ground(ana)
++			local V = G.V
++			G.clear()
++			G.stand(ana, V(0, 0, 0))
++
++			--[[ One flame at `at`, on `thing`, and one zombie at `there` (or where that says, for a place): whether it burns a second later. (A flame
++			     falls three studs on its way there.) ]]
++			local function lit(what: string, at: any, there: any, wanted: boolean)
++				G.hand(ana, "Lamplighter")
++				S.expect(G.shoot(ana, at), "%s: no shot", what)
++				S.wait(0.7)
++				S.expect(#G.flames("wall") == 1, "%s: %d on the wall", what, #G.flames("wall"))
++				checks.switch("Calm:off")
++				if typeof(there) == "function" then
++					there = there(G.flames("wall")[1].Position - G.base)
++				end
++				local body = G.body("Common", there)
++				S.wait(0.8)
++				local flame = G.flames("wall")[1]
++				local root = body:FindFirstChild("HumanoidRootPart")
++				local far = if flame and root then (flame.Position - root.Position).Magnitude else -1
++				S.expect(
++					G.burns(body) == wanted,
++					"%s: burning %s, %.1f away",
++					what,
++					tostring(G.burns(body)),
++					far
++				)
++				S.log(
++					"%s: %.1f away, the flame at %s",
++					what,
++					far,
++					tostring(flame and flame.Position - G.base)
++				)
++				S.expect(#G.flames("wall") == 1, "%s: the flame is used up", what)
++				body:Destroy()
++				checks.switch("Calm:on")
++				G.out()
++				S.wait(0.2)
++			end
++
++			-- A thin wall, and the same wall from the side the flame is on.
++			local wall = G.part("Wall", V(0.4, 12, 30), V(30, 6, 0))
++			lit("behind a wall", V(30, 6.2, 0), V(31.6, 0, 0), false)
++			lit("before the wall", V(30, 6.2, 0), V(28.6, 0, 0), true)
++			-- Low on it, where the feet are, and high: the head is as good.
++			lit("behind a wall, at the feet", V(30, 3.9, 0), V(31.4, 0, 0), false)
++			lit("before the wall, at the feet", V(30, 3.9, 0), V(28.4, 0, 0), true)
++			lit("before the wall, at the head", V(30, 9.4, 0), V(28.4, 0, 0), true)
++			-- Its end: whoever comes round that is near it.
++			wall.Size = V(0.4, 12, 8)
++			lit("round the corner of a wall", V(30, 6.2, 3.6), V(30, 0, 5.4), true)
++			wall:Destroy()
++
++			-- A door that is shut, in a doorway.
++			local left = G.part("Left", V(0.6, 12, 12), V(30, 6, -8))
++			local right = G.part("Right", V(0.6, 12, 12), V(30, 6, 8))
++			local door = G.part("Door", V(0.3, 8, 4), V(30, 4, 0))
++			lit("behind a shut door", V(30, 6.2, 0), V(31.6, 0, 0), false)
++			-- It opens as the game's own do: nothing meets it any more, and it is still there.
++			G.hand(ana, "Lamplighter")
++			G.shoot(ana, V(30, 6.6, 0))
++			S.wait(0.6)
++			S.expect(#G.flames("wall") == 1, "%d on the door", #G.flames("wall"))
++			door.CanCollide, door.CanQuery = false, false
++			S.wait(1.2)
++			local on = G.flames("wall")
++			S.expect(
++				#on == 1 and on[1].Position.Y - G.base.Y < 0.4,
++				"it hangs in the open doorway, at %.1f",
++				if on[1] then on[1].Position.Y - G.base.Y else -1
++			)
++			G.out()
++			door:Destroy()
++			left:Destroy()
++			right:Destroy()
++
++			-- The floor above, and under a floor.
++			local upper = G.part("Upper", V(40, 0.4, 30), V(25, 8, 0))
++			lit("on the floor above", V(14, 9, 0), function(at)
++				S.expect(math.abs(at.Y - 7.8) < 0.1, "it is not under the ceiling, but at %s", tostring(at))
++				return V(at.X, 8.2, at.Z)
++			end, false)
++			upper:Destroy()
++			G.floor.Size = V(20, 1, 240)
++			local plate = G.part("Plate", V(60, 0.4, 40), V(40, -0.2, 0))
++			local cellar = G.part("Cellar", V(60, 1, 40), V(40, -7, 0))
++			lit("in the cellar", V(18, 0, 0), function(at)
++				S.expect(
++					math.abs(at.Y) < 0.1 and at.X > 11,
++					"it is not on the floor, but at %s",
++					tostring(at)
++				)
++				return V(at.X, -6.4, at.Z)
++			end, false)
++			plate:Destroy()
++			cellar:Destroy()
++			G.home:Destroy()
++			S.expect(checks.switch("EndRound"))
++			S.till(function()
++				return S.attr("FL_RoundState") == "Lobby"
++			end, 120, "the menu again")
++			S.wait(2)
++		end
++
++		if only ~= "Classic" then
++			if only == "" then
++				S.restart()
++			end
++			local clients = S.round({ mode = "EveryMan", map = S.opt("map", "Zombieville"), players = 3 })
++			S.ready(clients)
++			S.till(function()
++				return S.attr("FL_RivalsOpen") == true
++			end, 200, "the fight is open")
++			checks.switch("Calm:on")
++			local ana, ben, cat = clients[1], clients[2], clients[3]
++			local G = ground(ana)
++			local V = G.V
++			G.clear()
++			S.till(function()
++				return ana.get("Player", "Safe") ~= true and ben.get("Player", "Safe") ~= true
++			end, 30, "nobody is safe")
++			G.part("Wall", V(0.4, 12, 30), V(30, 6, 0))
++			G.stand(ana, V(0, 0, 0))
++			G.stand(ben, V(15, 0, 20))
++			G.stand(cat, V(0, 0, 90))
++			G.hand(ana, "Lamplighter")
++			local function loses(at: any): number
++				S.service("SurvivorService"):heal(ben.player, 200, false, nil)
++				G.shoot(ana, V(30, 6.2, 0))
++				S.wait(0.5)
++				G.stand(ben, at)
++				local before = ben.get("Player", "Health")
++				S.wait(1.5)
++				local lost = before - ben.get("Player", "Health")
++				G.stand(ben, V(15, 0, 20))
++				G.out()
++				return lost
++			end
++			local behind, beside = loses(V(31.6, 0, 0)), loses(V(28.4, 0, 0))
++			S.log("EVERY MAN: a rival behind the wall loses %.1f, before it %.1f", behind, beside)
++			S.expect(behind < 0.5, "a rival burns through a wall: %.1f", behind)
++			S.expect(beside > 5, "a rival beside the flame loses %.1f", beside)
++			S.expect(checks.switch("EndRound"))
++			S.wait(2)
++		end
 +	end,
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/scenes/last_screens_lists.luau att/special/tree/tests/rig/scenes/last_screens_lists.luau

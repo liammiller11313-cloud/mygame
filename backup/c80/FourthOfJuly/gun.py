@@ -48,13 +48,13 @@ def round_(circles, grow, n):
 def band(o, P, wide, thick, pid, normal, closed=False, dens=1.0, caps=(True, True), longest=2.6):
     """A flat strap along a line in space. normal: which way its face looks at the start."""
     r = wide / 2 / math.cos(math.pi / 4); return sh.tube(o, P, r, pid, 4, closed, caps, dens, thick / wide, normal, longest)
-def rocket(o, base, way, side, r, long, cone, stick, names, seg=11, fuse=True):
+def rocket(o, base, way, side, r, long, cone, stick, names, seg=11, fuse=True, up=.55):
     """A small rocket. base: the middle of its lower end, way: where it points, side: where its stick is tied on. names: of paper, cone, end, stick, tape."""
     f = sh.look_frame(base, way, side); paper, tip, end, wood, tape = names; w = A3(*way) / np.linalg.norm(way)
     sh.turned(o, [(0, r), (long * .30, r * 1.02), (long * .42, r * 1.02), (long, r)], (paper, tape, paper), base, way, seg, caps=(False, False), up=side)
     G = [[f(q * math.cos(a), q * math.sin(a), h) for a in np.arange(seg) * 2 * np.pi / seg + np.pi / 2] for q, h in ((r, 0), (r * .77, .002), (r * .72, .026), (r * .36, .026), (r * .30, -.014))]; I = sh.grid(o, G, end, out=-w, plane=(f(1, 0, 0) - f(0, 0, 0), f(0, 1, 0) - f(0, 0, 0)), dens=1.2); sh.cap(o, I[-1], 'slot', -w, .5)
     sh.turned(o, [(long - .003, r * .96), (long, r * 1.13), (long + cone * .52, r * .64), (long + cone * .97, r * .10)], tip, base, way, seg, caps=(False, True), up=side)
-    s = r + .0085; band(o, [f(0, s, long * .55), f(0, s, -stick)], .017, .015, wood, f(0, 1, 0) - f(0, 0, 0))
+    s = r + .0085; band(o, [f(0, s, long * up), f(0, s, -stick)], .017, .015, wood, f(0, 1, 0) - f(0, 0, 0))
     if fuse: sh.tube(o, sh.spline([f(0, 0, -.006), f(.004, -.012, -.040), f(-.006, -.034, -.062), f(.006, -.052, -.052)], 5), .0066, 'fuse', 3, caps=(False, True))
 
 # ── the steel ────────────────────────────────────────────────────────────────
@@ -114,6 +114,8 @@ def wire(b):
 # ── what is strapped on ──────────────────────────────────────────────────────
 S1 = dict(deg=116, r=.056, y=.560, long=.315, cone=.140, stick=.590)
 s1 = on(0, S1['deg'], C + S1['r'] + .003)[[0, 2]]
+SIDE1 = math.radians(S1['deg'] + 134)                # where its stick is tied on: low on its left, so that the stick lies on the collar and the straps lie close over both
+q1 = s1 + (S1['r'] + .0085) * np.array([math.cos(SIDE1), math.sin(SIDE1)])
 def ball_at(i): return (38, 6, -26)[i], .0960, C + .0880
 def strap(b, y, more, wide=.072, buckle=172, n=22):
     P = round_([(0, Z, C)] + more, .0045, n); k = int(np.argmin(np.hypot(P[:, 0] - 0, P[:, 1] - 0))); P = np.roll(P, -k, 0); band(b, [(x, y, z) for x, z in P], wide, .013, 'strap', DOWN, True, 1.0)
@@ -132,24 +134,24 @@ def bundle(b):
     for i, (x0, z0, x1, z1) in enumerate([(.375, .350, .185, -.470), (.490, .170, .300, -.440), (.285, .425, .225, -.390), (.440, .265, .265, -.500), (.335, .390, .150, -.420)]):
         y = -.1130 - .0030 * (i % 3); a, e = A3(x0, y, Z + z0), A3(x1, y, Z + z1); k = a + (e - a) * (.50 + .05 * (i % 3)); w = (a - k) / np.linalg.norm(a - k); L = np.linalg.norm(a - k)
         sh.tube(b, [k, e], .0050, 'sparkwire', 3, caps=(False, True), dens=.8); sh.turned(b, [(0, .005), (.012, .0105), (L * .80, .0115), (L, .0100)], ('sparkler', 'sparkler', 'sparktip'), k, w, 5, caps=(False, True), dens=.8)
-    z = LOW; P = [(-C - .0060, .085), (-C - .0100, -.010), (-C - .0150, -.075), (-C + .008, -.112), (-.10, -.117), (.105, -.121), (.150, -.160), (.175, -.217), (.215, -.229), (.335, -.229), (.395, -.215), (.415, -.160), (.385, -.105), (.3445, -.060), (.3340, .010), (.3320, .085)]
+    z = LOW; P = [(-C - .0060, .085), (-C - .0100, -.010), (-C - .0150, -.075), (-C + .008, -.112), (-.10, -.117), (.105, -.121), (.150, -.160), (.176, -.224), (.208, -.2440), (.250, -.2445), (.345, -.2400), (.408, -.2280), (.436, -.196), (.424, -.140), (.3445, -.060), (.3340, .010), (.3320, .085)]
     band(b, [(x, y, z - LEAN * x) for x, y in P], .064, .012, 'strap', LEFT, dens=1.0); [sh.pin(b, (s * (C + .0115), .055, z - s * LEAN * C), (s, 0, 0), .0150, .007, seg=8, pid='rivet') for s in (1, -1)]
 def ribbons(b):
     def one(P, wide, pid, n): band(b, sh.spline(P, 7), wide, .0060, pid, n, dens=.9)
-    x = C + .018; z = Z - .072; one([(x, .050, z), (x + .040, .040, z - .070), (x + .055, -.010, z - .165), (x + .110, -.060, z - .225), (x + .115, -.050, z - .320)], .052, 'ribbonred', RIGHT); one([(x, .070, z), (x + .030, .085, z - .080), (x + .020, .115, z - .170), (x + .065, .120, z - .240)], .046, 'ribbonblue', RIGHT)
-    x = -C - .018; z = Z - .030; one([(x, .050, z), (x - .035, .040, z - .070), (x - .040, -.005, z - .150), (x - .085, -.030, z - .215)], .046, 'ribbonwhite', LEFT); one([(x, .065, z), (x - .022, .080, z - .085), (x - .012, .100, z - .180), (x - .050, .110, z - .270)], .048, 'ribbonred', LEFT)
+    x = C + .018; z = Z - .072; one([(x, .050, z), (x + .030, .036, z - .075), (x + .050, .004, z - .160), (x + .074, -.022, z - .245), (x + .110, -.030, z - .325)], .052, 'ribbonred', RIGHT); one([(x, .070, z), (x + .022, .084, z - .080), (x + .034, .104, z - .165), (x + .062, .114, z - .245)], .046, 'ribbonblue', RIGHT)
+    x = -C - .018; z = Z - .030; one([(x, .050, z), (x - .024, .038, z - .070), (x - .040, .014, z - .145), (x - .072, -.004, z - .215)], .046, 'ribbonwhite', LEFT); one([(x, .065, z), (x - .016, .078, z - .090), (x - .024, .096, z - .180), (x - .050, .108, z - .270)], .048, 'ribbonred', LEFT)
 def loop(b):
     """Under the tube, before the black ring: a brass eye with a ring in it, for hanging it over a door."""
     y = U(.62); c = A3(0, y, Z - R); sh.box(b, c + A3(-.030, -.050, -.008), c + A3(.030, .050, .010), 'brass', .004, 'z', seg=1); a = np.radians(np.linspace(-20, 200, 6)); sh.tube(b, [c + A3(0, .026 * math.cos(q), -.006 - .040 * math.sin(q)) for q in a], .0080, 'brass', 4, caps=(False, False)); a = np.arange(12) * np.pi / 6; sh.tube(b, [c + A3(.050 * math.cos(q), .006 * math.sin(q), -.084 + .050 * math.sin(q)) for q in a], .0076, 'brass', 4, True)
 
 def body():
     b = sh.Obj('Body'); tube(b); gasket(b); collar(b); star(b); front_grip(b); grip(b); wire(b); balls(b); bundle(b); ribbons(b); loop(b); r = S1['r']
-    strap(b, STRAPS[0], [(*s1, r)]); q = on(0, S1['deg'], C + S1['r'] * 2 + .003 + .008)[[0, 2]]; strap(b, STRAPS[1], [(*q, .010)], buckle=190); return b
+    strap(b, STRAPS[0], [(*s1, r), (*q1, .0120)]); strap(b, STRAPS[1], [(*q1, .0120)], buckle=190); return b
 def spares():
     paper = ('spare%d', 'cone%d', 'kraft', 'stick', 'sparetape%d'); names = lambda i: tuple(q % i if '%' in q else q for q in paper)
-    o = sh.Obj('Spare1', at=(s1[0], S1['y'], s1[1])); d = math.radians(S1['deg']); rocket(o, (s1[0], S1['y'], s1[1]), FRONT, (math.cos(d), 0, math.sin(d)), S1['r'], S1['long'], S1['cone'], S1['stick'], names(1))
+    o = sh.Obj('Spare1', at=(s1[0], S1['y'], s1[1])); rocket(o, (s1[0], S1['y'], s1[1]), FRONT, (math.cos(SIDE1), 0, math.sin(SIDE1)), S1['r'], S1['long'], S1['cone'], S1['stick'], names(1))
     for i, (x, z, k, st) in enumerate([(.196, .215, .060, .240), (.350, .070, .080, .200)], 2):
-        w = A3(-k, 0, 1); w /= np.linalg.norm(w); nose = A3(x, -.1680, Z + z); base = nose - w * .425; o = sh.Obj(f'Spare{i}', at=base); rocket(o, base, w, (.25, -1, 0) if i == 2 else (.8, -.6, 0), .0520, .295, .130, st, names(i))
+        w = A3(-k, 0, 1); w /= np.linalg.norm(w); nose = A3(x, -.1680, Z + z); base = nose - w * .425; o = sh.Obj(f'Spare{i}', at=base); rocket(o, base, w, (.25, -1, 0) if i == 2 else (.8, -.6, 0), .0520, .295, .130, st, names(i), up=.985)
 
 # ── the red rocket ───────────────────────────────────────────────────────────
 MR, MB, SEAT = .2240, 1.640, U(5.945)                 # half as thick as it is, its lower end, where the cone begins
