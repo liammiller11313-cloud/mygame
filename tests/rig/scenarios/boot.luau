@@ -11,7 +11,18 @@ return {
 		local Registry = S.lib("Util/Registry")
 		local names = Registry.getRegisteredNames()
 		S.expect(#names >= 45, "only %d services registered", #names)
-		for _, name in { "MapService", "RoundService", "ProfileService", "DirectorService", "InfectedService", "SurvivorService", "CampaignService", "MatchmakingService" } do
+		for _, name in
+			{
+				"MapService",
+				"RoundService",
+				"ProfileService",
+				"DirectorService",
+				"InfectedService",
+				"SurvivorService",
+				"CampaignService",
+				"MatchmakingService",
+			}
+		do
 			S.expect(Registry.isRegistered(name), "%s is not registered", name)
 		end
 		for _, line in S.G.core.E.prints do
@@ -31,8 +42,16 @@ return {
 				S.expect(found:FindFirstChild(map.id) ~= nil, "%s is not in ServerStorage.Maps", map.id)
 			end
 		end
-		S.expect(S.attr("FL_RoundState") == "Lobby", "the server starts in %s", tostring(S.attr("FL_RoundState")))
+		S.expect(
+			S.attr("FL_RoundState") == "Lobby",
+			"the server starts in %s",
+			tostring(S.attr("FL_RoundState"))
+		)
 		S.wait(20)
-		S.expect(S.attr("FL_RoundState") == "Lobby", "an empty server went to %s by itself", tostring(S.attr("FL_RoundState")))
+		S.expect(
+			S.attr("FL_RoundState") == "Lobby",
+			"an empty server went to %s by itself",
+			tostring(S.attr("FL_RoundState"))
+		)
 	end,
 }

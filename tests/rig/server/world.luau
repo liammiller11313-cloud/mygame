@@ -41,7 +41,10 @@ return function(core: any)
 	local groupMembers = {
 		RegisterCollisionGroup = function(_, name: string)
 			if groups[name] then
-				error(string.format("Could not register collision group %s: it is already registered", name), 2)
+				error(
+					string.format("Could not register collision group %s: it is already registered", name),
+					2
+				)
 			end
 			groups[name] = {}
 		end,
@@ -106,7 +109,11 @@ return function(core: any)
 		local class = part._c.name
 		if class == "Part" then
 			local shape = part.Shape.Name
-			return if shape == "Ball" then 1 elseif shape == "Cylinder" then 2 elseif shape == "Wedge" then 3 else 0
+			return if shape == "Ball"
+				then 1
+				elseif shape == "Cylinder" then 2
+				elseif shape == "Wedge" then 3
+				else 0
 		elseif class == "WedgePart" then
 			return 3
 		end
@@ -585,7 +592,8 @@ return function(core: any)
 		if b then
 			takeOver(b)
 			if b.asm then
-				b.asm.radius = max(b.asm.radius, b.reach + (if b.offset then magnitude(b.offset.Position) else 0) + 1.5)
+				b.asm.radius =
+					max(b.asm.radius, b.reach + (if b.offset then magnitude(b.offset.Position) else 0) + 1.5)
 			end
 			if not (b.asm and b.asm.moving) then
 				gridAgain(b)
@@ -640,7 +648,11 @@ return function(core: any)
 				return create(math.deg(x), math.deg(y), math.deg(z))
 			end,
 			set = function(part, value)
-				setCFrame(part, T.CFrame.fromOrientation(math.rad(value.X), math.rad(value.Y), math.rad(value.Z)) + part.Position)
+				setCFrame(
+					part,
+					T.CFrame.fromOrientation(math.rad(value.X), math.rad(value.Y), math.rad(value.Z))
+						+ part.Position
+				)
 			end,
 		},
 		Rotation = {
@@ -649,7 +661,10 @@ return function(core: any)
 				return create(math.deg(x), math.deg(y), math.deg(z))
 			end,
 			set = function(part, value)
-				setCFrame(part, T.CFrame.Angles(math.rad(value.X), math.rad(value.Y), math.rad(value.Z)) + part.Position)
+				setCFrame(
+					part,
+					T.CFrame.Angles(math.rad(value.X), math.rad(value.Y), math.rad(value.Z)) + part.Position
+				)
 			end,
 		},
 		Size = {
@@ -793,7 +808,9 @@ return function(core: any)
 			end
 		end,
 		CanCollideWith = function(part, other)
-			return part.CanCollide and other.CanCollide and not groupRow(part.CollisionGroup)[other.CollisionGroup]
+			return part.CanCollide
+				and other.CanCollide
+				and not groupRow(part.CollisionGroup)[other.CollisionGroup]
 		end,
 		CanSetNetworkOwnership = function(part)
 			if not part._w then
@@ -801,7 +818,8 @@ return function(core: any)
 			end
 			local a = W.assemblyOf(part)
 			if a == nil or a.anchored then
-				return false, "Network Ownership API cannot be called on Anchored parts or parts welded to Anchored parts."
+				return false,
+					"Network Ownership API cannot be called on Anchored parts or parts welded to Anchored parts."
 			end
 			return true
 		end,
@@ -1043,7 +1061,8 @@ return function(core: any)
 			current.row = groupRow(params.CollisionGroup)
 			current.collideOnly = params.RespectCanCollide
 		else
-			current.set, current.include, current.row, current.collideOnly = nil, false, groupRow("Default"), false
+			current.set, current.include, current.row, current.collideOnly =
+				nil, false, groupRow("Default"), false
 		end
 		current.root = root
 	end
@@ -1087,7 +1106,11 @@ return function(core: any)
 			return if t >= 0 and t <= 1 then t else 2
 		end
 		if ld.X == 0 or ld.Y == 0 or ld.Z == 0 then
-			ld += create(if ld.X == 0 then 1e-9 else 0, if ld.Y == 0 then 1e-9 else 0, if ld.Z == 0 then 1e-9 else 0)
+			ld += create(
+				if ld.X == 0 then 1e-9 else 0,
+				if ld.Y == 0 then 1e-9 else 0,
+				if ld.Z == 0 then 1e-9 else 0
+			)
 		end
 		local a: vector, c: vector = (-half - lo) / ld, (half - lo) / ld
 		local low: vector, high: vector = vmin(a, c), vmax(a, c)
@@ -1148,7 +1171,13 @@ return function(core: any)
 
 	--[[ The first body on the way from `o` along `d`, for what useParams said. `thick` gives a part's blow-up.
 	     Returns the body and how far, or nil. ]]
-	local function sweep(o: vector, d: vector, thick: ((any) -> vector)?, reach: number, noMoving: boolean?): (any, number)
+	local function sweep(
+		o: vector,
+		d: vector,
+		thick: ((any) -> vector)?,
+		reach: number,
+		noMoving: boolean?
+	): (any, number)
 		stampNow += 1
 		local stamp = stampNow
 		local best, bestT = nil, 1.0000001
@@ -1176,7 +1205,13 @@ return function(core: any)
 							if b.stamp ~= stamp then
 								b.stamp = stamp
 								local gap: vector = vmax(b.low - high, low - b.high)
-								if gap.X > 0 or gap.Y > 0 or gap.Z > 0 or not b.query or (collideOnly and not b.collide) then
+								if
+									gap.X > 0
+									or gap.Y > 0
+									or gap.Z > 0
+									or not b.query
+									or (collideOnly and not b.collide)
+								then
 									continue
 								end
 								local t = meet(b, o, d, thick(b))
@@ -1194,7 +1229,8 @@ return function(core: any)
 			local sx, sz = if dx > 0 then 1 else -1, if dz > 0 then 1 else -1
 			local tx = if dx == 0 then huge else ((if dx > 0 then x + 1 else x) - ox) / dx
 			local tz = if dz == 0 then huge else ((if dz > 0 then z + 1 else z) - oz) / dz
-			local wx, wz = if dx == 0 then huge else math.abs(1 / dx), if dz == 0 then huge else math.abs(1 / dz)
+			local wx, wz =
+				if dx == 0 then huge else math.abs(1 / dx), if dz == 0 then huge else math.abs(1 / dz)
 			local entered = 0
 			while entered <= bestT and entered <= 1 do
 				local list = grid[x * 65536 + z]
@@ -1203,7 +1239,13 @@ return function(core: any)
 						if b.stamp ~= stamp then
 							b.stamp = stamp
 							local gap: vector = vmax(b.low - high, low - b.high)
-							if gap.X > 0 or gap.Y > 0 or gap.Z > 0 or not b.query or (collideOnly and not b.collide) then
+							if
+								gap.X > 0
+								or gap.Y > 0
+								or gap.Z > 0
+								or not b.query
+								or (collideOnly and not b.collide)
+							then
 								continue
 							end
 							local t = meet(b, o, d)
@@ -1294,7 +1336,14 @@ return function(core: any)
 		return b, t, normalAt(b, origin, direction, t)
 	end
 
-	local function cast(origin: vector, direction: vector, params: any, thick: (any) -> vector, reach: number, support: (vector) -> vector)
+	local function cast(
+		origin: vector,
+		direction: vector,
+		params: any,
+		thick: (any) -> vector,
+		reach: number,
+		support: (vector) -> vector
+	)
 		if magnitude(direction) > 1024.01 then
 			error("The direction vector's magnitude must not be greater than 1024", 3)
 		end
@@ -1312,11 +1361,18 @@ return function(core: any)
 		needVector(origin, 1)
 		needVector(direction, 3)
 		local fat = ONE * radius
-		return cast(origin, direction, params, function()
-			return fat
-		end, radius, function(normal)
-			return normal * radius
-		end)
+		return cast(
+			origin,
+			direction,
+			params,
+			function()
+				return fat
+			end,
+			radius,
+			function(normal)
+				return normal * radius
+			end
+		)
 	end
 	function WR.Blockcast(_, cf, size, direction, params)
 		if T.typeof(cf) ~= "CFrame" then
@@ -1326,17 +1382,34 @@ return function(core: any)
 		needVector(direction, 3)
 		local half: vector = size * 0.5
 		local r: vector, u: vector, k: vector = cf.RightVector, cf.UpVector, cf.LookVector
-		return cast(cf.Position, direction, params, function(b)
-			local br: vector, bu: vector, bk: vector = b.r, b.u, b.k
-			return create(
-				math.abs(dot(r, br)) * half.X + math.abs(dot(u, br)) * half.Y + math.abs(dot(k, br)) * half.Z,
-				math.abs(dot(r, bu)) * half.X + math.abs(dot(u, bu)) * half.Y + math.abs(dot(k, bu)) * half.Z,
-				math.abs(dot(r, bk)) * half.X + math.abs(dot(u, bk)) * half.Y + math.abs(dot(k, bk)) * half.Z
-			)
-		end, magnitude(half), function(normal)
-			return normal
-				* (math.abs(dot(r, normal)) * half.X + math.abs(dot(u, normal)) * half.Y + math.abs(dot(k, normal)) * half.Z)
-		end)
+		return cast(
+			cf.Position,
+			direction,
+			params,
+			function(b)
+				local br: vector, bu: vector, bk: vector = b.r, b.u, b.k
+				return create(
+					math.abs(dot(r, br)) * half.X
+						+ math.abs(dot(u, br)) * half.Y
+						+ math.abs(dot(k, br)) * half.Z,
+					math.abs(dot(r, bu)) * half.X
+						+ math.abs(dot(u, bu)) * half.Y
+						+ math.abs(dot(k, bu)) * half.Z,
+					math.abs(dot(r, bk)) * half.X
+						+ math.abs(dot(u, bk)) * half.Y
+						+ math.abs(dot(k, bk)) * half.Z
+				)
+			end,
+			magnitude(half),
+			function(normal)
+				return normal
+					* (
+						math.abs(dot(r, normal)) * half.X
+						+ math.abs(dot(u, normal)) * half.Y
+						+ math.abs(dot(k, normal)) * half.Z
+					)
+			end
+		)
 	end
 	function WR.Shapecast(self, part, direction, params)
 		return WR.Blockcast(self, part.CFrame, part.Size, direction, params)
@@ -1393,7 +1466,13 @@ return function(core: any)
 		return true
 	end
 
-	local function overlap(center: vector, extent: vector, params: any, test: (any) -> boolean, skip: any?): { any }
+	local function overlap(
+		center: vector,
+		extent: vector,
+		params: any,
+		test: (any) -> boolean,
+		skip: any?
+	): { any }
 		flush()
 		W.casts += 1
 		useParams(params, nil)
@@ -1449,7 +1528,8 @@ return function(core: any)
 	end
 	function W.overlapBox(cf: any, size: vector, params: any, skip: any?): { any }
 		local h: vector = vabs(size) * 0.5
-		local p: vector, r: vector, u: vector, k: vector = cf.Position, cf.RightVector, cf.UpVector, cf.LookVector
+		local p: vector, r: vector, u: vector, k: vector =
+			cf.Position, cf.RightVector, cf.UpVector, cf.LookVector
 		local extent = vabs(r) * h.X + vabs(u) * h.Y + vabs(k) * h.Z
 		return overlap(p, extent, params, function(b)
 			return boxesMeet(p, r, u, k, h, b)
@@ -1523,7 +1603,8 @@ return function(core: any)
 			local at = part.CFrame
 			local h: vector = part.Size * 0.5
 			local p: vector = at.Position
-			local pr: vector, pu: vector, pk: vector = at.RightVector * h.X, at.UpVector * h.Y, at.LookVector * h.Z
+			local pr: vector, pu: vector, pk: vector =
+				at.RightVector * h.X, at.UpVector * h.Y, at.LookVector * h.Z
 			local c = create(dot(p, r), dot(p, u), dot(p, k))
 			local e = create(
 				math.abs(dot(pr, r)) + math.abs(dot(pu, r)) + math.abs(dot(pk, r)),
@@ -1736,8 +1817,11 @@ return function(core: any)
 				return create(math.deg(x), math.deg(y), math.deg(z))
 			end,
 			set = function(self, value)
-				self.CFrame = T.CFrame.fromOrientation(math.rad(value.X), math.rad(value.Y), math.rad(value.Z))
-					+ self.CFrame.Position
+				self.CFrame = T.CFrame.fromOrientation(
+					math.rad(value.X),
+					math.rad(value.Y),
+					math.rad(value.Z)
+				) + self.CFrame.Position
 			end,
 		},
 		Axis = {

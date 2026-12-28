@@ -52,7 +52,9 @@ return function(core: any, G: any)
 		end
 		function c.standing(): boolean
 			local humanoid = c.humanoid()
-			return humanoid ~= nil and humanoid.Health > 0 and c.state() == game_().Enums.SurvivorState.Healthy
+			return humanoid ~= nil
+				and humanoid.Health > 0
+				and c.state() == game_().Enums.SurvivorState.Healthy
 		end
 
 		-- ── walking ─────────────────────────────────────────────────────────
@@ -188,7 +190,11 @@ return function(core: any, G: any)
 				return target
 			end
 			local part = if target:IsA("Model")
-				then (target:FindFirstChild(c.aim or "UpperTorso") or target:FindFirstChild("Torso") or target:FindFirstChild("HumanoidRootPart"))
+				then (
+					target:FindFirstChild(c.aim or "UpperTorso")
+					or target:FindFirstChild("Torso")
+					or target:FindFirstChild("HumanoidRootPart")
+				)
 				else target
 			return part and part.Position
 		end
@@ -251,7 +257,11 @@ return function(core: any, G: any)
 			if not definition.projectile then
 				local params = T.RaycastParams.new()
 				params.FilterDescendantsInstances = { c.body() }
-				local hit = G.services.Workspace:Raycast(origin, direction * math.min(definition.maxRange, 1000), params)
+				local hit = G.services.Workspace:Raycast(
+					origin,
+					direction * math.min(definition.maxRange, 1000),
+					params
+				)
 				local model = hit and hit.Instance:FindFirstAncestorOfClass("Model")
 				while model and not model:FindFirstChildOfClass("Humanoid") do
 					model = model:FindFirstAncestorOfClass("Model")
@@ -307,7 +317,9 @@ return function(core: any, G: any)
 				local origin = c.eye()
 				local point = at and aimPoint(at)
 				S.task.delay(0.3, function()
-					local direction = if point then vector.normalize(point - (origin :: vector)) else c.root().CFrame.LookVector
+					local direction = if point
+						then vector.normalize(point - (origin :: vector))
+						else c.root().CFrame.LookVector
 					c.fire("ThrowItem", { origin = c.eye() or origin, direction = direction, power = 1 })
 				end)
 			else
@@ -333,14 +345,16 @@ return function(core: any, G: any)
 					return
 				end
 			end
-			for tag, remote in {
-				[P.StockpileTag] = "ClaimStockpile",
-				[P.GeneratorTag] = "OpenGenerator",
-				[P.FuseTag] = "PullFuse",
-				[P.BeaconTag] = "LightBeacon",
-				[P.DoorwayTag] = "UseDoorway",
-				[P.ClueTag] = "CollectClue",
-			} do
+			for tag, remote in
+				{
+					[P.StockpileTag] = "ClaimStockpile",
+					[P.GeneratorTag] = "OpenGenerator",
+					[P.FuseTag] = "PullFuse",
+					[P.BeaconTag] = "LightBeacon",
+					[P.DoorwayTag] = "UseDoorway",
+					[P.ClueTag] = "CollectClue",
+				}
+			do
 				if target:HasTag(tag) then
 					c.fire(remote, target)
 					return
@@ -358,12 +372,13 @@ return function(core: any, G: any)
 			Fights until c.rest(): the nearest infected it can see is shot, one at arm's length is shoved, an empty
 			gun is changed or reloaded, a medkit is used when nothing is near, a friend on the floor is helped up,
 			and ammunition is fetched. `options`: sway = degrees it may miss by, aim = the part it aims at,
-			reach = how far it shoots, home = where it stays.
+			reach = how far it shoots, home = where it stays, fetch = false when it must not go for medkits and ammunition.
 		]]
 		function c.fight(options: any?)
 			options = options or {}
 			c.sway, c.aim, c.reach = options.sway or 1.5, options.aim or "UpperTorso", options.reach or 130
 			c.home = options.home
+			c.fetches = options.fetch ~= false
 			c.fighting = true
 			if c.brain then
 				return
@@ -398,7 +413,11 @@ return function(core: any, G: any)
 		local dead = game_().Attributes.Infected.IsDead
 		for _, model in folder and folder:GetChildren() or {} do
 			local humanoid = model:FindFirstChildOfClass("Humanoid")
-			if humanoid and not model:GetAttribute(dead) and (model:GetAttribute(game_().Attributes.Infected.Health) or 1) > 0 then
+			if
+				humanoid
+				and not model:GetAttribute(dead)
+				and (model:GetAttribute(game_().Attributes.Infected.Health) or 1) > 0
+			then
 				local root = model:FindFirstChild("HumanoidRootPart")
 				if root then
 					table.insert(list, { model = model, root = root })
@@ -416,6 +435,24 @@ return function(core: any, G: any)
 			return false
 		end
 		return G.W.ray(eye, at - eye, look, true) == nil
+	end
+
+	--[[ The nearest thing with a tag that `fits`, within `reach` studs. ]]
+	function K.nearest(from: vector, tag: string, reach: number, fits: (any) -> boolean): any
+		local best, far = nil, reach
+		for _, item in I.tagEntry(tag).order do
+			if item._w and fits(item) then
+				local at = if item:IsA("Model")
+					then item:GetPivot().Position
+					elseif item:IsA("BasePart") then item.Position
+					else from
+				local d = magnitude(at - from)
+				if d < far then
+					best, far = item, d
+				end
+			end
+		end
+		return best
 	end
 
 	--[[ A twentieth of a second of a player's life. ]]
@@ -455,17 +492,31 @@ return function(core: any, G: any)
 				c.shove(target.model)
 			end
 			local definition = c.weapon()
-			if definition and definition.fireMode ~= "Melee" and ammo <= 0 and reserve == 0 and S.now >= (c.nextSwitch or 0) then
+			if
+				definition
+				and definition.fireMode ~= "Melee"
+				and ammo <= 0
+				and reserve == 0
+				and S.now >= (c.nextSwitch or 0)
+			then
 				-- Nothing left in this one.
 				c.nextSwitch = S.now + 0.6
-				local other = if slot == "Primary" then "Secondary" elseif slot == "Secondary" then "Melee" else "Primary"
+				local other = if slot == "Primary"
+					then "Secondary"
+					elseif slot == "Secondary" then "Melee"
+					else "Primary"
 				c.switch(other)
 			else
 				c.shoot(target.model)
 			end
 		else
-			if slot ~= "Primary" and S.now >= (c.nextSwitch or 0) and (c.get("Loadout", "PrimaryId") or "") ~= "" then
-				local left = (c.get("Loadout", "PrimaryAmmo") or 0) + (c.get("Loadout", "PrimaryReserve") or 0)
+			if
+				slot ~= "Primary"
+				and S.now >= (c.nextSwitch or 0)
+				and (c.get("Loadout", "PrimaryId") or "") ~= ""
+			then
+				local left = (c.get("Loadout", "PrimaryAmmo") or 0)
+					+ (c.get("Loadout", "PrimaryReserve") or 0)
 				if left ~= 0 then
 					c.nextSwitch = S.now + 1
 					c.switch("Primary")
@@ -480,6 +531,42 @@ return function(core: any, G: any)
 				if not c.use("Health") then
 					c.use("Pills")
 				end
+			end
+		end
+		-- Something to heal with, or rounds: fetched when it is quiet.
+		if
+			not target
+			and not c.helping
+			and c.fetches
+			and S.now >= (c.fetchAt or 0)
+			and c.state() ~= "Incapacitated"
+			and c.state() ~= "Pinned"
+		then
+			c.fetchAt = S.now + 6
+			local want
+			if (c.get("Player", "Health") or 100) < 60 and (c.get("Loadout", "HealthItemId") or "") == "" then
+				want = K.nearest(root.Position, g.Attributes.PickupTag, 110, function(item)
+					local id = item:GetAttribute("FL_ItemId")
+					return id == "Medkit"
+						or (id == "PainPills" and (c.get("Loadout", "PillItemId") or "") == "")
+				end)
+			elseif
+				(c.get("Loadout", "PrimaryReserve") or 0) >= 0
+				and (c.get("Loadout", "PrimaryReserve") or 0) < 60
+			then
+				want = K.nearest(root.Position, "FL_AmmoCrate", 160, function(item)
+					return not item:GetAttribute("FL_CrateSpent")
+				end)
+			end
+			if want then
+				c.helping = true
+				S.task.spawn(function()
+					if c.walkTo(want, 25, 4) and want.Parent then
+						c.fire("BeginInteract", want)
+						S.sleep(3)
+					end
+					c.helping = false
+				end)
 			end
 		end
 		-- A friend on the floor.
@@ -512,7 +599,11 @@ return function(core: any, G: any)
 		c.on("MapLoading", function(payload)
 			if type(payload) == "table" and payload.phase == "Ready" then
 				S.sleep(0.6)
-				c.fire("MapReady", payload.mapId, { reason = "complete", waited = 0.6, expected = 100, have = 100 })
+				c.fire(
+					"MapReady",
+					payload.mapId,
+					{ reason = "complete", waited = 0.6, expected = 100, have = 100 }
+				)
 			end
 		end)
 		if not (options and options.keepFilm) then

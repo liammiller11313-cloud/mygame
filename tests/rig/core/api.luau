@@ -170,27 +170,29 @@ return function(T: any, path: string)
 		return value
 	end
 	checks.OptionalCFrame = checks.any
-	for _, name in {
-		"Vector3",
-		"Vector2",
-		"CFrame",
-		"Color3",
-		"BrickColor",
-		"UDim",
-		"UDim2",
-		"Rect",
-		"NumberRange",
-		"NumberSequence",
-		"ColorSequence",
-		"Font",
-		"Faces",
-		"Axes",
-		"Ray",
-		"Content",
-		"DateTime",
-		"TweenInfo",
-		"Region3int16",
-	} do
+	for _, name in
+		{
+			"Vector3",
+			"Vector2",
+			"CFrame",
+			"Color3",
+			"BrickColor",
+			"UDim",
+			"UDim2",
+			"Rect",
+			"NumberRange",
+			"NumberSequence",
+			"ColorSequence",
+			"Font",
+			"Faces",
+			"Axes",
+			"Ray",
+			"Content",
+			"DateTime",
+			"TweenInfo",
+			"Region3int16",
+		}
+	do
 		checks[name] = function(value)
 			if typeof(value) ~= name then
 				return nil, name
@@ -332,7 +334,14 @@ return function(T: any, path: string)
 			return T.Font.new(value[1], Enum.FontWeight[value[2]], Enum.FontStyle[value[3]])
 		elseif kind == "Faces" then
 			return if value == 63
-				then T.Faces.new(Enum.NormalId.Top, Enum.NormalId.Bottom, Enum.NormalId.Left, Enum.NormalId.Right, Enum.NormalId.Back, Enum.NormalId.Front)
+				then T.Faces.new(
+					Enum.NormalId.Top,
+					Enum.NormalId.Bottom,
+					Enum.NormalId.Left,
+					Enum.NormalId.Right,
+					Enum.NormalId.Back,
+					Enum.NormalId.Front
+				)
 				else ZERO.Faces
 		end
 		return ZERO[kind]

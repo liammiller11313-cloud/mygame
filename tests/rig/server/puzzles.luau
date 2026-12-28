@@ -174,7 +174,11 @@ return function(core: any, G: any)
 					plate = entry
 				elseif row.live and row.role == "load" then
 					load_ = load_ or entry
-				elseif row.role == "paper" and row.live and not entry.target:GetAttribute("FL_TowerNoteRead") then
+				elseif
+					row.role == "paper"
+					and row.live
+					and not entry.target:GetAttribute("FL_TowerNoteRead")
+				then
 					paper = paper or entry
 				end
 			end

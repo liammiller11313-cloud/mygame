@@ -56,7 +56,10 @@ return function(core: any)
 		local kind = T.typeof(value)
 		if kind == "string" then
 			if not utf8.len(value) then
-				error("104: Cannot store string in data store. Data stores can only accept valid UTF-8 characters.", 0)
+				error(
+					"104: Cannot store string in data store. Data stores can only accept valid UTF-8 characters.",
+					0
+				)
 			end
 			return value
 		elseif kind == "number" or kind == "boolean" then
@@ -66,17 +69,36 @@ return function(core: any)
 			local array = rawget(value, 1) ~= nil
 			for key, v in next, value do
 				if array and type(key) ~= "number" then
-					error("104: Cannot store Dictionary in data store. Data stores can only accept valid UTF-8 characters. (mixed keys at " .. path .. ")", 0)
+					error(
+						"104: Cannot store Dictionary in data store. Data stores can only accept valid UTF-8 characters. (mixed keys at "
+							.. path
+							.. ")",
+						0
+					)
 				end
 				if not array and type(key) ~= "string" then
 					-- A table with numbers for keys comes back with strings for keys, or not at all.
-					error("104: Cannot store Dictionary in data store. Data stores can only accept valid UTF-8 characters. (key " .. tostring(key) .. " at " .. path .. ")", 0)
+					error(
+						"104: Cannot store Dictionary in data store. Data stores can only accept valid UTF-8 characters. (key "
+							.. tostring(key)
+							.. " at "
+							.. path
+							.. ")",
+						0
+					)
 				end
 				out[key] = storable(v, path .. "." .. tostring(key))
 			end
 			return out
 		end
-		error(string.format("104: Cannot store %s in data store. Data stores can only accept valid UTF-8 characters. (%s)", kind, path), 0)
+		error(
+			string.format(
+				"104: Cannot store %s in data store. Data stores can only accept valid UTF-8 characters. (%s)",
+				kind,
+				path
+			),
+			0
+		)
 	end
 	local function plain(value: any): any
 		if type(value) ~= "table" then
@@ -245,7 +267,10 @@ return function(core: any)
 	A.define("DataStoreService", {
 		GetDataStore = function(_, name, scope)
 			if X.dataStudioBlocked then
-				error("502: API Services rejected request with error. Studio does not have access to API Services.", 2)
+				error(
+					"502: API Services rejected request with error. Studio does not have access to API Services.",
+					2
+				)
 			end
 			return store("DataStore", name, scope)
 		end,
@@ -254,7 +279,10 @@ return function(core: any)
 		end,
 		GetOrderedDataStore = function(_, name, scope)
 			if X.dataStudioBlocked then
-				error("502: API Services rejected request with error. Studio does not have access to API Services.", 2)
+				error(
+					"502: API Services rejected request with error. Studio does not have access to API Services.",
+					2
+				)
 			end
 			return store("OrderedDataStore", name, scope)
 		end,
@@ -479,7 +507,15 @@ return function(core: any)
 				S.task.delay(X.teleportLate, function()
 					for _, player in players do
 						if player.Parent then
-							I.raise(service, "TeleportInitFailed", player, A.enums.TeleportResult.Failure, "The teleport failed", placeId, options)
+							I.raise(
+								service,
+								"TeleportInitFailed",
+								player,
+								A.enums.TeleportResult.Failure,
+								"The teleport failed",
+								placeId,
+								options
+							)
 						end
 					end
 				end)

@@ -8,7 +8,9 @@ return {
 	seconds = 5000,
 	run = function(S)
 		local first = true
-		local maps = if S.opt("map", nil) then { S.opt("map", nil) } else { "Clinton", "Zombieville", "Crossroads", "Backrooms" }
+		local maps = if S.opt("map", nil)
+			then { S.opt("map", nil) }
+			else { "Clinton", "Zombieville", "Crossroads", "Backrooms" }
 		for _, map in maps do
 			if not first then
 				S.restart()
@@ -44,9 +46,13 @@ return {
 				end
 			end)
 			local from = S.now()
-			S.expect(S.puzzles.openLootRoom(worker, 600, function(...)
-				S.log(...)
-			end), "the loot room of %s did not open", map)
+			S.expect(
+				S.puzzles.openLootRoom(worker, 600, function(...)
+					S.log(...)
+				end),
+				"the loot room of %s did not open",
+				map
+			)
 			S.log("%s: open after %.0f s", map, S.now() - from)
 			over = true
 			S.wait(1)

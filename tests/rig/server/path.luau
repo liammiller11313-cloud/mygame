@@ -56,7 +56,11 @@ return function(core: any, W: any)
 		for _, lift in { 2.4, 4 } do
 			local up = create(0, lift, 0)
 			-- A ray does not see what it starts in: first out to the shoulders, then along.
-			if wide and wide > 0.9 and (W.ray(a + up, side, ray, true) or W.ray(a + up, -side, ray, true)) then
+			if
+				wide
+				and wide > 0.9
+				and (W.ray(a + up, side, ray, true) or W.ray(a + up, -side, ray, true))
+			then
 				return false
 			end
 			if W.ray(a + up + side, d, ray, true) or W.ray(a + up - side, d, ray, true) then
@@ -156,11 +160,20 @@ return function(core: any, W: any)
 			end
 			node.done = true
 			opened += 1
-			if near and node ~= first and magnitude(create(to.X - node.at.X, 0, to.Z - node.at.Z)) <= near then
+			if
+				near
+				and node ~= first
+				and magnitude(create(to.X - node.at.X, 0, to.Z - node.at.Z)) <= near
+			then
 				to = node.at
 				gx, gz = node.x, node.z
 			end
-			if abs(node.x - gx) <= 1 and abs(node.z - gz) <= 1 and abs(node.at.Y - to.Y) < 5 and open(node.at, create(to.X, node.at.Y, to.Z), 0.3) then
+			if
+				abs(node.x - gx) <= 1
+				and abs(node.z - gz) <= 1
+				and abs(node.at.Y - to.Y) < 5
+				and open(node.at, create(to.X, node.at.Y, to.Z), 0.3)
+			then
 				local way = { to }
 				local back = node
 				while back do
@@ -197,7 +210,8 @@ return function(core: any, W: any)
 									-- It may stand with its shoulder in a wall: out of there it goes all the same.
 									free = open(from, at, 0.3)
 								else
-									local name = (id(node.x, node.z) * 9 + dx * 3 + dz + 4) * 64 + floor(node.at.Y / 4) % 64
+									local name = (id(node.x, node.z) * 9 + dx * 3 + dz + 4) * 64
+										+ floor(node.at.Y / 4) % 64
 									local edge = edges[name]
 									if not edge or S.now - edge.at > KEEP then
 										edge = { at = S.now, open = open(node.at, at) }
@@ -206,7 +220,14 @@ return function(core: any, W: any)
 									free = edge.open
 								end
 								if free then
-									local new = { x = x, z = z, at = at, g = cost, f = cost + guess(x, z), from = node }
+									local new = {
+										x = x,
+										z = z,
+										at = at,
+										g = cost,
+										f = cost + guess(x, z),
+										from = node,
+									}
 									best[key] = new
 									push(new)
 								end
@@ -256,7 +277,10 @@ return function(core: any, W: any)
 				local d = way[i] - way[i - 1]
 				local n = if spacing == math.huge then 1 else max(1, math.ceil(magnitude(d) / spacing))
 				for k = 1, n do
-					table.insert(points, T.PathWaypoint.new(way[i - 1] + d * (k / n), E.PathWaypointAction.Walk))
+					table.insert(
+						points,
+						T.PathWaypoint.new(way[i - 1] + d * (k / n), E.PathWaypointAction.Walk)
+					)
 				end
 			end
 			b.points = points

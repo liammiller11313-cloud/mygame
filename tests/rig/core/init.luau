@@ -18,7 +18,10 @@ return function(rig: string)
 	fastglobals()
 	gcstop()
 	local function part(name: string)
-		local f, message = loadchunk(assert(readfile(rig .. "/core/" .. name .. ".luau"), name), "=tests/rig/core/" .. name .. ".luau")
+		local f, message = loadchunk(
+			assert(readfile(rig .. "/core/" .. name .. ".luau"), name),
+			"=tests/rig/core/" .. name .. ".luau"
+		)
 		assert(f, message)
 		return f()
 	end

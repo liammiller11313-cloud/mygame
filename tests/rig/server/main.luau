@@ -13,7 +13,10 @@ local quiet, loud = false, false
 for i = 4, #ARGS do
 	local name, value = string.match(ARGS[i], "^([%w_]+)=(.*)$")
 	if name then
-		config[name] = if value == "true" then true elseif value == "false" then false else tonumber(value) or value
+		config[name] = if value == "true"
+			then true
+			elseif value == "false" then false
+			else tonumber(value) or value
 	elseif ARGS[i] == "-q" then
 		quiet = true
 	elseif ARGS[i] == "-v" then
@@ -27,7 +30,10 @@ local core = loadchunk(readfile(rig .. "/core/init.luau") :: string, "=tests/rig
 local T, S, I, E = core.T, core.S, core.I, core.E
 
 local function part(name: string)
-	local f, message = loadchunk(readfile(rig .. "/server/" .. name .. ".luau") :: string, "=tests/rig/server/" .. name .. ".luau")
+	local f, message = loadchunk(
+		readfile(rig .. "/server/" .. name .. ".luau") :: string,
+		"=tests/rig/server/" .. name .. ".luau"
+	)
 	assert(f, message)
 	return f()
 end
@@ -44,7 +50,9 @@ G.furnish = function()
 		return
 	end
 	local folder = I.make("Folder", G.services.ServerStorage, "Maps")
-	local wanted = if type(config.maps) == "string" and config.maps ~= "bare" then string.split(config.maps, ",") else maps.IDS
+	local wanted = if type(config.maps) == "string" and config.maps ~= "bare"
+		then string.split(config.maps, ",")
+		else maps.IDS
 	for _, id in wanted do
 		I.setParent(if config.maps == "bare" then maps.bare(id) else maps[id](), folder)
 	end
@@ -65,7 +73,11 @@ local function where(): string
 	local trace = debug.traceback()
 	for line in string.gmatch(trace, "[^\n]+") do
 		local at = string.match(line, "([^/%s]+%.luau:%d+)")
-		if at and not string.find(line, "tests/rig/server/", 1, true) and not string.find(line, "tests/rig/core/", 1, true) then
+		if
+			at
+			and not string.find(line, "tests/rig/server/", 1, true)
+			and not string.find(line, "tests/rig/core/", 1, true)
+		then
 			return at
 		end
 	end
@@ -99,7 +111,8 @@ E.onWarn = function(text: string)
 		if caughtBy[key] then
 			caughtBy[key].count += 1
 		else
-			caughtBy[key] = { message = "(caught by the game) " .. text, trace = "", count = 1, first = S.now }
+			caughtBy[key] =
+				{ message = "(caught by the game) " .. text, trace = "", count = 1, first = S.now }
 			table.insert(caught, caughtBy[key])
 		end
 	end
@@ -225,7 +238,9 @@ function X.round(options: any?): { any }
 	local mode = options.mode or "Classic"
 	local clients = options.clients or {}
 	if #clients == 0 then
-		local names = if type(options.players) == "table" then options.players else { "Ana", "Ben", "Cat", "Dan", "Eve", "Fox", "Gus", "Hal" }
+		local names = if type(options.players) == "table"
+			then options.players
+			else { "Ana", "Ben", "Cat", "Dan", "Eve", "Fox", "Gus", "Hal" }
 		local n = if type(options.players) == "table" then #options.players else options.players or 2
 		for i = 1, n do
 			table.insert(clients, X.join(names[i]))
@@ -253,7 +268,10 @@ function X.round(options: any?): { any }
 		local voted = {}
 		X.till(function()
 			for _, c in clients do
-				if not voted[c] and (c.count.MapVoteOpened or c.count.MapVoteState or c.count.MapVoteChanged or 0) > 0 then
+				if
+					not voted[c]
+					and (c.count.MapVoteOpened or c.count.MapVoteState or c.count.MapVoteChanged or 0) > 0
+				then
 					voted[c] = true
 				end
 				if S.frame % 20 == 0 then
@@ -276,7 +294,12 @@ function X.round(options: any?): { any }
 		return true
 	end, 40, "everybody has a body")
 	if options.map then
-		X.expect(X.attr(GA.CurrentMap) == options.map, "the round is on %s, not on %s", tostring(X.attr(GA.CurrentMap)), options.map)
+		X.expect(
+			X.attr(GA.CurrentMap) == options.map,
+			"the round is on %s, not on %s",
+			tostring(X.attr(GA.CurrentMap)),
+			options.map
+		)
 	end
 	return clients
 end
@@ -312,7 +335,8 @@ end
 
 --[[ Seconds of processor time of this process: the machine is shared, so the clock on the wall says little. ]]
 local function cpu(): number
-	local fields = string.split(string.match(readfile("/proc/self/stat") :: string, "%) (.*)$") :: string, " ")
+	local fields =
+		string.split(string.match(readfile("/proc/self/stat") :: string, "%) (.*)$") :: string, " ")
 	return (tonumber(fields[12]) + tonumber(fields[13])) / 100
 end
 if plan.before then
@@ -359,7 +383,14 @@ if config.profile then
 		end)
 		print(string.format("-- %d looks, by %s", looks, by))
 		for i = 1, math.min(#rows, 34) do
-			print(string.format("%5.1f%% %5.1f%%  %s", rows[i].own / looks * 100, rows[i].all / looks * 100, rows[i].name))
+			print(
+				string.format(
+					"%5.1f%% %5.1f%%  %s",
+					rows[i].own / looks * 100,
+					rows[i].all / looks * 100,
+					rows[i].name
+				)
+			)
 		end
 	end
 end

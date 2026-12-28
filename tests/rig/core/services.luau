@@ -185,13 +185,16 @@ return function(core: any)
 				end
 				return out
 			end
-			local text = string.upper(table.concat({ hex(8), hex(4), "4" .. hex(3), "a" .. hex(3), hex(12) }, "-"))
+			local text =
+				string.upper(table.concat({ hex(8), hex(4), "4" .. hex(3), "a" .. hex(3), hex(12) }, "-"))
 			return if braces == false then text else "{" .. text .. "}"
 		end,
 		UrlEncode = function(_, text)
-			return (string.gsub(text, "[^%w%-_%.~]", function(c)
-				return string.format("%%%02X", string.byte(c))
-			end))
+			return (
+				string.gsub(text, "[^%w%-_%.~]", function(c)
+					return string.format("%%%02X", string.byte(c))
+				end)
+			)
 		end,
 	})
 
@@ -239,7 +242,10 @@ return function(core: any)
 				if callback then
 					local id = if type(item) == "string" then item else I.fullName(item)
 					local fails = V.assetFails and V.assetFails(id)
-					callback(id, if fails then A.enums.AssetFetchStatus.Failure else A.enums.AssetFetchStatus.Success)
+					callback(
+						id,
+						if fails then A.enums.AssetFetchStatus.Failure else A.enums.AssetFetchStatus.Success
+					)
 				end
 			end
 		end,
@@ -424,14 +430,38 @@ return function(core: any)
 			for name, value in goals do
 				local member = target._c.members[name]
 				if type(member) ~= "table" or not member.prop then
-					error(string.format("TweenService:Create no property named '%s' for object '%s'", name, target.Name), 2)
+					error(
+						string.format(
+							"TweenService:Create no property named '%s' for object '%s'",
+							name,
+							target.Name
+						),
+						2
+					)
 				end
 				local kind = typeof(value)
 				if not LERP[kind] then
-					error(string.format("TweenService:Create property named '%s' cannot be tweened due to type mismatch (property is a '%s', but given type is '%s')", name, member.kind, kind), 2)
+					error(
+						string.format(
+							"TweenService:Create property named '%s' cannot be tweened due to type mismatch (property is a '%s', but given type is '%s')",
+							name,
+							member.kind,
+							kind
+						),
+						2
+					)
 				end
 				if typeof(target[name]) ~= kind then
-					error(string.format("TweenService:Create property named '%s' on object '%s' is not a data type that can be tweened (%s, given %s)", name, target.Name, typeof(target[name]), kind), 2)
+					error(
+						string.format(
+							"TweenService:Create property named '%s' on object '%s' is not a data type that can be tweened (%s, given %s)",
+							name,
+							target.Name,
+							typeof(target[name]),
+							kind
+						),
+						2
+					)
 				end
 			end
 			local tween = I.make("Tween")
@@ -472,10 +502,14 @@ return function(core: any)
 			if t > 1 then
 				t = 2 - t
 			end
-			local eased = if over and not info.Reverses then 1 else V.ease(t, info.EasingStyle, info.EasingDirection)
+			local eased = if over and not info.Reverses
+				then 1
+				else V.ease(t, info.EasingStyle, info.EasingDirection)
 			for name, goal in b.goals do
 				if not (b.lost and b.lost[name]) then
-					b.target[name] = if eased == 1 and over then goal else LERP[typeof(goal)](b.from[name], goal, eased)
+					b.target[name] = if eased == 1 and over
+						then goal
+						else LERP[typeof(goal)](b.from[name], goal, eased)
 				end
 			end
 			if over then

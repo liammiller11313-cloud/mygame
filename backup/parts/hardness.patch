@@ -1,12 +1,12 @@
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/docs/ARCHITECTURE.md hardness/tree/docs/ARCHITECTURE.md
 --- base/docs/ARCHITECTURE.md	2026-12-28 04:15:40.000000000 +0000
-+++ hardness/tree/docs/ARCHITECTURE.md	2026-12-28 04:53:06.448901193 +0000
++++ hardness/tree/docs/ARCHITECTURE.md	2026-12-28 05:12:33.838620684 +0000
 @@ -227,7 +227,7 @@
  
  **Alone and held.** With nobody on the team on their feet, six taps on SHOVE inside four
  seconds tear a pinned survivor free for 25 health (never the last point), and then not
 -again for 90 s. `FL_TearFree` is how many taps are still needed, 0 while it cannot be
-+again for 90 s (12 for somebody who plays the round alone). `FL_TearFree` is how many taps are still needed, 0 while it cannot be
++again for 90 s (12 s and 15 health for somebody who plays the round alone). `FL_TearFree` is how many taps are still needed, 0 while it cannot be
  done. `tapFree` counts them for `MeleeService:shove`. Not in Versus or EVERY MAN FOR
  THEMSELVES.
  `FL_Colour` is which survivor a player is, the same on every screen.
@@ -105,7 +105,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/docs/AR
  
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/docs/DIFFICULTY.md hardness/tree/docs/DIFFICULTY.md
 --- base/docs/DIFFICULTY.md	1970-01-01 00:00:00.000000000 +0000
-+++ hardness/tree/docs/DIFFICULTY.md	2026-12-28 05:02:41.683469654 +0000
++++ hardness/tree/docs/DIFFICULTY.md	2026-12-28 05:12:33.841441372 +0000
 @@ -0,0 +1,86 @@
 +# How hard a night is
 +
@@ -178,7 +178,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/docs/DI
 +|---|---|---|
 +| specials at once | one, two in the last wave | one in any wave |
 +| from one special who holds you to the next | whenever the wave's clock said so: two or three times a round within 20 seconds, sometimes two at once | 45 seconds at least, and that goes for the Hunters some events send as well |
-+| tearing yourself free (six taps on SHOVE) | once in 90 seconds | once in 12 seconds. It costs 25 health, as before |
++| tearing yourself free (six taps on SHOVE) | once in 90 seconds, for 25 health | once in 12 seconds, for 15 |
 +| waves 1 to 3 | from any side, up to 136 degrees apart | each from one side and from in front, with no fright on top |
 +| walls from behind after that | as often as for a team, five up at once | half as often, three up at once |
 +| the quiet at the head of a wave | 6 to 10 seconds | 8 to 12: a medkit takes five |
@@ -2009,12 +2009,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/ser
  				.. "Voices (Voices:Dana), Puzzle (Puzzle:<kind>, Puzzle:<kind>:<level>, Puzzle:off) and Voice:<moment>",
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/server/Survivors/SurvivorService.lua hardness/tree/src/server/Survivors/SurvivorService.lua
 --- base/src/server/Survivors/SurvivorService.lua	2026-12-28 04:15:40.000000000 +0000
-+++ hardness/tree/src/server/Survivors/SurvivorService.lua	2026-12-28 04:26:08.157903094 +0000
++++ hardness/tree/src/server/Survivors/SurvivorService.lua	2026-12-28 05:12:33.837610187 +0000
 @@ -2934,9 +2934,11 @@
       where what has them is a player, nor in EVERY MAN FOR THEMSELVES, where nobody ever
       comes and a pin is meant to be the end of it. ]]
  function SurvivorService:_canTear(record, now: number): boolean
-+	-- (Sooner for somebody who plays alone: GameModeConfig.Alone, TearAgain.)
++	-- (Sooner for somebody who plays alone, and it costs him less: GameModeConfig.Alone, TearAgain and TearCost.)
 +	local again = if self:getRosterCount() == 1 then GameModeConfig.Alone.TearAgain else S.TearFreeAgain
  	if
  		record.state ~= STATE.Pinned
@@ -2023,6 +2023,19 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/ser
  		or Rivals.isOn()
  		or Workspace:GetAttribute(Attributes.Game.Mode) == GameModeConfig.Modes.Versus
  	then
+@@ -2989,9 +2991,10 @@
+ 
+ 	local by = record.pinnedBy
+ 	record.tornAt = now
+-	local lent = math.min(record.tempHealth, S.TearFreeCost)
++	local cost = if self:getRosterCount() == 1 then GameModeConfig.Alone.TearCost else S.TearFreeCost
++	local lent = math.min(record.tempHealth, cost)
+ 	record.tempHealth -= lent
+-	record.health = math.max(record.health - (S.TearFreeCost - lent), math.min(record.health, 1))
++	record.health = math.max(record.health - (cost - lent), math.min(record.health, 1))
+ 	self:clearPinned(player)
+ 	return by
+ end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/server/init.server.lua hardness/tree/src/server/init.server.lua
 --- base/src/server/init.server.lua	2026-12-28 04:15:40.000000000 +0000
 +++ hardness/tree/src/server/init.server.lua	2026-12-28 04:24:27.866680821 +0000
@@ -2130,7 +2143,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/sha
  	TEMPERAMENT — the reason two rounds of the same map never play the same.
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/shared/Config/GameModeConfig.lua hardness/tree/src/shared/Config/GameModeConfig.lua
 --- base/src/shared/Config/GameModeConfig.lua	2026-12-28 04:15:40.000000000 +0000
-+++ hardness/tree/src/shared/Config/GameModeConfig.lua	2026-12-28 04:26:38.997492906 +0000
++++ hardness/tree/src/shared/Config/GameModeConfig.lua	2026-12-28 05:14:04.221600388 +0000
 @@ -640,7 +640,7 @@
  	and you get what ONE player carries against one of four, who carries 1.00:
  
@@ -2173,7 +2186,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/sha
  	row(0.46, 0.64, 0.50, 0.62, 0.43, 0.28, 0.00, 0.00, 1),
  	row(0.77, 0.89, 0.85, 0.88, 0.76, 0.62, 0.00, 0.00, 1),
  	--[[ Four is 1.0 across the board by definition: it is the team the wave
-@@ -798,6 +804,59 @@
+@@ -798,6 +804,64 @@
  	return scales[math.clamp(math.floor(tonumber(players) or 1), 1, #scales)]
  end
  
@@ -2202,7 +2215,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/sha
 +	               for the last one up of a team). It has to be under HolderGap, so that a second one never
 +	               finds him with no way out, and it is under it by far because the first one lives: torn
 +	               off he comes again, and inside ninety seconds that was the end of the round, from full
-+	               health. What it costs is what it always did, 25 health.
++	               health.
++	  TearCost     the health it costs him (GameConfig's TearFreeCost, 25, is what the last one up of a team
++	               pays). He pays it for every special who gets him, and there is nobody who could have
++	               spared him one of them.
 +	  Medkit       whether a restock puts out a medkit first when there is none lying about. In a team one
 +	               of four has one, and gives it away.
 +
@@ -2217,6 +2233,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/sha
 +		HurtAt = 0.6,
 +		HolderGap = 45,
 +		TearAgain = 12,
++		TearCost = 15,
 +		Medkit = true,
 +	}
 +	else {
@@ -2227,12 +2244,25 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/sha
 +		HurtAt = 0.8,
 +		HolderGap = 0,
 +		TearAgain = 90,
++		TearCost = 25,
 +		Medkit = false,
 +	})
 +
  --[[ The row for a headcount, clamped into the table. The one reader of it: an
       empty server and a ninth player both get an answer rather than a nil index. ]]
  function GameModeConfig.headcountRow(players: number): HeadcountRow
+@@ -1058,6 +1122,11 @@
+ 		PostRoundDuration covers BOTH plus the vote in between, so a server never
+ 		returns to the lobby with a vote still open. Audited: it has to be at
+ 		least ResultsDuration + MapConfig.Vote.DurationSeconds.
++
++		The vote on the difficulty (Round/DifficultyVoteService) comes behind the
++		map's and may run on into the lobby's countdown after this, which is long
++		enough for it: 8 + 20 + 12 and its winner, against 30 + 20. Audited too.
++		So nobody waits longer for the next round because of it.
+ 	]]
+ 	ResultsDuration = 8,
+ 	--[[ And after a Campaign, which ends on a screen with the whole team on it (UI/TeamPoster):
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/shared/Config/HardnessConfig.lua hardness/tree/src/shared/Config/HardnessConfig.lua
 --- base/src/shared/Config/HardnessConfig.lua	2026-12-28 04:15:40.000000000 +0000
 +++ hardness/tree/src/shared/Config/HardnessConfig.lua	2026-12-28 04:28:35.769049759 +0000
@@ -2938,6 +2968,74 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +		-- EVERY MAN FOR THEMSELVES has no difficulty, even if something had written one.
 +		got = night("Devil", "Victory", { mode = "EveryMan", waves = 1 })
 +		S.expect(got.Ana.paid.night == nil and got.Ana.award.night == nil, "there is no night in EVERY MAN FOR THEMSELVES")
++	end,
++}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenarios/hardness_tear.luau hardness/tree/tests/rig/scenarios/hardness_tear.luau
+--- base/tests/rig/scenarios/hardness_tear.luau	1970-01-01 00:00:00.000000000 +0000
++++ hardness/tree/tests/rig/scenarios/hardness_tear.luau	2026-12-28 05:13:48.046344686 +0000
+@@ -0,0 +1,64 @@
++--[[
++	hardness_tear — somebody alone and held tears himself free by SHOVE, for GameModeConfig.Alone's TearCost, and can do
++	it again TearAgain seconds later; the last one up of a team of two has GameConfig's 25 health and 90 seconds.
++]]
++
++return {
++	seconds = 900,
++	run = function(S)
++		local Alone = S.lib("Config/GameModeConfig").Alone
++		local Survivor = S.lib("Config/GameConfig").Survivor
++		local PA = S.lib("Net/Attributes").Player
++
++		local function held(players, cost, again)
++			local clients = S.round({ map = "Zombieville", players = players })
++			S.ready(clients)
++			S.till(function()
++				return S.attr("FL_WavePhase") == "Active"
++			end, 90, "the first wave")
++			local survivors, infected = S.service("SurvivorService"), S.service("InfectedService")
++			S.service("DirectorService"):setActive(false)
++			infected:despawnAll()
++			local me = clients[1]
++			if clients[2] then
++				survivors:kill(clients[2].player)
++				S.wait(1)
++			end
++			-- Held by hand, as every special does it, by one who stands still.
++			local function pin()
++				local hunter = infected:spawn("Hunter", me.root().Position + vector.create(6, -2.8, 0))
++				S.expect(survivors:setPinned(me.player, hunter) ~= false and me.state() == "Pinned", "%s is %s", me.name, me.state())
++				S.wait(0.3)
++				return hunter
++			end
++			local function left(): number
++				return me.player:GetAttribute(PA.TearFree) or 0
++			end
++			local hunter = pin()
++			S.expect(left() == Survivor.TearFreeTaps, "%d taps are asked for", left())
++			local before = me.player:GetAttribute(PA.Health)
++			for _ = 1, Survivor.TearFreeTaps do
++				me.nextShove = 0
++				me.shove()
++				S.wait(0.15)
++			end
++			S.expect(me.state() == "Healthy", "after six taps %s is %s", me.name, me.state())
++			S.log("%d players: torn free for %.0f health", players, before - me.player:GetAttribute(PA.Health))
++			S.expect(math.abs(before - me.player:GetAttribute(PA.Health) - cost) < 6, "it cost %.0f and not %d", before - me.player:GetAttribute(PA.Health), cost)
++			infected:despawnAll()
++			local torn = S.now()
++			survivors:heal(me.player, 100)
++			S.wait(2)
++			pin()
++			S.expect(left() == 0, "at once again: %d taps are asked for", left())
++			S.wait(math.max(math.min(again, 20) - (S.now() - torn) + 0.5, 0))
++			S.expect((left() > 0) == (again <= 20), "%.0f s later %d taps are asked for", S.now() - torn, left())
++			infected:despawnAll()
++			survivors:clearPinned(me.player)
++		end
++
++		held(1, Alone.TearCost, Alone.TearAgain)
++		S.restart()
++		held(2, Survivor.TearFreeCost, Survivor.TearFreeAgain)
 +	end,
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenarios/hardness_vote.luau hardness/tree/tests/rig/scenarios/hardness_vote.luau

@@ -214,7 +214,9 @@ return function(core: any, W: any)
 				local root = rootOf(h)
 				local a = root and W.assemblyOf(root)
 				if a then
-					local power = if self.UseJumpPower then self.JumpPower else math.sqrt(2 * F.gravity * self.JumpHeight)
+					local power = if self.UseJumpPower
+						then self.JumpPower
+						else math.sqrt(2 * F.gravity * self.JumpHeight)
 					a.velocity = create(a.velocity.X, max(a.velocity.Y, power), a.velocity.Z)
 					h.grounded = false
 					h.airSince = S.now
@@ -601,7 +603,8 @@ return function(core: any, W: any)
 			floorBody, share, normal = W.ray(nextAt, create(0, -reach, 0), ray, true)
 			if not floorBody and h.grounded and magnitude(step) > 0 then
 				-- Its middle is over an edge already, its heel is not.
-				floorBody, share, normal = W.ray(nextAt - step / magnitude(step) * 0.7, create(0, -reach, 0), ray, true)
+				floorBody, share, normal =
+					W.ray(nextAt - step / magnitude(step) * 0.7, create(0, -reach, 0), ray, true)
 			end
 		end
 		local y
@@ -661,7 +664,10 @@ return function(core: any, W: any)
 		end
 		if turned or magnitude(to - at) > 1e-4 then
 			h.idle = false
-			W.placeAssembly(a, if turned then cf else makeCFrame(to, cf.RightVector, cf.UpVector, cf.LookVector))
+			W.placeAssembly(
+				a,
+				if turned then cf else makeCFrame(to, cf.RightVector, cf.UpVector, cf.LookVector)
+			)
 		elseif still and h.grounded then
 			h.idle = true
 		end
@@ -674,6 +680,35 @@ return function(core: any, W: any)
 				I.raise(humanoid, "Running", running)
 			end
 		end
+	end
+
+	-- ── bodies in each other's way ──────────────────────────────────────────
+
+	local TOUCH = 2 -- how near two bodies' middles get
+	local posts: { any } = {} -- the players' bodies, taken once a frame
+	local function takePosts()
+		table.clear(posts)
+		for _, h in F.humanoids do
+			if h.player and not h.died and h.root and h.root._b and h.root._b.asm then
+				table.insert(posts, h.root._b.asm)
+			end
+		end
+	end
+	--[[ An infected walks up to a survivor and not through them, unless their groups let it. The survivor is not
+	     pushed: whose machine moves them is their own. ]]
+	function F.apart(h: any, a: any, at: vector, step: vector): vector
+		if h.player then
+			return step
+		end
+		local pass = W.groups[a.root.group]
+		for _, other in posts do
+			local d: vector = (at + step - other.root.p) * FLAT
+			local far = magnitude(d)
+			if far < TOUCH and far > 1e-3 and abs(at.Y - other.root.p.Y) < 5 and not (pass and pass[other.root.group]) then
+				step += d * ((TOUCH - far) / far)
+			end
+		end
+		return step
 	end
 
 	-- ── loose parts ─────────────────────────────────────────────────────────
@@ -723,7 +758,8 @@ return function(core: any, W: any)
 					local hit, t, normal = W.ray(from, way * (length + lead), loose, true)
 					if hit and hit.asm ~= a and abs((normal :: vector).Y) < 0.5 then
 						-- Off the wall again, with a good deal less.
-						velocity = (velocity - (normal :: vector) * (dot(velocity, normal :: vector) * 1.25)) * 0.6
+						velocity = (velocity - (normal :: vector) * (dot(velocity, normal :: vector) * 1.25))
+							* 0.6
 						step = way * max(0, t * (length + lead) - lead)
 						a.hit = hit.part
 					end
@@ -743,7 +779,10 @@ return function(core: any, W: any)
 							if a.rest > 0.25 then
 								a.velocity, a.spin = ZERO, ZERO
 								if step ~= ZERO then
-									W.placeAssembly(a, makeCFrame(at + step, cf.RightVector, cf.UpVector, cf.LookVector))
+									W.placeAssembly(
+										a,
+										makeCFrame(at + step, cf.RightVector, cf.UpVector, cf.LookVector)
+									)
 								end
 								W.settle(a)
 								return
@@ -814,7 +853,8 @@ return function(core: any, W: any)
 				local line = vector.normalize(mover.LineDirection)
 				goal = a.velocity + line * (mover.LineVelocity - dot(a.velocity, line))
 			else
-				local first, second = vector.normalize(mover.PrimaryTangentAxis), vector.normalize(mover.SecondaryTangentAxis)
+				local first, second =
+					vector.normalize(mover.PrimaryTangentAxis), vector.normalize(mover.SecondaryTangentAxis)
 				local plane = mover.PlaneVelocity
 				local out = vector.cross(first, second)
 				goal = first * plane.X + second * plane.Y + out * dot(a.velocity, out)
@@ -839,19 +879,24 @@ return function(core: any, W: any)
 			a.velocity += force / mass * dt
 			return false
 		elseif name == "AlignPosition" then
-			local goal = if mover.Mode.Name == "OneAttachment" then mover.Position else (mover.Attachment1 and mover.Attachment1.WorldPosition)
+			local goal = if mover.Mode.Name == "OneAttachment"
+				then mover.Position
+				else (mover.Attachment1 and mover.Attachment1.WorldPosition)
 			if goal then
 				local d = goal - mover.Attachment0.WorldPosition
 				if mover.RigidityEnabled then
 					a.velocity = d / dt
 				else
-					local speed = min(magnitude(d) * mover.Responsiveness, mover.MaxVelocity, magnitude(d) / dt)
+					local speed =
+						min(magnitude(d) * mover.Responsiveness, mover.MaxVelocity, magnitude(d) / dt)
 					toward(if magnitude(d) > 1e-3 then vector.normalize(d) * speed else ZERO, mover.MaxForce)
 				end
 			end
 			return true
 		elseif name == "AlignOrientation" then
-			local goal = if mover.Mode.Name == "OneAttachment" then mover.CFrame else (mover.Attachment1 and mover.Attachment1.WorldCFrame)
+			local goal = if mover.Mode.Name == "OneAttachment"
+				then mover.CFrame
+				else (mover.Attachment1 and mover.Attachment1.WorldCFrame)
 			if goal then
 				local cf = a.root.cf
 				local own = mover.Attachment0.CFrame.Rotation
@@ -933,6 +978,7 @@ return function(core: any, W: any)
 		local world = W.workspace
 		F.gravity = world.Gravity
 		gatherMovers()
+		takePosts()
 		local now = S.now
 		for _, h in table.clone(F.humanoids) do
 			if h.humanoid._w then
@@ -965,7 +1011,13 @@ return function(core: any, W: any)
 		-- RequiresNeck: a body whose head has come off is dead.
 		if S.frame % 5 == 0 then
 			for _, h in table.clone(F.humanoids) do
-				if not h.died and h.humanoid.RequiresNeck and h.humanoid.Health > 0 and h.model and h.root then
+				if
+					not h.died
+					and h.humanoid.RequiresNeck
+					and h.humanoid.Health > 0
+					and h.model
+					and h.root
+				then
 					local head = I.findChild(h.model, "Head")
 					local torso = I.findChild(h.model, "UpperTorso") or I.findChild(h.model, "Torso")
 					if not head or (torso and head._b and torso._b and head._b.asm ~= torso._b.asm) then

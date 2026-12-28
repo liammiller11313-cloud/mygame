@@ -2,6 +2,115 @@
 
 What stands in for Roblox when there is no Studio: the game runs in it unmodified, on a clock that is only counted. `core/` is what both sides share.
 
+## Server
+
+The game's real server (`src/server/init.server.lua` and every module it loads, unmodified) on a stand-in for Roblox: services, a world of boxes, bodies that walk, stores, and clients that send what the real client sends. A whole Classic round of fifteen waves takes well under a minute.
+
+    python3 -I tests/rig/server.py <tree> <scenario | file.luau | all> [name=value ...] [-q | -v]
+
+    python3 -I tests/rig/server.py . boot                                   does everything load
+    python3 -I tests/rig/server.py . classic_short map=Clinton seed=7       three waves with bots
+    python3 -I tests/rig/server.py . all signals=deferred                   every scenario, three at a time, a line each
+    python3 -I tests/rig/server.py /some/other/copy /tmp/mine.luau -v       your scenario, with all that is printed
+
+`<tree>` is any copy of the project; nothing is read from the engine's own tree but the engine. Exit code 0 only without fails and errors. The last line is `SUMMARY scenario=.. seed=.. checks=.. fails=.. errors=.. warns=.. virtual=..s cpu=..s`.
+
+**It needs** `luaurun` in `/usr/local/bin` (`luaurun/README.md`), Python 3, and `setarch` (without it the same seed does not play the same round twice). `core/api.json` is there already; `core/make_api.py` makes it anew when Roblox has new classes.
+
+### Options
+
+| Option | What it does |
+|---|---|
+| `seed=1` | everything that is rolled. The same seed is the same round, to the last shot |
+| `hz=20` | frames a second |
+| `signals=immediate` or `deferred` | `Workspace.SignalBehavior` |
+| `datastore=down`, `memorystore=down` | every call fails |
+| `teleport=refuse` or `late` | `TeleportAsync` throws, or says yes and fails 12 seconds later |
+| `studio=true` | `IsStudio()`, `JobId` is `""`, `PlaceId` 0 |
+| `assets=true` | a model for every weapon and every infected in `ServerStorage.Assets` (without it the game builds its grey boxes) |
+| `maps=bare`, `none` or `Clinton,Backrooms` | maps with a ground and nothing else, no maps, or only these |
+| `ping=0.05` | seconds a remote takes, one way |
+| `caught=true` | also lists every error the game swallowed in a `pcall` of its own and said nothing about |
+| `profile=true` | where the processor time went, by function |
+| `seconds=..`, `cpu=..` | the end of the server's time, and of the processor's, for a run that hangs |
+| anything else | for the scenario: `S.opt("name", default)` |
+
+### What it says
+
+`FAIL` is an `expect` or a `till` that did not hold. `ERROR xN` is something that threw, once, with its count and its trace in the game's own files; `(caught by the game)` before it means that the game caught it and warned, which counts as an error all the same (a warning with a line of the game's code in it, or the bootstrap's `FAILED`). `ENGINE has no X:Y` means the game called something of Roblox nobody has written here: add it with `A.define` in `server/engine.luau`, `cloud.luau` or `world.luau`.
+
+### Scenarios that are here
+
+| Scenario | Looks at |
+|---|---|
+| `engine` | the test engine itself: 67 things Roblox is known to do. Run it after any change in `core/` or `server/` |
+| `boot` | every module loads, registers and starts; the four maps are found |
+| `lobby` | two players join, pick Classic, vote, are in the round; both leave |
+| `classic_short` | three waves: kills, pay, hits, the counter. `waves=`, `players=`, `map=`, `difficulty=` |
+| `classic_full` | all fifteen waves to the end, with a team that is kept alive |
+| `campaign_short` | the first light tower's puzzle on foot, whichever it is, and the tower is lit |
+| `lootrooms` | the objective of each map, done step by step as the guide says it; the room opens |
+| `modes` | every mode on every map, and two on bare maps |
+| `saving` | join, earn, buy, leave, a new server, the same again; another server's lock; `datastore=down` writes nothing |
+| `leaving` | one leaves and comes back into the round; everybody leaves in a wave; the next ones get a round |
+
+### How to write a scenario
+
+    return {
+        seconds = 300,                  -- of the server's time; more is a fail
+        run = function(S)
+            local clients = S.round({ map = "Clinton", mode = "Classic", players = 2 })
+            local ana = clients[1]
+            ana.fight()
+            S.ready(clients)
+            S.till(function() return ana.get("Player", "RoundKills") >= 5 end, 120, "five kills")
+            S.expect(ana.count.HitConfirmed > 5, "only %d hits", ana.count.HitConfirmed)
+        end,
+    }
+
+| `S.` | |
+|---|---|
+| `expect(ok, format, ...)` | a check |
+| `till(fn, seconds, what)` | waits until `fn()` is true and gives its value; a fail if it never is |
+| `wait(seconds)`, `now()`, `log(format, ...)`, `opt(name, default)` | |
+| `lib("Config/PassConfig")`, `module("Director/SpawnVolume")`, `service("PassService")` | a module under `src/shared`, under `src/server`, and `Registry.get`: the very ones the server uses |
+| `attr(name, value?)` | an attribute of Workspace; `world()` is Workspace |
+| `join(name, options)`, `leave(client)` | `options`: `userId`, `joinData` (TeleportData), `friends`, `load` (seconds), `quiet` (never says it has loaded), `keepFilm` (does not skip the Campaign's film). The same name is the same player again |
+| `round({ map, mode, players, difficulty, clients })` | the real way: join, load, pick the mode, vote, the countdown |
+| `ready(clients)` | READY until the gate opens |
+| `restart()` | everybody leaves, the server closes, a new one starts on the same stores |
+| `allow(pattern)` | an error with this in it is meant to be there |
+| `puzzles` | `solveTower(client, index, seconds)`, `openLootRoom(client, seconds)` (call `watchDeals()` before the round), `answer(deal)` |
+| `E` | what lies outside the server, with its switches: `passes`, `give(userId, passId)`, `buys`, `prompts`, `badges`, `awarded`, `badgesDown`, `dataDown` (true, or a function of store, key and call), `dataDelay`, `dataCalls`, `peek(store, key)`, `poke(store, key, value)`, `memory`, `memoryDown`, `teleport`, `teleports`, `marketDown`, `filter`, `filterDown`, `usersDown`, `avatarsDown`, `messages`, `publish(topic, value)`. All of them are in `server/cloud.luau` |
+| `G` | the engine: `G.W` the world, `G.F` the physics, `G.game`, `G.services`, `G.clients`, `G.core` |
+
+| A client | |
+|---|---|
+| `player`, `body()`, `root()`, `humanoid()`, `state()`, `gone` | |
+| `last[remote]`, `count[remote]`, `at[remote]` | its last arguments as an array, how often it came, and when |
+| `on(remote, fn)`, `fire(remote, ...)`, `invoke(remote, ...)`, `answer(remote, fn)` | |
+| `get("Player", "Health")`, `attr("FL_Health")` | an attribute by the game's own word for it, or by its name |
+| `walkTo(place or instance, seconds, within)` | on foot, round things; says whether it got there. `head(place)` sets off and comes back at once, `stand()` stops, `place(at)` puts the body there |
+| `weapon()`, `ammo()`, `shoot(target)`, `reload()`, `switch(slot)`, `shove(target)` | one pull of the trigger, as `WeaponController` sends it: rate, seed, `seen` |
+| `use("Medkit")`, `use("Throwable", at)`, `press(prompt, act)`, `release()` | USE as `PromptController` sends it |
+| `fight(options)`, `rest()` | plays by itself: shoots, shoves, reloads, heals, helps up, fetches medkits and rounds. `sway`, `aim`, `reach`, `home`, `fetch` |
+
+### The maps
+
+The owner's maps exist only in the owner's place. `server/maps.luau` builds a stand-in for each: a ground, houses with doorways, a street, the `FL_` nodes that `TagMap.lua` leaves, items, crates, and the objective with its loot room, under the names the game looks for. Zombieville and Clinton have a radio mast, Crossroads has none, the Backrooms is a maze under one ceiling. They say whether the game's code works, not whether the real map is right: `studio-scripts/MapAudit.lua` does that.
+
+### What it does not do like Roblox
+
+- **Physics is a stand-in.** A character is an upright post that slides along walls and steps over what is lower than its hips; a loose part is a ball the size of its lower half that bounces a little and lies still. Nothing turns over and nothing pushes anything: infected stop at a survivor, but a survivor walks through infected. Corpses come apart where hinges would hold them. `Touched` never fires (nothing in the server listens to it).
+- **Shapes** are turned boxes, balls and wedges; a cylinder, a mesh and a union are their box. There is no terrain and no water. Thick casts (`Blockcast`, `Spherecast`) have square corners.
+- **Paths** are searched on squares of three studs; costs, links and jumps are not there.
+- **Clients see everything at once.** What a player's machine would still be loading is there, and a change of a property or an attribute has no delay; only remotes take `ping`. Who owns a part's physics is kept and does nothing.
+- **The game's client is not running.** A client here sends what the real one sends in the cases above, and nothing else: no film, no menu, no aim of a person. The real one is the part *Screens*.
+- **Sounds and animations** have a length (2 seconds, 1 second) and no content; a joint is moved only by what the game writes itself, not by a clip.
+- `Random` gives the same numbers for the same seed, on both sides, but not Roblox's own.
+- **Limits** of Roblox are mostly not counted: request budgets of the stores, the rate of remotes, memory, how many instances.
+- Handlers of a signal run in the order they were connected.
+
 ## Screens
 
 The game's real client (`src/client/init.client.lua` and all its controllers, unmodified) on one of nine devices. Its screens are laid out as Roblox lays them out, can be pressed with a finger, a mouse or a controller, and can be drawn as pictures. Nothing of this gets into the game: `default.project.json` maps only `src/`.

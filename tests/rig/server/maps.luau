@@ -35,7 +35,16 @@ return function(core: any)
 	end
 
 	--[[ A wall along x or z with doorways cut out of it: `doors` are { middle, width, height } along its length. ]]
-	local function wall(parent: any, name: string, middle: vector, length: number, along: string, height: number, doors: { any }?, looks: any)
+	local function wall(
+		parent: any,
+		name: string,
+		middle: vector,
+		length: number,
+		along: string,
+		height: number,
+		doors: { any }?,
+		looks: any
+	)
 		local thick = 1
 		local cuts = doors or {}
 		table.sort(cuts, function(a, b)
@@ -46,8 +55,12 @@ return function(core: any)
 				return
 			end
 			local centre = (from + to) / 2
-			local size = if along == "x" then V3(to - from, high - low, thick) else V3(thick, high - low, to - from)
-			local at = middle + (if along == "x" then V3(centre, 0, 0) else V3(0, 0, centre)) + V3(0, (low + high) / 2, 0)
+			local size = if along == "x"
+				then V3(to - from, high - low, thick)
+				else V3(thick, high - low, to - from)
+			local at = middle
+				+ (if along == "x" then V3(centre, 0, 0) else V3(0, 0, centre))
+				+ V3(0, (low + high) / 2, 0)
 			part(parent, name, size, at, looks)
 		end
 		local from = -length / 2
@@ -82,7 +95,13 @@ return function(core: any)
 		})
 		local table_ = group(h, "Table")
 		part(table_, "Top", V3(5, 0.4, 3), at + V3(-w * 0.25, 3, -toStreet * d * 0.2), { Material = "Wood" })
-		part(table_, "Leg", V3(0.5, 2.8, 0.5), at + V3(-w * 0.25, 1.6, -toStreet * d * 0.2), { Material = "Wood" })
+		part(
+			table_,
+			"Leg",
+			V3(0.5, 2.8, 0.5),
+			at + V3(-w * 0.25, 1.6, -toStreet * d * 0.2),
+			{ Material = "Wood" }
+		)
 		part(h, "Shelf", V3(1.5, 6, 5), at + V3(w / 2 - 1.6, 3.4, 0), { Material = "Wood" })
 		return h
 	end
@@ -90,7 +109,13 @@ return function(core: any)
 	local function lamp(parent: any, at: vector)
 		local post = group(parent, "Street Lamp")
 		part(post, "Pole", V3(0.6, 14, 0.6), at + V3(0, 7, 0), { Material = "Metal" })
-		local head = part(post, "Lamp", V3(2, 0.6, 2), at + V3(0, 14, 0), { Material = "Neon", Color = RGB(255, 220, 160) })
+		local head = part(
+			post,
+			"Lamp",
+			V3(2, 0.6, 2),
+			at + V3(0, 14, 0),
+			{ Material = "Neon", Color = RGB(255, 220, 160) }
+		)
 		local light = I.make("PointLight", head, "PointLight")
 		light.Range = 30
 	end
@@ -101,7 +126,14 @@ return function(core: any)
 		part(c, "Cabin", V3(5.4, 2.4, 7), cf * CF.new(0, 4.6, 0.6), { Material = "Glass" })
 	end
 
-	local function tagged(parent: any, name: string, size: vector, at: vector, tag: string, order: number?): any
+	local function tagged(
+		parent: any,
+		name: string,
+		size: vector,
+		at: vector,
+		tag: string,
+		order: number?
+	): any
 		local p = part(parent, name, size, at, { Transparency = 1, CanCollide = false, CanQuery = false })
 		p:AddTag(tag)
 		if order then
@@ -157,8 +189,20 @@ return function(core: any)
 		for i = 1, 6 do
 			local at = places[(i - 1) % #places + 1]
 			local model = group(folder, "Ammo Crate " .. i)
-			part(model, "Box", V3(4, 2.4, 2.4), at + V3(0, 1.2, 0), { Material = "Wood", Color = RGB(80, 90, 50) })
-			part(model, "Lid", V3(4.1, 0.3, 2.5), at + V3(0, 2.55, 0), { Material = "Wood", Color = RGB(70, 80, 45) })
+			part(
+				model,
+				"Box",
+				V3(4, 2.4, 2.4),
+				at + V3(0, 1.2, 0),
+				{ Material = "Wood", Color = RGB(80, 90, 50) }
+			)
+			part(
+				model,
+				"Lid",
+				V3(4.1, 0.3, 2.5),
+				at + V3(0, 2.55, 0),
+				{ Material = "Wood", Color = RGB(70, 80, 45) }
+			)
 		end
 	end
 
@@ -175,7 +219,15 @@ return function(core: any)
 		return model
 	end
 	--[[ A loot room: three walls and a gate, a gun and a pile of money in it. Its gate looks along `out`. ]]
-	local function lootRoom(parent: any, name: string, gate: string, weapon: string, money: string, at: vector, out: number): any
+	local function lootRoom(
+		parent: any,
+		name: string,
+		gate: string,
+		weapon: string,
+		money: string,
+		at: vector,
+		out: number
+	): any
 		local room = group(parent, name)
 		local looks = { Material = "Concrete", Color = RGB(90, 90, 95) }
 		part(room, "Floor", V3(24, 0.4, 24), at + V3(0, 0.2, 0), looks)
@@ -194,10 +246,22 @@ return function(core: any)
 	local function mast(map: any, at: vector)
 		local beacon = group(map, "Finale Beacon")
 		for i = 0, 5 do
-			part(beacon, "Mast " .. i, V3(2.4 - i * 0.3, 16, 2.4 - i * 0.3), at + V3(0, 8 + i * 16, 0), { Material = "Metal" })
+			part(
+				beacon,
+				"Mast " .. i,
+				V3(2.4 - i * 0.3, 16, 2.4 - i * 0.3),
+				at + V3(0, 8 + i * 16, 0),
+				{ Material = "Metal" }
+			)
 			if i % 2 == 1 then
 				local light = group(beacon, if i == 1 then "Red Beacon Light" else "Red Beacon Light " .. i)
-				part(light, "Lens", V3(1.4, 1.4, 1.4), at + V3(0, 16.7 + i * 16, 0), { Material = "Neon", Color = RGB(255, 40, 40) })
+				part(
+					light,
+					"Lens",
+					V3(1.4, 1.4, 1.4),
+					at + V3(0, 16.7 + i * 16, 0),
+					{ Material = "Neon", Color = RGB(255, 40, 40) }
+				)
 				part(light, "Bracket", V3(0.4, 0.4, 2), at + V3(0, 16 + i * 16, 1.6), { Material = "Metal" })
 			end
 		end
@@ -208,7 +272,13 @@ return function(core: any)
 		part(hut, "Hut Top", V3(10, 0.6, 10), at + V3(10, 8.3, 0), { Material = "Concrete" })
 		local switch = group(beacon, "Power Switch")
 		part(switch, "Box", V3(1.6, 2.4, 0.6), at + V3(14.8, 4, 4.8), { Material = "Metal" })
-		part(switch, "Lever", V3(0.3, 1, 0.3), at + V3(14.8, 4.4, 5.3), { Material = "Metal", Color = RGB(200, 40, 40) })
+		part(
+			switch,
+			"Lever",
+			V3(0.3, 1, 0.3),
+			at + V3(14.8, 4.4, 5.3),
+			{ Material = "Metal", Color = RGB(200, 40, 40) }
+		)
 	end
 
 	-- ── the towns ───────────────────────────────────────────────────────────
@@ -217,15 +287,29 @@ return function(core: any)
 	local function town(id: string, houses: number, options: any): any
 		local map = I.make("Model", nil, id)
 		local half = 260
-		part(map, "Baseplate", V3(half * 2, 4, half * 2), V3(0, -2, 0), { Material = "Grass", Color = RGB(70, 90, 50) })
-		part(map, "Street", V3(half * 2 - 20, 0.2, 30), V3(0, 0.1, 0), { Material = "Asphalt", Color = RGB(60, 60, 62) })
+		part(
+			map,
+			"Baseplate",
+			V3(half * 2, 4, half * 2),
+			V3(0, -2, 0),
+			{ Material = "Grass", Color = RGB(70, 90, 50) }
+		)
+		part(
+			map,
+			"Street",
+			V3(half * 2 - 20, 0.2, 30),
+			V3(0, 0.1, 0),
+			{ Material = "Asphalt", Color = RGB(60, 60, 62) }
+		)
 		part(map, "Cross Street", V3(24, 0.2, half * 2 - 20), V3(20, 0.12, 0), { Material = "Asphalt" })
-		for _, edge in {
-			{ V3(half * 2, 30, 2), V3(0, 15, -half) },
-			{ V3(half * 2, 30, 2), V3(0, 15, half) },
-			{ V3(2, 30, half * 2), V3(-half, 15, 0) },
-			{ V3(2, 30, half * 2), V3(half, 15, 0) },
-		} do
+		for _, edge in
+			{
+				{ V3(half * 2, 30, 2), V3(0, 15, -half) },
+				{ V3(half * 2, 30, 2), V3(0, 15, half) },
+				{ V3(2, 30, half * 2), V3(-half, 15, 0) },
+				{ V3(2, 30, half * 2), V3(half, 15, 0) },
+			}
+		do
 			part(map, "Wall", edge[1], edge[2], { Material = "Concrete" })
 		end
 		local buildings = group(map, "Buildings")
@@ -278,12 +362,19 @@ return function(core: any)
 			V3(120, 0, 22),
 			V3(190, 0, -22),
 		})
-		local spawn = part(map, "SpawnLocation", V3(8, 0.4, 8), route[1] + V3(0, 0, 0), { class = "SpawnLocation" })
+		local spawn =
+			part(map, "SpawnLocation", V3(8, 0.4, 8), route[1] + V3(0, 0, 0), { class = "SpawnLocation" })
 		spawn.Enabled = true
 		if options.loose then
 			local d = group(map, "Destructibles", "Folder")
 			for i = 1, 4 do
-				part(d, "Crate " .. i, V3(3, 3, 3), V3(-120 + i * 30, 1.5, 24), { Material = "Wood", Anchored = false })
+				part(
+					d,
+					"Crate " .. i,
+					V3(3, 3, 3),
+					V3(-120 + i * 30, 1.5, 24),
+					{ Material = "Wood", Anchored = false }
+				)
 			end
 			local b = group(map, "Barricades", "Folder")
 			part(b, "Planks", V3(6, 7, 0.6), V3(-190, 4, -27 + 0.0), { Material = "WoodPlanks" })
@@ -345,7 +436,15 @@ return function(core: any)
 		end
 		local temple = group(map, "LostTemple")
 		part(temple, "Pillar", V3(4, 20, 4), V3(-30, 10, 160), { Material = "Rock" })
-		lootRoom(temple, "Crossroads Lootroom", "Gate", "NostalgicPump", "Dollar Stackpile", V3(20, 0, 180), -1)
+		lootRoom(
+			temple,
+			"Crossroads Lootroom",
+			"Gate",
+			"NostalgicPump",
+			"Dollar Stackpile",
+			V3(20, 0, 180),
+			-1
+		)
 		local music = I.make("Sound", map, "Music")
 		music.SoundId = "rbxassetid://1"
 		music.Looped = true
@@ -361,11 +460,24 @@ return function(core: any)
 		local map = I.make("Model", nil, "Backrooms")
 		local cells, size, height = 11, 30, 14
 		local half = cells * size / 2
-		part(map, "Floor", V3(half * 2, 4, half * 2), V3(0, -2, 0), { Material = "Fabric", Color = RGB(170, 150, 80) })
+		part(
+			map,
+			"Floor",
+			V3(half * 2, 4, half * 2),
+			V3(0, -2, 0),
+			{ Material = "Fabric", Color = RGB(170, 150, 80) }
+		)
 		part(map, "Ceiling", V3(half * 2, 1, half * 2), V3(0, height + 0.5, 0), { Material = "Plaster" })
 		local walls = group(map, "Walls")
 		local looks = { Material = "Wood", Color = RGB(200, 185, 110) }
-		for _, edge in { { V3(0, 0, -half), "x" }, { V3(0, 0, half), "x" }, { V3(-half, 0, 0), "z" }, { V3(half, 0, 0), "z" } } do
+		for _, edge in
+			{
+				{ V3(0, 0, -half), "x" },
+				{ V3(0, 0, half), "x" },
+				{ V3(-half, 0, 0), "z" },
+				{ V3(half, 0, 0), "z" },
+			}
+		do
 			wall(walls, "section", edge[1], half * 2, edge[2], height, nil, looks)
 		end
 		-- The same maze every time: a passage in most walls, and none where it would shut a room.
@@ -375,20 +487,45 @@ return function(core: any)
 				local x, z = -half + (i + 0.5) * size, -half + (j + 0.5) * size
 				if i < cells - 1 then
 					local kind = random:NextNumber()
-					local doors = if kind < 0.35 then { { 0, 22, 14 } } elseif kind < 0.8 then { { random:NextNumber(-7, 7), 7, 10 } } else nil
+					local doors = if kind < 0.35
+						then { { 0, 22, 14 } }
+						elseif kind < 0.8 then { { random:NextNumber(-7, 7), 7, 10 } }
+						else nil
 					if doors or j % 3 ~= 0 then
-						wall(walls, "section", V3(x + size / 2, 0, z), size, "z", height, doors or { { 0, 7, 10 } }, looks)
+						wall(
+							walls,
+							"section",
+							V3(x + size / 2, 0, z),
+							size,
+							"z",
+							height,
+							doors or { { 0, 7, 10 } },
+							looks
+						)
 					end
 				end
 				if j < cells - 1 then
 					local kind = random:NextNumber()
-					local doors = if kind < 0.35 then { { 0, 22, 14 } } elseif kind < 0.8 then { { random:NextNumber(-7, 7), 7, 10 } } else nil
+					local doors = if kind < 0.35
+						then { { 0, 22, 14 } }
+						elseif kind < 0.8 then { { random:NextNumber(-7, 7), 7, 10 } }
+						else nil
 					if doors or i % 3 ~= 0 then
-						wall(walls, "section", V3(x, 0, z + size / 2), size, "x", height, doors or { { 0, 7, 10 } }, looks)
+						wall(
+							walls,
+							"section",
+							V3(x, 0, z + size / 2),
+							size,
+							"x",
+							height,
+							doors or { { 0, 7, 10 } },
+							looks
+						)
 					end
 				end
 				if (i + j) % 2 == 0 then
-					local tube = part(map, "Light Panel", V3(6, 0.3, 3), V3(x, height - 0.2, z), { Material = "Neon" })
+					local tube =
+						part(map, "Light Panel", V3(6, 0.3, 3), V3(x, height - 0.2, z), { Material = "Neon" })
 					I.make("SurfaceLight", tube, "SurfaceLight")
 				end
 			end
@@ -400,7 +537,13 @@ return function(core: any)
 		for i, at in { cell(2, 7), cell(5, 2), cell(8, 8), cell(9, 3) } do
 			local box = group(puzzle, "Fuse Box " .. i)
 			part(box, "Fuse Box 2", V3(1, 4, 3), at + V3(-9, 5, 0), { Material = "Metal" })
-			part(box, "Light", V3(0.4, 0.6, 0.6), at + V3(-8.4, 7.5, 0), { Material = "Neon", Color = RGB(255, 60, 60) })
+			part(
+				box,
+				"Light",
+				V3(0.4, 0.6, 0.6),
+				at + V3(-8.4, 7.5, 0),
+				{ Material = "Neon", Color = RGB(255, 60, 60) }
+			)
 		end
 		for i, at in { cell(1, 3), cell(4, 8), cell(7, 1), cell(9, 9) } do
 			local clue = group(puzzle, "Clue " .. i)
@@ -411,7 +554,9 @@ return function(core: any)
 		local off = V3(half + 60, 0, 0)
 		part(room, "Room Floor", V3(30, 4, 30), off - V3(0, 2, 0), looks)
 		part(room, "Ceiling", V3(30, 1, 30), off + V3(0, 14.5, 0), looks)
-		for _, edge in { { V3(0, 0, -15), "x" }, { V3(0, 0, 15), "x" }, { V3(-15, 0, 0), "z" }, { V3(15, 0, 0), "z" } } do
+		for _, edge in
+			{ { V3(0, 0, -15), "x" }, { V3(0, 0, 15), "x" }, { V3(-15, 0, 0), "z" }, { V3(15, 0, 0), "z" } }
+		do
 			wall(room, "Side", off + edge[1], 30, edge[2], 14, nil, looks)
 		end
 		local door = cell(10, 5) + V3(13.6, 0, 0)
@@ -421,10 +566,22 @@ return function(core: any)
 		for i = 1, 3 do
 			part(boards, "Board", V3(0.4, 1, 7), door + V3(-0.8, i * 2.4, 0), { Material = "WoodPlanks" })
 		end
-		part(room, "Lootroom Teleport", V3(4, 1, 4), off + V3(0, 0.5, 8), { CanCollide = false, Transparency = 1 })
+		part(
+			room,
+			"Lootroom Teleport",
+			V3(4, 1, 4),
+			off + V3(0, 0.5, 8),
+			{ CanCollide = false, Transparency = 1 }
+		)
 		local back = group(room, "Exit Door 2")
 		part(back, "Leaf", V3(5, 9, 0.6), off + V3(0, 4.5, 14), { Material = "Metal" })
-		part(room, "Lootroom Exit", V3(4, 1, 4), cell(10, 5) + V3(0, 0.5, 0), { CanCollide = false, Transparency = 1 })
+		part(
+			room,
+			"Lootroom Exit",
+			V3(4, 1, 4),
+			cell(10, 5) + V3(0, 0.5, 0),
+			{ CanCollide = false, Transparency = 1 }
+		)
 		gun(room, "FlintLock", off + V3(-6, 0, -6))
 		prop(room, "Dollar Stackpile", V3(3, 1.6, 2), off + V3(6, 0.8, -7), { Color = RGB(80, 140, 70) })
 		-- What the game made of a map with walls between everything: a route that turns.
@@ -441,7 +598,8 @@ return function(core: any)
 		nodes(map, route, side, pads)
 		items(map, inside)
 		crates(map, { cell(0, 8), cell(2, 2), cell(4, 6), cell(6, 9), cell(8, 1), cell(10, 8) })
-		local spawn = part(map, "SpawnLocation", V3(8, 0.4, 8), route[1] + V3(0, 0.2, 0), { class = "SpawnLocation" })
+		local spawn =
+			part(map, "SpawnLocation", V3(8, 0.4, 8), route[1] + V3(0, 0.2, 0), { class = "SpawnLocation" })
 		spawn.Enabled = true
 		local hum = I.make("Sound", map, "Hum")
 		hum.SoundId = "rbxassetid://2"

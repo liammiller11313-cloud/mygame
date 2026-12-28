@@ -27,7 +27,14 @@ return {
 		for id in S.lib("Config/WeaponConfig").all() do
 			local entry = Economy.get(id)
 			local cost = Economy.priceOf(id)
-			if entry and not entry.soon and cost and cost > 0 and not Economy.defaultOwned()[id] and (price == nil or cost < price) then
+			if
+				entry
+				and not entry.soon
+				and cost
+				and cost > 0
+				and not Economy.defaultOwned()[id]
+				and (price == nil or cost < price)
+			then
 				gun, price = id, cost
 			end
 		end
@@ -37,14 +44,24 @@ return {
 			S.allow("502: API Services rejected request")
 			local a = S.join("Ana")
 			ready(a, 150, "a player without a store has a profile to play with")
-			S.expect(S.service("ProfileService"):isDegraded(a.player), "the profile does not say that it is not saved")
+			S.expect(
+				S.service("ProfileService"):isDegraded(a.player),
+				"the profile does not say that it is not saved"
+			)
 			S.service("ProfileService"):addDollars(a.player, price)
 			a.fire("PurchaseItem", gun)
 			S.wait(3)
-			S.expect(S.service("ProfileService"):owns(a.player, gun), "%s could not be bought without a store", gun)
+			S.expect(
+				S.service("ProfileService"):owns(a.player, gun),
+				"%s could not be bought without a store",
+				gun
+			)
 			S.leave(a)
 			S.wait(100)
-			S.expect(next(E.data) == nil or next(E.data[STORE] or {}) == nil, "something was written although the store was down")
+			S.expect(
+				next(E.data) == nil or next(E.data[STORE] or {}) == nil,
+				"something was written although the store was down"
+			)
 			return
 		end
 
@@ -90,7 +107,10 @@ return {
 		E.poke(STORE, key, saved)
 		a = S.join("Ana")
 		S.wait(15)
-		S.expect(not S.service("ProfileService"):isReady(a.player), "a profile was taken that another server holds")
+		S.expect(
+			not S.service("ProfileService"):isReady(a.player),
+			"a profile was taken that another server holds"
+		)
 		saved.lock = nil
 		E.poke(STORE, key, saved)
 		ready(a, 40, "the profile loads as soon as the other server lets go")

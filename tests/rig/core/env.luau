@@ -64,7 +64,10 @@ return function(T: any, A: any, S: any, I: any)
 			end
 			local a, b = if high == nil then 1 else low, high or low
 			if a > b then
-				error("invalid argument #" .. (if high then "2" else "1") .. " to 'random' (interval is empty)", 2)
+				error(
+					"invalid argument #" .. (if high then "2" else "1") .. " to 'random' (interval is empty)",
+					2
+				)
 			end
 			return random:NextInteger(a, b)
 		end
@@ -108,44 +111,48 @@ return function(T: any, A: any, S: any, I: any)
 				return E.require(module)
 			end,
 		}
-		for _, name in {
-			"Vector3",
-			"Vector2",
-			"CFrame",
-			"Color3",
-			"BrickColor",
-			"UDim",
-			"UDim2",
-			"Rect",
-			"NumberRange",
-			"NumberSequence",
-			"NumberSequenceKeypoint",
-			"ColorSequence",
-			"ColorSequenceKeypoint",
-			"Ray",
-			"Region3",
-			"Region3int16",
-			"Vector3int16",
-			"Vector2int16",
-			"Random",
-			"DateTime",
-			"RaycastParams",
-			"OverlapParams",
-			"TweenInfo",
-			"PathWaypoint",
-			"PhysicalProperties",
-			"Font",
-			"Faces",
-			"Axes",
-			"Content",
-			"Path2DControlPoint",
-		} do
+		for _, name in
+			{
+				"Vector3",
+				"Vector2",
+				"CFrame",
+				"Color3",
+				"BrickColor",
+				"UDim",
+				"UDim2",
+				"Rect",
+				"NumberRange",
+				"NumberSequence",
+				"NumberSequenceKeypoint",
+				"ColorSequence",
+				"ColorSequenceKeypoint",
+				"Ray",
+				"Region3",
+				"Region3int16",
+				"Vector3int16",
+				"Vector2int16",
+				"Random",
+				"DateTime",
+				"RaycastParams",
+				"OverlapParams",
+				"TweenInfo",
+				"PathWaypoint",
+				"PhysicalProperties",
+				"Font",
+				"Faces",
+				"Axes",
+				"Content",
+				"Path2DControlPoint",
+			}
+		do
 			assert(T[name], name)
 			globals[name] = if name == "Vector3" then table.freeze(table.clone(T[name])) else T[name]
 		end
 		-- One by one: getfenv() would switch off the quick way to every global.
-		globals.assert, globals.error, globals.ipairs, globals.pairs, globals.next = assert, error, ipairs, pairs, next
-		globals.pcall, globals.xpcall, globals.select, globals.setmetatable = pcall, xpcall, select, setmetatable
+		globals.assert, globals.error, globals.ipairs, globals.pairs, globals.next =
+			assert, error, ipairs, pairs, next
+		globals.pcall, globals.xpcall, globals.select, globals.setmetatable =
+			pcall, xpcall, select, setmetatable
 		globals.rawequal, globals.rawget, globals.rawset, globals.rawlen = rawequal, rawget, rawset, rawlen
 		globals.tonumber, globals.tostring, globals.unpack = tonumber, tostring, table.unpack
 		globals.newproxy, globals.gcinfo = newproxy, gcinfo
@@ -205,7 +212,8 @@ return function(T: any, A: any, S: any, I: any)
 		else
 			return function() end, "=empty"
 		end
-		local f, message = loadgame(source, name, setmetatable({ script = script }, { __index = E.shared }), E.shared)
+		local f, message =
+			loadgame(source, name, setmetatable({ script = script }, { __index = E.shared }), E.shared)
 		if not f then
 			error(message, 0)
 		end

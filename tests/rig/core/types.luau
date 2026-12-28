@@ -106,7 +106,10 @@ function Vector3.FromNormalId(normal)
 		else create(0, 0, -1)
 end
 function Vector3.FromAxis(axis)
-	return if axis.Name == "X" then create(1, 0, 0) elseif axis.Name == "Y" then create(0, 1, 0) else create(0, 0, 1)
+	return if axis.Name == "X"
+		then create(1, 0, 0)
+		elseif axis.Name == "Y" then create(0, 1, 0)
+		else create(0, 0, 1)
 end
 
 local function isVector(value: any, argument: number)
@@ -294,7 +297,10 @@ local X, Y, NZ, ZERO = create(1, 0, 0), create(0, 1, 0), create(0, 0, -1), creat
 -- `look` is where it faces, which is the third column of the matrix turned round.
 local function make(position: vector, right: vector, up: vector, look: vector)
 	return freeze(
-		setmetatable({ Position = position, RightVector = right, UpVector = up, LookVector = look }, cframeMeta)
+		setmetatable(
+			{ Position = position, RightVector = right, UpVector = up, LookVector = look },
+			cframeMeta
+		)
 	)
 end
 T.makeCFrame = make
@@ -314,7 +320,9 @@ local function lookAlong(position: vector, direction: vector, up: vector?)
 	local length = magnitude(right)
 	if length < 1e-6 then
 		-- Straight up or down: Roblox turns it about the X axis then.
-		right = if up == nil or math.abs(up.X) < 0.9 then cross(look, create(0, 0, if look.Y > 0 then 1 else -1)) else cross(look, Y)
+		right = if up == nil or math.abs(up.X) < 0.9
+			then cross(look, create(0, 0, if look.Y > 0 then 1 else -1))
+			else cross(look, Y)
 		length = magnitude(right)
 		if length < 1e-6 then
 			right, length = X, 1
@@ -324,7 +332,20 @@ local function lookAlong(position: vector, direction: vector, up: vector?)
 	return make(position, right, cross(right, look), look)
 end
 
-function CFrame.new(a: any?, b: any?, c: any?, d: any?, e: any?, f: any?, g: any?, h: any?, i: any?, j: any?, k: any?, l: any?)
+function CFrame.new(
+	a: any?,
+	b: any?,
+	c: any?,
+	d: any?,
+	e: any?,
+	f: any?,
+	g: any?,
+	h: any?,
+	i: any?,
+	j: any?,
+	k: any?,
+	l: any?
+)
 	if a == nil then
 		return CFrame.identity
 	end
@@ -497,7 +518,8 @@ function cframeMeta.__tostring(self)
 end
 
 local function inverse(self)
-	local p: vector, r: vector, u: vector, l: vector = self.Position, self.RightVector, self.UpVector, self.LookVector
+	local p: vector, r: vector, u: vector, l: vector =
+		self.Position, self.RightVector, self.UpVector, self.LookVector
 	-- The transposed matrix: its columns are the rows of this one.
 	return make(
 		create(-dot(p, r), -dot(p, u), dot(p, l)),
@@ -543,7 +565,8 @@ function C.VectorToObjectSpace(self, v: vector)
 	return create(dot(v, self.RightVector), dot(v, self.UpVector), -dot(v, self.LookVector))
 end
 function C.GetComponents(self)
-	local p: vector, r: vector, u: vector, l: vector = self.Position, self.RightVector, self.UpVector, self.LookVector
+	local p: vector, r: vector, u: vector, l: vector =
+		self.Position, self.RightVector, self.UpVector, self.LookVector
 	return p.X, p.Y, p.Z, r.X, u.X, -l.X, r.Y, u.Y, -l.Y, r.Z, u.Z, -l.Z
 end
 C.components = C.GetComponents
@@ -623,7 +646,15 @@ function C.Lerp(self, other, t: number)
 		s0, s1 = math.sin((1 - t) * theta) / s, math.sin(t * theta) / s
 	end
 	local p = self.Position + (other.Position - self.Position) * t
-	return CFrame.new(p.X, p.Y, p.Z, ax * s0 + bx * s1, ay * s0 + by * s1, az * s0 + bz * s1, aw * s0 + bw * s1)
+	return CFrame.new(
+		p.X,
+		p.Y,
+		p.Z,
+		ax * s0 + bx * s1,
+		ay * s0 + by * s1,
+		az * s0 + bz * s1,
+		aw * s0 + bw * s1
+	)
 end
 C.lerp = C.Lerp
 function C.Orthonormalize(self)
@@ -735,7 +766,11 @@ function colorMethods.ToHex(self)
 	return string.format("%02x%02x%02x", c(self.R), c(self.G), c(self.B))
 end
 function colorMethods.Lerp(self, other, t: number)
-	return Color3.new(self.R + (other.R - self.R) * t, self.G + (other.G - self.G) * t, self.B + (other.B - self.B) * t)
+	return Color3.new(
+		self.R + (other.R - self.R) * t,
+		self.G + (other.G - self.G) * t,
+		self.B + (other.B - self.B) * t
+	)
 end
 colorMethods.lerp = colorMethods.Lerp
 function colorMeta.__eq(a, b)
@@ -831,7 +866,12 @@ local UDim, UDim2 = {}, {}
 T.UDim, T.UDim2 = UDim, UDim2
 local udimMeta = newType("UDim", {})
 function UDim.new(scale: number?, offset: number?)
-	return freeze(setmetatable({ Scale = float(tonumber(scale) or 0), Offset = math.round(tonumber(offset) or 0) }, udimMeta))
+	return freeze(
+		setmetatable(
+			{ Scale = float(tonumber(scale) or 0), Offset = math.round(tonumber(offset) or 0) },
+			udimMeta
+		)
+	)
 end
 function udimMeta.__add(a, b)
 	return UDim.new(a.Scale + b.Scale, a.Offset + b.Offset)
@@ -996,7 +1036,9 @@ function NumberSequenceKeypoint.new(time: number, value: number, envelope: numbe
 	elseif type(value) ~= "number" then
 		bad(2, "number", value)
 	end
-	return freeze(setmetatable({ Time = float(time), Value = float(value), Envelope = float(envelope or 0) }, nkMeta))
+	return freeze(
+		setmetatable({ Time = float(time), Value = float(value), Envelope = float(envelope or 0) }, nkMeta)
+	)
 end
 function nkMeta.__eq(a, b)
 	return a.Time == b.Time and a.Value == b.Value and a.Envelope == b.Envelope
@@ -1041,7 +1083,8 @@ end
 function NumberSequence.new(a: any, b: number?)
 	local points
 	if type(a) == "number" then
-		points = { NumberSequenceKeypoint.new(0, a), NumberSequenceKeypoint.new(1, if b == nil then a else b) }
+		points =
+			{ NumberSequenceKeypoint.new(0, a), NumberSequenceKeypoint.new(1, if b == nil then a else b) }
 	elseif type(a) == "table" and getmetatable(a) == nil then
 		checkKeypoints("NumberSequence", a, nkMeta)
 		points = table.clone(a)
@@ -1114,7 +1157,8 @@ function Random.new(seed: number?)
 		s = 0
 	end
 	s = math.floor(s)
-	local self = setmetatable({ s % 4294967296, math.floor(s / 4294967296) % 4294967296, 0x9E3779B9, 1 }, randomMeta)
+	local self =
+		setmetatable({ s % 4294967296, math.floor(s / 4294967296) % 4294967296, 0x9E3779B9, 1 }, randomMeta)
 	for _ = 1, 12 do
 		step(self)
 	end
@@ -1209,7 +1253,8 @@ function T.finish(Enum: any)
 	local overlap = table.clone(filter) :: any
 	overlap.MaxParts = 0
 	overlap.Tolerance = 0
-	local rayMetaP, overlapMeta = openType("RaycastParams", ray, paramMethods), openType("OverlapParams", overlap, paramMethods)
+	local rayMetaP, overlapMeta =
+		openType("RaycastParams", ray, paramMethods), openType("OverlapParams", overlap, paramMethods)
 	-- The list is copied as it is put in, as Roblox does: a table that is filled again later changes nothing until
 	-- it is put in again. `_list` is the copy, `_set` what the world makes of it.
 	for _, meta in { rayMetaP, overlapMeta } do
@@ -1246,7 +1291,14 @@ function T.finish(Enum: any)
 
 	local tweenMeta = newType("TweenInfo", {})
 	T.TweenInfo = {
-		new = function(time: number?, style: any?, direction: any?, count: number?, reverses: boolean?, delayTime: number?)
+		new = function(
+			time: number?,
+			style: any?,
+			direction: any?,
+			count: number?,
+			reverses: boolean?,
+			delayTime: number?
+		)
 			return freeze(setmetatable({
 				Time = time or 1,
 				EasingStyle = style or Enum.EasingStyle.Quad,
@@ -1303,7 +1355,12 @@ function T.finish(Enum: any)
 		return a.Family == b.Family and a.Weight == b.Weight and a.Style == b.Style
 	end
 	function fontMeta.__tostring(a)
-		return string.format("Font { Family = %s, Weight = %s, Style = %s }", a.Family, a.Weight.Name, a.Style.Name)
+		return string.format(
+			"Font { Family = %s, Weight = %s, Style = %s }",
+			a.Family,
+			a.Weight.Name,
+			a.Style.Name
+		)
 	end
 	function Font.new(family: string, weight: any?, style: any?)
 		if type(family) ~= "string" then
@@ -1327,7 +1384,11 @@ function T.finish(Enum: any)
 			elseif string.find(name, "Medium$") then Enum.FontWeight.Medium
 			elseif string.find(name, "Light$") then Enum.FontWeight.Light
 			else Enum.FontWeight.Regular
-		return Font.new("rbxasset://fonts/families/" .. (FAMILY[name] or name) .. ".json", weight, if string.find(name, "Italic$") then Enum.FontStyle.Italic else nil)
+		return Font.new(
+			"rbxasset://fonts/families/" .. (FAMILY[name] or name) .. ".json",
+			weight,
+			if string.find(name, "Italic$") then Enum.FontStyle.Italic else nil
+		)
 	end
 	function Font.fromName(name: string, weight: any?, style: any?)
 		return Font.new("rbxasset://fonts/families/" .. name .. ".json", weight, style)
@@ -1337,10 +1398,31 @@ function T.finish(Enum: any)
 	end
 
 	-- density, friction, elasticity: near enough to the engine's own table for a mass or a slide.
-	local DENSITY = { Wood = 0.35, WoodPlanks = 0.35, Metal = 7.85, DiamondPlate = 7.85, CorrodedMetal = 7.85, Concrete = 2.4, Brick = 1.92, Grass = 0.9, Fabric = 0.7, Ice = 0.92, Glass = 2.4, ForceField = 2.4, Neon = 0.7, Sand = 1.6 }
+	local DENSITY = {
+		Wood = 0.35,
+		WoodPlanks = 0.35,
+		Metal = 7.85,
+		DiamondPlate = 7.85,
+		CorrodedMetal = 7.85,
+		Concrete = 2.4,
+		Brick = 1.92,
+		Grass = 0.9,
+		Fabric = 0.7,
+		Ice = 0.92,
+		Glass = 2.4,
+		ForceField = 2.4,
+		Neon = 0.7,
+		Sand = 1.6,
+	}
 	local physicalMeta = newType("PhysicalProperties", {})
 	T.PhysicalProperties = {
-		new = function(density: any, friction: number?, elasticity: number?, frictionWeight: number?, elasticityWeight: number?)
+		new = function(
+			density: any,
+			friction: number?,
+			elasticity: number?,
+			frictionWeight: number?,
+			elasticityWeight: number?
+		)
 			if typeof(density) == "EnumItem" then
 				density, friction, elasticity = DENSITY[density.Name] or 0.7, 0.3, 0.5
 			end
@@ -1399,7 +1481,9 @@ function T.finish(Enum: any)
 			return T.Content.fromUri("rbxassetid://" .. tostring(id))
 		end,
 		fromObject = function(object)
-			return freeze(setmetatable({ SourceType = Enum.ContentSourceType.Object, Object = object }, contentMeta))
+			return freeze(
+				setmetatable({ SourceType = Enum.ContentSourceType.Object, Object = object }, contentMeta)
+			)
 		end,
 	}
 	T.Content.none = freeze(setmetatable({ SourceType = Enum.ContentSourceType.None }, contentMeta))
@@ -1427,8 +1511,23 @@ end
 function DateTime.now()
 	return DateTime.fromUnixTimestampMillis(T.now() * 1000)
 end
-function DateTime.fromUniversalTime(year: number?, month: number?, day: number?, hour: number?, minute: number?, second: number?, ms: number?)
-	local t = os.time({ year = year or 1970, month = month or 1, day = day or 1, hour = hour or 0, min = minute or 0, sec = second or 0 })
+function DateTime.fromUniversalTime(
+	year: number?,
+	month: number?,
+	day: number?,
+	hour: number?,
+	minute: number?,
+	second: number?,
+	ms: number?
+)
+	local t = os.time({
+		year = year or 1970,
+		month = month or 1,
+		day = day or 1,
+		hour = hour or 0,
+		min = minute or 0,
+		sec = second or 0,
+	})
 	return DateTime.fromUnixTimestampMillis(t * 1000 + (ms or 0))
 end
 DateTime.fromLocalTime = DateTime.fromUniversalTime
@@ -1437,7 +1536,14 @@ function DateTime.fromIsoDate(text: string)
 	if not y then
 		return nil
 	end
-	return DateTime.fromUniversalTime(tonumber(y), tonumber(m), tonumber(d), tonumber(h), tonumber(min), tonumber(s))
+	return DateTime.fromUniversalTime(
+		tonumber(y),
+		tonumber(m),
+		tonumber(d),
+		tonumber(h),
+		tonumber(min),
+		tonumber(s)
+	)
 end
 function dateMethods.ToUniversalTime(self)
 	local d = os.date("!*t", self.UnixTimestampMillis // 1000)

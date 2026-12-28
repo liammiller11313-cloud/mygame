@@ -8,7 +8,11 @@ return {
 	run = function(S)
 		local players = S.opt("players", 4)
 		local waves = S.opt("waves", 3)
-		local clients = S.round({ map = S.opt("map", "Zombieville"), players = players, difficulty = S.opt("difficulty", nil) })
+		local clients = S.round({
+			map = S.opt("map", "Zombieville"),
+			players = players,
+			difficulty = S.opt("difficulty", nil),
+		})
 		local before = {}
 		for _, c in clients do
 			before[c] = c.get("Player", "Dollars") or 0
@@ -36,7 +40,14 @@ return {
 		for _, c in clients do
 			local own = c.get("Player", "RoundKills") or 0
 			kills += own
-			S.log("%s: %d kills, %d shots, $%d, %s", c.name, own, c.shots, (c.get("Player", "Dollars") or 0) - before[c], c.state())
+			S.log(
+				"%s: %d kills, %d shots, $%d, %s",
+				c.name,
+				own,
+				c.shots,
+				(c.get("Player", "Dollars") or 0) - before[c],
+				c.state()
+			)
 		end
 		S.expect(kills > 20, "only %d kills in %d waves", kills, waves)
 		local paid = 0
@@ -47,6 +58,10 @@ return {
 		local progression = S.service("ProgressionService")
 		local level = clients[1].get("Player", "Level")
 		S.expect(type(level) == "number" and progression ~= nil, "no level on %s", clients[1].name)
-		S.expect((clients[1].count.HitConfirmed or 0) > 5, "hits were confirmed %d times", clients[1].count.HitConfirmed or 0)
+		S.expect(
+			(clients[1].count.HitConfirmed or 0) > 5,
+			"hits were confirmed %d times",
+			clients[1].count.HitConfirmed or 0
+		)
 	end,
 }

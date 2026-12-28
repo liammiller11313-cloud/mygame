@@ -6,7 +6,12 @@
 return {
 	seconds = 1200,
 	run = function(S)
-		local clients = S.round({ map = S.opt("map", "Clinton"), mode = "Campaign", players = S.opt("players", 3), difficulty = S.opt("difficulty", "Easy") })
+		local clients = S.round({
+			map = S.opt("map", "Clinton"),
+			mode = "Campaign",
+			players = S.opt("players", 3),
+			difficulty = S.opt("difficulty", "Easy"),
+		})
 		S.expect(S.attr("FL_Mode") == "Campaign", "the mode is %s", tostring(S.attr("FL_Mode")))
 		local home = clients[1].root().Position
 		for _, c in clients do
@@ -46,17 +51,27 @@ return {
 		S.till(function()
 			return tower:GetAttribute("FL_TowerState") ~= "Locked"
 		end, 120, "the tower can be worked on")
-		S.log("tower %d is %s: %s", index, tostring(tower:GetAttribute("FL_TowerState")), tostring(tower:GetAttribute("FL_TowerPuzzle")))
+		S.log(
+			"tower %d is %s: %s",
+			index,
+			tostring(tower:GetAttribute("FL_TowerState")),
+			tostring(tower:GetAttribute("FL_TowerPuzzle"))
+		)
 		local worker = clients[1]
 		worker.home = nil
 		local last
-		S.expect(S.puzzles.solveTower(worker, index, 240, function(format, ...)
-			local line = string.format(format, ...)
-			if line ~= last then
-				last = line
-				S.log("%s", line)
-			end
-		end), "the puzzle of tower %d (%s) was not done", index, tostring(tower:GetAttribute("FL_TowerPuzzle")))
+		S.expect(
+			S.puzzles.solveTower(worker, index, 240, function(format, ...)
+				local line = string.format(format, ...)
+				if line ~= last then
+					last = line
+					S.log("%s", line)
+				end
+			end),
+			"the puzzle of tower %d (%s) was not done",
+			index,
+			tostring(tower:GetAttribute("FL_TowerPuzzle"))
+		)
 		-- Now it wants somebody in its ring.
 		local at = tower:GetPivot().Position
 		for i, c in clients do
@@ -66,7 +81,11 @@ return {
 		S.till(function()
 			return tower:GetAttribute("FL_TowerEverLit") == true
 		end, 300, "the tower is lit")
-		S.expect((S.attr("FL_CampaignTowersLit") or 0) >= 1, "%s towers are lit", tostring(S.attr("FL_CampaignTowersLit")))
+		S.expect(
+			(S.attr("FL_CampaignTowersLit") or 0) >= 1,
+			"%s towers are lit",
+			tostring(S.attr("FL_CampaignTowersLit"))
+		)
 		over = true
 	end,
 }

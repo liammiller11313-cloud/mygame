@@ -45,7 +45,12 @@ return {
 		S.expect(ended ~= nil, "nobody was told that the round is over")
 		S.expect(wave >= 15, "the round got to wave %d", wave)
 		if ended then
-			S.log("the end: %s after %s s, wave %s", tostring(ended.outcome), tostring(ended.elapsed), tostring(ended.waveReached))
+			S.log(
+				"the end: %s after %s s, wave %s",
+				tostring(ended.outcome),
+				tostring(ended.elapsed),
+				tostring(ended.waveReached)
+			)
 		end
 		local kills = 0
 		for _, c in clients do

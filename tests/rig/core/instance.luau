@@ -120,13 +120,23 @@ return function(T: any, A: any, S: any)
 				elseif member.event then
 					return eventOf(self, key)
 				end
-				error(string.format("%s is a callback member of %s; you can only set the callback value, get is not available", key, className), 2)
+				error(
+					string.format(
+						"%s is a callback member of %s; you can only set the callback value, get is not available",
+						key,
+						className
+					),
+					2
+				)
 			end
 			local child = findChild(self, key)
 			if child then
 				return child
 			end
-			error(string.format('%s is not a valid member of %s "%s"', tostring(key), className, fullName(self)), 2)
+			error(
+				string.format('%s is not a valid member of %s "%s"', tostring(key), className, fullName(self)),
+				2
+			)
 		end
 	end
 
@@ -160,16 +170,40 @@ return function(T: any, A: any, S: any)
 		local member = self._c.members[key]
 		if type(member) ~= "table" then
 			if member then
-				error(string.format("%s is not a valid member of %s \"%s\" (it is a method)", tostring(key), self._c.name, fullName(self)), 3)
+				error(
+					string.format(
+						'%s is not a valid member of %s "%s" (it is a method)',
+						tostring(key),
+						self._c.name,
+						fullName(self)
+					),
+					3
+				)
 			end
-			error(string.format('%s is not a valid member of %s "%s"', tostring(key), self._c.name, fullName(self)), 3)
+			error(
+				string.format(
+					'%s is not a valid member of %s "%s"',
+					tostring(key),
+					self._c.name,
+					fullName(self)
+				),
+				3
+			)
 		end
 		if member.event then
 			error(string.format("%s cannot be assigned to", key), 3)
 		elseif member.callback then
 			local got, wanted = member.check(value)
 			if wanted then
-				error(string.format("Unable to assign property %s. %s expected, got %s", key, wanted, typeof(value)), 3)
+				error(
+					string.format(
+						"Unable to assign property %s. %s expected, got %s",
+						key,
+						wanted,
+						typeof(value)
+					),
+					3
+				)
 			end
 			rare(self)[key] = got
 			if member.after then
@@ -187,7 +221,10 @@ return function(T: any, A: any, S: any)
 		end
 		local got, wanted = member.check(value)
 		if wanted then
-			error(string.format("Unable to assign property %s. %s expected, got %s", key, wanted, typeof(value)), 3)
+			error(
+				string.format("Unable to assign property %s. %s expected, got %s", key, wanted, typeof(value)),
+				3
+			)
 		end
 		local set = member.set
 		if set then
@@ -294,7 +331,10 @@ return function(T: any, A: any, S: any)
 	I.Instance = {
 		new = function(className: string, parent: any?)
 			if type(className) ~= "string" then
-				error(string.format("invalid argument #1 to 'new' (string expected, got %s)", typeof(className)), 2)
+				error(
+					string.format("invalid argument #1 to 'new' (string expected, got %s)", typeof(className)),
+					2
+				)
 			end
 			local class = A.class(className)
 			if not class or not class.creatable then
@@ -306,7 +346,13 @@ return function(T: any, A: any, S: any)
 			end
 			if parent ~= nil then
 				if not isInstance(parent) then
-					error(string.format("invalid argument #2 to 'new' (Instance expected, got %s)", typeof(parent)), 2)
+					error(
+						string.format(
+							"invalid argument #2 to 'new' (Instance expected, got %s)",
+							typeof(parent)
+						),
+						2
+					)
 				end
 				setParent(self, parent, 3)
 			end
@@ -328,7 +374,8 @@ return function(T: any, A: any, S: any)
 	local function tagEntry(tag: string)
 		local entry = tagged[tag]
 		if not entry then
-			entry = { set = {}, order = {}, added = signal("InstanceAdded"), removed = signal("InstanceRemoved") }
+			entry =
+				{ set = {}, order = {}, added = signal("InstanceAdded"), removed = signal("InstanceRemoved") }
 			tagged[tag] = entry
 		end
 		return entry
@@ -451,7 +498,14 @@ return function(T: any, A: any, S: any)
 			)
 		end
 		if self._x and self._x.locked then
-			error(string.format("The Parent property of %s is locked, current parent: %s", nameOf(self), if old then nameOf(old) else "NULL"), level)
+			error(
+				string.format(
+					"The Parent property of %s is locked, current parent: %s",
+					nameOf(self),
+					if old then nameOf(old) else "NULL"
+				),
+				level
+			)
 		end
 		if parent == old then
 			return
@@ -462,7 +516,14 @@ return function(T: any, A: any, S: any)
 		local up = parent
 		while up do
 			if up == self then
-				error(string.format("Attempt to set parent of %s to %s would result in circular reference", fullName(self), fullName(parent)), level)
+				error(
+					string.format(
+						"Attempt to set parent of %s to %s would result in circular reference",
+						fullName(self),
+						fullName(parent)
+					),
+					level
+				)
 			end
 			up = up._p.Parent
 		end
@@ -537,7 +598,15 @@ return function(T: any, A: any, S: any)
 			if value == nil then
 				error(string.format("Argument %d missing or nil", argument), 3)
 			elseif type(value) ~= "number" then
-				error(string.format("invalid argument #%d to '%s' (string expected, got %s)", argument, method, typeof(value)), 3)
+				error(
+					string.format(
+						"invalid argument #%d to '%s' (string expected, got %s)",
+						argument,
+						method,
+						typeof(value)
+					),
+					3
+				)
 			end
 		end
 	end
@@ -700,7 +769,14 @@ return function(T: any, A: any, S: any)
 			local where = debug.traceback()
 			S.task.delay(5, function()
 				if not done and S.warn then
-					S.warn(string.format("Infinite yield possible on '%s:WaitForChild(\"%s\")'\n%s", fullName(self), name, where))
+					S.warn(
+						string.format(
+							"Infinite yield possible on '%s:WaitForChild(\"%s\")'\n%s",
+							fullName(self),
+							name,
+							where
+						)
+					)
 				end
 			end)
 		end
@@ -710,7 +786,13 @@ return function(T: any, A: any, S: any)
 	end
 	function N.IsDescendantOf(self, other: any)
 		if other ~= nil and not isInstance(other) then
-			error(string.format("invalid argument #1 to 'IsDescendantOf' (Instance expected, got %s)", typeof(other)), 2)
+			error(
+				string.format(
+					"invalid argument #1 to 'IsDescendantOf' (Instance expected, got %s)",
+					typeof(other)
+				),
+				2
+			)
 		end
 		local up = self._p.Parent
 		while up do
@@ -723,7 +805,13 @@ return function(T: any, A: any, S: any)
 	end
 	function N.IsAncestorOf(self, other: any)
 		if not isInstance(other) then
-			error(string.format("invalid argument #1 to 'IsAncestorOf' (Instance expected, got %s)", typeof(other)), 2)
+			error(
+				string.format(
+					"invalid argument #1 to 'IsAncestorOf' (Instance expected, got %s)",
+					typeof(other)
+				),
+				2
+			)
 		end
 		local up = other._p.Parent
 		while up do
@@ -758,7 +846,12 @@ return function(T: any, A: any, S: any)
 	}
 	function N.SetAttribute(self, name: string, value: any)
 		wantString(name, 1, "SetAttribute")
-		if #name > 100 or string.find(name, "[^%w_%-%./]") or string.sub(name, 1, 3) == "RBX" or name == "" then
+		if
+			#name > 100
+			or string.find(name, "[^%w_%-%./]")
+			or string.sub(name, 1, 3) == "RBX"
+			or name == ""
+		then
 			error(string.format("Attribute name '%s' is not allowed", name), 2)
 		end
 		if value ~= nil then

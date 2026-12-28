@@ -12,7 +12,11 @@ return {
 		S.expect(S.attr("FL_Mode") == "Classic", "the mode is %s", tostring(S.attr("FL_Mode")))
 		for _, c in clients do
 			S.expect(c.state() == "Healthy", "%s is %s", c.name, tostring(c.state()))
-			S.expect((c.get("Loadout", "PrimaryId") or "") ~= "" or (c.get("Loadout", "SecondaryId") or "") ~= "", "%s has no gun", c.name)
+			S.expect(
+				(c.get("Loadout", "PrimaryId") or "") ~= "" or (c.get("Loadout", "SecondaryId") or "") ~= "",
+				"%s has no gun",
+				c.name
+			)
 			S.expect((c.count.RoundStateChanged or 0) > 0, "%s was never told of the round", c.name)
 		end
 		S.wait(10)

@@ -8,7 +8,8 @@ return {
 	seconds = 900,
 	run = function(S)
 		local GA = S.lib("Net/Attributes").Game
-		local clients = S.round({ map = S.opt("map", "Zombieville"), players = 3, mode = S.opt("mode", "Classic") })
+		local clients =
+			S.round({ map = S.opt("map", "Zombieville"), players = 3, mode = S.opt("mode", "Classic") })
 		for _, c in clients do
 			c.fight({ home = c.root().Position, sway = 0.8, aim = "Head" })
 		end

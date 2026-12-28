@@ -13,7 +13,8 @@
 
 return function(T: any)
 	local S = {}
-	local resume, yield, running, createThread, status = coroutine.resume, coroutine.yield, coroutine.running, coroutine.create, coroutine.status
+	local resume, yield, running, createThread, status =
+		coroutine.resume, coroutine.yield, coroutine.running, coroutine.create, coroutine.status
 	local traceback = debug.traceback
 
 	S.deferred = false -- signal behaviour
@@ -186,7 +187,14 @@ return function(T: any)
 		elseif type(f) == "thread" then
 			return f
 		end
-		error(string.format("invalid argument #1 to '%s' (function or thread expected, got %s)", who, T.typeof(f)), 3)
+		error(
+			string.format(
+				"invalid argument #1 to '%s' (function or thread expected, got %s)",
+				who,
+				T.typeof(f)
+			),
+			3
+		)
 	end
 	function task.spawn(f: any, ...)
 		local thread = threadOf(f, "spawn")
@@ -205,7 +213,8 @@ return function(T: any)
 			error("invalid argument #2 to 'delay' (function or thread expected)", 2)
 		end
 		local thread = threadOf(f, "delay")
-		local entry = { thread = thread, at = S.now + math.max(tonumber(seconds) or 0, 0), n = select("#", ...), ... }
+		local entry =
+			{ thread = thread, at = S.now + math.max(tonumber(seconds) or 0, 0), n = select("#", ...), ... }
 		waiting[thread] = entry
 		push(entry)
 		return thread

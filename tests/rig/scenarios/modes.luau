@@ -47,7 +47,14 @@ return {
 				S.wait(1)
 				most = math.max(most, S.attr(GA.InfectedAlive) or 0)
 			end
-			S.log("%s on %s: wave %s, up to %d infected, %d new errors", mode, map, tostring(S.attr(GA.WaveIndex)), most, S.errors() - errors)
+			S.log(
+				"%s on %s: wave %s, up to %d infected, %d new errors",
+				mode,
+				map,
+				tostring(S.attr(GA.WaveIndex)),
+				most,
+				S.errors() - errors
+			)
 			S.expect(S.attr(GA.Mode) == mode, "%s on %s became %s", mode, map, tostring(S.attr(GA.Mode)))
 			S.expect(most > 0, "no infected in %s on %s", mode, map)
 		end

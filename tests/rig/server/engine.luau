@@ -26,7 +26,7 @@ return function(core: any, rig: string, config: any)
 	local X = part("cloud")(core)
 	local N = part("path")(core, W)
 	local newBody = part("avatar")(core)
-	G.W, G.F, G.X, G.N = W, F, X, N
+	G.W, G.F, G.X, G.N, G.newBody = W, F, X, N, newBody
 
 	S.hz = config.hz or 20
 	S.deferred = config.signals == "deferred"
@@ -427,7 +427,13 @@ return function(core: any, rig: string, config: any)
 				size += V.sizeOf(args[i])
 			end
 			if size > 900 then
-				E.warn(string.format("UnreliableRemoteEvent %s: %d bytes are more than the 900 it may have; it is dropped", remote.Name, size))
+				E.warn(
+					string.format(
+						"UnreliableRemoteEvent %s: %d bytes are more than the 900 it may have; it is dropped",
+						remote.Name,
+						size
+					)
+				)
 				return
 			end
 		end
@@ -553,7 +559,10 @@ return function(core: any, rig: string, config: any)
 				return
 			end
 			local args = table.pack(V.wire(seen, ...))
-			table.insert(mail, { at = S.now + G.ping, client = client, remote = remoteNamed(remote), args = args })
+			table.insert(
+				mail,
+				{ at = S.now + G.ping, client = client, remote = remoteNamed(remote), args = args }
+			)
 		end
 		function client.invoke(remote: string, ...)
 			local f = remoteNamed(remote)
@@ -637,8 +646,14 @@ return function(core: any, rig: string, config: any)
 				for _, client in G.clients do
 					local body = client.body()
 					local humanoid = client.humanoid()
-					if humanoid and I.findChild(body, "Health") and humanoid.Health > 0 and humanoid.Health < humanoid.MaxHealth then
-						humanoid.Health = math.min(humanoid.MaxHealth, humanoid.Health + humanoid.MaxHealth / 100)
+					if
+						humanoid
+						and I.findChild(body, "Health")
+						and humanoid.Health > 0
+						and humanoid.Health < humanoid.MaxHealth
+					then
+						humanoid.Health =
+							math.min(humanoid.MaxHealth, humanoid.Health + humanoid.MaxHealth / 100)
 					end
 				end
 			end
@@ -661,7 +676,11 @@ return function(core: any, rig: string, config: any)
 		X.newServer()
 		local game = I.newGame()
 		G.game = game
-		I.put(game, "JobId", if V.isStudio then "" else string.format("job-%d-%d", config.seed or 1, G.servers))
+		I.put(
+			game,
+			"JobId",
+			if V.isStudio then "" else string.format("job-%d-%d", config.seed or 1, G.servers)
+		)
 		I.put(game, "PlaceId", if V.isStudio then 0 else 1234567)
 		I.put(game, "GameId", if V.isStudio then 0 else 7654321)
 		I.put(game, "PlaceVersion", 1)

@@ -67,7 +67,10 @@ return function(T: any, A: any, S: any, I: any)
 			local kind = string.match(file, "^init%.?(%a*)%.luau?$")
 			if kind then
 				own = script(
-					if kind == "server" then "Script" elseif kind == "client" then "LocalScript" else "ModuleScript",
+					if kind == "server"
+						then "Script"
+						elseif kind == "client" then "LocalScript"
+						else "ModuleScript",
 					name,
 					path .. "/" .. file
 				)
@@ -93,7 +96,9 @@ return function(T: any, A: any, S: any, I: any)
 		has no ServerScriptService.
 	]]
 	function P.mount(root: string, service: (string) -> any, only: { [string]: boolean }?)
-		local project = jsondecode(assert(readfile(root .. "/default.project.json"), "no default.project.json in " .. root))
+		local project = jsondecode(
+			assert(readfile(root .. "/default.project.json"), "no default.project.json in " .. root)
+		)
 		local function fill(instance: any, node: any)
 			for name, value in node["$properties"] or {} do
 				set(instance, name, value)

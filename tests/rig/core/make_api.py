@@ -25,6 +25,35 @@ TS_TYPES = {"boolean": "Bool", "number": "Float64", "string": "String", "Content
 SKIP = {"UniqueId", "HistoryId", "SerializedOverrides", "Attributes", "Tags", "Capabilities", "SourceAssetId"}
 
 
+# What the database has no default for because a file never stores it, and that is not simply nothing.
+KNOWN = [
+    ("Humanoid", "Health", 100),
+    ("WeldConstraint", "Enabled", True),
+    ("BaseScript", "Enabled", True),
+    ("BasePart", "Friction", 0.3),
+    ("BasePart", "Elasticity", 0.5),
+    ("Workspace", "FilteringEnabled", True),
+    ("Lighting", "ClockTime", 14),
+    ("Player", "AutoJumpEnabled", True),
+    ("Player", "CameraMaxZoomDistance", 128),
+    ("Player", "CameraMinZoomDistance", 0.5),
+    ("Player", "CanLoadCharacterAppearance", True),
+    ("Player", "Neutral", True),
+    ("Player", "HealthDisplayDistance", 100),
+    ("Player", "NameDisplayDistance", 100),
+    ("UserInputService", "MouseIconEnabled", True),
+    ("UserInputService", "MouseDeltaSensitivity", 1),
+    ("GuiService", "AutoSelectGuiEnabled", True),
+    ("GuiService", "GuiNavigationEnabled", True),
+    ("GuiService", "TouchControlsEnabled", True),
+    ("StarterGui", "ProcessUserInput", True),
+    ("GetTextBoundsParams", "Size", 20),
+    ("Tool", "GripForward", [0, 0, -1]),
+    ("Tool", "GripRight", [1, 0, 0]),
+    ("Tool", "GripUp", [0, 1, 0]),
+]
+
+
 def round_number(value):
     """Defaults were stored as 32-bit numbers: 0.2 came out as 0.20000000298."""
     if isinstance(value, float):
@@ -205,7 +234,8 @@ def main():
     for name, mine in defaults.items():
         base = inherited(name)
         out[name]["d"] = {k: v for k, v in mine.items() if not (k in base and base[k] == v)}
-    out["Humanoid"]["d"]["Health"] = 100
+    for name, prop, value in KNOWN:
+        out[name]["d"][prop] = value
     for entry in out.values():
         for key in ("p", "d", "m", "e", "a"):
             if not entry[key]:
