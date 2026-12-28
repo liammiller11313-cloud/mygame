@@ -105,10 +105,10 @@ def softness():
     for y, z in OUT: hi = z > np.interp(y, [-1.2, -.3, .3], [.15, .32, .36]); s.append(np.interp(y, [-1.1, -.95, -.2, 0], [.030, .050, .045, .020]) if hi else np.interp(y, [-1.1, -.95, -.35, -.2, .10, .20], [.030, .060, .055, .052, .050, .018]))
     return np.array(s)
 def stock(b):
-    soft = softness(); pillow(b, OUT, wide, soft, 'stock', step=.118, n=3, dens=1.12, longest=1.3); sh.shading('stock', pillow_skin(OUT, wide, soft))
+    soft = softness(); pillow(b, OUT, wide, soft, 'stock', step=.150, n=3, dens=1.12, longest=1.3); sh.shading('stock', pillow_skin(OUT, wide, soft))
     P = sh.rounded(Q((-1.158, .240), (-1.206, .246), (-1.232, .215), (-1.236, .020), (-1.222, -.150), (-1.192, -.206), (-1.130, -.214), (-1.126, -.190), (-1.165, -.185), (-1.172, -.02)), (.004, .012, .02, .3, .06, .02, .006, .003, .03, .2), 3)
     sh.prism(b, P, sh.through('x'), sh.soft_edge(-.0935, .0935, .012, seg=1), 'butt', dens=.9)
-    for z in (.150, -.105): plug(b, (0, Y(-1.2355 + abs(z - .02) * .02), Z(z)), BACK, .0225, .004, seg=10)
+    for z in (.150, -.105): plug(b, (0, Y(-1.2355 + abs(z - .02) * .02), Z(z)), BACK, .0225, .004, seg=8)
 
 # ── the block ────────────────────────────────────────────────────────────────
 def block(b):
@@ -151,7 +151,7 @@ def valve():
 # ── the copper bottle ────────────────────────────────────────────────────────
 OUTWARD = .78
 def bottle():
-    m = sh.Obj('Mag', at=BOTTLE + LEAN * .040, slides=tuple(LEAN), far=OUTWARD); R = .1485; T = lambda line, pid, seg=20, **kw: sh.turned(m, line, pid, BOTTLE, LEAN, seg, up=(1, .3, 0), **kw)
+    m = sh.Obj('Mag', at=BOTTLE + LEAN * .040, slides=tuple(LEAN), far=OUTWARD); R = .1485; T = lambda line, pid, seg=18, **kw: sh.turned(m, line, pid, BOTTLE, LEAN, seg, up=(1, .3, 0), **kw)
     T([(-.004, .0420), (.000, .0560), (.056, .0560)], ['thread', 'thread'], 16, caps=(True, False), dens=.8); T([(.0565, .0560), (.0570, .0700), (.0600, .0730), (.0760, .0730), (.0790, .0690)], 'steelnut', 6, caps=(False, False), dens=1.0)
     L = [(.0775, .0560), (.1000, .0600), (.1300, .0880), (.1620, .1190), (.1930, .1385), (.2250, R)]; T(L, 'bottle', caps=(False, False), dens=1.05, split=1); T([(.2250, R), (.5500, R)], 'bottle', caps=(False, False), dens=1.45); T([(.5500, R), (.5920, R - .002), (.6140, .1330), (.6190, .1130), (.6080, .0900)], 'bottle', caps=(False, True), dens=.75)
     for h in (.2350, .5480): T([(h - .0100, R - .002), (h - .0060, R + .0075), (h + .0060, R + .0075), (h + .0100, R - .002)], 'hoop', caps=(False, False), dens=1.0)
@@ -252,25 +252,25 @@ def lantern():
     T = [sh.Twins() for _ in range(3)]
     for x, y in ((1, 1), (-1, 1), (-1, -1), (1, -1)):                                      # the seams of the roof under half-round brass, a ball on each corner
         P = [A3(x * w, CY + y * w, z) for w, z in ((e - .012, ZT + .034), (.197, ZT + .101), (.106, ZT + .162))]
-        with T[0]: sh.tube(o, P, [.0115, .0105, .0095], 'brass', 6, caps=(True, False), dens=.9, up=(x, y, .5))
+        with T[0]: sh.tube(o, P, [.0115, .0105, .0095], 'brass', 5, caps=(True, False), dens=.9, up=(x, y, .5))
         q = A3(x, y, 0) / math.sqrt(2); c = A3(x * (e - .010), CY + y * (e - .010), ZT + .036)
         with T[1]: sh.turned(o, [(-.004, .0130), (.009, .0240), (.026, .0245), (.040, .0115)], 'brass', c, q * .8 + A3(0, 0, .6), 8, caps=(False, True), dens=1.0)
     # the floor, and what hangs under it
     steps(o, [(ZB - .008, WB + .026, .010), (ZB - .020, WB + .024, .010), (ZB - .060, .128, .010)][::-1], 'roof', .9, caps=(('floorlow', -1), None)); steps(o, [(ZB + .006, WB - .002, .004), (ZB - .008, WB + .026, .010)][::-1], 'frame', .7, caps=(None, ('floor', 1)))
     sh.turned(o, [(.058, .0520), (.068, .0580), (.081, .0750), (.092, .0750), (.110, .0450), (.128, .0600), (.143, .0570), (.164, .0230), (.178, .0290), (.198, .0100)], 'brass', (0, CY, ZB), DOWN, 11, caps=(False, True), dens=.95)
     # the burner: a foot, a cup with holes round it, the tip; the pipe that feeds it, with a tap
-    z = lambda h: h - ZB; c = (0, CY, ZB); f = FOOT[2] - ZB; sh.turned(o, [(.003, .0640), (.012, .0640), (.018, .0420), (.036, .0360), (.044, .0540), (.076, .0580), (.082, .0530), (.086, .0300), (f - .010, .0250), (f, .0190)], ['burner'] * 7 + ['tip'] * 2, c, UP, 12, caps=(False, True), dens=1.15)
+    z = lambda h: h - ZB; c = (0, CY, ZB); f = FOOT[2] - ZB; sh.turned(o, [(.003, .0640), (.012, .0640), (.018, .0420), (.036, .0360), (.044, .0540), (.076, .0580), (.082, .0530), (.086, .0300), (f - .010, .0250), (f, .0190)], ['burner'] * 7 + ['tip'] * 2, c, UP, 11, caps=(False, True), dens=1.15)
     P = [(.090, CY - WB + .012, ZB + .010), (.090, CY - WB + .012, ZB + .070), (.082, CY - .115, ZB + .092), (.052, CY - .062, ZB + .070), (.030, CY - .030, ZB + .058)]; sh.tube(o, sh.spline(P, 8), .0095, 'pipe', 5, caps=(False, False), dens=.8); sh.turned(o, [(-.016, .0165), (.016, .0165), (.018, .0120)], 'burner', (.088, CY - .160, ZB + .066), RIGHT, 8, caps=(True, True), dens=.8)
     # the round mouth in the front, and the round one in the back that the jet looks into
     b = up_(MOUTHZ); F = pane(1); c, n_ = F(0, b, 0), F(0, b, 1) - F(0, b, 0); hoop(o, [(-.024, .0800), (-.024, .0900), (.003, .0920), (.003, .1130), (.0145, .1130), (.0185, .1070), (.0200, .0950), (.050, .0950), (.058, .1050), (.071, .1050), (.075, .0960), (.066, .0820)], ['mouthin'] + ['mouth'] * 10 + ['mouthin'], c, n_, 18, 1.2)
     for a in range(6): a = math.radians(60 * a + 30); plug(o, F(.1035 * math.cos(a), b + .1035 * math.sin(a), .0165), n_, .0085, .0050, seg=7, dens=1.5)
-    F = pane(3); c, n_ = F(0, b, 0), F(0, b, 1) - F(0, b, 0); hoop(o, [(-.012, .0640), (-.012, .0760), (.003, .0780), (.003, .0940), (.015, .0920), (.019, .0640)], ['mouthin'] + ['mouth'] * 4 + ['mouthin'], c, n_, 14, .8)
+    F = pane(3); c, n_ = F(0, b, 0), F(0, b, 1) - F(0, b, 0); hoop(o, [(-.012, .0640), (-.012, .0760), (.003, .0780), (.003, .0940), (.015, .0920), (.019, .0640)], ['mouthin'] + ['mouth'] * 4 + ['mouthin'], c, n_, 12, .8)
     # the right side is a door: two hinges behind, a catch in front
     F = pane(0)
     for t in (.17, .84):
         z = ZB + t * (ZT - ZB); w = half(z)
-        with T[2]: m = o.mark(); sh.turned(o, [(-.034, .0085), (-.031, .0115), (.031, .0115), (.034, .0085)], 'brass', (w + OUTER + .004, CY - w - OUTER - .004, z), (SLOPE, -SLOPE, 1), 7, dens=1.0); sh.prism(o, sh.rect(.046, .040, .006, 2, (-w + .012, up_(z))), F, [(0, .0150), (0, .0195)], 'brass', caps=(False, True), dens=1.0)
-    b = up_(ZB + .40 * (ZT - ZB)); w = half(ZB + .40 * (ZT - ZB)); sh.turned(o, [(.012, .0150), (.020, .0150), (.022, .0090), (.032, .0090)], 'brass', F(w - .006, b, 0), F(0, 0, 1) - F(0, 0, 0), 9, caps=(False, False), dens=1.0); sh.prism(o, sh.stadium((-.040, 0), (.008, 0), .0115, 5), lambda x, y, h: F(w - .006 + x * .94 + y * .34, b + y * .94 - x * .34, h), [(0, .0300), (0, .0360), (.003, .0390)], 'brass', dens=1.0)
+        with T[2]: m = o.mark(); sh.turned(o, [(-.034, .0085), (-.031, .0115), (.031, .0115), (.034, .0085)], 'brass', (w + OUTER + .004, CY - w - OUTER - .004, z), (SLOPE, -SLOPE, 1), 6, dens=1.0); sh.prism(o, sh.rect(.046, .040, .006, 2, (-w + .012, up_(z))), F, [(0, .0150), (0, .0195)], 'brass', caps=(False, True), dens=1.0)
+    b = up_(ZB + .40 * (ZT - ZB)); w = half(ZB + .40 * (ZT - ZB)); sh.turned(o, [(.012, .0150), (.020, .0150), (.022, .0090), (.032, .0090)], 'brass', F(w - .006, b, 0), F(0, 0, 1) - F(0, 0, 0), 9, caps=(False, False), dens=1.0); sh.prism(o, sh.stadium((-.040, 0), (.008, 0), .0115, 3), lambda x, y, h: F(w - .006 + x * .94 + y * .34, b + y * .94 - x * .34, h), [(0, .0300), (0, .0360), (.003, .0390)], 'brass', dens=1.0)
     # the lamp's number, right and left: cut from white enameled tin, stuck on the upper light
     s = .132; b = up_(ZB + .845 * (ZT - ZB)) - s / 2
     for i in (0, 2): F = pane(i); sh.prism(o, [(p[0] * s * .74 - s * .37, b + p[1] * s) for p in FOUR], F, [(0, .0030), (0, .0075)], 'four', [sh.Hole([(p[0] * s * .74 - s * .37, b + p[1] * s) for p in FOURHOLE], 0, dens=.4)], dens=1.0, side_dens=.6)
@@ -296,7 +296,7 @@ def drop(o, pid, tall, fat, lift, seg, prof, lobes=.055, dens=1.0):
         if sh.normal_of(p) @ c < 0: ix, uv = ix[::-1], uv[::-1]
         o.face(ix, uv, k, pid)
 def flame():
-    o = sh.Obj('Flame', at=FOOT); drop(o, 'flame', TALL, FAT, 0, 14, SHELL); drop(o, 'heart', TALL * .60, FAT * .56, .020, 8, [SHELL[i] for i in (0, 1, 2, 4, 6, 8, 9, 10)], .03, .6); return o
+    o = sh.Obj('Flame', at=FOOT); drop(o, 'flame', TALL, FAT, 0, 12, SHELL); drop(o, 'heart', TALL * .60, FAT * .56, .020, 8, [SHELL[i] for i in (0, 1, 2, 4, 6, 8, 9, 10)], .03, .6); return o
 
 def shape(folder=None):
     HEADS.clear(); G = sh.begin(folder or HERE, NAME, CLASS); body(); barrel(); lantern(); glass(); flame(); bottle(); valve(); trigger(); return G

@@ -53,3 +53,5 @@ E12. AudioConfig has: WeaponFire + WeaponVoice of both, `AudioConfig.Special`, Q
 E13. In the rows of ImportedGuns "Glass" and "Flame" should be `rides = { Lamplighter_Glass = "Lantern", Lamplighter_Flame = "Lantern" }` besides
     their `moves` (or the client's swing would leave them behind in other places than the first person). Effects writes that into your row, and the
     second motion of the bottle (720 degrees), its knob, and the valve's 270.
+E14. DONE by effects in `src/server/Assets/ImportedGuns.lua` and `scenarios/special_lib.luau`: places, sizes and pivots of both as the models have them
+    now (clay.glb of both folders), Spare1..3 as pieces of their own, the bottle's two turns.

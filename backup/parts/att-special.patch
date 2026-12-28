@@ -1428,7 +1428,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +return LampFire
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/client/Effects/LampFlames.lua att/special/tree/src/client/Effects/LampFlames.lua
 --- c80base/src/client/Effects/LampFlames.lua	1970-01-01 00:00:00.000000000 +0000
-+++ att/special/tree/src/client/Effects/LampFlames.lua	2026-12-28 16:20:06.765199171 +0000
++++ att/special/tree/src/client/Effects/LampFlames.lua	2026-12-28 16:20:51.590796903 +0000
 @@ -0,0 +1,793 @@
 +--!strict
 +--[[
@@ -1776,6 +1776,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +local THROWN = if throw and throw.projectile then throw.projectile.speed else 110
 +local WEIGHT = if throw and throw.flame then throw.flame.weight or 1 else 0.5
 +
++local flying = RaycastParams.new()
++flying.FilterType = Enum.RaycastFilterType.Exclude
++
 +--[[ The trigger was pulled: a flame leaves the lantern at once, `direction` from the eye, as the server will throw
 +     it. `origin` is the eye: what flies begins there for the server, and beside it for whoever looks. ]]
 +function LampFlames:toss(origin: Vector3, direction: Vector3)
@@ -1813,9 +1816,6 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +	end
 +	return first
 +end
-+
-+local flying = RaycastParams.new()
-+flying.FilterType = Enum.RaycastFilterType.Exclude
 +
 +-- It flies by itself, until something is in its way: there it waits for the server to say so.
 +local function fly(flame: Flame, dt: number)
@@ -3444,7 +3444,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +return Lantern
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/client/Weapon/Guns/Plays.lua att/special/tree/src/client/Weapon/Guns/Plays.lua
 --- c80base/src/client/Weapon/Guns/Plays.lua	2026-12-28 15:29:34.000000000 +0000
-+++ att/special/tree/src/client/Weapon/Guns/Plays.lua	2026-12-28 16:20:07.053199188 +0000
++++ att/special/tree/src/client/Weapon/Guns/Plays.lua	2026-12-28 16:29:17.661359256 +0000
 @@ -11,6 +11,7 @@
  	  <piece>   where a hand takes that piece, wherever that is just now
  	  <piece>+  the same with the piece all the way out
@@ -3462,7 +3462,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
  local function V(x: number, y: number, z: number): Vector3
  	return Vector3.new(x, y, z)
  end
-@@ -452,10 +455,159 @@
+@@ -452,10 +455,160 @@
  	},
  }
  
@@ -3535,8 +3535,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +			{ 0.64, P.Magazine, V(0.03, 0, 0.02) },
 +			{ 0.7, P.Magazine, V(-0.03, 0, 0) },
 +			{ 0.745, P.Magazine },
-+			{ 0.81, P.Valve },
-+			{ 0.89, P.Valve },
++			-- (From the side: over the wheel the arm would hide all of it.)
++			{ 0.81, P.Valve, V(-0.14, -0.05, 0.03) },
++			{ 0.89, P.Valve, V(-0.12, -0.03, -0.05) },
 +			{ 0.98, "home" },
 +		},
 +		carries = {
@@ -3623,7 +3624,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
  		return REVOLVER
  	elseif has[P.Flare] then
  		return FLARE
-@@ -479,6 +631,8 @@
+@@ -479,6 +632,8 @@
  	Flare = FLARE,
  	Launcher = LAUNCHER,
  	Crossbow = CROSSBOW,
@@ -3792,7 +3793,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
  
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/client/Weapon/Guns/Staged.lua att/special/tree/src/client/Weapon/Guns/Staged.lua
 --- c80base/src/client/Weapon/Guns/Staged.lua	2026-12-28 15:29:34.000000000 +0000
-+++ att/special/tree/src/client/Weapon/Guns/Staged.lua	2026-12-28 16:12:03.441460516 +0000
++++ att/special/tree/src/client/Weapon/Guns/Staged.lua	2026-12-28 16:25:22.889559578 +0000
 @@ -1,7 +1,7 @@
  --!strict
  --[[
@@ -4056,7 +4057,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
  	end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/client/Weapon/ViewmodelController.lua att/special/tree/src/client/Weapon/ViewmodelController.lua
 --- c80base/src/client/Weapon/ViewmodelController.lua	2026-12-28 15:29:34.000000000 +0000
-+++ att/special/tree/src/client/Weapon/ViewmodelController.lua	2026-12-28 16:14:21.557678402 +0000
++++ att/special/tree/src/client/Weapon/ViewmodelController.lua	2026-12-28 16:29:17.660268800 +0000
 @@ -226,6 +226,23 @@
  		tilt = math.rad(-4),
  		length = 1.15,
@@ -4066,7 +4067,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +	     Guns/Held makes of it. Aimed, the ring on top of the lantern is the sight. ]]
 +	[Enums.Weapon.Lamplighter] = {
 +		hip = Vector3.new(1.02, -0.72, -1.6),
-+		aim = Vector3.new(0, -0.24, -0.95),
++		aim = Vector3.new(0, -0.24, -0.72),
 +		tilt = math.rad(-3),
 +		length = 2.4,
 +	},
@@ -4123,7 +4124,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
  	"Effects/FlashlightController",
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/server/Assets/ImportedGuns.lua att/special/tree/src/server/Assets/ImportedGuns.lua
 --- c80base/src/server/Assets/ImportedGuns.lua	2026-12-28 15:29:34.000000000 +0000
-+++ att/special/tree/src/server/Assets/ImportedGuns.lua	2026-12-28 16:14:45.709463787 +0000
++++ att/special/tree/src/server/Assets/ImportedGuns.lua	2026-12-28 16:22:51.601533353 +0000
 @@ -3,7 +3,7 @@
  	ImportedGuns — the guns modeled in Blender, as numbers.
  
@@ -4133,7 +4134,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
  ]]
  
  local function V(x: number, y: number, z: number): Vector3
-@@ -359,6 +359,30 @@
+@@ -359,6 +359,36 @@
  		sight = V(0, 0.3961, -0.4375),
  		support = V(0, -0.1341, -0.9963),
  	},
@@ -4142,58 +4143,64 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +	FourthOfJuly = {
 +		file = "Guns-7.glb",
 +		meshes = {
-+			FourthOfJuly_Body = V(0, 0.42, -0.55),
-+			FourthOfJuly_Mag = V(0, 0.5, -1.75),
-+			FourthOfJuly_Crackers = V(-0.12, -0.15, -1.45),
-+			FourthOfJuly_Trigger = V(0, 0.2, -0.3),
++			FourthOfJuly_Body = V(0.06, 0.411, -1.21),
++			FourthOfJuly_Mag = V(0, 0.635, -2.126),
++			FourthOfJuly_Crackers = V(0.352, 0.156, -1.149),
++			FourthOfJuly_Spare1 = V(-0.168, 0.989, -0.49),
++			FourthOfJuly_Spare2 = V(0.21, 0.521, 0.174),
++			FourthOfJuly_Spare3 = V(0.381, 0.398, 0.169),
++			FourthOfJuly_Trigger = V(0, 0.182, -0.239),
 +		},
 +		moves = {
-+			FourthOfJuly_Mag = { "Mag", V(0, 0.5, -1.75), V(0, 0, -1), 1.3, V(0, 0.4, -2.2) },
-+			FourthOfJuly_Crackers = { "Crackers", V(-0.12, 0.2, -1.45), V(1, 0, 0), 24 },
-+			FourthOfJuly_Trigger = { "Trigger", V(0, 0.3, -0.3), V(1, 0, 0), -12 },
++			FourthOfJuly_Mag = { "Mag", V(0, 0.64, -2.655), V(0, 0, -1), 1.85, V(0, 0.42, -2.85) },
++			FourthOfJuly_Crackers = { "Crackers", V(0.318, 0.565, -1.185), V(0, 0, 1), 24 },
++			FourthOfJuly_Spare1 = { "Spare1", V(-0.168, 0.989, -0.49), V(0, 0, 1), 0.6 },
++			FourthOfJuly_Spare2 = { "Spare2", V(0.21, 0.521, 0.174), V(0, 0, 1), 0.6 },
++			FourthOfJuly_Spare3 = { "Spare3", V(0.381, 0.398, 0.169), V(0, 0, 1), 0.6 },
++			FourthOfJuly_Trigger = { "Trigger", V(0, 0.275, -0.235), V(1, 0, 0), -12 },
 +		},
 +		bulk = {
 +			FourthOfJuly_Body = true,
 +			FourthOfJuly_Mag = true,
 +		},
-+		handle = { V(0.3, 0.3, 0.3), V(0, 0.42, -0.55) },
-+		muzzle = V(0, 0.5, -2.2),
-+		sight = V(0, 0.92, -0.2),
-+		support = V(0, 0.02, -1.4),
++		handle = { V(0.3, 0.3, 0.3), V(0.06, 0.411, -1.21) },
++		muzzle = V(0, 0.64, -2.66),
++		sight = V(0, 1.175, -0.35),
++		support = V(0, 0, -1.435),
 +	},
  	Glock18 = {
  		file = "Guns-4.glb",
  		meshes = {
-@@ -518,6 +542,48 @@
+@@ -518,6 +548,48 @@
  		sight = V(0, 0.745, -0.062),
  		support = V(0, -0.1, -1.5),
  	},
 +	Lamplighter = {
 +		file = "Guns-7.glb",
 +		meshes = {
-+			Lamplighter_Body = V(0, 0.2, 0.05),
-+			Lamplighter_Barrel = V(0, 0.42, -2.0),
-+			Lamplighter_Lantern = V(0, 0.2, -2.72),
-+			Lamplighter_Glass = V(0, 0.16, -2.72),
-+			Lamplighter_Flame = V(0, 0.13, -2.72),
-+			Lamplighter_Mag = V(0, -0.36, -0.7),
-+			Lamplighter_Valve = V(0, 0.62, -0.62),
-+			Lamplighter_Trigger = V(0, 0.12, -0.3),
++			Lamplighter_Body = V(0.001, 0.16, -0.136),
++			Lamplighter_Barrel = V(0, 0.744, -1.883),
++			Lamplighter_Lantern = V(0, 0.515, -2.816),
++			Lamplighter_Glass = V(0, 0.436, -2.816),
++			Lamplighter_Flame = V(0.002, 0.439, -2.811),
++			Lamplighter_Mag = V(0, -0.034, -0.667),
++			Lamplighter_Valve = V(0, 0.641, -0.649),
++			Lamplighter_Trigger = V(0, 0.204, -0.264),
 +		},
 +		moves = {
-+			Lamplighter_Lantern = { "Lantern", V(0, 0.62, -2.72), V(1, 0, 0), 14 },
-+			Lamplighter_Glass = { "Glass", V(0, 0.62, -2.72), V(1, 0, 0), 14 },
-+			Lamplighter_Flame = { "Flame", V(0, 0.02, -2.72) },
++			Lamplighter_Lantern = { "Lantern", V(0, 1.0855, -2.816), V(1, 0, 0), 5 },
++			Lamplighter_Glass = { "Glass", V(0, 1.0855, -2.816), V(1, 0, 0), 5 },
++			Lamplighter_Flame = { "Flame", V(0, 0.239, -2.816) },
 +			Lamplighter_Mag = {
 +				"Mag",
-+				V(0, 0.02, -0.7),
-+				V(0, -1, 0),
-+				0.9,
-+				V(0, -0.45, -0.7),
-+				{ V(0, -0.36, -0.7), V(0, -1, 0), 720 },
++				V(0, 0.2355, -0.6113),
++				V(0, -0.9874, -0.158),
++				0.78,
++				V(0, -0.0805, -0.6619),
++				{ V(0, 0.2355, -0.6113), V(0, -0.9874, -0.158), 720 },
 +			},
-+			Lamplighter_Valve = { "Valve", V(0, 0.62, -0.62), V(0, 1, 0), 270 },
-+			Lamplighter_Trigger = { "Trigger", V(0, 0.22, -0.3), V(1, 0, 0), -12 },
++			Lamplighter_Valve = { "Valve", V(0, 0.6622, -0.649), V(0, 1, 0), 270 },
++			Lamplighter_Trigger = { "Trigger", V(0, 0.26, -0.27), V(1, 0, 0), -14 },
 +		},
 +		rides = {
 +			Lamplighter_Glass = "Lantern",
@@ -4205,10 +4212,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +			Lamplighter_Lantern = true,
 +			Lamplighter_Mag = true,
 +		},
-+		handle = { V(0.3, 0.3, 0.3), V(0, 0.2, 0.05) },
-+		muzzle = V(0, 0.16, -3.02),
-+		sight = V(0, 0.82, -0.2),
-+		support = V(0, 0.12, -1.4),
++		handle = { V(0.3, 0.3, 0.3), V(0.001, 0.16, -0.136) },
++		muzzle = V(0, 0.4076, -3.1214),
++		sight = V(0, 1.3112, -0.55),
++		support = V(0, 0.08, -1.2045),
 +	},
  	LeverAction = {
  		file = "Guns-6.glb",
@@ -5122,17 +5129,204 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
  			changed = true
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/server/Economy/ProfileService.lua att/special/tree/src/server/Economy/ProfileService.lua
 --- c80base/src/server/Economy/ProfileService.lua	2026-12-28 15:29:34.000000000 +0000
-+++ att/special/tree/src/server/Economy/ProfileService.lua	2026-12-28 16:14:47.197180174 +0000
-@@ -1435,7 +1435,7 @@
++++ att/special/tree/src/server/Economy/ProfileService.lua	2026-12-28 16:25:33.783256746 +0000
+@@ -137,6 +137,11 @@
+ 	unread. A loadout comes back only if the slot still holds what that server had to
+ 	put there instead: whoever has chosen something else there has chosen it.
+ 
++	THE TWO WEAPONS OUT OF A GAME PASS HAVE A COPY OF THEIR OWN, `arms7`, written the
++	same way. A server of the build that brought the five knows `arms`, reads it, and
++	writes it again with nothing in it but the five. What it does not know at all it
++	carries along. A build that brings more guns gives them the next name.
++
+ 	── A SEASON THIS BUILD DOES NOT KNOW ────────────────────────────────────────
+ 	While servers are being replaced, one that still runs the last season is given a
+ 	profile that is in the next one already. Counting on in it, or starting its own
+@@ -1033,6 +1038,7 @@
+ 	told = true,
+ 	counts = true,
+ 	arms = true,
++	arms7 = true,
+ })
+ 
+ --[[
+@@ -1175,34 +1181,57 @@
+ 
+ -- ── guns that are not there today ───────────────────────────────────────────
+ 
+---[[ The second copy of what belongs to them, out of the bench or its spare. Whatever else is believed of a
+-     spare, this may be read: owning and killing only ever grow, and a loadout is asked for itself. ]]
++-- Which copy speaks of which of them. (See the header: a copy a build knows, it writes anew with its own guns alone.)
++local ARMS = table.freeze({ "arms", "arms7" })
++local IN_SEVEN = table.freeze({
++	Lamplighter = true,
++	FourthOfJuly = true,
++})
++local function copyFor(weaponId: any): string
++	return if (IN_SEVEN :: any)[weaponId] then "arms7" else "arms"
++end
++
++--[[ The second copies of what belongs to them, out of the bench or its spare, as one. Whatever else is believed of
++     a spare, this may be read: owning and killing only ever grow, and a loadout is asked for itself. ]]
+ local function armsIn(smith: any): any
+ 	local copy = if typeof(smith) == "table" and typeof(smith.guns) == "table"
+ 		then smith.guns[KEEPSAKES]
+ 		else nil
+-	local arms = if typeof(copy) == "table" then copy.arms else nil
+-	local function part(name: string): any
+-		local value = if typeof(arms) == "table" then arms[name] else nil
+-		return if typeof(value) == "table" then value else {}
+-	end
+-	-- It speaks of these guns and of no other: for all others the record itself is right.
+-	local function theirs(rows: any): any
+-		local out = {}
++	local out: any = { owned = {}, kills = {}, loadouts = {}, grants = {}, goal = "", callsign = "" }
++	for _, name in ARMS do
++		local arms = if typeof(copy) == "table" then copy[name] else nil
++		if typeof(arms) ~= "table" then
++			continue
++		end
++		local function part(field: string): any
++			return if typeof(arms[field]) == "table" then arms[field] else {}
++		end
++		-- It speaks of these guns and of no other: for all others the record itself is right.
+ 		for _, id in NewGuns.Ids do
+-			out[id] = rows[id]
++			if copyFor(id) == name then
++				out.owned[id] = part("owned")[id]
++				out.kills[id] = part("kills")[id]
++			end
++		end
++		for index, loadout in part("loadouts") do
++			for _, slot in if typeof(loadout) == "table" then LoadoutConfig.Slots else {} do
++				local row = loadout[slot]
++				if typeof(row) == "table" and NewGuns.isNew(row.gun) and copyFor(row.gun) == name then
++					out.loadouts[index] = out.loadouts[index] or {}
++					out.loadouts[index][slot] = row
++				end
++			end
++		end
++		for id, value in part("grants") do
++			out.grants[id] = value
++		end
++		for _, field in { "goal", "callsign" } do
++			if out[field] == "" and typeof(arms[field]) == "string" then
++				out[field] = arms[field]
++			end
+ 		end
+-		return out
  	end
- 	if typeof(stored.passGrants) == "table" then
- 		for passId, value in stored.passGrants do
+-	return {
+-		owned = theirs(part("owned")),
+-		kills = theirs(part("kills")),
+-		loadouts = part("loadouts"),
+-		goal = if typeof(arms) == "table" and typeof(arms.goal) == "string" then arms.goal else "",
+-		callsign = if typeof(arms) == "table" and typeof(arms.callsign) == "string"
+-			then arms.callsign
+-			else "",
+-	}
++	return out
+ end
+ 
+ --[[ The stored loadouts with those guns back in them that a server which does not know them has taken out, and
+@@ -1234,21 +1263,23 @@
+ 	return out, wishes
+ end
+ 
+---[[ What of a profile is written twice for them: nil while there is none of it. Whether they are there today
+-     makes no difference. A new table on every call, for keepsakesOf's reason. ]]
+-local function armsOf(profile: Profile): any
++--[[ What of a profile is written twice for them, in the copy of this name: nil while there is none of it. Whether
++     they are there today makes no difference. A new table on every call, for keepsakesOf's reason. ]]
++local function armsOf(profile: Profile, name: string): any
+ 	local arms = profile.arms
+ 	local owned: { [string]: boolean }, kills: { [string]: number } = {}, {}
+ 	for _, id in NewGuns.Ids do
+-		owned[id] = if profile.owned[id] or arms.owned[id] then true else nil
+-		kills[id] = profile.weaponKills[id] or arms.kills[id]
++		if copyFor(id) == name then
++			owned[id] = if profile.owned[id] or arms.owned[id] then true else nil
++			kills[id] = profile.weaponKills[id] or arms.kills[id]
++		end
+ 	end
+ 	local loadouts: { [string]: any } = {}
+ 	for index, loadout in profile.loadouts do
+ 		for _, slot in LoadoutConfig.Slots do
+ 			local wish = if arms.wishes[index] then arms.wishes[index][slot] else nil
+ 			local gun = wish or loadout[slot]
+-			if NewGuns.isNew(gun) then
++			if NewGuns.isNew(gun) and copyFor(gun) == name then
+ 				local row = loadouts[tostring(index)] or {}
+ 				row[slot] = { gun = gun, instead = LoadoutConfig.Default[slot] }
+ 				loadouts[tostring(index)] = row
+@@ -1256,6 +1287,17 @@
+ 		end
+ 	end
+ 	local goal = if NewGuns.isNew(profile.goal) then profile.goal else arms.goal
++	if copyFor(goal) ~= name then
++		goal = ""
++	end
++	-- A pass that was given and not bought, which that server has never heard of either.
++	local grants: { [string]: boolean } = {}
++	for id in profile.passGrants do
++		local pass = PassConfig.known(id)
++		if pass and pass.weapon and copyFor(pass.weapon) == name then
++			grants[id] = true
++		end
++	end
+ 	--[[ A title that is only earned with the kills of one of these: a server that forgets the kills takes
+ 	     that off as well. ]]
+ 	local callsign = profile.callsign
+@@ -1270,13 +1312,14 @@
+ 	else
+ 		callsign = ""
+ 	end
+-	if not next(owned) and not next(kills) and not next(loadouts) and goal == "" then
++	if not next(owned) and not next(kills) and not next(loadouts) and not next(grants) and goal == "" then
+ 		return nil
+ 	end
+ 	return {
+ 		owned = owned,
+ 		kills = kills,
+ 		loadouts = loadouts,
++		grants = if next(grants) then grants else nil,
+ 		goal = if goal ~= "" then goal else nil,
+ 		callsign = if callsign ~= "" then callsign else nil,
+ 	}
+@@ -1433,9 +1476,9 @@
+ 			end
+ 		end
+ 	end
+-	if typeof(stored.passGrants) == "table" then
+-		for passId, value in stored.passGrants do
 -			if value == true and typeof(passId) == "string" and PassConfig.get(passId) then
++	for _, given in { stored.passGrants, arms.grants } do
++		for passId, value in if typeof(given) == "table" then given else {} do
 +			if value == true and typeof(passId) == "string" and PassConfig.known(passId) then
  				profile.passGrants[passId] = true
  			end
  		end
-@@ -3802,7 +3802,7 @@
+@@ -1584,8 +1627,8 @@
+ 	end
+ 	local looks, badges, history = keepsakesOf(profile)
+ 	local season, seasons, sheets, told = streetOf(profile)
+-	local arms = armsOf(profile)
+-	profile.keeps = profile.keeps or arms ~= nil
++	local arms, arms7 = armsOf(profile, "arms"), armsOf(profile, "arms7")
++	profile.keeps = profile.keeps or arms ~= nil or arms7 ~= nil
+ 	if profile.keeps then
+ 		local copy: { [string]: any } = table.clone(profile.later.fields)
+ 		copy.looks, copy.badges, copy.history = keepsakesOf(profile)
+@@ -1594,7 +1637,7 @@
+ 		for key, value in profile.lifetime do
+ 			copy.counts[key] = value
+ 		end
+-		copy.arms = arms
++		copy.arms, copy.arms7 = arms, arms7
+ 		guns[KEEPSAKES] = copy
+ 	end
+ 	-- And in the record itself under their own names, for the next server that knows them.
+@@ -3802,7 +3845,7 @@
       no other home — see unlockedSet. ]]
  function ProfileService:grantPass(player: Player, passId: string): boolean
  	local profile = profiles[player]
@@ -5792,10 +5986,86 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
  	if not seat then
  		return
  	end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/scenarios/paints_worn.luau att/special/tree/tests/rig/scenarios/paints_worn.luau
+--- c80base/tests/rig/scenarios/paints_worn.luau	2026-12-28 15:29:34.000000000 +0000
++++ att/special/tree/tests/rig/scenarios/paints_worn.luau	2026-12-28 16:23:52.181212570 +0000
+@@ -289,19 +289,32 @@
+ 		file("Paint-3", NEW)
+ 		file("Paint-4", EVERY, { guns = NewGuns.Ids })
+ 		ours, said = lines()
+-		S.expect(string.find(said, `{#guns * #OLD} coats for {count} guns. `, 1, true) ~= nil, "the old files are counted alone")
+-		S.expect(#ours == 1 and string.find(ours[1], `are in, for {count} guns`, 1, true) ~= nil, "and the six too")
++		S.expect(
++			string.find(said, `{#guns * #OLD} coats for {count} guns. `, 1, true) ~= nil,
++			"the old files are counted alone"
++		)
++		S.expect(
++			#ours == 1 and string.find(ours[1], `are in, for {count} guns`, 1, true) ~= nil,
++			"and the six too"
++		)
+ 		S.expect(said4() == 0, "nobody hears of guns that are not in the game")
+ 
+ 		S.log("── the five are in")
+ 		NewGuns.settle(table.clone(NewGuns.Ids))
+ 		local number, line = said4()
+-		S.expect(number == 1 and string.find(line, "are in, for 5 of them", 1, true) ~= nil, "their paint is in")
++		S.expect(
++			number == 1 and string.find(line, "are in, for 5 of them", 1, true) ~= nil,
++			"their paint is in"
++		)
+ 		all("Paint-4", function(paint)
+ 			return paint.pattern
+ 		end)
+ 		for _, id in NewGuns.Ids do
+-			S.expect(worn(id, "Tiger")[1] == "Tiger" and worn(id, "Bone")[1] == "Solid", "%s: the old paints too", id)
++			S.expect(
++				worn(id, "Tiger")[1] == "Tiger" and worn(id, "Bone")[1] == "Solid",
++				"%s: the old paints too",
++				id
++			)
+ 			local gun, part = Instance.new("Model"), Instance.new("MeshPart")
+ 			part.Name = `{id}_Barrel`
+ 			part.Parent = gun
+@@ -316,11 +329,20 @@
+ 		file("Paint-1", OLD)
+ 		file("Paint-3", NEW)
+ 		first()
+-		S.expect(string.find(said, `{#guns * #OLD} coats for {count} guns. `, 1, true) ~= nil, "nobody is sent for the old files")
++		S.expect(
++			string.find(said, `{#guns * #OLD} coats for {count} guns. `, 1, true) ~= nil,
++			"nobody is sent for the old files"
++		)
+ 		S.expect(#ours == 1 and string.find(ours[1], "are in", 1, true) ~= nil, "nor for the six")
+ 		number, line = said4()
+-		S.expect(number == 1 and string.find(line, "until Paint-4.glb is imported", 1, true) ~= nil, "it names the file")
+-		S.expect(string.find(line, "MAC10, P90, DesertEagle, LeverAction, Crossbow", 1, true) ~= nil, "and the guns")
++		S.expect(
++			number == 1 and string.find(line, "until Paint-4.glb is imported", 1, true) ~= nil,
++			"it names the file"
++		)
++		S.expect(
++			string.find(line, "MAC10, P90, DesertEagle, LeverAction, Crossbow", 1, true) ~= nil,
++			"and the guns"
++		)
+ 		for _, id in NewGuns.Ids do
+ 			S.expect(worn(id, "Tiger")[1] == "flat", "%s: one plain color", id)
+ 		end
+@@ -331,7 +353,10 @@
+ 		file("Paint-3", NEW)
+ 		file("Paint-4", EVERY, { guns = NewGuns.Ids, gray = true })
+ 		first()
+-		S.expect(not string.find(said, "without their textures", 1, true), "the old files are not blamed for it")
++		S.expect(
++			not string.find(said, "without their textures", 1, true),
++			"the old files are not blamed for it"
++		)
+ 		number, line = said4()
+ 		S.expect(number == 1 and string.find(line, "Import Paint-4.glb again", 1, true) ~= nil, "it says so")
+ 		NewGuns.settle({})
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/scenarios/special_flames.luau att/special/tree/tests/rig/scenarios/special_flames.luau
 --- c80base/tests/rig/scenarios/special_flames.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/special/tree/tests/rig/scenarios/special_flames.luau	2026-12-28 16:19:52.266757400 +0000
-@@ -0,0 +1,341 @@
++++ att/special/tree/tests/rig/scenarios/special_flames.luau	2026-12-28 16:21:59.841443490 +0000
+@@ -0,0 +1,367 @@
 +--[[
 +	special_flames — what the LAMPLIGHTER tosses (Combat/FlameService): it flies in an arc and sticks to a wall, a
 +	limb, a door that moves; it lights whoever comes near and no friend; it falls out of a broken window and burns on;
@@ -5846,7 +6116,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +		if on[1] then
 +			local at = on[1].Position - G.base
 +			S.log("it stuck at %s", tostring(at))
-+			S.expect(math.abs(at.X - 30) < 0.1 and at.Y > 3 and at.Y < 6, "at %s", tostring(at))
++			S.expect(math.abs(at.X - 30) < 0.1 and at.Y > 2.5 and at.Y < 5, "at %s", tostring(at))
 +			S.expect(
 +				on[1]:GetAttribute(FA.Kind) == "lamp",
 +				"of kind %s",
@@ -5877,13 +6147,6 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +		S.expect(#G.flames("wall") == 1, "the flame went with the first of them")
 +		local far = G.body("Common", V(24, 0, 0))
 +		S.wait(0.6)
-+		S.log("far %s", tostring(far:GetPivot().Position - G.base))
-+		S.log(
-+			"far %s at %s, %s",
-+			tostring(far:GetPivot().Position - G.base),
-+			tostring(G.flames()[1] and G.flames()[1].Position - G.base),
-+			tostring(far:FindFirstChild("HumanoidRootPart").Anchored)
-+		)
 +		S.expect(not G.burns(far), "one six studs away burns")
 +		G.body("Common", V(28.5, 0, 1))
 +		S.wait(0.5)
@@ -5947,14 +6210,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +
 +		G.stand(ana, V(0, 0, 0))
 +		local caught = 0
-+		for try = 1, 4 do
++		for try = 1, 8 do
 +			G.hand(ana, "Lamplighter")
 +			local faller = G.body("Common", V(16, 24, 0), true)
 +			S.wait(0.25)
 +			-- Where it will be when the flame is there.
 +			local here = faller:GetPivot().Position - G.base
 +			local speed = faller:FindFirstChild("HumanoidRootPart").AssemblyLinearVelocity.Y
-+			G.shoot(ana, here + V(0, speed * 0.25 - 4 + try, 0))
++			G.shoot(ana, here + V(0, speed * 0.2 - 5.2 + try * 0.5, 0))
 +			S.wait(0.2)
 +			local onto = G.flames("body")[1]
 +			if onto then
@@ -5973,7 +6236,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +			S.expect(#G.flames("body") == 0, "a flame on somebody who is not there any more")
 +			G.out()
 +		end
-+		S.log("caught in the air: %d of 4", caught)
++		S.log("caught in the air: %d of 8", caught)
 +		S.expect(caught >= 1, "nobody was hit falling")
 +
 +		-- ── a boss ──────────────────────────────────────────────────────────
@@ -6068,7 +6331,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +			G.hand(ana, "Lamplighter")
 +			for shot = 1, lamp.magSize do
 +				S.expect(G.shoot(ana, V(30, 4 + shot, shot - 6)), "shot %d", shot)
-+				S.wait(0.35)
++				S.wait(0.42)
 +			end
 +		end
 +		S.expect(flames:getCount(ana.player) <= profile.most, "%d of Ana's", flames:getCount(ana.player))
@@ -6085,7 +6348,25 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +		S.wait(lamp.projectile.lifetime + profile.burns + 2)
 +		S.expect(#G.flames() == 0, "one that was shot at the sky is still there")
 +
-+		-- ── the pause, somebody who falls, and somebody who leaves ──────────
++		-- ── somebody who falls, somebody who leaves, and the pause ──────────
++
++		G.hand(ana, "Lamplighter")
++		G.shoot(ana, V(30, 4, 0))
++		S.wait(0.5)
++		checks.switch("God:off")
++		S.service("SurvivorService"):damage(ana.player, 1000, "Fall")
++		S.wait(0.5)
++		S.log("Ana is %s", ana.state())
++		checks.switch("Calm:off")
++		local late = G.body("Common", V(28.5, 0, 0))
++		S.wait(0.6)
++		S.expect(G.burns(late), "the flame of somebody on the floor lights nobody")
++		G.clear()
++		checks.switch("Calm:on")
++		checks.switch("God:on")
++		S.service("SurvivorService"):revive(ana.player, nil)
++		S.wait(0.5)
++		G.out()
 +
 +		G.stand(ben, V(10, 0, 20))
 +		G.hand(ben, "Lamplighter")
@@ -6102,6 +6383,21 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +		G.clear()
 +		checks.switch("Calm:on")
 +		G.out()
++		-- Alone now, she can stop the clock, and nothing burns down in the meantime.
++		G.hand(ana, "Lamplighter")
++		G.shoot(ana, V(30, 6, 0))
++		S.wait(0.5)
++		ana.fire("SetPause", true)
++		S.till(function()
++			return S.attr("FL_Paused") == true
++		end, 3, "the pause")
++		S.wait(30)
++		S.expect(#G.flames("wall") == 1, "it burned down in the pause")
++		ana.fire("SetPause", false)
++		S.wait(profile.burns - 2)
++		S.expect(#G.flames("wall") == 1, "it burned on in the pause")
++		S.wait(2.5)
++		S.expect(#G.flames() == 0, "it burns on after the pause")
 +
 +		-- ── the flare gun ───────────────────────────────────────────────────
 +
@@ -6278,8 +6574,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/scenarios/special_lib.luau att/special/tree/tests/rig/scenarios/special_lib.luau
 --- c80base/tests/rig/scenarios/special_lib.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/special/tree/tests/rig/scenarios/special_lib.luau	2026-12-28 16:14:45.718420536 +0000
-@@ -0,0 +1,118 @@
++++ att/special/tree/tests/rig/scenarios/special_lib.luau	2026-12-28 16:23:51.721212543 +0000
+@@ -0,0 +1,102 @@
 +--[[
 +	special_lib — the file of the two weapons out of a game pass, made up for a test as guns_lib makes up that of the
 +	five new guns: a box for every mesh, by the name and in the place the game's own table (Assets/ImportedGuns) has for
@@ -6291,31 +6587,29 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +	Once models/Guns-7.glb is in the place, a mesh the table has and SIZES has not is a box of 0.2.
 +]]
 +
-+-- How large each of them is to be: right, up and along the barrel.
++-- How large each of them is in models/Guns-7.glb: right, up and along the barrel.
 +local SIZES = {
 +	Lamplighter = {
-+		Body = { 0.34, 0.72, 2.8 },
-+		Barrel = { 0.14, 0.4, 1.7 },
-+		Lantern = { 0.62, 0.84, 0.62 },
-+		Glass = { 0.5, 0.5, 0.5 },
-+		Flame = { 0.17, 0.34, 0.17 },
-+		Mag = { 0.36, 0.72, 0.36 },
-+		Valve = { 0.34, 0.1, 0.34 },
-+		Trigger = { 0.06, 0.22, 0.09 },
++		Body = { 0.303, 0.897, 2.575 },
++		Barrel = { 0.16, 1.055, 2.027 },
++		Lantern = { 0.676, 1.184, 0.676 },
++		Glass = { 0.54, 0.618, 0.54 },
++		Flame = { 0.191, 0.4, 0.192 },
++		Mag = { 0.312, 0.64, 0.359 },
++		Valve = { 0.183, 0.09, 0.174 },
++		Trigger = { 0.038, 0.227, 0.082 },
 +	},
 +	FourthOfJuly = {
-+		Body = { 0.6, 0.72, 3.1 },
-+		Mag = { 0.34, 0.34, 1.5 },
-+		Crackers = { 0.24, 0.7, 0.24 },
-+		Trigger = { 0.06, 0.22, 0.09 },
-+		Spare1 = { 0.16, 0.16, 0.9 },
-+		Spare2 = { 0.16, 0.16, 0.9 },
-+		Spare3 = { 0.16, 0.16, 0.9 },
++		Body = { 0.987, 1.537, 2.911 },
++		Mag = { 0.487, 0.497, 2.342 },
++		Crackers = { 0.165, 0.855, 0.344 },
++		Spare1 = { 0.124, 0.131, 1.041 },
++		Spare2 = { 0.127, 0.66, 0.125 },
++		Spare3 = { 0.157, 0.617, 0.116 },
++		Trigger = { 0.052, 0.212, 0.043 },
 +	},
 +}
 +local IDS = { "Lamplighter", "FourthOfJuly" }
-+-- The spare rockets, where the table has none yet: their places, for a scene that wants to see them go.
-+local SPARES = { { -0.2, 0.62, 0.62 }, { 0, 0.72, 0.62 }, { 0.2, 0.62, 0.62 } }
 +
 +return function(X)
 +	-- A scenario gives itself, and a scene its own ways to make things.
@@ -6325,24 +6619,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +	local make = X.make or function(class, name)
 +		return G.core.I.make(class, nil, name)
 +	end
-+	local lib = { IDS = IDS, SIZES = SIZES, on = false, only = nil, without = nil, picture = nil, spares = false }
++	local lib = { IDS = IDS, SIZES = SIZES, on = false, only = nil, without = nil, picture = nil }
 +
 +	-- The table the game keeps of what is in the file.
 +	function lib.rows()
 +		return G.module("Assets/ImportedGuns")
-+	end
-+
-+	-- `rows` with three spare rockets that are pieces of their own.
-+	function lib.withSpares(rows)
-+		local row = rows.FourthOfJuly
-+		for i, at in SPARES do
-+			local name = "FourthOfJuly_Spare" .. i
-+			if not row.meshes[name] then
-+				row.meshes[name] = V(at[1], at[2], at[3])
-+				row.moves[name] = { "Spare" .. i, V(at[1], at[2], at[3]), V(0, 0, 1), 0.6 }
-+			end
-+		end
-+		return rows
 +	end
 +
 +	-- One gun as the importer leaves it, somewhere in the place. `without` is a mesh to leave out.
@@ -6389,27 +6670,1811 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +				local storage = G.services.ServerStorage
 +				local assets = storage:FindFirstChild("Assets") or G.core.I.make("Folder", storage, "Assets")
 +				local weapons = assets:FindFirstChild("Weapons") or G.core.I.make("Folder", assets, "Weapons")
-+				local rows = if lib.spares then lib.withSpares(lib.rows()) else lib.rows()
 +				G.core.S.task.spawn(function()
-+					lib.import(weapons, rows, lib.only, lib.without, lib.picture)
++					lib.import(weapons, lib.rows(), lib.only, lib.without, lib.picture)
 +				end)
 +			end
 +		end
 +	end
 +	return lib
 +end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/scenarios/special_modes.luau att/special/tree/tests/rig/scenarios/special_modes.luau
+--- c80base/tests/rig/scenarios/special_modes.luau	1970-01-01 00:00:00.000000000 +0000
++++ att/special/tree/tests/rig/scenarios/special_modes.luau	2026-12-28 16:23:39.993488728 +0000
+@@ -0,0 +1,260 @@
++--[[
++	special_modes — the LAMPLIGHTER and the FOURTH OF JULY in the three modes that are not Classic, each on a server of
++	its own (only=EveryMan, Versus or Campaign for one of them). EVERY MAN: a flame counts against a rival as another gun's hit does, one that waits on the wall burns
++	a rival as weakly as a pool of fire does and its owner not at all, and a rocket is a blast like any other. VERSUS:
++	the special somebody plays burns, and a flame does not stick to whoever waits for a body. CAMPAIGN: both do what
++	they do in Classic, up to a light tower's own zombies.
++]]
++
++local lib: any
++return {
++	seconds = 3000,
++	config = { studio = true },
++	before = function(S)
++		local folder = S.opt("tree") .. "/tests/rig/scenarios/"
++		lib = loadchunk(readfile(folder .. "special_lib.luau"), "=special_lib")()(S)
++		lib.on = true
++	end,
++	run = function(S)
++		local folder = S.opt("tree") .. "/tests/rig/scenarios/"
++		local checks = S.use("checks")
++		local Attributes, Weapons = S.lib("Net/Attributes"), S.lib("Config/WeaponConfig")
++		local EveryMan = S.lib("Config/EveryManConfig")
++		local GA = Attributes.Game
++		local ground = loadchunk(readfile(folder .. "special_ground.luau"), "=special_ground")()(S)
++		local clients = {}
++		local function health(c): number
++			return c.get("Player", "Health") or 0
++		end
++		local function whole(c)
++			S.service("SurvivorService"):heal(c.player, 200, false, nil)
++			S.wait(0.1)
++		end
++		local only = S.opt("only", "")
++		local function skipped(mode: string): boolean
++			return only ~= "" and only ~= mode
++		end
++		local function back()
++			S.expect(checks.switch("EndRound"), "the round cannot be ended")
++			-- (VERSUS has a second half first.)
++			if S.attr("FL_Mode") ~= "Versus" then
++				S.till(function()
++					return S.attr(GA.RoundState) == "Lobby"
++				end, 120, "the menu again")
++			end
++			S.wait(1)
++			S.expect(S.service("FlameService"):getCount() == 0, "flames after the round")
++			S.wait(2)
++		end
++
++		-- ── every man for themselves ────────────────────────────────────────
++
++		if not skipped("EveryMan") then
++			clients = S.round({ mode = "EveryMan", map = S.opt("map", "Zombieville"), players = 4 })
++			S.ready(clients)
++			S.till(function()
++				return S.attr(GA.RivalsOpen) == true
++			end, 200, "the fight is open")
++			checks.switch("Calm:on")
++			local ana, ben, cat = clients[1], clients[2], clients[3]
++			local G = ground(ana)
++			local V = G.V
++			G.clear()
++			G.part("Wall", V(1, 40, 60), V(30.5, 20, 0))
++			-- (Nobody here moves, and the dark that closes in is far below. Safe is who has only just come.)
++			S.till(function()
++				return ana.get("Player", "Safe") ~= true and ben.get("Player", "Safe") ~= true
++			end, 30, "nobody is safe")
++			G.stand(ana, V(0, 0, 0))
++			G.stand(ben, V(15, 0, 0))
++			G.stand(cat, V(0, 0, 90))
++			G.stand(clients[4], V(0, 0, 100))
++			G.hand(ana, "Lamplighter")
++			whole(ben)
++			local before = health(ben)
++			G.shoot(ana, V(15, 3.6, 0))
++			S.wait(0.3)
++			local hit = before - health(ben)
++			local book = EveryMan.hitDamage(Weapons.get("Lamplighter"))
++			S.log("EVERY MAN: a flame takes %.1f of %.0f, %.1f is right", hit, before, book)
++			S.expect(math.abs(hit - book) < 1.5, "a flame takes %.1f, %.1f is right", hit, book)
++			S.wait(1)
++			S.expect(#G.flames() == 0, "it sticks to a rival")
++			S.expect(health(ben) >= before - hit - 0.5, "a rival burns on")
++			-- Three on the wall beside him are as one, and no worse than a pool of fire.
++			whole(ben)
++			G.stand(ben, V(15, 0, 8))
++			for shot = -1, 1 do
++				G.shoot(ana, V(30, 4, shot))
++				S.wait(0.45)
++			end
++			S.expect(#G.flames("wall") == 3, "%d on the wall", #G.flames("wall"))
++			before = health(ben)
++			G.stand(ben, V(28.6, 0, 0))
++			local from = S.now()
++			before = health(ben)
++			S.wait(1.5)
++			local each = (before - health(ben)) / (S.now() - from)
++			local pool = 34 * EveryMan.Fire
++			S.log("beside three flames: %.1f a second, a pool of fire takes %.1f", each, pool)
++			S.expect(each > 3 and each <= pool * 1.35, "%.1f a second beside the flames", each)
++			-- Whose they are walks by.
++			whole(ana)
++			G.stand(ben, V(15, 0, 40))
++			G.out()
++			G.shoot(ana, V(30, 4, 0))
++			S.wait(0.5)
++			before = health(ana)
++			G.stand(ana, V(28.6, 0, 0))
++			S.wait(1.5)
++			S.expect(health(ana) >= before, "her own flame burns her: %.0f", before - health(ana))
++			G.out()
++			-- The rocket.
++			G.stand(ana, V(0, 0, 0))
++			G.stand(ben, V(20, 0, 0))
++			G.hand(ana, "FourthOfJuly")
++			whole(ben)
++			before = health(ben)
++			G.shoot(ana, V(20, 3, 0))
++			S.wait(0.6)
++			S.log("a rocket takes %.0f of %.0f", before - health(ben), before)
++			S.expect(before - health(ben) > 60, "a rocket takes %.0f", before - health(ben))
++			S.expect(before - health(ben) <= EveryMan.Blast + 1, "a rocket takes %.0f", before - health(ben))
++			G.home:Destroy()
++			back()
++		end
++
++		-- ── versus ──────────────────────────────────────────────────────────
++
++		if not skipped("Versus") then
++			if only == "" then
++				S.restart()
++			end
++			clients = S.round({ mode = "Versus", map = S.opt("map", "Zombieville"), players = 4 })
++			S.ready(clients)
++			S.till(function()
++				return S.attr(GA.WavePhase) == "Active"
++			end, 200, "a half of VERSUS")
++			S.expect(checks.switch("God:on"))
++			local versus = S.service("VersusService")
++			local mine, them = nil, {}
++			for _, c in clients do
++				if c.get("Player", "VersusRole") == "Infected" then
++					mine = mine or c
++				else
++					table.insert(them, c)
++				end
++			end
++			S.expect(mine ~= nil and #them >= 1, "there are two sides")
++			if mine and them[1] then
++				for _, kind in { "Hunter", "Charger" } do
++					S.till(function()
++						local body = versus:getControlledModel(mine.player)
++						if not body then
++							mine.fire("RequestInfectedSpawn", kind)
++							S.wait(0.5)
++						end
++						return versus:getControlledModel(mine.player) ~= nil
++					end, 120, "a body to play")
++					local shooter = them[1]
++					local G = ground(shooter)
++					local V = G.V
++					G.stand(shooter, V(0, 0, 0))
++					S.wait(0.5)
++					local body = versus:getControlledModel(mine.player)
++					if not body then
++						continue
++					end
++					mine.place(G.base + V(18, 0, 0))
++					S.wait(0.4)
++					G.hand(shooter, "Lamplighter")
++					mine.place(G.base + V(18, 0, 0))
++					S.wait(0.2)
++					local was = G.health(body)
++					local root = body:FindFirstChild("HumanoidRootPart")
++					G.shoot(shooter, root.Position - G.base + V(0, 0.6, 0))
++					S.wait(0.3)
++					S.log(
++						"VERSUS: %s, %.0f of %.0f, burning %s",
++						body.Name,
++						G.health(body),
++						was,
++						tostring(G.burns(body))
++					)
++					S.expect(G.burns(body), "the special somebody plays does not burn")
++					S.expect(#G.flames("body") == 1, "%d on it", #G.flames("body"))
++					S.expect(G.health(body) < was, "it is not hurt")
++					S.till(function()
++						return not body.Parent or body:GetAttribute(Attributes.Infected.IsDead) == true
++					end, 40, "it burns down")
++					S.wait(3)
++					S.expect(#G.flames("body") == 0, "a flame on a body that is gone")
++					-- Now they wait for the next one. A flame through where they are meets nobody.
++					G.hand(shooter, "FourthOfJuly")
++					G.shoot(shooter, V(18, 3, 0))
++					S.wait(1)
++					G.home:Destroy()
++				end
++			end
++			back()
++		end
++
++		-- ── campaign ────────────────────────────────────────────────────────
++
++		if not skipped("Campaign") then
++			if only == "" then
++				S.restart()
++			end
++			clients = S.round({ mode = "Campaign", map = S.opt("campaign", "Clinton"), players = 4 })
++			S.ready(clients, 120)
++			S.expect(checks.switch("God:on"))
++			do
++				local G = ground(clients[1])
++				local V, ana = G.V, clients[1]
++				G.stand(ana, V(0, 0, 0))
++				for i = 2, 4 do
++					G.stand(clients[i], V(0, 0, 40 + i * 5))
++				end
++				for _, kind in { "Common", "Hunter", "Spitter", "Witch" } do
++					G.hand(ana, "Lamplighter")
++					local body = G.body(kind, V(16, 0, 0))
++					if not body then
++						continue
++					end
++					S.wait(0.3)
++					local was = G.health(body)
++					local root = body:FindFirstChild("HumanoidRootPart")
++					G.shoot(ana, root.Position - G.base + V(0, 0.7, 0))
++					S.wait(0.3)
++					S.log(
++						"CAMPAIGN: %s, %.0f of %.0f, burning %s",
++						kind,
++						G.health(body),
++						was,
++						tostring(G.burns(body))
++					)
++					S.expect(G.health(body) < was or not body.Parent, "the %s is not hurt", kind)
++					body:Destroy()
++					S.wait(0.3)
++					G.out()
++					G.hand(ana, "FourthOfJuly")
++					body = G.body(kind, V(16, 0, 0))
++					if body then
++						S.wait(0.3)
++						was = G.health(body)
++						G.shoot(ana, V(16, 3, 0))
++						S.wait(0.4)
++						S.expect(
++							G.health(body) < was or not body.Parent,
++							"a rocket does nothing to the %s",
++							kind
++						)
++						body:Destroy()
++					end
++				end
++				G.home:Destroy()
++			end
++			back()
++		end
++	end,
++}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/scenarios/special_pass.luau att/special/tree/tests/rig/scenarios/special_pass.luau
+--- c80base/tests/rig/scenarios/special_pass.luau	1970-01-01 00:00:00.000000000 +0000
++++ att/special/tree/tests/rig/scenarios/special_pass.luau	2026-12-28 16:29:11.027475254 +0000
+@@ -0,0 +1,225 @@
++--[[
++	special_pass — the passes of the LAMPLIGHTER and the FOURTH OF JULY, on the server: whoever has one has its weapon as
++	soon as the weapon is in the game; whoever buys one in a round has it in their loadouts at once and in their hand on
++	the next spawn; it counts for their records; the owner of the game has both; and with the file not in the place
++	nobody is offered, sold, given or told anything, and whoever has the pass loses nothing by that.
++]]
++
++local lib: any
++local LAMP, FIREWORK = "Lamplighter", "FourthOfJuly"
++return {
++	seconds = 2400,
++	config = { studio = true },
++	before = function(S)
++		local folder = S.opt("tree") .. "/tests/rig/scenarios/"
++		lib = loadchunk(readfile(folder .. "special_lib.luau"), "=special_lib")()(S)
++		lib.on = true
++	end,
++	run = function(S)
++		local checks = S.use("checks")
++		local E = S.E
++		local passes, profiles, Passes
++		local function services()
++			passes, profiles = S.service("PassService"), S.service("ProfileService")
++			Passes = S.lib("Config/PassConfig")
++		end
++		services()
++		local lamp, firework = Passes.forWeapon(LAMP), Passes.forWeapon(FIREWORK)
++		S.expect(lamp ~= nil and lamp.gamePassId == 2133763900, "the lamplighter's pass")
++		S.expect(firework ~= nil and firework.gamePassId == 2134233526, "the firework's pass")
++		S.expect(#Passes.all() == #Passes.Passes, "%d of %d passes", #Passes.all(), #Passes.Passes)
++		local function takes(c)
++			c.fire("SetLoadout", {
++				index = 1,
++				slots = { Primary = LAMP, Secondary = FIREWORK, Melee = "Knife" },
++			})
++			c.fire("SetActiveLoadout", 1)
++			S.wait(0.5)
++		end
++		local function held(c): string
++			return tostring(c.get("Loadout", "PrimaryId")) .. " " .. tostring(c.get("Loadout", "SecondaryId"))
++		end
++		local function told(c): any
++			return c.last.PassesSynced and c.last.PassesSynced[1] or {}
++		end
++		local function known(c)
++			S.till(function()
++				return profiles:isReady(c.player)
++					and passes:isKnown(c.player, lamp.id)
++					and passes:isKnown(c.player, firework.id)
++			end, 40, c.name .. "'s passes are known")
++		end
++
++		-- Ana had one before she came, Ben has none, and the place is the owner's.
++		local first = S.join("Ana", { userId = 90001 })
++		S.leave(first)
++		E.give(90001, lamp.gamePassId)
++		local owner = S.lib("Config/GameConfig").Owners[1]
++		local clients = {
++			S.join("Ana", { userId = 90001 }),
++			S.join("Ben", { userId = 90002 }),
++			S.join("Owner", { userId = owner }),
++		}
++		local ana, ben, boss = clients[1], clients[2], clients[3]
++		for _, c in clients do
++			known(c)
++			takes(c)
++		end
++		S.expect(
++			profiles:holds(ana.player, LAMP) and not profiles:holds(ana.player, FIREWORK),
++			"Ana has another set"
++		)
++		S.expect(not profiles:holds(ben.player, LAMP), "Ben has what he never bought")
++		S.expect(
++			profiles:holds(boss.player, LAMP) and profiles:holds(boss.player, FIREWORK),
++			"the owner has not both"
++		)
++		S.expect(told(boss)[firework.id].owns == true, "the owner's screen does not know it")
++		S.expect(#E.prompts == 0, "somebody was asked to pay")
++
++		S.round({ clients = clients, map = "Zombieville" })
++		S.wait(2)
++		S.log("Ana %s, Ben %s, the owner %s", held(ana), held(ben), held(boss))
++		S.expect(held(ana) == LAMP .. " M1911A1", "Ana holds %s", held(ana))
++		S.expect(held(ben) == "UMP45 M1911A1", "Ben holds %s", held(ben))
++		S.expect(held(boss) == LAMP .. " " .. FIREWORK, "the owner holds %s", held(boss))
++		S.ready(clients)
++
++		-- ── bought in the middle of the round ───────────────────────────────
++
++		local dollars = profiles:getDollars(ben.player)
++		E.buys = true
++		ben.fire("RequestPassPurchase", firework.id)
++		S.wait(1)
++		S.expect(
++			#E.prompts == 1 and E.prompts[1].passId == firework.gamePassId,
++			"Roblox's window did not open"
++		)
++		S.till(function()
++			local now = told(ben)[firework.id]
++			return now and now.owns
++		end, 10, "Ben's screen knows it")
++		S.till(function()
++			local now = ben.last.ProfileSynced and ben.last.ProfileSynced[1]
++			return now and now.owned and now.owned[FIREWORK]
++		end, 5, "and it is among his weapons")
++		E.buys = false
++		ben.fire("RequestPassPurchase", lamp.id)
++		S.wait(4)
++		S.expect(not passes:owns(ben.player, lamp.id), "Ben closed the window and has the pass")
++		S.expect(profiles:getDollars(ben.player) >= dollars, "the pass took Dollars")
++		takes(ben)
++		local kit = profiles:activeLoadout(ben.player)
++		S.expect(kit.Secondary == FIREWORK and kit.Primary ~= LAMP, "%s %s", kit.Primary, kit.Secondary)
++
++		-- ── it counts ───────────────────────────────────────────────────────
++
++		S.till(function()
++			return S.attr("FL_WavePhase") == "Active"
++		end, 300, "the first wave")
++		S.expect(checks.switch("God:on"))
++		local G = loadchunk(
++			readfile(S.opt("tree") .. "/tests/rig/scenarios/special_ground.luau"),
++			"=special_ground"
++		)()(S)(boss)
++		local V = G.V
++		G.clear()
++		G.stand(boss, V(0, 0, 0))
++		local had = table.clone(profiles:get(boss.player).weaponKills)
++		local lampHad, fireHad = had[LAMP] or 0, had[FIREWORK] or 0
++		G.hand(boss, LAMP)
++		local body = G.body("Common", V(14, 0, 0))
++		G.shoot(boss, V(14, 3.6, 0))
++		S.till(function()
++			return not body.Parent or body:GetAttribute("FL_IsDead")
++		end, 15, "one burns down")
++		G.hand(boss, FIREWORK)
++		body = G.body("Common", V(30, 0, 0))
++		G.shoot(boss, V(30, 3, 0))
++		S.till(function()
++			return not body.Parent or body:GetAttribute("FL_IsDead")
++		end, 5, "one is blown up")
++		checks.switch("EndRound")
++		S.till(function()
++			return S.attr("FL_RoundState") == "Lobby"
++		end, 120, "the menu")
++		S.wait(3)
++		had = table.clone(profiles:get(boss.player).weaponKills)
++		S.log("kills: lamp %d, rocket %d", had[LAMP] or 0, had[FIREWORK] or 0)
++		S.expect((had[LAMP] or 0) > lampHad, "a kill by the flame counts for nothing")
++		S.expect((had[FIREWORK] or 0) > fireHad, "a kill by the rocket counts for nothing")
++
++		-- ── the file is not there ───────────────────────────────────────────
++
++		for _, c in clients do
++			S.leave(c)
++		end
++		S.wait(5)
++		lib.on = false
++		S.restart()
++		services()
++		S.expect(
++			Passes.forWeapon(LAMP) == nil and Passes.get(lamp.id) == nil,
++			"a pass for a weapon that is not there"
++		)
++		for _, pass in Passes.all() do
++			S.expect(pass.weapon == nil, "%s is listed", pass.displayName)
++		end
++		ana, ben = S.join("Ana", { userId = 90001 }), S.join("Ben", { userId = 90002 })
++		S.till(function()
++			return profiles:isReady(ana.player)
++				and profiles:isReady(ben.player)
++				and ana.last.PassesSynced ~= nil
++		end, 40, "both are back")
++		S.wait(2)
++		local before = #E.prompts
++		for _, id in { lamp.id, firework.id } do
++			ben.fire("RequestPassPurchase", id)
++			S.wait(2)
++			S.expect(told(ana)[id] == nil, "Ana is told of %s", id)
++		end
++		S.expect(#E.prompts == before, "a pass is sold whose weapon is not there")
++		S.expect(not profiles:holds(ana.player, LAMP), "a weapon that is not there is owned")
++		S.expect(
++			profiles:activeLoadout(ana.player).Primary == "UMP45",
++			"%s",
++			profiles:activeLoadout(ana.player).Primary
++		)
++		S.leave(ana)
++		S.leave(ben)
++		S.wait(5)
++
++		-- ── and there again, while Roblox does not answer at first ──────────
++
++		lib.on = true
++		S.restart()
++		services()
++		E.marketDown = true
++		ana = S.join("Ana", { userId = 90001 })
++		ben = S.join("Ben", { userId = 90002 })
++		S.wait(20)
++		S.expect(not passes:owns(ana.player, lamp.id), "owned although nobody said so")
++		S.expect(profiles:getLoadouts(ana.player)[1].Primary == LAMP, "what she had chosen is gone")
++		-- What she changes meanwhile does not cost her the lamp.
++		ana.fire(
++			"SetLoadout",
++			{ index = 1, slots = { Primary = LAMP, Secondary = "M1911A1", Melee = "Knife" } }
++		)
++		S.wait(1)
++		E.marketDown = false
++		S.till(function()
++			return passes:owns(ana.player, lamp.id) and passes:owns(ben.player, firework.id)
++		end, 150, "the passes are there once Roblox answers again")
++		S.wait(1)
++		S.expect(
++			profiles:activeLoadout(ana.player).Primary == LAMP,
++			"Ana's loadout has %s",
++			profiles:activeLoadout(ana.player).Primary
++		)
++		S.expect(
++			profiles:activeLoadout(ben.player).Secondary == FIREWORK,
++			"Ben's has %s",
++			profiles:activeLoadout(ben.player).Secondary
++		)
++	end,
++}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/scenarios/special_rocket.luau att/special/tree/tests/rig/scenarios/special_rocket.luau
+--- c80base/tests/rig/scenarios/special_rocket.luau	1970-01-01 00:00:00.000000000 +0000
++++ att/special/tree/tests/rig/scenarios/special_rocket.luau	2026-12-28 16:20:50.265478367 +0000
+@@ -0,0 +1,207 @@
++--[[
++	special_rocket — the FOURTH OF JULY's rocket (Combat/ProjectileService): it flies flat, bursts on what it meets or in
++	the sky when its time is up, breaks a window, hurts whoever sent it and no friend, looks different every time and is
++	told to everybody once.
++]]
++
++local lib: any
++return {
++	seconds = 1500,
++	config = { studio = true },
++	before = function(S)
++		local folder = S.opt("tree") .. "/tests/rig/scenarios/"
++		lib = loadchunk(readfile(folder .. "special_lib.luau"), "=special_lib")()(S)
++		lib.on = true
++	end,
++	run = function(S)
++		local folder = S.opt("tree") .. "/tests/rig/scenarios/"
++		local checks = S.use("checks")
++		local Attributes, Weapons = S.lib("Net/Attributes"), S.lib("Config/WeaponConfig")
++		local clients = S.round({ map = S.opt("map", "Zombieville"), players = 2 })
++		local ana, ben = clients[1], clients[2]
++		S.ready(clients)
++		S.till(function()
++			return S.attr("FL_WavePhase") == "Active"
++		end, 300, "the first wave")
++		S.expect(checks.switch("God:on"))
++		S.expect(checks.switch("Calm:on"))
++		local G = loadchunk(readfile(folder .. "special_ground.luau"), "=special_ground")()(S)(ana)
++		local V = G.V
++		local ID = "FourthOfJuly"
++		local gun = Weapons.get(ID)
++		G.clear()
++		G.stand(ana, V(0, 0, 0))
++		G.stand(ben, V(0, 0, 60))
++		local bursts, sent = {}, 0
++		for _, c in clients do
++			c.on("FireworkBurst", function(burst)
++				if c == ana then
++					table.insert(bursts, burst)
++				else
++					sent += 1
++				end
++			end)
++		end
++		local Tags = S.G.game:GetService("CollectionService")
++
++		-- ── at a wall ───────────────────────────────────────────────────────
++
++		local wall = G.part("Wall", V(1, 40, 60), V(60.5, 20, 0))
++		G.hand(ana, ID)
++		local eye = ana.eye() - G.base
++		S.expect(G.shoot(ana, V(60, eye.Y, 0)), "no shot")
++		local rounds = Tags:GetTagged(Attributes.FireworkTag)
++		S.expect(#rounds == 1, "%d rockets are in the air", #rounds)
++		if rounds[1] then
++			S.expect(rounds[1]:GetAttribute(Attributes.Firework.Look) == 1, "the first look")
++			S.expect(rounds[1]:GetAttribute(Attributes.Firework.By) == ana.player.UserId, "nobody's")
++		end
++		S.wait(0.6)
++		S.expect(#bursts == 1 and sent == 1, "told %d and %d times", #bursts, sent)
++		if bursts[1] then
++			local burst = bursts[1]
++			local at = burst.position - G.base
++			S.log("it burst at %s, from %s", tostring(at), tostring(eye))
++			S.expect(math.abs(at.X - 60) < 1.5 and math.abs(at.Y - eye.Y) < 0.5, "at %s", tostring(at))
++			S.expect(burst.look == 1 and burst.inAir == false, "look %s", tostring(burst.look))
++			S.expect(burst.normal and (burst.normal - V(-1, 0, 0)).Magnitude < 0.01, "with no wall")
++		end
++		S.expect(#Tags:GetTagged(Attributes.FireworkTag) == 0, "the rocket is still there")
++
++		-- ── at the sky ──────────────────────────────────────────────────────
++
++		table.clear(bursts)
++		G.hand(ana, ID)
++		G.shoot(ana, V(0.5, 300, 0))
++		S.wait(gun.projectile.lifetime + 0.4)
++		S.expect(#bursts == 1, "%d bursts in the sky", #bursts)
++		if bursts[1] then
++			local high = bursts[1].position.Y - G.base.Y
++			S.log("in the sky at %.0f studs", high)
++			S.expect(bursts[1].inAir == true and bursts[1].look == 2, "look %s", tostring(bursts[1].look))
++			S.expect(
++				math.abs(high - gun.projectile.speed * gun.projectile.lifetime) < 25,
++				"%.0f studs high",
++				high
++			)
++		end
++
++		-- ── every one of them looks different, and then it begins again ─────
++
++		table.clear(bursts)
++		for _ = 1, 5 do
++			G.hand(ana, ID)
++			G.shoot(ana, V(60, 10, 0))
++			S.wait(0.6)
++		end
++		local looks = {}
++		for _, burst in bursts do
++			table.insert(looks, tostring(burst.look))
++		end
++		S.expect(table.concat(looks) == "34512", "the looks are %s", table.concat(looks))
++
++		-- ── a crowd, a friend, one's own feet ───────────────────────────────
++
++		checks.switch("Calm:off")
++		-- (What the bodies beside him do to him is another matter.)
++		local harm = 0
++		S.service("DamageService").damageDealt:connect(function(target, result, ctx)
++			if target == ben.body() and ctx.attacker == ana.player then
++				harm += result.dealt
++			end
++		end)
++		local bodies = {}
++		for i = -2, 2 do
++			table.insert(bodies, G.body("Common", V(40, 0, i * 3)))
++		end
++		S.wait(0.3)
++		checks.switch("God:off")
++		ben.humanoid().Health, ana.humanoid().Health = 100, 100
++		G.stand(ben, V(40, 0, 9))
++		G.stand(ana, V(0, 0, 0))
++		G.hand(ana, ID)
++		G.shoot(ana, V(40, 3, 0))
++		S.wait(0.7)
++		local fell = 0
++		for _, body in bodies do
++			if not body.Parent or body:GetAttribute(Attributes.Infected.IsDead) then
++				fell += 1
++			end
++		end
++		S.log("%d of five fell", fell)
++		S.expect(fell >= 3, "%d of five fell", fell)
++		S.expect(harm == 0, "a friend was hurt: %.0f", harm)
++		S.expect(ana.humanoid().Health >= 100, "forty studs away: %.0f", ana.humanoid().Health)
++		G.clear()
++		G.hand(ana, ID)
++		local before = ana.get("Player", "Health")
++		G.shoot(ana, V(3, 0, 0))
++		S.wait(0.4)
++		S.log("at one's own feet: %s of %s", tostring(ana.get("Player", "Health")), tostring(before))
++		S.expect(ana.get("Player", "Health") < before, "one's own feet do not feel it")
++		-- Straight at a friend: he stops it, and is not hurt.
++		checks.switch("God:on")
++		checks.switch("God:off")
++		S.service("SurvivorService"):heal(ana.player, 100, false, nil)
++		table.clear(bursts)
++		G.stand(ben, V(30, 0, 0))
++		G.hand(ana, ID)
++		local whole = ben.get("Player", "Health")
++		G.shoot(ana, V(30, 3, 0))
++		S.wait(0.7)
++		S.expect(#bursts == 1, "%d bursts at a friend", #bursts)
++		S.expect(
++			ben.get("Player", "Health") == whole,
++			"a friend was hit: %s",
++			tostring(ben.get("Player", "Health"))
++		)
++		G.stand(ben, V(0, 0, 60))
++		checks.switch("God:on")
++		checks.switch("Calm:on")
++
++		-- ── through a window ────────────────────────────────────────────────
++
++		local Material = S.G.core.A.enums.Material
++		local pane = G.part("Window", V(0.2, 10, 10), V(20, 5, 0), Material.Glass)
++		pane.Transparency = 0.5
++		table.clear(bursts)
++		G.hand(ana, ID)
++		G.shoot(ana, V(20, 5, 0))
++		S.wait(0.8)
++		S.expect(S.service("DestructionService"):isBroken(pane), "the pane is whole")
++		S.log(
++			"with a window in the way it burst at %.0f studs",
++			bursts[1] and bursts[1].position.X - G.base.X or 0
++		)
++		S.expect(#bursts == 1, "%d bursts at a window", #bursts)
++		wall:Destroy()
++
++		-- ── loading, and somebody who leaves with one in the air ────────────
++
++		G.hand(ana, ID)
++		G.shoot(ana, V(60, 60, 0))
++		S.expect(ana.ammo() == 0, "%d are in", ana.ammo())
++		local _, had = ana.ammo()
++		ana.nextReload = 0
++		ana.reload()
++		S.till(function()
++			return ana.ammo() == 1
++		end, 4, "the next one is in")
++		local _, left = ana.ammo()
++		S.expect(left == had - 1, "%d spare are %d", had, left)
++		G.hand(ben, ID)
++		sent = 0
++		table.clear(bursts)
++		G.shoot(ben, V(0, 300, 60))
++		S.leave(ben)
++		S.wait(2)
++		S.log("%d bursts of somebody who is gone", #bursts)
++		S.expect(#bursts <= 1, "%d bursts of one rocket", #bursts)
++		S.expect(#Tags:GetTagged(Attributes.FireworkTag) == 0, "his rocket hangs in the air")
++		G.hand(ana, ID)
++		G.shoot(ana, V(0.5, 300, 0))
++		checks.switch("EndRound")
++		S.wait(3)
++		S.expect(#Tags:GetTagged(Attributes.FireworkTag) == 0, "a rocket flies on after the round")
++	end,
++}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/scenarios/special_rules.luau att/special/tree/tests/rig/scenarios/special_rules.luau
+--- c80base/tests/rig/scenarios/special_rules.luau	1970-01-01 00:00:00.000000000 +0000
++++ att/special/tree/tests/rig/scenarios/special_rules.luau	2026-12-28 16:29:10.806603680 +0000
+@@ -0,0 +1,193 @@
++--[[
++	special_rules — the LAMPLIGHTER and the FOURTH OF JULY against somebody whose client has been changed: neither is had
++	without its pass, by any remote; no more flames than the bottle holds and no faster than it says; nothing from far
++	away; nobody else's; and what is asked of a gun that is no blade, no part and no paint of theirs is refused.
++	And where the two never are: on the floor, in the shop for Dollars, among what is drawn by lot.
++]]
++
++local lib: any
++return {
++	seconds = 1500,
++	config = { studio = true },
++	before = function(S)
++		local folder = S.opt("tree") .. "/tests/rig/scenarios/"
++		lib = loadchunk(readfile(folder .. "special_lib.luau"), "=special_lib")()(S)
++		lib.on = true
++	end,
++	run = function(S)
++		local folder = S.opt("tree") .. "/tests/rig/scenarios/"
++		local checks = S.use("checks")
++		local Weapons = S.lib("Config/WeaponConfig")
++		local Economy, Smith = S.lib("Config/EconomyConfig"), S.lib("Config/GunsmithConfig")
++		local Passes = S.lib("Config/PassConfig")
++		local profiles = S.service("ProfileService")
++
++		-- ── in the menu ─────────────────────────────────────────────────────
++
++		local eve = S.join("Eve")
++		S.till(function()
++			return eve.loaded and profiles:isReady(eve.player)
++		end, 30, "a profile")
++		profiles:addDollars(eve.player, 90000)
++		S.wait(0.5)
++		local rich = profiles:getDollars(eve.player)
++		local function kit(): string
++			local now = profiles:activeLoadout(eve.player)
++			return now.Primary .. " " .. now.Secondary
++		end
++		local plain = kit()
++		for _, id in lib.IDS do
++			eve.fire("PurchaseItem", id)
++			S.wait(0.4)
++			eve.fire("SetPurchaseGoal", id)
++			S.wait(0.4)
++			eve.fire("SetLoadout", { index = 1, slots = { Primary = id, Secondary = id, Melee = id } })
++			S.wait(0.4)
++			eve.fire("SmithFit", { weaponId = id, build = { parts = {}, paint = "Rust" } })
++			eve.fire("SmithName", { weaponId = id, text = "MINE" })
++			S.wait(0.6)
++			S.expect(not profiles:holds(eve.player, id), "%s is had without its pass", id)
++			S.expect(kit() == plain, "%s asked for, and there is %s", id, kit())
++			S.expect(Economy.get(id) == nil, "%s has a price in Dollars", id)
++			S.expect(not Smith.takes(id), "%s is at the gunsmith's", id)
++			S.expect(Weapons.get(id).passOnly == true, "%s is not for a pass alone", id)
++			local pass = Passes.forWeapon(id)
++			S.expect(pass ~= nil and pass.robux == nil, "%s has a price of ours", id)
++		end
++		S.expect(profiles:getDollars(eve.player) == rich, "something was paid for")
++		S.leave(eve)
++		S.wait(1)
++
++		-- ── in a round ──────────────────────────────────────────────────────
++
++		local clients = S.round({ map = S.opt("map", "Zombieville"), players = 2 })
++		local ana, ben = clients[1], clients[2]
++		S.ready(clients)
++		S.till(function()
++			return S.attr("FL_WavePhase") == "Active"
++		end, 300, "the first wave")
++		S.expect(checks.switch("God:on"))
++		S.expect(checks.switch("Calm:on"))
++		local G = loadchunk(readfile(folder .. "special_ground.luau"), "=special_ground")()(S)(ana)
++		local V = G.V
++		G.clear()
++		G.stand(ana, V(0, 0, 0))
++		G.stand(ben, V(0, 0, 60))
++		G.part("Wall", V(1, 60, 80), V(60.5, 30, 0))
++		local flames = S.service("FlameService")
++		local up = V(0, 1, 0)
++
++		-- Without it in the hand, and with it in the other one.
++		for _, id in lib.IDS do
++			G.send(ana, id, V(1, 0, 0))
++			S.wait(0.5)
++		end
++		S.expect(#G.flames() == 0, "a flame out of nothing")
++		G.hand(ana, "Lamplighter")
++		G.hand(ben, "FourthOfJuly")
++		G.send(ben, "Lamplighter", V(1, 0, 0))
++		ana.switch("Secondary")
++		S.wait(1)
++		G.send(ana, "Lamplighter", V(1, 0, 0))
++		S.wait(0.5)
++		S.expect(#G.flames() == 0, "a flame out of a gun that is not in the hand")
++
++		-- Faster than it is, for ten seconds, and loaded in between whenever it is asked for.
++		local spent = 0
++		S.service("BallisticsService").fired:connect(function(who)
++			if who == ana.player then
++				spent += 1
++			end
++		end)
++		for _, id in lib.IDS do
++			G.hand(ana, id)
++			local gun = Weapons.get(id)
++			spent = 0
++			local at = S.now()
++			while S.now() - at < 10 do
++				G.send(ana, id, up)
++				ana.fire("ReloadWeapon", id)
++				S.wait(0.05)
++			end
++			local pace = Weapons.getFireDelay(gun)
++			local round = (gun.magSize - 1) * pace + math.max(gun.reloadTime - 0.25, pace) - 0.3
++			local whole = math.floor(10 / round)
++			local most = whole * gun.magSize + math.min((10 - whole * round + 0.3) / pace + 1, gun.magSize)
++			S.log("%s: %d in 10 s, %.1f at the most", id, spent, most)
++			S.expect(spent <= most and spent > most * 0.5, "%s: %d in 10 s, %.1f are right", id, spent, most)
++			S.expect(flames:getCount(ana.player) <= 14, "%d flames", flames:getCount(ana.player))
++			S.wait(2)
++		end
++		-- An empty bottle tosses nothing.
++		G.hand(ana, "Lamplighter", 2, 0)
++		spent = 0
++		for _ = 1, 40 do
++			G.send(ana, "Lamplighter", up)
++			ana.fire("ReloadWeapon", "Lamplighter")
++			S.wait(0.1)
++		end
++		S.expect(spent == 2, "two in the bottle are %d", spent)
++
++		-- From somewhere else, and with no way or no place at all.
++		G.hand(ana, "Lamplighter")
++		G.out()
++		spent = 0
++		local bad = 0 / 0
++		for _, one in
++			{
++				{ V(1, 0, 0), ana.eye() + V(50, 0, 0) },
++				{ V(1, 0, 0), ana.eye() + V(0, 400, 0) },
++				{ V(0, 0, 0), nil },
++				{ V(bad, bad, bad), nil },
++				{ V(1, 0, 0), V(bad, 0, 0) },
++				{ V(1e9, 0, 0), nil },
++			} :: { any }
++		do
++			local ok = pcall(G.send, ana, "Lamplighter", one[1], one[2])
++			S.wait(0.45)
++			local far = 0
++			for _, flame in G.flames() do
++				far = math.max(far, (flame.Position - ana.root().Position).Magnitude)
++			end
++			if ok then
++				S.expect(far < 62, "a flame %.0f studs away", far)
++			end
++			G.out()
++		end
++		-- What nobody can fake: the server's own marks on a flame, and the word of a burst.
++		for _, name in { "FireworkBurst" } do
++			S.expect(table.find(S.G.listeners(), name) == nil, "%s is listened to", name)
++		end
++
++		-- ── where they never are ────────────────────────────────────────────
++
++		local placer = S.service("ItemPlacer")
++		local seen = {}
++		for _ = 1, 1500 do
++			for _, slot in { "Primary", "Secondary" } do
++				local id = placer:_rollItem(slot)
++				if id then
++					seen[id] = true
++				end
++			end
++		end
++		for _, id in lib.IDS do
++			S.expect(not seen[id], "%s lies about", id)
++			S.expect(Weapons.get(id).placeable == false, "%s may be laid out", id)
++		end
++		-- And dropped or handed on, it stays what it is.
++		G.hand(ana, "Lamplighter", 5, 20)
++		local inventory = S.service("InventoryService")
++		local lies = inventory:dropWeapon(ana.player, "Primary")
++		S.log("it can be dropped: %s", tostring(lies ~= nil))
++		if lies then
++			S.wait(0.3)
++			ben.place(lies:GetPivot().Position + V(2, 0, 0))
++			S.wait(0.4)
++			inventory:pickup(ben.player, lies)
++			S.expect(not profiles:holds(ben.player, "Lamplighter"), "a gun picked up is owned")
++		end
++		checks.switch("EndRound")
++		S.wait(2)
++	end,
++}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/scenes/special_hands.luau att/special/tree/tests/rig/scenes/special_hands.luau
+--- c80base/tests/rig/scenes/special_hands.luau	1970-01-01 00:00:00.000000000 +0000
++++ att/special/tree/tests/rig/scenes/special_hands.luau	2026-12-28 16:29:17.665450633 +0000
+@@ -0,0 +1,381 @@
++--[[
++	special_hands — the Lamplighter and the Fourth of July in a player's own hands (Weapon/Guns/Lantern, Porch, Swing and
++	Plays), on the real client with the real server behind it. boot=0.
++
++	The lantern hangs still when nothing happens and swings when somebody turns, walks, jumps and shoots, never into the
++	goose neck behind it, and is calm while it is aimed. It burns lower with every flame, blue when the bottle is empty,
++	and again after a reload, in which the bottle is turned, let go of, and brought. The firecrackers swing too, one of
++	the spare rockets goes with every reload once there are fewer than four, and a rocket goes in from the front. Neither
++	of the two stands before what is being shot at. look=<folder> writes down how it stands, for a picture.
++]]
++
++local round =
++	loadchunk(readfile(CFG.rig .. "/wire/special.luau"), "=tests/rig/wire/special.luau")()(E, CFG, {})
++Registry = round.registry
++local Attributes = require(moduleAt("shared/Net/Attributes"))
++local GunPieces = require(moduleAt("shared/Util/GunPieces"))
++local Lantern = require(moduleAt("client/Weapon/Guns/Lantern"))
++local Porch = require(moduleAt("client/Weapon/Guns/Porch"))
++local LA = Attributes.Loadout
++local View, Flames = Registry.find("ViewmodelController"), Registry.find("LampFlames")
++local w, h = ui.viewport()
++local pieces, watch, live = round.pieces, round.watch, round.live
++
++-- Where a piece is on the gun, in the gun's own frame.
++local function on(name: string): CFrame
++	return View:getModel():GetPivot():ToObjectSpace(pieces(View:getModel())[name].CFrame)
++end
++-- The lantern's lean in that frame, in degrees: away from the hand, and to the right.
++local function lean(): (number, number)
++	local down = on("Lantern").UpVector * -1
++	return math.deg(math.atan2(-down.Z, -down.Y)), math.deg(math.atan2(down.X, -down.Y))
++end
++local function turnTo(yaw: number, pitch: number?)
++	live.behind(function()
++		return true
++	end)
++	local root = me.Character.HumanoidRootPart
++	root.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, math.rad(yaw), 0)
++end
++
++--[[ How much of the glass a gun covers, and how near the middle of it that comes: each part's box as it is seen, on a
++     grid of a hundredth of the height. The middle of the screen and what is right under it have to be free. ]]
++local function covers(): (number, boolean)
++	local camera = workspace.CurrentCamera
++	local tall = math.tan(math.rad(camera.FieldOfView) / 2)
++	local cells, full, blocked = {}, 0, false
++	for _, part in View:getModel():GetDescendants() do
++		if part:IsA("BasePart") and part.Transparency < 0.9 then
++			local low, high = Vector2.new(9, 9), Vector2.new(-9, -9)
++			local behind = false
++			for i = 0, 7 do
++				local corner = part.CFrame
++					* Vector3.new(
++						part.Size.X * ((i % 2) - 0.5),
++						part.Size.Y * ((i // 2 % 2) - 0.5),
++						part.Size.Z * ((i // 4) - 0.5)
++					)
++				local at = camera.CFrame:PointToObjectSpace(corner)
++				behind = behind or at.Z > -0.1
++				local depth = math.max(-at.Z, 0.1)
++				local x, y = at.X / depth / tall, at.Y / depth / tall
++				low = Vector2.new(math.min(low.X, x), math.min(low.Y, y))
++				high = Vector2.new(math.max(high.X, x), math.max(high.Y, y))
++			end
++			local wide = w / h
++			for column = math.floor(math.max(low.X, -wide) * 50), math.floor(math.min(high.X, wide) * 50) do
++				for row = math.floor(math.max(low.Y, -1) * 50), math.floor(math.min(high.Y, 1) * 50) do
++					local cell = column * 1000 + row
++					if not cells[cell] then
++						cells[cell] = true
++						full += 1
++					end
++				end
++			end
++			-- A box round the cross, 4 % of the height to each side and as much under it.
++			blocked = blocked
++				or (not behind and low.X < 0.04 and high.X > -0.04 and low.Y < 0.04 and high.Y > -0.04)
++		end
++	end
++	return full / (w / h * 2 * 50 * 2 * 50), blocked
++end
++
++-- ── the lantern ─────────────────────────────────────────────────────────────
++
++round.give("Lamplighter")
++local here = pieces(View:getModel())
++for _, name in { "Body", "Barrel", "Lantern", "Glass", "Flame", "Mag", "Valve", "Trigger" } do
++	expect(name == "Barrel" or here[name] ~= nil, "the Lamplighter has its %s", name)
++end
++run(4)
++local ahead, side = lean()
++expect(
++	math.abs(ahead) < 6 and math.abs(side) < 5,
++	"it hangs still: %.1f ahead, %.1f to the side",
++	ahead,
++	side
++)
++local share, blocked = covers()
++print(string.format("Lamplighter at the hip covers %.0f %% of the glass", share * 100))
++expect(not blocked, "at the hip nothing of it stands before the cross")
++round.picture("lamp_hip")
++SHOT("lamp_hip")
++
++-- As far as it goes while `f` is done: back into the neck, away from it, and to the sides.
++local function swings(what: string, seconds: number, f): number
++	local back, away, sides = 0, 0, 0
++	local pulled = nil
++	watch(seconds, function()
++		f()
++		local a, s = lean()
++		back, away, sides = math.min(back, a), math.max(away, a), math.max(sides, math.abs(s))
++		pulled = Lantern.reading()
++	end)
++	print(string.format("%s: %.0f away, %.1f back, %.0f to a side", what, away, -back, sides))
++	expect(back > -5.6, "%s: it goes %.1f degrees back into the neck", what, -back)
++	expect(away < 36 and sides < 30, "%s: it goes %.0f away and %.0f to a side", what, away, sides)
++	return math.max(away, sides)
++end
++local yaw, frame = 0, 0
++local turned = swings("turning", 1.5, function()
++	frame += 1
++	yaw += if frame < 12 then 9 else 0
++	turnTo(yaw)
++	if frame == 9 then
++		round.picture("lamp_turned")
++	end
++end)
++expect(turned > 6, "a quick turn swings it %.0f degrees", turned)
++run(3)
++frame = 0
++local shot = swings("shooting", 1.2, function()
++	frame += 1
++	if frame == 1 then
++		input.down(w / 2, h / 2)
++	elseif frame == 24 then
++		input.up()
++	end
++end)
++expect(shot > 1, "shots move it (%.1f degrees)", shot)
++run(3)
++for pitch = -80, 80, 40 do
++	-- (Straight up and straight down: where a weight that hung as it liked would hang through the pole.)
++	local camera = workspace.CurrentCamera
++	local bound = "SpecialPitch"
++	game:GetService("RunService"):BindToRenderStep(bound, Enum.RenderPriority.Camera.Value + 1, function()
++		camera.CFrame *= CFrame.Angles(math.rad(pitch), 0, 0)
++	end)
++	swings("looking " .. pitch, 0.7, function() end)
++	game:GetService("RunService"):UnbindFromRenderStep(bound)
++end
++run(1.5)
++
++-- Aimed it is calm.
++Registry.find("WeaponController"):setAiming(true)
++run(1.2)
++share, blocked = covers()
++print(string.format("Lamplighter aimed covers %.0f %% of the glass", share * 100))
++round.picture("lamp_aim")
++SHOT("lamp_aim")
++frame = 0
++local calm = swings("turning while aiming", 1.5, function()
++	frame += 1
++	yaw += if frame < 12 then 9 else 0
++	turnTo(yaw)
++end)
++expect(calm < turned * 0.75, "aimed it swings %.1f degrees and not %.1f", calm, turned)
++Registry.find("WeaponController"):setAiming(false)
++run(0.6)
++
++-- ── its flame ───────────────────────────────────────────────────────────────
++
++local function ammo(): number
++	return me:GetAttribute(LA.PrimaryAmmo) or 0
++end
++local function own(name: string): any
++	return View:getModel():FindFirstChild(name)
++end
++round.give("Lamplighter", 12)
++run(1)
++local fullest = Lantern.reading()
++expect(own("FL_LanternFire") ~= nil and own("FL_LanternFire").Transparency < 0.6, "a flame burns in it")
++local before = own("FL_LanternFire").Size.Y
++round.till(function()
++	if ammo() > 3 then
++		round.pull(0.1)
++	end
++	return ammo() <= 3
++end, 12, "three are left")
++run(0.6)
++local low, blue = Lantern.reading()
++expect(low < fullest * 0.8 and blue < 0.05, "with three left it burns at %.2f, full at %.2f", low, fullest)
++round.till(function()
++	if ammo() > 0 then
++		round.pull(0.1)
++	end
++	return ammo() == 0
++end, 6, "it is empty")
++-- (An empty one is reloaded by itself: the bead is seen before that.)
++local bluest = 0
++watch(0.3, function()
++	local _, b = Lantern.reading()
++	bluest = math.max(bluest, b)
++end)
++expect(bluest > 0.6, "empty it is a blue bead (%.2f)", bluest)
++round.picture("lamp_empty")
++if me:GetAttribute(LA.IsReloading) ~= true then
++	key(Enum.KeyCode.R)
++end
++
++-- ── the bottle ──────────────────────────────────────────────────────────────
++
++local function reloading(): boolean
++	return me:GetAttribute(LA.IsReloading) == true
++end
++round.till(reloading, 3, "it is being loaded")
++local lowest, spun, valve, dark, brightest = 0, 0, 0, false, 0
++local bottle, wheel = pieces(View:getModel()).Mag, on("Valve")
++local home = nil
++local shots = {
++	[6] = "lamp_unscrew",
++	[14] = "lamp_drop",
++	[32] = "lamp_brings",
++	[50] = "lamp_screws",
++	[64] = "lamp_gas",
++	[70] = "lamp_lit",
++}
++frame = 0
++round.during(reloading, 5, "the reload", function()
++	frame += 1
++	if shots[frame] then
++		round.picture(shots[frame])
++		SHOT(shots[frame])
++	end
++	local at = on("Mag")
++	home = home or at
++	lowest = math.min(lowest, (at.Position - home.Position).Y)
++	axis, spun =
++		nil, math.max(spun, math.deg(select(2, (home.Rotation:Inverse() * at.Rotation):ToAxisAngle())))
++	valve =
++		math.max(valve, math.deg(select(2, (wheel.Rotation:Inverse() * on("Valve").Rotation):ToAxisAngle())))
++	local level = Lantern.reading()
++	dark = dark or level < 0.1
++	brightest = math.max(brightest, own("FL_LanternFire").Size.Y)
++end)
++print(string.format("bottle: %.2f down, turned %.0f, wheel %.0f", -lowest, spun, valve))
++expect(lowest < -0.3, "the bottle comes off downward (%.2f)", lowest)
++expect(spun > 150, "it is unscrewed (%.0f degrees seen at once)", spun)
++expect(lowest < -1.2, "and falls out of the picture before the new one comes (%.2f)", lowest)
++expect(valve > 100, "the wheel is turned (%.0f)", valve)
++expect(dark, "the lantern goes out with the bottle")
++expect(brightest > before * 1.12, "and flares up when it lights (%.2f against %.2f)", brightest, before)
++run(1)
++expect(ammo() == 12, "it holds %d", ammo())
++expect((on("Mag").Position - home.Position).Magnitude < 0.01, "the bottle is where it belongs")
++expect(bottle.Transparency < 0.1, "and to be seen")
++local lit = Lantern.reading()
++expect(lit > 0.95, "it burns again (%.2f)", lit)
++
++-- Another weapon in the middle of it, and back.
++round.pull(0.1)
++run(0.3)
++key(Enum.KeyCode.R)
++run(1.1)
++key(Enum.KeyCode.Three)
++run(0.8)
++key(Enum.KeyCode.One)
++run(1.6)
++expect(
++	(on("Mag").Position - home.Position).Magnitude < 0.02,
++	"after another weapon in the middle of it the bottle is on"
++)
++expect(pieces(View:getModel()).Mag.Transparency < 0.1, "and to be seen")
++expect(select(1, Lantern.reading()) > 0.5, "and the lantern burns")
++local fires = 0
++for _, part in workspace:GetDescendants() do
++	if part.Name == "FL_LanternFire" then
++		fires += 1
++	end
++end
++expect(fires <= 1, "one flame is in one lantern, and there are %d", fires)
++
++-- ── the tube ────────────────────────────────────────────────────────────────
++
++round.give("FourthOfJuly")
++here = pieces(View:getModel())
++for _, name in { "Body", "Mag", "Crackers", "Spare1", "Spare2", "Spare3", "Trigger" } do
++	expect(here[name] ~= nil, "the Fourth of July has its %s", name)
++end
++run(1.5)
++share, blocked = covers()
++print(string.format("Fourth of July at the hip covers %.0f %% of the glass", share * 100))
++expect(not blocked, "at the hip nothing of the tube stands before the cross")
++round.picture("july_hip")
++SHOT("july_hip")
++Registry.find("WeaponController"):setAiming(true)
++run(1.2)
++round.picture("july_aim")
++SHOT("july_aim")
++Registry.find("WeaponController"):setAiming(false)
++run(0.6)
++local far = 0
++frame = 0
++watch(1.2, function()
++	frame += 1
++	yaw += if frame < 10 then 9 else 0
++	turnTo(yaw)
++	far = math.max(far, Porch.reading())
++end)
++expect(far > 8, "a turn swings the firecrackers %.0f degrees", far)
++run(1)
++
++local function rockets(): number
++	return me:GetAttribute(LA.SecondaryAmmo) or 0
++end
++local function reserve(): number
++	return me:GetAttribute(LA.SecondaryReserve) or 0
++end
++local function straps(): number
++	local now = pieces(View:getModel())
++	local count = 0
++	for i = 1, GunPieces.Spares do
++		count += if now[GunPieces.Spare .. i].Transparency < 0.5 then 1 else 0
++	end
++	return count
++end
++expect(straps() == 3, "with %d left there are %d on its back", reserve(), straps())
++live.behind(function()
++	return true
++end)
++local function shoot(name: string?): (number, number)
++	round.pull(0.1)
++	run(0.12)
++	expect(pieces(View:getModel()).Mag.Transparency > 0.9, "the rocket is gone out of the tube")
++	round.till(function()
++		if not reloading() then
++			key(Enum.KeyCode.R)
++		end
++		return reloading()
++	end, 3, "the tube is being loaded")
++	local out, seen = 0, 9
++	local stay = on("Mag")
++	frame = 0
++	round.during(reloading, 5, "the tube is loaded", function()
++		frame += 1
++		local part = pieces(View:getModel()).Mag
++		if part.Transparency < 0.5 then
++			-- How far before its place it is, along the barrel.
++			local before = stay.Position.Z - on("Mag").Position.Z
++			out = math.max(out, before)
++			seen = math.min(seen, frame)
++		end
++		if name and (frame == 14 or frame == 20 or frame == 36 or frame == 43 or frame == 52) then
++			round.picture(name .. frame)
++			SHOT(name .. frame)
++		end
++	end)
++	run(0.9)
++	return out, seen
++end
++local out = shoot("july_load")
++expect(out > 0.5, "the rocket is pushed in from the front (%.2f)", out)
++while reserve() > 4 do
++	shoot(nil)
++end
++expect(straps() == 3, "with %d left there are %d on its back", reserve(), straps())
++for want = 3, 1, -1 do
++	shoot(nil)
++	expect(
++		reserve() == want and straps() == want,
++		"with %d left there are %d on its back",
++		reserve(),
++		straps()
++	)
++end
++shoot(nil)
++expect(reserve() == 0 and straps() == 0, "with %d left there are %d on its back", reserve(), straps())
++round.picture("july_last")
++round.pull(0.1)
++run(2)
++expect(rockets() == 0 and Flames ~= nil, "and it is empty")
++round.ended()
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/server/physics.luau att/special/tree/tests/rig/server/physics.luau
 --- c80base/tests/rig/server/physics.luau	2026-12-28 15:29:34.000000000 +0000
-+++ att/special/tree/tests/rig/server/physics.luau	2026-12-28 16:19:09.529458910 +0000
-@@ -742,9 +742,8 @@
++++ att/special/tree/tests/rig/server/physics.luau	2026-12-28 16:21:07.334095217 +0000
+@@ -742,12 +742,12 @@
  		local b = a.root
  		local velocity: vector = a.velocity
  		local pushed = a.movers and movers(a, dt)
 -		if pushed then
 -			velocity = a.velocity
 -		end
-+		-- (A force has no say over what falls, and has changed how fast it does.)
++		-- (A force has changed how fast it is, and a frame's way is from what it was before that to what it is after.)
++		local was = if pushed then a.velocity else velocity
 +		velocity = a.velocity
  		velocity = create(velocity.X, max(velocity.Y - F.gravity * dt, -FALL_LIMIT), velocity.Z)
  		local at: vector = b.p
- 		local step: vector = (velocity + a.velocity) * 0.5 * dt
+-		local step: vector = (velocity + a.velocity) * 0.5 * dt
++		local step: vector = (velocity + was) * 0.5 * dt
+ 		if not b.collide then
+ 			-- Nothing holds it: does any other part of it stand on something?
+ 			for _, other in a.parts do
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/wire/special.luau att/special/tree/tests/rig/wire/special.luau
+--- c80base/tests/rig/wire/special.luau	1970-01-01 00:00:00.000000000 +0000
++++ att/special/tree/tests/rig/wire/special.luau	2026-12-28 16:25:22.865450848 +0000
+@@ -0,0 +1,217 @@
++--[[
++	special — the round the scenes `special_*` begin with: the real server with the two weapons out of a game pass in its
++	place (scenarios/special_lib.luau), Ana on the glass and `others` beside her, a wave that has begun, and nobody
++	who bites. boot=0.
++
++	    local round = loadchunk(readfile(CFG.rig .. "/wire/special.luau"), "=special")()(E, CFG, { others = { "Ben" } })
++	    round.give("Lamplighter", ammo?, who?)     -- in Ana's hands and drawn, or in somebody else's
++	    Registry = round.registry                  -- a file loaded has globals of its own
++	    round.others, round.live, round.server, round.till(f, seconds, what), round.pieces(model)
++]]
++
++return function(E: any, CFG: any, options: any)
++	local X = CFG.extra
++	local live = loadchunk(readfile(CFG.rig .. "/wire/live.luau"), "=tests/rig/wire/live.luau")()(
++		E,
++		CFG,
++		{ map = X.map, studio = true }
++	)
++	local lib =
++		loadchunk(readfile(CFG.here .. "/../scenarios/special_lib.luau"), "=special_lib")()(live.server)
++	lib.on = true
++	loadchunk(readfile(CFG.rig .. "/wire/eyes.luau"), "=tests/rig/wire/eyes.luau")()()
++	live.start()
++	live.join()
++	expect(E.boot() ~= nil, "the client came up")
++	Registry = require(moduleAt("shared/Util/Registry"))
++	local Weapons = require(moduleAt("shared/Config/WeaponConfig"))
++	local GunPieces = require(moduleAt("shared/Util/GunPieces"))
++	local server = live.server
++	local w, h = ui.viewport()
++	local round: any = { live = live, server = server, lib = lib, others = {}, registry = Registry }
++
++	function round.till(f, seconds: number, what: string)
++		for _ = 1, seconds * 10 do
++			if f() then
++				return true
++			end
++			run(0.1)
++		end
++		return expect(false, "after %d s still not: %s", seconds, what)
++	end
++	run(4)
++	if Registry.find("SplashController"):isRunning() then
++		input.down(w / 2, h / 2)
++		run(0.07)
++		input.up()
++	end
++	round.till(function()
++		return Registry.find("MainMenuController"):page() == "Root"
++	end, 40, "the menu")
++	for _, name in options.others or {} do
++		table.insert(
++			round.others,
++			live.behind(function()
++				return server.join(name)
++			end)
++		)
++	end
++	local all = { live.ana, table.unpack(round.others) }
++	live.behind(function()
++		server.wait(1)
++		for _, c in all do
++			c.fire("RequestMode", "Classic")
++		end
++		server.till(function()
++			for _, c in all do
++				c.fire("CastMapVote", X.map or "Zombieville")
++			end
++			server.wait(0.5)
++			for _, c in all do
++				if not c.root() then
++					return false
++				end
++			end
++			return true
++		end, 90, "a round begins")
++		return true
++	end)
++	round.till(function()
++		return me.Character ~= nil and workspace:GetAttribute("FL_RoundState") == "InProgress"
++	end, 60, "a round")
++	live.behind(function()
++		server.till(function()
++			for _, c in all do
++				c.fire("SetReady", true)
++			end
++			server.wait(1)
++			return server.attr("FL_WavePhase") == "Active"
++		end, 120, "a wave")
++		local checks = server.use("checks")
++		checks.switch("God:on")
++		checks.switch("Calm:on")
++		for _, body in server.K.infected() do
++			body.model:Destroy()
++		end
++		return true
++	end)
++	run(3)
++
++	function round.give(id: string, ammo: number?, who: any?)
++		live.behind(function()
++			local c = who or live.ana
++			server.service("InventoryService"):giveWeapon(c.player, id, ammo)
++			if who then
++				c.switch(Weapons.get(id).slot)
++			end
++			return true
++		end)
++		if not who then
++			run(0.2)
++			key(if Weapons.get(id).slot == "Primary" then Enum.KeyCode.One else Enum.KeyCode.Two)
++		end
++		run(1.4)
++	end
++	function round.pieces(model: any): { [string]: any }
++		local out = {}
++		for _, part in model and model:GetDescendants() or {} do
++			local name = part:GetAttribute(GunPieces.Attribute)
++			if name then
++				out[name] = part
++			elseif part:IsA("BasePart") and string.sub(part.Name, -5) == "_Body" then
++				out.Body = part
++			end
++		end
++		return out
++	end
++	function round.pull(seconds: number)
++		input.down(w / 2, h / 2)
++		run(seconds)
++		input.up()
++	end
++	-- Every frame of so many seconds, with something looked at after each.
++	function round.watch(seconds: number, f)
++		for _ = 1, math.ceil(seconds * 30) do
++			run(1 / 30)
++			f()
++		end
++	end
++
++	-- The same for as long as `on` says so, and not for longer than `most` seconds.
++	function round.during(on, most: number, what: string, f)
++		for _ = 1, most * 30 do
++			run(1 / 30)
++			f()
++			if not on() then
++				return true
++			end
++		end
++		return expect(false, "after %d s it is still not over: %s", most, what)
++	end
++
++	--[[ What stands before the camera of what these two weapons bring, as a file: look=<folder> on the command line.
++	     The engine of this test draws nothing in three dimensions; whoever wants to see it draws it from this. ]]
++	function round.picture(name: string, more: any?)
++		if not X.look then
++			return
++		end
++		local camera = workspace.CurrentCamera
++		local out: any = {
++			camera = { camera.CFrame:GetComponents() },
++			fov = camera.FieldOfView,
++			parts = {},
++			lights = {},
++			more = more,
++		}
++		local function add(part: any)
++			for _, child in part:GetChildren() do
++				if child:IsA("PointLight") and child.Enabled and child.Brightness > 0 then
++					local at, color = part.Position, child.Color
++					table.insert(
++						out.lights,
++						{ at.X, at.Y, at.Z, color.R, color.G, color.B, child.Brightness, child.Range }
++					)
++				end
++			end
++			if part.Transparency >= 0.98 or part.Position.Y < -1000 then
++				return
++			end
++			local size, color = part.Size, part.Color
++			table.insert(out.parts, {
++				name = part.Name,
++				size = { size.X, size.Y, size.Z },
++				at = { part.CFrame:GetComponents() },
++				color = { color.R, color.G, color.B },
++				clear = part.Transparency,
++				glows = part.Material == Enum.Material.Neon,
++				shape = if part:IsA("Part") then part.Shape.Name else "Mesh",
++			})
++		end
++		local roots = { Registry.find("ViewmodelController"):getModel() or camera, camera }
++		for _, each in { "FL_LampFlames", "FL_Fireworks" } do
++			table.insert(roots, workspace:FindFirstChild(each))
++		end
++		for _, other in game:GetService("Players"):GetPlayers() do
++			if other ~= me and other.Character then
++				table.insert(roots, other.Character)
++			end
++		end
++		local seen = {}
++		for _, root in roots do
++			for _, part in root:GetDescendants() do
++				if part:IsA("BasePart") and not seen[part] then
++					seen[part] = true
++					add(part)
++				end
++			end
++		end
++		writefile(string.format("%s/%s.json", X.look, name), jsonencode(out))
++	end
++
++	function round.ended()
++		for _, line in live.errors() do
++			expect(false, "the server: %s", line)
++		end
++	end
++	return round
++end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/worlds/special_worlds.luau att/special/tree/tests/rig/worlds/special_worlds.luau
+--- c80base/tests/rig/worlds/special_worlds.luau	1970-01-01 00:00:00.000000000 +0000
++++ att/special/tree/tests/rig/worlds/special_worlds.luau	2026-12-28 16:29:10.810543836 +0000
+@@ -0,0 +1,209 @@
++--[[
++	special_worlds — the two weapons out of a game pass (Shared/Util/NewGuns, PassConfig) in a profile that goes round:
++	from a server with their file to one of an older build, or of this one without the file, and home. The build that
++	brought the five guns before them knows the copy those are kept in and writes it again with nothing in it but the
++	five, so these two have one of their own (ProfileService, "A GUN THAT IS NOT THERE TODAY").
++
++	It has no stores and no servers of its own: special_worlds.py puts it behind those of saving_worlds.luau.
++]]
++
++local LIST = { "Economy/ProfileService" }
++local FIVE = { "MAC10", "P90", "DesertEagle", "LeverAction", "Crossbow" }
++local ALL = { "MAC10", "P90", "DesertEagle", "LeverAction", "Crossbow", "Lamplighter", "FourthOfJuly" }
++
++-- A server of a build, with the guns that are in its files.
++local function server(build: string, guns: { string }): any
++	return world(build, LIST, function(made)
++		local ok, new = pcall(function()
++			return E.require(made.find("ReplicatedStorage/Shared/Util/NewGuns"))
++		end)
++		if ok and new then
++			new.settle(guns)
++		end
++	end)
++end
++local function visit(w: any, id: number, f: ((any, any) -> ())?)
++	local player = w.join(id)
++	check("it loads on " .. w.build, ready(w, player) and not w.profiles:isDegraded(player))
++	if f then
++		f(w.profiles, player)
++	end
++	w.leave(player)
++	run(3)
++end
++local function kit(p: any, player: any, index: number): string
++	local loadout = p:getLoadouts(player)[index]
++	return loadout.Primary .. " " .. loadout.Secondary
++end
++-- Somebody with both passes, and one of the five beside them.
++local function own(id: number)
++	visit(server("new", ALL), id, function(p, player)
++		p:addDollars(player, 90000)
++		p:grantPass(player, "LamplighterPass")
++		p:grantPass(player, "FourthOfJulyPass")
++		p:grant(player, "LeverAction")
++		p:grant(player, "M4A1")
++		p:setLoadout(player, 1, { Primary = "Lamplighter", Secondary = "FourthOfJuly", Melee = "Knife" })
++		p:setLoadout(player, 2, { Primary = "LeverAction", Secondary = "FourthOfJuly", Melee = "Knife" })
++		p:setLoadout(player, 3, { Primary = "M4A1", Secondary = "M1911A1", Melee = "Knife" })
++		p:recordWeapons(player, { Lamplighter = 321, FourthOfJuly = 45, LeverAction = 700, M4A1 = 12 })
++		p:setActiveLoadout(player, 1)
++		check("it is taken", kit(p, player, 1) == "Lamplighter FourthOfJuly", kit(p, player, 1))
++	end)
++end
++local FIRST = { "Lamplighter FourthOfJuly", "LeverAction FourthOfJuly", "M4A1 M1911A1" }
++local function whole(what: string, p: any, player: any, kits: { string })
++	for index, wanted in kits do
++		check(what .. ": loadout " .. index, kit(p, player, index) == wanted, kit(p, player, index))
++	end
++	local spawn = p:activeLoadout(player)
++	check(
++		what .. ": in the hand",
++		spawn.Primary .. " " .. spawn.Secondary == kits[1],
++		spawn.Primary .. " " .. spawn.Secondary
++	)
++end
++local function kills(what: string, id: number)
++	local raw = profileOf(id)
++	check(what .. ": the kills of the lamp", raw.weaponKills.Lamplighter == 321, raw.weaponKills.Lamplighter)
++	check(what .. ": of the rocket", raw.weaponKills.FourthOfJuly == 45, raw.weaponKills.FourthOfJuly)
++	check(what .. ": of the rifle", raw.weaponKills.LeverAction == 700, raw.weaponKills.LeverAction)
++	check(what .. ": the passes", raw.passGrants.LamplighterPass and raw.passGrants.FourthOfJulyPass)
++end
++
++local older = {}
++for name in BUILDS do
++	if name ~= "new" then
++		table.insert(older, name)
++	end
++end
++table.sort(older)
++
++for at, build in older do
++	scene(build .. ": there and back, three times", function()
++		local id = 6000 + at
++		own(id)
++		for turn = 1, 3 do
++			for _ = 1, turn do
++				visit(server(build, FIVE), id, function(p, player)
++					local first = kit(p, player, 1)
++					check("a gun of that build is in the hand", first == "UMP45 M1911A1", first)
++					p:addDollars(player, 100)
++					p:recordWeapons(player, { UMP45 = 5 })
++				end)
++			end
++			visit(server("new", ALL), id, function(p, player)
++				whole(build .. " " .. turn, p, player, FIRST)
++			end)
++			kills(build .. " " .. turn, id)
++		end
++		check(
++			"what was done over there",
++			profileOf(id).weaponKills.UMP45 == 30,
++			profileOf(id).weaponKills.UMP45
++		)
++	end)
++
++	scene(build .. ": and over servers of this build without the file", function()
++		local id = 6100 + at
++		own(id)
++		for turn = 1, 2 do
++			visit(server(build, FIVE), id)
++			visit(server("new", if turn == 1 then FIVE else {}), id, function(p, player)
++				check("no lamp without the file", kit(p, player, 1) == "UMP45 M1911A1", kit(p, player, 1))
++				check("nor in the hand", p:activeLoadout(player).Primary == "UMP45")
++				check("and nobody reads its name", p:get(player).weaponKills.Lamplighter == nil)
++			end)
++			visit(server(build, FIVE), id)
++		end
++		visit(server("new", ALL), id, function(p, player)
++			whole(build .. " and none", p, player, FIRST)
++		end)
++		kills(build .. " and none", id)
++	end)
++
++	scene(build .. ": what somebody chooses over there stays", function()
++		local id = 6200 + at
++		own(id)
++		visit(server(build, FIVE), id, function(p, player)
++			p:setLoadout(player, 1, { Primary = "M4A1", Secondary = "M1911A1", Melee = "Knife" })
++		end)
++		visit(server("new", ALL), id, function(p, player)
++			whole(
++				build .. " chosen",
++				p,
++				player,
++				{ "M4A1 FourthOfJuly", "LeverAction FourthOfJuly", "M4A1 M1911A1" }
++			)
++			p:setLoadout(player, 1, { Primary = "UMP45", Secondary = "M1911A1", Melee = "Knife" })
++		end)
++		for _ = 1, 2 do
++			visit(server(build, FIVE), id)
++			visit(server("new", ALL), id, function(p, player)
++				check("what was put away stays away", kit(p, player, 1) == "UMP45 M1911A1", kit(p, player, 1))
++			end)
++		end
++	end)
++
++	scene(build .. ": somebody who has neither", function()
++		local id = 6300 + at
++		visit(server(build, FIVE), id, function(p, player)
++			p:addDollars(player, 500)
++			p:grant(player, "M4A1")
++			p:setLoadout(player, 1, { Primary = "M4A1", Secondary = "M1911A1", Melee = "Knife" })
++		end)
++		local before = profileOf(id)
++		visit(server("new", ALL), id, function(p, player)
++			p:setLoadout(player, 2, { Primary = "Lamplighter", Secondary = "FourthOfJuly", Melee = "Knife" })
++			local spawn = p:getLoadouts(player)[2]
++			check(
++				"neither is taken without a pass",
++				spawn.Primary == "UMP45" and spawn.Secondary == "M1911A1"
++			)
++		end)
++		local after = profileOf(id)
++		equal("the guns", after.owned, before.owned)
++		equal("the loadouts", after.loadouts, before.loadouts)
++	end)
++end
++
++scene("wrong types in the copy", function()
++	local id = 6400
++	own(id)
++	local base = profileOf(id)
++	local junk: { any } = {
++		5,
++		"text",
++		{ 1, 2 },
++		{ owned = 4, kills = "x", loadouts = true, goal = 7, grants = 3 },
++		{ kills = { Lamplighter = -4, FourthOfJuly = "many", M4A1 = 1e300, LeverAction = 9e9 } },
++		{ grants = { Nothing = true, BrickbattlerPack = "yes", LamplighterPass = 4 } },
++		{
++			loadouts = {
++				["1"] = {
++					Primary = 5,
++					Secondary = { gun = "M4A1", instead = "M1911A1" },
++					Melee = { gun = {} },
++				},
++				["2"] = "x",
++				x = 1,
++			},
++		},
++		{ goal = "Lamplighter", callsign = 9 },
++	}
++	for at, value in junk do
++		local record = decode(jsonencode(base))
++		record.smith.guns.Keepsakes.arms7 = value
++		putProfile(6400 + at, record)
++		visit(server("new", ALL), 6400 + at, function(p, player)
++			whole("junk " .. at, p, player, FIRST)
++		end)
++		kills("junk " .. at, 6400 + at)
++	end
++end)
++
++for _, warning in E.warnings do
++	print("  warned x" .. warning.count .. ": " .. warning.message)
++end
++print(string.format("%d right, %d wrong, %d errors", passed, failed, #S.errors))
++exit(if failed == 0 and #S.errors == 0 then 0 else 1)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/worlds/special_worlds.py att/special/tree/tests/rig/worlds/special_worlds.py
+--- c80base/tests/rig/worlds/special_worlds.py	1970-01-01 00:00:00.000000000 +0000
++++ att/special/tree/tests/rig/worlds/special_worlds.py	2026-12-28 16:24:33.005806273 +0000
+@@ -0,0 +1,56 @@
++#!/usr/bin/env python3
++"""Runs special_worlds.luau: the two weapons out of a game pass, in profiles that go between servers of this build and older ones.
++
++    python3 -I tests/rig/worlds/special_worlds.py [--rig FOLDER] [name=FOLDER ...]
++
++The stores and the servers are those of saving_worlds.luau, up to its first scene. The older build is one
++that was published without them, out of git; where there is no git, give one or more as name=FOLDER.
++Exit 0 when everything is right, with events that run their handlers at once and with ones that defer them.
++"""
++import io
++import pathlib
++import subprocess
++import sys
++import tarfile
++import tempfile
++
++HERE = pathlib.Path(__file__).resolve()
++TREE = HERE.parents[3]
++# The first of them that knows how to keep a gun it has not got is given by name: it is newer than 80a.
++BUILDS = {"a80": "a743840"}
++ENDS = "-- ── 1. an old profile"
++
++
++def main() -> int:
++    args = sys.argv[1:]
++    rig = HERE.parents[1]
++    if "--rig" in args:
++        at = args.index("--rig")
++        rig = pathlib.Path(args[at + 1])
++        del args[at : at + 2]
++    with tempfile.TemporaryDirectory() as folder:
++        builds = list(args)
++        if not builds:
++            for name, commit in BUILDS.items():
++                made = subprocess.run(
++                    ["git", "-C", str(TREE), "archive", commit, "src", "default.project.json"],
++                    capture_output=True,
++                    check=True,
++                )
++                into = pathlib.Path(folder) / name
++                tarfile.open(fileobj=io.BytesIO(made.stdout)).extractall(into, filter="data")
++                builds.append(f"{name}={into}")
++        servers, found, _ = (HERE.parent / "saving_worlds.luau").read_text().partition(ENDS)
++        assert found, "saving_worlds.luau has no first scene any more"
++        both = pathlib.Path(folder) / "special_worlds.luau"
++        both.write_text(servers + "do\n" + HERE.with_suffix(".luau").read_text() + "end\n")
++        worst = 0
++        for events in ("immediate", "deferred"):
++            print(f"── events {events} ──", flush=True)
++            done = subprocess.run(["luaurun", str(both), str(rig), str(TREE), events, *builds])
++            worst = max(worst, abs(done.returncode))
++        return min(worst, 1)
++
++
++if __name__ == "__main__":
++    sys.exit(main())
