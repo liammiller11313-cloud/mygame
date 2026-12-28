@@ -17,7 +17,11 @@ X, ZW = WU - .020, ZT - .020
 SEAMS = [((-X, Y1, SEAM + .02), (-X, Y1, ZW)), ((X, Y1, SEAM + .02), (X, Y1, ZW)), ((-X, Y1, ZW), (X, Y1, ZW)), ((-X, Y0, SEAM + .02), (-X, Y0, ZW)), ((X, Y0, SEAM + .02), (X, Y0, ZW)), ((-.085, SY, ZT), (.085, SY, ZT)), ((-.088, SY, ZT), (-.088, SY + .115, ZT)), ((.088, SY, ZT), (.088, SY + .115, ZT)),
          ((-.062, .672, ZT), (-.062, .798, ZT)), ((.062, .672, ZT), (.062, .798, ZT)), ((-.07, WY + WD, ZB), (.07, WY + WD, ZB)), ((-WX, .12, ZB), (-WX, -.05, ZB)), ((WX, .12, ZB), (WX, -.05, ZB)), ((-.076, .79, ZB), (-.075, .79, ZB)), ((.075, .79, ZB), (.076, .79, ZB))]
 def heat(m, p, seed=7):
-    d = np.min([to_line(p, *q) for q in SEAMS], 0) + .006 * nz(p, 30, 3, seed); a = 1 - S(d, .012, .050); m.c = mix(m.c, (.150, .092, .048), .62 * a * S(d, .016, .024)); m.c = mix(m.c, (.060, .072, .125), .60 * (1 - S(np.abs(d - .034), .004, .011))); m.c = mix(m.c, (.215, .205, .190), .60 * (1 - S(d, .008, .018))); m.r = mix(m.r, .42, .5 * a)
+    d = np.min([to_line(p, *q) for q in SEAMS], 0) + .013 * nz(p, 13, 3, seed) + .004 * nz(p, 50, 2, seed + 1); a = 1 - S(d, .012, .050); u = np.clip(.45 + .8 * nz(p, 6, 2, seed + 2), 0, 1); m.c = mix(m.c, (.150, .092, .048), .55 * u * a * S(d, .016, .024)); m.c = mix(m.c, (.060, .070, .110), .50 * u * (1 - S(np.abs(d - .034), .004, .014))); m.c = mix(m.c, (.215, .205, .190), .60 * (1 - S(d, .008, .018))); m.r = mix(m.r, .42, .5 * a)
+# the folds: round, so the renderer sees no edge there, and hands, holsters and shelves have found them all the same
+FOLDS = [((s * (WU - .010), Y0, ZT - .010), (s * (WU - .010), Y1, ZT - .010)) for s in (1, -1)] + [((s * (WL - .008), Y0, ZB + .008), (s * (WL - .008), Y1, ZB + .008)) for s in (1, -1)] + [((s * (WX - .007), WY + t * (WD - .007), WZ), (s * (WX - .007), WY + t * (WD - .007), ZB)) for s in (1, -1) for t in (1, -1)]
+def folds(p, seed):
+    d = np.min([to_line(p, *q) for q in FOLDS], 0); w = .55 + .75 * nz(p, (9, 5, 9), 4, seed, gain=.6) + .30 * nz(p, 45, 3, seed + 1); return S(.0215 + .010 * w - d, .0, .0085) * S(w, .12, .62)
 RUBBED = [((0, Y1, ZT), (.26, .05, .05), .95), ((0, Y0, ZT), (.26, .05, .05), .75), ((WU, .17, .43), (.05, .20, .085), .55), ((0, KY - .2, ZT), (.05, .30, .03), .60), ((0, .02, -.02), (.20, .24, .16), .70), ((0, .03, WZ), (.20, .24, .035), .80), ((0, .60, ZB), (.22, .32, .035), .70), ((-WU, .55, .52), (.03, .30, .04), .5), ((WU, .62, ZB + .05), (.03, .22, .05), .45)]
 def sheet(colour, seed, wear=1.0, dirt=.6, scratches=34, rub=1.0, along=(0, 1, 0), welded=True, corner=1.0, patch=1.0):
     """Gray phosphate on folded sheet: a crystal grain, faintly wavy where the press let it go; thin and silky where hands and slings pass; steel at the corners, in patches and not as a drawn line; a breath of rust where it was left wet."""
@@ -29,8 +33,9 @@ def sheet(colour, seed, wear=1.0, dirt=.6, scratches=34, rub=1.0, along=(0, 1, 0
         for c, r, q in RUBBED if rub else []: d = blob(p, c, r); a = np.clip(d * (.55 + .60 * nz(p, 34, 4, seed + 11, gain=.6)) + .75 * g.halo[k] * d, 0, 1) * q * rub; m.c = mix(m.c, np.asarray(STEEL) * .62, a); m.r = mix(m.r, .31, .8 * a)
         su.line_wear(m, g, k, seed + 7, scratches, (.30, .295, .28), .55, (.015, .10)); su.line_wear(m, g, k, seed + 8, int(scratches * .5), (.25, .245, .235), .45, (.05, .22), along)
         e = S(1.25 * g.edge[k] * (.70 + .62 * nz(p, 38, 3, seed + 9) + .55 * nz(p, 7, 2, seed + 10)) + .30 * g.halo[k] * S(nz(p, 9, 3, seed + 14), 0, .8), .26, .66) * wear * corner; m.c = mix(m.c, STEEL, .94 * np.clip(e, 0, 1)); m.r = mix(m.r, .28, e); m.m = np.maximum(m.m, e)
-        # flakes: where it was knocked, the gray is through in one spot
-        q = nz(p, 27, 4, seed + 15, gain=.62) + .9 * g.halo[k]; a = S(q, 1.02, 1.14) * patch; m.c = mix(m.c, np.asarray(STEEL) * .85, .85 * a); m.r = mix(m.r, .34, a); m.h -= (.0004 * a).astype(f32)
+        if rub: a = folds(p, seed + 20) * .86 * rub; m.c = mix(m.c, A(*STEEL) * .90, a); m.r = mix(m.r, .27, a); m.m = np.maximum(m.m, a)
+        # flakes: where it was knocked, the gray is through in one spot, mostly beside an edge
+        q = nz(p, 48, 4, seed + 15, gain=.66) + 1.3 * g.halo[k] + .35 * nz(p, 5, 2, seed + 16); a = S(q, 1.16, 1.24) * patch; m.c = mix(m.c, np.asarray(STEEL) * .85, .85 * a); m.r = mix(m.r, .34, a); m.h -= (.0004 * a).astype(f32)
         su.rust(m, p, .30, seed + 4, 19); su.grime(m, g, k, p, dirt, (.026, .021, .016)); return m
     return tell(f, 'phosphate')
 def over(f0, *then):
@@ -53,10 +58,10 @@ def words(items, where, filled=(.42, .41, .37), worn=.55, deep=.0024, size=(1.2,
     for i, (t, at, h) in enumerate(items): mk.text(cv, t, at, h, middle=True, w=h * .088, seed=seed + i, unsteady=.9)
     return mk.cut(cv, where, deep, .14, filled, worn)
 left = lambda y, z, w=WU: mk.flat((-w, y, z), LEFT); right = lambda y, z, w=WU: mk.flat((w, y, z), RIGHT)
-MAKER = words([('NORTH 4 WORKS', (0, .0290), .0380), ('SMG CAL .45', (-.0400, -.0290), .0330), ('LOT 0610', (.1720, -.0290), .0330)], left(.420, .4370), seed=3)
+MAKER = words([('NORTH 4 WORKS', (0, .0520), .0370), ('SMG CAL .45', (0, 0), .0320), ('LOT 0610', (0, -.0500), .0320)], left(.340, .4360), seed=3)
 PROOF = mk.Canvas(-.06, .06, -.05, .05); mk.drawing(PROOF, 'anchor', (0, 0), .052, .0036)
 SERIAL = words([('417', (0, 0), .0360)], right(.560, .4350), seed=9)
-LEVER = words([('ONE', (-.0980, .0000), .0290), ('ALL', (.1370, .0000), .0290)], left(SEL[0], SEL[1], WL), filled=(.62, .60, .54), worn=.25, size=(.6, .2), seed=12)
+LEVER = words([('ONE', (-.0980, .0000), .0290), ('ALL', (.1560, .0000), .0290)], left(SEL[0], SEL[1], WL), filled=(.62, .60, .54), worn=.25, size=(.6, .2), seed=12)
 TALLY = mk.Canvas(-.09, .09, -.14, .14); [TALLY.stroke([(-.052 + i * .0165 + e, .036), (-.055 + i * .0165 - e, -.008 + e)], .0030, .0016, 1, True) for i, e in enumerate((.001, -.001, .002, 0))]; TALLY.stroke([(-.066, .002), (.012, .030)], .0030, .0014, 1, True); [TALLY.stroke([(.026 + i * .017, .034), (.024 + i * .017, -.006 - e)], .0030, .0016, 1, True) for i, e in enumerate((.002, -.003))]
 
 upper = over(sheet((.082, .086, .084), 3), MAKER, SERIAL, mk.cut(PROOF, left(.7450, .4400), .0022, .14), sooty(lambda p: S(p[:, 1], .74, Y1) * S(np.abs(p[:, 2] - B), .20, .05), .42, 5), sooty(lambda p: (p[:, 0] > .10) * blob(p, (WU, PORT[0] - .02, .44), (.1, .075, .055)), .55, 8))
@@ -87,7 +92,7 @@ IDTEXT = mk.Canvas(-.14, .14, -.05, .05); mk.text(IDTEXT, 'NORTH 4', (-.0360, .0
 tell(idplate, 'stainless')
 def post(g, k):
     """Nail polish, put on thick and chipped at its top."""
-    p = g.P[k]; m = su.phosphate(g, k, 111, 1.0, .6); z = p[:, 2]; a = S(z + .004 * nz(p, 60, 2, 112), .6240, .6280) * (1 - S(nz(p, 60, 3, 113) + .5 * g.edge[k], .85, 1.0)); m.c = mix(m.c, POLISH, a); m.m *= 1 - a; m.r = mix(m.r, .22, a); m.h += (.0009 * a).astype(f32); return m
+    p = g.P[k]; m = su.phosphate(g, k, 111, 1.0, .6); z = p[:, 2]; a = S(z + .004 * nz(p, 60, 2, 112), .6240, .6280) * (1 - S(nz(p, 60, 3, 113), .80, .95)); m.c = mix(m.c, POLISH, a); m.m *= 1 - a; m.r = mix(m.r, .22, a); m.h += (.0009 * a).astype(f32); return m
 tell(post, 'polymer', POLISH)
 
 # ── barrel, bolt, magazine ───────────────────────────────────────────────────
@@ -95,19 +100,22 @@ def scorched(m, p, q=.6): a = S(p[:, 1] + .03 * nz(p, 9, 3, 121), .93, MUZ) * q;
 def thread(g, k):
     p, n = g.P[k], g.N[k]; r = np.hypot(p[:, 0], p[:, 2] - B); m = su.bright(g, k, 123, .50, .6, .5, 20, stain=.8); c = S(r, .0635, .0690); wear_ = .5 + .55 * nz(p, 13, 3, 124); m.c = mix(m.c, BLACK, .86 * (1 - S(r, .0625, .0665))); m.c = mix(m.c, (.46, .445, .41), .60 * c * np.clip(wear_, 0, 1)); m.r = mix(m.r, .30, c); scorched(m, p, .45); return m
 tell(thread, 'bright')
-def barrel(g, k): p = g.P[k]; m = su.blued(g, k, 127, 1.5, 1.1, .6, 30); scorched(m, p, .8); su.soot(m, p, S(p[:, 1], MUZ - .03, MUZ + .004) * .7); return m
+def gray(m, much=.62):
+    """Blue that the years have taken the blue out of."""
+    m.c = mix(m.c, np.repeat(m.c.mean(1, keepdims=True), 3, 1) * A(1.03, 1.0, .97), much)
+def barrel(g, k): p = g.P[k]; m = su.blued(g, k, 127, 1.6, 1.1, .6, 30); gray(m); scorched(m, p, .8); su.soot(m, p, S(p[:, 1], MUZ - .03, MUZ + .004) * .7); return m
 tell(barrel, 'blued')
 collar = over(sheet((.055, .057, .060), 131, 1.0, .9, 10, 0, welded=False), sooty(lambda p: np.ones(len(p)), .25, 13))
 crown = over(L('cutout', seed=133), lambda m, g, k: scorched(m, g.P[k], .7), sooty(lambda p: S(.050 - np.hypot(p[:, 0], p[:, 2] - B), -.004, .010), .8, 14))
 def knob(g, k):
     """Fluted for wet fingers, all its crests bright; its top polished by thumbs."""
-    p, n = g.P[k], g.N[k]; d = p[:, :2] - np.array([0, KY], f32); r = np.hypot(*d.T); m = su.blued(g, k, 141, 1.35, 1.25, .5, 30); a = np.arctan2(d[:, 1], d[:, 0]) * KR; w = S(1 - np.abs(n[:, 2]), .55, .8) * S(p[:, 2], .5830, .5860) * (1 - S(p[:, 2], .6620, .6650)) * S(r, KR - .006, KR - .003); t = np.abs(su.frac(a / (2 * math.pi * KR / 30)) - .5) * 2; low = S(t, .55, .9) * w; m.h -= (.0044 * low).astype(f32)
+    p, n = g.P[k], g.N[k]; d = p[:, :2] - np.array([0, KY], f32); r = np.hypot(*d.T); m = su.blued(g, k, 141, 1.4, 1.25, .5, 30); gray(m, .7); a = np.arctan2(d[:, 1], d[:, 0]) * KR; w = S(1 - np.abs(n[:, 2]), .55, .8) * S(p[:, 2], .5830, .5860) * (1 - S(p[:, 2], .6620, .6650)) * S(r, KR - .006, KR - .003); t = np.abs(su.frac(a / (2 * math.pi * KR / 30)) - .5) * 2; low = S(t, .55, .9) * w; m.h -= (.0044 * low).astype(f32)
     m.c = mix(m.c, BLACK, .75 * low); m.c = mix(m.c, STEEL, .62 * (1 - S(t, .25, .55)) * w * np.clip(.65 + .6 * nz(p, 20, 3, 142), 0, 1)); q = S(n[:, 2], .7, .9) * S(p[:, 2], .66, .67); m.c = mix(m.c, STEEL, .55 * q * np.clip(.6 + .7 * nz(p, 18, 3, 143), 0, 1)); m.r = mix(m.r, .26, .5 * q); return m
 tell(knob, 'blued')
 bolt = over(L('bright', seed=151, light=.92, stain=.55, dirt=.7, scratches=60, wear=1.1), sooty(lambda p: S(p[:, 1], .10, BREECH), .45, 15))
 def mag(g, k):
     """Once blue, now gray along both sides where the well has drawn it a hundred times; brass behind seven round windows, every ten counted."""
-    p, n = g.P[k], g.N[k]; m = su.blued(g, k, 161, 1.9, 1.15, .7, 44, (0, 0, 1), .45); w = S(np.abs(n[:, 0]), .7, .9); z = p[:, 2]; run = nz(V(p[:, 1] * 95, z * 3.0, p[:, 0] * 95), 1, 3, 162); a = S(run + .45 * nz(p, 7, 3, 163), .10, .85) * (1 - S(z, WZ - .02, WZ + .05) * .3) * S(z, MAGLOW + .02, -.55); m.c = mix(m.c, (.205, .200, .190), .62 * a); m.r = mix(m.r, .33, .6 * a)
+    p, n = g.P[k], g.N[k]; m = su.blued(g, k, 161, 1.9, 1.15, .7, 44, (0, 0, 1), .45); gray(m, .60); w = S(np.abs(n[:, 0]), .7, .9); z = p[:, 2]; run = nz(V(p[:, 1] * 95, z * 3.0, p[:, 0] * 95), 1, 3, 162); a = S(run + .45 * nz(p, 7, 3, 163), .10, .85) * (1 - S(z, WZ - .02, WZ + .05) * .3) * S(z, MAGLOW + .02, -.55); m.c = mix(m.c, (.205, .200, .190), .62 * a); m.r = mix(m.r, .33, .6 * a)
     for i in range(6): c = -.455 - i * .092; d = np.hypot(p[:, 1] - WY, z - c); hole = S(.0140 - d, 0, .0022) * w; b = S(.0115 - d, 0, .0030) * w; m.c = mix(m.c, BLACK, hole); m.c = mix(m.c, A(.62, .40, .14) * (.40 + .60 * S(d, .0005, .0100))[:, None], b); m.h -= (.0030 * hole).astype(f32); m.r = mix(m.r, .28, hole)
     su.engrave(m, g, k, np.maximum(mk.on(COUNT, mk.flat((.077, WY, -.685), RIGHT))(g, k), mk.on(COUNT, mk.flat((-.077, WY, -.685), LEFT))(g, k)), .0020, .1); return m
 COUNT = mk.Canvas(-.10, .10, -.30, .30); [mk.text(COUNT, t, (.0300, .230 - i * .092), .0260, middle=True, w=.0027, unsteady=.6, seed=i) for i, t in ((1, '10'), (3, '20'), (5, '30'))]

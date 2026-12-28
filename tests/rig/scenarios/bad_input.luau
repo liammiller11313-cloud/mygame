@@ -242,6 +242,7 @@ return {
 		for _, c in { bad, good } do
 			c.fire("TourDone")
 			c.fire("ClaimDailyLogin")
+			c.fire("TakeGift", 1) -- while a season is on: its first lamp is lit for everybody
 		end
 		S.wait(3)
 		storm("in the menu")

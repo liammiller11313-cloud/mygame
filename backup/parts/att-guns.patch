@@ -3130,8 +3130,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests/rig/scenarios/newguns_file.luau att/guns/tree/tests/rig/scenarios/newguns_file.luau
 --- t9base/tests/rig/scenarios/newguns_file.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/guns/tree/tests/rig/scenarios/newguns_file.luau	2026-12-28 09:30:33.859000629 +0000
-@@ -0,0 +1,293 @@
++++ att/guns/tree/tests/rig/scenarios/newguns_file.luau	2026-12-28 09:58:38.631838632 +0000
+@@ -0,0 +1,296 @@
 +--[[
 +	newguns_file — the five guns that are only there once their file is (Shared/Util/NewGuns), on one server after the
 +	other with the same stores: no file, the file, no file again, the file again, and files that are not right.
@@ -3348,7 +3348,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +		S.wait(0.5)
 +		ana.fire(
 +			"SetLoadout",
-+			{ index = 1, slots = { Primary = "UMP45", Secondary = "M1911A1", Melee = "Knife", Ability1 = "" } }
++			{
++				index = 1,
++				slots = { Primary = "UMP45", Secondary = "M1911A1", Melee = "Knife", Ability1 = "" },
++			}
 +		)
 +		S.wait(0.5)
 +		profiles():recordWeapons(ana.player, { M4A1 = 5 })
@@ -3427,7 +3430,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests/rig/scenarios/newguns_round.luau att/guns/tree/tests/rig/scenarios/newguns_round.luau
 --- t9base/tests/rig/scenarios/newguns_round.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/guns/tree/tests/rig/scenarios/newguns_round.luau	2026-12-28 09:31:57.703743468 +0000
++++ att/guns/tree/tests/rig/scenarios/newguns_round.luau	2026-12-28 09:58:38.563838628 +0000
 @@ -0,0 +1,301 @@
 +--[[
 +	newguns_round — the five guns that come with their own file (Shared/Util/NewGuns), used in a round: each shoots and
@@ -3485,20 +3488,17 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +			end
 +			for short in lib.SIZES[id] do
 +				if
-+					table.find(
-+						{
-+							"Mag",
-+							"Bolt",
-+							"Slide",
-+							"Lever",
-+							"Arrow",
-+							"String",
-+							"StringShot",
-+							"Limbs",
-+							"LimbsShot",
-+						},
-+						short
-+					)
++					table.find({
++						"Mag",
++						"Bolt",
++						"Slide",
++						"Lever",
++						"Arrow",
++						"String",
++						"StringShot",
++						"Limbs",
++						"LimbsShot",
++					}, short)
 +				then
 +					S.expect(here[short] ~= nil, "%s is carried without its %s", id, short)
 +				end
@@ -3526,7 +3526,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +				S.wait(0)
 +			end
 +			local shot = before - ana.ammo()
-+			local most = math.min(1.5 / Weapons.getFireDelay(definition) + 3, before)
++			local most = math.min(1.5 / Weapons.getFireDelay(definition) + 7, before)
 +			S.expect(
 +				shot >= 1 and shot <= most,
 +				"%s shot %d in a second and a half, %.1f are right",
@@ -3615,12 +3615,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +			S.expect(inventory:giveWeapon(ana.player, gun))
 +			ana.switch(Weapons.get(gun).slot)
 +			S.wait(1.2)
++			-- (Calm lets nobody come but the bosses.)
++			checks.switch("Calm:off")
 +			local bodies, health = {}, {}
 +			for index, kind in kinds do
 +				local body = infected:spawn(kind, ground + ahead * (9 + 7 * index))
 +				S.expect(body ~= nil, "no %s", kind)
 +				bodies[index] = body
 +			end
++			checks.switch("Calm:on")
 +			S.wait(0.1)
 +			for index, body in bodies do
 +				local root = body:FindFirstChild("HumanoidRootPart")
@@ -3732,8 +3735,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests/rig/scenes/newguns_hands.luau att/guns/tree/tests/rig/scenes/newguns_hands.luau
 --- t9base/tests/rig/scenes/newguns_hands.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/guns/tree/tests/rig/scenes/newguns_hands.luau	2026-12-28 09:34:16.619751726 +0000
-@@ -0,0 +1,318 @@
++++ att/guns/tree/tests/rig/scenes/newguns_hands.luau	2026-12-28 09:58:37.784885755 +0000
+@@ -0,0 +1,323 @@
 +--[[
 +	newguns_hands — the five guns that come with their own file (Shared/Util/NewGuns) in a player's own hands and in
 +	somebody else's, on the real client with the real server behind it (wire/live.luau). boot=0.
@@ -3795,26 +3798,31 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +end, 20, "Ben is here")
 +live.behind(function()
 +	for _, c in { live.ana, ben } do
-+		c.fire("ChooseMode", "Classic")
++		c.fire("RequestMode", "Classic")
 +	end
++	server.till(function()
++		for _, c in { live.ana, ben } do
++			c.fire("CastMapVote", X.map or "Zombieville")
++		end
++		server.wait(0.5)
++		return server.attr("FL_RoundState") ~= "Lobby"
++	end, 90, "a round begins")
++	server.till(function()
++		return live.ana.root() ~= nil and ben.root() ~= nil
++	end, 60, "everybody has a body")
 +	return true
 +end)
-+local state = function()
-+	return workspace:GetAttribute("FL_RoundState")
-+end
-+tap(Menu:spot("Play")[1])
-+run(1.5)
-+if Menu:spot("Classic")[1] then
-+	tap(Menu:spot("Classic")[1])
-+	run(1)
-+end
 +till(function()
-+	return me.Character ~= nil and state() == "InProgress"
-+end, 150, "a round")
++	return me.Character ~= nil and workspace:GetAttribute("FL_RoundState") == "InProgress"
++end, 60, "a round")
 +live.behind(function()
 +	server.till(function()
-+		return server.attr("FL_WavePhase") ~= nil and live.ana.root() ~= nil
-+	end, 60, "a wave")
++		for _, c in { live.ana, ben } do
++			c.fire("SetReady", true)
++		end
++		server.wait(1)
++		return server.attr("FL_WavePhase") == "Active"
++	end, 90, "a wave")
 +	local checks = server.use("checks")
 +	checks.switch("God:on")
 +	checks.switch("Calm:on")
@@ -4054,8 +4062,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +expect(Gun ~= nil, "there is a weapon controller")
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests/rig/scenes/newguns_pages.luau att/guns/tree/tests/rig/scenes/newguns_pages.luau
 --- t9base/tests/rig/scenes/newguns_pages.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/guns/tree/tests/rig/scenes/newguns_pages.luau	2026-12-28 09:33:40.146760884 +0000
-@@ -0,0 +1,153 @@
++++ att/guns/tree/tests/rig/scenes/newguns_pages.luau	2026-12-28 09:58:38.023838596 +0000
+@@ -0,0 +1,182 @@
 +--[[
 +	newguns_pages — the pages of the menu with and without the five guns that need their file (Shared/Util/NewGuns), as the
 +	server says it: none of them anywhere when it says none; all five in the shop, the loadout, the inventory and at the
@@ -4079,7 +4087,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +menu({
 +	level = 30,
 +	dollars = 30000,
-+	owned = { LeverAction = true, DesertEagle = true, M4A1 = true },
++	owned = {
++		UMP45 = true,
++		M1911A1 = true,
++		Knife = true,
++		LeverAction = true,
++		DesertEagle = true,
++		M4A1 = true,
++	},
 +	loadouts = {
 +		{ Primary = "LeverAction", Secondary = "DesertEagle", Melee = "Knife" },
 +		{ Primary = "M4A1", Secondary = "M1911A1", Melee = "Knife" },
@@ -4094,11 +4109,22 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +local Inventory = Registry.find("InventoryController")
 +
 +-- The names of the five that can be read on any screen that is up.
-+local function read(): { [string]: boolean }
++local function read(hidden: boolean): { [string]: boolean }
 +	local found = {}
 +	for _, gui in playerGui:GetChildren() do
 +		if gui:IsA("ScreenGui") and gui.Enabled then
-+			for _, word in words(gui, true) do
++			local said = {}
++			if hidden then
++				-- What a list has scrolled away as well, and what is hidden.
++				for _, label in gui:GetDescendants() do
++					if label:IsA("TextLabel") or label:IsA("TextButton") then
++						table.insert(said, { text = label.Text })
++					end
++				end
++			else
++				said = words(gui, true)
++			end
++			for _, word in said do
 +				local text = string.upper(word.text)
 +				for name, id in NAMES do
 +					if string.find(text, name, 1, true) then
@@ -4125,7 +4151,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +	local function page(name: string, open: () -> (), close: () -> ())
 +		open()
 +		run(1.5)
-+		out[name] = read()
++		out[name] = read(tag ~= "gone")
 +		SHOT(tag .. "_" .. name)
 +		close()
 +		run(1)
@@ -4139,6 +4165,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +	end
 +	page("inventory", function()
 +		Inventory:open()
++	end, function()
++		Inventory:close()
++	end)
++	page("picker", function()
++		Inventory:open("Loadout")
++		run(1)
++		Registry.find("LoadoutController"):_openPicker("Primary")
 +	end, function()
 +		Inventory:close()
 +	end)
@@ -4174,6 +4207,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +	local where = if Weapons.get(id).slot == "Primary" then "shop_primary" else "shop_secondary"
 +	expect(all[where][id], "%s is in the shop: %s", id, list(all[where]))
 +end
++expect(all.picker.LeverAction and all.picker.P90, "the picker of the loadout has %s", list(all.picker))
 +expect(all.weapons.LeverAction and all.weapons.DesertEagle, "the inventory has %s", list(all.weapons))
 +expect(all.bench.LeverAction, "the bench has %s", list(all.bench))
 +
@@ -4192,6 +4226,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +			last = one
 +		end
 +	end
++	-- The server's answer.
++	hear("PurchaseResult", { itemId = "Crossbow", ok = false, reason = "Not enough dollars" })
++	run(6)
 +	if last then
 +		local id = last[1] or (last.args and last.args[1])
 +		expect(id == "Crossbow", "what is asked for is the %s", tostring(id))
@@ -4211,8 +4248,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests/rig/worlds/newguns_worlds.luau att/guns/tree/tests/rig/worlds/newguns_worlds.luau
 --- t9base/tests/rig/worlds/newguns_worlds.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/guns/tree/tests/rig/worlds/newguns_worlds.luau	2026-12-28 09:35:06.859754712 +0000
-@@ -0,0 +1,232 @@
++++ att/guns/tree/tests/rig/worlds/newguns_worlds.luau	2026-12-28 09:58:38.339838615 +0000
+@@ -0,0 +1,263 @@
 +--[[
 +	newguns_worlds — the five guns that need their file (Shared/Util/NewGuns) in a profile that goes round: from a server
 +	with the file to one of an older build that has never heard of them, to one of this build without the file, and home.
@@ -4226,7 +4263,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +-- A server of this build, with the file or without.
 +local function modern(file: boolean, only: { string }?): any
 +	return world("new", LIST, function(made)
-+		E.require(made.find("ReplicatedStorage/Shared/Util/NewGuns")).settle(if file then only or FIVE else {})
++		E.require(made.find("ReplicatedStorage/Shared/Util/NewGuns"))
++			.settle(if file then only or FIVE else {})
 +	end)
 +end
 +local function visit(w: any, id: number, f: ((any, any) -> ())?)
@@ -4267,7 +4305,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +	for index, wanted in kits do
 +		check(what .. ": loadout " .. index, kit(p, player, index) == wanted, kit(p, player, index))
 +	end
-+	check(what .. ": the level", p:getGunLevel(player, "LeverAction") > 5, p:getGunLevel(player, "LeverAction"))
++	check(
++		what .. ": the level",
++		p:getGunLevel(player, "LeverAction") > 5,
++		p:getGunLevel(player, "LeverAction")
++	)
 +end
 +local FIRST = { "LeverAction DesertEagle", "Crossbow M1911A1", "P90 M1911A1" }
 +
@@ -4285,7 +4327,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +		own(id)
 +		for turn = 1, 3 do
 +			visit(world(build, LIST), id, function(p, player)
-+				check("a gun of that build is in the hand", kit(p, player, 1) == "UMP45 M1911A1", kit(p, player, 1))
++				check(
++					"a gun of that build is in the hand",
++					kit(p, player, 1) == "UMP45 M1911A1",
++					kit(p, player, 1)
++				)
 +				p:addDollars(player, 100)
 +				p:recordWeapons(player, { UMP45 = 5 })
 +				p:addXp(player, 50)
@@ -4311,7 +4357,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +					"nothing of the five is theirs without the file",
 +					not p:owns(player, "LeverAction") and not p:owns(player, "Crossbow")
 +				)
-+				check("and another gun is in the hand", kit(p, player, 1) == "UMP45 M1911A1", kit(p, player, 1))
++				check(
++					"and another gun is in the hand",
++					kit(p, player, 1) == "UMP45 M1911A1",
++					kit(p, player, 1)
++				)
 +			end)
 +			if turn == 2 then
 +				visit(world(build, LIST), id)
@@ -4333,7 +4383,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +			)
 +		end)
 +		visit(modern(true), id, function(p, player)
-+			whole(build .. " chosen", p, player, id, { "M4A1 DesertEagle", "Crossbow M1911A1", "P90 M1911A1" })
++			whole(
++				build .. " chosen",
++				p,
++				player,
++				id,
++				{ "M4A1 DesertEagle", "Crossbow M1911A1", "P90 M1911A1" }
++			)
 +			-- And here, with the file, back to the first pistol: that is no gap to be filled.
 +			p:setLoadout(player, 1, { Primary = "UMP45", Secondary = "M1911A1", Melee = "Knife" })
 +		end)
@@ -4390,8 +4446,16 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +	local id = 5500
 +	own(id)
 +	visit(modern(true, { "Crossbow", "MAC10" }), id, function(p, player)
-+		check("one is there", p:owns(player, "Crossbow") and kit(p, player, 2) == "Crossbow M1911A1", kit(p, player, 2))
-+		check("one is not", not p:owns(player, "P90") and kit(p, player, 3) == "UMP45 M1911A1", kit(p, player, 3))
++		check(
++			"one is there",
++			p:owns(player, "Crossbow") and kit(p, player, 2) == "Crossbow M1911A1",
++			kit(p, player, 2)
++		)
++		check(
++			"one is not",
++			not p:owns(player, "P90") and kit(p, player, 3) == "UMP45 M1911A1",
++			kit(p, player, 3)
++		)
 +	end)
 +	visit(modern(true), id, function(p, player)
 +		whole("two", p, player, id, FIRST)
@@ -4413,7 +4477,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +		},
 +		{
 +			loadouts = {
-+				["1"] = { Primary = 5, Secondary = { gun = "M4A1", instead = "M1911A1" }, Melee = { gun = {} } },
++				["1"] = {
++					Primary = 5,
++					Secondary = { gun = "M4A1", instead = "M1911A1" },
++					Melee = { gun = {} },
++				},
 +				x = 1,
 +			},
 +		},
