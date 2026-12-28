@@ -1033,8 +1033,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenes/fix_dead.luau fix/results/tree/tests/rig/scenes/fix_dead.luau
 --- rel80a/tests/rig/scenes/fix_dead.luau	1970-01-01 00:00:00.000000000 +0000
-+++ fix/results/tree/tests/rig/scenes/fix_dead.luau	2026-12-28 11:13:45.345713253 +0000
-@@ -0,0 +1,53 @@
++++ fix/results/tree/tests/rig/scenes/fix_dead.luau	2026-12-28 11:17:15.541469208 +0000
+@@ -0,0 +1,62 @@
 +--[[
 +	fix_dead — a dead player is told when they are back, and told it once: by the death card while that is up, by the
 +	watch card from the moment it goes, and never by both.
@@ -1045,12 +1045,21 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +local function told(): (number, string)
 +	local count, where = 0, ""
 +	for _, screen in playerGui:GetChildren() do
-+		if screen:IsA("ScreenGui") and screen.Enabled then
-+			for _, word in words(screen) do
-+				if string.find(word.text, "NEXT%s+BREATHER") and word.object.TextTransparency < 0.9 then
-+					count += 1
-+					where ..= screen.Name .. " "
-+				end
++		if not (screen:IsA("ScreenGui") and screen.Enabled) then
++			continue
++		end
++		for _, label in screen:GetDescendants() do
++			if not label:IsA("TextLabel") or not string.find(label.Text, "NEXT BREATHER") then
++				continue
++			end
++			local at, up = label, label.TextTransparency < 0.9
++			while at ~= screen do
++				up = up and (not at:IsA("GuiObject") or at.Visible)
++				at = at.Parent
++			end
++			if up then
++				count += 1
++				where ..= screen.Name .. " "
 +			end
 +		end
 +	end

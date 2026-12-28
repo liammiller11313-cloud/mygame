@@ -2021,8 +2021,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenes/fix_near_back.luau fix/near/tree/tests/rig/scenes/fix_near_back.luau
 --- rel80a/tests/rig/scenes/fix_near_back.luau	1970-01-01 00:00:00.000000000 +0000
-+++ fix/near/tree/tests/rig/scenes/fix_near_back.luau	2026-12-28 11:05:07.548075745 +0000
-@@ -0,0 +1,181 @@
++++ fix/near/tree/tests/rig/scenes/fix_near_back.luau	2026-12-28 11:17:21.172119354 +0000
+@@ -0,0 +1,175 @@
 +--[[
 +	fix_near_back — how a special goes back (Config/InfectedPoses, `back`): a Charger, a Hunter, a Jockey and a Tongue
 +	of fifteen parts and one of six walk backwards at the speed they do it with, and to a side, with their faces to whoever they look
@@ -2058,28 +2058,22 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +for _, s in { { "Left", -1 }, { "Right", 1 } } do
 +	local n, d = s[1], s[2]
 +	local turn = C.Angles(0, math.rad(90 * d), 0)
-+	table.insert(
-+		R6,
-+		{
-+			n .. " Arm",
-+			V3.new(1, 2, 1),
-+			"Torso",
-+			C.new(d, 0.5, 0) * turn,
-+			C.new(-0.5 * d, 0.5, 0) * turn,
-+			n .. " Shoulder",
-+		}
-+	)
-+	table.insert(
-+		R6,
-+		{
-+			n .. " Leg",
-+			V3.new(1, 2, 1),
-+			"Torso",
-+			C.new(d, -1, 0) * turn,
-+			C.new(0.5 * d, 1, 0) * turn,
-+			n .. " Hip",
-+		}
-+	)
++	table.insert(R6, {
++		n .. " Arm",
++		V3.new(1, 2, 1),
++		"Torso",
++		C.new(d, 0.5, 0) * turn,
++		C.new(-0.5 * d, 0.5, 0) * turn,
++		n .. " Shoulder",
++	})
++	table.insert(R6, {
++		n .. " Leg",
++		V3.new(1, 2, 1),
++		"Torso",
++		C.new(d, -1, 0) * turn,
++		C.new(0.5 * d, 1, 0) * turn,
++		n .. " Hip",
++	})
 +end
 +
 +local function bodyOf(name, rig, r6)
