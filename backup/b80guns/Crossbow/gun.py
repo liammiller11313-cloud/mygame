@@ -173,7 +173,7 @@ def ribbon(b):
         sh.grid(b, [[p - w * q - n * .0035, p + w * q - n * .0035, p + w * q + n * .0035, p - w * q + n * .0035] for p, q in zip(R, W)], 'ribbon', dens=.9); sh.cap(b, range(len(b.v) - 4, len(b.v)), 'ribbon', d, .5)
 def front_sight(b):
     """A hood on two legs over the bolt's way, three pins in it with a bead of colored fiber at each end."""
-    y = 3.300; c = (0, y, RIDGE); a = np.arange(26) * 2 * np.pi / 26 - np.pi / 2; R = lambda r, q: [(r * math.cos(t), q, RIDGE + r * math.sin(t)) for t in a]; ro, ri, d = .120, .103, .064
+    y = 3.300; c = (0, y, RIDGE); a = np.arange(20) * 2 * np.pi / 20 - np.pi / 2; R = lambda r, q: [(r * math.cos(t), q, RIDGE + r * math.sin(t)) for t in a]; ro, ri, d = .120, .103, .064
     sh.grid(b, [R(ri, y - d), R(ro - .004, y - d), R(ro, y - d + .004), R(ro, y + d - .004), R(ro - .004, y + d), R(ri, y + d), R(ri, y - d)], ['hood'] * 5 + ['hoodin'], dens=1.0, parts=[(0, 10, 1.0), (10, 20, 1.0)])
     for s in (1, -1): sh.prism(b, np.array([(.128, .815), (.176, .815), (.158, .880), (.104, .985), (.078, .966), (.112, .880)]) * [s, 1], sh.through('y', y), sh.soft_edge(-.034, .034, .004, seg=1), 'leg', dens=1.0)
     for i, (z, pid) in enumerate(PINS): sh.tube(b, [(.112, y, z - .002), (.004, y, z)], .0052, 'pinrod', 4, caps=(False, False), dens=.8); sh.turned(b, [(-.036, .0095), (-.030, .0130), (.014, .0130)], pid, (0, y, z), FRONT, 6, dens=1.2)

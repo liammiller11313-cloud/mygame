@@ -76325,10 +76325,10 @@ index 0000000..68c8522
 +}
 diff --git a/tests/rig/scenarios/engine.luau b/tests/rig/scenarios/engine.luau
 new file mode 100644
-index 0000000..c963b0b
+index 0000000..18f5b12
 --- /dev/null
 +++ b/tests/rig/scenarios/engine.luau
-@@ -0,0 +1,376 @@
+@@ -0,0 +1,377 @@
 +--[[
 +	engine — the test of the test engine: what Roblox is known to do, asked of the engine itself. If this fails, what the
 +	other scenarios say is worth nothing.
@@ -76548,23 +76548,24 @@ index 0000000..c963b0b
 +			top,
 +			196.2 * flight * flight / 8
 +		)
-+		-- A press is heard, also where nobody can jump, and is over once the jump is taken or the key let go.
++		--[[ A press is heard, also where nobody can jump, and is over once the jump is taken or the key let go. (What is
++		     counted is every change: with deferred signals the jump is taken before anybody hears of the press.) ]]
 +		local heard = 0
 +		local listens = humanoid:GetPropertyChangedSignal("Jump"):Connect(function()
-+			heard += if humanoid.Jump then 1 else 0
++			heard += 1
 +		end)
 +		humanoid.JumpPower = 0
 +		humanoid.Jump = true
 +		S.wait(0.1)
-+		S.expect(heard == 1 and humanoid.Jump == true, "a press with no power: heard %d times", heard)
++		S.expect(heard == 1 and humanoid.Jump == true, "a press with no power: %d changes", heard)
 +		humanoid.Jump = true
 +		humanoid.Jump = false
 +		humanoid.JumpPower = 50
 +		humanoid.Jump = true
 +		S.wait(0.1)
 +		S.expect(
-+			heard == 2 and humanoid.Jump == false and humanoid.FloorMaterial == Enum.Material.Air,
-+			"a press with power: heard %d times, it is in the air: %s",
++			heard == 4 and humanoid.Jump == false and humanoid.FloorMaterial == Enum.Material.Air,
++			"let go, pressed with power and taken: %d changes, it is in the air: %s",
 +			heard,
 +			tostring(humanoid.FloorMaterial)
 +		)

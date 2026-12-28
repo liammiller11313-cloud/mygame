@@ -1,3 +1,4 @@
+760513c tests: the engine's jump is counted the same in both signal modes
 03df70a docs: what has to change on the day Beta goes out
 6b0c806 playtest: what the Output says about the new paint
 7719eda at-guns
