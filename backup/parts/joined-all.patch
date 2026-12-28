@@ -1514,7 +1514,7 @@ index 0000000..6360da7
 +your avatar stands right under the light, whether Roblox gives out the badges that are uploaded, whether the horde finds its way through boards, and how all of it runs on an old iPad.
 diff --git a/docs/PLAYTEST_ALPHA_80B.md b/docs/PLAYTEST_ALPHA_80B.md
 new file mode 100644
-index 0000000..e9473df
+index 0000000..5bae588
 --- /dev/null
 +++ b/docs/PLAYTEST_ALPHA_80B.md
 @@ -0,0 +1,120 @@
@@ -1613,7 +1613,7 @@ index 0000000..e9473df
 +- [ ] **EVERY MAN**: the card when you are out and the end screen say how many **PLAYER KILLS** you had.
 +- [ ] Die in a round with lives left: YOU ARE BACK AT THE NEXT BREATHER is said once at a time. On a phone or tablet the two arrows for watching the others are both there, **BACK** and **NEXT**.
 +- [ ] After any round: **PLAY AGAIN** asks for the mode you just played. If that one cannot start, it says what comes instead.
-+- [ ] `Gold:here`, take it, and let yourself be killed: it lies there in gold, with the rounds that were left. Somebody else can take it.
++- [ ] `Gold:here`, take it, and let yourself be killed: it lies there in gold, with the rounds that were left, and the others read that you LEFT THE GOLD (gun) BEHIND. Somebody else can take it.
 +- [ ] Carry the golden gun to the workbench and change your own gun of the same kind: the one in your hands stays gold.
 +- [ ] Two of you, one has not picked a mode yet: only the one who has counts.
 +- [ ] **FIND SERVERS** shows the ones that are best to join first.
@@ -35068,10 +35068,10 @@ index 32a796f..4bcc58f 100644
  		else
  			return
 diff --git a/src/server/Round/FindService.lua b/src/server/Round/FindService.lua
-index 5d27791..8bac311 100644
+index 5d27791..dcd2034 100644
 --- a/src/server/Round/FindService.lua
 +++ b/src/server/Round/FindService.lua
-@@ -1,17 +1,503 @@
+@@ -1,17 +1,518 @@
 ---!strict
 +--!nonstrict
  --[[
@@ -35188,12 +35188,12 @@ index 5d27791..8bac311 100644
 +-- ── telling it ──────────────────────────────────────────────────────────────
 +
 +-- `mine` to whoever has it and `theirs` to everybody else, on the line for what just happened.
-+local function tell(player: Player, mine: string, theirs: string)
++local function tell(player: Player, mine: string?, theirs: string)
 +	for _, other in Players:GetPlayers() do
-+		Remotes.Event.Notice:FireClient(
-+			other,
-+			{ text = if other == player then mine else theirs, tone = "Good" }
-+		)
++		local text = if other == player then mine else theirs
++		if text then
++			Remotes.Event.Notice:FireClient(other, { text = text, tone = "Good" })
++		end
 +	end
 +end
 +
@@ -35442,9 +35442,9 @@ index 5d27791..8bac311 100644
 +	lent = nil
 +end
 +
-+--[[ InventoryService's word that it lies there again, because whoever had it has died or gone. It gleams as it did,
-+     so that it is found again; `lost` is where nobody could get at it. ]]
-+function FindService:left(model: Model, lost: boolean)
++--[[ InventoryService's word that it lies there again, because `player` had it and has died or gone. It gleams as it
++     did, so that it is found again, and whoever is still up is told; `lost` is where nobody could get at it. ]]
++function FindService:left(player: Player, model: Model, lost: boolean)
 +	if lost and home then
 +		model:PivotTo(home.at)
 +		local pad, placer = home.pad, Registry.find("ItemPlacer")
@@ -35456,6 +35456,21 @@ index 5d27791..8bac311 100644
 +	end
 +	model:SetAttribute(Attributes.Pickup.Gold, true)
 +	gleam(model)
++	-- (Not of the last one up: then the round is over, and nobody goes looking for it.)
++	local survivors = Registry.find("SurvivorService")
++	for _, other in survivors and survivors:getAliveSurvivors() or {} do
++		if other ~= player then
++			local name = CalloutConfig.pickupName(model)
++			tell(
++				player,
++				nil,
++				if lost and home
++					then string.format("THE %s IS BACK WHERE IT WAS FOUND", name)
++					else string.format("%s LEFT THE %s BEHIND", player.DisplayName, name)
++			)
++			return
++		end
++	end
 +end
 +
 +-- ── somebody has it ─────────────────────────────────────────────────────────
@@ -37120,7 +37135,7 @@ index 0c203ed..2f247a0 100644
  		     Every other change of state asks for what is already worn, which
  		     costs two string compares. ]]
 diff --git a/src/server/Survivors/InventoryService.lua b/src/server/Survivors/InventoryService.lua
-index 4df1a51..070f99e 100644
+index 4df1a51..91ce1bb 100644
 --- a/src/server/Survivors/InventoryService.lua
 +++ b/src/server/Survivors/InventoryService.lua
 @@ -44,6 +44,9 @@ local Signal = require(Shared.Util.Signal)
@@ -37249,7 +37264,7 @@ index 4df1a51..070f99e 100644
 +				and Workspace:Raycast(root.Position, Vector3.new(0, -DROP_PROBE, 0), dropParams)
 +			local model = self:dropWeapon(player, slot)
 +			if model then
-+				finds:left(model, not floor)
++				finds:left(player, model, not floor)
 +			end
 +		end
 +	end
@@ -78412,14 +78427,15 @@ index 0000000..70bfff1
 +}
 diff --git a/tests/rig/scenarios/fix_near_gold.luau b/tests/rig/scenarios/fix_near_gold.luau
 new file mode 100644
-index 0000000..936aa59
+index 0000000..59e28cf
 --- /dev/null
 +++ b/tests/rig/scenarios/fix_near_gold.luau
-@@ -0,0 +1,133 @@
+@@ -0,0 +1,170 @@
 +--[[
 +	fix_near_gold — the golden gun of a Classic round stays in the round: whoever has it dies, closes the game, leaves
 +	the match by the menu, or falls into a hole, and it lies there again, in gold, with the rounds that were left in it.
-+	There is one of it at any time. Where there is no floor under them it is back where it was found.
++	There is one of it at any time. Where there is no floor under them it is back where it was found. Whoever is still
++	there reads that once each time, and who had it does not; when nobody is left up nothing is said.
 +]]
 +
 +return {
@@ -78438,6 +78454,36 @@ index 0000000..936aa59
 +		end, 90, "the first wave")
 +		S.expect(checks.switch("Calm:on"))
 +		S.wait(1)
++
++		-- Every line about the gun that somebody reads, and how many of each since it was asked last.
++		local heard = {}
++		for _, c in clients do
++			heard[c] = {}
++			c.on("Notice", function(payload)
++				if
++					string.find(payload.text, "LEFT THE GOLD", 1, true)
++					or string.find(payload.text, "IS BACK", 1, true)
++				then
++					table.insert(heard[c], payload.text)
++				end
++			end)
++		end
++		local function told(had, words: string?, how: string)
++			for _, c in clients do
++				local lines = heard[c]
++				heard[c] = {}
++				if not c.gone then
++					local want = if c == had or not words then "" else words
++					S.expect(
++						table.concat(lines, " / ") == want,
++						"%s: %s reads '%s'",
++						how,
++						c.name,
++						table.concat(lines, " / ")
++					)
++				end
++			end
++		end
 +
 +		local function golden(text: any): boolean
 +			return typeof(text) == "string" and string.find(text, "Paint=Gold", 1, true) ~= nil
@@ -78519,6 +78565,9 @@ index 0000000..936aa59
 +		local at = ana.root().Position
 +		dies(ana)
 +		gun = there(at, 7, "dies")
++		local kind = gun
++			and string.upper(S.lib("Config/WeaponConfig").get(gun:GetAttribute(PICKUP.ItemId)).displayName)
++		told(ana, `{ana.player.DisplayName} LEFT THE GOLD {kind} BEHIND`, "dies")
 +
 +		-- Ben closes the game with it.
 +		if gun then
@@ -78527,6 +78576,7 @@ index 0000000..936aa59
 +			S.leave(ben)
 +			S.wait(1)
 +			gun = there(at, 7, "closes the game")
++			told(ben, `{ben.player.DisplayName} LEFT THE GOLD {kind} BEHIND`, "closes the game")
 +		end
 +
 +		-- Eve goes back to the menu.
@@ -78536,6 +78586,7 @@ index 0000000..936aa59
 +			eve.fire("LeaveMatch")
 +			S.wait(1)
 +			gun = there(at, 7, "leaves the match")
++			told(eve, `{eve.player.DisplayName} LEFT THE GOLD {kind} BEHIND`, "leaves the match")
 +		end
 +
 +		-- And Dan is over nothing at all when it ends.
@@ -78546,15 +78597,16 @@ index 0000000..936aa59
 +			S.service("SurvivorService"):kill(dan.player, { damageType = "Environment" })
 +			S.wait(0.05)
 +			there(home, 7, "falls into a hole")
++			told(dan, nil, "falls into a hole, the last one up")
 +		end
 +	end,
 +}
 diff --git a/tests/rig/scenarios/fix_near_gold_more.luau b/tests/rig/scenarios/fix_near_gold_more.luau
 new file mode 100644
-index 0000000..fe08c23
+index 0000000..f25daaa
 --- /dev/null
 +++ b/tests/rig/scenarios/fix_near_gold_more.luau
-@@ -0,0 +1,168 @@
+@@ -0,0 +1,173 @@
 +--[[
 +	fix_near_gold_more — the golden gun after it has been left behind once: put back where it was found twice over, with
 +	its pad kept for it and given back; swapped away for another gun and taken by somebody else, who then leaves with
@@ -78646,9 +78698,14 @@ index 0000000..fe08c23
 +		take(ana, gun)
 +		S.expect(pads() == 0, "its pad is still kept while Ana has it")
 +
-+		-- Twice into a hole.
-+		for _, c in { ana, ben } do
++		-- Twice into a hole. Who is still up reads that it is back.
++		local back = 0
++		dan.on("Notice", function(payload)
++			back += if string.find(payload.text, "IS BACK WHERE IT WAS FOUND", 1, true) then 1 else 0
++		end)
++		for turn, c in { ana, ben } do
 +			falls(c)
++			S.expect(back == turn, "%s falls: Dan has read %d times that it is back", c.name, back)
 +			gun = one(c.name .. " falls")
 +			if not gun then
 +				return
@@ -96904,6 +96961,19 @@ index 8d20225..bcb94fa 100644
  	local y = 14
  	for at, id in ids do
  		local x = 14
+diff --git a/tests/rig/scenes/cards_off.luau b/tests/rig/scenes/cards_off.luau
+index 838d788..4f33426 100644
+--- a/tests/rig/scenes/cards_off.luau
++++ b/tests/rig/scenes/cards_off.luau
+@@ -1,6 +1,6 @@
+ --[[
+-	cards_off — the list switched off (PlayerListConfig.Enabled = false, which the scene writes before anything of the
+-	client has run: start it with boot=0): no key, no button, no error, and Roblox's own list comes and goes as it did.
++	cards_off — the list switched off: no key, no button, no error, and Roblox's own list comes and goes as it did. On a
++	copy of the project with PlayerListConfig.Enabled = false, and with the usual start.
+ ]]
+ 
+ local config = require(moduleAt("shared/Config/PlayerListConfig"))
 diff --git a/tests/rig/scenes/cards_round.luau b/tests/rig/scenes/cards_round.luau
 index 9479a51..0bb0c0b 100644
 --- a/tests/rig/scenes/cards_round.luau
@@ -98231,10 +98301,10 @@ index 0000000..fb8f0c2
 +expect(not Feedback:isOpen(), "and closes")
 diff --git a/tests/rig/scenes/finds_words.luau b/tests/rig/scenes/finds_words.luau
 new file mode 100644
-index 0000000..0fff3ab
+index 0000000..8481bf8
 --- /dev/null
 +++ b/tests/rig/scenes/finds_words.luau
-@@ -0,0 +1,178 @@
+@@ -0,0 +1,180 @@
 +--[[
 +	finds_words — the words of Classic's finds on a screen: a survivor who says that they have 25 or 50 in a row, with
 +	the count beside the crosshair at its height, a friend's chip saying the same, the lines for the golden gun and the
@@ -98381,6 +98451,8 @@ index 0000000..0fff3ab
 +		"WWWWWWWWWWWWWWWWWWWW FOUND THE GOLD M24 SNIPER",
 +		"WWWWWWWWWWWWWWWWWWWW HAS THE NOSTALGIC PUMP",
 +		"NightOwl_77 FOUND THE GOLD M4A1",
++		"WWWWWWWWWWWWWWWWWWWW LEFT THE GOLD M24 SNIPER BEHIND",
++		"THE GOLD M24 SNIPER IS BACK WHERE IT WAS FOUND",
 +	}
 +do
 +	hear("Notice", { text = text, tone = "Good" })
