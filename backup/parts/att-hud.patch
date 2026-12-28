@@ -29,7 +29,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/c
  -- Where a card may stand at this moment, or nil.
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/client/UI/BoardsController.lua att/hud/tree/src/client/UI/BoardsController.lua
 --- t4base/src/client/UI/BoardsController.lua	2026-12-28 07:34:51.000000000 +0000
-+++ att/hud/tree/src/client/UI/BoardsController.lua	2026-12-28 07:45:44.545504290 +0000
++++ att/hud/tree/src/client/UI/BoardsController.lua	2026-12-28 08:08:19.415445166 +0000
 @@ -320,6 +320,13 @@
  local CHIP_WIDTH, CHIP_HEIGHT = 62, 30
  -- The papers a team has read are a tile at the slots' left end, or on that end where there is no room beside it.
@@ -44,7 +44,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/c
  local WOOD, WOOD_DARK = Color3.fromRGB(176, 132, 84), Color3.fromRGB(134, 98, 60)
  
  local function buildChip()
-@@ -371,8 +378,21 @@
+@@ -371,8 +378,24 @@
  		return
  	end
  	local left = hud:getHotbarLeft()
@@ -57,7 +57,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/c
 +		out += TILE + LAYOUT.ItemSlotGap + 6
 +	end
 +	local screen = TouchLayout.now()
-+	if screen.width - out - CHIP_WIDTH >= math.max(screen.stickRight, LAYOUT.ScreenMargin) + LAYOUT.ElementGap then
++	if
++		screen.width - out - CHIP_WIDTH
++		>= math.max(screen.stickRight, LAYOUT.ScreenMargin) + LAYOUT.ElementGap
++	then
 +		state.left = -1
 +		chip.Visible = not paperNamed()
 +		chip.Position = UDim2.new(1, -out - CHIP_WIDTH, 1, -LAYOUT.ScreenMargin)
@@ -107,9 +110,21 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/c
  		local remaining = notice.until_ - now
  		if remaining <= 0 then
  			notice.until_ = 0
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/client/UI/InfectedController.lua att/hud/tree/src/client/UI/InfectedController.lua
+--- t4base/src/client/UI/InfectedController.lua	2026-12-28 07:34:51.000000000 +0000
++++ att/hud/tree/src/client/UI/InfectedController.lua	2026-12-28 08:03:41.349467200 +0000
+@@ -457,7 +457,7 @@
+ 		clockLabel.Text = if chosenName ~= "" and state.queued
+ 			then string.format("%s IN %d", chosenName, remaining)
+ 			elseif chosenName ~= "" then string.format("TAP %s AGAIN · %d", chosenName, remaining)
+-			else string.format("MATERIALISING IN %d", remaining)
++			else string.format("MATERIALIZING IN %d", remaining)
+ 		clockLabel.TextColor3 = COLOR.TextSecondary
+ 	elseif chosenName ~= "" and state.queued then
+ 		clockLabel.Text = chosenName
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/client/UI/LessonController.lua att/hud/tree/src/client/UI/LessonController.lua
 --- t4base/src/client/UI/LessonController.lua	2026-12-28 07:34:51.000000000 +0000
-+++ att/hud/tree/src/client/UI/LessonController.lua	2026-12-28 07:48:06.937568698 +0000
++++ att/hud/tree/src/client/UI/LessonController.lua	2026-12-28 08:03:41.345558789 +0000
 @@ -72,6 +72,7 @@
  local ScaleLayer = require(script.Parent.ScaleLayer)
  local Stage = require(script.Parent.Stage)
@@ -131,6 +146,25 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/c
  	else
  		left = math.max(math.min((screen.width - wide) / 2, right - wide), left)
  		top = TouchLayout.loadout(screen, 3, 0, 0).top + LAYOUT.ElementGap
+@@ -1301,6 +1308,9 @@
+ 			-- They have picked something else up, which this one has nothing to say about.
+ 			if state.now == lesson and not fits then
+ 				finish(false)
++			elseif state.now == lesson and id == "held" and not moment.now() then
++				-- HOLD ON is over with the hold: free again, it was untrue for seconds.
++				finish(false)
+ 			end
+ 			continue
+ 		end
+@@ -1316,7 +1326,7 @@
+ 		since[id] = if here and not state.hidden then (since[id] or 0) + EVERY else 0
+ 		if state.now == lesson then
+ 			-- The moment is over and nothing was done about it. What is only read stays to be read.
+-			state.lapsed = if here or lesson.read then 0 else state.lapsed + EVERY
++			state.lapsed = if here or (lesson.read and id ~= "held") then 0 else state.lapsed + EVERY
+ 			if state.lapsed > (moment.lingers or 0) then
+ 				finish(false)
+ 			end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/client/UI/WaveFx.lua att/hud/tree/src/client/UI/WaveFx.lua
 --- t4base/src/client/UI/WaveFx.lua	2026-12-28 07:34:51.000000000 +0000
 +++ att/hud/tree/src/client/UI/WaveFx.lua	2026-12-28 07:49:47.705699333 +0000
@@ -159,8 +193,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/c
  	local line = string.upper(subtitle)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests/rig/scenes/att_hud_eyes.luau att/hud/tree/tests/rig/scenes/att_hud_eyes.luau
 --- t4base/tests/rig/scenes/att_hud_eyes.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/hud/tree/tests/rig/scenes/att_hud_eyes.luau	2026-12-28 07:40:35.537467900 +0000
-@@ -0,0 +1,324 @@
++++ att/hud/tree/tests/rig/scenes/att_hud_eyes.luau	2026-12-28 08:08:20.391445224 +0000
+@@ -0,0 +1,357 @@
 +--[[
 +	att_hud_eyes — what the att_hud_ scenes look with: where every word on the screen stands, and what lies on what. A
 +	scene takes it with E2 = loadchunk(readfile(CFG.here .. "/att_hud_eyes.luau"), "=eyes")(). Run by itself it only
@@ -257,7 +291,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +				then
 +					table.insert(
 +						out,
-+						{ screen = screen.Name, order = screen.DisplayOrder, object = object, rect = rect, index = index }
++						{
++							screen = screen.Name,
++							order = screen.DisplayOrder,
++							object = object,
++							rect = rect,
++							index = index,
++						}
 +					)
 +				end
 +			end
@@ -279,7 +319,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +					if each.object.Name == "Reach" then
 +						continue
 +					end
-+					table.insert(out, { name = each.object.Name, rect = each.rect, object = each.object, screen = name })
++					table.insert(
++						out,
++						{ name = each.object.Name, rect = each.rect, object = each.object, screen = name }
++					)
 +				end
 +			end
 +		end
@@ -327,7 +370,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +	end
 +	for _, need in eyes.needs() do
 +		for _, each in all do
-+			if not (need.object and (each.object:IsDescendantOf(need.object) or each.object == need.object)) then
++			if
++				not (need.object and (each.object:IsDescendantOf(need.object) or each.object == need.object))
++			then
 +				local wide, high = meet(need.rect, each.rect)
 +				if wide > 2 and high > 2 and each.screen ~= "FL_Touch" then
 +					say("OVER %s: %s '%s' (%s)", need.name, each.screen, each.text, at(each.rect))
@@ -356,7 +401,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +			if plate.screen ~= "FL_Touch" then
 +				local wide, high = meet(plate.rect, need.rect)
 +				if wide > 3 and high > 3 then
-+					say("PLATE %s %s (%s) over %s", plate.screen, plate.object.Name, at(plate.rect), need.name)
++					say(
++						"PLATE %s %s (%s) over %s",
++						plate.screen,
++						plate.object.Name,
++						at(plate.rect),
++						need.name
++					)
 +				end
 +			end
 +		end
@@ -366,7 +417,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +
 +function eyes.list(tag: string)
 +	for _, each in eyes.all() do
-+		print(string.format("  [%s] %-18s %-20s '%s'", tag, each.screen, at(each.rect), string.sub(each.text, 1, 90)))
++		print(
++			string.format(
++				"  [%s] %-18s %-20s '%s'",
++				tag,
++				each.screen,
++				at(each.rect),
++				string.sub(each.text, 1, 90)
++			)
++		)
 +	end
 +end
 +
@@ -416,7 +475,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +end
 +
 +local goal
-+function eyes.job(id: string, name: string, noun: string, target: number, count: number, seconds: number, where: any)
++function eyes.job(
++	id: string,
++	name: string,
++	noun: string,
++	target: number,
++	count: number,
++	seconds: number,
++	where: any
++)
 +	local tags = game:GetService("CollectionService")
 +	if not goal then
 +		goal = P.part("Goal", V(12, 6, 12), CFrame.new(where), W)
@@ -487,8 +554,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +return eyes
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests/rig/scenes/att_hud_gone.luau att/hud/tree/tests/rig/scenes/att_hud_gone.luau
 --- t4base/tests/rig/scenes/att_hud_gone.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/hud/tree/tests/rig/scenes/att_hud_gone.luau	2026-12-28 07:59:27.605495089 +0000
-@@ -0,0 +1,204 @@
++++ att/hud/tree/tests/rig/scenes/att_hud_gone.luau	2026-12-28 08:08:20.459445228 +0000
+@@ -0,0 +1,292 @@
 +--[[
 +	att_hud_gone — what stays when its reason is gone: a job, a boss, a tip, a badge, a caption, boards and a hold are up,
 +	and then the round is won or lost, one leaves for the menu while the others play on, or another mode begins. No word
@@ -497,7 +564,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +
 +local eyes = loadchunk(readfile(CFG.here .. "/att_hud_eyes.luau"), "=eyes")()
 +local only = CFG.extra.only
-+menu()
++menu(only == "held" and { rounds = 0 } or nil)
 +guns()
 +round({ wave = 6, throwable = "Molotov", health = "Medkit", pills = "PainPills" })
 +
@@ -517,9 +584,31 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +
 +-- What belongs to a round of Classic and to nothing else.
 +local ITS = {
-+	"NEST", "SIGNAL", "INFECTED", "SECONDS", "TANK", "RADIO", "ANTENNA", "BADGE EARNED", "NAIL", "BOARDS", "PULL",
-+	"REVIVE", "HOLD ON", "NO BOARDS", "GOLD M4A1", "WAVE", "CLEARED", "ESCALATION", "LAST LIGHT", "BRACE", "TIP", "x2",
-+	"HAS YOU", "SPECTATING", "YOU ARE BACK",
++	"NEST",
++	"SIGNAL",
++	"INFECTED",
++	"SECONDS",
++	"TANK",
++	"RADIO",
++	"ANTENNA",
++	"BADGE EARNED",
++	"NAIL",
++	"BOARDS",
++	"PULL",
++	"REVIVE",
++	"HOLD ON",
++	"NO BOARDS",
++	"GOLD M4A1",
++	"WAVE",
++	"CLEARED",
++	"ESCALATION",
++	"LAST LIGHT",
++	"BRACE",
++	"TIP",
++	"x2",
++	"HAS YOU",
++	"SPECTATING",
++	"YOU ARE BACK",
 +}
 +local function its(tag: string, allowed: any?)
 +	-- What lies under the menu or the poster is not seen; a badge belongs to the player and not to the round.
@@ -566,11 +655,31 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +	tank = eyes.boss("Tank", 0.6, V(10, 3, -70))
 +	eyes.hold(5)
 +	me:SetAttribute(PA.Boards, 2)
-+	hear("Subtitle", { speaker = "RADIO", text = "We can barely hear you. Stand at the antenna until the signal is through.", duration = 6 })
-+	hear("Subtitle", { speaker = "RADIO", text = "There is a nest close to you. Clear it before it wakes.", duration = 6 })
++	hear(
++		"Subtitle",
++		{
++			speaker = "RADIO",
++			text = "We can barely hear you. Stand at the antenna until the signal is through.",
++			duration = 6,
++		}
++	)
++	hear(
++		"Subtitle",
++		{ speaker = "RADIO", text = "There is a nest close to you. Clear it before it wakes.", duration = 6 }
++	)
 +	hear("Notice", { text = "NightOwl_77 FOUND THE GOLD M4A1", tone = "Good" })
 +	hear("BadgeEarned", { ids = { "Lifeline", "LootRoom" }, before = false })
-+	hear("InteractPromptChanged", { visible = true, verb = "REVIVE", subject = "NIGHTOWL_77", duration = 5, elapsed = 0, player = mates[1] })
++	hear(
++		"InteractPromptChanged",
++		{
++			visible = true,
++			verb = "REVIVE",
++			subject = "NIGHTOWL_77",
++			duration = 5,
++			elapsed = 0,
++			player = mates[1],
++		}
++	)
 +	if state == "Dead" then
 +		eyes.fall("Charger", 2)
 +	elseif state then
@@ -622,12 +731,32 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +			clean()
 +			W:SetAttribute(GA.RoundState, outcome)
 +			hear("RoundStateChanged", { state = outcome, payload = {} })
-+			hear("RoundPayout", { kills = 1240, bonus = 2860, waves = 15, victory = outcome == "Victory", total = 4100, balance = 16500 })
++			hear(
++				"RoundPayout",
++				{
++					kills = 1240,
++					bonus = 2860,
++					waves = 15,
++					victory = outcome == "Victory",
++					total = 4100,
++					balance = 16500,
++				}
++			)
 +			hear("RoundEnded", {
 +				outcome = outcome,
 +				waveReached = 6,
 +				elapsed = 420,
-+				scores = { [me.Name] = { state = state, alive = true, incaps = 0, kills = 212, headshots = 31, revives = 2, saves = 3 } },
++				scores = {
++					[me.Name] = {
++						state = state,
++						alive = true,
++						incaps = 0,
++						kills = 212,
++						headshots = 31,
++						revives = 2,
++						saves = 3,
++					},
++				},
 +			})
 +			eyes.hold(9)
 +			SHOT(outcome .. state)
@@ -654,13 +783,23 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +	SHOT("leave1")
 +	its("left", { WAVE = true })
 +	-- The round goes on without them, and everybody is told of it.
-+	hear("Subtitle", { speaker = "RADIO", text = "We can barely hear you. Stand at the antenna until the signal is through.", duration = 6 })
++	hear(
++		"Subtitle",
++		{
++			speaker = "RADIO",
++			text = "We can barely hear you. Stand at the antenna until the signal is through.",
++			duration = 6,
++		}
++	)
 +	hear("Notice", { text = "NightOwl_77 FOUND THE GOLD M4A1", tone = "Good" })
 +	eyes.wave(5)
 +	eyes.hold(1.2)
 +	SHOT("leave2")
 +	its("left, a wave later", { FL_MainMenu = true })
-+	hear("WaveChanged", { index = 5, name = "", announcement = "", isBreather = true, endsAt = eyes.now() + 12 })
++	hear(
++		"WaveChanged",
++		{ index = 5, name = "", announcement = "", isBreather = true, endsAt = eyes.now() + 12 }
++	)
 +	W:SetAttribute(GA.WavePhase, "Breather")
 +	eyes.hold(1.2)
 +	SHOT("leave3")
@@ -693,10 +832,205 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +		loops(mode)
 +	end
 +end)
++
++-- ── HOLD ON is over with the hold ───────────────────────────────────────────
++part("held", function()
++	W:SetAttribute(GA.Mode, "Classic")
++	eyes.hold(8)
++	me:SetAttribute(PA.PinnedBy, "Hunter")
++	me:SetAttribute(PA.State, "Pinned")
++	eyes.hold(3)
++	expect(eyes.find("HOLD ON") ~= nil, "held, and no word of what to do")
++	SHOT("held")
++	me:SetAttribute(PA.PinnedBy, "")
++	me:SetAttribute(PA.State, "Healthy")
++	eyes.hold(1)
++	SHOT("freed")
++	expect(eyes.find("HOLD ON") == nil, "free for a second, and it still says HOLD ON")
++end)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests/rig/scenes/att_hud_modes.luau att/hud/tree/tests/rig/scenes/att_hud_modes.luau
+--- t4base/tests/rig/scenes/att_hud_modes.luau	1970-01-01 00:00:00.000000000 +0000
++++ att/hud/tree/tests/rig/scenes/att_hud_modes.luau	2026-12-28 08:08:20.411445225 +0000
+@@ -0,0 +1,83 @@
++--[[
++	att_hud_modes — Campaign, VERSUS on both sides and EVERY MAN: none of what Classic alone has is on the screen there,
++	even with boards in the pocket and a job left over from the round before, and each mode has its own.
++]]
++
++local eyes = loadchunk(readfile(CFG.here .. "/att_hud_eyes.luau"), "=eyes")()
++menu()
++guns()
++round({ wave = 3, mode = CFG.extra.mode })
++local W = game:GetService("Workspace")
++local GA = Attributes.Game
++local root = me.Character.HumanoidRootPart
++eyes.look(root.Position + V(0, 1.5, 0), root.Position + V(0, 1.5, -80))
++eyes.hold(2)
++
++local NOT = {
++	Campaign = { "NAIL", "NO BOARDS", "ESCALATION", "OUTBREAK ·", "LAST LIGHT" },
++	Versus = { "NAIL", "NO BOARDS", "ESCALATION", "OUTBREAK ·", "LAST LIGHT" },
++	EveryMan = { "NAIL", "NO BOARDS", "ESCALATION", "OUTBREAK ·", "LAST LIGHT", "NIGHTOWL_77" },
++}
++for _, mode in { "Campaign", "Versus", "EveryMan" } do
++	W:SetAttribute(GA.Mode, mode)
++	W:SetAttribute(GA.Stage, 2)
++	me:SetAttribute(PA.Boards, 3)
++	me:SetAttribute(PA.VersusRole, if mode == "Versus" then "Survivor" else nil)
++	eyes.hold(2)
++	expect(not playerGui.FL_BoardsHud.Enabled, "%s: the count of boards", mode)
++	-- The server takes them away before another mode begins, and names a part of the night only in Classic.
++	me:SetAttribute(PA.Boards, 0)
++	eyes.hold(8)
++	W:SetAttribute(GA.WaveIndex, 5)
++	hear(
++		"WaveChanged",
++		{
++			index = 5,
++			name = "HEAVY",
++			announcement = "TANK INBOUND",
++			isBreather = false,
++			endsAt = eyes.now() + 50,
++		}
++	)
++	for index = 1, 8 do
++		eyes.hold(0.7)
++		if index % 2 == 0 then
++			eyes.shot(mode .. index)
++		end
++		for _, word in NOT[mode] do
++			local found = eyes.find(word)
++			expect(
++				found == nil,
++				"%s: %s says '%s'",
++				mode,
++				found and found.screen or "",
++				found and found.text or ""
++			)
++		end
++		expect(not playerGui.FL_BoardsHud.Enabled, "%s: the count of boards", mode)
++	end
++	if CFG.extra.list then
++		eyes.list(mode)
++	end
++end
++
++-- As a zombie: the picker, then a body, and what a survivor gets told is not for them.
++W:SetAttribute(GA.Mode, "Versus")
++me:SetAttribute(PA.VersusRole, "Infected")
++me:SetAttribute(PA.State, "Spectating")
++hear("VersusTeamChanged", { player = me, team = "Infected", side = "B" })
++hear("InfectedSpawnOptions", {
++	kinds = { "Hunter", "Jockey", "Charger", "Tank" },
++	respawnAt = eyes.now() + 4,
++	teammates = { { name = "Moth", kind = "Hunter" } },
++})
++eyes.hold(2)
++expect(eyes.find("MATERIALIZING IN") ~= nil, "the picker counts down in American English")
++eyes.shot("zombie_picker")
++eyes.wave(5)
++hear("BadgeEarned", { ids = { "Lifeline" }, before = false })
++eyes.hold(1.5)
++eyes.shot("zombie_wave")
++expect(eyes.find("NAIL") == nil and not playerGui.FL_BoardsHud.Enabled, "a zombie carries boards")
++eyes.hold(8)
++eyes.shot("zombie_after")
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests/rig/scenes/att_hud_sounds.luau att/hud/tree/tests/rig/scenes/att_hud_sounds.luau
+--- t4base/tests/rig/scenes/att_hud_sounds.luau	1970-01-01 00:00:00.000000000 +0000
++++ att/hud/tree/tests/rig/scenes/att_hud_sounds.luau	2026-12-28 08:08:20.431445227 +0000
+@@ -0,0 +1,88 @@
++--[[
++	att_hud_sounds — how many sounds of the client start in one second when all of it comes at once (a wave with a new
++	part, a badge, a notice, a job, a boss, a friend down, twelve kills, the radio), and whether anything of it plays on.
++]]
++
++local eyes = loadchunk(readfile(CFG.here .. "/att_hud_eyes.luau"), "=eyes")()
++menu()
++guns()
++round({ wave = 3 })
++local W = game:GetService("Workspace")
++local root = me.Character.HumanoidRootPart
++eyes.look(root.Position + V(0, 1.5, 0), root.Position + V(0, 1.5, -80))
++eyes.hold(6)
++local mate
++for _, each in game:GetService("Players"):GetPlayers() do
++	mate = if each ~= me then mate or each else mate
++end
++
++local function busiest(from: number): (number, string)
++	local most, names = 0, ""
++	for index = from, #E.heard do
++		local count, all = 0, {}
++		for other = index, #E.heard do
++			if E.heard[other].at - E.heard[index].at <= 1 then
++				count += 1
++				all[E.heard[other].name] = (all[E.heard[other].name] or 0) + 1
++			end
++		end
++		if count > most then
++			local list = {}
++			for name, times in all do
++				table.insert(list, name .. " " .. times)
++			end
++			table.sort(list)
++			most, names = count, table.concat(list, ", ")
++		end
++	end
++	return most, names
++end
++
++local from = #E.heard + 1
++W:SetAttribute(Attributes.Game.Stage, 2)
++eyes.wave(4)
++hear("BadgeEarned", { ids = { "Lifeline", "LootRoom" }, before = false })
++hear("Notice", { text = "NightOwl_77 FOUND THE GOLD M4A1", tone = "Good" })
++eyes.job("Nest", "NEST", "INFECTED", 6, 2, 9, root.Position + V(-30, 0, -60))
++local tank = eyes.boss("Tank", 1, V(10, 3, -70))
++hear(
++	"Subtitle",
++	{ speaker = "RADIO", text = "There is a nest close to you. Clear it before it wakes.", duration = 5 }
++)
++mate:SetAttribute(PA.State, "Incapacitated")
++mate:SetAttribute(PA.Health, 0)
++for index = 1, 12 do
++	hear("HitConfirmed", {
++		region = "Head",
++		damage = 90,
++		killed = true,
++		isHeadshot = true,
++		position = V(0, 3, -30),
++		damageType = "Bullet",
++		isBoss = false,
++		kind = "Common",
++	})
++	if index % 4 == 0 then
++		W:SetAttribute(Attributes.Game.JobCount, 2 + index / 4)
++	end
++	eyes.hold(0.1)
++end
++eyes.hold(10)
++local most, names = busiest(from)
++print(string.format("the busiest second: %d sounds: %s", most, names))
++-- Twelve of them are the hits.
++expect(most <= 30, "%d sounds in one second", most)
++eyes.jobOver()
++tank:Destroy()
++mate:SetAttribute(PA.State, "Healthy")
++eyes.hold(6)
++from = #E.heard + 1
++eyes.hold(6)
++most, names = busiest(from)
++print(string.format("when it is over: %d a second: %s", most, names))
++expect(most <= 4, "%d sounds a second go on: %s", most, names)
++for _, one in game:GetDescendants() do
++	if one:IsA("Sound") and one.Looped and one.Playing and one.Volume > 0.001 then
++		expect(false, "a loop plays on: %s", one:GetFullName())
++	end
++end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests/rig/scenes/att_hud_together.luau att/hud/tree/tests/rig/scenes/att_hud_together.luau
 --- t4base/tests/rig/scenes/att_hud_together.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/hud/tree/tests/rig/scenes/att_hud_together.luau	2026-12-28 07:46:12.167366271 +0000
-@@ -0,0 +1,281 @@
++++ att/hud/tree/tests/rig/scenes/att_hud_together.luau	2026-12-28 08:10:09.368776900 +0000
+@@ -0,0 +1,366 @@
 +--[[
 +	att_hud_together — what a round of Classic can put on the screen in one second, from many parts at once: a job with a
 +	boss while the radio talks and a friend falls, a badge as the part of the round changes, the dark with boards asked
@@ -751,7 +1085,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +	if CFG.extra.list then
 +		eyes.list(tag)
 +	end
-+	eyes.shot(tag)
++	-- What a hit does floats up from where it was, over the crosshair: that is where one looks.
++	eyes.shot(tag, { "FL_Hitmarkers '%d+'" })
 +end
 +
 +part("plain", function()
@@ -764,7 +1099,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +	eyes.job("Signal", "SIGNAL", "SECONDS", 20, 7, 40, root.Position + V(20, 0, -60))
 +	eyes.hold(1)
 +	local tank = eyes.boss("Tank", 1, V(10, 3, -70))
-+	hear("Subtitle", { speaker = "RADIO", text = "We can barely hear you. Stand at the antenna until the signal is through.", duration = 5 })
++	hear(
++		"Subtitle",
++		{
++			speaker = "RADIO",
++			text = "We can barely hear you. Stand at the antenna until the signal is through.",
++			duration = 5,
++		}
++	)
 +	kills(12)
 +	shot("jobboss1")
 +	mates[1]:SetAttribute(PA.State, "Incapacitated")
@@ -781,7 +1123,17 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +	mates[1].Character:PivotTo(CFrame.new(root.Position + V(0, -1, -4)))
 +	eyes.hold(0.8)
 +	shot("jobboss4")
-+	hear("InteractPromptChanged", { visible = true, verb = "REVIVE", subject = "NIGHTOWL_77", duration = 5, elapsed = 0, player = mates[1] })
++	hear(
++		"InteractPromptChanged",
++		{
++			visible = true,
++			verb = "REVIVE",
++			subject = "NIGHTOWL_77",
++			duration = 5,
++			elapsed = 0,
++			player = mates[1],
++		}
++	)
 +	eyes.hold(0.5)
 +	shot("jobboss5")
 +	hear("InteractPromptChanged", { visible = false })
@@ -818,16 +1170,29 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +	station:SetAttribute(Attributes.Work.Subject, "THE GENERATOR CORD")
 +	station:SetAttribute(Attributes.Work.Note, "TWO PEOPLE ARE FASTER")
 +	eyes.job("Power", "POWER", "PULLS", 8, 0, 90, root.Position + V(0, 0, -5))
-+	hear("Subtitle", { speaker = "RADIO", text = "You lost your lights. Get to the generator and pull the cord.", duration = 5 })
++	hear(
++		"Subtitle",
++		{
++			speaker = "RADIO",
++			text = "You lost your lights. Get to the generator and pull the cord.",
++			duration = 5,
++		}
++	)
 +	hear("Notice", { text = "NO BOARDS HERE: KEEP ONE OPEN", tone = "Warn", no = true })
 +	eyes.hold(1)
 +	shot("dark1")
 +	me:SetAttribute(PA.ReviveProgress, 0.4)
-+	hear("InteractPromptChanged", { visible = true, verb = "PULL", subject = "THE GENERATOR CORD", duration = 8, elapsed = 3 })
++	hear(
++		"InteractPromptChanged",
++		{ visible = true, verb = "PULL", subject = "THE GENERATOR CORD", duration = 8, elapsed = 3 }
++	)
 +	W:SetAttribute(GA.JobCount, 3)
 +	eyes.hold(1)
 +	shot("dark2")
-+	hear("InteractPromptChanged", { visible = false, why = "Hit", verb = "PULL", subject = "THE GENERATOR CORD" })
++	hear(
++		"InteractPromptChanged",
++		{ visible = false, why = "Hit", verb = "PULL", subject = "THE GENERATOR CORD" }
++	)
 +	me:SetAttribute(PA.ReviveProgress, 0)
 +	eyes.hold(0.4)
 +	shot("dark3")
@@ -849,7 +1214,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +	eyes.hold(3)
 +	mates[2]:SetAttribute(PA.State, "Incapacitated")
 +	mates[2]:SetAttribute(PA.Health, 0)
-+	hear("Subtitle", { speaker = "RADIO", text = "The flare is up. Get to the light before the bell.", duration = 5 })
++	hear(
++		"Subtitle",
++		{ speaker = "RADIO", text = "The flare is up. Get to the light before the bell.", duration = 5 }
++	)
 +	eyes.hold(1)
 +	shot("last2")
 +	W:SetAttribute(GA.WaveEndsAt, eyes.now() + 9)
@@ -872,8 +1240,18 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +	kills(26)
 +	W:SetAttribute(GA.WavePhase, "Breather")
 +	W:SetAttribute(GA.WaveEndsAt, eyes.now() + 9)
-+	hear("WaveChanged", { index = 6, name = "", announcement = "", isBreather = true, endsAt = eyes.now() + 9 })
-+	hear("Subtitle", { speaker = "", text = "Final stretch is over. +30 XP. This is the last one. Hold on.", duration = 3.2 })
++	hear(
++		"WaveChanged",
++		{ index = 6, name = "", announcement = "", isBreather = true, endsAt = eyes.now() + 9 }
++	)
++	hear(
++		"Subtitle",
++		{
++			speaker = "",
++			text = "Final stretch is over. +30 XP. This is the last one. Hold on.",
++			duration = 3.2,
++		}
++	)
 +	hear("Notice", { text = "RESTOCKED", tone = "Good" })
 +	eyes.hold(0.8)
 +	shot("break1")
@@ -891,7 +1269,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +	eyes.job("Nest", "NEST", "INFECTED", 6, 2, 60, root.Position + V(-30, 0, -60))
 +	local tank = eyes.boss("Tank", 0.4, V(10, 3, -70))
 +	eyes.hold(1)
-+	hear("Subtitle", { speaker = "RADIO", text = "There is a nest close to you. Clear it before it wakes.", duration = 5 })
++	hear(
++		"Subtitle",
++		{ speaker = "RADIO", text = "There is a nest close to you. Clear it before it wakes.", duration = 5 }
++	)
 +	hear("BadgeEarned", { ids = { "Lifeline" }, before = false })
 +	eyes.fall("Charger")
 +	me:SetAttribute(PA.BackAt, 0)
@@ -912,7 +1293,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +part("down", function()
 +	eyes.job("Nest", "NEST", "INFECTED", 6, 2, 9, root.Position + V(-30, 0, -60))
 +	local tank = eyes.boss("Tank", 0.4, V(10, 3, -70))
-+	hear("Subtitle", { speaker = "", text = "NightOwl_77: Somebody get that thing off me, I can't move!", duration = 5 })
++	hear(
++		"Subtitle",
++		{ speaker = "", text = "NightOwl_77: Somebody get that thing off me, I can't move!", duration = 5 }
++	)
 +	for _, state in { "Incapacitated", "Pinned", "LedgeHanging" } do
 +		me:SetAttribute(PA.State, state)
 +		me:SetAttribute(PA.PinnedBy, if state == "Pinned" then "Hunter" else "")
@@ -950,7 +1334,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +	eyes.hold(4)
 +	W:SetAttribute(GA.WavePhase, "Breather")
 +	W:SetAttribute(GA.WaveEndsAt, eyes.now() + 12)
-+	hear("WaveChanged", { index = 8, name = "", announcement = "", isBreather = true, endsAt = eyes.now() + 12 })
++	hear(
++		"WaveChanged",
++		{ index = 8, name = "", announcement = "", isBreather = true, endsAt = eyes.now() + 12 }
++	)
 +	eyes.hold(0.9)
 +	hear("Notice", { text = "SIGNAL DONE · +$60 · +75 XP", tone = "Good" })
 +	eyes.hold(0.5)
@@ -978,10 +1365,42 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +	tank:Destroy()
 +	eyes.hold(8)
 +end)
++
++-- Boards on the back and papers in the pocket, with the radio over both.
++part("papers", function()
++	me:SetAttribute(PA.Boards, 2)
++	hear("NotesKept", {
++		notes = {
++			{
++				key = "a",
++				headline = "THE NIGHT SHIFT",
++				text = "Seven.",
++				font = "",
++				by = mates[1].UserId,
++				name = mates[1].Name,
++			},
++		},
++	})
++	hear(
++		"Subtitle",
++		{
++			speaker = "RADIO",
++			text = "You lost your lights. Get to the generator and pull the cord.",
++			duration = 6,
++		}
++	)
++	eyes.hold(1.5)
++	print("papers kept: " .. tostring(Registry.find("NotesController"):count()))
++	shot("papers1")
++	eyes.hold(6)
++	shot("papers2")
++	hear("NotesKept", { notes = {} })
++	me:SetAttribute(PA.Boards, 0)
++end)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests/rig/scenes/att_hud_touch.luau att/hud/tree/tests/rig/scenes/att_hud_touch.luau
 --- t4base/tests/rig/scenes/att_hud_touch.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/hud/tree/tests/rig/scenes/att_hud_touch.luau	2026-12-28 07:56:35.862806670 +0000
-@@ -0,0 +1,314 @@
++++ att/hud/tree/tests/rig/scenes/att_hud_touch.luau	2026-12-28 08:08:20.655445240 +0000
+@@ -0,0 +1,327 @@
 +--[[
 +	att_hud_touch — thumbs, a mouse or a controller in a round of Classic while things come and go on the screen: every
 +	button of the pad is still under the thumb, USE does what the prompt says and at the right thing, a hold runs until
@@ -1179,7 +1598,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +use(1.5, function()
 +	if firstOf(mark, "BeginInteract") and not answered then
 +		answered = true
-+		hear("InteractPromptChanged", { visible = true, verb = "PULL", subject = "THE GENERATOR CORD", duration = 8, elapsed = 0 })
++		hear(
++			"InteractPromptChanged",
++			{ visible = true, verb = "PULL", subject = "THE GENERATOR CORD", duration = 8, elapsed = 0 }
++		)
 +	end
 +end)
 +SHOT("cord")
@@ -1195,9 +1617,19 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +use(1.5, function()
 +	if firstOf(mark, "BeginInteract") and not answered then
 +		answered = true
-+		hear("InteractPromptChanged", { visible = true, verb = "PULL", subject = "THE GENERATOR CORD", duration = 8, elapsed = 0 })
++		hear(
++			"InteractPromptChanged",
++			{ visible = true, verb = "PULL", subject = "THE GENERATOR CORD", duration = 8, elapsed = 0 }
++		)
 +		hear("BadgeEarned", { ids = { "PowerBack" }, before = false })
-+		hear("Subtitle", { speaker = "RADIO", text = "You lost your lights. Get to the generator and pull the cord.", duration = 4 })
++		hear(
++			"Subtitle",
++			{
++				speaker = "RADIO",
++				text = "You lost your lights. Get to the generator and pull the cord.",
++				duration = 4,
++			}
++		)
 +		eyes.wave(8)
 +	end
 +	if hands:isDown(hands.Action.Interact) then

@@ -1,3 +1,15 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/src/client/UI/MainMenuController.lua att/money/tree/src/client/UI/MainMenuController.lua
+--- t1base/src/client/UI/MainMenuController.lua	2026-12-28 07:19:26.000000000 +0000
++++ att/money/tree/src/client/UI/MainMenuController.lua	2026-12-28 08:00:13.789653990 +0000
+@@ -1656,6 +1656,8 @@
+ 		state.results = false
+ 		confetti:clear()
+ 		state.reveal:clear()
++		-- As in open(): the round that begins may be over before its first wave, and that one pays nothing.
++		payoutShown = nil
+ 	end
+ 	state.open = false
+ 	--[[ The chip outlives the menu's own ScreenGui by design — it draws above the
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/src/server/Economy/EconomyService.lua att/money/tree/src/server/Economy/EconomyService.lua
 --- t1base/src/server/Economy/EconomyService.lua	2026-12-28 07:19:26.000000000 +0000
 +++ att/money/tree/src/server/Economy/EconomyService.lua	2026-12-28 07:43:30.653463168 +0000
@@ -219,7 +231,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenarios/att_money_ledger.luau att/money/tree/tests/rig/scenarios/att_money_ledger.luau
 --- t1base/tests/rig/scenarios/att_money_ledger.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/money/tree/tests/rig/scenarios/att_money_ledger.luau	2026-12-28 07:52:15.597464213 +0000
++++ att/money/tree/tests/rig/scenarios/att_money_ledger.luau	2026-12-28 08:00:32.191579068 +0000
 @@ -0,0 +1,269 @@
 +--[[
 +	att_money_ledger — an evening of rounds in every mode, with a season on, and one book: what a profile holds after a
@@ -382,9 +394,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +		open({ dan })
 +		S.wait(10)
 +		stop()
++		S.wait(2)
 +		S.service("SurvivorService"):kill(ben.player)
-+		S.wait(1)
-+		S.log("Ben is %s, Dan %s", tostring(ben.get("Player", "State")), tostring(dan.get("Player", "State")))
++		S.expect(not S.service("SurvivorService"):isAlive(ben.player), "Ben is not dead")
 +		finish("Victory")
 +		close("won on HARD", ana, 1)
 +		close("won on HARD, dead", ben, 1)
@@ -706,8 +718,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenarios/att_money_season.luau att/money/tree/tests/rig/scenarios/att_money_season.luau
 --- t1base/tests/rig/scenarios/att_money_season.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/money/tree/tests/rig/scenarios/att_money_season.luau	2026-12-28 07:48:44.071375300 +0000
-@@ -0,0 +1,123 @@
++++ att/money/tree/tests/rig/scenarios/att_money_season.luau	2026-12-28 08:03:45.803428902 +0000
+@@ -0,0 +1,129 @@
 +--[[
 +	att_money_season — THE LONG NIGHT begins and ends while people play: a start that lies ahead gives nothing, the
 +	round it begins in is the first that is paid, the round it ends in is not, and what was lit and not taken is theirs
@@ -718,6 +730,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +	seconds = 4000,
 +	run = function(S)
 +		local clock = S.G.core.S
++		local checks = S.use("checks")
 +		local GA = S.lib("Net/Attributes").Game
 +		local Season = S.lib("Config/SeasonConfig")
 +		local profiles, round = S.service("ProfileService"), S.service("RoundService")
@@ -748,12 +761,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +			for _, c in both do
 +				S.service("StatsService"):credit(c.player, "lights", 1)
 +			end
++			local stop = checks.help(both)
 +			if untilThen then
 +				S.till(function()
 +					return now() > untilThen
 +				end, 400, "the hour")
 +			end
 +			S.expect(round:isRunning(), "the round is still on")
++			stop()
 +			round:endRound("Victory")
 +			S.wait(4)
 +		end
@@ -767,7 +782,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +		S.expect(ana.last.ProgressionSynced[1].season == nil, "a season that is still to come is shown")
 +		play()
 +		S.expect(now() < starts, "that took too long: %d", now() - starts)
-+		S.expect(#cards.Ana == 1 and cards.Ana[1].season == nil, "watts before the season")
++		S.expect(
++			#cards.Ana == 1 and (cards.Ana[1].season or { watts = 0 }).watts == 0,
++			"watts before the season"
++		)
 +		S.expect(streets(ana).watts == 0 and streets(ana).taken == 0, "and in the profile")
 +
 +		-- It begins in this one.
@@ -791,7 +809,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +			tostring(cards.Ana[3].season and cards.Ana[3].season.watts)
 +		)
 +		S.wait(5)
-+		S.expect(ana.last.ProgressionSynced[1].season == nil, "a season that is over is shown")
++		S.expect(ana.last.ProgressionSynced[1].season.endsAt == ends, "nobody told her that it is over")
 +		-- What was lit is theirs, once, however often anybody asks.
 +		local lit = Season.litBy(watts)
 +		local scrip = 0

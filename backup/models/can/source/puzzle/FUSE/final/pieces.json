@@ -1,0 +1,5 @@
+{
+  "PZ_Fuse": {"center": [0.0, 0.0, 0.0], "size": [1.28, 0.48, 0.4751], "triangles": 1492, "file": "FUSE"},
+  "PZ_FuseGlass": {"center": [0.0, 0.0, 0.0], "size": [0.704, 0.3959, 0.4], "triangles": 44, "file": "FUSE"},
+  "PZ_FuseWire": {"center": [0.0, -0.004, 0.0001], "size": [0.55, 0.1445, 0.1475], "triangles": 434, "file": "FUSE"}
+}

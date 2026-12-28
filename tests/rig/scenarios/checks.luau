@@ -95,6 +95,8 @@ return function(S: any)
 					local most = least
 						+ Economy.RescuesPaid * Economy.RescueReward
 						+ (if won then Economy.TeamBonus else 0)
+						-- The first tower's fuse, connected without a mistake.
+						+ (if S.attr(GA.Mode) == "Campaign" then Economy.CleanFuseBonus else 0)
 					S.expect(
 						card.bonus >= least and card.bonus <= most,
 						"%s got a bonus of $%d; it is from $%d to $%d",

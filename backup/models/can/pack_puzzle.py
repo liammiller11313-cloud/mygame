@@ -4,7 +4,7 @@ game.
 
     python3 models/pack_puzzle.py [<folder>]
 
-The folder (models/source/puzzle when none is given) holds one folder per thing: CAN, KEY. In each of them final/ has the
+The folder (models/source/puzzle when none is given) holds one folder per thing: CAN, KEY, FUSE, CASE, BOX. In each of them final/ has the
 thing's .glb (every piece a mesh of its own, named PZ_ and what it is, one material and its pictures inside) and
 pieces.json, and beside final/ lie the scripts it was made with (python build.py makes final/). It can be run again
 whenever one of them has changed: everything is written anew.
@@ -32,6 +32,9 @@ TABLE = os.path.join(HERE, '..', 'src', 'server', 'Assets', 'ImportedPuzzlePiece
 GROUPS = (
     ('CAN', 6000, (0, 0.8, 0)),
     ('KEY', 2500, (2.6, 0.09, 0)),
+    ('FUSE', 2000, (4.8, 0.24, 0)),
+    ('CASE', 3500, (7.4, 0, 0)),
+    ('BOX', 6000, (13.4, 3.85, 0)),   # its stand reaches 0.3 into the ground
 )
 MOST = 12e6  # bytes of the whole file
 
@@ -81,7 +84,7 @@ def table(files, all_):
 	`center`   the middle of the piece's box
 	`size`     how big that is
 	`origin`   where the 0, 0, 0 of its thing lies in the file: the middle the same thing has when it is laid out of
-	           parts (Round/Campaign/TowerPuzzleThings)
+	           parts (Round/Campaign/TowerPuzzleThings, TowerPuzzleModels)
 ]]
 
 local function V(x: number, y: number, z: number): Vector3

@@ -428,8 +428,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/docs/CO
  A PS5 drives a cursor with the DualSense touchpad, and an Xbox has a virtual
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/docs/DIFFICULTY.md joined/tree/docs/DIFFICULTY.md
 --- base/docs/DIFFICULTY.md	1970-01-01 00:00:00.000000000 +0000
-+++ joined/tree/docs/DIFFICULTY.md	2026-12-28 06:45:54.906217753 +0000
-@@ -0,0 +1,126 @@
++++ joined/tree/docs/DIFFICULTY.md	2026-12-28 08:06:53.061447820 +0000
+@@ -0,0 +1,150 @@
 +# How hard a night is
 +
 +EASY, MEDIUM, HARD and DEVIL, in Classic and Campaign. The team votes on it before the round, once the
@@ -544,11 +544,35 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/docs/DI
 +| one who walks out of acid and fire, EASY | 12 | 1 | 10.6 |
 +| one who walks out of acid and fire, MEDIUM | 7 | 0 | 9.4 |
 +
++### Teams and alone, in both modes, on the finished build
++
++42 whole rounds on Zombieville with the test engine's players as good shots (skill 1: 65 of 100 hit), who walk out of
++acid and fire after half a second. How many of them were won:
++
++| | EASY | MEDIUM | HARD | DEVIL |
++|---|---|---|---|---|
++| Classic, alone | 0 of 1 | 0 of 1 | 0 of 1 | 0 of 1 |
++| Classic, a team of 2 | 1 of 2 | 0 of 3 | 0 of 2 | 0 of 2 |
++| Classic, a team of 4 | 2 of 2 | 0 of 3 | 0 of 2 | 0 of 1 |
++| Campaign, alone | 1 of 1 | 0 of 1 | 1 of 1 | 0 of 1 |
++| Campaign, a team of 2 | 1 of 2 | 2 of 3 | 0 of 2 | 0 of 2 |
++| Campaign, a team of 4 | 2 of 2 | 2 of 3 | 0 of 2 | 0 of 1 |
++| **all teams** | **6 of 8** | **4 of 12** | **0 of 8** | **0 of 6** |
++| **all alone** | **1 of 2** | **0 of 2** | **1 of 2** | **0 of 2** |
++
++With so few rounds a line can be off by a good deal: two of three is anything from one in five to nearly always. What can
++be read out of it: the four are in the right order, and for teams each is near what was aimed at. So no number was
++changed after it. What is behind the sum:
++
++- **Classic on MEDIUM** was not won once. The team of four got to waves 15, 15 and 12, the team of two to 8, 9 and 11. That
++  is alpha 79z's own MEDIUM, which was not to be made easier here. People who find it too much have EASY.
++- **Campaign on MEDIUM** was won more often than was aimed at. The two modes are one MEDIUM only in name.
++- **HARD and DEVIL alone** in Campaign rest on one or two rounds. Do not read much into them.
++
 +What was aimed at, for average players: a team wins two in three on EASY, two in five on MEDIUM, one in six on HARD
-+and one in twenty or less on DEVIL, and somebody alone about half on EASY. **That is not reached for certain.** Alone on
-+EASY is close to it with the first kind of bot and far from it with the second (one win in twelve). MEDIUM for a team is
-+the game as it was, and none of these bots won that: whether people do is for people to say. If MEDIUM is to be
-+won more often, that is a change to the waves and not to this table.
++and one in twenty or less on DEVIL, and somebody alone about half on EASY. The worse shots of the tables above win
++less than that on every one of the four, in Classic nearly nothing. Whether people are nearer to these or to those is for
++people to say: `docs/PLAYTEST_ALPHA_80A.md`, part 3.
 +
 +## To change something
 +

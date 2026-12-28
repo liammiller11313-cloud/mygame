@@ -1,5 +1,671 @@
+diff --git a/README.md b/README.md
+index 945f645..39042fd 100644
+--- a/README.md
++++ b/README.md
+@@ -6,10 +6,10 @@ Built quality-first: a small number of systems done properly, rather than a broa
+ shallow framework. The killing is the product — hit registration, gore, feedback
+ and pacing get the attention, and everything else serves them.
+ 
+-**Four ways to play.** *Campaign* gives every map a job: three things to switch on, and a
+-way out to hold until it opens. *Classic* is fifteen minutes, fifteen escalating waves, and
+-the question of whether anyone is still standing at the end. *Every Man for Themselves* is
+-you, the zombies and everybody else, and the last one standing wins. *Versus* splits the
++**Four ways to play.** *Campaign*: work together to light the towers and escape in a helicopter.
++*Classic*: survive to the last wave and loot the loot rooms, in fifteen minutes and fifteen
++waves. *Every Man for Themselves* is Classic, but you also have to survive the other
++players. *Versus* splits the
+ server in half and lets the other side play the special infected.
+ 
+ ---
+@@ -26,9 +26,13 @@ server in half and lets the other side play the special infected.
+ | **Atmosphere** | The round opens at dusk and is pitch dark by wave 7, driven off the round clock rather than a free-running timer — so the light level always reads as how far through the round you are. The title is meant literally. |
+ | **Gunsmith** | A workbench, in the menu and one in every map: 20 parts for Dollars, paint and charms for Scrip, a name of your own, and a level for every gun that opens the next thing. What is put on a gun is on it everywhere. [`docs/GUNSMITH.md`](docs/GUNSMITH.md) |
+ | **Inventory** | Everything you own in one place, under the menu's light: the three kits, weapons, cosmetics, name cards, badges and records, with what is new marked once. [`docs/INVENTORY.md`](docs/INVENTORY.md) |
++| **A Classic round** | Six parts with a name each, boards to nail up in doorways, jobs the radio asks for, a golden gun some nights, and it gets light when you hold out. [`docs/CLASSIC.md`](docs/CLASSIC.md) |
++| **The Long Night** | A season: a dark street with thirty lamps, and a gift under every one that your rounds light. Off until its start is set. [`docs/SEASON.md`](docs/SEASON.md) |
++| **Alone** | Wally the Night-Light gets you up when you go down: twice on EASY, once on MEDIUM and HARD, never on DEVIL. Keep him whole. New players press PLAY NOW once and are in a round. [`docs/SOLO.md`](docs/SOLO.md) |
++| **What players say** | HOW WAS THAT ROUND? after a few rounds, a note to the maker of the game at any time, and a page only the owner has to read them on. [`docs/FEEDBACK.md`](docs/FEEDBACK.md) |
+ | **UI** | A Left 4 Dead HUD in black, white and orange — survivor bars bottom-left, ammo bottom-right, teammate silhouettes through walls, a wave clock up top, and almost nothing else. |
+ 
+-> **Running a playtest?** Start at [`docs/PLAYTEST_ALPHA_79X.md`](docs/PLAYTEST_ALPHA_79X.md):
++> **Running a playtest?** Start at [`docs/PLAYTEST_ALPHA_80A.md`](docs/PLAYTEST_ALPHA_80A.md):
+ > everything new, in the order worth trying it. Playing with somebody on another
+ > device is [`docs/PLAYING_WITH_A_FRIEND.md`](docs/PLAYING_WITH_A_FRIEND.md), from the
+ > invitation to what to do when one of you drops out.
+@@ -160,11 +164,11 @@ something in reach (docs/MAPS_AND_CRATES.md).
+ 
+ ### Sounds
+ 
+-**Every sound id in `src/shared/Config/AudioConfig.lua` is intentionally empty.**
++**Sound ids live in `src/shared/Config/AudioConfig.lua`, and a few are still empty on purpose.**
+ Audio asset ids are account-specific and can't be guessed — a made-up number
+-either fails to load or pulls in somebody else's unrelated audio. So the game
+-runs silent until you fill them in, warning once per missing id and then staying
+-quiet.
++either fails to load or pulls in somebody else's unrelated audio. So a sound without
++one is silent, with one warning per missing id. What is still wanted is in
++[`docs/AUDIO_NEEDED.md`](docs/AUDIO_NEEDED.md).
+ 
+ Upload or pick your audio in Studio and paste the ids in. If you're doing it a
+ few at a time, this is the order that buys the most:
+@@ -184,7 +188,8 @@ reasoning behind it. Nothing is hard-coded elsewhere.
+ 
+ | File | Governs |
+ |---|---|
+-| `GameModeConfig.lua` | The seven-wave schedule, Versus rules, matchmaking |
++| `GameModeConfig.lua` | The fifteen-wave schedule, Versus rules, matchmaking |
++| `ClassicConfig.lua` | What a Classic round has beside its waves: the parts, the radio's jobs, boards, the golden gun, the morning, each with its own switch |
+ | `WeaponConfig.lua` | Damage, RPM, spread, recoil, reloads, falloff, gib bias |
+ | `InfectedConfig.lua` | Health, speeds, attacks, awareness, spawn cost, gore |
+ | `GameConfig.lua` | Survivor health model, hit regions, shove, hit validation |
+@@ -201,6 +206,11 @@ A few worth knowing about:
+ - **`GameModeConfig.Waves`** is the shape of a whole round. It's validated at boot
+   to total exactly `Classic.TotalDuration`, so if you change a wave's length you
+   must change another to match — the timer and the waves can't drift apart.
++- **`GameModeConfig.Matchmaking.LobbyCountdownDecided`** and **`LobbyCountdownAlone`** are the seconds to the next round
++  once everything is voted for (8, and 5 alone). At 20 they do nothing.
++- **`GameModeConfig.Versus.OwnLine`** is a zombie player's own health on the glass.
++- **`GameConfig.Interaction`** keeps USE from reaching through walls (`WallsClient`, `WallsServer`) and has a press that did
++  nothing say why (`SayWhy`).
+ - **`DirectorConfig.Pacing`** min/max dwell times control the rhythm inside a
+   wave. Shortening `Relax` makes it relentless; lengthening it makes it tense.
+ - **`GoreConfig.Scoring`** decides when a body ragdolls, loses a limb, or comes
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index f3cc27f..28ae9ed 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -225,6 +225,27 @@ Common's claw does `IncapClawScale` (0.35) to somebody on the floor. All of it i
+ none of, hands it over on the press. Never Wally. A medkit is HEAL instead for a friend
+ under 70 health of their own or with a fall against them.
+ 
++**Not through a wall.** What is only near, and not under the crosshair, is offered when nothing solid is between
++(`Shared/Util/ReachClear`, asked by `UI/PromptController`), and the server asks the same of whatever is taken, of a
++crate, of a boss's book, of Wally and of everything done to a friend (`_walledOff`). It leans towards yes: the ray goes
++from the thing to the survivor, so what a thing lies in is no wall; what nobody can see is none; a railing, a car or a
++curb is reached over, and stairs are no wall. Somebody who hangs from a ledge is never asked about, and neither is a
++puzzle, a workbench or a hold of a round's own (`Round/WorkHolds`). It also gives in: whoever looks straight at a thing
++for `WallStare` seconds is offered it, and after `WallRefusals` times THERE IS A WALL IN BETWEEN on one thing, each inside
++`WallPatience` seconds of the last, the next press goes through and the Output names the thing and the wall once.
++`GameConfig.Interaction.WallsClient` and `WallsServer` switch the two halves off by themselves.
++
++**No press without an answer.** `Survivors/Refusal.lua`, a helper, says why a press did nothing: a `Notice` with
++`no = true`, at most twice a second to one player. `UI/Refusal.lua` is its other half: the sound (`AudioConfig.UI.Refused`)
++and the jolt of the small line or of an empty place in the hotbar, a red edge only under REDUCE MOTION. A hold that
++something else broke off sends `why` (`Far` or `Hit`) with `InteractPromptChanged`, and the prompt says it for a second
++with its bar in red. One that was let go of says nothing. All of it is behind `GameConfig.Interaction.SayWhy`.
++
++**Beside each other.** `Survivors/SpawnApart.lua`, a helper, moves a new body to the nearest free place round the one it
++was given when somebody stands there or was put there in the last three seconds: `GameConfig.Survivor.SpawnApart` studs
++is what counts as taken, 0 switches it off. The place has to have a floor on the same level, room for a body and no wall
++on the way; with none like that the old place is used. Not in the film of the escape, and not in EVERY MAN FOR THEMSELVES.
++
+ **Alone and held.** With nobody on the team on their feet, six taps on SHOVE inside four
+ seconds tear a pinned survivor free for 25 health (never the last point), and then not
+ again for 90 s (12 s and 15 health for somebody who plays the round alone). `FL_TearFree` is how many taps are still needed, 0 while it cannot be
+@@ -238,6 +259,7 @@ fifth to the eighth in a round are 5 to 8 and go round the same four, and 0 is
+ none. While somebody is helping them, `FL_HelpEndsAt` (server time) and
+ `FL_HelpedBy` say until when and who, so every client counts the same seconds;
+ `FL_IncapLeft` is how much is left of them on the floor or over an edge.
++`FL_HelpedBy` can also be `WallyConfig.Alone.HelperId`, which is Wally and no player (`HelpClock.isWally`).
+ `FL_Idle` is AFK, written down from the client's own word
+ (`Remotes.Event.SetIdle`): it is a word on screen, and a ready gate that does
+ not wait for them, and no rule about health, damage, pay or losing may ever
+@@ -298,6 +320,11 @@ InventoryService.changed: Signal   -- (player, slot)
+ Mirrors everything into `Attributes.Loadout.*`. Handles shell-by-shell reloads
+ (interruptible: firing mid-reload keeps the shells already loaded).
+ 
++`Survivors/NewcomerKit.lua` is asked by it for every body it has armed: a medkit and pills in somebody's first round,
++pills in the next two (`EconomyConfig.Newcomers`), once a round by UserId, Classic and Campaign only, never over something
++in the slot, nothing on a profile that is not there or could not be read. One that arrives while the round is still being
++got ready for is made up for. One notice, once `FL_ReadyHold` lets go.
++
+ ### `Combat/DamageService.lua` → `"DamageService"`
+ **The single funnel for all damage in the game.** Nothing anywhere may modify a
+ Humanoid's health directly.
+@@ -670,7 +697,8 @@ rather than `could not spawn`.
+ ```lua
+ ItemPlacer:populateSection(section: Instance | { BasePart }, detail: {}?): number  -- a container, or one stretch's pads
+ ItemPlacer:describeSection(section: Instance | { BasePart }, detail: {})  -- read-only: pads, claimed, held, free
+-ItemPlacer:spawnPickup(slot: string, itemId: string, position: Vector3): Model?
++ItemPlacer:spawnPickup(slot: string, itemId: string, position: Vector3, text: string?): Model?  -- `text`: the line of a build
++ItemPlacer:canGiveWay(pad: BasePart, take: boolean?): boolean   -- pills or a bomb of a restock lie on it; `take` puts them away
+ ```
+ A listed pad may carry `FL_ItemSpawn` or `FL_SpawnPad` (the game's own, below).
+ Nobody can reserve one of the game's own, so it is left empty while something is
+@@ -762,6 +790,7 @@ OpenGround.warm()                                        -- 4 s after a round's
+ OpenGround.find(near, far, keepOff?, clear?): (Vector3?, string)  -- one place a path gets to, or why not; yields
+ OpenGround.look(near, far)                               -- each wave: has up to 3 places ready for `reached`
+ OpenGround.reached(near, far): { Vector3 }               -- known to be reachable; never yields
++OpenGround.walk(to): number?                             -- how far on foot from the team, nil for no way; yields
+ ```
+ Where the flare and a supply drop go on a map with no `Events/SupplyDrops`: the
+ candidates of Campaign's own finder (`Sites.gather`, asked for the whole map) that are
+@@ -771,6 +800,46 @@ in 500 studs or less, at most 5 paths at a time. Nothing on a map under a roof
+ towers read that. ExtractionService asks 10 s before the flare and holds the flare for up to 8 s
+ while the answer is coming; no way, no flare.
+ 
++### `Events/JobService.lua` → `"JobService"`
++```lua
++JobService:isOn(): boolean
++JobService:current(): string?                    -- "Signal", "Power" or "Nest"
++JobService:tally(): { done: number, asked: number }
++JobService:refuses(definition): boolean          -- RandomEventDirector's `eligible`: this event waits for the job
++JobService:heldLight(light): boolean?            -- what a lamp was before a job put it out
++JobService:add(module)                           -- one more job
++JobService:test(key, argument): (string, string) -- TestSwitches' Job:<id>
++```
++What the radio asks for in Classic: in the break after waves 2, 5 and 8 one of `Events/Jobs/*.lua`, for 90, 100 and
++110 s at most and never into the 6 s before the next boss. What a job is made of is at the head of the file. It waits
++while a boss stands, while half of those alive are down and while a random event without `besideJob` is on, and is let go
++with less than 45 s left. Done: $60 and one bonus goal (75 XP) for everybody taking part; not done: nothing. With no
++place for any of them the kill goal (`BonusObjective`) comes with the next wave, unless it has been.
++The screens read `GA.JobId`, `JobName`, `JobNoun`, `JobTarget`, `JobCount`, `JobEndsAt` and the thing tagged
++`Attributes.JobGoalTag`. Everything it builds is in `Workspace.FL_Jobs`, which is there from prep to the end of the round.
++Numbers and the switch: `ClassicConfig.Jobs`.
++
++| job | what it is |
++|---|---|
++| `Jobs/Signal.lua` | THE SIGNAL: a circle to stand in, with an antenna in it (`Assets/AntennaModel.lua`). At the half the wave's next wall comes; at the end a supply drop lands there |
++| `Jobs/Power.lua` | THE POWER: a generator that dies and takes the lamps within 160 studs and the sky with it; holding USE pulls the cord (8 s alone, two are 1.6 times and three 2.2 times as fast). The lamps come back on every end. `Level/StationSpot.lua` finds a level place for it with room to walk past, `Assets/StationModel.lua` is the machine |
++| `Jobs/Nest.lua` | THE NEST: one of SleeperService's, of 4, 6 or 8 by the size of the team, with a sign over it for as long as they sleep |
++
++### `Events/JobPlaces.lua`, a plain module
++```lua
++JobPlaces.find(near, far, room): (Vector3?, BasePart?)   -- the floor of a place, and the item pad if it is one; yields
++```
++Open ground first, then the map's free item pads, then the floor under the horde's spawn nodes, each with room to eight
++sides and a path. Off the workbench, the boards, the generator, the flare and the shut loot room.
++
++### `Round/WorkHolds.lua`, a plain module
++```lua
++WorkHolds.offer(tag, work)      -- USE is held at anything with this tag; the prompt reads Attributes.Work off the thing
++WorkHolds.offerSelf(work)       -- at the place where one stands; one of these, the boards'
++```
++What a round puts into the world to be worked at, without a branch in SurvivorService for each: a generator, the stack of
++boards, a doorway. A `work` says how long it takes, how much of it is done and what comes of it; the file's head has all of it.
++
+ ### `Events/DarkWave.lua` → `"DarkWave"`
+ ```lua
+ DarkWave:now(): boolean                     -- TestSwitches' Dark
+@@ -824,6 +893,12 @@ What a player is told of him: the prompt's second line says what he is for, the
+ team hears it when he is found, the `wally` tip (`LessonConfig`) says how to set
+ him down, and LIFELINE stands a beacon with his health over him while he is hurt.
+ 
++**He gets you up when you are alone** (docs/SOLO.md). SurvivorService asks `mayHelp` as somebody with nobody else in the
++round goes down, and owns the clock; `beginHelp`, `stepHelp`, `endHelp` and `gotUp` are what he does meanwhile, and
++`Round/WallyHands.lua`, a helper, is what is seen and heard of it. `WallyConfig.Alone`.
++`Round/AloneBook.lua` (`"AloneBook"`) writes the last wave that began with nobody else in the round into `FL_AloneWave`,
++which stays until the next round begins. The two orders with `alonePer` count by it (`ProgressionConfig.deltaAlone`).
++
+ ### `Round/GunBench.lua` → `"GunBench"`
+ ```lua
+ GunBench:adopt(map, root)                   -- MapService.load, before the map's parts are counted
+@@ -883,6 +958,9 @@ WallyService do.
+ SleeperService:getNestCount(): number
+ SleeperService:forceNest(): boolean   -- debug only; still obeys the rules
+ SleeperService:hunt(model: Model)     -- keeps one body on the team until it sees somebody (a wall's)
++SleeperService:roomFor(size): number          -- how many of so many there is room for now, 0 for none
++SleeperService:layFor(size, near, far): nest?    -- Jobs/Nest; a nest of that size now, or nil
++SleeperService:isAsleep(nest): boolean
+ ```
+ One of a nest breathes (`AudioConfig.Infected.SleeperBreath`, looped on its body, words for it
+ once from 30 studs), and they wake with a shriek of their own (`SleeperWake`).
+@@ -1030,18 +1108,21 @@ Same Registry pattern, same lifecycle.
+ | `UI/CrosshairController.lua` | `"CrosshairController"` | spread-driven crosshair, in the player's own style (`setStyle`; the spread is not theirs to change); `sample(parent)` draws the picture of it in SETTINGS. For a gun with a `scope` in WeaponConfig it says when the eye is at it, and `getScope()` how far |
+ | `UI/ScopeView.lua` | *(none — a helper)* | what that eye sees: a round picture with a mil dot cross, black round it out to the edges of the glass, its middle lit in the player's crosshair color, and a soft shadow when the view swings. CrosshairController steps it. The gun is not hidden meanwhile: `ViewmodelController` holds it down out of the picture, so its bolt is still worked and heard and a shot starts from its muzzle |
+ | `UI/HitmarkerController.lua` | `"HitmarkerController"` | hit / headshot / kill marks + damage numbers (a head hit orange, gold when it killed, heavy pops, one boss damage stack per body); builds and steps THE RUN rail (`UI/KillRun.lua`) and CRIT & CONFIRM's kill diamond and struck-through kill tag (`UI/KillConfirm.lua`) |
+-| `UI/PromptController.lua` | `"PromptController"` | interact prompts and hold progress, in the same words on every device; what taking something would drop; SHOVE NICK FREE; GIVE PAIN PILLS TO NICK; the taps of somebody held with nobody left to come; on touch the prompt is the button, sized to its own words |
++| `UI/PromptController.lua` | `"PromptController"` | interact prompts and hold progress, in the same words on every device; what taking something would drop; not what is only near and behind a wall (`Util/ReachClear`); a used crate's EMPTY · BACK IN 94; what broke a hold off; SHOVE NICK FREE; GIVE PAIN PILLS TO NICK; the taps of somebody held with nobody left to come; on touch the prompt is the button, sized to its own words |
++| `UI/Refusal.lua` | *(none, a helper)* | what a press that did nothing sounds and looks like: one sound, at most twice a second, and a short jolt of the piece it was about (a red edge only under REDUCE MOTION) |
++| `UI/BoardsController.lua` | `"BoardsController"` | boards in Classic: `offer(root)` for the prompt, the words on sets and stack (each screen writes its own, on its own copy of `Attributes.Work`), the pale planks, the count beside the slots. Started after PromptController |
+ | `UI/CalloutController.lua` | `"CalloutController"` | pings and messages: a tap on PING asks the server to mark what is under the crosshair, a hold opens `UI/CalloutWheel.lua`, and what comes back (`Remotes.Event.Callout`) is drawn as a mark on the thing or a chip over the speaker, and so is what survivors say by themselves (`VoiceService`; the SURVIVOR CALLOUTS setting). `SurvivorService` decides what was pinged and what it is called, with `Shared/Config/CalloutConfig.lua`, and sends it to the pinger's own side only. Marks keep off LIFELINE's beacons, the waypoint's arrow and the countdown, each of which says where it is (`getBoxes`, `getCountdownRect`) |
+ | `UI/SubtitleController.lua` | `"SubtitleController"` | callouts and captions, one line at a time. A line of rank 2, somebody in trouble, goes in front and cuts the running one short, which comes back after it; while nobody is speaking, also what a special infected is heard to do and which side it is on (`InfectedCue`, the INFECTED CAPTIONS setting) |
+ | `UI/PinCard.lua` | *(a helper)* | the words on the screen of somebody who is held: HUNTER HAS YOU, NICK IS 14 M AWAY, and TAP SHOVE while `FL_TearFree` says it would help. `OverlayController` draws them on its status card |
+ | `UI/OverlayController.lua` | `"OverlayController"` | vignette, incap/death screens (and who is getting you up, and in how long), the card of somebody who is held (`getCardBox` is where that card stands, down or held, for the marks that keep off it), chapter cards, bile, and when `UI/LensBlood.lua` draws |
++| `UI/KilledBy.lua` | *(none, a helper)* | what got you: A CHARGER GOT YOU, A ZOMBIE GOT YOU, YOUR OWN BLAST GOT YOU, and by name in EVERY MAN. It listens to the kill feed, whose word may come before the state or after it. A teammate is never named, and what nobody knows stays YOU ARE DEAD. `UITheme.Death.NameKiller` |
+ | `Effects/ImpactController.lua` | `"ImpactController"` | tracers, impact sparks, and what a round leaves in a surface: a pit in a broken rim, by material, or a splat of paint |
+ | `Effects/MuzzleFlash.lua` | *(none — a helper)* | the two frames of fire at the end of a barrel, in your own hands (`ViewmodelController`) and in a teammate's (`ImpactController`): its shape by the weapon's class, its size by `muzzleFlashSize`, its color by `tracerColor`, no two shots alike, and in your own hands never over what is in the sights |
+ | `Effects/GoreController.lua` | `"GoreController"` | everything a `GoreEvent` shows: blood, wounds, cut ends, meat; see **Blood, wounds and meat** |
+ | `Effects/HitFeel.lua` | `"HitFeel"` | your own shot, on the frame you fire it: the puff, the thud and the jolt of what this screen has it meeting, the sparks, the hole and the knock on a wall, and which of the server's effects are its echo; see **What a hit does to a body** |
+ | `Effects/Rumble.lua` | *(none — a helper)* | the buzz of a phone or a controller for your shots, your kills and what lands on you, ten a second at most; `CameraController` calls it, and VIBRATION in SETTINGS turns it off |
+ | `Effects/OutlineController.lua` | `"OutlineController"` | teammate and item silhouettes, and the Campaign's next thing to do (`UI/CampaignGuide`) |
+-| `Audio/MusicController.lua` | `"MusicController"` | Director-driven music cross-fades. In a wave of Classic and Campaign: the bed while it is quiet, the pulse from the howl on, the drums with the wall. At the gunsmith's bench a track of its own in the place of the bed |
++| `Audio/MusicController.lua` | `"MusicController"` | Director-driven music cross-fades. In a wave of Classic and Campaign: the bed while it is quiet, the pulse from the howl on, the drums with the wall. At the gunsmith's bench a track of its own in the place of the bed. In Classic the drums get heavier with the parts of the round (`ClassicConfig.Music.Drums`), from wave 13 on there is no soft bed under a wave (but in its opening silence, in a hush and while a Witch cries), and once the flare of Last Light burns the Tank's track plays. Nothing of it under the main menu |
+ | `Audio/Buses.lua` | `"Buses"` | the five sound groups and what turns each one; see **The five sound groups**, under `Audio/AudioService.lua` |
+ | `Audio/SoundCut.lua` | *(none — a helper)* | ends a trimmed recording (`AudioConfig`'s `length` and `fadeOut`) for the sounds a client plays out of a pool: the gun in your hands and the interface |
+ | `Audio/SoundCheck.lua` | `"SoundCheck"` | fetches every id of the bank once, guns first, says which did not come, and has the cues of a refused one play their old sound (`Shared/Util/SoundStandIn`; the server asks for itself in `AudioService:start`) |
+@@ -1102,6 +1183,7 @@ RoundService:isBreather(): boolean
+ RoundService:getTimeRemaining(): number          -- to the end of the whole round
+ RoundService:getWaveTimeRemaining(): number      -- to the end of the current phase
+ RoundService:getElapsed(): number
++RoundService:skipTo(wave: number): boolean       -- a test's: on to the break before that wave; Classic and Versus, forward only
+ RoundService.waveChanged: Signal                 -- (index, definition)
+ RoundService.phaseChanged: Signal                -- (isBreather, index)
+ RoundService.roundEnded: Signal                  -- (outcome)
+@@ -1202,6 +1284,33 @@ EVERY MAN FOR THEMSELVES it is Medium, always. MEDIUM is 1 in every column: `scr
+   `night = { hardness, extra, scrip }`; it is in their sums already. `scripts/economy.py` holds what an
+   evening on each of them earns against one on MEDIUM.
+ 
++- **Alone in one's very first round** nobody is asked, and it is EASY (`TourConfig.PlayNow`, docs/SOLO.md).
++
++### The six parts of a Classic round (`Round/StageService.lua` → `"StageService"`)
++```lua
++StageService:starts(wave: number): string?          -- the name of the part this wave opens, for its card
++StageService:isEnd(wave: number): boolean           -- whether a part ends with it; never the last wave
++StageService:finish(wave: number, seconds: number): string? -- in the break: the XP, and what is said about the next wave
++StageService:test(key, argument)                    -- FL_DebugTest "Stage:<n>"
++```
++`ClassicConfig.Stages.List`: PREPARATION 1-3, ESCALATION 4-6, PRESSURE 7-9, SURVIVAL 10-12, FINAL STRETCH 13-14, FINAL
++STAND 15. RoundService asks it, and does without where it says nothing (another mode, the switch off, an error).
++The wave table is untouched: no part makes a wave longer, larger or harder. At the end of a part everybody who is
++neither dead nor only watching is credited one `stages` (`StatsService:credit`), which `ProgressionConfig.Xp.Stage`
++makes 30 XP, and the break after it restocks for certain, unless the night's modifier has no restock at all.
++`FL_Stage` is the part the round is in, 1 to 6: the prep counts as part 1, and a break belongs to the part before
++it. 0 outside a Classic round. `WaveChanged.stage` carries the name with the first wave of a part only.
++
++What a Classic round is from its first wave to its last, for a player, is in docs/CLASSIC.md.
++
++### `Round/FindService.lua` → `"FindService"`
++What is found in a Classic round. It tells everybody, once a round, who took the loot room's gun
++(`InventoryService.pickedUp`, ids from `PuzzleConfig`), and in one round out of four lays a gun with the paint `Gold` on
++one of the map's own item pads in the break after wave 6 (after 9 when no pad would do), 40 to 160 studs from the nearest
++survivor. `FL_Gold` marks it for as long as nobody has had it; the enchantment goes on through `EnchantService:apply` when
++it is taken. It is the round's and never gets into a profile. Numbers and switch: `ClassicConfig.Finds`.
++What a thing on the floor is called, for a prompt, a ping and this, is `CalloutConfig.pickupName(node)`.
++
+ ### Every man for themselves (`Round/EveryManService.lua`, `Round/EveryManSpots.lua`)
+ 
+ ```lua
+@@ -1356,6 +1465,11 @@ MatchmakingService:onClientBooted(player: Player)  -- the bootstrap's RequestIni
+ - **The lobby's clock ends.** Another mode in front gives a new one of `LobbyCountdown`, but never further than a
+   minute from the first (`LOBBY_LONGEST`): where one player's pick decides, they could hold everybody up for
+   as long as they liked.
++- **It ends sooner when nothing is open.** The map and the difficulty voted for, and everybody on the server has picked
++  (a vote counts as a pick, except into a mode against other players): 8 s are left (`LobbyCountdownDecided`), alone on
++  the server 5 (`LobbyCountdownAlone`). It only ever takes time off. Not in the first round of a party's own server,
++  whose people arrive one by one, not while a party here is on its way out (`LobbyService:isSending`) or somebody
++  searches, and not with one map in the roster, where there is no vote (`nothingOpen` in MatchmakingService).
+ - **A move that comes to nothing.** Roblox can take a move and never carry it out, and say nothing. After
+   35 seconds (`MOVE_LOST`) the player can pick again here; their own screen gives up HOLD ON at 40.
+ - **A round whose start breaks off** half way is given back to the lobby (`RoundService:isSettingUp`), as long
+@@ -1492,7 +1606,8 @@ CampaignService:hasEscaped(player: Player): boolean
+   and the amber circle, built at the unlock: the parts the game talks to),
+   `TowerPuzzleModels` (what those look like: rows of parts and the lettering on
+   them, which nothing looks up) and `TowerPuzzleThings` (the same for the can, the key and
+-  the newer faces of the box), `Finale` (the radio mast),
++  the newer faces of the box; it asks `TowerPuzzleMeshes` first, which has the can and the key as meshes where the
++  place has `Puzzle-1.glb`), `Finale` (the radio mast),
+   `Landing` (where the helicopter sets down), `Cutscene` (the server side of the
+   escape), `Ladder` (the wave schedule), `ModelKit` (names, ground, the sky
+   over a point, supplied models, and the journal that puts every borrowed map
+@@ -1770,6 +1885,31 @@ would be a worse bug than the one this fixes. It samples the line between each
+ body's last position and its current one, so a fast fall cannot tunnel through a
+ shallow net — endpoints alone miss a 4-stud net from 82 of 115 start heights.
+ 
++### `Level/BoardService.lua` → `"BoardService"`
++```lua
++BoardService:near(position, range): boolean      -- is there a set of boards
++BoardService:count(): number
++BoardService:smash(plank, from?): boolean        -- the whole set in one blow
++BoardService:test(key, argument): (string, string) -- FL_DebugTest "Boards:<n>"
++```
++The stack at the workbench, the carrying (`Attributes.Player.Boards`, written nowhere else), sets of four planks in
++`Workspace.FL_Classic.Boards`, and the look whether the horde still has a way. The file's head has the four rules that keep
++anybody from being locked in. `Shared/Util/Openings` says where boards can be nailed up, one function for both sides: the
++prompt asks it from the player's own body, the server from its copy of that body. It also has the planks' places (the pale
++ones and the real ones share them), what USE does at a set (`task`) and whether one gets at it (`reaches`).
++`Assets/BoardModel.lua` is the planks, the posts, the stack and what is carried on a back, all out of parts.
++`ClassicConfig.Boards`.
++
++### `Infected/Tearing.lua`, `Level/WildWood.lua` (plain modules)
++How a Common tears at boards in Classic, asked by `InfectedBrain`. It looks for standing wood on the next steps of its path
++and on the straight line, takes one of the numbered places at it, hauls (`FL_Tear` counts the hauls for the clients, and
++`InfectedPoseController` draws one for each), waits in a second row, and lets go when it is shoved, staggers, dies or has
++somebody within reach. An infected with no armed wood near asks one number and no ray. `ClassicConfig.Tear`.
++`WildWood` arms the map's own loose wood on the spot when a Common walks on the spot before it, through
++`BarricadeService:add`. OFF (`ClassicConfig.Wild`); `MapAudit` prints `wood the horde could tear: N`.
++`BarricadeService` keeps the places (`claimPlace`, `freePlace`: a lease of 3 seconds), takes a set in one blow (`smash`) and
++answers `isNear` and `getStandingCount`; docs/BARRICADES.md.
++
+ ### `Level/DestructionService.lua` → `"DestructionService"`
+ 
+ Glass that shatters, designer destructibles that splinter, and the world's half of
+@@ -1848,6 +1988,8 @@ are*.
+ AtmosphereService:setPhaseFromRound(elapsed: number, total: number)
+ AtmosphereService:flash(duration: number, intensity: number)   -- explosions, lightning
+ AtmosphereService:setBossMood(active: boolean)
++AtmosphereService:hasSky(): boolean
++AtmosphereService:test(key, argument)                          -- FL_DebugTest "Morning"
+ ```
+ Interpolates `Lighting.ClockTime`, `Ambient`, `OutdoorAmbient`, `Brightness`,
+ `FogEnd`, `ExposureCompensation` and an `Atmosphere` instance's `Density`/`Haze`.
+@@ -1858,6 +2000,13 @@ In Campaign the elapsed time goes through `CampaignService:getSkyElapsed` first:
+ notch darker for every light tower that has gone out, and never lighter than
+ `CampaignConfig.Finale.SkyFloor` of the arc once the radio mast is powered.
+ 
++**The morning.** A Classic round that was won, over a map with a sky, gets light in `ClassicConfig.Morning.Seconds`
++(7): out of the light of that moment through gray into a low sun, with the clock going on past midnight and never
++back. It stays through the results and the vote, and the place's own light comes back whole as the state leaves
++Victory. The last 12 seconds before the bell already pale by a tenth. Under a roof (`MapConfig` says which)
++it is half as much and the sun stays where it is. A wipe, every other mode and the switch off give the place's light
++back at once, as before. `RoundEnded.dawn` is true when it gets light; the results poster opens a little from the top.
++
+ ### `Combat/ProjectileService.lua` → `"ProjectileService"` — **built**
+ ```lua
+ ProjectileService:throw(player: Player, itemId: string?, origin: Vector3?, direction: Vector3?, power: number?)
+@@ -1894,7 +2043,9 @@ enchantment book in front of the first live survivor (`EnchantService:dropBook`)
+ Last Light on its own clock through ExtractionService's real step, recording
+ nothing, `Dark` runs wave 13's lights (`DarkWave:now`), `Wall` brings the wave's next wall or a false alarm
+ (`DirectorService:callSurge`), and `Restock` runs `LevelService:restockItems` with a report table and
+-prints one line per item section. `Badge` shows a badge's card and earns nobody one. `Poses` and `Models` hand over to
++prints one line per item section. `Badge` shows a badge's card and earns nobody one. `Season` hands over to
++`SeasonService:debug`, which puts the profiles aside (`ProfileService:lendSeason`) as `Smith` does. `Stage`, `Job`, `Boards`,
++`Gold` and `Morning` are Classic's and go to the service that has them, which answers with a word and a reason (`test`). `Poses` and `Models` hand over to
+ `Round/PoseLineup` and `Round/ModelLineup`; the second stands up the things the
+ game builds in code, from the builders a round calls and taken down to their looks
+ (anchored, found by no ray and no touch, no tags, no attributes, no sounds). Where
+@@ -1918,6 +2069,8 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
+ | `UI/MainMenuController.lua` | `"MainMenuController"` | the title, PLAY, the mode page, the nav row, the words on tonight's sheet and on the results poster, and where the menu stands |
+ | `UI/WaveController.lua` | `"WaveController"` | wave timer, wave pips, wave announcements |
+ | `UI/InfectedController.lua` | `"InfectedController"` | Versus special-infected class picker |
++| `UI/PlayedInfected.lua` | `"PlayedInfected"` | a zombie player's own line in VERSUS: kind, health with its number, the key and what JUMP does. `getVerb()` and `padHas(action)` for TouchController; sets `TeamPanel.under` (how much stands under the panels) and `HudController:setUnarmed`. Reads the body VersusTeamChanged names, or the one in `Workspace.Infected` marked `FL_Controller`. `GameModeConfig.Versus.OwnLine` |
++| `UI/PlayNow.lua` | *(none, a helper)* | PLAY for somebody who has never finished a round, and ALL MODES beside it. Made, placed and stepped by MainMenuController. `TourConfig.PlayNow` |
+ | `UI/MapVoteController.lua` | `"MapVoteController"` | end-of-round and fresh-server map vote |
+ | `UI/DifficultyPage.lua` | `"DifficultyPage"` | HOW HARD IS TONIGHT?, the vote after it: the page, its clock, this player's press and what takes it away. Drawn from `DifficultyVoteState` alone, which carries the whole vote every time; answers with `CastDifficultyVote`. `isOpen()` from the moment it is asked, `getDecided()` from the answer until the round starts, `open()`, `close()`, and two signals: `changed`, and `asked` for a new question. It pushes itself to the menu like the map's (`setVoteOpen(on, "DifficultyPage", quiet)`), and is off with `HardnessConfig.Enabled` |
+ | `UI/DifficultyCard.lua` | *(none, a helper)* | one of its four sheets of paper: the tears, all out of Frames, the words, the faces (`UI/PartyFace`), the stamp. Colors by the number of claws, `UITheme.Difficulty` |
+@@ -1937,7 +2090,7 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
+ | `UI/LessonController.lua` | `"LessonController"` | TIPS: one card, one tip at a time, at the moment it matters, with a tick when it is done and never again after that. `MOMENTS` says when each is due and what counts as having done it; what it says is `Shared/Config/LessonConfig`; see *Tips and the first page* |
+ | `UI/BriefController.lua` | `"BriefController"` | TONIGHT'S JOB, once, at the ready gate of a first Campaign round, in the place of REQUISITIONS; and HOW TO PLAY, from PAUSE and SETTINGS |
+ | `UI/TourController.lua` | `"TourController"` | WALLY SHOWS YOU AROUND: a first-time player through the money, the shop, the inventory, the orders, friends and the modes, with everything dark but the one thing meant; `TourSpot` draws it, `TourFace` is Wally, `Shared/Config/TourConfig` has the words; see *The way round the menu* |
+-| `UI/PauseController.lua` | `"PauseController"` | the button in the corner and the list behind it; the one place that asks for the solo pause and lets it go, for as long as the list or a panel it led to is up; see `docs/PAUSE_AND_LEAVING.md` |
++| `UI/PauseController.lua` | `"PauseController"` | the button in the corner and the list behind it; the one place that asks for the solo pause and lets it go, for as long as the list or a panel it led to is up; LEAVE MATCH asks in the list itself what it costs (`leaving`, `UITheme.Pause`); see `docs/PAUSE_AND_LEAVING.md` |
+ | `UI/TurretSeat.lua` | *(none — a helper)* | for the one who sits in a turret: their own head, what they wear and whatever else of them the line of sight runs through is not drawn, and the line at the foot of the screen says how to get out. Driven by `TurretController` |
+ | `UI/SettingsController.lua` | `"SettingsController"` | every player preference, and the panel that edits them |
+ | `UI/UiMotion.lua` | *(none — a helper)* | the motion toolkit every animated piece of UI is built on; see `docs/UI_MOTION.md` |
+@@ -1950,6 +2103,7 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
+ | `UI/KillConfirm.lua` | *(none — a helper)* | CRIT & CONFIRM's kill diamond and struck-through kill tag, and the plates SLIDE KILL and a melee finisher get; built and stepped by HitmarkerController |
+ | `UI/LifelineBeacon.lua`, `UI/LifelineStamp.lua` | *(none — helpers)* | LIFELINE's beacon drawing, and its SAVED stamp: the name, and under it +40 XP, +$25 for whoever did it |
+ | `UI/SplashLight.lua`, `UI/SplashFoot.lua`, `UI/SplashLoad.lua`, `UI/SplashCard.lua` | *(none — helpers)* | the loading screen SplashController runs: the torch and the lamp over the studio's picture, the tip and the bar at the foot, what is fetched for the menu meanwhile, and the plain title card for when it is off |
++| `UI/TipLine.lua` | *(none, a helper)* | one of the loading screen's tips as a line with its key words in it, for the loading screen, for somebody who waits (LessonController) and for HOLD ON |
+ | `UI/MenuIntro.lua`, `UI/MenuFeel.lua` | *(none — helpers)* | LIGHTS ON: the title switching on with the bulb behind the menu — held, dark and silent, while the splash's black lifts and while the map vote's card is up — and the focus, press and pull-chain of PLAY and the nav row, scaled on a face inside each button so its hit rect never moves; stepped by MainMenuController |
+ | `UI/LastTen.lua` | *(none — a helper)* | LAST TEN: the lobby countdown's last ten seconds, the chip over the shop (`UI/LobbyClock`) in step with it, and the lights going out on zero — a silent zero with the lights left up while the map vote's card is over the menu; stepped by MainMenuController |
+ | `UI/VoteWinner.lua` | *(none — a helper)* | LAST TEN's map-vote winner beat; stepped by MapVoteController |
+@@ -1962,6 +2116,14 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
+ | `UI/GunOutline.lua` | *(none — a helper)* | the painted outline of a kind of gun, for one with no model |
+ | `UI/ShopFloor.lua` | *(none — a helper)* | the shop's balance roll, and Career's fills, streak pips and claims; see `docs/UI_MOTION.md` |
+ | `UI/InventoryController.lua` | `"InventoryController"` | INVENTORY: everything that belongs to a player, in six pages, under the menu's light; the first is LoadoutController's editor. `open(page?)`, `close()`, `isOpen()`, `reopen()`, `hasNews()`, `changed`, `spot(name)`; see `docs/INVENTORY.md` |
++| `UI/SeasonController.lua` | `"SeasonController"` | THE STREET, the page of THE LONG NIGHT. Full screen like INVENTORY. Sends `TakeGift` and `BuyGift` with a lamp's number and nothing else, hears `GiftTaken`, and draws what ProgressionController has. `open(lamp?)`, `openSheets()`, `close()`, `isOpen()`, `isOn()`, `hasNews()`, `line()`, `lampOf(kind, id)`, `spot(name)`, `changed`. Builds nothing while `SeasonConfig.StartsAt` is 0. In the menu's row it has the place of CODES while a season is on; codes are then typed in from GOT A CODE? on the page and in SETTINGS. Loaded before CodesController, whose panel opens over it on the same DisplayOrder |
++| `UI/Season/Street.lua`, `Lamp.lua`, `GiftCard.lua`, `Meter.lua`, `Ways.lua` | *(none, helpers)* | the night, the road, the rain and the thirty lamps (one is made when it comes near and hidden when far); the gift that is picked, how far one is, what lights the most |
++| `UI/Season/Sheets.lua`, `SheetBoard.lua`, `SheetStamp.lua` | *(none, a page)* | MISSIONS, the second tab of THE STREET: `Sheets.new(parent, "wide" \| "low" \| "narrow") -> { refresh, focus, news, destroy }`. Four clipboards on a wide screen, two and two on a tablet, one on a phone. A new stamp comes down the first time its sheet is looked at. `UI/VoteCaseFile` says `3 OF 8 STAMPS` on a map's card where it fits |
++| `UI/SeasonWord.lua` | *(none, a helper)* | the words for what lies on the street, for INVENTORY and the workbench: `placeOf(kind, id)`, `shown(definition, have)`, `short(place)` (LAMP 12), `how(place)`, `canOpen()`, `open(place)`. Asks SeasonController and says nothing without a season |
++| `UI/AwardLamp.lua` | *(none, a helper)* | what a round did for THE LONG NIGHT, on AwardController's card: a scrap of paper beside a wide one (`placeTag`), a line on a narrow one (`placeLine`) |
++| `UI/ThingPicture.lua` | *(none, a helper)* | the picture of anything one can be given (paint, charm, look, Scrip): `new(parent, { flat }?)`, `set(kind, id)`, `resize(w, h)`, `destroy()`, `words(kind, id, amount)`. COSMETICS draws its paints and charms with it as well |
++| `UI/FeedbackController.lua` | `"FeedbackController"` | when Wally asks (after the 1st, 4th and 12th finished round, on the menu's front page, after everybody else who has something to say there), TELL SPACECASE201 from SETTINGS, PAUSE and the strip of tape on the menu (`tell()`), and what happens to a line when a round takes the player. `UI/FeedbackCard.lua` is the paper it stands on, a strip above a phone's keyboard while one writes; `UI/TourFace.lua` has three moods for it |
++| `UI/FeedbackPage.lua` | `"FeedbackPage"` | WHAT PLAYERS SAY, for the owner: a day's faces and notes, day by day. Only built on an owner's machine |
+ | `UI/Inventory/*.lua` | *(none — helpers)* | its pages and what they are made of. `Own` is the only one that asks the mirrors and sends anything |
+ | `UI/ServiceTag.lua` | `"ServiceTag"` | a level as a graded chip, a title as RichText, and a player's card as one line; see **Progression on screen** |
+ | `UI/NametagController.lua` | `"NametagController"` | teammate nametags in prep and breathers |
+@@ -1971,9 +2133,11 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
+ | `UI/MenuTonight.lua` | `"MenuTonight"` | NOW SHOWING: takes over the lobby panel MainMenuController builds (`attach`) and is the only writer of where its lines stand; the map's picture, STARRING and the pips; `getLeft()` for whatever has to stop short of it |
+ | `UI/PicturePatches.lua` | *(none — a helper)* | `attach(label, behind)` once for a label that may show a picture with a red cross in it: small patches in the color of what is beside it, from `PictureConfig.Covers`, that stay where they belong however the label is cropped, resized, tinted or faded. MenuTonight, VoteCaseFile and MapVoteController |
+ | `UI/MenuParty.lua` | `"MenuParty"` | who you are playing with, on the menu itself: the row of round places between the title and PLAY, an invitation's card (X and Y on a controller), and one line of news; attached, laid out and stepped by MainMenuController, told the party by PlayController (`show`) |
+-| `UI/PlayerListController.lua` | `"PlayerListController"` | WHO IS HERE, in the place of Roblox's player list, which `MainMenuController.applyCoreGui` keeps off for as long as `PlayerListConfig.Enabled`: `open()`, `close()`, `toggle()`, `isOpen()`, `leavesControls()` (true while Tab is only held). Its round button is told where it may be by MainMenuController (`setButtonVisible` in a round, beside the pause button's; `setMenu`), and PlayController says when the party is another one (`partyChanged`). No loop and no remote; rows listen to attributes only while it is up. Off, nothing of it is built |
+-| `UI/NameCard.lua` | (a plain module) | the thirteen name cards of `LookConfig`, drawn out of frames, lines and gradients: `NameCard.new(parent, width)` (`width / 4` high) with `show(info)`, `resize(width)`, `live(on)`, `destroy()`; `NameCard.of(player)` reads what somebody wears, `NameCard.watch(player, fn)` says when that changes. A worn color is moved toward black or white until it can be read on the card. A new card is a row in `LookConfig` and a design under the same id here |
++| `UI/PlayerListController.lua` | `"PlayerListController"` | WHO IS HERE, in the place of Roblox's player list, which `MainMenuController.applyCoreGui` keeps off for as long as `PlayerListConfig.Enabled`: `open()`, `close()`, `toggle()`, `isOpen()`, `leavesControls()` (true while Tab is only held). Its round button is told where it may be by MainMenuController (`setButtonVisible` in a round, beside the pause button's; `setMenu`), and PlayController says when the party is another one (`partyChanged`). No loop and no remote; rows listen to attributes only while it is up. The callsign or title somebody wears stands between their badges and what they are doing, where a row has the room. Off, nothing of it is built |
++| `UI/NameCard.lua` | (a plain module) | the seventeen name cards of `LookConfig` (the plain one, twelve to buy or earn, and the four of THE LONG NIGHT), drawn out of frames, lines and gradients: `NameCard.new(parent, width)` (`width / 4` high) with `show(info)`, `resize(width)`, `live(on)`, `destroy()`; `NameCard.of(player)` reads what somebody wears, `NameCard.watch(player, fn)` says when that changes. A worn color is moved toward black or white until it can be read on the card. A new card is a row in `LookConfig` and a design under the same id here |
+ | `UI/PartyPage.lua`, `UI/PartyFace.lua` | *(none — helpers)* | the PARTY page of the PLAY panel (places, code, everybody else here, READY, Roblox's invite window), made by PlayController; one round place, used by both and by the card |
++| `UI/BestLine.lua` | *(none, a helper)* | YOUR BEST or NEW BEST for the results poster: Classic's `bestWave`, Campaign's `bestCampaignWave`, against the wave this round reached. Read when RoundEnded comes, which is before the new record does. Nothing for a first round, a record that was not read, Versus, EVERY MAN and somebody who only watched. `UITheme.Reveal.Best` |
++| `UI/TeamLine.lua` | *(none, a helper)* | the line under the results' table: what a Classic team did together, kills, saves and jobs. ResultsReveal draws it where 20 points are left above PLAY AGAIN, so never on a phone |
+ | `UI/TeamPoster.lua` | *(none — helper)* | how a Campaign ends for two or more: the team's numbers, a card for each player, NOBODY LEFT BEHIND; and where everything on that screen stands (`plan`). Made, stepped and skipped by UI/ResultsReveal, which works out the titles and why each is somebody's |
+ | `UI/ModeCards.lua`, `UI/MenuOutside.lua` | *(none — helpers)* | the faces of the mode cards, stepped by MainMenuController; what is heard outside the safe room, and the dust, stepped by MenuCinema |
+ | `UI/SafeArea.lua`, `UI/MapDossier.lua`, `UI/FilmGrain.lua` | *(none — helpers)* | for the menu overhaul: the screen's insets and a television's title-safe margin in reference px, with a `changed` signal, and the calls every scrim, tint and bar in the client reaches the edges of the glass by on a phone with a notch (`cover`, `inner`, `bleed`, `edges`); each map's and mode's case-file lines read from MapConfig, PuzzleConfig, WeaponConfig, InfectedConfig, GameModeConfig and CampaignConfig; the film grain (specks and scratches, 12 fps, owner-stepped, none under Reduce Motion). See `docs/UI_MOTION.md` |
+@@ -1988,11 +2152,12 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
+ | `UI/CampaignGuide.lua` | *(none — a helper)* | the one next thing to do in a Campaign round, for whoever the camera is behind: `read()` gives the sentence, the line under it, where it is and what the sign over it says, worked out from what the server publishes and never empty. The card, the sign, the outline, the towers' boards, the prompt at their box and the tips all ask it, so no two can disagree; the words are `CampaignConfig.Guide` |
+ | `UI/ClueGuide.lua` | *(none — a helper)* | the same for a Classic round: what comes next on the way to the loot room, out of what PuzzleService publishes (`GA.ClueStep`, `PuzzleConfig.GoalTag`); drawn by the sign, the outline and the counter's card |
+ | `UI/ClueLine.lua` | *(none — a helper)* | its two lines on that card: an arrow, what to do, how far, and what it is |
++| `UI/JobGuide.lua` | *(none, a helper)* | the same for what the radio asks for: the tagged thing and the job's name, before the next clue; nothing while one stands in the circle; drawn by the sign |
+ | `UI/Signpost.lua` | *(none — a helper)* | the sign over that thing, or beside the crosshair with an arrow while it is out of sight; WaypointController builds it, steps it and answers for where it is (`getBoxes`), and draws its own arrow for nothing the guide is on (`CampaignGuide.owns`) |
+ | `UI/Arrow.lua` | *(none — a helper)* | the round arrow the card and the sign turn |
+ | `UI/TowerPuzzleController.lua` | `"TowerPuzzleController"` | a press on a light tower's puzzle prop (fuse, note, junction box) sent as TowerPuzzleAct, and TowerPuzzleResult routed to VaultController's keypad or GeneratorController's board on their tower route; draws nothing |
+ | `UI/NotesController.lua` | `"NotesController"` | the papers the team has read (`NotesKept`, from `Level/NotesService`): the tile at the hotbar's end, the key, and the line under the page. The page itself is VaultController's reader, by `openKept` |
+-| `UI/FuseBoard.lua` | *(none — a helper)* | CONNECT THE FUSE: the board GeneratorController draws for a tower's fuse, twelve round tiles of wire between the fuse and the lamp, with the current shown as it runs (`Shared/Util/WireFlow`); laid out in whole pixels, built once for each board, stepped and closed by GeneratorController |
++| `UI/FuseBoard.lua` | *(none — a helper)* | CONNECT THE FUSE: the board GeneratorController draws for a tower's fuse, twelve round tiles of wire between the fuse and the lamp, with the current shown as it runs (`Shared/Util/WireFlow`); laid out in whole pixels, built once for each board, stepped and closed by GeneratorController. On a touch screen every tile has a clear button `Over<n>` above the wires, because a finger is given to what lies on top |
+ | `UI/EchoBoard.lua` | *(none — a helper)* | REPEAT THE SIGNAL: a light tower's four lamps that show a row and are pressed in the same order (`Level/Generators/Echo`); opened, stepped, sent and closed by GeneratorController, as the next two are |
+ | `UI/DialBoard.lua` | *(none — a helper)* | TUNE THE SIGNAL: a radio's knob, two arrows, a screen with a wave on it and LOCK (`Level/Generators/Dial`) |
+ | `UI/CrankBoard.lua` | *(none — a helper)* | START THE GENERATOR: a cord to hold and let go while a needle is in the green, and the engine it turns (`Level/Generators/Crank`) |
+@@ -2200,6 +2365,9 @@ Two lights per survivor, and they are not the same light:
+   (`Client/Effects/FlashlightController`), because a gun points where the ARM
+   points and a player aims with the CAMERA. `ViewmodelController` switches off
+   the owner's world beam for them alone, so nobody sees two coincident lights.
++- **Its color** is what somebody wears (`FL_WornLight`, written by LookService). A color takes light away, so its lamp is
++  turned up by as much (`Shared/Util/TorchColor`): nobody sees better or worse for it. A change colors the lamp that is
++  there and does not build the gun again.
+ 
+ It is always on, with no toggle — a toggle needs a key, and only a keyboard has
+ one to spare. `GameConfig.Flashlight` carries the reasoning and the numbers, both
+@@ -2318,7 +2486,7 @@ purchase of survivability rather than of preference.
+ | `Shared/Config/LookConfig.lua` | *(none, data)* | the cards and colors: what each opens at and costs, and which are earned |
+ | `Shared/Config/BadgeConfig.lua` | *(none, data)* | the badges, in the order of their page |
+ | `Economy/ProfileService.lua` | `"ProfileService"` | `looks`, `badges` and `history` in the profile, and every rule of who has what |
+-| `Economy/LookService.lua` | `"LookService"` | answers `BuyLook` and `WearLook`, and keeps `FL_WornCard`, `FL_WornColor` and `FL_WornBadges` in step |
++| `Economy/LookService.lua` | `"LookService"` | answers `BuyLook` and `WearLook`, and keeps `FL_WornCard`, `FL_WornColor`, `FL_WornLight` and `FL_WornBadges` in step |
+ | `Economy/RoundBook.lua` | `"RoundBook"` | writes each round into the history of whoever was in it |
+ 
+ ```lua
+@@ -2326,7 +2494,7 @@ ProfileService:getLooks(player): { owned, worn }     -- owned: everything that m
+                                                      -- worn: { Card: id?, Color: id?, Badges: "A,B"? }, nil for none
+ ProfileService:getWorn(player): worn                 -- that half alone
+ ProfileService:ownsLook(player, id): boolean
+-ProfileService:buyLook(player, id): (boolean, reason?)   -- "notready" "unknown" "owned" "earned" "level" "scrip"
++ProfileService:buyLook(player, id): (boolean, reason?)   -- "notready" "unknown" "owned" "earned" "season" "level" "scrip"
+ ProfileService:wearLook(player, kind, id): boolean   -- "" takes it off. True when that is what is worn now
+ ProfileService:getBadges(player): { [id]: true }
+ ProfileService:earnBadge(player, id): boolean        -- true the first time only
+@@ -2353,11 +2521,12 @@ listens to `ProfileService.leaving`, which is fired before, and does not wait in
+ 
+ **The second copy.** A server of an older build writes only the fields it knows, so an evening on one would cost a
+ player every card they had bought. The workbench had that problem first, and has a second copy under a key of its
+-own. These three have theirs INSIDE the bench, as a gun that does not exist (`smith.guns.Keepsakes`): builds from
++own. These, and THE LONG NIGHT's four, have theirs INSIDE the bench, as a gun that does not exist (`smith.guns.Keepsakes`): builds from
+ alpha 75 on carry a gun they do not know along unread, in the profile and in the spare, and for older ones the spare
+ has it. Beside `smith` in the spare it would have been gone in a minute, because a server of alpha 75 to 79 writes
+ the spare anew with `smith` alone in it. No join asks the store for anything more than it did. A field of a later
+-build that must not get lost goes in there too, and this build carries it along (`later.fields`).
++build that must not get lost goes in there too, and this build carries it along (`later.fields`). A new field with a
++name of its own goes into `KEPT` in ProfileService as well, or it is taken for a later build's.
+ 
+ **Unknown is not wrong.** A look or a badge this build has never heard of is kept unread and written back as it was,
+ worn or not, and no screen is told of it.
+@@ -2366,6 +2535,75 @@ worn or not, and no screen is told of it.
+ one DataStore. `scripts/economy.py` holds the prices against an hour a day: the first card in the first evenings, and
+ not everything in a week.
+ 
++### THE LONG NIGHT: watts, lamps and gifts
++
++What it is, how it is started and stopped, and how the next one is made: docs/SEASON.md.
++
++| module | registry name | what it does |
++|---|---|---|
++| `Shared/Config/SeasonConfig.lua` | *(none, data)* | the lamps, what lies under them, what a round is worth, when it begins and ends |
++| `Economy/ProfileService.lua` | `"ProfileService"` | `season`, `seasons`, `sheets` and `told` in the profile, and who may take what |
++| `Economy/SeasonService.lua` | `"SeasonService"` | what a round lights, `TakeGift` and `BuyGift`, the words for no |
++| `Economy/SheetService.lua` | `"SheetService"` | the eight stamps of every map, and Wally's dare |
++
++```lua
++ProfileService:getSeason(player): { id, watts, taken, bought, day }      -- a copy, never nil
++ProfileService:getSheets(player): { [mapId]: { [stampId]: true } }       -- a copy, never nil
++ProfileService:addWatts(player, watts, day?): (before, after)            -- the same twice when nothing was added
++ProfileService:takeGift(player, lamp): (ok, why?, gift?)                 -- "notready" "over" "unknown" "dark" "taken"
++ProfileService:buyGift(player, lamp): (ok, why?, gift?)                  -- and "degraded" "owned" "scrip"
++ProfileService:stamp(player, map, stampId): boolean                      -- true only when new and written down
++ProfileService:settleSeason(player): boolean                             -- true when something was given
++ProfileService:toldToday(player): number                                 -- texts to the owner (FeedbackService)
++ProfileService:addTold(player)
++SeasonService:payRound(player, row, facts): { watts, before, after, lines, stamps, dare, scrip }?
++SeasonService:grant(player, watts): (before, after)
++SeasonService:isOn(): boolean
++SheetService:settleRound(player, row, wave, victory): { stamps, dare }   -- once a round, from payRound; never waits
++SheetService:wasAlone(player): boolean                                   -- nobody else was ever in this round
++ProgressionService:sync(player)                                          -- everything of theirs, sent again
++```
++
++A gift is `{ kind, id?, amount?, also?, instead? }`: `also` is the second thing under the last lamp, `instead` the id
++of what lies there when 40 Scrip were given in its place, because it was theirs already.
++
++- **A round** is paid by `ProgressionService.awardRound`, which asks `payRound` once for everybody a round pays, after the
++  orders are settled and before the write. Nothing in there may yield. `payRound` asks `SheetService:settleRound` for the
++  stamps in a thread of its own: one that throws or waits costs a stamp and never the round.
++- **Watts are for whoever did something**: eight kills, or a revive, a tower's light, somebody freed or healed. In EVERY MAN
++  and VERSUS eight hits on a rival, or a body among the infected. A Versus match is paid once, when it is over, by the time
++  of both halves and the match's winner; its first half pays only the first round of the day.
++- **Nothing is given twice.** The bit of a lamp and the thing under it are one step without a yield, so two hundred
++  presses in a second are one gift. The day of the last first round is written with its watts. A day is
++  `os.time() // 86400`, as for the orders, and one ahead of this server's counts as today.
++- **An older server in between** keeps `season`, `seasons`, `sheets` and `told` unread in the second copy.
++  **A later season on a server of this build** is put aside whole under its id (`seasons`) and never touched.
++- **The end.** `settleSeason` runs at every load and whenever the day is looked at outside of a round. What is lit and not
++  taken is given by itself, its bits are set, and the row stays, so no other server can give it again. No screen says so.
++  The client is still sent the season, with an `endsAt` that is past, so the street can be looked at.
++- **With `StartsAt` 0** nothing is counted, sent, sold or answered.
++- **Stamps** are paid only where `stamp` says that one is new: `SheetConfig.Scrip` each, `SheetConfig.Full` more for the
++  eighth of a map. As a profile loads, `Out` is stamped once for every map whose Campaign somebody had already escaped from.
++  Nothing is stamped for a profile that is only lent, nor in a round in which God or Calm was on.
++  `NightPay.stayed(player)`, the rule for having missed more than half of a night, holds for `Held`, `Wally` and `Hard`.
++- **The dare** is chosen when a round starts, among what the most players are missing and what can be done that night. It
++  stands in `Workspace.FL_Dare` as `Map:Stamp` until the lobby, and Wally says it once to everybody it is open for,
++  after the opening captions and before wave 1.
++
++`tests/rig/worlds/watts_worlds.py` plays the saving through with the real code of alpha 74, 75, 76, 79z and the first half
++of 80a on one DataStore. `scripts/economy.py`, THE LONG NIGHT, says how many weeks the street takes.
++
++### What players say
++
++`Economy/FeedbackService.lua` (`"FeedbackService"`): HOW WAS THAT ROUND? and TELL SPACECASE201. It checks what a player
++sends, has Roblox's filter read every line, counts faces by mode and map, writes a day's page into the DataStore
++`FL_Feedback_v1` (at most once a minute and server, and when the server ends; never in Studio), and answers `AskFeedback`
++for owners only. No name, no UserId, no time finer than the day. `Economy/PlayerText.lua`, a plain module, is one text a
++minute for each player whatever it is for, and the filter with its second and third try; GunsmithService uses it as well.
++Remotes: `SendFeedback` and `AskFeedback` up, `FeedbackAnswer` and `FeedbackPage` down. Keys: `day_<days since 1970>_<0 to 7>`.
++The marks `felt1`, `felt4` and `felt12` in `taught` say that a question was asked; SHOW TIPS AGAIN keeps them.
++`FeedbackConfig.Enabled`. For the owner: docs/FEEDBACK.md.
++
+ ### The gunsmith
+ 
+ `docs/GUNSMITH.md` has all of it: for the owner, and a chapter for each half with what to know before changing something.
+@@ -2377,8 +2615,10 @@ not everything in a week.
+ | `Shared/Util/GunBuild.lua` | *(none, a helper)* | a build as one line (`"M4A1\|Sight=Holo;Paint=Rust"`) and the finished numbers of a gun with it, the same on both sides |
+ | `Shared/Util/GunName.lua` | *(none, a helper)* | which letters a gun's name may have |
+ | `Shared/Util/GunParts.lua`, `GunPaint.lua`, `SmithPieces.lua` | *(none, helpers)* | put a build on a fresh copy of a gun: `GunParts.fit(model, weaponId, line, name)`; the coats of paint; the pieces by name |
+-| `Shared/Util/PartBlocks.lua`, `BenchBlocks.lua` | *(none, helpers)* | every part, charm and piece of the bench out of blocks, for a place without the files |
++| `Shared/Util/PartBlocks.lua`, `BenchBlocks.lua` | *(none, helpers)* | every part, charm and piece of the bench out of blocks, for a place without the files. A charm that glows has a `Glow` point: `SmithPieces.Wide` says how wide the shine round it is (0: none, only the light) and `SmithPieces.Tone` its color; without them it is the light bulb's. The small light itself is made on the client only (`GunParts`) |
+ | `Shared/Util/ShotSound.lua` | *(none, a helper)* | the sound of a shot by the gun's build: a suppressed one is the same recording, softer and shorter |
++| `Shared/Util/GunPaint.lua` | *(none, a helper)* | `worn(weaponId, paint)` says which pattern a paint has on a gun in this place: its own, or the one its row names as `like` while its own was not imported (the six of THE LONG NIGHT, `models/Paint-3.glb`). Whoever looks for a coat asks there and never reads `paint.pattern` for it |
++| `Assets/ImportedPuzzle.lua`, `ImportedPuzzlePieces.lua` | *(none, helpers)* | what the owner imported for the towers' puzzles, laid out in `ReplicatedStorage` (`FL_TowerPuzzles`); the second is written by `models/pack_puzzle.py` |
+ | `Assets/ImportedSmith.lua`, `ImportedSmithPieces.lua` | *(none, helpers)* | what the owner imported, laid out in `ReplicatedStorage` (`FL_Gunsmith`, `FL_Coats`); the second is written by `models/pack_smith.py` |
+ | `Economy/GunsmithService.lua` | `"GunsmithService"` | buying, putting on, naming, and what a gun learns. Every request is checked here |
+ | `Round/GunBench.lua` | `"GunBench"` | the bench inside a round (its own section above) |
+@@ -2395,9 +2635,9 @@ a long career look like one.
+ 
+ | File | Owns |
+ |---|---|
+-| `Shared/Config/RecordConfig.lua` | the service record: 21 ladders of 128 marks (four campaigns, the eight lifetime counters, the weekly orders, eight kinds of weapon), 26 earned titles, four personal bests and the seven grades (WICK, CANDLE, TORCH, LANTERN, BONFIRE, LIGHTHOUSE, DAYBREAK). Pure and derived from `lifetime` and `weaponKills`; nothing in it is stored. Audit check 40 guards its ids, rungs, labels and counters |
++| `Shared/Config/RecordConfig.lua` | the service record: 24 ladders of 145 marks (four campaigns, the nine lifetime counters, the weekly orders, two for EVERY MAN FOR THEMSELVES, eight kinds of weapon), 27 earned titles, eight personal bests and the seven grades (WICK, CANDLE, TORCH, LANTERN, BONFIRE, LIGHTHOUSE, DAYBREAK). Pure and derived from `lifetime` and `weaponKills`; nothing in it is stored. Audit check 40 guards its ids, rungs, labels and counters |
+ | `Client/UI/ProgressionController.lua` | the mirror, plus `pendingRound()` (what this round has earned so far, by the payout's own arithmetic in `ProgressionConfig.fieldXp`), `takeFeats` / `newMarks` / `clearNewMarks` for the marks a sync newly carries, `takeRecords` for the personal bests it beat, and the menu's one marker (`summaryLine`). `ask()` fetches a fresh sync: CAREER does as it opens, and the controller itself just after midnight UTC |
+-| `Client/UI/OrdersController.lua` | the orders card's ledger: `+N XP`, `LEVEL n AT ROUND END`, marks and orders as they land, one cue per batch, held behind wave cards. The day's three orders have rows; the first win of the day and the week's orders do not, and a finished weekly order is said across the header |
++| `Client/UI/OrdersController.lua` | the orders card's ledger: `+N XP`, `LEVEL n AT ROUND END`, marks and orders as they land, one cue per batch, held behind wave cards. The day's three orders have rows; the first match and the first win of the day and the week's orders do not, and a finished weekly order is said across the header |
+ | `Client/UI/Covering.lua` | the one list of screens that draw over the round; LoadoutController's picker and the orders card both read it. A pure module, not registered and not in CONTROLLERS |
+ | `Client/UI/ServiceTag.lua` | a level drawn as a graded chip and a title as RichText, read from `FL_Level`, `FL_Callsign` and `FL_Accent`. Registered and in CONTROLLERS, with no init or start |
+ | `Client/UI/NametagController.lua` | teammate tags in prep and breathers (chip, name, AFK, title), compact during a wave; NAMETAGS FULL / COMPACT / OFF in Settings. It asks `LifelineController:isTeammate`, so Versus never tags the other side |
+@@ -2481,6 +2721,8 @@ and the one on the results cannot differ.
+ | `shots`, `hits`, `accuracy` | `BallisticsService.resolved` fires once for every trigger pull the server turned into a ray, with whether it hit an infected or a survivor. A swing, a rocket and the four Classic Tools never get that far, so none of them is ever a miss |
+ | `shotgunDamage` | health really taken off a target by a weapon of class `Shotgun` |
+ | `heals`, `bonus`, `lights` | credited by the service that saw it, through `StatsService:credit`: a medkit used on a teammate, a bonus goal met, a light tower's ring stood in |
++| `stages` | the parts of a Classic round they were not dead at the end of, 30 XP each (`StageService`) |
++| `bestRun` | the most kills in a row, each within `ClassicConfig.Runs.Window` of the last, on a clock that a solo pause stops. In every mode, and only there from the first kill on (read it with `or 0`). At 25 and 50 the survivor says so, in Classic |
+ | `downs` | every time they were knocked down. `incaps` cannot say this: it is read off an attribute a medkit puts back to 0 |
+ | `revives` | getting a teammate up off the floor, a defibrillator, a closet, and a pull from a ledge, the last at most once a minute for the same person hanging |
+ | `frees` | a special shoved or killed while it had hold of a teammate, once for each special |
+@@ -2516,6 +2758,8 @@ alone, so two servers a few seconds apart cannot wipe each other's counters.
+ |---|---|---|
+ | Three daily orders | `ProgressionConfig.QuestPool`, from the day number | `quests`, `questDay` |
+ | First win of the day, 500 XP | `ProgressionConfig.FirstWin`, a fourth order that is always up | the same two |
++| First match of the day, won or lost, 150 XP and 5 Scrip | `ProgressionConfig.FirstMatch` (`FirstMatchEnabled`), up beside the first win; walking out pays nothing | the same two |
++| The first match ever, $750 | `EconomyService.settleOne`, from `EconomyConfig.FirstMatchPay`: a profile that was read and has 0 `lifetime.rounds`, a round that got to its first wave, not in EVERY MAN FOR THEMSELVES. `LeaderboardService` counts the round after that, in the same fire, and nothing waits in between: the order of the two in MODULES is what makes it once. `RoundPayout.first` says it | the money only |
+ | Three weekly orders, 1,000 XP and 80 Scrip each | `ProgressionConfig.WeekPool`, from the week number (Monday to Monday, UTC) | `weekly`, `questWeek`, and `lifetime.weeklies` when all three are done |
+ | Winning beside a friend, 100 XP | `ProgressionService`, which asks Roblox at the start of each wave so that nothing waits at the end. Everybody in a private server counts as a friend | nothing |
+ | A rescue, $25 at once, the first 6 a round and once in 45 s for the same friend | `EconomyService:payRescue`, from `EconomyConfig.RescueReward`; not in Versus or EVERY MAN FOR THEMSELVES | the money only |
+@@ -2523,9 +2767,13 @@ alone, so two servers a few seconds apart cannot wipe each other's counters.
+ | The daily drop | `ProgressionConfig.DailyDrop`, rolled by the server once a day's claim is accepted | the money only |
+ | A campaign escaped | `LeaderboardService`, for whoever was on the helicopter | `lifetime.campaignWins` and one counter a map (`RecordConfig.Campaigns`) |
+ | Weapon mastery | nothing is paid: marks and titles | `weaponKills`; the eight counts by kind of weapon are added up from it every time |
+-| Personal bests | `ProgressionService`, Classic and Campaign only | `lifetime.fastestEscape`, `bestRevives`, `bestRound`; 0 is no best yet |
++| Personal bests | `ProgressionService`, Classic and Campaign only | `lifetime.fastestEscape`, `bestCampaignWave`, `bestRound`, `longestRound`, `bestRevives`; 0 is no best yet |
++| The longest run and the most kills of one round | the same, in every mode but Versus, with `ClassicConfig.Runs.Enabled` | `lifetime.bestRun`, `bestKills` |
++| Waves survived | `StatsService:stayOf`, from each player's first body to where they were out for good; Classic and Campaign | `lifetime.wavesSurvived` |
++| EVERY MAN FOR THEMSELVES | `ProgressionService`, two counts and nothing else; no board hears of it | `lifetime.rivalRounds`, `rivalWins` |
++| What the radio asked for, $60 and 75 XP each, three times a round at most | `JobService`, `ClassicConfig.Jobs.Dollars` and the credit `bonus`; Classic | the money and the XP |
+ 
+-None of it changes how anybody fights. The first win and the friend bonus are
++None of it changes how anybody fights. The first win, the first match and the friend bonus are
+ named on the award card through one list, `ProgressionConfig.Bonuses`: another
+ one needs a row there and a line in `awardRound`, and no screen has to change.
+ 
+@@ -2623,6 +2871,17 @@ goes to the edges of the glass, so the photograph, the letterbox and the grounds
+ the results poster and HOLD ON fill it, and everything read or pressed hangs from a
+ frame over the safe area (`SafeArea.inner`).
+ 
++### Every button answers
++
++A button made with `Widgets.button` lays a dark sheet over itself while it is held (a Frame `PressSheet` inside the
++button, not Active, destroyed when the finger lifts, slides off or scrolls the list) and makes the menu's tick when a
++press was followed by no other sound (`UiSound.since()` says how long ago anything was heard). `Widgets.press` puts
++another look in the sheet's place, `Widgets.downOn(button, piece)` says which piece of it the sheet covers (or a child
++named `Plate` in a clear button), `Widgets.still(button)` leaves the sheet away, `Widgets.silent(button)` the tick, and
++`Widgets.heard(cue)` plays a better sound than the tick. What lies in the gunsmith's drawer or hangs on his board answers
++by its paper tag. `UITheme.Panel.PressEverywhere` is the switch: off, each button has only what its own screen gives it.
++`UITheme.Panel.PressSheet` (0.62) is how much of a held button is still seen through the dark.
++
+ ### Tips and the first page
+ 
+ A new player is told what to do when there is something to do. `Shared/Config/
+@@ -2643,6 +2902,16 @@ To add one: a row in `LessonConfig`, and a row in `MOMENTS` with `now`, `wait` a
+ puzzle is taught in pictures (`strip`), the first time each kind is met, by the step
+ `UI/CampaignGuide` says is next.
+ 
++Somebody who is dead has nothing to learn by doing and time to read. The same card then
++says one of the loading screen's tips (`TipConfig`), the one about what got them first
++(`about` on the tip) and another every nine seconds. None is written down as taught, a tap
++puts them away until the next death, and TIPS off is off for these too. A tip for one mode
++only says so (`mode`). On a phone it stands between the level bar and the health bars, to the
++left of the card that says whom you watch; where it has no room (`isClear`), as on a phone held upright, there is none.
++Not in EVERY MAN, not for the infected, not while the death card is up and not with nobody
++left to watch. `TipConfig.Waiting`: `Enabled`, `After`, `Every`, and `HoldOn` for the tip
++under MOVING YOU TO ANOTHER SERVER. A new special infected needs a tip with `about = "<its kind>"`.
++
+ ### The way round the menu
+ 
+ Tips teach a round. `UI/TourController.lua` teaches the rest, by itself for somebody who has never
+diff --git a/docs/AUDIO_NEEDED.md b/docs/AUDIO_NEEDED.md
+index 869b676..abb9657 100644
+--- a/docs/AUDIO_NEEDED.md
++++ b/docs/AUDIO_NEEDED.md
+@@ -224,6 +224,14 @@ dull thud for everything else. Today all five are the impact samples above playe
+ louder and lower; a real **glass shatter** is the one worth finding first, because a
+ window going is the break a team should hear over a firefight.
+ 
++**Nailing boards up** (`AudioConfig.Boards`, Classic). All four are put together out of the impacts on wood and metal for now:
++
++| Row | What it should be |
++|---|---|
++| `Hammer`, `Nail` | a hammer on a nail in wood: one blow, dry, 0.2 to 0.3 s, three takes |
++| `Saw` | one stroke of a hand saw, about 0.4 s |
++| `Down` | planks let go of, about 0.6 s |
++
+ **Survivor:** Hurt grunts, incap (a heavy fall plus pained breathing), death,
+ revived (a gasp — relief), medkit use, pills, **looped labored breathing** that
+ fades in below the hurt threshold, footsteps.
 diff --git a/docs/BARRICADES.md b/docs/BARRICADES.md
-index 5a4e85a..063f75e 100644
+index 5a4e85a..d851bf7 100644
 --- a/docs/BARRICADES.md
 +++ b/docs/BARRICADES.md
 @@ -128,6 +128,40 @@ Damage is the body's own claw damage × 3, so the roster's hierarchy carries ove
@@ -43,6 +709,131 @@ index 5a4e85a..063f75e 100644
  ## Two things it deliberately does not do
  
  **Bullets do not damage it.** This is the horde's tool, not the team's. A
+@@ -160,3 +194,18 @@ when the team votes to replay the map they are already on — nothing reloads, s
+ anything a round destroys is still destroyed at the start of the next one. Three
+ properties are snapshotted when a part is armed and put back when the next round
+ arms. A replayed Clinton gets its doors back.
++
++## The players' own boards (Classic)
++
++`Level/BoardService` puts them up; what a player sees of it is in docs/CLASSIC.md.
++
++- `BarricadeService:add(part, health)` and `:remove(part)` are for wood that is put up in the middle of a round. It is a
++  barricade like any other from then on. Whoever adds takes away.
++- A set is a Model with the tag `FL_Boards`, in `Workspace.FL_Classic.Boards`, whose planks are its children
++  (`ClassicConfig.Boards.Planks`, `Health`). One hit of `Blow` (40) or more takes all of them.
++- Every plank, and the floor round a set, carries a PathfindingModifier with `PassThrough = true` and the label `FL_Boards`,
++  so the horde has a path through it, and whoever makes a path gives `Costs = { FL_Boards = ClassicConfig.Boards.Cost }`: another
++  way that is not much longer is taken first.
++- Explosions reach them: `DestructionService` looks in `Workspace.FL_Classic.Boards` besides the map.
++- **To keep boards off a place of your map**, put an unseen part there and tag it `FL_NoBoards`. `FL_NoBoardsReach` is how
++  far round it, `FL_NoBoardsWhy` one of the words of `Openings.Why` (`Goal`, for one), by which the prompt says why.
+diff --git a/docs/CAMPAIGN.md b/docs/CAMPAIGN.md
+index 6ccb307..c7976fb 100644
+--- a/docs/CAMPAIGN.md
++++ b/docs/CAMPAIGN.md
+@@ -1229,6 +1229,13 @@ where each one went (section 3).
+ You build nothing else: the junction box, the fuse and its case, the cans, the key, the
+ note and the tag are all made by the game.
+ 
++The gas can and the key can look much better than what the game lays out of parts: they are modeled
++in `models/Puzzle-1.glb`. Import that file once, as the living room of the film (Import 3D, change
++nothing, drag `Puzzle-1` out of the Workspace into **ReplicatedStorage > Assets**, save). The Output
++then says that what the light towers' puzzles ask for is the one out of `Puzzle-1.glb`, with all of its
++pieces. Without it everything looks as before. When a piece is missing, the thing it belongs to is laid
++out of parts and the other one is not. The orange band and the tag glow in both.
++
+ ### The light tower: `Assets/Objectives/Light Tower` (optional)
+ 
+ The built-in tower is a portable work-light trailer: an amber generator with a
+diff --git a/docs/CLASSIC.md b/docs/CLASSIC.md
+new file mode 100644
+index 0000000..24f9b98
+--- /dev/null
++++ b/docs/CLASSIC.md
+@@ -0,0 +1,82 @@
++# A Classic round, from the first wave to the last
++
++**Survive to the last wave and loot the loot rooms.** Fifteen waves in fifteen minutes. This page is what a player meets in one, in the order they meet it, and where
++each part is switched off. The waves themselves are in `GameModeConfig.Waves`; everything else here is in `src/shared/Config/ClassicConfig.lua`.
++
++## The clock
++
++| Part | Waves | From (into the round) | What is in it |
++|---|---|---|---|
++| | | 0:00 | 15 seconds to get ready. Before them the round waits for READY, 45 seconds at most |
++| **PREPARATION** | 1 to 3 | 0:15 | light and slow. After wave 2 the radio asks for the first thing |
++| **ESCALATION** | 4 to 6 | 2:25 | wave 5 is the first **Tank**. After it the second job |
++| **PRESSURE** | 7 to 9 | 4:59 | it is dark now. Wave 8 is a **Witch**. After it the third job |
++| **SURVIVAL** | 10 to 12 | 7:42 | wave 11 is a **Tank** |
++| **FINAL STRETCH** | 13 to 14 | 10:47 | wave 13 is fought in the dark. The music has no soft moment left |
++| **FINAL STAND** | 15 | 12:50 | **Last Light**: a boss, and a flare to burn. At 15:00 it is over |
++
++Between two waves are 8 to 12 seconds of quiet. The workbench is open in them, and only then.
++
++**A part has its name on the card of its first wave.** At the end of a part everybody who is not dead gets 30 XP, one line says what comes next, and the map is stocked again for certain. After the other waves it is by chance, 50 to 90 in a hundred. No part makes a wave longer or harder than it was.
++
++## What the radio asks for
++
++After waves 2, 5 and 8, one of three. It is never the same place, a sign leads there, and the count and the clock stand under the round's own.
++
++| Job | What to do | At the end |
++|---|---|---|
++| **THE SIGNAL** | stand in the amber circle at the antenna, 20 seconds in all (14 alone), and faster with two. Whoever steps out loses nothing. Half way more of them come | supplies land right there |
++| **THE POWER** | the generator dies and the lamps round it with it. Hold USE and pull the cord: 8 seconds alone, less with two or three. What is done stays done | the light is back, and everybody next to it has full ammo |
++| **THE NEST** | four to eight of them are asleep near you. Get rid of them before they wake | that many fewer |
++
++Done, it is **$60 and 75 XP for everybody**. Not done, nothing is taken from anybody and the next wave comes as always. No job runs into a boss, none is
++asked for with half of the team down, and the light comes back however THE POWER ends. Where a map has no place for any of them, the older bonus comes in its
++place: put down so many in 90 seconds.
++
++## Boards
++
++In a break a stack of boards leans at the workbench. Hold USE there to take two; three are the most one can carry. Stand in a doorway and hold USE to nail them up, four
++planks, one after the other. MEND puts back what was torn off, TAKE DOWN gives the way free again, from either side.
++
++- The horde tears at them with both hands. One of them needs about forty seconds for a set, five about ten. If another way is not much longer, they take that.
++- A Tank, a Charger and an explosion go through in one blow.
++- Six sets can stand at once, and two more for every player over four.
++- **Nobody is ever locked in.** Anybody can take any set down from either side, and one comes loose by itself after four minutes. The horde looks for its
++  way through boards as well, so even the only door of a room can be nailed up. Where the game finds that no way is left at all, the set comes down again after a
++  moment: **THAT WAS THE ONLY WAY. KEEP ONE OPEN**. The one who nailed it has the boards back.
++- None near the start, an objective, the workbench or a job's circle. The prompt says which it is.
++
++## Things to find
++
++- **The loot room.** The notes and signs of the map lead to it, in the order the CLUE sign shows. Everybody alive as it opens is paid, and one gun of its own lies in there. The first one to take
++  it is named to everybody.
++- **The golden gun.** In one round out of four a gun in gold, with one of the bosses' enchantments on it, lies on the map in the break after wave 6 (or 9), and the radio says that somebody left something gold out there. Whoever
++  finds it has it for this round and no longer.
++- **A run.** Every kill within two and a half seconds of the last one goes on with it. At 25 and at 50 you say something about it, and the best one is in SERVICE RECORD.
++
++## The morning
++
++Whoever holds out to 15:00 sees it get light: seven seconds from the dark through gray into a low sun, and it stays while the results are up. Under a roof it is only half as much. After a round
++that was lost it stays dark. With two or more there is a line under the results of what the team did together: kills, saves and jobs. A phone has no room for it.
++
++A mission sheet has three stamps for this mode: ALL 15 WAVES, THE LOOT ROOM, and PISTOLS AND BLADES (docs/SEASON.md).
++
++## Every switch, and where it stands
++
++`ClassicConfig.Enabled = false` takes all of it out at once, and Classic is what it was in alpha 79z. One by one:
++
++| Switch | Is | Off |
++|---|---|---|
++| `Stages.Enabled` | on | no names of parts, no 30 XP, no certain restock |
++| `Runs.Enabled` | on | no runs, and none in the record |
++| `Finds.Enabled` | on | no golden gun, and nobody is told who took the loot room's |
++| `Music.Enabled` | on | the drums are the same in every part |
++| `Morning.Enabled` | on | the place's own light is back at once, as after a lost round |
++| `Jobs.Enabled` | on | the radio asks for nothing |
++| `Jobs.Signal.Enabled`, `Jobs.Power.Enabled`, `Jobs.Nest.Enabled` | on | that one job is never drawn |
++| `Boards.Enabled` | on | no stack at the workbench, nothing to nail up |
++| `Tear.Enabled` | on | the horde claws at wood as it did before |
++| `Wild.Enabled` | **off** | on: a door or a piece of fence of the map itself can be torn out where a zombie is stuck at it. Look first at what that would be: `studio-scripts/MapAudit.lua` prints `wood the horde could tear`, map by map |
++
++To look at one of them without playing up to it, in Studio: `Stage:4`, `Job:Signal`, `Job:Power`, `Job:Nest`, `Boards:3`, `Gold:here`, `Morning` and `LastLight`
++(docs/RANDOM_EVENTS.md, "Studio test switches").
 diff --git a/docs/CONTROLS.md b/docs/CONTROLS.md
 index b72ce69..bb30356 100644
 --- a/docs/CONTROLS.md
@@ -114,8 +905,65 @@ index aeba041..d18d1e3 100644
  won more often, that is a change to the waves and not to this table.
  
  ## To change something
+diff --git a/docs/FEEDBACK.md b/docs/FEEDBACK.md
+new file mode 100644
+index 0000000..a9cdd01
+--- /dev/null
++++ b/docs/FEEDBACK.md
+@@ -0,0 +1,51 @@
++# What players say
++
++How somebody who plays the game tells its owner something, and where the owner reads it.
++
++## How they write
++
++- **HOW WAS THAT ROUND?** Wally asks it in the menu after somebody's first, fourth and twelfth finished round, and never again. Three
++  faces: GOOD, OK, BAD. One press is an answer. After it there is room for a line, **WANT TO SAY WHY?**, for whoever wants to.
++- **TELL SPACECASE201** is there at any time: in SETTINGS, in PAUSE, and on a strip of tape in the menu. 160 letters at most.
++- The page says that the name is not on it, and it is not.
++
++Nobody is asked in a round or over the results, and whoever presses nothing is left alone. If a round starts while somebody writes, what they had
++is sent.
++
++One text a minute and three a day. Every line goes through Roblox's own filter, and what is kept is what the filter gave back. If most of it was filtered
++away, nothing is kept and they are asked for other words. If the filter does not answer, the face is kept and the line is not.
++
++It is no chat: nobody gets an answer, and no player ever sees what another one wrote.
++
++## How the owner reads it
++
++**SETTINGS, GAMEPLAY, the last row: WHAT PLAYERS SAY.** Only the accounts in `GameConfig.Owners` have that row, and the server answers nobody else.
++
++- One day at a time, today first, up to 60 days back. How many GOOD, OK and BAD, the same for first rounds and for phones, and where they played.
++- Under it the notes, each with the mode, the map, how hard it was, the wave, whether the round was won, and whether it was a first round or a phone.
++- A day takes a few seconds to come. Press the day again if no answer came.
++- What was said in the last minute may not be in yet.
++
++The faces also go to the **Creator Dashboard, Analytics, Custom events**, as `RoundFace`: 100 is GOOD, 50 OK, 0 BAD. That is the place to see
++whether a new version is liked better than the last.
++
++**In Studio nothing is kept.** The page then shows what was said on that server, and says so.
++
++## What is kept, and what never is
++
++| Kept | Never kept |
++|---|---|
++| the face | the name |
++| the line, as the filter gave it back | the account's number (UserId) |
++| mode, map, difficulty, wave, won or lost | the time of day: only the day |
++| whether it was a first round, and whether on a phone | what was typed before the filter |
++| which published version of the game it was | |
++
++So there is nothing of anybody's in there that would have to be found and deleted if somebody asks for it. It lies in the DataStore
++`FL_Feedback_v1`, a page for each day in eight parts, 100 notes in each part at most; the oldest go first, and are still counted. The one thing a player's own
++profile remembers is how many texts they sent today and that they were asked.
++
++## Switches
++
++`src/shared/Config/FeedbackConfig.lua`: `Enabled` (off: nothing is asked, no row, no tape, nothing stored), `AskAfter`, `Letters`, `TextsADay`,
++`DaysBack`. The modules are in docs/ARCHITECTURE.md, "What players say".
 diff --git a/docs/GUNSMITH.md b/docs/GUNSMITH.md
-index 8e8d0b4..7e0bde7 100644
+index 8e8d0b4..dd1c303 100644
 --- a/docs/GUNSMITH.md
 +++ b/docs/GUNSMITH.md
 @@ -7,7 +7,7 @@ breaks of Classic and Campaign. What you put on a gun is on it everywhere: in yo
@@ -165,11 +1013,44 @@ index 8e8d0b4..7e0bde7 100644
  **The bench in the maps needs nothing from you.** The game finds a place against a wall near the start by itself. To choose it
  yourself, put one Part named exactly `Gunsmith Bench` into that map's own model (more under
  [The bench inside a round](#the-bench-inside-a-round)).
+@@ -102,6 +109,16 @@ by being used, 1 to 20, and each gun needs the level for itself.
+ | ROCKET WALLY | ◈ 200 | 10 |
+ | GOLD WALLY | ◈ 250 | 15 |
+ 
++**Eight more belong to THE LONG NIGHT** and lie under its lamps (docs/SEASON.md): MATCHBOX, CANDLE, CASSETTE, LITTLE FLASHLIGHT,
++OLD KEY, LITTLE TV, STREET LAMP and SLEEPY WALLY. They are built out of blocks (`Util/PartBlocks`), so no file has to be imported
++for them. CANDLE, LITTLE FLASHLIGHT, LITTLE TV and STREET LAMP glow. They do not hang on the board of the bench, which has nails
++for those that are sold there. While the season runs PAINT has four pages and CHARMS one more; what lies on the street says
++LAMP and its number there, and the big button is THE STREET. In a round it only says the lamp. Nothing of it is ever "opened at
++level 20": `GunsmithConfig.openedAt` and `nextFor` leave the rows with `season` out.
++
++A new charm out of blocks stays within 0.14 to either side, 0.125 to the front and back and 0.42 down, with its largest block at
++the cord: the seats on the guns were measured for that.
++
+ A name can be given from level 1 on, so a brand new gun can have one, 14 letters at most. It is Roblox's filter that decides what
+ others see.
+ 
 diff --git a/docs/INVENTORY.md b/docs/INVENTORY.md
-index b1fb7d2..ebe211d 100644
+index b1fb7d2..fe96ab8 100644
 --- a/docs/INVENTORY.md
 +++ b/docs/INVENTORY.md
-@@ -44,8 +44,8 @@ who has one, and a pack bought last year is not news.
+@@ -20,6 +20,15 @@ not there, and the rest is.
+ | BADGES | EARNED and STILL TO GET, each with its sentence | pin it to the first, second or third place of your name card |
+ | RECORDS | your last eight rounds, and ALL TIME, which is CAREER's service record on paper | read |
+ 
++## What lies on THE STREET
++
++- **FLASHLIGHT** is one more shelf on COSMETICS: the color of your own light. It is there for somebody who has one, and for everybody
++  while THE LONG NIGHT runs (docs/SEASON.md).
++- What lies on the street says **LAMP 12** where other things say their level and price, and **LAMP 12 IS LIT** once it is. The
++  strip under the page leads to THE STREET, at that lamp. From inside a round it says so and leads nowhere.
++- Without a season only what somebody has of it is shown, and the numbers on the shelves ("4 OF 18") count without the rest.
++- NIGHT OWL, LAST ONE AWAKE and KEEPS THE LIGHTS ON are on the shelf CALLSIGNS.
++
+ ## Something new
+ 
+ What was yours when you came in is not new. Whatever comes after that is, until you have looked at its page: it has
+@@ -44,8 +53,8 @@ who has one, and a pack bought last year is not news.
  - `Kits`: LoadoutController's own editor, taken out of its panel and hung in the page (`hang`, `hangAt`, `takeDown`).
    `Records`: the rounds, and `ServiceRecord.words` for the ladders.
  - `Room`: the light (`UITheme.Backdrop`, as the menu and the shop have it) and the locker, which is out of Frames.
@@ -180,29 +1061,129 @@ index b1fb7d2..ebe211d 100644
  - `Note`: IN YOUR INVENTORY.
  
  **A new kind of cosmetic** is one more shelf in `Own.shelves` and its picture in `Cosmetics`. **A new page** is a row in
-@@ -57,4 +57,4 @@ something crooked on them all the same says what to do with it at the list's edg
+@@ -57,4 +66,4 @@ something crooked on them all the same says what to do with it at the list's edg
  
  Scenes, in `tests/rig/scenes`: `inventory_fit` (sizes, places and type of everything, on nine devices), `inventory_act`
  (what each press does), `inventory_arrive` (what is new and what is not), `inventory_more`, `inventory_off` and
 -`inventory_pics`.
 +`inventory_pics`. `joined_evening` has a whole evening with it in, from the map vote to the new card in WHO IS HERE.
+diff --git a/docs/LEADERBOARDS.md b/docs/LEADERBOARDS.md
+index 4ad7fd3..2a3fca0 100644
+--- a/docs/LEADERBOARDS.md
++++ b/docs/LEADERBOARDS.md
+@@ -113,7 +113,7 @@ whole thing, and inventing an answer is worse than not having one.
+ 
+ `lifetime` is synced to its owner in ProgressionSynced (a copy of the profile's
+ row, with the kills by class of weapon added, sent with every progression sync).
+-The 127 marks and 26 titles are worked out from it by RecordConfig and never
++The 145 marks and 27 titles are worked out from it by RecordConfig and never
+ stored. The sync after a round already
+ carries that round's fold, because LeaderboardService folds synchronously
+ inside the same `roundEnded` fire while the award waits on its flush (see
+diff --git a/docs/LOOK.md b/docs/LOOK.md
+index 0c127a7..dd91768 100644
+--- a/docs/LOOK.md
++++ b/docs/LOOK.md
+@@ -312,6 +312,10 @@ Everything drawn over the game is round, by its size (`UITheme.Shape`):
+   from one round corner to the other.
+ - **Nothing to press got smaller.** What takes the tap is still the whole square of the
+   tile, corners and half the gap beside it included.
++- **YOUR BEST** stands under REACHED on the results poster, dim, and NEW BEST in orange and a size
++  larger, with one stamp. A phone has no line to spare: YOUR BEST is left out there, and NEW BEST
++  takes the place of the wave's name in REACHED (WAVE 9 OF 15 · NEW BEST), which keeps the line
++  as long as it was.
+ 
+ The crosshair keeps its square ends: its ticks are a few pixels, and a round one would be
+ a blur in the middle of the screen.
+@@ -548,6 +552,13 @@ Two `scripts/audit.py` checks exist because of bugs in this area:
+   (`Active`: the shop's and the gunsmith's `Front`); and a button lies over the words
+   beside it. No mouse shows any of this: try every new page with a finger, in Studio's
+   device emulator at the least.
++  Two boards of the light towers and generators had the same fault up to alpha79z: the wires of the fuse board and the
++  arrows between the dials of ALIGN EVERY DIAL each hung in a clear sheet over what has to be pressed.
++  The hand that shows how a board is worked hangs inside the button it points at (`BoardSigns.hand`, `on`), for the same
++  reason: over it from outside, it took the very press it was asking for.
++  `tests/rig/scenes/buttons_every.luau` fails on every button that something of its own screen lies over.
++- **Every button answers.** Make it with `Widgets.button` and it goes dark under the finger and ticks by itself. A round
++  or rotated piece drawn in a clear button is named `Plate`, or named with `Widgets.downOn`, or the dark is a square.
+ - **A property the class does not have.** Setting one throws, and inside a
+   controller's `init()` the boot runner swallows it and reports one failed
+   service among forty — the symptom is a layer of the interface that silently
+diff --git a/docs/MAPS_AND_CRATES.md b/docs/MAPS_AND_CRATES.md
+index 4bebf35..25bbb4f 100644
+--- a/docs/MAPS_AND_CRATES.md
++++ b/docs/MAPS_AND_CRATES.md
+@@ -281,8 +281,9 @@ A map tagged like Crossroads whose Output has no line about automatic pads puts
+ puts out within an item of Classic's prep on every row. These are what most rounds
+ land on, not limits: a section rolls 2 to 5, and a hurt team rolls nearer 5.
+ 
+-A breather restocks only when its wave's item roll comes up (30% after wave 1,
+-up to 75% after wave 14), and a restock never takes anything away: it puts its
++A breather restocks only when its wave's item roll comes up (`itemDropChance` in `GameModeConfig`,
++50 to 90% by the wave). In Classic the breaks after waves 3, 6, 9, 12 and 14 end a part of the round
++and always restock, unless the night's modifier has no restock at all. A restock never takes anything away: it puts its
+ roll on the free pads near the team, so shelves nobody empties fill up to
+ their last free pad and then get nothing new. To see what a restock does on a
+ real map, section by section, use the `Restock` test switch
+diff --git a/docs/PAUSE_AND_LEAVING.md b/docs/PAUSE_AND_LEAVING.md
+index 8811903..c7529d8 100644
+--- a/docs/PAUSE_AND_LEAVING.md
++++ b/docs/PAUSE_AND_LEAVING.md
+@@ -185,6 +185,28 @@ and be lost three seconds into its prep. Nor is there a vote on the next map whe
+ nobody is left in the match to play it: the countdown brings one of its own once
+ somebody has picked a mode.
+ 
++### It asks first
++
++LEAVE MATCH turns its own row into two: STAY on the left, under the finger that pressed it and with the controller's
++light on it, and LEAVE on the right. Over them, in the place of the two rows there, stands what it costs:
++
++| Where | What it says |
++|---|---|
++| Others stand | THE OTHERS GO ON. YOU GET NO XP AND NO BONUS FOR THIS ROUND, AND CANNOT COME BACK IN. |
++| Alone, or nobody else on their feet | THE ROUND ENDS. NO XP AND NO BONUS FOR IT. |
++| Out of lives in Classic or Campaign, and either side of VERSUS | as with others, without the part about coming back |
++| The last two of EVERY MAN FOR THEMSELVES | THE ONE WHO STAYS WINS. (and the same after it) |
++
++and always THE MONEY FROM YOUR KILLS IS YOURS. B, BACKSPACE, a press beside the list, or six seconds without an answer:
++the list again, with the round where it was. LEAVE takes no press that began within 0.35 s of the question, so a double
++tap on the old entry never leaves.
++
++It is not asked where leaving costs nothing: with no round on, before the first wave with nothing spent, without a body
++in the round yet, and in EVERY MAN FOR THEMSELVES in the calm before the fight or once out, when the share is paid at once.
++Somebody out of lives in Classic or Campaign IS asked: the round pays them if they are still there at its end, and
++nothing if they have gone. `UITheme.Pause` has the switches, `AskBeforeLeaving` and `AskWhenOut`, and the times. The server
++decides as it always did.
++
+ ## Coming in late, and coming back
+ 
+ Classic and Campaign take people in while they run. Nobody is put into the
 diff --git a/docs/PLAYTEST_ALPHA_80A.md b/docs/PLAYTEST_ALPHA_80A.md
 new file mode 100644
-index 0000000..ebe73e3
+index 0000000..f61c1c9
 --- /dev/null
 +++ b/docs/PLAYTEST_ALPHA_80A.md
-@@ -0,0 +1,92 @@
-+# Playtest: alpha 80a, how hard is tonight, INVENTORY, badges, name cards and WHO IS HERE
+@@ -0,0 +1,231 @@
++# Playtest: alpha 80a
 +
-+What is new here all belongs to one evening: you vote on how hard it is, a harder night pays more, some things you do earn a badge, and what you have is in one place
-+where you can put it on. **What has no tick yet in `docs/PLAYTEST_ALPHA_79Z.md` is looked at on this build as well.**
++The largest version so far. Four things belong to one evening: you vote on how hard it is, a harder night pays more, some things you do earn a badge, and what you have
++is in one place where you can put it on. And a Classic round has more in it than waves: six parts with names, jobs the radio asks for, boards to nail up in doorways, a
++golden gun some nights, and a morning for whoever holds out. **What has no tick yet in `docs/PLAYTEST_ALPHA_79Z.md` is looked at on this build as well.**
 +
 +Tick a box when it behaves. When one does not, write down what you saw, the map, the device, and the yellow or red lines of the Output.
 +
++**Chapters 2 to 4 are the hour for two people.** Chapter 2 comes first: it is what only real Roblox can tell, and what would hurt most if it is wrong. Everything from
++chapter 5 on is for when there is time.
++
++A line like `Boards:3` is typed in Studio, in the **server's** command bar (Test tab, **Current: Server**), as
++`workspace:SetAttribute("FL_DebugTest", "Boards:3")`. The Output says what it did, or why it did not. Nothing typed like that works in the published game.
++
 +## 0. Before you start
 +
-+- [ ] `git pull`, `rojo serve`, **Connect**, Play: the client's line says that all controllers are loaded, and no line in the Output is red.
-+- [ ] **Nothing has to be imported.**
++- [ ] `git pull`, `rojo serve`, **Connect**, Play: the client's line says that all controllers are loaded (the two numbers are the same), and no line in the Output is red.
++- [ ] **Nothing has to be imported.** Two files make things look better, each imported once as the ones before it: `models/Puzzle-1.glb` (the gas can and the key of Campaign,
++      `docs/CAMPAIGN.md`) and `models/Paint-3.glb` (the six paints of THE LONG NIGHT, `docs/GUNSMITH.md`, only needed once that season is started).
++- [ ] After you publish: restart **all** servers (Creator Dashboard > the game > Configurations > Server management > Restart Servers).
 +- [ ] Your Dollars, Scrip, level, guns and loadouts are what they were.
 +
 +## 1. What is new
@@ -214,16 +1195,82 @@ index 0000000..ebe73e3
 +| **Badges** | a card when you earn one, and in INVENTORY | nineteen of them. Three can be pinned to your name card |
 +| **Name cards** | INVENTORY, and by your name | thirteen, and eight colors for your name. Bought with Scrip after a level, or earned |
 +| **WHO IS HERE** | hold or press **Tab**; on a phone the button with the people on it | everybody on the server, with their card, badges and kills. It is in the place of Roblox's own list |
-+| **Alone** | whoever plays a round alone | one special at a time, more time between two who hold you, and you can tear yourself free more often |
++| **Alone** | whoever plays a round alone | one special at a time, more time between two who hold you, and you can tear yourself free more often. Wally the Night-Light gets you up when you go down |
++| **A Classic round** | CLASSIC | six parts, the radio's jobs after waves 2, 5 and 8, boards from the workbench, a golden gun in one round out of four, and it gets light when you win. All of it is in `docs/CLASSIC.md` |
++| **For somebody new** | the menu, and the first rounds | PLAY NOW, a medkit and pills to start with, and $750 for the first match |
++| **Every day** | CAREER | the first match of the day pays, won or lost |
++| **When you die** | the red line, and while you wait | what got you, and a tip about it |
++| **LEAVE MATCH** | PAUSE | asks first, and says what it costs |
++| **TELL SPACECASE201** | SETTINGS, PAUSE, the menu | a note to the owner. After the 1st, 4th and 12th round Wally asks HOW WAS THAT ROUND? |
++
++**THE LONG NIGHT is built and is not on.** Nobody sees THE STREET until the owner sets its first day (`docs/SEASON.md`).
 +
 +MEDIUM is the game as it was, for two players and more. What each one does and pays is in `docs/DIFFICULTY.md`.
 +
-+## 2. One evening from the start to the end (about 20 minutes)
++## 2. First: what only real Roblox can tell (about 25 minutes)
++
++### Boards: do they come through? (Studio, one of you, 8 minutes)
++
++Start a round of **CLASSIC** on Zombieville. When the round runs, type `God:on`, then `Calm:on`, so that nobody disturbs you, then `Boards:3`.
++
++- [ ] There are three boards on your back, and a small count of them beside your slots.
++- [ ] Find a room with **one** door and go in. Stand in the doorway: the prompt says **NAIL BOARDS UP** and pale planks show where they go. Hold **USE** until all four are up.
++- [ ] Wait ten seconds. **The set has to stay up.** If it comes down by itself with **THAT WAS THE ONLY WAY. KEEP ONE OPEN**, the horde finds no way through planks in real Roblox.
++      **Write that down first of all.** Boards then have to be switched off until it is mended: `Boards.Enabled` in `ClassicConfig`.
++- [ ] `Calm:off`, and stay inside. **Do they come to the boards, tear them off and walk in?** They must not stand in front of the wall beside the door, and not stand still.
++- [ ] `Boards:3` again. Nail up one of **two** doors that are close together. They should mostly take the open one.
++- [ ] `Boards:3`, nail a door up, then type `Special:Charger`. When he runs into it, all of it goes in one blow.
++
++### Is anybody ever locked in? (two of you, 5 minutes)
++
++- [ ] One nails the other into a room with one door. The one inside has **no boards**: hold USE at them, **TAKE DOWN THE BOARDS**. You are out.
++- [ ] The same from outside.
++- [ ] Nail one up and leave it alone with `Calm:on`. After **four minutes** it comes loose by itself. (Go on with something else meanwhile.)
++- [ ] At the start of the map, at the workbench and in front of the loot room's gate the prompt says **NO BOARDS** and why. Try to shut a friend in there all the same.
++- [ ] The generator, the antenna and the nest (`Job:Power`, `Job:Signal`, `Job:Nest`, one after another): each stands where one can walk to it. Not in a wall, not on a roof, not in a locked room.
++
++### Is it still there after a second visit? (the published game, two of you, 6 minutes)
++
++- [ ] Write down your Dollars, Scrip and level. Buy something small, put on a name card, play one round until it is over (losing it is fine), and write the three down again.
++- [ ] **Leave the game.** Wait a minute, come back. Dollars, Scrip, level, what you bought, the card, the loadouts and the record in SERVICE RECORD are what you wrote down.
++- [ ] Do that once more, on **another device** with the same account.
++- [ ] Somebody who has an account from an older version: nothing of it is gone.
++
++### Does the light come back after the morning? (Studio, 4 minutes)
++
++- [ ] In a Classic round, type `Stage:6`. The radio's line comes, and the next card says **FINAL STAND**.
++- [ ] Type `EndRound`. You have won, and it gets light in about seven seconds: gray first, then a low sun. The results come up over it, and it stays light.
++- [ ] Vote for the **same map again**. The next round begins as dark as the first one did: the same sky, the same fog, the same street lamps. Take a picture of both beginnings.
++- [ ] The same with `EndRound:wipe`: it does not get light.
++- [ ] Once on the **Backrooms**: no sun, only a little lighter, and right again in the next round.
++
++## 3. The pages on real phones (iPad 9, iPad 10, an iPhone, about 15 minutes)
++
++One of you holds the device, the other reads this out. Hold it sideways. In the published game.
++
++- [ ] Every button goes **dark under the finger and makes a sound**, on every page. Write down one that does neither.
++- [ ] **PLAY**, a mode, the map vote, HOW HARD IS TONIGHT?: every card can be hit with a thumb, and no word is cut off.
++- [ ] INVENTORY, SHOP, GUNSMITH, CAREER, RANKS, SETTINGS: open each, scroll to the end with a finger, close it. Nothing is under the notch.
++- [ ] An account that has **never finished a round**: **PLAY NOW** is there, and one press leads to a map. ALL MODES beside it is easy to hit too. **A MEDKIT AND PILLS TO START WITH** comes up in the round.
++- [ ] In a round, the pause button, then **LEAVE MATCH**: **STAY** is under your finger, LEAVE on the other side, and what it costs stands over them. Press **LEAVE MATCH** twice quickly: you
++      are still in. Six seconds without a press: the list is back.
++- [ ] SETTINGS, GAMEPLAY, **TELL SPACECASE201**: the keyboard comes up, you see what you write over it, **SEND** works with one press, and it says **THANKS**.
++- [ ] In Campaign, when a tower wants a fuse or its dials set: tap the tiles. They turn, also where a wire lies over them. The four dials of **ALIGN EVERY DIAL** can be pressed, too.
++- [ ] In Classic, after wave 1 go to the workbench: **TAKE BOARDS** can be held with a thumb, and so can **NAIL BOARDS UP** in a doorway, without the camera turning.
++- [ ] While a job is on, its count under the clock is readable and lies on nothing else.
++
++## 4. One evening from the start to the end (about 20 minutes)
 +
 +- [ ] Press **PLAY**, then **CLASSIC**, and vote for a map. Then **HOW HARD IS TONIGHT?** comes up with four sheets of paper: one claw mark on EASY, four on DEVIL.
 +- [ ] Press **HARD**. **YOUR PICK** is stamped on it at once. Alone that settles it.
-+- [ ] The wait before the round says **PREPARE · HARD**.
++- [ ] The wait before the round says **PREPARE · HARD**. When everybody has picked, it is only a few seconds long.
 +- [ ] Do the zombies hit harder, and are there more of them, than you know it?
++- [ ] The card of wave 1 says **PREPARATION**. After wave 2 the radio asks for something: follow the sign and do it. It pays **$60 and 75 XP** to everybody.
++- [ ] Between two waves, at the workbench: **TAKE BOARDS**, two at a time. Nail a doorway up before wave 5.
++- [ ] Did any wave feel too long or too full because of a job? Were the boards worth the trouble?
++- [ ] When something gets you, the red line says what it was: **A CHARGER GOT YOU**. While you wait there is a tip about it.
++- [ ] Let one job run out: the radio says so, nothing is taken from you, and the next wave comes as always.
++- [ ] The results say **YOUR BEST**, or **NEW BEST** if you got further than ever. (On a phone only NEW BEST.)
 +- [ ] After the round: if you won, the results say **SURVIVED ON HARD**, and what it paid: `HARD +$575, +15 SCRIP`.
 +- [ ] Back in the menu the card **BADGE EARNED** comes up: FIRST NIGHT for your first round, FIRST LIGHT for a win, SURVIVED HARD for a win on HARD. One after the other, and never over
 +      something you are reading. If you had played before, there is first one card for everything you had done so far.
@@ -235,7 +1282,9 @@ index 0000000..ebe73e3
 +To look at one without a vote, in Studio, in the **server's** command bar: `workspace:SetAttribute("FL_DebugTest", "Hard:Devil")` before a round (`Hard:off` takes it back), and
 +`"Badge:Lifeline"` or `"Badge:before"` for the badge cards. Nobody earns a badge by that.
 +
-+## 3. How hard is it?
++# If there is time
++
++## 5. How hard is it?
 +
 +This is the one thing only people can say. The numbers were set with simple bots.
 +
@@ -247,18 +1296,18 @@ index 0000000..ebe73e3
 +
 +Write down for every round: the difficulty, how many you were, won or lost, and the wave.
 +
-+## 4. With friends
++## 6. With friends
 +
 +- [ ] Two vote HARD and two vote EASY: it is EASY.
 +- [ ] Somebody changes their vote. Somebody votes from the menu. Somebody joins while the vote is on.
 +- [ ] Open the SHOP or INVENTORY while the vote is on: the way back says **VOTE NOW**, and leads there.
-+- [ ] After a won round the next one still begins about 50 seconds later.
++- [ ] After a won round the next one begins about 50 seconds later, and sooner when everybody has picked.
 +- [ ] **WHO IS HERE** in a round: hold **Tab** and go on walking and shooting. Let go and it is gone. Press it shortly and it stays, with the mouse free.
 +- [ ] Press the row of somebody who is not your friend: **ADD FRIEND** opens Roblox's own window. In the menu there is **INVITE TO PARTY** as well.
 +- [ ] Somebody who is down, dead, AFK or in the menu: it says so.
 +- [ ] Two people play together who wear different cards. Leave, come back: the card is still on.
 +
-+## 5. INVENTORY, page by page
++## 7. INVENTORY, page by page
 +
 +- [ ] **LOADOUT** does everything the LOADOUTS screen did.
 +- [ ] **WEAPONS**: every gun you have, as you made it at the GUNSMITH, with its name and level. Press one and put it into kit 1, 2 or 3. BRICKBATTLER'S PACK is on top for whoever has it.
@@ -267,7 +1316,7 @@ index 0000000..ebe73e3
 +- [ ] **BADGES**: press one that you have and pin it to the first, second or third place.
 +- [ ] Your avatar turns under the mouse or a finger. Is it the right one, and does it stand well?
 +
-+## 6. On a phone, an iPad and a controller
++## 8. On a phone, an iPad and a controller
 +
 +- [ ] iPhone, iPad 9, iPad 10: the four sheets of the vote fit, and every one can be hit with a thumb.
 +- [ ] INVENTORY on a phone: every label on the locker can be hit, the tiles scroll, and nothing is under the notch.
@@ -275,15 +1324,256 @@ index 0000000..ebe73e3
 +- [ ] A badge that comes in the middle of a round is not on your thumbs and not on the crosshair.
 +- [ ] Controller: the vote starts on MEDIUM, and A picks. **View and D-pad down** opens WHO IS HERE.
 +
-+## 7. If something is wrong
++## 9. More of Classic
++
++- [ ] `Gold:here`: the gun is gold on the floor, in your hands and on your back, and one sees the light of it from across a street. Then `Gold`: it lies where one can walk to, and the radio says
++      that somebody left something gold out there. Whoever takes it is named to everybody.
++- [ ] `Stage:2` to `Stage:6`, one after another: each card has the name of its part, and there are new supplies on the map after each.
++- [ ] `Job:Signal`: the count stays when you step out of the circle and is faster with two. Half way more of them come. At the end supplies land there.
++- [ ] `Job:Power`: the lamps go out, and **all of them come back**, whether you start the generator or not. Two at the cord are faster.
++- [ ] `Job:Nest`: they sleep. Shoot one: the others wake.
++- [ ] Look at their hands at the boards: they reach the wood, five at one door and the rest behind them. Shove one off through a gap.
++- [ ] Do the hammer blows sound like hammer blows? The sounds are put together out of others so far.
++- [ ] Do the drums get heavier with the parts, and is the last wave the loudest?
++- [ ] 25 kills in a row, each soon after the last: you say something about it, once.
++- [ ] The picture for the owner, for each map: `studio-scripts/MapAudit.lua` in the command bar, and send the line **wood the horde could tear** with the ones under it. That part is off until
++      somebody has looked at them.
++
++## 10. Alone
++
++- [ ] MEDIUM, Classic, with Wally in your hand or near you: go down. **WALLY IS GETTING YOU UP**, five seconds, then you stand and those round you stumble. A second time he does not.
++- [ ] On EASY twice. On DEVIL never. After a zombie has smashed him: never, and he says so when it happens.
++- [ ] With a friend in the round he does not help. The friend does.
++- [ ] Hang off a ledge: **WALLY IS PULLING YOU UP**.
++- [ ] On a day with GET 4 TEAMMATES BACK ON THEIR FEET: the card says **REVIVE 4 OR WAVE 8** while you are alone, and it is paid at the end of the round.
++- [ ] Is MEDIUM alone too easy now? Write down the wave.
++
++## 11. Small things, one after another
++
++- [ ] Stand on the other side of a thin wall from a medkit, a crate and a friend who is down: nothing is offered. Over a car or a railing it is. If a press ever says **THERE IS A WALL IN BETWEEN**
++      where there is none, write down the spot. After the second time it lets you.
++- [ ] Press USE at an empty crate, or use a medkit with full health: a sound and a word say why nothing happens.
++- [ ] Four of you start a round: nobody stands inside somebody else.
++- [ ] Bleed out on the floor: the line is **YOU ARE DEAD**. Your own Molotov: **YOUR OWN FIRE GOT YOU**.
++- [ ] iPhone: while you watch a friend the tip is left of the card with the friend's name. Tap it: gone until your next death.
++- [ ] CAREER: the first match of the day stands beside the first win and is paid for a lost round as well. SERVICE RECORD has LONGEST RUN and MOST KILLS IN A ROUND.
++- [ ] VERSUS, as a zombie: your kind, your health as a number, and what your key and JUMP do stand on the screen.
++- [ ] Campaign, with `Puzzle-1.glb` imported: `Puzzle:Fuel` and `Puzzle:Key`. The can and the key look modeled, and the orange band and the tag glow in the dark. Without the file they look as before.
++- [ ] The owner: SETTINGS, GAMEPLAY, last row, **WHAT PLAYERS SAY**. What somebody wrote in chapter 3 is there after a minute, without a name (`docs/FEEDBACK.md`). Nobody else has that row.
++
++## 12. THE LONG NIGHT, before it is started
++
++Only for a copy that is not published. Put yesterday into `SeasonConfig.StartsAt` (`docs/SEASON.md` says how), press Play, and type `Season:900`.
++
++- [ ] The menu has **THE STREET** where CODES was, with a word about gifts. The lit lamps are lit, on a computer and in the emulator's iPhone and iPad.
++- [ ] Press a lamp, **TAKE IT**, put it on. It has **NEW** on it in INVENTORY. A second press on the same lamp gives nothing more.
++- [ ] A round to its end: the card says how many watts it was and what is missing for the next lamp.
++- [ ] A flashlight with another color is as bright on a gray wall as the plain one, and a friend sees the color too.
++- [ ] The CANDLE, the LITTLE FLASHLIGHT, the LITTLE TV and the STREET LAMP on a gun glow a little and do not blind.
++- [ ] **MISSIONS**: Campaign to the end, then open it: ESCAPED is stamped on that map's sheet before your eyes, once.
++- [ ] With `Paint-3.glb`: LATE EDITION on the M4A1 is dark print on light paper, and the Output says `the 6 paints of THE LONG NIGHT are in, for 31 guns.`
++- [ ] `Season:off`, and put the 0 back.
++
++## 13. If something is wrong
 +
 +Each part has a switch of its own in `src/shared/Config`: `HardnessConfig`, `InventoryConfig`, `BadgeConfig`, `LookConfig` (cards and colors) and `PlayerListConfig`, each with
 +`Enabled = false`. `ALONE_FAIR = false` in `GameModeConfig` takes back what is new for somebody alone. Switched off, that part is as it was in alpha 79z.
 +
++| What is wrong | The switch, in `src/shared/Config` |
++|---|---|
++| zombies do not come through boards, or a door is shut for good | `ClassicConfig`: `Boards.Enabled` |
++| a job lies where nobody can get to, or the lamps stay out | `ClassicConfig`: `Jobs.Enabled`, or one of `Jobs.Signal`, `Jobs.Power`, `Jobs.Nest` |
++| the next round begins in daylight | `ClassicConfig`: `Morning.Enabled` |
++| USE does not reach what is right before you | `GameConfig`: `Interaction.WallsClient` and `Interaction.WallsServer` |
++| anything else of Classic | `ClassicConfig.Enabled`, all of it at once |
++| Wally gets people up who should not be | `WallyConfig`: `Alone.Enabled` |
++| PLAY NOW leads somewhere wrong | `TourConfig.PlayNow` |
++| the notes to the owner | `FeedbackConfig.Enabled` |
++| the mission sheets | `SheetConfig.Enabled` |
++
 +The badges you have not uploaded to Roblox yet show their letter in the game and work all the same. Where an id is pasted is in `docs/BADGES.md`.
 +
 +It has only been played in a stand-in for Roblox so far. What nobody can judge there: how hard it really is for people, how the paper and the cards look on a real screen, whether
-+your avatar stands right under the light, and whether Roblox gives out the badges that are uploaded.
++your avatar stands right under the light, whether Roblox gives out the badges that are uploaded, whether the horde finds its way through boards, and how all of it runs on an old iPad.
+diff --git a/docs/PLAYTEST_PROGRESSION.md b/docs/PLAYTEST_PROGRESSION.md
+index a5365bc..299962f 100644
+--- a/docs/PLAYTEST_PROGRESSION.md
++++ b/docs/PLAYTEST_PROGRESSION.md
+@@ -82,11 +82,11 @@ Two clients (Test → Clients and Servers → 2 players) cover most of it.
+       this round reads **DONE … PENDING** in dim text, not the banked orange.
+ - [ ] **SERVICE RECORD** toggle: **CAMPAIGNS ESCAPED**, **PERSONAL BESTS**,
+       **LIFETIME**, **WEAPON MASTERY** and **EARNED TITLES**, with
+-      **N OF 127 MARKS · M OF 26 TITLES** over them and the bars filling from
++      **N OF 145 MARKS · M OF 27 TITLES** over them and the bars filling from
+       empty. A best with nothing in it yet is a dash. Tap an earned title to
+       wear it. **HEAVY WEAPONS** is the RPG-7, the rockets, the Flamethrower, the
+       Tesla Rifle and the FlintLock.
+-- [ ] The left column: the daily claim, three orders, **First win of the day**,
++- [ ] The left column: the daily claim, three orders, **First match of the day**, **First win of the day**,
+       then **THIS WEEK · ENDS IN n DAYS** and three more when you scroll. The
+       caption over it says **TODAY · WEEKLY ORDERS BELOW**. In a week that earns a
+       title (your first, fourth and twelfth finished one) the line goes on with **ALL
+@@ -99,6 +99,11 @@ Two clients (Test → Clients and Servers → 2 players) cover most of it.
+       CAREER then lands on the SERVICE RECORD (once DAILY and TIER READY are
+       dealt with), and the marker clears. If you chose THE PASS this session,
+       the toggle reads **SERVICE RECORD •** instead.
++- [ ] A new account, first round in Classic: a medkit and pills in the slots, and **A MEDKIT AND PILLS TO START WITH** once the
++      wait for READY is over. Second and third round: pills. Fourth: nothing.
++- [ ] That first round, lost: the award card says **FIRST MATCH +150**, and Wally's card in the menu **$750 FOR YOUR FIRST
++      MATCH. SPEND IT, OR SAVE IT.** The second round says neither.
++- [ ] **SERVICE RECORD** has WAVES SURVIVED, FURTHEST CAMPAIGN WAVE, LONGEST SURVIVED (a time), EVERY MAN MATCHES and EVERY MAN WINS.
+ - [ ] Phone emulator (568×320 and 844×390): nothing overlaps, and the record
+       list scrolls.
+ 
+diff --git a/docs/RANDOM_EVENTS.md b/docs/RANDOM_EVENTS.md
+index 776116a..78cc72c 100644
+--- a/docs/RANDOM_EVENTS.md
++++ b/docs/RANDOM_EVENTS.md
+@@ -313,6 +313,9 @@ correct them with. To ask for something else, add a row: any counter `StatsServi
+ keeps can be a goal, and `scripts/touch_hud.py` says so if its word is too long for
+ the banner.
+ 
++It also comes once in the wave after a break in which the radio had no place for any of its jobs
++(`JobService`, docs/CLASSIC.md), unless the round has had it.
++
+ ## Timing
+ 
+ ```
+@@ -376,6 +379,9 @@ term in it can have changed since the last one:
+ - a fright: nobody is down, no boss has only just come, and the last fright is a minute ago
+ - **and it is not a second heavy event in a row** — two 0.8-intensity events back
+   to back is a difficulty spike no configuration asked for
++- in Classic, while the radio has a job for the team or one is due: only the events with `besideJob` in EventConfig, which
++  are the rain, the fog, the storm, the caller, the knocking, the lights going one by one and the car alarm. While THE
++  POWER has the lamps out, or a job with `dark` is about to begin, no blackout, no power failure and no walking lamps
+ 
+ Empty pool → the draw is skipped and rescheduled. A round where nothing qualifies
+ is a legitimate round.
+@@ -573,6 +579,15 @@ workspace:SetAttribute("FL_DebugTest", "Badge:before")
+ workspace:SetAttribute("FL_DebugTest", "Guns:70")
+ workspace:SetAttribute("FL_DebugTest", "TankHealth:150")
+ workspace:SetAttribute("FL_DebugTest", "Hard:Devil")
++workspace:SetAttribute("FL_DebugTest", "Stage:4")
++workspace:SetAttribute("FL_DebugTest", "Job:Signal")
++workspace:SetAttribute("FL_DebugTest", "Job:Power")
++workspace:SetAttribute("FL_DebugTest", "Job:Nest")
++workspace:SetAttribute("FL_DebugTest", "Boards:3")
++workspace:SetAttribute("FL_DebugTest", "Gold:here")
++workspace:SetAttribute("FL_DebugTest", "Morning")
++workspace:SetAttribute("FL_DebugTest", "Season:900")
++workspace:SetAttribute("FL_DebugTest", "Season:off")
+ workspace:SetAttribute("FL_DebugTest", "EndRound")
+ workspace:SetAttribute("FL_DebugTest", "EndRound:wipe")
+ workspace:SetAttribute("FL_DebugTest", "Voice:Pinned")
+@@ -596,6 +611,19 @@ nobody earns one by it.
+ 60,000 Dollars and 5,000 Scrip to buy it empty. `Smith:off` puts back what they had. Nothing of it
+ is saved, and nothing else that is earned while it is on.
+ 
++Six belong to a Classic round (docs/CLASSIC.md) and say in the Output why, when they do nothing:
++
++- `Stage:4` goes on to the break before part 4: 2 to 6, forward only, and not while the round waits for READY.
++- `Job:Signal`, `Job:Power` and `Job:Nest` start that job now, whatever the wave. Not during another job, a boss or an event,
++  not with half of the team down, and not where it finds no place. (`Calm:on` lays no nest.)
++- `Boards:3` puts so many boards, three at the most, on everybody's back.
++- `Gold` lays the golden gun out where the round would, `Gold:here` in front of you.
++- `Morning` lets it get light as after a won round, for a few seconds, and dark again.
++
++`Season:900` gives everybody in the server so many watts for THE LONG NIGHT, up to 99,999, and `Season:off` puts back what they
++had. In Studio only, and nothing of it is saved. The page THE STREET is there only when `SeasonConfig.StartsAt` was set to a day
++that is past before Play was pressed (docs/SEASON.md).
++
+ `Tour` shows everybody in the server WALLY SHOWS YOU AROUND from its first card, and `Tour:paid` the
+ card that comes after a first finished round; for somebody in a round, once they are back in the
+ menu. Neither writes down that it was seen, and neither pays anything.
+@@ -1048,6 +1076,8 @@ id in the config that no module claims.
+ 
+ Optional, for a module that needs them:
+ 
++- `besideJob = true` in its row of `EventConfig` when it asks nothing of anybody, so that it may come while the radio has
++  a job for the team.
+ - `start` may return `false, "why"` to **decline** (see *What it refuses*).
+ - `start` may set `context.announcement` to a line truer than the config's
+   `announcement` (Power Failure does, with no emergency set), and
+diff --git a/docs/SEASON.md b/docs/SEASON.md
+new file mode 100644
+index 0000000..bc5a335
+--- /dev/null
++++ b/docs/SEASON.md
+@@ -0,0 +1,74 @@
++# THE LONG NIGHT
++
++A season: a dark street with thirty lamps. Every round lights a bit more of it, and under every lamp lies a gift. It costs no Robux and
++nothing in it makes anybody stronger. On screen it is **THE LONG NIGHT**, its page is **THE STREET**, and what lights the lamps is
++**WATTS**. THE PASS in CAREER is the older thing and goes on beside it.
++
++**It is off.** `StartsAt` in `src/shared/Config/SeasonConfig.lua` is 0, and with 0 there is no street: no watts, no page, nothing promised
++or sold.
++
++**The mission sheets are on without it** (`SheetConfig.Enabled`): Wally's dare is said, a map's card in the vote says 3 OF 8 STAMPS, and a new
++stamp pays its Scrip. Only the page with the sheets is part of THE STREET and cannot be opened before the season. If that is not wanted, switch
++the sheets off until it starts. ESCAPED is stamped later all the same, for every map somebody has escaped from by then.
++
++## What a player does
++
++- Play. In the first round the first lamps go on, however it went. The card after a round says how many watts it was and which lamp is next.
++- Open **THE STREET** in the menu. It has the place of CODES while the season runs; codes are then typed in there, at **GOT A CODE?**, and in
++  SETTINGS.
++- Press a lit lamp and **TAKE IT**. Beside some lamps lies a second thing, which is paid for in Scrip once the lamp is lit.
++- **MISSIONS**, the second tab, has a sheet for every map with eight stamps on it. Each stamp is to be had once and pays watts and ◈ 10, and a
++  full sheet ◈ 60 more. At the start of a round Wally dares you to get one that is still missing.
++
++| What lights the street | Watts |
++|---|---|
++| the first finished round of a day | 50 |
++| every wave reached, in Classic and Campaign | 2 |
++| a won round | 25, times what the difficulty pays for a win |
++| VERSUS or EVERY MAN FOR THEMSELVES to its end, three minutes at least | 20, and 15 more for winning |
++| an order of the day, an order of the week | 20, 40 |
++| a stamp, and Wally's dare on top of it | 30, 15 |
++
++A round pays only somebody who did something in it: eight kills, or a revive, a tower's light, healing. The whole street is 3,840 watts:
++about six weeks at three evenings a week with three rounds each, or a bit more than eight with two rounds.
++
++## Starting it
++
++One number, and it is the only one: `SeasonConfig.StartsAt`, the first second of the season in universal time.
++
++1. **Before it**, import `models/Paint-3.glb` (docs/GUNSMITH.md). Without it the six paints of the season wear older patterns. Nothing breaks.
++2. In Studio's command bar: `print(DateTime.fromUniversalTime(2027, 1, 4).UnixTimestamp)` with the day you want. It prints a number.
++3. Put that number in the place of the 0, and publish. A server that is running already goes on without the season until it is restarted: Creator Dashboard > the
++   game > Configurations > Server management > Restart Servers.
++4. The server's Output says it as it starts: `[Season] THE LONG NIGHT ...` with the day and when it ends.
++
++It lasts eight weeks at least (`Weeks`) and ends on the first Monday after them, at 00:00 universal time. A start on Monday, January 4, 2027 ends on
++Monday, March 1. The start may also lie in the past; the street is then open at once.
++
++**To look at it first**, in Studio: put yesterday's number in, press Play, and give yourself watts from the **server's** command bar with
++`workspace:SetAttribute("FL_DebugTest", "Season:900")`. `Season:off` puts back what you had. Nothing of it is saved, and nothing is saved while it is on. With
++`StartsAt` still 0 the watts come but the page is not there: it is only built when a day is set.
++
++## When it has to stop
++
++- **It ends early, and everybody keeps what they lit:** make `Weeks` smaller, so that the end is already past, and publish. Whatever is lit and was not
++  taken is given to each player by itself, the next time they come in. **This is the right way.**
++- **Something is broken and it has to go away now:** `SeasonConfig.Enabled = false`, publish, restart the servers. No page, no word, no watts. What people have
++  taken is theirs. What they had lit is kept and is there again when the switch is back on.
++- Only the mission sheets: `SheetConfig.Enabled = false`.
++- **Do not touch `Id` in the middle of a season**: a new one is a new street, and everybody begins at the first lamp. And leave `StartsAt` alone once it has
++  begun: the end moves with it, and a day that is still to come shuts the street until then.
++
++## The next one
++
++1. A new `Id`, which was never used before, a new `StartsAt`, and new `ROWS`: thirty of them, with what lies under each.
++2. Leave the lamps of the one before in `SeasonConfig.Past = { LongNight1 = <its Lamps> }`. Without it, what somebody lit and has not come back
++   for is kept but not given.
++3. What lay in the old rows stays in `LookConfig` and `GunsmithConfig` for ever: people own it.
++4. A new paint needs a pattern (a function in `models/source/coats/make_coats.py`, its name in a tuple of its own beside `NIGHT`), a `like`, which is
++   the older pattern it wears while its own is not imported, and a Paint file with the next free number:
++   `pack_coats.py <folder> first=4 patterns=...`. It never writes over a Paint file that has other patterns in it. No pattern's name may begin
++   with another's.
++5. `python3 -I scripts/economy.py --check` counts the weeks. It fails when three evenings a week with three rounds need less than 5 or more than 6.5.
++
++The modules and the rules they keep are in docs/ARCHITECTURE.md, "THE LONG NIGHT: watts, lamps and gifts".
 diff --git a/docs/SOLO.md b/docs/SOLO.md
 new file mode 100644
 index 0000000..1c8aff4
@@ -799,6 +2089,19 @@ index 403fa38..d14ca26 100644
  	end
  	if phase == PHASE.Prep or phase == PHASE.Breather then
  		--[[ WaveEndsAt is an absolute workspace:GetServerTimeNow() stamp, so the
+diff --git a/src/client/Effects/BossScare.lua b/src/client/Effects/BossScare.lua
+index 3e3f72d..b4a9760 100644
+--- a/src/client/Effects/BossScare.lua
++++ b/src/client/Effects/BossScare.lua
+@@ -2,7 +2,7 @@
+ --[[
+ 	BossScare — you turn a corner and he is there.
+ 
+-	The owner found a sound for that moment for his Bacteria Monster. It is not the
++	The owner found a sound for that moment for their Bacteria Monster. It is not the
+ 	monster's voice, which everybody hears from where he stands. It is what happens to one
+ 	player, on their own screen, who has him in front of them and did not a moment ago: the
+ 	sound is played flat, as music is, and the view starts.
 diff --git a/src/client/Effects/FlashlightController.lua b/src/client/Effects/FlashlightController.lua
 index bb4e7f2..a9a47aa 100644
 --- a/src/client/Effects/FlashlightController.lua
@@ -1316,6 +2619,19 @@ index 39d6887..0672192 100644
  		shoved = nil,
  		skipped = 0,
  		skippedFor = 0,
+diff --git a/src/client/Effects/Intro/TelevisionStudio.lua b/src/client/Effects/Intro/TelevisionStudio.lua
+index 4fdc3cd..caa7f8c 100644
+--- a/src/client/Effects/Intro/TelevisionStudio.lua
++++ b/src/client/Effects/Intro/TelevisionStudio.lua
+@@ -7,7 +7,7 @@
+ 	half the lamps are out, the spots have run together, his tie is pulled down, somebody runs
+ 	past behind him, and he says her name with a hand at his ear.
+ 
+-	The owner of the place can have somebody of his own at the desk (NewsGuest).
++	The owner of the place can have somebody of their own at the desk (NewsGuest).
+ 
+ 	The wall is flat and lies under a ViewportFrame with a clear back; he, the desk and whoever
+ 	runs are solid. One light from one side is all a ViewportFrame has, so "half the lamps" is
 diff --git a/src/client/Effects/Intro/Titles.lua b/src/client/Effects/Intro/Titles.lua
 index ef832f0..c803441 100644
 --- a/src/client/Effects/Intro/Titles.lua
@@ -3305,7 +4621,7 @@ index 0000000..7b5831d
 +return FeedbackCard
 diff --git a/src/client/UI/FeedbackController.lua b/src/client/UI/FeedbackController.lua
 new file mode 100644
-index 0000000..e4d5074
+index 0000000..dc85a23
 --- /dev/null
 +++ b/src/client/UI/FeedbackController.lua
 @@ -0,0 +1,895 @@
@@ -3636,10 +4952,10 @@ index 0000000..e4d5074
 +		-- After the question the face has been given, and the page is only for the words.
 +		faces = writes and state.from == "Menu",
 +		box = canWrite(),
-+		title = if state.from == "Menu" then "TELL SPACECASE201" else "WHAT WOULD YOU TELL HIM?",
++		title = if state.from == "Menu" then "TELL SPACECASE201" else "TELL SPACECASE201 WHY",
 +		about = if canWrite()
-+			then "HE MAKES THIS GAME AND READS EVERY NOTE. YOUR NAME IS NOT ON IT."
-+			else "HE MAKES THIS GAME. WITH A KEYBOARD YOU CAN WRITE HIM A LINE AS WELL.",
++			then "THE MAKER OF THIS GAME READS EVERY NOTE. YOUR NAME IS NOT ON IT."
++			else "THE MAKER OF THIS GAME READS THESE. WITH A KEYBOARD YOU CAN ADD A LINE.",
 +		hint = hintFor(),
 +		text = state.draft,
 +		letters = letters,
@@ -7640,7 +8956,7 @@ index 46d66fc..64e624c 100644
  	trove:connect(Remotes.Event.RoundStateChanged.OnClientEvent, function(payload: any)
  		if typeof(payload) ~= "table" or typeof(payload.state) ~= "string" then
 diff --git a/src/client/UI/PauseController.lua b/src/client/UI/PauseController.lua
-index 06929d0..88dba5c 100644
+index 06929d0..f429bc9 100644
 --- a/src/client/UI/PauseController.lua
 +++ b/src/client/UI/PauseController.lua
 @@ -60,6 +60,16 @@
@@ -7710,7 +9026,7 @@ index 06929d0..88dba5c 100644
 +	--[[ On one row for the same reason as CAREER and RANKS. Without UI/FeedbackController SETTINGS has it to
 +	     itself again. ]]
 +	{ id = "Settings", title = "SETTINGS", line = "Graphics, audio, controls.", side = "Left" },
-+	{ id = "Tell", title = "TELL SPACECASE201", line = "He makes this game.", side = "Right" },
++	{ id = "Tell", title = "TELL SPACECASE201", line = "The maker of this game.", side = "Right" },
  	--[[ A real exit, and the line says the part that matters: this ends YOUR
  	     round, not the server's. See the header. ]]
  	{ id = "Menu", title = "LEAVE MATCH", line = "You drop out. The round goes on without you." },
@@ -7761,7 +9077,7 @@ index 06929d0..88dba5c 100644
 +	leave = nil :: any,
 +	-- How far down its row is, and the entries that make way for it.
 +	row = 0,
-+	under = { Career = true, Ranks = true, Settings = true, Menu = true } :: { [string]: boolean },
++	under = { Career = true, Ranks = true, Settings = true, Tell = true, Menu = true } :: { [string]: boolean },
 +}
 +
  local buttonGui: ScreenGui
@@ -28693,9 +30009,18 @@ index 176b8f3..117ff12 100644
  	-- Both listen to InventoryService's signals, so they load after it. MapItemService
  	-- owns the spawn points; CarryVisualService owns what ends up on a back.
 diff --git a/src/shared/Config/AudioConfig.lua b/src/shared/Config/AudioConfig.lua
-index 8d9253e..7097edc 100644
+index 8d9253e..d78e1dc 100644
 --- a/src/shared/Config/AudioConfig.lua
 +++ b/src/shared/Config/AudioConfig.lua
+@@ -362,7 +362,7 @@ local ID = table.freeze({
+ 	CashRegister = "rbxassetid://120891770644830",
+ 	LatchOpen = "rbxassetid://9114142587",
+ 	FirstAid = "rbxassetid://18100164019",
+-	-- And three for the owner's own Bacteria Monster, of 24 December, each named by him for its moment.
++	-- And three for the owner's own Bacteria Monster, of 24 December, each named by them for its moment.
+ 	BacteriaScreech = "rbxassetid://121745250280619",
+ 	BacteriaScare = "rbxassetid://130990524400761",
+ 	BacteriaKill = "rbxassetid://136793022036978",
 @@ -1125,8 +1125,22 @@ AudioConfig.Footstep.Slide.looped = true
  AudioConfig.Barricade = {
  	Hit = sound(ID.ImpactWood, 0.42, 0.86, 1.12, 90, 1),
@@ -29398,7 +30723,7 @@ index 0716ad7..f224213 100644
  			return string.format("%d:%02d:%02d", v // 3600, v % 3600 // 60, v % 60)
  		end
 diff --git a/src/shared/Config/SettingsConfig.lua b/src/shared/Config/SettingsConfig.lua
-index 933ccde..90ce319 100644
+index 933ccde..22702c0 100644
 --- a/src/shared/Config/SettingsConfig.lua
 +++ b/src/shared/Config/SettingsConfig.lua
 @@ -24,11 +24,16 @@
@@ -29429,7 +30754,7 @@ index 933ccde..90ce319 100644
 +		category = "GAMEPLAY",
 +		kind = "action",
 +		default = nil,
-+		blurb = "He makes this game and reads every note. Your name is not on it.",
++		blurb = "The maker of this game reads every note. Your name is not on it.",
 +	},
 +	-- What came of it, UI/FeedbackPage. Only an owner's client draws this row, and only an owner is answered.
 +	{

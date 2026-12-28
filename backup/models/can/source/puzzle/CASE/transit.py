@@ -21,6 +21,11 @@ def opened(p):
 def turned_round(o, since, deg): sh.moved(o, since, sh.turn_about((0, 0, 0), (0, 0, 1), deg))
 
 
+def slab(o, c, look, w, h, high, pid, up=(0, 0, 1), b=.007, r=.016, dens=1.0):
+    """A small plate on a face, its edge broken."""
+    plate(o, rect(w, h, r, 2), look_frame(c, look, up), [(0, -.004), (0, high - b), (b, high)], pid, dens)
+
+
 def base(o):
     n = 4; G, K = ring_of(W, .11, n, [(-.030, .030), (0, .055), (0, .100), (.014, .112), (.014, .148), (0, .160), (0, .462)])
     # the sides: one strip for each, parted at the middle of the corners
@@ -41,26 +46,26 @@ def base(o):
     # two draw latches: undone, the lever hangs out and its wire loop with it
     T, U, V = Twins(), Twins(), Twins()
     for x in (-.60, .60):
-        with T: box(o, (x - .085, W - .004, .290), (x + .085, W + .022, .435), 'latch', .008, 'y', r=.022, dens=1.0); turned(o, [(-.088, .017), (.088, .017)], 'pinned', (x, W + .034, .400), (1, 0, 0), 8, dens=.6)
+        with T: slab(o, (x, W, .362), (0, 1, 0), .170, .145, .022, 'latch'); turned(o, [(-.088, .017), (.088, .017)], 'pinned', (x, W + .034, .400), (1, 0, 0), 8, dens=.6)
         k = o.mark()
-        with U: prism(o, rounded([(-.066, .012), (-.066, -.150), (-.034, -.205), (.034, -.205), (.066, -.150), (.066, .012)], (.01, .03, .03, .03, .03, .01), 3), look_frame((x, W + .046, .400), (0, 1, 0)), [(.004, -.006), (0, 0), (0, .010), (.006, .016)], 'lever', [Hole(sh.stadium((0, -.075), (0, -.130), .018, 5), .003, dens=.4)], dens=1.0)
+        with U: prism(o, rounded([(-.066, .012), (-.066, -.150), (-.034, -.205), (.034, -.205), (.066, -.150), (.066, .012)], (0, .03, .03, .03, .03, 0), 2), look_frame((x, W + .046, .400), (0, 1, 0)), [(0, -.004), (0, .010), (.006, .016)], 'lever', [Hole(sh.stadium((0, -.075), (0, -.130), .018, 4), 0, dens=.4)], dens=1.0)
         sh.moved(o, k, sh.turn_about((x, W + .036, .400), (1, 0, 0), -24 if x > 0 else -15))
         with V: q = .30 if x > 0 else .22; tube(o, [(x - .050, W + .050, .405), (x - .050, W + .050 + q * .10, .470 - .02), (x - .050, W + .050 + q * .42, .470), (x - .030, W + .050 + q * .56, .472), (x + .030, W + .050 + q * .56, .472), (x + .050, W + .050 + q * .42, .470), (x + .050, W + .050 + q * .10, .470 - .02), (x + .050, W + .050, .405)], .0095, 'wire', 5, dens=.8, caps=(False, False))
-        box(o, (x - .060, W + .016, .515), (x + .060, W + .040, .562), 'latch', .007, 'x', dens=1.0)
+        slab(o, (x, W + .018, .540), (0, 1, 0), .120, .046, .024, 'latch')
     # a handle on either side: two eyes, a bail, a sleeve
     T, U, V, X = Twins(), Twins(), Twins(), Twins()
     for s in (1, -1):
         k = o.mark(); hang = lambda r, y, c=math.cos(math.radians(38)), t=math.sin(math.radians(38)): (W + .036 + r * c, y, .400 - r * t)
         with T:
-            for y in (-.255, .255): box(o, (W - .004, y - .055, .345), (W + .024, y + .055, .455), 'latch', .008, 'x', r=.018, dens=.8); turned(o, [(-.036, .026), (.036, .026)], 'pinned', (W + .034, y, .400), (0, 1, 0), 8, dens=.6)
+            for y in (-.255, .255): slab(o, (W, y, .400), (1, 0, 0), .110, .110, .024, 'latch', dens=.8); turned(o, [(-.036, .026), (.036, .026)], 'pinned', (W + .034, y, .400), (0, 1, 0), 8, dens=.6)
         with U: tube(o, [hang(0, -.200), hang(0, -.255), hang(.030, -.285), hang(.150, -.285), hang(.186, -.262), hang(.190, -.225), hang(.190, .225), hang(.186, .262), hang(.150, .285), hang(.030, .285), hang(0, .255), hang(0, .200)], .0175, 'wire', 6, dens=.7, longest=2)
         with V: turned(o, [(-.195, .030), (-.187, .046), (.187, .046), (.195, .030)], 'grip', hang(.190, 0), (0, 1, 0), 10, dens=1.0)
         if s < 0: turned_round(o, k, 180)
     # the hinges behind: a leaf on the case, a leaf on the lid, the pin between
     T, U = Twins(), Twins()
     for x in (-.5, .5):
-        with T: turned(o, [(-.150, .020), (-.146, .029), (-.052, .029), (-.050, .024), (-.048, .029), (.048, .029), (.050, .024), (.052, .029), (.146, .029), (.150, .020)], 'pinned', (x, -.876, .585), (1, 0, 0), 8, dens=.8)
-        with U: box(o, (x - .150, -.862, .455), (x + .150, -.846, .575), 'latch', .005, 'y', r=.014, dens=.7)
+        with T: turned(o, [(-.150, .029), (.150, .029)], 'knuckle', (x, -.876, .585), (1, 0, 0), 8, dens=.8)
+        with U: slab(o, (x, -W - .016, .515), (0, -1, 0), .300, .110, .014, 'latch', b=.004, r=.012, dens=.7)
     # the stays: a flat bar on either side, from the rim to the lid
     T = Twins()
     for s in (1, -1):

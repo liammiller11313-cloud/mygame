@@ -101,12 +101,19 @@ def load(folder, name, glow=None, glass=None):
     return objs
 
 
+def hide(G):
+    """HIDE: pieces that are never seen together with the others."""
+    import bpy
+    for o in bpy.context.scene.objects:
+        if o.name.split('.')[0] in getattr(G, 'HIDE', ()): o.hide_render = True
+
+
 def main(G, looks):
     import bpy, studio_bl as st, shape as sh, surface as su
     a = [q for q in sys.argv[1:] if '=' not in q]; o = dict(q.split('=', 1) for q in sys.argv[1:] if '=' in q); what = a[0] if a else 'all'; folder = os.path.dirname(os.path.abspath(G.__file__)); size = tuple(int(q) for q in o.get('size', '640x360').split('x')); smp = int(o.get('samples', 16))
     GLASS = getattr(G, 'GLASS', {}); pick = lambda: {k: v for k, v in G.CAMS.items() if len(a) < 2 or k in a[1].split(',')}
     if what == 'clay':
-        objs = build(G, None, False); c = su.flat_colours(looks); c.update(getattr(G, 'CLAY', {})); sh.clay(objs, c); [(q.data.materials.clear(), q.data.materials.append(shining(G.GLOW[q.name]))) for q in objs if q.name in G.GLOW]; [(q.data.materials.clear(), q.data.materials.append(clear(GLASS[q.name]))) for q in objs if q.name in GLASS]; stand(G.FLOOR); shoot(os.path.join(folder, 'work', 'clay'), pick(), size, smp); return
+        objs = build(G, None, False); c = su.flat_colours(looks); c.update(getattr(G, 'CLAY', {})); sh.clay(objs, c); [(q.data.materials.clear(), q.data.materials.append(shining(G.GLOW[q.name]))) for q in objs if q.name in G.GLOW]; [(q.data.materials.clear(), q.data.materials.append(clear(GLASS[q.name]))) for q in objs if q.name in GLASS]; hide(G); stand(G.FLOOR); shoot(os.path.join(folder, 'work', 'clay'), pick(), size, smp); return
     if what in ('all', 'paint'): build(G, looks)
     if what == 'count': build(G, None, False); return
-    st.reset(2); load(folder, G.NAME, G.GLOW, GLASS); stand(G.FLOOR); shoot(os.path.join(folder, 'work', 'see'), pick(), size, smp)
+    st.reset(2); load(folder, G.NAME, G.GLOW, GLASS); hide(G); stand(G.FLOOR); shoot(os.path.join(folder, 'work', 'see'), pick(), size, smp)

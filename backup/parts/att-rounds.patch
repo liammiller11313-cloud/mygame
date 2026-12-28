@@ -50,8 +50,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
  			S.expect(S.attr("FL_CurrentMap") == "Crossroads", "on %s", tostring(S.attr("FL_CurrentMap")))
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenarios/att_rounds_chaos.luau att/rounds/tree/tests/rig/scenarios/att_rounds_chaos.luau
 --- t1base/tests/rig/scenarios/att_rounds_chaos.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/rounds/tree/tests/rig/scenarios/att_rounds_chaos.luau	2026-12-28 07:27:54.079575625 +0000
-@@ -0,0 +1,331 @@
++++ att/rounds/tree/tests/rig/scenarios/att_rounds_chaos.luau	2026-12-28 07:59:53.411415088 +0000
+@@ -0,0 +1,461 @@
 +--[[
 +	att_rounds_chaos — everything that can happen to people in a round, in no order at all: falls, hangs, pins, holds that
 +	are begun, broken off and carried away from, Wally taken, thrown and smashed, pauses, LEAVE MATCH, a dropped line and
@@ -83,7 +83,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +		for i = 1, size do
 +			add(names[i])
 +		end
-+		local survivors, wally, infected = S.service("SurvivorService"), S.service("WallyService"), S.service("InfectedService")
++		local survivors, wally, infected =
++			S.service("SurvivorService"), S.service("WallyService"), S.service("InfectedService")
 +		local function roll(n)
 +			return math.random(1, n)
 +		end
@@ -98,7 +99,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +		local function bad(key, format, ...)
 +			if not told[key] then
 +				told[key] = true
-+				S.expect(false, "%s\n      before it: %s", string.format(format, ...), table.concat(trail, "; "))
++				S.expect(
++					false,
++					"%s\n      before it: %s",
++					string.format(format, ...),
++					table.concat(trail, "; ")
++				)
 +			end
 +		end
 +		local UP = { Healthy = true, Hurt = true }
@@ -119,148 +125,196 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +		end
 +
 +		local deeds = {
-+			{ 10, function()
-+				local c = anyOf(up)
-+				if c then
-+					note("%s falls", c.name)
-+					survivors:incapacitate(c.player, nil)
-+				end
-+			end },
-+			{ 5, function()
-+				local c = anyOf(up)
-+				if c then
-+					note("%s hangs", c.name)
-+					local at = c.root().CFrame
-+					survivors:ledgeHang(c.player, at, at.Position)
-+				end
-+			end },
-+			{ 22, function()
-+				local c, who = anyOf(up), anyOf(down)
-+				if c and who then
-+					note("%s helps %s", c.name, who.name)
-+					c.place(who.root().Position + vector.create(2.5, -2.5, 0))
-+					S.wait(0.15)
-+					if who.body() then
-+						c.press(who.body())
++			{
++				10,
++				function()
++					local c = anyOf(up)
++					if c then
++						note("%s falls", c.name)
++						survivors:incapacitate(c.player, nil)
 +					end
-+				end
-+			end },
-+			{ 6, function()
-+				local c = anyOf(up)
-+				if c then
-+					note("%s lets go", c.name)
-+					c.release()
-+				end
-+			end },
-+			{ 4, function()
-+				local c = anyOf(up)
-+				if c then
-+					note("%s is far away", c.name)
-+					c.place(c.root().Position + vector.create(roll(60) - 30, 3, roll(60) - 30))
-+				end
-+			end },
-+			{ 8, function()
-+				local c = anyOf(function(c)
-+					return up(c) or down(c)
-+				end)
-+				if c then
-+					local by = infected:getAlive()[1]
-+					note("%s is hit by %s", c.name, tostring(by and by:GetAttribute("FL_Kind")))
-+					survivors:damage(c.player, 4 + roll(20), { attackerModel = by, damageType = "Claw" })
-+				end
-+			end },
-+			{ 5, function()
-+				local c = anyOf(up)
-+				local kind = ({ "Hunter", "Jockey", "Charger", "Smoker", "Common" })[roll(5)]
-+				if c then
-+					local by = infected:spawn(kind, c.root().Position + vector.create(5, 0, 5))
-+					note("%s has %s on them", c.name, kind)
-+					if by and kind ~= "Common" then
-+						survivors:setPinned(c.player, by, kind)
++				end,
++			},
++			{
++				5,
++				function()
++					local c = anyOf(up)
++					if c then
++						note("%s hangs", c.name)
++						local at = c.root().CFrame
++						survivors:ledgeHang(c.player, at, at.Position)
 +					end
-+				end
-+			end },
-+			{ 4, function()
-+				for _, body in infected:getAlive() do
-+					body:Destroy()
-+				end
-+				note("the horde is gone")
-+			end },
-+			{ 3, function()
-+				local c = anyOf(function(c)
-+					return up(c) or down(c)
-+				end)
-+				if c then
-+					note("%s dies", c.name)
-+					survivors:kill(c.player, nil)
-+				end
-+			end },
-+			{ 5, function()
-+				local c = anyOf(function(c)
-+					return c.state() == "Dead"
-+				end)
-+				if c then
-+					note("%s is back", c.name)
-+					survivors:spawnSurvivor(c.player)
-+				end
-+			end },
-+			{ 3, function()
-+				local c = anyOf(function()
-+					return true
-+				end)
-+				if c then
-+					note("%s pauses", c.name)
-+					c.fire("SetPause", true)
-+					S.wait(roll(9))
-+					c.fire("SetPause", false)
-+				end
-+			end },
-+			{ 4, function()
-+				local c = anyOf(up)
-+				local real = S.G.services.CollectionService:GetTagged("FL_Wally")[1]
-+				if c and real then
-+					note("%s takes Wally", c.name)
-+					c.place(real:GetPivot().Position + vector.create(2, 0, 0))
-+					S.wait(0.15)
-+					c.press(real)
-+				end
-+			end },
-+			{ 2, function()
-+				local real = S.G.services.CollectionService:GetTagged("FL_Wally")[1]
-+				if real then
-+					note("Wally is hit")
-+					wally:damage(real, 60)
-+				end
-+			end },
-+			{ 3, function()
-+				local c = anyOf(function()
-+					return true
-+				end)
-+				if c then
-+					note("%s loses the line", c.name)
-+					S.leave(c)
-+					people[c.name] = nil
-+				end
-+			end },
-+			{ 7, function()
-+				for i = 1, size do
-+					if not people[names[i]] then
-+						note("%s joins", names[i])
-+						add(names[i])
-+						break
++				end,
++			},
++			{
++				22,
++				function()
++					local c, who = anyOf(up), anyOf(down)
++					if c and who then
++						note("%s helps %s", c.name, who.name)
++						c.place(who.root().Position + vector.create(2.5, -2.5, 0))
++						S.wait(0.15)
++						if who.body() then
++							c.press(who.body())
++						end
 +					end
-+				end
-+			end },
-+			{ 2, function()
-+				local c = anyOf(function(c)
-+					return c.attr("FL_LeftMatch") ~= true
-+				end)
-+				if c then
-+					note("%s leaves the match", c.name)
-+					c.fire("LeaveMatch")
-+					c.wants = false
-+				end
-+			end },
++				end,
++			},
++			{
++				6,
++				function()
++					local c = anyOf(up)
++					if c then
++						note("%s lets go", c.name)
++						c.release()
++					end
++				end,
++			},
++			{
++				4,
++				function()
++					local c = anyOf(up)
++					if c then
++						note("%s is far away", c.name)
++						c.place(c.root().Position + vector.create(roll(60) - 30, 3, roll(60) - 30))
++					end
++				end,
++			},
++			{
++				8,
++				function()
++					local c = anyOf(function(c)
++						return up(c) or down(c)
++					end)
++					if c then
++						local by = infected:getAlive()[1]
++						note("%s is hit by %s", c.name, tostring(by and by:GetAttribute("FL_Kind")))
++						survivors:damage(c.player, 4 + roll(20), { attackerModel = by, damageType = "Claw" })
++					end
++				end,
++			},
++			{
++				5,
++				function()
++					local c = anyOf(up)
++					local kind = ({ "Hunter", "Jockey", "Charger", "Smoker", "Common" })[roll(5)]
++					if c then
++						local by = infected:spawn(kind, c.root().Position + vector.create(5, 0, 5))
++						note("%s has %s on them", c.name, kind)
++						if by and kind ~= "Common" then
++							survivors:setPinned(c.player, by, kind)
++						end
++					end
++				end,
++			},
++			{
++				4,
++				function()
++					for _, body in infected:getAlive() do
++						body:Destroy()
++					end
++					note("the horde is gone")
++				end,
++			},
++			{
++				3,
++				function()
++					local c = anyOf(function(c)
++						return up(c) or down(c)
++					end)
++					if c then
++						note("%s dies", c.name)
++						survivors:kill(c.player, nil)
++					end
++				end,
++			},
++			{
++				5,
++				function()
++					local c = anyOf(function(c)
++						return c.state() == "Dead"
++					end)
++					if c then
++						note("%s is back", c.name)
++						survivors:spawnSurvivor(c.player)
++					end
++				end,
++			},
++			{
++				3,
++				function()
++					local c = anyOf(function()
++						return true
++					end)
++					if c then
++						note("%s pauses", c.name)
++						c.fire("SetPause", true)
++						S.wait(roll(9))
++						c.fire("SetPause", false)
++					end
++				end,
++			},
++			{
++				4,
++				function()
++					local c = anyOf(up)
++					local real = S.G.services.CollectionService:GetTagged("FL_Wally")[1]
++					if c and real then
++						note("%s takes Wally", c.name)
++						c.place(real:GetPivot().Position + vector.create(2, 0, 0))
++						S.wait(0.15)
++						c.press(real)
++					end
++				end,
++			},
++			{
++				2,
++				function()
++					local real = S.G.services.CollectionService:GetTagged("FL_Wally")[1]
++					if real then
++						note("Wally is hit")
++						wally:damage(real, 60)
++					end
++				end,
++			},
++			{
++				3,
++				function()
++					local c = anyOf(function()
++						return true
++					end)
++					if c then
++						note("%s loses the line", c.name)
++						S.leave(c)
++						people[c.name] = nil
++					end
++				end,
++			},
++			{
++				7,
++				function()
++					for i = 1, size do
++						if not people[names[i]] then
++							note("%s joins", names[i])
++							add(names[i])
++							break
++						end
++					end
++				end,
++			},
++			{
++				2,
++				function()
++					local c = anyOf(function(c)
++						return c.attr("FL_LeftMatch") ~= true
++					end)
++					if c then
++						note("%s leaves the match", c.name)
++						c.fire("LeaveMatch")
++						c.wants = false
++					end
++				end,
++			},
 +		}
 +		local total = 0
 +		for _, deed in deeds do
@@ -306,19 +360,90 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +							helper = other
 +						end
 +					end
-+					hold(name .. " helped", running and by ~= 0 and by ~= -7000 and (not helper or not UP[helper.state()]), 0.6, "%s is helped by %s, who is not there to do it", name, tostring(by))
-+					hold(name .. " wally", not paused and by == -7000, 7, "Wally has been at %s for longer than he takes", name)
-+					hold(name .. " wally2", by == -7000 and not isDown, 0.6, "Wally helps %s, who is %s", name, at)
-+					hold(name .. " bar", running and not paused and (c.get("Player", "ReviveProgress") or 0) > 0 and by == 0 and UP[at] == nil, 6, "%s keeps %.2f of a bar and nobody helps", name, c.get("Player", "ReviveProgress") or 0)
-+					hold(name .. " body", running and at ~= "Spectating" and at ~= "Dead" and c.body() == nil, 30, "%s is %s and has no body", name, at)
-+					hold(name .. " stuck", running and not paused and UP[at] ~= nil and c.root() ~= nil and c.root().Anchored, 20, "%s is %s and cannot move", name, at)
-+					hold(name .. " pinned", running and at == "Pinned" and not (survivors:getPinnedBy(c.player) and survivors:getPinnedBy(c.player).Parent), 1, "%s is held by nobody", name)
-+					hold(name .. " black", running and c.attr("FL_LeftMatch") ~= true and at == "Spectating" and c.loaded and c.wants and S.attr(GA.WavePhase) == "Breather", 25, "%s wants in, it is quiet, and nothing comes", name)
++					hold(
++						name .. " helped",
++						running and by ~= 0 and by ~= -7000 and (not helper or not UP[helper.state()]),
++						0.6,
++						"%s is helped by %s, who is not there to do it",
++						name,
++						tostring(by)
++					)
++					hold(
++						name .. " wally",
++						not paused and by == -7000,
++						7,
++						"Wally has been at %s for longer than he takes",
++						name
++					)
++					hold(
++						name .. " wally2",
++						by == -7000 and not isDown,
++						0.6,
++						"Wally helps %s, who is %s",
++						name,
++						at
++					)
++					hold(
++						name .. " bar",
++						running
++							and not paused
++							and (c.get("Player", "ReviveProgress") or 0) > 0
++							and by == 0
++							and UP[at] == nil,
++						6,
++						"%s keeps %.2f of a bar and nobody helps",
++						name,
++						c.get("Player", "ReviveProgress") or 0
++					)
++					hold(
++						name .. " body",
++						running and at ~= "Spectating" and at ~= "Dead" and c.body() == nil,
++						30,
++						"%s is %s and has no body",
++						name,
++						at
++					)
++					hold(
++						name .. " stuck",
++						running and not paused and UP[at] ~= nil and c.root() ~= nil and c.root().Anchored,
++						20,
++						"%s is %s and cannot move",
++						name,
++						at
++					)
++					hold(
++						name .. " pinned",
++						running
++							and at == "Pinned"
++							and not (
++								survivors:getPinnedBy(c.player) and survivors:getPinnedBy(c.player).Parent
++							),
++						1,
++						"%s is held by nobody",
++						name
++					)
++					hold(
++						name .. " black",
++						running
++							and c.attr("FL_LeftMatch") ~= true
++							and at == "Spectating"
++							and c.loaded
++							and c.wants
++							and S.attr(GA.WavePhase) == "Breather",
++						25,
++						"%s wants in, it is quiet, and nothing comes",
++						name
++					)
 +				end
 +				if standing > 0 then
 +					stood = S.now()
 +				end
-+				hold("wipe", running and not paused and inIt > 0 and not survivors:canTeamRecover(), 8, "nobody can help anybody and the round goes on")
++				hold(
++					"wipe",
++					running and not paused and inIt > 0 and not survivors:canTeamRecover(),
++					8,
++					"nobody can help anybody and the round goes on"
++				)
 +				hold("lost", running and inIt == 0, 40, "the round goes on with nobody in it")
 +				if state ~= lastState then
 +					note("(%s)", state)
@@ -331,7 +456,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +					end
 +					lastState = state
 +				end
-+				hold("lobby", state == "Lobby" and next(people) ~= nil, 150, "no round has come out of the lobby")
++				hold(
++					"lobby",
++					state == "Lobby" and next(people) ~= nil,
++					150,
++					"no round has come out of the lobby"
++				)
 +			end
 +		end)
 +
@@ -385,8 +515,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenarios/att_rounds_evening.luau att/rounds/tree/tests/rig/scenarios/att_rounds_evening.luau
 --- t1base/tests/rig/scenarios/att_rounds_evening.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/rounds/tree/tests/rig/scenarios/att_rounds_evening.luau	2026-12-28 07:43:33.057479047 +0000
-@@ -0,0 +1,276 @@
++++ att/rounds/tree/tests/rig/scenarios/att_rounds_evening.luau	2026-12-28 07:59:53.507415094 +0000
+@@ -0,0 +1,362 @@
 +--[[
 +	att_rounds_evening — people come, go, walk out and change their minds at every moment of an evening: before anybody has
 +	picked, in each vote, in the countdown, while the map loads, in the film, the prep, a wave, a break, over the results.
@@ -429,7 +559,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +		local function bad(key, format, ...)
 +			if not told[key] then
 +				told[key] = true
-+				S.expect(false, "%s\n      before it: %s", string.format(format, ...), table.concat(trail, "; "))
++				S.expect(
++					false,
++					"%s\n      before it: %s",
++					string.format(format, ...),
++					table.concat(trail, "; ")
++				)
 +			end
 +		end
 +		local since = {}
@@ -514,7 +649,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +					return not wants[name] or roll(5) == 1
 +				end)
 +				if c then
-+					local mode = if S.attr(GA.RoundState) == "InProgress" then S.attr(GA.Mode) else modes[roll(#modes)]
++					local mode = if S.attr(GA.RoundState) == "InProgress"
++						then S.attr(GA.Mode)
++						else modes[roll(#modes)]
 +					note("%s picks %s", c.name, mode)
 +					c.fire("RequestMode", mode)
 +					wants[c.name] = mode
@@ -577,35 +714,114 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +					inMatch += if out then 0 else 1
 +					asking += if wants[name] and not out and c.loaded then 1 else 0
 +					local at = c.state()
-+					hold(name .. " black", c.map ~= nil and c.map ~= "Ready" and state ~= "Starting", 45, "%s is told %s about the map and nothing more (%s)", name, tostring(c.map), state)
++					hold(
++						name .. " black",
++						c.map ~= nil and c.map ~= "Ready" and state ~= "Starting",
++						45,
++						"%s is told %s about the map and nothing more (%s)",
++						name,
++						tostring(c.map),
++						state
++					)
 +					local asked = c.last.DifficultyVoteState and c.last.DifficultyVoteState[1]
-+					hold(name .. " card", (running or state == "Starting") and type(asked) == "table" and asked.open == true, 2, "the round is on and %s still has the card HOW HARD IS TONIGHT", name)
-+					hold(name .. " in", running and c.loaded and out and c.body() ~= nil, 3, "%s has walked out and has a body", name)
-+					hold(name .. " body", running and not out and c.loaded and at ~= "Spectating" and at ~= "Dead" and c.attr("FL_VersusRole") ~= "Infected" and c.body() == nil, 25, "%s is %s in the round and has no body", name, at)
-+					hold(name .. " waits", running and S.attr(GA.Mode) ~= "Versus" and S.attr(GA.Mode) ~= "EveryMan" and wants[name] ~= nil and not out and c.loaded and at == "Spectating" and S.attr(GA.WavePhase) == "Breather", 14, "%s waits to be let in and it is quiet", name)
++					hold(
++						name .. " card",
++						(running or state == "Starting") and type(asked) == "table" and asked.open == true,
++						2,
++						"the round is on and %s still has the card HOW HARD IS TONIGHT",
++						name
++					)
++					hold(
++						name .. " in",
++						running and c.loaded and out and c.body() ~= nil,
++						3,
++						"%s has walked out and has a body",
++						name
++					)
++					hold(
++						name .. " body",
++						running
++							and not out
++							and c.loaded
++							and at ~= "Spectating"
++							and at ~= "Dead"
++							and c.attr("FL_VersusRole") ~= "Infected"
++							and c.body() == nil,
++						25,
++						"%s is %s in the round and has no body",
++						name,
++						at
++					)
++					hold(
++						name .. " waits",
++						running
++							and S.attr(GA.Mode) ~= "Versus"
++							and S.attr(GA.Mode) ~= "EveryMan"
++							and wants[name] ~= nil
++							and not out
++							and c.loaded
++							and at == "Spectating"
++							and S.attr(GA.WavePhase) == "Breather",
++						14,
++						"%s waits to be let in and it is quiet",
++						name
++					)
 +				end
-+				hold("empty", running and here > 0 and inMatch == 0, 12, "a round goes on and everybody has walked out")
-+				hold("alone", state ~= "Lobby" and here == 0, 40, "a round (%s) goes on with nobody on the server", state)
++				hold(
++					"empty",
++					running and here > 0 and inMatch == 0,
++					12,
++					"a round goes on and everybody has walked out"
++				)
++				hold(
++					"alone",
++					state ~= "Lobby" and here == 0,
++					40,
++					"a round (%s) goes on with nobody on the server",
++					state
++				)
 +				-- One who wants Classic or Campaign waits for nobody.
 +				local alone = 0
 +				for name, mode in wants do
-+					alone += if (mode == "Classic" or mode == "Campaign") and people[name] and people[name].attr("FL_LeftMatch") ~= true then 1 else 0
++					alone += if (mode == "Classic" or mode == "Campaign")
++							and people[name]
++							and people[name].attr("FL_LeftMatch") ~= true
++						then 1
++						else 0
 +				end
 +				local against = false
 +				for _, mode in wants do
 +					against = against or mode == "Versus" or mode == "EveryMan"
 +				end
-+				hold("start", state == "Lobby" and alone > 0 and not against, 75, "somebody wants a round for %d s and there is none", 75)
++				hold(
++					"start",
++					state == "Lobby" and alone > 0 and not against,
++					75,
++					"somebody wants a round for %d s and there is none",
++					75
++				)
 +				hold("starting", state == "Starting", 150, "the round is starting and starting")
 +				if running and startedAt and S.now() - startedAt > 1 then
 +					startedAt = nil
 +					local list = {}
 +					for name, c in people do
-+						if c.root() and c.state() ~= "Spectating" and c.attr("FL_VersusRole") ~= "Infected" then
++						if
++							c.root()
++							and c.state() ~= "Spectating"
++							and c.attr("FL_VersusRole") ~= "Infected"
++						then
 +							for _, other in list do
-+								local far = vector.magnitude((c.root().Position - other.root().Position) * vector.create(1, 0.3, 1))
++								local far = vector.magnitude(
++									(c.root().Position - other.root().Position) * vector.create(1, 0.3, 1)
++								)
 +								if far < 1.8 then
-+									bad("inside", "%s and %s stand in each other (%.1f)", name, other.name, far)
++									bad(
++										"inside",
++										"%s and %s stand in each other (%.1f)",
++										name,
++										other.name,
++										far
++									)
 +								end
 +							end
 +							table.insert(list, c)
@@ -665,8 +881,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenarios/att_rounds_piles.luau att/rounds/tree/tests/rig/scenarios/att_rounds_piles.luau
 --- t1base/tests/rig/scenarios/att_rounds_piles.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/rounds/tree/tests/rig/scenarios/att_rounds_piles.luau	2026-12-28 07:35:30.757476955 +0000
-@@ -0,0 +1,169 @@
++++ att/rounds/tree/tests/rig/scenarios/att_rounds_piles.luau	2026-12-28 07:59:53.359415085 +0000
+@@ -0,0 +1,193 @@
 +--[[
 +	att_rounds_piles — what is left lying about after a round. Six rounds one after the other on one map, with two people
 +	who stay and two guests who are new every time, one of whom leaves in the middle; the breaks with jobs, boards and
@@ -691,11 +907,25 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +			local function add(key, n)
 +				out[key] = (out[key] or 0) + n
 +			end
-+			for _, name in { "Workspace", "ReplicatedStorage", "ServerStorage", "Lighting", "ServerScriptService", "Players", "SoundService", "Debris" } do
++			for _, name in
++				{
++					"Workspace",
++					"ReplicatedStorage",
++					"ServerStorage",
++					"Lighting",
++					"ServerScriptService",
++					"Players",
++					"SoundService",
++					"Debris",
++				}
++			do
 +				local service = S.G.services[name]
 +				for _, child in service:GetChildren() do
 +					local list = child:GetDescendants()
-+					add("instances " .. name .. "." .. (if name == "Players" then "(each)" else child.Name), #list + 1)
++					add(
++						"instances " .. name .. "." .. (if name == "Players" then "(each)" else child.Name),
++						#list + 1
++					)
 +				end
 +			end
 +			-- Connections of everything that stands anywhere, and of the services themselves.
@@ -794,7 +1024,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +			end
 +			help()
 +			S.use("bots").stop(team)
-+			S.expect(S.attr(GA.RoundState) == "InProgress", "round %d ended by itself (%s)", nr, S.attr(GA.RoundState))
++			S.expect(
++				S.attr(GA.RoundState) == "InProgress",
++				"round %d ended by itself (%s)",
++				nr,
++				S.attr(GA.RoundState)
++			)
 +			round:endRound("TeamWipe")
 +			S.till(function()
 +				return S.attr(GA.RoundState) == "Lobby"
@@ -833,13 +1068,18 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +				S.expect(not always, "%s grows with every round: %s", key, table.concat(row, " "))
 +			end
 +		end
-+		S.log("memory: %d KB after round 2, %d KB after round %d", snaps[2]["memory KB"], snaps[last]["memory KB"], last)
++		S.log(
++			"memory: %d KB after round 2, %d KB after round %d",
++			snaps[2]["memory KB"],
++			snaps[last]["memory KB"],
++			last
++		)
 +	end,
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenarios/att_rounds_places.luau att/rounds/tree/tests/rig/scenarios/att_rounds_places.luau
 --- t1base/tests/rig/scenarios/att_rounds_places.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/rounds/tree/tests/rig/scenarios/att_rounds_places.luau	2026-12-28 07:38:42.558733550 +0000
-@@ -0,0 +1,136 @@
++++ att/rounds/tree/tests/rig/scenarios/att_rounds_places.luau	2026-12-28 07:59:53.479415092 +0000
+@@ -0,0 +1,150 @@
 +--[[
 +	att_rounds_places — where eight people are put down, on every map and in both of the modes for a team: at the start,
 +	coming late, back in a break after a death, back after a dropped line, and got up by a defibrillator. Nobody inside
@@ -885,7 +1125,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +					ray.FilterDescendantsInstances = bodies
 +					ray.RespectCanCollide = true
 +					local floor = S.world():Raycast(at, vector.create(0, -7, 0), ray)
-+					S.expect(floor ~= nil, "%s: %s has no floor (%.0f, %.0f, %.0f)", when, c.name, at.x, at.y, at.z)
++					S.expect(
++						floor ~= nil,
++						"%s: %s has no floor (%.0f, %.0f, %.0f)",
++						when,
++						c.name,
++						at.x,
++						at.y,
++						at.z
++					)
 +					local room = S.G.core.T.OverlapParams.new()
 +					room.FilterDescendantsInstances = bodies
 +					room.RespectCanCollide = true
@@ -894,7 +1142,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +						vector.create(1.2, 2.4, 1.2),
 +						room
 +					)
-+					S.expect(#hit == 0, "%s: %s stands in %s", when, c.name, hit[1] and hit[1]:GetFullName() or "")
++					S.expect(
++						#hit == 0,
++						"%s: %s stands in %s",
++						when,
++						c.name,
++						hit[1] and hit[1]:GetFullName() or ""
++					)
 +				end
 +			end
 +			return #list
@@ -1020,6 +1274,27 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +		S.expect(S.world():FindFirstChild("FL_Jobs") == nil, "what the job put up is still there")
 +	end,
 +}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenarios/badges_rounds.luau att/rounds/tree/tests/rig/scenarios/badges_rounds.luau
+--- t1base/tests/rig/scenarios/badges_rounds.luau	2026-12-28 07:19:26.000000000 +0000
++++ att/rounds/tree/tests/rig/scenarios/badges_rounds.luau	2026-12-28 08:10:59.137473105 +0000
+@@ -59,14 +59,14 @@
+ 			S.till(function()
+ 				return S.attr(GA.RoundState) == "Lobby"
+ 			end, 120, "the lobby")
+-			S.attr(GA.Difficulty, hardness)
++			-- As if it had been voted for.
++			S.service("DifficultyVoteService"):want(hardness)
+ 			S.round({ clients = clients, mode = mode })
+ 			S.ready(clients)
+ 			S.till(function()
+ 				return S.attr(GA.RoundState) == "InProgress"
+ 			end, 90, "the first wave of " .. mode)
+-			-- A hardness service of the tree may have written its own word as the round began.
+-			S.attr(GA.Difficulty, hardness)
++			S.expect(S.attr(GA.Difficulty) == hardness, "it is %s", tostring(S.attr(GA.Difficulty)))
+ 			S.wait(0.5)
+ 			for _, c in clients do
+ 				S.expect(survivors:isAlive(c.player), "%s is in it", c.name)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenarios/leave_wait.luau att/rounds/tree/tests/rig/scenarios/leave_wait.luau
 --- t1base/tests/rig/scenarios/leave_wait.luau	2026-12-28 07:19:26.000000000 +0000
 +++ att/rounds/tree/tests/rig/scenarios/leave_wait.luau	2026-12-28 07:58:02.227743266 +0000
@@ -1037,8 +1312,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
  		function W.pick(all, mode)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenes/att_rounds_words.luau att/rounds/tree/tests/rig/scenes/att_rounds_words.luau
 --- t1base/tests/rig/scenes/att_rounds_words.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/rounds/tree/tests/rig/scenes/att_rounds_words.luau	2026-12-28 07:29:19.666535030 +0000
-@@ -0,0 +1,98 @@
++++ att/rounds/tree/tests/rig/scenes/att_rounds_words.luau	2026-12-28 07:59:53.455415090 +0000
+@@ -0,0 +1,104 @@
 +--[[
 +	att_rounds_words — every word that stands on the menu's pages, in a round, in the pause menu and on the results. Two
 +	trees can be laid side by side with it: a part that is switched off must have left nothing behind.
@@ -1070,7 +1345,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +						print("WORD " .. line)
 +					end
 +					for _, word in ban do
-+						expect(string.find(each.Text, word, 1, true) == nil, "%s has the word %s (%s)", where, word, each.Text)
++						expect(
++							string.find(each.Text, word, 1, true) == nil,
++							"%s has the word %s (%s)",
++							where,
++							word,
++							each.Text
++						)
 +					end
 +				end
 +			end

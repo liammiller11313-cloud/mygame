@@ -74,5 +74,8 @@ def sleeve(g, k):
     p = g.P[k]; m = su.rubber(g, k, seed=31, colour=(.040, .039, .037), wear=.9, dust=.7); w = np.abs(su.frac(p[:, 1] / .0245) - .5) * 2; cut = S(.34 - w, 0, .22) * (np.abs(p[:, 1]) < .176); m.h -= .0042 * cut; m.c *= (1 - .55 * cut)[:, None]; m.c = mix(m.c, (.135, .130, .120), .45 * S(nz(p, 14, 4, 33) + .3 * g.halo[k], .1, .9) * (1 - cut)); return m
 
 
-LOOKS = dict(shell=olive(1, SPARES, NORTH, NORTH_L, CARRIED), rim=alu(11), lidrim=alu(12), lidlip=alu(13), lidside=olive(3, low=None, mud=.35, chips=1.1), top=olive(4, beads, LID, low=None, mud=.45, fade=.7, runs=.35),
+def split(m, g, k):
+    """Where one knuckle of a hinge ends and the next begins."""
+    x = np.abs(g.P[k][:, 0]) - .5; q = np.maximum(np.exp(-((x - .050) / .0045) ** 2), np.exp(-((x + .050) / .0045) ** 2)); m.h -= .006 * q; m.c *= (1 - .85 * q)[:, None]
+LOOKS = dict(knuckle=steel(56, .75, split), shell=olive(1, SPARES, NORTH, NORTH_L, CARRIED), rim=alu(11), lidrim=alu(12), lidlip=alu(13), lidside=olive(3, low=None, mud=.35, chips=1.1), top=olive(4, beads, LID, low=None, mud=.45, fade=.7, runs=.35),
              foam=foam(41, 1.0, .3), pocket=foam(44, .80, .6), floor=foam(47, .62, .6), eggs=eggs, card=card, guard=guard, latch=steel(51, .85, rivets(PINS, FRONT, .013, .004)), pinned=steel(52, .75), lever=steel(53, .95), wire=steel(54, .85), stay=steel(55, .80), grip=sleeve)

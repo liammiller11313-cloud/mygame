@@ -1,6 +1,6 @@
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/client/UI/InventoryController.lua att/wire/tree/src/client/UI/InventoryController.lua
 --- t4base/src/client/UI/InventoryController.lua	2026-12-28 07:34:51.000000000 +0000
-+++ att/wire/tree/src/client/UI/InventoryController.lua	2026-12-28 07:49:13.161507553 +0000
++++ att/wire/tree/src/client/UI/InventoryController.lua	2026-12-28 08:10:57.425483694 +0000
 @@ -650,7 +650,8 @@
  	then
  		return false
@@ -21,6 +21,18 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/c
  		note:show(page, words)
  		return
  	end
+@@ -708,6 +710,11 @@
+ 	return state.open
+ end
+ 
++-- Whether IN YOUR INVENTORY is on the screen: UI/TourController comes after it.
++function InventoryController:isTelling(): boolean
++	return note ~= nil and note.gui.Enabled
++end
++
+ -- Whether something waits here that has not been looked at: the orange square at the menu's word.
+ function InventoryController:hasNews(): boolean
+ 	return Own.hasNews()
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/client/UI/MainMenuController.lua att/wire/tree/src/client/UI/MainMenuController.lua
 --- t4base/src/client/UI/MainMenuController.lua	2026-12-28 07:34:51.000000000 +0000
 +++ att/wire/tree/src/client/UI/MainMenuController.lua	2026-12-28 07:59:33.495752870 +0000
@@ -39,19 +51,18 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/c
  	MainMenuController:refreshPlayLine(inviteFrom)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/client/UI/RequisitionController.lua att/wire/tree/src/client/UI/RequisitionController.lua
 --- t4base/src/client/UI/RequisitionController.lua	2026-12-28 07:34:51.000000000 +0000
-+++ att/wire/tree/src/client/UI/RequisitionController.lua	2026-12-28 07:59:33.489480230 +0000
-@@ -885,6 +885,10 @@
++++ att/wire/tree/src/client/UI/RequisitionController.lua	2026-12-28 08:00:06.642594249 +0000
+@@ -885,6 +885,9 @@
  		(followOut).
  	]]
  	local out = false
 +	local function isTheirInfected(): boolean
-+		return Workspace:GetAttribute(GA.Mode) == Enums.GameMode.Versus
-+			and Attributes.get(player, PA.State, "Spectating") == "Spectating"
++		return player:GetAttribute(PA.VersusRole) == Enums.Team.Infected
 +	end
  	local function openForHold()
  		if not holding() or state.open then
  			return
-@@ -899,6 +903,10 @@
+@@ -899,6 +902,10 @@
  			out = true
  			return
  		end
@@ -62,7 +73,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/c
  		-- What the round is comes before what to buy for it, the first time (UI/BriefController).
  		local brief = Registry.find("BriefController")
  		if brief and brief:takesGate(openForHold) then
-@@ -952,6 +960,9 @@
+@@ -952,6 +959,9 @@
  		if player:GetAttribute(PA.LeftMatch) == true then
  			out = true
  			self:close()
@@ -72,10 +83,23 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/c
  		elseif out and Attributes.get(player, PA.State, "Spectating") ~= "Spectating" then
  			out = false
  			local picker = Registry.find("LoadoutController")
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/client/UI/TourController.lua att/wire/tree/src/client/UI/TourController.lua
+--- t4base/src/client/UI/TourController.lua	2026-12-28 07:34:51.000000000 +0000
++++ att/wire/tree/src/client/UI/TourController.lua	2026-12-28 08:10:57.415416548 +0000
+@@ -798,7 +798,8 @@
+ 		place = "Root"
+ 	end
+ 	-- By itself it never comes up over somebody who is on their way into a round.
+-	if place ~= "Root" or (picked and not wanted) then
++	-- Nor over IN YOUR INVENTORY, which lies where the card about a round's pay comes.
++	if place ~= "Root" or (picked and not wanted) or ask("InventoryController", "isTelling") == true then
+ 		state.freeSince = nil
+ 		return
+ 	end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests/rig/scenarios/att_wire_evening.luau att/wire/tree/tests/rig/scenarios/att_wire_evening.luau
 --- t4base/tests/rig/scenarios/att_wire_evening.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/wire/tree/tests/rig/scenarios/att_wire_evening.luau	2026-12-28 07:44:35.410820446 +0000
-@@ -0,0 +1,220 @@
++++ att/wire/tree/tests/rig/scenarios/att_wire_evening.luau	2026-12-28 08:10:20.302650679 +0000
+@@ -0,0 +1,223 @@
 +--[[
 +	att_wire_evening — evenings for the tape (server.py … tape=<file> of=<player>, then scenes/replay.luau): whole rounds
 +	with what people do in them, from the menu and back into it. `case=`
@@ -169,7 +193,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +			spawn(function()
 +				wave(index)
 +				S.wait(10)
-+				S.service("RoundService"):endRound("Defeat")
++				S.service("RoundService"):endRound("TeamWipe")
 +			end)
 +		end
 +
@@ -188,8 +212,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +			end
 +			ana.hardness = "Easy"
 +			play({ clients = { ana }, mode = "Classic", skill = 0.3 })
-+			S.wait(20)
-+			checks.menu({ ana })
++			-- (A round of Classic that is won goes on to the vote for the next one: she leaves.)
++			S.wait(2)
++			checks.menu({ ana }, true)
 +			S.wait(10)
 +		elseif case == "four" then
 +			local T = S.G.core.T
@@ -213,7 +238,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +					wave(1, "Breather")
 +					ana.player:SetAttribute(S.lib("Net/Attributes").Player.Boards, 2)
 +					for _ = 1, 4 do
-+						ana.body():PivotTo(T.CFrame.lookAt(at + vector.create(0, 0.3, 3), at + vector.create(0, 0.3, 0)))
++						ana.body():PivotTo(
++							T.CFrame.lookAt(at + vector.create(0, 0.3, 3), at + vector.create(0, 0.3, 0))
++						)
 +						ana.stand()
 +						ana.fire("BeginInteract", ana.body())
 +						S.wait(3.5)
@@ -298,8 +325,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests/rig/scenes/att_wire_play_now.luau att/wire/tree/tests/rig/scenes/att_wire_play_now.luau
 --- t4base/tests/rig/scenes/att_wire_play_now.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/wire/tree/tests/rig/scenes/att_wire_play_now.luau	2026-12-28 07:50:33.001480479 +0000
-@@ -0,0 +1,219 @@
++++ att/wire/tree/tests/rig/scenes/att_wire_play_now.luau	2026-12-28 08:10:20.305521924 +0000
+@@ -0,0 +1,337 @@
 +--[[
 +	att_wire_play_now — somebody who has never played, on the real client, with the real server behind it (wire/live.luau):
 +	the loading screen, the menu, PLAY NOW with a finger, and the round that comes of it, until it is over and the menu is
@@ -313,7 +340,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +	{ season = tonumber(X.season), map = X.map }
 +)
 +if X.season then
-+	require(E.moduleAt("shared/Config/SeasonConfig")).StartsAt = math.floor(E.S.epoch) - tonumber(X.season) * 86400
++	require(E.moduleAt("shared/Config/SeasonConfig")).StartsAt = math.floor(E.S.epoch)
++		- tonumber(X.season) * 86400
 +end
 +live.start()
 +live.join()
@@ -404,7 +432,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +till(function()
 +	return me.Character ~= nil and workspace:GetAttribute("FL_WavePhase") ~= nil
 +end, 90, "a body")
-+print("mode", workspace:GetAttribute("FL_Mode"), "map", workspace:GetAttribute("FL_CurrentMap"), "how hard", workspace:GetAttribute("FL_Difficulty"))
++print(
++	"mode",
++	workspace:GetAttribute("FL_Mode"),
++	"map",
++	workspace:GetAttribute("FL_CurrentMap"),
++	"how hard",
++	workspace:GetAttribute("FL_Difficulty")
++)
 +run(4)
 +shot("in")
 +
@@ -430,13 +465,20 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +live.behind(function()
 +	server.use("bots").stop(team)
 +	if state() == "InProgress" then
-+		server.service("RoundService"):endRound("Defeat")
++		server.service("RoundService"):endRound("TeamWipe")
 +	end
 +	return true
 +end)
 +run(2)
 +shot("over")
-+run(5)
++local strip = playerGui:FindFirstChild("FL_InventoryNote")
++for _ = 1, 25 do
++	run(0.2)
++	if strip and strip.Enabled then
++		break
++	end
++end
++expect(not (strip and strip.Enabled), "IN YOUR INVENTORY waits until the results are gone")
 +shot("results")
 +local paid = live.behind(function()
 +	local profiles = server.service("ProfileService")
@@ -494,28 +536,211 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +	tap(card[1].object)
 +	run(1)
 +	shot("vote")
-+	if till(function()
-+		return Registry.find("DifficultyPage"):isOpen()
-+	end, 30, "HOW HARD IS TONIGHT?") then
++	if
++		till(function()
++			return Registry.find("DifficultyPage"):isOpen()
++		end, 30, "HOW HARD IS TONIGHT?")
++	then
 +		run(1.5)
 +		shot("how_hard")
-+		local easy = button("EASY")
-+		if expect(easy ~= nil, "EASY can be pressed") then
-+			tap(easy)
-+		end
++		local sheets = buttons(playerGui.FL_Difficulty)
++		table.sort(sheets, function(a, b)
++			return a.object.AbsolutePosition.X < b.object.AbsolutePosition.X
++		end)
++		tap(sheets[1].object)
 +		run(1)
 +		shot("easy")
 +	end
 +	till(function()
 +		return state() ~= "Lobby" and me.Character ~= nil
 +	end, 60, "the second round begins")
-+	expect(workspace:GetAttribute("FL_Difficulty") == "Easy", "it is EASY (%s)", workspace:GetAttribute("FL_Difficulty"))
-+	expect(workspace:GetAttribute("FL_Mode") == "Classic", "it is Classic (%s)", workspace:GetAttribute("FL_Mode"))
-+	for _ = 1, 8 do
-+		run(6)
-+		shot("second")
++	expect(
++		workspace:GetAttribute("FL_Difficulty") == "Easy",
++		"it is EASY (%s)",
++		workspace:GetAttribute("FL_Difficulty")
++	)
++	expect(
++		workspace:GetAttribute("FL_Mode") == "Classic",
++		"it is Classic (%s)",
++		workspace:GetAttribute("FL_Mode")
++	)
++	run(2)
++	shot("second")
++	local ready = button("READY") or button("GOT IT")
++	if ready then
++		tap(ready)
++		run(1)
++		shot("second_ready")
 +	end
++	local again = live.behind(function()
++		return server.use("bots").team({ live.ana }, { skill = 0.4 })
++	end)
++	for step = 1, (tonumber(X.most) or 60) do
++		run(1)
++		if step % 15 == 0 then
++			shot("second")
++		end
++	end
++	live.behind(function()
++		server.use("bots").stop(again)
++		if state() == "InProgress" then
++			server.service("RoundService"):endRound(if X.win then "Victory" else "Defeat")
++		end
++		return true
++	end)
++	run(6)
++	shot("second_results")
++	if X.win then
++		-- A round of Classic that is won goes on to the vote for the next one.
++		for _ = 1, 4 do
++			run(3)
++			shot("second_won")
++		end
++		local home = button("RETURN TO LOBBY")
++		if home then
++			tap(home)
++		else
++			live.behind(function()
++				live.ana.fire("LeaveMatch")
++				return true
++			end)
++		end
++	end
++	print(
++		"the server:",
++		jsonencode(live.behind(function()
++			local profiles = server.service("ProfileService")
++			return {
++				dollars = profiles:getDollars(live.ana.player),
++				watts = profiles:getSeason(live.ana.player).watts,
++				badges = profiles:getBadges(live.ana.player),
++			}
++		end))
++	)
++	till(function()
++		return state() == "Lobby" and Menu:page() == "Root" and Menu:isOpen()
++	end, 90, "back in the menu again")
++	run(12)
++	shot("menu_second")
++
++	-- And what the pages say of it all.
++	local function shut()
++		for _, word in { "GOT IT", "NOT NOW", "NO THANKS" } do
++			local each = button(word)
++			if each then
++				tap(each)
++				run(1)
++			end
++		end
++	end
++	shut()
++	for _, page in { "Season", "Inventory", "Career", "Ranks" } do
++		tap(Menu:spot(page)[1])
++		run(2.5)
++		shot("page_" .. page)
++		if page == "Inventory" then
++			local badges = button("BADGES")
++			if expect(badges ~= nil, "BADGES is on the INVENTORY page") then
++				tap(badges)
++				run(1.5)
++				shot("page_badges")
++			end
++		end
++		for _, name in
++			{ "SeasonController", "InventoryController", "CareerController", "LeaderboardController" }
++		do
++			local each = Registry.find(name)
++			if each and each.isOpen and each:isOpen() and each.close then
++				each:close()
++			end
++		end
++		run(1)
++		shut()
++	end
++	Registry.find("PlayerListController"):open()
++	run(2)
++	shot("who_is_here")
 +end
 +for _, line in live.errors() do
 +	expect(false, "the server: %s", line)
 +end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests/rig/scenes/att_wire_versus.luau att/wire/tree/tests/rig/scenes/att_wire_versus.luau
+--- t4base/tests/rig/scenes/att_wire_versus.luau	1970-01-01 00:00:00.000000000 +0000
++++ att/wire/tree/tests/rig/scenes/att_wire_versus.luau	2026-12-28 08:00:06.658454167 +0000
+@@ -0,0 +1,76 @@
++--[[
++	att_wire_versus — two things a tape of a whole VERSUS match showed, in the order the server sends them.
++	The gate before wave 1 goes up a moment before a player is told that they are the infected: REQUISITIONS
++	opened and lay over PICK YOUR INFECTED. And between the halves the lobby's clock counts on, past the half's
++	own beginning: the chip said UNTIL IT STARTS 49 beside SECOND HALF IN 25.
++]]
++local GA = Attributes.Game
++local Workspace = game:GetService("Workspace")
++
++local function up(name: string): boolean
++	local gui = playerGui:FindFirstChild(name)
++	return gui ~= nil and gui.Enabled
++end
++
++menu()
++round({ wave = 1, mode = "Versus", mates = 3, phase = "Prep" })
++Workspace:SetAttribute(GA.ReadyHold, false)
++run(1)
++-- What the gate asks for the first time is another page's; this looks at the second time.
++Workspace:SetAttribute(GA.ReadyHold, true)
++run(0.2)
++me:SetAttribute(PA.VersusRole, "Infected")
++hear("VersusTeamChanged", { player = me, team = "Infected", side = "B" })
++me:SetAttribute(PA.State, "Spectating")
++hear("InfectedSpawnOptions", {
++	kinds = { "Hunter", "Jockey", "Charger", "Tank" },
++	respawnAt = Workspace:GetServerTimeNow() + 4,
++	teammates = { { name = "Moth", kind = "Hunter" } },
++})
++run(1.5)
++SHOT("gate_infected")
++expect(up("FL_InfectedPicker"), "the infected has the picker")
++expect(not up("FL_Requisitions"), "and no shop over it")
++
++-- The half ends: the poster, and the lobby's clock with twenty seconds more than the pause.
++Workspace:SetAttribute(GA.ReadyHold, false)
++Workspace:SetAttribute(GA.WavePhase, "Over")
++hear("RoundEnded", {
++	outcome = "TeamWipe",
++	waveReached = 2,
++	elapsed = 72,
++	extracted = {},
++	extraction = false,
++	halfTime = true,
++	scores = {},
++})
++Workspace:SetAttribute(GA.RoundState, "TeamWipe")
++hear("LobbyStateChanged", {
++	awaitingChoice = false,
++	canStart = true,
++	countdown = 50,
++	endsAt = Workspace:GetServerTimeNow() + 50,
++	inProgress = false,
++	joinable = true,
++	maxPlayers = 8,
++	mode = "Versus",
++	pickedBy = "",
++	players = 4,
++	starring = {},
++	waveIndex = 0,
++})
++run(7)
++SHOT("half_time")
++expect(not up("FL_LobbyClock"), "between the halves there is one clock, the half's own")
++
++-- The second half: a survivor now, and the shop is theirs.
++me:SetAttribute(PA.VersusRole, "Survivor")
++Workspace:SetAttribute(GA.RoundState, "InProgress")
++Workspace:SetAttribute(GA.WavePhase, "Prep")
++me:SetAttribute(PA.State, "Healthy")
++hear("RoundStateChanged", { state = "InProgress" })
++run(0.3)
++Workspace:SetAttribute(GA.ReadyHold, true)
++run(1.5)
++SHOT("gate_survivor")
++expect(up("FL_Requisitions"), "a survivor has the shop at the gate")

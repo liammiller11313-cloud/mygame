@@ -21,17 +21,17 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/scri
      if not path.exists():
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Assets/ImportedPuzzle.lua two/can/tree/src/server/Assets/ImportedPuzzle.lua
 --- ground2/src/server/Assets/ImportedPuzzle.lua	1970-01-01 00:00:00.000000000 +0000
-+++ two/can/tree/src/server/Assets/ImportedPuzzle.lua	2026-12-28 06:22:23.306495227 +0000
++++ two/can/tree/src/server/Assets/ImportedPuzzle.lua	2026-12-28 08:10:25.261441402 +0000
 @@ -0,0 +1,36 @@
 +--!strict
 +--[[
-+	ImportedPuzzle — the things the light towers' puzzles ask for, modeled in Blender (the gas can, the key),
-+	once models/Puzzle-1.glb is in the place.
++	ImportedPuzzle — the things the light towers' puzzles ask for, modeled in Blender (the gas can, the key,
++	the fuse, its case, the junction box), once models/Puzzle-1.glb is in the place.
 +
 +	How it is found and what is done with it: ImportedSet. The pieces lie ready in a folder in
 +	ReplicatedStorage, each in its thing's own frame, and Round/Campaign/TowerPuzzleMeshes takes copies of
-+	them. Until the file is there every thing is laid out of parts (Round/Campaign/TowerPuzzleThings), and so
-+	is one of which a piece is missing.
++	them. Until the file is there every thing is laid out of parts (Round/Campaign/TowerPuzzleThings and
++	TowerPuzzleModels), and so is one of which a piece is missing.
 +]]
 +
 +local ImportedPuzzlePieces = require(script.Parent.ImportedPuzzlePieces)
@@ -147,20 +147,21 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
       instead of in it, which is one slip of the mouse: there only a model called like the file, because a
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Round/Campaign/TowerPuzzleMeshes.lua two/can/tree/src/server/Round/Campaign/TowerPuzzleMeshes.lua
 --- ground2/src/server/Round/Campaign/TowerPuzzleMeshes.lua	1970-01-01 00:00:00.000000000 +0000
-+++ two/can/tree/src/server/Round/Campaign/TowerPuzzleMeshes.lua	2026-12-28 06:23:53.751072717 +0000
-@@ -0,0 +1,94 @@
++++ two/can/tree/src/server/Round/Campaign/TowerPuzzleMeshes.lua	2026-12-28 08:10:25.257659548 +0000
+@@ -0,0 +1,136 @@
 +--!nonstrict
 +--[[
 +	TowerPuzzleMeshes — the towers' puzzle things as they were modeled in Blender, where the place has them
-+	(Assets/ImportedPuzzle): the can of fuel and the key.
++	(Assets/ImportedPuzzle): the can of fuel, the key, the fuse, its case and the junction box.
 +
-+	TowerPuzzleThings asks here first (`lay`) and lays a thing out of its parts when the answer is nil: the file is
-+	not imported, or not every piece of that thing is good. So a thing is all of the one or all of the other.
++	TowerPuzzleThings and TowerPuzzleModels ask here first (`lay`) and lay a thing out of its parts when the answer is
++	nil: the file is not imported, or not every piece of that thing is good. So a thing is all of the one or all of the
++	other. The junction box is put together out of several of them, so its owner asks for all of those at once (`has`).
 +
 +	What comes out is what the parts would be to everybody else: in the same frame, at the same size, touched by
 +	nothing and no shadow. The game knows a piece by the name its part has (`as`), and what glows there
 +	glows here, in the same color. A mesh with its pictures on cannot shine, so a piece with a `glow` has none and
-+	is plain Neon; what is printed or worn on it belongs to the piece beside it.
++	is plain Neon; what is printed or worn on it belongs to the piece beside it. One that is `clear` is plain Glass.
 +
 +	One more thing is one more entry in THINGS, and one more line in GROUPS of models/pack_puzzle.py.
 +]]
@@ -169,8 +170,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +
 +local ImportedPuzzle = require(script.Parent.Parent.Parent.Assets.ImportedPuzzle)
 +
-+-- By thing, each of its pieces: what it is called in the file and in the game, and the color of what glows.
-+local THINGS: { [string]: { { piece: string, as: string, glow: Color3? } } } = {
++-- By thing, each of its pieces: what it is called in the file and in the game, and the color of what glows or is glass.
++local THINGS: { [string]: { { piece: string, as: string, glow: Color3?, clear: Color3? } } } = {
 +	Can = {
 +		{ piece = "PZ_Can", as = "Can" },
 +		{ piece = "PZ_CanCap", as = "Can Cap" },
@@ -182,6 +183,30 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +		{ piece = "PZ_KeyPrint", as = "Key Print" },
 +		{ piece = "PZ_KeyTag", as = "Key Tag", glow = Color3.fromRGB(255, 122, 36) },
 +	},
++	Fuse = {
++		{ piece = "PZ_Fuse", as = "Cap" },
++		{ piece = "PZ_FuseGlass", as = "Cartridge", clear = Color3.fromRGB(214, 158, 74) },
++		{ piece = "PZ_FuseWire", as = "Window", glow = Color3.fromRGB(255, 170, 60) },
++	},
++	Case = {
++		{ piece = "PZ_Case", as = "Case" },
++		{ piece = "PZ_CaseLid", as = "Lid" },
++	},
++	-- The junction box: the cabinet, the two plates on its lower cover, the door, the conduit and the stand. The door
++	-- and the conduit are there for either side, "Left" and "Right" as the box's own -X and +X.
++	Box = { { piece = "PZ_Box", as = "Cabinet" } },
++	BoxSigns = { { piece = "PZ_BoxSigns", as = "Signs" } },
++	BoxDoorRight = {
++		{ piece = "PZ_BoxDoorR", as = "Door" },
++		{ piece = "PZ_BoxPapersR", as = "Door Papers" },
++	},
++	BoxDoorLeft = {
++		{ piece = "PZ_BoxDoorL", as = "Door" },
++		{ piece = "PZ_BoxPapersL", as = "Door Papers" },
++	},
++	BoxPipeRight = { { piece = "PZ_BoxPipeR", as = "Conduit" } },
++	BoxPipeLeft = { { piece = "PZ_BoxPipeL", as = "Conduit" } },
++	BoxStand = { { piece = "PZ_BoxStand", as = "Stand" } },
 +}
 +
 +local TowerPuzzleMeshes = {}
@@ -199,15 +224,29 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	return found
 +end
 +
-+local function shine(part: BasePart, color: Color3)
++-- One color and nothing on it: `material` is what the piece is there for.
++local function plain(part: BasePart, color: Color3, material: Enum.Material)
 +	for _, picture in part:GetChildren() do
 +		picture:Destroy()
 +	end
 +	if part:IsA("MeshPart") then
 +		part.TextureID = ""
 +	end
-+	part.Material = Enum.Material.Neon
++	part.Material = material
 +	part.Color = color
++end
++
++-- Whether every piece of all of these things is here.
++function TowerPuzzleMeshes.has(things: { string }): boolean
++	local found = ready()
++	for _, what in things do
++		for _, row in THINGS[what] do
++			if not found[row.piece] then
++				return false
++			end
++		end
++	end
++	return true
 +end
 +
 +--[[ The meshes of `what` in `model`, its middle at `frame`, `k` times its size. Answers the first part of each
@@ -233,7 +272,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +			part.CFrame = frame * CFrame.new(own.Position * size) * own.CFrame.Rotation
 +			part.CastShadow = false
 +			if row.glow then
-+				shine(part, row.glow)
++				plain(part, row.glow, Enum.Material.Neon)
++			elseif row.clear then
++				plain(part, row.clear, Enum.Material.Glass)
++				part.Transparency = 0.5
 +			end
 +			part.Parent = model
 +			made[row.as] = made[row.as] or part
@@ -243,6 +285,160 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +end
 +
 +return TowerPuzzleMeshes
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Round/Campaign/TowerPuzzleModels.lua two/can/tree/src/server/Round/Campaign/TowerPuzzleModels.lua
+--- ground2/src/server/Round/Campaign/TowerPuzzleModels.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/can/tree/src/server/Round/Campaign/TowerPuzzleModels.lua	2026-12-28 08:10:25.273467645 +0000
+@@ -34,6 +34,12 @@
+ 	Its faces are drawn on the plate's front under the screen: z 0 on the
+ 	plate, the origin in the middle of the room the screen leaves.
+ 
++	── OUT OF BLENDER ──────────────────────────────────────────────────────────
++	The box, the fuse and its case are meshes where the place has them
++	(TowerPuzzleMeshes): the same middle, the same size, the same names. What the
++	game asks for by its place stays a part, unseen (`film`): the box's body, the
++	case's base, and the two the game writes on, the rail and the number plate.
++
+ 	Nothing runs at require time but the tables.
+ ]]
+ 
+@@ -42,6 +48,8 @@
+ local Shared = ReplicatedStorage:WaitForChild("Shared")
+ local GeneratorConfig = require(Shared.Config.GeneratorConfig)
+ 
++local TowerPuzzleMeshes = require(script.Parent.TowerPuzzleMeshes)
++
+ local M = Enum.Material
+ local FONT = Enum.Font
+ 
+@@ -172,6 +180,20 @@
+ 
+ TowerPuzzleModels.lay = lay
+ 
++--[[ The first of `rows` called `name`, unseen, `out` nearer to the reader than it is drawn: a
++     mesh has its looks, and the game still finds it, or writes on it. ]]
++local function film(model: Model, frame: CFrame, rows: { { any } }, name: string, out: number?): BasePart
++	for _, row in rows do
++		if row[1] == name then
++			local part = piece(name, row[2], frame * CFrame.new(0, 0, -(out or 0)) * row[3], row[4], row[5])
++			part.Transparency = 1
++			part.Parent = model
++			return part
++		end
++	end
++	error("no row is called " .. name)
++end
++
+ -- A length of wire or pipe from `a` to `b`, as a row.
+ local function run(
+ 	name: string,
+@@ -400,6 +422,57 @@
+ 	end
+ end
+ 
++-- The number of a box on its plate. Returns what it is written on.
++local function number(part: BasePart, index: number): SurfaceGui
++	local gui = surface(part, PRINT_PIXELS, PRINT_DISTANCE, true)
++	line(gui, string.format("JB-%d", index), 0.04, 0.56, INK, FONT.GothamBlack)
++	return gui
++end
++
++-- What the rail under the face says for a `kind` of face, if anything.
++local function railPrint(part: BasePart, kind: string)
++	local rail = RAIL_PRINT[kind]
++	if rail then
++		line(surface(part, PRINT_PIXELS, PRINT_DISTANCE), rail, 0.16, 0.68, ENGRAVED, FONT.GothamBold)
++	end
++end
++
++-- The drop the mesh of the stand is made for: JunctionHeight less half a box. For any other it is laid out of parts.
++local STAND_DROP = 2.35
++
++--[[ The same cabinet out of its meshes, or nil where they are not all here. The door and the
++     conduit are made for either side, so that what is written on the door can be read on both. ]]
++local function meshCabinet(
++	model: Model,
++	frame: CFrame,
++	kind: string,
++	mount: string,
++	index: number,
++	drop: number,
++	mirrored: boolean
++): BasePart?
++	local door = if mirrored then "BoxDoorLeft" else "BoxDoorRight"
++	local pipe = if mirrored then "BoxPipeRight" else "BoxPipeLeft"
++	if not TowerPuzzleMeshes.has({ "Box", "BoxSigns", door, pipe, "BoxStand" }) then
++		return nil
++	end
++	TowerPuzzleMeshes.lay(model, frame, "Box")
++	TowerPuzzleMeshes.lay(model, frame, door)
++	if mount == "Face" then
++		TowerPuzzleMeshes.lay(model, frame, pipe)
++	elseif mount == "Ground" and math.abs(drop - STAND_DROP) < 0.02 then
++		TowerPuzzleMeshes.lay(model, frame, "BoxStand")
++	elseif mount == "Ground" then
++		lay(model, frame, stand(drop))
++	end
++	railPrint(film(model, frame, CABINET, "Rail", 0.02), kind)
++	if kind ~= "Panel" then
++		TowerPuzzleMeshes.lay(model, frame, "BoxSigns")
++		number(film(model, frame, PLATES, "Box Plate", 0.01), index)
++	end
++	return film(model, frame, CABINET, "Body")
++end
++
+ --[[ The cabinet of light tower `index`'s junction box round `frame` (its
+      middle, looking out): all of it but the plate, the lamp and the kind's
+      face. `mount` is the plan's: a "Ground" box's floor is `drop` under its
+@@ -413,6 +486,10 @@
+ 	drop: number,
+ 	mirrored: boolean
+ ): BasePart
++	local meshes = meshCabinet(model, frame, kind, mount, index, drop, mirrored)
++	if meshes then
++		return meshes
++	end
+ 	local box = lay(model, frame, CABINET)
+ 	local door = lay(model, frame * (if mirrored then mirror(HINGE) else HINGE), DOOR, mirrored)
+ 	if mount == "Ground" then
+@@ -426,16 +503,11 @@
+ 	for stripe = 0, 7 do
+ 		block(stripes, (stripe * 2 + 0.5) / 16, 0, 1 / 16, 1, HAZARD)
+ 	end
+-	local rail = RAIL_PRINT[kind]
+-	if rail then
+-		line(surface(box.Rail, PRINT_PIXELS, PRINT_DISTANCE), rail, 0.16, 0.68, ENGRAVED, FONT.GothamBold)
+-	end
++	railPrint(box.Rail, kind)
+ 	-- A torn-open wiring bay's hatch hangs over them; any other face leaves them bare.
+ 	if kind ~= "Panel" then
+ 		local plates = lay(model, frame, PLATES)
+-		local gui = surface(plates["Box Plate"], PRINT_PIXELS, PRINT_DISTANCE, true)
+-		line(gui, string.format("JB-%d", index), 0.04, 0.56, INK, FONT.GothamBlack)
+-		line(gui, "240 V   60 HZ", 0.6, 0.34, INK, FONT.GothamBold)
++		line(number(plates["Box Plate"], index), "240 V   60 HZ", 0.6, 0.34, INK, FONT.GothamBold)
+ 		danger(plates["Danger Plate"])
+ 	end
+ 	danger(door["Door Sign"])
+@@ -615,7 +687,8 @@
+ 
+ -- The fuse along `frame`'s X. Returns its glowing element, which carries its light.
+ function TowerPuzzleModels.fuse(model: Model, frame: CFrame): BasePart
+-	return lay(model, frame, FUSE).Window
++	local made = TowerPuzzleMeshes.lay(model, frame, "Fuse") or lay(model, frame, FUSE)
++	return made.Window
+ end
+ 
+ -- ── the case ────────────────────────────────────────────────────────────────
+@@ -668,6 +741,9 @@
+ 
+ -- The case on `frame` (its floor point, its front looking at the ring). Returns its base.
+ function TowerPuzzleModels.case(model: Model, frame: CFrame): BasePart
++	if TowerPuzzleMeshes.lay(model, frame, "Case") then
++		return film(model, frame, CASE, "Base")
++	end
+ 	local base = lay(model, frame, CASE).Base
+ 	local lid = lay(model, frame * LID_HINGE, LID)
+ 	local front = surface(base, STENCIL_PIXELS, STENCIL_DISTANCE)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Round/Campaign/TowerPuzzleThings.lua two/can/tree/src/server/Round/Campaign/TowerPuzzleThings.lua
 --- ground2/src/server/Round/Campaign/TowerPuzzleThings.lua	2026-12-28 04:15:40.000000000 +0000
 +++ two/can/tree/src/server/Round/Campaign/TowerPuzzleThings.lua	2026-12-28 06:22:23.537465033 +0000

@@ -32,6 +32,6 @@ def glass(o): grid(o, [[(x, GLASS * math.cos(a), GLASS * math.sin(a)) for a in n
 
 def wire(o):
     """The element: wound, a little uneven, its ends straight into the posts."""
-    n, turns = 73, 9; t = np.linspace(0, 1, n); a = t * turns * 2 * math.pi; r = .056 * np.minimum(1, np.minimum(t, 1 - t) * 14 + .1); x = -.262 + .524 * (t + .006 * np.sin(t * 19))
-    tube(o, np.stack([x, r * np.cos(a), r * np.sin(a) - .006 * np.sin(math.pi * t)], 1), .0150, 'glow', 3, dens=.15, longest=9)
-    tube(o, [(-.275, 0, 0), (.275, 0, -.0)], .0125, 'glow', 4, dens=.15, longest=9)
+    n, turns = 71, 7; t = np.linspace(0, 1, n); a = t * turns * 2 * math.pi; r = .064 * np.minimum(1, np.minimum(t, 1 - t) * 14 + .1); x = -.262 + .524 * (t + .006 * np.sin(t * 19))
+    tube(o, np.stack([x, r * np.cos(a), r * np.sin(a) - .006 * np.sin(math.pi * t)], 1), .0100, "glow", 3, dens=.15, longest=9)
+    tube(o, [(-.275, 0, 0), (.275, 0, 0)], .0105, 'glow', 4, dens=.15, longest=9)
