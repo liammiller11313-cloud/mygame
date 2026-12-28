@@ -1,6 +1,6 @@
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/src/client/Effects/WorkedGuns.lua /tmp/claude-0/s/685061719814/scratchpad/b80/last/hands/tree/src/client/Effects/WorkedGuns.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/src/client/Effects/WorkedGuns.lua	2026-12-28 13:08:46.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/hands/tree/src/client/Effects/WorkedGuns.lua	2026-12-28 13:29:17.573435023 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/hands/tree/src/client/Effects/WorkedGuns.lua	2026-12-28 13:47:19.339310828 +0000
 @@ -30,6 +30,9 @@
  local HANDS = "FL_CarriedHands" -- CarryVisualService's
  local EVERY = 1 / 10
@@ -89,15 +89,28 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		entry.at = os.clock() + 60 / math.max(definition.rpm, 1) * WeaponConfig.PumpPoint
  	end
  end
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/tests/rig/README.md /tmp/claude-0/s/685061719814/scratchpad/b80/last/hands/tree/tests/rig/README.md
+--- /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/tests/rig/README.md	2026-12-28 13:08:46.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/hands/tree/tests/rig/README.md	2026-12-28 13:46:31.597502174 +0000
+@@ -431,6 +431,9 @@
+ | `sheets_page` | MISSIONS, in a panel of the size THE STREET gives it: the four sheets on every device, empty, half full and full; the arrows, a finger across the sheet and the arrow keys; a new stamp that comes down once and is news until then; and tonight's dare |
+ | `sheets_vote` | the map vote with somebody's mission sheets known: a card says how many stamps its map has, where that fits, and says nothing of them where it does not, or in a copy of the project with SheetConfig.Enabled = false |
+ | `stages_card` | a part of the round on the card of its first wave: every part's name stands whole on the tape, also the longest one on the smallest phone, the waves between have the line they always had, the last wave its lockup, and nobody's payload can break it |
++| `last_hands_end` | the music when a round is over, for survivors and for the infected of a VERSUS half, whichever arrives first, the round's state or the results |
++| `last_hands_friend` | (boot=0) a lever-action rifle and a crossbow in a friend's hands (Effects/WorkedGuns): no weld of the server's is left on what moves, also when the pieces or the welds come after the gun; in a heal, put away in a stroke, watched by the dead, dead and gone |
++| `last_hands_busy` | (pc1080, boot=0, `only=Crossbow` for one) the five guns of Util/NewGuns in one's own hands when a reload is broken off by another gun, a shove, a slide, a pin, a fall, a death, and by losing the gun: every piece and both arms are back where they were |
+ | `stages_music` | what plays in a Classic round (MusicController) |
+ | `stages_results` | the team's line under the table of a Classic round (UI/TeamLine): the sums of the rows above it and the radio's jobs, clear of PLAY AGAIN and of the award card, not on a phone, not alone, not in Versus, and with eight names only where there is still room |
+ | `stages_rows` | the two new bests on INVENTORY's RECORDS: both rows are there, whole, with what the profile says, and with a line instead of a number for somebody who has none yet |
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/tests/rig/scenes/last_hands_busy.luau /tmp/claude-0/s/685061719814/scratchpad/b80/last/hands/tree/tests/rig/scenes/last_hands_busy.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/tests/rig/scenes/last_hands_busy.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/hands/tree/tests/rig/scenes/last_hands_busy.luau	2026-12-28 13:37:13.352618210 +0000
-@@ -0,0 +1,337 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/hands/tree/tests/rig/scenes/last_hands_busy.luau	2026-12-28 13:44:32.705422327 +0000
+@@ -0,0 +1,339 @@
 +--[[
 +	last_hands_busy — the five new guns (Shared/Util/NewGuns) in one's own hands while somebody does everything at once:
 +	shoots and reloads at once, breaks a reload off with another gun, aims in it, slides, is pinned, goes down and gets up,
 +	dies and comes back, and loses the gun. After each of them the gun is whole: every piece and both arms are where they
-+	were on a fresh one, and nothing is left of what was in the hand. boot=0.
++	were on a fresh one, and nothing is left of what was in the hand. For a computer (pc1080). boot=0.
 +]]
 +
 +local X = CFG.extra
@@ -274,7 +287,9 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	local long = if definition.reloadPerShell > 0 then definition.reloadPerShell else definition.reloadTime
 +	local mine, away = slotKey[definition.slot], slotKey[other[definition.slot]]
 +
++	local full = Gun:getAmmo()
 +	shoot()
++	expect(Gun:getAmmo() < full, "%s: it shoots (%d of %d)", id, Gun:getAmmo(), full)
 +	key(Enum.KeyCode.R)
 +	run(0.05)
 +	fill()
@@ -304,12 +319,12 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	fill()
 +	same(fresh, id .. ", aimed in a reload")
 +
-+	-- Shoved, sprinted and slid in it.
++	-- Shoved (R3), sprinted and slid in it.
 +	shoot()
 +	run(0.6)
 +	key(Enum.KeyCode.R)
 +	run(long * 0.3)
-+	key(Enum.KeyCode.V)
++	key(Enum.KeyCode.ButtonR3)
 +	run(0.2)
 +	key(Enum.KeyCode.R)
 +	run(0.2)
@@ -430,6 +445,62 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +for _, line in live.errors() do
 +	expect(false, "the server: %s", line)
 +end
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/tests/rig/scenes/last_hands_end.luau /tmp/claude-0/s/685061719814/scratchpad/b80/last/hands/tree/tests/rig/scenes/last_hands_end.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/tests/rig/scenes/last_hands_end.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/hands/tree/tests/rig/scenes/last_hands_end.luau	2026-12-28 13:46:11.732650213 +0000
+@@ -0,0 +1,52 @@
++--[[
++	last_hands_end — the music when a round is over (MusicController), for who came through, who did not, and the
++	infected of a VERSUS half, whichever of the two arrives first: what the round is now, or the results. And after it.
++]]
++
++menu()
++local Music = Registry.find("MusicController")
++local W = game:GetService("Workspace")
++local GA = Attributes.Game
++round({ wave = 1 })
++run(1)
++
++for _, case in
++	{
++		{ "a survivor who came through", "Victory", nil, "Victory" },
++		{ "a survivor who did not", "TeamWipe", nil, "Defeat" },
++		{ "an infected whose victims came through", "Victory", true, "Defeat" },
++		{ "an infected who had them all", "TeamWipe", true, "Victory" },
++	}
++do
++	for _, resultsFirst in { false, true } do
++		W:SetAttribute(GA.RoundState, "InProgress")
++		run(1)
++		local before = Music:getCue()
++		expect(before ~= "Victory" and before ~= "Defeat", "%s: %s in the round before it", case[1], before)
++		local function results()
++			hear("RoundEnded", {
++				outcome = case[2],
++				scores = { [me.Name] = { kills = 3, infected = case[3] }, Somebody = { kills = 1 } },
++			})
++		end
++		if resultsFirst then
++			results()
++			W:SetAttribute(GA.RoundState, case[2])
++		else
++			W:SetAttribute(GA.RoundState, case[2])
++			results()
++		end
++		run(1)
++		expect(
++			Music:getCue() == case[4],
++			"%s (results first: %s): %s",
++			case[1],
++			tostring(resultsFirst),
++			Music:getCue()
++		)
++	end
++end
++W:SetAttribute(GA.RoundState, "Lobby")
++run(1)
++local after = Music:getCue()
++expect(after ~= "Victory" and after ~= "Defeat", "in the lobby after it: %s", after)
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/tests/rig/scenes/last_hands_friend.luau /tmp/claude-0/s/685061719814/scratchpad/b80/last/hands/tree/tests/rig/scenes/last_hands_friend.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/tests/rig/scenes/last_hands_friend.luau	1970-01-01 00:00:00.000000000 +0000
 +++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/hands/tree/tests/rig/scenes/last_hands_friend.luau	2026-12-28 13:37:13.408618213 +0000

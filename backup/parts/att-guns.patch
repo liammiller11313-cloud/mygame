@@ -1,7 +1,17 @@
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/scripts/imports.py att/guns/tree/scripts/imports.py
 --- t9base/scripts/imports.py	2026-12-28 09:01:47.000000000 +0000
-+++ att/guns/tree/scripts/imports.py	2026-12-28 10:19:59.349433042 +0000
-@@ -79,7 +79,16 @@
++++ att/guns/tree/scripts/imports.py	2026-12-28 13:38:51.977464766 +0000
+@@ -72,6 +72,9 @@
+ later = dict(re.findall(r'= seasonPaint\(\s*"\w+",\s*"[^"]+",\s*\d+,\s*"(\w+)",\s*"(\w+)"', config))
+ coats = set().union(*(meshes(p).keys() for p in MODELS.glob("Paint-*.glb")))
+ golden = set().union(*(meshes(p).keys() for p in MODELS.glob("Gold-*.glb")))
++# (The guns out of Guns-6.glb have all of theirs in Paint-4.glb, the gold too.)
++golden |= {name for name in coats if name.endswith("_Gilt")}
++coats -= golden
+ assert guns and patterns and len(later) == len(re.findall(r"= seasonPaint\(", config)), "scripts/imports.py cannot read GunsmithConfig any more"
+ problems += [f"{own} is like {like}, which no paint in Paint-1 and 2 has" for own, like in later.items() if like not in patterns]
+ night = any(name.rsplit("_", 1)[1] in later for name in coats)
+@@ -79,13 +82,22 @@
      patterns |= later.keys()
  else:
      print("note: models/Paint-3.glb is not there. The paints of THE LONG NIGHT wear the patterns they are like.")
@@ -18,6 +28,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/scrip
      for one in (gun + "L", gun + "R") if f"PT_{gun}L_Solid" in coats else (gun,):
          lost = sorted(p for p in patterns if f"PT_{one}_{p}" not in coats)
          if lost:
+             problems.append(f"no coat of paint in models/Paint-*.glb for {one}: {', '.join(lost)}")
+         if f"PT_{one}_Gilt" not in golden:
+-            problems.append(f"no coat of gold in models/Gold-*.glb for {one}")
++            problems.append(f"no coat of gold in models/Gold-*.glb or Paint-*.glb for {one}")
+ 
+ if problems:
+     print(f"── {len(problems)} PROBLEM(S) with the files to import ──")
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/scripts/weapon_balance.py att/guns/tree/scripts/weapon_balance.py
 --- t9base/scripts/weapon_balance.py	2026-12-28 09:01:47.000000000 +0000
 +++ att/guns/tree/scripts/weapon_balance.py	2026-12-28 09:16:57.870030144 +0000
@@ -84,8 +101,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/c
  	tracerHost = nil
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/client/Effects/WorkedGuns.lua att/guns/tree/src/client/Effects/WorkedGuns.lua
 --- t9base/src/client/Effects/WorkedGuns.lua	1970-01-01 00:00:00.000000000 +0000
-+++ att/guns/tree/src/client/Effects/WorkedGuns.lua	2026-12-28 09:27:12.867726537 +0000
-@@ -0,0 +1,224 @@
++++ att/guns/tree/src/client/Effects/WorkedGuns.lua	2026-12-28 13:38:02.572621136 +0000
+@@ -0,0 +1,231 @@
 +--!strict
 +--[[
 +	WorkedGuns — what moves on the guns in everybody else's hands, on this player's screen.
@@ -120,6 +137,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/c
 +local FAR = 90
 +-- One stroke of a lever, in seconds, as in Weapon/Guns/Levered: down, held there, and home.
 +local DOWN, HELD, HOME = 0.12, 0.03, 0.13
++-- The bolt pushes the hammer back before it, which goes so much faster: or one would be seen in the other.
++local AHEAD = 2.2
 +
 +type Moving = {
 +	weld: Weld,
@@ -134,6 +153,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/c
 +	mount: Instance?,
 +	lever: Moving?,
 +	bolt: Moving?,
++	hammer: Moving?,
 +	-- A crossbow's pieces by their names, and how it was shown last.
 +	bow: { [string]: BasePart }?,
 +	loose: boolean?,
@@ -217,10 +237,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/c
 +	end
 +	if not entry or entry.mount ~= mount then
 +		local pieces = pieceOf(mount)
-+		entry = { mount = mount, lever = nil, bolt = nil, bow = nil, loose = nil, at = 0 }
++		entry = { mount = mount, lever = nil, bolt = nil, hammer = nil, bow = nil, loose = nil, at = 0 }
 +		if pieces[GunPieces.Lever] then
 +			entry.lever = take(mount, pieces[GunPieces.Lever], true)
 +			entry.bolt = if pieces[GunPieces.Bolt] then take(mount, pieces[GunPieces.Bolt], false) else nil
++			entry.hammer = if pieces[GunPieces.Hammer]
++				then take(mount, pieces[GunPieces.Hammer], true)
++				else nil
 +		elseif pieces[GunPieces.Arrow] then
 +			entry.bow = pieces
 +		end
@@ -297,6 +320,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/c
 +			end
 +			put(entry.lever, share)
 +			put(entry.bolt, share)
++			put(entry.hammer, math.min(share * AHEAD, 1))
 +		end
 +	end
 +end
@@ -675,8 +699,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/c
  	elseif kind == "Magazine" then
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/client/Weapon/Guns/Levered.lua att/guns/tree/src/client/Weapon/Guns/Levered.lua
 --- t9base/src/client/Weapon/Guns/Levered.lua	1970-01-01 00:00:00.000000000 +0000
-+++ att/guns/tree/src/client/Weapon/Guns/Levered.lua	2026-12-28 09:20:34.233173251 +0000
-@@ -0,0 +1,274 @@
++++ att/guns/tree/src/client/Weapon/Guns/Levered.lua	2026-12-28 13:37:45.797441392 +0000
+@@ -0,0 +1,276 @@
 +--!strict
 +--[[
 +	Levered — a rifle whose lever is worked after every shot, and that is loaded round by round.
@@ -723,6 +747,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/c
 +local DOWN, HELD, HOME = 0.12, 0.03, 0.13
 +-- The share of its way down on which the bolt has not begun to move yet: the lever unlocks it first.
 +local UNLOCKS = 0.15
++-- The hammer is pushed back by the bolt and goes so much faster: slower, and the two would be in each other.
++local AHEAD = 2.2
 +
 +--[[ How the gun is held meanwhile: how far from the hip (right, up, toward the eye, in first person's own
 +     studs), then its muzzle up, its muzzle to the left, and its top to the left, in degrees. And
@@ -900,7 +926,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/c
 +	local hammer = pieces[GunPieces.Hammer]
 +	if hammer then
 +		-- It has fallen with the shot, the bolt runs over it, and there it is caught.
-+		hammer.at = hammer.reach * (if state.fired then math.min(back * 1.6, 1) else 1)
++		hammer.at = hammer.reach * (if state.fired then math.min(back * AHEAD, 1) else 1)
 +	end
 +	state.tail = tail
 +
@@ -1193,34 +1219,44 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/c
  		for _, hit in hits do
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/server/Assets/ImportedGuns.lua att/guns/tree/src/server/Assets/ImportedGuns.lua
 --- t9base/src/server/Assets/ImportedGuns.lua	2026-12-28 09:01:47.000000000 +0000
-+++ att/guns/tree/src/server/Assets/ImportedGuns.lua	2026-12-28 09:28:37.491731567 +0000
-@@ -112,6 +112,33 @@
++++ att/guns/tree/src/server/Assets/ImportedGuns.lua	2026-12-28 13:37:45.761407597 +0000
+@@ -112,6 +112,43 @@
  		sight = V(0, 0.841, -0.782),
  		support = V(0, 0.138, -1.7),
  	},
 +	Crossbow = {
 +		file = "Guns-6.glb",
 +		meshes = {
-+			Crossbow_Body = V(0, 0.36, -1.1),
-+			Crossbow_Limbs = V(0, 0.69, -2.95),
-+			Crossbow_LimbsShot = V(0, 0.69, -3.2),
-+			Crossbow_String = V(0, 0.724, -1.85),
-+			Crossbow_StringShot = V(0, 0.724, -2.75),
-+			Crossbow_Arrow = V(0, 0.73, -2.45),
-+			Crossbow_Trigger = V(0, 0.06, -0.35),
-+			Crossbow_Sight = V(0, 0.95, -0.62),
-+			Crossbow_Quiver = V(0.01, 0.22, -2.93),
++			Crossbow_Body = V(0, 0.3785, -1.384),
++			Crossbow_Limbs = V(0, 0.69, -2.8176),
++			Crossbow_LimbsShot = V(0, 0.69, -2.9211),
++			Crossbow_String = V(0, 0.6188, -1.839),
++			Crossbow_StringShot = V(0, 0.6188, -2.7021),
++			Crossbow_Arrow = V(0, 0.7205, -2.4875),
++			Crossbow_Trigger = V(0, 0.1024, -0.5067),
++			Crossbow_Sight = V(0.0115, 0.9768, -0.595),
++			Crossbow_Quiver = V(-0.112, 0.208, -2.925),
 +		},
 +		moves = {
-+			Crossbow_Limbs = { "Limbs", V(0, 0.69, -2.95) },
-+			Crossbow_LimbsShot = { "LimbsShot", V(0, 0.69, -3.2) },
-+			Crossbow_String = { "String", V(0, 0.724, -1.85) },
-+			Crossbow_StringShot = { "StringShot", V(0, 0.724, -2.75) },
++			Crossbow_Limbs = { "Limbs", V(0, 0, 0) },
++			Crossbow_LimbsShot = { "LimbsShot", V(0, 0, 0) },
++			Crossbow_String = { "String", V(0, 0, 0) },
++			Crossbow_StringShot = { "StringShot", V(0, 0, 0) },
 +			Crossbow_Arrow = { "Arrow", V(0, 0.724, -0.985), V(0, 0, -1), 1.6, V(0, 0.744, -2.3) },
-+			Crossbow_Trigger = { "Trigger", V(0, 0.15, -0.35), V(1, 0, 0), -12 },
++			Crossbow_Trigger = { "Trigger", V(0, 0.2, -0.5), V(1, 0, 0), -12 },
 +		},
-+		bulk = { Crossbow_Body = true, Crossbow_Limbs = true, Crossbow_LimbsShot = true },
-+		handle = { V(0.3, 0.3, 0.3), V(0, 0.36, -1.1) },
++		always = {
++			{ V(0, 1.045, -3.262), V(0, 0, -1), 0.05, 0.0245, "green" },
++			{ V(0, 1.009, -3.262), V(0, 0, -1), 0.05, 0.0245, "yellow" },
++			{ V(0, 0.973, -3.262), V(0, 0, -1), 0.05, 0.0245, "red" },
++		},
++		bulk = {
++			Crossbow_Body = true,
++			Crossbow_Limbs = true,
++			Crossbow_LimbsShot = true,
++			Crossbow_String = true,
++		},
++		handle = { V(0.3, 0.3, 0.3), V(0, 0.3785, -1.384) },
 +		muzzle = V(0, 0.724, -3.995),
 +		sight = V(0, 1.045, -0.6),
 +		support = V(0, -0.02, -1.62),
@@ -1228,67 +1264,71 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  	DAO12 = {
  		file = "Guns-3.glb",
  		meshes = {
-@@ -142,6 +169,36 @@
+@@ -142,6 +179,40 @@
  		sight = V(0, 0.745, -0.4241),
  		support = V(0, 0.07, -1.96),
  	},
 +	DesertEagle = {
 +		file = "Guns-6.glb",
 +		meshes = {
-+			DesertEagle_Body = V(0, 0.02, -0.2),
-+			DesertEagle_Slide = V(0, 0.44, -0.27),
-+			DesertEagle_SightRear = V(0.004, 0.6, 0.4),
-+			DesertEagle_Barrel = V(0, 0.46, -0.72),
-+			DesertEagle_Hammer = V(0, 0.44, 0.52),
-+			DesertEagle_Trigger = V(0, 0.12, -0.27),
-+			DesertEagle_Mag = V(0, -0.16, 0.05),
++			DesertEagle_Body = V(-0.0084, 0.2034, -0.5852),
++			DesertEagle_Barrel = V(0, 0.492, -0.9829),
++			DesertEagle_Slide = V(0, 0.468, -0.6388),
++			DesertEagle_SightRear = V(0.0015, 0.6311, 0.0117),
++			DesertEagle_Hammer = V(0, 0.4011, 0.156),
++			DesertEagle_Trigger = V(0, 0.1417, -0.3396),
++			DesertEagle_Grip = V(0, -0.0982, 0.0364),
++			DesertEagle_Mag = V(0, 0.0002, 0.0084),
 +		},
 +		moves = {
-+			DesertEagle_Slide = { "Slide", V(0, 0.44, -0.27), V(0, 0, 1), 0.42 },
-+			DesertEagle_Hammer = { "Hammer", V(0, 0.36, 0.48), V(1, 0, 0), 54 },
-+			DesertEagle_Trigger = { "Trigger", V(0, 0.21, -0.25), V(1, 0, 0), -12 },
-+			DesertEagle_Mag = { "Mag", V(0, 0.2, -0.02), V(0, -0.98, 0.2), 0.88 },
++			DesertEagle_Slide = { "Slide", V(0, 0.507, -0.494), V(0, 0, 1), 0.39 },
++			DesertEagle_Hammer = { "Hammer", V(0, 0.2795, 0.0845), V(1, 0, 0), 46 },
++			DesertEagle_Trigger = { "Trigger", V(0, 0.2567, -0.3445), V(1, 0, 0), -12 },
++			DesertEagle_Mag = { "Mag", V(0, 0.117, -0.0539), V(0, -0.9806, 0.1961), 0.88 },
 +		},
-+		rides = { DesertEagle_SightRear = "Slide" },
++		rides = {
++			DesertEagle_SightRear = "Slide",
++		},
 +		bulk = {
 +			DesertEagle_Body = true,
-+			DesertEagle_Slide = true,
 +			DesertEagle_Barrel = true,
++			DesertEagle_Slide = true,
++			DesertEagle_Grip = true,
 +			DesertEagle_Mag = true,
 +		},
-+		handle = { V(0.3, 0.3, 0.3), V(0, 0.02, -0.2) },
-+		muzzle = V(0, 0.46, -1.22),
-+		sight = V(0, 0.64, 0.4),
++		handle = { V(0.3, 0.3, 0.3), V(0, 0.2034, -0.5852) },
++		muzzle = V(0, 0.507, -1.4722),
++		sight = V(0, 0.6565, 0.0682),
 +		support = V(0, -0.1, -0.16),
-+		eject = V(0.12, 0.52, -0.25),
++		eject = V(0.078, 0.559, -0.338),
 +	},
  	DualBerettasL = {
  		file = "Guns-4.glb",
  		meshes = {
-@@ -447,6 +504,42 @@
+@@ -447,6 +518,42 @@
  		sight = V(0, 0.745, -0.062),
  		support = V(0, -0.1, -1.5),
  	},
 +	LeverAction = {
 +		file = "Guns-6.glb",
 +		meshes = {
-+			LeverAction_Body = V(0, 0.46, -0.5),
-+			LeverAction_Barrel = V(0, 0.58, -2.75),
-+			LeverAction_Tube = V(0, 0.42, -2.7),
-+			LeverAction_Stock = V(0.002, 0.08, 0.95),
-+			LeverAction_Guard = V(0, 0.44, -1.75),
-+			LeverAction_Lever = V(0, -0.02, -0.3),
-+			LeverAction_Bolt = V(0, 0.6, -0.5),
-+			LeverAction_Hammer = V(0, 0.68, 0.08),
-+			LeverAction_Trigger = V(0, 0.16, -0.3),
-+			LeverAction_Shell = V(0, 0.42, -0.98),
++			LeverAction_Body = V(-0.0314, 0.7529, -0.735),
++			LeverAction_Barrel = V(0, 1.002, -2.975),
++			LeverAction_Tube = V(0.0011, 0.806, -2.9214),
++			LeverAction_Stock = V(0.035, 0.4127, 0.5288),
++			LeverAction_Guard = V(0, 0.8078, -2.289),
++			LeverAction_Lever = V(-0.0146, 0.3795, -0.4071),
++			LeverAction_Bolt = V(0, 0.9588, -0.9455),
++			LeverAction_Hammer = V(0, 0.8631, -0.5391),
++			LeverAction_Trigger = V(0, 0.5031, -0.4583),
++			LeverAction_Shell = V(0, 0.8, -1.0804),
 +		},
 +		moves = {
-+			LeverAction_Lever = { "Lever", V(0, 0.22, -0.62), V(1, 0, 0), 55, V(0, -0.12, 0.02) },
-+			LeverAction_Bolt = { "Bolt", V(0, 0.6, -0.5), V(0, 0, 1), 0.55 },
-+			LeverAction_Hammer = { "Hammer", V(0, 0.55, 0.05), V(1, 0, 0), 40 },
-+			LeverAction_Trigger = { "Trigger", V(0, 0.24, -0.3), V(1, 0, 0), -9 },
-+			LeverAction_Shell = { "Shell", V(0, 0.42, -0.98), V(0, 0, -1), 0.42 },
++			LeverAction_Lever = { "Lever", V(0, 0.694, -1.16), V(1, 0, 0), 74, V(0, 0.3, 0.02) },
++			LeverAction_Bolt = { "Bolt", V(0, 0.92, -1.267), V(0, 0, 1), 0.385 },
++			LeverAction_Hammer = { "Hammer", V(0, 0.735, -0.602), V(1, 0, 0), 51 },
++			LeverAction_Trigger = { "Trigger", V(0, 0.62, -0.455), V(1, 0, 0), -9 },
++			LeverAction_Shell = { "Shell", V(0, 0.8, -1.085), V(0, 0, -1), 0.42 },
 +		},
 +		bulk = {
 +			LeverAction_Body = true,
@@ -1298,71 +1338,80 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
 +			LeverAction_Guard = true,
 +			LeverAction_Lever = true,
 +		},
-+		handle = { V(0.3, 0.3, 0.3), V(0, 0.46, -0.5) },
-+		muzzle = V(0, 0.58, -4.42),
-+		sight = V(0, 0.76, -1.25),
-+		support = V(0, 0.3, -1.9),
-+		port = V(0.11, 0.42, -0.62),
-+		eject = V(0, 0.72, -0.62),
++		handle = { V(0.3, 0.3, 0.3), V(0, 0.7529, -0.735) },
++		muzzle = V(0, 0.92, -4.46),
++		sight = V(0, 1.092, -2.04),
++		support = V(0, 0.316, -2.18),
++		port = V(0.096, 0.802, -1.225),
++		eject = V(0, 1.01, -1.1),
 +	},
  	M1014 = {
  		file = "Guns-5.glb",
  		meshes = {
-@@ -771,6 +864,29 @@
+@@ -771,6 +878,35 @@
  		sight = V(0, 0.5208, -0.0359),
  		support = V(0, -0.1796, -0.1616),
  	},
 +	MAC10 = {
 +		file = "Guns-6.glb",
 +		meshes = {
-+			MAC10_Body = V(0, 0.42, -0.25),
-+			MAC10_Barrel = V(0, 0.55, -1.18),
-+			MAC10_Bolt = V(0, 0.8, -0.5),
-+			MAC10_Mag = V(0, -0.35, 0.02),
-+			MAC10_Trigger = V(0, 0.13, -0.27),
-+			MAC10_Stock = V(0.04, 0.3, 0.62),
-+			MAC10_Strap = V(-0.03, 0.1, -1.05),
++			MAC10_Body = V(-0.0051, 0.1728, -0.1305),
++			MAC10_Barrel = V(0, 0.405, -0.6605),
++			MAC10_Bolt = V(0.0032, 0.51, -0.2325),
++			MAC10_Mag = V(0, -0.3312, -0.016),
++			MAC10_Trigger = V(0, 0.1073, -0.2796),
++			MAC10_Stock = V(0, 0.3378, 0.1699),
++			MAC10_Strap = V(0, -0.0625, -0.8154),
 +		},
 +		moves = {
-+			MAC10_Bolt = { "Bolt", V(0, 0.8, -0.575), V(0, 0, 1), 0.42, V(0, 0.88, -0.575) },
-+			MAC10_Mag = { "Mag", V(0, 0.1, 0.02), V(0, -1, 0), 0.86 },
++			MAC10_Bolt = { "Bolt", V(0, 0.575, -0.44), V(0, 0, 1), 0.4, V(0, 0.64, -0.44) },
++			MAC10_Mag = { "Mag", V(0, -0.345, -0.012), V(0, -1, 0), 0.86 },
 +			MAC10_Trigger = { "Trigger", V(0, 0.206, -0.256), V(1, 0, 0), -14 },
 +		},
-+		bulk = { MAC10_Body = true, MAC10_Mag = true, MAC10_Stock = true },
-+		handle = { V(0.3, 0.3, 0.3), V(0, 0.42, -0.25) },
-+		muzzle = V(0, 0.55, -1.4),
-+		sight = V(0, 0.86, 0.15),
++		bulk = {
++			MAC10_Body = true,
++			MAC10_Barrel = true,
++			MAC10_Bolt = true,
++			MAC10_Mag = true,
++			MAC10_Stock = true,
++		},
++		handle = { V(0.3, 0.3, 0.3), V(0, 0.1728, -0.1305) },
++		muzzle = V(0, 0.405, -1.106),
++		sight = V(0, 0.664, 0.566),
 +		support = V(0, -0.075, -0.805),
-+		eject = V(0.17, 0.62, -0.45),
++		eject = V(0.155, 0.426, -0.1725),
 +	},
  	MK11 = {
  		file = "Guns-5.glb",
  		meshes = {
-@@ -909,6 +1025,28 @@
+@@ -909,6 +1045,31 @@
  		sight = V(0, 0.955, -0.335),
  		support = V(0, 0.233, -1.78),
  	},
 +	P90 = {
 +		file = "Guns-6.glb",
 +		meshes = {
-+			P90_Body = V(0, 0.3, -0.3),
-+			P90_Barrel = V(0, 0.42, -1.78),
-+			P90_Mag = V(0, 0.78, -0.15),
-+			P90_Bolt = V(0, 0.52, -0.75),
-+			P90_Trigger = V(0, 0.05, -0.3),
-+			P90_Sight = V(0, 0.98, -0.55),
++			P90_Body = V(0.0001, 0.1094, 0.2351),
++			P90_Barrel = V(0, 0.3717, -1.2066),
++			P90_Mag = V(0, 0.5199, -0.2777),
++			P90_Bolt = V(0, 0.3865, -0.118),
++			P90_Trigger = V(0, 0.0618, -0.2673),
++			P90_Sight = V(0, 0.6925, -0.4307),
 +		},
 +		moves = {
-+			P90_Mag = { "Mag", V(0, 0.78, -0.95), V(0, 0.436, 0.9), 1.15 },
-+			P90_Bolt = { "Bolt", V(0, 0.52, -0.75), V(0, 0, 1), 0.33, V(0.215, 0.52, -0.74) },
-+			P90_Trigger = { "Trigger", V(0, 0.12, -0.28), V(1, 0, 0), -9 },
++			P90_Mag = { "Mag", V(0, 0.4808, 0.4205), V(0, 0.436, 0.9), 1.15 },
++			P90_Bolt = { "Bolt", V(0, 0.4071, -0.6608), V(0, 0, 1), 0.345, V(0.215, 0.4071, -0.6508) },
++			P90_Trigger = { "Trigger", V(0, 0.2183, -0.2242), V(1, 0, 0), -9 },
 +		},
-+		bulk = { P90_Body = true, P90_Mag = true },
-+		handle = { V(0.3, 0.3, 0.3), V(0, 0.3, -0.3) },
-+		muzzle = V(0, 0.42, -1.94),
-+		sight = V(0, 1.02, -0.3),
-+		support = V(0, -0.02, -0.92),
-+		eject = V(0, -0.18, 0.25),
++		always = {
++			{ V(0, 0.8024, -0.5361), V(1, 0, 0), 0.012, 0.012, "red" },
++		},
++		bulk = { P90_Body = true, P90_Mag = true, P90_Bolt = true, P90_Sight = true },
++		handle = { V(0.3, 0.3, 0.3), V(0, 0.1094, 0.2351) },
++		muzzle = V(0, 0.3717, -1.3906),
++		sight = V(0, 0.8024, -0.1888),
++		support = V(0, -0.0354, -0.7729),
++		eject = V(0, -0.3304, 0.6372),
 +	},
  	PPSh41 = {
  		file = "Guns-4.glb",
@@ -1484,8 +1533,56 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/server/Assets/ImportedSmith.lua att/guns/tree/src/server/Assets/ImportedSmith.lua
 --- t9base/src/server/Assets/ImportedSmith.lua	2026-12-28 09:01:47.000000000 +0000
-+++ att/guns/tree/src/server/Assets/ImportedSmith.lua	2026-12-28 09:11:23.038078737 +0000
-@@ -161,7 +161,7 @@
++++ att/guns/tree/src/server/Assets/ImportedSmith.lua	2026-12-28 13:38:33.975838234 +0000
+@@ -3,9 +3,10 @@
+ 	ImportedSmith — the gunsmith's workbench, the parts that go on guns, the charms and the coats of paint,
+ 	laid ready for everybody who needs them (Shared/Util/SmithPieces).
+ 
+-	Five files out of models/, each imported once: Gunsmith-1.glb with the bench and everything on it,
++	Six files out of models/, each imported once: Gunsmith-1.glb with the bench and everything on it,
+ 	Paint-1.glb and Paint-2.glb with a coat for every gun and pattern, Gold-1.glb with every gun's coat of
+-	gold, and Paint-3.glb with the six patterns of THE LONG NIGHT. How the first is found and what is done with
++	gold, Paint-3.glb with the six patterns of THE LONG NIGHT, and Paint-4.glb with all of that for the five guns
++	that came in Guns-6.glb. How the first is found and what is done with
+ 	it: ImportedSet. What is not there, or did not come in well, is built out of blocks (Shared/Util/PartBlocks
+ 	and BenchBlocks), so that every part can be bought, fitted and seen in a place where nobody has imported
+ 	anything.
+@@ -17,6 +18,7 @@
+ 	make and any script can copy (Shared/Util/GunPaint). The gold came later than the others and in a file of its
+ 	own. A place without that file has nothing wrong with it: gold is plain metal there, as it was. The same
+ 	goes for Paint-3: without it the six wear the patterns that are there (GunPaint.worn), and one line says so.
++	And for Paint-4: without it those five are painted in one plain color.
+ ]]
+ 
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+@@ -25,6 +27,7 @@
+ local Shared = ReplicatedStorage:WaitForChild("Shared")
+ local GunsmithConfig = require(Shared.Config.GunsmithConfig)
+ local GunPaint = require(Shared.Util.GunPaint)
++local NewGuns = require(Shared.Util.NewGuns)
+ local SeasonConfig = require(Shared.Config.SeasonConfig)
+ local SmithPieces = require(Shared.Util.SmithPieces)
+ 
+@@ -113,6 +116,8 @@
+ local PATTERNS = { [fold(GunPaint.Gilt)] = GunPaint.Gilt }
+ -- Those that came later, with the paints of THE LONG NIGHT, and how many they are.
+ local LATER: { [string]: boolean } = {}
++-- Of the guns that came with Guns-6.glb: how many coats each has, and how many came without a picture.
++local ofNew = { guns = {} :: { [string]: number }, gray = 0 }
+ local laterOnes = 0
+ for _, paint in GunsmithConfig.Paints do
+ 	PATTERNS[fold(paint.pattern)] = paint.pattern
+@@ -130,7 +135,8 @@
+ 		return nil
+ 	end
+ 	local id = string.match(gun, "^(%w+)[LR]$")
+-	if not GunsmithConfig.takes(gun) and not (id and GunsmithConfig.takes(id)) then
++	-- (Of all guns there can be: which of the new ones are in is not known yet, ImportedModels comes after this.)
++	if not GunsmithConfig.Guns[gun] and not (id and GunsmithConfig.Guns[id]) then
+ 		return nil
+ 	end
+ 	local said = fold(rest)
+@@ -161,7 +167,7 @@
  local function counted(with: { [string]: boolean }): (number, number, string)
  	local names: { string } = {}
  	local have = 0
@@ -1494,6 +1591,82 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  		if with[id] or (with[id .. "L"] and with[id .. "R"]) then
  			have += 1
  		else
+@@ -248,6 +254,7 @@
+ 	local night = { found = 0, gray = 0, guns = {} :: { [string]: boolean } }
+ 	local each: { [string]: number } = {}
+ 	local came: { [Instance]: boolean } = {}
++	ofNew.guns, ofNew.gray = {}, 0
+ 	for _, place in places() do
+ 		for _, part in place:GetDescendants() do
+ 			if not part:IsA("BasePart") then
+@@ -263,9 +270,15 @@
+ 				then gilt
+ 				elseif LATER[pattern :: string] then night
+ 				else paint
++			-- (The files for the older guns are whole or not without those, and these have a line of their own.)
++			local new = NewGuns.isNew(gun)
+ 			local look = part:FindFirstChildWhichIsA("SurfaceAppearance")
+ 			if not look then
+-				of.gray += 1
++				if new then
++					ofNew.gray += 1
++				else
++					of.gray += 1
++				end
+ 				part:Destroy()
+ 				continue
+ 			end
+@@ -283,6 +296,10 @@
+ 			part.CanTouch = false
+ 			part.CanQuery = false
+ 			part.Parent = folder
++			if new then
++				ofNew.guns[gun :: string] = (ofNew.guns[gun :: string] or 0) + 1
++				continue
++			end
+ 			of.found += 1
+ 			of.guns[gun :: string] = true
+ 			if of == night then
+@@ -373,4 +390,39 @@
+ 	return lines
+ end
+ 
++--[[ How it is with the paint of the guns out of Guns-6.glb, once ImportedModels has said which of them are in. Nothing
++     when none is: then nobody needs Paint-4.glb. ]]
++function ImportedSmith.settleNew(): { string }
++	local wanted = 0
++	for _ in PATTERNS do
++		wanted += 1
++	end
++	local have, lost = 0, {} :: { string }
++	for _, id in NewGuns.Ids do
++		if not NewGuns.isIn(id) then
++			continue
++		elseif (ofNew.guns[id] or 0) >= wanted then
++			have += 1
++		else
++			table.insert(lost, id)
++		end
++	end
++	if #lost == 0 then
++		return if have > 0
++			then { string.format("the paint and the gold of the new guns are in, for %d of them.", have) }
++			else {}
++	elseif ofNew.gray > 0 then
++		return {
++			"the paint of the new guns came without its textures, so they are painted plain. Import Paint-4.glb again "
++				.. "with the importer's own settings: docs/GUNSMITH.md.",
++		}
++	end
++	return {
++		string.format(
++			"%s painted in one plain color until Paint-4.glb is imported. Nothing is broken.",
++			table.concat(lost, ", ") .. (if #lost == 1 then " is" else " are")
++		),
++	}
++end
++
+ return ImportedSmith
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/server/Combat/BallisticsService.lua att/guns/tree/src/server/Combat/BallisticsService.lua
 --- t9base/src/server/Combat/BallisticsService.lua	2026-12-28 09:01:47.000000000 +0000
 +++ att/guns/tree/src/server/Combat/BallisticsService.lua	2026-12-28 10:19:59.341506253 +0000
@@ -2011,6 +2184,20 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  	profile.loadouts[slot] = cleaned
  	--[[ An edit to the ACTIVE loadout can have changed its abilities, and the
  	     mirror is what the ability panel is reading. Refreshed unconditionally
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/server/init.server.lua att/guns/tree/src/server/init.server.lua
+--- t9base/src/server/init.server.lua	2026-12-28 09:01:47.000000000 +0000
++++ att/guns/tree/src/server/init.server.lua	2026-12-28 13:38:33.977530490 +0000
+@@ -601,6 +601,10 @@
+ 	settle("ImportedModels", function()
+ 		return require(script.Assets.ImportedModels).settle()
+ 	end)
++	-- Only now it is known which of the new guns are in, and so whether their paint is missed.
++	settle("ImportedSmith", function()
++		return require(script.Assets.ImportedSmith).settleNew()
++	end)
+ 	settle("ModelNames", ModelNames.settle)
+ end
+ 
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/shared/Config/AmmoConfig.lua att/guns/tree/src/shared/Config/AmmoConfig.lua
 --- t9base/src/shared/Config/AmmoConfig.lua	2026-12-28 09:01:47.000000000 +0000
 +++ att/guns/tree/src/shared/Config/AmmoConfig.lua	2026-12-28 09:15:39.849455569 +0000
@@ -2262,56 +2449,87 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  		end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/shared/Config/GunSeats.lua att/guns/tree/src/shared/Config/GunSeats.lua
 --- t9base/src/shared/Config/GunSeats.lua	2026-12-28 09:01:47.000000000 +0000
-+++ att/guns/tree/src/shared/Config/GunSeats.lua	2026-12-28 09:29:24.497451036 +0000
-@@ -592,6 +592,52 @@
++++ att/guns/tree/src/shared/Config/GunSeats.lua	2026-12-28 13:42:59.670305685 +0000
+@@ -592,6 +592,83 @@
  		Charm = { at = at(-0.2282, 0.6, -1), size = 1.3 },
  		Plate = { at = turned(-0.225, 0.6697, -0.07, 0, 0, 1, 0, 1, 0, -1, 0, 0), wide = 0.62, high = 0.13 },
  	},
-+	--[[ These five by eye, on the measures their makers were given: their models came after them. The script
-+	     has not been over them yet. ]]
 +	MAC10 = {
-+		Muzzle = { at = at(0, 0.55, -1.38) },
-+		Mag = { at = at(0, -0.85, 0.02), on = "Mag", wide = 0.16, deep = 0.22, size = 0.8 },
-+		Charm = { at = at(-0.18, 0.5, -0.3), size = 1 },
-+		Plate = { at = turned(-0.171, 0.5, -0.45, 0, 0, 1, 0, 1, 0, -1, 0, 0), wide = 0.5, high = 0.11 },
++		Muzzle = { at = at(0, 0.405, -1.086), size = 1.25 },
++		Suppressor = { at = at(0, 0.405, -0.881), size = 1.25 },
++		Mag = { at = at(0, -1.017, -0.016), on = "Mag", wide = 0.18, deep = 0.25, size = 0.8 },
++		Charm = { at = at(-0.1605, 0.26, -0.66), size = 0.9 },
++		Plate = { at = turned(-0.159, 0.3, 0.18, 0, 0, 1, 0, 1, 0, -1, 0, 0), wide = 0.5, high = 0.1 },
 +	},
 +	P90 = {
-+		Muzzle = { at = at(0, 0.42, -1.93) },
-+		Side = { at = turned(-0.19, 0.56, -1.2, 0, 1, 0, -1, 0, 0, 0, 0, 1), base = "RailBase", long = 0.36 },
-+		Mag = { at = turned(0, 0.8, 0.72, 1, 0, 0, 0, 0, -1, 0, 1, 0), on = "Mag", wide = 0.3, deep = 0.18 },
-+		Charm = { at = at(-0.19, 0.35, -0.7), size = 1.1 },
-+		Plate = { at = turned(-0.181, 0.4, 0.4, 0, 0, 1, 0, 1, 0, -1, 0, 0), wide = 0.6, high = 0.13 },
++		Muzzle = { at = at(0, 0.3717, -1.1906), size = 1.12 },
++		Side = {
++			at = turned(-0.137, 0.385, -0.96, 0, 1, 0, -1, 0, 0, 0, 0, 1),
++			base = "RailBase",
++			long = 0.36,
++		},
++		Mag = {
++			at = turned(0, 0.52, -1.116, 1, 0, 0, 0, 0, -1, 0, 1, 0),
++			on = "Mag",
++			wide = 0.29,
++			deep = 0.22,
++			size = 0.8,
++		},
++		Charm = { at = at(-0.1685, 0.3, -0.99), size = 1 },
++		Plate = { at = turned(-0.1625, 0.3765, 0.37, 0, 0, 1, 0, 1, 0, -1, 0, 0), wide = 0.62, high = 0.13 },
 +	},
 +	DesertEagle = {
-+		Sight = { at = at(0, 0.57, -0.5), base = "RailBase", long = 0.36, eye = -0.3, size = 0.6 },
-+		Muzzle = { at = at(0, 0.46, -1.195) },
-+		Mag = {
-+			at = turned(0, -0.58, 0.13, 1, 0, 0, 0, 0.98, -0.2, 0, 0.2, 0.98),
-+			on = "Mag",
-+			wide = 0.15,
-+			deep = 0.3,
-+			size = 0.7,
-+		},
-+		Charm = { at = at(-0.105, 0.24, -0.75), size = 0.76 },
++		Sight = { at = at(0, 0.6091, -0.66), hide = { "SightRear" }, eye = -0.2818, size = 0.7 },
++		Muzzle = { at = at(0, 0.507, -1.4518), size = 1.1 },
++		Mag = { at = at(0, -0.4381, 0.052), on = "Mag", wide = 0.1714, deep = 0.3952, size = 0.6 },
++		Charm = { at = at(-0.0991, 0.22, -0.98), size = 0.72 },
 +		Plate = {
-+			at = turned(-0.111, 0.44, -0.35, 0, 0, 1, 0, 1, 0, -1, 0, 0),
++			at = turned(-0.108, 0.4244, -0.3518, 0, 0, 1, 0, 1, 0, -1, 0, 0),
 +			on = "Slide",
-+			wide = 0.46,
-+			high = 0.1,
++			wide = 0.4,
++			high = 0.085,
 +		},
 +	},
 +	LeverAction = {
-+		Butt = { at = at(0, 0.02, 1.9), wide = 0.18, high = 0.6 },
-+		Comb = { at = at(0, 0.385, 1), wide = 0.18, high = 0.11 },
-+		Charm = { at = at(-0.11, 0.42, -0.8), size = 1.2 },
-+		Plate = { at = turned(-0.101, 0.5, -0.45, 0, 0, 1, 0, 1, 0, -1, 0, 0), wide = 0.6, high = 0.13 },
++		Butt = {
++			at = turned(0, 0.3573, 1.4746, 1, 0, 0, 0, 0.9989, -0.0467, 0, 0.0467, 0.9989),
++			wide = 0.2069,
++			high = 0.6607,
++		},
++		Comb = {
++			at = turned(0, 0.7607, 0.77, 1, 0, 0, 0, 0.9951, -0.0986, 0, 0.0986, 0.9951),
++			long = 0.6,
++			wide = 0.1558,
++			high = 0.09,
++		},
++		Charm = { at = at(-0.108, 0.66, -1.3), size = 1.2 },
++		Plate = { at = turned(-0.1042, 0.825, -2.47, 0, 0, 1, 0, 1, 0, -1, 0, 0), wide = 0.62, high = 0.1 },
 +	},
 +	Crossbow = {
-+		Sight = { at = at(0, 0.85, -0.55), hide = { "Sight" }, base = "RailBase", long = 0.5, eye = -0.3 },
-+		Butt = { at = at(0, 0.3, 1.25), wide = 0.22, high = 0.62 },
-+		Comb = { at = at(0, 0.68, 0.7), wide = 0.22, high = 0.11 },
-+		Charm = { at = at(-0.14, 0.4, -0.7), size = 1.2 },
-+		Plate = { at = turned(-0.131, 0.36, -0.35, 0, 0, 1, 0, 1, 0, -1, 0, 0), wide = 0.62, high = 0.13 },
++		Sight = {
++			at = at(0, 0.823, -0.6),
++			hide = { "Sight" },
++			base = "RailBase",
++			long = 0.5,
++			eye = -0.35,
++			size = 1.25,
++		},
++		Scope = {
++			at = at(0, 0.823, -0.46),
++			hide = { "Sight" },
++			base = "RailBase",
++			long = 0.98,
++			eye = -0.21,
++			size = 1.25,
++		},
++		Butt = { at = turned(0, 0.24, 1.482, 1, 0, 0, 0, 1, 0.0015, 0, -0.0015, 1), wide = 0.23, high = 0.73 },
++		Comb = {
++			at = turned(0, 0.6109, 1.04, 1, 0, 0, 0, 0.9989, -0.0464, 0, 0.0464, 0.9989),
++			wide = 0.2722,
++			high = 0.09,
++		},
++		Charm = { at = at(-0.1475, 0.42, -1), size = 1.2 },
++		Plate = { at = turned(-0.1206, 0.057, 0.87, 0, 0, 1, 0, 1, 0, -1, 0, 0), wide = 0.62, high = 0.13 },
 +	},
  }
  
@@ -2861,6 +3079,44 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  	--[[ The random event that is running, or "" when none is. Three attributes
  	     rather than a remote for the state itself, because a client that joins
  	     mid-event has to be able to see it — a remote only ever tells you what
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/shared/Util/GunPaint.lua att/guns/tree/src/shared/Util/GunPaint.lua
+--- t9base/src/shared/Util/GunPaint.lua	2026-12-28 09:01:47.000000000 +0000
++++ att/guns/tree/src/shared/Util/GunPaint.lua	2026-12-28 13:37:45.793414912 +0000
+@@ -73,7 +73,13 @@
+ 	"SightRear",
+ 	"SightFront",
+ 	"Ramrod",
+-	"Frizzen"
++	"Frizzen",
++	"Lever",
++	"Arrow",
++	"String",
++	"StringShot",
++	"Quiver",
++	"Strap"
+ )
+ 
+ -- Gold is not sprayed on. A gun is taken apart for it, and these get theirs as well.
+@@ -87,7 +93,8 @@
+ 	"Charge",
+ 	"Muzzle",
+ 	"Cylinder",
+-	"Bipod"
++	"Bipod",
++	"Lever"
+ )
+ 
+ -- How much of the sky is mirrored in it where it has no coat.
+@@ -108,6 +115,9 @@
+ 	Glock18 = table.freeze({ Mag = false }),
+ 	M1911A1 = table.freeze({ Mag = false }),
+ 	M9 = table.freeze({ Mag = false }),
++	DesertEagle = table.freeze({ Mag = false }),
++	-- This one is clear, and one sees the rounds in it.
++	P90 = table.freeze({ Mag = false }),
+ })
+ 
+ --[[ Of a weapon, the names its models go by: a pair is two guns, and each has an unwrap and a coat
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/shared/Util/GunPieces.lua att/guns/tree/src/shared/Util/GunPieces.lua
 --- t9base/src/shared/Util/GunPieces.lua	2026-12-28 09:01:47.000000000 +0000
 +++ att/guns/tree/src/shared/Util/GunPieces.lua	2026-12-28 09:20:34.301450340 +0000
