@@ -23,7 +23,7 @@ PIC = dict(hero=('hero', {}), right=('right', {}), left=('left', {}), fp_hip=('h
 
 def after():
     """What gun.json says beyond the kit."""
-    f = os.path.join(OUT, 'gun.json'); a = json.load(open(f)); a['lights'] = []; json.dump(a, open(f, 'w'), indent=1)
+    f = os.path.join(OUT, 'gun.json'); a = json.load(open(f)); a['lights'] = []; a['pieces']['Mag']['handle'] = [0, 2.85, .42]; json.dump(a, open(f, 'w'), indent=1)
 def check():
     """The kit's check. It asks for five glow lights, as the first guns had them; the ones since the Kriss Vector have none, and neither has this one."""
     bad = [q for q in fi.check(OUT, gun.NAME, most=MOST) if not q.startswith('0 lights')]; print('faults that count:', len(bad), *bad, sep='\n  ', flush=True); return bad

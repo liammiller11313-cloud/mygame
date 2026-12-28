@@ -141,7 +141,7 @@ def trigger():
     t = sh.Obj('Trigger', at=(0, Y(.062), Z(.130)), turns=(-1, 0, 0), degrees=14); q = smooth_line(Q((.060, .125), (.074, .060), (.066, .000), (.042, -.048), (.018, -.072)), 7); sh.sweep(t, q, .0190, np.linspace(.0165, .0085, 7), .004, 'trigger', dens=1.2, caps=(True, True)); return t
 def valve():
     """The wheel: an iron rim, three spokes across it, a brass nut in the middle, on a brass stem."""
-    v = sh.Obj('Valve', at=VALVE, turns=(0, 0, 1), degrees=170); c = A3(*VALVE); sh.turned(v, [(-.066, .0205), (-.012, .0205), (-.010, .0290), (.010, .0290), (.013, .0220), (.019, .0220), (.024, .0150)], ['stem'] + ['hub'] * 5, c, UP, 9, caps=(False, True), dens=1.2)
+    v = sh.Obj('Valve', at=VALVE, turns=(0, 0, 1), degrees=270); c = A3(*VALVE); sh.turned(v, [(-.066, .0205), (-.012, .0205), (-.010, .0290), (.010, .0290), (.013, .0220), (.019, .0220), (.024, .0150)], ['stem'] + ['hub'] * 5, c, UP, 9, caps=(False, True), dens=1.2)
     n = 20; a = np.arange(n) * 2 * np.pi / n; r = .0785 + .0022 * np.cos(6 * a - .3); sh.tube(v, [c + A3(r_ * math.cos(t), r_ * math.sin(t), 0) for r_, t in zip(r, a)], .0132, 'wheel', 5, closed=True, dens=1.3); u = np.linspace(0, 2 * np.pi, 121); sh.shading('wheel', rod_skin(([c + A3((.0785 + .0022 * math.cos(6 * t - .3)) * math.cos(t), (.0785 + .0022 * math.cos(6 * t - .3)) * math.sin(t), 0) for t in u], .0132)))
     T = sh.Twins()
     for d in (0, 60, 120, 180, 240, 300):
