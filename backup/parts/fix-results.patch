@@ -283,6 +283,40 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  	--[[ The seconds on the late card, and what a dead player is waiting for, which is
  	     over the moment the last of the others goes down. Nothing else on it
  	     moves by itself. ]]
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/WaveFx.lua fix/results/tree/src/client/UI/WaveFx.lua
+--- rel80a/src/client/UI/WaveFx.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/results/tree/src/client/UI/WaveFx.lua	2026-12-28 10:46:51.705492004 +0000
+@@ -178,6 +178,8 @@
+ local STAMP_GAP = 16
+ -- Between the pieces of the tally line.
+ local TALLY_GAP = 18
++-- The longest money a phone's tally has room for with the XP beside it: +$999.
++local MONEY_ON_PHONE = 5
+ 
+ -- Both jolts are one keyframe and an implied return to zero (UiMotion.Shake).
+ local LAND_JOLT = table.freeze({ WAVE.LandDrop })
+@@ -490,8 +492,20 @@
+ 		total += downWidth + TALLY_GAP
+ 	end
+ 
+-	local left = -total / 2
+ 	local screen = TouchLayout.now()
++	--[[ A wave worth four figures is a longer line than a phone has: it began under the level's card at the far
++	     left, and upright it filled the glass from edge to edge. The XP goes, which that card counts anyway. ]]
++	if
++		xp
++		and (
++			(screen.short and #card.moneyText > MONEY_ON_PHONE)
++			or total > screen.width - LAYOUT.ScreenMargin * 2
++		)
++	then
++		total -= xpWidth + TALLY_GAP
++		xp = nil
++	end
++	local left = -total / 2
+ 	if screen.short then
+ 		-- Left of the middle on a phone, where a full line is longer than up to the pad: NO ONE DOWN ran into MELEE.
+ 		local _, to = TouchLayout.promptRoom(screen)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/server/Round/RoundService.lua fix/results/tree/src/server/Round/RoundService.lua
 --- rel80a/src/server/Round/RoundService.lua	2026-12-28 10:32:44.000000000 +0000
 +++ fix/results/tree/src/server/Round/RoundService.lua	2026-12-28 10:37:45.310472863 +0000
@@ -394,6 +428,281 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +		end
 +	end,
 +}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenes/fix_cleared.luau fix/results/tree/tests/rig/scenes/fix_cleared.luau
+--- rel80a/tests/rig/scenes/fix_cleared.luau	1970-01-01 00:00:00.000000000 +0000
++++ fix/results/tree/tests/rig/scenes/fix_cleared.luau	2026-12-28 10:48:41.017428359 +0000
+@@ -0,0 +1,95 @@
++--[[
++	fix_cleared — the card of a won wave worth over a thousand dollars to one person, with nobody down: the line is as
++	long as it gets then, and has to stand on the glass, clear of the keys, the health bars and the level's card, and on an
++	iPhone not begin under that card, at the far left.
++]]
++local W = game:GetService("Workspace")
++local screen = require(moduleAt("client/UI/TouchLayout"))
++
++menu()
++round({ wave = 1, mates = 3 })
++local xpOnIt = true
++for _, case in { { 96, 310 }, { 148, 1480 }, { 148, 12480 }, { 999, 99999 } } do
++	local kills, earned = case[1], case[2]
++	local function wave(over: boolean)
++		W:SetAttribute(Attributes.Game.WaveIndex, 1)
++		W:SetAttribute(Attributes.Game.WavePhase, if over then "Breather" else "Active")
++		hear("WaveChanged", {
++			index = 1,
++			name = "First Contact",
++			announcement = "THEY'RE COMING",
++			isBreather = over,
++			endsAt = W:GetServerTimeNow() + 30,
++		})
++	end
++	local function stats(count: number)
++		local book = {}
++		for _, each in game:GetService("Players"):GetPlayers() do
++			book[each.Name] = { kills = count, headshots = 2, revives = 0, downs = 0, damageTaken = 0 }
++		end
++		hear("StatsUpdated", book)
++	end
++	stats(0)
++	wave(false)
++	stats(0)
++	run(8)
++	wave(true)
++	stats(kills)
++	run(0.1)
++	require(moduleAt("client/UI/WaveFx")).noteEarned(earned)
++	run(1.7)
++	SHOT("cleared_" .. earned)
++	-- Every word of the line, and everything else that is written or stands beside it.
++	local line, rest = {}, {}
++	for _, gui in playerGui:GetChildren() do
++		if gui:IsA("ScreenGui") and gui.Enabled then
++			for _, word in words(gui) do
++				local label = word.object
++				local x, y, w, h = absolute(label)
++				local wide = math.min(label.TextBounds.X, w)
++				x += (w - wide) / 2
++				local mine = string.find(word.text, "KILLS$")
++					or word.text == "NO ONE DOWN"
++					or (gui.Name == "FL_Wave" or label.Parent.Name == "Cleared")
++						and (string.find(word.text, "^%+%$") or string.find(word.text, "XP$"))
++				if mine then
++					table.insert(line, { word.text, x, y, x + wide, y + h })
++				elseif label.Parent.Name == "Melee" or label.Parent.Name == "Reload" or word.text == "TESTER" then
++					local bx, by, bw, bh = absolute(label.Parent)
++					table.insert(rest, { word.text, bx, by, bx + bw, by + bh })
++				end
++			end
++		end
++	end
++	expect(#line >= 3, "%d: the line is there (%d words of it)", earned, #line)
++	local first = math.huge
++	xpOnIt = false
++	for i, a in line do
++		first = math.min(first, a[2])
++		xpOnIt = xpOnIt or string.find(a[1], "XP$") ~= nil
++		expect(
++			a[2] >= 10 and a[4] <= DEVICE.w - 10,
++			"%d: %s is on the glass (%.0f to %.0f of %.0f)",
++			earned,
++			a[1],
++			a[2],
++			a[4],
++			DEVICE.w
++		)
++		for j, b in line do
++			expect(i == j or a[4] <= b[2] + 1 or b[4] <= a[2] + 1, "%d: %s lies on %s", earned, a[1], b[1])
++		end
++		for _, b in rest do
++			local meets = a[4] > b[2] and a[2] < b[4] and a[5] > b[3] and a[3] < b[5]
++			expect(not meets, "%d: %s runs into %s", earned, a[1], b[1])
++		end
++	end
++	-- The level's card ends at 220 on an iPhone; the smallest phone has no room to be that far in.
++	if screen.now().short and DEVICE.w > 800 and earned >= 1000 and earned < 90000 then
++		expect(first > 220, "%d: the line begins under the level's card (%.0f)", earned, first)
++	end
++	if DEVICE.w > 1000 or (earned == 310 and DEVICE.w > DEVICE.h) then
++		expect(xpOnIt, "%d: the XP is on it", earned)
++	end
++	run(6)
++end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenes/fix_narrow.luau fix/results/tree/tests/rig/scenes/fix_narrow.luau
+--- rel80a/tests/rig/scenes/fix_narrow.luau	1970-01-01 00:00:00.000000000 +0000
++++ fix/results/tree/tests/rig/scenes/fix_narrow.luau	2026-12-28 10:51:06.258372377 +0000
+@@ -0,0 +1,172 @@
++--[[
++	fix_narrow — every poster there is after a round, with the lobby's clock running over it: each word on the glass, in
++	its box and off the others, none of them under Roblox's own buttons or under the clock, and both ways on in reach.
++	A phone held upright and half a window have to pass as well as the screens the game is made for.
++	    only=held   one poster, by its name below
++]]
++local W = game:GetService("Workspace")
++local GA = Attributes.Game
++local eyes = loadchunk(readfile(CFG.here .. "/att_hud_eyes.luau"), "=eyes")()
++local NAMES = { "NightOwl_77", "BrickLayer", "LampLighter_XL", "Moth", "Dana_R", "Wick", "Ember" }
++
++menu()
++round({ wave = 15, mode = "Classic", mates = 7 })
++
++local function board(count: number, alive: boolean, extra: any?): any
++	local scores = {}
++	for index = 1, count do
++		local name = if index == 1 then me.Name else NAMES[index - 1]
++		local row = {
++			kills = 340 - index * 31,
++			headshots = 96 - index * 7,
++			revives = index % 3,
++			saves = index % 4,
++			healed = 120 + index,
++			covers = index % 5,
++			downs = 1,
++			incaps = 1,
++			deaths = if alive then 0 else 1,
++			damageTaken = 1200 + index * 40,
++			alive = alive,
++			state = if alive then "Healthy" else "Dead",
++		}
++		for key, value in extra or {} do
++			row[key] = value
++		end
++		scores[name] = row
++	end
++	return scores
++end
++
++local places = {}
++for index = 1, 8 do
++	table.insert(places, {
++		userId = if index == 2 then me.UserId else 2000 + index,
++		name = if index == 2 then me.Name else NAMES[if index == 1 then 1 else index - 1],
++		display = if index == 2 then me.DisplayName else NAMES[if index == 1 then 1 else index - 1],
++		place = index,
++		beaten = 12 - index,
++		kills = 90 - index * 6,
++		left = index == 8,
++	})
++end
++local rivals = { winner = 2001, winnerName = "LampLighter_XL_the_Third", elapsed = 640, places = places }
++local champion = table.clone(rivals)
++champion.winner = me.UserId
++local campaign = { towersLit = 5, towersTotal = 5, wave = 18, escaped = { me.Name }, elapsed = 1505 }
++
++local POSTERS = {
++	{ "held", "Classic", "Victory", { extraction = true, dawn = true, scores = board(8, true) } },
++	{
++		"extracted",
++		"Classic",
++		"Victory",
++		{ extraction = true, extracted = { me.Name }, dawn = true, scores = board(8, true) },
++	},
++	{ "survived", "Classic", "Victory", { scores = board(4, true) } },
++	{ "wiped", "Classic", "TeamWipe", { waveReached = 12, scores = board(8, false) } },
++	{ "them", "Versus", "TeamWipe", { waveReached = 7, scores = board(8, false, { infected = true }) } },
++	{ "held_out", "Versus", "Victory", { scores = board(8, false, { infected = true }) } },
++	{ "second", "EveryMan", "Victory", { everyman = rivals, scores = board(8, false) } },
++	{ "won", "EveryMan", "Victory", { everyman = champion, scores = board(8, false) } },
++	{ "alone", "Campaign", "Victory", { campaign = campaign, scores = board(1, true) } },
++	{ "team", "Campaign", "Victory", { campaign = campaign, scores = board(4, true) } },
++	{ "team8", "Campaign", "TeamWipe", { campaign = campaign, scores = board(8, false) } },
++}
++
++for _, poster in POSTERS do
++	local name, mode, outcome, more = poster[1], poster[2], poster[3], poster[4]
++	if CFG.extra.only and CFG.extra.only ~= name then
++		continue
++	end
++	W:SetAttribute(GA.RoundState, "Lobby")
++	hear("RoundStateChanged", { state = "Lobby", payload = {} })
++	run(1)
++	W:SetAttribute(GA.Mode, mode)
++	me:SetAttribute(PA.VersusRole, if mode == "Versus" then "Infected" else "")
++	me:SetAttribute(PA.State, "Healthy")
++	W:SetAttribute(GA.RoundState, "InProgress")
++	hear("RoundStateChanged", { state = "InProgress", payload = {} })
++	run(1)
++	W:SetAttribute(GA.WavePhase, "Over")
++	W:SetAttribute(GA.RoundState, outcome)
++	local payload = {
++		outcome = outcome,
++		waveReached = 15,
++		elapsed = 900,
++		extracted = {},
++		extraction = false,
++		halfTime = false,
++		scores = {},
++	}
++	for key, value in more do
++		payload[key] = value
++	end
++	hear("RoundPayout", { kills = 11240, bonus = 2860, waves = 15, victory = true, total = 14100, balance = 126500 })
++	hear("RoundEnded", payload)
++	run(7)
++	SHOT(name .. "_quiet")
++	for _, clock in { false, true } do
++		local tag = name .. (if clock then " with the clock" else "")
++		if clock then
++			hear("LobbyStateChanged", {
++				awaitingChoice = false,
++				canStart = true,
++				countdown = 50,
++				endsAt = W:GetServerTimeNow() + 50,
++				inProgress = false,
++				joinable = true,
++				maxPlayers = 8,
++				mode = "Classic",
++				pickedBy = "Moth",
++				players = 4,
++				starring = {},
++				waveIndex = 15,
++			})
++			run(3)
++			SHOT(name)
++		end
++		local gui = playerGui.FL_MainMenu
++		for _, each in spills(gui) do
++			expect(false, "%s: '%s' runs over its box: %.0f in %.0f", tag, each.text, each.wide, each.room)
++		end
++		for _, fault in eyes.faults({ "FL_Hud", "OVER the crosshair", "over the crosshair" }) do
++			expect(false, "%s: %s", tag, fault)
++		end
++		local seen = 0
++		for _, each in eyes.all() do
++			if each.screen ~= "FL_MainMenu" and each.screen ~= "FL_LobbyClock" and each.screen ~= "FL_Award" then
++				continue
++			end
++			seen += 1
++			local r = each.rect
++			expect(
++				r[1] >= DEVICE.left and r[3] <= DEVICE.w - DEVICE.right and r[2] >= 0 and r[4] <= DEVICE.h,
++				"%s: '%s' is off the glass (%s)",
++				tag,
++				each.text,
++				eyes.at(r)
++			)
++			-- Roblox's two buttons at the top left, as large as the engine draws them.
++			local wide = math.min(r[3], DEVICE.left + 154) - math.max(r[1], DEVICE.left + 12)
++			local high = math.min(r[4], DEVICE.top + 55) - math.max(r[2], DEVICE.top + 11)
++			expect(not (wide > 2 and high > 2), "%s: '%s' is under Roblox's buttons (%s)", tag, each.text, eyes.at(r))
++		end
++		expect(seen > 8, "%s: there is a poster (%d words)", tag, seen)
++		local ways = 0
++		for _, each in buttons(gui) do
++			if each.object.Name == "PlayAgain" or each.object.Name == "Continue" then
++				ways += 1
++				local r = each.rect
++				expect(
++					r[1] >= 0 and r[3] <= DEVICE.w and r[4] <= DEVICE.h and r[4] - r[2] >= 40,
++					"%s: %s in reach (%s)",
++					tag,
++					each.object.Name,
++					eyes.at(r)
++				)
++			end
++		end
++		expect(ways == 2, "%s: both ways on (%d)", tag, ways)
++	end
++end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenes/fix_sides.luau fix/results/tree/tests/rig/scenes/fix_sides.luau
 --- rel80a/tests/rig/scenes/fix_sides.luau	1970-01-01 00:00:00.000000000 +0000
 +++ fix/results/tree/tests/rig/scenes/fix_sides.luau	2026-12-28 10:41:19.526026837 +0000

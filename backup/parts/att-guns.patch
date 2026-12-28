@@ -3468,8 +3468,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests/rig/scenarios/newguns_round.luau att/guns/tree/tests/rig/scenarios/newguns_round.luau
 --- t9base/tests/rig/scenarios/newguns_round.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/guns/tree/tests/rig/scenarios/newguns_round.luau	2026-12-28 10:32:17.312603675 +0000
-@@ -0,0 +1,301 @@
++++ att/guns/tree/tests/rig/scenarios/newguns_round.luau	2026-12-28 10:45:53.305448168 +0000
+@@ -0,0 +1,303 @@
 +--[[
 +	newguns_round — the five guns that come with their own file (Shared/Util/NewGuns), used in a round: each shoots and
 +	costs one round a shot, no faster than it says; the lever-action is loaded one by one and shoots in the middle of
@@ -3503,7 +3503,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +		local infected, inventory = S.service("InfectedService"), S.service("InventoryService")
 +		local function clear()
 +			for _, body in S.K.infected() do
-+				body:Destroy()
++				body.model:Destroy()
 +			end
 +			S.wait(0.3)
 +		end
@@ -3680,6 +3680,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +			local hit = {}
 +			for index, body in bodies do
 +				local humanoid = body:FindFirstChildOfClass("Humanoid")
++				S.log("%s %d %s: %s of %s", gun, index, kinds[index], tostring(humanoid and humanoid.Health), tostring(health[index]))
++				S.log("   dead %s, at %s", tostring(body:GetAttribute(Attributes.Infected.IsDead)), tostring(body:GetPivot().Position))
 +				hit[index] = not humanoid or humanoid.Health < health[index]
 +			end
 +			checks.switch("Calm:on")
@@ -3773,7 +3775,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests/rig/scenes/newguns_hands.luau att/guns/tree/tests/rig/scenes/newguns_hands.luau
 --- t9base/tests/rig/scenes/newguns_hands.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/guns/tree/tests/rig/scenes/newguns_hands.luau	2026-12-28 10:32:17.313030940 +0000
++++ att/guns/tree/tests/rig/scenes/newguns_hands.luau	2026-12-28 10:45:53.309439924 +0000
 @@ -0,0 +1,357 @@
 +--[[
 +	newguns_hands — the five guns that come with their own file (Shared/Util/NewGuns) in a player's own hands and in
@@ -3897,7 +3899,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +	checks.switch("God:on")
 +	checks.switch("Calm:on")
 +	for _, body in server.K.infected() do
-+		body:Destroy()
++		body.model:Destroy()
 +	end
 +	return true
 +end)

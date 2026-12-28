@@ -45,6 +45,238 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  
  	redeemLabel = Widgets.label(redeemButton, "Label", FONT.Heading, TEXT.Body, COLOR.AccentBright)
  	redeemLabel.Size = UDim2.fromScale(1, 1)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/FreeSpot.lua fix/thumbs/tree/src/client/UI/FreeSpot.lua
+--- rel80a/src/client/UI/FreeSpot.lua	1970-01-01 00:00:00.000000000 +0000
++++ fix/thumbs/tree/src/client/UI/FreeSpot.lua	2026-12-28 10:50:41.900024288 +0000
+@@ -0,0 +1,228 @@
++--!nonstrict
++--[[
++	FreeSpot — where a card that comes by itself may lie, on the page that is open.
++
++		local page = FreeSpot.page(gui)                    -- what is open under `gui`, as a word
++		local x, y = FreeSpot.find(gui, width, tall, top)  -- the middle of its upper edge, in reference px
++
++	An invitation and IN YOUR INVENTORY came down at the top in the middle, whatever was there. On a phone that was
++	< BACK of THE STREET and of INVENTORY, for as long as the invitation was not answered. A table of places for each
++	page would be wrong with the next page somebody builds, so this looks: at every button and every word there is on
++	the page, and for the place where a card of that size takes the least away. Never the way out, never Roblox's own
++	buttons and never the lobby's clock; then as few buttons as can be; then as few words. Among places that are
++	as good as each other it is the one nearest to the top and the middle, where it always was.
++
++	Asked when a card comes and when another page opens under it, never once a frame: a page has a thousand pieces.
++	For screens that are touched. A mouse is not in the way of a card, and there is room beside it.
++]]
++
++local GuiService = game:GetService("GuiService")
++local Players = game:GetService("Players")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++
++local UITheme = require(ReplicatedStorage:WaitForChild("Shared").Config.UITheme)
++
++local LobbyClock = require(script.Parent.LobbyClock)
++local SafeArea = require(script.Parent.SafeArea)
++local ScaleLayer = require(script.Parent.ScaleLayer)
++
++local ORDER = UITheme.DisplayOrder
++
++-- The way out of a page, by the names the pages give it.
++local WAY_OUT = { Close = true, Back = true, Resume = true }
++local NEVER = 1000
++local WORDS = 0.25
++-- Less of a button than this under a card is no loss.
++local EDGE = 0.1
++-- How far apart the places are that are tried, and how far from the edge of the glass the last ones are.
++local STEP = 20
++local RIM = 8
++-- What a place gives away for each px it is lower than the top, and further from the middle.
++local LOWER = 0.0008
++local ASIDE = 0.0005
++
++type Piece = { x: number, y: number, right: number, bottom: number, cost: number }
++
++local FreeSpot = {}
++
++local function overlap(a: Piece, x: number, y: number, right: number, bottom: number): number
++	local wide = math.min(a.right, right) - math.max(a.x, x)
++	local high = math.min(a.bottom, bottom) - math.max(a.y, y)
++	return if wide > 0 and high > 0 then wide * high / ((a.right - a.x) * (a.bottom - a.y)) else 0
++end
++
++-- The part of a label's box that its words fill, in real px.
++local function ink(label: any): (number, number, number, number)
++	local at, size, bounds = label.AbsolutePosition, label.AbsoluteSize, label.TextBounds
++	local wide, high = math.min(bounds.X, size.X), math.min(bounds.Y, size.Y)
++	local ax, ay = label.TextXAlignment, label.TextYAlignment
++	local x = at.X
++		+ (size.X - wide)
++			* (if ax == Enum.TextXAlignment.Left then 0 elseif ax == Enum.TextXAlignment.Right then 1 else 0.5)
++	local y = at.Y
++		+ (size.Y - high)
++			* (if ay == Enum.TextYAlignment.Top then 0 elseif ay == Enum.TextYAlignment.Bottom then 1 else 0.5)
++	return x, y, wide, high
++end
++
++--[[ Everything on one screen that is pressed or read, in reference px from the corner of `gui`. What a list has
++     scrolled out of sight is left out, and so is a sheet as large as the screen. ]]
++local function gather(
++	screen: ScreenGui,
++	pieces: { Piece },
++	origin: Vector2,
++	factor: number,
++	glass: Vector2
++): boolean
++	local pressed = false
++	local function add(x: number, y: number, wide: number, high: number, clip: Rect?, cost: number): boolean
++		local right, bottom = x + wide, y + high
++		if clip then
++			x, y = math.max(x, clip.Min.X), math.max(y, clip.Min.Y)
++			right, bottom = math.min(right, clip.Max.X), math.min(bottom, clip.Max.Y)
++		end
++		if right - x < 1 or bottom - y < 1 then
++			return false
++		end
++		table.insert(pieces, {
++			x = (x - origin.X) / factor,
++			y = (y - origin.Y) / factor,
++			right = (right - origin.X) / factor,
++			bottom = (bottom - origin.Y) / factor,
++			cost = cost,
++		})
++		return true
++	end
++	local function walk(object: Instance, clip: Rect?)
++		for _, child in object:GetChildren() do
++			if not child:IsA("GuiObject") then
++				if child:IsA("Folder") then
++					walk(child, clip)
++				end
++				continue
++			end
++			local each: any = child
++			if not each.Visible then
++				continue
++			end
++			local at, size = each.AbsolutePosition, each.AbsoluteSize
++			if (each:IsA("GuiButton") or each:IsA("TextBox")) and each.Active then
++				if size.X < glass.X * 0.9 or size.Y < glass.Y * 0.9 then
++					local cost = if WAY_OUT[each.Name] then NEVER else 1
++					pressed = add(at.X, at.Y, size.X, size.Y, clip, cost) or pressed
++				end
++			elseif each:IsA("TextLabel") and each.Text ~= "" and each.TextTransparency < 1 then
++				local x, y, wide, high = ink(each)
++				add(x, y, wide, high, clip, WORDS)
++			end
++			local inside = clip
++			if each.ClipsDescendants then
++				local own = Rect.new(at.X, at.Y, at.X + size.X, at.Y + size.Y)
++				inside = if clip
++					then Rect.new(
++						math.max(own.Min.X, clip.Min.X),
++						math.max(own.Min.Y, clip.Min.Y),
++						math.max(math.min(own.Max.X, clip.Max.X), math.max(own.Min.X, clip.Min.X)),
++						math.max(math.min(own.Max.Y, clip.Max.Y), math.max(own.Min.Y, clip.Min.Y))
++					)
++					else own
++			end
++			walk(each, inside)
++		end
++	end
++	walk(screen, nil)
++	return pressed
++end
++
++-- The screens that are on under `gui`, from the menu's up, the highest first. A card is no page.
++local CARDS = { FL_PartyInvite = true, FL_InventoryNote = true, FL_BadgeCard = true }
++local function screens(gui: ScreenGui): { ScreenGui }
++	local on = {}
++	for _, each in Players.LocalPlayer:WaitForChild("PlayerGui"):GetChildren() do
++		if
++			each:IsA("ScreenGui")
++			and each ~= gui
++			and each.Enabled
++			and not CARDS[each.Name]
++			and each.DisplayOrder >= ORDER.Menu
++			and each.DisplayOrder <= gui.DisplayOrder
++		then
++			table.insert(on, each)
++		end
++	end
++	table.sort(on, function(a, b)
++		return a.DisplayOrder > b.DisplayOrder
++	end)
++	return on
++end
++
++--[[ What is open under `gui`: the names of the screens that are on, which change when a page opens or closes. ]]
++function FreeSpot.page(gui: ScreenGui): string
++	local names = {}
++	for _, each in screens(gui) do
++		table.insert(names, each.Name)
++	end
++	return table.concat(names, " ") .. (if LobbyClock.isShown() then " clock" else "")
++end
++
++--[[ Where a card of this size lies best, `top` being where it hangs when nothing is in its way: the middle of its
++     upper edge, from the corner of `gui`. In reference px, and so are the sizes. ]]
++function FreeSpot.find(gui: ScreenGui, width: number, tall: number, top: number): (number, number)
++	local factor = math.max(ScaleLayer.getFactor(), 0.01)
++	local wide, high = SafeArea.usable(gui)
++	-- Roblox counts from under its bar, and these screens begin at the top of the glass.
++	local origin = Vector2.new(0, -GuiService:GetGuiInset().Y)
++	local pieces: { Piece } = {}
++	for _, screen in screens(gui) do
++		-- A page takes every press from what is under it, so what is under it is not in the way.
++		if
++			gather(screen, pieces, origin, factor, Vector2.new(wide, high) * factor)
++			and screen.DisplayOrder >= ORDER.Settings
++		then
++			break
++		end
++	end
++	local insets = SafeArea.read()
++	if insets.left > 0 and insets.top > 0 then
++		table.insert(pieces, { x = 0, y = 0, right = insets.left, bottom = insets.top, cost = NEVER * 100 })
++	end
++	if LobbyClock.isShown() then
++		local clock = LobbyClock.getRect()
++		table.insert(pieces, {
++			x = (wide - clock.width) / 2,
++			y = clock.top,
++			right = (wide + clock.width) / 2,
++			bottom = clock.top + clock.height,
++			cost = NEVER,
++		})
++	end
++
++	local middle = wide / 2
++	local bestX, bestY, least = middle, top, math.huge
++	local function try(x: number, y: number)
++		local cost = (y - math.min(top, y)) * LOWER + math.abs(x - middle) * ASIDE
++		local left = x - width / 2
++		for _, piece in pieces do
++			local share = overlap(piece, left, y, left + width, y + tall)
++			if share > (if piece.cost >= NEVER then 0 else EDGE) then
++				cost += piece.cost * (if piece.cost >= NEVER then 1 + share else share)
++			end
++		end
++		if cost < least - 1e-6 then
++			bestX, bestY, least = x, y, cost
++		end
++	end
++	local reach = math.max(middle - RIM - width / 2, 0)
++	local columns = math.ceil(reach / (STEP * 2))
++	local y = math.max(math.min(top, high - RIM - tall), 0)
++	-- As soon as nothing further down can be better than what there is, this is over.
++	while y <= high - RIM - tall and (y - top) * LOWER < least do
++		for column = -columns, columns do
++			try(middle + (if columns > 0 then reach * column / columns else 0), y)
++		end
++		y += STEP
++	end
++	return math.floor(bestX + 0.5), math.floor(bestY + 0.5)
++end
++
++return table.freeze(FreeSpot)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/Gunsmith/Glass.lua fix/thumbs/tree/src/client/UI/Gunsmith/Glass.lua
 --- rel80a/src/client/UI/Gunsmith/Glass.lua	2026-12-28 10:32:44.000000000 +0000
 +++ fix/thumbs/tree/src/client/UI/Gunsmith/Glass.lua	2026-12-28 10:41:28.153433504 +0000
@@ -65,10 +297,106 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  	tag.room = room - arm * 2 - 6
  	for step, arrow in { [-1] = tag.before, [1] = tag.after } do
  		arrow:set(if step < 0 then "<" else ">", nil, "plain", tagTall - 8, 44)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/GunsmithController.lua fix/thumbs/tree/src/client/UI/GunsmithController.lua
+--- rel80a/src/client/UI/GunsmithController.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/thumbs/tree/src/client/UI/GunsmithController.lua	2026-12-28 10:50:42.136024302 +0000
+@@ -113,6 +113,8 @@
+ 	-- The name being typed; and the letters on their way onto the tape.
+ 	typed = "",
+ 	typing = false,
++	-- When a finger's press on NAME asked for the keys. 0 while they are on their way back, -1 for never.
++	keysAt = -1,
+ 	punch = nil :: any,
+ 	-- How dark the glass is, and where it is going.
+ 	dark = 0,
+@@ -1151,6 +1153,7 @@
+ 	     belongs, and with no wait between, so that it is still the tap that asks for them. ]]
+ 	if state.at == "Name" and state.scheme == "Touch" and (offer() :: any).does then
+ 		follow()
++		state.keysAt = os.clock()
+ 		glass.label.box:CaptureFocus()
+ 	end
+ end
+@@ -1223,6 +1226,7 @@
+ 		glass.label.box:CaptureFocus()
+ 	elseif does == "name" or does == "unname" then
+ 		local text = if does == "name" then trimmed(state.typed) else ""
++		state.keysAt = -1
+ 		glass.label.box:ReleaseFocus()
+ 		if SmithStore:name(state.weaponId, text) then
+ 			UiSound.play(AudioConfig.UI.MenuConfirm)
+@@ -1380,7 +1384,34 @@
+ 	return if ok and typeof(top) == "number" then top / glass.factor else 0
+ end
+ 
++--[[ NAME is pressed twice by many a thumb, and the second press lands beside the tape, which has gone up over the
++     keys by then: that took the keys away as they came. For so long after the first press they come back. ]]
++local TWICE = 0.6
++local BACK_AFTER = 0.1
++
+ function press.typing(on: boolean, enter: boolean?)
++	local since = state.keysAt
++	if
++		not on
++		and not enter
++		and state.open
++		and state.at == "Name"
++		and since > 0
++		and os.clock() - since < TWICE
++	then
++		state.keysAt = 0
++		task.delay(BACK_AFTER, function()
++			if
++				state.open
++				and not state.leaving
++				and state.at == "Name"
++				and state.keysAt == 0
++				and not state.punch
++			then
++				glass.label.box:CaptureFocus()
++			end
++		end)
++	end
+ 	state.typing = on
+ 	if not on then
+ 		-- Also when BACK took the box away: the tape must not hang there without keys the next time.
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/Inventory/Note.lua fix/thumbs/tree/src/client/UI/Inventory/Note.lua
 --- rel80a/src/client/UI/Inventory/Note.lua	2026-12-28 10:32:44.000000000 +0000
-+++ fix/thumbs/tree/src/client/UI/Inventory/Note.lua	2026-12-28 10:41:28.161430471 +0000
-@@ -98,12 +98,12 @@
++++ fix/thumbs/tree/src/client/UI/Inventory/Note.lua	2026-12-28 10:46:50.337414072 +0000
+@@ -5,7 +5,8 @@
+ 
+ 	Somebody who has just bought a gun in the shop asks where it is now. This says it at that moment and in that
+ 	place, and a press on it goes there. It asks for nothing: it goes by itself, takes no highlight from a controller,
+-	and only its own strip can be pressed. It hangs under the place of the lobby's clock.
++	and only its own strip can be pressed. It hangs under the place of the lobby's clock, and on a screen that is
++	touched where it covers nothing that is pressed there (UI/FreeSpot).
+ ]]
+ 
+ local Players = game:GetService("Players")
+@@ -16,10 +17,12 @@
+ local AudioConfig = require(Shared.Config.AudioConfig)
+ local UITheme = require(Shared.Config.UITheme)
+ 
++local FreeSpot = require(script.Parent.Parent.FreeSpot)
+ local Paper = require(script.Parent.Parent.Gunsmith.Paper)
+ local SafeArea = require(script.Parent.Parent.SafeArea)
+ local ScaleLayer = require(script.Parent.Parent.ScaleLayer)
+ local ShopTag = require(script.Parent.Parent.ShopTag)
++local TouchLayout = require(script.Parent.Parent.TouchLayout)
+ local UiMotion = require(script.Parent.Parent.UiMotion)
+ local UiSound = require(script.Parent.Parent.UiSound)
+ local Widgets = require(script.Parent.Parent.Widgets)
+@@ -27,7 +30,8 @@
+ local FONT = UITheme.Font
+ local SMITH = UITheme.Gunsmith
+ 
+-local STAYS = 6
++-- Two lines to read and one press: no longer than that, because it lies on a page that is being used.
++local STAYS = 4
+ local TALL = 60
+ local WIDEST = 430
+ local COMES = TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+@@ -98,13 +102,18 @@
  
  function Note.place(self: any)
  	local wide = SafeArea.usable(self.gui)
@@ -79,10 +407,17 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  	self.button.Size = UDim2.fromOffset(across, TALL)
  	-- Under the clock, and under Roblox's own bar where the screen stands upright.
 -	local top = math.max(insets.titleSafeY, SMITH.ClockTall + 4, insets.top - edges.top + 4)
+-	self.home = UDim2.new(0.5, 0, 0, top)
 +	local top = math.max(insets.titleSafeY, SMITH.ClockTall + 4, insets.top + 4)
- 	self.home = UDim2.new(0.5, 0, 0, top)
++	local x = math.floor(wide * 0.5 + 0.5)
++	if TouchLayout.now().touch then
++		-- Where it takes nothing away that is pressed, and as few words as can be.
++		x, top = FreeSpot.find(self.gui, across, TALL, top)
++	end
++	self.home = UDim2.new(0, x, 0, top)
  	self.button.Position = self.home
  	self.title.Position = UDim2.fromOffset(14, 7)
+ 	self.title.Size = UDim2.fromOffset(across - 104, 18)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/InventoryController.lua fix/thumbs/tree/src/client/UI/InventoryController.lua
 --- rel80a/src/client/UI/InventoryController.lua	2026-12-28 10:32:44.000000000 +0000
 +++ fix/thumbs/tree/src/client/UI/InventoryController.lua	2026-12-28 10:41:28.133474692 +0000
@@ -143,6 +478,152 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  		badge = badge,
  		primary = primary,
  		secondary = secondary,
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/MenuParty.lua fix/thumbs/tree/src/client/UI/MenuParty.lua
+--- rel80a/src/client/UI/MenuParty.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/thumbs/tree/src/client/UI/MenuParty.lua	2026-12-28 10:46:50.341409938 +0000
+@@ -53,11 +53,14 @@
+ local Trove = require(Shared.Util.Trove)
+ local UITheme = require(Shared.Config.UITheme)
+ 
++local FreeSpot = require(script.Parent.FreeSpot)
+ local GamepadFocus = require(script.Parent.GamepadFocus)
+ local Glyph = require(script.Parent.Glyph)
+ local LobbyClock = require(script.Parent.LobbyClock)
+ local PartyFace = require(script.Parent.PartyFace)
++local SafeArea = require(script.Parent.SafeArea)
+ local ScaleLayer = require(script.Parent.ScaleLayer)
++local TouchLayout = require(script.Parent.TouchLayout)
+ local UiMotion = require(script.Parent.UiMotion)
+ local UiSound = require(script.Parent.UiSound)
+ local Widgets = require(script.Parent.Widgets)
+@@ -96,6 +99,12 @@
+ local CARD_FACE = 60
+ local CARD_BUTTON = 60
+ local CARD_TOP = 14
++-- The same card on a phone: one line, because there is no page there with room for two.
++local CARD_LOW = 72
++local CARD_LOW_FACE = 48
++local CARD_LOW_BUTTON = 104
++-- A page that has just opened is asked again after this: it is laid out then, and has come to rest.
++local SETTLES = 0.4
+ local NOTICE_HEIGHT = 58
+ -- Over a map vote, whose first words start 67 px down on a computer.
+ local NOTICE_HEIGHT_VOTE = 46
+@@ -640,6 +649,12 @@
+ 		height = height,
+ 		face = face,
+ 		name = name,
++		words = words,
++		join = join,
++		no = no,
++		x = 0,
++		spotFor = "",
++		spotAt = 0,
+ 		keys = {
+ 			{ sign = joinKey, code = Enum.KeyCode.ButtonX },
+ 			{ sign = noKey, code = Enum.KeyCode.ButtonY },
+@@ -662,8 +677,40 @@
+ 	end)
+ end
+ 
++-- One line on a phone, and two on everything larger.
++local function shapeCard(low: boolean)
++	if card.low == low then
++		return
++	end
++	card.low = low
++	local face = if low then CARD_LOW_FACE else CARD_FACE
++	local pad = if low then (CARD_LOW - CARD_LOW_FACE) / 2 else CARD_PAD
++	card.height = if low then CARD_LOW else CARD_PAD * 2 + CARD_FACE + 14 + CARD_BUTTON
++	card.face:resize(face)
++	card.face.frame.Position = UDim2.fromOffset(pad, pad)
++	local left = pad + face + (if low then 10 else 16)
++	local right = if low then CARD_LOW_BUTTON * 2 + 8 * 3 else CARD_PAD
++	card.name.TextSize = if low then TEXT.Large else TEXT.Heading
++	card.name.Position = UDim2.fromOffset(left, if low then 12 else CARD_PAD + 2)
++	card.name.Size = UDim2.new(1, -left - right, 0, if low then 26 else 32)
++	card.words.TextSize = if low then TEXT.Small else TEXT.Large - 2
++	card.words.Position = UDim2.fromOffset(left, if low then 38 else CARD_PAD + 36)
++	card.words.Size = UDim2.new(1, -left - right, 0, if low then 20 else 22)
++	for index, button in { card.join, card.no } do
++		if low then
++			button.Position = UDim2.new(1, -(CARD_LOW_BUTTON + 8) * (3 - index), 0, 8)
++			button.Size = UDim2.fromOffset(CARD_LOW_BUTTON, CARD_LOW - 16)
++		else
++			button.Position =
++				UDim2.new((index - 1) / 2, if index == 1 then CARD_PAD else 5, 1, -CARD_PAD - CARD_BUTTON)
++			button.Size = UDim2.new(0.5, -CARD_PAD - 5, 0, CARD_BUTTON)
++		end
++	end
++end
++
+ --[[ Where the card hangs: at the top in the middle, or under the lobby's clock while
+-     that is there. And no wider than the screen it is on. ]]
++     that is there. And no wider than the screen it is on. On a phone it goes where it
++     takes the least away from the page that is open (UI/FreeSpot), and never the way out. ]]
+ function MenuParty:_place()
+ 	if not card or not card.gui.Enabled then
+ 		return
+@@ -682,19 +729,38 @@
+ 		width = CARD_WIDTH
+ 	end
+ 	local tall = if state.vote then NOTICE_HEIGHT_VOTE else NOTICE_HEIGHT
++	local screen, x = TouchLayout.now(), 0
++	shapeCard(screen.touch and screen.short)
++	if screen.touch and screen.short and not state.vote then
++		local both = if not card.frame.Visible
++			then tall
++			else card.height + (if card.notice.Visible then 10 + tall else 0)
++		local now = os.clock()
++		local key = string.format("%s %d %d %d", FreeSpot.page(card.gui), top, width, both)
++		if card.spotFor ~= key then
++			card.spotFor, card.spotAt = key, now + SETTLES
++			card.spotX, card.spotTop = FreeSpot.find(card.gui, width, both, top)
++		elseif card.spotAt > 0 and now >= card.spotAt then
++			card.spotAt = 0
++			card.spotX, card.spotTop = FreeSpot.find(card.gui, width, both, top)
++		end
++		x, top = card.spotX - math.floor(SafeArea.usable(card.gui) / 2 + 0.5), card.spotTop
++	end
+ 	if
+ 		card.top ~= top
+ 		or card.width ~= width
+ 		or card.tall ~= tall
++		or card.x ~= x
++		or card.shaped ~= card.low
+ 		or card.noticeUnder ~= card.frame.Visible
+ 	then
+-		card.tall = tall
++		card.tall, card.x, card.shaped = tall, x, card.low
+ 		card.noticeFace:resize(tall - 16)
+ 		card.top, card.width, card.noticeUnder = top, width, card.frame.Visible
+-		card.frame.Position = UDim2.new(0.5, 0, 0, top)
++		card.frame.Position = UDim2.new(0.5, x, 0, top)
+ 		card.frame.Size = UDim2.fromOffset(width, card.height)
+ 		card.notice.Position =
+-			UDim2.new(0.5, 0, 0, top + (if card.frame.Visible then card.height + 10 else 0))
++			UDim2.new(0.5, x, 0, top + (if card.frame.Visible then card.height + 10 else 0))
+ 		card.notice.Size = UDim2.fromOffset(width, tall)
+ 	end
+ end
+@@ -702,14 +768,14 @@
+ -- Down into its place, or simply there with motion turned down.
+ local function drop(frame: Frame, y: number)
+ 	if UiMotion.isReduced() then
+-		frame.Position = UDim2.new(0.5, 0, 0, y)
++		frame.Position = UDim2.new(0.5, card.x, 0, y)
+ 		return
+ 	end
+-	frame.Position = UDim2.new(0.5, 0, 0, y - DROP)
++	frame.Position = UDim2.new(0.5, card.x, 0, y - DROP)
+ 	TweenService:Create(
+ 		frame,
+ 		TweenInfo.new(DROP_TIME, Enum.EasingStyle.Quart, Enum.EasingDirection.Out),
+-		{ Position = UDim2.new(0.5, 0, 0, y) }
++		{ Position = UDim2.new(0.5, card.x, 0, y) }
+ 	):Play()
+ end
+ 
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/PauseController.lua fix/thumbs/tree/src/client/UI/PauseController.lua
 --- rel80a/src/client/UI/PauseController.lua	2026-12-28 10:32:44.000000000 +0000
 +++ fix/thumbs/tree/src/client/UI/PauseController.lua	2026-12-28 10:42:23.176160448 +0000
@@ -512,3 +993,282 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/s
  	FooterHeight = 40,
  	CloseWidth = 84,
  
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenes/fix_cards_aside.luau fix/thumbs/tree/tests/rig/scenes/fix_cards_aside.luau
+--- rel80a/tests/rig/scenes/fix_cards_aside.luau	1970-01-01 00:00:00.000000000 +0000
++++ fix/thumbs/tree/tests/rig/scenes/fix_cards_aside.luau	2026-12-28 10:52:04.886280894 +0000
+@@ -0,0 +1,118 @@
++--[[
++	fix_cards_aside — a card that comes by itself and the page it comes to. On a phone an invitation to a party lies on
++	no way out, on no button of Roblox and on no lobby clock, on the menu and on every page: < BACK and CLOSE are pressed
++	with it on the screen. JOIN and NOT NOW are a thumb large and on the glass. Everywhere IN YOUR INVENTORY is gone
++	after four seconds, and where the glass is touched it covers nothing that is pressed.
++]]
++
++guns()
++local Menu = menu()
++local PHONE = DEVICE.touch and DEVICE.h < 500
++local OUT = { Back = true, Close = true }
++
++local function invite(by)
++	hear("PartyState", {
++		inParty = false,
++		host = "",
++		members = {},
++		ready = {},
++		invited = {},
++		mode = if by then "Classic" else "",
++		code = "",
++		invitedBy = by or "",
++	})
++end
++local function rect(object)
++	local x, y, w, h = absolute(object)
++	return { x, y, x + w, y + h }
++end
++local function over(a, b): boolean
++	return a[1] < b[3] - 0.5 and b[1] < a[3] - 0.5 and a[2] < b[4] - 0.5 and b[2] < a[4] - 0.5
++end
++
++local card = playerGui.FL_PartyInvite
++local function asked(screen, tag: string)
++	invite("Moth")
++	run(1.2)
++	local frame = card:FindFirstChild("Join", true).Parent
++	if not expect(card.Enabled and frame.Visible, "%s: the invitation is there", tag) then
++		return
++	end
++	SHOT(tag)
++	checkFingers(card, tag .. ", invitation")
++	checkGlass(card, tag .. ", invitation")
++	if not PHONE then
++		return
++	end
++	local mine = rect(frame)
++	for _, entry in buttons(screen) do
++		if OUT[entry.object.Name] then
++			expect(not over(mine, entry.rect), "%s: the invitation lies on %s", tag, entry.object.Name)
++		end
++	end
++end
++
++asked(playerGui.FL_MainMenu, "menu")
++invite()
++run(0.5)
++for _, page in
++	{
++		{ "Season", "FL_Season" },
++		{ "Inventory", "FL_Inventory" },
++		{ "Shop", "FL_Shop" },
++		{ "AbilityPanel", "FL_Abilities_Panel" },
++		{ "Career", "FL_Career" },
++		{ "Leaderboard", "FL_Leaderboard" },
++		{ "Settings", "FL_Settings" },
++		{ "Gunsmith", "FL_Gunsmith" },
++	}
++do
++	local panel, screen = Registry.find(page[1] .. "Controller"), playerGui:FindFirstChild(page[2])
++	if page[1] == "Season" and not Menu:spot("Season")[1] then
++		continue
++	end
++	panel:open()
++	run(2)
++	asked(screen, page[1])
++	if PHONE then
++		local out = screen:FindFirstChild("Back", true) or screen:FindFirstChild("Close", true)
++		tap(out)
++		run(1.5)
++		expect(not panel:isOpen(), "%s: the way out works with an invitation there", page[1])
++	end
++	invite()
++	run(0.3)
++	if panel:isOpen() then
++		panel:close()
++	end
++	run(1)
++end
++
++-- The clock of the lobby and the invitation at once, over a page.
++if PHONE then
++	round({ phase = "Lobby" })
++end
++
++local note = playerGui.FL_InventoryNote
++local own = require(moduleAt("client/UI/Inventory/Own"))
++for _, over_ in { "menu", "Shop" } do
++	local shop = Registry.find("ShopController")
++	if over_ == "Shop" then
++		shop:open()
++		run(1.5)
++	end
++	own.arrived:fire("Weapons", { "M4A1" }, false)
++	run(1)
++	if expect(note.Enabled, "%s: the line says where the gun is", over_) then
++		SHOT(over_ .. "_note")
++		local mine = rect(note:FindFirstChild("Go", true))
++		if DEVICE.touch then
++			for _, entry in buttons(if over_ == "Shop" then playerGui.FL_Shop else playerGui.FL_MainMenu) do
++				expect(not over(mine, entry.rect), "%s: the line lies on %s", over_, entry.object.Name)
++			end
++		end
++		run(3.6)
++		expect(not note.Enabled, "%s: and it is gone after four seconds", over_)
++	end
++	run(4)
++end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenes/fix_name_keys.luau fix/thumbs/tree/tests/rig/scenes/fix_name_keys.luau
+--- rel80a/tests/rig/scenes/fix_name_keys.luau	1970-01-01 00:00:00.000000000 +0000
++++ fix/thumbs/tree/tests/rig/scenes/fix_name_keys.luau	2026-12-28 10:52:51.258760647 +0000
+@@ -0,0 +1,66 @@
++--[[
++	fix_name_keys — NAME at the workbench under a finger: the first press brings the keys, on phones and tablets, and a
++	thumb that presses twice does not take them away again. A press beside the tape a moment later does, as everywhere.
++]]
++
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local UserInputService = game:GetService("UserInputService")
++-- What the server lays out when no file is there.
++local folder = ReplicatedStorage:FindFirstChild("FL_Gunsmith")
++	or newInstance("Folder", "FL_Gunsmith", ReplicatedStorage)
++for _, names in { require(moduleAt("shared/Util/PartBlocks")), require(moduleAt("shared/Util/BenchBlocks")) } do
++	for _, name in names.names do
++		if not folder:FindFirstChild(name) then
++			names.build(name).Parent = folder
++		end
++	end
++end
++
++menu({ level = 30, owned = { M4A1 = true } })
++if not DEVICE.touch then
++	return
++end
++local Bench = Registry.find("GunsmithController")
++Bench:open("M4A1")
++run(3)
++local front = playerGui.FL_Gunsmith.Scaled.Front
++local tape = front:FindFirstChild("Name")
++local box = front.Label:FindFirstChild("Name", true)
++
++-- A quick press on that place of the glass, whatever lies there by then.
++local function press(x: number, y: number)
++	drag({ x, y }, 0, 0, 0.05)
++end
++local x, y, w, h = absolute(tape)
++x, y = x + w / 2, y + h / 2
++
++for turn = 1, 2 do
++	tap(tape)
++	run(0.1)
++	expect(box:IsFocused(), "the first press on NAME brings the keys (%d)", turn)
++	press(x, y)
++	run(0.7)
++	expect(Bench:isOpen() and front.Label.Visible, "a second press leaves the tape there (%d)", turn)
++	expect(box:IsFocused(), "and the keys as well (%d)", turn)
++	expect(UserInputService.OnScreenKeyboardVisible, "which are on the glass (%d)", turn)
++	local _, top, _, tall = absolute(front.Label)
++	expect(top + tall <= DEVICE.h - UserInputService.OnScreenKeyboardSize.Y, "with the tape over them (%d)", turn)
++	if turn == 1 then
++		SHOT("keys")
++	end
++	press(x, y)
++	run(0.7)
++	expect(not box:IsFocused(), "a press beside it a moment later puts them away (%d)", turn)
++	tap(front.Back)
++	run(1.5)
++	expect(Bench:isOpen() and not front.Label.Visible, "and < BACK leads to the bench (%d)", turn)
++end
++
++-- Straight back again: nobody is asked to type on a bench they have left.
++tap(tape)
++run(0.1)
++tap(front.Back)
++run(1)
++expect(not box:IsFocused() and not front.Label.Visible, "< BACK right after NAME takes the keys along")
++Bench:close()
++run(1)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenes/fix_thumbs.luau fix/thumbs/tree/tests/rig/scenes/fix_thumbs.luau
+--- rel80a/tests/rig/scenes/fix_thumbs.luau	1970-01-01 00:00:00.000000000 +0000
++++ fix/thumbs/tree/tests/rig/scenes/fix_thumbs.luau	2026-12-28 10:52:51.329459483 +0000
+@@ -0,0 +1,83 @@
++--[[
++	fix_thumbs — what a thumb presses in a round, and what Roblox's own bar leaves free, on phones and tablets.
++
++	The pause button is as large as a thumb and its picture is not; it lies clear of the people's button and of Roblox's.
++	Where Roblox's bar ends is the same whether it counts from the glass or from inside the notch (`topbar=safe` is the
++	second; a scene runs with one of them, so the numbers are written down here). In the list of PAUSE nothing of the
++	round shows through the words. A press on a loadout that is not picked picks it and asks for no keys.
++	The sizes on the pages of the menu are the scene `touch`.
++]]
++
++local DISK = 30 -- how large the pause button is drawn on a phone, in points
++guns()
++menu()
++local Safe = require(moduleAt("client/UI/SafeArea"))
++local Scale = require(moduleAt("client/UI/ScaleLayer"))
++if DEVICE.touch then
++	-- Roblox's two buttons end 154 points from the corner inside the notch, and that is what the pages begin after.
++	local left = Safe.read().left * Scale.getFactor()
++	expect(math.abs(left - 154) < 2, "Roblox's buttons end at 154, and its bar is read as if they did at %d", left)
++
++	local inv = Registry.find("InventoryController")
++	inv:open("Loadout")
++	run(1.5)
++	local cards = playerGui.FL_Inventory:FindFirstChild("Cards", true)
++	local box, picked = nil, nil
++	for index = 1, 3 do
++		local card = cards["Card" .. index]
++		local title = card:FindFirstChild("Title", true)
++		if title.Visible then
++			picked = index
++		elseif not box then
++			box = card
++		end
++	end
++	expect(picked == 1 and box ~= nil, "the name can be written on the card that is picked, and on no other")
++	if box then
++		tap(box)
++		run(0.4)
++		local typed = game:GetService("UserInputService"):GetFocusedTextBox()
++		expect(typed == nil, "a press on another loadout asks for no keys")
++		expect(box:FindFirstChild("Title", true).Visible, "and picks it")
++	end
++	inv:close()
++	run(1)
++end
++
++round({ wave = 6, throwable = "Molotov", health = "Medkit", pills = "PainPills" })
++run(3)
++if DEVICE.touch then
++	local press = buttons(playerGui.FL_PauseButton)[1]
++	local r = press.rect
++	expect(r[3] - r[1] >= 44 and r[4] - r[2] >= 44, "PAUSE takes a press on %d x %d points", r[3] - r[1], r[4] - r[2])
++	checkFingers(playerGui.FL_PauseButton, "pause button")
++	for _, other in buttons(playerGui.FL_PeopleButton) do
++		local o = other.rect
++		expect(o[3] <= r[1] or o[1] >= r[3] or o[4] <= r[2] or o[2] >= r[4], "and lies clear of the people's button")
++	end
++	if DEVICE.h < 500 then
++		local face = press.object:FindFirstChild("Face")
++		local _, _, w = absolute(face or press.object)
++		expect(math.abs(w - DISK) < 1, "it is drawn as small as before: %d", w)
++	end
++end
++SHOT("round")
++local pause = Registry.find("PauseController")
++pause:open()
++run(1)
++checkFingers(playerGui.FL_Pause, "pause")
++SHOT("pause")
++if DEVICE.touch then
++	for _, entry in buttons(playerGui.FL_Pause) do
++		if entry.object.Name ~= "Close" and entry.object.Name ~= "Resume" and entry.object.BackgroundTransparency < 1 then
++			expect(
++				entry.object.BackgroundTransparency < 0.05,
++				"%s lets %d%% of the round through",
++				entry.object.Name,
++				entry.object.BackgroundTransparency * 100
++			)
++		end
++	end
++end
++pause:close()
++run(0.5)

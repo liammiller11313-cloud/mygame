@@ -458,9 +458,39 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
 +end
 +
 +return Later
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/LoadoutController.lua fix/menu/tree/src/client/UI/LoadoutController.lua
+--- rel80a/src/client/UI/LoadoutController.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/menu/tree/src/client/UI/LoadoutController.lua	2026-12-28 10:52:48.513573786 +0000
+@@ -689,7 +689,8 @@
+ 		status.Text = if current then "EQUIPPED" elseif pass then "YOUR PACK" else ""
+ 		status.TextColor3 = if current then COLOR.Accent else COLOR.TextDim
+ 	elseif pass then
+-		status.Text = "PASS · " .. PassConfig.format(pass.robux)
++		local passStore = Registry.find("PassController")
++		status.Text = "PASS · " .. (if passStore then passStore:priceText(pass.id) else PassConfig.format(pass.robux))
+ 	else
+ 		status.Text = if price then "LOCKED · " .. EconomyConfig.format(price) else "LOCKED"
+ 	end
+@@ -789,6 +790,16 @@
+ 		     profile is still loading, which correctly lists nothing code-only
+ 		     rather than guessing. ]]
+ 		local candidates = LoadoutConfig.candidates(slot, if store then store:getOwned() else nil)
++		-- A pass that is off sale is not offered: nor are its weapons, to somebody who does not have them.
++		local passStore = Registry.find("PassController")
++		for index = #candidates, 1, -1 do
++			local pass = PassConfig.forWeapon(candidates[index])
++			if pass and passStore and not passStore:isOffered(pass.id) then
++				if not (store and store:owns(candidates[index])) then
++					table.remove(candidates, index)
++				end
++			end
++		end
+ 		--[[ What is yours comes first, and before that what came with a game pass. Those four have no
+ 		     row in the shop's catalogue, so they stood at the very end, under thirty locked guns, and
+ 		     whoever had paid for them looked for them in vain. ]]
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/MainMenuController.lua fix/menu/tree/src/client/UI/MainMenuController.lua
 --- rel80a/src/client/UI/MainMenuController.lua	2026-12-28 10:32:44.000000000 +0000
-+++ fix/menu/tree/src/client/UI/MainMenuController.lua	2026-12-28 10:42:49.215980239 +0000
++++ fix/menu/tree/src/client/UI/MainMenuController.lua	2026-12-28 10:46:51.565603397 +0000
 @@ -455,7 +455,7 @@
  	pickedBy = "",
  }
@@ -470,13 +500,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  
  local restore = {
  	--[[ Owned here, written by FreeCursor — these screens nest, so a shared slot
-@@ -1586,7 +1586,14 @@
+@@ -1586,7 +1586,15 @@
  	read off it after that call, which is what moves it.
  ]]
  local function updateFlicker(now: number)
 +	-- Not while the lights come on and not beside the bulb's own: three changes in any second are the most there may be.
 +	if state.intro:isPlaying() or state.intro:level() < 0.8 then
 +		flicker.nextAt = math.max(flicker.nextAt, now + 1)
++		flicker.endsAt = math.min(flicker.endsAt, now)
 +	end
  	local resting = flicker:alphaAt(now)
 +	if now < flicker.endsAt then
@@ -485,7 +516,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  	local light, rule = state.intro:fixture(resting, now < flicker.endsAt)
  	if state.lightShown ~= light then
  		state.lightShown = light
-@@ -3005,6 +3012,12 @@
+@@ -3005,6 +3013,12 @@
  		holder.Selectable = not definition.soon
  
  		if not definition.soon then
@@ -500,19 +531,78 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  				UiSound.play(AudioConfig.UI.MenuConfirm)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/MenuBackdrop.lua fix/menu/tree/src/client/UI/MenuBackdrop.lua
 --- rel80a/src/client/UI/MenuBackdrop.lua	2026-12-28 10:32:44.000000000 +0000
-+++ fix/menu/tree/src/client/UI/MenuBackdrop.lua	2026-12-28 10:42:49.204975628 +0000
-@@ -500,6 +500,11 @@
++++ fix/menu/tree/src/client/UI/MenuBackdrop.lua	2026-12-28 10:46:51.561451877 +0000
+@@ -82,9 +82,13 @@
+ 	    hold(level)            pinned — the splash is still up
+ 	    strike(flicks, on, r)  scripted flicks, then a ramp up to full
+ 	    ignite(seconds)        from wherever it is, up to full
+-	    powerDown(s, floor)    two dips, then down to the floor, and it stays
++	    powerDown(s, floor)    a dip, then down to the floor, and it stays
+ 	    blink(level, seconds)  one dip laid OVER whatever it is doing
+ 
++	Nothing here changes more than three times in any second, together with the
++	title over it (tests/rig/scenes/fix_menu_light.luau): a whole screen that
++	flickers faster can hurt somebody.
++
+ 	A strike or an ignite that reaches full hands the bulb back to itself and
+ 	re-arms the stutter and the brown-out exactly as setActive does, so the
+ 	first thing after the lights come on is a steady bulb. While a program is
+@@ -129,14 +133,13 @@
+      the stutter at the bottom of a brown-out used to reach 0.03. ]]
+ local LEVEL_FLOOR = 0.04
+ 
+---[[ powerDown's shape. Two dips, each {at, length, depth} as fractions of the
++--[[ powerDown's shape. A dip, {at, length, depth} as fractions of the
+      power-down's own length and of the level it started from, then a sag from
+      DOWN_EASE_FROM of the way through to the floor. Never below DOWN_FLOOR,
+      whatever floor is asked for: lights going out for a round are a
+      transition, not a blackout (UITheme.LastTen.PowerFloor is the same rule). ]]
+ local DOWN_DIPS = table.freeze({
+ 	table.freeze({ 0, 0.10, 0.35 }),
+-	table.freeze({ 0.28, 0.08, 0.2 }),
+ })
+ local DOWN_EASE_FROM = 0.5
+ local DOWN_FLOOR = 0.15
+@@ -190,6 +193,8 @@
+ 	-- The blink, which is an overlay rather than a mode.
+ 	blinkUntil = 0,
+ 	blinkLevel = 1,
++	-- When the title last flickered (MenuBackdrop:wait).
++	titleAt = -math.huge,
+ }
+ 
+ -- ── build ───────────────────────────────────────────────────────────────────
+@@ -500,6 +505,12 @@
  	return state.level
  end
  
 +-- The title over it has just flickered: the bulb does not for so long, or the two would be one flicker.
 +function MenuBackdrop:wait(seconds: number)
++	program.titleAt = state.clock
 +	bulb:wait(state.clock, seconds)
 +end
 +
  --[[ Pins the bulb at `level` — not even the breath moves it — until the next
       call. The menu holds it nearly dark while the splash is up, so the title has
       something to switch on. ]]
+@@ -553,12 +564,14 @@
+ 	The one call that does not replace the program. A blink is a jolt of the
+ 	same light, not a new way of lighting it — so a pull during a power-down
+ 	dips the dark rather than switching the room back on. Nothing under
+-	setSteady.
++	setSteady. `idly`: nobody pressed anything, so not within a second of the
++	light's own flicker or the title's.
+ ]]
+-function MenuBackdrop:blink(level: number, seconds: number)
+-	if state.steady then
++function MenuBackdrop:blink(level: number, seconds: number, idly: boolean?)
++	if state.steady or (idly and state.clock - math.max(bulb.stutterUntil, program.titleAt) < 1) then
+ 		return
+ 	end
++	bulb:wait(state.clock, 1 + seconds)
+ 	program.blinkLevel = math.clamp(tonumber(level) or 1, 0, 1)
+ 	program.blinkUntil = state.clock + math.max(tonumber(seconds) or 0, 0)
+ 	refresh()
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/MenuCinema.lua fix/menu/tree/src/client/UI/MenuCinema.lua
 --- rel80a/src/client/UI/MenuCinema.lua	2026-12-28 10:32:44.000000000 +0000
 +++ fix/menu/tree/src/client/UI/MenuCinema.lua	2026-12-28 10:43:08.249453796 +0000
@@ -661,6 +751,126 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  		)
  		callController("MenuBackdrop", "strike", LIGHTS.IntroFlicks, LIGHTS.IntroOnAt, LIGHTS.IntroRamp)
  	else
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/MenuOutside.lua fix/menu/tree/src/client/UI/MenuOutside.lua
+--- rel80a/src/client/UI/MenuOutside.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/menu/tree/src/client/UI/MenuOutside.lua	2026-12-28 10:47:00.934493887 +0000
+@@ -328,7 +328,7 @@
+ 		self.nextDip += 1
+ 		local backdrop = Registry.find("MenuBackdrop")
+ 		if backdrop and typeof(backdrop.blink) == "function" then
+-			pcall(backdrop.blink, backdrop, dip[2], dip[3])
++			pcall(backdrop.blink, backdrop, dip[2], dip[3], true)
+ 		end
+ 	end
+ 
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/PassController.lua fix/menu/tree/src/client/UI/PassController.lua
+--- rel80a/src/client/UI/PassController.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/menu/tree/src/client/UI/PassController.lua	2026-12-28 10:50:10.988075629 +0000
+@@ -5,6 +5,13 @@
+ 	Deliberately the thinnest controller in the game. It holds three facts per
+ 	pass and asks the server for a prompt; it decides nothing.
+ 
++	── AND WHAT ONE COSTS ───────────────────────────────────────────────────────
++	Roblox owns the price, and a pass can be off sale: neither is ours to write
++	down. Roblox is asked for both as the game starts, once, and the answer is
++	kept. Nothing waits for it: until it comes, and when it never does, the
++	price is PassConfig's and the pass is for sale. A pass that is off sale is
++	not offered, except to whoever owns it, who still finds it as theirs.
++
+ 	── WHY "KNOWN" IS A SEPARATE FLAG ───────────────────────────────────────────
+ 	The obvious mirror is `owned[id] = true/false`, which collapses two very
+ 	different states into one. PassService's ownership check is a web call that
+@@ -17,10 +24,12 @@
+ 	row, and the shop branches on it. See ShopController.passStatus.
+ ]]
+ 
++local MarketplaceService = game:GetService("MarketplaceService")
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ 
+ local Shared = ReplicatedStorage:WaitForChild("Shared")
+ local PassConfig = require(Shared.Config.PassConfig)
++local EngineCompat = require(Shared.Util.EngineCompat)
+ local Registry = require(Shared.Util.Registry)
+ local Remotes = require(Shared.Net.Remotes)
+ local Signal = require(Shared.Util.Signal)
+@@ -28,12 +37,20 @@
+ 
+ local PassController = {}
+ 
++-- false: the prices are PassConfig's and every pass is for sale, as it was.
++PassController.AskRoblox = true
++-- A call that fails is made again after so many seconds, and after the last of them no more.
++local ASK_AGAIN = table.freeze({ 5, 30 })
++
+ local trove = Trove.new()
+ 
+ -- passes[id] = { owns: boolean, known: boolean }
+ local passes: { [string]: { owns: boolean, known: boolean } } = {}
+ 
+---[[ Fired whenever the server's answer changes, so the shop can redraw without
++-- What Roblox said: sales[id] = { robux: number?, offSale: boolean }
++local sales: { [string]: { robux: number?, offSale: boolean } } = {}
++
++--[[ Fired whenever the server's answer changes, or Roblox has said what a pass costs, so the shop can redraw without
+      polling. The only reason this file has a signal at all. ]]
+ PassController.changed = Signal.new()
+ 
+@@ -49,11 +66,42 @@
+ 	return entry ~= nil and entry.known == true
+ end
+ 
++-- What it costs, as it is written on the tag.
++function PassController:priceText(passId: string): string
++	local pass, sale = PassConfig.get(passId), sales[passId]
++	return PassConfig.format(if sale and sale.robux then sale.robux elseif pass then pass.robux else 0)
++end
++
++-- Whether it is shown at all: it is for sale, or it is theirs.
++function PassController:isOffered(passId: string): boolean
++	local sale = sales[passId]
++	return self:owns(passId) or not (sale and sale.offSale)
++end
++
++-- Yields for as long as Roblox takes.
++local function askPrice(pass: PassConfig.Pass)
++	local getInfo = EngineCompat.method(MarketplaceService, "GetProductInfoAsync", "GetProductInfo")
++	for try = 0, #ASK_AGAIN do
++		if try > 0 then
++			task.wait(ASK_AGAIN[try])
++		end
++		local ok, info = pcall(getInfo, MarketplaceService, pass.gamePassId, Enum.InfoType.GamePass)
++		if ok and typeof(info) == "table" then
++			sales[pass.id] = {
++				robux = if typeof(info.PriceInRobux) == "number" then info.PriceInRobux else nil,
++				offSale = info.IsForSale == false,
++			}
++			PassController.changed:fire()
++			return
++		end
++	end
++end
++
+ --[[ Asks the server to put Roblox's purchase prompt on screen. Refused locally
+      for a pass that is not in the catalogue or one already owned, so the common
+      mistakes never reach the wire; everything else is the server's call. ]]
+ function PassController:promptPurchase(passId: string): boolean
+-	if not PassConfig.get(passId) or self:owns(passId) then
++	if not PassConfig.get(passId) or self:owns(passId) or not self:isOffered(passId) then
+ 		return false
+ 	end
+ 	Remotes.Event.RequestPassPurchase:FireServer(passId)
+@@ -81,6 +129,11 @@
+ 		end
+ 		PassController.changed:fire()
+ 	end)
++	if PassController.AskRoblox then
++		for _, pass in PassConfig.Passes do
++			task.spawn(askPrice, pass)
++		end
++	end
+ end
+ 
+ function PassController:destroy()
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/SeasonController.lua fix/menu/tree/src/client/UI/SeasonController.lua
 --- rel80a/src/client/UI/SeasonController.lua	2026-12-28 10:32:44.000000000 +0000
 +++ fix/menu/tree/src/client/UI/SeasonController.lua	2026-12-28 10:36:42.646957409 +0000
@@ -748,6 +958,124 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  end
  
  function SeasonController:destroy()
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/ShopController.lua fix/menu/tree/src/client/UI/ShopController.lua
+--- rel80a/src/client/UI/ShopController.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/menu/tree/src/client/UI/ShopController.lua	2026-12-28 10:50:00.993468474 +0000
+@@ -375,6 +375,27 @@
+ 	return Registry.find("PassController")
+ end
+ 
++-- The passes there are to look at: not one that is off sale, unless it is theirs.
++local function offeredPasses(): { any }
++	local store, out = passes(), {}
++	for _, pass in PassConfig.Passes do
++		if not store or store:isOffered(pass.id) then
++			table.insert(out, pass)
++		end
++	end
++	return out
++end
++
++-- The tabs that have something in them.
++local function categories(): { string }
++	local out = table.clone(EconomyConfig.Categories)
++	local at = table.find(out, PASS_CATEGORY)
++	if at and #offeredPasses() == 0 then
++		table.remove(out, at)
++	end
++	return out
++end
++
+ --[[ The PassConfig entry `state.selected` names, or nil for a weapon. One
+      lookup, so nothing else in the file has to know that the two catalogues
+      share an id space by not overlapping. ]]
+@@ -402,7 +423,7 @@
+ 	if not store:isKnown(pass.id) then
+ 		return "CHECKING…", COLOR.TextDim, false
+ 	end
+-	return PassConfig.format(pass.robux), COLOR.Accent, true
++	return store:priceText(pass.id), COLOR.Accent, true
+ end
+ 
+ --[[ The name to print for a catalogue entry: the weapon's own if it is real,
+@@ -687,8 +708,9 @@
+ 	local yours = isYours(state.selected)
+ 	local pass = selectedPass()
+ 	local price = EconomyConfig.priceOf(state.selected)
++	local passStore = passes()
+ 	local text = if pass
+-		then PassConfig.format(pass.robux)
++		then (if passStore then passStore:priceText(pass.id) else PassConfig.format(pass.robux))
+ 		elseif price == nil then "SOON"
+ 		elseif price <= 0 then "FREE"
+ 		else EconomyConfig.format(price)
+@@ -883,13 +905,23 @@
+ end
+ 
+ local function renderCategory(category: string)
++	local shown = categories()
++	category = if table.find(shown, category) then category else shown[1]
+ 	state.category = category
++	for _, tab in tabs do
++		local index = table.find(shown, tab.category)
++		tab.button.Visible = index ~= nil
++		if index then
++			tab.button.Size = UDim2.new(1 / #shown, 0, 1, 0)
++			tab.button.Position = UDim2.new((index - 1) / #shown, 0, 0, 0)
++		end
++	end
+ 	--[[ The one place the two catalogues meet. The rack needs an `id` and a name
+ 	     and a PassConfig entry has both, so a pass hangs on the same kind of hook
+ 	     as a rifle — only where the list comes from differs, and statusOf already
+ 	     knows how to price each. ]]
+ 	local entries = if category == PASS_CATEGORY
+-		then PassConfig.Passes
++		then offeredPasses()
+ 		else EconomyConfig.inCategory(category)
+ 	rack:fill(entries)
+ 	for _, tab in tabs do
+@@ -905,6 +937,14 @@
+ 	end
+ end
+ 
++local function tabsShown(): number
++	local count = 0
++	for _, tab in tabs do
++		count += if tab.button.Visible then 1 else 0
++	end
++	return count
++end
++
+ -- ── buying ──────────────────────────────────────────────────────────────────
+ 
+ --[[
+@@ -1668,6 +1708,17 @@
+ 				UiSound.play(AudioConfig.UI.WaveCleared)
+ 				showMessage("PURCHASED", COLOR.Accent)
+ 			end
++			--[[ One that turned out to be off sale leaves the wall, and one that
++			     turned out to be theirs comes back to it. The tabs with it. ]]
++			local hung = 0
++			for _, pass in PassConfig.Passes do
++				hung += if rack.byId[pass.id] then 1 else 0
++			end
++			local wanted = #offeredPasses()
++			if #categories() ~= tabsShown() or (state.category == PASS_CATEGORY and hung ~= wanted) then
++				renderCategory(state.category)
++				GamepadFocus.capture(rack:buttonOf(state.selected))
++			end
+ 			refresh()
+ 			--[[ The pass on show just became theirs: the same tag torn off and the
+ 			     same stamp a gun gets. No roll, because Robux never touch the
+@@ -1747,7 +1798,7 @@
+ 	end))
+ 	trove:add(TabKeys.on(gui, ui.tabs, function(step: number)
+ 		UiSound.play(AudioConfig.UI.MenuHover)
+-		renderCategory(TabKeys.beside(EconomyConfig.Categories, state.category, step))
++		renderCategory(TabKeys.beside(categories(), state.category, step))
+ 		return rack:buttonOf(state.selected)
+ 	end))
+ end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/TitleFlicker.lua fix/menu/tree/src/client/UI/TitleFlicker.lua
 --- rel80a/src/client/UI/TitleFlicker.lua	2026-12-28 10:32:44.000000000 +0000
 +++ fix/menu/tree/src/client/UI/TitleFlicker.lua	2026-12-28 10:42:49.207774263 +0000
@@ -964,7 +1292,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/s
  	SearchBrowseEvery = 6,
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/shared/Config/UITheme.lua fix/menu/tree/src/shared/Config/UITheme.lua
 --- rel80a/src/shared/Config/UITheme.lua	2026-12-28 10:32:44.000000000 +0000
-+++ fix/menu/tree/src/shared/Config/UITheme.lua	2026-12-28 10:42:49.221551256 +0000
++++ fix/menu/tree/src/shared/Config/UITheme.lua	2026-12-28 10:46:51.569478786 +0000
 @@ -1734,11 +1734,17 @@
  	ChromeFloor = 0.3,
  	IntroHold = 0.04,
@@ -999,6 +1327,50 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/s
  })
  
  --[[
+@@ -2390,8 +2396,8 @@
+ 	OutsideHushBelow = 10,
+ 	OutsideHush = 0.2,
+ 	OutsidePoll = 0.25,
+-	-- The heavy one, footfalls overhead: the bulb dips twice, {at, level, seconds}.
+-	Dips = table.freeze({ table.freeze({ 0.25, 0.62, 0.07 }), table.freeze({ 0.47, 0.8, 0.05 }) }),
++	-- The heavy one, footfalls overhead: the bulb dips twice, a second apart, {at, level, seconds}.
++	Dips = table.freeze({ table.freeze({ 0.25, 0.62, 0.07 }), table.freeze({ 1.3, 0.8, 0.05 }) }),
+ 	DustAt = 0.3,
+ 	DustCount = 8,
+ 	DustCountTouch = 4,
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/README.md fix/menu/tree/tests/rig/README.md
+--- rel80a/tests/rig/README.md	2026-12-28 10:32:44.000000000 +0000
++++ fix/menu/tree/tests/rig/README.md	2026-12-28 10:50:10.997458613 +0000
+@@ -471,7 +471,7 @@
+ 
+ ### Switches
+ 
+-`signals=immediate` (deferred otherwise), `hz=60`, `studio=1`, `reduced=1` (Reduce Motion), `console=1`, `assets=fail`, `avatar=fail`, `shop=fail`, `topbar=safe` (below), `limit=<virtual seconds>`, `limit_s=<real ones>`, `all=1` (says every check), `v=1` (what the game prints and warns), `pictures='{"rbxassetid://1":"/a.png"}'`.
++`signals=immediate` (deferred otherwise), `hz=60`, `studio=1`, `reduced=1` (Reduce Motion), `console=1`, `assets=fail`, `avatar=fail`, `shop=fail` (`slow`: ten seconds for an answer, `off`: the passes are off sale), `topbar=safe` (below), `limit=<virtual seconds>`, `limit_s=<real ones>`, `all=1` (says every check), `v=1` (what the game prints and warns), `pictures='{"rbxassetid://1":"/a.png"}'`.
+ 
+ ### Pictures
+ 
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/client/services.luau fix/menu/tree/tests/rig/client/services.luau
+--- rel80a/tests/rig/client/services.luau	2026-12-28 10:32:44.000000000 +0000
++++ fix/menu/tree/tests/rig/client/services.luau	2026-12-28 10:50:10.993426206 +0000
+@@ -560,14 +560,14 @@
+ 		SetTeleportGui = function() end,
+ 	})
+ 	local function productInfo(_, id: number, kind)
+-		task.wait(0.1)
++		task.wait(if options.shop == "slow" then 10 else 0.1)
+ 		if options.shop == "fail" then
+ 			error("HTTP 500 (Internal Server Error)", 2)
+ 		end
+ 		return {
+ 			Name = "Pass " .. id,
+-			PriceInRobux = 199,
+-			IsForSale = true,
++			PriceInRobux = if options.shop == "off" then nil else 199,
++			IsForSale = options.shop ~= "off",
+ 			AssetId = id,
+ 			ProductId = id,
+ 			Description = "",
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenarios/fix_menu_servers.luau fix/menu/tree/tests/rig/scenarios/fix_menu_servers.luau
 --- rel80a/tests/rig/scenarios/fix_menu_servers.luau	1970-01-01 00:00:00.000000000 +0000
 +++ fix/menu/tree/tests/rig/scenarios/fix_menu_servers.luau	2026-12-28 10:39:59.929448919 +0000
@@ -1257,7 +1629,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +SHOT("difficulty")
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenes/fix_menu_light.luau fix/menu/tree/tests/rig/scenes/fix_menu_light.luau
 --- rel80a/tests/rig/scenes/fix_menu_light.luau	1970-01-01 00:00:00.000000000 +0000
-+++ fix/menu/tree/tests/rig/scenes/fix_menu_light.luau	2026-12-28 10:43:59.117444578 +0000
++++ fix/menu/tree/tests/rig/scenes/fix_menu_light.luau	2026-12-28 10:47:00.946613061 +0000
 @@ -0,0 +1,114 @@
 +--[[
 +	fix_menu_light — what is lit in the menu changes at most three times in any second: the bulb behind it, the word LIGHT
@@ -1371,8 +1743,100 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +	table.insert(told, string.format("%s at %.2f", moments[index].who, moments[index].at))
 +end
 +print(string.format("%d changes in %.0f s, at most %d in one second: %s", #moments, now, worst, table.concat(told, ", ")))
-+expect(#moments >= 20, "the light still flickers (%d changes)", #moments)
++expect(#moments >= 40, "the light still flickers (%d changes)", #moments)
 +expect(worst <= MOST, "%d changes in one second", worst)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenes/fix_menu_passes.luau fix/menu/tree/tests/rig/scenes/fix_menu_passes.luau
+--- rel80a/tests/rig/scenes/fix_menu_passes.luau	1970-01-01 00:00:00.000000000 +0000
++++ fix/menu/tree/tests/rig/scenes/fix_menu_passes.luau	2026-12-28 10:52:48.517910004 +0000
+@@ -0,0 +1,88 @@
++--[[
++	fix_menu_passes — what a game pass costs is what Roblox says it costs, one that is off sale is not offered, and whoever
++	owns it has it either way.
++
++	Roblox by `shop=`:  (nothing) 199 Robux   fail  it never answers   slow  it takes ten seconds   off  it is off sale
++]]
++local how = CFG.extra.shop or "on"
++local Pass = require(moduleAt("shared/Config/PassConfig")).Passes[1]
++local shop = Registry.find("ShopController")
++local gui = playerGui.FL_Shop
++local ours = "R$ " .. Pass.robux
++local theirs = "R$ 199"
++
++local function said(root, text: string): boolean
++	for _, each in root:GetDescendants() do
++		if each:IsA("TextLabel") and each.Text == text and ui.shown(each) then
++			return true
++		end
++	end
++	return false
++end
++local function tab(): GuiObject?
++	for _, each in gui:GetDescendants() do
++		if each:IsA("GuiButton") and each.Name == "PASSES" and each.Visible then
++			return each
++		end
++	end
++	return nil
++end
++local function owns(value: boolean)
++	hear("PassesSynced", { [Pass.id] = { owns = value, known = true } })
++	run(0.3)
++end
++
++menu({ passes = { [Pass.id] = { owns = false, known = true } } })
++local before = os.clock()
++shop:open("PASSES")
++expect(os.clock() - before < 0.05, "the shop does not wait for Roblox")
++run(0.6)
++SHOT(how)
++if how == "off" then
++	expect(not said(gui, Pass.displayName) and not said(gui, ours) and not said(gui, theirs), "it is not on the wall")
++	expect(tab() == nil, "and there is no tab with nothing in it")
++	expect(said(gui, "PRIMARY"), "the shop stands on the guns")
++	if DEVICE.pad then
++		for _ = 1, 4 do
++			key(Enum.KeyCode.ButtonR1)
++			run(0.2)
++		end
++		expect(not said(gui, Pass.displayName), "RB does not find it either")
++	end
++	expect(not Registry.find("PassController"):promptPurchase(Pass.id), "and it cannot be bought")
++	owns(true)
++	expect(tab() ~= nil, "it turned out to be theirs: the tab is back")
++	shop:open("PASSES", Pass.id)
++	run(0.6)
++	SHOT("off_owner")
++	expect(said(gui, Pass.displayName) and said(gui, "YOURS"), "and it hangs there as theirs")
++else
++	local first = if how == "on" then theirs else ours
++	expect(said(gui, Pass.displayName), "the pass is there")
++	expect(said(gui, first), "its price is %s", first)
++	expect(said(gui, "BUY"), "and it can be bought")
++	run(12)
++	if how == "slow" then
++		first = theirs
++	end
++	expect(said(gui, first), "and later it is %s", first)
++	expect(said(gui, theirs) ~= said(gui, ours), "one price and not two")
++end
++shop:close()
++owns(false)
++
++-- The guns of the pass, where a loadout is put together.
++local loadout = Registry.find("LoadoutController")
++loadout:open()
++run(0.5)
++loadout:_openPicker("Melee")
++run(0.5)
++local picker = playerGui.FL_Loadouts
++local row = picker:FindFirstChild("ClassicSword", true)
++expect(picker:FindFirstChild("Machete", true) ~= nil, "the list of melee weapons is there")
++if how == "off" then
++	expect(row == nil, "the pass's sword is not offered in the loadout")
++else
++	local price = "PASS · " .. (if how == "fail" then ours else theirs)
++	expect(row and row.Status.Text == price, "the sword says %s: %s", price, row and row.Status.Text or "no row")
++end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/server/cloud.luau fix/menu/tree/tests/rig/server/cloud.luau
 --- rel80a/tests/rig/server/cloud.luau	2026-12-28 10:32:44.000000000 +0000
 +++ fix/menu/tree/tests/rig/server/cloud.luau	2026-12-28 10:38:40.521448476 +0000

@@ -38,7 +38,7 @@ def tape(m, g, k):
     end = ((1 - S(np.abs(z - 66 - .1 * (y - 60)), .3, .9)) * (p[:, 0] < 0)).astype(f32); c = mix(c, (.03, .026, .02), .7 * end)
     m.c = mix(m.c, c, w); m.r = mix(m.r, .88, w); m.m *= 1 - w; m.h += .0026 * w + (.0007 * weave * w).astype(f32); e = ((1 - S(np.minimum(np.abs(t - a), np.abs(t - b)), .4, 1.5)) * (1 - w) * (y < 100)).astype(f32); m.c = mix(m.c, (.022, .020, .017), .6 * e)
 def pen(s):
-    cv = mk.Canvas(-.12, .12, -.14, .14); mk.text(cv, '16', (0, 0), .115, hand='brush', middle=True, w=.0085, unsteady=.3); return mk.penned(cv, mk.flat((s * .156, x_(65.2), z_(104)), (s, 0, 0), depth=.03))
+    cv = mk.Canvas(-.12, .12, -.14, .14); mk.text(cv, '16', (0, 0), .115, hand='brush', middle=True, w=.0085, unsteady=.3); return mk.penned(cv, mk.flat((s * .156, x_(66.0), z_(122)), (s, 0, 0), depth=.03))
 face = lambda s, y, z, w, d=.006: mk.flat((s * w, x_(y), z_(z)), (s, 0, 0), depth=d)
 def tick(m, g, k):
     """The mold's date wheel: a small ring with a pointer pressed into the plastic, below on the left."""
