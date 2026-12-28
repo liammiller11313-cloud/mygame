@@ -1,3 +1,127 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/docs/ARCHITECTURE.md hardness/tree/docs/ARCHITECTURE.md
+--- base/docs/ARCHITECTURE.md	2026-12-28 04:15:40.000000000 +0000
++++ hardness/tree/docs/ARCHITECTURE.md	2026-12-28 04:53:06.448901193 +0000
+@@ -227,7 +227,7 @@
+ 
+ **Alone and held.** With nobody on the team on their feet, six taps on SHOVE inside four
+ seconds tear a pinned survivor free for 25 health (never the last point), and then not
+-again for 90 s. `FL_TearFree` is how many taps are still needed, 0 while it cannot be
++again for 90 s (12 for somebody who plays the round alone). `FL_TearFree` is how many taps are still needed, 0 while it cannot be
+ done. `tapFree` counts them for `MeleeService:shove`. Not in Versus or EVERY MAN FOR
+ THEMSELVES.
+ `FL_Colour` is which survivor a player is, the same on every screen.
+@@ -575,7 +575,8 @@
+ DirectorService:triggerPanicEvent(position: Vector3, waves: number?, lead: number?)
+ DirectorService:isPanicking(): boolean
+ DirectorService:huntWithPanic()             -- the crowd of the panic just called goes for the team (the frights')
+-DirectorService:setDifficulty(name: string)
++DirectorService:setDifficulty(name: string) -- a HardnessConfig id; RoundService alone, as a round starts
++DirectorService:getDifficulty(): string     -- HardnessConfig.current().id, there is no second copy
+ DirectorService:forceState(state: string)   -- debug only
+ DirectorService:beginShape(seconds, row?, finale?)  -- RoundService, as a wave of Classic or Campaign begins
+ DirectorService:getWaveStep(): string?      -- "Stalk" | "Warn" | "Surge" | "Clear" | "Lull", nil without a shape
+@@ -627,8 +628,17 @@
+ that is running. A new number that depends on the crew is a new column there. One number over
+ the table, `SHARE`, is how much of all that comes for the guns the game has; it goes together with
+ `DirectorConfig.WaveShape.BodiesPerSecond`. For somebody alone (`DirectorService:isAlone`) a wall comes
+-a few at a time, none is begun on top of a boss for `BossAlone` seconds, a panic only fills up to
+-`PanicEvent.MostUpAlone`, and ELITE WAVE is never drawn.
++a few at a time, a panic only fills up to `PanicEvent.MostUpAlone`, and ELITE WAVE is never drawn.
++
++**Alone in the round** (`GameModeConfig.Alone`, the reasons beside each number; `ALONE_FAIR` switches it
++off): one special at a time in any wave; one who HOLDS people is never sent, by a wave or by an event,
++within `HolderGap` seconds of the last one having been there (`DirectorService:_mayHold`), and by then
++tearing free is possible again (`TearAgain`, in `SurvivorService:_canTear`). In the first `Early` waves
++a wall comes from in front and from one side (`WaveShape`'s `oneSide`: no walkers, nobody left over
++called in from elsewhere, no other place than on that side), and there is no fright. After them half of
++the walls the dice send from behind do come from there, and only `MostBehind` of one are up at once. A
++wave begins with `Quiet` seconds more, a wall waits for him from 64 health down (`HurtAt`), and a restock
++puts a medkit out first when none lies about (`ItemPlacer`).
+ 
+ ### `Director/SpawnPlacement.lua`
+ ```lua
+@@ -670,6 +680,8 @@
+ Chooses what to place from `DirectorConfig.ItemPlacement`, weighted by
+ `SurvivorService:getTeamHealthFraction()`. `ItemPlacer:clearPlaced()` takes the
+ unclaimed shelf stock off the map; it runs on `mapChanged` and at prep.
++How many a section gets is the roll times the difficulty's `supplies`, once, here, and
++never fewer than one where a pad is free.
+ 
+ ### `Round/ExtractionService.lua` → `"ExtractionService"`
+ ```lua
+@@ -1153,6 +1165,43 @@
+ - Announces via `DirectorEvent` and `Subtitle` — **`Subtitle` currently has no
+   server sender at all; RoundService becomes its producer.**
+ 
++### How hard a night is (`Round/DifficultyVoteService.lua` → `"DifficultyVoteService"`)
++```lua
++DifficultyVoteService:begin()                    -- MapVoteService, the moment the map is known
++DifficultyVoteService:isActive(): boolean
++DifficultyVoteService:cast(player, id)           -- CastDifficultyVote; only while it is open, only a known id
++DifficultyVoteService:consume(): string          -- RoundService, as a round starts: what it is to be
++DifficultyVoteService:holds(mode): boolean       -- MatchmakingService, when its countdown is over
++DifficultyVoteService:heldUntil(mode, at): number -- and for the time it tells the screens
++```
++EASY, MEDIUM, HARD and DEVIL are the rows of `HardnessConfig`; docs/DIFFICULTY.md has them as a table and
++says what each number does. `HardnessConfig.current()` is the row of the running round on both sides, read
++from `Attributes.Game.Difficulty`, which only `DirectorService:setDifficulty` writes, once, as a round
++starts. Whoever joins late meets the same. Between rounds it stays what the last round was. In VERSUS and
++EVERY MAN FOR THEMSELVES it is Medium, always. MEDIUM is 1 in every column: `scripts/audit.py` holds it.
++
++- **The vote** is in Classic and Campaign (`HardnessConfig.Modes`), after the map's: 12 seconds. Whoever is
++  in the match is asked; a vote from the menu counts its voter in, as one for a map does. A tie goes to the
++  easier one. Nobody voted: MEDIUM, or EASY where nobody is past level `Newcomers`. Alone, the first press
++  settles it. Settled (no vote still out could change it), 2 seconds are left, and somebody joining gets
++  the rest of the time back. A voter who leaves takes his vote along; if the only ones who voted leave
++  before the round, the others are asked.
++- **The lobby waits for it** and for nothing else: `holds` is asked when the countdown is over, ends a map
++  vote that is still open as the round's start would have, and says no as soon as the winner has stood for
++  `Vote.Show` seconds. `endsAt` in `LobbyStateChanged` has the wait in it from the start.
++- **A flip** to a mode without one closes it with no winner; a flip back opens it again with what had been
++  said, for what is left of 30 seconds in all.
++- **After a won Classic round** it follows the map vote, over the results and into the countdown after them.
++  The next round begins when it always did, 50 seconds after the last (`scripts/audit.py`, rule 13).
++- **A round that is forced to start** takes it as it stands.
++- `HardnessConfig.Enabled` off: no vote, no remote is heard, every round is Medium, and what is paid has no
++  `night`.
++- **The pay** is `Economy/NightPay.lua`, a plain module: `win` times the win bonus (Dollars from
++  EconomyService, XP from ProgressionService) and `scrip` (ProgressionService), for a won round, to whoever is
++  alive at its end or got away and was in it for `HardnessConfig.Stay` of its waves. Both payloads say so in
++  `night = { hardness, extra, scrip }`; it is in their sums already. `scripts/economy.py` holds what an
++  evening on each of them earns against one on MEDIUM.
++
+ ### Every man for themselves (`Round/EveryManService.lua`, `Round/EveryManSpots.lua`)
+ 
+ ```lua
+@@ -2572,7 +2621,8 @@
+ and writes `Attributes.Player.Difficulty`, and `DamageService` multiplies damage
+ arriving AT that player by `SettingsConfig.Difficulty[choice].incomingDamage`.
+ Every multiplier in that table is at most 1, so the setting can cost a player
+-difficulty and can never buy them an advantage.
++difficulty and can never buy them an advantage. On HARD and DEVIL it does not count
++(`HardnessConfig.NoPersonal`), and the setting's own line says so.
+ 
+ ### Where a shot comes from
+ 
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/docs/RANDOM_EVENTS.md hardness/tree/docs/RANDOM_EVENTS.md
+--- base/docs/RANDOM_EVENTS.md	2026-12-28 04:15:40.000000000 +0000
++++ hardness/tree/docs/RANDOM_EVENTS.md	2026-12-28 04:52:51.040027024 +0000
+@@ -570,6 +570,7 @@
+ workspace:SetAttribute("FL_DebugTest", "Smith:off")
+ workspace:SetAttribute("FL_DebugTest", "Guns:70")
+ workspace:SetAttribute("FL_DebugTest", "TankHealth:150")
++workspace:SetAttribute("FL_DebugTest", "Hard:Devil")
+ workspace:SetAttribute("FL_DebugTest", "EndRound")
+ workspace:SetAttribute("FL_DebugTest", "EndRound:wipe")
+ workspace:SetAttribute("FL_DebugTest", "Voice:Pinned")
+@@ -652,6 +653,7 @@
+ | `Calm` | switches Calm mode on or off; `Calm:on` and `Calm:off` set it outright. Turning it on removes every infected that is up except the bosses, and while it is on nothing but a boss spawns. See *God and Calm* below |
+ | `Guns:70` | every gun does 70% of its damage to the zombies from now on, shotguns too, to find out while playing how strong they ought to be. Any percent from 10 to 1000, always of what the game has (`Guns:50` after `Guns:70` is half and not a third), and `Guns:100` is the game as it is. Blades, bombs, fire, the turret, the Brickbattle tools and what a gun does to another player are not touched |
+ | `TankHealth:150` | every Tank that comes from now on has 150% of his health, an Apex too, by the same rules; one that is up keeps his. Fire goes with it: a second of burning is always a fiftieth of him |
++| `Hard:Devil` | the next Classic or Campaign round is on DEVIL (`Easy`, `Medium`, `Hard`, `Devil`), whatever is voted, and only that one; the vote is held all the same. `Hard:off` takes it back. A round that runs keeps what it has |
+ | `Puzzle:Fuel:3` | in a Campaign round, the light tower that is sealed asks for that puzzle at that level, and so does every one that unlocks after it (`docs/CAMPAIGN.md` has the names). Without the number it is as hard as it would have been. `Puzzle:off`: as each round deals them |
+ | `EndRound` | ends the round now as a win (`EndRound:win` is the same), or `EndRound:wipe` as a team wipe, in any mode, through `RoundService:endRound`, the call a real ending makes. The results poster comes up and everything after it follows as it would after that ending, rewards and all (saved, with Studio API access on). See *Ending a round* below |
+ | `Voice:Pinned` | one line a survivor says by himself, now and past all of its waits, by the player who joined last, so with two players the first sees the chip. The moments are the keys of `CalloutConfig.Auto`: Pinned, Fading, LastLife, Thanks, Gift, Special, Listen, Coming, Medkit, Hurt, Alone, Dry, Swarm, Reload |
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/scripts/audit.py hardness/tree/scripts/audit.py
 --- base/scripts/audit.py	2026-12-28 04:15:40.000000000 +0000
 +++ hardness/tree/scripts/audit.py	2026-12-28 04:29:27.320549967 +0000
@@ -2522,6 +2646,61 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +			)
 +		end
 +		S.expect(not director:setDifficulty("God") and director:getDifficulty() == "Devil", "the Director takes a difficulty that does not exist")
++	end,
++}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenarios/hardness_off.luau hardness/tree/tests/rig/scenarios/hardness_off.luau
+--- base/tests/rig/scenarios/hardness_off.luau	1970-01-01 00:00:00.000000000 +0000
++++ hardness/tree/tests/rig/scenarios/hardness_off.luau	2026-12-28 04:52:15.660847965 +0000
+@@ -0,0 +1,51 @@
++--[[
++	hardness_off — HardnessConfig.Enabled = false: the lobby, the round and its pay are alpha 79z's. For a copy of the tree
++	in which it is off, and for 79z itself; with the vote on it has nothing to look at and says so.
++]]
++
++return {
++	seconds = 900,
++	run = function(S)
++		local on = S.lib("Util/Registry").find("DifficultyVoteService") ~= nil and S.lib("Config/HardnessConfig").Enabled
++		if on then
++			S.log("the difficulties are on in this tree: nothing to see here")
++			return
++		end
++		local all = { S.join("Ana"), S.join("Ben") }
++		S.till(function()
++			return all[1].loaded and all[2].loaded
++		end, 20, "both have loaded")
++		S.wait(1)
++		local from = S.now()
++		for _, c in all do
++			c.fire("RequestMode", "Classic")
++		end
++		S.wait(5)
++		for _, c in all do
++			c.fire("CastMapVote", "Crossroads")
++			c.fire("CastDifficultyVote", "Devil")
++		end
++		S.till(function()
++			return S.attr("FL_RoundState") ~= "Lobby"
++		end, 60, "the round starts")
++		S.log("it started after %.1f s, on %s", S.now() - from, tostring(S.attr("FL_Difficulty")))
++		S.expect(math.abs(S.now() - from - 20) < 1, "the countdown was %.1f s", S.now() - from)
++		S.expect(S.attr("FL_Difficulty") == "Medium" or S.attr("FL_Difficulty") == "Normal", "it is %s", tostring(S.attr("FL_Difficulty")))
++		S.ready(all, 120)
++		S.till(function()
++			return S.attr("FL_WavePhase") == "Active"
++		end, 120, "the first wave")
++		from = S.now()
++		S.service("RoundService"):endRound("Victory")
++		S.wait(3)
++		local paid = all[1].last.RoundPayout[1]
++		S.log("a win paid %d + %d", paid.kills, paid.bonus)
++		S.expect(paid.night == nil and all[1].last.ProgressionAwarded[1].night == nil, "there is a night in what was paid")
++		S.till(function()
++			return S.attr("FL_RoundState") == "Starting"
++		end, 80, "the next round")
++		S.log("the next one %.1f s later", S.now() - from)
++		S.expect(math.abs(S.now() - from - 50) < 1.5, "the next round came %.1f s later", S.now() - from)
++		S.expect((all[1].count.DifficultyVoteState or 0) == 0, "somebody was asked how hard it is to be")
 +	end,
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenarios/hardness_pay.luau hardness/tree/tests/rig/scenarios/hardness_pay.luau

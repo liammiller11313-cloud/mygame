@@ -10,6 +10,7 @@ for d in */; do d=${d%/}; case $d in base|join) continue;; esac
     [ -d $B ] && nice -n 10 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' $B $d/tree > $ST/backup/parts/$d.patch; fi; done
 cp -f $N/a80/join/merge3.py $N/pcheck.sh $N/backup/backup.sh $ST/backup/notes/ 2>/dev/null
 cp -rf $N/rescued/tree/. $ST/backup/rescued/ 2>/dev/null
+mkdir -p $ST/backup/plans; cp -f $N/b80/*.md $ST/backup/plans/ 2>/dev/null
 cat > $ST/backup/README.md <<'R'
 # A backup, not a version to play
 

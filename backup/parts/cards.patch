@@ -45,6 +45,28 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/docs/CO
  ## In the shop
  
  Press a gun on the wall and it lies under the lamp. Drag it there, with the mouse or a
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/scripts/audit.py cards/tree/scripts/audit.py
+--- base/scripts/audit.py	2026-12-28 04:15:40.000000000 +0000
++++ cards/tree/scripts/audit.py	2026-12-28 04:52:51.764213738 +0000
+@@ -2005,7 +2005,8 @@
+ # Every other modal in that folder already worked it out: real pixels over the
+ # scale factor is the reference viewport, and the panel is min(want, that minus
+ # margins). So the rule is simply that a file which builds one of these panels
+-# has to have asked the question.
++# has to have asked the question, of the camera or of SafeArea.usable, which
++# answers it for a screen that has never been drawn as well.
+ _modal_ok = ("ScaleLayer.getFactor", "ViewportSize")
+ for _p in files:
+     if "client" not in _p.parts or _p.stem == "Widgets":
+@@ -2013,7 +2014,7 @@
+     _src = read(_p)
+     if "Widgets.panel(" not in _src:
+         continue
+-    if not all(_needle in _src for _needle in _modal_ok):
++    if "SafeArea.usable(" not in _src and not all(_needle in _src for _needle in _modal_ok):
+         problems.append(
+             f"{_p.name} builds a Widgets.panel and never measures the viewport — a modal "
+             f"that sets a fixed size draws off the top and the bottom of any screen shorter "
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/scripts/screen_edges.py cards/tree/scripts/screen_edges.py
 --- base/scripts/screen_edges.py	2026-12-28 04:15:40.000000000 +0000
 +++ cards/tree/scripts/screen_edges.py	2026-12-28 04:48:42.459544362 +0000
@@ -66,7 +88,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/scripts
      "FL_Subtitles": (WORDS, "the subtitles"),
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/scripts/touch_hud.py cards/tree/scripts/touch_hud.py
 --- base/scripts/touch_hud.py	2026-12-28 04:15:40.000000000 +0000
-+++ cards/tree/scripts/touch_hud.py	2026-12-28 04:49:45.618235462 +0000
++++ cards/tree/scripts/touch_hud.py	2026-12-28 04:51:32.542598054 +0000
 @@ -80,7 +80,8 @@
  @lru_cache(None)
  def source(name):
@@ -148,6 +170,26 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/scripts
          x = s.width - MARGIN - LAYOUT["PauseButtonSize"]
          size = LAYOUT["PauseButtonSize"]
          yield (Piece("pause button", taps=True).panel(x, MARGIN, size, size)
+@@ -2495,7 +2526,7 @@
+ # The two files copied from top to bottom, and the functions copied out of the others, by the checksum of their code:
+ # comments, wrapping and spacing do not count. When one changes, this fails. Copy the change into the function here that
+ # does the same job, look at --sheet, and put the new number in; the message says what it is.
+-ENTIRE = {"TouchLayout": 1995944449, "TopStack": 1768352493}
++ENTIRE = {"TouchLayout": 2790059395, "TopStack": 1768352493}
+ WHOLE = {
+     "WaveController": (
+         ("local function sizeNumber(", 1283347035), ("local function placeCallout(", 380181115),
+@@ -2504,8 +2535,8 @@
+     ),
+     "HudController": (
+         ("local function shapePanel(", 2345068083), ("local function relayout(", 1192202524),
+-        ("local function feedLimit(", 2355855023), ("local function setRow(", 2154035109),
+-        ("local function layoutFeed(", 3408998236), ("local function placeWallet(", 3679646650),
++        ("local function feedLimit(", 2355855023), ("local function setRow(", 3856733904),
++        ("local function layoutFeed(", 1799931147), ("local function placeWallet(", 3679646650),
+         ("local function positionObjective(", 2347109540), ("local function placeNotice(", 3486874818),
+         ("local function earnPosition(", 3393782312), ("function HudController:getPanelTop(", 2479756392),
+     ),
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/Input/InputController.lua cards/tree/src/client/Input/InputController.lua
 --- base/src/client/Input/InputController.lua	2026-12-28 04:15:40.000000000 +0000
 +++ cards/tree/src/client/Input/InputController.lua	2026-12-28 04:49:16.825521518 +0000
@@ -389,7 +431,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
  	setSuppressed(state.open or state.results)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/NameCard.lua cards/tree/src/client/UI/NameCard.lua
 --- base/src/client/UI/NameCard.lua	1970-01-01 00:00:00.000000000 +0000
-+++ cards/tree/src/client/UI/NameCard.lua	2026-12-28 04:46:45.106536026 +0000
++++ cards/tree/src/client/UI/NameCard.lua	2026-12-28 04:59:57.610795124 +0000
 @@ -0,0 +1,1572 @@
 +--!nonstrict
 +--[[
@@ -446,7 +488,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +local SHEET = Vector2.new(320, 80)
 +-- Under this width there is no room for the small drawings, and under this one nobody could read the small print.
 +local FINE = 150
-+local PRINT = 220
++local PRINT = 260
 +-- How much of its room a name may fill: Roblox rounds type to whole px after the scale layer, a little up as well as down.
 +local FULL = 0.96
 +-- How far a name has to stand out from what is behind it (WCAG: 4.5 is what is asked of ordinary text).
@@ -4046,8 +4088,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +expect(#ERRORS == 0, "no errors")
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/cards_round.luau cards/tree/tests/rig/scenes/cards_round.luau
 --- base/tests/rig/scenes/cards_round.luau	1970-01-01 00:00:00.000000000 +0000
-+++ cards/tree/tests/rig/scenes/cards_round.luau	2026-12-28 04:42:21.945438339 +0000
-@@ -0,0 +1,232 @@
++++ cards/tree/tests/rig/scenes/cards_round.luau	2026-12-28 04:58:46.793462523 +0000
+@@ -0,0 +1,245 @@
 +--[[
 +	cards_round — WHO IS HERE in the middle of a round: the look with the key held, the list that stays, the button
 +	beside PAUSE, what is said of everybody, and that the player has their controls back afterwards.
@@ -4195,6 +4237,19 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +	expect(string.find(status(others[5]), "DEAD", 1, true) ~= nil, "somebody is dead")
 +	expect(string.find(status(others[6]), "WATCHING", 1, true) ~= nil, "somebody is watching")
 +	expect(string.find(status(others[7]), "IN THE MENU | $", 1) ~= nil, "somebody is in the menu, with nothing under it")
++end
++
++if count == 1 then
++	-- By yourself: it says so, and your own row says what there is to say in a round.
++	expect(screen:FindFirstChild("Alone", true).Visible, "it says that nobody else is here")
++	tap(row(me):FindFirstChild("Press", true))
++	run(0.5)
++	expect(row(me):FindFirstChild("Actions"):FindFirstChild("Nothing").Visible, "your own row says how the card is changed")
++	SHOT("alone")
++	List:close()
++	run(0.3)
++	controls("at the end")
++	return
 +end
 +
 +-- What happens in the round is on it at once, and the order a moment later.

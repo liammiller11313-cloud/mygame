@@ -15,6 +15,7 @@ return function(T: any, A: any, S: any, I: any)
 	E.warnings = {} :: { { message: string, count: number, first: number } }
 	E.onPrint = nil :: ((string) -> ())?
 	E.onWarn = nil :: ((string) -> ())?
+	E.onCaught = nil :: ((string, string) -> ())? -- set before E.globals: hears of every error a pcall of the game swallows
 	local warningByKey = {}
 
 	local function join(...): string
@@ -163,6 +164,20 @@ return function(T: any, A: any, S: any, I: any)
 		})
 		for name, value in S.globals do
 			globals[name] = value
+		end
+		if E.onCaught then
+			local function note(ok, ...)
+				if not ok then
+					E.onCaught(tostring((...)), debug.traceback())
+				end
+				return ok, ...
+			end
+			globals.pcall = function(f, ...)
+				return note(pcall(f, ...))
+			end
+			globals.xpcall = function(f, handler, ...)
+				return note(xpcall(f, handler, ...))
+			end
 		end
 		for name, value in extra or {} do
 			globals[name] = value

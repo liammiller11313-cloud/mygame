@@ -34,7 +34,8 @@ end
 local G = part("engine")(core, rig, config)
 local maps = part("maps")(core)
 local K = part("client")(core, G)
-G.K, G.maps = K, maps
+local Z = part("puzzles")(core, G)
+G.K, G.maps, G.Z = K, maps, Z
 K.random = T.Random.new(4711 + config.seed)
 
 --[[ Which maps there are: `maps=none`, `maps=bare`, or names with commas; all four without it. ]]
@@ -109,10 +110,26 @@ E.onPrint = function(text: string)
 	end
 end
 
+-- `caught=true`: also what the game caught and said nothing about, with the place of the pcall.
+local swallowed: { [string]: number } = {}
+if config.caught then
+	E.onCaught = function(message: string, trace: string)
+		local at = "?"
+		for line in string.gmatch(trace, "[^\n]+") do
+			if string.find(line, "^src/") then
+				at = line
+				break
+			end
+		end
+		local key = string.gsub(string.match(message, "^[^\n]*") :: string, "%d+%.?%d*", "#") .. "  <- " .. at
+		swallowed[key] = (swallowed[key] or 0) + 1
+	end
+end
+
 -- ── S ───────────────────────────────────────────────────────────────────────
 
 local X = {}
-X.E, X.G, X.config, X.K = G.X, G, config, K
+X.E, X.G, X.config, X.K, X.puzzles = G.X, G, config, K, Z
 X.game = nil
 
 function X.expect(ok: any, format: string, ...): boolean
@@ -293,7 +310,11 @@ if plan.config then
 	end
 end
 
-local started, cpuStarted = clock(), os.clock()
+--[[ Seconds of processor time of this process: the machine is shared, so the clock on the wall says little. ]]
+local function cpu(): number
+	local fields = string.split(string.match(readfile("/proc/self/stat") :: string, "%) (.*)$") :: string, " ")
+	return (tonumber(fields[12]) + tonumber(fields[13])) / 100
+end
 if plan.before then
 	plan.before(X)
 end
@@ -313,7 +334,7 @@ while not done and S.now < limit do
 		break
 	end
 	G.step()
-	if config.cpu and clock() - started > config.cpu then
+	if config.cpu and S.frame % 100 == 0 and cpu() > config.cpu then
 		fail(string.format("stopped after %d s of real time", config.cpu))
 		break
 	end
@@ -365,6 +386,9 @@ for _, list in { S.errors, caught } do
 		end
 	end
 end
+for text, count in swallowed do
+	print(string.format("CAUGHT x%d %s", count, text))
+end
 if next(core.A.missing) then
 	for name, count in core.A.missing do
 		print(string.format("ENGINE has no %s (asked for %d times)", name, count))
@@ -385,7 +409,7 @@ print(
 		errors,
 		warnings,
 		S.now,
-		os.clock() - cpuStarted
+		cpu()
 	)
 )
 exit(if #fails == 0 and errors == 0 then 0 else 1)
