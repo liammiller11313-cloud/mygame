@@ -152,7 +152,7 @@ def stock():
     butt(s); wire(s); cuff(s)
     for y, z in REPAIR:
         for u in (1, -1):                                                                                          # two brass screws that go right through and hold the crack shut
-            c = flank(y, z, u); n = np.cross(flank(y - .02, z, u) - flank(y + .02, z, u), flank(y, z + .02, u) - flank(y, z - .02, u)); n = n / np.linalg.norm(n) * np.sign(n[0] * u); sh.turned(s, [(-.004, .0290), (.0030, .0290), (.0042, .0262)], 'washer', c, n, 14, caps=(False, True), dens=1.3); sh.screw(s, c + n * .0038, n, .0185, 35 + 70 * u + 300 * y, 'slot', .0042, .0030, .0032, 10, pid='brassscrew')
+            c = flank(y, z, u); n = np.cross(flank(y - .02, z, u) - flank(y + .02, z, u), flank(y, z + .02, u) - flank(y, z - .02, u)); n = n / np.linalg.norm(n) * np.sign(n[0] * u); sh.turned(s, [(-.004, .0290), (.0030, .0290), (.0042, .0262)], 'washer', c, n, 12, caps=(False, True), dens=1.3); sh.screw(s, c + n * .0038, n, .0185, 35 + 70 * u + 300 * y, 'slot', .0042, .0030, .0032, 10, pid='brassscrew')
     return s
 REPAIR = ((-.445, -.335), (-.700, -.415))
 def weld(o, m):
@@ -178,11 +178,11 @@ def wire(s):
 CUFF = (-.930, -1.330)
 def cuff(s):
     """A cuff of saddle leather, laced under the stock, with five rounds in its loops on the right."""
-    y1, y0 = CUFF; h = N // 2; Y = [y1 + .001, y1, y1 - .010, -1.06, -1.20, y0 + .010, y0, y0 - .001]; g = [-.002, .0075, .0110, .0115, .0115, .0110, .0075, -.002]; sh.grid(s, [section(row(y), N, q) for y, q in zip(Y, g)], 'cuff', dens=1.0, parts=[(0, h, 1.0), (h, N, 1.0)])
+    y1, y0 = CUFF; h = N // 2; Y = [y1 + .001, y1, y1 - .010, -1.13, y0 + .010, y0, y0 - .001]; g = [-.002, .0075, .0110, .0115, .0110, .0075, -.002]; sh.grid(s, [section(row(y), N, q) for y, q in zip(Y, g)], 'cuff', dens=1.0, parts=[(0, h, 1.0), (h, N, 1.0)])
     r, p, n = .0350, .0755, 5; mid = -1.130; slope = np.array([0, .985, .13]); up = np.array([0, -.13, .985]); T = sh.Twins(); C = []
     for i in range(n):
         y = mid + (i - (n - 1) / 2) * p; z0 = row(y)[1] - .150; foot = flank(y, z0, 1, .0115); toe = flank(y, z0 - .28, 1, .0115); d = toe - foot; d /= np.linalg.norm(d); base = foot + np.array([r * .92, 0, 0]) - d * 0; C.append((base, d))
-        with T: sh.turned(s, [(0, r * 1.10), (.0030, r * 1.18), (.0130, r * 1.18), (.0145, r)], 'case', base, d, 10, caps=(True, False), dens=1.3); sh.turned(s, [(.0145, r), (.262, r * .97)], 'case', base, d, 10, caps=(False, False), dens=1.0); sh.turned(s, [(.262, r * .94), (.325, r * .80), (.352, r * .48)], 'lead', base, d, 10, caps=(False, True), dens=1.1); sh.plate(s, sh.circle(.0145, 8), sh.look_frame(base, -d), [(0, -.001), (.0010, .0012)], 'primer', 1.4)
+        with T: sh.turned(s, [(0, r * 1.16), (.0130, r * 1.18), (.0145, r)], 'case', base, d, 10, caps=(True, False), dens=1.3); sh.turned(s, [(.0145, r), (.262, r * .97)], 'case', base, d, 10, caps=(False, False), dens=1.0); sh.turned(s, [(.262, r * .94), (.325, r * .80), (.352, r * .48)], 'lead', base, d, 10, caps=(False, True), dens=1.1); sh.plate(s, sh.circle(.0145, 8), sh.look_frame(base, -d), [(0, -.001), (.0010, .0012)], 'primer', 1.4)
     G = []
     for a, k in ((.076, -.012), (.078, .0075), (.200, .0075), (.202, -.012)):                                      # the loops: one strap that goes over each round and down between them
         L = []
@@ -212,7 +212,7 @@ def lever():
     lace(o); return o
 def lace(o):
     """A thong of leather wound round the loop so that it does not cut one's fingers; its two ends hang from a knot."""
-    t0, t1 = .345, .735; turns = 16; n = 2 * turns + 1; T_ = np.linspace(t0, t1, n); q = sh.spline(LOOP, t=T_); up = np.arange(n) % 2 == 1; k = np.where(up, .0085, .0030); k[0] = k[-1] = -.001; a = np.interp(T_, [0, .10, .25, .5, .8, 1], [.0380, .0400, .0440, .0480, .0430, .0340]) + k; b = np.interp(T_, [0, .08, .14, .30, .5, .72, 1], [.0250, .0235, .0215, .0195, .0195, .0185, .0150]) + k
+    t0, t1 = .345, .735; turns = 14; n = 2 * turns + 1; T_ = np.linspace(t0, t1, n); q = sh.spline(LOOP, t=T_); up = np.arange(n) % 2 == 1; k = np.where(up, .0085, .0030); k[0] = k[-1] = -.001; a = np.interp(T_, [0, .10, .25, .5, .8, 1], [.0380, .0400, .0440, .0480, .0430, .0340]) + k; b = np.interp(T_, [0, .08, .14, .30, .5, .72, 1], [.0250, .0235, .0215, .0195, .0195, .0185, .0150]) + k
     sh.sweep(o, q, a, b, .0100, 'lace', dens=1.0, caps=(False, False), start=5)
     c = sh.spline(LOOP, t=[t0 + .004])[0]; at = np.array([-.0520, c[0], c[1] + .004]); sh.turned(o, [(-.010, .0120), (.0, .0195), (.0100, .0195), (.0190, .0100)], 'lace', at, LEFT, 8, caps=(False, True), dens=.9)
     for d, l in (((-.10, .30, -1.0), .185), ((-.16, -.16, -1.0), .150)): d = np.array(d) / np.linalg.norm(d); w = at + np.array([-.0060, 0, -.0100]); p = [w + d * t * l + np.array([0, .014 * math.sin(t * 5 + l * 20), 0]) for t in np.linspace(0, 1, 6)]; sh.tube(o, p, [.0078, .0074, .0070, .0070, .0066, .0050], 'lace', 5, flat=.6, dens=.9)

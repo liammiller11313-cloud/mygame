@@ -12,7 +12,7 @@ xh = lambda p: (X0 - p[:, 1] / Q, p[:, 2] / Q - H0)                             
 on = lambda cv, where: mk.on(cv, where)
 
 # ── steel, brushed; blue, worn ───────────────────────────────────────────────
-def brushed(g, k, seed=1, light=1.0, along=(0, 1, 0), wear=1.0, dirt=.62, stain=1.0, fine=1.0, rough=.33, scratches=26, holster=0.0, edge=1.0):
+def brushed(g, k, seed=1, light=1.0, along=(0, 1, 0), wear=1.0, dirt=.62, stain=1.0, fine=1.0, rough=.33, scratches=34, holster=0.0, edge=1.0):
     """Bright steel that was brushed one way and then carried for years: gray clouds where it was wiped and not wiped, a breath of straw, the holster's shine on its nose, black in the corners."""
     p, n = g.P[k], g.N[k]; a, x, h = su.frame_of(p, along); l = nz(V(a * 4, x * 200, h * 200), 1, 2, seed) * .7 + nz(V(a * 1.2, x * 64, h * 64), 1, 2, seed + 1) * .6; long = nz(V(a * .8, x * 22, h * 22), 1, 3, seed + 2)
     m = su.Mat(len(p), A((.335, .333, .328)) * light, 1.0, rough); cl, b = nz(p, 6.5, 4, seed + 3), nz(V(p[:, 0] * 9, p[:, 1] * 7, p[:, 2] * 15), 1, 4, seed + 4, gain=.58)
@@ -26,16 +26,16 @@ def blue(g, k, seed=1, light=1.0, along=(0, 1, 0), wear=1.0, dirt=.5, rough=.36,
     """Deep blue gone to black, a fine grain in it; gray where it wears thin, bright only at the edges."""
     p, n = g.P[k], g.N[k]; m = su.Mat(len(p), DARK * light, 1.0, rough); a, x, h = su.frame_of(p, along); l = nz(V(a * 4, x * 130, h * 130), 1, 2, seed + 9); f1, _, id_ = su.cells(p, 330, seed + 3); cl, big = nz(p, 9, 4, seed), nz(p, 3.0, 3, seed + 2)
     m.c *= (1 + .10 * cl + .10 * big + grain * .13 * (id_ - .5) + .07 * l)[:, None]; m.r += (.05 * cl + .03 * l).astype(f32); m.h += (.00006 * grain * (id_ - .5) + .00004 * l).astype(f32); m.c = mix(m.c, m.c * [1.65, 1.30, 1.12], .45 * S(nz(p, (6, 2.6, 6), 3, seed + 1), .10, 1.0))
-    thin = S(nz(p, 14, 4, seed + 6) + 1.25 * g.halo[k], .38, 1.25) * wear; m.c = mix(m.c, A((.092, .094, .099)), .50 * thin); m.r = mix(m.r, rough + .03, .4 * thin); su.rub(m, g, k, su.hand(g, k), (.105, .106, .108), rough - .07, .40 * wear)
-    if holster: q = S(p[:, 1], .95, 1.40) * S(nz(p, (15, 5, 15), 4, seed + 11) + 1.5 * g.halo[k], -.10, .95); m.c = mix(m.c, (.215, .213, .208), .60 * holster * q); m.r = mix(m.r, .27, .6 * holster * q)
+    thin = S(.62 * nz(p, 26, 5, seed + 6, gain=.6) + .35 * nz(p, 6, 2, seed + 13) + 1.5 * g.halo[k], .42, 1.45) * wear; m.c = mix(m.c, A((.088, .090, .094)), .48 * thin); m.r = mix(m.r, rough + .03, .4 * thin); su.rub(m, g, k, su.hand(g, k), (.105, .106, .108), rough - .07, .40 * wear)
+    if holster: q = S(p[:, 1], .95, 1.40) * S(.7 * nz(p, (34, 9, 34), 5, seed + 11, gain=.6) + 1.9 * g.halo[k], .05, 1.05); m.c = mix(m.c, (.200, .198, .193), .55 * holster * q); m.r = mix(m.r, .27, .6 * holster * q)
     su.line_wear(m, g, k, seed + 7, scratches, (.25, .248, .24), .45, (.015, .10)); e = S(1.12 * g.edge[k] * (.74 + .48 * nz(p, 46, 3, seed + 12) + .42 * nz(p, 7, 2, seed + 10)), .32, .72) * S(g.ao2[k], .36, .72) * wear * edge; m.c = mix(m.c, STEEL * 1.05, .92 * e); m.r = mix(m.r, .27, e); su.grime(m, g, k, p, dirt, (.021, .019, .017)); return m
 def lines(m, across, where, pitch, deep=.0014, dark=.5, wide=(.0014, .0038)): c = (1 - S(su.near(across, pitch), *wide)) * where; m.h -= (deep * c).astype(f32); m.c *= (1 - dark * c)[:, None]
 def inside(g, k, seed=81, light=1.0): m = su.dark(g, k, 2.6 * light); m.m[:] = .9; m.r[:] = .46; q = S(nz(g.P[k], (14, 4, 14), 3, seed), -.1, 1); m.c = mix(m.c, A((.115, .113, .110)) * light, .6 * q); return m
 
 # ── the barrel ───────────────────────────────────────────────────────────────
 SLOPE = lambda q: A((q * (10.0 + 1.2), 0, 15.7 - 9.0)) / math.hypot(11.2, 6.7); MIDS = lambda q, x: A((q * W(12.35), Y(x), Z(4.4)))          # the two slopes of the roof, and a place in their middle
-STAMPR = mk.Canvas(-.50, .50, -.03, .03); mk.text(STAMPR, '.50 HEAVY', (-.44, -.016), .0320, w=.0033, seed=4); mk.text(STAMPR, 'NORTH 4', (.20, -.016), .0320, w=.0033, seed=9)
-STAMPL = mk.Canvas(-.50, .50, -.03, .03); mk.text(STAMPL, 'LOT 71', (.24, -.016), .0320, w=.0033, seed=14)
+STAMPR = mk.Canvas(-.50, .50, -.03, .03); mk.text(STAMPR, '.50 HEAVY', (-.395, -.016), .0320, w=.0033, seed=4); mk.text(STAMPR, 'NORTH 4', (.185, -.016), .0320, w=.0033, seed=9)
+STAMPL = mk.Canvas(-.50, .50, -.03, .03); mk.text(STAMPL, 'LOT 71', (.205, -.016), .0320, w=.0033, seed=14)
 def barrel(g, k):
     p, n = g.P[k], g.N[k]; m = blue(g, k, 3, 1.0, holster=1.0, scratches=30)
     for q, cv in ((1, STAMPR), (-1, STAMPL)): c = on(cv, mk.flat(MIDS(q, 82), SLOPE(q), UP))(g, k); su.engrave(m, g, k, c, .0022, .10); su.fill(m, g, k, c, (.46, .45, .42), .62)
@@ -109,13 +109,16 @@ def _edges(h):
     """Front and back edge of the wood at a height, in millimeters."""
     f, b = zip(*[(r[0], r[1]) for r in gun.RINGS]); f, b = A(f)[::-1], A(b)[::-1]; return np.interp(h, f[:, 1], f[:, 0]), np.interp(h, b[:, 1], b[:, 0])
 def _uv(q, x, h): """What mk.flat below makes of a place given in millimeters."""; d = A((q * .1, Y(x), Z(h))) - A((q * .1, *GM)); n = A((q, 0, 0)); b = UPW; a = np.cross(b, n); return float(d @ a), float(d @ b)
-def _panel(q): hs = np.linspace(-126.5, -75.5, 26); f = [_uv(q, _edges(h)[0] + 7.6, h) for h in hs]; b = [_uv(q, _edges(h)[1] - 7.2, h) for h in hs[::-1]]; return A(f + b)
+def _panel(q):
+    """The carved field: its sides follow the wood, its upper and lower edge run to a low point in the middle."""
+    f = [_uv(q, _edges(h)[0] + 7.6, h) for h in np.linspace(-124.0, -80.0, 24)]; b = [_uv(q, _edges(h)[1] - 7.2, h) for h in np.linspace(-78.0, -124.0, 24)]; t = np.linspace(0, 1, 9)[1:-1]; arch = lambda P0, P1, up: [tuple(A(P0) * (1 - s) + A(P1) * s + (0, up * (1 - abs(2 * s - 1) ** 1.6))) for s in t]
+    return A(f + arch(f[-1], b[0], .034) + b + arch(b[-1], f[0], -.022))
 PANEL = {q: _panel(q) for q in (1, -1)}
-FOOT, SPLIT, KEY = _uv(1, 238.0, -139.0), [_uv(1, *q) for q in ((238.0, -140), (238.8, -134), (237.2, -128), (238.2, -122.5), (235.8, -116), (236.4, -110), (234.2, -104), (234.0, -99.5))], _uv(1, 238.0, -123.5)
-CRACK = mk.Canvas(-.30, .30, -.30, .30); _c = mk.cr(SPLIT, False, 10); CRACK.stroke(_c + np.c_[.0012 * np.sin(np.arange(len(_c)) * 1.9), 0 * _c[:, 0]], .0034, .0014)
+FOOT, SPLIT, KEY = _uv(1, 238.0, -139.0), [_uv(1, *q) for q in ((238.0, -140), (238.8, -134), (237.2, -128), (238.2, -122.5), (235.8, -116), (236.4, -110), (234.2, -104), (234.0, -99.5))], _uv(1, 237.4, -117.5)
+CRACK = mk.Canvas(-.30, .30, -.30, .30); _c = mk.cr(SPLIT, False, 10); CRACK.stroke(_c + np.c_[.0012 * np.sin(np.arange(len(_c)) * 1.9), 0 * _c[:, 0]], .0058, .0022)
 BOW = A([(-.041, .0185), (0, .0065), (.041, .0185), (.041, -.0185), (0, -.0065), (-.041, -.0185)]) + A(KEY)
 def wood(g, k):
-    p, n = g.P[k], g.N[k]; m = su.walnut(g, k, 14, tuple(UPW), 1.15, 1.0, 30); m.c *= 1.10; hd = np.clip(su.hand(g, k) * (.8 + .4 * nz(p, 8, 3, 91)), 0, 1)
+    p, n = g.P[k], g.N[k]; m = su.walnut(g, k, 14, tuple(UPW), 1.15, .45, 30); m.c *= 1.10; hd = np.clip(su.hand(g, k) * (.8 + .4 * nz(p, 8, 3, 91)), 0, 1)
     for q in (1, -1):
         i = np.flatnonzero(p[:, 0] * q > 0)
         if not len(i): continue
@@ -125,12 +128,12 @@ def wood(g, k):
         m.h[i] -= (.0030 * (1 - c) * area * np.clip(keep, .3, 1)).astype(f32); m.c[i] *= (1 - .60 * (1 - S(c, .05, .62)) * area)[:, None]; m.c[i] = mix(m.c[i], (.215, .110, .050), .26 * S(c, .82, 1) * area * keep)
         b = np.clip(1 - np.abs(f) / .0036, 0, 1) * w; d = S(b, .10, .60); m.h[i] -= (.0030 * b).astype(f32); m.c[i] = mix(m.c[i], (.0105, .0058, .0030), .88 * d); m.r[i] = mix(m.r[i], .72, d)
         if q > 0:
-            r = CRACK.at(u, v) * w * (1 - S(key, -.001, .001)); d = S(r, .12, .6); m.h[i] -= (.0040 * r).astype(f32); m.c[i] = mix(m.c[i], (.0085, .0050, .0030), .95 * d); m.r[i] = mix(m.r[i], .8, d)
+            r = CRACK.at(u, v) * w * (1 - S(key, -.001, .001)); d = S(r, .12, .6); m.h[i] -= (.0050 * r).astype(f32); m.c[i] = mix(m.c[i], (.0085, .0050, .0030), .95 * d); m.r[i] = mix(m.r[i], .8, d)
             a = S(key, -.0006, .0012) * w; e = np.clip(1 - np.abs(key) / .0028, 0, 1) * w; pale, _, _ = su.grain(u.astype(f32), P[:, 0].astype(f32), v.astype(f32), 71, tones=[(0.0, (.17, .082, .030)), (.4, (.35, .200, .085)), (.8, (.47, .300, .145)), (1.05, (.56, .385, .205))]); pale = pale * (1 - .28 * S(hd[i], .3, 1))[:, None]; m.c[i] = mix(m.c[i], pale, a); m.r[i] = mix(m.r[i], .40, a); m.h[i] = mix(m.h[i], .0004, a); m.c[i] = mix(m.c[i], (.012, .007, .004), .85 * S(e, .2, .8)); m.h[i] -= (.0016 * e).astype(f32)
     s = (1 - S(np.abs(p[:, 0]), .0012, .0042)) * S(np.abs(n[:, 1]), .35, .6); m.c = mix(m.c, (.0105, .0060, .0035), .90 * s); m.h -= (.0024 * s).astype(f32); m.r = mix(m.r, .75, s); return m          # where the two halves meet
 def stone(g, k):
     """Turquoise: blue going to green, brown veins like a dried-out river bed."""
-    p = g.P[k]; c = p + .010 * np.stack([nz(p, 24, 2, 61 + i) for i in range(3)], 1).astype(f32); f1, f2, id_ = su.cells(c, 38, 62); vein = 1 - S(f2 - f1, .03, .16); vein *= S(nz(p, 30, 2, 65), -.55, .15); cl = nz(p, 26, 3, 66); m = su.Mat(len(p), (.018, .300, .300), 0.0, .20); m.c = mix(A((.010, .235, .285)), A((.040, .370, .290)), .5 + .55 * cl + .35 * (id_ - .5)); m.c = mix(m.c, (.060, .034, .016), .88 * vein); m.r += (.18 * vein).astype(f32); m.h -= (.0006 * vein).astype(f32); q = np.clip((.80 - g.ao2[k]) * 1.4, 0, 1); m.c = mix(m.c, (.02, .02, .015), .6 * q); return m
+    p = g.P[k]; c = p + .010 * np.stack([nz(p, 24, 2, 61 + i) for i in range(3)], 1).astype(f32); f1, f2, id_ = su.cells(c, 62, 62); vein = 1 - S(f2 - f1, .02, .13); vein *= S(nz(p, 38, 3, 65), -.35, .30); cl = nz(p, 26, 3, 66); m = su.Mat(len(p), (.018, .300, .300), 0.0, .20); m.c = mix(A((.010, .235, .285)), A((.040, .370, .290)), .5 + .55 * cl + .35 * (id_ - .5)); m.c = mix(m.c, (.060, .034, .016), .88 * vein); m.r += (.18 * vein).astype(f32); m.h -= (.0006 * vein).astype(f32); q = np.clip((.80 - g.ao2[k]) * 1.4, 0, 1); m.c = mix(m.c, (.02, .02, .015), .6 * q); return m
 def silver(g, k):
     p, n = g.P[k], g.N[k]; m = su.bright(g, k, 67, 1.35, 1.1, 1.0, 16, stain=.15); c = A((0, Y(gun.STONE[0]), Z(gun.STONE[1]))); a = np.arctan2(p[:, 2] - c[2], p[:, 1] - c[1]); r = np.hypot(p[:, 2] - c[2], p[:, 1] - c[1]); w = S(-n[:, 0], .4, .7) * S(r, W(gun.STONE[2] + .2), W(gun.STONE[2] + .4)); b = 1 - S(np.abs(su.frac(a * 24 / (2 * math.pi)) - .5), .28, .46); m.h += (.0010 * b * w).astype(f32); m.c *= (1 - .55 * (1 - b) * w)[:, None]; return m
 

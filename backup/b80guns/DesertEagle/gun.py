@@ -141,10 +141,10 @@ def body():
     # its rails between the slide's arms, and the two springs that lie on them
     m2 = b.mark(); sh.prism(b, p((12, FT - .6), (12, -26.4), (234, -26.4), (234, FT - .6)), sh.through('x'), [(0, W(-10.9)), (0, W(10.9))], 'framein', dens=.45, longest=.6); sh.carve(b, tool(lambda t: well(t, .3, -60)), m2)
     for q in (1, -1): sh.turned(b, [(Y(171), W(3.5)), (Y(28.2), W(3.5))], 'spring', (q * W(5.6), 0, Z(-24.6)), FRONT, 10, dens=.7, caps=(True, True))
-    for q in (1, -1): sh.turned(b, [(-.004, W(4.1)), (.0030, W(4.1)), (.0055, W(3.4))], 'pin', (q * W(5.8), Y(9.0), Z(-34.4)), FRONT, 12, caps=(False, True), dens=1.0)                                                          # the ends of their rods
+    for q in (1, -1): sh.turned(b, [(-.020, W(4.1)), (.0030, W(4.1)), (.0055, W(3.4))], 'pin', (q * W(5.8), Y(9.0), Z(-34.4)), FRONT, 12, caps=(False, True), dens=1.0)                                                          # the ends of their rods
     # the guard: one round bow
-    g = [(109.0, -43.4), (112.0, -51.0), (115.8, -60.0), (121.4, -69.0), (130.2, -76.2), (142.0, -79.8), (155.5, -80.6), (169.0, -79.4), (181.0, -75.8), (190.8, -70.2), (198.6, -63.6)]; k = 20; t = sh.by_turn(p(*g), k, .5); q = sh.spline(p(*g), t=t)
-    sh.sweep(b, q, np.interp(t, [0, .14, .32, .7, .9, 1], [W(10.8), W(7.2), W(6.3), W(6.3), W(7.6), W(9.6)]), np.interp(t, [0, .12, .26, .5, .85, 1], [W(5.2), W(2.9), W(2.3), W(2.05), W(2.6), W(4.4)]), W(1.0), 'guard', dens=1.05, crown=.0012)
+    g = [(109.0, -43.4), (112.0, -51.0), (115.8, -60.0), (121.4, -69.0), (130.2, -76.2), (142.0, -79.8), (155.5, -80.6), (169.0, -79.4), (181.0, -75.8), (190.8, -70.2), (196.6, -65.0)]; k = 20; t = sh.by_turn(p(*g), k, .5); q = sh.spline(p(*g), t=t)
+    sh.sweep(b, q, np.interp(t, [0, .14, .32, .7, .9, 1], [W(10.8), W(7.2), W(6.3), W(6.3), W(7.6), W(9.6)]), np.interp(t, [0, .12, .26, .5, .85, 1], [W(5.2), W(2.9), W(2.3), W(2.05), W(2.5), W(3.0)]), W(1.0), 'guard', dens=1.05, crown=.0012)
     fittings(b); return b
 def fittings(b):
     L, R = side(-1), side(1); f = W(FW)
@@ -164,7 +164,7 @@ def fittings(b):
 
 # ── hammer, trigger ──────────────────────────────────────────────────────────
 def hammer():
-    o = sh.Obj('Hammer', at=(0, Y(PIV[0]), Z(PIV[1])), turns=RIGHT, degrees=54, rest='down')
+    o = sh.Obj('Hammer', at=(0, Y(PIV[0]), Z(PIV[1])), turns=RIGHT, degrees=46, rest='down')
     L = [(234.6, -36.0), (236.4, -31.0), (241.2, -26.0), (244.4, -20.0), (244.0, -4.5), (244.6, 3.6), (248.8, 5.4), (253.6, 4.4), (258.6, 4.6), (263.4, 6.4), (265.0, 4.6), (262.4, .4), (257.6, -3.4), (254.4, -9.0), (253.0, -18.0), (250.4, -27.0), (245.8, -36.4), (239.0, -39.6)]
     m = o.mark(); sh.prism(o, sh.rounded(p(*L), [W(q) for q in (3, 2, 3, 2, 1, 1.4, 2, 3, 3, .8, .8, 3, 3, 3, 5, 5, 4, 3)], 2), sh.through('x'), sh.soft_edge(W(-3.9), W(3.9), W(.8), seg=1), 'hammer', [sh.Hole(sh.circle(W(2.0), 12) + p((248.9, -11.0))[0], W(.4), dens=.7)], dens=1.3); outward(o, m)
     def wide(q): x, h = X0 - q[1] / Q, q[2] / Q - H0; return A([q[0] * (1 + .42 * float(sh.smooth(x, 252, 262)) * float(sh.smooth(h, -2, 4))), q[1], q[2]])                                                                                              # the spur is broader than the rest

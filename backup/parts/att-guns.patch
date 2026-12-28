@@ -1523,7 +1523,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  	return count
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/server/Economy/ProfileService.lua att/guns/tree/src/server/Economy/ProfileService.lua
 --- t9base/src/server/Economy/ProfileService.lua	2026-12-28 09:01:47.000000000 +0000
-+++ att/guns/tree/src/server/Economy/ProfileService.lua	2026-12-28 09:25:17.589535851 +0000
++++ att/guns/tree/src/server/Economy/ProfileService.lua	2026-12-28 09:35:45.001121763 +0000
 @@ -124,6 +124,19 @@
  	along too (`later`), so it is safe with a server of this one from the first day.
  	`season`, `seasons`, `sheets` and `told` do that in streetOf and migrateStreet.
@@ -1632,7 +1632,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  })
  
  --[[
-@@ -1134,6 +1173,107 @@
+@@ -1134,6 +1173,115 @@
  		if #history > 0 then history else nil
  end
  
@@ -1649,9 +1649,17 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
 +		local value = if typeof(arms) == "table" then arms[name] else nil
 +		return if typeof(value) == "table" then value else {}
 +	end
++	-- It speaks of these guns and of no other: for all others the record itself is right.
++	local function theirs(rows: any): any
++		local out = {}
++		for _, id in NewGuns.Ids do
++			out[id] = rows[id]
++		end
++		return out
++	end
 +	return {
-+		owned = part("owned"),
-+		kills = part("kills"),
++		owned = theirs(part("owned")),
++		kills = theirs(part("kills")),
 +		loadouts = part("loadouts"),
 +		goal = if typeof(arms) == "table" and typeof(arms.goal) == "string" then arms.goal else "",
 +		callsign = if typeof(arms) == "table" and typeof(arms.callsign) == "string"
@@ -1740,7 +1748,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  --[[ `isOwner` is passed in rather than looked up because the profile does not
       know whose it is. It decides three things only: an owner wears any earned
       title by derivation, and any card and color; and an owner never keeps a
-@@ -1150,13 +1290,22 @@
+@@ -1150,13 +1298,22 @@
  		profile.dollars = math.clamp(math.floor(stored.dollars), 0, EconomyConfig.MaxDollars)
  	end
  
@@ -1766,7 +1774,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  			end
  		end
  	end
-@@ -1209,7 +1358,9 @@
+@@ -1209,7 +1366,9 @@
  		the right way round: the loadout is a preference, and a preference should
  		survive losing the thing it points at.
  	]]
@@ -1777,7 +1785,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  	--[[ Names are sanitised the same way and separately from the slots, because
  	     a profile saved before naming existed has loadouts and no names — see
  	     sanitiseNames, which answers a default for every one it does not find. ]]
-@@ -1328,19 +1479,24 @@
+@@ -1328,19 +1487,24 @@
  	end
  	--[[ An id the game no longer has is dropped, as it is from `owned`, and so is
  	     a count of nothing: a row that says 0 is a row nobody needs. ]]
@@ -1810,7 +1818,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  	migrateSmith(smith, profile)
  	-- After the lifetime record, which says what is earned.
  	migrateKeepsakes(stored, smith, stored.smith == nil, profile, isOwner)
-@@ -1352,6 +1508,9 @@
+@@ -1352,6 +1516,9 @@
  	for _, field in { "callsign", "accent" } do
  		local kind = if field == "accent" then "Accent" else "Callsign"
  		local id = stored[field]
@@ -1820,7 +1828,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  		if typeof(id) == "string" and id ~= "" then
  			local tier = ProgressionConfig.rewardTier(kind, id)
  			local keep = tier > 0 and tier <= profile.passTier
-@@ -1374,8 +1533,10 @@
+@@ -1374,8 +1541,10 @@
  	--[[ Last, because it reads `owned` and `abilities` above: a pin on something
  	     bought since (on another server, or by a code) is dropped here rather
  	     than drawn as a goal the player has already reached. ]]
@@ -1833,7 +1841,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  		not isOwner
  		and typeof(goal) == "string"
  		and goal ~= ""
-@@ -1415,6 +1576,8 @@
+@@ -1415,6 +1584,8 @@
  	end
  	local looks, badges, history = keepsakesOf(profile)
  	local season, seasons, sheets, told = streetOf(profile)
@@ -1842,7 +1850,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  	if profile.keeps then
  		local copy: { [string]: any } = table.clone(profile.later.fields)
  		copy.looks, copy.badges, copy.history = keepsakesOf(profile)
-@@ -1423,13 +1586,32 @@
+@@ -1423,13 +1594,32 @@
  		for key, value in profile.lifetime do
  			copy.counts[key] = value
  		end
@@ -1877,7 +1885,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  		loadoutNames = profile.loadoutNames,
  		active = profile.active,
  		abilities = profile.abilities,
-@@ -1444,7 +1626,7 @@
+@@ -1444,7 +1634,7 @@
  		loginClaimedDay = profile.loginClaimedDay,
  		lifetime = profile.lifetime,
  		-- Omitted until the first kill with one, as `goal` is while there is none.
@@ -1886,7 +1894,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  		passTier = profile.passTier,
  		redeemed = profile.redeemed,
  		passGrants = profile.passGrants,
-@@ -1452,7 +1634,7 @@
+@@ -1452,7 +1642,7 @@
  		callsign = profile.callsign,
  		accent = profile.accent,
  		-- Omitted when empty: most profiles never pin, and nine bytes on every save buys nothing.
@@ -1895,7 +1903,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  		-- And left out until it is so, for the same reason.
  		tourPaid = if profile.tourPaid then true else nil,
  		-- And the bench until a gun has been used or something bought.
-@@ -2840,10 +3022,10 @@
+@@ -2840,10 +3030,10 @@
  	if id ~= "" and not goalAllowed(profile, id) then
  		return false
  	end
@@ -1908,7 +1916,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  	markChanged(player, profile, false)
  	return true
  end
-@@ -3042,7 +3224,7 @@
+@@ -3042,7 +3232,7 @@
  	-- These are left out of a record while there is nothing in them.
  	profile.goal, profile.weaponKills = back.goal, back.weaponKills
  	profile.tourPaid = back.tourPaid
@@ -1917,7 +1925,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  	profile.looks, profile.badges, profile.history = back.looks, back.badges, back.history
  	profile.season, profile.sheets, profile.told = back.season, back.sheets, back.told
  	profile.later, profile.keeps = back.later, back.keeps
-@@ -3070,7 +3252,7 @@
+@@ -3070,7 +3260,7 @@
  	if on then
  		putAside(profile).bench = true
  		local guns: { [string]: Gun } = {}
@@ -1926,7 +1934,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  			local gun = profile.smith.guns[weaponId]
  			local copy: Gun = if gun then table.clone(gun) else { xp = 0 }
  			copy.xp = GunsmithConfig.xpFor(GunsmithConfig.MaxLevel)
-@@ -3767,6 +3949,16 @@
+@@ -3767,6 +3957,16 @@
  	if LoadoutConfig.equal(profile.loadouts[slot], cleaned) then
  		return false
  	end
@@ -3722,3 +3730,777 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +		clear()
 +	end,
 +}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests/rig/scenes/newguns_hands.luau att/guns/tree/tests/rig/scenes/newguns_hands.luau
+--- t9base/tests/rig/scenes/newguns_hands.luau	1970-01-01 00:00:00.000000000 +0000
++++ att/guns/tree/tests/rig/scenes/newguns_hands.luau	2026-12-28 09:34:16.619751726 +0000
+@@ -0,0 +1,318 @@
++--[[
++	newguns_hands — the five guns that come with their own file (Shared/Util/NewGuns) in a player's own hands and in
++	somebody else's, on the real client with the real server behind it (wire/live.luau). boot=0.
++
++	In one's own: each has its pieces, shoots as the hand asks, and is loaded. The lever swings after every shot and takes
++	the bolt with it, once for each; a reload goes round by round and a shot breaks it off; the crossbow stands there
++	loose until it is drawn, with one string and one pair of limbs to be seen at any time. In somebody else's hands the
++	lever swings too, and the crossbow is seen as it is.
++]]
++
++local X = CFG.extra
++local live = loadchunk(readfile(CFG.rig .. "/wire/live.luau"), "=tests/rig/wire/live.luau")()(
++	E,
++	CFG,
++	{ map = X.map, studio = true }
++)
++local lib = loadchunk(readfile(CFG.here .. "/../scenarios/guns_lib.luau"), "=guns_lib")()(live.server)
++lib.on = true
++loadchunk(readfile(CFG.rig .. "/wire/eyes.luau"), "=tests/rig/wire/eyes.luau")()()
++live.start()
++live.join()
++expect(E.boot() ~= nil, "the client came up")
++Registry = require(moduleAt("shared/Util/Registry"))
++local Attributes = require(moduleAt("shared/Net/Attributes"))
++local Weapons = require(moduleAt("shared/Config/WeaponConfig"))
++local GunPieces = require(moduleAt("shared/Util/GunPieces"))
++local LA = Attributes.Loadout
++local Menu, Splash = Registry.find("MainMenuController"), Registry.find("SplashController")
++local server = live.server
++
++local function till(f, seconds: number, what: string)
++	for _ = 1, seconds * 10 do
++		if f() then
++			return true
++		end
++		run(0.1)
++	end
++	return expect(false, "after %d s still not: %s", seconds, what)
++end
++local w, h = ui.viewport()
++run(4)
++if Splash:isRunning() then
++	input.down(w / 2, h / 2)
++	run(0.07)
++	input.up()
++end
++till(function()
++	return Menu:page() == "Root"
++end, 40, "the menu")
++
++-- Somebody else as well, and the round.
++local ben = live.behind(function()
++	local other = server.join("Ben")
++	return other
++end)
++run(2)
++till(function()
++	return #game:GetService("Players"):GetPlayers() == 2
++end, 20, "Ben is here")
++live.behind(function()
++	for _, c in { live.ana, ben } do
++		c.fire("ChooseMode", "Classic")
++	end
++	return true
++end)
++local state = function()
++	return workspace:GetAttribute("FL_RoundState")
++end
++tap(Menu:spot("Play")[1])
++run(1.5)
++if Menu:spot("Classic")[1] then
++	tap(Menu:spot("Classic")[1])
++	run(1)
++end
++till(function()
++	return me.Character ~= nil and state() == "InProgress"
++end, 150, "a round")
++live.behind(function()
++	server.till(function()
++		return server.attr("FL_WavePhase") ~= nil and live.ana.root() ~= nil
++	end, 60, "a wave")
++	local checks = server.use("checks")
++	checks.switch("God:on")
++	checks.switch("Calm:on")
++	for _, body in server.K.infected() do
++		body:Destroy()
++	end
++	return true
++end)
++run(3)
++
++local View = Registry.find("ViewmodelController")
++local Gun = Registry.find("WeaponController")
++local function give(id: string, ammo: number?, who: any?)
++	live.behind(function()
++		local c = who or live.ana
++		server.service("InventoryService"):giveWeapon(c.player, id, ammo)
++		if who then
++			c.switch(Weapons.get(id).slot)
++		end
++		return true
++	end)
++	if not who then
++		run(0.2)
++		key(if Weapons.get(id).slot == "Primary" then Enum.KeyCode.One else Enum.KeyCode.Two)
++	end
++	run(1.6)
++end
++local function pieces(model: any): { [string]: any }
++	local out = {}
++	for _, part in model and model:GetDescendants() or {} do
++		local name = part:GetAttribute(GunPieces.Attribute)
++		if name then
++			out[name] = part
++		end
++	end
++	return out
++end
++-- Where a piece is on the gun: what the body is not moved by.
++local function on(here, name: string): CFrame
++	return here.Body.CFrame:ToObjectSpace(here[name].CFrame)
++end
++local function turned(a: CFrame, b: CFrame): number
++	local _, angle = (a:Inverse() * b):ToAxisAngle()
++	return math.deg(angle)
++end
++local function ammo(): number
++	return me:GetAttribute(LA.PrimaryAmmo) or 0
++end
++local function pull(seconds: number)
++	input.down(w / 2, h / 2)
++	run(seconds)
++	input.up()
++end
++
++-- ── each of them ────────────────────────────────────────────────────────────
++
++for _, id in lib.IDS do
++	give(id)
++	local here = pieces(View:getModel())
++	expect(here.Body ~= nil, "%s is in the hand", id)
++	for name in lib.SIZES[id] do
++		if
++			table.find(
++				{ "Mag", "Bolt", "Slide", "Lever", "Arrow", "String", "StringShot", "Limbs", "LimbsShot" },
++				name
++			)
++		then
++			expect(here[name] ~= nil, "%s has its %s", id, name)
++		end
++	end
++	SHOT("own_" .. id)
++end
++
++-- ── the lever ───────────────────────────────────────────────────────────────
++
++give("LeverAction")
++local here = pieces(View:getModel())
++if here.Lever then
++	local rest, shut = on(here, "Lever"), on(here, "Bolt")
++	local strokes, far, back, isDown = 0, 0, 0, false
++	local had = ammo()
++	input.down(w / 2, h / 2)
++	-- Held down it goes on by itself, as a pump gun does or does not: the count says how many it were.
++	for frame = 1, 90 do
++		if frame == 4 then
++			input.up()
++		end
++		run(1 / 30)
++		local angle = turned(rest, on(here, "Lever"))
++		far = math.max(far, angle)
++		back = math.max(back, (on(here, "Bolt").Position - shut.Position).Magnitude)
++		if angle > 20 and not isDown then
++			isDown = true
++			strokes += 1
++		elseif angle < 5 then
++			isDown = false
++		end
++	end
++	expect(had - ammo() == 1, "one press is %d shots", had - ammo())
++	expect(strokes == 1, "the lever is worked %d times for it", strokes)
++	expect(far > 45, "it swings %.0f degrees", far)
++	expect(back > 0.1, "the bolt runs back %.2f", back)
++	expect(turned(rest, on(here, "Lever")) < 1, "and it is shut again")
++	expect((on(here, "Bolt").Position - shut.Position).Magnitude < 0.01, "with the bolt home")
++
++	-- Round by round, and a shot in the middle.
++	give("LeverAction", 2)
++	here = pieces(View:getModel())
++	rest = on(here, "Lever")
++	key(Enum.KeyCode.R)
++	local seen, counts = false, {}
++	for _ = 1, 60 do
++		run(1 / 30)
++		seen = seen or (here.Shell ~= nil and here.Shell.Transparency == 0)
++		counts[ammo()] = true
++		if ammo() >= 4 then
++			break
++		end
++	end
++	expect(seen, "a round is seen on its way")
++	expect(counts[3] and counts[4], "one after the other goes in")
++	expect(me:GetAttribute(LA.IsReloading) == true, "and it goes on")
++	SHOT("lever_loading")
++	pull(0.1)
++	run(0.5)
++	expect(me:GetAttribute(LA.IsReloading) ~= true, "a shot breaks it off")
++	expect(ammo() <= 4 and ammo() >= 3, "with %d in it", ammo())
++	run(1)
++	expect(here.Shell == nil or here.Shell.Transparency == 1, "no round hangs in the air")
++	expect(turned(rest, on(here, "Lever")) < 1, "the lever is shut")
++	-- To the end: worked once more, and shut.
++	key(Enum.KeyCode.R)
++	till(function()
++		return ammo() == 8 and me:GetAttribute(LA.IsReloading) ~= true
++	end, 8, "it is full")
++	run(1)
++	expect(turned(rest, on(here, "Lever")) < 1, "and shut after a whole reload")
++end
++
++-- ── the crossbow ────────────────────────────────────────────────────────────
++
++give("Crossbow")
++here = pieces(View:getModel())
++local function bow(pieces: any): string
++	local out = {}
++	for _, name in { "Arrow", "String", "Limbs", "StringShot", "LimbsShot" } do
++		if pieces[name] and pieces[name].Transparency < 0.5 then
++			table.insert(out, name)
++		end
++	end
++	return table.concat(out, " ")
++end
++local DRAWN, LOOSE = "Arrow String Limbs", "StringShot LimbsShot"
++expect(bow(here) == DRAWN, "a crossbow that is loaded shows %s", bow(here))
++pull(0.1)
++run(0.1)
++expect(bow(here) == LOOSE, "one that is shot shows %s", bow(here))
++SHOT("bow_loose")
++local mixed = nil
++local from = os.clock()
++till(function()
++	if me:GetAttribute(LA.IsReloading) ~= true and ammo() == 0 then
++		key(Enum.KeyCode.R)
++	end
++	local now = bow(here)
++	local strings = (if string.find(now, "StringShot") then 1 else 0)
++		+ (if here.String.Transparency < 0.5 then 1 else 0)
++	if strings ~= 1 then
++		mixed = now
++	end
++	return ammo() == 1
++end, 6, "it is drawn again")
++expect(mixed == nil, "there is one string at any time (%s)", tostring(mixed))
++run(0.7)
++expect(bow(here) == DRAWN, "drawn again it shows %s", bow(here))
++print(string.format("drawn again after %.1f s", os.clock() - from))
++
++-- ── in somebody else's hands ────────────────────────────────────────────────
++
++live.behind(function()
++	ben.place(live.ana.root().Position + vector.create(6, 0, -8))
++	return true
++end)
++give("LeverAction", nil, ben)
++local other
++for _, each in game:GetService("Players"):GetPlayers() do
++	other = if each ~= me then each else other
++end
++local function theirs(): any
++	return other.Character and other.Character:FindFirstChild("FL_CarriedHands")
++end
++till(function()
++	return theirs() ~= nil and pieces(theirs()).Lever ~= nil
++end, 8, "Ben carries the rifle")
++here = pieces(theirs())
++local lever = here.Lever
++live.behind(function()
++	ben.shoot(ben.eye() + vector.create(0, 60, 0))
++	return true
++end)
++local widest, first = 0, nil
++for _ = 1, 45 do
++	run(1 / 30)
++	local weld = lever and lever:FindFirstChild("FL_Worked")
++	if weld then
++		first = first or weld.C0
++		widest = math.max(widest, turned(first, weld.C0))
++	end
++end
++expect(widest > 45, "Ben's lever swings %.0f degrees", widest)
++local weld = lever and lever:FindFirstChild("FL_Worked")
++expect(weld and turned(first, weld.C0) < 1, "and is shut again")
++
++give("Crossbow", nil, ben)
++till(function()
++	return theirs() ~= nil and pieces(theirs()).Arrow ~= nil
++end, 8, "Ben carries the crossbow")
++run(0.3)
++expect(bow(pieces(theirs())) == DRAWN, "Ben's crossbow shows %s", bow(pieces(theirs())))
++live.behind(function()
++	ben.shoot(ben.eye() + vector.create(0, 60, 0))
++	return true
++end)
++run(0.5)
++expect(bow(pieces(theirs())) == LOOSE, "Ben's crossbow, shot, shows %s", bow(pieces(theirs())))
++live.behind(function()
++	ben.nextReload = 0
++	ben.reload()
++	return true
++end)
++run(2.5)
++expect(bow(pieces(theirs())) == DRAWN, "Ben's crossbow, drawn again, shows %s", bow(pieces(theirs())))
++
++for _, line in live.errors() do
++	expect(false, "the server: %s", line)
++end
++expect(Gun ~= nil, "there is a weapon controller")
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests/rig/scenes/newguns_pages.luau att/guns/tree/tests/rig/scenes/newguns_pages.luau
+--- t9base/tests/rig/scenes/newguns_pages.luau	1970-01-01 00:00:00.000000000 +0000
++++ att/guns/tree/tests/rig/scenes/newguns_pages.luau	2026-12-28 09:33:40.146760884 +0000
+@@ -0,0 +1,153 @@
++--[[
++	newguns_pages — the pages of the menu with and without the five guns that need their file (Shared/Util/NewGuns), as the
++	server says it: none of them anywhere when it says none; all five in the shop, the loadout, the inventory and at the
++	workbench once it does, also when that comes after the profile; and gone again, with another gun in their place.
++	models=1 gives the shelf plain models, for a look at the cards.
++]]
++
++local W = game:GetService("Workspace")
++local GA = require(moduleAt("shared/Net/Attributes")).Game
++local Economy = require(moduleAt("shared/Config/EconomyConfig"))
++local Weapons = require(moduleAt("shared/Config/WeaponConfig"))
++local NewGuns = require(moduleAt("shared/Util/NewGuns"))
++local ALL = table.concat(NewGuns.Ids, ",")
++local NAMES = {}
++for _, id in NewGuns.Ids do
++	NAMES[string.upper(Weapons.Definitions[id].displayName)] = id
++end
++
++-- The server has looked and has none.
++W:SetAttribute(GA.NewGuns, "")
++menu({
++	level = 30,
++	dollars = 30000,
++	owned = { LeverAction = true, DesertEagle = true, M4A1 = true },
++	loadouts = {
++		{ Primary = "LeverAction", Secondary = "DesertEagle", Melee = "Knife" },
++		{ Primary = "M4A1", Secondary = "M1911A1", Melee = "Knife" },
++		{ Primary = "UMP45", Secondary = "M1911A1", Melee = "Knife" },
++	},
++})
++if CFG.extra.models then
++	guns()
++end
++
++local Shop, Bench = Registry.find("ShopController"), Registry.find("GunsmithController")
++local Inventory = Registry.find("InventoryController")
++
++-- The names of the five that can be read on any screen that is up.
++local function read(): { [string]: boolean }
++	local found = {}
++	for _, gui in playerGui:GetChildren() do
++		if gui:IsA("ScreenGui") and gui.Enabled then
++			for _, word in words(gui, true) do
++				local text = string.upper(word.text)
++				for name, id in NAMES do
++					if string.find(text, name, 1, true) then
++						found[id] = true
++					end
++				end
++			end
++		end
++	end
++	return found
++end
++local function list(found): string
++	local out = {}
++	for id in found do
++		table.insert(out, id)
++	end
++	table.sort(out)
++	return table.concat(out, ", ")
++end
++
++-- Every page that lists guns, one after the other.
++local function pages(tag: string): { [string]: { [string]: boolean } }
++	local out = {}
++	local function page(name: string, open: () -> (), close: () -> ())
++		open()
++		run(1.5)
++		out[name] = read()
++		SHOT(tag .. "_" .. name)
++		close()
++		run(1)
++	end
++	for _, category in { "PRIMARY", "SECONDARY" } do
++		page("shop_" .. string.lower(category), function()
++			Shop:open(category)
++		end, function()
++			Shop:close()
++		end)
++	end
++	page("inventory", function()
++		Inventory:open()
++	end, function()
++		Inventory:close()
++	end)
++	page("weapons", function()
++		Inventory:open("Weapons")
++	end, function()
++		Inventory:close()
++	end)
++	page("bench", function()
++		Bench:open("LeverAction")
++		run(1.5)
++	end, function()
++		if Bench:isOpen() then
++			Bench:close()
++		end
++	end)
++	return out
++end
++
++local none = pages("none")
++for name, found in none do
++	expect(next(found) == nil, "without the file %s speaks of %s", name, list(found))
++end
++local profile = Registry.find("ProfileController")
++expect(profile:getLoadout(1).Primary == "UMP45", "in the hand there is the %s", profile:getLoadout(1).Primary)
++
++-- The word comes late, after the profile.
++W:SetAttribute(GA.NewGuns, ALL)
++run(0.5)
++expect(profile:getLoadout(1).Primary == "LeverAction", "then the %s", profile:getLoadout(1).Primary)
++local all = pages("all")
++for _, id in NewGuns.Ids do
++	local where = if Weapons.get(id).slot == "Primary" then "shop_primary" else "shop_secondary"
++	expect(all[where][id], "%s is in the shop: %s", id, list(all[where]))
++end
++expect(all.weapons.LeverAction and all.weapons.DesertEagle, "the inventory has %s", list(all.weapons))
++expect(all.bench.LeverAction, "the bench has %s", list(all.bench))
++
++-- One is bought, with the price on it.
++Shop:open("PRIMARY", "Crossbow")
++run(1.5)
++SHOT("all_crossbow")
++local _, buy = Shop:spot("Buy")
++if expect(buy ~= nil, "the crossbow can be bought") then
++	tap(buy)
++	run(0.5)
++	-- (Something dear can ask once more.)
++	local last
++	for _, one in sent do
++		if one.name == "PurchaseItem" then
++			last = one
++		end
++	end
++	if last then
++		local id = last[1] or (last.args and last.args[1])
++		expect(id == "Crossbow", "what is asked for is the %s", tostring(id))
++	else
++		print("the shop asks once more")
++	end
++end
++Shop:close()
++run(1)
++expect(Economy.priceOf("Crossbow") ~= nil, "it has a price")
++
++-- And gone, as on the next server: a new client, but the lists that were made once have to follow all the same.
++W:SetAttribute(GA.NewGuns, "")
++run(0.5)
++for name, found in pages("gone") do
++	expect(next(found) == nil, "gone, and %s speaks of %s", name, list(found))
++end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests/rig/worlds/newguns_worlds.luau att/guns/tree/tests/rig/worlds/newguns_worlds.luau
+--- t9base/tests/rig/worlds/newguns_worlds.luau	1970-01-01 00:00:00.000000000 +0000
++++ att/guns/tree/tests/rig/worlds/newguns_worlds.luau	2026-12-28 09:35:06.859754712 +0000
+@@ -0,0 +1,232 @@
++--[[
++	newguns_worlds — the five guns that need their file (Shared/Util/NewGuns) in a profile that goes round: from a server
++	with the file to one of an older build that has never heard of them, to one of this build without the file, and home.
++
++	It has no stores and no servers of its own: newguns_worlds.py puts it behind those of saving_worlds.luau.
++]]
++
++local LIST = { "Economy/ProfileService" }
++local FIVE = { "MAC10", "P90", "DesertEagle", "LeverAction", "Crossbow" }
++
++-- A server of this build, with the file or without.
++local function modern(file: boolean, only: { string }?): any
++	return world("new", LIST, function(made)
++		E.require(made.find("ReplicatedStorage/Shared/Util/NewGuns")).settle(if file then only or FIVE else {})
++	end)
++end
++local function visit(w: any, id: number, f: ((any, any) -> ())?)
++	local player = w.join(id)
++	check("it loads on " .. w.build, ready(w, player) and not w.profiles:isDegraded(player))
++	if f then
++		f(w.profiles, player)
++	end
++	w.leave(player)
++	run(3)
++end
++local function kit(p: any, player: any, index: number): string
++	local loadout = p:getLoadouts(player)[index]
++	return loadout.Primary .. " " .. loadout.Secondary
++end
++-- Somebody with all five, and something of everything on them.
++local function own(id: number)
++	visit(modern(true), id, function(p, player)
++		p:addDollars(player, 90000)
++		for _, gun in FIVE do
++			check("they get the " .. gun, p:grant(player, gun))
++		end
++		p:grant(player, "M4A1")
++		p:setLoadout(player, 1, { Primary = "LeverAction", Secondary = "DesertEagle", Melee = "Knife" })
++		p:setLoadout(player, 2, { Primary = "Crossbow", Secondary = "M1911A1", Melee = "Knife" })
++		p:setLoadout(player, 3, { Primary = "P90", Secondary = "M1911A1", Melee = "Knife" })
++		p:addGunXp(player, "LeverAction", 90000)
++		p:setGunName(player, "LeverAction", "OLD FAITHFUL", "OLD FAITHFUL")
++		p:recordWeapons(player, { LeverAction = 700, Crossbow = 31, M4A1 = 12 })
++		p:setActiveLoadout(player, 1)
++	end)
++end
++-- All of it, as it was.
++local function whole(what: string, p: any, player: any, id: number, kits: { string })
++	for _, gun in FIVE do
++		check(what .. ": the " .. gun .. " is theirs", p:owns(player, gun))
++	end
++	for index, wanted in kits do
++		check(what .. ": loadout " .. index, kit(p, player, index) == wanted, kit(p, player, index))
++	end
++	check(what .. ": the level", p:getGunLevel(player, "LeverAction") > 5, p:getGunLevel(player, "LeverAction"))
++end
++local FIRST = { "LeverAction DesertEagle", "Crossbow M1911A1", "P90 M1911A1" }
++
++local older = {}
++for name in BUILDS do
++	if name ~= "new" then
++		table.insert(older, name)
++	end
++end
++table.sort(older)
++
++for at, build in older do
++	scene(build .. ": there and back, once and three times", function()
++		local id = 5000 + at
++		own(id)
++		for turn = 1, 3 do
++			visit(world(build, LIST), id, function(p, player)
++				check("a gun of that build is in the hand", kit(p, player, 1) == "UMP45 M1911A1", kit(p, player, 1))
++				p:addDollars(player, 100)
++				p:recordWeapons(player, { UMP45 = 5 })
++				p:addXp(player, 50)
++			end)
++			visit(modern(true), id, function(p, player)
++				whole(build .. " " .. turn, p, player, id, FIRST)
++			end)
++		end
++		local raw = profileOf(id)
++		check("the kills of the rifle", raw.weaponKills.LeverAction == 700, raw.weaponKills.LeverAction)
++		check("and of the crossbow", raw.weaponKills.Crossbow == 31, raw.weaponKills.Crossbow)
++		check("and what was done over there", raw.weaponKills.UMP45 == 15, raw.weaponKills.UMP45)
++		check("its name", raw.smith.guns.LeverAction.name == "OLD FAITHFUL")
++	end)
++
++	scene(build .. ": and over a server without the file, both ways round", function()
++		local id = 5100 + at
++		own(id)
++		for turn = 1, 2 do
++			visit(world(build, LIST), id)
++			visit(modern(false), id, function(p, player)
++				check(
++					"nothing of the five is theirs without the file",
++					not p:owns(player, "LeverAction") and not p:owns(player, "Crossbow")
++				)
++				check("and another gun is in the hand", kit(p, player, 1) == "UMP45 M1911A1", kit(p, player, 1))
++			end)
++			if turn == 2 then
++				visit(world(build, LIST), id)
++				visit(modern(false), id)
++			end
++		end
++		visit(modern(true), id, function(p, player)
++			whole(build .. " and none", p, player, id, FIRST)
++		end)
++	end)
++
++	scene(build .. ": what somebody chooses over there stays", function()
++		local id = 5200 + at
++		own(id)
++		visit(world(build, LIST), id, function(p, player)
++			check(
++				"the other rifle is taken",
++				p:setLoadout(player, 1, { Primary = "M4A1", Secondary = "M1911A1", Melee = "Knife" }) ~= nil
++			)
++		end)
++		visit(modern(true), id, function(p, player)
++			whole(build .. " chosen", p, player, id, { "M4A1 DesertEagle", "Crossbow M1911A1", "P90 M1911A1" })
++			-- And here, with the file, back to the first pistol: that is no gap to be filled.
++			p:setLoadout(player, 1, { Primary = "UMP45", Secondary = "M1911A1", Melee = "Knife" })
++		end)
++		for _ = 1, 2 do
++			visit(world(build, LIST), id)
++			visit(modern(true), id, function(p, player)
++				check("what was put away stays away", kit(p, player, 1) == "UMP45 M1911A1", kit(p, player, 1))
++			end)
++		end
++	end)
++
++	scene(build .. ": what is being saved for", function()
++		local id = 5300 + at
++		visit(modern(true), id, function(p, player)
++			p:setGoal(player, "P90")
++			check("the pin is set", p:getGoal(player) == "P90")
++		end)
++		visit(modern(false), id, function(p, player)
++			check("without the file there is none", p:getGoal(player) == "", p:getGoal(player))
++		end)
++		visit(modern(true), id, function(p, player)
++			check("and with it, it is there", p:getGoal(player) == "P90", p:getGoal(player))
++		end)
++		visit(world(build, LIST), id)
++		visit(modern(true), id, function(p, player)
++			check("over the older one too", p:getGoal(player) == "P90", p:getGoal(player))
++			p:setGoal(player, "")
++		end)
++		visit(modern(true), id, function(p, player)
++			check("and taken off it stays off", p:getGoal(player) == "", p:getGoal(player))
++		end)
++	end)
++
++	scene(build .. ": somebody who has none of them", function()
++		local id = 5400 + at
++		visit(world(build, LIST), id, function(p, player)
++			p:addDollars(player, 500)
++			p:grant(player, "M4A1")
++			p:setLoadout(player, 1, { Primary = "M4A1", Secondary = "M1911A1", Melee = "Knife" })
++		end)
++		local before = profileOf(id)
++		visit(modern(true), id)
++		local after = profileOf(id)
++		equal("the guns", after.owned, before.owned)
++		equal("the loadouts", after.loadouts, before.loadouts)
++		check(
++			"and nothing is written about guns",
++			not (after.smith and after.smith.guns.Keepsakes and after.smith.guns.Keepsakes.arms)
++		)
++	end)
++end
++
++scene("two of them only", function()
++	local id = 5500
++	own(id)
++	visit(modern(true, { "Crossbow", "MAC10" }), id, function(p, player)
++		check("one is there", p:owns(player, "Crossbow") and kit(p, player, 2) == "Crossbow M1911A1", kit(p, player, 2))
++		check("one is not", not p:owns(player, "P90") and kit(p, player, 3) == "UMP45 M1911A1", kit(p, player, 3))
++	end)
++	visit(modern(true), id, function(p, player)
++		whole("two", p, player, id, FIRST)
++	end)
++end)
++
++scene("wrong types in the second copy", function()
++	local id = 5600
++	own(id)
++	local base = profileOf(id)
++	local junk: { any } = {
++		5,
++		"text",
++		{ 1, 2 },
++		{ owned = 4, kills = "x", loadouts = true, goal = 7 },
++		{
++			owned = { LeverAction = "yes", Nothing = true },
++			kills = { LeverAction = -4, Crossbow = "many", M4A1 = 1e300 },
++		},
++		{
++			loadouts = {
++				["1"] = { Primary = 5, Secondary = { gun = "M4A1", instead = "M1911A1" }, Melee = { gun = {} } },
++				x = 1,
++			},
++		},
++		{ goal = "Nothing", callsign = 9 },
++	}
++	for at, value in junk do
++		local record = decode(jsonencode(base))
++		record.smith.guns.Keepsakes.arms = value
++		putProfile(5600 + at, record)
++		for _, file in { true, false, true } do
++			visit(modern(file), 5600 + at, function(p, player)
++				if file then
++					whole("junk " .. at, p, player, 5600 + at, FIRST)
++					check("and no other gun came of it", not p:owns(player, "AKM"))
++				end
++			end)
++		end
++		local raw = profileOf(5600 + at)
++		check(
++			"the kills stay what they were",
++			raw.weaponKills.LeverAction == 700 and raw.weaponKills.M4A1 == 12,
++			raw.weaponKills.LeverAction
++		)
++	end
++end)
++
++for _, warning in E.warnings do
++	print("  warned x" .. warning.count .. ": " .. warning.message)
++end
++print(string.format("%d right, %d wrong, %d errors", passed, failed, #S.errors))
++exit(if failed == 0 and #S.errors == 0 then 0 else 1)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests/rig/worlds/newguns_worlds.py att/guns/tree/tests/rig/worlds/newguns_worlds.py
+--- t9base/tests/rig/worlds/newguns_worlds.py	1970-01-01 00:00:00.000000000 +0000
++++ att/guns/tree/tests/rig/worlds/newguns_worlds.py	2026-12-28 09:35:06.830206988 +0000
+@@ -0,0 +1,55 @@
++#!/usr/bin/env python3
++"""Runs newguns_worlds.luau: the five guns that need their file, in profiles that go between servers of this build and older ones.
++
++    python3 -I tests/rig/worlds/newguns_worlds.py [--rig FOLDER] [name=FOLDER ...]
++
++The stores and the servers are those of saving_worlds.luau, up to its first scene. The older build is the last one
++that was published without the guns, out of git; where there is no git, give one or more as name=FOLDER.
++Exit 0 when everything is right, with events that run their handlers at once and with ones that defer them.
++"""
++import io
++import pathlib
++import subprocess
++import sys
++import tarfile
++import tempfile
++
++HERE = pathlib.Path(__file__).resolve()
++TREE = HERE.parents[3]
++BUILDS = {"z79": "4ee6729"}
++ENDS = "-- ── 1. an old profile"
++
++
++def main() -> int:
++    args = sys.argv[1:]
++    rig = HERE.parents[1]
++    if "--rig" in args:
++        at = args.index("--rig")
++        rig = pathlib.Path(args[at + 1])
++        del args[at : at + 2]
++    with tempfile.TemporaryDirectory() as folder:
++        builds = list(args)
++        if not builds:
++            for name, commit in BUILDS.items():
++                made = subprocess.run(
++                    ["git", "-C", str(TREE), "archive", commit, "src", "default.project.json"],
++                    capture_output=True,
++                    check=True,
++                )
++                into = pathlib.Path(folder) / name
++                tarfile.open(fileobj=io.BytesIO(made.stdout)).extractall(into, filter="data")
++                builds.append(f"{name}={into}")
++        servers, found, _ = (HERE.parent / "saving_worlds.luau").read_text().partition(ENDS)
++        assert found, "saving_worlds.luau has no first scene any more"
++        both = pathlib.Path(folder) / "newguns_worlds.luau"
++        both.write_text(servers + "do\n" + HERE.with_suffix(".luau").read_text() + "end\n")
++        worst = 0
++        for events in ("immediate", "deferred"):
++            print(f"── events {events} ──", flush=True)
++            done = subprocess.run(["luaurun", str(both), str(rig), str(TREE), events, *builds])
++            worst = max(worst, abs(done.returncode))
++        return min(worst, 1)
++
++
++if __name__ == "__main__":
++    sys.exit(main())

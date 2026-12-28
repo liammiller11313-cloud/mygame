@@ -63,4 +63,4 @@ if __name__ == '__main__':
         sh.stage = far; fi.shoot(OUT, gun.NAME, names, size, smp, CAMS, mv, out=os.path.join(WORK, opt.get('tag', 's')))
     elif what == 'shoot': fi.shoot(OUT, gun.NAME, names, size, smp, CAMS, mv, out=os.path.join(WORK, opt.get('tag', 's')))
     elif what == 'check': check()
-    else: fi.make(shape, paint.LOOKS, gun.POINTS, paint.HANDS, paint.ALONE, int(opt.get('tries', 60)), most=10000); after(); what == 'all' and check()
+    else: fi.make(shape, paint.LOOKS, gun.POINTS, paint.HANDS, paint.ALONE, int(opt.get('tries', 160)), most=10000); after(); what == 'all' and check()

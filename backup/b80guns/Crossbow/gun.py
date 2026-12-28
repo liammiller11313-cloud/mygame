@@ -126,8 +126,8 @@ def stock(b):
 def _round_fore(y, up):
     """Round the fore-end at y, from the rail's right side under it to its left: (x, z, how much further out, 0)."""
     out = []; lo = float(np.interp(y, [1.02, 1.24, 1.52], [.214, .196, .184])); W = lambda z: float(wide(np.array([y]), np.array([z]))[0])
-    side = [(W(z), z) for z in (.548, .490, .440, .375, .310)] + [(W(.27) * .88, .248), (W(.24) * .56, lo + .006)]
-    for x, z in side + [(0, lo - .001)] + [(-x, z) for x, z in side[::-1]]: d = np.array([x, (z - .372) * (1.0 if z < .372 else .35)]); l = np.linalg.norm(d); out.append((x, z, 1 + (up + .0025 * (up > 0)) / max(l, .05), 0))
+    side = [(W(z), z) for z in (.5505, .538, .490, .440, .375, .310)] + [(W(.27) * .88, .248), (W(.24) * .56, lo + .006)]
+    for x, z in side + [(0, lo - .001)] + [(-x, z) for x, z in side[::-1]]: d = np.array([x, (z - .372) * (1.0 if z < .372 else .35)]); l = np.linalg.norm(d); e = abs(x) > .02 and z > .55; out.append((x, z, .985 if e else 1 + (up + .0025 * (up > 0)) / max(l, .05), 0))
     return out
 
 # ── the rail and what stands on it ───────────────────────────────────────────
@@ -206,7 +206,7 @@ def limbs(name, state):
             base = np.array(OFF[state][0]); F = lambda a, b_, z: A3(side * (a * math.cos(base) - b_ * math.sin(base)) + C[0], a * math.sin(base) + b_ * math.cos(base) + C[1], z)
             holes = [sh.Hole(sh.circle(.044, 7, q) + (.122 * math.cos(q) - .012, .122 * math.sin(q)), 0, None, 'wheelhole', dens=.4) for q in np.radians([-20, 90, 200, 270])[[0, 1, 2]]]
             z = STRING; sh.prism(o, sh.circle(CAM, 18), F, [(0, z - .025), (.026, z - .005), (.026, z + .005), (0, z + .025)], 'wheel', holes, dens=1.0, longest=2)
-            sh.prism(o, sh.circle(.112, 12) + (-.030, 0), F, [(0, z - .086), (.016, z - .066), (.016, z - .056), (0, z - .036)], 'wheel2', dens=.8, caps=(True, False), longest=2)
+            sh.prism(o, sh.circle(.112, 12) + (-.030, 0), F, [(0, z - .086), (.016, z - .066), (.016, z - .056), (0, z - .036), (0, z - .023)], 'wheel2', dens=.8, caps=(True, False), longest=2)
     return o
 def flip(o, since):
     """Mirrored through a place function, the faces look inward: turn them round."""
@@ -235,7 +235,7 @@ def one_bolt(o, F, long, seg, head=True, light=False):
     T([(.0, r * .74), (.014, r * .94), (.064, r * .98)] if light else [(.0, r * .62), (.012, r * .92), (.052, r * .98), (.058, r * .80), (.066, r * .80)], 'nock', seg, caps=(True, False), dens=1.0); T([(.064, r), (.440, r)], 'shaftwrap', seg, caps=(True, False), dens=1.0); T([(.440, r * .985), (body, r * .985)], 'shaft', seg, caps=(False, False), dens=.9)
     for i, deg in enumerate((-90, 30, 150)):
         c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg)); V = lambda a, b, h, c=c, s=s: F(a, c * b - s * h, s * b + c * h)
-        pts = [(.085, r - .004), (.085, r + .058), (.115, r + .078), (.170, r + .076), (.300, r + .034), (.390, r - .004)]; pts = pts if not light else [pts[0], pts[1], pts[2], pts[4], pts[5]]; sh.prism(o, pts, V, [(0, -.0040), (0, .0040)], 'vanedark' if i == 0 else 'vane', dens=1.0)
+        root = r * .72; pts = [(.085, root), (.085, r + .058), (.115, r + .078), (.170, r + .076), (.300, r + .034), (.390, root)]; pts = pts if not light else [pts[0], pts[1], pts[2], pts[4], pts[5]]; sh.prism(o, pts, V, [(0, -.0040), (0, .0040)], 'vanedark' if i == 0 else 'vane', dens=1.0)
     if head:
         T([(body - .004, r), (body + .030, r * 1.06), (body + .036, r * .92), (body + .200, r * .74), (long, .0015)], ['insert', 'insert', 'ferrule', 'point'], seg, caps=(False, False), dens=1.1)
         for deg in (90, 210, 330):

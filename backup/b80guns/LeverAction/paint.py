@@ -15,13 +15,13 @@ def dirt(m, g, k, much=.7, tint=(.022, .016, .010)):
     p = g.P[k]; a = np.clip((.82 - g.ao2[k]) * 1.5 + (.80 - g.ao[k]) * .9 + .14 * nz(p, 26, 4, 91), 0, 1) * much; m.c = mix(m.c, tint, .86 * a); m.m *= 1 - .7 * a; m.r = mix(m.r, .75, .85 * a)
 
 # ── brass ────────────────────────────────────────────────────────────────────
-GOLD, HONEY, TEA, GREEN = A(.690, .455, .170), A(.455, .275, .095), A(.170, .098, .040), A(.085, .150, .098)
+GOLD, HONEY, TEA, GREEN = A(.740, .465, .165), A(.450, .252, .080), A(.135, .070, .027), A(.085, .150, .098)
 def brass(seed=1, polish=.5, scratches=34, dirty=.8, handled=()):
     """Old yellow metal: warm where it is handled, tea-brown where nobody rubs it, a breath of green in its corners, gold along its edges."""
     def f(g, k):
         p, n = g.P[k], g.N[k]; q = p - O; cl, big, fine = nz(p, 7, 4, seed), nz(p, 2.1, 3, seed + 1), nz(p, 60, 3, seed + 2); m = su.Mat(len(p), HONEY, 1.0, .36); hand = np.zeros(len(p), f32)
         for c, r, much in handled: hand = np.maximum(hand, much * blob(q, c, r))
-        t = np.clip(.52 + .42 * big + .34 * cl + .10 * fine - 1.05 * hand - .60 * (polish - .5) + .75 * (1 - g.ao[k]), 0, 1); m.c = mix(mix(GOLD, HONEY, S(t, .0, .42)), TEA, .86 * S(t, .38, 1.05)); m.r = (.27 + .23 * t + .03 * fine).astype(f32)
+        t = np.clip(.55 + .55 * big + .36 * cl + .10 * fine - 1.05 * hand - .60 * (polish - .5) + .75 * (1 - g.ao[k]), 0, 1); m.c = mix(mix(GOLD, HONEY, S(t, .0, .42)), TEA, .86 * S(t, .38, 1.05)); m.r = (.27 + .23 * t + .03 * fine).astype(f32)
         spot = S(nz(p, 34, 4, seed + 3, gain=.6) + .30 * cl, .55, .95); m.c = mix(m.c, TEA * .72, .62 * spot * (1 - .6 * hand)); m.r = mix(m.r, .56, .5 * spot); m.h -= (.00022 * spot).astype(f32)                       # where drops have stood
         line = nz(V(q[:, 1] * 3, q[:, 0] * 80, q[:, 2] * 95), 1, 2, seed + 4); m.c *= (1 + .07 * line)[:, None]; m.h += (.00006 * line).astype(f32)
         v = S(np.clip(.80 - g.ao2[k], 0, 1) * 1.5 + .30 * nz(p, 17, 4, seed + 5), .30, .80); m.c = mix(m.c, GREEN, .46 * v); m.m *= 1 - .45 * v; m.r = mix(m.r, .72, .7 * v)
@@ -76,10 +76,10 @@ RIM = [(.560, -.274), (1.505, -.248), (1.505, .058), (.735, .058), (.690, .045),
 for p_, q_ in zip(RIM, RIM[1:] + RIM[:1]): rim.stroke([p_, q_], .0034)
 def rims(m, g, k):
     q = g.P[k] - O; su.engrave(m, g, k, rim.at(q[:, 1], q[:, 2]) * S(np.abs(g.N[k][:, 0]), .80, .92), .0018, .10)
-lot = mk.Canvas(-.20, .20, -.03, .03); mk.text(lot, 'LOT 317', (0, 0), .0370, 'stamp', middle=True, w=.0032); on_lot = mk.flat(at(W, 1.245, -.2160), RIGHT)
-number = mk.Canvas(-.05, .05, -.16, .16); mk.text(number, 'N4 2206', (0, 0), .0340, 'stamp', turn=90, middle=True, w=.0030); on_tang = mk.flat(at(0, .160, -.178), UP, FRONT, depth=.05, facing=.6)
-maker = mk.Canvas(-.40, .40, -.04, .04); mk.text(maker, 'NORTH 4', (-.36, -.018), .0380, 'stamp', w=.0033); mk.text(maker, '45 CAL', (.13, -.018), .0380, 'stamp', w=.0033)
-c45 = math.sqrt(.5); on_barrel = mk.flat(at(-.0686 * c45, 1.800, .0686 * c45), (-c45, 0, c45), depth=.02, facing=.85)
+lot = mk.Canvas(-.20, .20, -.03, .03); mk.text(lot, 'LOT 317', (0, 0), .0350, 'stamp', middle=True, w=.0034); on_lot = mk.flat(at(W, 1.3150, -.2180), RIGHT)
+number = mk.Canvas(-.05, .05, -.16, .16); mk.text(number, 'N4 2206', (0, 0), .0320, 'stamp', turn=90, middle=True, w=.0030); on_tang = mk.flat(at(0, .218, -.170), UP, FRONT, depth=.05, facing=.6)
+maker = mk.Canvas(-.40, .40, -.04, .04); mk.text(maker, 'NORTH 4', (-.38, -.018), .0380, 'stamp', w=.0033); mk.text(maker, '45 CAL', (.16, -.018), .0380, 'stamp', w=.0033)
+c45 = math.sqrt(.5); on_barrel = mk.flat(at(-.0686 * c45, 1.920, .0686 * c45), (-c45, 0, c45), depth=.02, facing=.85)
 
 # ── wood ─────────────────────────────────────────────────────────────────────
 TONES = [(0.0, (.030, .0125, .0062)), (.26, (.092, .0370, .0155)), (.52, (.178, .0760, .0310)), (.78, (.285, .1320, .0560)), (1.05, (.390, .2050, .0960))]
@@ -103,7 +103,7 @@ def wood(seed, along, dents=46, story=(), light=1.0, hold=.55):
             C_ = np.array(story, f32); wide = C_.copy(); wide[:, 6] *= 3.6; s, w = su.strokes(p, n, wide); m.c = mix(m.c, m.c * A(.42, .36, .30), .75 * S(s, .0002, .0030)); s, w = su.strokes(p, n, C_); c = S(s, .0002, .0022); m.h -= s; m.c = mix(m.c, (.012, .007, .004), .92 * c); m.r = mix(m.r, .8, c)          # old glue beside the split, black in it
         su.grime(m, g, k, p, .7, (.024, .013, .007)); return m
     return kind(f, 'walnut', (.150, .062, .026))
-brand = mk.Canvas(-.12, .12, -.13, .13); mk.drawing(brand, 'pine', (0, .018), .175, w=.0080, seed=5); brand.stroke([(-.078, -.092), (.078, -.092)], .0085, None, 1, True); on_brand = mk.flat(at(.095, -.815, -.330), RIGHT, up=(0, .22, .97), depth=.06, facing=.5)
+brand = mk.Canvas(-.12, .12, -.13, .13); mk.drawing(brand, 'pine', (0, .014), .150, w=.0076, seed=5); brand.stroke([(-.066, -.078), (.066, -.078)], .0085, None, 1, True); on_brand = mk.flat(at(.095, -.790, -.292), RIGHT, up=(0, .22, .97), depth=.06, facing=.5)
 def burnt(m, g, k):
     """The brand: pressed in hot, black at the bottom, a brown breath round it."""
     b = mk.on(brand, on_brand)(g, k); glow = su.soft(g, b, 9 * g.res / 2048, k); v = .85 + .3 * nz(g.P[k], 40, 3, 71); m.c = mix(m.c, m.c * A(.36, .27, .22), .85 * S(glow, .03, .45)); m.c = mix(m.c, (.0085, .0060, .0048), .93 * S(b * v, .22, .55)); m.r = mix(m.r, .82, S(b, .2, .5)); m.h -= (.0034 * S(b * v, .15, .60)).astype(f32)
@@ -124,7 +124,9 @@ def leather(seed=1, colour=HIDE, dents=0, then=()):
     return kind(f, 'polymer', tuple(float(q) for q in colour))
 tool_ = mk.Canvas(-.20, .20, -.26, .26)                          # carved flowers, as a saddler does them: on the cuff's left
 def _tool():
-    c = tool_; mk.running(c, [((-.070, -.100), .066, 1), ((.070, -.015), .066, -1), ((-.062, .085), .058, 1)], w=.0056, n=6, head=[(-.150, -.165)], tail=[(.090, .120)]); mk.drawing(c, 'flower', (.078, .106), .110, w=.0050); mk.drawing(c, 'flower', (-.085, -.012), .090, w=.0046, seed=2); [mk.leaf(c, p, a, l, b, .0046) for p, a, l, b in (((.030, -.130), .1, .085, .5), ((.105, -.085), 1.3, .060, -.4), ((-.130, .030), 1.9, .050, .4))]
+    """A horseshoe, its open end up so that the luck stays in, a flower in it and leaves round it."""
+    c = tool_; t = np.radians(np.linspace(-232, 52, 60)); e = lambda a, r, k: np.c_[r * np.cos(a), k * r * np.sin(a)]; c.stroke(np.r_[e(t, .122, 1.18), e(t[::-1], .078, 1.24), e(t[:1], .122, 1.18)], .0058); [c.dot((.100 * math.cos(a), 1.21 * .100 * math.sin(a)), .0062, 1, True) for a in np.radians((-205, -176, -147, 25, -4, -33))]
+    mk.drawing(c, 'flower', (0, .010), .118, w=.0056); [mk.leaf(c, (s * x, y), a if s > 0 else math.pi - a, l, b * s, .0050) for s in (1, -1) for x, y, a, l, b in ((.030, -.176, .15, .086, .5), (.034, -.190, -.45, .066, -.4), (.118, .120, 1.05, .066, .45), (.128, .110, .10, .044, -.4))]; c.dot((0, -.180), .0100, 1, True)
 _tool(); on_cuff = mk.flat(at(-.112, -1.130, -.500), LEFT, up=(0, .34, .94), depth=.06, facing=.35)
 def cuffed(m, g, k):
     q = g.P[k] - O; y1, y0 = g_.CUFF; d = np.minimum(y1 - q[:, 1], q[:, 1] - y0); flat_ = np.exp(-((d - .0230) / .0024) ** 2); m.h -= (.0016 * flat_).astype(f32); m.c *= (1 - .5 * flat_)[:, None]
@@ -139,7 +141,7 @@ def tagged(g, k):
     """Yellow plastic that has seen many summers: chalky, scratched, brown in its hole; the marker is still black."""
     p, n = g.P[k], g.N[k]; m = su.Mat(len(p), (.640, .395, .045), 0.0, .48); cl = nz(p, 14, 4, 21); m.c = mix(m.c, (.72, .52, .16), .5 * S(cl, -.2, .8)); m.c = mix(m.c, (.30, .165, .030), .55 * S(nz(p, 22, 4, 22) + .6 * (1 - g.ao2[k]), .30, 1.0)); su.line_wear(m, g, k, 23, 60, (.80, .66, .32), .5, (.01, .05)); su.line_wear(m, g, k, 24, 30, (.12, .08, .03), .5, (.01, .05))
     hole, w, n_ = (np.asarray(v, float) for v in g_.TAG)
-    for s in (1, -1): where = mk.flat(hole + g_.LIFT + w * .1020, s * n_, up=-w, depth=.03, facing=.6); su.ink(m, g, k, mk.on(tag, where)(g, k), (.020, .017, .016))
+    for s in (1, -1): where = mk.flat(hole + g_.LIFT + w * .1020, s * n_, up=-w, depth=.03, facing=.6); su.ink(m, g, k, mk.on(tag, where)(g, k), (.010, .009, .009))
     e = S(g.edge[k], .3, .8); m.c = mix(m.c, (.78, .60, .22), .5 * e); dirt(m, g, k, .6, (.060, .035, .012)); return m
 tag = mk.Canvas(-.070, .070, -.070, .070); mk.text(tag, '14', (0, -.0190), .0600, 'brush', middle=True, w=.0072, seed=3); mk.text(tag, 'DAISY', (.001, .0360), .0270, 'brush', middle=True, w=.0032, seed=2, unsteady=.7)
 def lead(g, k):
@@ -155,6 +157,11 @@ def slid(m, g, k):
 
 yellow = lambda seed, **kw: brass(seed, **kw)
 screws = polished('blued', .40, seed=9, wear=1.1)
+_LT = np.linspace(.345, .735, 400); _LP = __import__('shape').spline(g_.LOOP, t=_LT)
+def turns(m, g, k):
+    q = g.P[k] - O; from_ = np.empty(len(q), np.int32)
+    for i in range(0, len(q), 20000): d = (q[i:i + 20000, 1, None] - _LP[None, :, 0]) ** 2 + (q[i:i + 20000, 2, None] - _LP[None, :, 1]) ** 2; from_[i:i + 20000] = d.argmin(1); 
+    c = _LP[from_]; near = S(.052 - np.hypot(q[:, 1] - c[:, 0], q[:, 2] - c[:, 1]), 0, .012) * (np.abs(q[:, 0]) < .062); t = su.frac((_LT[from_] - .345) / .390 * 28 + q[:, 0] * 5.5); w = np.abs(t - .5) * 2; seam = S(w, .74, .97) * near; m.h -= (.0034 * seam).astype(f32); m.c = mix(m.c, m.c * A(.24, .20, .17), .88 * seam); top = (1 - S(w, .05, .55)) * near; m.c = mix(m.c, m.c * 1.35 + .012, .5 * top); m.r = mix(m.r, .44, .5 * top)
 LOOKS = dict(receiver=over(yellow(3, handled=[((0, 1.30, -.25), (.16, .30, .07), .9), ((0, .62, -.05), (.12, .10, .10), .7), ((0, 1.45, .08), (.12, .16, .04), .6), ((-.1, 1.05, -.2), (.03, .25, .06), .5)]), rims, mk.cut(left, on_left, .0024), mk.cut(right, on_right, .0022), mk.cut(right2, on_right2, .0022), mk.cut(lot, on_lot, .0020)),
              inside=L('dark', light=3.2), gateedge=brass(5, dirty=.9), breech=L('bright', seed=6, stain=.7), gate=over(blue(7, 1.25, .30, 1.1, 40, handled=[((.1, 1.33, -.118), (.05, .06, .05), .9)])), screw=screws, slot=L('dark'), tang=over(yellow(13, polish=.65, handled=[((0, .10, -.18), (.08, .16, .08), .8)]), mk.cut(number, on_tang, .0020)),
              ringstud=polished('blued', .7, seed=14), saddlering=polished('blued', .8, to=(.34, .33, .315), seed=15), eartag=kind(tagged, 'polymer', (.62, .39, .05)), wire=L('bright', seed=16, light=.55, stain=1.0), carrier=L('bright', seed=17, light=.8, stain=.8), lug=L('bright', seed=18, light=.9), pin=L('blued', seed=19),
@@ -162,7 +169,7 @@ LOOKS = dict(receiver=over(yellow(3, handled=[((0, 1.30, -.25), (.16, .30, .07),
              tube=blue(33, 1.0, .70, muzzle=.45), plug=blue(35, 1.0, .5, 1.1), band=blue(37, 1.0, .5, 1.1),
              stock=over(wood(11, grown, 50, CRACK), burnt), inlet=L('dark', light=2.0), washer=yellow(41, polish=.8, scratches=10), brassscrew=yellow(43, polish=.8, scratches=10), buttrim=yellow(45, polish=.6), buttplate=yellow(47, polish=.45, scratches=70, handled=[((0, -1.45, -.60), (.10, .10, .22), .7)]), wrap=kind(wrapped, 'bright'),
              cuff=leather(51, then=(cuffed,)), loops=leather(53, HIDE * .92), case=L('brass', seed=55, polish=.75), lead=kind(lead, 'polymer', (.15, .152, .16)), primer=L('copper', seed=57, polish=.8),
-             fore=over(wood(29, (0, 1, .02), 44, tally(), 1.08), pegs), cap=yellow(61, polish=.6, handled=[((0, 2.99, -.18), (.12, .08, .05), .7)]), lever=case(63, .50, .92, thumb=((0, .45, -.60), (.08, .16, .08), .6)), lace=leather(65, A(.225, .108, .044)),
+             fore=over(wood(29, (0, 1, .02), 44, tally(), 1.08), pegs), cap=yellow(61, polish=.6, handled=[((0, 2.99, -.18), (.12, .08, .05), .7)]), lever=case(63, .50, .92, thumb=((0, .45, -.60), (.08, .16, .08), .6)), lace=leather(65, A(.150, .066, .026), then=(turns,)),
              bolt=over(L('bright', seed=67, light=.95, stain=.35, scratches=50), slid), boltface=L('bright', seed=69, stain=.8), boltcut=L('dark', light=1.6), extractor=polished('blued', .6, seed=71), hammer=case(73, .62), spur=over(case(75, .30, thumb=((0, .46, .11), (.06, .06, .04), .8)), crossed(lambda q, n: S(n[:, 2], .35, .60) * (1 - S(q[:, 1], .500, .512)), .0125)), trigger=polished('blued', .7, seed=77))
 f = g_.at
 CAMS = {'hero': (f(5.0, 7.0, 2.2), f(0, 1.32, -.20), 57), 'hero_left': (f(-5.4, 6.6, 2.1), f(0, 1.35, -.24), 57), 'right': (f(25, 1.44, .5), f(0, 1.44, -.24), 130), 'left': (f(-25, 1.44, .5), f(0, 1.44, -.24), 130), 'back34': (f(-5.0, -5.2, 2.8), f(0, 1.0, -.20), 50),

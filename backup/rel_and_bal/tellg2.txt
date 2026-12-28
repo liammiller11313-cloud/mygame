@@ -1,0 +1,232 @@
+  [MapService] 4 map(s) available: Zombieville, Clinton, Crossroads, Backrooms
+  [PlaceholderFactory] made empty throwable folders for: Wally — drop a model or a Tool into Assets.Throwables.<Id> and it is used in the hand, on the floor and in flight on the next run. The rest are placed in the map instead.
+  [PlaceholderFactory] made empty rig folders for: BacteriaMonster, Boomer, Charger, Common, Hunter, Jockey, Metallic, Spitter, Tank, Tongue, Witch — drop a model (or several, they are picked from at random) into Assets.Infected.<Kind> and it is used on the next run.
+WARN [PlaceholderFactory] no grey-box shape for weapon class "LMG"
+WARN [PlaceholderFactory] DualBerettas is configured as a dual-wield but its model is not two models with a Handle each, so it is being held as one weapon in one hand. See docs/WEAPON_MODELS.md
+WARN [PlaceholderFactory] no grey-box shape for weapon class "Launcher"
+WARN [PlaceholderFactory] no grey-box shape for weapon class "Special"
+WARN [PlaceholderFactory] Tank rig parts are not in GameConfig.PartRegions and will score as Torso: ShoulderPad x2
+WARN [PlaceholderFactory] Metallic rig parts are not in GameConfig.PartRegions and will score as Torso: ShoulderPad x2
+WARN [PlaceholderFactory] the Metallic stands 17.0 studs tall, 1.63 times the Tank's 10.4. The Tank is the biggest thing this project's maps are known to carry, so past about 14.0 it will hang up on doorways the Tank clears. Lower its targetHeight, or scale the rig down before importing it.
+  [PlaceholderFactory] weapons 0 supplied / 37 grey-boxed · viewmodels 0 / 37 · infected 0 kinds supplied / 11 grey-boxed · bosses (tall x wide): BacteriaMonster 11.8x9.9 (x1.13), Metallic 17.0x12.5 (x1.63), Tank 10.4x11.3 (x1.00), Witch 4.9x4.4 (x0.47) · rigs: BacteriaMonster x1, Boomer x1, Charger x1, Common x1, Hunter x1, Jockey x1, Metallic x1, Spitter x1, Tank x1, Tongue x1, Witch x1
+  [PlaceholderFactory] 37 weapon(s) are drawn as grey-box stand-ins because no model was found for them. Put yours in ServerStorage.Assets.Weapons (or ReplicatedStorage.Assets.Weapons) named EXACTLY one of the names in brackets — a Model or a Tool, either works. See docs/WEAPON_MODELS.md: AK12 (searched: AK-12, AK12) · AKM (searched: AKM) · AKS74U (searched: AKS-74U, AKS74U) · BaseballBat (searched: Baseball Bat, BaseballBat) · ClassicPaintballGun (searched: ClassicPaintballGun, Classic Paintball Gun) · ClassicSlingshot (searched: ClassicSlingshot, Classic Slingshot) · ClassicSword (searched: ClassicSword, Classic Sword) · DAO12 (searched: DAO-12, DAO12) · DualBerettas (searched: Dual Pistol, DualBerettas, Dual Pistols) · FireAxe (searched: Fire Axe, FireAxe) · FlareGun (searched: Flare Gun, FlareGun) · Glock18 (the game's own model; searched: Glock 18, Glock18) · HK416A5 (searched: HK416A5) · HK416D (searched: HK416D) · HK417 (searched: HK417) · Knife (searched: Knife, Combat Knife) · KrissVector (searched: Kriss Vector .45, KrissVector) · LeadPipe (searched: Pipe, LeadPipe, Lead Pipe) · M1014 (searched: M1014) · M16A4 (searched: M16A4) · M1911A1 (searched: M1911, M1911A1) · M1AEBR (searched: M1A EBR, M1AEBR) · M24 (searched: M24 Sniper, M24) · M4A1 (searched: M4A1) · M9 (searched: M9) · MK11 (searched: MK11 Mod 0, MK11) · MP7A1 (searched: MP7A1) · Machete (searched: Machete) · Magnum357 (searched: .357 Magnum, Magnum357) · Mk18CQBR (searched: Mk 18 CQBR, Mk18CQBR) · NostalgicPump (searched: NostalgicPump, Nostalgic Pump) · PPSh41 (searched: (71 Mag) PPSh-41, PPSh41, PPSh-41) · SawnOff (the game's own model; searched: Sawn-Off, SawnOff) · ScopedMk18 (searched: Scoped Mk-18, ScopedMk18) · Shotgun (searched: Shotgun) · TacticalShotty (searched: Tactical Shotty, TacticalShotty) · UMP45 (searched: UMP-45, UMP45)
+WARN [PlaceholderFactory] 11 rig(s) ship with no Animator under their Humanoid, so they could not play a single clip on their own. One was added to each at boot, which costs nothing and fully fixes them — add an Animator in Studio if you would rather the models carried their own: BacteriaMonster/Bacteria Monster, Boomer/Boomer, Charger/Charger, Common/Infected, Hunter/Hunter, Jockey/Jockey, Metallic/Metallic, Spitter/Spitter, Tank/Tank, Tongue/Tongue, Witch/Witch
+  [PlaceholderFactory] animating from the built-in clips because the model carries none of its own (0 other rig(s) use theirs) — BacteriaMonster [R15 — has a part named LeftLowerArm]: Bacteria Monster · Boomer [R15 — has a part named LeftLowerArm]: Boomer · Charger [R15 — has a part named LeftLowerArm]: Charger · Common [R15 — has a part named LeftLowerArm]: Infected · Hunter [R15 — has a part named LeftLowerArm]: Hunter · Jockey [R15 — has a part named LeftLowerArm]: Jockey · Metallic [R15 — has a part named LeftLowerArm]: Metallic · Spitter [R15 — has a part named LeftLowerArm]: Spitter · Tank [R15 — has a part named LeftLowerArm]: Tank · Tongue [R15 — has a part named LeftLowerArm]: Tongue · Witch [R15 — has a part named LeftLowerArm]: Witch
+  [PlaceholderFactory] still grey-boxed, no model supplied yet: BacteriaMonster, Boomer, Charger, Common, Hunter, Jockey, Metallic, Spitter, Tank, Tongue, Witch — drop one into Assets.Infected.<Kind> (several is fine, one is picked per body).
+  [PlaceholderFactory] Workspace already has a level in it; the fallback map stays unbuilt
+  [AmmoFactory] built 21 ammo model(s); any you supply yourself are left alone
+  [MapHandshake] server published "Zombieville" with 424 parts
+  [MapService] "LostTemple" is listed as indestructible and is not in Zombieville — nothing anchored. That is expected if the model belongs to another map, and a typo if it does not.
+  [LevelService] rebuilt for the new map: 11 flow nodes over 420 studs, 12 spawn nodes, 0 boss zones, 2 item sections; survivors start from 4 tagged FL_SurvivorSpawn
+  [LevelService] "FL_Nodes" holds 18 item pads along 398 studs of the route, so it restocks as 2 sections of about 199 studs (DirectorConfig.ItemPlacement.ItemSectionSpan is 160)
+  [LevelService] 11 flow nodes over 420 studs, 12 spawn nodes, 0 boss zones, 2 item sections, 0 panic triggers; survivors start from 4 tagged FL_SurvivorSpawn
+  [LevelService] "FL_Nodes" holds 18 item pads along 398 studs of the route, so it restocks as 2 sections of about 199 studs (DirectorConfig.ItemPlacement.ItemSectionSpan is 160)
+  [AmmoCrateService] 6 crate(s) armed
+  [CodeService] OG-BRICKBATTLE  2026-09-11 21:25 -> 2026-09-11 22:00 UTC  (not live)  for: anybody  reward: BRICKBATTLER'S PACK  +  $250
+  [CodeService] DAVIS-13TH  always live  (LIVE NOW)  for: 1 named player(s)  reward: RPG-7 WALRUS SPEC  +  BECOME WALRUS  +  $500
+  [MapItemService] 24 spawn point(s) in the live map: Medkits x4, PainPills x4, Adrenaline x4, Molotovs x4, PipeBombs x4, HazardousWastes x4
+  ========================================================================
+    FADING LIGHT — build 2026-12-27-alpha79z — server up in 0 ms
+    --------------------------------------------------------------------
+    collision   9 groups, 45 rules                             0.0 ms
+    modules     71 of 71 loaded                                0.0 ms
+    init        56 ran, 0 failed                               0.0 ms
+    start       65 ran, 0 failed                               0.0 ms
+    assets      GREY-BOX — nothing under Assets/; every rig, gun and viewmodel is procedural
+    pack        PaintballGun own Tool MISSING · RocketLauncher own Tool MISSING · Slingshot own Tool MISSING · Sword lunge 0.30s
+    joining     players land in the MAIN MENU, MatchmakingService spawns them
+    registry    AbilityService, AlarmService, AloneBook, AmmoCrateService, AmmoFactory, AtmosphereService, AudioService, BadgeService, BallisticsService, BarricadeService, BoardService, CampaignService, CarryVisualService, CodeService, DamageService, DarkWave, DestructionService, DifficultyVoteService, DirectorService, DirectorTemperament, EconomyService, EnchantService, EveryManService, ExtractionService, FeedbackService, FindService, GoreService, GunBench, GunsmithService, InfectedService, InventoryService, ItemPlacer, JobService, LeaderboardService, LedgeService, LevelService, LoadoutService, LobbyService, LookService, MapItemService, MapService, MapVoteService, MatchmakingService, MeleeService, NativeToolService, NotesService, PaintService, PassService, PauseService, PlaceholderFactory, PogoService, ProfileService, ProgressionService, ProjectileService, PuzzleService, RandomEventDirector, RequisitionService, RoundBook, RoundService, SeasonService, SettingsStore, SheetService, SleeperService, StageService, StatsService, Strays, SurvivorService, TestSwitches, VersusService, VoiceService, WallyService
+  ========================================================================
+  [GunBench] Zombieville: in Classic and Campaign the workbench stands against a wall at (-209, 0, -33), 29 studs on foot from the start. To choose the place yourself, put one part called "Gunsmith Bench" there, inside the map's model: its front face says where one stands to work. (0 ms)
+  [MapHandshake +0.00s] Ana confirmed "Zombieville" with no report
+  [MapHandshake +0.00s] Ben confirmed "Zombieville" with no report
+  [MapHandshake +0.00s] Cat confirmed "Zombieville" with no report
+  [MapHandshake +0.00s] Dan confirmed "Zombieville" with no report
+  [Director] temperament for this round: Relentless
+  [MapHandshake +0.00s] Ana spawned with "Zombieville" already confirmed — not held
+  [MapHandshake +0.00s] Ben spawned with "Zombieville" already confirmed — not held
+  [MapHandshake +0.00s] Cat spawned with "Zombieville" already confirmed — not held
+  [MapHandshake +0.00s] Dan spawned with "Zombieville" already confirmed — not held
+  [PuzzleService] ZombievilleGrid armed with 5 generators — PressureValve, WireMatch, PhaseAlign, BreakerOrder, VoltageMatch
+  [BarricadeService] armed 1 barricade(s) in Zombieville (everything in the "Barricades" folder)
+  [LootRoom] Zombieville: the loot room has no way in besides its gate, so there is nothing to shut
+  [LootRoom] Zombieville: VOLT's room is 23 studs wide, 23 deep and 11.6 high (529 studs of floor, the gate 8 wide). In it: 1 shop sign, 1 Tesla coil, 3 shelves, 1 switch cabinet, 1 workbench, 1 stack of crates, 3 lamps. 96 parts, 0 ms
+  [RandomEvents] Zombieville: no Events/Lights; the game's own search finds 9 lamp(s) a blackout would take, of 9 Light object(s)
+  [AlarmService] Zombieville: 3 car(s) can have an alarm: Car x3
+  [OpenGround] Zombieville has no Events/SupplyDrops; the game found 46 open place(s) of 47 itself (50 ms), for Last Light's flare and supply drops
+  [Power] the generator stands at (-244, 0, 47)
+  [Director wave 1] spawned 39 · starved 0 · crowded 0 · target was 2
+  [Director wave 2] spawned 38 · starved 0 · crowded 0 · target was 2
+  [Sleepers] nest of 5 laid (job), 135 studs from the team
+  [JobService] Nest, for 90s at 91s into the round
+  [RandomEventDirector] HeavyRain for 120s at 101s into the round
+HURT   145 Dan Special/nil Healthy pin= n=2 lost=7 hp 100->92.6 at -224,3,-5
+HURT   145 Cat Special/nil Healthy pin= n=2 lost=7 hp 100->92.6 at -229,3,4
+HURT   145 Ben Special/nil Healthy pin= n=2 lost=7 hp 100->92.6 at -218,3,-5
+HURT   150 Dan Special/Common Healthy pin= n=1 lost=4 hp 93->88.6 at -214,3,-44
+  [Director wave 3] spawned 49 · starved 0 · crowded 0 · target was 1
+HURT   155 Ben Special/nil Healthy pin= n=1 lost=3 hp 93->85.3 at -189,3,-17
+HURT   160 Ben Special/nil Healthy pin= n=1 lost=4 hp 89->85.3 at -185,3,-17
+WARN [SpawnPlacement] no legal spawn inside the flow window — placing without it. The horde will arrive from behind the team as often as from ahead until the level's flow nodes cover the route they actually take.
+  [Sleepers] nest of 5 woke (a sleeper was hurt) after 72s asleep
+  [JobService] Nest done at 5 of 5
+  [Director wave 4] spawned 60 · starved 0 · crowded 0 · target was 2
+HURT   230 Ben Explosive/Tank Healthy pin= n=1 lost=11 hp 85->74.6 at -209,3,-17
+HURT   235 Cat Special/Tank Healthy pin= n=1 lost=24 hp 93->68.6 at -205,3,-55
+HURT   240 Ben Special/Hunter Pinned pin=Hunter n=2 lost=38 hp 75->36.6 at -185,3,-10
+  [Director wave 5] spawned 43 · starved 0 · crowded 0 · target was 2
+  [JobService] Power, for 100s at 239s into the round
+  [RandomEventDirector] Caller for 60s at 275s into the round
+  [RandomEventDirector] Caller: its moment has come
+  [Director wave 6] spawned 67 · starved 0 · crowded 0 · target was 2
+  [Director breather after 6] spawned 15 · starved 0 · crowded 0 · target was 5
+  [Sleepers] nest of 5 laid (wave), 193 studs from the team
+HURT   335 Ben Special/nil Healthy pin= n=1 lost=3 hp 87->84.1 at -223,3,23
+HURT   345 Ben Special/Common Healthy pin= n=1 lost=4 hp 84->76.8 at -217,3,33
+HURT   345 Ana Special/Common Healthy pin= n=1 lost=4 hp 100->96 at -249,3,-5
+HURT   350 Dan Special/nil Healthy pin= n=2 lost=7 hp 89->81.3 at -214,3,16
+HURT   350 Ben Special/nil Healthy pin= n=2 lost=7 hp 80->72.7 at -198,3,4
+  [JobService] Power lost at 0 of 8
+  [Director wave 7] spawned 53 · starved 0 · crowded 0 · target was 4
+HURT   375 Dan Special/Jockey Healthy pin= n=2 lost=4 hp 81->77.3 at -191,3,46
+HURT   385 Ana Explosive/Tank Healthy pin= n=1 lost=23 hp 96->73 at -214,3,-17
+HURT   385 Ben Explosive/Tank Healthy pin= n=1 lost=11 hp 73->61.7 at -207,3,-18
+HURT   395 Dan Explosive/Tank Healthy pin= n=1 lost=3 hp 77->74.2 at -207,3,-17
+HURT   395 Ana Explosive/Tank Healthy pin= n=1 lost=4 hp 73->68.8 at -205,3,-15
+HURT   395 Cat Explosive/Tank Healthy pin= n=1 lost=18 hp 69->50.7 at -211,3,-8
+HURT   395 Ben Explosive/Tank Healthy pin= n=1 lost=3 hp 62->58.3 at -205,3,-16
+  [Sleepers] nest of 5 woke (gave up waiting) after 75s asleep
+HURT   400 Ben Special/Tank Hurt pin= n=1 lost=24 hp 58->34.3 at -122,3,30
+HURT   410 Dan Special/nil Healthy pin= n=1 lost=3 hp 74->71 at -191,3,7
+HURT   410 Ana Special/nil Healthy pin= n=1 lost=3 hp 69->65.5 at -192,3,7
+  [AlarmService] the alarm on Car at (-60, 3, 7) is armed, 142 studs from the team
+  [RandomEventDirector] CarAlarm for 4s at 388s into the round
+  [AlarmService] the alarm on Car has been set off
+  [Director wave 8] spawned 23 · starved 0 · crowded 0 · target was 1
+  [JobService] Signal, for 110s at 398s into the round
+  [Sleepers] nest of 3 laid (wave), 173 studs from the team
+HURT   455 Cat Special/nil Healthy pin= n=2 lost=7 hp 90->82.8 at -214,3,-9
+HURT   455 Ben Special/nil Healthy pin= n=1 lost=3 hp 87->83.6 at -203,3,-13
+WARN [DirectorService] 1 spawn(s) had nowhere to go and 0 were dropped from a full queue in the last 8s — last reason: no spawn point in 24 attempts (13 in sight, 12 node visit(s) skipped as out of range, 11 with no ground; 12 tagged node(s); nearest node is 66 studs from the team)
+  [DirectorService] 1 spawn(s) in the last 45s had no room to spread and stacked on the batch point instead — the cleared placements near the team are about one body wide. More FL_SpawnNode parts in open ground would spread the horde out
+WARN [InfectedService] Spitter.onWorldStep failed: tell.luau:37: model is not a valid member of Model "Workspace.Infected.Common"
+HURT   470 Ben Special/nil Pinned pin=Tongue n=13 lost=71 hp 84->0 at -165,3,36
+WARN [DirectorService] 1 spawn(s) had nowhere to go and 0 were dropped from a full queue in the last 8s — last reason: no spawn point in 24 attempts (15 in sight, 12 node visit(s) skipped as out of range, 8 with no ground, 1 too tight for the body; 12 tagged node(s); nearest node is 66 studs from the team)
+WARN [InfectedService] Tongue brain update failed: tell.luau:37: model is not a valid member of Model "Workspace.Infected.Common"
+HURT   475 Ben Special/nil Pinned pin=Tongue n=1 lost=7 hp 7->0 at -165,3,36
+HURT   475 Ben Special/nil Incapacitated pin= n=24 lost=0 hp 0->0 at -165,3,36
+HURT   475 Ben Special/Tongue Incapacitated pin= n=5 lost=0 hp 0->0 at -165,3,36
+  [Director wave 9] spawned 67 · starved 5 · crowded 2 · target was 5  ·  1x no spawn point in 24 attempts (12 in sight, 12 node visit(s) skipped as out of range, 11 with no ground, 1 too tight for the body; 12 tagged node(s); nearest node is 52 studs from the team) · 1x no spawn point in 24 attempts (13 in sight, 12 node visit(s) skipped as out of range, 10 with no ground, 1 too tight for the body; 12 tagged node(s); nearest node is 52 studs from the team) · 1x no spawn point in 24 attempts (13 in sight, 12 node visit(s) skipped as out of range, 11 with no ground; 12 tagged node(s); nearest node is 66 studs from the team) · 1x no spawn point in 24 attempts (15 in sight, 12 node visit(s) skipped as out of range, 8 with no ground, 1 too tight for the body; 12 tagged node(s); nearest node is 66 studs from the team) · 1x no spawn point in 24 attempts (16 in sight, 12 node visit(s) skipped as out of range, 8 with no ground; 12 tagged node(s); nearest node is 53 studs from the team)
+WARN [DirectorService] 3 spawn(s) had nowhere to go and 0 were dropped from a full queue in the last 8s — last reason: no spawn point in 24 attempts (13 in sight, 12 node visit(s) skipped as out of range, 10 with no ground, 1 too tight for the body; 12 tagged node(s); nearest node is 52 studs from the team)
+HURT   480 Ben Special/nil Incapacitated pin= n=6 lost=0 hp 0->0 at -165,3,36
+HURT   480 Ben Special/Tongue Incapacitated pin= n=5 lost=0 hp 0->0 at -165,3,36
+WARN [InfectedService] Jockey brain update failed: tell.luau:37: model is not a valid member of Model "Workspace.Infected.Common"
+HURT   485 Cat Special/Jockey Pinned pin=Jockey n=1 lost=2 hp 83->66.8 at -159,3,35
+HURT   490 Cat Special/Jockey Pinned pin=Jockey n=8 lost=14 hp 81->64.8 at -140,3,38
+HURT   495 Cat Special/Jockey Pinned pin=Jockey n=7 lost=12 hp 65->48.8 at -140,3,38
+HURT   500 Cat Special/Jockey Pinned pin=Jockey n=4 lost=6 hp 51->42.8 at -156,3,27
+HURT   505 Cat Special/Jockey Pinned pin=Jockey n=3 lost=4 hp 43->36.8 at -149,3,43
+  [Sleepers] nest of 3 woke (gave up waiting) after 75s asleep
+  [DirectorService] 1 spawn(s) in the last 45s had no room to spread and stacked on the batch point instead — the cleared placements near the team are about one body wide. More FL_SpawnNode parts in open ground would spread the horde out
+HURT   510 Dan Special/Charger Pinned pin=Charger n=1 lost=12 hp 71->53 at -257,3,3
+HURT   515 Dan Special/Charger Pinned pin=Charger n=1 lost=6 hp 59->53 at -257,3,3
+  [RandomEventDirector] DenseFog for 105s at 491s into the round
+HURT   530 Cat Special/Hunter Pinned pin=Hunter n=1 lost=22 hp 87->63.4 at -211,3,10
+  [JobService] Signal lost at 0 of 20
+  [Director wave 10] spawned 59 · starved 0 · crowded 0 · target was 2
+  [MapHandshake +0.00s] Ben spawned with "Zombieville" already confirmed — not held
+HURT   535 Ana Special/Hunter Healthy pin= n=1 lost=4 hp 66->61.5 at -196,3,-22
+HURT   535 Cat Special/Tongue Pinned pin=Tongue n=2 lost=4 hp 65->61.4 at -141,3,-52
+  [Sleepers] nest of 6 laid (wave), 120 studs from the team
+HURT   565 Dan Special/Tongue Pinned pin=Tongue n=2 lost=4 hp 91->45.3 at -110,3,25
+WARN [InfectedService] Common brain update failed: tell.luau:37: model is not a valid member of Model "Workspace.Infected.Hunter"
+HURT   565 Dan Special/Hunter Pinned pin=Hunter n=2 lost=37 hp 87->45.3 at -110,3,25
+HURT   570 Dan Special/Hunter Pinned pin=Hunter n=1 lost=4 hp 49->45.3 at -110,3,25
+HURT   570 Ana Special/Witch Hurt pin= n=1 lost=45 hp 62->0 at -105,3,23
+WARN [InfectedService] Hunter brain update failed: tell.luau:37: model is not a valid member of Model "Workspace.Infected.Hunter"
+HURT   570 Ana Special/Hunter Pinned pin=Hunter n=1 lost=14 hp 16->0 at -114,3,6
+HURT   570 Ana Special/Witch Incapacitated pin= n=1 lost=2 hp 2->0 at -114,3,6
+HURT   570 Ana Special/Common Incapacitated pin= n=10 lost=0 hp 0->0 at -114,3,6
+HURT   570 Cat Special/Hunter Pinned pin=Hunter n=2 lost=25 hp 61->3.7 at -171,3,4
+HURT   575 Ana Special/Common Incapacitated pin= n=18 lost=0 hp 0->0 at -114,3,6
+HURT   575 Cat Special/Common Pinned pin=Hunter n=4 lost=4 hp 36->3.7 at -171,3,4
+HURT   575 Cat Special/Hunter Pinned pin=Hunter n=7 lost=24 hp 35->3.7 at -171,3,4
+HURT   575 Ana Special/Tongue Incapacitated pin= n=4 lost=0 hp 0->0 at -114,3,6
+HURT   580 Ana Special/Common Incapacitated pin= n=53 lost=0 hp 0->0 at -114,3,6
+HURT   580 Ana Special/Tongue Incapacitated pin= n=1 lost=0 hp 0->0 at -114,3,6
+HURT   585 Ana Special/Common Incapacitated pin= n=29 lost=0 hp 0->0 at -114,3,6
+HURT   585 Dan Special/Witch Hurt pin= n=1 lost=45 hp 45->0 at -188,3,5
+HURT   590 Ana Special/Common Incapacitated pin= n=71 lost=0 hp 0->0 at -114,3,6
+HURT   590 Dan Special/Witch Incapacitated pin= n=1 lost=0 hp 0->0 at -209,3,5
+HURT   595 Cat Special/Common Incapacitated pin= n=94 lost=4 hp 4->0 at -125,3,19
+HURT   595 Ana Special/Common Incapacitated pin= n=2 lost=0 hp 0->0 at -114,3,6
+HURT   600 Cat Special/Common Incapacitated pin= n=108 lost=0 hp 0->0 at -125,3,19
+HURT   600 Dan Special/Common Incapacitated pin= n=3 lost=0 hp 0->0 at -209,3,5
+  [Director wave 11] spawned 104 · starved 0 · crowded 0 · target was 6
+  [MapHandshake +0.00s] Ana spawned with "Zombieville" already confirmed — not held
+  [MapHandshake +0.00s] Cat spawned with "Zombieville" already confirmed — not held
+HURT   600 Cat Special/Common Dead pin= n=1 lost=0 hp 0->30 at -125,3,19
+HURT   605 Dan Special/Common Incapacitated pin= n=25 lost=0 hp 0->0 at -209,3,5
+HURT   610 Dan Special/Common Incapacitated pin= n=84 lost=0 hp 0->0 at -209,3,5
+  [Sleepers] nest of 7 laid (wave), 189 studs from the team
+HURT   615 Dan Special/Common Incapacitated pin= n=50 lost=0 hp 0->0 at -209,3,5
+HURT   620 Dan Special/Common Incapacitated pin= n=7 lost=0 hp 0->0 at -209,3,5
+  [Sleepers] nest of 6 woke (gave up waiting) after 75s asleep
+HURT   620 Dan Special/Common Dead pin= n=1 lost=0 hp 0->0 at -209,3,5
+HURT   630 Cat Special/Common Hurt pin= n=1 lost=4 hp 30->26 at -119,3,36
+HURT   635 Ben Special/nil Hurt pin= n=2 lost=7 hp 30->22.6 at -133,3,-25
+HURT   650 Ben Special/nil Healthy pin= n=2 lost=7 hp 84->77.2 at -189,3,-2
+HURT   660 Ana Special/Common Pinned pin=Jockey n=1 lost=1 hp 86->80.8 at -207,3,-8
+  [Director wave 12] spawned 33 · starved 0 · crowded 0 · target was 5
+  [MapHandshake +0.00s] Dan spawned with "Zombieville" already confirmed — not held
+HURT   665 Ana Special/Common Healthy pin= n=1 lost=4 hp 85->80.8 at -248,3,10
+  [RandomEventDirector] LightsWalk, promised, at 651s into the round
+HURT   680 Ben Special/nil Healthy pin= n=2 lost=7 hp 77->69.8 at -206,3,-12
+  [Sleepers] nest of 7 woke (gave up waiting) after 75s asleep
+HURT   690 Dan Special/Hunter Pinned pin=Hunter n=4 lost=21 hp 86->61.2 at -183,3,-12
+  [RandomEventDirector] BonusObjective for 90s at 672s into the round
+HURT   700 Dan Special/Hunter Pinned pin=Hunter n=1 lost=34 hp 61->27.2 at -193,3,1
+  [Director wave 13] spawned 38 · starved 0 · crowded 0 · target was 2
+  [Sleepers] nest of 7 laid (wave), 163 studs from the team
+  [RandomEvents] the bonus is done: 41 INFECTED, and 4 survivor(s) paid
+  [DirectorService] 1 spawn(s) in the last 45s had no room to spread and stacked on the batch point instead — the cleared placements near the team are about one body wide. More FL_SpawnNode parts in open ground would spread the horde out
+HURT   785 Dan Special/Common Healthy pin= n=1 lost=4 hp 85->81.4 at -244,3,-13
+HURT   785 Ana Special/nil Healthy pin= n=2 lost=7 hp 81->73.4 at -212,3,-21
+HURT   785 Cat Special/nil Healthy pin= n=1 lost=3 hp 85->81.9 at -214,3,-12
+HURT   785 Ben Special/nil Healthy pin= n=1 lost=3 hp 70->66.6 at -218,3,-18
+  [Director wave 14] spawned 90 · starved 0 · crowded 3 · target was 3
+HURT   800 Ben Special/nil Healthy pin= n=1 lost=3 hp 67->63.3 at -211,3,-44
+HURT   805 Dan Explosive/Tank Healthy pin= n=1 lost=24 hp 81->57.7 at -208,3,-51
+HURT   805 Ana Explosive/Tank Healthy pin= n=1 lost=23 hp 73->50.7 at -209,3,-51
+HURT   805 Cat Explosive/Tank Healthy pin= n=1 lost=23 hp 82->59.1 at -209,3,-51
+HURT   805 Ben Explosive/Tank Hurt pin= n=1 lost=31 hp 63->32.4 at -209,3,-48
+  [Sleepers] nest of 7 woke (gave up waiting) after 75s asleep
+  [DirectorService] 2 spawn(s) in the last 45s had no room to spread and stacked on the batch point instead — the cleared placements near the team are about one body wide. More FL_SpawnNode parts in open ground would spread the horde out
+HURT   825 Cat Explosive/Tank Hurt pin= n=1 lost=28 hp 59->0 at -68,3,25
+HURT   825 Ben Special/Tank Incapacitated pin= n=1 lost=32 hp 32->0 at -216,3,18
+HURT   830 Ana Special/Tank Healthy pin= n=1 lost=32 hp 90->57.7 at -229,3,13
+HURT   830 Ben Special/Tank Incapacitated pin= n=2 lost=0 hp 0->0 at -242,3,14
+HURT   830 Cat Special/Witch Incapacitated pin= n=1 lost=31 hp 31->0 at -52,3,32
+HURT   830 Cat Special/Common Incapacitated pin= n=13 lost=0 hp 0->0 at -52,3,32
+HURT   830 Ben Special/Common Incapacitated pin= n=2 lost=0 hp 0->0 at -256,3,12
+WARN [InfectedService] Tank brain update failed: tell.luau:37: model is not a valid member of Model "Workspace.Infected.Witch"
+HURT   830 Dan Special/Common Healthy pin= n=2 lost=8 hp 58->49.7 at -139,3,-21
+HURT   835 Ben Special/Tank Incapacitated pin= n=3 lost=0 hp 0->0 at -258,3,12
+HURT   835 Cat Special/Common Incapacitated pin= n=35 lost=0 hp 0->0 at -52,3,32
+HURT   835 Ana Special/Tongue Pinned pin=Tongue n=3 lost=4 hp 58->16.7 at -149,3,6
+HURT   840 Cat Special/Common Incapacitated pin= n=64 lost=0 hp 0->0 at -52,3,32
+HURT   840 Ana Special/Tongue Pinned pin=Tongue n=2 lost=4 hp 52->16.7 at -149,3,6
+HURT   840 Ana Explosive/Tank Pinned pin=Tongue n=1 lost=31 hp 50->16.7 at -149,3,6
+HURT   840 Ben Special/Tank Incapacitated pin= n=2 lost=0 hp 0->0 at -258,3,10
+HURT   845 Cat Special/Common Incapacitated pin= n=50 lost=0 hp 0->0 at -52,3,32
+HURT   845 Ben Special/Tank Incapacitated pin= n=1 lost=0 hp 0->0 at -258,3,8
+HURT   845 Ben Special/Tank Dead pin= n=1 lost=0 hp 0->0 at -258,3,1
+HURT   845 Ana Explosive/Tank Incapacitated pin= n=1 lost=17 hp 17->0 at -212,3,8
+HURT   850 Ana Special/Tank Incapacitated pin= n=3 lost=0 hp 0->0 at -198,3,8
+HURT   850 Dan Special/Witch Hurt pin= n=1 lost=45 hp 50->0 at -87,3,-26
+  [Director wave 15] spawned 64 · starved 0 · crowded 0 · target was 15
+HURT   850 Cat Special/Common Incapacitated pin= n=9 lost=0 hp 0->0 at -52,3,32
+HURT   850 Dan Special/Witch Incapacitated pin= n=1 lost=5 hp 5->0 at -103,3,-16
+HURT   850 Ana Special/Common Incapacitated pin= n=6 lost=0 hp 0->0 at -185,3,9
+END TeamWipe wave 15 towers 0 min 13.775
+SUMMARY scenario=tell seed=2 checks=12 fails=0 errors=0 warns=18 virtual=860s cpu=55.5s

@@ -81,17 +81,17 @@ def shell(b, pid='body', dens=1.0):
 
 def mag_plan(grow=0.0, back=0.0):
     """The magazine from above, (x, y) in studs: square in front, round behind, where the rounds turn."""
-    w, y0, y1 = MW + grow, float(X(MAGX[0])) - grow - back, float(X(MAGX[1])) + grow; a = np.linspace(np.pi, 2 * np.pi, 13); P = [(w * math.cos(t), y0 + w * .92 * (1 + math.sin(t))) for t in a]; return A(*P, *R([(w, y1), (-w, y1)], .022, 3)) if False else A(*P, (w, y1 - .022), (w - .007, y1 - .007), (w - .022, y1), (-w + .022, y1), (-w + .007, y1 - .007), (-w, y1 - .022))
+    w, y0, y1 = MW + grow, float(X(MAGX[0])) - grow - back, float(X(MAGX[1])) + grow; a = np.linspace(np.pi, 2 * np.pi, 13); P = [(w * math.cos(t), y0 + w * .92 * (1 + math.sin(t))) for t in a]; return A(*P, (w, y1 - .022), (w - .007, y1 - .007), (w - .022, y1), (-w + .022, y1), (-w + .007, y1 - .007), (-w, y1 - .022))
 
 def body():
     b = sh.Obj('Body'); k = b.mark(); shell(b); z = lambda v: float(Z(v)); x = lambda v: float(X(v))
-    T = [lambda t: sh.prism(t, mag_plan(.004, .004), sh.through('z'), [(0, z(146.5)), (0, z(180))], 'bed', dens=.6)]                                                                  # the magazine's bed
-    T += [lambda t: sh.prism(t, sh.rect(.150, X(236) - X(186), .030, 3, (0, x(211))), sh.through('z'), [(0, z(120)), (0, z(147.5))], 'inside', dens=.5)]                             # where the rounds go down
-    T += [lambda t: sh.box(t, (-.122, x(118), z(116)), (.122, x(270), z(143)), 'inside', 0, 'y', dens=.35)]                                                                         # where the bolt runs
-    T += [lambda t: sh.prism(t, sh.rounded([(-.074, x(139)), (.074, x(139)), (.074, x(188)), (-.074, x(188))], .016, 3), sh.through('z'), [(-.008, z(-4)), (-.008, z(13)), (0, z(17)), (.018, z(62))], 'chute', dens=.7)]          # the casings' way out, below
-    T += [lambda t: sh.prism(t, sh.stadium((x(27), z(112)), (x(27), z(136)), .0215, 4), sh.through('x'), [(-.012, -.17), (0, -.128), (0, .128), (-.012, .17)], 'slot', dens=.6)]     # the sling's slot
+    T = [lambda t: sh.prism(t, mag_plan(.004, .004), sh.through('z'), [(0, z(146.5)), (0, z(180))], 'bed', dens=.4)]                                                                  # the magazine's bed
+    T += [lambda t: sh.prism(t, sh.rect(.150, X(236) - X(186), .030, 3, (0, x(211))), sh.through('z'), [(0, z(120)), (0, z(147.5))], 'inside', dens=.3)]                             # where the rounds go down
+    T += [lambda t: sh.box(t, (-.122, x(118), z(116)), (.122, x(270), z(143)), 'inside', 0, 'y', dens=.2)]                                                                         # where the bolt runs
+    T += [lambda t: sh.prism(t, sh.rounded([(-.074, x(139)), (.074, x(139)), (.074, x(188)), (-.074, x(188))], .016, 3), sh.through('z'), [(-.008, z(-4)), (-.008, z(13)), (0, z(17)), (.018, z(62))], 'chute', dens=.5)]          # the casings' way out, below
+    T += [lambda t: sh.prism(t, sh.stadium((x(27), z(112)), (x(27), z(136)), .0215, 4), sh.through('x'), [(-.012, -.17), (0, -.128), (0, .128), (-.012, .17)], 'slot', dens=.45)]     # the sling's slot
     for s in (1, -1):
-        T += [pocket(s, mm([(52, 122), (128, 122), (134, 116), (134, 101), (128, 95), (52, 95), (46, 101), (46, 116)]), .1535, .011, 'recess', .010, .005)]
+        T += [pocket(s, mm([(94, 122), (133, 122), (139, 116), (139, 101), (133, 95), (94, 95), (88, 101), (88, 116)]), .1535, .011, 'recess', .010, .005)]
         T += [pocket(s, mm([(150, 147), (180, 147), (180, 162.5), (150, 162.5)]), .1490, .016, 'recess', .012, .003)]
     cut(b, k, *T)
     upper(b); fittings(b); return b
@@ -100,7 +100,7 @@ def upper(b):
     """The metal upper between the shell and the magazine: a trough for the magazine, a slot on each side, the barrel's seat in front."""
     z = lambda v: float(Z(v)); x = lambda v: float(X(v)); k = b.mark(); W = WR
     sh.prism(b, R([(-W, z(109)), (W, z(109)), (W, z(151)), (-W, z(151))], (.004, .004, .006, .006), 2), sh.through('y'), edge(x(261.5), x(459), .007, seg=1), 'upper', dens=1.1, longest=.5)
-    T = [lambda t: sh.prism(t, mag_plan(.004), sh.through('z'), [(0, z(146.5)), (0, z(180))], 'bed', dens=.6), lambda t: sh.box(t, (-.122, x(255), z(116)), (.122, x(392), z(143)), 'inside', 0, 'y', dens=.35)]
+    T = [lambda t: sh.prism(t, mag_plan(.004), sh.through('z'), [(0, z(146.5)), (0, z(180))], 'bed', dens=.4), lambda t: sh.box(t, (-.122, x(255), z(116)), (.122, x(392), z(143)), 'inside', 0, 'y', dens=.2)]
     for s in (1, -1): T += [lambda t, s=s: sh.prism(t, sh.stadium((x(SLOT[0]), z(SLOT[2])), (x(SLOT[1]), z(SLOT[2])), .0245, 4), side(s, W), [(0, -.05), (0, -.004), (-.004, .004)], 'portedge', dens=.8)]
     T += [lambda t: sh.turned(t, [(x(440), .074), (x(458), .074), (x(459.6), .082), (x(462), .082)], 'nose', (0, 0, BORE), FRONT, 18, dens=.7)]
     cut(b, k, *T)
@@ -110,7 +110,7 @@ def upper(b):
         for y in (278, 330, 404, 444): nub(b, (s * (W + .0065), x(y), z(117.5)), (s, 0, 0), .0165, .0045, 8, 'screw')
         for y, r in ((279, .020), (404, .020)): nub(b, (s * W, x(y), z(137)), (s, 0, 0), r, .0065, 10, 'pushpin', kind='slot', turn=35 + y)
         # behind the slot, five shallow bars to take hold of it; in front a lug for the sling
-        bars(b, lambda a, c, h, s=s: A(s * (W + h), a, c), [x(420 + 6.2 * i) for i in range(5)], .0085, z(126), z(145), .0075, 'ledge', .9, .6)
+        s > 0 and bars(b, lambda a, c, h, s=s: A(s * (W + h), a, c), [x(420 + 6.2 * i) for i in range(5)], .0085, z(126), z(145), .0075, 'ledge', .9, .6)
     f = lambda a, c, h: A(a, x(459) + h, c); sh.prism(b, R([(-.128, z(111)), (.128, z(111)), (.128, z(145)), (-.128, z(145))], .020, 2), f, [(0, -.003), (0, .0065), (.004, .0100)], 'nosering', [sh.Hole(sh.circle(.0790, 18) + (0, BORE), 0, dens=.5)], 1.0, caps=(False, True))
     for s in (1, -1):
         for q in (115.5, 140.5): nub(b, (s * .106, x(459) + .0095, z(q)), FRONT, .0125, .0040, 8)
@@ -118,7 +118,7 @@ def upper(b):
 def fittings(b):
     z = lambda v: float(Z(v)); x = lambda v: float(X(v))
     # the butt: a rubber pad with ribs behind a thin plate
-    P = [(12.5, 24.5), (12.5, 153.5), (6, 153.5), (1.5, 130), (0, 90), (1.5, 50), (5, 24.5)]; sh.prism(b, rmm(P[::-1], (6, 40, 60, 40, 8, 0, 0), 3), sh.through('x'), [(.022, -.146), (.007, -.139), (0, -.124), (0, .124), (.007, .139), (.022, .146)], 'pad', dens=.85, side_dens=1.15)
+    P = [(12.5, 24.5), (12.5, 153.5), (6, 153.5), (1.5, 130), (0, 90), (1.5, 50), (5, 24.5)]; sh.prism(b, rmm(P[::-1], (6, 40, 60, 40, 8, 0, 0), 3), sh.through('x'), [(.022, -.146), (.007, -.139), (0, -.124), (0, .124), (.007, .139), (.022, .146)], 'pad', dens=.7, side_dens=1.0)
     # the catch of the magazine on both sides: a ribbed tab in its field
     for s in (1, -1):
         plate(b, s, rmm([(153, 149.5), (177, 149.5), (177, 160.5), (153, 160.5)], 2.6, 2), .1330, .0235, 'catch', .005, dens=1.5); bars(b, lambda a, c, h, s=s: A(s * (.1560 + h), a, c), [x(157.5 + 5 * i) for i in range(4)], .0085, z(151), z(159), .0065, 'catch', 1.3, .5)
@@ -151,10 +151,15 @@ def magazine():
     z = lambda v: float(Z(v)); x = lambda v: float(X(v)); o = sh.Obj('Mag', at=(0, x(MAGX[0]) + MW, z(MAGZ[0])), slides=(0, -.90, .436), far=1.15); z0, z1 = z(MAGZ[0]), z(MAGZ[1])
     sh.prism(o, mag_plan(), sh.through('z'), [(.006, z0), (0, z0 + .006), (0, z1 - .013), (.0045, z1 - .0040), (.013, z1)], 'clear', dens=1.35, side_dens=1.30, longest=1.7)
     # what goes down into the gun: the round tower the rounds turn in
-    sh.turned(o, [(-.075, .058), (-.066, .066), (.004, .066)], 'tower', (0, x(MAGX[0]) + MW * .96, z0), UP, 14, caps=(True, False), dens=.6)
+    sh.turned(o, [(-.075, .058), (-.066, .066), (.004, .066)], 'tower', (0, x(MAGX[0]) + MW * .96, z0), UP, 14, caps=(True, False), dens=.4)
     # the turning ring on top, the bars along both edges, the cap in front
     c = (0, x(MAGX[0]) + MW * .96, z1); f = lambda a, b, h: A(c[0] + a, c[1] + b, c[2] + h); n = 24; ring = lambda r, h: [f(a, b, h) for a, b in sh.circle(r, n)]; sh.grid(o, [ring(.1130, -.002), ring(.1110, .0055), ring(.1010, .0055), ring(.0990, -.002)], 'magring', out=UP, plane=(A(1, 0, 0), A(0, 1, 0)), dens=1.2)
-    for s in (1, -1): sh.box(o, (s * (MW - .0045), x(238), z1 - .054), (s * (MW + .0055), x(MAGX[1] - 13), z1 - .043), 'magrib', .003, 'y', seg=1, dens=.8) if False else None
+    # the plastic itself: a bead along both upper edges, a hoop every ten rounds. They stand over the rounds, so that one sees there is a wall
+    y9, y8 = x(434.5), x(226)
+    for s in (1, -1): sh.prism(o, [(s * (MW - .021), z1 - .002), (s * (MW + .0035), z1 - .022), (s * (MW + .0055), z1 - .0085), (s * (MW - .0065), z1 + .0050), (s * (MW - .0175), z1 + .0050)][::s], sh.through('y'), [(0, y8 - .02), (0, x(MAGX[1] - 8.5))], 'magrib', dens=1.0, longest=2.4, corner=179, caps=(True, False))
+    for q in (5, 10, 15, 20):
+        y = y9 - (q - .5) * .0531; bars(o, lambda a, c, h: A(c, a, z1 - .0005 + h), [y], .0095, -(MW - .016), MW - .016, .0050, 'magrib', 1.2, .6)
+        for s in (1, -1): bars(o, lambda a, c, h, s=s: A(s * (MW - .0005 + h), a, c), [y], .0095, z(151.6), z1 - .018, .0045, 'magrib', 1.0, .6)
     sh.prism(o, R([(-MW - .004, z0 - .002), (MW + .004, z0 - .002), (MW + .004, z1 + .004), (-MW - .004, z1 + .004)], .016, 3), sh.through('y'), edge(x(MAGX[1] - 9), x(MAGX[1] + 5), .006, seg=1), 'magcap', dens=1.0)
     for s in (1, -1): sh.box(o, (s * .030, x(MAGX[1]) + .024, z0 + .030), (s * .095, x(MAGX[1]) + .042, z1 - .030), 'magcap', .005, 'y', seg=1, dens=.9)
 
