@@ -171,7 +171,7 @@ def crackers():
     sh.turned(o, [(-.012, .012), (.000, .019), (.013, .011)], 'greenfuse', k, (1, 0, -.2), 6, dens=.9); rng = np.random.default_rng(4)
     for i, j in enumerate(np.linspace(5, 28, 6).round().astype(int)):
         for s in (1, -1):
-            c = line[j] + A3(0, 0, .010 * s); turn = rng.uniform(-.35, .35); w = A3(.30 * s + .10 + turn * .5, .90 * s, -.62 + rng.uniform(-.16, .12)); w /= np.linalg.norm(w); a = c + w * .018
+            c = line[j] + A3(0, 0, .010 * s); turn = rng.uniform(-.35, .35); w = A3(.08 - .52 * s + turn * .4, .78 * s, -.62 + rng.uniform(-.16, .12)); w /= np.linalg.norm(w); a = c + w * .018
             with T: I = sh.turned(o, [(0, .0262), (.126, .0262)], 'cracker', a, w, 7, dens=1.0, up=(.2, .1, 1), caps=(False, False)); sh.cap(o, I[0], 'kraft', -w); sh.cap(o, I[-1], 'kraft', w)
             sh.tube(o, [c, a + w * .004], .0040, 'greenfuse', 3, caps=(False, False), dens=.5)
     return o

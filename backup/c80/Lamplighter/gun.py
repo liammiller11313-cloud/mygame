@@ -106,8 +106,8 @@ def softness():
     return np.array(s)
 def stock(b):
     soft = softness(); pillow(b, OUT, wide, soft, 'stock', step=.150, n=3, dens=1.12, longest=1.3); sh.shading('stock', pillow_skin(OUT, wide, soft))
-    P = sh.rounded(Q((-1.146, .240), (-1.206, .246), (-1.232, .215), (-1.236, .020), (-1.222, -.150), (-1.192, -.206), (-1.130, -.214), (-1.126, -.190), (-1.146, -.185), (-1.150, -.02)), (.004, .012, .02, .3, .06, .02, .006, .003, .03, .2), 3)
-    sh.prism(b, P, sh.through('x'), sh.soft_edge(-.0935, .0935, .012, seg=1), 'butt', dens=.9)
+    P = sh.rounded(Q((-1.146, .240), (-1.206, .246), (-1.232, .215), (-1.236, .020), (-1.222, -.150), (-1.192, -.206), (-1.130, -.214), (-1.126, -.190), (-1.146, -.185), (-1.150, -.02)), (.004, .012, .02, .3, .06, .02, .006, .003, .03, .2), 1)
+    sh.prism(b, P, sh.through('x'), sh.soft_edge(-.0935, .0935, .012, seg=2), 'butt', dens=.9)
     for z in (.150, -.105): plug(b, (0, Y(-1.2355 + abs(z - .02) * .02), Z(z)), BACK, .0225, .004, seg=8)
 
 # ── the block ────────────────────────────────────────────────────────────────
@@ -133,7 +133,7 @@ def block(b):
     sh.turned(b, [(Y(.548), .0830), (Y(.572), .0830), (Y(.580), .0760)], 'nut', (0, 0, AXIS), FRONT, 8, caps=(False, False), dens=1.0, turn=22.5); sh.turned(b, [(Y(.574), .0760), (Y(.638), .0760), (Y(.648), .0825), (Y(.670), .0815)], 'collar', (0, 0, AXIS), FRONT, 18, caps=(False, False), dens=1.0)
 PLATE = Q((-.135, .138), (-.135, .292), (.030, .326), (.285, .326), (.285, .138)); PLATESCREWS = Q((-.108, .163), (-.108, .270), (.260, .163), (.260, .302))
 LID = Q((-.120, .130), (-.120, .285), (.030, .318), (.290, .318), (.290, .130)); LIDSCREWS = Q((-.090, .160), (-.090, .262), (.260, .160), (.260, .290))
-NEEDLE = 52
+NEEDLE = 82
 
 def guard(b):
     p = Q((.185, .115), (.192, .040), (.180, -.040), (.135, -.098), (.060, -.122), (-.020, -.120), (-.085, -.094)); q = sh.spline(p, t=sh.by_turn(p, 13, .8)); sh.sweep(b, q, .0300, np.interp(np.linspace(0, 1, 13), [0, .2, .8, 1], [.0150, .0110, .0110, .0150]), .004, 'guard', dens=1.0, caps=(False, False))
@@ -152,7 +152,7 @@ def valve():
 # ── the copper bottle ────────────────────────────────────────────────────────
 OUTWARD = .78
 def bottle():
-    m = sh.Obj('Mag', at=BOTTLE + LEAN * .040, slides=tuple(LEAN), far=OUTWARD); R = .1485; T = lambda line, pid, seg=18, **kw: sh.turned(m, line, pid, BOTTLE, LEAN, seg, up=(1, .3, 0), **kw)
+    m = sh.Obj('Mag', at=BOTTLE + LEAN * .040, slides=tuple(LEAN), far=OUTWARD); R = .1485; T = lambda line, pid, seg=20, **kw: sh.turned(m, line, pid, BOTTLE, LEAN, seg, up=(1, .3, 0), **kw)
     T([(-.004, .0420), (.000, .0560), (.056, .0560)], ['thread', 'thread'], 16, caps=(True, False), dens=.8); T([(.0565, .0560), (.0570, .0700), (.0600, .0730), (.0760, .0730), (.0790, .0690)], 'steelnut', 6, caps=(False, False), dens=1.0)
     L = [(.0775, .0560), (.1000, .0600), (.1300, .0880), (.1620, .1190), (.1930, .1385), (.2250, R)]; T(L, 'bottle', caps=(False, False), dens=1.05, split=1); T([(.2250, R), (.5500, R)], 'bottle', caps=(False, False), dens=1.45); T([(.5500, R), (.5920, R - .002), (.6140, .1330), (.6190, .1130), (.6080, .0900)], 'bottle', caps=(False, True), dens=.75)
     for h in (.2350, .5480): T([(h - .0100, R - .002), (h - .0060, R + .0075), (h + .0060, R + .0075), (h + .0100, R - .002)], 'hoop', caps=(False, False), dens=1.0)
@@ -252,7 +252,7 @@ def lantern():
     n = 14; R, r = EYE; zr = HOOK + ROD - (R - r); sh.tube(o, [A3(R * math.cos(t), CY, zr + R * math.sin(t)) for t in np.arange(n) * 2 * np.pi / n], r, 'ring', 5, closed=True, dens=1.0, up=FRONT); u = np.linspace(0, 2 * np.pi, 97); sh.shading('ring', rod_skin(([A3(R * math.cos(t), CY, zr + R * math.sin(t)) for t in u], r)))
     T = [sh.Twins() for _ in range(3)]
     for x, y in ((1, 1), (-1, 1), (-1, -1), (1, -1)):                                      # the seams of the roof under half-round brass, a ball on each corner
-        P = [A3(x * w, CY + y * w, z) for w, z in ((e - .012, ZT + .034), (.197, ZT + .101), (.106, ZT + .162))]
+        P = [A3(x * w, CY + y * w, z) for w, z in ((e - .012, ZT + .034), (.197, ZT + .101), (.086, ZT + .1755))]
         with T[0]: sh.tube(o, P, [.0115, .0105, .0095], 'brass', 5, caps=(True, False), dens=.9, up=(x, y, .5))
         q = A3(x, y, 0) / math.sqrt(2); c = A3(x * (e - .010), CY + y * (e - .010), ZT + .036)
         with T[1]: sh.turned(o, [(-.004, .0130), (.009, .0240), (.026, .0245), (.040, .0115)], 'brass', c, q * .8 + A3(0, 0, .6), 8, caps=(False, True), dens=1.0)
@@ -263,7 +263,7 @@ def lantern():
     z = lambda h: h - ZB; c = (0, CY, ZB); f = FOOT[2] - ZB; sh.turned(o, [(.003, .0640), (.012, .0640), (.018, .0420), (.036, .0360), (.044, .0540), (.076, .0580), (.082, .0530), (.086, .0300), (f - .010, .0250), (f, .0190)], ['burner'] * 7 + ['tip'] * 2, c, UP, 11, caps=(False, True), dens=1.15)
     P = [(.090, CY - WB + .012, ZB + .010), (.090, CY - WB + .012, ZB + .070), (.082, CY - .115, ZB + .092), (.052, CY - .062, ZB + .070), (.030, CY - .030, ZB + .058)]; sh.tube(o, sh.spline(P, 8), .0095, 'pipe', 5, caps=(False, False), dens=.8); sh.turned(o, [(-.016, .0165), (.016, .0165), (.018, .0120)], 'burner', (.088, CY - .160, ZB + .066), RIGHT, 8, caps=(True, True), dens=.8)
     # the round mouth in the front, and the round one in the back that the jet looks into
-    b = up_(MOUTHZ); F = pane(1); c, n_ = F(0, b, 0), F(0, b, 1) - F(0, b, 0); hoop(o, [(-.024, .0800), (-.024, .0900), (.003, .0920), (.003, .1130), (.0145, .1130), (.0185, .1070), (.0200, .0950), (.050, .0950), (.058, .1050), (.071, .1050), (.075, .0960), (.066, .0820)], ['mouthin'] + ['mouth'] * 10 + ['mouthin'], c, n_, 18, 1.2)
+    b = up_(MOUTHZ); F = pane(1); c, n_ = F(0, b, 0), F(0, b, 1) - F(0, b, 0); hoop(o, [(-.024, .0800), (-.024, .0900), (.003, .0920), (.003, .1130), (.0145, .1130), (.0185, .1070), (.0200, .0950), (.050, .0950), (.058, .1050), (.071, .1050), (.075, .0960), (.066, .0820)], ['mouthin'] + ['mouth'] * 10 + ['mouthin'], c, n_, 19, 1.2)
     for a in range(6): a = math.radians(60 * a + 30); plug(o, F(.1035 * math.cos(a), b + .1035 * math.sin(a), .0165), n_, .0085, .0050, seg=7, dens=1.5)
     F = pane(3); c, n_ = F(0, b, 0), F(0, b, 1) - F(0, b, 0); hoop(o, [(-.012, .0640), (-.012, .0760), (.003, .0780), (.003, .0940), (.015, .0920), (.019, .0640)], ['mouthin'] + ['mouth'] * 4 + ['mouthin'], c, n_, 12, .8)
     # the right side is a door: two hinges behind, a catch in front
@@ -297,7 +297,7 @@ def drop(o, pid, tall, fat, lift, seg, prof, lobes=.055, dens=1.0):
         if sh.normal_of(p) @ c < 0: ix, uv = ix[::-1], uv[::-1]
         o.face(ix, uv, k, pid)
 def flame():
-    o = sh.Obj('Flame', at=FOOT); drop(o, 'flame', TALL, FAT, 0, 12, SHELL); drop(o, 'heart', TALL * .60, FAT * .56, .020, 8, [SHELL[i] for i in (0, 1, 2, 4, 6, 8, 9, 10)], .03, .6); return o
+    o = sh.Obj('Flame', at=FOOT); drop(o, 'flame', TALL, FAT, 0, 14, SHELL); drop(o, 'heart', TALL * .60, FAT * .56, .020, 8, [SHELL[i] for i in (0, 1, 2, 4, 6, 8, 9, 10)], .03, .6); return o
 
 def shape(folder=None):
     HEADS.clear(); G = sh.begin(folder or HERE, NAME, CLASS); body(); barrel(); lantern(); glass(); flame(); bottle(); valve(); trigger(); return G
@@ -311,4 +311,4 @@ MORE = dict(lamp=R4(0, CY, FOOT[2] + .16), jet=R4(0, Y(1.905) + .306, AXIS), see
 EXTRA = {'Glass': {'on': 'Lantern'}, 'Flame': {'on': 'Lantern'}, 'Mag': {'handle': R4(*(BOTTLE + LEAN * .36)), 'spins': {'at': R4(*(BOTTLE + LEAN * .04)), 'about': R4(*LEAN), 'degrees': 720}}, 'Valve': {'handle': R4(VALVE[0], VALVE[1], VALVE[2] + .02)}}
 CAMS = {   # name: (eye, looks at, focal length), in the gun's own studs
     'hero': ((5.25, 6.9, 1.62), (.0, 1.42, .40), 72), 'right': ((25, .99, .5), (0, .99, .45), 185), 'left': ((-25, .99, .5), (0, .99, .45), 185), 'top': ((0, .99, 24), (0, 1.0, 0), 150), 'front': ((3.0, 7.0, 1.7), (0, 2.3, .5), 70), 'back34': ((-4.6, -4.4, 2.6), (0, .9, .4), 50),
-    'lamp': ((2.1, 5.0, .9), (0, 2.75, .52), 72), 'lampback': ((-2.2, .7, 1.2), (0, 2.65, .55), 62), 'lampleft': ((-2.6, 4.2, .9), (0, 2.75, .5), 66), 'block': ((2.4, .75, .75), (0, .38, .22), 74), 'blockleft': ((-2.2, -.2, 1.0), (0, .45, .28), 70), 'fore': ((2.3, 2.2, .8), (0, 1.2, .30), 72), 'butt': ((2.4, -1.0, .75), (0, -.6, .15), 66), 'neck': ((2.6, 1.4, 1.25), (0, 2.15, .82), 66), 'under': ((1.9, 4.5, -.75), (0, 2.6, .30), 58), 'roof': ((1.7, 4.0, 2.0), (0, 2.8, .85), 74)}
+    'lamp': ((2.1, 5.0, .9), (0, 2.75, .52), 72), 'lampback': ((-2.2, .7, 1.2), (0, 2.65, .55), 62), 'lampleft': ((-2.6, 4.2, .9), (0, 2.75, .5), 66), 'block': ((2.4, .75, .75), (0, .38, .22), 74), 'blockleft': ((-2.2, -.2, 1.0), (0, .45, .28), 70), 'fore': ((2.3, 2.2, .8), (0, 1.2, .30), 72), 'butt': ((2.4, -1.0, .75), (0, -.6, .15), 66), 'neck': ((2.6, 1.4, 1.25), (0, 2.15, .82), 66), 'under': ((1.3, 4.0, -.28), (0, 2.8, .24), 50), 'roof': ((1.7, 4.0, 2.0), (0, 2.8, .85), 74)}
