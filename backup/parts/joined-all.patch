@@ -23139,6 +23139,171 @@ index 0000000..20c963d
 +end
 +
 +return Levered
+diff --git a/src/client/Weapon/Guns/Magazine.lua b/src/client/Weapon/Guns/Magazine.lua
+index 295b595..2955fc5 100644
+--- a/src/client/Weapon/Guns/Magazine.lua
++++ b/src/client/Weapon/Guns/Magazine.lua
+@@ -17,6 +17,11 @@
+ 	falls and tumbles: nobody wants it back. With rounds left in it, and a hand that is on the gun
+ 	already, that hand takes it out and away. A gun that is held in one hand always drops it, and
+ 	has the other hand out of the picture but for the reload.
++
++	ONE THAT LIES ALONG THE TOP OF THE GUN, under its sight (a P90), comes out toward the eye: its hind
++	end is lifted, and from there it slides back the way it then lies. The hand has it by its left side,
++	takes it away over the left of the gun and brings the new one the same way, and never drops it: it
++	would fall onto the gun. The top is turned to the eye meanwhile, and not the well.
+ ]]
+ 
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+@@ -96,8 +101,25 @@ local TWO_HANDS_EMPTY = {
+ 	{ 0.87, -0.05, 0.02, 0.04, 5, 3, -5 },
+ 	{ 1, 0, 0, 0, 0, 0, 0 },
+ }
++-- And one that is loaded from above: the top turned to the eye, and a little farther from it.
++local FROM_ABOVE = {
++	{ 0, 0, 0, 0, 0, 0, 0 },
++	{ 0.1, -0.22, 0.06, -0.28, 3, 16, 20 },
++	{ 0.58, -0.24, 0.05, -0.32, 3, 17, 22 },
++	{ 0.7, -0.16, 0.05, -0.12, 4, 11, 12 },
++	{ 0.95, 0, 0, 0, 0, 0, 0 },
++}
++local FROM_ABOVE_EMPTY = {
++	{ 0, 0, 0, 0, 0, 0, 0 },
++	{ 0.1, -0.22, 0.06, -0.28, 3, 16, 20 },
++	{ 0.58, -0.24, 0.05, -0.32, 3, 17, 22 },
++	{ 0.76, -0.12, 0.07, -0.06, 6, 0, -14 },
++	{ 0.87, -0.11, 0.06, -0.04, 5, 0, -13 },
++	{ 1, 0, 0, 0, 0, 0, 0 },
++}
+ -- What the gun does when the magazine is driven home, when the handle is pulled, and when the slide lands.
+ local HOME = { 0, 0.05, 0.01, 4, 0, 3 }
++local PRESSED_DOWN = { 0, -0.035, 0, -2.5, 0, 0 }
+ local PULLED = { 0, 0, 0.05, 2, 0, 0 }
+ local LANDS = { 0, -0.012, -0.03, -3.5, 0, 0 }
+ local SLAPPED = { 0.014, 0, 0, 0, -1.2, 2.5 }
+@@ -108,6 +130,14 @@ local AWAY = Vector3.new(-0.45, -1.35, 0.45)
+ -- A new one is lined up this share of its way under the well, and comes there at this slant.
+ local LINED_UP = 0.8
+ local SLANT_PITCH, SLANT_ROLL = math.rad(-24), math.rad(20)
++--[[ One on top of the gun: when its hind end goes up, when it slides out, when it is taken away, when the
++     next one is under the sight, and when that is laid down. Where the hand has it: how far out of its left
++     side, below its upper edge, and behind its middle, as a share of its length. And what the way there bends around. ]]
++local LIFT, SLIDE, CARRY = { 0.11, 0.15 }, { 0.14, 0.21 }, { 0.2, 0.34 }
++local PUSH, LAY = { 0.55, 0.605 }, { 0.6, 0.62 }
++local LINED_UP_ABOVE = 0.95
++local ITS_SIDE, ITS_EDGE, BEHIND_IT = 0.06, 0.06, 0.2
++local AROUND = Vector3.new(-0.5, 0.35, 0.1)
+ -- The palm is under it, and beside the handle, on whichever side that is.
+ local PALM = Vector3.new(0, -0.1, 0.02)
+ local BESIDE = 0.1
+@@ -159,6 +189,8 @@ local state = {
+ 	-- Where the left hand goes, from where it holds the gun: under the magazine, and at the handle.
+ 	palm = Vector3.zero,
+ 	handle = Vector3.zero,
++	-- It lies on top of the gun, and this lower edge of it, its front one, stays where it is as the hind end goes up.
++	edge = nil :: Vector3?,
+ 	-- And at the catch of a bolt that stands open, for a gun that has its handle at the back.
+ 	catch = nil :: Vector3?,
+ 	away = false,
+@@ -229,6 +261,11 @@ function Magazine.start(rig: Rig, magazine: number, one: boolean)
+ 		if one then
+ 			rig.hold = under
+ 		end
++		local size, rest = mag.part.Size, mag.rest
++		if not one and mag.axle.XVector.Y > 0 then
++			under = rest * Vector3.new(-size.X / 2 - ITS_SIDE, size.Y / 2 - ITS_EDGE, size.Z * BEHIND_IT)
++			state.edge = rest * Vector3.new(0, -size.Y / 2, -size.Z / 2)
++		end
+ 		state.palm = under - rig.hold
+ 	end
+ 	local bolt = rig.pieces[GunPieces.Bolt]
+@@ -264,6 +301,7 @@ function Magazine.stop()
+ 	state.away = false
+ 	state.palm = Vector3.zero
+ 	state.handle = Vector3.zero
++	state.edge = nil
+ 	state.catch = nil
+ 	state.pose = { 0, 0, 0, 0, 0, 0 }
+ 	state.turn = CFrame.identity
+@@ -289,6 +327,7 @@ function Magazine.lean(held: number): (CFrame, Vector3)
+ 	if u >= 0 then
+ 		local track = if state.one
+ 			then ONE_HAND
++			elseif state.edge then (if state.empty and state.drawn then FROM_ABOVE_EMPTY else FROM_ABOVE)
+ 			elseif state.empty and state.drawn then TWO_HANDS_EMPTY
+ 			elseif state.empty and state.catch then TWO_HANDS_CATCH
+ 			else TWO_HANDS
+@@ -298,7 +337,7 @@ function Magazine.lean(held: number): (CFrame, Vector3)
+ 		local lands = if state.empty then bump(u, letGo()[2] - 0.01, 0.1) else 0
+ 		local slapped = if state.empty and state.catch then bump(u, SLAP - 0.01, 0.07) else 0
+ 		for i in pose do
+-			pose[i] += HOME[i] * home + PULLED[i] * pulled + LANDS[i] * lands + SLAPPED[i] * slapped
++			pose[i] += (if state.edge then PRESSED_DOWN else HOME)[i] * home + PULLED[i] * pulled + LANDS[i] * lands + SLAPPED[i] * slapped
+ 		end
+ 		state.pose = pose
+ 	end
+@@ -345,6 +384,30 @@ local function dropped(mag: Rig.Piece, pivot: CFrame, seconds: number): CFrame
+ 		* middle:Inverse()
+ end
+ 
++-- From one place to another around a third.
++local function around(from: Vector3, by: Vector3, to: Vector3, a: number): Vector3
++	return from:Lerp(by, a):Lerp(by:Lerp(to, a), a)
++end
++
++--[[ One that lies on the gun, during a reload: what takes it from where it lies, and where the hand is. The way
++     it slides is how it lies once its hind end is up. ]]
++local function above(mag: Rig.Piece, edge: Vector3, away: Vector3, progress: number): (CFrame, Vector3)
++	local way = mag.axle.XVector
++	local up, out, gone
++	if progress < BRING[1] then
++		up, out = smooth(share(progress, LIFT)), smooth(share(progress, SLIDE))
++		gone = smooth(share(progress, CARRY))
++	else
++		up, out = 1 - share(progress, LAY), LINED_UP_ABOVE * (1 - smooth(share(progress, PUSH)))
++		gone = 1 - smooth(share(progress, BRING))
++	end
++	local lifted = CFrame.new(edge) * CFrame.Angles(-math.asin(way.Y) * up, 0, 0) * CFrame.new(-edge)
++	local lies = CFrame.new(way * (mag.reach * out)) * lifted
++	local held = state.palm + (lies * mag.rest.Position - mag.rest.Position)
++	local hand = around(held, held + AROUND, away, gone)
++	return CFrame.new(hand - held) * lies, hand
++end
++
+ --[[ One frame. `ammo` is what is in the gun, `progress` how far its reload has got, or -1.
+      Says what happened in it that somebody should hear: "MagIn" as the new one is home, "Rack"
+      as the slide is let go. ]]
+@@ -427,8 +490,14 @@ function Magazine.step(rig: Rig, pivot: CFrame, dt: number, ammo: number, progre
+ 		local carried = CFrame.identity
+ 		local seen = true
+ 		local takes = not state.one and not state.empty
++		local edge = state.edge
+ 		if loading and progress < BRING[1] then
+-			if takes then
++			if edge then
++				local lies, held = above(mag, edge, away, progress)
++				hand = (held :: Vector3) * (if progress < GRAB[2] then smooth(share(progress, GRAB)) else 1)
++				carried = lies
++				seen = progress < CARRY[2]
++			elseif takes then
+ 				-- The hand has it: out of the well with it, and away.
+ 				hand = state.palm * smooth(share(progress, GRAB))
+ 				hand += way * (mag.reach * smooth(share(progress, PULL_OUT)))
+@@ -449,7 +518,13 @@ function Magazine.step(rig: Rig, pivot: CFrame, dt: number, ammo: number, progre
+ 			local comes = smooth(share(progress, BRING))
+ 			local pushed = share(progress, SEAT)
+ 			hand = away:Lerp(state.palm + lined, comes):Lerp(state.palm, pushed * pushed)
+-			if progress < SEAT[2] then
++			if edge then
++				local lies, held = above(mag, edge, away, progress)
++				hand = held
++				if progress < SEAT[2] then
++					carried = lies
++				end
++			elseif progress < SEAT[2] then
+ 				-- Its foot is in the palm, and it straightens as it comes under the well.
+ 				local heel = CFrame.new(rig.hold + state.palm - PALM)
+ 				carried = CFrame.new(hand - state.palm)
 diff --git a/src/client/Weapon/Guns/Plays.lua b/src/client/Weapon/Guns/Plays.lua
 index e4ec056..3b67e2d 100644
 --- a/src/client/Weapon/Guns/Plays.lua
@@ -23711,7 +23876,7 @@ index 0000000..7c0eca2
 +
 +return table.freeze(BoardModel)
 diff --git a/src/server/Assets/ImportedGuns.lua b/src/server/Assets/ImportedGuns.lua
-index 17e4f21..9a57599 100644
+index 17e4f21..f230d49 100644
 --- a/src/server/Assets/ImportedGuns.lua
 +++ b/src/server/Assets/ImportedGuns.lua
 @@ -112,6 +112,43 @@ local GUNS: { [string]: any } = {
@@ -23765,7 +23930,7 @@ index 17e4f21..9a57599 100644
 +	DesertEagle = {
 +		file = "Guns-6.glb",
 +		meshes = {
-+			DesertEagle_Body = V(-0.0084, 0.2034, -0.5852),
++			DesertEagle_Body = V(-0.0084, 0.2038, -0.5852),
 +			DesertEagle_Barrel = V(0, 0.492, -0.9829),
 +			DesertEagle_Slide = V(0, 0.468, -0.6388),
 +			DesertEagle_SightRear = V(0.0015, 0.6311, 0.0117),
@@ -23790,7 +23955,7 @@ index 17e4f21..9a57599 100644
 +			DesertEagle_Grip = true,
 +			DesertEagle_Mag = true,
 +		},
-+		handle = { V(0.3, 0.3, 0.3), V(0, 0.2034, -0.5852) },
++		handle = { V(0.3, 0.3, 0.3), V(0, 0.2038, -0.5852) },
 +		muzzle = V(0, 0.507, -1.4722),
 +		sight = V(0, 0.6565, 0.0682),
 +		support = V(0, -0.1, -0.16),
@@ -23807,7 +23972,7 @@ index 17e4f21..9a57599 100644
 +		file = "Guns-6.glb",
 +		meshes = {
 +			LeverAction_Body = V(-0.0314, 0.7529, -0.735),
-+			LeverAction_Barrel = V(0, 1.002, -2.975),
++			LeverAction_Barrel = V(0, 1.0028, -2.975),
 +			LeverAction_Tube = V(0.0011, 0.806, -2.9214),
 +			LeverAction_Stock = V(0.035, 0.4127, 0.5288),
 +			LeverAction_Guard = V(0, 0.8078, -2.289),
@@ -23893,8 +24058,8 @@ index 17e4f21..9a57599 100644
 +			P90_Sight = V(0, 0.6925, -0.4307),
 +		},
 +		moves = {
-+			P90_Mag = { "Mag", V(0, 0.4808, 0.4205), V(0, 0.436, 0.9), 1.15 },
-+			P90_Bolt = { "Bolt", V(0, 0.4071, -0.6608), V(0, 0, 1), 0.345, V(0.215, 0.4071, -0.6508) },
++			P90_Mag = { "Mag", V(0, 0.4808, 0.4205), V(0, 0.1219, 0.9925), 1.15 },
++			P90_Bolt = { "Bolt", V(0, 0.4071, -0.6608), V(0, 0, 1), 0.345, V(-0.215, 0.4071, -0.6508) },
 +			P90_Trigger = { "Trigger", V(0, 0.2183, -0.2242), V(1, 0, 0), -9 },
 +		},
 +		always = {
@@ -39328,7 +39493,7 @@ index ce3c812..c2abb07 100644
  
  for _, seats in GunSeats do
 diff --git a/src/shared/Config/GunsmithConfig.lua b/src/shared/Config/GunsmithConfig.lua
-index 0fe07d4..3da6b22 100644
+index 0fe07d4..9e1cde5 100644
 --- a/src/shared/Config/GunsmithConfig.lua
 +++ b/src/shared/Config/GunsmithConfig.lua
 @@ -90,6 +90,8 @@ export type Charm = {
@@ -39340,17 +39505,18 @@ index 0fe07d4..3da6b22 100644
  local GunsmithConfig = {}
  
  -- The places on a gun, in the order the tapes are read in: from what one looks through to what is inside.
-@@ -621,6 +623,9 @@ GunsmithConfig.Guns = table.freeze({
+@@ -621,6 +623,10 @@ GunsmithConfig.Guns = table.freeze({
  	},
  	M1AEBR = { Sight = FAR_SIGHTS, Muzzle = MUZZLES, Grip = GRIPS, Mag = MAGS, Stock = STOCKS, Action = PULL },
  	M24 = { Muzzle = MUZZLES, Stock = STOCKS, Action = PULL }, -- its scope stays
 +	LeverAction = { Stock = STOCKS, Action = PULL }, -- the tube ends at the muzzle
-+	-- (Nothing to screw anything onto, nothing to quieten, and no trigger: drawing it is what takes the time.)
++	--[[ Nothing to screw anything onto, and nothing to quieten. No trigger either: it shoots once and is drawn again, so
++	     one that comes back faster would be paid for and do nothing. ]]
 +	Crossbow = { Sight = FAR_SIGHTS, Stock = STOCKS },
  	-- submachine guns
  	UMP45 = { Sight = ALL_SIGHTS, Muzzle = MUZZLES, Grip = GRIPS, Mag = MAGS, Action = AUTO }, -- its stock is folded
  	AKS74U = { Sight = ALL_SIGHTS, Muzzle = MUZZLES, Grip = GRIPS, Mag = MAGS, Stock = PAD, Action = AUTO },
-@@ -634,6 +639,8 @@ GunsmithConfig.Guns = table.freeze({
+@@ -634,6 +640,8 @@ GunsmithConfig.Guns = table.freeze({
  	},
  	MP7A1 = { Sight = ALL_SIGHTS, Muzzle = MUZZLES, Grip = LAMPS, Mag = MAGS, Stock = PAD, Action = AUTO }, -- its own grip folds down
  	PPSh41 = { Mag = LOOP, Stock = STOCKS, Action = AUTO },
@@ -39359,7 +39525,7 @@ index 0fe07d4..3da6b22 100644
  	-- light machine guns: a sight on one rides on the lid
  	M249 = { Sight = NEAR_SIGHTS, Muzzle = MUZZLES, Grip = GRIPS, Mag = LOOP, Stock = PAD, Action = AUTO },
  	M60E4 = { Sight = NEAR_SIGHTS, Muzzle = MUZZLES, Grip = GRIPS, Mag = LOOP, Stock = PAD, Action = AUTO },
-@@ -662,12 +669,31 @@ GunsmithConfig.Guns = table.freeze({
+@@ -662,12 +670,31 @@ GunsmithConfig.Guns = table.freeze({
  	M9 = { Sight = ONE_DOT, Muzzle = PISTOL_MUZZLES, Mag = MAGS, Action = PULL },
  	Glock18 = { Sight = ONE_DOT, Muzzle = PISTOL_MUZZLES, Grip = LAMPS, Mag = MAGS, Action = AUTO },
  	Magnum357 = { Sight = ONE_DOT, Muzzle = table.freeze({ "Comp" }), Action = PULL },
@@ -39391,7 +39557,7 @@ index 0fe07d4..3da6b22 100644
  -- ── the level of a gun ──────────────────────────────────────────────────────
  
  GunsmithConfig.MaxLevel = 20
-@@ -779,12 +805,12 @@ end
+@@ -779,12 +806,12 @@ end
  
  -- Whether this gun lies on the bench at all.
  function GunsmithConfig.takes(weaponId: any): boolean
@@ -39406,7 +39572,7 @@ index 0fe07d4..3da6b22 100644
  	if not places then
  		return false
  	end
-@@ -799,9 +825,10 @@ function GunsmithConfig.fits(weaponId: string, id: string): boolean
+@@ -799,9 +826,10 @@ function GunsmithConfig.fits(weaponId: string, id: string): boolean
  	return list ~= nil and table.find(list, id) ~= nil
  end
  
@@ -39419,7 +39585,7 @@ index 0fe07d4..3da6b22 100644
  	if not places then
  		return
  	end
-@@ -811,10 +838,14 @@ local function eachFor(weaponId: string, look: (id: string, level: number) -> ()
+@@ -811,10 +839,14 @@ local function eachFor(weaponId: string, look: (id: string, level: number) -> ()
  		end
  	end
  	for _, id in GunsmithConfig.PaintOrder do
@@ -83850,6 +84016,195 @@ index 0000000..bc1c636
 +		end
 +	end,
 +}
+diff --git a/tests/rig/scenarios/newguns_absent.luau b/tests/rig/scenarios/newguns_absent.luau
+new file mode 100644
+index 0000000..57369ff
+--- /dev/null
++++ b/tests/rig/scenarios/newguns_absent.luau
+@@ -0,0 +1,183 @@
++--[[
++	newguns_absent — a whole evening of a place without the file of the five new guns (Shared/Util/NewGuns), with somebody
++	who has everything and asks for them, and a friend. Whatever a screen is sent, every attribute, every text and every
++	name in the place is searched for them, from the menu to the results.
++
++	  mode=     Classic, Campaign or EveryMan
++	  own=1     the owner of the place keeps models of their own that are called the same
++	  also=     one more word to look for, to see that the search finds something: also=UMP45
++]]
++
++local IDS = { "MAC10", "P90", "DesertEagle", "LeverAction", "Crossbow" }
++local NAMES = {
++	"MAC-10",
++	"Desert Eagle",
++	"Lever-Action",
++	"DESERT EAGLE",
++	"LEVER-ACTION",
++	"CROSSBOW",
++	"Guns-6",
++	"Paint-4",
++}
++
++return {
++	seconds = 9000,
++	config = { studio = true },
++	before = function(S)
++		if not S.opt("own") then
++			return
++		end
++		local before = S.G.beforeBoot
++		S.G.beforeBoot = function(...)
++			if before then
++				before(...)
++			end
++			local I = S.G.core.I
++			local storage = S.G.services.ServerStorage
++			local assets = storage:FindFirstChild("Assets") or I.make("Folder", storage, "Assets")
++			local weapons = assets:FindFirstChild("Weapons") or I.make("Folder", assets, "Weapons")
++			for _, name in
++				{ "MAC-10", "P90", "Desert Eagle", "Lever-Action", "Crossbow", "MAC10", "DesertEagle" }
++			do
++				local model = I.make("Model", nil, name)
++				for _, part in { "Body", "Handle", "Barrel" } do
++					local made = I.make("Part", nil, part)
++					made.Size = vector.create(0.3, 0.5, 2)
++					made.Parent = model
++				end
++				model.Parent = weapons
++			end
++		end
++	end,
++	run = function(S)
++		local bots = S.use("bots")
++		local profiles = S.service("ProfileService")
++		local names = table.clone(NAMES)
++		table.insert(names, S.opt("also"))
++
++		-- ── the search ──────────────────────────────────────────────────────
++
++		local known: { [string]: string | boolean } = {}
++		local function named(text: string): string | boolean
++			local answer: string | boolean = known[text]
++			if answer == nil then
++				answer = false
++				for _, id in IDS do
++					-- As a word: P90 is short.
++					if string.find(text, "%f[%w]" .. id .. "%f[%W]") then
++						answer = id
++					end
++				end
++				for _, name in names do
++					if string.find(text, name, 1, true) then
++						answer = name
++					end
++				end
++				known[text] = answer
++			end
++			return answer
++		end
++		local seen, said = 0, {}
++		local function look(where: string, value: any, been: { [any]: boolean }?)
++			seen += 1
++			if type(value) == "string" then
++				local id = named(value)
++				if id and not said[where .. value] then
++					said[where .. value] = true
++					S.expect(false, "%s: %s in %s", where, id, string.sub(value, 1, 80))
++				end
++			elseif type(value) == "table" then
++				local inside = been or {}
++				-- (Not into a thing of the place: those have their turn at the end.)
++				local ok, class = pcall(function()
++					return value.ClassName
++				end)
++				if inside[value] or (ok and class) then
++					return
++				end
++				inside[value] = true
++				for key, inner in value do
++					look(where, key, inside)
++					look(where, inner, inside)
++				end
++			end
++		end
++
++		-- ── the evening ─────────────────────────────────────────────────────
++
++		local refused = 0
++		local owner = S.join("Owner", { userId = S.lib("Config/GameConfig").Owners[1] })
++		local ben = S.join("Ben")
++		for _, client in { owner, ben } do
++			for name in S.lib("Net/Remotes").Event do
++				client.on(name, function(...)
++					local answer: any = ...
++					if name == "PurchaseResult" and table.find(IDS, answer.itemId) then
++						-- What they asked for themselves, told back to them with a no.
++						S.expect(answer.ok == false, "the %s is sold", answer.itemId)
++						refused += 1
++						return
++					end
++					for _, value in { ... } do
++						look("sent " .. name, value)
++					end
++				end)
++			end
++		end
++		S.till(function()
++			return owner.loaded and ben.loaded
++		end, 30, "both are there")
++		look("the first profile", owner.initial)
++		look("the first profile", ben.initial)
++		S.expect(S.lib("Config/GameConfig").isOwner(owner.player), "the owner is somebody else")
++		for _, id in IDS do
++			S.expect(not profiles:holds(owner.player, id), "the owner holds the %s", id)
++			owner.fire("PurchaseItem", id)
++			owner.fire("SetPurchaseGoal", id)
++			owner.fire("SetLoadout", { index = 1, slots = { Primary = id, Secondary = id, Melee = "Knife" } })
++			S.wait(0.4)
++			owner.fire("SmithFit", { weaponId = id, build = { parts = {}, paint = "Rust" } })
++			owner.fire("SmithName", { weaponId = id, text = "HA" })
++			owner.fire("ReloadWeapon", id)
++			S.wait(0.6)
++		end
++		S.expect(refused == #IDS, "%d of them were refused", refused)
++		local kit = profiles:activeLoadout(owner.player)
++		S.expect(
++			kit.Primary == "UMP45" and kit.Secondary == "M1911A1",
++			"they carry %s and %s",
++			kit.Primary,
++			kit.Secondary
++		)
++		local out = bots.playRound({
++			mode = S.opt("mode", "Classic"),
++			map = S.opt("map", "Zombieville"),
++			clients = { owner, ben },
++			skill = 1,
++		})
++
++		-- ── what is left in the place ───────────────────────────────────────
++
++		for _, service in { "ReplicatedStorage", "ServerStorage", "Workspace", "Players", "Lighting" } do
++			for key, value in S.G.services[service]:GetAttributes() do
++				look(service .. " " .. key, value)
++			end
++			for _, thing in S.G.services[service]:GetDescendants() do
++				if not S.opt("own") then
++					look("a name in " .. service, thing.Name)
++				end
++				for key, value in thing:GetAttributes() do
++					look("attribute " .. key, value)
++				end
++				local ok, text = pcall(function()
++					return thing.Text
++				end)
++				if ok then
++					look("a text", text)
++				end
++			end
++		end
++		S.log("won %s, wave %s; %d things looked at", tostring(out.won), tostring(out.wave), seen)
++		S.expect(seen > 100000, "only %d things were looked at", seen)
++	end,
++}
 diff --git a/tests/rig/scenarios/newguns_file.luau b/tests/rig/scenarios/newguns_file.luau
 new file mode 100644
 index 0000000..32f41bc
@@ -84471,6 +84826,290 @@ index 0000000..c2d14f6
 +			S.expect(seen[id], "%s is never found", id)
 +		end
 +		clear()
++	end,
++}
+diff --git a/tests/rig/scenarios/newguns_rules.luau b/tests/rig/scenarios/newguns_rules.luau
+new file mode 100644
+index 0000000..f3e3fc2
+--- /dev/null
++++ b/tests/rig/scenarios/newguns_rules.luau
+@@ -0,0 +1,278 @@
++--[[
++	newguns_rules — the five guns that come with their own file (Shared/Util/NewGuns) against somebody whose client has been
++	changed: no gun is had without paying for it, none stands in a slot it does not belong in, none takes a part it has no
++	place for, none shoots faster than it may, whatever is sent and however often. And what a gun is quiet for: a nest and a
++	Witch sleep on beside the crossbow, and wake for any other.
++]]
++
++local lib: any
++return {
++	seconds = 1500,
++	config = { studio = true },
++	before = function(S)
++		lib = loadchunk(readfile(S.opt("tree") .. "/tests/rig/scenarios/guns_lib.luau"), "=guns_lib")()(S)
++		lib.on = true
++	end,
++	run = function(S)
++		local checks = S.use("checks")
++		local Weapons = S.lib("Config/WeaponConfig")
++		local Economy = S.lib("Config/EconomyConfig")
++		local Pattern = S.lib("Util/ShotPattern")
++		local V = vector.create
++		local profiles = S.service("ProfileService")
++
++		-- ── in the menu ─────────────────────────────────────────────────────
++
++		local eve = S.join("Eve")
++		S.till(function()
++			return eve.loaded and profiles:isReady(eve.player)
++		end, 30, "a profile")
++		local function kit(): string
++			local now = profiles:activeLoadout(eve.player)
++			return now.Primary .. " " .. now.Secondary
++		end
++		local poor = profiles:getDollars(eve.player)
++		for _, id in lib.IDS do
++			eve.fire("PurchaseItem", id)
++			S.wait(0.4)
++			eve.fire("SetLoadout", { index = 1, slots = { Primary = id, Secondary = id, Melee = id } })
++			S.wait(0.4)
++			eve.fire("SmithFit", { weaponId = id, build = { parts = {}, paint = "Rust" } })
++			eve.fire("SmithName", { weaponId = id, text = "MINE" })
++			S.wait(0.6)
++			S.expect(not profiles:holds(eve.player, id), "%s is had without paying", id)
++			S.expect(kit() == "UMP45 M1911A1", "%s asked for, and there is %s", id, kit())
++			S.expect(profiles:getGun(eve.player, id) == "", "somebody else's %s was worked on", id)
++		end
++		S.expect(profiles:getDollars(eve.player) == poor, "something was paid for nothing")
++
++		-- Bought with one press after the other in the same moment: once.
++		profiles:addDollars(eve.player, 90000)
++		for _, id in lib.IDS do
++			local before = profiles:getDollars(eve.player)
++			for _ = 1, 5 do
++				eve.fire("PurchaseItem", id)
++			end
++			S.wait(1)
++			local paid = before - profiles:getDollars(eve.player)
++			S.expect(paid == Economy.priceOf(id), "five presses for the %s cost $%d", id, paid)
++		end
++		-- And each only where it belongs.
++		for _, id in lib.IDS do
++			eve.fire("SetLoadout", { index = 1, slots = { Primary = id, Secondary = id, Melee = id } })
++			S.wait(0.6)
++			local now = profiles:activeLoadout(eve.player)
++			local slot = Weapons.get(id).slot
++			S.expect(now[slot] == id, "%s is not taken", id)
++			S.expect(now.Melee == "Knife", "%s for a blade", id)
++			S.expect(now.Primary ~= now.Secondary, "%s twice", id)
++		end
++		-- At the bench: everything there is, on every one of them. What it has no place for is not on it.
++		local Smith = S.lib("Config/GunsmithConfig")
++		for id in Smith.Parts do
++			profiles:grantOnBench(eve.player, id)
++		end
++		for _, id in lib.IDS do
++			profiles:addGunXp(eve.player, id, 1e6)
++			for part, definition in Smith.Parts do
++				profiles:setBuild(eve.player, id, { parts = { [definition.slot] = part } })
++				local on = profiles:get(eve.player).smith.guns[id].parts or {}
++				S.expect(
++					(on[definition.slot] == part) == Smith.fits(id, part),
++					"%s: %s is %s",
++					id,
++					part,
++					tostring(on[definition.slot])
++				)
++			end
++			profiles:setBuild(eve.player, id, { parts = {} })
++		end
++		--[[ And what it does take does something for it. One round and then the string: nothing about how fast the
++		     trigger comes back, or how the next shot of a row flies, is worth a cent on such a gun. ]]
++		for id, places in Smith.guns() do
++			if Weapons.get(id).magSize == 1 then
++				S.expect(
++					places.Action == nil and places.Mag == nil,
++					"%s is sold what does nothing for it",
++					id
++				)
++			end
++		end
++		S.leave(eve)
++		S.wait(1)
++
++		-- ── in a round ──────────────────────────────────────────────────────
++
++		local clients = S.round({ map = S.opt("map", "Zombieville"), players = 2 })
++		local ana, ben = clients[1], clients[2]
++		S.ready(clients)
++		S.till(function()
++			return S.attr("FL_WavePhase") == "Active"
++		end, 300, "the first wave")
++		S.expect(checks.switch("God:on"))
++		S.expect(checks.switch("Calm:on"))
++		local infected, inventory = S.service("InfectedService"), S.service("InventoryService")
++		local function clear()
++			for _, body in S.K.infected() do
++				body.model:Destroy()
++			end
++			S.wait(0.3)
++		end
++		clear()
++		local home = ana.root().Position
++
++		local function send(id: string, way: any?)
++			ana.shots += 1
++			ana.fire("FireWeapon", {
++				origin = ana.eye(),
++				direction = way or V(0, 1, 0),
++				seed = Pattern.seedFor(ana.get("Player", "ShotSeed") or 0, ana.shots),
++				clientTime = S.G.core.S.epoch + S.now(),
++				weaponId = id,
++			})
++		end
++		local spent = 0
++		local counting = S.service("BallisticsService").fired:connect(function(who)
++			if who == ana.player then
++				spent += 1
++			end
++		end)
++
++		--[[ A shot and new rounds, asked for again and again, whatever the gun is doing. How many come of it is what
++		     the gun's own pace allows, with what is given for a bad line (EARLY, once in a magazine). ]]
++		local EARLY = 0.3
++		for _, id in lib.IDS do
++			local gun = Weapons.get(id)
++			inventory:giveWeapon(ana.player, if gun.slot == "Primary" then "M1911A1" else "UMP45", 1)
++			inventory:giveWeapon(ana.player, id)
++			ana.switch(gun.slot)
++			S.wait(1.5)
++			spent = 0
++			local at = S.now()
++			--[[ Somebody at an ammo crate has it filled in between, and the gun in the other hand with it: that one
++			     shoots nothing here, so its count tells. ]]
++			local other = if gun.slot == "Primary" then "SecondaryAmmo" else "PrimaryAmmo"
++			local had, filled = ana.player:GetAttribute("FL_" .. other) or 0, 0
++			-- (Not more than twenty a second: past that the server hears none of them.)
++			while S.now() - at < 12 do
++				send(id)
++				ana.fire("ReloadWeapon", id)
++				S.wait(0.05)
++				local now = ana.player:GetAttribute("FL_" .. other) or 0
++				filled += if now > had then 1 else 0
++				had = now
++			end
++			local pace = Weapons.getFireDelay(gun)
++			local most
++			if gun.reloadPerShell > 0 then
++				most = (12 + EARLY) / pace + 1
++			else
++				local round = (gun.magSize - 1) * pace + math.max(gun.reloadTime - 0.25, pace) - EARLY
++				local whole = math.floor(12 / round)
++				most = whole * gun.magSize + math.min((12 - whole * round + EARLY) / pace + 1, gun.magSize)
++			end
++			most += filled * gun.magSize
++			S.log("%s: %d shots in 12 s, %.1f at the most, filled %d times", id, spent, most, filled)
++			S.expect(spent <= most, "%s shot %d times, %.1f are right", id, spent, most)
++			S.expect(spent >= most * 0.5, "%s shot %d times only, of %.1f", id, spent, most)
++		end
++
++		-- The one in the other hand does not shoot, and neither does one that nobody has.
++		inventory:giveWeapon(ana.player, "Crossbow")
++		inventory:giveWeapon(ana.player, "DesertEagle")
++		ana.switch("Secondary")
++		S.wait(1)
++		spent = 0
++		for _, id in { "Crossbow", "P90", "crossbow", "Lever-Action" } do
++			send(id)
++			S.wait(0.7)
++		end
++		S.expect(spent == 0, "%d shots with a gun that is not in the hand", spent)
++		-- Drawn by changing hands: the string is not quicker for that.
++		ana.switch("Primary")
++		S.wait(1)
++		spent = 0
++		local at = S.now()
++		while S.now() - at < 6 do
++			send("Crossbow")
++			ana.fire("ReloadWeapon", "Crossbow")
++			S.wait(0.1)
++			ana.switch("Secondary")
++			S.wait(0.1)
++			ana.switch("Primary")
++			S.wait(0.1)
++		end
++		S.expect(spent <= 1, "%d bolts by changing hands", spent)
++		-- And nothing is loaded that is not carried.
++		inventory:giveWeapon(ana.player, "Crossbow", 1, 1)
++		ana.switch("Primary")
++		S.wait(1)
++		spent = 0
++		at = S.now()
++		while S.now() - at < 6 do
++			send("Crossbow")
++			ana.fire("ReloadWeapon", "Crossbow")
++			S.wait(0.1)
++		end
++		S.expect(spent == 2, "two bolts are %d", spent)
++
++		-- ── who wakes ───────────────────────────────────────────────────────
++
++		local sleepers = S.service("SleeperService")
++		checks.switch("Calm:off")
++		clear()
++		local function shootOnce(gun: string)
++			inventory:giveWeapon(ana.player, gun)
++			ana.switch(Weapons.get(gun).slot)
++			S.wait(1.2)
++			local had = spent
++			send(gun)
++			S.wait(0.3)
++			S.expect(spent == had + 1, "the %s did not shoot", gun)
++		end
++		local nest
++		for _ = 1, 40 do
++			nest = sleepers:layFor(5, 40, 200)
++			if nest then
++				break
++			end
++			S.wait(1)
++		end
++		if S.expect(nest ~= nil, "no nest can be laid") ~= false and nest then
++			S.till(function()
++				return not nest.pending
++			end, 20, "the nest lies there")
++			-- Half as far from it as a shot is heard, and too far for them to feel somebody there.
++			local spot = nest.centre + V(23, 0, 0)
++			ana.place(spot)
++			ben.place(home)
++			S.wait(0.1)
++			for _ = 1, 3 do
++				shootOnce("Crossbow")
++			end
++			S.expect(sleepers:isAsleep(nest), "a nest wakes for the crossbow")
++			if sleepers:isAsleep(nest) then
++				shootOnce("LeverAction")
++				S.expect(not sleepers:isAsleep(nest), "a nest sleeps through the lever-action")
++			end
++		end
++		clear()
++		ana.place(home)
++		S.wait(1)
++		local witch = infected:spawn("Witch", home + V(40, 0, 0))
++		if S.expect(witch ~= nil, "no Witch") ~= false and witch then
++			S.wait(1)
++			local function sits(): boolean
++				return string.sub(tostring(witch:GetAttribute("FL_Act")), 1, 5) == "mourn"
++			end
++			for _ = 1, 3 do
++				shootOnce("Crossbow")
++			end
++			S.expect(sits(), "the Witch gets up for the crossbow")
++			shootOnce("LeverAction")
++			S.wait(0.5)
++			S.expect(not sits(), "the Witch sits through the lever-action")
++		end
++		counting:disconnect()
 +	end,
 +}
 diff --git a/tests/rig/scenarios/paints_worn.luau b/tests/rig/scenarios/paints_worn.luau

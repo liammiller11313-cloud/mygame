@@ -979,7 +979,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/c
 +return Levered
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/client/Weapon/Guns/Magazine.lua att/guns/tree/src/client/Weapon/Guns/Magazine.lua
 --- t9base/src/client/Weapon/Guns/Magazine.lua	2026-12-28 09:01:47.000000000 +0000
-+++ att/guns/tree/src/client/Weapon/Guns/Magazine.lua	2026-12-28 15:17:02.218652957 +0000
++++ att/guns/tree/src/client/Weapon/Guns/Magazine.lua	2026-12-28 15:24:17.893000104 +0000
 @@ -17,6 +17,11 @@
  	falls and tumbles: nobody wants it back. With rounds left in it, and a hand that is on the gun
  	already, that hand takes it out and away. A gun that is held in one hand always drops it, and
@@ -1042,20 +1042,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/c
  	-- And at the catch of a bolt that stands open, for a gun that has its handle at the back.
  	catch = nil :: Vector3?,
  	away = false,
-@@ -189,11 +221,7 @@
- 			local axle = part:FindFirstChild(GunPieces.Axle)
- 			if axle and axle:IsA("Attachment") then
- 				local low = Rig.footOf(part, pivot)
--					or foot(
--						part.Size,
--						pivot:ToObjectSpace(part.CFrame),
--						pivot:ToObjectSpace(axle.WorldCFrame)
--					)
-+					or foot(part.Size, pivot:ToObjectSpace(part.CFrame), pivot:ToObjectSpace(axle.WorldCFrame))
- 				return low + PALM
- 			end
- 		end
-@@ -229,6 +257,11 @@
+@@ -229,6 +261,11 @@
  		if one then
  			rig.hold = under
  		end
@@ -1067,7 +1054,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/c
  		state.palm = under - rig.hold
  	end
  	local bolt = rig.pieces[GunPieces.Bolt]
-@@ -264,6 +297,7 @@
+@@ -264,6 +301,7 @@
  	state.away = false
  	state.palm = Vector3.zero
  	state.handle = Vector3.zero
@@ -1075,7 +1062,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/c
  	state.catch = nil
  	state.pose = { 0, 0, 0, 0, 0, 0 }
  	state.turn = CFrame.identity
-@@ -289,6 +323,7 @@
+@@ -289,6 +327,7 @@
  	if u >= 0 then
  		local track = if state.one
  			then ONE_HAND
@@ -1083,7 +1070,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/c
  			elseif state.empty and state.drawn then TWO_HANDS_EMPTY
  			elseif state.empty and state.catch then TWO_HANDS_CATCH
  			else TWO_HANDS
-@@ -298,7 +333,7 @@
+@@ -298,7 +337,7 @@
  		local lands = if state.empty then bump(u, letGo()[2] - 0.01, 0.1) else 0
  		local slapped = if state.empty and state.catch then bump(u, SLAP - 0.01, 0.07) else 0
  		for i in pose do
@@ -1092,17 +1079,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/c
  		end
  		state.pose = pose
  	end
-@@ -339,10 +374,31 @@
- 	local down = pivot:VectorToObjectSpace(-Vector3.yAxis)
- 	local gone = way * (mag.reach * (1 + 0.6 * free / SLIDES_OUT)) + down * (0.5 * FALLS * free * free)
- 	local middle = CFrame.new(mag.rest.Position)
--	return CFrame.new(gone)
--		* middle
--		* CFrame.Angles(-TUMBLES * free, 0, TUMBLES * 0.4 * free)
--		* middle:Inverse()
-+	return CFrame.new(gone) * middle * CFrame.Angles(-TUMBLES * free, 0, TUMBLES * 0.4 * free) * middle:Inverse()
-+end
-+
+@@ -345,6 +384,30 @@
+ 		* middle:Inverse()
+ end
+ 
 +-- From one place to another around a third.
 +local function around(from: Vector3, by: Vector3, to: Vector3, a: number): Vector3
 +	return from:Lerp(by, a):Lerp(by:Lerp(to, a), a)
@@ -1125,19 +1105,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/c
 +	local held = state.palm + (lies * mag.rest.Position - mag.rest.Position)
 +	local hand = around(held, held + AROUND, away, gone)
 +	return CFrame.new(hand - held) * lies, hand
- end
- 
++end
++
  --[[ One frame. `ammo` is what is in the gun, `progress` how far its reload has got, or -1.
-@@ -419,16 +475,20 @@
- 			state.shots = 0
- 		end
- 		-- (Nothing on a magazine: only a drum that is seen to turn has a second motion.)
--		mag.spun = if state.shots > 0
--			then mag.turned * (state.shots - 1 + smooth(share(state.since, ROUND)))
--			else 0
-+		mag.spun = if state.shots > 0 then mag.turned * (state.shots - 1 + smooth(share(state.since, ROUND))) else 0
- 		local way = mag.axle.XVector
- 		local lined = way * (mag.reach * LINED_UP)
+      Says what happened in it that somebody should hear: "MagIn" as the new one is home, "Rack"
+      as the slide is let go. ]]
+@@ -427,8 +490,14 @@
  		local carried = CFrame.identity
  		local seen = true
  		local takes = not state.one and not state.empty
@@ -1153,7 +1126,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/c
  				-- The hand has it: out of the well with it, and away.
  				hand = state.palm * smooth(share(progress, GRAB))
  				hand += way * (mag.reach * smooth(share(progress, PULL_OUT)))
-@@ -449,7 +509,13 @@
+@@ -449,7 +518,13 @@
  			local comes = smooth(share(progress, BRING))
  			local pushed = share(progress, SEAT)
  			hand = away:Lerp(state.palm + lined, comes):Lerp(state.palm, pushed * pushed)
