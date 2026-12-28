@@ -18,7 +18,8 @@
   `priceText(id)`, `isOffered(id)` (for sale, or theirs). Nothing waits for it. A call that fails is made again after
   5 and after 30 seconds, then no more. Until there is an answer the price is `PassConfig`'s and the pass is for sale.
 - A pass that is off sale is not on the shop's wall and its guns are not in the loadout's list, except for whoever owns it.
-  With no pass to show there is no PASSES tab. Switch: `PassController.AskRoblox`.
+  With no pass to show there is no PASSES tab. When that is heard while the shop is open, whoever is at the guns keeps
+  the gun they are looking at; only the tab goes (tests/rig/scenes/fix_menu_offsale.luau). Switch: `PassController.AskRoblox`.
 - So `robux` in PassConfig is only what is shown when Roblox does not answer. A new pass can go in while it is off sale.
 
 **Matchmaking**
@@ -35,14 +36,16 @@
 - LIGHT's own dip is one drop without the buzz in it (`TitleFlicker.new(true)`). LIGHT, a stutter, a brown-out and the footfalls
   overhead are kept a second apart (`BulbFlicker.wait`, `MenuBackdrop:wait`), so the bulb no longer stutters in a brown-out.
 - Lights on: a flick at 0.12, the bulb and LIGHT together at 0.55, LIGHT out at 1.21, LIGHT and the photograph on at 1.31.
-- Lights out at zero: one dip and down. The footfalls overhead: the two dips are a second apart.
+- Lights out at zero: one dip and down, and no dip when something in the menu has flickered in the second before
+  (`MenuBackdrop:powerDown`; tests/rig/scenes/fix_menu_lightsout.luau). The footfalls overhead: the two dips are a second apart.
 
 ## docs/UI_MOTION.md
 - Line 61: "the title powers up with two flicks" is one flick now.
 
 ## tests/rig/README.md
 - `shop=slow` and `shop=off` are in it already. New scenes: fix_menu_later (boot=0), fix_menu_light (hz=60, for=300),
-  fix_menu_passes (alone, shop=fail, shop=slow, shop=off). New scenarios: fix_menu_servers, fix_menu_silence, fix_menu_rpg.
+  fix_menu_passes (alone, shop=fail, shop=slow, shop=off), fix_menu_offsale (boot=0, at=gun or at=pass),
+  fix_menu_lightsout (hz=60; for= is how many countdowns). New scenarios: fix_menu_servers, fix_menu_silence, fix_menu_rpg.
 - The rig's MemoryStore range now honors the sortKey of an exclusive bound, as Roblox does.
 
 ## Words

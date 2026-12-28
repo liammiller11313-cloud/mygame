@@ -575,7 +575,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  				UiSound.play(AudioConfig.UI.MenuConfirm)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/MenuBackdrop.lua fix/menu/tree/src/client/UI/MenuBackdrop.lua
 --- rel80a/src/client/UI/MenuBackdrop.lua	2026-12-28 10:32:44.000000000 +0000
-+++ fix/menu/tree/src/client/UI/MenuBackdrop.lua	2026-12-28 10:46:51.561451877 +0000
++++ fix/menu/tree/src/client/UI/MenuBackdrop.lua	2026-12-28 12:06:51.297466801 +0000
 @@ -82,9 +82,13 @@
  	    hold(level)            pinned — the splash is still up
  	    strike(flicks, on, r)  scripted flicks, then a ramp up to full
@@ -607,16 +607,27 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  })
  local DOWN_EASE_FROM = 0.5
  local DOWN_FLOOR = 0.15
-@@ -190,6 +193,8 @@
+@@ -190,6 +193,10 @@
  	-- The blink, which is an overlay rather than a mode.
  	blinkUntil = 0,
  	blinkLevel = 1,
 +	-- When the title last flickered (MenuBackdrop:wait).
 +	titleAt = -math.huge,
++	-- Whether the lights go out without their dip (MenuBackdrop:powerDown).
++	plain = false,
  }
  
  -- ── build ───────────────────────────────────────────────────────────────────
-@@ -500,6 +505,12 @@
+@@ -375,7 +382,7 @@
+ 		return program.from + (1 - program.from) * outQuad(a), a >= 1
+ 	elseif mode == "down" then
+ 		local seconds = program.seconds
+-		if not state.steady then
++		if not state.steady and not program.plain then
+ 			for _, dip in DOWN_DIPS do
+ 				local at = dip[1] * seconds
+ 				if t >= at and t < at + dip[2] * seconds then
+@@ -500,6 +507,12 @@
  	return state.level
  end
  
@@ -629,7 +640,23 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  --[[ Pins the bulb at `level` — not even the breath moves it — until the next
       call. The menu holds it nearly dark while the splash is up, so the title has
       something to switch on. ]]
-@@ -553,12 +564,14 @@
+@@ -536,10 +549,13 @@
+ 	refresh()
+ end
+ 
+---[[ The lights going out: two discrete dips, then a sag over the rest of
++--[[ The lights going out: a dip, then a sag over the rest of
+      `seconds` to max(floor, DOWN_FLOOR), and it stays there until something
+-     else is asked — an ignite to bring it back, normally. ]]
++     else is asked — an ignite to bring it back, normally. Without the dip when
++     something here has flickered in the second before. ]]
+ function MenuBackdrop:powerDown(seconds: number, floor: number)
++	local flickered = math.max(bulb.stutterUntil, program.titleAt, program.blinkUntil)
++	program.plain = bulb.brownoutAt > 0 or state.clock - flickered < 1
+ 	begin("down")
+ 	program.seconds = math.max(tonumber(seconds) or 0, 0)
+ 	program.level = math.clamp(math.max(tonumber(floor) or DOWN_FLOOR, DOWN_FLOOR), LEVEL_FLOOR, 1)
+@@ -553,12 +569,14 @@
  	The one call that does not replace the program. A blink is a jolt of the
  	same light, not a new way of lighting it — so a pull during a power-down
  	dips the dark rather than switching the room back on. Nothing under
@@ -1148,7 +1175,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/server/Round/MatchmakingService.lua fix/menu/tree/src/server/Round/MatchmakingService.lua
 --- rel80a/src/server/Round/MatchmakingService.lua	2026-12-28 10:32:44.000000000 +0000
-+++ fix/menu/tree/src/server/Round/MatchmakingService.lua	2026-12-28 10:39:59.889587332 +0000
++++ fix/menu/tree/src/server/Round/MatchmakingService.lua	2026-12-28 12:11:38.318907808 +0000
 @@ -109,6 +109,8 @@
  --[[ How many advertised servers to pull per browse. The map hands them back
       fullest first, so the tail of a longer page is servers we would never pick. ]]
@@ -1220,6 +1247,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/s
  			table.insert(candidates, entry)
  		end
  	end
+@@ -746,7 +784,7 @@
+ 		waveIndex = roundWaveIndex(),
+ 	}
+ 
+-	--[[ One page is all anybody reads, and a server where somebody waits for a second player
++	--[[ One page is all that QUICK MATCH reads, and a server where somebody waits for a second player
+ 	     has the fewest people of all. Those come first, or on a busy day nobody finds them;
+ 	     whoever reads the page puts it in their own order. ]]
+ 	local place = if mode == EVERYMAN and not running then LISTED_FIRST + players else players
 @@ -782,13 +820,12 @@
  --[[
  	One round per server, so the lobby's mode is a vote.
@@ -1865,16 +1901,16 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +expect(worst <= MOST, "%d changes in one second", worst)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenes/fix_menu_lightsout.luau fix/menu/tree/tests/rig/scenes/fix_menu_lightsout.luau
 --- rel80a/tests/rig/scenes/fix_menu_lightsout.luau	1970-01-01 00:00:00.000000000 +0000
-+++ fix/menu/tree/tests/rig/scenes/fix_menu_lightsout.luau	2026-12-28 12:05:48.201473405 +0000
-@@ -0,0 +1,134 @@
++++ fix/menu/tree/tests/rig/scenes/fix_menu_lightsout.luau	2026-12-28 12:08:47.635591981 +0000
+@@ -0,0 +1,136 @@
 +--[[
 +	fix_menu_lightsout — the menu's light at the end of a countdown changes at most three times in any second as well, with
 +	whatever it did by itself just before: forty countdowns, each at another moment of the flicker. Whoever is not in the round
-+	keeps the menu, and there the lights come on again. Run with hz=60. (The counting is fix_menu_light's.)
++	keeps the menu, and there the lights come on again. Run with hz=60. (The counting is fix_menu_light's, but for one sag.)
 +]]
 +local MOST = 3
 +local now = 0
-+local changes: { { at: number, who: string } } = {}
++local changes: { { at: number, who: string, way: number } } = {}
 +
 +--[[ A change is a move of a fifth of the way or more in one direction; the next one is the next that goes the other
 +     way. It is written down for the moment it began in. ]]
@@ -1895,7 +1931,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +		end
 +		if way == 0 and math.abs(value - (turn :: number)) >= 0.2 then
 +			way = math.sign(value - (turn :: number))
-+			table.insert(changes, { at = turnAt, who = who })
++			table.insert(changes, { at = turnAt, who = who, way = way })
 +		elseif way == 0 and math.abs(value - last) < 0.002 then
 +			turn, turnAt = value, now
 +		end
@@ -1963,11 +1999,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +local moments = {}
 +for _, change in changes do
 +	local before = moments[#moments]
++	-- (LIGHT goes down with the bulb. Where a dip of its own has just ended it joins it a moment late: one sag, not two.)
++	local same = moments[#moments - 1]
 +	-- (Two frames of difference are none. The same one twice is two changes, however quick.)
 +	if before and change.at - before.at < 0.04 and not string.find(before.who, change.who, 1, true) then
 +		before.who ..= "+" .. change.who
-+	else
-+		table.insert(moments, { at = change.at, who = change.who })
++	elseif not (same and same.who == "bulb" and same.way == change.way and change.at - same.at < 0.12) then
++		table.insert(moments, { at = change.at, who = change.who, way = change.way })
 +	end
 +end
 +local worst, where = 0, 0

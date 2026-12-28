@@ -1,3 +1,5 @@
+0704e10 fix-thumbs
+1407fd2 fix-mine
 d31c534 rel80a
 45ae7d3 can
 b1a463d SOLO says what the poster names

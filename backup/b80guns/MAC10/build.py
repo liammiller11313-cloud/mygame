@@ -12,8 +12,9 @@ PICS = os.path.join(HERE, '..', '..', '..', '..', 'pics', 'MAC10'); PICS = PICS 
 import numpy as np, shape as sh, surface as su, files as fi, firstperson as fp
 import gun, paint
 fi.NAMES = tuple(fi.NAMES) + ('Strap',); MOST = 10000          # GUNS.md: a strap of its own, and at most 10,000 triangles
+_pack = sh.pack; sh.pack = lambda res, **k: _pack(res, apart=12.5, **k)          # the kit's 11 texels leave two of this gun's islands five apart, and six are asked for
 #               the eye, what it looks at, focal length: in the gun's own studs
-CAMS = {'hero': ((2.75, 2.95, 1.40), (0, .17, -.10), 50), 'heroleft': ((-2.8, 2.9, 1.30), (0, .17, -.10), 50), 'open': ((3.4, 1.9, 1.50), (0, -.10, -.42), 44), 'right': ((5.6, .23, -.10), (0, .23, -.17), 62), 'left': ((-5.6, .23, -.10), (0, .23, -.17), 62), 'back': ((-2.5, -2.9, 1.45), (0, .20, -.07), 50), 'backright': ((2.6, -2.9, 1.4), (0, .20, -.07), 50), 'plate': ((1.5, -.30, .62), (.1, -.25, .42), 85),
+CAMS = {'hero': ((2.75, 2.95, 1.40), (0, .17, -.085), 46), 'heroleft': ((-2.8, 2.9, 1.30), (0, .17, -.085), 46), 'open': ((3.4, 1.9, 1.50), (0, -.12, -.30), 34), 'right': ((5.6, .23, -.10), (0, .23, -.17), 62), 'left': ((-5.6, .23, -.10), (0, .23, -.17), 62), 'back': ((-2.5, -2.9, 1.45), (0, .17, -.10), 45), 'backright': ((2.6, -2.9, 1.4), (0, .17, -.10), 45), 'plate': ((1.5, -.30, .62), (.1, -.25, .42), 85),
         'top': ((-.01, .25, 4.2), (0, .25, .3), 62), 'under': ((1.7, 1.6, -2.2), (0, .30, .05), 58), 'port': ((1.75, -.10, 1.15), (0, .25, .42), 75), 'portclose': ((1.15, .05, .75), (.10, .18, .41), 85), 'front': ((1.0, 2.75, .85), (0, .80, .36), 75), 'rear': ((-.85, -1.75, .98), (0, -.50, .42), 75), 'knob': ((-1.0, -.35, 1.25), (0, .50, .60), 78), 'strap': ((1.7, 2.1, .25), (0, .80, .0), 80),
         'lowerleft': ((-2.4, .30, .20), (0, .20, .18), 75), 'label': ((-1.9, -.25, .55), (0, -.22, .40), 85), 'gripr': ((2.2, .10, -.05), (0, .02, -.08), 75), 'straight': ((0, 4.6, .30), (0, .3, -.14), 72), 'behind': ((0, -4.6, .45), (0, .1, -.14), 72)}
 
@@ -55,7 +56,7 @@ def beside(name, path, size, samples, cam):
     mine = fi.read(OUT, gun.NAME); mine = [o for o in mine if o.name not in keep]; bpy.context.view_layer.update(); box = lambda q: np.array([o.matrix_world @ __import__('mathutils').Vector(c) for o in q for c in o.bound_box]); a, b = box(other), box(mine); up = a[:, 2].max() - b[:, 2].min() + .18
     for o in other: o.matrix_world = Matrix.Translation((0, (b[:, 1].min() + b[:, 1].max() - a[:, 1].min() - a[:, 1].max()) / 2, -up)) @ o.matrix_world
     bpy.context.view_layer.update(); f = sh.stage(other + mine); f.floor -= 3; c = np.r_[box(mine), box(other)]; c = (c.min(0) + c.max(0)) / 2; inv = lambda q: tuple(np.asarray(q))
-    own = {'side': ((6.0, 0, 0), (0, 0, 0), 60), 'hero': ((4.0, 4.0, 1.6), (0, 0, 0), 60)}; st.CAMS['beside'] = ((0 + own[cam][0][0], 1.06 + own[cam][0][1], .10 + own[cam][0][2]), (0, 1.06, .10), own[cam][2]); sh.shots(os.path.join(PICS, f'beside_{name}_{cam}'), ['beside'], size, samples, None, None, f.floor)
+    own = {'side': ((6.0, 0, 0), (0, 0, 0), 76), 'hero': ((4.0, 4.0, 1.6), (0, 0, 0), 60)}; st.CAMS['beside'] = ((0 + own[cam][0][0], 1.06 + own[cam][0][1], .10 + own[cam][0][2]), (0, 1.06, .10), own[cam][2]); sh.shots(os.path.join(PICS, f'beside_{name}_{cam}'), ['beside'], size, samples, None, None, f.floor)
 
 if __name__ == '__main__':
     a = [q for q in sys.argv[1:] if '=' not in q]; opt = dict(q.split('=', 1) for q in sys.argv[1:] if '=' in q); what = a[0] if a else 'all'; names = a[1].split(',') if len(a) > 1 else ['hero']; size = tuple(int(q) for q in opt.get('size', '960x540').split('x')); smp = int(opt.get('samples', 16)); mv = {q.split(':')[0]: float(q.split(':')[1]) for q in opt['moves'].split(',')} if 'moves' in opt else None; crop = tuple(float(q) for q in opt['crop'].split(':')) if 'crop' in opt else None

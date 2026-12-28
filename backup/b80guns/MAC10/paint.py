@@ -61,11 +61,11 @@ left = lambda y, z, w=WU: mk.flat((-w, y, z), LEFT); right = lambda y, z, w=WU: 
 MAKER = words([('NORTH 4 WORKS', (0, .0520), .0370), ('SMG CAL .45', (0, 0), .0320), ('LOT 0610', (0, -.0500), .0320)], left(.340, .4360), seed=3)
 PROOF = mk.Canvas(-.06, .06, -.05, .05); mk.drawing(PROOF, 'anchor', (0, 0), .052, .0036)
 SERIAL = words([('417', (0, 0), .0360)], right(.560, .4350), seed=9)
-LEVER = words([('ONE', (-.0980, .0000), .0290), ('ALL', (.1560, .0000), .0290)], left(SEL[0], SEL[1], WL), filled=(.62, .60, .54), worn=.25, size=(.6, .2), seed=12)
+LEVER = words([('ONE', (-.0980, .0000), .0290), ('ALL', (.1900, .0030), .0290)], left(SEL[0], SEL[1], WL), filled=(.62, .60, .54), worn=.25, size=(.6, .2), seed=14)
 TALLY = mk.Canvas(-.09, .09, -.14, .14); [TALLY.stroke([(-.052 + i * .0165 + e, .036), (-.055 + i * .0165 - e, -.008 + e)], .0030, .0016, 1, True) for i, e in enumerate((.001, -.001, .002, 0))]; TALLY.stroke([(-.066, .002), (.012, .030)], .0030, .0014, 1, True); [TALLY.stroke([(.026 + i * .017, .034), (.024 + i * .017, -.006 - e)], .0030, .0016, 1, True) for i, e in enumerate((.002, -.003))]
 
 upper = over(sheet((.082, .086, .084), 3), MAKER, SERIAL, mk.cut(PROOF, left(.7450, .4400), .0022, .14), sooty(lambda p: S(p[:, 1], .74, Y1) * S(np.abs(p[:, 2] - B), .20, .05), .42, 5), sooty(lambda p: (p[:, 0] > .10) * blob(p, (WU, PORT[0] - .02, .44), (.1, .075, .055)), .55, 8))
-lower = over(sheet((.066, .070, .072), 23, 1.05, .7), LEVER, words([('INSP 12', (0, 0), .0290)], right(.0950, .2460, WL), seed=21, worn=.7))
+lower = over(sheet((.066, .070, .072), 23, 1.05, .7), LEVER, words([('N4-12', (0, 0), .0290)], right(.0950, .2460, WL), seed=26, worn=.4))
 well = over(sheet((.070, .074, .074), 43, 1.1, .6, 40, along=(0, 0, 1)), scratched(TALLY, mk.flat((WX, .0350, -.2250), RIGHT)))
 plate = over(sheet((.074, .077, .076), 63, .9, .9, 20), sooty(lambda p: S(p[:, 1], .7, .8) * (1 - S(np.hypot(p[:, 0], p[:, 2] - B), .07, .20)), .85, 9))
 def weld(g, k):
@@ -103,7 +103,10 @@ tell(thread, 'bright')
 def gray(m, much=.62):
     """Blue that the years have taken the blue out of."""
     m.c = mix(m.c, np.repeat(m.c.mean(1, keepdims=True), 3, 1) * A(1.03, 1.0, .97), much)
-def barrel(g, k): p = g.P[k]; m = su.blued(g, k, 127, 1.6, 1.1, .6, 30); gray(m); scorched(m, p, .8); su.soot(m, p, S(p[:, 1], MUZ - .03, MUZ + .004) * .7); return m
+def barrel(g, k):
+    p = g.P[k]; m = su.blued(g, k, 127, 1.6, 1.1, .6, 30); gray(m); scorched(m, p, .8)
+    a = 1 - S(p[:, 1], .50, .60); m.c = mix(m.c, A(*STEEL) * (.92 + .10 * nz(p, (30, 4, 30), 3, 128))[:, None], a * .85); m.r = mix(m.r, .30, a); m.m = np.maximum(m.m, a)          # inside the receiver nobody ever blued it: the open port shows bright steel
+    su.soot(m, p, S(p[:, 1], MUZ - .03, MUZ + .004) * .7); return m
 tell(barrel, 'blued')
 collar = over(sheet((.055, .057, .060), 131, 1.0, .9, 10, 0, welded=False), sooty(lambda p: np.ones(len(p)), .25, 13))
 crown = over(L('cutout', seed=133), lambda m, g, k: scorched(m, g.P[k], .7), sooty(lambda p: S(.050 - np.hypot(p[:, 0], p[:, 2] - B), -.004, .010), .8, 14))

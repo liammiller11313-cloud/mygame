@@ -1,5 +1,5 @@
 diff --git a/README.md b/README.md
-index 945f645..b8cea14 100644
+index 945f645..dc79281 100644
 --- a/README.md
 +++ b/README.md
 @@ -6,10 +6,10 @@ Built quality-first: a small number of systems done properly, rather than a broa
@@ -22,7 +22,7 @@ index 945f645..b8cea14 100644
  | **Gunsmith** | A workbench, in the menu and one in every map: 20 parts for Dollars, paint and charms for Scrip, a name of your own, and a level for every gun that opens the next thing. What is put on a gun is on it everywhere. [`docs/GUNSMITH.md`](docs/GUNSMITH.md) |
  | **Inventory** | Everything you own in one place, under the menu's light: the three kits, weapons, cosmetics, name cards, badges and records, with what is new marked once. [`docs/INVENTORY.md`](docs/INVENTORY.md) |
 +| **A Classic round** | Six parts with a name each, boards to nail up in doorways, jobs the radio asks for, a golden gun some nights, and it gets light when you hold out. [`docs/CLASSIC.md`](docs/CLASSIC.md) |
-+| **The Long Night** | A season: a dark street with thirty lamps, and a gift under every one that your rounds light. The first one runs until February 22, 2027. [`docs/SEASON.md`](docs/SEASON.md) |
++| **The Long Night** | A season: a dark street with thirty lamps, and a gift under every one that your rounds light. The first one runs until February 21, 2027. [`docs/SEASON.md`](docs/SEASON.md) |
 +| **Alone** | Wally the Night-Light gets you up when you go down: twice on EASY, once on MEDIUM and HARD, never on DEVIL. Keep him whole. New players press PLAY NOW once and are in a round. [`docs/SOLO.md`](docs/SOLO.md) |
 +| **What players say** | HOW WAS THAT ROUND? after a few rounds, a note to the maker of the game at any time, and a page only the owner has to read them on. [`docs/FEEDBACK.md`](docs/FEEDBACK.md) |
  | **UI** | A Left 4 Dead HUD in black, white and orange — survivor bars bottom-left, ammo bottom-right, teammate silhouettes through walls, a wave clock up top, and almost nothing else. |
@@ -1259,7 +1259,7 @@ index 8811903..cfa7850 100644
  The same goes for somebody who went before the round had cost them anything,
 diff --git a/docs/PLAYTEST_ALPHA_80A.md b/docs/PLAYTEST_ALPHA_80A.md
 new file mode 100644
-index 0000000..a3995f5
+index 0000000..6360da7
 --- /dev/null
 +++ b/docs/PLAYTEST_ALPHA_80A.md
 @@ -0,0 +1,237 @@
@@ -1303,7 +1303,7 @@ index 0000000..a3995f5
 +| **THE LONG NIGHT** | THE STREET in the menu, where CODES was | the battle pass, for no Robux at all: a dark street with thirty lamps. Every round lights a bit of it, and under every lamp lies a gift. MISSIONS is its second page |
 +| **TELL SPACECASE201** | SETTINGS, PAUSE, the menu | a note to the owner. After the 1st, 4th and 12th round Wally asks HOW WAS THAT ROUND? |
 +
-+**THE LONG NIGHT is on**, from December 28 to February 22 (`docs/SEASON.md`). Codes are typed in on THE STREET now, at **GOT A CODE?**, and in SETTINGS.
++**THE LONG NIGHT is on**, from December 28 to the evening of February 21 (`docs/SEASON.md`). Codes are typed in on THE STREET now, at **GOT A CODE?**, and in SETTINGS.
 +
 +MEDIUM is the game as it was, for two players and more. What each one does and pays is in `docs/DIFFICULTY.md`.
 +
@@ -1500,6 +1500,125 @@ index 0000000..a3995f5
 +
 +It has only been played in a stand-in for Roblox so far. What nobody can judge there: how hard it really is for people, how the paper and the cards look on a real screen, whether
 +your avatar stands right under the light, whether Roblox gives out the badges that are uploaded, whether the horde finds its way through boards, and how all of it runs on an old iPad.
+diff --git a/docs/PLAYTEST_ALPHA_80B.md b/docs/PLAYTEST_ALPHA_80B.md
+new file mode 100644
+index 0000000..d1cd1e3
+--- /dev/null
++++ b/docs/PLAYTEST_ALPHA_80B.md
+@@ -0,0 +1,113 @@
++# Playtest: alpha 80b
++
++The patch before Beta. It has five new guns, and otherwise nothing that is new: it mends what was left open in 80a and what somebody would stumble over. **What has no tick yet in
++`docs/PLAYTEST_ALPHA_80A.md` is looked at on this build as well**, its chapter 2 first.
++
++Tick a box when it behaves. When one does not, write down what you saw, the map, the device, and the yellow or red lines of the Output.
++
++A line like `Special:Charger` is typed in Studio, in the **server's** command bar (Test tab, **Current: Server**), as
++`workspace:SetAttribute("FL_DebugTest", "Special:Charger")`. Nothing typed like that works in the published game.
++
++## 0. Before you start
++
++- [ ] `git pull`, `rojo serve`, **Connect**, Play: the client's line says that all controllers are loaded (the two numbers are the same), and no line in the Output is red.
++- [ ] **For the five new guns one file has to be imported:** `models/Guns-6.glb`, like the ones before it (not playing, **Import 3D**, change no settings, then drag it out of the Workspace into
++      ReplicatedStorage > Assets, and save). **Without it the five are not in the game at all**: nobody sees their names, in the shop or anywhere else.
++- [ ] Their paint is in `models/Paint-4.glb`, imported the same way. Without it a paint on one of the five is only a color.
++- [ ] After you publish: restart **all** servers (Creator Dashboard > the game > Configurations > Server management > Restart Servers).
++
++## 1. What is new
++
++| | Where | What it is |
++|---|---|---|
++| **MAC-10** | $2,400 | very fast, very loose, for up close. The second gun a new player can pay for |
++| **P90** | $7,200 | fifty rounds in the clear magazine on top, easy to hold on them, slow to reload |
++| **DESERT EAGLE** | $5,000, a sidearm | seven heavy rounds. It kicks |
++| **LEVER-ACTION** | $6,000 | one round, one body, and through two more behind it. The lever is worked after every shot, and it is loaded round by round. A shot can come out in the middle of that |
++| **CROSSBOW** | $5,400 | one bolt that goes through three in a row, nearly without a sound. Drawn again after every shot |
++| **Specials that stand too near** | every mode | a Charger, Hunter, Jockey or Tongue right in front of you goes back a few steps, facing you, and then attacks. Before, it only clawed for as long as you stood still |
++| **The golden gun** | CLASSIC | whoever dies with it or leaves lets it lie where they were, still in gold |
++| **The screens after a round** | VERSUS, EVERY MAN, a phone held upright | who won as the zombies reads YOU GOT THEM, not WIPED OUT. EVERY MAN counts PLAYER KILLS. Everything fits |
++| **Buttons** | phones and tablets | everything that is pressed takes a finger on at least 42 points, drawn as before |
++| **The menu** | everywhere | holds about 40 percent less while nothing is open: INVENTORY, GUNSMITH, CAREER, THE STREET and the difficulty page are built when somebody reaches for them |
++| **Game passes** | SHOP | the price is Roblox's own. A pass that is off sale is not shown, except to whoever owns it |
++| **News in a round** | the line in the middle | two or three things that happen at once are said one after the other. A warning waits for nothing |
++
++## 2. First: what only real Roblox can tell (about 25 minutes)
++
++### The five in the hand (Studio, 10 minutes)
++
++The Output says which guns came out of `Guns-6.glb`. For each of the five, from the owner's account (every gun is there):
++
++- [ ] It points forward, it is the right way up, the hands are on it and not in it, and the sight is in the middle when you aim.
++- [ ] A bullet comes out of the muzzle, not out of the middle of the gun.
++- [ ] **MAC-10**: the knob on top runs back and forth while it shoots. The magazine comes out of the grip.
++- [ ] **P90**: the magazine comes off the top, backward and up. One can see the rounds in it.
++- [ ] **DESERT EAGLE**: the slide goes back, the hammer lies back, and with the last round the slide stays open.
++- [ ] **LEVER-ACTION**: after a shot the lever swings down and home, the bolt comes back over the hammer and not through it. While loading, one round after the other goes in at the gate on the
++      right. Shoot in the middle of loading: it shoots.
++- [ ] **CROSSBOW**: the string is drawn before a shot and loose after it. The bolt lies in it, is gone when it is shot, and is laid in again at the end.
++- [ ] All of that also in **somebody else's** hands, seen from the side.
++- [ ] The five in the SHOP, INVENTORY and at the GUNSMITH: a picture or an outline, the right words, parts that sit on the gun and not beside it.
++- [ ] A shot from the CROSSBOW in a room full of sleeping ones: the others go on sleeping.
++
++### The gun that is not there (Studio, 3 minutes)
++
++- [ ] Buy the MAC-10 and put it in your first kit. Stop. Take `Guns-6` out of Assets (keep it somewhere), play again: no red line, you carry another gun, and the MAC-10 is nowhere.
++      Put the file back and play: it is in your kit again, with its kills and its level.
++
++### Do they still only claw? (Studio, 6 minutes)
++
++Alone, `God:on`. Stand still with your back free and bring one after another: `Special:Charger`, `Special:Hunter`, `Special:Jockey`, `Special:Tongue`.
++
++- [ ] Let it come right up to you. Within about five seconds it goes back a few steps with its face to you, and then it charges, pounces, leaps or grabs.
++- [ ] Do the feet go the way the body goes, or does it slide?
++- [ ] It never goes back into a wall, off a roof or for longer than two seconds.
++- [ ] `Special:Spitter`: after she has spat she backs off and stares at you. When her acid is ready she spits at you again, also when something low stands between you.
++
++### Pages that are built when they are asked for (the published game, 5 minutes, on the oldest device you have)
++
++- [ ] The menu comes up sooner than in 80a, or at least not later. Write down how it feels.
++- [ ] Open INVENTORY, GUNSMITH, CAREER and THE STREET, each for the first time after joining. **Does the screen stand still for a moment?** Write down which one, and for how long.
++      `Enabled = false` in `src/client/UI/Later.lua` brings the old way back.
++- [ ] Every page is complete in the moment it is there, and right the second time as well.
++
++## 3. On phones and tablets (iPad 9, iPad 10, an iPhone, about 10 minutes)
++
++- [ ] CAREER, SETTINGS, RANKS and ABILITIES on an iPhone: the title stands right of Roblox's two round buttons, not under them.
++- [ ] CLOSE, the tabs, minus and plus, Reset, REDEEM: each takes the first press.
++- [ ] INVENTORY, LOADOUT: a press on the picked kit's middle brings **no** keyboard. A press on its name does.
++- [ ] GUNSMITH, **NAME**: the first press brings the keys, and a quick second one does not take them away.
++- [ ] A friend invites you while THE STREET or INVENTORY is open: the invitation lies where nothing has to be pressed, never on **< BACK**.
++- [ ] The pause button in a round takes a thumb at the first try. Is it ever pressed by accident?
++- [ ] The names under the lamps of THE STREET are whole: KEEPS THE LIGHTS ON, ALL NIGHT DINER.
++- [ ] NEW on a name card or a callsign lies beside the words, never on them.
++- [ ] Hold the phone upright when a round is over: every word of the end screen fits.
++
++## 4. The rest, when there is time
++
++- [ ] **VERSUS**, as the zombies: take the last one. **YOU GOT THEM**. If they last all fifteen waves: **THEY HELD OUT**. After the second half it says who won the match, with the points.
++- [ ] **EVERY MAN**: the card when you are out and the end screen say how many **PLAYER KILLS** you had.
++- [ ] Die in a round with lives left: YOU ARE BACK AT THE NEXT BREATHER is said once at a time.
++- [ ] After any round: **PLAY AGAIN** asks for the mode you just played. If that one cannot start, it says what comes instead.
++- [ ] `Gold:here`, take it, and let yourself be killed: it lies there in gold, with the rounds that were left. Somebody else can take it.
++- [ ] Two of you, one has not picked a mode yet: only the one who has counts.
++- [ ] **FIND SERVERS** shows the ones that are best to join first.
++- [ ] The menu's light: it still flickers, and nothing in it flashes more than three times a second.
++- [ ] The SHOP: the RPG-7 says **Four rockets. Kills a horde, and you. Hurts a Tank.** BRICKBATTLER'S PACK costs what it costs on Roblox.
++- [ ] Two things at once, as when a friend takes the medkit and the power comes back: both are said, one after the other.
++- [ ] THE STREET says when THE LONG NIGHT ends in **your** time: in America on the evening of February 21, in Europe and east of it on February 22.
++
++## 5. If something is wrong
++
++| What is wrong | The switch |
++|---|---|
++| specials stand still or run away from you | `InfectedConfig.Near.Enabled` in `src/shared/Config` |
++| a page stands still when it is opened, or comes up half | `Enabled` in `src/client/UI/Later.lua` |
++| the shop shows a wrong price, or a pass is missing | `PassController.AskRoblox` in `src/client/UI/PassController.lua` |
++| a button takes presses that were not meant for it | `UITheme.Panel.Thumb = 0` |
++| an invitation lies somewhere odd | `UITheme.Panel.StepAside = false` |
++| the five guns are wrong in some way | take `Guns-6` out of Assets: they are gone, and nobody loses anything |
++
++It has only been played in a stand-in for Roblox so far, which draws no guns. What nobody can judge there: how the five sit in the hand, whether a page that is built when it is opened
++is felt on an old phone, and whether Roblox says what a pass costs.
 diff --git a/docs/PLAYTEST_PROGRESSION.md b/docs/PLAYTEST_PROGRESSION.md
 index a5365bc..299962f 100644
 --- a/docs/PLAYTEST_PROGRESSION.md
@@ -1601,10 +1720,10 @@ index 776116a..52de401 100644
    `announcement` (Power Failure does, with no emergency set), and
 diff --git a/docs/SEASON.md b/docs/SEASON.md
 new file mode 100644
-index 0000000..ea5d0c6
+index 0000000..8e8a332
 --- /dev/null
 +++ b/docs/SEASON.md
-@@ -0,0 +1,75 @@
+@@ -0,0 +1,76 @@
 +# THE LONG NIGHT
 +
 +A season: a dark street with thirty lamps. Every round lights a bit more of it, and under every lamp lies a gift. It costs no Robux and
@@ -1612,7 +1731,8 @@ index 0000000..ea5d0c6
 +**WATTS**. THE PASS in CAREER is the older thing and goes on beside it.
 +
 +**It is on.** `StartsAt` in `src/shared/Config/SeasonConfig.lua` is 1798416000: Monday, December 28, 2026, 00:00 universal time, which was the evening
-+of the 27th in America. It ends on **Monday, February 22, 2027**. With 0 there is no street: no watts, no page, nothing promised or sold.
++of the 27th in America. It ends eight weeks later, in the same hour: **on the evening of Sunday, February 21, 2027 in America** (6 PM Central),
++Monday the 22nd, 00:00 universal time. The page names the last day as the player's own calendar has it. With 0 there is no street: no watts, no page, nothing promised or sold.
 +
 +**The mission sheets go on when it is over** (`SheetConfig.Enabled`): Wally's dare is said, a map's card in the vote says 3 OF 8 STAMPS, and a new
 +stamp pays its Scrip. Only the page with the sheets is part of THE STREET and cannot be opened without a season. If that is not wanted, switch
@@ -1763,6 +1883,19 @@ index 0000000..11ae37c
 +
 +**In Studio** a profile is only read with API access on (Game Settings, Security). Without it the game cannot know whether
 +it is a first round, and PLAY stays PLAY.
+diff --git a/docs/UI_MOTION.md b/docs/UI_MOTION.md
+index 6a747a9..27b60d9 100644
+--- a/docs/UI_MOTION.md
++++ b/docs/UI_MOTION.md
+@@ -332,7 +332,7 @@ tablets and three desktops and fails if two pieces of it meet.
+ | Boss card (Top) | the band at `TopStack.top("Boss")` (112), 72 tall + a 22 line strip (56 + 18 compact), layer 13; below `Moment.ShareHeight` (860) it takes turns with the Focus band. On touch, an arrival darkens only the top edge |
+ | Focus moments | 0.30: wave posters, cleared card (its slab only where its top, 0.30·h − 50, is above `TopStack.bottom()` as it goes up: under about 883 with boss bar, objective and event all up; at a phone's breather the objective line has stepped aside, so only with a boss bar or a banner up), Last Light lockup (slab ≤ 140, about 116 on a 520 phone), countdown, IN THE LIGHT box |
+ | Countdown | 104 tall round 0.30 wherever that is clear, which is every desktop with an ordinary strip; never above `TopStack.bottom()` + 6 nor onto the crosshair at full spread or the notice's line, and smaller where the two leave it less than that. See below |
+-| Notice | bottom-anchored at 0.42 (`TouchLayout.NoticeY`); on a phone the last line of the strip, 22 px type, only while it is up; smaller where it has to be, and words too long for one line even at 14 take two of those in the same 28 px. A crate you opened says RESUPPLIED on the objective line, or here while a phone's break has that line away |
++| Notice | bottom-anchored at 0.42 (`TouchLayout.NoticeY`); on a phone the last line of the strip, 22 px type, only while it is up; smaller where it has to be, and words too long for one line even at 14 take two of those in the same 28 px. A crate you opened says RESUPPLIED on the objective line, or here while a phone's break has that line away. News that comes while another line is up waits until that one has been read (1.3 s; at most three wait, none longer than 5 s: `NOTICE_WAIT` in HudController); a warning waits for nothing, and news it cut short comes back after it |
+ | Crosshair / kill diamond | ±53 at full spread, ±57 at the largest SIZE a player can choose (inside the 4 `TouchLayout` keeps clear of it) / ±59 |
+ | THE RUN rail | +64 to +120 right of centre, ±35 vertically, layer 16 — clear of the rings. Down in every state the crosshair hides for (Incapacitated, LedgeHanging, Pinned, Dead, Spectating): going down flushes the run as a takeover card does, "+$" goes back to its popups, and kills from the floor still climb the kill cue's ladder |
+ | Status card | as wide as its words, its top at 0.58·h − 60 (462 at 900) and never over the middle; on touch and on a phone in the interact prompt's place, which is empty then, so its words are off the pad and the countdown a dead player sees is clear of it (`TouchLayout.statusRoom`); layer 40 (Overlay), up while Incapacitated or LedgeHanging, and Dead for the first 3 s and again while somebody is bringing you back: the stencil title 0–38, line 42–66 (WAITING FOR HELP, or who is helping and the seconds they still need), warning 70–94, revive bar at 100, 8 tall; on a phone, which has 60 px there, 0–22, 22–38, 38–54 and 56, 4 tall. On a desktop its title crosses the rail's fuse and money, so the rail is down whenever the card is up |
 diff --git a/scripts/campaign_ladder.py b/scripts/campaign_ladder.py
 index 3afe7e2..5cf9700 100644
 --- a/scripts/campaign_ladder.py
@@ -4240,10 +4373,27 @@ index 9ba1b96..7f0b0d3 100644
  end
  
 diff --git a/src/client/UI/CodesController.lua b/src/client/UI/CodesController.lua
-index f1a1417..7a2eb46 100644
+index f1a1417..4fc2c65 100644
 --- a/src/client/UI/CodesController.lua
 +++ b/src/client/UI/CodesController.lua
-@@ -186,6 +186,7 @@ local function submit()
+@@ -84,6 +84,7 @@ local panel: Frame
+ local closeButton: TextButton
+ local field: TextBox
+ local redeemButton: TextButton
++local redeemFace: Frame
+ local redeemLabel: TextLabel
+ local messageLabel: TextLabel
+ 
+@@ -176,7 +177,7 @@ local function refreshButton()
+ 	if not state.pending and state.open and GuiService.SelectedObject == nil then
+ 		GamepadFocus.capture(redeemButton)
+ 	end
+-	redeemButton.BackgroundTransparency = if state.pending then 0.6 else 0.15
++	redeemFace.BackgroundTransparency = if state.pending then 0.6 else 0.15
+ end
+ 
+ local function submit()
+@@ -186,6 +187,7 @@ local function submit()
  	local typed = field.Text
  	if typed == "" then
  		showMessage("ENTER A CODE", COLOR.TextDim)
@@ -4251,7 +4401,7 @@ index f1a1417..7a2eb46 100644
  		return
  	end
  	--[[ The longest code is fourteen characters. Anything past sixty-four is
-@@ -194,6 +195,7 @@ local function submit()
+@@ -194,6 +196,7 @@ local function submit()
  	     a client can send whatever it likes — just a refusal to help. ]]
  	if #typed > MAX_CODE_LENGTH then
  		showMessage("THAT IS NOT A CODE", COLOR.Danger)
@@ -4259,7 +4409,7 @@ index f1a1417..7a2eb46 100644
  		return
  	end
  
-@@ -265,7 +267,8 @@ local function build()
+@@ -265,7 +268,8 @@ local function build()
  	gui.Name = "FL_Codes_Panel"
  	gui.ResetOnSpawn = false
  	gui.IgnoreGuiInset = true
@@ -4269,6 +4419,33 @@ index f1a1417..7a2eb46 100644
  	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
  	gui.Enabled = false
  	gui.Parent = player:WaitForChild("PlayerGui")
+@@ -321,6 +325,8 @@ local function build()
+ 		there was just no way to enter it.
+ 	]]
+ 	field.Parent = box
++	-- Up over the box's own edge, where only the line over it is.
++	Widgets.reach(field, math.max(PANEL.Thumb - FIELD_HEIGHT, 0), 0)
+ 	Widgets.round(field, SHAPE.Row)
+ 	GamepadFocus.field(field)
+ 
+@@ -328,9 +334,14 @@ local function build()
+ 	redeemButton.AnchorPoint = Vector2.new(1, 0)
+ 	redeemButton.Position = UDim2.new(1, -LAYOUT.PanelPadding, 0, fieldTop + FIELD_HEIGHT + LAYOUT.ElementGap)
+ 	redeemButton.Size = UDim2.fromOffset(200, BUTTON_HEIGHT)
+-	redeemButton.BackgroundColor3 = COLOR.PanelRaised
+-	redeemButton.BackgroundTransparency = PANEL.ActionFill
+-	Widgets.edge(redeemButton, SHAPE.Row)
++	Widgets.round(redeemButton, SHAPE.Row)
++	redeemFace = Widgets.face(redeemButton)
++	redeemFace.BackgroundColor3 = COLOR.PanelRaised
++	redeemFace.BackgroundTransparency = PANEL.ActionFill
++	Widgets.edge(redeemFace, SHAPE.Row)
++	-- Down, into the line that says what came of it, and over that line for a finger's sake.
++	redeemButton.ZIndex = 2
++	Widgets.reach(redeemButton, 0, math.max(PANEL.Thumb - BUTTON_HEIGHT, 0))
+ 
+ 	redeemLabel = Widgets.label(redeemButton, "Label", FONT.Heading, TEXT.Body, COLOR.AccentBright)
+ 	redeemLabel.Size = UDim2.fromScale(1, 1)
 diff --git a/src/client/UI/Covering.lua b/src/client/UI/Covering.lua
 index ea35826..881d4d7 100644
 --- a/src/client/UI/Covering.lua
@@ -6522,6 +6699,257 @@ index 0000000..ff6f65f
 +Registry.register("FeedbackPage", FeedbackPage)
 +
 +return FeedbackPage
+diff --git a/src/client/UI/FreeSpot.lua b/src/client/UI/FreeSpot.lua
+new file mode 100644
+index 0000000..d741b00
+--- /dev/null
++++ b/src/client/UI/FreeSpot.lua
+@@ -0,0 +1,245 @@
++--!nonstrict
++--[[
++	FreeSpot — where a card that comes by itself may lie, on the page that is open.
++
++		local page = FreeSpot.page(gui)                    -- what is open under `gui`, as a word
++		local x, y = FreeSpot.find(gui, width, tall, top)  -- the middle of its upper edge, in reference px
++
++	An invitation and IN YOUR INVENTORY came down at the top in the middle, whatever was there. On a phone that was
++	< BACK of THE STREET and of INVENTORY, for as long as the invitation was not answered. A table of places for each
++	page would be wrong with the next page somebody builds, so this looks: at every button and every word there is on
++	the page, and for the place where a card of that size takes the least away. Never the way out, never Roblox's own
++	buttons and never the lobby's clock; then as few buttons as can be; then as few words. Among places that are
++	as good as each other it is the one nearest to the top and the middle, where it always was.
++
++	Asked when a card comes and when another page opens under it, never once a frame: a page has a thousand pieces.
++	For screens that are touched. A mouse is not in the way of a card, and there is room beside it.
++]]
++
++local GuiService = game:GetService("GuiService")
++local Players = game:GetService("Players")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++
++local UITheme = require(ReplicatedStorage:WaitForChild("Shared").Config.UITheme)
++
++local LobbyClock = require(script.Parent.LobbyClock)
++local SafeArea = require(script.Parent.SafeArea)
++local ScaleLayer = require(script.Parent.ScaleLayer)
++
++local ORDER = UITheme.DisplayOrder
++
++-- The way out of a page, by the names the pages give it.
++local WAY_OUT = { Close = true, Back = true, Resume = true }
++local NEVER = 1000
++local WORDS = 0.25
++-- A button is missed even if only its edge is under the card, and more the more of it is.
++local EDGE = 0.1
++-- How far apart the places are that are tried, and how far from the edge of the glass the last ones are.
++local STEP = 20
++local RIM = 8
++-- What a place gives away for each px it is lower than the top, and further from the middle.
++local LOWER = 0.0008
++local ASIDE = 0.0005
++
++type Piece = { x: number, y: number, right: number, bottom: number, cost: number }
++
++local FreeSpot = {}
++
++local function overlap(a: Piece, x: number, y: number, right: number, bottom: number): number
++	local wide = math.min(a.right, right) - math.max(a.x, x)
++	local high = math.min(a.bottom, bottom) - math.max(a.y, y)
++	return if wide > 0 and high > 0 then wide * high / ((a.right - a.x) * (a.bottom - a.y)) else 0
++end
++
++-- The part of a label's box that its words fill, in real px.
++local function ink(label: any): (number, number, number, number)
++	local at, size, bounds = label.AbsolutePosition, label.AbsoluteSize, label.TextBounds
++	local wide, high = math.min(bounds.X, size.X), math.min(bounds.Y, size.Y)
++	local ax, ay = label.TextXAlignment, label.TextYAlignment
++	local x = at.X
++		+ (size.X - wide)
++			* (if ax == Enum.TextXAlignment.Left then 0 elseif ax == Enum.TextXAlignment.Right then 1 else 0.5)
++	local y = at.Y
++		+ (size.Y - high)
++			* (if ay == Enum.TextYAlignment.Top then 0 elseif ay == Enum.TextYAlignment.Bottom then 1 else 0.5)
++	return x, y, wide, high
++end
++
++--[[ Everything on one screen that is pressed or read, in reference px from the corner of `gui`. What a list has
++     scrolled out of sight is left out, and so is a sheet as large as the screen. ]]
++local function gather(
++	screen: ScreenGui,
++	pieces: { Piece },
++	origin: Vector2,
++	factor: number,
++	glass: Vector2
++): boolean
++	local pressed = false
++	local function add(x: number, y: number, wide: number, high: number, clip: Rect?, cost: number): boolean
++		local right, bottom = x + wide, y + high
++		if clip then
++			x, y = math.max(x, clip.Min.X), math.max(y, clip.Min.Y)
++			right, bottom = math.min(right, clip.Max.X), math.min(bottom, clip.Max.Y)
++		end
++		if right - x < 1 or bottom - y < 1 then
++			return false
++		end
++		table.insert(pieces, {
++			x = (x - origin.X) / factor,
++			y = (y - origin.Y) / factor,
++			right = (right - origin.X) / factor,
++			bottom = (bottom - origin.Y) / factor,
++			cost = cost,
++		})
++		return true
++	end
++	local function walk(object: Instance, clip: Rect?)
++		for _, child in object:GetChildren() do
++			if not child:IsA("GuiObject") then
++				if child:IsA("Folder") then
++					walk(child, clip)
++				end
++				continue
++			end
++			local each: any = child
++			if not each.Visible then
++				continue
++			end
++			local at, size = each.AbsolutePosition, each.AbsoluteSize
++			if (each:IsA("GuiButton") or each:IsA("TextBox")) and each.Active then
++				if size.X < glass.X * 0.9 or size.Y < glass.Y * 0.9 then
++					local cost = if WAY_OUT[each.Name] then NEVER else 1
++					pressed = add(at.X, at.Y, size.X, size.Y, clip, cost) or pressed
++				end
++			elseif each:IsA("TextLabel") and each.Text ~= "" and each.TextTransparency < 1 then
++				local x, y, wide, high = ink(each)
++				add(x, y, wide, high, clip, WORDS)
++			end
++			local inside = clip
++			if each.ClipsDescendants then
++				local own = Rect.new(at.X, at.Y, at.X + size.X, at.Y + size.Y)
++				inside = if clip
++					then Rect.new(
++						math.max(own.Min.X, clip.Min.X),
++						math.max(own.Min.Y, clip.Min.Y),
++						math.max(math.min(own.Max.X, clip.Max.X), math.max(own.Min.X, clip.Min.X)),
++						math.max(math.min(own.Max.Y, clip.Max.Y), math.max(own.Min.Y, clip.Min.Y))
++					)
++					else own
++			end
++			walk(each, inside)
++		end
++	end
++	walk(screen, nil)
++	return pressed
++end
++
++-- The screens that are on under `gui`, from the menu's up, the highest first. A card is no page.
++local CARDS = { FL_PartyInvite = true, FL_InventoryNote = true, FL_BadgeCard = true }
++local function screens(gui: ScreenGui): { ScreenGui }
++	local on = {}
++	for _, each in Players.LocalPlayer:WaitForChild("PlayerGui"):GetChildren() do
++		if
++			each:IsA("ScreenGui")
++			and each ~= gui
++			and each.Enabled
++			and not CARDS[each.Name]
++			and each.DisplayOrder >= ORDER.Menu
++			and each.DisplayOrder <= gui.DisplayOrder
++		then
++			table.insert(on, each)
++		end
++	end
++	table.sort(on, function(a, b)
++		return a.DisplayOrder > b.DisplayOrder
++	end)
++	return on
++end
++
++--[[ What is open under `gui`: the names of the screens that are on, which change when a page opens or closes. ]]
++function FreeSpot.page(gui: ScreenGui): string
++	local names = {}
++	for _, each in screens(gui) do
++		table.insert(names, each.Name)
++	end
++	return table.concat(names, " ") .. (if LobbyClock.isShown() then " clock" else "")
++end
++
++--[[ Where a card of this size lies best, `top` being where it hangs when nothing is in its way: the middle of its
++     upper edge, from the corner of `gui`. In reference px, and so are the sizes. ]]
++function FreeSpot.find(gui: ScreenGui, width: number, tall: number, top: number): (number, number)
++	local factor = math.max(ScaleLayer.getFactor(), 0.01)
++	local wide, high = SafeArea.usable(gui)
++	-- Roblox counts from under its bar, and these screens begin at the top of the glass.
++	local origin = Vector2.new(0, -GuiService:GetGuiInset().Y)
++	local pieces: { Piece } = {}
++	for _, screen in screens(gui) do
++		-- A page takes every press from what is under it, so what is under it is not in the way.
++		if
++			gather(screen, pieces, origin, factor, Vector2.new(wide, high) * factor)
++			and screen.DisplayOrder >= ORDER.Settings
++		then
++			break
++		end
++	end
++	-- And clear of the other cards that have come: an invitation lay on SEE IT of the note, and the note on JOIN.
++	for name in CARDS do
++		local other = Players.LocalPlayer.PlayerGui:FindFirstChild(name)
++		local layer = if other and other ~= gui and other.Enabled then other:FindFirstChild("Scaled") else nil
++		for _, each in if layer then layer:GetChildren() else {} do
++			if each:IsA("GuiObject") and each.Visible then
++				local at, size = (each.AbsolutePosition - origin) / factor, each.AbsoluteSize / factor
++				table.insert(
++					pieces,
++					{ x = at.X, y = at.Y, right = at.X + size.X, bottom = at.Y + size.Y, cost = 8 }
++				)
++			end
++		end
++	end
++	local insets = SafeArea.read()
++	if insets.left > 0 and insets.top > 0 then
++		table.insert(pieces, { x = 0, y = 0, right = insets.left, bottom = insets.top, cost = NEVER * 100 })
++	end
++	if LobbyClock.isShown() then
++		local clock = LobbyClock.getRect()
++		table.insert(pieces, {
++			x = (wide - clock.width) / 2,
++			y = clock.top,
++			right = (wide + clock.width) / 2,
++			bottom = clock.top + clock.height,
++			cost = NEVER,
++		})
++	end
++
++	local middle = wide / 2
++	local bestX, bestY, least = middle, top, math.huge
++	local function try(x: number, y: number)
++		local cost = (y - math.min(top, y)) * LOWER + math.abs(x - middle) * ASIDE
++		local left = x - width / 2
++		for _, piece in pieces do
++			local share = overlap(piece, left, y, left + width, y + tall)
++			if share > 0 then
++				cost += piece.cost * (if piece.cost >= NEVER
++					then 1 + share
++					elseif piece.cost >= 1 then EDGE + share
++					else share)
++			end
++		end
++		if cost < least - 1e-6 then
++			bestX, bestY, least = x, y, cost
++		end
++	end
++	local reach = math.max(middle - RIM - width / 2, 0)
++	local columns = math.ceil(reach / (STEP * 2))
++	local y = math.max(math.min(top, high - RIM - tall), 0)
++	-- As soon as nothing further down can be better than what there is, this is over.
++	while y <= high - RIM - tall and (y - top) * LOWER < least do
++		for column = -columns, columns do
++			try(middle + (if columns > 0 then reach * column / columns else 0), y)
++		end
++		y += STEP
++	end
++	return math.floor(bestX + 0.5), math.floor(bestY + 0.5)
++end
++
++return table.freeze(FreeSpot)
 diff --git a/src/client/UI/FuseBoard.lua b/src/client/UI/FuseBoard.lua
 index b9227d9..ff0d455 100644
 --- a/src/client/UI/FuseBoard.lua
@@ -6824,7 +7252,7 @@ index 3a52d95..5a4636c 100644
  			table.insert(self.under, square)
  			table.insert(item.stays, {
 diff --git a/src/client/UI/Gunsmith/Glass.lua b/src/client/UI/Gunsmith/Glass.lua
-index b09e78f..9d15e3b 100644
+index b09e78f..0c7de63 100644
 --- a/src/client/UI/Gunsmith/Glass.lua
 +++ b/src/client/UI/Gunsmith/Glass.lua
 @@ -187,6 +187,15 @@ local function hands(self, trove: any, on: any)
@@ -6859,8 +7287,25 @@ index b09e78f..9d15e3b 100644
  		self.hooks[index] = { button = button, tag = tag, outline = nil, drawn = "" }
  	end
  end
+@@ -481,7 +492,7 @@ function Glass.layout(self, touch: boolean)
+ 	-- A phone's home bar lies over the last bit of the glass, whether it says so or not.
+ 	self.foot = if compact then math.min(tall - 4, 488) else tall - math.max(12, insets.titleSafeY)
+ 	local clock = SMITH.ClockWide * 0.5
+-	local bar, buttons = insets.top - edges.top, insets.left - edges.left
++	local bar, buttons = insets.top, insets.left
+ 
+ 	-- ── the right side: money, sheet, button, target ──
+ 	local sheet = SMITH.Sheet
+@@ -554,6 +565,7 @@ function Glass.layout(self, touch: boolean)
+ 	tag.paper.Size = UDim2.new(1, -arm * 1.1, 1, 0)
+ 	tag.button.Position = UDim2.fromOffset(arm, 0)
+ 	tag.button.Size = UDim2.new(1, -arm * 2, 1, 0)
++	Widgets.reach(tag.button, 0, math.max(UITheme.Panel.Thumb - tagTall, 0))
+ 	tag.room = room - arm * 2 - 6
+ 	for step, arrow in { [-1] = tag.before, [1] = tag.after } do
+ 		arrow:set(if step < 0 then "<" else ">", nil, "plain", tagTall - 8, 44)
 diff --git a/src/client/UI/Gunsmith/Paper.lua b/src/client/UI/Gunsmith/Paper.lua
-index f28ff59..35c3167 100644
+index f28ff59..d6aa50b 100644
 --- a/src/client/UI/Gunsmith/Paper.lua
 +++ b/src/client/UI/Gunsmith/Paper.lua
 @@ -135,6 +135,7 @@ function Paper.tape(
@@ -6871,6 +7316,15 @@ index f28ff59..35c3167 100644
  	end
  	return self
  end
+@@ -313,7 +314,7 @@ function Tag.set(
+ 	local half = (tall - top - foot) * 0.52
+ 	local function fit(label: TextLabel, most: number)
+ 		local ink = ShopTag.width(label.Text, most, FONT.Stencil)
+-		label.TextSize = if ink > wide - 10 then math.max(math.floor(most * (wide - 10) / ink), 12) else most
++		label.TextSize = if ink > wide - 10 then math.max(math.floor(most * (wide - 10) / ink), 10) else most
+ 	end
+ 	-- (What is left for the two lines, which a purse's bar takes some of.)
+ 	local room = tall - top - foot
 diff --git a/src/client/UI/Gunsmith/Pieces.lua b/src/client/UI/Gunsmith/Pieces.lua
 index d72782e..6659059 100644
 --- a/src/client/UI/Gunsmith/Pieces.lua
@@ -6919,7 +7373,7 @@ index 0ce99f9..2b6e51c 100644
  		Pieces.put(charm, bench * CFrame.new(-1.6 + (index - 1) * 0.36, 0.42, -2.08))
  	end
 diff --git a/src/client/UI/GunsmithController.lua b/src/client/UI/GunsmithController.lua
-index 8a76401..100418c 100644
+index 8a76401..6d2f128 100644
 --- a/src/client/UI/GunsmithController.lua
 +++ b/src/client/UI/GunsmithController.lua
 @@ -57,6 +57,7 @@ local Keys = require(script.Parent.Gunsmith.Keys)
@@ -6930,7 +7384,16 @@ index 8a76401..100418c 100644
  local SmithStore = require(script.Parent.SmithStore)
  local UiMotion = require(script.Parent.UiMotion)
  local UiSound = require(script.Parent.UiSound)
-@@ -199,11 +200,32 @@ local function onGun(at: string): string?
+@@ -112,6 +113,8 @@ local state = {
+ 	-- The name being typed; and the letters on their way onto the tape.
+ 	typed = "",
+ 	typing = false,
++	-- When a finger's press on NAME asked for the keys. 0 while they are on their way back, -1 for never.
++	keysAt = -1,
+ 	punch = nil :: any,
+ 	-- How dark the glass is, and where it is going.
+ 	dark = 0,
+@@ -199,11 +202,32 @@ local function onGun(at: string): string?
  	return GunBuild.partAt(build, at)
  end
  
@@ -6965,7 +7428,7 @@ index 8a76401..100418c 100644
  	end
  	local places = GunsmithConfig.Guns[state.weaponId]
  	return places and places[at] or {}
-@@ -443,6 +465,17 @@ local function offer(): any?
+@@ -443,6 +467,17 @@ local function offer(): any?
  	elseif onGun(state.at) == id then
  		return { text = OFF_WORDS[state.at] or "TAKE IT OFF", look = "offer", note = blurb, does = "off" }
  	end
@@ -6983,7 +7446,7 @@ index 8a76401..100418c 100644
  	local level = gunNow().level
  	if level < item.level then
  		return {
-@@ -493,8 +526,13 @@ local function itemOf(id: string, fresh: { [string]: boolean }): any
+@@ -493,8 +528,13 @@ local function itemOf(id: string, fresh: { [string]: boolean }): any
  	local price, look, near = nil, "plain", nil
  	-- The same in fewer words, for a tag that is too narrow for them.
  	local brief = nil
@@ -6997,7 +7460,7 @@ index 8a76401..100418c 100644
  	elseif level < definition.level then
  		price = if owns
  			then "YOURS · LEVEL " .. definition.level
-@@ -683,6 +721,9 @@ local function modelOf(): any
+@@ -683,6 +723,9 @@ local function modelOf(): any
  
  	if view == "Drawer" then
  		model.pages = pagesOf(at)
@@ -7007,7 +7470,23 @@ index 8a76401..100418c 100644
  		for index, id in pageList() do
  			model.items[index] = itemOf(id, fresh)
  		end
-@@ -1206,6 +1247,13 @@ function press.main()
+@@ -1110,6 +1153,7 @@ function press.place(which: string | number)
+ 	     belongs, and with no wait between, so that it is still the tap that asks for them. ]]
+ 	if state.at == "Name" and state.scheme == "Touch" and (offer() :: any).does then
+ 		follow()
++		state.keysAt = os.clock()
+ 		glass.label.box:CaptureFocus()
+ 	end
+ end
+@@ -1182,6 +1226,7 @@ function press.main()
+ 		glass.label.box:CaptureFocus()
+ 	elseif does == "name" or does == "unname" then
+ 		local text = if does == "name" then trimmed(state.typed) else ""
++		state.keysAt = -1
+ 		glass.label.box:ReleaseFocus()
+ 		if SmithStore:name(state.weaponId, text) then
+ 			UiSound.play(AudioConfig.UI.MenuConfirm)
+@@ -1206,6 +1251,13 @@ function press.main()
  		-- A part is unscrewed. A charm is unhooked, and a paint is only gone.
  		UiSound.play(if isSlot(at) then AudioConfig.UI.WrenchOff else AudioConfig.UI.MeleeDraw)
  		refresh()
@@ -7021,6 +7500,41 @@ index 8a76401..100418c 100644
  	elseif does == "buy" and id then
  		if state.trying ~= id then
  			try(id)
+@@ -1332,7 +1384,34 @@ local function keyboardTop(): number
+ 	return if ok and typeof(top) == "number" then top / glass.factor else 0
+ end
+ 
++--[[ NAME is pressed twice by many a thumb, and the second press lands beside the tape, which has gone up over the
++     keys by then: that took the keys away as they came. For so long after the first press they come back. ]]
++local TWICE = 0.6
++local BACK_AFTER = 0.1
++
+ function press.typing(on: boolean, enter: boolean?)
++	local since = state.keysAt
++	if
++		not on
++		and not enter
++		and state.open
++		and state.at == "Name"
++		and since > 0
++		and os.clock() - since < TWICE
++	then
++		state.keysAt = 0
++		task.delay(BACK_AFTER, function()
++			if
++				state.open
++				and not state.leaving
++				and state.at == "Name"
++				and state.keysAt == 0
++				and not state.punch
++			then
++				glass.label.box:CaptureFocus()
++			end
++		end)
++	end
+ 	state.typing = on
+ 	if not on then
+ 		-- Also when BACK took the box away: the tape must not hang there without keys the next time.
 diff --git a/src/client/UI/HelpClock.lua b/src/client/UI/HelpClock.lua
 index 88a5dba..7b5df76 100644
 --- a/src/client/UI/HelpClock.lua
@@ -7044,7 +7558,7 @@ index 88a5dba..7b5df76 100644
 +
  return HelpClock
 diff --git a/src/client/UI/HudController.lua b/src/client/UI/HudController.lua
-index 654c4e7..980fde3 100644
+index 654c4e7..9682fe5 100644
 --- a/src/client/UI/HudController.lua
 +++ b/src/client/UI/HudController.lua
 @@ -93,6 +93,7 @@ local Glyph = require(script.Parent.Glyph)
@@ -7055,16 +7569,37 @@ index 654c4e7..980fde3 100644
  local RoundBar = require(script.Parent.RoundBar)
  local ScaleLayer = require(script.Parent.ScaleLayer)
  local TeamPanel = require(script.Parent.TeamPanel)
-@@ -405,7 +406,7 @@ local itemSlots: {
+@@ -294,6 +295,10 @@ local MARKER = table.freeze({ Height = 3, Inset = 14, Foot = 3, Held = 0.75 })
+ local NOTICE_LINE = TEXT.Large + 6
+ local NOTICE_SECONDS = 2.2
+ local NOTICE_FADE = 0.5
++--[[ News that comes while another line is up waits until that one has been up for Least seconds, so that both are read.
++     It is dropped when it has waited for Stale seconds, or when more than Most are waiting. Most = 0: the last one
++     is over the others at once, as it was. ]]
++local NOTICE_WAIT = table.freeze({ Least = 1.3, Stale = 5, Most = 3 })
+ 
+ --[[
+ 	"+$4", when something dies.
+@@ -405,7 +410,17 @@ local itemSlots: {
  } =
  	{}
  local objective: { frame: Frame, label: TextLabel, bar: Frame, fill: Frame }
 -local notice: { label: TextLabel, bounds: UITextSizeConstraint, until_: number }
-+local notice: { label: TextLabel, bounds: UITextSizeConstraint, until_: number, held: boolean? }
++type News = { text: string, color: Color3, since: number }
++-- `shown` is how long the line that is up has been seen, `news` that line unless it is a warning, `waiting` what comes after it.
++local notice: {
++	label: TextLabel,
++	bounds: UITextSizeConstraint,
++	until_: number,
++	held: boolean?,
++	shown: number,
++	news: News?,
++	waiting: { News },
++}
  local earnLabels: { { label: TextLabel, until_: number, amount: number } } = {}
  local earnCursor = 0
  local wallet: { label: TextLabel, litUntil: number }? = nil
-@@ -480,6 +481,8 @@ local state = {
+@@ -480,6 +495,8 @@ local state = {
  	--[[ How tall the survivor stack is as relayout last built it, gaps and all.
  	     The cards above it ask (getPanelTop). ]]
  	panelRise = 0,
@@ -7073,7 +7608,7 @@ index 654c4e7..980fde3 100644
  	-- How many kill feed rows there is room for, as layoutFeed last worked it out.
  	feedRows = KILLFEED_HARD_MAX,
  	-- PLAYER COLORS is on COLORBLIND: UITheme's second palette, and a number before every name.
-@@ -987,12 +990,12 @@ local function refreshAmmo()
+@@ -987,12 +1004,12 @@ local function refreshAmmo()
  		ammo.reserve.Text = ""
  		ammo.reserve.TextColor3 = COLOR.TextSecondary
  		state.ammoEmpty = false
@@ -7088,7 +7623,7 @@ index 654c4e7..980fde3 100644
  
  	if definition.magSize <= 0 then
  		-- Melee. No magazine to count, and a "0" here would read as empty.
-@@ -1635,7 +1638,7 @@ end
+@@ -1635,7 +1652,7 @@ end
  local function applyTouchLayout()
  	if panelHolder then
  		local foot = TouchLayout.panelFoot(TouchLayout.now())
@@ -7097,16 +7632,74 @@ index 654c4e7..980fde3 100644
  		relayout()
  	end
  	layoutFeed()
-@@ -1814,7 +1817,7 @@ local function showNotice(text: string, color: Color3)
+@@ -1808,17 +1825,63 @@ local function placeNotice()
+ 	label.Position = UDim2.new(0.5, 0, 0, TopStack.top("Notice") - 2)
+ end
+ 
+--- Puts a notice up for NOTICE_SECONDS, over whichever is there.
+-local function showNotice(text: string, color: Color3)
++-- Puts a line up for NOTICE_SECONDS, over whichever is there.
++local function putNotice(text: string, color: Color3, news: News?)
+ 	notice.label.Text = text
  	notice.label.TextColor3 = color
  	notice.label.TextTransparency = 0
  	notice.label.TextStrokeTransparency = 0.4
 -	notice.label.Visible = true
 +	notice.label.Visible = notice.held ~= true
  	notice.until_ = os.clock() + NOTICE_SECONDS
++	notice.shown = 0
++	notice.news = news
  	placeNotice()
  end
-@@ -2106,7 +2109,7 @@ local function refreshWallet(lit: boolean)
+ 
++--[[ A warning is about what somebody is doing right now: it is up at once, and news it cut short comes back after it.
++     News waits its turn (NOTICE_WAIT). The same words a second time only stay up longer. ]]
++local function showNotice(text: string, color: Color3, warning: boolean?)
++	local news = if warning then nil else { text = text, color = color, since = os.clock() }
++	local waiting = notice.waiting
++	if
++		NOTICE_WAIT.Most > 0
++		and notice.until_ > 0
++		and notice.label.Text ~= text
++		and notice.shown < NOTICE_WAIT.Least
++	then
++		if news then
++			for _, other in waiting do
++				if other.text == text then
++					return
++				end
++			end
++			table.insert(waiting, news)
++			if #waiting > NOTICE_WAIT.Most then
++				table.remove(waiting, 1)
++			end
++			return
++		elseif notice.news then
++			table.insert(waiting, 1, notice.news)
++		end
++	end
++	putNotice(text, color, news)
++end
++
++-- What comes after the line that is up, if that one has been read.
++local function nextNotice(now: number)
++	local waiting = notice.waiting
++	if #waiting == 0 or notice.until_ > 0 and notice.shown < NOTICE_WAIT.Least then
++		return
++	end
++	local news = table.remove(waiting, 1) :: News
++	while news and now - news.since > NOTICE_WAIT.Stale do
++		news = table.remove(waiting, 1) :: News
++	end
++	if news then
++		putNotice(news.text, news.color, news)
++	end
++end
++
+ local function setObjective(text: string, progress: number?)
+ 	text = if typeof(text) == "string" then text else ""
+ 	local changed = text ~= state.objectiveText
+@@ -2106,7 +2169,7 @@ local function refreshWallet(lit: boolean)
  		return
  	end
  
@@ -7115,7 +7708,7 @@ index 654c4e7..980fde3 100644
  	wallet.label.Text = EconomyConfig.format(store:getDollars())
  	if lit then
  		wallet.litUntil = os.clock() + WALLET_FLASH
-@@ -2229,6 +2232,18 @@ local function update(dt: number)
+@@ -2229,6 +2292,20 @@ local function update(dt: number)
  	stepWallet(now)
  
  	if notice.until_ > 0 then
@@ -7130,19 +7723,51 @@ index 654c4e7..980fde3 100644
 +		end
 +		if held then
 +			notice.until_ += dt
++		else
++			notice.shown += dt
 +		end
  		local remaining = notice.until_ - now
  		if remaining <= 0 then
  			notice.until_ = 0
-@@ -2801,6 +2816,7 @@ end
+@@ -2242,6 +2319,7 @@ local function update(dt: number)
+ 			notice.label.TextStrokeTransparency = 0.4 + fade * 0.6
+ 		end
+ 	end
++	nextNotice(now)
+ 
+ 	for index = #killFeed, 1, -1 do
+ 		local entry = killFeed[index]
+@@ -2615,8 +2693,8 @@ end
+ 	— holds for a couple of seconds, and fades. (A phone's countdown is there, so
+ 	on one it is the last line of the strip under the clock instead.)
+ 
+-	One at a time, replaced rather than queued. A second warning arriving means
+-	the first is no longer the most important thing to say.
++	One at a time. A second warning is over the first at once: that one is no longer
++	the most important thing to say. News waits until the line before it is read.
+ ]]
+ local function buildNotice()
+ 	-- Where it goes, and how large it is set, is placeNotice's.
+@@ -2632,7 +2710,7 @@ local function buildNotice()
+ 	bounds.MinTextSize = TEXT.Body
+ 	bounds.Parent = label
+ 
+-	notice = { label = label, bounds = bounds, until_ = 0 }
++	notice = { label = label, bounds = bounds, until_ = 0, shown = 0, waiting = {} }
+ 	placeNotice()
+ end
+ 
+@@ -2801,7 +2879,8 @@ end
       on the screen to say it in. In the warning's red, as the server's are. ]]
  function HudController:showNotice(text: string)
  	if text ~= "" then
+-		showNotice(string.upper(text), COLOR.Danger)
 +		Refusal.sound()
- 		showNotice(string.upper(text), COLOR.Danger)
++		showNotice(string.upper(text), COLOR.Danger, true)
  	end
  end
-@@ -2829,10 +2845,24 @@ function HudController:getPanelTop(): number?
+ 
+@@ -2829,10 +2908,24 @@ function HudController:getPanelTop(): number?
  	return screen.height
  		- TouchLayout.panelFoot(screen)
  		- state.panelRise
@@ -7167,7 +7792,20 @@ index 654c4e7..980fde3 100644
  --[[ How far in from the right edge the hotbar's own left end is, in ScaleLayer pixels.
       The papers the team has read are a tile beside it (UI/NotesController). ]]
  function HudController:getHotbarLeft(): number
-@@ -3143,6 +3173,10 @@ function HudController:start()
+@@ -3124,10 +3217,8 @@ function HudController:start()
+ 		if text == "" or text == "SOMEBODY ELSE TOOK THIS CRATE" then
+ 			return
+ 		end
+-		showNotice(
+-			string.upper(text),
+-			if tostring(payload.tone) == "Good" then COLOR.Accent else COLOR.Danger
+-		)
++		local good = tostring(payload.tone) == "Good"
++		showNotice(string.upper(text), if good then COLOR.Accent else COLOR.Danger, not good)
+ 
+ 		--[[
+ 			A stinger, for the notices that are a moment rather than a line.
+@@ -3143,6 +3234,10 @@ function HudController:start()
  		if payload.sting == true and HudController:isVisible() then
  			UiSound.play(AudioConfig.UI.BossKillMarker)
  		end
@@ -7178,7 +7816,7 @@ index 654c4e7..980fde3 100644
  	end)
  
  	--[[
-@@ -3170,9 +3204,23 @@ function HudController:start()
+@@ -3170,9 +3265,23 @@ function HudController:start()
  	-- The tile of what was just asked for, lit on the press: see getSlot.
  	if inputController and inputController.slotAsked then
  		for _, signal in { inputController.slotAsked, inputController.slotDropped } do
@@ -7439,7 +8077,7 @@ index 9f209e4..5833b41 100644
  
  function Card.root(self: any): GuiObject
 diff --git a/src/client/UI/Inventory/Cards.lua b/src/client/UI/Inventory/Cards.lua
-index 1bc75d1..fcce201 100644
+index 1bc75d1..11b976d 100644
 --- a/src/client/UI/Inventory/Cards.lua
 +++ b/src/client/UI/Inventory/Cards.lua
 @@ -38,6 +38,8 @@ local function lineOf(thing: any): string
@@ -7451,7 +8089,18 @@ index 1bc75d1..fcce201 100644
  	end
  	return Store.priceShort(thing)
  end
-@@ -170,6 +172,8 @@ function Cards.new(host: Instance, trove: any, context: any)
+@@ -49,6 +51,10 @@ local MAKER = {
+ 	tall = function(across: number, _compact: boolean): number
+ 		return math.floor((across - 18) / 4) + FOOT + 16
+ 	end,
++	-- A card says who it is and which level.
++	words = function(_thing: any): boolean
++		return true
++	end,
+ 	build = function(tile: any)
+ 		tile.name = Widgets.label(tile.face, "Name", FONT.Heading, 16, SMITH.Ink)
+ 		tile.name.TextTruncate = Enum.TextTruncate.AtEnd
+@@ -170,6 +176,8 @@ function Cards.new(host: Instance, trove: any, context: any)
  					line = string.format("%s. SO FAR: %s.", thing.how or "", Store.progress(thing)),
  					acts = {},
  				}
@@ -7461,7 +8110,7 @@ index 1bc75d1..fcce201 100644
  			return { name = thing.name, line = Store.price(thing), acts = { Store.act(leaf, thing) } }
  		end,
 diff --git a/src/client/UI/Inventory/Cosmetics.lua b/src/client/UI/Inventory/Cosmetics.lua
-index 3463cad..793d69c 100644
+index 3463cad..da3d489 100644
 --- a/src/client/UI/Inventory/Cosmetics.lua
 +++ b/src/client/UI/Inventory/Cosmetics.lua
 @@ -7,6 +7,10 @@
@@ -7686,7 +8335,18 @@ index 3463cad..793d69c 100644
  	end
  	if thing.entry then
  		-- The gun's own level, not the player's.
-@@ -266,10 +220,7 @@ function Cosmetics.new(host: Instance, trove: any, context: any)
+@@ -235,6 +189,10 @@ local MAKER = {
+ 		tile.line.Size = UDim2.fromOffset(across - 14, 15)
+ 		tile.line.TextColor3 = if worn then SMITH.Better:Lerp(SMITH.Ink, 0.3) else SMITH.InkSoft
+ 	end,
++	-- A callsign, and a name in its color.
++	words = function(thing: any): boolean
++		return thing.kind ~= "Paint" and thing.kind ~= "Charm" and thing.kind ~= "Light"
++	end,
+ 	picture = function(tile: any, on: boolean)
+ 		if tile.window then
+ 			tile.window:Destroy()
+@@ -266,10 +224,7 @@ function Cosmetics.new(host: Instance, trove: any, context: any)
  			line = word,
  			look = "open",
  			press = function()
@@ -7698,7 +8358,7 @@ index 3463cad..793d69c 100644
  					leaf:say("NOT RIGHT NOW. TRY AGAIN IN THE MENU.")
  					return
  				end
-@@ -330,7 +281,24 @@ function Cosmetics.new(host: Instance, trove: any, context: any)
+@@ -330,7 +285,24 @@ function Cosmetics.new(host: Instance, trove: any, context: any)
  		end,
  		about = function(thing: any): any
  			local kind = thing.kind
@@ -7724,7 +8384,7 @@ index 3463cad..793d69c 100644
  				return {
  					name = thing.name,
  					line = if thing.have
-@@ -355,7 +323,7 @@ function Cosmetics.new(host: Instance, trove: any, context: any)
+@@ -355,7 +327,7 @@ function Cosmetics.new(host: Instance, trove: any, context: any)
  					name = thing.name,
  					line = if kind == "Callsign"
  						then "IT STANDS BY YOUR NAME, FOR EVERYBODY."
@@ -7733,6 +8393,93 @@ index 3463cad..793d69c 100644
  					acts = { wear(thing) },
  				}
  			end
+diff --git a/src/client/UI/Inventory/Grid.lua b/src/client/UI/Inventory/Grid.lua
+index b0a6dea..11a2887 100644
+--- a/src/client/UI/Inventory/Grid.lua
++++ b/src/client/UI/Inventory/Grid.lua
+@@ -60,6 +60,8 @@ export type Maker = {
+ 	--[[ For tiles with something on them that lies crooked, which the list does not cut off: whether its edge goes
+ 	     through this one now. ]]
+ 	cut: ((tile: any, on: boolean) -> ())?,
++	-- Whether the picture of this one is words, which the NEW in its corner would lie on.
++	words: ((thing: any) -> boolean)?,
+ }
+ 
+ export type Section = {
+@@ -115,10 +117,12 @@ local function dress(self: any, tile: any)
+ 	tile.edge.Thickness = if picked then 3 else 1.5
+ 	local new = self.isNew(tile.key)
+ 	if new and not tile.flag then
++		-- In the corner over the picture. Where the picture is words, in the one under it, beside YOURS.
++		local low = tile.maker.words ~= nil and tile.maker.words(tile.thing)
+ 		local flag = Paper.flag(tile.face)
+ 		flag.Rotation = 0
+-		flag.AnchorPoint = Vector2.new(1, 0)
+-		flag.Position = UDim2.new(1, -4, 0, 4)
++		flag.AnchorPoint = Vector2.new(1, if low then 1 else 0)
++		flag.Position = if low then UDim2.new(1, -4, 1, -3) else UDim2.new(1, -4, 0, 4)
+ 		tile.flag = flag
+ 	end
+ 	if tile.flag then
+diff --git a/src/client/UI/Inventory/Note.lua b/src/client/UI/Inventory/Note.lua
+index 1da0c87..4ca6980 100644
+--- a/src/client/UI/Inventory/Note.lua
++++ b/src/client/UI/Inventory/Note.lua
+@@ -5,7 +5,8 @@
+ 
+ 	Somebody who has just bought a gun in the shop asks where it is now. This says it at that moment and in that
+ 	place, and a press on it goes there. It asks for nothing: it goes by itself, takes no highlight from a controller,
+-	and only its own strip can be pressed. It hangs under the place of the lobby's clock.
++	and only its own strip can be pressed. It hangs under the place of the lobby's clock, and on a screen that is
++	touched where it covers nothing that is pressed there (UI/FreeSpot).
+ ]]
+ 
+ local Players = game:GetService("Players")
+@@ -16,10 +17,12 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
+ local AudioConfig = require(Shared.Config.AudioConfig)
+ local UITheme = require(Shared.Config.UITheme)
+ 
++local FreeSpot = require(script.Parent.Parent.FreeSpot)
+ local Paper = require(script.Parent.Parent.Gunsmith.Paper)
+ local SafeArea = require(script.Parent.Parent.SafeArea)
+ local ScaleLayer = require(script.Parent.Parent.ScaleLayer)
+ local ShopTag = require(script.Parent.Parent.ShopTag)
++local TouchLayout = require(script.Parent.Parent.TouchLayout)
+ local UiMotion = require(script.Parent.Parent.UiMotion)
+ local UiSound = require(script.Parent.Parent.UiSound)
+ local Widgets = require(script.Parent.Parent.Widgets)
+@@ -27,7 +30,8 @@ local Widgets = require(script.Parent.Parent.Widgets)
+ local FONT = UITheme.Font
+ local SMITH = UITheme.Gunsmith
+ 
+-local STAYS = 6
++-- Two lines to read and one press: no longer than that, because it lies on a page that is being used.
++local STAYS = 4
+ local TALL = 60
+ local WIDEST = 430
+ local COMES = TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+@@ -98,13 +102,18 @@ end
+ 
+ function Note.place(self: any)
+ 	local wide = SafeArea.usable(self.gui)
+-	local insets, edges = SafeArea.read(), SafeArea.edges()
++	local insets = SafeArea.read()
+ 	local words = ShopTag.width(self.word.Text, 21, FONT.Stencil)
+ 	local across = math.clamp(words + 124, 250, math.min(WIDEST, wide - 20))
+ 	self.button.Size = UDim2.fromOffset(across, TALL)
+ 	-- Under the clock, and under Roblox's own bar where the screen stands upright.
+-	local top = math.max(insets.titleSafeY, SMITH.ClockTall + 4, insets.top - edges.top + 4)
+-	self.home = UDim2.new(0.5, 0, 0, top)
++	local top = math.max(insets.titleSafeY, SMITH.ClockTall + 4, insets.top + 4)
++	local x = math.floor(wide * 0.5 + 0.5)
++	if UITheme.Panel.StepAside and TouchLayout.now().touch then
++		-- Where it takes nothing away that is pressed, and as few words as can be.
++		x, top = FreeSpot.find(self.gui, across, TALL, top)
++	end
++	self.home = UDim2.new(0, x, 0, top)
+ 	self.button.Position = self.home
+ 	self.title.Position = UDim2.fromOffset(14, 7)
+ 	self.title.Size = UDim2.fromOffset(across - 104, 18)
 diff --git a/src/client/UI/Inventory/Own.lua b/src/client/UI/Inventory/Own.lua
 index 20357f4..2d7aaae 100644
 --- a/src/client/UI/Inventory/Own.lua
@@ -8013,7 +8760,7 @@ index 7a13103..5db7320 100644
  function Store.progress(thing: any): string
  	return string.format("%s OF %s", Store.commas(thing.done or 0), Store.commas(thing.of or 1))
 diff --git a/src/client/UI/InventoryController.lua b/src/client/UI/InventoryController.lua
-index 67d00f8..60e5a3b 100644
+index 67d00f8..4a00e96 100644
 --- a/src/client/UI/InventoryController.lua
 +++ b/src/client/UI/InventoryController.lua
 @@ -49,6 +49,8 @@ local Remotes = require(Shared.Net.Remotes)
@@ -8057,6 +8804,24 @@ index 67d00f8..60e5a3b 100644
  	ui.back:set(
  		if waiting then "VOTE NOW" else "< BACK",
  		nil,
+@@ -305,7 +304,7 @@ local function layout()
+ 	if wide <= 0 or tall <= 0 then
+ 		return
+ 	end
+-	local insets, edges = SafeArea.read(), SafeArea.edges()
++	local insets = SafeArea.read()
+ 	local compact, narrow = tall < COMPACT, wide < NARROW
+ 	local side = math.max(
+ 		if compact then 10 elseif narrow then 12 else math.clamp(wide * 0.02, 18, 34),
+@@ -315,7 +314,7 @@ local function layout()
+ 	ui.right = wide - side
+ 
+ 	-- ── the top: clear of Roblox's own buttons, and of the lobby's clock in the middle ──
+-	local bar, buttons = insets.top - edges.top, insets.left - edges.left
++	local bar, buttons = insets.top, insets.left
+ 	ui.headTall = if compact or narrow then 46 else 52
+ 	ui.headTop = math.max(insets.titleSafeY, if narrow then bar + 4 else 8)
+ 	local head = ui.headTop + ui.headTall + (if compact then 8 else 16)
 @@ -558,7 +557,7 @@ local function build()
  	ui.cardPlace = Widgets.frame(front, "Card", COLOR.Background, 1)
  	ui.plates = {}
@@ -8726,6 +9491,48 @@ index b7883db..a90d26c 100644
  			finish(false)
  		end
  	end)
+diff --git a/src/client/UI/LoadoutController.lua b/src/client/UI/LoadoutController.lua
+index 1c05333..9e1bc4b 100644
+--- a/src/client/UI/LoadoutController.lua
++++ b/src/client/UI/LoadoutController.lua
+@@ -467,6 +467,11 @@ local function refreshCards()
+ 				card.title.Text = wanted
+ 			end
+ 		end
++		if card.called then
++			card.called.Text = card.title.Text
++			card.called.Visible = not isEditing
++			card.title.Visible = isEditing
++		end
+ 	end
+ 
+ 	local isActive = state.editing == active
+@@ -1237,6 +1242,17 @@ local function buildCard(index: number, parent: Frame)
+ 	title.Size = UDim2.new(1, -(LAYOUT.PanelPadding * 2 + BADGE_WIDTH + CARD_GAP), 0, TEXT.Large)
+ 	title.Text = nameFor(index)
+ 	title.Parent = button
++	--[[ For a finger the box is as tall as one needs, and there only on the card that is picked:
++	     a press on any other card picks it, wherever it lands, and does not bring up the keys. ]]
++	local called: TextLabel? = nil
++	if UserInputService.TouchEnabled and PANEL.Thumb > 0 then
++		called = Widgets.label(button, "Called", FONT.Heading, TEXT.Body, COLOR.TextPrimary)
++		called.Position, called.Size = title.Position, title.Size
++		called.TextTruncate = Enum.TextTruncate.AtEnd
++		-- And up into the gap over the card, so that it ends above the card's middle: a press there is for the card.
++		local up = title.Position.Y.Offset + CARD_GAP - 1
++		Widgets.reach(title, up, PANEL.Thumb - up - TEXT.Large)
++	end
+ 	--[[ Renameable on a controller. The box sits inside the loadout card, so a
+ 	     pad could select the CARD and never the name in it — see
+ 	     GamepadFocus.field. ]]
+@@ -1287,6 +1303,7 @@ local function buildCard(index: number, parent: Frame)
+ 		button = button,
+ 		stroke = stroke,
+ 		title = title,
++		called = called,
+ 		badge = badge,
+ 		primary = primary,
+ 		secondary = secondary,
 diff --git a/src/client/UI/MainMenuController.lua b/src/client/UI/MainMenuController.lua
 index 76e0f20..13c0085 100644
 --- a/src/client/UI/MainMenuController.lua
@@ -9029,6 +9836,185 @@ index c069b52..683575e 100644
  	local face = Widgets.frame(button, "Face", COLOR.Background, 1)
  	face.AnchorPoint = Vector2.new(0.5, 0.5)
  	face.Position = UDim2.fromScale(0.5, 0.5)
+diff --git a/src/client/UI/MenuParty.lua b/src/client/UI/MenuParty.lua
+index 341719e..de7896a 100644
+--- a/src/client/UI/MenuParty.lua
++++ b/src/client/UI/MenuParty.lua
+@@ -53,11 +53,14 @@ local Remotes = require(Shared.Net.Remotes)
+ local Trove = require(Shared.Util.Trove)
+ local UITheme = require(Shared.Config.UITheme)
+ 
++local FreeSpot = require(script.Parent.FreeSpot)
+ local GamepadFocus = require(script.Parent.GamepadFocus)
+ local Glyph = require(script.Parent.Glyph)
+ local LobbyClock = require(script.Parent.LobbyClock)
+ local PartyFace = require(script.Parent.PartyFace)
++local SafeArea = require(script.Parent.SafeArea)
+ local ScaleLayer = require(script.Parent.ScaleLayer)
++local TouchLayout = require(script.Parent.TouchLayout)
+ local UiMotion = require(script.Parent.UiMotion)
+ local UiSound = require(script.Parent.UiSound)
+ local Widgets = require(script.Parent.Widgets)
+@@ -96,6 +99,12 @@ local CARD_PAD = 16
+ local CARD_FACE = 60
+ local CARD_BUTTON = 60
+ local CARD_TOP = 14
++-- The same card on a phone: one line, because there is no page there with room for two.
++local CARD_LOW = 72
++local CARD_LOW_FACE = 48
++local CARD_LOW_BUTTON = 104
++-- A page that has just opened is asked again after this: it is laid out then, and has come to rest.
++local SETTLES = 0.4
+ local NOTICE_HEIGHT = 58
+ -- Over a map vote, whose first words start 67 px down on a computer.
+ local NOTICE_HEIGHT_VOTE = 46
+@@ -640,6 +649,13 @@ local function buildCard()
+ 		height = height,
+ 		face = face,
+ 		name = name,
++		words = words,
++		join = join,
++		no = no,
++		x = 0,
++		falls = {},
++		spotFor = "",
++		spotAt = 0,
+ 		keys = {
+ 			{ sign = joinKey, code = Enum.KeyCode.ButtonX },
+ 			{ sign = noKey, code = Enum.KeyCode.ButtonY },
+@@ -662,8 +678,40 @@ local function buildCard()
+ 	end)
+ end
+ 
++-- One line on a phone, and two on everything larger.
++local function shapeCard(low: boolean)
++	if card.low == low then
++		return
++	end
++	card.low = low
++	local face = if low then CARD_LOW_FACE else CARD_FACE
++	local pad = if low then (CARD_LOW - CARD_LOW_FACE) / 2 else CARD_PAD
++	card.height = if low then CARD_LOW else CARD_PAD * 2 + CARD_FACE + 14 + CARD_BUTTON
++	card.face:resize(face)
++	card.face.frame.Position = UDim2.fromOffset(pad, pad)
++	local left = pad + face + (if low then 10 else 16)
++	local right = if low then CARD_LOW_BUTTON * 2 + 8 * 3 else CARD_PAD
++	card.name.TextSize = if low then TEXT.Large else TEXT.Heading
++	card.name.Position = UDim2.fromOffset(left, if low then 12 else CARD_PAD + 2)
++	card.name.Size = UDim2.new(1, -left - right, 0, if low then 26 else 32)
++	card.words.TextSize = if low then TEXT.Small else TEXT.Large - 2
++	card.words.Position = UDim2.fromOffset(left, if low then 38 else CARD_PAD + 36)
++	card.words.Size = UDim2.new(1, -left - right, 0, if low then 20 else 22)
++	for index, button in { card.join, card.no } do
++		if low then
++			button.Position = UDim2.new(1, -(CARD_LOW_BUTTON + 8) * (3 - index), 0, 8)
++			button.Size = UDim2.fromOffset(CARD_LOW_BUTTON, CARD_LOW - 16)
++		else
++			button.Position =
++				UDim2.new((index - 1) / 2, if index == 1 then CARD_PAD else 5, 1, -CARD_PAD - CARD_BUTTON)
++			button.Size = UDim2.new(0.5, -CARD_PAD - 5, 0, CARD_BUTTON)
++		end
++	end
++end
++
+ --[[ Where the card hangs: at the top in the middle, or under the lobby's clock while
+-     that is there. And no wider than the screen it is on. ]]
++     that is there. And no wider than the screen it is on. On a phone it goes where it
++     takes the least away from the page that is open (UI/FreeSpot), and never the way out. ]]
+ function MenuParty:_place()
+ 	if not card or not card.gui.Enabled then
+ 		return
+@@ -682,19 +730,43 @@ function MenuParty:_place()
+ 		width = CARD_WIDTH
+ 	end
+ 	local tall = if state.vote then NOTICE_HEIGHT_VOTE else NOTICE_HEIGHT
++	local screen, x = TouchLayout.now(), 0
++	local aside = UITheme.Panel.StepAside and screen.touch and screen.short
++	shapeCard(aside)
++	if aside and not state.vote then
++		local both = if not card.frame.Visible
++			then tall
++			else card.height + (if card.notice.Visible then 10 + tall else 0)
++		local now = os.clock()
++		local key = string.format("%s %d %d %d", FreeSpot.page(card.gui), top, width, both)
++		if card.spotFor ~= key then
++			card.spotFor, card.spotAt = key, now + SETTLES
++			card.spotX, card.spotTop = FreeSpot.find(card.gui, width, both, top)
++		elseif card.spotAt > 0 and now >= card.spotAt then
++			card.spotAt = 0
++			card.spotX, card.spotTop = FreeSpot.find(card.gui, width, both, top)
++		end
++		x, top = card.spotX - math.floor(SafeArea.usable(card.gui) / 2 + 0.5), card.spotTop
++	end
+ 	if
+ 		card.top ~= top
+ 		or card.width ~= width
+ 		or card.tall ~= tall
++		or card.x ~= x
++		or card.shaped ~= card.low
+ 		or card.noticeUnder ~= card.frame.Visible
+ 	then
+-		card.tall = tall
++		card.tall, card.x, card.shaped = tall, x, card.low
+ 		card.noticeFace:resize(tall - 16)
+ 		card.top, card.width, card.noticeUnder = top, width, card.frame.Visible
+-		card.frame.Position = UDim2.new(0.5, 0, 0, top)
++		-- A page that opens while it is still coming down: the way down led to the old place, and ended there.
++		for _, fall in card.falls do
++			fall:Cancel()
++		end
++		card.frame.Position = UDim2.new(0.5, x, 0, top)
+ 		card.frame.Size = UDim2.fromOffset(width, card.height)
+ 		card.notice.Position =
+-			UDim2.new(0.5, 0, 0, top + (if card.frame.Visible then card.height + 10 else 0))
++			UDim2.new(0.5, x, 0, top + (if card.frame.Visible then card.height + 10 else 0))
+ 		card.notice.Size = UDim2.fromOffset(width, tall)
+ 	end
+ end
+@@ -702,15 +774,17 @@ end
+ -- Down into its place, or simply there with motion turned down.
+ local function drop(frame: Frame, y: number)
+ 	if UiMotion.isReduced() then
+-		frame.Position = UDim2.new(0.5, 0, 0, y)
++		frame.Position = UDim2.new(0.5, card.x, 0, y)
+ 		return
+ 	end
+-	frame.Position = UDim2.new(0.5, 0, 0, y - DROP)
+-	TweenService:Create(
++	frame.Position = UDim2.new(0.5, card.x, 0, y - DROP)
++	local fall = TweenService:Create(
+ 		frame,
+ 		TweenInfo.new(DROP_TIME, Enum.EasingStyle.Quart, Enum.EasingDirection.Out),
+-		{ Position = UDim2.new(0.5, 0, 0, y) }
+-	):Play()
++		{ Position = UDim2.new(0.5, card.x, 0, y) }
++	)
++	card.falls[frame] = fall
++	fall:Play()
+ end
+ 
+ function MenuParty:_refreshCard()
+@@ -735,6 +809,10 @@ function MenuParty:_refreshCard()
+ 	local arrived = up and state.offered ~= offer
+ 	state.offered = if up then offer else ""
+ 	card.frame.Visible = up
++	if arrived then
++		-- Looked for anew: the page is the one the last card came to, and what is on it need not be.
++		card.spotFor = ""
++	end
+ 	self:_place()
+ 	if arrived then
+ 		UiSound.play(AudioConfig.UI.Callout)
+@@ -772,6 +850,9 @@ function MenuParty:notice(text: string, about: string?)
+ 	card.notice.Visible = true
+ 	card.gui.Enabled = true
+ 	card.noticeUnder = nil
++	if not card.frame.Visible then
++		card.spotFor = ""
++	end
+ 	self:_place()
+ 	drop(card.notice, card.top + (if card.frame.Visible then card.height + 10 else 0))
+ end
 diff --git a/src/client/UI/MenuTonight.lua b/src/client/UI/MenuTonight.lua
 index f0a2202..ee9b965 100644
 --- a/src/client/UI/MenuTonight.lua
@@ -9577,7 +10563,7 @@ index 46d66fc..64e624c 100644
  	trove:connect(Remotes.Event.RoundStateChanged.OnClientEvent, function(payload: any)
  		if typeof(payload) ~= "table" or typeof(payload.state) ~= "string" then
 diff --git a/src/client/UI/PauseController.lua b/src/client/UI/PauseController.lua
-index 06929d0..f429bc9 100644
+index 06929d0..fde4b31 100644
 --- a/src/client/UI/PauseController.lua
 +++ b/src/client/UI/PauseController.lua
 @@ -60,6 +60,16 @@
@@ -9616,7 +10602,7 @@ index 06929d0..f429bc9 100644
  local GamepadFocus = require(script.Parent.GamepadFocus)
  local HardnessWord = require(script.Parent.HardnessWord)
  local ScaleLayer = require(script.Parent.ScaleLayer)
-@@ -91,11 +105,13 @@ local COLOR = UITheme.Color
+@@ -91,16 +105,21 @@ local COLOR = UITheme.Color
  local FONT = UITheme.Font
  local LAYOUT = UITheme.Layout
  local PANEL = UITheme.Panel
@@ -9630,16 +10616,27 @@ index 06929d0..f429bc9 100644
  
  local player = Players.LocalPlayer
  
-@@ -123,6 +139,8 @@ local PANEL_WIDTH = 340
+ -- ── layout, in reference pixels ─────────────────────────────────────────────
+ local BUTTON_SIZE = LAYOUT.PauseButtonSize
++--[[ What a finger has of it: 45 points on the smallest phone, where the disk is 30. It reaches into the corner,
++     where nothing else is, and not to the button with the people on it at its left. ]]
++local BUTTON_REACH = 20
+ 
+ --[[ Drawn as two bars rather than set as a pause character: the display faces
+      this interface uses are Latin text faces, and a glyph one of them happens
+@@ -123,6 +142,11 @@ local PANEL_WIDTH = 340
       misses it on the screen a player pauses from most. ]]
  local ENTRY_HEIGHT = PANEL.RowHeightTouch
  local ENTRY_GAP = 8
 +-- How see-through the question is.
 +local ASK_FILL = 0.08
++--[[ And how much of the world is seen through a row of the list. On a phone the list is as tall as the glass: the
++     round's clock is behind RESUME and the item slots are behind LEAVE MATCH, and both came through the words. ]]
++local ENTRY_FILL = if UserInputService.TouchEnabled then 0.03 else PANEL.RaisedFill
  
  local ENTRIES = {
  	{ id = "Resume", title = "RESUME", line = "Back to it." },
-@@ -146,11 +164,24 @@ local ENTRIES = {
+@@ -146,11 +170,24 @@ local ENTRIES = {
  	--[[ On one row with CAREER: an eighth row does not fit on a phone held sideways. It opens
  	     on THIS SERVER, which is a question about the round and not about the account. ]]
  	{ id = "Ranks", title = "RANKS", line = "Who has the most kills.", side = "Right" },
@@ -9665,7 +10662,7 @@ index 06929d0..f429bc9 100644
  
  --[[ The entries that open a panel in the place of this list: whose it is, how it opens,
       how it is asked whether it is up, and how it is put away. HOW TO PLAY shares its
-@@ -162,6 +193,7 @@ local LEADS = {
+@@ -162,6 +199,7 @@ local LEADS = {
  	Career = { name = "CareerController", open = "open", up = "isOpen", close = "close" },
  	Ranks = { name = "LeaderboardController", open = "open", up = "isOpen", close = "close" },
  	Settings = { name = "SettingsController", open = "open", up = "isOpen", close = "close" },
@@ -9673,7 +10670,7 @@ index 06929d0..f429bc9 100644
  }
  
  --[[ The ScreenGui of each panel this can open over. It is not drawn while the list is up:
-@@ -181,6 +213,8 @@ local BEHIND = {
+@@ -181,6 +219,8 @@ local BEHIND = {
  	BriefController = "FL_Brief",
  	GunsmithController = "FL_Gunsmith",
  	PlayerListController = "FL_PlayerList",
@@ -9682,7 +10679,7 @@ index 06929d0..f429bc9 100644
  }
  
  -- An ask that was not answered is made again this often, in seconds, while there is nobody else.
-@@ -196,6 +230,21 @@ local title: TextLabel
+@@ -196,6 +236,21 @@ local title: TextLabel
  local subtitle: TextLabel
  local entries: { any } = {}
  
@@ -9704,7 +10701,7 @@ index 06929d0..f429bc9 100644
  local buttonGui: ScreenGui
  local pauseButton: TextButton
  
-@@ -345,6 +394,62 @@ local function markLive()
+@@ -345,6 +400,62 @@ local function markLive()
  	state.standing = state.live and isStanding()
  end
  
@@ -9767,7 +10764,7 @@ index 06929d0..f429bc9 100644
  local function sendPause(wanted: boolean)
  	state.askedAt = os.clock()
  	Remotes.Event.SetPause:FireServer(wanted)
-@@ -467,6 +572,14 @@ local function refreshSubtitle()
+@@ -467,6 +578,14 @@ local function refreshSubtitle()
  	if resume then
  		resume.line.Text = resume.words .. (if hardness then " Tonight is " .. hardness.name .. "." else "")
  	end
@@ -9782,7 +10779,7 @@ index 06929d0..f429bc9 100644
  	--[[ And the party's code, while there is one: somebody whose game closed needs
  	     it to come back to a party's own server, and the page that shows it
  	     cannot be opened without leaving the round. ]]
-@@ -518,8 +631,80 @@ end
+@@ -518,8 +637,80 @@ end
  
  -- ── the entries ─────────────────────────────────────────────────────────────
  
@@ -9863,7 +10860,7 @@ index 06929d0..f429bc9 100644
  	state.open = false
  	gui.Enabled = false
  	GamepadFocus.release(entries[1] and entries[1].button)
-@@ -619,6 +804,25 @@ local function activate(id: string)
+@@ -619,6 +810,25 @@ local function activate(id: string)
  	end
  end
  
@@ -9889,7 +10886,33 @@ index 06929d0..f429bc9 100644
  --[[ Looked at every frame there is something to look after. The panel the list led to can be
       put away by its CLOSE, its key, B or whatever comes next, and each of those ends here.
       And what ends it all does not say so to this file: the round over, a death, the main
-@@ -725,6 +929,9 @@ local function buildEntry(index: number, definition: any, row: number)
+@@ -678,10 +888,12 @@ local function buildButton()
+ 	pauseButton.AnchorPoint = Vector2.new(1, 0)
+ 	pauseButton.Position = UDim2.new(1, -LAYOUT.ScreenMargin, 0, LAYOUT.ScreenMargin)
+ 	pauseButton.Size = UDim2.fromOffset(BUTTON_SIZE, BUTTON_SIZE)
+-	pauseButton.BackgroundColor3 = COLOR.Panel
+-	pauseButton.BackgroundTransparency = 0.25
+-
+-	Widgets.edge(pauseButton)
++	Widgets.round(pauseButton)
++	local disk = Widgets.face(pauseButton)
++	disk.BackgroundColor3 = COLOR.Panel
++	disk.BackgroundTransparency = 0.25
++	Widgets.edge(disk)
++	Widgets.reach(pauseButton, BUTTON_REACH, 0, 0, BUTTON_REACH)
+ 
+ 	for index = 1, 2 do
+ 		local bar = Widgets.frame(pauseButton, "Bar" .. index, COLOR.TextSecondary, 0)
+@@ -709,7 +921,7 @@ local function buildEntry(index: number, definition: any, row: number)
+ 		then UDim2.new(0.5, -ENTRY_GAP * 0.5, 0, ENTRY_HEIGHT)
+ 		else UDim2.new(1, 0, 0, ENTRY_HEIGHT)
+ 	button.BackgroundColor3 = COLOR.PanelRaised
+-	button.BackgroundTransparency = PANEL.RaisedFill
++	button.BackgroundTransparency = ENTRY_FILL
+ 	local stroke = Widgets.edge(button, SHAPE.Row)
+ 
+ 	local bar = Widgets.stripe(button, "Bar", COLOR.Accent)
+@@ -725,6 +937,9 @@ local function buildEntry(index: number, definition: any, row: number)
  	line.Size = UDim2.new(1, -LAYOUT.PanelPadding, 0, TEXT.Body)
  	line.Text = definition.line
  
@@ -9899,7 +10922,7 @@ index 06929d0..f429bc9 100644
  	entries[index] =
  		{ button = button, stroke = stroke, bar = bar, title = title, line = line, words = definition.line }
  
-@@ -739,7 +946,92 @@ local function buildEntry(index: number, definition: any, row: number)
+@@ -739,7 +954,92 @@ local function buildEntry(index: number, definition: any, row: number)
  	end)
  	trove:connect(button.Activated, function()
  		UiSound.play(AudioConfig.UI.MenuConfirm)
@@ -9993,7 +11016,7 @@ index 06929d0..f429bc9 100644
  	end)
  end
  
-@@ -759,9 +1051,7 @@ local function build()
+@@ -759,9 +1059,7 @@ local function build()
  
  	local layer = ScaleLayer.new(gui, "Scaled")
  	local scrim = Widgets.scrim(layer, PANEL.Scrim)
@@ -10004,7 +11027,7 @@ index 06929d0..f429bc9 100644
  
  	panel = Widgets.frame(layer, "Panel", COLOR.Background, 1)
  	--[[ Top-anchored, and placed by layoutStack below rather than pinned to the
-@@ -908,6 +1198,7 @@ local function build()
+@@ -908,6 +1206,7 @@ local function build()
  		row += if definition.side == "Right" then 0 else 1
  		buildEntry(index, definition, row)
  	end
@@ -10012,7 +11035,7 @@ index 06929d0..f429bc9 100644
  
  	buildButton()
  end
-@@ -964,7 +1255,7 @@ end
+@@ -964,7 +1263,7 @@ end
       while the list is up. ]]
  function PauseController:choose(id: string)
  	if state.open then
@@ -10021,7 +11044,7 @@ index 06929d0..f429bc9 100644
  	end
  end
  
-@@ -1034,9 +1325,7 @@ function PauseController:start()
+@@ -1034,9 +1333,7 @@ function PauseController:start()
  			PauseController:open()
  		end
  	end)
@@ -10032,7 +11055,7 @@ index 06929d0..f429bc9 100644
  
  	--[[
  		The pad's view button, on RELEASE rather than on press.
-@@ -1098,6 +1387,7 @@ function PauseController:start()
+@@ -1098,6 +1395,7 @@ function PauseController:start()
  	end)
  
  	trove:connect(RunService.Heartbeat, look)
@@ -11593,6 +12616,85 @@ index 32bd21a..04bbbb4 100644
  	self.payTotal = nil
  	self.payPhase = "none"
  	self.jolt:settle()
+diff --git a/src/client/UI/SafeArea.lua b/src/client/UI/SafeArea.lua
+index 7787cd0..470d93f 100644
+--- a/src/client/UI/SafeArea.lua
++++ b/src/client/UI/SafeArea.lua
+@@ -91,6 +91,16 @@
+ 	height, falls back to GetGuiInset's height and no horizontal answer (left
+ 	0, right the screen's width), which is what every screen assumed before.
+ 
++	Nobody says whether that Rect counts from the corner of the glass or from
++	the corner inside the notch, and this game had it both ways: five screens
++	took the notch off it again, the others did not. GetInsetArea gives the
++	same strip in the coordinates the notch is given in, so read() measures it
++	from there, and what it answers counts from the corner of a ScreenGui that
++	keeps clear of the notch, which is where every screen here lays itself out
++	from. Nobody takes anything off it. Where the two do not agree on how wide
++	the strip is, the Rect is taken as it stands: too far in at worst, and
++	never under the buttons.
++
+ 	── THE CONSOLE'S FIVE PERCENT ──────────────────────────────────────────────
+ 	A television may lose the outer edge of the picture to overscan, and
+ 	consoles ask for anything that must be read to stay inside a title-safe
+@@ -137,10 +147,14 @@ local TURN_SETTLE = 0.5
+      32-bit number, so a third and two thirds need not make a whole. ]]
+ local SCALE_SLACK = 0.001
+ 
++-- How far Roblox's two answers for the free strip of its bar may differ in width and still be the same strip.
++local STRIP_SLACK = 24
++
+ --[[ What Roblox answers for the size of a ScreenGui it has never drawn, on every screen. ]]
+ local NEVER_DRAWN = Vector2.new(800, 600)
+ 
+ export type Insets = {
++	-- All of them from the corner inside the notch, where a screen's own layout begins.
+ 	-- The bottom edge of Roblox's top bar (0 when there is none).
+ 	top: number,
+ 	-- The right edge of Roblox's buttons on the left (0 when unknown).
+@@ -223,6 +237,28 @@ local function deviceEdges(): Edges?
+ 	}
+ end
+ 
++--[[ Where the free strip of Roblox's bar lies, in REAL px from the corner inside the notch, or nil if it cannot be
++     had that way. `wide` is how wide TopbarInset says it is. ]]
++local function freeStrip(wide: number): Edges?
++	local ok, strip, safe = pcall(function()
++		local service = GuiService :: any
++		return service:GetInsetArea(Enum.ScreenInsets.TopbarSafeInsets),
++			service:GetInsetArea(Enum.ScreenInsets.DeviceSafeInsets)
++	end)
++	if not ok or typeof(strip) ~= "Rect" or typeof(safe) ~= "Rect" then
++		return nil
++	end
++	if strip.Height <= 0 or strip.Height > safe.Height / 2 or math.abs(strip.Width - wide) > STRIP_SLACK then
++		return nil
++	end
++	return {
++		left = strip.Min.X - safe.Min.X,
++		top = strip.Min.Y - safe.Min.Y,
++		right = strip.Max.X - safe.Min.X,
++		bottom = strip.Max.Y - safe.Min.Y,
++	}
++end
++
+ --[[ What one px of offset inside `object` comes to on the screen: every UIScale
+      from it up to its ScreenGui, multiplied. The scale factor in a ScaleLayer,
+      1 straight on a ScreenGui, so the pieces below are measured right in
+@@ -380,9 +416,10 @@ function SafeArea.read(): Insets
+ 		return GuiService.TopbarInset
+ 	end)
+ 	if ok and typeof(rect) == "Rect" and rect.Height > 0 then
+-		top = rect.Max.Y / scale
+-		left = rect.Min.X / scale
+-		right = rect.Max.X / scale
++		local strip = freeStrip(rect.Width)
++		top = (if strip then strip.bottom else rect.Max.Y) / scale
++		left = (if strip then strip.left else rect.Min.X) / scale
++		right = (if strip then strip.right else rect.Max.X) / scale
+ 	else
+ 		top = GuiService:GetGuiInset().Y / scale
+ 	end
 diff --git a/src/client/UI/Season/GiftCard.lua b/src/client/UI/Season/GiftCard.lua
 new file mode 100644
 index 0000000..ee99b33
@@ -11924,10 +13026,10 @@ index 0000000..ee99b33
 +return GiftCard
 diff --git a/src/client/UI/Season/Lamp.lua b/src/client/UI/Season/Lamp.lua
 new file mode 100644
-index 0000000..d1be9db
+index 0000000..d33f0c2
 --- /dev/null
 +++ b/src/client/UI/Season/Lamp.lua
-@@ -0,0 +1,700 @@
+@@ -0,0 +1,719 @@
 +--!nonstrict
 +--[[
 +	Lamp — one street lamp of THE LONG NIGHT with everything that is about it: the house behind it, the post, the light it
@@ -12236,6 +13338,24 @@ index 0000000..d1be9db
 +
 +-- ── a paper on the string ───────────────────────────────────────────────────
 +
++--[[ The size a paper's words are set in, and whether they take two lines: a name that fits on one only in type too small
++     to be read, as on a phone. ]]
++local LEAST = 10
++local TWO_LINES = 9
++
++local function fit(text: string, wide: number, compact: boolean): (number, boolean)
++	local most = if compact then 14 else 16
++	local size = math.min(most, math.floor(most * (wide - 8) / ShopTag.width(text, most, FONT.Stencil)))
++	if size >= LEAST then
++		return size, false
++	end
++	return LEAST + 1, true
++end
++
++local function nameOf(gift: any): string
++	return (ThingPicture.words(gift.kind, gift.id, gift.amount))
++end
++
 +local function paper(self: any, gift: any, more: boolean, y: number, wide: number, tall: number)
 +	local spec = self.spec
 +	local button = Widgets.button(self.pivot, if more then "More" else "Gift")
@@ -12254,6 +13374,9 @@ index 0000000..d1be9db
 +
 +	local pad = if spec.compact then 5 else 7
 +	local line = if spec.compact then 17 else 20
++	if gift.kind ~= "Scrip" and select(2, fit(nameOf(gift), wide, spec.compact)) then
++		line += TWO_LINES
++	end
 +	local high = tall - 12 - line
 +	local window = box(sheet, "Window", SMITH.Rule, pad, 12, wide - pad * 2, high, 3)
 +	window.BackgroundTransparency = if gift.kind == "Charm" or gift.kind == "Scrip" then 0.45 else 1
@@ -12575,12 +13698,10 @@ index 0000000..d1be9db
 +		-- The picture says how many. Said again down here it would look like a price.
 +		text = "SCRIP"
 +	else
-+		text = (ThingPicture.words(gift.kind, gift.id, gift.amount))
++		text = nameOf(gift)
 +	end
-+	local most = if self.spec.compact then 14 else 16
-+	local ink = ShopTag.width(text, most, FONT.Stencil)
 +	tag.word.Text = text
-+	tag.word.TextSize = math.max(math.min(most, math.floor(most * (tag.wide - 8) / ink)), 10)
++	tag.word.TextSize, tag.word.TextWrapped = fit(text, tag.wide, self.spec.compact)
 +	tag.word.TextTruncate = Enum.TextTruncate.AtEnd
 +	tag.strip.BackgroundTransparency = if state == "waiting" then 0 else 1
 +	tag.word.TextColor3 = if state == "yours" then SMITH.InkSoft else SMITH.Ink
@@ -12630,10 +13751,10 @@ index 0000000..d1be9db
 +return Lamp
 diff --git a/src/client/UI/Season/Meter.lua b/src/client/UI/Season/Meter.lua
 new file mode 100644
-index 0000000..66677c1
+index 0000000..d49f1f2
 --- /dev/null
 +++ b/src/client/UI/Season/Meter.lua
-@@ -0,0 +1,268 @@
+@@ -0,0 +1,272 @@
 +--!nonstrict
 +--[[
 +	Meter — how far the street has got: LAMP 9 OF 30, and how much of the next one there is.
@@ -12693,14 +13814,18 @@ index 0000000..66677c1
 +	local left = endsAt - Workspace:GetServerTimeNow()
 +	if left <= 0 then
 +		return "IT IS OVER"
-+	elseif left < 3600 * 2 then
++	elseif left < 3600 then
 +		return "ENDS WITHIN THE HOUR"
++	elseif left < 3600 * 2 then
++		return "ENDS IN 1 HOUR"
 +	elseif left < 86400 * 2 then
 +		return string.format("ENDS IN %d HOURS", math.floor(left / 3600))
 +	elseif left < 86400 * 8 then
 +		return string.format("ENDS IN %d DAYS", math.floor(left / 86400))
 +	end
-+	local date = os.date("!*t", endsAt)
++	-- The last day somebody can play it, where they are: the season ends in the middle of the night in one place and on
++	-- the evening before in another.
++	local date = os.date("*t", endsAt - 1)
 +	return string.format("ENDS %s %d", MONTHS[date.month], date.day)
 +end
 +
@@ -15173,7 +16298,7 @@ index 0000000..145f6b6
 +return Ways
 diff --git a/src/client/UI/SeasonController.lua b/src/client/UI/SeasonController.lua
 new file mode 100644
-index 0000000..93669ba
+index 0000000..4fdc6fe
 --- /dev/null
 +++ b/src/client/UI/SeasonController.lua
 @@ -0,0 +1,1234 @@
@@ -15774,7 +16899,7 @@ index 0000000..93669ba
 +	ui.hasSheets = sheetsModule() ~= nil
 +
 +	-- ── the top: clear of Roblox's own buttons, and of the lobby's clock in the middle ──
-+	local bar, buttons = insets.top - edges.top, insets.left - edges.left
++	local bar, buttons = insets.top, insets.left
 +	ui.headTall = if low or narrow then 46 else 52
 +	ui.headTop = math.max(insets.titleSafeY, if narrow then bar + 4 else 8)
 +	local mid = ui.headTop + ui.headTall * 0.5
@@ -16532,7 +17657,7 @@ index 0000000..e362b61
 +
 +return SeasonWord
 diff --git a/src/client/UI/SettingsController.lua b/src/client/UI/SettingsController.lua
-index e95b100..056ff03 100644
+index e95b100..3a2e988 100644
 --- a/src/client/UI/SettingsController.lua
 +++ b/src/client/UI/SettingsController.lua
 @@ -66,6 +66,7 @@ local Workspace = game:GetService("Workspace")
@@ -16543,7 +17668,26 @@ index e95b100..056ff03 100644
  local GoreConfig = require(Shared.Config.GoreConfig)
  local Registry = require(Shared.Util.Registry)
  local Remotes = require(Shared.Net.Remotes)
-@@ -669,6 +670,7 @@ local COVERING_PANELS = {
+@@ -106,6 +107,9 @@ local PANEL_WIDTH = 620
+ local HEADER_HEIGHT = PANEL.HeaderHeight
+ local TAB_HEIGHT = if UserInputService.TouchEnabled then PANEL.TabHeightTouch else PANEL.TabHeight
+ local FOOTER_HEIGHT = PANEL.FooterHeight
++-- How far a finger reaches past a tab (Widgets.reach): to the first row, and into the header.
++local TAB_DOWN = 7
++local TAB_UP = if UserInputService.TouchEnabled then math.max(PANEL.Thumb - TAB_HEIGHT - TAB_DOWN, 0) else 0
+ 
+ local ROW_HEIGHT = PANEL.RowHeight
+ local ROW_HEIGHT_TOUCH = PANEL.RowHeightTouch
+@@ -124,6 +128,8 @@ local STEP_WIDTH_TOUCH = 52
+ local STEP_WIDTH_NARROW = 40
+ local STEP_GAP_TOUCH = LAYOUT.ElementGap * 2
+ local STEP_PLATE_INSET = 7
++-- And this far past its plate, into the space between the two.
++local STEP_REACH = 2
+ -- What is left beside them for the number.
+ local VALUE_WIDTH = 70
+ 
+@@ -669,6 +675,7 @@ local COVERING_PANELS = {
  	"ShopController",
  	"LoadoutController",
  	"InventoryController",
@@ -16551,7 +17695,15 @@ index e95b100..056ff03 100644
  	"GunsmithController",
  	"CareerController",
  	"PlayController",
-@@ -1379,8 +1381,11 @@ local function buildRow(definition: any, index: number): any
+@@ -1354,6 +1361,7 @@ local function buildRow(definition: any, index: number): any
+ 			step.AnchorPoint = Vector2.new(1, 0.5)
+ 			step.Position = UDim2.new(1, -offsetFromRight, 0.5, lift)
+ 			step.Size = UDim2.fromOffset(buttonWidth, buttonHeight)
++			Widgets.reach(step, 0, 0, STEP_REACH, STEP_REACH)
+ 			--[[ The plate is the button itself for a mouse, and a frame inside it
+ 			     for a thumb: see STEP_WIDTH_TOUCH. ]]
+ 			local plate: GuiObject = step
+@@ -1379,8 +1387,11 @@ local function buildRow(definition: any, index: number): any
  				if os.clock() - state.heldStepAt < HOLD_SETTLES then
  					return
  				end
@@ -16563,7 +17715,7 @@ index e95b100..056ff03 100644
  			rowTrove:connect(step.InputBegan, function(input: InputObject)
  				-- Not a finger that was scrolling the rows and ran over it. See TouchController's newButton.
  				if input.UserInputState ~= Enum.UserInputState.Begin then
-@@ -1412,6 +1417,8 @@ local function buildRow(definition: any, index: number): any
+@@ -1412,6 +1423,8 @@ local function buildRow(definition: any, index: number): any
  		     answer to "the player pressed the volume". Selection lands on the two
  		     step buttons instead, which is also what a controller wants. ]]
  		holder.Selectable = false
@@ -16572,7 +17724,7 @@ index e95b100..056ff03 100644
  	elseif definition.kind == "keybind" then
  		rowTrove:connect(holder.Activated, function()
  			beginCapture(row)
-@@ -1420,7 +1427,20 @@ local function buildRow(definition: any, index: number): any
+@@ -1420,7 +1433,20 @@ local function buildRow(definition: any, index: number): any
  		--[[ HOW TO PLAY comes up in front of this screen, which is still there after it. TAKE THE
  		     TOUR needs the menu, so this goes, or in a round the row says when it will come. ]]
  		rowTrove:connect(holder.Activated, function()
@@ -16594,7 +17746,7 @@ index e95b100..056ff03 100644
  				callController("BriefController", "openHowTo")
  				return
  			end
-@@ -1716,8 +1736,15 @@ end
+@@ -1716,8 +1742,15 @@ end
  
  -- All of them, on every device: a list with the next number stands over any with this one.
  function SettingsController:clearMarks(key: string)
@@ -16612,11 +17764,101 @@ index e95b100..056ff03 100644
  end
  
  --[[ Everything back to the shipped defaults, the keys with it. Applied through the
+@@ -1771,6 +1804,7 @@ local function buildTab(category: string, index: number, total: number)
+ 			UiSound.play(AudioConfig.UI.MenuHover)
+ 		end
+ 	end)
++	Widgets.reach(tab.button, TAB_UP, TAB_DOWN)
+ 	table.insert(tabs, tab)
+ end
+ 
+@@ -1801,6 +1835,8 @@ local function build()
+ 	for index, category in SettingsConfig.Categories do
+ 		buildTab(category, index, #SettingsConfig.Categories)
+ 	end
++	-- From the first row up, so CLOSE ends where the last tab begins.
++	Widgets.closeReach(chrome.close, math.min(HEADER_HEIGHT + 2 - TAB_UP, HEADER_HEIGHT))
+ 
+ 	list = Widgets.scroller(panel, "Rows")
+ 	placeList(0)
+@@ -1823,6 +1859,8 @@ local function build()
+ 	reset.AnchorPoint = Vector2.new(1, 1)
+ 	reset.Position = UDim2.new(1, -LAYOUT.PanelPadding, 1, 0)
+ 	reset.Size = UDim2.fromOffset(140, FOOTER_HEIGHT)
++	-- Down over the edge of the panel: over it is the last row.
++	Widgets.reach(reset, 0, math.max(PANEL.Thumb - FOOTER_HEIGHT, 0))
+ 	Widgets.round(reset, SHAPE.Row)
+ 	local resetLabel = Widgets.label(reset, "Label", FONT.Body, TEXT.Small, COLOR.TextDim)
+ 	resetLabel.Size = UDim2.fromScale(1, 1)
 diff --git a/src/client/UI/ShopController.lua b/src/client/UI/ShopController.lua
-index 76c3180..77796f6 100644
+index 76c3180..8241937 100644
 --- a/src/client/UI/ShopController.lua
 +++ b/src/client/UI/ShopController.lua
-@@ -1527,6 +1527,8 @@ function ShopController:open(category: string?, itemId: string?)
+@@ -1104,6 +1104,9 @@ local function buildTab(category: string, index: number, total: number)
+ 			renderCategory(category)
+ 		end
+ 	end)
++	-- As far up as down: to the first shelf, and to the foot of the line with the title.
++	local reach = math.max(PANEL.Thumb - TAB_HEIGHT, 0) / 2
++	Widgets.reach(tab.button, reach, reach)
+ 	table.insert(tabs, tab)
+ end
+ 
+@@ -1231,9 +1234,11 @@ local function build()
+ 	ui.title.Text = "SHOP"
+ 
+ 	ui.close = Widgets.button(front, "Close")
+-	ui.close.BackgroundColor3 = COLOR.Background
+-	ui.close.BackgroundTransparency = 0.35
+-	local closeEdge = Widgets.edge(ui.close, SHAPE.Row)
++	Widgets.round(ui.close, SHAPE.Row)
++	ui.closeFace = Widgets.face(ui.close)
++	ui.closeFace.BackgroundColor3 = COLOR.Background
++	ui.closeFace.BackgroundTransparency = 0.35
++	local closeEdge = Widgets.edge(ui.closeFace, SHAPE.Row)
+ 	Widgets.outlineHover(trove, ui.close, closeEdge)
+ 	ui.closeLabel = Widgets.label(ui.close, "Label", FONT.Heading, TEXT.Body, COLOR.TextPrimary)
+ 	ui.closeLabel.Size = UDim2.fromScale(1, 1)
+@@ -1294,7 +1299,7 @@ local function layout()
+ 	if wide <= 0 or tall <= 0 then
+ 		return
+ 	end
+-	local insets, edges = SafeArea.read(), SafeArea.edges()
++	local insets = SafeArea.read()
+ 	local compact = tall < SHOP.Compact
+ 	ui.compact = compact
+ 	local side = math.max(if compact then 12 else math.clamp(wide * 0.022, 20, 40), insets.titleSafeX)
+@@ -1302,8 +1307,8 @@ local function layout()
+ 	local right = wide - side
+ 
+ 	-- ── the top ──
+-	-- Clear of Roblox's own buttons, which both of these are measured from the glass.
+-	local bar, buttons = insets.top - edges.top, insets.left - edges.left
++	-- Clear of Roblox's own buttons.
++	local bar, buttons = insets.top, insets.left
+ 	local header = math.max(if compact then 64 else 84, bar + 4)
+ 	local titleSize = if compact then 32 else 46
+ 	ui.title.TextSize = titleSize
+@@ -1313,6 +1318,7 @@ local function layout()
+ 	local closeWide, closeTall = if compact then 88 else 108, if compact then 48 else 46
+ 	ui.close.Position = UDim2.fromOffset(right - closeWide, (header - closeTall) * 0.5)
+ 	ui.close.Size = UDim2.fromOffset(closeWide, closeTall)
++	Widgets.reach(ui.close, math.max(PANEL.Thumb - closeTall, 0), 0)
+ 	local moneyRight = right - closeWide - (if compact then 14 else 26)
+ 	local money = if compact then 28 else 42
+ 	ui.balance.TextSize = money
+@@ -1458,8 +1464,8 @@ local function refreshClose()
+ 	local waiting = Covering.voteWaiting()
+ 	ui.closeLabel.Text = if waiting then "VOTE NOW" else "CLOSE"
+ 	ui.closeLabel.TextColor3 = if waiting then COLOR.Background else COLOR.TextPrimary
+-	ui.close.BackgroundColor3 = if waiting then COLOR.Accent else COLOR.Background
+-	ui.close.BackgroundTransparency = if waiting then 0 else 0.35
++	ui.closeFace.BackgroundColor3 = if waiting then COLOR.Accent else COLOR.Background
++	ui.closeFace.BackgroundTransparency = if waiting then 0 else 0.35
+ end
+ 
+ -- ── public API ──────────────────────────────────────────────────────────────
+@@ -1527,6 +1533,8 @@ function ShopController:open(category: string?, itemId: string?)
  		     somehow already up would silently ignore the request. ]]
  		renderCategory(state.category)
  		focusItem()
@@ -18127,7 +19369,7 @@ index 22855d1..066042e 100644
  		shut = false
  		-- Never on a beat: a blink that comes like a clock is a lamp.
 diff --git a/src/client/UI/TourSpot.lua b/src/client/UI/TourSpot.lua
-index 371cc7e..29a1e01 100644
+index 371cc7e..6bea2ea 100644
 --- a/src/client/UI/TourSpot.lua
 +++ b/src/client/UI/TourSpot.lua
 @@ -209,6 +209,8 @@ function TourSpot.new(): any
@@ -18139,6 +19381,23 @@ index 371cc7e..29a1e01 100644
  		side.Selectable = false
  		side.Activated:Connect(function()
  			self.nudge = self.clock
+@@ -677,13 +679,13 @@ function TourSpot.step(self: any, dt: number): boolean
+ 		self.placed, self.clocked = target or false, clock
+ 		local room = self:room()
+ 		local avoid: { Rect } = {}
+-		local insets, edges = SafeArea.read(), SafeArea.edges()
++		local insets = SafeArea.read()
+ 		if insets.top > 0 and insets.left > 0 then
+ 			table.insert(avoid, {
+ 				left = 0,
+ 				top = 0,
+-				right = insets.left - edges.left + 6,
+-				bottom = insets.top - edges.top + 4,
++				right = insets.left + 6,
++				bottom = insets.top + 4,
+ 			})
+ 		end
+ 		local way = self:measure(self.way)
 diff --git a/src/client/UI/UiSound.lua b/src/client/UI/UiSound.lua
 index 1953248..82df2fc 100644
 --- a/src/client/UI/UiSound.lua
@@ -18313,7 +19572,7 @@ index 394c733..b30d7de 100644
  	p.title.TextTransparency = 1
  	local line = string.upper(subtitle)
 diff --git a/src/client/UI/Widgets.lua b/src/client/UI/Widgets.lua
-index c96789f..983ce37 100644
+index c96789f..53679ea 100644
 --- a/src/client/UI/Widgets.lua
 +++ b/src/client/UI/Widgets.lua
 @@ -132,10 +132,14 @@ function Widgets.outlined(label: TextLabel, transparency: number?): TextLabel
@@ -18528,7 +19787,78 @@ index c96789f..983ce37 100644
  --[[
  	A full-screen click-eater.
  
-@@ -1244,6 +1430,10 @@ function Widgets.outlineHover(trove: any, button: GuiButton, stroke: UIStroke)
+@@ -1026,6 +1212,7 @@ function Widgets.panel(
+ 	closeLabel.Text = CLOSE_WORD
+ 	Widgets.hover(trove, close, closeLabel)
+ 	trove:connect(close.Activated, onClose)
++	Widgets.closeReach(close, PANEL.HeaderHeight)
+ 
+ 	--[[ A line of light, gone before it gets to either side, so it never meets the
+ 	     round line of the panel. ]]
+@@ -1037,6 +1224,53 @@ function Widgets.panel(
+ 	return { scrim = scrim, frame = frame, title = title, close = close, rule = rule }
+ end
+ 
++--[[
++	What a finger can press is larger than what is drawn: `up`, `down`, `left` and
++	`right` are how far it reaches past the drawing. The drawing stays where it is,
++	because all that is on the button is held in by as much (UIPadding). So the button
++	itself has to be clear, and its face, if it has one, a piece in it: Widgets.face.
++
++	For a button that has just been given its place and its size, and only on glass that
++	can be touched. A mouse on such a glass has the same large buttons and never knows.
++]]
++function Widgets.reach(button: GuiObject, up: number, down: number, left: number?, right: number?)
++	if not UserInputService.TouchEnabled or PANEL.Thumb <= 0 then
++		return
++	end
++	local west, east = left or 0, right or 0
++	local anchor = button.AnchorPoint
++	button.Position += UDim2.fromOffset(anchor.X * (west + east) - west, anchor.Y * (up + down) - up)
++	button.Size += UDim2.fromOffset(west + east, up + down)
++	local held = button:FindFirstChild("Reach") :: UIPadding?
++	if not held then
++		held = Instance.new("UIPadding")
++		held.Name = "Reach"
++		held.Parent = button
++	end
++	held.PaddingTop, held.PaddingBottom = UDim.new(0, up), UDim.new(0, down)
++	held.PaddingLeft, held.PaddingRight = UDim.new(0, west), UDim.new(0, east)
++end
++
++-- What is drawn of a button that is itself clear: as large as it is, less how far it reaches. Made before its words.
++function Widgets.face(button: GuiButton): Frame
++	local face = Widgets.frame(button, "Face")
++	face.Size = UDim2.fromScale(1, 1)
++	Widgets.downOn(button, face)
++	return face
++end
++
++--[[ CLOSE of a panel: it reaches up, over the edge of the panel, where nothing else is and a press closes it
++     anyway. `foot` is where it ends, which is the header's unless something under it needs the room. ]]
++function Widgets.closeReach(close: TextButton, foot: number)
++	close.Position = UDim2.new(1, -LAYOUT.PanelPadding, 0, 0)
++	close.Size = UDim2.fromOffset(PANEL.CloseWidth, foot)
++	Widgets.reach(close, math.max(PANEL.Thumb - foot, 0), 0)
++	local label = close:FindFirstChild("Label")
++	if label and label:IsA("TextLabel") then
++		label.Size = UDim2.new(1, 0, 0, PANEL.HeaderHeight)
++	end
++end
++
+ --[[
+ 	CLOSE for a thumb: it reaches a little below the header, where a board or a page has
+ 	nothing to press, because the header is 33 real pixels of a phone. The word stays
+@@ -1045,7 +1279,7 @@ end
+ local THUMB = 60
+ 
+ function Widgets.thumbClose(close: TextButton, touch: boolean)
+-	close.Size = UDim2.fromOffset(PANEL.CloseWidth, if touch then THUMB else PANEL.HeaderHeight)
++	Widgets.closeReach(close, if touch then THUMB else PANEL.HeaderHeight)
+ 	local label = close:FindFirstChild("Label")
+ 	if label and label:IsA("TextLabel") then
+ 		label.Size = UDim2.new(1, 0, 0, PANEL.HeaderHeight)
+@@ -1244,6 +1478,10 @@ function Widgets.outlineHover(trove: any, button: GuiButton, stroke: UIStroke)
  	trove:connect(button.MouseLeave, function()
  		stroke.Color = COLOR.Border
  	end)
@@ -20913,7 +22243,7 @@ index 0000000..0285318
 +
 +return table.freeze(PlayerText)
 diff --git a/src/server/Economy/ProfileService.lua b/src/server/Economy/ProfileService.lua
-index 7a68fbb..a3c0b11 100644
+index 7a68fbb..8ffd212 100644
 --- a/src/server/Economy/ProfileService.lua
 +++ b/src/server/Economy/ProfileService.lua
 @@ -77,6 +77,12 @@
@@ -21562,13 +22892,13 @@ index 7a68fbb..a3c0b11 100644
 +	markChanged(player, profile, true)
 +end
 +
-+--[[ The lamp somebody has pressed, or why it is not to be had, in one word: "notready", "over" (there is no season
-+     now), "unknown" (no such lamp), "dark" (not lit yet). ]]
++--[[ The lamp somebody has pressed, or why it is not to be had, in one word: "notready", "early" (the season is still
++     to come), "over" (there is none now), "unknown" (no such lamp), "dark" (not lit yet). ]]
 +local function lampFor(profile: Profile?, lamp: any): (SeasonConfig.Lamp?, string?)
 +	if not profile then
 +		return nil, "notready"
 +	elseif not SeasonConfig.isOn(os.time()) then
-+		return nil, "over"
++		return nil, if os.time() < SeasonConfig.StartsAt then "early" else "over"
 +	elseif typeof(lamp) ~= "number" or not SeasonConfig.Lamps[lamp] then
 +		return nil, "unknown"
 +	elseif lamp > SeasonConfig.litBy(seasonNow(profile).watts) then
@@ -21963,10 +23293,10 @@ index 4262875..fce9e29 100644
  function ProgressionService:start()
 diff --git a/src/server/Economy/SeasonService.lua b/src/server/Economy/SeasonService.lua
 new file mode 100644
-index 0000000..dc79176
+index 0000000..0ecee1d
 --- /dev/null
 +++ b/src/server/Economy/SeasonService.lua
-@@ -0,0 +1,509 @@
+@@ -0,0 +1,510 @@
 +--!nonstrict
 +--[[
 +	SeasonService — THE LONG NIGHT on the server: what lights the lamps, and who may take what lies under them.
@@ -22027,6 +23357,7 @@ index 0000000..dc79176
 +local REASON = table.freeze({
 +	notready = "YOUR PROFILE IS STILL LOADING",
 +	over = "THE LONG NIGHT IS OVER",
++	early = "IT HAS NOT BEGUN YET",
 +	dark = "LIGHT THIS LAMP FIRST",
 +	taken = "YOU HAVE THIS ALREADY",
 +	owned = "THIS IS YOURS ALREADY",
@@ -32293,7 +33624,7 @@ index 0716ad7..f224213 100644
  			return string.format("%d:%02d:%02d", v // 3600, v % 3600 // 60, v % 60)
  		end
 diff --git a/src/shared/Config/SeasonConfig.lua b/src/shared/Config/SeasonConfig.lua
-index 8556586..bf26a7e 100644
+index 8556586..678a845 100644
 --- a/src/shared/Config/SeasonConfig.lua
 +++ b/src/shared/Config/SeasonConfig.lua
 @@ -23,8 +23,8 @@ local SeasonConfig = {}
@@ -32302,7 +33633,7 @@ index 8556586..bf26a7e 100644
  SeasonConfig.Id = "LongNight1"
 --- os.time() of the first second, UTC. 0: no season.
 -SeasonConfig.StartsAt = 0
-+-- os.time() of the first second, UTC: Monday, December 28, 2026. It ends on Monday, February 22, 2027. 0: no season.
++-- os.time() of the first second, UTC: Monday, December 28, 2026. It ends on Monday, February 22, 2027, 00:00 UTC. 0: no season.
 +SeasonConfig.StartsAt = 1798416000
  -- At least so many. It ends on the first Monday, 00:00 UTC, after them, when the weekly orders turn over as well.
  SeasonConfig.Weeks = 8
@@ -32608,10 +33939,23 @@ index ffa9a60..649e714 100644
  	-- For somebody a round took out of the middle of the tour, or before they had begun it.
  	rest = "SHOW ME THE REST",
 diff --git a/src/shared/Config/UITheme.lua b/src/shared/Config/UITheme.lua
-index 66ebab8..7ec2a4d 100644
+index 66ebab8..16a4c69 100644
 --- a/src/shared/Config/UITheme.lua
 +++ b/src/shared/Config/UITheme.lua
-@@ -734,6 +734,28 @@ UITheme.Panel = table.freeze({
+@@ -705,6 +705,12 @@ UITheme.Panel = table.freeze({
+ 	     a gun without a question. ]]
+ 	TabHeight = 30,
+ 	TabHeightTouch = 44,
++	-- What a finger needs either way: 42 points on the smallest phone, where a reference pixel is three quarters
++	-- of one. What is drawn smaller is pressed as if it were this large (Widgets.reach). 0 leaves it as it is drawn.
++	Thumb = 56,
++	-- A card that comes by itself looks for a place that is free, where the glass is touched (UI/FreeSpot). Off: at
++	-- the top in the middle, whatever is there.
++	StepAside = true,
+ 	FooterHeight = 40,
+ 	CloseWidth = 84,
+ 
+@@ -734,6 +740,28 @@ UITheme.Panel = table.freeze({
  	     and seeing some of it is how a player knows the thing is a panel and that
  	     clicking outside will close it. ]]
  	HeightScale = 0.86,
@@ -32640,7 +33984,7 @@ index 66ebab8..7ec2a4d 100644
  })
  
  -- ── Crosshair ───────────────────────────────────────────────────────────────
-@@ -1616,6 +1638,20 @@ UITheme.Reveal = table.freeze({
+@@ -1616,6 +1644,20 @@ UITheme.Reveal = table.freeze({
  	CompactNameWidth = 0.40,
  	CompactButtonHeight = 56,
  	CompactDockX = 0.58,
@@ -34025,10 +35369,10 @@ index 85356b9..79c3826 100644
  		and findFolder(root, DestructionConfig.Destructible.FolderName)
 diff --git a/tests/rig/README.md b/tests/rig/README.md
 new file mode 100644
-index 0000000..b7f1512
+index 0000000..d12cf40
 --- /dev/null
 +++ b/tests/rig/README.md
-@@ -0,0 +1,498 @@
+@@ -0,0 +1,506 @@
 +# The test engine
 +
 +What stands in for Roblox when there is no Studio: the game runs in it unmodified, on a clock that is only counted. `core/` is what both sides share.
@@ -34191,6 +35535,7 @@ index 0000000..b7f1512
 +| `walls_refused` | what the server says to a press that cannot be: through a wall (twice, and then it gives in), from too far off, with a defibrillator and nobody under it, for a hold that a hit or a few steps broke off |
 +| `watts_round` | THE LONG NIGHT on the whole server: a round lights what SeasonConfig says it does, the first of a day pays more and only once, whoever did nothing has nothing, the gifts are taken over the real remotes, and a server that restarts knows all of it |
 +| `watts_switch` | FL_DebugTest "Season:<watts>" in a Studio: a street to look at with no season in the game, gifts taken and bought with it, a whole round on it, and all of it gone with "Season:off" and never in the store |
++| `fix_season_early` | a gift pressed before THE LONG NIGHT begins is answered with IT HAS NOT BEGUN YET, one after it with THE LONG NIGHT IS OVER, and one while it is on is given |
 +
 +Those that end in `_off` want a copy of the project in which the part is switched off in its config.
 +
@@ -34396,6 +35741,10 @@ index 0000000..b7f1512
 +| `att_wire_won` | a round of Classic that is won, as the server says it: the results, and with them the lobby's clock, which runs for the vote and the next round from that moment on |
 +| `award_bench` | the street's paints and charms in the drawers of the workbench: LAMP 12 in place of a level and a price, four pages of paint, THE STREET as the way there from the menu and only words in a round; and nothing without a season |
 +| `award_card` | the card after a round, with THE LONG NIGHT and without: which words it says where, that the lamp goes on after the XP has counted, that all of it leaves when the card always left, and that without a season it is the card it was |
++| `fix_thumbs` | what a thumb presses in a round and what Roblox's bar leaves free: the pause button is 44 points and drawn as before, the bar is read one way (also with topbar=safe), nothing shows through the list of PAUSE, and a press on another loadout asks for no keys |
++| `fix_cards_aside` | an invitation on the menu and on every page of a phone lies on no way out and on no clock, and < BACK and CLOSE work with it there; IN YOUR INVENTORY is gone after four seconds and covers no button (run with boot=0) |
++| `fix_thumbs_cards` | cards that come by themselves at the worst moment: a page opened while an invitation is still coming down, a second one to the same page, and an invitation, a line of the party, a badge and IN YOUR INVENTORY together, which do not lie on each other on a phone (run with boot=0) |
++| `fix_name_keys` | NAME at the workbench under a finger: the first press brings the keys, and pressing twice leaves them there |
 +| `award_inventory` | what THE LONG NIGHT has to do with INVENTORY: LAMP 12 in place of a level and a price, the way to THE STREET, the shelf for flashlights, the names among the callsigns; and nothing of it without a season. who=new, who=all as in inventory_base. page=<key> for one page's pictures alone |
 +| `award_kit` | what the scenes about the card after a round and about the season's things have in common |
 +| `award_light` | one's own flashlight in another color: the beam and the light on the hands take it at once, as bright on a wall as the plain one, through a round, with an id nobody knows, and off again |
@@ -34453,6 +35802,9 @@ index 0000000..b7f1512
 +| `stages_results` | the team's line under the table of a Classic round (UI/TeamLine): the sums of the rows above it and the radio's jobs, clear of PLAY AGAIN and of the award card, not on a phone, not alone, not in Versus, and with eight names only where there is still room |
 +| `stages_rows` | the two new bests on INVENTORY's RECORDS: both rows are there, whole, with what the profile says, and with a line instead of a number for somebody who has none yet |
 +| `street_base` | what the scenes of THE STREET begin with: a season that began three days ago, the client in the menu, and a server that answers what the page asks for |
++| `street_ends` | what the plate on THE STREET says about the end of the season, from eight days to the last minute, and that it names the last day on the player's own calendar (put TZ=America/Chicago in front of the command) |
++| `fix_notices` | two or three lines that come in the same second: every piece of news is up long enough to be read, a warning waits for nothing, and what it cut short comes back after it |
++| `fix_long_words` | words that something small lay on, or that were cut: the papers under the lamps before and after they are taken, NEW on every tile of INVENTORY, sixteen wide letters on a gun's tag (run with boot=0) |
 +| `street_look` | pictures of THE STREET as somebody finds it, after its lamps have gone on (run with boot=0 draw=1). watts, scrip, taken and bought as in street_base. at=9 opens it at a lamp, more=1 at the second paper of it, menu=1 takes a picture of the menu's row as well, early=0.9 one in the middle of the lamps going on |
 +| `street_missions` | the second tab of THE STREET |
 +| `street_off` | no season: the menu's row, SETTINGS and everything else is what it was before there was a street |
@@ -69707,6 +71059,46 @@ index 0000000..caa261c
 +		S.expect(Progression.getQuest("firstmatch") ~= nil, "a day that was begun with it on is forgotten")
 +	end,
 +}
+diff --git a/tests/rig/scenarios/fix_season_early.luau b/tests/rig/scenarios/fix_season_early.luau
+new file mode 100644
+index 0000000..02fd5af
+--- /dev/null
++++ b/tests/rig/scenarios/fix_season_early.luau
+@@ -0,0 +1,34 @@
++--[[
++	fix_season_early — a gift pressed before THE LONG NIGHT begins is answered with IT HAS NOT BEGUN YET, one after it
++	with THE LONG NIGHT IS OVER, and one while it is on is given. What is moved is the day the season begins.
++]]
++return {
++	seconds = 200,
++	config = { season = 3 },
++	run = function(S)
++		local Season = S.lib("Config/SeasonConfig")
++		local ana = S.round({ map = "Crossroads", mode = "Classic", players = 1 })[1]
++		S.wait(2)
++		local today, DAY = Season.StartsAt + 3 * 86400, 86400
++		local function press(startsAt: number): any
++			Season.StartsAt = startsAt
++			ana.fire("TakeGift", 1)
++			S.wait(0.6)
++			return ana.last.GiftTaken and ana.last.GiftTaken[1] or {}
++		end
++		local early = press(today + DAY)
++		S.expect(
++			early.ok == false and early.reason == "IT HAS NOT BEGUN YET",
++			"before: %s",
++			tostring(early.reason)
++		)
++		local over = press(today - 200 * DAY)
++		S.expect(
++			over.ok == false and over.reason == "THE LONG NIGHT IS OVER",
++			"after: %s",
++			tostring(over.reason)
++		)
++		local on = press(today - 3 * DAY)
++		S.expect(on.ok == true, "while it is on: %s", tostring(on.reason))
++	end,
++}
 diff --git a/tests/rig/scenarios/hardness_alone.luau b/tests/rig/scenarios/hardness_alone.luau
 index a876c08..a2e4071 100644
 --- a/tests/rig/scenarios/hardness_alone.luau
@@ -77694,10 +79086,10 @@ index 0000000..1669cb9
 +}
 diff --git a/tests/rig/scenarios/watts_switch.luau b/tests/rig/scenarios/watts_switch.luau
 new file mode 100644
-index 0000000..1fcd200
+index 0000000..21e13a1
 --- /dev/null
 +++ b/tests/rig/scenarios/watts_switch.luau
-@@ -0,0 +1,89 @@
+@@ -0,0 +1,92 @@
 +--[[
 +	watts_switch — FL_DebugTest "Season:<watts>" in a Studio: a street to look at with no season in the game, gifts taken
 +	and bought with it, a whole round on it, and all of it gone with "Season:off" and never in the store.
@@ -77720,6 +79112,8 @@ index 0000000..1fcd200
 +		local profiles = S.service("ProfileService")
 +		profiles:addScrip(ana.player, 10)
 +		local scrip = profiles:getScrip(ana.player)
++		-- The day the real season begins, which "off" gives back. (The engine's clock is before it.)
++		local begins = S.lib("Config/SeasonConfig").StartsAt
 +		S.attr("FL_DebugTest", "Season:lots")
 +		S.wait(1)
 +		S.expect(S.printed("Season takes a number of watts", 0) ~= nil, "nonsense is refused with a word")
@@ -77770,7 +79164,8 @@ index 0000000..1fcd200
 +		S.attr("FL_DebugTest", "Season:off")
 +		S.wait(1)
 +		S.expect(
-+			ana.last.ProgressionSynced[1].season == nil and ana.last.ProgressionSynced[1].seasonStartsAt == 0,
++			ana.last.ProgressionSynced[1].season == nil
++				and ana.last.ProgressionSynced[1].seasonStartsAt == begins,
 +			"no season again"
 +		)
 +		S.expect(
@@ -80154,7 +81549,7 @@ index 0000000..57b4caf
 +end
 diff --git a/tests/rig/scenes/att_pages_over.luau b/tests/rig/scenes/att_pages_over.luau
 new file mode 100644
-index 0000000..ba45212
+index 0000000..c562642
 --- /dev/null
 +++ b/tests/rig/scenes/att_pages_over.luau
 @@ -0,0 +1,142 @@
@@ -80242,7 +81637,7 @@ index 0000000..ba45212
 +		end
 +		if it:isOpen() then
 +			gui = gui or playerGui:FindFirstChild(page[2])
-+			-- An invitation asks for an answer, and on a phone it lies on < BACK until it has one.
++			-- An invitation asks for an answer, and it takes the first press until it has one.
 +			if come[1] == "invitation" and not DEVICE.pad then
 +				local before = #sent
 +				tap(playerGui.FL_PartyInvite:FindFirstChild("NotNow", true))
@@ -86936,6 +88331,771 @@ index 0000000..1c59c7d
 +		)
 +	end
 +end
+diff --git a/tests/rig/scenes/fix_cards_aside.luau b/tests/rig/scenes/fix_cards_aside.luau
+new file mode 100644
+index 0000000..d94fedf
+--- /dev/null
++++ b/tests/rig/scenes/fix_cards_aside.luau
+@@ -0,0 +1,158 @@
++--[[
++	fix_cards_aside — a card that comes by itself and the page it comes to. On a phone an invitation to a party lies on
++	no way out, on no button of Roblox and on no lobby clock, on the menu and on every page: < BACK and CLOSE are pressed
++	with it on the screen. JOIN and NOT NOW are a thumb large and on the glass. Everywhere IN YOUR INVENTORY is gone
++	after four seconds, and where the glass is touched it covers nothing that is pressed.
++
++	Run with boot=0, as everything of THE STREET is: the season begins before the game does.
++]]
++
++local B = loadchunk(readfile(CFG.here .. "/street_base.luau"), "=street_base")()
++boot()
++Registry, PA = require(moduleAt("shared/Util/Registry")), require(moduleAt("shared/Net/Attributes")).Player
++guns()
++B.begin()
++local PHONE = DEVICE.touch and DEVICE.h < 500
++local OUT = { Back = true, Close = true }
++
++local function invite(by)
++	hear("PartyState", {
++		inParty = false,
++		host = "",
++		members = {},
++		ready = {},
++		invited = {},
++		mode = if by then "Classic" else "",
++		code = "",
++		invitedBy = by or "",
++	})
++end
++local function rect(object)
++	local x, y, w, h = absolute(object)
++	return { x, y, x + w, y + h }
++end
++local function over(a, b): boolean
++	return a[1] < b[3] - 0.5 and b[1] < a[3] - 0.5 and a[2] < b[4] - 0.5 and b[2] < a[4] - 0.5
++end
++
++local card = playerGui.FL_PartyInvite
++local function asked(screen, tag: string)
++	invite("Moth")
++	run(1.2)
++	local frame = card:FindFirstChild("Join", true).Parent
++	if not expect(card.Enabled and frame.Visible, "%s: the invitation is there", tag) then
++		return
++	end
++	SHOT(tag)
++	checkFingers(card, tag .. ", invitation")
++	-- (Upright the game is not laid out: it asks Roblox to stay sideways.)
++	if DEVICE.w > DEVICE.h then
++		checkGlass(card, tag .. ", invitation")
++	end
++	if not PHONE then
++		return
++	end
++	local mine = rect(frame)
++	for _, entry in buttons(screen) do
++		if OUT[entry.object.Name] then
++			expect(not over(mine, entry.rect), "%s: the invitation lies on %s", tag, entry.object.Name)
++		end
++	end
++end
++
++asked(playerGui.FL_MainMenu, "menu")
++invite()
++run(0.5)
++for _, page in
++	{
++		{ "Season", "FL_Season" },
++		{ "Inventory", "FL_Inventory" },
++		{ "Shop", "FL_Shop" },
++		{ "AbilityPanel", "FL_Abilities_Panel" },
++		{ "Career", "FL_Career" },
++		{ "Leaderboard", "FL_Leaderboard" },
++		{ "Settings", "FL_Settings" },
++		{ "Gunsmith", "FL_Gunsmith" },
++	}
++do
++	local panel, screen = Registry.find(page[1] .. "Controller"), playerGui:FindFirstChild(page[2])
++	panel:open()
++	run(2)
++	asked(screen, page[1])
++	if PHONE then
++		local out = screen:FindFirstChild("Back", true) or screen:FindFirstChild("Close", true)
++		tap(out)
++		run(1.5)
++		expect(not panel:isOpen(), "%s: the way out works with an invitation there", page[1])
++	end
++	invite()
++	run(0.3)
++	if panel:isOpen() then
++		panel:close()
++	end
++	run(1)
++end
++
++-- With the lobby counting over an open page as well: the clock, the invitation and the way back, all three.
++if PHONE then
++	local inv = Registry.find("InventoryController")
++	inv:open("Loadout")
++	hear("LobbyStateChanged", {
++		mode = "Classic",
++		countdown = 60,
++		endsAt = workspace:GetServerTimeNow() + 60,
++		players = 1,
++		starring = {},
++		maxPlayers = 8,
++		canStart = true,
++		awaitingChoice = false,
++		inProgress = false,
++		waveIndex = 0,
++		joinable = true,
++		pickedBy = "",
++	})
++	run(1.5)
++	local clock = playerGui:FindFirstChild("FL_LobbyClock")
++	if expect(clock and clock.Enabled, "the lobby's clock is over the page") then
++		asked(playerGui.FL_Inventory, "clock")
++		local mine = rect(card:FindFirstChild("Join", true).Parent)
++		local chip = rect(clock:FindFirstChild("Chip", true))
++		expect(not over(mine, chip), "the invitation lies on the lobby's clock")
++	end
++	invite()
++	inv:close()
++	hear("LobbyStateChanged", {
++		mode = "Classic",
++		countdown = 0,
++		endsAt = 0,
++		players = 1,
++		starring = {},
++		maxPlayers = 8,
++		awaitingChoice = true,
++	})
++	run(1)
++end
++
++local note = playerGui.FL_InventoryNote
++local own = require(moduleAt("client/UI/Inventory/Own"))
++for _, over_ in { "menu", "Shop" } do
++	local shop = Registry.find("ShopController")
++	if over_ == "Shop" then
++		shop:open()
++		run(1.5)
++	end
++	own.arrived:fire("Weapons", { "M4A1" }, false)
++	run(1)
++	if expect(note.Enabled, "%s: the line says where the gun is", over_) then
++		SHOT(over_ .. "_note")
++		local mine = rect(note:FindFirstChild("Go", true))
++		if DEVICE.touch then
++			for _, entry in buttons(if over_ == "Shop" then playerGui.FL_Shop else playerGui.FL_MainMenu) do
++				expect(not over(mine, entry.rect), "%s: the line lies on %s", over_, entry.object.Name)
++			end
++		end
++		run(3.6)
++		expect(not note.Enabled, "%s: and it is gone after four seconds", over_)
++	end
++	run(4)
++end
+diff --git a/tests/rig/scenes/fix_long_words.luau b/tests/rig/scenes/fix_long_words.luau
+new file mode 100644
+index 0000000..df17133
+--- /dev/null
++++ b/tests/rig/scenes/fix_long_words.luau
+@@ -0,0 +1,181 @@
++--[[
++	fix_long_words — words that something small lay on, or that were cut:
++	every paper on THE STREET says the whole of what lies under its lamp, on a phone as well, before and after it is
++	taken; NEW on a tile of INVENTORY lies on no word of that tile, whatever is new; a gun with a name of sixteen wide
++	letters stays on its tag. (Run with boot=0. list=1 prints every paper.)
++]]
++local X = CFG.extra
++local B = loadchunk(readfile(CFG.here .. "/street_base.luau"), "=street_base")()
++boot()
++Registry, PA = require(moduleAt("shared/Util/Registry")), require(moduleAt("shared/Net/Attributes")).Player
++local ShopTag = require(moduleAt("client/UI/ShopTag"))
++local FONT = require(moduleAt("shared/Config/UITheme")).Font
++local Season = B.Season
++
++-- ── THE STREET ──────────────────────────────────────────────────────────────
++B.begin()
++B.press(B.menu:spot("Season")[1])
++run(1)
++
++local function papers(when: string)
++	local cut, count = {}, 0
++	for lamp = 1, #Season.Lamps do
++		-- (Only the lamps near the one that is picked are there.)
++		B.page:open(lamp)
++		run(0.2)
++		for _, more in { false, true } do
++			local paper = B.paper(lamp, more)
++			local word = paper and paper.Paper:FindFirstChild("Word")
++			if word and word.Text ~= "" then
++				count += 1
++				local size, across = word.TextSize, word.Size.X.Offset
++				local wide, tall, lines = ShopTag.width(word.Text, size, FONT.Stencil), size * 1.1, 1
++				if word.TextWrapped then
++					-- Line by line, as they are broken.
++					local line, widest = "", 0
++					lines = 1
++					for piece in string.gmatch(word.Text, "%S+") do
++						local longer = if line == "" then piece else line .. " " .. piece
++						if ShopTag.width(longer, size, FONT.Stencil) > across then
++							lines += 1
++							longer = piece
++						end
++						line = longer
++						widest = math.max(widest, ShopTag.width(line, size, FONT.Stencil))
++					end
++					wide, tall = widest, lines * size * 1.1
++				end
++				if X.list then
++					print(when, lamp, more, word.Text, size, math.floor(wide), across, lines)
++				end
++				if wide > across or tall > word.Size.Y.Offset + 2 or size < 10 then
++					table.insert(
++						cut,
++						string.format(
++							"%s (%d of %d, %d of %d, size %d)",
++							word.Text,
++							wide,
++							across,
++							tall,
++							word.Size.Y.Offset,
++							size
++						)
++					)
++				end
++			end
++		end
++	end
++	expect(count >= 40, "%s: the papers were looked at: %d", when, count)
++	expect(#cut == 0, "%s: papers that cut their words: %s", when, table.concat(cut, ", "))
++end
++papers("before")
++B.watts = 3840
++B.taken, B.bought = 0, 0
++for lamp, each in Season.Lamps do
++	B.taken = Season.with(B.taken, lamp)
++	if each.more then
++		B.bought = Season.with(B.bought, lamp)
++	end
++end
++B.sync()
++run(1)
++papers("after")
++B.page:open(26)
++run(1)
++SHOT("street")
++B.page:close()
++run(1)
++
++-- ── INVENTORY ───────────────────────────────────────────────────────────────
++local Own = require(moduleAt("client/UI/Inventory/Own"))
++Own.isNew = function(): boolean
++	return true
++end
++local inventory = Registry.find("InventoryController")
++for _, id in { "Loadout", "Weapons", "Cosmetics", "Cards", "Badges", "Records" } do
++	inventory:open(id)
++	run(1)
++	local page = playerGui.FL_Inventory:FindFirstChild("Page", true):FindFirstChild(id)
++	local flags, on = 0, {}
++	local list = page and page:FindFirstChild("Things")
++	for _, tile in if list then list:GetChildren() else {} do
++		local face = tile:FindFirstChild("Face")
++		local flag = face and face:FindFirstChild("New")
++		if not flag or not flag.Visible then
++			continue
++		end
++		flags += 1
++		local at, size = flag.AbsolutePosition, flag.AbsoluteSize
++		for _, each in face:GetDescendants() do
++			if
++				each:IsA("TextLabel")
++				and each.Text ~= ""
++				and each.Visible
++				and not each:IsDescendantOf(flag)
++			then
++				-- What is drawn of it, and not the box it is in.
++				local ink = each.TextBounds
++				local box, whole = each.AbsolutePosition, each.AbsoluteSize
++				local x = if each.TextXAlignment == Enum.TextXAlignment.Center
++					then box.X + (whole.X - ink.X) / 2
++					elseif each.TextXAlignment == Enum.TextXAlignment.Right then box.X + whole.X - ink.X
++					else box.X
++				local y = box.Y + (whole.Y - ink.Y) / 2
++				-- (Two pixels of a letter's foot or of the space around it are no letter covered.)
++				if
++					x + ink.X > at.X + 2
++					and x < at.X + size.X - 2
++					and y + ink.Y > at.Y + 2
++					and y < at.Y + size.Y - 2
++				then
++					table.insert(on, each.Text)
++				end
++			end
++		end
++	end
++	if X.list then
++		print(id, "flags", flags, "on", #on)
++	end
++	expect(#on == 0, "%s: NEW lies on %s", id, table.concat(on, ", "))
++	SHOT("new_" .. id)
++	if id == "Cosmetics" then
++		local sign = nil
++		for _, tile in list:GetChildren() do
++			local face = tile:FindFirstChild("Face")
++			local name = face and face:FindFirstChild("Name")
++			if name and name.Text == "KEEPS THE LIGHTS ON" then
++				sign = tile
++			end
++		end
++		expect(sign ~= nil, "the callsign is in the list")
++		if sign then
++			list.CanvasPosition = Vector2.new(0, sign.Position.Y.Offset - 60)
++			run(0.6)
++			SHOT("new_callsigns")
++		end
++	end
++end
++
++-- ── a gun's tag at the workbench ────────────────────────────────────────────
++do
++	local Paper = require(moduleAt("client/UI/Gunsmith/Paper"))
++	local sheet = Instance.new("ScreenGui")
++	sheet.Name = "TagTest"
++	sheet.Parent = playerGui
++	-- As narrow as the board has them on a phone, and as wide as on a computer (Gunsmith/Glass, `hook.tag:set`).
++	for _, wide in { 118, 150, 190 } do
++		local tag = Paper.tag(sheet)
++		tag:set("WWWWWWWWWWWWWWWW", "LEVEL 12", "plain", wide, 44, nil)
++		run(0.1)
++		local ink = ShopTag.width(tag.name.Text, tag.name.TextSize, FONT.Stencil)
++		expect(
++			ink <= wide,
++			"sixteen wide letters stay on a tag of %d: %d at size %d",
++			wide,
++			ink,
++			tag.name.TextSize
++		)
++		tag.holder:Destroy()
++	end
++	sheet:Destroy()
++end
+diff --git a/tests/rig/scenes/fix_name_keys.luau b/tests/rig/scenes/fix_name_keys.luau
+new file mode 100644
+index 0000000..84fd63d
+--- /dev/null
++++ b/tests/rig/scenes/fix_name_keys.luau
+@@ -0,0 +1,70 @@
++--[[
++	fix_name_keys — NAME at the workbench under a finger: the first press brings the keys, on phones and tablets, and a
++	thumb that presses twice does not take them away again. A press beside the tape a moment later does, as everywhere.
++]]
++
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local UserInputService = game:GetService("UserInputService")
++-- What the server lays out when no file is there.
++local folder = ReplicatedStorage:FindFirstChild("FL_Gunsmith")
++	or newInstance("Folder", "FL_Gunsmith", ReplicatedStorage)
++for _, names in { require(moduleAt("shared/Util/PartBlocks")), require(moduleAt("shared/Util/BenchBlocks")) } do
++	for _, name in names.names do
++		if not folder:FindFirstChild(name) then
++			names.build(name).Parent = folder
++		end
++	end
++end
++
++menu({ level = 30, owned = { M4A1 = true } })
++if not DEVICE.touch then
++	return
++end
++local Bench = Registry.find("GunsmithController")
++Bench:open("M4A1")
++run(3)
++local front = playerGui.FL_Gunsmith.Scaled.Front
++local tape = front:FindFirstChild("Name")
++local box = front.Label:FindFirstChild("Name", true)
++
++-- A quick press on that place of the glass, whatever lies there by then.
++local function press(x: number, y: number)
++	drag({ x, y }, 0, 0, 0.05)
++end
++local x, y, w, h = absolute(tape)
++x, y = x + w / 2, y + h / 2
++
++for turn = 1, 2 do
++	tap(tape)
++	run(0.1)
++	expect(box:IsFocused(), "the first press on NAME brings the keys (%d)", turn)
++	press(x, y)
++	run(0.7)
++	expect(Bench:isOpen() and front.Label.Visible, "a second press leaves the tape there (%d)", turn)
++	expect(box:IsFocused(), "and the keys as well (%d)", turn)
++	expect(UserInputService.OnScreenKeyboardVisible, "which are on the glass (%d)", turn)
++	local _, top, _, tall = absolute(front.Label)
++	expect(
++		top + tall <= DEVICE.h - UserInputService.OnScreenKeyboardSize.Y,
++		"with the tape over them (%d)",
++		turn
++	)
++	if turn == 1 then
++		SHOT("keys")
++	end
++	press(x, y)
++	run(0.7)
++	expect(not box:IsFocused(), "a press beside it a moment later puts them away (%d)", turn)
++	tap(front.Back)
++	run(1.5)
++	expect(Bench:isOpen() and not front.Label.Visible, "and < BACK leads to the bench (%d)", turn)
++end
++
++-- Straight back again: nobody is asked to type on a bench they have left.
++tap(tape)
++run(0.1)
++tap(front.Back)
++run(1)
++expect(not box:IsFocused() and not front.Label.Visible, "< BACK right after NAME takes the keys along")
++Bench:close()
++run(1)
+diff --git a/tests/rig/scenes/fix_notices.luau b/tests/rig/scenes/fix_notices.luau
+new file mode 100644
+index 0000000..6b2d609
+--- /dev/null
++++ b/tests/rig/scenes/fix_notices.luau
+@@ -0,0 +1,102 @@
++--[[
++	fix_notices — two or three lines that come in the same second (HudController, NOTICE_WAIT): every piece of news is up
++	long enough to be read, a warning does not wait for anything, and what it cut short comes back after it. The same
++	words are not said twice, old news is dropped, and six at once do not become a queue that lasts for ever.
++]]
++menu()
++guns()
++round({ wave = 3 })
++run(1)
++local label = gui("FL_Hud"):FindFirstChild("Notice", true)
++expect(label ~= nil, "the HUD has its notice line")
++
++local function good(text: string)
++	hear("Notice", { text = text, tone = "Good" })
++end
++local function warn(text: string)
++	hear("Notice", { text = text, tone = "Warn" })
++end
++local function up(): string
++	return if label.Visible then label.Text else ""
++end
++-- Every line that is up in the next seconds, and for how long.
++local function watch(seconds: number): { { text: string, time: number } }
++	local seen, over = {}, os.clock() + seconds
++	while os.clock() < over do
++		local text, from = up(), os.clock()
++		run(0.05)
++		if text ~= "" then
++			local last = seen[#seen]
++			if not last or last.text ~= text then
++				last = { text = text, time = 0 }
++				table.insert(seen, last)
++			end
++			last.time += os.clock() - from
++		end
++	end
++	return seen
++end
++local function told(seen): string
++	local words = {}
++	for _, each in seen do
++		table.insert(words, string.format("%s %.1f s", each.text, each.time))
++	end
++	return table.concat(words, ", ")
++end
++local function order(seen, wanted: { string }, what: string)
++	local same = #seen == #wanted
++	for index, text in wanted do
++		same = same and seen[index] ~= nil and seen[index].text == text
++	end
++	expect(same, "%s: seen %s", what, told(seen))
++end
++local function quiet()
++	run(6)
++	expect(up() == "", "nothing is left of it: %s", up())
++end
++
++good("a drop is down")
++run(0.05)
++expect(up() == "A DROP IS DOWN", "one alone is up at once: %s", up())
++quiet()
++
++good("the power is back")
++good("gold in the freezer")
++local two = watch(6)
++order(two, { "THE POWER IS BACK", "GOLD IN THE FREEZER" }, "two in one frame")
++for _, each in two do
++	expect(each.time >= 1.2, "%s is up for %.1f s, long enough to read", each.text, each.time)
++end
++quiet()
++
++good("a drop is down")
++run(0.4)
++warn("don't shoot team mates")
++run(0.05)
++expect(up() == "DON'T SHOOT TEAM MATES", "a warning does not wait: %s", up())
++order(watch(6), { "DON'T SHOOT TEAM MATES", "A DROP IS DOWN" }, "news that a warning cut short comes back")
++quiet()
++
++warn("somebody has it")
++run(0.3)
++warn("too far away")
++order(watch(5), { "TOO FAR AWAY" }, "a second warning is over the first, which is not said again")
++quiet()
++
++good("a drop is down")
++good("a drop is down")
++run(0.2)
++good("a drop is down")
++order(watch(5), { "A DROP IS DOWN" }, "the same words are said once")
++quiet()
++
++for index = 1, 6 do
++	good("news " .. index)
++end
++local six = watch(9)
++order(six, { "NEWS 1", "NEWS 4", "NEWS 5", "NEWS 6" }, "six at once: the first and the last three")
++quiet()
++
++-- The place it takes on a phone goes with it.
++local TopStack = require(moduleAt("client/UI/TopStack"))
++expect(not TopStack.isAside("Event"), "nothing is held aside for a line that is gone")
+diff --git a/tests/rig/scenes/fix_thumbs.luau b/tests/rig/scenes/fix_thumbs.luau
+new file mode 100644
+index 0000000..0129974
+--- /dev/null
++++ b/tests/rig/scenes/fix_thumbs.luau
+@@ -0,0 +1,108 @@
++--[[
++	fix_thumbs — what a thumb presses in a round, and what Roblox's own bar leaves free, on phones and tablets.
++
++	The pause button is as large as a thumb and its picture is not; it lies clear of the people's button and of Roblox's.
++	Where Roblox's bar ends is the same whether it counts from the glass or from inside the notch (`topbar=safe` is the
++	second; a scene runs with one of them, so the numbers are written down here). In the list of PAUSE nothing of the
++	round shows through the words. A press on a loadout that is not picked picks it and asks for no keys.
++	The sizes on the pages of the menu are the scene `touch`.
++]]
++
++local DISK = 30 -- how large the pause button is drawn on a phone, in points
++guns()
++menu()
++local Safe = require(moduleAt("client/UI/SafeArea"))
++local Scale = require(moduleAt("client/UI/ScaleLayer"))
++if DEVICE.touch then
++	-- Roblox's two buttons end 154 points from the corner inside the notch, and that is what the pages begin after.
++	local left = Safe.read().left * Scale.getFactor()
++	expect(
++		math.abs(left - 154) < 2,
++		"Roblox's buttons end at 154, and its bar is read as if they did at %d",
++		left
++	)
++
++	local inv = Registry.find("InventoryController")
++	inv:open("Loadout")
++	run(1.5)
++	local cards = playerGui.FL_Inventory.Scaled.Front.Board.Paper.Page.Loadout.Body.Cards
++	local box, picked = nil, nil
++	for index = 1, 3 do
++		local card = cards["Card" .. index]
++		local title = card:FindFirstChild("Title", true)
++		if title.Visible then
++			picked = index
++		elseif not box then
++			box = card
++		end
++	end
++	expect(picked == 1 and box ~= nil, "the name can be written on the card that is picked, and on no other")
++	if box then
++		tap(box)
++		run(0.4)
++		local typed = game:GetService("UserInputService"):GetFocusedTextBox()
++		expect(typed == nil, "a press on another loadout asks for no keys")
++		expect(box:FindFirstChild("Title", true).Visible, "and picks it")
++		tap(box)
++		run(0.4)
++		expect(
++			game:GetService("UserInputService"):GetFocusedTextBox() == nil,
++			"nor does a press in the middle of the one that is picked"
++		)
++		tap(box:FindFirstChild("Title", true))
++		run(0.4)
++		expect(box:FindFirstChild("Title", true):IsFocused(), "a press on its name does")
++	end
++	inv:close()
++	run(1)
++end
++
++round({ wave = 6, throwable = "Molotov", health = "Medkit", pills = "PainPills" })
++run(3)
++if DEVICE.touch then
++	local press = buttons(playerGui.FL_PauseButton)[1]
++	local r = press.rect
++	expect(
++		r[3] - r[1] >= 44 and r[4] - r[2] >= 44,
++		"PAUSE takes a press on %d x %d points",
++		r[3] - r[1],
++		r[4] - r[2]
++	)
++	checkFingers(playerGui.FL_PauseButton, "pause button")
++	for _, other in buttons(playerGui.FL_PeopleButton) do
++		local o = other.rect
++		expect(
++			o[3] <= r[1] or o[1] >= r[3] or o[4] <= r[2] or o[2] >= r[4],
++			"and lies clear of the people's button"
++		)
++	end
++	if DEVICE.h < 500 then
++		local face = press.object:FindFirstChild("Face")
++		local _, _, w = absolute(face or press.object)
++		expect(math.abs(w - DISK) < 1, "it is drawn as small as before: %d", w)
++	end
++end
++SHOT("round")
++local pause = Registry.find("PauseController")
++pause:open()
++run(1)
++checkFingers(playerGui.FL_Pause, "pause")
++SHOT("pause")
++if DEVICE.touch then
++	for _, entry in buttons(playerGui.FL_Pause) do
++		if
++			entry.object.Name ~= "Close"
++			and entry.object.Name ~= "Resume"
++			and entry.object.BackgroundTransparency < 1
++		then
++			expect(
++				entry.object.BackgroundTransparency < 0.05,
++				"%s lets %d%% of the round through",
++				entry.object.Name,
++				entry.object.BackgroundTransparency * 100
++			)
++		end
++	end
++end
++pause:close()
++run(0.5)
+diff --git a/tests/rig/scenes/fix_thumbs_cards.luau b/tests/rig/scenes/fix_thumbs_cards.luau
+new file mode 100644
+index 0000000..b340d9a
+--- /dev/null
++++ b/tests/rig/scenes/fix_thumbs_cards.luau
+@@ -0,0 +1,110 @@
++--[[
++	fix_thumbs_cards — cards that come by themselves, at the worst moment and more than one at a time. A page is opened
++	while an invitation is still coming down: it ends where it would have come to on that page, not where it was going.
++	A second invitation to the same page looks for its place anew. An invitation, a line of the party, a badge and IN
++	YOUR INVENTORY do not lie on each other on a phone, whichever was first; on a tablet the last of them keeps off the
++	invitation. On a computer all of them are at the top in the middle, as ever, and nothing is asked here.
++
++	Run with boot=0, as everything of THE STREET is.
++]]
++
++local B = loadchunk(readfile(CFG.here .. "/street_base.luau"), "=street_base")()
++boot()
++Registry, PA = require(moduleAt("shared/Util/Registry")), require(moduleAt("shared/Net/Attributes")).Player
++guns()
++B.begin()
++if not DEVICE.touch then
++	return
++end
++local PHONE = DEVICE.h < 500
++local card, note, badge = playerGui.FL_PartyInvite, playerGui.FL_InventoryNote, playerGui.FL_BadgeCard
++local own = require(moduleAt("client/UI/Inventory/Own"))
++
++local function party(invitedBy: string, host: string?)
++	hear("PartyState", {
++		inParty = host ~= nil,
++		host = host or "",
++		members = if host then { host, me.Name } else {},
++		ready = {},
++		invited = {},
++		mode = "Classic",
++		code = "",
++		invitedBy = invitedBy,
++	})
++end
++local function gun()
++	own.arrived:fire("Weapons", { "M4A1" }, false)
++end
++local function rect(object)
++	local x, y, w, h = absolute(object)
++	return { x, y, x + w, y + h }
++end
++local function apart(a, b): boolean
++	return a[1] >= b[3] - 0.5 or b[1] >= a[3] - 0.5 or a[2] >= b[4] - 0.5 or b[2] >= a[4] - 0.5
++end
++local ask = card.Scaled.Card
++
++if PHONE then
++	for _, name in { "Season", "Inventory", "Shop" } do
++		local page = Registry.find(name .. "Controller")
++		page:open()
++		run(2)
++		party("Moth")
++		run(1.5)
++		local there = rect(ask)
++		party("")
++		page:close()
++		run(1)
++		for _, late in { 0.05, 0.12, 0.2 } do
++			party("Moth")
++			run(late)
++			page:open()
++			run(2)
++			local now = rect(ask)
++			expect(
++				math.abs(now[1] - there[1]) < 2 and math.abs(now[2] - there[2]) < 2,
++				"%s opened %.2f s after an invitation: it lies at %d, %d and belongs at %d, %d",
++				name,
++				late,
++				now[1],
++				now[2],
++				there[1],
++				there[2]
++			)
++			party("")
++			page:close()
++			run(1)
++		end
++	end
++end
++
++party("Moth")
++run(1)
++gun()
++run(1)
++if expect(note.Enabled and ask.Visible, "both are there") then
++	expect(apart(rect(note.Scaled.Go), rect(ask)), "the note comes second and lies on the invitation")
++	SHOT("note_second")
++end
++run(5)
++party("")
++run(1)
++if PHONE then
++	gun()
++	run(0.6)
++	party("Moth")
++	run(1)
++	if expect(note.Enabled and ask.Visible, "both are there, the other way round") then
++		expect(apart(rect(note.Scaled.Go), rect(ask)), "the invitation comes second and lies on the note")
++		SHOT("invitation_second")
++	end
++	run(5)
++	hear("BadgeEarned", { ids = { "FirstLight" }, before = false })
++	run(1.5)
++	party("", "Moth")
++	run(1)
++	if expect(badge.Enabled and card.Scaled.Notice.Visible, "a badge and a line of the party are there") then
++		expect(apart(rect(badge.Scaled.Badge), rect(card.Scaled.Notice)), "the line lies on the badge")
++		SHOT("line_and_badge")
++	end
++end
 diff --git a/tests/rig/scenes/hardpage_edge.luau b/tests/rig/scenes/hardpage_edge.luau
 index 15a9f22..b930dee 100644
 --- a/tests/rig/scenes/hardpage_edge.luau
@@ -91280,6 +93440,47 @@ index 0000000..dc9b279
 +	return at[1] or 0
 +end
 +return B
+diff --git a/tests/rig/scenes/street_ends.luau b/tests/rig/scenes/street_ends.luau
+new file mode 100644
+index 0000000..5f73934
+--- /dev/null
++++ b/tests/rig/scenes/street_ends.luau
+@@ -0,0 +1,35 @@
++--[[
++	street_ends — what the plate on THE STREET says about the end of the season.
++
++	The season ends in one and the same second for everybody, which is an evening in America and past midnight in Europe.
++	The plate names the last day somebody can play it, on their own calendar: run it with TZ=America/Chicago in front of
++	the command and it is a day earlier than with TZ=Asia/Tokyo.
++]]
++local Meter = require(moduleAt("client/UI/Season/Meter"))
++local HOUR, DAY = 3600, 86400
++local function says(left: number, wanted: string)
++	local said = Meter.ends(workspace:GetServerTimeNow() + left)
++	expect(said == wanted, "%s before the end it says %s, not %s", tostring(left), said, wanted)
++end
++says(-1, "IT IS OVER")
++says(0, "IT IS OVER")
++says(10 * 60, "ENDS WITHIN THE HOUR")
++says(HOUR - 1, "ENDS WITHIN THE HOUR")
++says(HOUR + 60, "ENDS IN 1 HOUR")
++says(2 * HOUR - 1, "ENDS IN 1 HOUR")
++says(2 * HOUR + 60, "ENDS IN 2 HOURS")
++says(2 * DAY - 60, "ENDS IN 47 HOURS")
++says(2 * DAY + 60, "ENDS IN 2 DAYS")
++says(8 * DAY - 60, "ENDS IN 7 DAYS")
++expect(Meter.ends(0) == "", "without a season it says nothing")
++
++-- The real one: eight weeks from Monday, December 28, 2026, midnight in universal time.
++local ends = 1798416000 + 8 * 7 * DAY
++local last, zone = os.date("*t", ends - 1), os.date("%Z", ends)
++local said = Meter.ends(ends)
++expect(said == string.format("ENDS FEBRUARY %d", last.day), "in %s it says %s", tostring(zone), said)
++expect(last.day == 21 or last.day == 22, "the last day is the 21st or the 22nd, not the %d.", last.day)
++local there = os.date("*t", ends)
++print(
++	string.format("in %s: %s, and it is over there at %02d:%02d", tostring(zone), said, there.hour, there.min)
++)
 diff --git a/tests/rig/scenes/street_look.luau b/tests/rig/scenes/street_look.luau
 new file mode 100644
 index 0000000..f21f8f0
@@ -91920,38 +94121,16 @@ index 0000000..eea4028
 +end
 diff --git a/tests/rig/scenes/touch.luau b/tests/rig/scenes/touch.luau
 new file mode 100644
-index 0000000..dc40517
+index 0000000..a0d1b5c
 --- /dev/null
 +++ b/tests/rig/scenes/touch.luau
-@@ -0,0 +1,97 @@
+@@ -0,0 +1,76 @@
 +--[[
 +	touch — every button of the main menu, its mode page and all of its pages can be hit with a thumb: at least 42
 +	points either way, on the glass, not under Roblox's own two buttons, not under or over another, and a press in
 +	its middle reaches it. On a computer the sizes are not asked.
 +]]
 +
-+--[[ What was smaller than a thumb on 28 December 2026, with its smaller side on the smallest phone. A panel's header is
-+     44 reference points high, which is 33 on a phone (Widgets.thumbClose says so and mends it for two panels only). ]]
-+for name, least in
-+	{
-+		["FL_Loadouts%.Scaled%.Panel%.Body%.Cards%.Card%d%.Title"] = 16, -- the loadout's own name, to write in
-+		["FL_Inventory%.Scaled%.Front%.Board%.Paper%.Page%.Loadout%.Body%.Cards%.Card%d%.Title"] = 16, -- and on its page there
-+		["FL_Settings%.Scaled%.Panel%.Reset"] = 30,
-+		["FL_%w+%.Scaled%.Panel%.Close"] = 33,
-+		["FL_Abilities_Panel%.Scaled%.Panel%.Close"] = 33,
-+		["FL_Codes_Panel%.Scaled%.Panel%.Close"] = 33,
-+		["FL_Settings%.Scaled%.Panel%.Tabs%.%u+"] = 33,
-+		["FL_Shop%.Scaled%.Front%.TabRow%.Tabs%.%u+"] = 33,
-+		["FL_Codes_Panel%.Scaled%.Panel%.Redeem"] = 34,
-+		["FL_Settings%.Scaled%.Panel%.Rows%.%w+%.Down"] = 34,
-+		["FL_Settings%.Scaled%.Panel%.Rows%.%w+%.Up"] = 34,
-+		["FL_Shop%.Scaled%.Front%.Close"] = 36,
-+		["FL_Codes_Panel%.Scaled%.Panel%.Field%.Input"] = 39,
-+		["FL_Gunsmith%.Scaled%.Front%.GunTag%.Choose"] = 39,
-+	}
-+do
-+	table.insert(KNOWN, { name .. " is (%d+) x (%d+), less", least })
-+end
 +--[[ Held upright the game is not laid out: it asks Roblox to stay sideways (StarterGui.ScreenOrientation). What lies
 +     over what there is listed too, and only there. ]]
 +if DEVICE.h > DEVICE.w then
@@ -91963,6 +94142,7 @@ index 0000000..dc40517
 +			"Loadouts: a press on FL_Loadouts%.Scaled%.Panel%.Body%.Right%.SetActive goes to",
 +			"Loadouts: FL_Loadouts%.Scaled%.Panel%.Body%.Right%.SetActive and .-Gunsmith lie over",
 +			"Abilities: FL_Abilities_Panel%.Scaled%.Panel%.Slots%.Slot2 is off the glass",
++			"FL_Settings%.Scaled%.Panel%.Rows%.%w+%.%a+ is %d+ x %d+, less",
 +		}
 +	do
 +		table.insert(KNOWN, { pattern })
