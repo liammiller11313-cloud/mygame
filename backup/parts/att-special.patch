@@ -204,7 +204,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/docs
 +firework is at night, how they sound, and whether an old phone keeps up.
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/docs/SPECIAL_WEAPONS.md att/special/tree/docs/SPECIAL_WEAPONS.md
 --- c80base/docs/SPECIAL_WEAPONS.md	1970-01-01 00:00:00.000000000 +0000
-+++ att/special/tree/docs/SPECIAL_WEAPONS.md	2026-12-28 20:49:10.990577081 +0000
++++ att/special/tree/docs/SPECIAL_WEAPONS.md	2026-12-28 20:55:16.085142293 +0000
 @@ -0,0 +1,110 @@
 +# The Lamplighter and the Fourth of July
 +
@@ -253,8 +253,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/docs
 +
 +| | |
 +|---|---|
-+| Rockets in it, and carried | 1, and 8 |
-+| The blast | 160 in the middle, and it reaches 9 studs. The sparks fly farther than it hurts |
++| Rockets in it, and carried | 1, and 7 |
++| The blast | 180 in the middle, and it reaches 9 studs. The sparks fly farther than it hurts |
 +| The rocket | 150 studs a second |
 +| A new rocket | 1.9 s |
 +
@@ -318,8 +318,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/docs
 +There are never more than eight lights from flames at once (four on a phone or a weak device), and never more than three flashes of fireworks in a second.
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/docs/WEAPON_BALANCE.md att/special/tree/docs/WEAPON_BALANCE.md
 --- c80base/docs/WEAPON_BALANCE.md	2026-12-28 16:02:09.331139853 +0000
-+++ att/special/tree/docs/WEAPON_BALANCE.md	2026-12-28 19:47:53.175014119 +0000
-@@ -126,6 +126,88 @@
++++ att/special/tree/docs/WEAPON_BALANCE.md	2026-12-28 21:00:19.917406714 +0000
+@@ -126,6 +126,121 @@
  | Lever-Action | 15 | 24 | 3.8 | 27 |
  | Crossbow | 9 | 14 | 3.2 | 19 |
  
@@ -355,12 +355,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/docs
 +| **Lamplighter** | 1.4 | 5.2 | 6.8 | 7.5 | 4.7 | 2.5 | 2.8 | 10.6 | 44 | 40 | 40 |
 +| HK417 | 0.5 | 6.1 | 7.1 | 8.3 | 6.1 | 3.1 | 2.5 | 11.1 | 67 | 33 | 34 |
 +| RPG-7 (sidearm) | 0.1 | 0.1 | 3.5 | 6.3 | 6.6 | 2.6 | 2.1 | 22.9 | 60 | 13 | 13 |
-+| **Fourth of July** (sidearm) | 0.1 | 1.1 | 8.0 | 8.5 | 8.0 | 5.4 | 1.3 | 17.5 | 38 | 38 | 38 |
 +| Scoped Mk-18 | 0.7 | 7.5 | 7.6 | 10.9 | 7.1 | 3.0 | 2.7 | 10.4 | 60 | 32 | 46 |
 +| HK416D | 0.8 | 6.7 | 8.6 | 9.6 | 7.8 | 3.4 | 2.3 | 11.1 | 69 | 35 | 38 |
 +| MP7A1 | 0.8 | 6.2 | 7.8 | 9.3 | 7.1 | 3.8 | 2.5 | 11.6 | 63 | 34 | 34 |
 +| HK416A5 | 0.8 | 7.0 | 8.2 | 9.7 | 7.3 | 3.1 | 2.5 | 11.2 | 68 | 34 | 36 |
 +| P90 | 0.7 | 5.8 | 7.8 | 8.8 | 7.2 | 3.6 | 3.1 | 12.7 | 47 | 32 | 35 |
++| **Fourth of July** (sidearm) | 0.1 | 1.1 | 7.5 | 9.1 | 9.6 | 2.6 | 2.6 | 20.2 | 30 | 10 | 10 |
 +| Sawn-Off (sidearm) | 0.4 | 9.7 | 10.5 | 16.9 | 8.2 | 2.2 | 4.0 | 12.3 | 58 | 26 | any number |
 +| AKS-74U | 0.7 | 6.8 | 8.3 | 9.4 | 7.4 | 3.2 | 2.5 | 12.4 | 58 | 31 | 33 |
 +| M24 Sniper | 0.1 | 12.6 | 9.6 | 11.9 | 9.2 | 3.7 | 2.4 | 13.7 | 87 | 20 | 37 |
@@ -379,31 +379,64 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/docs
 +
 +Each of the two is placed among the 35 others, without the other one: places 12 to 18 of 36 are between the upper third and the middle.
 +
-+- **The Lamplighter is 14th** (11th to 15th on one seed alone). Good against several who stand together, because a flame that
-+  misses lies there and lights the next one; slow against a single one, because fire is; little against a Tank, who does not
-+  catch fire. In the first minute of a horde it is level with the AK-12, which is the best of them there.
-+- **The Fourth of July is 16th** (13th to 18th on one seed alone), one behind the RPG-7, which costs Dollars and goes in the same
-+  slot. One rocket is one Common, as from the RPG-7 and one round of the M24; five that stand together often need a second.
-+  Of the nine sidearms it is the second.
-+- **In good hands** (`player=good`, one seed) the Lamplighter falls to 27th and the Fourth of July to 23rd, because neither has a
-+  head shot. Among the nine sidearms alone the Fourth of July is then the first, a little before the
-+  Sawn-Off. That is the one place where it leads, and the number to take back first (the reload) if it shows in real rounds.
++That is one half of it. Those there stand still and apart, and a round is a horde that runs at whoever shoots, close together,
++which is where a blast is worth the most. So there is a second measuring with that: eighteen of them at any time, a third Reinforced or
++Riot, in the open and through a doorway eight studs wide. Three seeds, how many fall in the first minute:
++
++    python3 -I tests/rig/server.py . special_horde guns=M4A1 seed=1 -v
++
++| | open | doorway | for all that is carried |
++|---|---|---|---|
++| DAO-12 | 58 | 58 | 62 |
++| MK11 Mod 0 | 55 | 50 | 96 |
++| M1014 | 53 | 56 | 63 |
++| M1A EBR | 51 | 62 | 110 |
++| Shotgun | 49 | 49 | 98 |
++| M60E4 | 48 | 51 | 108 |
++| **Lamplighter** | 58 | 56 | 57 |
++| AK-12 | 46 | 45 | 80 |
++| M4A1 | 42 | 46 | 79 |
++| **Fourth of July** | 40 | 46 | 43 |
++| RPG-7 (sidearm) | 38 | 47 | 42 |
++| Sawn-Off (sidearm) | 39 | 37 | 38 |
++| UMP-45 | 27 | 33 | 64 |
++
++- **The Lamplighter is 14th** in the first table and 16th with the second one counted in. Good against several who stand together, because a
++  flame that misses lies there and lights the next one; slow against a single one, because fire is; little against a Tank, who does
++  not catch fire. In the first minute of a horde that walks it is among the first three or four, level with the DAO-12, and never alone in
++  front; after 51 seconds it is empty, and over all that is carried it is 26th.
++- **The Fourth of July is 23rd** in the first table and 17th with the second one counted in, behind the RPG-7, which costs Dollars
++  and goes in the same slot. One rocket is one Common; five that stand together often need a second. In the horde that walks it is 15th, and
++  its eight rockets are gone after 18 seconds.
++- **In good hands** (`player=good`) the Lamplighter brings down 63 to 67 in that minute, the DAO-12 58 to 68 and the M1A EBR 61 to 76.
++
++- **Four who all carry both** (`special_whole`, fifteen waves of Classic) brought down 641 to 685, and four with the M4A1 and the M9 660 to 692.
 +
 +What the measuring changed:
 +
 +| | planned | now | why |
 +|---|---|---|---|
-+| Lamplighter, how long a flame burns on a zombie | until it falls | 3 s (`flame.lights`) | 46 fell in the first minute, more than from any gun one can earn; with 2.3 s it was 36 and 16th |
-+| Fourth of July, a reload | 2.6 s | 1.9 s | with the planned numbers it was 24th, under the middle; 2.2 s was still 22nd |
-+| Fourth of July, rockets in reserve | 10 | 14 | with 16 it brought down 48 in the first minute, more than any gun one can earn |
++| Lamplighter, how long a flame burns on a zombie | until it falls | 3 s (`flame.lights`) | 46 of those who stand fell in the first minute, more than from any gun one can earn |
++| Fourth of July, a reload | 2.6 s | 1.9 s | with the planned numbers it was under the middle |
++| Fourth of July, how far the blast reaches | 15 studs | 9 | with 15 studs and 14 rockets it brought down 106 of a horde that walks in the first minute, and the best gun one can earn 60. The burst looks as wide as before |
++| Fourth of July, rockets in reserve | 10 | 7 | the same |
++| Fourth of July, the blast in the middle | 130 | 180 | less was tried first: with 15 studs and 75 to 100 of damage it still led the horde (53 to 86) or fell to the last third against everybody else |
 +
-+Three seconds are enough for a plain Common, two flames for a Reinforced one. The damage stayed as it was planned, 14 a flame and
-+130 a rocket: 150 with a reload of 2.2 s would have done for the place too (13th), and would have hit a rival harder. The reload and the reserve of the Fourth of July
-+were picked out of seven tries on seeds 1 and 2; on seeds 3 and 4, which had no say in it, it was 15th.
-+`scripts/weapon_balance.py` holds the flame at three seconds and the rocket under a third of the RPG-7's.
++Three seconds are enough for a plain Common, two flames for a Reinforced one. A flame stayed at 14.
++`scripts/weapon_balance.py` holds the flame at three seconds, the rocket under half of the RPG-7's, its reach at nine studs and its reserve at seven.
 +
 +In EVERY MAN FOR THEMSELVES a flame that hits is worth 25, so it takes four; one that lies there burns a rival as weakly as a pool of fire,
-+however many lie together; and the rocket takes 95 at the most (91 was measured).
++however many lie together, and not through a wall or a door. The rocket takes 70 at the most (`rivalBlast`), and every other blast 95. That was
++measured too (`special_duel`: a rival at full health who runs from side to side, at 10, 25 and 45 studs, the usual player, the mean of the
++three): with 95 and fifteen studs it was the quickest of all, 2.4 s.
++
++| | seconds | | seconds |
++|---|---|---|---|
++| MK11 Mod 0 | 2.8 | Fourth of July | 4.2 |
++| M1A EBR | 2.9 | DAO-12 | 4.4 |
++| Shotgun | 3.8 | Lamplighter | 4.7 |
++| RPG-7 | 4.0 | M4A1 | 4.9 |
++| M16A4 | 4.1 | AK-12 | 5.3 |
 +
  ## With parts on them
  
@@ -504,7 +537,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/scri
  sys.exit(1 if problems else 0)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/scripts/weapon_balance.py att/special/tree/scripts/weapon_balance.py
 --- c80base/scripts/weapon_balance.py	2026-12-28 15:29:34.000000000 +0000
-+++ att/special/tree/scripts/weapon_balance.py	2026-12-28 20:49:10.991350781 +0000
++++ att/special/tree/scripts/weapon_balance.py	2026-12-28 20:55:16.084937946 +0000
 @@ -216,6 +216,16 @@
      if gun["class"] != "Launcher":
          rule(gun["player"] >= 0.45, f"{name} beats a player at full health in {gun['player']:.2f} s")
@@ -516,7 +549,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/scri
 +lit = re.search(r"\[Enums\.Weapon\.Lamplighter\] = \{.*?flame = \{.*?lights = ([\d.]+)", bare(read("WeaponConfig.lua")), re.S)
 +rule(rockets and theirs and float(rockets.group(1)) <= float(theirs.group(1)) / 2, "the Fourth of July's blast is over half of the RPG-7's")
 +wide = re.search(r"\[Enums\.Weapon\.FourthOfJuly\] = \{.*?blastRadius = ([\d.]+).*?reserveMax = (\d+)", bare(read("WeaponConfig.lua")), re.S)
-+rule(wide and float(wide.group(1)) <= 9 and int(wide.group(2)) <= 8, "the Fourth of July reaches over nine studs, or carries over eight rockets: that is what carries off a horde that walks")
++rule(wide and float(wide.group(1)) <= 9 and int(wide.group(2)) <= 7, "the Fourth of July reaches over nine studs, or carries over seven rockets: that is what carries off a horde that walks")
 +rule(lit and float(lit.group(1)) <= 3, "the Lamplighter's flames burn on a zombie for more than three seconds, or until it falls")
 +
  # ── the workbench ─────────────────────────────────────────────────────────────
@@ -6335,7 +6368,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
  --[[ Formatted the way Roblox writes a price, so the shop's Robux column cannot
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/shared/Config/WeaponConfig.lua att/special/tree/src/shared/Config/WeaponConfig.lua
 --- c80base/src/shared/Config/WeaponConfig.lua	2026-12-28 15:29:34.000000000 +0000
-+++ att/special/tree/src/shared/Config/WeaponConfig.lua	2026-12-28 20:47:14.394565385 +0000
++++ att/special/tree/src/shared/Config/WeaponConfig.lua	2026-12-28 20:55:16.084489912 +0000
 @@ -289,6 +289,27 @@
  	wally: boolean?,
  }
@@ -6520,7 +6553,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +		-- As with every round that flies, the blast is all of it. See ProjectileProfile.
 +		damage = 0,
 +		blastRadius = 9,
-+		blastDamage = 160,
++		blastDamage = 180,
 +		rivalBlast = 70,
 +
 +		projectile = {
@@ -6537,7 +6570,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +		rpm = 40,
 +		pellets = 1,
 +		magSize = 1,
-+		reserveMax = 8,
++		reserveMax = 7,
 +		penetration = 1,
 +		penetrationFalloff = 1,
 +
@@ -6767,7 +6800,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
  	end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/README.md att/special/tree/tests/rig/README.md
 --- c80base/tests/rig/README.md	2026-12-28 16:02:09.331323475 +0000
-+++ att/special/tree/tests/rig/README.md	2026-12-28 20:15:27.082247596 +0000
++++ att/special/tree/tests/rig/README.md	2026-12-28 21:00:19.921506856 +0000
 @@ -195,6 +195,12 @@
  | `newguns_file` | the five guns that need `Guns-6.glb`, on one server after the other with the same stores: no file, the file, none again, the file again, and files that are not right. No trace of them without it, and nobody loses anything |
  | `newguns_round` | the five in a round: a round a shot and no faster than it says, the lever-action loaded one by one and shot in the middle of that, the crossbow's bolt through three and not through a Tank or a Witch and heard by nobody, the floor and the loot |
@@ -6790,10 +6823,16 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
  | `G` | the engine: `G.W` the world, `G.F` the physics, `G.game`, `G.services`, `G.clients`, `G.core` |
  
  | A client | |
-@@ -403,6 +409,7 @@
+@@ -403,6 +409,13 @@
  | `last_screens_words` | what stands under a setting is a sentence and says none of the builder's words |
  | `newguns_hands` | the five in one's own hands and in somebody else's, with the real server behind them: the pieces, the lever and the hammer ahead of the bolt, casings that fall out of the P90, one string and one pair of limbs at any time (boot=0; shoots with the mouse, so on a computer) |
  | `newguns_pages` | the menu's pages while the server says that none of the five is in, that all are, and that none is again; `models=1` gives the shelf plain models |
++| `special_horde` | a measuring as well: a horde that walks, in the open and through a doorway. `check=1` fails when one of the two does more than its place allows |
++| `special_duel` | a measuring as well: EVERY MAN, one against one, how long each gun needs for a rival who runs from side to side. `check=1` as above |
++| `special_walls` | a flame does not reach through a wall, a shut door or a floor, for a zombie and for a rival, and falls when its door opens |
++| `special_places` | both beside a turret, boards, the workbench, a Witch who sits, a nest that sleeps, under a very low roof (`map=Backrooms` as well) |
++| `special_buy` | bought while an older answer is on its way, while dead, as the line drops and as the server closes; and somebody who had their Robux back, for the hand, the loadouts and all that was theirs |
++| `special_whole` | a whole Classic or Campaign (`mode=`) played by four bots who carry both, and what it costs beside `guns=plain` |
 +| `special_pages` | the shop's PASSES, INVENTORY and the loadout's lists with the LAMPLIGHTER and the FOURTH OF JULY: `state=sale`, `off`, `silent` (Roblox does not answer) and `owner` (boot=0) |
  | `street_ends` | what the plate on THE STREET says about the end of the season, from eight days to the last minute, and that it names the last day on the player's own calendar (put TZ=America/Chicago in front of the command) |
  
@@ -7160,7 +7199,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/scenarios/special_duel.luau att/special/tree/tests/rig/scenarios/special_duel.luau
 --- c80base/tests/rig/scenarios/special_duel.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/special/tree/tests/rig/scenarios/special_duel.luau	2026-12-28 20:35:34.352116557 +0000
++++ att/special/tree/tests/rig/scenarios/special_duel.luau	2026-12-28 20:55:16.085743794 +0000
 @@ -0,0 +1,169 @@
 +--[[
 +	special_duel — the third measuring: EVERY MAN FOR THEMSELVES, one against one. How long somebody with this gun needs
@@ -7175,7 +7214,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +local USUAL = { hits = 0.45, head = 0.125, clicks = 5.5 }
 +local GOOD = { hits = 0.65, head = 0.34, clicks = 7 }
 +-- No quicker than this on average, in seconds, for `check`: see docs/WEAPON_BALANCE.md.
-+local LEAST = { Lamplighter = 2.4, FourthOfJuly = 2.4 }
++local LEAST = { Lamplighter = 3.2, FourthOfJuly = 3.4 }
 +
 +local special, five: any
 +return {
@@ -7333,7 +7372,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/scenarios/special_fair.luau att/special/tree/tests/rig/scenarios/special_fair.luau
 --- c80base/tests/rig/scenarios/special_fair.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/special/tree/tests/rig/scenarios/special_fair.luau	2026-12-28 18:44:45.221862050 +0000
++++ att/special/tree/tests/rig/scenarios/special_fair.luau	2026-12-28 21:00:09.079740631 +0000
 @@ -0,0 +1,405 @@
 +--[[
 +	special_fair — what every gun does, measured on the server with real shots, beside the LAMPLIGHTER and the FOURTH OF
@@ -7361,7 +7400,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +     fall in the first minute. The best of all the others brings down about 40. ]]
 +local PLACES = {
 +	Lamplighter = { five = { 3, 9 }, charger = { 8, 16 }, minute = { 28, 42 } },
-+	FourthOfJuly = { five = { 0, 5 }, charger = { 11, 30 }, minute = { 27, 44 } },
++	FourthOfJuly = { five = { 0, 5 }, charger = { 7, 34 }, minute = { 5, 18 } },
 +}
 +
 +local special, five: any
@@ -8287,8 +8326,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/scenarios/special_horde.luau att/special/tree/tests/rig/scenarios/special_horde.luau
 --- c80base/tests/rig/scenarios/special_horde.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/special/tree/tests/rig/scenarios/special_horde.luau	2026-12-28 20:10:46.562522262 +0000
-@@ -0,0 +1,245 @@
++++ att/special/tree/tests/rig/scenarios/special_horde.luau	2026-12-28 21:02:37.178206753 +0000
+@@ -0,0 +1,249 @@
 +--[[
 +	special_horde — the second measuring, beside special_fair: a horde that walks. Those there stand still and apart; here
 +	they run at whoever shoots, close together, as they do in a round, which is where a blast and a flame on the floor are
@@ -8307,7 +8346,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +local USUAL = { hits = 0.45, head = 0.125, clicks = 5.5 }
 +local GOOD = { hits = 0.65, head = 0.34, clicks = 7 }
 +-- The most of them that may fall in the minute, for `check`: see the table in the document.
-+local MOST = { Lamplighter = { open = 48, door = 48 }, FourthOfJuly = { open = 48, door = 48 } }
++local MOST = { Lamplighter = { open = 68, door = 68 }, FourthOfJuly = { open = 58, door = 60 } }
 +
 +local special, five: any
 +return {
@@ -8489,10 +8528,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +						and S.now() - since > 0.18
 +						and (definition.fireMode == "Auto" or S.now() - clicked >= 1 / player.clicks)
 +					then
-+						local chest = best:FindFirstChild("UpperTorso") or best:FindFirstChild("HumanoidRootPart")
++						local chest = best:FindFirstChild("UpperTorso")
++							or best:FindFirstChild("HumanoidRootPart")
 +						local aim = chest.Position
 +						local spread = (definition.pellets or 1) > 1
-+						if dice:NextNumber() < (if spread then math.min(player.hits * 1.6, 1) else player.hits) then
++						if
++							dice:NextNumber()
++							< (if spread then math.min(player.hits * 1.6, 1) else player.hits)
++						then
 +							if dice:NextNumber() < player.head and best:FindFirstChild("Head") then
 +								aim = best.Head.Position
 +							end
