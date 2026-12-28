@@ -1542,10 +1542,10 @@ index 0000000..6360da7
 +your avatar stands right under the light, whether Roblox gives out the badges that are uploaded, whether the horde finds its way through boards, and how all of it runs on an old iPad.
 diff --git a/docs/PLAYTEST_ALPHA_80B.md b/docs/PLAYTEST_ALPHA_80B.md
 new file mode 100644
-index 0000000..992d413
+index 0000000..a03d980
 --- /dev/null
 +++ b/docs/PLAYTEST_ALPHA_80B.md
-@@ -0,0 +1,125 @@
+@@ -0,0 +1,126 @@
 +# Playtest: alpha 80b
 +
 +The patch before Beta. It has five new guns, and otherwise nothing that is new: it mends what was left open in 80a and what somebody would stumble over. **What has no tick yet in
@@ -1591,13 +1591,14 @@ index 0000000..992d413
 +- [ ] It points forward, it is the right way up, the hands are on it and not in it, and the sight is in the middle when you aim.
 +- [ ] A bullet comes out of the muzzle, not out of the middle of the gun.
 +- [ ] **MAC-10**: the knob on top runs back and forth while it shoots. The magazine comes out of the grip.
-+- [ ] **P90**: the magazine comes off the top, backward and up. One can see the rounds in it. The empty casings fall out underneath, not to the side.
++- [ ] **P90**: the back end of the magazine is lifted, then it slides out from under the sight toward you and goes off over the left side of the gun. The new one comes the same way and is
++      pressed down. One can see the rounds in it. The empty casings fall out underneath, not to the side.
 +- [ ] **DESERT EAGLE**: the slide goes back, the hammer lies back, and with the last round the slide stays open.
 +- [ ] **LEVER-ACTION**: after a shot the lever swings down and home, the bolt comes back over the hammer and not through it. While loading, one round after the other goes in at the gate on the
 +      right. Shoot in the middle of loading: it shoots.
 +- [ ] **CROSSBOW**: the string is drawn before a shot and loose after it. The bolt lies in it, is gone when it is shot, and is laid in again at the end.
 +- [ ] All of that also in **somebody else's** hands, seen from the side (two players). Look at the **lever** above all: when a friend shoots the LEVER-ACTION, does it swing?
-+- [ ] The five in the SHOP, INVENTORY and at the GUNSMITH: a picture or an outline, the right words, parts that sit on the gun and not beside it.
++- [ ] The five in the SHOP, INVENTORY and at the GUNSMITH: the gun itself is shown and not a gray outline, with the right words, and its parts sit on the gun and not beside it.
 +- [ ] A shot from the CROSSBOW in a room full of sleeping ones: the others go on sleeping.
 +
 +### The gun that is not there (Studio, 3 minutes)

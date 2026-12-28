@@ -1383,7 +1383,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/c
  		for _, hit in hits do
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/server/Assets/ImportedGuns.lua att/guns/tree/src/server/Assets/ImportedGuns.lua
 --- t9base/src/server/Assets/ImportedGuns.lua	2026-12-28 09:01:47.000000000 +0000
-+++ att/guns/tree/src/server/Assets/ImportedGuns.lua	2026-12-28 15:11:47.460955496 +0000
++++ att/guns/tree/src/server/Assets/ImportedGuns.lua	2026-12-28 15:33:04.577031411 +0000
 @@ -112,6 +112,43 @@
  		sight = V(0, 0.841, -0.782),
  		support = V(0, 0.138, -1.7),
@@ -1398,7 +1398,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
 +			Crossbow_StringShot = V(0, 0.6188, -2.7021),
 +			Crossbow_Arrow = V(0, 0.7205, -2.4875),
 +			Crossbow_Trigger = V(0, 0.1024, -0.5067),
-+			Crossbow_Sight = V(0.0115, 0.9768, -0.595),
++			Crossbow_Sight = V(0.0118, 0.9768, -0.595),
 +			Crossbow_Quiver = V(-0.112, 0.208, -2.925),
 +		},
 +		moves = {

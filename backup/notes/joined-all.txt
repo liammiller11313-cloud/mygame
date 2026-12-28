@@ -1,3 +1,4 @@
+a1e7ee6 playtest: how the P90 is loaded now, and what the shop shows
 5ad18a2 at-guns
 760513c tests: the engine's jump is counted the same in both signal modes
 03df70a docs: what has to change on the day Beta goes out
