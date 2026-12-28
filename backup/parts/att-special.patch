@@ -1,7 +1,7 @@
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/docs/ARCHITECTURE.md att/special/tree/docs/ARCHITECTURE.md
 --- c80base/docs/ARCHITECTURE.md	2026-12-28 16:02:09.330325798 +0000
-+++ att/special/tree/docs/ARCHITECTURE.md	2026-12-28 16:59:04.709685522 +0000
-@@ -2059,6 +2059,22 @@
++++ att/special/tree/docs/ARCHITECTURE.md	2026-12-28 18:25:58.705782234 +0000
+@@ -2059,6 +2059,23 @@
  no map has any. A missing model is not a failure and is not warned about, and it
  never changes how a throw flies or bounces.
  
@@ -12,7 +12,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/docs
 +The small flames of the LAMPLIGHTER and the flare of the Flare Gun, from the shot until they are out. `BallisticsService` has
 +checked the shot like every other (who holds it, how fast, how many are left), and this file decides the rest: one part in the
 +air with half its weight, stuck by a weld to what it met, eight seconds, and what comes within its reach catches fire through
-+`InfectedService:ignite`, whose damage and whose kill count for whoever tossed it. Three have caught fire at one flame and it is
++`InfectedService:ignite`, whose damage and whose kill count for whoever tossed it. It is a small fire: with `flame.lights` it goes out by
++itself that long after the last flame (a molotov's burns until the body falls, and is never shortened by one of these). Three have caught fire at one flame and it is
 +used up. Fourteen a player and thirty in all: with one more, the oldest goes out. A flame whose wall breaks falls on, one in water
 +hisses out, one on a body goes with the body, and all of somebody's go when they leave.
 +
@@ -24,7 +25,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/docs
  ### `Round/TestSwitches.lua` → `"TestSwitches"`
  ```lua
  TestSwitches:debugTest(value: string): string   -- the FL_DebugTest listener; "done" | "queued" | "refused"
-@@ -2571,6 +2587,10 @@
+@@ -2571,6 +2588,10 @@
  record under its own name all the same. A server of an older build would drop it there, so it is in the second copy as well
  (`armsOf`). `tests/rig/worlds/newguns_worlds.py` plays that through, with a server of alpha 79z in between.
  
@@ -5943,7 +5944,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
  --[[ Formatted the way Roblox writes a price, so the shop's Robux column cannot
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/shared/Config/WeaponConfig.lua att/special/tree/src/shared/Config/WeaponConfig.lua
 --- c80base/src/shared/Config/WeaponConfig.lua	2026-12-28 15:29:34.000000000 +0000
-+++ att/special/tree/src/shared/Config/WeaponConfig.lua	2026-12-28 18:02:22.576106274 +0000
++++ att/special/tree/src/shared/Config/WeaponConfig.lua	2026-12-28 18:30:23.229137825 +0000
 @@ -289,6 +289,27 @@
  	wally: boolean?,
  }
@@ -6132,7 +6133,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +		rpm = 40,
 +		pellets = 1,
 +		magSize = 1,
-+		reserveMax = 10,
++		reserveMax = 14,
 +		penetration = 1,
 +		penetrationFalloff = 1,
 +
@@ -6153,7 +6154,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +		recoilRecovery = 6,
 +		kickback = 0.55,
 +
-+		reloadTime = 2.6,
++		reloadTime = 1.9,
 +		reloadPerShell = 0,
 +		drawTime = 0.6,
 +		aimTime = 0.3,
