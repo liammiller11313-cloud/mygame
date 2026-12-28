@@ -58,3 +58,7 @@ void strokes(const float*P,const float*N,int n,const float*S,int m,float*cut,int
    float ax=p[0]-s[0],ay=p[1]-s[1],az=p[2]-s[2];float t=(ax*dx+ay*dy+az*dz)/l2;if(t<=0||t>=1)continue;float nn=mx*q[0]+my*q[1]+mz*q[2];if(fabsf(nn)>.055f)continue;
    float ex=q[1]*dz-q[2]*dy,ey=q[2]*dx-q[0]*dz,ez=q[0]*dy-q[1]*dx;float el=sqrtf(ex*ex+ey*ey+ez*ez)+1e-9f;float d=fabsf((ax*ex+ay*ey+az*ez)/el-s[8]*4*t*(1-t));float ta=4*t*(1-t);ta=sqrtf(sqrtf(ta));float wd=s[6]*ta;if(d>=wd)continue;float c=s[7]*ta*(1-(d/wd)*(d/wd));if(c>best){best=c;w=j;}}
   cut[i]=best;who[i]=w;}}
+/* the two nearest of m places to every point: how far, and which */
+void nearest2(const float*Q,int n,const float*A,int m,float*d,int*who){OMP
+ for(int i=0;i<n;i++){const float*q=Q+3*i;float a=1e18f,b=1e18f;int x=0,y=0;for(int j=0;j<m;j++){const float*p=A+3*j;float u=q[0]-p[0],v=q[1]-p[1],w=q[2]-p[2],r=u*u+v*v+w*w;if(r<b){if(r<a){b=a;y=x;a=r;x=j;}else{b=r;y=j;}}}
+  d[2*i]=sqrtf(a);d[2*i+1]=sqrtf(b);who[2*i]=x;who[2*i+1]=y;}}
