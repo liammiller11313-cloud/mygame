@@ -1,6 +1,6 @@
 """paint.py: what every part of the LeverAction is made of, and what sixty years over a door and the years before them have done to it. Colors are linear, heights in studs; q is a place in gun.py's own numbers (the bore at height 0).
 
-Whose it was: a calf's ear tag on the saddle ring (DAISY, 14), a ranch's brand burnt into the stock (a pine on a line), and a tally cut into the fore-end."""
+Whose it was: a calf's ear tag on the saddle ring (ROSIE, 14), a ranch's brand burnt into the stock (a pine on a line), and a tally cut into the fore-end."""
 import math, numpy as np, surface as su, marks as mk
 import gun as g_
 from surface import S, V, nz, mix, f32
@@ -143,7 +143,7 @@ def tagged(g, k):
     hole, w, n_ = (np.asarray(v, float) for v in g_.TAG)
     for s in (1, -1): where = mk.flat(hole + g_.LIFT + w * .1020, s * n_, up=-w, depth=.03, facing=.6); su.ink(m, g, k, mk.on(tag, where)(g, k), (.010, .009, .009))
     e = S(g.edge[k], .3, .8); m.c = mix(m.c, (.78, .60, .22), .5 * e); dirt(m, g, k, .6, (.060, .035, .012)); return m
-tag = mk.Canvas(-.070, .070, -.070, .070); mk.text(tag, '14', (0, -.0190), .0600, 'brush', middle=True, w=.0072, seed=3); mk.text(tag, 'DAISY', (.001, .0360), .0270, 'brush', middle=True, w=.0032, seed=2, unsteady=.7)
+tag = mk.Canvas(-.070, .070, -.070, .070); mk.text(tag, '14', (0, -.0190), .0600, 'brush', middle=True, w=.0072, seed=3); mk.text(tag, 'ROSIE', (.001, .0360), .0270, 'brush', middle=True, w=.0032, seed=2, unsteady=.7)
 def lead(g, k):
     p = g.P[k]; m = su.Mat(len(p), (.150, .152, .160), .6, .52); m.c *= (1 + .16 * nz(p, 16, 4, 31))[:, None]; m.c = mix(m.c, (.30, .30, .30), .4 * S(g.edge[k], .2, .8)); dirt(m, g, k, .5); return m
 def bone(g, k): p = g.P[k]; m = su.Mat(len(p), (.760, .690, .520), 0.0, .34); m.c *= (1 + .08 * nz(p, 50, 3, 41))[:, None]; dirt(m, g, k, .35); return m
