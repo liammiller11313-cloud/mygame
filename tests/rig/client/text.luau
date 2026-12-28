@@ -48,10 +48,13 @@ return function(metrics)
 	end
 
 	--[[ The face nearest to a family, a weight and a slant. A family the engine has no file of is measured
-	     as Roboto, and `text.unknown` keeps its name, so that a report can say so. ]]
+	     as Roboto, and `text.unknown` keeps its name, so that a report can say so (`empty`: nothing is written in it). ]]
 	text.unknown = {}
 	local chosen = {}
-	function text.face(family: string, weight: number?, italic: boolean?): string
+	function text.face(family: string, weight: number?, italic: boolean?, empty: boolean?): string
+		if not FAMILY[family] and not empty then
+			text.unknown[family] = true
+		end
 		local key = `{family}:{weight or 400}:{italic}`
 		local known = chosen[key]
 		if known then
@@ -59,14 +62,14 @@ return function(metrics)
 		end
 		local real = FAMILY[family]
 		if not real then
-			text.unknown[family] = true
 			real = "Roboto"
 		end
 		local best, bestOff
 		for name in metrics do
 			local f, w, s = string.match(name, "^(.-):(%d+):(.+)$")
 			if f == real then
-				local off = math.abs(tonumber(w) - (weight or 400)) + (if (s == "italic") ~= (italic == true) then 1000 else 0)
+				local off = math.abs(tonumber(w) - (weight or 400))
+					+ (if (s == "italic") ~= (italic == true) then 1000 else 0)
 				if not bestOff or off < bestOff or (off == bestOff and name < best) then
 					best, bestOff = name, off
 				end
@@ -145,13 +148,20 @@ return function(metrics)
 					elseif tag == "uc" or tag == "uppercase" then
 						style.upper = true
 						upper += 1
-					elseif tag == "font" or tag == "stroke" or tag == "mark" or tag == "sc" or tag == "smallcaps" then
+					elseif
+						tag == "font"
+						or tag == "stroke"
+						or tag == "mark"
+						or tag == "sc"
+						or tag == "smallcaps"
+					then
 						if tag == "font" then
 							for name, value in string.gmatch(body, "(%a+)%s*=%s*[\"']([^\"']*)[\"']") do
 								if name == "size" then
 									style.size = tonumber(value)
 								elseif name == "color" then
-									local r, g, b = string.match(value, "rgb%(%s*(%d+)%s*,%s*(%d+)%s*,%s*(%d+)%s*%)")
+									local r, g, b =
+										string.match(value, "rgb%(%s*(%d+)%s*,%s*(%d+)%s*,%s*(%d+)%s*%)")
 									if not r then
 										local hex = string.match(value, "^#(%x%x%x%x%x%x)$")
 										if hex then
@@ -169,9 +179,15 @@ return function(metrics)
 									style.family = string.match(value, "([^/]+)%.json$") or value
 								elseif name == "weight" then
 									style.weight = tonumber(value)
-										or ({ thin = 100, light = 300, regular = 400, medium = 500, semibold = 600, bold = 700, heavy = 900 })[string.lower(
-											value
-										)]
+										or ({
+											thin = 100,
+											light = 300,
+											regular = 400,
+											medium = 500,
+											semibold = 600,
+											bold = 700,
+											heavy = 900,
+										})[string.lower(value)]
 								end
 							end
 						end
@@ -428,7 +444,9 @@ return function(metrics)
 		if options.truncate and not fits then
 			-- The last line that stands in the box ends in an ellipsis, and whatever came after it is gone.
 			cut = true
-			local dots = (metrics[options.face].advance[0x2026] or 3 * metrics[options.face].advance[46]) * em / 1000
+			local dots = (metrics[options.face].advance[0x2026] or 3 * metrics[options.face].advance[46])
+				* em
+				/ 1000
 			local kept, used = {}, 0
 			for i, line in out do
 				if i > 1 and used + line[4] > height + SLACK then
@@ -440,7 +458,10 @@ return function(metrics)
 			for i, line in kept do
 				if (i == #kept and #kept < #out) or line[3] > width + SLACK then
 					local last = line[2]
-					while last >= line[1] and (of.after[last] - of.before[line[1]]) * em / 1000 + dots > width + SLACK do
+					while
+						last >= line[1]
+						and (of.after[last] - of.before[line[1]]) * em / 1000 + dots > width + SLACK
+					do
 						last -= 1
 					end
 					while last >= line[1] and of.codes[last] == 32 do
@@ -448,7 +469,9 @@ return function(metrics)
 					end
 					line[2] = last
 					line[5] = true
-					line[3] = (if last >= line[1] then (of.after[last] - of.before[line[1]]) * em / 1000 else 0) + dots
+					line[3] = (
+						if last >= line[1] then (of.after[last] - of.before[line[1]]) * em / 1000 else 0
+					) + dots
 				end
 			end
 			out = kept

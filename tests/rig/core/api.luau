@@ -408,6 +408,9 @@ return function(T: any, path: string)
 			end
 		end
 		for _, method in entry.m or {} do
+			if type(members[method]) == "function" then
+				continue -- told again by the class below (DataStore and GlobalDataStore): the one it has will do
+			end
 			members[method] = function()
 				A.missing[name .. ":" .. method] = (A.missing[name .. ":" .. method] or 0) + 1
 				error(string.format("THE TEST ENGINE has no %s:%s yet", name, method), 2)

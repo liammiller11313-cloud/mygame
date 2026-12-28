@@ -1,3 +1,305 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/scripts/touch_hud.py cards/tree/scripts/touch_hud.py
+--- base/scripts/touch_hud.py	2026-12-28 04:15:40.000000000 +0000
++++ cards/tree/scripts/touch_hud.py	2026-12-28 04:32:14.038172469 +0000
+@@ -80,7 +80,8 @@
+ @lru_cache(None)
+ def source(name):
+     folder = CONFIG if name in ("UITheme", "GameModeConfig", "CampaignConfig", "AbilityConfig", "EventConfig",
+-                                "CalloutConfig", "LoadoutConfig", "WeaponConfig", "PuzzleConfig") else UI
++                                "CalloutConfig", "LoadoutConfig", "WeaponConfig", "PuzzleConfig",
++                                "PlayerListConfig") else UI
+     with open(os.path.join(folder, name + ".lua"), encoding="utf-8") as handle:
+         return handle.read()
+ 
+@@ -377,6 +378,16 @@
+     return s.touch and not s.short
+ 
+ 
++# The button with the people on it, WHO IS HERE (PlayerListConfig). 0 with the list switched off.
++PEOPLE = (float(re.search(r"^PlayerListConfig\.ButtonSize = (\d+)", source("PlayerListConfig"), re.M).group(1))
++          if re.search(r"^PlayerListConfig\.Enabled = true", source("PlayerListConfig"), re.M) else 0)
++
++
++def corner(s):
++    """TouchLayout.corner: PAUSE, and under a thumb the people beside it."""
++    return LAYOUT["PauseButtonSize"] + (GAP + PEOPLE if s.touch and PEOPLE else 0)
++
++
+ def feed_rows(s, abilities, row, most):
+     _, foot, size = button(s, "Ability1" if abilities or ping_apart(s) else PAD_ENDS[0])
+     top = s.height - foot - size - T["RingHeld"]
+@@ -386,7 +397,7 @@
+ def feed_width(s, rows, row, most, beside):
+     deep = MARGIN + rows * row > block_top(s) + T["PIPS_AT"]
+     half = max(T["PIPS_HALF"] if deep else T["CLOCK_HALF"], beside)
+-    right = MARGIN + LAYOUT["PauseButtonSize"] + GAP
++    right = MARGIN + corner(s) + GAP
+     return min(most, math.floor(s.width / 2 - half - GAP - right))
+ 
+ 
+@@ -1575,7 +1586,7 @@
+         yield self.feed_piece(rows, room, self.s.touch or room < FEED_W)
+ 
+     def feed_piece(self, rows, room, fitted):
+-        right = self.s.width - MARGIN - LAYOUT["PauseButtonSize"] - GAP
++        right = self.s.width - MARGIN - self.corner() - GAP
+         piece = Piece("kill feed")
+         said = FEED if self.at["mixed"] else FEED[:1] * 9
+         for index, (who, gun, head, whom) in enumerate(said[:rows]):
+@@ -1586,6 +1597,15 @@
+                     gun = ""
+                 size = fit_text(line + gun + tail, "body", room, size, 12)
+                 if text_width(line + gun + tail, size, "body") > room:
++                    # A name too long at the smallest size ends in dots, the killer's first and down to half the room.
++                    mark = "HS  " if head else ""
++                    left = room - text_width("  ×  " + gun + mark, size, "body")
++                    who = cut(who, size, "body", max(left - text_width(whom, size, "body"), left / 2))
++                    whom = cut(whom, size, "body", left - text_width(who, size, "body"))
++                    line, tail = f"{who}  ×  ", mark + whom
++                    if min(len(who), len(whom)) < 6:
++                        complain(f"{s.name}: a name in the kill feed is down to {min(who, whom, key=len)}, in {self.at['name']}")
++                if text_width(line + gun + tail, size, "body") > room:
+                     complain(f"{self.s.name}: a row of the kill feed is cut off at {room:.0f} px, in {self.at['name']}")
+             piece.text(line + gun + tail, size, "body", right, 22 + index * 18 + (18 - size) / 2, "right", "dim")
+         # The holder clips, so however long a row is its ink stops there.
+@@ -1593,8 +1613,19 @@
+         piece.box = (max(piece.box[0], right - room), *piece.box[1:])
+         return piece
+ 
++    def corner(self):
++        return corner(self.s)
++
++    def people(self):
++        """WHO IS HERE, left of PAUSE and on one line with it at the foot: all of what takes a finger."""
++        s, left = self.s, self.s.width - MARGIN - corner(self.s)
++        if s.touch and PEOPLE:
++            yield (Piece("people button", taps=True)
++                   .panel(left, MARGIN + LAYOUT["PauseButtonSize"] - PEOPLE, PEOPLE, PEOPLE, 0))
++
+     def corners(self):
+         s = self.s
++        yield from self.people()
+         x = s.width - MARGIN - LAYOUT["PauseButtonSize"]
+         size = LAYOUT["PauseButtonSize"]
+         yield (Piece("pause button", taps=True).panel(x, MARGIN, size, size)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/Input/InputController.lua cards/tree/src/client/Input/InputController.lua
+--- base/src/client/Input/InputController.lua	2026-12-28 04:15:40.000000000 +0000
++++ cards/tree/src/client/Input/InputController.lua	2026-12-28 04:37:38.149480682 +0000
+@@ -102,6 +102,10 @@
+ 	--[[ The papers the team has read (UI/NotesController). A verb for the same
+ 	     reasons, and one a controller has as well: see the ability layer. ]]
+ 	Notes = "Notes",
++	--[[ WHO IS HERE (UI/PlayerListController): everybody on this server. The one verb here that is only
++	     watched (`pass`): it has to be heard in the menu as well, where this controller is off, and its key
++	     is a look for as long as it is held. ]]
++	PlayerList = "PlayerList",
+ 	--[[ One per ability slot, named rather than generated because Action is a
+ 	     frozen literal and a verb somebody rebinds has to have a stable name.
+ 	     There are four because AbilityConfig.SlotCeiling is four; how many are
+@@ -139,7 +143,7 @@
+ 	  X, Y, A, B    use, reload, jump, crouch
+ 	  L3, R3        sprint, shove
+ 	  D-pad         ▲ pills, ▼ medkit, ► throwable, ◄ ping
+-	  View          the pause menu; held, the abilities and the notes; a walrus's SPECIAL
++	  View          the pause menu; held, the abilities, the notes and who is here; a walrus's SPECIAL
+ 
+ 	The bumpers go round the weapons because that is what they do in Roblox's own
+ 	hotbar and in other shooters that have one, and because no thumb leaves its stick
+@@ -316,6 +320,9 @@
+ 	--[[ N, and nothing on a pad here: there it is the view button held, and ▲
+ 	     (LAYER_NOTES_KEY). A thumb has the tile beside the hotbar. ]]
+ 	{ action = Action.Notes, keys = { Enum.KeyCode.N } },
++	--[[ Tab, where every shooter has it and where Roblox had its own list, which is off for good. Nothing on a
++	     pad here: there it is the view button held, and ▼ (LAYER_LIST_KEY). A thumb has a button beside PAUSE. ]]
++	{ action = Action.PlayerList, keys = { Enum.KeyCode.Tab }, pass = true },
+ }
+ 
+ --[[
+@@ -1099,6 +1106,13 @@
+ 			pcall(notes.open, notes)
+ 		end
+ 		return
++	elseif action == Action.PlayerList then
++		-- From a controller only: its key is watched and never gets here. Opens it, and puts it away again.
++		local people = Registry.find("PlayerListController")
++		if people and typeof(people.toggle) == "function" then
++			pcall(people.toggle, people)
++		end
++		return
+ 	end
+ 
+ 	--[[ The ability slots, matched on the verb's NAME rather than with a branch
+@@ -1310,6 +1324,10 @@
+ -- Its latch in sunkFace, whose other keys are the ability slots.
+ local NOTES_LATCH = 0
+ 
++-- And ▼ for who is here (Action.PlayerList), a medkit without the view button.
++local LAYER_LIST_KEY = Enum.KeyCode.DPadDown
++local LIST_LATCH = -1
++
+ --[[ Above the ordinary bindings so the face buttons are seen first, and by
+      enough that a future layer could sit between them. ]]
+ local LAYER_PRIORITY = PRIORITY + 100
+@@ -1354,8 +1372,9 @@
+ 	return layerOpen()
+ end
+ 
+--- One button of the layer: `action` while the view button is held, and what it always was otherwise.
+-local function bindLayered(name: string, latch: number, key: Enum.KeyCode, action: string)
++--[[ One button of the layer: `action` while the view button is held, and what it always was otherwise. `always` for one
++     that is heard while a screen has the controls as well. ]]
++local function bindLayered(name: string, latch: number, key: Enum.KeyCode, action: string, always: boolean?)
+ 	ContextActionService:BindActionAtPriority(
+ 		PREFIX .. name,
+ 		function(_: string, state: Enum.UserInputState): Enum.ContextActionResult?
+@@ -1382,7 +1401,7 @@
+ 				     same answer. ]]
+ 				sunkFace[latch] = true
+ 				layer.consumed = true
+-				if enabled and UserInputService:GetFocusedTextBox() == nil then
++				if (enabled or always) and UserInputService:GetFocusedTextBox() == nil then
+ 					forward(action)
+ 				end
+ 				return Enum.ContextActionResult.Sink
+@@ -1434,6 +1453,7 @@
+ 		bindLayered("AbilityFace" .. index, index, LAYER_FACE_KEYS[index], "Ability" .. index)
+ 	end
+ 	bindLayered("LayerNotes", NOTES_LATCH, LAYER_NOTES_KEY, Action.Notes)
++	bindLayered("LayerList", LIST_LATCH, LAYER_LIST_KEY, Action.PlayerList, true)
+ end
+ 
+ local function unbindAbilityLayer()
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/Covering.lua cards/tree/src/client/UI/Covering.lua
+--- base/src/client/UI/Covering.lua	2026-12-28 04:15:40.000000000 +0000
++++ cards/tree/src/client/UI/Covering.lua	2026-12-28 04:37:38.169831381 +0000
+@@ -73,6 +73,7 @@
+ 	"LoadoutController",
+ 	"BriefController",
+ 	"GunsmithController",
++	"PlayerListController",
+ })
+ 
+ --[[ One screen's own answer. Anything that is not registered, has no isOpen,
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/HudController.lua cards/tree/src/client/UI/HudController.lua
+--- base/src/client/UI/HudController.lua	2026-12-28 04:15:40.000000000 +0000
++++ cards/tree/src/client/UI/HudController.lua	2026-12-28 04:32:14.037149179 +0000
+@@ -185,9 +185,10 @@
+ local KILLFEED_FADE = 0.6
+ local KILLFEED_ROW_HEIGHT = 18
+ local KILLFEED_WIDTH = 380
+---[[ The least a row can say itself in, with the gun left out and the type at its
+-     smallest. Rows go before the feed is narrower than this. See layoutFeed. ]]
+-local KILLFEED_NARROW = 200
++--[[ The least a row can say itself in, with the gun left out, the type at its
++     smallest and a long name cut short. Rows go before the feed is narrower than
++     this. See layoutFeed. ]]
++local KILLFEED_NARROW = 150
+ 
+ --[[ Kill feed victims arrive as display names, not enum keys, so this maps one
+      back to the definition that can say whether the thing that just died was a
+@@ -1414,9 +1415,11 @@
+ --[[ Writes a row in the room the feed has. On a phone, or beside a boss bar on a
+      tablet, a row can be longer than that, and the feed cuts it off at the left,
+      where the killer's name is: so the gun goes first, since who did it to what
+-     is the line, and then the type shrinks. ]]
++     is the line, then the type shrinks, and at its smallest a name that is still
++     too long ends in dots. The killer's gives way first, down to half the room. ]]
+ local function setRow(row: FeedRow)
+ 	local gun, size = row.gun, TEXT.Small
++	local killer, victim = row.killer, row.victim
+ 	local room = killFeedHolder.Size.X.Offset
+ 	if TouchLayout.now().touch or room < KILLFEED_WIDTH then
+ 		local line = row.killer .. "  ×  "
+@@ -1425,17 +1428,24 @@
+ 			gun = ""
+ 		end
+ 		size = TouchLayout.fitText(line .. gun .. tail, FONT.Body, room, size, TEXT.Tiny)
++		if TouchLayout.textWidth(line .. gun .. tail, size, FONT.Body) > room then
++			local left = room - TouchLayout.textWidth("  ×  " .. gun .. row.mark, size, FONT.Body)
++			local whole = TouchLayout.textWidth(victim, size, FONT.Body)
++			killer = TouchLayout.cutText(killer, FONT.Body, size, math.max(left - whole, left / 2))
++			left -= TouchLayout.textWidth(killer, size, FONT.Body)
++			victim = TouchLayout.cutText(victim, FONT.Body, size, left)
++		end
+ 	end
+ 	row.label.TextSize = size
+ 	row.label.Text = string.format(
+ 		'<font color="%s">%s</font><font color="%s">  ×  %s%s</font><font color="%s">%s</font>',
+ 		row.killerColor,
+-		row.killer,
++		killer,
+ 		row.markColor,
+ 		gun,
+ 		row.mark,
+ 		row.victimColor,
+-		row.victim
++		victim
+ 	)
+ end
+ 
+@@ -1446,7 +1456,7 @@
+ end
+ 
+ --[[ The feed's place: beside the pause button, which is drawn into this exact
+-     corner on every platform. The feed is right-aligned text in a 380-wide
++     corner on every platform, and the button beside that one under a thumb. The feed is right-aligned text in a 380-wide
+      column with room to spare on its left, so stepping it aside costs nothing
+      and sharing the corner costs both of them. On touch it is only as deep as
+      the pad leaves it, and on a phone only as wide as the wave clock and what
+@@ -1468,7 +1478,7 @@
+ 		width = TouchLayout.feedWidth(screen, rows, KILLFEED_ROW_HEIGHT, KILLFEED_WIDTH, beside)
+ 	until rows <= 1 or width >= KILLFEED_NARROW
+ 	state.feedRows = rows
+-	local inset = LAYOUT.PauseButtonSize + LAYOUT.ElementGap
++	local inset = TouchLayout.corner(screen) + LAYOUT.ElementGap
+ 	killFeedHolder.Position = UDim2.new(1, -(LAYOUT.ScreenMargin + inset), 0, LAYOUT.ScreenMargin)
+ 
+ 	local size = UDim2.fromOffset(width, rows * KILLFEED_ROW_HEIGHT)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/MainMenuController.lua cards/tree/src/client/UI/MainMenuController.lua
+--- base/src/client/UI/MainMenuController.lua	2026-12-28 04:15:40.000000000 +0000
++++ cards/tree/src/client/UI/MainMenuController.lua	2026-12-28 04:37:38.181510723 +0000
+@@ -613,6 +613,8 @@
+ 	     in Roblox, so an untold button would sit invisible behind the menu and
+ 	     still be pressable. ]]
+ 	callController("PauseController", "setButtonVisible", not value)
++	-- And the one beside it, with the people on it: the menu has it in another place (refreshVisibility).
++	callController("PlayerListController", "setButtonVisible", not value)
+ 	--[[ The round's moments go with the HUD they belong to: a boss card, an IN
+ 	     THE LIGHT box or a beacon pointing at a teammate means nothing over a
+ 	     scoreboard, and every one of them draws on its own ScreenGui, so hiding
+@@ -671,6 +673,9 @@
+ 	off. (A switch-off made while a cinematic holds them cannot be told from
+ 	this file's own, so anything that ever turns emotes off belongs here too.)
+ 	Chat is left alone: the team keeps talking through the escape.
++
++	WITH THE GAME'S OWN LIST (PlayerListConfig, UI/PlayerListController) Roblox's never comes
++	up at all, whatever the three reasons say. What is above about it is for when that is off.
+ ]]
+ local function applyCoreGui()
+ 	local fading = false
+@@ -680,7 +685,8 @@
+ 		fading = ok and value == true
+ 	end
+ 	local cinematic = state.cinematic or fading
+-	local listDown = state.suppressed or cinematic
++	local own = require(Shared.Config.PlayerListConfig).Enabled
++	local listDown = own or state.suppressed or cinematic
+ 	local starterGui = game:GetService("StarterGui")
+ 	pcall(starterGui.SetCoreGuiEnabled, starterGui, Enum.CoreGuiType.PlayerList, not listDown)
+ 	local emotes = Enum.CoreGuiType.EmotesMenu
+@@ -764,6 +770,12 @@
+ 	)
+ 	-- And an invitation's card (UI/MenuParty), which must not lie on the vote's buttons.
+ 	callController("MenuParty", "setActive", lobbyVisible and not state.teleporting, state.voteOpen)
++	-- And the button for who is here (UI/PlayerListController), which has no business under any of those either.
++	callController(
++		"PlayerListController",
++		"setMenu",
++		lobbyVisible and not state.voteOpen and not state.teleporting and not state.covered
++	)
+ 	resultsRoot.Visible = state.results and not state.teleporting
+ 	teleportRoot.Visible = state.teleporting
+ 	setSuppressed(state.open or state.results)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/NameCard.lua cards/tree/src/client/UI/NameCard.lua
 --- base/src/client/UI/NameCard.lua	1970-01-01 00:00:00.000000000 +0000
 +++ cards/tree/src/client/UI/NameCard.lua	2026-12-28 04:29:36.207510140 +0000
@@ -1572,3 +1874,2062 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +end
 +
 +return NameCard
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/PartyPage.lua cards/tree/src/client/UI/PartyPage.lua
+--- base/src/client/UI/PartyPage.lua	2026-12-28 04:15:40.000000000 +0000
++++ cards/tree/src/client/UI/PartyPage.lua	2026-12-28 04:37:38.193428305 +0000
+@@ -177,7 +177,7 @@
+ 	self.away.LayoutOrder = 900
+ 	trove:connect(self.away.Activated, function()
+ 		UiSound.play(AudioConfig.UI.MenuConfirm)
+-		self:_inviteAway()
++		self:inviteAway()
+ 	end)
+ 	self.shut = self:_button(list, "Shut", "CLOSE THIS PARTY", COLOR.TextSecondary)
+ 	self.shut.LayoutOrder = 901
+@@ -586,17 +586,18 @@
+ --[[ Roblox's own window, with the party's code in what it sends. Whoever says yes
+      arrives with that code and is put into the party (LobbyService's onArrival).
+      With no party yet one is opened first and its code waited for; with no code to
+-     be had the invitation still brings them to the game. ]]
+-function PartyPage:_inviteAway()
++     be had the invitation still brings them to the game. `asItIs` opens none: for
++     WHO IS HERE, which can be up in the middle of a round. ]]
++function PartyPage:inviteAway(asItIs: boolean?)
+ 	if self.inviting then
+ 		return
+ 	end
+ 	self.inviting = true
+ 	task.spawn(function()
+-		if not self.hooks.party().inParty then
++		if not asItIs and not self.hooks.party().inParty then
+ 			self.hooks.open()
+ 		end
+-		local ends = os.clock() + CODE_PATIENCE
++		local ends = os.clock() + (if asItIs then 0 else CODE_PATIENCE)
+ 		while self.hooks.party().code == "" and os.clock() < ends do
+ 			task.wait(0.1)
+ 		end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/PauseController.lua cards/tree/src/client/UI/PauseController.lua
+--- base/src/client/UI/PauseController.lua	2026-12-28 04:15:40.000000000 +0000
++++ cards/tree/src/client/UI/PauseController.lua	2026-12-28 04:37:38.173412953 +0000
+@@ -178,6 +178,7 @@
+ 	LoadoutController = "FL_Loadouts",
+ 	BriefController = "FL_Brief",
+ 	GunsmithController = "FL_Gunsmith",
++	PlayerListController = "FL_PlayerList",
+ }
+ 
+ -- An ask that was not answered is made again this often, in seconds, while there is nobody else.
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/PlayController.lua cards/tree/src/client/UI/PlayController.lua
+--- base/src/client/UI/PlayController.lua	2026-12-28 04:15:40.000000000 +0000
++++ cards/tree/src/client/UI/PlayController.lua	2026-12-28 04:37:38.185436377 +0000
+@@ -749,6 +749,8 @@
+ 	end
+ 	-- And on the menu itself: the row over PLAY, and the card of an invitation.
+ 	callController("MenuParty", "show", party)
++	-- And who is here, where a party stands together.
++	callController("PlayerListController", "partyChanged")
+ 	--[[ The menu's PLAY line carries the marker, so an invitation is visible
+ 	     without this panel being open. Same treatment the daily streak gets. ]]
+ 	callController("MainMenuController", "setCompany", party.inParty and #members > 1)
+@@ -1113,6 +1115,22 @@
+ 	return party.code
+ end
+ 
++--[[ The party as the server last described it, for a screen that says who is in it. To be read and never written. ]]
++function PlayController:getParty(): any
++	return party
++end
++
++-- Whether Roblox lets this player invite friends who are somewhere else (PartyPage asks it once).
++function PlayController:canInviteFriends(): boolean
++	return page.friends == true
++end
++
++--[[ Roblox's own window for them. From the menu with a party's code in it, which is opened first if there is none; from
++     the middle of a round nothing is opened, and whoever says yes comes to this server or with the code there is. ]]
++function PlayController:inviteFriends()
++	page:inviteAway(not menuIsOpen())
++end
++
+ --[[ Asks somebody on this server into this player's party, which is opened for them
+      if there is none (LobbyService:inviteToParty). The menu's own INVITE comes
+      through here as well, to be spaced out with the rest. ]]
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/PlayerListController.lua cards/tree/src/client/UI/PlayerListController.lua
+--- base/src/client/UI/PlayerListController.lua	1970-01-01 00:00:00.000000000 +0000
++++ cards/tree/src/client/UI/PlayerListController.lua	2026-12-28 04:39:02.034017561 +0000
+@@ -0,0 +1,1407 @@
++--!nonstrict
++--[[
++	PlayerListController — WHO IS HERE: everybody on this server, each with their name card.
++
++	It stands in the place of Roblox's own list, which had four columns of numbers and nothing of what somebody has
++	earned or bought to look like. Here a row is the card they wear (UI/NameCard), the badges pinned to it
++	(UI/BadgePlate), what they are doing at the moment in words, and what they have done this round. Roblox's list is
++	switched off for good (MainMenuController's applyCoreGui, the one place that writes it).
++
++	── HOW IT COMES UP ─────────────────────────────────────────────────────────
++	TAB on a keyboard. HELD, it is there for as long as the key is down, and nothing is taken away for it: the player
++	walks, aims and shoots, because all they want is to look. So nothing on it can be pressed then, and there is no
++	sheet behind it: a shot fired while looking must not land on a button. PRESSED, sooner than
++	PlayerListConfig.HoldFor, it stays, and is a panel like any other: the mouse is free, the controls are off, and
++	TAB, Backspace or CLOSE puts it away.
++	On a controller the View button held and ▼, beside the abilities and the notes (InputController's layer): every
++	other button has a verb.
++	Under a thumb a round button with people on it: left of PAUSE in a round (TouchLayout.corner), and in the menu in
++	the margin at the right, where a mouse and a controller have it as well.
++
++	── WHO STANDS WHERE ────────────────────────────────────────────────────────
++	You, then your party, then whoever is in the round by their kills, then the menu. Kills come several a second, and a
++	row that moves is a row a finger misses: so the order is looked at again at most once every SortEvery seconds, and
++	not at all while a row is open.
++
++	── A ROW OPENS ─────────────────────────────────────────────────────────────
++	A press on a row shows what can be done, under it and not over it: ADD FRIEND, which is Roblox's own window, and
++	INVITE TO PARTY, where the PARTY page has it: from the menu, by the same rules and the same request
++	(PlayController:invite). On your own row the way to the cards. Nothing here can be used to bother somebody:
++	there is nothing that could be sent twice, and nothing that says a word to them.
++
++	── WHAT IT COSTS ───────────────────────────────────────────────────────────
++	Nothing while it is closed. A row listens to its player's attributes only while the list is up, there is no loop
++	anywhere in here, and no remote: everything on it is replicated to everybody anyway. The rows are kept from one look
++	to the next, because thirty cards made anew would be felt at every press of TAB.
++]]
++
++local GuiService = game:GetService("GuiService")
++local Players = game:GetService("Players")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local RunService = game:GetService("RunService")
++local StarterGui = game:GetService("StarterGui")
++local UserInputService = game:GetService("UserInputService")
++local Workspace = game:GetService("Workspace")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local Attributes = require(Shared.Net.Attributes)
++local AudioConfig = require(Shared.Config.AudioConfig)
++local BadgeConfig = require(Shared.Config.BadgeConfig)
++local Enums = require(Shared.Enums)
++local GameConfig = require(Shared.Config.GameConfig)
++local GameModeConfig = require(Shared.Config.GameModeConfig)
++local PlayerListConfig = require(Shared.Config.PlayerListConfig)
++local Registry = require(Shared.Util.Registry)
++local Trove = require(Shared.Util.Trove)
++local UITheme = require(Shared.Config.UITheme)
++
++local Covering = require(script.Parent.Covering)
++local FreeCursor = require(script.Parent.FreeCursor)
++local GamepadFocus = require(script.Parent.GamepadFocus)
++local Glyph = require(script.Parent.Glyph)
++local NameCard = require(script.Parent.NameCard)
++local RivalsPoster = require(script.Parent.RivalsPoster)
++local SafeArea = require(script.Parent.SafeArea)
++local ScaleLayer = require(script.Parent.ScaleLayer)
++local TouchLayout = require(script.Parent.TouchLayout)
++local UiSound = require(script.Parent.UiSound)
++local WayBack = require(script.Parent.WayBack)
++local Widgets = require(script.Parent.Widgets)
++
++--[[ The badges' own part of the interface. Asked for with care: without it, or with one that does not load, there is a
++     list with no badges on it. ]]
++local BadgePlate: any = nil
++do
++	local module = script.Parent:FindFirstChild("BadgePlate")
++	if module then
++		local ok, made = pcall(require, module)
++		BadgePlate = if ok and typeof(made) == "table" then made else nil
++	end
++end
++
++local COLOR = UITheme.Color
++local FONT = UITheme.Font
++local LAYOUT = UITheme.Layout
++local PANEL = UITheme.Panel
++local SHAPE = UITheme.Shape
++local TEXT = UITheme.TextSize
++local PA = Attributes.Player
++local GA = Attributes.Game
++local STATE = Enums.SurvivorState
++local MODE = GameModeConfig.Modes
++
++local player = Players.LocalPlayer
++
++-- ── sizes, in reference px ──────────────────────────────────────────────────
++local PANEL_WIDTH = 760
++local GAP = LAYOUT.ElementGap
++-- Under the title: how many are here, and how it is put away.
++local HEAD_LINE = 22
++local LIST_TOP = PANEL.HeaderHeight + HEAD_LINE + GAP
++-- A row, and the air round the card in it.
++local ROW = 80
++local ROW_COMPACT = 62
++local ROW_NARROW = 56
++local ROW_AIR = 5
++-- What opens under a row: buttons a thumb high.
++local ACTIONS = PANEL.RowHeightTouch + GAP * 2
++local BADGE = 40
++local BADGE_SMALL = 28
++-- With less than this beside the card, the badges and the words share one column.
++local ROOMY = 330
++
++local BUTTON = PlayerListConfig.ButtonSize
++-- The plate that is drawn of it, and the menu's place for it: the margin at the right of everything there.
++local BUTTON_PLATE = 46
++
++-- How long a request for a friend or for the party is shown as sent before it may be made again.
++local SENT = 6
++-- Two things this close together, in seconds, are one press heard twice.
++local SAME_PRESS = 0.1
++
++local PlayerListController = {}
++
++local trove = Trove.new()
++-- What listens while the list is up, and only then.
++local watching = Trove.new()
++
++local gui: ScreenGui
++local chrome: any
++local panel: Frame
++local list: ScrollingFrame
++local countLabel: TextLabel
++local hintLabel: TextLabel
++local alone: { frame: Frame, title: TextLabel, line: TextLabel }
++local away: TextButton
++local cornerGui: ScreenGui
++local cornerButton: TextButton
++local cornerWord: TextLabel
++
++type Row = {
++	who: Player,
++	frame: Frame,
++	plate: Frame,
++	edge: UIStroke,
++	press: TextButton,
++	card: any,
++	badges: { any },
++	worn: string,
++	marks: { Widgets.Chip },
++	status: TextLabel,
++	line: TextLabel,
++	actions: Frame,
++	friend: TextButton,
++	friendWord: TextLabel,
++	party: TextButton,
++	partyWord: TextLabel,
++	own: TextButton,
++	nothing: TextLabel,
++	links: { () -> () },
++}
++local rows: { [Player]: Row } = {}
++
++local state = {
++	open = false,
++	-- Up only for as long as the key is held: nothing is taken from the player, and nothing can be pressed.
++	peek = false,
++	suppressed = false,
++	openedAt = -math.huge,
++	-- The key that is down for a look, and since when.
++	held = nil :: Enum.KeyCode?,
++	heldAt = 0,
++	-- Whose row is open.
++	menuOf = nil :: Player?,
++	-- Whether the round's corner and the menu's may have the button.
++	corner = false,
++	menu = false,
++	sortedAt = -math.huge,
++	sorting = false,
++	wide = 0,
++	rowTall = ROW,
++	-- Whether Roblox told us about friends made since.
++	hearsFriends = false,
++}
++
++-- By UserId: true for a friend, false for none, nil for not known yet.
++local friends: { [number]: boolean } = {}
++-- By UserId: when a request to them was made from here.
++local befriended: { [number]: number } = {}
++local invited: { [number]: number } = {}
++
++local restore = {
++	cameraMode = nil :: any,
++	cameraZoom = nil :: any,
++	cameraMinZoom = nil :: any,
++	mouseIcon = nil :: any,
++}
++
++-- ── small helpers ───────────────────────────────────────────────────────────
++
++local function callController(name: string, method: string, ...: any): any
++	local controller = Registry.find(name)
++	if controller and typeof(controller[method]) == "function" then
++		local ok, answer = pcall(controller[method], controller, ...)
++		return if ok then answer else nil
++	end
++	return nil
++end
++
++local function menuIsOpen(): boolean
++	return callController("MainMenuController", "isOpen") == true
++end
++
++local function pauseIsOpen(): boolean
++	return callController("PauseController", "isOpen") == true
++end
++
++local function scheme(): string
++	return callController("InputController", "getScheme") or "Desktop"
++end
++
++local function roundIsOn(): boolean
++	local round = Workspace:GetAttribute(GA.RoundState)
++	return round == Enums.RoundState.InProgress or round == Enums.RoundState.Starting
++end
++
++--[[ Whether something has the screen that this may not come over: another full panel, a film, the loading screen, or
++     Roblox's own menu. The map vote is not among them: who is here is worth knowing while one votes. ]]
++local function screenIsTaken(): boolean
++	for _, name in { "CutsceneController", "ExitController", "IntroController", "SplashController" } do
++		if callController(name, "isRunning") == true then
++			return true
++		end
++	end
++	return callController("CutsceneController", "isFadingUp") == true
++		or GuiService.MenuIsOpen
++		or Covering.anyOpen(false)
++end
++
++--[[ The party this player is in, as PlayController was last told. ]]
++local function partyNow(): any
++	return callController("PlayController", "getParty")
++		or { inParty = false, host = "", members = {}, invited = {} }
++end
++
++local function inMyParty(other: Player): boolean
++	local party = partyNow()
++	return other ~= player and party.inParty == true and table.find(party.members, other.Name) ~= nil
++end
++
++-- ── what somebody is doing ──────────────────────────────────────────────────
++
++type Standing = { group: number, word: string, color: Color3, kills: number, line: string }
++
++-- Where in the list they are, after you and your party: in the round (watching it included), or in the menu.
++local GROUP = table.freeze({ Me = 1, Party = 2, Round = 3, Menu = 4 })
++
++local function plural(count: number, one: string, many: string): string
++	return string.format("%d %s", count, if count == 1 then one else many)
++end
++
++--[[ Read off the attributes the server writes. Somebody on the infected's side in VERSUS has no survivor's body, and
++     is in the round all the same. LeftMatch is false for whoever has picked a mode, true for whoever has walked out and
++     nil for somebody who has done neither yet: only the first is waiting for a way in. ]]
++local function standingOf(other: Player): Standing
++	local live = roundIsOn()
++	local mode = Workspace:GetAttribute(GA.Mode)
++	local body = Attributes.get(other, PA.State, STATE.Spectating)
++	local left = other:GetAttribute(PA.LeftMatch)
++	local infected = mode == MODE.Versus and other:GetAttribute(PA.VersusRole) == Enums.Team.Infected
++	local place = tonumber(other:GetAttribute(PA.Place)) or 0
++
++	local word, color, group = "IN THE MENU", COLOR.TextDim, GROUP.Menu
++	if live and left ~= true then
++		group = GROUP.Round
++		if body == STATE.Spectating and infected then
++			word, color = "IN THE ROUND", COLOR.TextPrimary
++		elseif body == STATE.Spectating then
++			if left == false then
++				word, color = "WATCHING", COLOR.TextSecondary
++			else
++				group = GROUP.Menu
++			end
++		elseif body == STATE.Dead then
++			word, color = "DEAD", COLOR.Danger
++		elseif body == STATE.Incapacitated or body == STATE.LedgeHanging then
++			word, color = "DOWN", COLOR.Warning
++		else
++			word, color = "IN THE ROUND", COLOR.TextPrimary
++		end
++	end
++
++	local kills, said = 0, {}
++	if group == GROUP.Round then
++		local count = other:GetAttribute(PA.RoundKills)
++		kills = if typeof(count) == "number" then count else 0
++		if mode == MODE.Versus then
++			table.insert(said, if infected then "INFECTED" else "SURVIVOR")
++		elseif mode == MODE.EveryMan and place > 0 then
++			table.insert(said, RivalsPoster.ordinal(place) .. " PLACE")
++		elseif mode == MODE.EveryMan and word ~= "WATCHING" then
++			table.insert(said, "STILL IN")
++		end
++		table.insert(said, plural(kills, "KILL", "KILLS"))
++	end
++
++	if other == player then
++		group = GROUP.Me
++	elseif inMyParty(other) then
++		group = GROUP.Party
++	end
++	return { group = group, word = word, color = color, kills = kills, line = table.concat(said, "  ·  ") }
++end
++
++-- ── friends ─────────────────────────────────────────────────────────────────
++
++local refresh: () -> ()
++local placeCorner: () -> ()
++local drawRow: (row: Row) -> ()
++
++local function isGuest(other: Player): boolean
++	return other.UserId <= 0
++end
++
++--[[ Asked once for each person, the first time they are on a list that is up. A question Roblox does not answer leaves
++     them somebody like any other, and is asked again next time. ]]
++local asking: { [number]: boolean } = {}
++local function learnFriend(other: Player)
++	local id = other.UserId
++	if other == player or isGuest(other) or friends[id] ~= nil or asking[id] then
++		return
++	end
++	asking[id] = true
++	task.spawn(function()
++		local ok, answer = pcall(player.IsFriendsWithAsync, player, id)
++		asking[id] = nil
++		if ok then
++			friends[id] = answer == true
++			local row = rows[other]
++			if row and state.open then
++				drawRow(row)
++			end
++		end
++	end)
++end
++
++--[[ Roblox says so when a friend is made or lost while one plays. Asked for at the first look and not at the start:
++     what answers it is made by Roblox's own scripts, which may be later than ours. ]]
++local function hearFriends()
++	if state.hearsFriends then
++		return
++	end
++	for core, now in { PlayerFriendedEvent = true, PlayerUnfriendedEvent = false } do
++		local ok, bindable = pcall(StarterGui.GetCore, StarterGui, core)
++		if ok and typeof(bindable) == "Instance" and bindable:IsA("BindableEvent") then
++			state.hearsFriends = true
++			trove:connect(bindable.Event, function(other: any)
++				if typeof(other) == "Instance" and other:IsA("Player") then
++					friends[other.UserId] = now
++					befriended[other.UserId] = nil
++					local row = rows[other]
++					if row and state.open then
++						drawRow(row)
++					end
++				end
++			end)
++		end
++	end
++end
++
++local function sentTo(book: { [number]: number }, other: Player): boolean
++	local at = book[other.UserId]
++	return at ~= nil and os.clock() - at < SENT
++end
++
++-- ── a row ───────────────────────────────────────────────────────────────────
++
++--[[ Whether this player may ask `other` into their party, as the PARTY page has it: only from the menu, only the host
++     or somebody with no party yet, and only while there is a place. The server has the last word (LobbyService). ]]
++local function mayInvite(other: Player): boolean
++	local party = partyNow()
++	return other ~= player
++		and menuIsOpen()
++		and Registry.find("PlayController") ~= nil
++		and not inMyParty(other)
++		and (not party.inParty or party.host == player.Name)
++		and #party.members < GameConfig.MaxSurvivors
++end
++
++local function mayBefriend(other: Player): boolean
++	return other ~= player and not isGuest(other) and friends[other.UserId] ~= true
++end
++
++-- The way to the cards, for your own row: only where the inventory can be opened, which is the menu.
++local function mayDress(other: Player): boolean
++	return other == player and menuIsOpen() and Registry.find("InventoryController") ~= nil
++end
++
++local function closeMenu(focus: boolean?)
++	local row = state.menuOf and rows[state.menuOf]
++	state.menuOf = nil
++	if row then
++		drawRow(row)
++		if focus then
++			GamepadFocus.capture(row.press)
++		end
++	end
++end
++
++local function openMenu(row: Row)
++	local before = state.menuOf and rows[state.menuOf]
++	if before == row then
++		closeMenu(true)
++		UiSound.play(AudioConfig.UI.MenuBack)
++		return
++	end
++	state.menuOf = row.who
++	if before then
++		drawRow(before)
++	end
++	drawRow(row)
++	UiSound.play(AudioConfig.UI.MenuConfirm)
++	for _, button in { row.own, row.friend, row.party } do
++		if button.Visible and button.Active then
++			GamepadFocus.capture(button)
++			break
++		end
++	end
++	--[[ The last row opens under the foot of the list: it is brought up as far as it takes. Two frames on, because the
++	     list has to be laid out with it first, and its canvas after that. ]]
++	task.spawn(function()
++		RunService.Heartbeat:Wait()
++		RunService.Heartbeat:Wait()
++		if state.menuOf ~= row.who or not row.frame.Parent then
++			return
++		end
++		local foot = row.frame.AbsolutePosition.Y + row.frame.AbsoluteSize.Y
++		local over = foot - (list.AbsolutePosition.Y + list.AbsoluteSize.Y)
++		if over > 0 then
++			list.CanvasPosition += Vector2.new(0, over + 2)
++		end
++	end)
++end
++
++-- The line round a row: lit while it is open, and a little on your own.
++local function edgeOf(other: Player): Color3
++	return if state.menuOf == other
++		then COLOR.Accent
++		elseif other == player then COLOR.AccentDim
++		else COLOR.Border
++end
++
++local function actionButton(parent: Instance, name: string, strong: boolean): (TextButton, TextLabel)
++	local button = Widgets.button(parent, name)
++	button.BackgroundColor3 = if strong then COLOR.Accent else COLOR.PanelRaised
++	button.BackgroundTransparency = if strong then 0 else PANEL.ActionFill
++	Widgets.edge(button, SHAPE.Row, if strong then COLOR.Accent else COLOR.Border)
++	local word = Widgets.label(
++		button,
++		"Label",
++		FONT.Heading,
++		TEXT.Body,
++		if strong then COLOR.Background else COLOR.TextPrimary
++	)
++	word.Size = UDim2.fromScale(1, 1)
++	word.TextXAlignment = Enum.TextXAlignment.Center
++	return button, word
++end
++
++local function makeRow(other: Player): Row
++	local frame = Widgets.frame(list, "Row", COLOR.Panel, 1)
++	local plate = Widgets.frame(frame, "Plate", COLOR.PanelRaised, PANEL.RaisedFill)
++	plate.Size = UDim2.fromScale(1, 1)
++	local edge = Widgets.edge(plate, SHAPE.Tile)
++
++	local card = NameCard.new(frame, 200)
++	local status = Widgets.label(frame, "Status", FONT.Heading, TEXT.Large, COLOR.TextPrimary)
++	status.TextXAlignment = Enum.TextXAlignment.Right
++	local line = Widgets.label(frame, "Line", FONT.Body, TEXT.Small, COLOR.TextSecondary)
++	line.TextXAlignment = Enum.TextXAlignment.Right
++
++	-- Whose row it is to you, and whether anybody is at the controls.
++	local marks = {}
++	for index = 1, 2 do
++		marks[index] = Widgets.chip(frame, "Mark" .. index, FONT.Heading, TEXT.Small, COLOR.TextSecondary)
++	end
++
++	--[[ Over everything on the row and as large as it, but not over what opens under it. ]]
++	local press = Widgets.button(frame, "Press")
++	press.ZIndex = 5
++	Widgets.round(press, SHAPE.Tile)
++
++	local actions = Widgets.frame(frame, "Actions", COLOR.Panel, 1)
++	actions.Visible = false
++	local own, ownWord = actionButton(actions, "Own", true)
++	ownWord.Text = "CHANGE MY CARD"
++	local friend, friendWord = actionButton(actions, "Friend", true)
++	local party, partyWord = actionButton(actions, "Party", false)
++	local nothing = Widgets.label(actions, "Nothing", FONT.Body, TEXT.Body, COLOR.TextSecondary)
++	nothing.TextXAlignment = Enum.TextXAlignment.Center
++
++	local row: Row = {
++		who = other,
++		frame = frame,
++		plate = plate,
++		edge = edge,
++		press = press,
++		card = card,
++		badges = {},
++		worn = "",
++		marks = marks,
++		status = status,
++		line = line,
++		actions = actions,
++		friend = friend,
++		friendWord = friendWord,
++		party = party,
++		partyWord = partyWord,
++		own = own,
++		nothing = nothing,
++		links = {},
++	}
++
++	-- For as long as the row is there. Its instances take their own connections with them as they are destroyed.
++	press.Activated:Connect(function()
++		openMenu(row)
++	end)
++	press.MouseEnter:Connect(function()
++		edge.Color = COLOR.BorderBright
++	end)
++	press.MouseLeave:Connect(function()
++		edge.Color = edgeOf(other)
++	end)
++	friend.Activated:Connect(function()
++		if not mayBefriend(other) or sentTo(befriended, other) then
++			return
++		end
++		befriended[other.UserId] = os.clock()
++		UiSound.play(AudioConfig.UI.MenuConfirm)
++		-- Roblox's own window asks once more, and it is Roblox that sends it.
++		local ok = pcall(StarterGui.SetCore, StarterGui, "PromptSendFriendRequest", other)
++		if not ok then
++			befriended[other.UserId] = nil
++		end
++		drawRow(row)
++		task.delay(SENT + 0.05, function()
++			if rows[other] == row and state.open then
++				drawRow(row)
++			end
++		end)
++	end)
++	party.Activated:Connect(function()
++		if not mayInvite(other) or sentTo(invited, other) then
++			return
++		end
++		invited[other.UserId] = os.clock()
++		UiSound.play(AudioConfig.UI.MenuConfirm)
++		callController("PlayController", "invite", other)
++		drawRow(row)
++		task.delay(SENT + 0.05, function()
++			if rows[other] == row and state.open then
++				drawRow(row)
++			end
++		end)
++	end)
++	own.Activated:Connect(function()
++		if mayDress(other) then
++			PlayerListController:close()
++			callController("InventoryController", "open", "Cards")
++		end
++	end)
++	return row
++end
++
++-- The badges they wear, each a plate of the badges' own part.
++local function drawBadges(row: Row)
++	if not BadgePlate or not BadgeConfig.Enabled then
++		return
++	end
++	local worn = row.who:GetAttribute(PA.WornBadges)
++	local said = if typeof(worn) == "string" then worn else ""
++	if said == row.worn then
++		return
++	end
++	row.worn = said
++	local ids = BadgeConfig.split(said)
++	for index, id in ids do
++		local plate = row.badges[index]
++		if not plate then
++			local ok, made = pcall(BadgePlate.new, row.frame)
++			if not ok or typeof(made) ~= "table" then
++				return
++			end
++			plate = made
++			row.badges[index] = plate
++		end
++		pcall(plate.set, plate, id, true)
++		plate.frame.Visible = true
++	end
++	for index = #ids + 1, #row.badges do
++		row.badges[index].frame.Visible = false
++	end
++end
++
++--[[ Where everything on a row is. Beside the card with room to spare: the badges, the marks, and the words at the right
++     end. Without it: the words, and under them the badges and the marks. ]]
++local function layRow(row: Row)
++	local tall = state.rowTall
++	local wide = state.wide
++	local cardTall = tall - ROW_AIR * 2
++	local cardWide = math.min(cardTall * 4, math.floor(wide * 0.52))
++	cardTall = cardWide / 4
++	row.card:resize(cardWide)
++	row.card.root.Position = UDim2.fromOffset(ROW_AIR, math.floor((tall - cardTall) / 2 + 0.5))
++
++	local left = ROW_AIR + cardWide + 12
++	local right = wide - 12
++	local roomy = right - left >= ROOMY
++	local size = if roomy then BADGE else BADGE_SMALL
++	local x = left
++	if BadgePlate and BadgeConfig.Enabled then
++		for index, plate in row.badges do
++			pcall(plate.resize, plate, size)
++			plate.frame.AnchorPoint = Vector2.new(0, 0.5)
++			plate.frame.Position = UDim2.fromOffset(
++				left + (index - 1) * (size + 4),
++				if roomy then tall / 2 else tall - size / 2 - 6
++			)
++		end
++		if roomy then
++			-- The same place for everybody, so that the marks stand under each other.
++			x = left + BadgeConfig.Worn * (size + 4) + 8
++		else
++			x = left + #BadgeConfig.split(row.worn) * (size + 4)
++		end
++	end
++
++	local first, second = row.marks[1].box, row.marks[2].box
++	local wordWide = if roomy then 168 else right - left
++	if roomy then
++		first.AnchorPoint, second.AnchorPoint = Vector2.new(0, 0.5), Vector2.new(0, 0.5)
++		local both = first.Visible and second.Visible
++		first.Position = UDim2.fromOffset(x, if both then tall / 2 - 13 else tall / 2)
++		second.Position = UDim2.fromOffset(x, if both and first.Visible then tall / 2 + 13 else tall / 2)
++		row.status.Position = UDim2.fromOffset(right - wordWide, 6)
++		row.status.Size = UDim2.fromOffset(wordWide, if row.line.Text == "" then tall - 12 else tall / 2 - 4)
++		row.line.Position = UDim2.fromOffset(right - wordWide, tall / 2 + 2)
++		row.line.Size = UDim2.fromOffset(wordWide, tall / 2 - 10)
++	else
++		first.AnchorPoint, second.AnchorPoint = Vector2.new(1, 1), Vector2.new(1, 1)
++		first.Position = UDim2.fromOffset(right, tall - 5)
++		second.Position =
++			UDim2.fromOffset(right - (if first.Visible then first.Size.X.Offset + 4 else 0), tall - 5)
++		row.status.Position = UDim2.fromOffset(left, 3)
++		row.status.Size = UDim2.fromOffset(wordWide, tall / 2 - 8)
++		row.line.Position = UDim2.fromOffset(left, tall / 2 - 8)
++		row.line.Size = UDim2.fromOffset(wordWide, 14)
++	end
++	-- One line each, however narrow the window: smaller before cut.
++	row.status.TextSize = TouchLayout.fitText(
++		row.status.Text,
++		FONT.Heading,
++		wordWide,
++		if roomy then TEXT.Large else TEXT.Body,
++		TEXT.Tiny
++	)
++	row.line.TextSize =
++		TouchLayout.fitText(row.line.Text, FONT.Body, wordWide, if roomy then TEXT.Small else TEXT.Tiny, 9)
++
++	local open = state.menuOf == row.who
++	row.press.Size = UDim2.fromOffset(wide, tall)
++	row.actions.Visible = open
++	row.frame.Size = UDim2.fromOffset(wide, tall + (if open then ACTIONS else 0))
++	if open then
++		row.actions.Position = UDim2.fromOffset(ROW_AIR + 3, tall + GAP - 2)
++		row.actions.Size = UDim2.fromOffset(wide - ROW_AIR * 2 - 6, ACTIONS - GAP * 2)
++		local shown = {}
++		for _, button in { row.own, row.friend, row.party } do
++			if button.Visible then
++				table.insert(shown, button)
++			end
++		end
++		for index, button in shown do
++			button.Position = UDim2.new((index - 1) / #shown, if index > 1 then GAP / 2 else 0, 0, 0)
++			button.Size = UDim2.new(1 / #shown, if #shown > 1 then -GAP / 2 else 0, 1, 0)
++		end
++		row.nothing.Size = UDim2.fromScale(1, 1)
++	end
++end
++
++function drawRow(row: Row)
++	local other = row.who
++	local now = standingOf(other)
++	local me = other == player
++	local friend = friends[other.UserId] == true
++	row.card:show(NameCard.of(other))
++	drawBadges(row)
++	row.status.Text = now.word
++	row.status.TextColor3 = now.color
++	row.line.Text = now.line
++
++	-- You, or your party, or a friend: the nearest of them. A friend in the party is said as both.
++	local group = now.group
++	local mark, tone = "", COLOR.TextSecondary
++	if me then
++		mark, tone = "YOU", COLOR.AccentBright
++	elseif group == GROUP.Party then
++		mark, tone = if friend then "FRIEND  ·  PARTY" else "PARTY", UITheme.Party.Ready
++	elseif friend then
++		mark, tone = "FRIEND", UITheme.Party.Ready
++	end
++	row.marks[1].say(mark, tone)
++	row.marks[2].say(if other:GetAttribute(PA.Idle) == true then "AFK" else "", COLOR.Warning)
++
++	local open = state.menuOf == other
++	row.edge.Color = edgeOf(other)
++	row.press.Visible = not state.peek
++
++	if open then
++		row.own.Visible = mayDress(other)
++		row.friend.Visible = mayBefriend(other)
++		row.party.Visible = mayInvite(other)
++		local asked = sentTo(befriended, other)
++		row.friendWord.Text = if asked then "ASKED" else "ADD FRIEND"
++		row.friend.BackgroundTransparency = if asked then 0.6 else 0
++		local there = table.find(partyNow().invited or {}, other.Name) ~= nil or sentTo(invited, other)
++		row.partyWord.Text = if there then "INVITED" else "INVITE TO PARTY"
++		row.partyWord.TextColor3 = if there then COLOR.TextSecondary else COLOR.TextPrimary
++		row.nothing.Visible = not (row.own.Visible or row.friend.Visible or row.party.Visible)
++		row.nothing.Text = if me
++			then "THIS IS HOW THE OTHERS SEE YOU. YOUR CARD IS CHANGED IN THE MENU."
++			elseif isGuest(other) then "A GUEST. THERE IS NOTHING TO ADD HERE."
++			elseif group == GROUP.Party then "YOUR FRIEND, AND IN YOUR PARTY."
++			else "YOU ARE FRIENDS ALREADY."
++		row.nothing.TextSize =
++			TouchLayout.fitText(row.nothing.Text, FONT.Body, state.wide - 40, TEXT.Body, TEXT.Tiny)
++		-- What a controller stood on may have gone meanwhile.
++		local on = GuiService.SelectedObject
++		if on and on:IsDescendantOf(row.actions) and not (on :: GuiObject).Visible then
++			GamepadFocus.capture(row.press)
++		end
++	end
++	layRow(row)
++end
++
++local function dropRow(other: Player)
++	local row = rows[other]
++	if not row then
++		return
++	end
++	rows[other] = nil
++	friends[other.UserId] = nil
++	befriended[other.UserId] = nil
++	invited[other.UserId] = nil
++	local on = GuiService.SelectedObject
++	local stood = on ~= nil and on:IsDescendantOf(row.frame)
++	if state.menuOf == other then
++		state.menuOf = nil
++	end
++	for _, drop in row.links do
++		drop()
++	end
++	for _, plate in row.badges do
++		pcall(plate.destroy, plate)
++	end
++	row.card:destroy()
++	row.frame:Destroy()
++	-- A controller with nothing selected cannot do anything at all.
++	if stood and state.open then
++		local mine = rows[player]
++		GamepadFocus.capture(if mine then mine.press else chrome.close)
++	end
++end
++
++-- ── the list ────────────────────────────────────────────────────────────────
++
++local function sortRows()
++	state.sortedAt = os.clock()
++	local order = {}
++	for other, row in rows do
++		local now = standingOf(other)
++		table.insert(
++			order,
++			{ row = row, group = now.group, kills = now.kills, name = string.lower(other.DisplayName) }
++		)
++	end
++	table.sort(order, function(a, b)
++		if a.group ~= b.group then
++			return a.group < b.group
++		elseif a.kills ~= b.kills then
++			return a.kills > b.kills
++		elseif a.name ~= b.name then
++			return a.name < b.name
++		end
++		return a.row.who.UserId < b.row.who.UserId
++	end)
++	for index, entry in order do
++		entry.row.frame.LayoutOrder = index
++	end
++end
++
++--[[ Asks for another look at the order. It comes at once where the last one is long enough ago, and at the end of
++     that time where it is not, once for however many asked. Never under an open row. ]]
++local function sortSoon()
++	if state.sorting then
++		return
++	end
++	local wait = state.sortedAt + PlayerListConfig.SortEvery - os.clock()
++	state.sorting = true
++	task.delay(math.max(wait, 0), function()
++		state.sorting = false
++		if state.open and state.menuOf == nil then
++			sortRows()
++		end
++	end)
++end
++
++local function drawHead()
++	local count = 0
++	for _ in rows do
++		count += 1
++	end
++	countLabel.Text = plural(count, "PLAYER IS HERE", "PLAYERS ARE HERE")
++	local how = scheme()
++	hintLabel.Text = if how == "Desktop"
++		then "HOLD " .. Glyph.forAction("PlayerList", how) .. " FOR A LOOK, PRESS IT TO KEEP THIS OPEN"
++		elseif how == "Gamepad" then "VIEW + ▼"
++		else ""
++	alone.frame.Visible = count <= 1
++	away.Visible = not state.peek and callController("PlayController", "canInviteFriends") == true
++end
++
++--[[ How large everything is, for the screen there is now. ]]
++local function layout()
++	local width, height = SafeArea.usable(gui)
++	local wide = math.min(PANEL_WIDTH, width - LAYOUT.ScreenMargin * 2)
++	panel.Size = UDim2.fromOffset(math.max(math.floor(wide), 280), math.floor(height * PANEL.HeightScale))
++	local touch = scheme() == "Touch"
++	Widgets.thumbClose(chrome.close, touch)
++
++	local inner = panel.Size.X.Offset - LAYOUT.PanelPadding * 2
++	countLabel.Position = UDim2.fromOffset(LAYOUT.PanelPadding + 2, PANEL.HeaderHeight + 2)
++	countLabel.Size = UDim2.fromOffset(inner * 0.4, HEAD_LINE)
++	hintLabel.Position = UDim2.fromOffset(LAYOUT.PanelPadding + inner * 0.4, PANEL.HeaderHeight + 2)
++	hintLabel.Size = UDim2.fromOffset(inner * 0.6 - 2, HEAD_LINE)
++	hintLabel.Visible = inner > 460
++
++	list.Position = UDim2.fromOffset(LAYOUT.PanelPadding, LIST_TOP)
++	list.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 1, -LIST_TOP - LAYOUT.PanelPadding)
++	state.wide = inner - Widgets.LineRoom * 2 - PANEL.ScrollBarWidth - 3
++	state.rowTall = if state.wide < 480
++		then math.max(ROW_NARROW, PANEL.RowHeightTouch)
++		elseif TouchLayout.isShort(height) then ROW_COMPACT
++		else ROW
++
++	alone.frame.Size = UDim2.fromOffset(state.wide, 84)
++	alone.title.TextSize =
++		TouchLayout.fitText(alone.title.Text, FONT.Heading, state.wide - 24, TEXT.Large, TEXT.Small)
++	alone.line.TextSize =
++		TouchLayout.fitText(alone.line.Text, FONT.Body, state.wide - 24, TEXT.Body, TEXT.Tiny)
++	away.Size = UDim2.fromOffset(state.wide, PANEL.RowHeightTouch)
++end
++
++--[[ One redraw at the end of the frame for however many things changed in it. ]]
++local dirty: { [Player]: boolean } = {}
++local flushing = false
++local function touchRow(other: Player)
++	dirty[other] = true
++	if flushing then
++		return
++	end
++	flushing = true
++	task.defer(function()
++		flushing = false
++		local now = table.clone(dirty)
++		table.clear(dirty)
++		if not state.open then
++			return
++		end
++		for each in now do
++			local row = rows[each]
++			if row then
++				drawRow(row)
++			end
++		end
++		sortSoon()
++	end)
++end
++
++-- What of somebody is on their row, besides what the card itself listens to.
++local HEARD = {
++	PA.State,
++	PA.LeftMatch,
++	PA.RoundKills,
++	PA.Idle,
++	PA.VersusRole,
++	PA.Place,
++	PA.WornBadges,
++}
++
++local function hear(row: Row)
++	local other = row.who
++	local function changed()
++		touchRow(other)
++	end
++	table.insert(row.links, NameCard.watch(other, changed))
++	for _, name in HEARD do
++		local link = other:GetAttributeChangedSignal(name):Connect(changed)
++		table.insert(row.links, function()
++			link:Disconnect()
++		end)
++	end
++end
++
++local function deafen(row: Row)
++	for _, drop in row.links do
++		drop()
++	end
++	table.clear(row.links)
++end
++
++local function addRow(other: Player)
++	if rows[other] then
++		return
++	end
++	local row = makeRow(other)
++	rows[other] = row
++	hear(row)
++	learnFriend(other)
++end
++
++function refresh()
++	if not state.open then
++		return
++	end
++	layout()
++	for _, row in rows do
++		drawRow(row)
++	end
++	drawHead()
++end
++
++-- ── opening and closing ─────────────────────────────────────────────────────
++
++--[[ The four things every other panel takes, and gives back by the same rules: not while PAUSED is over this one,
++     whose they are then. ]]
++local function setSuppressed(value: boolean)
++	if state.suppressed == value then
++		return
++	end
++	state.suppressed = value
++	if not value and pauseIsOpen() then
++		return
++	end
++	callController("InputController", "setEnabled", not value)
++	callController("CrosshairController", "setVisible", not value)
++	callController("PromptController", "setEnabled", not value)
++	callController("TouchController", "setVisible", not value)
++end
++
++--[[ Whether any of it takes a press. A panel does all over, or a tap between two rows would go through to the sheet
++     behind and put the list away. A look takes none, anywhere. ]]
++local function arm(on: boolean)
++	chrome.scrim.Visible = on
++	chrome.close.Visible = on
++	panel.Active = on
++	list.Active = on
++end
++
++-- From a look to a panel: the mouse, the controls and the buttons.
++local function keep()
++	state.peek = false
++	arm(true)
++	setSuppressed(not menuIsOpen())
++	FreeCursor.take(restore)
++	refresh()
++	local mine = rows[player]
++	GamepadFocus.capture(if mine then mine.press else chrome.close)
++end
++
++local function show(peek: boolean)
++	if state.open or not PlayerListConfig.Enabled or not gui or screenIsTaken() then
++		return
++	end
++	state.open = true
++	state.peek = peek
++	state.openedAt = os.clock()
++	state.menuOf = nil
++	arm(not peek)
++	gui.Enabled = true
++	layout()
++	hearFriends()
++	for _, row in rows do
++		hear(row)
++		row.card:live(true)
++	end
++	for _, other in Players:GetPlayers() do
++		addRow(other)
++		learnFriend(other)
++	end
++	watching:connect(Players.PlayerAdded, function(other: Player)
++		addRow(other)
++		drawRow(rows[other])
++		drawHead()
++		sortSoon()
++	end)
++	for _, name in { GA.RoundState, GA.Mode } do
++		watching:connect(Workspace:GetAttributeChangedSignal(name), function()
++			task.defer(refresh)
++			sortSoon()
++		end)
++	end
++	list.CanvasPosition = Vector2.zero
++	sortRows()
++	placeCorner()
++	if peek then
++		refresh()
++	else
++		keep()
++		UiSound.play(AudioConfig.UI.MenuConfirm)
++	end
++end
++
++function PlayerListController:isOpen(): boolean
++	return state.open
++end
++
++--[[ Whether it is only looked at, with the key held: then the player has their controls, and nothing here may be taken
++     for the panel that has them (PauseController's holdsControls). ]]
++function PlayerListController:leavesControls(): boolean
++	return state.open and state.peek
++end
++
++function PlayerListController:open()
++	show(false)
++end
++
++function PlayerListController:close()
++	if not state.open then
++		return
++	end
++	local peek = state.peek
++	state.open = false
++	state.peek = false
++	state.held = nil
++	gui.Enabled = false
++	watching:clean()
++	for _, row in rows do
++		deafen(row)
++		row.card:live(false)
++	end
++	if state.menuOf then
++		closeMenu()
++	end
++	placeCorner()
++	if peek then
++		return
++	end
++	GamepadFocus.release(chrome.close)
++	--[[ Given back whether or not it was taken: see BackpackController's close. Over the menu the lines below take it
++	     away again. ]]
++	state.suppressed = true
++	setSuppressed(false)
++	FreeCursor.giveBack(restore)
++	if menuIsOpen() then
++		callController("MainMenuController", "reassertSuppression")
++	end
++	UiSound.play(AudioConfig.UI.MenuBack)
++end
++
++function PlayerListController:toggle()
++	if state.open then
++		self:close()
++	else
++		self:open()
++	end
++end
++
++-- PlayController's word that the party is another one now.
++function PlayerListController:partyChanged()
++	if state.open then
++		refresh()
++		sortSoon()
++	end
++end
++
++-- ── the round button ────────────────────────────────────────────────────────
++
++--[[ Three people out of plain shapes, the one in the middle in front. Drawn, as the pause button's bars are: there is
++     no such sign in the faces this game is set in. ]]
++local function drawPeople(plate: Frame)
++	local function person(x: number, foot: number, k: number, color: Color3, order: number)
++		local head = Widgets.frame(plate, "Head", color, 0)
++		head.AnchorPoint = Vector2.new(0.5, 0.5)
++		head.Position = UDim2.fromScale(x, foot - 0.37 * k)
++		head.Size = UDim2.fromScale(0.21 * k, 0.21 * k)
++		head.ZIndex = order
++		Widgets.round(head)
++		local shoulders = Widgets.frame(plate, "Shoulders", color, 0)
++		shoulders.AnchorPoint = Vector2.new(0.5, 1)
++		shoulders.Position = UDim2.fromScale(x, foot)
++		shoulders.Size = UDim2.fromScale(0.38 * k, 0.24 * k)
++		shoulders.ZIndex = order
++		local corner = Widgets.round(shoulders)
++		corner.CornerRadius = UDim.new(0.5, 0)
++	end
++	person(0.27, 0.68, 0.8, COLOR.TextDim, 2)
++	person(0.73, 0.68, 0.8, COLOR.TextDim, 2)
++	-- A dark edge round the one in front, so the three do not run together.
++	local rim = Widgets.frame(plate, "Rim", COLOR.Panel, 0)
++	rim.AnchorPoint = Vector2.new(0.5, 1)
++	rim.Position = UDim2.fromScale(0.5, 0.78)
++	rim.Size = UDim2.fromScale(0.5, 0.32)
++	rim.ZIndex = 3
++	Widgets.round(rim)
++	person(0.5, 0.75, 1, COLOR.TextPrimary, 4)
++end
++
++--[[ Where the button is, and whether it is. In a round only under a thumb, left of PAUSE and level with it at the foot.
++     In the menu for everybody, in the margin at the right that everything on that page keeps free, and at the foot of
++     the page on a screen so narrow that there is no such margin. ]]
++function placeCorner()
++	if not cornerGui then
++		return
++	end
++	local screen = TouchLayout.now()
++	local inMenu = state.menu
++	local inRound = state.corner and not inMenu and screen.touch
++	cornerGui.Enabled = PlayerListConfig.Enabled and not state.open and (inMenu or inRound)
++	-- Over the menu's own page, and under whatever opens from it. In a round one of the HUD's.
++	cornerGui.DisplayOrder = if inMenu then UITheme.DisplayOrder.Menu + 1 else UITheme.DisplayOrder.Hud
++	cornerWord.Visible = inMenu and not screen.touch
++	if not cornerGui.Enabled then
++		return
++	end
++	if inRound then
++		cornerButton.AnchorPoint = Vector2.new(1, 0)
++		cornerButton.Position = UDim2.new(
++			1,
++			-(LAYOUT.ScreenMargin + LAYOUT.PauseButtonSize + GAP),
++			0,
++			LAYOUT.ScreenMargin + LAYOUT.PauseButtonSize - BUTTON
++		)
++		return
++	end
++	local margin = require(script.Parent.MainMenuLayout).COLUMN_X * screen.width
++	if margin >= BUTTON + 8 then
++		cornerButton.AnchorPoint = Vector2.new(0.5, 0)
++		cornerButton.Position = UDim2.new(
++			1,
++			-math.floor(math.min(margin / 2, LAYOUT.ScreenMargin + BUTTON / 2)),
++			0,
++			if screen.short then 8 else UITheme.Nameplate.Top
++		)
++	else
++		cornerButton.AnchorPoint = Vector2.new(0, 1)
++		cornerButton.Position = UDim2.new(0, LAYOUT.ScreenMargin, 1, -LAYOUT.ScreenMargin)
++	end
++	local how = scheme()
++	cornerWord.Text = if how == "Gamepad" then "VIEW+▼" else Glyph.forAction("PlayerList", how)
++end
++
++--[[ Whether the round's corner may have the button: MainMenuController says so together with the pause button's. ]]
++function PlayerListController:setButtonVisible(value: boolean)
++	state.corner = value ~= false
++	placeCorner()
++end
++
++--[[ And whether the main menu stands there to be used: not under a vote, HOLD ON or the results. ]]
++function PlayerListController:setMenu(on: boolean)
++	state.menu = on == true
++	placeCorner()
++end
++
++-- ── building it ─────────────────────────────────────────────────────────────
++
++local function build()
++	gui = Instance.new("ScreenGui")
++	gui.Name = "FL_PlayerList"
++	gui.ResetOnSpawn = false
++	gui.IgnoreGuiInset = true
++	gui.DisplayOrder = UITheme.DisplayOrder.Settings
++	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
++	gui.Enabled = false
++	gui.Parent = player:WaitForChild("PlayerGui")
++	trove:add(gui)
++
++	local layer = ScaleLayer.new(gui, "Scaled")
++	chrome = Widgets.panel(layer, trove, "WHO IS HERE", function()
++		PlayerListController:close()
++	end, { whole = true })
++	panel = chrome.frame
++
++	countLabel = Widgets.label(panel, "Count", FONT.Heading, TEXT.Small, COLOR.TextSecondary)
++	hintLabel = Widgets.label(panel, "Hint", FONT.Body, TEXT.Small, COLOR.TextDim)
++	hintLabel.TextXAlignment = Enum.TextXAlignment.Right
++
++	list = Widgets.scroller(panel, "List")
++	list.AutomaticCanvasSize = Enum.AutomaticSize.Y
++	Widgets.list(list, GAP)
++	Widgets.lineRoom(list)
++
++	-- Under your own row, when it is the only one.
++	local frame = Widgets.frame(list, "Alone", COLOR.Panel, 1)
++	frame.LayoutOrder = 900
++	frame.Visible = false
++	local title = Widgets.label(frame, "Title", FONT.Heading, TEXT.Large, COLOR.TextPrimary)
++	title.Position = UDim2.fromOffset(12, 14)
++	title.Size = UDim2.new(1, -24, 0, 28)
++	title.TextXAlignment = Enum.TextXAlignment.Center
++	title.Text = "IT IS JUST YOU RIGHT NOW"
++	local line = Widgets.label(frame, "Line", FONT.Body, TEXT.Body, COLOR.TextSecondary)
++	line.Position = UDim2.fromOffset(12, 44)
++	line.Size = UDim2.new(1, -24, 0, 24)
++	line.TextXAlignment = Enum.TextXAlignment.Center
++	line.Text = "Everybody who joins is on this list, with their card."
++	alone = { frame = frame, title = title, line = line }
++
++	local word
++	away, word = actionButton(list, "Away", false)
++	away.LayoutOrder = 901
++	away.Visible = false
++	word.Text = "INVITE FRIENDS"
++	trove:connect(away.Activated, function()
++		UiSound.play(AudioConfig.UI.MenuConfirm)
++		callController("PlayController", "inviteFriends")
++	end)
++
++	-- ── the button ──────────────────────────────────────────────────────────
++	cornerGui = Instance.new("ScreenGui")
++	cornerGui.Name = "FL_PeopleButton"
++	cornerGui.ResetOnSpawn = false
++	cornerGui.IgnoreGuiInset = true
++	cornerGui.DisplayOrder = UITheme.DisplayOrder.Hud
++	cornerGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
++	cornerGui.Enabled = false
++	cornerGui.Parent = player:WaitForChild("PlayerGui")
++	trove:add(cornerGui)
++	local corner = ScaleLayer.new(cornerGui, "Scaled")
++	cornerButton = Widgets.button(corner, "People")
++	cornerButton.Size = UDim2.fromOffset(BUTTON, BUTTON)
++	Widgets.round(cornerButton)
++	-- At the foot of what takes the finger, on one line with the pause button's.
++	local plate = Widgets.frame(cornerButton, "Plate", COLOR.Panel, 0.25)
++	plate.AnchorPoint = Vector2.new(0.5, 1)
++	plate.Position = UDim2.fromScale(0.5, 1)
++	plate.Size = UDim2.fromOffset(BUTTON_PLATE, BUTTON_PLATE)
++	local edge = Widgets.edge(plate)
++	drawPeople(plate)
++	cornerWord = Widgets.label(cornerButton, "Key", FONT.Heading, TEXT.Small, COLOR.TextDim)
++	cornerWord.Position = UDim2.fromScale(0, 1)
++	cornerWord.Size = UDim2.new(1, 0, 0, 20)
++	cornerWord.TextXAlignment = Enum.TextXAlignment.Center
++	trove:connect(cornerButton.MouseEnter, function()
++		edge.Color = COLOR.AccentBright
++	end)
++	trove:connect(cornerButton.MouseLeave, function()
++		edge.Color = COLOR.Border
++	end)
++	trove:connect(cornerButton.Activated, function()
++		PlayerListController:open()
++	end)
++end
++
++-- ── lifecycle ───────────────────────────────────────────────────────────────
++
++function PlayerListController:init()
++	if PlayerListConfig.Enabled then
++		build()
++	end
++end
++
++-- The key of the keymap that is down now: whichever the player has put WHO IS HERE on.
++local function keyDown(): Enum.KeyCode?
++	local input = Registry.find("InputController")
++	for _, binding in if input then input:getBindings() else {} do
++		if binding.action == "PlayerList" then
++			for _, key in binding.keys do
++				if
++					typeof(key) == "EnumItem"
++					and key.EnumType == Enum.KeyCode
++					and UserInputService:IsKeyDown(key)
++				then
++					return key
++				end
++			end
++		end
++	end
++	return nil
++end
++
++--[[ The key goes down. InputController only watches this one and lets it through, so it is heard in the menu as well,
++     and over this panel, where every other verb is off. ]]
++local function onKey()
++	if UserInputService:GetFocusedTextBox() then
++		return
++	end
++	if state.open then
++		-- Not on the press that opened it, heard twice.
++		if os.clock() - state.openedAt >= SAME_PRESS then
++			PlayerListController:close()
++		end
++		return
++	end
++	show(true)
++	if state.open then
++		state.held = keyDown()
++		state.heldAt = os.clock()
++		-- Let go already, in the same frame: that was a press.
++		if state.held == nil then
++			keep()
++		end
++	end
++end
++
++local function onKeyUp()
++	state.held = nil
++	if not state.open or not state.peek then
++		return
++	end
++	--[[ A short press keeps it, unless something else has come up meanwhile that has the screen now. ]]
++	if
++		os.clock() - state.heldAt < PlayerListConfig.HoldFor and not (pauseIsOpen() or GuiService.MenuIsOpen)
++	then
++		keep()
++		UiSound.play(AudioConfig.UI.MenuConfirm)
++	else
++		PlayerListController:close()
++	end
++end
++
++function PlayerListController:start()
++	if not PlayerListConfig.Enabled then
++		return
++	end
++	local input = Registry.find("InputController")
++	if input then
++		trove:add(input:onBegan(input.Action.PlayerList):connect(onKey))
++		trove:add(input.schemeChanged:connect(function()
++			placeCorner()
++			refresh()
++		end))
++	end
++	-- The release is taken from Roblox itself: InputController lets go of every key as a panel comes up.
++	trove:connect(UserInputService.InputEnded, function(ended: InputObject)
++		if state.held and ended.KeyCode == state.held then
++			onKeyUp()
++		end
++	end)
++	-- And ALT+TAB is a key that goes down here and comes up somewhere else.
++	trove:connect(UserInputService.WindowFocusReleased, function()
++		if state.peek then
++			PlayerListController:close()
++		end
++	end)
++
++	trove:add(WayBack.on(gui, function()
++		if state.menuOf then
++			closeMenu(true)
++			UiSound.play(AudioConfig.UI.MenuBack)
++		else
++			PlayerListController:close()
++		end
++	end, function(): boolean
++		return state.open and not state.peek
++	end))
++
++	--[[ Rows go with their people whether or not anybody is looking: a card for somebody who is not here any more has
++	     no business staying. ]]
++	trove:connect(Players.PlayerRemoving, function(other: Player)
++		dropRow(other)
++		if state.open then
++			drawHead()
++			sortSoon()
++		end
++	end)
++
++	--[[ The round comes to somebody who has the list open over the menu: the menu goes, and the list goes with it, as
++	     RANKS does. Whoever opened it in the round keeps it. ]]
++	trove:connect(Workspace:GetAttributeChangedSignal(GA.RoundState), function()
++		if state.open and not state.peek and not state.suppressed and roundIsOn() then
++			task.defer(function()
++				if state.open and not menuIsOpen() then
++					PlayerListController:close()
++				end
++			end)
++		end
++	end)
++
++	trove:add(SafeArea.changed:connect(function()
++		placeCorner()
++		refresh()
++	end))
++	placeCorner()
++end
++
++function PlayerListController:destroy()
++	self:close()
++	watching:destroy()
++	for other in table.clone(rows) do
++		dropRow(other)
++	end
++	trove:destroy()
++end
++
++Registry.register("PlayerListController", PlayerListController)
++
++return PlayerListController
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/SettingsController.lua cards/tree/src/client/UI/SettingsController.lua
+--- base/src/client/UI/SettingsController.lua	2026-12-28 04:15:40.000000000 +0000
++++ cards/tree/src/client/UI/SettingsController.lua	2026-12-28 04:37:38.169468273 +0000
+@@ -496,9 +496,9 @@
+ 	return nil
+ end
+ 
+---[[ The abilities and the notes on a controller: the view button held, and another with it.
++--[[ The abilities, the notes and who is here on a controller: the view button held, and another with it.
+      InputController's ability layer, which is not in the keymap. ]]
+-local PAD_LAYER = { Ability1 = "VIEW+X", Ability2 = "VIEW+Y", Notes = "VIEW+▲" }
++local PAD_LAYER = { Ability1 = "VIEW+X", Ability2 = "VIEW+Y", Notes = "VIEW+▲", PlayerList = "VIEW+▼" }
+ 
+ --[[ What a keybind row shows: what this player would press. On a controller that is
+      its button, as every prompt in the round names it, or a dash for a verb it has
+@@ -664,6 +664,7 @@
+ -- Full panels that own the screen while up; the O hotkey leaves them alone.
+ local COVERING_PANELS = {
+ 	"LeaderboardController",
++	"PlayerListController",
+ 	"CodesController",
+ 	"ShopController",
+ 	"LoadoutController",
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/TouchLayout.lua cards/tree/src/client/UI/TouchLayout.lua
+--- base/src/client/UI/TouchLayout.lua	2026-12-28 04:15:40.000000000 +0000
++++ cards/tree/src/client/UI/TouchLayout.lua	2026-12-28 04:32:14.035260669 +0000
+@@ -46,6 +46,7 @@
+ local Workspace = game:GetService("Workspace")
+ 
+ local Shared = ReplicatedStorage:WaitForChild("Shared")
++local PlayerListConfig = require(Shared.Config.PlayerListConfig)
+ local Registry = require(Shared.Util.Registry)
+ local UITheme = require(Shared.Config.UITheme)
+ 
+@@ -251,6 +252,17 @@
+ 	return size
+ end
+ 
++-- `text` as much of it as `room` holds at that size, with three dots for the rest. Whole letters, whatever alphabet.
++function TouchLayout.cutText(text: string, font: Enum.Font, size: number, room: number): string
++	local cut = text
++	local letters = utf8.len(text) or 0
++	while letters > 1 and TouchLayout.textWidth(cut, size, font) > room do
++		letters -= 1
++		cut = string.sub(text, 1, (utf8.offset(text, letters + 1) or 1) - 1) .. "…"
++	end
++	return cut
++end
++
+ -- ── the left column ─────────────────────────────────────────────────────────
+ --[[
+ 	From the top: Roblox's own buttons, the orders card, the clue card, the
+@@ -453,6 +465,14 @@
+ 	return left
+ end
+ 
++--[[ How far in from the margin the buttons in the top right corner reach: PAUSE, and under a thumb the one with the
++     people on it (UI/PlayerListController) to the left of it, whose key a keyboard and a controller have. The two
++     stand on one line at their feet, which is what the pad's top row has to stay under (button). ]]
++function TouchLayout.corner(screen: Screen): number
++	return LAYOUT.PauseButtonSize
++		+ (if screen.touch and PlayerListConfig.Enabled then GAP + PlayerListConfig.ButtonSize else 0)
++end
++
+ --[[ How many rows of the kill feed clear the top of the pad: the ability row
+      while one of its buttons is up or PING is on it, the row under it
+      otherwise. ]]
+@@ -482,7 +502,7 @@
+ ): number
+ 	local deep = MARGIN + rows * rowHeight > TouchLayout.blockTop(screen) + PIPS_AT
+ 	local half = math.max(if deep then PIPS_HALF else CLOCK_HALF, beside)
+-	local right = MARGIN + LAYOUT.PauseButtonSize + GAP
++	local right = MARGIN + TouchLayout.corner(screen) + GAP
+ 	return math.min(most, math.floor(screen.width / 2 - half - GAP - right))
+ end
+ 
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/init.client.lua cards/tree/src/client/init.client.lua
+--- base/src/client/init.client.lua	2026-12-28 04:15:40.000000000 +0000
++++ cards/tree/src/client/init.client.lua	2026-12-28 04:37:38.194693735 +0000
+@@ -249,6 +249,8 @@
+ 	--[[ Beside the career panel it borrows its whole vocabulary from: the tag on
+ 	     a leaderboard row IS a pass callsign, drawn in a pass accent. ]]
+ 	"UI/LeaderboardController",
++	-- WHO IS HERE, in the place of Roblox's own list. It asks PlayController about the party when it is looked at.
++	"UI/PlayerListController",
+ 	-- The PLAY flow: quick play, private lobbies, and the server browser. Loaded
+ 	-- with the other panels and before the menu that opens it.
+ 	"UI/PlayController",
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/shared/Config/PlayerListConfig.lua cards/tree/src/shared/Config/PlayerListConfig.lua
+--- base/src/shared/Config/PlayerListConfig.lua	1970-01-01 00:00:00.000000000 +0000
++++ cards/tree/src/shared/Config/PlayerListConfig.lua	2026-12-28 04:30:12.820062671 +0000
+@@ -0,0 +1,24 @@
++--!strict
++--[[
++	PlayerListConfig — WHO IS HERE, the list of everybody on this server (UI/PlayerListController).
++
++	It stands in the place of Roblox's own, which is off for good while this is on.
++]]
++
++local PlayerListConfig = {}
++
++--[[ Off, the list of the game is not there: no key, no button, and Roblox's own list comes and goes as it did before
++     there was another (MainMenuController's applyCoreGui). ]]
++PlayerListConfig.Enabled = true
++
++-- A key let go of sooner than this, in seconds, was pressed and not held: the list stays until it is put away.
++PlayerListConfig.HoldFor = 0.35
++
++--[[ How long the list waits, in seconds, before it puts its rows in another order. Kills come several a second, and a
++     row must not be gone from under a finger that is on its way to it. ]]
++PlayerListConfig.SortEvery = 1
++
++-- The button on a touch screen, in reference px: 42 points on the smallest phone. Its plate is drawn a little smaller.
++PlayerListConfig.ButtonSize = 56
++
++return table.freeze(PlayerListConfig)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/shared/Config/SettingsConfig.lua cards/tree/src/shared/Config/SettingsConfig.lua
+--- base/src/shared/Config/SettingsConfig.lua	2026-12-28 04:15:40.000000000 +0000
++++ cards/tree/src/shared/Config/SettingsConfig.lua	2026-12-28 04:37:38.157441357 +0000
+@@ -544,6 +544,16 @@
+ 		action = "Notes",
+ 		blurb = "The papers your team has read. Opens the last one.",
+ 	},
++	-- On a controller the view button held and ▼, on a touch screen a button beside PAUSE.
++	{
++		key = "bindPlayerList",
++		label = "WHO IS HERE",
++		category = "CONTROLS",
++		kind = "keybind",
++		default = "",
++		action = "PlayerList",
++		blurb = "Everybody on this server. Hold it for a look, press it to keep it open.",
++	},
+ 	--[[ One row per ability slot. Written out rather than generated because this
+ 	     table is a frozen literal read by a panel that walks it. A controller
+ 	     reaches these with the view button held, which the row says and cannot
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/cards_list.luau cards/tree/tests/rig/scenes/cards_list.luau
+--- base/tests/rig/scenes/cards_list.luau	1970-01-01 00:00:00.000000000 +0000
++++ cards/tree/tests/rig/scenes/cards_list.luau	2026-12-28 04:38:24.654373123 +0000
+@@ -0,0 +1,187 @@
++--[[
++	cards_list — WHO IS HERE, in the main menu: by its button, by its key and from a controller, with however many people.
++
++	    people=1|4|8|30   how many are on the server (8)
++	    round=1           a round is on, and this player is in the menu
++]]
++
++local count = tonumber(CFG.extra.people) or 8
++local List = Registry.find("PlayerListController")
++local GA = Attributes.Game
++local Menu = menu()
++
++local NAMES = {
++	"Marcus", "xX_SurvivorKing_99Xx", "Zoe", "NightOwl", "Francis_the_Second", "Bill", "LampLighter", "Ellis",
++	"coach", "Rochelle", "BaconHair2014", "Nick", "Al", "TheLastBulb", "GrannyWithAShotgun", "Kai", "Mia_Plays",
++	"Sam", "DustyRoads", "QuietPlace", "Ivy", "Otto", "Boomer_Bait", "Pim", "Jules", "OneMoreRound", "Theo", "Rae", "Wes",
++}
++local CARDS = {
++	"", "CardStreetSign", "CardNeon", "CardEvidenceTag", "CardLicensePlate", "CardMovieTicket", "CardWarningTape",
++	"CardNewMorning", "CardZombieville", "CardClinton", "CardCrossroads", "CardBackrooms", "CardAlpha",
++}
++local COLORS = { "", "ColorMint", "", "ColorStreetlight", "", "ColorTvBlue", "", "ColorEmber", "ColorLilac" }
++local BADGES = { "FirstNight,FirstLight,AlphaSurvivor", "", "EscapedClinton,BigGame", "FoundWally", "", "SurvivedDevil,AllAlone,LootRoom" }
++local STATES = { "Healthy", "Incapacitated", "Healthy", "Dead", "Hurt", "Spectating", "Spectating" }
++
++me:SetAttribute(PA.WornCard, "CardNeon")
++me:SetAttribute(PA.WornBadges, "FirstLight,EscapedZombieville,MyOwnGun")
++if CFG.extra.round then
++	workspace:SetAttribute(GA.Mode, CFG.extra.mode or "Classic")
++	workspace:SetAttribute(GA.RoundState, "InProgress")
++end
++local others = {}
++for index = 1, count - 1 do
++	local who = E.addPlayer("user_" .. index, 2000 + index, NAMES[(index - 1) % #NAMES + 1])
++	who:SetAttribute(PA.Level, (index * 37) % 101)
++	who:SetAttribute(PA.WornCard, CARDS[index % #CARDS + 1])
++	who:SetAttribute(PA.WornColor, COLORS[index % #COLORS + 1])
++	who:SetAttribute(PA.WornBadges, BADGES[index % #BADGES + 1])
++	who:SetAttribute(PA.State, STATES[(index - 1) % #STATES + 1])
++	who:SetAttribute(PA.LeftMatch, if index % 7 == 0 then nil else index % 6 == 5)
++	who:SetAttribute(PA.RoundKills, (index * 53) % 90)
++	who:SetAttribute(PA.Idle, index % 5 == 3)
++	who:SetAttribute(PA.VersusRole, if index % 2 == 0 then "Infected" else "Survivor")
++	table.insert(others, who)
++end
++run(1)
++
++local corner = gui("FL_PeopleButton")
++expect(corner ~= nil and corner.Enabled, "the button is there in the menu")
++local button = corner:FindFirstChild("People", true)
++checkFingers(corner, "the button")
++checkGlass(corner, "the button")
++SHOT("menu")
++
++-- Nothing of the menu lies under it.
++do
++	local b = nil
++	for _, each in buttons(corner) do
++		b = each.rect
++	end
++	for _, each in words(gui("FL_MainMenu")) do
++		local r = each.rect
++		local over = math.min(b[3], r[3]) - math.max(b[1], r[1]) > 0 and math.min(b[4], r[4]) - math.max(b[2], r[2]) > 0
++		expect(not over, "the button lies on %s '%s'", pathOf(each.object), each.text)
++	end
++end
++
++if DEVICE.pad then
++	key(Enum.KeyCode.ButtonSelect, 0) -- (not held: that is the pause menu's)
++	run(0.5)
++	if Registry.find("PauseController"):isOpen() then
++		Registry.find("PauseController"):close()
++		run(0.5)
++	end
++	input.keyDown(Enum.KeyCode.ButtonSelect)
++	run(0.4)
++	key(Enum.KeyCode.DPadDown)
++	input.keyUp(Enum.KeyCode.ButtonSelect)
++	run(0.5)
++	expect(List:isOpen(), "the view button and down open it")
++	expect(not Registry.find("PauseController"):isOpen(), "and not the pause menu with it")
++else
++	tap(button)
++	run(1.2)
++	expect(List:isOpen(), "the button opens it")
++end
++local screen = gui("FL_PlayerList")
++quiet(screen, 2)
++SHOT("list" .. count)
++checkGlass(screen, "the list")
++checkFingers(screen, "the list")
++for _, each in spills(screen) do
++	-- What is on a card is looked at in cards_names.
++	if not string.find(pathOf(each.object), "NameCard", 1, true) then
++		fail("'%s' is %.0f wide in %.0f", each.text, each.wide, each.room)
++	end
++end
++expect(not corner.Enabled, "the button is gone while it is up")
++
++local function row(who): any
++	for _, frame in screen:FindFirstChild("List", true):GetChildren() do
++		if frame.Name == "Row" then
++			local name = frame:FindFirstChild("Name", true)
++			if name and string.upper(name.ContentText) == string.upper(who.DisplayName) then
++				return frame
++			end
++		end
++	end
++	return nil
++end
++expect(row(me) and row(me).LayoutOrder == 1, "you are first")
++
++if count > 1 then
++	-- A row opens: a friend can be asked, and here in the menu the party.
++	local who = others[1]
++	local press = row(who):FindFirstChild("Press", true)
++	tap(press)
++	run(0.5)
++	SHOT("open" .. count)
++	checkFingers(screen, "an open row")
++	local actions = row(who):FindFirstChild("Actions")
++	expect(actions.Visible, "the row opens")
++	expect(actions:FindFirstChild("Friend").Visible, "ADD FRIEND is there")
++	expect(actions:FindFirstChild("Party").Visible, "INVITE TO PARTY is there")
++	local before = #sent
++	tap(actions:FindFirstChild("Party"))
++	run(0.5)
++	local invited = 0
++	for index = before + 1, #sent do
++		if sent[index].name == "PartyInvite" then
++			invited += 1
++			expect(sent[index].args[1] == who.UserId, "the right one is invited")
++		end
++	end
++	expect(invited == 1, "one PartyInvite was sent, not %d", invited)
++	tap(actions:FindFirstChild("Party"))
++	run(1)
++	expect(#sent == before + invited or sent[#sent].name ~= "PartyInvite", "a second press sends nothing")
++	SHOT("invited" .. count)
++
++	-- They leave while their row is open.
++	who.Parent = nil
++	E.emit(E.service("Players"), "PlayerRemoving", who)
++	who:Destroy()
++	run(0.5)
++	expect(row(who) == nil, "whoever leaves is gone from the list")
++	expect(List:isOpen(), "and the list stays")
++	SHOT("left" .. count)
++	if DEVICE.pad then
++		local on = E.service("GuiService").SelectedObject
++		expect(on ~= nil and on:IsDescendantOf(screen), "a controller still stands somewhere")
++	end
++end
++
++-- The last row can be reached and opened.
++if count > 8 then
++	local last
++	for _, frame in screen:FindFirstChild("List", true):GetChildren() do
++		if frame.Name == "Row" and (last == nil or frame.LayoutOrder > last.LayoutOrder) then
++			last = frame
++		end
++	end
++	tap(last:FindFirstChild("Press", true))
++	run(0.6)
++	expect(last:FindFirstChild("Actions").Visible, "the last row opens")
++	SHOT("last" .. count)
++	checkFingers(screen, "the last row")
++end
++
++-- And it goes: by CLOSE, and the menu has the screen again.
++local close = screen:FindFirstChild("Close", true)
++if DEVICE.pad then
++	key(Enum.KeyCode.ButtonB)
++	run(0.5)
++	if List:isOpen() then
++		key(Enum.KeyCode.ButtonB)
++	end
++else
++	tap(close)
++end
++run(1)
++expect(not List:isOpen(), "it closes")
++expect(Menu:page() == "Root", "the menu stands again")
++expect(corner.Enabled, "and the button is back")
++for _, line in ERRORS do
++	print("ERROR", line)
++end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/cards_round.luau cards/tree/tests/rig/scenes/cards_round.luau
+--- base/tests/rig/scenes/cards_round.luau	1970-01-01 00:00:00.000000000 +0000
++++ cards/tree/tests/rig/scenes/cards_round.luau	2026-12-28 04:39:48.750327894 +0000
+@@ -0,0 +1,236 @@
++--[[
++	cards_round — WHO IS HERE in the middle of a round: the look with the key held, the list that stays, the button
++	beside PAUSE, what is said of everybody, and that the player has their controls back afterwards.
++
++	    people=8          how many are on the server
++	    mode=Versus|EveryMan|Campaign
++]]
++
++local count = tonumber(CFG.extra.people) or 8
++local List, Input = Registry.find("PlayerListController"), Registry.find("InputController")
++local GA = Attributes.Game
++local mode = CFG.extra.mode or "Classic"
++menu()
++round({ wave = 7, mode = mode, mates = math.min(count - 1, 7) })
++
++local NAMES = {
++	"Marcus", "xX_SurvivorKing_99Xx", "Zoe", "NightOwl", "Francis_the_Second", "Bill", "LampLighter", "Ellis",
++	"coach", "Rochelle", "BaconHair2014", "Nick", "Al", "TheLastBulb", "GrannyWithAShotgun", "Kai", "Mia_Plays",
++	"Sam", "DustyRoads", "QuietPlace", "Ivy", "Otto", "Boomer_Bait", "Pim", "Jules", "OneMoreRound", "Theo", "Rae", "Wes",
++}
++local CARDS = {
++	"CardStreetSign", "CardNewMorning", "CardMovieTicket", "CardWarningTape", "CardCrossroads", "CardEvidenceTag",
++	"CardClinton", "CardLicensePlate", "CardZombieville", "CardBackrooms", "CardAlpha", "",
++}
++local COLORS = { "", "ColorMint", "", "", "ColorTvBlue", "ColorEmber", "" }
++local BADGES = {
++	"FirstNight,FirstLight,AlphaSurvivor", "EscapedClinton,BigGame", "SurvivedDevil,AllAlone,LootRoom", "FoundWally",
++	"", "Lifeline,CloseWork", "SevenNights",
++}
++local STATES = { "Healthy", "Hurt", "Incapacitated", "Healthy", "Dead", "Spectating", "Spectating" }
++local others = {}
++for _, each in E.service("Players"):GetPlayers() do
++	if each ~= me then
++		table.insert(others, each)
++	end
++end
++for index = #others + 1, count - 1 do
++	others[index] = E.addPlayer("user_" .. index, 3000 + index, NAMES[index])
++end
++for index, who in others do
++	E.write(who, "DisplayName", NAMES[(index - 1) % #NAMES + 1])
++	local state = STATES[(index - 1) % #STATES + 1]
++	who:SetAttribute(PA.Level, (index * 37 + 3) % 101)
++	who:SetAttribute(PA.WornCard, CARDS[(index - 1) % #CARDS + 1])
++	who:SetAttribute(PA.WornColor, COLORS[(index - 1) % #COLORS + 1])
++	who:SetAttribute(PA.WornBadges, BADGES[(index - 1) % #BADGES + 1])
++	who:SetAttribute(PA.State, state)
++	who:SetAttribute(PA.LeftMatch, if state ~= "Spectating" then false elseif index % 2 == 0 then false else true)
++	who:SetAttribute(PA.RoundKills, (index * 53) % 90)
++	who:SetAttribute(PA.Idle, index % 7 == 4)
++	who:SetAttribute(PA.VersusRole, if index % 2 == 0 then "Infected" else "Survivor")
++	who:SetAttribute(PA.Place, if mode == "EveryMan" and state == "Dead" then 6 else 0)
++end
++me:SetAttribute(PA.WornCard, "CardNeon")
++me:SetAttribute(PA.WornBadges, "FirstLight,EscapedZombieville,MyOwnGun")
++me:SetAttribute(PA.LeftMatch, false)
++-- Two of them are friends, and one of those is in the party.
++E.A.define("Player", {
++	IsFriendsWithAsync = function(_, id: number)
++		return id == others[1].UserId or (others[4] ~= nil and id == others[4].UserId)
++	end,
++})
++if count > 4 then
++	hear("PartyState", {
++		inParty = true, host = me.Name, members = { me.Name, others[4].Name }, ready = {}, invited = {}, mode = mode,
++		code = "KX7P2M", invitedBy = nil,
++	})
++end
++run(1)
++
++local screen, corner = gui("FL_PlayerList"), gui("FL_PeopleButton")
++local TAB = Enum.KeyCode.Tab
++
++local function row(who): any
++	for _, frame in screen:FindFirstChild("List", true):GetChildren() do
++		if frame.Name == "Row" then
++			local name = frame:FindFirstChild("Name", true)
++			if name and string.upper(name.ContentText) == string.upper(who.DisplayName) then
++				return frame
++			end
++		end
++	end
++	return nil
++end
++local function status(who): string
++	local frame = row(who)
++	return if frame then frame:FindFirstChild("Status").Text .. " | " .. frame:FindFirstChild("Line").Text else "nobody"
++end
++local function controls(tag: string)
++	expect(Input:isEnabled(), "%s: the player has their controls", tag)
++	expect(not Registry.find("PauseController"):isOpen(), "%s: nothing is paused", tag)
++end
++
++if DEVICE.touch then
++	expect(corner.Enabled, "the button is beside the pause button")
++	checkFingers(corner, "the button")
++	SHOT("hud")
++	tap(corner:FindFirstChild("People", true))
++elseif DEVICE.pad then
++	expect(not corner.Enabled, "no button without a thumb")
++	input.keyDown(Enum.KeyCode.ButtonSelect)
++	run(0.4)
++	key(Enum.KeyCode.DPadDown)
++	input.keyUp(Enum.KeyCode.ButtonSelect)
++else
++	expect(not corner.Enabled, "no button without a thumb")
++	SHOT("hud")
++	-- Held: a look, and nothing is taken away for it.
++	input.keyDown(TAB)
++	run(0.6)
++	expect(List:isOpen(), "it is there while the key is down")
++	controls("a look")
++	expect(#buttons(screen) == 0, "and nothing on it takes a press (%d)", #buttons(screen))
++	expect(not screen:FindFirstChild("Scrim", true).Visible, "and no sheet lies under it")
++	SHOT("look")
++	input.keyUp(TAB)
++	run(0.2)
++	expect(not List:isOpen(), "it goes with the key")
++	controls("after a look")
++	-- Pressed: it stays.
++	key(TAB, 0.1)
++	run(0.5)
++	expect(List:isOpen(), "a short press keeps it")
++	expect(not Input:isEnabled(), "and it has the controls")
++	key(TAB, 0.1)
++	run(0.5)
++	expect(not List:isOpen(), "the next press puts it away")
++	controls("after a press")
++	key(TAB, 0.1)
++end
++run(1.2)
++expect(List:isOpen(), "it is open")
++quiet(screen, 2)
++SHOT("list" .. count .. (if mode == "Classic" then "" else mode))
++checkGlass(screen, "the list")
++checkFingers(screen, "the list")
++print("you:", status(me))
++for index = 1, math.min(#others, 7) do
++	print(others[index].DisplayName .. ":", status(others[index]), row(others[index]).LayoutOrder)
++end
++expect(row(me).LayoutOrder == 1, "you are first")
++if count > 4 then
++	expect(row(others[4]).LayoutOrder == 2, "your party comes next")
++end
++if count >= 8 and mode == "Classic" then
++	expect(string.find(status(others[3]), "DOWN", 1, true) ~= nil, "somebody is down")
++	expect(string.find(status(others[5]), "DEAD", 1, true) ~= nil, "somebody is dead")
++	expect(string.find(status(others[6]), "WATCHING", 1, true) ~= nil, "somebody is watching")
++	expect(string.find(status(others[7]), "IN THE MENU | $", 1) ~= nil, "somebody is in the menu, with nothing under it")
++end
++
++-- What happens in the round is on it at once, and the order a moment later.
++others[2]:SetAttribute(PA.State, "Incapacitated")
++others[2]:SetAttribute(PA.RoundKills, 400)
++run(0.2)
++if mode ~= "EveryMan" then
++	expect(string.find(status(others[2]), "DOWN", 1, true) ~= nil, "who goes down is DOWN at once")
++end
++run(1.5)
++if count > 4 then
++	expect(row(others[2]).LayoutOrder == 3, "and stands where their kills put them (%d)", row(others[2]).LayoutOrder)
++end
++
++-- A row in a round: a friend can be asked, the party cannot.
++tap(row(others[2]):FindFirstChild("Press", true))
++run(0.6)
++local actions = row(others[2]):FindFirstChild("Actions")
++expect(actions.Visible and actions:FindFirstChild("Friend").Visible, "ADD FRIEND is there")
++expect(not actions:FindFirstChild("Party").Visible, "INVITE TO PARTY is not, in a round")
++local asked = 0
++E.A.define("StarterGui", {
++	SetCore = function(_, name, who)
++		if name == "PromptSendFriendRequest" then
++			asked += 1
++			expect(who == others[2], "Roblox is asked about the right one")
++		end
++	end,
++})
++tap(actions:FindFirstChild("Friend"))
++run(0.3)
++tap(actions:FindFirstChild("Friend"))
++run(0.3)
++expect(asked == 1, "Roblox's window is asked for once, not %d times", asked)
++SHOT("asked")
++-- A friend who is in the party: nothing is left to do, and it says so.
++if count > 4 then
++	tap(row(others[4]):FindFirstChild("Press", true))
++	run(0.6)
++	expect(row(others[4]):FindFirstChild("Actions"):FindFirstChild("Nothing").Visible, "nothing to do with a friend in the party")
++	SHOT("friend")
++end
++
++-- The way back: first out of the row, then out of the list.
++if not DEVICE.touch then
++	local back = if DEVICE.pad then Enum.KeyCode.ButtonB else Enum.KeyCode.Backspace
++	if count > 4 then
++		key(back)
++		run(0.4)
++		expect(List:isOpen(), "back once closes the row")
++	end
++	key(back)
++	run(0.4)
++	if count <= 4 then
++		key(back)
++		run(0.4)
++	end
++else
++	tap(screen:FindFirstChild("Close", true))
++	run(0.5)
++end
++expect(not List:isOpen(), "it is closed")
++controls("at the end")
++expect(E.service("GuiService").SelectedObject == nil, "nothing is left selected")
++
++-- PAUSE over it, and it comes back.
++if DEVICE.mouse and not DEVICE.pad then
++	key(TAB, 0.1)
++	run(0.5)
++	key(Enum.KeyCode.P)
++	run(0.5)
++	expect(Registry.find("PauseController"):isOpen(), "P pauses over it")
++	expect(not screen.Enabled, "and it is not read through PAUSED")
++	key(Enum.KeyCode.P)
++	run(0.5)
++	expect(screen.Enabled and List:isOpen(), "it is back after it")
++	key(TAB, 0.1)
++	run(0.5)
++	expect(not List:isOpen(), "closed")
++	controls("after PAUSED")
++end
++
++-- Closed, it does nothing at all.
++local before = E.read(row(me):FindFirstChild("Status"), "Text")
++me:SetAttribute(PA.State, "Dead")
++run(0.5)
++expect(E.read(row(me):FindFirstChild("Status"), "Text") == before, "nobody writes on it while it is closed")

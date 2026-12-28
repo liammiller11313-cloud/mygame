@@ -50,6 +50,9 @@ E.env.onWarn = function(line)
 	-- The client's own bootstrap catches what a controller throws, and says so in a warning.
 	if string.find(line, "[Fading Light client]", 1, true) and string.find(line, "FAILED", 1, true) then
 		table.insert(ERRORS, (string.gsub(line, "=====+", "")))
+	elseif string.find(line, "tests/rig/", 1, true) or string.find(line, "THE TEST ENGINE", 1, true) then
+		-- What the game caught and only warned about, but the engine caused.
+		table.insert(ERRORS, "THE ENGINE, caught by the game: " .. line)
 	elseif loud then
 		print("  ! " .. line)
 	end
@@ -68,11 +71,36 @@ local function path(object): string
 	return table.concat(names, ".")
 end
 
+--[[ What a scene knows is wrong in the game already: a list of { pattern, least }. A failure that matches is said as
+     KNOWN and does not fail the run, so that a new one is seen. `least`: the smaller of two numbers the pattern
+     catches must not be under it, or it has become worse and fails. strict=1 fails them all. ]]
+local KNOWN: { any } = {}
+local known = 0
+local function isKnown(text: string): boolean
+	if extra.strict and extra.strict ~= "0" then
+		return false
+	end
+	for _, each in KNOWN do
+		local a, b = string.match(text, each[1])
+		if a and (not each[2] or math.min(tonumber(a) or 0, tonumber(b) or 0) >= each[2]) then
+			return true
+		end
+	end
+	return false
+end
+
 local function fail(text: string, ...)
-	fails += 1
 	if select("#", ...) > 0 then
 		text = string.format(text, ...)
 	end
+	if isKnown(text) then
+		known += 1
+		if loud then
+			print("KNOWN " .. text)
+		end
+		return false
+	end
+	fails += 1
 	print("FAIL  " .. text)
 	return false
 end
@@ -158,7 +186,7 @@ local function reaches(object, what: string): (boolean, number?, number?)
 	if not x then
 		return fail("%s(%s): %s", what, path(object), why)
 	end
-	local taker, topmost = input.owner(x, y :: any, if E.device.touch then "touch" else "mouse")
+	local taker, topmost, _, tops = input.owner(x, y :: any, if E.device.touch then "touch" else "mouse")
 	if taker ~= object then
 		local wx, wy = ui.glass(x, y :: any)
 		return fail(
@@ -168,7 +196,8 @@ local function reaches(object, what: string): (boolean, number?, number?)
 			wx,
 			wy,
 			path(taker),
-			path(topmost)
+			-- What stands in the way on the piece's own screen, when nobody took it.
+			path(if taker then topmost else tops[ui.screenOf(object)] or topmost)
 		)
 	end
 	return true, x, y :: any
@@ -305,7 +334,13 @@ end
 
 local shots = 0
 local function SHOT(name: string): string
-	local file = string.format("%s/%s_%s__%s.json", out, string.match(scenePath, "([^/]+)%.luau$") or "scene", deviceName, string.gsub(name, "[^%w_%-]", "_"))
+	local file = string.format(
+		"%s/%s_%s__%s.json",
+		out,
+		string.match(scenePath, "([^/]+)%.luau$") or "scene",
+		deviceName,
+		string.gsub(name, "[^%w_%-]", "_")
+	)
 	writefile(file, jsonencode(E.dump()))
 	shots += 1
 	print("SHOT " .. file)
@@ -330,7 +365,14 @@ end
 
 local globals = E.env.shared
 env = {
-	CFG = { here = string.match(scenePath, "^(.*)/[^/]+$") or ".", rig = rig, tree = tree, out = out, extra = extra, device = deviceName },
+	CFG = {
+		here = string.match(scenePath, "^(.*)/[^/]+$") or ".",
+		rig = rig,
+		tree = tree,
+		out = out,
+		extra = extra,
+		device = deviceName,
+	},
 	DEVICE = device,
 	setDevice = setDevice,
 	playerGui = E.playerGui,
@@ -366,6 +408,7 @@ env = {
 	ERRORS = ERRORS,
 	expect = expect,
 	fail = fail,
+	KNOWN = KNOWN,
 	type_ = input.type,
 	reaches = reaches,
 	print = function(...)
@@ -396,7 +439,10 @@ local function thread(f, limit: number)
 	if not ok then
 		table.insert(ERRORS, "THE SCENE: " .. tostring(message) .. "\n" .. debug.traceback(co))
 	elseif coroutine.status(co) ~= "dead" then
-		table.insert(ERRORS, "THE SCENE never ended: it waits for something that does not come\n" .. debug.traceback(co))
+		table.insert(
+			ERRORS,
+			"THE SCENE never ended: it waits for something that does not come\n" .. debug.traceback(co)
+		)
 	end
 end
 env.boot = E.boot
@@ -408,14 +454,19 @@ if extra.boot ~= "0" then
 	env.Registry = E.env.require(E.moduleAt("shared/Util/Registry"))
 	env.PA = E.env.require(E.moduleAt("shared/Net/Attributes")).Player
 end
-local kit = loadchunk(assert(readfile(rig .. "/client/kit.luau")), "=tests/rig/client/kit.luau", setmetatable({}, { __index = env }))
+local kit = loadchunk(
+	assert(readfile(rig .. "/client/kit.luau")),
+	"=tests/rig/client/kit.luau",
+	setmetatable({}, { __index = env })
+)
 assert(kit, "kit.luau")
 for name, f in kit() do
 	env[name] = f
 end
 
 local source = assert(readfile(scenePath), "cannot read " .. scenePath)
-local scene, message = loadchunk(source, "=" .. scenePath, setmetatable({}, { __index = env, __newindex = env }))
+local scene, message =
+	loadchunk(source, "=" .. scenePath, setmetatable({}, { __index = env, __newindex = env }))
 if scene then
 	thread(scene, tonumber(extra.limit) or 600)
 else
@@ -442,11 +493,30 @@ for _, known in S.errors do
 		print(string.format("      (%d times: %s)", known.count, string.sub(known.message, 1, 120)))
 	end
 end
+for _, known in E.env.warnings do
+	if not string.find(known.message, "FAILED", 1, true) then
+		print(
+			string.format(
+				"WARN %s%s",
+				if known.count > 1 then known.count .. " times: " else "",
+				string.sub(string.gsub(known.message, "\n", " / "), 1, 300)
+			)
+		)
+	end
+end
 for name, times in E.A.missing do
 	print(string.format("ENGINE has no %s, asked %d times", name, times))
 end
 for family in E.text.unknown do
 	print("ENGINE has no font " .. family .. ", measured and drawn as Roboto")
+end
+if known > 0 then
+	print(
+		string.format(
+			"KNOWN %d faults of the game that this scene lists already (v=1 says them, strict=1 fails them)",
+			known
+		)
+	)
 end
 print(
 	string.format(

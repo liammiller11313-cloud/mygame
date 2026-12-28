@@ -6,7 +6,15 @@
 	`dsf` is how many pixels of the picture a point becomes.
 ]]
 
-local function device(w: number, h: number, form: string, left: number?, top: number?, right: number?, bottom: number?)
+local function device(
+	w: number,
+	h: number,
+	form: string,
+	left: number?,
+	top: number?,
+	right: number?,
+	bottom: number?
+)
 	return {
 		w = w,
 		h = h,

@@ -169,8 +169,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
  end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/BadgeCard.lua badges/tree/src/client/UI/BadgeCard.lua
 --- base/src/client/UI/BadgeCard.lua	1970-01-01 00:00:00.000000000 +0000
-+++ badges/tree/src/client/UI/BadgeCard.lua	2026-12-28 04:28:18.219805697 +0000
-@@ -0,0 +1,538 @@
++++ badges/tree/src/client/UI/BadgeCard.lua	2026-12-28 04:39:22.153696519 +0000
+@@ -0,0 +1,607 @@
 +--!nonstrict
 +--[[
 +	BadgeCard — what comes up when a badge has been earned. Registered as "BadgeController".
@@ -266,11 +266,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +     set larger. ]]
 +type Size = { plate: number, kicker: number, name: number, how: number, wide: number, small: number }
 +local FULL: Size = table.freeze({ plate = 72, kicker = 14, name = 28, how = 16, wide = 420, small = 46 })
-+local PHONE: Size = table.freeze({ plate = 72, kicker = 16, name = 26, how = 18, wide = 420, small = 48 })
++local PHONE: Size = table.freeze({ plate = 72, kicker = 16, name = 26, how = 18, wide = 420, small = 44 })
 +local PAD = 14
 +local GAP = 14
 +-- Room round the card inside its group, for the line round it: a CanvasGroup draws nothing outside itself.
 +local EDGE = 3
++-- The least width a badge can be told in.
++local NARROWEST = 280
++-- And between the card and the health bars under it on a phone.
++local CLEAR = 4
 +-- Between two plates of the big card, and how wide that one may be.
 +local PLATE_GAP = 10
 +local WIDEST = 620
@@ -349,14 +353,6 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +		and ask("LessonController", "isUp") ~= true
 +end
 +
-+-- Where a card may stand at this moment, or nil.
-+local function freePlace(before: boolean): string?
-+	if isMenuFree() then
-+		return "Menu"
-+	end
-+	return if not before and isRoundFree() then "Round" else nil
-+end
-+
 +-- ── the card ────────────────────────────────────────────────────────────────
 +
 +local function build()
@@ -408,32 +404,68 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	table.clear(ui.plates)
 +end
 +
-+-- One badge: its plate on the left, and three lines beside it.
-+local function dressOne(id: string, size: Size, room: number): (number, number)
++--[[ How one badge's card comes out: its plate on the left, and beside it BADGE EARNED, the name and the sentence. In a
++     round on a phone there is less height than that takes, between the level bar and the health bars of a full team,
++     and BADGE EARNED stands at the end of the name's line. ]]
++local function measure(id: string, size: Size, room: number, tight: boolean): any
 +	local badge = BadgeConfig.get(id) :: BadgeConfig.Badge
++	local pad = if tight then 8 else PAD
++	local plate = if tight then 56 else size.plate
++	local how = if tight then size.kicker else size.how
++	local kicker = if tight then size.kicker - 2 else size.kicker
 +	local wide = math.min(size.wide, room)
-+	local x = PAD + size.plate + GAP
-+	local words = wide - x - PAD
-+	local name = TouchLayout.fitText(badge.name, FONT.Heading, words, size.name, size.how)
-+	local rows = TouchLayout.textRows(badge.how, size.how, FONT.Body, words)
-+	local first, second, third = size.kicker + 4, size.name + 4, rows * (size.how + 3)
-+	local tall = math.max(size.plate, first + second + third) + PAD * 2
-+	local y = (tall - first - second - third) / 2
++	local x = pad + plate + GAP
++	local words = wide - x - pad
++	local beside = if tight
++		then math.ceil(TouchLayout.textWidth("BADGE EARNED", kicker, FONT.Sign) * 1.04) + GAP
++		else 0
++	local first = if tight then 0 else kicker + 4
++	local second = if tight then 26 else size.name + 4
++	local rows = TouchLayout.textRows(badge.how, how, FONT.Body, words)
++	local third = rows * (how + (if tight then 2 else 3))
++	return {
++		badge = badge,
++		pad = pad,
++		plate = plate,
++		how = how,
++		kicker = kicker,
++		name = TouchLayout.fitText(
++			badge.name,
++			FONT.Heading,
++			words - beside,
++			if tight then 23 else size.name,
++			14
++		),
++		wide = wide,
++		tall = math.max(plate, first + second + third) + pad * 2,
++		x = x,
++		words = words,
++		first = first,
++		second = second,
++		third = third,
++	}
++end
 +
-+	ui.kicker.Text, ui.kicker.TextSize = "BADGE EARNED", size.kicker
-+	ui.kicker.TextXAlignment = Enum.TextXAlignment.Left
-+	ui.kicker.Position, ui.kicker.Size = UDim2.fromOffset(x, y), UDim2.fromOffset(words, first)
-+	ui.name.Text, ui.name.TextSize = badge.name, name
-+	ui.name.Position, ui.name.Size = UDim2.fromOffset(x, y + first), UDim2.fromOffset(words, second)
-+	ui.how.Text, ui.how.TextSize = badge.how, size.how
++local function dressOne(id: string, size: Size, room: number, tight: boolean): (number, number)
++	local m = measure(id, size, room, tight)
++	local x, words, tall = m.x, m.words, m.tall
++	local y = (tall - m.first - m.second - m.third) / 2
++
++	ui.kicker.Text, ui.kicker.TextSize = "BADGE EARNED", m.kicker
++	ui.kicker.TextXAlignment = if tight then Enum.TextXAlignment.Right else Enum.TextXAlignment.Left
++	ui.kicker.Position = UDim2.fromOffset(x, y)
++	ui.kicker.Size = UDim2.fromOffset(words, if tight then m.second else m.first)
++	ui.name.Text, ui.name.TextSize = m.badge.name, m.name
++	ui.name.Position, ui.name.Size = UDim2.fromOffset(x, y + m.first), UDim2.fromOffset(words, m.second)
++	ui.how.Text, ui.how.TextSize = m.badge.how, m.how
 +	ui.how.TextXAlignment = Enum.TextXAlignment.Left
-+	ui.how.Position = UDim2.fromOffset(x, y + first + second)
-+	ui.how.Size = UDim2.fromOffset(words, third + 2)
++	ui.how.Position = UDim2.fromOffset(x, y + m.first + m.second)
++	ui.how.Size = UDim2.fromOffset(words, m.third + 2)
 +	ui.name.Visible, ui.plate.frame.Visible = true, true
-+	ui.plate:resize(size.plate)
++	ui.plate:resize(m.plate)
 +	ui.plate:set(id, true)
-+	ui.plate.frame.Position = UDim2.fromOffset(PAD + size.plate / 2, tall / 2)
-+	return wide, tall
++	ui.plate.frame.Position = UDim2.fromOffset(m.pad + m.plate / 2, tall / 2)
++	return m.wide, tall
 +end
 +
 +-- Everything done before: a line over it, the plates in rows, and where they are to be found.
@@ -483,9 +515,21 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	return wide, tall
 +end
 +
-+--[[ Where the middle of the card goes. In a round it is the tips' place, by the same rules (UI/LessonController,
-+     place): on a phone under whatever cards are down the left, and elsewhere under the prompt, clear of the
-+     thumbstick, which comes further in than the left column on a small tablet. ]]
++--[[ On a phone in a round, down the left: under whatever cards are there, or over the second of them where there is no
++     room under it, as a tip does (UI/LessonController, place). ]]
++local function phoneTop(screen: TouchLayout.Screen, tall: number): number
++	local top = (ask("OrdersController", "getBottom") or TouchLayout.cardTop(screen)) + LAYOUT.ElementGap
++	local clues = (player:FindFirstChild("PlayerGui") :: any):FindFirstChild("FL_ClueTracker")
++	if clues and clues.Enabled then
++		local under = top + (ask("VaultController", "getTrackerHeight") or 0) + LAYOUT.ElementGap
++		return if under + tall <= TouchLayout.columnFloor() - CLEAR then under else top
++	end
++	return top
++end
++
++--[[ Where the middle of the card goes. In a round it is the tips' place, by the same rules: elsewhere than on a phone
++     that is under the prompt, clear of the thumbstick, which comes further in than the left column on a small
++     tablet. ]]
 +local function place(wide: number, tall: number)
 +	local screen = TouchLayout.now()
 +	if state.place == "Menu" then
@@ -494,36 +538,59 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +			local chip = LobbyClock.getRect()
 +			top = chip.top + chip.height + LAYOUT.ElementGap
 +		end
++		-- And under Roblox's own buttons on a screen so narrow that it would reach them.
++		top = TouchLayout.stripTop(screen, top, wide)
 +		state.x, state.y = screen.width / 2, top + tall / 2
 +		return
 +	end
-+	local left, right = TouchLayout.promptRoom(screen)
-+	local top
++	local left, top
 +	if screen.short then
-+		left = LAYOUT.ScreenMargin
-+		top = (ask("OrdersController", "getBottom") or TouchLayout.cardTop(screen)) + LAYOUT.ElementGap
-+		local clues = (player:FindFirstChild("PlayerGui") :: any):FindFirstChild("FL_ClueTracker")
-+		if clues and clues.Enabled then
-+			local under = top + (ask("VaultController", "getTrackerHeight") or 0) + LAYOUT.ElementGap
-+			top = if under + tall <= TouchLayout.columnFloor() - LAYOUT.ElementGap then under else top
-+		end
++		left, top = LAYOUT.ScreenMargin, phoneTop(screen, tall)
 +	else
-+		left = math.max(left, screen.stickRight + LAYOUT.ElementGap)
-+		left = math.max(math.min((screen.width - wide) / 2, right - wide), left)
++		local from, right = TouchLayout.promptRoom(screen)
++		from = math.max(from, screen.stickRight + LAYOUT.ElementGap)
++		left = math.max(math.min((screen.width - wide) / 2, right - wide), from)
 +		top = TouchLayout.loadout(screen, 3, 0, 0).top + LAYOUT.ElementGap
 +	end
 +	state.x, state.y = left + wide / 2, top + tall / 2
 +end
 +
 +-- How wide it may be where it stands.
-+local function roomFor(screen: TouchLayout.Screen): number
-+	if state.place == "Menu" then
-+		return screen.width - LAYOUT.ScreenMargin * 2
++local function roomFor(screen: TouchLayout.Screen, where: string): number
++	if where == "Menu" then
++		local all = screen.width - LAYOUT.ScreenMargin * 2
++		-- A phone's is kept so narrow that it stands beside Roblox's own buttons: under them it would reach PLAY.
++		local beside = screen.width - (screen.chrome + LAYOUT.ElementGap) * 2
++		return if screen.short and beside >= NARROWEST then math.min(all, beside) else all
 +	elseif screen.short then
 +		return TouchLayout.loadout(screen, 3, 0, screen.height).width
 +	end
 +	local left, right = TouchLayout.promptRoom(screen)
 +	return right - math.max(left, screen.stickRight + LAYOUT.ElementGap)
++end
++
++--[[ Whether there is room for this badge's card in a round now. A computer and a tablet have it always, but for a
++     window that is half of one: between the health bars and the pad there is none left there. On a phone the health
++     bars of six or eight people leave no height. It is told over the menu then: those bars are what keeps a team
++     alive, and a badge is there tomorrow as well. ]]
++local function fitsRound(id: string): boolean
++	local screen = TouchLayout.now()
++	local room = roomFor(screen, "Round")
++	if room < NARROWEST then
++		return false
++	elseif not screen.short then
++		return true
++	end
++	local tall = measure(id, PHONE, room, true).tall
++	return phoneTop(screen, tall) + tall <= TouchLayout.columnFloor() - CLEAR
++end
++
++-- Where a card may stand at this moment, or nil.
++local function freePlace(item: Item): string?
++	if isMenuFree() then
++		return "Menu"
++	end
++	return if not item.before and isRoundFree() and fitsRound(item.ids[1]) then "Round" else nil
 +end
 +
 +-- Builds what is up for this screen: again whenever that changes under it.
@@ -535,12 +602,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	clearPlates()
 +	local screen = TouchLayout.now()
 +	local size = if screen.short then PHONE else FULL
-+	local room = roomFor(screen)
++	local room = roomFor(screen, state.place)
 +	local wide, tall
 +	if item.before then
 +		wide, tall = dressBefore(item.ids, size, room)
 +	else
-+		wide, tall = dressOne(item.ids[1], size, room)
++		wide, tall = dressOne(item.ids[1], size, room, screen.short and state.place == "Round")
 +	end
 +	ui.wide, ui.tall = wide, tall
 +	group.Size = UDim2.fromOffset(wide + EDGE * 2, tall + EDGE * 2)
@@ -552,6 +619,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +local function put(item: Item, where: string)
 +	state.now, state.place = item, where
 +	state.t, state.stamped, state.leaving, state.leftFor = 0, false, false, 0
++	-- Over the menu there are words behind it, over a round the world.
++	ui.card.BackgroundTransparency = if where == "Menu" then 0.02 else 0.12
 +	gui.DisplayOrder = if where == "Menu" then UITheme.DisplayOrder.Award else UITheme.DisplayOrder.Hud + 1
 +	dress()
 +end
@@ -587,7 +656,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +			stopRunning()
 +			return
 +		end
-+		local where = freePlace(first.before)
++		local where = freePlace(first)
 +		state.calm = if where then state.calm + dt else math.min(state.calm, 0)
 +		if where and state.calm >= (if where == "Menu" then CALM_MENU else CALM) then
 +			table.remove(queue, 1)
@@ -599,7 +668,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	state.t += dt
 +	local hold = if item.before then HOLD_BEFORE else HOLD
 +	if not state.leaving then
-+		if freePlace(item.before) ~= state.place then
++		if freePlace(item) ~= state.place then
 +			state.leaving = true
 +			if state.t < READ then
 +				table.insert(queue, 1, item)
@@ -711,8 +780,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +return BadgeController
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/BadgePlate.lua badges/tree/src/client/UI/BadgePlate.lua
 --- base/src/client/UI/BadgePlate.lua	1970-01-01 00:00:00.000000000 +0000
-+++ badges/tree/src/client/UI/BadgePlate.lua	2026-12-28 04:25:27.174650281 +0000
-@@ -0,0 +1,317 @@
++++ badges/tree/src/client/UI/BadgePlate.lua	2026-12-28 04:32:38.395873968 +0000
+@@ -0,0 +1,326 @@
 +--!strict
 +--[[
 +	BadgePlate — one badge as a thing: a round enamel plate in a metal rim, held by four rivets.
@@ -774,7 +843,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	dark = Color3.fromRGB(38, 36, 32),
 +})
 +local BLANK_FACE = Color3.fromRGB(27, 26, 23)
-+local BLANK_INK = Color3.fromRGB(92, 87, 78)
++local BLANK_INK = Color3.fromRGB(110, 104, 92)
 +-- What the picture is drawn in on a blank: nearly all of its light gone, its shapes still there.
 +local BLANK_PICTURE = Color3.fromRGB(62, 59, 54)
 +local WHITE = Color3.new(1, 1, 1)
@@ -999,6 +1068,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	self.lineStroke.Transparency = if earned then 0.45 else 0.7
 +
 +	self.letter.Text = if entry then entry.letter else ""
++	self:_letter()
 +	self.letter.TextColor3 = if earned then INK else BLANK_INK
 +	self.letter.TextStrokeTransparency = if earned then 0.72 else 1
 +
@@ -1013,14 +1083,22 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	showFace(self)
 +end
 +
++-- A sign is drawn smaller than a capital of the same size, and stands as large on the plate all the same.
++function BadgePlate._letter(self: Plate)
++	local share = if self.size < SMALL then 0.62 else 0.56
++	if string.find(self.letter.Text, "%p") then
++		share *= 1.5
++	end
++	self.letter.TextSize = math.min(math.floor(self.size * share + 0.5), 100)
++end
++
 +function BadgePlate.resize(self: Plate, size: number)
 +	if self.size == size then
 +		return
 +	end
 +	self.size = size
 +	self.frame.Size = UDim2.fromOffset(size, size)
-+	-- Oswald's capitals fill four fifths of the size they are set in.
-+	self.letter.TextSize = math.floor(size * (if size < SMALL then 0.56 else 0.5) + 0.5)
++	self:_letter()
 +	self.lineStroke.Thickness = math.max(math.floor(size * 0.014 * 2 + 0.5) / 2, 1)
 +	showFace(self)
 +end
@@ -1952,3 +2030,337 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/ser
  	"Level/AtmosphereService",
  	--[[ Last of the level services, and after every system it borrows: the sky it
  	     asks for a grade, the Director it asks for a horde, ItemPlacer for a drop,
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/badges_menu.luau badges/tree/tests/rig/scenes/badges_menu.luau
+--- base/tests/rig/scenes/badges_menu.luau	1970-01-01 00:00:00.000000000 +0000
++++ badges/tree/tests/rig/scenes/badges_menu.luau	2026-12-28 04:39:22.217218002 +0000
+@@ -0,0 +1,122 @@
++--[[
++	badges_menu — the cards over the main menu: everything done before in one, single ones after each other, and what
++	they wait for: a page, the vote, the way round the menu.
++]]
++
++local Badges = require(moduleAt("shared/Config/BadgeConfig"))
++local Menu = menu()
++local Card = Registry.find("BadgeController")
++local card = gui("FL_BadgeCard")
++
++local function wait(what: () -> boolean, most: number): number
++	local from = E.S.now
++	while E.S.now - from < most and not what() do
++		step()
++	end
++	return E.S.now - from
++end
++local function up(): boolean
++	return Card:isUp()
++end
++local function down(): boolean
++	return not Card:isUp()
++end
++local function reads(text: string): boolean
++	for _, each in words(card) do
++		if string.find(each.object.Text, text, 1, true) then
++			return true
++		end
++	end
++	return false
++end
++
++expect(not up(), "nothing is up before anything has been earned")
++
++-- Everything at once.
++hear("BadgeEarned", { ids = table.clone(Badges.Order), before = true })
++local waited = wait(up, 6)
++expect(waited > 1 and waited < 3, "the big card comes after %.1f s", waited)
++run(1.2)
++expect(reads("19 BADGES FOR WHAT YOU HAVE DONE SO FAR"), "it says how many")
++expect(reads("SEE THEM IN YOUR INVENTORY"), "and where they are")
++checkGlass(card, "before")
++SHOT("before")
++local stood = 1.2 + wait(down, 12)
++expect(stood > 6.8 and stood < 7.6, "it stood for %.1f s", stood)
++
++-- As it will be for most: what a profile of many evenings can say.
++hear("BadgeEarned", {
++	ids = { "FirstNight", "FirstLight", "EscapedClinton", "EscapedCrossroads", "AlphaSurvivor", "Lifeline", "BigGame" },
++	before = true,
++})
++wait(up, 6)
++run(1)
++expect(reads("7 BADGES FOR WHAT YOU HAVE DONE SO FAR"), "seven of them")
++checkGlass(card, "seven")
++SHOT("seven")
++wait(down, 12)
++
++-- Two in a row, with nothing pressed away by them.
++hear("BadgeEarned", { ids = { "FirstLight", "SurvivedDevil" }, before = false })
++wait(up, 6)
++run(0.9)
++expect(reads("BADGE EARNED") and reads("FIRST LIGHT") and reads("Win a round."), "the first of two")
++expect(#buttons(card) == 0, "nothing on it takes a press")
++checkGlass(card, "single")
++expect(#spills(card) == 0, "every word stands in its place")
++SHOT("single")
++stood = 0.9 + wait(down, 8)
++expect(stood > 3.8 and stood < 4.6, "it stood for %.1f s", stood)
++wait(up, 6)
++run(0.9)
++expect(reads("SURVIVED DEVIL"), "and then the second")
++wait(down, 8)
++
++-- The longest sentence there is.
++hear("BadgeEarned", { ids = { "FirstNight" }, before = false })
++wait(up, 6)
++run(0.9)
++expect(#spills(card) == 0, "the longest sentence stands in its place")
++SHOT("longest")
++
++-- A page is opened under it: it goes, and as it had hardly been read it is there again afterwards.
++wait(down, 8)
++hear("BadgeEarned", { ids = { "Lifeline" }, before = false })
++wait(up, 6)
++run(0.5)
++Registry.find("ShopController"):open()
++run(0.4)
++expect(not up(), "it gives way to the shop")
++run(6)
++expect(not up(), "and waits for as long as that is open")
++Registry.find("ShopController"):close()
++waited = wait(up, 6)
++expect(waited < 5, "it comes again once the shop is shut")
++wait(down, 8)
++run(4)
++expect(not up() and Card:waiting() == 0, "and that was all of it")
++
++-- The card of a day's reward has the same place: never both.
++local Award = Registry.find("AwardController")
++hear("ProgressionAwarded", { kind = "Login", streak = 3, day = 3, dollars = 300, scrip = 15, drop = { dollars = 20, scrip = 0 } })
++hear("BadgeEarned", { ids = { "FoundWally" }, before = false })
++local both = false
++local seen, from = false, E.S.now
++while E.S.now - from < 14 do
++	step()
++	both = both or (Award:isUp() and up())
++	seen = seen or Award:isUp()
++end
++expect(seen, "the reward's card was there")
++expect(not both, "and never the two together")
++run(1)
++
++wait(down, 8)
++
++-- Rubbish off the wire.
++hear("BadgeEarned", nil)
++hear("BadgeEarned", { ids = "FirstLight" })
++hear("BadgeEarned", { ids = { 7, "Nonsense" }, before = true })
++hear("BadgeEarned", {})
++run(3)
++expect(Card:waiting() == 0, "what is no badge is no card")
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/badges_plate.luau badges/tree/tests/rig/scenes/badges_plate.luau
+--- base/tests/rig/scenes/badges_plate.luau	1970-01-01 00:00:00.000000000 +0000
++++ badges/tree/tests/rig/scenes/badges_plate.luau	2026-12-28 04:38:42.945665981 +0000
+@@ -0,0 +1,83 @@
++--[[
++	badges_plate — every badge at every size, earned and not, with its letter and with Roblox's picture; and the letter
++	that stays when the picture does not come.
++]]
++
++local BadgePlate = require(moduleAt("client/UI/BadgePlate"))
++local Badges = require(moduleAt("shared/Config/BadgeConfig"))
++
++local screen = Instance.new("ScreenGui")
++screen.Name = "BadgeSheet"
++screen.IgnoreGuiInset = true
++screen.DisplayOrder = 500
++screen.Parent = playerGui
++local ground = Instance.new("Frame")
++ground.Size = UDim2.fromScale(1, 1)
++ground.BackgroundColor3 = Color3.fromRGB(21, 20, 15)
++ground.BorderSizePixel = 0
++ground.Parent = screen
++
++local plates = {}
++local function put(id, earned, size, x, y)
++	local plate = BadgePlate.new(ground)
++	plate:resize(size)
++	plate:set(id, earned)
++	plate.frame.Position = UDim2.fromOffset(x, y)
++	table.insert(plates, plate)
++	return plate
++end
++
++local wide = DEVICE.w
++local small = DEVICE.h < 500
++local x, y = 60, 20
++local size = if small then 44 else 84
++for _, earned in { true, false } do
++	x = 60
++	for _, badge in Badges.List do
++		put(badge.id, earned, size, x, y)
++		x += size + 12
++		if x + size > wide - 60 then
++			x, y = 60, y + size + 12
++		end
++	end
++	y += size + 16
++end
++x = 60
++for _, each in if small then { 28, 36, 64, 90 } else { 28, 36, 44, 64, 96, 160 } do
++	put("SurvivedDevil", true, each, x, y)
++	x += each + 14
++	put("Lifeline", false, each, x, y)
++	x += each + 14
++end
++run(1)
++
++for _, plate in plates do
++	local box = plate.frame
++	expect(math.abs(box.AbsoluteSize.X - plate.size) < 0.6, "%s is %d across", plate.id, plate.size)
++	for _, rivet in plate.rivets do
++		expect(rivet.AbsoluteSize.X >= 1.5, "a rivet of a plate of %d can be seen", plate.size)
++	end
++end
++--[[ The picture is there as soon as it has come, and the letter goes for it. With assets=fail none ever comes, and
++     every badge keeps its letter. ]]
++local first = plates[1]
++expect(first.id == "FirstNight" and first.picture.Image ~= "", "FIRST NIGHT has a picture")
++if CFG.extra.assets == "fail" then
++	run(20)
++	expect(first.letter.Visible and first.letter.Text == "1", "no picture came, and its letter stands")
++else
++	expect(not first.letter.Visible, "its picture came, and the letter has gone")
++end
++expect(plates[2].picture.Image == "" and plates[2].letter.Visible, "FIRST LIGHT has none and shows its letter")
++SHOT("plates")
++
++-- One this build does not know is a blank.
++local blank = put("Nonsense", true, 64, 0, 0)
++expect(blank.earned == false and blank.letter.Text == "", "an unknown one is a blank")
++-- And one that changes its mind keeps nothing of the last.
++blank:set("BigGame", true)
++expect(blank.letter.Text == "G" and blank.gloss.Visible, "set again, it is another one")
++blank:set("BigGame", false)
++expect(not blank.gloss.Visible, "not earned, it is flat")
++blank:destroy()
++run(1)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/badges_round.luau badges/tree/tests/rig/scenes/badges_round.luau
+--- base/tests/rig/scenes/badges_round.luau	1970-01-01 00:00:00.000000000 +0000
++++ badges/tree/tests/rig/scenes/badges_round.luau	2026-12-28 04:36:50.517469541 +0000
+@@ -0,0 +1,117 @@
++--[[
++	badges_round — a badge earned in the middle of a round: the card stands where nothing else does, on every screen,
++	and keeps off when there is something more pressing.
++]]
++
++menu()
++round({ wave = 3 })
++local Card = Registry.find("BadgeController")
++local card = gui("FL_BadgeCard")
++
++local function wait(what: () -> boolean, most: number): number
++	local from = E.S.now
++	while E.S.now - from < most and not what() do
++		step()
++	end
++	return E.S.now - from
++end
++local function up(): boolean
++	return Card:isUp()
++end
++local function down(): boolean
++	return not Card:isUp()
++end
++
++-- What there is to read or press on every other screen, and the crosshair, against the card.
++local function alone(tag: string)
++	local rect
++	for _, piece in pieces(card) do
++		if piece.object.Name == "Card" then
++			rect = seen(piece)
++		end
++	end
++	expect(rect ~= nil, "%s: the card can be seen", tag)
++	if not rect then
++		return
++	end
++	local function off(r, what: string)
++		local wide = math.min(rect[3], r[3]) - math.max(rect[1], r[1])
++		local high = math.min(rect[4], r[4]) - math.max(rect[2], r[2])
++		expect(not (wide > 1 and high > 1), "%s: the card lies on %s by %.0f x %.0f", tag, what, wide, high)
++	end
++	for _, screen in playerGui:GetChildren() do
++		if screen:IsA("ScreenGui") and screen.Enabled and screen ~= card then
++			for _, each in words(screen) do
++				off(each.rect, pathOf(each.object) .. " '" .. each.object.Text .. "'")
++			end
++			for _, each in buttons(screen) do
++				off(each.rect, pathOf(each.object))
++			end
++		end
++	end
++	local x, y = DEVICE.w / 2, DEVICE.h / 2
++	off({ x - 20, y - 20, x + 20, y + 20 }, "the crosshair")
++end
++
++hear("BadgeEarned", { ids = { "Lifeline" }, before = false })
++if DEVICE.w < 700 then
++	-- Half a tablet, a phone held upright and the smallest one there is: no room among the bars and the buttons.
++	run(8)
++	expect(not up() and Card:waiting() == 1, "with no room for it, it waits")
++	SHOT("no_room")
++	game:GetService("Workspace"):SetAttribute(Attributes.Game.RoundState, "Lobby")
++	me:SetAttribute(PA.State, "Spectating")
++	Registry.find("MainMenuController"):open()
++	wait(up, 12)
++	expect(up(), "for the menu")
++	return
++end
++wait(up, 8)
++run(0.9)
++expect(up(), "it comes up in a round")
++alone("wave")
++checkGlass(card, "round")
++expect(#buttons(card) == 0, "nothing on it takes a press")
++SHOT("wave")
++wait(down, 8)
++
++-- With something to take in front of them, and the longest sentence.
++hear("InteractPromptChanged", { visible = true, verb = "TAKE", subject = "MEDKIT", duration = 0 })
++hear("BadgeEarned", { ids = { "FirstNight" }, before = false })
++wait(up, 8)
++run(0.9)
++alone("prompt")
++SHOT("prompt")
++wait(down, 8)
++hear("InteractPromptChanged", { visible = false })
++
++-- Down: it waits, and it is there again once they are up.
++me:SetAttribute(PA.State, "Incapacitated")
++run(0.3)
++hear("BadgeEarned", { ids = { "BigGame" }, before = false })
++run(6)
++expect(not up(), "nothing while they are down")
++me:SetAttribute(PA.State, "Hurt")
++me:SetAttribute(PA.Health, 30)
++wait(up, 8)
++expect(up(), "and then it comes")
++-- And somebody who goes down under it has it later.
++run(0.6)
++me:SetAttribute(PA.State, "Incapacitated")
++run(0.4)
++expect(not up(), "it gives way when they go down")
++me:SetAttribute(PA.State, "Hurt")
++wait(up, 8)
++expect(up(), "hardly read, it comes again")
++wait(down, 8)
++
++-- The big one is for the menu.
++hear("BadgeEarned", { ids = { "FirstNight", "FirstLight" }, before = true })
++run(8)
++expect(not up() and Card:waiting() == 1, "the card of everything before waits for the menu")
++
++-- Reduce Motion: it is simply there.
++Registry.find("SettingsController"):set("reduceMotion", true)
++hear("BadgeEarned", { ids = { "LootRoom" }, before = false })
++run(3)
++expect(not up(), "and holds up those behind it")

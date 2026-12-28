@@ -47,8 +47,8 @@ def read_typescript(path):
                 current = {"s": m.group(2), "p": {}, "m": [], "e": []}
                 classes[m.group(1)] = current
         elif depth == 1 and current is not None:
-            m = re.match(r"\s+(readonly |get )?(\w+)(\(\))?(\??): (.*)", line)
-            method = re.match(r"\s+(\w+)(?:<.*?>)?\((this: |\))", line)
+            m = re.match(r"    (readonly |get )?(\w+)(\(\))?(\??): (.*)", line)
+            method = re.match(r"    (\w+)(?:<.*>)?\((this: |\)|$)", line)
             if method and not line.strip().startswith("get "):
                 if method.group(1) not in current["m"]:
                     current["m"].append(method.group(1))
@@ -56,6 +56,11 @@ def read_typescript(path):
                 kind = m.group(5).rstrip(";").strip()
                 if kind.startswith("RBXScriptSignal"):
                     current["e"].append(m.group(2))
+                elif kind.startswith("<") and "(this: " in kind:
+                    current["m"].append(m.group(2))
+                elif kind == "unknown" and m.group(2).endswith("Async"):
+                    # GlobalDataStore's, which its two kinds spell out.
+                    current["m"].append(m.group(2))
                 elif kind.startswith("((") or "=> " in kind:
                     current["p"][m.group(2)] = ["Callback", 0]
                 else:

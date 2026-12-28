@@ -980,11 +980,6 @@ return function(core: any)
 							end
 						end
 						leaveMoving(a)
-						for _, other in a.parts do
-							if other ~= b and bodies[other] then
-								gridAgain(other)
-							end
-						end
 						a.gone = true
 					end
 				end

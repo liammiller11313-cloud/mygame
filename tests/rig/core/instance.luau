@@ -781,7 +781,7 @@ return function(T: any, A: any, S: any)
 	function N.GetAttribute(self, name: string)
 		wantString(name, 1, "GetAttribute")
 		local attributes = self._a
-		return attributes and attributes[name]
+		return if attributes then attributes[name] else nil
 	end
 	function N.GetAttributes(self)
 		return if self._a then table.clone(self._a) else {}
@@ -830,7 +830,7 @@ return function(T: any, A: any, S: any)
 	function N.HasTag(self, tag: string)
 		wantString(tag, 1, "HasTag")
 		local tags = self._t
-		return tags ~= nil and tags[tag] == true
+		return tags ~= false and tags[tag] == true
 	end
 	function N.GetTags(self)
 		local list = {}
@@ -958,6 +958,18 @@ return function(T: any, A: any, S: any)
 				if parent then
 					wakeWaiters(parent, self)
 				end
+			end,
+		},
+	})
+
+	A.define("BaseScript", {
+		Enabled = { default = true },
+		Disabled = {
+			get = function(self)
+				return not self.Enabled
+			end,
+			set = function(self, value)
+				self.Enabled = not value
 			end,
 		},
 	})

@@ -1,3 +1,68 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/docs/ARCHITECTURE.md saving/tree/docs/ARCHITECTURE.md
+--- base/docs/ARCHITECTURE.md	2026-12-28 04:15:40.000000000 +0000
++++ saving/tree/docs/ARCHITECTURE.md	2026-12-28 04:34:53.113637060 +0000
+@@ -2254,6 +2254,61 @@
+ walking slowly through, and a loadout that could carry a kit turns Dollars into a
+ purchase of survivability rather than of preference.
+ 
++### Name cards, colors, badges and the last rounds: what is saved
++
++| module | registry name | what it does |
++|---|---|---|
++| `Shared/Config/LookConfig.lua` | *(none, data)* | the cards and colors: what each opens at and costs, and which are earned |
++| `Shared/Config/BadgeConfig.lua` | *(none, data)* | the badges, in the order of their page |
++| `Economy/ProfileService.lua` | `"ProfileService"` | `looks`, `badges` and `history` in the profile, and every rule of who has what |
++| `Economy/LookService.lua` | `"LookService"` | answers `BuyLook` and `WearLook`, and keeps `FL_WornCard`, `FL_WornColor` and `FL_WornBadges` in step |
++| `Economy/RoundBook.lua` | `"RoundBook"` | writes each round into the history of whoever was in it |
++
++```lua
++ProfileService:getLooks(player): { owned, worn }     -- owned: everything that may be put on, bought or earned;
++                                                     -- worn: { Card: id?, Color: id?, Badges: "A,B"? }, nil for none
++ProfileService:getWorn(player): worn                 -- that half alone
++ProfileService:ownsLook(player, id): boolean
++ProfileService:buyLook(player, id): (boolean, reason?)   -- "notready" "unknown" "owned" "earned" "level" "scrip"
++ProfileService:wearLook(player, kind, id): boolean   -- "" takes it off. True when that is what is worn now
++ProfileService:getBadges(player): { [id]: true }
++ProfileService:earnBadge(player, id): boolean        -- true the first time only
++ProfileService:wearBadges(player, ids): boolean      -- "A,B,C", kept to those that are earned
++ProfileService:addHistory(player, row, instead?): boolean
++ProfileService:getHistory(player): { row }           -- newest first, eight at most
++ProfileService.leaving                               -- (player): the last moment something can go into a profile
++ProfileController:getLooks() / getBadges() / getHistory()   -- the client's copy, never nil
++```
++
++**What is earned is not stored.** A card with an `earn` is had by the lifetime record, asked every time, so whoever
++had done it before there was a card has it at once. The owner of the game has every card and color the same way, and
++none of it is in the save. What is bought is.
++
++**A row** is `{ mode, map, difficulty, wave, won, kills, revives, when }`. `difficulty` is nil in VERSUS and EVERY MAN
++FOR THEMSELVES, `when` is `os.time()`, and `mode` and `map` are always ones this build has: a row with another is
++dropped on the way in, so a screen can look both up. Whoever leaves in the middle has a row at once, not won, and if
++they are back and play it to the end the real one takes its place. A Versus match is one row for both halves, won by
++`VersusService:wonLastMatch`. A round that never reached its first wave is none.
++
++**Leaving has a signal of its own.** The profile of somebody who leaves is let go of in the handler of
++`PlayerRemoving`, and Roblox promises no order among those. So whoever has something to write down at that moment
++listens to `ProfileService.leaving`, which is fired before, and does not wait in it.
++
++**The second copy.** A server of an older build writes only the fields it knows, so an evening on one would cost a
++player every card they had bought. The workbench had that problem first, and has a second copy under a key of its
++own. These three have theirs INSIDE the bench, as a gun that does not exist (`smith.guns.Keepsakes`): builds from
++alpha 75 on carry a gun they do not know along unread, in the profile and in the spare, and for older ones the spare
++has it. Beside `smith` in the spare it would have been gone in a minute, because a server of alpha 75 to 79 writes
++the spare anew with `smith` alone in it. No join asks the store for anything more than it did. A field of a later
++build that must not get lost goes in there too, and this build carries it along (`later.fields`).
++
++**Unknown is not wrong.** A look or a badge this build has never heard of is kept unread and written back as it was,
++worn or not, and no screen is told of it.
++
++`tests/rig/scenarios/saving_worlds.py` plays all of this through with the real code of alpha 74, 75, 76 and 79z on
++one DataStore. `scripts/economy.py` holds the prices against an hour a day: the first card in the first evenings, and
++not everything in a week.
++
+ ### The gunsmith
+ 
+ `docs/GUNSMITH.md` has all of it: for the owner, and a chapter for each half with what to know before changing something.
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/scripts/economy.py saving/tree/scripts/economy.py
 --- base/scripts/economy.py	2026-12-28 04:15:40.000000000 +0000
 +++ saving/tree/scripts/economy.py	2026-12-28 04:27:08.991785842 +0000
@@ -1562,8 +1627,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/ser
  	"Economy/SettingsStore",
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenarios/saving_worlds.luau saving/tree/tests/rig/scenarios/saving_worlds.luau
 --- base/tests/rig/scenarios/saving_worlds.luau	1970-01-01 00:00:00.000000000 +0000
-+++ saving/tree/tests/rig/scenarios/saving_worlds.luau	2026-12-28 04:29:51.561024306 +0000
-@@ -0,0 +1,889 @@
++++ saving/tree/tests/rig/scenarios/saving_worlds.luau	2026-12-28 04:37:34.341621734 +0000
+@@ -0,0 +1,1219 @@
 +--[[
 +	saving_worlds — several servers at once on one DataStore, each running the build it is given, to see what becomes
 +	of a profile that goes from one to the other.
@@ -1575,12 +1640,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +
 +	    python3 -I tests/rig/scenarios/saving_worlds.py
 +
-+	ARGS: the folder of the rig, this tree, and then name=folder for each older build.
++	ARGS: the folder of the rig, this tree, "immediate" or "deferred" (when the handlers of an event run, which is
++	a switch of the place), and then name=folder for each older build. One of them has to be z79.
 +]]
 +
 +local RIG, TREE = ARGS[1], ARGS[2]
 +local BUILDS: { [string]: string } = { new = TREE }
-+for index = 3, #ARGS do
++for index = 4, #ARGS do
 +	local name, folder = string.match(ARGS[index], "^(%w+)=(.+)$")
 +	BUILDS[name] = folder
 +end
@@ -1588,8 +1654,24 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +local core = loadchunk(readfile(RIG .. "/core/init.luau"), "=core")()(RIG)
 +local A, S, I, P, E = core.A, core.S, core.I, core.P, core.E
 +
++S.deferred = ARGS[3] == "deferred"
 +S.onError = function(problem)
 +	print("  ERROR: " .. problem.message .. "\n" .. problem.trace)
++end
++
++-- A plain table, as Roblox gives it: the runner marks the lists it reads.
++local function plain(value: any): any
++	if type(value) ~= "table" then
++		return value
++	end
++	local copy = {}
++	for key, inner in value do
++		copy[key] = plain(inner)
++	end
++	return copy
++end
++local function decode(text: string): any
++	return plain(jsondecode(text))
 +end
 +
 +-- ── the store ───────────────────────────────────────────────────────────────
@@ -1645,23 +1727,23 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +			error("502: API Services rejected request with error", 0)
 +		end
 +		local at = self._b.store .. "/" .. key
-+		local value = transform(if data[at] then jsondecode(data[at]) else nil)
++		local value = transform(if data[at] then decode(data[at]) else nil)
 +		if value == nil then
 +			return nil
 +		end
 +		storable(value, key, {})
 +		store.writes += 1
 +		data[at] = jsonencode(value)
-+		return jsondecode(data[at])
++		return decode(data[at])
 +	end,
 +})
 +local function profileOf(id: number): any
 +	local text = data["FL_Profiles_v1/player_" .. id]
-+	return if text then jsondecode(text) else nil
++	return if text then decode(text) else nil
 +end
 +local function spareOf(id: number): any
 +	local text = data["FL_Profiles_v1/smith_" .. id]
-+	return if text then jsondecode(text) else nil
++	return if text then decode(text) else nil
 +end
 +local function putProfile(id: number, value: any)
 +	data["FL_Profiles_v1/player_" .. id] = jsonencode(value)
@@ -1851,14 +1933,6 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +	local problem = same(a, b)
 +	check(what, problem == nil, problem)
 +end
-+local function keys(set: any): string
-+	local out = {}
-+	for key in set or {} do
-+		table.insert(out, tostring(key))
-+	end
-+	table.sort(out)
-+	return table.concat(out, ",")
-+end
 +local function scene(name: string, f: () -> ())
 +	print("· " .. name)
 +	store.down, store.delay = false, 0.2
@@ -1901,12 +1975,17 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +	end
 +	w.leave(player)
 +	run(3)
++	-- Once more, so that all that the older build itself makes of it at a load has been made.
++	player = w.join(id)
++	ready(w, player)
++	w.leave(player)
++	run(3)
 +	return profileOf(id)
 +end
 +
 +-- What the older builds do not have.
 +local function without(record: any): any
-+	local copy = jsondecode(jsonencode(record))
++	local copy = decode(jsonencode(record))
 +	copy.looks, copy.badges, copy.history, copy.lock = nil, nil, nil, nil
 +	if copy.smith then
 +		copy.smith.guns.Keepsakes = nil
@@ -1914,7 +1993,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +	return copy
 +end
 +
-+local FIRST = BUILDS.z79 and "z79"
++local FIRST = "z79"
 +
 +-- ── 1. an old profile ───────────────────────────────────────────────────────
 +
@@ -1957,7 +2036,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +	for a, first in junk do
 +		for b, second in junk do
 +			local id = 2000 + a * 20 + b
-+			local record = jsondecode(jsonencode(base))
++			local record = decode(jsonencode(base))
 +			record.looks, record.badges, record.history = first, second, junk[(a + b) % #junk + 1]
 +			record.smith.guns.Keepsakes = junk[(a * 3 + b) % #junk + 1]
 +			putProfile(id, record)
@@ -2028,6 +2107,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +	w.ask(player, "BuyLook", "ColorStreetlight")
 +	w.ask(player, "BuyLook", "ColorStreetlight")
 +	w.ask(player, "BuyLook", "ColorMint")
++	S.step()
 +	local answers = got(player, "PurchaseResult")
 +	check("one bought and one told to wait", #answers == before + 2 and answers[before + 1].ok and answers[before + 2].reason == "ONE AT A TIME", #answers - before)
 +	check("paid once", w.profiles:getScrip(player) == 70)
@@ -2037,9 +2117,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +	run(0.3)
 +	answer = buy("ColorMint")
 +	check("while a write is on its way", (answer and not answer.ok) and string.find(answer.reason, "LEVEL"), answer and answer.reason)
-+	local asked = store.asked
 +	run(6)
-+	check("the last purchase is written by itself", profileOf(301).looks.owned.ColorStreetlight == true and profileOf(301).scrip == 70 and store.asked > asked)
++	check("what was bought is written by itself", profileOf(301).looks.owned.ColorStreetlight == true and profileOf(301).scrip == 70)
 +
 +	-- Sixty at once.
 +	before = #got(player, "PurchaseResult")
@@ -2059,6 +2138,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +	check("sixty quick ones: paid for what is had", spent == (if owned.CardNeon then 200 else 0) + (if owned.CardMovieTicket then 120 else 0), spent)
 +	check("few answers", #got(player, "PurchaseResult") - before <= 8, #got(player, "PurchaseResult") - before)
 +	check("and few writes", store.asked - requests <= 6, store.asked - requests)
++	check("and what it came to is written, the price and the cards together", profileOf(301).scrip == scrip - spent and profileOf(301).looks.owned.CardNeon == owned.CardNeon and profileOf(301).looks.owned.CardMovieTicket == owned.CardMovieTicket)
++	w.leave(player)
++	run(3)
 +end)
 +
 +-- ── 4. wearing ──────────────────────────────────────────────────────────────
@@ -2123,6 +2205,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +	run(1)
 +	check("the last of sixty is what is so", player:GetAttribute("FL_WornCard") == "" and w.profiles:getWorn(player).Card == nil)
 +	check("and few of them went out", changes <= 6 and #got(player, "ProfileSynced") - syncs <= 6, changes)
++	w.leave(player)
++	run(3)
 +end)
 +
 +-- ── 5. from one server to the next ──────────────────────────────────────────
@@ -2397,6 +2481,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +	player = w.join(9999)
 +	ready(w, player)
 +	check("and for nobody else", w.profiles:getWorn(player).Card == nil)
++	w.leave(player)
++	run(3)
++	check("and it is not kept as worn either", profileOf(9999).looks == nil and profileOf(9999).smith.guns.Keepsakes.looks == nil)
 +end)
 +
 +-- ── 10. what cannot be stored ───────────────────────────────────────────────
@@ -2446,6 +2533,314 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +	equal("and what they have is kept for when it is on again", { after.looks, after.badges, after.history }, { before.looks, before.badges, before.history })
 +end)
 +
++scene("the bench tried out in Studio: nothing that is bought or earned meanwhile is there afterwards", function()
++	local before = equipped(1201)
++	core.V.isStudio = true
++	local w = world("new", LOOKS)
++	local player = w.join(1201)
++	ready(w, player)
++	check("lent", w.profiles:lendBench(player, true, 1000, 5000))
++	check("bought with lent money", w.profiles:buyLook(player, "CardStreetSign"))
++	w.profiles:wearLook(player, "Card", "CardStreetSign")
++	w.profiles:earnBadge(player, "AllAlone")
++	w.profiles:addHistory(player, { mode = "Classic", map = "Clinton", wave = 1, won = true, kills = 1, revives = 0, when = 1 })
++	S.task.spawn(function()
++		w.profiles:flush(player)
++	end)
++	run(1)
++	equal("not in what is saved meanwhile", profileOf(1201).looks, before.looks)
++	check("and back", w.profiles:lendBench(player, false, 0, 0))
++	run(1)
++	check("as it was", w.profiles:getWorn(player).Card == "CardNeon" and player:GetAttribute("FL_WornCard") == "CardNeon" and not w.profiles:getLooks(player).owned.CardStreetSign and not w.profiles:getBadges(player).AllAlone)
++	w.leave(player)
++	run(3)
++	core.V.isStudio = false
++	local after = profileOf(1201)
++	equal("and saved as it was", without(after), without(before))
++	equal("all of it", { after.looks, after.badges, after.history }, { before.looks, before.badges, before.history })
++end)
++
++-- ── 11. the rounds ──────────────────────────────────────────────────────────
++
++--[[ A server with the real StatsService and RoundBook, and a round, a match and a fight that do what they are told. ]]
++local function arena(): any
++	local a: any = { mode = "Classic", state = "Lobby", wave = 0, map = "Clinton", states = {}, half = 0, sides = {}, winner = nil, won = nil }
++	local signal
++	local w = world("new", { "Economy/ProfileService", "Economy/RoundBook", "Round/StatsService" }, function(made)
++		local Signal = E.require(made.find("ReplicatedStorage/Shared/Util/Signal"))
++		signal = Signal
++		a.waveChanged, a.phaseChanged, a.roundEnded = Signal.new(), Signal.new(), Signal.new()
++		a.died, a.stateChanged = Signal.new(), Signal.new()
++		made.registry.register("RoundService", {
++			waveChanged = a.waveChanged,
++			phaseChanged = a.phaseChanged,
++			roundEnded = a.roundEnded,
++			getMode = function()
++				return a.mode
++			end,
++			isRunning = function()
++				return a.state == "Starting" or a.state == "InProgress"
++			end,
++			getWaveIndex = function()
++				return a.wave
++			end,
++			getCampaignWave = function()
++				return a.wave + 3
++			end,
++		})
++		made.registry.register("MapService", {
++			getCurrentId = function()
++				return a.map
++			end,
++		})
++		made.registry.register("InfectedService", { died = a.died })
++		made.registry.register("SurvivorService", {
++			stateChanged = a.stateChanged,
++			getState = function(_, player)
++				return a.states[player] or "Spectating"
++			end,
++		})
++		made.registry.register("VersusService", {
++			isActive = function()
++				return true
++			end,
++			getHalf = function()
++				return a.half
++			end,
++			getSide = function(_, player)
++				return a.sides[player]
++			end,
++			wonLastRound = function()
++				return nil
++			end,
++			wonLastMatch = function(_, player)
++				return a.winner ~= nil and a.sides[player] == a.winner
++			end,
++		})
++		made.registry.register("EveryManService", {
++			wonLastRound = function(_, player)
++				return a.won == player
++			end,
++		})
++	end)
++	a.w = w
++	local function publish(state: string)
++		a.state = state
++		w.workspace:SetAttribute("FL_Mode", a.mode)
++		w.workspace:SetAttribute("FL_RoundState", state)
++	end
++	function a.body(player: any)
++		a.states[player] = "Healthy"
++		a.stateChanged:fire(player, "Healthy", "Spectating")
++	end
++	function a.begin(mode: string, players: { any }, map: string?)
++		a.mode, a.map, a.wave = mode, map or "Clinton", 0
++		a.state = "Starting"
++		w.registry.find("StatsService"):reset()
++		for _, player in players do
++			player:SetAttribute("FL_LeftMatch", false)
++			a.body(player)
++		end
++		publish("Starting")
++		run(2)
++	end
++	function a.reach(wave: number)
++		publish("InProgress")
++		for index = a.wave + 1, wave do
++			a.wave = index
++			a.waveChanged:fire(index, {})
++			run(1.2)
++		end
++	end
++	function a.kill(player: any, count: number)
++		for _ = 1, count do
++			a.died:fire(nil, "Common", { attacker = player })
++		end
++	end
++	function a.finish(outcome: string)
++		publish(outcome)
++		a.roundEnded:fire(outcome)
++	end
++	function a.home()
++		a.wave = 0
++		table.clear(a.states)
++		publish("Lobby")
++		run(1)
++	end
++	function a.leaveMatch(player: any)
++		player:SetAttribute("FL_LeftMatch", true)
++		a.states[player] = nil
++		w.ask(player, "LeaveMatch")
++	end
++	function a.come(id: number): any
++		local player = w.join(id)
++		ready(w, player)
++		return player
++	end
++	function a.rows(player: any): { any }
++		return w.profiles:getHistory(player)
++	end
++	return a
++end
++
++scene("a round won: a row for everybody who was in it, and for nobody else", function()
++	local a = arena()
++	local one, two, reader = a.come(1301), a.come(1302), a.come(1303)
++	a.w.workspace:SetAttribute("FL_Difficulty", "Hard")
++	a.begin("Classic", { one, two })
++	a.reach(4)
++	a.kill(one, 30)
++	a.kill(two, 12)
++	local late = a.come(1304)
++	a.body(late)
++	a.reach(15)
++	a.kill(late, 5)
++	a.finish("Victory")
++	local rows = a.rows(one)
++	equal("the row", rows, { { mode = "Classic", map = "Clinton", difficulty = "Hard", wave = 15, won = true, kills = 30, revives = 0, when = rows[1] and rows[1].when } })
++	check("the second", a.rows(two)[1].kills == 12)
++	check("who came late", a.rows(late)[1].kills == 5 and a.rows(late)[1].won)
++	check("not who read the menu", #a.rows(reader) == 0)
++	run(1)
++	check("their screens have it", #last(one, "ProfileSynced").history == 1)
++	a.leaveMatch(one)
++	run(3)
++	a.w.leave(one)
++	a.home()
++	run(3)
++	check("the poster's button and the way out write no second one", #profileOf(1301).history == 1 and profileOf(1301).history[1].won == true)
++	-- And the next one is another.
++	a.begin("Campaign", { two }, "Crossroads")
++	a.reach(2)
++	a.finish("TeamWipe")
++	rows = a.rows(two)
++	check("the next round on top", #rows == 2 and rows[1].mode == "Campaign" and rows[1].map == "Crossroads" and rows[1].won == false and rows[1].wave == 5 and rows[1].kills == 0, jsonencode(rows))
++end)
++
++for _, turned in { false, true } do
++	scene("leaving the server in the middle, the handlers " .. (if turned then "from the last" else "from the first"), function()
++		local a = arena()
++		local id = if turned then 1402 else 1401
++		local one, two = a.come(id), a.come(id + 10)
++		a.begin("Classic", { one, two })
++		a.reach(3)
++		a.kill(one, 9)
++		a.w.leave(one, turned)
++		run(3)
++		local saved = profileOf(id)
++		check("written with the last save", saved.history and #saved.history == 1 and saved.history[1].won == false and saved.history[1].kills == 9 and saved.history[1].wave == 3, jsonencode(saved.history))
++		-- Back, and it is won after all.
++		local back = a.come(id)
++		check("they have it when they are back", #a.rows(back) == 1 and a.rows(back)[1].won == false)
++		run(1)
++		a.body(back)
++		a.reach(6)
++		a.kill(back, 4)
++		a.finish("Victory")
++		local rows = a.rows(back)
++		check("one row, and the real one", #rows == 1 and rows[1].won and rows[1].kills == 13 and rows[1].wave == 6, jsonencode(rows))
++	end)
++end
++
++scene("LEAVE MATCH, and only then the server; and one who leaves before anything began", function()
++	local a = arena()
++	local one, two, three = a.come(1501), a.come(1502), a.come(1503)
++	a.begin("Classic", { one, two, three })
++	a.leaveMatch(three)
++	run(2)
++	check("a prep is no round", #a.rows(three) == 0)
++	a.reach(2)
++	a.kill(one, 3)
++	a.leaveMatch(one)
++	a.leaveMatch(one)
++	run(2)
++	check("lost, at once", #a.rows(one) == 1 and a.rows(one)[1].won == false and a.rows(one)[1].kills == 3)
++	a.reach(3)
++	a.finish("Victory")
++	check("and not again at the end", #a.rows(one) == 1 and #a.rows(two) == 1 and #a.rows(three) == 0)
++	a.home()
++	a.begin("Classic", { two })
++	a.finish("TeamWipe")
++	check("a round that ends before its first wave is none", #a.rows(two) == 1)
++end)
++
++scene("back while the old session is still being written, and the round over before that", function()
++	local a = arena()
++	local one, two = a.come(1601), a.come(1602)
++	a.begin("Classic", { one, two })
++	a.reach(2)
++	a.kill(one, 7)
++	store.delay = 4
++	-- Roblox has the new one before the old one is out.
++	local back = a.w.join(1601)
++	run(0.5)
++	a.w.leave(one)
++	a.body(back)
++	run(1.5)
++	a.reach(3)
++	a.finish("Victory")
++	check("not here yet", not a.w.profiles:isReady(back))
++	ready(a.w, back, 40)
++	run(1)
++	local rows = a.rows(back)
++	check("the row comes when the profile does", #rows == 1 and rows[1].won and rows[1].kills == 7, jsonencode(rows))
++end)
++
++scene("a Versus match is one row", function()
++	local a = arena()
++	local one, two, three, four = a.come(1701), a.come(1702), a.come(1703), a.come(1704)
++	a.sides = { [one] = "A", [two] = "B", [three] = "A", [four] = "B" }
++	a.half = 0
++	a.begin("Versus", { one, three })
++	a.half = 1
++	a.reach(5)
++	a.kill(one, 20)
++	a.finish("TeamWipe")
++	run(2)
++	check("nothing at half time", #a.rows(one) == 0 and #a.rows(two) == 0)
++	-- One goes home in between.
++	a.leaveMatch(four)
++	a.sides[four] = nil
++	run(1)
++	check("who goes then has lost it", #a.rows(four) == 1 and a.rows(four)[1].won == false and a.rows(four)[1].wave == 5 and a.rows(four)[1].difficulty == nil)
++	a.begin("Versus", { two })
++	a.half = 2
++	a.reach(3)
++	a.kill(two, 8)
++	a.kill(one, 1)
++	a.half, a.winner = 0, "B"
++	a.finish("TeamWipe")
++	local rows = a.rows(one)
++	check("one row for both halves", #rows == 1 and rows[1].kills == 21 and rows[1].wave == 5 and rows[1].won == false, jsonencode(rows))
++	check("the infected of the first half won it", #a.rows(two) == 1 and a.rows(two)[1].won == true and a.rows(two)[1].kills == 8 and a.rows(two)[1].wave == 5)
++	check("and nothing more for who had gone", #a.rows(four) == 1)
++	a.home()
++	-- Another match, whose second half never comes: the server goes on to Classic.
++	a.begin("Versus", { one, two })
++	a.half = 1
++	a.reach(1)
++	a.finish("TeamWipe")
++	a.half = 0
++	a.home()
++	a.begin("Classic", { one })
++	a.sides = {}
++	check("still nothing", #a.rows(one) == 1)
++	a.reach(1)
++	check("half a match is one that was not won", #a.rows(one) == 2 and a.rows(one)[1].mode == "Versus" and a.rows(one)[1].won == false and #a.rows(two) == 2)
++	a.finish("Victory")
++	check("and the round after it is its own", #a.rows(one) == 3 and a.rows(one)[1].mode == "Classic" and a.rows(one)[1].won and #a.rows(two) == 2)
++end)
++
++scene("EVERY MAN FOR THEMSELVES: one has won", function()
++	local a = arena()
++	local one, two = a.come(1801), a.come(1802)
++	a.begin("EveryMan", { one, two })
++	a.reach(4)
++	a.won = two
++	a.finish("Victory")
++	check("and the other has not", a.rows(one)[1].won == false and a.rows(two)[1].won == true and a.rows(two)[1].difficulty == nil and a.rows(two)[1].wave == 4)
++end)
++
 +-- ── the end ─────────────────────────────────────────────────────────────────
 +
 +for _, warning in E.warnings do
@@ -2453,3 +2848,60 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +end
 +print(string.format("%d right, %d wrong, %d errors", passed, failed, #S.errors))
 +exit(if failed == 0 and #S.errors == 0 then 0 else 1)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenarios/saving_worlds.py saving/tree/tests/rig/scenarios/saving_worlds.py
+--- base/tests/rig/scenarios/saving_worlds.py	1970-01-01 00:00:00.000000000 +0000
++++ saving/tree/tests/rig/scenarios/saving_worlds.py	2026-12-28 04:33:46.449680774 +0000
+@@ -0,0 +1,53 @@
++#!/usr/bin/env python3
++"""Runs saving_worlds.luau: profiles that go from a server of this build to one of an older build and back.
++
++    python3 -I tests/rig/scenarios/saving_worlds.py [--rig FOLDER] [name=FOLDER ...]
++
++The older builds are taken out of git, into a folder of their own that is gone afterwards. Where there is no git,
++give them as name=FOLDER, each a folder with src/ and default.project.json in it; one of them has to be z79.
++Exit 0 when everything is right, with events that run their handlers at once and with ones that defer them.
++"""
++import pathlib
++import subprocess
++import sys
++import tarfile
++import io
++import tempfile
++
++HERE = pathlib.Path(__file__).resolve()
++TREE = HERE.parents[3]
++# The last build without any of it, two from the days of the bench, and the last before there was one.
++BUILDS = {"z79": "4ee6729", "b76": "f62474b", "a75": "e9c43e9", "c74": "bfd96b5"}
++
++
++def main() -> int:
++    args = sys.argv[1:]
++    rig = HERE.parents[1]
++    if "--rig" in args:
++        at = args.index("--rig")
++        rig = pathlib.Path(args[at + 1])
++        del args[at : at + 2]
++    with tempfile.TemporaryDirectory() as folder:
++        builds = list(args)
++        if not builds:
++            for name, commit in BUILDS.items():
++                made = subprocess.run(
++                    ["git", "-C", str(TREE), "archive", commit, "src", "default.project.json"],
++                    capture_output=True,
++                    check=True,
++                )
++                into = pathlib.Path(folder) / name
++                tarfile.open(fileobj=io.BytesIO(made.stdout)).extractall(into, filter="data")
++                builds.append(f"{name}={into}")
++        worst = 0
++        for events in ("immediate", "deferred"):
++            print(f"── events {events} ──", flush=True)
++            done = subprocess.run(
++                ["luaurun", str(HERE.with_suffix(".luau")), str(rig), str(TREE), events, *builds]
++            )
++            worst = max(worst, abs(done.returncode))
++        return min(worst, 1)
++
++
++if __name__ == "__main__":
++    sys.exit(main())

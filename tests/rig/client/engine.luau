@@ -178,10 +178,21 @@ return function(setup)
 	game = I.newGame()
 	E.game = game
 	E.workspace = E.service("Workspace")
-	for _, name in {
-		"Players", "Lighting", "ReplicatedStorage", "StarterGui", "StarterPlayer", "SoundService", "RunService",
-		"UserInputService", "GuiService", "TextChatService", "Teams",
-	} do
+	for _, name in
+		{
+			"Players",
+			"Lighting",
+			"ReplicatedStorage",
+			"StarterGui",
+			"StarterPlayer",
+			"SoundService",
+			"RunService",
+			"UserInputService",
+			"GuiService",
+			"TextChatService",
+			"Teams",
+		}
+	do
 		E.service(name)
 	end
 	E.input = part("input")(E)
@@ -197,18 +208,35 @@ return function(setup)
 		I.put(uis, "MouseEnabled", device.mouse)
 		I.put(uis, "KeyboardEnabled", device.keyboard)
 		I.put(uis, "GamepadEnabled", device.pad)
-		I.put(uis, "PreferredInput", if device.touch then Enum.PreferredInput.Touch elseif device.pad then Enum.PreferredInput.Gamepad else Enum.PreferredInput.KeyboardAndMouse)
+		I.put(
+			uis,
+			"PreferredInput",
+			if device.touch
+				then Enum.PreferredInput.Touch
+				elseif device.pad then Enum.PreferredInput.Gamepad
+				else Enum.PreferredInput.KeyboardAndMouse
+		)
 		I.put(gui, "ReducedMotionEnabled", E.options.reduced ~= nil and E.options.reduced ~= "0")
 		local w, h = ui.viewport()
-		-- The free part of the top bar, counted from the corner inside the notch.
-		I.put(gui, "TopbarInset", T.Rect.new(ui.topbarLeft, 0, w - 12, device.topbar))
+		--[[ The free part of the top bar. Counted from the corner of the glass, which is how this game's shop,
+		     tour and gunsmith read it; Roblox does not write down whether it is that or the corner inside the
+		     notch. topbar=safe is the other reading: what is right in one of them only is not safe. ]]
+		local ox, oy = device.left, device.top
+		if E.options.topbar == "safe" then
+			ox, oy = 0, 0
+		end
+		I.put(gui, "TopbarInset", T.Rect.new(ox + ui.topbarLeft, oy, ox + w - 12, oy + device.topbar))
 		local camera = E.workspace._p.CurrentCamera
 		if camera and camera._p.ViewportSize ~= T.Vector2.new(w, h) then
 			I.put(camera, "ViewportSize", T.Vector2.new(w, h))
 		end
 		if ui.playerGui then
 			local upright = device.h > device.w
-			I.put(ui.playerGui, "CurrentScreenOrientation", if upright then Enum.ScreenOrientation.Portrait else Enum.ScreenOrientation.LandscapeRight)
+			I.put(
+				ui.playerGui,
+				"CurrentScreenOrientation",
+				if upright then Enum.ScreenOrientation.Portrait else Enum.ScreenOrientation.LandscapeRight
+			)
 		end
 	end
 	E.input.last = if device.touch

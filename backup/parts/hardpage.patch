@@ -1,3 +1,67 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/Effects/IntroController.lua hardpage/tree/src/client/Effects/IntroController.lua
+--- base/src/client/Effects/IntroController.lua	2026-12-28 04:15:40.000000000 +0000
++++ hardpage/tree/src/client/Effects/IntroController.lua	2026-12-28 04:30:31.686154074 +0000
+@@ -91,6 +91,7 @@
+ 
+ local Covering = require(script.Parent.Parent.UI.Covering)
+ local FreeCursor = require(script.Parent.Parent.UI.FreeCursor)
++local HardnessWord = require(script.Parent.Parent.UI.HardnessWord)
+ local UiMotion = require(script.Parent.Parent.UI.UiMotion)
+ 
+ -- What the film is made of.
+@@ -554,7 +555,8 @@
+ 	local camera = Workspace.CurrentCamera
+ 	local place, name, mode = placeOf()
+ 	run.lines = require(PARTS.Lines).of(place, CampaignConfig.wayOut())
+-	run.titles:build(name, mode, function()
++	-- And how hard, where that is not MEDIUM: ZOMBIEVILLE · HARD.
++	run.titles:build(HardnessWord.after(name), mode, function()
+ 		if film == run then
+ 			out(run, "skipped")
+ 		end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/AwardController.lua hardpage/tree/src/client/UI/AwardController.lua
+--- base/src/client/UI/AwardController.lua	2026-12-28 04:15:40.000000000 +0000
++++ hardpage/tree/src/client/UI/AwardController.lua	2026-12-28 04:30:31.685888338 +0000
+@@ -125,6 +125,7 @@
+ local Trove = require(Shared.Util.Trove)
+ local UITheme = require(Shared.Config.UITheme)
+ 
++local HardnessWord = require(script.Parent.HardnessWord)
+ local LevelStamp = require(script.Parent.LevelStamp)
+ local MENU = require(script.Parent.MainMenuLayout)
+ local ScaleLayer = require(script.Parent.ScaleLayer)
+@@ -521,7 +522,9 @@
+ --[[ The round's named XP, longest way of saying it first: FIRST WIN +500   WITH
+      A FRIEND +100, then the short names, then the short names alone. { "" }
+      when nothing in it had a name. An id this build does not know is left out:
+-     its XP is in the total either way. ]]
++     its XP is in the total either way. The last of them is the night itself: ON
++     HARD +240 +◈ 15, what it paid beside MEDIUM, and ON EASY -40 where that is
++     less. ]]
+ local function bonusForms(payload: any): { string }
+ 	local long, short, bare = {}, {}, {}
+ 	local list = if typeof(payload.bonuses) == "table" then payload.bonuses else {}
+@@ -534,6 +537,20 @@
+ 			table.insert(bare, row.short)
+ 		end
+ 	end
++	local paid = HardnessWord.paid(payload)
++	local night = if paid then HardnessWord.name(paid.hardness) else ""
++	if paid and night ~= "" and (paid.extra ~= 0 or paid.scrip > 0) then
++		local worth = ""
++		if paid.extra ~= 0 then
++			worth = (if paid.extra > 0 then " +" else " -") .. commas(math.abs(paid.extra))
++		end
++		if paid.scrip > 0 then
++			worth ..= " +" .. ProgressionConfig.CurrencySymbol .. " " .. commas(paid.scrip)
++		end
++		table.insert(long, "ON " .. night .. worth)
++		table.insert(short, night .. worth)
++		table.insert(bare, night)
++	end
+ 	if #long == 0 then
+ 		return { "" }
+ 	end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/Covering.lua hardpage/tree/src/client/UI/Covering.lua
 --- base/src/client/UI/Covering.lua	2026-12-28 04:15:40.000000000 +0000
 +++ hardpage/tree/src/client/UI/Covering.lua	2026-12-28 04:29:34.165700229 +0000
@@ -41,8 +105,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
  return table.freeze(Covering)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/DifficultyCard.lua hardpage/tree/src/client/UI/DifficultyCard.lua
 --- base/src/client/UI/DifficultyCard.lua	1970-01-01 00:00:00.000000000 +0000
-+++ hardpage/tree/src/client/UI/DifficultyCard.lua	2026-12-28 04:28:05.336156340 +0000
-@@ -0,0 +1,854 @@
++++ hardpage/tree/src/client/UI/DifficultyCard.lua	2026-12-28 04:35:32.554289640 +0000
+@@ -0,0 +1,909 @@
 +--!strict
 +--[[
 +	DifficultyCard — one of the four sheets on HOW HARD IS TONIGHT? (UI/DifficultyPage).
@@ -111,14 +175,16 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +-- The ground of the page, which is what is behind the paper.
 +local HOLE = COLOR.Background
 +
-+-- How many pieces one claw's tear is made of, and into how many the light round it is.
-+local PIECES = 11
++-- How many pieces one claw's tear is made of, and how many sheets of light lie over one another round it.
++local PIECES = 17
 +local HALOS = 6
 +-- How far a tear leans off the upright, and how far it bends on its way down, as a share of its length.
 +local LEAN = 17
-+local BEND = 0.07
++local BEND = 0.045
 +-- The paper stands this far in from the button round it, so its bites have ground to be drawn on.
 +local MARGIN = 5
++-- And the picture this far down from the top of it, under the tape.
++local TOP = 14
 +-- How often the embers are written again, a second.
 +local BREATHS = 10
 +
@@ -139,7 +205,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +
 +type Piece = { shadow: Frame, lip: Frame, hole: Frame, core: Frame? }
 +type Claw = { pieces: { Piece }, halos: { Frame }, shown: number }
-+type Bite = { frame: Frame, along: number, side: number, size: number, turn: number }
++type Bite = { frame: Frame, along: number, side: number, size: number, long: number, turn: number }
 +
 +export type Card = {
 +	id: string,
@@ -165,7 +231,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +end
 +
 +-- A dark that has come in from one edge of the paper.
-+local function burn(parent: Frame, from: number, rotation: number, size: UDim2, position: UDim2, anchor: Vector2)
++local function burn(
++	parent: Frame,
++	from: number,
++	rotation: number,
++	size: UDim2,
++	position: UDim2,
++	anchor: Vector2
++)
 +	local edge = Widgets.frame(parent, "Burn", Color3.new(), 0)
 +	edge.AnchorPoint = anchor
 +	edge.Position = position
@@ -180,23 +253,32 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	fade.Parent = edge
 +end
 +
-+--[[ The line a claw went down, as a point and a width for a share of the way. It goes in fast and
-+     wide and comes out thin, so the widest place is well up. ]]
++--[[ The line a claw went down, as a point and a width for a share of the way. It goes in with a
++     point, is widest well up and runs out thin. On the last sheet it came from over the top: there
++     the paper is open from its edge down, and hangs in strips. ]]
 +local function tearAt(claw: number, marks: number, t: number, box: any): (number, number, number)
 +	local sheet = box.sheet
-+	local middle = (marks + 1) / 2
-+	local off = claw - middle
++	local off = claw - (marks + 1) / 2
 +	-- The fingers in the middle are the longest, and reach furthest down.
-+	local reach = 1 - 0.13 * math.abs(off)
-+	local length = sheet.Length * box.h * reach
++	local reach = 1 - 0.12 * math.abs(off)
 +	local lean = math.rad(LEAN)
-+	local across = math.min(box.w * 0.23, box.w * 0.74 / math.max(marks, 1))
-+	local x = box.w * 0.5 + off * across + (0.5 - t) * length * math.sin(lean)
++	local across = math.min(box.w * 0.25, box.w * 0.7 / math.max(marks, 1))
++	local length = sheet.Length * box.h * reach
++	local start = if sheet.Open
++		then -box.over
++		else (box.h - length * math.cos(lean)) * 0.42 + 0.03 * box.h * off
++	if sheet.Open then
++		length = (box.h * sheet.Length * reach + box.over) / math.cos(lean)
++	end
++	-- In the middle of the picture where it is half way down.
++	local x = box.w * 0.5 + off * across + (0.5 - t) * length * math.sin(lean) * 0.8
 +	x += math.sin(t * math.pi) * length * BEND
-+	local y = box.h * 0.5 + 0.03 * box.h * off + (t - 0.5) * length * math.cos(lean)
-+	local wide = sheet.Width * box.scale * reach
-+	local width = wide * (math.sin(math.pi * math.clamp(t, 0, 1) ^ 0.62) ^ 0.75)
-+	return x, y, width
++	local y = start + t * length * math.cos(lean)
++	local wide = sheet.Width * box.scale * (1 - 0.1 * math.abs(off))
++	local shape = if sheet.Open
++		then (1 - t) ^ 0.7 * (0.75 + 0.25 * math.sin(math.pi * math.min(t * 2, 1)))
++		else math.min((t / 0.3) ^ 0.8, 1) * math.min(((1 - t) / 0.7) ^ 0.85, 1)
++	return x, y, wide * shape
 +end
 +
 +-- ── the API ─────────────────────────────────────────────────────────────────
@@ -210,16 +292,19 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	for _, hardness in HardnessConfig.List do
 +		longest = math.max(longest, TouchLayout.textWidth(hardness.name, 100, FONT.Stencil) / 100)
 +	end
-+	local name = math.floor(math.clamp(inner / longest, 24, if compact then 46 else 64))
-+	local line = if compact then 16 elseif w >= 280 then 18 else TEXT.Body
-+	local pay = if compact then 14 else 15
++	local name = math.floor(math.clamp(inner / longest, 24, if flat then 42 elseif compact then 46 else 64))
++	-- Low and wide, as two by two on a phone held upright: the picture needs the height.
++	local flat = h < w * 1.45
++	local line = if flat then 16 elseif w >= 280 then 19 else TEXT.Body
++	local pay = if w >= 280 then 18 elseif compact then 15 else 16
 +	local lineRows, payRows = 1, 0
 +	for _, hardness in HardnessConfig.List do
 +		lineRows = math.max(lineRows, TouchLayout.textRows(hardness.line, line, FONT.Body, inner - 4))
 +		local pays = HardnessWord.pays(hardness)
 +		if pays ~= "" then
 +			-- The medium weight sets a little wider than the regular one that can be measured.
-+			payRows = math.max(payRows, TouchLayout.textRows(pays, pay, FONT.Heading, inner - 12))
++			local whole = TouchLayout.textWidth(pays, pay, FONT.Heading) * 1.06 <= inner
++			payRows = math.max(payRows, if whole then 1 else 2)
 +		end
 +	end
 +	return {
@@ -266,13 +351,18 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	for _, fold in { { 0, 0.52, 1, 0 }, { 0.5, 0, 0, 1 } } do
 +		local level = fold[3] == 1
 +		for side = 0, 1 do
-+			local crease =
-+				Widgets.frame(paper, "Fold", if side == 0 then Color3.new() else sheet.Lip, if side == 0 then 0.82 else 0.8)
-+			crease.Position = UDim2.new(fold[1], if level then 0 else side, fold[2], if level then side else 0)
++			local crease = Widgets.frame(
++				paper,
++				"Fold",
++				if side == 0 then Color3.new() else sheet.Lip,
++				(if side == 0 then 0.82 else 0.8) + (if level then 0 else 0.08)
++			)
++			crease.Position =
++				UDim2.new(fold[1], if level then 0 else side, fold[2], if level then side else 0)
 +			crease.Size = UDim2.new(fold[3], if level then 0 else 1, fold[4], if level then 1 else 0)
 +		end
 +	end
-+	local across, down = UDim2.new(1, 0, 0.3, 0), UDim2.new(0.24, 0, 1, 0)
++	local across, down = UDim2.new(1, 0, 0.3, 1), UDim2.new(0.24, 1, 1, 0)
 +	burn(paper, sheet.Burn, 90, across, UDim2.fromScale(0, 0), Vector2.zero)
 +	burn(paper, sheet.Burn, 270, across, UDim2.fromScale(0, 1), Vector2.new(0, 1))
 +	burn(paper, sheet.Burn, 0, down, UDim2.fromScale(0, 0), Vector2.zero)
@@ -292,15 +382,16 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +				local halo = Widgets.frame(torn, "Halo", LOOK.EmberHalo, 0)
 +				halo.AnchorPoint = Vector2.new(0.5, 0.5)
 +				halo.ZIndex = 1
++				-- Gone at both ends. The falling off to the sides is one narrower than the other.
 +				local soft = Instance.new("UIGradient")
++				soft.Rotation = 90
 +				soft.Transparency = NumberSequence.new({
-+					NumberSequenceKeypoint.new(0, 1),
-+					NumberSequenceKeypoint.new(0.3, 0.88),
-+					NumberSequenceKeypoint.new(0.5, 0.55),
-+					NumberSequenceKeypoint.new(0.7, 0.88),
++					NumberSequenceKeypoint.new(0, 0.94),
++					NumberSequenceKeypoint.new(0.35, 0.915),
 +					NumberSequenceKeypoint.new(1, 1),
 +				})
 +				soft.Parent = halo
++				Widgets.round(halo)
 +				halos[part] = halo
 +			end
 +		end
@@ -318,7 +409,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +				core = piece("Ember", LOOK.EmberHot:Lerp(LOOK.EmberCold, hot ^ 0.8), 0, 5)
 +			end
 +			pieces[part] = {
-+				shadow = piece("Shadow", Color3.new(), 0.7, 2),
++				shadow = piece("Shadow", sheet.Shade:Lerp(Color3.new(), 0.38), 0, 2),
 +				lip = piece("Lip", sheet.Lip, 0, 3),
 +				hole = piece("Hole", HOLE, 0, 4),
 +				core = core,
@@ -341,8 +432,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +			frame = bite,
 +			side = side,
 +			along = chance:NextNumber(0.03, 0.97),
-+			size = chance:NextNumber(0.55, 1.25),
-+			turn = 45 + chance:NextNumber(-16, 16),
++			size = chance:NextNumber(0.5, 1.2),
++			long = chance:NextNumber(0.75, 2.1),
++			turn = 45 + chance:NextNumber(-24, 24),
 +		}
 +	end
 +
@@ -495,8 +587,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +					piece.core.Visible = on
 +				end
 +			end
-+			for part, halo in claw.halos do
-+				halo.Visible = part / HALOS <= shown / PIECES
++			for _, halo in claw.halos do
++				halo.Visible = shown == PIECES
 +			end
 +		end
 +	end
@@ -504,7 +596,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +
 +-- The tears, for a picture `w` by `h`.
 +local function layTears(card: Card, w: number, h: number)
-+	local box = { w = w, h = h, sheet = card.sheet, scale = math.clamp(math.min(w / 250, h / 220), 0.55, 1.5) }
++	local box = {
++		w = w,
++		h = h,
++		sheet = card.sheet,
++		scale = math.clamp(math.min(w / 250, h / 200), 0.55, 1.5),
++		-- From the edge of the paper down to where the picture begins, and a little past it.
++		over = TOP + 3,
++	}
 +	local lip = math.max(1.5, 2.4 * box.scale)
 +	local chance = Random.new(310 + card.marks)
 +	for number, claw in card.claws do
@@ -513,37 +612,43 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +			local x1, y1 = tearAt(number, card.marks, from, box)
 +			local x2, y2 = tearAt(number, card.marks, to, box)
 +			local _, _, width = tearAt(number, card.marks, (from + to) / 2, box)
-+			width = math.max(width * chance:NextNumber(0.84, 1.16), 1)
++			width = math.max(width * chance:NextNumber(0.95, 1.05), 1)
 +			local dx, dy = x2 - x1, y2 - y1
 +			local length = math.sqrt(dx * dx + dy * dy)
 +			-- Along the tear, and across it to the right.
 +			local ax, ay = dx / length, dy / length
 +			local rx, ry = ay, -ax
-+			local slip = width * chance:NextNumber(-0.09, 0.09)
++			local slip = width * chance:NextNumber(-0.03, 0.03)
 +			local x, y = (x1 + x2) / 2 + rx * slip, (y1 + y2) / 2 + ry * slip
 +			local turn = math.deg(math.atan2(dy, dx)) - 90
 +			-- Each runs a little into the next, or there is paper in the joints.
-+			local long = length + math.max(width * 0.34, 2)
++			local long = length + math.max(width * 0.22, 1.5)
++			-- The raw edge is as ragged as the paper is thick.
++			local raw = lip * chance:NextNumber(0.75, 1.3)
 +			local function lay(piece_: Frame, off: number, wide: number, tall: number)
-+				piece_.Position = UDim2.fromOffset(x + rx * off, y + ry * off)
-+				piece_.Size = UDim2.fromOffset(wide, tall)
++				--[[ By share and not by px: an offset is a whole number, and a line of pieces each
++				     rounded to its own is a flight of stairs. ]]
++				piece_.Position = UDim2.fromScale((x + rx * off) / w, (y + ry * off) / h)
++				piece_.Size = UDim2.fromScale(wide / w, tall / h)
 +				piece_.Rotation = turn
 +			end
 +			lay(piece.hole, 0, width, long)
-+			lay(piece.lip, lip * 0.5, width + lip, long)
-+			lay(piece.shadow, -lip * 0.9, width + lip * 1.8, long)
++			lay(piece.lip, raw * 0.5, width + raw, long)
++			lay(piece.shadow, -lip * 0.45, width + lip * 0.9, long)
 +			local core = piece.core
 +			if core then
 +				lay(core, width * 0.06, math.max(width * 0.5, 1), long)
 +			end
 +		end
++		local x1, y1 = tearAt(number, card.marks, 0, box)
++		local x2, y2 = tearAt(number, card.marks, 1, box)
++		local _, _, width = tearAt(number, card.marks, 0.35, box)
++		local dx, dy = x2 - x1, y2 - y1
++		local length = math.sqrt(dx * dx + dy * dy)
 +		for part, halo in claw.halos do
-+			local x1, y1 = tearAt(number, card.marks, (part - 1) / HALOS, box)
-+			local x2, y2 = tearAt(number, card.marks, part / HALOS, box)
-+			local _, _, width = tearAt(number, card.marks, (part - 0.5) / HALOS, box)
-+			local dx, dy = x2 - x1, y2 - y1
-+			halo.Position = UDim2.fromOffset((x1 + x2) / 2, (y1 + y2) / 2)
-+			halo.Size = UDim2.fromOffset(width * 5, math.sqrt(dx * dx + dy * dy))
++			-- The tear is bent, and this is straight: it lies half way out to the bow of it.
++			halo.Position = UDim2.fromOffset((x1 + x2) / 2 + length * BEND * 0.6, (y1 + y2) / 2)
++			halo.Size = UDim2.fromOffset(width * (0.8 + part * 0.6), length)
 +			halo.Rotation = math.deg(math.atan2(dy, dx)) - 90
 +		end
 +	end
@@ -568,6 +673,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	local payHeight = metrics.payRows * math.ceil(metrics.pay * 1.25)
 +	y -= air + payHeight
 +	card.pay.TextSize = metrics.pay
++	-- Too long for one line, it is broken where it says so and not in the middle of a number.
++	card.pay.Text = if TouchLayout.textWidth(card.pays, metrics.pay, FONT.Heading) * 1.06 > inner
++		then (string.gsub(card.pays, ", ", ",\n"))
++		else card.pays
 +	card.pay.Position = UDim2.fromOffset(left, y)
 +	card.pay.Size = UDim2.fromOffset(inner, payHeight)
 +	local lineHeight = metrics.lineRows * math.ceil(metrics.line * 1.2)
@@ -583,9 +692,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	card.name.Position = UDim2.fromOffset(MARGIN, y)
 +	card.name.Size = UDim2.fromOffset(w - 2 * MARGIN, metrics.name + 4)
 +
-+	local top = 12
-+	local tall = math.max(y - MARGIN - top - 4, 40)
-+	card.torn.Position = UDim2.fromOffset(0, top)
++	local tall = math.max(y - MARGIN - TOP - 4, 40)
++	card.torn.Position = UDim2.fromOffset(0, TOP)
 +	card.torn.Size = UDim2.fromOffset(w - 2 * MARGIN, tall)
 +	layTears(card, w - 2 * MARGIN, tall)
 +
@@ -599,13 +707,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +			elseif bite.side == 2 then UDim2.fromOffset(wide, at * high)
 +			elseif bite.side == 3 then UDim2.fromOffset(at * wide, high)
 +			else UDim2.fromOffset(0, at * high)
-+		bite.frame.Size = UDim2.fromOffset(size, size)
++		bite.frame.Size = UDim2.fromOffset(size, size * bite.long)
 +		bite.frame.Rotation = bite.turn
 +	end
 +
 +	card.tape.Size = UDim2.fromOffset(math.min(w * 0.36, 96), if metrics.compact then 16 else 20)
 +
-+	card.picture = { y = MARGIN + top + tall / 2, w = w - 2 * MARGIN, h = tall }
++	card.picture = { y = MARGIN + TOP + tall / 2, w = w - 2 * MARGIN, h = tall }
 +	DifficultyCard.setVoters(card, card.voters)
 +	DifficultyCard._placeStamp(card)
 +end
@@ -620,14 +728,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +		card.stampWord.Text,
 +		FONT.Stencil,
 +		picture.w * (if won then 0.72 else 0.56),
-+		if won then 44 else 28,
++		-- Not over the name, on a sheet with a low picture.
++		math.floor(math.clamp(picture.h * 0.36, 16, if won then 44 else 28)),
 +		14
 +	)
 +	card.stampWord.TextSize = size
 +	local ink = TouchLayout.textWidth(card.stampWord.Text, size, FONT.Stencil)
 +	card.stamp.Size = UDim2.fromOffset(math.ceil(ink) + size, math.ceil(size * 1.5))
 +	card.stamp.Position =
-+		UDim2.new(0.5, 0, 0, if won then picture.y else picture.y + picture.h * 0.5 - size * 0.9)
++		UDim2.new(0.5, 0, 0, if won then picture.y else picture.y + picture.h * 0.5 - size * 1.15)
 +end
 +
 +local function paintEdge(card: Card)
@@ -776,6 +885,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	card.dark.Visible = not won
 +	card.dark.BackgroundTransparency = 1
 +	card.shown.dark = nil
++	-- It grows, over what is beside it.
++	card.frame.ZIndex = if won then 2 else 1
 +	if won then
 +		card.stampWord.Text = "TONIGHT"
 +		card.stampEdge.Color = COLOR.AccentBright
@@ -790,6 +901,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +-- Back as it was made, for the next vote.
 +function DifficultyCard.reset(card: Card)
 +	card.frame.Visible = false
++	card.frame.ZIndex = 1
 +	card.winner = nil
 +	card.mine = false
 +	card.focused = false
@@ -825,8 +937,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +		for part, piece in claw.pieces do
 +			local core = piece.core
 +			if core then
-+				local flick = if still then 0 else 0.12 * math.sin(beat * 1.7 + part * 2.3 + number)
-+				core.BackgroundTransparency = math.clamp(0.42 - 0.36 * wave + flick, 0, 0.7)
++				local flick = if still then 0 else 0.13 * math.sin(beat * 1.7 + part * 2.3 + number)
++				-- By color: see-through pieces that run into one another would show as rungs.
++				local down = (part - 1) / (PIECES - 1)
++				local glow = LOOK.EmberHot:Lerp(LOOK.EmberCold, down ^ 0.8)
++				core.BackgroundColor3 = glow:Lerp(HOLE, math.clamp(0.42 - 0.36 * wave + flick, 0, 0.7))
 +			end
 +		end
 +		for _, halo in claw.halos do
@@ -849,7 +964,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +			if changed(card, "dark", cover) then
 +				card.dark.BackgroundTransparency = cover
 +			end
-+			local rise = if reduced then 0 else math.floor(BOARD.DealFrom * (1 - ease.outQuad(a)) * 10 + 0.5) / 10
++			local rise = if reduced
++				then 0
++				else math.floor(BOARD.DealFrom * (1 - ease.outQuad(a)) * 10 + 0.5) / 10
 +			if changed(card, "rise", rise) then
 +				card.face.Position = UDim2.new(0.5, 0, 0.5, rise)
 +			end
@@ -877,7 +994,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +		card.resolveT += dt
 +		local a = alpha(card.resolveT, if reduced then FEEL.ReducedFade else 0.22)
 +		if card.winner then
-+			local grown = if reduced then 1 else math.floor(lerp(1, LOOK.WinnerScale, ease.outQuad(a)) * 1000 + 0.5) / 1000
++			local grown = if reduced
++				then 1
++				else math.floor(lerp(1, LOOK.WinnerScale, ease.outQuad(a)) * 1000 + 0.5) / 1000
 +			if changed(card, "scale", grown) then
 +				card.scale.Scale = grown
 +			end
@@ -899,8 +1018,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +return table.freeze(DifficultyCard)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/DifficultyPage.lua hardpage/tree/src/client/UI/DifficultyPage.lua
 --- base/src/client/UI/DifficultyPage.lua	1970-01-01 00:00:00.000000000 +0000
-+++ hardpage/tree/src/client/UI/DifficultyPage.lua	2026-12-28 04:29:34.164625135 +0000
-@@ -0,0 +1,1222 @@
++++ hardpage/tree/src/client/UI/DifficultyPage.lua	2026-12-28 04:37:03.117495647 +0000
+@@ -0,0 +1,1237 @@
 +--!nonstrict
 +--[[
 +	DifficultyPage — HOW HARD IS TONIGHT? The second question of an evening.
@@ -984,7 +1103,6 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +local UITheme = require(Shared.Config.UITheme)
 +
 +local DifficultyCard = require(script.Parent.DifficultyCard)
-+local FilmGrain = require(script.Parent.FilmGrain)
 +local FreeCursor = require(script.Parent.FreeCursor)
 +local GamepadFocus = require(script.Parent.GamepadFocus)
 +local Glyph = require(script.Parent.Glyph)
@@ -1044,7 +1162,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +local FOUR_WIDE = 760
 +-- The widest a sheet gets, and how much taller than wide.
 +local SHEET_WIDE = 320
-+local SHEET_TALL = 1.75
++local SHEET_TALL = 2
 +
 +local DifficultyPage = {}
 +
@@ -1058,7 +1176,6 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +local ui: { [string]: any } = {}
 +local cards: { any } = {}
 +local feel: any = nil
-+local grain: any = nil
 +local restore = {}
 +local board: any = nil
 +
@@ -1168,7 +1285,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	local menu = Registry.find("MainMenuController")
 +	if menu and typeof(menu.getLobbyState) == "function" then
 +		local ok, lobby = pcall(menu.getLobbyState, menu)
-+		if ok and typeof(lobby) == "table" and typeof(lobby.mode) == "string" and lobby.awaitingChoice ~= true then
++		if
++			ok
++			and typeof(lobby) == "table"
++			and typeof(lobby.mode) == "string"
++			and lobby.awaitingChoice ~= true
++		then
 +			mode = lobby.mode
 +		end
 +	end
@@ -1221,7 +1343,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	--[[ Roblox's buttons. An engine that does not say how far they reach has a bar all the same,
 +	     and they are never wider than this. ]]
 +	local buttons = if inset.left > 0 then inset.left elseif inset.top > 0 then 200 else 0
-+	local beside = low and four and width - 2 * math.max(buttons + 12, margin + hideWide + 12) >= 400
++	local beside = low and four and width - 2 * math.max(buttons + 12, margin + hideWide + 12) >= 340
 +	local top = if beside
 +		then math.max(6, inset.titleSafeY)
 +		else math.max(if low then 48 else BOARD.TopMin, inset.top + BOARD.TopClear, inset.titleSafeY)
@@ -1233,8 +1355,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +		y += BOARD.KickerRow + 4
 +	end
 +
-+	-- The title, and HIDE at the end of its row where the row is wide enough for both.
-+	local row = if four then math.max(button, if low then 40 else 60) else 52
++	--[[ The title, and HIDE at the end of its row where the row is wide enough for both. On a screen
++	     that is not, HIDE is over it, at the free end of the row that Roblox's buttons are in. ]]
++	local row = if four then math.max(button, if low then 40 else 60) else 60
 +	local aside = if beside
 +		then math.max(buttons + 12, margin + hideWide + 12)
 +		elseif four then margin + hideWide + 16
@@ -1248,16 +1371,18 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +		end
 +		result.hide = { x = right - hideWide, y = y + (row - button) / 2, w = hideWide, h = button }
 +	end
++	if not four then
++		result.hide =
++			{ x = width - margin - hideWide, y = math.max(top - button - 4, 4), w = hideWide, h = button }
++	end
 +	y += row + (if low then 2 else 6)
 +	local fuseRow = if low then 18 else 26
-+	local fuseY = y
++	-- Beside Roblox's buttons the title is, and under them this has to be.
++	local fuseY = if beside then math.max(y, inset.top - 4) else y
++	y = fuseY
 +	y += fuseRow + (if low then 8 else 16)
 +
 +	local bottom = height - math.max(if low then 10 else margin * 0.8, inset.titleSafeY)
-+	if not four then
-+		result.hide = { x = (width - hideWide * 1.4) / 2, y = bottom - button, w = hideWide * 1.4, h = button }
-+		bottom -= button + 10
-+	end
 +	local turnout = if low then 18 else 22
 +	result.turnout = { x = margin, y = bottom - turnout, w = width - 2 * margin, h = turnout }
 +	bottom -= turnout + (if low then 6 else 14)
@@ -1292,7 +1417,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	return result
 +end
 +
-+-- Along the four, up to HIDE, and down to it where it is at the foot.
++-- Along the four, and up to HIDE, which is over the last of its row on every screen.
 +local function linkSelection()
 +	local columns = board.columns
 +	local hide = ui.hide
@@ -1303,11 +1428,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +		local above, below = cards[index - columns], cards[index + columns]
 +		card.hit.NextSelectionLeft = if left then left.hit else nil
 +		card.hit.NextSelectionRight = if right then right.hit else nil
-+		card.hit.NextSelectionUp = if above then above.hit elseif board.four then hide else nil
-+		card.hit.NextSelectionDown = if below then below.hit elseif not board.four then hide else nil
++		card.hit.NextSelectionUp = if above then above.hit else hide
++		card.hit.NextSelectionDown = if below then below.hit else nil
 +	end
-+	hide.NextSelectionDown = if board.four then cards[4].hit else nil
-+	hide.NextSelectionUp = if board.four then nil else cards[3].hit
++	hide.NextSelectionDown = cards[columns].hit
 +end
 +
 +local refreshWords: () -> ()
@@ -1351,7 +1475,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	ui.seconds.TextSize = if board.low then TEXT.Large else TEXT.Heading
 +
 +	local first = board.sheets[1]
-+	ui.lamp.Position = UDim2.fromOffset(width / 2, first.y)
++	ui.lamp.Size = UDim2.new(1, 0, 0, SafeArea.edges().top + first.y)
 +	local metrics = DifficultyCard.metrics(first.w, first.h, first.w < 250)
 +	for index, card in cards do
 +		DifficultyCard.setKeyboard(card, state.scheme == "Desktop")
@@ -1365,8 +1489,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +
 +local function sizeTitle()
 +	if board then
-+		ui.title.TextSize =
-+			TouchLayout.fitText(ui.title.Text, FONT.Stencil, board.title.w - 8, if board.low then 36 else 58, 18)
++		ui.title.TextSize = TouchLayout.fitText(
++			ui.title.Text,
++			FONT.Stencil,
++			board.title.w - 8,
++			if board.low then 36 else 58,
++			18
++		)
 +	end
 +end
 +
@@ -1460,7 +1589,6 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	end
 +	state.visible = visible
 +	screen.Enabled = visible
-+	grain:setActive(visible)
 +	tellMenu()
 +	if visible then
 +		FreeCursor.take(restore)
@@ -1518,7 +1646,6 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	ui.cover.Visible = false
 +	ui.tape.Visible = false
 +	state.dirty = true
-+	grain:reseed()
 +	setVisible(true)
 +	refreshVotes(false)
 +	for index, card in cards do
@@ -1716,7 +1843,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +		deadline = if deadline > 0 then math.min(deadline, lobbyEnds) else lobbyEnds
 +	end
 +	local since = state.t - BOARD.FuseAt
-+	local ink = if state.alone or state.winner or deadline <= 0 or since < 0
++	local ink = if state.alone
++			or state.winner
++			or deadline <= 0
++			or since < 0
 +		then 0
 +		elseif reduced then alpha(since, FEEL.ReducedFade)
 +		else 1
@@ -1747,7 +1877,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +			ui.fuseFill.Size = UDim2.fromOffset(width, fuse.h)
 +			ui.spark.Position = UDim2.fromOffset(fuse.x + width, fuse.y + fuse.h / 2)
 +		end
-+		local flicker = if not reduced and math.floor(state.t * BOARD.SparkHz) % 2 == 1 then BOARD.SparkFlicker else 0
++		local flicker = if not reduced and math.floor(state.t * BOARD.SparkHz) % 2 == 1
++			then BOARD.SparkFlicker
++			else 0
 +		if changed("spark", 1 - ink * (1 - flicker)) then
 +			ui.spark.BackgroundTransparency = 1 - ink * (1 - flicker)
 +		end
@@ -1863,7 +1995,6 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	for _, card in cards do
 +		DifficultyCard.step(card, dt)
 +	end
-+	grain:step(dt)
 +end
 +
 +-- ── the build ───────────────────────────────────────────────────────────────
@@ -1887,9 +2018,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	ui.ground = Widgets.scrim(layer, 0)
 +	ui.ground.Name = "Ground"
 +
-+	-- The lamp over the table: from the top edge down, gone before the sheets begin.
-+	local lamp = Widgets.frame(layer, "Lamp", COLOR.AccentDim, 0)
-+	lamp.AnchorPoint = Vector2.new(0.5, 1)
++	--[[ The lamp over the table: from the edge of the glass down, gone before the sheets begin. In a
++	     frame that goes to the glass, for the light not to stop at a notch. ]]
++	local backdrop = Widgets.frame(layer, "Backdrop", COLOR.Background, 1)
++	backdrop.Size = UDim2.fromScale(1, 1)
++	SafeArea.cover(backdrop)
++	local lamp = Widgets.frame(backdrop, "Lamp", COLOR.AccentDim, 0)
 +	lamp.Size = UDim2.new(1, 0, 0, 240)
 +	local glow = Instance.new("UIGradient")
 +	glow.Rotation = 90
@@ -1900,11 +2034,6 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	})
 +	glow.Parent = lamp
 +	ui.lamp = lamp
-+
-+	local backdrop = Widgets.frame(layer, "Backdrop", COLOR.Background, 1)
-+	backdrop.Size = UDim2.fromScale(1, 1)
-+	SafeArea.cover(backdrop)
-+	grain = FilmGrain.new(backdrop, { zIndex = 1 })
 +
 +	local root = Widgets.frame(layer, "Board", COLOR.Background, 1)
 +	root.Size = UDim2.fromScale(1, 1)
@@ -2060,7 +2189,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +
 +	trove:connect(Remotes.Event.MapVoteResult.OnClientEvent, function(payload: any)
 +		state.mapDecidedAt = os.clock()
-+		state.mapId = if typeof(payload) == "table" and typeof(payload.winner) == "string" then payload.winner else ""
++		state.mapId = if typeof(payload) == "table" and typeof(payload.winner) == "string"
++			then payload.winner
++			else ""
 +	end)
 +	-- Another map is being chosen: this was about the last one.
 +	trove:connect(Remotes.Event.MapVoteStarted.OnClientEvent, function()
@@ -2074,7 +2205,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +		if
 +			state.decided
 +			and typeof(lobby) == "table"
-+			and (lobby.awaitingChoice == true or (typeof(lobby.mode) == "string" and not HardnessConfig.Modes[lobby.mode]))
++			and (
++				lobby.awaitingChoice == true
++				or (typeof(lobby.mode) == "string" and not HardnessConfig.Modes[lobby.mode])
++			)
 +		then
 +			state.decided = nil
 +			DifficultyPage.changed:fire()
@@ -2125,15 +2259,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +return DifficultyPage
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/GunsmithController.lua hardpage/tree/src/client/UI/GunsmithController.lua
 --- base/src/client/UI/GunsmithController.lua	2026-12-28 04:15:40.000000000 +0000
-+++ hardpage/tree/src/client/UI/GunsmithController.lua	2026-12-28 04:29:45.257974056 +0000
-@@ -50,6 +50,7 @@
++++ hardpage/tree/src/client/UI/GunsmithController.lua	2026-12-28 04:30:13.652593777 +0000
+@@ -49,6 +49,7 @@
+ 
  local Ahead = require(script.Parent.Gunsmith.Ahead)
  local BoardList = require(script.Parent.Gunsmith.Board)
- local Glass = require(script.Parent.Gunsmith.Glass)
 +local Covering = require(script.Parent.Covering)
+ local Glass = require(script.Parent.Gunsmith.Glass)
  local Glyph = require(script.Parent.Glyph)
  local Hold = require(script.Parent.Gunsmith.Hold)
- local Keys = require(script.Parent.Gunsmith.Keys)
 @@ -1582,8 +1583,8 @@
  	elseif state.open then
  		finish("again")
@@ -2160,8 +2294,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
  		if
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/HardnessWord.lua hardpage/tree/src/client/UI/HardnessWord.lua
 --- base/src/client/UI/HardnessWord.lua	1970-01-01 00:00:00.000000000 +0000
-+++ hardpage/tree/src/client/UI/HardnessWord.lua	2026-12-28 04:29:34.169711694 +0000
-@@ -0,0 +1,138 @@
++++ hardpage/tree/src/client/UI/HardnessWord.lua	2026-12-28 04:30:31.954668398 +0000
+@@ -0,0 +1,144 @@
 +--!strict
 +--[[
 +	HardnessWord — how hard tonight is, in words, for every screen that says so.
@@ -2245,7 +2379,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	local parts = {}
 +	local share = math.floor((hardness.win / plain - 1) * 100 + 0.5)
 +	if share ~= 0 then
-+		table.insert(parts, string.format("%s%d%% DOLLARS AND XP", if share > 0 then "+" else "-", math.abs(share)))
++		table.insert(
++			parts,
++			string.format("%s%d%% DOLLARS AND XP", if share > 0 then "+" else "-", math.abs(share))
++		)
 +	end
 +	local scrip = math.floor(hardness.scrip - (if medium then medium.scrip else 0) + 0.5)
 +	if scrip ~= 0 then
@@ -2291,7 +2428,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	end
 +	local parts = {}
 +	if paid.extra ~= 0 then
-+		table.insert(parts, (if paid.extra > 0 then "+" else "-") .. EconomyConfig.format(math.abs(paid.extra)))
++		table.insert(
++			parts,
++			(if paid.extra > 0 then "+" else "-") .. EconomyConfig.format(math.abs(paid.extra))
++		)
 +	end
 +	if paid.scrip > 0 then
 +		table.insert(parts, string.format("+%d SCRIP", paid.scrip))
@@ -2302,8 +2442,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +return table.freeze(HardnessWord)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/MainMenuController.lua hardpage/tree/src/client/UI/MainMenuController.lua
 --- base/src/client/UI/MainMenuController.lua	2026-12-28 04:15:40.000000000 +0000
-+++ hardpage/tree/src/client/UI/MainMenuController.lua	2026-12-28 04:29:34.169355652 +0000
-@@ -347,6 +347,11 @@
++++ hardpage/tree/src/client/UI/MainMenuController.lua	2026-12-28 04:38:43.113620103 +0000
+@@ -347,6 +347,15 @@
  	     polled, because the menu has no reason to know when votes happen and
  	     every reason to get out of the way when one does. ]]
  	voteOpen = false,
@@ -2312,10 +2452,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	     to somebody alone, who is not counted down at. ]]
 +	votes = {} :: { [string]: boolean },
 +	voteQuiet = false,
++	-- The outcome on the results poster as it was written, and whether that is one to have lived through.
++	outcome = "",
++	survived = false,
++	nightPaid = "",
  	--[[ And has been for long enough that its ground is solid. From then on the
  	     menu is not drawn: it was a whole screen painted for nobody, under
  	     another one, on a tablet that has few to spare. `voteOpenedAt` is which
-@@ -505,6 +510,7 @@
+@@ -505,6 +514,7 @@
  	if now and not state.inRound then
  		MainMenuController:close()
  		callController("MapVoteController", "dismiss")
@@ -2323,7 +2467,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
  	end
  	state.inRound = now
  end
-@@ -963,7 +969,9 @@
+@@ -963,7 +973,9 @@
  end
  
  local function refreshLobby()
@@ -2334,7 +2478,71 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
  	-- Nobody in EVERY MAN FOR THEMSELVES is on a team of survivors.
  	local who = if lobby.mode == MODES.EveryMan then "PLAYERS" else "SURVIVORS"
  	-- A phone's poster has the pips to say what is being counted, and no room for the word.
-@@ -1760,13 +1768,20 @@
+@@ -1266,9 +1278,23 @@
+ 	if not resultPayout then
+ 		return
+ 	end
++	--[[ And where the server says that the round was survived on something else than MEDIUM, the
++	     outcome says so too: SURVIVED ON HARD. The word it stands behind is kept, for the next
++	     poster and for money that comes twice. ]]
++	local hardnessWord = require(script.Parent.HardnessWord)
++	local paid = if state.survived then hardnessWord.paid(payload) else nil
++	local outcome = hardnessWord.outcome(state.outcome, paid)
++	if state.outcome ~= "" and resultOutcome.Text ~= outcome then
++		resultOutcome.Text = outcome
++		-- It is a longer word, and a phone's poster sets it as large as it has room for.
++		if state.results and state.reveal then
++			state.reveal:refit()
++		end
++	end
+ 	if typeof(payload) ~= "table" then
+ 		resultPayout.Text = ""
+ 		resultPayoutLine.Text = ""
++		state.nightPaid = ""
+ 	else
+ 		local total = math.max(tonumber(payload.total) or 0, 0)
+ 		local kills = math.max(tonumber(payload.kills) or 0, 0)
+@@ -1302,12 +1328,25 @@
+ 				held ..= " · " .. goal
+ 			end
+ 		end
+-		resultPayoutLine.Text = string.format(
+-			"%s FROM KILLS · %s FOR THE ROUND\n%s",
++		local first = string.format(
++			"%s FROM KILLS · %s FOR THE ROUND",
+ 			EconomyConfig.format(kills),
+-			EconomyConfig.format(bonus),
+-			held
++			EconomyConfig.format(bonus)
+ 		)
++		--[[ What the night itself was worth, which is in the round's part. A phone's line has no room
++		     for all three (phoneChars), and what the kills paid is the one said there all round. ]]
++		local extra = hardnessWord.earned(paid)
++		if extra ~= "" then
++			first = (
++				if state.reveal and state.reveal:isCompact()
++					then EconomyConfig.format(bonus) .. " FOR THE ROUND"
++					else first
++			)
++				.. " · "
++				.. extra
++		end
++		state.nightPaid = extra
++		resultPayoutLine.Text = first .. "\n" .. held
+ 	end
+ 	if state.reveal then
+ 		state.reveal:payout(payload)
+@@ -1433,6 +1472,9 @@
+ 		tracked = tracked,
+ 	})
+ 	resultTime.Text = string.format("TIME SURVIVED   %s", clockText(elapsed))
++	-- For applyPayout, which says how hard it was behind it. Never between two halves, nor against others.
++	state.outcome = resultOutcome.Text
++	state.survived = survived and not everyman
+ 
+ 	--[[
+ 		The payout, if it has arrived.
+@@ -1760,8 +1802,13 @@
  	until its result had been held. Deferred, because this is called from the
  	middle of the card showing itself.
  ]]
@@ -2350,14 +2558,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
  	if state.voteOpen == value then
  		return
  	end
- 	state.voteOpen = value
- 	state.underVote = false
-+	-- What came of it is on tonight's sheet, which is seen again now.
-+	refreshLobby()
- 	refreshVisibility()
- 	if value then
- 		-- Well past the vote's own fade, the calm one included.
-@@ -1781,6 +1796,7 @@
+@@ -1781,6 +1828,7 @@
  	end
  	if value and inRound() then
  		task.defer(callController, "MapVoteController", "dismiss")
@@ -2365,7 +2566,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
  	end
  end
  
-@@ -1997,7 +2013,7 @@
+@@ -1997,7 +2045,7 @@
  	-- Under HOLD ON the menu shows no clock, so there is none to count out loud.
  	state.lastTen:step(
  		dt,
@@ -2374,18 +2575,32 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
  		remaining,
  		state.intro:isPlaying(),
  		state.voteOpen
-@@ -3892,9 +3908,9 @@
- 	trove:connect(Remotes.Event.MapLoading.OnClientEvent, refreshMapLine)
- 	refreshMapLine()
- 	--[[ The lobby panel's Campaign caption, as a tower is lit or the finale
--	     unlocks: LobbyStateChanged is only re-sent when one of its own
-+	     unlocks, and how hard the round is: LobbyStateChanged is only re-sent when one of its own
- 	     fields changes, or on its slow repeat. ]]
--	for _, key in { GA.CampaignTowersEver, GA.CampaignState } do
-+	for _, key in { GA.CampaignTowersEver, GA.CampaignState, GA.Difficulty } do
+@@ -2094,7 +2142,11 @@
+ 			)
+ 			-- Right under the money, on a poster where everything else is the team's.
+ 			if state.reveal:isTeam() and payoutShown then
+-				resultReturn.Text = "YOURS · " .. resultReturn.Text
++				-- That poster has no second line under the money. On a phone the outcome alone says it.
++				local night = if state.reveal:isCompact() then "" else state.nightPaid
++				resultReturn.Text = "YOURS · "
++					.. (if night ~= "" then night .. " · " else "")
++					.. resultReturn.Text
+ 			end
+ 		elseif remaining > 0 then
+ 			resultReturn.Text = string.format("SECOND HALF IN %d", remaining)
+@@ -3897,6 +3949,12 @@
+ 	for _, key in { GA.CampaignTowersEver, GA.CampaignState } do
  		trove:connect(Workspace:GetAttributeChangedSignal(key), refreshLobby)
  	end
++	-- And how hard the round is, or is going to be, which stands behind its mode.
++	trove:connect(Workspace:GetAttributeChangedSignal(GA.Difficulty), refreshLobby)
++	local difficulty = Registry.find("DifficultyPage")
++	if difficulty then
++		trove:add(difficulty.changed:connect(refreshLobby))
++	end
  	trove:connect(Remotes.Event.HitConfirmed.OnClientEvent, MainMenuStats.onHitConfirmed)
+ 
+ 	--[[
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/MapVoteController.lua hardpage/tree/src/client/UI/MapVoteController.lua
 --- base/src/client/UI/MapVoteController.lua	2026-12-28 04:15:40.000000000 +0000
 +++ hardpage/tree/src/client/UI/MapVoteController.lua	2026-12-28 04:29:34.165336326 +0000
@@ -2472,8 +2687,25 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
  -- ── the API ─────────────────────────────────────────────────────────────────
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/MenuIntro.lua hardpage/tree/src/client/UI/MenuIntro.lua
 --- base/src/client/UI/MenuIntro.lua	2026-12-28 04:15:40.000000000 +0000
-+++ hardpage/tree/src/client/UI/MenuIntro.lua	2026-12-28 04:29:34.167152787 +0000
-@@ -347,7 +347,7 @@
++++ hardpage/tree/src/client/UI/MenuIntro.lua	2026-12-28 04:30:13.653038585 +0000
+@@ -74,7 +74,7 @@
+ 	                   which put both flicks behind 69% and 26% black, so t 0
+ 	                   waits for SplashController:getCover to come under
+ 	                   SPLASH_CLEAR instead, about 0.45 s into that fade
+-	    the map vote   while its card is up (MapVoteController:isOpen: the card
++	    a vote         while its card is up (UI/Covering's voteUp: the map vote's card
+ 	                   on screen, the result's hold included). It covers the
+ 	                   menu for a whole lobby countdown on a fresh server and
+ 	                   after a wipe, and for the first seconds of the menu after
+@@ -159,6 +159,7 @@
+ local Spring = require(Shared.Util.Spring)
+ local UITheme = require(Shared.Config.UITheme)
+ 
++local Covering = require(script.Parent.Covering)
+ local MenuFeel = require(script.Parent.MenuFeel)
+ local UiMotion = require(script.Parent.UiMotion)
+ local UiSound = require(script.Parent.UiSound)
+@@ -347,7 +348,7 @@
  	if ask("SplashController", "isRunning") == true then
  		return "splash"
  	end
@@ -2482,6 +2714,41 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
  		return "vote"
  	end
  	local cover = ask("SplashController", "getCover")
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/PauseController.lua hardpage/tree/src/client/UI/PauseController.lua
+--- base/src/client/UI/PauseController.lua	2026-12-28 04:15:40.000000000 +0000
++++ hardpage/tree/src/client/UI/PauseController.lua	2026-12-28 04:30:32.158668410 +0000
+@@ -80,6 +80,7 @@
+ 
+ local Covering = require(script.Parent.Covering)
+ local GamepadFocus = require(script.Parent.GamepadFocus)
++local HardnessWord = require(script.Parent.HardnessWord)
+ local ScaleLayer = require(script.Parent.ScaleLayer)
+ local UiSound = require(script.Parent.UiSound)
+ local WayBack = require(script.Parent.WayBack)
+@@ -457,6 +458,13 @@
+ 	if not subtitle then
+ 		return
+ 	end
++	--[[ How hard the round is, MEDIUM too: this is where somebody looks who wants to know. Under
++	     RESUME, which is there on every screen; the line over the list is not on a phone. ]]
++	local resume = entries[1]
++	local hardness = if roundIsOn() then HardnessWord.round() else nil
++	if resume then
++		resume.line.Text = resume.words .. (if hardness then " Tonight is " .. hardness.name .. "." else "")
++	end
+ 	--[[ And the party's code, while there is one: somebody whose game closed needs
+ 	     it to come back to a party's own server, and the page that shows it
+ 	     cannot be opened without leaving the round. ]]
+@@ -715,7 +723,8 @@
+ 	line.Size = UDim2.new(1, -LAYOUT.PanelPadding, 0, TEXT.Body)
+ 	line.Text = definition.line
+ 
+-	entries[index] = { button = button, stroke = stroke, bar = bar, title = title }
++	entries[index] =
++		{ button = button, stroke = stroke, bar = bar, title = title, line = line, words = definition.line }
+ 
+ 	Widgets.outlineHover(trove, button, stroke)
+ 	trove:connect(button.MouseEnter, function()
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/QuickMatchController.lua hardpage/tree/src/client/UI/QuickMatchController.lua
 --- base/src/client/UI/QuickMatchController.lua	2026-12-28 04:15:40.000000000 +0000
 +++ hardpage/tree/src/client/UI/QuickMatchController.lua	2026-12-28 04:29:45.258599587 +0000
@@ -2505,17 +2772,32 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
  end
  
  --[[ Where it hangs, in reference px: under the menu's top bar, where the player's name and
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/ResultsReveal.lua hardpage/tree/src/client/UI/ResultsReveal.lua
+--- base/src/client/UI/ResultsReveal.lua	2026-12-28 04:15:40.000000000 +0000
++++ hardpage/tree/src/client/UI/ResultsReveal.lua	2026-12-28 04:30:13.656127455 +0000
+@@ -2017,6 +2017,11 @@
+ 	end
+ end
+ 
++-- The same, on the screen it has: the outcome has become a longer word.
++function ResultsReveal.refit(self: Reveal)
++	ResultsReveal.layout(self, self.height, self.width)
++end
++
+ --[[ A row whose player wears the same word for good that they have just been given for the round
+      (FIELD MEDIC and HEADHUNTER are on the pass too): the stamp stays, and the one after the
+      name goes for as long as this poster is up. fillRows writes the name again each time. ]]
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/ShopController.lua hardpage/tree/src/client/UI/ShopController.lua
 --- base/src/client/UI/ShopController.lua	2026-12-28 04:15:40.000000000 +0000
-+++ hardpage/tree/src/client/UI/ShopController.lua	2026-12-28 04:29:45.254665622 +0000
-@@ -101,6 +101,7 @@
++++ hardpage/tree/src/client/UI/ShopController.lua	2026-12-28 04:30:13.652082330 +0000
+@@ -100,6 +100,7 @@
+ local UITheme = require(Shared.Config.UITheme)
  local WeaponConfig = require(Shared.Config.WeaponConfig)
  
- local FreeCursor = require(script.Parent.FreeCursor)
 +local Covering = require(script.Parent.Covering)
+ local FreeCursor = require(script.Parent.FreeCursor)
  local GamepadFocus = require(script.Parent.GamepadFocus)
  local GoalBook = require(script.Parent.GoalBook)
- local GunOutline = require(script.Parent.GunOutline)
 @@ -626,13 +627,13 @@
  
  --[[ To the workbench with the gun that lies here, for one that is this player's. It stands where the line
@@ -2560,6 +2842,28 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
  
  	trove:add(WayBack.on(gui, function()
  		ShopController:close()
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/WaveController.lua hardpage/tree/src/client/UI/WaveController.lua
+--- base/src/client/UI/WaveController.lua	2026-12-28 04:15:40.000000000 +0000
++++ hardpage/tree/src/client/UI/WaveController.lua	2026-12-28 04:31:24.089527281 +0000
+@@ -122,6 +122,7 @@
+ local Trove = require(Shared.Util.Trove)
+ local UITheme = require(Shared.Config.UITheme)
+ 
++local HardnessWord = require(script.Parent.HardnessWord)
+ local RivalsKit = require(script.Parent.RivalsKit)
+ local RoundBar = require(script.Parent.RoundBar)
+ local ScaleLayer = require(script.Parent.ScaleLayer)
+@@ -763,6 +764,10 @@
+ 		waveLabel.Text = string.format("WAVE %d / %d", state.waveIndex, WAVE_COUNT)
+ 		waveLabel.TextColor3 = COLOR.TextSecondary
+ 	end
++	-- And how hard it is going to be, while there is time to read it: PREPARE · HARD. Not on MEDIUM.
++	if state.phase == PHASE.Prep and not rivals then
++		waveLabel.Text = HardnessWord.after(waveLabel.Text)
++	end
+ 	state.label = waveLabel.Text
+ 	state.labelColor = waveLabel.TextColor3
+ 	state.told = -1
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/init.client.lua hardpage/tree/src/client/init.client.lua
 --- base/src/client/init.client.lua	2026-12-28 04:15:40.000000000 +0000
 +++ hardpage/tree/src/client/init.client.lua	2026-12-28 04:29:34.165581340 +0000
@@ -2574,8 +2878,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
  	--[[ Order does not matter to it: it reads AudioConfig and asks Roblox, and
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/shared/Config/UITheme.lua hardpage/tree/src/shared/Config/UITheme.lua
 --- base/src/shared/Config/UITheme.lua	2026-12-28 04:15:40.000000000 +0000
-+++ hardpage/tree/src/shared/Config/UITheme.lua	2026-12-28 04:24:23.242565278 +0000
-@@ -2233,6 +2233,92 @@
++++ hardpage/tree/src/shared/Config/UITheme.lua	2026-12-28 04:33:12.161611736 +0000
+@@ -2233,6 +2233,94 @@
  })
  
  --[[
@@ -2589,7 +2893,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/sha
 +	on the two dark ones, all of it over 4.5:1 on the paper's darker end. Lip is the raw
 +	edge of a tear. Burn is how far the dark has come in from the edges (1 is not at
 +	all). Ragged is how deep the bites out of the edges are, and Bites how many. Width
-+	and Length are the claws' own, in reference px and as a share of the picture's height.
++	and Length are the claws' own, in reference px and as a share of the picture's height, and
++	Open says that they came from over the top edge.
 +
 +	Ember is what glows through the tears of the last sheet and of no other. These are
 +	paper and fire, not palette colors: nothing else reads them.
@@ -2605,8 +2910,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/sha
 +			Burn = 0.72,
 +			Ragged = 5,
 +			Bites = 5,
-+			Width = 9,
-+			Length = 0.6,
++			Width = 11,
++			Length = 0.7,
 +		}),
 +		table.freeze({
 +			Paper = Color3.fromRGB(196, 163, 115),
@@ -2617,8 +2922,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/sha
 +			Burn = 0.5,
 +			Ragged = 9,
 +			Bites = 9,
-+			Width = 12,
-+			Length = 0.78,
++			Width = 15,
++			Length = 0.9,
 +		}),
 +		table.freeze({
 +			Paper = Color3.fromRGB(122, 68, 40),
@@ -2629,8 +2934,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/sha
 +			Burn = 0.25,
 +			Ragged = 13,
 +			Bites = 14,
-+			Width = 16,
-+			Length = 0.96,
++			Width = 20,
++			Length = 1.02,
 +		}),
 +		table.freeze({
 +			Paper = Color3.fromRGB(43, 27, 21),
@@ -2641,8 +2946,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/sha
 +			Burn = 0.1,
 +			Ragged = 18,
 +			Bites = 20,
-+			Width = 20,
-+			Length = 1.12,
++			Width = 27,
++			Length = 1,
++			Open = true,
 +		}),
 +	}),
 +	-- From the hot end of a tear to where it runs out.
@@ -2668,3 +2974,444 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/sha
  	THE OUTBREAK: the release pass's zombie touches, and there are only a few.
  	Read by UI/MenuOutside (the far-off sounds and the dust), UI/MenuCinema
  	(their captions, and the cold open's generator), UI/MenuIntro (when the
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/hardpage_kit.luau hardpage/tree/tests/rig/scenes/hardpage_kit.luau
+--- base/tests/rig/scenes/hardpage_kit.luau	1970-01-01 00:00:00.000000000 +0000
++++ hardpage/tree/tests/rig/scenes/hardpage_kit.luau	2026-12-28 04:31:24.118378013 +0000
+@@ -0,0 +1,119 @@
++--[[
++	hardpage_kit — what the scenes about HOW HARD IS TONIGHT? have in common: a lobby that counts down to a round
++	with a map that has been chosen, other people in it, and the server's word on the vote. Loaded by them:
++
++		local H = loadchunk(readfile(CFG.here .. "/hardpage_kit.luau"), "=hardpage_kit")()
++]]
++
++local H = {}
++
++local GA = require(moduleAt("shared/Net/Attributes")).Game
++H.GA = GA
++H.config = require(moduleAt("shared/Config/HardnessConfig"))
++H.map = "Zombieville"
++H.mode = "Classic"
++
++-- Names as they come: short, long, with a mark in front, and one in another alphabet's width.
++local NAMES = { "Bea", "xX_NightCrawler_Xx", "Marcus", "The_Real_MaximilianIII", "Jo", "WWWWWWWWWWWWWWWWWWWW", "Ada" }
++H.people = {}
++
++function H.now(): number
++	return workspace:GetServerTimeNow()
++end
++
++-- So many in the server, this player among them.
++function H.crowd(count: number)
++	for i = #H.people + 1, count - 1 do
++		local name = NAMES[(i - 1) % #NAMES + 1]
++		H.people[i] = E.addPlayer("Guest" .. i, 2000 + i * 7, name)
++		H.people[i]:SetAttribute(PA.LeftMatch, false)
++	end
++	run(0.1)
++end
++
++function H.lobby(seconds: number, extra)
++	local payload = {
++		mode = H.mode,
++		countdown = seconds,
++		endsAt = if seconds > 0 then H.now() + seconds else 0,
++		players = #H.people + 1,
++		starring = { { me.UserId, me.DisplayName } },
++		maxPlayers = 8,
++		canStart = seconds > 0,
++		awaitingChoice = false,
++		inProgress = false,
++		waveIndex = 0,
++		joinable = true,
++		pickedBy = me.Name,
++	}
++	for key, value in extra or {} do
++		payload[key] = value
++	end
++	hear("LobbyStateChanged", payload)
++end
++
++H.votes = {} :: { any }
++
++--[[ The server's whole word, as Round/DifficultyVoteService sends it. `votes` is a list of { userId, id }. ]]
++function H.say(votes, extra)
++	if votes then
++		H.votes = votes
++	end
++	local list = {}
++	for _, each in H.votes do
++		table.insert(list, { userId = each[1], id = each[2] })
++	end
++	local count = #H.people + 1
++	local payload = { open = true, endsAt = H.ends, votes = list, voters = count, alone = count == 1 }
++	for key, value in extra or {} do
++		payload[key] = value
++	end
++	hear("DifficultyVoteState", payload)
++end
++
++function H.ask(seconds: number?, votes)
++	H.ends = H.now() + (seconds or H.config.Vote.Seconds)
++	H.say(votes or {})
++end
++
++function H.win(id: string)
++	H.say(nil, { open = false, endsAt = 0, winner = id })
++end
++
++function H.page()
++	return Registry.find("DifficultyPage")
++end
++
++function H.screen()
++	return playerGui:FindFirstChild("FL_Difficulty")
++end
++
++function H.sheet(id: string)
++	return H.screen():FindFirstChild(id, true)
++end
++
++function H.hit(id: string)
++	return H.sheet(id):FindFirstChild("Hit")
++end
++
++function H.text(id: string, name: string): string
++	return H.sheet(id):FindFirstChild(name, true).Text
++end
++
++-- What was sent under this name, newest last.
++function H.sentAs(name: string)
++	local out = {}
++	for _, each in sent do
++		if each.name == name then
++			table.insert(out, each.args[1])
++		end
++	end
++	return out
++end
++
++function H.round(state: string)
++	workspace:SetAttribute(GA.RoundState, state)
++	step(2)
++end
++
++return H
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/hardpage_look.luau hardpage/tree/tests/rig/scenes/hardpage_look.luau
+--- base/tests/rig/scenes/hardpage_look.luau	1970-01-01 00:00:00.000000000 +0000
++++ hardpage/tree/tests/rig/scenes/hardpage_look.luau	2026-12-28 04:34:34.026729561 +0000
+@@ -0,0 +1,93 @@
++--[[
++	hardpage_look — the page as it stands, with 1, 2, 4 and 8 people, for the eye and for the measures: nothing off the
++	glass, nothing too small for a finger, no word outside its box, four names on one line.
++]]
++local H = loadchunk(readfile(CFG.here .. "/hardpage_kit.luau"), "=hardpage_kit")()
++menu()
++workspace:SetAttribute(H.GA.CurrentMap, H.map)
++
++local function measure(tag: string)
++	local gui = H.screen()
++	checkGlass(gui, tag, { Digit = true })
++	checkFingers(gui, tag)
++	for _, each in spills(gui) do
++		fail("%s: '%s' is %.0f x %.0f in a box of %.0f x %.0f", tag, each.text, each.wide, each.high, each.room, each.tall)
++	end
++	-- The names stand on one line, row by row.
++	local lines = {}
++	for _, row in H.config.List do
++		local _, y = absolute(H.sheet(row.id):FindFirstChild("Name", true))
++		lines[math.round(y)] = true
++	end
++	local count = 0
++	for _ in lines do
++		count += 1
++	end
++	expect(count == (if DEVICE.h > DEVICE.w then 2 else 1), "%s: the names stand on %d lines", tag, count)
++end
++
++-- Alone.
++H.lobby(20)
++H.ask(12)
++run(1.5)
++expect(H.page():isOpen(), "it is open")
++expect(H.screen().Enabled, "it is drawn")
++measure("alone")
++SHOT("alone")
++H.say({ { me.UserId, "Hard" } })
++run(0.3)
++H.win("Hard")
++run(0.8)
++SHOT("alone_won")
++run(2.5)
++expect(not H.page():isOpen() and not H.screen().Enabled, "it has gone after the answer")
++
++-- Two, then four, then eight.
++for _, count in { 2, 4, 8 } do
++	H.crowd(count)
++	H.lobby(25)
++	local ids = { "Hard", "Devil", "Medium", "Devil", "Devil", "Easy", "Devil" }
++	local votes = {}
++	for i, other in H.people do
++		if i < count - 1 or count == 2 then
++			table.insert(votes, { other.UserId, ids[i] })
++		end
++	end
++	H.ask(12)
++	run(1)
++	H.say(votes)
++	run(1)
++	tap(H.hit(if count == 8 then "Devil" else "Hard"))
++	run(0.5)
++	measure(count .. " people")
++	SHOT(count .. "_people")
++	table.insert(votes, { me.UserId, if count == 8 then "Devil" else "Hard" })
++	if count == 4 then
++		-- The last of them follows: three on HARD.
++		votes[2][2] = "Hard"
++		table.insert(votes, { H.people[3].UserId, "Medium" })
++	end
++	H.say(votes)
++	run(0.5)
++	if count == 4 then
++		H.win("Hard")
++		run(0.7)
++		SHOT("won")
++		run(2.5)
++	else
++		H.win("Medium")
++		run(3)
++	end
++end
++
++-- All eight on the last sheet: the row of faces has to hold them.
++H.lobby(25)
++H.ask(12)
++local all = { { me.UserId, "Devil" } }
++for _, other in H.people do
++	table.insert(all, { other.UserId, "Devil" })
++end
++H.say(all)
++run(1.5)
++measure("all on one")
++SHOT("all_on_one")
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/hardpage_play.luau hardpage/tree/tests/rig/scenes/hardpage_play.luau
+--- base/tests/rig/scenes/hardpage_play.luau	1970-01-01 00:00:00.000000000 +0000
++++ hardpage/tree/tests/rig/scenes/hardpage_play.luau	2026-12-28 04:38:43.117429733 +0000
+@@ -0,0 +1,217 @@
++--[[
++	hardpage_play — what the page does: a press seen at once and sent once, a change of mind, a state that was on its way
++	already, a server that says no, the end of the vote that moves, HIDE and B, the shop that hears of it, the map's answer
++	before it, somebody who joins, the mode flipped under it, a server that falls silent, and the round that starts.
++]]
++local H = loadchunk(readfile(CFG.here .. "/hardpage_kit.luau"), "=hardpage_kit")()
++local Menu = menu()
++workspace:SetAttribute(H.GA.CurrentMap, H.map)
++local page = H.page()
++
++local function sheetText(): string
++	return playerGui.FL_MainMenu:FindFirstChild("Lobby", true):FindFirstChild("Mode", true).Text
++end
++local function stamped(id: string): boolean
++	return H.sheet(id):FindFirstChild("Stamp", true).Visible
++end
++local function count(id: string): string
++	return H.text(id, "Count")
++end
++local function gone(tag: string)
++	expect(not page:isOpen() and not H.screen().Enabled, "%s: it is gone", tag)
++	expect(not Menu:page() or Menu:page() == "Root", "%s: the menu stands", tag)
++end
++
++-- ── a press ─────────────────────────────────────────────────────────────────
++H.crowd(3)
++H.lobby(20)
++H.ask(12)
++run(1.2)
++expect(Menu:page() == nil, "the menu steps aside")
++if DEVICE.pad then
++	expect(game:GetService("GuiService").SelectedObject == H.hit("Medium"), "a controller lands on MEDIUM")
++	key(Enum.KeyCode.DPadRight)
++	expect(game:GetService("GuiService").SelectedObject == H.hit("Hard"), "right goes to HARD (%s)", pathOf(game:GetService("GuiService").SelectedObject))
++	run(0.3)
++	SHOT("pad")
++	key(Enum.KeyCode.DPadRight)
++	key(Enum.KeyCode.DPadRight)
++	expect(game:GetService("GuiService").SelectedObject == H.hit("Devil"), "and stops at DEVIL")
++	for _, id in { "Easy", "Medium", "Hard", "Devil" } do
++		expect(walk(H.hit(id)) ~= nil, "%s can be walked to", id)
++	end
++	expect(walk(H.screen():FindFirstChild("Hide", true)) ~= nil, "HIDE can be walked to")
++end
++local before = #H.sentAs("CastDifficultyVote")
++tap(H.hit("Hard"))
++expect(stamped("Hard") and count("Hard") == "YOU", "the press is seen in the same frame (%s)", count("Hard"))
++expect(#H.sentAs("CastDifficultyVote") == before + 1, "and sent once")
++tap(H.hit("Hard"))
++expect(#H.sentAs("CastDifficultyVote") == before + 1, "the same one again sends nothing")
++-- One that was on its way before the press was heard.
++H.say({ { H.people[1].UserId, "Easy" } })
++expect(stamped("Hard"), "a state from before does not take it off")
++H.say({ { H.people[1].UserId, "Easy" }, { me.UserId, "Hard" } })
++run(2)
++expect(stamped("Hard") and count("Easy") == "BEA", "it stands, and so does the other one's (%s)", count("Easy"))
++
++-- ── a change of mind, twice in a third of a second ──────────────────────────
++before = #H.sentAs("CastDifficultyVote")
++tap(H.hit("Devil"))
++tap(H.hit("Easy"))
++expect(stamped("Easy") and not stamped("Devil") and not stamped("Hard"), "the last press is the one that is stamped")
++expect(count("Easy") == "YOU +1", "beside the other one (%s)", count("Easy"))
++run(0.6)
++local out = H.sentAs("CastDifficultyVote")
++expect(out[#out] == "Easy" and #out <= before + 2, "and the last one sent (%s, %d)", tostring(out[#out]), #out - before)
++H.say({ { H.people[1].UserId, "Easy" }, { me.UserId, "Easy" } })
++run(0.3)
++
++-- ── a server that does not have it ──────────────────────────────────────────
++tap(H.hit("Medium"))
++H.say({ { H.people[1].UserId, "Easy" }, { me.UserId, "Easy" } })
++expect(stamped("Medium"), "it is waited for")
++run(2)
++expect(stamped("Easy") and not stamped("Medium"), "and then the server is right")
++
++-- ── the end moves ───────────────────────────────────────────────────────────
++local seconds = H.screen():FindFirstChild("Seconds", true)
++H.ends = H.now() + 2
++H.lobby(3.6)
++H.say()
++run(0.5)
++expect(tonumber(seconds.Text) <= 4, "a vote that is settled says so (%s)", seconds.Text)
++H.ends = H.now() + 9
++H.lobby(10.6)
++H.say()
++run(0.5)
++expect(tonumber(seconds.Text) >= 9, "and gets its time back when somebody joins (%s)", seconds.Text)
++
++-- ── HIDE, and the shop ──────────────────────────────────────────────────────
++if DEVICE.pad then
++	key(Enum.KeyCode.ButtonB)
++else
++	tap(H.screen():FindFirstChild("Hide", true))
++end
++run(0.3)
++gone("hidden")
++H.say({ { me.UserId, "Easy" } })
++run(0.5)
++gone("a state after it")
++H.win("Easy")
++run(0.5)
++gone("the answer after it")
++expect(page:getDecided() == "Easy", "but it is known")
++expect(string.find(sheetText(), "EASY", 1, true) ~= nil, "and stands on tonight's sheet (%s)", sheetText())
++
++local shop = Registry.find("ShopController")
++shop:open()
++run(1)
++local close = playerGui.FL_Shop:FindFirstChild("Close", true)
++local word = close:FindFirstChildWhichIsA("TextLabel", true)
++expect(word.Text == "CLOSE", "the shop says CLOSE (%s)", word.Text)
++H.lobby(20)
++H.ask(12)
++run(0.1)
++expect(word.Text == "VOTE NOW", "and VOTE NOW as soon as it is asked (%s)", word.Text)
++SHOT("shop")
++run(1)
++expect(shop:isOpen(), "the shop stays")
++tap(close)
++run(0.7)
++expect(H.screen().Enabled and page:isOpen(), "behind it is the page")
++if DEVICE.pad then
++	expect(game:GetService("GuiService").SelectedObject == H.hit("Medium"), "and a controller lands on it")
++end
++if DEVICE.keyboard and not DEVICE.pad then
++	key(Enum.KeyCode.Four)
++	expect(stamped("Devil"), "4 is DEVIL")
++	H.say({ { me.UserId, "Devil" } })
++	key(Enum.KeyCode.Backspace)
++	run(0.2)
++	gone("Backspace")
++	page:open()
++	run(1)
++	expect(stamped("Devil"), "it comes back as it was left")
++end
++tap(H.hit("Devil"))
++H.say({ { me.UserId, "Devil" } })
++H.win("Devil")
++run(0.5)
++expect(H.text("Devil", "Word") == "TONIGHT", "the winner is stamped")
++before = #H.sentAs("CastDifficultyVote")
++tap(H.hit("Easy"))
++expect(#H.sentAs("CastDifficultyVote") == before and not stamped("Easy"), "and a press after it does nothing")
++run(2.6)
++gone("answered")
++expect(string.find(sheetText(), "DEVIL", 1, true) ~= nil, "tonight's sheet has it (%s)", sheetText())
++SHOT("sheet")
++
++-- ── the map's answer first, and the mode that has none ──────────────────────
++hear("MapVoteStarted", {
++	options = { { id = "Zombieville", displayName = "ZOMBIEVILLE", blurb = "" }, { id = "Clinton", displayName = "CLINTON", blurb = "" } },
++	endsAt = H.now() + 10,
++})
++run(1.5)
++expect(page:getDecided() == nil, "a new map vote takes the last answer back")
++expect(string.find(sheetText(), "DEVIL", 1, true) == nil or not Menu:page(), "and the sheet its word")
++local maps = Registry.find("MapVoteController")
++hear("MapVoteResult", { winner = "Clinton", tally = { Clinton = 2 } })
++H.ask(12)
++expect(page:isOpen(), "it is asked at once")
++run(0.6)
++expect(maps:isOpen() and not H.screen().Enabled, "and the map's answer is let speak")
++run(1.2)
++expect(H.screen().Enabled and not maps:isOpen(), "then it is up and the map's page is gone")
++local kicker = H.screen():FindFirstChild("Kicker", true)
++expect(string.find((string.gsub(kicker.Text, " ", "")), "CLINTON", 1, true) ~= nil, "it says where (%s)", kicker.Text)
++run(0.5)
++-- Two people turn the lobby to VERSUS.
++H.mode = "Versus"
++H.lobby(20)
++H.say(nil, { open = false, endsAt = 0 })
++run(0.6)
++gone("called off")
++H.mode = "Classic"
++H.lobby(20)
++H.ask(8, { { me.UserId, "Hard" } })
++run(1)
++expect(stamped("Hard"), "asked again, with what had been said")
++
++-- ── a server that falls silent, and the round ───────────────────────────────
++run(16)
++gone("no word from the server")
++H.lobby(20)
++H.ask(12)
++run(1)
++expect(H.screen().Enabled, "it is up")
++H.win("Hard")
++run(0.2)
++H.round("Starting")
++run(0.5)
++expect(not H.screen().Enabled and not page:isOpen(), "the round takes it away")
++expect(page:getDecided() == nil, "and has used the answer")
++H.ask(12)
++run(1)
++expect(not H.screen().Enabled, "an old question does not come up in it")
++H.round("Lobby")
++
++-- ── somebody alone ──────────────────────────────────────────────────────────
++for _, other in H.people do
++	other:Destroy()
++end
++table.clear(H.people)
++run(0.2)
++H.lobby(12)
++H.ask(12)
++run(1)
++expect(string.find(H.screen():FindFirstChild("Turnout", true).Text, "PICK ONE", 1, true) == 1, "PICK ONE")
++expect(not H.screen():FindFirstChild("Fuse", true).Visible and not seconds.Visible, "and no clock")
++before = #H.sentAs("CastDifficultyVote")
++tap(H.hit("Medium"))
++tap(H.hit("Devil"))
++expect(#H.sentAs("CastDifficultyVote") == before + 1 and stamped("Medium"), "the first press is the one")
++H.say({ { me.UserId, "Medium" } }, { open = false, endsAt = 0, winner = "Medium" })
++run(3)
++gone("alone")
++expect(string.find(sheetText(), "MEDIUM", 1, true) == nil, "MEDIUM is not announced (%s)", sheetText())

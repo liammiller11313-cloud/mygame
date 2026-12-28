@@ -1,7 +1,58 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/scripts/screen_edges.py inventory/tree/scripts/screen_edges.py
+--- base/scripts/screen_edges.py	2026-12-28 04:15:40.000000000 +0000
++++ inventory/tree/scripts/screen_edges.py	2026-12-28 04:30:40.397480289 +0000
+@@ -99,6 +99,8 @@
+     "FL_Career": (BACKDROP, "a panel"),
+     "FL_Codes_Panel": (BACKDROP, "a panel"),
+     "FL_Generator": (BACKDROP, "a panel"),
++    "FL_Inventory": (BACKDROP, "the owner's light and the locker, on the scrim; the labels, the clipboard and the avatar "
++                     "stay safe"),
+     "FL_Leaderboard": (BACKDROP, "a panel"),
+     "FL_Loadouts": (BACKDROP, "a panel"),
+     "FL_Play": (BACKDROP, "a panel"),
+@@ -140,6 +142,7 @@
+     "FL_Notes": (WORDS, "the tile of papers the team has read, and a new one's name"),
+     "FL_ImageCheck": (WORDS, "two labels 2 px across that find out whether an image loads"),
+     "FL_InfectedPicker": (WORDS, "the class picker, a panel with no scrim"),
++    "FL_InventoryNote": (WORDS, "one strip of tape: IN YOUR INVENTORY, and what is"),
+     "FL_LastLight": (WORDS, "the brackets and the team row round the finale's countdown, which is on FL_Wave"),
+     "FL_Lesson": (WORDS, "one tip at a time"),
+     "FL_TurretSeat": (WORDS, "how to get out of a turret, at the foot of the screen"),
+@@ -171,6 +174,7 @@
+ CLEAR = {
+     ("CrosshairController.lua", "reticle"): "holds the four lines",
+     ("Glass.lua", "front"): "holds the tapes, the tags, the clipboard and the buttons over the workbench",
++    ("InventoryController.lua", "front"): "holds the labels, the clipboard and the avatar; the wall behind them is on the scrim",
+     ("MapVoteController.lua", "root"): "the board: the pad's selection group",
+     ("MapVoteController.lua", "ui.cardsHolder"): "holds the case files",
+     ("MarqueeController.lua", "card"): "slides the band and the words in as one",
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/Covering.lua inventory/tree/src/client/UI/Covering.lua
+--- base/src/client/UI/Covering.lua	2026-12-28 04:15:40.000000000 +0000
++++ inventory/tree/src/client/UI/Covering.lua	2026-12-28 04:39:09.004261337 +0000
+@@ -71,6 +71,7 @@
+ 	"VaultController",
+ 	"GeneratorController",
+ 	"LoadoutController",
++	"InventoryController",
+ 	"BriefController",
+ 	"GunsmithController",
+ })
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/GunsmithController.lua inventory/tree/src/client/UI/GunsmithController.lua
+--- base/src/client/UI/GunsmithController.lua	2026-12-28 04:15:40.000000000 +0000
++++ inventory/tree/src/client/UI/GunsmithController.lua	2026-12-28 04:30:40.389443371 +0000
+@@ -1499,6 +1499,8 @@
+ 			callController("ShopController", "open", entry and entry.category, weaponId)
+ 		elseif from == "loadout" then
+ 			callController("LoadoutController", "open")
++		elseif from == "inventory" then
++			callController("InventoryController", "reopen")
+ 		end
+ 	end
+ end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/Inventory/Badges.lua inventory/tree/src/client/UI/Inventory/Badges.lua
 --- base/src/client/UI/Inventory/Badges.lua	1970-01-01 00:00:00.000000000 +0000
-+++ inventory/tree/src/client/UI/Inventory/Badges.lua	2026-12-28 04:28:12.860485627 +0000
-@@ -0,0 +1,156 @@
++++ inventory/tree/src/client/UI/Inventory/Badges.lua	2026-12-28 04:30:09.522667064 +0000
+@@ -0,0 +1,164 @@
 +--!nonstrict
 +--[[
 +	Badges — BADGES in INVENTORY: what has been EARNED, and what is STILL TO GET, each with the sentence that says how.
@@ -103,8 +154,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +		sections = function(): { any }
 +			local has, mine, others = Own.badges(), {}, {}
 +			for _, badge in BadgeConfig.List do
-+				local thing =
-+					{ key = badge.id, id = badge.id, name = badge.name, how = badge.how, have = has[badge.id] == true }
++				local thing = {
++					key = badge.id,
++					id = badge.id,
++					name = badge.name,
++					how = badge.how,
++					have = has[badge.id] == true,
++				}
 +				table.insert(if thing.have then mine else others, thing)
 +			end
 +			local sections = {
@@ -117,7 +173,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +				} :: any,
 +			}
 +			if #others > 0 then
-+				table.insert(sections, { id = "Others", title = "STILL TO GET", things = others, maker = MAKER })
++				table.insert(
++					sections,
++					{ id = "Others", title = "STILL TO GET", things = others, maker = MAKER }
++				)
 +			end
 +			return sections
 +		end,
@@ -160,8 +219,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +return Badges
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/Inventory/Card.lua inventory/tree/src/client/UI/Inventory/Card.lua
 --- base/src/client/UI/Inventory/Card.lua	1970-01-01 00:00:00.000000000 +0000
-+++ inventory/tree/src/client/UI/Inventory/Card.lua	2026-12-28 04:26:47.696675927 +0000
-@@ -0,0 +1,115 @@
++++ inventory/tree/src/client/UI/Inventory/Card.lua	2026-12-28 04:38:57.917474810 +0000
+@@ -0,0 +1,122 @@
 +--!nonstrict
 +--[[
 +	Card — a name card in INVENTORY, with one's own name on it: the big one at the avatar's feet, and the small one on
@@ -268,6 +327,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	end
 +end
 +
++-- Whether anybody is looking: one of them has a bad contact, and flickers.
++function Card.live(self: any, on: boolean)
++	if self.card.live then
++		pcall(self.card.live, self.card, on)
++	end
++end
++
 +function Card.root(self: any): GuiObject
 +	return self.card.root
 +end
@@ -279,8 +345,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +return Card
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/Inventory/Cards.lua inventory/tree/src/client/UI/Inventory/Cards.lua
 --- base/src/client/UI/Inventory/Cards.lua	1970-01-01 00:00:00.000000000 +0000
-+++ inventory/tree/src/client/UI/Inventory/Cards.lua	2026-12-28 04:28:12.859358318 +0000
-@@ -0,0 +1,147 @@
++++ inventory/tree/src/client/UI/Inventory/Cards.lua	2026-12-28 04:40:03.373418299 +0000
+@@ -0,0 +1,180 @@
 +--!nonstrict
 +--[[
 +	Cards — NAME CARDS in INVENTORY: YOURS, and STILL TO GET.
@@ -343,6 +409,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +		if not tile.card then
 +			tile.card = Card.new(tile.face, wide)
 +			tile.card:root().Position = UDim2.fromOffset(6, 6)
++			tile.card:live(false)
++			tile.trove:add(function()
++				tile.card:destroy()
++			end)
 +		end
 +		tile.card:resize(wide)
 +		tile.card:show({ Card = thing.id })
@@ -354,6 +424,28 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +		tile.line.Position = UDim2.fromOffset(8, tall - FOOT + 21)
 +		tile.line.Size = UDim2.fromOffset(wide - 4, 16)
 +		tile.line.TextColor3 = if isWorn(thing) then SMITH.Better:Lerp(SMITH.Ink, 0.3) else SMITH.InkSoft
++	end,
++	-- A stamp that lies crooked on a card would go on being drawn over the edge of the list.
++	cut = function(tile: any, on: boolean)
++		if not on then
++			for _, piece in tile.hidden or {} do
++				piece.Visible = true
++			end
++			tile.hidden = nil
++			return
++		end
++		tile.hidden = {}
++		for _, piece in if tile.card then tile.card:root():GetDescendants() else {} do
++			if piece:IsA("GuiObject") and piece.Rotation ~= 0 and piece.Visible then
++				piece.Visible = false
++				table.insert(tile.hidden, piece)
++			end
++		end
++	end,
++	picture = function(tile: any, on: boolean)
++		if tile.card then
++			tile.card:live(on)
++		end
 +	end,
 +}
 +
@@ -377,7 +469,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +				} :: any,
 +			}
 +			if #others > 0 then
-+				table.insert(sections, { id = "Others", title = "STILL TO GET", things = others, maker = MAKER })
++				table.insert(
++					sections,
++					{ id = "Others", title = "STILL TO GET", things = others, maker = MAKER }
++				)
 +			end
 +			return sections
 +		end,
@@ -405,10 +500,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +							look = if worn then (if plain then "far" else "plain") else "open",
 +							press = function()
 +								if worn and plain then
-+									leaf:say("THIS IS WHAT YOU WEAR WITHOUT ANY OTHER. PICK ONE TO CHANGE IT.")
++									leaf:say(
++										"THIS IS WHAT YOU WEAR WITHOUT ANY OTHER. PICK ONE TO CHANGE IT."
++									)
 +									return
 +								end
-+								UiSound.play(if worn then AudioConfig.UI.MenuBack else AudioConfig.UI.MenuConfirm)
++								UiSound.play(
++									if worn then AudioConfig.UI.MenuBack else AudioConfig.UI.MenuConfirm
++								)
 +								Own.wear("Card", if worn then "" else thing.id)
 +							end,
 +						},
@@ -430,8 +529,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +return Cards
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/Inventory/Cosmetics.lua inventory/tree/src/client/UI/Inventory/Cosmetics.lua
 --- base/src/client/UI/Inventory/Cosmetics.lua	1970-01-01 00:00:00.000000000 +0000
-+++ inventory/tree/src/client/UI/Inventory/Cosmetics.lua	2026-12-28 04:28:12.856636901 +0000
-@@ -0,0 +1,382 @@
++++ inventory/tree/src/client/UI/Inventory/Cosmetics.lua	2026-12-28 04:33:01.454677284 +0000
+@@ -0,0 +1,395 @@
 +--!nonstrict
 +--[[
 +	Cosmetics — COSMETICS in INVENTORY: paint and charms for a gun, and the color, the callsign and the accent of a
@@ -629,6 +728,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	elseif thing.of then
 +		return Store.progress(thing)
 +	end
++	if thing.entry then
++		-- The gun's own level, not the player's.
++		return string.format(
++			"GUN LEVEL %d  ·  %s %d",
++			thing.level,
++			ProgressionConfig.CurrencySymbol,
++			thing.price
++		)
++	end
 +	return Store.priceShort(thing)
 +end
 +
@@ -742,7 +850,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +				})
 +			end
 +			if have == 0 then
-+				table.insert(sections, 1, { id = "Empty", note = InventoryConfig.Empty.Cosmetics, things = {} })
++				table.insert(
++					sections,
++					1,
++					{ id = "Empty", note = InventoryConfig.Empty.Cosmetics, things = {} }
++				)
 +			end
 +			return sections
 +		end,
@@ -1278,8 +1390,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +return Figure
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/Inventory/Grid.lua inventory/tree/src/client/UI/Inventory/Grid.lua
 --- base/src/client/UI/Inventory/Grid.lua	1970-01-01 00:00:00.000000000 +0000
-+++ inventory/tree/src/client/UI/Inventory/Grid.lua	2026-12-28 04:26:47.695427938 +0000
-@@ -0,0 +1,479 @@
++++ inventory/tree/src/client/UI/Inventory/Grid.lua	2026-12-28 04:40:03.369428581 +0000
+@@ -0,0 +1,497 @@
 +--!nonstrict
 +--[[
 +	Grid — the tiles of a page of INVENTORY, under headings, in a list that scrolls.
@@ -1339,6 +1451,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	build: (tile: any) -> (),
 +	paint: (tile: any, thing: any, across: number, tall: number, compact: boolean) -> (),
 +	picture: ((tile: any, on: boolean) -> ())?,
++	--[[ For tiles with something on them that lies crooked, which the list does not cut off: whether its edge goes
++	     through this one now. ]]
++	cut: ((tile: any, on: boolean) -> ())?,
 +}
 +
 +export type Section = {
@@ -1638,7 +1753,16 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +		return
 +	end
 +	local wanting = false
++	local at = self.list.CanvasPosition.Y
++	local real = at / math.max(ScaleLayer.getFactor(), 0.01)
 +	for _, tile in self.order do
++		if tile.maker.cut then
++			local cut = tile.top < math.max(at, real) or tile.top + tile.tall > math.min(at, real) + self.tall
++			if cut ~= tile.isCut then
++				tile.isCut = cut
++				tile.maker.cut(tile, cut)
++			end
++		end
 +		if tile.maker.picture then
 +			local seen = onScreen(self, tile)
 +			if seen and not tile.shown then
@@ -1709,6 +1833,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +
 +function Grid.top(self: any)
 +	self.list.CanvasPosition = Vector2.zero
++end
++
++-- Whether that one is whole on the screen with the list at its top.
++function Grid.onTop(self: any, key: string): boolean
++	local tile = self.tiles[key]
++	return tile ~= nil and tile.top + tile.tall <= self.tall
 +end
 +
 +-- Scrolls no more than it takes to have that one whole on the screen.
@@ -1833,8 +1963,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +return Kits
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/Inventory/Leaf.lua inventory/tree/src/client/UI/Inventory/Leaf.lua
 --- base/src/client/UI/Inventory/Leaf.lua	1970-01-01 00:00:00.000000000 +0000
-+++ inventory/tree/src/client/UI/Inventory/Leaf.lua	2026-12-28 04:28:12.852924877 +0000
-@@ -0,0 +1,173 @@
++++ inventory/tree/src/client/UI/Inventory/Leaf.lua	2026-12-28 04:33:26.712299648 +0000
+@@ -0,0 +1,177 @@
 +--!nonstrict
 +--[[
 +	Leaf — a page of things in INVENTORY: the tiles (Grid) and the strip under them (Tray).
@@ -1941,6 +2071,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	self.root.Visible = true
 +	local wanted = if self.way.start then self.way.start() else nil
 +	self.grid:set(self.way.sections())
++	-- Not when it would have to be scrolled to: what is on top of a page is what is seen first.
++	if wanted and not self.grid:onTop(wanted) then
++		wanted = nil
++	end
 +	-- What is new is what somebody has come for.
 +	for _, tile in self.grid.order do
 +		if Own.isNew(self.id, tile.key) then
@@ -2998,8 +3132,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +return Plate
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/Inventory/Records.lua inventory/tree/src/client/UI/Inventory/Records.lua
 --- base/src/client/UI/Inventory/Records.lua	1970-01-01 00:00:00.000000000 +0000
-+++ inventory/tree/src/client/UI/Inventory/Records.lua	2026-12-28 04:29:18.925365339 +0000
-@@ -0,0 +1,332 @@
++++ inventory/tree/src/client/UI/Inventory/Records.lua	2026-12-28 04:30:09.698667075 +0000
+@@ -0,0 +1,336 @@
 +--!nonstrict
 +--[[
 +	Records — RECORDS in INVENTORY: one's last eight rounds, and what all of them together come to.
@@ -3121,7 +3255,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +		each.what.Position = UDim2.fromOffset(10, 26)
 +		each.what.Size = UDim2.fromOffset(room, 18)
 +		each.did.Text = count(row.kills, "KILL", "KILLS")
-+			.. (if (tonumber(row.revives) or 0) > 0 then "  ·  " .. count(row.revives, "REVIVE", "REVIVES") else "")
++			.. (
++				if (tonumber(row.revives) or 0) > 0
++					then "  ·  " .. count(row.revives, "REVIVE", "REVIVES")
++					else ""
++			)
 +		each.did.Position = UDim2.fromOffset(10, 44)
 +		each.did.Size = UDim2.fromOffset(room, 18)
 +		for _, label in { each.what, each.did } do
@@ -3728,8 +3866,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +return Room
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/Inventory/Store.lua inventory/tree/src/client/UI/Inventory/Store.lua
 --- base/src/client/UI/Inventory/Store.lua	1970-01-01 00:00:00.000000000 +0000
-+++ inventory/tree/src/client/UI/Inventory/Store.lua	2026-12-28 04:28:12.857979237 +0000
-@@ -0,0 +1,77 @@
++++ inventory/tree/src/client/UI/Inventory/Store.lua	2026-12-28 04:30:09.718667076 +0000
+@@ -0,0 +1,75 @@
 +--!nonstrict
 +--[[
 +	Store — what a name card or a name color costs, and buying it, for the two pages of INVENTORY that have one to sell.
@@ -3792,9 +3930,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +			if waiting then
 +				return
 +			elseif level < thing.level then
-+				leaf:say(
-+					string.format("IT OPENS AT LEVEL %d. YOU ARE LEVEL %d.", thing.level, level)
-+				)
++				leaf:say(string.format("IT OPENS AT LEVEL %d. YOU ARE LEVEL %d.", thing.level, level))
 +			elseif scrip < thing.price then
 +				leaf:say(string.format("%d %s SHORT. EVERY LEVEL PAYS SOME.", thing.price - scrip, SCRIP))
 +			elseif Own.buy(thing.id) then
@@ -3809,8 +3945,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +return Store
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/Inventory/Tray.lua inventory/tree/src/client/UI/Inventory/Tray.lua
 --- base/src/client/UI/Inventory/Tray.lua	1970-01-01 00:00:00.000000000 +0000
-+++ inventory/tree/src/client/UI/Inventory/Tray.lua	2026-12-28 04:28:12.852679818 +0000
-@@ -0,0 +1,196 @@
++++ inventory/tree/src/client/UI/Inventory/Tray.lua	2026-12-28 04:36:03.665450570 +0000
+@@ -0,0 +1,202 @@
 +--!nonstrict
 +--[[
 +	Tray — the strip at the foot of a page of INVENTORY: what the picked thing is called, one line about it, and what
@@ -3844,7 +3980,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +local SAYS = 3.2
 +-- The smallest type of the line. A phone draws it at three quarters.
 +local LEAST = 12
-+local GAP = 10
++-- Between two tapes, whose teeth reach out at both ends.
++local GAP = 14
 +
 +export type Act = {
 +	word: string,
@@ -3909,7 +4046,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	end
 +	self.name.Text = about.name
 +	self.line.Text = self.saying or about.line
-+	self.line.TextColor3 = if not self.saying then SMITH.InkSoft elseif self.good then SMITH.Ink else SMITH.Label
++	self.line.TextColor3 = if not self.saying
++		then SMITH.InkSoft
++		elseif self.good then SMITH.Ink
++		else SMITH.Label
 +	-- Whole, at the largest size it is whole at.
 +	local wide, rows = self.line.Size.X.Offset, 2
 +	local size = 15
@@ -3918,7 +4058,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	end
 +	-- (On one line it is not broken for the sake of its size.)
 +	self.line.TextSize = size
-+	ShopTag.fit(self.name, self.name.Size.X.Offset, if self.compact then 19 else 23, 13)
++	local most = if self.compact then 19 else 23
++	local ink = ShopTag.width(about.name, most, FONT.Stencil) * 1.03
++	self.name.TextSize = math.clamp(math.floor(most * wide / math.max(ink, 1)), 12, most)
 +end
 +
 +local function place(self: any)
@@ -4009,8 +4151,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +return Tray
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/Inventory/Weapons.lua inventory/tree/src/client/UI/Inventory/Weapons.lua
 --- base/src/client/UI/Inventory/Weapons.lua	1970-01-01 00:00:00.000000000 +0000
-+++ inventory/tree/src/client/UI/Inventory/Weapons.lua	2026-12-28 04:28:12.853098257 +0000
-@@ -0,0 +1,257 @@
++++ inventory/tree/src/client/UI/Inventory/Weapons.lua	2026-12-28 04:33:01.213708013 +0000
+@@ -0,0 +1,267 @@
 +--!nonstrict
 +--[[
 +	Weapons — WEAPONS in INVENTORY: every gun, blade and club somebody has.
@@ -4066,6 +4208,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +		tile.icon:destroy()
 +		tile.icon = nil
 +	end
++end
++
++-- Where a gun's picture is on its board.
++local function hold(tile: any, icon: any)
++	local board, under = tile.board.Size, tile.under or 0
++	icon.holder.Position = UDim2.fromOffset(8, 7 + under)
++	icon.holder.Size = UDim2.fromOffset(board.X.Offset - 8, math.max(board.Y.Offset - 6 - under, 10))
 +end
 +
 +local MAKER = {
@@ -4127,8 +4276,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +			tile.tagged.Size = UDim2.fromOffset(across - 60, 15)
 +			tile.tagged.ZIndex = 3
 +		end
++		-- (Under the name it was given, which is at the top.)
++		local top = if named then 14 else 0
++		tile.under = top
 +		-- The painted shape of its kind until its picture is there, and for good where it has no model.
-+		local size = string.format("%d %d", across, high)
++		local size = string.format("%d %d %d", across, high, top)
 +		if tile.outlined ~= size then
 +			tile.outlined = size
 +			if tile.outline then
@@ -4140,14 +4292,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +				thing.id,
 +				if definition then definition.class else nil,
 +				across - 24,
-+				high - 14
++				high - 14 - top
 +			)
-+			tile.outline.Position = UDim2.fromOffset(8, 7)
++			tile.outline.Position = UDim2.fromOffset(8, 7 + top)
 +		end
 +		local icon = tile.icon
 +		if icon then
-+			icon.holder.Position = UDim2.fromOffset(8, 7)
-+			icon.holder.Size = UDim2.fromOffset(across - 16, high - 6)
++			hold(tile, icon)
 +			icon:set(thing.id, thing.slot, nil, thing.text, thing.tag)
 +		end
 +		tile.outline.Visible = not (icon and icon.drawn)
@@ -4168,9 +4319,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +		icon.plate.BackgroundTransparency = 1
 +		icon.viewport.BackgroundColor3 = BOARD
 +		icon.viewport.ImageColor3 = SHOP.RackLit
-+		icon.holder.Position = UDim2.fromOffset(8, 7)
-+		icon.holder.Size =
-+			UDim2.fromOffset(tile.board.Size.X.Offset - 8, math.max(tile.board.Size.Y.Offset - 6, 10))
++		hold(tile, icon)
 +		icon:set(thing.id, thing.slot, nil, thing.text, thing.tag)
 +		tile.icon = icon
 +		tile.outline.Visible = not icon.drawn
@@ -4246,7 +4395,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +							leaf:say("IT IS IN KIT " .. index .. " ALREADY.", true)
 +						elseif Own.putInKit(index, thing.slot, thing.id) then
 +							UiSound.play(AudioConfig.UI.MeleeDraw)
-+							leaf:say(string.format("YOU START WITH IT WHENEVER YOU TAKE KIT %d.", index), true)
++							leaf:say(
++								string.format("YOU START WITH IT WHENEVER YOU TAKE KIT %d.", index),
++								true
++							)
 +						else
 +							leaf:say("YOUR KITS ARE STILL LOADING.")
 +						end
@@ -4270,8 +4422,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +return Weapons
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/InventoryController.lua inventory/tree/src/client/UI/InventoryController.lua
 --- base/src/client/UI/InventoryController.lua	1970-01-01 00:00:00.000000000 +0000
-+++ inventory/tree/src/client/UI/InventoryController.lua	2026-12-28 04:24:16.816170004 +0000
-@@ -0,0 +1,917 @@
++++ inventory/tree/src/client/UI/InventoryController.lua	2026-12-28 04:39:41.037457260 +0000
+@@ -0,0 +1,899 @@
 +--!nonstrict
 +--[[
 +	InventoryController — INVENTORY: everything that belongs to a player, in one place.
@@ -4283,7 +4435,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	  Room      the light and the locker
 +	  Figure    the avatar, and turning it
 +	  Own       what somebody has, and what of it is new
-+	  Leaf      a page of things: Grid (the tiles) and Tray (what can be done with one)
++	  Leaf      a page of things: Grid (the tiles), Tray (what can be done with one), Store (what one costs)
 +	  Kits, Weapons, Cosmetics, Cards, Badges, Records     the pages
 +	  Note      IN YOUR INVENTORY, said over whatever else is open
 +
@@ -4314,8 +4466,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +local AudioConfig = require(Shared.Config.AudioConfig)
 +local EconomyConfig = require(Shared.Config.EconomyConfig)
 +local Enums = require(Shared.Enums)
-+local GunsmithConfig = require(Shared.Config.GunsmithConfig)
 +local InventoryConfig = require(Shared.Config.InventoryConfig)
++local BadgeConfig = require(Shared.Config.BadgeConfig)
 +local LookConfig = require(Shared.Config.LookConfig)
 +local ProgressionConfig = require(Shared.Config.ProgressionConfig)
 +local Registry = require(Shared.Util.Registry)
@@ -4349,7 +4501,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +local SMITH = UITheme.Gunsmith
 +
 +local player = Players.LocalPlayer
-+local PAGES = InventoryConfig.Pages
++-- What there is to turn to: one whose part of the game is switched off is not among them.
++local PAGES = Own.pages()
 +
 +-- Under this height it is a phone lying down, and under this width a screen standing up.
 +local COMPACT, NARROW = 620, 760
@@ -4396,8 +4549,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	-- Said when the menu is back: { page, words }
 +	owed = nil :: any,
 +	waiting = false,
-+	-- The name card that is picked on its page: tried on over the avatar.
-+	trying = nil :: string?,
++	-- The name card or the color that is picked on its page: { Card = id } or { Color = id }, tried on by the avatar.
++	trying = nil :: { [string]: string }?,
 +}
 +
 +-- ── small helpers ───────────────────────────────────────────────────────────
@@ -4520,17 +4673,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	if not ui.cardWide or ui.cardWide <= 0 then
 +		return
 +	end
-+	if not ui.card or ui.card.wide ~= ui.cardWide then
-+		if ui.card then
-+			ui.card:destroy()
-+		end
++	if not ui.card then
 +		ui.card = Card.new(ui.cardPlace, ui.cardWide)
 +	end
-+	ui.card:show(if state.page == "Cards" then state.trying else nil)
++	ui.card:resize(ui.cardWide)
++	ui.card:show(state.trying)
 +	local config = Own.badgeConfig()
 +	local worn = if config then Own.wornBadges() else {}
 +	local size = ui.badgeSize
-+	for index = 1, InventoryConfig.BadgesWorn do
++	for index = 1, BadgeConfig.Worn do
 +		local plate = ui.plates[index]
 +		local badge = if worn[index] and config then config.get(worn[index]) else nil
 +		plate.frame.Visible = badge ~= nil
@@ -4539,7 +4690,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +			-- Pinned to its upper edge.
 +			plate.frame.Position =
 +				UDim2.fromOffset(ui.cardWide * 0.5 + (index - (#worn + 1) * 0.5) * (size + 6), -size * 0.36)
-+			plate:set(badge, table.find(config.Order, worn[index]) or 1, true)
++			plate:set(worn[index], true)
 +		end
 +	end
 +end
@@ -4832,8 +4983,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	end)
 +	ui.cardPlace = Widgets.frame(front, "Card", COLOR.Background, 1)
 +	ui.plates = {}
-+	for index = 1, InventoryConfig.BadgesWorn do
++	for index = 1, BadgeConfig.Worn do
 +		local plate = Plate.new(ui.cardPlace)
++		plate.frame.AnchorPoint = Vector2.new(0.5, 0.5)
 +		plate.frame.Visible = false
 +		plate.frame.ZIndex = 5
 +		ui.plates[index] = plate
@@ -4899,8 +5051,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +		local module = require(Folder[MADE_OF[page.id].file])
 +		pages[page.id] = module.new(ui.host, trove, {
 +			leave = leaveTo,
-+			try = function(id: string?)
-+				state.trying = id
++			try = function(look: { [string]: string }?)
++				state.trying = look
 +				drawCard()
 +			end,
 +		})
@@ -4909,33 +5061,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +
 +-- ── what arrives ────────────────────────────────────────────────────────────
 +
-+-- The key of a thing on its page: the shelves of COSMETICS have ids that exist twice.
-+local function keyOf(page: string, id: string): string
-+	if page ~= "Cosmetics" then
-+		return id
-+	end
-+	local look = LookConfig.get(id)
-+	local _, kind = GunsmithConfig.item(id)
-+	return (if look then look.kind else kind or "Paint") .. ":" .. id
-+end
-+
-+local function wordsFor(page: string, ids: { string }, pack: string?): string
-+	local first = ids[1]
-+	local name
++-- What the line says of it: the pack's name, or the first thing's and how many more.
++local function wordsFor(page: string, keys: { string }, pack: string?): string
 +	if pack then
 +		return pack
-+	elseif page == "Weapons" then
-+		name = Own.nameOf(first)
-+	elseif page == "Badges" then
-+		local config = Own.badgeConfig()
-+		local badge = if config then config.get(first) else nil
-+		name = if badge then badge.name else "A BADGE"
-+	else
-+		local look = LookConfig.get(first)
-+		local definition: any = GunsmithConfig.item(first)
-+		name = if look then look.name elseif definition then definition.name else "SOMETHING NEW"
 +	end
-+	return if #ids > 1 then string.format("%s AND %d MORE", name, #ids - 1) else name
++	local name = Own.called(page, keys[1])
++	return if #keys > 1 then string.format("%s AND %d MORE", name, #keys - 1) else name
 +end
 +
 +-- Where the line may be said now: in the menu, and not over the bench, a tour or another word like it.
@@ -4973,22 +5105,18 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	end)
 +end
 +
-+local function onArrived(page: string, ids: { string }, pack: string?)
++local function onArrived(page: string, keys: { string }, pack: string?)
 +	if not state.open then
 +		-- What was bought at the bench is on the gun already.
 +		if page == "Cosmetics" and Own.ask("GunsmithController", "isOpen") == true then
 +			return
 +		end
-+		tell(page, wordsFor(page, ids, pack))
++		tell(page, wordsFor(page, keys, pack))
 +		return
 +	end
 +	UiSound.play(AudioConfig.UI.WaveCleared)
 +	if state.page == page then
 +		pages[page]:refresh()
-+		local keys = {}
-+		for index, id in ids do
-+			keys[index] = keyOf(page, id)
-+		end
 +		pages[page]:arrive(keys)
 +	end
 +	drawTabs()
@@ -5037,6 +5165,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	turnTo(wanted)
 +	room:wake()
 +	figure:wake()
++	if ui.card then
++		ui.card:live(true)
++	end
 +	GamepadFocus.capture(landing())
 +	UiSound.play(AudioConfig.UI.PullChain)
 +end
@@ -5056,6 +5187,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	pages[state.page]:hide()
 +	figure:rest()
 +	room:rest()
++	if ui.card then
++		ui.card:live(false)
++	end
 +	gui.Enabled = false
 +	if selected and selected:IsDescendantOf(gui) then
 +		GamepadFocus.release(selected)
@@ -5191,7 +5325,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +return InventoryController
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/LoadoutController.lua inventory/tree/src/client/UI/LoadoutController.lua
 --- base/src/client/UI/LoadoutController.lua	2026-12-28 04:15:40.000000000 +0000
-+++ inventory/tree/src/client/UI/LoadoutController.lua	2026-12-28 04:29:49.123865615 +0000
++++ inventory/tree/src/client/UI/LoadoutController.lua	2026-12-28 04:38:42.615648065 +0000
 @@ -17,6 +17,13 @@
  	              buttons, no editing. It is the answer to "which one am I taking
  	              in" asked at the only moment it matters.
@@ -5344,7 +5478,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
  	GamepadFocus.capture(state.firstCard)
  	UiSound.play(AudioConfig.UI.MenuConfirm)
  end
-@@ -1916,6 +1959,86 @@
+@@ -1916,6 +1959,88 @@
  	end
  end
  
@@ -5372,7 +5506,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	end
 +	applyTouchSizing()
 +	local upright = wide < 520
-+	local high = if upright then 84 else CARD_HEIGHT
++	local high = if upright then 88 else CARD_HEIGHT
 +	local gap = if upright then 6 else CARD_GAP
 +	for index, card in cards do
 +		card.button.Size = UDim2.new(1, 0, 0, high)
@@ -5411,6 +5545,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	right.Position = UDim2.new(CARD_WIDTH, LAYOUT.ScreenMargin, 0, 0)
 +	right.Size = UDim2.new(1 - CARD_WIDTH, -LAYOUT.ScreenMargin, 1, 0)
 +	applyTouchSizing()
++	-- A controller must not stay on a row that has gone home into a panel that is shut.
++	GamepadFocus.release(state.firstCard)
 +end
 +
 +-- Where a controller stands when the page comes up: on the kit that is on show.
@@ -5431,7 +5567,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
  -- ── lifecycle ───────────────────────────────────────────────────────────────
  
  function LoadoutController:init()
-@@ -1940,7 +2063,7 @@
+@@ -1940,7 +2065,7 @@
  	local store = profile()
  	if store then
  		trove:add(store.changed:connect(function()
@@ -5440,6 +5576,212 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
  				refreshCards()
  				if state.choosing == "" then
  					refreshSlots()
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/LobbyClock.lua inventory/tree/src/client/UI/LobbyClock.lua
+--- base/src/client/UI/LobbyClock.lua	2026-12-28 04:15:40.000000000 +0000
++++ inventory/tree/src/client/UI/LobbyClock.lua	2026-12-28 04:30:48.206907936 +0000
+@@ -47,7 +47,7 @@
+ 	with the lobby's own number beside it. With the chip up as
+ 	well, the root page showed the same number twice, so the chip steps aside
+ 	wherever one of those is on screen and comes back the moment something
+-	covers them: a full panel (SHOP, LOADOUTS, ABILITIES, CAREER, RANKS, CODES,
++	covers them: a full panel (SHOP, INVENTORY, ABILITIES, CAREER, RANKS, CODES,
+ 	SETTINGS, the PLAY panel, anything in UI/Covering), or neither the poster
+ 	nor the vote being up while the clock is armed — the results poster, say.
+ 	The countdown is hardly ever off screen; it is only never on it twice. The
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/MainMenuController.lua inventory/tree/src/client/UI/MainMenuController.lua
+--- base/src/client/UI/MainMenuController.lua	2026-12-28 04:15:40.000000000 +0000
++++ inventory/tree/src/client/UI/MainMenuController.lua	2026-12-28 04:30:40.377593823 +0000
+@@ -2575,8 +2575,10 @@
+ 	Eight compact entries rather than eight more cards: these are not modes. A
+ 	mode is a thing you commit to; these are places you visit first.
+ 
+-	GUNSMITH stands behind LOADOUTS, because what one does there is done to the
+-	guns one has just picked. CAREER's line is the one entry here that changes —
++	INVENTORY has the place LOADOUTS had, and the kits are the first page of it.
++	With InventoryConfig switched off the row says LOADOUTS again and opens them by
++	themselves. GUNSMITH stands behind it, because what one does there is done to
++	the guns one has just picked. CAREER's line is the one entry here that changes —
+ 	it carries the level and the Scrip balance, so the number sits on the button
+ 	that opens the screen explaining it rather than in a fifth corner of the menu.
+ ]]
+@@ -2585,12 +2587,19 @@
+ 	     advertises a tab which no longer exists is the cheapest kind of lie an
+ 	     interface tells, and the hardest to notice from inside. ]]
+ 	{ id = "Shop", title = "SHOP", line = "GUNS  MELEE  PASSES", controller = "ShopController" },
+-	{
+-		id = "Loadouts",
+-		title = "LOADOUTS",
+-		line = "THREE KITS  ONE ACTIVE",
+-		controller = "LoadoutController",
+-	},
++	if require(Shared.Config.InventoryConfig).Enabled
++		then {
++			id = "Inventory",
++			title = "INVENTORY",
++			line = "GUNS  CARDS  BADGES",
++			controller = "InventoryController",
++		}
++		else {
++			id = "Loadouts",
++			title = "LOADOUTS",
++			line = "THREE KITS  ONE ACTIVE",
++			controller = "LoadoutController",
++		},
+ 	{ id = "Gunsmith", title = "GUNSMITH", line = "PARTS  PAINT  CHARMS", controller = "GunsmithController" },
+ 	{
+ 		id = "Abilities",
+@@ -2750,7 +2759,7 @@
+ 		     Made before MenuFeel takes the cell over, so it rides the cell's
+ 		     face with the rest of what the cell draws. ]]
+ 		local pip, word = nil, 0
+-		if definition.id == "Career" then
++		if definition.id == "Career" or definition.id == "Inventory" then
+ 			pip = Widgets.frame(holder, "Pip", COLOR.Accent, 0)
+ 			local TextService = game:GetService("TextService")
+ 			local ok, bounds = pcall(
+@@ -2765,6 +2774,17 @@
+ 			word = if ok then bounds.X * 1.04 else TEXT.Large * 2
+ 			pip.Size = UDim2.fromOffset(MENU.CAREER_PIP, MENU.CAREER_PIP)
+ 			pip.Visible = false
++			--[[ INVENTORY's is the same square and says that something new is in there which has
++			     not been looked at, on every screen: its line has no words for that. ]]
++			local inventory = if definition.id == "Inventory"
++				then Registry.find("InventoryController")
++				else nil
++			if inventory then
++				local mine = pip
++				trove:add(inventory.changed:connect(function()
++					mine.Visible = inventory:hasNews()
++				end))
++			end
+ 		elseif definition.id == "Gunsmith" then
+ 			--[[ And GUNSMITH's: a gun has reached a level and something on the bench is
+ 			     there that was not before. Gone once it has been looked at there. ]]
+@@ -2801,7 +2821,7 @@
+ 			id = definition.id,
+ 			-- The panel it opens, so that close can take it down.
+ 			controller = definition.controller,
+-			-- nil on the first cell, and on every cell but CAREER.
++			-- nil on the first cell, and on every cell but CAREER and INVENTORY.
+ 			separator = separator,
+ 			pip = pip,
+ 			word = word,
+@@ -2852,7 +2872,9 @@
+ 					0.5,
+ 					-MENU.CAREER_PIP * 1.5
+ 				)
+-				entry.pip.Visible = compactLayout and gotMarker and marker ~= nil
++				if entry.id == "Career" then
++					entry.pip.Visible = compactLayout and gotMarker and marker ~= nil
++				end
+ 			end
+ 		end
+ 	end
+@@ -3632,19 +3654,19 @@
+ 	--[[ And the intro, after everything it switches on exists. It writes
+ 	     nothing until the first open() plays it. ]]
+ 	local navFeels = {}
+-	--[[ And the hairlines between the cells and CAREER's dot, which come up
+-	     with the row rather than sitting lit in the dark at boot: the dot
+-	     with CAREER's own cell, the one it rides on, so it is never lit on a
+-	     cell that has not arrived yet. ]]
++	--[[ And the hairlines between the cells and the two dots, CAREER's and
++	     INVENTORY's, which come up with the row rather than sitting lit in the
++	     dark at boot: each dot with its own cell, the one it rides on, so it is
++	     never lit on a cell that has not arrived yet. ]]
+ 	local separators = {}
+-	local pip, pipCell = nil, nil
++	local pips = {}
+ 	for _, entry in navEntries do
+ 		table.insert(navFeels, entry.feel)
+ 		if entry.separator then
+ 			table.insert(separators, entry.separator)
+ 		end
+-		if entry.pip and not pip then
+-			pip, pipCell = entry.pip, entry.feel
++		if entry.pip then
++			table.insert(pips, { pip = entry.pip, cell = entry.feel })
+ 		end
+ 	end
+ 	--[[ The cinema's handle and the poster's, the tables the intro writes the
+@@ -3666,8 +3688,7 @@
+ 		tonight = if tonight then tonight:handle() else nil,
+ 		navSeparators = separators,
+ 		navSeparatorRest = MENU.NAV_SEPARATOR,
+-		navPip = pip,
+-		navPipCell = pipCell,
++		navPips = pips,
+ 	})
+ 
+ 	--[[ The root page is the built state, not just the opened one: the cards are
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/MenuIntro.lua inventory/tree/src/client/UI/MenuIntro.lua
+--- base/src/client/UI/MenuIntro.lua	2026-12-28 04:15:40.000000000 +0000
++++ inventory/tree/src/client/UI/MenuIntro.lua	2026-12-28 04:30:40.381430298 +0000
+@@ -261,13 +261,11 @@
+ 	     boot, and their resting transparency once it has arrived. ]]
+ 	navSeparators: { Frame }?,
+ 	navSeparatorRest: number?,
+-	--[[ CAREER's dot on a phone, for the same reason: inked with CAREER's
+-	     own cell (navPipCell, one of `nav`), the cell it rides on, and solid
++	--[[ The dots at CAREER's word and at INVENTORY's, for the same reason: each
++	     inked with its own cell (one of `nav`), the cell it rides on, and solid
+ 	     once the row is up. Without the cell it goes with the first, as the
+-	     rule does. Whether it shows at all is MainMenuController's
+-	     refreshCareerLine. ]]
+-	navPip: Frame?,
+-	navPipCell: MenuFeel.Handle?,
++	     rule does. Whether one shows at all is MainMenuController's. ]]
++	navPips: { { pip: Frame, cell: MenuFeel.Handle? } }?,
+ }
+ 
+ local MenuIntro = {}
+@@ -512,15 +510,14 @@
+ 			end
+ 		end
+ 	end
+-	--[[ CAREER's dot comes up with CAREER's cell, the fourth, which arrives
+-	     three staggers after the first: lit with the first, it sat solid on a
++	--[[ A dot comes up with its own cell, CAREER's being the fifth, which arrives
++	     four staggers after the first: lit with the first, it sat solid on a
+ 	     cell that was still dark and low. ]]
+-	local pip = refs.navPip
+-	if pip then
+-		local cell = refs.navPipCell
++	for index, each in refs.navPips or {} do
++		local cell = each.cell
+ 		local ink = 1 - (if cell then cell.intro.text else first)
+-		if changed(self, "navPip", ink) then
+-			pip.BackgroundTransparency = ink
++		if changed(self, "navPip" .. index, ink) then
++			each.pip.BackgroundTransparency = ink
+ 		end
+ 	end
+ end
+@@ -673,9 +670,10 @@
+ 			end
+ 		end
+ 	end
+-	local pip = refs.navPip
+-	if pip and changed(self, "navPip", 0) then
+-		pip.BackgroundTransparency = 0
++	for index, each in refs.navPips or {} do
++		if changed(self, "navPip" .. index, 0) then
++			each.pip.BackgroundTransparency = 0
++		end
+ 	end
+ 	--[[ The frame at rest. A cold start ending here, even on a press while
+ 	     the splash's black was still lifting and before GeneratorAt came
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/PauseController.lua inventory/tree/src/client/UI/PauseController.lua
+--- base/src/client/UI/PauseController.lua	2026-12-28 04:15:40.000000000 +0000
++++ inventory/tree/src/client/UI/PauseController.lua	2026-12-28 04:30:40.385425163 +0000
+@@ -176,6 +176,7 @@
+ 	VaultController = "FL_Vault",
+ 	GeneratorController = "FL_Generator",
+ 	LoadoutController = "FL_Loadouts",
++	InventoryController = "FL_Inventory",
+ 	BriefController = "FL_Brief",
+ 	GunsmithController = "FL_Gunsmith",
+ }
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/ServiceRecord.lua inventory/tree/src/client/UI/ServiceRecord.lua
 --- base/src/client/UI/ServiceRecord.lua	2026-12-28 04:15:40.000000000 +0000
 +++ inventory/tree/src/client/UI/ServiceRecord.lua	2026-12-28 04:24:42.426226157 +0000
@@ -5555,6 +5897,42 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
  			end
  		end
  		buildLadderRow(self, place(), ladder)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/SettingsController.lua inventory/tree/src/client/UI/SettingsController.lua
+--- base/src/client/UI/SettingsController.lua	2026-12-28 04:15:40.000000000 +0000
++++ inventory/tree/src/client/UI/SettingsController.lua	2026-12-28 04:30:40.382134862 +0000
+@@ -667,6 +667,7 @@
+ 	"CodesController",
+ 	"ShopController",
+ 	"LoadoutController",
++	"InventoryController",
+ 	"GunsmithController",
+ 	"CareerController",
+ 	"PlayController",
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/TourController.lua inventory/tree/src/client/UI/TourController.lua
+--- base/src/client/UI/TourController.lua	2026-12-28 04:15:40.000000000 +0000
++++ inventory/tree/src/client/UI/TourController.lua	2026-12-28 04:30:40.389764258 +0000
+@@ -527,7 +527,7 @@
+ 		return true
+ 	end
+ 	if step.at == "Shop" then
+-		enter("Loadouts")
++		enter(TourConfig.AfterShop)
+ 		step = STEPS[run.step]
+ 	end
+ 	if place == "Modes" and step.at == "Root" then
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/init.client.lua inventory/tree/src/client/init.client.lua
+--- base/src/client/init.client.lua	2026-12-28 04:15:40.000000000 +0000
++++ inventory/tree/src/client/init.client.lua	2026-12-28 04:30:40.393680259 +0000
+@@ -237,6 +237,9 @@
+ 	"Effects/AbilityEffects",
+ 	"UI/ShopController",
+ 	"UI/LoadoutController",
++	--[[ Everything somebody owns, in one place, with the editor above as its first page: after it, and after
++	     every mirror it asks. The menu's row leads there, and hears from it that something is new. ]]
++	"UI/InventoryController",
+ 	-- And the workbench, on their layer. Not over a round, but there too when somebody sits down at one.
+ 	"UI/GunsmithController",
+ 	--[[ A panel like those two, and reachable from the pause menu the same way
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/shared/Config/InventoryConfig.lua inventory/tree/src/shared/Config/InventoryConfig.lua
 --- base/src/shared/Config/InventoryConfig.lua	1970-01-01 00:00:00.000000000 +0000
 +++ inventory/tree/src/shared/Config/InventoryConfig.lua	2026-12-28 04:29:18.921973927 +0000
@@ -5602,3 +5980,919 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/sha
 +InventoryConfig.AllOfThem = "All %d of them. There is nothing left to buy."
 +
 +return table.freeze(InventoryConfig)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/shared/Config/TourConfig.lua inventory/tree/src/shared/Config/TourConfig.lua
+--- base/src/shared/Config/TourConfig.lua	2026-12-28 04:15:40.000000000 +0000
++++ inventory/tree/src/shared/Config/TourConfig.lua	2026-12-28 04:30:48.201874403 +0000
+@@ -26,6 +26,7 @@
+ 
+ local Shared = ReplicatedStorage:WaitForChild("Shared")
+ local GameModeConfig = require(Shared.Config.GameModeConfig)
++local InventoryConfig = require(Shared.Config.InventoryConfig)
+ 
+ local TourConfig = {}
+ 
+@@ -146,15 +147,26 @@
+ 		why = "COME BACK ANY TIME BETWEEN ROUNDS.",
+ 	},
+ 	-- ── along the row at the foot ───────────────────────────────────────────
+-	{
+-		id = "Loadouts",
+-		at = "Root",
+-		of = "MainMenuController",
+-		spot = "Loadouts",
+-		go = "NEXT",
+-		say = "WHAT YOU START WITH",
+-		why = "PICK WHICH OF YOUR GUNS YOU TAKE INTO A ROUND.",
+-	},
++	-- One place in the row, by whichever of the two is in it (InventoryConfig).
++	if InventoryConfig.Enabled
++		then {
++			id = "Inventory",
++			at = "Root",
++			of = "MainMenuController",
++			spot = "Inventory",
++			go = "NEXT",
++			say = "EVERYTHING YOU OWN",
++			why = "PICK WHICH OF YOUR GUNS YOU START A ROUND WITH.",
++		}
++		else {
++			id = "Loadouts",
++			at = "Root",
++			of = "MainMenuController",
++			spot = "Loadouts",
++			go = "NEXT",
++			say = "WHAT YOU START WITH",
++			why = "PICK WHICH OF YOUR GUNS YOU TAKE INTO A ROUND.",
++		},
+ 	{
+ 		id = "Abilities",
+ 		at = "Root",
+@@ -218,6 +230,8 @@
+ 	table.freeze(step)
+ end
+ TourConfig.Steps = table.freeze(STEPS)
++-- Where it goes on for somebody who comes out of the shop.
++TourConfig.AfterShop = if InventoryConfig.Enabled then "Inventory" else "Loadouts"
+ 
+ --[[ The card it begins with. `pays` is said only to somebody the server would pay: once in a
+      profile's life, and not while saving is down. ]]
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/inventory_act.luau inventory/tree/tests/rig/scenes/inventory_act.luau
+--- base/tests/rig/scenes/inventory_act.luau	1970-01-01 00:00:00.000000000 +0000
++++ inventory/tree/tests/rig/scenes/inventory_act.luau	2026-12-28 04:34:41.847193467 +0000
+@@ -0,0 +1,262 @@
++--[[
++	inventory_act — what a press does: the way in and out, and on each page the thing that can be done there, with the
++	device's own hands. What the server is asked for is read off what the client has sent.
++]]
++local X = CFG.extra
++local B = loadchunk(readfile(CFG.here .. "/inventory_base.luau"), "=inventory_base")()
++local inv, press, find = B.inv, B.press, B.find
++local gui = B.gui()
++local gs = game:GetService("GuiService")
++local shop, bench, loadouts = Registry.find("ShopController"), Registry.find("GunsmithController"), Registry.find("LoadoutController")
++local function clear()
++	table.clear(B.log)
++end
++local function text(tile, name: string)
++	return tile.Face:FindFirstChild(name).Text
++end
++local function act(page, n: number)
++	return page.Tray["Act" .. n]
++end
++-- Up from the workbench, as somebody does who is done there.
++local function getUp()
++	for _ = 1, 4 do
++		if not bench:isOpen() then
++			break
++		end
++		key(if DEVICE.pad then Enum.KeyCode.ButtonB else Enum.KeyCode.Backspace)
++		run(1.5)
++	end
++	run(0.5)
++end
++local function word(button)
++	return button.Strip.Word.Text
++end
++
++-- ── the way in ──────────────────────────────────────────────────────────────
++local entry = B.menu:spot("Inventory")[1]
++expect(entry ~= nil, "the row has INVENTORY")
++expect(B.menu:spot("Loadouts")[1] == nil, "and not LOADOUTS")
++expect(find("Label", entry).Text == "INVENTORY" and find("Line", entry).Text == "GUNS  CARDS  BADGES", "its words")
++press(entry)
++run(1)
++expect(inv:isOpen() and gui.Enabled, "a press opens it")
++expect(find("Board").Paper.Title.Text == "WHAT YOU START WITH", "on the kits")
++
++-- ── the kits ────────────────────────────────────────────────────────────────
++local kits = B.page("Loadout")
++expect(find("Card1", kits) ~= nil, "the three kits hang in it")
++expect(not loadouts:isOpen(), "and their own panel is shut")
++press(find("Card2", kits))
++press(find("SetActive", kits))
++expect(B.sentOf("SetActiveLoadout") == 1, "kit 2 is the one to start with")
++press(find("SlotPrimary", kits))
++local list = find("PickList", kits)
++expect(list.Visible, "a slot opens its list")
++clear()
++press(list:FindFirstChild("Shotgun"))
++local n, sent = B.sentOf("SetLoadout")
++expect(n == 1 and sent[2].index == 2 and sent[2].slots.Primary == "Shotgun", "a gun goes into kit 2")
++press(find("SlotPrimary", kits))
++key(if DEVICE.pad then Enum.KeyCode.ButtonB else Enum.KeyCode.Backspace)
++run(0.2)
++expect(inv:isOpen() and not list.Visible, "back goes out of the list first")
++if not DEVICE.pad then
++	press(find("SlotPrimary", kits))
++	press(list:FindFirstChild("M249"))
++	run(1)
++	expect(shop:isOpen() and not inv:isOpen(), "a locked gun leads to the shop")
++	expect(find("Card1", playerGui.FL_Loadouts) ~= nil, "and the kits have gone home")
++	shop:close()
++	run(0.4)
++end
++inv:open()
++run(0.5)
++press(find("Gunsmith", B.page("Loadout")))
++run(2)
++expect(bench:isOpen() and not inv:isOpen(), "GUNSMITH leads to the workbench")
++getUp()
++expect(not bench:isOpen() and inv:isOpen(), "and getting up from it leads back here")
++
++-- ── weapons ─────────────────────────────────────────────────────────────────
++inv:open("Weapons")
++run(0.6)
++local weapons = B.page("Weapons")
++expect(B.heads(weapons)[1] == "BRICKBATTLER'S PACK", "the pack is on top: %s", table.concat(B.heads(weapons), ", "))
++expect(B.thing(weapons, "CLASSIC SWORD") ~= nil, "with its sword")
++run(0.6)
++clear()
++press(B.thing(weapons, "AKM"))
++press(act(weapons, 2))
++run(0.6)
++n, sent = B.sentOf("SetLoadout")
++expect(n == 1 and sent[2].index == 2 and sent[2].slots.Primary == "AKM" and sent[2].slots.Melee == "Knife", "AKM goes into kit 2 with the rest of it")
++expect(string.find(text(B.thing(weapons, "AKM"), "Line"), "KIT 2", 1, true) ~= nil, "and says so: %s", text(B.thing(weapons, "AKM"), "Line"))
++clear()
++press(act(weapons, 2))
++run(0.6)
++expect(B.sentOf("SetLoadout") == 0, "what is in it is not sent again")
++-- Two quick ones, faster than the server listens.
++press(B.thing(weapons, "MACHETE"))
++clear()
++tap(act(weapons, 1))
++tap(act(weapons, 3))
++run(1.2)
++expect(B.sentOf("SetLoadout") == 2 and B.kits[1].Melee == "Machete" and B.kits[3].Melee == "Machete", "two kits in a hurry are both told (%d)", (B.sentOf("SetLoadout")))
++-- Into the same kit twice, before it has come back.
++B.deaf = true
++press(B.thing(weapons, "AKM"))
++tap(act(weapons, 1))
++press(B.thing(weapons, "M9"))
++clear()
++tap(act(weapons, 1))
++run(0.8)
++n, sent = B.sentOf("SetLoadout")
++expect(sent and sent[2].slots.Primary == "AKM" and sent[2].slots.Secondary == "M9", "the second gun does not take the first out again")
++run(3)
++expect(not string.find(text(B.thing(weapons, "M9"), "Line"), "KIT 1", 1, true), "what the server never confirms is not claimed for long: %s", text(B.thing(weapons, "M9"), "Line"))
++B.deaf = false
++
++-- ── cards: wear, take off, buy ──────────────────────────────────────────────
++inv:open("Cards")
++run(0.6)
++local cards = B.page("Cards")
++clear()
++press(B.thing(cards, "EVIDENCE TAG"))
++expect(word(act(cards, 1)) == "WEAR IT", "one that is theirs can be worn")
++press(act(cards, 1))
++run(0.6)
++n, sent = B.sentOf("WearLook")
++expect(n == 1 and sent[2] == "Card" and sent[3] == "CardEvidenceTag", "WEAR IT is sent")
++expect(text(B.thing(cards, "EVIDENCE TAG"), "Line") == "WORN" and word(act(cards, 1)) == "WORN", "and it is WORN")
++press(act(cards, 1))
++run(0.6)
++expect(B.worn.Card == "" and text(B.thing(cards, "PLAIN"), "Line") == "WORN", "a second press takes it off")
++clear()
++press(B.thing(cards, "WARNING TAPE"))
++expect(word(act(cards, 1)) == "BUY", "one that is not has BUY")
++expect(string.find(cards.Tray.Line.Text, "FROM LEVEL 20, 150 SCRIP", 1, true) ~= nil, "with its level and price: %s", cards.Tray.Line.Text)
++press(act(cards, 1))
++run(0.8)
++n, sent = B.sentOf("BuyLook")
++expect(n == 1 and sent[2] == "CardWarningTape", "BUY asks the server for it")
++expect(B.thing(cards, "WARNING TAPE").Face.New.Visible and word(act(cards, 1)) == "WEAR IT", "it is theirs, new, and can be put on")
++expect(find("Scrip", gui).Strip.Word.Text == "◈ 235", "the Scrip at the top went down: %s", find("Scrip", gui).Strip.Word.Text)
++clear()
++press(B.thing(cards, "NEW MORNING"))
++press(act(cards, 1))
++expect(B.sentOf("BuyLook") == 0 and string.find(cards.Tray.Line.Text, "LEVEL 34", 1, true) ~= nil, "under its level nothing is asked: %s", cards.Tray.Line.Text)
++B.scrip = 20
++B.sync()
++run(0.3)
++press(B.thing(cards, "MOVIE TICKET"))
++press(act(cards, 1))
++expect(B.sentOf("BuyLook") == 0 and string.find(cards.Tray.Line.Text, "100 SCRIP SHORT", 1, true) ~= nil, "nor without the Scrip: %s", cards.Tray.Line.Text)
++B.scrip = 300
++B.refuse = "NOT TODAY"
++B.sync()
++run(0.3)
++press(act(cards, 1))
++run(0.3)
++expect(cards.Tray.Line.Text == "NOT TODAY" and word(act(cards, 1)) == "BUY", "a no from the server is said: %s", cards.Tray.Line.Text)
++B.refuse, B.silent = nil, true
++press(act(cards, 1))
++run(0.3)
++expect(word(act(cards, 1)) == "WAIT", "while there is no answer it says WAIT")
++run(6.5)
++expect(word(act(cards, 1)) == "BUY", "and not for the rest of the evening")
++B.silent = nil
++
++-- ── badges ──────────────────────────────────────────────────────────────────
++inv:open("Badges")
++run(0.6)
++local badges = B.page("Badges")
++expect(B.heads(badges)[1] == "EARNED 7 OF 19", "how many: %s", B.heads(badges)[1])
++press(B.thing(badges, "LOOT ROOM"))
++press(act(badges, 3))
++run(0.6)
++expect(B.worn.Badges == "FirstNight,LightsOn,LootRoom", "pinned at the third place: %s", B.worn.Badges)
++press(act(badges, 1))
++run(0.6)
++expect(B.worn.Badges == "LootRoom,LightsOn,FirstNight", "and to the first, which changes places: %s", B.worn.Badges)
++press(act(badges, 1))
++run(0.6)
++expect(B.worn.Badges == "LightsOn,FirstNight", "a press on its own place takes it off: %s", B.worn.Badges)
++press(B.thing(badges, "LIFELINE"))
++expect(not act(badges, 1).Visible, "one that is not earned cannot be pinned")
++
++-- ── cosmetics ───────────────────────────────────────────────────────────────
++inv:open("Cosmetics")
++run(0.6)
++local cosmetics = B.page("Cosmetics")
++press(B.thing(cosmetics, "TV BLUE"))
++press(act(cosmetics, 1))
++run(0.6)
++expect(B.worn.Color == "ColorTvBlue", "a name color is worn: %s", B.worn.Color)
++press(B.thing(cosmetics, "SCAVENGER"))
++press(act(cosmetics, 1))
++run(0.6)
++expect(me:GetAttribute(PA.Callsign) == "scavenger", "a callsign too: %s", tostring(me:GetAttribute(PA.Callsign)))
++press(act(cosmetics, 1))
++run(0.6)
++expect(me:GetAttribute(PA.Callsign) == "", "and comes off")
++press(B.thing(cosmetics, "GOLD"))
++press(act(cosmetics, 1))
++run(2)
++expect(bench:isOpen() and not inv:isOpen(), "a paint leads to the workbench")
++getUp()
++expect(inv:isOpen() and B.page("Cosmetics").Visible, "and back to this page")
++
++-- ── records ─────────────────────────────────────────────────────────────────
++inv:open("Records")
++run(0.6)
++local records = B.page("Records")
++local slips = 0
++for _, each in records.Rounds:GetChildren() do
++	slips += if each.Name == "Round" and each.Visible then 1 else 0
++end
++expect(slips == 8, "eight rounds: %d", slips)
++
++-- ── the shop, the labels and the way out ────────────────────────────────────
++inv:open("Weapons")
++run(0.5)
++press(find("Shop", find("Paper")))
++run(1)
++expect(shop:isOpen() and not inv:isOpen(), "SHOP leads to the shop")
++shop:close()
++run(0.5)
++inv:open("Loadout")
++run(0.5)
++press(find("Badges", gui.Scaled.Front))
++expect(B.page("Badges").Visible and not B.page("Loadout").Visible, "a label turns the page")
++if DEVICE.pad then
++	key(Enum.KeyCode.ButtonR1)
++	run(0.3)
++	expect(B.page("Records").Visible, "RB goes to the next page")
++	key(Enum.KeyCode.ButtonL1)
++	run(0.3)
++	expect(gs.SelectedObject and gs.SelectedObject:IsDescendantOf(B.page("Badges")), "LB back, and the highlight is on the page")
++	key(Enum.KeyCode.ButtonA)
++	run(0.3)
++	expect(gs.SelectedObject and gs.SelectedObject:IsDescendantOf(B.page("Badges").Tray), "A goes on to what can be done")
++	key(Enum.KeyCode.ButtonB)
++	run(0.3)
++	expect(inv:isOpen() and gs.SelectedObject and gs.SelectedObject.Name == "Thing", "B goes back to the tile")
++	expect(walk(find("Back", gui.Scaled.Front)) ~= nil, "BACK can be walked to")
++	expect(walk(B.things(B.page("Badges"))[19]) ~= nil, "and the last badge")
++	key(Enum.KeyCode.ButtonB)
++	run(0.5)
++	expect(not inv:isOpen(), "and a second one goes out")
++	expect(gs.SelectedObject and not gs.SelectedObject:IsDescendantOf(gui), "the highlight is in the menu: %s", pathOf(gs.SelectedObject))
++else
++	press(find("Back", gui.Scaled.Front))
++	run(0.5)
++	expect(not inv:isOpen() and not gui.Enabled, "BACK closes it")
++end
++expect(B.menu:page() == "Root", "and the menu is there")
++local left = 0
++for _, each in gui:GetDescendants() do
++	if each:IsA("ViewportFrame") and each.Name ~= "Avatar" then
++		left += 1
++	end
++end
++expect(left == 0, "no picture is left drawing behind it (%d)", left)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/inventory_arrive.luau inventory/tree/tests/rig/scenes/inventory_arrive.luau
+--- base/tests/rig/scenes/inventory_arrive.luau	1970-01-01 00:00:00.000000000 +0000
++++ inventory/tree/tests/rig/scenes/inventory_arrive.luau	2026-12-28 04:34:30.762481928 +0000
+@@ -0,0 +1,146 @@
++--[[
++	inventory_arrive — what is new and what is not, and who says so.
++
++	case=before  the pack was bought long ago, and Roblox's answer comes late
++	case=open    bought with the page open
++	case=shop    bought in the shop: a gun, then the pack; the line over the shop and the way there
++	case=round   bought in the middle of a round: it is in there at once, and the line comes with the menu
++	case=things  a badge, a card and a paint
++]]
++local X = CFG.extra
++X.who = "new"
++X.case = X.case or "open"
++local B = loadchunk(readfile(CFG.here .. "/inventory_base.luau"), "=inventory_base")()
++local inv = B.inv
++local note = playerGui.FL_InventoryNote
++local pip = B.menu:spot("Inventory")[1]:FindFirstChild("Pip", true)
++local shop = Registry.find("ShopController")
++local four = B.Pass.Passes[1].grantsWeapons
++local function buyPack()
++	B.pass(true)
++	run(0.1)
++	B.packed = true
++	B.sync()
++	run(0.5)
++end
++local function weapons()
++	return B.page("Weapons")
++end
++expect(not note.Enabled and not pip.Visible and not inv:hasNews(), "nothing is new for somebody who has just come in")
++
++if X.case == "before" then
++	B.packed = true
++	B.sync()
++	run(0.2)
++	B.pass(true)
++	run(1)
++	expect(not note.Enabled and not pip.Visible, "what was theirs before is not announced")
++	inv:open("Weapons")
++	run(0.6)
++	expect(B.heads(weapons())[1] == "BRICKBATTLER'S PACK", "and it is on top: %s", table.concat(B.heads(weapons()), ", "))
++	expect(B.flags(weapons()) == 0, "without a NEW: %d", B.flags(weapons()))
++elseif X.case == "open" then
++	inv:open("Weapons")
++	run(0.6)
++	expect(B.heads(weapons())[1] == "PRIMARY", "without the pack PRIMARY is first")
++	B.pass(true)
++	run(0.5)
++	expect(B.heads(weapons())[1] == "BRICKBATTLER'S PACK", "it is there with the word of the pass alone")
++	expect(B.flags(weapons()) == 4, "four new ones: %d", B.flags(weapons()))
++	B.packed = true
++	B.sync()
++	run(0.5)
++	expect(B.flags(weapons()) == 4 and #B.things(weapons()) == 7, "and the profile behind it changes nothing: %d of %d", B.flags(weapons()), #B.things(weapons()))
++	expect(not note.Enabled, "nobody has to be told who is looking at it")
++	inv:close()
++	run(0.2)
++	expect(not pip.Visible, "it has been seen: no square at the word")
++	inv:open("Weapons")
++	run(0.5)
++	expect(B.flags(weapons()) == 0, "and NEW was there once: %d", B.flags(weapons()))
++	inv:open("Loadout")
++	run(0.3)
++	B.owned.M249 = true
++	B.sync()
++	run(0.4)
++	local flag = B.find("Weapons", B.gui().Scaled.Front).Strip:FindFirstChild("New")
++	expect(flag and flag.Visible, "from another page the label has the flag")
++elseif X.case == "shop" then
++	shop:open()
++	run(1)
++	B.owned.M249 = true
++	B.sync()
++	run(0.6)
++	expect(note.Enabled and note.Scaled.Go.Strip.Word.Text == "M249", "a bought gun is said over the shop: %s", note.Scaled.Go.Strip.Word.Text)
++	expect(pip.Visible and inv:hasNews(), "and the square is at the word")
++	SHOT("note")
++	checkGlass(note, "note")
++	checkFingers(note, "note")
++	run(6.5)
++	expect(not note.Enabled and pip.Visible, "it goes by itself, the square does not")
++	buyPack()
++	expect(note.Enabled and note.Scaled.Go.Strip.Word.Text == "BRICKBATTLER'S PACK", "the pack by its name: %s", note.Scaled.Go.Strip.Word.Text)
++	if not DEVICE.pad then
++		tap(note.Scaled.Go)
++		run(0.8)
++		expect(inv:isOpen() and not shop:isOpen() and weapons().Visible, "a press goes there")
++		expect(B.flags(weapons()) == 5, "all five are new: %d", B.flags(weapons()))
++		inv:close()
++		run(0.3)
++		expect(not pip.Visible, "and then the square is gone")
++	end
++elseif X.case == "round" then
++	local GA = require(moduleAt("shared/Net/Attributes")).Game
++	B.menu:close()
++	run(1)
++	expect(not B.menu:isOpen(), "in a round")
++	buyPack()
++	run(3)
++	expect(not note.Enabled, "nothing is said in the middle of a fight")
++	expect(inv:hasNews(), "but it is in there")
++	B.menu:open()
++	run(4)
++	expect(note.Enabled, "with the menu the line comes")
++	run(7)
++	inv:open()
++	run(0.6)
++	expect(weapons().Visible, "and it opens where the new things are")
++	expect(B.flags(weapons()) == 4, "four of them: %d", B.flags(weapons()))
++	workspace:SetAttribute(GA.RoundState, "Starting")
++	me:SetAttribute(PA.State, "Alive")
++	run(0.3)
++	workspace:SetAttribute(GA.RoundState, "InProgress")
++	run(0.5)
++	expect(not inv:isOpen(), "a round that begins takes the page down")
++elseif X.case == "things" then
++	B.badges.FirstNight = true
++	B.sync()
++	run(0.5)
++	expect(note.Enabled and note.Scaled.Go.Strip.Word.Text == "FIRST NIGHT", "a badge: %s", note.Scaled.Go.Strip.Word.Text)
++	B.badges.FirstLight, B.badges.LightsOn = true, true
++	B.sync()
++	run(0.5)
++	expect(note.Scaled.Go.Strip.Word.Text == "FIRST LIGHT AND 1 MORE", "two at once: %s", note.Scaled.Go.Strip.Word.Text)
++	B.looks.CardStreetSign = true
++	B.sync()
++	run(0.5)
++	expect(note.Scaled.Go.Strip.Word.Text == "STREET SIGN", "a card: %s", note.Scaled.Go.Strip.Word.Text)
++	B.smith.owned.Tiger = true
++	B.sync()
++	run(0.5)
++	expect(note.Scaled.Go.Strip.Word.Text == "TIGER", "a paint: %s", note.Scaled.Go.Strip.Word.Text)
++	run(6.5)
++	inv:open()
++	run(0.5)
++	expect(B.page("Cosmetics").Visible, "it opens on the first page with something new")
++	expect(B.flags(B.page("Cosmetics")) == 1, "one flag: %d", B.flags(B.page("Cosmetics")))
++	inv:open("Badges")
++	run(0.5)
++	expect(B.flags(B.page("Badges")) == 3, "three badges: %d", B.flags(B.page("Badges")))
++	SHOT("badges")
++	inv:open("Cards")
++	run(0.5)
++	inv:close()
++	run(0.3)
++	expect(not inv:hasNews() and not pip.Visible, "all of it has been looked at")
++end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/inventory_base.luau inventory/tree/tests/rig/scenes/inventory_base.luau
+--- base/tests/rig/scenes/inventory_base.luau	1970-01-01 00:00:00.000000000 +0000
++++ inventory/tree/tests/rig/scenes/inventory_base.luau	2026-12-28 04:34:41.847043010 +0000
+@@ -0,0 +1,336 @@
++--[[
++	inventory_base — what the scenes of INVENTORY begin with: the client in the menu, somebody with things of their
++	own, and a server that answers what the page asks it.
++
++		local B = loadchunk(readfile(CFG.here .. "/inventory_base.luau"), "=inventory_base")()
++
++	who=new is somebody who has just begun, who=all somebody with everything there is. Alone it is a scene as well:
++	the page opens and shuts.
++
++	B.owned, B.looks, B.badges ... are what the server has; B.sync() sends it. B.log is what the client has sent.
++	models=0 leaves the guns without a model, so that their painted shapes are seen.
++	The parts that other files bring (what a profile says of looks, badges and rounds) are filled in here only where
++	the tree does not have them yet.
++]]
++
++local X = CFG.extra
++local B = {}
++local Weapons = require(moduleAt("shared/Config/WeaponConfig"))
++local Pass = require(moduleAt("shared/Config/PassConfig"))
++local Look = require(moduleAt("shared/Config/LookConfig"))
++local Badge = require(moduleAt("shared/Config/BadgeConfig"))
++local Smith = require(moduleAt("shared/Config/GunsmithConfig"))
++local Economy = require(moduleAt("shared/Config/EconomyConfig"))
++B.Pass, B.Look, B.Badge, B.Smith = Pass, Look, Badge, Smith
++B.level, B.dollars, B.scrip, B.tier = 24, 12400, 385, 7
++B.owned, B.looks, B.badges, B.history, B.lifetime = {}, {}, {}, {}, {}
++B.smith = { owned = {}, guns = {} }
++B.worn = { Card = "", Color = "", Badges = "" }
++B.kits = {
++	{ Primary = "M4A1", Secondary = "M1911A1", Melee = "Knife" },
++	{ Primary = "UMP45", Secondary = "M1911A1", Melee = "Knife" },
++	{ Primary = "UMP45", Secondary = "M1911A1", Melee = "Knife" },
++}
++B.active = 1
++for id, free in Economy.defaultOwned() do
++	B.owned[id] = free or nil
++end
++
++if X.who == "new" then
++	B.level, B.dollars, B.scrip, B.tier = 1, 0, 0, 0
++	B.kits[1].Primary = "UMP45"
++	B.lifetime = { rounds = 1 }
++	B.looks = { CardAlpha = true }
++else
++	for _, id in { "M4A1", "AKM", "Shotgun", "PPSh41", "M9", "Glock18", "Machete", "BaseballBat" } do
++		B.owned[id] = true
++	end
++	B.looks = {
++		CardStreetSign = true,
++		CardEvidenceTag = true,
++		CardLicensePlate = true,
++		CardAlpha = true,
++		ColorStreetlight = true,
++		ColorTvBlue = true,
++	}
++	B.worn = { Card = "CardStreetSign", Color = "", Badges = "FirstNight,LightsOn" }
++	for _, id in { "FirstNight", "FirstLight", "EscapedZombieville", "AlphaSurvivor", "LightsOn", "FoundWally", "LootRoom" } do
++		B.badges[id] = true
++	end
++	B.smith = {
++		owned = { Tiger = true, Moss = true, Night = true, Dice = true, Duck = true },
++		guns = {
++			M4A1 = { xp = Smith.xpFor(11) + 50, paint = "Tiger", charm = "Duck", name = "OLD FAITHFUL" },
++			Shotgun = { xp = Smith.xpFor(5) + 20, paint = "Moss" },
++			AKM = { xp = Smith.xpFor(3) },
++		},
++	}
++	local t = os.time()
++	B.history = {
++		{ mode = "Classic", map = "Zombieville", difficulty = "Medium", wave = 12, won = false, kills = 214, revives = 3, when = t - 600 },
++		{ mode = "Campaign", map = "Clinton", difficulty = "Hard", wave = 0, won = true, kills = 163, revives = 1, when = t - 5000 },
++		{ mode = "Classic", map = "Backrooms", difficulty = "Easy", wave = 15, won = true, kills = 402, revives = 0, when = t - 9000 },
++		{ mode = "EveryMan", map = "Crossroads", wave = 0, won = false, kills = 31, revives = 0, when = t - 90000 },
++		{ mode = "Versus", map = "Zombieville", wave = 4, won = true, kills = 55, revives = 6, when = t - 200000 },
++		{ mode = "Classic", map = "Zombieville", difficulty = "Devil", wave = 6, won = false, kills = 88, revives = 1, when = t - 300000 },
++		{ mode = "Classic", map = "Clinton", difficulty = "Medium", wave = 9, won = false, kills = 1, revives = 0, when = t - 400000 },
++		{ mode = "Campaign", map = "Backrooms", difficulty = "Easy", wave = 0, won = true, kills = 96, revives = 2, when = t - 500000 },
++	}
++	B.lifetime = {
++		kills = 14210, rounds = 61, victories = 14, specialKills = 318, bossKills = 12, headshots = 3120, revives = 44, bestWave = 15,
++		escZombieville = 1, escClinton = 1, rifleKills = 6100, pistolKills = 640, smgKills = 2210, shotgunKills = 900, meleeKills = 310,
++		bestRound = 3146, bestRevives = 6, fastestEscape = 1300, weeklies = 1,
++	}
++end
++if X.who == "all" then
++	for _, slot in { "Primary", "Secondary", "Melee" } do
++		for _, id in require(moduleAt("shared/Config/LoadoutConfig")).candidates(slot, nil) do
++			B.owned[id] = true
++		end
++	end
++	for _, entry in Look.List do
++		B.looks[entry.id] = true
++	end
++	for _, id in Badge.Order do
++		B.badges[id] = true
++	end
++	for _, order in { Smith.PaintOrder, Smith.CharmOrder } do
++		for _, id in order do
++			B.smith.owned[id] = true
++		end
++	end
++	B.tier = 99
++end
++B.packed = X.who ~= "new" and X.case ~= "before"
++
++-- ── what the other parts bring ──────────────────────────────────────────────
++
++local store = Registry.find("ProfileController")
++B.real = store.getLooks ~= nil
++if not B.real then
++	store.getLooks = function()
++		return B.sentLooks or { owned = {}, worn = {} }
++	end
++	store.getBadges = function()
++		return B.sentBadges or {}
++	end
++	store.getHistory = function()
++		return B.sentHistory or {}
++	end
++end
++
++local function keys(set)
++	local out = {}
++	for id in set do
++		out[id] = true
++	end
++	return out
++end
++
++function B.wear()
++	me:SetAttribute(PA.WornCard, B.worn.Card)
++	me:SetAttribute(PA.WornColor, B.worn.Color)
++	me:SetAttribute(PA.WornBadges, B.worn.Badges)
++end
++
++function B.sync()
++	me:SetAttribute(PA.Dollars, B.dollars)
++	me:SetAttribute(PA.Scrip, B.scrip)
++	me:SetAttribute(PA.Level, B.level)
++	local owned = keys(B.owned)
++	if B.packed then
++		for _, id in Pass.Passes[1].grantsWeapons do
++			owned[id] = true
++		end
++	end
++	B.sentLooks = { owned = keys(B.looks), worn = { Card = B.worn.Card, Color = B.worn.Color } }
++	B.sentBadges, B.sentHistory = keys(B.badges), table.clone(B.history)
++	local kits = {}
++	for index, kit in B.kits do
++		kits[index] = table.clone(kit)
++	end
++	hear("ProfileSynced", {
++		dollars = B.dollars, owned = owned, loadouts = kits, active = B.active, abilities = {}, abilitySlots = {}, goal = "",
++		degraded = false, tourPaid = true,
++		smith = { owned = keys(B.smith.owned), guns = table.clone(B.smith.guns) },
++		looks = B.sentLooks, badges = B.sentBadges, history = B.sentHistory,
++	})
++	hear("ProgressionSynced", {
++		xp = 48210, level = B.level, into = 900, cost = 1750, scrip = B.scrip, passTier = B.tier, degraded = false, quests = {}, weekly = {},
++		login = { day = 3, streak = 3, pending = false, dollars = 300, scrip = 15 }, day = 20000, week = 2850, lifetime = table.clone(B.lifetime),
++	})
++end
++
++function B.pass(owns: boolean, known: boolean?)
++	hear("PassesSynced", { BrickbattlersPack = { owns = owns, known = known ~= false } })
++end
++
++-- ── the server ──────────────────────────────────────────────────────────────
++
++B.log = {}
++P.onSend = function(name, ...)
++	local a = { ... }
++	table.insert(B.log, { name, ... })
++	if B.deaf then
++		return
++	end
++	if name == "SetLoadout" then
++		B.kits[a[1].index] = table.clone(a[1].slots)
++		B.sync()
++	elseif name == "SetActiveLoadout" then
++		B.active = a[1]
++		B.sync()
++	elseif name == "WearLook" then
++		B.worn[a[1]] = a[2]
++		B.wear()
++	elseif name == "SetWornReward" then
++		me:SetAttribute(if a[1] == "Accent" then PA.Accent else PA.Callsign, a[2])
++	elseif name == "BuyLook" then
++		if B.silent then
++			return
++		end
++		local look = Look.get(a[1])
++		if B.refuse then
++			hear("PurchaseResult", { itemId = a[1], ok = false, reason = B.refuse })
++			return
++		end
++		B.looks[a[1]] = true
++		B.scrip -= look.price
++		hear("PurchaseResult", { itemId = a[1], ok = true })
++		B.sync()
++	end
++end
++
++function B.sentOf(name: string): (number, any)
++	local n, last = 0, nil
++	for _, each in B.log do
++		if each[1] == name then
++			n += 1
++			last = each
++		end
++	end
++	return n, last
++end
++
++-- ── the models ──────────────────────────────────────────────────────────────
++
++local assets = game:GetService("ReplicatedStorage"):FindFirstChild("Assets") or newInstance("Folder", "Assets", game:GetService("ReplicatedStorage"))
++local folder = assets:FindFirstChild("Weapons") or newInstance("Folder", "Weapons", assets)
++for id in Weapons.Definitions do
++	if X.models ~= "0" and not folder:FindFirstChild(id) then
++		local model = newInstance("Model", id, nil)
++		P.part("Handle", V(0.3, 0.5, 0.4), V(0, -0.3, 0), model)
++		P.part("Barrel", V(0.3, 0.5, 3), V(0, 0, 0), model)
++		model.Parent = folder
++	end
++end
++
++-- ── the menu, and the page ──────────────────────────────────────────────────
++
++if X.name then
++	me.DisplayName = X.name
++end
++
++B.wear()
++B.pass(B.packed, X.case ~= "before")
++B.menu = (function()
++	-- (The kit's own somebody would be sent over this one.)
++	local before = profile.settings
++	B.sync()
++	hear("SettingsLoaded", before)
++	local splash, menuOf = Registry.find("SplashController"), Registry.find("MainMenuController")
++	run(3)
++	if splash and splash:isRunning() then
++		if DEVICE.pad then
++			key(Enum.KeyCode.ButtonA)
++		else
++			local w, h = ui.viewport()
++			input.down(w / 2, h / 2)
++			run(0.07)
++			input.up()
++		end
++	end
++	for _ = 1, 100 do
++		if menuOf:page() == "Root" then
++			break
++		end
++		run(0.2)
++	end
++	expect(menuOf:page() == "Root", "the menu stands (%s)", tostring(menuOf:page()))
++	run(1.5)
++	return menuOf
++end)()
++
++B.inv = Registry.find("InventoryController")
++function B.gui()
++	return playerGui:FindFirstChild("FL_Inventory")
++end
++function B.find(name: string, under)
++	return (under or B.gui()):FindFirstChild(name, true)
++end
++function B.page(id: string)
++	return B.find("Page"):FindFirstChild(id)
++end
++function B.press(button)
++	local ok = tap(button)
++	run(0.3)
++	return ok
++end
++function B.things(page)
++	local out = {}
++	for _, each in page.Things:GetChildren() do
++		if each.Name == "Thing" then
++			table.insert(out, each)
++		end
++	end
++	table.sort(out, function(a, b)
++		return a.LayoutOrder < b.LayoutOrder
++	end)
++	return out
++end
++function B.thing(page, name: string)
++	for _, each in B.things(page) do
++		if each.Face:FindFirstChild("Name").Text == name then
++			return each
++		end
++	end
++	return nil
++end
++function B.heads(page)
++	local out = {}
++	for _, each in page.Things:GetChildren() do
++		if each.Name == "Heading" and each.Word.Visible then
++			table.insert(out, each)
++		end
++	end
++	table.sort(out, function(a, b)
++		return a.LayoutOrder < b.LayoutOrder
++	end)
++	local words = {}
++	for index, each in out do
++		words[index] = each.Word.Text
++	end
++	return words
++end
++function B.flags(page)
++	local n = 0
++	for _, each in B.things(page) do
++		local flag = each.Face:FindFirstChild("New")
++		if flag and flag.Visible then
++			n += 1
++		end
++	end
++	return n
++end
++B.PAGES = { "Loadout", "Weapons", "Cosmetics", "Cards", "Badges", "Records" }
++
++if string.find(CFG.device, ".") and string.find(debug.info(1, "s"), "scenes/") then
++	-- Run by itself.
++	B.inv:open()
++	run(1)
++	expect(B.inv:isOpen(), "it opens")
++	B.inv:close()
++	run(0.5)
++	expect(not B.inv:isOpen() and not B.gui().Enabled, "and shuts")
++end
++return B
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/inventory_fit.luau inventory/tree/tests/rig/scenes/inventory_fit.luau
+--- base/tests/rig/scenes/inventory_fit.luau	1970-01-01 00:00:00.000000000 +0000
++++ inventory/tree/tests/rig/scenes/inventory_fit.luau	2026-12-28 04:36:03.665761437 +0000
+@@ -0,0 +1,78 @@
++--[[
++	inventory_fit — everything that can be pressed on every page: large enough for a thumb, on the glass, on top, not
++	over another; type that can be read; words that have room. With every tile picked once, and with turn=1 after the
++	phone has been turned and turned back.
++]]
++local X = CFG.extra
++local B = loadchunk(readfile(CFG.here .. "/inventory_base.luau"), "=inventory_base")()
++local inv = B.inv
++local gui = B.gui()
++-- The sheet behind everything, and the avatar, which is held and not pressed.
++local ALLOW = {
++	Scrim = "a sheet",
++	Figure = "the avatar",
++	Title = "a kit's name, which is written over on the kit it belongs to: larger, it would take the press on the kit",
++}
++
++local function check(tag: string)
++	checkFingers(gui, tag, ALLOW)
++	checkGlass(gui, tag, ALLOW)
++	-- The editor of the kits is older than this page and has its own measures.
++	local kits = B.page("Loadout")
++	for _, each in words(gui) do
++		if not each.object:IsDescendantOf(kits) and each.set and not each.object.TextScaled then
++			local _, _, _, _, k = absolute(each.object)
++			local size = each.object.TextSize * (k or 1)
++			expect(size >= 8.9, "%s: '%s' is set in %.1f points", tag, each.text, size)
++		end
++	end
++	for _, each in spills(gui) do
++		if not each.object:IsDescendantOf(kits) then
++			fail("%s: '%s' takes %.0f x %.0f and has %.0f x %.0f (%s)", tag, each.text, each.wide, each.high, each.room, each.tall, pathOf(each.object))
++		end
++	end
++	for _, each in words(gui) do
++		local tray = each.object:FindFirstAncestor("Tray")
++		if tray and each.set then
++			expect(not each.set.cut, "%s: '%s' is cut off in the strip", tag, each.text)
++		end
++	end
++end
++
++local function all(tag: string, tiles: boolean)
++	for _, id in B.PAGES do
++		if X.only and not string.find(X.only, id, 1, true) then
++			continue
++		end
++		inv:open(id)
++		run(0.6)
++		check(id .. tag)
++		local page = B.page(id)
++		if tiles and page:FindFirstChild("Things") then
++			for _, each in B.things(page) do
++				tap(each)
++				run(0.05)
++				check(id .. tag .. " " .. each.Face:FindFirstChild("Name").Text)
++			end
++		end
++	end
++end
++all("", X.quick == nil)
++if X.turn then
++	local was = DEVICE
++	local up = table.clone(was)
++	up.w, up.h, up.left, up.right, up.top, up.bottom = was.h, was.w, 0, 0, 47, 34
++	if up.w > 700 then
++		up.top, up.bottom = 0, 0
++	end
++	for _, id in B.PAGES do
++		inv:open(id)
++		run(0.3)
++		setDevice(up, true)
++		run(0.6)
++		check(id .. " turned")
++		setDevice(was, true)
++		run(0.6)
++		check(id .. " and back")
++	end
++end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/inventory_pics.luau inventory/tree/tests/rig/scenes/inventory_pics.luau
+--- base/tests/rig/scenes/inventory_pics.luau	1970-01-01 00:00:00.000000000 +0000
++++ inventory/tree/tests/rig/scenes/inventory_pics.luau	2026-12-28 04:31:51.242895535 +0000
+@@ -0,0 +1,18 @@
++--[[
++	inventory_pics — a picture of every page of INVENTORY. only=<Page> for one of them, pick=<name> for what is picked.
++]]
++local X = CFG.extra
++local B = loadchunk(readfile(CFG.here .. "/inventory_base.luau"), "=inventory_base")()
++SHOT("menu")
++for _, id in B.PAGES do
++	if X.only and not string.find(X.only, id, 1, true) then
++		continue
++	end
++	B.inv:open(id)
++	run(tonumber(X.wait) or 3)
++	if X.pick then
++		B.press(B.thing(B.page(id), X.pick))
++		run(0.5)
++	end
++	SHOT(id)
++end

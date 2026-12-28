@@ -55,7 +55,11 @@ return function(ui)
 		end
 		local stroke, edge = nil, nil
 		for _, child in object._k do
-			if child._c.name == "UIStroke" and get(child, "Enabled") and get(child, "ApplyStrokeMode").Name == "Contextual" then
+			if
+				child._c.name == "UIStroke"
+				and get(child, "Enabled")
+				and get(child, "ApplyStrokeMode").Name == "Contextual"
+			then
 				stroke = strokeOf(child, box.scale)
 				if stroke.transparency >= 1 or stroke.thickness <= 0 then
 					stroke = nil
@@ -63,7 +67,10 @@ return function(ui)
 			end
 		end
 		if get(object, "TextStrokeTransparency") < 1 then
-			edge = { color = rgb(get(object, "TextStrokeColor3")), transparency = get(object, "TextStrokeTransparency") }
+			edge = {
+				color = rgb(get(object, "TextStrokeColor3")),
+				transparency = get(object, "TextStrokeTransparency"),
+			}
 		end
 		if faint >= 1 and not stroke and not edge then
 			return nil
@@ -78,7 +85,8 @@ return function(ui)
 		local ratio = text.ratio(face)
 		local lines = {}
 		for _, line in set.lines do
-			local x = box.inX + (box.inW - line.width) * (if ax == "Left" then 0 elseif ax == "Right" then 1 else 0.5)
+			local x = box.inX
+				+ (box.inW - line.width) * (if ax == "Left" then 0 elseif ax == "Right" then 1 else 0.5)
 			local last = line.last
 			if limit >= 0 then
 				last = math.min(last, limit)
@@ -185,7 +193,14 @@ return function(ui)
 			-- The matrix counts in Roblox's coordinates; the picture's corner is the glass.
 			local m = item.turn
 			local ox, oy = ui.glass(0, 0)
-			out.m = { m[1], m[2], m[3], m[4], m[5] + ox - m[1] * ox - m[3] * oy, m[6] + oy - m[2] * ox - m[4] * oy }
+			out.m = {
+				m[1],
+				m[2],
+				m[3],
+				m[4],
+				m[5] + ox - m[1] * ox - m[3] * oy,
+				m[6] + oy - m[2] * ox - m[4] * oy,
+			}
 		end
 		local corner = own.UICorner
 		if corner then
@@ -292,7 +307,10 @@ return function(ui)
 			if ring and item then
 				local box = item.box
 				local own = layout.place(ring, box.x, box.y, box.w, box.h, box.scale)
-				local made = record({ object = ring, box = own, clip = item.clip, turn = item.turn }, { 0, 0, device.w, device.h })
+				local made = record(
+					{ object = ring, box = own, clip = item.clip, turn = item.turn },
+					{ 0, 0, device.w, device.h }
+				)
 				if made then
 					table.insert(items, made)
 				end

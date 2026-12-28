@@ -43,8 +43,45 @@ return function(E)
 			return (E.V.wire(sees, answer))
 		end,
 	})
-	-- What a RemoteFunction gives back, by name: a value or a function of what was asked.
-	E.answers = {} :: { [string]: any }
+	--[[ What a RemoteFunction gives back, by name: a value or a function of what was asked. The one there is, the
+	     state at the start, is said as the server's buildInitialState does: out of the attributes. ]]
+	E.answers = {
+		RequestInitialState = function()
+			local function of(name: string, default)
+				local value = E.workspace:GetAttribute(name)
+				return if value == nil then default else value
+			end
+			local survivors = {}
+			for _, player in E.service("Players"):GetPlayers() do
+				table.insert(survivors, {
+					userId = player.UserId,
+					name = player.Name,
+					displayName = player.DisplayName,
+					state = player:GetAttribute("FL_State") or "Spectating",
+					health = player:GetAttribute("FL_Health") or 0,
+					tempHealth = player:GetAttribute("FL_TempHealth") or 0,
+					incapCount = player:GetAttribute("FL_IncapCount") or 0,
+					isBlackAndWhite = false,
+					flowDistance = 0,
+				})
+			end
+			return {
+				roundState = of("FL_RoundState", "Lobby"),
+				pacingState = of("FL_PacingState", "Relax"),
+				teamIntensity = 0,
+				objective = of("FL_Objective", ""),
+				mode = of("FL_Mode", "Classic"),
+				waveIndex = of("FL_WaveIndex", 0),
+				wavePhase = of("FL_WavePhase", "Over"),
+				waveEndsAt = of("FL_WaveEndsAt", 0),
+				roundEndsAt = of("FL_RoundEndsAt", 0),
+				difficulty = of("FL_Difficulty", "Medium"),
+				maxSurvivors = 8,
+				serverTime = S.epoch + S.now,
+				survivors = survivors,
+			}
+		end,
+	} :: { [string]: any }
 
 	--[[ The folder of remotes, made by the game's own Shared/Net/Remotes: run once as the server would run it, with
 	     a RunService that says so. The client's own copy finds it there. ]]
@@ -84,7 +121,10 @@ return function(E)
 			ok, trouble = good, why
 		end)
 		assert(ok, "Shared/Net/Remotes could not be run as the server: " .. tostring(trouble))
-		E.net = assert(I.findChild(E.service("ReplicatedStorage"), "FadingLightNet"), "Remotes made no FadingLightNet")
+		E.net = assert(
+			I.findChild(E.service("ReplicatedStorage"), "FadingLightNet"),
+			"Remotes made no FadingLightNet"
+		)
 	end
 
 	--[[ A remote arrives. One nobody listens to yet waits, as in Roblox, for whoever connects first; that is not

@@ -10,6 +10,12 @@ return function(E)
 	local T, A, S, I, Enum = E.T, E.A, E.S, E.I, E.Enum
 	local CFrame, Vector3 = T.CFrame, T.Vector3
 
+	--[[ Position and Orientation are the CFrame's other names, never kept beside it. ]]
+	local function follow(self)
+		I.notify(self, "Position")
+		I.notify(self, "Orientation")
+	end
+
 	-- ── pivots ──────────────────────────────────────────────────────────────
 
 	local gather = I.gather
@@ -44,7 +50,10 @@ return function(E)
 	local function boxOf(model)
 		local parts = partsOf(model)
 		local main = model._p.PrimaryPart
-		local frame = if main then main._p.CFrame.Rotation elseif model._b and model._b.pivot then model._b.pivot.Rotation else CFrame.identity
+		local frame = if main
+			then main._p.CFrame.Rotation
+			elseif model._b and model._b.pivot then model._b.pivot.Rotation
+			else CFrame.identity
 		if #parts == 0 then
 			return if model._b and model._b.pivot then model._b.pivot else CFrame.identity, Vector3.zero
 		end
@@ -92,6 +101,7 @@ return function(E)
 			local by = to * from:Inverse()
 			if self._c.isa.BasePart then
 				I.put(self, "CFrame", to * self._p.PivotOffset:Inverse())
+				follow(self)
 			elseif self._c.name == "Camera" then
 				I.put(self, "CFrame", to)
 				return
@@ -127,6 +137,7 @@ return function(E)
 					local at = pivot:ToObjectSpace(each._p.CFrame)
 					I.put(each, "Size", each._p.Size * by)
 					I.put(each, "CFrame", pivot * (CFrame.new(at.Position * by) * at.Rotation))
+					follow(each)
 				elseif each._c.isa.JointInstance then
 					local c0, c1 = each._p.C0, each._p.C1
 					I.put(each, "C0", CFrame.new(c0.Position * by) * c0.Rotation)
@@ -151,11 +162,6 @@ return function(E)
 		GetPrimaryPartCFrame = pivotOf,
 	})
 
-	--[[ Position and Orientation are the CFrame's other names, never kept beside it. ]]
-	local function follow(self)
-		I.notify(self, "Position")
-		I.notify(self, "Orientation")
-	end
 	A.define("BasePart", {
 		CFrame = {
 			after = follow,
@@ -184,7 +190,8 @@ return function(E)
 				return Vector3.new(math.deg(x), math.deg(y), math.deg(z))
 			end,
 			set = function(self, value)
-				self.CFrame = CFrame.new(self._p.CFrame.Position) * CFrame.Angles(math.rad(value.X), math.rad(value.Y), math.rad(value.Z))
+				self.CFrame = CFrame.new(self._p.CFrame.Position)
+					* CFrame.Angles(math.rad(value.X), math.rad(value.Y), math.rad(value.Z))
 			end,
 		},
 	})
@@ -277,9 +284,12 @@ return function(E)
 			if wanted(part, params) then
 				local p, reach = part._p.CFrame.Position, part._p.Size.Magnitude / 2
 				if
-					p.X + reach > low.X and p.X - reach < high.X
-					and p.Y + reach > low.Y and p.Y - reach < high.Y
-					and p.Z + reach > low.Z and p.Z - reach < high.Z
+					p.X + reach > low.X
+					and p.X - reach < high.X
+					and p.Y + reach > low.Y
+					and p.Y - reach < high.Y
+					and p.Z + reach > low.Z
+					and p.Z - reach < high.Z
 				then
 					table.insert(out, part)
 				end
@@ -355,9 +365,12 @@ return function(E)
 		return own
 	end
 	A.define("Attachment", {
-		WorldCFrame = { get = attachedAt, set = function(self, value)
-			self.CFrame = attachedAt(self) and (self._p.CFrame * attachedAt(self):Inverse() * value)
-		end },
+		WorldCFrame = {
+			get = attachedAt,
+			set = function(self, value)
+				self.CFrame = attachedAt(self) and (self._p.CFrame * attachedAt(self):Inverse() * value)
+			end,
+		},
 		WorldPosition = {
 			get = function(self)
 				return attachedAt(self).Position

@@ -39,7 +39,13 @@ return function(E)
 		end,
 		GetUserThumbnailAsync = function(_, id: number, kind, size)
 			task.wait(0.1)
-			return string.format("rbxthumb://type=%s&id=%d&w=%s", kind.Name, id, string.match(size.Name, "%d+")), true
+			return string.format(
+				"rbxthumb://type=%s&id=%d&w=%s",
+				kind.Name,
+				id,
+				string.match(size.Name, "%d+")
+			),
+				true
 		end,
 		GetHumanoidDescriptionFromUserId = function()
 			task.wait(0.2)

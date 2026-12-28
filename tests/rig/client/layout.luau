@@ -11,6 +11,8 @@
 		bind.children(object)    its children in the order they came
 		bind.class(object)       its ClassName
 		bind.is(object, class)   IsA
+		bind.pair(x, y)          a Vector2
+		bind.setCanvas(object, at)   the engine's own write of CanvasPosition
 
 	Numbers are real points in Roblox's own coordinates: (0, 0) is under the top bar, inside the notch.
 
@@ -71,7 +73,7 @@ return function(bind, text)
 	function layout.faceOf(object)
 		local face = get(object, "FontFace")
 		local family = string.match(face.Family, "([^/]+)%.json$") or face.Family
-		return text.face(family, face.Weight.Value, face.Style.Value ~= 0)
+		return text.face(family, face.Weight.Value, face.Style.Value ~= 0, get(object, "Text") == "")
 	end
 
 	--[[ A label's words set in its box. `room` is the width and height they have; `free` leaves the height out
@@ -153,7 +155,10 @@ return function(bind, text)
 		local byName = get(list, "SortOrder").Name == "Name"
 		local rows = {}
 		for index, child in kids do
-			table.insert(rows, { child, if byName then get(child, "Name") else get(child, "LayoutOrder"), index })
+			table.insert(
+				rows,
+				{ child, if byName then get(child, "Name") else get(child, "LayoutOrder"), index }
+			)
 		end
 		table.sort(rows, function(a, b)
 			if a[2] ~= b[2] then
@@ -166,7 +171,15 @@ return function(bind, text)
 	layout.sorted = sorted
 
 	-- Returns how much room its row or column takes.
-	local function arrange(list, kids, x: number, y: number, w: number, h: number, scale: number): (number, number)
+	local function arrange(
+		list,
+		kids,
+		x: number,
+		y: number,
+		w: number,
+		h: number,
+		scale: number
+	): (number, number)
 		local across = get(list, "FillDirection").Name == "Horizontal"
 		local gap = get(list, "Padding")
 		gap = gap.Scale * (if across then w else h) + gap.Offset * scale
@@ -218,7 +231,15 @@ return function(bind, text)
 
 	--[[ Lays the children out in the room given and returns how far right and down they reach, measured from the
 	     room's corner. What is not visible keeps its box and takes no room. ]]
-	local function fill(object, own, x: number, y: number, w: number, h: number, scale: number): (number, number)
+	local function fill(
+		object,
+		own,
+		x: number,
+		y: number,
+		w: number,
+		h: number,
+		scale: number
+	): (number, number)
 		local list = own.UIListLayout
 		local kids, hidden = {}, {}
 		for _, child in childrenOf(object) do
@@ -290,7 +311,8 @@ return function(bind, text)
 		end
 
 		local own = helpers(object)
-		local size, position, anchor = get(object, "Size"), get(object, "Position"), get(object, "AnchorPoint")
+		local size, position, anchor =
+			get(object, "Size"), get(object, "Position"), get(object, "AnchorPoint")
 		local sizeX, sizeY = size.X, size.Y
 		local by = get(object, "SizeConstraint").Name
 		local forW = if by == "RelativeYY" then ph else pw
@@ -365,13 +387,15 @@ return function(bind, text)
 			local left, top, right, bottom = padding(own, w, h, all)
 			local needW, needH = 0, 0
 			if label then
-				local room = if wide then (if own.UISizeConstraint then get(own.UISizeConstraint, "MaxSize").X else math.huge)
+				local room = if wide
+					then (if own.UISizeConstraint then get(own.UISizeConstraint, "MaxSize").X else math.huge)
 					else w - left - right
 				set = setText(object, own, all, room, math.huge)
 				needW, needH = math.ceil(set.width), set.height
 			end
 			local x, y = corner()
-			local reachW, reachH = fill(object, own, x + left, y + top, w - left - right, h - top - bottom, all)
+			local reachW, reachH =
+				fill(object, own, x + left, y + top, w - left - right, h - top - bottom, all)
 			if wide then
 				w = math.max(w, math.max(needW, reachW) + left + right)
 			end
@@ -417,14 +441,14 @@ return function(bind, text)
 				end
 			end
 			-- Roblox keeps the canvas in its window.
-			local most = Vector2.new(math.max(canW - w, 0), math.max(canH - h, 0))
-			local held = Vector2.new(math.clamp(at.X, 0, most.X), math.clamp(at.Y, 0, most.Y))
+			local most = bind.pair(math.max(canW - w, 0), math.max(canH - h, 0))
+			local held = bind.pair(math.clamp(at.X, 0, most.X), math.clamp(at.Y, 0, most.Y))
 			if held ~= at then
 				at = held
 				bind.setCanvas(object, held)
 				pour()
 			end
-			box.canvas, box.window = Vector2.new(canW, canH), Vector2.new(w, h)
+			box.canvas, box.window = bind.pair(canW, canH), bind.pair(w, h)
 		else
 			fill(object, own, x + left, y + top, w - left - right, h - top - bottom, all)
 		end
@@ -535,7 +559,10 @@ return function(bind, text)
 			table.insert(into, item)
 			local class = classOf(object)
 			local inside = cut
-			if not turn and (class == "ScrollingFrame" or class == "CanvasGroup" or get(object, "ClipsDescendants")) then
+			if
+				not turn
+				and (class == "ScrollingFrame" or class == "CanvasGroup" or get(object, "ClipsDescendants"))
+			then
 				inside = meet(cut, { box.x, box.y, box.w, box.h })
 			end
 			local target = into

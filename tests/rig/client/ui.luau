@@ -32,6 +32,7 @@ return function(core, device, text, layoutModule)
 		is = function(object, class)
 			return object._c.isa[class] == true
 		end,
+		pair = T.Vector2.new,
 		setCanvas = function(object, at)
 			I.put(object, "CanvasPosition", at)
 		end,
@@ -85,7 +86,11 @@ return function(core, device, text, layoutModule)
 	hooks("UISizeConstraint", { "MinSize", "MaxSize" }, helper)
 	hooks("UITextSizeConstraint", { "MinTextSize", "MaxTextSize" }, helper)
 	hooks("UIAspectRatioConstraint", { "AspectRatio", "AspectType", "DominantAxis" }, helper)
-	hooks("UIGridStyleLayout", { "FillDirection", "HorizontalAlignment", "VerticalAlignment", "SortOrder" }, helper)
+	hooks(
+		"UIGridStyleLayout",
+		{ "FillDirection", "HorizontalAlignment", "VerticalAlignment", "SortOrder" },
+		helper
+	)
 	hooks("UIListLayout", { "Padding", "Wraps" }, helper)
 
 	--[[ Font and FontFace are two names of one thing: whichever is set, the other follows. ]]
@@ -94,7 +99,12 @@ return function(core, device, text, layoutModule)
 		for _, item in Enum.Font:GetEnumItems() do
 			if item.Name ~= "Unknown" then
 				local ok, same = pcall(T.Font.fromEnum, item)
-				if ok and same.Family == face.Family and same.Weight == face.Weight and same.Style == face.Style then
+				if
+					ok
+					and same.Family == face.Family
+					and same.Weight == face.Weight
+					and same.Style == face.Style
+				then
 					return item
 				end
 			end
@@ -123,16 +133,40 @@ return function(core, device, text, layoutModule)
 		})
 	end
 
+	-- The words without their marks.
+	for _, class in { "TextLabel", "TextButton", "TextBox" } do
+		A.define(class, {
+			ContentText = {
+				get = function(object)
+					local signs = {}
+					for i, code in (text.read(object._p.Text, object._p.RichText)) do
+						signs[i] = utf8.char(code)
+					end
+					return table.concat(signs)
+				end,
+			},
+		})
+	end
+
 	--[[ IgnoreGuiInset is the old name of two of the ScreenInsets. ]]
 	A.define("ScreenGui", {
 		IgnoreGuiInset = {
 			after = function(object, value)
-				I.put(object, "ScreenInsets", if value then Enum.ScreenInsets.DeviceSafeInsets else Enum.ScreenInsets.CoreUISafeInsets)
+				I.put(
+					object,
+					"ScreenInsets",
+					if value then Enum.ScreenInsets.DeviceSafeInsets else Enum.ScreenInsets.CoreUISafeInsets
+				)
 			end,
 		},
 		ScreenInsets = {
 			after = function(object, value)
-				I.put(object, "IgnoreGuiInset", value ~= Enum.ScreenInsets.CoreUISafeInsets and value ~= Enum.ScreenInsets.TopbarSafeInsets)
+				I.put(
+					object,
+					"IgnoreGuiInset",
+					value ~= Enum.ScreenInsets.CoreUISafeInsets
+						and value ~= Enum.ScreenInsets.TopbarSafeInsets
+				)
 			end,
 		},
 	})
@@ -143,10 +177,23 @@ return function(core, device, text, layoutModule)
 			touch(parent)
 		end
 	end
-	for _, name in {
-		"Frame", "TextLabel", "TextButton", "TextBox", "ImageLabel", "ImageButton", "ScrollingFrame", "ViewportFrame",
-		"CanvasGroup", "VideoFrame", "ScreenGui", "SurfaceGui", "BillboardGui",
-	} do
+	for _, name in
+		{
+			"Frame",
+			"TextLabel",
+			"TextButton",
+			"TextBox",
+			"ImageLabel",
+			"ImageButton",
+			"ScrollingFrame",
+			"ViewportFrame",
+			"CanvasGroup",
+			"VideoFrame",
+			"ScreenGui",
+			"SurfaceGui",
+			"BillboardGui",
+		}
+	do
 		local class = A.class(name)
 		local added, removed = class.childAdded, class.childRemoved
 		class.childAdded = function(parent, child)
@@ -302,7 +349,8 @@ return function(core, device, text, layoutModule)
 				I.put(object, "AbsolutePosition", at)
 			end
 			if box.text then
-				local bounds = Vector2.new(math.ceil(box.text.width - 0.01), math.ceil(box.text.height - 0.01))
+				local bounds =
+					Vector2.new(math.ceil(box.text.width - 0.01), math.ceil(box.text.height - 0.01))
 				if p.TextBounds ~= bounds then
 					I.put(object, "TextBounds", bounds)
 				end

@@ -46,6 +46,8 @@ return function(E)
 
 	local KEY, KIND = Enum.KeyCode, Enum.UserInputType
 	A.define("UserInputService", {
+		MouseIconEnabled = { default = true },
+		MouseDeltaSensitivity = { default = 1 },
 		IsKeyDown = function(_, key)
 			return E.input.keys[key] ~= nil
 		end,
@@ -95,11 +97,16 @@ return function(E)
 			for key in E.input.PADS do
 				local press = E.input.pad[key]
 				local stick = E.input["stick" .. key.Name]
-				table.insert(list, if press then press.object else stick or E.make("InputObject", {
-					KeyCode = key,
-					UserInputType = KIND.Gamepad1,
-					UserInputState = Enum.UserInputState.End,
-				}))
+				table.insert(
+					list,
+					if press
+						then press.object
+						else stick or E.make("InputObject", {
+							KeyCode = key,
+							UserInputType = KIND.Gamepad1,
+							UserInputState = Enum.UserInputState.End,
+						})
+				)
 			end
 			return list
 		end,
@@ -154,6 +161,12 @@ return function(E)
 		return T.Rect.new(x, y, x + w, y + h)
 	end
 	A.define("GuiService", {
+		-- A service has no defaults in the list of classes; these are what a running game finds.
+		GuiNavigationEnabled = { default = true },
+		AutoSelectGuiEnabled = { default = true },
+		CoreGuiNavigationEnabled = { default = true },
+		TouchControlsEnabled = { default = true },
+		PreferredTransparency = { default = 1 },
 		GetGuiInset = function()
 			return Vector2.new(0, device.topbar), Vector2.new(0, 0)
 		end,
@@ -205,7 +218,10 @@ return function(E)
 	A.define("StarterGui", {
 		SetCore = function(_, name: string, value)
 			if not CORES[name] then
-				error(string.format("SetCore: %s has not been registered by the CoreScripts", tostring(name)), 2)
+				error(
+					string.format("SetCore: %s has not been registered by the CoreScripts", tostring(name)),
+					2
+				)
 			end
 			if S.now < 0.2 then
 				error(string.format("SetCore: %s has not been registered by the CoreScripts", name), 2)
@@ -220,7 +236,10 @@ return function(E)
 		end,
 		GetCore = function(_, name: string)
 			if not CORES[name] then
-				error(string.format("GetCore: %s has not been registered by the CoreScripts", tostring(name)), 2)
+				error(
+					string.format("GetCore: %s has not been registered by the CoreScripts", tostring(name)),
+					2
+				)
 			end
 			return E.core.set[name]
 		end,
@@ -237,6 +256,20 @@ return function(E)
 		end,
 	})
 
+	A.define("Lighting", {
+		-- Where the sun stands, from the clock alone: up at noon, down at midnight.
+		GetSunDirection = function(self)
+			local turn = (self.ClockTime - 6) / 12 * math.pi
+			return Vector3.new(math.cos(turn), math.sin(turn), 0.3).Unit
+		end,
+		GetMoonDirection = function(self)
+			local turn = (self.ClockTime - 6) / 12 * math.pi
+			return -Vector3.new(math.cos(turn), math.sin(turn), 0.3).Unit
+		end,
+		GetMinutesAfterMidnight = function(self)
+			return self.ClockTime * 60
+		end,
+	})
 	A.define("HapticService", {
 		IsVibrationSupported = function()
 			return device.pad and options.vibrates ~= "0"
@@ -263,14 +296,20 @@ return function(E)
 	-- ── words ───────────────────────────────────────────────────────────────
 
 	local function faceOf(font)
-		return ui.text.face(string.match(font.Family, "([^/]+)%.json$") or font.Family, font.Weight.Value, font.Style.Value ~= 0)
+		return ui.text.face(
+			string.match(font.Family, "([^/]+)%.json$") or font.Family,
+			font.Weight.Value,
+			font.Style.Value ~= 0
+		)
 	end
 	A.define("TextService", {
 		GetTextSize = function(_, words: string, size: number, font, frame)
 			if type(words) ~= "string" or type(size) ~= "number" then
 				error("GetTextSize: string, number, Font and Vector2 are needed", 2)
 			end
-			local face = if T.typeof(font) == "EnumItem" then T.Font.fromEnum(font) else error("GetTextSize wants an Enum.Font", 2)
+			local face = if T.typeof(font) == "EnumItem"
+				then T.Font.fromEnum(font)
+				else error("GetTextSize wants an Enum.Font", 2)
 			local set = ui.text.set({
 				text = words,
 				face = faceOf(face),
@@ -337,10 +376,13 @@ return function(E)
 		local w, h = ui.viewport()
 		local half = math.tan(math.rad(self._p.FieldOfView) / 2)
 		local frame = self._p.CFrame
-		local way = frame:VectorToWorldSpace(Vector3.new((x - w / 2) / (h / 2) * half, -(y - h / 2) / (h / 2) * half, -1)).Unit
+		local way = frame:VectorToWorldSpace(
+			Vector3.new((x - w / 2) / (h / 2) * half, -(y - h / 2) / (h / 2) * half, -1)
+		).Unit
 		return T.Ray.new(frame.Position + way * depth, way)
 	end
 	A.define("Camera", {
+		NearPlaneZ = { default = -0.1 },
 		WorldToViewportPoint = function(self, at)
 			local x, y, depth = project(self, at)
 			local w, h = ui.viewport()
@@ -349,7 +391,8 @@ return function(E)
 		WorldToScreenPoint = function(self, at)
 			local x, y, depth = project(self, at)
 			local w, h = ui.viewport()
-			return Vector3.new(x, y - device.topbar, depth), depth > 0 and x >= 0 and y >= 0 and x <= w and y <= h
+			return Vector3.new(x, y - device.topbar, depth),
+				depth > 0 and x >= 0 and y >= 0 and x <= w and y <= h
 		end,
 		ViewportPointToRay = function(self, x: number, y: number, depth: number?)
 			return rayAt(self, x, y, depth or 0)
@@ -468,7 +511,12 @@ return function(E)
 						end
 					end
 					for _, id in ids do
-						f(id, if fails or id == "" then Enum.AssetFetchStatus.Failure else Enum.AssetFetchStatus.Success)
+						f(
+							id,
+							if fails or id == ""
+								then Enum.AssetFetchStatus.Failure
+								else Enum.AssetFetchStatus.Success
+						)
 					end
 				end
 			end
@@ -478,14 +526,18 @@ return function(E)
 		end,
 	})
 	A.define("ImageLabel", {
-		IsLoaded = { get = function(self)
-			return self._p.Image ~= "" and not fails
-		end },
+		IsLoaded = {
+			get = function(self)
+				return self._p.Image ~= "" and not fails
+			end,
+		},
 	})
 	A.define("ImageButton", {
-		IsLoaded = { get = function(self)
-			return self._p.Image ~= "" and not fails
-		end },
+		IsLoaded = {
+			get = function(self)
+				return self._p.Image ~= "" and not fails
+			end,
+		},
 	})
 
 	-- ── the rest of Roblox ──────────────────────────────────────────────────

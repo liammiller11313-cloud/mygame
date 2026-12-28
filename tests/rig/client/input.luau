@@ -43,9 +43,19 @@ return function(E)
 
 	-- ── the pile of everything on the glass ─────────────────────────────────
 
-	--[[ Whether a piece takes presses. Interactable off is Roblox's other way to switch one off. ]]
+	-- A list with more in it than it shows, which a hand can move.
+	local function moves(object): boolean
+		if E.class(object) ~= "ScrollingFrame" or not read(object, "ScrollingEnabled") then
+			return false
+		end
+		local box = layout.of[object]
+		return box ~= nil and box.canvas ~= nil and (box.canvas.Y > box.h + 0.5 or box.canvas.X > box.w + 0.5)
+	end
+
+	--[[ Whether a piece takes presses. Interactable off is Roblox's other way to switch one off. A list that can be
+	     scrolled takes a finger whether it is Active or not. ]]
 	local function takes(object): boolean
-		return read(object, "Active") == true and read(object, "Interactable") ~= false
+		return read(object, "Interactable") ~= false and (read(object, "Active") == true or moves(object))
 	end
 
 	local function within(object, ancestor): boolean
@@ -59,10 +69,10 @@ return function(E)
 		return false
 	end
 
-	--[[ Who gets a press at a point: the piece that takes it (or nil), the topmost piece there, and everything
-	     that hears it on the way, the highest first. ]]
-	function input.owner(x: number, y: number, how: string): (any, any, { any })
-		local heard, topmost = {}, nil
+	--[[ Who gets a press at a point: the piece that takes it (or nil), the topmost piece there, everything that
+	     hears it on the way, the highest first, and what lies on top in each screen. ]]
+	function input.owner(x: number, y: number, how: string): (any, any, { any }, { [any]: any })
+		local heard, topmost, tops = {}, nil, {}
 		for _, screen in E.screens() do
 			local first, taker = nil, nil
 			local pile = E.pile(screen)
@@ -100,11 +110,12 @@ return function(E)
 				end
 			end
 			topmost = topmost or first
+			tops[screen] = first
 			if taker then
-				return taker, first, heard
+				return taker, first, heard, tops
 			end
 		end
-		return nil, topmost, heard
+		return nil, topmost, heard, tops
 	end
 
 	-- ── telling scripts ─────────────────────────────────────────────────────
@@ -167,11 +178,8 @@ return function(E)
 	local function listOf(object)
 		local at = object
 		while at do
-			if E.class(at) == "ScrollingFrame" and read(at, "ScrollingEnabled") then
-				local box = layout.of[at]
-				if box and box.canvas and (box.canvas.Y > box.h + 0.5 or box.canvas.X > box.w + 0.5) then
-					return at
-				end
+			if moves(at) then
+				return at
 			end
 			at = read(at, "Parent")
 		end
@@ -295,10 +303,15 @@ return function(E)
 			write(object, "Position", Vector3.new(x, y, 0))
 			write(object, "Delta", delta)
 			write(object, "UserInputState", STATE.Change)
-			if press.list and not press.scrolls and math.max(math.abs(x - press.startX), math.abs(y - press.startY)) > DRAG then
+			if
+				press.list
+				and not press.scrolls
+				and math.max(math.abs(x - press.startX), math.abs(y - press.startY)) > DRAG
+			then
 				press.scrolls = true
-			end
-			if press.scrolls then
+				-- The list catches up with the finger: what it moved so far was not lost.
+				input.scroll(press.list, press.startX - x, press.startY - y)
+			elseif press.scrolls then
 				input.scroll(press.list, -delta.X, -delta.Y)
 			end
 			for _, each in press.heard do
@@ -485,7 +498,12 @@ return function(E)
 			local function look(items)
 				for _, item in items do
 					local object, box = item.object, item.box
-					if read(object, "Selectable") and box.w > 0 and box.h > 0 and read(object, "Interactable") ~= false then
+					if
+						read(object, "Selectable")
+						and box.w > 0
+						and box.h > 0
+						and read(object, "Interactable") ~= false
+					then
 						table.insert(out, { object = object, box = box, item = item })
 					end
 					if item.children then
@@ -518,7 +536,11 @@ return function(E)
 		end
 		local best, bestCost
 		for _, each in input.selectable() do
-			if each.object ~= from and (not only or within(each.object, only)) and not within(each.object, from) then
+			if
+				each.object ~= from
+				and (not only or within(each.object, only))
+				and not within(each.object, from)
+			then
 				local other = each.box
 				-- Along the way: from edge to edge; aside: how far the two miss each other.
 				local along, aside
@@ -598,10 +620,28 @@ return function(E)
 	-- ── keys ────────────────────────────────────────────────────────────────
 
 	local PADS = {}
-	for _, name in {
-		"ButtonA", "ButtonB", "ButtonX", "ButtonY", "ButtonL1", "ButtonR1", "ButtonL2", "ButtonR2", "ButtonL3", "ButtonR3",
-		"ButtonStart", "ButtonSelect", "DPadUp", "DPadDown", "DPadLeft", "DPadRight", "Thumbstick1", "Thumbstick2",
-	} do
+	for _, name in
+		{
+			"ButtonA",
+			"ButtonB",
+			"ButtonX",
+			"ButtonY",
+			"ButtonL1",
+			"ButtonR1",
+			"ButtonL2",
+			"ButtonR2",
+			"ButtonL3",
+			"ButtonR3",
+			"ButtonStart",
+			"ButtonSelect",
+			"DPadUp",
+			"DPadDown",
+			"DPadLeft",
+			"DPadRight",
+			"Thumbstick1",
+			"Thumbstick2",
+		}
+	do
 		PADS[KEY[name]] = true
 	end
 	input.PADS = PADS
@@ -629,7 +669,11 @@ return function(E)
 				input.release(false, object)
 			elseif key == KEY.Backspace then
 				local words = read(input.focused, "Text")
-				E.set(input.focused, "Text", string.sub(words, 1, math.max((utf8.offset(words, -1) or 1) - 1, 0)))
+				E.set(
+					input.focused,
+					"Text",
+					string.sub(words, 1, math.max((utf8.offset(words, -1) or 1) - 1, 0))
+				)
 			end
 			S.drain()
 			return
