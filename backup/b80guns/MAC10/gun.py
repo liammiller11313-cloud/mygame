@@ -59,14 +59,17 @@ def receiver(b):
 
 def well(b):
     """The grip is the magazine's well: a square tube of sheet, a band round its mouth, and a molded backstrap behind it."""
-    sh.prism(b, sh.rect(2 * WX, 2 * WD, .024, 4, (0, WY)), floor(0), edge(WZ + .016, ZB + .004, .003, seg=1), 'well', [sh.Hole(sh.rect(2 * WX - .024, 2 * WD - .022, .014, 2, (0, WY)), .002, pid='wellin', dens=.45)], 1.15, longest=1.2)
+    sh.prism(b, sh.rect(2 * WX, 2 * WD, .024, 4, (0, WY)), floor(0), edge(WZ + .0256, ZB + .004, .003, seg=1), 'well', [sh.Hole(sh.rect(2 * WX - .024, 2 * WD - .022, .014, 2, (0, WY)), .002, pid='wellin', dens=.45)], 1.15, longest=1.2)
     sh.prism(b, sh.rect(2 * WX + .017, 2 * WD + .017, .030, 4, (0, WY)), floor(0), edge(WZ, WZ + .034, .0045, seg=1), 'band', [sh.Hole(sh.rect(2 * WX - .022, 2 * WD - .020, .014, 2, (0, WY)), .003, pid='wellin', dens=.5)], 1.05, longest=1.2)
     y = WY + WD; bead(b, [(-.070, y - .001, ZB - .001), (.070, y - .001, ZB - .001)], .0085, seed=7)
     for s in (1, -1): bead(b, [(s * (WX - .002), y - .022, ZB - .001), (s * (WX - .001), -.040, ZB - .001)], .0085, seed=8 + s)
     # the backstrap
     P = sh.spline([(-.2380, .1625), (-.2410, .1430), (-.2290, .1160), (-.2060, .0850), (-.1900, .0400), (-.1845, -.0300), (-.1880, -.1100), (-.1980, -.1900), (-.2100, -.2600), (-.2130, -.2950), (-.2070, -.3130)], 13)
     k = b.mark(); sh.prism(b, np.r_[P, [(-.1000, -.3130), (-.1000, .1625)]], sh.through('x'), [(.025, -.0965), (.0135, -.0915), (.0025, -.0730), (0, -.0520), (0, .0520), (.0025, .0730), (.0135, .0915), (.025, .0965)], 'backstrap', dens=1.15, longest=.8)
-    sh.box(b, (-.0905, -.150, -.3275), (.0905, -.090, .1630), 'backstrap', .004, 'z', seg=1, dens=.7)
+    sh.box(b, (-.0905, -.150, -.3134), (.0905, -.090, .1665), 'backstrap', .004, 'z', seg=1, dens=.7)
+    # the back wall of the well lies wholly inside the backstrap: left out
+    out = [all(b.v[i][1] < WY - WD + 1e-4 for i in f) and sh.part_name(p) == 'well' for f, p in zip(b.f, b.pid)]; assert sum(out) == 1, sum(out)
+    for q in (b.f, b.uv, b.isl, b.pid): q[:] = [x for x, gone in zip(q, out) if not gone]
     for s in (1, -1):
         for z in (.1050, -.2700): sh.screw(b, (s * .0900, -.1250, z), (s, 0, 0), .0150, 30 if z > 0 else 100, h=.0062, seg=12)
     # the magazine's catch at the heel

@@ -1283,6 +1283,29 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
  | `walls_reach` | what the prompt offers and what it does not (Util/ReachClear), and what it says when a press or a hold came to nothing |
  
  Those that end in `_base` or `_kit`, and `buttons_pages`, are used by others and not started. Those that end in `_off` want a copy of the project in which the part is
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenarios/checks.luau fix/near/tree/tests/rig/scenarios/checks.luau
+--- rel80a/tests/rig/scenarios/checks.luau	2026-12-28 10:32:44.000000000 +0000
++++ fix/near/tree/tests/rig/scenarios/checks.luau	2026-12-28 12:55:38.645516287 +0000
+@@ -61,7 +61,7 @@
+ 			local slide = S.service("SurvivorService"):isSlideKill(ctx)
+ 			local worth = Economy.rewardForKill(kind, ctx.region == "Head", slide)
+ 			worth = math.floor(if director:isAlone() then worth * Economy.AloneWorth else worth)
+-			-- What still burns after the end is paid too, and comes after the card was written.
++			-- What still burns after the end comes after the card was written, and pays nothing.
+ 			local key = if S.attr(GA.RoundState) == "InProgress" then "kills" else "late"
+ 			row[key] += worth
+ 		end)
+@@ -82,8 +82,8 @@
+ 				end
+ 				local gained = profiles:getDollars(c.player) - row.dollars
+ 				S.expect(
+-					gained == card.total + row.late,
+-					"%s has $%d more, and the card says $%d (and $%d after it)",
++					gained == card.total,
++					"%s has $%d more, and the card says $%d (with $%d for what fell after it)",
+ 					c.name,
+ 					gained,
+ 					card.total,
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenarios/finds_round.luau fix/near/tree/tests/rig/scenarios/finds_round.luau
 --- rel80a/tests/rig/scenarios/finds_round.luau	2026-12-28 10:32:44.000000000 +0000
 +++ fix/near/tree/tests/rig/scenarios/finds_round.luau	2026-12-28 10:45:14.193454575 +0000
@@ -1798,8 +1821,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenarios/fix_near_room.luau fix/near/tree/tests/rig/scenarios/fix_near_room.luau
 --- rel80a/tests/rig/scenarios/fix_near_room.luau	1970-01-01 00:00:00.000000000 +0000
-+++ fix/near/tree/tests/rig/scenarios/fix_near_room.luau	2026-12-28 12:42:26.585713323 +0000
-@@ -0,0 +1,281 @@
++++ fix/near/tree/tests/rig/scenarios/fix_near_room.luau	2026-12-28 12:50:13.308450578 +0000
+@@ -0,0 +1,282 @@
 +--[[
 +	fix_near_room — a special that starts nearer to somebody than it leaps from (InfectedConfig.Near, Support.makeRoom):
 +	a Charger, a Hunter, a Jockey and a Tongue at 3, 6 and 9 studs from somebody who stands still, for half a minute
@@ -1893,8 +1916,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +			end
 +			local victim = clients[1]
 +			for i, c in clients do
++				-- (The others behind them: a friend who stands in the line breaks a tongue, as they should.)
 +				c.place(
-+					at(X + (if i == 1 then 0 else i * 3 - 12), ground + 0.2, Z - (if i == 1 then 0 else 1))
++					at(X + (if i == 1 then 0 else i * 2 - 6), ground + 0.2, Z - (if i == 1 then 0 else 8))
 +				)
 +			end
 +			if case == "two" and clients[2] then

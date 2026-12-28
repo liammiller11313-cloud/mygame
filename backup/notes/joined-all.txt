@@ -1,3 +1,4 @@
+e8c5252 fix-near
 8f8753f new guns: the hammer's check measures against the bolt's real way
 3ecf034 new guns: a sharper look at the hammer
 61ac950 new guns: the hammer is ahead of the bolt, and the P90 drops its casings out of the chute
