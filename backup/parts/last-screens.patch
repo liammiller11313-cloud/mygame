@@ -1,0 +1,277 @@
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/src/client/UI/BackpackController.lua /tmp/claude-0/s/685061719814/scratchpad/b80/last/screens/tree/src/client/UI/BackpackController.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/src/client/UI/BackpackController.lua	2026-12-28 13:08:46.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/screens/tree/src/client/UI/BackpackController.lua	2026-12-28 13:16:47.251082723 +0000
+@@ -350,7 +350,7 @@
+ 		table.insert(parts, string.format("%d RND MAG", definition.magSize))
+ 	end
+ 	if definition.rpm > 0 and definition.slot ~= SLOT.Melee then
+-		table.insert(parts, string.format("%d RPM", math.floor(definition.rpm + 0.5)))
++		table.insert(parts, string.format("%d RPM", math.floor(GunBuild.rate(definition) + 0.5)))
+ 	end
+ 	return table.concat(parts, " · ")
+ end
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/src/client/UI/Gunsmith/Sheet.lua /tmp/claude-0/s/685061719814/scratchpad/b80/last/screens/tree/src/client/UI/Gunsmith/Sheet.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/src/client/UI/Gunsmith/Sheet.lua	2026-12-28 13:08:46.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/screens/tree/src/client/UI/Gunsmith/Sheet.lua	2026-12-28 13:16:47.249456941 +0000
+@@ -16,6 +16,7 @@
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ 
+ local Shared = ReplicatedStorage:WaitForChild("Shared")
++local GunBuild = require(Shared.Util.GunBuild)
+ local GunsmithConfig = require(Shared.Config.GunsmithConfig)
+ local NewGuns = require(Shared.Util.NewGuns)
+ local WeaponConfig = require(Shared.Config.WeaponConfig)
+@@ -60,7 +61,7 @@
+ 	{
+ 		word = "FIRE RATE",
+ 		read = function(gun)
+-			return gun.rpm
++			return GunBuild.rate(gun)
+ 		end,
+ 		say = whole,
+ 	},
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/src/client/UI/Inventory/Grid.lua /tmp/claude-0/s/685061719814/scratchpad/b80/last/screens/tree/src/client/UI/Inventory/Grid.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/src/client/UI/Inventory/Grid.lua	2026-12-28 13:08:46.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/screens/tree/src/client/UI/Inventory/Grid.lua	2026-12-28 13:16:47.233473286 +0000
+@@ -460,7 +460,7 @@
+ 	local at = self.list.CanvasPosition.Y
+ 	local most = math.max(self.list.CanvasSize.Y.Offset - self.tall, 0)
+ 	local low, high = tile.top + tile.tall + 8 - self.tall, math.max(tile.top - 34, 0)
+-	self.list.CanvasPosition = Vector2.new(0, math.clamp(math.clamp(at, low, math.max(high, low)), 0, most))
++	self.list.CanvasPosition = Vector2.new(0, ScaleLayer.scroll(at, low, high, most))
+ end
+ 
+ --[[ Something that has just come: its tile lights up and goes back. A color and not a movement, but under Reduce
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/src/client/UI/Inventory/Own.lua /tmp/claude-0/s/685061719814/scratchpad/b80/last/screens/tree/src/client/UI/Inventory/Own.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/src/client/UI/Inventory/Own.lua	2026-12-28 13:08:46.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/screens/tree/src/client/UI/Inventory/Own.lua	2026-12-28 13:16:47.241491235 +0000
+@@ -191,6 +191,7 @@
+ 	local owned = ownedWeapons()
+ 	local groups, have, total = {}, 0, 0
+ 	local packs: { [string]: any } = {}
++	local passStore = Registry.find("PassController")
+ 	for _, pass in PassConfig.Passes do
+ 		local group = { id = pass.id, title = pass.displayName, pack = true, things = {} }
+ 		packs[pass.id] = group
+@@ -200,12 +201,16 @@
+ 		local group = { id = each.slot, title = each.title, things = {} }
+ 		table.insert(groups, group)
+ 		for _, id in LoadoutConfig.candidates(each.slot, owned) do
+-			total += 1
++			local pass = PassConfig.forWeapon(id)
+ 			if not owned[id] then
++				-- The rest is in the SHOP, and what came with a pass that is off sale is not.
++				if not (pass and passStore) or passStore:isOffered(pass.id) then
++					total += 1
++				end
+ 				continue
+ 			end
++			total += 1
+ 			have += 1
+-			local pass = PassConfig.forWeapon(id)
+ 			local definition: any = WeaponConfig.get(id)
+ 			local gun = SmithStore:gun(id)
+ 			table.insert(if pass then packs[pass.id].things else group.things, {
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/src/client/UI/LoadoutController.lua /tmp/claude-0/s/685061719814/scratchpad/b80/last/screens/tree/src/client/UI/LoadoutController.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/src/client/UI/LoadoutController.lua	2026-12-28 13:08:46.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/screens/tree/src/client/UI/LoadoutController.lua	2026-12-28 13:16:47.250415443 +0000
+@@ -531,7 +531,7 @@
+ 					"%s · %d DMG · %d RPM",
+ 					string.upper(definition.class),
+ 					definition.damage,
+-					math.floor(definition.rpm + 0.5)
++					math.floor(GunBuild.rate(definition) + 0.5)
+ 				)
+ 				else ""
+ 		end
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/src/client/UI/ScaleLayer.lua /tmp/claude-0/s/685061719814/scratchpad/b80/last/screens/tree/src/client/UI/ScaleLayer.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/src/client/UI/ScaleLayer.lua	2026-12-28 13:08:46.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/screens/tree/src/client/UI/ScaleLayer.lua	2026-12-28 13:16:47.225752999 +0000
+@@ -113,4 +113,18 @@
+ 	return UITheme.scaleFor(currentHeight())
+ end
+ 
++--[[ How far a list in a layer has to be scrolled from `at` so that what is wanted is in sight: `low` is the least that
++     brings its foot in, `high` the most that keeps its head, both in the list's own pixels, and `most` its end. Roblox
++     does not say whether CanvasPosition is counted in those or in the pixels of the glass, so what comes out is right
++     by both counts where there is room for that, and by the glass's where there is not. ]]
++function ScaleLayer.scroll(at: number, low: number, high: number, most: number): number
++	local factor = ScaleLayer.getFactor()
++	high = math.max(high, low)
++	local first, last = math.max(low, low * factor), math.min(high, high * factor)
++	if first > last then
++		first, last = low * factor, high * factor
++	end
++	return math.clamp(math.clamp(at, first, last), 0, most * math.max(factor, 1))
++end
++
+ return ScaleLayer
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/src/client/UI/ShopController.lua /tmp/claude-0/s/685061719814/scratchpad/b80/last/screens/tree/src/client/UI/ShopController.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/src/client/UI/ShopController.lua	2026-12-28 13:08:46.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/screens/tree/src/client/UI/ShopController.lua	2026-12-28 13:16:47.252151283 +0000
+@@ -92,6 +92,7 @@
+ local Enums = require(Shared.Enums)
+ local EconomyConfig = require(Shared.Config.EconomyConfig)
+ local GameModeConfig = require(Shared.Config.GameModeConfig)
++local GunBuild = require(Shared.Util.GunBuild)
+ local GunsmithConfig = require(Shared.Config.GunsmithConfig)
+ local NewGuns = require(Shared.Util.NewGuns)
+ local PassConfig = require(Shared.Config.PassConfig)
+@@ -290,6 +291,8 @@
+ 		if perShell > 0 and magSize > 0 then
+ 			return magSize * perShell + value
+ 		end
++	elseif key == "rpm" then
++		return GunBuild.rate(definition)
+ 	elseif key == "damage" and not isMelee(definition) then
+ 		local pellets = tonumber(definition.pellets) or 1
+ 		-- And the blast, which is the weapon where there is one: an RPG-7 said it did 60.
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/src/client/UI/ShopRack.lua /tmp/claude-0/s/685061719814/scratchpad/b80/last/screens/tree/src/client/UI/ShopRack.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/src/client/UI/ShopRack.lua	2026-12-28 13:08:46.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/screens/tree/src/client/UI/ShopRack.lua	2026-12-28 13:16:47.229514325 +0000
+@@ -535,7 +535,7 @@
+ 	local most = math.max(self.list.CanvasSize.Y.Offset - self.height, 0)
+ 	local peek = self.cellHeight * 0.4
+ 	local low, high = cell.top + self.cellHeight + peek - self.height, cell.top - peek
+-	self.list.CanvasPosition = Vector2.new(0, math.clamp(math.clamp(at, low, math.max(high, low)), 0, most))
++	self.list.CanvasPosition = Vector2.new(0, ScaleLayer.scroll(at, low, high, most))
+ end
+ 
+ -- The button of `id`, or the first one there is.
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/src/shared/Util/GunBuild.lua /tmp/claude-0/s/685061719814/scratchpad/b80/last/screens/tree/src/shared/Util/GunBuild.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/src/shared/Util/GunBuild.lua	2026-12-28 13:08:46.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/screens/tree/src/shared/Util/GunBuild.lua	2026-12-28 13:16:47.245453421 +0000
+@@ -224,6 +224,15 @@
+ 	return if byHand(definition) then math.max(own, 1 / CLICKS) else own
+ end
+ 
++--[[ Shots a minute, as a screen says it. A gun with one round in it cannot shoot faster than it is loaded: the
++     Crossbow's own 120 stood over the Lever-Action's 105, and it does forty. ]]
++function GunBuild.rate(definition: WeaponDefinition): number
++	if definition.magSize ~= 1 then
++		return definition.rpm
++	end
++	return math.min(definition.rpm, 60 / math.max(definition.reloadTime + definition.reloadPerShell, 0.01))
++end
++
+ -- Damage a second to one body with the reload counted in, magazine after magazine.
+ function GunBuild.sustained(definition: WeaponDefinition): number
+ 	local shot = definition.damage * definition.pellets
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/tests/rig/scenes/last_screens_lists.luau /tmp/claude-0/s/685061719814/scratchpad/b80/last/screens/tree/tests/rig/scenes/last_screens_lists.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/tests/rig/scenes/last_screens_lists.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/screens/tree/tests/rig/scenes/last_screens_lists.luau	2026-12-28 13:17:12.820909798 +0000
+@@ -0,0 +1,114 @@
++--[[
++	last_screens_lists — three things the lists of guns say and show, with the five new ones in them.
++
++	A gun that is asked for, in the shop or in INVENTORY, is whole on the wall with its name and its price, however
++	far down it hangs and however large the screen is: on a computer the CROSSBOW stood under the glass.
++	What is written as FIRE RATE is what the gun does: one with a single round in it does not shoot faster than it is loaded.
++	"The rest is in the SHOP" counts what is in the shop: not four guns of a pass that is off sale (shop=off).
++]]
++
++local GA = require(moduleAt("shared/Net/Attributes")).Game
++local NewGuns = require(moduleAt("shared/Util/NewGuns"))
++local Economy = require(moduleAt("shared/Config/EconomyConfig"))
++local Pass = require(moduleAt("shared/Config/PassConfig")).Passes[1]
++local GunBuild = require(moduleAt("shared/Util/GunBuild"))
++local Weapons = require(moduleAt("shared/Config/WeaponConfig"))
++
++workspace:SetAttribute(GA.NewGuns, table.concat(NewGuns.Ids, ","))
++guns()
++local owned = {}
++for _, entry in Economy.Catalogue do
++	owned[entry.id] = entry.id ~= "Crossbow"
++end
++menu({
++	dollars = 30000,
++	owned = owned,
++	passes = { [Pass.id] = { owns = false, known = true } },
++	loadouts = {
++		{ Primary = "M24", Secondary = "Magnum357", Melee = "FireAxe" },
++		{ Primary = "UMP45", Secondary = "M1911A1", Melee = "Knife" },
++		{ Primary = "UMP45", Secondary = "M1911A1", Melee = "Knife" },
++	},
++})
++local Shop, Inventory = Registry.find("ShopController"), Registry.find("InventoryController")
++
++local function whole(screen, id: string, where: string)
++	local list
++	for _, each in screen:GetDescendants() do
++		if each:IsA("ScrollingFrame") and ui.shown(each) then
++			local card = each:FindFirstChild(id, true)
++			if card and card:IsA("GuiObject") then
++				list = each
++				local _, y, _, high = absolute(card)
++				local _, top, _, tall = absolute(each)
++				expect(
++					y >= top - 1 and y + high <= top + tall + 1,
++					"%s: %s hangs from %.0f to %.0f and the list goes from %.0f to %.0f",
++					where,
++					id,
++					y,
++					y + high,
++					top,
++					top + tall
++				)
++			end
++		end
++	end
++	expect(list ~= nil, "%s: %s is in a list", where, id)
++end
++
++for _, id in { "Crossbow", "LeverAction", "M24", "P90", "M1AEBR" } do
++	Shop:open("PRIMARY", id)
++	run(1)
++	whole(playerGui.FL_Shop, id, "shop")
++	SHOT("shop_" .. id)
++	Shop:close()
++	run(0.6)
++end
++
++-- ── the fire rate ──
++local function said(gui, text: string): boolean
++	for _, each in gui:GetDescendants() do
++		if each:IsA("TextLabel") and each.Text == text and ui.shown(each) then
++			return true
++		end
++	end
++	return false
++end
++expect(GunBuild.rate(Weapons.get("Crossbow") :: any) == 40, "a bolt every second and a half is forty a minute")
++expect(GunBuild.rate(Weapons.get("LeverAction") :: any) == 105, "a gun with a magazine keeps its own")
++Shop:open("PRIMARY", "Crossbow")
++run(1)
++expect(said(playerGui.FL_Shop, "40") and not said(playerGui.FL_Shop, "120"), "the shop: FIRE RATE 40")
++Shop:close()
++run(0.6)
++local Bench = Registry.find("GunsmithController")
++Bench:open("Crossbow")
++run(2.5)
++expect(said(playerGui.FL_Gunsmith, "40") and not said(playerGui.FL_Gunsmith, "120"), "the bench: FIRE RATE 40")
++Bench:close()
++run(1.5)
++
++-- ── what is in the shop ──
++Inventory:open("Weapons")
++run(1.2)
++whole(playerGui.FL_Inventory, "M24", "inventory")
++SHOT("inventory")
++local off = CFG.extra.shop == "off"
++local have, all = 0, 0
++for _, each in playerGui.FL_Inventory:GetDescendants() do
++	if each:IsA("TextLabel") then
++		local a, b = string.match(each.Text, "^(%d+) of (%d+)%. The rest")
++		if a then
++			have, all = tonumber(a) :: number, tonumber(b) :: number
++		end
++	end
++end
++expect(have > 30, "the line under the guns is there (%d of %d)", have, all)
++expect(
++	all - have == (if off then 1 else 5),
++	"%d are still in the shop: the crossbow%s",
++	all - have,
++	if off then "" else " and the four of the pass"
++)
++Inventory:close()
