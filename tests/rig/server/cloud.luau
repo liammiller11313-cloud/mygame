@@ -27,6 +27,7 @@ return function(core: any)
 		reserved = 0,
 		passes = {} :: { [number]: { [number]: boolean } }, -- userId -> passId -> owned
 		marketDown = false,
+		passDelay = 0.15, -- seconds Roblox takes to say whether somebody owns a pass
 		buys = true, -- what a player answers to a purchase prompt
 		prompts = {} :: { any },
 		badges = {} :: { [number]: { [number]: boolean } }, -- userId -> badgeId
@@ -546,12 +547,14 @@ return function(core: any)
 
 	-- ── MarketplaceService ──────────────────────────────────────────────────
 
+	-- (The answer is what it was when it was asked for, however long it is on its way.)
 	local function owns(_, userId, passId)
-		S.sleep(0.15)
+		local answer = X.passes[userId] ~= nil and X.passes[userId][passId] == true
+		S.sleep(X.passDelay)
 		if down(X.marketDown) then
 			error("MarketplaceService: HTTP 429 (Too Many Requests)", 0)
 		end
-		return X.passes[userId] ~= nil and X.passes[userId][passId] == true
+		return answer
 	end
 	function X.give(userId: number, passId: number)
 		X.passes[userId] = X.passes[userId] or {}

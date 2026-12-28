@@ -2059,6 +2059,23 @@ model is **dressing** on it, the map's own or the one that comes with the game w
 no map has any. A missing model is not a failure and is not warned about, and it
 never changes how a throw flies or bounces.
 
+### `Combat/FlameService.lua` → `"FlameService"`
+```lua
+FlameService:clearAll()   -- every flame out at once: the end of a round
+```
+The small flames of the LAMPLIGHTER and the flare of the Flare Gun, from the shot until they are out. `BallisticsService` has
+checked the shot like every other (who holds it, how fast, how many are left), and this file decides the rest: one part in the
+air with half its weight, stuck by a weld to what it met, eight seconds, and what comes within its reach catches fire through
+`InfectedService:ignite`, whose damage and whose kill count for whoever tossed it. It is a small fire: with `flame.lights` it goes out by
+itself that long after the last flame (a molotov's burns until the body falls, and is never shortened by one of these). Three have caught fire at one flame and it is
+used up. Fourteen a player and thirty in all: with one more, the oldest goes out. A flame whose wall breaks falls on, one in water
+hisses out, one on a body goes with the body, and all of somebody's go when they leave.
+
+What a client gets is the part with its tag and its attributes (`Attributes.FlameTag`, `Attributes.Flame`): where it is, whose, on
+what, which way is out. The light, the fire and the sounds are drawn from those (`Effects/LampFlames`), and nothing a
+client says about a flame is heard. The rocket of the FOURTH OF JULY is a round of `BallisticsService` like the RPG's, with a
+smaller blast; where it bursts, `Remotes.Event.FireworkBurst` says which of the five fireworks it is.
+
 ### `Round/TestSwitches.lua` → `"TestSwitches"`
 ```lua
 TestSwitches:debugTest(value: string): string   -- the FL_DebugTest listener; "done" | "queued" | "refused"
@@ -2570,6 +2587,10 @@ worn or not, and no screen is told of it.
 (`Util/NewGuns`). While it is not, what somebody owns, has killed and carries of them waits in `profile.arms`, and goes into the
 record under its own name all the same. A server of an older build would drop it there, so it is in the second copy as well
 (`armsOf`). `tests/rig/worlds/newguns_worlds.py` plays that through, with a server of alpha 79z in between.
+
+The two of `Guns-7.glb` go the same way under a name of their own, `arms7`: a server of alpha 80a or 80b knows `arms` and
+would throw out of it what it has never heard of, and carries `arms7` along unread. With it goes who has their passes, for the minute
+in which Roblox does not answer (`grants`). `tests/rig/worlds/special_worlds.py` plays it with both of those builds.
 
 `tests/rig/worlds/saving_worlds.py` plays all of this through with the real code of alpha 74, 75, 76 and 79z on
 one DataStore. `scripts/economy.py` holds the prices against an hour a day: the first card in the first evenings, and

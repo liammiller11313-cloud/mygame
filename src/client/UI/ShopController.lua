@@ -386,7 +386,7 @@ end
 -- The passes there are to look at: not one that is off sale, unless it is theirs.
 local function offeredPasses(): { any }
 	local store, out = passes(), {}
-	for _, pass in PassConfig.Passes do
+	for _, pass in PassConfig.all() do
 		if not store or store:isOffered(pass.id) then
 			table.insert(out, pass)
 		end
@@ -409,6 +409,12 @@ end
      share an id space by not overlapping. ]]
 local function selectedPass(): any
 	return PassConfig.get(state.selected)
+end
+
+-- The gun a row stands for: itself, or the one its pass is for. A pass for several stands for none.
+local function gunOf(itemId: string): string
+	local pass = PassConfig.get(itemId)
+	return if pass and pass.weapon then pass.weapon else itemId
 end
 
 --[[
@@ -490,7 +496,7 @@ end
      the only thing on the rack that changes after it is hung. ]]
 local function statusOf(entry: any): ShopRack.Status
 	if isYours(entry.id) then
-		local carried = isCarried(entry.id)
+		local carried = isCarried(gunOf(entry.id))
 		return { text = if carried then "CARRIED" else "YOURS", stamp = true, bright = carried }
 	end
 	--[[ A pass asks a different question of a different currency, and its
@@ -718,7 +724,7 @@ local function refreshPrice()
 	local price = EconomyConfig.priceOf(state.selected)
 	local passStore = passes()
 	local text = if pass
-		then (if passStore then passStore:priceText(pass.id) else PassConfig.format(pass.robux))
+		then (if passStore then passStore:priceText(pass.id) else "ROBUX")
 		elseif price == nil then "SOON"
 		elseif price <= 0 then "FREE"
 		else EconomyConfig.format(price)
@@ -730,7 +736,7 @@ local function refreshPrice()
 		and not store:isPending(state.selected)
 	tag:set(text, if far then "far" else "plain")
 	tag:show(not yours)
-	local carried = isCarried(state.selected)
+	local carried = isCarried(gunOf(state.selected))
 	stamp:set(if carried then "CARRIED" else "YOURS", true)
 	stamp:show(yours)
 end
@@ -769,6 +775,16 @@ local function refreshBuy()
 		--[[ Robux, so nothing here consults the Dollars balance: Roblox decides
 		     whether they can afford it, on its own prompt, with its own money. ]]
 		local text, _, pressable = passStatus(pass)
+		local owned = profile()
+		if pass.weapon and isYours(pass.id) and owned and owned:isReady() and owned:owns(pass.weapon) then
+			-- One weapon, and theirs: it is taken from here like any other.
+			if isCarried(pass.weapon) then
+				drawButton("YOU CARRY THIS", "quiet")
+			else
+				drawButton("CARRY THIS", "go")
+			end
+			return
+		end
 		drawButton(if pressable then "BUY" else text, if pressable then "go" else "quiet")
 		return
 	end
@@ -854,8 +870,9 @@ local function refresh()
 	refreshShells()
 end
 
---[[ Lays `itemId` under the lamp. A pass has no gun: its picture lies there
-     instead, and what it gives you stands where the numbers would. ]]
+--[[ Lays `itemId` under the lamp. A pass for several weapons has no gun: its picture lies there
+     instead. One for a single weapon is that weapon, turning like any other. What it gives you
+     stands where the numbers would. ]]
 local function select(itemId: string)
 	local pass = PassConfig.get(itemId)
 	local entry = EconomyConfig.get(itemId)
@@ -870,19 +887,26 @@ local function select(itemId: string)
 	end
 	state.selected = itemId
 
-	ui.pass.Visible = pass ~= nil
+	ui.pass.Visible = pass ~= nil and pass.weapon == nil
 	ui.grants.Visible = pass ~= nil
-	preview.frame.Visible = pass == nil
+	preview.frame.Visible = pass == nil or pass.weapon ~= nil
 	local definition = WeaponConfig.get(itemId)
 	if pass then
-		preview:setWeapon(nil)
-		ui.pass.Image = pass.image
+		preview:setWeapon(pass.weapon)
 		--[[ A pass whose art does not load is a blank square over a real name, a
 		     real price and a working button — which looks deliberate enough that
 		     nobody would ever report it, on the one screen in the game that asks
 		     for money. ImageCheck says so in the output once per id. ]]
-		ImageCheck.verify(pass.image, string.format("the %s pass image", pass.displayName))
-		ui.grants.Text = "• " .. table.concat(pass.grants, "\n• ")
+		if pass.weapon then
+			-- What it does, in sentences, which the list's one line each has no room for.
+			ui.grants.Text = table.concat(pass.grants, "\n")
+		else
+			ui.pass.Image = pass.image
+			ImageCheck.verify(pass.image, string.format("the %s pass image", pass.displayName))
+			ui.grants.Text = "• " .. table.concat(pass.grants, "\n• ")
+		end
+		ui.grants.TextWrapped = pass.weapon ~= nil
+		ui.grants.TextSize = if pass.weapon and ui.compact then TEXT.Small else TEXT.Body
 		ui.name.Text = pass.displayName
 		ui.class.Text = if ui.compact then "GAME PASS" else pass.blurb
 		refreshOutline(true)
@@ -1064,6 +1088,11 @@ local function attemptBuy()
 		     unavailable" dialog. See PassService. ]]
 		if passStore and not passStore:owns(pass.id) and passStore:promptPurchase(pass.id) then
 			UiSound.play(AudioConfig.UI.MenuConfirm)
+		elseif pass.weapon and isYours(pass.id) then
+			local owned = profile()
+			if owned and owned:isReady() and owned:owns(pass.weapon) then
+				carry(pass.weapon)
+			end
 		end
 		return
 	end
@@ -1548,7 +1577,7 @@ function ShopController:lying(): any
 		id = id,
 		pass = selectedPass() ~= nil,
 		yours = isYours(id),
-		carried = isCarried(id),
+		carried = isCarried(gunOf(id)),
 		buying = store ~= nil and store:isPending(),
 		affordable = store ~= nil and EconomyConfig.get(id) ~= nil and store:canAfford(id),
 		wanted = store ~= nil and store:getGoal() == id,
@@ -1693,7 +1722,7 @@ function ShopController:start()
 			end
 			return passStore:isKnown(id) == true
 		end
-		for _, pass in PassConfig.Passes do
+		for _, pass in PassConfig.all() do
 			ownedBefore[pass.id] = passStore:owns(pass.id)
 			knownBefore[pass.id] = isKnown(pass.id)
 		end
@@ -1701,7 +1730,7 @@ function ShopController:start()
 		trove:add(passStore.changed:connect(function()
 			local bought = false
 			local boughtSelected = false
-			for _, pass in PassConfig.Passes do
+			for _, pass in PassConfig.all() do
 				local now = passStore:owns(pass.id)
 				if now and knownBefore[pass.id] and not ownedBefore[pass.id] then
 					bought = true
@@ -1723,7 +1752,7 @@ function ShopController:start()
 			--[[ One that turned out to be off sale leaves the wall, and one that
 			     turned out to be theirs comes back to it. The tabs with it. ]]
 			local hung = 0
-			for _, pass in PassConfig.Passes do
+			for _, pass in PassConfig.all() do
 				hung += if rack.byId[pass.id] then 1 else 0
 			end
 			if state.category == PASS_CATEGORY and hung ~= #offeredPasses() then

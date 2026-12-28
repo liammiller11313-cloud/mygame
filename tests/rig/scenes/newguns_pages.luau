@@ -10,9 +10,16 @@ local GA = require(moduleAt("shared/Net/Attributes")).Game
 local Economy = require(moduleAt("shared/Config/EconomyConfig"))
 local Weapons = require(moduleAt("shared/Config/WeaponConfig"))
 local NewGuns = require(moduleAt("shared/Util/NewGuns"))
-local ALL = table.concat(NewGuns.Ids, ",")
-local NAMES = {}
+-- (Not the two that come out of a game pass: special_pages has those.)
+local FIVE = {}
 for _, id in NewGuns.Ids do
+	if not Weapons.Definitions[id].passOnly then
+		table.insert(FIVE, id)
+	end
+end
+local ALL = table.concat(FIVE, ",")
+local NAMES = {}
+for _, id in FIVE do
 	NAMES[string.upper(Weapons.Definitions[id].displayName)] = id
 end
 
@@ -138,7 +145,7 @@ W:SetAttribute(GA.NewGuns, ALL)
 run(0.5)
 expect(profile:getLoadout(1).Primary == "LeverAction", "then the %s", profile:getLoadout(1).Primary)
 local all = pages("all")
-for _, id in NewGuns.Ids do
+for _, id in FIVE do
 	local where = if Weapons.get(id).slot == "Primary" then "shop_primary" else "shop_secondary"
 	expect(all[where][id], "%s is in the shop: %s", id, list(all[where]))
 end

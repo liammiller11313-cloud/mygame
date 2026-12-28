@@ -176,6 +176,56 @@ local MAKER = {
 	end,
 }
 
+--[[ A weapon that is a game pass by itself. Twice as wide as the others, turning as it does in the shop, and
+     beside its name stands what it does. ]]
+local TURNING = {
+	size = function(wide: number, compact: boolean): (number, number)
+		return math.min(if compact then 250 else 300, wide), if compact then 128 else 168
+	end,
+	build = function(tile: any)
+		local face = tile.face
+		local board = Widgets.frame(face, "Board", BOARD, 0.35)
+		Widgets.round(board, 4)
+		tile.board = board
+		tile.name = Widgets.label(face, "Name", FONT.Heading, 18, SMITH.Ink)
+		tile.name.TextTruncate = Enum.TextTruncate.AtEnd
+		tile.line = Widgets.label(face, "Line", FONT.Body, 13, SMITH.InkSoft)
+		tile.line.TextWrapped = true
+		tile.line.TextYAlignment = Enum.TextYAlignment.Top
+		tile.kits = Widgets.label(face, "Kits", FONT.Body, 13, SMITH.Better:Lerp(SMITH.Ink, 0.35))
+		tile.kits.TextXAlignment = Enum.TextXAlignment.Right
+	end,
+	paint = function(tile: any, thing: any, across: number, tall: number, compact: boolean)
+		local foot = if compact then 56 else 60
+		tile.board.Position = UDim2.fromOffset(4, 4)
+		tile.board.Size = UDim2.fromOffset(across - 8, tall - foot - 4)
+		local kits = kitsText(thing.kits)
+		local room = if kits ~= "" then ShopTag.width(kits, 13, FONT.Body) + 8 else 0
+		tile.name.Text = thing.name
+		tile.name.Position = UDim2.fromOffset(8, tall - foot + 2)
+		tile.name.Size = UDim2.fromOffset(across - 16 - room, 20)
+		ShopTag.fit(tile.name, across - 16 - room, if compact then 16 else 18, 12)
+		tile.kits.Text = kits
+		tile.kits.Position = UDim2.fromOffset(across - 8 - room, tall - foot + 4)
+		tile.kits.Size = UDim2.fromOffset(room, 18)
+		tile.line.Text = if thing.does then thing.does[1] else thing.class
+		tile.line.Position = UDim2.fromOffset(8, tall - foot + 23)
+		tile.line.Size = UDim2.fromOffset(across - 16, foot - 24)
+	end,
+	picture = function(tile: any, on: boolean)
+		if tile.turns then
+			tile.turns:destroy()
+			tile.turns = nil
+		end
+		if on and WeaponPreview.hasModel(tile.thing.id) then
+			local turns = WeaponPreview.new(tile.board, "Turning", true)
+			turns.frame.Size = UDim2.fromScale(1, 1)
+			turns:setWeapon(tile.thing.id)
+			tile.turns = turns
+		end
+	end,
+}
+
 -- ── the page ────────────────────────────────────────────────────────────────
 
 local Weapons = {}
@@ -195,7 +245,7 @@ function Weapons.new(host: Instance, trove: any, context: any)
 					title = group.title,
 					note = if group.pack then "YOURS FOR GOOD." else nil,
 					things = group.things,
-					maker = MAKER,
+					maker = if group.turning then TURNING else MAKER,
 				})
 			end
 			table.insert(sections, {
@@ -227,7 +277,9 @@ function Weapons.new(host: Instance, trove: any, context: any)
 			if parts ~= "" then
 				table.insert(words, parts)
 			end
-			if thing.pack then
+			if thing.does then
+				table.insert(words, table.concat(thing.does, " "))
+			elseif thing.pack then
 				table.insert(words, "YOURS FOR GOOD")
 			end
 			if #words == 0 then

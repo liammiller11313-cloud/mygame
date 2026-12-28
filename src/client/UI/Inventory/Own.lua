@@ -151,7 +151,7 @@ end
 -- Every gun that is theirs. A pass's are in it as soon as the pass is known, whichever of the two comes first.
 local function ownedWeapons(): { [string]: boolean }
 	local owned = table.clone(tableOf(ask("ProfileController", "getOwned")))
-	for _, pass in PassConfig.Passes do
+	for _, pass in PassConfig.all() do
 		if hasPass(pass) then
 			for _, id in pass.grantsWeapons do
 				owned[id] = true
@@ -192,11 +192,18 @@ function Own.weapons(): ({ any }, number, number)
 	local groups, have, total = {}, 0, 0
 	local packs: { [string]: any } = {}
 	local passStore = Registry.find("PassController")
-	for _, pass in PassConfig.Passes do
+	-- (A pass for one weapon has that weapon's name, which stands on it: all of those are one group.)
+	local alone = { id = "Passes", title = "GAME PASSES", pack = true, turning = true, things = {} }
+	for _, pass in PassConfig.all() do
+		if pass.weapon then
+			packs[pass.id] = alone
+			continue
+		end
 		local group = { id = pass.id, title = pass.displayName, pack = true, things = {} }
 		packs[pass.id] = group
 		table.insert(groups, group)
 	end
+	table.insert(groups, 1, alone)
 	for _, each in SLOTS do
 		local group = { id = each.slot, title = each.title, things = {} }
 		table.insert(groups, group)
@@ -226,6 +233,8 @@ function Own.weapons(): ({ any }, number, number)
 				paint = GunsmithConfig.Paints[(gun.build :: any).paint or ""],
 				kits = kitsWith(each.slot, id),
 				pack = pass ~= nil,
+				-- What it does, where no numbers say it: a gun out of a pass of its own.
+				does = if pass and pass.weapon then pass.grants else nil,
 				have = true,
 			})
 		end
@@ -710,7 +719,7 @@ local function onProgress()
 end
 
 local function onPasses()
-	for _, pass in PassConfig.Passes do
+	for _, pass in PassConfig.all() do
 		local was = state.passes[pass.id]
 		local now = { owns = hasPass(pass), known = ask("PassController", "isKnown", pass.id) == true }
 		state.passes[pass.id] = now

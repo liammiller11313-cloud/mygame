@@ -23,9 +23,19 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AmmoConfig = require(Shared.Config.AmmoConfig)
 local Enums = require(Shared.Enums)
+local GunPieces = require(Shared.Util.GunPieces)
 local ModelFacing = require(Shared.Util.ModelFacing)
 
 local Warhead = {}
+
+--[[ A launcher whose round is a piece with a name (Util/GunPieces) is not guessed at, and one that shows
+     nothing of what it fires has none to look for. ]]
+local PIECE: { [string]: string } = table.freeze({
+	[Enums.Weapon.FourthOfJuly] = GunPieces.Magazine,
+})
+local NONE: { [string]: boolean } = table.freeze({
+	[Enums.Weapon.Lamplighter] = true,
+})
 
 -- How much greener than red and than blue it has to be. And brighter than black, which is no color.
 local GREENER, DARKEST = 1.18, 0.12
@@ -51,8 +61,32 @@ local function isSeen(part: BasePart): boolean
 end
 
 --[[ The seat of `model`, whose barrel is -Z of `frame` and whose top is +Y. `only` says which of its
-     parts are the gun. Nil for one with nothing in it anybody could see. ]]
-function Warhead.seatOf(model: Model, frame: CFrame, only: ((part: BasePart) -> boolean)?): Seat?
+     parts are the gun. Nil for one with nothing in it anybody could see, and for `weaponId`s that never have. ]]
+function Warhead.seatOf(
+	model: Model,
+	frame: CFrame,
+	only: ((part: BasePart) -> boolean)?,
+	weaponId: string?
+): Seat?
+	if weaponId and NONE[weaponId] then
+		return nil
+	end
+	local piece = if weaponId then PIECE[weaponId] else nil
+	if piece then
+		local named: { BasePart } = {}
+		for _, part in model:GetDescendants() do
+			if part:IsA("BasePart") and part:GetAttribute(GunPieces.Attribute) == piece then
+				table.insert(named, part)
+			end
+		end
+		if #named == 0 then
+			return nil
+		end
+		local from, to = ModelFacing.extents(model, frame, function(part: BasePart)
+			return table.find(named, part) ~= nil
+		end)
+		return { at = frame * CFrame.new((from + to) / 2), long = to.Z - from.Z, own = named }
+	end
 	local function counts(part: BasePart): boolean
 		return isSeen(part) and (only == nil or only(part))
 	end
@@ -153,7 +187,7 @@ end
      are welded together: what is put in is one of them from then on. ]]
 function Warhead.dress(model: Model, weaponId: string)
 	local reading = ModelFacing.read(model)
-	local seat = if reading then Warhead.seatOf(model, reading.frame) else nil
+	local seat = if reading then Warhead.seatOf(model, reading.frame, nil, weaponId) else nil
 	if not seat then
 		return
 	end

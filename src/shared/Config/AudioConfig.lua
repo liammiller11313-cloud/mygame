@@ -405,6 +405,19 @@ local ID = table.freeze({
 	ElectricSpark = "rbxassetid://122898241692939",
 	MonsterGrunt = "rbxassetid://74345827316248",
 	SyringeInjection = "rbxassetid://134336387334491",
+	--[[ The two weapons out of a game pass (28 December 2026). None of these has a recording of its own yet: each
+	     is one from further up, played higher, lower or shorter (AudioConfig.Special and both of their
+	     WeaponVoice rows). A recording of its own goes here, and then its pitch in that row back to 1. ]]
+	LampToss = "rbxassetid://129504465599355", -- FlamethrowerBurst
+	LampStick = "rbxassetid://129504465599355", -- FlamethrowerBurst
+	LampBottle = "rbxassetid://716565345", -- Wrench
+	LampGas = "rbxassetid://108173766941619", -- SteamRelease
+	LampLit = "rbxassetid://129504465599355", -- FlamethrowerBurst
+	LampOut = "rbxassetid://108173766941619", -- SteamRelease
+	RocketLaunch = "rbxassetid://96244200731726", -- RpgLaunch
+	RocketWhistle = "rbxassetid://9119012432", -- DrillSpinUp
+	FireworkBurst = "rbxassetid://138533090376585", -- ExplosionBlast
+	FireworkCrackle = "rbxassetid://122898241692939", -- ElectricSpark
 })
 
 AudioConfig.Id = ID
@@ -463,6 +476,10 @@ AudioConfig.WeaponFire = {
 	     weapon, and a budget of 2 means the ones that would have stacked are
 	     dropped instead of turning into a wall. ]]
 	[Enums.Weapon.Flamethrower] = sound(ID.FlamethrowerBurst, 0.38, 0.96, 1.04, 120, 2),
+	-- One small flame at a time: a puff, higher than the flamethrower's and gone at once.
+	[Enums.Weapon.Lamplighter] = trimmed(sound(ID.LampToss, 0.34, 1.3, 1.42, 110, 3), 0.42, 0.25),
+	-- Half of the RPG's, and lighter: what leaves is a stick with a paper head.
+	[Enums.Weapon.FourthOfJuly] = trimmed(sound(ID.RocketLaunch, 0.62, 1.22, 1.3, 380, 4), 1.5, 0.7),
 	--[[ Loud, high and carrying. The opposite mix to the flamethrower above it
 	     for the same reason the weapons are opposites: this fires under three
 	     times a second, so each one IS the sound of the weapon rather than a
@@ -832,6 +849,21 @@ AudioConfig.WeaponVoice = {
 		MagIn = trimmed(sound(ID.ShotgunShell, 0.4, 1.12, 1.2, 45, 2), SHELL_IN, SHELL_IN_FADE),
 		DryFire = sound(ID.DryFire, 0.5, 0.86, 0.92, 40, 3),
 	},
+	--[[ The Lamplighter. Its bottle is unscrewed and another one screwed in, the valve hisses, and the lantern
+	     lights with a pop: nothing on it clacks like a magazine. ]]
+	[Enums.Weapon.Lamplighter] = {
+		Unscrewed = trimmed(sound(ID.LampBottle, 0.32, 0.86, 0.92, 45, 2), 0.5, 0.2),
+		MagIn = trimmed(sound(ID.LampBottle, 0.4, 0.98, 1.04, 45, 2), 0.6, 0.2),
+		Gas = trimmed(sound(ID.LampGas, 0.24, 1.35, 1.42, 45, 2), 0.5, 0.25),
+		Lit = trimmed(sound(ID.LampLit, 0.42, 1.05, 1.12, 60, 3), 0.5, 0.3),
+		DryFire = trimmed(sound(ID.LampGas, 0.14, 1.7, 1.8, 35, 2), 0.22, 0.12),
+	},
+	-- The Fourth of July: a rocket out of its strap, and down the tube.
+	[Enums.Weapon.FourthOfJuly] = {
+		Taken = sound(ID.MeleeDraw, 0.3, 0.88, 0.94, 40, 2),
+		MagIn = trimmed(sound(ID.ShotgunShell, 0.55, 0.74, 0.8, 60, 2), SHELL_IN, SHELL_IN_FADE),
+		DryFire = sound(ID.DryFire, 0.6, 0.82, 0.88, 40, 3),
+	},
 	[Enums.Weapon.TeslaRifle] = {
 		--[[ The capacitor spooling, on the first shot of a burst. See
 		     WeaponConfig's spinUp: this plays at the instant the trigger goes
@@ -1023,6 +1055,18 @@ AudioConfig.LootRoom = {
 		sound(ID.TeslaArc, 0.14, 1.16, 1.26, 36, 1)
 	),
 }
+
+--[[ What is heard of the two weapons out of a game pass away from the gun itself, by the names Effects/LampFlames
+     and Effects/Fireworks ask for them. This screen plays them, where they are seen. The blast of a firework is
+     the server's, as every blast (AudioConfig.Explosion): `FireworkBurst` is the crack on top of it. ]]
+AudioConfig.Special = {
+	-- A flame takes hold of what it hit, and one that water puts out.
+	LampStick = trimmed(sound(ID.LampStick, 0.26, 0.82, 0.94, 70, 1), 0.4, 0.25),
+	LampOut = trimmed(sound(ID.LampOut, 0.24, 1.5, 1.65, 50, 1), 0.45, 0.3),
+	RocketWhistle = trimmed(sound(ID.RocketWhistle, 0.34, 1.75, 1.9, 260, 3), 1.4, 0.3),
+	FireworkBurst = trimmed(sound(ID.FireworkBurst, 0.5, 1.42, 1.55, 460, 4), 1.4, 0.8),
+	FireworkCrackle = trimmed(sound(ID.FireworkCrackle, 0.36, 1.25, 1.5, 240, 2), 0.55, 0.25),
+} :: { [string]: SoundDefinition }
 
 AudioConfig.WeaponReload = {
 	--[[ A recording each. They were one sample at three pitches. The bands are narrow, because
@@ -1272,6 +1316,7 @@ end
      place of that (Util/ShotSound). ]]
 AudioConfig.QuietByItself = table.freeze({
 	[Enums.Weapon.Crossbow] = true,
+	[Enums.Weapon.Lamplighter] = true,
 }) :: { [string]: boolean }
 
 local MELEE_IMPACT_KIND: { [string]: string } = {

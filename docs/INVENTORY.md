@@ -20,6 +20,10 @@ not there, and the rest is.
 | BADGES | EARNED and STILL TO GET, each with its sentence | pin it to the first, second or third place of your name card |
 | RECORDS | your last eight rounds, and ALL TIME, which is CAREER's service record on paper | read |
 
+A weapon that is a game pass (the LAMPLIGHTER and the FOURTH OF JULY) has a wider tile, under GAME PASSES on top of the page.
+Its model turns in it, and under the name stands what it does, in the words the shop has (`grants` in `Config/PassConfig`).
+There is no level and no paint on it, because it does not go on the workbench.
+
 ## What lies on THE STREET
 
 - **FLASHLIGHT** is one more shelf on COSMETICS: the color of your own light. It is there for somebody who has one, and for everybody

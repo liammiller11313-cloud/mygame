@@ -132,6 +132,11 @@ end
 
 -- ── what hangs where ────────────────────────────────────────────────────────
 
+-- The weapon a cell is drawn as: a game pass for one is hung as that one (PassConfig, `weapon`).
+local function gunOf(entry: any): string
+	return entry.weapon or entry.id
+end
+
 local function groupsOf(entries: { any }): { any }
 	local by: { [string]: any } = {}
 	local out = {}
@@ -141,6 +146,7 @@ local function groupsOf(entries: { any }): { any }
 	end
 	for _, entry in entries do
 		local definition = WeaponConfig.get(entry.id)
+		-- (What is sold for Robux has no kind of its own there: PASSES is three things and needs no signs.)
 		local kind = if definition then known[definition.class] or OTHER else OTHER
 		local group = by[kind.sign]
 		if not group then
@@ -323,10 +329,10 @@ local function placeCell(self: any, cell: any, column: number, y: number, across
 		cell.art.Position = UDim2.fromOffset(GAP * 1.5, 6)
 		cell.art.Size = UDim2.fromOffset(wide, tall)
 	else
-		local definition = WeaponConfig.get(cell.entry.id)
+		local definition = WeaponConfig.get(gunOf(cell.entry))
 		local outline = GunOutline.build(
 			cell.button,
-			cell.entry.id,
+			gunOf(cell.entry),
 			if definition then definition.class else nil,
 			wide,
 			tall
@@ -364,8 +370,9 @@ local function makeOne(self: any): boolean
 	for _, cell in self.cells do
 		if not cell.tried and not cell.art and onScreen(self, cell) then
 			cell.tried = true
-			local definition = WeaponConfig.get(cell.entry.id)
-			if definition and not cell.entry.soon and WeaponPreview.hasModel(cell.entry.id) then
+			local gun = gunOf(cell.entry)
+			local definition = WeaponConfig.get(gun)
+			if definition and not cell.entry.soon and WeaponPreview.hasModel(gun) then
 				local icon = ItemIcon.new(cell.button, "Picture")
 				-- The rack has a plate of its own, with a light of its own.
 				icon.plate.BackgroundTransparency = 1
@@ -373,7 +380,7 @@ local function makeOne(self: any): boolean
 				icon.holder.Position = UDim2.fromOffset(GAP * 1.5, 6)
 				icon.holder.Size = UDim2.fromOffset(cell.across - GAP * 3, cell.foot - 10)
 				cell.icon = icon
-				icon:set(cell.entry.id, definition.slot)
+				icon:set(gun, definition.slot)
 				dress(self, cell)
 				return true
 			end

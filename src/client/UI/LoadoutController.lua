@@ -691,12 +691,14 @@ local function buildPickRow(slot: string, weaponId: string, index: number)
 	status.TextXAlignment = Enum.TextXAlignment.Right
 	if owned then
 		local current = editing()[slot] == weaponId
-		status.Text = if current then "EQUIPPED" elseif pass then "YOUR PACK" else ""
+		status.Text = if current
+			then "EQUIPPED"
+			elseif pass then (if pass.weapon then "YOUR PASS" else "YOUR PACK")
+			else ""
 		status.TextColor3 = if current then COLOR.Accent else COLOR.TextDim
 	elseif pass then
 		local passStore = Registry.find("PassController")
-		status.Text = "PASS · "
-			.. (if passStore then passStore:priceText(pass.id) else PassConfig.format(pass.robux))
+		status.Text = "PASS · " .. (if passStore then passStore:priceText(pass.id) else "ROBUX")
 	else
 		status.Text = if price then "LOCKED · " .. EconomyConfig.format(price) else "LOCKED"
 	end

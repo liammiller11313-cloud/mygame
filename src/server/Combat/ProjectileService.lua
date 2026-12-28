@@ -56,6 +56,7 @@
 	the framerate two waves later.
 ]]
 
+local CollectionService = game:GetService("CollectionService")
 local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -392,6 +393,8 @@ ProjectileService._live = {} :: { any }
 ProjectileService._fires = {} :: { any }
 ProjectileService._zones = {} :: { any }
 ProjectileService._lastThrow = {} :: { [Player]: number }
+-- How many fireworks each of them has sent up: every one looks different from the one before.
+ProjectileService._fireworks = {} :: { [Player]: number }
 ProjectileService._zoneAccumulator = 0
 
 -- ════════════════════════════════════════════════════════════════════════════
@@ -537,6 +540,7 @@ function ProjectileService:start()
 
 	self._trove:connect(Players.PlayerRemoving, function(player: Player)
 		self._lastThrow[player] = nil
+		self._fireworks[player] = nil
 	end)
 
 	--[[ The round's fire goes out with the round. clearAll existed and nothing
@@ -780,6 +784,15 @@ function ProjectileService:launch(
 	]]
 	local muzzle = origin + unit * ROUND_SPAWN_AHEAD
 
+	-- One that is a firework says which one it will be, and the client draws it, in the air and after.
+	local definition = WeaponConfig.get(weaponId)
+	local look: number? = nil
+	if definition and definition.firework then
+		local sent = self._fireworks[owner] or 0
+		self._fireworks[owner] = sent + 1
+		look = sent % definition.firework + 1
+	end
+
 	local body = Instance.new("Part")
 	body.Name = "FL_Round_" .. weaponId
 	body.Size = spec.size
@@ -832,8 +845,14 @@ function ProjectileService:launch(
 			)
 		end
 	end
-	if not dressing and factory and typeof(factory.buildWeaponModel) == "function" then
+	if not dressing and not look and factory and typeof(factory.buildWeaponModel) == "function" then
 		dressing = factory:buildWeaponModel(weaponId .. "Round")
+	end
+	if look then
+		body.Transparency = 1
+		body:SetAttribute(Attributes.Firework.Look, look)
+		body:SetAttribute(Attributes.Firework.By, owner.UserId)
+		CollectionService:AddTag(body, Attributes.FireworkTag)
 	end
 	if dressing then
 		body.Transparency = 1
@@ -904,7 +923,7 @@ function ProjectileService:launch(
 		     no map family and no inventory slot, and borrowing an id would make it
 		     look like one to every tool that reads them. `rocket` is what it is,
 		     and _detonate branches on that first. ]]
-		rocket = { weaponId = weaponId, radius = radius, damage = damage, contact = contact },
+		rocket = { weaponId = weaponId, radius = radius, damage = damage, contact = contact, look = look },
 		owner = owner,
 		body = body,
 		light = nil,
@@ -1249,7 +1268,15 @@ function ProjectileService:_detonate(record: any, index: number, position: Vecto
 				return
 			end
 		else
-			self:detonate(owner, position, rocket.radius, rocket.damage, rocket.weaponId)
+			local burst = if rocket.look
+				then {
+					position = position,
+					normal = if hit then hit.Normal else nil,
+					look = rocket.look,
+					inAir = hit == nil,
+				}
+				else nil
+			self:detonate(owner, position, rocket.radius, rocket.damage, rocket.weaponId, burst)
 		end
 		--[[ And the shove, for a launcher that has one.
 
@@ -1540,13 +1567,17 @@ end
 	eighty studs away already differ by the falloff below; making a big explosion
 	also shake harder per stud would mean the two weapons taught the player
 	different things about the same distance.
+
+	`burst` is a firework's (the FireworkBurst remote has its fields): it is sent to everybody instead of
+	the flash, and nothing else about the blast is different.
 ]]
 function ProjectileService:detonate(
 	owner: Player?,
 	position: Vector3,
 	radius: number,
 	damage: number,
-	weaponId: string
+	weaponId: string,
+	burst: any?
 )
 	if typeof(position) ~= "Vector3" or typeof(radius) ~= "number" or typeof(damage) ~= "number" then
 		return
@@ -1577,7 +1608,11 @@ function ProjectileService:detonate(
 		)
 	end
 
-	self:_blastEffect(position)
+	if burst then
+		Remotes.Event.FireworkBurst:FireAllClients(burst)
+	else
+		self:_blastEffect(position)
+	end
 	-- Both layers, together: the crack and the boom are one explosion.
 	playAt(SOUND.Explosion, position)
 	playAt(SOUND.ExplosionBoom, position)

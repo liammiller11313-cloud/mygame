@@ -216,6 +216,16 @@ for name, gun in weapons.items():
     if gun["class"] != "Launcher":
         rule(gun["player"] >= 0.45, f"{name} beats a player at full health in {gun['player']:.2f} s")
 
+# What is sold for Robux must not be what wins. The measuring is tests/rig/scenarios/special_fair.luau, with real
+# shots; this only holds the numbers that would carry off a horde if somebody raised them.
+rockets = re.search(r"\[Enums\.Weapon\.FourthOfJuly\] = \{.*?blastDamage = ([\d.]+)", bare(read("WeaponConfig.lua")), re.S)
+theirs = re.search(r"\[Enums\.Weapon\.RPG7\] = \{.*?blastDamage = ([\d.]+)", bare(read("WeaponConfig.lua")), re.S)
+lit = re.search(r"\[Enums\.Weapon\.Lamplighter\] = \{.*?flame = \{.*?lights = ([\d.]+)", bare(read("WeaponConfig.lua")), re.S)
+rule(rockets and theirs and float(rockets.group(1)) <= float(theirs.group(1)) / 2, "the Fourth of July's blast is over half of the RPG-7's")
+wide = re.search(r"\[Enums\.Weapon\.FourthOfJuly\] = \{.*?blastRadius = ([\d.]+).*?reserveMax = (\d+)", bare(read("WeaponConfig.lua")), re.S)
+rule(wide and float(wide.group(1)) <= 9 and int(wide.group(2)) <= 7, "the Fourth of July reaches over nine studs, or carries over seven rockets: that is what carries off a horde that walks")
+rule(lit and float(lit.group(1)) <= 3, "the Lamplighter's flames burn on a zombie for more than three seconds, or until it falls")
+
 # ── the workbench ─────────────────────────────────────────────────────────────
 smith = bare(read("GunsmithConfig.lua"))
 build = bare((ROOT / "src/shared/Util/GunBuild.lua").read_text(encoding="utf-8"))

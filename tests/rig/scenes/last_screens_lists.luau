@@ -109,10 +109,10 @@ for _, each in playerGui.FL_Inventory:GetDescendants() do
 end
 expect(have > 30, "the line under the guns is there (%d of %d)", have, all)
 expect(
-	all - have == (if off then 1 else 5),
+	all - have == (if off then 1 else 7),
 	"%d are still in the shop: the crossbow%s",
 	all - have,
-	if off then "" else " and the four of the pass"
+	if off then "" else ", the four of the pack and the two that are passes"
 )
 Inventory:close()
 run(1)

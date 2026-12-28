@@ -304,7 +304,7 @@ local function rivalDamage(
 ): number
 	local share = (ctx :: any).blastShare
 	if isFiniteNumber(share) then
-		return EveryManConfig.Blast * share
+		return (definition and definition.rivalBlast or EveryManConfig.Blast) * share
 	end
 	-- Before the weapon: a pool burns by the second, whatever was thrown.
 	if ctx.damageType == Enums.DamageType.Fire then
@@ -957,9 +957,15 @@ function DamageService:applyDamage(target: Model, baseDamage: number, ctx: Damag
 	     incendiary; the weapon flag is one gun that always was. Neither may light
 	     a boss, for the reason above. ]]
 	local weaponIgnites = false
+	-- How long it burns, for a gun whose fire goes out by itself. What the team has bought does not.
+	local burnsFor: number? = nil
+	local incendiary = RequisitionConfig.isActive(Workspace, "Incendiary")
 	if typeof(ctx.weaponId) == "string" then
 		local weapon = WeaponConfig.get(ctx.weaponId)
 		weaponIgnites = weapon ~= nil and weapon.ignites == true
+		if weapon and weapon.flame and not incendiary then
+			burnsFor = weapon.flame.lights
+		end
 	end
 
 	if
@@ -968,12 +974,12 @@ function DamageService:applyDamage(target: Model, baseDamage: number, ctx: Damag
 		and not result.killed
 		and isRound
 		and ctx.attacker ~= nil
-		and (weaponIgnites or RequisitionConfig.isActive(Workspace, "Incendiary"))
+		and (weaponIgnites or incendiary)
 		and not (RequisitionConfig.IncendiarySkipsBosses and infectedDefinition and infectedDefinition.isBoss)
 	then
 		local infected = Registry.find("InfectedService")
 		if infected and typeof(infected.ignite) == "function" then
-			pcall(infected.ignite, infected, target, ctx.attacker, ctx.weaponId)
+			pcall(infected.ignite, infected, target, ctx.attacker, ctx.weaponId, burnsFor)
 		end
 	end
 

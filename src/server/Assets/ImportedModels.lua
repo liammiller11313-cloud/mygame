@@ -327,6 +327,23 @@ function ImportedModels.dress(entry: Model, weaponId: string): string?
 		if recipe.rides then
 			part:SetAttribute(GunPieces.On, recipe.rides[name])
 		end
+		--[[ A lantern that is alight, wherever the gun lies or hangs. The importer's picture goes: Neon does not
+		     glow under one. And not Material Glass, which hides every clear thing behind it, the flame too. ]]
+		if move and (move[1] == GunPieces.Glass or move[1] == GunPieces.Flame) then
+			for _, child in part:GetChildren() do
+				if child:IsA("SurfaceAppearance") then
+					child:Destroy()
+				end
+			end
+			if part:IsA("MeshPart") then
+				part.TextureID = ""
+			end
+			local glass = move[1] == GunPieces.Glass
+			part.Material = if glass then Enum.Material.SmoothPlastic else Enum.Material.Neon
+			part.Color = if glass then Color3.fromRGB(255, 226, 178) else Color3.fromRGB(255, 150, 60)
+			part.Transparency = if glass then 0.78 else 0
+			part.CastShadow = false
+		end
 		-- What a hand brings for a reload is there for that one only, and first person shows it then.
 		if move and GunPieces.Brought[move[1]] then
 			part.Transparency = 1

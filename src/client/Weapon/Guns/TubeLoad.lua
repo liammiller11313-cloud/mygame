@@ -62,7 +62,7 @@ function TubeLoad.ready(built: Model, weaponId: string)
 	local pivot, scale = built:GetPivot(), built:GetScale()
 	local seat = Warhead.seatOf(built, pivot, function(part: BasePart): boolean
 		return not isArm(part)
-	end)
+	end, weaponId)
 	if not seat then
 		return
 	end

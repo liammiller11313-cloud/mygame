@@ -399,7 +399,8 @@ function ImportedSmith.settleNew(): { string }
 	end
 	local have, lost = 0, {} :: { string }
 	for _, id in NewGuns.Ids do
-		if not NewGuns.isIn(id) then
+		if not NewGuns.isIn(id) or not GunsmithConfig.Guns[id] then
+			-- (Or one nobody can paint: a weapon out of a game pass has its own look.)
 			continue
 		elseif (ofNew.guns[id] or 0) >= wanted then
 			have += 1

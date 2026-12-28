@@ -89,6 +89,21 @@ away = [gun for gun in guns if gun in home and not (MODELS / home[gun]).exists()
 if away:
     files = ", ".join(sorted({"models/" + home[gun] for gun in away}))
     print(f"note: {files} is not there. Not in the game without it: {', '.join(away)}.")
+# And the guns themselves: every mesh of a file is in the table, under its own name and in its own place.
+rows = re.findall(r'^\t(\w+) = \{\n\t\tfile = "([^"]+)",\n\t\tmeshes = \{\n(.*?)^\t\t\},', table, re.M | re.S)
+assert len(rows) == len(home), "scripts/imports.py cannot read ImportedGuns any more"
+for file in sorted(set(home.values())):
+    if not (MODELS / file).exists():
+        continue
+    there, known = meshes(MODELS / file), {}
+    for gun, its, places in rows:
+        if its == file:
+            for name, place in re.findall(r"^\t\t\t(\w+) = V\(([^)]*)\)", places, re.M):
+                known[name] = [float(v) for v in place.split(",")]
+    odd = known.keys() ^ there.keys()
+    odd |= {n for n in known.keys() & there.keys() if max(abs(a - b) for a, b in zip(known[n], there[n])) > 0.01}
+    if odd:
+        problems.append(f"models/{file} and ImportedGuns.lua are not of one run of models/pack.py: {', '.join(sorted(odd)[:6])}")
 for gun in guns:
     if gun in away:
         continue
@@ -104,5 +119,6 @@ if problems:
     for line in problems:
         print("  " + line)
 else:
-    print(f"── the files to import are the ones the game knows ({len(guns)} guns, {len(coats)} coats, {len(golden)} of gold) ──")
+    count = sum((MODELS / file).exists() for file in home.values())
+    print(f"── the files to import are the ones the game knows ({count} models of guns, {len(guns)} guns on the workbench, {len(coats)} coats, {len(golden)} of gold) ──")
 sys.exit(1 if problems else 0)

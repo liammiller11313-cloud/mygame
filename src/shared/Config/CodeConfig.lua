@@ -246,7 +246,7 @@ function CodeConfig.describe(reward: Reward): string
 	local parts: { string } = {}
 	if reward.passes then
 		for _, passId in reward.passes do
-			local pass = PassConfig.get(passId)
+			local pass = PassConfig.known(passId)
 			table.insert(parts, if pass then pass.displayName else string.upper(passId))
 		end
 	end

@@ -118,6 +118,10 @@ local CONTROLLERS = {
 	"Effects/DebrisController",
 	-- A Spitter's acid in the air, and its pool simmering. Depends on nothing here.
 	"Effects/HazardController",
+	--[[ What the Lamplighter and the Fourth of July have in the air and on the walls, and the lantern in
+	     a teammate's hands. Nothing of it is there until somebody carries one. ]]
+	"Effects/LampFlames",
+	"Effects/Fireworks",
 	--[[ The map is pitch dark by the finale and the atmosphere ramp was pointed at
 	     nothing until this existed. See GameConfig.Flashlight. ]]
 	"Effects/FlashlightController",

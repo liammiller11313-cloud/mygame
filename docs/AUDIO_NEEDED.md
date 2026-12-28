@@ -398,6 +398,28 @@ Send the asset ids with the name of the row, as with the others.
 
 ---
 
+## The Lamplighter and the Fourth of July — ten stand-ins
+
+The two weapons that are game passes (`docs/SPECIAL_WEAPONS.md`). All ten are sounds the game had already, played higher, lower or
+shorter. One sound each, close, with nothing behind it:
+
+| Name in `AudioConfig` | Recording | When it is heard | What is there now |
+|---|---|---|---|
+| `LampToss` | a soft puff of gas that catches, about 0.4 s | every flame that is tossed, up to 150 a minute: short and not sharp | the flamethrower, higher |
+| `LampStick` | a small flame that takes hold of wood, about 0.4 s | a flame sticks to something | the flamethrower, lower |
+| `LampBottle` | a metal bottle on a brass thread: unscrewed, and screwed in, about 0.5 s | reloading | a wrench |
+| `LampGas` | a short hiss from a valve, about 0.5 s | the wheel is opened. Also the click of an empty one | steam |
+| `LampLit` | a gas lamp that lights, a soft whoomp, about 0.5 s | the lantern comes back on | the flamethrower |
+| `LampOut` | a flame that goes out with a small hiss, about 0.4 s | a flame has burned down, or fell into water | steam, higher |
+| `RocketLaunch` | a firework that leaves a tube, a hollow thump, about 1.5 s | the shot | the RPG-7, higher |
+| `RocketWhistle` | a firework's whistle that rises, about 1.4 s | the rocket flies | a drill that spins up |
+| `FireworkBurst` | a firework that opens, a wide crack, about 1.4 s | the burst, over the blast every explosion has | an explosion, higher |
+| `FireworkCrackle` | the crackle of a golden firework, about 0.5 s | the golden one that crackles | an electric spark |
+
+How an id goes in, and which numbers go back to 1 with it: `docs/SPECIAL_WEAPONS.md`, "How a better sound goes in".
+
+---
+
 ## The film before a Campaign round — filled where it is loudest
 
 `src/client/Effects/Intro/Sounds.lua` makes the sounds of THE LAST QUIET NIGHT. Four have a recording of their

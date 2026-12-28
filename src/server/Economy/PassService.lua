@@ -145,11 +145,13 @@ local function publish(player: Player)
 		return
 	end
 	local payload = {}
-	for _, pass in PassConfig.Passes do
+	for _, pass in PassConfig.all() do
 		local value = owned[pass.id]
+		-- Whoever owns the game has them all, whatever Roblox says (owns, below), and reads that too.
+		local all = GameConfig.isOwner(player)
 		payload[pass.id] = {
-			owns = value == true,
-			known = value ~= nil,
+			owns = all or value == true,
+			known = all or value ~= nil,
 		}
 	end
 	Remotes.Event.PassesSynced:FireClient(player, payload)
@@ -210,6 +212,12 @@ local function refresh(player: Player, pass: PassConfig.Pass): boolean?
 	end)
 	flights[pass.id] = nil
 
+	--[[ Bought while the question was on its way. The answer is from before that, and written over the
+	     purchase it would take away for the rest of the session what has just been paid for. ]]
+	if owned[pass.id] == true then
+		return true
+	end
+
 	if not ok then
 		--[[ Cached as nothing, deliberately. Writing `false` here is the bug this
 		     file's header is about: it would lock a paying player out for the
@@ -245,7 +253,7 @@ local function hasUnknown(player: Player): boolean
 	if not owned then
 		return false
 	end
-	for _, pass in PassConfig.Passes do
+	for _, pass in PassConfig.all() do
 		if owned[pass.id] == nil then
 			return true
 		end
@@ -284,7 +292,7 @@ end
 ]]
 function PassService:unlockedWeapons(player: Player): { [string]: boolean }
 	local unlocked = {}
-	for _, pass in PassConfig.Passes do
+	for _, pass in PassConfig.all() do
 		if self:owns(player, pass.id) then
 			for _, weaponId in pass.grantsWeapons do
 				unlocked[weaponId] = true
@@ -307,13 +315,13 @@ function PassService:refreshAll(player: Player, force: boolean?)
 	local before = {}
 	local owned = state[player]
 	if owned then
-		for _, pass in PassConfig.Passes do
+		for _, pass in PassConfig.all() do
 			before[pass.id] = owned[pass.id]
 		end
 	end
 
 	local changed = false
-	for _, pass in PassConfig.Passes do
+	for _, pass in PassConfig.all() do
 		refresh(player, pass)
 		if state[player] and state[player][pass.id] ~= before[pass.id] then
 			changed = true

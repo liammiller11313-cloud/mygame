@@ -85,6 +85,7 @@ local TURNS = table.freeze({
 	[GunPieces.Belt] = true,
 	[GunPieces.Frizzen] = true,
 	[GunPieces.Lever] = true,
+	[GunPieces.Valve] = true,
 })
 local IDENTITY = CFrame.identity
 

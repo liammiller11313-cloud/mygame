@@ -226,6 +226,23 @@ local WEAPON_POSE: { [string]: Pose } = {
 		tilt = math.rad(-4),
 		length = 1.15,
 	},
+	--[[ The Lamplighter goes to a shoulder, and it is long: its lantern would hang right under what is being shot
+	     at. So it is held a little lower and further to the side than a tube, and level, and the place is what
+	     Guns/Held makes of it. Aimed, the ring on top of the lantern is the sight. ]]
+	[Enums.Weapon.Lamplighter] = {
+		hip = Vector3.new(1.02, -0.72, -1.6),
+		aim = Vector3.new(0, -0.24, -0.72),
+		tilt = math.rad(-3),
+		length = 2.4,
+	},
+	--[[ The Fourth of July is held like a tube that is short enough for a hip. The star on top of it is its
+	     sight, and it comes up in front of the eye for that. ]]
+	[Enums.Weapon.FourthOfJuly] = {
+		hip = Vector3.new(0.92, -0.66, -1.62),
+		aim = Vector3.new(0, -0.3, -1.05),
+		tilt = math.rad(-5),
+		length = 2,
+	},
 	--[[
 		The flintlock is in the Special class with the flamethrower and the Tesla
 		Rifle, and it is not carried like either of them.

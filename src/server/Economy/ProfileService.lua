@@ -137,6 +137,11 @@
 	unread. A loadout comes back only if the slot still holds what that server had to
 	put there instead: whoever has chosen something else there has chosen it.
 
+	THE TWO WEAPONS OUT OF A GAME PASS HAVE A COPY OF THEIR OWN, `arms7`, written the
+	same way. A server of the build that brought the five knows `arms`, reads it, and
+	writes it again with nothing in it but the five. What it does not know at all it
+	carries along. A build that brings more guns gives them the next name.
+
 	── A SEASON THIS BUILD DOES NOT KNOW ────────────────────────────────────────
 	While servers are being replaced, one that still runs the last season is given a
 	profile that is in the next one already. Counting on in it, or starting its own
@@ -1033,6 +1038,7 @@ local KEPT = table.freeze({
 	told = true,
 	counts = true,
 	arms = true,
+	arms7 = true,
 })
 
 --[[
@@ -1175,34 +1181,57 @@ end
 
 -- ── guns that are not there today ───────────────────────────────────────────
 
---[[ The second copy of what belongs to them, out of the bench or its spare. Whatever else is believed of a
-     spare, this may be read: owning and killing only ever grow, and a loadout is asked for itself. ]]
+-- Which copy speaks of which of them. (See the header: a copy a build knows, it writes anew with its own guns alone.)
+local ARMS = table.freeze({ "arms", "arms7" })
+local IN_SEVEN = table.freeze({
+	Lamplighter = true,
+	FourthOfJuly = true,
+})
+local function copyFor(weaponId: any): string
+	return if (IN_SEVEN :: any)[weaponId] then "arms7" else "arms"
+end
+
+--[[ The second copies of what belongs to them, out of the bench or its spare, as one. Whatever else is believed of
+     a spare, this may be read: owning and killing only ever grow, and a loadout is asked for itself. ]]
 local function armsIn(smith: any): any
 	local copy = if typeof(smith) == "table" and typeof(smith.guns) == "table"
 		then smith.guns[KEEPSAKES]
 		else nil
-	local arms = if typeof(copy) == "table" then copy.arms else nil
-	local function part(name: string): any
-		local value = if typeof(arms) == "table" then arms[name] else nil
-		return if typeof(value) == "table" then value else {}
-	end
-	-- It speaks of these guns and of no other: for all others the record itself is right.
-	local function theirs(rows: any): any
-		local out = {}
-		for _, id in NewGuns.Ids do
-			out[id] = rows[id]
+	local out: any = { owned = {}, kills = {}, loadouts = {}, grants = {}, goal = "", callsign = "" }
+	for _, name in ARMS do
+		local arms = if typeof(copy) == "table" then copy[name] else nil
+		if typeof(arms) ~= "table" then
+			continue
 		end
-		return out
+		local function part(field: string): any
+			return if typeof(arms[field]) == "table" then arms[field] else {}
+		end
+		-- It speaks of these guns and of no other: for all others the record itself is right.
+		for _, id in NewGuns.Ids do
+			if copyFor(id) == name then
+				out.owned[id] = part("owned")[id]
+				out.kills[id] = part("kills")[id]
+			end
+		end
+		for index, loadout in part("loadouts") do
+			for _, slot in if typeof(loadout) == "table" then LoadoutConfig.Slots else {} do
+				local row = loadout[slot]
+				if typeof(row) == "table" and NewGuns.isNew(row.gun) and copyFor(row.gun) == name then
+					out.loadouts[index] = out.loadouts[index] or {}
+					out.loadouts[index][slot] = row
+				end
+			end
+		end
+		for id, value in part("grants") do
+			out.grants[id] = value
+		end
+		for _, field in { "goal", "callsign" } do
+			if out[field] == "" and typeof(arms[field]) == "string" then
+				out[field] = arms[field]
+			end
+		end
 	end
-	return {
-		owned = theirs(part("owned")),
-		kills = theirs(part("kills")),
-		loadouts = part("loadouts"),
-		goal = if typeof(arms) == "table" and typeof(arms.goal) == "string" then arms.goal else "",
-		callsign = if typeof(arms) == "table" and typeof(arms.callsign) == "string"
-			then arms.callsign
-			else "",
-	}
+	return out
 end
 
 --[[ The stored loadouts with those guns back in them that a server which does not know them has taken out, and
@@ -1234,21 +1263,23 @@ local function wished(stored: any, arms: any): ({ any }, { [number]: { [string]:
 	return out, wishes
 end
 
---[[ What of a profile is written twice for them: nil while there is none of it. Whether they are there today
-     makes no difference. A new table on every call, for keepsakesOf's reason. ]]
-local function armsOf(profile: Profile): any
+--[[ What of a profile is written twice for them, in the copy of this name: nil while there is none of it. Whether
+     they are there today makes no difference. A new table on every call, for keepsakesOf's reason. ]]
+local function armsOf(profile: Profile, name: string): any
 	local arms = profile.arms
 	local owned: { [string]: boolean }, kills: { [string]: number } = {}, {}
 	for _, id in NewGuns.Ids do
-		owned[id] = if profile.owned[id] or arms.owned[id] then true else nil
-		kills[id] = profile.weaponKills[id] or arms.kills[id]
+		if copyFor(id) == name then
+			owned[id] = if profile.owned[id] or arms.owned[id] then true else nil
+			kills[id] = profile.weaponKills[id] or arms.kills[id]
+		end
 	end
 	local loadouts: { [string]: any } = {}
 	for index, loadout in profile.loadouts do
 		for _, slot in LoadoutConfig.Slots do
 			local wish = if arms.wishes[index] then arms.wishes[index][slot] else nil
 			local gun = wish or loadout[slot]
-			if NewGuns.isNew(gun) then
+			if NewGuns.isNew(gun) and copyFor(gun) == name then
 				local row = loadouts[tostring(index)] or {}
 				row[slot] = { gun = gun, instead = LoadoutConfig.Default[slot] }
 				loadouts[tostring(index)] = row
@@ -1256,6 +1287,17 @@ local function armsOf(profile: Profile): any
 		end
 	end
 	local goal = if NewGuns.isNew(profile.goal) then profile.goal else arms.goal
+	if copyFor(goal) ~= name then
+		goal = ""
+	end
+	-- A pass that was given and not bought, which that server has never heard of either.
+	local grants: { [string]: boolean } = {}
+	for id in profile.passGrants do
+		local pass = PassConfig.known(id)
+		if pass and pass.weapon and copyFor(pass.weapon) == name then
+			grants[id] = true
+		end
+	end
 	--[[ A title that is only earned with the kills of one of these: a server that forgets the kills takes
 	     that off as well. ]]
 	local callsign = profile.callsign
@@ -1270,13 +1312,14 @@ local function armsOf(profile: Profile): any
 	else
 		callsign = ""
 	end
-	if not next(owned) and not next(kills) and not next(loadouts) and goal == "" then
+	if not next(owned) and not next(kills) and not next(loadouts) and not next(grants) and goal == "" then
 		return nil
 	end
 	return {
 		owned = owned,
 		kills = kills,
 		loadouts = loadouts,
+		grants = if next(grants) then grants else nil,
 		goal = if goal ~= "" then goal else nil,
 		callsign = if callsign ~= "" then callsign else nil,
 	}
@@ -1433,9 +1476,9 @@ local function migrate(stored: any, isOwner: boolean?, spare: any?): Profile
 			end
 		end
 	end
-	if typeof(stored.passGrants) == "table" then
-		for passId, value in stored.passGrants do
-			if value == true and typeof(passId) == "string" and PassConfig.get(passId) then
+	for _, given in { stored.passGrants, arms.grants } do
+		for passId, value in if typeof(given) == "table" then given else {} do
+			if value == true and typeof(passId) == "string" and PassConfig.known(passId) then
 				profile.passGrants[passId] = true
 			end
 		end
@@ -1584,8 +1627,8 @@ local function serialise(profile: Profile, lock: any): any
 	end
 	local looks, badges, history = keepsakesOf(profile)
 	local season, seasons, sheets, told = streetOf(profile)
-	local arms = armsOf(profile)
-	profile.keeps = profile.keeps or arms ~= nil
+	local arms, arms7 = armsOf(profile, "arms"), armsOf(profile, "arms7")
+	profile.keeps = profile.keeps or arms ~= nil or arms7 ~= nil
 	if profile.keeps then
 		local copy: { [string]: any } = table.clone(profile.later.fields)
 		copy.looks, copy.badges, copy.history = keepsakesOf(profile)
@@ -1594,7 +1637,7 @@ local function serialise(profile: Profile, lock: any): any
 		for key, value in profile.lifetime do
 			copy.counts[key] = value
 		end
-		copy.arms = arms
+		copy.arms, copy.arms7 = arms, arms7
 		guns[KEEPSAKES] = copy
 	end
 	-- And in the record itself under their own names, for the next server that knows them.
@@ -3802,7 +3845,7 @@ end
      no other home — see unlockedSet. ]]
 function ProfileService:grantPass(player: Player, passId: string): boolean
 	local profile = profiles[player]
-	if not profile or not PassConfig.get(passId) or profile.passGrants[passId] then
+	if not profile or not PassConfig.known(passId) or profile.passGrants[passId] then
 		return false
 	end
 	profile.passGrants[passId] = true

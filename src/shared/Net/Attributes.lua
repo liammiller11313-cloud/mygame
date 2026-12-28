@@ -584,6 +584,30 @@ Attributes.Destruction = table.freeze({
 })
 
 --[[
+	What flies out of the two special weapons and stays, written by FlameService and ProjectileService.
+
+	A flame is one small part nobody sees, in the air or stuck to something, with FlameTag on it. The
+	client puts the fire on it (docs/WEAPON_BALANCE.md has the rules, Effects the looks). `On` is not
+	there while it flies. `Wet` is set in the moment water puts it out, just before the part goes.
+
+	The firework's rocket is one such part too, with FireworkTag.
+]]
+Attributes.FlameTag = "FL_LampFlame"
+Attributes.Flame = table.freeze({
+	On = "FL_FlameOn", -- string, "wall" or "body" once it has stuck
+	Ends = "FL_FlameEnds", -- number, Workspace:GetServerTimeNow() when it goes out
+	Kind = "FL_FlameKind", -- string, "lamp" or "flare" (the flare gun's)
+	Normal = "FL_FlameNormal", -- Vector3, out of what it sticks to, set before `On`
+	By = "FL_FlameBy", -- number, the UserId of who sent it
+	Wet = "FL_FlameWet", -- boolean
+})
+Attributes.FireworkTag = "FL_FireworkRound"
+Attributes.Firework = table.freeze({
+	Look = "FL_FireworkLook", -- number, which of its bursts this one will be
+	By = "FL_FireworkBy", -- number, the UserId of who fired it
+})
+
+--[[
 	Written on a deployed turret model by the Turret ability.
 
 	The health bar over it is a client's job and the numbers behind it are the

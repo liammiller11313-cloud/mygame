@@ -67,14 +67,31 @@
 	do not sell a pass whose weapons are not in WeaponConfig. Selling a hundred
 	Robux for nothing is a refund and a report, not a bug. The four below have
 	been checked against it — see the ids in `grants`.
+
+	── A PASS FOR ONE WEAPON ────────────────────────────────────────────────────
+	The LAMPLIGHTER and the FOURTH OF JULY are a pass each. Their weapons are only in
+	the game once their file has been imported (Util/NewGuns), and that rule holds for
+	them by itself: a pass whose weapon is not in is not in either. `get`, `all` and
+	`forWeapon` do not know it, so it is not shown, not sold and gives nothing. `known`
+	is for a save, and for a purchase that has been made already.
+
+	Roblox owns their price, and there is no copy of it here. Until Roblox has said
+	that one is for sale, and for how much, nobody sees it but those who have it.
 ]]
+
+local NewGuns = require(script.Parent.Parent.Util.NewGuns)
 
 export type Pass = {
 	id: string, -- our own key, stable across renames
 	gamePassId: number, -- the id Roblox knows it by
 	displayName: string,
-	robux: number, -- what it costs, for display only; Roblox owns the real price
-	image: string, -- 512x512, drawn where a weapon's 3D preview would be
+	-- What it costs, for display only; Roblox owns the real price. None: nothing is shown until Roblox has said it.
+	robux: number?,
+	image: string?, -- 512x512, drawn where a weapon's 3D preview would be
+	-- The one weapon it is for. It is drawn as that weapon and has no picture of its own.
+	weapon: string?,
+	-- Not shown before Roblox has said that it is for sale (PassController.isOffered).
+	onWord: boolean?,
 	blurb: string,
 	--[[ What buying it actually gives, in the player's words rather than ours.
 	     Drawn as a list under the image, because a pass with no visible contents
@@ -112,6 +129,32 @@ PassConfig.Passes = table.freeze({
 			"ClassicRocketLauncher",
 		},
 	},
+	{
+		id = "LamplighterPass",
+		gamePassId = 2133763900,
+		displayName = "LAMPLIGHTER",
+		weapon = "Lamplighter",
+		onWord = true,
+		blurb = "Primary, twelve flames to a bottle of gas.",
+		grants = {
+			"Tosses small flames that stick to walls and zombies and burn on.",
+			"The lantern on it lights your way.",
+		},
+		grantsWeapons = { "Lamplighter" },
+	},
+	{
+		id = "FourthOfJulyPass",
+		gamePassId = 2134233526,
+		displayName = "FOURTH OF JULY",
+		weapon = "FourthOfJuly",
+		onWord = true,
+		blurb = "Sidearm, one rocket at a time.",
+		grants = {
+			"Fires a rocket that bursts into a firework, every time a different one.",
+			"Its blast hurts you too. Keep your distance.",
+		},
+		grantsWeapons = { "FourthOfJuly" },
+	},
 } :: { Pass })
 
 local byId: { [string]: Pass } = {}
@@ -125,8 +168,35 @@ for _, pass in PassConfig.Passes do
 	end
 end
 
+-- Whether everything it gives is in the game (Util/NewGuns).
+local function isIn(pass: Pass): boolean
+	for _, weaponId in pass.grantsWeapons do
+		if not NewGuns.isIn(weaponId) then
+			return false
+		end
+	end
+	return true
+end
+
 function PassConfig.get(id: string): Pass?
+	local pass = byId[id]
+	return if pass and isIn(pass) then pass else nil
+end
+
+-- The same for one that is not in the game just now: for a save, which must not lose it.
+function PassConfig.known(id: string): Pass?
 	return byId[id]
+end
+
+-- Every pass there is for a player, in the order they are written in.
+function PassConfig.all(): { Pass }
+	local out: { Pass } = {}
+	for _, pass in PassConfig.Passes do
+		if isIn(pass) then
+			table.insert(out, pass)
+		end
+	end
+	return out
 end
 
 --[[ The lookup the purchase-finished signal needs: Roblox hands back the game
@@ -148,7 +218,8 @@ end
 	the entitlement is granted from and cannot disagree with it.
 ]]
 function PassConfig.forWeapon(weaponId: string): Pass?
-	return byWeapon[weaponId]
+	local pass = byWeapon[weaponId]
+	return if pass and isIn(pass) then pass else nil
 end
 
 --[[ Formatted the way Roblox writes a price, so the shop's Robux column cannot

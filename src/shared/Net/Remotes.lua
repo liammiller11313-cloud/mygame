@@ -111,6 +111,10 @@ local EVENTS: { string } = {
 	"GoreEvent", -- {model, level, part, direction, force, shooter?, shot?} and more: see GoreService
 	"ImpactEffect", -- {position, normal, material, damageType, paint?, shooter?, shot?}
 	"TracerEffect", -- {origin, endPosition, weaponId}
+	--[[ The firework out of the FOURTH OF JULY has gone off, where, and which of its looks it has. The
+	     blast is dealt with; this is only what is seen, in the place of any other blast's flash.
+	     {position: Vector3, normal: Vector3? (of what it hit), look: number, inAir: boolean} ]]
+	"FireworkBurst",
 	--[[ A sound somebody ELSE's hands made, for this client to play where it
 	     happened: a gunshot, a swing, a reload cue. The player who made it
 	     played their own copy at once, and an instance in Workspace cannot be

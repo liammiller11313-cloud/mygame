@@ -17,6 +17,8 @@
 	  Lights      the glowing vials that say what is left
 	  Charm       what hangs from it
 	  Fitted      what was put on it at the workbench
+	  Lantern     the Lamplighter's lantern: it swings, and burns as low as its bottle is empty
+	  Porch       the Fourth of July's firecrackers, its smoke, and the spare rockets on its back
 
 	Everything in first person is anchored and goes along with the model's pivot. So this runs
 	once that has been set, each frame, and only puts the few pieces that have moved where they
@@ -39,11 +41,13 @@ local BreakOpen = require(Guns.BreakOpen)
 local Charm = require(Guns.Charm)
 local Fitted = require(Guns.Fitted)
 local Held = require(Guns.Held)
+local Lantern = require(Guns.Lantern)
 local Levered = require(Guns.Levered)
 local Lights = require(Guns.Lights)
 local TubeLoad = require(Guns.TubeLoad)
 local Magazine = require(Guns.Magazine)
 local Pair = require(Guns.Pair)
+local Porch = require(Guns.Porch)
 local Staged = require(Guns.Staged)
 local Rig = require(Guns.Rig)
 local Shells = require(Guns.Shells)
@@ -53,6 +57,8 @@ local GunMotion = {}
 local rig: Rig.Rig? = nil
 local kind: "BreakOpen" | "Levered" | "Magazine" | "Pair" | "Staged" | "Shells" | nil = nil
 local full = 1
+-- How far it is brought to the eye: what swings on it is calmer then.
+local aimedNow = 0
 
 function GunMotion.clear()
 	BreakOpen.stop()
@@ -63,6 +69,9 @@ function GunMotion.clear()
 	Shells.stop()
 	Lights.clear()
 	Charm.clear()
+	Lantern.clear()
+	Porch.clear()
+	aimedNow = 0
 	rig = nil
 	kind = nil
 end
@@ -102,6 +111,7 @@ end
 
 --[[ Its dot and its laser, each frame, once the gun is where it is: see Fitted. ]]
 function GunMotion.glow(built: Model, definition: any, aimed: number, marked: boolean, busy: boolean)
+	aimedNow = aimed
 	Fitted.step(built, definition, aimed, marked, busy)
 end
 
@@ -135,6 +145,8 @@ function GunMotion.fit(built: Model, magazine: number, one: boolean, launcher: s
 	end
 	rig = found
 	Charm.fit(found)
+	Lantern.fit(found, full)
+	Porch.fit(found)
 	if Staged.fits(found) then
 		kind = "Staged"
 		Staged.start(found, full, one)
@@ -202,6 +214,8 @@ function GunMotion.settle()
 	Pair.settle()
 	Staged.settle()
 	Shells.settle()
+	Lantern.settle()
+	Porch.settle()
 end
 
 -- One of a pair was fired, the left one or the right.
@@ -246,6 +260,12 @@ function GunMotion.port(built: Model): CFrame?
 	end
 	local beside = Vector3.new(bolt.part.Size.X / 2 + 0.03, 0.01, 0)
 	return built:GetPivot() * CFrame.new(bolt.rest.Position + beside)
+end
+
+--[[ Where a shot leaves a gun whose mouth is not where it was modeled: the flame of a lantern that swings.
+     Nil for every other one. ]]
+function GunMotion.mouth(built: Model): Vector3?
+	return Lantern.mouth(built:GetPivot())
 end
 
 -- The mouth of the open chambers, in the world: its front is the way the barrels point.
@@ -296,6 +316,8 @@ function GunMotion.step(
 		events = Magazine.step(now, pivot, dt, ammo, progress)
 	end
 	Charm.step(now, pivot, dt)
+	Lantern.step(now, pivot, dt, ammo, full, progress, aimedNow)
+	Porch.step(now, pivot, dt, ammo, progress, reserve or -1, aimedNow)
 	return events, fallen
 end
 
