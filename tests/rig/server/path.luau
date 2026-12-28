@@ -20,6 +20,10 @@ return function(core: any, W: any)
 	local ray = T.RaycastParams.new()
 	ray.RespectCanCollide = true
 	local DOWN = create(0, -1, 0)
+	local solid = T.OverlapParams.new()
+	solid.RespectCanCollide = true
+	solid.MaxParts = 1
+	local WAIST = create(0.6, 2, 0.6)
 
 	local ground: { [number]: any } = {} -- square -> floors by height
 	local edges: { [number]: any } = {}
@@ -38,6 +42,10 @@ return function(core: any, W: any)
 		local from = create(x, y + 3.5, z)
 		local b, t, normal = W.ray(from, DOWN * 9, ray, true)
 		local found = if b and (normal :: vector).Y > 0.5 then from.Y - 9 * t else nil
+		if found and #W.overlapBox(T.CFrame.new(x, found + 2.6, z), WAIST, solid) > 0 then
+			-- In the middle of a wall: no ray that starts in there would ever see it.
+			found = nil
+		end
 		if #list > 6 then
 			table.clear(list)
 		end

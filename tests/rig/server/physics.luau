@@ -704,7 +704,12 @@ return function(core: any, W: any)
 		for _, other in posts do
 			local d: vector = (at + step - other.root.p) * FLAT
 			local far = magnitude(d)
-			if far < TOUCH and far > 1e-3 and abs(at.Y - other.root.p.Y) < 5 and not (pass and pass[other.root.group]) then
+			if
+				far < TOUCH
+				and far > 1e-3
+				and abs(at.Y - other.root.p.Y) < 5
+				and not (pass and pass[other.root.group])
+			then
 				step += d * ((TOUCH - far) / far)
 			end
 		end

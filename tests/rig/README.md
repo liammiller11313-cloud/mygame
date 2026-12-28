@@ -51,6 +51,7 @@ The game's real server (`src/server/init.server.lua` and every module it loads, 
 | `campaign_short` | the first light tower's puzzle on foot, whichever it is, and the tower is lit |
 | `lootrooms` | the objective of each map, done step by step as the guide says it; the room opens |
 | `modes` | every mode on every map, and two on bare maps |
+| `specials` | every special and every boss put down near a survivor: each does harm, and those that hold somebody hold |
 | `saving` | join, earn, buy, leave, a new server, the same again; another server's lock; `datastore=down` writes nothing |
 | `leaving` | one leaves and comes back into the round; everybody leaves in a wave; the next ones get a round |
 

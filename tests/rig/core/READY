@@ -37,9 +37,13 @@ NAMES
      callbacks are kept there under their name, a script's source under `source`).
      Hidden fields of an instance: _c class, _p properties (raw), _k children, _a attributes, _t tags, _w in Workspace,
      _g in the game, _dead, _path, _b (free for the engine).
-  E  E.prints, E.warnings { message, count, first }, E.onPrint, E.onWarn, E.clear().
+  E  E.prints, E.warnings { message, count, first }, E.onPrint, E.onWarn, E.clear(), E.onCaught = function(message, trace) (set before E.globals: every error a pcall of the
+     game swallows).
 
-  loadgame, listdir, fastglobals are new in the runner (luaurun/README.md). Do not call getfenv(): it slows everything down.
+  The garbage is collected by S.step(), a little each frame, so that a seed plays the same run every time (started with
+  `setarch -R`, see server.py). A run that never steps never collects.
+
+  loadgame, listdir, fastglobals, profile, gcstop, gcstep are new in the runner (luaurun/README.md). Do not call getfenv(): it slows everything down.
 
   V  core.V (services.luau): RunService (V.isServer, V.isStudio, V.preSimulation(run, dt), V.postSimulation; Heartbeat and the
      render events are raised by the engine), CollectionService, HttpService, Debris, Bindables, ContentProvider (V.assetFails),
