@@ -51,7 +51,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/docs
  - **FLASHLIGHT** is one more shelf on COSMETICS: the color of your own light. It is there for somebody who has one, and for everybody
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/docs/WEAPON_BALANCE.md att/special/tree/docs/WEAPON_BALANCE.md
 --- c80base/docs/WEAPON_BALANCE.md	2026-12-28 16:02:09.331139853 +0000
-+++ att/special/tree/docs/WEAPON_BALANCE.md	2026-12-28 18:00:22.596976657 +0000
++++ att/special/tree/docs/WEAPON_BALANCE.md	2026-12-28 18:02:33.920671287 +0000
 @@ -126,6 +126,80 @@
  | Lever-Action | 15 | 24 | 3.8 | 27 |
  | Crossbow | 9 | 14 | 3.2 | 19 |
@@ -115,17 +115,17 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/docs
 +- **The Lamplighter is 14th of 37**, between the upper third and the middle, and the best at nothing. Good against several who stand
 +  together, because a flame that misses lies there and lights the next one; slow against a single one, because fire is; little
 +  against a Tank, who does not catch fire. It shows least in good hands, because there is no head shot in a flame: with
-+  `player=good` it is among the last five of the primaries.
-+- **The Fourth of July is 23th**, a little under the middle. Among the sidearms, which is what it is carried instead of, only the
++  `player=good` only the Crossbow is behind it among the primaries.
++- **The Fourth of July is 23rd**, a little under the middle. Among the sidearms, which is what it is carried instead of, only the
 +  Sawn-Off does better. A rocket in five of them close together is all five, as with the RPG-7, and
-+  eleven rockets are all there are, in a slot where nearly everything else never runs out. Four to six rockets for a Charger or
-+  a Hunter, and in good hands it is in the lower half of the sidearms. Higher than that and it would be the best sidearm there is, for Robux.
++  eleven rockets are all there are, in a slot where nearly everything else never runs out. Two or three hits for a Hunter, four or five
++  for a Charger, and in good hands it is in the lower half of the sidearms. Higher than that and it would be the best sidearm there is, for Robux.
 +
-+What the measuring changed. A flame used to burn on a zombie until it fell, as a molotov does. One flame was then enough for everybody
-+but a boss, and 58 fell for a full load where the best rifle brings about 50: nearly twice as many a minute as from any gun in the
-+shop. Now it burns three seconds (`flame.lights`): enough for a plain Common, two for a Reinforced one, four or five for a Hunter. The hit
-+stayed at 14. The rocket stayed as it was planned, 130 in the middle and 15 studs: with 110 it was among the last ten,
-+and `scripts/weapon_balance.py` holds it under a third of the RPG-7's.
++What the measuring changed. A flame used to burn on a zombie until it fell, as a molotov does. Then every flame that found a zombie was
++one zombie less, in armor or not, and 50 fell in the first minute: the best gun against a horde, eight more than the next one. Now it burns
++three seconds (`flame.lights`): enough for a plain Common, two flames for a Reinforced one, three for a Hunter. The hit
++stayed at 14. The rocket stayed as it was planned, 130 in the middle and 15 studs: with 110 it was among the last ten.
++`scripts/weapon_balance.py` holds the flame at three seconds and the rocket under a third of the RPG-7's.
 +
 +In EVERY MAN FOR THEMSELVES a flame that hits is worth 25, so it takes four; one that lies there burns a rival as weakly as a pool of fire,
 +however many lie together; and the rocket takes 91 at the most.
@@ -4624,7 +4624,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
  
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/server/Combat/FlameService.lua att/special/tree/src/server/Combat/FlameService.lua
 --- c80base/src/server/Combat/FlameService.lua	1970-01-01 00:00:00.000000000 +0000
-+++ att/special/tree/src/server/Combat/FlameService.lua	2026-12-28 17:06:49.657365783 +0000
++++ att/special/tree/src/server/Combat/FlameService.lua	2026-12-28 18:02:22.576522588 +0000
 @@ -0,0 +1,670 @@
 +--!nonstrict
 +--[[
@@ -4649,7 +4649,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +	What catches fire from a lamp's flame burns for FlameProfile.lights and no longer: enough for a
 +	plain Common, not for one in armor and not for a special, who take another flame. Another hit
 +	starts the time again. (A molotov's fire burns until the body falls, and with that this gun was
-+	twice as good against a horde as any other: docs/WEAPON_BALANCE.md.)
++	the best there is against a horde: docs/WEAPON_BALANCE.md.)
 +
 +	── A BOSS DOES NOT CATCH FIRE ──────────────────────────────────────────────
 +	Not from this, as from no gun (RequisitionConfig.IncendiarySkipsBosses). Fire is the strongest
@@ -5943,7 +5943,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
  --[[ Formatted the way Roblox writes a price, so the shop's Robux column cannot
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/shared/Config/WeaponConfig.lua att/special/tree/src/shared/Config/WeaponConfig.lua
 --- c80base/src/shared/Config/WeaponConfig.lua	2026-12-28 15:29:34.000000000 +0000
-+++ att/special/tree/src/shared/Config/WeaponConfig.lua	2026-12-28 17:57:03.738638996 +0000
++++ att/special/tree/src/shared/Config/WeaponConfig.lua	2026-12-28 18:02:22.576106274 +0000
 @@ -289,6 +289,27 @@
  	wally: boolean?,
  }
@@ -6018,8 +6018,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +	--[[ The old lamplighter's pole, cut down to a gun. Every shot tosses one small flame. On a zombie it
 +	     burns three seconds (`lights`), which is a plain Common and nobody bigger, and on a wall it waits
 +	     eight for the next one: a doorway with three flames round it is shut for a while. `lights` is what
-+	     keeps it in its place: at first a flame burned until the zombie fell, one of them was enough for
-+	     every special, and nothing one can earn came near it. Against one body it is slow, because fire is; a
++	     keeps it in its place: at first a flame burned until the zombie fell, armor or not, and no gun one
++	     can earn brought down as many in a minute. Against one body it is slow, because fire is; a
 +	     Tank or a Witch does not catch fire from it at all (RequisitionConfig.IncendiarySkipsBosses,
 +	     the same as with the flare gun). ]]
 +	[Enums.Weapon.Lamplighter] = {
@@ -6502,8 +6502,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
  		NewGuns.settle({})
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/scenarios/special_fair.luau att/special/tree/tests/rig/scenarios/special_fair.luau
 --- c80base/tests/rig/scenarios/special_fair.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/special/tree/tests/rig/scenarios/special_fair.luau	2026-12-28 17:51:50.945669880 +0000
-@@ -0,0 +1,381 @@
++++ att/special/tree/tests/rig/scenarios/special_fair.luau	2026-12-28 18:02:33.866954700 +0000
+@@ -0,0 +1,404 @@
 +--[[
 +	special_fair — what every gun does, measured on the server with real shots, beside the LAMPLIGHTER and the FOURTH OF
 +	JULY: how long somebody needs for a Common, for five that stand together, for each special and for a Tank, and how
@@ -6511,6 +6511,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +
 +	  guns=UMP45,M4A1   only these (all that are sold for Dollars, and the two)
 +	  part=1/12        every twelfth of them, for as many runs (two minutes each)
++	  check=1          only the two, and it fails when one of them has left the place the table gives it
 +	  times=6          how often each fight is fought (6)
 +	  set=Lamplighter.flame.lights:3;FourthOfJuly.blastDamage:130     other numbers, to try them
 +	  player=good       a good player instead of a usual one; both are scripts/weapon_balance.py's
@@ -6522,6 +6523,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +local PLAYERS = {
 +	usual = { hits = 0.45, head = 0.125, clicks = 5.5 },
 +	good = { hits = 0.65, head = 0.34, clicks = 7 },
++}
++
++--[[ Between what the two may stand, with room for other dice: seconds for five Commons and for a Charger, and how many
++     fall in the first minute. The best of all the others brings down 42. ]]
++local PLACES = {
++	Lamplighter = { five = { 3, 9 }, charger = { 8, 16 }, minute = { 28, 42 } },
++	FourthOfJuly = { five = { 0, 5 }, charger = { 12, 40 }, minute = { 16, 34 } },
 +}
 +
 +local special, five: any
@@ -6546,7 +6554,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +		local dice = S.G.core.T.Random.new(S.opt("seed", 1))
 +
 +		local ids = {}
-+		if S.opt("guns") then
++		if S.opt("check") then
++			ids = { "Lamplighter", "FourthOfJuly" }
++		elseif S.opt("guns") then
 +			for id in string.gmatch(S.opt("guns"), "%w+") do
 +				table.insert(ids, id)
 +			end
@@ -6881,6 +6891,19 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +				table.insert(row, if endless then "any number" else show(alls))
 +				table.insert(row, show(longs))
 +				print("ROW " .. table.concat(row, "\t"))
++				local places = S.opt("check") and PLACES[id]
++				for name, at in { five = 4, charger = 11, minute = 13 } do
++					local value = places and tonumber(row[at])
++					S.expect(
++						not places or (value and value >= places[name][1] and value <= places[name][2]),
++						"%s, %s: %s, and its place is between %s and %s",
++						id,
++						name,
++						tostring(row[at]),
++						tostring(places and places[name][1]),
++						tostring(places and places[name][2])
++					)
++				end
 +			end
 +		end
 +	end,
@@ -8450,6 +8473,22 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +		S.wait(2)
 +	end,
 +}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/scenes/last_screens_lists.luau att/special/tree/tests/rig/scenes/last_screens_lists.luau
+--- c80base/tests/rig/scenes/last_screens_lists.luau	2026-12-28 15:29:34.000000000 +0000
++++ att/special/tree/tests/rig/scenes/last_screens_lists.luau	2026-12-28 18:05:45.313206422 +0000
+@@ -109,10 +109,10 @@
+ end
+ expect(have > 30, "the line under the guns is there (%d of %d)", have, all)
+ expect(
+-	all - have == (if off then 1 else 5),
++	all - have == (if off then 1 else 7),
+ 	"%d are still in the shop: the crossbow%s",
+ 	all - have,
+-	if off then "" else " and the four of the pass"
++	if off then "" else ", the four of the pack and the two that are passes"
+ )
+ Inventory:close()
+ run(1)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/scenes/newguns_pages.luau att/special/tree/tests/rig/scenes/newguns_pages.luau
 --- c80base/tests/rig/scenes/newguns_pages.luau	2026-12-28 15:29:34.000000000 +0000
 +++ att/special/tree/tests/rig/scenes/newguns_pages.luau	2026-12-28 16:41:51.322263293 +0000
