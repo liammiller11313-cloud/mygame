@@ -69,7 +69,7 @@ local KEEP = 0.08
 local FLOOR = TOWERS.RadiusHeight
 local EYE_HEIGHT = 1.5
 
--- Who has light tower n's fuse in their hands, and who has its wires open (Campaign/TowerPuzzles).
+-- Who has light tower n's fuse, a can for it or its key in their hands, and who has its wires open (Campaign/TowerPuzzles).
 local CARRYING = PA.CarryingFuse
 local CONNECTING = (PA :: any).ConnectingFuse or "FL_ConnectingFuse"
 
@@ -80,7 +80,13 @@ local DOOR_LIGHT = "Way Out"
 local CIRCLE = (string.gsub(MODELS.MarkerName, "%s*%%d", ""))
 -- What the team arrow says while the circle's middle is what it points at, and everything it
 -- ever says about the Campaign's own next thing (CampaignService's arrowTarget), on every map.
-local CIRCLE_ARROWS = { [COPY.ArrowFuse] = true, [COPY.ArrowNote] = true, [COPY.ArrowTag] = true }
+local CIRCLE_ARROWS = {
+	[COPY.ArrowFuse] = true,
+	[COPY.ArrowCan] = true,
+	[COPY.ArrowKey] = true,
+	[COPY.ArrowNote] = true,
+	[COPY.ArrowTag] = true,
+}
 local ARROWS = table.clone(CIRCLE_ARROWS)
 ARROWS[COPY.PromptSignal], ARROWS[COPY.ArrowConnect] = true, true
 
@@ -159,14 +165,10 @@ local function readTowers(): { [number]: Model }
 	return found
 end
 
--- The prop with `tag` that belongs to light tower `index`: its fuse, its note, its box.
-local function propOf(tag: string, index: number): Instance?
-	for _, prop in CollectionService:GetTagged(tag) do
-		if tonumber(prop:GetAttribute(TA.Index)) == index and prop:IsDescendantOf(Workspace) then
-			return prop
-		end
-	end
-	return nil
+--[[ Half a code, with its places further apart: `_ _ _ 8 5` is one long line and two digits
+     in a card's small type, and how many are missing is what it is there to say. ]]
+local function apart(code: string): string
+	return if string.find(code, "_", 1, true) then "  " .. string.gsub(code, " ", "   ") else code
 end
 
 -- Where a goal is, or nil for none.
@@ -180,6 +182,26 @@ local function placeOf(goal: any): Vector3?
 end
 CampaignGuide.placeOf = placeOf
 
+--[[ The prop with `tag` that belongs to light tower `index`: its fuse, its note, its box. Of
+     more than one (cans, a torn note), the nearest to `at` that nobody has read yet. ]]
+local function propOf(tag: string, index: number, at: Vector3?): Instance?
+	local best, least = nil, math.huge
+	for _, prop in CollectionService:GetTagged(tag) do
+		if
+			tonumber(prop:GetAttribute(TA.Index)) == index
+			and prop:GetAttribute(TA.Read) ~= true
+			and prop:IsDescendantOf(Workspace)
+		then
+			local place = if at then placeOf(prop) else nil
+			local away = if at and place then (at - place).Magnitude else 0
+			if away < least then
+				best, least = prop, away
+			end
+		end
+	end
+	return best
+end
+
 --[[ Where the team arrow points, while it says one of `labels`. A side puzzle can take it for
      a loot room in the middle of a light tower's own, and that is nobody's next step. ]]
 local function arrowAt(labels: { [string]: boolean }): Vector3?
@@ -189,12 +211,22 @@ local function arrowAt(labels: { [string]: boolean }): Vector3?
 		else nil
 end
 
---[[ The orange circle that is up, if one is. There is never more than one: a tower's is gone
-     before the next tower has power. ]]
-local function circle(): any
+--[[ The orange circle that is up, if one is: the nearest to `at` where a tower has more than
+     one thing to be found. They are all of one tower: its last is gone before the next tower
+     has power. ]]
+local function circle(at: Vector3?): any
 	local world = Workspace:FindFirstChild(MODELS.WorldFolder)
 	local props = world and (world:FindFirstChild("Props") or world)
-	return (props and props:FindFirstChild(CIRCLE)) or arrowAt(CIRCLE_ARROWS)
+	local best, least = nil, math.huge
+	for _, prop in if props then props:GetChildren() else {} do
+		if prop.Name == CIRCLE and prop:IsA("BasePart") then
+			local away = if at then (at - prop.Position).Magnitude else 0
+			if away < least then
+				best, least = prop, away
+			end
+		end
+	end
+	return best or arrowAt(CIRCLE_ARROWS)
 end
 
 -- Whether `at` is in light tower `model`'s circle, as the server asks it.
@@ -232,8 +264,11 @@ local function mateIn(model: Model, who: Player): Player?
 	return nil
 end
 
--- Who has `hand` (CARRYING or CONNECTING) on light tower `index`'s fuse.
-local function handOn(hand: string, index: number): Player?
+-- Who has `hand` (CARRYING or CONNECTING) on something of light tower `index`'s: `first` themselves, before anybody else.
+local function handOn(hand: string, index: number, first: Player?): Player?
+	if first and tonumber(first:GetAttribute(hand)) == index then
+		return first
+	end
 	for _, other in Players:GetPlayers() do
 		if tonumber(other:GetAttribute(hand)) == index then
 			return other
@@ -312,7 +347,7 @@ end
      once they are near enough to be looking at it. With no room for a circle it was put down
      beside the tower's box, and is pointed at from anywhere. ]]
 local function toFind(id: string, say: string, mark: string, thing: Instance?, box: any, at: Vector3?): Step
-	local spot, place = circle(), placeOf(thing)
+	local spot, place = circle(at), placeOf(thing)
 	local step = make(id, say, if spot then GUIDE.InCircle else GUIDE.ByTower)
 	local near = place ~= nil and at ~= nil and (at - place).Magnitude <= GUIDE.ThingAt
 	step.goal = if thing and (near or not spot) then thing else spot or box
@@ -327,6 +362,60 @@ local function toBox(id: string, say: string, sub: string, mark: string, box: an
 	return step
 end
 
+-- Somebody else has it: they are the one to keep alive, all the way to the tower.
+local function toCover(model: Model, index: number, holder: Player?, sub: string): Step
+	return toTower(make("fuse.cover", string.format(GUIDE.FuseCover, rich(holder)), sub), model, index)
+end
+
+-- How many of light tower `model`'s cans are in, and of how many.
+local function cansOf(model: Model): (number, number)
+	return tonumber(model:GetAttribute(TA.PuzzleHave)) or 0, tonumber(model:GetAttribute(TA.PuzzleWant)) or 1
+end
+
+--[[ The fuel. Every can is somebody's to fetch, so this goes by who is asking: whoever has one
+     pours it in, everybody else gets the next, and with none left to get they cover. ]]
+local function fuel(model: Model, index: number, eyes: Eyes, box: any): Step
+	local have, want = cansOf(model)
+	local holder = handOn(CARRYING, index, eyes.who)
+	local thing = propOf(Attributes.TowerFuseTag, index, eyes.at)
+	if holder == eyes.who then
+		local sub = string.format(GUIDE.FuelPourSub, have, want)
+		return toBox("fuel.pour", GUIDE.FuelPour, sub, GUIDE.MarkCanHere, box)
+	elseif not thing and holder then
+		return toCover(model, index, holder, GUIDE.FuelCoverSub)
+	end
+	local say = if have > 0 or holder then GUIDE.FuelMore else GUIDE.FuelFind
+	local step = toFind("fuel.find", say, GUIDE.MarkCan, thing, box, eyes.at)
+	step.sub = string.format(GUIDE.FuelCount, have, want)
+	return step
+end
+
+--[[ The key: on one of the horde, whom the sign and the outline stay on wherever he goes; then
+     on the ground, and then on its way like the fuse. ]]
+local function key(model: Model, index: number, doing: string, eyes: Eyes, box: any): Step
+	if doing == "Hunt" then
+		local step = make("key.hunt", GUIDE.KeyHunt, GUIDE.KeyHuntSub)
+		step.goal = propOf(Attributes.TowerKeyTag, index, eyes.at) or circle(eyes.at) or box
+		step.mark = GUIDE.MarkKey
+		return step
+	elseif doing == "Carry" then
+		local holder = handOn(CARRYING, index, eyes.who)
+		if holder == eyes.who then
+			return toBox("key.fit", GUIDE.KeyUse, GUIDE.BoxKey, GUIDE.MarkKeyHere, box)
+		end
+		return toCover(model, index, holder, GUIDE.KeyCoverSub)
+	end
+	local thing = propOf(Attributes.TowerFuseTag, index, eyes.at)
+	return toFind("key.find", GUIDE.KeyFind, GUIDE.MarkKey, thing, box, eyes.at)
+end
+
+-- The boards that have words of their own; any other is the wires.
+local BOARDS = table.freeze({
+	Echo = { id = "echo.fix", say = "EchoFix", sub = "BoxEcho", mark = "MarkEcho" },
+	Dial = { id = "dial.fix", say = "DialFix", sub = "BoxDial", mark = "MarkDial" },
+	Crank = { id = "crank.fix", say = "CrankFix", sub = "BoxCrank", mark = "MarkCrank" },
+})
+
 --[[ The target while its puzzle comes first. A step this has no words for (a new one, or one
      that has not arrived yet) still says where to go and that there is something to fix. ]]
 local function sealed(model: Model, index: number, eyes: Eyes): Step
@@ -338,16 +427,19 @@ local function sealed(model: Model, index: number, eyes: Eyes): Step
 		-- Solved this instant: the circle turns white on the server's next tick.
 		return toTower(make("ring.stand", GUIDE.RingStand, GUIDE.RingAlone), model, index)
 	elseif kind == "Fuse" and doing == "Find" then
-		local thing = propOf(Attributes.TowerFuseTag, index)
+		local thing = propOf(Attributes.TowerFuseTag, index, eyes.at)
 		return toFind("fuse.find", GUIDE.FuseFind, GUIDE.MarkFuse, thing, box, eyes.at)
 	elseif kind == "Fuse" and doing == "Carry" then
 		local holder = handOn(CARRYING, index)
 		if holder == eyes.who then
 			return toBox("fuse.fit", GUIDE.FuseFit, GUIDE.BoxFuse, GUIDE.MarkFuseHere, box)
 		end
-		-- Who has it is a fact, and the card says a job: they are the one to keep alive, all the way to the tower.
-		local say = string.format(GUIDE.FuseCover, rich(holder))
-		return toTower(make("fuse.cover", say, GUIDE.FuseCoverSub), model, index)
+		-- Who has it is a fact, and the card says a job.
+		return toCover(model, index, holder, GUIDE.FuseCoverSub)
+	elseif kind == "Fuel" then
+		return fuel(model, index, eyes, box)
+	elseif kind == "Key" and (doing == "Hunt" or doing == "Find" or doing == "Carry") then
+		return key(model, index, doing, eyes, box)
 	elseif kind == "Fuse" and doing == "Connect" then
 		local holder = handOn(CONNECTING, index)
 		if holder == nil or holder == eyes.who then
@@ -356,17 +448,28 @@ local function sealed(model: Model, index: number, eyes: Eyes): Step
 		local say = string.format(GUIDE.FuseGuard, rich(holder))
 		return toTower(make("fuse.cover", say, GUIDE.FuseGuardSub), model, index)
 	elseif kind == "Code" and doing == "Find" then
-		local thing = propOf(Attributes.TowerNoteTag, index)
+		local thing = propOf(Attributes.TowerNoteTag, index, eyes.at)
+		if shown ~= "" then
+			-- One half of a torn note is read, and what is on it is the line under the sentence.
+			local step = toFind("code.half", GUIDE.CodeHalf, GUIDE.MarkHalf, thing, box, eyes.at)
+			step.sub = string.format(GUIDE.CodeHalfSub, apart(shown))
+			return step
+		end
 		return toFind("code.find", GUIDE.CodeFind, GUIDE.MarkNote, thing, box, eyes.at)
 	elseif kind == "Code" and doing == "Enter" and shown ~= "" then
 		local say = string.format(GUIDE.CodeType, shown)
 		return toBox("code.type", say, GUIDE.BoxCode, GUIDE.MarkCodeHere, box)
 	elseif kind == "Switches" and doing == "Find" then
-		local thing = propOf(Attributes.TowerNoteTag, index)
+		local thing = propOf(Attributes.TowerNoteTag, index, eyes.at)
 		return toFind("switch.find", GUIDE.SwitchFind, GUIDE.MarkTag, thing, box, eyes.at)
 	elseif kind == "Switches" and doing == "Throw" and shown ~= "" then
 		return toBox("switch.set", GUIDE.SwitchSet, inked(shown), GUIDE.MarkSwitchHere, box)
 	elseif kind == "Panel" then
+		local board = (BOARDS :: any)[wordsOf(model, TA.PuzzleBoard)]
+		if board then
+			local words: any = GUIDE
+			return toBox(board.id, words[board.say], words[board.sub], words[board.mark], box)
+		end
 		return toBox("panel.fix", GUIDE.PanelFix, GUIDE.BoxPanel, GUIDE.MarkFixHere, box)
 	end
 	return toBox("tower.fix", string.format(GUIDE.TowerFix, index), GUIDE.BoxAny, GUIDE.MarkFixHere, box)
@@ -610,14 +713,20 @@ end
 function CampaignGuide.atBox(kind: string, index: number): string
 	local model = readTowers()[index]
 	local shown = if model then wordsOf(model, TA.PuzzleShown) else ""
-	if kind == "Fuse" then
+	if kind == "Fuse" or kind == "Fuel" or kind == "Key" then
 		local holder = handOn(CARRYING, index)
-		return if holder
-			then string.format(GUIDE.FuseHeld, nameOf(holder))
-			elseif circle() then GUIDE.InCircle
-			else GUIDE.ByTower
+		local held = if kind == "Fuel"
+			then GUIDE.FuelHeld
+			elseif kind == "Key" then GUIDE.KeyHeld
+			else GUIDE.FuseHeld
+		if kind == "Key" and model and wordsOf(model, TA.PuzzleStep) == "Hunt" then
+			return GUIDE.KeyOn
+		elseif holder and not (kind == "Fuel" and propOf(Attributes.TowerFuseTag, index)) then
+			return string.format(held, nameOf(holder))
+		end
+		return if circle() then GUIDE.InCircle else GUIDE.ByTower
 	elseif kind == "Code" then
-		return if shown ~= "" then string.format(GUIDE.PadKnown, shown) else GUIDE.PadUnknown
+		return if shown ~= "" then string.format(GUIDE.PadKnown, apart(shown)) else GUIDE.PadUnknown
 	elseif kind == "Switches" then
 		return if shown ~= "" then string.format(GUIDE.SwitchKnown, shown) else GUIDE.SwitchUnknown
 	end

@@ -302,6 +302,9 @@ Attributes.Player = table.freeze({
 	     or dropped and when the round ends. The fuse is in no inventory slot:
 	     nothing else about the player changes while they carry it. ]]
 	CarryingFuse = "FL_CarryingFuse",
+	--[[ string?, what it is that they are carrying to that box: "Fuse", "Can" (of
+	     fuel) or "Key". Written and cleared with FL_CarryingFuse. ]]
+	CarryingWhat = "FL_CarryingWhat",
 	--[[ number?, the light tower whose fuse this player is connecting: they
 	     have its board open at the junction box. For the card, which says so to
 	     everybody else (NAME IS CONNECTING IT). Written only by
@@ -632,7 +635,7 @@ Attributes.Game = table.freeze({
 	     the first survivor, a Tank through the Director's own boss release, or
 	     a Last Light on its own clock that records nothing — says why in the
 	     Output if it will not, and clears it. See docs/RANDOM_EVENTS.md. ]]
-	DebugTest = "FL_DebugTest", -- string, Book | Book:<enchantment> | Special[:<kind>] | Tank | LastLight | Restock | God[:on|off] | Calm[:on|off] | Wall[:fake] | Crying | Nest | EndRound[:win|wipe] | Poses[:<value>] | Models[:<group>|off] | Tour[:paid] | Intro | Voice:<moment> | Dark, or nil
+	DebugTest = "FL_DebugTest", -- string, Book | Book:<enchantment> | Special[:<kind>] | Tank | LastLight | Restock | God[:on|off] | Calm[:on|off] | Wall[:fake] | Crying | Nest | EndRound[:win|wipe] | Poses[:<value>] | Models[:<group>|off] | Tour[:paid] | Intro | Voice:<moment> | Dark | Puzzle[:<kind>[:<level>]|:off], or nil
 
 	--[[ The pre-round ready gate. `ReadyHold` is true while wave 1 is waiting on
 	     the team; the two counts are published rather than left for each client
@@ -964,9 +967,13 @@ Attributes.KeepLitTag = "FL_KeepLit"
 	TowerPuzzleController, never to PuzzleService: none of them is one of
 	PuzzleConfig's FL_Puzzle* tags.
 
-	  TowerFuseTag       the fuse lying in its case, or where it was dropped:
-	                     the Model, whose PrimaryPart is the hit box.
-	  TowerNoteTag       the note or the switch tag: the Model, which carries
+	  TowerFuseTag       what is to be carried to the box, lying where it was put
+	                     or dropped: the fuse, a can of fuel or the key, by
+	                     FL_TowerThing. The Model, whose PrimaryPart is the hit box.
+	  TowerKeyTag        the one of the horde who has the key: his own Model, while
+	                     he is alive and has it. Nobody presses it: it is what the
+	                     guide's sign and outline are about.
+	  TowerNoteTag       the note, a half of a torn one or the switch tag: the Model, which carries
 	                     Attributes.Puzzle ClueText (the page), CluePrompt and
 	                     ClueFont for the reader.
 	  TowerPanelTag      the junction box's front plate, with FL_TowerPuzzle,
@@ -981,6 +988,7 @@ Attributes.CampaignBeaconTag = "FL_CampaignBeacon"
 Attributes.TowerLampTag = "FL_TowerLamp"
 Attributes.TowerStrobeTag = "FL_TowerStrobe"
 Attributes.TowerFuseTag = "FL_TowerFuse"
+Attributes.TowerKeyTag = "FL_TowerKey"
 Attributes.TowerNoteTag = "FL_TowerNote"
 Attributes.TowerPanelTag = "FL_TowerPanel"
 
@@ -1003,11 +1011,20 @@ Attributes.LightTower = table.freeze({
 	     box's plate as well. Step goes Find, Carry (and back to Find if the
 	     fuse is dropped), Connect (it is in its box, its wires are not joined),
 	     Done for a fuse; Find, Enter, Done for a code; Find, Throw, Done for
-	     the switches; Open, Done for a panel. Shown is set by the first player
-	     to read the note or the tag, for every teammate's card. ]]
-	Puzzle = "FL_TowerPuzzle", -- string?, Fuse | Code | Switches | Panel
-	PuzzleStep = "FL_TowerPuzzleStep", -- string?, Find | Carry | Connect | Enter | Throw | Open | Done
+	     the switches; Find, Carry, Done for the fuel (Find while a can lies
+	     anywhere); Hunt (one of the horde has it), Find, Carry, Done for the key;
+	     Open, Done for a panel. Shown is set by the first player to read the note
+	     or the tag, for every teammate's card; of a torn note, what is known of
+	     it so far ("4 _ 7 _ _"). Board is which one a Panel is. Have and Want
+	     count the cans that are in and the halves that are read. ]]
+	Puzzle = "FL_TowerPuzzle", -- string?, Fuse | Code | Switches | Fuel | Key | Panel
+	PuzzleStep = "FL_TowerPuzzleStep", -- string?, Find | Hunt | Carry | Connect | Enter | Throw | Open | Done
 	PuzzleShown = "FL_TowerPuzzleShown", -- string?, the code ("4 1 7") or the switch order, as said
+	PuzzleBoard = "FL_TowerPuzzleBoard", -- string?, a GeneratorConfig.Kind
+	PuzzleHave = "FL_TowerPuzzleHave", -- number?
+	PuzzleWant = "FL_TowerPuzzleWant", -- number?
+	Thing = "FL_TowerThing", -- string?, on what lies there to be carried: Fuse | Can | Key
+	Read = "FL_TowerNoteRead", -- boolean?, on a paper somebody has read
 })
 
 --[[

@@ -166,12 +166,12 @@ end
      have their number painted on them, so theirs are real ones. ]]
 local NO_TOWER = 90
 
-local function junctionBox(index: number, kind: string, finish: ((any, any, any) -> ())?)
+local function junctionBox(index: number, kind: string, finish: ((any, any, any) -> ())?, board: string?)
 	return function(at: CFrame, bin: any, common: any): (Instance?, boolean?)
 		local Props = require(Server.Round.Campaign.TowerPuzzleProps)
 		local height = CampaignConfig.TowerPuzzles.JunctionHeight
 		local plan = { kind = kind, mount = "Ground", junction = at * CFrame.new(0, height, 0) }
-		local box = Props.junction({ index = index } :: any, plan :: any, bin)
+		local box = Props.junction({ index = index } :: any, plan :: any, bin, { board = board })
 		if finish then
 			finish(Props, box, common)
 		end
@@ -210,6 +210,27 @@ function build.fuseOnFloor(at: CFrame, bin: any): (Instance?, boolean?)
 	local fuse = Props.fuse(at.Position, NO_TOWER + 1, bin)
 	fuse:PivotTo(CFrame.new(fuse:GetPivot().Position) * at.Rotation)
 	return fuse, false
+end
+
+-- A can of fuel or the key, where it stands or was dropped.
+local function carried(what: string)
+	return function(at: CFrame, bin: any): (Instance?, boolean?)
+		local Props = require(Server.Round.Campaign.TowerPuzzleProps)
+		local model = Props.load(what, at.Position, NO_TOWER, bin)
+		model:PivotTo(CFrame.new(model:GetPivot().Position) * at.Rotation)
+		return model, false
+	end
+end
+
+local function cans(Props: any, box: any)
+	Props.setCount(box, 1, 3)
+end
+
+-- What a box's screen says for a board with words of its own.
+local function saying(look: string)
+	return function(Props: any, box: any)
+		Props.setBox(box, look)
+	end
 end
 
 function build.codeNote(at: CFrame, bin: any): (Instance?, boolean?)
@@ -365,6 +386,14 @@ local SETS = {
 		{ "FUSE CASE", build.fuseInCase },
 		{ "FUSE", build.fuseOnFloor },
 	},
+	Carried = { { "FUEL\nCAN", carried("Can") }, { "KEY", carried("Key") } },
+	LadderBoxes = {
+		{ "BOX:\nFUEL", junctionBox(1, "Fuel", cans) },
+		{ "BOX:\nNEEDS KEY", junctionBox(2, "Key") },
+		{ "BOX:\nNO SIGNAL", junctionBox(3, "Panel", saying("NoSignal"), "Echo") },
+		{ "BOX:\nOFF THE AIR", junctionBox(4, "Panel", saying("OffAir"), "Dial") },
+		{ "BOX:\nENGINE OFF", junctionBox(5, "Panel", saying("EngineOff"), "Crank") },
+	},
 	Note = { { "CODE\nNOTE", build.codeNote } },
 	Tag = { { "SWITCH\nTAG", build.switchTag } },
 	Boxes = {
@@ -453,6 +482,10 @@ local GROUPS = {
 		{ ahead = 8.2, from = 0.75, to = 0.93, "Tag" },
 		{ ahead = 19.5, from = -0.57, to = 0.63, apart = true, "Boxes" },
 	},
+	ladder = {
+		{ ahead = 8.2, from = -0.3, to = 0.3, "Carried" },
+		{ ahead = 19.5, from = -0.57, to = 0.63, apart = true, "LadderBoxes" },
+	},
 	round = { { ahead = 20.5, from = -0.98, to = 0.8, "Round" } },
 	books = { { ahead = 6.5, from = -0.7, to = 0.7, "Books", "LastBook" } },
 	ammo = {
@@ -466,7 +499,7 @@ local GROUPS = {
 	weapons = { { ahead = 4.6, up = 2.9, from = -0.75, to = 0.75, "Weapons" } },
 }
 -- The order they are named in when a value is none of them.
-local GROUP_NAMES = { "pickups", "puzzle", "round", "books", "ammo", "floors", "weapons" }
+local GROUP_NAMES = { "pickups", "puzzle", "ladder", "round", "books", "ammo", "floors", "weapons" }
 
 local GROUND = table.freeze({
 	--[[ A floor is looked for this far over and under the player's own: a step or a

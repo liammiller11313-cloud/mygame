@@ -1,8 +1,8 @@
 --!nonstrict
 --[[
 	TowerPuzzleSpots — where each light tower's puzzle goes: the fuse, the
-	note or the tag SpotMin to SpotMax studs out on the side the team comes
-	from, and the junction box on the tower itself (CampaignConfig.
+	note, the tag, a can of fuel or the one with the key, SpotMin to SpotMax
+	studs out on the side the team comes from, and the junction box on the tower itself (CampaignConfig.
 	TowerPuzzles). Chosen at prep, inside CampaignService:onPrep after
 	Finale.arm and before the item restock, so the pads under the spots are
 	reserved before anything restocks onto them. Nothing is built here: the
@@ -30,6 +30,9 @@
 	  5. None: the same on the ring just outside the tower's (NearRadii),
 	     "Near". None again: the thing goes on the junction box ("Junction").
 	     A tower is never sealed for good.
+	A puzzle with more than one thing to find (cans, a torn note) is planned once
+	for each: the later ones are `more`, which never take an author's marker (there
+	is one, and the first has it) and keep SpotFromSpot from the ones before.
 	The pad a spot came from, and any free pad within PAD_NEAR of it, is
 	reserved (ItemPlacer:reservePad) and listed in plan.pads, which
 	TowerPuzzles releases at teardown; a plan that throws releases its own
@@ -216,17 +219,17 @@ end
 --  The pure core (ported to scripts/campaign_puzzles.py and pinned)
 -- ════════════════════════════════════════════════════════════════════════════
 
--- The kind of puzzle light tower `index` gets: TowerPuzzles.Kinds, wrapping past the end.
+-- The kind of puzzle light tower `index` gets with the ladder off: TowerPuzzles.Kinds, wrapping past the end.
 function TowerPuzzleSpots.kindFor(index: number): string
 	local kinds = PUZZLES.Kinds
 	return kinds[(math.max(math.floor(tonumber(index) or 1), 1) - 1) % #kinds + 1]
 end
 
 --[[ `count` generator panel kinds (GeneratorConfig.Kind) for this round's
-     Panel towers, in tower order: TowerPuzzles.PanelKinds shuffled with
+     Panel towers, in tower order: TowerPuzzles.OldPanels shuffled with
      `random`, handed out without repeats while they last. ]]
 function TowerPuzzleSpots.dealPanels(count: number, random: Random): { string }
-	local pool = table.clone(PUZZLES.PanelKinds)
+	local pool = table.clone(PUZZLES.OldPanels)
 	for index = #pool, 2, -1 do
 		local swap = random:NextInteger(1, index)
 		pool[index], pool[swap] = pool[swap], pool[index]
@@ -1065,8 +1068,15 @@ local function markerFor(ctx: Ctx, tower: Tower): Instance?
 end
 
 -- What the warnings call a kind's thing.
+local THING_OF = table.freeze({
+	Fuse = "fuse",
+	Code = "note",
+	Switches = "switch tag",
+	Fuel = "fuel can",
+	Key = "zombie with the key",
+})
 local function thingOf(kind: string): string
-	return if kind == "Fuse" then "fuse" elseif kind == "Code" then "note" else "switch tag"
+	return (THING_OF :: any)[kind] or "puzzle"
 end
 
 -- ════════════════════════════════════════════════════════════════════════════
@@ -1076,15 +1086,16 @@ end
 --[[ plan's body: tower `tower`'s plan, at prep: its spot, the spares, the
      junction box's mount, and the pads it reserved itself (plan.pads, which
      is `pads`, so plan still holds them if this throws; released at
-     teardown). `taken` holds the spots already chosen for other towers.
-     See the header for the order of things. Never yields. ]]
+     teardown). `taken` holds the spots already chosen, for this tower and the
+     others; `more`, that this is not the first thing of this tower's. See the header for the order of things. Never yields. ]]
 local function planInto(
 	ctx: Ctx,
 	tower: Tower,
 	kind: string,
 	taken: { Vector3 },
 	random: Random,
-	pads: { BasePart }
+	pads: { BasePart },
+	more: boolean?
 ): PuzzlePlan
 	local centre = tower.site.position
 	local front = flatUnit(-tower.site.heading) or Vector3.zAxis
@@ -1134,11 +1145,11 @@ local function planInto(
 			)
 		)
 	end
-	if kind ~= "Fuse" and kind ~= "Code" and kind ~= "Switches" then
+	if kind == "Panel" then
 		return plan
 	end
 
-	local marker = markerFor(ctx, tower)
+	local marker = if more then nil else markerFor(ctx, tower)
 	if marker then
 		local floor = ModelKit.groundBelow(ModelKit.bounds(marker).Position, { marker }, PUZZLES.MarkerDrop)
 		plan.rays += 1
@@ -1168,6 +1179,15 @@ local function planInto(
 	-- FIND THE WAY OUT: the places were walked to (Campaign/Maze), and straight lines through a maze find none.
 	if tower.site.indoors then
 		local things = tower.site.things or {}
+		if more then
+			local left = {}
+			for _, floor in things do
+				if nearest(floor, taken) >= PUZZLES.SpotFromSpot then
+					table.insert(left, floor)
+				end
+			end
+			things = left
+		end
 		if things[1] then
 			plan.tier, plan.spot = "Covered", things[1]
 			for index = 2, #things do
@@ -1249,10 +1269,11 @@ function TowerPuzzleSpots.plan(
 	tower: Tower,
 	kind: string,
 	taken: { Vector3 },
-	random: Random
+	random: Random,
+	more: boolean?
 ): PuzzlePlan
 	local pads: { BasePart } = {}
-	local ok, plan = pcall(planInto, ctx, tower, kind, taken, random, pads)
+	local ok, plan = pcall(planInto, ctx, tower, kind, taken, random, pads, more)
 	if ok then
 		return plan
 	end

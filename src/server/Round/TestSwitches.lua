@@ -102,6 +102,13 @@
 	                Effects/Intro/VoiceTryout); Voices:Newsreader, Voices:Dana
 	                or Voices:Advert one row of them. Again to stop it
 
+	  Puzzle:<kind>[:<level>]  in a Campaign round, what a light tower asks for
+	                before it lights: Fuse, Code, Switches, Fuel, Key, or one of the
+	                boards (CampaignConfig.TowerPuzzles.PanelKinds), as hard as it
+	                would be or at a level from 1 to 5. A tower that is sealed asks
+	                for it at once, and so does every one that unlocks after it.
+	                Puzzle:off as each round deals them
+
 	  Smith         the workbench with everything open: every gun of everybody in
 	                the server is at its last level, and they have 60,000 Dollars
 	                and 5,000 Scrip to buy it empty with (Smith:on, Smith:off).
@@ -118,7 +125,7 @@
 	  TankHealth:<percent>  the same for the health of every Tank that comes from
 	                now on. One that is up keeps his
 
-	God, Calm, Guns and TankHealth stay set, and Smith until it is switched off or
+	God, Calm, Guns, TankHealth and Puzzle stay set, and Smith until it is switched off or
 	the session ends (Economy/GunsmithService, which gives it to whoever joins as
 	well). They are plain values in this file, off when every Play session
 	starts, never saved and never replicated. The services they change ask
@@ -150,6 +157,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local CalloutConfig = require(Shared.Config.CalloutConfig)
+local CampaignConfig = require(Shared.Config.CampaignConfig)
 local EnchantConfig = require(Shared.Config.EnchantConfig)
 local Enums = require(Shared.Enums)
 local InfectedConfig = require(Shared.Config.InfectedConfig)
@@ -1246,6 +1254,38 @@ local function runFright(value: string, key: string): string
 	return "done"
 end
 
+-- ── Puzzle ──────────────────────────────────────────────────────────────────
+
+-- What the light towers of a Campaign ask for (CampaignService:testPuzzle, Campaign/TowerPuzzleDeal).
+local function setPuzzle(value: string, argument: string?): string
+	local Deal = require(script.Parent.Campaign.TowerPuzzleDeal)
+	local campaign = Registry.find("CampaignService")
+	if not campaign then
+		return refuse(value, "CampaignService is not registered")
+	end
+	local named, wanted = string.match(argument or "", "^([^:]*):?(.*)$")
+	named = string.match(named or "", "^%s*(.-)%s*$")
+	if string.lower(named) == "off" then
+		report(value, campaign:testPuzzle(nil, nil))
+		return "done"
+	end
+	local name = Deal.named(named)
+	if not name then
+		local known = table.clone(CampaignConfig.TowerPuzzles.Ladder.Walks)
+		table.move(Deal.boards(), 1, #Deal.boards(), #known + 1, known)
+		return refuse(value, "it is Puzzle:<kind>, Puzzle:<kind>:<level> or Puzzle:off, of " .. listed(known))
+	end
+	local level = nil
+	if wanted ~= "" then
+		level = tonumber(wanted)
+		if not level or level % 1 ~= 0 or level < 1 or level > Deal.Levels then
+			return refuse(value, string.format("the level is 1 to %d", Deal.Levels))
+		end
+	end
+	report(value, campaign:testPuzzle(name, level))
+	return "done"
+end
+
 -- ── the switch ──────────────────────────────────────────────────────────────
 
 --[[
@@ -1302,6 +1342,9 @@ function TestSwitches:debugTest(value: string): string
 	end
 	if not tail and key == "lootroom" then
 		return openLootRoom(value)
+	end
+	if key == "puzzle" then
+		return setPuzzle(value, argument)
 	end
 	if key == "endround" then
 		return endTheRound(value, argument)
@@ -1362,7 +1405,7 @@ function TestSwitches:debugTest(value: string): string
 				.. "God:off), Calm (Calm:on, Calm:off), Smith (Smith:on, Smith:off), Guns:<percent>, TankHealth:<percent>, Wall (Wall:fake), Crying, Nest, EndRound (EndRound:win, EndRound:wipe), Poses "
 				.. "(Poses:off, Poses:cycle, Poses:<column>, Poses:down:<name>, Poses:hang:<name>, "
 				.. "Poses:pin:<Kind>:<name>, Poses:up:<name>), Models (Models:<group>, Models:off), Tour (Tour:paid), Intro, "
-				.. "Voices (Voices:Dana) and Voice:<moment>",
+				.. "Voices (Voices:Dana), Puzzle (Puzzle:<kind>, Puzzle:<kind>:<level>, Puzzle:off) and Voice:<moment>",
 			enchantNames(),
 			listed(specialKinds())
 		)

@@ -223,6 +223,10 @@ local VERB: { [string]: string } = {
 	FIT = "PUT IN THE",
 	UNLOCK = "TYPE THE CODE AT",
 	REWIRE = "FIX THE WIRES AT",
+	REPEAT = "REPEAT THE SIGNAL AT",
+	TUNE = "TUNE THE SIGNAL AT",
+	START = "START THE GENERATOR AT",
+	POUR = "POUR IN THE",
 	["POWER ON"] = "SWITCH ON THE",
 }
 
@@ -240,6 +244,14 @@ local DOING: { [string]: string } = {
 	RESCUE = "RESCUING",
 	RESUPPLY = "RESUPPLYING",
 	["POWER ON"] = "SWITCHING ON THE",
+	POUR = "POURING IN THE",
+}
+
+-- The light towers' boards that are not about wires, by GeneratorConfig.Kind.
+local BOARD_VERB: { [string]: string } = {
+	Echo = "REPEAT",
+	Dial = "TUNE",
+	Crank = "START",
 }
 
 -- Where to read what is in a slot already, which is what taking another for it puts down.
@@ -887,15 +899,22 @@ local function classifyInstance(instance: Instance): (Instance?, string?, string
 		     shadowed by them. TAKE uses the pickup range below (the server
 		     allows the fuse a little more). ]]
 		if CollectionService:HasTag(node, Attributes.TowerFuseTag) then
-			return node, "TAKE", CampaignConfig.Copy.PromptFuse, false, COLOR.AccentBright
+			local thing = node:GetAttribute(TA.Thing)
+			local copy = CampaignConfig.Copy
+			local name = if thing == "Can"
+				then copy.PromptCan
+				elseif thing == "Key" then copy.PromptKey
+				else copy.PromptFuse
+			return node, "TAKE", name, false, COLOR.AccentBright
 		end
 		if CollectionService:HasTag(node, Attributes.TowerNoteTag) then
 			return node, "READ", tostring(node:GetAttribute(PUZZLE.CluePrompt) or "NOTE"), false, COLOR.Accent
 		end
 		if CollectionService:HasTag(node, Attributes.TowerPanelTag) then
-			--[[ The junction box. FIT only for whoever carries this tower's fuse:
-			     anybody else would be offered a press the server refuses, and is
-			     told what it is short of instead. ]]
+			--[[ The junction box. FIT only for whoever carries this tower's fuse or
+			     its key, and POUR, which is held, only for whoever has a can: anybody
+			     else would be offered a press the server refuses, and is told what it
+			     is short of instead. ]]
 			local index = math.floor(tonumber(node:GetAttribute(TA.Index)) or 0)
 			local kind = node:GetAttribute(TA.Puzzle)
 			-- The fuse is in: CONNECT, for anybody, until the wires behind it are joined.
@@ -909,10 +928,22 @@ local function classifyInstance(instance: Instance): (Instance?, string?, string
 				end
 				return node, "FIT", CampaignConfig.Copy.PromptFuse, false, COLOR.AccentBright
 			end
+			if kind == "Fuel" or kind == "Key" then
+				local copy, fuel = CampaignConfig.Copy, kind == "Fuel"
+				if tonumber(Attributes.get(player, PA.CarryingFuse, 0)) ~= index then
+					local where = CampaignGuide.atBox(kind, index)
+					local missing = if fuel then copy.PromptNoCan else copy.PromptNoKey
+					return node, NEEDS, missing, false, COLOR.AccentBright, where
+				end
+				if fuel then
+					return node, "POUR", copy.PromptCan, true, COLOR.AccentBright
+				end
+				return node, "FIT", copy.PromptKey, false, COLOR.AccentBright
+			end
 			local verb = if kind == "Code"
 				then "UNLOCK"
 				elseif kind == "Switches" then "SWITCHES"
-				elseif kind == "Panel" then "REWIRE"
+				elseif kind == "Panel" then BOARD_VERB[node:GetAttribute(TA.PuzzleBoard)] or "REWIRE"
 				else nil
 			if not verb then
 				return nil, nil, nil, false, nil
@@ -1353,7 +1384,8 @@ end
 ]]
 local function handlePuzzlePress(): boolean
 	local target = state.target
-	if not target then
+	-- A can of fuel is poured in for as long as USE is held, like a revive: the server's hold, not a press.
+	if not target or state.verb == "POUR" then
 		return false
 	end
 	--[[ A light tower's puzzle first, by its tags rather than its verb: its

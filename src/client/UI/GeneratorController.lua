@@ -28,6 +28,9 @@
 	is which ones you pressed and in what order — because a drag is a mouse, and
 	a mouse is a third of this game's audience. The one timing puzzle is a single
 	button, which is the one interaction every scheme is equally good at.
+	(A light tower's radio has a knob to drag, and two arrows and a stick beside it
+	for whoever would rather not; its generator has a cord to hold, which is one
+	button too.)
 
 	── TWO ROUTES ──────────────────────────────────────────────────────────────
 	The generators' route is the one this always had: GeneratorPanel opens it,
@@ -39,6 +42,25 @@
 	the wires behind its fuse (UI/FuseBoard), which only this side knows (no
 	generator is ever dealt either). Neither route's answers touch the other's
 	panel.
+
+	── A TOWER'S OWN BOARDS ────────────────────────────────────────────────────
+	Three more kinds are a tower's alone and draw themselves (BOARDS: UI/EchoBoard,
+	UI/DialBoard, UI/CrankBoard). They have the whole of the panel under its title and
+	say everything themselves, judge each try on the spot, and hand over one answer when
+	they are done (`claimBoard`). Here they are opened, stepped and sent. What somebody
+	has got done on one is kept while it is closed (`kept`): a tower's board is opened
+	by people who then have to put it down and shoot.
+
+	── HARDER ONES ─────────────────────────────────────────────────────────────
+	A tower deals the loom, the cells and the dials by level (challenge.level, 1 to 5).
+	Those say at once when a press was wrong, and what was right before it stays: the
+	answer goes up as far as it got, the server says FAULT and counts it, and the board
+	is drawn again with the rest of it still there (`keep`). A generator's has no level
+	and is as it always was.
+
+	── PUT DOWN AND PICKED UP ──────────────────────────────────────────────────
+	What is right on one of those, and what is thrown on the switch bank, is still there
+	when the same board comes up again (`shelf`), and when a phone turns with it open.
 ]]
 
 local GuiService = game:GetService("GuiService")
@@ -60,10 +82,15 @@ local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
 local BoardPieces = require(script.Parent.BoardPieces)
+local BoardSigns = require(script.Parent.BoardSigns)
+local CrankBoard = require(script.Parent.CrankBoard)
+local DialBoard = require(script.Parent.DialBoard)
+local EchoBoard = require(script.Parent.EchoBoard)
 local FreeCursor = require(script.Parent.FreeCursor)
 local FuseBoard = require(script.Parent.FuseBoard)
 local GamepadFocus = require(script.Parent.GamepadFocus)
 local ScaleLayer = require(script.Parent.ScaleLayer)
+local TouchLayout = require(script.Parent.TouchLayout)
 local UiSound = require(script.Parent.UiSound)
 local WayBack = require(script.Parent.WayBack)
 local Widgets = require(script.Parent.Widgets)
@@ -90,6 +117,13 @@ local SHUT_STATES: { [string]: boolean } = {
 }
 local KIND = GeneratorConfig.Kind
 
+-- The boards that draw themselves, and have the whole panel to do it on.
+local BOARDS: { [string]: any } = {
+	[KIND.Echo] = EchoBoard,
+	[KIND.Dial] = DialBoard,
+	[KIND.Crank] = CrankBoard,
+}
+
 local player = Players.LocalPlayer
 
 --[[ Wide rather than tall. Four of the five layouts are two columns or a row of
@@ -97,6 +131,8 @@ local player = Players.LocalPlayer
      thing a screen you read while being chased must never be. ]]
 local PANEL_WIDTH = 500
 local PANEL_HEIGHT = 440
+-- And for a light tower's harder ones, with more beside each other.
+local WIDE = 640
 
 local INSTRUCTION_HEIGHT = 32
 local FOOTER_HEIGHT = 36
@@ -133,6 +169,7 @@ local title: TextLabel
 local closeButton: TextButton
 local instruction: TextLabel
 local body: Frame
+local footer: Frame
 local statusLabel: TextLabel
 local clearButton: TextButton
 local clearLabel: TextLabel
@@ -219,6 +256,17 @@ local fuse: any = nil
 local claimedAt = -math.huge
 local held: any = nil
 
+--[[ One of BOARDS while it is up. How far somebody got on the last one, by its deal's
+     stamp, and how often the server has refused what it says is done. ]]
+local board: any = nil
+local kept = { stamp = nil :: any, progress = {} :: any }
+local refusals = 0
+-- What stays of a leveled board's answer when it is drawn again.
+local keep: { number }? = nil
+--[[ And of a leveled board or a switch bank that was closed half done: which deal that was, for
+     which box, and its answer so far. ]]
+local shelf = { target = nil :: Instance?, deal = "", answer = {} :: { number } }
+
 -- The keyboard's digits, both rows, as switch numbers.
 local SWITCH_KEYS: { [Enum.KeyCode]: number } = {
 	[Enum.KeyCode.One] = 1,
@@ -265,8 +313,48 @@ local PANEL_CHROME = PANEL.HeaderHeight
 	+ UNDER_BODY
 	+ FOOTER_HEIGHT
 	+ LAYOUT.PanelPadding
+-- And what one of BOARDS leaves of it: the title, a gap for its bed on either side, and the panel's own edge.
+local BOARD_CHROME = PANEL.HeaderHeight + BoardPieces.Gap * 2 + LAYOUT.PanelPadding
+-- Round a panel that needs all the height a phone has.
+local TIGHT_MARGIN = 12
 local PANEL_MIN_BODY = 200
 local PANEL_MIN_WIDTH = 320
+
+--[[ What a leveled board says large over its tiles when a try was wrong, in place of the line
+     that is there; and `calm` puts that back, at the next press. ]]
+local WRONG_SAID: { [string]: string } = {
+	[KIND.WireMatch] = "WRONG WIRE. TRY AGAIN",
+	[KIND.VoltageMatch] = "WRONG SUM. SWAP ONE",
+}
+--[[ And what it says to begin with: a tower is read by somebody who has never seen it, so
+     five words in large type, and not the technician's line a generator has. ]]
+local PLAIN_SAID: { [string]: string } = {
+	[KIND.WireMatch] = "PRESS THE MATCHING WIRE",
+	[KIND.VoltageMatch] = "PICK %d THAT ADD UP",
+	[KIND.PhaseAlign] = "PRESS A DIAL. THE NEXT TURNS TOO",
+}
+--[[ Whether the board that is up is one of those three as a tower deals them. By its kind as
+     well: whatever else a tower sends with a level in it is none of this. ]]
+local function leveled(): boolean
+	return state.challenge ~= nil and state.challenge.level ~= nil and PLAIN_SAID[state.kind] ~= nil
+end
+local function sayLarge(text: string, color: Color3)
+	instruction.Text = text
+	local room = panel.Size.X.Offset - LAYOUT.PanelPadding * 2
+	instruction.TextSize = TouchLayout.fitText(text, instruction.Font, room, TEXT.Large, TEXT.Small)
+	instruction.TextColor3 = color
+end
+local function calm()
+	if state.kind == "TowerSwitches" then
+		-- The order itself: what the whole board is about, so not in a technician's small print.
+		sayLarge(state.spec and state.spec.instruction or "", COLOR.TextPrimary)
+	elseif leveled() then
+		sayLarge(
+			string.format(PLAIN_SAID[state.kind], tonumber(state.challenge.pick) or 0),
+			COLOR.TextPrimary
+		)
+	end
+end
 
 --[[
 	The size this panel can actually have, given the screen it is on.
@@ -287,11 +375,22 @@ local function panelSize(): (number, number)
 	if state.kind == "TowerFuse" then
 		wantWidth, wantHeight = FuseBoard.Width, FuseBoard.Height
 	end
+	local own = BOARDS[state.kind]
+	if own then
+		wantWidth, wantHeight = own.Width, own.Height
+	elseif leveled() then
+		-- Five dials beside each other, or cells four across.
+		local dials, cells = state.challenge.dials or {}, state.challenge.cells or {}
+		wantWidth = if #dials > 4 or #cells % 4 == 0 and #cells > 0 then WIDE else PANEL_WIDTH
+	elseif state.kind == "TowerSwitches" and #(state.challenge.colours or {}) > 4 then
+		wantWidth = WIDE -- or a color's name is no larger than print
+	end
 
 	local camera = Workspace.CurrentCamera
 	local factor = ScaleLayer.getFactor()
 	local viewport = if camera and factor > 0 then camera.ViewportSize / factor else nil
-	local room = LAYOUT.ScreenMargin * 2
+	local tight = own or leveled()
+	local room = (if tight then TIGHT_MARGIN else LAYOUT.ScreenMargin) * 2
 
 	local width =
 		math.min(wantWidth, math.max((if viewport then viewport.X else wantWidth) - room, PANEL_MIN_WIDTH))
@@ -302,6 +401,12 @@ local function panelSize(): (number, number)
 	return width, height
 end
 
+--[[ How much taller the footer is for a thumb. CLEAR is the only way to take a switch of a
+     light tower's bank back, and at its height everywhere else it is 27 pixels of a phone. ]]
+local function tallerFooter(): number
+	return if state.kind == "TowerSwitches" and isTouch() then BoardSigns.Button - FOOTER_HEIGHT else 0
+end
+
 local function bodyHeight(): number
 	--[[ Off the CLAMPED height, so the rows a puzzle lays out and the panel they
 	     are laid out in cannot disagree about how much room there is. Reading
@@ -309,7 +414,7 @@ local function bodyHeight(): number
 	     is built in the same frame the panel is resized, and on that frame
 	     AbsoluteSize is still whatever it was before, or zero. ]]
 	local _, height = panelSize()
-	return height - PANEL_CHROME
+	return height - (if BOARDS[state.kind] then BOARD_CHROME else PANEL_CHROME + tallerFooter())
 end
 
 -- And how wide, for the same reason and the same way.
@@ -411,13 +516,13 @@ local function newSheet(): BoardPieces.Sheet
 end
 
 --[[ The one line a board can have over its tiles, in the panel's largest type: what
-     everything under it has to add up or turn to. Returns where they start. ]]
-local function readout(sheet: BoardPieces.Sheet, text: string): number
+     everything under it has to add up or turn to. Returns where they start, and the line. ]]
+local function readout(sheet: BoardPieces.Sheet, text: string): (number, TextLabel)
 	local line = sheet:label(sheet.frame, "Target", FONT.Numeric, TEXT.Heading, COLOR.AccentBright)
 	local high = sheet:px(TEXT.Heading + 4)
 	line.Size = UDim2.new(1, 0, 0, high)
 	line.Text = text
-	return high + sheet:px(BoardPieces.Gap)
+	return high + sheet:px(BoardPieces.Gap), line
 end
 
 local function build()
@@ -459,7 +564,7 @@ local function build()
 	     realises on the third press that they started wrong should be able to
 	     start again rather than having to finish a wrong answer to be told it was
 	     wrong. ]]
-	local footer = Widgets.frame(panel, "Footer", COLOR.Panel, 1)
+	footer = Widgets.frame(panel, "Footer", COLOR.Panel, 1)
 	footer.AnchorPoint = Vector2.new(0, 1)
 	footer.Position = UDim2.new(0, LAYOUT.PanelPadding, 1, -LAYOUT.PanelPadding)
 	footer.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, FOOTER_HEIGHT)
@@ -526,6 +631,8 @@ end
 local WIRE_PLATE = 0.22
 local WIRE_TERMINAL = 0.46
 local CUT_END = 22
+-- Seconds a spliced loom is looked at before the one behind it comes up.
+local NEXT_LOOM = 0.45
 
 --[[ Whose end this is: its color in a round cap and its name beside it, the two of them
      in the middle of a tile `w` by `h`. ]]
@@ -545,17 +652,41 @@ local function legend(
 	local y = h // 2
 	sheet:disc("Dot", x + cap // 2, y, cap, wire.color:Lerp(COLOR.Background, 0.5), parent)
 	sheet:disc("Dot", x + cap // 2, y, sheet:even(16), wire.color, parent)
+	if wire.stripe then
+		local stripe = sheet:even(5)
+		sheet:box("Stripe", x, y - stripe // 2, cap, stripe, wire.stripe, nil, parent)
+	end
 	local name = sheet:label(parent, "Name", FONT.Heading, TEXT.Body, ink)
 	name.Position = UDim2.fromOffset(x + cap + gap, 0)
 	name.Size = UDim2.new(1, -(x + cap + gap), 1, 0)
 	name.TextXAlignment = Enum.TextXAlignment.Left
 	name.Text = wire.name
+	if wire.stripe then
+		-- And in words, under it.
+		name.Size = UDim2.new(1, -(x + cap + gap), 1, -sheet:px(14))
+		local under = sheet:label(parent, "Striped", FONT.Heading, TEXT.Tiny, ink)
+		under.Position = UDim2.fromOffset(x + cap + gap, y + sheet:px(3))
+		under.Size = UDim2.new(1, -(x + cap + gap), 0, sheet:px(14))
+		under.TextXAlignment = Enum.TextXAlignment.Left
+		under.Text = "STRIPE"
+	end
 	return name
 end
+
+local redrawKeeping: () -> ()
 
 local function buildWireMatch()
 	local wires = state.challenge.wires or {}
 	local terminals = state.challenge.terminals or {}
+	--[[ A tower's may have a second loom behind the first: it is drawn once the first is
+	     spliced, and its answers come after that one's. ]]
+	local behind = state.challenge.behind
+	local before = 0
+	if behind and #state.answer >= #wires then
+		before = #wires
+		wires, terminals = behind.wires or {}, behind.terminals or {}
+	end
+	local judged = leveled()
 	local count = math.min(#wires, #terminals)
 	if count < 1 then
 		return
@@ -584,8 +715,8 @@ local function buildWireMatch()
 	     and the future ones look identical. ]]
 	local function refresh()
 		for index = 1, count do
-			local done = index <= #state.answer
-			local active = index == #state.answer + 1
+			local done = index <= #state.answer - before
+			local active = index == #state.answer - before + 1
 			plates[index].BackgroundColor3 = if done
 				then COLOR.PanelRaised:Lerp(COLOR.Background, 0.6)
 				else COLOR.PanelRaised
@@ -593,7 +724,11 @@ local function buildWireMatch()
 			lines[index].Color = if active then COLOR.AccentBright else COLOR.Border
 			lights[index](active)
 		end
-		setStatus(string.format("%d / %d SPLICED", #state.answer, count), COLOR.TextSecondary)
+		local said = string.format("%d / %d SPLICED", #state.answer - before, count)
+		if behind then
+			said = string.format("LOOM %d OF 2  \194\183  %s", if before > 0 then 2 else 1, said)
+		end
+		setStatus(said, COLOR.TextSecondary)
 	end
 
 	--[[ A laid wire goes across, up or down, and across. Each has an upright of its
@@ -627,7 +762,8 @@ local function buildWireMatch()
 			Vector2.new(plateWidth + sheet:px(2), middle(wire)),
 			Vector2.new(join, middle(terminal)),
 			if wire == terminal then left else laneFor(wire, terminal),
-			GeneratorConfig.wire(wires[wire]).color
+			GeneratorConfig.wire(wires[wire]).color,
+			GeneratorConfig.wire(wires[wire]).stripe
 		)
 		local w, h = sheet:even(14), sheet:even(22)
 		local sleeve = sheet:box(
@@ -650,7 +786,7 @@ local function buildWireMatch()
 		     "inaccessible" where your team goes and does it without you. ]]
 		local wire = GeneratorConfig.wire(wires[index])
 		lights[index] = sheet:light(left - sheet:px(4), y, 40, COLOR.AccentBright)
-		sheet:cutEnd(plateWidth, y, cut, false, wire.color)
+		sheet:cutEnd(plateWidth, y, cut, false, wire.color, wire.stripe)
 		local plate =
 			sheet:box("Wire" .. index, 0, row.at, plateWidth, row.size, COLOR.PanelRaised, SHAPE.Tile)
 		lines[index] = sheet:edge(plate, SHAPE.Tile)
@@ -660,7 +796,7 @@ local function buildWireMatch()
 		--[[ The terminal. A button, and the only half of the row that is
 		     pressable — the wires are a legend, not a control. ]]
 		local terminal = GeneratorConfig.wire(terminals[index])
-		sheet:cutEnd(width - keyWidth, y, cut, true, terminal.color)
+		sheet:cutEnd(width - keyWidth, y, cut, true, terminal.color, terminal.stripe)
 		local key = sheet:key(bodyTrove, "Terminal" .. index, width - keyWidth, row.at, keyWidth, row.size)
 		key.label.Visible = false
 		legend(sheet, key.face, keyWidth, row.size, terminal, terminal.color)
@@ -669,19 +805,47 @@ local function buildWireMatch()
 		end
 
 		bodyTrove:connect(key.button.Activated, function()
-			if not accepting() or #state.answer >= count then
+			local wire = #state.answer - before + 1
+			if not accepting() or wire > count then
 				return
 			end
 			table.insert(state.answer, index)
+			calm()
 			UiSound.play(AudioConfig.Generator.Press)
-			lay(#state.answer, index)
+			lay(wire, index)
 			refresh()
-			if #state.answer >= count then
-				submit()
+			if judged then
+				--[[ What is right stays, whatever becomes of the board. Not a wrong one, and not the
+				     very last: with that one kept there would be nothing left to press if its
+				     answer never came. ]]
+				local right = terminals[index] == wires[wire]
+				local last = wire >= count and (behind == nil or before > 0)
+				keep =
+					table.move(state.answer, 1, #state.answer - (if right and not last then 0 else 1), 1, {})
+				if not right then
+					submit()
+					return
+				end
+			end
+			if wire >= count then
+				if behind and before == 0 then
+					local challenge = state.challenge
+					task.delay(NEXT_LOOM, function()
+						if state.open and state.challenge == challenge and #state.answer == count then
+							redrawKeeping()
+						end
+					end)
+				else
+					submit()
+				end
 			end
 		end)
 	end
 
+	-- What is kept is laid again.
+	for wire = 1, #state.answer - before do
+		lay(wire, state.answer[before + wire])
+	end
 	refresh()
 end
 
@@ -889,9 +1053,15 @@ local function buildVoltageMatch()
 	instruction.Text = string.format("SELECT %d CELLS THAT ADD UP TO THE BUS TARGET", pick)
 
 	local sheet = newSheet()
-	local gridTop = readout(sheet, string.format("BUS TARGET  %dV", target))
-	local columns = sheet:cells(sheet.width, 3)
-	local rows = sheet:cells(sheet.height - gridTop, math.ceil(count / 3))
+	local gridTop, targetLine = readout(sheet, string.format("BUS TARGET  %dV", target))
+	-- Two rows of four and three of four, for a tower's bigger ones.
+	local across = if count % 4 == 0 then 4 else 3
+	local columns = sheet:cells(sheet.width, across)
+	local rows = sheet:cells(sheet.height - gridTop, math.ceil(count / across))
+	-- What a wrong try leaves (`keep`).
+	for _, index in state.answer do
+		state.picked[index] = true
+	end
 	local most = math.max(table.unpack(cells))
 	local keys: { BoardPieces.Key } = {}
 	local charges: { (on: boolean) -> () } = {}
@@ -909,6 +1079,12 @@ local function buildVoltageMatch()
 				sum += cells[index]
 			end
 		end
+		if leveled() then
+			-- How much there is still to find, where it is looked for.
+			targetLine.Text = if sum > target
+				then string.format("TARGET %dV  \194\183  %dV TOO MUCH", target, sum - target)
+				else string.format("TARGET %dV  \194\183  %dV TO GO", target, target - sum)
+		end
 		setStatus(
 			string.format("%d / %d SELECTED  \226\128\148  %dV OF %dV", #state.answer, pick, sum, target),
 			COLOR.TextSecondary
@@ -916,7 +1092,7 @@ local function buildVoltageMatch()
 	end
 
 	for index = 1, count do
-		local column, row = columns[(index - 1) % 3 + 1], rows[(index - 1) // 3 + 1]
+		local column, row = columns[(index - 1) % across + 1], rows[(index - 1) // across + 1]
 		local key = sheet:key(bodyTrove, "Cell" .. index, column.at, gridTop + row.at, column.size, row.size)
 		local button = key.button
 		keys[index] = key
@@ -942,6 +1118,7 @@ local function buildVoltageMatch()
 			else
 				return
 			end
+			calm()
 			UiSound.play(AudioConfig.Generator.Press)
 			refresh()
 			--[[ Sent the moment the third one lights, rather than behind a
@@ -949,6 +1126,9 @@ local function buildVoltageMatch()
 			     target or they do not, and a button that says "are you sure"
 			     about arithmetic is a button in the way. ]]
 			if #state.answer >= pick then
+				if leveled() then
+					keep = table.move(state.answer, 1, pick - 1, 1, {})
+				end
 				submit()
 			end
 		end)
@@ -1232,6 +1412,23 @@ local function drawDial(
 	}
 end
 
+--[[ Presses do as much in any order, and `modulus` of one dial do nothing at all: so a
+     tower's harder board forgets them as they come together, and nobody who tries for a
+     long time is ever told that he has turned too often. ]]
+local function forgetRounds(index: number, modulus: number)
+	local count = 0
+	for _, pressed in state.answer do
+		count += if pressed == index then 1 else 0
+	end
+	if count >= modulus then
+		for at = #state.answer, 1, -1 do
+			if state.answer[at] == index then
+				table.remove(state.answer, at)
+			end
+		end
+	end
+end
+
 local function buildPhaseAlign()
 	local dealt = state.challenge.dials or {}
 	local target = tonumber(state.challenge.target) or 0
@@ -1296,13 +1493,19 @@ local function buildPhaseAlign()
 				setStatus("TOO MANY TURNS \226\128\148 CLEARED", COLOR.Warning)
 				return
 			end
+			local before = table.clone(state.answer)
 			table.insert(state.answer, index)
 			--[[ The same rule the server replays, written once on each side
 			     because it is the rule the PLAYER is learning: this dial and the
-			     one to its right, wrapping. ]]
-			local right = (index % count) + 1
+			     one to its right, wrapping, unless the row is an open one. ]]
 			state.dials[index] = (state.dials[index] + 1) % modulus
-			state.dials[right] = (state.dials[right] + 1) % modulus
+			if index < count or not state.challenge.open then
+				local right = (index % count) + 1
+				state.dials[right] = (state.dials[right] + 1) % modulus
+			end
+			if leveled() then
+				forgetRounds(index, modulus)
+			end
 			UiSound.play(AudioConfig.Generator.Press)
 			refresh()
 
@@ -1314,11 +1517,37 @@ local function buildPhaseAlign()
 				end
 			end
 			if aligned then
+				if leveled() then
+					keep = before -- if nobody answers, the last press is all there is to do again
+				end
 				submit()
 			end
 		end)
 	end
 
+	-- What is kept is turned again.
+	for _, index in state.answer do
+		state.dials[index] = (state.dials[index] + 1) % modulus
+		if index < count or not state.challenge.open then
+			local right = (index % count) + 1
+			state.dials[right] = (state.dials[right] + 1) % modulus
+		end
+	end
+	if leveled() then
+		-- What the line says, between every two of them: this one turns that one.
+		for index = 1, if state.challenge.open then count - 1 else count do
+			local column = columns[index]
+			local sign = Widgets.frame(sheet.frame, "Turns", COLOR.Panel, 1)
+			sign.Size = UDim2.fromScale(1, 1)
+			sign.ZIndex = 5
+			local size = sheet:px(20)
+			local x =
+				math.min(column.at + column.size + sheet:px(BoardPieces.Gap) // 2, sheet.width - size // 3)
+			local y = top + math.round((sheet.height - top) * DIAL_WINDOW / 2) + sheet:px(SHAPE.Row)
+			sheet:disc("Under", x, y, sheet:even(26), COLOR.Background, sign)
+			BoardSigns.arrow(sheet, x, y, sheet:px(15), 1, COLOR.Accent, sign)
+		end
+	end
 	refresh(true)
 end
 
@@ -1390,6 +1619,9 @@ local function buildTowerSwitches()
 		if not accepting() or #state.answer >= count or index > count or table.find(state.answer, index) then
 			return
 		end
+		if #state.answer == 0 then
+			calm() -- after a wrong order: what that one is, over the switches again
+		end
 		table.insert(state.answer, index)
 		UiSound.play(AudioConfig.Generator.Press)
 		banks[index].throw.up()
@@ -1415,12 +1647,16 @@ local function buildTowerSwitches()
 		fit.Parent = bank.name
 
 		if keyboard then
-			-- Level with the name, and well away from the turn it was thrown in.
+			-- Level with the name, or beside the lamp where more than four leave the name no room
+			-- for both; well away from the turn it was thrown in.
 			local across = sheet:px(20)
+			local middle = if count > 4
+				then sheet:px(BANK.Lamp)
+				else sheet:px(BANK.Name) + sheet:px(TEXT.Large + 6) // 2
 			local cap = sheet:box(
 				"Cap",
 				sheet:px(SHAPE.Row),
-				sheet:px(BANK.Name) + (sheet:px(TEXT.Large + 6) - across) // 2,
+				middle - across // 2,
 				across,
 				across,
 				BoardPieces.Hollow,
@@ -1436,6 +1672,11 @@ local function buildTowerSwitches()
 		end)
 	end
 
+	-- What is kept is up already, this once: a wrong order snaps them all back.
+	for _, index in state.answer do
+		banks[index].throw.up()
+	end
+	keep = nil
 	switchKey = throw
 	refresh()
 end
@@ -1489,6 +1730,51 @@ local function claimFuse()
 	setStatus("", COLOR.TextSecondary) -- the current on its way to the lamp says CHECKING better
 end
 
+-- ── 8. a tower's own boards ─────────────────────────────────────────────────
+
+--[[ One of BOARDS, on the whole of the panel under its title. How far somebody had got on
+     this very one before is still in `kept`; another's is forgotten. ]]
+local function buildBoard()
+	local challenge = state.challenge
+	local stamp = string.format("%s %s", state.kind, tostring(challenge.stamp))
+	if kept.stamp ~= stamp then
+		kept = { stamp = stamp, progress = { misses = 0 } }
+	end
+	instruction.Visible = false
+	footer.Visible = false
+	body.Position = UDim2.fromOffset(LAYOUT.PanelPadding, PANEL.HeaderHeight + BoardPieces.Gap * 2)
+	body.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 1, -BOARD_CHROME)
+	board = BOARDS[state.kind].new(body, {
+		challenge = challenge,
+		progress = kept.progress,
+		width = bodyWidth(),
+		height = bodyHeight(),
+		touch = isTouch(),
+		keyboard = onKeyboard(),
+		close = closeButton,
+		accepting = accepting,
+	})
+	bodyTrove:add(board)
+	claimedAt = -math.huge
+	state.firstButton = board:first()
+	closeButton.NextSelectionDown = state.firstButton
+end
+
+--[[ A board of BOARDS says it is done, and its answer goes up, and again after CLAIM_AGAIN
+     for as long as nobody has taken it: whoever has done it need not do it twice because
+     a packet was lost. ]]
+local function claimBoard()
+	if not accepting() or os.clock() - claimedAt < CLAIM_AGAIN then
+		return
+	end
+	local answer = board:answer()
+	if answer then
+		claimedAt = os.clock()
+		state.answer = answer
+		submit()
+	end
+end
+
 -- ── drawing whichever one it is ─────────────────────────────────────────────
 
 local BUILDERS = {
@@ -1500,12 +1786,45 @@ local BUILDERS = {
 	-- The literal, not KIND.TowerSwitches: no generator is ever dealt it (see buildTowerSwitches).
 	["TowerSwitches"] = buildTowerSwitches,
 	["TowerFuse"] = buildTowerFuse,
+	[KIND.Echo] = buildBoard,
+	[KIND.Dial] = buildBoard,
+	[KIND.Crank] = buildBoard,
 }
+
+-- ── what is done stays done ─────────────────────────────────────────────────
+
+-- A deal in one line, so that the same one is known again: the server sends it afresh each time.
+local function written(value: any): string
+	if typeof(value) ~= "table" then
+		return tostring(value)
+	end
+	local parts = {}
+	for key, item in value do
+		table.insert(parts, tostring(key) .. "=" .. written(item))
+	end
+	table.sort(parts)
+	return "{" .. table.concat(parts, ",") .. "}"
+end
+
+-- What there is to keep of the board that is up: all of it that is not a wrong try.
+local function sofar(): { number }?
+	if state.route ~= "tower" or not (leveled() or state.kind == "TowerSwitches") then
+		return nil
+	end
+	return table.clone(if state.pending then keep or {} else state.answer)
+end
+
+-- What was drawn last, and how large: drawn again at another size, it is a phone that turned.
+local drawn = { challenge = nil :: any, size = nil :: UDim2? }
 
 --[[ Back to the board as it was dealt, keeping the puzzle. Not a re-roll: the
      server still holds the same deal, and a CLEAR that changed the picture would
      look like the machine had reset itself. ]]
 local function redraw()
+	if drawn.challenge == state.challenge and drawn.size ~= panel.Size then
+		keep = sofar() or keep
+	end
+	drawn.challenge, drawn.size = state.challenge, panel.Size
 	bodyTrove:clean()
 	--[[ Torn down BEFORE the early return below, not after it. A redraw with no
 	     challenge is what a version mismatch and a closed panel both look like,
@@ -1519,7 +1838,19 @@ local function redraw()
 	switchKey = nil
 	fuse = nil
 	held = nil
-	clearButton.Visible = true
+	board = nil
+	--[[ Not on a tower's leveled boards: everything on one of those is right, or taken back by
+	     pressing it again, or put right by turning on. ]]
+	clearButton.Visible = not leveled()
+	instruction.Visible = true
+	footer.Visible = true
+	local foot = FOOTER_HEIGHT + tallerFooter()
+	footer.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, foot)
+	clearButton.Size = UDim2.fromOffset(CLEAR_WIDTH, foot)
+	body.Position =
+		UDim2.fromOffset(LAYOUT.PanelPadding, PANEL.HeaderHeight + INSTRUCTION_HEIGHT + LAYOUT.ElementGap)
+	body.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 1, -PANEL_CHROME - tallerFooter())
+	closeButton.NextSelectionDown = nil
 	state.firstButton = nil
 	state.running = false
 	state.pending = false
@@ -1532,6 +1863,9 @@ local function redraw()
 
 	if not state.challenge then
 		return
+	end
+	if keep then
+		state.answer = table.clone(keep)
 	end
 	--[[ Back to the generic line before a builder gets a chance to refine it.
 	     Two of the five rewrite this with something specific to the deal, and
@@ -1557,6 +1891,8 @@ local function redraw()
 		setStatus("UNKNOWN PANEL TYPE", COLOR.Danger)
 	end
 
+	calm()
+
 	--[[ The body was just rebuilt, and a pad's selection was on a button in it.
 	     Destroyed with it, selection went nowhere and a fault left a controller
 	     player with no way to press anything. ]]
@@ -1567,6 +1903,8 @@ local function redraw()
 		end
 	end
 end
+
+redrawKeeping = redraw
 
 -- ── public ──────────────────────────────────────────────────────────────────
 
@@ -1585,6 +1923,7 @@ function GeneratorController:reset()
 	if not state.open or state.pending then
 		return
 	end
+	keep = nil
 	redraw()
 	UiSound.play(AudioConfig.UI.MenuBack)
 end
@@ -1598,6 +1937,12 @@ local function openBoard(target: Instance, order: number, kind: string, challeng
 	state.challenge = challenge
 	state.retryAt = 0
 	state.open = true
+	keep = if state.route == "tower"
+			and shelf.target == target
+			and shelf.deal == written(challenge)
+		then shelf.answer
+		else nil
+	refusals = 0
 
 	--[[ Taller on a phone by one row's worth, the same allowance the keypad
 	     makes. A finger is not a cursor, and five breakers across a 0.75-scaled
@@ -1607,6 +1952,7 @@ local function openBoard(target: Instance, order: number, kind: string, challeng
 	local width, height = panelSize()
 	panel.Size = UDim2.fromOffset(width, height)
 	Widgets.fitTitle(title, heading, width)
+	Widgets.thumbClose(closeButton, isTouch())
 	gui.Enabled = true
 	redraw()
 
@@ -1619,9 +1965,9 @@ local function openBoard(target: Instance, order: number, kind: string, challeng
 	UiSound.play(AudioConfig.Generator.Open)
 end
 
--- Ready for another answer: the board as it was dealt, or a fuse's as it stands.
+-- Ready for another answer: the board as it was dealt, or a fuse's and a tower's own as they stand.
 local function again()
-	if fuse then
+	if fuse or board then
 		state.pending = false
 	else
 		redraw()
@@ -1655,10 +2001,11 @@ local function settle(payload: any)
 				else tostring(spec.done or ""),
 			COLOR.HealthGood
 		)
-		if fuse then
+		if board then
+			board:say(statusLabel.Text, "good")
+		elseif fuse or leveled() or state.kind == "TowerSwitches" then
 			-- Up over the board and large: nobody looks down at a footer with a lamp coming on beside it.
-			instruction.Text = statusLabel.Text
-			instruction.TextSize, instruction.TextColor3 = TEXT.Large, COLOR.AccentBright
+			sayLarge(statusLabel.Text, COLOR.AccentBright)
 			statusLabel.Text = ""
 		end
 		UiSound.play(AudioConfig.Generator.Solved)
@@ -1671,16 +2018,40 @@ local function settle(payload: any)
 		return
 	end
 
+	if board then
+		--[[ It is done here and the server says it is not. Said again once, for a claim that
+		     came too soon after another; after that the board starts over, or somebody
+		     would stand before one that is finished and does nothing. ]]
+		refusals += 1
+		if refusals > 1 then
+			refusals = 0
+			kept.stamp = nil
+			redraw()
+			setStatus(tostring(payload.reason or "FAULT"), COLOR.Danger)
+			UiSound.play(AudioConfig.Generator.Fault)
+			return
+		end
+		state.pending = false
+		return
+	end
 	again()
 	setStatus(tostring(payload.reason or "FAULT"), COLOR.Danger)
+	if leveled() or state.kind == "TowerSwitches" then
+		sayLarge(WRONG_SAID[state.kind] or tostring(payload.reason or "FAULT"), BoardSigns.Bad)
+	end
 	UiSound.play(AudioConfig.Generator.Fault)
 end
 
---[[ The answer to a tower's board. Good news for a fuse waits until its lamp is on:
-     it is back while the current is still running down the line. The words the
+-- Whether a board is still showing that it is done.
+local function celebrating(): boolean
+	return (fuse ~= nil and fuse:striking()) or (board ~= nil and board:busy())
+end
+
+--[[ The answer to a tower's board. Good news for a fuse waits until its lamp is on, and
+     for a board of BOARDS until its lamps have run: it is back while they still do. The words the
      server sent win over none, whichever of the two ways here came first. ]]
 local function answered(payload: any)
-	if payload.ok == true and fuse and fuse:striking() then
+	if payload.ok == true and celebrating() then
 		if not held or held.reason == nil then
 			held = payload
 		end
@@ -1752,6 +2123,23 @@ function GeneratorController:panelResult(target: Instance?, payload: any)
 	answered(payload)
 end
 
+--[[ What the switch bank open for `target` says over its switches, now that somebody may
+     have found the tag. WRONG ORDER stays until the next switch is thrown. ]]
+function GeneratorController:boardSays(target: Instance?, text: string)
+	local spec = state.spec
+	if not state.open or state.target ~= target or state.kind ~= "TowerSwitches" then
+		return
+	end
+	if state.route ~= "tower" or not spec or spec.instruction == text then
+		return
+	end
+	local waiting = instruction.Text == spec.instruction
+	spec.instruction = text
+	if waiting then
+		calm()
+	end
+end
+
 --[[ Closes the tower board open for `target`, if it is. `solved`: somebody
      solved that box's puzzle. The tag can come down ahead of the reply, so a
      board whose own answer is still in flight takes it as its success and
@@ -1780,6 +2168,11 @@ function GeneratorController:close()
 		spec.leave(FuseBoard.answer(state.challenge))
 	end
 	state.open = false
+	local done = if state.pendingAt ~= math.huge then sofar() else nil
+	shelf.target = if done then state.target else nil
+	if done then
+		shelf.deal, shelf.answer = written(state.challenge), done
+	end
 	state.running = false
 	state.pending = false
 	state.pendingAt = 0
@@ -1791,6 +2184,8 @@ function GeneratorController:close()
 	switchKey = nil
 	fuse = nil
 	held = nil
+	board = nil
+	keep = nil
 	bodyTrove:clean()
 	gui.Enabled = false
 	GamepadFocus.release(nil)
@@ -1900,11 +2295,23 @@ function GeneratorController:start()
 			fuse:turnFocused()
 			return
 		end
+		--[[ A tower's own board has keys of its own. A gamepad's D-pad is its business however
+		     Roblox used it, a keyboard's keys are not while somebody is typing. ]]
+		if board and UserInputService:GetFocusedTextBox() == nil then
+			board:key(input.KeyCode, true, SWITCH_KEYS[input.KeyCode])
+			return
+		end
 		local index = SWITCH_KEYS[input.KeyCode]
 		if processed or not index or not state.open or not switchKey then
 			return
 		end
 		switchKey(index)
+	end)
+
+	trove:connect(UserInputService.InputEnded, function(input: InputObject)
+		if board then
+			board:key(input.KeyCode, false)
+		end
 	end)
 
 	--[[ The needle, on the one puzzle that has one. Guarded on `running` rather
@@ -1920,11 +2327,15 @@ function GeneratorController:start()
 			end
 			fuse:step(dt)
 			claimFuse()
-			if held and not fuse:striking() then
-				local news = held
-				held = nil
-				settle(news)
-			end
+		end
+		if board then
+			board:step(dt)
+			claimBoard()
+		end
+		if held and not celebrating() then
+			local news = held
+			held = nil
+			settle(news)
 		end
 
 		--[[ A phone turned sideways with a wire panel open, or a window dragged
@@ -1934,6 +2345,9 @@ function GeneratorController:start()
 		     changed. ]]
 		if state.open and state.pending and os.clock() - state.pendingAt > PENDING_TIMEOUT then
 			again()
+			if board then
+				board:say("NO ANSWER. STAY CLOSE", "bad")
+			end
 			setStatus("NO RESPONSE \226\128\148 STAY AT THE MACHINE", COLOR.Danger)
 		end
 		if state.open and state.target then

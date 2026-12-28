@@ -2,7 +2,8 @@
 --[[
 	TowerFuse — the wires behind a Campaign light tower's fuse: the board of
 	tiles a team turns until the current gets from the fuse to the lamp
-	(CampaignConfig.TowerPuzzles: FuseColumns to FuseSlack). What a board is,
+	(CampaignConfig.TowerPuzzles: FuseColumns to FuseSlack, and the ladder's rows of
+	the same for a harder one: `size`). What a board is,
 	and where the current goes on one, is Shared/Util/WireFlow; this deals one
 	and reads the turns that come back.
 
@@ -54,6 +55,29 @@ export type Deal = WireFlow.Board & {
 	fewest: number, -- the fewest quarter turns clockwise that light the lamp
 	budget: number, -- and how many a clean job may take: FuseSlack more
 }
+
+-- How big a board is, how long the way across it, and how many turns it may need.
+export type Size = { columns: number, rows: number, route: { number }, turns: { number } }
+
+--[[ The board of `level` on the ladder (TowerPuzzles.Ladder), or, with none, the one
+     every fuse had before there was a ladder. Its first level is the same one. ]]
+function TowerFuse.size(level: number?): Size
+	if not level then
+		return {
+			columns = PUZZLES.FuseColumns,
+			rows = PUZZLES.FuseRows,
+			route = PUZZLES.FuseRoute,
+			turns = PUZZLES.FuseTurns,
+		}
+	end
+	local ladder = PUZZLES.Ladder
+	return {
+		columns = ladder.FuseColumns[level],
+		rows = ladder.FuseRows[level],
+		route = { ladder.FuseRouteLeast[level], ladder.FuseRouteMost[level] },
+		turns = { ladder.FuseTurnsLeast[level], ladder.FuseTurnsMost[level] },
+	}
+end
 
 -- What a tile off the way may be, as sides: corners most, straights next, a tee here and there.
 local SHAPES = table.freeze({ 3, 3, 3, 5, 5, 7 })
@@ -148,9 +172,9 @@ function TowerFuse.fewest(board: WireFlow.Board): number?
 end
 
 --[[ One board, laid from a way through it and then turned about: see the
-     header. Nil when no way across is FuseRoute tiles long. ]]
-local function lay(random: Random): WireFlow.Board?
-	local columns, rows = PUZZLES.FuseColumns, PUZZLES.FuseRows
+     header. Nil when no way across is as long as `size` asks. ]]
+local function lay(random: Random, size: Size): WireFlow.Board?
+	local columns, rows = size.columns, size.rows
 	local board = {
 		columns = columns,
 		rows = rows,
@@ -158,7 +182,7 @@ local function lay(random: Random): WireFlow.Board?
 		exit = random:NextInteger(1, rows),
 		tiles = table.create(columns * rows, 0),
 	}
-	local ways = TowerFuse.ways(board, PUZZLES.FuseRoute[1], PUZZLES.FuseRoute[2])
+	local ways = TowerFuse.ways(board, size.route[1], size.route[2])
 	if #ways == 0 then
 		return nil
 	end
@@ -189,11 +213,13 @@ end
 
 --[[ A board to play, its fewest turns inside FuseTurns and unlike any whose key
      is in `dealt` (this round's), every choice from the Random handed in. Its
-     own key goes into `dealt`. Nil when none was found in TRIES. ]]
-function TowerFuse.deal(random: Random, dealt: { [string]: boolean }): Deal?
-	local low, high = PUZZLES.FuseTurns[1], PUZZLES.FuseTurns[2]
+     own key goes into `dealt`. Nil when none was found in TRIES. `level` is how
+     hard, on the ladder. ]]
+function TowerFuse.deal(random: Random, dealt: { [string]: boolean }, level: number?): Deal?
+	local size = TowerFuse.size(level)
+	local low, high = size.turns[1], size.turns[2]
 	for _ = 1, TRIES do
-		local board = lay(random)
+		local board = lay(random, size)
 		if not board then
 			return nil
 		end

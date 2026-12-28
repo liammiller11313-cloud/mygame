@@ -60,23 +60,28 @@ export type PuzzlePlan = {
      the order and the deal never leave the server: no payload and no
      attribute carries them. ]]
 export type TowerPuzzle = {
-	kind: string, -- "Fuse" | "Code" | "Switches" | "Panel"
+	kind: string, -- "Fuse" | "Code" | "Switches" | "Fuel" | "Key" | "Panel"
 	plan: PuzzlePlan,
+	more: { PuzzlePlan }, -- the plans of what else there is to find: the second and third can, the second half of a note
+	level: number?, -- how hard, on the ladder (TowerPuzzleDeal), from the unlock on; nil with the ladder off
 	-- "Idle" until it is armed at the unlock; then a fuse goes Find, Carry (back to Find when
-	-- dropped), Connect, a code Find, Enter, the switches Find, Throw, a panel Open; "Done" once solved
+	-- dropped), Connect, a code Find, Enter, the switches Find, Throw, the fuel Find, Carry, the key
+	-- Hunt, Find, Carry, a panel Open; "Done" once solved
 	step: string,
 	solved: boolean,
 	reported: boolean, -- step has returned "Solved", which it does once
 	armed: boolean, -- its props are up
 	clock: number, -- Campaign seconds since it was armed (paused time excluded)
-	props: any, -- Trove: every prop, the marker and the fuse at a carrier's hip
+	props: any, -- Trove: every prop, every marker and whatever is at a carrier's hip
 	box: any, -- TowerPuzzleProps.junction's handle, {model, plate}; nil until armed
-	home: CFrame?, -- where the fuse's case, the note or the tag stands
-	thing: Model?, -- the fuse on the floor, the note or the tag: the Model it tags (nil while carried)
-	hip: Model?, -- the fuse at the carrier's hip
-	marker: Instance?, -- the amber circle and its column; nil while none shows
+	loads: { Load }, -- what has to be brought to the box: the fuse, the cans or the key
+	papers: { Paper }, -- what has to be read: the note (or its two halves) or the tag
+	have: number?, -- the cans that are in, or the halves that are read (FL_TowerPuzzleHave)
+	want: number?, -- of how many (FL_TowerPuzzleWant); nil where there is nothing to count
+	marker: Instance?, -- the puzzle's own amber circle: the foot of the box, or where the one with the key walks about
 	search: { centre: Vector3, radius: number }?, -- that circle
-	searchVersion: number, -- one up whenever the circle moves, for the arrow's key
+	searchVersion: number, -- one up whenever any circle of it moves, for the arrow's key
+	keeper: any, -- the one with the key (TowerPuzzleKeeper); nil without one
 	values: any, -- TowerCode's or TowerOrder's roll (server only)
 	answer: string?, -- the code (server only)
 	order: { number }?, -- the switches' bank positions in throw order (server only)
@@ -86,24 +91,49 @@ export type TowerPuzzle = {
 	shown: string?, -- the code or the order as said, once read (FL_TowerPuzzleShown)
 	read: boolean, -- somebody has read the note or the tag
 	calledOut: boolean, -- and the reader has said it
-	carrier: Player?, -- who carries the fuse (Attributes.Player.CarryingFuse)
-	lastAt: Vector3?, -- the carrier's last known position, where a lost fuse drops
-	idleFrom: Vector3?, -- where the carrier stood when `idle` began
-	idle: number, -- seconds the carrier has stayed within FuseIdleMove of it, across (a jump is not moving)
-	onGround: number, -- seconds a dropped fuse has lain untouched away from home
 	saidAt: number, -- `clock` at the last "Got the fuse.", -math.huge never
+	slips: number, -- how often what is carried was dropped, and how many wrong answers came: none, and it is a clean job
+	openedAt: number?, -- `clock` when a board was first opened, for BoardLetThrough
 	tries: { [Player]: { at: number, wrong: number, lockedUntil: number } }, -- codes and switches, per player
 	-- Set by Campaign/TowerPuzzles beyond the list above:
 	spoken: string?, -- the code or the order as said, server-side until the first read publishes it as `shown`
-	tier: string, -- where the thing went at the unlock: plan.tier, "Spare" or "Junction"
-	atHome: boolean, -- the fuse lies in its case (not counting toward FuseReturnSeconds)
-	homeSearch: { centre: Vector3, radius: number }?, -- the case's circle, put back when the fuse returns home
+	tier: string, -- where the first thing went at the unlock: plan.tier, "Spare" or "Junction"
 	turns: { number }, -- a fuse's board as it was last left: the quarter turns each tile stands at
 	used: number, -- and how many turns that took, whoever made them
 	hands: { [Player]: boolean }, -- who has the fuse's board open, and may hand its turns back
 	connecting: number, -- seconds the fuse has been in its box with its wires not joined
 	fitted: boolean, -- step has said "Fitted", which it does once
-	clean: boolean, -- its lamp was lit within deal.budget turns: the bonus
+	clean: boolean, -- it was done without a wrong try (a fuse: within deal.budget turns): the bonus
+}
+
+--[[ Something that is brought to a box (Campaign/TowerPuzzleCarry): the fuse, one can of
+     the fuel, or the key. ]]
+export type Load = {
+	what: string, -- "Fuse" | "Can" | "Key" (Attributes.Player.CarryingWhat)
+	thing: Model?, -- it, on the floor: the Model that is tagged (nil while carried)
+	hip: Model?, -- it, at the carrier's hip
+	marker: Instance?, -- its amber circle and its column; nil while none shows
+	search: { centre: Vector3, radius: number }?, -- that circle
+	home: CFrame?, -- where it stood first
+	homeSearch: { centre: Vector3, radius: number }?, -- the circle it had there, put back when it returns
+	atHome: boolean, -- it lies there (not counting toward FuseReturnSeconds)
+	onGround: number, -- seconds it has lain untouched away from there
+	carrier: Player?, -- who carries it (Attributes.Player.CarryingFuse)
+	lastAt: Vector3?, -- the carrier's last known position, where a lost one drops
+	idleFrom: Vector3?, -- where the carrier stood when `idle` began
+	idle: number, -- seconds the carrier has stayed within FuseIdleMove of it, across (a jump is not moving)
+	share: number, -- how much of a can is poured, 0 to 1
+	spent: boolean, -- it is in the box
+}
+
+-- A paper to be read: a note, one half of a torn one, or the switches' tag.
+export type Paper = {
+	thing: Model?,
+	marker: Instance?,
+	search: { centre: Vector3, radius: number }?,
+	read: boolean,
+	spoken: string, -- what it says, as said
+	key: string, -- what it is called among the papers the team keeps (NotesService)
 }
 
 export type Tower = {

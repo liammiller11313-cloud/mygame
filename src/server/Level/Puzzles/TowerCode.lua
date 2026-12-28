@@ -2,7 +2,7 @@
 --[[
 	TowerCode — the code a Campaign light tower's junction box wants, and the
 	note it is printed on (CampaignConfig.TowerPuzzles: CodeDigits, Note and
-	Lines). The answer, the way it is said and both renderings of the note
+	Lines, and the ladder's CodeDigits for a longer one). The answer, the way it is said and both renderings of the note
 	all come out of one roll, so the note can never disagree with the box.
 
 	Server only, like every template here. The code is never sent anywhere:
@@ -16,6 +16,12 @@
 	PuzzleConfig.fill. No branch here chooses a code and then writes a note to
 	match it, which is NumberInvestigation's rule and the one rule a template
 	must keep.
+
+	── TORN IN TWO ─────────────────────────────────────────────────────────────
+	Far up the ladder the note is two papers (`halves`). Each has every digit's place
+	and only its own digits in them ("4 _ 7 _ _" and "_ 1 _ 9 3"), out of the same
+	roll, so laid over each other they are `spoken` and no digit is on both or on
+	neither.
 
 	── TWO RENDERINGS ──────────────────────────────────────────────────────────
 	The paper is small, so what is drawn ON it is Note.print, three short lines
@@ -43,7 +49,8 @@ local TowerCode = {}
 
 export type Values = {
 	tower: number, -- the light tower's number, as the note names it
-	digits: { number }, -- CodeDigits digits 0-9, never all the same
+	count: number, -- how many digits the box asks for
+	digits: { number }, -- that many, 0-9, never all the same
 	variant: number, -- which of Note.texts is the page
 	tech: string, -- "STEVIE ABARA": who left the note
 	date: string, -- "03/14": flavour, never a spaced run of digits
@@ -69,17 +76,20 @@ end
      the date and the line, every one from the Random handed in. The digits
      are rolled again whole while they are all the same, so every code that
      is not is as likely as any other (a one-digit code, which the config
-     check refuses, is taken as it comes rather than rolled for ever). ]]
-function TowerCode.generate(random: Random, index: number): Values
+     check refuses, is taken as it comes rather than rolled for ever). `length`
+     is how many digits, CodeDigits without it. ]]
+function TowerCode.generate(random: Random, index: number, length: number?): Values
+	local count = length or PUZZLES.CodeDigits
 	local digits = {}
 	repeat
-		for slot = 1, PUZZLES.CodeDigits do
+		for slot = 1, count do
 			digits[slot] = random:NextInteger(0, 9)
 		end
-	until PUZZLES.CodeDigits < 2 or not allSame(digits)
+	until count < 2 or not allSame(digits)
 	local tech = PuzzleConfig.Technicians[random:NextInteger(1, #PuzzleConfig.Technicians)]
 	return {
 		tower = index,
+		count = count,
 		digits = digits,
 		variant = random:NextInteger(1, #NOTE.texts),
 		tech = string.format("%s %s", tech.first, tech.last),
@@ -93,7 +103,7 @@ end
      player types. ]]
 function TowerCode.answer(values: Values): string
 	local parts = {}
-	for slot = 1, PUZZLES.CodeDigits do
+	for slot = 1, values.count do
 		local digit = values.digits[slot]
 		if typeof(digit) ~= "number" or digit < 0 or digit > 9 or digit % 1 ~= 0 then
 			return ""
@@ -126,6 +136,56 @@ function TowerCode.surfaces(values: Values): (string, string)
 	}
 	local page = NOTE.texts[values.variant] or NOTE.texts[1]
 	return PuzzleConfig.fill(NOTE.print, fill), PuzzleConfig.fill(page, fill)
+end
+
+--[[ Which of the two papers each digit is on: shuffled, half of them each, and the
+     odd one on the second. ]]
+function TowerCode.tear(random: Random, count: number): { number }
+	local side = {}
+	for slot = 1, count do
+		side[slot] = if slot <= count // 2 then 1 else 2
+	end
+	for slot = count, 2, -1 do
+		local swap = random:NextInteger(1, slot)
+		side[slot], side[swap] = side[swap], side[slot]
+	end
+	return side
+end
+
+-- The code as paper `half` has it: "4 _ 7 _ _".
+function TowerCode.masked(values: Values, side: { number }, half: number): string
+	local answer = TowerCode.answer(values)
+	local parts = {}
+	for slot = 1, #answer do
+		table.insert(parts, if side[slot] == half then string.sub(answer, slot, slot) else "_")
+	end
+	return table.concat(parts, " ")
+end
+
+--[[ The two papers of a torn note, as `surfaces` gives the whole one: the print, the
+     page, and what is said of it. ]]
+function TowerCode.halves(
+	values: Values,
+	side: { number }
+): { { print: string, page: string, spoken: string } }
+	local out = {}
+	for half = 1, 2 do
+		local spoken = TowerCode.masked(values, side, half)
+		local fill = {
+			tower = values.tower,
+			code = spoken,
+			tech = values.tech,
+			date = values.date,
+			line = values.line,
+		}
+		local page = NOTE.halfTexts[half] or NOTE.halfTexts[1]
+		out[half] = {
+			print = PuzzleConfig.fill(NOTE.halfPrint, fill),
+			page = PuzzleConfig.fill(page, fill),
+			spoken = spoken,
+		}
+	end
+	return out
 end
 
 return TowerCode

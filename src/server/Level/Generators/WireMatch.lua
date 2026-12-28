@@ -18,6 +18,14 @@
 
 	Four colours are drawn from a palette of six, so consecutive generators are
 	rarely the same four and the round does not settle into one picture.
+
+	── HARDER, FOR A LIGHT TOWER ───────────────────────────────────────────────
+	Handed a level (Campaign's towers: 1 is this same board), the loom has a fifth
+	wire, then pairs of one color that differ by a stripe, and at the last two levels
+	there is a second loom behind the first. Never a sixth row: on a phone it would be
+	too low for a thumb. The answer is then both looms' terminals, one after the other,
+	and the client sends what it has the moment one is wrong, so that a wrong wire is
+	said at once and not at the end.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -33,6 +41,16 @@ WireMatch.Kind = GeneratorConfig.Kind.WireMatch
      phone can read; fewer is a puzzle you can solve by elimination after two
      presses. ]]
 local COUNT = 4
+
+--[[ By level, the looms one after the other: how many wires each has, and how many
+     pairs of them are one color, plain and striped (GeneratorConfig.wire). ]]
+local LEVELS = table.freeze({
+	table.freeze({ table.freeze({ count = COUNT, twins = 0 }) }),
+	table.freeze({ table.freeze({ count = 5, twins = 0 }) }),
+	table.freeze({ table.freeze({ count = 5, twins = 1 }) }),
+	table.freeze({ table.freeze({ count = 4, twins = 1 }), table.freeze({ count = 5, twins = 1 }) }),
+	table.freeze({ table.freeze({ count = 5, twins = 1 }), table.freeze({ count = 5, twins = 2 }) }),
+})
 
 --[[ A bounded number of reshuffles before the derangement is built by hand.
      A random shuffle of four is a derangement about three times in eight, so
@@ -63,7 +81,8 @@ end
 
 export type Deal = { kind: string, challenge: { [string]: any }, solution: { number } }
 
-function WireMatch.deal(random: Random): Deal
+-- One loom: its wires, its terminals, and which terminal each wire wants.
+local function loom(random: Random, count: number, twins: number): ({ number }, { number }, { number })
 	--[[ Four distinct colours, drawn by shuffling the whole palette and taking
 	     the front of it. Drawing one at a time and rejecting repeats is the same
 	     answer with a loop that gets slower as it fills up. ]]
@@ -74,8 +93,15 @@ function WireMatch.deal(random: Random): Deal
 	palette = shuffled(random, palette)
 
 	local wires: { number } = {}
-	for index = 1, COUNT do
+	for index = 1, count - twins do
 		wires[index] = palette[index]
+	end
+	if twins > 0 then
+		-- The striped ones of the first so many, and then shuffled: a pair does not stand together.
+		for index = 1, twins do
+			table.insert(wires, palette[index] + #GeneratorConfig.Wires)
+		end
+		wires = shuffled(random, wires)
 	end
 
 	local terminals = shuffled(random, wires)
@@ -90,8 +116,8 @@ function WireMatch.deal(random: Random): Deal
 		     derangement of any list with no repeats in it, which this has none
 		     of because the colours were drawn distinct. ]]
 		local rotated: { number } = {}
-		for index = 1, COUNT do
-			rotated[index] = wires[(index % COUNT) + 1]
+		for index = 1, count do
+			rotated[index] = wires[(index % count) + 1]
 		end
 		terminals = rotated
 	end
@@ -111,11 +137,21 @@ function WireMatch.deal(random: Random): Deal
 		end
 	end
 
-	return {
-		kind = WireMatch.Kind,
-		challenge = { wires = wires, terminals = terminals },
-		solution = solution,
-	}
+	return wires, terminals, solution
+end
+
+function WireMatch.deal(random: Random, level: number?): Deal
+	local looms = LEVELS[level or 1]
+	local wires, terminals, solution = loom(random, looms[1].count, looms[1].twins)
+	local challenge: { [string]: any } = { wires = wires, terminals = terminals, level = level }
+	if looms[2] then
+		local more, ends, wanted = loom(random, looms[2].count, looms[2].twins)
+		challenge.behind = { wires = more, terminals = ends }
+		for _, slot in wanted do
+			table.insert(solution, slot)
+		end
+	end
+	return { kind = WireMatch.Kind, challenge = challenge, solution = solution }
 end
 
 function WireMatch.check(deal: Deal, answer: { number }): boolean

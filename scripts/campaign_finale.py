@@ -1055,10 +1055,11 @@ SURVIVOR_GUARDS = (
     ),
     (
         "local subject = targetPlayer and targetPlayer.Name or target.Name if kind == INTERACT.PowerOn then "
-        "subject = tostring(Workspace:GetAttribute(Attributes.Game.CampaignMastLabel) or subject) end "
+        "subject = tostring(Workspace:GetAttribute(Attributes.Game.CampaignMastLabel) or subject) "
+        "elseif kind == INTERACT.Pour then subject = CampaignConfig.Copy.PromptCan end "
         "Remotes.Event.InteractPromptChanged:FireClient(player, {visible = true, verb = verb, subject = subject, "
         "duration = record.interaction.duration, player = targetPlayer, elapsed = elapsed})",
-        "_beginInteract's hold reply no longer names Classic's subject outside POWER ON",
+        "_beginInteract's hold reply no longer names Classic's subject outside POWER ON and Campaign's fuel",
     ),
     (
         'elseif kind == INTERACT.PowerOn then local campaign = Registry.find("CampaignService") if campaign and '

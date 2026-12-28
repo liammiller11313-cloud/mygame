@@ -25,7 +25,13 @@ round plays:
     the generator housing, clear of the Panel, the door handles and the roof;
     so must every part of the cabinet drawn round it (TowerPuzzleModels' own
     rows: its rain hood, its open door, its conduit).
-  * Level/Puzzles/TowerCode.lua and TowerOrder.lua, over 5,000 rolls each:
+  * Campaign/TowerPuzzleDeal.lua, the ladder: rounds of every length dealt with
+    this build's boards and with all of them (none twice, one of First first and
+    never the one before's, both sorts in every one, every puzzle at every tower
+    but the first), and the rows of the ladder themselves (a column a level, none
+    easier than the one before, level 1 what it was before there was one).
+  * Level/Puzzles/TowerCode.lua and TowerOrder.lua, over 5,000 rolls each, at
+    every level's length, a torn note laid over itself too:
     the code and the switch order printed exactly once in each text, equal
     to the answer read back out of the same roll; never all one digit, never
     left to right; no placeholder left; the print short enough for the paper.
@@ -42,7 +48,7 @@ is also held to the exact Luau the port was written from (comments and line
 wrapping aside; see campaign_ladder.tight and LUAU_PORTED): change one without
 the other and this fails, naming the function and where the two part.
 
-Then the config (Kinds' first three are the user's, the bands nest, the
+Then the config (Kinds' first three are the user's, for the ladder off, the bands nest, the
 marker reaches past the arrow's arrival, every cooldown over the packet
 floor, the box and the papers still the sizes their looks are drawn for), the
 format arguments of every Campaign Copy line that takes any (COPY_ARGS), no
@@ -107,6 +113,8 @@ FUSE_PATH = ("src", "server", "Level", "Puzzles", "TowerFuse.lua")
 FLOW_PATH = ("src", "shared", "Util", "WireFlow.lua")
 ECONOMY_PATH = ("src", "shared", "Config", "EconomyConfig.lua")
 ORDER_PATH = ("src", "server", "Level", "Puzzles", "TowerOrder.lua")
+DEAL_PATH = ("src", "server", "Round", "Campaign", "TowerPuzzleDeal.lua")
+THINGS_PATH = ("src", "server", "Round", "Campaign", "TowerPuzzleThings.lua")
 
 
 # ── vectors and Random ──────────────────────────────────────────────────────
@@ -235,6 +243,8 @@ try:
     for spec in (NOTE, TAG):
         spec["paper"] = as_vector(spec["paper"])
     LINES = PUZZLES["Lines"]
+    LADDER = PUZZLES["Ladder"]
+    LEVELS = len(LADDER["Cans"])  # TowerPuzzleDeal.Levels
 
     GC = luau.read(*GENERATOR_PATH)
     GENERATOR_KINDS = luau.table_after(GC, "GeneratorConfig.Kind = table.freeze({", RESOLVE)
@@ -295,7 +305,7 @@ def kind_for(index):  # TowerPuzzleSpots.kindFor
 
 
 def deal_panels(count, rng):  # TowerPuzzleSpots.dealPanels
-    pool = list(PUZZLES["PanelKinds"])
+    pool = list(PUZZLES["OldPanels"])
     for index in range(len(pool), 1, -1):
         swap = rng.NextInteger(1, index)
         pool[index - 1], pool[swap - 1] = pool[swap - 1], pool[index - 1]
@@ -492,14 +502,16 @@ def all_same(digits):  # TowerCode.lua allSame
     return True
 
 
-def code_generate(rng, index):  # TowerCode.generate
+def code_generate(rng, index, length=None):  # TowerCode.generate
+    count = length or PUZZLES["CodeDigits"]
     while True:
-        digits = [rng.NextInteger(0, 9) for _ in range(PUZZLES["CodeDigits"])]
-        if PUZZLES["CodeDigits"] < 2 or not all_same(digits):
+        digits = [rng.NextInteger(0, 9) for _ in range(count)]
+        if count < 2 or not all_same(digits):
             break
     tech = TECHNICIANS[rng.NextInteger(1, len(TECHNICIANS)) - 1]
     return {
         "tower": index,
+        "count": count,
         "digits": digits,
         "variant": rng.NextInteger(1, len(NOTE["texts"])),
         "tech": "%s %s" % (tech["first"], tech["last"]),
@@ -510,7 +522,7 @@ def code_generate(rng, index):  # TowerCode.generate
 
 def code_answer(values):  # TowerCode.answer
     parts = []
-    for slot in range(1, PUZZLES["CodeDigits"] + 1):
+    for slot in range(1, values["count"] + 1):
         digit = values["digits"][slot - 1] if slot <= len(values["digits"]) else None
         if not isinstance(digit, (int, float)) or digit < 0 or digit > 9 or digit % 1 != 0:
             return ""
@@ -539,6 +551,39 @@ def code_surfaces(values):  # TowerCode.surfaces
     return fill(NOTE["print"], filled), fill(page, filled)
 
 
+def code_tear(rng, count):  # TowerCode.tear
+    side = [1 if slot <= count // 2 else 2 for slot in range(1, count + 1)]
+    for slot in range(count, 1, -1):
+        swap = rng.NextInteger(1, slot)
+        side[slot - 1], side[swap - 1] = side[swap - 1], side[slot - 1]
+    return side
+
+
+def code_masked(values, side, half):  # TowerCode.masked
+    answer = code_answer(values)
+    parts = []
+    for slot in range(1, len(answer) + 1):
+        parts.append(answer[slot - 1] if side[slot - 1] == half else "_")
+    return " ".join(parts)
+
+
+def code_halves(values, side):  # TowerCode.halves
+    out = []
+    for half in (1, 2):
+        spoken = code_masked(values, side, half)
+        filled = {
+            "tower": values["tower"],
+            "code": spoken,
+            "tech": values["tech"],
+            "date": values["date"],
+            "line": values["line"],
+        }
+        texts = NOTE["halfTexts"]
+        page = texts[half - 1] if half <= len(texts) else texts[0]
+        out.append({"print": fill(NOTE["halfPrint"], filled), "page": fill(page, filled), "spoken": spoken})
+    return out
+
+
 def shuffled(rng, count):  # TowerOrder.lua shuffled
     out = list(range(1, count + 1))
     for index in range(count, 1, -1):
@@ -554,10 +599,10 @@ def in_place(order):  # TowerOrder.lua inPlace
     return True
 
 
-def order_generate(rng, index):  # TowerOrder.generate
+def order_generate(rng, index, count=None):  # TowerOrder.generate
     palette = shuffled(rng, len(WIRES))
     bank = []
-    for slot in range(1, min(PUZZLES["SwitchCount"], len(palette)) + 1):
+    for slot in range(1, min(count or PUZZLES["SwitchCount"], len(palette)) + 1):
         bank.append(WIRES[palette[slot - 1] - 1])
     while True:
         order = shuffled(rng, len(bank))
@@ -581,7 +626,7 @@ def order_order(values):  # TowerOrder.order
 
 def order_answer(values):  # TowerOrder.answer
     parts = []
-    for slot in range(1, PUZZLES["SwitchCount"] + 1):
+    for slot in range(1, len(values["bank"]) + 1):
         position = values["order"][slot - 1] if slot <= len(values["order"]) else None
         if not isinstance(position, int) or not 1 <= position <= len(values["bank"]):
             return ""
@@ -749,8 +794,24 @@ def fuse_fewest(board):  # TowerFuse.fewest
     return best
 
 
-def fuse_lay(rng, ways=fuse_ways):  # TowerFuse.lua lay (`ways`: fuse_checks hands in one that remembers)
-    columns, rows = PUZZLES["FuseColumns"], PUZZLES["FuseRows"]
+def fuse_size(level=None):  # TowerFuse.size
+    if not level:
+        return {
+            "columns": PUZZLES["FuseColumns"],
+            "rows": PUZZLES["FuseRows"],
+            "route": PUZZLES["FuseRoute"],
+            "turns": PUZZLES["FuseTurns"],
+        }
+    return {
+        "columns": LADDER["FuseColumns"][level - 1],
+        "rows": LADDER["FuseRows"][level - 1],
+        "route": [LADDER["FuseRouteLeast"][level - 1], LADDER["FuseRouteMost"][level - 1]],
+        "turns": [LADDER["FuseTurnsLeast"][level - 1], LADDER["FuseTurnsMost"][level - 1]],
+    }
+
+
+def fuse_lay(rng, size, ways=fuse_ways):  # TowerFuse.lua lay (`ways`: fuse_checks hands in one that remembers)
+    columns, rows = size["columns"], size["rows"]
     board = {
         "columns": columns,
         "rows": rows,
@@ -759,7 +820,7 @@ def fuse_lay(rng, ways=fuse_ways):  # TowerFuse.lua lay (`ways`: fuse_checks han
         "tiles": [0] * (columns * rows),
     }
     tiles = board["tiles"]
-    found = ways(board, PUZZLES["FuseRoute"][0], PUZZLES["FuseRoute"][1])
+    found = ways(board, size["route"][0], size["route"][1])
     if len(found) == 0:
         return None
     way = found[rng.NextInteger(1, len(found)) - 1]
@@ -782,10 +843,11 @@ def fuse_key(board):  # TowerFuse.key
     return "%d:%d:%s" % (board["entry"], board["exit"], ",".join(str(sides) for sides in board["tiles"]))
 
 
-def fuse_deal(rng, dealt, ways=fuse_ways):  # TowerFuse.deal
-    low, high = PUZZLES["FuseTurns"][0], PUZZLES["FuseTurns"][1]
+def fuse_deal(rng, dealt, ways=fuse_ways, level=None):  # TowerFuse.deal
+    size = fuse_size(level)
+    low, high = size["turns"][0], size["turns"][1]
     for _ in range(FUSE_TRIES):
-        board = fuse_lay(rng, ways)
+        board = fuse_lay(rng, size, ways)
         if not board:
             return None
         fewest = fuse_fewest(board)
@@ -815,6 +877,74 @@ def fuse_check(deal, turns):  # TowerFuse.check
     return flow_of(deal, turns)[3]
 
 
+# ── the ports: TowerPuzzleDeal, the ladder ──────────────────────────────────
+
+
+def ladder_shuffled(listed, rng):  # TowerPuzzleDeal.lua shuffled
+    out = list(listed)
+    for index in range(len(out), 1, -1):
+        swap = rng.NextInteger(1, index)
+        out[index - 1], out[swap - 1] = out[swap - 1], out[index - 1]
+    return out
+
+
+def ladder_take(listed, but=None):  # TowerPuzzleDeal.lua take
+    for index, name in enumerate(listed):
+        if name != but:
+            del listed[index]
+            return name
+    return listed.pop() if listed else None
+
+
+def ladder_boards():  # TowerPuzzleDeal.boards
+    return [name for name in PUZZLES["PanelKinds"] if name in GENERATOR_KINDS]
+
+
+def ladder_pick(name):  # TowerPuzzleDeal.pick
+    if name in LADDER["Walks"]:
+        return {"kind": name, "panel": None}
+    return {"kind": "Panel", "panel": name}
+
+
+def ladder_round(count, rng, last=None, all_boards=None):  # TowerPuzzleDeal.round (all_boards: as once every board is there)
+    walks = ladder_shuffled(LADDER["Walks"], rng)
+    boards = ladder_shuffled(all_boards or ladder_boards(), rng)
+    starts = [name for name in ladder_shuffled(LADDER["First"], rng) if name in walks or name in boards]
+    picks = []
+    lead = 0
+    for tower in range(1, count + 1):
+        name = None
+        if tower == 1:
+            name = ladder_take(starts, last)
+        if not name:
+            walk = lead < 0 or (lead == 0 and rng.NextInteger(1, 2) == 1)
+            if walk:
+                name = ladder_take(walks) or ladder_take(boards)
+            else:
+                name = ladder_take(boards) or ladder_take(walks)
+        if not name:
+            break
+        for listed in (walks, boards):
+            if name in listed:
+                listed.remove(name)
+        pick = ladder_pick(name)
+        lead += -1 if pick["panel"] else 1
+        picks.append(pick)
+    return picks
+
+
+def ladder_level(lit):  # TowerPuzzleDeal.levelOf
+    return clamp(math.floor(lit) + 1, 1, LEVELS)
+
+
+def ladder_at(row, level):  # TowerPuzzleDeal.at
+    return row[clamp(level, 1, len(row)) - 1]
+
+
+def ladder_name(pick):  # TowerPuzzleDeal.nameOf
+    return pick["panel"] or pick["kind"]
+
+
 # What each port above was written from, exactly (campaign_ladder.tight of it).
 # Filled from `--pins`; a function that changes fails the run until its port and
 # this text are brought back into step.
@@ -831,9 +961,9 @@ LUAU_PORTED = (
         'function TowerPuzzleSpots.dealPanels(',
         'deal_panels',
         'function TowerPuzzleSpots.dealPanels(count: number, random: Random): {string} local pool = table'
-        '.clone(PUZZLES.PanelKinds) for index = #pool, 2, -1 do local swap = random:NextInteger(1, index)'
-        ' pool[index], pool[swap] = pool[swap], pool[index] end local dealt = {} for slot = 1, math.max(m'
-        'ath.floor(count), 0) do table.insert(dealt, pool[(slot - 1) % #pool + 1]) end return dealt end'
+        '.clone(PUZZLES.OldPanels) for index = #pool, 2, -1 do local swap = random:NextInteger(1, index) '
+        'pool[index], pool[swap] = pool[swap], pool[index] end local dealt = {} for slot = 1, math.max(ma'
+        'th.floor(count), 0) do table.insert(dealt, pool[(slot - 1) % #pool + 1]) end return dealt end'
     ),
     (
         ('src', 'server', 'Round', 'Campaign', 'TowerPuzzleSpots.lua'),
@@ -960,21 +1090,22 @@ LUAU_PORTED = (
         ('src', 'server', 'Level', 'Puzzles', 'TowerCode.lua'),
         'function TowerCode.generate(',
         'code_generate',
-        'function TowerCode.generate(random: Random, index: number): Values local digits = {} repeat for '
-        'slot = 1, PUZZLES.CodeDigits do digits[slot] = random:NextInteger(0, 9) end until PUZZLES.CodeDi'
-        'gits < 2 or not allSame(digits) local tech = PuzzleConfig.Technicians[random:NextInteger(1, #Puz'
-        'zleConfig.Technicians)] return {tower = index, digits = digits, variant = random:NextInteger(1, '
-        '#NOTE.texts), tech = string.format("%s %s", tech.first, tech.last), date = rollDate(random), lin'
-        'e = PUZZLES.Lines[random:NextInteger(1, #PUZZLES.Lines)]} end'
+        'function TowerCode.generate(random: Random, index: number, length: number?): Values local count '
+        '= length or PUZZLES.CodeDigits local digits = {} repeat for slot = 1, count do digits[slot] = ra'
+        'ndom:NextInteger(0, 9) end until count < 2 or not allSame(digits) local tech = PuzzleConfig.Tech'
+        'nicians[random:NextInteger(1, #PuzzleConfig.Technicians)] return {tower = index, count = count, '
+        'digits = digits, variant = random:NextInteger(1, #NOTE.texts), tech = string.format("%s %s", tec'
+        'h.first, tech.last), date = rollDate(random), line = PUZZLES.Lines[random:NextInteger(1, #PUZZLE'
+        'S.Lines)]} end'
     ),
     (
         ('src', 'server', 'Level', 'Puzzles', 'TowerCode.lua'),
         'function TowerCode.answer(',
         'code_answer',
-        'function TowerCode.answer(values: Values): string local parts = {} for slot = 1, PUZZLES.CodeDig'
-        'its do local digit = values.digits[slot] if typeof(digit) ~= "number" or digit < 0 or digit > 9 '
-        'or digit % 1 ~= 0 then return "" end table.insert(parts, tostring(digit)) end return table.conca'
-        't(parts) end'
+        'function TowerCode.answer(values: Values): string local parts = {} for slot = 1, values.count do'
+        ' local digit = values.digits[slot] if typeof(digit) ~= "number" or digit < 0 or digit > 9 or dig'
+        'it % 1 ~= 0 then return "" end table.insert(parts, tostring(digit)) end return table.concat(part'
+        's) end'
     ),
     (
         ('src', 'server', 'Level', 'Puzzles', 'TowerCode.lua'),
@@ -992,6 +1123,35 @@ LUAU_PORTED = (
         ', code = TowerCode.spoken(values), tech = values.tech, date = values.date, line = values.line} l'
         'ocal page = NOTE.texts[values.variant] or NOTE.texts[1] return PuzzleConfig.fill(NOTE.print, fil'
         'l), PuzzleConfig.fill(page, fill) end'
+    ),
+    (
+        ('src', 'server', 'Level', 'Puzzles', 'TowerCode.lua'),
+        'function TowerCode.tear(',
+        'code_tear',
+        'function TowerCode.tear(random: Random, count: number): {number} local side = {} for slot = 1, c'
+        'ount do side[slot] = if slot <= count // 2 then 1 else 2 end for slot = count, 2, -1 do local sw'
+        'ap = random:NextInteger(1, slot) side[slot], side[swap] = side[swap], side[slot] end return side'
+        ' end'
+    ),
+    (
+        ('src', 'server', 'Level', 'Puzzles', 'TowerCode.lua'),
+        'function TowerCode.masked(',
+        'code_masked',
+        'function TowerCode.masked(values: Values, side: {number}, half: number): string local answer = T'
+        'owerCode.answer(values) local parts = {} for slot = 1, #answer do table.insert(parts, if side[sl'
+        'ot] == half then string.sub(answer, slot, slot) else "_") end return table.concat(parts, " ") en'
+        'd'
+    ),
+    (
+        ('src', 'server', 'Level', 'Puzzles', 'TowerCode.lua'),
+        'function TowerCode.halves(',
+        'code_halves',
+        'function TowerCode.halves(values: Values, side: {number}): {{print: string, page: string, spoken'
+        ': string}} local out = {} for half = 1, 2 do local spoken = TowerCode.masked(values, side, half)'
+        ' local fill = {tower = values.tower, code = spoken, tech = values.tech, date = values.date, line'
+        ' = values.line} local page = NOTE.halfTexts[half] or NOTE.halfTexts[1] out[half] = {print = Puzz'
+        'leConfig.fill(NOTE.halfPrint, fill), page = PuzzleConfig.fill(page, fill), spoken = spoken} end '
+        'return out end'
     ),
     (
         ('src', 'server', 'Level', 'Puzzles', 'TowerOrder.lua'),
@@ -1019,14 +1179,14 @@ LUAU_PORTED = (
         ('src', 'server', 'Level', 'Puzzles', 'TowerOrder.lua'),
         'function TowerOrder.generate(',
         'order_generate',
-        'function TowerOrder.generate(random: Random, index: number): Values local palette = shuffled(ran'
-        'dom, #GeneratorConfig.Wires) local bank = {} for slot = 1, math.min(PUZZLES.SwitchCount, #palett'
-        'e) do bank[slot] = GeneratorConfig.Wires[palette[slot]].name end local order repeat order = shuf'
-        'fled(random, #bank) until #bank < 2 or not inPlace(order) local tech = PuzzleConfig.Technicians['
-        'random:NextInteger(1, #PuzzleConfig.Technicians)] return {tower = index, bank = bank, order = or'
-        'der, variant = random:NextInteger(1, #TAG.texts), tech = string.format("%s %s", tech.first, tech'
-        '.last), date = rollDate(random), line = PUZZLES.Lines[random:NextInteger(1, #PUZZLES.Lines)]} en'
-        'd'
+        'function TowerOrder.generate(random: Random, index: number, count: number?): Values local palett'
+        'e = shuffled(random, #GeneratorConfig.Wires) local bank = {} for slot = 1, math.min(count or PUZ'
+        'ZLES.SwitchCount, #palette) do bank[slot] = GeneratorConfig.Wires[palette[slot]].name end local '
+        'order repeat order = shuffled(random, #bank) until #bank < 2 or not inPlace(order) local tech = '
+        'PuzzleConfig.Technicians[random:NextInteger(1, #PuzzleConfig.Technicians)] return {tower = index'
+        ', bank = bank, order = order, variant = random:NextInteger(1, #TAG.texts), tech = string.format('
+        '"%s %s", tech.first, tech.last), date = rollDate(random), line = PUZZLES.Lines[random:NextIntege'
+        'r(1, #PUZZLES.Lines)]} end'
     ),
     (
         ('src', 'server', 'Level', 'Puzzles', 'TowerOrder.lua'),
@@ -1038,10 +1198,10 @@ LUAU_PORTED = (
         ('src', 'server', 'Level', 'Puzzles', 'TowerOrder.lua'),
         'function TowerOrder.answer(',
         'order_answer',
-        'function TowerOrder.answer(values: Values): string local parts = {} for slot = 1, PUZZLES.Switch'
-        'Count do local position = values.order[slot] if typeof(position) ~= "number" or values.bank[posi'
-        'tion] == nil then return "" end table.insert(parts, tostring(position)) end return table.concat('
-        'parts) end'
+        'function TowerOrder.answer(values: Values): string local parts = {} for slot = 1, #values.bank d'
+        'o local position = values.order[slot] if typeof(position) ~= "number" or values.bank[position] ='
+        '= nil then return "" end table.insert(parts, tostring(position)) end return table.concat(parts) '
+        'end'
     ),
     (
         ('src', 'server', 'Level', 'Puzzles', 'TowerOrder.lua'),
@@ -1161,20 +1321,30 @@ LUAU_PORTED = (
     ),
     (
         ('src', 'server', 'Level', 'Puzzles', 'TowerFuse.lua'),
+        'function TowerFuse.size(',
+        'fuse_size',
+        'function TowerFuse.size(level: number?): Size if not level then return {columns = PUZZLES.FuseCo'
+        'lumns, rows = PUZZLES.FuseRows, route = PUZZLES.FuseRoute, turns = PUZZLES.FuseTurns} end local '
+        'ladder = PUZZLES.Ladder return {columns = ladder.FuseColumns[level], rows = ladder.FuseRows[leve'
+        'l], route = {ladder.FuseRouteLeast[level], ladder.FuseRouteMost[level]}, turns = {ladder.FuseTur'
+        'nsLeast[level], ladder.FuseTurnsMost[level]}} end'
+    ),
+    (
+        ('src', 'server', 'Level', 'Puzzles', 'TowerFuse.lua'),
         'local function lay(',
         'fuse_lay',
-        'local function lay(random: Random): WireFlow.Board? local columns, rows = PUZZLES.FuseColumns, P'
-        'UZZLES.FuseRows local board = {columns = columns, rows = rows, entry = random:NextInteger(1, row'
-        's), exit = random:NextInteger(1, rows), tiles = table.create(columns * rows, 0)} local ways = To'
-        'werFuse.ways(board, PUZZLES.FuseRoute[1], PUZZLES.FuseRoute[2]) if #ways == 0 then return nil en'
-        'd local way = ways[random:NextInteger(1, #ways)] for place, tile in way do local from = if place'
-        ' == 1 then 8 else sideTo(board, tile, way[place - 1]) local to = if place == #way then 2 else si'
-        'deTo(board, tile, way[place + 1]) board.tiles[tile] = from + to if random:NextNumber() < PUZZLES'
-        '.FuseTee then board.tiles[tile] += otherSide(from + to, random:NextInteger(1, 2)) end end for ti'
-        'le = 1, columns * rows do if board.tiles[tile] == 0 then board.tiles[tile] = SHAPES[random:NextI'
-        'nteger(1, #SHAPES)] end board.tiles[tile] = WireFlow.turned(board.tiles[tile], random:NextIntege'
-        'r(0, 3)) end local first = way[1] board.tiles[first] = WireFlow.turned(board.tiles[first], turns'
-        'To(board.tiles[first], 8) or 0) return board end'
+        'local function lay(random: Random, size: Size): WireFlow.Board? local columns, rows = size.colum'
+        'ns, size.rows local board = {columns = columns, rows = rows, entry = random:NextInteger(1, rows)'
+        ', exit = random:NextInteger(1, rows), tiles = table.create(columns * rows, 0)} local ways = Towe'
+        'rFuse.ways(board, size.route[1], size.route[2]) if #ways == 0 then return nil end local way = wa'
+        'ys[random:NextInteger(1, #ways)] for place, tile in way do local from = if place == 1 then 8 els'
+        'e sideTo(board, tile, way[place - 1]) local to = if place == #way then 2 else sideTo(board, tile'
+        ', way[place + 1]) board.tiles[tile] = from + to if random:NextNumber() < PUZZLES.FuseTee then bo'
+        'ard.tiles[tile] += otherSide(from + to, random:NextInteger(1, 2)) end end for tile = 1, columns '
+        '* rows do if board.tiles[tile] == 0 then board.tiles[tile] = SHAPES[random:NextInteger(1, #SHAPE'
+        'S)] end board.tiles[tile] = WireFlow.turned(board.tiles[tile], random:NextInteger(0, 3)) end loc'
+        'al first = way[1] board.tiles[first] = WireFlow.turned(board.tiles[first], turnsTo(board.tiles[f'
+        'irst], 8) or 0) return board end'
     ),
     (
         ('src', 'server', 'Level', 'Puzzles', 'TowerFuse.lua'),
@@ -1187,12 +1357,13 @@ LUAU_PORTED = (
         ('src', 'server', 'Level', 'Puzzles', 'TowerFuse.lua'),
         'function TowerFuse.deal(',
         'fuse_deal',
-        'function TowerFuse.deal(random: Random, dealt: {[string]: boolean}): Deal? local low, high = PUZ'
-        'ZLES.FuseTurns[1], PUZZLES.FuseTurns[2] for _ = 1, TRIES do local board = lay(random) if not boa'
-        'rd then return nil end local fewest = TowerFuse.fewest(board) local key = TowerFuse.key(board) i'
-        'f fewest and fewest >= low and fewest <= high and not dealt[key] then dealt[key] = true return {'
-        'columns = board.columns, rows = board.rows, entry = board.entry, exit = board.exit, tiles = boar'
-        'd.tiles, fewest = fewest, budget = fewest + PUZZLES.FuseSlack} end end return nil end'
+        'function TowerFuse.deal(random: Random, dealt: {[string]: boolean}, level: number?): Deal? local'
+        ' size = TowerFuse.size(level) local low, high = size.turns[1], size.turns[2] for _ = 1, TRIES do'
+        ' local board = lay(random, size) if not board then return nil end local fewest = TowerFuse.fewes'
+        't(board) local key = TowerFuse.key(board) if fewest and fewest >= low and fewest <= high and not'
+        ' dealt[key] then dealt[key] = true return {columns = board.columns, rows = board.rows, entry = b'
+        'oard.entry, exit = board.exit, tiles = board.tiles, fewest = fewest, budget = fewest + PUZZLES.F'
+        'useSlack} end end return nil end'
     ),
     (
         ('src', 'server', 'Level', 'Puzzles', 'TowerFuse.lua'),
@@ -1211,6 +1382,71 @@ LUAU_PORTED = (
         'function TowerFuse.check(deal: Deal, turns: {number}): boolean return WireFlow.flow(deal, turns)'
         '.lit end'
     ),
+    (
+        ('src', 'server', 'Round', 'Campaign', 'TowerPuzzleDeal.lua'),
+        'local function shuffled(',
+        'ladder_shuffled',
+        'local function shuffled(list: {string}, random: Random): {string} local out = table.clone(list) '
+        'for index = #out, 2, -1 do local swap = random:NextInteger(1, index) out[index], out[swap] = out'
+        '[swap], out[index] end return out end'
+    ),
+    (
+        ('src', 'server', 'Round', 'Campaign', 'TowerPuzzleDeal.lua'),
+        'local function take(',
+        'ladder_take',
+        'local function take(list: {string}, but: string?): string? for index, name in list do if name ~='
+        ' but then table.remove(list, index) return name end end return table.remove(list) end'
+    ),
+    (
+        ('src', 'server', 'Round', 'Campaign', 'TowerPuzzleDeal.lua'),
+        'function TowerPuzzleDeal.boards(',
+        'ladder_boards',
+        'function TowerPuzzleDeal.boards(): {string} local out = {} for _, name in PUZZLES.PanelKinds do '
+        'if (GeneratorConfig.Kind :: any)[name] ~= nil then table.insert(out, name) end end return out en'
+        'd'
+    ),
+    (
+        ('src', 'server', 'Round', 'Campaign', 'TowerPuzzleDeal.lua'),
+        'function TowerPuzzleDeal.pick(',
+        'ladder_pick',
+        'function TowerPuzzleDeal.pick(name: string): Pick if table.find(LADDER.Walks, name) then return '
+        '{kind = name} end return {kind = "Panel", panel = name} end'
+    ),
+    (
+        ('src', 'server', 'Round', 'Campaign', 'TowerPuzzleDeal.lua'),
+        'function TowerPuzzleDeal.round(',
+        'ladder_round',
+        'function TowerPuzzleDeal.round(count: number, random: Random, last: string?): {Pick} local walks'
+        ' = shuffled(LADDER.Walks, random) local boards = shuffled(TowerPuzzleDeal.boards(), random) loca'
+        'l starts = {} for _, name in shuffled(LADDER.First, random) do if table.find(walks, name) or tab'
+        'le.find(boards, name) then table.insert(starts, name) end end local picks = {} local lead = 0 fo'
+        'r tower = 1, count do local name: string? = nil if tower == 1 then name = take(starts, last) end'
+        ' if not name then local walk = lead < 0 or (lead == 0 and random:NextInteger(1, 2) == 1) name = '
+        'if walk then take(walks) or take(boards) else take(boards) or take(walks) end if not name then b'
+        'reak end for _, list in {walks, boards} do local at = table.find(list, name) if at then table.re'
+        'move(list, at) end end local pick = TowerPuzzleDeal.pick(name) lead += if pick.panel then -1 els'
+        'e 1 table.insert(picks, pick) end return picks end'
+    ),
+    (
+        ('src', 'server', 'Round', 'Campaign', 'TowerPuzzleDeal.lua'),
+        'function TowerPuzzleDeal.levelOf(',
+        'ladder_level',
+        'function TowerPuzzleDeal.levelOf(lit: number): number return math.clamp(math.floor(lit) + 1, 1, '
+        'TowerPuzzleDeal.Levels) end'
+    ),
+    (
+        ('src', 'server', 'Round', 'Campaign', 'TowerPuzzleDeal.lua'),
+        'function TowerPuzzleDeal.at(',
+        'ladder_at',
+        'function TowerPuzzleDeal.at(row: {number}, level: number): number return row[math.clamp(level, 1'
+        ', #row)] end'
+    ),
+    (
+        ('src', 'server', 'Round', 'Campaign', 'TowerPuzzleDeal.lua'),
+        'function TowerPuzzleDeal.nameOf(',
+        'ladder_name',
+        'function TowerPuzzleDeal.nameOf(pick: Pick): string return pick.panel or pick.kind end'
+    ),
 )
 
 
@@ -1225,6 +1461,51 @@ def check(ok, message):
     return ok
 
 
+# The boards the ladder brought: PanelKinds lists them, and a build without one never deals it.
+NEW_BOARDS = {"Echo", "Dial", "Crank"}
+
+
+def ladder_config_checks():
+    """TowerPuzzles.Ladder: a column for every level in every row, none easier than the one before, level 1 of what was
+    here before what it was, and lists that a round can be dealt from."""
+    check(isinstance(LADDER.get("Enabled"), bool), "TowerPuzzles.Ladder.Enabled is not true or false")
+    check(LEVELS >= TOWERS["MaxTowers"], f"the ladder has {LEVELS} levels for up to {TOWERS['MaxTowers']} towers")
+    walks = LADDER["Walks"]
+    check(set(walks) == {"Fuse", "Code", "Switches", "Fuel", "Key"}, f"Ladder.Walks is {walks}, not the five there are")
+    check(
+        set(LADDER["First"]) <= set(walks) | set(PUZZLES["PanelKinds"]) and len(set(LADDER["First"]) - NEW_BOARDS) >= 2,
+        f"Ladder.First {LADDER['First']} needs two that every build has, or one round would begin like the one before it",
+    )
+    for key, row in LADDER.items():
+        if isinstance(row, list) and row and isinstance(row[0], (int, float)):
+            check(len(row) == LEVELS, f"Ladder.{key} has {len(row)} columns for {LEVELS} levels")
+            check(all(a <= b for a, b in zip(row, row[1:])), f"Ladder.{key} {row} gets easier on the way up")
+    check(fuse_size(1) == fuse_size(None), f"level 1 of the fuse {fuse_size(1)} is not what the fuse was, {fuse_size(None)}")
+    check(LADDER["CodeDigits"][0] == PUZZLES["CodeDigits"], "level 1 of the code is not CodeDigits long")
+    check(LADDER["Switches"][0] == PUZZLES["SwitchCount"], "level 1 of the switches is not SwitchCount of them")
+    check(max(LADDER["Switches"]) <= len(WIRES), f"Ladder.Switches wants more colours than the {len(WIRES)} Wires")
+    check(max(LADDER["CodeDigits"]) <= 8, "the keypad takes 8 digits at most (VaultController's openPad)")
+    for level in range(1, LEVELS + 1):
+        size = fuse_size(level)
+        tiles = size["columns"] * size["rows"]
+        check(
+            tiles + 1 <= MAX_ANSWER,
+            f"the fuse's board of level {level} answers with {tiles + 1} numbers, over GeneratorConfig.MaxAnswer "
+            f"({MAX_ANSWER}): Pack.sanitise would refuse every answer and nobody could connect it",
+        )
+    check(1 <= LADDER["CansAlone"] <= 2, f"Ladder.CansAlone is {LADDER['CansAlone']}: nobody alone walks for more than two")
+    check(1 <= LADDER["Cans"][0] and max(LADDER["Cans"]) <= 3, f"Ladder.Cans {LADDER['Cans']} is outside 1 to 3")
+    check(2 <= PUZZLES["PourSeconds"] <= 3, f"a can takes {PUZZLES['PourSeconds']} s to pour, not about 2.5")
+    check(
+        PUZZLES["KeyRadius"] < PUZZLES["KeyNear"] < PUZZLES["KeyLeash"],
+        "the one with the key must be called back from outside KeyRadius with nobody within KeyNear, and from KeyLeash always",
+    )
+    check(
+        LADDER["BoardLetThrough"] >= 4 * max(WORST["Echo"]),
+        f"BoardLetThrough ({LADDER['BoardLetThrough']} s) lets a board through before a slow player has had four goes at it",
+    )
+
+
 def config_checks():
     kinds, towers = PUZZLES["Kinds"], TOWERS["MaxTowers"]
     allowed = {"Fuse", "Code", "Switches", "Panel"}
@@ -1232,9 +1513,10 @@ def config_checks():
     check(set(kinds) <= allowed, f"TowerPuzzles.Kinds {kinds} has a kind outside {sorted(allowed)}")
     check(
         list(kinds[:3]) == ["Fuse", "Code", "Switches"],
-        f"TowerPuzzles.Kinds starts {list(kinds[:3])}: the first three are Fuse, Code, Switches, the user's three; "
-        f"change them only with the user",
+        f"TowerPuzzles.Kinds starts {list(kinds[:3])}: with the ladder off the first three are Fuse, Code, Switches, the "
+        f"user's three; change them only with the user",
     )
+    ladder_config_checks()
     check(kind_for(1) == "Fuse" and kind_for(len(kinds) + 1) == "Fuse", "kindFor no longer wraps past the end of Kinds")
 
     radius, spot_min, spot_max = TOWERS["Radius"], PUZZLES["SpotMin"], PUZZLES["SpotMax"]
@@ -1271,11 +1553,16 @@ def config_checks():
             max(abs(a - b) for a, b in zip((size.X, size.Y, size.Z), drawn)) < 1e-6,
             f"TowerPuzzles.{name} is {size}, but TowerPuzzleModels draws what goes round it for {drawn}",
         )
-    panel_kinds = PUZZLES["PanelKinds"]
-    check(len(panel_kinds) > 0, "TowerPuzzles.PanelKinds is empty")
+    panel_kinds, old_panels = PUZZLES["PanelKinds"], PUZZLES["OldPanels"]
+    check(len(old_panels) > 0, "TowerPuzzles.OldPanels is empty")
     check(
-        set(panel_kinds) <= set(GENERATOR_KINDS.values()),
-        f"PanelKinds {panel_kinds} names a kind GeneratorConfig.Kind does not have",
+        set(old_panels) <= set(GENERATOR_KINDS.values()) and set(old_panels) <= set(panel_kinds),
+        f"OldPanels {old_panels} names a board GeneratorConfig.Kind or PanelKinds does not have",
+    )
+    check(
+        set(panel_kinds) - set(GENERATOR_KINDS.values()) <= NEW_BOARDS,
+        f"PanelKinds {panel_kinds} names a board GeneratorConfig.Kind does not have, so no tower is ever dealt it "
+        f"(TowerPuzzleDeal.boards)",
     )
     check(
         not ({"BreakerOrder", "PressureValve"} & set(panel_kinds)),
@@ -1283,8 +1570,8 @@ def config_checks():
     )
     panels = kinds[:towers].count("Panel")
     check(
-        len(set(panel_kinds)) >= panels,
-        f"{panels} Panel towers but only {len(set(panel_kinds))} PanelKinds: two would get the same generator panel",
+        len(set(old_panels)) >= panels,
+        f"{panels} Panel towers but only {len(set(old_panels))} OldPanels: two would get the same generator panel",
     )
     floor = PUZZLES["PacketFloor"]
     for key in ("CodeCooldown", "SwitchCooldown", "PanelCooldown"):
@@ -1347,8 +1634,19 @@ def whole_word(name, text):
     return len(re.findall(rf"(?<![A-Za-z]){re.escape(name)}(?![A-Za-z])", text))
 
 
+def wrapped(line, width):
+    """`line` as a label of `width` characters breaks it, at its spaces."""
+    out = [""]
+    for word in line.split(" "):
+        if out[-1] and len(out[-1]) + 1 + len(word) > width:
+            out.append(word)
+        else:
+            out[-1] = f"{out[-1]} {word}".strip()
+    return out
+
+
 def print_fits(text, what):
-    lines = text.split("\n")
+    lines = [part for line in text.split("\n") for part in wrapped(line, 28)]
     check(
         len(lines) <= 3 and all(len(line) <= 28 for line in lines),
         f"{what} prints {len(lines)} line(s), the longest {max(len(line) for line in lines)} characters: at most 3 lines "
@@ -1358,6 +1656,9 @@ def print_fits(text, what):
 
 def template_checks():
     digits = PUZZLES["CodeDigits"]
+    check(NOTE["halfPrint"].count("{code}") == 1 and len(NOTE["halfTexts"]) == 2, "a torn note is a print and two pages")
+    for text in NOTE["halfTexts"]:
+        check(text.count("{code}") == 1, f"a page of a torn note must hold {{code}} exactly once: {text!r}")
     for spec, name, slot in ((NOTE, "Note", "{code}"), (TAG, "Tag", "{sequence}")):
         check(spec["print"].count(slot) == 1, f"{name}.print must hold {slot} exactly once: {spec['print']!r}")
         for number, text in enumerate(spec["texts"], start=1):
@@ -1368,13 +1669,17 @@ def template_checks():
         check(not spaced_runs(flavour), f"{what} has a spaced run of digits a player could take for the code: {flavour!r}")
         for wire in WIRES:
             check(whole_word(wire, flavour) == 0, f"{what} says {wire}, a switch colour: {flavour!r}")
-    for text in [NOTE["print"], TAG["print"], NOTE["prompt"], TAG["prompt"]] + list(NOTE["texts"]) + list(TAG["texts"]) + list(LINES):
+    for text in [NOTE["print"], TAG["print"], NOTE["prompt"], TAG["prompt"]] + list(NOTE["texts"]) + list(
+        TAG["texts"]
+    ) + list(LINES) + [NOTE["halfPrint"], NOTE["halfPrompt"]] + list(NOTE["halfTexts"]):
         check("beacon" not in text.lower(), f"a puzzle text says \"beacon\": {text!r}")
 
     seen_codes, seen_orders = set(), set()
     for seed in range(5000):
         rng = Rng(seed)
-        values = code_generate(rng, 1 + seed % TOWERS["MaxTowers"])
+        level = seed % (LEVELS + 1)  # 0: with the ladder off
+        digits = ladder_at(LADDER["CodeDigits"], level) if level else PUZZLES["CodeDigits"]
+        values = code_generate(rng, 1 + seed % TOWERS["MaxTowers"], digits if level else None)
         answer = code_answer(values)
         check(len(answer) == digits and answer.isdigit(), f"seed {seed}: the code {answer!r} is not {digits} digits")
         check(len(set(answer)) > 1, f"seed {seed}: the code {answer} is all one digit")
@@ -1388,16 +1693,32 @@ def template_checks():
             )
             check(not PLACEHOLDER.search(text), f"seed {seed}: {what} has a placeholder left: {text!r}")
         print_fits(printed, f"seed {seed}: the note")
+        if digits >= 4:
+            # Torn: each digit on one paper and in its own place on both, nothing given away twice, two on either at least.
+            halves = code_halves(values, code_tear(rng, digits))
+            rows = [half["spoken"].split(" ") for half in halves]
+            check(
+                all(sorted(pair) == sorted(("_", digit)) for digit, *pair in zip(answer, *rows)),
+                f"seed {seed}: the halves {rows} of {answer} do not lie over each other",
+            )
+            check(all(digits - row.count("_") >= 2 for row in rows), f"seed {seed}: one half of {rows} is hardly worth finding")
+            for half in halves:
+                for text in (half["print"], half["page"]):
+                    check(text.count(half["spoken"]) == 1 and not PLACEHOLDER.search(text), f"seed {seed}: a half says {text!r}")
+                    check(" ".join(answer) not in text, f"seed {seed}: one half gives the whole code away: {text!r}")
+                print_fits(half["print"], f"seed {seed}: half the note")
         if problems:
             return
 
-        values = order_generate(rng, 1 + seed % TOWERS["MaxTowers"])
+        count = ladder_at(LADDER["Switches"], level) if level else PUZZLES["SwitchCount"]
+        values = order_generate(rng, 1 + seed % TOWERS["MaxTowers"], count if level else None)
         order, bank, answer = order_order(values), order_colours(values), order_answer(values)
-        check(len(bank) == PUZZLES["SwitchCount"] and len(set(bank)) == len(bank), f"seed {seed}: the bank {bank} repeats a colour")
+        check(len(bank) == count and len(set(bank)) == len(bank), f"seed {seed}: the bank {bank} repeats a colour")
         check(sorted(order) == list(range(1, len(bank) + 1)), f"seed {seed}: the order {order} is not a permutation")
         check(not in_place(order), f"seed {seed}: the order {order} is left to right")
         check(answer == "".join(map(str, order)), f"seed {seed}: the answer {answer} is not the order {order}")
-        seen_orders.add(answer)
+        if count == PUZZLES["SwitchCount"]:
+            seen_orders.add(answer)
         printed, page = order_surfaces(values)
         for text, what in ((printed, "the tag's print"), (page, "the tag's page")):
             for wire in WIRES:
@@ -1418,8 +1739,9 @@ def template_checks():
     check(len(seen_codes) > 500, f"5,000 rolls gave only {len(seen_codes)} different codes")
     check(len(seen_orders) == math.factorial(PUZZLES["SwitchCount"]) - 1, f"5,000 rolls gave {len(seen_orders)} switch orders")
 
-    # The longest values at once: the highest tower number, the longest four colour names.
-    longest = sorted(WIRES, key=len, reverse=True)[: PUZZLES["SwitchCount"]]
+    # The longest values at once: the highest tower number, the longest colour names, as many as there ever are.
+    digits = max(LADDER["CodeDigits"])
+    longest = sorted(WIRES, key=len, reverse=True)[: max(LADDER["Switches"])]
     widest = {"tower": TOWERS["MaxTowers"], "code": " ".join("8" * digits), "sequence": ", ".join(longest), "tech": "", "date": "", "line": ""}
     print_fits(fill(NOTE["print"], widest), "the note with its longest values")
     print_fits(fill(TAG["print"], widest), "the tag with its longest values")
@@ -1428,6 +1750,9 @@ def template_checks():
 # ── the fuse's boards, and who plays them ───────────────────────────────────
 
 FUSE_DEALS = 2000
+LEVEL_DEALS = 150  # and as many again of every level's
+# How long each level's board may take somebody new, seconds: the middle of them, and one in ten of the slowest.
+FUSE_SECONDS = ((10, 20, 25), (12, 25, 32), (13, 30, 38), (14, 35, 45), (18, 45, 60))
 # Who plays: seconds to think before each tile, how often they turn one once too often, how far ahead they look.
 PLAYERS = {
     "careful": {"think": 1.0, "slip": 0.02, "look": 3},
@@ -1516,6 +1841,10 @@ def fuse_checks():
             f"to turn it says {counted}",
         )
 
+    levels = [fuse_level_checks(level) for level in range(2, LEVELS + 1)]
+    if problems:
+        return None
+
     low, high = PUZZLES["FuseTurns"]
     rows_met, keys, needed, shapes = set(), set(), [], {2: 0, 3: 0}
     played = {name: ([], [], []) for name in PLAYERS}
@@ -1580,7 +1909,39 @@ def fuse_checks():
         "the clean job goes to " + ", ".join(f"{100 * part:.0f}% of {name} players" for name, part in share.items())
         + ": care should earn it more often than not, and haste should not",
     )
-    return at_share(used, 0.5), at_share(seconds, 0.5), share
+    return at_share(used, 0.5), at_share(seconds, 0.5), share, levels
+
+
+def fuse_level_checks(level):
+    """The board of `level`: dealt every time, inside its own turns, dark, and played by somebody new in the time a level
+    has. Returns its middle seconds and turns."""
+    size, remembered, played, spent, tries = fuse_size(level), {}, [], [], 0
+
+    def ways(board, low, high):
+        key = (board["entry"], board["exit"])
+        if key not in remembered:
+            remembered[key] = fuse_ways(board, low, high)
+        return remembered[key]
+
+    dealt = set()
+    for seed in range(LEVEL_DEALS):
+        rng = Rng(seed)
+        deal = fuse_deal(rng, dealt, ways, level)
+        if not check(deal is not None, f"level {level}, seed {seed}: no board in {FUSE_TRIES} tries"):
+            return 0, 0
+        check(not flow_of(deal, [0] * len(deal["tiles"]))[3], f"level {level}, seed {seed}: the lamp is lit as dealt")
+        check(size["turns"][0] <= deal["fewest"] <= size["turns"][1], f"level {level}, seed {seed}: {deal['fewest']} turns")
+        used, seconds = play_fuse(deal, rng, **PLAYERS["ordinary"])
+        played.append(seconds)
+        spent.append(used)
+    low, high, worst = FUSE_SECONDS[level - 1]
+    middle, slow = at_share(played, 0.5), at_share(played, 0.9)
+    check(
+        low <= middle <= high and slow <= worst,
+        f"level {level}'s fuse takes somebody new {middle:.0f} s, one in ten over {slow:.0f}: meant for {low} to {high}, "
+        f"{worst} at the most",
+    )
+    return middle, at_share(spent, 0.5)
 
 
 # ── the spot search on synthetic worlds ─────────────────────────────────────
@@ -2372,7 +2733,7 @@ def search_checks():
 
 
 def deal_checks():
-    kinds = PUZZLES["PanelKinds"]
+    kinds = PUZZLES["OldPanels"]
     for seed in range(200):
         dealt = deal_panels(len(kinds), Rng(seed))
         check(sorted(dealt) == sorted(kinds), f"seed {seed}: dealPanels({len(kinds)}) gave {dealt}, not every PanelKind once")
@@ -2381,6 +2742,40 @@ def deal_checks():
         check(deal_panels(0, Rng(seed)) == [] and deal_panels(-3, Rng(seed)) == [], "dealPanels dealt for a count of nothing")
     firsts = {deal_panels(1, Rng(seed))[0] for seed in range(200)}
     check(firsts == set(kinds), f"200 rounds dealt tower 4 only {sorted(firsts)}")
+    ladder_deal_checks()
+
+
+def ladder_deal_checks():
+    """The ladder's rounds, for this build's boards and for all of them: no puzzle twice, one of First first and never
+    the one before's, both sorts in every one and never two more of one than of the other, and every puzzle turns up at
+    every tower but the first."""
+    walks, met = set(LADDER["Walks"]), {}
+    for boards in ([name for name in ladder_boards()], list(PUZZLES["PanelKinds"])):
+        for count in range(1, TOWERS["MaxTowers"] + 1):
+            last = None
+            for seed in range(600):
+                picks = ladder_round(count, Rng(seed * 31 + count), last, boards)
+                names = [ladder_name(pick) for pick in picks]
+                what = f"seed {seed}, {count} towers: {names}"
+                check(len(names) == count and len(set(names)) == count, f"{what}: short, or the same one twice")
+                check(names[0] in LADDER["First"] and names[0] != last, f"{what}: begins wrong (the round before: {last})")
+                walked = [name in walks for name in names]
+                check(abs(2 * sum(walked) - count) <= 1, f"{what}: {sum(walked)} to walk for of {count}")
+                check(
+                    not any(all(walked[i : i + 3]) for i in range(count - 2)), f"{what}: three to walk for in a row"
+                )
+                for pick in picks:
+                    check((pick["kind"] == "Panel") == (pick["panel"] is not None), f"{what}: a pick of {pick}")
+                last = names[0]
+                for place, name in enumerate(names):
+                    met.setdefault(place, set()).add(name)
+                if problems:
+                    return
+    for place in range(1, TOWERS["MaxTowers"]):
+        every = walks | set(PUZZLES["PanelKinds"])
+        check(met[place] == every, f"tower {place + 1} is never dealt {sorted(every - met[place])}")
+    check(met[0] == set(LADDER["First"]), f"tower 1 is only ever dealt {sorted(met[0])}")
+    check([ladder_level(lit) for lit in range(7)] == [1, 2, 3, 4, 5, 5, 5], "levelOf is no longer one more than are lit")
 
 
 # ── Copy and names ──────────────────────────────────────────────────────────
@@ -2399,6 +2794,13 @@ COPY_ARGS = {
     "ReplyConnected": "", "ReplyClean": "", "ReplyGap": "", "ReplyStepUp": "", "ReplyWait": "", "ReplyLocked": "", "ReplyWrongCode": "",
     "ReplyUnlocked": "", "ReplyWrongOrder": "", "ReplySwitchesSet": "", "ReplyFault": "", "ReplyFixed": "",
     "ReplyDone": "", "ReplyFuseTaken": "", "ReplyPutDown": "", "ReplyNoFuse": "",
+    # The ladder's: the fuel, the key, a torn note and the three new boards.
+    "SayCodeHalves": "d", "SayFuel": "d", "SayKey": "d", "SayEcho": "d", "SayDial": "d", "SayCrank": "d", "SayGotCan": "",
+    "SayPoured": "", "SayKeyOut": "", "SayGotKey": "", "SayReadHalf": "s", "ClauseFuel": "d", "ClauseKey": "d",
+    "ClauseEcho": "d", "ClauseDial": "d", "ClauseCrank": "d", "StampCanDropped": "", "StampKeyDropped": "", "ArrowCan": "",
+    "ArrowKey": "", "PromptNoCan": "", "PromptCan": "", "PromptNoKey": "", "PromptKey": "", "BoxFuel": "dd", "BoxKey": "",
+    "BoxEcho": "", "BoxDial": "", "BoxCrank": "", "ReplyEcho": "", "ReplyDial": "", "ReplyCrank": "", "ReplyCanTaken": "",
+    "ReplyHandsFull": "", "ReplyCanDown": "", "ReplyFueled": "", "ReplyKeyTaken": "", "ReplyNoKey": "", "ReplyKeyDown": "",
     # Every other Campaign line that takes an argument, and two the lobby and the finale show bare. A wave
     # (LobbyTowers, SayNoSites, SayNoSitesSignal, Poster*, WaveLabel, FinaleLabel), a count (LobbyTowers' and the
     # posters' towers lit and total, StampToGo's still to go) or the boss's name (SayThreat) where it is not the
@@ -2497,7 +2899,7 @@ def name_checks():
     for n in range(1, TOWERS["MaxTowers"] + 1):
         names.add(f"{MODELS['PuzzleSpot']} {n}")
     names.add(MODELS["PuzzleSpot"])
-    for path in (SPOTS_PATH, PROPS_PATH, LOOKS_PATH):
+    for path in (SPOTS_PATH, PROPS_PATH, LOOKS_PATH, THINGS_PATH):
         text = luau.read(*path)
         names |= set(re.findall(r'\.Name = "([^"]+)"', text))
         names |= set(re.findall(r'\b(?:piece|run)\(\s*"([^"]+)"', text))
@@ -2521,8 +2923,17 @@ def name_checks():
 
 # ── pacing and brute force ──────────────────────────────────────────────────
 
-# The worst a puzzle takes a slow team, seconds, by kind (the design's budgets).
-WORST = {"Fuse": 35 + CONNECT_WORST, "Code": 40, "Switches": 40, "Panel": 20}
+# The worst a puzzle takes a slow team, seconds, by kind and level (the design's budgets): what is walked for with the
+# walk, from the box back to the box, and a board at the box alone.
+_BOARD = (20, 26, 32, 38, 45)
+WORST = {
+    "Fuse": tuple(35 + worst for _, _, worst in FUSE_SECONDS),
+    "Code": (40, 42, 42, 65, 65),
+    "Switches": (40, 42, 42, 45, 45),
+    "Fuel": (30, 55, 55, 60, 60),  # a slow team fetches two at once, or one after the other alone
+    "Key": (45, 48, 50, 55, 60),
+    **{board: _BOARD for board in ("WireMatch", "VoltageMatch", "PhaseAlign", "Echo", "Dial", "Crank")},
+}
 TYPICAL = {"Fuse": 36, "Code": 25, "Switches": 25, "Panel": 12}
 SLOW_TEAM = {"speed": 5, "charge": 1.75, "regroup": 30}
 ROUTES = {3: 880, 4: 1200, 5: 1500}
@@ -2531,6 +2942,33 @@ ROUTES = {3: 880, 4: 1200, 5: 1500}
 def mmss(seconds):
     seconds = int(round(seconds))
     return f"{seconds // 60}:{seconds % 60:02d}"
+
+
+def worst_deal(count):
+    """The slowest `count` towers a round can be dealt: every one ladder_round could make, or the old four sorts with the
+    ladder off. Seconds by tower."""
+    if not LADDER["Enabled"]:
+        return [WORST["WireMatch" if kind_for(n) == "Panel" else kind_for(n)][0] for n in range(1, count + 1)]
+    walks, boards = list(LADDER["Walks"]), list(PUZZLES["PanelKinds"])
+    best = []
+
+    def go(names, lead):
+        nonlocal best
+        if len(names) == count:
+            seconds = [WORST[name][level] for level, name in enumerate(names)]
+            if sum(seconds) > sum(best):
+                best = seconds
+            return
+        # The boards all take as long as each other, so the first that is left stands for them.
+        for name in walks + [board for board in boards if board not in names][:1]:
+            walk = name in walks
+            if name in names or (lead > 0 and walk) or (lead < 0 and not walk):
+                continue
+            go(names + [name], lead + (1 if walk else -1))
+
+    for first in LADDER["First"]:
+        go([first], 1 if first in walks else -1)
+    return best
 
 
 def pacing_checks():
@@ -2550,11 +2988,12 @@ def pacing_checks():
         first = min(max(along[0], SITES["FirstBandMin"]), SITES["FirstBandMax"])
         hops = [first] + [min(b - a, SITES["MaxHop"]) for a, b in zip(along, along[1:])]
         t = luau.PREP
+        worst = worst_deal(count)
         for index in range(count):
             walk_time = hops[index] / SLOW_TEAM["speed"]
             if index == 0:
                 walk_time = max(walk_time - luau.PREP, 0)
-            t += walk_time + WORST[kind_for(index + 1)] + TOWERS["BaseSeconds"][index] * SLOW_TEAM["charge"] + SLOW_TEAM["regroup"]
+            t += walk_time + worst[index] + TOWERS["BaseSeconds"][index] * SLOW_TEAM["charge"] + SLOW_TEAM["regroup"]
             if index < count - 1:
                 t += TOWERS["UnlockDelay"]
         margins.append((count, route, t, overtime - t))
@@ -2582,6 +3021,7 @@ def brute_force_checks():
         switches >= 2 * TYPICAL["Switches"],
         f"guessing the switches averages {switches:.0f} s for one player, under twice the reading budget ({2 * TYPICAL['Switches']} s)",
     )
+    # And no longer code or bank is quicker to guess than a shorter one, so this holds for every level.
     # Information, not a check: four players taking turns on their own boards, each with their own tries and
     # lockout (TowerPuzzles keeps them per player), so the squad's k-th try is in round ceil(k / 4). The mean
     # over where the answer lies, each try thrown in full (SwitchCount presses) before it is sent. Under the
@@ -2616,6 +3056,9 @@ PIN_SOURCES = (
     (CODE_PATH, "function TowerCode.answer(", "code_answer"),
     (CODE_PATH, "function TowerCode.spoken(", "code_spoken"),
     (CODE_PATH, "function TowerCode.surfaces(", "code_surfaces"),
+    (CODE_PATH, "function TowerCode.tear(", "code_tear"),
+    (CODE_PATH, "function TowerCode.masked(", "code_masked"),
+    (CODE_PATH, "function TowerCode.halves(", "code_halves"),
     (ORDER_PATH, "local function rollDate(", "roll_date"),
     (ORDER_PATH, "local function shuffled(", "shuffled"),
     (ORDER_PATH, "local function inPlace(", "in_place"),
@@ -2635,11 +3078,20 @@ PIN_SOURCES = (
     (FUSE_PATH, "local function otherSide(", "fuse_other_side"),
     (FUSE_PATH, "local function turnsTo(", "fuse_turns_to"),
     (FUSE_PATH, "function TowerFuse.fewest(", "fuse_fewest"),
+    (FUSE_PATH, "function TowerFuse.size(", "fuse_size"),
     (FUSE_PATH, "local function lay(", "fuse_lay"),
     (FUSE_PATH, "function TowerFuse.key(", "fuse_key"),
     (FUSE_PATH, "function TowerFuse.deal(", "fuse_deal"),
     (FUSE_PATH, "function TowerFuse.read(", "fuse_read"),
     (FUSE_PATH, "function TowerFuse.check(", "fuse_check"),
+    (DEAL_PATH, "local function shuffled(", "ladder_shuffled"),
+    (DEAL_PATH, "local function take(", "ladder_take"),
+    (DEAL_PATH, "function TowerPuzzleDeal.boards(", "ladder_boards"),
+    (DEAL_PATH, "function TowerPuzzleDeal.pick(", "ladder_pick"),
+    (DEAL_PATH, "function TowerPuzzleDeal.round(", "ladder_round"),
+    (DEAL_PATH, "function TowerPuzzleDeal.levelOf(", "ladder_level"),
+    (DEAL_PATH, "function TowerPuzzleDeal.at(", "ladder_at"),
+    (DEAL_PATH, "function TowerPuzzleDeal.nameOf(", "ladder_name"),
 )
 
 
@@ -2672,6 +3124,11 @@ PIN_SOURCES = (
 
 SERVICE_PATH = ("src", "server", "Round", "CampaignService.lua")
 PUZZLES_PATH = ("src", "server", "Round", "Campaign", "TowerPuzzles.lua")
+KIT_PATH = ("src", "server", "Round", "Campaign", "TowerPuzzleKit.lua")
+CARRY_PATH = ("src", "server", "Round", "Campaign", "TowerPuzzleCarry.lua")
+KEEPER_PATH = ("src", "server", "Round", "Campaign", "TowerPuzzleKeeper.lua")
+SURVIVOR_PATH = ("src", "server", "Survivors", "SurvivorService.lua")
+HORDE_PATH = ("src", "server", "Infected", "InfectedService.lua")
 PROMPT_PATH = ("src", "client", "UI", "PromptController.lua")
 VAULT_UI_PATH = ("src", "client", "UI", "VaultController.lua")
 GENERATOR_UI_PATH = ("src", "client", "UI", "GeneratorController.lua")
@@ -2904,8 +3361,8 @@ LEAD_GUARDS = (
         False,
     ),
     (
-        PUZZLES_PATH,
-        "local function notice(",
+        KIT_PATH,
+        "function TowerPuzzleKit.notice(",
         r"Remotes\.Event\.Notice:FireClient\(player, \{text = text, tone = \"Warn\"\}\)",
         "notice's Notice payload is no longer just {text, tone}",
     ),
@@ -2917,6 +3374,17 @@ LEAD_GUARDS = (
         "TowerPuzzles sends a TowerPuzzleResult or a Notice outside sendResult and notice (or fires every "
         "client): only those two payloads are held to carry no answer",
         False,
+    ),
+    *(
+        (
+            path,
+            None,
+            r"TowerPuzzleResult:FireClient|FireAllClients|Notice:FireClient.*Notice:FireClient",
+            "what is carried, the one with the key or the kit answers a client on its own: only sendResult and notice "
+            "are held to carry no answer",
+            False,
+        )
+        for path in (KIT_PATH, CARRY_PATH, KEEPER_PATH)
     ),
     (
         PUZZLES_PATH,
@@ -2952,9 +3420,9 @@ LEAD_GUARDS = (
     (
         PUZZLES_PATH,
         "function TowerPuzzles.onAct(",
-        r'if not row\.live then if act == "take" and puzzle\.carrier and puzzle\.carrier ~= player then '
-        r"sendResult\(player, act, index, false, COPY\.ReplyFuseTaken\) notice\(player, COPY\.ReplyFuseTaken\) end "
-        r"return end",
+        r'if not row\.live then local load = row\.of if act == "take" and load and load\.carrier and '
+        r"load\.carrier ~= player then local taken = Carry\.takenLine\(load\) "
+        r"sendResult\(player, act, index, false, taken\) notice\(player, taken\) end return end",
         "onAct's gone-fuse branch no longer tells only somebody else SOMEBODY ALREADY HAS THE FUSE: the carrier's own "
         "double tap would be told somebody has their fuse",
     ),
@@ -2977,11 +3445,21 @@ LEAD_GUARDS = (
         "any other key could carry what the puzzle keeps",
     ),
     (
-        PUZZLES_PATH,
-        "local function onTake(",
-        r'puzzle\.carrier = player puzzle\.step = "Carry" (?:(?!\bsendResult\().)*'
-        r"setAttribute\(player, PA\.CarryingFuse, tower\.index\)",
-        "onTake no longer sets FL_CarryingFuse to the tower's index: PromptController offers FIT, and letGo and the "
+        CARRY_PATH,
+        "function TowerPuzzleCarry.take(",
+        r'^function TowerPuzzleCarry\.take\((?:(?!\bif refused then\b).)*if load\.carrier or load\.spent or '
+        r'load\.thing ~= thing then wordsOf\(load, "taken"\) elseif player:GetAttribute\(PA\.CarryingFuse\) ~= nil '
+        r"then COPY\.ReplyHandsFull else nil if refused then answer\(false, refused\) notice\(player, refused\) return "
+        r"end (?:(?!\banswer\().)*load\.carrier = player ",
+        "take no longer turns down whoever is second, or has their hands full, before the state flips: two could carry "
+        "the same thing, or one of them two",
+    ),
+    (
+        CARRY_PATH,
+        "function TowerPuzzleCarry.take(",
+        r'load\.carrier = player (?:(?!\banswer\().)*restep\(puzzle\) setAttribute\(player, PA\.CarryingWhat, '
+        r"load\.what\) setAttribute\(player, PA\.CarryingFuse, tower\.index\)",
+        "take no longer sets FL_CarryingFuse to the tower's index: PromptController offers FIT, and letGo and the "
         "card find the carrier, only where it equals the box's FL_TowerIndex",
     ),
     (
@@ -2996,7 +3474,7 @@ LEAD_GUARDS = (
         PUZZLES_PATH,
         "local function solvePuzzle(",
         r"retireAll\(puzzle\) local plate = plateOf\(puzzle\) if plate then plate\.CanQuery = false end "
-        r"hideSearch\(puzzle\) letGo\(tower, puzzle\)",
+        r"Kit\.hideAll\(puzzle\) letGoAll\(tower, puzzle\) Keeper\.stop\(puzzle\) freeHands\(tower, puzzle\)",
         "a solve no longer untags every prop, stops the junction box's plate taking aim, hides the circle and lets "
         "the carrier go: with no Finale Beacon (F8) the last tower's plate would swallow the POWER ON ray at its Panel",
     ),
@@ -3004,7 +3482,7 @@ LEAD_GUARDS = (
         PUZZLES_PATH,
         "function TowerPuzzles.abandon(",
         r"retireAll\(puzzle\) local plate = plateOf\(puzzle\) if plate then plate\.CanQuery = false end "
-        r"hideSearch\(puzzle\) letGo\(tower, puzzle\)",
+        r"Kit\.hideAll\(puzzle\) letGoAll\(tower, puzzle\) Keeper\.stop\(puzzle\) freeHands\(tower, puzzle\)",
         "TowerPuzzles.abandon no longer untags every prop, stops the plate taking aim, hides the circle and lets the "
         "carrier go: a puzzle given up on would leave its props pressable and the fuse on a hip",
     ),
@@ -3012,22 +3490,47 @@ LEAD_GUARDS = (
         PUZZLES_PATH,
         "function TowerPuzzles.reset(",
         r"for _, tower in ctx\.towers do local puzzle = tower\.puzzle if puzzle then tower\.puzzle = nil "
-        r"pcall\(letGo, tower, puzzle\) pcall\(function\(\) puzzle\.props:destroy\(\) end\) "
-        r"(?:(?!\bfor _, tower in\b).)*for _, pad in pads do pcall\(placer\.releasePad, placer, pad\) end",
+        r"takeDown\(tower, puzzle\) releasePads\(puzzle\) pcall\(dropNotes, tower\) end end",
         "TowerPuzzles.reset no longer takes each tower's puzzle off it, lets its carrier go, destroys its props and "
         "releases the item pads its plan holds: props, a cartridge or held pads would outlive the round into Classic "
         "and Versus (ItemPlacer's reservations outlive clearPlaced)",
     ),
     (
         PUZZLES_PATH,
+        "local function takeDown(",
+        r"pcall\(Keeper\.stop, puzzle\) pcall\(letGoAll, tower, puzzle\) pcall\(freeHands, tower, puzzle\) "
+        r"forgetAll\(puzzle\) pcall\(function\(\) puzzle\.props:destroy\(\) end\) end$",
+        "takeDown no longer lets the one with the key and every carrier go before the props are destroyed, each in its own "
+        "pcall: a mark, a can on a hip or a tag would outlive the puzzle",
+    ),
+    (
+        PUZZLES_PATH,
+        "local function releasePads(",
+        r"for _, plan in puzzle\.more do releasePlan\(plan\) end releasePlan\(puzzle\.plan\) end$",
+        "releasePads no longer gives back the item pads of every plan the puzzle has, the second and third can's too",
+    ),
+    (
+        PUZZLES_PATH,
+        "local function releasePlan(",
+        r"for _, pad in pads do pcall\(placer\.releasePad, placer, pad\) end",
+        "releasePlan no longer gives back every pad its plan holds: they would get no item in any mode until another map loads",
+    ),
+    (
+        PUZZLES_PATH,
         "function TowerPuzzles.reset(",
-        r"for instance, row in lookup do pcall\(CollectionService\.RemoveTag, CollectionService, instance, row\.tag\) "
-        r"end table\.clear\(lookup\) for _, player in Players:GetPlayers\(\) do "
-        r"if player:GetAttribute\(PA\.CarryingFuse\) ~= nil then player:SetAttribute\(PA\.CarryingFuse, nil\) end "
-        r"if player:GetAttribute\(PA\.ConnectingFuse\) ~= nil then player:SetAttribute\(PA\.ConnectingFuse, nil\) end end "
+        r"Kit\.reset\(\) for _, player in Players:GetPlayers\(\) do "
+        r"for _, name in \{PA\.CarryingFuse, PA\.CarryingWhat, PA\.ConnectingFuse\} do "
+        r"if player:GetAttribute\(name\) ~= nil then player:SetAttribute\(name, nil\) end end end "
         r"table\.clear\(throttle\)",
-        "TowerPuzzles.reset no longer untags and forgets every row, clears both fuse attributes on every player and empties "
-        "the throttle: a tag, a fuse attribute or a throttle row would outlive the round into Classic and Versus",
+        "TowerPuzzles.reset no longer untags and forgets every row, clears the carrying attributes on every player and empties "
+        "the throttle: a tag, an attribute or a throttle row would outlive the round into Classic and Versus",
+    ),
+    (
+        KIT_PATH,
+        "function TowerPuzzleKit.reset(",
+        r"for instance, row in lookup do pcall\(CollectionService\.RemoveTag, CollectionService, instance, row\.tag\) "
+        r"end table\.clear\(lookup\) end$",
+        "TowerPuzzleKit.reset no longer untags every prop it knows and forgets it",
     ),
     (
         PUZZLES_PATH,
@@ -3038,24 +3541,32 @@ LEAD_GUARDS = (
         "in one: the rows would hold the Player that left until the teardown",
     ),
     (
-        PUZZLES_PATH,
+        CARRY_PATH,
         "local function stepCarried(",
-        r"local from = puzzle\.idleFrom if from and flat\(position - from\)\.Magnitude <= PUZZLES\.FuseIdleMove then",
+        r"local from = load\.idleFrom if from and flat\(position - from\)\.Magnitude <= PUZZLES\.FuseIdleMove then",
         "stepCarried measures the carrier's idle drift with its height in again: a hop on the spot would restart the "
         "AFK put-down, and an anti-idle key would hold the fuse all round",
     ),
     (
-        PUZZLES_PATH,
+        CARRY_PATH,
         "local function stepCarried(",
         r"local at = position local floor = ModelKit\.groundBelow\(position, \{\}, GROUND_PROBE, \{tower\.model\}\) "
         r"if not floor or floor\.Y > position\.Y then at = position - Vector3\.yAxis \* PROBE_RISE end "
-        r"dropFuse\(tower, puzzle, at\) notice\(carrier, COPY\.ReplyPutDown\)",
+        r'drop\(tower, puzzle, load, at\) notice\(carrier, wordsOf\(load, "down"\)\)',
         "stepCarried's idle put-down no longer looks again from the root's own height when the probe from over the "
         "root finds no floor under it: a hopper's fuse can land on an awning over their head, or go home from a "
         "Roof sheet while they are told YOU PUT THE FUSE DOWN",
     ),
     (
-        PUZZLES_PATH,
+        CARRY_PATH,
+        "local function stepLying(",
+        r"if missing or \(not load\.atHome and load\.onGround >= PUZZLES\.FuseReturnSeconds - EPSILON\) then "
+        r"if not sendHome\(tower, puzzle, load\) then error\(",
+        "stepLying no longer throws when what is carried cannot be put back, or no longer puts it back when it is missing: "
+        "the tower would stay sealed for good",
+    ),
+    (
+        CARRY_PATH,
         None,
         r"\blocal PROBE_RISE = 3\b",
         "PROBE_RISE is no longer 3, ModelKit.groundBelow's GROUND_RISE: a put-down's second look would start over "
@@ -3071,17 +3582,17 @@ LEAD_GUARDS = (
     ),
     (
         PUZZLES_PATH,
-        "function TowerPuzzles.prepare(",
+        "local function planFor(",
         r'if kind ~= "Panel" and plan\.tier ~= "Marker" then local (\w+) = guarded\("besideBox", besideBox, tower, '
         r'plan\) if typeof\(\1\) == "Vector3" then guarded\("TowerPuzzleSpots\.reserve", TowerPuzzleSpots\.reserve, '
         r"ctx, plan, \1\)",
-        "TowerPuzzles.prepare no longer reserves the item pads beside the junction box (besideBox) for a tower whose "
+        "TowerPuzzles' planFor no longer reserves the item pads beside the junction box (besideBox) for a tower whose "
         "thing may go there: a restock could stock an item where the case or the paper then stands",
     ),
     (
         PUZZLES_PATH,
         "local function build(",
-        r'if tier == "Spare" then guarded\("TowerPuzzleSpots\.reserve", TowerPuzzleSpots\.reserve, ctx, plan, '
+        r'if tier == "Spare" then guarded\("TowerPuzzleSpots\.reserve", TowerPuzzleSpots\.reserve, ctx, own, '
         r"spot\) end",
         "build no longer reserves a spare's item pads when the unlock falls back to it: the next restock could stock "
         "an item under the case or the paper",
@@ -3089,7 +3600,7 @@ LEAD_GUARDS = (
     (
         PUZZLES_PATH,
         "local function build(",
-        r'plate\.CanQuery = true register\(plate, tower, puzzle, "plate", Attributes\.TowerPanelTag\)',
+        r'plate\.CanQuery = true register\(plate, tower, puzzle, "plate", Attributes\.TowerPanelTag, nil\)',
         "build no longer makes the junction box's plate take aim as it tags it: a player could not aim FIT, a code, "
         "OPEN or an answer at the box",
     ),
@@ -3098,9 +3609,11 @@ LEAD_GUARDS = (
         PUZZLES_PATH,
         "local function onFit(",
         r'^local function onFit\([^)]*\) if puzzle\.step == "Connect" then handBoard\(tower, puzzle, player, "fit"\) '
-        r'return end if puzzle\.carrier ~= player then (?:(?!\bend end\b).)*return end if not puzzle\.deal then '
-        r'solvePuzzle\(tower, puzzle, player, "fit", nil\) return end puzzle\.step = "Connect" puzzle\.connecting = 0 '
-        r'letGo\(tower, puzzle\) handBoard\(tower, puzzle, player, "fit"\)',
+        r'return end local load = Carry\.of\(puzzle, player\) local key = puzzle\.kind == "Key" if not load then '
+        r'(?:(?!\bend end\b).)*return end if key or not puzzle\.deal then (?:(?!\breturn end\b).)*'
+        r'Carry\.spend\(tower, puzzle, load\) solvePuzzle\(tower, puzzle, player, "fit", [^)]*\) return end '
+        r'Carry\.spend\(tower, puzzle, load\) puzzle\.step = "Connect" puzzle\.connecting = 0 '
+        r'handBoard\(tower, puzzle, player, "fit"\)',
         "onFit no longer takes the fuse off its carrier for good and hands them the wires at once, or no longer counts a "
         "fuse with no board to connect as solved by being fitted: tower 1 could stay sealed",
     ),
@@ -3138,9 +3651,85 @@ LEAD_GUARDS = (
         "function TowerPuzzles.step(",
         r'puzzle\.clock \+= dt if puzzle\.step == "Connect" then if stepConnect\(tower, puzzle, dt\) then '
         r'TowerPuzzles\.abandon\(ctx, tower\) '
-        r'readyBox\(puzzle\) return "Solved" end (?:(?!\belseif\b).)*elseif puzzle\.kind == "Fuse" then',
+        r'readyBox\(puzzle\) return "Solved" end (?:(?!\belseif\b).)*elseif puzzle\.step == "Hunt" then '
+        r"Keeper\.step\(tower, puzzle, dt\) elseif boardStuck\(puzzle\) then TowerPuzzles\.abandon\(ctx, tower\) "
+        r'readyBox\(puzzle\) return "Solved" else Carry\.step\(tower, puzzle, dt\) end',
         "TowerPuzzles.step no longer minds a fitted fuse ahead of a lying one (it would be sent home out of its box), or no "
-        "longer lets one through that nobody has connected",
+        "longer lets one through that nobody has connected, or a board nobody has got done",
+    ),
+    # The ladder: the key and who has it, the pouring, the level
+    (
+        PUZZLES_PATH,
+        "function TowerPuzzles.arm(",
+        r"if LADDER\.Enabled then local lit = 0 for _, other in ctx\.towers do lit \+= if other\.everLit then 1 else 0 end "
+        r"puzzle\.level = if test\.name and test\.level then test\.level else Deal\.levelOf\(lit\) end "
+        r"local ok, built, why = pcall\(build, ctx, tower, puzzle\)",
+        "arm no longer goes by how many towers were ever lit, with the ladder on and only then: a tower that went out and is "
+        "lit again would count twice, or the ladder's switch would not turn it off",
+    ),
+    (
+        PUZZLES_PATH,
+        "local function onKeyOut(",
+        r'puzzle\.step ~= "Hunt" then return end hideSearch\(puzzle, puzzle\) puzzle\.step = "Find" '
+        r"local floor = Carry\.fall\(tower, puzzle, load, position\)",
+        "onKeyOut no longer ends the hunt before it lays the key: one that could not be laid would leave the tower sealed "
+        "with nobody to kill",
+    ),
+    (
+        KEEPER_PATH,
+        "function TowerPuzzleKeeper.step(",
+        r"if not infected:isTracked\(model\) or not root or not model\.Parent then uncrown\(puzzle\) "
+        r"keeper\.lost \+= 1 if keeper\.lost > PUZZLES\.KeyReturns then keyOut\(puzzle, nil, nil\) end return end "
+        r"keeper\.age \+= dt if keeper\.age >= PUZZLES\.KeyAway then if keeper\.fetched then keyOut\(puzzle, nil, nil\) return end",
+        "the one with the key can be lost: gone without being killed another must have it, and after KeyReturns of those, or "
+        "twice KeyAway, it must lie in the circle",
+    ),
+    (
+        KEEPER_PATH,
+        "function TowerPuzzleKeeper.start(",
+        r"infected\.died:connect\(function\(model: Model, _kind: string, context: any\) local keeper = puzzle\.keeper "
+        r"if not keeper or keeper\.model ~= model then return end ",
+        "the key no longer falls by InfectedService.died, which every way there is of dying ends in",
+    ),
+    (
+        HORDE_PATH,
+        "function InfectedService:_trackMaroon(",
+        r"if record\.priority or record\.dead or record\.dormant or record\.kept then return false end",
+        "the horde's tidying takes the one with the key off the board while the team is busy elsewhere",
+    ),
+    (
+        KEEPER_PATH,
+        "local function uncrown(",
+        r"infected:release\(model\)",
+        "one who has the key no longer is never given back to the horde's tidying, and can hold up a wave from where nobody gets to him",
+    ),
+    (
+        KEEPER_PATH,
+        "local function herd(",
+        r"math\.min\(wanted - with, wanted \* GUARD_TIMES - keeper\.guards\) if more > 0 and",
+        "the one with the key calls for more of the horde without end",
+    ),
+    (
+        PUZZLES_PATH,
+        "function TowerPuzzles.canPour(",
+        r'row\.role ~= "plate" or not row\.live then return false end local tower, puzzle = row\.tower, row\.puzzle return '
+        r'tower\.puzzle == puzzle and tower\.state == "Sealed" and not puzzle\.solved and puzzle\.kind == "Fuel" and '
+        r"Carry\.of\(puzzle, player\) ~= nil end$",
+        "canPour no longer asks for a Sealed tower that wants fuel and a can in that very player's hands",
+    ),
+    (
+        PUZZLES_PATH,
+        "function TowerPuzzles.onPoured(",
+        r"if not TowerPuzzles\.canPour\(ctx, player, target\) then return end .*Carry\.spend\(.*"
+        r"puzzle\.have = \(puzzle\.have or 0\) \+ 1 .*if puzzle\.have >= \(puzzle\.want or 1\) then",
+        "onPoured no longer takes the can off its carrier before it counts it: one can could be poured in twice",
+    ),
+    (
+        SURVIVOR_PATH,
+        "function SurvivorService:_stepInteraction(",
+        r"interaction\.kind == INTERACT\.Pour and not Registry\.find\(\"CampaignService\"\)"
+        r":canPour\(record\.player, target\)",
+        "a hold on a can goes on after the can has left their hands, or after somebody else's was the last it wanted",
     ),
     (
         SERVICE_PATH,
@@ -3160,7 +3749,7 @@ LEAD_GUARDS = (
     (
         SPOTS_PATH,
         "function TowerPuzzleSpots.plan(",
-        r"local pads: \{BasePart\} = \{\} local ok, plan = pcall\(planInto, ctx, tower, kind, taken, random, pads\) "
+        r"local pads: \{BasePart\} = \{\} local ok, plan = pcall\(planInto, ctx, tower, kind, taken, random, pads, more\) "
         r"if ok then return plan end (?:(?!\breturn\b).)*for _, pad in pads do "
         r"pcall\(placer\.releasePad, placer, pad\) end end error\(plan, 0\) end$",
         "TowerPuzzleSpots.plan no longer runs planInto in a pcall and releases every pad it reserved before the error "
@@ -3201,11 +3790,11 @@ LEAD_GUARDS = (
     ),
     (
         PROPS_PATH,
-        "function TowerPuzzleProps.fuse(",
+        "function TowerPuzzleProps.load(",
         r'local hit = piece\("Hit", (?:(?!\blocal\b).)*hit\.CanQuery = true hit\.Parent = model '
         r"(?:(?!hit\.CanQuery).)*model\.PrimaryPart = hit return finish\(",
-        "TowerPuzzleProps.fuse's hit box is no longer queryable and the model's PrimaryPart: TAKE could not be aimed "
-        "at the fuse, or the server would measure the reach from somewhere else, and tower 1 stays Sealed",
+        "TowerPuzzleProps.load's hit box is no longer queryable and the model's PrimaryPart: TAKE could not be aimed "
+        "at what lies there, or the server would measure the reach from somewhere else, and the tower stays Sealed",
     ),
     (
         PROPS_PATH,
@@ -3233,11 +3822,12 @@ LEAD_GUARDS = (
     (
         PROMPT_PATH,
         "local function handlePuzzlePress(",
-        r"local target = state\.target if not target then return false end for _, tag in TOWER_TAGS do if "
+        r'local target = state\.target if not target or state\.verb == "POUR" then return false end '
+        r"for _, tag in TOWER_TAGS do if "
         r"CollectionService:HasTag\(target, tag\) then callController\(\"TowerPuzzleController\", \"press\", "
         r"target\) return true end end if state\.verb == \"KEYPAD\" then",
         "handlePuzzlePress no longer tests the tower tags first, before KEYPAD: a tower's READ would go to "
-        "CollectClue and its TAKE to the stockpile",
+        "CollectClue and its TAKE to the stockpile (POUR alone is no press: it is the server's hold, like a revive)",
     ),
     (
         PROMPT_PATH,
@@ -3399,6 +3989,7 @@ LEAD_GUARDS = (
         TOWER_UI_PATH,
         "function TowerPuzzleController:press(",
         r'act\(target, "take"\)(?:(?!\bact\().)*act\(target, "read"\)(?:(?!\bact\().)*act\(target, "fit"\)'
+        r'(?:(?!\bact\().)*kind == "Key" then state\.asked = target act\(target, "fit"\)'
         r'(?:(?!\bact\().)*act\(target, "code", code\)(?:(?!\bact\().)*act\(target, "open"\)',
         "TowerPuzzleController no longer names the tagged instance itself as the target of TAKE, READ, FIT, a code "
         "and OPEN: the server answers only a press on the instance its lookup holds, so the press would do nothing",
@@ -3752,7 +4343,8 @@ def calls_to(table, words):
 def contract_checks():
     """What the server and the guide share by name: FL_TowerPuzzleStep's words, the beats the card stamps, and
     every Copy and Guide call (copy_call_checks). Returns how many of those it read."""
-    puzzles = luau.code_of(luau.read(*PUZZLES_PATH))
+    # TowerPuzzles writes them, and what is carried has two of its own (TowerPuzzleCarry's restep).
+    puzzles = luau.code_of(luau.read(*PUZZLES_PATH)) + luau.code_of(luau.read(*CARRY_PATH))
 
     def steps_in(name):
         found = re.search(rf"\blocal {name} = table\.freeze\(\{{([^{{}}]*)\}}\)", puzzles)
@@ -3765,9 +4357,11 @@ def contract_checks():
     # (Panel's Open: every panel step but Done says FIX THE WIRES).
     first, read = steps_in("FIRST_STEP"), steps_in("READ_STEP")
     written = set(first.values()) | set(read.values()) | set(re.findall(r'\bstep = "(\w+)"', puzzles))
-    words = scoped(GUIDE_UI_PATH, "local function sealed(") or ""
+    words = " ".join(
+        scoped(GUIDE_UI_PATH, f"local function {name}(") or "" for name in ("sealed", "fuel", "key")
+    )
     tested = set(re.findall(r'\bdoing == "(\w+)"', words))
-    publish = scoped(PUZZLES_PATH, "local function publishPuzzle(") or ""
+    publish = scoped(KIT_PATH, "function TowerPuzzleKit.publishPuzzle(") or ""
     unpublished = set(re.findall(r'\bpuzzle\.step == "(\w+)"', publish))
     kind_only = set(re.findall(r'\bkind == "(\w+)" then', words))
     by_kind = {first[kind] for kind in kind_only if kind in first} | {read[kind] for kind in kind_only if kind in read}
@@ -3799,7 +4393,8 @@ def contract_checks():
             sent |= set(re.findall(r'"(\w+)"', args[0])) if args else set()
     start = scoped(SERVICE_PATH, "function CampaignService:start(") or ""
     if re.search(r"\bTowerPuzzles\.setHooks\(\{beat = beat\}\)", start):
-        sent |= set(re.findall(r'\bpcall\(hooks\.beat, "(\w+)"', puzzles))
+        check("Carry.setBeat(hooks.beat)" in puzzles, "TowerPuzzles.setHooks no longer hands the beat on to what is carried")
+        sent |= set(re.findall(r'\bpcall\((?:hooks\.)?beat, "(\w+)"', puzzles))
     heard = set(re.findall(r'\bkind == "(\w+)"', scoped(CARD_UI_PATH, "local function onBeat(") or ""))
     for kind in sorted(heard - sent):
         check(
@@ -3895,11 +4490,13 @@ def main():
 
     pace = ", ".join(f"{count} towers {mmss(t)} ({margin:.0f} s to spare)" for count, _, t, margin in margins)
     print(
-        f"campaign puzzles: Kinds {list(PUZZLES['Kinds'])}; codes and switch orders read back from 5,000 rolls each; "
+        f"campaign puzzles: the ladder is {'on' if LADDER['Enabled'] else 'off'}: rounds of {', '.join(LADDER['Walks'])} and "
+        f"{', '.join(ladder_boards())} dealt with none twice and both sorts in each; "
+        "codes and switch orders read back from 5,000 rolls each; "
         f"{FUSE_DEALS:,} fuse boards can be finished, dark as dealt and no two alike, and take somebody new about "
         f"{fuse[0]} turns and {fuse[1]:.0f} s (the clean job: "
         + ", ".join(f"{100 * part:.0f}% of {name} players" for name, part in fuse[2].items())
-        + "); "
+        + "), and up the ladder " + ", ".join(f"{seconds:.0f} s ({turns} turns)" for seconds, turns in fuse[3]) + "; "
         f"spots in the band, reachable and clear on {len(SCENARIOS)} synthetic worlds within RayBudget "
         f"{PUZZLES['RayBudget']}; the junction box lands on the housing; "
         f"a slow team with the worst puzzles lights its last tower at {pace}; one player guessing takes "

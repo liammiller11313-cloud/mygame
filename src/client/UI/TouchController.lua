@@ -224,6 +224,10 @@ local DOES: { [string]: string } = {
 	FIT = "PUT IN",
 	CONNECT = "FIX",
 	REWIRE = "FIX",
+	REPEAT = "REPEAT",
+	TUNE = "TUNE",
+	START = "START",
+	POUR = "POUR",
 }
 local DOES_SOMETHING = "OPEN"
 

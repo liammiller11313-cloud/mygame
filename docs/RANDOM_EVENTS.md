@@ -652,6 +652,7 @@ the Play session starts.
 | `Calm` | switches Calm mode on or off; `Calm:on` and `Calm:off` set it outright. Turning it on removes every infected that is up except the bosses, and while it is on nothing but a boss spawns. See *God and Calm* below |
 | `Guns:70` | every gun does 70% of its damage to the zombies from now on, shotguns too, to find out while playing how strong they ought to be. Any percent from 10 to 1000, always of what the game has (`Guns:50` after `Guns:70` is half and not a third), and `Guns:100` is the game as it is. Blades, bombs, fire, the turret, the Brickbattle tools and what a gun does to another player are not touched |
 | `TankHealth:150` | every Tank that comes from now on has 150% of his health, an Apex too, by the same rules; one that is up keeps his. Fire goes with it: a second of burning is always a fiftieth of him |
+| `Puzzle:Fuel:3` | in a Campaign round, the light tower that is sealed asks for that puzzle at that level, and so does every one that unlocks after it (`docs/CAMPAIGN.md` has the names). Without the number it is as hard as it would have been. `Puzzle:off`: as each round deals them |
 | `EndRound` | ends the round now as a win (`EndRound:win` is the same), or `EndRound:wipe` as a team wipe, in any mode, through `RoundService:endRound`, the call a real ending makes. The results poster comes up and everything after it follows as it would after that ending, rewards and all (saved, with Studio API access on). See *Ending a round* below |
 | `Voice:Pinned` | one line a survivor says by himself, now and past all of its waits, by the player who joined last, so with two players the first sees the chip. The moments are the keys of `CalloutConfig.Auto`: Pinned, Fading, LastLife, Thanks, Gift, Special, Listen, Coming, Medkit, Hurt, Alone, Dry, Swarm, Reload |
 
@@ -681,6 +682,7 @@ here where it wins there. The label over each says which it is: `ours`, or `your
 | `Models` | all of it, in rows |
 | `Models:pickups` | the defibrillator, pain pills, adrenaline, pipe bomb, molotov, waste drum and Wally, and the crate that anything with no model of its own is on the floor |
 | `Models:puzzle` | a light tower's puzzle box in its five looks, the fuse in its case and on the floor, the code note and the switch tag |
+| `Models:ladder` | a can of fuel, the box's key, and the box as it asks for fuel, for the key, for the signal, for the radio and for the cord |
 | `Models:round` | the finale's power switch, Last Light's flare and its pillar, the Tank's rock, and the supply drop with its parachute |
 | `Models:books` | the four enchantment books |
 | `Models:ammo` | the seven empty cases a gun throws out, and the ten magazines, shells and rounds a hand loads |
@@ -986,7 +988,7 @@ Every refusal is `[TestSwitches] FL_DebugTest "<value>" refused: <why>`:
 | Why | What it means |
 |---|---|
 | `no round is in progress with a survivor up; start one and wait for wave 1` | `Book`, `Tank` or `LastLight`. Prep is refused too: wave 1 starting clears every book and resets the Director |
-| `not a test switch; the values are Book, Book:<EMBER, FROSTBITE, LEECH, SAVAGE>, Special, Tank, LastLight, Dark, Restock, God (God:on, God:off), Calm (Calm:on, Calm:off), Wall (Wall:fake), Crying, Nest, EndRound (EndRound:win, EndRound:wipe), Poses (Poses:off, Poses:cycle, Poses:<column>, Poses:down:<name>, Poses:hang:<name>, Poses:pin:<Kind>:<name>, Poses:up:<name>), Models (Models:<group>, Models:off), Tour (Tour:paid), Intro, Voices (Voices:Dana) and Voice:<moment>` | a typo |
+| `not a test switch; the values are Book, Book:<EMBER, FROSTBITE, LEECH, SAVAGE>, Special, Tank, LastLight, Dark, Restock, God (God:on, God:off), Calm (Calm:on, Calm:off), Wall (Wall:fake), Crying, Nest, EndRound (EndRound:win, EndRound:wipe), Poses (Poses:off, Poses:cycle, Poses:<column>, Poses:down:<name>, Poses:hang:<name>, Poses:pin:<Kind>:<name>, Poses:up:<name>), Models (Models:<group>, Models:off), Tour (Tour:paid), Intro, Voices (Voices:Dana), Puzzle (Puzzle:<kind>, Puzzle:<kind>:<level>, Puzzle:off) and Voice:<moment>` | a typo |
 | `no wave with a wall is on: it takes Classic or Campaign, and a wave that has begun` | `Wall` in prep, in a breather, or in another mode |
 | `no round is running; start one (prep counts) so the map and the team are where a restock would find them` | `Restock` in the lobby or on the scoreboard |
 | `this map has no FL_ItemSpawn pads, so there is nothing to restock ...` | `Restock`: the map has no pads (run TagMap on it) and the game found nowhere near the spawn to lay its own; the map's item folders still refill by themselves |

@@ -2424,14 +2424,15 @@ def bonus_faults(hud):
 
 # Which of the guide's words are the card's sentence and which the line under it. The rest are on the boards and the sign,
 # which are not in here. And the longest thing each %s and %d stands for, where it is no name and no light tower.
-SENTENCES = """TowerGo TowerWait TowerFix FuseFind FuseFit FuseCover FuseConnect FuseGuard CodeFind CodeType SwitchFind
-    SwitchSet PanelFix RingStand RingStay RingHelp RingBack RingClear MastGo MastHold SignalGo StartGo SignalHold FinaleMast
+SENTENCES = """TowerGo TowerWait TowerFix FuseFind FuseFit FuseCover FuseConnect FuseGuard CodeFind CodeHalf CodeType SwitchFind
+    SwitchSet PanelFix EchoFix DialFix CrankFix FuelFind FuelMore FuelPour KeyHunt KeyFind KeyUse RingStand RingStay RingHelp RingBack RingClear MastGo MastHold SignalGo StartGo SignalHold FinaleMast
     FinaleTower FinaleHold WaveHold DoorGo DoorWait""".split()
 UNDER = """TowerLook TowerFirst TowerSoon InCircle ByTower BoxFuse FuseCoverSub BoxConnect FuseGuardSub BoxCode BoxPanel BoxAny
+    BoxEcho BoxDial BoxCrank BoxKey FuelCount FuelPourSub FuelCoverSub KeyHuntSub KeyCoverSub CodeHalfSub
     RingFaster RingAlone RingMate RingKept RingClearSub RingAgain MastGoSub MastHoldSub SignalGoSub FinaleSub WaveMast
     WaveSignal DoorGoSub DoorWaitSub UnderAttack WentOut""".split()
-ELSEWHERE = ("Pad", "Switch", "Mark", "Somebody", "Title", "FuseHeld")
-FILLED = {"CodeType": "749", "MastHoldSub": "POWER", "WaveHold": 13, "RingKept": 100, "StampCleanFuse": ("$888", "88%"),
+ELSEWHERE = ("Pad", "Switch", "Mark", "Somebody", "Title", "FuseHeld", "FuelHeld", "KeyHeld", "KeyOn")
+FILLED = {"CodeType": "7 4 9 1 8", "CodeHalfSub": "_ 4 _ 1 8", "FuelCount": (2, 3), "FuelPourSub": (2, 3), "MastHoldSub": "POWER", "WaveHold": 13, "RingKept": 100, "StampCleanFuse": ("$888", "88%"),
           "StampToGo": (5, 4)}
 
 

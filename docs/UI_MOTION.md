@@ -41,6 +41,10 @@ all down, and the map of where each moment is allowed to draw.
 | `src/client/UI/WeaponPreview.lua` | the gun on the counter: turns slowly side on and quickly end on, and by hand when it is dragged. The loadout's preview is as it was |
 | `src/client/UI/ShopFloor.lua` | SHOP FLOOR: the shop's balance roll, and Career's fills, streak pips and claim landings (`RowBank`, `Pop`) — called by ShopController, CareerController and UI/ServiceRecord |
 | `src/client/UI/FuseBoard.lua` | CONNECT THE FUSE: a tile's quarter turn, the current running on from it tile by tile, the sparks where it stops, the surge and the lamp striking on; under Reduce Motion a tile is turned at once, the light is there without running, nothing pulses or flies, and the lamp comes on in a plain fade — stepped by GeneratorController |
+| `src/client/UI/EchoBoard.lua` | REPEAT THE SIGNAL: the row of lamps, a sweep over all four when a round is right, a shake when a lamp was wrong; under Reduce Motion the row still runs (it is the puzzle), the four come on together and nothing shakes — stepped by GeneratorController |
+| `src/client/UI/DialBoard.lua` | TUNE THE SIGNAL: the knob, the snow and the wave; under Reduce Motion the wave stands still and the snow changes only as the knob is turned — stepped by GeneratorController |
+| `src/client/UI/CrankBoard.lua` | START THE GENERATOR: the needle, the wheel, the engine's shake and its smoke; under Reduce Motion the needle goes in ten slow steps with a wider green, the wheel stands and one cloud says it — stepped by GeneratorController |
+| `src/client/UI/BoardSigns.lua` | what those three share: a new line's jump, the shake, the hand that shows once what to do — stepped by them |
 | `src/client/UI/ServiceRecord.lua` | the SERVICE RECORD view in CAREER's right column: its ladder bars filled from empty (`ShopFloor.fillIn`, `ShopFx.CareerStagger` apart) whenever it comes on screen — drawn by CareerController |
 | `UITheme.Feel` … `UITheme.ShopFx` | every number, one table per feature |
 | `AudioConfig.UI`, "THE MOTION PASS: STAND-INS" | the thirteen new cues |

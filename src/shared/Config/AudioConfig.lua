@@ -902,6 +902,58 @@ AudioConfig.Generator = {
 }
 
 --[[
+	The three boards only Campaign's light towers have (UI/EchoBoard, UI/DialBoard,
+	UI/CrankBoard), beside the four above that they share: all of it 2D and on one
+	screen. No recording of their own. Each is a sample this file has, on a band of its
+	own beside what else is on that sample.
+]]
+AudioConfig.TowerBoard = {
+	--[[ REPEAT THE SIGNAL: a tone for each lamp, left to right and low to high, far enough
+	     apart to go by them with closed eyes. The menu's chime is the same sample at 1. ]]
+	Lamp = {
+		trimmed(sound(ID.SoftChime, 0.5, 0.75, 0.75, 30, 3), 0.7, 0.3),
+		trimmed(sound(ID.SoftChime, 0.5, 0.89, 0.89, 30, 3), 0.7, 0.3),
+		trimmed(sound(ID.SoftChime, 0.5, 1.12, 1.12, 30, 3), 0.7, 0.3),
+		trimmed(sound(ID.SoftChime, 0.5, 1.5, 1.5, 30, 3), 0.7, 0.3),
+	},
+	--[[ TUNE THE SIGNAL. Rain at twice its speed is a good static (the first film's TV does the
+	     same), the false station plays the tune Wally carries about, and the right one is a
+	     radio's beep that comes through the higher and oftener the nearer the knob is. ]]
+	Hiss = {
+		id = ID.RainLoop,
+		ids = nil,
+		volume = 0.16,
+		pitchMin = 2.1,
+		pitchMax = 2.1,
+		rollOffMin = 8,
+		rollOffMax = 30,
+		looped = true,
+		priority = 1,
+	},
+	Music = {
+		id = ID.MusicBox,
+		ids = nil,
+		volume = 0.22,
+		pitchMin = 0.92,
+		pitchMax = 0.92,
+		rollOffMin = 8,
+		rollOffMax = 30,
+		looped = true,
+		priority = 1,
+	},
+	Station = trimmed(sound(ID.RadioBeep, 0.3, 1.1, 1.3, 30, 2), 0.3, 0.1),
+	-- The knob's clicks, and the needle's steps on the slow way.
+	Click = trimmed(sound(ID.CounterTick, 0.22, 0.8, 0.88, 20, 1), 0.14, 0.05),
+	-- One of several is done.
+	Right = trimmed(sound(ID.PanelSolved, 0.5, 1.26, 1.3, 30, 3), 1.2, 0.4),
+	--[[ START THE GENERATOR: a pull that takes, higher with each, a miss, and the engine that
+	     stays on. A tower's own start-up is 1.12-1.18 and a generator's 0.96-1.04. ]]
+	Turn = trimmed(sound(ID.GeneratorStart, 0.5, 1.24, 1.5, 30, 3), 1.1, 0.4),
+	Cough = trimmed(sound(ID.GeneratorStart, 0.5, 0.6, 0.66, 30, 3), 0.5, 0.2),
+	Start = trimmed(sound(ID.GeneratorStart, 0.6, 1.06, 1.08, 30, 4), 2.6, 1),
+}
+
+--[[
 	A loot room that has its light back (server Level/LootRoomDressing), and all of it from where it is.
 
 	Quiet on purpose. The gate rolling up is the loud half of that moment and is heard three streets away.

@@ -8,7 +8,7 @@
 	TowerNoteTag, TowerPanelTag), and PromptController hands a press on any of
 	them here rather than to SurvivorService or PuzzleService:
 
-	  the fuse         TAKE   act "take"
+	  the fuse         TAKE   act "take", and so for a can of fuel and the key
 	  the note or tag  READ   the page opens here at once (VaultController's
 	                          reader, the world left sharp), and act "read"
 	  the junction box, by its FL_TowerPuzzle:
@@ -18,6 +18,9 @@
 	    Fuse, fitted   CONNECT  act "open", for anybody; the board says "connect"
 	                          when its lamp is lit, and "leave" when it closes
 	                          before that, with how its tiles stand
+	    Key            FIT    act "fit", for whoever carries it
+	    Fuel           POUR   nothing here: it is held, and PromptController asks
+	                          the server for the hold as for a revive
 	    Code           UNLOCK VaultController's keypad on the tower route; its
 	                          ENTER sends act "code" with what was typed
 	    Switches/Panel        act "open": the server deals the board, and its
@@ -118,6 +121,14 @@ local function towerOf(target: Instance): number
 	return math.floor(tonumber(target:GetAttribute(TA.Index)) or 0)
 end
 
+-- What a board says as the server calls it right, by its kind; any other has fixed the wires.
+local DONE = table.freeze({
+	TowerSwitches = "ReplySwitchesSet",
+	Echo = "ReplyEcho",
+	Dial = "ReplyDial",
+	Crank = "ReplyCrank",
+})
+
 --[[ One act, up to the server: the prop, the verb, and a code or an answer
      when there is one. Nothing else: the server works out the rest. ]]
 local function act(target: Instance, verb: string, code: string?, answer: { number }?)
@@ -177,7 +188,7 @@ local function openBoard(target: Instance, payload: any)
 		title = title,
 		-- The order itself once anybody has read the tag: on a phone the board is over the card that says it.
 		instruction = if switches then CampaignGuide.atBox("Switches", towerOf(target)) else nil,
-		done = if switches then COPY.ReplySwitchesSet else COPY.ReplyFixed,
+		done = (COPY :: any)[(DONE :: any)[kind] or "ReplyFixed"],
 		submit = function(answer: { number })
 			act(target, if switches then "switches" else "panel", nil, answer)
 		end,
@@ -220,8 +231,17 @@ end
 --[[ The pad, every frame one is up: forgotten once it has closed, and closed
      once its player has walked past the server's reach. Until then it says the
      code as soon as a teammate has found the note, however long it has been
-     open. ]]
+     open, and an open switch bank its order. ]]
 local function step()
+	local board = state.board
+	if board and board:GetAttribute(TA.Puzzle) == "Switches" then
+		callController(
+			"GeneratorController",
+			"boardSays",
+			board,
+			CampaignGuide.atBox("Switches", towerOf(board))
+		)
+	end
 	local pad = state.pad
 	if not pad then
 		return
@@ -259,6 +279,9 @@ function TowerPuzzleController:press(target: Instance?)
 	elseif CollectionService:HasTag(target, PANEL_TAG) then
 		local kind = target:GetAttribute(TA.Puzzle)
 		if kind == "Fuse" and target:GetAttribute(TA.PuzzleStep) ~= "Connect" then
+			state.asked = target
+			act(target, "fit")
+		elseif kind == "Key" then
 			state.asked = target
 			act(target, "fit")
 		elseif kind == "Code" then

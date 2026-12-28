@@ -1,8 +1,9 @@
 --!nonstrict
 --[[
 	TowerPuzzleModels — the shapes of what a light tower's puzzle puts up: the
-	junction box and its four faces, the fuse, the case it lies in, the note's
-	clipboard and the switch tag, with everything printed on them.
+	junction box and four of its faces, the fuse, the case it lies in, the note's
+	clipboard and the switch tag, with everything printed on them. The rest of the
+	faces, the fuel can and the key are TowerPuzzleThings', made with what is here.
 
 	Looks only. Campaign/TowerPuzzleProps lays these inside its props and keeps
 	the parts the game talks to: what a player aims at, the screen, the switch
@@ -103,6 +104,7 @@ local STENCIL_DISTANCE = 60
 local KEY_GLOW = 0.5
 
 local TowerPuzzleModels = {}
+TowerPuzzleModels.at = at
 
 -- ── making parts ────────────────────────────────────────────────────────────
 
@@ -168,6 +170,8 @@ local function lay(model: Model, frame: CFrame, rows: { { any } }, mirrored: boo
 	return made
 end
 
+TowerPuzzleModels.lay = lay
+
 -- A length of wire or pipe from `a` to `b`, as a row.
 local function run(
 	name: string,
@@ -180,6 +184,7 @@ local function run(
 	local along = CFrame.lookAt((a + b) / 2, b) * CFrame.Angles(0, math.pi / 2, 0)
 	return { name, V((b - a).Magnitude, width, width), along, color, material, "cyl" }
 end
+TowerPuzzleModels.run = run
 
 -- ── printing on them ────────────────────────────────────────────────────────
 
@@ -237,6 +242,8 @@ local function block(parent: Instance, x: number, y: number, w: number, h: numbe
 	frame.Parent = parent
 	return frame
 end
+
+TowerPuzzleModels.block = block
 
 -- The same, fading out downward (a rust streak) or, when it `rises`, upward (dirt splashed up a foot).
 local function stain(parent: Instance, x: number, y: number, w: number, h: number, rises: boolean?)
@@ -357,7 +364,15 @@ local function stand(drop: number): { { any } }
 end
 
 -- What the rail under the face says, by kind. The switches' names go there instead, and the wiring's hatch hangs there.
-local RAIL_PRINT = table.freeze({ Fuse = "MAIN FUSE", Code = "ENTER CODE" })
+local RAIL_PRINT = table.freeze({
+	Fuse = "MAIN FUSE",
+	Code = "ENTER CODE",
+	Fuel = "DIESEL ONLY",
+	Key = "KEEP LOCKED",
+	Echo = "SIGNAL",
+	Dial = "RADIO",
+	Crank = "PULL TO START",
+})
 
 -- The diagram inside the door: the generator, the main fuse and the tower's four lamps.
 local function diagram(part: BasePart)
@@ -415,6 +430,7 @@ function TowerPuzzleModels.cabinet(
 	if rail then
 		line(surface(box.Rail, PRINT_PIXELS, PRINT_DISTANCE), rail, 0.16, 0.68, ENGRAVED, FONT.GothamBold)
 	end
+	-- A torn-open wiring bay's hatch hangs over them; any other face leaves them bare.
 	if kind ~= "Panel" then
 		local plates = lay(model, frame, PLATES)
 		local gui = surface(plates["Box Plate"], PRINT_PIXELS, PRINT_DISTANCE, true)

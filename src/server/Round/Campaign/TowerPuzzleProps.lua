@@ -1,19 +1,19 @@
 --!nonstrict
 --[[
 	TowerPuzzleProps — what a light tower's puzzle puts in the world: the
-	junction box beside the tower's Panel and its looks, the fuse's case, the
-	fuse on the floor and at a carrier's hip, the note and the tag, and the
-	amber marker (CampaignConfig.TowerPuzzles, names from CampaignConfig.
+	junction box beside the tower's Panel and its looks, the fuse's case, what is
+	carried (the fuse, a can of fuel, the key) on the floor and at a carrier's hip, the
+	mark over the one who has the key, the note and the tag, and the amber marker (CampaignConfig.TowerPuzzles, names from CampaignConfig.
 	Models). Every prop goes into the trove it is handed. None of them tags
 	anything a player presses: Campaign/TowerPuzzles tags and untags those.
-	The parts that are only there to be looked at come from TowerPuzzleModels;
-	the ones the game talks to, and every light, are made here.
+	The parts that are only there to be looked at come from TowerPuzzleModels and
+	TowerPuzzleThings; the ones the game talks to, and every light, are made here.
 
 	── EVERY PROP ──────────────────────────────────────────────────────────────
-	Anchored (but the fuse at a carrier's hip), CanCollide and CanTouch off, no
+	Anchored (but what is at a carrier's hip and the mark), CanCollide and CanTouch off, no
 	shadow, and CanQuery off but for the one part a player aims at: the
-	junction box's front plate, the fuse's hit box and the note's or the tag's
-	hit part, each the prop's PrimaryPart or plate, so the server's reach is
+	junction box's front plate, the fuse's, the can's or the key's hit box and the
+	note's or the tag's hit part, each the prop's PrimaryPart or plate, so the server's reach is
 	measured from it (GetPivot). Each Model is tagged FL_CampaignProp, so
 	destruction and paint leave it alone, and goes in Workspace.FL_Campaign.
 	Props, outside the map, which every Campaign ray and floor test sees past;
@@ -25,7 +25,8 @@
 	front a 1.8 x 1.6 plate, the only part of it a player can aim at, with a
 	screen across its top that says what is wrong (Copy.Box*), and below the
 	screen the kind's face: an empty fuse socket, a 3 x 4 keypad, a row of
-	switch handles each named underneath, or an open wiring bay. A lamp on its
+	switch handles each named underneath, an open wiring bay, a filler neck, a lock,
+	four lamps, a radio or a starter's cord. A lamp on its
 	roof is red until the puzzle is done, then green; amber in between, while
 	the fuse is in and its wires are not joined. A fitted fuse stays in its
 	socket, its element dull until the current is in it. "Ground" boxes stand on
@@ -58,6 +59,7 @@ local GeneratorConfig = require(Shared.Config.GeneratorConfig)
 local LightMarks = require(script.Parent.Parent.Parent.Assets.LightMarks)
 local ModelKit = require(script.Parent.ModelKit)
 local TowerPuzzleModels = require(script.Parent.TowerPuzzleModels)
+local TowerPuzzleThings = require(script.Parent.TowerPuzzleThings)
 local Types = require(script.Parent.Types)
 
 type Tower = Types.Tower
@@ -80,6 +82,11 @@ local LOOKS = table.freeze({
 	Locked = COPY.BoxLocked,
 	SwitchFault = COPY.BoxSwitches,
 	WiringFault = COPY.BoxWiring,
+	Fuel = COPY.BoxFuel, -- with how many cans are in, of how many (setCount)
+	NeedsKey = COPY.BoxKey,
+	NoSignal = COPY.BoxEcho,
+	OffAir = COPY.BoxDial,
+	EngineOff = COPY.BoxCrank,
 	Ready = COPY.BoxReady,
 })
 
@@ -111,6 +118,7 @@ local NAME_TEXT = 19
 
 -- The fuse: its hit box, and how near its case's floor point one is laid to go in the case.
 local FUSE_HIT = Vector3.new(1.6, 1.0, 1.6)
+local CAN_HIT = Vector3.new(1.8, 2.0, 1.8)
 local CASE_REACH = 0.5
 -- The fuse in the box once the current is in it: its light, and the sparks it throws as it takes.
 local SEAT_RANGE = 7
@@ -119,6 +127,14 @@ local SPARKS = 18
 local HIP_RANGE = 6
 local HIP_OUT = 0.22
 local HIP_TILT = 12
+-- The can is carried smaller than it stands: whole, it would be in the way of every camera behind its carrier.
+local CAN_CARRIED = 0.72
+--[[ The key over the head of the one who has it: how far over his root, how wide in studs, how far off it
+     is drawn, and its light. ]]
+local MARK_RISE = 4.1
+local MARK_SIZE = 2.3
+local MARK_DISTANCE = 220
+local MARK_RANGE = 9
 
 -- The note and the tag: the hit part a player aims at, the tilt, and how high each paper's middle hangs.
 local PAPER_HIT = Vector3.new(1.6, 2, 1.6)
@@ -214,7 +230,9 @@ local function paintBox(box: any, bright: boolean)
 		light.Brightness = if bright then 2.2 else 1
 	end
 	if screen then
-		screen.Text = LOOKS[box.look] or ""
+		screen.Text = if box.look == "Fuel"
+			then string.format(LOOKS.Fuel, box.have, box.want)
+			else LOOKS[box.look] or ""
 		screen.TextColor3 = if bright
 			then SCREEN_BACK
 			elseif ready then READY_GREEN
@@ -256,10 +274,11 @@ local function socketSparks(plate: BasePart, at: CFrame): ParticleEmitter
 	return sparks
 end
 
--- The switches kind's face: SwitchCount handles on their collars, each with its name on a plate under it (setSwitches).
-local function buildSwitches(box: any, model: Model, base: CFrame)
-	local count = math.max(PUZZLES.SwitchCount, 1)
+-- The switches kind's face: `count` handles on their collars, each with its name on a plate under it (setSwitches).
+local function buildSwitches(box: any, model: Model, base: CFrame, count: number)
 	local span = NAME_SPAN
+	-- Four of them have room for grips as wide as a thumb; six have not.
+	local tight = math.min(4 / count, 1)
 	box.switches = {}
 	for slot = 1, count do
 		--[[ Slot 1 at the box's +X: that is the left of a player facing its
@@ -279,7 +298,8 @@ local function buildSwitches(box: any, model: Model, base: CFrame)
 		local pivot = mount * CFrame.new(0, 0, -0.06)
 		local stem = piece("Handle", Vector3.new(0.09, LEVER, 0.09), pivot, METAL, MATERIAL.Metal)
 		stem.Parent = model
-		local cap = piece("Grip", Vector3.new(0.22, 0.19, 0.19), pivot, HANDLE_GREY, MATERIAL.SmoothPlastic)
+		local cap =
+			piece("Grip", Vector3.new(0.22 * tight, 0.19, 0.19), pivot, HANDLE_GREY, MATERIAL.SmoothPlastic)
 		cap.Shape = Enum.PartType.Cylinder
 		cap.Parent = model
 		local name = piece(
@@ -298,9 +318,9 @@ local function buildSwitches(box: any, model: Model, base: CFrame)
 			NAME_WHITE,
 			Enum.Font.GothamBold
 		)
-		-- One size for all four, the longest name's: scaled each to its own plate, RED would be twice YELLOW.
+		-- One size for all of them, the longest name's: scaled each to its own plate, RED would be twice YELLOW.
 		local limit = Instance.new("UITextSizeConstraint")
-		limit.MaxTextSize = NAME_TEXT
+		limit.MaxTextSize = math.floor(NAME_TEXT * tight)
 		limit.Parent = label
 		local switch = { pivot = pivot, stem = stem, cap = cap, label = label }
 		poseSwitch(switch, false)
@@ -308,13 +328,28 @@ local function buildSwitches(box: any, model: Model, base: CFrame)
 	end
 end
 
+-- The boards that have a face of their own on the box, by GeneratorConfig.Kind; any other has the wiring bay.
+local BOARDS = table.freeze({
+	Echo = TowerPuzzleThings.lamps,
+	Dial = TowerPuzzleThings.radio,
+	Crank = TowerPuzzleThings.starter,
+})
+
 --[[ The junction box at plan.junction (as plan.mount says), with plan.kind's
-     face: a fuse socket, a keypad, the switch handles or a wiring bay.
-     Returns its handle, {model: Model, plate: BasePart}, plus what setBox,
+     face: a fuse socket, a keypad, the switch handles (`face.switches` of them, else
+     SwitchCount), a filler neck, a lock, or `face.board`'s, which is a wiring bay for
+     the generators' own. Returns its handle, {model: Model, plate: BasePart}, plus what setBox,
      flash, fitFuse and setSwitches need: the plate, the screen across its
      top, is the one part a player can aim at. Starts on its kind's fault
      look; TowerPuzzles sets it again as it pleases. ]]
-function TowerPuzzleProps.junction(tower: Tower, plan: PuzzlePlan, trove: any): any
+function TowerPuzzleProps.junction(
+	tower: Tower,
+	plan: PuzzlePlan,
+	trove: any,
+	face: { board: string?, switches: number? }?
+): any
+	local board = if face then face.board else nil
+	local boardFace = if board then (BOARDS :: any)[board] else nil
 	local frame = plan.junction
 	local size = PUZZLES.JunctionSize
 	local model = Instance.new("Model")
@@ -324,12 +359,20 @@ function TowerPuzzleProps.junction(tower: Tower, plan: PuzzlePlan, trove: any): 
 	local panel = tower.panel
 	local mirrored = panel ~= nil and frame:PointToObjectSpace(panel.Position).X > 0
 	local drop = math.max(PUZZLES.JunctionHeight - size.Y / 2, 0)
-	local body = TowerPuzzleModels.cabinet(model, frame, plan.kind, plan.mount, tower.index, drop, mirrored)
-	local face = -size.Z / 2 -- the box's front, toward its LookVector
+	local body = TowerPuzzleModels.cabinet(
+		model,
+		frame,
+		if boardFace then board :: string else plan.kind,
+		plan.mount,
+		tower.index,
+		drop,
+		mirrored
+	)
+	local front = -size.Z / 2 -- the box's front, toward its LookVector
 	local plate = piece(
 		"Plate",
 		PLATE_SIZE,
-		frame * CFrame.new(0, PLATE_Y, face - PLATE_SIZE.Z / 2),
+		frame * CFrame.new(0, PLATE_Y, front - PLATE_SIZE.Z / 2),
 		BOX_DARK,
 		MATERIAL.SmoothPlastic
 	)
@@ -372,6 +415,8 @@ function TowerPuzzleProps.junction(tower: Tower, plan: PuzzlePlan, trove: any): 
 		screen = screen,
 		back = back,
 		look = "Ready",
+		have = 0,
+		want = 1,
 		flashes = 0,
 		socket = nil,
 		outline = nil,
@@ -379,11 +424,12 @@ function TowerPuzzleProps.junction(tower: Tower, plan: PuzzlePlan, trove: any): 
 		status = nil,
 		fitted = nil,
 		sparks = nil,
+		keyhole = nil,
 		live = false,
 	}
 	-- The kind's face, centred on the plate under the screen (which starts SCREEN_TOP down from its top).
 	local below = frame
-		* CFrame.new(0, PLATE_Y - PLATE_SIZE.Y * (SCREEN_SHARE + SCREEN_TOP) / 2, face - PLATE_SIZE.Z)
+		* CFrame.new(0, PLATE_Y - PLATE_SIZE.Y * (SCREEN_SHARE + SCREEN_TOP) / 2, front - PLATE_SIZE.Z)
 	local look = "WiringFault"
 	if plan.kind == "Fuse" then
 		box.socket, box.outline = TowerPuzzleModels.socket(model, below)
@@ -393,8 +439,17 @@ function TowerPuzzleProps.junction(tower: Tower, plan: PuzzlePlan, trove: any): 
 		box.status = TowerPuzzleModels.keypad(model, below)
 		look = "Locked"
 	elseif plan.kind == "Switches" then
-		buildSwitches(box, model, below)
+		local count = if face and face.switches then face.switches else PUZZLES.SwitchCount
+		buildSwitches(box, model, below, math.max(count, 1))
 		look = "SwitchFault"
+	elseif plan.kind == "Fuel" then
+		TowerPuzzleThings.filler(model, below)
+		look = "Fuel"
+	elseif plan.kind == "Key" then
+		box.keyhole = TowerPuzzleThings.lock(model, below)
+		look = "NeedsKey"
+	elseif boardFace then
+		boardFace(model, below)
 	else
 		TowerPuzzleModels.wiring(model, below)
 	end
@@ -426,7 +481,8 @@ local function lightFuse(box: any)
 end
 
 --[[ The box's screen and lamp. `look`: "NoFuse" | "Connect" | "Locked" |
-     "SwitchFault" | "WiringFault" | "Ready", which also puts the current in a
+     "SwitchFault" | "WiringFault" | "Fuel" | "NeedsKey" | "NoSignal" | "OffAir" |
+     "EngineOff" | "Ready", which also puts the current in a
      fuse that has been fitted. ]]
 function TowerPuzzleProps.setBox(box: any, look: string)
 	if typeof(box) ~= "table" or LOOKS[look] == nil then
@@ -437,6 +493,22 @@ function TowerPuzzleProps.setBox(box: any, look: string)
 	paintBox(box, false)
 	if look == "Ready" then
 		lightFuse(box)
+	end
+end
+
+-- How many cans are in it, of how many, on its screen for as long as it asks for them.
+function TowerPuzzleProps.setCount(box: any, have: number, want: number)
+	if typeof(box) == "table" then
+		box.have, box.want = have, want
+		paintBox(box, false)
+	end
+end
+
+-- The key in the lock, turned. Once; nothing on a box without one.
+function TowerPuzzleProps.turnKey(box: any)
+	if typeof(box) == "table" and box.keyhole and box.model and box.model.Parent then
+		TowerPuzzleThings.key(box.model, box.keyhole)
+		box.keyhole = nil
 	end
 end
 
@@ -533,19 +605,54 @@ end
      FUSE_HIT hit box a player aims at, its pivot at its middle; the
      cartridge lies in it with its element lit (ItemGlow). ]]
 function TowerPuzzleProps.fuse(position: Vector3, index: number, trove: any): Model
+	return TowerPuzzleProps.load("Fuse", position, index, trove)
+end
+
+--[[ How each thing that is carried is put on the floor: its name, its hit box, and the
+     drawing of it, which returns the part that glows. ]]
+local LAID = table.freeze({
+	Fuse = {
+		name = MODELS.FuseName,
+		hit = FUSE_HIT,
+		draw = function(model: Model, position: Vector3, index: number): BasePart
+			return TowerPuzzleModels.fuse(model, restAt(position, index))
+		end,
+	},
+	Can = {
+		name = MODELS.CanName,
+		hit = CAN_HIT,
+		draw = function(model: Model, position: Vector3): BasePart
+			return TowerPuzzleThings.can(
+				model,
+				CFrame.new(position + Vector3.yAxis * TowerPuzzleThings.CAN_STAND)
+			)
+		end,
+	},
+	Key = {
+		name = MODELS.KeyName,
+		hit = FUSE_HIT,
+		draw = function(model: Model, position: Vector3): BasePart
+			return TowerPuzzleThings.key(
+				model,
+				CFrame.new(position + Vector3.yAxis * TowerPuzzleThings.KEY_LIE)
+			)
+		end,
+	},
+})
+
+--[[ A `what` ("Fuse", "Can" or "Key") on the floor at `position`, as TowerPuzzleProps.fuse
+     says it of the fuse. ]]
+function TowerPuzzleProps.load(what: string, position: Vector3, index: number, trove: any): Model
+	local laid = LAID[what] or LAID.Fuse
+	local size = laid.hit
 	local model = Instance.new("Model")
-	model.Name = string.format(MODELS.FuseName, index)
-	local hit = piece(
-		"Hit",
-		FUSE_HIT,
-		CFrame.new(position + Vector3.yAxis * (FUSE_HIT.Y / 2)),
-		AMBER,
-		MATERIAL.SmoothPlastic
-	)
+	model.Name = string.format(laid.name, index)
+	local hit =
+		piece("Hit", size, CFrame.new(position + Vector3.yAxis * (size.Y / 2)), AMBER, MATERIAL.SmoothPlastic)
 	hit.Transparency = 1
 	hit.CanQuery = true
 	hit.Parent = model
-	local window = TowerPuzzleModels.fuse(model, restAt(position, index))
+	local window = laid.draw(model, position, index)
 	local glow = Instance.new("PointLight")
 	glow.Range = PUZZLES.ItemGlow
 	glow.Brightness = 1.2
@@ -556,11 +663,25 @@ function TowerPuzzleProps.fuse(position: Vector3, index: number, trove: any): Mo
 	return finish(model, propsFolder(), trove)
 end
 
---[[ The fuse at the carrier's hip, welded inside `character`: a cartridge
-     hung at the left hip of the UpperTorso, else the Torso, else the
+-- Every part of `model` onto `body` by welds: it rides along and weighs nothing.
+local function weldTo(model: Model, body: BasePart)
+	for _, part in model:GetChildren() do
+		if part:IsA("BasePart") then
+			part.Anchored = false
+			part.Massless = true
+			local weld = Instance.new("WeldConstraint")
+			weld.Part0 = body
+			weld.Part1 = part
+			weld.Parent = part
+		end
+	end
+end
+
+--[[ What is carried at the carrier's hip, welded inside `character`: the fuse's
+     cartridge, the key, or the can, smaller than it stands, hung at the left hip of the UpperTorso, else the Torso, else the
      HumanoidRootPart, unanchored and massless so it rides along and weighs
      nothing, with an amber light. Nil when there is nothing to weld to. ]]
-function TowerPuzzleProps.carried(character: Model, trove: any): Model?
+function TowerPuzzleProps.carried(character: Model, trove: any, what: string?): Model?
 	if typeof(character) ~= "Instance" or not character:IsA("Model") then
 		return nil
 	end
@@ -571,22 +692,25 @@ function TowerPuzzleProps.carried(character: Model, trove: any): Model?
 		return nil
 	end
 	local model = Instance.new("Model")
-	model.Name = MODELS.CarriedName
+	model.Name = if what == "Can"
+		then MODELS.CarriedCanName
+		elseif what == "Key" then MODELS.CarriedKeyName
+		else MODELS.CarriedName
 	local down = if torso.Name == "UpperTorso" then -(torso.Size.Y / 2 + 0.3) else -(torso.Size.Y / 2 - 0.45)
 	local hip = torso.CFrame
 		* CFrame.new(-(torso.Size.X / 2 + HIP_OUT), down, 0)
 		* CFrame.Angles(0, 0, math.rad(90 - HIP_TILT))
-	local window = TowerPuzzleModels.fuse(model, hip)
-	for _, part in model:GetChildren() do
-		if part:IsA("BasePart") then
-			part.Anchored = false
-			part.Massless = true
-			local weld = Instance.new("WeldConstraint")
-			weld.Part0 = torso
-			weld.Part1 = part
-			weld.Parent = part
-		end
+	local window
+	if what == "Can" then
+		-- Upright and side on, by its grips: its middle hangs a little lower than the fuse's.
+		local held = CFrame.new(hip.Position) * torso.CFrame.Rotation * CFrame.new(-0.12, -0.35, 0)
+		window = TowerPuzzleThings.can(model, held * CFrame.Angles(0, math.rad(90), 0), CAN_CARRIED)
+	elseif what == "Key" then
+		window = TowerPuzzleThings.key(model, hip)
+	else
+		window = TowerPuzzleModels.fuse(model, hip)
 	end
+	weldTo(model, torso)
 	local glow = Instance.new("PointLight")
 	glow.Range = HIP_RANGE
 	glow.Brightness = 1
@@ -597,20 +721,61 @@ function TowerPuzzleProps.carried(character: Model, trove: any): Model?
 	return finish(model, character, trove)
 end
 
+--[[ The mark of the one who has the key, over `body` (one of the horde): a key drawn in
+     amber that faces whoever looks at it, and a little amber light, on an unseen speck
+     welded to his root. It stands among Campaign's props and not in him: his model is
+     the owner's. Nil when he has no root to hang it on. ]]
+function TowerPuzzleProps.keyMark(body: Model, index: number, trove: any): Model?
+	local root = body:FindFirstChild("HumanoidRootPart") or body.PrimaryPart
+	if not root or not root:IsA("BasePart") then
+		return nil
+	end
+	local model = Instance.new("Model")
+	model.Name = string.format(MODELS.KeyMarkName, index)
+	local speck = piece(
+		"Speck",
+		Vector3.one * 0.2,
+		CFrame.new(root.Position + Vector3.yAxis * MARK_RISE),
+		AMBER,
+		MATERIAL.SmoothPlastic
+	)
+	speck.Transparency = 1
+	speck.Parent = model
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "Key"
+	gui.Adornee = speck
+	gui.Size = UDim2.fromScale(MARK_SIZE, MARK_SIZE)
+	gui.LightInfluence = 0
+	gui.MaxDistance = MARK_DISTANCE
+	gui.AlwaysOnTop = false
+	TowerPuzzleThings.drawKey(gui)
+	gui.Parent = speck
+	local glow = Instance.new("PointLight")
+	glow.Range = MARK_RANGE
+	glow.Brightness = 1.4
+	glow.Shadows = false
+	glow.Color = AMBER
+	glow.Parent = speck
+	model.PrimaryPart = speck
+	weldTo(model, root)
+	return finish(model, propsFolder(), trove)
+end
+
 -- ── the note and the tag ────────────────────────────────────────────────────
 
 --[[ The note (`kind` "Note") or the tag ("Tag") on its stake at `cframe` (on
      the floor point, looking flat at the ring's centre): `print` drawn on
      the paper's Front, and `page` set on the Model as FL_ClueText, with
-     FL_CluePrompt and FL_ClueFont. Its PrimaryPart is the hit part a player
-     aims at, round the paper. ]]
+     FL_CluePrompt and FL_ClueFont. `half`: it is one half of a torn note. Its
+     PrimaryPart is the hit part a player aims at, round the paper. ]]
 function TowerPuzzleProps.paper(
 	kind: string,
 	cframe: CFrame,
 	index: number,
 	print: string,
 	page: string,
-	trove: any
+	trove: any,
+	half: boolean?
 ): Model
 	local spec = if kind == "Tag" then PUZZLES.Tag else PUZZLES.Note
 	local note = kind ~= "Tag"
@@ -679,7 +844,7 @@ function TowerPuzzleProps.paper(
 	lamp.Parent = glow
 
 	model:SetAttribute(PZ.ClueText, page)
-	model:SetAttribute(PZ.CluePrompt, spec.prompt)
+	model:SetAttribute(PZ.CluePrompt, if half then PUZZLES.Note.halfPrompt else spec.prompt)
 	model:SetAttribute(PZ.ClueFont, spec.font)
 	model.PrimaryPart = hit
 	return finish(model, propsFolder(), trove)

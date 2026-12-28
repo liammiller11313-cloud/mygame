@@ -11,8 +11,8 @@
 	the bank's colours, which the box shows anyway.
 
 	── THE BANK AND THE ORDER ──────────────────────────────────────────────────
-	The bank is SwitchCount different Wires colours, left to right as the
-	junction box and the switch panel show them. The order is a permutation
+	The bank is SwitchCount different Wires colours (more, up the ladder), left to
+	right as the junction box and the switch panel show them. The order is a permutation
 	of the bank's positions, Fisher-Yates from the Random handed in, rolled
 	again whole while it is the identity: left to right is never the answer,
 	and every order that is not is as likely as any other. The tag prints the
@@ -44,7 +44,7 @@ local TowerOrder = {}
 
 export type Values = {
 	tower: number, -- the light tower's number, as the tag names it
-	bank: { string }, -- SwitchCount Wires names, left to right
+	bank: { string }, -- Wires names, left to right, none twice
 	order: { number }, -- bank positions in throw order, never 1, 2, 3...
 	variant: number, -- which of Tag.texts is the page
 	tech: string, -- "STEVIE ABARA": who left the tag
@@ -83,11 +83,12 @@ end
 --[[ Light tower `index`'s roll: the bank (SwitchCount colours from a
      shuffled palette), the order (never left to right; a bank of one, which
      the config check refuses, has no other), the phrasing, the technician,
-     the date and the line, every one from the Random handed in. ]]
-function TowerOrder.generate(random: Random, index: number): Values
+     the date and the line, every one from the Random handed in. `count` is how
+     many switches, SwitchCount without it. ]]
+function TowerOrder.generate(random: Random, index: number, count: number?): Values
 	local palette = shuffled(random, #GeneratorConfig.Wires)
 	local bank = {}
-	for slot = 1, math.min(PUZZLES.SwitchCount, #palette) do
+	for slot = 1, math.min(count or PUZZLES.SwitchCount, #palette) do
 		bank[slot] = GeneratorConfig.Wires[palette[slot]].name
 	end
 	local order
@@ -116,7 +117,7 @@ end
      missing or off the bank, so a broken roll is never matched. ]]
 function TowerOrder.answer(values: Values): string
 	local parts = {}
-	for slot = 1, PUZZLES.SwitchCount do
+	for slot = 1, #values.bank do
 		local position = values.order[slot]
 		if typeof(position) ~= "number" or values.bank[position] == nil then
 			return ""

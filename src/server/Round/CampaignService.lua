@@ -203,8 +203,8 @@ local function clearGame(name: string, neutral: any)
 end
 
 --[[ A moment, to every client: TowerUnlocked, TowerReady (its puzzle solved),
-     CleanFuse (and the fuse connected cleanly: the bonus), FuseDropped and
-     FuseIn (sent by Campaign/TowerPuzzles through the hook start() hands
+     CleanFuse (and it was done without a wrong try: the bonus), FuseDropped (`name`:
+     what of it, a Fuse, a Can or a Key) and FuseIn (sent by Campaign/TowerPuzzles through the hook start() hands
      it), TowerKindled, TowerLit, TowerThreat, TowerBlown, TowerRelit,
      FinaleUnlocked, PowerOn (`name`, who threw it), ChopperClose or Nudge
      (RADIO has just reminded them), with `index`, `position` and `seconds`
@@ -358,7 +358,7 @@ end
 --[[ Where the arrow points now: the next tower to light (tower 1 through
      prep, the target once it is unlocked, and the one about to unlock in
      between; while its puzzle shows an amber circle, the circle, labelled
-     FUSE, CODE NOTE, SWITCH TAG or CONNECT THE FUSE), then the power prompt
+     FUSE, FUEL, KEY, CODE NOTE, SWITCH TAG or CONNECT THE FUSE), then the power prompt
      (RADIO MAST, or LIGHT TOWER n for a signal tower) through the finale,
      and nothing in the cutscene. ]]
 local function arrowTarget(ctx: Ctx): (string?, Vector3?, string?)
@@ -1029,13 +1029,8 @@ local function stuckAt(ctx: Ctx): (string?, string, number)
 	end
 	local puzzle = tower.puzzle
 	if tower.state == "Sealed" and puzzle then
-		local at = puzzle.kind .. ":" .. tostring(puzzle.step)
-		local line = lines[at] or lines[puzzle.kind] or lines.Fix
-		if puzzle.step == "Find" then
-			line ..= if puzzle.search then NUDGE.Circle else NUDGE.Close
-		end
-		local holder = puzzle.carrier and puzzle.carrier.Name
-		return string.format("%d:%s:%s", tower.index, at, tostring(holder)), line, tower.index
+		local at, line = TowerPuzzles.stuckAt(tower)
+		return string.format("%d:%s", tower.index, at), line, tower.index
 	end
 	local workers, progress = tower.workers or 0, tonumber(tower.progress) or 0
 	local line = lines.Ring
@@ -1581,6 +1576,59 @@ function CampaignService:onPowerOn(player: Player, target: Instance)
 	refreshObjective()
 	refreshArrow()
 	publish()
+end
+
+--[[ A can of fuel at a light tower's box, which SurvivorService holds like any other hold:
+     whether `player` has one to pour in there, how much of it is in already, and what
+     becomes of it when they let go or are done (TowerPuzzles' pouring). ]]
+function CampaignService:canPour(player: Player, target: Instance): boolean
+	if not live() or roundCall("isRunning") ~= true then
+		return false
+	end
+	local ok, can = pcall(TowerPuzzles.canPour, context, player, target)
+	return ok and can == true
+end
+
+function CampaignService:pourShare(player: Player): number
+	local ok, share = pcall(TowerPuzzles.pourShare, context, player)
+	return if ok and typeof(share) == "number" then share else 0
+end
+
+function CampaignService:pourStopped(player: Player, share: number)
+	pcall(TowerPuzzles.pourStopped, context, player, share)
+end
+
+function CampaignService:onPoured(player: Player, target: Instance)
+	if self:canPour(player, target) then
+		pcall(TowerPuzzles.onPoured, context, player, target)
+		refreshArrow()
+	end
+end
+
+--[[ TestSwitches' Puzzle (Studio): the next light tower that unlocks asks for `name` at
+     `level`, and one that is sealed now asks for it at once; nil and nil is as dealt.
+     What it did, in words. ]]
+function CampaignService:testPuzzle(name: string?, level: number?): string
+	local did = TowerPuzzles.setTest(name, level)
+	if not live() or not name then
+		return did
+	end
+	local ctx = context :: Ctx
+	for _, tower in ctx.towers do
+		if tower.state == "Sealed" then
+			local ok, armed, why = pcall(TowerPuzzles.askAgain, ctx, tower)
+			if not ok or armed ~= true then
+				pcall(TowerPuzzles.abandon, ctx, tower)
+				onPuzzleSolved(tower)
+				return "it could not be put up: " .. tostring(if ok then why else armed)
+			end
+			refreshArrow()
+			publish()
+			refreshObjective()
+			return did .. string.format("; light tower %d asks for it now", tower.index)
+		end
+	end
+	return did
 end
 
 -- For payouts and personal bests: the verdict resolve() froze, until the next prep.

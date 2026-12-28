@@ -34,7 +34,8 @@
 	audience. So every one of the five is a grid or a row of BUTTONS, answered
 	by pressing them in some order, exactly the way the vault's keypad is. The
 	wire puzzle still reads as connecting wires; you just press the terminal
-	instead of dragging to it.
+	instead of dragging to it. (Of a light tower's own three, further down, one has a
+	knob that may be dragged and need not be, and one a cord that is held.)
 ]]
 
 local GeneratorConfig = {}
@@ -66,6 +67,13 @@ GeneratorConfig.Kind = table.freeze({
 	     solved, so there is no such thing as a dealt board that cannot be
 	     finished. ]]
 	PhaseAlign = "PhaseAlign",
+	--[[ And three that only Campaign's light towers have: Pack.assign never deals one to a
+	     generator. Memory: four lamps, and the order they lit up in. ]]
+	Echo = "Echo",
+	-- Search: a radio's knob, and a wave that gets cleaner the nearer it is to a station.
+	Dial = "Dial",
+	-- Timing with a slow way through: a cord let go while a needle is in the green.
+	Crank = "Crank",
 })
 
 export type Presentation = {
@@ -101,6 +109,21 @@ GeneratorConfig.Presentation = table.freeze({
 		title = "PHASE ALIGN",
 		instruction = "TURN EVERY DIAL TO THE TARGET \226\128\148 A DIAL TURNS ITS RIGHT NEIGHBOR TOO",
 	}),
+	--[[ These three say what to do on the board itself, in their largest type and as it
+	     changes (UI/EchoBoard, UI/DialBoard, UI/CrankBoard). This is that in one line,
+	     for whoever wants to say it somewhere else. ]]
+	[GeneratorConfig.Kind.Echo] = table.freeze({
+		title = "REPEAT THE SIGNAL",
+		instruction = "WATCH, THEN PRESS THE SAME",
+	}),
+	[GeneratorConfig.Kind.Dial] = table.freeze({
+		title = "TUNE THE SIGNAL",
+		instruction = "TURN TO A CLEAN WAVE",
+	}),
+	[GeneratorConfig.Kind.Crank] = table.freeze({
+		title = "START THE GENERATOR",
+		instruction = "LET GO IN THE GREEN",
+	}),
 })
 
 --[[
@@ -122,7 +145,7 @@ GeneratorConfig.Presentation = table.freeze({
 	optional content in a co-op game — the version of "inaccessible" where your
 	team walks off and does it without you.
 ]]
-export type Wire = { name: string, color: Color3 }
+export type Wire = { name: string, color: Color3, stripe: Color3? }
 
 GeneratorConfig.Wires = table.freeze({
 	table.freeze({ name = "RED", color = Color3.fromRGB(214, 58, 46) }),
@@ -135,9 +158,23 @@ GeneratorConfig.Wires = table.freeze({
 
 --[[ A wire by index, or a grey placeholder. Never nil: a payload that named a
      colour this build does not have should draw a dead wire, not crash the panel
-     a player is standing in front of. ]]
+     a player is standing in front of.
+
+     The six again past the end of them are the same six with a stripe: a harder loom
+     has a RED and a striped RED, told apart by the stripe and by the word under it. ]]
 function GeneratorConfig.wire(index: any): Wire
-	local slot = GeneratorConfig.Wires[if typeof(index) == "number" then index else 0]
+	local at = if typeof(index) == "number" then index else 0
+	local slot = GeneratorConfig.Wires[at]
+	local striped = GeneratorConfig.Wires[at - #GeneratorConfig.Wires]
+	if striped then
+		-- White on the dark ones, dark on the two that are nearly white themselves.
+		local light = striped.name == "WHITE" or striped.name == "YELLOW"
+		return {
+			name = striped.name,
+			color = striped.color,
+			stripe = if light then Color3.fromRGB(52, 40, 30) else Color3.fromRGB(250, 246, 236),
+		}
+	end
 	return slot or { name = "?", color = Color3.fromRGB(120, 116, 108) }
 end
 
@@ -171,5 +208,10 @@ GeneratorConfig.WrongCooldown = 1.5
      a band: a float that arrives as 0.30000000000000004 is a needle that missed
      a band it visibly stopped inside. ]]
 GeneratorConfig.GaugeSpan = 1000
+
+--[[ What a light tower's board is known by, up to this: the client keeps how far
+     somebody got on one, for when they come back to it, and must not take it for
+     another's. ]]
+GeneratorConfig.MaxStamp = 1000000000
 
 return table.freeze(GeneratorConfig)

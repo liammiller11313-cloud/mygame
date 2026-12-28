@@ -36,6 +36,7 @@ local AudioConfig = require(Shared.Config.AudioConfig)
 local Attributes = require(Shared.Net.Attributes)
 local BigBody = require(Shared.Util.BigBody)
 local CalloutConfig = require(Shared.Config.CalloutConfig)
+local CampaignConfig = require(Shared.Config.CampaignConfig)
 local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
@@ -82,6 +83,9 @@ local INTERACT = table.freeze({
 	LedgePull = "LedgePull",
 	HealAlly = "HealAlly",
 	Defib = "Defib",
+	-- A can of fuel into a light tower's box, by whoever carries it (Campaign/TowerPuzzles).
+	-- Let go of, what was poured stays poured, and the can goes on from there.
+	Pour = "Pour",
 	Rescue = "Rescue",
 	Resupply = "Resupply",
 	-- What is in your hand, to a friend who has none. No hold: one press, and it is theirs.
@@ -3304,6 +3308,14 @@ function SurvivorService:_classify(record, target: Instance)
 		end
 	end
 
+	-- A can of fuel at the box of a light tower that wants one: CampaignService's to say.
+	if CollectionService:HasTag(target, Attributes.TowerPanelTag) then
+		local campaign = Registry.find("CampaignService")
+		if campaign and campaign:canPour(record.player, target) then
+			return INTERACT.Pour, nil, CampaignConfig.TowerPuzzles.PourSeconds, "Pour"
+		end
+	end
+
 	--[[ POWER ON at Campaign's radio mast. The tag is Campaign's alone, put on
 	     the target only while it can be pressed, and CampaignService has the
 	     last word (the finale unlocked, this the target, the round running),
@@ -3463,6 +3475,9 @@ function SurvivorService:_beginInteract(player: Player, target: Instance)
 		lifted = nil
 	end
 	local elapsed = if lifted then lifted.share * scaled else 0
+	if kind == INTERACT.Pour then
+		elapsed = Registry.find("CampaignService"):pourShare(player) * scaled
+	end
 	record.interaction = {
 		kind = kind,
 		target = target,
@@ -3493,6 +3508,8 @@ function SurvivorService:_beginInteract(player: Player, target: Instance)
 	local subject = targetPlayer and targetPlayer.Name or target.Name
 	if kind == INTERACT.PowerOn then
 		subject = tostring(Workspace:GetAttribute(Attributes.Game.CampaignMastLabel) or subject)
+	elseif kind == INTERACT.Pour then
+		subject = CampaignConfig.Copy.PromptCan
 	end
 	Remotes.Event.InteractPromptChanged:FireClient(player, {
 		visible = true,
@@ -3545,6 +3562,9 @@ function SurvivorService:_cancelInteraction(record, lost: boolean?)
 	if interaction.kind == INTERACT.HealAlly and record.player:GetAttribute(PA.Healing) == "Friend" then
 		record.player:SetAttribute(PA.Healing, "")
 		record.player:SetAttribute(PA.HealSeconds, 0)
+	elseif interaction.kind == INTERACT.Pour then
+		Registry.find("CampaignService")
+			:pourStopped(record.player, interaction.elapsed / interaction.duration)
 	end
 
 	local targetPlayer = interaction.targetPlayer
@@ -3720,6 +3740,8 @@ function SurvivorService:_completeInteraction(record)
 			-- an empty Flamethrower gets nothing either, having no reserve.
 			Remotes.Event.Notice:FireClient(player, { text = "NOTHING HERE FOR YOUR GUNS", tone = "Warn" })
 		end
+	elseif kind == INTERACT.Pour then
+		Registry.find("CampaignService"):onPoured(player, target)
 	elseif kind == INTERACT.PowerOn then
 		--[[ Spawned: POWER ON yields in nothing today, but it hands the round
 		     a new schedule, which has no business running inside the
@@ -3768,7 +3790,14 @@ function SurvivorService:_stepInteraction(record, dt: number)
 			return
 		end
 	end
-	if not target.Parent then
+	if
+		not target.Parent
+		-- Or the can has left their hands, or somebody else's was the last it wanted.
+		or (
+			interaction.kind == INTERACT.Pour
+			and not Registry.find("CampaignService"):canPour(record.player, target)
+		)
+	then
 		self:_cancelInteraction(record)
 		return
 	end

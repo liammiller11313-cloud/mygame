@@ -154,7 +154,8 @@ newer file comes, delete the old model and import that one.
    can see the whole journey. The arrow points at `LIGHT TOWER 1`, usually 50 to
    160 studs from where you start. RADIO: *"Light towers are dark up the road.
    Get them burning and the radio mast gets power."*
-2. **Wave 1 unlocks tower 1, sealed.** A blue-grey ring appears on the ground
+2. **Wave 1 unlocks tower 1, sealed.** (Tower 1 asks for a fuse, fuel or a signal,
+   another one every round; say it is the fuse.) A blue-grey ring appears on the ground
    round it, 14 studs out, a thin orange beam has stood over it since the prep, and an open junction
    box on its generator, beside its control panel, says what is wrong: `NO FUSE`,
    under a red lamp. RADIO: *"Light tower 1 is missing its fuse. There's a spare
@@ -162,7 +163,7 @@ newer file comes, delete the old model and import that one.
    the ground 20 to 50 studs away.
 3. **Its puzzle.** Find the fuse, carry it back, fit it at the junction box and
    connect the wires behind it, a small board of its own (*Connect the fuse*,
-   below; every tower has its own puzzle: *Its puzzle first*). The box reads
+   below; every tower has its own puzzle, each harder than the last: *Its puzzle first*). The box reads
    `READY` under a green lamp, the card stamps `LIGHT TOWER 1 READY`, the ring
    turns white, and RADIO says *"Light tower 1's got power. Stand in the
    white circle to light it."*
@@ -212,28 +213,62 @@ A sealed tower's ring is blue-grey and takes nobody: nobody standing in it count
 and its bar cannot start. A junction box bolted to the tower's generator, beside
 its control panel, in the same paint and with its door folded open, says what is
 wrong on its little screen, under a red lamp, and RADIO says it too. Below the
-screen is what wants doing: an empty fuse socket, a keypad, four named switches
-or torn wires. Solve it and the box reads `READY` under a green
+screen is what wants doing: an empty fuse socket, a filler neck, a lock, a keypad, a row
+of named switches, torn wires, four lamps, a radio or a pull cord. Solve it and the box reads `READY` under a green
 lamp (`LIT` once the tower is), the card stamps `LIGHT TOWER 1 READY`, RADIO says *"Light tower 1's got
 power. Stand in the white circle to light it."*, the ring turns white, and the tower
 charges exactly as below. A tower that goes out and is relit never asks again.
 There is no XP for a puzzle.
 
-The puzzle goes by the tower's number:
+**The ladder.** Every round deals the towers other puzzles, and every tower you light
+makes the next one harder. Tower 1 is level 1, and each tower's level is one more than
+the towers lit before it, up to 5; one that went out and is lit again does not count
+twice. No puzzle comes twice in a round. Tower 1 has one of the three that explain
+themselves (the fuse, the fuel or the signal), never the one the round before began
+with. After it the towers take turns between something to **walk** for and a **board** at
+the box, so every round has both. With `TowerPuzzles.Ladder.Enabled` off it is as it was
+before: the fuse, the code, the switches and two wiring boards, none harder than the first.
 
-| Tower | The box says | RADIO says | What you do |
+| Puzzle | The box says | RADIO says (as at tower 1, 2, 3 …) | What you do |
 |---|---|---|---|
-| 1 | `NO FUSE` | *"Light tower 1 is missing its fuse. There's a spare close by. Find it."* | **The fuse.** A spare fuse, a small glowing cartridge, lies in an open olive case marked SPARES. `TAKE FUSE`, carry it back, and `PUT IN THE FUSE` at the junction box (anybody without it reads `NEEDS A FUSE` there, and where the fuse is). It takes no slot and changes nothing else: you keep your guns, your items, Wally and your speed, teammates see it glowing at your hip, and their card says `COVER NAME TO THE TOWER`. Go down, get pinned, die or use LEAVE MATCH and it drops where you were, with a small amber circle on it and the stamp `THE FUSE IS DOWN`; hanging from a ledge keeps it. A respawn or a defib, or leaving the server, drops it where you were last seen. Over water, or with no floor under you, it goes straight back to its case, and so does a fuse left on the ground for 45 seconds. Stay within 3 studs of one spot for 45 seconds with it (jumping on the spot does not count as moving) and you put it down at your feet: `YOU PUT THE FUSE DOWN`. Putting it in ends all of that: the fuse stays in the box, and its wires come up on your screen (*Connect the fuse*, below). |
-| 2 | `LOCKED` | *"Light tower 2's box is locked. Somebody left the code on a note close by. Find it."* | **The code.** A note on a clipboard, nailed to a stake with a lantern on it, has the box's 3-digit code. `READ CODE NOTE` opens it on your screen (the world stays sharp behind it); the first to read it calls the code out (*"The code's 4 1 7."*), and every card shows it. Then `TYPE THE CODE AT LIGHT TOWER 2` at the box opens a keypad, `LIGHT TOWER 2 · PANEL`, with the code on it (`THE NOTE SAYS 4 1 7`, or where to find it until somebody has): type the code on it, or with your keyboard's number keys and Enter. A wrong code says `WRONG CODE` and makes you wait a second; five wrong in a row say `PANEL LOCKED` and lock the keypad for you, and only you, for 10 seconds. The right code from anybody opens it, read or not: `PANEL UNLOCKED`. |
-| 3 | `SWITCH FAULT` | *"Light tower 3's switches go in a set order. It's on a tag close by. Find it."* | **The switches.** A tag on a stake with orange flagging lists four switch colours in the order to set them. `READ SWITCH TAG` (the first reader calls the order out, *"Switch order: BLUE, RED, YELLOW, GREEN."*, and every card shows it), then `SET THE SWITCHES AT LIGHT TOWER 3` at the box opens four switches, the order over them, each in its colour with its name on it: `LIGHT TOWER 3 · SWITCHES`. Set them in the tag's order (keys 1 to 4 work too): `SWITCHES SET`, and the box's own handles go down. A wrong order says `WRONG ORDER. START AGAIN` and makes you wait 1.5 seconds, and never says which one was wrong; three wrong in a row lock them for you for 8 seconds. |
-| 4 and 5 | `WIRING FAULT` | *"Light tower 4's wires are shot. Fix them in the box on its side."* | **The wiring.** One generator panel at the box, as on Zombieville: `FIX THE WIRES AT LIGHT TOWER 4` opens `LIGHT TOWER 4 · LOOM SPLICE`, `BUS VOLTAGE` or `PHASE ALIGN`, a different one at each tower. A wrong answer says `FAULT — TRY AGAIN` and brings the same panel back, to try again after 1.5 seconds; the right one says `WIRING FIXED`. There is nothing to find, so the sign stays on the box. Tower 4 only comes on a route of 900 studs or more, or with four markers; tower 5 only with five. |
+| Fuse | `NO FUSE` | *"Light tower 1 is missing its fuse. There's a spare close by. Find it."* | **The fuse.** A spare fuse, a small glowing cartridge, lies in an open olive case marked SPARES. `TAKE FUSE`, carry it back, and `PUT IN THE FUSE` at the junction box (anybody without it reads `NEEDS A FUSE` there, and where the fuse is). It takes no slot and changes nothing else: you keep your guns, your items, Wally and your speed, teammates see it glowing at your hip, and their card says `COVER NAME TO THE TOWER`. Go down, get pinned, die or use LEAVE MATCH and it drops where you were, with a small amber circle on it and the stamp `THE FUSE IS DOWN`; hanging from a ledge keeps it. A respawn or a defib, or leaving the server, drops it where you were last seen. Over water, or with no floor under you, it goes straight back to its case, and so does a fuse left on the ground for 45 seconds. Stay within 3 studs of one spot for 45 seconds with it (jumping on the spot does not count as moving) and you put it down at your feet: `YOU PUT THE FUSE DOWN`. Putting it in ends all of that: the fuse stays in the box, and its wires come up on your screen (*Connect the fuse*, below). |
+| Fuel | `CANS 0 / 2` | *"Light tower 1's generator is dry. There's fuel close by. Bring it back and pour it in."* | **The fuel.** Red cans with a glowing band stand nearby, each in an amber circle of its own. `TAKE FUEL` and carry it as you would the fuse (at the hip, in no slot, one to a player, dropped by everything that drops the fuse). At the box `HOLD  POUR IN THE FUEL` for 2.5 seconds. Let go, or be clawed, and what you poured stays poured: whoever has the can next goes on from there. The box and the card count them. With friends, everybody can fetch one at once. |
+| Key | `NEEDS KEY` | *"Light tower 2's box is locked, and one of them has the key. Kill him and take it."* | **The key.** One plain zombie walks about in an amber circle near the tower with a key over his head, an outline round him and the sign on him wherever he goes. Kill him with anything: he drops the key, `TAKE KEY`, and `PUT IN THE KEY` at the box. He has more health than the others, counts as a kill and pays like one. He cannot be lost: he keeps to his circle, another one has the key if he falls off the map, and after three minutes alive the key simply lies in the circle. |
+| Code | `LOCKED` | *"Light tower 2's box is locked. Somebody left the code on a note close by. Find it."* | **The code.** A note on a clipboard, nailed to a stake with a lantern on it, has the box's 3-digit code. `READ CODE NOTE` opens it on your screen (the world stays sharp behind it); the first to read it calls the code out (*"The code's 4 1 7."*), and every card shows it. Then `TYPE THE CODE AT LIGHT TOWER 2` at the box opens a keypad, `LIGHT TOWER 2 · PANEL`, with the code on it (`THE NOTE SAYS 4 1 7`, or where to find it until somebody has): type the code on it, or with your keyboard's number keys and Enter. A wrong code says `WRONG CODE` and makes you wait a second; five wrong in a row say `PANEL LOCKED` and lock the keypad for you, and only you, for 10 seconds. The right code from anybody opens it, read or not: `PANEL UNLOCKED`. |
+| Switches | `SWITCH FAULT` | *"Light tower 3's switches go in a set order. It's on a tag close by. Find it."* | **The switches.** A tag on a stake with orange flagging lists four switch colours in the order to set them. `READ SWITCH TAG` (the first reader calls the order out, *"Switch order: BLUE, RED, YELLOW, GREEN."*, and every card shows it), then `SET THE SWITCHES AT LIGHT TOWER 3` at the box opens four switches, the order over them, each in its colour with its name on it: `LIGHT TOWER 3 · SWITCHES`. Set them in the tag's order (the number keys work too): `SWITCHES SET`, and the box's own handles go down. A wrong order says `WRONG ORDER. START AGAIN` and makes you wait 1.5 seconds, and never says which one was wrong; three wrong in a row lock them for you for 8 seconds. |
+| Wiring | `WIRING FAULT` | *"Light tower 4's wires are shot. Fix them in the box on its side."* | **The wiring.** One generator panel at the box, as on Zombieville: `FIX THE WIRES AT LIGHT TOWER 4` opens `LIGHT TOWER 4 · LOOM SPLICE`, `BUS VOLTAGE` or `PHASE ALIGN`, three puzzles in one look. A wrong answer says `FAULT — TRY AGAIN` and brings the same panel back, to try again after 1.5 seconds; the right one says `WIRING FIXED`. There is nothing to find, so the sign stays on the box. |
+| Signal | `NO SIGNAL` | *"Light tower 1 lost its signal. The box plays it for you. Play it back."* | **Repeat the signal.** Four lamps light up one after another; press them in the same order. The row gets longer. |
+| Radio | `OFF THE AIR` | *"Light tower 2 is off the air. Tune it in at the box on its side."* | **Tune the signal.** Turn a knob until the wave is clean, and lock it. |
+| Cord | `ENGINE OFF` | *"Light tower 2's generator won't start. Pull the cord at the box on its side."* | **Start the generator.** Hold the cord and let go while the needle is in the green. |
+
+Tower 4 only comes on a route of 900 studs or more, or with four markers; tower 5 only
+with five.
+
+What a level does (level 1 of the ones that were there before is what it always was):
+
+| Level | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| Fuse: its board | 4 x 3, 8 to 14 turns | 4 x 3, 10 to 16 | 5 x 3, 12 to 18 | 5 x 4, 13 to 19 | 5 x 4, 16 to 23 |
+| Fuel: cans (alone never more than 2) | 1 | 2 | 2 | 3 | 3 |
+| Key: his health, and how many stay round him | 2 times, 0 | 2.5 times, 0 | 3 times, 2 | 4 times, 3 | 5 times, 4 |
+| Code: digits | 3 | 4 | 4 | 5, on two halves | 5, on two halves |
+| Switches | 4 | 5 | 5 | 6 | 6 |
+
+The boards get longer the same way, each in its own (`Level/Generators`).
+
+**The torn note.** From level 4 on the code's note is in two pieces, each in a circle of
+its own, and each says its own digits and where they belong: `4 _ 7 _ _`. The first
+one read, the card says `HALF THE CODE, FIND THE OTHER HALF` with `YOU HAVE 4 _ 7 _ _` under it.
+The second one read, every card has the whole code. Two of you can take one each.
 
 A wrong answer at the box also flashes its lamp and screen and buzzes. The waits
 and lockouts are each player's own, so a teammate can try while you wait. A press
 the game turns down says why: `STEP UP TO IT` (too far away, or not on your
 feet), or `SOMEBODY ALREADY HAS THE FUSE` when two of you press TAKE together.
 An open keypad or panel closes when somebody else solves its puzzle, and an
-answer sent just after their solve comes back `ALREADY DONE`.
+answer sent just after their solve comes back `ALREADY DONE`. What is right on a
+board stays there when you close it and open it again, and when a phone turns with
+it open: only a wrong try takes something away.
 
 **Connect the fuse.** `PUT IN THE FUSE` leaves the fuse in the box for good and opens
 `CONNECT THE FUSE` at once: twelve tiles, four across and three down, with the
@@ -255,14 +290,18 @@ gets the board with `CONNECT THE FUSE` at the box, just as it was left. Two can
 work at it at once, each on their own copy: the first lamp lit is the one that
 counts. A fuse still not connected two minutes after it went in connects by itself.
 
-**The clean job.** Light the lamp in no more than four turns over the fewest its
-board needs, and the tower starts with 30% of its bar full and everybody in the
-round gets $50: the card stamps `CLEAN JOB! +$50 EACH, 30% CHARGED`. The small
+**The clean job.** Do a tower's puzzle without a wrong try and the tower starts with 30%
+of its bar full and everybody in the round gets $50: the card stamps
+`CLEAN JOB! +$50 EACH, 30% CHARGED`. A wrong try is a wrong code, order or answer by
+anybody, a wrong lamp, a LOCK on nothing or a pull that missed, and a can or the key
+dropped on the way. For the fuse it is the turns: light the lamp in no more than four
+over the fewest its board needs. The small
 lights beside `BONUS $50` on the board are the turns you still have for it. Care
-gets it about four times in five, hurry one time in three.
+gets it about four times in five, hurry one time in three. (With the ladder off only the
+fuse has a clean job.)
 
-**The amber circle.** For the fuse, the note and the tag, the sign reads `FUSE`,
-`CODE NOTE` or `SWITCH TAG` and stands over the middle of an amber circle on the
+**The amber circle.** For the fuse, a can, the note and the tag, the sign reads `FUSE`,
+`FUEL`, `CODE NOTE` or `SWITCH TAG` and stands over the middle of an amber circle on the
 ground, 9 studs from its middle to its edge, with a 14-stud amber column of light
 standing in it. The thing is inside the circle, 3 to 7 studs from its middle and
 never on it, and glows a little. From 24 studs the sign leaves the circle's middle
@@ -272,9 +311,11 @@ studs the thing has an outline. Once the fuse is taken or the note or tag is rea
 the circle goes and the sign stands over the box. The note or tag is then in
 everybody's NOTES until that box is open, so nobody walks back for it. A dropped fuse gets a smaller
 circle, 5 studs out, centred right on it, and the sign goes to that. So does the
-junction box once the fuse is in it, until it is connected.
+junction box once the fuse is in it, until it is connected. Where there are two
+or three things to find each has its own circle, and the sign stands at the one nearest
+to you. The one with the key has a circle of 14 studs, and the sign is on him.
 
-**Where the fuse, the note and the tag go.** The game picks the spot at prep and
+**Where the fuse, the cans, the note and the tag go.** The game picks the spot at prep and
 puts the thing there when the tower unlocks: 20 to 50 studs from the middle of the
 ring (about 32 where it can), on the side the team comes from (the control
 panel's side), on floor within 6 studs of the ring's height, in the open where it
@@ -292,9 +333,10 @@ to five chosen with it is used. Where nothing fits it goes just outside the ring
 circle (the sign is on the thing itself). A tower is never sealed for good, and a
 `Light Tower Puzzle Spot` marker (section 2) beats all of this.
 
-Each puzzle should take 20 to 40 seconds with a horde on you (the fuse up to a
-minute, with its wires), and a 3-tower round about a minute and a half longer than
-with none. Random events go on while you work one
+At the box somebody new needs 10 to 25 seconds at level 1 and 25 to 45 at level 5, and
+what has to be fetched adds its walk; a 3-tower round is about two minutes longer than
+with none. A board nobody gets done lets the tower through four minutes after it was
+first opened, with no bonus. Random events go on while you work one
 (*Everything else in a Campaign round*, below). With `TowerPuzzles.Enabled` off, or
 `Debug.SkipPuzzles` on, no tower asks for a puzzle: each one unlocks straight to
 its white ring, and RADIO says *"Light tower 1's got power …"* at once.
@@ -691,6 +733,9 @@ What it says, in the order a round goes:
 | the fuse | `FIND THE FUSE`; `PUT THE FUSE IN THE TOWER` (you carry it) or `COVER NAME TO THE TOWER` (they do); `CONNECT THE FUSE` or `COVER NAME AT THE TOWER` | `IT'S IN THE ORANGE CIRCLE`; `THE BOX THAT SAYS NO FUSE` or `THEY HAVE THE FUSE`; `TURN THE WIRES IN THE BOX` or `THEY ARE CONNECTING THE FUSE` |
 | the code | `FIND THE NOTE WITH THE CODE`, then `TYPE 4 1 7 AT THE TOWER` once anybody has read it | `IT'S IN THE ORANGE CIRCLE`, `THE BOX THAT SAYS LOCKED` |
 | the switches | `FIND THE TAG WITH THE COLORS`, then `SET THE SWITCHES IN THIS ORDER` | `IT'S IN THE ORANGE CIRCLE`, then the order, each colour in its colour |
+| the fuel | `FIND THE FUEL`, `FIND THE NEXT CAN`; `POUR IT IN AT THE TOWER` (you carry one) or `COVER NAME TO THE TOWER` (nothing left to fetch) | `CANS 0 / 2. LOOK IN THE CIRCLE`; `THE BOX THAT SAYS CANS 0 / 2` or `THEY HAVE THE FUEL` |
+| the key | `KILL THE ONE WITH THE KEY`, `PICK UP THE KEY`, `UNLOCK THE BOX AT THE TOWER` or `COVER NAME TO THE TOWER` | `HE HAS A KEY OVER HIS HEAD`, `IT'S IN THE ORANGE CIRCLE`, `THE BOX THAT SAYS NEEDS KEY` or `THEY HAVE THE KEY` |
+| the boards of their own | `REPEAT THE SIGNAL`, `TUNE THE SIGNAL`, `START THE GENERATOR` | `THE BOX THAT SAYS NO SIGNAL`, `OFF THE AIR` or `ENGINE OFF` |
 | the wiring | `FIX THE WIRES AT THE TOWER` | `THE BOX THAT SAYS WIRING FAULT` |
 | its circle | `STAND IN THE WHITE CIRCLE`, `STAY IN THE CIRCLE`, or in red `KILL THE ZOMBIES IN THE CIRCLE` | `MORE PEOPLE IN IT, FASTER LIGHT`, `STAY IN IT UNTIL THE LAMPS COME ON`, `THEY STOP THE LIGHT` |
 | away from it while it is being lit, or left half lit | `GO AND HELP AT THE TOWER`, `GO BACK TO THE CIRCLE` | `NAME IS IN THE CIRCLE`, `IT STAYS AT 40% UNTIL SOMEBODY IS IN IT` |
@@ -828,8 +873,8 @@ with three things swapped (`wayOut = true` in its MapConfig row turns it on):
    orange cable."* A cable on the floor glows orange all the way to light 1. The card says
    `GO TO LIGHT 1`, `FOLLOW THE ORANGE CABLE`. `TONIGHT'S JOB` is this map's own page, and comes
    up once even for somebody who has read the other maps' page.
-2. **The lights.** Light 1 is missing its fuse, light 2 wants a code from a note, light 3 its
-   switches in the order on a tag: the light towers' first three puzzles, on the same boards.
+2. **The lights.** Each asks for its puzzle first, dealt and made harder by the same ladder as
+   the light towers', on the same boards; what has to be found lies a corner or two away.
    Then the white circle. As a light comes on, the rooms round it do too, and the cable to the
    next one starts to glow. `LIGHT 1 IS ON, 2 TO GO`.
 3. **The exit door.** With every light on it has power. `SWITCH ON THE EXIT DOOR`: hold the button
@@ -1161,10 +1206,11 @@ in a corner, up on top of something), or where the Output says it went just
 outside the ring or onto the junction box (section 4). `Debug.DrawSites` shows
 where each one went (section 3).
 
-- A small Part (or Model) named `Light Tower Puzzle Spot 1`, `2` or `3`, anywhere
-  in the map. **The number is the tower's**: 1 is where tower 1's fuse and its
-  case go, 2 tower 2's note, 3 tower 3's tag. Towers 4 and 5 have nothing to find
-  (their puzzle is a panel at the junction box), so a marker 4 or 5 is never used.
+- A small Part (or Model) named `Light Tower Puzzle Spot 1`, `2`, `3` and so on, anywhere
+  in the map. **The number is the tower's**: 1 is where whatever tower 1 has you find
+  goes, the fuse one round and a can of fuel the next. In a round where that tower's
+  puzzle is a board at its box, the marker is not used. Of two or three cans, or a torn
+  note, the first goes to the marker and the game finds places for the rest.
 - **The thing stands on the floor under the marker** (up to 50 studs down),
   facing the tower, and the amber circle is drawn round a point near it. With no
   floor under it (nothing solid, or only a part named `Roof`, `Wall` or `Ceiling`,
@@ -1180,8 +1226,8 @@ where each one went (section 3).
 - **Hide them**: Transparency 1, CanCollide off. The game hides them during a
   Campaign round anyway, and puts them back as you left them afterwards.
 
-You build nothing else: the junction box, the fuse and its case, the note and the
-tag are all made by the game.
+You build nothing else: the junction box, the fuse and its case, the cans, the key, the
+note and the tag are all made by the game.
 
 ### The light tower: `Assets/Objectives/Light Tower` (optional)
 
@@ -1433,6 +1479,18 @@ All five are in `CampaignConfig.Debug`, in `src/shared/Config/CampaignConfig.lua
 | `PreviewCutscene` | `false` | Set to `true`, plays the escape by itself on your screen 1.5 seconds into a Classic or Versus round when you are alone in the server, holding the round still while it plays. It never starts by itself in a Campaign round, which flies the real one at its end. **Only in Studio:** a published game never plays it. |
 | `PreviewReplayKey` | `F8` | Plays the escape's preview whenever you press it in Studio, in any round, Campaign included (but not during Campaign's own escape), whatever `PreviewCutscene` says. The modeled helicopter gets up to three seconds to come first, and the first time up to four more for its paint. Alone, the round holds still while it plays; with others in the server the round carries on around you and you cannot move until it ends. **Only in Studio.** |
 
+**One puzzle to look at.** In a Play session (Studio only), in the Server view's command bar:
+
+```lua
+workspace:SetAttribute("FL_DebugTest", "Puzzle:Fuel:3")
+```
+
+The light tower that is sealed asks for that puzzle at once, and so does every one that
+unlocks after it, until `Puzzle:off`. The names are `Fuse`, `Code`, `Switches`, `Fuel`,
+`Key`, `WireMatch`, `VoltageMatch`, `PhaseAlign`, `Echo`, `Dial` and `Crank`; the number is the
+level, 1 to 5, and without one it is as hard as it would have been. `Models:ladder` stands
+the can, the key and the newer boxes in front of you (`docs/RANDOM_EVENTS.md`).
+
 On a map with a Finale Beacon the preview first moves your character to about 10
 studs from the mast's foot (everybody sees you move there). On a map without one
 it plays where you are, climbs a stand-in mast, and says so in its caption. It
@@ -1560,13 +1618,13 @@ The hover line's reasons, word for word (`has`, `is` and `it` when the count is 
 
 | Output says | What it means | What to do |
 |---|---|---|
-| `[Campaign.Puzzles] light tower 2 on Clinton has nowhere for its note 20 to 50 studs out, so it goes just outside the ring: put a Light Tower Puzzle Spot 2 where you want it` (`fuse`, `note` or `switch tag`) | printed at prep: no spot 20 to 50 studs out passed the tests (section 1, *Its puzzle first*), so the thing stands 16 to 18 studs from the tower's middle | Put a `Light Tower Puzzle Spot 2` where you want it (section 2), or leave it if that spot is fine. |
+| `[Campaign.Puzzles] light tower 2 on Clinton has nowhere for its note 20 to 50 studs out, so it goes just outside the ring: put a Light Tower Puzzle Spot 2 where you want it` (`fuse`, `fuel can`, `note`, `switch tag` or `zombie with the key`) | printed at prep: no spot 20 to 50 studs out passed the tests (section 1, *Its puzzle first*), so the thing stands 16 to 18 studs from the tower's middle | Put a `Light Tower Puzzle Spot 2` where you want it (section 2), or leave it if that spot is fine. |
 | `[Campaign.Puzzles] light tower 2 on Clinton has nowhere for its note, even just outside the ring (38 spots refused, 1500 rays), so it goes on the junction box itself: put a Light Tower Puzzle Spot 2 where you want it` | printed at prep: not even just outside the ring, so the thing stands right beside the junction box, with no amber circle | Put a `Light Tower Puzzle Spot 2` where you want it. `Debug.DrawSites`' grey cubes name why each spot was refused. |
 | `[Campaign.Puzzles] Workspace.CurrentMap.Clinton.Light Tower Puzzle Spot 2 has no floor within 50 studs under it (nothing solid, or only a Roof, Wall or Ceiling), so light tower 2's note goes on its junction box instead: stand the marker on the floor` | that marker is over nothing solid, over a part you can walk through, or over something named Roof, Wall or Ceiling | Move it over walkable ground. |
 | `[Campaign.Puzzles] light tower 3's puzzle spot and every spare were blocked by the time it unlocked, so its tag is at the junction box` | printed as the tower unlocks: something (debris, a fallen wall, a prop moved in, or an item lying there: a restocked medkit, Wally, a dropped gun) now stands on the spot chosen at prep and on every spare | Usually nothing: the puzzle still works, at the box. If it happens every round on one map, place a marker. |
 | `[Campaign.Puzzles] light tower 3 on Clinton has no face beside its Panel the junction box fits on, so the box stands on the ground in front of it` | your supplied `Light Tower` has no flat, visible face beside its `Panel` looking toward the team | Fine to leave. To have it bolted on, give your tower a flat side there (section 2, the light tower). |
 | `[Campaign.Puzzles] light tower 3 on Clinton has no face beside its Panel and no floor in front of it for the junction box, so the box hangs in the air in front of it` | as above, and the ground in front of the tower's control panel is not level or not clear either | Clear the ground in front of the control panel, or give your tower a flat side beside its `Panel`. |
-| `[Campaign.Puzzles] no tower puzzle is called "Fuze"` | a row of `TowerPuzzles.Kinds` is not a puzzle the game knows, so that tower unlocks with no puzzle | Use `Fuse`, `Code`, `Switches` or `Panel` (section 5). |
+| `[Campaign.Puzzles] no tower puzzle is called "Fuze"` | a row of `TowerPuzzles.Kinds` is not a puzzle the game knows, so that tower unlocks with no puzzle | Use `Fuse`, `Code`, `Switches`, `Fuel`, `Key` or `Panel` (section 5). |
 
 ### The escape's flight
 
@@ -1682,6 +1740,7 @@ escape's especially.
 | `Towers.KnockEnabled` | `true` | bosses never put a tower out. |
 | `Towers.OverrunEnabled` | `true` | crowds never put a tower out. |
 | `TowerPuzzles.Enabled` | `true` | no light tower asks for a puzzle: each unlocks straight to its white ring, and no puzzle spot is chosen or drawn. (`Debug.SkipPuzzles` does the same for a playtest, but still chooses and draws the spots.) |
+| `TowerPuzzles.Ladder.Enabled` | `true` | the puzzles as they were before the ladder: `Kinds` in that order, none harder than the first, a clean job for the fuse alone, and nothing of the newer ones anywhere. |
 | `Cutscene.Enabled` | `true` | no escape: the round is won 1 second after the finale, straight to the results. |
 | `Cutscene.BringBackDead` | `true` | the dead stay down and do not board, and whoever is back after a dropped connection with no body yet only watches. |
 | `WallyConfig.Enabled` (in `src/shared/Config/WallyConfig.lua`) | `true` | no Wally, in any mode. |
@@ -1721,11 +1780,16 @@ escape's especially.
 | `FinaleWaves` | 40, 50 and 60 s | the three finale waves: their length, their horde and their bosses |
 | `Landing.SearchRadius` | 120 | how far from the mast a `Helicopter Pad`, and the search, may be |
 | `Landing.HoverMax` | 40 | the highest the helicopter will hover |
-| `TowerPuzzles.Kinds` | {Fuse, Code, Switches, Panel, Panel} | the puzzle for towers 1 to 5. The first three are the ones you asked for, and Claude's checks hold them there |
-| `TowerPuzzles.PanelKinds` | {WireMatch, VoltageMatch, PhaseAlign} | the generator panels towers 4 and 5 are dealt from (LOOM SPLICE, BUS VOLTAGE, PHASE ALIGN), never the same one twice in a round |
+| `TowerPuzzles.Ladder.First` | {Fuse, Fuel, Echo} | what tower 1 may ask for |
+| `TowerPuzzles.Ladder.FuseColumns` … `Switches`, `Cans`, `KeyHealth`, `KeyGuards` | (section 1, *The ladder*) | what each level does: five numbers in a row, for level 1 to 5 |
+| `TowerPuzzles.Ladder.CansAlone`, `CodeHalvesFrom`, `BoardLetThrough` | 2, 4, 240 | the most cans for somebody alone, the level the note is torn from, and the seconds after which a board nobody gets done lets the tower through |
+| `TowerPuzzles.PanelKinds` | {WireMatch, VoltageMatch, PhaseAlign, Echo, Dial, Crank} | the boards a tower may get. Take one out and it never comes |
+| `TowerPuzzles.PourSeconds` | 2.5 | how long a can takes to pour |
+| `TowerPuzzles.KeyRadius`, `KeyLeash`, `KeyAway` | 14, 46, 90 | the circle the one with the key walks about in, how far he may follow somebody out of it, and how many seconds before he is fetched back (twice that, and the key is laid in the circle) |
+| `TowerPuzzles.Kinds`, `OldPanels` | {Fuse, Code, Switches, Panel, Panel}, {WireMatch, VoltageMatch, PhaseAlign} | with the ladder off: the puzzle for towers 1 to 5, the first three the ones you asked for, and what the Panel towers are dealt from |
 | `TowerPuzzles.SpotMin`, `SpotMax`, `SpotTarget` | 20, 50, 32 | how far from a tower's middle its fuse, note or tag may go, and the distance it aims at |
 | `TowerPuzzles.SearchRadius`, `SearchOffset`, `DroppedRadius` | 9, {3, 7}, 5 | the amber circle's size, how far its middle sits from the thing, and a dropped fuse's circle |
-| `TowerPuzzles.FuseIdleSeconds`, `FuseReturnSeconds` | 45, 45 | how long a carrier may stand still before they put the fuse down, and how long a dropped fuse lies before it goes back to its case |
+| `TowerPuzzles.FuseIdleSeconds`, `FuseReturnSeconds` | 45, 45 | how long a carrier may stand still before they put the fuse, the can or the key down, and how long a dropped one lies before it goes back to where it was |
 | `TowerPuzzles.FuseColumns`, `FuseRows`, `FuseRoute`, `FuseTurns`, `FuseTee` | 4, 3, {6, 9}, {8, 14}, 0.2 | the board behind the fuse: its tiles, how many of them the way to the lamp takes, the fewest turns a board may need (the least and the most), and how often a tile on the way has a third arm |
 | `TowerPuzzles.FuseSlack`, `FuseCharge` | 4, 0.3 | the clean job: the turns over the fewest that still earn it, and how full the tower's bar starts. The cash is `CleanFuseBonus` in `src/shared/Config/EconomyConfig.lua`, 50 |
 | `TowerPuzzles.FuseCooldown`, `FuseLetThrough` | 0.5, 120 | the wait between two tries to say the lamp is lit, and how long after it was fitted a fuse nobody connects connects itself |
@@ -1789,6 +1853,21 @@ saw.
 
 ### Towers
 
+- [ ] Play three rounds in a row: tower 1 never begins two of them with the same
+      puzzle, and no round has the same one twice.
+- [ ] `Puzzle:Fuel:3` with a friend: two red cans in two circles, the box and the card
+      `CANS 0 / 2`. You each take one; a second one says `YOU CAN CARRY ONE AT A TIME`. Hold
+      USE at the box, let go half way, and hold again: it goes on from there. Go down with
+      one: `THE FUEL IS DOWN`, and it lies where you were.
+- [ ] `Puzzle:Key:3`: one zombie with a key over his head and an amber outline, two others
+      near him, and nobody else marked. Walk away: he goes back to his circle. Kill him with
+      a pipe bomb, a knife, a gun and fire: the key lies where he fell, once.
+- [ ] `Puzzle:Code:5`: two torn notes in two circles, `HALF THE CODE, FIND THE OTHER HALF` after
+      the first, the whole code on every card after the second, and a keypad with five slots.
+- [ ] `Puzzle:Switches:5`: six switches on the box and on the board, every name readable.
+- [ ] `Puzzle:Fuse:5`: a board of 5 by 4, and every tile easy to hit on a phone.
+- [ ] The rest of this list goes by the puzzles in their old order: `Puzzle:Fuse:1` at tower 1,
+      `Puzzle:Code:1` at tower 2, `Puzzle:Switches:1` at tower 3, `Puzzle:WireMatch:1` at tower 4.
 - [ ] Wave 1 brings tower 1 sealed: a blue-grey ring under the thin orange beam, the
       junction box (in the generator's paint, beside its control panel, its door
       folded open away from it) reading `NO FUSE` under a red lamp over an empty

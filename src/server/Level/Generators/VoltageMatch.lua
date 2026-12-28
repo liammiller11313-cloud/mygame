@@ -19,6 +19,11 @@
 	The check is on the SUM, not on which three were picked, so a second route to
 	the target is simply a second right answer — which is what "add up to" means,
 	and a player who finds the other one has done the puzzle.
+
+	── HARDER, FOR A LIGHT TOWER ───────────────────────────────────────────────
+	Handed a level (Campaign's towers: 1 is this same board), there are more cells to
+	look through, and at the last two levels one more to pick. The more cells there are
+	the more ways there are to the target, so it is longer and not a wall.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -35,21 +40,30 @@ local CELLS = 6
      the other is subtraction. Three is enough for the player to have to hold a
      running total, and few enough that the panel does not become a search. ]]
 local PICK = 3
+-- By level: how many cells, and how many of them to pick.
+local LEVELS = table.freeze({
+	table.freeze({ cells = CELLS, pick = PICK }),
+	table.freeze({ cells = 8, pick = PICK }),
+	table.freeze({ cells = 9, pick = PICK }),
+	table.freeze({ cells = 9, pick = 4 }),
+	table.freeze({ cells = 12, pick = 4 }),
+})
 local STEP = 5
 local MIN_STEP = 4 -- 20V
 local MAX_STEP = 18 -- 90V
 
 export type Deal = { kind: string, challenge: { [string]: any }, solution: { target: number, pick: number } }
 
-function VoltageMatch.deal(random: Random): Deal
+function VoltageMatch.deal(random: Random, level: number?): Deal
+	local rules = LEVELS[level or 1]
 	local cells: { number } = {}
 	local target = 0
-	for _ = 1, PICK do
+	for _ = 1, rules.pick do
 		local value = random:NextInteger(MIN_STEP, MAX_STEP) * STEP
 		table.insert(cells, value)
 		target += value
 	end
-	for _ = 1, CELLS - PICK do
+	for _ = 1, rules.cells - rules.pick do
 		table.insert(cells, random:NextInteger(MIN_STEP, MAX_STEP) * STEP)
 	end
 
@@ -63,8 +77,8 @@ function VoltageMatch.deal(random: Random): Deal
 		--[[ Everything here is on the panel already: the six cells are printed on
 		     the buttons and the target is printed above them. There is no half of
 		     this puzzle to withhold — what makes it a puzzle is the adding. ]]
-		challenge = { cells = cells, target = target, pick = PICK },
-		solution = { target = target, pick = PICK },
+		challenge = { cells = cells, target = target, pick = rules.pick, level = level },
+		solution = { target = target, pick = rules.pick },
 	}
 end
 

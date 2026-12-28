@@ -1038,6 +1038,21 @@ function Widgets.panel(
 end
 
 --[[
+	CLOSE for a thumb: it reaches a little below the header, where a board or a page has
+	nothing to press, because the header is 33 real pixels of a phone. The word stays
+	where it is. For the panels somebody opens in the middle of a fight.
+]]
+local THUMB = 60
+
+function Widgets.thumbClose(close: TextButton, touch: boolean)
+	close.Size = UDim2.fromOffset(PANEL.CloseWidth, if touch then THUMB else PANEL.HeaderHeight)
+	local label = close:FindFirstChild("Label")
+	if label and label:IsA("TextLabel") then
+		label.Size = UDim2.new(1, 0, 0, PANEL.HeaderHeight)
+	end
+end
+
+--[[
 	A panel title that can run long, fitted between the panel's left edge and
 	CLOSE.
 

@@ -1430,14 +1430,20 @@ CampaignService:hasEscaped(player: Player): boolean
   `Towers` (one tower's rule and look), `TowerPuzzles`
   (the job each tower asks for before it lights: a tower that has one unlocks
   Sealed, is stepped there instead of by `Towers.step`, and goes Dark once
-  solved; the presses, the fuse's carry and drops, the board its wires are and how
-  that stands, the reset), `TowerPuzzleSpots`
+  solved; the presses, the pouring, the board the fuse's wires are and how
+  that stands, the reset), `TowerPuzzleDeal` (the ladder: which puzzle each tower of a
+  round gets, and which column of `TowerPuzzles.Ladder` a level reads), `TowerPuzzleCarry`
+  (what is brought to a box, the fuse, a can or the key: taken, dropped, sent home),
+  `TowerPuzzleKeeper` (the one of the horde who has the key), `TowerPuzzleKit` (what those
+  share: the rows a press is looked up in, the circles, what is published),
+  `TowerPuzzleSpots`
   (at prep, where each tower's fuse, note or tag goes and where its junction box
   mounts; the pure half is ported and pinned in `scripts/campaign_puzzles.py`),
   `TowerPuzzleProps` (the junction box, the fuse and its case, the note, the tag
   and the amber circle, built at the unlock: the parts the game talks to),
   `TowerPuzzleModels` (what those look like: rows of parts and the lettering on
-  them, which nothing looks up), `Finale` (the radio mast),
+  them, which nothing looks up) and `TowerPuzzleThings` (the same for the can, the key and
+  the newer faces of the box), `Finale` (the radio mast),
   `Landing` (where the helicopter sets down), `Cutscene` (the server side of the
   escape), `Ladder` (the wave schedule), `ModelKit` (names, ground, the sky
   over a point, supplied models, and the journal that puts every borrowed map
@@ -1468,11 +1474,11 @@ CampaignService:hasEscaped(player: Player): boolean
 - State reaches clients as attributes (`Attributes.Game.Campaign*`,
   `Attributes.LightTower` on each tower model, its puzzle's `FL_TowerPuzzle`,
   `FL_TowerPuzzleStep` and `FL_TowerPuzzleShown` among them,
-  `Attributes.Player.CampaignSeat`, `Attributes.Player.CarryingFuse` and
-  `Attributes.Player.ConnectingFuse`); moments
+  `Attributes.Player.CampaignSeat`, `Attributes.Player.CarryingFuse` with
+  `CarryingWhat`, and `Attributes.Player.ConnectingFuse`); moments
   as `Remotes.Event.CampaignBeat` (TowerReady when a puzzle is solved, CleanFuse
-  after it when its wires were joined with few turns, and FuseIn and
-  FuseDropped, sent by `TowerPuzzles` through the `beat` CampaignService hands it,
+  after it when it was done without a wrong try, and FuseIn and
+  FuseDropped (`name`: a Fuse, a Can or a Key), sent by `TowerPuzzles` through the `beat` CampaignService hands it,
   and Nudge when RADIO reminds a team that is getting nowhere,
   so CampaignService stays the one sender), and each screen in the round says it
   has gone black for the escape with `Remotes.Event.CampaignBlack`. A press on a
@@ -1482,7 +1488,9 @@ CampaignService:hasEscaped(player: Player): boolean
   `FL_CampaignRedLight`, `FL_CampaignBeacon` (the one radio mast every screen
   climbs), the towers' `FL_LightTower`, `FL_TowerLamp` and `FL_TowerStrobe`, and
   the puzzles' `FL_TowerFuse`, `FL_TowerNote` and `FL_TowerPanel`, on a prop only
-  while it can be pressed) are only ever set in Campaign.
+  while it can be pressed, and `FL_TowerKey` on the one who has the key) are only ever set
+  in Campaign. A can is poured in by a hold of `SurvivorService`'s (`Pour`), which asks
+  `CampaignService:canPour` and tells it when the hold is let go of or done.
 - Numbers in `Shared/Config/CampaignConfig.lua` (`Enabled` hides the whole mode);
   the map author's contracts and the Studio checklist are in `docs/CAMPAIGN.md`.
 
@@ -1928,6 +1936,10 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
 | `UI/TowerPuzzleController.lua` | `"TowerPuzzleController"` | a press on a light tower's puzzle prop (fuse, note, junction box) sent as TowerPuzzleAct, and TowerPuzzleResult routed to VaultController's keypad or GeneratorController's board on their tower route; draws nothing |
 | `UI/NotesController.lua` | `"NotesController"` | the papers the team has read (`NotesKept`, from `Level/NotesService`): the tile at the hotbar's end, the key, and the line under the page. The page itself is VaultController's reader, by `openKept` |
 | `UI/FuseBoard.lua` | *(none — a helper)* | CONNECT THE FUSE: the board GeneratorController draws for a tower's fuse, twelve round tiles of wire between the fuse and the lamp, with the current shown as it runs (`Shared/Util/WireFlow`); laid out in whole pixels, built once for each board, stepped and closed by GeneratorController |
+| `UI/EchoBoard.lua` | *(none — a helper)* | REPEAT THE SIGNAL: a light tower's four lamps that show a row and are pressed in the same order (`Level/Generators/Echo`); opened, stepped, sent and closed by GeneratorController, as the next two are |
+| `UI/DialBoard.lua` | *(none — a helper)* | TUNE THE SIGNAL: a radio's knob, two arrows, a screen with a wave on it and LOCK (`Level/Generators/Dial`) |
+| `UI/CrankBoard.lua` | *(none — a helper)* | START THE GENERATOR: a cord to hold and let go while a needle is in the green, and the engine it turns (`Level/Generators/Crank`) |
+| `UI/BoardSigns.lua` | *(none — a helper)* | what those three say with: the one line at the top, the steps, the hand that shows it once, checks, crosses, arrows, a plate of sheet metal |
 | `Effects/CutsceneController.lua` | `"CutsceneController"` | Campaign's escape, flown on every client from `FL_CampaignCutsceneAt`, and its Studio preview (`CampaignConfig.Debug`: `PreviewReplayKey`, F8, and the round-start `PreviewCutscene`, off); takes the camera and gives it back by five independent exits |
 | `Effects/CutsceneTimeline.lua` | *(none — a helper)* | the escape's flight, camera and boarding: pure arithmetic on a landing-zone frame and a time |
 | `Effects/CutsceneNight.lua` | *(none — a helper)* | the escape's night light: moonlight on the cutscene's own helicopter, a far-out sheen and a lift on the film's grade, by how dark Lighting.ClockTime says it is, and through the Sighting and the start of Inbound a stronger far look (a brighter edge and body, solid rotor blades, a brighter beam, its lamps as points of light), and no drawn beam where Spotted has its lamp at the lens's side or behind it; required inside CutsceneController:play, gone with the film |

@@ -601,11 +601,21 @@ for _, lesson in LessonConfig.Lessons do
 	end
 end
 
---[[ And a light tower's puzzle, in pictures, the first time each kind is met: while its first
+--[[ And a light tower's puzzle, in pictures or in a line, the first time each kind is met: while its first
      step is the thing to do, near enough to have it in front of them, and with nothing in
      their face. The guide knows which step it is, and is asked once a look. ]]
 local guide = { at = -math.huge, step = nil :: any }
-local STEP = { Fuse = "fuse.find", Code = "code.find", Switches = "switch.find", Panel = "panel.fix" }
+local STEP = {
+	Fuse = "fuse.find",
+	Code = "code.find",
+	Switches = "switch.find",
+	Panel = "panel.fix",
+	Fuel = "fuel.find",
+	Key = "key.hunt",
+	Echo = "echo.fix",
+	Dial = "dial.fix",
+	Crank = "crank.fix",
+}
 for kind, id in STEP do
 	MOMENTS[kind] = {
 		wait = 1,

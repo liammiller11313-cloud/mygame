@@ -512,6 +512,15 @@ local function setStatus(text: string, color: Color3)
 	statusLabel.TextColor3 = color
 end
 
+-- What the pad says while it waits. A light tower's is the code itself, so it is not dim.
+local function setWaiting()
+	local spec = state.spec or {}
+	setStatus(
+		tostring(spec.status or ""),
+		if state.route == "tower" then COLOR.TextPrimary else COLOR.TextSecondary
+	)
+end
+
 --[[ Refuses input while the server says to wait, and says how long. The pad is
      not disabled — a player who keeps typing during a lockout is told the same
      thing again, which is better than a dead panel that looks broken. ]]
@@ -531,7 +540,7 @@ local function press(key: string)
 	if key == "CLR" then
 		state.input = ""
 		refreshReadout()
-		setStatus(tostring(spec.status or ""), COLOR.TextSecondary)
+		setWaiting()
 		UiSound.play(AudioConfig.UI.MenuBack)
 		return
 	end
@@ -576,6 +585,9 @@ local function press(key: string)
 
 	if #state.input >= state.digits then
 		return
+	end
+	if state.input == "" and state.route == "tower" and not state.submitted then
+		setWaiting() -- after WRONG CODE: whoever types it again has to read it again
 	end
 	state.input ..= key
 	refreshReadout()
@@ -1202,6 +1214,7 @@ local function show(mode: string, width: number, height: number, heading: string
 	     short of CLOSE's whole button, which takes a gamepad's first focus
 	     below: its highlight would otherwise sit over a headline's digit. ]]
 	Widgets.fitTitle(title, heading, fitWidth, mode == "document")
+	Widgets.thumbClose(closeButton, isTouch())
 	if mode == "keypad" then
 		drawKeys(fitWidth, fitHeight)
 	end
@@ -1245,7 +1258,7 @@ local function openPadOn(route: string, target: Instance?, spec: any)
 	refreshReadout()
 	-- A light tower's says the code, or where it is, and is read at arm's length on a phone.
 	statusLabel.TextSize = if route == "tower" then TEXT.Body else TEXT.Small
-	setStatus(tostring(spec.status or ""), COLOR.TextSecondary)
+	setWaiting()
 
 	local height = if isTouch() then PANEL_HEIGHT + PANEL.RowHeightTouch else PANEL_HEIGHT
 	show("keypad", PANEL_WIDTH, height, tostring(spec.heading or ""), spec.blur ~= false)
@@ -1359,7 +1372,7 @@ function VaultController:padSays(target: Instance?, text: string)
 	local waiting = statusLabel.Text == tostring(spec.status or "")
 	spec.status = text
 	if waiting and not state.granted then
-		setStatus(text, COLOR.TextSecondary)
+		setWaiting()
 	end
 end
 

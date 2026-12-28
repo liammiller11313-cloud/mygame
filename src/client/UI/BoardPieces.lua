@@ -490,14 +490,27 @@ local LAY_TIME = 0.14
 local BARE = 10
 local HIDDEN = 12
 
-local function wireColors(color: Color3): { [string]: Color3 }
-	return { Edge = COLOR.Background, Jacket = color, Shine = color:Lerp(HOT, 0.45) }
+local function wireColors(color: Color3, stripe: Color3?): { [string]: Color3 }
+	return { Edge = COLOR.Background, Jacket = color, Shine = stripe or color:Lerp(HOT, 0.45) }
+end
+
+-- A wire with a stripe is told from its plain twin by it: half as wide again as the light along that.
+local function wideOf(layer: string, stripe: Color3?): number
+	return if stripe and layer == "Shine" then 6 else WIRE[layer]
 end
 
 --[[ The cut end of a wire that comes out from under something at `x`, `y`: `length`
      along to its copper tip, to the right or (`back`) to the left. ]]
-function Sheet.cutEnd(self: Sheet, x: number, y: number, length: number, back: boolean, color: Color3)
-	local paint = wireColors(color)
+function Sheet.cutEnd(
+	self: Sheet,
+	x: number,
+	y: number,
+	length: number,
+	back: boolean,
+	color: Color3,
+	stripe: Color3?
+)
+	local paint = wireColors(color, stripe)
 	local bare = self:px(BARE)
 	local function piece(name: string, to: number, wide: number, tone: Color3)
 		local from = -self:px(HIDDEN)
@@ -505,7 +518,7 @@ function Sheet.cutEnd(self: Sheet, x: number, y: number, length: number, back: b
 	end
 	piece("Copper", length, self:even(6), COPPER)
 	for _, layer in LAYERS do
-		local wide = self:even(WIRE[layer])
+		local wide = self:even(wideOf(layer, stripe))
 		piece(layer, length - bare - (if layer == "Shine" then wide else 0), wide, paint[layer])
 	end
 end
@@ -577,11 +590,18 @@ end
 	upright part at `lane`. It is there from the left end to the right in LAY_TIME, or
 	at once with REDUCE MOTION. It is two bends, and they meet half way up.
 ]]
-function Sheet.wire(self: Sheet, from: Vector2, to: Vector2, lane: number, color: Color3): Frame
-	local paint = wireColors(color)
+function Sheet.wire(
+	self: Sheet,
+	from: Vector2,
+	to: Vector2,
+	lane: number,
+	color: Color3,
+	stripe: Color3?
+): Frame
+	local paint = wireColors(color, stripe)
 	local layers = {}
 	for _, layer in LAYERS do
-		table.insert(layers, { wide = self:even(WIRE[layer]), color = paint[layer] })
+		table.insert(layers, { wide = self:even(wideOf(layer, stripe)), color = paint[layer] })
 	end
 	local half = layers[1].wide // 2
 	local high = math.abs(to.Y - from.Y) + half * 2

@@ -115,6 +115,11 @@ CampaignConfig.Models = table.freeze({
 	CaseName = "FL Fuse Case %d",
 	FuseName = "FL Fuse %d",
 	CarriedName = "FL Carried Fuse", -- at the carrier's hip, inside their character
+	CanName = "FL Fuel Can %d", -- numbered like all of these by its tower, however many there are of it
+	KeyName = "FL Box Key %d",
+	KeyMarkName = "FL Key Mark %d", -- over the head of the one who has it
+	CarriedCanName = "FL Carried Fuel Can",
+	CarriedKeyName = "FL Carried Key",
 	NoteName = "FL Code Note %d",
 	TagName = "FL Switch Tag %d",
 	MarkerName = "FL Puzzle Marker %d", -- the amber circle and its column
@@ -325,10 +330,9 @@ CampaignConfig.Maze = table.freeze({
      workers (docs/CAMPAIGN.md, Lighting a tower). A tower that unlocks with
      one is SEALED, its ring blue-grey, while a junction box bolted beside
      its Panel says what is wrong; solved, it goes Dark and charges exactly
-     as before. By tower order, so a round with fewer towers never reaches
-     the later rows, and a relight never asks again. Random events go on as
-     ever while a team works one. Debug.SkipPuzzles turns them off for a
-     playtest.
+     as before. Which one it asks for, and how hard it is, is the Ladder's
+     (below), and a relight never asks again. Random events go on as ever
+     while a team works one. Debug.SkipPuzzles turns them off for a playtest.
 
      No answer lives here (this file is Shared): the code and the switch
      order are rolled on the server, by Level/Puzzles/TowerCode and
@@ -336,13 +340,47 @@ CampaignConfig.Maze = table.freeze({
      from. ]]
 CampaignConfig.TowerPuzzles = table.freeze({
 	Enabled = true, -- false: every tower unlocks straight to its white ring
-	-- By tower order, wrapping past the end: the fuse, the code and the switches,
-	-- as asked for, then one generator panel each for towers 4 and 5, dealt from
-	-- PanelKinds every round without repeats, so the two never match.
+	--[[ THE LADDER. Every round deals its towers other puzzles, and each tower the
+	     team has lit makes the next one's harder: a tower's level is one more than
+	     the towers lit before it unlocks, 1 to 5, and picks the column in every row
+	     below (Campaign/TowerPuzzleDeal). A round never has the same puzzle twice,
+	     starts with one of First, never the one the round before it started with, and
+	     mixes both sorts: those you walk for (Walks) and those done on a board at the
+	     box (PanelKinds), never two more of one than of the other. Level 1 of a puzzle
+	     that was here before the ladder is what it was then.
+
+	     Enabled = false: the puzzles of Kinds, in that order, none of them harder than
+	     the first, and nothing of the new ones on any screen. ]]
+	Ladder = table.freeze({
+		Enabled = true,
+		First = { "Fuse", "Fuel", "Echo" },
+		Walks = { "Fuse", "Code", "Switches", "Fuel", "Key" },
+		-- The fuse's board: its size, how long the way across is, and the fewest turns it may need.
+		FuseColumns = { 4, 4, 5, 5, 5 },
+		FuseRows = { 3, 3, 3, 4, 4 },
+		FuseRouteLeast = { 6, 6, 7, 7, 9 },
+		FuseRouteMost = { 9, 10, 11, 11, 13 },
+		FuseTurnsLeast = { 8, 10, 12, 13, 16 },
+		FuseTurnsMost = { 14, 16, 18, 19, 23 },
+		CodeDigits = { 3, 4, 4, 5, 5 },
+		CodeHalvesFrom = 4, -- from this level on the note is torn in two
+		Switches = { 4, 5, 5, 6, 6 },
+		Cans = { 1, 2, 2, 3, 3 },
+		CansAlone = 2, -- and never more than this for somebody alone
+		KeyHealth = { 2, 2.5, 3, 4, 5 }, -- times a plain zombie's
+		KeyGuards = { 0, 0, 2, 3, 4 }, -- how many stay round him
+		-- Nobody has got a board done for this long after it was first opened: it is let through.
+		BoardLetThrough = 240,
+	}),
+
+	-- With the ladder off, by tower order and wrapping past the end: the fuse, the code
+	-- and the switches, then one of OldPanels each for towers 4 and 5, never the same.
 	Kinds = { "Fuse", "Code", "Switches", "Panel", "Panel" },
-	-- Never BreakerOrder (too like the switches) or PressureValve (a reflex,
-	-- with no Reduce Motion version).
-	PanelKinds = { "WireMatch", "VoltageMatch", "PhaseAlign" },
+	OldPanels = { "WireMatch", "VoltageMatch", "PhaseAlign" },
+	-- The boards a tower can get. Never BreakerOrder (too like the switches) or
+	-- PressureValve (a reflex, with no Reduce Motion version). One that
+	-- GeneratorConfig.Kind does not have is never dealt.
+	PanelKinds = { "WireMatch", "VoltageMatch", "PhaseAlign", "Echo", "Dial", "Crank" },
 
 	--[[ Where the fuse, the note and the tag go, chosen at prep
 	     (Campaign/TowerPuzzleSpots) and built only when the tower unlocks.
@@ -395,7 +433,7 @@ CampaignConfig.TowerPuzzles = table.freeze({
 	SearchBeam = 14, -- the amber column's height
 	ItemGlow = 8, -- the range of the fuse's light, and the note's and the tag's
 
-	-- 1 the fuse: carried at the hip, in no inventory slot.
+	-- The fuse, and every other thing that is carried to a box: at the hip, in no inventory slot.
 	FuseClaimRange = 12, -- PickupRange + 2, as Wally's
 	FuseIdleSeconds = 45, -- a carrier who moves less than FuseIdleMove for this long puts it down
 	FuseIdleMove = 3,
@@ -424,25 +462,40 @@ CampaignConfig.TowerPuzzles = table.freeze({
 	-- Nobody has connected it for this long (a board that will not open on somebody's screen, say): it is let through.
 	FuseLetThrough = 120,
 
-	-- 2 the code. Cooldowns and lockouts are each player's own.
+	--[[ The fuel: cans carried as the fuse is, one to a player, and poured in at the
+	     box with USE held down. Let go of half way, what was poured stays poured. ]]
+	PourSeconds = 2.5,
+
+	--[[ The key: on a plain zombie who walks about in a circle of KeyRadius. Beyond
+	     KeyLeash of its middle he is called back into it, whoever he was after. ]]
+	KeyRadius = 14,
+	KeyLeash = 46,
+	KeyCallEvery = 3,
+	KeyNear = 26, -- with nobody this near him he is called back from KeyRadius already
+	KeyAdopt = 40, -- one of the horde this near the circle gets the key; with none, one is made
+	KeyAway = 90, -- not killed for this long he is fetched back into the circle; for as long again, the key is laid in it
+	KeyBackAfter = 2, -- and gone, for whatever reason, another has it this soon
+	KeyReturns = 2, -- this often, and then it is laid in the circle
+
+	-- The code. Cooldowns and lockouts are each player's own.
 	CodeDigits = 3,
 	CodeCooldown = 1,
 	CodeLockAfter = 5, -- wrong codes in a row...
 	CodeLockSeconds = 10, -- ...lock that player out for this long
 
-	-- 3 the switches, in GeneratorConfig.Wires colours, the same way.
+	-- The switches, in GeneratorConfig.Wires colours, the same way.
 	SwitchCount = 4,
 	SwitchCooldown = 1.5,
 	SwitchLockAfter = 3,
 	SwitchLockSeconds = 8,
 
-	-- 4 and 5 one generator panel each: after a FAULT the same deal comes back.
+	-- A board: after a FAULT the same deal comes back.
 	PanelCooldown = 1.5,
 
 	-- One act per player this often, any more dropped unanswered: under every cooldown.
 	PacketFloor = 0.25,
 
-	--[[ The note (tower 2) and the tag (tower 3). `print` is what the paper
+	--[[ The code's note and the switches' tag. `print` is what the paper
 	     itself shows, short enough to read in the world (at most 3 lines of
 	     28 characters, scaled to fit the paper); `texts` are the whole page
 	     a reader opens, one picked each round. Both are filled from one
@@ -461,6 +514,13 @@ CampaignConfig.TowerPuzzles = table.freeze({
 			"LIGHT TOWER {tower}\nJUNCTION BOX CODE\n\n{code}\n\n{line}\n\n- {tech}, MAINTENANCE",
 			"NOTE TO NIGHT SHIFT ({date})\n\nTHE BOX ON TOWER {tower} IS LOCKED.\nCODE IS {code}.\n\n{line}\n\n{tech}",
 			"TOWER {tower} - PANEL\n\nCODE: {code}\n\nDON'T LEAVE THIS LYING AROUND.\n\n{tech}, {date}",
+		},
+		-- One of the two halves of a torn one: {code} has a _ where the other half has the digit.
+		halfPrompt = "TORN NOTE",
+		halfPrint = "LIGHT TOWER {tower}\nHALF THE CODE\n{code}",
+		halfTexts = {
+			"LIGHT TOWER {tower}\nJUNCTION BOX CODE\n\n{code}\n\nTORN IN TWO. THE OTHER HALF\nHAS THE REST.\n\n- {tech}",
+			"THE BOX ON TOWER {tower}: {code}\n\nI TORE IT IN TWO SO NOBODY\nFINDS ALL OF IT. LOOK CLOSE BY.\n\n{tech}, {date}",
 		},
 	}),
 	Tag = table.freeze({
@@ -1170,11 +1230,20 @@ CampaignConfig.Nudge = table.freeze({
 		["Fuse:Find"] = "Light tower %d won't start without its fuse.",
 		["Fuse:Carry"] = "The fuse goes in light tower %d. Get it there.",
 		["Fuse:Connect"] = "The fuse is in light tower %d. Turn the wires in the box to connect it.",
+		["Fuel:Find"] = "Light tower %d's generator is dry. It needs fuel.",
+		["Fuel:Carry"] = "You've got the fuel. Pour it in at light tower %d.",
+		["Key:Hunt"] = "One of them has the key to light tower %d. It's over his head. Kill him.",
+		["Key:Find"] = "The key to light tower %d is on the ground. Pick it up.",
+		["Key:Carry"] = "You've got the key. Unlock the box at light tower %d.",
 		["Code:Find"] = "The code for light tower %d is on a note.",
+		["Code:Half"] = "You've got half the code for light tower %d. The other half is on another note.",
 		["Code:Enter"] = "You've got the code. Type it in at light tower %d.",
 		["Switches:Find"] = "The switch order for light tower %d is on a tag.",
 		["Switches:Throw"] = "You know the order. Set the switches at light tower %d.",
 		Panel = "Light tower %d still needs its wires fixed. It's the box on its side.",
+		Echo = "Light tower %d has no signal. Do what the lights on its box do.",
+		Dial = "Light tower %d is off the air. Turn the knob on its box to a clean wave.",
+		Crank = "Light tower %d's engine is off. Pull the cord on its box.",
 		Fix = "Light tower %d needs fixing first. It's the box on its side.", -- a step with no line of its own
 		Ring = "Light tower %d is ready. Stand in the white circle, all of you.",
 		Back = "Light tower %d isn't lit yet. Get back in the circle.",
@@ -1225,7 +1294,7 @@ CampaignConfig.Guide = table.freeze({
 	TowerWait = "WAIT HERE",
 	TowerFirst = "LIGHT TOWER %d GETS POWER WITH WAVE 1",
 	TowerSoon = "LIGHT TOWER %d GETS POWER IN A MOMENT",
-	-- 1 the fuse.
+	-- The fuse.
 	FuseFind = "FIND THE FUSE",
 	InCircle = "IT'S IN THE ORANGE CIRCLE",
 	ByTower = "IT'S RIGHT BY THE TOWER", -- no room for a circle: the thing stands beside its box
@@ -1239,16 +1308,41 @@ CampaignConfig.Guide = table.freeze({
 	FuseGuard = "COVER %s AT THE TOWER",
 	FuseGuardSub = "THEY ARE CONNECTING THE FUSE",
 	Somebody = "YOUR FRIEND", -- for the moment before the game knows who
-	-- 2 the code.
+	-- The fuel: how many cans are in it, of how many, is on the box as well.
+	FuelFind = "FIND THE FUEL",
+	FuelMore = "FIND THE NEXT CAN",
+	FuelCount = "CANS %d / %d. LOOK IN THE CIRCLE",
+	FuelPour = "POUR IT IN AT THE TOWER",
+	FuelPourSub = "THE BOX THAT SAYS CANS %d / %d",
+	FuelHeld = "%s HAS A CAN", -- under the prompt at the box
+	FuelCoverSub = "THEY HAVE THE FUEL",
+	-- The key, and who has it.
+	KeyHunt = "KILL THE ONE WITH THE KEY",
+	KeyHuntSub = "HE HAS A KEY OVER HIS HEAD",
+	KeyFind = "PICK UP THE KEY",
+	KeyUse = "UNLOCK THE BOX AT THE TOWER",
+	BoxKey = "THE BOX THAT SAYS NEEDS KEY",
+	KeyHeld = "%s HAS THE KEY",
+	KeyCoverSub = "THEY HAVE THE KEY",
+	KeyOn = "A ZOMBIE HAS IT. KEY OVER HIS HEAD",
+	-- The code.
 	CodeFind = "FIND THE NOTE WITH THE CODE",
+	CodeHalf = "HALF THE CODE, FIND THE OTHER HALF",
+	CodeHalfSub = "YOU HAVE %s",
 	CodeType = "TYPE %s AT THE TOWER",
 	BoxCode = "THE BOX THAT SAYS LOCKED",
-	-- 3 the switches, whose order is the line under the sentence.
+	-- The switches, whose order is the line under the sentence.
 	SwitchFind = "FIND THE TAG WITH THE COLORS",
 	SwitchSet = "SET THE SWITCHES IN THIS ORDER",
-	-- 4 and 5 the wiring; and anything else a light tower may ever ask for first.
+	-- The boards, by what is wrong; and anything else a light tower may ever ask for first.
 	PanelFix = "FIX THE WIRES AT THE TOWER",
 	BoxPanel = "THE BOX THAT SAYS WIRING FAULT",
+	EchoFix = "REPEAT THE SIGNAL",
+	BoxEcho = "THE BOX THAT SAYS NO SIGNAL",
+	DialFix = "TUNE THE SIGNAL",
+	BoxDial = "THE BOX THAT SAYS OFF THE AIR",
+	CrankFix = "START THE GENERATOR",
+	BoxCrank = "THE BOX THAT SAYS ENGINE OFF",
 	TowerFix = "FIX LIGHT TOWER %d",
 	BoxAny = "THE BOX ON ITS SIDE",
 	-- Its circle.
@@ -1293,6 +1387,14 @@ CampaignConfig.Guide = table.freeze({
 	MarkFuse = "FUSE",
 	MarkFuseHere = "FUSE GOES HERE",
 	MarkConnect = "CONNECT IT HERE",
+	MarkCan = "FUEL",
+	MarkCanHere = "POUR IT IN HERE",
+	MarkKey = "KEY",
+	MarkKeyHere = "KEY GOES HERE",
+	MarkHalf = "TORN NOTE",
+	MarkEcho = "REPEAT IT HERE",
+	MarkDial = "TUNE IT HERE",
+	MarkCrank = "START IT HERE",
 	MarkNote = "CODE NOTE",
 	MarkCodeHere = "TYPE IT HERE",
 	MarkTag = "SWITCH TAG",
@@ -1398,9 +1500,20 @@ CampaignConfig.Copy = table.freeze({
 	SayCode = "Light tower %d's box is locked. Somebody left the code on a note close by. Find it.",
 	SaySwitches = "Light tower %d's switches go in a set order. It's on a tag close by. Find it.",
 	SayPanel = "Light tower %d's wires are shot. Fix them in the box on its side.",
+	SayCodeHalves = "Light tower %d's box is locked, and the note with the code is torn in two. Find both halves.",
+	SayFuel = "Light tower %d's generator is dry. There's fuel close by. Bring it back and pour it in.",
+	SayKey = "Light tower %d's box is locked, and one of them has the key. Kill him and take it.",
+	SayEcho = "Light tower %d lost its signal. The box plays it for you. Play it back.",
+	SayDial = "Light tower %d is off the air. Tune it in at the box on its side.",
+	SayCrank = "Light tower %d's generator won't start. Pull the cord at the box on its side.",
 	-- Said by the player who took the fuse, or who first read the note or the tag.
 	SayGotFuse = "Got the fuse.",
 	SayFuseIn = "The fuse is in! Now connect it.", -- by the player who fitted it
+	SayGotCan = "Got a can of fuel.",
+	SayPoured = "That's one in. It needs more.",
+	SayKeyOut = "He had the key! It's on the ground.", -- by whoever killed him
+	SayGotKey = "Got the key.",
+	SayReadHalf = "Half the code's on this one: %s.",
 	SayReadCode = "The code's %s.",
 	SayReadOrder = "Switch order: %s.",
 	-- The objective while the tower is sealed, in place of ClauseTower.
@@ -1409,18 +1522,31 @@ CampaignConfig.Copy = table.freeze({
 	ClauseCode = "type the code at light tower %d",
 	ClauseSwitches = "set light tower %d's switches",
 	ClausePanel = "fix the wires at light tower %d",
+	ClauseFuel = "put fuel in light tower %d",
+	ClauseKey = "find the key to light tower %d",
+	ClauseEcho = "repeat the signal at light tower %d",
+	ClauseDial = "tune the signal at light tower %d",
+	ClauseCrank = "start light tower %d's generator",
 	StampReady = "LIGHT TOWER %d READY",
 	StampFuseDropped = "THE FUSE IS DOWN",
+	StampCanDropped = "THE FUEL IS DOWN",
+	StampKeyDropped = "THE KEY IS DOWN",
 	StampFuseIn = "THE FUSE IS IN",
 	StampCleanFuse = "CLEAN JOB! +%s EACH, %s CHARGED", -- the bonus, for the whole team ("$50", "30%")
 	-- The team arrow while it points at an amber circle; ArrowTower again after.
 	ArrowFuse = "FUSE",
 	ArrowConnect = "CONNECT THE FUSE",
+	ArrowCan = "FUEL",
+	ArrowKey = "KEY",
 	ArrowNote = "CODE NOTE",
 	ArrowTag = "SWITCH TAG",
 	PromptNoFuse = "A FUSE", -- NEEDS A FUSE at the junction box, for anybody who has none
 	PromptFuse = "FUSE", -- TAKE FUSE, and PUT IN THE FUSE at the junction box
 	PromptConnect = "THE FUSE", -- CONNECT THE FUSE at the junction box, once it is in
+	PromptNoCan = "FUEL", -- NEEDS FUEL, and so on, as the fuse's
+	PromptCan = "FUEL", -- TAKE FUEL, and POUR IN THE FUEL
+	PromptNoKey = "A KEY",
+	PromptKey = "KEY", -- TAKE KEY, and PUT IN THE KEY
 	-- The keypad, and the switch and generator panels, opened at the junction box.
 	-- The tower boards' titles share PanelTitle's dot (a dash ran PanelTitle into CLOSE), so
 	-- light towers 2 to 5 read alike.
@@ -1446,6 +1572,11 @@ CampaignConfig.Copy = table.freeze({
 	BoxLocked = "LOCKED",
 	BoxSwitches = "SWITCH FAULT",
 	BoxWiring = "WIRING FAULT",
+	BoxFuel = "CANS %d / %d",
+	BoxKey = "NEEDS KEY",
+	BoxEcho = "NO SIGNAL",
+	BoxDial = "OFF THE AIR",
+	BoxCrank = "ENGINE OFF",
 	BoxReady = "READY",
 	BoxLit = "LIT", -- in its place for as long as the tower is
 	-- What the server answers a press with; a refused TAKE, FIT or OPEN (out of reach) also comes as a Notice.
@@ -1458,6 +1589,9 @@ CampaignConfig.Copy = table.freeze({
 	ReplySwitchesSet = "SWITCHES SET",
 	ReplyFault = "FAULT — TRY AGAIN",
 	ReplyFixed = "WIRING FIXED",
+	ReplyEcho = "SIGNAL SENT",
+	ReplyDial = "ON THE AIR",
+	ReplyCrank = "IT'S RUNNING",
 	ReplyConnected = "CONNECTED",
 	ReplyClean = "CONNECTED. CLEAN JOB!",
 	ReplyGap = "NOT CONNECTED YET",
@@ -1465,6 +1599,13 @@ CampaignConfig.Copy = table.freeze({
 	ReplyFuseTaken = "SOMEBODY ALREADY HAS THE FUSE",
 	ReplyNoFuse = "YOU'RE NOT CARRYING THE FUSE",
 	ReplyPutDown = "YOU PUT THE FUSE DOWN",
+	ReplyCanTaken = "SOMEBODY ALREADY HAS THAT CAN",
+	ReplyHandsFull = "YOU CAN CARRY ONE AT A TIME",
+	ReplyCanDown = "YOU PUT THE CAN DOWN",
+	ReplyFueled = "IT HAS FUEL",
+	ReplyKeyTaken = "SOMEBODY ALREADY HAS THE KEY",
+	ReplyNoKey = "YOU'RE NOT CARRYING THE KEY",
+	ReplyKeyDown = "YOU PUT THE KEY DOWN",
 })
 
 --[[
@@ -1490,6 +1631,11 @@ CampaignConfig.WayOutWords = table.freeze({
 		ClauseCode = "type the code at light %d",
 		ClauseSwitches = "set light %d's switches",
 		ClausePanel = "fix the wires at light %d",
+		ClauseFuel = "put fuel in light %d",
+		ClauseKey = "find the key to light %d",
+		ClauseEcho = "repeat the signal at light %d",
+		ClauseDial = "tune the signal at light %d",
+		ClauseCrank = "start light %d's generator",
 
 		SayUnlock = "Light %d's got power. Stand in the white circle to turn it on.",
 		SayLit = "Light %d is on. We can regroup there.",
@@ -1508,6 +1654,12 @@ CampaignConfig.WayOutWords = table.freeze({
 		SayCode = "Light %d's box is locked. Somebody left the code on a note close by. Find it.",
 		SaySwitches = "Light %d's switches go in a set order. It's on a tag close by. Find it.",
 		SayPanel = "Light %d's wires are shot. Fix them in the box on its stand.",
+		SayCodeHalves = "Light %d's box is locked, and the note with the code is torn in two. Find both halves.",
+		SayFuel = "Light %d's generator is dry. There's fuel close by. Bring it back and pour it in.",
+		SayKey = "Light %d's box is locked, and one of them has the key. Kill him and take it.",
+		SayEcho = "Light %d lost its signal. The box plays it for you. Play it back.",
+		SayDial = "Light %d is off the air. Tune it in at the box on its stand.",
+		SayCrank = "Light %d's generator won't start. Pull the cord at the box on its stand.",
 		VictorySay = "We're out. We made it.",
 
 		ResultTowers = "LIGHTS %d/%d — %s",
@@ -1569,6 +1721,8 @@ CampaignConfig.WayOutWords = table.freeze({
 		FuseCover = "COVER %s TO THE LIGHT",
 		FuseGuard = "COVER %s AT THE LIGHT",
 		CodeType = "TYPE %s AT THE LIGHT",
+		FuelPour = "POUR IT IN AT THE LIGHT",
+		KeyUse = "UNLOCK THE BOX AT THE LIGHT",
 		PanelFix = "FIX THE WIRES AT THE LIGHT",
 		TowerFix = "FIX LIGHT %d",
 		BoxAny = "THE BOX ON ITS STAND",
@@ -1593,11 +1747,20 @@ CampaignConfig.WayOutWords = table.freeze({
 			["Fuse:Find"] = "Light %d won't start without its fuse.",
 			["Fuse:Carry"] = "The fuse goes in light %d. Get it there.",
 			["Fuse:Connect"] = "The fuse is in light %d. Turn the wires in the box to connect it.",
+			["Fuel:Find"] = "Light %d's generator is dry. It needs fuel.",
+			["Fuel:Carry"] = "You've got the fuel. Pour it in at light %d.",
+			["Key:Hunt"] = "One of them has the key to light %d. It's over his head. Kill him.",
+			["Key:Find"] = "The key to light %d is on the ground. Pick it up.",
+			["Key:Carry"] = "You've got the key. Unlock the box at light %d.",
 			["Code:Find"] = "The code for light %d is on a note.",
+			["Code:Half"] = "You've got half the code for light %d. The other half is on another note.",
 			["Code:Enter"] = "You've got the code. Type it in at light %d.",
 			["Switches:Find"] = "The switch order for light %d is on a tag.",
 			["Switches:Throw"] = "You know the order. Set the switches at light %d.",
 			Panel = "Light %d needs fixing first. It's the box on its stand.",
+			Echo = "Light %d has no signal. Do what the lights on its box do.",
+			Dial = "Light %d is off the air. Turn the knob on its box to a clean wave.",
+			Crank = "Light %d's engine is off. Pull the cord on its box.",
 			Fix = "Light %d needs fixing first. It's the box on its stand.",
 			Ring = "Light %d is ready. Stand in the white circle, all of you.",
 			Back = "Light %d isn't on yet. Get back in the circle.",

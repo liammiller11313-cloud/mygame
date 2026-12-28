@@ -160,6 +160,7 @@ local GOAL_FILL = 0.75
 -- What can be one: a thing the team uses. A light tower itself never is, being lit up enough.
 local GOAL_TAGS = table.freeze({
 	Attributes.TowerFuseTag,
+	Attributes.TowerKeyTag, -- the one of the horde who has a box's key
 	Attributes.TowerNoteTag,
 	Attributes.TowerPanelTag,
 	Attributes.CampaignPowerTag,

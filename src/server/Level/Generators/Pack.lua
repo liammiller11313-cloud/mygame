@@ -1,10 +1,14 @@
 --!strict
 --[[
-	Pack — the five mini-puzzles, dealt out across the generators.
+	Pack — the five mini-puzzles, dealt out across the generators, and the three more
+	that only Campaign's light towers have.
 
 	One place that knows every puzzle exists, so PuzzleService knows none of
-	them. Adding a sixth is a file beside this one and a row in MODULES; nothing
+	them. Adding another is a file beside this one and a row in MODULES; nothing
 	downstream of here has ever heard of a wire, a breaker or a needle.
+
+	KINDS is what `assign` shuffles, and stays the generators' five: Echo, Dial and
+	Crank are dealt by name, by TowerPuzzles, and never land on a generator.
 
 	── EVERY ROUND IS A DIFFERENT DEAL ─────────────────────────────────────────
 	The player asked for the puzzles to be mixed up every round, and this is
@@ -43,7 +47,14 @@ local MODULES = {
 	[GeneratorConfig.Kind.VoltageMatch] = require(script.Parent.VoltageMatch),
 	[GeneratorConfig.Kind.PressureValve] = require(script.Parent.PressureValve),
 	[GeneratorConfig.Kind.PhaseAlign] = require(script.Parent.PhaseAlign),
+	-- A light tower's alone, and so not in KINDS.
+	[GeneratorConfig.Kind.Echo] = require(script.Parent.Echo),
+	[GeneratorConfig.Kind.Dial] = require(script.Parent.Dial),
+	[GeneratorConfig.Kind.Crank] = require(script.Parent.Crank),
 }
+
+-- How hard a board can be asked for: 1 is a generator's, 5 the most.
+Pack.Levels = 5
 
 --[[ In a fixed order, because `assign` shuffles a copy of this and a shuffle of
      a table with no order is a different pack on every server. ]]
@@ -88,13 +99,19 @@ end
 --[[ A fresh puzzle of one kind, or nil if this build has no such kind. Nil is
      handled rather than warned about by the caller, because a generator with no
      puzzle should be a generator that says so and not a round that will not
-     start. ]]
-function Pack.deal(kind: string, random: Random): Deal?
+     start.
+
+     `level`, 1 to Pack.Levels, is how hard, for a light tower. With none it is the
+     board a generator has, drawn from the Random exactly as it always was. ]]
+function Pack.deal(kind: string, random: Random, level: number?): Deal?
 	local module = MODULES[kind]
 	if not module then
 		return nil
 	end
-	return module.deal(random)
+	if typeof(level) ~= "number" or level ~= level then
+		return module.deal(random)
+	end
+	return module.deal(random, math.clamp(math.floor(level), 1, Pack.Levels))
 end
 
 --[[ Whether an answer solves a deal. False for a kind this build does not have,
@@ -108,6 +125,19 @@ function Pack.check(deal: Deal?, answer: { number }): boolean
 		return false
 	end
 	return module.check(deal, answer) == true
+end
+
+--[[ Whether an answer that solves a deal says it took no wrong try: a wrong lamp, a
+     LOCK on nothing, a pull that missed. The three boards that judge those themselves
+     count them, and send the count last. On the others every wrong try comes up here
+     as a wrong answer, so theirs is always clean by itself, and whoever asks counts
+     the wrong answers as well. ]]
+function Pack.clean(deal: Deal?, answer: { number }): boolean
+	local module: any = if deal then MODULES[deal.kind] else nil
+	if not module then
+		return false
+	end
+	return module.clean == nil or module.clean(deal, answer) == true
 end
 
 --[[

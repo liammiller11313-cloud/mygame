@@ -649,17 +649,19 @@ local EVENTS: { string } = {
 	     screen's black (Campaign/Cutscene waits for it, BlackWait at most). ]]
 	"CampaignBlack", -- C->S ()
 	--[[ The light towers' puzzles (Campaign/TowerPuzzles): one act for each
-	     press on a tagged prop, which is one of take (the fuse), read (the
-	     note or the tag), fit (the fuse), code, open (the fuse's wires once
-	     it is in, the switches or a panel), and connect, switches and panel
-	     (their answers). leave is no press: a player closing the fuse's
-	     board hands back how its tiles stand. A malformed act, an unknown
+	     press on a tagged prop, which is one of take (the fuse, a can or the
+	     key), read (the note or the tag), fit (the fuse or the key), code,
+	     open (the fuse's wires once it is in, the switches or a panel), and
+	     connect, switches and panel (their answers). Pouring a can in is no act
+	     of these: it is held, like any other hold (BeginInteract). leave is no
+	     press: a player closing the fuse's board hands back how its tiles
+	     stand. A malformed act, an unknown
 	     target, an act its prop does not take (before the solve) or a second
 	     act inside the packet floor gets no answer at all, and nor does a
 	     leave, or a press that crossed a change on the wire: the carrier's
 	     own second take, a take on an old fuse while nobody carries it
 	     (dropped or sent home since), or a take, read or fit after the solve.
-	     A take while somebody else carries the fuse is told so, and a code,
+	     A take while somebody else carries it is told so, and a code,
 	     open, connect, switches or panel press after the solve is told
 	     ALREADY DONE. The answer goes to the asker alone, and fit's and
 	     open's carry the board to draw; a refused take, fit or open (out of

@@ -1818,6 +1818,34 @@ function InfectedService:setDormant(model: Model, on: boolean, headUp: boolean?)
 	return true
 end
 
+--[[ One Common who is wanted for something, Campaign's one with the key
+     (Campaign/TowerPuzzleKeeper): `healthScale` times the health he came with, all of
+     it, and _trackMaroon leaves him alone, however far from everybody he keeps, until
+     `release`. Once to a body. False for one that is dead, gone or no Common. ]]
+function InfectedService:keep(model: Model, healthScale: number): boolean
+	local record = self._records[model]
+	if not record or record.dead or record.unlisted or record.priority or record.kept ~= nil then
+		return false
+	end
+	record.kept = true
+	local health = math.max(math.floor(record.humanoid.MaxHealth * healthScale + 0.5), 1)
+	record.humanoid.MaxHealth = health
+	record.humanoid.Health = health
+	model:SetAttribute(Attributes.Infected.MaxHealth, health)
+	model:SetAttribute(Attributes.Infected.Health, health)
+	return true
+end
+
+-- He is wanted for nothing any more: _trackMaroon may have him again, its window opened from here.
+function InfectedService:release(model: Model)
+	local record = self._records[model]
+	if record and record.kept then
+		record.kept = false
+		record.progressFrom = math.huge
+		record.maroonedFor = 0
+	end
+end
+
 function InfectedService:isDormant(model: Model): boolean
 	local record = self._records[model]
 	return record ~= nil and record.dormant == true
@@ -2330,7 +2358,7 @@ end
 function InfectedService:_trackMaroon(record: any, nearest: number, elapsed: number): boolean
 	-- A sleeper is not stuck: standing still is the whole of its job, and it
 	-- wakes and walks in on its own long before this window would close.
-	if record.priority or record.dead or record.dormant then
+	if record.priority or record.dead or record.dormant or record.kept then
 		return false
 	end
 	--[[ No survivors alive means every distance is infinite and nothing can make

@@ -1983,8 +1983,8 @@ end
      line, which is a moment too. TowerUnlocked, TowerKindled and TowerThreat
      earn no stamp: the pips already say them. TowerReady is a tower's puzzle
      solved, its ring taking workers from now on, and CleanFuse, right after
-     it, the bonus for a fuse connected cleanly: what everybody gets, and what
-     the tower starts with. FuseDropped goes up with no cue: most drops are a
+     it, the bonus for having done it without a wrong try: what everybody gets, and
+     what the tower starts with. FuseDropped (`name`: of what is carried, which) goes up with no cue: most drops are a
      carrier going down, which has one of its own. Nudge is RADIO saying again
      what the card says all along, so the card swells. ]]
 local function onBeat(payload: any)
@@ -2005,7 +2005,11 @@ local function onBeat(payload: any)
 	elseif kind == "TowerReady" and index > 0 then
 		pushStamp(string.format(COPY.StampReady, index), COLOR.AccentBright, CUE.Stamp)
 	elseif kind == "FuseDropped" then
-		pushStamp(COPY.StampFuseDropped, COLOR.Warning, nil)
+		local dropped = if payload.name == "Can"
+			then COPY.StampCanDropped
+			elseif payload.name == "Key" then COPY.StampKeyDropped
+			else COPY.StampFuseDropped
+		pushStamp(dropped, COLOR.Warning, nil)
 	elseif kind == "FuseIn" then
 		pushStamp(COPY.StampFuseIn, COLOR.AccentBright, CUE.Stamp)
 	elseif kind == "CleanFuse" then

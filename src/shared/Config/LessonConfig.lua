@@ -236,6 +236,24 @@ local LESSONS: { Lesson } = {
 		read = true,
 		strip = { { "Wires", "FIX THEM" }, { "LightTower", "LIGHT IT" } },
 	},
+	-- The ladder's newer ones in words: a board of these says on itself what to do with it.
+	{
+		id = "Fuel",
+		rank = 65,
+		say = "OUT OF FUEL",
+		why = "CARRY THE CAN BACK. HOLD IT AT THE BOX.",
+		read = true,
+	},
+	{
+		id = "Key",
+		rank = 65,
+		say = "HE HAS THE KEY",
+		why = "KILL HIM. PICK IT UP. OPEN THE BOX.",
+		read = true,
+	},
+	{ id = "Echo", rank = 65, say = "WATCH THE LIGHTS", why = "THEN PRESS THE SAME ONES.", read = true },
+	{ id = "Dial", rank = 65, say = "FIND THE STATION", why = "TURN THE KNOB TO A CLEAN WAVE.", read = true },
+	{ id = "Crank", rank = 65, say = "PULL THE CORD", why = "LET GO IN THE GREEN.", read = true },
 
 	-- ── what is out there, one line each, the first time it is near ─────────────────────
 	--[[ Each is the answer its own module was written around (server/Infected/Specials): the

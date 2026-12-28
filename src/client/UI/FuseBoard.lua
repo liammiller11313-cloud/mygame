@@ -3,7 +3,8 @@
 	FuseBoard — the wires behind a light tower's fuse, and the current in them.
 
 	CONNECT THE FUSE, Campaign's light tower 1: the fuse on the left, the lamp on
-	the right, and between them a board of wire tiles, each turned some way. A
+	the right, and between them a board of wire tiles, each turned some way: four by
+	three of them for a round's first light tower, up to five by four for its last. A
 	press turns one a quarter, and when the current gets through to the lamp the
 	tower has its power. GeneratorController opens this in its own panel like its
 	other boards, steps it from its own loop and sends what it says. The server
@@ -739,11 +740,13 @@ function FuseBoard._bonus(self: any, footer: Instance, word: string)
 	label.Size = UDim2.new(0, 80, 1, 0)
 	label.Text = word
 	self.bonusWord = label
+	-- A board of twenty tiles has more of them than one of twelve, and no more room.
+	local apart = math.min(11, (row.Size.X.Offset - 84) / self.board.budget)
 	for index = 1, self.board.budget do
 		local pip = Widgets.frame(row, "Pip", COLOR.AccentBright, 0)
 		pip.AnchorPoint = Vector2.new(0, 0.5)
-		pip.Position = UDim2.new(0, 84 + (index - 1) * 11, 0.5, 0)
-		pip.Size = UDim2.fromOffset(7, 16)
+		pip.Position = UDim2.new(0, 84 + (index - 1) * apart, 0.5, 0)
+		pip.Size = UDim2.fromOffset(math.min(7, apart - 3), 16)
 		Widgets.round(pip)
 		self.pips[index] = pip
 	end

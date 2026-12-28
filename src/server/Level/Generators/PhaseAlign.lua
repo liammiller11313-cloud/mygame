@@ -28,6 +28,13 @@
 	REPLAYS it from the board it dealt. Sending the final four values instead
 	would be asking the client what it thinks the answer is and then checking its
 	arithmetic against itself, which is not a check.
+
+	── HARDER, FOR A LIGHT TOWER ───────────────────────────────────────────────
+	Handed a level (Campaign's towers: 1 is this same board), it is turned further from
+	solved, and then there is a fifth dial and a sixth. Those longer rows are `open`: the
+	last dial turns nothing but itself. With an odd number of dials in a ring, putting
+	them right one after another can leave the last one half a turn off with no way on
+	but eleven presses nobody would think of. In an open row left to right always ends.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -50,6 +57,15 @@ local MODULUS = 4
      reasoning again rather than the puzzle. ]]
 local MIN_SCRAMBLE = 3
 local MAX_SCRAMBLE = 6
+--[[ By level: how many dials, how many presses from solved, how many of the dials those
+     must have left wrong (presses cancel each other), and whether the row is open. ]]
+local LEVELS = table.freeze({
+	table.freeze({ dials = DIALS, least = MIN_SCRAMBLE, most = MAX_SCRAMBLE, wrong = 1, open = false }),
+	table.freeze({ dials = DIALS, least = 5, most = 7, wrong = 3, open = false }),
+	table.freeze({ dials = 5, least = 5, most = 7, wrong = 3, open = true }),
+	table.freeze({ dials = 5, least = 7, most = 9, wrong = 4, open = true }),
+	table.freeze({ dials = 6, least = 8, most = 11, wrong = 5, open = true }),
+})
 --[[ Re-rolls before the scramble is forced. A scramble whose presses happen to
      cancel deals a board that is already finished, which reads as a broken
      generator rather than as a lucky one. Rare, cheap to detect, and bounded
@@ -57,45 +73,54 @@ local MAX_SCRAMBLE = 6
 local RESCRAMBLE_TRIES = 8
 
 --[[ One press: this dial and the one to its right, both forward one, wrapping
-     at both ends. Written once and used by the deal AND the check, so the rule
+     at both ends, unless the row is an open one. Written once and used by the deal AND the check, so the rule
      the player learns and the rule the server enforces cannot drift apart. ]]
-local function press(dials: { number }, index: number)
-	local right = (index % DIALS) + 1
+local function press(dials: { number }, index: number, open: boolean)
 	dials[index] = (dials[index] + 1) % MODULUS
-	dials[right] = (dials[right] + 1) % MODULUS
+	if index < #dials or not open then
+		local right = (index % #dials) + 1
+		dials[right] = (dials[right] + 1) % MODULUS
+	end
+end
+
+-- How many of them are not on the target.
+local function wrong(dials: { number }, target: number): number
+	local count = 0
+	for _, value in dials do
+		if value ~= target then
+			count += 1
+		end
+	end
+	return count
 end
 
 local function solved(dials: { number }, target: number): boolean
-	for _, value in dials do
-		if value ~= target then
-			return false
-		end
-	end
-	return true
+	return wrong(dials, target) == 0
 end
 
 export type Deal = { kind: string, challenge: { [string]: any }, solution: { target: number } }
 
-function PhaseAlign.deal(random: Random): Deal
+function PhaseAlign.deal(random: Random, level: number?): Deal
+	local rules = LEVELS[level or 1]
 	local target = random:NextInteger(0, MODULUS - 1)
 
 	local dials: { number } = {}
 	local tries = 0
 	repeat
-		for index = 1, DIALS do
+		for index = 1, rules.dials do
 			dials[index] = target
 		end
-		for _ = 1, random:NextInteger(MIN_SCRAMBLE, MAX_SCRAMBLE) do
-			press(dials, random:NextInteger(1, DIALS))
+		for _ = 1, random:NextInteger(rules.least, rules.most) do
+			press(dials, random:NextInteger(1, rules.dials), rules.open)
 		end
 		tries += 1
-	until not solved(dials, target) or tries >= RESCRAMBLE_TRIES
+	until wrong(dials, target) >= rules.wrong or tries >= RESCRAMBLE_TRIES
 
 	--[[ The forced answer for the one deal in a great many whose presses all
 	     cancelled every time. One press from solved is a trivial board and a
 	     trivial board is enormously better than a board that is already open. ]]
 	if solved(dials, target) then
-		press(dials, 1)
+		press(dials, 1, rules.open)
 	end
 
 	return {
@@ -103,7 +128,13 @@ function PhaseAlign.deal(random: Random): Deal
 		--[[ The board and the target, which are both printed on the panel. What
 		     is not sent is a route to the target — there are many, the player
 		     finds one, and the server checks the one they walked. ]]
-		challenge = { dials = dials, target = target, modulus = MODULUS },
+		challenge = {
+			dials = dials,
+			target = target,
+			modulus = MODULUS,
+			level = level,
+			open = if rules.open then true else nil,
+		},
 		solution = { target = target },
 	}
 end
@@ -119,10 +150,10 @@ function PhaseAlign.check(deal: Deal, answer: { number }): boolean
 	     time somebody guessed at it. ]]
 	local dials = table.clone(deal.challenge.dials)
 	for _, index in answer do
-		if typeof(index) ~= "number" or index % 1 ~= 0 or index < 1 or index > DIALS then
+		if typeof(index) ~= "number" or index % 1 ~= 0 or index < 1 or index > #dials then
 			return false
 		end
-		press(dials, index)
+		press(dials, index, deal.challenge.open == true)
 	end
 
 	return solved(dials, deal.solution.target)
