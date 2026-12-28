@@ -5944,7 +5944,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
  --[[ Formatted the way Roblox writes a price, so the shop's Robux column cannot
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/shared/Config/WeaponConfig.lua att/special/tree/src/shared/Config/WeaponConfig.lua
 --- c80base/src/shared/Config/WeaponConfig.lua	2026-12-28 15:29:34.000000000 +0000
-+++ att/special/tree/src/shared/Config/WeaponConfig.lua	2026-12-28 18:30:23.229137825 +0000
++++ att/special/tree/src/shared/Config/WeaponConfig.lua	2026-12-28 18:40:11.568666019 +0000
 @@ -289,6 +289,27 @@
  	wally: boolean?,
  }
@@ -6000,7 +6000,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
  	},
  
  	--[[ Two magazines' worth without a reload, and it is the reason the pair
-@@ -4680,6 +4714,176 @@
+@@ -4680,6 +4714,177 @@
  		dismemberPower = 1.0,
  		knockback = 70,
  	},
@@ -6009,9 +6009,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +	--[[
 +		The two below are sold for Robux and for nothing else, and a player who has neither of them has
 +		missed nothing in a fight. That is the promise, and it is measured: docs/WEAPON_BALANCE.md has both
-+		beside every gun that costs in-game money. The Lamplighter stands between the middle and the upper
-+		third of those, the Fourth of July a little under the middle and behind the Sawn-Off, which is the best
-+		of the sidearms one can earn. Neither is the best at anything. What one pays for is how they look and how they shoot.
++		beside every gun that costs in-game money. Both stand between the middle and the upper third of
++		those, the Fourth of July behind the RPG-7 it shares a slot with. Neither is the best at anything. What one pays for is how they look and how they shoot.
 +
 +		Neither is in the game until its file is (Util/NewGuns), and then neither is its pass.
 +	]]
@@ -6103,7 +6102,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +
 +	--[[ A firework, made on a porch and fired from the hip. The rocket is slower than the launchers' and its
 +	     blast a third of theirs: it clears a doorway and no street, and a Tank gets a scratch. Shot at the
-+	     sky it goes off by itself. Its burst is another one every time (`firework`). ]]
++	     sky it goes off by itself. Its burst is another one every time (`firework`).
++	     It began with ten rockets and 2.6 seconds to load one, and was under the middle of what one can earn.
++	     The room was given to the hands and not to the blast, which would have hit a rival harder. ]]
 +	[Enums.Weapon.FourthOfJuly] = {
 +		id = Enums.Weapon.FourthOfJuly,
 +		displayName = "Fourth of July",
@@ -6503,7 +6504,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
  		NewGuns.settle({})
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/scenarios/special_fair.luau att/special/tree/tests/rig/scenarios/special_fair.luau
 --- c80base/tests/rig/scenarios/special_fair.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/special/tree/tests/rig/scenarios/special_fair.luau	2026-12-28 18:02:33.866954700 +0000
++++ att/special/tree/tests/rig/scenarios/special_fair.luau	2026-12-28 18:40:11.569323638 +0000
 @@ -0,0 +1,404 @@
 +--[[
 +	special_fair — what every gun does, measured on the server with real shots, beside the LAMPLIGHTER and the FOURTH OF
@@ -6530,7 +6531,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +     fall in the first minute. The best of all the others brings down 42. ]]
 +local PLACES = {
 +	Lamplighter = { five = { 3, 9 }, charger = { 8, 16 }, minute = { 28, 42 } },
-+	FourthOfJuly = { five = { 0, 5 }, charger = { 12, 40 }, minute = { 16, 34 } },
++	FourthOfJuly = { five = { 0, 5 }, charger = { 11, 30 }, minute = { 27, 44 } },
 +}
 +
 +local special, five: any
