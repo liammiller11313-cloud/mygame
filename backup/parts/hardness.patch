@@ -1,0 +1,2110 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/scripts/audit.py hardness/tree/scripts/audit.py
+--- base/scripts/audit.py	2026-12-28 04:15:40.000000000 +0000
++++ hardness/tree/scripts/audit.py	2026-12-28 04:29:27.320549967 +0000
+@@ -1237,6 +1237,42 @@
+         f"so the winner is thrown away and the next round reloads the old map"
+     )
+ 
++# And after a won Classic round the difficulty is voted on as well (DifficultyVoteService), behind the map and into the
++# countdown that follows the results. It holds that countdown when it has to; it is not to have to, or everybody
++# would wait longer for the next round than they did before there was such a vote.
++_hardness = read(ROOT / "src/shared/Config/HardnessConfig.lua")
++_asked = re.search(r"^HardnessConfig\.Vote = .*?\bSeconds = ([\d.]+).*?\bShow = ([\d.]+)", _hardness, re.M | re.S)
++_ask, _show = (float(_asked.group(1)), float(_asked.group(2))) if _asked else (None, None)
++_count = _number_in("GameModeConfig.lua", "GameModeConfig.Matchmaking", "LobbyCountdown")
++if None in (_results, _post, _vote, _ask, _show, _count):
++    problems.append("audit.py cannot find how long the votes after a round are, so nothing holds them to its clock")
++elif _results + _vote + _ask + _show > _post + _count:
++    problems.append(
++        f"after a won round the map ({_vote}s) and the difficulty ({_ask:g}s and {_show}s for its winner) are voted on "
++        f"{_results}s in, which ends {_results + _vote + _ask + _show:g}s after it: later than the next one could "
++        f"begin ({_post}s + {_count}s of countdown)"
++    )
++
++# MEDIUM is the game every other number was made for: 1 in each of its columns, but for what your own blast costs you,
++# which is GameConfig's.
++_rows = {
++    m.group(1): dict(re.findall(r"\b(\w+) = ([\d.]+),", m.group(0)))
++    for m in re.finditer(r'\{\s*id = "(\w+)",.*?\n\t\}', _hardness, re.S)
++}
++_medium = _rows.get("Medium", {})
++for _key, _want in (
++    ("infectedDamage", 1), ("populationScale", 1), ("specialInterval", 1), ("specialHealth", 1),
++    ("bossHealth", 1), ("supplies", 1), ("win", 1), ("scrip", 0), ("friendlyFire", 0.25),
++):
++    if float(_medium.get(_key, "nan")) != _want:
++        problems.append(f"HardnessConfig: MEDIUM's {_key} is {_medium.get(_key)} and has to be {_want}: tune a wave, "
++                        f"a price or GameConfig instead, or everything written for the game is about another one")
++for _key, _way in (("infectedDamage", 1), ("populationScale", 1), ("specialInterval", -1), ("specialHealth", 1),
++                   ("bossHealth", 1), ("supplies", -1), ("win", 1), ("scrip", 1), ("friendlyFire", 1)):
++    _row = [_way * float(_rows[i][_key]) for i in ("Easy", "Medium", "Hard", "Devil") if _key in _rows.get(i, {})]
++    if len(_row) != 4 or _row != sorted(_row):
++        problems.append(f"HardnessConfig: {_key} does not go one way from EASY to DEVIL")
++
+ 
+ # ── 14. One animation id may not be declared under two different rigs ───────
+ #
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/scripts/economy.py hardness/tree/scripts/economy.py
+--- base/scripts/economy.py	2026-12-28 04:15:40.000000000 +0000
++++ hardness/tree/scripts/economy.py	2026-12-28 04:29:20.709228158 +0000
+@@ -37,6 +37,7 @@
+ MODE = read("src/shared/Config/GameModeConfig.lua")
+ DIRECTOR = read("src/shared/Config/DirectorConfig.lua")
+ SMITH = read("src/shared/Config/GunsmithConfig.lua")
++HARD = read("src/shared/Config/HardnessConfig.lua")
+ 
+ # What one weapon is worth, in won rounds. Change this only with the header.
+ #
+@@ -200,6 +201,19 @@
+ # What a gun is known by on its way up (GunsmithConfig.Marks): so many, never further apart than this, and
+ # none dearer than what its gun has paid by the time it opens, and this much.
+ MARKS, MARKS_APART, MARK_OVER = 6, 5, 20
++# THE DIFFICULTIES. What a team that is at home on each of them wins there, and which wave its lost rounds end on: an
++# ASSUMPTION, and a generous one for HARD and DEVIL, because it is the good teams who go there. (Bots of middling
++# skill do much worse: docs/DIFFICULTY.md.)
++EVENING_MINUTES = 120
++BETWEEN_MINUTES = 1.5  # results, votes and the countdown, between two rounds
++AT_HOME = {"Easy": (0.9, 11), "Medium": (0.7, 11), "Hard": (0.45, 10), "Devil": (0.25, 9)}
++# What an evening on each may earn against one on MEDIUM, in Dollars and in what Scrip there is beside levels. DEVIL
++# is worth going to, and is no way round the shop's prices: a won round of it is never two of MEDIUM.
++EVENING_MIN = {"Easy": 0.6, "Hard": 0.95, "Devil": 0.95}
++EVENING_MAX = {"Easy": 1.0, "Hard": 1.35, "Devil": 1.5}
++WON_MOST = 2.0
++# An evening's Scrip from the difficulty alone, as a share of the pass.
++NIGHT_SCRIP_MOST = 0.08
+ # How much of a round one gun does. The rest is a pistol's, a blade's, a fire's: an ASSUMPTION.
+ GUN_SHARE = 0.6
+ 
+@@ -485,6 +499,98 @@
+     return wrong
+ 
+ 
++def difficulties() -> list:
++    """HardnessConfig's rows, as far as they are about money."""
++    out = []
++    for block in re.findall(r"^\t\{\n(.*?)^\t\},", HARD.split("local ROWS")[1], re.M | re.S):
++        row = {"id": re.search(r'id = "(\w+)"', block).group(1)}
++        for key in ("populationScale", "specialInterval", "win", "scrip"):
++            row[key] = float(re.search(rf"\b{key} = ([\d.]+)", block).group(1))
++        out.append(row)
++    if [row["id"] for row in out] != list(AT_HOME):
++        raise SystemExit(f"economy.py read {[row['id'] for row in out]} out of HardnessConfig, and knows {list(AT_HOME)}")
++    return out
++
++
++def hard_round(row: dict, waves_reached: int, won: bool) -> dict:
++    """round_income on one difficulty: as many more bodies and specials as it sends, and the win times what it is worth."""
++    r = round_income(waves_reached, won)
++    extra = HEADSHOT * HEADSHOT_RATE + SLIDE * SLIDE_RATE
++    commons = r["commons"] * row["populationScale"]
++    specials = r["specials"] / row["specialInterval"]
++    kills = (
++        commons * (REWARDS["Common"] + extra)
++        + specials * (REWARDS["Hunter"] + extra)
++        + r["bosses"] * REWARDS["Tank"]
++    )
++    night = round(VICTORY * row["win"]) - VICTORY if won else 0
++    return {
++        "total": min(kills + r["bonus"] + night, CAP),
++        "night": night,
++        "scrip": row["scrip"] if won else 0,
++        "minutes": BETWEEN_MINUTES + (r["seconds"] + 10 * waves_reached) / 60,
++    }
++
++
++def nights(won: dict) -> list:
++    """What an evening on each difficulty earns against one on MEDIUM. Prints it, returns what is wrong."""
++    rows = difficulties()
++    wrong = []
++    print(f"  ASSUMED: an evening is {EVENING_MINUTES} minutes, on the difficulty a team is at home on\n")
++    print(f"  {'':<8}{'a won round':>13}{'of it night':>13}{'won':>6}{'rounds':>8}{'an evening':>12}{'of MEDIUM':>11}{'night scrip':>13}")
++    evenings = {}
++    for row in rows:
++        chance, wave = AT_HOME[row["id"]]
++        win = hard_round(row, len(WAVES), True)
++        loss = hard_round(row, wave, False)
++        rounds = EVENING_MINUTES / (chance * win["minutes"] + (1 - chance) * loss["minutes"])
++        evenings[row["id"]] = {
++            "row": row,
++            "win": win,
++            "chance": chance,
++            "rounds": rounds,
++            "dollars": rounds * (chance * win["total"] + (1 - chance) * loss["total"]),
++            "scrip": rounds * chance * win["scrip"],
++        }
++    medium = evenings["Medium"]
++    track = sum(pass_costs())
++    for name, e in evenings.items():
++        share = e["dollars"] / medium["dollars"]
++        paid, night, evening = (f"${n:,.0f}" for n in (e["win"]["total"], e["win"]["night"], e["dollars"]))
++        print(f"  {name.upper():<8}{paid:>13}{night:>13}{e['chance']:>6.0%}{e['rounds']:>8.1f}{evening:>12}"
++              f"{share:>11.0%}{e['scrip']:>13,.0f}")
++        if name == "Medium":
++            if round(e["win"]["total"]) != round(won["total"]) or e["win"]["night"] or e["win"]["scrip"]:
++                wrong.append("MEDIUM is not the round every price here was made for")
++            continue
++        if not EVENING_MIN[name] <= share <= EVENING_MAX[name]:
++            wrong.append(f"an evening on {name.upper()} earns {share:.0%} of one on MEDIUM, and not "
++                         f"{EVENING_MIN[name]:.0%} to {EVENING_MAX[name]:.0%}")
++        if e["win"]["total"] > medium["win"]["total"] * WON_MOST:
++            wrong.append(f"a won round on {name.upper()} pays {e['win']['total'] / medium['win']['total']:.1f} of MEDIUM's")
++        if e["scrip"] > track * NIGHT_SCRIP_MOST:
++            wrong.append(f"an evening on {name.upper()} pays {e['scrip']:.0f} scrip for the difficulty, over "
++                         f"{NIGHT_SCRIP_MOST:.0%} of the pass")
++    # What a won round is worth has to rise with every step, and more than the chance of it alone would eat.
++    wins = [evenings[row["id"]]["win"]["total"] for row in rows]
++    if wins != sorted(wins):
++        wrong.append("a won round on a harder one pays less than on an easier one")
++    scrips = [row["scrip"] for row in rows]
++    if scrips != sorted(scrips):
++        wrong.append("a harder one pays less Scrip than an easier one")
++    even = {
++        name: next((c / 100 for c in range(1, 101)
++                    if c / 100 * e["win"]["total"] + (1 - c / 100) * hard_round(e["row"], AT_HOME[name][1], False)["total"]
++                    >= medium["dollars"] / medium["rounds"]), None)
++        for name, e in evenings.items() if name in ("Hard", "Devil")
++    }
++    print("\n  a team that wins 70% on MEDIUM earns as much a round "
++          + " and ".join(f"on {name.upper()} from {'never' if at is None else f'{at:.0%}'} won" for name, at in even.items()))
++    cheapest_weapon = PER_WEAPON_MIN * medium["win"]["total"]
++    print(f"  a weapon of {PER_WEAPON_MIN} won MEDIUM rounds is {cheapest_weapon / evenings['Devil']['win']['total']:.2f} won DEVIL ones\n")
++    return wrong
++
++
+ def main() -> int:
+     buyable = [e for e in CATALOGUE if not e["soon"] and e["price"] > 0 and not e["prestige"]]
+     free = [e for e in CATALOGUE if not e["soon"] and e["price"] == 0]
+@@ -518,6 +624,8 @@
+     unkind = rescues(won)
+     print(f"{bar}\n  THE WORKBENCH: parts for Dollars, looks for Scrip\n{bar}\n")
+     unkind += workbench(won)
++    print(f"{bar}\n  THE DIFFICULTIES: what living through a harder one is worth\n{bar}\n")
++    unkind += nights(won)
+     print(f"{bar}\n")
+ 
+     print(f"  free at the start  {len(free)}: {', '.join(e['id'] for e in free)}")
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/BarFx.lua hardness/tree/src/client/UI/BarFx.lua
+--- base/src/client/UI/BarFx.lua	2026-12-28 04:15:40.000000000 +0000
++++ hardness/tree/src/client/UI/BarFx.lua	2026-12-28 04:24:40.218945629 +0000
+@@ -122,9 +122,9 @@
+ 
+ local Shared = ReplicatedStorage:WaitForChild("Shared")
+ local Attributes = require(Shared.Net.Attributes)
+-local DirectorConfig = require(Shared.Config.DirectorConfig)
+ local Enums = require(Shared.Enums)
+ local GameConfig = require(Shared.Config.GameConfig)
++local HardnessConfig = require(Shared.Config.HardnessConfig)
+ local SettingsConfig = require(Shared.Config.SettingsConfig)
+ local Trove = require(Shared.Util.Trove)
+ local UITheme = require(Shared.Config.UITheme)
+@@ -311,10 +311,9 @@
+ 	FlashMin and JoltMin are scaled by on their panel; see HOW LOUD A HIT IS.
+ 
+ 	DamageService's arithmetic, read from the attributes it is published
+-	through. The round's half is the DirectorConfig.Difficulty entry the
+-	Workspace names (the Director's choice, which the server mirrors there),
+-	Normal's when it names none, and that entry's infectedDamage when it is a
+-	finite number, 1 when it is not; floored at 1 here. The player's half is
++	through. The round's half is the infectedDamage of the difficulty it was
++	voted to be (HardnessConfig.current, MEDIUM's when there is none), floored
++	at 1 here. The player's half, which does not count on HARD and DEVIL, is
+ 	personalDamageScale line for line: their Difficulty attribute through
+ 	SettingsConfig, 1 for a name the table does not have or a value that is
+ 	not a number, clamped to 0..1. Copied rather than shared because both
+@@ -322,10 +321,11 @@
+ 	here.
+ ]]
+ local function hitScale(target: Player): number
+-	local name = Workspace:GetAttribute(Attributes.Game.Difficulty)
+-	local profile = if typeof(name) == "string" then DirectorConfig.Difficulty[name] else nil
+-	profile = profile or DirectorConfig.Difficulty[DirectorConfig.DefaultDifficulty]
+-	local round = if profile and finite(profile.infectedDamage) then profile.infectedDamage else 1
++	local hardness = HardnessConfig.current()
++	local round = hardness.infectedDamage
++	if HardnessConfig.NoPersonal[hardness.id] then
++		return math.max(round, 1)
++	end
+ 
+ 	local comfort = 1
+ 	local choice = target:GetAttribute(Attributes.Player.Difficulty)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/server/Combat/DamageService.lua hardness/tree/src/server/Combat/DamageService.lua
+--- base/src/server/Combat/DamageService.lua	2026-12-28 04:15:40.000000000 +0000
++++ hardness/tree/src/server/Combat/DamageService.lua	2026-12-28 04:24:27.865992630 +0000
+@@ -48,6 +48,7 @@
+ local EveryManConfig = require(Shared.Config.EveryManConfig)
+ local GameConfig = require(Shared.Config.GameConfig)
+ local GoreConfig = require(Shared.Config.GoreConfig)
++local HardnessConfig = require(Shared.Config.HardnessConfig)
+ local HitFeelConfig = require(Shared.Config.HitFeelConfig)
+ local InfectedConfig = require(Shared.Config.InfectedConfig)
+ local RaycastUtil = require(Shared.Util.RaycastUtil)
+@@ -70,10 +71,6 @@
+      (target: Model, result: DamageResult, ctx: DamageContext) ]]
+ DamageService.damageDealt = Signal.new()
+ 
+--- Difficulty is a Director-owned string that changes at most once a round.
+--- Re-asking for it once per pellet of a ten-pellet blast is pure overhead.
+-local DIFFICULTY_CACHE_TIME = 2.0
+-
+ -- Blood scale handed to GoreService for a hit that did NOT kill, normalised
+ -- against max health so chipping a Tank does not spray like a gibbed Common.
+ local MIN_BLOOD_SCALE = 0.2
+@@ -87,8 +84,6 @@
+ local EPSILON = 1e-4
+ 
+ local warned: { [string]: boolean } = {}
+-local cachedDifficulty: any = nil
+-local cachedDifficultyAt = 0
+ 
+ local function warnOnce(key: string, message: string)
+ 	if warned[key] then
+@@ -110,32 +105,6 @@
+ 	return typeof(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
+ end
+ 
+---[[
+-	The Director owns difficulty; DirectorConfig owns what each difficulty means.
+-	Read through an optional getter so damage still resolves before the Director
+-	boots, and so a game with no Director at all plays exactly like Normal (whose
+-	multipliers are 1.0 and 0.25 — identical to the GameConfig defaults).
+-]]
+-local function difficultyProfile(): any
+-	local now = os.clock()
+-	if cachedDifficulty and now - cachedDifficultyAt < DIFFICULTY_CACHE_TIME then
+-		return cachedDifficulty
+-	end
+-
+-	local profile = DirectorConfig.Difficulty[DirectorConfig.DefaultDifficulty]
+-	local director = Registry.find("DirectorService")
+-	if director and typeof(director.getDifficulty) == "function" then
+-		local ok, name = pcall(director.getDifficulty, director)
+-		if ok and typeof(name) == "string" and DirectorConfig.Difficulty[name] then
+-			profile = DirectorConfig.Difficulty[name]
+-		end
+-	end
+-
+-	cachedDifficulty = profile
+-	cachedDifficultyAt = now
+-	return profile
+-end
+-
+ --[[ Where the damage came from, for the victim's directional hit indicator.
+      Falls back to walking back up the shot line, which is exact for anything
+      hitscan and still points at the right half of the room for everything else. ]]
+@@ -751,7 +720,8 @@
+ 
+ 	-- ── 4. resistance, friendly fire, difficulty ─────────────────────────────
+ 	if isSurvivor then
+-		local difficulty = difficultyProfile()
++		-- What the round was voted to be, and MEDIUM (1 and 0.25) before there is one.
++		local difficulty = HardnessConfig.current()
+ 		if isFriendlyFire and ctx.attacker ~= player and Rivals.isOn() then
+ 			--[[ Nobody's friend. Not while either of them has only just come back, nor before
+ 			     the fight is open or after it is won: then it is refused, and nobody is told
+@@ -793,9 +763,8 @@
+ 			if ctx.damageType == Enums.DamageType.Melee then
+ 				damage *= GameConfig.Survivor.FriendlyFireMeleeMultiplier
+ 			else
+-				-- DirectorConfig's per-difficulty friendly fire supersedes the
+-				-- GameConfig default. Normal's is 0.25 — the same number — so the
+-				-- default game is unchanged either way.
++				-- HardnessConfig's supersedes the GameConfig default. MEDIUM's is
++				-- 0.25, the same number.
+ 				local multiplier = difficulty.friendlyFire
+ 				if not isFiniteNumber(multiplier) then
+ 					multiplier = GameConfig.Survivor.FriendlyFireMultiplier
+@@ -810,8 +779,8 @@
+ 			-- blast), so this cannot leak onto a later hit.
+ 			(ctx :: any).friendlyFireApplied = true
+ 		else
+-			-- Infected and the world hit harder on higher difficulties. Normal is
+-			-- 1.0, so this is a no-op in the default game.
++			-- Infected and the world hit harder on HARD and DEVIL, softer on EASY,
++			-- and on MEDIUM this is 1.
+ 			local multiplier = difficulty.infectedDamage
+ 			if not isFiniteNumber(multiplier) then
+ 				multiplier = 1
+@@ -819,10 +788,10 @@
+ 			damage *= multiplier
+ 
+ 			--[[
+-				Then the player's OWN difficulty, on top of the Director's.
++				Then the player's OWN difficulty, on top of the round's.
+ 
+ 				Two different questions, which is why they multiply rather than one
+-				replacing the other: the Director's number is how hard this round
++				replacing the other: the round's number is how hard this round
+ 				is for everybody, and this one is how much of that a particular
+ 				player asked to be spared. It reads the attribute rather than a
+ 				table so there is one authority — the server wrote it, from a value
+@@ -844,8 +813,9 @@
+ 				end
+ 			end
+ 
+-			-- Not against rivals: everybody meets the same zombies there.
+-			if not Rivals.isOn() then
++			-- Not against rivals: everybody meets the same zombies there. Nor on HARD and DEVIL, which pay
++			-- for having been lived through and not for half of it.
++			if not Rivals.isOn() and not HardnessConfig.NoPersonal[difficulty.id] then
+ 				damage *= personalDamageScale(player)
+ 			end
+ 		end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/server/Director/DirectorService.lua hardness/tree/src/server/Director/DirectorService.lua
+--- base/src/server/Director/DirectorService.lua	2026-12-28 04:15:40.000000000 +0000
++++ hardness/tree/src/server/Director/DirectorService.lua	2026-12-28 04:26:38.998433360 +0000
+@@ -111,6 +111,7 @@
+ local GameModeConfig = require(Shared.Config.GameModeConfig)
+ local Enums = require(Shared.Enums)
+ local GameConfig = require(Shared.Config.GameConfig)
++local HardnessConfig = require(Shared.Config.HardnessConfig)
+ local InfectedConfig = require(Shared.Config.InfectedConfig)
+ local ModifierConfig = require(Shared.Config.ModifierConfig)
+ local Registry = require(Shared.Util.Registry)
+@@ -489,9 +490,6 @@
+ 	self._pausedAt = 0
+ 	self._pauseOffset = 0
+ 
+-	self._difficulty = DirectorConfig.DefaultDifficulty
+-	self._profile = DirectorConfig.Difficulty[DirectorConfig.DefaultDifficulty]
+-
+ 	self._state = STATE.Relax
+ 	self._stateEnteredAt = self:_now()
+ 	self._stateIntensity = 0
+@@ -535,6 +533,8 @@
+ 	self._lastSpecialAt = 0
+ 	self._specialRoll = SPECIALS.BaseInterval
+ 	self._specialsSpawned = 0
++	-- When a special who holds people was last there or on his way, for somebody alone (_mayHold).
++	self._holderAt = -math.huge
+ 
+ 	self._nextTankFlow = rollFlowInterval(BOSSES.TankFlowInterval, BOSSES.TankFlowJitter)
+ 	self._nextWitchFlow = rollFlowInterval(BOSSES.WitchFlowInterval, BOSSES.WitchFlowJitter)
+@@ -1458,7 +1458,7 @@
+ 	if not plan then
+ 		return 0
+ 	end
+-	local scale = self._profile.populationScale * self._pressure
++	local scale = HardnessConfig.current().populationScale * self._pressure
+ 	if not self._budget.isBreather then
+ 		scale *= self._budget.populationScale
+ 	end
+@@ -1548,7 +1548,7 @@
+      rides on top of that — the same scalar that thins the horde stretches the
+      wait, so at the bottom of the band wave 10's 24s becomes 53s. ]]
+ function DirectorService:_specialIntervalMultiplier(): number
+-	local multiplier = self._profile.specialInterval
++	local multiplier = HardnessConfig.current().specialInterval
+ 	if self._state == STATE.Relax then
+ 		multiplier *= SPECIALS.RelaxMultiplier
+ 	elseif self._state == STATE.SustainPeak then
+@@ -1607,6 +1607,27 @@
+ 	return total
+ end
+ 
++--[[ Whether a special who HOLDS somebody may be sent now. Not before the wave his headcount says; and never at
++     somebody alone while another one is there, or was a moment ago (GameModeConfig.Alone, HolderGap). ]]
++function DirectorService:_mayHold(): boolean
++	if self._waveMode and self._budget.waveIndex < self:_crew().holdersFrom then
++		return false
++	end
++	local gap = GameModeConfig.Alone.HolderGap
++	if gap <= 0 or not self:isAlone() then
++		return true
++	end
++	local infected = Registry.find("InfectedService")
++	if infected then
++		for kind in HOLDS do
++			if infected:getCount(kind) > 0 then
++				return false
++			end
++		end
++	end
++	return self:_now() - self._holderAt >= gap
++end
++
+ --[[
+ 	Picks a special, weighted by the inverse of its spawnCost: the config already
+ 	says what each one is worth, so a Charger at 28 turns up less often than a
+@@ -1618,7 +1639,7 @@
+ 
+ 	local total = 0
+ 	local weights = {}
+-	local holding = not self._waveMode or self._budget.waveIndex >= self:_crew().holdersFrom
++	local holding = self:_mayHold()
+ 	for _, id in SPECIAL_IDS do
+ 		local definition = InfectedConfig.get(id)
+ 		if not definition or (HOLDS[id] and not holding) then
+@@ -1663,6 +1684,15 @@
+ end
+ 
+ function DirectorService:_updateSpecials(now: number)
++	-- One who is up counts until he is gone, whoever sent him.
++	if self:isAlone() then
++		local infected = Registry.find("InfectedService")
++		for kind in HOLDS do
++			if infected and infected:getCount(kind) > 0 then
++				self._holderAt = now
++			end
++		end
++	end
+ 	if not self:_specialsAllowed() or self:isHushed() then
+ 		return
+ 	end
+@@ -1709,6 +1739,9 @@
+ 		-- turns into three specials arriving the instant one gets through.
+ 		self._lastSpecialAt = now
+ 		self._specialRoll = self:_rollSpecialInterval()
++		if HOLDS[kind] then
++			self._holderAt = now
++		end
+ 
+ 		--[[ Coordinated pairs. One special at a time is answerable by one
+ 		     survivor turning around; two at once forces the team to split its
+@@ -2094,6 +2127,13 @@
+ 		return 0
+ 	end
+ 	local special = kind ~= Enums.Infected.Common
++	if HOLDS[kind] then
++		-- An event's Hunter goes by the same rule as a wave's, where there is nobody to shoot him off.
++		if GameModeConfig.Alone.HolderGap > 0 and self:isAlone() and not self:_mayHold() then
++			return 0
++		end
++		self._holderAt = self:_now()
++	end
+ 	local wanted = math.clamp(math.floor(tonumber(count) or 0), 0, 12)
+ 	if special then
+ 		wanted = math.clamp(self._budget.maxSpecialsAlive - self:_aliveSpecials(), 0, wanted)
+@@ -2229,7 +2269,8 @@
+ 
+ -- Somebody is down, or the team is nearly as hurt as the game's own word for hurt: no moment for another wall.
+ function DirectorService:isTeamStruggling(): boolean
+-	if self._shortStress > 0 or self._healthStress >= DirectorConfig.WaveShape.HurtAt then
++	local hurtAt = if self:isAlone() then GameModeConfig.Alone.HurtAt else DirectorConfig.WaveShape.HurtAt
++	if self._shortStress > 0 or self._healthStress >= hurtAt then
+ 		return true
+ 	end
+ 	-- Or something has hold of one of them, or had a moment ago: the next wall gives the others that long.
+@@ -2271,7 +2312,7 @@
+ 	-- By the crew too: twenty-two at once is a wave for four and the end of one alone.
+ 	local scaled = math.max(
+ 		1,
+-		math.floor(PANIC.WaveSize * self._profile.populationScale * self:_crew().population + 0.5)
++		math.floor(PANIC.WaveSize * HardnessConfig.current().populationScale * self:_crew().population + 0.5)
+ 	)
+ 	if self:isAlone() then
+ 		local infected = Registry.find("InfectedService")
+@@ -2756,31 +2797,26 @@
+ --  Difficulty
+ -- ════════════════════════════════════════════════════════════════════════════
+ 
+---[[ Scales infected damage, population and special frequency without touching
+-     any of the tuning above, so Advanced stays recognisably the same game as
+-     Normal. DamageService reads this every quarter second. ]]
++--[[ How hard the round is, by its HardnessConfig id. RoundService says it as a round starts, with what the vote came to
++     (Round/DifficultyVoteService), and nobody says anything else until the next one.
++
++     The attribute is where it is kept, and there is no second copy: whatever asks, the Director, the damage, a
++     special's health or a screen, asks HardnessConfig.current(), and that reads this. ]]
+ function DirectorService:setDifficulty(name: string): boolean
+-	local profile = DirectorConfig.Difficulty[name]
+-	if not profile then
+-		warn(string.format("[DirectorService] setDifficulty(%q): no such preset", tostring(name)))
++	if not HardnessConfig.get(name) then
++		warn(string.format("[DirectorService] setDifficulty(%q): no such difficulty", tostring(name)))
+ 		return false
+ 	end
+-	self._difficulty = name
+-	self._profile = profile
+-	--[[ Published the moment it changes. The state snapshot mirrors it too, but
+-	     only when some client asks for one, and BLEED BARS sizes its flash and
+-	     jolt to the damage multiplier in force: a change nobody asked about
+-	     would leave every screen escalating for the old difficulty. ]]
+ 	setGameAttribute(Attributes.Game.Difficulty, name)
+ 	return true
+ end
+ 
+ function DirectorService:getDifficulty(): string
+-	return self._difficulty
++	return HardnessConfig.current().id
+ end
+ 
+-function DirectorService:getDifficultyProfile()
+-	return self._profile
++function DirectorService:getDifficultyProfile(): HardnessConfig.Hardness
++	return HardnessConfig.current()
+ end
+ 
+ -- ════════════════════════════════════════════════════════════════════════════
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/server/Director/ItemPlacer.lua hardness/tree/src/server/Director/ItemPlacer.lua
+--- base/src/server/Director/ItemPlacer.lua	2026-12-28 04:15:40.000000000 +0000
++++ hardness/tree/src/server/Director/ItemPlacer.lua	2026-12-28 04:26:08.158441612 +0000
+@@ -50,6 +50,8 @@
+ local DirectorConfig = require(Shared.Config.DirectorConfig)
+ local Enums = require(Shared.Enums)
+ local GameConfig = require(Shared.Config.GameConfig)
++local GameModeConfig = require(Shared.Config.GameModeConfig)
++local HardnessConfig = require(Shared.Config.HardnessConfig)
+ local Registry = require(Shared.Util.Registry)
+ local WeaponConfig = require(Shared.Config.WeaponConfig)
+ local ShutRoom = require(script.Parent.Parent.Level.ShutRoom)
+@@ -96,6 +98,18 @@
+ 	warn("[ItemPlacer] " .. message)
+ end
+ 
++-- Whether one player has this round to himself (GameModeConfig.Alone).
++local function isSolo(): boolean
++	local mode = Workspace:GetAttribute(Attributes.Game.Mode)
++	if mode ~= GameModeConfig.Modes.Classic and mode ~= GameModeConfig.Modes.Campaign then
++		return false
++	end
++	local survivors = Registry.find("SurvivorService")
++	return survivors ~= nil
++		and typeof(survivors.getRosterCount) == "function"
++		and survivors:getRosterCount() == 1
++end
++
+ local function pick<T>(list: { T }): T?
+ 	local count = #list
+ 	if count == 0 then
+@@ -120,6 +134,16 @@
+      the claim is made between clearPlaced and the prep restock on purpose. ]]
+ local reserved: { [BasePart]: boolean } = {}
+ 
++-- Whether a medkit lies on any pad now.
++local function medkitLies(): boolean
++	for _, model in occupied do
++		if model.Parent and model:GetAttribute(Attributes.Pickup.Slot) == Enums.Slot.Health then
++			return true
++		end
++	end
++	return false
++end
++
+ -- ════════════════════════════════════════════════════════════════════════════
+ --  Weapon classes
+ --
+@@ -607,6 +631,13 @@
+ 	idea as the item roll — the amount is as quiet a lever as the kind, and it
+ 	costs no tuning number the config does not already carry.
+ 
++	And how hard the round was voted to be has the last word on how many
++	(HardnessConfig's `supplies`), once, here, where every restock comes through:
++	the breather's, an Airdrop's, a solved puzzle's. Never fewer than one where a
++	pad is free, so DEVIL is one to three a section and not an empty map.
++
++	Somebody alone finds a medkit first when none is lying about.
++
+ 	`detail`, when given, gets the roll (`rolled`, out of `rolledFrom` to
+ 	`rolledTo`), what landed (`placed`) and what was rolled for a pad but
+ 	never built (`failed`: no item for the slot, or a pickup PlaceholderFactory
+@@ -623,7 +654,12 @@
+ 	local hurt = self:_hurtFraction()
+ 	local span = PLACEMENT.MaxItemsPerSection - PLACEMENT.MinItemsPerSection
+ 	local least = math.floor(PLACEMENT.MinItemsPerSection + span * hurt + 0.5)
+-	local wanted = random:NextInteger(least, PLACEMENT.MaxItemsPerSection)
++	local supplies = HardnessConfig.current().supplies
++	local function share(items: number): number
++		return math.max(math.floor(items * supplies + 0.5), 1)
++	end
++	local wanted = share(random:NextInteger(least, PLACEMENT.MaxItemsPerSection))
++	local kitFirst = GameModeConfig.Alone.Medkit and isSolo() and not medkitLies()
+ 	local count = math.min(wanted, #pads)
+ 	local placed = 0
+ 	local failed = 0
+@@ -636,6 +672,9 @@
+ 		local slot = if typeof(declared) == "string" and Enums.Slot[declared]
+ 			then declared
+ 			else self:_rollSlot(hurt)
++		if kitFirst and index == 1 then
++			slot = Enums.Slot.Health
++		end
+ 
+ 		--[[ A hand-authored pad that names a weapon slot is redirected too. The
+ 		     designer meant it, but "no guns on the floor" is a rule about the
+@@ -664,8 +703,8 @@
+ 
+ 	if detail then
+ 		detail.rolled = wanted
+-		detail.rolledFrom = least
+-		detail.rolledTo = PLACEMENT.MaxItemsPerSection
++		detail.rolledFrom = share(least)
++		detail.rolledTo = share(PLACEMENT.MaxItemsPerSection)
+ 		detail.placed = placed
+ 		detail.failed = failed
+ 	end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/server/Director/SleeperService.lua hardness/tree/src/server/Director/SleeperService.lua
+--- base/src/server/Director/SleeperService.lua	2026-12-28 04:15:40.000000000 +0000
++++ hardness/tree/src/server/Director/SleeperService.lua	2026-12-28 04:26:08.156386021 +0000
+@@ -61,6 +61,7 @@
+ local Enums = require(Shared.Enums)
+ local EventConfig = require(Shared.Config.EventConfig)
+ local GameModeConfig = require(Shared.Config.GameModeConfig)
++local HardnessConfig = require(Shared.Config.HardnessConfig)
+ local InfectedConfig = require(Shared.Config.InfectedConfig)
+ local MapConfig = require(Shared.Config.MapConfig)
+ local ModifierConfig = require(Shared.Config.ModifierConfig)
+@@ -327,7 +328,10 @@
+ 		else 4
+ 	local crew = GameModeConfig.headcountRow(roster)
+ 	local wanted = random:NextInteger(CONFIG.NestSizeMin, CONFIG.NestSizeMax)
+-	local size = math.max(math.floor(wanted * crew.population + 0.5), CONFIG.NestSizeFloor)
++	local size = math.max(
++		math.floor(wanted * crew.population * HardnessConfig.current().populationScale + 0.5),
++		CONFIG.NestSizeFloor
++	)
+ 
+ 	local definition = InfectedConfig.get(COMMON)
+ 	local ceiling = if definition
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/server/Director/WaveShape.lua hardness/tree/src/server/Director/WaveShape.lua
+--- base/src/server/Director/WaveShape.lua	2026-12-28 04:15:40.000000000 +0000
++++ hardness/tree/src/server/Director/WaveShape.lua	2026-12-28 04:26:08.156028045 +0000
+@@ -43,6 +43,7 @@
+ local DirectorConfig = require(Shared.Config.DirectorConfig)
+ local Enums = require(Shared.Enums)
+ local GameModeConfig = require(Shared.Config.GameModeConfig)
++local HardnessConfig = require(Shared.Config.HardnessConfig)
+ local InfectedConfig = require(Shared.Config.InfectedConfig)
+ local RaycastUtil = require(Shared.Util.RaycastUtil)
+ local Registry = require(Shared.Util.Registry)
+@@ -52,6 +53,7 @@
+ local SpawnVolume = require(script.Parent.SpawnVolume)
+ 
+ local SHAPE = DirectorConfig.WaveShape
++local ALONE = GameModeConfig.Alone
+ local SPAWNING = DirectorConfig.Spawning
+ local STATE = Enums.PacingState
+ local COMMON = Enums.Infected.Common
+@@ -96,6 +98,9 @@
+ 	lied: boolean, -- and there has been one like that
+ 	called: boolean, -- somebody made a noise: the wall comes now
+ 	lie: boolean, -- and it is to be a false alarm (TestSwitches)
++	alone: boolean, -- it is for one player with nobody beside him
++	oneSide: boolean, -- and one of his first: all of it comes from one side (GameModeConfig.Alone)
++	behind: boolean, -- the wall that is coming now was sent round the back
+ }
+ 
+ -- ── how many ────────────────────────────────────────────────────────────────
+@@ -232,6 +237,19 @@
+ 	return best
+ end
+ 
++-- Whether a place is on the side the howl came from. Every place is, where nobody knows of a side.
++local function isOnSide(director: any, shape: Shape, at: Vector3): boolean
++	local centre = director:getTeamCentre()
++	return shape.side == nil or centre == nil or (at - centre):Dot(shape.side) > 0
++end
++
++--[[ Another place for the wall that is out already. chooseSpot takes the one most on that side, and that can still be
++     another street; for somebody alone in his first waves there is then none, and the wall stays where it is. ]]
++local function otherSpot(director: any, shape: Shape): Vector3?
++	local other = chooseSpot(director, shape, false)
++	return if other and shape.oneSide and not isOnSide(director, shape, other) then nil else other
++end
++
+ --[[
+ 	Whether anybody can walk from there, asked while the howl is still in the air: a wall that comes out of one place is
+ 	lost whole when that place is a yard with no gate, where the drip lost one body. A place with no way to the team is
+@@ -261,7 +279,7 @@
+ 			return
+ 		end
+ 		if path.Status ~= Enum.PathStatus.Success and tries < SHAPE.WayTries then
+-			local other = chooseSpot(director, shape, false)
++			local other = otherSpot(director, shape)
+ 			if other then
+ 				shape.spot = other
+ 				askTheWay(director, shape, tries + 1)
+@@ -330,6 +348,11 @@
+ 	local quiet = if own.stalk
+ 		then own.stalk
+ 		else random:NextNumber(SHAPE.StalkMin, if walls > 1 then SHAPE.StalkMid else SHAPE.StalkMax)
++	local alone = headcount == 1
++	local oneSide = alone and wave <= ALONE.Early and not finale
++	if alone and not finale and not own.stalk then
++		quiet += ALONE.Quiet
++	end
+ 	return {
+ 		wave = wave,
+ 		step = "Stalk",
+@@ -344,7 +367,7 @@
+ 		planned = walls,
+ 		sent = 0,
+ 		stalk = if called then 0 else quiet,
+-		walkers = if own.stalk then 0 else SHAPE.Walkers,
++		walkers = if own.stalk or oneSide then 0 else SHAPE.Walkers,
+ 		ease = 1,
+ 		due = 0,
+ 		most = 0,
+@@ -356,6 +379,9 @@
+ 		lied = false,
+ 		called = called,
+ 		lie = false,
++		alone = alone,
++		oneSide = oneSide,
++		behind = false,
+ 	}
+ end
+ 
+@@ -389,7 +415,12 @@
+ 	if not behind then
+ 		local temperament = Registry.find("DirectorTemperament")
+ 		behind = temperament ~= nil and temperament:shouldFlank()
++		-- Nobody is there to have seen it: from in front in his first waves, and half as often from behind after them.
++		if behind and shape.alone and (shape.oneSide or random:NextNumber() >= ALONE.Behind) then
++			behind = false
++		end
+ 	end
++	shape.behind = behind
+ 	shape.side = nil
+ 	shape.spot = chooseSpot(director, shape, behind)
+ 	shape.missed = 0
+@@ -414,7 +445,10 @@
+ 	local infected, sleepers = Registry.find("InfectedService"), Registry.find("SleeperService")
+ 	if infected and sleepers then
+ 		for _, model in infected:getAlive(COMMON) do
+-			if not infected:isDormant(model) then
++			if
++				not infected:isDormant(model)
++				and (not shape.oneSide or isOnSide(director, shape, model:GetPivot().Position))
++			then
+ 				sleepers:hunt(model)
+ 			end
+ 		end
+@@ -550,13 +584,21 @@
+ 	--[[ No more at once than the wave allows, with a little on top: this is the moment the rest of the wave was
+ 	     kept quiet for. ]]
+ 	local headcount = math.clamp(director:getWaveBudget().headcount or 4, 1, #SHAPE.MostUp)
++	-- As many as that headcount can turn round for, by how hard the round is (HardnessConfig).
++	local hard = HardnessConfig.current().populationScale
++	local mostUp = if shape.behind and shape.alone then ALONE.MostBehind else SHAPE.MostUp[headcount]
+ 	local room = math.min(
+ 		math.ceil(director:_populationTarget() * (shape.row.room or SHAPE.Room)),
+-		SHAPE.MostUp[headcount],
++		math.floor(mostUp * hard + 0.5),
+ 		COMMON_CEILING
+ 	) - up - queued
+ 	local alone = headcount == 1
+-	for _ = 1, math.min(if alone then SHAPE.BatchAlone else SHAPE.Batch, shape.due - queued, room) do
++	local batch = if alone then SHAPE.BatchAlone else SHAPE.Batch
++	-- With no place for this wall the first one says where it is, and the others come after him (placed).
++	if shape.oneSide and not shape.spot then
++		batch = 1 - queued
++	end
++	for _ = 1, math.min(batch, shape.due - queued, room) do
+ 		if not director:_enqueue(POPULATION, COMMON, shape.spot, SHAPE.WallWide) then
+ 			break
+ 		end
+@@ -572,7 +614,7 @@
+ 		if shape.missed >= SHAPE.MissedMost and shape.spot then
+ 			-- They have walked round to where they can see it. Another one on that side, if there is one.
+ 			shape.missed = 0
+-			shape.spot = chooseSpot(director, shape, false)
++			shape.spot = otherSpot(director, shape) or (if shape.oneSide then shape.spot else nil)
+ 		end
+ 		return
+ 	end
+@@ -580,6 +622,13 @@
+ 	shape.sent += 1
+ 	if shape.step == "Surge" then
+ 		shape.due -= 1
++		if shape.oneSide and not shape.spot then
++			local at = model:GetPivot().Position
++			local centre = director:getTeamCentre()
++			local way = if centre then (at - centre) * Vector3.new(1, 0, 1) else Vector3.zero
++			shape.spot = at
++			shape.side = if way.Magnitude > 1 then way.Unit else nil
++		end
+ 		local sleepers = Registry.find("SleeperService")
+ 		if sleepers then
+ 			sleepers:hunt(model)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/server/Economy/EconomyService.lua hardness/tree/src/server/Economy/EconomyService.lua
+--- base/src/server/Economy/EconomyService.lua	2026-12-28 04:15:40.000000000 +0000
++++ hardness/tree/src/server/Economy/EconomyService.lua	2026-12-28 04:28:35.775435425 +0000
+@@ -48,6 +48,8 @@
+ local Rivals = require(Shared.Util.Rivals)
+ local Trove = require(Shared.Util.Trove)
+ 
++local NightPay = require(script.Parent.NightPay)
++
+ local GA = Attributes.Game
+ 
+ --[[ How often one client may attempt a purchase. See the handler: every refusal
+@@ -226,7 +228,16 @@
+ 	if campaign and typeof(campaign.leftNobodyBehind) == "function" and campaign:leftNobodyBehind() then
+ 		total += EconomyConfig.TeamBonus
+ 	end
+-	pay(player, total, "bonus")
++	--[[ And how hard it was: a won round's bonus is worth more on HARD and DEVIL and a little less on EASY.
++	     `night` is on the card by itself, and its Scrip is ProgressionService's to pay. ]]
++	local night = NightPay.of(player, won)
++	local extra = if won then NightPay.extra(night, EconomyConfig.VictoryBonus) else 0
++	total += extra
++	local missing = total - pay(player, total, "bonus")
++	if missing > 0 and extra > 0 then
++		-- What the round's ceiling took is not said to have been paid.
++		extra = math.max(extra - missing, 0)
++	end
+ 
+ 	Remotes.Event.RoundPayout:FireClient(player, {
+ 		kills = entry.kills,
+@@ -239,6 +250,7 @@
+ 		victory = won,
+ 		total = earnedThisRound(entry),
+ 		balance = if profiles then profiles:getDollars(player) else 0,
++		night = if night then { hardness = night.hardness, extra = extra, scrip = night.scrip } else nil,
+ 	})
+ 
+ 	--[[ Written out now rather than at the next autosave. A player who
+@@ -466,6 +478,7 @@
+ 				if index <= 1 then
+ 					resetRound()
+ 				end
++				NightPay.wave(index)
+ 				markPresent()
+ 			end))
+ 		end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/server/Economy/NightPay.lua hardness/tree/src/server/Economy/NightPay.lua
+--- base/src/server/Economy/NightPay.lua	1970-01-01 00:00:00.000000000 +0000
++++ hardness/tree/src/server/Economy/NightPay.lua	2026-12-28 04:28:35.747866789 +0000
+@@ -0,0 +1,89 @@
++--!strict
++--[[
++	NightPay — what a round was worth for how hard it was (Config/HardnessConfig, `win` and `scrip`).
++
++	One answer for both who pay: EconomyService, whose Dollars it multiplies, and ProgressionService, whose XP it
++	multiplies and who pays the Scrip. Each of them asks once, in its own answer to a round's end.
++
++	── WHO GETS IT ─────────────────────────────────────────────────────────────
++	Nobody for a round that was lost, whatever it was. For one that was won, everybody who is alive at its end, on
++	their feet or on the floor, or who got away on the helicopter: it is the pay for having lived through it. Whoever
++	is dead then has the win everybody has always had.
++
++	And only somebody who was there for it (HardnessConfig.Stay): in the round for at least that share of its waves.
++	A door that is open in the last break before the last wave would else be the best paid minute in the game. Nobody
++	loses anything by that: a late arrival is paid the whole of a won round, as before. Counted by UserId, wave by
++	wave, so that a dropped connection costs the waves that were missed and no more.
++
++	EASY pays a win a little less, and that goes for everybody who won, dead or alive, or dying would pay.
++]]
++
++local Players = game:GetService("Players")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local Workspace = game:GetService("Workspace")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local Attributes = require(Shared.Net.Attributes)
++local Enums = require(Shared.Enums)
++local HardnessConfig = require(Shared.Config.HardnessConfig)
++local Registry = require(Shared.Util.Registry)
++
++local NightPay = {}
++
++export type Pay = { hardness: string, win: number, scrip: number }
++
++-- How many waves of this round have begun, and with how many of them each player was in it.
++local waves = 0
++local there: { [number]: number } = {}
++
++local function stateOf(player: Player): any
++	return player:GetAttribute(Attributes.Player.State)
++end
++
++--[[ A wave begins. The first one is where a round does. EconomyService, which hears of every wave, passes it on: dead
++     counts as in it, and only whoever has no part in the round at all does not. ]]
++function NightPay.wave(index: number)
++	if index <= 1 then
++		waves = 0
++		table.clear(there)
++	end
++	waves += 1
++	for _, player in Players:GetPlayers() do
++		local state = stateOf(player)
++		if state ~= nil and state ~= Enums.SurvivorState.Spectating then
++			there[player.UserId] = (there[player.UserId] or 0) + 1
++		end
++	end
++end
++
++local function livedThroughIt(player: Player): boolean
++	if waves == 0 or (there[player.UserId] or 0) < waves * HardnessConfig.Stay then
++		return false
++	end
++	local campaign: any = Registry.find("CampaignService")
++	if campaign and typeof(campaign.hasEscaped) == "function" and campaign:hasEscaped(player) == true then
++		return true
++	end
++	local state = stateOf(player)
++	return state ~= nil and state ~= Enums.SurvivorState.Dead and state ~= Enums.SurvivorState.Spectating
++end
++
++-- What this round's difficulty does to one player's pay, `won` being their own result. Nil in a mode that has none.
++function NightPay.of(player: Player, won: boolean): Pay?
++	local mode = Workspace:GetAttribute(Attributes.Game.Mode)
++	if not HardnessConfig.Enabled or typeof(mode) ~= "string" or not HardnessConfig.Modes[mode] then
++		return nil
++	end
++	local row = HardnessConfig.current()
++	if won and (row.win <= 1 or livedThroughIt(player)) then
++		return { hardness = row.id, win = row.win, scrip = row.scrip }
++	end
++	return { hardness = row.id, win = 1, scrip = 0 }
++end
++
++-- What is paid on top of a win worth `worth`, in whole Dollars or XP. Under 0 on EASY.
++function NightPay.extra(pay: Pay?, worth: number): number
++	return if pay then math.floor(worth * pay.win + 0.5) - worth else 0
++end
++
++return table.freeze(NightPay)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/server/Economy/ProgressionService.lua hardness/tree/src/server/Economy/ProgressionService.lua
+--- base/src/server/Economy/ProgressionService.lua	2026-12-28 04:15:40.000000000 +0000
++++ hardness/tree/src/server/Economy/ProgressionService.lua	2026-12-28 04:28:35.854661496 +0000
+@@ -74,6 +74,8 @@
+ local Rivals = require(Shared.Util.Rivals)
+ local Trove = require(Shared.Util.Trove)
+ 
++local NightPay = require(script.Parent.NightPay)
++
+ local GA = Attributes.Game
+ local XP = ProgressionConfig.Xp
+ 
+@@ -608,7 +610,11 @@
+ 	if wally then
+ 		table.insert(bonuses, { id = "wally", xp = XP.Wally })
+ 	end
+-	pay(earned, 0)
++	--[[ And how hard it was. The Scrip goes in with the round's own, and not through a level: it is paid for living
++	     through HARD or DEVIL and for nothing else. ]]
++	local night = NightPay.of(player, victory)
++	local extra = if victory then NightPay.extra(night, XP.Victory) else 0
++	pay(earned + extra, if night then night.scrip else 0)
+ 
+ 	--[[ The orders of the day and the week this round was played under. The sets
+ 	     are read off the profile, not off the clock: see the header. ]]
+@@ -693,6 +699,7 @@
+ 			quests = finished,
+ 			weekly = finishedWeekly,
+ 			bonuses = bonuses,
++			night = if night then { hardness = night.hardness, extra = extra, scrip = night.scrip } else nil,
+ 		})
+ 	end
+ end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/server/Events/Events/BonusObjective.lua hardness/tree/src/server/Events/Events/BonusObjective.lua
+--- base/src/server/Events/Events/BonusObjective.lua	2026-12-28 04:15:40.000000000 +0000
++++ hardness/tree/src/server/Events/Events/BonusObjective.lua	2026-12-28 04:26:08.156669465 +0000
+@@ -43,6 +43,7 @@
+ local Enums = require(Shared.Enums)
+ local EventConfig = require(Shared.Config.EventConfig)
+ local GameModeConfig = require(Shared.Config.GameModeConfig)
++local HardnessConfig = require(Shared.Config.HardnessConfig)
+ local ProgressionConfig = require(Shared.Config.ProgressionConfig)
+ local Registry = require(Shared.Util.Registry)
+ local Remotes = require(Shared.Net.Remotes)
+@@ -94,7 +95,9 @@
+ 	local team = if survivors and typeof(survivors.getRosterCount) == "function"
+ 		then survivors:getRosterCount()
+ 		else 1
+-	return math.max(math.floor(goal.full * GameModeConfig.headcountRow(team).population + 0.5), 1)
++	-- And by how many of them there are at all, on EASY and on DEVIL (HardnessConfig).
++	local hard = HardnessConfig.current().populationScale
++	return math.max(math.floor(goal.full * GameModeConfig.headcountRow(team).population * hard + 0.5), 1)
+ end
+ 
+ --[[ Whether this player is one of the people doing it: in the round, whatever
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/server/Events/RandomEventDirector.lua hardness/tree/src/server/Events/RandomEventDirector.lua
+--- base/src/server/Events/RandomEventDirector.lua	2026-12-28 04:15:40.000000000 +0000
++++ hardness/tree/src/server/Events/RandomEventDirector.lua	2026-12-28 04:26:08.157028294 +0000
+@@ -285,6 +285,11 @@
+ 
+ 	-- Asked again by the ones that wait, when their moment has come.
+ 	if definition.intensity >= FRIGHTS.Intensity then
++		-- Somebody alone has his first waves to himself: what comes in them comes from one side.
++		local director = Registry.find("DirectorService")
++		if wave <= GameModeConfig.Alone.Early and director and director:isAlone() then
++			return false
++		end
+ 		if now - lastFrightAt < FRIGHTS.Apart or not Moment.isCalmEnough(now) then
+ 			return false
+ 		end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/server/Infected/InfectedService.lua hardness/tree/src/server/Infected/InfectedService.lua
+--- base/src/server/Infected/InfectedService.lua	2026-12-28 04:15:40.000000000 +0000
++++ hardness/tree/src/server/Infected/InfectedService.lua	2026-12-28 04:26:38.998966992 +0000
+@@ -67,6 +67,7 @@
+ local GameConfig = require(Shared.Config.GameConfig)
+ local GameModeConfig = require(Shared.Config.GameModeConfig)
+ local GoreConfig = require(Shared.Config.GoreConfig)
++local HardnessConfig = require(Shared.Config.HardnessConfig)
+ local HitFeelConfig = require(Shared.Config.HitFeelConfig)
+ local InfectedConfig = require(Shared.Config.InfectedConfig)
+ local ModifierConfig = require(Shared.Config.ModifierConfig)
+@@ -555,8 +556,14 @@
+ 	end
+ 	if definition.isSpecial and not definition.isBoss then
+ 		local mode = Workspace:GetAttribute(Attributes.Game.Mode)
+-		health =
+-			math.floor(health * GameModeConfig.specialHealth(roster, mode) * TeamForm.special("Health") + 0.5)
++		-- By how many play, by how well they shoot, and by how hard the round was voted to be.
++		health = math.floor(
++			health
++					* GameModeConfig.specialHealth(roster, mode)
++					* TeamForm.special("Health")
++					* HardnessConfig.current().specialHealth
++				+ 0.5
++		)
+ 	end
+ 	if definition.isBoss then
+ 		--[[ An ordinary Tank has a column of his own there (GameModeConfig.bossScale says when he does
+@@ -568,7 +575,7 @@
+ 			if elite then elite.id else nil,
+ 			(self._countByKind[kind] or 0) == 0,
+ 			if InfectedConfig.PeakBosses[kind] then TeamForm.now() else 1
+-		)
++		) * HardnessConfig.current().bossHealth
+ 		if kind == Enums.Infected.Tank then
+ 			scale *= tankShare()
+ 		end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/server/Round/DifficultyVoteService.lua hardness/tree/src/server/Round/DifficultyVoteService.lua
+--- base/src/server/Round/DifficultyVoteService.lua	1970-01-01 00:00:00.000000000 +0000
++++ hardness/tree/src/server/Round/DifficultyVoteService.lua	2026-12-28 04:28:35.862661497 +0000
+@@ -0,0 +1,500 @@
++--!nonstrict
++--[[
++	DifficultyVoteService — the vote on how hard the round is to be: EASY, MEDIUM, HARD or DEVIL.
++
++	Held once the map is known and before the round starts, in Classic and Campaign (HardnessConfig.Modes).
++	MapVoteService calls `begin` with its result, whichever way it came to one: the vote under the lobby's
++	countdown, the one after a won round, or a server with a single map, where nobody was asked anything.
++	What comes of it is spent by RoundService as the round starts (`consume`), which writes it where
++	everything reads it, and it holds until that round is over.
++
++	── WHO IS ASKED ────────────────────────────────────────────────────────────
++	Whoever is in the match (LeftMatch is not set). The card goes to every screen, as the map's does, and a
++	vote from the menu is an answer to "are you playing?" as well: it counts its voter in where there is a
++	countdown to join (MapVoteService:countIn), and is counted from the moment they are in. Somebody who only
++	reads the menu is not waited for.
++
++	── WHAT COMES OF IT ────────────────────────────────────────────────────────
++	  most votes     and a TIE GOES TO THE EASIER ONE: nobody is put into DEVIL by half a team.
++	  nobody voted   MEDIUM; or EASY where nobody has got past HardnessConfig.Newcomers.
++	  alone          the first press settles it. There is nobody to wait for.
++	  settled        no vote that is still out could change it: what is left is HardnessConfig.Vote.Settled
++	                 seconds, and somebody joining, who might change it, gets the rest of the time back.
++
++	── THE LOBBY'S COUNTDOWN ───────────────────────────────────────────────────
++	Twenty seconds, eight with a full server, and the map vote may use up all of them. So the lobby does not
++	start a round while this is open, nor before its winner has been read (MatchmakingService asks `holds`),
++	and the time it tells the screens is the time it will really start (`heldUntil`). It is the same clock
++	otherwise: a vote that is over before the countdown is costs nobody a second, and in VERSUS and EVERY MAN
++	FOR THEMSELVES, which have none, nothing waits for anything.
++
++	A lobby whose mode is flipped to one of those closes the vote, and one that is flipped back opens it
++	again with what had been said, for what is left of LONGEST. Without that, two people changing their minds
++	could hold a third one in the menu for as long as they liked.
++
++	After a won round it is held behind the map vote, over the results and into the countdown that follows
++	them. That countdown has the time for it (scripts/audit.py adds it up), so nobody waits longer for the
++	next round than before.
++]]
++
++local Players = game:GetService("Players")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local RunService = game:GetService("RunService")
++local Workspace = game:GetService("Workspace")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local Attributes = require(Shared.Net.Attributes)
++local Enums = require(Shared.Enums)
++local HardnessConfig = require(Shared.Config.HardnessConfig)
++local MapConfig = require(Shared.Config.MapConfig)
++local Registry = require(Shared.Util.Registry)
++local Remotes = require(Shared.Net.Remotes)
++local Trove = require(Shared.Util.Trove)
++
++local VOTE = HardnessConfig.Vote
++local STATE = Enums.RoundState
++
++local TICK_INTERVAL = 0.25
++
++-- The most this can be open for one round, however often it is closed and opened again, and the least it opens for.
++local LONGEST = 30
++local SHORTEST = 3
++
++--[[ How often one player may vote. Each accepted vote goes out to everybody, and alternating between two of them is
++     never the same vote twice (MapVoteService has the same). ]]
++local CAST_COOLDOWN = 0.35
++
++local DifficultyVoteService = {}
++
++local serviceTrove = Trove.new()
++
++local votes: { [Player]: string } = {}
++local active = false
++local endsAt = 0 -- when it closes, as things stand
++local fullEndsAt = 0 -- and when it closes at the latest
++local openedAt = 0
++local spent = 0 -- seconds it has been open for this round, before this time
++local decided: string? = nil
++local decidedByVote = false -- somebody voted for it
++local shownUntil = 0
++local sent = "" -- what the screens were last told, so that they are told when it changes
++local accumulator = 0
++
++-- What Studio's Hard switch asked for, until a round has had it (TestSwitches).
++local wanted: string? = nil
++
++local RANK: { [string]: number } = {}
++for index, id in HardnessConfig.Order do
++	RANK[id] = index
++end
++
++local function serverNow(): number
++	return Workspace:GetServerTimeNow()
++end
++
++local function roundState(): string
++	local round = Registry.find("RoundService")
++	return if round then round:getState() else STATE.Lobby
++end
++
++--[[ Whether the round that comes next has a difficulty to vote on. The second value is whether that is known: not
++     while nobody has picked a mode. ]]
++local function asks(): (boolean, boolean)
++	if not HardnessConfig.Enabled then
++		return false, true
++	end
++	local maps = Registry.find("MapVoteService")
++	if not maps then
++		return false, false
++	end
++	local mode, settled = maps:getUpcomingMode()
++	return HardnessConfig.Modes[mode] == true, settled
++end
++
++local function voters(): { Player }
++	local out = {}
++	for _, player in Players:GetPlayers() do
++		if player:GetAttribute(Attributes.Player.LeftMatch) ~= true then
++			table.insert(out, player)
++		end
++	end
++	return out
++end
++
++local function tally(asked: { Player }): ({ [string]: number }, number)
++	local counts, cast = {}, 0
++	for _, id in HardnessConfig.Order do
++		counts[id] = 0
++	end
++	for _, player in asked do
++		local id = votes[player]
++		if id then
++			counts[id] += 1
++			cast += 1
++		end
++	end
++	return counts, cast
++end
++
++-- The easier one of those with the most votes, from the easiest up, so that only MORE votes move it.
++local function leading(counts: { [string]: number }): string
++	local best = HardnessConfig.Order[1]
++	for _, id in HardnessConfig.Order do
++		if counts[id] > counts[best] then
++			best = id
++		end
++	end
++	return best
++end
++
++--[[ What a round is that nobody voted on. A level that has not arrived yet is not taken for a beginner's: whoever has
++     played for weeks and whose profile is late should not find himself on EASY. ]]
++local function unsaid(asked: { Player }): string
++	local beginners = 0
++	for _, player in asked do
++		local level = player:GetAttribute(Attributes.Player.Level)
++		if typeof(level) == "number" and level <= HardnessConfig.Newcomers then
++			beginners += 1
++		end
++	end
++	return if #asked > 0 and beginners == #asked then "Easy" else HardnessConfig.Default
++end
++
++local function resolve(): (string, boolean)
++	local asked = voters()
++	local counts, cast = tally(asked)
++	if cast == 0 then
++		return unsaid(asked), false
++	end
++	return leading(counts), true
++end
++
++--[[ Whether no vote that is still out could change it: not even if every one of them went to the same other one, or
++     only as many as make a tie with an easier one. ]]
++local function isSettled(asked: { Player }): boolean
++	local counts, cast = tally(asked)
++	if cast == 0 then
++		return false
++	end
++	local out = #asked - cast
++	local best = leading(counts)
++	for _, id in HardnessConfig.Order do
++		if id ~= best then
++			local most = counts[id] + out
++			if most > counts[best] or (most == counts[best] and RANK[id] < RANK[best]) then
++				return false
++			end
++		end
++	end
++	return true
++end
++
++-- ── telling the screens ─────────────────────────────────────────────────────
++
++local function payload(winner: string?): any
++	local asked = voters()
++	local list = {}
++	for _, player in asked do
++		if votes[player] then
++			table.insert(list, { userId = player.UserId, id = votes[player] })
++		end
++	end
++	return {
++		open = active,
++		endsAt = if active then endsAt else 0,
++		votes = list,
++		voters = #asked,
++		alone = #asked == 1,
++		winner = winner,
++	}
++end
++
++-- What the screens show, as one string, so that a tick can tell whether it is still what they were told.
++local function signature(state: any): string
++	local out = { tostring(state.open), string.format("%.2f", state.endsAt), tostring(state.voters) }
++	for _, vote in state.votes do
++		table.insert(out, vote.userId .. ":" .. vote.id)
++	end
++	return table.concat(out, " ")
++end
++
++local function broadcast(winner: string?)
++	local state = payload(winner)
++	sent = signature(state)
++	Remotes.Event.DifficultyVoteState:FireAllClients(state)
++end
++
++-- ── opening and closing ─────────────────────────────────────────────────────
++
++-- Closed with nothing decided: the round that comes has none of this.
++local function close()
++	if active then
++		spent += serverNow() - openedAt
++		active = false
++		broadcast(nil)
++	end
++end
++
++-- Nothing of what was said counts for the round that comes.
++local function forget()
++	close()
++	table.clear(votes)
++	decided, decidedByVote = nil, false
++	shownUntil, spent = 0, 0
++end
++
++local function finish()
++	if active then
++		spent += serverNow() - openedAt
++	end
++	decided, decidedByVote = resolve()
++	active = false
++	shownUntil = serverNow() + VOTE.Show
++	broadcast(decided)
++end
++
++--[[ Looks at who is here and what they have said, moves the end to where it belongs, and tells the screens if anything
++     of it is new. Whoever is alone has settled it with the first press. ]]
++local function look(moved: boolean?)
++	local asked = voters()
++	if #asked == 1 and votes[asked[1]] then
++		finish()
++		return
++	end
++	if isSettled(asked) then
++		-- A change of mind among those who have all voted gets its two seconds as well.
++		if moved or endsAt == fullEndsAt then
++			endsAt = math.min(serverNow() + VOTE.Settled, fullEndsAt)
++		end
++	else
++		endsAt = fullEndsAt
++	end
++	if signature(payload(nil)) ~= sent then
++		broadcast(nil)
++	end
++end
++
++function DifficultyVoteService:isActive(): boolean
++	return active
++end
++
++--[[ Opens the vote, if the round that comes next has one and it has not been held. MapVoteService calls this the moment
++     the map is known, and it is safe to call at any time. ]]
++function DifficultyVoteService:begin()
++	if active or decided then
++		return
++	end
++	local state = roundState()
++	if state == STATE.Starting or state == STATE.InProgress then
++		return
++	end
++	local wants, settled = asks()
++	if not wants or not settled or #voters() == 0 then
++		return
++	end
++	-- Whoever has gone since the last time it was open has nothing to say any more.
++	for player in votes do
++		if not player.Parent then
++			votes[player] = nil
++		end
++	end
++	local seconds = math.min(VOTE.Seconds, LONGEST - spent)
++	if seconds < SHORTEST then
++		finish()
++		return
++	end
++	active = true
++	openedAt = serverNow()
++	endsAt = openedAt + seconds
++	fullEndsAt = endsAt
++	sent = ""
++	look()
++end
++
++function DifficultyVoteService:cast(player: Player, id: any)
++	if not active or typeof(id) ~= "string" or not HardnessConfig.get(id) or votes[player] == id then
++		return
++	end
++	votes[player] = id
++	local maps = Registry.find("MapVoteService")
++	if maps then
++		maps:countIn(player)
++	end
++	-- It may have been closed by that: the mode this player is counted in for can be the one that tips the lobby.
++	if active then
++		look(true)
++	end
++end
++
++--[[ What the round that starts now is to be, and the end of all that was said for it. Asked by RoundService once it
++     knows the mode. A vote that is still open is taken as it stands: somebody forced the round to start. ]]
++function DifficultyVoteService:consume(): string
++	if not (asks()) then
++		forget()
++		return HardnessConfig.Default
++	end
++	local id = decided
++	if active or not id then
++		id = resolve()
++	end
++	if wanted then
++		id, wanted = wanted, nil
++	end
++	if active then
++		active = false
++		broadcast(id)
++	end
++	forget()
++	return id :: string
++end
++
++-- ── the lobby's clock ───────────────────────────────────────────────────────
++
++--[[ Whether the round has to wait, asked by MatchmakingService when its countdown is over. A map vote that is still
++     open then ends as the round's start would have ended it, and this one follows it. ]]
++function DifficultyVoteService:holds(mode: string): boolean
++	if not HardnessConfig.Modes[mode] or not (asks()) then
++		return false
++	end
++	if not active and not decided then
++		local maps = Registry.find("MapVoteService")
++		if maps and maps:isActive() then
++			maps:finishNow()
++		end
++		self:begin()
++	end
++	return active or serverNow() < shownUntil
++end
++
++--[[ When a round of `mode` can start at the earliest, as far as this is concerned, for a countdown that ends at `at`:
++     what the clock on the screens has to say. 0 when nothing is waited for. While the map is still being voted on, it is
++     what this will take after it. ]]
++function DifficultyVoteService:heldUntil(mode: string, at: number): number
++	if not HardnessConfig.Modes[mode] or not (asks()) then
++		return 0
++	end
++	if active then
++		return endsAt + VOTE.Show
++	elseif decided then
++		return shownUntil
++	end
++	local maps = Registry.find("MapVoteService")
++	if maps and maps:isActive() then
++		return math.min(maps:getEndsAt(), at)
++			+ math.min(VOTE.Seconds, math.max(LONGEST - spent, 0))
++			+ VOTE.Show
++	end
++	return 0
++end
++
++-- ── Studio ──────────────────────────────────────────────────────────────────
++
++--[[ The next round that has a difficulty has this one, whatever is voted (TestSwitches, Hard), or is asked again with
++     nil. Studio only. ]]
++function DifficultyVoteService:want(id: string?): boolean
++	if not RunService:IsStudio() or (id ~= nil and not HardnessConfig.get(id)) then
++		return false
++	end
++	wanted = id
++	return true
++end
++
++-- ── the clock ───────────────────────────────────────────────────────────────
++
++-- Whether the map of the next round is known, or will not be asked about.
++local function mapIsKnown(): boolean
++	local maps = Registry.find("MapVoteService")
++	if not maps then
++		return true
++	end
++	return not maps:isActive() and (maps:hasDecided() or not MapConfig.Vote.OnFreshServer)
++end
++
++function DifficultyVoteService:_step()
++	local state = roundState()
++	if state == STATE.Starting or state == STATE.InProgress then
++		return
++	end
++	local wants, settled = asks()
++	local lobby = state == STATE.Lobby
++
++	if lobby and not settled then
++		-- Nobody is going into a round any more, and the next ones who are have not been asked.
++		if active or decided or spent > 0 or next(votes) then
++			forget()
++		end
++		return
++	end
++	if active then
++		if not wants or #voters() == 0 then
++			close()
++		elseif serverNow() >= endsAt then
++			finish()
++		else
++			look()
++		end
++		return
++	end
++	if not lobby or not wants then
++		return
++	end
++	if decided then
++		--[[ Everybody who voted for it has gone, and somebody who did not is still here. They are asked, or a stranger
++		     would meet the DEVIL of a team that has left. ]]
++		local asked = voters()
++		local _, cast = tally(asked)
++		if decidedByVote and cast == 0 and #asked > 0 then
++			decided, decidedByVote = nil, false
++		else
++			return
++		end
++	end
++	--[[ The lobby was flipped to a mode that has this after the map had been chosen, or no map is voted on here. With the
++	     countdown that is running, as the map's own vote: before there is one nobody is going anywhere. ]]
++	if mapIsKnown() then
++		self:begin()
++	end
++end
++
++-- ── lifecycle ───────────────────────────────────────────────────────────────
++
++function DifficultyVoteService:init()
++	if not HardnessConfig.Enabled then
++		return
++	end
++	local lastCastAt: { [Player]: number } = setmetatable({}, { __mode = "k" }) :: any
++	serviceTrove:connect(Remotes.Event.CastDifficultyVote.OnServerEvent, function(player: Player, id: any)
++		local now = os.clock()
++		if lastCastAt[player] and now - lastCastAt[player] < CAST_COOLDOWN then
++			return
++		end
++		lastCastAt[player] = now
++		self:cast(player, id)
++	end)
++	-- Whoever joins while it is open sees the same card as everybody else.
++	serviceTrove:connect(Players.PlayerAdded, function(player: Player)
++		if active then
++			Remotes.Event.DifficultyVoteState:FireClient(player, payload(nil))
++		end
++	end)
++	-- (The step sees that they are gone, and tells the others.)
++	serviceTrove:connect(Players.PlayerRemoving, function(player: Player)
++		votes[player] = nil
++	end)
++	serviceTrove:connect(RunService.Heartbeat, function(delta: number)
++		accumulator += delta
++		if accumulator < TICK_INTERVAL then
++			return
++		end
++		accumulator = 0
++		self:_step()
++	end)
++end
++
++function DifficultyVoteService:destroy()
++	serviceTrove:destroy()
++end
++
++Registry.register("DifficultyVoteService", DifficultyVoteService)
++
++return DifficultyVoteService
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/server/Round/MapVoteService.lua hardness/tree/src/server/Round/MapVoteService.lua
+--- base/src/server/Round/MapVoteService.lua	2026-12-28 04:15:40.000000000 +0000
++++ hardness/tree/src/server/Round/MapVoteService.lua	2026-12-28 04:28:12.034109970 +0000
+@@ -256,6 +256,16 @@
+ 	return decided
+ end
+ 
++-- When the open vote closes, as things stand.
++function MapVoteService:getEndsAt(): number
++	return endsAt
++end
++
++-- The mode of the round that comes next, and whether that is settled (upcomingMode). DifficultyVoteService asks as well.
++function MapVoteService:getUpcomingMode(): (string, boolean)
++	return upcomingMode()
++end
++
+ --[[ `mode` is the mode of the round being voted for; nil works it out (see
+      upcomingMode), which is what RoundService and the idle vote both pass. The
+      options are only the maps that mode may use (MapConfig.allowsMode), which
+@@ -347,6 +357,15 @@
+ 	task.spawn(matchmaking.requestMode, matchmaking, player, lobby.mode)
+ end
+ 
++-- Somebody has voted, for a map or for how hard it is to be, and with that has said that they are playing.
++function MapVoteService:countIn(player: Player)
++	local matchmaking = Registry.find("MatchmakingService")
++	if matchmaking then
++		matchmaking:cameBack(player)
++	end
++	joinCountdown(player)
++end
++
+ function MapVoteService:cast(player: Player, mapId: string)
+ 	if not active then
+ 		return
+@@ -361,11 +380,7 @@
+ 		return
+ 	end
+ 	votes[player] = mapId
+-	local matchmaking = Registry.find("MatchmakingService")
+-	if matchmaking then
+-		matchmaking:cameBack(player)
+-	end
+-	joinCountdown(player)
++	self:countIn(player)
+ 	--[[ Before the broadcast, so the shortened deadline rides out with the tally
+ 	     that caused it rather than one update behind. ]]
+ 	shortenIfSettled()
+@@ -387,6 +402,12 @@
+ 	if mapService then
+ 		mapService:prewarm(winner)
+ 	end
++
++	-- And now that it is known where, how hard (nothing at all in the modes that have no difficulty).
++	local hardness = Registry.find("DifficultyVoteService")
++	if hardness then
++		hardness:begin()
++	end
+ end
+ 
+ --[[ Ends the vote early — used when a round is forced to start before the clock
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/server/Round/MatchmakingService.lua hardness/tree/src/server/Round/MatchmakingService.lua
+--- base/src/server/Round/MatchmakingService.lua	2026-12-28 04:15:40.000000000 +0000
++++ hardness/tree/src/server/Round/MatchmakingService.lua	2026-12-28 04:28:12.035193584 +0000
+@@ -934,11 +934,40 @@
+ 		and (claimedMode ~= EVERYMAN or headsFor(EVERYMAN) >= minPlayersFor(EVERYMAN))
+ end
+ 
++--[[ When the round will start, which is what the screens are told. It is the end of the countdown, but in Classic and
++     Campaign, where the vote on how hard it is to be is held under it and is not cut off (DifficultyVoteService). ]]
++local function startsAt(): number
++	local hardness = Registry.find("DifficultyVoteService")
++	if not hardness or not claimedMode then
++		return countdownEndsAt
++	end
++	local ok, held = pcall(hardness.heldUntil, hardness, claimedMode, countdownEndsAt)
++	if not ok then
++		warnOnce("heldUntil", "DifficultyVoteService:heldUntil threw: " .. tostring(held))
++		return countdownEndsAt
++	end
++	return math.max(countdownEndsAt, held)
++end
++
++--[[ Whether that vote is still in the way of a round whose countdown is over. One that throws is not: a lobby that
++     can never start is worse than a round on MEDIUM. ]]
++local function isHeld(mode: string): boolean
++	local hardness = Registry.find("DifficultyVoteService")
++	if not hardness then
++		return false
++	end
++	local ok, held = pcall(hardness.holds, hardness, mode)
++	if not ok then
++		warnOnce("holds", "DifficultyVoteService:holds threw: " .. tostring(held))
++	end
++	return ok and held == true
++end
++
+ local function countdownSeconds(): number
+ 	if not isCounting() then
+ 		return 0
+ 	end
+-	return math.max(math.ceil(countdownEndsAt - serverNow()), 0)
++	return math.max(math.ceil(startsAt() - serverNow()), 0)
+ end
+ 
+ --[[ Whose pick the lobby is counting down to, for everybody else's menu. Between
+@@ -1014,7 +1043,7 @@
+ 	return {
+ 		mode = mode,
+ 		countdown = countdownSeconds(),
+-		endsAt = if isCounting() then countdownEndsAt else 0,
++		endsAt = if isCounting() then startsAt() else 0,
+ 		-- How many are in the list below it, always: the menu shows the two side by side.
+ 		players = #who,
+ 		starring = who,
+@@ -2278,7 +2307,7 @@
+ 		countdownEndsAt = math.min(countdownEndsAt, now + MM.LobbyCountdownWithFullServer)
+ 	end
+ 
+-	if now >= countdownEndsAt then
++	if now >= countdownEndsAt and not isHeld(mode) then
+ 		beginRound(mode)
+ 	end
+ end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/server/Round/RoundService.lua hardness/tree/src/server/Round/RoundService.lua
+--- base/src/server/Round/RoundService.lua	2026-12-28 04:15:40.000000000 +0000
++++ hardness/tree/src/server/Round/RoundService.lua	2026-12-28 04:28:12.035959528 +0000
+@@ -1573,6 +1573,13 @@
+ 	settleBy = serverNow() + SETUP_LIMIT
+ 	bodiesOut = false
+ 
++	--[[ How hard it is, for the whole of it and for whoever joins it late: what the vote came to, and MEDIUM in
++	     VERSUS and EVERY MAN FOR THEMSELVES. Before anything that is sized by it. ]]
++	local hardness, director = Registry.find("DifficultyVoteService"), Registry.find("DirectorService")
++	if hardness and director then
++		director:setDifficulty(hardness:consume())
++	end
++
+ 	-- A scoreboard showing last round's kills is worse than one showing none.
+ 	local statsService = Registry.find("StatsService")
+ 	if statsService then
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/server/Round/TestSwitches.lua hardness/tree/src/server/Round/TestSwitches.lua
+--- base/src/server/Round/TestSwitches.lua	2026-12-28 04:15:40.000000000 +0000
++++ hardness/tree/src/server/Round/TestSwitches.lua	2026-12-28 04:28:35.930661501 +0000
+@@ -122,6 +122,9 @@
+ 	                on, to find out while playing how strong they ought to be.
+ 	                Guns:70 is weaker by a third, Guns:100 what the game has.
+ 	                Blades, bombs and fire are not touched
++	  Hard:<difficulty>  the next Classic or Campaign round is Easy, Medium, Hard or
++	                Devil, whatever is voted, and only that one; the vote is
++	                held all the same. Hard:off takes it back
+ 	  TankHealth:<percent>  the same for the health of every Tank that comes from
+ 	                now on. One that is up keeps his
+ 
+@@ -160,6 +163,7 @@
+ local CampaignConfig = require(Shared.Config.CampaignConfig)
+ local EnchantConfig = require(Shared.Config.EnchantConfig)
+ local Enums = require(Shared.Enums)
++local HardnessConfig = require(Shared.Config.HardnessConfig)
+ local InfectedConfig = require(Shared.Config.InfectedConfig)
+ local Registry = require(Shared.Util.Registry)
+ local Remotes = require(Shared.Net.Remotes)
+@@ -1286,6 +1290,33 @@
+ 	return "done"
+ end
+ 
++-- ── Hard ────────────────────────────────────────────────────────────────────
++
++-- How hard the next round is to be, without a vote on it (DifficultyVoteService:want).
++local function setHard(value: string, argument: string?): string
++	local vote = Registry.find("DifficultyVoteService")
++	if not vote or not HardnessConfig.Enabled then
++		return refuse(value, "there is no vote on the difficulty here (HardnessConfig.Enabled)")
++	end
++	local asked = string.lower(argument or "")
++	if asked == "off" then
++		vote:want(nil)
++		report(value, "the next round is what it is voted to be")
++		return "done"
++	end
++	for _, id in HardnessConfig.Order do
++		if string.lower(id) == asked then
++			vote:want(id)
++			report(value, "the next Classic or Campaign round is " .. id .. ", whatever is voted")
++			return "done"
++		end
++	end
++	return refuse(
++		value,
++		"it is Hard:<difficulty> or Hard:off, of " .. listed(table.clone(HardnessConfig.Order))
++	)
++end
++
+ -- ── the switch ──────────────────────────────────────────────────────────────
+ 
+ --[[
+@@ -1334,6 +1365,9 @@
+ 	if key == "tankhealth" then
+ 		return setShare(value, "TankHealth", argument)
+ 	end
++	if key == "hard" then
++		return setHard(value, argument)
++	end
+ 	if key == "wall" then
+ 		return callWall(value, argument)
+ 	end
+@@ -1402,7 +1436,7 @@
+ 		value,
+ 		string.format(
+ 			"not a test switch; the values are Book, Book:<%s>, Special, Special:<%s>, Tank, LastLight, Dark, Restock, LootRoom, God (God:on, "
+-				.. "God:off), Calm (Calm:on, Calm:off), Smith (Smith:on, Smith:off), Guns:<percent>, TankHealth:<percent>, Wall (Wall:fake), Crying, Nest, EndRound (EndRound:win, EndRound:wipe), Poses "
++				.. "God:off), Calm (Calm:on, Calm:off), Smith (Smith:on, Smith:off), Guns:<percent>, TankHealth:<percent>, Hard:<Easy, Medium, Hard, Devil> (Hard:off), Wall (Wall:fake), Crying, Nest, EndRound (EndRound:win, EndRound:wipe), Poses "
+ 				.. "(Poses:off, Poses:cycle, Poses:<column>, Poses:down:<name>, Poses:hang:<name>, "
+ 				.. "Poses:pin:<Kind>:<name>, Poses:up:<name>), Models (Models:<group>, Models:off), Tour (Tour:paid), Intro, "
+ 				.. "Voices (Voices:Dana), Puzzle (Puzzle:<kind>, Puzzle:<kind>:<level>, Puzzle:off) and Voice:<moment>",
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/server/Survivors/SurvivorService.lua hardness/tree/src/server/Survivors/SurvivorService.lua
+--- base/src/server/Survivors/SurvivorService.lua	2026-12-28 04:15:40.000000000 +0000
++++ hardness/tree/src/server/Survivors/SurvivorService.lua	2026-12-28 04:26:08.157903094 +0000
+@@ -2934,9 +2934,11 @@
+      where what has them is a player, nor in EVERY MAN FOR THEMSELVES, where nobody ever
+      comes and a pin is meant to be the end of it. ]]
+ function SurvivorService:_canTear(record, now: number): boolean
++	-- (Sooner for somebody who plays alone: GameModeConfig.Alone, TearAgain.)
++	local again = if self:getRosterCount() == 1 then GameModeConfig.Alone.TearAgain else S.TearFreeAgain
+ 	if
+ 		record.state ~= STATE.Pinned
+-		or now < record.tornAt + S.TearFreeAgain
++		or now < record.tornAt + again
+ 		or Rivals.isOn()
+ 		or Workspace:GetAttribute(Attributes.Game.Mode) == GameModeConfig.Modes.Versus
+ 	then
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/server/init.server.lua hardness/tree/src/server/init.server.lua
+--- base/src/server/init.server.lua	2026-12-28 04:15:40.000000000 +0000
++++ hardness/tree/src/server/init.server.lua	2026-12-28 04:24:27.866680821 +0000
+@@ -30,10 +30,10 @@
+ 
+ local Shared = ReplicatedStorage:WaitForChild("Shared")
+ local Attributes = require(Shared.Net.Attributes)
+-local DirectorConfig = require(Shared.Config.DirectorConfig)
+ local Enums = require(Shared.Enums)
+ local GameConfig = require(Shared.Config.GameConfig)
+ local GameModeConfig = require(Shared.Config.GameModeConfig)
++local HardnessConfig = require(Shared.Config.HardnessConfig)
+ local InfectedConfig = require(Shared.Config.InfectedConfig)
+ local EngineCompat = require(Shared.Util.EngineCompat)
+ local ModelNames = require(Shared.Util.ModelNames)
+@@ -205,6 +205,8 @@
+      when the world DOES appear, it appears before any other start() runs. ]]
+ 	"Level/MapService",
+ 	"Round/MapVoteService",
++	-- After it: how hard the round is to be is asked once the map is known.
++	"Round/DifficultyVoteService",
+ 	"Round/RoundService",
+ 	--[[ After RoundService, whose roundEnded signal it subscribes to and whose
+ 	     phase attributes decide whether buying is open. Before the services that
+@@ -519,7 +521,7 @@
+ 		[Attributes.Game.WavePhase] = IDLE_WAVE_PHASE,
+ 		[Attributes.Game.WaveEndsAt] = 0,
+ 		[Attributes.Game.RoundEndsAt] = 0,
+-		[Attributes.Game.Difficulty] = DirectorConfig.DefaultDifficulty,
++		[Attributes.Game.Difficulty] = HardnessConfig.Default,
+ 	}
+ 	for name, value in defaults do
+ 		if Workspace:GetAttribute(name) == nil then
+@@ -794,32 +796,6 @@
+ local cachedAt = 0
+ local reportedStateFailure = false
+ 
+---[[
+-	The difficulty in force, mirrored into its attribute on the way past.
+-
+-	DirectorService owns the value and is the only thing that can change it, but
+-	it publishes no attribute for it — and Attributes.Game.Difficulty exists in
+-	the contract with no writer. This is the one place that already asks, so it
+-	is the cheapest honest place to keep the attribute current: a client reading
+-	FL_Difficulty then sees what the damage code is using rather than the boot
+-	default. Never a loop; the payload cache already bounds how often it runs.
+-]]
+-local function currentDifficulty(): string
+-	local published = Attributes.get(Workspace, Attributes.Game.Difficulty, DirectorConfig.DefaultDifficulty)
+-
+-	local director = Registry.find("DirectorService")
+-	if director and typeof(director.getDifficulty) == "function" then
+-		local ok, name = protect(director.getDifficulty, director)
+-		if ok and typeof(name) == "string" and name ~= "" then
+-			if name ~= published then
+-				Workspace:SetAttribute(Attributes.Game.Difficulty, name)
+-			end
+-			return name
+-		end
+-	end
+-	return published
+-end
+-
+ --[[ The lobby has no attribute: MatchmakingService owns it in memory and pushes
+      LobbyStateChanged when it moves. Somebody who joins between two broadcasts
+      would otherwise get a main menu insisting the server is an empty lobby while
+@@ -873,7 +849,7 @@
+ 		wavePhase = Attributes.get(Workspace, Attributes.Game.WavePhase, IDLE_WAVE_PHASE),
+ 		waveEndsAt = Attributes.get(Workspace, Attributes.Game.WaveEndsAt, 0),
+ 		roundEndsAt = Attributes.get(Workspace, Attributes.Game.RoundEndsAt, 0),
+-		difficulty = currentDifficulty(),
++		difficulty = HardnessConfig.current().id,
+ 		maxSurvivors = GameConfig.MaxSurvivors,
+ 		serverTime = Workspace:GetServerTimeNow(),
+ 		survivors = roster,
+@@ -949,7 +925,7 @@
+ 			wavePhase = IDLE_WAVE_PHASE,
+ 			waveEndsAt = 0,
+ 			roundEndsAt = 0,
+-			difficulty = DirectorConfig.DefaultDifficulty,
++			difficulty = HardnessConfig.Default,
+ 			maxSurvivors = GameConfig.MaxSurvivors,
+ 			serverTime = Workspace:GetServerTimeNow(),
+ 			survivors = {},
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/shared/Config/DirectorConfig.lua hardness/tree/src/shared/Config/DirectorConfig.lua
+--- base/src/shared/Config/DirectorConfig.lua	2026-12-28 04:15:40.000000000 +0000
++++ hardness/tree/src/shared/Config/DirectorConfig.lua	2026-12-28 04:24:02.347839265 +0000
+@@ -421,16 +421,7 @@
+ 	}),
+ })
+ 
+---[[ Difficulty presets scale damage and population without touching the tuning
+-     above, so "Advanced" stays recognisably the same game as "Normal". ]]
+-DirectorConfig.Difficulty = table.freeze({
+-	Easy = { infectedDamage = 0.5, populationScale = 0.7, friendlyFire = 0.0, specialInterval = 1.4 },
+-	Normal = { infectedDamage = 1.0, populationScale = 1.0, friendlyFire = 0.25, specialInterval = 1.0 },
+-	Advanced = { infectedDamage = 2.0, populationScale = 1.3, friendlyFire = 0.6, specialInterval = 0.8 },
+-	Expert = { infectedDamage = 5.0, populationScale = 1.5, friendlyFire = 1.0, specialInterval = 0.65 },
+-})
+-
+-DirectorConfig.DefaultDifficulty = "Normal"
++-- (How hard a round is, EASY to DEVIL, is laid over all of this and is Config/HardnessConfig's.)
+ 
+ --[[
+ 	TEMPERAMENT — the reason two rounds of the same map never play the same.
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/shared/Config/GameModeConfig.lua hardness/tree/src/shared/Config/GameModeConfig.lua
+--- base/src/shared/Config/GameModeConfig.lua	2026-12-28 04:15:40.000000000 +0000
++++ hardness/tree/src/shared/Config/GameModeConfig.lua	2026-12-28 04:26:38.997492906 +0000
+@@ -640,7 +640,7 @@
+ 	and you get what ONE player carries against one of four, who carries 1.00:
+ 
+ 	    players   horde   how fast   specials   how often   boss health   2nd Tank
+-	       1       1.08     2.00       1.16*       1.32         0.80         never
++	       1       1.08     2.00       1.00*       1.32         0.80         never
+ 	       2       0.92     1.28       0.80        1.12         0.86         never
+ 	       3       1.03     1.19       0.99        1.15         1.01         never
+ 	       4       1.00     1.00       1.00        1.00         1.00         35%
+@@ -649,8 +649,9 @@
+ 	       7       1.10     1.09       0.91        1.14         0.97         65%
+ 	       8       1.12     1.10       0.90        1.15         0.95         75%
+ 
+-	* one alive at a time, which is as few as a wave with specials can send, and
+-	  none that hold you before wave 8.
++	* one alive at a time, in the last wave too, which is as few as a wave with
++	  specials can send, and none that hold you before wave 8 (GameModeConfig.Alone
++	  has the rest of what is different for one player).
+ 
+ 	One alone still carries more than one of four, because a horde that fits in
+ 	front of one person is already a small one; less would be an empty street. Two
+@@ -714,6 +715,9 @@
+ 	A boss fight alone is also worse than its bar: nobody else draws its attention
+ 	and nobody picks you up. So alone an Apex has 1,080.
+ ]]
++-- Whether somebody by himself gets what GameModeConfig.Alone says, below, and never two specials at once.
++local ALONE_FAIR = true
++
+ --[[
+ 	── WHAT THE GUNS TAKE OUT OF IT ────────────────────────────────────────────
+ 	The waves and the table below were written for guns that put any Common down with one
+@@ -762,7 +766,9 @@
+ 
+ GameModeConfig.Headcount = table.freeze({
+ 	--  horde  speed  specials  pace  boss  Tank   2nd    3rd Tank  holders from
+-	row(0.27, 0.50, 0.34, 0.32, 0.15, 0.12, 0.00, 0.00, 8),
++	--[[ (Specials: 0.34 until alpha 80, which let two of them be there in the last wave, and one who
++	     holds you with another one beside him is the end of it. Below 0.25 it is one in any wave.) ]]
++	row(0.27, 0.50, if ALONE_FAIR then 0.24 else 0.34, 0.32, 0.15, 0.12, 0.00, 0.00, 8),
+ 	row(0.46, 0.64, 0.50, 0.62, 0.43, 0.28, 0.00, 0.00, 1),
+ 	row(0.77, 0.89, 0.85, 0.88, 0.76, 0.62, 0.00, 0.00, 1),
+ 	--[[ Four is 1.0 across the board by definition: it is the team the wave
+@@ -798,6 +804,59 @@
+ 	return scales[math.clamp(math.floor(tonumber(players) or 1), 1, #scales)]
+ end
+ 
++--[[
++	── ALONE ───────────────────────────────────────────────────────────────────
++	Somebody by themselves in a round of Classic or Campaign has less of everything by the row above. That
++	is not the same as a fair fight, because a team has things no share of a horde can stand for: somebody
++	who looks the other way, somebody who shoots it off you, and ten seconds in which somebody else is shot
++	at. These are for that, on every difficulty. They go by who is in the round (DirectorService:isAlone),
++	so whoever is the last one up of a team is not meant.
++
++	  Early        until this wave a wall and all of the wave with it comes from one side, and from in
++	               front. No walkers out of another street, nobody left over from the wave before called
++	               in from behind, and no fright (EventConfig.Frights) on top. Three waves, which is what
++	               the schedule calls PREPARATION.
++	  Behind       after that, how often a wall that the dice would have sent from behind really comes from
++	               there. Half: it is good to be surprised, and nobody is there to have seen it.
++	  MostBehind   and then no more than this many of it are up at once, where five are from in front.
++	  Quiet        seconds of quiet on top at the head of a wave. A medkit takes five, and the break between
++	               two waves is eight to twelve with a gun to load in it.
++	  HurtAt       how hurt he has to be for a wall to wait for him, for up to WaveShape.HoldMost seconds
++	               (WaveShape.HurtAt is a team's, 0.8). 0.6 is 64 health and less, and with 0.8 it was 52.
++	  HolderGap    seconds from the last special who holds people, gone or shot, to the next one who may be
++	               sent. There was nothing of the kind: the next came as soon as the wave's clock said so.
++	  TearAgain    seconds until somebody can tear himself free again (GameConfig's TearFreeAgain, 90, is
++	               for the last one up of a team). It has to be under HolderGap, so that a second one never
++	               finds him with no way out, and it is under it by far because the first one lives: torn
++	               off he comes again, and inside ninety seconds that was the end of the round, from full
++	               health. What it costs is what it always did, 25 health.
++	  Medkit       whether a restock puts out a medkit first when there is none lying about. In a team one
++	               of four has one, and gives it away.
++
++	Off (ALONE_FAIR, over the table of headcounts), somebody alone has what he had in alpha 79z.
++]]
++GameModeConfig.Alone = table.freeze(if ALONE_FAIR
++	then {
++		Early = 3,
++		Behind = 0.5,
++		MostBehind = 3,
++		Quiet = 2,
++		HurtAt = 0.6,
++		HolderGap = 45,
++		TearAgain = 12,
++		Medkit = true,
++	}
++	else {
++		Early = 0,
++		Behind = 1,
++		MostBehind = 5,
++		Quiet = 0,
++		HurtAt = 0.8,
++		HolderGap = 0,
++		TearAgain = 90,
++		Medkit = false,
++	})
++
+ --[[ The row for a headcount, clamped into the table. The one reader of it: an
+      empty server and a ninth player both get an answer rather than a nil index. ]]
+ function GameModeConfig.headcountRow(players: number): HeadcountRow
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/shared/Config/HardnessConfig.lua hardness/tree/src/shared/Config/HardnessConfig.lua
+--- base/src/shared/Config/HardnessConfig.lua	2026-12-28 04:15:40.000000000 +0000
++++ hardness/tree/src/shared/Config/HardnessConfig.lua	2026-12-28 04:28:35.769049759 +0000
+@@ -131,11 +131,15 @@
+      level yet. ]]
+ HardnessConfig.Newcomers = 4
+ 
++--[[ How much of a round somebody has to have been in, as a share of its waves, to be paid for how hard it was
++     (server/Economy/NightPay). A late arrival still has all of an ordinary win. ]]
++HardnessConfig.Stay = 0.5
++
+ -- The modes that ask.
+ HardnessConfig.Modes = table.freeze({ Classic = true, Campaign = true }) :: { [string]: boolean }
+ 
+ --[[ The vote. It opens when the map is known. `Alone` is for somebody by themselves, who has nobody to wait for: their
+-     first press settles it. `Settled` is what is left once everybody has voted, and `Show` how long the winner stands. ]]
++     first press settles it. `Settled` is what is left once no vote that is still out could change it, and `Show` how long the winner stands. ]]
+ HardnessConfig.Vote = table.freeze({ Seconds = 12, Settled = 2, Show = 1.6 })
+ 
+ --[[ On these a player's own PERSONAL DIFFICULTY (SettingsConfig) does not count: what is paid for living through DEVIL
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/shared/Config/SettingsConfig.lua hardness/tree/src/shared/Config/SettingsConfig.lua
+--- base/src/shared/Config/SettingsConfig.lua	2026-12-28 04:15:40.000000000 +0000
++++ hardness/tree/src/shared/Config/SettingsConfig.lua	2026-12-28 04:24:40.218605527 +0000
+@@ -20,11 +20,13 @@
+ 	the Director's pacing — so a player who finds the game too punishing can stay
+ 	in a round with friends who do not. It cannot make anybody stronger: every
+ 	multiplier is at most 1, so the setting can only ever cost that player
+-	difficulty rather than buy them an advantage over the team.
++	difficulty rather than buy them an advantage over the team. On HARD and DEVIL
++	it does not count (HardnessConfig.NoPersonal).
+ ]]
+ 
+ local AudioConfig = require(script.Parent.AudioConfig)
+ local GoreConfig = require(script.Parent.GoreConfig)
++local HardnessConfig = require(script.Parent.HardnessConfig)
+ local LessonConfig = require(script.Parent.LessonConfig)
+ 
+ local SettingsConfig = {}
+@@ -67,11 +69,22 @@
+ 	Every value is <= 1 on purpose. See the header: this can cost a player
+ 	difficulty and can never buy them an advantage, which is what keeps it a
+ 	comfort setting rather than a cheat menu.
++
++	On HARD and DEVIL it does not count (HardnessConfig.NoPersonal), and its own line says so.
+ ]]
++local ASKED = HardnessConfig.Enabled
+ SettingsConfig.Difficulty = table.freeze({
+ 	NORMAL = { incomingDamage = 1.0, blurb = "The game as designed." },
+-	FORGIVING = { incomingDamage = 0.7, blurb = "Infected hit you 30% softer." },
+-	RELAXED = { incomingDamage = 0.45, blurb = "Infected hit you less than half as hard." },
++	FORGIVING = {
++		incomingDamage = 0.7,
++		blurb = if ASKED then "30% softer hits. Not on HARD or DEVIL." else "Infected hit you 30% softer.",
++	},
++	RELAXED = {
++		incomingDamage = 0.45,
++		blurb = if ASKED
++			then "55% softer hits. Not on HARD or DEVIL."
++			else "Infected hit you less than half as hard.",
++	},
+ })
+ 
+ SettingsConfig.DifficultyOrder = table.freeze({ "NORMAL", "FORGIVING", "RELAXED" })
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/shared/Net/Remotes.lua hardness/tree/src/shared/Net/Remotes.lua
+--- base/src/shared/Net/Remotes.lua	2026-12-28 04:15:40.000000000 +0000
++++ hardness/tree/src/shared/Net/Remotes.lua	2026-12-28 04:28:12.036353793 +0000
+@@ -308,7 +308,11 @@
+ 	--[[ What a round paid, itemised, for the end-of-round screen. Sent once at
+ 	     the end rather than accumulated on the client, because the client cannot
+ 	     see the bonus arithmetic and should not be inventing it. ]]
+-	"RoundPayout", -- {kills, bonus, waves, total, balance}
++	--[[ `night`, in both of these: what the round's difficulty was worth to this player on top of what the same round
++	     pays on MEDIUM, and is in the sums beside it already: { hardness = a HardnessConfig id, extra = Dollars
++	     (XP in ProgressionAwarded), scrip = Scrip }. `extra` is under 0 for a win on EASY, and 0 with a loss, on
++	     MEDIUM and for whoever was dead or came too late. Absent in VERSUS and EVERY MAN FOR THEMSELVES. ]]
++	"RoundPayout", -- {kills, bonus, waves, total, balance, night?}
+ 
+ 	-- ── Progression, quests and the pass ────────────────────────────────────
+ 	--[[ Level, Scrip and the two worn rewards ride Attributes.Player, because
+@@ -325,7 +329,7 @@
+ 	     round's XP totalled. Sent rather than derived from the sync, because
+ 	     "your level changed" and "here is your level" are different messages and
+ 	     a client cannot tell a level-up from a fresh join by comparing numbers. ]]
+-	"ProgressionAwarded", -- {kind: "Round"|"Pass"|"Login", ...}; a Round carries xp, scrip, levels, level, quests: {id}, weekly: {id}, bonuses: {{id, xp}}, a Login carries drop: {dollars, scrip}
++	"ProgressionAwarded", -- {kind: "Round"|"Pass"|"Login", ...}; a Round carries xp, scrip, levels, level, quests: {id}, weekly: {id}, bonuses: {{id, xp}}, night?, a Login carries drop: {dollars, scrip}
+ 	--[[ Buys the NEXT pass tier. Carries no tier number on purpose — the track is
+ 	     sequential and a tier that crosses the wire is a tier somebody sets to
+ 	     20. See ProfileService.claimNextPassTier. ]]
+@@ -449,8 +453,9 @@
+ 	"MapVoteUpdated", -- {tally: {[string]: number}, voters: number}
+ 	"MapVoteResult", -- {winner: string, tally: {[string]: number}}
+ 	--[[ How hard the round is to be (Config/HardnessConfig), asked once the map is known. The whole state every
+-	     time: `winner` is nil while it is open, `votes` says who wants what, by UserId, and `alone` that there is
+-	     nobody else to wait for. ]]
++	     time: `winner` is nil while it is open, `votes` says who wants what, by UserId, `voters` how many are asked,
++	     and `alone` that there is nobody else to wait for. Closed with no winner: the round that comes has none
++	     of this (the lobby was flipped to another mode). ]]
+ 	"DifficultyVoteState", -- S->C {open: boolean, endsAt: number, votes: {{userId: number, id: string}}, voters: number, alone: boolean, winner: string?}
+ 	"CastDifficultyVote", -- C->S (id: string)
+ 	"MapLoading", -- {mapId: string, phase: string}  "Unload" | "Load" | "Ready"

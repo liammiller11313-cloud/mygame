@@ -1,3 +1,4 @@
+--!native
 --[[
 	types — Roblox's value types: Vector3, CFrame, Color3, UDim2, sequences, Random, RaycastParams and the rest.
 
@@ -156,7 +157,7 @@ end
 V.lerp, V.isClose = V.Lerp, V.FuzzyEq
 
 local vectorMeta = { __type = "Vector3" }
-function vectorMeta.__index(self, key)
+function vectorMeta.__index(self: vector, key: string)
 	if key == "Magnitude" or key == "magnitude" then
 		return magnitude(self)
 	elseif key == "Unit" or key == "unit" then
@@ -291,7 +292,7 @@ T.cframeMeta = cframeMeta
 local X, Y, NZ, ZERO = create(1, 0, 0), create(0, 1, 0), create(0, 0, -1), create(0, 0, 0)
 
 -- `look` is where it faces, which is the third column of the matrix turned round.
-local function make(position, right, up, look)
+local function make(position: vector, right: vector, up: vector, look: vector)
 	return freeze(
 		setmetatable({ Position = position, RightVector = right, UpVector = up, LookVector = look }, cframeMeta)
 	)
@@ -304,12 +305,12 @@ local function isCFrame(value: any, argument: number)
 	end
 end
 
-local function lookAlong(position, direction, up)
-	local look = direction / magnitude(direction)
+local function lookAlong(position: vector, direction: vector, up: vector?)
+	local look: vector = direction / magnitude(direction)
 	if look ~= look then
 		return make(position, X, Y, NZ)
 	end
-	local right = cross(look, up or Y)
+	local right: vector = cross(look, up or Y)
 	local length = magnitude(right)
 	if length < 1e-6 then
 		-- Straight up or down: Roblox turns it about the X axis then.
@@ -450,16 +451,17 @@ function cframeMeta.__mul(a, b)
 	if getmetatable(a) ~= cframeMeta then
 		error("attempt to perform arithmetic (mul) on " .. typeof(a) .. " and CFrame", 2)
 	end
-	local right, up, look = a.RightVector, a.UpVector, a.LookVector
+	local right: vector, up: vector, look: vector = a.RightVector, a.UpVector, a.LookVector
 	if type(b) == "vector" then
 		return right * b.X + up * b.Y - look * b.Z + a.Position
 	end
 	if type(b) ~= "table" or getmetatable(b) ~= cframeMeta then
 		error("attempt to perform arithmetic (mul) on CFrame and " .. typeof(b), 2)
 	end
-	local p, r, u, l = b.Position, b.RightVector, b.UpVector, b.LookVector
+	local p: vector, r: vector, u: vector, l: vector = b.Position, b.RightVector, b.UpVector, b.LookVector
+	local at: vector = a.Position
 	return make(
-		right * p.X + up * p.Y - look * p.Z + a.Position,
+		right * p.X + up * p.Y - look * p.Z + at,
 		right * r.X + up * r.Y - look * r.Z,
 		right * u.X + up * u.Y - look * u.Z,
 		right * l.X + up * l.Y - look * l.Z
@@ -495,7 +497,7 @@ function cframeMeta.__tostring(self)
 end
 
 local function inverse(self)
-	local p, r, u, l = self.Position, self.RightVector, self.UpVector, self.LookVector
+	local p: vector, r: vector, u: vector, l: vector = self.Position, self.RightVector, self.UpVector, self.LookVector
 	-- The transposed matrix: its columns are the rows of this one.
 	return make(
 		create(-dot(p, r), -dot(p, u), dot(p, l)),
@@ -513,9 +515,9 @@ function C.ToWorldSpace(self, other)
 end
 function C.ToObjectSpace(self, other)
 	isCFrame(other, 1)
-	local r, u, l = self.RightVector, self.UpVector, self.LookVector
-	local p = other.Position - self.Position
-	local or_, ou, ol = other.RightVector, other.UpVector, other.LookVector
+	local r: vector, u: vector, l: vector = self.RightVector, self.UpVector, self.LookVector
+	local p: vector = other.Position - self.Position
+	local or_: vector, ou: vector, ol: vector = other.RightVector, other.UpVector, other.LookVector
 	return make(
 		create(dot(p, r), dot(p, u), -dot(p, l)),
 		create(dot(or_, r), dot(or_, u), -dot(or_, l)),
@@ -523,25 +525,25 @@ function C.ToObjectSpace(self, other)
 		create(dot(ol, r), dot(ol, u), -dot(ol, l))
 	)
 end
-function C.PointToWorldSpace(self, v)
+function C.PointToWorldSpace(self, v: vector)
 	isVector(v, 1)
 	return self.RightVector * v.X + self.UpVector * v.Y - self.LookVector * v.Z + self.Position
 end
-function C.PointToObjectSpace(self, v)
+function C.PointToObjectSpace(self, v: vector)
 	isVector(v, 1)
 	local p = v - self.Position
 	return create(dot(p, self.RightVector), dot(p, self.UpVector), -dot(p, self.LookVector))
 end
-function C.VectorToWorldSpace(self, v)
+function C.VectorToWorldSpace(self, v: vector)
 	isVector(v, 1)
 	return self.RightVector * v.X + self.UpVector * v.Y - self.LookVector * v.Z
 end
-function C.VectorToObjectSpace(self, v)
+function C.VectorToObjectSpace(self, v: vector)
 	isVector(v, 1)
 	return create(dot(v, self.RightVector), dot(v, self.UpVector), -dot(v, self.LookVector))
 end
 function C.GetComponents(self)
-	local p, r, u, l = self.Position, self.RightVector, self.UpVector, self.LookVector
+	local p: vector, r: vector, u: vector, l: vector = self.Position, self.RightVector, self.UpVector, self.LookVector
 	return p.X, p.Y, p.Z, r.X, u.X, -l.X, r.Y, u.Y, -l.Y, r.Z, u.Z, -l.Z
 end
 C.components = C.GetComponents

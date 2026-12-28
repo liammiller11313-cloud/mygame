@@ -196,7 +196,8 @@ return function(bind, text)
 		local down = ((if across then h else w) - total) * otherAt
 		for _, each in lines do
 			local at = (room - each.long) * alongAt
-			for _, item in each do
+			for i = 1, #each do
+				local item = each[i]
 				local off = down + (each.thick - item[3]) * otherAt
 				if across then
 					place(item[1], x, y, w, h, scale, x + at, y + off)
@@ -440,6 +441,8 @@ return function(bind, text)
 		layout.moved(object, box)
 		return box
 	end
+
+	layout.place = place
 
 	-- Called with every box that was worked out again. The driver writes AbsoluteSize and its friends there.
 	layout.moved = function(_object, _box) end

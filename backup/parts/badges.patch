@@ -1,0 +1,1954 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/docs/ARCHITECTURE.md badges/tree/docs/ARCHITECTURE.md
+--- base/docs/ARCHITECTURE.md	2026-12-28 04:15:40.000000000 +0000
++++ badges/tree/docs/ARCHITECTURE.md	2026-12-28 04:27:45.551928622 +0000
+@@ -1845,7 +1845,7 @@
+ Last Light on its own clock through ExtractionService's real step, recording
+ nothing, `Dark` runs wave 13's lights (`DarkWave:now`), `Wall` brings the wave's next wall or a false alarm
+ (`DirectorService:callSurge`), and `Restock` runs `LevelService:restockItems` with a report table and
+-prints one line per item section. `Poses` and `Models` hand over to
++prints one line per item section. `Badge` shows a badge's card and earns nobody one. `Poses` and `Models` hand over to
+ `Round/PoseLineup` and `Round/ModelLineup`; the second stands up the things the
+ game builds in code, from the builders a round calls and taken down to their looks
+ (anchored, found by no ray and no touch, no tags, no attributes, no sounds). Where
+@@ -1881,6 +1881,7 @@
+ | `UI/PadGlyph.lua` | *(none — a helper)* | the touch pad's pictures, drawn from Frames (bars with their corners off, pills, dots, rings, clipped arcs) in a 100-unit box: one per verb, FIRE's per-slot variants, the spectate arrows on FIRE and AIM, one per ability, and the X that cancels a placement on touch; `UI/ItemIcon` borrows the per-slot ones as the hotbar's empty-slot signs; see `docs/CONTROLS.md` and `scripts/pad_glyph_previz.py` |
+ | `UI/PadItem.lua` | *(none — a helper)* | an item's own button on the pad, USE, THROW and HEAL: filled, with the item's picture, its word and a ring that fills. TouchController says which and when |
+ | `UI/KeyCap.lua` | *(none — a helper)* | what to press, drawn: a key with soft corners, a controller's button, or the touch pad's own picture, off the live keymap; its tick. For the tips and the HOW TO PLAY page |
++| `UI/BadgeCard.lua` | `"BadgeController"` | BADGE EARNED: one card after the other, in the tips' place in a round and at the top over the menu, whenever nothing else has the eyes; `UI/BadgePlate` is the badge on it. See *Economy/BadgeService* |
+ | `UI/LessonController.lua` | `"LessonController"` | TIPS: one card, one tip at a time, at the moment it matters, with a tick when it is done and never again after that. `MOMENTS` says when each is due and what counts as having done it; what it says is `Shared/Config/LessonConfig`; see *Tips and the first page* |
+ | `UI/BriefController.lua` | `"BriefController"` | TONIGHT'S JOB, once, at the ready gate of a first Campaign round, in the place of REQUISITIONS; and HOW TO PLAY, from PAUSE and SETTINGS |
+ | `UI/TourController.lua` | `"TourController"` | WALLY SHOWS YOU AROUND: a first-time player through the money, the shop, the loadout, the orders, friends and the modes, with everything dark but the one thing meant; `TourSpot` draws it, `TourFace` is Wally, `Shared/Config/TourConfig` has the words; see *The way round the menu* |
+@@ -2431,10 +2432,66 @@
+ If Roblox refuses (an id from another experience, a badge that is switched off),
+ the server's Output says so once, and it asks again after their next round.
+ 
++How one is given on Roblox at all is `Economy/RobloxBadges.lua`, a plain module that
++the titles and the game's own badges below share.
++
+ **Three facts for other players' screens** are Player attributes ProfileService
+ writes on load and as each round is added: `FL_FavouriteWeapon` (an id or ""),
+ `FL_CampaignWins` and `FL_Marks`.
+ 
++### `Economy/BadgeService.lua` → `"BadgeService"`
++```lua
++BadgeService:earn(player, id): boolean   -- they have done it; true when it is new to them
++RobloxBadges.mayGive(player): boolean    -- Economy/RobloxBadges, a plain module
++RobloxBadges.give(player, badgeId, what): boolean -- yields; false: ask again later
++```
++The nineteen badges of `Shared/Config/BadgeConfig` (`docs/BADGES.md` is the owner's
++table). Each is earned exactly when its sentence there is true. (Roblox's own service of
++that name is `game:GetService("BadgeService")`, and only `RobloxBadges` talks to it.)
++
++A badge is kept in the profile (`ProfileService:earnBadge`, `getBadges`), told to its
++player (`BadgeEarned {ids, before}`, one message for all that happens in one moment), and
++given on Roblox when it has an id there. Off (`BadgeConfig.Enabled`), nothing listens and
++nothing is told.
++
++| Heard by | Which |
++|---|---|
++| `ProfileService.changed`, half a second later, off the service record (`COUNTED`) | rounds, wins, escapes by map, revives, bosses, kills with a blade or a club, weeks. Revives, bosses and blades count with what the running round has so far, so the 25th revive earns it there and then |
++| the same, off the bench | a gun with a name, a paint and a charm at once |
++| `RoundService.roundEnded` | the same rounds, wins and escapes again, for a profile that has no record (Studio without a store, one that could not be read); won alone; won on HARD or DEVIL and alive; EVERY MAN won |
++| a call of `earn` | a light tower (`CampaignService`, beside the credit `lights`: everybody alive in its ring), Wally picked up (`WallyService:claim`) |
++| `FL_VaultSolved` | a loot room in Classic, for everybody alive as it opens, who are the ones paid for it |
++
++**There to the end** is what everything a round pays goes by (`StatsService:tookPart`, no
++LEAVE MATCH). **Alone** is nobody else with a body in the round from its start to its end,
++by UserId. **HARD and DEVIL** go by what `HardnessConfig.current()` was as the first wave
++began, and only in the modes that ask; alive is on their feet, down or held, and in
++Campaign as the finale was over, before the film stands the dead up. In EVERY MAN FOR
++THEMSELVES a win is a badge as well, and nothing else of that mode is.
++
++**Never** on a profile that is lent for a test (`Smith`), and the two for HARD and DEVIL
++not with `God` or `Calm` on. A profile that could not be read earns for the evening and
++is not offered anything on Roblox.
++
++**What was done before there were badges** is given as the profile loads, all of it in one
++message with `before`. Somebody new has only ALPHA SURVIVOR then, which is told like any
++other. That one is `BEFORE_BETA` at the top of the file: false on the day Beta goes out.
++
++**On Roblox** every earned one with an id is offered four seconds after a join, at every
++round's end and as it is earned, one after the other with 1.5 seconds in between. What
++Roblox refuses is asked for again the next time, and said once in the server's Output.
++
++No remote comes in: nothing a client fires can earn one.
++
++`UI/BadgeCard` (`"BadgeController"`) shows it. It waits until nothing else has the
++player's eyes: no film, card, panel, vote, results or tip, and nobody down. In a round it
++has the tips' place and never shares it (`LessonController` waits for `isUp`, and the
++team's arrow keeps off `getRect`); over the menu it is at the top, where the XP card is.
++The one card for everything done before only comes there. `UI/BadgePlate` is the badge
++itself, at any size from 28 to 160 px: Roblox's picture once it has loaded, and its letter
++until then and when it never does. In Studio `FL_DebugTest` = `Badge:<id>` or
++`Badge:before` shows the cards.
++
+ ### The menu at phone height
+ 
+ `MainMenuController.layoutColumns` works down from the title and up from the nav
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/docs/BADGES.md badges/tree/docs/BADGES.md
+--- base/docs/BADGES.md	1970-01-01 00:00:00.000000000 +0000
++++ badges/tree/docs/BADGES.md	2026-12-28 04:27:45.552494572 +0000
+@@ -0,0 +1,52 @@
++# The badges
++
++There are nineteen. They are earned in the game, shown on a card, and kept in the
++player's profile. A badge that you have uploaded to Roblox is given there as well.
++
++## Where to paste an id
++
++Upload the badge on the Creator Dashboard (your experience, then **Engagement**, then
++**Badges**) and copy its id. Open `src/shared/Config/BadgeConfig.lua`, find the badge by its
++name, put a comma after its sentence and the id behind it (as FIRST NIGHT has it), and
++publish. Whoever has earned it already gets it on Roblox the next time they join, so nobody
++misses one.
++
++## All of them
++
++| Badge | How to get it | A word more | Roblox id |
++|---|---|---|---|
++| FIRST NIGHT | Stay until the end of a round of Campaign, Classic or Versus, win or lose. | EVERY MAN does not count. A Versus half counts, as it does in the record. | 1992207145760223 |
++| FIRST LIGHT | Win a round. | In any mode, EVERY MAN too. | not uploaded yet |
++| ESCAPED ZOMBIEVILLE | Escape Zombieville in Campaign. |  | not uploaded yet |
++| ESCAPED CLINTON | Escape Clinton in Campaign. |  | 3274350649891594 |
++| ESCAPED CROSSROADS | Escape Crossroads in Campaign. |  | 3436652096546898 |
++| ESCAPED THE BACKROOMS | Escape the Backrooms in Campaign. |  | 284668734480713 |
++| ALPHA SURVIVOR | Play before Beta. | Everybody who plays now. | 2263056331576456 |
++| LIGHTS ON | Turn a tower's light on. | Everybody alive in the ring as the light comes on for the first time. | not uploaded yet |
++| LOOT ROOM | Open a loot room in Classic. | Everybody alive as it opens. | not uploaded yet |
++| FOUND WALLY | Pick up Wally. | Whoever takes him off the floor. | not uploaded yet |
++| LIFELINE | Get 25 teammates back up. | All rounds together. The same count as the title LIFELINE. | not uploaded yet |
++| CLOSE WORK | 500 kills with a blade or a club. | All rounds together. | not uploaded yet |
++| BIG GAME | Bring down 10 bosses. | All rounds together. The one who brings it down. | not uploaded yet |
++| MY OWN GUN | Name a gun, paint it and hang a charm on it. | All three on the same gun at the same time. | not uploaded yet |
++| SEVEN NIGHTS | Finish a week's three orders. | All three orders of one week. | not uploaded yet |
++| LAST ONE STANDING | Win EVERY MAN FOR THEMSELVES. | A round shorter than three minutes is no win, as for XP. | not uploaded yet |
++| ALL ALONE | Win a round alone. | Classic or Campaign, with nobody else in the round from start to end. | not uploaded yet |
++| SURVIVED HARD | Win on HARD and be alive at the end. | Down but not dead is alive. | not uploaded yet |
++| SURVIVED DEVIL | Win on DEVIL and be alive at the end. | Down but not dead is alive. | not uploaded yet |
++
++## Good to know
++
++- What somebody has done before this update counts: rounds, wins, escapes, revives, bosses,
++  kills with a blade, finished weeks and their guns. They get all of it at once, on one card.
++  A light tower, a loot room, Wally, a win alone and a win in EVERY MAN were never written
++  down, so those have to be done once more.
++- Until a picture is there (Roblox looks at every upload first) the badge shows its letter.
++- Nothing is given on Roblox from Studio. To look at the cards in Studio, press Play, open
++  the command bar on the server side and run
++  `workspace:SetAttribute("FL_DebugTest", "Badge:Lifeline")`, or `"Badge:before"` for the
++  card with everything on it. Nobody earns one by that.
++- If the server's Output says that Roblox said no, the id belongs to another experience or
++  the badge is switched off.
++- ALPHA SURVIVOR stops on the day of Beta: `BEFORE_BETA` at the top of
++  `src/server/Economy/BadgeService.lua` is set to `false`. Whoever has it keeps it.
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/scripts/screen_edges.py badges/tree/scripts/screen_edges.py
+--- base/scripts/screen_edges.py	2026-12-28 04:15:40.000000000 +0000
++++ badges/tree/scripts/screen_edges.py	2026-12-28 04:28:18.220477376 +0000
+@@ -142,6 +142,7 @@
+     "FL_InfectedPicker": (WORDS, "the class picker, a panel with no scrim"),
+     "FL_LastLight": (WORDS, "the brackets and the team row round the finale's countdown, which is on FL_Wave"),
+     "FL_Lesson": (WORDS, "one tip at a time"),
++    "FL_BadgeCard": (WORDS, "a badge that has been earned"),
+     "FL_TurretSeat": (WORDS, "how to get out of a turret, at the foot of the screen"),
+     "FL_Lifeline": (WORDS, "rescue marks on a ring round the crosshair; WorldToViewportPoint says who is out of sight"),
+     "FL_LoadoutPicker": (WORDS, "the loadout card at the start of a round, which has no scrim on purpose"),
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/AwardController.lua badges/tree/src/client/UI/AwardController.lua
+--- base/src/client/UI/AwardController.lua	2026-12-28 04:15:40.000000000 +0000
++++ badges/tree/src/client/UI/AwardController.lua	2026-12-28 04:27:01.246412483 +0000
+@@ -1854,6 +1854,11 @@
+ 	return card ~= nil and card.Visible and not run.compact and not run.docked
+ end
+ 
++-- Whether it is on the screen at all, wherever it stands: a badge's card waits for it (UI/BadgeCard).
++function AwardController:isUp(): boolean
++	return card ~= nil and card.Visible
++end
++
+ function AwardController:init()
+ 	build()
+ end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/BadgeCard.lua badges/tree/src/client/UI/BadgeCard.lua
+--- base/src/client/UI/BadgeCard.lua	1970-01-01 00:00:00.000000000 +0000
++++ badges/tree/src/client/UI/BadgeCard.lua	2026-12-28 04:28:18.219805697 +0000
+@@ -0,0 +1,538 @@
++--!nonstrict
++--[[
++	BadgeCard — what comes up when a badge has been earned. Registered as "BadgeController".
++
++	The plate comes down like a stamp beside BADGE EARNED, its name and its sentence, stands for about four seconds and
++	goes. One after the other when there are several. The badges for everything done before there were any come in one
++	card, all of them in rows, and it says where to look at them.
++
++	── IT WAITS ────────────────────────────────────────────────────────────────
++	It is never in a hurry: whoever earned one has it, seen or not. So it comes up only while nothing else has the
++	player's eyes, and has been so for a moment: no film, no card of a wave or a boss, no panel, no vote, no results,
++	no tip, and nobody down or dead. When one of those comes while a card is up, the card gives way at once, and comes
++	again afterwards if there had been no time to read it. A badge for the end of a round is so on the menu after the
++	results, or in the calm before the next round.
++
++	── WHERE ───────────────────────────────────────────────────────────────────
++	In a round it stands where a tip does (UI/LessonController) and never together with one: in the free room under the
++	prompt and over the captions, and on a phone on the left, between the level bar and the health bars. That is off
++	the crosshair, the prompt and the pad on every screen, and no place more for the team's arrow to keep off.
++
++	Over the menu it stands at the top in the middle, where the card of a round's XP does (UI/AwardController), and
++	again never together with it. The one card for everything done before only comes there: it is a page to read and
++	not a word in passing.
++
++	── NOTHING ON IT IS PRESSED ────────────────────────────────────────────────
++	It takes no input, and a thumb that lands on it is a thumb on what is under it.
++
++	The one RenderStepped is there only while a card is up or waits.
++]]
++
++local GuiService = game:GetService("GuiService")
++local Players = game:GetService("Players")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local RunService = game:GetService("RunService")
++local UserInputService = game:GetService("UserInputService")
++local Workspace = game:GetService("Workspace")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local Attributes = require(Shared.Net.Attributes)
++local AudioConfig = require(Shared.Config.AudioConfig)
++local BadgeConfig = require(Shared.Config.BadgeConfig)
++local Enums = require(Shared.Enums)
++local Registry = require(Shared.Util.Registry)
++local Remotes = require(Shared.Net.Remotes)
++local Trove = require(Shared.Util.Trove)
++local UITheme = require(Shared.Config.UITheme)
++
++local BadgePlate = require(script.Parent.BadgePlate)
++local CalloutWheel = require(script.Parent.CalloutWheel)
++local Covering = require(script.Parent.Covering)
++local LobbyClock = require(script.Parent.LobbyClock)
++local ScaleLayer = require(script.Parent.ScaleLayer)
++local Stage = require(script.Parent.Stage)
++local TouchLayout = require(script.Parent.TouchLayout)
++local UiMotion = require(script.Parent.UiMotion)
++local UiSound = require(script.Parent.UiSound)
++local Widgets = require(script.Parent.Widgets)
++
++local COLOR = UITheme.Color
++local FONT = UITheme.Font
++local LAYOUT = UITheme.Layout
++local SHAPE = UITheme.Shape
++local GA = Attributes.Game
++local PA = Attributes.Player
++local ROUND = Enums.RoundState
++local STATE = Enums.SurvivorState
++
++local ease = UiMotion.ease
++local alpha = UiMotion.alpha
++local lerp = UiMotion.lerp
++
++local player = Players.LocalPlayer
++
++-- Seconds: how long one stands, the big one, how it comes and goes, and when the plate lands on it.
++local HOLD = 4
++local HOLD_BEFORE = 7
++local IN = 0.18
++local OUT = 0.16
++local STAMP_AT = 0.16
++local STAMP_TIME = 0.12
++-- How much larger the plate starts, and how far under the card the card starts.
++local STAMP_FROM = 1.34
++local RISE = 14
++-- Put away before this much of it had been up, it comes again.
++local READ = 1.6
++-- How long nothing else may have been up before one comes: over a round, and over the menu, where things arrive in a row.
++local CALM = 0.6
++local CALM_MENU = 1.4
++-- Between two cards.
++local APART = 0.35
++
++--[[ In reference px, for a computer and a tablet and for a phone, which draws everything at three quarters and gets it
++     set larger. ]]
++type Size = { plate: number, kicker: number, name: number, how: number, wide: number, small: number }
++local FULL: Size = table.freeze({ plate = 72, kicker = 14, name = 28, how = 16, wide = 420, small = 46 })
++local PHONE: Size = table.freeze({ plate = 72, kicker = 16, name = 26, how = 18, wide = 420, small = 48 })
++local PAD = 14
++local GAP = 14
++-- Room round the card inside its group, for the line round it: a CanvasGroup draws nothing outside itself.
++local EDGE = 3
++-- Between two plates of the big card, and how wide that one may be.
++local PLATE_GAP = 10
++local WIDEST = 620
++
++local BadgeController = {}
++
++local trove = Trove.new()
++local runTrove = Trove.new()
++
++-- One message to show: a badge, or everything done before.
++type Item = { ids: { string }, before: boolean }
++
++local queue: { Item } = {}
++local state = {
++	now = nil :: Item?,
++	place = "" :: string, -- "Menu" or "Round", where the one that is up stands
++	t = 0,
++	stamped = false,
++	leaving = false,
++	leftFor = 0,
++	calm = 0,
++	x = 0,
++	y = 0,
++}
++
++local gui: ScreenGui
++local group: CanvasGroup
++local ui: any = {}
++
++local function ask(name: string, method: string, ...: any): any
++	local controller = Registry.find(name)
++	if controller and typeof(controller[method]) == "function" then
++		local ok, answer = pcall(controller[method], controller, ...)
++		return if ok then answer else nil
++	end
++	return nil
++end
++
++-- ── whether now is a moment for it ──────────────────────────────────────────
++
++-- What has the player's eyes wherever they are.
++local function isTaken(): boolean
++	return GuiService.MenuIsOpen
++		or UserInputService:GetFocusedTextBox() ~= nil
++		or Covering.anyOpen(false)
++		or ask("InventoryController", "isOpen") == true
++		or ask("DifficultyPage", "isOpen") == true
++		or ask("CodesController", "isOpen") == true
++		or ask("MapVoteController", "isOpen") == true
++		or ask("OverlayController", "isCinematic") == true
++		or ask("SplashController", "isRunning") == true
++end
++
++-- The menu with nothing over it: MainMenuController says so itself, for whoever shows somebody around on it.
++local function isMenuFree(): boolean
++	return ask("MainMenuController", "page") ~= nil
++		and not isTaken()
++		and ask("TourController", "isOpen") ~= true
++		and ask("AwardController", "isUp") ~= true
++end
++
++-- On their feet in a running round, on the survivors' side of it, with the middle of the screen to themselves.
++local function isRoundFree(): boolean
++	local round = Workspace:GetAttribute(GA.RoundState)
++	local survivor = player:GetAttribute(PA.State)
++	return (round == ROUND.Starting or round == ROUND.InProgress)
++		and (survivor == STATE.Healthy or survivor == STATE.Hurt)
++		and ask("MainMenuController", "isOpen") ~= true
++		and not isTaken()
++		and not CalloutWheel.isUp()
++		and not Stage.goingAt("Focus", 0)
++		and not Stage.goingAt("Top", 0)
++		and ask("LoadoutController", "isPickerOpen") ~= true
++		and ask("AbilityController", "isAiming") ~= true
++		and ask("WaveController", "getCardBand") == nil
++		and ask("LessonController", "isUp") ~= true
++end
++
++-- Where a card may stand at this moment, or nil.
++local function freePlace(before: boolean): string?
++	if isMenuFree() then
++		return "Menu"
++	end
++	return if not before and isRoundFree() then "Round" else nil
++end
++
++-- ── the card ────────────────────────────────────────────────────────────────
++
++local function build()
++	gui = Instance.new("ScreenGui")
++	gui.Name = "FL_BadgeCard"
++	gui.ResetOnSpawn = false
++	gui.IgnoreGuiInset = true
++	gui.DisplayOrder = UITheme.DisplayOrder.Award
++	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
++	gui.Enabled = false
++	gui.Parent = player:WaitForChild("PlayerGui")
++	trove:add(gui)
++
++	group = Instance.new("CanvasGroup")
++	group.Name = "Badge"
++	group.AnchorPoint = Vector2.new(0.5, 0.5)
++	group.BackgroundTransparency = 1
++	group.BorderSizePixel = 0
++	group.GroupTransparency = 1
++	group.Parent = ScaleLayer.new(gui, "Scaled")
++
++	local card = Widgets.frame(group, "Card", COLOR.Background, 0.08)
++	card.Position = UDim2.fromOffset(EDGE, EDGE)
++	card.Size = UDim2.new(1, -EDGE * 2, 1, -EDGE * 2)
++	Widgets.edge(card, SHAPE.Card, COLOR.Accent)
++	ui.card = card
++
++	ui.kicker = Widgets.label(card, "Kicker", FONT.Sign, FULL.kicker, COLOR.AccentBright)
++	ui.name = Widgets.label(card, "Name", FONT.Heading, FULL.name, COLOR.TextPrimary)
++	ui.how = Widgets.label(card, "How", FONT.Body, FULL.how, COLOR.TextPrimary)
++	ui.how.TextWrapped = true
++	ui.how.TextYAlignment = Enum.TextYAlignment.Top
++	ui.how.TextTransparency = 0.12
++
++	-- The plate that is stamped, on a holder of its own size, so that it swells about its middle.
++	ui.plate = BadgePlate.new(card)
++	ui.plate.frame.AnchorPoint = Vector2.new(0.5, 0.5)
++	ui.scale = Instance.new("UIScale")
++	ui.scale.Parent = ui.plate.frame
++
++	ui.rows = Widgets.frame(card, "Rows", COLOR.Background, 1)
++	ui.plates = {}
++end
++
++local function clearPlates()
++	for _, plate in ui.plates do
++		plate:destroy()
++	end
++	table.clear(ui.plates)
++end
++
++-- One badge: its plate on the left, and three lines beside it.
++local function dressOne(id: string, size: Size, room: number): (number, number)
++	local badge = BadgeConfig.get(id) :: BadgeConfig.Badge
++	local wide = math.min(size.wide, room)
++	local x = PAD + size.plate + GAP
++	local words = wide - x - PAD
++	local name = TouchLayout.fitText(badge.name, FONT.Heading, words, size.name, size.how)
++	local rows = TouchLayout.textRows(badge.how, size.how, FONT.Body, words)
++	local first, second, third = size.kicker + 4, size.name + 4, rows * (size.how + 3)
++	local tall = math.max(size.plate, first + second + third) + PAD * 2
++	local y = (tall - first - second - third) / 2
++
++	ui.kicker.Text, ui.kicker.TextSize = "BADGE EARNED", size.kicker
++	ui.kicker.TextXAlignment = Enum.TextXAlignment.Left
++	ui.kicker.Position, ui.kicker.Size = UDim2.fromOffset(x, y), UDim2.fromOffset(words, first)
++	ui.name.Text, ui.name.TextSize = badge.name, name
++	ui.name.Position, ui.name.Size = UDim2.fromOffset(x, y + first), UDim2.fromOffset(words, second)
++	ui.how.Text, ui.how.TextSize = badge.how, size.how
++	ui.how.TextXAlignment = Enum.TextXAlignment.Left
++	ui.how.Position = UDim2.fromOffset(x, y + first + second)
++	ui.how.Size = UDim2.fromOffset(words, third + 2)
++	ui.name.Visible, ui.plate.frame.Visible = true, true
++	ui.plate:resize(size.plate)
++	ui.plate:set(id, true)
++	ui.plate.frame.Position = UDim2.fromOffset(PAD + size.plate / 2, tall / 2)
++	return wide, tall
++end
++
++-- Everything done before: a line over it, the plates in rows, and where they are to be found.
++local function dressBefore(ids: { string }, size: Size, room: number): (number, number)
++	local title = if #ids == 1
++		then "A BADGE FOR WHAT YOU HAVE DONE SO FAR"
++		else string.format("%d BADGES FOR WHAT YOU HAVE DONE SO FAR", #ids)
++	local foot = "SEE THEM IN YOUR INVENTORY"
++	local widest = math.min(WIDEST, room)
++	local inside = widest - PAD * 2
++	-- As many in a row as fit, and rows that are about as long as each other.
++	local each = size.small + PLATE_GAP
++	local most = math.max(math.floor((inside + PLATE_GAP) / each), 1)
++	local rows = math.ceil(#ids / most)
++	local across = math.ceil(#ids / rows)
++	local line = TouchLayout.fitText(title, FONT.Sign, inside, size.kicker + 4, size.kicker - 2)
++	local needs = math.max(
++		across * each - PLATE_GAP,
++		TouchLayout.textWidth(title, line, FONT.Sign) * 1.04,
++		TouchLayout.textWidth(foot, size.kicker, FONT.Body) * 1.04
++	)
++	local wide = math.min(math.ceil(needs) + PAD * 2 + 4, widest)
++	local first = line + 6
++	local tall = PAD * 2 + first + GAP * 0.7 + rows * each - PLATE_GAP + GAP * 0.7 + size.kicker + 4
++
++	ui.kicker.Text, ui.kicker.TextSize = title, line
++	ui.kicker.TextXAlignment = Enum.TextXAlignment.Center
++	ui.kicker.Position, ui.kicker.Size = UDim2.fromOffset(PAD, PAD), UDim2.fromOffset(wide - PAD * 2, first)
++	ui.how.Text, ui.how.TextSize = foot, size.kicker
++	ui.how.TextXAlignment = Enum.TextXAlignment.Center
++	ui.how.Position = UDim2.fromOffset(PAD, tall - PAD - size.kicker - 4)
++	ui.how.Size = UDim2.fromOffset(wide - PAD * 2, size.kicker + 4)
++	ui.name.Visible, ui.plate.frame.Visible = false, false
++
++	ui.rows.Position = UDim2.fromOffset(0, PAD + first + GAP * 0.7)
++	ui.rows.Size = UDim2.fromOffset(wide, rows * each)
++	for index, id in ids do
++		local row = (index - 1) // across
++		local inRow = math.min(#ids - row * across, across)
++		local left = (wide - inRow * each + PLATE_GAP) / 2
++		local plate = BadgePlate.new(ui.rows)
++		plate:resize(size.small)
++		plate:set(id, true)
++		plate.frame.Position = UDim2.fromOffset(left + (index - 1 - row * across) * each, row * each)
++		table.insert(ui.plates, plate)
++	end
++	return wide, tall
++end
++
++--[[ Where the middle of the card goes. In a round it is the tips' place, by the same rules (UI/LessonController,
++     place): on a phone under whatever cards are down the left, and elsewhere under the prompt, clear of the
++     thumbstick, which comes further in than the left column on a small tablet. ]]
++local function place(wide: number, tall: number)
++	local screen = TouchLayout.now()
++	if state.place == "Menu" then
++		local top = LAYOUT.ScreenMargin + LAYOUT.ElementGap
++		if LobbyClock.isShown() then
++			local chip = LobbyClock.getRect()
++			top = chip.top + chip.height + LAYOUT.ElementGap
++		end
++		state.x, state.y = screen.width / 2, top + tall / 2
++		return
++	end
++	local left, right = TouchLayout.promptRoom(screen)
++	local top
++	if screen.short then
++		left = LAYOUT.ScreenMargin
++		top = (ask("OrdersController", "getBottom") or TouchLayout.cardTop(screen)) + LAYOUT.ElementGap
++		local clues = (player:FindFirstChild("PlayerGui") :: any):FindFirstChild("FL_ClueTracker")
++		if clues and clues.Enabled then
++			local under = top + (ask("VaultController", "getTrackerHeight") or 0) + LAYOUT.ElementGap
++			top = if under + tall <= TouchLayout.columnFloor() - LAYOUT.ElementGap then under else top
++		end
++	else
++		left = math.max(left, screen.stickRight + LAYOUT.ElementGap)
++		left = math.max(math.min((screen.width - wide) / 2, right - wide), left)
++		top = TouchLayout.loadout(screen, 3, 0, 0).top + LAYOUT.ElementGap
++	end
++	state.x, state.y = left + wide / 2, top + tall / 2
++end
++
++-- How wide it may be where it stands.
++local function roomFor(screen: TouchLayout.Screen): number
++	if state.place == "Menu" then
++		return screen.width - LAYOUT.ScreenMargin * 2
++	elseif screen.short then
++		return TouchLayout.loadout(screen, 3, 0, screen.height).width
++	end
++	local left, right = TouchLayout.promptRoom(screen)
++	return right - math.max(left, screen.stickRight + LAYOUT.ElementGap)
++end
++
++-- Builds what is up for this screen: again whenever that changes under it.
++local function dress()
++	local item = state.now
++	if not item then
++		return
++	end
++	clearPlates()
++	local screen = TouchLayout.now()
++	local size = if screen.short then PHONE else FULL
++	local room = roomFor(screen)
++	local wide, tall
++	if item.before then
++		wide, tall = dressBefore(item.ids, size, room)
++	else
++		wide, tall = dressOne(item.ids[1], size, room)
++	end
++	ui.wide, ui.tall = wide, tall
++	group.Size = UDim2.fromOffset(wide + EDGE * 2, tall + EDGE * 2)
++	place(wide, tall)
++end
++
++-- ── one card, from its coming to its going ──────────────────────────────────
++
++local function put(item: Item, where: string)
++	state.now, state.place = item, where
++	state.t, state.stamped, state.leaving, state.leftFor = 0, false, false, 0
++	gui.DisplayOrder = if where == "Menu" then UITheme.DisplayOrder.Award else UITheme.DisplayOrder.Hud + 1
++	dress()
++end
++
++local function takeDown()
++	state.now = nil
++	state.calm = -APART
++	gui.Enabled = false
++	clearPlates()
++end
++
++--[[ The plate comes down on the card, which is there a moment before it as the paper is before the stamp. The many of
++     the big card are on it from the start. Either way it is heard once. ]]
++local function drawStamp()
++	local reduced = UiMotion.isReduced()
++	if not state.stamped and (reduced or state.t >= STAMP_AT + STAMP_TIME) then
++		state.stamped = true
++		UiSound.play(AudioConfig.UI.Stamp)
++	end
++	local down = if reduced then 1 else ease.inQuad(alpha(state.t - STAMP_AT, STAMP_TIME))
++	ui.scale.Scale = lerp(STAMP_FROM, 1, down)
++	ui.plate.frame.Visible = state.now ~= nil and not state.now.before and (reduced or state.t >= STAMP_AT)
++	ui.rows.Visible = state.now ~= nil and state.now.before
++end
++
++local stopRunning: () -> ()
++
++local function step(dt: number)
++	local item = state.now
++	if not item then
++		local first = queue[1]
++		if not first then
++			stopRunning()
++			return
++		end
++		local where = freePlace(first.before)
++		state.calm = if where then state.calm + dt else math.min(state.calm, 0)
++		if where and state.calm >= (if where == "Menu" then CALM_MENU else CALM) then
++			table.remove(queue, 1)
++			put(first, where)
++		end
++		return
++	end
++
++	state.t += dt
++	local hold = if item.before then HOLD_BEFORE else HOLD
++	if not state.leaving then
++		if freePlace(item.before) ~= state.place then
++			state.leaving = true
++			if state.t < READ then
++				table.insert(queue, 1, item)
++			end
++		elseif state.t >= hold then
++			state.leaving = true
++		end
++	else
++		state.leftFor += dt
++		if state.leftFor >= OUT then
++			takeDown()
++			return
++		end
++	end
++
++	drawStamp()
++	place(ui.wide, ui.tall)
++	local shown = if state.leaving then 1 - alpha(state.leftFor, OUT) else ease.outQuad(alpha(state.t, IN))
++	group.GroupTransparency = 1 - shown
++	-- Up the last few px as it comes, and straight away as it goes. Under Reduce Motion it only fades.
++	local rise = if UiMotion.isReduced() or state.leaving then 0 else (1 - shown) * RISE
++	local from = if state.place == "Menu" then -rise else rise
++	group.Position = UDim2.fromOffset(math.floor(state.x + 0.5), math.floor(state.y + from + 0.5))
++	gui.Enabled = true
++end
++
++function stopRunning()
++	runTrove:clean()
++	state.calm = 0
++end
++
++local running = false
++local function run()
++	if running then
++		return
++	end
++	running = true
++	runTrove:connect(RunService.RenderStepped, step)
++	runTrove:add(TouchLayout.onChanged(dress))
++	runTrove:add(function()
++		running = false
++	end)
++end
++
++--[[ Off the wire, so looked at: ids this build knows, each once, and none that is waiting already. ]]
++local function onEarned(payload: any)
++	if not BadgeConfig.Enabled or typeof(payload) ~= "table" or typeof(payload.ids) ~= "table" then
++		return
++	end
++	local ids: { string } = {}
++	for _, id in payload.ids do
++		if BadgeConfig.get(id) and not table.find(ids, id) then
++			table.insert(ids, id)
++		end
++	end
++	if #ids == 0 then
++		return
++	end
++	if payload.before == true then
++		table.insert(queue, { ids = ids, before = true })
++	else
++		for _, id in ids do
++			table.insert(queue, { ids = { id }, before = false })
++		end
++	end
++	run()
++end
++
++-- ── public API ──────────────────────────────────────────────────────────────
++
++-- Whether a card is on the screen: a tip waits for it, and so does the sign in the world on a phone.
++function BadgeController:isUp(): boolean
++	return gui ~= nil and gui.Enabled
++end
++
++--[[ Where the card is while one is up in a round (left, top, right, bottom), in reference px from the middle of the
++     screen, or nothing: as LessonController:getRect, and asked by the same (UI/WaypointController). ]]
++function BadgeController:getRect(): (number?, number?, number?, number?)
++	if not state.now or state.leaving or state.place ~= "Round" then
++		return nil, nil, nil, nil
++	end
++	local screen = TouchLayout.now()
++	local x, y = state.x - screen.width / 2, state.y - screen.height / 2
++	return x - ui.wide / 2, y - ui.tall / 2, x + ui.wide / 2, y + ui.tall / 2
++end
++
++-- How many are still to come, the one that is up included. For a test.
++function BadgeController:waiting(): number
++	return #queue + (if state.now then 1 else 0)
++end
++
++-- ── lifecycle ───────────────────────────────────────────────────────────────
++
++function BadgeController:init()
++	build()
++end
++
++function BadgeController:start()
++	trove:connect(Remotes.Event.BadgeEarned.OnClientEvent, onEarned)
++end
++
++function BadgeController:destroy()
++	runTrove:destroy()
++	trove:destroy()
++end
++
++Registry.register("BadgeController", BadgeController)
++
++return BadgeController
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/BadgePlate.lua badges/tree/src/client/UI/BadgePlate.lua
+--- base/src/client/UI/BadgePlate.lua	1970-01-01 00:00:00.000000000 +0000
++++ badges/tree/src/client/UI/BadgePlate.lua	2026-12-28 04:25:27.174650281 +0000
+@@ -0,0 +1,317 @@
++--!strict
++--[[
++	BadgePlate — one badge as a thing: a round enamel plate in a metal rim, held by four rivets.
++
++		local plate = BadgePlate.new(parent)
++		plate:resize(64)                    -- px across, 28 to 160
++		plate:set("Lifeline", true)         -- which one, and whether it has been earned
++		plate.frame.Position = ...          -- where it stands is its owner's business
++
++	For the card that says one has been earned (UI/BadgeCard), the page they hang on and the card a name is on.
++
++	── ITS PICTURE ─────────────────────────────────────────────────────────────
++	Is the one the owner has uploaded to Roblox, once there is one (BadgeConfig.picture). It comes over the network,
++	so until it is here the plate has the badge's letter, stamped into the enamel, and a badge whose picture never
++	comes keeps it: a wrong id, or one that is still being looked at by Roblox, is a badge with a letter and not a hole.
++
++	── NOT EARNED ──────────────────────────────────────────────────────────────
++	Dark and flat: a blank of bare metal with no enamel in it, no shine, and the letter or the picture only just to be
++	made out. It says what is missing, and nobody takes it for one that is there.
++
++	── ANY SIZE ────────────────────────────────────────────────────────────────
++	Everything is a share of the plate, and what Roblox only takes in px (type, a line's thickness) is worked out in
++	resize. Under SMALL the thin line in the enamel goes, which would be mud there, and the letter is set larger.
++
++	Pure: no loop, no ScreenGui, and nothing on it takes a press.
++]]
++
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local BadgeConfig = require(Shared.Config.BadgeConfig)
++local UITheme = require(Shared.Config.UITheme)
++
++local Widgets = require(script.Parent.Widgets)
++
++local FONT = UITheme.Font
++
++local SMALL = 44
++-- How long a picture is waited for, and how often it is asked whether it is here. IsLoaded is not promised to say.
++local LOOKS = 60
++local LOOK_EVERY = 0.25
++
++type Metal = { light: Color3, body: Color3, dark: Color3 }
++
++local BRASS: Metal = table.freeze({
++	light = Color3.fromRGB(250, 220, 146),
++	body = Color3.fromRGB(190, 142, 66),
++	dark = Color3.fromRGB(98, 66, 28),
++})
++local STEEL: Metal = table.freeze({
++	light = Color3.fromRGB(226, 226, 220),
++	body = Color3.fromRGB(142, 144, 142),
++	dark = Color3.fromRGB(66, 68, 70),
++})
++-- A blank: what is under the enamel.
++local BLANK: Metal = table.freeze({
++	light = Color3.fromRGB(64, 61, 55),
++	body = Color3.fromRGB(54, 51, 46),
++	dark = Color3.fromRGB(38, 36, 32),
++})
++local BLANK_FACE = Color3.fromRGB(27, 26, 23)
++local BLANK_INK = Color3.fromRGB(92, 87, 78)
++-- What the picture is drawn in on a blank: nearly all of its light gone, its shapes still there.
++local BLANK_PICTURE = Color3.fromRGB(62, 59, 54)
++local WHITE = Color3.new(1, 1, 1)
++local INK = Color3.fromRGB(246, 236, 212)
++
++--[[ The enamel of each, and its rim: brass for what is done once and told about, steel for the evening's work. A badge
++     with none here is slate in steel. LIFELINE's sign is a plus, and it stands on green: red and white with a cross
++     is somebody else's. ]]
++type Look = { enamel: Color3, metal: Metal }
++local function look(red: number, green: number, blue: number, metal: Metal): Look
++	return table.freeze({ enamel = Color3.fromRGB(red, green, blue), metal = metal })
++end
++local PLAIN = look(62, 72, 80, STEEL)
++local LOOKS_OF: { [string]: Look } = table.freeze({
++	FirstNight = look(34, 50, 84, STEEL),
++	FirstLight = look(196, 118, 26, BRASS),
++	EscapedZombieville = look(46, 92, 56, BRASS),
++	EscapedClinton = look(28, 82, 104, BRASS),
++	EscapedCrossroads = look(126, 74, 38, BRASS),
++	EscapedBackrooms = look(156, 134, 48, BRASS),
++	AlphaSurvivor = look(112, 28, 30, BRASS),
++	LightsOn = look(184, 134, 34, STEEL),
++	LootRoom = look(26, 92, 84, STEEL),
++	FoundWally = look(96, 70, 52, STEEL),
++	Lifeline = look(42, 104, 74, STEEL),
++	CloseWork = look(82, 84, 88, STEEL),
++	BigGame = look(94, 48, 92, STEEL),
++	MyOwnGun = look(58, 66, 44, STEEL),
++	SevenNights = look(52, 44, 96, BRASS),
++	LastOneStanding = look(24, 24, 28, BRASS),
++	AllAlone = look(38, 62, 78, STEEL),
++	SurvivedHard = look(178, 72, 24, BRASS),
++	SurvivedDevil = look(132, 12, 16, BRASS),
++}) :: any
++
++-- Shares of the plate: the rim, the dark groove inside it, the rivets and how far out they sit.
++local RIM = 0.115
++local GROOVE = 0.022
++local RIVET = 0.066
++local RIVET_AT = (0.5 - RIM / 2) * math.sqrt(0.5)
++
++local BadgePlate = {}
++BadgePlate.__index = BadgePlate
++
++export type Plate = typeof(setmetatable(
++	{} :: {
++		frame: Frame,
++		rim: Frame,
++		rimShine: UIGradient,
++		face: Frame,
++		faceShade: UIGradient,
++		line: Frame,
++		lineStroke: UIStroke,
++		letter: TextLabel,
++		picture: ImageLabel,
++		gloss: Frame,
++		rivets: { Frame },
++		id: string,
++		earned: boolean,
++		size: number,
++	},
++	BadgePlate
++))
++
++-- A disc in the middle of `parent`, so much of it across.
++local function disc(parent: Instance, name: string, share: number, z: number): Frame
++	local frame = Widgets.frame(parent, name, WHITE, 0)
++	frame.AnchorPoint = Vector2.new(0.5, 0.5)
++	frame.Position = UDim2.fromScale(0.5, 0.5)
++	frame.Size = UDim2.fromScale(share, share)
++	frame.ZIndex = z
++	Widgets.round(frame)
++	return frame
++end
++
++local function shade(parent: Instance, rotation: number): UIGradient
++	local gradient = Instance.new("UIGradient")
++	gradient.Rotation = rotation
++	gradient.Parent = parent
++	return gradient
++end
++
++function BadgePlate.new(parent: Instance): Plate
++	local frame = Widgets.frame(parent, "Badge", WHITE, 1)
++
++	-- What it stands on, a little under it: a thing with a weight, and an edge on any ground.
++	local shadow = disc(frame, "Shadow", 1, 1)
++	shadow.Position = UDim2.fromScale(0.5, 0.53)
++	shadow.BackgroundColor3 = Color3.new(0, 0, 0)
++	shadow.BackgroundTransparency = 0.55
++
++	local rim = disc(frame, "Rim", 1, 2)
++	local rimShine = shade(rim, 60)
++	local groove = disc(frame, "Groove", 1 - RIM * 2, 3)
++	groove.BackgroundColor3 = Color3.fromRGB(14, 12, 10)
++	local face = disc(frame, "Enamel", 1 - (RIM + GROOVE) * 2, 4)
++	local faceShade = shade(face, 90)
++
++	-- The thin line a badge of this kind has along its edge.
++	local line = disc(frame, "Line", 1 - (RIM + GROOVE) * 2 - 0.085, 5)
++	line.BackgroundTransparency = 1
++	local lineStroke = Widgets.stroke(line, INK, 1)
++	lineStroke.Transparency = 0.45
++
++	local letter = Widgets.label(frame, "Letter", FONT.Display, 20, INK)
++	letter.AnchorPoint = Vector2.new(0.5, 0.5)
++	letter.Position = UDim2.fromScale(0.5, 0.5)
++	letter.Size = UDim2.fromScale(1, 1)
++	letter.TextXAlignment = Enum.TextXAlignment.Center
++	letter.TextStrokeColor3 = Color3.new(0, 0, 0)
++	letter.ZIndex = 6
++
++	local picture = Instance.new("ImageLabel")
++	picture.Name = "Picture"
++	picture.BackgroundTransparency = 1
++	picture.BorderSizePixel = 0
++	picture.AnchorPoint = Vector2.new(0.5, 0.5)
++	picture.Position = UDim2.fromScale(0.5, 0.5)
++	picture.Size = face.Size
++	picture.ScaleType = Enum.ScaleType.Crop
++	picture.ZIndex = 7
++	picture.Parent = frame
++	Widgets.round(picture)
++
++	-- The lamp in the glaze: over the picture as well, or it would be a sticker on the plate.
++	local gloss = disc(frame, "Gloss", 1 - (RIM + GROOVE) * 2, 8)
++	local fade = shade(gloss, 70)
++	fade.Transparency = NumberSequence.new({
++		NumberSequenceKeypoint.new(0, 0.62),
++		NumberSequenceKeypoint.new(0.32, 0.88),
++		NumberSequenceKeypoint.new(0.42, 1),
++		NumberSequenceKeypoint.new(1, 1),
++	})
++
++	local rivets = {}
++	for index, turn in { { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } } do
++		local rivet = disc(frame, "Rivet" .. index, RIVET, 9)
++		rivet.Position = UDim2.fromScale(0.5 + turn[1] * RIVET_AT, 0.5 + turn[2] * RIVET_AT)
++		shade(rivet, 60)
++		rivets[index] = rivet
++	end
++
++	local self = setmetatable({
++		frame = frame,
++		rim = rim,
++		rimShine = rimShine,
++		face = face,
++		faceShade = faceShade,
++		line = line,
++		lineStroke = lineStroke,
++		letter = letter,
++		picture = picture,
++		gloss = gloss,
++		rivets = rivets,
++		id = "",
++		earned = false,
++		size = 0,
++	}, BadgePlate) :: any
++	self:resize(64)
++	return self
++end
++
++--[[ The letter for as long as there is no picture to see. IsLoaded is asked in a pcall as everywhere: an engine that
++     will not answer has the letter under a picture that is there or is not. ]]
++local function isHere(plate: Plate): boolean
++	local ok, loaded = pcall(function()
++		return plate.picture.IsLoaded
++	end)
++	return plate.picture.Image ~= "" and ok and loaded == true
++end
++
++local function showFace(plate: Plate)
++	local here = isHere(plate)
++	plate.letter.Visible = not here
++	plate.line.Visible = not here and plate.size >= SMALL
++end
++
++local function await(plate: Plate, image: string)
++	task.spawn(function()
++		for _ = 1, LOOKS do
++			if plate.picture.Image ~= image or not plate.frame.Parent then
++				return
++			end
++			if isHere(plate) then
++				showFace(plate)
++				return
++			end
++			task.wait(LOOK_EVERY)
++		end
++	end)
++end
++
++local function metalShine(metal: Metal): ColorSequence
++	return ColorSequence.new({
++		ColorSequenceKeypoint.new(0, metal.light),
++		ColorSequenceKeypoint.new(0.36, metal.body),
++		ColorSequenceKeypoint.new(0.62, metal.dark),
++		ColorSequenceKeypoint.new(0.86, metal.body),
++		ColorSequenceKeypoint.new(1, metal.light:Lerp(metal.body, 0.4)),
++	})
++end
++
++--[[ Which badge it is, and whether it has been earned. One this build does not know is a blank with nothing on it. ]]
++function BadgePlate.set(self: Plate, id: string, earned: boolean)
++	local entry = BadgeConfig.get(id)
++	earned = earned and entry ~= nil
++	self.id, self.earned = id, earned
++
++	local kind = LOOKS_OF[id] or PLAIN
++	local metal = if earned then kind.metal else BLANK
++	-- The gradients carry the colors, and what is under them is white: a gradient multiplies.
++	self.rimShine.Color = metalShine(metal)
++	self.faceShade.Color = if earned
++		then ColorSequence.new(kind.enamel:Lerp(WHITE, 0.12), kind.enamel:Lerp(Color3.new(0, 0, 0), 0.34))
++		else ColorSequence.new(BLANK_FACE, BLANK_FACE)
++	for _, rivet in self.rivets do
++		local gradient = rivet:FindFirstChildOfClass("UIGradient") :: UIGradient
++		gradient.Color = ColorSequence.new(metal.light, metal.dark)
++	end
++	self.gloss.Visible = earned
++	self.lineStroke.Color = if earned then INK else BLANK_INK
++	self.lineStroke.Transparency = if earned then 0.45 else 0.7
++
++	self.letter.Text = if entry then entry.letter else ""
++	self.letter.TextColor3 = if earned then INK else BLANK_INK
++	self.letter.TextStrokeTransparency = if earned then 0.72 else 1
++
++	local image = BadgeConfig.picture(id)
++	self.picture.ImageColor3 = if earned then WHITE else BLANK_PICTURE
++	if self.picture.Image ~= image then
++		self.picture.Image = image
++		if image ~= "" then
++			await(self, image)
++		end
++	end
++	showFace(self)
++end
++
++function BadgePlate.resize(self: Plate, size: number)
++	if self.size == size then
++		return
++	end
++	self.size = size
++	self.frame.Size = UDim2.fromOffset(size, size)
++	-- Oswald's capitals fill four fifths of the size they are set in.
++	self.letter.TextSize = math.floor(size * (if size < SMALL then 0.56 else 0.5) + 0.5)
++	self.lineStroke.Thickness = math.max(math.floor(size * 0.014 * 2 + 0.5) / 2, 1)
++	showFace(self)
++end
++
++function BadgePlate.destroy(self: Plate)
++	self.frame:Destroy()
++end
++
++return BadgePlate
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/LessonController.lua badges/tree/src/client/UI/LessonController.lua
+--- base/src/client/UI/LessonController.lua	2026-12-28 04:15:40.000000000 +0000
++++ badges/tree/src/client/UI/LessonController.lua	2026-12-28 04:27:01.244635536 +0000
+@@ -1029,6 +1029,7 @@
+ 		or GuiService.MenuIsOpen
+ 		or UserInputService:GetFocusedTextBox() ~= nil
+ 		or CalloutWheel.isUp()
++		or ask("BadgeController", "isUp") == true
+ 		or Stage.goingAt("Focus", 0)
+ 		or Stage.goingAt("Top", 0)
+ 		or ask("LoadoutController", "isPickerOpen") == true
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/Signpost.lua badges/tree/src/client/UI/Signpost.lua
+--- base/src/client/UI/Signpost.lua	2026-12-28 04:15:40.000000000 +0000
++++ badges/tree/src/client/UI/Signpost.lua	2026-12-28 04:27:01.245038937 +0000
+@@ -607,7 +607,9 @@
+ 	local turn, away, far = CampaignGuide.wayTo(step)
+ 	write(step.mark, far)
+ 	local screen = TouchLayout.now()
+-	local tipped = screen.short and call("LessonController", "isUp") == true
++	-- (A badge's card has the tips' place.)
++	local tipped = screen.short
++		and (call("LessonController", "isUp") == true or call("BadgeController", "isUp") == true)
+ 	-- With a floor between them it is not a few steps away, however near it is across the ground.
+ 	local level = far == "" or string.find(far, "^%d") ~= nil
+ 	local near = level and away <= step.reach + SIGN.Near
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/WaypointController.lua badges/tree/src/client/UI/WaypointController.lua
+--- base/src/client/UI/WaypointController.lua	2026-12-28 04:15:40.000000000 +0000
++++ badges/tree/src/client/UI/WaypointController.lua	2026-12-28 04:27:01.245968054 +0000
+@@ -192,6 +192,7 @@
+ local wave: any = nil
+ -- LessonController, found at start(), for where a tip's card is. Optional in the same way.
+ local lesson: any = nil
++local badge: any = nil
+ 
+ local state = {
+ 	--[[ Whether the ring is being drawn at all. Held rather than read off
+@@ -641,6 +642,10 @@
+ 	     its arrow, pointing back, were printed over TAKE YOUR PILLS. ]]
+ 	if not covered and lesson then
+ 		local tipLeft, tipTop, tipRight, tipFoot = lesson:getRect()
++		-- A badge's card has the same place, and is never there together with a tip.
++		if not tipLeft and badge then
++			tipLeft, tipTop, tipRight, tipFoot = badge:getRect()
++		end
+ 		if tipLeft then
+ 			covered = (
+ 				pointing
+@@ -741,6 +746,7 @@
+ 	-- Asked every frame the arrow is drawn for where the countdown is; see countdownRect.
+ 	wave = Registry.find("WaveController")
+ 	lesson = Registry.find("LessonController")
++	badge = Registry.find("BadgeController")
+ 	trove:add(TouchLayout.onChanged(sizeCaption))
+ 	sizeCaption()
+ 	trove:connect(Workspace:GetAttributeChangedSignal(GA.WaypointPosition), refresh)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/init.client.lua badges/tree/src/client/init.client.lua
+--- base/src/client/init.client.lua	2026-12-28 04:15:40.000000000 +0000
++++ badges/tree/src/client/init.client.lua	2026-12-28 04:27:01.246817968 +0000
+@@ -284,6 +284,8 @@
+ 	"UI/CampaignController",
+ 	-- A tip at the moment it matters. After everything it asks: the weapon, the prompt, the strip.
+ 	"UI/LessonController",
++	-- BADGE EARNED, in the same place and never together with a tip, or over the menu.
++	"UI/BadgeCard",
+ 	-- What a round is, once, at the ready gate. RequisitionController asks it before it opens.
+ 	"UI/BriefController",
+ 	--[[ The bar over a deployed turret, and the trigger while you are sitting in
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/server/Economy/BadgeService.lua badges/tree/src/server/Economy/BadgeService.lua
+--- base/src/server/Economy/BadgeService.lua	1970-01-01 00:00:00.000000000 +0000
++++ badges/tree/src/server/Economy/BadgeService.lua	2026-12-28 04:24:41.000626096 +0000
+@@ -0,0 +1,581 @@
++--!nonstrict
++--[[
++	BadgeService — who has earned which of the badges in Config/BadgeConfig, and since when.
++
++	(Roblox's own service of that name is game:GetService("BadgeService"), and only RobloxBadges talks to it.)
++
++	A badge is earned here, kept in the profile (ProfileService.earnBadge), told to its player (BadgeEarned), and given
++	on Roblox as well when the owner has put its id in. Each is earned exactly when its sentence in BadgeConfig is true
++	and not a step before: a player reads that sentence, and it is the only thing they can hold this file to.
++
++	── THREE WAYS TO HEAR OF IT ────────────────────────────────────────────────
++	  * What is COUNTED for a lifetime (COUNTED below): rounds, wins, escapes by map, revives, bosses, blades, weeks.
++	    ProfileService keeps the numbers and says when they move. Three of them are also added up while a round runs,
++	    with what the round has so far (StatsService), so the 25th friend who gets up earns it there and then and not
++	    at the end of a round that might be left before.
++	  * What a round's END says (onRoundEnded): asked again by itself, and not only off the counters, because a profile
++	    that could not be read has none, and whoever plays an evening on one has done it all the same.
++	  * What HAPPENS once: a tower lit, Wally picked up, a loot room opened, a gun finished at the bench.
++
++	── WHO WAS PART OF IT ──────────────────────────────────────────────────────
++	As the game counts it already, so that two screens never say two things about one deed. A light tower: everybody
++	alive in its ring as it comes on for the first time, who are the ones credited with a light on the poster
++	(CampaignService). A loot room: everybody alive as it opens, who are the ones paid for it (PuzzleService.payOut).
++	Wally: whoever takes him off the floor, a second time as good as the first. A revive: whoever got them up, by the
++	same count as the title LIFELINE. A boss: whoever brought it down, as everywhere. An escape: everybody who was on
++	the helicopter.
++
++	── WHAT WAS DONE BEFORE THERE WERE BADGES ──────────────────────────────────
++	Counts. Whatever a profile says on the first join with this is given at once, and told in one card (`before`).
++	What it cannot say, a tower or a loot room of long ago, is not known and has to be done once more.
++
++	── ON ROBLOX ───────────────────────────────────────────────────────────────
++	Every earned one that has an id is offered at every join, after every round and as it is earned, one after the
++	other with a breath in between: nineteen at once are thirty-eight web calls, and Roblox allows a server only so
++	many a minute. So an id that is put in months later reaches everybody who has earned it, on their next visit.
++
++	── NOBODY CAN ASK FOR ONE ──────────────────────────────────────────────────
++	No remote comes in here. BadgeEarned goes one way, and a client that fires it is heard by nobody.
++]]
++
++local Players = game:GetService("Players")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local RunService = game:GetService("RunService")
++local Workspace = game:GetService("Workspace")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local Attributes = require(Shared.Net.Attributes)
++local BadgeConfig = require(Shared.Config.BadgeConfig)
++local Enums = require(Shared.Enums)
++local GameModeConfig = require(Shared.Config.GameModeConfig)
++local GunBuild = require(Shared.Util.GunBuild)
++local HardnessConfig = require(Shared.Config.HardnessConfig)
++local RecordConfig = require(Shared.Config.RecordConfig)
++local Registry = require(Shared.Util.Registry)
++local Remotes = require(Shared.Net.Remotes)
++local Rivals = require(Shared.Util.Rivals)
++local Trove = require(Shared.Util.Trove)
++local WeaponConfig = require(Shared.Config.WeaponConfig)
++
++local RobloxBadges = require(script.Parent.RobloxBadges)
++
++local GA = Attributes.Game
++local PA = Attributes.Player
++local MODES = GameModeConfig.Modes
++local ROUND = Enums.RoundState
++local STATE = Enums.SurvivorState
++
++--[[ "Play before Beta." Everybody who plays has it, for as long as this says so. THE DAY BETA GOES OUT IT IS SET TO
++     FALSE: whoever has it keeps it, and nobody gets it any more. ]]
++local BEFORE_BETA = true
++
++--[[ The badges that are a number of the service record (ProfileService.getRecord) and how far it has to be. `live` is
++     the field of StatsService's row that will be added to it when the round is over. ]]
++type Count = { id: string, stat: string, at: number, live: string? }
++local COUNTED: { Count } = {
++	{ id = "FirstNight", stat = "rounds", at = 1 },
++	{ id = "FirstLight", stat = "victories", at = 1 },
++	{ id = "EscapedZombieville", stat = "escZombieville", at = 1 },
++	{ id = "EscapedClinton", stat = "escClinton", at = 1 },
++	{ id = "EscapedCrossroads", stat = "escCrossroads", at = 1 },
++	{ id = "EscapedBackrooms", stat = "escBackrooms", at = 1 },
++	{ id = "Lifeline", stat = "revives", at = 25, live = "revives" },
++	{ id = "BigGame", stat = "bossKills", at = 10, live = "bossKills" },
++	-- Added up from the kills by weapon, the class "Melee": the blades and the clubs.
++	{ id = "CloseWork", stat = "meleeKills", at = 500, live = "melee" },
++	{ id = "SevenNights", stat = "weeklies", at = 1 },
++}
++
++-- Which badge an escape is, by the counter it goes to (RecordConfig.Campaigns).
++local ESCAPES: { [string]: string } = {}
++for _, count in COUNTED do
++	if string.sub(count.stat, 1, 3) == "esc" then
++		ESCAPES[count.stat] = count.id
++	end
++end
++
++--[[ How long after something has moved a profile is looked at. Every kill moves one, and a look adds up forty guns:
++     two a second for each player is plenty, and nobody sees the half second. ]]
++local LOOK_AFTER = 0.5
++-- Between two badges offered to Roblox, and between somebody's profile being here and the first.
++local OFFER_APART = 1.5
++local OFFER_AFTER = 4
++
++local BadgeService = {}
++
++local serviceTrove = Trove.new()
++
++-- Per player, and gone with them.
++type Desk = {
++	-- Earned before the profile was here.
++	early: { [string]: boolean },
++	-- Not told to them yet: one message for everything that happened in one moment.
++	untold: { string },
++	looking: boolean,
++	-- The ids on Roblox that they are known to have by now.
++	given: { [number]: boolean },
++	offering: boolean,
++	offerAgain: boolean,
++}
++local desks: { [Player]: Desk } = {}
++
++--[[ The round that is running: who has been in it, by UserId, so that somebody whose connection dropped is still one
++     person, and how hard it was as it began. ]]
++local night = {
++	seen = {} :: { [number]: boolean },
++	hardness = nil :: string?,
++}
++
++local function deskOf(player: Player): Desk
++	local desk = desks[player]
++	if not desk then
++		desk = {
++			early = {},
++			untold = {},
++			looking = false,
++			given = {},
++			offering = false,
++			offerAgain = false,
++		}
++		desks[player] = desk
++	end
++	return desk
++end
++
++local function isHere(player: any): boolean
++	return typeof(player) == "Instance" and player:IsA("Player") and player.Parent ~= nil
++end
++
++--[[ One answer of another service, or nil when it is not there or has failed: a badge is never worth a round. ]]
++local function ask(name: string, method: string, ...: any): any
++	local service = Registry.find(name)
++	if not service or typeof(service[method]) ~= "function" then
++		return nil
++	end
++	local ok, answer = pcall(service[method], service, ...)
++	return if ok then answer else nil
++end
++
++local function modeNow(): string
++	return Attributes.get(Workspace, GA.Mode, GameModeConfig.DefaultMode)
++end
++
++local function roundRunning(): boolean
++	return ask("RoundService", "isRunning") == true
++end
++
++-- ── on Roblox ───────────────────────────────────────────────────────────────
++
++--[[ Gives them what they have earned here and not there, one at a time. A second call while it is at it makes it go
++     through the list once more, for what was earned meanwhile. What Roblox would not give now is asked for again the
++     next time this is called: at the latest at the end of the round. ]]
++local function offer(player: Player)
++	if not RobloxBadges.mayGive(player) then
++		return
++	end
++	local desk = deskOf(player)
++	if desk.offering then
++		desk.offerAgain = true
++		return
++	end
++	desk.offering = true
++	task.spawn(function()
++		repeat
++			desk.offerAgain = false
++			local earned = ask("ProfileService", "getBadges", player) or {}
++			for _, badge in BadgeConfig.List do
++				local badgeId = badge.badgeId
++				if not earned[badge.id] or badgeId <= 0 or desk.given[badgeId] then
++					continue
++				end
++				if not RobloxBadges.mayGive(player) then
++					break
++				end
++				if RobloxBadges.give(player, badgeId, badge.name) then
++					desk.given[badgeId] = true
++				end
++				task.wait(OFFER_APART)
++			end
++		until not desk.offerAgain or not player.Parent
++		desk.offering = false
++	end)
++end
++
++-- ── earning ─────────────────────────────────────────────────────────────────
++
++-- In the order they stand on the page, whatever order they came in.
++local function inOrder(ids: { string }): { string }
++	table.sort(ids, function(a, b)
++		return (table.find(BadgeConfig.Order, a) or 0) < (table.find(BadgeConfig.Order, b) or 0)
++	end)
++	return ids
++end
++
++local function tell(player: Player, ids: { string }, before: boolean)
++	if player.Parent and #ids > 0 then
++		Remotes.Event.BadgeEarned:FireClient(player, { ids = inOrder(ids), before = before })
++	end
++end
++
++--[[ Whether this profile may earn anything now. One that is only lent for a test in Studio may not: what is done with
++     guns and money nobody has earned is nobody's badge, and is thrown away with the loan. ]]
++local function mayEarn(player: Player): boolean
++	return ask("ProfileService", "isReady", player) == true
++		and ask("ProfileService", "isLent", player) ~= true
++end
++
++-- Written down, and nothing else. True when it is new.
++local function keep(player: Player, id: string): boolean
++	return ask("ProfileService", "earnBadge", player, id) == true
++end
++
++--[[
++	They have done it. For whoever sees it happen; everything else about it is this file's.
++
++	True when it is new to them. Somebody whose profile is still on its way gets it as soon as that is here.
++]]
++function BadgeService:earn(player: Player, id: string): boolean
++	if not BadgeConfig.Enabled or not isHere(player) or not BadgeConfig.get(id) then
++		return false
++	end
++	local desk = deskOf(player)
++	if ask("ProfileService", "isReady", player) ~= true then
++		desk.early[id] = true
++		return false
++	end
++	if not mayEarn(player) or not keep(player, id) then
++		return false
++	end
++	table.insert(desk.untold, id)
++	if #desk.untold == 1 then
++		-- What a round's end earns comes from several places in one moment, and is one message.
++		task.defer(function()
++			local ids = desk.untold
++			desk.untold = {}
++			tell(player, ids, false)
++			offer(player)
++		end)
++	end
++	return true
++end
++
++-- ── what a profile says ─────────────────────────────────────────────────────
++
++--[[ This player's row of the round that is running, as the numbers it will add to their record, or nil when it will add
++     none: between rounds, when the last one is in there already, and in EVERY MAN FOR THEMSELVES, which leaves no
++     mark on the record. ]]
++local function liveRow(player: Player): { [string]: number }?
++	if Rivals.isOn() or not roundRunning() then
++		return nil
++	end
++	local row = ask("StatsService", "get", player)
++	if typeof(row) ~= "table" then
++		return nil
++	end
++	local melee = 0
++	for weaponId, kills in ask("StatsService", "weaponKills", player) or {} do
++		local weapon = WeaponConfig.get(weaponId)
++		if weapon and RecordConfig.Mastery[weapon.class] == "meleeKills" then
++			melee += kills
++		end
++	end
++	return { revives = row.revives or 0, bossKills = row.bossKills or 0, melee = melee }
++end
++
++-- A gun of theirs that has a name, a paint and a charm, all three at once.
++local function hasOwnGun(player: Player): boolean
++	for weaponId in ask("ProfileService", "getGunNames", player) or {} do
++		local build = GunBuild.decode(weaponId, (ask("ProfileService", "getGun", player, weaponId)))
++		if build and build.paint and build.charm then
++			return true
++		end
++	end
++	return false
++end
++
++-- Every badge the profile says they have done and that they have not got.
++local function owed(player: Player): { string }
++	local out: { string } = {}
++	local has = ask("ProfileService", "getBadges", player) or {}
++	local record: { [string]: number }? = nil
++	local live: { [string]: number }? = nil
++	for _, count in COUNTED do
++		if has[count.id] then
++			continue
++		end
++		if not record then
++			record = ask("ProfileService", "getRecord", player) or {}
++			live = liveRow(player)
++		end
++		local done = (record :: any)[count.stat] or 0
++		if count.live and live then
++			done += live[count.live] or 0
++		end
++		if done >= count.at then
++			table.insert(out, count.id)
++		end
++	end
++	if not has.MyOwnGun and hasOwnGun(player) then
++		table.insert(out, "MyOwnGun")
++	end
++	return out
++end
++
++--[[ Something about them has moved: a look at the profile in a moment, one for everything that moves until then. ]]
++local function touch(player: Player)
++	if not isHere(player) then
++		return
++	end
++	local desk = deskOf(player)
++	if desk.looking then
++		return
++	end
++	desk.looking = true
++	task.delay(LOOK_AFTER, function()
++		desk.looking = false
++		if player.Parent and mayEarn(player) then
++			for _, id in owed(player) do
++				BadgeService:earn(player, id)
++			end
++		end
++	end)
++end
++
++--[[
++	A profile is here: what they have done on another evening, all at once and in one card.
++
++	Somebody new has only the one for playing now, which is no "so far" but their first badge, and is told like any
++	other. And on a profile that could not be read it is told to nobody: it knows nothing, so it would be news every
++	time to somebody who has had it for weeks. (In Studio there is often no store at all, and there it is told.)
++]]
++local function onLoaded(player: Player)
++	if not isHere(player) or not mayEarn(player) then
++		return
++	end
++	local desk = deskOf(player)
++	local due = owed(player)
++	if BEFORE_BETA then
++		table.insert(due, "AlphaSurvivor")
++	end
++	local new: { string } = {}
++	for _, id in due do
++		if keep(player, id) then
++			table.insert(new, id)
++		end
++	end
++	local alone = #new == 1 and new[1] == "AlphaSurvivor"
++	local unread = ask("ProfileService", "isDegraded", player) == true and not RunService:IsStudio()
++	if not (alone and unread) then
++		tell(player, new, not alone)
++	end
++	for id in desk.early do
++		BadgeService:earn(player, id)
++	end
++	table.clear(desk.early)
++	task.delay(OFFER_AFTER, function()
++		if desks[player] == desk then
++			offer(player)
++		end
++	end)
++end
++
++-- ── a round ─────────────────────────────────────────────────────────────────
++
++-- Notes everybody who has a body in the round now, and how hard it is.
++local function look()
++	if not roundRunning() then
++		return
++	end
++	night.hardness = night.hardness or HardnessConfig.current().id
++	for _, player in Players:GetPlayers() do
++		local state = ask("SurvivorService", "getState", player)
++		if state ~= nil and state ~= STATE.Spectating and state ~= STATE.Dead then
++			night.seen[player.UserId] = true
++		end
++	end
++end
++
++local function forgetNight()
++	table.clear(night.seen)
++	night.hardness = nil
++end
++
++-- Whether nobody but them has been in it, from its start to now.
++local function wasAlone(player: Player): boolean
++	for userId in night.seen do
++		if userId ~= player.UserId then
++			return false
++		end
++	end
++	return night.seen[player.UserId] == true
++end
++
++--[[ Whether this player won, which only in Classic and in Campaign is what the outcome says: see
++     LeaderboardService.wonFor, whose answer this is, with EVERY MAN FOR THEMSELVES beside it. ]]
++local function wonFor(player: Player, victory: boolean): boolean
++	if Rivals.isOn() then
++		-- Nobody, when it was over too soon to count.
++		return ask("EveryManService", "wonLastRound", player) == true
++	end
++	local won = ask("VersusService", "wonLastRound", player)
++	return if typeof(won) == "boolean" then won else victory
++end
++
++--[[ Alive at the end. Down counts, as for everything else a round gives to whoever lived through it. In Campaign it is
++     asked of the moment the finale was over: whoever had died is stood up again for the flight, and got away, and
++     was not alive. ]]
++local function livedThrough(player: Player): boolean
++	if ask("SurvivorService", "isAlive", player) ~= true then
++		return false
++	end
++	local verdict = ask("CampaignService", "getVerdict")
++	return not (verdict and verdict.fallen and table.find(verdict.fallen, player.Name))
++end
++
++--[[ In Studio a round can be played with nobody able to die, or with no horde (Round/TestSwitches). That is no night
++     survived. ]]
++local function wasTested(): boolean
++	local switches = Registry.find("TestSwitches")
++	return RunService:IsStudio() and switches ~= nil and (switches.isGod() or switches.isCalm())
++end
++
++local function onRoundEnded(outcome: string)
++	local victory = outcome == ROUND.Victory
++	local mode = modeNow()
++	-- The two in which the horde is all there is against you, and the two that ask how hard it shall be.
++	local team = mode == MODES.Classic or mode == MODES.Campaign
++	local hardness = night.hardness
++	if hardness ~= HardnessConfig.current().id or not HardnessConfig.Modes[mode] or wasTested() then
++		hardness = nil
++	end
++	local escape = nil
++	if victory and mode == MODES.Campaign then
++		escape = ESCAPES[RecordConfig.Campaigns[ask("MapService", "getCurrentId") or ""] or ""]
++	end
++
++	for _, player in Players:GetPlayers() do
++		--[[ There to the end and in it, by the rule everything a round pays goes by: not whoever walked out, nor
++		     whoever was only in the menu while it was played. ]]
++		if player:GetAttribute(PA.LeftMatch) == true or ask("StatsService", "tookPart", player) == false then
++			continue
++		end
++		if mode ~= MODES.EveryMan then
++			BadgeService:earn(player, "FirstNight")
++		end
++		if wonFor(player, victory) then
++			BadgeService:earn(player, "FirstLight")
++			if mode == MODES.EveryMan then
++				BadgeService:earn(player, "LastOneStanding")
++			end
++			if team and wasAlone(player) then
++				BadgeService:earn(player, "AllAlone")
++			end
++			if (hardness == "Hard" or hardness == "Devil") and livedThrough(player) then
++				BadgeService:earn(player, "Survived" .. hardness)
++			end
++			if escape and ask("CampaignService", "hasEscaped", player) == true then
++				BadgeService:earn(player, escape)
++			end
++		end
++		-- And what Roblox would not give in the middle of the round.
++		offer(player)
++	end
++	forgetNight()
++end
++
++--[[ The loot room is open. PuzzleService says so on Workspace, and shuts it with every round's end. In Versus there is
++     one as well, and that is not this badge. ]]
++local function onVault()
++	if Workspace:GetAttribute(GA.VaultSolved) ~= true or modeNow() ~= MODES.Classic or not roundRunning() then
++		return
++	end
++	for _, player in ask("SurvivorService", "getAliveSurvivors") or {} do
++		BadgeService:earn(player, "LootRoom")
++	end
++end
++
++-- ── lifecycle ───────────────────────────────────────────────────────────────
++
++function BadgeService:init()
++	serviceTrove:connect(Players.PlayerRemoving, function(player: Player)
++		desks[player] = nil
++	end)
++end
++
++function BadgeService:start()
++	local profiles = Registry.find("ProfileService")
++	if not BadgeConfig.Enabled or not profiles then
++		return
++	end
++	if typeof(profiles.earnBadge) ~= "function" or typeof(profiles.getBadges) ~= "function" then
++		warn("[BadgeService] ProfileService keeps no badges, so nobody can earn one")
++		return
++	end
++	serviceTrove:add(profiles.loaded:connect(onLoaded))
++	serviceTrove:add(profiles.changed:connect(touch))
++	-- Whoever's profile was here before this was: the first player of a server in Studio.
++	for _, player in Players:GetPlayers() do
++		if ask("ProfileService", "isReady", player) == true then
++			task.spawn(onLoaded, player)
++		end
++	end
++
++	--[[ The two of a round's own counts that move no profile of their own. (A kill does, by its Dollars, until a
++	     round has paid all it can.) ]]
++	local infected = Registry.find("InfectedService")
++	if infected and infected.died then
++		serviceTrove:add(infected.died:connect(function(_model, _kind, ctx)
++			if ctx and ctx.attacker then
++				touch(ctx.attacker)
++			end
++		end))
++	end
++	local survivors = Registry.find("SurvivorService")
++	if survivors then
++		if survivors.saved then
++			serviceTrove:add(survivors.saved:connect(touch))
++		end
++		if survivors.stateChanged then
++			serviceTrove:add(survivors.stateChanged:connect(function(player, state)
++				if state ~= STATE.Spectating and state ~= STATE.Dead and roundRunning() then
++					night.seen[player.UserId] = true
++				end
++			end))
++		end
++	end
++
++	local round = Registry.find("RoundService")
++	if round then
++		serviceTrove:add(round.roundEnded:connect(onRoundEnded))
++		--[[ A survivor still on their feet from the last round is no change of state, so they are looked for as this one
++		     begins and at every wave. ]]
++		serviceTrove:add(round.waveChanged:connect(function(index: number)
++			if index <= 1 then
++				-- What the vote has settled stands by now, whoever was quicker as the round began.
++				night.hardness = nil
++			end
++			look()
++		end))
++	end
++	serviceTrove:connect(Workspace:GetAttributeChangedSignal(GA.RoundState), function()
++		local state = Workspace:GetAttribute(GA.RoundState)
++		if state == ROUND.Starting then
++			night.hardness = nil
++			look()
++		elseif state == ROUND.Lobby and not roundRunning() then
++			-- A server that emptied goes back to the lobby without a roundEnded.
++			forgetNight()
++		end
++	end)
++	serviceTrove:connect(Workspace:GetAttributeChangedSignal(GA.VaultSolved), onVault)
++end
++
++function BadgeService:destroy()
++	serviceTrove:destroy()
++	table.clear(desks)
++	forgetNight()
++end
++
++Registry.register("BadgeService", BadgeService)
++
++return BadgeService
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/server/Economy/LeaderboardService.lua badges/tree/src/server/Economy/LeaderboardService.lua
+--- base/src/server/Economy/LeaderboardService.lua	2026-12-28 04:15:40.000000000 +0000
++++ badges/tree/src/server/Economy/LeaderboardService.lua	2026-12-28 04:23:17.063364421 +0000
+@@ -61,7 +61,6 @@
+ 	screen in the game and must never be the thing that stops a round starting.
+ ]]
+ 
+-local BadgeService = game:GetService("BadgeService")
+ local DataStoreService = game:GetService("DataStoreService")
+ local Players = game:GetService("Players")
+ local RunService = game:GetService("RunService")
+@@ -71,7 +70,6 @@
+ 
+ local Shared = ReplicatedStorage:WaitForChild("Shared")
+ local Attributes = require(Shared.Net.Attributes)
+-local EngineCompat = require(Shared.Util.EngineCompat)
+ local Enums = require(Shared.Enums)
+ local GameModeConfig = require(Shared.Config.GameModeConfig)
+ local LeaderboardConfig = require(Shared.Config.LeaderboardConfig)
+@@ -82,6 +80,8 @@
+ local Rivals = require(Shared.Util.Rivals)
+ local Trove = require(Shared.Util.Trove)
+ 
++local RobloxBadges = require(script.Parent.RobloxBadges)
++
+ local GA = Attributes.Game
+ 
+ local LeaderboardService = {}
+@@ -254,19 +254,12 @@
+ 	counters alone: the owner's account wears every title without earning them,
+ 	and a badge is public and for ever.
+ 
+-	Never from Studio, where a test would hand out the real thing, and never for a
+-	profile that could not be read. Every call can fail and none of them matters
+-	to a round, so each badge is asked about on a thread of its own.
++	How one is given, and to whom never, is RobloxBadges. Every call can fail and none
++	of them matters to a round, so each badge is asked about on a thread of its own.
+ ]]
+ local function awardBadges(player: Player)
+ 	local profiles = Registry.find("ProfileService")
+-	if
+-		RunService:IsStudio()
+-		or not profiles
+-		or not profiles:isReady(player)
+-		or profiles:isDegraded(player)
+-		or player.UserId <= 0
+-	then
++	if not profiles or not RobloxBadges.mayGive(player) then
+ 		return
+ 	end
+ 	local asked = badgesAsked[player]
+@@ -281,37 +274,9 @@
+ 		end
+ 		asked[badgeId] = true
+ 		task.spawn(function()
+-			local known, has = pcall(function()
+-				return BadgeService:UserHasBadgeAsync(player.UserId, badgeId)
+-			end)
+-			if known and has == true then
+-				return
+-			end
+-			local awarded, answer = pcall(function()
+-				return EngineCompat.method(BadgeService, "AwardBadgeAsync", "AwardBadge")(
+-					BadgeService,
+-					player.UserId,
+-					badgeId
+-				)
+-			end)
+-			-- (Whoever has left meanwhile has nothing to be asked for, or warned about.)
+-			if player.Parent and (not awarded or answer ~= true) then
+-				--[[ Asked again after their next round: most failures are a busy minute.
+-				     A plain "no" is usually an id from another experience, or a badge
+-				     that is switched off, which is worth saying where the id was
+-				     pasted: nothing else would show that no badge ever came. ]]
++			if not RobloxBadges.give(player, badgeId, "the title " .. title.id) then
++				-- Asked again after their next round.
+ 				asked[badgeId] = nil
+-				warnOnce(
+-					"badge" .. badgeId,
+-					string.format(
+-						"could not award badge %d for the title %s: %s",
+-						badgeId,
+-						title.id,
+-						if awarded
+-							then "Roblox said no. Is it a badge of this experience, and is it enabled?"
+-							else tostring(answer)
+-					)
+-				)
+ 			end
+ 		end)
+ 	end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/server/Economy/RobloxBadges.lua badges/tree/src/server/Economy/RobloxBadges.lua
+--- base/src/server/Economy/RobloxBadges.lua	1970-01-01 00:00:00.000000000 +0000
++++ badges/tree/src/server/Economy/RobloxBadges.lua	2026-12-28 04:23:17.051724450 +0000
+@@ -0,0 +1,84 @@
++--!nonstrict
++--[[
++	RobloxBadges — gives a player one of the badges the owner has made on Roblox.
++
++	A plain module and not a service: it is told whom and which, and decides nothing about who has earned what. Two
++	ask it, the titles of the service record (LeaderboardService) and the game's own badges (BadgeService), and every
++	trap there is in giving one is in here once.
++
++	Never from Studio, where a test would hand out the real thing: a badge is public and for ever. Never for a profile
++	that could not be read, which knows nothing of what its player has done, nor for one that is only lent for a test.
++	Every call can fail, and none of them matters to a round.
++]]
++
++local BadgeService = game:GetService("BadgeService")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local RunService = game:GetService("RunService")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local EngineCompat = require(Shared.Util.EngineCompat)
++local Registry = require(Shared.Util.Registry)
++
++local RobloxBadges = {}
++
++local warned: { [number]: boolean } = {}
++
++-- Whether anything may be given to this player at all, as things are at this moment.
++function RobloxBadges.mayGive(player: Player): boolean
++	local profiles = Registry.find("ProfileService")
++	return not RunService:IsStudio()
++		and player.Parent ~= nil
++		-- The players of a test in Studio have ids below 1.
++		and player.UserId > 0
++		and profiles ~= nil
++		and profiles:isReady(player)
++		and not profiles:isDegraded(player)
++		and not profiles:isLent(player)
++end
++
++--[[
++	Gives them the badge, if they have not got it. True when they have it now, by this or from before; false when it
++	is to be asked again later, for most failures are a busy minute. Yields for one or two web calls.
++
++	`what` is what the badge is for, for the warning. A plain "no" is usually an id from another experience, or a
++	badge that is switched off, which is worth saying where the id was pasted: nothing else would show that no badge
++	ever came. It is said once for each id.
++]]
++function RobloxBadges.give(player: Player, badgeId: number, what: string): boolean
++	local known, has = pcall(function()
++		return BadgeService:UserHasBadgeAsync(player.UserId, badgeId)
++	end)
++	if known and has == true then
++		return true
++	end
++	-- Whoever has left meanwhile has nothing to be asked for, or warned about.
++	if not player.Parent then
++		return false
++	end
++	local awarded, answer = pcall(function()
++		return EngineCompat.method(BadgeService, "AwardBadgeAsync", "AwardBadge")(
++			BadgeService,
++			player.UserId,
++			badgeId
++		)
++	end)
++	if awarded and answer == true then
++		return true
++	end
++	if player.Parent and not warned[badgeId] then
++		warned[badgeId] = true
++		warn(
++			string.format(
++				"[RobloxBadges] could not award badge %d for %s: %s",
++				badgeId,
++				what,
++				if awarded
++					then "Roblox said no. Is it a badge of this experience, and is it enabled?"
++					else tostring(answer)
++			)
++		)
++	end
++	return false
++end
++
++return RobloxBadges
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/server/Round/CampaignService.lua badges/tree/src/server/Round/CampaignService.lua
+--- base/src/server/Round/CampaignService.lua	2026-12-28 04:15:40.000000000 +0000
++++ badges/tree/src/server/Round/CampaignService.lua	2026-12-28 04:24:41.001212890 +0000
+@@ -791,6 +791,7 @@
+ 			     a crowd put its own light out and standing back in it. ]]
+ 			for _, player in workers do
+ 				serviceCall("StatsService", "credit", player, "lights", 1)
++				serviceCall("BadgeService", "earn", player, "LightsOn")
+ 			end
+ 			Towers.dropCache(tower)
+ 			local following = ctx.towers[index + 1]
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/server/Round/TestSwitches.lua badges/tree/src/server/Round/TestSwitches.lua
+--- base/src/server/Round/TestSwitches.lua	2026-12-28 04:15:40.000000000 +0000
++++ badges/tree/src/server/Round/TestSwitches.lua	2026-12-28 04:27:12.994656571 +0000
+@@ -118,6 +118,10 @@
+ 	                well, so that buying can be looked at. Paint and charms the
+ 	                owner always buys
+ 
++	  Badge:<id>    the card of that badge (Config/BadgeConfig), on every screen here, as if it had just been
++	                earned; Badge:before the one card for everything done before there were badges, with
++	                all of them on it. Nobody gets one by it
++
+ 	  Guns:<percent>  every gun does so much of its damage to the zombies from now
+ 	                on, to find out while playing how strong they ought to be.
+ 	                Guns:70 is weaker by a third, Guns:100 what the game has.
+@@ -156,6 +160,7 @@
+ 
+ local Shared = ReplicatedStorage:WaitForChild("Shared")
+ local Attributes = require(Shared.Net.Attributes)
++local BadgeConfig = require(Shared.Config.BadgeConfig)
+ local CalloutConfig = require(Shared.Config.CalloutConfig)
+ local CampaignConfig = require(Shared.Config.CampaignConfig)
+ local EnchantConfig = require(Shared.Config.EnchantConfig)
+@@ -1371,6 +1376,21 @@
+ 		report(value, text)
+ 		return status
+ 	end
++	if key == "badge" then
++		local before = argument == "before"
++		if not before and not BadgeConfig.get(argument) then
++			return refuse(
++				value,
++				"it is Badge:before, or Badge:<" .. table.concat(BadgeConfig.Order, ", ") .. ">"
++			)
++		end
++		Remotes.Event.BadgeEarned:FireAllClients({
++			ids = if before then table.clone(BadgeConfig.Order) else { argument },
++			before = before,
++		})
++		report(value, "shown to everybody; nobody has earned one by it")
++		return "done"
++	end
+ 	if key == "tour" then
+ 		local which = string.lower(argument or "")
+ 		if which ~= "" and which ~= "paid" then
+@@ -1402,7 +1422,7 @@
+ 		value,
+ 		string.format(
+ 			"not a test switch; the values are Book, Book:<%s>, Special, Special:<%s>, Tank, LastLight, Dark, Restock, LootRoom, God (God:on, "
+-				.. "God:off), Calm (Calm:on, Calm:off), Smith (Smith:on, Smith:off), Guns:<percent>, TankHealth:<percent>, Wall (Wall:fake), Crying, Nest, EndRound (EndRound:win, EndRound:wipe), Poses "
++				.. "God:off), Calm (Calm:on, Calm:off), Smith (Smith:on, Smith:off), Guns:<percent>, TankHealth:<percent>, Badge:<id>, Wall (Wall:fake), Crying, Nest, EndRound (EndRound:win, EndRound:wipe), Poses "
+ 				.. "(Poses:off, Poses:cycle, Poses:<column>, Poses:down:<name>, Poses:hang:<name>, "
+ 				.. "Poses:pin:<Kind>:<name>, Poses:up:<name>), Models (Models:<group>, Models:off), Tour (Tour:paid), Intro, "
+ 				.. "Voices (Voices:Dana), Puzzle (Puzzle:<kind>, Puzzle:<kind>:<level>, Puzzle:off) and Voice:<moment>",
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/server/Round/WallyService.lua badges/tree/src/server/Round/WallyService.lua
+--- base/src/server/Round/WallyService.lua	2026-12-28 04:15:40.000000000 +0000
++++ badges/tree/src/server/Round/WallyService.lua	2026-12-28 04:24:41.001608872 +0000
+@@ -730,6 +730,10 @@
+ 	state.found = true
+ 	attachToCarrier(player)
+ 	play(AudioConfig.UI.Pickup, root)
++	local badges = Registry.find("BadgeService")
++	if badges then
++		badges:earn(player, "FoundWally")
++	end
+ 	if firstFind then
+ 		-- What he is for, too: it is the one moment the whole team is told.
+ 		say(string.upper(player.DisplayName), "Got Wally. Keep him safe and we all get a bonus.", 4.5)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/server/init.server.lua badges/tree/src/server/init.server.lua
+--- base/src/server/init.server.lua	2026-12-28 04:15:40.000000000 +0000
++++ badges/tree/src/server/init.server.lua	2026-12-28 04:24:41.001951052 +0000
+@@ -360,6 +360,9 @@
+ 	"Survivors/VoiceService",
+ 	-- Stats listens to signals the combat services own, so it loads after them.
+ 	"Round/StatsService",
++	--[[ After everything whose word it takes at a round's end: Versus and EVERY MAN for who has won, and the two that
++	     write the round into the profile (ProgressionService, LeaderboardService). See Config/BadgeConfig. ]]
++	"Economy/BadgeService",
+ 	"Level/AtmosphereService",
+ 	--[[ Last of the level services, and after every system it borrows: the sky it
+ 	     asks for a grade, the Director it asks for a horde, ItemPlacer for a drop,

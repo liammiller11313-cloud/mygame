@@ -1,0 +1,2455 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/scripts/economy.py saving/tree/scripts/economy.py
+--- base/scripts/economy.py	2026-12-28 04:15:40.000000000 +0000
++++ saving/tree/scripts/economy.py	2026-12-28 04:27:08.991785842 +0000
+@@ -37,6 +37,7 @@
+ MODE = read("src/shared/Config/GameModeConfig.lua")
+ DIRECTOR = read("src/shared/Config/DirectorConfig.lua")
+ SMITH = read("src/shared/Config/GunsmithConfig.lua")
++LOOKS = read("src/shared/Config/LookConfig.lua")
+ 
+ # What one weapon is worth, in won rounds. Change this only with the header.
+ #
+@@ -203,6 +204,19 @@
+ # How much of a round one gun does. The rest is a pistol's, a blade's, a fire's: an ASSUMPTION.
+ GUN_SHARE = 0.6
+ 
++# NAME CARDS AND NAME COLORS (LookConfig) cost Scrip as well, beside the pass and the bench. Held against somebody who
++# plays an hour a day, which is an ASSUMPTION in all its parts: so many rounds, one of them won and the others lost
++# this many waves before the end; two of the three orders of the day, and the week's by its last day; one gun all the
++# while; and a third of the Scrip for this, or all of it, for whoever wants nothing else.
++HOUR_ROUNDS, HOUR_WON, HOUR_SHORT = 3, 1, 3
++HOUR_ORDERS = 2
++LOOK_SHARE = 1 / 3
++# The first card is there by this evening. After a week there is still something to come, even for whoever spends
++# all of it here: at most this share of the money's worth. And with a third it is not a matter of months.
++CARD_BY = 2
++WEEK_SHARE = 0.75
++ALL_BY = 45
++
+ 
+ def round_income(waves_reached: int, won: bool) -> dict:
+     """What ONE player banks for a round that got this far."""
+@@ -485,6 +499,101 @@
+     return wrong
+ 
+ 
++def look_list() -> list:
++    """What LookConfig sells, as (kind, id, level, price)."""
++    rows = [
++        (kind.capitalize(), name, int(level), int(price))
++        for kind, name, level, price in re.findall(
++            r'^\t(card|color)\("(\w+)", "[^"]+", (\d+), (\d+)', LOOKS, re.M
++        )
++    ]
++    if len(rows) < 15:
++        raise SystemExit(f"economy.py read {len(rows)} cards and colors out of LookConfig")
++    return rows
++
++
++def level_at(xp: float) -> int:
++    level = 1
++    while xp >= level_cost(level) > 0:
++        xp -= level_cost(level)
++        level += 1
++    return level
++
++
++def scrips(block: str) -> list:
++    """The scrip of every row of one of ProgressionConfig's tables."""
++    found = re.search(rf"^local {block}\b.*?^\}}\)", PROG, re.M | re.S)
++    rows = [int(n) for n in re.findall(r"\bscrip = (\d+)", found.group(0))] if found else []
++    if not rows:
++        raise SystemExit(f"economy.py cannot find ProgressionConfig's {block}")
++    return rows
++
++
++def hour_a_day(days: int) -> list:
++    """An hour every evening: (the level, all the Scrip there has been) at the end of each of them."""
++    won = round_income(len(WAVES), True)
++    lost_at = len(WAVES) - HOUR_SHORT
++    lost = round_income(lost_at, False)
++    losses = HOUR_ROUNDS - HOUR_WON
++    xp_a_day = HOUR_WON * round_xp(won, True, len(WAVES)) + losses * round_xp(lost, False, lost_at)
++    gun_a_day = HOUR_WON * gun_xp(won) + losses * gun_xp(lost)
++    pool, weeklies, streak = scrips("QUEST_POOL"), scrips("WEEK_POOL"), scrips("LOGIN_STREAK")
++    orders = HOUR_ORDERS * sum(pool) / len(pool)
++    out, side = [], 0.0
++    for day in range(1, days + 1):
++        side += orders + streak[(day - 1) % len(streak)]
++        if day % 7 == 0:
++            side += 3 * sum(weeklies) / len(weeklies)
++        level = level_at(xp_a_day * day)
++        out.append((level, side + scrip_through(level) + gun_scrip(gun_level(gun_a_day * day))))
++    return out
++
++
++def looks_bought(evenings: list, rows: list, share: float) -> list:
++    """What they have after each evening, buying whatever is open and paid for, the cheapest first."""
++    have, spent, out = [], 0, []
++    for level, scrip in evenings:
++        for row in sorted(rows, key=lambda r: r[3]):
++            if row not in have and level >= row[2] and scrip * share - spent >= row[3]:
++                have.append(row)
++                spent += row[3]
++        out.append(list(have))
++    return out
++
++
++def looks_shelf() -> list:
++    """Name cards and colors, against an hour a day. Prints it, returns what is wrong."""
++    rows = look_list()
++    total = sum(price for _, _, _, price in rows)
++    evenings = hour_a_day(120)
++    wrong = []
++    print(f"  {sum(1 for r in rows if r[0] == 'Card')} cards and {sum(1 for r in rows if r[0] == 'Color')} colors for "
++          f"{total:,} scrip, {total / sum(pass_costs()):.0%} of the pass, each of them after its level")
++    print(f"  ASSUMED: an hour a day is {HOUR_ROUNDS} rounds, {HOUR_WON} of them won, and {HOUR_ORDERS} orders")
++    print("  evening " + "".join(f"{d:>7}" for d in (1, 2, 3, 5, 7, 14, 28)))
++    print("  level   " + "".join(f"{evenings[d - 1][0]:>7}" for d in (1, 2, 3, 5, 7, 14, 28)))
++    print("  scrip   " + "".join(f"{evenings[d - 1][1]:>7,.0f}" for d in (1, 2, 3, 5, 7, 14, 28)))
++    for share, name in ((LOOK_SHARE, "a third of it"), (1, "all of it")):
++        bought = looks_bought(evenings, rows, share)
++        card = next((d for d, have in enumerate(bought, 1) if any(r[0] == "Card" for r in have)), 999)
++        week = bought[6]
++        last = next((d for d, have in enumerate(bought, 1) if len(have) == len(rows)), 999)
++        worth = sum(r[3] for r in week) / total
++        print(f"  {name + ' on looks:':<24}first card on evening {card}, {len(week)} of {len(rows)} after a week "
++              f"({worth:.0%} of the money), the last on evening {last}")
++        if card > CARD_BY:
++            wrong.append(f"the first card comes on evening {card} with {name} spent on looks, and should by {CARD_BY}")
++        if worth > WEEK_SHARE:
++            wrong.append(f"{worth:.0%} of the cards and colors are bought in a week with {name}, over {WEEK_SHARE:.0%}")
++        if last > ALL_BY:
++            wrong.append(f"the last card or color comes on evening {last} with {name}, past {ALL_BY}")
++    for _, name, level, price in rows:
++        if price <= 0 or level < 2:
++            wrong.append(f"{name} opens at level {level} for {price}: a level opens it, and it is paid for as well")
++    print()
++    return wrong
++
++
+ def main() -> int:
+     buyable = [e for e in CATALOGUE if not e["soon"] and e["price"] > 0 and not e["prestige"]]
+     free = [e for e in CATALOGUE if not e["soon"] and e["price"] == 0]
+@@ -518,6 +627,8 @@
+     unkind = rescues(won)
+     print(f"{bar}\n  THE WORKBENCH: parts for Dollars, looks for Scrip\n{bar}\n")
+     unkind += workbench(won)
++    print(f"{bar}\n  NAME CARDS AND COLORS: the same Scrip\n{bar}\n")
++    unkind += looks_shelf()
+     print(f"{bar}\n")
+ 
+     print(f"  free at the start  {len(free)}: {', '.join(e['id'] for e in free)}")
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/ProfileController.lua saving/tree/src/client/UI/ProfileController.lua
+--- base/src/client/UI/ProfileController.lua	2026-12-28 04:15:40.000000000 +0000
++++ saving/tree/src/client/UI/ProfileController.lua	2026-12-28 04:26:04.084074927 +0000
+@@ -82,6 +82,22 @@
+ local player = Players.LocalPlayer
+ local trove = Trove.new()
+ 
++-- As ProfileService sends them. Nil in `worn` is the plain card, the card's own color, and no badge.
++export type Looks = {
++	owned: { [string]: boolean },
++	worn: { Card: string?, Color: string?, Badges: string? },
++}
++export type HistoryRow = {
++	mode: string,
++	map: string,
++	difficulty: string?,
++	wave: number,
++	won: boolean,
++	kills: number,
++	revives: number,
++	when: number,
++}
++
+ local state = {
+ 	ready = false,
+ 	degraded = false,
+@@ -104,6 +120,11 @@
+ 	goal = "",
+ 	-- Whether the way round the menu has been paid for: once in a profile's life.
+ 	tourPaid = false,
++	-- Name cards and colors: what may be put on, bought or earned, and what is.
++	looks = { owned = {}, worn = {} } :: Looks,
++	badges = {} :: { [string]: boolean },
++	-- The last rounds, newest first.
++	history = {} :: { HistoryRow },
+ }
+ 
+ --[[ What the server was last told, or last said, the goal is; and whether a
+@@ -148,6 +169,22 @@
+ 	return state.owned
+ end
+ 
++--[[ The cards and colors this player may put on, and what they wear: { owned = { [id] = true }, worn = { Card,
++     Color, Badges } }. `owned` is everything, bought and earned. By reference, as getOwned. ]]
++function ProfileController:getLooks(): Looks
++	return state.looks
++end
++
++-- The badges they have earned, by id.
++function ProfileController:getBadges(): { [string]: boolean }
++	return state.badges
++end
++
++-- The last rounds they have played, newest first. Empty for somebody who has played none since there is one.
++function ProfileController:getHistory(): { HistoryRow }
++	return state.history
++end
++
+ function ProfileController:canAfford(itemId: string): boolean
+ 	local price = EconomyConfig.priceOf(itemId)
+ 	return price ~= nil and state.dollars >= price
+@@ -397,6 +434,14 @@
+ 	state.abilities = if typeof(payload.abilities) == "table" then payload.abilities else {}
+ 	-- Same reasoning as the loadouts above: the shape has to be right to index.
+ 	state.abilitySlots = AbilityConfig.sanitiseSlots(payload.abilitySlots, nil)
++	-- Never nil and always tables, whatever came: three screens index them.
++	local looks = if typeof(payload.looks) == "table" then payload.looks else {}
++	state.looks = {
++		owned = if typeof(looks.owned) == "table" then looks.owned else {},
++		worn = if typeof(looks.worn) == "table" then looks.worn else {},
++	}
++	state.badges = if typeof(payload.badges) == "table" then payload.badges else {}
++	state.history = if typeof(payload.history) == "table" then payload.history else {}
+ 	--[[ The server's pin, unless a send is still waiting: then the player's
+ 	     newer choice stands and goes out when the wait ends. ]]
+ 	local goal = if typeof(payload.goal) == "string" then payload.goal else ""
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/server/Economy/LookService.lua saving/tree/src/server/Economy/LookService.lua
+--- base/src/server/Economy/LookService.lua	1970-01-01 00:00:00.000000000 +0000
++++ saving/tree/src/server/Economy/LookService.lua	2026-12-28 04:24:37.427298354 +0000
+@@ -0,0 +1,282 @@
++--!nonstrict
++--[[
++	LookService — name cards, the color of a name, and the badges pinned to a card: what is bought, what is put
++	on, and what everybody else sees of it.
++
++	What there is and what it costs is Config/LookConfig, and which badges there are Config/BadgeConfig. What
++	somebody has is in their profile, and ProfileService alone writes it and alone decides whether they may have
++	it. This listens, says why not in words, and keeps what others see in step.
++
++	── TWO THINGS ARE ASKED FOR ────────────────────────────────────────────────
++	BuyLook carries an id and nothing else: no price and no level ever comes from a client. A purchase is refused
++	with the reason, because somebody pressed a button and waits. WearLook puts something on or takes it off, and
++	has no answer of its own: the profile that is sent afterwards is the answer, also when it was refused, so a
++	screen that has drawn it already is put right.
++
++	── WHAT OTHERS SEE ─────────────────────────────────────────────────────────
++	Three attributes on the player (WornCard, WornColor, WornBadges), read by every screen with a name on it.
++	They are written from the profile and from nowhere else, whenever it changes: a card somebody does not have
++	any more is off everybody's screens by itself.
++
++	── EACH HAS ITS SWITCH ─────────────────────────────────────────────────────
++	LookConfig.Enabled is for cards and colors, BadgeConfig.Enabled for the badges on them. With both off nothing
++	in here listens, and no attribute is ever written.
++]]
++
++local Players = game:GetService("Players")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local Attributes = require(Shared.Net.Attributes)
++local BadgeConfig = require(Shared.Config.BadgeConfig)
++local LookConfig = require(Shared.Config.LookConfig)
++local ProgressionConfig = require(Shared.Config.ProgressionConfig)
++local Registry = require(Shared.Util.Registry)
++local Remotes = require(Shared.Net.Remotes)
++local Trove = require(Shared.Util.Trove)
++
++local LookService = {}
++
++local serviceTrove = Trove.new()
++
++local WORN = table.freeze({
++	Card = Attributes.Player.WornCard,
++	Color = Attributes.Player.WornColor,
++	Badges = Attributes.Player.WornBadges,
++}) :: { [string]: string }
++
++-- The least time between two purchases of one player, as at the other counters, in seconds.
++local BUY_EVERY = 0.25
++--[[ And between two times that what somebody wears goes out. All of it is taken into the profile the moment it is
++     asked for, so the last press always counts, and it is told to everybody so often and no more. ]]
++local TELL_EVERY = 0.25
++--[[ How long after the last purchase the profile is written, as at the workbench: people buy a card and the color
++     for it, and a write each would run into Roblox's limit for one key. The price and what was bought are in one
++     write, so a server that dies in between has lost both or neither. Leaving the game writes in any case. ]]
++local SAVE_AFTER = 5
++-- Longer than anything there is to ask for. What is longer is not looked at.
++local LONGEST_ID = 48
++local LONGEST_WORN = 200
++
++--[[ Refusals, as the button says them. Each says what to do about it where there is something to do. The two that
++     carry a number are put together in `reasonFor`. ]]
++local REASON = table.freeze({
++	notready = "YOUR PROFILE IS STILL LOADING",
++	unknown = "THAT IS NOT FOR SALE",
++	owned = "THIS IS YOURS ALREADY",
++	fast = "ONE AT A TIME",
++	failed = "THAT DID NOT WORK. NOTHING WAS PAID.",
++}) :: { [string]: string }
++
++type Desk = {
++	-- When the last purchase, and the last refusal for being too quick, went out.
++	boughtAt: number,
++	toldAt: number,
++	-- Which purchase is waited after for the write.
++	bought: number,
++	-- When what they wear last went out, whether it is about to, and whether their own screen asked for it.
++	wornAt: number,
++	waiting: boolean,
++	asked: boolean,
++}
++
++local desks: { [Player]: Desk } = setmetatable({}, { __mode = "k" }) :: any
++
++local function deskOf(player: Player): Desk
++	local desk = desks[player]
++	if not desk then
++		desk = {
++			boughtAt = -math.huge,
++			toldAt = -math.huge,
++			bought = 0,
++			wornAt = -math.huge,
++			waiting = false,
++			asked = false,
++		}
++		desks[player] = desk
++	end
++	return desk
++end
++
++-- ── what everybody sees ─────────────────────────────────────────────────────
++
++--[[ Whether the attributes say something else than the profile. Asked at every change of a profile, which every kill
++     is one of, so it makes nothing and sends nothing while they agree. ]]
++local function differs(player: Player, worn: any): boolean
++	for kind, name in WORN do
++		if (player:GetAttribute(name) or "") ~= (worn[kind] or "") then
++			return true
++		end
++	end
++	return false
++end
++
++local function tell(player: Player)
++	local desk = deskOf(player)
++	desk.waiting = false
++	desk.wornAt = os.clock()
++	local profiles = Registry.find("ProfileService")
++	if not profiles or not player.Parent or not profiles:isReady(player) then
++		return
++	end
++	local worn = profiles:getWorn(player)
++	for kind, name in WORN do
++		local value = worn[kind] or ""
++		if player:GetAttribute(name) ~= value then
++			player:SetAttribute(name, value)
++		end
++	end
++	if desk.asked then
++		desk.asked = false
++		profiles:sync(player)
++	end
++end
++
++-- Now, or as soon as the last time is long enough ago.
++local function tellSoon(player: Player)
++	local desk = deskOf(player)
++	if desk.waiting then
++		return
++	end
++	local wait = desk.wornAt + TELL_EVERY - os.clock()
++	if wait <= 0 then
++		tell(player)
++		return
++	end
++	desk.waiting = true
++	task.delay(wait, tell, player)
++end
++
++local function onProfileChanged(player: Player)
++	local profiles = Registry.find("ProfileService")
++	if profiles and player.Parent and differs(player, profiles:getWorn(player)) then
++		tellSoon(player)
++	end
++end
++
++-- ── putting it on ───────────────────────────────────────────────────────────
++
++local function onWear(player: Player, kind: any, id: any)
++	if typeof(kind) ~= "string" or typeof(id) ~= "string" or not WORN[kind] then
++		return
++	end
++	if #id > (if kind == "Badges" then LONGEST_WORN else LONGEST_ID) then
++		return
++	end
++	local profiles = Registry.find("ProfileService")
++	if not profiles or not profiles:isReady(player) then
++		return
++	end
++	--[[ Not written out: what one wears is a preference and rides the autosave, for the reason
++	     ProgressionService.onSetWorn gives. Refused or not, their screen is sent what is so now. ]]
++	profiles:wearLook(player, kind, id)
++	deskOf(player).asked = true
++	tellSoon(player)
++end
++
++-- ── buying ──────────────────────────────────────────────────────────────────
++
++local function answer(player: Player, id: string, ok: boolean, reason: string?, price: number?)
++	if player.Parent then
++		Remotes.Event.PurchaseResult:FireClient(player, {
++			itemId = id,
++			ok = ok,
++			reason = reason or "",
++			price = price,
++		})
++	end
++end
++
++local function reasonFor(player: Player, profiles: any, id: string, why: string?): string
++	local look = LookConfig.get(id)
++	if look and why == "level" then
++		return string.format("OPENS AT LEVEL %d", look.level)
++	elseif look and why == "scrip" then
++		local missing = math.max(look.price - profiles:getScrip(player), 1)
++		return string.format("%d MORE %s", missing, ProgressionConfig.CurrencySymbol)
++	elseif look and why == "earned" then
++		-- Never sold: the way to it is the sentence on the card itself.
++		return look.how or REASON.unknown
++	end
++	return REASON[why or ""] or REASON.failed
++end
++
++local function saveSoon(player: Player, desk: Desk)
++	desk.bought += 1
++	local mine = desk.bought
++	task.delay(SAVE_AFTER, function()
++		local profiles = Registry.find("ProfileService")
++		if desk.bought == mine and profiles then
++			profiles:flush(player)
++		end
++	end)
++end
++
++local function onBuy(player: Player, id: any)
++	if typeof(id) ~= "string" or #id > LONGEST_ID then
++		return
++	end
++	local desk = deskOf(player)
++	local now = os.clock()
++	if now - desk.boughtAt < BUY_EVERY then
++		--[[ Told all the same, because their button waits for an answer. Not every time, though, or somebody who
++		     sends a thousand of these is sent a thousand back. ]]
++		if now - desk.toldAt >= BUY_EVERY * 0.5 then
++			desk.toldAt = now
++			answer(player, id, false, REASON.fast)
++		end
++		return
++	end
++	desk.boughtAt = now
++
++	local profiles = Registry.find("ProfileService")
++	if not profiles then
++		answer(player, id, false, REASON.notready)
++		return
++	end
++	local ok, why = profiles:buyLook(player, id)
++	if not ok then
++		answer(player, id, false, reasonFor(player, profiles, id, why))
++		return
++	end
++	local look = LookConfig.get(id) :: LookConfig.Look
++	answer(player, id, true, nil, look.price)
++	saveSoon(player, desk)
++end
++
++-- ── lifecycle ───────────────────────────────────────────────────────────────
++
++function LookService:init() end
++
++function LookService:start()
++	if not LookConfig.Enabled and not BadgeConfig.Enabled then
++		return
++	end
++	if LookConfig.Enabled then
++		serviceTrove:connect(Remotes.Event.BuyLook.OnServerEvent, onBuy)
++	end
++	serviceTrove:connect(Remotes.Event.WearLook.OnServerEvent, onWear)
++
++	local profiles = Registry.find("ProfileService")
++	if profiles then
++		serviceTrove:add(profiles.loaded:connect(tell))
++		serviceTrove:add(profiles.changed:connect(onProfileChanged))
++		-- Whoever was here before this was: in Studio the player joins while the server is still starting.
++		for _, player in Players:GetPlayers() do
++			if profiles:isReady(player) then
++				tell(player)
++			end
++		end
++	else
++		warn("[LookService] no ProfileService; nobody wears anything")
++	end
++end
++
++function LookService:destroy()
++	table.clear(desks)
++	serviceTrove:destroy()
++end
++
++Registry.register("LookService", LookService)
++
++return LookService
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/server/Economy/ProfileService.lua saving/tree/src/server/Economy/ProfileService.lua
+--- base/src/server/Economy/ProfileService.lua	2026-12-28 04:15:40.000000000 +0000
++++ saving/tree/src/server/Economy/ProfileService.lua	2026-12-28 04:26:04.170652480 +0000
+@@ -70,6 +70,13 @@
+ 	                    { xp, parts, paint, charm, name } }, terms }; a gun's level is derived
+ 	                    from its xp, as the player's is, and `terms` says under which rule
+ 	                    of what costs something it was written (SMITH_TERMS)
++	    looks           name cards and colors: { owned = { [id] = true }, worn = { Card = id,
++	                    Color = id, Badges = "A,B" } }. `owned` is what was bought. What is
++	                    earned is never in it (LookConfig.isEarned), nor what the owner of
++	                    the game has for being that
++	    badges          { [id] = true }, what BadgeService says has been earned
++	    history         the last rounds, newest first, HISTORY_ROWS at most: { mode, map,
++	                    difficulty, wave, won, kills, revives, when }
+ 
+ 	Nothing else — and half of these were once missing from this list while
+ 	`serialise` wrote them and `migrate` read them back, which is exactly the
+@@ -96,6 +103,20 @@
+ 	And from alpha 75 on what this build does not know at the bench is carried
+ 	along unread, so the same does not begin anew with the next part or gun.
+ 
++	`looks`, `badges` and `history` have their second copy inside that one: at the
++	bench, under the name of a gun there is not (KEEPSAKES). Beside `smith` in the
++	spare it would not have lasted a minute, because a server of alpha 75 to 79
++	writes the spare anew with the bench alone in it. But a gun it does not know it
++	carries along unread, in the profile and in the spare, so a whole evening there
++	costs a player nothing of theirs. One from before the bench drops all of it, and
++	the spare has it. Neither needs a request more than there was. And the copy is
++	written for ever once there has been one, empty or not: with it gone, a card
++	that was taken off could come back out of an old spare.
++
++	So A NEW FIELD THAT COSTS SOMETHING GOES INTO keepsakesOf AND migrateKeepsakes
++	as well as into `serialise`. What this build does not know in there is carried
++	along too (`later`), so it is safe with a server of this one from the first day.
++
+ 	But builds before the lock's life was cut to LOCK_TTL refreshed a quiet
+ 	player's lock less often than that, so somebody who goes straight from one of
+ 	their servers into one of this build's can lose the last minute they played
+@@ -132,6 +153,11 @@
+ local GunBuild = require(Shared.Util.GunBuild)
+ local GunName = require(Shared.Util.GunName)
+ local GunsmithConfig = require(Shared.Config.GunsmithConfig)
++local BadgeConfig = require(Shared.Config.BadgeConfig)
++local GameModeConfig = require(Shared.Config.GameModeConfig)
++local HardnessConfig = require(Shared.Config.HardnessConfig)
++local LookConfig = require(Shared.Config.LookConfig)
++local MapConfig = require(Shared.Config.MapConfig)
+ local Trove = require(Shared.Util.Trove)
+ local WeaponConfig = require(Shared.Config.WeaponConfig)
+ 
+@@ -159,6 +185,12 @@
+ --[[ The second copy of a profile's `smith`, { at, smith }, in the same store. Read only when a profile has
+      none. See ADDING A FIELD. ]]
+ local SPARE_PREFIX = "smith_"
++--[[ Where the second copy of `looks`, `badges` and `history` lies among the guns of the bench. No gun may ever
++     be called this, and the name never changes. See ADDING A FIELD. ]]
++local KEEPSAKES = "Keepsakes"
++
++-- So many rounds are remembered.
++local HISTORY_ROWS = 8
+ 
+ --[[
+ 	How long a lock is trusted after its last refresh.
+@@ -239,6 +271,11 @@
+ ]]
+ ProfileService.unlocked = Signal.new()
+ 
++--[[ (player: Player) — they are leaving the server, and this is the last moment something can still go into
++     their profile: it is let go of and written as soon as every handler has returned. A handler of
++     PlayerRemoving is too late, or not, by the order Roblox calls them in. None may wait for anything. ]]
++ProfileService.leaving = Signal.new()
++
+ --[[ One gun of the workbench: how far it has come, what is on it and what it is called. `name` is what
+      its owner typed, cleaned and NOT filtered: nobody else may be shown it (see gunTags). ]]
+ export type Gun = {
+@@ -255,6 +292,25 @@
+ 	terms: number,
+ }
+ 
++-- What is worn: a card and a color by id, and the pinned badges with commas between them. Nil is none.
++export type Worn = {
++	Card: string?,
++	Color: string?,
++	Badges: string?,
++}
++
++-- One round as it is remembered. `difficulty` is nil in the modes that have none, and `when` is os.time().
++export type HistoryRow = {
++	mode: string,
++	map: string,
++	difficulty: string?,
++	wave: number,
++	won: boolean,
++	kills: number,
++	revives: number,
++	when: number,
++}
++
+ export type Profile = {
+ 	version: number,
+ 	dollars: number,
+@@ -337,6 +393,20 @@
+ 	--[[ Guns of the bench that this build has never heard of, as they were stored: a later one sells them,
+ 	     and somebody has been there. Written back as they are, and nothing else is done with them. ]]
+ 	smithLater: { [string]: any },
++	-- What was bought of LookConfig, and what is worn, bought or earned.
++	looks: { owned: { [string]: boolean }, worn: Worn },
++	badges: { [string]: boolean },
++	history: { HistoryRow },
++	--[[ What a later build has put beside those three and this one has never heard of: looks and badges by id,
++	     what is worn of them by kind, and whole fields by name. Written back as it is. ]]
++	later: {
++		owned: { [string]: boolean },
++		worn: { [string]: any },
++		badges: { [string]: boolean },
++		fields: { [string]: any },
++	},
++	-- Whether any of it has ever been in this profile: then the second copy is written for good (KEEPSAKES).
++	keeps: boolean,
+ 	--[[ Not persisted. The names of its guns as Roblox lets others read them, asked for anew every time
+ 	     a profile is loaded (GunsmithService). A gun that has a name and is not in here has not been
+ 	     answered for yet, or has been answered with no. ]]
+@@ -483,6 +553,11 @@
+ 		tourPaid = false,
+ 		smith = { owned = {}, guns = {}, terms = SMITH_TERMS },
+ 		smithLater = {},
++		looks = { owned = {}, worn = {} },
++		badges = {},
++		history = {},
++		later = { owned = {}, worn = {}, badges = {}, fields = {} },
++		keeps = false,
+ 		gunTags = {},
+ 		degraded = false,
+ 		dirty = false,
+@@ -627,7 +702,12 @@
+ 	local handedOver = typeof(terms) ~= "number" or terms < SMITH_TERMS
+ 	local guns = if typeof(stored) == "table" and typeof(stored.guns) == "table" then stored.guns else {}
+ 	for weaponId, raw in guns do
+-		if isId(weaponId) and typeof(raw) == "table" and not GunsmithConfig.takes(weaponId) then
++		if
++			isId(weaponId)
++			and weaponId ~= KEEPSAKES
++			and typeof(raw) == "table"
++			and not GunsmithConfig.takes(weaponId)
++		then
+ 			profile.smithLater[weaponId] = raw
+ 		end
+ 	end
+@@ -666,9 +746,189 @@
+ 	end
+ end
+ 
++-- ── name cards, colors, badges and the last rounds ──────────────────────────
++
++--[[ As isId, for these. More room than any has today: an id of a later build that is dropped for its length
++     would be something a player has paid for. ]]
++local LONGEST_LOOK = 48
++local function isLookId(id: any): boolean
++	return typeof(id) == "string" and id ~= "" and #id <= LONGEST_LOOK
++end
++
++-- No line of pinned badges is longer (BadgeConfig.split reads no more either).
++local LONGEST_WORN = 200
++
++--[[ Whether this profile has that card or color: bought, or earned by its lifetime record, which is asked every
++     time. The owner of the game has every one, and nothing is written down for it. ]]
++local function hasLook(profile: Profile, look: LookConfig.Look, isOwner: boolean?): boolean
++	return isOwner == true
++		or profile.looks.owned[look.id] == true
++		or LookConfig.isEarned(look, profile.lifetime)
++end
++
++-- The pinned badges of `ids` that have been earned, as one line, and "" for none.
++local function earnedOf(profile: Profile, ids: any): string
++	local kept = {}
++	for _, id in BadgeConfig.split(ids) do
++		if profile.badges[id] then
++			table.insert(kept, id)
++		end
++	end
++	return table.concat(kept, ",")
++end
++
++--[[ One row of the history, checked, as a new table, or nil for one that cannot be shown: a mode or a map this
++     build does not have. Out of the store and out of the game by the same way, so nothing that DataStores
++     cannot hold, NaN above all, ever gets as far as a write: that would be a profile which cannot be saved. ]]
++local function historyRow(raw: any): HistoryRow?
++	if
++		typeof(raw) ~= "table"
++		or typeof(raw.mode) ~= "string"
++		or not GameModeConfig.Modes[raw.mode]
++		or typeof(raw.map) ~= "string"
++		or not MapConfig.get(raw.map)
++	then
++		return nil
++	end
++	local hardness = if HardnessConfig.Modes[raw.mode] then HardnessConfig.get(raw.difficulty) else nil
++	return {
++		mode = raw.mode,
++		map = raw.map,
++		difficulty = if hardness then hardness.id else nil,
++		wave = storedNumber(raw.wave, 999),
++		won = raw.won == true,
++		kills = storedNumber(raw.kills, LeaderboardConfig.MaxValue),
++		revives = storedNumber(raw.revives, LeaderboardConfig.MaxValue),
++		-- Nothing has been played tomorrow, whatever was stored.
++		when = storedNumber(raw.when, os.time()),
++	}
++end
++
++--[[
++	`looks`, `badges` and `history` out of the store.
++
++	Each from its own field, and from the second copy (KEEPSAKES) where that is missing or cannot be read: then
++	the last to save this player was a server that does not know it. `fromSpare` is that the bench, and the copy
++	with it, came out of the spare, which can be older than the profile. A profile that has any of the three
++	itself is then believed alone, or what has been taken off since would be back on.
++
++	An id this build does not know goes to `later`. What is worn is kept only if it is had, asked anew at every
++	load, so a card whose price has changed or whose record is not there any more is not worn for ever.
++
++	Takes a profile whose `lifetime` has been read.
++]]
++local function migrateKeepsakes(
++	stored: any,
++	smith: any,
++	fromSpare: boolean,
++	profile: Profile,
++	isOwner: boolean?
++)
++	local copy: any = if typeof(smith) == "table" and typeof(smith.guns) == "table"
++		then smith.guns[KEEPSAKES]
++		else nil
++	local itself = stored.looks ~= nil or stored.badges ~= nil or stored.history ~= nil
++	if typeof(copy) ~= "table" or (fromSpare and itself) then
++		copy = {}
++	else
++		profile.keeps = true
++	end
++	profile.keeps = profile.keeps or itself
++	local function field(name: string): any
++		local own = stored[name]
++		local value = if typeof(own) == "table" then own else copy[name]
++		return if typeof(value) == "table" then value else {}
++	end
++	local later = profile.later
++	for name, value in copy do
++		if isLookId(name) and name ~= "looks" and name ~= "badges" and name ~= "history" then
++			later.fields[name] = value
++		end
++	end
++
++	local badges = field("badges")
++	for id, value in badges do
++		if value == true and isLookId(id) then
++			local into = if BadgeConfig.get(id) then profile.badges else later.badges
++			into[id] = true
++		end
++	end
++
++	local looks = field("looks")
++	for id, value in if typeof(looks.owned) == "table" then looks.owned else {} do
++		if value == true and isLookId(id) then
++			local look = LookConfig.get(id)
++			if not look then
++				later.owned[id] = true
++			elseif not look.earn then
++				profile.looks.owned[id] = true
++			end
++		end
++	end
++	local worn = if typeof(looks.worn) == "table" then looks.worn else {}
++	for kind, value in worn do
++		if kind == "Badges" then
++			local ids = earnedOf(profile, value)
++			profile.looks.worn.Badges = if ids ~= "" then ids else nil
++			-- One of them is of a later build, which knows whether it is earned: the line as it was, until it is changed.
++			if typeof(value) == "string" and #value <= LONGEST_WORN then
++				for id in string.gmatch(value, "%w+") do
++					if not BadgeConfig.get(id) then
++						later.worn.Badges = value
++					end
++				end
++			end
++		elseif table.find(LookConfig.Kinds, kind) then
++			local look = LookConfig.get(value)
++			if look and look.kind == kind and hasLook(profile, look, isOwner) then
++				(profile.looks.worn :: any)[kind] = value
++			elseif not look and isLookId(value) then
++				later.worn[kind] = value
++			end
++		elseif isLookId(kind) then
++			later.worn[kind] = value
++		end
++	end
++
++	-- In the order they lie there, which is the newest first. What is no list has nothing at 1.
++	local rows = field("history")
++	for index = 1, math.min(#rows, HISTORY_ROWS * 4) do
++		local row = historyRow(rows[index])
++		if row and #profile.history < HISTORY_ROWS then
++			table.insert(profile.history, row)
++		end
++	end
++end
++
++--[[ `looks`, `badges` and `history` as they are stored, each nil while there is nothing in it. New tables on every
++     call: they are written twice, and nobody has said that a DataStore takes one table in two places. ]]
++local function keepsakesOf(profile: Profile): (any, any, any)
++	local later = profile.later
++	local owned: { [string]: boolean } = table.clone(later.owned)
++	for id in profile.looks.owned do
++		owned[id] = true
++	end
++	local worn: { [string]: any } = table.clone(profile.looks.worn) :: any
++	for kind, value in later.worn do
++		worn[kind] = value
++	end
++	local badges: { [string]: boolean } = table.clone(later.badges)
++	for id in profile.badges do
++		badges[id] = true
++	end
++	local history = {}
++	for index, row in profile.history do
++		history[index] = table.clone(row)
++	end
++	return if next(owned) or next(worn) then { owned = owned, worn = worn } else nil,
++		if next(badges) then badges else nil,
++		if #history > 0 then history else nil
++end
++
+ --[[ `isOwner` is passed in rather than looked up because the profile does not
+-     know whose it is. It decides two things only: an owner wears any earned
+-     title by derivation, and an owner never keeps a purchase goal.
++     know whose it is. It decides three things only: an owner wears any earned
++     title by derivation, and any card and color; and an owner never keeps a
++     purchase goal.
+ 
+      `spare` is the second copy of `smith`, for a profile that has lost it. ]]
+ local function migrate(stored: any, isOwner: boolean?, spare: any?): Profile
+@@ -871,7 +1131,10 @@
+ 	end
+ 
+ 	-- After the kills by weapon and the Scrip, which it reads and adds to.
+-	migrateSmith(if stored.smith == nil then spare else stored.smith, profile)
++	local smith = if stored.smith == nil then spare else stored.smith
++	migrateSmith(smith, profile)
++	-- After the lifetime record, which says what is earned.
++	migrateKeepsakes(stored, smith, stored.smith == nil, profile, isOwner)
+ 
+ 	--[[ A worn reward is kept only if the track still has it AND the tier it
+ 	     sits at has actually been claimed. The second half matters: without it,
+@@ -937,6 +1200,12 @@
+ 	for weaponId, gun in smith.guns do
+ 		guns[weaponId] = gun
+ 	end
++	local looks, badges, history = keepsakesOf(profile)
++	if profile.keeps then
++		local copy: { [string]: any } = table.clone(profile.later.fields)
++		copy.looks, copy.badges, copy.history = keepsakesOf(profile)
++		guns[KEEPSAKES] = copy
++	end
+ 	return {
+ 		version = PROFILE_VERSION,
+ 		dollars = math.clamp(math.floor(profile.dollars), 0, EconomyConfig.MaxDollars),
+@@ -971,6 +1240,10 @@
+ 		smith = if next(owned) or next(guns)
+ 			then { owned = owned, guns = guns, terms = smith.terms }
+ 			else nil,
++		-- And these three until there is something in them.
++		looks = looks,
++		badges = badges,
++		history = history,
+ 		lock = lock,
+ 	}
+ end
+@@ -1323,6 +1596,46 @@
+ 	return { owned = owned, guns = guns }
+ end
+ 
++--[[ Whether the cards and colors this player has are all there are, for being the owner of the game. Not while
++     they are trying out what buying is like (`lent`), as at the bench. ]]
++local function hasAllLooks(player: Player, profile: Profile): boolean
++	return GameConfig.isOwner(player) and not profile.lent
++end
++
++--[[ What is worn, as far as it is had now, as a new table. The stored one has been checked at the load, so this
++     differs only for the owner of the game while they try out buying. Nothing of what is switched off. ]]
++local function wornOf(player: Player, profile: Profile): Worn
++	local worn: Worn = {}
++	if LookConfig.Enabled then
++		local all = hasAllLooks(player, profile)
++		for _, kind in LookConfig.Kinds do
++			local id = (profile.looks.worn :: any)[kind]
++			local look = LookConfig.get(id)
++			if look and hasLook(profile, look, all) then
++				(worn :: any)[kind] = id
++			end
++		end
++	end
++	if BadgeConfig.Enabled then
++		worn.Badges = profile.looks.worn.Badges
++	end
++	return worn
++end
++
++-- What is had of LookConfig, by whichever road, and what is worn. A new table.
++local function looksPayload(player: Player, profile: Profile): { owned: { [string]: boolean }, worn: Worn }
++	local owned: { [string]: boolean } = {}
++	if LookConfig.Enabled then
++		local all = hasAllLooks(player, profile)
++		for _, look in LookConfig.List do
++			if hasLook(profile, look, all) then
++				owned[look.id] = true
++			end
++		end
++	end
++	return { owned = owned, worn = wornOf(player, profile) }
++end
++
+ --[[ The whole profile, to the one client it belongs to. Sent on load and after
+      every change; there is no partial update, because every screen that reads
+      this needs all of it and a half-synced shop draws a half-truth. ]]
+@@ -1353,10 +1666,27 @@
+ 		goal = profile.goal,
+ 		tourPaid = profile.tourPaid,
+ 		smith = smithPayload(player, profile),
++		looks = looksPayload(player, profile),
++		badges = if BadgeConfig.Enabled then profile.badges else {},
++		history = profile.history,
+ 		degraded = profile.degraded,
+ 	})
+ end
+ 
++--[[ One of those for everything that happens in this step, once it is over: several badges can come at once,
++     and with the end of a round a row for everybody. ]]
++local syncing: { [Player]: boolean } = {}
++local function syncSoon(player: Player)
++	if syncing[player] then
++		return
++	end
++	syncing[player] = true
++	task.defer(function()
++		syncing[player] = nil
++		ProfileService:sync(player)
++	end)
++end
++
+ --[[
+ 	Records a change, and tells the client about it in the cheapest way that
+ 	works.
+@@ -1712,6 +2042,10 @@
+ 
+ local function releaseProfile(player: Player)
+ 	local profile = profiles[player]
++	-- Not for one that has had its last write: a closing server lets go of everybody before they are taken out.
++	if profile and not profile.released then
++		ProfileService.leaving:fire(player)
++	end
+ 	profiles[player] = nil
+ 	loading[player] = nil
+ 	dueAt[player] = nil
+@@ -2499,6 +2833,8 @@
+ 		profile.goal, profile.weaponKills = back.goal, back.weaponKills
+ 		profile.tourPaid = back.tourPaid
+ 		profile.smith, profile.smithLater = back.smith, back.smithLater
++		profile.looks, profile.badges, profile.history = back.looks, back.badges, back.history
++		profile.later, profile.keeps = back.later, back.keeps
+ 		profile.gunTags = lent.gunTags
+ 	end
+ 	publishProgression(player, profile)
+@@ -2512,6 +2848,185 @@
+ 	return profile ~= nil and profile.lent ~= nil
+ end
+ 
++-- ── name cards, colors and badges ───────────────────────────────────────────
++
++--[[ What this player has of LookConfig, and what they wear: { owned = { [id] = true }, worn = { Card, Color,
++     Badges } }, new tables. `owned` is everything they may put on, bought or earned. ]]
++function ProfileService:getLooks(player: Player): { owned: { [string]: boolean }, worn: Worn }
++	local profile = profiles[player]
++	if not profile then
++		return { owned = {}, worn = {} }
++	end
++	return looksPayload(player, profile)
++end
++
++-- The second half of that alone, for whoever asks at every change (LookService).
++function ProfileService:getWorn(player: Player): Worn
++	local profile = profiles[player]
++	return if profile then wornOf(player, profile) else {}
++end
++
++function ProfileService:ownsLook(player: Player, id: string): boolean
++	local profile = profiles[player]
++	local look = LookConfig.get(id)
++	return LookConfig.Enabled
++		and profile ~= nil
++		and look ~= nil
++		and hasLook(profile, look, hasAllLooks(player, profile))
++end
++
++--[[
++	Buys a card or a color: the level first, then the Scrip, and the one is taken and the other given in one step
++	with nothing in it that can wait. So two presses that land together are two whole purchases, and the second
++	finds it owned.
++
++	The second answer says what was in the way, in one word, and LookService says it to the player: "notready",
++	"unknown" (also while LookConfig is off), "owned", "earned" (it is not for sale), "level", "scrip". Not
++	written out: whoever calls this does that.
++]]
++function ProfileService:buyLook(player: Player, id: string): (boolean, string?)
++	local profile = profiles[player]
++	if not profile then
++		return false, "notready"
++	end
++	local look = LookConfig.get(id)
++	if not look or not LookConfig.Enabled then
++		return false, "unknown"
++	elseif hasLook(profile, look, hasAllLooks(player, profile)) then
++		return false, "owned"
++	elseif look.earn or look.price <= 0 then
++		return false, "earned"
++	elseif ProgressionConfig.resolve(profile.xp) < look.level then
++		return false, "level"
++	elseif profile.scrip < look.price then
++		return false, "scrip"
++	end
++	profile.scrip -= look.price
++	profile.looks.owned[look.id] = true
++	profile.keeps = true
++	publishProgression(player, profile)
++	markChanged(player, profile, true)
++	return true, nil
++end
++
++--[[ Puts a card or a color on, or takes it off with "". True when that is what is worn from now on, also when it
++     was already; false, and nothing changed, for one that is not had or is of another kind. "Badges" is
++     wearBadges. No sync, as for a build at the bench: LookService sends one for all of them. ]]
++function ProfileService:wearLook(player: Player, kind: string, id: string): boolean
++	if kind == "Badges" then
++		return ProfileService:wearBadges(player, id)
++	end
++	local profile = profiles[player]
++	if
++		not profile
++		or not LookConfig.Enabled
++		or typeof(id) ~= "string"
++		or not table.find(LookConfig.Kinds, kind)
++	then
++		return false
++	end
++	if id ~= "" then
++		local look = LookConfig.get(id)
++		if not look or look.kind ~= kind or not hasLook(profile, look, hasAllLooks(player, profile)) then
++			return false
++		end
++	end
++	local worn = profile.looks.worn :: any
++	local wanted = if id ~= "" then id else nil
++	if worn[kind] == wanted and profile.later.worn[kind] == nil then
++		return true
++	end
++	worn[kind] = wanted
++	profile.later.worn[kind] = nil
++	profile.keeps = true
++	markChanged(player, profile, false)
++	return true
++end
++
++function ProfileService:getBadges(player: Player): { [string]: boolean }
++	local profile = profiles[player]
++	return if profile and BadgeConfig.Enabled then table.clone(profile.badges) else {}
++end
++
++--[[ Writes a badge down. True only the first time, which is what BadgeService takes for its word to say so and to
++     ask Roblox for theirs. With a profile that could not be read it is theirs for the evening, and the answer is
++     yes as well: isDegraded says which it was. Written with the next save, or at once by a flush. ]]
++function ProfileService:earnBadge(player: Player, id: string): boolean
++	local profile = profiles[player]
++	if not profile or not BadgeConfig.Enabled or not BadgeConfig.get(id) or profile.badges[id] then
++		return false
++	end
++	profile.badges[id] = true
++	profile.keeps = true
++	markChanged(player, profile, false)
++	syncSoon(player)
++	return true
++end
++
++--[[ Pins badges to the card: ids with commas between them, up to BadgeConfig.Worn, and "" for none. Kept to those
++     that have been earned, as a build is kept to what is owned; false when that leaves nothing of something. ]]
++function ProfileService:wearBadges(player: Player, ids: string): boolean
++	local profile = profiles[player]
++	if not profile or not BadgeConfig.Enabled or typeof(ids) ~= "string" or #ids > LONGEST_WORN then
++		return false
++	end
++	local wanted = earnedOf(profile, ids)
++	if wanted == "" and ids ~= "" then
++		return false
++	end
++	local worn = profile.looks.worn
++	local line = if wanted ~= "" then wanted else nil
++	if worn.Badges == line and profile.later.worn.Badges == nil then
++		return true
++	end
++	worn.Badges = line
++	profile.later.worn.Badges = nil
++	profile.keeps = true
++	markChanged(player, profile, false)
++	return true
++end
++
++-- ── the last rounds ─────────────────────────────────────────────────────────
++
++--[[
++	Puts a round at the top of the history, and drops the oldest past HISTORY_ROWS. False when there is no profile
++	to put it into, or it is no round this build can show.
++
++	`instead` is the `when` of a row this one takes the place of: somebody lost their connection, which was
++	written down as they went, and came back and played it to the end (RoundBook). It is one round. Looked for
++	wherever it is by now, because they can have played another one elsewhere in between.
++]]
++function ProfileService:addHistory(player: Player, row: HistoryRow, instead: number?): boolean
++	local profile = profiles[player]
++	local clean = historyRow(row)
++	if not profile or not clean then
++		return false
++	end
++	local history = profile.history
++	if instead then
++		for index, old in history do
++			if old.when == instead and old.mode == clean.mode and old.map == clean.map and not old.won then
++				table.remove(history, index)
++				break
++			end
++		end
++	end
++	table.insert(history, 1, clean)
++	while #history > HISTORY_ROWS do
++		table.remove(history)
++	end
++	profile.keeps = true
++	markChanged(player, profile, false)
++	syncSoon(player)
++	return true
++end
++
++-- Newest first. The rows are the profile's own: they are read and never written.
++function ProfileService:getHistory(player: Player): { HistoryRow }
++	local profile = profiles[player]
++	return if profile then table.clone(profile.history) else {}
++end
++
+ -- ── codes ───────────────────────────────────────────────────────────────────
+ 
+ --[[ Whether this account has already used a code. Normalised on the way in, so
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/server/Economy/RoundBook.lua saving/tree/src/server/Economy/RoundBook.lua
+--- base/src/server/Economy/RoundBook.lua	1970-01-01 00:00:00.000000000 +0000
++++ saving/tree/src/server/Economy/RoundBook.lua	2026-12-28 04:26:33.376332614 +0000
+@@ -0,0 +1,337 @@
++--!nonstrict
++--[[
++	RoundBook — writes the round somebody has just played into their history: which mode, which map, how hard it
++	was, how far it went, whether it was won, and what they did in it.
++
++	It counts nothing and decides nothing. The numbers are StatsService's row, the one the results show; who has
++	won is asked where the payouts ask (VersusService, EveryManService), so the history can never say something
++	else than what was paid. ProfileService keeps the rows and drops the oldest.
++
++	── ONE ROW A ROUND ─────────────────────────────────────────────────────────
++	For everybody who had a body in it or a side of a Versus match, and for nobody who has only read the menu
++	while it ran. Whoever leaves in the middle, by LEAVE MATCH or by leaving the server, gets it there and then,
++	as a round that was not won. If they come back and play it to the end that row is replaced by the real one:
++	an iPad that dropped the connection for ten seconds has not lost a round. By UserId, because they come back as
++	another Player.
++
++	A round that never got to its first wave is no round, and is not written.
++
++	A Versus match is two rounds to the server and one to the people in it, so its first half is kept here until
++	the second is over: what they did in both, the further of the two waves, and who won the match.
++
++	── LEAVING ─────────────────────────────────────────────────────────────────
++	The profile of somebody who leaves is let go of in the same moment, and StatsService clears their row. So this
++	hears of it from ProfileService.leaving and not from Roblox, and holds on to the row itself (Page.row), which
++	StatsService goes on writing into for as long as they are here.
++]]
++
++local Players = game:GetService("Players")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local Workspace = game:GetService("Workspace")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local Attributes = require(Shared.Net.Attributes)
++local Enums = require(Shared.Enums)
++local GameModeConfig = require(Shared.Config.GameModeConfig)
++local HardnessConfig = require(Shared.Config.HardnessConfig)
++local ProgressionConfig = require(Shared.Config.ProgressionConfig)
++local Registry = require(Shared.Util.Registry)
++local Remotes = require(Shared.Net.Remotes)
++local Trove = require(Shared.Util.Trove)
++
++local MODES = GameModeConfig.Modes
++local statOf = ProgressionConfig.statOf
++
++local RoundBook = {}
++
++local serviceTrove = Trove.new()
++
++-- How often it is looked who is in the round, in seconds.
++local LOOK_EVERY = 1
++
++type Page = {
++	-- In the round now, and nothing written for them yet.
++	open: boolean,
++	-- The Player that is, and StatsService's own row of theirs, which goes on counting.
++	player: Player,
++	row: { [string]: number }?,
++	-- What the halves of a Versus match before this one came to, and how many there were.
++	kills: number,
++	revives: number,
++	wave: number,
++	halves: number,
++	-- The `when` of the row they have for this round already, if they left and are back.
++	written: number?,
++}
++
++-- Everybody who was in this round, by UserId. Kept after it, until the next one's first wave.
++local pages: { [number]: Page } = {}
++--[[ Which round it is, noted at its first wave: a match that ends between its halves is written down when the
++     server is on to something else. ]]
++local mode, map = "", ""
++local difficulty: string? = nil
++-- Whether its first wave has started, and whether the next first wave is another round's.
++local begun = false
++local fresh = true
++-- A half of a Versus match is over, and another one is to follow.
++local halfway = false
++
++--[[ Rows for a profile that was not here yet when the round was over, by UserId: somebody back from a dropped
++     connection whose old session was still being written. ]]
++local owed: { [number]: { row: any, instead: number? } } = {}
++
++-- ── who is in it ────────────────────────────────────────────────────────────
++
++local function roundService(): any
++	return Registry.find("RoundService")
++end
++
++-- How far it has gone, as the results say it: Campaign counts the waves that were fought.
++local function waveNow(): number
++	local round = roundService()
++	if not round or not begun then
++		return 0
++	end
++	local wave = if round:getMode() == MODES.Campaign then round:getCampaignWave() else round:getWaveIndex()
++	return math.max(math.floor(tonumber(wave) or 0), 0)
++end
++
++--[[ A body at some point and no LEAVE MATCH since (StatsService.since), or a side in the Versus match, half of
++     which has no body of its own. ]]
++local function isIn(player: Player, stats: any, versus: any): boolean
++	if player:GetAttribute(Attributes.Player.LeftMatch) == true then
++		return false
++	end
++	return stats:since(player) ~= nil or (versus ~= nil and versus:getSide(player) ~= nil)
++end
++
++local function look()
++	local round = roundService()
++	local stats = Registry.find("StatsService")
++	if not round or not stats then
++		return
++	end
++	local versus = if round:getMode() == MODES.Versus then Registry.find("VersusService") else nil
++	for _, player in Players:GetPlayers() do
++		if not isIn(player, stats, versus) then
++			continue
++		end
++		local page = pages[player.UserId]
++		--[[ Roblox can have the Player somebody comes back as before it has taken the old one out. What they have
++		     done is under the old one until then (StatsService.known). ]]
++		if page and page.open and page.player ~= player and page.player.Parent then
++			continue
++		end
++		if not page then
++			page = {
++				open = true,
++				player = player,
++				row = nil,
++				kills = 0,
++				revives = 0,
++				wave = 0,
++				halves = 0,
++				written = nil,
++			}
++			pages[player.UserId] = page
++		end
++		page.open = true
++		page.player = player
++		page.row = stats:get(player)
++	end
++end
++
++-- ── writing it down ─────────────────────────────────────────────────────────
++
++--[[ Somebody's other Player on this server, if there is one: they are back, and Roblox has not taken the one they
++     were before out yet. ]]
++local function twinOf(player: Player): Player?
++	for _, other in Players:GetPlayers() do
++		if other ~= player and other.UserId == player.UserId then
++			return other
++		end
++	end
++	return nil
++end
++
++--[[ Closes somebody's page, and puts the round into their history. Nothing in here may wait: the profile of
++     whoever is leaving is gone when this returns. ]]
++local function settle(player: Player, page: Page, won: boolean)
++	page.open = false
++	if not begun and page.halves == 0 then
++		return
++	end
++	local row = {
++		mode = mode,
++		map = map,
++		difficulty = difficulty,
++		wave = math.max(page.wave, waveNow()),
++		won = won,
++		kills = page.kills + statOf(page.row, "kills"),
++		revives = page.revives + statOf(page.row, "revives"),
++		when = os.time(),
++	}
++	local profiles = Registry.find("ProfileService")
++	if not profiles then
++		return
++	end
++	-- The profile is with the newest Player they are (ProfileService.latest).
++	local twin = twinOf(player)
++	local holder = if twin and not profiles:isReady(player) then twin else player
++	if profiles:addHistory(holder, row, page.written) then
++		page.written = row.when
++	elseif holder.Parent and not profiles:isReady(holder) then
++		owed[player.UserId] = { row = row, instead = page.written }
++		page.written = row.when
++	end
++end
++
++-- LEAVE MATCH, or out of the server, with the round still going: it is over for them, and not won.
++local function onLeft(player: Player)
++	local page = pages[player.UserId]
++	local round = roundService()
++	if not page or not page.open or not round or not (round:isRunning() or halfway) then
++		return
++	end
++	-- Not when it is only the old Player of somebody who is back already.
++	if not twinOf(player) then
++		settle(player, page, false)
++	end
++end
++
++--[[ The first wave of a round: from here on it counts. The second half of a match goes on on the same pages. By
++     now VersusService has counted it, which it does as the round comes up. ]]
++local function onWave()
++	if not fresh then
++		return
++	end
++	fresh = false
++	local round = roundService()
++	local versus = Registry.find("VersusService")
++	if halfway and round:getMode() == MODES.Versus and versus and versus:getHalf() > 1 then
++		begun = true
++		halfway = false
++		return
++	end
++	if halfway then
++		-- The other half never came. Whoever was in the first and is still here has played that much.
++		begun = false
++		for _, page in pages do
++			if page.open and page.halves > 0 and page.player.Parent then
++				settle(page.player, page, false)
++			end
++		end
++	end
++	halfway = false
++	table.clear(pages)
++	mode = round:getMode()
++	local maps = Registry.find("MapService")
++	map = if maps then maps:getCurrentId() else ""
++	difficulty = if HardnessConfig.Enabled and HardnessConfig.Modes[mode]
++		then HardnessConfig.current().id
++		else nil
++	begun = true
++	look()
++end
++
++-- Who has won it, by the same word as the payouts. A match nobody has won is one that was not won.
++local function wonFor(player: Player, victory: boolean): boolean
++	if player:GetAttribute(Attributes.Player.LeftMatch) == true then
++		return false
++	elseif mode == MODES.EveryMan then
++		local rivals = Registry.find("EveryManService")
++		return rivals ~= nil and rivals:wonLastRound(player) == true
++	elseif mode == MODES.Versus then
++		local versus = Registry.find("VersusService")
++		return versus ~= nil and versus:wonLastMatch(player) == true
++	end
++	return victory
++end
++
++local function onRoundEnded(outcome: string)
++	fresh = true
++	if not begun then
++		return
++	end
++	look()
++	local versus = Registry.find("VersusService")
++	if mode == MODES.Versus and versus and versus:isActive() and versus:getHalf() > 0 then
++		-- Half time. (After the last half VersusService is at none.)
++		local wave = waveNow()
++		for _, page in pages do
++			page.kills += statOf(page.row, "kills")
++			page.revives += statOf(page.row, "revives")
++			page.wave = math.max(page.wave, wave)
++			page.halves += 1
++			page.row = nil
++		end
++		halfway = true
++		begun = false
++		return
++	end
++	local victory = outcome == Enums.RoundState.Victory
++	for _, player in Players:GetPlayers() do
++		local page = pages[player.UserId]
++		if page and page.open and page.player == player then
++			settle(player, page, wonFor(player, victory))
++		end
++	end
++	halfway = false
++	begun = false
++end
++
++-- ── lifecycle ───────────────────────────────────────────────────────────────
++
++function RoundBook:init() end
++
++function RoundBook:start()
++	local round = roundService()
++	local profiles = Registry.find("ProfileService")
++	if not round or not profiles then
++		warn("[RoundBook] no RoundService or no ProfileService; no round will be remembered")
++		return
++	end
++	serviceTrove:add(round.waveChanged:connect(onWave))
++	serviceTrove:add(round.roundEnded:connect(onRoundEnded))
++	-- An emptied server goes back to the lobby without a roundEnded. The next round is another one all the same.
++	serviceTrove:connect(Workspace:GetAttributeChangedSignal(Attributes.Game.RoundState), function()
++		if Workspace:GetAttribute(Attributes.Game.RoundState) == Enums.RoundState.Starting then
++			fresh = true
++			begun = false
++		end
++	end)
++
++	serviceTrove:connect(Remotes.Event.LeaveMatch.OnServerEvent, onLeft)
++	serviceTrove:add(profiles.leaving:connect(onLeft))
++	serviceTrove:connect(Players.PlayerRemoving, function(player: Player)
++		if not twinOf(player) then
++			owed[player.UserId] = nil
++		end
++	end)
++	serviceTrove:add(profiles.loaded:connect(function(player: Player)
++		local late = owed[player.UserId]
++		if late then
++			owed[player.UserId] = nil
++			profiles:addHistory(player, late.row, late.instead)
++		end
++	end))
++
++	serviceTrove:add(task.spawn(function()
++		while true do
++			task.wait(LOOK_EVERY)
++			if round:isRunning() then
++				look()
++			end
++		end
++	end))
++end
++
++function RoundBook:destroy()
++	table.clear(pages)
++	table.clear(owed)
++	serviceTrove:destroy()
++end
++
++Registry.register("RoundBook", RoundBook)
++
++return RoundBook
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/server/Round/VersusService.lua saving/tree/src/server/Round/VersusService.lua
+--- base/src/server/Round/VersusService.lua	2026-12-28 04:15:40.000000000 +0000
++++ saving/tree/src/server/Round/VersusService.lua	2026-12-28 04:26:33.376161421 +0000
+@@ -186,6 +186,8 @@
+ local active = false -- a versus match is being managed
+ local wanted = false -- startVersus was asked for and is waiting on players
+ local half = 0 -- 0 before the first half, then 1 or 2
++-- The side that won the last match that was played to its end, nil for a draw. See wonLastMatch.
++local matchWinner: string? = nil
+ local converted = false -- the running round has had its infected side taken out
+ local halfStartedAt = 0 -- absolute server time this half's round opened
+ local scores: { [string]: number } = { [SIDE_A] = 0, [SIDE_B] = 0 }
+@@ -1568,6 +1570,14 @@
+ 	return lastRoundWon[player]
+ end
+ 
++--[[ Whether this player's side won the match that has just ended, both halves of it. Not for a draw, and not for
++     somebody without a side. For the history (Economy/RoundBook), which knows a match as one round; the payouts are
++     for each half, and ask wonLastRound. Written in the same handler as that, so the same order holds. ]]
++function VersusService:wonLastMatch(player: Player): boolean
++	local slot = slots[player]
++	return slot ~= nil and matchWinner ~= nil and slot.side == matchWinner
++end
++
+ function VersusService:getScores(): { [string]: number }
+ 	return { [SIDE_A] = scores[SIDE_A] or 0, [SIDE_B] = scores[SIDE_B] or 0 }
+ end
+@@ -1785,6 +1795,7 @@
+ 		     every Classic round after a match paid, levelled and ranked players
+ 		     on whether they had won that old half. ]]
+ 		table.clear(lastRoundWon)
++		matchWinner = nil
+ 		if active and half > 0 then
+ 			-- That match is over: the next one starts at half 1, level.
+ 			half = 0
+@@ -1814,6 +1825,7 @@
+ 			winner = SIDE_B
+ 		end
+ 
++		matchWinner = winner
+ 		self:_announceMatch(final, winner)
+ 
+ 		-- A fresh match on the same server, sides kept, halves and scores reset.
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/server/init.server.lua saving/tree/src/server/init.server.lua
+--- base/src/server/init.server.lua	2026-12-28 04:15:40.000000000 +0000
++++ saving/tree/src/server/init.server.lua	2026-12-28 04:26:04.083694556 +0000
+@@ -289,6 +289,13 @@
+ 	     roundEnded handler. If it ever slips, a feat is announced one sync
+ 	     late, never lost: the client compares lifetime sync to sync. ]]
+ 	"Economy/LeaderboardService",
++	--[[ Writes the round into the history of everybody who was in it. After Versus and EVERY MAN, whose word for
++	     who has won it takes, for the reason EconomyService gives above. It writes before anything yields, so the
++	     flushes of the services above it carry the row. ]]
++	"Economy/RoundBook",
++	--[[ Name cards, name colors and the badges on them: what is bought, what is worn, and the three attributes
++	     everybody else's screen reads. After ProfileService, whose loaded and changed it listens to. ]]
++	"Economy/LookService",
+ 	--[[ The settings screen's choices, for the next visit. A store of its own, so
+ 	     it waits for nothing here and nothing waits for it. ]]
+ 	"Economy/SettingsStore",
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenarios/saving_worlds.luau saving/tree/tests/rig/scenarios/saving_worlds.luau
+--- base/tests/rig/scenarios/saving_worlds.luau	1970-01-01 00:00:00.000000000 +0000
++++ saving/tree/tests/rig/scenarios/saving_worlds.luau	2026-12-28 04:29:51.561024306 +0000
+@@ -0,0 +1,889 @@
++--[[
++	saving_worlds — several servers at once on one DataStore, each running the build it is given, to see what becomes
++	of a profile that goes from one to the other.
++
++	It runs the real ProfileService of each build, with the services that hang on it (LookService, RoundBook,
++	StatsService where asked), on the core of the test engine, and nothing of the map or the fight. The DataStore
++	here takes what Roblox takes and nothing else: a value goes through JSON on the way in and out, and one that
++	JSON cannot hold (NaN, a table with holes and names, a table in itself) is an error, as it is there.
++
++	    python3 -I tests/rig/scenarios/saving_worlds.py
++
++	ARGS: the folder of the rig, this tree, and then name=folder for each older build.
++]]
++
++local RIG, TREE = ARGS[1], ARGS[2]
++local BUILDS: { [string]: string } = { new = TREE }
++for index = 3, #ARGS do
++	local name, folder = string.match(ARGS[index], "^(%w+)=(.+)$")
++	BUILDS[name] = folder
++end
++
++local core = loadchunk(readfile(RIG .. "/core/init.luau"), "=core")()(RIG)
++local A, S, I, P, E = core.A, core.S, core.I, core.P, core.E
++
++S.onError = function(problem)
++	print("  ERROR: " .. problem.message .. "\n" .. problem.trace)
++end
++
++-- ── the store ───────────────────────────────────────────────────────────────
++
++local data: { [string]: string } = {}
++local store = { down = false, delay = 0.2, asked = 0, writes = 0, byKey = {} :: { [string]: number } }
++
++local function storable(value: any, path: string, above: { [any]: boolean })
++	local kind = type(value)
++	if kind == "number" then
++		assert(value == value and math.abs(value) ~= math.huge, path .. " is no number JSON has")
++	elseif kind == "string" then
++		assert(utf8.len(value), path .. " is no UTF-8")
++	elseif kind == "table" then
++		assert(not above[value], path .. " is in itself")
++		assert(getmetatable(value) == nil, path .. " has a metatable")
++		above[value] = true
++		local count, named = 0, false
++		for key, inner in value do
++			count += 1
++			if type(key) == "string" then
++				named = true
++			else
++				assert(type(key) == "number" and key >= 1 and key % 1 == 0, path .. " has a strange key")
++			end
++			storable(inner, path .. "." .. tostring(key), above)
++		end
++		assert(named and #value == 0 or not named and #value == count, path .. " is neither a list nor names")
++		above[value] = nil
++	elseif kind ~= "boolean" and kind ~= "nil" then
++		error(path .. " is a " .. kind)
++	end
++end
++
++A.define("DataStoreService", {
++	GetDataStore = function(self, name)
++		local made = I.make("DataStore")
++		made._b = { store = name }
++		return made
++	end,
++	GetOrderedDataStore = function(self, name)
++		local made = I.make("DataStore")
++		made._b = { store = name }
++		return made
++	end,
++})
++A.define("DataStore", {
++	UpdateAsync = function(self, key, transform)
++		store.asked += 1
++		store.byKey[key] = (store.byKey[key] or 0) + 1
++		S.sleep(store.delay)
++		if store.down then
++			error("502: API Services rejected request with error", 0)
++		end
++		local at = self._b.store .. "/" .. key
++		local value = transform(if data[at] then jsondecode(data[at]) else nil)
++		if value == nil then
++			return nil
++		end
++		storable(value, key, {})
++		store.writes += 1
++		data[at] = jsonencode(value)
++		return jsondecode(data[at])
++	end,
++})
++local function profileOf(id: number): any
++	local text = data["FL_Profiles_v1/player_" .. id]
++	return if text then jsondecode(text) else nil
++end
++local function spareOf(id: number): any
++	local text = data["FL_Profiles_v1/smith_" .. id]
++	return if text then jsondecode(text) else nil
++end
++local function putProfile(id: number, value: any)
++	data["FL_Profiles_v1/player_" .. id] = jsonencode(value)
++end
++
++-- ── a server ────────────────────────────────────────────────────────────────
++
++A.define("ServiceProvider", {
++	GetService = function(self, name)
++		return I.findChild(self, name) or I.make(name, self)
++	end,
++})
++A.define("RemoteEvent", {
++	FireClient = function(self, player, ...)
++		local list = I.rare(player).got or {}
++		I.rare(player).got = list
++		table.insert(list, { name = self.Name, args = table.pack(...), at = S.now })
++	end,
++	FireAllClients = function() end,
++})
++A.define("DataModel", {
++	BindToClose = function() end,
++})
++A.define("Players", {
++	GetPlayers = function(self)
++		local out = {}
++		for _, child in self:GetChildren() do
++			if child.ClassName == "Player" then
++				table.insert(out, child)
++			end
++		end
++		return out
++	end,
++})
++core.V.isServer, core.V.isStudio = true, false
++
++local worlds = 0
++local function world(build: string, modules: { string }, set: ((any) -> ())?): any
++	worlds += 1
++	local game = I.newGame()
++	I.put(game, "JobId", string.format("%s-%d", build, worlds))
++	local workspace = I.make("Workspace", game)
++	local players = I.make("Players", game)
++	local root = BUILDS[build]
++	local made = { build = build, game = game, workspace = workspace }
++	E.root = root
++	P.mount(root, function(name)
++		return I.findChild(game, name) or I.make(name, game)
++	end, { ReplicatedStorage = true, ServerScriptService = true })
++	E.globals(game, workspace)
++	local globals, loaded = E.shared, E.modules
++	--[[ Every server has its own modules, and is back among them whenever one of its threads requires something. ]]
++	local function here<T...>(f, ...)
++		local before = { E.root, E.shared, E.modules }
++		E.root, E.shared, E.modules = root, globals, loaded
++		local results = table.pack(f(...))
++		E.root, E.shared, E.modules = before[1], before[2], before[3]
++		return table.unpack(results, 1, results.n)
++	end
++	globals.require = function(module)
++		return here(E.require, module)
++	end
++
++	function made.find(path: string): any
++		local at = game
++		for part in string.gmatch(path, "[^/]+") do
++			at = assert(I.findChild(at, part), path .. " is not there: " .. part)
++		end
++		return at
++	end
++	function made.config(name: string): any
++		return here(E.require, made.find("ReplicatedStorage/Shared/Config/" .. name))
++	end
++	local remotes, registry
++	S.task.spawn(function()
++		registry = here(E.require, made.find("ReplicatedStorage/Shared/Util/Registry"))
++		remotes = here(E.require, made.find("ReplicatedStorage/Shared/Net/Remotes"))
++		made.registry, made.remotes = registry, remotes
++		if set then
++			set(made)
++		end
++		local services = {}
++		local folder = game:GetService("ServerScriptService"):GetChildren()[1]
++		for _, path in modules do
++			local at: any = folder
++			for part in string.gmatch(path, "[^/]+") do
++				at = assert(I.findChild(at, part), path)
++			end
++			table.insert(services, here(E.require, at))
++		end
++		for _, service in services do
++			service:init()
++		end
++		for _, service in services do
++			service:start()
++		end
++	end)
++	made.profiles = registry.find("ProfileService")
++
++	function made.join(id: number, name: string?): any
++		local player = I.make("Player", nil, name or ("Player" .. id))
++		I.put(player, "UserId", id)
++		I.put(player, "DisplayName", name or ("Player" .. id))
++		I.setParent(player, players)
++		I.raise(players, "PlayerAdded", player)
++		return player
++	end
++	--[[ `last` leaves the handlers of PlayerRemoving to run the other way round: Roblox promises no order. ]]
++	function made.leave(player: any, last: boolean?)
++		local signal = I.event(players, "PlayerRemoving")
++		if last then
++			local list = table.clone(signal._list)
++			for index = 1, #list // 2 do
++				list[index], list[#list + 1 - index] = list[#list + 1 - index], list[index]
++			end
++			signal._list = list
++		end
++		I.raise(players, "PlayerRemoving", player)
++		I.setParent(player, nil)
++	end
++	function made.ask(player: any, name: string, ...)
++		I.raise(remotes.Event[name], "OnServerEvent", player, ...)
++	end
++	return made
++end
++
++local function run(seconds: number)
++	for _ = 1, math.ceil(seconds * S.hz) do
++		S.step()
++	end
++end
++local function ready(w: any, player: any, most: number?): boolean
++	for _ = 1, (most or 20) * S.hz do
++		if w.profiles:isReady(player) then
++			return true
++		end
++		S.step()
++	end
++	return false
++end
++local function got(player: any, name: string): { any }
++	local out = {}
++	for _, entry in I.rare(player).got or {} do
++		if entry.name == name then
++			table.insert(out, entry.args[1])
++		end
++	end
++	return out
++end
++local function last(player: any, name: string): any
++	local list = got(player, name)
++	return list[#list]
++end
++
++-- ── checking ────────────────────────────────────────────────────────────────
++
++local passed, failed = 0, 0
++local function check(what: string, ok: any, said: any?)
++	if ok then
++		passed += 1
++	else
++		failed += 1
++		print("  WRONG: " .. what .. (if said ~= nil then " (" .. tostring(said) .. ")" else ""))
++	end
++end
++local function same(a: any, b: any, path: string?): string?
++	local at = path or ""
++	if type(a) ~= type(b) then
++		return string.format("%s: %s and %s", at, tostring(a), tostring(b))
++	elseif type(a) ~= "table" then
++		return if a == b then nil else string.format("%s: %s and %s", at, tostring(a), tostring(b))
++	end
++	for key, value in a do
++		local problem = same(value, b[key], at .. "." .. tostring(key))
++		if problem then
++			return problem
++		end
++	end
++	for key in b do
++		if a[key] == nil then
++			return at .. "." .. tostring(key) .. ": only in the second"
++		end
++	end
++	return nil
++end
++local function equal(what: string, a: any, b: any)
++	local problem = same(a, b)
++	check(what, problem == nil, problem)
++end
++local function keys(set: any): string
++	local out = {}
++	for key in set or {} do
++		table.insert(out, tostring(key))
++	end
++	table.sort(out)
++	return table.concat(out, ",")
++end
++local function scene(name: string, f: () -> ())
++	print("· " .. name)
++	store.down, store.delay = false, 0.2
++	f()
++end
++
++local LOOKS = { "Economy/ProfileService", "Economy/LookService" }
++local OLD = { "Economy/ProfileService" }
++
++--[[ Somebody who has played for weeks, written by the older build's own hand: joined there, given everything by its
++     own functions, and saved by it. ]]
++local function rich(build: string, id: number): any
++	local w = world(build, OLD)
++	local player = w.join(id)
++	check("a rich profile loads on " .. build, ready(w, player))
++	local p = w.profiles
++	local lifetime = {}
++	for name in w.config("LeaderboardConfig").blankLifetime() do
++		lifetime[name] = 7
++	end
++	p:addDollars(player, 12345)
++	p:addXp(player, 60000)
++	p:addScrip(player, 4000)
++	p:recordLifetime(player, lifetime)
++	p:recordWeapons(player, { M4A1 = 700, UMP45 = 80, Knife = 5 })
++	p:grant(player, "M4A1")
++	p:grantAbility(player, w.config("AbilityConfig").Definitions[1].id)
++	p:setLoadoutName(player, 2, "NIGHT KIT")
++	p:setActiveLoadout(player, 2)
++	p:rollQuests(player, 20700)
++	p:claimLogin(player, 20700)
++	p:claimNextPassTier(player)
++	p:payTour(player)
++	if p.grantOnBench then
++		p:grantOnBench(player, "Tiger")
++		p:grantOnBench(player, "Suppressor")
++		p:addGunXp(player, "M4A1", 5000)
++		p:setBuild(player, "M4A1", { paint = "Tiger", parts = {} })
++		p:setGunName(player, "M4A1", "OLD FAITHFUL", "OLD FAITHFUL")
++	end
++	w.leave(player)
++	run(3)
++	return profileOf(id)
++end
++
++-- What the older builds do not have.
++local function without(record: any): any
++	local copy = jsondecode(jsonencode(record))
++	copy.looks, copy.badges, copy.history, copy.lock = nil, nil, nil, nil
++	if copy.smith then
++		copy.smith.guns.Keepsakes = nil
++	end
++	return copy
++end
++
++local FIRST = BUILDS.z79 and "z79"
++
++-- ── 1. an old profile ───────────────────────────────────────────────────────
++
++scene("a rich profile of 79z: loaded and saved here, every old field is as it was", function()
++	local before = rich(FIRST, 101)
++	check("the old build wrote a profile", before ~= nil)
++	check("with nothing of the new in it", before.looks == nil and before.badges == nil and before.history == nil)
++	local w = world("new", LOOKS)
++	local player = w.join(101)
++	check("it loads", ready(w, player) and not w.profiles:isDegraded(player))
++	local looks = w.profiles:getLooks(player)
++	equal("nothing is worn", looks.worn, {})
++	check("no badges, no history", next(w.profiles:getBadges(player)) == nil and #w.profiles:getHistory(player) == 0)
++	check("what the record has earned is had", looks.owned.CardClinton and looks.owned.CardAlpha and not looks.owned.CardNeon)
++	check("the attributes say plain", player:GetAttribute("FL_WornCard") == "" and player:GetAttribute("FL_WornBadges") == "")
++	w.leave(player)
++	run(3)
++	local after = profileOf(101)
++	equal("field by field", without(after), without(before))
++	check("and nothing new is written while there is nothing", after.looks == nil and after.badges == nil and after.history == nil and after.smith.guns.Keepsakes == nil)
++	check("the lock is given back", after.lock == nil)
++end)
++
++-- ── 2. a broken one ─────────────────────────────────────────────────────────
++
++scene("wrong types everywhere", function()
++	local base = rich(FIRST, 201)
++	local junk: { any } = {
++		5,
++		"text",
++		true,
++		{},
++		{ 1, 2, 3 },
++		{ owned = 7, worn = "CardNeon" },
++		{ owned = { "CardNeon", "CardMovieTicket" }, worn = { "CardNeon" } },
++		{ owned = { CardNeon = 1, CardMovieTicket = "true", [string.rep("x", 400)] = true }, worn = { Card = 9, Color = {}, Badges = 4 } },
++		{ owned = { CardClinton = true, CardMovieTicket = true }, worn = { Card = "ColorMint", Color = "CardMovieTicket", Badges = ",,,;" } },
++		{ { mode = "Classic" }, { mode = 5, map = "Clinton" }, 9, { mode = "Classic", map = "Clinton", wave = -4, kills = 1e300, revives = "x", won = "yes", when = 1e300, difficulty = "Nightmare" } },
++	}
++	for a, first in junk do
++		for b, second in junk do
++			local id = 2000 + a * 20 + b
++			local record = jsondecode(jsonencode(base))
++			record.looks, record.badges, record.history = first, second, junk[(a + b) % #junk + 1]
++			record.smith.guns.Keepsakes = junk[(a * 3 + b) % #junk + 1]
++			putProfile(id, record)
++			local w = world("new", LOOKS)
++			local player = w.join(id)
++			local ok = ready(w, player) and not w.profiles:isDegraded(player)
++			check(string.format("junk %d/%d loads", a, b), ok)
++			if ok then
++				for _, row in w.profiles:getHistory(player) do
++					check("a row that is left is whole", row.wave >= 0 and row.kills >= 0 and row.revives == 0 and row.won == false and row.when <= S.epoch + S.now and row.difficulty == nil)
++				end
++				local looks = w.profiles:getLooks(player)
++				check("nothing worn that is not had", looks.worn.Card == nil and looks.worn.Color == nil and looks.worn.Badges == nil, jsonencode(looks.worn))
++				check("no card for a number", not looks.owned.CardNeon)
++				w.leave(player)
++				run(1)
++				check(string.format("junk %d/%d saves", a, b), profileOf(id).lock == nil)
++				equal("and the old fields are whole", without(profileOf(id)), without(base))
++				local again = world("new", LOOKS)
++				local back = again.join(id)
++				check("and loads again", ready(again, back) and not again.profiles:isDegraded(back))
++				again.leave(back)
++				run(1)
++			end
++		end
++	end
++end)
++
++-- ── 3. buying ───────────────────────────────────────────────────────────────
++
++scene("buying: too poor, too low, twice, unknown, earned, too quick", function()
++	local w = world("new", LOOKS)
++	local player = w.join(301)
++	ready(w, player)
++	local function buy(id: any): any
++		local before = #got(player, "PurchaseResult")
++		w.ask(player, "BuyLook", id)
++		run(0.4)
++		local answers = got(player, "PurchaseResult")
++		return if #answers > before then answers[#answers] else nil
++	end
++	local answer = buy("CardStreetSign")
++	check("too low says the level", answer and not answer.ok and answer.reason == "OPENS AT LEVEL 5" and answer.itemId == "CardStreetSign", answer and answer.reason)
++	w.profiles:addXp(player, 2000)
++	answer = buy("CardStreetSign")
++	check("too poor says what is missing", answer and not answer.ok and string.find(answer.reason, "^60 MORE"), answer and answer.reason)
++	w.profiles:addScrip(player, 100)
++	answer = buy("CardStreetSign")
++	check("bought", answer and answer.ok == true and answer.price == 60, answer and answer.reason)
++	check("for its price", w.profiles:getScrip(player) == 40 and player:GetAttribute("FL_Scrip") == 40)
++	check("the client is told", last(player, "ProfileSynced").looks.owned.CardStreetSign == true)
++	answer = buy("CardStreetSign")
++	check("not twice", answer and not answer.ok and answer.reason == "THIS IS YOURS ALREADY" and w.profiles:getScrip(player) == 40)
++	answer = buy("CardNothing")
++	check("unknown", answer and not answer.ok and answer.reason == "THAT IS NOT FOR SALE")
++	answer = buy("CardZombieville")
++	check("an earned one is not sold", answer and not answer.ok and answer.reason == "ESCAPE ZOMBIEVILLE 3 TIMES" and w.profiles:getScrip(player) == 40, answer and answer.reason)
++	answer = buy("CardAlpha")
++	check("and one that is earned is had", answer and answer.reason == "THIS IS YOURS ALREADY")
++	for _, bad in { 5, true, {}, string.rep("C", 5000), 0 / 0 } :: { any } do
++		check("no answer to nonsense", buy(bad) == nil)
++	end
++	check("an empty id is unknown", buy("").reason == "THAT IS NOT FOR SALE")
++
++	-- Two presses in one frame, and one while the first is being written.
++	w.profiles:addScrip(player, 60)
++	local before = #got(player, "PurchaseResult")
++	w.ask(player, "BuyLook", "ColorStreetlight")
++	w.ask(player, "BuyLook", "ColorStreetlight")
++	w.ask(player, "BuyLook", "ColorMint")
++	local answers = got(player, "PurchaseResult")
++	check("one bought and one told to wait", #answers == before + 2 and answers[before + 1].ok and answers[before + 2].reason == "ONE AT A TIME", #answers - before)
++	check("paid once", w.profiles:getScrip(player) == 70)
++	S.task.spawn(function()
++		w.profiles:flush(player)
++	end)
++	run(0.3)
++	answer = buy("ColorMint")
++	check("while a write is on its way", (answer and not answer.ok) and string.find(answer.reason, "LEVEL"), answer and answer.reason)
++	local asked = store.asked
++	run(6)
++	check("the last purchase is written by itself", profileOf(301).looks.owned.ColorStreetlight == true and profileOf(301).scrip == 70 and store.asked > asked)
++
++	-- Sixty at once.
++	before = #got(player, "PurchaseResult")
++	w.profiles:addXp(player, 200000)
++	w.profiles:addScrip(player, 5000)
++	local scrip = w.profiles:getScrip(player)
++	local requests = store.asked
++	for index = 1, 60 do
++		w.ask(player, "BuyLook", if index % 2 == 0 then "CardNeon" else "CardMovieTicket")
++		if index % 10 == 0 then
++			run(0.05)
++		end
++	end
++	run(8)
++	local spent = scrip - w.profiles:getScrip(player)
++	local owned = w.profiles:getLooks(player).owned
++	check("sixty quick ones: paid for what is had", spent == (if owned.CardNeon then 200 else 0) + (if owned.CardMovieTicket then 120 else 0), spent)
++	check("few answers", #got(player, "PurchaseResult") - before <= 8, #got(player, "PurchaseResult") - before)
++	check("and few writes", store.asked - requests <= 6, store.asked - requests)
++end)
++
++-- ── 4. wearing ──────────────────────────────────────────────────────────────
++
++scene("wearing: only what is had, the last press counts, sixty at once", function()
++	local w = world("new", LOOKS)
++	local player = w.join(401)
++	ready(w, player)
++	w.profiles:addXp(player, 200000)
++	w.profiles:addScrip(player, 5000)
++	w.profiles:buyLook(player, "CardNeon")
++	w.profiles:buyLook(player, "ColorMint")
++	run(1)
++	local function wear(kind: any, id: any)
++		w.ask(player, "WearLook", kind, id)
++		run(0.4)
++	end
++	wear("Card", "CardNeon")
++	check("put on", player:GetAttribute("FL_WornCard") == "CardNeon" and last(player, "ProfileSynced").looks.worn.Card == "CardNeon")
++	wear("Color", "ColorMint")
++	check("the color as well", player:GetAttribute("FL_WornColor") == "ColorMint")
++	local syncs = #got(player, "ProfileSynced")
++	wear("Card", "CardMovieTicket")
++	check("not one that is not had, and the screen is told", player:GetAttribute("FL_WornCard") == "CardNeon" and #got(player, "ProfileSynced") == syncs + 1)
++	wear("Card", "ColorMint")
++	check("not a color as a card", player:GetAttribute("FL_WornCard") == "CardNeon")
++	wear("Card", "CardAlpha")
++	check("an earned one", player:GetAttribute("FL_WornCard") == "CardAlpha")
++	for _, bad in { { 1, 2 }, { "Hat", "x" }, { "Card", {} }, { {}, "CardNeon" }, { "Card", string.rep("C", 300) }, { "Badges", string.rep("A,", 300) }, { "Card" }, { "owned", "CardNeon" } } :: { any } do
++		w.ask(player, "WearLook", bad[1], bad[2])
++	end
++	run(0.5)
++	check("nonsense changes nothing", player:GetAttribute("FL_WornCard") == "CardAlpha" and w.profiles:getWorn(player).Badges == nil)
++
++	check("a badge", w.profiles:earnBadge(player, "FirstLight") and not w.profiles:earnBadge(player, "FirstLight"))
++	check("no badge there is not", not w.profiles:earnBadge(player, "Nothing"))
++	w.profiles:earnBadge(player, "BigGame")
++	w.profiles:earnBadge(player, "FoundWally")
++	w.profiles:earnBadge(player, "AllAlone")
++	run(0.1)
++	check("the client has them", last(player, "ProfileSynced").badges.BigGame == true)
++	wear("Badges", "BigGame,FirstLight,LastOneStanding,BigGame,FoundWally,AllAlone")
++	check("three of those that are earned", player:GetAttribute("FL_WornBadges") == "BigGame,FirstLight,FoundWally" or player:GetAttribute("FL_WornBadges") == "BigGame,FirstLight", player:GetAttribute("FL_WornBadges"))
++	local pinned = player:GetAttribute("FL_WornBadges")
++	wear("Badges", "SurvivedDevil")
++	check("one that is not earned leaves them", player:GetAttribute("FL_WornBadges") == pinned)
++	wear("Badges", "")
++	check("and off", player:GetAttribute("FL_WornBadges") == "")
++
++	local changes = 0
++	player:GetAttributeChangedSignal("FL_WornCard"):Connect(function()
++		changes += 1
++	end)
++	syncs = #got(player, "ProfileSynced")
++	for index = 1, 60 do
++		w.ask(player, "WearLook", "Card", if index % 2 == 0 then "CardNeon" else "CardAlpha")
++		if index % 6 == 0 then
++			run(0.05)
++		end
++	end
++	w.ask(player, "WearLook", "Card", "")
++	run(1)
++	check("the last of sixty is what is so", player:GetAttribute("FL_WornCard") == "" and w.profiles:getWorn(player).Card == nil)
++	check("and few of them went out", changes <= 6 and #got(player, "ProfileSynced") - syncs <= 6, changes)
++end)
++
++-- ── 5. from one server to the next ──────────────────────────────────────────
++
++scene("leaving, and another server at once", function()
++	local a, b = world("new", LOOKS), world("new", LOOKS)
++	local player = a.join(501)
++	ready(a, player)
++	a.profiles:addXp(player, 200000)
++	a.profiles:addScrip(player, 300)
++	a.profiles:buyLook(player, "CardNeon")
++	a.profiles:wearLook(player, "Card", "CardNeon")
++	a.profiles:earnBadge(player, "FirstLight")
++	a.profiles:addHistory(player, { mode = "Classic", map = "Clinton", difficulty = "Hard", wave = 15, won = true, kills = 212, revives = 3, when = S.epoch + 5 })
++	store.delay = 1.5
++	a.leave(player)
++	local there = b.join(501)
++	check("it loads there", ready(b, there, 30) and not b.profiles:isDegraded(there))
++	check("the card, worn", b.profiles:getWorn(there).Card == "CardNeon" and there:GetAttribute("FL_WornCard") == "CardNeon")
++	check("the scrip that is left", b.profiles:getScrip(there) == 100, b.profiles:getScrip(there))
++	check("the badge and the round", b.profiles:getBadges(there).FirstLight and b.profiles:getHistory(there)[1].kills == 212 and b.profiles:getHistory(there)[1].difficulty == "Hard")
++	b.leave(there)
++	run(6)
++end)
++
++-- ── 6. the store down ───────────────────────────────────────────────────────
++
++scene("the DataStore down: all of it for the evening, and not a byte written", function()
++	local before = rich(FIRST, 601)
++	store.down = true
++	local w = world("new", LOOKS)
++	local player = w.join(601)
++	check("a blank profile after the wait", ready(w, player, 130) and w.profiles:isDegraded(player))
++	w.profiles:addXp(player, 200000)
++	w.profiles:addScrip(player, 1000)
++	local ok = w.profiles:buyLook(player, "CardNeon")
++	w.profiles:wearLook(player, "Card", "CardNeon")
++	check("a badge for the evening", w.profiles:earnBadge(player, "FirstLight"))
++	w.profiles:addHistory(player, { mode = "Classic", map = "Clinton", wave = 2, won = false, kills = 1, revives = 0, when = 1 })
++	run(1)
++	check("bought and worn for the evening", ok and player:GetAttribute("FL_WornCard") == "CardNeon")
++	store.down = false
++	run(60)
++	w.leave(player)
++	run(3)
++	equal("and the profile is as it was", profileOf(601), before)
++end)
++
++scene("the store goes down after a purchase, and comes back: the release waits for it", function()
++	local w = world("new", LOOKS)
++	local player = w.join(602)
++	ready(w, player)
++	w.profiles:addXp(player, 200000)
++	w.profiles:addScrip(player, 200)
++	run(35)
++	w.profiles:buyLook(player, "CardNeon")
++	store.down = true
++	w.leave(player)
++	run(40)
++	store.down = false
++	run(30)
++	check("both in it", profileOf(602).looks.owned.CardNeon and profileOf(602).scrip == 0 and profileOf(602).lock == nil)
++end)
++
++-- ── 7. an older server in between ───────────────────────────────────────────
++
++local function equipped(id: number): any
++	local w = world("new", LOOKS)
++	local player = w.join(id)
++	ready(w, player)
++	w.profiles:addXp(player, 200000)
++	w.profiles:addScrip(player, 1000)
++	w.profiles:buyLook(player, "CardNeon")
++	w.profiles:buyLook(player, "CardMovieTicket")
++	w.profiles:buyLook(player, "ColorMint")
++	w.profiles:wearLook(player, "Card", "CardNeon")
++	w.profiles:wearLook(player, "Color", "ColorMint")
++	w.profiles:earnBadge(player, "FirstLight")
++	w.profiles:earnBadge(player, "BigGame")
++	w.profiles:wearBadges(player, "BigGame,FirstLight")
++	for index = 1, 11 do
++		w.profiles:addHistory(player, { mode = "Campaign", map = "Clinton", difficulty = "Easy", wave = index, won = index % 2 == 0, kills = index, revives = 0, when = S.epoch + index })
++	end
++	check("eight rows, the newest first", #w.profiles:getHistory(player) == 8 and w.profiles:getHistory(player)[1].wave == 11 and w.profiles:getHistory(player)[8].wave == 4)
++	w.leave(player)
++	run(3)
++	return profileOf(id)
++end
++
++for build in BUILDS do
++	if build == "new" then
++		continue
++	end
++	scene("new, " .. build .. " for an evening, new again", function()
++		local id = 700 + #build * 3 + string.byte(build, 2)
++		local before = equipped(id)
++		local w = world(build, OLD)
++		local player = w.join(id)
++		check("it loads there", ready(w, player) and not w.profiles:isDegraded(player))
++		w.profiles:addScrip(player, 50)
++		w.profiles:addDollars(player, 500)
++		-- Long enough for several saves, and for the spare to be written there.
++		run(100)
++		w.leave(player)
++		run(3)
++		local between = profileOf(id)
++		check(build .. " has dropped them", between.looks == nil and between.badges == nil and between.history == nil)
++		local asked = store.byKey["smith_" .. id] or 0
++		local back = world("new", LOOKS)
++		local again = back.join(id)
++		check("it loads here", ready(back, again) and not back.profiles:isDegraded(again))
++		local reads = (store.byKey["smith_" .. id] or 0) - asked
++		check("with no more requests than before", reads == (if between.smith == nil then 1 else 0), reads)
++		back.leave(again)
++		run(3)
++		local after = profileOf(id)
++		equal("looks", after.looks, before.looks)
++		equal("badges", after.badges, before.badges)
++		equal("history", after.history, before.history)
++		check("what was earned there is kept", after.scrip == before.scrip + 50 and after.dollars == before.dollars + 500, after.scrip - before.scrip)
++	end)
++
++	scene("taken off here after an evening on " .. build .. ": it stays off", function()
++		local id = 800 + string.byte(build, 2)
++		-- Only something earned is worn, so once it is off there is nothing of all this left.
++		local w = world("new", LOOKS)
++		local player = w.join(id)
++		ready(w, player)
++		w.profiles:wearLook(player, "Card", "CardAlpha")
++		w.leave(player)
++		run(3)
++		check("the spare has it", spareOf(id).smith.guns.Keepsakes.looks.worn.Card == "CardAlpha")
++		w = world("new", LOOKS)
++		player = w.join(id)
++		ready(w, player)
++		check("worn", w.profiles:getWorn(player).Card == "CardAlpha")
++		w.profiles:wearLook(player, "Card", "")
++		w.leave(player)
++		run(3)
++		check("nothing is left of it", profileOf(id).looks == nil)
++		w = world(build, OLD)
++		player = w.join(id)
++		ready(w, player)
++		run(70)
++		w.leave(player)
++		run(3)
++		w = world("new", LOOKS)
++		player = w.join(id)
++		ready(w, player)
++		check("still off", w.profiles:getWorn(player).Card == nil and player:GetAttribute("FL_WornCard") == "")
++		w.leave(player)
++		run(3)
++	end)
++end
++
++scene("a spare that is older than the profile", function()
++	local before = equipped(901)
++	-- The profile has moved on, and the last writes of the spare did not get through.
++	local spare = spareOf(901)
++	spare.at -= 1000
++	spare.smith.guns.Keepsakes = { looks = { owned = { CardLicensePlate = true }, worn = { Card = "CardLicensePlate", Badges = "FirstLight" } }, badges = { AllAlone = true } }
++	data["FL_Profiles_v1/smith_901"] = jsonencode(spare)
++	local w = world("new", LOOKS)
++	local player = w.join(901)
++	ready(w, player)
++	check("the profile is believed", w.profiles:getWorn(player).Card == "CardNeon" and not w.profiles:getLooks(player).owned.CardLicensePlate and not w.profiles:getBadges(player).AllAlone)
++	w.leave(player)
++	run(3)
++	equal("and is as it was", profileOf(901).looks, before.looks)
++	-- Even with its bench gone, as long as it has any of the three itself.
++	local record = profileOf(901)
++	record.smith, record.badges = nil, nil
++	putProfile(901, record)
++	data["FL_Profiles_v1/smith_901"] = jsonencode(spare)
++	w = world("new", LOOKS)
++	player = w.join(901)
++	ready(w, player)
++	check("nothing out of the old spare", w.profiles:getWorn(player).Card == "CardNeon" and not w.profiles:getBadges(player).AllAlone and not w.profiles:getLooks(player).owned.CardLicensePlate)
++	w.leave(player)
++	run(3)
++end)
++
++scene("an old spare without any of it still gives the bench back", function()
++	local before = rich(FIRST, 902)
++	local record = profileOf(902)
++	record.smith = nil
++	putProfile(902, record)
++	local w = world("new", LOOKS)
++	local player = w.join(902)
++	check("loads", ready(w, player) and not w.profiles:isDegraded(player))
++	w.leave(player)
++	run(3)
++	equal("the bench is back, and paid for once", without(profileOf(902)), without(before))
++end)
++
++-- ── 8. a later build ────────────────────────────────────────────────────────
++
++scene("a profile of a later build: what is unknown here is carried along", function()
++	equipped(951)
++	local record = profileOf(951)
++	local function later(looks: any)
++		looks.owned.CardHologram = true
++		looks.owned.LightLantern = true
++		looks.worn.Card = "CardHologram"
++		looks.worn.Light = "LightLantern"
++		looks.worn.Badges = "BigGame,NightOwl"
++	end
++	later(record.looks)
++	later(record.smith.guns.Keepsakes.looks)
++	record.badges.NightOwl = true
++	record.smith.guns.Keepsakes.badges.NightOwl = true
++	record.smith.guns.Keepsakes.season = { tier = 4, paid = true }
++	record.season = { tier = 4, paid = true }
++	record.lock = nil
++	putProfile(951, record)
++	local w = world("new", LOOKS)
++	local player = w.join(951)
++	check("it loads", ready(w, player) and not w.profiles:isDegraded(player))
++	local looks = w.profiles:getLooks(player)
++	check("nobody here is shown it", looks.owned.CardHologram == nil and looks.worn.Card == nil and (looks.worn :: any).Light == nil and w.profiles:getBadges(player).NightOwl == nil)
++	check("and the badge that is known is worn", player:GetAttribute("FL_WornBadges") == "BigGame")
++	w.profiles:earnBadge(player, "AllAlone")
++	w.leave(player)
++	run(3)
++	local after = profileOf(951)
++	check("still owned", after.looks.owned.CardHologram and after.looks.owned.LightLantern and after.badges.NightOwl and after.badges.AllAlone)
++	check("still worn", after.looks.worn.Card == "CardHologram" and after.looks.worn.Light == "LightLantern" and after.looks.worn.Badges == "BigGame,NightOwl")
++	equal("and a whole field of that build", after.smith.guns.Keepsakes.season, { tier = 4, paid = true })
++	-- An evening on 79z on top.
++	local old = world(FIRST, OLD)
++	local there = old.join(951)
++	ready(old, there)
++	run(40)
++	old.leave(there)
++	run(3)
++	w = world("new", LOOKS)
++	player = w.join(951)
++	ready(w, player)
++	w.profiles:wearLook(player, "Card", "CardNeon")
++	w.leave(player)
++	run(3)
++	after = profileOf(951)
++	check("and through an older one", after.looks.owned.CardHologram and after.badges.NightOwl and after.looks.worn.Light == "LightLantern" and after.smith.guns.Keepsakes.season.tier == 4)
++	check("what is put on here takes the place of it", after.looks.worn.Card == "CardNeon")
++end)
++
++-- ── 9. the owner ────────────────────────────────────────────────────────────
++
++scene("the owner of the game has every look, and it is not written down", function()
++	local w = world("new", LOOKS)
++	local owner = w.config("GameConfig").Owners[1]
++	local player = w.join(owner)
++	ready(w, player)
++	local count = 0
++	for _ in w.profiles:getLooks(player).owned do
++		count += 1
++	end
++	check("all of them", count == #w.config("LookConfig").List, count)
++	check("nothing to buy", select(2, w.profiles:buyLook(player, "CardNeon")) == "owned")
++	w.profiles:wearLook(player, "Card", "CardNeon")
++	w.leave(player)
++	run(3)
++	check("worn, and owned nowhere", profileOf(owner).looks.worn.Card == "CardNeon" and next(profileOf(owner).looks.owned) == nil)
++	w = world("new", LOOKS)
++	player = w.join(owner)
++	ready(w, player)
++	check("still worn", w.profiles:getWorn(player).Card == "CardNeon")
++	w.leave(player)
++	run(3)
++	-- The same profile with somebody who is not: it was never theirs.
++	putProfile(9999, profileOf(owner))
++	player = w.join(9999)
++	ready(w, player)
++	check("and for nobody else", w.profiles:getWorn(player).Card == nil)
++end)
++
++-- ── 10. what cannot be stored ───────────────────────────────────────────────
++
++scene("rows that make no sense never reach the store", function()
++	local w = world("new", LOOKS)
++	local player = w.join(1001)
++	ready(w, player)
++	local p = w.profiles
++	check("no mode", not p:addHistory(player, { mode = "Chess", map = "Clinton" }))
++	check("no map", not p:addHistory(player, { mode = "Classic", map = "" }))
++	check("nothing", not p:addHistory(player, nil) and not p:addHistory(player, 5))
++	check("NaN and the endless", p:addHistory(player, { mode = "Versus", map = "Clinton", difficulty = "Hard", wave = 0 / 0, kills = math.huge, revives = -5, won = 1, when = math.huge }))
++	local row = p:getHistory(player)[1]
++	check("are numbers", row.wave == 0 and row.kills > 0 and row.kills < math.huge and row.revives == 0 and row.won == false and row.difficulty == nil and row.when <= S.epoch + S.now)
++	check("no profile, no error", not p:addHistory(w.join(1002), row) and #p:getHistory(player) == 1)
++	w.leave(player)
++	run(3)
++	check("written", #profileOf(1001).history == 1 and profileOf(1001).lock == nil)
++end)
++
++scene("the switches off: nothing is answered, sent or worn", function()
++	local before = equipped(1101)
++	local w = world("new", LOOKS, function(made)
++		-- The configs are frozen: the switch is turned in the source, as its owner would.
++		for _, name in { "LookConfig", "BadgeConfig" } do
++			local module = made.find("ReplicatedStorage/Shared/Config/" .. name)
++			local source = readfile(TREE .. "/" .. module._path)
++			local off, count = string.gsub(source, name .. "%.Enabled = true", name .. ".Enabled = false")
++			assert(count == 1)
++			I.rare(module).source = off
++		end
++	end)
++	local player = w.join(1101)
++	ready(w, player)
++	check("no attribute", player:GetAttribute("FL_WornCard") == nil and player:GetAttribute("FL_WornBadges") == nil)
++	w.ask(player, "BuyLook", "CardMovieTicket")
++	w.ask(player, "WearLook", "Card", "")
++	run(1)
++	check("no answer", #got(player, "PurchaseResult") == 0)
++	local synced = last(player, "ProfileSynced")
++	check("nothing in the profile that is sent", next(synced.looks.owned) == nil and next(synced.looks.worn) == nil and next(synced.badges) == nil)
++	check("no badge", not w.profiles:earnBadge(player, "AllAlone"))
++	w.leave(player)
++	run(3)
++	local after = profileOf(1101)
++	equal("and what they have is kept for when it is on again", { after.looks, after.badges, after.history }, { before.looks, before.badges, before.history })
++end)
++
++-- ── the end ─────────────────────────────────────────────────────────────────
++
++for _, warning in E.warnings do
++	print("  warned x" .. warning.count .. ": " .. warning.message)
++end
++print(string.format("%d right, %d wrong, %d errors", passed, failed, #S.errors))
++exit(if failed == 0 and #S.errors == 0 then 0 else 1)

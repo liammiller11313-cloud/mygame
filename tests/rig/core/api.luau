@@ -1,3 +1,4 @@
+--!native
 --[[
 	api — api.json made into what the engine works with: the enums, and for every class one table of members.
 

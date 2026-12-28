@@ -10,7 +10,7 @@ A small program that runs one Luau file, with a few functions to read and write 
 | `listdir(path)` | the names in a folder, folders with a "/" at the end, or nil |
 | `writefile(path, text)` | writes it |
 | `loadchunk(source, name?, env?)` | the compiled function, or nil and the message; `env` is what its globals are looked up in |
-| `loadgame(source, name, env)` | the same for the game's own code, faster: `env` must not change any more for names the code uses, and `typeof` and `type` are taken from it |
+| `loadgame(source, name, env, globals)` | the same for the game's own code, faster: `env` is the script's own small table (its `__index` is `globals`), and neither may change any more for names the code uses. `typeof` and `type` are taken from them |
 | `fastglobals()` | the promise that no global that exists already is written again; what is loaded afterwards runs faster |
 | `clock()` | seconds since the start, real ones |
 | `jsonencode(value)`, `jsondecode(text)` | |

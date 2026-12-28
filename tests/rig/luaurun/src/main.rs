@@ -41,13 +41,28 @@ fn main() {
         // Like loadchunk, for the game's own code. The table env must not be changed for names the code already uses:
         // with that promise Luau looks every global up once and calls math, table and Vector3.new directly (safeenv).
         // typeof and type are left out of it, because the engine has its own.
-        let quick = Compiler::new().set_optimization_level(1).set_debug_level(2)
+        let quick = Compiler::new().set_optimization_level(1).set_debug_level(2).set_type_info_level(1)
             .set_vector_ctor("Vector3.new").set_vector_type("Vector3")
             .add_disabled_builtin("typeof").add_disabled_builtin("type");
-        g.set("loadgame", lua.create_function(move |lua, (src, name, env): (mlua::String, String, mlua::Table)| {
-            env.set_safeenv(true); lua.globals().set_safeenv(true);
+        g.set("loadgame", lua.create_function(move |lua, (src, name, env, globals): (mlua::String, String, mlua::Table, mlua::Table)| {
+            env.set_safeenv(true); globals.set_safeenv(true);
+            // Luau looks names up in the thread's globals while it loads, whatever the env: so those are ours meanwhile.
+            unsafe {
+                lua.exec_raw::<()>(globals.clone(), |l| {
+                    mlua::ffi::lua_pushvalue(l, mlua::ffi::LUA_GLOBALSINDEX);
+                    mlua::ffi::lua_setfield(l, mlua::ffi::LUA_REGISTRYINDEX, c"luaurun.globals".as_ptr());
+                    mlua::ffi::lua_replace(l, mlua::ffi::LUA_GLOBALSINDEX);
+                })?;
+            }
             let c = lua.load(src.as_bytes().to_vec()).set_name(name).set_compiler(quick.clone()).set_environment(env);
-            match c.into_function() {
+            let made = c.into_function();
+            unsafe {
+                lua.exec_raw::<()>((), |l| {
+                    mlua::ffi::lua_getfield(l, mlua::ffi::LUA_REGISTRYINDEX, c"luaurun.globals".as_ptr());
+                    mlua::ffi::lua_replace(l, mlua::ffi::LUA_GLOBALSINDEX);
+                })?;
+            }
+            match made {
                 Ok(f) => Ok((Value::Function(f), Value::Nil)),
                 Err(e) => Ok((Value::Nil, Value::String(lua.create_string(e.to_string())?))),
             }

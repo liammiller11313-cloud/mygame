@@ -1,0 +1,50 @@
+THE CORE STANDS (types, api, instance, scheduler, project, env). Try it: it runs game modules already.
+
+LOADING IT
+    local rig = "<tree>/tests/rig"
+    local core = loadchunk(readfile(rig .. "/core/init.luau"), "=tests/rig/core/init.luau")()(rig)
+    local T, A, S, I, P, E = core.T, core.A, core.S, core.I, core.P, core.E
+
+    local game = I.newGame()
+    local workspace = I.make("Workspace", game)            -- I.make makes any class, services and Player too
+    E.root = tree                                          -- the project whose src/ is run
+    P.mount(tree, function(name) return I.findChild(game, name) or I.make(name, game) end,
+        { ReplicatedStorage = true, StarterPlayer = true })  -- third: only these services; nil for all
+    E.globals(game, workspace, { ... extra globals ... })  -- once per game, before any script is run
+    E.run(script)      -- a Script / LocalScript instance, in its own thread
+    E.require(module)  -- a ModuleScript instance, from inside a thread
+    S.step()           -- one frame of 1 / S.hz seconds; S.now is the virtual time, S.hz the rate
+
+NAMES
+  T  every Roblox type by its name; T.typeof; T.newType(name, methods, computed) for one more.
+     Vector3 is Luau's vector. A CFrame is a frozen table { Position, RightVector, UpVector, LookVector } +
+     T.makeCFrame(position, right, up, look) (vectors, no check, quick).
+  A  A.enums (Enum); A.class(name) -> { name, isa, members, creatable, service };
+     A.define(class, { Method = function(self, ...) end, Property = { get = f(self), set = f(self, value, member),
+     after = f(self, value, old), default = v } }): how an engine gives a class what it does. Call it BEFORE the
+     first instance of the class is made. Names Roblox does not have are refused. A method nobody wrote yet throws
+     "THE TEST ENGINE has no X:Y yet" and is counted in A.missing.
+     class.made(self), class.destroyed(self), class.copied(from, to), class.onGame(self, inGame),
+     class.childAdded(self, child), class.childRemoved(self, child): hooks, set them on A.class(name).
+  S  S.task, S.signal(name), S.fire(signal, ...), S.call(f, ...) (a handler thread, errors kept), S.report(message, trace),
+     S.errors { message, trace, count, first }, S.sleep(seconds), S.park() / S.wake(thread, ...), S.deferred (signal
+     mode), S.drain(), S.phases.<input|preRender|preSimulation|physics|postSimulation|heartbeat|late> = function(dt),
+     S.reset() for a new server, S.epoch (what os.time starts at).
+  I  I.make(class, parent?, name?), I.put(instance, property, value) (engine's write: read-only ones too, tells the
+     signals), I.raise(instance, event, ...), I.event(instance, name) (the signal itself), I.isInstance, I.gather(root,
+     list), I.fullName, I.findChild, I.setParent, I.notify(instance, property), I.tagEntry(tag),
+     I.onEnterWorkspace / I.onLeaveWorkspace (lists of functions), I.rare(instance) (a table for rare hidden things:
+     callbacks are kept there under their name, a script's source under `source`).
+     Hidden fields of an instance: _c class, _p properties (raw), _k children, _a attributes, _t tags, _w in Workspace,
+     _g in the game, _dead, _path, _b (free for the engine).
+  E  E.prints, E.warnings { message, count, first }, E.onPrint, E.onWarn, E.clear().
+
+  loadgame, listdir, fastglobals are new in the runner (luaurun/README.md). Do not call getfenv(): it slows everything down.
+
+  V  core.V (services.luau): RunService (V.isServer, V.isStudio, V.preSimulation(run, dt), V.postSimulation; Heartbeat and the
+     render events are raised by the engine), CollectionService, HttpService, Debris, Bindables, ContentProvider (V.assetFails),
+     TweenService (call V.stepTweens(dt) once a frame), Sound over time (V.soundLength(id)), Animator and AnimationTrack over
+     time (V.animation(id) -> length, looped, markers; V.loadAnimation(animator, animation)), V.wire(sees, ...) (what a remote
+     does to its arguments), V.sizeOf, V.encode, V.decode, V.ease.
+
+NOT YET: SharedTable, FloatCurveKey, the full BrickColor palette, lower-case old method names (findFirstChild ...).

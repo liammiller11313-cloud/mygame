@@ -1,3 +1,4 @@
+--!native
 --[[
 	scheduler — time that is only counted, threads, signals and the order of a frame.
 
@@ -32,7 +33,7 @@ return function(T: any)
 		-- The engine's own lines say nothing about the game.
 		local lines = {}
 		for line in string.gmatch(where, "[^\n]+") do
-			if not string.find(line, "tests/rig/core/", 1, true) and not string.find(line, "^%[C%]") then
+			if not string.find(line, "^tests/rig/") and not string.find(line, "^%[C%]") then
 				table.insert(lines, line)
 			end
 		end
