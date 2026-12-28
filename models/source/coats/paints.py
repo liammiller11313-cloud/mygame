@@ -1,8 +1,10 @@
 """paints.py: what is painted, and the paints. The same table as in src/shared/Util/GunPaint.lua and DESIGN.md chapter 2 / GunsmithConfig.Paints."""
-KEEP = {'Bolt', 'Trigger', 'Triggers', 'Hammer', 'HammerR', 'HammerL', 'Charge', 'Rounds', 'Belt', 'Shell', 'Loader', 'Cartridges', 'Rod', 'Flare', 'Rocket', 'Charm', 'Grip', 'Foregrip', 'Bipod', 'Muzzle', 'Sight', 'SightRear', 'SightFront', 'Cylinder', 'Ramrod', 'Frizzen'}
+KEEP = {'Bolt', 'Trigger', 'Triggers', 'Hammer', 'HammerR', 'HammerL', 'Charge', 'Rounds', 'Belt', 'Shell', 'Loader', 'Cartridges', 'Rod', 'Flare', 'Rocket', 'Charm', 'Grip', 'Foregrip', 'Bipod', 'Muzzle', 'Sight', 'SightRear', 'SightFront', 'Cylinder', 'Ramrod', 'Frizzen',
+        'Lever', 'Arrow', 'String', 'StringShot', 'Quiver', 'Strap'}
 ALSO = {'M4A1': {'Sight'}, 'M16A4': {'Sight'}}                                                     # the carry handle is a piece of the gun
-NOT = {**{g: {'Mag'} for g in ('DualBerettasL', 'DualBerettasR', 'Glock18', 'M1911A1', 'M9')}}     # only the foot of it is seen
-GILT = {'Bolt', 'Trigger', 'Triggers', 'Hammer', 'HammerR', 'HammerL', 'Charge', 'Muzzle', 'Cylinder', 'Bipod'}      # gold goes over these as well
+NOT = {**{g: {'Mag'} for g in ('DualBerettasL', 'DualBerettasR', 'Glock18', 'M1911A1', 'M9', 'DesertEagle')},     # only the foot of it is seen
+       'P90': {'Mag'}}                                                                             # one looks into it
+GILT = {'Bolt', 'Trigger', 'Triggers', 'Hammer', 'HammerR', 'HammerL', 'Charge', 'Muzzle', 'Cylinder', 'Bipod', 'Lever'}      # gold goes over these as well
 def painted(gun, piece, pattern='Solid'):
     if piece in ALSO.get(gun, ()): return True
     if piece in NOT.get(gun, ()): return pattern == 'Gold'

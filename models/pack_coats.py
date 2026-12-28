@@ -3,6 +3,8 @@
 
     python3 models/pack_coats.py <folder>
     python3 models/pack_coats.py models/source/coats/out_night first=3 patterns=night       the six of THE LONG NIGHT
+    python3 models/pack_coats.py models/source/coats/out also=models/source/coats/out_night first=4 patterns=all guns=MAC10,P90
+                                                            everything for a few guns that came later, their gold as well
 
 The folder holds one folder per gun, named after the weapon's id, and in it the gun's coats as the painter left them:
 Solid.png, Blotch.png, Tiger.png, Wally.png and Gold.png, with normal.png and rough.png that go with all of them.
@@ -29,6 +31,7 @@ from pack import write  # noqa: E402
 
 PATTERNS = ('Solid', 'Blotch', 'Tiger', 'Wally', 'Gold')
 NIGHT = ('Rain', 'Static', 'Cracks', 'Edition', 'Drips', 'Pools')  # Paint-3.glb
+ALL = (*PATTERNS, *NIGHT, 'Gilt')  # Paint-4.glb: the guns out of Guns-6.glb, with their gold (pack_gold.py says what that is)
 MOST = 45e6  # bytes a file
 SIDE, STEP = 0.9, 1.0  # studs: how big a square is, and how far from one to the next
 DEEP = 0.05  # and how much higher its middle is
@@ -79,7 +82,11 @@ class File:
         for i, pattern in enumerate(patterns):
             name = f'PT_{gun}_{pattern}'
             rough = self.picture('PT_polished', POLISHED) if pattern == 'Gold' else self.picture(f'PT_{gun}_rough', pictures['rough'])
-            material = {'name': name, 'normalTexture': normal, 'pbrMetallicRoughness': {'baseColorTexture': self.picture(name, pictures[pattern]), 'metallicRoughnessTexture': rough}}
+            bumps = normal
+            if pattern == 'Gilt':
+                from pack_gold import GLINT
+                bumps, rough = self.picture(f'PT_{gun}_Gilt_normal', pictures['Gilt_normal']), self.picture('PT_glint', GLINT)
+            material = {'name': name, 'normalTexture': bumps, 'pbrMetallicRoughness': {'baseColorTexture': self.picture(name, pictures[pattern]), 'metallicRoughnessTexture': rough}}
             # Said out loud, so that no program that reads the file throws the alpha away. The game itself says what it means (GunPaint).
             if pictures[pattern][25] in (4, 6): material['alphaMode'] = 'BLEND'
             self.doc['materials'].append(material)
@@ -102,11 +109,13 @@ def inside(path):
         return {m['name'].rsplit('_', 1)[1] for m in json.loads(f.read(n))['meshes']}
 
 
-def main(folder, out=HERE, first=1, patterns=PATTERNS):
+def main(folder, out=HERE, first=1, patterns=PATTERNS, also=None, guns=None):
     files = [File()]
-    for gun in sorted(d for d in os.listdir(folder) if os.path.isdir(os.path.join(folder, d))):
-        read = lambda name: open(os.path.join(folder, gun, name + '.png'), 'rb').read()
-        pictures = {name: read(name) for name in (*patterns, 'normal', 'rough')}
+    for gun in sorted(d for d in os.listdir(folder) if os.path.isdir(os.path.join(folder, d)) and (not guns or d in guns)):
+        # `also`: a second folder like the first, for what is not in that
+        path = lambda name: next(p for p in (os.path.join(f, gun, name + '.png') for f in (folder, also or folder)) if os.path.exists(p))
+        read = lambda name: open(path(name), 'rb').read()
+        pictures = {name: read(name) for name in (*patterns, 'normal', 'rough', *(('Gilt_normal',) if 'Gilt' in patterns else ()))}
         if len(files[-1].binary) + sum(map(len, pictures.values())) > MOST - 4e5: files.append(File())
         files[-1].gun(gun, pictures, patterns)
     paths = [os.path.join(out, f'Paint-{i + first}.glb') for i in range(len(files))]
@@ -119,4 +128,5 @@ if __name__ == '__main__':
     if len(sys.argv) < 2: sys.exit(__doc__)
     said = dict(a.split('=', 1) for a in sys.argv[1:] if '=' in a)
     which = said.get('patterns', 'old')
-    main(*[a for a in sys.argv[1:] if '=' not in a], first=int(said.get('first', 1)), patterns={'old': PATTERNS, 'night': NIGHT}.get(which) or tuple(which.split(',')))
+    main(*[a for a in sys.argv[1:] if '=' not in a], first=int(said.get('first', 1)), patterns={'old': PATTERNS, 'night': NIGHT, 'all': ALL}.get(which) or tuple(which.split(',')),
+         also=said.get('also'), guns=said['guns'].split(',') if 'guns' in said else None)
