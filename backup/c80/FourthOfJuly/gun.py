@@ -24,6 +24,7 @@ BORE = .272                                          # the tube inside
 STAR = U(5.0)                                        # the front sight
 AIM = Z + R + .235                                   # the line of sight: the star's upper point
 STRAPS = (.625, .155)                                # two leather straps round the collar
+LOW, LEAN = Z - .088, .06                            # the third one, across the lid: its height in the middle, how it slants
 BALLS = .385                                         # the three painted balls between them
 CLIPS = (-60, 4, 124, 188)                           # where the four clips in the mouth begin, in degrees
 KNOT = (.318, U(1.05), Z - .075)                     # where the crackers hang
@@ -73,8 +74,8 @@ def gasket(b): sh.turned(b, [(RING - .034, .302), (RING - .028, .3205), (RING + 
 def collar(b):
     f = RING - .034; sh.turned(b, [(f + .003, .312), (f, .3290), (f - .012, C + .009), (f - .040, C + .009), (f - .052, C), (-.040, C), (-.050, C + .0085), (-.080, C + .0085), (TAIL, C)][::-1], 'collar', AXIS, FRONT, 30, caps=(False, False), dens=1.0)
     # the lid that closes it behind: a rolled rim, a step, and what is painted on it
-    a = np.arange(30) * np.pi / 15 - np.pi / 2; G = [[(q * math.cos(u), y, Z + q * math.sin(u)) for u in a] for y, q in ((TAIL, C), (TAIL - .004, C - .010), (TAIL + .002, C - .022), (TAIL + .020, C - .028), (TAIL + .022, C - .060), (TAIL + .016, C - .072))]
-    I = sh.grid(b, G, ('rim', 'rim', 'rim', 'lid', 'lid'), out=A3(0, -1, 0), plane=(A3(1, 0, 0), A3(0, 0, 1)), dens=1.3); sh.face_with_holes(b, [int(q) for q in I[-1]], [], 'lid', A3(0, -1, 0), (A3(1, 0, 0), A3(0, 0, 1)), 1.3)
+    a = np.arange(30) * np.pi / 15 - np.pi / 2; G = [[(q * math.cos(u), y, Z + q * math.sin(u)) for u in a] for y, q in ((TAIL, C), (TAIL - .003, C - .013), (TAIL + .018, C - .026), (TAIL + .014, C - .066))]
+    I = sh.grid(b, G, ('rim', 'rim', 'lid'), out=A3(0, -1, 0), plane=(A3(1, 0, 0), A3(0, 0, 1)), dens=1.3); sh.face_with_holes(b, [int(q) for q in I[-1]], [], 'lid', A3(0, -1, 0), (A3(1, 0, 0), A3(0, 0, 1)), 1.3)
 def star(b):
     """The front sight: a brass star out of sheet on a thin stem."""
     c = A3(0, STAR, AIM - .0610); L = np.array([((.0660 if i % 2 == 0 else .0280) * math.sin(i * math.pi / 5), (.0660 if i % 2 == 0 else .0280) * math.cos(i * math.pi / 5)) for i in range(10)])
@@ -94,7 +95,7 @@ def front_grip(b):
     sh.turned(b, [(.0, .064), (.062, .064), (.076, .069)], 'ferrule', G0, w, 14, caps=(False, False), up=BACK)
     P = [(.072, .068), (.080, .080), (.100, .088), (.158, .090), (.172, .081), (.515, .081), (.530, .092), (L - .040, .096), (L - .012, .088), (L, .068)]
     sh.turned(b, P, 'orange', G0, w, 15, caps=(False, True), dens=1.0, up=BACK); f = sh.look_frame(G0, w, BACK)
-    sh.coil(b, lambda s, t: f(G1_ * math.cos(t), G1_ * math.sin(t), s), .184, .505, 8.0, .0215, 'redcord', per=11, sides=4, dens=.95, start=2.4)
+    sh.coil(b, lambda s, t: f(G1_ * math.cos(t), G1_ * math.sin(t), s), .184, .505, 8.0, .0215, 'redcord', per=10, sides=4, dens=.95, start=2.4)
     sh.screw(b, G1 + w * -.0005, w, .022, 35, 'slot', .0060)
 def grip(b):
     """The saddle under the collar, a frame of flat steel with two walnut cheeks, the guard."""
@@ -107,22 +108,22 @@ def trigger():
     o = sh.Obj('Trigger', at=(0, .235, .275), turns=RIGHT, degrees=-12); p = [(.236, .285), (.246, .220), (.238, .165), (.226, .115), (.236, .078)]; q = sh.spline(p, 6); s = np.linspace(0, 1, 6); sh.sweep(o, q, .0260, np.interp(s, [0, .5, 1], [.0165, .0110, .0065]), .0050, 'trigger', dens=1.3, crown=.002); return o
 def wire(b):
     """A cloth-covered wire from the trigger to a brass post on the lid, on the left where one sees it."""
-    P = [(-.070, .300, .318), (-.105, .270, .318), (-.200, .225, .358), (-.292, .175, .478), (-.334, .060, .600), (-.341, -.050, .650), (-.322, -.120, .655), (-.262, -.128, .630), (-.215, -.112, .560), (-.205, -.108, .505)]
-    sh.tube(b, sh.spline(P, 17), .0092, 'wire', 4, dens=.9); c = (-.205, TAIL + .020, .500); sh.turned(b, [(0, .020), (.020, .020), (.022, .012), (.030, .012), (.0315, .019), (.045, .019)], 'post', c, BACK, 8, caps=(False, True), dens=1.2)
+    P = [(-.070, .300, .318), (-.105, .270, .318), (-.200, .225, .358), (-.292, .175, .478), (-.334, .060, .600), (-.341, -.050, .650), (-.322, -.120, .655), (-.262, -.128, .620), (-.212, -.116, .545), (-.200, -.108, .478)]
+    sh.tube(b, sh.spline(P, 17), .0092, 'wire', 4, dens=.9); c = (-.198, TAIL + .014, .470); sh.turned(b, [(0, .020), (.020, .020), (.022, .012), (.030, .012), (.0315, .019), (.045, .019)], 'post', c, BACK, 8, caps=(False, True), dens=1.2)
 
 # ── what is strapped on ──────────────────────────────────────────────────────
 S1 = dict(deg=116, r=.056, y=.560, long=.315, cone=.140, stick=.590)
 s1 = on(0, S1['deg'], C + S1['r'] + .003)[[0, 2]]
 def ball_at(i): return (38, 6, -26)[i], .0960, C + .0880
-def strap(b, y, more, wide=.072, buckle=172, n=24):
+def strap(b, y, more, wide=.072, buckle=172, n=22):
     P = round_([(0, Z, C)] + more, .0045, n); k = int(np.argmin(np.hypot(P[:, 0] - 0, P[:, 1] - 0))); P = np.roll(P, -k, 0); band(b, [(x, y, z) for x, z in P], wide, .013, 'strap', DOWN, True, 1.0)
     f0 = on(y, buckle, C + .011); n_ = A3(math.cos(math.radians(buckle)), 0, math.sin(math.radians(buckle))); t = np.cross(n_, FRONT); f = lambda a, q, h: f0 + t * a + A3(0, q, 0) + n_ * h          # a round the collar, q forward, h out
     e, g = .031, wide / 2 + .014; sh.tube(b, [f(a, q, .0085) for a, q in [(-e, -g + .008), (-e + .008, -g), (e - .008, -g), (e, -g + .008), (e, g - .008), (e - .008, g), (-e + .008, g), (-e, g - .008)]], .0070, 'buckle', 4, True, dens=1.0); sh.tube(b, [f(-e - .004, 0, .0125), f(0, 0, .0155), f(e + .009, 0, .0140)], .0048, 'buckle', 4, dens=1.0)
     band(b, [f(e - .004, 0, .008), f(e + .055, 0, .0085), f(e + .120, 0, .0065), f(e + .165, 0, .0120)], wide * .92, .011, 'strap', n_)
 def balls(b):
     for i in range(3):
-        d, r, q = ball_at(i); c = on(BALLS, d, q); n = A3(math.cos(math.radians(d)), 0, math.sin(math.radians(d))); n = n + A3(0, .30, 0); t = np.linspace(-62, 90, 7)
-        sh.turned(b, [(r * math.sin(math.radians(a)), max(r * math.cos(math.radians(a)), .004)) for a in t], ('ballwhite', 'ballred', 'ballblue')[i], c, n, 14, caps=(False, True), dens=1.0); n = n / np.linalg.norm(n)
+        d, r, q = ball_at(i); c = on(BALLS, d, q); n = A3(math.cos(math.radians(d)), 0, math.sin(math.radians(d))); n = n + A3(0, .30, 0); t = np.linspace(-72, 90, 7)
+        sh.turned(b, [(r * math.sin(math.radians(a)), max(r * math.cos(math.radians(a)), .004)) for a in t], ('ballwhite', 'ballred', 'ballblue')[i], c, n, 14, caps=(False, True), dens=1.0); sh.shading(('ballwhite', 'ballred', 'ballblue')[i], lambda x, y, z, c=c, r=r: np.sqrt((x - c[0]) ** 2 + (y - c[1]) ** 2 + (z - c[2]) ** 2) - r); n = n / np.linalg.norm(n)
         sh.turned(b, [(r - .003, .0165), (r + .007, .0145)], 'kraft', c, n, 7, caps=(False, True), dens=1.0); p = c + n * (r + .004); sh.tube(b, sh.spline([p, p + n * .028 + A3(0, .006, .004), p + n * .044 + A3(0, .024, .016), p + n * .040 + A3(0, .046, .024)], 5), .0064, 'fuse', 3, caps=(False, True))
     for y in (BALLS - .020, BALLS + .020):                                                                      # twine, twice round everything, sinks in between the balls
         P = round_([(0, Z, C)] + [(*on(0, ball_at(i)[0], ball_at(i)[2])[[0, 2]], .0940) for i in range(3)], .003, 27); sh.tube(b, [(x, y + .012 * math.sin(7 * x + 60 * y), z) for x, z in P], .0072, 'twine', 3, True, dens=.7)
@@ -131,8 +132,8 @@ def bundle(b):
     for i, (x0, z0, x1, z1) in enumerate([(.375, .350, .185, -.470), (.490, .170, .300, -.440), (.285, .425, .225, -.390), (.440, .265, .265, -.500), (.335, .390, .150, -.420)]):
         y = -.1130 - .0030 * (i % 3); a, e = A3(x0, y, Z + z0), A3(x1, y, Z + z1); k = a + (e - a) * (.50 + .05 * (i % 3)); w = (a - k) / np.linalg.norm(a - k); L = np.linalg.norm(a - k)
         sh.tube(b, [k, e], .0050, 'sparkwire', 3, caps=(False, True), dens=.8); sh.turned(b, [(0, .005), (.012, .0105), (L * .80, .0115), (L, .0100)], ('sparkler', 'sparkler', 'sparktip'), k, w, 5, caps=(False, True), dens=.8)
-    z = Z - .050; P = [(-C - .0060, .085), (-C - .0100, -.010), (-C - .0150, -.075), (-C + .008, -.112), (-.10, -.117), (.105, -.121), (.150, -.160), (.175, -.217), (.215, -.229), (.335, -.229), (.395, -.215), (.415, -.160), (.385, -.105), (.3445, -.060), (.3340, .010), (.3320, .085)]
-    band(b, [(x, y, z - .06 * x) for x, y in P], .064, .012, 'strap', LEFT, dens=1.0); [sh.pin(b, (s * (C + .0115), .055, z - s * .06 * C), (s, 0, 0), .0150, .007, seg=8, pid='rivet') for s in (1, -1)]
+    z = LOW; P = [(-C - .0060, .085), (-C - .0100, -.010), (-C - .0150, -.075), (-C + .008, -.112), (-.10, -.117), (.105, -.121), (.150, -.160), (.175, -.217), (.215, -.229), (.335, -.229), (.395, -.215), (.415, -.160), (.385, -.105), (.3445, -.060), (.3340, .010), (.3320, .085)]
+    band(b, [(x, y, z - LEAN * x) for x, y in P], .064, .012, 'strap', LEFT, dens=1.0); [sh.pin(b, (s * (C + .0115), .055, z - s * LEAN * C), (s, 0, 0), .0150, .007, seg=8, pid='rivet') for s in (1, -1)]
 def ribbons(b):
     def one(P, wide, pid, n): band(b, sh.spline(P, 7), wide, .0060, pid, n, dens=.9)
     x = C + .018; z = Z - .072; one([(x, .050, z), (x + .040, .040, z - .070), (x + .055, -.010, z - .165), (x + .110, -.060, z - .225), (x + .115, -.050, z - .320)], .052, 'ribbonred', RIGHT); one([(x, .070, z), (x + .030, .085, z - .080), (x + .020, .115, z - .170), (x + .065, .120, z - .240)], .046, 'ribbonblue', RIGHT)
@@ -156,8 +157,8 @@ SIDE = 270                                           # where its stick is: below
 def mag():
     o = sh.Obj('Mag', at=(0, MOUTH, Z), slides=FRONT, far=1.85); seg = 24
     sh.turned(o, [(MB, MR + .003), (MB + .050, MR + .003), (MB + .053, MR), (SEAT, MR)], ('hem', 'hem', 'body'), AXIS, FRONT, seg, caps=(False, False), dens=1.0)
-    k = TIP - SEAT; t = np.array([0, .18, .40, .62, .82, .965, 1.0]); q = .2430 * (1 - t ** 1.36) + np.array([0, 0, 0, 0, 0, .008, .011])
-    sh.turned(o, [(SEAT + .002, MR - .010), (SEAT, .2370), (SEAT + .012, .2435)] + [(SEAT + .010 + (k - .010) * a, r) for a, r in zip(t[1:], q[1:])], ('conehem', 'conehem') + ('redcone',) * 6, AXIS, FRONT, seg, caps=(False, True), dens=1.15)
+    k = TIP - SEAT; t = np.array([0, .18, .40, .62, .82, .965, 1.0]); q = .2475 * (1 - t ** 1.42) + np.array([0, 0, 0, 0, 0, .008, .011])
+    sh.turned(o, [(SEAT + .002, MR - .010), (SEAT, .2400), (SEAT + .012, .2480)] + [(SEAT + .010 + (k - .010) * a, r) for a, r in zip(t[1:], q[1:])], ('conehem', 'conehem') + ('redcone',) * 6, AXIS, FRONT, seg, caps=(False, True), dens=1.15)
     # its lower end, which is what one sees of it in the air: a kraft rim, a clay floor, the pipe the fire comes out of
     rings = [(MR + .003, 0), (MR - .018, .002), (MR - .022, .045), (.100, .050), (.097, -.116), (.070, -.116), (.052, .010)]; a = np.arange(seg) * 2 * np.pi / seg - np.pi / 2; G = [[(q * math.cos(u), MB + h, Z + q * math.sin(u)) for u in a] for q, h in rings]
     ax = (A3(1, 0, 0), A3(0, 0, 1)); I = sh.grid(o, G[:4], ('hem', 'hem', 'clay'), out=A3(0, -1, 0), plane=ax, dens=1.1); J = sh.grid(o, G[3:5], ('nozzle',), dens=1.0); K = sh.grid(o, G[4:], ('nozzle', 'burnt'), out=A3(0, -1, 0), plane=ax, dens=1.1); sh.cap(o, K[-1], 'slot', BACK, .5)
@@ -171,7 +172,7 @@ def crackers():
     for i, j in enumerate(np.linspace(5, 28, 6).round().astype(int)):
         for s in (1, -1):
             c = line[j] + A3(0, 0, .010 * s); turn = rng.uniform(-.35, .35); w = A3(.42 * s * (1 if i % 2 else -1) + turn * .6, .86 * s, -.55 + rng.uniform(-.18, .12)); w /= np.linalg.norm(w); a = c + w * .018
-            with T: sh.turned(o, [(0, .0262), (.126, .0262)], 'cracker', a, w, 7, dens=1.0, up=(.2, .1, 1))
+            with T: I = sh.turned(o, [(0, .0262), (.126, .0262)], 'cracker', a, w, 7, dens=1.0, up=(.2, .1, 1), caps=(False, False)); sh.cap(o, I[0], 'kraft', -w); sh.cap(o, I[-1], 'kraft', w)
             sh.tube(o, [c, a + w * .004], .0040, 'greenfuse', 3, caps=(False, False), dens=.5)
     return o
 

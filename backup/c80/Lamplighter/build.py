@@ -11,7 +11,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys
 import numpy as np, shape as sh, surface as su, files as fi, firstperson as fp
 import gun, paint
 fi.NAMES = tuple(fi.NAMES) + ('Lantern', 'Glass', 'Flame', 'Valve'); WORK = os.path.join(HERE, 'work'); os.makedirs(WORK, exist_ok=True); CAMS = gun.CAMS; MOST = 10000
-GLASS, SHELL, BURN = .30, .72, 5.0                    # how solid the panes are, how solid the flame is, how strongly it shines
+GLASS, SHELL, BURN = .30, .72, 2.6                    # how solid the panes are, how solid the flame is, how strongly it shines
 shape = lambda: gun.shape(HERE)
 
 # what is behind the glass is seen through it: the panes and the flame cast no shadow into the pictures

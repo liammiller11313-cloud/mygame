@@ -117,7 +117,7 @@ def block(b):
     pl = PLATE; sh.prism(b, sh.rounded(pl, .016, 3), sh.through('x'), [(0, W - .003), (0, W + .0065), (.0035, W + .0100)], 'plate', caps=(False, True), dens=1.9, side_dens=.8)
     for y, z in PLATESCREWS: plug(b, (W + .0098, y, z), RIGHT, .0125, .0045, seg=8, dens=1.6)
     # the gauge: a case, a rim, a white face behind it, a hand of its own
-    y, z = GAUGE; c = (0, y, z); sh.turned(b, [(W - .003, .0860), (W + .010, .0860), (W + .014, .0800), (W + .030, .0800), (W + .0335, .0865), (W + .0440, .0865), (W + .0480, .0820)], ['gaugecase'] * 3 + ['rim'] * 3, c, RIGHT, 22, bore=[(W + .0480, .0745), (W + .0380, .0700)], bore_pid='dial', mouth_pid='rim', caps=(False, True), dens=1.25, bore_dens=.8)
+    y, z = GAUGE; c = (0, y, z); sh.turned(b, [(W - .003, .0860), (W + .010, .0860), (W + .014, .0800), (W + .030, .0800), (W + .0335, .0865), (W + .0440, .0865), (W + .0480, .0820)], ['gaugecase'] * 3 + ['rim'] * 3, c, RIGHT, 22, bore=[(W + .0480, .0745), (W + .0380, .0700)], bore_pid='dial', mouth_pid='rim', caps=(False, True), dens=1.25, bore_dens=2.7)
     a = math.radians(NEEDLE); d, e = A3(0, math.cos(a), math.sin(a)), A3(0, -math.sin(a), math.cos(a)); h = W + .0405; at = lambda u, v, k: A3(k, y, z) + d * u + e * v
     sh.prism(b, [(-.022, -.0062), (.050, -.0016), (.050, .0016), (-.022, .0062)], at, [(0, h - .0012), (0, h + .0012)], 'needle', dens=1.0); sh.turned(b, [(h - .002, .0095), (h + .004, .0080)], 'needlepin', c, RIGHT, 8, caps=(False, True), dens=1.0)
     # the regulator, on the left: a knurled cap over a collar, and a lid with four screws
@@ -309,5 +309,5 @@ PARENT = {'Glass': 'Lantern', 'Flame': 'Lantern'}
 MORE = dict(lamp=R4(0, CY, FOOT[2] + .16), jet=R4(0, Y(1.905) + .306, AXIS), sees_through=['Glass'], burns=['Flame'])
 EXTRA = {'Glass': {'on': 'Lantern'}, 'Flame': {'on': 'Lantern'}, 'Mag': {'handle': R4(*(BOTTLE + LEAN * .36)), 'spins': {'at': R4(*(BOTTLE + LEAN * .04)), 'about': R4(*LEAN), 'degrees': 720}}, 'Valve': {'handle': R4(VALVE[0], VALVE[1], VALVE[2] + .02)}}
 CAMS = {   # name: (eye, looks at, focal length), in the gun's own studs
-    'hero': ((5.25, 6.9, 1.62), (.18, 1.28, .42), 76), 'right': ((25, .99, .5), (0, .99, .45), 185), 'left': ((-25, .99, .5), (0, .99, .45), 185), 'top': ((0, .99, 24), (0, 1.0, 0), 150), 'front': ((3.0, 7.0, 1.7), (0, 2.3, .5), 70), 'back34': ((-4.6, -4.4, 2.6), (0, .9, .4), 50),
+    'hero': ((5.25, 6.9, 1.62), (.0, 1.42, .40), 72), 'right': ((25, .99, .5), (0, .99, .45), 185), 'left': ((-25, .99, .5), (0, .99, .45), 185), 'top': ((0, .99, 24), (0, 1.0, 0), 150), 'front': ((3.0, 7.0, 1.7), (0, 2.3, .5), 70), 'back34': ((-4.6, -4.4, 2.6), (0, .9, .4), 50),
     'lamp': ((2.1, 5.0, .9), (0, 2.75, .52), 72), 'lampback': ((-2.2, .7, 1.2), (0, 2.65, .55), 62), 'lampleft': ((-2.6, 4.2, .9), (0, 2.75, .5), 66), 'block': ((2.4, .75, .75), (0, .38, .22), 74), 'blockleft': ((-2.2, -.2, 1.0), (0, .45, .28), 70), 'fore': ((2.3, 2.2, .8), (0, 1.2, .30), 72), 'butt': ((2.4, -1.0, .75), (0, -.6, .15), 66), 'neck': ((2.6, 1.4, 1.25), (0, 2.15, .82), 66), 'under': ((2.4, 3.6, -1.8), (0, 1.3, .2), 48), 'roof': ((1.7, 4.0, 2.0), (0, 2.8, .85), 74)}
