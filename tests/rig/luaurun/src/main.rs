@@ -2,6 +2,16 @@
 use mlua::{Compiler, Lua, LuaSerdeExt, MultiValue, Value, Variadic, VmState};
 use std::{cell::{Cell, RefCell}, collections::HashMap, fs, process::exit, rc::Rc, time::Instant};
 
+// Seconds of processor time this process has used. The limit counts these and not the clock on the wall: on a machine
+// with ten others at work a second of the wall can be a tenth of one here.
+fn worked() -> f64 {
+    #[repr(C)] struct Time { s: i64, ns: i64 }
+    extern "C" { fn clock_gettime(which: i32, out: *mut Time) -> i32; }
+    let mut t = Time { s: 0, ns: 0 };
+    unsafe { clock_gettime(2, &mut t) }; // CLOCK_PROCESS_CPUTIME_ID
+    t.s as f64 + t.ns as f64 / 1e9
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.is_empty() { eprintln!("luaurun <script> [args]"); exit(2); }
@@ -77,7 +87,7 @@ fn main() {
         })?)?;
         // The table is what Vector3's members and operators are looked up in: a Vector3 is Luau's own vector here.
         g.set("setvectormeta", lua.create_function(|lua, t: mlua::Table| { lua.set_type_metatable::<mlua::Vector>(Some(t)); Ok(()) })?)?;
-        // setlimit(seconds?) : whatever runs longer than that from now on without a new call of it is stopped with an error.
+        // setlimit(seconds?) : whatever works longer than that (processor time) from now on without a new call of it is stopped with an error.
         let until = Rc::new(Cell::new(f64::INFINITY)); let seen = until.clone(); let count = Cell::new(0u32);
         // profile(true) starts taking a look at the stack twice in a millisecond, profile() gives what was seen:
         // { ["file:line function"] = { on top, anywhere } } and how many looks there were.
@@ -102,7 +112,7 @@ fn main() {
                 }
             }
             count.set(count.get().wrapping_add(1));
-            if count.get() % 256 == 0 && start.elapsed().as_secs_f64() > seen.get() { seen.set(f64::INFINITY); return Err(mlua::Error::runtime("TIME LIMIT: this has been running for too long without a pause")); }
+            if count.get() % 256 == 0 && worked() > seen.get() { seen.set(f64::INFINITY); return Err(mlua::Error::runtime("TIME LIMIT: this has been running for too long without a pause")); }
             Ok(VmState::Continue)
         });
         g.set("profile", lua.create_function(move |lua, go: Option<bool>| {
@@ -116,7 +126,7 @@ fn main() {
         // instances for keys is walked, was another one on every run. Stopped and stepped by hand it is always the same.
         g.set("gcstop", lua.create_function(|lua, ()| { lua.gc_stop(); Ok(()) })?)?;
         g.set("gcstep", lua.create_function(|lua, kb: i32| lua.gc_step_kbytes(kb))?)?;
-        g.set("setlimit", lua.create_function(move |_, s: Option<f64>| { until.set(s.map(|v| start.elapsed().as_secs_f64() + v).unwrap_or(f64::INFINITY)); Ok(()) })?)?;
+        g.set("setlimit", lua.create_function(move |_, s: Option<f64>| { until.set(s.map(|v| worked() + v).unwrap_or(f64::INFINITY)); Ok(()) })?)?;
         g.set("eprint", lua.create_function(|_, v: Variadic<Value>| {
             let t: Vec<String> = v.iter().map(|x| x.to_string().unwrap_or_default()).collect(); eprintln!("{}", t.join("\t")); Ok(())
         })?)?;

@@ -1868,16 +1868,18 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/tests/rig/scenarios/power_off.luau two/power/tree/tests/rig/scenarios/power_off.luau
 --- ground3/tests/rig/scenarios/power_off.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/power/tree/tests/rig/scenarios/power_off.luau	2026-12-28 06:20:41.990859411 +0000
-@@ -0,0 +1,43 @@
++++ two/power/tree/tests/rig/scenarios/power_off.luau	2026-12-28 06:39:15.747127523 +0000
+@@ -0,0 +1,62 @@
 +--[[
 +	power_off — THE POWER's switch, and the rounds that have none: with ClassicConfig.Jobs.Power off, with the jobs off,
 +	and in a Campaign and an Every Man round no generator is ever put up and nothing of the map is touched.
-+	`way=power|jobs|classic|Campaign|EveryMan`.
++	`way=noplace`: a map where it fits nowhere has none, says nothing about it, and the radio does not ask for it.
++	`way=power|jobs|classic|noplace|Campaign|EveryMan`.
 +]]
 +
 +return {
 +	seconds = 400,
++	config = { studio = true },
 +	run = function(S)
 +		local way = S.opt("way", "power")
 +		local Attributes = S.lib("Net/Attributes")
@@ -1902,6 +1904,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +			local jobs = table.clone(Classic.Jobs)
 +			jobs.Power = off(Classic.Jobs, "Power")
 +			Classic.Jobs = jobs
++		elseif way == "noplace" then
++			local spot = S.module("Level/StationSpot")
++			spot.on = function()
++				return nil, false
++			end
++			spot.search = spot.on
 +		end
 +		local mode = if way == "Campaign" or way == "EveryMan" then way else "Classic"
 +		S.round({ map = S.opt("map", "Zombieville"), mode = mode, players = 2 })
@@ -1911,12 +1919,23 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +			n += #tags:GetTagged(Attributes.JobStationTag)
 +		end
 +		S.expect(n == 0, "there is a generator with it off")
++		if way == "noplace" and typeof(S.service("JobService").test) == "function" then
++			S.till(function()
++				return S.attr("FL_WavePhase") == "Active"
++			end, 90, "the first wave")
++			local ok, said = S.use("checks").switch("Job:Power")
++			S.log("%s", tostring(said))
++			S.expect(
++				not ok and #tags:GetTagged(Attributes.JobStationTag) == 0,
++				"it is asked for without a place"
++			)
++		end
 +	end,
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/tests/rig/scenarios/power_others.luau two/power/tree/tests/rig/scenarios/power_others.luau
 --- ground3/tests/rig/scenarios/power_others.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/power/tree/tests/rig/scenarios/power_others.luau	2026-12-28 06:19:53.079058410 +0000
-@@ -0,0 +1,136 @@
++++ two/power/tree/tests/rig/scenarios/power_others.luau	2026-12-28 06:43:16.721476346 +0000
+@@ -0,0 +1,139 @@
 +--[[
 +	power_others — who else may want the lamps and the sky while THE POWER is on (Events/Jobs/Power). The radio does not
 +	ask for it during a blackout, and no blackout is drawn while it is on; but a tester can call for one by name, and wave
@@ -2012,7 +2031,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +			return (S.attr("FL_EventId") or "") == ""
 +		end
 +		if first == "event" then
-+			S.till(idle, 90, "the event ends")
++			-- One that is longer than the job is over after it all the same.
++			S.till(function()
++				return idle() or S.attr(GA.JobId) ~= "Power"
++			end, 100, "one of the two ends")
 +			S.wait(1)
 +			if S.attr(GA.JobId) == "Power" then
 +				S.expect(wrong() == mine, "the generator still has its own: %d, were %d", wrong(), mine)

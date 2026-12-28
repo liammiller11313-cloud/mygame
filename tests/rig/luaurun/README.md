@@ -15,7 +15,7 @@ A small program that runs one Luau file, with a few functions to read and write 
 | `clock()` | seconds since the start, real ones |
 | `jsonencode(value)`, `jsondecode(text)` | |
 | `setvectormeta(table)` | the metatable of Luau's own `vector`, which is used as Vector3 |
-| `setlimit(seconds?)` | what runs longer than that without a new call of it is stopped with an error; without a number there is no limit |
+| `setlimit(seconds?)` | what works longer than that (processor time, not the clock) without a new call of it is stopped with an error; without a number there is no limit |
 | `profile(true)`, `profile()` | starts looking at the stack twice in a millisecond; gives `{ ["file:line name"] = { on top, anywhere } }` and the number of looks |
 | `gcstop()`, `gcstep(kilobytes)` | the garbage collector no longer runs by itself, and does so much work now: with it the same script does the same thing on every run |
 | `eprint(...)`, `exit(code?)`, `ARGS` | |

@@ -19,7 +19,7 @@ return function(T: any)
 
 	S.deferred = false -- signal behaviour
 	S.epoch = 1767225600 -- 1 January 2026, what os.time says at the start
-	S.maxStall = 20 -- real seconds a single phase may take before it is stopped as an endless loop
+	S.maxStall = 20 -- seconds of processor time a single phase may take before it is stopped as an endless loop
 
 	-- ── errors ──────────────────────────────────────────────────────────────
 

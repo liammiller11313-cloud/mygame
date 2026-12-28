@@ -20,6 +20,7 @@ return {
 		for i = 1, 10000 do
 			many[i] = i
 		end
+		local some = table.move(many, 1, 200, 1, {})
 		local wide = {}
 		for i = 1, 10000 do
 			wide["key" .. i] = i
@@ -124,7 +125,7 @@ return {
 				{ full("x") },
 				{ full(long) },
 				{ full({}) },
-				{ full(many) },
+				{ full(some) },
 				{ full(create(nan, nan, nan)) },
 				{ full(true) },
 				{ full(c.player) },

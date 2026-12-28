@@ -451,33 +451,6 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  			})
  		end
  		return false
-diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Round/Campaign/TowerPuzzleCarry.lua two/walls/tree/src/server/Round/Campaign/TowerPuzzleCarry.lua
---- ground2/src/server/Round/Campaign/TowerPuzzleCarry.lua	2026-12-28 04:15:40.000000000 +0000
-+++ two/walls/tree/src/server/Round/Campaign/TowerPuzzleCarry.lua	2026-12-28 05:59:59.366551960 +0000
-@@ -378,7 +378,7 @@
- 				at = position - Vector3.yAxis * PROBE_RISE
- 			end
- 			drop(tower, puzzle, load, at)
--			notice(carrier, wordsOf(load, "down"))
-+			notice(carrier, wordsOf(load, "down"), true)
- 		end
- 	else
- 		load.idleFrom = position
-diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Round/Campaign/TowerPuzzleKit.lua two/walls/tree/src/server/Round/Campaign/TowerPuzzleKit.lua
---- ground2/src/server/Round/Campaign/TowerPuzzleKit.lua	2026-12-28 04:15:40.000000000 +0000
-+++ two/walls/tree/src/server/Round/Campaign/TowerPuzzleKit.lua	2026-12-28 05:59:59.362731290 +0000
-@@ -161,8 +161,9 @@
- 	end
- end
- 
--function TowerPuzzleKit.notice(player: Player, text: string)
--	Remotes.Event.Notice:FireClient(player, { text = text, tone = "Warn" })
-+-- A refusal, with the sound of one, unless it is only `told`.
-+function TowerPuzzleKit.notice(player: Player, text: string, told: boolean?)
-+	Remotes.Event.Notice:FireClient(player, { text = text, tone = "Warn", no = not told })
- end
- 
- --[[ On their feet and in reach of the prop's pivot (PuzzleService's atMachine,
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Round/WallyService.lua two/walls/tree/src/server/Round/WallyService.lua
 --- ground2/src/server/Round/WallyService.lua	2026-12-28 05:43:49.108912767 +0000
 +++ two/walls/tree/src/server/Round/WallyService.lua	2026-12-28 05:58:38.617446695 +0000

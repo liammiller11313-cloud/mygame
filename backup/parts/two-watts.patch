@@ -1040,7 +1040,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  --[[
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Economy/ProgressionService.lua two/watts/tree/src/server/Economy/ProgressionService.lua
 --- ground2/src/server/Economy/ProgressionService.lua	2026-12-28 05:43:49.035662535 +0000
-+++ two/watts/tree/src/server/Economy/ProgressionService.lua	2026-12-28 05:58:44.421495712 +0000
++++ two/watts/tree/src/server/Economy/ProgressionService.lua	2026-12-28 06:47:13.629576243 +0000
 @@ -56,10 +56,14 @@
  	    crossing a remote is a tier number somebody sets to 20.
  	  * A degraded profile still earns, for the session, and still saves nothing.
@@ -1076,13 +1076,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	return rolled
  end
  
-@@ -214,6 +224,21 @@
+@@ -214,6 +224,23 @@
  	return math.max(math.floor(value), 0)
  end
  
-+--[[ THE LONG NIGHT as a client gets it, or nil when there is none now: then it draws nothing and says nothing. ]]
++--[[ THE LONG NIGHT as a client gets it, or nil when there is none: then it draws nothing and says nothing. One that is
++     over is still sent, because its street can be looked at: `endsAt` says that it is. ]]
 +local function seasonFor(profiles: any, player: Player): any?
-+	if not SeasonConfig.isOn(os.time()) then
++	local now = os.time()
++	if not SeasonConfig.isOn(now) and not (SeasonConfig.Enabled and SeasonConfig.isOver(now)) then
 +		return nil
 +	end
 +	local season = profiles:getSeason(player)
@@ -1098,7 +1100,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  --[[ Everything one client needs to draw its own progression, and nothing anybody
       else needs. Level, Scrip and the two worn rewards are NOT in here — they are
       attributes, because every other player's scoreboard wants them too. ]]
-@@ -302,6 +327,11 @@
+@@ -302,6 +329,11 @@
  			one sync late, never lost.
  		]]
  		lifetime = profiles:getRecord(player),
@@ -1110,27 +1112,33 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	}
  end
  
-@@ -672,6 +702,19 @@
+@@ -672,6 +704,25 @@
  		profiles:recordLifetime(player, kept)
  	end
  
 +	--[[ What it lit on THE STREET, and the stamps it put on the sheets. After the orders, which light something as well,
-+	     and before the flush like everything else. ]]
++	     and before the flush like everything else. A mistake in there costs the watts, and not the round. ]]
++	local lit: any = nil
 +	local street = Registry.find("SeasonService")
-+	local lit = if street
-+		then street:payRound(player, row, {
++	if street then
++		local ok, answer = pcall(street.payRound, street, player, row, {
 +			waves = waveReached,
 +			won = victory,
 +			winScale = if night then night.win else 1,
 +			orders = #finished,
 +			weekly = #finishedWeekly,
 +		})
-+		else nil
++		if ok then
++			lit = answer
++		else
++			warn(string.format("[ProgressionService] no watts for %s: %s", player.Name, tostring(answer)))
++		end
++	end
 +
  	--[[ Paid for: now midnight may take the old orders away. Before the flush, so
  	     the new day is in the same write. ]]
  	rollOver(player)
-@@ -700,6 +743,7 @@
+@@ -700,6 +751,7 @@
  			weekly = finishedWeekly,
  			bonuses = bonuses,
  			night = if night then { hardness = night.hardness, extra = extra, scrip = night.scrip } else nil,
@@ -1138,7 +1146,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  		})
  	end
  end
-@@ -937,6 +981,11 @@
+@@ -937,6 +989,11 @@
  	task.spawn(awardRound, player, rows[player.Name], currentWave(), false, false)
  end
  
@@ -1783,8 +1791,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenarios/watts_round.luau two/watts/tree/tests/rig/scenarios/watts_round.luau
 --- ground2/tests/rig/scenarios/watts_round.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/watts/tree/tests/rig/scenarios/watts_round.luau	2026-12-28 06:37:36.077485290 +0000
-@@ -0,0 +1,342 @@
++++ two/watts/tree/tests/rig/scenarios/watts_round.luau	2026-12-28 06:45:49.089468833 +0000
+@@ -0,0 +1,339 @@
 +--[[
 +	watts_round — THE LONG NIGHT on the whole server: a round lights what SeasonConfig says it does, the first of a day
 +	pays more and only once, whoever did nothing has nothing, the gifts are taken over the real remotes, and a server that
@@ -1891,6 +1899,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +			local real = stats.snapshot
 +			stats.snapshot = function(...)
 +				local rows = real(...)
++				rows[client.name] = rows[client.name] or {}
 +				rows[client.name].hits = 12
 +				return rows
 +			end
@@ -2071,6 +2080,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +		begin()
 +		local clients = S.round({ mode = "Versus", players = 4, map = "Clinton" })
 +		local versus, round = S.service("VersusService"), S.service("RoundService")
++		S.service("DamageService").applyDamage = function()
++			return S.lib("Types").blockedResult(100)
++		end
 +		local rounds, bodies = {}, {}
 +		for half = 1, 2 do
 +			S.till(function()
@@ -2089,19 +2101,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +				end
 +			end
 +			S.wait(100)
++			S.expect(round:isRunning(), "half %d has ended by itself", half)
 +			for _, c in clients do
 +				c.last.ProgressionAwarded = nil
 +			end
 +			round:endRound("TeamWipe")
-+			-- The card comes after the write, which waits its turn when there was one a moment ago.
-+			S.till(function()
-+				for _, c in clients do
-+					if not c.last.ProgressionAwarded then
-+						return false
-+					end
-+				end
-+				return true
-+			end, 15, "the cards of half " .. half)
++			S.wait(2)
 +			for _, c in clients do
 +				local award = c.last.ProgressionAwarded and c.last.ProgressionAwarded[1]
 +				rounds[c] = rounds[c] or {}
@@ -2254,8 +2259,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
  
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/worlds/watts_worlds.luau two/watts/tree/tests/rig/worlds/watts_worlds.luau
 --- ground2/tests/rig/worlds/watts_worlds.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/watts/tree/tests/rig/worlds/watts_worlds.luau	2026-12-28 06:10:24.871024634 +0000
-@@ -0,0 +1,961 @@
++++ two/watts/tree/tests/rig/worlds/watts_worlds.luau	2026-12-28 06:47:13.637501072 +0000
+@@ -0,0 +1,962 @@
 +--[[
 +	watts_worlds — THE LONG NIGHT, the mission sheets and the texts to the owner, in profiles that go from one server
 +	to another: this build, older ones in between, the store down, two at once, a season that is over, one of a later
@@ -2872,7 +2877,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +	check("no more watts", select(2, w.profiles:addWatts(player, 50)) == 505)
 +	local answer = press(w, player, "TakeGift", 9)
 +	check("over is over", not answer.ok and answer.reason == "THE LONG NIGHT IS OVER", answer.reason)
-+	check("and no client hears of a season", last(player, "ProgressionSynced").season == nil)
++	local street_ = last(player, "ProgressionSynced").season
++	check("the street can still be looked at", street_.taken == 255 and street_.endsAt < S.epoch + S.now)
 +	go(w, player)
 +	-- Again, and with an evening on every older build in between.
 +	local after = profileOf(701)

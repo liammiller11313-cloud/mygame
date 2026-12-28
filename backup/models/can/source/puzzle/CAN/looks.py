@@ -16,7 +16,7 @@ def hollow(m, g, k):
 
 
 # What has run down from the spout, over the shoulder and the face: (x, how wide, how far down).
-DRIPS = ((.402, .030, -.36), (.352, .021, .06), (.447, .015, -.13), (.318, .010, .22), (.380, .012, -.52))
+DRIPS = ((.402, .030, -.36), (.352, .021, .06), (.447, .015, -.13), (.322, .008, .30), (.380, .012, -.52))
 def spilled(m, g, k):
     p, n = g.P[k], g.N[k]; x, z = p[:, 0], p[:, 2]; a = np.full(len(p), -1.0, f32); on = S(p[:, 1], .035, .11)
     for i, (x0, w, end) in enumerate(DRIPS):
@@ -26,7 +26,7 @@ def spilled(m, g, k):
     dust = S(nz(p, 50, 3, 13) + .5 * rim, .55, 1.1) * q; m.c = mix(m.c, coat.MUD, .35 * dust); m.r = mix(m.r, .7, .5 * dust)
 
 
-WORDS = [('NORTH 4', (-.085, .505), .108), ('FUEL', (0, .176), .125)]
+WORDS = [('NORTH 4', (-.105, .497), .104), ('FUEL', (0, .176), .125)]
 GALLONS = [('5 GAL', (0, -.553), .085)]
 def red(seed, *then, chips=1.0, wear=.9, fade=.55, low=-.50, dirt=.75):
     return su.look('sheet', colour=RED, seed=seed, chips=chips, wear=wear, dirt=dirt, primer=(.120, .050, .036), scratches=30, then=[coat.faded(PALE, fade, seed + 10), coat.knocked(seed + 20, 26), *then, coat.rusting(seed + 40, .95, .8, low), coat.runs(seed + 50, .42), coat.dusty(-.80, -.42, .72, seed + 60)])

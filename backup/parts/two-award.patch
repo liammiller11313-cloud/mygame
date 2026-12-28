@@ -2512,8 +2512,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/award_names.luau two/award/tree/tests/rig/scenes/award_names.luau
 --- ground2/tests/rig/scenes/award_names.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/award/tree/tests/rig/scenes/award_names.luau	2026-12-28 06:22:07.682836858 +0000
-@@ -0,0 +1,157 @@
++++ two/award/tree/tests/rig/scenes/award_names.luau	2026-12-28 06:40:10.325489767 +0000
+@@ -0,0 +1,161 @@
 +--[[
 +	award_names — the season's three names in the callsign's place wherever one is shown: over a head, in WHO IS HERE, in
 +	RANKS and on the menu's nameplate, next to the old ones and the titles. And its five name colors, on every card.
@@ -2555,6 +2555,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +
 +local function clean(root, where: string)
 +	for _, spill in spills(root) do
++		-- (The menu's own words are the menu's: only what stands where a callsign does is asked about there.)
++		if where == "menu" and not string.find(spill.text, "KEEPS", 1, true) then
++			continue
++		end
 +		expect(false, "%s: %s", where, tostring(spill.text or spill))
 +	end
 +end

@@ -105,8 +105,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/docs/AR
  
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/docs/DIFFICULTY.md hardness/tree/docs/DIFFICULTY.md
 --- base/docs/DIFFICULTY.md	1970-01-01 00:00:00.000000000 +0000
-+++ hardness/tree/docs/DIFFICULTY.md	2026-12-28 05:46:33.135647913 +0000
-@@ -0,0 +1,109 @@
++++ hardness/tree/docs/DIFFICULTY.md	2026-12-28 06:45:07.909469842 +0000
+@@ -0,0 +1,126 @@
 +# How hard a night is
 +
 +EASY, MEDIUM, HARD and DEVIL, in Classic and Campaign. The team votes on it before the round, once the
@@ -205,9 +205,26 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/docs/DI
 +| the same four, HARD | 10 | 0 | 8.1 |
 +| the same four, DEVIL | 8 | 0 | 6.0 |
 +
++The same with the test engine's own players (`tests/rig/bench.py`, skill 0.5, Zombieville), who aim about as well and
++are slower to understand what is going on. They stand still in the Spitter's acid until they are down, which ends most
++rounds of somebody alone:
++
++| | rounds | won | the wave they got to, on average |
++|---|---|---|---|
++| one player, alpha 79z | 20 | 0 | 5.3 |
++| one player, EASY | 20 | 2 | 9.3 |
++| one player, MEDIUM | 20 | 0 | 4.8 |
++| one player, HARD | 12 | 0 | 4.0 |
++| four, alpha 79z | 12 | 0 | 7.8 |
++| four, EASY | 7 | 2 | 13.9 |
++| one who walks out of acid and fire, alpha 79z | 8 | 0 | 8.6 |
++| one who walks out of acid and fire, EASY | 12 | 1 | 10.6 |
++| one who walks out of acid and fire, MEDIUM | 7 | 0 | 9.4 |
++
 +What was aimed at, for average players: a team wins two in three on EASY, two in five on MEDIUM, one in six on HARD
-+and one in twenty or less on DEVIL, and somebody alone about half on EASY. Alone on EASY is close to it. MEDIUM for a team
-+is the game as it was, and none of these bots won that: whether people do is for people to say. If MEDIUM is to be
++and one in twenty or less on DEVIL, and somebody alone about half on EASY. **That is not reached for certain.** Alone on
++EASY is close to it with the first kind of bot and far from it with the second (one win in twelve). MEDIUM for a team is
++the game as it was, and none of these bots won that: whether people do is for people to say. If MEDIUM is to be
 +won more often, that is a change to the waves and not to this table.
 +
 +## To change something

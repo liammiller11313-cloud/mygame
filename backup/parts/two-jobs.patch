@@ -1758,20 +1758,21 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  local function within(
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/server/Events/RandomEventDirector.lua two/jobs/tree/src/server/Events/RandomEventDirector.lua
 --- ground3/src/server/Events/RandomEventDirector.lua	2026-12-28 05:43:49.036127401 +0000
-+++ two/jobs/tree/src/server/Events/RandomEventDirector.lua	2026-12-28 06:08:07.561479334 +0000
-@@ -236,6 +236,11 @@
- 	if active then
- 		return false
++++ two/jobs/tree/src/server/Events/RandomEventDirector.lua	2026-12-28 06:38:46.845492321 +0000
+@@ -253,6 +253,12 @@
+ 		end
  	end
+ 
 +	-- What the radio asks for in Classic (JobService) is one thing to do, and what would be a second waits.
 +	local jobs = Registry.find("JobService")
 +	if jobs and typeof(jobs.refuses) == "function" and jobs:refuses(definition) then
 +		return false
 +	end
- 
- 	--[[ Campaign's own refusals: none at all if Campaign's events are switched
- 	     off, and none that CampaignService turns down — after power-on, or a
-@@ -674,6 +679,12 @@
++
+ 	if seconds < definition.minTime or seconds > definition.maxTime then
+ 		return false
+ 	end
+@@ -674,6 +680,12 @@
  	return if active then active.definition.id else ""
  end
  
@@ -1784,7 +1785,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  --[[
  	Starts an event the round has PROMISED, now, and says whether it did: wave 13's lamps
  	(Events/DarkWave). It is not a draw. It asks for no window, no cooldown and no turn, and it runs
-@@ -837,7 +848,9 @@
+@@ -837,7 +849,9 @@
  			end
  		end
  	end

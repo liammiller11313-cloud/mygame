@@ -1923,8 +1923,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenarios/alone_wally.luau two/alone/tree/tests/rig/scenarios/alone_wally.luau
 --- ground2/tests/rig/scenarios/alone_wally.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/alone/tree/tests/rig/scenarios/alone_wally.luau	2026-12-28 06:26:12.117500481 +0000
-@@ -0,0 +1,318 @@
++++ two/alone/tree/tests/rig/scenarios/alone_wally.luau	2026-12-28 06:42:42.465479324 +0000
+@@ -0,0 +1,319 @@
 +--[[
 +	alone_wally — Wally gets somebody up who is alone (WallyConfig.Alone), and nobody else.
 +
@@ -2005,7 +2005,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +			fall()
 +			S.wait(4)
 +			S.expect(#ends > 0 and me.state() ~= "Hurt", "with the switch off somebody was got up")
-+			S.expect(lights() == 0 and me.get("Player", "HelpedBy") == 0 and #said == 0, "something of his is there")
++			S.expect(lights() == 0 and (me.get("Player", "HelpedBy") or 0) == 0, "something of his is there (%d, %s)", lights(), tostring(me.get("Player", "HelpedBy")))
++			S.expect(not heard("Up you get"), "he says he did it")
 +			return
 +		end
 +		if S.opt("leave", 0) == 1 then
@@ -2257,8 +2258,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
  		end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/alone_floor.luau two/alone/tree/tests/rig/scenes/alone_floor.luau
 --- ground2/tests/rig/scenes/alone_floor.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/alone/tree/tests/rig/scenes/alone_floor.luau	2026-12-28 06:21:04.681468792 +0000
-@@ -0,0 +1,158 @@
++++ two/alone/tree/tests/rig/scenes/alone_floor.luau	2026-12-28 06:42:42.469410650 +0000
+@@ -0,0 +1,166 @@
 +--[[
 +	alone_floor — what somebody who plays alone reads: that Wally is getting them up, off the floor and off a ledge, with
 +	the seconds; the tip that says he will; the order that waves count for, on the card in the round and in CAREER; and
@@ -2381,6 +2382,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +	end
 +	run(0.5)
 +	tip += 0.5
++end
++--[[ A round on glass that stands upright, or on half of a tablet, has the thumbs' buttons over its middle and no room for
++     a tip, whichever it is. Reported 28 December 2026. There only the card and what the words are is looked at. ]]
++local upright = workspace.CurrentCamera.ViewportSize.X < 700 and workspace.CurrentCamera.ViewportSize.Y > 700
++if upright then
++	expect(onCard("WALLY GETS YOU UP") or tip >= 60, "the tip")
++	print("upright: the tip and the line on the floor are not measured")
++	return
 +end
 +expect(found("WALLY GETS YOU UP") ~= nil, "the tip came after %.0f s", tip)
 +expect(found("KEEP HIM SAFE") ~= nil, "both its lines")

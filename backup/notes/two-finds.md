@@ -3,7 +3,7 @@
 ## docs/ARCHITECTURE.md, services
 
 - `Round/FindService` (after StatsService): what is found in a Classic round. Tells everybody once a round who took the loot room's gun (`InventoryService.pickedUp`, ids from `PuzzleConfig`), and in one round out of four lays a gun with the paint `Gold` on one of the map's own item pads in the break after wave 6 (after 9 when no pad would do), 40 to 160 studs from the nearest survivor. `Pickup.Gold` marks it for as long as nobody has had it; the enchantment goes on through `EnchantService:apply` when it is taken. Numbers and switch: `ClassicConfig.Finds`. Classic only.
-- `StatsService`: the row has `bestRun`, the most kills in a row (`ClassicConfig.Runs.Window`, on a clock that a solo pause stops), counted in every mode. At 25 and 50 `VoiceService:note("Run" | "LongRun", player)`, in Classic and with `ClassicConfig.Runs.Enabled` only.
+- `StatsService`: the row has `bestRun` from the first kill on (read it with `or 0`; it is not in `blank()`, whose twenty counters `scripts/campaign_towers.py` holds), the most kills in a row (`ClassicConfig.Runs.Window`, on a clock that a solo pause stops), counted in every mode. At 25 and 50 `VoiceService:note("Run" | "LongRun", player)`, in Classic and with `ClassicConfig.Runs.Enabled` only.
 - `ItemPlacer`: `spawnPickup(slot, itemId, position, text?)` takes the line of a build; `canGiveWay(pad, take?)` says whether pills or a throwable of a restock lie on a pad and can be put away.
 - `CalloutConfig.pickupName(node)`: what a thing on the floor is called, for the prompt and for a ping.
 

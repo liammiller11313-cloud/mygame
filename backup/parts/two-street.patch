@@ -1232,8 +1232,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +return Lamp
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Season/Meter.lua two/street/tree/src/client/UI/Season/Meter.lua
 --- ground2/src/client/UI/Season/Meter.lua	1970-01-01 00:00:00.000000000 +0000
-+++ two/street/tree/src/client/UI/Season/Meter.lua	2026-12-28 06:11:27.129442287 +0000
-@@ -0,0 +1,271 @@
++++ two/street/tree/src/client/UI/Season/Meter.lua	2026-12-28 06:43:44.895143522 +0000
+@@ -0,0 +1,268 @@
 +--!nonstrict
 +--[[
 +	Meter — how far the street has got: LAMP 9 OF 30, and how much of the next one there is.
@@ -1466,10 +1466,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	local lit = if season then SeasonConfig.litBy(watts) else 0
 +	local nextLamp, have, need = SeasonConfig.into(watts)
 +	local all = lit >= COUNT
-+	self.lamp.Text = if not season
-+		then "ONE MOMENT"
-+		elseif all then "ALL 30 LAMPS ARE LIT"
-+		else string.format("LAMP %d OF %d", lit, COUNT)
++	self.lamp.Text = if not season then "ONE MOMENT" else string.format("LAMP %d OF %d", lit, COUNT)
 +	local text = string.format("%04d", math.clamp(watts, 0, 9999))
 +	for index, wheel in self.wheels do
 +		wheel.figure.Text = string.sub(text, index, index)
@@ -2205,8 +2202,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +return Street
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Season/Ways.lua two/street/tree/src/client/UI/Season/Ways.lua
 --- ground2/src/client/UI/Season/Ways.lua	1970-01-01 00:00:00.000000000 +0000
-+++ two/street/tree/src/client/UI/Season/Ways.lua	2026-12-28 06:07:01.395012539 +0000
-@@ -0,0 +1,152 @@
++++ two/street/tree/src/client/UI/Season/Ways.lua	2026-12-28 06:43:44.492053825 +0000
+@@ -0,0 +1,175 @@
 +--!nonstrict
 +--[[
 +	Ways — HOW THE LAMPS GO ON: a slip of paper beside the gift on THE STREET, for screens that have the room.
@@ -2280,6 +2277,24 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	return out
 +end
 +
++-- With all of them lit there is no way left to tell: what came of it instead.
++local function done(season: any): { { any } }
++	local taken, bought, second = 0, 0, 0
++	for index, lamp in SeasonConfig.Lamps do
++		taken += if SeasonConfig.has(season.taken, index) then 1 else 0
++		if lamp.more then
++			second += 1
++			bought += if SeasonConfig.has(season.bought, index) then 1 else 0
++		end
++	end
++	local all = #SeasonConfig.Lamps
++	return {
++		{ "LAMPS LIT", string.format("%d OF %d", all, all) },
++		{ "GIFTS TAKEN", string.format("%d OF %d", taken, all) },
++		{ "GIFTS FOR SCRIP", string.format("%d OF %d", bought, second) },
++	}
++end
++
 +function Ways.new(parent: GuiObject)
 +	local root = Widgets.frame(parent, "Ways", SMITH.Paper, 1)
 +	root.Active = true
@@ -2316,8 +2331,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	)
 +end
 +
-+function Ways.refresh(self: any)
-+	local list = Ways.list(self.sheets)
++-- `season` as UI/SeasonController has it, or nil.
++function Ways.refresh(self: any, season: any)
++	local all = season ~= nil and season.lit >= #SeasonConfig.Lamps
++	local list = if all then done(season) else Ways.list(self.sheets)
++	self.title.Text = if all then "THE STREET IS LIT" else "HOW THE LAMPS GO ON"
 +	local wide, tall = self.wide, self.tall
 +	if wide <= 0 then
 +		return
@@ -2333,7 +2351,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +		line.what.Visible, line.watts.Visible, line.rule.Visible = entry ~= nil, entry ~= nil, entry ~= nil
 +		if entry then
 +			local y = top + (index - 1) * step
-+			line.watts.Text = "+" .. entry[2] .. (if entry[3] ~= "" then " " .. entry[3] else "")
++			line.watts.Text = if all
++				then entry[2]
++				else "+" .. entry[2] .. (if entry[3] ~= "" then " " .. entry[3] else "")
 +			local beside = ShopTag.width(line.watts.Text, 20, FONT.Stencil) + 6
 +			line.watts.Position = UDim2.fromOffset(right - beside, y + 2)
 +			line.watts.Size = UDim2.fromOffset(beside, step - 2)
@@ -2361,7 +2381,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +return Ways
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/SeasonController.lua two/street/tree/src/client/UI/SeasonController.lua
 --- ground2/src/client/UI/SeasonController.lua	1970-01-01 00:00:00.000000000 +0000
-+++ two/street/tree/src/client/UI/SeasonController.lua	2026-12-28 06:35:39.245506379 +0000
++++ two/street/tree/src/client/UI/SeasonController.lua	2026-12-28 06:43:44.497482148 +0000
 @@ -0,0 +1,1209 @@
 +--!nonstrict
 +--[[
@@ -2863,7 +2883,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	card:show(cardFor(kept))
 +	if ui.ways then
 +		ways.sheets = ui.hasSheets
-+		ways:refresh()
++		ways:refresh(kept)
 +	end
 +	street:outs(
 +		ui.back.holder,

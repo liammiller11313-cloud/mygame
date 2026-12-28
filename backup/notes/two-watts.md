@@ -46,6 +46,10 @@ of what lies there when 40 Scrip were given in its place, because it was theirs 
 orders are settled and before the write. Nothing in there may yield. `payRound` asks `SheetService:settleRound` for the
 stamps in a thread of its own: one that throws or waits costs a stamp and never the round.
 
+**Watts are for whoever did something**: eight kills, or a revive, a tower's light, somebody freed or healed. In EVERY MAN
+and VERSUS eight hits on a rival, or a body among the infected. A Versus match is paid once, when it is over, by the time
+of both halves and the match's winner; its first half pays only the first round of the day.
+
 **What costs nothing twice.** The bit of a lamp and the thing under it are one step without a yield, so two hundred
 presses in a second are one gift. The day of the last first round is written with its watts.
 
@@ -55,7 +59,8 @@ presses in a second are one gift. The day of the last first round is written wit
 **A later season on a server of this build** is put aside whole under its id (`seasons`) and never touched.
 
 **The end.** `settleSeason` runs at every load and whenever the day is looked at outside of a round. What is lit and not
-taken is given by itself, its bits are set, and the row stays, so no other server can give it again. No screen says so.
+taken is given by itself, its bits are set, and the row stays, so no other server can give it again. No screen says so. The client is
+still sent the season, with an `endsAt` that is past, so the street can be looked at.
 
 **With `StartsAt` 0** nothing is counted, sent, sold or answered, and a profile is written byte for byte as before.
 

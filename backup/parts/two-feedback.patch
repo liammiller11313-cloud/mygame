@@ -4150,12 +4150,17 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +expect(#board.Notes:GetChildren() == 0, "nothing is kept for a page that is shut")
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/feedback_tell.luau two/feedback/tree/tests/rig/scenes/feedback_tell.luau
 --- ground2/tests/rig/scenes/feedback_tell.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/feedback/tree/tests/rig/scenes/feedback_tell.luau	2026-12-28 06:23:16.601462624 +0000
-@@ -0,0 +1,177 @@
++++ two/feedback/tree/tests/rig/scenes/feedback_tell.luau	2026-12-28 06:38:36.349465008 +0000
+@@ -0,0 +1,182 @@
 +--[[
 +	feedback_tell — TELL SPACECASE201 from its three places: the strip of tape on the menu, SETTINGS, and PAUSE in the
 +	middle of a round, where the gun, the cursor and the list behind it have to be as they were afterwards.
 +]]
++
++-- Held upright the menu is not laid out (tests/rig/scenes/touch says why): its row of names is not this scene's.
++if DEVICE.h > DEVICE.w then
++	table.insert(KNOWN, { "FL_MainMenu%.Menu%.Safe%.Layer%.Nav%.%a+ is %d+ x %d+, less" })
++end
 +
 +guns()
 +local Menu = menu({ rounds = 40 })
@@ -4208,7 +4213,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +local tape = find(playerGui.FL_MainMenu, "Tell")
 +print("tape on the menu:", tape ~= nil and tape.Visible)
 +if tape and tape.Visible then
-+	checkFingers(playerGui.FL_MainMenu, "menu", if DEVICE.h > DEVICE.w then nil else {})
++	checkFingers(playerGui.FL_MainMenu, "menu")
 +	tap(tape)
 +	run(0.7)
 +	expect(Feedback:isOpen(), "the tape opens the page")

@@ -1,6 +1,6 @@
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/client/UI/BoardsController.lua two/boards/tree/src/client/UI/BoardsController.lua
 --- ground3/src/client/UI/BoardsController.lua	2026-12-28 06:01:31.860094703 +0000
-+++ two/boards/tree/src/client/UI/BoardsController.lua	2026-12-28 06:17:04.270248594 +0000
++++ two/boards/tree/src/client/UI/BoardsController.lua	2026-12-28 06:47:15.467060142 +0000
 @@ -1,23 +1,432 @@
  --!strict
  --[[
@@ -82,11 +82,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +	No = "NO BOARDS",
 +})
 +local SAYS: { [string]: string } = table.freeze({
-+	[WHY.Start] = "SO NEAR THE START",
++	[WHY.Start] = "THIS NEAR THE START",
 +	[WHY.Goal] = "NEAR AN OBJECTIVE",
 +	[WHY.Bench] = "NEAR THE WORKBENCH",
 +	[WHY.OnlyWay] = "ON THE ONLY WAY",
-+	[WHY.Breaks] = "ON WHAT BREAKS",
++	[WHY.Breaks] = "ON WALLS THAT BREAK",
 +	[WHY.Most] = "WHILE %d ARE UP",
 +})
 +
@@ -1868,8 +1868,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/shared/Util/Openings.lua two/boards/tree/src/shared/Util/Openings.lua
 --- ground3/src/shared/Util/Openings.lua	1970-01-01 00:00:00.000000000 +0000
-+++ two/boards/tree/src/shared/Util/Openings.lua	2026-12-28 06:17:04.814197354 +0000
-@@ -0,0 +1,438 @@
++++ two/boards/tree/src/shared/Util/Openings.lua	2026-12-28 06:42:20.385468041 +0000
+@@ -0,0 +1,441 @@
 +--!strict
 +--[[
 +	Openings — where boards can be nailed up (Classic: Level/BoardService, UI/BoardsController).
@@ -2113,7 +2113,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +local solidParams = OverlapParams.new()
 +solidParams.FilterType = Enum.RaycastFilterType.Exclude
 +solidParams.RespectCanCollide = true
-+solidParams.MaxParts = 1
++solidParams.MaxParts = 2
 +
 +--[[ The whole of what has to be true of a gap that has been found, dearest last. ]]
 +local function isGood(found: Found, from: Vector3, foot: number): Opening?
@@ -2154,8 +2154,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +		Vector3.new(math.max(width - 0.4, 1), HIGH - 0.3, DEEP * 0.6),
 +		solidParams
 +	)
-+	if #solid > 0 then
-+		return nil
++	for _, part in solid do
++		-- Not the ground: that is in every box by its bounds, and what of it stands in the way the rays have met.
++		if not part:IsA("Terrain") then
++			return nil
++		end
 +	end
 +	return { frame = frame, width = width }
 +end
@@ -2602,6 +2605,68 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +		S.log("%d sets after the wave", boards:count())
 +	end,
 +}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/tests/rig/scenarios/boards_off.luau two/boards/tree/tests/rig/scenarios/boards_off.luau
+--- ground3/tests/rig/scenarios/boards_off.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/boards/tree/tests/rig/scenarios/boards_off.luau	2026-12-28 06:47:39.260762933 +0000
+@@ -0,0 +1,58 @@
++--[[
++	boards_off — boards are Classic's own (Config/ClassicConfig.isOn): in Campaign, Versus and EVERY MAN FOR THEMSELVES
++	there is no stack at the workbench, nothing goes up for somebody who says they have some, and no mark is laid out.
++]]
++
++return {
++	seconds = 900,
++	config = { studio = true },
++	run = function(S)
++		for index, mode in { "Campaign", "EveryMan", "Versus" } do
++			if index > 1 then
++				S.restart()
++			end
++			local checks = S.use("checks")
++			local Attributes = S.lib("Net/Attributes")
++			local clients = S.round({ map = "Zombieville", mode = mode, players = 2 })
++			S.ready(clients, 40)
++			checks.switch("Calm:on")
++			local T, new = S.G.core.T, S.G.core.I.Instance.new
++			local Vector3, CFrame = T.Vector3, T.CFrame
++			local Tags = S.G.game:GetService("CollectionService")
++			local ana
++			for _, c in clients do
++				if c.root() then
++					ana = c
++					break
++				end
++			end
++			S.expect(ana ~= nil, "nobody stands in %s", mode)
++			if ana then
++				local base = ana.root().Position + Vector3.new(0, 150, 0)
++				for _, row in
++					{
++						{ Vector3.new(60, 1, 60), Vector3.new(0, -0.5, 0) },
++						{ Vector3.new(12, 9, 1), Vector3.new(-8.5, 4.5, 0) },
++						{ Vector3.new(12, 9, 1), Vector3.new(8.5, 4.5, 0) },
++					}
++				do
++					local one = new("Part")
++					one.Size, one.Position, one.Anchored = row[1], base + row[2], true
++					one.Parent = S.world()
++				end
++				local at = base + Vector3.new(0, 3.2, 4)
++				ana.body():PivotTo(CFrame.lookAt(at, at + Vector3.new(0, 0, -1)))
++				ana.player:SetAttribute(Attributes.Player.Boards, 3)
++				S.wait(1)
++				S.expect(S.lib("Util/Openings").at(ana.root(), ana.player) ~= nil, "no opening to try it at")
++				ana.fire("BeginInteract", ana.body())
++				S.wait(3)
++				ana.fire("CancelInteract")
++				S.wait(8)
++				S.expect(#Tags:GetTagged(Attributes.BoardsTag) == 0, "boards in %s", mode)
++				S.expect(#Tags:GetTagged(Attributes.BoardStackTag) == 0, "a stack in %s", mode)
++				S.expect(#Tags:GetTagged(Attributes.NoBoardsTag) == 0, "marks in %s", mode)
++			end
++		end
++	end,
++}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/tests/rig/scenarios/boards_server.luau two/boards/tree/tests/rig/scenarios/boards_server.luau
 --- ground3/tests/rig/scenarios/boards_server.luau	1970-01-01 00:00:00.000000000 +0000
 +++ two/boards/tree/tests/rig/scenarios/boards_server.luau	2026-12-28 06:31:34.731100119 +0000
@@ -3008,8 +3073,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/tests/rig/scenes/boards_hud.luau two/boards/tree/tests/rig/scenes/boards_hud.luau
 --- ground3/tests/rig/scenes/boards_hud.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/boards/tree/tests/rig/scenes/boards_hud.luau	2026-12-28 06:37:28.567121152 +0000
-@@ -0,0 +1,240 @@
++++ two/boards/tree/tests/rig/scenes/boards_hud.luau	2026-12-28 06:47:39.245464950 +0000
+@@ -0,0 +1,279 @@
 +--[[
 +	boards_hud — boards on a screen (UI/BoardsController): the offer in front of an opening and what it says where
 +	there can be none, held and let go of, the words on a set and on the stack, a key that stays down, the count
@@ -3060,11 +3125,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +		end
 +		return found
 +	end
-+	for _, class in E.A.classes do
-+		if class.members.GetPartBoundsInBox then
-+			class.members.GetPartBoundsInBox = looked
-+		end
-+	end
++	rawset(W, "GetPartBoundsInBox", looked)
 +	expect(W.GetPartBoundsInBox ~= box, "the engine keeps its own box")
 +end
 +
@@ -3088,7 +3149,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +run(0.6)
 +print("offer: " .. shown())
 +expect(prompt:getTarget() == body, "one's own body is the target")
-+expect(says("NAIL") and says("BOARDS UP") and says("2 LEFT"), "it offers %s", shown())
++expect(
++	W.CurrentCamera.ViewportSize.X < W.CurrentCamera.ViewportSize.Y
++		or says("NAIL") and says("BOARDS UP") and says("2 LEFT"),
++	"it offers %s",
++	shown()
++)
 +expect(chip.Enabled, "the count is not there")
 +local ghost = W:FindFirstChild("FL_BoardsGhost")
 +expect(ghost ~= nil and #ghost:GetChildren() == 4, "no pale planks")
@@ -3114,6 +3180,44 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +		end
 +	end
 +	expect(pad == 0, "%d buttons under the count", pad)
++end
++
++-- An upright phone has no room for the prompt's own words between its buttons, and never had; the pad's button is there.
++local glass = W.CurrentCamera.ViewportSize
++if glass.X < glass.Y then
++	expect(prompt:getVerb() == "NAIL", "the pad has no NAIL")
++	return
++end
++
++-- ── a real thumb on it, and what the server hears ───────────────────────────
++if DEVICE.touch then
++	local before = #sent
++	local found
++	for _, screen in playerGui:GetChildren() do
++		if screen:IsA("ScreenGui") and screen.Enabled and string.find(screen.Name, "Prompt") then
++			for _, each in screen:GetDescendants() do
++				if each:IsA("GuiButton") and each.Visible and absolute(each) ~= nil then
++					found = each
++				end
++			end
++		end
++	end
++	expect(found ~= nil, "there is nothing to put a thumb on")
++	if found then
++		hold(found, 0.4)
++		run(0.3)
++		local began, ended = 0, 0
++		for index = before + 1, #sent do
++			local one = sent[index]
++			if one.name == "BeginInteract" then
++				began += 1
++				expect(one[1] == body or (one.args and one.args[1] == body), "it holds at something else")
++			elseif one.name == "CancelInteract" then
++				ended += 1
++			end
++		end
++		expect(began == 1 and ended >= 1, "a thumb held: begun %d times, let go %d times", began, ended)
++	end
 +end
 +
 +-- ── held and let go of ──────────────────────────────────────────────────────

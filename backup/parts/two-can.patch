@@ -59,6 +59,70 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +end
 +
 +return ImportedPuzzle
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Assets/ImportedPuzzlePieces.lua two/can/tree/src/server/Assets/ImportedPuzzlePieces.lua
+--- ground2/src/server/Assets/ImportedPuzzlePieces.lua	1970-01-01 00:00:00.000000000 +0000
++++ two/can/tree/src/server/Assets/ImportedPuzzlePieces.lua	2026-12-28 06:38:40.416096537 +0000
+@@ -0,0 +1,60 @@
++--!strict
++--[[
++	ImportedPuzzlePieces — the things of the light towers' puzzles modeled in Blender, as numbers.
++
++	models/pack_puzzle.py writes this file out of the .glb files it packs into one. Do not write in it by hand.
++	Everything is in studs, as it lies in the file.
++
++	`center`   the middle of the piece's box
++	`size`     how big that is
++	`origin`   where the 0, 0, 0 of its thing lies in the file: the middle the same thing has when it is laid out of
++	           parts (Round/Campaign/TowerPuzzleThings)
++]]
++
++local function V(x: number, y: number, z: number): Vector3
++	return Vector3.new(x, y, z)
++end
++
++export type Piece = { center: Vector3, size: Vector3, origin: Vector3? }
++
++local PIECES: { [string]: Piece } = {
++	-- CAN
++	PZ_Can = {
++		center = V(-0.0197, 0.8525, 0),
++		size = V(1.1926, 1.705, 0.534),
++		origin = V(0, 0.8, 0),
++	},
++	PZ_CanBand = {
++		center = V(0, 1.16, 0),
++		size = V(1.15, 0.1, 0.53),
++		origin = V(0, 0.8, 0),
++	},
++	PZ_CanCap = {
++		center = V(0.374, 1.5801, -0.0766),
++		size = V(0.576, 0.4491, 0.4889),
++		origin = V(0, 0.8, 0),
++	},
++	-- KEY
++	PZ_Key = {
++		center = V(2.58, 0.09, -0.0016),
++		size = V(1.32, 0.17, 0.5209),
++		origin = V(2.6, 0.09, 0),
++	},
++	PZ_KeyPrint = {
++		center = V(1.6456, 0.068, 0.1862),
++		size = V(0.4849, 0.1069, 0.4351),
++		origin = V(2.6, 0.09, 0),
++	},
++	PZ_KeyRing = {
++		center = V(1.9208, 0.09, 0.0506),
++		size = V(0.2924, 0.1415, 0.2737),
++		origin = V(2.6, 0.09, 0),
++	},
++	PZ_KeyTag = {
++		center = V(1.6457, 0.0675, 0.1861),
++		size = V(0.4758, 0.0969, 0.4263),
++		origin = V(2.6, 0.09, 0),
++	},
++}
++
++return table.freeze({ File = "Puzzle-1.glb", Pieces = PIECES })
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Assets/ImportedSet.lua two/can/tree/src/server/Assets/ImportedSet.lua
 --- ground2/src/server/Assets/ImportedSet.lua	2026-12-28 04:15:40.000000000 +0000
 +++ two/can/tree/src/server/Assets/ImportedSet.lua	2026-12-28 06:23:53.663072711 +0000
