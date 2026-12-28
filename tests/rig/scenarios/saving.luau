@@ -139,7 +139,10 @@ return {
 		E.dataDown = true
 		a = S.join("Ana")
 		ready(a, 150, "a player whose profile cannot be read has one to play with")
-		S.expect(S.service("ProfileService"):isDegraded(a.player), "a profile that was not read passes for one that was")
+		S.expect(
+			S.service("ProfileService"):isDegraded(a.player),
+			"a profile that was not read passes for one that was"
+		)
 		S.service("ProfileService"):addDollars(a.player, 5)
 		S.wait(20)
 		E.dataDown = false
@@ -149,7 +152,10 @@ return {
 		S.leave(a)
 		S.wait(20)
 		local after = E.peek(STORE, key)
-		S.expect(after ~= nil and after.dollars == saved.dollars, "a profile that could not be read was written over")
+		S.expect(
+			after ~= nil and after.dollars == saved.dollars,
+			"a profile that could not be read was written over"
+		)
 		a = S.join("Ana")
 		ready(a, 40, "the next time the store answers")
 		S.expect(dollars(a) == had, "Ana had $%d and has $%d", had, dollars(a))

@@ -34,7 +34,7 @@ def dark(seed, *then, chips=.9, light=1.0, low=None, runs=.22): return su.look('
 def steel(seed, light=.72, *then): return su.look('bright', seed=seed, light=light, stain=.8, dirt=.9, scratches=24, then=[*then, coat.rusting(seed + 3, .55, .9)])
 
 
-SIDE = lambda look, seed: coat.stenciled([('NORTH 4', (0, .055), .120), ('N4-J', (0, -.095), .075)], (.94 * look[0], -.06, -.640), look, color=BLACK, worn=.40, seed=seed, size=(1.0, .5))
+SIDE = lambda look, seed: coat.stenciled([('NORTH 4', (0, .055), .120), ('N4-J', (0, -.075), .070)], (.94 * look[0], -.06, .905), look, color=BLACK, worn=.40, seed=seed, size=(1.0, .5), depth=.015)
 VENTED = streaked([((s * .94, y, -.10), w, l) for s in (-1, 1) for y, w, l in ((-.26, .022, .62), (.05, .015, .40), (.17, .028, .75))])
 def seam(m, g, k):
     """A line of spot welds down each side, where the frame inside is fixed."""

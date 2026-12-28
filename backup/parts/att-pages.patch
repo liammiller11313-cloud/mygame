@@ -181,7 +181,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/c
  	elseif marker == "TIER" then
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/client/UI/Season/Lamp.lua att/pages/tree/src/client/UI/Season/Lamp.lua
 --- t4base/src/client/UI/Season/Lamp.lua	2026-12-28 07:34:51.000000000 +0000
-+++ att/pages/tree/src/client/UI/Season/Lamp.lua	2026-12-28 07:41:17.553447242 +0000
++++ att/pages/tree/src/client/UI/Season/Lamp.lua	2026-12-28 08:30:17.147523496 +0000
 @@ -198,7 +198,7 @@
  			at += 1
  			local left = wide * (column + 0.5) / columns - paneWide * 0.5
@@ -200,7 +200,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/c
  		box(wall, "Sill", color:Lerp(WHITE, 0.09), wide * other - 3, tall - low * 0.38, wide * 0.3 + 6, 2.5)
  	end
  	-- Darker toward the street, where no light from above gets to.
-@@ -407,69 +407,73 @@
+@@ -407,69 +407,80 @@
  	local bulbY = snap(head + (if spec.compact then 15 else 20))
  	self.bulbX = bulbX
  
@@ -243,7 +243,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/c
 +		self.beam = beam
 +		--[[ An offset is a whole number, and at any scale but 1 that leaves a line between two bands. So these are placed by
 +		     share of the whole height, which may be any number. ]]
-+		local function light(name: string, w: number, y: number, h: number, most: number, color: Color3?): Frame
++		local function light(
++			name: string,
++			w: number,
++			y: number,
++			h: number,
++			most: number,
++			color: Color3?
++		): Frame
 +			local frame = Widgets.frame(beam, name, color or LIGHT, 1)
 +			frame.Position = UDim2.new(0, bulbX - w * 0.5, y / spec.tall, 0)
 +			frame.Size = UDim2.new(0, w, h / spec.tall, 0)
@@ -329,7 +336,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/c
  	local function part(
  		name: string,
  		px: number,
-@@ -583,7 +587,12 @@
+@@ -583,7 +594,12 @@
  		return
  	end
  	self.level = level
@@ -381,7 +388,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/c
  		link(self, index)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/client/UI/SeasonController.lua att/pages/tree/src/client/UI/SeasonController.lua
 --- t4base/src/client/UI/SeasonController.lua	2026-12-28 07:34:51.000000000 +0000
-+++ att/pages/tree/src/client/UI/SeasonController.lua	2026-12-28 08:21:14.265489741 +0000
++++ att/pages/tree/src/client/UI/SeasonController.lua	2026-12-28 08:30:17.383523510 +0000
 @@ -36,6 +36,7 @@
  local Attributes = require(Shared.Net.Attributes)
  local AudioConfig = require(Shared.Config.AudioConfig)
@@ -400,15 +407,34 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/c
  			local on = wornNow(look.kind) == look.id
  			return {
  				word = if on then "WORN" else "WEAR IT",
-@@ -445,7 +447,7 @@
+@@ -445,9 +447,26 @@
  end
  
  local function drawPurse()
 -	ui.scrip:set(SIGN .. " " .. scrip(), nil, "plain", ui.headTall, nil, 84)
-+	ui.scrip:set(SIGN .. " " .. string.sub(EconomyConfig.format(scrip()), 2), nil, "plain", ui.headTall, nil, 84)
++	ui.scrip:set(
++		SIGN .. " " .. string.sub(EconomyConfig.format(scrip()), 2),
++		nil,
++		"plain",
++		ui.headTall,
++		nil,
++		84
++	)
  	ui.scrip.holder.Position =
  		UDim2.fromOffset(ui.right - ui.scrip.wide * 0.5, ui.headTop + ui.headTall * 0.5)
++	-- What stands to the left of it was placed beside a shorter number: it makes room for a longer one.
++	local wide = math.max(ui.scrip.wide, 84)
++	local more = UDim2.fromOffset(wide - (ui.purse or wide), 0)
++	ui.purse = wide
++	ui.code.holder.Position -= more
++	if ui.oneTab then
++		for _, id in TABS do
++			ui.tabs[id].holder.Position -= more
++		end
++	end
  end
+ 
+ local function drawTabs()
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/client/UI/ShopController.lua att/pages/tree/src/client/UI/ShopController.lua
 --- t4base/src/client/UI/ShopController.lua	2026-12-28 07:34:51.000000000 +0000
 +++ att/pages/tree/src/client/UI/ShopController.lua	2026-12-28 08:16:43.133579470 +0000
@@ -423,8 +449,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/c
  	state.open = true
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests/rig/scenes/att_pages_deep.luau att/pages/tree/tests/rig/scenes/att_pages_deep.luau
 --- t4base/tests/rig/scenes/att_pages_deep.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/pages/tree/tests/rig/scenes/att_pages_deep.luau	2026-12-28 07:46:52.718720468 +0000
-@@ -0,0 +1,150 @@
++++ att/pages/tree/tests/rig/scenes/att_pages_deep.luau	2026-12-28 08:30:17.403523511 +0000
+@@ -0,0 +1,189 @@
 +--[[
 +	att_pages_deep — what is opened from another page and lies over it: out of SETTINGS (HOW TO PLAY, TELL SPACECASE201,
 +	WHAT PLAYERS SAY, GOT A CODE?), out of THE STREET (GOT A CODE?) and off the menu's tape. Each is left the way back,
@@ -463,35 +489,65 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +end
 +
 +local ROUTES = {
-+	{ "HOW TO PLAY", "BriefController", "FL_Settings", function()
-+		row("howToPlay")
-+	end },
-+	{ "TELL out of SETTINGS", "FeedbackController", "FL_Settings", function()
-+		row("tellOwner")
-+	end },
-+	{ "WHAT PLAYERS SAY", "FeedbackPage", "FL_Settings", function()
-+		row("playersSay")
-+	end },
-+	{ "TELL off the tape", "FeedbackController", "FL_MainMenu", function()
-+		local tape = playerGui.FL_MainMenu:FindFirstChild("Tell", true)
-+		if tape and shown(tape) then
-+			tap(tape)
-+		else
-+			find("FeedbackController"):tell()
-+		end
-+		run(1)
-+	end },
++	{
++		"HOW TO PLAY",
++		"BriefController",
++		"FL_Settings",
++		function()
++			row("howToPlay")
++		end,
++	},
++	{
++		"TELL out of SETTINGS",
++		"FeedbackController",
++		"FL_Settings",
++		function()
++			row("tellOwner")
++		end,
++	},
++	{
++		"WHAT PLAYERS SAY",
++		"FeedbackPage",
++		"FL_Settings",
++		function()
++			row("playersSay")
++		end,
++	},
++	{
++		"TELL off the tape",
++		"FeedbackController",
++		"FL_MainMenu",
++		function()
++			local tape = playerGui.FL_MainMenu:FindFirstChild("Tell", true)
++			if tape and shown(tape) then
++				tap(tape)
++			else
++				find("FeedbackController"):tell()
++			end
++			run(1)
++		end,
++	},
 +}
 +if X.season ~= "0" then
-+	table.insert(ROUTES, { "CODES out of SETTINGS", "CodesController", "FL_MainMenu", function()
-+		row("enterCode")
-+	end })
-+	table.insert(ROUTES, { "CODES over THE STREET", "CodesController", "FL_Season", function()
-+		find("SeasonController"):open()
-+		run(1)
-+		tap(playerGui.FL_Season:FindFirstChild("Code", true))
-+		run(1)
-+	end })
++	table.insert(ROUTES, {
++		"CODES out of SETTINGS",
++		"CodesController",
++		"FL_MainMenu",
++		function()
++			row("enterCode")
++		end,
++	})
++	table.insert(ROUTES, {
++		"CODES over THE STREET",
++		"CodesController",
++		"FL_Season",
++		function()
++			find("SeasonController"):open()
++			run(1)
++			tap(playerGui.FL_Season:FindFirstChild("Code", true))
++			run(1)
++		end,
++	})
 +end
 +
 +local function back(name: string)
@@ -537,7 +593,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +				pathOf(at)
 +			)
 +		end
-+		expect(not Input:isEnabled() and FreeCursor.isHeld(), "%s, left: the menu still has the controls", name)
++		expect(
++			not Input:isEnabled() and FreeCursor.isHeld(),
++			"%s, left: the menu still has the controls",
++			name
++		)
 +	end
 +	for _, each in { "SettingsController", "SeasonController", "FeedbackController", "FeedbackPage" } do
 +		find(each):close()
@@ -557,7 +617,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +	expect(not Covering.anyOpen(), "%s: something lies over the round", name)
 +	expect(Input:isEnabled() and not FreeCursor.isHeld(), "%s: the round has its controls", name)
 +	if DEVICE.pad then
-+		expect(GuiService.SelectedObject == nil, "%s, round: the controller stands on %s", name, pathOf(GuiService.SelectedObject))
++		expect(
++			GuiService.SelectedObject == nil,
++			"%s, round: the controller stands on %s",
++			name,
++			pathOf(GuiService.SelectedObject)
++		)
 +	end
 +	if X.shots then
 +		SHOT("round_" .. string.gsub(name, "%W", ""))
@@ -577,8 +642,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests/rig/scenes/att_pages_people.luau att/pages/tree/tests/rig/scenes/att_pages_people.luau
 --- t4base/tests/rig/scenes/att_pages_people.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/pages/tree/tests/rig/scenes/att_pages_people.luau	2026-12-28 08:16:57.001452623 +0000
-@@ -0,0 +1,282 @@
++++ att/pages/tree/tests/rig/scenes/att_pages_people.luau	2026-12-28 08:30:17.455523514 +0000
+@@ -0,0 +1,341 @@
 +--[[
 +	att_pages_people — every page for the two ends of what a player can be, and for a long name. Run with boot=0.
 +
@@ -598,9 +663,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +local ALL = X.who == "all"
 +if X.day then
 +	local day = tonumber(X.day)
-+	Season.StartsAt = if day == 0
-+		then os.time() - Season.Days * 86400 + 50
-+		else os.time() - (day - 1) * 86400 - 60
++	Season.StartsAt = os.time() - (if day == 0 then 56 else day - 1) * 86400 - 60
++	if day == 0 then
++		local ends = workspace:GetServerTimeNow() + 60
++		Season.endsAt = function()
++			return ends
++		end
++	end
 +end
 +if X.name then
 +	me._p.Name, me.DisplayName = X.name, X.name
@@ -640,7 +709,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +	smith.owned[id] = true
 +end
 +if ALL then
-+	smith.guns = { M4A1 = { xp = Smith.xpFor(20) + 5000, paint = "Tiger", charm = "Duck", name = "WWWWWWWWWWWWWWWW" } }
++	smith.guns =
++		{ M4A1 = { xp = Smith.xpFor(20) + 5000, paint = "Tiger", charm = "Duck", name = "WWWWWWWWWWWWWWWW" } }
 +	me:SetAttribute(PA.WornCard, "CardLongNight")
 +	me:SetAttribute(PA.WornBadges, table.concat({ Badge.Order[1], Badge.Order[2], Badge.Order[3] }, ","))
 +end
@@ -685,7 +755,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +	do
 +		lifetime[key] = 1234567
 +	end
-+	lifetime.bestWave, lifetime.bestCampaignWave, lifetime.bestRound, lifetime.bestRevives = 15, 40, 31460, 112
++	lifetime.bestWave, lifetime.bestCampaignWave, lifetime.bestRound, lifetime.bestRevives =
++		15, 40, 31460, 112
 +	lifetime.fastestEscape, lifetime.longestRound = 1300, 7260
 +end
 +local full = 0
@@ -715,14 +786,19 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +	owned = owned,
 +	smith = smith,
 +	passes = passes,
-+	loadouts = if ALL then nil else {
-+		{ Primary = "UMP45", Secondary = "M1911A1", Melee = "Knife" },
-+		{ Primary = "UMP45", Secondary = "M1911A1", Melee = "Knife" },
-+		{ Primary = "UMP45", Secondary = "M1911A1", Melee = "Knife" },
-+	},
++	loadouts = if ALL
++		then nil
++		else {
++			{ Primary = "UMP45", Secondary = "M1911A1", Melee = "Knife" },
++			{ Primary = "UMP45", Secondary = "M1911A1", Melee = "Knife" },
++			{ Primary = "UMP45", Secondary = "M1911A1", Melee = "Knife" },
++		},
 +	tourPaid = X.tour ~= "1",
 +	extra = {
-+		looks = { owned = set(Look.List, "id"), worn = { Card = if ALL then "CardLongNight" else "", Color = "" } },
++		looks = {
++			owned = set(Look.List, "id"),
++			worn = { Card = if ALL then "CardLongNight" else "", Color = "" },
++		},
 +		badges = set(Badge.Order),
 +		history = history,
 +	},
@@ -737,7 +813,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +	degraded = false,
 +	quests = {},
 +	weekly = {},
-+	login = { day = if ALL then 7 else 1, streak = if ALL then 365 else 1, pending = X.login == "1", dollars = 300, scrip = 15 },
++	login = {
++		day = if ALL then 7 else 1,
++		streak = if ALL then 365 else 1,
++		pending = X.login == "1",
++		dollars = 300,
++		scrip = 15,
++	},
 +	day = 20000,
 +	week = 2850,
 +	lifetime = lifetime,
@@ -791,7 +873,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +				end
 +				if set_ and set_.size and set_.size < SMALLEST and not seen[tag .. pathOf(each.object)] then
 +					seen[tag .. pathOf(each.object)] = true
-+					print(string.format("SMALL %s: %.1f '%s' (%s)", tag, set_.size, text, pathOf(each.object)))
++					print(
++						string.format("SMALL %s: %.1f '%s' (%s)", tag, set_.size, text, pathOf(each.object))
++					)
 +				end
 +			end
 +		end
@@ -816,6 +900,18 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +	run(1)
 +	look("late_" .. X.late)
 +	expect(find(X.late):isOpen(), "%s is still open", X.late)
++	if X.late == "SeasonController" then
++		-- The purse has just grown from 0 to all there is, beside the way to the codes.
++		local page = playerGui.FL_Season
++		local codeX, _, codeWide = absolute(page:FindFirstChild("Code", true))
++		local purseX = absolute(page:FindFirstChild("Scrip", true))
++		expect(
++			codeX + codeWide <= purseX + 1,
++			"GOT A CODE? ends at %.0f and the purse begins at %.0f",
++			codeX + codeWide,
++			purseX
++		)
++	end
 +	local at = game:GetService("GuiService").SelectedObject
 +	expect(not DEVICE.pad or (at and shown(at)), "%s, late: the controller stands on %s", X.late, pathOf(at))
 +	find(X.late):close()
@@ -855,16 +951,44 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +	other:SetAttribute(PA.LeftMatch, false)
 +	if ALL then
 +		other:SetAttribute(PA.WornCard, "CardLongNight")
-+		other:SetAttribute(PA.WornBadges, table.concat({ Badge.Order[4], Badge.Order[5], Badge.Order[6] }, ","))
++		other:SetAttribute(
++			PA.WornBadges,
++			table.concat({ Badge.Order[4], Badge.Order[5], Badge.Order[6] }, ",")
++		)
 +		other:SetAttribute(PA.Callsign, "KeepsTheLightsOn")
 +	end
 +end
 +run(0.5)
 +page("people", "PlayerListController")
++
++-- The season's last seconds with THE STREET open, and what is left when they are over.
++if X.day == "0" then
++	local street = find("SeasonController")
++	street:open()
++	run(1)
++	expect(street:isOpen(), "THE STREET opens in its last minute")
++	while workspace:GetServerTimeNow() < Season.endsAt() + 3 do
++		run(1)
++	end
++	look("ended")
++	print(
++		"the season is over ("
++			.. tostring(not Season.isOn(workspace:GetServerTimeNow()))
++			.. "): THE STREET is "
++			.. (if street:isOpen() then "open" else "closed")
++	)
++	local at = game:GetService("GuiService").SelectedObject
++	expect(not DEVICE.pad or (at and shown(at)), "the end: the controller stands on %s", pathOf(at))
++	street:close()
++	run(1)
++	Menu:showModes()
++	run(1)
++	look("after")
++end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests/rig/scenes/att_pages_round.luau att/pages/tree/tests/rig/scenes/att_pages_round.luau
 --- t4base/tests/rig/scenes/att_pages_round.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/pages/tree/tests/rig/scenes/att_pages_round.luau	2026-12-28 08:06:13.048613323 +0000
-@@ -0,0 +1,187 @@
++++ att/pages/tree/tests/rig/scenes/att_pages_round.luau	2026-12-28 08:30:17.495523517 +0000
+@@ -0,0 +1,251 @@
 +--[[
 +	att_pages_round — the pages a round can have open: everything on the pause sheet, SETTINGS and what opens out of it,
 +	WHO IS HERE. Each is left the way back, each is up as the player goes down and as they die, and each is up as the
@@ -907,16 +1031,24 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +	end
 +end
 +local ROUTES = {
-+	{ "the sheet", "PauseController", function()
-+		pause:open()
-+		run(0.5)
-+	end },
-+	{ "LEAVE?", "PauseController", function()
-+		pause:open()
-+		run(0.5)
-+		tap(playerGui.FL_Pause:FindFirstChild("Menu", true))
-+		run(0.6)
-+	end },
++	{
++		"the sheet",
++		"PauseController",
++		function()
++			pause:open()
++			run(0.5)
++		end,
++	},
++	{
++		"LEAVE?",
++		"PauseController",
++		function()
++			pause:open()
++			run(0.5)
++			tap(playerGui.FL_Pause:FindFirstChild("Menu", true))
++			run(0.6)
++		end,
++	},
 +	{ "HOW TO PLAY", "BriefController", sheet("HowTo") },
 +	{ "CAREER", "CareerController", sheet("Career") },
 +	{ "RANKS", "LeaderboardController", sheet("Ranks") },
@@ -924,14 +1056,25 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +	{ "HOW TO PLAY out of SETTINGS", "BriefController", deeper("howToPlay") },
 +	{ "TELL out of SETTINGS", "FeedbackController", deeper("tellOwner") },
 +	{ "CODES out of SETTINGS", "CodesController", deeper("enterCode") },
-+	{ "WHO IS HERE", "PlayerListController", function()
-+		find("PlayerListController"):open()
-+		run(0.6)
-+	end },
++	{
++		"WHO IS HERE",
++		"PlayerListController",
++		function()
++			find("PlayerListController"):open()
++			run(0.6)
++		end,
++	},
 +}
 +local PAGES = {
-+	"PauseController", "BriefController", "CareerController", "LeaderboardController", "SettingsController",
-+	"FeedbackController", "FeedbackPage", "CodesController", "PlayerListController",
++	"PauseController",
++	"BriefController",
++	"CareerController",
++	"LeaderboardController",
++	"SettingsController",
++	"FeedbackController",
++	"FeedbackPage",
++	"CodesController",
++	"PlayerListController",
 +}
 +local function up(): string
 +	local names = {}
@@ -964,14 +1107,33 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +	W:SetAttribute(GA.WavePhase, "Over")
 +	W:SetAttribute(GA.RoundEndsAt, 0)
 +	W:SetAttribute(GA.RoundState, "Victory")
-+	hear("RoundPayout", { kills = 1240, bonus = 2860, waves = 15, victory = true, total = 4100, balance = 16500 })
++	hear(
++		"RoundPayout",
++		{ kills = 1240, bonus = 2860, waves = 15, victory = true, total = 4100, balance = 16500 }
++	)
 +	hear("RoundEnded", {
 +		outcome = "Victory",
 +		waveReached = 15,
 +		elapsed = 900,
 +		scores = {
-+			[me.Name] = { state = "Healthy", alive = true, incaps = 0, kills = 212, headshots = 31, revives = 2, saves = 3 },
-+			Moth = { state = "Hurt", alive = true, incaps = 1, kills = 400, headshots = 9, revives = 1, saves = 1 },
++			[me.Name] = {
++				state = "Healthy",
++				alive = true,
++				incaps = 0,
++				kills = 212,
++				headshots = 31,
++				revives = 2,
++				saves = 3,
++			},
++			Moth = {
++				state = "Hurt",
++				alive = true,
++				incaps = 1,
++				kills = 400,
++				headshots = 9,
++				revives = 1,
++				saves = 1,
++			},
 +		},
 +	})
 +end
@@ -995,12 +1157,28 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +			pad(Enum.KeyCode.ButtonB)
 +		elseif DEVICE.touch then
 +			local done = false
-+			for _, screen in { "FL_Feedback", "FL_Codes_Panel", "FL_Brief", "FL_Settings", "FL_Career", "FL_Leaderboard", "FL_PlayerList", "FL_Pause" } do
++			for _, screen in
++				{
++					"FL_Feedback",
++					"FL_Codes_Panel",
++					"FL_Brief",
++					"FL_Settings",
++					"FL_Career",
++					"FL_Leaderboard",
++					"FL_PlayerList",
++					"FL_Pause",
++				}
++			do
 +				local gui = playerGui:FindFirstChild(screen)
 +				if gui and gui.Enabled and not done then
 +					for _, word in { "Close", "CLOSE", "Leave", "Back", "Resume" } do
 +						local button = gui:FindFirstChild(word, true)
-+						if button and button:IsA("GuiButton") and shown(button) and not (screen == "FL_Pause" and word == "Leave") then
++						if
++							button
++							and button:IsA("GuiButton")
++							and shown(button)
++							and not (screen == "FL_Pause" and word == "Leave")
++						then
 +							tap(button)
 +							done = true
 +							break
@@ -1016,7 +1194,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +	end
 +	expect(up() == "", "%s: %d steps back and %s is still up", name, steps, up())
 +	expect(Input:isEnabled() and not Covering.anyOpen(), "%s, left: the round has its controls", name)
-+	expect(DEVICE.pad == nil or GuiService.SelectedObject == nil, "%s, left: the controller stands on %s", name, pathOf(GuiService.SelectedObject))
++	expect(
++		DEVICE.pad == nil or GuiService.SelectedObject == nil,
++		"%s, left: the controller stands on %s",
++		name,
++		pathOf(GuiService.SelectedObject)
++	)
 +	shut()
 +
 +	-- Down with it open, and dead with it open.
@@ -1046,7 +1229,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +	expect(Menu:isOpen() and results ~= nil and shown(results), "%s: the results are there", name)
 +	if DEVICE.pad then
 +		local at = GuiService.SelectedObject
-+		expect(at ~= nil and shown(at) and at:IsDescendantOf(playerGui.FL_MainMenu), "%s, the results: the controller stands on %s", name, pathOf(at))
++		expect(
++			at ~= nil and shown(at) and at:IsDescendantOf(playerGui.FL_MainMenu),
++			"%s, the results: the controller stands on %s",
++			name,
++			pathOf(at)
++		)
 +	end
 +	expect(not Input:isEnabled() and FreeCursor.isHeld(), "%s, the results: the menu has the controls", name)
 +	again()
@@ -1054,8 +1242,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests/rig/scenes/att_pages_silent.luau att/pages/tree/tests/rig/scenes/att_pages_silent.luau
 --- t4base/tests/rig/scenes/att_pages_silent.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/pages/tree/tests/rig/scenes/att_pages_silent.luau	2026-12-28 08:15:38.678634643 +0000
-@@ -0,0 +1,114 @@
++++ att/pages/tree/tests/rig/scenes/att_pages_silent.luau	2026-12-28 08:30:17.507523518 +0000
+@@ -0,0 +1,120 @@
 +--[[
 +	att_pages_silent — the server never answers a press. Buying a gun, taking a gift, buying paint, a code, a mode, PLAY
 +	NOW, a note to the maker: each is pressed, waits, says something in the end, and can be pressed again.
@@ -1119,7 +1307,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +		local before = count(remote)
 +		tap(later)
 +		run(0.6)
-+		expect(count(remote) == before + 1, "%s: and a press asks again (%d after %d)", name, count(remote), before)
++		expect(
++			count(remote) == before + 1,
++			"%s: and a press asks again (%d after %d)",
++			name,
++			count(remote),
++			before
++		)
 +	end
 +	if X.shots then
 +		SHOT(string.gsub(name, "%W", ""))
@@ -1172,8 +1366,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +expect(GuiService.SelectedObject ~= nil or not DEVICE.pad, "the controller stands on something at the end")
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests/rig/scenes/att_pages_ways.luau att/pages/tree/tests/rig/scenes/att_pages_ways.luau
 --- t4base/tests/rig/scenes/att_pages_ways.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/pages/tree/tests/rig/scenes/att_pages_ways.luau	2026-12-28 08:18:15.773464311 +0000
-@@ -0,0 +1,318 @@
++++ att/pages/tree/tests/rig/scenes/att_pages_ways.luau	2026-12-28 08:30:17.559523521 +0000
+@@ -0,0 +1,330 @@
 +--[[
 +	att_pages_ways — every page of the menu, and every way out of it: its own button, B or BACKSPACE, a round that
 +	begins, a vote that begins behind it, twice in one moment, and one page over the other. After each the menu has to
@@ -1227,7 +1421,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +	{ "Abilities", "AbilityPanelController" },
 +	{ "Career", "CareerController" },
 +	{ "Ranks", "LeaderboardController" },
-+	{ if X.season == "0" then "Codes" else "Season", if X.season == "0" then "CodesController" else "SeasonController" },
++	{
++		if X.season == "0" then "Codes" else "Season",
++		if X.season == "0" then "CodesController" else "SeasonController",
++	},
 +	{ "Settings", "SettingsController" },
 +	{ "People", "PlayerListController", row = false },
 +	{ "Play", "PlayController", row = false },
@@ -1258,7 +1455,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +
 +local ground = up()
 +-- What comes and goes by itself on the menu.
-+local OWN = { FL_Subtitle = true, FL_Subtitles = true, FL_InventoryNote = true, FL_Award = true, FL_BadgeCard = true, FL_Spectate = true }
++local OWN = {
++	FL_Subtitle = true,
++	FL_Subtitles = true,
++	FL_InventoryNote = true,
++	FL_Award = true,
++	FL_BadgeCard = true,
++	FL_Spectate = true,
++}
 +
 +local function clean(what: string)
 +	run(0.8)
@@ -1396,7 +1600,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +		if DEVICE.touch then
 +			tap(wayOut(row))
 +		else
-+			(if DEVICE.pad then pad else key)(if DEVICE.pad then Enum.KeyCode.ButtonB else Enum.KeyCode.Backspace)
++			(if DEVICE.pad then pad else key)(
++				if DEVICE.pad then Enum.KeyCode.ButtonB else Enum.KeyCode.Backspace
++			)
 +		end
 +		run(1)
 +	end
@@ -1494,8 +1700,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests/rig/scenes/att_pages_weight.luau att/pages/tree/tests/rig/scenes/att_pages_weight.luau
 --- t4base/tests/rig/scenes/att_pages_weight.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/pages/tree/tests/rig/scenes/att_pages_weight.luau	2026-12-28 08:05:48.089477933 +0000
-@@ -0,0 +1,117 @@
++++ att/pages/tree/tests/rig/scenes/att_pages_weight.luau	2026-12-28 08:30:17.507523518 +0000
+@@ -0,0 +1,120 @@
 +--[[
 +	att_pages_weight — how heavy every page is: the instances it makes when it is first opened and after it has been
 +	used (every list pushed to its end and back), and the processor's time of the engine for that opening. Run with
@@ -1607,7 +1813,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +		end
 +		-- Beside the others: the shop is about 950, and THE STREET was 8,000 to 9,600 once all its lamps had been seen.
 +		local most = if row[1] == "Season" then 5000 else 2500
-+		expect(whole() - before <= most, `{row[1]} is made of {whole() - before} things, and {most} is plenty`)
++		expect(
++			whole() - before <= most,
++			`{row[1]} is made of {whole() - before} things, and {most} is plenty`
++		)
 +		page:close()
 +		run(1)
 +	end

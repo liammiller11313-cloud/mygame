@@ -1,0 +1,11 @@
+{
+  "PZ_Box": {"center": [0.0, 0.3292, -0.186], "size": [2.12, 3.0585, 1.252], "triangles": 1608, "file": "BOX"},
+  "PZ_BoxDoorL": {"center": [-1.9963, 0.0, -0.8156], "size": [2.0, 2.34, 0.5367], "triangles": 678, "file": "BOX"},
+  "PZ_BoxDoorR": {"center": [1.9963, 0.0, -0.8156], "size": [2.0, 2.34, 0.5367], "triangles": 678, "file": "BOX"},
+  "PZ_BoxPapersL": {"center": [-2.0378, 0.05, -0.857], "size": [1.196, 1.76, 0.4552], "triangles": 122, "file": "BOX"},
+  "PZ_BoxPapersR": {"center": [2.0082, 0.05, -0.8507], "size": [1.1775, 1.76, 0.4677], "triangles": 122, "file": "BOX"},
+  "PZ_BoxPipeL": {"center": [-1.1983, -0.025, 0.1732], "size": [0.5466, 2.11, 0.6117], "triangles": 668, "file": "BOX"},
+  "PZ_BoxPipeR": {"center": [1.1983, -0.025, 0.1732], "size": [0.5466, 2.11, 0.6117], "triangles": 668, "file": "BOX"},
+  "PZ_BoxSigns": {"center": [0.0, -0.87, -0.5965], "size": [1.74, 0.32, 0.021], "triangles": 116, "file": "BOX"},
+  "PZ_BoxStand": {"center": [0.0, -1.575, 0.2824], "size": [1.84, 4.55, 0.8953], "triangles": 714, "file": "BOX"}
+}

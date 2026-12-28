@@ -25592,10 +25592,10 @@ index be0f9b9..118966d 100644
  
  return BarricadeService
 diff --git a/src/server/Level/BoardService.lua b/src/server/Level/BoardService.lua
-index d2af4bf..a51b9a5 100644
+index d2af4bf..d01b1d1 100644
 --- a/src/server/Level/BoardService.lua
 +++ b/src/server/Level/BoardService.lua
-@@ -1,17 +1,1037 @@
+@@ -1,17 +1,1060 @@
 ---!strict
 +--!nonstrict
  --[[
@@ -25655,7 +25655,8 @@ index d2af4bf..a51b9a5 100644
 +local BoardModel = require(script.Parent.Parent.Assets.BoardModel)
 +local SpawnVolume = require(script.Parent.Parent.Director.SpawnVolume)
 +local WorkHolds = require(script.Parent.Parent.Round.WorkHolds)
-+
+ 
+-local Registry = require(ReplicatedStorage:WaitForChild("Shared").Util.Registry)
 +local RULES = ClassicConfig.Boards
 +local BA = Attributes.Barricade
 +local BOARDS = Attributes.Boards
@@ -25678,6 +25679,8 @@ index d2af4bf..a51b9a5 100644
 +local LEASH = 3
 +-- How much of a gap has to be free for a plank in a set that is there already.
 +local SLIT = 0.5
++-- Two openings nearer to each other than this are the same one.
++local JOINS = 1.5
 +-- After a hold has come to its end the next one waits: a finger that is still down must not undo what it has done.
 +local AGAIN = 0.7
 +-- The stack is within reach of an arm, and not from the other end of the bench.
@@ -25691,8 +25694,7 @@ index d2af4bf..a51b9a5 100644
 +local COPY = table.freeze({
 +	OnlyWay = "THAT WAS THE ONLY WAY. KEEP ONE OPEN",
 +})
- 
--local Registry = require(ReplicatedStorage:WaitForChild("Shared").Util.Registry)
++
 +type Set = {
 +	model: Model,
 +	opening: Openings.Opening,
@@ -26262,6 +26264,16 @@ index d2af4bf..a51b9a5 100644
 +	return true
 +end
 +
++--[[ The set somebody else has begun across the same opening since this hold began, if there is one. ]]
++local function begunAt(opening: Openings.Opening): Set?
++	for _, set in sets do
++		if not set.goneAt and (set.opening.frame.Position - opening.frame.Position).Magnitude < JOINS then
++			return set
++		end
++	end
++	return nil
++end
++
 +--[[ The planks as far as `set.share` has got, each when its turn comes, and two blows of the hammer for each. ]]
 +local function nail(player: Player, hold: Hold, dt: number): number
 +	local set = hold.set
@@ -26272,9 +26284,17 @@ index d2af4bf..a51b9a5 100644
 +		if hold.begun < 0.5 / RULES.Planks then
 +			return hold.begun
 +		end
-+		set = newSet(opening, player)
-+		set.share = hold.begun
-+		set.wasOpen = hold.wasOpen
++		-- Two who begin at one doorway in the same moment nail one set, and not one each into the same place.
++		set = begunAt(opening)
++		if not set then
++			if Openings.keptOff(opening.frame.Position) then
++				hold.opening = nil -- so `can` lets go of it
++				return hold.begun
++			end
++			set = newSet(opening, player)
++			set.share = hold.begun
++			set.wasOpen = hold.wasOpen
++		end
 +		hold.set = set
 +	else
 +		set.share = math.min(set.share + dt / RULES.NailSeconds, 1)
@@ -26439,7 +26459,10 @@ index d2af4bf..a51b9a5 100644
 +		clearAway(set)
 +	end
 +	for _, part in CollectionService:GetTagged(Attributes.NoBoardsTag) do
-+		part:Destroy()
++		-- Ours alone: one a mapper has tagged by hand is a piece of the map.
++		if part:IsDescendantOf(home()) then
++			part:Destroy()
++		end
 +	end
 +	wayMark = nil
 +	table.clear(markOf)
@@ -28083,7 +28106,7 @@ index 8dde188..6c52591 100644
  		beginRound(mode)
  	end
 diff --git a/src/server/Round/RoundService.lua b/src/server/Round/RoundService.lua
-index bdbbf6c..584f24c 100644
+index bdbbf6c..9eb6a02 100644
 --- a/src/server/Round/RoundService.lua
 +++ b/src/server/Round/RoundService.lua
 @@ -53,6 +53,7 @@ local AudioConfig = require(Shared.Config.AudioConfig)
@@ -28180,10 +28203,11 @@ index bdbbf6c..584f24c 100644
  	local rivalsVerdict = nil
  	if rivals then
  		local ok, answer = pcall(rivals.resolve, rivals, elapsed)
-@@ -1896,6 +1928,23 @@ function RoundService:endRound(outcome: string)
- 	campaignFinale = false
- 	campaignCutsceneAt = 0
+@@ -1834,6 +1866,16 @@ function RoundService:endRound(outcome: string)
+ 	setDirectorActive(false)
+ 	setWaveBudget(0, 1, 0, 0, false)
  
++	-- Asked before the state changes: JobService forgets its round the moment it does.
 +	local jobsVerdict = nil
 +	local jobs = Registry.find("JobService")
 +	if ClassicConfig.isOn("Jobs") and jobs and typeof(jobs.tally) == "function" then
@@ -28193,6 +28217,13 @@ index bdbbf6c..584f24c 100644
 +		end
 +	end
 +
+ 	self:_publishRoundState(outcome, {
+ 		phase = phase,
+ 		waveIndex = waveIndex,
+@@ -1896,6 +1938,14 @@ function RoundService:endRound(outcome: string)
+ 	campaignFinale = false
+ 	campaignCutsceneAt = 0
+ 
 +	-- Won, over a map with a sky: it gets light now (AtmosphereService). Under a roof nobody would see it.
 +	local atmosphere = Registry.find("AtmosphereService")
 +	local dawn = victory
@@ -28204,7 +28235,7 @@ index bdbbf6c..584f24c 100644
  	Remotes.Event.RoundEnded:FireAllClients({
  		outcome = outcome,
  		waveReached = waveIndex,
-@@ -1912,6 +1961,10 @@ function RoundService:endRound(outcome: string)
+@@ -1912,6 +1962,10 @@ function RoundService:endRound(outcome: string)
  		-- Campaign's verdict (towers lit, the mast, the finale, the waves fought,
  		-- who escaped); nil, and so absent, in every other mode.
  		campaign = campaignVerdict,
@@ -28215,7 +28246,7 @@ index bdbbf6c..584f24c 100644
  		-- Who won, and everybody's place (EveryManService.resolve); absent in every other mode.
  		everyman = rivalsVerdict,
  	})
-@@ -1928,7 +1981,14 @@ function RoundService:endRound(outcome: string)
+@@ -1928,7 +1982,14 @@ function RoundService:endRound(outcome: string)
  		say("", CampaignConfig.Copy.VictorySay, SAY_ANNOUNCE)
  	elseif victory then
  		setObjective("You held out.")
@@ -28231,7 +28262,7 @@ index bdbbf6c..584f24c 100644
  	else
  		setObjective("The team is down.")
  		say("", "They're all down.", SAY_ANNOUNCE)
-@@ -2641,6 +2701,28 @@ function RoundService:announce(speaker: any, text: any, duration: any)
+@@ -2641,6 +2702,28 @@ function RoundService:announce(speaker: any, text: any, duration: any)
  	)
  end
  
@@ -33287,6 +33318,1766 @@ index 0000000..d7dc24d
 +		S.expect(lights() == 0 and me.get("Player", "HelpedBy") == 0, "he goes on after the end")
 +	end,
 +}
+diff --git a/tests/rig/scenarios/att_classic_busy.luau b/tests/rig/scenarios/att_classic_busy.luau
+new file mode 100644
+index 0000000..2c3fa1c
+--- /dev/null
++++ b/tests/rig/scenarios/att_classic_busy.luau
+@@ -0,0 +1,168 @@
++--[[
++	att_classic_busy — a whole Classic round by a team that does everything there is: two in THE SIGNAL's circle, two at the
++	generator's cord, the nests shot, and every few seconds somebody nails a doorway of the map shut, in the middle of the
++	horde. `players=4 difficulty=Hard map= help=0`: without the helping hand the round may end sooner, and then
++	it has to end by itself.
++]]
++
++return {
++	seconds = 1500,
++	config = { studio = true },
++	run = function(S)
++		local bots, checks = S.use("bots"), S.use("checks")
++		local Attributes = S.lib("Net/Attributes")
++		local Openings = S.lib("Util/Openings")
++		local GA, PA = Attributes.Game, Attributes.Player
++		local G, W = S.G, S.world()
++		local T = G.core.T
++		local Vector3, CFrame, new = T.Vector3, T.CFrame, G.core.I.Instance.new
++		local jobs, boards = S.service("JobService"), S.service("BoardService")
++		local infected = S.service("InfectedService")
++		local tags = G.game:GetService("CollectionService")
++		local helps = S.opt("help", 1) == 1
++		local places = {}
++		local tallied = { Signal = 0, Power = 0, Nest = 0 }
++		local nailed, most, on, best = 0, 0, "", 0
++		local nailer = nil :: any
++		local nextNail, stop, watch = 0, nil :: any, nil :: any
++
++		local function scan(home: any)
++			local seen: { [any]: boolean } = {}
++			local ray, box = G.W.ray, G.W.overlapBox
++			G.W.ray = function(a, b, params, d)
++				seen[params] = true
++				return ray(a, b, params, d)
++			end
++			G.W.overlapBox = function(a, b, params, d)
++				seen[params] = true
++				return box(a, b, params, d)
++			end
++			G.N.search(home, home + Vector3.new(30, 0, 30))
++			G.W.ray, G.W.overlapBox = ray, box
++			for params in seen do
++				params.FilterDescendantsInstances = { W.FL_Classic.Boards }
++			end
++			local probe = new("Part")
++			probe.Size = Vector3.new(2, 2, 1)
++			for x = -200, 200, 8 do
++				for z = -200, 200, 8 do
++					for turn = 0, 1 do
++						probe.CFrame = CFrame.new(home.X + x, home.Y, home.Z + z)
++							* CFrame.Angles(0, math.rad(turn * 90), 0)
++						if Openings.at(probe, nil) then
++							table.insert(places, probe.CFrame)
++						end
++					end
++				end
++			end
++			S.log("%d places to nail from", #places)
++		end
++
++		local function look(clients)
++			most = math.max(most, boards:count())
++			local id = S.attr(GA.JobId) or ""
++			if jobs:isOn() then
++				if on == "" then
++					on, best = id, 0
++				end
++				best = math.max(best, S.attr(GA.JobCount) or 0)
++				if id == "Signal" then
++					local goal = tags:GetTagged(Attributes.JobGoalTag)[1]
++					for index = 1, math.min(#clients, 2) do
++						local c = clients[index]
++						if goal and not c.gone and c.root() then
++							c.place(goal.Position + Vector3.new(index * 2 - 3, 0, 0))
++						end
++					end
++				elseif id == "Power" then
++					local gen = tags:GetTagged(Attributes.JobStationTag)[1]
++					for index, x in { 0, 3 } do
++						local c = clients[index]
++						if gen and c and not c.gone and c.root() then
++							local at = gen.PrimaryPart.CFrame:PointToWorldSpace(Vector3.new(x, 1, 4))
++							if (c.root().Position - at).Magnitude > 2 then
++								c.place(at)
++							end
++							c.fire("BeginInteract", gen)
++						end
++					end
++				elseif id == "Nest" then
++					for _, body in infected:getAlive() do
++						if infected:isDormant(body) then
++							infected:damage(
++								body,
++								9999,
++								S.lib("Types").newDamageContext({
++									attacker = clients[1].player,
++									damageType = "Bullet",
++									weaponId = "M9",
++								})
++							)
++							break
++						end
++					end
++				end
++			elseif on ~= "" then
++				S.log("%s ended at %d", on, best)
++				tallied[on] = math.max(tallied[on] or 0, best)
++				on = ""
++			end
++			-- The last of the team is the one with the hammer.
++			local c = clients[#clients]
++			if nailer then
++				if S.now() > nailer.till then
++					c.fire("CancelInteract")
++					nailed += if boards:count() > nailer.had then 1 else 0
++					nailer = nil
++				elseif c.root() then
++					c.body():PivotTo(nailer.at)
++					c.fire("BeginInteract", c.body())
++				end
++			elseif S.now() > nextNail and #places > 0 and c.root() and c.state() == "Healthy" then
++				nextNail = S.now() + 12
++				nailer = { at = places[math.random(#places)], till = S.now() + 3.5, had = boards:count() }
++				c.player:SetAttribute(PA.Boards, 2)
++			end
++		end
++
++		local out = bots.playRound({
++			map = S.opt("map", "Zombieville"),
++			players = S.opt("players", 4),
++			difficulty = S.opt("difficulty", nil),
++			skill = S.opt("skill", 0.6),
++			limit = 1300,
++			started = function(team)
++				scan(team.clients[1].root().Position)
++				watch = checks.watch(team.clients)
++				stop = if helps then checks.help(team.clients) else function() end
++			end,
++			every = look,
++		})
++		stop()
++		watch.stop()
++		S.log(
++			"%s in wave %d after %.1f min, up to %d infected; %d sets nailed, up to %d at once; signal %d, power %d, nest %d",
++			out.outcome,
++			out.wave,
++			out.minutes,
++			out.most,
++			nailed,
++			most,
++			tallied.Signal,
++			tallied.Power,
++			tallied.Nest
++		)
++		if helps then
++			S.expect(out.won and watch.waves == 15, "the round ended as %s in wave %d", out.outcome, out.wave)
++			S.expect(out.minutes > 14.5 and out.minutes < 16, "the round took %.1f minutes", out.minutes)
++		end
++		S.expect(most <= Openings.most(), "%d sets at once", most)
++		S.wait(20)
++		S.expect(boards:count() == 0 and #tags:GetTagged(Attributes.BoardsTag) == 0, "boards after the round")
++		S.expect(W:FindFirstChild("FL_Jobs") == nil, "a job after the round")
++		for _, player in out.clients do
++			S.expect((player.get("Player", "Boards") or 0) == 0, "%s still carries boards", player.name)
++		end
++		bots.stop(out.team)
++	end,
++}
+diff --git a/tests/rig/scenarios/att_classic_cost.luau b/tests/rig/scenarios/att_classic_cost.luau
+new file mode 100644
+index 0000000..6759673
+--- /dev/null
++++ b/tests/rig/scenarios/att_classic_cost.luau
+@@ -0,0 +1,137 @@
++--[[
++	att_classic_cost — what a second costs the server with sixty Commons alive and four survivors on the map: rays, casts,
++	boxes and paths, and how many instances there are. `boards=1` puts a set into as many doorways as the team may have,
++	`job=Power` or `Signal` has one on. Runs on an older tree as well (without both), to compare. `again=3` measures so
++	many times, with the horde made anew each time: it must not grow.
++]]
++
++return {
++	seconds = 1200,
++	config = { studio = true },
++	run = function(S)
++		local checks = S.use("checks")
++		local Attributes = S.lib("Net/Attributes")
++		local W, G = S.world(), S.G
++		local T = G.core.T
++		local Vector3, CFrame, new = T.Vector3, T.CFrame, G.core.I.Instance.new
++		local infected = S.service("InfectedService")
++		local clients = S.round({ map = S.opt("map", "Zombieville"), players = 4 })
++		S.ready(clients)
++		S.till(function()
++			return S.attr(Attributes.Game.WavePhase) == "Active"
++		end, 90, "the first wave")
++		S.expect(checks.switch("Calm:on"))
++		S.expect(checks.switch("God:on"))
++		S.wait(1)
++		local ana = clients[1]
++		local home = ana.root().Position
++
++		if S.opt("boards", 0) == 1 then
++			local Openings = S.lib("Util/Openings")
++			local boards = S.service("BoardService")
++			local ray, box = G.W.ray, G.W.overlapBox
++			local seen: { [any]: boolean } = {}
++			G.W.ray = function(a, b, params, d)
++				seen[params] = true
++				return ray(a, b, params, d)
++			end
++			G.W.overlapBox = function(a, b, params, d)
++				seen[params] = true
++				return box(a, b, params, d)
++			end
++			G.N.search(home, home + Vector3.new(30, 0, 30))
++			G.W.ray, G.W.overlapBox = ray, box
++			for params in seen do
++				params.FilterDescendantsInstances = { W.FL_Classic.Boards }
++			end
++			local probe = new("Part")
++			probe.Size = Vector3.new(2, 2, 1)
++			for x = -120, 120, 8 do
++				for z = -120, 120, 8 do
++					for turn = 0, 1 do
++						if boards:count() >= Openings.most() then
++							break
++						end
++						probe.CFrame = CFrame.new(home.X + x, home.Y, home.Z + z)
++							* CFrame.Angles(0, math.rad(turn * 90), 0)
++						if Openings.at(probe, nil) then
++							ana.player:SetAttribute(Attributes.Player.Boards, 2)
++							ana.body():PivotTo(probe.CFrame)
++							ana.root().AssemblyLinearVelocity = Vector3.new(0, 0, 0)
++							S.wait(0.3)
++							ana.fire("BeginInteract", ana.body())
++							S.wait(2.6)
++							ana.fire("CancelInteract")
++							S.wait(0.8)
++						end
++					end
++				end
++			end
++			S.log("%d sets are up", boards:count())
++			ana.place(home)
++		end
++		local job = S.opt("job", nil)
++		if job then
++			S.expect(checks.switch("Job:" .. job))
++			S.wait(2)
++		end
++
++		local count = { ray = 0, box = 0, path = 0 }
++		local ray, box = G.W.ray, G.W.overlapBox
++		G.W.ray = function(...)
++			count.ray += 1
++			return ray(...)
++		end
++		G.W.overlapBox = function(...)
++			count.box += 1
++			return box(...)
++		end
++		local methods = G.core.A and G.core.A.methods or G.A and G.A.methods
++		local compute = methods and methods.Path.ComputeAsync
++		if compute then
++			methods.Path.ComputeAsync = function(...)
++				count.path += 1
++				return compute(...)
++			end
++		end
++		checks.switch("Calm:off")
++		local spawn, mine = infected.spawn, false
++		infected.spawn = function(...)
++			return if mine then spawn(...) else nil
++		end
++		for _ = 1, S.opt("again", 1) do
++			mine = true
++			for index = 1, 60 do
++				local far = 40 + index % 5 * 8
++				local at = home
++					+ Vector3.new(
++						math.cos(index / 60 * 2 * math.pi) * far,
++						1,
++						math.sin(index / 60 * 2 * math.pi) * far
++					)
++				local body = infected:spawn("Common", at, CFrame.new(at))
++				local brain = body and infected:getBrain(body)
++				if brain then
++					brain:setTarget(clients[index % 4 + 1].body())
++				end
++			end
++			mine = false
++			local up = infected:getCount()
++			S.wait(2)
++			count.ray, count.box, count.path = 0, 0, 0
++			S.wait(20)
++			S.log(
++				"%d, then %d infected: %.0f rays, %.0f boxes, %.1f paths a second, %d instances in Workspace",
++				up,
++				infected:getCount(),
++				count.ray / 20,
++				count.box / 20,
++				count.path / 20,
++				#W:GetDescendants()
++			)
++			infected:despawnAll()
++			S.wait(5)
++			S.log("  and %d instances without them", #W:GetDescendants())
++		end
++	end,
++}
+diff --git a/tests/rig/scenarios/att_classic_doors.luau b/tests/rig/scenarios/att_classic_doors.luau
+new file mode 100644
+index 0000000..2061392
+--- /dev/null
++++ b/tests/rig/scenarios/att_classic_doors.luau
+@@ -0,0 +1,260 @@
++--[[
++	att_classic_doors — doorways of every kind on a floor above the map, and boards in each that takes them: narrow and
++	wide, low and high, with a sill, on a slope, with stairs behind it, with a door in it, two side by side, with somebody
++	in it. Whatever takes boards has to give them back to a pair of empty hands on either side: nobody is ever locked in.
++	What must not take any is said to: with `no = true`.
++]]
++
++return {
++	seconds = 2400,
++	config = { studio = true },
++	run = function(S)
++		local checks = S.use("checks")
++		local Attributes = S.lib("Net/Attributes")
++		local Openings = S.lib("Util/Openings")
++		local PA = Attributes.Player
++		local boards = S.service("BoardService")
++		local W = S.world()
++		local tags = S.G.game:GetService("CollectionService")
++		local T = S.G.core.T
++		local Vector3, CFrame, new = T.Vector3, T.CFrame, S.G.core.I.Instance.new
++		local clients = S.round({ map = S.opt("map", "Zombieville"), players = 2 })
++		local ana, ben = clients[1], clients[2]
++		S.ready(clients)
++		S.till(function()
++			return S.attr(Attributes.Game.WavePhase) == "Active"
++		end, 90, "the first wave")
++		S.expect(checks.switch("Calm:on"))
++		S.expect(checks.switch("God:on"))
++		S.wait(1)
++		local base = ana.root().Position + Vector3.new(0, 180, 0)
++		local made = {}
++		local function part(size: any, at: any, turn: any?): any
++			local one = new("Part")
++			one.Name = "Wall"
++			one.Size = size
++			one.CFrame = CFrame.new(base + at) * (turn or CFrame.new(0, 0, 0))
++			one.Anchored = true
++			one.Parent = W
++			table.insert(made, one)
++			return one
++		end
++		-- Two walls with `wide` between them, and a lintel `high` over the floor.
++		local function door(wide: number, high: number, x: number?, long: number?)
++			local at, side = x or 0, long or 20
++			part(Vector3.new(side, 14, 1), Vector3.new(at - wide / 2 - side / 2, 7, 0))
++			part(Vector3.new(side, 14, 1), Vector3.new(at + wide / 2 + side / 2, 7, 0))
++			part(Vector3.new(wide, 14 - high, 1), Vector3.new(at, (14 + high) / 2, 0))
++		end
++		local function floor()
++			part(Vector3.new(90, 1, 60), Vector3.new(0, -0.5, 0))
++		end
++		local kinds: { any } = {
++			{
++				"2.5 wide",
++				no = true,
++				build = function()
++					floor()
++					door(2.5, 8)
++				end,
++			},
++			{
++				"3 wide",
++				build = function()
++					floor()
++					door(3.2, 8)
++				end,
++			},
++			{
++				"4 wide, 7 high",
++				build = function()
++					floor()
++					door(4, 7)
++				end,
++			},
++			{
++				"10 wide",
++				build = function()
++					floor()
++					door(9.9, 9)
++				end,
++			},
++			{
++				"12 wide",
++				no = true,
++				build = function()
++					floor()
++					door(12, 9)
++				end,
++			},
++			{
++				"5 high",
++				no = true,
++				build = function()
++					floor()
++					door(5, 5)
++				end,
++			},
++			{
++				"a sill",
++				build = function()
++					floor()
++					door(5, 8)
++					part(Vector3.new(5, 0.6, 1), Vector3.new(0, 0.3, 0))
++				end,
++			},
++			{
++				"a step up behind it",
++				build = function()
++					part(Vector3.new(90, 1, 30), Vector3.new(0, -0.5, 15))
++					part(Vector3.new(90, 1, 31), Vector3.new(0, 0.5, -15))
++					door(5, 8)
++				end,
++			},
++			{
++				"a drop of three behind it",
++				build = function()
++					part(Vector3.new(90, 1, 31), Vector3.new(0, -0.5, 15))
++					part(Vector3.new(90, 1, 30), Vector3.new(0, -3.5, -15.5))
++					door(5, 8)
++				end,
++			},
++			{
++				"a slope",
++				build = function()
++					part(Vector3.new(90, 1, 60), Vector3.new(0, -0.5, 0), CFrame.Angles(math.rad(14), 0, 0))
++					door(5, 9)
++				end,
++			},
++			{
++				"a door in it",
++				no = true,
++				build = function()
++					floor()
++					door(5, 8)
++					part(Vector3.new(5, 8, 0.4), Vector3.new(0, 4, 0))
++				end,
++			},
++			{
++				"a door that stands open",
++				build = function()
++					floor()
++					door(5, 8)
++					part(Vector3.new(0.4, 8, 5), Vector3.new(-2.2, 4, -3.2))
++				end,
++			},
++			{
++				"two side by side",
++				build = function()
++					floor()
++					door(4, 8, -2.5, 20)
++					made[#made - 1]:Destroy()
++					part(Vector3.new(1, 14, 1), Vector3.new(0, 7, 0))
++					part(Vector3.new(4, 6, 1), Vector3.new(2.5, 11, 0))
++					part(Vector3.new(20, 14, 1), Vector3.new(14.5, 7, 0))
++				end,
++				x = -2.5,
++			},
++			{
++				"somebody in it",
++				no = true,
++				build = function()
++					floor()
++					door(5, 8)
++				end,
++				body = true,
++			},
++		}
++		local function sets(): { any }
++			return tags:GetTagged(Attributes.BoardsTag)
++		end
++		local function stand(c, x: number, z: number)
++			local down = W:Raycast(base + Vector3.new(x, 5, z), Vector3.new(0, -20, 0))
++			local y = if down then down.Position.Y - base.Y + 3.1 else 3.2
++			local at = base + Vector3.new(x, y, z)
++			c.body():PivotTo(CFrame.lookAt(at, at + Vector3.new(0, 0, if z > 0 then -1 else 1)))
++			c.root().AssemblyLinearVelocity = Vector3.new(0, 0, 0)
++			S.wait(0.35)
++		end
++		for _, kind in kinds do
++			local name, x = kind[1], kind.x or 0
++			kind.build()
++			ana.player:SetAttribute(PA.Boards, 3)
++			ben.player:SetAttribute(PA.Boards, 0)
++			for _, side in { 1, -1 } do
++				if #sets() > 0 then
++					break
++				end
++				stand(ben, 30, 20)
++				if kind.body then
++					ben.place(base + Vector3.new(0, 3, 0))
++				end
++				stand(ana, x, side * 4)
++				local seen, why = Openings.at(ana.root(), ana.player)
++				ana.fire("BeginInteract", ana.body())
++				S.wait(2.7)
++				ana.fire("CancelInteract")
++				S.wait(0.3)
++				S.log(
++					"%-26s from %+d: %s %s, %d sets",
++					name,
++					side,
++					if seen then string.format("%.1f wide", seen.width) else "none",
++					tostring(why or ""),
++					#sets()
++				)
++				S.expect((#sets() > 0) == (seen ~= nil), "%s: the prompt and the server do not agree", name)
++				if kind.no then
++					S.expect(#sets() == 0, "%s takes boards", name)
++				end
++				local set = sets()[1]
++				if set then
++					for _, plank in set:GetChildren() do
++						if plank.Name == "Plank" then
++							local off = plank.Position - base
++							S.expect(
++								math.abs(off.Z) < 1
++									and math.abs(off.X - x) < 0.4
++									and off.Y > -0.2
++									and off.Y < 7,
++								"%s: a plank hangs at %s",
++								name,
++								tostring(off)
++							)
++						end
++					end
++					-- Empty hands, from both sides, near and an arm further. Each has to be offered it.
++					for _, z in { 2.2, 5, -2.2, -5 } do
++						stand(ben, x, z)
++						S.expect(
++							Openings.reaches(set, ben.root().Position, "Down"),
++							"%s: it cannot be taken down from %.1f",
++							name,
++							z
++						)
++					end
++					stand(ben, x, -side * 4)
++					ben.fire("BeginInteract", set)
++					S.wait(1.4)
++					ben.fire("CancelInteract")
++					S.wait(0.2)
++					S.expect(set.Parent == nil, "%s: whoever is behind it is locked in", name)
++				end
++			end
++			if not kind.no then
++				S.expect((ben.get("Player", "Boards") or 0) >= 1, "%s: nobody could nail anything up", name)
++			end
++			for _, set in sets() do
++				boards:smash(set:FindFirstChild("Plank"))
++			end
++			if #sets() > 0 then
++				S.wait(4)
++			end
++			for _, one in made do
++				one:Destroy()
++			end
++			table.clear(made)
++			S.wait(0.2)
++		end
++	end,
++}
+diff --git a/tests/rig/scenarios/att_classic_end.luau b/tests/rig/scenarios/att_classic_end.luau
+new file mode 100644
+index 0000000..b0a2f6e
+--- /dev/null
++++ b/tests/rig/scenarios/att_classic_end.luau
+@@ -0,0 +1,325 @@
++--[[
++	att_classic_end — everything of a Classic round on at once, and then it is over: a job, boards in doorways and on
++	backs, the golden gun on the floor and in a hand, a random event. Whatever way it ends, nothing of it is left, the
++	poster is told how many jobs were done, and the next round begins with none of it.
++	`how=win|wipe|leave|quit|down` (quit: the line drops, for both in the same moment; down: both are on the floor, in the
++	circle), `done=1` the job is done first and its drop is on the way, `job=Signal|Power|Nest`, `event=` one of EventConfig's ids or none, `map=`, `next=1` for a
++	second round after it, `mode=` for one in another mode, which shows and does none of it.
++]]
++
++return {
++	seconds = 1500,
++	config = { studio = true },
++	run = function(S)
++		local checks = S.use("checks")
++		local Attributes = S.lib("Net/Attributes")
++		local Openings = S.lib("Util/Openings")
++		local GA, PA = Attributes.Game, Attributes.Player
++		local W = S.world()
++		local game = S.G.game
++		local tags = game:GetService("CollectionService")
++		local lighting = game:GetService("Lighting")
++		local T = S.G.core.T
++		local Vector3, CFrame = T.Vector3, T.CFrame
++		local jobs, boards = S.service("JobService"), S.service("BoardService")
++		local how, job = S.opt("how", "win"), S.opt("job", "Signal")
++		local event, map = S.opt("event", ""), S.opt("map", "Zombieville")
++
++		-- ── what there is of a round, in words ──────────────────────────────
++		local function look(): { [string]: string }
++			local out = {}
++			for _, child in W:GetChildren() do
++				local name = "Workspace." .. child.Name
++				out[name] = tostring((tonumber(out[name]) or 0) + 1 + #child:GetDescendants())
++			end
++			for name, value in W:GetAttributes() do
++				out["@" .. name] = tostring(value)
++			end
++			for _, tag in
++				{
++					"BoardsTag",
++					"BoardStackTag",
++					"NoBoardsTag",
++					"JobGoalTag",
++					"JobStationTag",
++					"GunBenchTag",
++					"PickupTag",
++				}
++			do
++				out["#" .. tag] = tostring(#tags:GetTagged(Attributes[tag]))
++			end
++			out["#wood"] = tostring(#tags:GetTagged(S.lib("Config/BarricadeConfig").Tag))
++			for _, name in
++				{ "ClockTime", "Brightness", "FogEnd", "ExposureCompensation", "Ambient", "OutdoorAmbient" }
++			do
++				out["Lighting." .. name] = tostring(lighting[name])
++			end
++			return out
++		end
++		local function differs(a, b, skip: { [string]: boolean }): number
++			local n = 0
++			for name, value in a do
++				if b[name] ~= value and not skip[name] then
++					n += 1
++					S.log("  %s was %s and is %s", name, value, tostring(b[name]))
++				end
++			end
++			for name, value in b do
++				if a[name] == nil and not skip[name] then
++					n += 1
++					S.log("  %s is new: %s", name, value)
++				end
++			end
++			return n
++		end
++
++		local clients = S.round({ map = map, players = 2, difficulty = S.opt("difficulty", nil) })
++		local ana, ben = clients[1], clients[2]
++		S.ready(clients)
++		S.till(function()
++			return S.attr(GA.WavePhase) == "Active"
++		end, 90, "the first wave")
++		S.expect(checks.switch("Calm:on"))
++		S.expect(checks.switch("God:on"))
++		S.wait(2)
++
++		-- ── all of it ───────────────────────────────────────────────────────
++		local root = S.service("MapService"):getCurrentRoot()
++		local home = ana.root().Position
++		local spots = {}
++		local new = S.G.core.I.Instance.new
++		local probe = new("Part")
++		probe.Size = Vector3.new(2, 2, 1)
++		for x = -120, 120, 8 do
++			for z = -120, 120, 8 do
++				if #spots >= 3 then
++					break
++				end
++				local down = T.RaycastParams.new()
++				down.RespectCanCollide = true
++				local hit =
++					W:Raycast(Vector3.new(home.X + x, home.Y + 4, home.Z + z), Vector3.new(0, -20, 0), down)
++				if hit and hit.Normal.Y > 0.9 then
++					for turn = 0, 3 do
++						probe.CFrame = CFrame.new(hit.Position + Vector3.new(0, 3.1, 0))
++							* CFrame.Angles(0, math.rad(turn * 90), 0)
++						local opening = Openings.at(probe, nil)
++						local free = opening ~= nil
++						for _, spot in spots do
++							if (spot.at.Position - hit.Position).Magnitude < 16 then
++								free = false
++							end
++						end
++						if free then
++							table.insert(spots, { at = probe.CFrame, opening = opening })
++							break
++						end
++					end
++				end
++			end
++		end
++		for _, spot in spots do
++			ana.player:SetAttribute(PA.Boards, 2)
++			ana.body():PivotTo(spot.at)
++			ana.root().AssemblyLinearVelocity = Vector3.new(0, 0, 0)
++			S.wait(0.3)
++			ana.fire("BeginInteract", ana.body())
++			S.wait(2.6)
++			ana.fire("CancelInteract")
++			S.wait(0.8)
++		end
++		S.log("%d of %d sets are up", boards:count(), #spots)
++		ben.player:SetAttribute(PA.Boards, 3)
++
++		local ok, said = checks.switch("Gold:here")
++		S.expect(ok, "Gold:here: %s", tostring(said))
++		S.wait(0.5)
++		local gun
++		for _, pickup in tags:GetTagged(Attributes.PickupTag) do
++			if pickup:GetAttribute(Attributes.Pickup.Gold) then
++				gun = pickup
++			end
++		end
++		if S.opt("take", 1) == 1 and gun then
++			-- Both at once; one has it.
++			ana.place(gun:GetPivot().Position + Vector3.new(0, 0, 2))
++			ben.place(gun:GetPivot().Position + Vector3.new(0, 0, -2))
++			S.wait(0.3)
++			ana.fire("BeginInteract", gun)
++			ben.fire("BeginInteract", gun)
++			S.wait(0.5)
++			S.expect(gun.Parent == nil, "the golden gun still lies there")
++			S.expect(checks.switch("Gold") ~= nil)
++		end
++
++		ok, said = checks.switch("Job:" .. job)
++		S.expect(ok, "Job:%s: %s", job, tostring(said))
++		S.wait(2)
++		if event ~= "" then
++			ok, said = checks.event(event)
++			S.log("%s: %s", event, tostring(said))
++			S.wait(3)
++		end
++		if job == "Signal" then
++			local goal = tags:GetTagged(Attributes.JobGoalTag)[1]
++			if goal then
++				ana.place(goal.Position)
++				S.wait(5)
++				if S.opt("done", 0) == 1 then
++					S.till(function()
++						return not jobs:isOn()
++					end, 40, "the signal is through")
++					S.wait(S.opt("after", 1))
++				end
++				S.expect(
++					(S.attr(GA.JobCount) or 0) > 2,
++					"the count goes up (%s)",
++					tostring(S.attr(GA.JobCount))
++				)
++			end
++		elseif job == "Power" then
++			local gen = tags:GetTagged(Attributes.JobStationTag)[1]
++			if gen then
++				ana.place(gen.PrimaryPart.CFrame:PointToWorldSpace(Vector3.new(0, 1, 4)))
++				ben.place(gen.PrimaryPart.CFrame:PointToWorldSpace(Vector3.new(2, 1, 4)))
++				S.wait(1)
++				ana.fire("BeginInteract", gen)
++				ben.fire("BeginInteract", gen)
++				S.wait(2)
++			end
++		end
++		local asked = jobs:tally().asked
++		S.expect(asked == 1, "%d jobs were asked for", asked)
++
++		-- A mapper's own mark, on a wall that belongs to the map.
++		local wall = new("Part")
++		wall.Name = "Mapper's Wall"
++		wall.Anchored = true
++		wall.Position = home + Vector3.new(0, 90, 0)
++		wall.Parent = root
++		wall:AddTag(Attributes.NoBoardsTag)
++
++		-- ── and it is over ──────────────────────────────────────────────────
++		if how == "leave" then
++			for _, c in clients do
++				c.fire("LeaveMatch")
++			end
++		elseif how == "quit" then
++			for _, c in clients do
++				S.leave(c)
++			end
++		elseif how == "down" then
++			S.expect(checks.switch("God:off"))
++			ben.place(ana.root().Position + Vector3.new(2, 0, 0))
++			local count = S.attr(GA.JobCount)
++			for _, c in clients do
++				S.service("SurvivorService"):damage(c.player, 500, { damageType = "Test" })
++			end
++			S.wait(3)
++			S.expect(
++				(S.attr(GA.JobCount) or 0) <= (count or 0) + 1,
++				"the count goes up over a team that is down"
++			)
++		else
++			S.expect(checks.switch(if how == "win" then "EndRound:win" else "EndRound:wipe"))
++		end
++		S.till(function()
++			return S.attr(GA.RoundState) ~= "InProgress"
++		end, 40, "the round is over")
++		S.wait(0.5)
++		if how ~= "leave" and how ~= "quit" then
++			local poster = ana.last.RoundEnded and ana.last.RoundEnded[1]
++			S.expect(
++				poster and poster.jobs and poster.jobs.asked == 1,
++				"the poster hears of %s jobs",
++				tostring(poster and poster.jobs and poster.jobs.asked)
++			)
++		end
++		S.expect(boards:count() == 0 and #tags:GetTagged(Attributes.BoardsTag) == 0, "boards are left")
++		S.expect(
++			root.Parent == nil or wall.Parent == root,
++			"the end of a round took a piece of the map with it"
++		)
++		S.expect(#tags:GetTagged(Attributes.JobGoalTag) == 0, "a sign is left")
++		S.expect(#tags:GetTagged(Attributes.JobStationTag) == 0, "the generator is left")
++		local drop = nil
++		for _, thing in W:GetDescendants() do
++			if thing:IsA("BasePart") and thing.Name == "Drop" then
++				drop = thing
++			end
++		end
++		S.expect(drop == nil, "the supply drop outlives its round")
++		S.expect(W:FindFirstChild("FL_Jobs") == nil, "the jobs' folder is left")
++		S.expect((S.attr(GA.JobId) or "") == "", "the counter still reads %s", tostring(S.attr(GA.JobId)))
++		S.expect((S.attr(GA.Stage) or 0) == 0, "it is still part %s", tostring(S.attr(GA.Stage)))
++		for _, c in if how == "quit" then {} else clients do
++			S.expect((c.get("Player", "Boards") or 0) == 0, "%s still carries boards", c.name)
++			S.expect((c.get("Player", "ReviveProgress") or 0) == 0, "%s still holds something", c.name)
++		end
++		wall:Destroy()
++		S.wait(20)
++		if how == "win" then
++			for _, c in clients do
++				c.fire("LeaveMatch")
++			end
++		end
++		S.till(function()
++			return S.attr(GA.RoundState) == "Lobby"
++		end, 90, "the lobby")
++		S.wait(8)
++		local after = look()
++		for name, value in after do
++			if string.find(name, "FL_Job") or string.find(name, "Lighting") or string.find(name, "#") then
++				S.log("  %s = %s", name, value)
++			end
++		end
++		for _, tag in { "BoardStackTag", "JobGoalTag", "JobStationTag", "BoardsTag" } do
++			S.expect(after["#" .. tag] == "0", "%s of %s in the lobby", after["#" .. tag], tag)
++		end
++		if S.opt("next", 0) ~= 1 then
++			return
++		end
++
++		-- ── the next one ────────────────────────────────────────────────────
++		checks.switch("Calm:off")
++		local mode = S.opt("mode", "Classic")
++		if mode == "Versus" and how ~= "quit" then
++			clients = { ana, ben, S.join("Cat"), S.join("Dan") }
++		end
++		clients = S.round({
++			-- After a win the vote is on already, and its map is the next one.
++			map = if how == "win" then nil else map,
++			mode = mode,
++			clients = if how == "quit" then nil else clients,
++			players = 2,
++		})
++		S.wait(1)
++		S.expect((S.attr(GA.JobId) or "") == "", "a job at the start of the next round")
++		S.expect(boards:count() == 0, "boards at the start of the next round")
++		S.ready(clients)
++		if mode ~= "Classic" then
++			S.wait(40)
++			S.expect(S.attr(GA.Mode) == mode, "the round is %s and not %s", tostring(S.attr(GA.Mode)), mode)
++			local now = look()
++			for _, tag in { "BoardStackTag", "JobGoalTag", "JobStationTag", "BoardsTag", "NoBoardsTag" } do
++				S.expect(now["#" .. tag] == "0", "%s of %s in %s", now["#" .. tag], tag, mode)
++			end
++			S.expect(W:FindFirstChild("FL_Jobs") == nil, "%s has a folder for jobs", mode)
++			S.expect((S.attr(GA.Stage) or 0) == 0, "%s is in part %s", mode, tostring(S.attr(GA.Stage)))
++			S.expect((S.attr(GA.JobId) or "") == "", "%s has a job", mode)
++			for _, c in clients do
++				c.player:SetAttribute(PA.Boards, 2)
++				c.fire("BeginInteract", c.body())
++			end
++			S.wait(3)
++			S.expect(boards:count() == 0, "boards in %s", mode)
++			return
++		end
++		S.till(function()
++			return S.attr(GA.WavePhase) == "Active"
++		end, 90, "the next round's first wave")
++		S.wait(8)
++		S.expect(jobs:tally().asked == 0, "the next round counts the last one's jobs")
++		differs(after, look(), {})
++	end,
++}
+diff --git a/tests/rig/scenarios/att_classic_gold.luau b/tests/rig/scenarios/att_classic_gold.luau
+new file mode 100644
+index 0000000..e41adf6
+--- /dev/null
++++ b/tests/rig/scenarios/att_classic_gold.luau
+@@ -0,0 +1,106 @@
++--[[
++	att_classic_gold — the golden gun and who loses it: she has it and her line drops, comes back, dies with it, and the
++	next round. There is one of it at the most at any time, it is nobody's in the profile, and a kill with it pays like
++	any other. `how=die`: she does not leave but dies with it in her hands.
++]]
++
++return {
++	seconds = 900,
++	config = { studio = true },
++	run = function(S)
++		local checks = S.use("checks")
++		local Attributes = S.lib("Net/Attributes")
++		local GA = Attributes.Game
++		local tags = S.G.game:GetService("CollectionService")
++		local clients = S.round({ map = S.opt("map", "Zombieville"), players = 3 })
++		local ana, ben = clients[1], clients[2]
++		S.ready(clients)
++		S.till(function()
++			return S.attr(GA.WavePhase) == "Active"
++		end, 90, "the first wave")
++		S.expect(checks.switch("Calm:on"))
++		S.expect(checks.switch("God:on"))
++		S.wait(1)
++		local function golden(text: any): boolean
++			return typeof(text) == "string" and string.find(text, "Gold", 1, true) ~= nil
++		end
++		-- In hands and on the floor.
++		local function all(): (number, string)
++			local n, where = 0, ""
++			for _, c in clients do
++				if not c.gone then
++					for name, value in c.player:GetAttributes() do
++						if golden(value) then
++							n += 1
++							where ..= string.format(" %s.%s=%s", c.name, name, tostring(value))
++						end
++					end
++				end
++			end
++			for _, pickup in tags:GetTagged(Attributes.PickupTag) do
++				if
++					pickup:IsDescendantOf(S.world()) and golden(pickup:GetAttribute(Attributes.Pickup.Build))
++				then
++					n += 1
++					where ..= " floor"
++				end
++			end
++			return n, where
++		end
++		local ok, said = checks.switch("Gold:here")
++		S.expect(ok, "Gold:here: %s", tostring(said))
++		local gun
++		for _, pickup in tags:GetTagged(Attributes.PickupTag) do
++			if pickup:GetAttribute(Attributes.Pickup.Gold) then
++				gun = pickup
++			end
++		end
++		ana.place(gun:GetPivot().Position + vector.create(2, 0, 0))
++		S.wait(0.3)
++		ana.fire("BeginInteract", gun)
++		S.wait(0.5)
++		local n, where = all()
++		S.log("in hand:%s", where)
++		S.expect(n >= 1, "nobody has it")
++		local had = n
++		if S.opt("how", "leave") == "leave" then
++			S.leave(ana)
++			S.wait(3)
++			n, where = all()
++			S.log("she is gone:%s", where)
++			S.expect(n <= 1, "%d of them while she is gone", n)
++			ana = S.join("Ana")
++			clients[1] = ana
++			S.wait(12)
++			n, where = all()
++			S.log("she is back (%s):%s", tostring(ana.state()), where)
++			S.expect(n <= had, "%d of them after she came back", n)
++		end
++		-- And now she dies with whatever it is.
++		if ana.body() then
++			S.expect(checks.switch("God:off"))
++			for _ = 1, 3 do
++				S.service("SurvivorService"):damage(ana.player, 1000, { damageType = "Test" })
++				S.wait(1)
++			end
++			S.till(function()
++				return ana.state() == "Dead" or ana.state() == "Incapacitated"
++			end, 10, "she is down")
++			S.wait(3)
++			n, where = all()
++			S.log("she is %s:%s", ana.state(), where)
++			S.expect(n <= had, "%d of them after her death", n)
++		end
++		S.expect(checks.switch("EndRound:win"))
++		S.wait(25)
++		n, where = all()
++		S.log("after the round:%s", where)
++		S.till(function()
++			return S.attr(GA.RoundState) == "InProgress" or S.attr(GA.RoundState) == "Starting"
++		end, 200, "the next round")
++		S.wait(5)
++		n, where = all()
++		S.log("in the next round:%s", where)
++		S.expect(n == 0, "it is there in the next round:%s", where)
++	end,
++}
+diff --git a/tests/rig/scenarios/att_classic_hands.luau b/tests/rig/scenarios/att_classic_hands.luau
+new file mode 100644
+index 0000000..9445495
+--- /dev/null
++++ b/tests/rig/scenarios/att_classic_hands.luau
+@@ -0,0 +1,218 @@
++--[[
++	att_classic_hands — several hands at one thing, on a floor above the map: two who nail the same doorway in the same
++	moment, one who takes down what the other nails up, one who leaves with the hammer in his hand, a Tank's blow in the
++	middle of it, a hold spread over two sets, somebody who goes down at it; and four at the generator's cord, of whom
++	one leaves and one walks off.
++]]
++
++return {
++	seconds = 1200,
++	config = { studio = true },
++	run = function(S)
++		local checks = S.use("checks")
++		local Attributes = S.lib("Net/Attributes")
++		local Openings = S.lib("Util/Openings")
++		local PA, WORK = Attributes.Player, Attributes.Work
++		local boards = S.service("BoardService")
++		local W = S.world()
++		local tags = S.G.game:GetService("CollectionService")
++		local T = S.G.core.T
++		local Vector3, CFrame, new = T.Vector3, T.CFrame, S.G.core.I.Instance.new
++		local clients = S.round({ map = S.opt("map", "Clinton"), players = 5 })
++		local ana, ben, cat, dan, eve = clients[1], clients[2], clients[3], clients[4], clients[5]
++		S.ready(clients)
++		S.till(function()
++			return S.attr(Attributes.Game.WavePhase) == "Active"
++		end, 90, "the first wave")
++		S.expect(checks.switch("Calm:on"))
++		S.expect(checks.switch("God:on"))
++		S.wait(1)
++		local base = ana.root().Position + Vector3.new(0, 180, 0)
++		local function part(size: any, at: any): any
++			local made = new("Part")
++			made.Name = "Wall"
++			made.Size = size
++			made.Position = base + at
++			made.Anchored = true
++			made.Parent = W
++			return made
++		end
++		part(Vector3.new(200, 1, 80), Vector3.new(0, -0.5, 0))
++		for _, x in { -40, 0, 40 } do
++			part(Vector3.new(10, 9, 1), Vector3.new(x - 8, 4.5, 0))
++			part(Vector3.new(10, 9, 1), Vector3.new(x + 8, 4.5, 0))
++		end
++		local function stand(c, x: number, z: number)
++			local at = base + Vector3.new(x, 3.2, z)
++			c.body():PivotTo(CFrame.lookAt(at, at + Vector3.new(0, 0, if z > 0 then -1 else 1)))
++			c.root().AssemblyLinearVelocity = Vector3.new(0, 0, 0)
++		end
++		local function has(c): number
++			return c.get("Player", "Boards") or 0
++		end
++		local function sets(): { any }
++			return tags:GetTagged(Attributes.BoardsTag)
++		end
++		local function holding(c): number
++			return c.get("Player", "ReviveProgress") or 0
++		end
++		local function clean()
++			for _, set in sets() do
++				for _, plank in set:GetChildren() do
++					if plank.Name == "Plank" then
++						boards:smash(plank)
++						break
++					end
++				end
++			end
++			S.wait(4)
++			for _, c in clients do
++				if not c.gone then
++					c.player:SetAttribute(PA.Boards, 0)
++				end
++			end
++			S.expect(#sets() == 0, "%d sets are left after cleaning", #sets())
++		end
++
++		-- ── two hammers, one doorway ────────────────────────────────────────
++		ana.player:SetAttribute(PA.Boards, 2)
++		ben.player:SetAttribute(PA.Boards, 2)
++		stand(ana, 0, 3)
++		stand(ben, 0, -3)
++		S.wait(0.4)
++		ana.fire("BeginInteract", ana.body())
++		ben.fire("BeginInteract", ben.body())
++		S.wait(3)
++		ana.fire("CancelInteract")
++		ben.fire("CancelInteract")
++		S.wait(0.5)
++		S.expect(#sets() == 1, "two who nail one doorway put %d sets into it", #sets())
++		S.expect(has(ana) + has(ben) == 3, "and pay %d for it", 4 - has(ana) - has(ben))
++		local set = sets()[1]
++		S.expect(set and Openings.standing(set) == 4, "it is whole")
++		S.expect(holding(ana) == 0 and holding(ben) == 0, "somebody still holds")
++		clean()
++
++		-- ── one nails, one takes down ───────────────────────────────────────
++		ana.player:SetAttribute(PA.Boards, 1)
++		stand(ana, 0, 3)
++		S.wait(0.4)
++		ana.fire("BeginInteract", ana.body())
++		S.wait(2.7)
++		ana.fire("CancelInteract")
++		S.wait(1)
++		set = sets()[1]
++		S.expect(set ~= nil, "a set")
++		if set then
++			-- Ben takes it down; ana, with a new pack on her back, mends it at the same time.
++			S.service("BarricadeService"):damage(set:FindFirstChild("Plank"), 1000)
++			ana.player:SetAttribute(PA.Boards, 1)
++			stand(ben, 0, -3)
++			S.wait(0.3)
++			ana.fire("BeginInteract", set)
++			ben.fire("BeginInteract", set)
++			S.wait(4)
++			ana.fire("CancelInteract")
++			ben.fire("CancelInteract")
++			S.wait(0.5)
++			S.expect(holding(ana) == 0 and holding(ben) == 0, "somebody holds on to what is gone")
++			S.expect(
++				has(ana) + has(ben) + #sets() <= 2,
++				"boards out of nothing: %d, %d and %d up",
++				has(ana),
++				has(ben),
++				#sets()
++			)
++		end
++		clean()
++
++		-- ── the Tank in the middle of it, and somebody who leaves at it ─────
++		ana.player:SetAttribute(PA.Boards, 3)
++		stand(ana, -40, 3)
++		S.wait(0.4)
++		ana.fire("BeginInteract", ana.body())
++		S.wait(1.5)
++		set = sets()[1]
++		S.expect(set ~= nil, "a set in the making")
++		if set then
++			boards:smash(set:FindFirstChild("Plank"))
++		end
++		S.wait(6)
++		S.log(
++			"after the blow: %d sets, %d planks, %d on the back",
++			#sets(),
++			sets()[1] and (Openings.standing(sets()[1])) or 0,
++			has(ana)
++		)
++		ana.fire("CancelInteract")
++		S.wait(1)
++		S.expect(holding(ana) == 0, "ana holds on")
++		clean()
++		eve.player:SetAttribute(PA.Boards, 3)
++		stand(eve, 40, 3)
++		S.wait(0.4)
++		eve.fire("BeginInteract", eve.body())
++		S.wait(1.5)
++		S.leave(eve)
++		S.wait(1)
++		S.expect(#sets() == 1, "what she had up stays up")
++		stand(ben, 40, 3)
++		S.wait(0.3)
++		ben.fire("BeginInteract", sets()[1])
++		S.wait(3)
++		ben.fire("CancelInteract")
++		S.expect(sets()[1] and Openings.standing(sets()[1]) == 4, "and somebody else finishes it")
++		clean()
++
++		-- ── somebody goes down with the hammer in his hand ──────────────────
++		ben.player:SetAttribute(PA.Boards, 2)
++		stand(ben, 0, 3)
++		S.wait(0.4)
++		ben.fire("BeginInteract", ben.body())
++		S.wait(1)
++		S.expect(checks.switch("God:off"))
++		S.service("SurvivorService"):damage(ben.player, 500, { damageType = "Test" })
++		S.wait(0.6)
++		S.log("ben is %s with %d", ben.state(), has(ben))
++		S.expect(holding(ben) == 0, "he nails lying down")
++		S.expect(checks.switch("God:on"))
++		S.service("SurvivorService"):revive(ben.player, nil)
++		S.wait(1)
++		clean()
++
++		-- ── four at the cord ────────────────────────────────────────────────
++		local gen = tags:GetTagged(Attributes.JobStationTag)[1]
++		S.expect(gen ~= nil, "no generator")
++		if not gen then
++			return
++		end
++		local places = { { 0, 4 }, { 1.5, 4 }, { -1.5, 4 }, { 3, 4 } }
++		for i, c in { ana, ben, cat, dan } do
++			c.place(gen.PrimaryPart.CFrame:PointToWorldSpace(Vector3.new(places[i][1], 1, places[i][2])))
++		end
++		S.wait(0.5)
++		local ok, said = checks.switch("Job:Power")
++		S.expect(ok, "Job:Power: %s", tostring(said))
++		S.till(function()
++			return gen:GetAttribute(WORK.Verb) ~= nil
++		end, 5, "it dies")
++		for _, c in { ana, ben, cat, dan } do
++			c.fire("BeginInteract", gen)
++		end
++		S.wait(1.2)
++		S.leave(dan)
++		cat.place(gen.PrimaryPart.CFrame:PointToWorldSpace(Vector3.new(0, 1, 40)))
++		local from = S.now()
++		S.till(function()
++			return gen:GetAttribute(WORK.Verb) == nil
++		end, 9, "the two that are left start it")
++		S.log("it runs after %.1f s more", S.now() - from)
++		S.wait(1)
++		for _, c in { ana, ben, cat } do
++			S.expect(holding(c) == 0, "%s still pulls", c.name)
++			c.fire("CancelInteract")
++		end
++		S.wait(3)
++		S.expect(S.attr(Attributes.Game.JobId) == "", "the job is off the counter")
++	end,
++}
+diff --git a/tests/rig/scenarios/att_classic_kinds.luau b/tests/rig/scenarios/att_classic_kinds.luau
+new file mode 100644
+index 0000000..4650c3d
+--- /dev/null
++++ b/tests/rig/scenarios/att_classic_kinds.luau
+@@ -0,0 +1,172 @@
++--[[
++	att_classic_kinds — a room above the map with one door, boards across it, somebody in there, and one infected of
++	every kind outside: each must come through or do its harm in there, or the boards would be a wall. `kinds=Hunter,Boomer`,
++	`seconds=`, `trace=1`.
++
++	In the rig a way does not know that one can pass through a plank, so the paths are searched as if they were not there
++	(as in boards_horde).
++]]
++
++return {
++	seconds = 3000,
++	config = { studio = true },
++	run = function(S)
++		local checks = S.use("checks")
++		local Attributes = S.lib("Net/Attributes")
++		local Openings = S.lib("Util/Openings")
++		local Enums = S.lib("Enums")
++		local boards, infected = S.service("BoardService"), S.service("InfectedService")
++		local PA = Attributes.Player
++		local W, G = S.world(), S.G
++		local T = G.core.T
++		local Vector3, CFrame, new = T.Vector3, T.CFrame, G.core.I.Instance.new
++		local clients = S.round({ map = S.opt("map", "Zombieville"), players = 2 })
++		local ana, ben = clients[1], clients[2]
++		S.ready(clients)
++		S.till(function()
++			return S.attr(Attributes.Game.WavePhase) == "Active"
++		end, 90, "the first wave")
++		S.expect(checks.switch("Calm:on"))
++		S.wait(1)
++
++		local ray, box = G.W.ray, G.W.overlapBox
++		local seen: { [any]: boolean } = {}
++		G.W.ray = function(a, b, params, d)
++			seen[params] = true
++			return ray(a, b, params, d)
++		end
++		G.W.overlapBox = function(a, b, params, d)
++			seen[params] = true
++			return box(a, b, params, d)
++		end
++		local start = ana.root().Position
++		G.N.search(start, start + Vector3.new(30, 0, 30))
++		G.W.ray, G.W.overlapBox = ray, box
++		for params in seen do
++			params.FilterDescendantsInstances = { W.FL_Classic.Boards }
++		end
++
++		checks.switch("Calm:off")
++		local spawn, mine = infected.spawn, false
++		infected.spawn = function(...)
++			return if mine then spawn(...) else nil
++		end
++		local base = start + Vector3.new(0, 170, 0)
++		local function part(size: any, at: any)
++			local one = new("Part")
++			one.Name = "Wall"
++			one.Size = size
++			one.Position = base + at
++			one.Anchored = true
++			one.Parent = W
++		end
++		local wide = S.opt("wide", 6)
++		part(Vector3.new(90, 1, 90), Vector3.new(0, -0.5, 0))
++		part(Vector3.new(15 - wide / 2, 12, 1), Vector3.new(-(15 + wide / 2) / 2, 6, 0))
++		part(Vector3.new(15 - wide / 2, 12, 1), Vector3.new((15 + wide / 2) / 2, 6, 0))
++		part(Vector3.new(1, 12, 20), Vector3.new(-15, 6, 10))
++		part(Vector3.new(1, 12, 20), Vector3.new(15, 6, 10))
++		part(Vector3.new(30, 12, 1), Vector3.new(0, 6, 20))
++		part(Vector3.new(30, 1, 20), Vector3.new(0, 12.5, 10))
++		-- The lintel: over the boards there is a gap as in any door, and none to jump through.
++		part(Vector3.new(wide, 12 - S.opt("high", 7), 1), Vector3.new(0, (12 + S.opt("high", 7)) / 2, 0))
++		for _, side in { -1, 1 } do
++			part(Vector3.new(1, 12, 90), Vector3.new(side * 45, 6, 0))
++			part(Vector3.new(90, 12, 1), Vector3.new(0, 6, side * 45))
++		end
++		ben.place(base + Vector3.new(-8, 3, 14))
++
++		local kinds = {}
++		local only = S.opt("kinds", nil)
++		for _, kind in Enums.Infected do
++			if not only or string.find("," .. tostring(only) .. ",", "," .. kind .. ",", 1, true) then
++				table.insert(kinds, kind)
++			end
++		end
++		table.sort(kinds)
++		local seconds = S.opt("seconds", 100)
++		for _, kind in kinds do
++			ana.player:SetAttribute(PA.Boards, 1)
++			local at = base + Vector3.new(0, 3.2, 4)
++			ana.body():PivotTo(CFrame.lookAt(at, at + Vector3.new(0, 0, -1)))
++			ana.root().AssemblyLinearVelocity = Vector3.new(0, 0, 0)
++			S.wait(0.4)
++			ana.fire("BeginInteract", ana.body())
++			S.wait(2.7)
++			ana.fire("CancelInteract")
++			S.wait(4)
++			S.expect(boards:count() == 1, "%s: the door has %d sets of boards", kind, boards:count())
++			local set = G.game:GetService("CollectionService"):GetTagged(Attributes.BoardsTag)[1]
++			ana.place(base + Vector3.new(S.opt("x", 0), 3, 9))
++			S.wait(0.3)
++			for _, c in clients do
++				c.player:SetAttribute(PA.Health, 100)
++			end
++			mine = true
++			local frame = CFrame.new(base + Vector3.new(1, 3.5, -14))
++			local ok, body = pcall(infected.spawn, infected, kind, frame.Position, frame)
++			mine = false
++			local brain = body and infected:getBrain(body)
++			if brain and brain.setTarget then
++				brain:setTarget(ana.body())
++			end
++			S.expect(ok and body ~= nil, "no %s could be made: %s", kind, tostring(body))
++			local began, first, what = S.now(), nil, nil
++			while ok and body and S.now() - began < seconds and not what do
++				S.wait(0.2)
++				if set and Openings.standing(set) < 4 and not first then
++					first = S.now() - began
++				end
++				for _, c in clients do
++					if (c.get("Player", "Health") or 100) < 100 or c.state() ~= "Healthy" then
++						what = "it has hurt " .. c.name
++					end
++				end
++				local root = body.Parent and body.PrimaryPart
++				if not root then
++					what = what or "it is dead"
++				elseif
++					root.Position.Z - base.Z > 1.5
++					and root.Position.Z - base.Z < 19
++					and math.abs(root.Position.X - base.X) < 14
++				then
++					what = what or "it is through"
++				end
++				if S.opt("trace", nil) and (S.now() - began) % S.opt("trace", 5) < 0.2 and root then
++					S.log("   %s at %s", kind, tostring(root.Position - base))
++				end
++			end
++			S.log(
++				"%-16s %-20s after %5.1f s; first plank after %s, %s planks left",
++				kind,
++				what or "NOTHING",
++				S.now() - began,
++				if first then string.format("%.1f", first) else "-",
++				set and set.Parent and tostring((Openings.standing(set))) or "0"
++			)
++			-- A Spitter's place is outside, and two of them are too big for any door.
++			local stays = kind == "Spitter" or kind == "Metallic" or kind == "BacteriaMonster"
++			S.expect(what ~= nil or stays, "a %s is kept out for good by one set of boards", kind)
++			infected:despawnAll()
++			for _, c in clients do
++				if c.state() == "Dead" then
++					S.service("SurvivorService"):spawnSurvivor(c.player)
++				elseif c.state() ~= "Healthy" then
++					S.service("SurvivorService"):revive(c.player, nil)
++				end
++				S.wait(0.2)
++				S.service("SurvivorService"):heal(c.player, 100, false, nil)
++			end
++			ben.place(base + Vector3.new(-8, 3, 14))
++			if set and set.Parent then
++				for _, plank in set:GetChildren() do
++					if plank.Name == "Plank" then
++						boards:smash(plank)
++						break
++					end
++				end
++			end
++			S.wait(6)
++		end
++	end,
++}
+diff --git a/tests/rig/scenarios/att_classic_long.luau b/tests/rig/scenarios/att_classic_long.luau
+new file mode 100644
+index 0000000..8051a41
+--- /dev/null
++++ b/tests/rig/scenarios/att_classic_long.luau
+@@ -0,0 +1,132 @@
++--[[
++	att_classic_long — a server that lives long: the same short round over and over, each with boards, a job, the golden gun
++	and thirty Commons, ended by a switch. Nothing may cost more in the last than in the second: instances in the lobby,
++	rays, boxes, and the calls of Heartbeat's listeners. `rounds=6`.
++]]
++
++return {
++	seconds = 3000,
++	config = { studio = true },
++	run = function(S)
++		local checks = S.use("checks")
++		local Attributes = S.lib("Net/Attributes")
++		local GA, PA = Attributes.Game, Attributes.Player
++		local W, G = S.world(), S.G
++		local T = G.core.T
++		local Vector3, CFrame, new = T.Vector3, T.CFrame, G.core.I.Instance.new
++		local tags = G.game:GetService("CollectionService")
++		local infected = S.service("InfectedService")
++		local spawn, mine = infected.spawn, false
++		infected.spawn = function(...)
++			return if mine then spawn(...) else nil
++		end
++		local count = { ray = 0, box = 0 }
++		local ray, box = G.W.ray, G.W.overlapBox
++		G.W.ray = function(...)
++			count.ray += 1
++			return ray(...)
++		end
++		G.W.overlapBox = function(...)
++			count.box += 1
++			return box(...)
++		end
++		local jobs = { "Signal", "Power" }
++		local rows = {}
++		local clients = nil
++		for turn = 1, S.opt("rounds", 6) do
++			clients = S.round({ map = S.opt("map", "Zombieville"), players = 2, clients = clients })
++			S.ready(clients)
++			S.till(function()
++				return S.attr(GA.WavePhase) == "Active"
++			end, 90, "the first wave")
++			S.expect(checks.switch("God:on"))
++			local ana = clients[1]
++			S.wait(1)
++			local base = ana.root().Position + Vector3.new(0, 180, 0)
++			local made = {}
++			for _, one in { { 60, 1, 60, 0, -0.5, 0 }, { 10, 9, 1, -7.5, 4.5, 0 }, { 10, 9, 1, 7.5, 4.5, 0 } } do
++				local part = new("Part")
++				part.Name = "Wall"
++				part.Size = Vector3.new(one[1], one[2], one[3])
++				part.Position = base + Vector3.new(one[4], one[5], one[6])
++				part.Anchored = true
++				part.Parent = W
++				table.insert(made, part)
++			end
++			local home = ana.root().Position
++			ana.player:SetAttribute(PA.Boards, 2)
++			local at = base + Vector3.new(0, 3.2, 4)
++			ana.body():PivotTo(CFrame.lookAt(at, at + Vector3.new(0, 0, -1)))
++			ana.root().AssemblyLinearVelocity = Vector3.new(0, 0, 0)
++			S.wait(0.3)
++			ana.fire("BeginInteract", ana.body())
++			S.wait(2.7)
++			ana.fire("CancelInteract")
++			S.expect(S.service("BoardService"):count() == 1, "round %d: no boards", turn)
++			ana.place(home)
++			checks.switch("Gold:here")
++			S.expect(checks.switch("Job:" .. jobs[turn % 2 + 1]))
++			mine = true
++			for index = 1, 30 do
++				local spot = home + Vector3.new(math.cos(index) * 40, 1, math.sin(index) * 40)
++				infected:spawn("Common", spot, CFrame.new(spot))
++			end
++			mine = false
++			S.wait(1)
++			count.ray, count.box = 0, 0
++			S.wait(10)
++			local row = { ray = count.ray / 10, box = count.box / 10 }
++			S.expect(checks.switch("EndRound:wipe"))
++			S.till(function()
++				return S.attr(GA.RoundState) == "Lobby"
++			end, 90, "the lobby")
++			for _, part in made do
++				part:Destroy()
++			end
++			S.wait(20)
++			count.ray, count.box = 0, 0
++			S.wait(5)
++			collectgarbage()
++			row.things = #G.game:GetDescendants()
++			row.world = #W:GetDescendants()
++			row.idle = count.ray / 5
++			row.kb = gcinfo()
++			S.log(
++				"round %d: %.0f rays and %.0f boxes a second; the lobby after it: %d instances (%d in Workspace), %.1f rays, %d KB",
++				turn,
++				row.ray,
++				row.box,
++				row.things,
++				row.world,
++				row.idle,
++				row.kb
++			)
++			local names = {}
++			for _, thing in W:GetDescendants() do
++				names[thing.Parent.Name .. "/" .. thing.Name] = (
++					names[thing.Parent.Name .. "/" .. thing.Name] or 0
++				) + 1
++			end
++			local before = rows[#rows] and rows[#rows].names
++			for name, n in names do
++				if before and n > (before[name] or 0) then
++					S.log("  more of %s: %d", name, n - (before[name] or 0))
++				end
++			end
++			row.names = names
++			table.insert(rows, row)
++		end
++		local first, last = rows[2], rows[#rows]
++		if first and #rows > 2 then
++			S.expect(last.things <= first.things + 150, "%d instances became %d", first.things, last.things)
++			S.expect(last.ray <= first.ray * 1.5 + 100, "%.0f rays became %.0f", first.ray, last.ray)
++			S.expect(
++				last.idle <= first.idle + 5,
++				"the lobby's rays went from %.0f to %.0f",
++				first.idle,
++				last.idle
++			)
++		end
++		S.expect(#tags:GetTagged(Attributes.BoardsTag) == 0, "boards in the lobby")
++	end,
++}
+diff --git a/tests/rig/scenarios/att_classic_shut.luau b/tests/rig/scenarios/att_classic_shut.luau
+new file mode 100644
+index 0000000..92c9cf8
+--- /dev/null
++++ b/tests/rig/scenarios/att_classic_shut.luau
+@@ -0,0 +1,188 @@
++--[[
++	att_classic_shut — a team that has shut itself in: a house of the scenario's own on the map's open ground, both doors
++	boarded and boarded again as often as they give, for some waves on any difficulty. The horde has to come through,
++	the waves have to go on by their clock, and what does not come through must not stand there for ever.
++
++	`players=`, `difficulty=`, `waves=`, `map=`, `boards=0` for the same without any. The search of the rig looks through
++	the boards, as Roblox does by PathfindingModifier.PassThrough. At the end it says what a second cost: rays, boxes and
++	paths, with so many infected up.
++]]
++
++return {
++	seconds = 2400,
++	config = { studio = true },
++	run = function(S)
++		local checks = S.use("checks")
++		local Attributes = S.lib("Net/Attributes")
++		local GA, PA = Attributes.Game, Attributes.Player
++		local W, G = S.world(), S.G
++		local T = G.core.T
++		local Vector3, CFrame, new = T.Vector3, T.CFrame, G.core.I.Instance.new
++		local infected = S.service("InfectedService")
++		local boards = S.service("BoardService")
++		local tags = G.game:GetService("CollectionService")
++		local clients = S.round({
++			map = S.opt("map", "Clinton"),
++			players = S.opt("players", 8),
++			difficulty = S.opt("difficulty", "Devil"),
++		})
++		S.ready(clients)
++		S.till(function()
++			return S.attr(GA.WavePhase) == "Active"
++		end, 90, "the first wave")
++		local ana, ben = clients[1], clients[2]
++
++		-- ── a way goes through boards ───────────────────────────────────────
++		local ray, box = G.W.ray, G.W.overlapBox
++		do
++			local seen: { [any]: boolean } = {}
++			G.W.ray = function(a, b, params, d)
++				seen[params] = true
++				return ray(a, b, params, d)
++			end
++			G.W.overlapBox = function(a, b, params, d)
++				seen[params] = true
++				return box(a, b, params, d)
++			end
++			local at = ana.root().Position
++			G.N.search(at, at + Vector3.new(30, 0, 30))
++			G.W.ray, G.W.overlapBox = ray, box
++			for params in seen do
++				params.FilterDescendantsInstances = { W.FL_Classic.Boards }
++			end
++		end
++
++		-- ── the house ───────────────────────────────────────────────────────
++		local at = S.module("Events/JobPlaces").find(30, 200, 17)
++		S.expect(at ~= nil, "no room for a house")
++		if not at then
++			return
++		end
++		local function part(size: any, off: any)
++			local one = new("Part")
++			one.Name = "Wall"
++			one.Size = size
++			one.Position = at + off
++			one.Anchored = true
++			one.Parent = W
++		end
++		local R, H = 14, 10
++		for _, side in { -1, 1 } do
++			part(Vector3.new(1, H, R * 2), Vector3.new(side * R, H / 2, 0))
++			for _, half in { -1, 1 } do
++				part(Vector3.new(R - 2.5, H, 1), Vector3.new(half * (R + 2.5) / 2, H / 2, side * R))
++			end
++			part(Vector3.new(5, H - 7, 1), Vector3.new(0, 7 + (H - 7) / 2, side * R))
++		end
++		part(Vector3.new(R * 2, 1, R * 2), Vector3.new(0, H + 0.5, 0))
++		for i, c in clients do
++			c.place(at + Vector3.new((i % 4 - 1.5) * 3, 3, if i > 4 then 4 else -4))
++			-- The first two do the nailing.
++			if i > 2 then
++				c.fight({ fetch = false })
++			end
++		end
++		local with = S.opt("boards", 1) == 1
++
++		-- ── who nails ───────────────────────────────────────────────────────
++		local nailed, on = 0, true
++		local function nailer(c, side: number)
++			G.core.S.task.spawn(function()
++				while on do
++					S.wait(0.5)
++					local near = false
++					for _, set in tags:GetTagged(Attributes.BoardsTag) do
++						if (set:GetPivot().Position - at - Vector3.new(0, 0, side * R)).Magnitude < 6 then
++							near = true
++						end
++					end
++					if not near and c.body() and c.root() then
++						c.player:SetAttribute(PA.Boards, 2)
++						local spot = at + Vector3.new(0, 3.2, side * (R - 4))
++						c.body():PivotTo(CFrame.lookAt(spot, spot + Vector3.new(0, 0, side)))
++						c.root().AssemblyLinearVelocity = Vector3.new(0, 0, 0)
++						S.wait(0.2)
++						local had = boards:count()
++						if S.opt("trace", nil) then
++							local seen, why = S.lib("Util/Openings").at(c.root(), c.player)
++							S.log(
++								"%s: %s, %s, looks %s",
++								c.name,
++								tostring(seen and seen.width),
++								tostring(why),
++								tostring(c.root().CFrame.LookVector)
++							)
++						end
++						c.fire("BeginInteract", c.body())
++						S.wait(2.6)
++						c.fire("CancelInteract")
++						nailed += if boards:count() > had then 1 else 0
++						S.wait(1)
++					end
++				end
++			end)
++		end
++		if with then
++			nailer(ana, 1)
++			nailer(ben, -1)
++		end
++
++		-- ── what it costs ───────────────────────────────────────────────────
++		local watch, stop = checks.watch(clients), checks.help(clients)
++		local count = { ray = 0, box = 0, path = 0 }
++		local overlap, search = G.W.overlapBox, G.N.search
++		G.W.ray = function(...)
++			count.ray += 1
++			return ray(...)
++		end
++		G.W.overlapBox = function(...)
++			count.box += 1
++			return overlap(...)
++		end
++		G.N.search = function(...)
++			count.path += 1
++			return search(...)
++		end
++		local kills, waves = 0, S.opt("waves", 6)
++		infected.died:connect(function(_, _, ctx)
++			kills += if ctx and ctx.attacker then 1 else 0
++		end)
++		local wave, since, most, hurt = 0, 0, 0, 0
++		local up, looks = 0, 0
++		while S.attr(GA.RoundState) == "InProgress" and wave <= waves do
++			S.wait(0.5)
++			local alive = infected:getCount()
++			most = math.max(most, alive)
++			up, looks = up + alive, looks + 1
++			for _, c in clients do
++				if (c.get("Player", "Health") or 100) < 75 then
++					hurt += 1
++				end
++			end
++			if (S.attr(GA.WaveIndex) or 0) ~= wave then
++				S.log(
++					"wave %d took %.0f s: %d kills, %.0f up on average, %d at most, %d sets nailed; a second: %.0f rays, %.0f boxes, %.1f ways",
++					wave,
++					S.now() - since,
++					kills,
++					up / math.max(looks, 1),
++					most,
++					nailed,
++					count.ray / math.max(S.now() - since, 1),
++					count.box / math.max(S.now() - since, 1),
++					count.path / math.max(S.now() - since, 1)
++				)
++				if wave >= 2 then
++					S.expect(kills > 0, "in wave %d nobody came", wave)
++				end
++				wave, since = S.attr(GA.WaveIndex) or 0, S.now()
++				kills, nailed, most, up, looks = 0, 0, 0, 0, 0
++				count.ray, count.box, count.path = 0, 0, 0
++			end
++		end
++		on = false
++		S.log("somebody was hurt %d half seconds", hurt)
++		stop()
++		watch.stop()
++	end,
++}
 diff --git a/tests/rig/scenarios/att_money_exits.luau b/tests/rig/scenarios/att_money_exits.luau
 new file mode 100644
 index 0000000..c120afe
@@ -34062,6 +35853,1304 @@ index 0000000..8929471
 +				"%s has no matchbox now",
 +				c.name
 +			)
++		end
++	end,
++}
+diff --git a/tests/rig/scenarios/att_rounds_chaos.luau b/tests/rig/scenarios/att_rounds_chaos.luau
+new file mode 100644
+index 0000000..293937d
+--- /dev/null
++++ b/tests/rig/scenarios/att_rounds_chaos.luau
+@@ -0,0 +1,461 @@
++--[[
++	att_rounds_chaos — everything that can happen to people in a round, in no order at all: falls, hangs, pins, holds that
++	are begun, broken off and carried away from, Wally taken, thrown and smashed, pauses, LEAVE MATCH, a dropped line and
++	the way back, deaths. Nobody plays; the dice do. What is looked at is what must hold whatever happened before it:
++
++	  the round ends when nobody can get anybody up any more, and never while somebody stands;
++	  nobody is told of a helper who has gone, or keeps half a bar;
++	  nobody stays hanging, held, frozen or without a body;
++	  after the end there is a lobby, and out of it comes the next round.
++
++	    players=3 mode=Classic map=Zombieville minutes=12 seed=1
++]]
++
++return {
++	seconds = 6000,
++	run = function(S)
++		local GA = S.lib("Net/Attributes").Game
++		local minutes, mode = S.opt("minutes", 12), S.opt("mode", "Classic")
++		local size = S.opt("players", 3)
++		math.randomseed(S.opt("seed", 1) * 7919)
++		local names = { "Ana", "Ben", "Cat", "Dan", "Eve", "Fay", "Gil", "Hal" }
++		local people = {} -- name -> client, or nil while they are away
++		local function add(name)
++			local c = S.join(name)
++			people[name] = c
++			c.wants = true
++			return c
++		end
++		for i = 1, size do
++			add(names[i])
++		end
++		local survivors, wally, infected =
++			S.service("SurvivorService"), S.service("WallyService"), S.service("InfectedService")
++		local function roll(n)
++			return math.random(1, n)
++		end
++		local trail = {}
++		local function note(text, ...)
++			table.insert(trail, string.format("%.1f " .. text, S.now(), ...))
++			if #trail > 24 then
++				table.remove(trail, 1)
++			end
++		end
++		local told = {}
++		local function bad(key, format, ...)
++			if not told[key] then
++				told[key] = true
++				S.expect(
++					false,
++					"%s\n      before it: %s",
++					string.format(format, ...),
++					table.concat(trail, "; ")
++				)
++			end
++		end
++		local UP = { Healthy = true, Hurt = true }
++		local function anyOf(fits)
++			local list = {}
++			for _, c in people do
++				if not c.gone and fits(c) then
++					table.insert(list, c)
++				end
++			end
++			return list[#list > 0 and roll(#list) or 1]
++		end
++		local function up(c)
++			return UP[c.state()] and c.root() ~= nil
++		end
++		local function down(c)
++			return (c.state() == "Incapacitated" or c.state() == "LedgeHanging") and c.root() ~= nil
++		end
++
++		local deeds = {
++			{
++				10,
++				function()
++					local c = anyOf(up)
++					if c then
++						note("%s falls", c.name)
++						survivors:incapacitate(c.player, nil)
++					end
++				end,
++			},
++			{
++				5,
++				function()
++					local c = anyOf(up)
++					if c then
++						note("%s hangs", c.name)
++						local at = c.root().CFrame
++						survivors:ledgeHang(c.player, at, at.Position)
++					end
++				end,
++			},
++			{
++				22,
++				function()
++					local c, who = anyOf(up), anyOf(down)
++					if c and who then
++						note("%s helps %s", c.name, who.name)
++						c.place(who.root().Position + vector.create(2.5, -2.5, 0))
++						S.wait(0.15)
++						if who.body() then
++							c.press(who.body())
++						end
++					end
++				end,
++			},
++			{
++				6,
++				function()
++					local c = anyOf(up)
++					if c then
++						note("%s lets go", c.name)
++						c.release()
++					end
++				end,
++			},
++			{
++				4,
++				function()
++					local c = anyOf(up)
++					if c then
++						note("%s is far away", c.name)
++						c.place(c.root().Position + vector.create(roll(60) - 30, 3, roll(60) - 30))
++					end
++				end,
++			},
++			{
++				8,
++				function()
++					local c = anyOf(function(c)
++						return up(c) or down(c)
++					end)
++					if c then
++						local by = infected:getAlive()[1]
++						note("%s is hit by %s", c.name, tostring(by and by:GetAttribute("FL_Kind")))
++						survivors:damage(c.player, 4 + roll(20), { attackerModel = by, damageType = "Claw" })
++					end
++				end,
++			},
++			{
++				5,
++				function()
++					local c = anyOf(up)
++					local kind = ({ "Hunter", "Jockey", "Charger", "Smoker", "Common" })[roll(5)]
++					if c then
++						local by = infected:spawn(kind, c.root().Position + vector.create(5, 0, 5))
++						note("%s has %s on them", c.name, kind)
++						if by and kind ~= "Common" then
++							survivors:setPinned(c.player, by, kind)
++						end
++					end
++				end,
++			},
++			{
++				4,
++				function()
++					for _, body in infected:getAlive() do
++						body:Destroy()
++					end
++					note("the horde is gone")
++				end,
++			},
++			{
++				3,
++				function()
++					local c = anyOf(function(c)
++						return up(c) or down(c)
++					end)
++					if c then
++						note("%s dies", c.name)
++						survivors:kill(c.player, nil)
++					end
++				end,
++			},
++			{
++				5,
++				function()
++					local c = anyOf(function(c)
++						return c.state() == "Dead"
++					end)
++					if c then
++						note("%s is back", c.name)
++						survivors:spawnSurvivor(c.player)
++					end
++				end,
++			},
++			{
++				3,
++				function()
++					local c = anyOf(function()
++						return true
++					end)
++					if c then
++						note("%s pauses", c.name)
++						c.fire("SetPause", true)
++						S.wait(roll(9))
++						c.fire("SetPause", false)
++					end
++				end,
++			},
++			{
++				4,
++				function()
++					local c = anyOf(up)
++					local real = S.G.services.CollectionService:GetTagged("FL_Wally")[1]
++					if c and real then
++						note("%s takes Wally", c.name)
++						c.place(real:GetPivot().Position + vector.create(2, 0, 0))
++						S.wait(0.15)
++						c.press(real)
++					end
++				end,
++			},
++			{
++				2,
++				function()
++					local real = S.G.services.CollectionService:GetTagged("FL_Wally")[1]
++					if real then
++						note("Wally is hit")
++						wally:damage(real, 60)
++					end
++				end,
++			},
++			{
++				3,
++				function()
++					local c = anyOf(function()
++						return true
++					end)
++					if c then
++						note("%s loses the line", c.name)
++						S.leave(c)
++						people[c.name] = nil
++					end
++				end,
++			},
++			{
++				7,
++				function()
++					for i = 1, size do
++						if not people[names[i]] then
++							note("%s joins", names[i])
++							add(names[i])
++							break
++						end
++					end
++				end,
++			},
++			{
++				2,
++				function()
++					local c = anyOf(function(c)
++						return c.attr("FL_LeftMatch") ~= true
++					end)
++					if c then
++						note("%s leaves the match", c.name)
++						c.fire("LeaveMatch")
++						c.wants = false
++					end
++				end,
++			},
++		}
++		local total = 0
++		for _, deed in deeds do
++			total += deed[1]
++		end
++
++		-- ── what must hold ──────────────────────────────────────────────────
++		local since, stood, rounds, over = {}, 0, 0, false
++		local function hold(key, is, seconds, format, ...)
++			if not is then
++				since[key] = nil
++				return
++			end
++			since[key] = since[key] or S.now()
++			if S.now() - since[key] > seconds then
++				bad(key, format, ...)
++			end
++		end
++		local lastState = S.attr(GA.RoundState)
++		S.G.core.S.task.spawn(function()
++			while not over do
++				S.G.core.S.sleep(0.25)
++				local state = S.attr(GA.RoundState)
++				local running = state == "InProgress"
++				local paused = S.attr(GA.Paused) == true
++				local standing, inIt = 0, 0
++				for name, c in people do
++					if c.gone then
++						continue
++					end
++					local at = c.state()
++					if at ~= "Spectating" then
++						inIt += 1
++					end
++					if UP[at] and c.root() then
++						standing += 1
++					end
++					local isDown = at == "Incapacitated" or at == "LedgeHanging"
++					local by = c.get("Player", "HelpedBy") or 0
++					local helper = nil
++					for _, other in people do
++						if other.userId == by and not other.gone then
++							helper = other
++						end
++					end
++					hold(
++						name .. " helped",
++						running and by ~= 0 and by ~= -7000 and (not helper or not UP[helper.state()]),
++						0.6,
++						"%s is helped by %s, who is not there to do it",
++						name,
++						tostring(by)
++					)
++					hold(
++						name .. " wally",
++						not paused and by == -7000,
++						7,
++						"Wally has been at %s for longer than he takes",
++						name
++					)
++					hold(
++						name .. " wally2",
++						by == -7000 and not isDown,
++						0.6,
++						"Wally helps %s, who is %s",
++						name,
++						at
++					)
++					hold(
++						name .. " bar",
++						running
++							and not paused
++							and (c.get("Player", "ReviveProgress") or 0) > 0
++							and by == 0
++							and UP[at] == nil,
++						6,
++						"%s keeps %.2f of a bar and nobody helps",
++						name,
++						c.get("Player", "ReviveProgress") or 0
++					)
++					hold(
++						name .. " body",
++						running and at ~= "Spectating" and at ~= "Dead" and c.body() == nil,
++						30,
++						"%s is %s and has no body",
++						name,
++						at
++					)
++					hold(
++						name .. " stuck",
++						running and not paused and UP[at] ~= nil and c.root() ~= nil and c.root().Anchored,
++						20,
++						"%s is %s and cannot move",
++						name,
++						at
++					)
++					hold(
++						name .. " pinned",
++						running
++							and at == "Pinned"
++							and not (
++								survivors:getPinnedBy(c.player) and survivors:getPinnedBy(c.player).Parent
++							),
++						1,
++						"%s is held by nobody",
++						name
++					)
++					hold(
++						name .. " black",
++						running
++							and c.attr("FL_LeftMatch") ~= true
++							and at == "Spectating"
++							and c.loaded
++							and c.wants
++							and S.attr(GA.WavePhase) == "Breather",
++						25,
++						"%s wants in, it is quiet, and nothing comes",
++						name
++					)
++				end
++				if standing > 0 then
++					stood = S.now()
++				end
++				hold(
++					"wipe",
++					running and not paused and inIt > 0 and not survivors:canTeamRecover(),
++					8,
++					"nobody can help anybody and the round goes on"
++				)
++				hold("lost", running and inIt == 0, 40, "the round goes on with nobody in it")
++				if state ~= lastState then
++					note("(%s)", state)
++					if state == "TeamWipe" then
++						if inIt > 0 and standing > 0 then
++							bad("early" .. rounds, "the round is lost and %d stand", standing)
++						end
++					elseif state == "InProgress" then
++						rounds += 1
++					end
++					lastState = state
++				end
++				hold(
++					"lobby",
++					state == "Lobby" and next(people) ~= nil,
++					150,
++					"no round has come out of the lobby"
++				)
++			end
++		end)
++
++		-- ── and the dice ────────────────────────────────────────────────────
++		local ends = S.now() + minutes * 60
++		while S.now() < ends do
++			local state = S.attr(GA.RoundState)
++			if state ~= "InProgress" then
++				for _, c in people do
++					if not c.gone and c.loaded then
++						c.fire("RequestMode", mode)
++						c.wants = true
++						if roll(3) == 1 then
++							c.fire("CastMapVote", S.opt("map", "Zombieville"))
++							c.fire("CastDifficultyVote", ({ "Easy", "Medium", "Hard", "Devil" })[roll(4)])
++						end
++					end
++				end
++				if roll(25) == 1 then
++					deeds[14][2]()
++				end
++				if roll(8) == 1 or next(people) == nil then
++					deeds[15][2]()
++				end
++				S.wait(2)
++				continue
++			end
++			for _, c in people do
++				if not c.gone and not c.wants and roll(12) == 1 then
++					c.fire("RequestMode", mode)
++					c.wants = true
++				end
++				if not c.gone and roll(6) == 1 then
++					c.fire("SetReady", true)
++				end
++			end
++			local pick = roll(total)
++			for _, deed in deeds do
++				pick -= deed[1]
++				if pick <= 0 then
++					deed[2]()
++					break
++				end
++			end
++			S.wait(roll(12) / 5)
++		end
++		over = true
++		S.log("%d rounds", rounds)
++		S.expect(rounds >= 2, "only %d rounds in %d minutes", rounds, minutes)
++	end,
++}
+diff --git a/tests/rig/scenarios/att_rounds_evening.luau b/tests/rig/scenarios/att_rounds_evening.luau
+new file mode 100644
+index 0000000..efaf6cc
+--- /dev/null
++++ b/tests/rig/scenarios/att_rounds_evening.luau
+@@ -0,0 +1,362 @@
++--[[
++	att_rounds_evening — people come, go, walk out and change their minds at every moment of an evening: before anybody has
++	picked, in each vote, in the countdown, while the map loads, in the film, the prep, a wave, a break, over the results.
++	Rounds are ended early, won or lost, so that there are many of them. Nobody plays.
++
++	  whoever wants a round gets one, whatever the others do, and nobody is put into one they walked out of;
++	  no round goes on with nobody in it, and none begins on top of another;
++	  no screen is told that a map is loading and never that it is there;
++	  everybody in a round has a body, on a floor, and not inside somebody else.
++
++	    players=4 minutes=30 modes=Classic,Campaign map=any seed=1 parties=1
++]]
++
++return {
++	seconds = 9000,
++	run = function(S)
++		local GA = S.lib("Net/Attributes").Game
++		local seed = S.opt("seed", 1)
++		math.randomseed(seed * 104729)
++		local function roll(n)
++			return math.random(1, n)
++		end
++		local names = { "Ana", "Ben", "Cat", "Dan", "Eve", "Fay", "Gil", "Hal" }
++		local size = S.opt("players", 4)
++		local modes = string.split(S.opt("modes", "Classic,Campaign,Versus,EveryMan"), ",")
++		local maps = { "Zombieville", "Clinton", "Crossroads", "Backrooms" }
++		local people, wants, rounds, wavesSeen = {}, {}, 0, 0
++		local round, survivors = S.service("RoundService"), S.service("SurvivorService")
++
++		local trail, told = {}, {}
++		local function note(text, ...)
++			table.insert(trail, string.format("%.1f " .. text, S.now(), ...))
++			if S.opt("list", 0) == 1 then
++				S.log("%s", trail[#trail])
++			end
++			if #trail > 26 then
++				table.remove(trail, 1)
++			end
++		end
++		local function bad(key, format, ...)
++			if not told[key] then
++				told[key] = true
++				S.expect(
++					false,
++					"%s\n      before it: %s",
++					string.format(format, ...),
++					table.concat(trail, "; ")
++				)
++			end
++		end
++		local since = {}
++		local function hold(key, is, seconds, format, ...)
++			if not is then
++				since[key] = nil
++				return
++			end
++			since[key] = since[key] or S.now()
++			if S.now() - since[key] > seconds then
++				bad(key, format, ...)
++			end
++		end
++
++		local function join(name)
++			local c = S.join(name, { load = roll(8) })
++			people[name] = c
++			wants[name] = nil
++			c.on("MapLoading", function(payload)
++				c.map = type(payload) == "table" and payload.phase or nil
++			end)
++			note("%s joins", name)
++			return c
++		end
++		local function some(fits)
++			local list = {}
++			for name, c in people do
++				if not c.gone and c.loaded and (not fits or fits(c, name)) then
++					table.insert(list, c)
++				end
++			end
++			return list[#list > 0 and roll(#list) or 1]
++		end
++		local function act()
++			-- A party that was started has gone to a server of its own.
++			for name, c in table.clone(people) do
++				if c.gone then
++					people[name], wants[name] = nil, nil
++				end
++			end
++			local what = roll(100)
++			local running = S.attr(GA.RoundState) == "InProgress"
++			if S.opt("parties", 0) == 1 and roll(3) == 1 then
++				local c, other = some(), some()
++				if not c then
++					return
++				end
++				local which = roll(10)
++				if which <= 4 then
++					note("%s invites %s", c.name, other.name)
++					c.fire("PartyInvite", other.player.UserId, modes[roll(#modes)])
++				elseif which <= 7 then
++					note("%s says yes", c.name)
++					c.fire("PartyRespond", true)
++				elseif which == 8 then
++					note("%s leaves the party", c.name)
++					c.fire("PartyLeave")
++				elseif which == 9 then
++					c.fire("PartyReady", true)
++				else
++					note("%s starts the party", c.name)
++					c.fire("PartyLaunch")
++				end
++				return
++			end
++			if what <= 14 then
++				for i = 1, size do
++					if not people[names[i]] then
++						join(names[i])
++						return
++					end
++				end
++			elseif what <= 19 then
++				local c = some()
++				if c then
++					note("%s is gone", c.name)
++					people[c.name], wants[c.name] = nil, nil
++					S.leave(c)
++				end
++			elseif what <= (if running then 62 else 60) then
++				local c = some(function(_, name)
++					return not wants[name] or roll(5) == 1
++				end)
++				if c then
++					local mode = if S.attr(GA.RoundState) == "InProgress"
++						then S.attr(GA.Mode)
++						else modes[roll(#modes)]
++					note("%s picks %s", c.name, mode)
++					c.fire("RequestMode", mode)
++					wants[c.name] = mode
++				end
++			elseif what <= 66 then
++				local c = some(function(_, name)
++					return wants[name] ~= nil
++				end)
++				if c then
++					note("%s walks out", c.name)
++					c.fire("LeaveMatch")
++					wants[c.name] = nil
++				end
++			elseif what <= 80 then
++				local c = some()
++				if c then
++					local map = S.opt("map", "any")
++					note("%s votes for a map", c.name)
++					c.fire("CastMapVote", if map == "any" then maps[roll(4)] else map)
++					if S.attr(GA.RoundState) ~= "InProgress" then
++						c.votedAt = S.now()
++					end
++				end
++			elseif what <= 92 then
++				local c = some()
++				if c then
++					note("%s votes on how hard", c.name)
++					c.fire("CastDifficultyVote", ({ "Easy", "Medium", "Hard", "Devil" })[roll(4)])
++				end
++			elseif running then
++				local how = if roll(2) == 1 then "Victory" else "TeamWipe"
++				if S.attr(GA.WavePhase) and roll(3) == 1 then
++					note("the round is ended as %s in %s", how, tostring(S.attr(GA.WavePhase)))
++					round:endRound(how)
++				end
++			end
++		end
++
++		-- ── what must hold ──────────────────────────────────────────────────
++		local over, last = false, S.attr(GA.RoundState)
++		local startedAt = nil
++		S.G.core.S.task.spawn(function()
++			while not over do
++				S.G.core.S.sleep(0.25)
++				local state = S.attr(GA.RoundState)
++				if state ~= last then
++					note("(%s)", state)
++					if state == "Starting" then
++						rounds += 1
++					elseif state == "InProgress" then
++						startedAt = S.now()
++					end
++					last = state
++				end
++				local running = state == "InProgress"
++				local inMatch, asking, here = 0, 0, 0
++				for name, c in people do
++					here += 1
++					local out = c.attr("FL_LeftMatch") == true
++					inMatch += if out then 0 else 1
++					asking += if wants[name] and not out and c.loaded then 1 else 0
++					local at = c.state()
++					hold(
++						name .. " black",
++						c.map ~= nil and c.map ~= "Ready" and state ~= "Starting",
++						45,
++						"%s is told %s about the map and nothing more (%s)",
++						name,
++						tostring(c.map),
++						state
++					)
++					local asked = c.last.DifficultyVoteState and c.last.DifficultyVoteState[1]
++					hold(
++						name .. " card",
++						(running or state == "Starting") and type(asked) == "table" and asked.open == true,
++						2,
++						"the round is on and %s still has the card HOW HARD IS TONIGHT",
++						name
++					)
++					hold(
++						name .. " in",
++						running and c.loaded and out and c.body() ~= nil,
++						3,
++						"%s has walked out and has a body",
++						name
++					)
++					hold(
++						name .. " body",
++						running
++							and not out
++							and c.loaded
++							and at ~= "Spectating"
++							and at ~= "Dead"
++							and c.attr("FL_VersusRole") ~= "Infected"
++							and c.body() == nil,
++						25,
++						"%s is %s in the round and has no body",
++						name,
++						at
++					)
++					hold(
++						name .. " waits",
++						running
++							and S.attr(GA.Mode) ~= "Versus"
++							and S.attr(GA.Mode) ~= "EveryMan"
++							and wants[name] ~= nil
++							and not out
++							and c.loaded
++							and at == "Spectating"
++							and S.attr(GA.WavePhase) == "Breather",
++						14,
++						"%s waits to be let in and it is quiet",
++						name
++					)
++				end
++				hold(
++					"empty",
++					running and here > 0 and inMatch == 0,
++					12,
++					"a round goes on and everybody has walked out"
++				)
++				hold(
++					"alone",
++					state ~= "Lobby" and here == 0,
++					40,
++					"a round (%s) goes on with nobody on the server",
++					state
++				)
++				-- One who wants Classic or Campaign waits for nobody.
++				local alone = 0
++				for name, mode in wants do
++					alone += if (mode == "Classic" or mode == "Campaign")
++							and people[name]
++							and people[name].attr("FL_LeftMatch") ~= true
++						then 1
++						else 0
++				end
++				local against = false
++				for _, mode in wants do
++					against = against or mode == "Versus" or mode == "EveryMan"
++				end
++				hold(
++					"start",
++					state == "Lobby" and alone > 0 and not against,
++					75,
++					"somebody wants a round for %d s and there is none",
++					75
++				)
++				hold("starting", state == "Starting", 150, "the round is starting and starting")
++				if running and startedAt and S.now() - startedAt > 1 then
++					startedAt = nil
++					local list = {}
++					for name, c in people do
++						if
++							c.root()
++							and c.state() ~= "Spectating"
++							and c.attr("FL_VersusRole") ~= "Infected"
++						then
++							for _, other in list do
++								local far = vector.magnitude(
++									(c.root().Position - other.root().Position) * vector.create(1, 0.3, 1)
++								)
++								if far < 1.8 then
++									bad(
++										"inside",
++										"%s and %s stand in each other (%.1f)",
++										name,
++										other.name,
++										far
++									)
++								end
++							end
++							table.insert(list, c)
++						end
++					end
++				end
++			end
++		end)
++
++		join(names[1])
++		local ends = S.now() + S.opt("minutes", 30) * 60
++		while S.now() < ends do
++			act()
++			for _, c in people do
++				if roll(4) == 1 then
++					c.fire("SetReady", true)
++				end
++			end
++			S.wait(roll(20) / 5)
++		end
++		-- And now it is quiet: they all want the same, and get it.
++		note("and now they all want the same")
++		if S.attr(GA.RoundState) == "InProgress" then
++			round:endRound("TeamWipe")
++			S.wait(20)
++		end
++		for name, c in table.clone(people) do
++			people[name] = if c.gone then nil else c
++		end
++		if next(people) == nil then
++			join("Ana")
++		end
++		S.till(function()
++			for _, c in people do
++				if not c.loaded then
++					return false
++				end
++			end
++			return true
++		end, 30, "everybody has loaded")
++		for name, c in people do
++			c.fire("RequestMode", "Classic")
++			wants[name] = "Classic"
++		end
++		S.till(function()
++			for _, c in people do
++				if c.root() == nil or c.state() ~= "Healthy" then
++					return false
++				end
++			end
++			return S.attr(GA.RoundState) == "InProgress"
++		end, 150, "a round for everybody at the end: " .. table.concat(trail, "; "))
++		over = true
++		S.log("%d rounds", rounds)
++		S.expect(rounds >= 3, "only %d rounds", rounds)
++	end,
++}
+diff --git a/tests/rig/scenarios/att_rounds_piles.luau b/tests/rig/scenarios/att_rounds_piles.luau
+new file mode 100644
+index 0000000..78dbefd
+--- /dev/null
++++ b/tests/rig/scenarios/att_rounds_piles.luau
+@@ -0,0 +1,193 @@
++--[[
++	att_rounds_piles — what is left lying about after a round. Six rounds one after the other on one map, with two people
++	who stay and two guests who are new every time, one of whom leaves in the middle; the breaks with jobs, boards and
++	finds in them are jumped to. After each round, back in the lobby, everything is counted: instances by where they are,
++	connections, waiting threads, memory. The first two rounds may add what is made once; after that nothing may grow with
++	every round.
++
++	    rounds=6 mode=Classic map=Zombieville list=1
++]]
++
++return {
++	seconds = 9000,
++	run = function(S)
++		local GA = S.lib("Net/Attributes").Game
++		local mode, map = S.opt("mode", "Classic"), S.opt("map", "Zombieville")
++		local round = S.service("RoundService")
++		local core = S.G.core
++		local Registry = S.lib("Util/Registry")
++
++		local function count()
++			local out = {}
++			local function add(key, n)
++				out[key] = (out[key] or 0) + n
++			end
++			for _, name in
++				{
++					"Workspace",
++					"ReplicatedStorage",
++					"ServerStorage",
++					"Lighting",
++					"ServerScriptService",
++					"Players",
++					"SoundService",
++					"Debris",
++				}
++			do
++				local service = S.G.services[name]
++				for _, child in service:GetChildren() do
++					local list = child:GetDescendants()
++					add(
++						"instances " .. name .. "." .. (if name == "Players" then "(each)" else child.Name),
++						#list + 1
++					)
++				end
++			end
++			-- Connections of everything that stands anywhere, and of the services themselves.
++			local function wires(thing, key)
++				for name, value in thing._p do
++					if type(value) == "table" and rawget(value, "_list") then
++						add("wires " .. key .. "." .. tostring(name), #value._list)
++					end
++				end
++			end
++			for name, service in S.G.services do
++				if type(service) == "table" and rawget(service, "_p") then
++					wires(service, name)
++				end
++			end
++			for _, thing in S.G.services.ReplicatedStorage:GetDescendants() do
++				wires(thing, thing.Name)
++			end
++			for _, thing in S.G.services.Players:GetPlayers() do
++				wires(thing, "a player")
++			end
++			-- What the services show of themselves: how much is in each of their own tables, and who listens.
++			local seen = {}
++			local function deep(value, key, level)
++				if type(value) ~= "table" or seen[value] or rawget(value, "_p") or level > 4 then
++					return
++				end
++				seen[value] = true
++				local n = 0
++				for k, v in value do
++					n += 1
++					if type(v) == "table" and (level < 2 or type(k) == "string") then
++						deep(v, key .. "." .. tostring(k), level + 1)
++					end
++				end
++				add("table " .. key, n)
++			end
++			for _, name in S.names do
++				local service = Registry.find(name)
++				if service then
++					deep(service, name, 0)
++				end
++			end
++			for _ = 1, 40 do
++				gcstep(100000)
++			end
++			out["memory KB"] = math.floor(gcinfo())
++			return out
++		end
++		local names = {}
++		local source = readfile((S.config.tree :: string) .. "/src/server/init.server.lua") or ""
++		for name in string.gmatch(source, '"([%w/]+)"') do
++			local short = string.match(name, "([%w]+)$")
++			if short then
++				table.insert(names, short)
++			end
++		end
++		S.names = names
++
++		local stay = { S.join("Ana"), S.join("Ben") }
++		local snaps = {}
++		for nr = 1, S.opt("rounds", 6) do
++			local guests = { S.join("Guest" .. nr), S.join("Visitor" .. nr) }
++			S.wait(3)
++			for _, c in { stay[1], stay[2], guests[1], guests[2] } do
++				c.fire("RequestMode", mode)
++				c.fire("CastMapVote", map)
++			end
++			S.till(function()
++				for _, c in { stay[1], stay[2], guests[1], guests[2] } do
++					c.fire("CastMapVote", map)
++				end
++				S.wait(1)
++				return S.attr(GA.RoundState) == "Starting" or S.attr(GA.RoundState) == "InProgress"
++			end, 90, "round " .. nr)
++			S.till(function()
++				stay[1].fire("SetReady", true)
++				stay[2].fire("SetReady", true)
++				guests[1].fire("SetReady", true)
++				guests[2].fire("SetReady", true)
++				S.wait(0.5)
++				return S.attr(GA.WavePhase) == "Active"
++			end, 150, "the first wave of round " .. nr)
++			local help = S.use("checks").help(stay)
++			local team = S.use("bots").team({ stay[1], stay[2] }, { skill = 0.8 })
++			S.wait(25)
++			S.leave(guests[1])
++			for _, wave in { 3, 7, 9 } do
++				if mode == "Classic" and round.skipTo and S.opt("skip", 1) == 1 then
++					round:skipTo(wave)
++				end
++				S.wait(45)
++				if wave == 7 then
++					guests[2].fire("LeaveMatch")
++				end
++			end
++			help()
++			S.use("bots").stop(team)
++			S.expect(
++				S.attr(GA.RoundState) == "InProgress",
++				"round %d ended by itself (%s)",
++				nr,
++				S.attr(GA.RoundState)
++			)
++			round:endRound("TeamWipe")
++			S.till(function()
++				return S.attr(GA.RoundState) == "Lobby"
++			end, 60, "the lobby after round " .. nr)
++			S.leave(guests[2])
++			S.wait(60)
++			snaps[nr] = count()
++		end
++
++		-- Grown between each two of the last rounds, and by no less at the end than at first: it piles up.
++		local keys, last = {}, #snaps
++		for _, snap in snaps do
++			for key in snap do
++				keys[key] = true
++			end
++		end
++		local sorted = {}
++		for key in keys do
++			table.insert(sorted, key)
++		end
++		table.sort(sorted)
++		for _, key in sorted do
++			local row, always = {}, true
++			for i = 1, last do
++				local n = snaps[i][key] or 0
++				table.insert(row, tostring(n))
++				if i > 2 and n <= (snaps[i - 1][key] or 0) then
++					always = false
++				end
++			end
++			if S.opt("list", 0) == 1 and row[1] ~= row[last] then
++				S.log("%s: %s", key, table.concat(row, " "))
++			end
++			-- (AudioService keeps when each sound was last heard from each place that is still there.)
++			if key ~= "memory KB" and not string.find(key, "_retrigger", 1, true) then
++				S.expect(not always, "%s grows with every round: %s", key, table.concat(row, " "))
++			end
++		end
++		S.log(
++			"memory: %d KB after round 2, %d KB after round %d",
++			snaps[2]["memory KB"],
++			snaps[last]["memory KB"],
++			last
++		)
++	end,
++}
+diff --git a/tests/rig/scenarios/att_rounds_places.luau b/tests/rig/scenarios/att_rounds_places.luau
+new file mode 100644
+index 0000000..c59ce34
+--- /dev/null
++++ b/tests/rig/scenarios/att_rounds_places.luau
+@@ -0,0 +1,150 @@
++--[[
++	att_rounds_places — where eight people are put down, on every map and in both of the modes for a team: at the start,
++	coming late, back in a break after a death, back after a dropped line, and got up by a defibrillator. Nobody inside
++	somebody, in a wall, in the air or under the floor.
++
++	    maps=Zombieville,Clinton,Crossroads,Backrooms modes=Classic,Campaign players=7
++]]
++
++return {
++	seconds = 6000,
++	run = function(S)
++		local GA = S.lib("Net/Attributes").Game
++		local FLAT = vector.create(1, 0, 1)
++		local survivors = nil
++		local names = { "Ana", "Ben", "Cat", "Dan", "Eve", "Fay", "Gil", "Hal" }
++		local function look(clients, when)
++			local list = {}
++			for _, c in clients do
++				local root = c.root()
++				if root and not c.gone and c.state() ~= "Dead" then
++					local at = root.Position
++					if S.opt("list", 0) == 1 then
++						S.log("%s: %s at %.1f %.1f %.1f", when, c.name, at.x, at.y, at.z)
++					end
++					for _, other in list do
++						local gap = at - other.root().Position
++						S.expect(
++							vector.magnitude(gap * FLAT) > 1.9 or math.abs(gap.y) > 4,
++							"%s: %s and %s stand in each other (%.1f)",
++							when,
++							c.name,
++							other.name,
++							vector.magnitude(gap * FLAT)
++						)
++					end
++					table.insert(list, c)
++					local bodies = {}
++					for _, each in S.G.clients do
++						table.insert(bodies, each.body())
++					end
++					table.insert(bodies, S.world():FindFirstChild("Infected"))
++					local ray = S.G.core.T.RaycastParams.new()
++					ray.FilterDescendantsInstances = bodies
++					ray.RespectCanCollide = true
++					local floor = S.world():Raycast(at, vector.create(0, -7, 0), ray)
++					S.expect(
++						floor ~= nil,
++						"%s: %s has no floor (%.0f, %.0f, %.0f)",
++						when,
++						c.name,
++						at.x,
++						at.y,
++						at.z
++					)
++					local room = S.G.core.T.OverlapParams.new()
++					room.FilterDescendantsInstances = bodies
++					room.RespectCanCollide = true
++					local hit = S.world():GetPartBoundsInBox(
++						S.G.core.T.CFrame.new(at.x, at.y + 0.6, at.z),
++						vector.create(1.2, 2.4, 1.2),
++						room
++					)
++					S.expect(
++						#hit == 0,
++						"%s: %s stands in %s",
++						when,
++						c.name,
++						hit[1] and hit[1]:GetFullName() or ""
++					)
++				end
++			end
++			return #list
++		end
++		local clients
++		for _, mode in string.split(S.opt("modes", "Classic,Campaign"), ",") do
++			for _, map in string.split(S.opt("maps", "Zombieville,Clinton,Crossroads,Backrooms"), ",") do
++				local list = {}
++				for i = 1, S.opt("players", 7) do
++					list[i] = names[i]
++				end
++				clients = S.round({ map = map, mode = mode, players = list })
++				survivors = S.service("SurvivorService")
++				local tag = mode .. " on " .. map
++				S.till(function()
++					for _, c in clients do
++						if not c.root() then
++							return false
++						end
++					end
++					return true
++				end, 40, tag .. ": a body for everybody")
++				S.wait(0.6)
++				look(clients, tag .. ", the start")
++				S.service("DirectorService"):setPaused(true)
++				local late = S.join("Hal")
++				S.till(function()
++					return late.loaded
++				end, 20, "the late one has loaded")
++				late.fire("RequestMode", mode)
++				S.ready(clients, 100)
++				S.till(function()
++					return S.attr(GA.WavePhase) == "Active"
++				end, 90, tag .. ": wave 1")
++				S.wait(2)
++				-- Two die, one drops out; the next break brings them back, all at the place where the others stand.
++				survivors:kill(clients[2].player, nil)
++				survivors:kill(clients[3].player, nil)
++				S.leave(clients[4])
++				clients[4] = S.join(names[4])
++				S.till(function()
++					return clients[4].loaded
++				end, 20, "the one who dropped out is back")
++				clients[4].fire("RequestMode", mode)
++				S.wait(1)
++				local all = table.clone(clients)
++				table.insert(all, late)
++				-- A defibrillator: where the helper kneels.
++				local at = clients[5].root().Position
++				survivors:kill(clients[6].player, nil)
++				clients[1].place(at + vector.create(0, -2.5, 3))
++				S.wait(0.3)
++				survivors:defibrillate(clients[6].player, clients[1].player)
++				S.wait(0.5)
++				if clients[6].root() then
++					look(all, tag .. ", after a defibrillator")
++				end
++				S.till(function()
++					S.service("InfectedService"):despawnAll()
++					S.wait(0.5)
++					return S.attr(GA.WavePhase) == "Breather"
++				end, 300, tag .. ": the break")
++				S.till(function()
++					for _, c in all do
++						if not c.root() or c.state() == "Dead" then
++							return false
++						end
++					end
++					return true
++				end, 20, tag .. ": everybody is back in the break")
++				S.wait(0.2)
++				local count = look(all, tag .. ", the break")
++				S.log("%s: %d looked at", tag, count)
++				for _, c in table.clone(S.G.clients) do
++					S.leave(c)
++				end
++				S.wait(5)
++			end
++		end
++	end,
++}
+diff --git a/tests/rig/scenarios/att_rounds_tally.luau b/tests/rig/scenarios/att_rounds_tally.luau
+new file mode 100644
+index 0000000..380923c
+--- /dev/null
++++ b/tests/rig/scenarios/att_rounds_tally.luau
+@@ -0,0 +1,40 @@
++--[[
++	att_rounds_tally — the results say how many of the radio's jobs were done. JobService lets go of its round when the
++	round's state changes, and the results are written after that: where a handler runs inside the line that changes an
++	attribute (Workspace.SignalBehavior Immediate) nothing was left to count.
++
++	all also runs it with: signals=deferred
++]]
++-- all also runs it with: signals=deferred
++
++return {
++	seconds = 600,
++	run = function(S)
++		local GA = S.lib("Net/Attributes").Game
++		local clients = S.round({ map = S.opt("map", "Zombieville"), mode = "Classic", players = 2 })
++		S.ready(clients)
++		S.till(function()
++			return S.attr(GA.WavePhase) == "Active"
++		end, 90, "wave 1")
++		local jobs, how, why = S.service("JobService"), nil, nil
++		S.wait(12)
++		for _, id in { "Nest", "Signal", "Power" } do
++			how, why = jobs:test("Job", id)
++			if how == "done" then
++				break
++			end
++		end
++		S.expect(how == "done", "no job could be asked for (%s)", tostring(why))
++		S.wait(2)
++		S.expect(jobs:tally().asked == 1, "%d jobs were asked for", jobs:tally().asked)
++		S.service("RoundService"):endRound("TeamWipe")
++		S.wait(1)
++		local payload = clients[1].last.RoundEnded and clients[1].last.RoundEnded[1]
++		S.expect(
++			payload and type(payload.jobs) == "table" and payload.jobs.asked == 1,
++			"the results know nothing of the job (%s)",
++			tostring(payload and payload.jobs)
++		)
++		S.expect(S.world():FindFirstChild("FL_Jobs") == nil, "what the job put up is still there")
++	end,
++}
+diff --git a/tests/rig/scenarios/att_rounds_voted.luau b/tests/rig/scenarios/att_rounds_voted.luau
+new file mode 100644
+index 0000000..4f33e90
+--- /dev/null
++++ b/tests/rig/scenarios/att_rounds_voted.luau
+@@ -0,0 +1,56 @@
++--[[
++	att_rounds_voted — a round that was voted on, HARD and then DEVIL, by one player alone and after a round on another
++	difficulty: it is that hard, and whoever wins it has the badge for it. (badges_rounds puts the difficulty there by
++	hand, which the vote now takes away again as the round begins.)
++
++	    all also runs it with: signals=deferred
++]]
++
++return {
++	seconds = 900,
++	run = function(S)
++		local GA = S.lib("Net/Attributes").Game
++		local profiles, round = S.service("ProfileService"), S.service("RoundService")
++		local ana = S.join("Ana")
++		S.till(function()
++			return ana.loaded and profiles:isReady(ana.player)
++		end, 20, "Ana has loaded")
++		-- Not her first, for that one is not voted on.
++		profiles:getLifetime(ana.player).rounds = 3
++		for _, how in { "Medium", "Hard", "Devil" } do
++			ana.fire("RequestMode", "Classic")
++			S.till(function()
++				ana.fire("CastMapVote", "Clinton")
++				ana.fire("CastDifficultyVote", how)
++				S.wait(0.5)
++				return S.attr(GA.RoundState) == "Starting"
++			end, 60, "a round on " .. how)
++			S.expect(
++				S.attr(GA.Difficulty) == how,
++				"voted %s, and it is %s",
++				how,
++				tostring(S.attr(GA.Difficulty))
++			)
++			S.till(function()
++				ana.fire("SetReady", true)
++				S.wait(0.5)
++				return S.attr(GA.WavePhase) == "Active"
++			end, 120, "its first wave")
++			round:endRound("Victory")
++			S.wait(2)
++			for id, level in { SurvivedHard = "Hard", SurvivedDevil = "Devil" } do
++				local due = how == "Devil" or how == level
++				S.expect(
++					(profiles:getBadges(ana.player)[id] ~= nil) == due,
++					"won on %s, and the badge %s is %s",
++					how,
++					id,
++					if due then "not there" else "there"
++				)
++			end
++			S.till(function()
++				return S.attr(GA.RoundState) == "Lobby"
++			end, 60, "the lobby")
 +		end
 +	end,
 +}
@@ -43070,6 +46159,116 @@ index 0000000..9664d60
 +over(0)
 +expect(money() == nil, "a round that paid nothing says %s", tostring(money()))
 +SHOT("nothing")
+diff --git a/tests/rig/scenes/att_rounds_words.luau b/tests/rig/scenes/att_rounds_words.luau
+new file mode 100644
+index 0000000..b889953
+--- /dev/null
++++ b/tests/rig/scenes/att_rounds_words.luau
+@@ -0,0 +1,104 @@
++--[[
++	att_rounds_words — every word that stands on the menu's pages, in a round, in the pause menu and on the results. Two
++	trees can be laid side by side with it: a part that is switched off must have left nothing behind.
++
++	    list=1 prints them, one a line, as "WORD <where>: <text>". With no=<word,word> none of these may be there.
++]]
++
++local seen = {}
++local ban = if CFG.extra.no then string.split(CFG.extra.no, ",") else {}
++local function shown(object): boolean
++	while object and not object:IsA("PlayerGui") do
++		if object:IsA("GuiObject") and not object.Visible then
++			return false
++		elseif object:IsA("LayerCollector") and not object.Enabled then
++			return false
++		end
++		object = object.Parent
++	end
++	return true
++end
++local function read(where: string)
++	for _, screen in playerGui:GetChildren() do
++		for _, each in screen:GetDescendants() do
++			if (each:IsA("TextLabel") or each:IsA("TextButton")) and each.Text ~= "" and shown(each) then
++				local line = where .. ": " .. each.Text
++				if not seen[line] then
++					seen[line] = true
++					if CFG.extra.list then
++						print("WORD " .. line)
++					end
++					for _, word in ban do
++						expect(
++							string.find(each.Text, word, 1, true) == nil,
++							"%s has the word %s (%s)",
++							where,
++							word,
++							each.Text
++						)
++					end
++				end
++			end
++		end
++	end
++end
++
++guns()
++local Menu = menu()
++read("menu")
++for _, page in
++	{
++		{ "Play", nil },
++		{ "Shop", "ShopController" },
++		{ "Inventory", "InventoryController" },
++		{ "Loadouts", "LoadoutController" },
++		{ "Abilities", "AbilityPanelController" },
++		{ "Career", "CareerController" },
++		{ "Ranks", "LeaderboardController" },
++		{ "Settings", "SettingsController" },
++	}
++do
++	local controller = page[2] and Registry.find(page[2])
++	local ok, spot = pcall(function()
++		return Menu:spot(page[1])
++	end)
++	if not ok or not spot or not spot[1] or not controller then
++		continue
++	end
++	controller:open()
++	run(2)
++	read(page[1])
++	expect(controller:isOpen(), "%s opens", page[1])
++	if page[1] == "Settings" or page[1] == "Career" then
++		for _, button in buttons(playerGui:FindFirstChild("FL_" .. page[1])) do
++			if button.object and string.find(button.object.Name, "Tab") then
++				tap(button.object)
++				run(0.6)
++				read(page[1])
++			end
++		end
++	end
++	controller:close()
++	run(1.5)
++end
++round({ wave = 3 })
++run(3)
++read("round")
++local pause = Registry.find("PauseController")
++if pause then
++	pause:open()
++	run(1.5)
++	read("pause")
++	pause:close()
++	run(1)
++end
++hear("RoundEnded", {
++	outcome = "TeamWipe",
++	waveReached = 5,
++	mode = "Classic",
++	duration = 300,
++	players = {},
++	mvp = nil,
++})
++run(4)
++read("results")
 diff --git a/tests/rig/scenes/award_bench.luau b/tests/rig/scenes/award_bench.luau
 new file mode 100644
 index 0000000..a5a8a16

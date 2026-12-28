@@ -11,18 +11,18 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/c
  -- On their feet in a running round, on the survivors' side of it, with the middle of the screen to themselves.
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/client/UI/InventoryController.lua att/wire/tree/src/client/UI/InventoryController.lua
 --- t4base/src/client/UI/InventoryController.lua	2026-12-28 07:34:51.000000000 +0000
-+++ att/wire/tree/src/client/UI/InventoryController.lua	2026-12-28 08:13:02.813460417 +0000
-@@ -643,23 +643,26 @@
++++ att/wire/tree/src/client/UI/InventoryController.lua	2026-12-28 08:24:45.733490795 +0000
+@@ -643,24 +643,38 @@
  
  --[[ Where the line may be said now: in the menu, and not over the bench, a tour or another word like it. A badge has
       a card of its own that comes up with it (UI/BadgeCard): that has the first word, and this comes after it. ]]
 -local function mayTell(page: string): boolean
-+local function mayTell(): boolean
- 	if
- 		Own.ask("BadgeController", "isUp") == true
+-	if
+-		Own.ask("BadgeController", "isUp") == true
 -		or (page == "Badges" and (Own.ask("BadgeController", "waiting") or 0) > 0)
-+		or (Own.ask("BadgeController", "waiting") or 0) > 0
- 	then
+-	then
++local function mayTell(): boolean
++	if Own.ask("BadgeController", "isUp") == true or (Own.ask("BadgeController", "waiting") or 0) > 0 then
  		return false
  	end
 -	return menuIsOpen()
@@ -36,14 +36,30 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/c
  		and Own.ask("AwardController", "isAtTop") ~= true
  end
  
++-- And only for as long as it may be: whoever opens THE STREET or the bench under it has the line over that page.
++local function say(page: string, words: string)
++	note:show(page, words)
++	local mine = note.shown
++	task.spawn(function()
++		while note.shown == mine and mayTell() do
++			task.wait(0.1)
++		end
++		if note.shown == mine then
++			note:hide()
++		end
++	end)
++end
++
  local function tell(page: string, words: string)
 -	if mayTell(page) then
+-		note:show(page, words)
 +	-- The profile with a badge in it comes before the word that it was earned: its card is asked again in a second.
 +	if page ~= "Badges" and mayTell() then
- 		note:show(page, words)
++		say(page, words)
  		return
  	end
-@@ -675,7 +678,7 @@
+ 	-- The last of them is enough: the NEW marks have all of them.
+@@ -675,10 +689,10 @@
  			if state.owed and not Own.hasNews(state.owed.page) then
  				-- They have found it by themselves.
  				state.owed = nil
@@ -51,8 +67,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/c
 +			elseif state.owed and mayTell() then
  				local owed = state.owed
  				state.owed = nil
- 				note:show(owed.page, owed.words)
-@@ -708,6 +711,11 @@
+-				note:show(owed.page, owed.words)
++				say(owed.page, owed.words)
+ 			end
+ 		end
+ 		state.waiting = false
+@@ -708,6 +722,11 @@
  	return state.open
  end
  
@@ -166,6 +186,32 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/c
  -- Whether the way round is being walked. PLAY is a part of it then, and says what it always says.
  function TourController:isWalking(): boolean
  	return run ~= nil and run.kind == "Tour"
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/client/UI/WaveFx.lua att/wire/tree/src/client/UI/WaveFx.lua
+--- t4base/src/client/UI/WaveFx.lua	2026-12-28 07:34:51.000000000 +0000
++++ att/wire/tree/src/client/UI/WaveFx.lua	2026-12-28 08:24:46.007503812 +0000
+@@ -139,6 +139,7 @@
+ local Stage = require(script.Parent.Stage)
+ local TitleFlicker = require(script.Parent.TitleFlicker)
+ local TopStack = require(script.Parent.TopStack)
++local TouchLayout = require(script.Parent.TouchLayout)
+ local UiMotion = require(script.Parent.UiMotion)
+ local UiSound = require(script.Parent.UiSound)
+ local WaveTubes = require(script.Parent.WaveTubes)
+@@ -489,7 +490,13 @@
+ 		total += downWidth + TALLY_GAP
+ 	end
+ 
+-	local left = -total / 2
++	-- On a phone the middle is not between the health bars and the pad: NO ONE DOWN ran into MELEE there.
++	local screen = TouchLayout.now()
++	local from, to = TouchLayout.promptRoom(screen)
++	local left = math.max(
++		math.min(-total / 2, to - screen.width / 2 - total),
++		math.min(from - screen.width / 2, -total / 2)
++	)
+ 	if kills then
+ 		place(p.kills, left, killsWidth)
+ 		left += killsWidth + TALLY_GAP
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests/rig/scenarios/att_wire_evening.luau att/wire/tree/tests/rig/scenarios/att_wire_evening.luau
 --- t4base/tests/rig/scenarios/att_wire_evening.luau	1970-01-01 00:00:00.000000000 +0000
 +++ att/wire/tree/tests/rig/scenarios/att_wire_evening.luau	2026-12-28 08:10:20.302650679 +0000
@@ -395,8 +441,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests/rig/scenes/att_wire_play_now.luau att/wire/tree/tests/rig/scenes/att_wire_play_now.luau
 --- t4base/tests/rig/scenes/att_wire_play_now.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/wire/tree/tests/rig/scenes/att_wire_play_now.luau	2026-12-28 08:10:20.305521924 +0000
-@@ -0,0 +1,337 @@
++++ att/wire/tree/tests/rig/scenes/att_wire_play_now.luau	2026-12-28 08:26:38.361515466 +0000
+@@ -0,0 +1,338 @@
 +--[[
 +	att_wire_play_now — somebody who has never played, on the real client, with the real server behind it (wire/live.luau):
 +	the loading screen, the menu, PLAY NOW with a finger, and the round that comes of it, until it is over and the menu is
@@ -413,6 +459,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +	require(E.moduleAt("shared/Config/SeasonConfig")).StartsAt = math.floor(E.S.epoch)
 +		- tonumber(X.season) * 86400
 +end
++loadchunk(readfile(CFG.rig .. "/wire/eyes.luau"), "=tests/rig/wire/eyes.luau")()()
 +live.start()
 +live.join()
 +if not game:GetService("ReplicatedStorage"):FindFirstChild("Assets") then
@@ -883,3 +930,25 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +		end
 +	end
 +end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests/rig/scenes/inventory_arrive.luau att/wire/tree/tests/rig/scenes/inventory_arrive.luau
+--- t4base/tests/rig/scenes/inventory_arrive.luau	2026-12-28 07:34:51.000000000 +0000
++++ att/wire/tree/tests/rig/scenes/inventory_arrive.luau	2026-12-28 08:29:33.513488731 +0000
+@@ -135,7 +135,8 @@
+ elseif X.case == "things" then
+ 	B.badges.FirstNight = true
+ 	B.sync()
+-	run(0.5)
++	-- (A badge's line waits a second for the badge's own card.)
++	run(1.3)
+ 	expect(
+ 		note.Enabled and note.Scaled.Go.Strip.Word.Text == "FIRST NIGHT",
+ 		"a badge: %s",
+@@ -143,7 +144,7 @@
+ 	)
+ 	B.badges.FirstLight, B.badges.LightsOn = true, true
+ 	B.sync()
+-	run(0.5)
++	run(1.3)
+ 	expect(
+ 		note.Scaled.Go.Strip.Word.Text == "FIRST LIGHT AND 1 MORE",
+ 		"two at once: %s",

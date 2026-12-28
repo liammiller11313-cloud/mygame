@@ -96,7 +96,7 @@ A line `-- all also runs it with: datastore=down` in a scenario makes `all` star
     local team = bots.team(clients, { skill = 0.5 })      -- or: from now on these play
     bots.stop(team)
 
-`skill` is 0 for a first evening, 0.5 for the usual player (about 45 shots in 100 meet something), 1 for a good one (65). `checks.help(clients)` keeps a team alive, `checks.switch("Special:Hunter")` and `checks.event("Blackout")` are the tester's switches (`config = { studio = true }` in the scenario), `checks.slay(client, body, seconds)` shoots something dead.
+`skill` is 0 for a first evening, 0.5 for the usual player, 1 for a good one: of 100 shots about 40, 47 and 48 meet something, and 13, 15 and 23 of those the head. `checks.help(clients)` keeps a team alive, `checks.switch("Special:Hunter")` and `checks.event("Blackout")` are the tester's switches (`config = { studio = true }` in the scenario), `checks.slay(client, body, seconds)` shoots something dead.
 
 ### The bench
 
