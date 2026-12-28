@@ -432,8 +432,16 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/c
  
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/client/UI/GunsmithController.lua att/guns/tree/src/client/UI/GunsmithController.lua
 --- t9base/src/client/UI/GunsmithController.lua	2026-12-28 09:01:47.000000000 +0000
-+++ att/guns/tree/src/client/UI/GunsmithController.lua	2026-12-28 09:11:23.038646415 +0000
-@@ -227,7 +227,7 @@
++++ att/guns/tree/src/client/UI/GunsmithController.lua	2026-12-28 11:12:10.573588998 +0000
+@@ -41,6 +41,7 @@
+ local Enums = require(Shared.Enums)
+ local GunBuild = require(Shared.Util.GunBuild)
+ local GunsmithConfig = require(Shared.Config.GunsmithConfig)
++local NewGuns = require(Shared.Util.NewGuns)
+ local ProgressionConfig = require(Shared.Config.ProgressionConfig)
+ local Registry = require(Shared.Util.Registry)
+ local Remotes = require(Shared.Net.Remotes)
+@@ -227,7 +228,7 @@
  	elseif at == "Charm" then
  		return inDrawer(GunsmithConfig.CharmOrder)
  	end
@@ -442,7 +450,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/c
  	return places and places[at] or {}
  end
  
-@@ -289,7 +289,7 @@
+@@ -289,7 +290,7 @@
  	if state.taught or not SmithStore:isReady() then
  		return false
  	end
@@ -451,7 +459,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/c
  		if SmithStore:gun(weaponId).text ~= "" then
  			return false
  		end
-@@ -679,7 +679,7 @@
+@@ -679,7 +680,7 @@
  	local model: any =
  		{ view = view, page = state.page, pages = 1, slots = {}, shelf = {}, items = {}, guns = {} }
  
@@ -460,7 +468,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/c
  	for _, slot in GunsmithConfig.Slots do
  		if places[slot] then
  			local news = false
-@@ -1136,7 +1136,7 @@
+@@ -1136,7 +1137,7 @@
  	end
  	local how = standing()
  	if isSlot(at) then
@@ -469,6 +477,17 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/c
  		if how ~= "all" or not places or not places[at] then
  			return
  		end
+@@ -1624,6 +1625,10 @@
+ function GunsmithController:open(weaponId: string?, from: string?)
+ 	local came = if typeof(from) == "string" then from else "menu"
+ 	local asked = if typeof(weaponId) == "string" and weaponId ~= "" then weaponId else nil
++	-- One whose file is not there cannot lie on the mat.
++	if asked and not NewGuns.isIn(asked) then
++		asked = nil
++	end
+ 	if state.open and not state.leaving then
+ 		-- Asked again without a gun, as the bench in a round is by a second press: what lies there stays.
+ 		if asked and asked ~= state.weaponId then
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/client/UI/ProfileController.lua att/guns/tree/src/client/UI/ProfileController.lua
 --- t9base/src/client/UI/ProfileController.lua	2026-12-28 09:01:47.000000000 +0000
 +++ att/guns/tree/src/client/UI/ProfileController.lua	2026-12-28 09:31:51.056986274 +0000
@@ -3468,8 +3487,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests/rig/scenarios/newguns_round.luau att/guns/tree/tests/rig/scenarios/newguns_round.luau
 --- t9base/tests/rig/scenarios/newguns_round.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/guns/tree/tests/rig/scenarios/newguns_round.luau	2026-12-28 11:02:54.508067837 +0000
-@@ -0,0 +1,311 @@
++++ att/guns/tree/tests/rig/scenarios/newguns_round.luau	2026-12-28 11:08:55.809482523 +0000
+@@ -0,0 +1,315 @@
 +--[[
 +	newguns_round — the five guns that come with their own file (Shared/Util/NewGuns), used in a round: each shoots and
 +	costs one round a shot, no faster than it says; the lever-action is loaded one by one and shoots in the middle of
@@ -3673,6 +3692,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +			S.wait(0.4)
 +			ana.nextShot = 0
 +			ana.aim = "HumanoidRootPart"
++			-- Aimed, or it is luck who stands in the way of it.
++			ana.fire("SetAimState", true)
++			S.wait(0.6)
 +			local eye = ana.eye()
 +			S.expect(
 +				ana.shoot(V(bodies[1]:GetPivot().Position.X, eye.Y, bodies[1]:GetPivot().Position.Z)),
@@ -3692,6 +3714,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +				)
 +				hit[index] = not humanoid or humanoid.Health < health[index]
 +			end
++			ana.fire("SetAimState", false)
 +			checks.switch("Calm:on")
 +			return hit
 +		end
@@ -3781,6 +3804,36 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +		clear()
 +	end,
 +}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests/rig/scenarios/paints_worn.luau att/guns/tree/tests/rig/scenarios/paints_worn.luau
+--- t9base/tests/rig/scenarios/paints_worn.luau	2026-12-28 09:01:47.000000000 +0000
++++ att/guns/tree/tests/rig/scenarios/paints_worn.luau	2026-12-28 11:08:55.817480938 +0000
+@@ -28,7 +28,7 @@
+ 
+ 		-- The guns as they are in the files: a pair is two.
+ 		local guns, count = {}, 0
+-		for id in Smith.Guns do
++		for id in Smith.guns() do
+ 			count += 1
+ 			if id == "DualBerettas" then
+ 				table.insert(guns, id .. "L")
+@@ -118,7 +118,7 @@
+ 
+ 		-- Every gun in every one of the six. `wants(paint, weaponId)` is the pattern it has to have.
+ 		local function all(what, wants)
+-			for id in Smith.Guns do
++			for id in Smith.guns() do
+ 				for _, paint in six do
+ 					local want = wants(paint, id)
+ 					for _, has in worn(id, paint.id) do
+@@ -183,7 +183,7 @@
+ 		all("all three", function(paint)
+ 			return paint.pattern
+ 		end)
+-		for id in Smith.Guns do
++		for id in Smith.guns() do
+ 			S.expect(worn(id, "Tiger")[1] == "Tiger" and worn(id, "Bone")[1] == "Solid", "%s: the old paints are as they were", id)
+ 		end
+ 
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests/rig/scenes/newguns_hands.luau att/guns/tree/tests/rig/scenes/newguns_hands.luau
 --- t9base/tests/rig/scenes/newguns_hands.luau	1970-01-01 00:00:00.000000000 +0000
 +++ att/guns/tree/tests/rig/scenes/newguns_hands.luau	2026-12-28 10:45:53.309439924 +0000
@@ -4144,8 +4197,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +expect(Gun ~= nil, "there is a weapon controller")
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests/rig/scenes/newguns_pages.luau att/guns/tree/tests/rig/scenes/newguns_pages.luau
 --- t9base/tests/rig/scenes/newguns_pages.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/guns/tree/tests/rig/scenes/newguns_pages.luau	2026-12-28 09:58:38.023838596 +0000
-@@ -0,0 +1,182 @@
++++ att/guns/tree/tests/rig/scenes/newguns_pages.luau	2026-12-28 11:12:10.577490077 +0000
+@@ -0,0 +1,183 @@
 +--[[
 +	newguns_pages — the pages of the menu with and without the five guns that need their file (Shared/Util/NewGuns), as the
 +	server says it: none of them anywhere when it says none; all five in the shop, the loadout, the inventory and at the
@@ -4209,7 +4262,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +			for _, word in said do
 +				local text = string.upper(word.text)
 +				for name, id in NAMES do
-+					if string.find(text, name, 1, true) then
++					-- (Its id is as much of a trace as its name.)
++					if string.find(text, name, 1, true) or string.find(text, string.upper(id), 1, true) then
 +						found[id] = true
 +					end
 +				end

@@ -47,8 +47,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  	redeemLabel.Size = UDim2.fromScale(1, 1)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/FreeSpot.lua fix/thumbs/tree/src/client/UI/FreeSpot.lua
 --- rel80a/src/client/UI/FreeSpot.lua	1970-01-01 00:00:00.000000000 +0000
-+++ fix/thumbs/tree/src/client/UI/FreeSpot.lua	2026-12-28 10:50:41.900024288 +0000
-@@ -0,0 +1,228 @@
++++ fix/thumbs/tree/src/client/UI/FreeSpot.lua	2026-12-28 11:13:22.580105171 +0000
+@@ -0,0 +1,231 @@
 +--!nonstrict
 +--[[
 +	FreeSpot — where a card that comes by itself may lie, on the page that is open.
@@ -83,7 +83,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
 +local WAY_OUT = { Close = true, Back = true, Resume = true }
 +local NEVER = 1000
 +local WORDS = 0.25
-+-- Less of a button than this under a card is no loss.
++-- A button is missed even if only its edge is under the card, and more the more of it is.
 +local EDGE = 0.1
 +-- How far apart the places are that are tried, and how far from the edge of the glass the last ones are.
 +local STEP = 20
@@ -255,8 +255,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
 +		local left = x - width / 2
 +		for _, piece in pieces do
 +			local share = overlap(piece, left, y, left + width, y + tall)
-+			if share > (if piece.cost >= NEVER then 0 else EDGE) then
-+				cost += piece.cost * (if piece.cost >= NEVER then 1 + share else share)
++			if share > 0 then
++				cost += piece.cost * (if piece.cost >= NEVER
++					then 1 + share
++					elseif piece.cost >= 1 then EDGE + share
++					else share)
 +			end
 +		end
 +		if cost < least - 1e-6 then
@@ -1024,7 +1027,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
  				tap(playerGui.FL_PartyInvite:FindFirstChild("NotNow", true))
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenes/fix_cards_aside.luau fix/thumbs/tree/tests/rig/scenes/fix_cards_aside.luau
 --- rel80a/tests/rig/scenes/fix_cards_aside.luau	1970-01-01 00:00:00.000000000 +0000
-+++ fix/thumbs/tree/tests/rig/scenes/fix_cards_aside.luau	2026-12-28 11:00:25.092058955 +0000
++++ fix/thumbs/tree/tests/rig/scenes/fix_cards_aside.luau	2026-12-28 11:13:22.512105167 +0000
 @@ -0,0 +1,158 @@
 +--[[
 +	fix_cards_aside — a card that comes by itself and the page it comes to. On a phone an invitation to a party lies on
@@ -1073,7 +1076,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +	end
 +	SHOT(tag)
 +	checkFingers(card, tag .. ", invitation")
-+	checkGlass(card, tag .. ", invitation")
++	-- (Upright the game is not laid out: it asks Roblox to stay sideways.)
++	if DEVICE.w > DEVICE.h then
++		checkGlass(card, tag .. ", invitation")
++	end
 +	if not PHONE then
 +		return
 +	end
@@ -1146,18 +1152,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +	end
 +	invite()
 +	inv:close()
-+	hear(
-+		"LobbyStateChanged",
-+		{
-+			mode = "Classic",
-+			countdown = 0,
-+			endsAt = 0,
-+			players = 1,
-+			starring = {},
-+			maxPlayers = 8,
-+			awaitingChoice = true,
-+		}
-+	)
++	hear("LobbyStateChanged", {
++		mode = "Classic",
++		countdown = 0,
++		endsAt = 0,
++		players = 1,
++		starring = {},
++		maxPlayers = 8,
++		awaitingChoice = true,
++	})
 +	run(1)
 +end
 +

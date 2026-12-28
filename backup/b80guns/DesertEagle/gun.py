@@ -81,14 +81,14 @@ def sight_front(b):
     t = A([0, Y(17.6) - Y(19.8), Z(SIGHT) - Z(12.5)]); n = A([0, -t[2], t[1]]); n /= np.linalg.norm(n); n = n if n[1] < 0 else -n; c = A([0, Y(17.6), Z(SIGHT)]) - t / np.linalg.norm(t) * W(1.75); sh.turned(b, [(-.004, W(1.3)), (.0014, W(1.3)), (.0034, W(.9))], 'bead', c, n, 14, caps=(False, True), dens=2.4)
 
 # ── the slide ────────────────────────────────────────────────────────────────
-SER = (200.5, 219.5, -25.4, .6)                        # the cuts for the fingers: front, back, from, to
+SER = (204.2, 221.2, -25.4, .6)                        # the cuts for the fingers: front, back, from, to
 def slide():
     s = sh.Obj('Slide', at=(0, Y(BR), BORE), slides=BACK, far=round(W(FAR), 4)); m = s.mark(); L = roof(SW, SB, 16.0, 8.6, 1.4, (.4, 3.0), 2.0)
     sh.prism(s, L, sh.through('y'), [(W(1.2), Y(SX1)), (W(.35), Y(SX1 - .35)), (0, Y(SX1 - 1.2)), (0, Y(SX0 + .8)), (W(.8), Y(SX0))], 'slide', longest=.34, dens=1.0, side_dens=1.2); outward(s, m)
     cut = lambda *q: sh.carve(s, tool(*q), m)
     cut(lambda t: sh.prism(t, sh.rounded(p((BR + .3, 30), (BR + .3, -7.2), (10, -7.2), (10, 30)), (0, W(1.4), 0, 0), 3), sh.through('x'), [(0, -.2), (0, .2)], 'slide', dens=1.0))                              # everything before the bolt: here the barrel lies
     cut(lambda t: block(t, 10, BR + 3, -11.7, 11.7, -10.3, 0, 'slidein')); cut(lambda t: block(t, 39, 229, -11.7, 11.7, -40, -10.0, 'slidein', dens=.45))
-    cut(lambda t: block(t, 224, 260, -4.6, 4.6, -40, -8.0, 'slidein', 1.2, .8))                                                                                                                                    # room for the hammer
+    cut(lambda t: block(t, 224, 260, -4.6, 4.6, -40, -10.2, 'slidein', 1.0, .8))                                                                                                                                    # room for the hammer
     cut(lambda t: sh.turned(t, [(Y(203), W(10.7)), (Y(140), W(10.7))], 'slidein', (0, 0, BORE), FRONT, 24, dens=.6))
     cut(lambda t: sh.prism(t, sh.rounded(p((BR - 4, -5.6), (199, -5.6), (199, 30), (BR - 4, 30)), (0, W(2.4), 0, 0), 4), sh.through('x'), [(0, W(-4.2)), (0, .2)], 'port', dens=.9))                             # the window
     x0, x1, h0, h1 = SER; k = .30
@@ -140,6 +140,7 @@ def body():
     cut(scoops)
     # its rails between the slide's arms, and the two springs that lie on them
     m2 = b.mark(); sh.prism(b, p((12, FT - .6), (12, -26.4), (234, -26.4), (234, FT - .6)), sh.through('x'), [(0, W(-10.9)), (0, W(10.9))], 'framein', dens=.45, longest=.6); sh.carve(b, tool(lambda t: well(t, .3, -60)), m2)
+    block(b, 232.3, 233.9, -4.3, 4.3, -27.2, -10.5, 'slotin', .3, 1.0)                                                                                                                                                # a block behind the magazine: without it one looks past the hammer onto the first round
     for q in (1, -1): sh.turned(b, [(Y(171), W(3.5)), (Y(28.2), W(3.5))], 'spring', (q * W(5.6), 0, Z(-24.6)), FRONT, 10, dens=.7, caps=(True, True))
     for q in (1, -1): sh.turned(b, [(-.020, W(4.1)), (.0030, W(4.1)), (.0055, W(3.4))], 'pin', (q * W(5.8), Y(9.0), Z(-34.4)), FRONT, 12, caps=(False, True), dens=1.0)                                                          # the ends of their rods
     # the guard: one round bow

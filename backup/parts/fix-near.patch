@@ -1251,6 +1251,30 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/s
  		if running > 0 then
  			gaitRow(run, phase, long / unit, calm, other)
  			lerpRow(base, base, other, running)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/README.md fix/near/tree/tests/rig/README.md
+--- rel80a/tests/rig/README.md	2026-12-28 10:32:44.000000000 +0000
++++ fix/near/tree/tests/rig/README.md	2026-12-28 11:14:29.701673355 +0000
+@@ -117,6 +117,12 @@
+ | `feedback_server` | what players say of a round: what is taken, what is not, what is kept of it, and who may read it |
+ | `finds_gold` | the golden gun of a Classic round and the loot room's (Round/FindService): the lot is forced, no pad is free in the first break and nothing is said; in the second it lies on a pad of the map's own, far enough away, the radio says so once and behind the wave's own line; two press in the same moment and one has it ... |
+ | `finds_round` | a whole Classic round with bots, the lot for the golden gun won: it is laid out in the break after wave 6 and nowhere else in time, the team fights on, and it is gone with the round |
++| `fix_near_gold` | the golden gun when whoever has it dies, closes the game, leaves the match or falls into a hole: it lies there again with the rounds that were left in it |
++| `fix_near_nowhere` | bots in the Backrooms, eight on DEVIL whom nothing can hurt (`map=` `players=` `difficulty=` `mode=` `god=0`): every search of the Director that found no place, for whom and by which rule, and that none is lost that is asked for once |
++| `fix_near_paid` | a kill while the results are up pays nothing, because the card is out (`outcome=wipe`) |
++| `fix_near_pause` | somebody alone pauses and leaves the match, and their game never says that the pause is over |
++| `fix_near_room` | a Charger, a Hunter, a Jockey and a Tongue put down too near for what they do, 30 s each: how often they attack and how, how long they back off, and that it is never into a wall or off an edge (`only=still/passage/wall/corner/ledge/walks/two` `kind=` `players=` `difficulty=` `trace=1`) |
++| `fix_near_spitter` | a Spitter who has stared at somebody over something low goes on with them when her acid is ready, and not after a shove or when they are far away |
+ | `finds_runs` | kills in a row (StatsService, ClassicConfig.Runs): 25 of them 2.4 seconds apart are one line, and at 50 there is another; 2.6 seconds apart they are none |
+ | `first_book` | the waves lived through and the longest time held out, for everybody a round has: who was there from the start, who came late, who lost the connection and came back, who was out for good before the end, and who walked out |
+ | `first_down` | nobody's profile can be read (run it with datastore=down): it says 0 rounds of everybody, so nobody is paid for a first match or given anything to start with, nothing goes into the book, and nothing is written |
+@@ -428,6 +434,7 @@
+ | `street_play` | THE STREET with the device's own hands: in from the menu's row, along all thirty lamps, a gift taken, one paid for, one that cannot be, an answer that never comes, codes, MISSIONS, and out again by every way there is |
+ | `street_things` | a picture of everything that lies under a lamp of THE LONG NIGHT, small as it hangs there and large as the card shows it, all of it on one sheet (UI/ThingPicture) |
+ | `tear_motion` | the haul at the boards (Effects/InfectedMotion.tear) on a body of six parts and on one of fifteen: the hands reach the wood, the body hangs back from it, the head stays inside its hit volume, and afterwards every joint is what it was |
++| `fix_near_back` | a Charger, a Hunter, a Jockey and a Tongue go backwards and to a side, looking at whoever they back away from: a foot on the ground stays where it is there (`lines=1` prints every part of every frame, from which a picture can be made) |
+ | `walls_reach` | what the prompt offers and what it does not (Util/ReachClear), and what it says when a press or a hold came to nothing |
+ 
+ Those that end in `_base` or `_kit`, and `buttons_pages`, are used by others and not started. Those that end in `_off` want a copy of the project in which the part is
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenarios/finds_round.luau fix/near/tree/tests/rig/scenarios/finds_round.luau
 --- rel80a/tests/rig/scenarios/finds_round.luau	2026-12-28 10:32:44.000000000 +0000
 +++ fix/near/tree/tests/rig/scenarios/finds_round.luau	2026-12-28 10:45:14.193454575 +0000
@@ -1270,8 +1294,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
  						for _, thing in tags:GetTagged(Attributes.PickupTag) do
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenarios/fix_near_gold.luau fix/near/tree/tests/rig/scenarios/fix_near_gold.luau
 --- rel80a/tests/rig/scenarios/fix_near_gold.luau	1970-01-01 00:00:00.000000000 +0000
-+++ fix/near/tree/tests/rig/scenarios/fix_near_gold.luau	2026-12-28 10:45:14.196484824 +0000
-@@ -0,0 +1,124 @@
++++ fix/near/tree/tests/rig/scenarios/fix_near_gold.luau	2026-12-28 11:05:07.536075744 +0000
+@@ -0,0 +1,133 @@
 +--[[
 +	fix_near_gold — the golden gun of a Classic round stays in the round: whoever has it dies, closes the game, leaves
 +	the match by the menu, or falls into a hole, and it lies there again, in gold, with the rounds that were left in it.
@@ -1333,9 +1357,18 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +				return nil
 +			end
 +			local off = vector.magnitude(gun:GetPivot().Position - at)
-+			S.log("%s: it lies %.1f studs away with %s in it", how, off, tostring(gun:GetAttribute(PICKUP.Ammo)))
++			S.log(
++				"%s: it lies %.1f studs away with %s in it",
++				how,
++				off,
++				tostring(gun:GetAttribute(PICKUP.Ammo))
++			)
 +			S.expect(off < 7, "%s: it lies %.1f studs away", how, off)
-+			S.expect(ammo == nil or gun:GetAttribute(PICKUP.Ammo) == ammo, "%s: the rounds are not the same", how)
++			S.expect(
++				ammo == nil or gun:GetAttribute(PICKUP.Ammo) == ammo,
++				"%s: the rounds are not the same",
++				how
++			)
 +			S.expect(gun:FindFirstChild("Gleam", true) ~= nil, "%s: it does not gleam", how)
 +			S.expect(gun:GetAttribute(PICKUP.Gold) == true, "%s: it is not called gold", how)
 +			return gun
@@ -1398,8 +1431,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenarios/fix_near_nowhere.luau fix/near/tree/tests/rig/scenarios/fix_near_nowhere.luau
 --- rel80a/tests/rig/scenarios/fix_near_nowhere.luau	1970-01-01 00:00:00.000000000 +0000
-+++ fix/near/tree/tests/rig/scenarios/fix_near_nowhere.luau	2026-12-28 10:58:11.629423165 +0000
-@@ -0,0 +1,94 @@
++++ fix/near/tree/tests/rig/scenarios/fix_near_nowhere.luau	2026-12-28 11:05:07.540075745 +0000
+@@ -0,0 +1,95 @@
 +--[[
 +	fix_near_nowhere — a round of bots in the Backrooms, eight on DEVIL unless it is asked for otherwise (map= players=
 +	difficulty= mode= skill=), whom nothing can hurt (god=0: it can), and what became of everything the Director wanted to put down: how many searches found no
@@ -1424,7 +1457,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +				local kind = source
 +					.. (if request.anchor then " anchored " .. tostring(request.radius) else "")
 +					.. (if request.flank then " flank" else "")
-+					.. " " .. tostring(request.kind)
++					.. " "
++					.. tostring(request.kind)
 +				options[kind] = (options[kind] or 0) + 1
 +				local short = string.gsub(string.match(why or "", "%((.-);") or tostring(why), "%d+ ", "")
 +				reasons[short] = (reasons[short] or 0) + 1
@@ -1496,8 +1530,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenarios/fix_near_paid.luau fix/near/tree/tests/rig/scenarios/fix_near_paid.luau
 --- rel80a/tests/rig/scenarios/fix_near_paid.luau	1970-01-01 00:00:00.000000000 +0000
-+++ fix/near/tree/tests/rig/scenarios/fix_near_paid.luau	2026-12-28 10:46:56.130563014 +0000
-@@ -0,0 +1,58 @@
++++ fix/near/tree/tests/rig/scenarios/fix_near_paid.luau	2026-12-28 11:05:07.548075745 +0000
+@@ -0,0 +1,62 @@
 +--[[
 +	fix_near_paid — the card at the end says what the round has paid. A kill in the round pays and stands on it; what
 +	falls while the results are up pays nothing, because the card is out. outcome=win or wipe.
@@ -1531,7 +1565,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +					infected:damage(
 +						model,
 +						100000,
-+						Types.newDamageContext({ attacker = ana.player, damageType = "Bullet", region = "Torso" })
++						Types.newDamageContext({
++							attacker = ana.player,
++							damageType = "Bullet",
++							region = "Torso",
++						})
 +					)
 +				end
 +			end
@@ -1605,8 +1643,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenarios/fix_near_room.luau fix/near/tree/tests/rig/scenarios/fix_near_room.luau
 --- rel80a/tests/rig/scenarios/fix_near_room.luau	1970-01-01 00:00:00.000000000 +0000
-+++ fix/near/tree/tests/rig/scenarios/fix_near_room.luau	2026-12-28 11:01:22.869455725 +0000
-@@ -0,0 +1,246 @@
++++ fix/near/tree/tests/rig/scenarios/fix_near_room.luau	2026-12-28 11:05:07.608075749 +0000
+@@ -0,0 +1,281 @@
 +--[[
 +	fix_near_room — a special that starts nearer to somebody than it leaps from (InfectedConfig.Near, Support.makeRoom):
 +	a Charger, a Hunter, a Jockey and a Tongue at 3, 6 and 9 studs from somebody who stands still, for half a minute
@@ -1637,7 +1675,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +		local T, new = core.T, core.I.Instance.new
 +		local V3, CF, at = T.Vector3, T.CFrame, vector.create
 +		local players = tonumber(S.opt("players", 1))
-+		local clients = S.round({ map = "Clinton", players = players, difficulty = S.opt("difficulty", "Easy") })
++		local clients =
++			S.round({ map = "Clinton", players = players, difficulty = S.opt("difficulty", "Easy") })
 +		S.ready(clients)
 +		local infected, survivors = S.service("InfectedService"), S.service("SurvivorService")
 +		local most = (S.lib("Config/InfectedConfig").Near or { Most = 2 }).Most
@@ -1699,7 +1738,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +			end
 +			local victim = clients[1]
 +			for i, c in clients do
-+				c.place(at(X + (if i == 1 then 0 else i * 3 - 12), ground + 0.2, Z - (if i == 1 then 0 else 1)))
++				c.place(
++					at(X + (if i == 1 then 0 else i * 3 - 12), ground + 0.2, Z - (if i == 1 then 0 else 1))
++				)
 +			end
 +			if case == "two" and clients[2] then
 +				clients[2].place(at(X, ground + 0.2, Z + distance * 2)) -- one before it and one behind
@@ -1713,7 +1754,16 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +			end
 +			local brain, trunk = infected:getBrain(body), body:FindFirstChild("HumanoidRootPart")
 +			hits, harm = 0, 0
-+			local out = { leaps = 0, claws = 0, holds = 0, near = math.huge, far = 0, back = 0, longest = 0, first = nil }
++			local out = {
++				leaps = 0,
++				claws = 0,
++				holds = 0,
++				near = math.huge,
++				far = 0,
++				back = 0,
++				longest = 0,
++				first = nil,
++			}
 +			local began, act, said, swinging, held, heldBy = S.now(), nil, 0, false, 0, nil
 +			local backFor, faced, tells, last, seen, fell, high = 0, 0, {}, nil, nil, false, nil
 +			while S.now() < began + 30 do
@@ -1731,7 +1781,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +					break -- (The two of them walk into each other, and it has been taken off the map; on the base as well.)
 +				end
 +				if not body.Parent then
-+					S.expect(false, "the %s is gone (%s, %d studs), last at %s", kind, case, distance, tostring(seen))
++					S.expect(
++						false,
++						"the %s is gone (%s, %d studs), last at %s",
++						kind,
++						case,
++						distance,
++						tostring(seen)
++					)
 +					break
 +				end
 +				if case == "walks" then
@@ -1764,7 +1821,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +					out.back += dt
 +					out.longest = math.max(out.longest, backFor)
 +					local look = trunk.CFrame.LookVector
-+					if backFor > 0.4 and look.X * -delta.X + look.Z * -delta.Z < apart * 0.85 and case ~= "two" and players == 1 then
++					if
++						backFor > 0.4
++						and look.X * -delta.X + look.Z * -delta.Z < apart * 0.85
++						and case ~= "two"
++						and players == 1
++					then
 +						faced += 1
 +					end
 +				else
@@ -1820,10 +1882,21 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +			S.expect(out.longest <= most + 0.35, "a %s backs off for %.1f s (%s)", kind, out.longest, case)
 +			S.expect(faced <= 2, "a %s backs off without looking at them (%s, %d)", kind, case, faced)
 +			for _, long in tells do
-+				S.expect(long >= want.takes - 0.08, "a %s leaps after a wind-up of %.2f s (%s)", kind, long, case)
++				S.expect(
++					long >= want.takes - 0.08,
++					"a %s leaps after a wind-up of %.2f s (%s)",
++					kind,
++					long,
++					case
++				)
 +			end
 +			if case == "passage" then
-+				S.expect(math.abs(trunk.Position.X - X) < 5.2, "a %s is in the wall (%.1f)", kind, trunk.Position.X - X)
++				S.expect(
++					math.abs(trunk.Position.X - X) < 5.2,
++					"a %s is in the wall (%.1f)",
++					kind,
++					trunk.Position.X - X
++				)
 +			elseif case == "ledge" then
 +				S.expect(not fell, "a %s backed off the ledge", kind)
 +			end
@@ -1948,8 +2021,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenes/fix_near_back.luau fix/near/tree/tests/rig/scenes/fix_near_back.luau
 --- rel80a/tests/rig/scenes/fix_near_back.luau	1970-01-01 00:00:00.000000000 +0000
-+++ fix/near/tree/tests/rig/scenes/fix_near_back.luau	2026-12-28 11:04:26.073453398 +0000
-@@ -0,0 +1,128 @@
++++ fix/near/tree/tests/rig/scenes/fix_near_back.luau	2026-12-28 11:05:07.548075745 +0000
+@@ -0,0 +1,181 @@
 +--[[
 +	fix_near_back — how a special goes back (Config/InfectedPoses, `back`): a Charger, a Hunter, a Jockey and a Tongue
 +	of fifteen parts and one of six walk backwards at the speed they do it with, and to a side, with their faces to whoever they look
@@ -1985,8 +2058,28 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +for _, s in { { "Left", -1 }, { "Right", 1 } } do
 +	local n, d = s[1], s[2]
 +	local turn = C.Angles(0, math.rad(90 * d), 0)
-+	table.insert(R6, { n .. " Arm", V3.new(1, 2, 1), "Torso", C.new(d, 0.5, 0) * turn, C.new(-0.5 * d, 0.5, 0) * turn, n .. " Shoulder" })
-+	table.insert(R6, { n .. " Leg", V3.new(1, 2, 1), "Torso", C.new(d, -1, 0) * turn, C.new(0.5 * d, 1, 0) * turn, n .. " Hip" })
++	table.insert(
++		R6,
++		{
++			n .. " Arm",
++			V3.new(1, 2, 1),
++			"Torso",
++			C.new(d, 0.5, 0) * turn,
++			C.new(-0.5 * d, 0.5, 0) * turn,
++			n .. " Shoulder",
++		}
++	)
++	table.insert(
++		R6,
++		{
++			n .. " Leg",
++			V3.new(1, 2, 1),
++			"Torso",
++			C.new(d, -1, 0) * turn,
++			C.new(0.5 * d, 1, 0) * turn,
++			n .. " Hip",
++		}
++	)
 +end
 +
 +local function bodyOf(name, rig, r6)
@@ -2047,15 +2140,20 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +			for _, e in rig do
 +				where[e[1]] = root * InfectedPose.partAt(body, e[1])
 +				local c = where[e[1]]
-+				table.insert(line, string.format(
-+					"%s:%s:%s",
-+					e[1],
-+					table.concat({ c:GetComponents() }, ","),
-+					table.concat({ e[2].X, e[2].Y, e[2].Z }, ",")
-+				))
++				table.insert(
++					line,
++					string.format(
++						"%s:%s:%s",
++						e[1],
++						table.concat({ c:GetComponents() }, ","),
++						table.concat({ e[2].X, e[2].Y, e[2].Z }, ",")
++					)
++				)
 +			end
 +			for _, side in { "Left", "Right" } do
-+				local sole = if r6 then where[side .. " Leg"] * C.new(0, -1, 0) else where[side .. "Foot"] * C.new(0, -0.15, 0)
++				local sole = if r6
++					then where[side .. " Leg"] * C.new(0, -1, 0)
++					else where[side .. "Foot"] * C.new(0, -0.15, 0)
 +				low = math.min(low, sole.Position.Y)
 +				local before = was[side]
 +				-- Both times on the ground: how fast it goes over it.
@@ -2069,12 +2167,40 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +				was[side] = sole.Position
 +			end
 +			if CFG.extra.lines then
-+				print(string.format("LOOK|%s%s|%d|%.3f|%s", kind, if r6 then " R6" else "", degrees, t, table.concat(line, ";")))
++				print(
++					string.format(
++						"LOOK|%s%s|%d|%.3f|%s",
++						kind,
++						if r6 then " R6" else "",
++						degrees,
++						t,
++						table.concat(line, ";")
++					)
++				)
 +			end
 +		end
 +		local mean = slides / math.max(counted, 1)
-+		print(string.format("%s%s %d: %d frames on the ground, a foot slides %.1f studs a second of %d (at worst %.1f), lowest %.2f", kind, if r6 then " of six parts" else "", degrees, counted, mean, speed, worst, low))
++		print(
++			string.format(
++				"%s%s %d: %d frames on the ground, a foot slides %.1f studs a second of %d (at worst %.1f), lowest %.2f",
++				kind,
++				if r6 then " of six parts" else "",
++				degrees,
++				counted,
++				mean,
++				speed,
++				worst,
++				low
++			)
++		)
 +		expect(counted > 20, "%s: its feet are on the ground (%d)", kind, counted)
-+		expect(mean < speed * 0.3, "%s, %d degrees: its feet slide %.1f studs a second", kind, degrees, mean)
++		-- (A leg of one part has no knee and slides forward as well; there it is only drawn.)
++		expect(
++			r6 or mean < speed * 0.3,
++			"%s, %d degrees: its feet slide %.1f studs a second",
++			kind,
++			degrees,
++			mean
++		)
 +	end
 +end
