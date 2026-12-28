@@ -864,7 +864,7 @@ index 0000000..24f9b98
 +To look at one of them without playing up to it, in Studio: `Stage:4`, `Job:Signal`, `Job:Power`, `Job:Nest`, `Boards:3`, `Gold:here`, `Morning` and `LastLight`
 +(docs/RANDOM_EVENTS.md, "Studio test switches").
 diff --git a/docs/CONTROLS.md b/docs/CONTROLS.md
-index b72ce69..fc0e6cf 100644
+index b72ce69..c294898 100644
 --- a/docs/CONTROLS.md
 +++ b/docs/CONTROLS.md
 @@ -17,6 +17,8 @@ editing it by hand.
@@ -885,7 +885,7 @@ index b72ce69..fc0e6cf 100644
  
  ## On a console with a pointer
  
-@@ -346,6 +348,8 @@ keyboard and a controller, and TAP TO or HOLD TO under a thumb.
+@@ -346,10 +348,12 @@ keyboard and a controller, and TAP TO or HOLD TO under a thumb.
  | A boss's book | TAKE EMBER BOOK. It goes on the weapon in your hands, and with an item in them the second line says TAKE OUT A WEAPON FIRST |
  | Something to work | what pressing does: POWER UP, SWITCH ON, TYPE THE CODE AT, SET THE SWITCHES AT, FIX THE WIRES AT, GO THROUGH, READ, PUT IN, CONNECT |
  | A Campaign light tower's box, without its fuse | NEEDS A FUSE and where it is, with nothing to press |
@@ -894,6 +894,11 @@ index b72ce69..fc0e6cf 100644
  | While a hold runs | what is happening and the seconds left: REVIVING NICK · 3 |
  | A medkit on yourself | HEALING YOURSELF · 4, with no key, because it goes on by itself |
  | A friend with less than 70 health, or a fall against them, and a medkit on you | HEAL NICK |
+-| A friend who has none of what is in your hand (a medkit or defibrillator, pills, a bomb) | GIVE PAIN PILLS TO NICK, one press. Only with the crosshair on them. He reads NICK GAVE YOU PAIN PILLS |
++| A friend who has none of what is in your hand (a medkit or defibrillator, pills, a bomb) | GIVE PAIN PILLS TO NICK, one press. Only with the crosshair on them. They read NICK GAVE YOU PAIN PILLS |
+ | While a claw holds a revive up | the same, with the bar standing still in red for half a second. Let go, and what you had is kept for 4 seconds |
+ | A friend an infected has hold of | SHOVE NICK FREE, with the shove's key. Under a thumb a tap on it is the shove. Only from where a shove would reach them |
+ 
 @@ -358,6 +362,7 @@ NICK IS ALREADY BEING HELPED.
  
  With an infected holding YOU and nobody on the team left standing, SHOVE tapped fast (six
@@ -1723,7 +1728,7 @@ index 0000000..1c8aff4
 +**In Studio** a profile is only read with API access on (Game Settings, Security). Without it the game cannot know whether
 +it is a first round, and PLAY stays PLAY.
 diff --git a/scripts/campaign_ladder.py b/scripts/campaign_ladder.py
-index 3afe7e2..2399fb0 100644
+index 3afe7e2..5cf9700 100644
 --- a/scripts/campaign_ladder.py
 +++ b/scripts/campaign_ladder.py
 @@ -1071,8 +1071,10 @@ ROUND_GUARDS = (
@@ -1759,6 +1764,18 @@ index 3afe7e2..2399fb0 100644
          "endRound's victory line is no longer Classic's outside Campaign",
      ),
      (
+@@ -1254,8 +1257,9 @@ ROUND_GUARDS = (
+     (
+         "local fresh = not hasSpent(player) local dead = not fresh and state == Enums.SurvivorState.Dead "
+         "dropped[id] = {fresh = fresh, deaths = if fresh then 0 else "
+-        "player:GetAttribute(Attributes.Player.Deaths) or 0, falls = if fresh or dead then 0 else "
+-        "player:GetAttribute(Attributes.Player.IncapCount) or 0, dead = dead, breathers = breathers}",
++        "player:GetAttribute(Attributes.Player.Deaths) or 0, falls = if fresh then 0 elseif dead then "
++        "CLASSIC.RespawnFalls else player:GetAttribute(Attributes.Player.IncapCount) or 0, dead = dead, "
++        "breathers = breathers}",
+         "what somebody had spent when they left the server is no longer kept by UserId (a rejoin is a new "
+         "Player: without it, a fresh body and every life back), or not that they had spent nothing (without it, "
+         "the menu for whoever drops out while the map loads or in the prep)",
 diff --git a/scripts/campaign_lobby.py b/scripts/campaign_lobby.py
 index 6f47c59..dcb3561 100644
 --- a/scripts/campaign_lobby.py
@@ -8650,7 +8667,7 @@ index b7883db..a90d26c 100644
  		end
  	end)
 diff --git a/src/client/UI/MainMenuController.lua b/src/client/UI/MainMenuController.lua
-index 76e0f20..a18d570 100644
+index 76e0f20..13c0085 100644
 --- a/src/client/UI/MainMenuController.lua
 +++ b/src/client/UI/MainMenuController.lua
 @@ -405,6 +405,8 @@ local state = {
@@ -8731,7 +8748,7 @@ index 76e0f20..a18d570 100644
  	--[[ And the PLAY panel, and whatever the row at the foot has up. Left up,
  	     they cover the round the menu has just made way for: LOADOUTS and four
  	     others stayed over a player's own body while the controls under them
-@@ -1742,6 +1765,19 @@ function MainMenuController:refreshPlayLine(invitedBy: string?)
+@@ -1742,6 +1765,20 @@ function MainMenuController:refreshPlayLine(invitedBy: string?)
  		elseif invited then "PLAY · INVITE"
  		elseif friend ~= "" then "PLAY · " .. friend .. " IS IN"
  		else "PLAY"
@@ -8746,12 +8763,13 @@ index 76e0f20..a18d570 100644
 +			lobbyCaption.Text = if state.page == "Modes"
 +				then "CHOOSE A MODE TO START"
 +				else state.playNow:caption() or "CHOOSE A MODE TO START"
++			lobbyMode.Text = GameModeConfig.modeTitle(self:tonightMode(), true)
 +		end
 +	end
  	if playLine.Text == line and label.Text == word then
  		return
  	end
-@@ -1929,6 +1965,7 @@ local function requestMode(mode: string)
+@@ -1929,6 +1966,7 @@ local function requestMode(mode: string)
  		return
  	end
  	state.lastRequestAt = now
@@ -8759,7 +8777,7 @@ index 76e0f20..a18d570 100644
  	state.pending = mode
  	state.pendingUntil = os.clock() + MENU.PENDING_TIMEOUT
  	setMessage("")
-@@ -1977,6 +2014,21 @@ local function playAgain()
+@@ -1977,6 +2015,27 @@ local function playAgain()
  	requestMode(mode)
  end
  
@@ -8778,10 +8796,16 @@ index 76e0f20..a18d570 100644
 +	return if state.playNow then state.playNow:mode(lobby) else nil
 +end
 +
++-- The mode the poster is about: the one PLAY NOW asks for, as long as nobody here has picked one.
++function MainMenuController:tonightMode(): string
++	local free = lobby.awaitingChoice and not (lobby.inProgress or lobby.canStart or state.committed)
++	return (if free then self:playsNow() else nil) or lobby.mode
++end
++
  -- ── round state ─────────────────────────────────────────────────────────────
  
  local function onRoundState(newState: string)
-@@ -2102,7 +2154,10 @@ local function update(dt: number)
+@@ -2102,7 +2161,10 @@ local function update(dt: number)
  	     be up with the menu shut. ]]
  	if now >= state.chipCheckAt then
  		state.chipCheckAt = now + MENU.CHIP_POLL
@@ -8793,7 +8817,7 @@ index 76e0f20..a18d570 100644
  	end
  
  	if not (state.open or state.results) then
-@@ -2134,6 +2189,12 @@ local function update(dt: number)
+@@ -2134,6 +2196,12 @@ local function update(dt: number)
  			callController("MenuTonight", "step", dt, level)
  			callController("MenuParty", "step", level, state.intro:isPlaying())
  			state.cards:step(dt, level)
@@ -8806,7 +8830,7 @@ index 76e0f20..a18d570 100644
  		end
  
  		if state.pending ~= "" and now >= state.pendingUntil then
-@@ -2400,8 +2461,16 @@ local function buildPlay()
+@@ -2400,8 +2468,16 @@ local function buildPlay()
  		     party, a friend's code, a server picked by hand, are three buttons on
  		     that page (see buildModes), so two presses is a round. ]]
  		state.playFeel:release()
@@ -8824,7 +8848,7 @@ index 76e0f20..a18d570 100644
  end
  
  --[[
-@@ -2690,7 +2759,21 @@ local NAV_ENTRIES = {
+@@ -2690,7 +2766,21 @@ local NAV_ENTRIES = {
  		line = "GLOBAL  ALL-TIME  TOP 100",
  		controller = "LeaderboardController",
  	},
@@ -8847,7 +8871,7 @@ index 76e0f20..a18d570 100644
  	{
  		id = "Settings",
  		title = "SETTINGS",
-@@ -2831,7 +2914,7 @@ local function buildNav()
+@@ -2831,7 +2921,7 @@ local function buildNav()
  		     Made before MenuFeel takes the cell over, so it rides the cell's
  		     face with the rest of what the cell draws. ]]
  		local pip, word = nil, 0
@@ -8856,7 +8880,7 @@ index 76e0f20..a18d570 100644
  			pip = Widgets.frame(holder, "Pip", COLOR.Accent, 0)
  			local TextService = game:GetService("TextService")
  			local ok, bounds = pcall(
-@@ -2857,6 +2940,15 @@ local function buildNav()
+@@ -2857,6 +2947,15 @@ local function buildNav()
  					mine.Visible = inventory:hasNews()
  				end))
  			end
@@ -8872,7 +8896,7 @@ index 76e0f20..a18d570 100644
  		elseif definition.id == "Gunsmith" then
  			--[[ And GUNSMITH's: a gun has reached a level and something on the bench is
  			     there that was not before. Gone once it has been looked at there. ]]
-@@ -3000,6 +3092,22 @@ local function buildTeleport()
+@@ -3000,6 +3099,22 @@ local function buildTeleport()
  	line.TextXAlignment = Enum.TextXAlignment.Center
  	line.ZIndex = 4
  	line.Text = "MOVING YOU TO ANOTHER SERVER"
@@ -8895,7 +8919,7 @@ index 76e0f20..a18d570 100644
  end
  
  --[[ One scoreboard row. Built hidden and unplaced: where it sits, how wide its
-@@ -3339,6 +3447,17 @@ local function layoutColumns(referenceHeight: number, referenceWidth: number)
+@@ -3339,6 +3454,17 @@ local function layoutColumns(referenceHeight: number, referenceWidth: number)
  		end
  	end
  
@@ -8913,7 +8937,7 @@ index 76e0f20..a18d570 100644
  	--[[
  		THE MODE PAGE: the heading row at the top of the same band, and the cards
  		under it, side by side down to one gap above the nav row.
-@@ -3522,6 +3641,18 @@ local function layoutColumns(referenceHeight: number, referenceWidth: number)
+@@ -3522,6 +3648,18 @@ local function layoutColumns(referenceHeight: number, referenceWidth: number)
  	callController("MenuTonight", "layout", referenceHeight, referenceWidth, topBar, navTop, compact)
  	local tonight = Registry.find("MenuTonight")
  	local sheetLeft = if tonight then tonight:getLeft() else (1 - MENU.COLUMN_X) * referenceWidth
@@ -8945,6 +8969,19 @@ index c069b52..683575e 100644
  	local face = Widgets.frame(button, "Face", COLOR.Background, 1)
  	face.AnchorPoint = Vector2.new(0.5, 0.5)
  	face.Position = UDim2.fromScale(0.5, 0.5)
+diff --git a/src/client/UI/MenuTonight.lua b/src/client/UI/MenuTonight.lua
+index f0a2202..ee9b965 100644
+--- a/src/client/UI/MenuTonight.lua
++++ b/src/client/UI/MenuTonight.lua
+@@ -887,7 +887,7 @@ function MenuTonight:refresh()
+ 	end
+ 	setText(parts.header, word)
+ 
+-	local mode = tostring(lobby.mode)
++	local mode = tostring(if menu and menu.tonightMode then menu:tonightMode() else lobby.mode)
+ 	if state.mapId ~= mapId or state.mode ~= mode then
+ 		state.mapId, state.mode = mapId, mode
+ 		local map = MapDossier.map(mapId, mode)
 diff --git a/src/client/UI/NameCard.lua b/src/client/UI/NameCard.lua
 index debfd4b..0b6d336 100644
 --- a/src/client/UI/NameCard.lua
@@ -47217,10 +47254,10 @@ index 0000000..1137716
 +)
 diff --git a/tests/rig/scenes/alone_play_now.luau b/tests/rig/scenes/alone_play_now.luau
 new file mode 100644
-index 0000000..e955126
+index 0000000..516cb1b
 --- /dev/null
 +++ b/tests/rig/scenes/alone_play_now.luau
-@@ -0,0 +1,399 @@
+@@ -0,0 +1,407 @@
 +--[[
 +	alone_play_now — PLAY for somebody who has never finished a round: what it says while that is not known yet, for
 +	somebody new, and for everybody else; what one press sends; an invitation and a friend's pick before it; the round
@@ -47284,6 +47321,9 @@ index 0000000..e955126
 +local function caption(): string
 +	return playerGui.FL_MainMenu:FindFirstChild("Lobby", true):FindFirstChild("Caption", true).Text
 +end
++local function onPoster(): string
++	return playerGui.FL_MainMenu:FindFirstChild("Lobby", true):FindFirstChild("Mode", true).Text
++end
 +local function lobby(extra)
 +	nobody = not extra or extra.awaitingChoice ~= false
 +	local payload = {
@@ -47314,6 +47354,7 @@ index 0000000..e955126
 +	expect(not all() or not all().Visible, "%s: ALL MODES is there", tag)
 +	expect(MENU:playsNow() == nil, "%s: a press asks for a round", tag)
 +	expect(caption() == "CHOOSE A MODE TO START", "%s: the poster says %s", tag, caption())
++	expect(onPoster() == "CLASSIC", "%s: the poster is about %s", tag, onPoster())
 +end
 +local function now(tag: string, mode: string)
 +	expect(word() == "PLAY NOW", "%s: PLAY says %s", tag, word())
@@ -47322,6 +47363,13 @@ index 0000000..e955126
 +	expect(MENU:playsNow() == mode, "%s: it asks for %s", tag, tostring(MENU:playsNow()))
 +	if caption() ~= "" and not string.find(caption(), "ROUND") and MENU:page() == "Root" and nobody then
 +		expect(caption() == Tour.Now.caption, "%s: the poster says %s", tag, caption())
++		expect(
++			onPoster() == string.upper(mode),
++			"%s: the poster is about %s, and a press is for %s",
++			tag,
++			onPoster(),
++			mode
++		)
 +	end
 +	local a, b = absolute(play()), absolute(all())
 +	expect(b.w >= 42 and b.h >= 42, "%s: ALL MODES is %.0f x %.0f", tag, b.w, b.h)
@@ -47589,16 +47637,13 @@ index 0000000..e955126
 +expect(MENU:page() == "Modes" and #asked() == 1, "another press is for changing it, and asks for nothing")
 +MENU:showRoot()
 +-- The server says no: it is there to be pressed again.
-+hear(
-+	"LobbyStateChanged",
-+	{
-+		mode = Mode.Classic,
-+		awaitingChoice = true,
-+		players = 0,
-+		joined = false,
-+		message = "No map on this server can host Campaign.",
-+	}
-+)
++hear("LobbyStateChanged", {
++	mode = Mode.Classic,
++	awaitingChoice = true,
++	players = 0,
++	joined = false,
++	message = "No map on this server can host Campaign.",
++})
 +run(0.6)
 +now("refused", Mode.Campaign)
 +-- And nothing at all from the server.

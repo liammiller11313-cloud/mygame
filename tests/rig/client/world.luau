@@ -1,3 +1,4 @@
+--!native
 --[[
 	world — the little of a 3D world a client's screens need: models that can be measured and moved, a character
 	that stands, rays that meet boxes.
@@ -232,8 +233,17 @@ return function(E)
 	--[[ The first box on a way, grown by `fat` for a thick ray. ]]
 	local function cast(origin, way, params, fat)
 		local best, bestAt, bestNormal = nil, 1, nil
+		local long = vector.dot(way, way)
+		local thick = vector.magnitude(fat)
 		for part in solid do
-			if wanted(part, params) then
+			-- First whether the way comes near its ball at all: a round has hundreds of parts and tens of rays a frame.
+			local props = part._p
+			local to = props.CFrame.Position - origin
+			local along_ = if long > 0 then math.clamp(vector.dot(to, way) / long, 0, bestAt) else 0
+			if
+				vector.magnitude(to - way * along_) <= vector.magnitude(props.Size) / 2 + thick
+				and wanted(part, params)
+			then
 				local frame = part._p.CFrame
 				local from = frame:PointToObjectSpace(origin)
 				local along = frame:VectorToObjectSpace(way)

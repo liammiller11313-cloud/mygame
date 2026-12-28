@@ -4,7 +4,7 @@ Five groups in one file, `models/Puzzle-1.glb`: the gas can, the key, the fuse, 
 `models/Puzzle-1.glb` (made by `models/pack_puzzle.py`), `src/server/Assets/ImportedPuzzle.lua`,
 `src/server/Assets/ImportedPuzzlePieces.lua` (written by the pack), `src/server/Round/Campaign/TowerPuzzleMeshes.lua`,
 `models/source/puzzle/`. Changed: `TowerPuzzleThings.lua` and `TowerPuzzleModels.lua` (ask for the meshes first),
-`ImportedSet.lua` (knows the file's name), `init.server.lua` (one more `settle`), `scripts/imports.py` (one more file),
+`ImportedSet.lua` (knows the file's name, and takes the empty model round an import away with it), `init.server.lua` (one more `settle`), `scripts/imports.py` (one more file),
 `scripts/campaign_puzzles.py` (measures the meshes of the box against the tower too), `.gitignore`.
 
 ## docs/CAMPAIGN.md
@@ -61,6 +61,11 @@ Under "You build nothing else: the junction box, the fuse and its case, the cans
 
 - `puzzle_meshes.luau` (beside this file) is a scenario for `tests/rig/server.py`: `import=good` (the default), `none`, `short`. It covers all five groups and
   reads the pieces out of the tree's `ImportedPuzzlePieces.lua`. It can go into `tests/rig/scenarios/` as it is.
+- `puzzle_ways.luau` (beside this file) is a second one: every way the file can come into a place (`way=assets`, `twice`, `both`,
+  `workspace`, `beside`, `half`, `few`, `gray`, `huge`), which things are meshes then, and that nothing is left lying about.
+- The .glb, `ImportedPuzzlePieces.lua` and the `pieces.json` belong together: take all of them or none.
+- The importer's meshes are seen from their outside only. Whoever changes a shape looks at it once with its backs in a loud
+  color: an open ring, or a plate seen from behind, is a hole in the game and looks whole in Blender.
 - The tag hangs on a real ring now: its middle lies 0.17 studs farther from the bow than the block's did. Nothing in the game
   asks for its place; the light on it moves along.
 - `models/source/puzzle/before_after.py <folder>` makes the pictures out of the packed file and the rows CAN and KEY.

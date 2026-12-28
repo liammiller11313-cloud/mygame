@@ -236,6 +236,17 @@ The game's real client (`src/client/init.client.lua` and all its controllers, un
 | `hud` | four moments of a round: nothing off the glass, behind the notch or under Roblox's buttons, thumbs reach their buttons |
 | `touch` | every button of the menu, the modes and all pages: 42 points, on top, not over another |
 
+### The wire between the two
+
+`server.py` with `tape=<file> of=<player>` writes down all that the real server sends to one player: instances, properties, attributes, tags, remotes, answers, and what the player's machine sent back. `screens.py … replay boot=0 tape=<file>` plays it to the real client at its own times and draws what the player would see. `studio=1` when the scenario had `studio = true`, `season=3` when it had that.
+
+    python3 -I tests/rig/server.py . versus_full tape=/tmp/ana.tape of=Ana
+    python3 -I tests/rig/screens.py . replay iphone14 boot=0 tape=/tmp/ana.tape hz=10 every=30 at=RoundEnded,RoundPayout words=1 draw=1 out=/tmp/p
+
+It fails on an error or a warning of the client, on a remote it does not have and on one that nobody listens to. The options are at the top of `scenes/replay.luau`. A player on a tape has no hands: a lesson that asks them to walk stays up.
+
+For what a press leads to there is `wire/live.luau`: the real server and one real client in one run, talking to each other (`scenes/att_wire_play_now.luau` plays a newcomer's first two rounds with it).
+
 ### How to write a scene
 
 A scene is a Luau file. The client is up when its first line runs (`boot=0` leaves that to the scene: `boot()`). It has all the globals of a script, and these:

@@ -379,6 +379,13 @@ env = {
 	me = E.me,
 	P = P,
 	E = E,
+	part = part, -- a file of the engine's as the engine loads it (wire/live.luau)
+	keepVectors = function() -- a second core brings a metatable of its own for vectors: this puts ours back
+		local meta = getmetatable(T.Vector3.zero :: any)
+		return function()
+			setvectormeta(meta)
+		end
+	end,
 	ui = ui,
 	input = input,
 	moduleAt = E.moduleAt,
@@ -464,6 +471,7 @@ for name, f in kit() do
 	env[name] = f
 end
 
+if extra.profile then profile(true) end
 local source = assert(readfile(scenePath), "cannot read " .. scenePath)
 local scene, message =
 	loadchunk(source, "=" .. scenePath, setmetatable({}, { __index = env, __newindex = env }))
@@ -471,6 +479,17 @@ if scene then
 	thread(scene, tonumber(extra.limit) or 600)
 else
 	table.insert(ERRORS, "THE SCENE does not compile: " .. tostring(message))
+end
+
+if extra.profile then
+	local book, looks = profile()
+	for _, by in { 1, 2 } do
+		local rows = {}
+		for name, n in book do table.insert(rows, { name, n[by] }) end
+		table.sort(rows, function(a, b) return a[2] > b[2] end)
+		print("-- by", by)
+		for i = 1, 28 do if rows[i] then print(string.format("%5.1f%% %s", rows[i][2] / looks * 100, rows[i][1])) end end
+	end
 end
 
 -- ── the report ──────────────────────────────────────────────────────────────

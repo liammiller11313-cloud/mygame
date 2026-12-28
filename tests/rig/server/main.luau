@@ -80,6 +80,22 @@ if config.assets then
 	end
 end
 
+-- The wire: `tape=<file> of=<player>` (README.md, "From the server to the screen").
+local tape = if config.tape
+	then loadchunk(readfile(rig .. "/wire/tape.luau") :: string, "=tests/rig/wire/tape.luau")()(core, G, rig, config)
+	else nil
+
+-- `season=3`: THE LONG NIGHT began so many days ago, by the server's own clock. scenes/replay.luau has the same option.
+if config.season then
+	local before = G.beforeBoot
+	G.beforeBoot = function(...)
+		G.lib("Config/SeasonConfig").StartsAt = math.floor(S.epoch) - config.season * 86400
+		if before then
+			before(...)
+		end
+	end
+end
+
 -- ── what went wrong ─────────────────────────────────────────────────────────
 
 local checks, fails = 0, {} :: { string }
@@ -439,6 +455,9 @@ elseif not done and S.now >= limit then
 	fail(string.format("not over after %d s of the server's time", limit))
 end
 setlimit()
+if tape then
+	tape.write()
+end
 
 if config.profile then
 	-- Where the time went: on top of the stack, and anywhere in it.

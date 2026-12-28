@@ -1,3 +1,24 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/scripts/weapon_balance.py att/guns/tree/scripts/weapon_balance.py
+--- t9base/scripts/weapon_balance.py	2026-12-28 09:01:47.000000000 +0000
++++ att/guns/tree/scripts/weapon_balance.py	2026-12-28 09:16:57.870030144 +0000
+@@ -173,7 +173,7 @@
+ rule("headshotAlwaysKills = true" not in read("InfectedConfig.lua"), "a head shot kills whatever the gun does: the numbers below mean nothing")
+ HEADS = {"Rifle": 2, "LMG": 2, "Marksman": 1, "SMG": 2, "Pistol": 2}
+ # The slow heavy ones of a class do it with one, the ones that spray with three.
+-OWN_HEADS = {"Magnum357": 1, "M16A4": 1, "HK417": 1, "Glock18": 3, "PPSh41": 3, "MP7A1": 3}
++OWN_HEADS = {"Magnum357": 1, "DesertEagle": 1, "M16A4": 1, "HK417": 1, "Glock18": 3, "MAC10": 3, "PPSh41": 3, "MP7A1": 3}
+ CHEST = {"Rifle": (3, 4), "LMG": (3, 4), "Marksman": (1, 2), "SMG": (4, 6), "Pistol": (2, 7)}
+ for name, gun in of(*CHEST).items():
+     if name == "FlareGun":
+@@ -257,7 +257,7 @@
+     "aimTime spreadAim spreadHip spreadMoving bloomPerShot bloomRecovery drawTime aimWalkSpeedScale walkSpeedScale "
+     "muzzleFlashSize recoilVertical recoilHorizontal kickback falloffStart falloffEnd magSize reloadTime reloadPerShell rpm".split()
+ )
+-rule(len(parts) >= 20 and len(bench) >= 31, f"only {len(parts)} parts and {len(bench)} guns were read out of GunsmithConfig")
++rule(len(parts) >= 20 and len(bench) >= 36, f"only {len(parts)} parts and {len(bench)} guns were read out of GunsmithConfig")
+ for name, part in parts.items():
+     rule(part["costs"], f"{name} costs nothing but money: whoever has bought it has a better gun, and that is all there is to it")
+     rule(part["gives"] or part["more"], f"{name} gives nothing")
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/client/UI/GoalBook.lua att/guns/tree/src/client/UI/GoalBook.lua
 --- t9base/src/client/UI/GoalBook.lua	2026-12-28 09:01:47.000000000 +0000
 +++ att/guns/tree/src/client/UI/GoalBook.lua	2026-12-28 09:11:35.309456195 +0000
@@ -210,6 +231,698 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/c
  		if
  			ask("ProfileController", "canPin", entry.id) == true
  			and (not rich or ask("ProfileController", "canAfford", entry.id) == true)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/client/Weapon/GunMotion.lua att/guns/tree/src/client/Weapon/GunMotion.lua
+--- t9base/src/client/Weapon/GunMotion.lua	2026-12-28 09:01:47.000000000 +0000
++++ att/guns/tree/src/client/Weapon/GunMotion.lua	2026-12-28 09:20:34.310988225 +0000
+@@ -9,6 +9,7 @@
+ 	  BreakOpen   its barrels tip open: the Sawn-Off
+ 	  Magazine    a slide or a bolt that runs, and a magazine: pistols, submachine guns, rifles
+ 	  Shells      one shell after the other: the pump guns, and one that needs no pumping
++	  Levered     round by round as well, and a lever that is worked after every shot
+ 	  Pair        two pistols, one in each hand
+ 	  Staged      all that are loaded like no other, each as it is written down in Plays
+ 	  TubeLoad    a launcher that is its owner's own model, made ready for that: what it is loaded with
+@@ -38,6 +39,7 @@
+ local Charm = require(Guns.Charm)
+ local Fitted = require(Guns.Fitted)
+ local Held = require(Guns.Held)
++local Levered = require(Guns.Levered)
+ local Lights = require(Guns.Lights)
+ local TubeLoad = require(Guns.TubeLoad)
+ local Magazine = require(Guns.Magazine)
+@@ -49,11 +51,12 @@
+ local GunMotion = {}
+ 
+ local rig: Rig.Rig? = nil
+-local kind: "BreakOpen" | "Magazine" | "Pair" | "Staged" | "Shells" | nil = nil
++local kind: "BreakOpen" | "Levered" | "Magazine" | "Pair" | "Staged" | "Shells" | nil = nil
+ local full = 1
+ 
+ function GunMotion.clear()
+ 	BreakOpen.stop()
++	Levered.stop()
+ 	Magazine.stop()
+ 	Pair.stop()
+ 	Staged.stop()
+@@ -138,6 +141,9 @@
+ 	elseif BreakOpen.fits(found) then
+ 		kind = "BreakOpen"
+ 		BreakOpen.start(found, full)
++	elseif Levered.fits(found) then
++		kind = "Levered"
++		Levered.start(found)
+ 	elseif Shells.fits(found) then
+ 		kind = "Shells"
+ 		Shells.start(found)
+@@ -171,13 +177,15 @@
+ 		return Pair.lean(held)
+ 	elseif kind == "Staged" then
+ 		return Staged.lean(held)
++	elseif kind == "Levered" then
++		return Levered.lean(held)
+ 	end
+ 	return (if kind == "Shells" then Shells.lean else Magazine.lean)(held)
+ end
+ 
+--- Whether it has a fore-end that is seen to be worked. Then what was fired comes out with that.
++-- Whether it has a fore-end that is seen to be worked, or a lever. Then what was fired comes out with that.
+ function GunMotion.pumps(): boolean
+-	return kind == "Shells" and rig ~= nil and rig.pieces[GunPieces.Pump] ~= nil
++	return kind == "Levered" or kind == "Shells" and rig ~= nil and rig.pieces[GunPieces.Pump] ~= nil
+ end
+ 
+ --[[ Whether it leaves the picture for its reload, and so has to from the sights as well: two pistols,
+@@ -189,6 +197,7 @@
+ --[[ It was out of the picture for a while, behind a menu or a cutscene, and stood still meanwhile. What it
+      was doing after a shot is over then: it is not to be seen or heard all that later. ]]
+ function GunMotion.settle()
++	Levered.settle()
+ 	Magazine.settle()
+ 	Pair.settle()
+ 	Staged.settle()
+@@ -210,9 +219,11 @@
+ 	return GunMotion.pumps() or (kind == "Staged" and Staged.keeps())
+ end
+ 
+--- The fore-end is worked, now: a beat after a shot, and at the end of a reload.
++-- The fore-end is worked, now, or the lever: a beat after a shot, and at the end of a reload.
+ function GunMotion.pump()
+-	if GunMotion.pumps() then
++	if kind == "Levered" then
++		Levered.pump()
++	elseif GunMotion.pumps() then
+ 		Shells.pump()
+ 	end
+ end
+@@ -273,6 +284,8 @@
+ 		events, fallen = BreakOpen.step(now, pivot, dt, ammo, progress)
+ 	elseif kind == "Staged" then
+ 		events, fallen = Staged.step(now, pivot, dt, ammo, progress, tail or -1, reserve or -1)
++	elseif kind == "Levered" then
++		events = Levered.step(now, pivot, dt, ammo, progress, tail or -1)
+ 	elseif kind == "Shells" then
+ 		events = Shells.step(now, pivot, dt, ammo, progress, tail or -1)
+ 	elseif kind == "Magazine" then
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/client/Weapon/Guns/Levered.lua att/guns/tree/src/client/Weapon/Guns/Levered.lua
+--- t9base/src/client/Weapon/Guns/Levered.lua	1970-01-01 00:00:00.000000000 +0000
++++ att/guns/tree/src/client/Weapon/Guns/Levered.lua	2026-12-28 09:20:34.233173251 +0000
+@@ -0,0 +1,274 @@
++--!strict
++--[[
++	Levered — a rifle whose lever is worked after every shot, and that is loaded round by round.
++
++	The fingers of the right hand are in the loop of the lever already. A beat after the shot they swing it
++	down and forward: the bolt runs back over the hammer, cocks it and throws out what was fired. They
++	draw it up again, and the bolt is home with a new round. The left hand never leaves the
++	forearm, and neither does the right one for all of that.
++
++	For a reload the gun is turned over to the left, so that the gate in its right side looks up. The
++	right hand brings one round after the other, pushes it in with the thumb, and once there are no
++	more to bring it goes back into the loop and works it once.
++
++	WHEN is WeaponController's to say, as with a pump gun (Guns/Shells): how far the round that is on its
++	way has got, the moment the lever is worked, which is when it is heard, and how far the end of
++	the reload is. So a shot breaks it off in the same way, too.
++]]
++
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local GunPieces = require(Shared.Util.GunPieces)
++
++local Rig = require(script.Parent.Rig)
++
++type Rig = Rig.Rig
++
++local Levered = {}
++
++local share, smooth, bump = Rig.share, Rig.smooth, Rig.bump
++
++--[[ One round, as shares of the time it takes: the hand falls away from the gate, has the next one, comes
++     up beside it, lays it against it and pushes it through. It is in as the count goes up. ]]
++local FALL = { 0, 0.3 }
++local HAS_ONE = 0.33
++local COME = { 0.34, 0.7 }
++local LIFT = { 0.68, 0.84 }
++local PUSH = { 0.8, 1 }
++-- And of the end of it: the gun upright again, the hand back in the loop. It is worked at RackPoint.
++local UPRIGHT = { 0, 0.4 }
++local BACK_ON = { 0.02, 0.34 }
++
++-- One stroke of the lever, in seconds: down, held there, and home.
++local DOWN, HELD, HOME = 0.12, 0.03, 0.13
++-- The share of its way down on which the bolt has not begun to move yet: the lever unlocks it first.
++local UNLOCKS = 0.15
++
++--[[ How the gun is held meanwhile: how far from the hip (right, up, toward the eye, in first person's own
++     studs), then its muzzle up, its muzzle to the left, and its top to the left, in degrees. And
++     what a round that goes in does to it, and a stroke of the lever. ]]
++local OPEN = { -0.2, 0.17, 0.1, 9, -16, 34 }
++local THUMBED = { -0.012, 0.004, 0.01, 0.8, 1.2, 3 }
++local WORKED = { -0.02, 0.03, 0.02, 4, 0, 3 }
++
++--[[ Where the middle of a round is, from the gate: low, where the hand has got it, out of the picture or
++     nearly, and right beside it. In first person's own studs. ]]
++local LOW = Vector3.new(0.3, -0.72, 0.34)
++local BESIDE = Vector3.new(0.09, -0.01, 0.06)
++-- The palm is behind it and outside of it, and goes this much of the way with it.
++local PALM = Vector3.new(0.06, -0.06, 0.05)
++local FOLLOWS = 0.1
++-- How it lies in the hand as it comes: its nose up, and to the left.
++local NOSE_UP, NOSE_IN = math.rad(26), math.rad(16)
++
++-- How long the finger is on the trigger.
++local PULL = 0.09
++
++local state = {
++	ammo = -1,
++	progress = -1,
++	tail = -1,
++	-- Seconds since the last shot, and into the stroke, or less than nothing for none.
++	since = 9,
++	stroke = -1,
++	-- There is a case in it, for the next stroke to throw out. And the hammer has fallen on that.
++	fired = false,
++	-- The hand has not brought a round yet in this reload.
++	first = true,
++	-- Where the right hand is, from the grip, but for how far the lever takes it.
++	away = Vector3.zero,
++	pose = { 0, 0, 0, 0, 0, 0 },
++	turn = CFrame.identity,
++	place = Vector3.zero,
++}
++
++function Levered.fits(rig: Rig): boolean
++	return rig.pieces[GunPieces.Lever] ~= nil
++end
++
++local function show(rig: Rig, seen: boolean)
++	local shell = rig.pieces[GunPieces.Shell]
++	local through = if seen then 0 else 1
++	if shell and shell.part.Transparency ~= through then
++		shell.part.Transparency = through
++	end
++end
++
++function Levered.stop()
++	state.ammo = -1
++	state.progress = -1
++	state.tail = -1
++	state.since = 9
++	state.stroke = -1
++	state.fired = false
++	state.first = true
++	state.away = Vector3.zero
++	state.pose = { 0, 0, 0, 0, 0, 0 }
++	state.turn = CFrame.identity
++	state.place = Vector3.zero
++end
++
++function Levered.start(rig: Rig)
++	Levered.stop()
++	show(rig, false)
++end
++
++-- It was out of the picture for a while. A stroke it had not made yet is over, and nobody saw it.
++function Levered.settle()
++	state.since = 9
++	state.stroke = -1
++	state.fired = false
++end
++
++-- The lever is worked, now.
++function Levered.pump()
++	state.stroke = 0
++end
++
++-- How far down the lever is, from nothing to all the way.
++local function down(seconds: number): number
++	if seconds < 0 then
++		return 0
++	elseif seconds < DOWN then
++		return smooth(seconds / DOWN)
++	end
++	local gone = math.clamp((seconds - DOWN - HELD) / HOME, 0, 1)
++	return 1 - gone * gone
++end
++
++--[[ How the gun is held, `held` of the way there. It is asked before the step of the same frame, so it
++     stands where the reload was a frame ago. When one is broken off, what it had come to goes back
++     with `held`. ]]
++function Levered.lean(held: number): (CFrame, Vector3)
++	if state.progress >= 0 then
++		local open = 1 - smooth(share(state.tail, UPRIGHT))
++		local home = if state.tail < 0 then bump(state.progress, PUSH[1], 1 - PUSH[1]) else 0
++		local worked = down(state.stroke)
++		for i in state.pose do
++			state.pose[i] = OPEN[i] * open + THUMBED[i] * home + WORKED[i] * worked
++		end
++	end
++	local pose = state.pose
++	state.turn = CFrame.Angles(math.rad(pose[4]) * held, math.rad(pose[5]) * held, math.rad(pose[6]) * held)
++	state.place = Vector3.new(pose[1], pose[2], pose[3]) * held
++	return state.turn, state.place
++end
++
++--[[ One round on its way, `u` of it: what takes the piece there from where it lies in the gun, and where
++     the hand is. In the frame of the pivot. A gun without such a piece has the hand all the same. ]]
++local function bring(rig: Rig, shell: Rig.Piece?, u: number): (CFrame, Vector3)
++	local mouth = if shell then shell.rest.Position else rig.port or Vector3.new(0.1, 0.4, -0.8)
++	local way = if shell then shell.axle.XVector else -Vector3.zAxis
++	local far = if shell then shell.reach else 0.3
++	local port = rig.port or mouth
++	local come, lift = smooth(share(u, COME)), smooth(share(u, LIFT))
++	local push = smooth(share(u, PUSH))
++	local beside = (port + LOW):Lerp(port + BESIDE, come)
++	local middle = beside:Lerp(mouth, lift) + way * (far * push)
++	local lies = CFrame.Angles(NOSE_UP * (1 - lift), NOSE_IN * (1 - 0.5 * come) * (1 - lift), 0)
++	return CFrame.new(middle) * lies * CFrame.new(-mouth),
++		beside + PALM + way * (math.min(far, FOLLOWS) * push) - rig.rightHold
++end
++
++--[[ One frame. `ammo` is what is in the gun, `progress` how far the round that is on its way has got, or
++     -1 with no reload, and `tail` how far the end of one is, or -1 before that. Says "Hull" as the
++     bolt lets go of what was fired. ]]
++function Levered.step(
++	rig: Rig,
++	pivot: CFrame,
++	dt: number,
++	ammo: number,
++	progress: number,
++	tail: number
++): { string }?
++	local pieces = rig.pieces
++	local before = state.progress
++	local loading = progress >= 0
++	local events: { string }? = nil
++
++	-- ── a shot, and the stroke after it ─────────────────────────────────────
++	state.since += dt
++	if state.ammo >= 0 and ammo < state.ammo and not loading then
++		state.since = 0
++		state.fired = true
++		state.stroke = -1
++	end
++	state.ammo = ammo
++	local trigger = pieces[GunPieces.Trigger]
++	if trigger then
++		trigger.at = trigger.reach * math.clamp(1 - state.since / PULL, 0, 1)
++	end
++	local swung = 0
++	if state.stroke >= 0 then
++		state.stroke += dt
++		swung = down(state.stroke)
++		if state.fired and state.stroke >= DOWN then
++			state.fired = false
++			events = { "Hull" }
++		end
++		if state.stroke >= DOWN + HELD + HOME then
++			state.stroke = -1
++		end
++	end
++	local lever = pieces[GunPieces.Lever]
++	lever.at = lever.reach * swung
++	local back = math.clamp((swung - UNLOCKS) / (1 - UNLOCKS), 0, 1)
++	local bolt = pieces[GunPieces.Bolt]
++	if bolt then
++		bolt.at = bolt.reach * back
++	end
++	local hammer = pieces[GunPieces.Hammer]
++	if hammer then
++		-- It has fallen with the shot, the bolt runs over it, and there it is caught.
++		hammer.at = hammer.reach * (if state.fired then math.min(back * 1.6, 1) else 1)
++	end
++	state.tail = tail
++
++	-- ── the rounds, and the hand that brings them ───────────────────────────
++	if loading and before < 0 then
++		state.first = true
++	elseif loading and progress < before then
++		state.first = false
++	end
++	state.progress = progress
++	local shell = pieces[GunPieces.Shell]
++	local seen = false
++	if loading then
++		local lies, hand = bring(rig, shell, progress)
++		if tail >= 0 then
++			hand = hand:Lerp(Vector3.zero, smooth(share(tail, BACK_ON)))
++		elseif progress < COME[1] then
++			-- From the grip, or from the gate, down to where the next one is.
++			local _, from = bring(rig, shell, 1)
++			hand = (if state.first then Vector3.zero else from):Lerp(hand, smooth(share(progress, FALL)))
++		end
++		state.away = hand
++		seen = tail < 0 and progress >= HAS_ONE and progress < 1
++		if shell then
++			rig.carried[GunPieces.Shell] = if seen then lies else CFrame.identity
++		end
++	else
++		state.away = state.away:Lerp(Vector3.zero, math.min(dt * 14, 1))
++		if state.away.Magnitude < 1e-3 then
++			state.away = Vector3.zero
++		end
++		if shell then
++			rig.carried[GunPieces.Shell] = CFrame.identity
++		end
++	end
++	show(rig, seen)
++	Rig.place(rig, pivot)
++
++	-- In the loop the hand goes where that goes. While it brings a round it is not in it.
++	local along = Vector3.zero
++	if swung > 0 and (not loading or tail >= 0) then
++		local held = lever.knob or lever.rest.Position
++		along = Rig.moved(lever) * held - held
++	end
++	Rig.reach(rig, pivot, Vector3.zero, state.turn, state.place)
++	Rig.reachRight(rig, pivot, state.away + along, state.turn, state.place)
++	return events
++end
++
++return Levered
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/client/Weapon/Guns/Plays.lua att/guns/tree/src/client/Weapon/Guns/Plays.lua
+--- t9base/src/client/Weapon/Guns/Plays.lua	2026-12-28 09:01:47.000000000 +0000
++++ att/guns/tree/src/client/Weapon/Guns/Plays.lua	2026-12-28 09:20:34.306021361 +0000
+@@ -12,6 +12,8 @@
+ 	  <piece>+  the same with the piece all the way out
+ 	  port      where a shell goes in
+ 
++	A string is taken in its middle, which is its hindmost point.
++
+ 	A third thing in a key is so far beside the place, in the gun's own frame and in studs as it is
+ 	drawn. How the gun is held is as in Guns/Magazine: how far from the hip (right, up, toward the eye),
+ 	then its muzzle up, its muzzle to the left and its top to the left, in degrees.
+@@ -90,6 +92,8 @@
+ 	-- What only a reload shows, and what is only there while something is loaded.
+ 	hidden: { string }?,
+ 	loaded: { [string]: boolean }?,
++	-- And what is only there while nothing is, each in the place of another that then is not.
++	spent: { [string]: string }?,
+ 	-- When the thumb has the hammer back after a shot, in seconds, if that is not the usual.
+ 	thumb: { number }?,
+ 	-- What it fires leaves a case in it: nothing flies out with the shot.
+@@ -397,6 +401,57 @@
+ -- It is not loaded in this game: eight balls and no more. The lock is what there is to see.
+ local FLINTLOCK: Play = { keeps = true, thumb = { 0.5, 0.72 } }
+ 
++--[[ What it fires is gone, its string hangs before it and its limbs are open. The muzzle goes down, the left hand
++     takes the string back until it is caught, and then brings a bolt and draws that back along the
++     rail until it lies against it. The right one never leaves the grip. ]]
++local CROSSBOW: Play = {
++	keeps = true,
++	loaded = { [P.Arrow] = true, [P.String] = true, [P.Limbs] = true },
++	spent = { [P.StringShot] = P.String, [P.LimbsShot] = P.Limbs },
++	reload = {
++		pose = {
++			{ 0, 0, 0, 0, 0, 0, 0 },
++			{ 0.12, -0.16, 0.1, 0.1, -12, 10, 6 },
++			{ 0.38, -0.18, 0.12, 0.16, -14, 10, 8 },
++			{ 0.52, -0.18, 0.1, 0.12, 4, 14, -8 },
++			{ 0.82, -0.18, 0.1, 0.12, 5, 14, -8 },
++			{ 0.92, -0.05, 0.03, 0.03, 3, 4, -2 },
++			{ 1, 0, 0, 0, 0, 0, 0 },
++		},
++		pushes = {
++			{ 0.17, 0.12, 0, -0.03, -0.03, -2, 0, 0 },
++			{ 0.35, 0.08, 0, 0.02, 0.05, 3, 0, 0 },
++			{ 0.79, 0.07, 0, 0, 0.04, 1, 0, -2 },
++		},
++		left = {
++			{ 0, "home" },
++			{ 0.03, "home" },
++			{ 0.16, P.StringShot },
++			{ 0.19, P.StringShot },
++			{ 0.35, P.String },
++			{ 0.38, P.String },
++			{ 0.5, "away" },
++			{ 0.54, "away" },
++			{ 0.68, P.Arrow .. "+" },
++			{ 0.8, P.Arrow },
++			{ 0.83, P.Arrow },
++			{ 0.95, "home" },
++		},
++		carries = {
++			{ piece = P.Arrow, from = 0.54, to = 0.8, tilt = V(22, 20, 0), leans = { 0.54, 0.68 } },
++		},
++		seen = {
++			-- (They change places halfway, under the hand that draws them.)
++			[P.StringShot] = { { 0, 0.27 } },
++			[P.LimbsShot] = { { 0, 0.27 } },
++			[P.String] = { { 0.27, FOREVER } },
++			[P.Limbs] = { { 0.27, FOREVER } },
++			[P.Arrow] = { { 0.54, FOREVER } },
++		},
++		says = { { 0.35, "Cocked" }, { 0.8, "MagIn" } },
++	},
++}
++
+ --[[ Which of them a gun is, by the pieces it has: `has` names those, and with a tilde behind it those
+      with a second motion. Nil for a gun that is loaded like others. ]]
+ function Plays.of(has: { [string]: any }): Play?
+@@ -406,6 +461,8 @@
+ 		return FLARE
+ 	elseif has[P.Rocket] then
+ 		return LAUNCHER
++	elseif has[P.Arrow] then
++		return CROSSBOW
+ 	elseif has[P.Cover] or has[P.Belt] then
+ 		return BELT
+ 	elseif has[P.Bolt .. "~"] then
+@@ -421,6 +478,7 @@
+ 	Revolver = REVOLVER,
+ 	Flare = FLARE,
+ 	Launcher = LAUNCHER,
++	Crossbow = CROSSBOW,
+ 	Belt = BELT,
+ 	Bolt = BOLT,
+ 	Flintlock = FLINTLOCK,
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/client/Weapon/Guns/Rig.lua att/guns/tree/src/client/Weapon/Guns/Rig.lua
+--- t9base/src/client/Weapon/Guns/Rig.lua	2026-12-28 09:01:47.000000000 +0000
++++ att/guns/tree/src/client/Weapon/Guns/Rig.lua	2026-12-28 09:20:34.305456674 +0000
+@@ -22,7 +22,7 @@
+ export type Piece = {
+ 	part: BasePart,
+ 	rest: CFrame,
+-	-- What it turns about or slides along: the X of this.
++	-- What it turns about or slides along: the X of this. One that is only seen or not has its own place.
+ 	axle: CFrame,
+ 	-- How far it goes, as the server says: degrees, or studs at the size it is drawn in.
+ 	reach: number,
+@@ -84,6 +84,7 @@
+ 	[GunPieces.Cover] = true,
+ 	[GunPieces.Belt] = true,
+ 	[GunPieces.Frizzen] = true,
++	[GunPieces.Lever] = true,
+ })
+ local IDENTITY = CFrame.identity
+ 
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/client/Weapon/Guns/Staged.lua att/guns/tree/src/client/Weapon/Guns/Staged.lua
+--- t9base/src/client/Weapon/Guns/Staged.lua	2026-12-28 09:01:47.000000000 +0000
++++ att/guns/tree/src/client/Weapon/Guns/Staged.lua	2026-12-28 09:20:34.309412081 +0000
+@@ -1,7 +1,7 @@
+ --!strict
+ --[[
+ 	Staged — the guns that are loaded like no other: the revolver, the flare gun, the launchers, the
+-	machine guns with a belt, the rifle with a bolt.
++	machine guns with a belt, the rifle with a bolt, the crossbow.
+ 
+ 	What each of them does is written down in Guns/Plays, as scenes: when which piece moves and how
+ 	far, where either hand is, what it carries, how the gun is held and what is heard. A scene is
+@@ -84,6 +84,8 @@
+ -- What can be seen just now of the pieces that cannot always be.
+ local seen: { [string]: boolean } = {}
+ local often: { [string]: boolean } = {}
++-- And of those, what is only there while nothing is loaded.
++local spent: { [string]: boolean } = {}
+ 
+ local function rest()
+ 	state.ammo = -1
+@@ -104,6 +106,7 @@
+ 	table.clear(state.fell)
+ 	table.clear(seen)
+ 	table.clear(often)
++	table.clear(spent)
+ 	state.pose = { 0, 0, 0, 0, 0, 0 }
+ 	state.turn = IDENTITY
+ 	state.place = Vector3.zero
+@@ -187,6 +190,13 @@
+ 			often[scene.each.piece] = false
+ 		end
+ 	end
++	-- A gun that has a thing only once has that one always, however it looks.
++	for name, other in play.spent or {} do
++		local twice = rig.pieces[name] ~= nil and rig.pieces[other] ~= nil
++		often[name] = if twice then true else nil
++		often[other] = if twice then true else nil
++		spent[name] = if twice then true else nil
++	end
+ end
+ 
+ function Staged.stop()
+@@ -253,7 +263,12 @@
+ 		return Vector3.zero
+ 	end
+ 	local by = Rig.under(rig, called) * Rig.moved(piece, if out then piece.reach else nil)
+-	return by * (piece.knob or piece.rest.Position) - hold
++	local point = piece.knob or piece.rest.Position
++	if called == GunPieces.String or called == GunPieces.StringShot then
++		-- (Its middle, where it is caught. It lies in the file as it lies on the gun.)
++		point = piece.knob or point + Vector3.new(0, 0, piece.part.Size.Z / 2)
++	end
++	return by * point - hold
+ end
+ 
+ -- Where a hand is at `u`, and whether it is anywhere in the picture.
+@@ -420,9 +435,16 @@
+ 
+ 	movePieces(rig, play, scene, clock, dt, loading)
+ 	for name, usually in often do
+-		seen[name] = usually and (loading or not (play.loaded and play.loaded[name]) or ammo > 0)
++		if spent[name] then
++			seen[name] = not loading and ammo <= 0
++		else
++			seen[name] = usually and (loading or not (play.loaded and play.loaded[name]) or ammo > 0)
++		end
+ 	end
+ 	for name, spans in if scene then scene.seen or {} else {} do
++		if often[name] == nil then
++			continue
++		end
+ 		seen[name] = false
+ 		for _, span in spans do
+ 			seen[name] = seen[name] or clock >= span[1] and clock < span[2]
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/client/Weapon/ViewmodelController.lua att/guns/tree/src/client/Weapon/ViewmodelController.lua
+--- t9base/src/client/Weapon/ViewmodelController.lua	2026-12-28 09:01:47.000000000 +0000
++++ att/guns/tree/src/client/Weapon/ViewmodelController.lua	2026-12-28 09:20:34.313516056 +0000
+@@ -2213,7 +2213,8 @@
+ 		end
+ 	end
+ 
+-	if flash and muzzle then
++	-- (A string throws no fire and no sparks.)
++	if flash and muzzle and definition.muzzleFlashSize > 0 then
+ 		local now = os.clock()
+ 		local camera = Workspace.CurrentCamera
+ 		flash:show(muzzle.WorldCFrame, definition, if camera then camera.CFrame else nil)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/server/Assets/ImportedModels.lua att/guns/tree/src/server/Assets/ImportedModels.lua
+--- t9base/src/server/Assets/ImportedModels.lua	2026-12-28 09:01:47.000000000 +0000
++++ att/guns/tree/src/server/Assets/ImportedModels.lua	2026-12-28 09:20:48.699144562 +0000
+@@ -9,6 +9,8 @@
+ 	imports it once, and puts it in Assets.Weapons with every other gun of the place.
+ 	The steps are in docs/WEAPON_MODELS.md. Until then the gun is the owner's own model, or
+ 	the one WeaponModels builds out of parts. Once it is there it is used, and theirs waits.
++	Five have neither, and are not in the game until their file is (Shared/Util/NewGuns): which
++	of those could be made ready is said there, at the end of `settle`.
+ 	One file can bring several guns.
+ 
+ 	── WHAT IT IS MISSING WHEN IT ARRIVES ──────────────────────────────────────
+@@ -41,6 +43,7 @@
+ local Enums = require(Shared.Enums)
+ local GunPieces = require(Shared.Util.GunPieces)
+ local ModelFacing = require(Shared.Util.ModelFacing)
++local NewGuns = require(Shared.Util.NewGuns)
+ local WeaponConfig = require(Shared.Config.WeaponConfig)
+ 
+ local ImportedGuns = require(script.Parent.ImportedGuns)
+@@ -168,7 +171,11 @@
+ 		while at and at ~= entry and not called do
+ 			local said = fold(at.Name)
+ 			for name in recipe.meshes do
+-				if string.sub(said, 1, #fold(name)) == fold(name) then
++				-- (The longest that fits: a string that hangs loose is not the one that is drawn.)
++				if
++					string.sub(said, 1, #fold(name)) == fold(name)
++					and (not called or #name > #called)
++				then
+ 					called = name
+ 				end
+ 			end
+@@ -299,10 +306,11 @@
+ 		part.CanCollide = false
+ 		part.CanTouch = false
+ 		part.Locked = true
+-		if not recipe.bulk[name] then
++		local move = recipe.moves[name]
++		-- (What only first person ever shows counts for nothing, however large it is.)
++		if not recipe.bulk[name] or (move and GunPieces.Brought[move[1]]) then
+ 			part:SetAttribute(WeaponModels.Detail, true)
+ 		end
+-		local move = recipe.moves[name]
+ 		if move then
+ 			part:SetAttribute(GunPieces.Attribute, move[1])
+ 			part:SetAttribute(GunPieces.Reach, move[4])
+@@ -426,7 +434,7 @@
+ 				continue
+ 			end
+ 			for weaponId, found in inside do
+-				local definition = WeaponConfig.get(weaponId)
++				local definition = WeaponConfig.known(weaponId)
+ 				local own = Instance.new("Model")
+ 				own.Name = if definition then definition.modelName else weaponId
+ 				own:SetAttribute(CAME_IN, child.Name)
+@@ -466,7 +474,7 @@
+ 	local lines: { string } = {}
+ 	for weaponId, halves in PAIRS do
+ 		local left, right = RECIPES[halves[1]], RECIPES[halves[2]]
+-		local definition = WeaponConfig.get(weaponId)
++		local definition = WeaponConfig.known(weaponId)
+ 		if not left or not right or not definition then
+ 			continue
+ 		end
+@@ -551,7 +559,7 @@
+      there is one, the other for first person. ]]
+ local function othersModels(weaponId: string, ours: { Model }): { Instance }
+ 	local list: { Instance } = {}
+-	local definition = WeaponConfig.get(weaponId)
++	local definition = WeaponConfig.known(weaponId)
+ 	if not definition then
+ 		return list
+ 	end
+@@ -600,8 +608,9 @@
+ 		end
+ 	end
+ 	table.sort(order)
++	local ready: { string } = {}
+ 	for _, weaponId in order do
+-		local definition = WeaponConfig.get(weaponId)
++		local definition = WeaponConfig.known(weaponId)
+ 		-- (Half of a pair is no weapon.)
+ 		local imports = if definition then find(weaponId) else {}
+ 		local entry = imports[1]
+@@ -637,12 +646,14 @@
+ 			table.insert(
+ 				lines,
+ 				string.format(
+-					"the %s out of %s %s, so the game draws %s. Import the file again with the "
++					"the %s out of %s %s, so %s. Import the file again with the "
+ 						.. "importer's own settings: docs/WEAPON_MODELS.md.",
+ 					definition.displayName,
+ 					file,
+ 					wrong,
+-					if #others > 0 then "yours" else "the old one"
++					if NewGuns.isNew(weaponId)
++						then "it is not in the game"
++						else "the game draws " .. (if #others > 0 then "yours" else "the old one")
+ 				)
+ 			)
+ 			continue
+@@ -657,6 +668,7 @@
+ 			other.Name ..= ASIDE
+ 		end
+ 		entry.Name = name
++		table.insert(ready, weaponId)
+ 		if home == Workspace then
+ 			local assets = ReplicatedStorage:FindFirstChild("Assets") or Instance.new("Folder")
+ 			assets.Name = "Assets"
+@@ -689,6 +701,7 @@
+ 			)
+ 		end
+ 	end
++	NewGuns.settle(ready)
+ 	return lines
+ end
+ 
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/server/Assets/ImportedSmith.lua att/guns/tree/src/server/Assets/ImportedSmith.lua
 --- t9base/src/server/Assets/ImportedSmith.lua	2026-12-28 09:01:47.000000000 +0000
 +++ att/guns/tree/src/server/Assets/ImportedSmith.lua	2026-12-28 09:11:23.038078737 +0000
@@ -252,10 +965,154 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  		end
  	end
  	return count
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/shared/Config/AmmoConfig.lua att/guns/tree/src/shared/Config/AmmoConfig.lua
+--- t9base/src/shared/Config/AmmoConfig.lua	2026-12-28 09:01:47.000000000 +0000
++++ att/guns/tree/src/shared/Config/AmmoConfig.lua	2026-12-28 09:15:39.849455569 +0000
+@@ -308,6 +308,7 @@
+ AmmoConfig.Weapons = {
+ 	[Enums.Weapon.M1911A1] = { casing = "45acp", magazine = "PistolMag" },
+ 	[Enums.Weapon.Magnum357] = { casing = "357", magazine = "RevolverSpeedloader" },
++	[Enums.Weapon.DesertEagle] = { casing = "357", magazine = "PistolMag" },
+ 	[Enums.Weapon.FlareGun] = { casing = "flare", magazine = "FlareShell" },
+ 	--[[ These three shipped without a row here, so they ejected nothing and
+ 	     reloaded nothing visible — the one piece of feedback that says a pistol
+@@ -337,6 +338,8 @@
+ 	[Enums.Weapon.MP7A1] = { casing = "9mm", magazine = "SmgMag" },
+ 	[Enums.Weapon.UMP45] = { casing = "45acp", magazine = "SmgMag" },
+ 	[Enums.Weapon.AKS74U] = { casing = "556", magazine = "AkMag" },
++	[Enums.Weapon.MAC10] = { casing = "45acp", magazine = "SmgMag" },
++	[Enums.Weapon.P90] = { casing = "9mm", magazine = "SmgMag" },
+ 
+ 	[Enums.Weapon.M4A1] = { casing = "556", magazine = "StanagMag" },
+ 	[Enums.Weapon.HK416A5] = { casing = "556", magazine = "StanagMag" },
+@@ -374,6 +377,10 @@
+ 	[Enums.Weapon.M1AEBR] = { casing = "762", magazine = "MarksmanMag" },
+ 	[Enums.Weapon.MK11] = { casing = "762", magazine = "MarksmanMag" },
+ 	[Enums.Weapon.M24] = { casing = "762", magazine = "MarksmanMag" },
++	-- Its rounds go in one by one and are a piece of its own model.
++	[Enums.Weapon.LeverAction] = { casing = "357", magazine = "" },
++	-- Nothing to throw out, and what goes in is its own bolt.
++	[Enums.Weapon.Crossbow] = { casing = "", magazine = "" },
+ 
+ 	--[[ Melee. Nothing on either side, said explicitly for all five rather than
+ 	     left absent for four of them — `forWeapon` returns nil either way, so the
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/shared/Config/AudioConfig.lua att/guns/tree/src/shared/Config/AudioConfig.lua
+--- t9base/src/shared/Config/AudioConfig.lua	2026-12-28 09:01:47.000000000 +0000
++++ att/guns/tree/src/shared/Config/AudioConfig.lua	2026-12-28 09:15:39.857515330 +0000
+@@ -506,6 +506,8 @@
+ 		sound(ID.PistolShot, 0.72, 0.97, 1.05, 320, 4)
+ 	),
+ 	[Enums.Weapon.Magnum357] = sound(ID.RevolverShot, 1.0, 0.94, 1.02, 560, 5),
++	-- The revolver's, a little shorter of breath.
++	[Enums.Weapon.DesertEagle] = sound(ID.RevolverShot, 0.9, 1.06, 1.14, 480, 4),
+ 	--[[ These four shipped with no row and this table is indexed directly — no
+ 	     fallback, no warning — so all four fired in silence. The Berettas and the
+ 	     Glock are the pistol sample pitched up for 9mm; the Sawn-Off is a shotgun
+@@ -582,6 +584,15 @@
+ 	     again if its own recording is refused. ]]
+ 	[Enums.Weapon.UMP45] = varied({ ID.SmgFire, ID.UmpShot2, ID.UmpShot3 }, 0.68, 0.92, 0.99, 380, 4),
+ 	[Enums.Weapon.AKS74U] = sound(ID.AkShot, 0.78, 1.04, 1.12, 420, 4),
++	-- Two more of the same recordings: a bark under the Vector's, and a snap above it.
++	[Enums.Weapon.MAC10] = instead(
++		trimmed(sound(ID.SmgShot, 0.62, 0.93, 0.98, 330, 4), AUTO_SHOT, AUTO_SHOT_FADE),
++		sound(ID.SmgFire, 0.62, 1.06, 1.16, 330, 4)
++	),
++	[Enums.Weapon.P90] = instead(
++		trimmed(sound(ID.SmgShot, 0.56, 1.12, 1.18, 310, 4), AUTO_SHOT, AUTO_SHOT_FADE),
++		sound(ID.SmgFire, 0.56, 1.12, 1.22, 310, 4)
++	),
+ 
+ 	-- Rifles: the AR family off one sample, the Kalashnikovs off another.
+ 	[Enums.Weapon.M4A1] = sound(ID.M4Shot, 0.8, 0.98, 1.04, 420, 4),
+@@ -611,6 +622,10 @@
+ 	[Enums.Weapon.ScopedMk18] = sound(ID.SniperShot, 0.9, 1.02, 1.06, 620, 5),
+ 	[Enums.Weapon.M1AEBR] = sound(ID.SniperShot, 1.0, 0.94, 1.0, 700, 5),
+ 	[Enums.Weapon.MK11] = sound(ID.SniperShot, 0.95, 0.98, 1.04, 680, 5),
++	[Enums.Weapon.LeverAction] = sound(ID.SniperShot, 0.92, 1.06, 1.12, 600, 5),
++	--[[ No shot at all: a string that is let go, which is the swing of a blade, short and high. A friend
++	     beside it hears it, and somebody in the next room does not. ]]
++	[Enums.Weapon.Crossbow] = sound(ID.MacheteSwing, 0.62, 1.42, 1.52, 70, 3),
+ 	--[[ The bolt gun carries furthest of anything that is not an explosion. One
+ 	     shot a second from across a map should be a landmark rather than a
+ 	     texture. The next shot is 1.2 s after it, so two of them never ring at once
+@@ -810,6 +825,13 @@
+ 		ShellInsert = trimmed(sound(ID.ShotgunShell, 0.55, 0.9, 0.98, 60, 2), SHELL_IN, SHELL_IN_FADE),
+ 		DryFire = sound(ID.DryFire, 0.6, 0.98, 1.02, 40, 3),
+ 	},
++	--[[ The crossbow. Nothing on it is a magazine, so nothing drops one: the string is caught (a click with
++	     some weight), and the bolt is pushed home against it. ]]
++	[Enums.Weapon.Crossbow] = {
++		Cock = sound(ID.DryFire, 0.55, 0.72, 0.78, 40, 3),
++		MagIn = trimmed(sound(ID.ShotgunShell, 0.4, 1.12, 1.2, 45, 2), SHELL_IN, SHELL_IN_FADE),
++		DryFire = sound(ID.DryFire, 0.5, 0.86, 0.92, 40, 3),
++	},
+ 	[Enums.Weapon.TeslaRifle] = {
+ 		--[[ The capacitor spooling, on the first shot of a burst. See
+ 		     WeaponConfig's spinUp: this plays at the instant the trigger goes
+@@ -1232,6 +1254,8 @@
+ 	[Enums.Weapon.AKS74U] = "SMG",
+ 	[Enums.Weapon.KrissVector] = "SMG",
+ 	[Enums.Weapon.MP7A1] = "SMG",
++	[Enums.Weapon.MAC10] = "SMG",
++	[Enums.Weapon.P90] = "SMG",
+ 	[Enums.Weapon.M249] = "LMG",
+ 	[Enums.Weapon.M60E4] = "LMG",
+ 	[Enums.Weapon.MK11] = "Marksman",
+@@ -1244,6 +1268,12 @@
+ 	return AudioConfig.Suppressed[SUPPRESSED_KIND[weaponId] or "Rifle"]
+ end
+ 
++--[[ What is quiet without a suppressor: its own row is what it sounds like, and nothing is put in the
++     place of that (Util/ShotSound). ]]
++AudioConfig.QuietByItself = table.freeze({
++	[Enums.Weapon.Crossbow] = true,
++}) :: { [string]: boolean }
++
+ local MELEE_IMPACT_KIND: { [string]: string } = {
+ 	[Enums.Weapon.BaseballBat] = "Blunt",
+ 	[Enums.Weapon.LeadPipe] = "Blunt",
+@@ -2308,6 +2338,11 @@
+ 	[Enums.Weapon.TacticalShotty] = "",
+ 	[Enums.Weapon.M1014] = "",
+ 	[Enums.Weapon.SawnOff] = "Cock",
++	[Enums.Weapon.LeverAction] = "",
++}
++--[[ And what is heard as the lever of a rifle is worked: its bolt runs back and home, as the M24's does. ]]
++local WORKED: { [string]: string } = {
++	[Enums.Weapon.LeverAction] = "Bolt",
+ }
+ 
+ --[[ True when a definition has a usable id. Every play path checks this so a
+@@ -2325,8 +2360,13 @@
+ 	if voice then
+ 		return voice[name]
+ 	end
+-	local begins = if name == "MagOut" and weaponId then BEGINS[weaponId] else nil
+-	return (AudioConfig.WeaponReload :: any)[begins or name]
++	local instead_ = nil
++	if weaponId and name == "MagOut" then
++		instead_ = BEGINS[weaponId]
++	elseif weaponId and name == "Pump" then
++		instead_ = WORKED[weaponId]
++	end
++	return (AudioConfig.WeaponReload :: any)[instead_ or name]
+ end
+ 
+ function AudioConfig.isConfigured(definition: { id: string, ids: { string }? }?): boolean
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/shared/Config/EconomyConfig.lua att/guns/tree/src/shared/Config/EconomyConfig.lua
 --- t9base/src/shared/Config/EconomyConfig.lua	2026-12-28 09:01:47.000000000 +0000
-+++ att/guns/tree/src/shared/Config/EconomyConfig.lua	2026-12-28 09:11:23.024642777 +0000
-@@ -93,6 +93,7 @@
++++ att/guns/tree/src/shared/Config/EconomyConfig.lua	2026-12-28 09:17:54.817461580 +0000
+@@ -39,6 +39,9 @@
+ 	  Adding one at roughly $5,000 keeps the pace where it is; adding one at
+ 	  $20,000 does not, and the model will say so.
+ 
++	  With the five guns of Util/NewGuns, which are only there once their file is, it
++	  is 37 weapons, $194,900 and 2.22 won rounds each. economy.py counts them in.
++
+ 	  The RPG-7 is in none of these numbers. It is marked `prestige`, which takes
+ 	  it out of the roster sum on purpose — see the field itself. economy.py
+ 	  prints it on its own line, at ten further won rounds, so it is measured
+@@ -93,6 +96,7 @@
  
  local Shared = ReplicatedStorage:WaitForChild("Shared")
  local Enums = require(Shared.Enums)
@@ -263,7 +1120,43 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  
  local EconomyConfig = {}
  
-@@ -525,10 +526,29 @@
+@@ -397,6 +401,8 @@
+ 	-- Nudged with the shotguns it belongs to. The highest single-pull damage of
+ 	-- anything that is not a launcher, and two shells to deliver it with.
+ 	{ id = Enums.Weapon.SawnOff, category = "SECONDARY", price = 4600 },
++	-- Under the Magnum by as much as it does less.
++	{ id = Enums.Weapon.DesertEagle, category = "SECONDARY", price = 5000 },
+ 	{ id = Enums.Weapon.Magnum357, category = "SECONDARY", price = 6000 },
+ 	--[[
+ 		The RPG-7, and the most expensive thing in the game by a factor of two.
+@@ -460,10 +466,16 @@
+ 	-- SMGs. The UMP is the free primary, so everything near it is priced as a
+ 	-- sidegrade rather than as an upgrade.
+ 	{ id = Enums.Weapon.UMP45, category = "PRIMARY", price = 0 },
++	--[[ The second gun somebody new can pay for, after the M9: a round and a half. This row, the P90's, the Desert
++	     Eagle's, the Lever-Action's and the Crossbow's are only on the shelves once their file has been
++	     imported (stock, below). ]]
++	{ id = Enums.Weapon.MAC10, category = "PRIMARY", price = 2400 },
+ 	{ id = Enums.Weapon.PPSh41, category = "PRIMARY", price = 3500 },
+ 	{ id = Enums.Weapon.MP7A1, category = "PRIMARY", price = 4500 },
+ 	{ id = Enums.Weapon.AKS74U, category = "PRIMARY", price = 4800 },
+ 	{ id = Enums.Weapon.KrissVector, category = "PRIMARY", price = 6500 },
++	-- The dearest of them: the easiest to hit with, and fifty rounds of it.
++	{ id = Enums.Weapon.P90, category = "PRIMARY", price = 7200 },
+ 
+ 	-- Rifles. The middle and top of the roster.
+ 	{ id = Enums.Weapon.M4A1, category = "PRIMARY", price = 5500 },
+@@ -486,6 +498,9 @@
+ 
+ 	-- Marksman. Priced above the rifles because they reward a different game
+ 	-- rather than a better one.
++	-- (These two are the cheap end of it: one is worked by hand, and the other has one bolt.)
++	{ id = Enums.Weapon.Crossbow, category = "PRIMARY", price = 5400 },
++	{ id = Enums.Weapon.LeverAction, category = "PRIMARY", price = 6000 },
+ 	{ id = Enums.Weapon.ScopedMk18, category = "PRIMARY", price = 9000 },
+ 	{ id = Enums.Weapon.MK11, category = "PRIMARY", price = 7200 },
+ 	{ id = Enums.Weapon.M24, category = "PRIMARY", price = 7600 },
+@@ -525,10 +540,29 @@
  	byId[entry.id] = entry
  end
  
@@ -294,7 +1187,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  		return nil
  	end
  	return byId[id]
-@@ -539,7 +559,7 @@
+@@ -539,7 +573,7 @@
       the reading order a shop wants and it is not worth sorting at runtime. ]]
  function EconomyConfig.inCategory(category: string): { ShopEntry }
  	local out = {}
@@ -303,7 +1196,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  		if entry.category == category then
  			table.insert(out, entry)
  		end
-@@ -551,7 +571,7 @@
+@@ -551,7 +585,7 @@
       returns nil rather than 0: zero is the price of the free starting weapons
       and must not also mean "cannot be bought". ]]
  function EconomyConfig.priceOf(id: string): number?
@@ -312,7 +1205,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  	if not entry or entry.soon then
  		return nil
  	end
-@@ -565,7 +585,7 @@
+@@ -565,7 +599,7 @@
       so nothing about the first round changes when the shop arrives. ]]
  function EconomyConfig.defaultOwned(): { [string]: boolean }
  	local owned = {}
@@ -323,7 +1216,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  		end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/shared/Config/GunsmithConfig.lua att/guns/tree/src/shared/Config/GunsmithConfig.lua
 --- t9base/src/shared/Config/GunsmithConfig.lua	2026-12-28 09:01:47.000000000 +0000
-+++ att/guns/tree/src/shared/Config/GunsmithConfig.lua	2026-12-28 09:11:35.297461084 +0000
++++ att/guns/tree/src/shared/Config/GunsmithConfig.lua	2026-12-28 09:15:39.851685342 +0000
 @@ -90,6 +90,8 @@
  	season: boolean?, -- as a paint's
  }
@@ -333,7 +1226,32 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  local GunsmithConfig = {}
  
  -- The places on a gun, in the order the tapes are read in: from what one looks through to what is inside.
-@@ -668,6 +670,24 @@
+@@ -621,6 +623,8 @@
+ 	},
+ 	M1AEBR = { Sight = FAR_SIGHTS, Muzzle = MUZZLES, Grip = GRIPS, Mag = MAGS, Stock = STOCKS, Action = PULL },
+ 	M24 = { Muzzle = MUZZLES, Stock = STOCKS, Action = PULL }, -- its scope stays
++	LeverAction = { Stock = STOCKS, Action = PULL }, -- the tube ends at the muzzle
++	Crossbow = { Sight = FAR_SIGHTS, Stock = STOCKS, Action = PULL }, -- nothing to screw anything onto, and nothing to quieten
+ 	-- submachine guns
+ 	UMP45 = { Sight = ALL_SIGHTS, Muzzle = MUZZLES, Grip = GRIPS, Mag = MAGS, Action = AUTO }, -- its stock is folded
+ 	AKS74U = { Sight = ALL_SIGHTS, Muzzle = MUZZLES, Grip = GRIPS, Mag = MAGS, Stock = PAD, Action = AUTO },
+@@ -634,6 +638,8 @@
+ 	},
+ 	MP7A1 = { Sight = ALL_SIGHTS, Muzzle = MUZZLES, Grip = LAMPS, Mag = MAGS, Stock = PAD, Action = AUTO }, -- its own grip folds down
+ 	PPSh41 = { Mag = LOOP, Stock = STOCKS, Action = AUTO },
++	MAC10 = { Muzzle = MUZZLES, Mag = MAGS, Action = AUTO }, -- its bolt runs in the top, where a sight would be
++	P90 = { Muzzle = MUZZLES, Grip = LAMPS, Mag = LOOP, Action = AUTO }, -- its sight stays, and the magazine lies along the top
+ 	-- light machine guns: a sight on one rides on the lid
+ 	M249 = { Sight = NEAR_SIGHTS, Muzzle = MUZZLES, Grip = GRIPS, Mag = LOOP, Stock = PAD, Action = AUTO },
+ 	M60E4 = { Sight = NEAR_SIGHTS, Muzzle = MUZZLES, Grip = GRIPS, Mag = LOOP, Stock = PAD, Action = AUTO },
+@@ -662,12 +668,31 @@
+ 	M9 = { Sight = ONE_DOT, Muzzle = PISTOL_MUZZLES, Mag = MAGS, Action = PULL },
+ 	Glock18 = { Sight = ONE_DOT, Muzzle = PISTOL_MUZZLES, Grip = LAMPS, Mag = MAGS, Action = AUTO },
+ 	Magnum357 = { Sight = ONE_DOT, Muzzle = table.freeze({ "Comp" }), Action = PULL },
++	DesertEagle = { Sight = ONE_DOT, Muzzle = table.freeze({ "Comp" }), Mag = MAGS, Action = PULL },
+ 	DualBerettas = {},
+ 	FlareGun = {},
+ 	-- and the launcher
  	RPG7 = {},
  }) :: { [string]: { [string]: { string } } }
  
@@ -358,7 +1276,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  -- ── the level of a gun ──────────────────────────────────────────────────────
  
  GunsmithConfig.MaxLevel = 20
-@@ -779,12 +799,12 @@
+@@ -779,12 +804,12 @@
  
  -- Whether this gun lies on the bench at all.
  function GunsmithConfig.takes(weaponId: any): boolean
@@ -373,7 +1291,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  	if not places then
  		return false
  	end
-@@ -802,7 +822,7 @@
+@@ -802,7 +827,7 @@
  --[[ Calls `look` with everything that goes on this gun and the level it wants: parts, then paint, then charms. What lies
       under a lamp of THE LONG NIGHT is left out: a gun's level does not open it, so no level may promise it. ]]
  local function eachFor(weaponId: string, look: (id: string, level: number) -> ())
@@ -396,7 +1314,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  			seen[entry.id] = true
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/shared/Config/WeaponConfig.lua att/guns/tree/src/shared/Config/WeaponConfig.lua
 --- t9base/src/shared/Config/WeaponConfig.lua	2026-12-28 09:01:47.000000000 +0000
-+++ att/guns/tree/src/shared/Config/WeaponConfig.lua	2026-12-28 09:11:50.110565790 +0000
++++ att/guns/tree/src/shared/Config/WeaponConfig.lua	2026-12-28 09:17:54.812306092 +0000
 @@ -77,6 +77,7 @@
  ]]
  
@@ -405,7 +1323,339 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  
  export type FireMode = "Semi" | "Auto" | "Pump" | "Melee"
  export type WeaponClass = "Pistol" | "SMG" | "Rifle" | "LMG" | "Marksman" | "Shotgun" | "Melee" | "Launcher"
-@@ -4454,8 +4455,17 @@
+@@ -356,8 +357,11 @@
+ 	     (UI/ScopeView) and not over the gun. Only for one whose model shows a scope: with irons and a
+ 	     small aimFov, as the MK11, one still looks along the gun. ]]
+ 	scope: string?,
++	--[[ What it shoots stays in a Tank or a Witch and goes no further, whatever it has left: a bolt with
++	     feathers on it is no bullet. ]]
++	boltStops: boolean?,
+ 	--[[ Four that no gun has out of its box and only a part from the workbench brings (Config
+-	     /GunsmithConfig, Util/GunBuild). A sight one looks through, with a mark of its own: aimed, the
++	     /GunsmithConfig, Util/GunBuild), but for the Crossbow, which is quiet by itself. A sight one looks through, with a mark of its own: aimed, the
+ 	     crosshair goes away for it. How much of a shot the horde hears. How far its flashlight reaches,
+ 	     against everybody's. And a laser under the barrel. ]]
+ 	optic: boolean?,
+@@ -765,6 +769,64 @@
+ 		dismemberPower = 0.15,
+ 		knockback = 7,
+ 	},
++	--[[ The step before the Magnum: seven rounds, an ordinary magazine, and most of the kick. One to the head
++	     of a Common like the revolver, one more to the chest, and hardly anything left for whoever
++	     stands behind. ]]
++	[Enums.Weapon.DesertEagle] = {
++		id = Enums.Weapon.DesertEagle,
++		displayName = "Desert Eagle",
++		modelName = "Desert Eagle",
++		slot = Enums.Slot.Secondary,
++		class = "Pistol",
++		fireMode = "Semi",
++
++		--[[ 22: one to the head of a plain Common (55), three to the chest where the Magnum takes two, five to
++		     an arm. ]]
++		damage = 22,
++		rpm = 230,
++		pellets = 1,
++		magSize = 7,
++		reserveMax = -1,
++		penetration = 2,
++		penetrationFalloff = 0.5,
++
++		falloffStart = 150,
++		falloffEnd = 460,
++		falloffMin = 0.62,
++		maxRange = 1000,
++
++		spreadHip = 2.1,
++		spreadAim = 0.26,
++		spreadMoving = 1.1,
++		spreadMax = 6.5,
++		bloomPerShot = 1.5,
++		bloomRecovery = 4.6,
++
++		recoilVertical = 3.4,
++		recoilHorizontal = 0.8,
++		recoilRecovery = 6.5,
++		kickback = 0.42,
++
++		reloadTime = 2.1,
++		reloadPerShell = 0,
++		drawTime = 0.42,
++		aimTime = 0.21,
++
++		walkSpeedScale = 1,
++		aimWalkSpeedScale = 0.7,
++		aimFov = 60,
++
++		shakeMagnitude = 1.6,
++		shakeRoughness = 11,
++		tracerWidth = 0.08,
++		tracerColor = WHITE_HOT,
++		muzzleFlashSize = 1.7,
++		shellEject = true,
++
++		gibPower = 0.25,
++		dismemberPower = 0.6,
++		knockback = 28,
++	},
+ 
+ 	--[[ Six rounds, and the only pistol that needs just one of them to the head.
+ 	     The trade is a two-second reload and recoil that throws your aim off
+@@ -1897,6 +1959,124 @@
+ 		knockback = 13,
+ 	},
+ 
++	--[[ The cheapest gun with a stock on it, and what a new player saves up for after a better pistol. It
++	     empties itself before one has let go, climbs, and is done at the end of a room. In a doorway
++	     nothing at this price does as much. (This one and the P90, the Desert Eagle, the Lever-Action
++	     and the Crossbow are only there once their file is: Util/NewGuns.) ]]
++	[Enums.Weapon.MAC10] = {
++		id = Enums.Weapon.MAC10,
++		displayName = "MAC-10",
++		modelName = "MAC-10",
++		slot = Enums.Slot.Primary,
++		class = "SMG",
++		fireMode = "Auto",
++
++		--[[ 9 at 1100: a Common is down in a quarter of a second at arm's length, and three to the head do it.
++		     Thirty rounds are gone in 1.6 seconds, half of them past whatever stands twenty steps away. ]]
++		damage = 9,
++		rpm = 1100,
++		pellets = 1,
++		magSize = 30,
++		reserveMax = 360,
++		penetration = 1,
++		penetrationFalloff = 0.5,
++
++		falloffStart = 45,
++		falloffEnd = 190,
++		falloffMin = 0.32,
++		maxRange = 450,
++
++		spreadHip = 3.2,
++		spreadAim = 1.7,
++		spreadMoving = 1.2,
++		spreadMax = 10,
++		bloomPerShot = 0.5,
++		bloomRecovery = 7,
++
++		recoilVertical = 0.6,
++		recoilHorizontal = 0.75,
++		recoilRecovery = 12,
++		kickback = 0.11,
++
++		reloadTime = 2,
++		reloadPerShell = 0,
++		drawTime = 0.36,
++		aimTime = 0.16,
++
++		walkSpeedScale = 1,
++		aimWalkSpeedScale = 0.76,
++		aimFov = 66,
++
++		shakeMagnitude = 0.45,
++		shakeRoughness = 16,
++		tracerWidth = 0.05,
++		tracerColor = AMBER,
++		muzzleFlashSize = 1.15,
++		shellEject = true,
++
++		gibPower = 0.04,
++		dismemberPower = 0.18,
++		knockback = 8,
++	},
++
++	--[[ The other end of the same class, and its dearest. What is paid for is fifty rounds that go where
++	     they are meant to; what it costs besides is the reload, which is as long as a drum's. ]]
++	[Enums.Weapon.P90] = {
++		id = Enums.Weapon.P90,
++		displayName = "P90",
++		modelName = "P90",
++		slot = Enums.Slot.Primary,
++		class = "SMG",
++		fireMode = "Auto",
++
++		--[[ Not the most a second of the submachine guns, and the one that puts the most of it where it
++		     is looked at: next to no climb, the narrowest cone, the longest reach of them. ]]
++		damage = 10,
++		rpm = 900,
++		pellets = 1,
++		magSize = 50,
++		reserveMax = 400,
++		penetration = 1,
++		penetrationFalloff = 0.6,
++
++		falloffStart = 100,
++		falloffEnd = 340,
++		falloffMin = 0.5,
++		maxRange = 720,
++
++		spreadHip = 1.8,
++		spreadAim = 0.55,
++		spreadMoving = 1.1,
++		spreadMax = 5.5,
++		bloomPerShot = 0.24,
++		bloomRecovery = 8,
++
++		recoilVertical = 0.32,
++		recoilHorizontal = 0.22,
++		recoilRecovery = 14,
++		kickback = 0.07,
++
++		reloadTime = 3,
++		reloadPerShell = 0,
++		drawTime = 0.44,
++		aimTime = 0.19,
++
++		walkSpeedScale = 0.98,
++		aimWalkSpeedScale = 0.74,
++		aimFov = 60,
++
++		shakeMagnitude = 0.35,
++		shakeRoughness = 14,
++		tracerWidth = 0.05,
++		tracerColor = AMBER,
++		muzzleFlashSize = 0.8,
++		shellEject = true,
++
++		gibPower = 0.05,
++		dismemberPower = 0.2,
++		knockback = 9,
++	},
++
+ 	--[[ A rifle cut down until it stopped behaving like one. Loud, blasty,
+ 	     wildly inaccurate past twenty metres, and completely at home in a
+ 	     stairwell. Sits between the SMGs and the rifles on purpose. ]]
+@@ -2764,6 +2944,128 @@
+ 		knockback = 30,
+ 	},
+ 
++	--[[ Hits like nothing else its price, goes through two bodies, and wants its lever worked after every
++	     shot: a hundred a minute and no more. Its eight go in one by one through the gate in its side, and
++	     a shot breaks that off at any moment, as with the pump guns. "Pump" is what the game calls a gun
++	     that is worked by hand between two shots; here it is the lever (Weapon/Guns/Levered). ]]
++	[Enums.Weapon.LeverAction] = {
++		id = Enums.Weapon.LeverAction,
++		displayName = "Lever-Action",
++		modelName = "Lever-Action",
++		slot = Enums.Slot.Primary,
++		class = "Marksman",
++		fireMode = "Pump",
++
++		--[[ 56: one to the chest of a plain Common, two to an arm or a leg; a Reinforced one takes two, or one
++		     to the head. The second Common in a line gets just enough, and a third one is left with five. ]]
++		damage = 56,
++		rpm = 105,
++		pellets = 1,
++		magSize = 8,
++		reserveMax = 96,
++		penetration = 2,
++		penetrationFalloff = 0.9,
++
++		falloffStart = 220,
++		falloffEnd = 700,
++		falloffMin = 0.7,
++		maxRange = 1500,
++
++		spreadHip = 2.6,
++		spreadAim = 0.25,
++		spreadMoving = 1.6,
++		spreadMax = 7,
++		bloomPerShot = 1.4,
++		bloomRecovery = 4.5,
++
++		recoilVertical = 3,
++		recoilHorizontal = 0.55,
++		recoilRecovery = 7,
++		kickback = 0.42,
++
++		reloadTime = 0.5,
++		reloadPerShell = 0.33,
++		drawTime = 0.5,
++		aimTime = 0.24,
++
++		walkSpeedScale = 0.96,
++		aimWalkSpeedScale = 0.66,
++		aimFov = 52,
++
++		shakeMagnitude = 1.6,
++		shakeRoughness = 11,
++		tracerWidth = 0.08,
++		tracerColor = AMBER,
++		muzzleFlashSize = 1.6,
++		shellEject = true,
++
++		gibPower = 0.3,
++		dismemberPower = 0.7,
++		knockback = 34,
++	},
++
++	--[[ One bolt, and then it is drawn again. It hits like a rifle's best shot once in two seconds, so it loses to
++	     every one of them in the open; and nobody hears it. A nest sleeps on, the horde does not come for
++	     it, and a doorway with three in a row is one shot. `quiet` is its own here and not a suppressor's. ]]
++	[Enums.Weapon.Crossbow] = {
++		id = Enums.Weapon.Crossbow,
++		displayName = "Crossbow",
++		modelName = "Crossbow",
++		slot = Enums.Slot.Primary,
++		class = "Marksman",
++		fireMode = "Semi",
++
++		--[[ 95: one to the chest of a plain Common, and two to an arm; a Reinforced one is left with five. The
++		     two behind the first get 86 and 77, which is enough for either. Never a Tank or a Witch and
++		     somebody behind them: it stays in those (`boltStops`). ]]
++		damage = 95,
++		rpm = 120,
++		pellets = 1,
++		magSize = 1,
++		reserveMax = 60,
++		penetration = 2,
++		penetrationFalloff = 0.9,
++		boltStops = true,
++
++		falloffStart = 160,
++		falloffEnd = 520,
++		falloffMin = 0.75,
++		maxRange = 900,
++
++		spreadHip = 2.4,
++		spreadAim = 0.12,
++		spreadMoving = 1.8,
++		spreadMax = 6,
++		bloomPerShot = 1,
++		bloomRecovery = 5,
++
++		recoilVertical = 0.9,
++		recoilHorizontal = 0.2,
++		recoilRecovery = 9,
++		kickback = 0.18,
++
++		reloadTime = 1.5,
++		reloadPerShell = 0,
++		drawTime = 0.55,
++		aimTime = 0.27,
++
++		walkSpeedScale = 0.97,
++		aimWalkSpeedScale = 0.68,
++		aimFov = 50,
++		quiet = 0.05,
++
++		shakeMagnitude = 0.4,
++		shakeRoughness = 8,
++		tracerWidth = 0.05,
++		tracerColor = Color3.fromRGB(214, 204, 186),
++		muzzleFlashSize = 0,
++		shellEject = false,
++
++		gibPower = 0.1,
++		dismemberPower = 0.3,
++		knockback = 26,
++	},
++
+ 	--[[ Bolt-action, in a game about being surrounded — which sounds like a joke
+ 	     and is the most demanding weapon here. Fifty rounds a minute is one shot
+ 	     roughly every second and a bit, and it has five before a reload. What it
+@@ -4454,8 +4756,17 @@
  --[[
  	Looks up a weapon by id, returning nil for an unknown id rather than
  	erroring — callers receive ids over the network and must handle garbage.
@@ -423,7 +1673,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  	return WeaponConfig.Definitions[weaponId]
  end
  
-@@ -4480,15 +4490,27 @@
+@@ -4480,15 +4791,27 @@
  		and (definition :: any).nativeTool ~= true
  end
  
@@ -454,7 +1704,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  		if definition.slot == slot then
  			table.insert(ids, id)
  		end
-@@ -4501,7 +4523,7 @@
+@@ -4501,7 +4824,7 @@
       map offers a spread of weapon types rather than four rifles in a row. ]]
  function WeaponConfig.idsForClass(class: WeaponClass): { string }
  	local ids = {}
@@ -463,6 +1713,38 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  		if definition.class == class then
  			table.insert(ids, id)
  		end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/shared/Enums/init.lua att/guns/tree/src/shared/Enums/init.lua
+--- t9base/src/shared/Enums/init.lua	2026-12-28 09:01:47.000000000 +0000
++++ att/guns/tree/src/shared/Enums/init.lua	2026-12-28 09:15:39.837916485 +0000
+@@ -41,6 +41,8 @@
+ 	--[[ The seventh, from the supplied models. Capacity rather than punch — see
+ 	     WeaponConfig. ]]
+ 	M9 = "M9",
++	-- Only there once its file is, like the four further down that say so: Util/NewGuns.
++	DesertEagle = "DesertEagle",
+ 
+ 	--[[ Melee. Five, each with a different reason to carry it: reach, speed,
+ 	     damage, how many bodies one swing goes through. Every one of them has a
+@@ -73,6 +75,9 @@
+ 	MP7A1 = "MP7A1",
+ 	UMP45 = "UMP45",
+ 	AKS74U = "AKS74U",
++	-- (Util/NewGuns)
++	MAC10 = "MAC10",
++	P90 = "P90",
+ 
+ 	-- Primary: rifles
+ 	M4A1 = "M4A1",
+@@ -126,6 +131,9 @@
+ 	M1AEBR = "M1AEBR",
+ 	MK11 = "MK11",
+ 	M24 = "M24",
++	-- (Util/NewGuns)
++	LeverAction = "LeverAction",
++	Crossbow = "Crossbow",
+ })
+ 
+ -- Inventory slot. A survivor holds exactly one item per slot, L4D2 style.
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/shared/Net/Attributes.lua att/guns/tree/src/shared/Net/Attributes.lua
 --- t9base/src/shared/Net/Attributes.lua	2026-12-28 09:01:47.000000000 +0000
 +++ att/guns/tree/src/shared/Net/Attributes.lua	2026-12-28 09:10:45.301529041 +0000
@@ -477,6 +1759,35 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  	--[[ The random event that is running, or "" when none is. Three attributes
  	     rather than a remote for the state itself, because a client that joins
  	     mid-event has to be able to see it — a remote only ever tells you what
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/shared/Util/GunPieces.lua att/guns/tree/src/shared/Util/GunPieces.lua
+--- t9base/src/shared/Util/GunPieces.lua	2026-12-28 09:01:47.000000000 +0000
++++ att/guns/tree/src/shared/Util/GunPieces.lua	2026-12-28 09:20:34.301450340 +0000
+@@ -76,6 +76,15 @@
+ GunPieces.Loader = "Loader" -- a ring of new ones, lying where it has just been pushed in; its axis is the way out
+ -- Of a flare gun: the one in the chamber of its Barrels, and its axis is the way out.
+ GunPieces.Flare = "Flare"
++-- Of a rifle worked by a lever: it swings down and forward about its pin, and takes the bolt back.
++GunPieces.Lever = "Lever"
++--[[ Of a crossbow: the bolt that lies on it, whose axis is the way out over the front. Its string and its
++     limbs are there twice, drawn and shot, and one of each is seen (Weapon/Guns/Plays). ]]
++GunPieces.Arrow = "Arrow"
++GunPieces.String = "String"
++GunPieces.StringShot = "StringShot"
++GunPieces.Limbs = "Limbs"
++GunPieces.LimbsShot = "LimbsShot"
+ -- Of a launcher: what it fires, lying in its muzzle. Its axis is the way out.
+ GunPieces.Rocket = "Rocket"
+ -- Of a gun with a belt: the lid over the tray, and the end of the belt, which comes with the box.
+@@ -93,6 +102,9 @@
+ GunPieces.Brought = table.freeze({
+ 	[GunPieces.Shell] = true,
+ 	[GunPieces.Loader] = true,
++	-- (On every other copy a crossbow is drawn, and what it looks like without is only in the way.)
++	[GunPieces.StringShot] = true,
++	[GunPieces.LimbsShot] = true,
+ })
+ 
+ return table.freeze(GunPieces)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/shared/Util/NewGuns.lua att/guns/tree/src/shared/Util/NewGuns.lua
 --- t9base/src/shared/Util/NewGuns.lua	1970-01-01 00:00:00.000000000 +0000
 +++ att/guns/tree/src/shared/Util/NewGuns.lua	2026-12-28 09:10:45.226416767 +0000
@@ -590,3 +1901,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
 +end
 +
 +return NewGuns
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/shared/Util/ShotSound.lua att/guns/tree/src/shared/Util/ShotSound.lua
+--- t9base/src/shared/Util/ShotSound.lua	2026-12-28 09:01:47.000000000 +0000
++++ att/guns/tree/src/shared/Util/ShotSound.lua	2026-12-28 09:15:39.861429147 +0000
+@@ -59,7 +59,7 @@
+ -- `quiet` as the gun's definition has it, or nil. Nil for a weapon without a sound of its own.
+ function ShotSound.of(weaponId: string, quiet: number?): SoundDefinition?
+ 	local row = AudioConfig.WeaponFire[weaponId]
+-	if not row or not quiet or quiet >= 1 then
++	if not row or not quiet or quiet >= 1 or AudioConfig.QuietByItself[weaponId] then
+ 		return row
+ 	end
+ 	local kind = AudioConfig.suppressedShot(weaponId)

@@ -1,3 +1,5 @@
+f1827b1 The ladder check knows what the dead who drop out are given; they, not he, in CONTROLS
+85e38d5 The menu's poster names the mode that PLAY NOW starts
 6b4c70c The busy round's test hands out no boards after the round
 c60d2af at-wire
 b4b2958 THE STREET, MISSIONS and the note to the owner are on the list of pages whose every button is pressed

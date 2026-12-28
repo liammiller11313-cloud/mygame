@@ -144,6 +144,9 @@ return function(T: any, A: any, S: any)
 
 	--[[ Tells whoever listens that a property has another value now. ]]
 	local function notify(self, key: string)
+		if I.heard then -- the wire (wire/tape.luau) listens
+			I.heard(self, key)
+		end
 		local watchers = self._pcs
 		if watchers then
 			local s = watchers[key]
@@ -872,6 +875,9 @@ return function(T: any, A: any, S: any)
 			return
 		end
 		attributes[name] = value
+		if I.heardAttribute then -- the wire
+			I.heardAttribute(self, name, value)
+		end
 		local watchers = self._as
 		if watchers and watchers[name] then
 			fire(watchers[name])
@@ -912,6 +918,9 @@ return function(T: any, A: any, S: any)
 		end
 		if not tags[tag] then
 			tags[tag] = true
+			if I.heardTag then -- the wire
+				I.heardTag(self, tag, true)
+			end
 			if self._g then
 				tagIn(self, tag)
 			end
@@ -922,6 +931,9 @@ return function(T: any, A: any, S: any)
 		local tags = self._t
 		if tags and tags[tag] then
 			tags[tag] = nil
+			if I.heardTag then -- the wire
+				I.heardTag(self, tag, false)
+			end
 			if self._g then
 				tagOut(self, tag)
 			end

@@ -437,6 +437,9 @@ return function(core: any, rig: string, config: any)
 				return
 			end
 		end
+		if G.onSend then -- the wire (wire/tape.luau)
+			G.onSend(client, remote.Name, args)
+		end
 		table.insert(mail, { at = S.now + G.ping, client = client, name = remote.Name, args = args })
 	end
 	local function hear(remote: any, player: any, args: any)
@@ -556,6 +559,9 @@ return function(core: any, rig: string, config: any)
 			joinedAt = S.now,
 		}
 		player._b = client
+		if G.onJoined then -- the wire
+			G.onJoined(client)
+		end
 		for _, child in { "Backpack", "PlayerGui", "PlayerScripts", "StarterGear" } do
 			I.make(child, player, child)
 		end
@@ -571,6 +577,9 @@ return function(core: any, rig: string, config: any)
 				return
 			end
 			local args = table.pack(V.wire(seen, ...))
+			if G.onFire then -- the wire
+				G.onFire(client, remote, args)
+			end
 			table.insert(
 				mail,
 				{ at = S.now + G.ping, client = client, remote = remoteNamed(remote), args = args }
@@ -584,6 +593,9 @@ return function(core: any, rig: string, config: any)
 				error("nobody answers " .. remote, 2)
 			end
 			local result = table.pack(V.wire(seen, x.OnServerInvoke(player, V.wire(seen, ...))))
+			if G.onAnswer then -- the wire
+				G.onAnswer(client, remote, result[1])
+			end
 			S.sleep(G.ping)
 			return table.unpack(result, 1, result.n)
 		end
