@@ -19,6 +19,277 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/scrip
  for name, part in parts.items():
      rule(part["costs"], f"{name} costs nothing but money: whoever has bought it has a better gun, and that is all there is to it")
      rule(part["gives"] or part["more"], f"{name} gives nothing")
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/client/Effects/ImpactController.lua att/guns/tree/src/client/Effects/ImpactController.lua
+--- t9base/src/client/Effects/ImpactController.lua	2026-12-28 09:01:47.000000000 +0000
++++ att/guns/tree/src/client/Effects/ImpactController.lua	2026-12-28 09:27:11.169524319 +0000
+@@ -72,6 +72,7 @@
+ local HitFeel = require(script.Parent.HitFeel)
+ local MuzzleFlash = require(script.Parent.MuzzleFlash)
+ local TeamLasers = require(script.Parent.TeamLasers)
++local WorkedGuns = require(script.Parent.WorkedGuns)
+ 
+ local Shared = ReplicatedStorage:WaitForChild("Shared")
+ local BenchRoom = require(Shared.Util.BenchRoom)
+@@ -1505,6 +1506,7 @@
+ 	local text = if isPlayer and typeof(payload.weaponId) == "string"
+ 		then GunBuild.of(shooter, payload.weaponId)
+ 		else nil
++	WorkedGuns.fired(shooter, payload.weaponId)
+ 	ImpactController:muzzleFlash(frame, direction.Unit, payload.weaponId, text)
+ end
+ 
+@@ -1554,6 +1556,7 @@
+ 	updateFlashes(now)
+ 	updateHoles(now)
+ 	TeamLasers.step(folder, now, enabled)
++	WorkedGuns.step(now)
+ end
+ 
+ function ImpactController:init()
+@@ -1565,6 +1568,7 @@
+ 	trove:connect(Players.PlayerRemoving, function(leaving: Player)
+ 		muzzles[leaving] = nil
+ 		TeamLasers.leave(leaving)
++		WorkedGuns.leave(leaving)
+ 	end)
+ 
+ 	adoptDeviceScale()
+@@ -1583,6 +1587,7 @@
+ 
+ function ImpactController:destroy()
+ 	TeamLasers.clear()
++	WorkedGuns.clear()
+ 	trove:destroy()
+ 	table.clear(tracers)
+ 	tracerHost = nil
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/client/Effects/WorkedGuns.lua att/guns/tree/src/client/Effects/WorkedGuns.lua
+--- t9base/src/client/Effects/WorkedGuns.lua	1970-01-01 00:00:00.000000000 +0000
++++ att/guns/tree/src/client/Effects/WorkedGuns.lua	2026-12-28 09:27:12.867726537 +0000
+@@ -0,0 +1,224 @@
++--!strict
++--[[
++	WorkedGuns — what moves on the guns in everybody else's hands, on this player's screen.
++
++	Two kinds of gun are seen to be worked from outside: a rifle with a lever, which swings down and takes
++	the bolt back a beat after every shot, and a crossbow, which stands there with its string loose and its
++	limbs open until somebody has drawn it again. In the player's own hands the same is done by
++	Weapon/GunMotion, much finer.
++
++	Nothing is sent for it. That somebody has fired everybody hears anyway (WeaponFired), and what is in the
++	gun is an attribute of theirs, so one who joins late sees a shot crossbow as it is.
++
++	A piece hangs on the gun by a weld of the server's that has no offset to set. For the time it moves, a
++	weld of this screen's own holds it, and that has one. Nobody else sees any of it.
++]]
++
++local Players = game:GetService("Players")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local Workspace = game:GetService("Workspace")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local Attributes = require(Shared.Net.Attributes)
++local GunPieces = require(Shared.Util.GunPieces)
++local WeaponConfig = require(Shared.Config.WeaponConfig)
++
++local WorkedGuns = {}
++
++local LA = Attributes.Loadout
++
++local HANDS = "FL_CarriedHands" -- CarryVisualService's
++local EVERY = 1 / 10
++local FAR = 90
++-- One stroke of a lever, in seconds, as in Weapon/Guns/Levered: down, held there, and home.
++local DOWN, HELD, HOME = 0.12, 0.03, 0.13
++
++type Moving = {
++	weld: Weld,
++	-- Where the piece is on the gun at rest, and what it moves about or along, both from the part it hangs on.
++	rest: CFrame,
++	axle: CFrame,
++	reach: number,
++	turns: boolean,
++}
++
++type Entry = {
++	mount: Instance?,
++	lever: Moving?,
++	bolt: Moving?,
++	-- A crossbow's pieces by their names, and how it was shown last.
++	bow: { [string]: BasePart }?,
++	loose: boolean?,
++	-- When the lever is to be worked, or 0.
++	at: number,
++}
++
++local entries: { [Player]: Entry } = {}
++local nextAt = 0
++
++local function pieceOf(mount: Instance): { [string]: BasePart }
++	local found: { [string]: BasePart } = {}
++	for _, part in mount:GetDescendants() do
++		local name = if part:IsA("BasePart") then part:GetAttribute(GunPieces.Attribute) else nil
++		if typeof(name) == "string" then
++			found[name] = part :: BasePart
++		end
++	end
++	return found
++end
++
++--[[ Takes a piece off the server's weld and onto one that can be told where it is. Nil when it hangs on
++     nothing, which is the part everything else hangs on. ]]
++local function take(mount: Model, part: BasePart, turns: boolean): Moving?
++	local root = mount.PrimaryPart
++	local axle = part:FindFirstChild(GunPieces.Axle)
++	if not root or part == root or not axle or not axle:IsA("Attachment") then
++		return nil
++	end
++	for _, joint in root:GetChildren() do
++		if joint:IsA("WeldConstraint") and joint.Part1 == part then
++			joint.Enabled = false
++		end
++	end
++	local rest = root.CFrame:ToObjectSpace(part.CFrame)
++	local weld = Instance.new("Weld")
++	weld.Name = "FL_Worked"
++	weld.C0 = rest
++	weld.Part0 = root
++	weld.Part1 = part
++	weld.Parent = part
++	local reach = tonumber(part:GetAttribute(GunPieces.Reach)) or 0
++	return {
++		weld = weld,
++		rest = rest,
++		axle = rest * axle.CFrame,
++		reach = if turns then reach else reach * mount:GetScale(),
++		turns = turns,
++	}
++end
++
++local function put(moving: Moving?, share: number)
++	if not moving then
++		return
++	end
++	local far = moving.reach * share
++	local by = moving.axle
++		* (if moving.turns then CFrame.Angles(math.rad(far), 0, 0) else CFrame.new(far, 0, 0))
++		* moving.axle:Inverse()
++	moving.weld.C0 = by * moving.rest
++end
++
++-- How far down the lever is, from nothing to all the way.
++local function down(seconds: number): number
++	if seconds < DOWN then
++		local a = math.max(seconds, 0) / DOWN
++		return a * a * (3 - 2 * a)
++	end
++	local gone = math.clamp((seconds - DOWN - HELD) / HOME, 0, 1)
++	return 1 - gone * gone
++end
++
++-- The gun in somebody's hands, looked over once for each one they take up. Nil for one nothing on which is worked.
++local function entryOf(other: Player): Entry?
++	local character = other.Character
++	local mount = character and character:FindFirstChild(HANDS)
++	local entry = entries[other]
++	if not mount or not mount:IsA("Model") then
++		entries[other] = nil
++		return nil
++	end
++	if not entry or entry.mount ~= mount then
++		local pieces = pieceOf(mount)
++		entry = { mount = mount, lever = nil, bolt = nil, bow = nil, loose = nil, at = 0 }
++		if pieces[GunPieces.Lever] then
++			entry.lever = take(mount, pieces[GunPieces.Lever], true)
++			entry.bolt = if pieces[GunPieces.Bolt] then take(mount, pieces[GunPieces.Bolt], false) else nil
++		elseif pieces[GunPieces.Arrow] then
++			entry.bow = pieces
++		end
++		entries[other] = entry
++	end
++	return entry
++end
++
++local function show(pieces: { [string]: BasePart }, name: string, seen: boolean)
++	local part = pieces[name]
++	if part then
++		part.Transparency = if seen then 0 else 1
++	end
++end
++
++--[[ Drawn or shot. What a crossbow has only once stays as it is. ]]
++local function draw(pieces: { [string]: BasePart }, loose: boolean)
++	show(pieces, GunPieces.Arrow, not loose)
++	for name, shot in { [GunPieces.String] = GunPieces.StringShot, [GunPieces.Limbs] = GunPieces.LimbsShot } do
++		if pieces[name] and pieces[shot] then
++			show(pieces, name, not loose)
++			show(pieces, shot, loose)
++		end
++	end
++end
++
++-- Somebody else has fired. Their lever is worked at the moment their own screen has it.
++function WorkedGuns.fired(shooter: any, weaponId: any)
++	if typeof(shooter) ~= "Instance" or not shooter:IsA("Player") or shooter == Players.LocalPlayer then
++		return
++	end
++	local definition = if typeof(weaponId) == "string" then WeaponConfig.get(weaponId) else nil
++	if not definition or definition.fireMode ~= "Pump" then
++		return
++	end
++	local entry = entryOf(shooter)
++	if entry and entry.lever then
++		entry.at = os.clock() + 60 / math.max(definition.rpm, 1) * WeaponConfig.PumpPoint
++	end
++end
++
++-- Once a frame, from Effects/ImpactController.
++function WorkedGuns.step(now: number)
++	if now >= nextAt then
++		nextAt = now + EVERY
++		local camera = Workspace.CurrentCamera
++		for _, other in Players:GetPlayers() do
++			if other == Players.LocalPlayer then
++				continue
++			end
++			local entry = entryOf(other)
++			local bow = entry and entry.bow
++			local ammo = other:GetAttribute(LA.PrimaryAmmo)
++			if not entry or not bow or typeof(ammo) ~= "number" then
++				continue
++			end
++			local arrow = bow[GunPieces.Arrow]
++			local loose = ammo <= 0
++			if
++				entry.loose ~= loose
++				and (not camera or (arrow.Position - camera.CFrame.Position).Magnitude < FAR)
++			then
++				entry.loose = loose
++				draw(bow, loose)
++			end
++		end
++	end
++	for _, entry in entries do
++		if entry.at > 0 and now >= entry.at then
++			local gone = now - entry.at
++			local share = down(gone)
++			if gone >= DOWN + HELD + HOME then
++				entry.at, share = 0, 0
++			end
++			put(entry.lever, share)
++			put(entry.bolt, share)
++		end
++	end
++end
++
++function WorkedGuns.leave(other: Player)
++	entries[other] = nil
++end
++
++function WorkedGuns.clear()
++	table.clear(entries)
++end
++
++return WorkedGuns
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/client/UI/GoalBook.lua att/guns/tree/src/client/UI/GoalBook.lua
 --- t9base/src/client/UI/GoalBook.lua	2026-12-28 09:01:47.000000000 +0000
 +++ att/guns/tree/src/client/UI/GoalBook.lua	2026-12-28 09:11:35.309456195 +0000
@@ -178,6 +449,46 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/c
  		if how ~= "all" or not places or not places[at] then
  			return
  		end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/client/UI/ProfileController.lua att/guns/tree/src/client/UI/ProfileController.lua
+--- t9base/src/client/UI/ProfileController.lua	2026-12-28 09:01:47.000000000 +0000
++++ att/guns/tree/src/client/UI/ProfileController.lua	2026-12-28 09:31:51.056986274 +0000
+@@ -43,6 +43,7 @@
+ local GameConfig = require(Shared.Config.GameConfig)
+ local AbilityConfig = require(Shared.Config.AbilityConfig)
+ local LoadoutConfig = require(Shared.Config.LoadoutConfig)
++local NewGuns = require(Shared.Util.NewGuns)
+ local Registry = require(Shared.Util.Registry)
+ local Remotes = require(Shared.Net.Remotes)
+ local Signal = require(Shared.Util.Signal)
+@@ -410,10 +411,15 @@
+ 
+ -- ── receiving ───────────────────────────────────────────────────────────────
+ 
++--[[ The loadouts as they came last. A gun that needs its file (Util/NewGuns) is none this screen knows
++     until it is told that the file is there, and one that was read before that has another in its place. ]]
++local sentLoadouts: any = nil
++
+ local function onSynced(payload: any)
+ 	if typeof(payload) ~= "table" then
+ 		return
+ 	end
++	sentLoadouts = payload.loadouts
+ 
+ 	--[[ The attribute's balance when there is one: it is written on every change, and
+ 	     this payload can be older. CLAIM TODAY sends the profile a moment before it
+@@ -484,6 +490,12 @@
+ function ProfileController:init()
+ 	trove:connect(Remotes.Event.ProfileSynced.OnClientEvent, onSynced)
+ 	trove:connect(player:GetAttributeChangedSignal(PA.Dollars), onBalanceChanged)
++	trove:connect(NewGuns.changed, function()
++		if state.ready then
++			state.loadouts = LoadoutConfig.sanitiseAll(sentLoadouts, nil)
++			ProfileController.changed:fire()
++		end
++	end)
+ 
+ 	trove:connect(Remotes.Event.PurchaseResult.OnClientEvent, function(payload: any)
+ 		if typeof(payload) ~= "table" then
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/client/UI/ShopController.lua att/guns/tree/src/client/UI/ShopController.lua
 --- t9base/src/client/UI/ShopController.lua	2026-12-28 09:01:47.000000000 +0000
 +++ att/guns/tree/src/client/UI/ShopController.lua	2026-12-28 09:11:35.305513981 +0000
@@ -805,6 +1116,207 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/c
  		local now = os.clock()
  		local camera = Workspace.CurrentCamera
  		flash:show(muzzle.WorldCFrame, definition, if camera then camera.CFrame else nil)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/client/Weapon/WeaponController.lua att/guns/tree/src/client/Weapon/WeaponController.lua
+--- t9base/src/client/Weapon/WeaponController.lua	2026-12-28 09:01:47.000000000 +0000
++++ att/guns/tree/src/client/Weapon/WeaponController.lua	2026-12-28 09:23:40.293635657 +0000
+@@ -1054,6 +1054,12 @@
+ 		or RigUtil.getCharacterFromPart(result.Instance) ~= nil
+ end
+ 
++-- The same for what a crossbow shoots, which stays in a Tank or a Witch (boltStops).
++local function isBodyToBolt(result: RaycastResult): boolean
++	local model = RigUtil.getCharacterFromPart(result.Instance)
++	return not (model and RigUtil.stopsBolt(model)) and isBody(result)
++end
++
+ --[[ And what costs nothing to go through: a corpse, and the loose things. ]]
+ local function isCorpse(result: RaycastResult): boolean
+ 	if LOOSE[result.Instance.CollisionGroup] then
+@@ -1108,7 +1114,7 @@
+ 			definition.maxRange,
+ 			definition.penetration,
+ 			castBodies,
+-			isBody,
++			if definition.boltStops then isBodyToBolt else isBody,
+ 			isCorpse
+ 		)
+ 		for _, hit in hits do
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/server/Assets/ImportedGuns.lua att/guns/tree/src/server/Assets/ImportedGuns.lua
+--- t9base/src/server/Assets/ImportedGuns.lua	2026-12-28 09:01:47.000000000 +0000
++++ att/guns/tree/src/server/Assets/ImportedGuns.lua	2026-12-28 09:28:37.491731567 +0000
+@@ -112,6 +112,33 @@
+ 		sight = V(0, 0.841, -0.782),
+ 		support = V(0, 0.138, -1.7),
+ 	},
++	Crossbow = {
++		file = "Guns-6.glb",
++		meshes = {
++			Crossbow_Body = V(0, 0.36, -1.1),
++			Crossbow_Limbs = V(0, 0.69, -2.95),
++			Crossbow_LimbsShot = V(0, 0.69, -3.2),
++			Crossbow_String = V(0, 0.724, -1.85),
++			Crossbow_StringShot = V(0, 0.724, -2.75),
++			Crossbow_Arrow = V(0, 0.73, -2.45),
++			Crossbow_Trigger = V(0, 0.06, -0.35),
++			Crossbow_Sight = V(0, 0.95, -0.62),
++			Crossbow_Quiver = V(0.01, 0.22, -2.93),
++		},
++		moves = {
++			Crossbow_Limbs = { "Limbs", V(0, 0.69, -2.95) },
++			Crossbow_LimbsShot = { "LimbsShot", V(0, 0.69, -3.2) },
++			Crossbow_String = { "String", V(0, 0.724, -1.85) },
++			Crossbow_StringShot = { "StringShot", V(0, 0.724, -2.75) },
++			Crossbow_Arrow = { "Arrow", V(0, 0.724, -0.985), V(0, 0, -1), 1.6, V(0, 0.744, -2.3) },
++			Crossbow_Trigger = { "Trigger", V(0, 0.15, -0.35), V(1, 0, 0), -12 },
++		},
++		bulk = { Crossbow_Body = true, Crossbow_Limbs = true, Crossbow_LimbsShot = true },
++		handle = { V(0.3, 0.3, 0.3), V(0, 0.36, -1.1) },
++		muzzle = V(0, 0.724, -3.995),
++		sight = V(0, 1.045, -0.6),
++		support = V(0, -0.02, -1.62),
++	},
+ 	DAO12 = {
+ 		file = "Guns-3.glb",
+ 		meshes = {
+@@ -142,6 +169,36 @@
+ 		sight = V(0, 0.745, -0.4241),
+ 		support = V(0, 0.07, -1.96),
+ 	},
++	DesertEagle = {
++		file = "Guns-6.glb",
++		meshes = {
++			DesertEagle_Body = V(0, 0.02, -0.2),
++			DesertEagle_Slide = V(0, 0.44, -0.27),
++			DesertEagle_SightRear = V(0.004, 0.6, 0.4),
++			DesertEagle_Barrel = V(0, 0.46, -0.72),
++			DesertEagle_Hammer = V(0, 0.44, 0.52),
++			DesertEagle_Trigger = V(0, 0.12, -0.27),
++			DesertEagle_Mag = V(0, -0.16, 0.05),
++		},
++		moves = {
++			DesertEagle_Slide = { "Slide", V(0, 0.44, -0.27), V(0, 0, 1), 0.42 },
++			DesertEagle_Hammer = { "Hammer", V(0, 0.36, 0.48), V(1, 0, 0), 54 },
++			DesertEagle_Trigger = { "Trigger", V(0, 0.21, -0.25), V(1, 0, 0), -12 },
++			DesertEagle_Mag = { "Mag", V(0, 0.2, -0.02), V(0, -0.98, 0.2), 0.88 },
++		},
++		rides = { DesertEagle_SightRear = "Slide" },
++		bulk = {
++			DesertEagle_Body = true,
++			DesertEagle_Slide = true,
++			DesertEagle_Barrel = true,
++			DesertEagle_Mag = true,
++		},
++		handle = { V(0.3, 0.3, 0.3), V(0, 0.02, -0.2) },
++		muzzle = V(0, 0.46, -1.22),
++		sight = V(0, 0.64, 0.4),
++		support = V(0, -0.1, -0.16),
++		eject = V(0.12, 0.52, -0.25),
++	},
+ 	DualBerettasL = {
+ 		file = "Guns-4.glb",
+ 		meshes = {
+@@ -447,6 +504,42 @@
+ 		sight = V(0, 0.745, -0.062),
+ 		support = V(0, -0.1, -1.5),
+ 	},
++	LeverAction = {
++		file = "Guns-6.glb",
++		meshes = {
++			LeverAction_Body = V(0, 0.46, -0.5),
++			LeverAction_Barrel = V(0, 0.58, -2.75),
++			LeverAction_Tube = V(0, 0.42, -2.7),
++			LeverAction_Stock = V(0.002, 0.08, 0.95),
++			LeverAction_Guard = V(0, 0.44, -1.75),
++			LeverAction_Lever = V(0, -0.02, -0.3),
++			LeverAction_Bolt = V(0, 0.6, -0.5),
++			LeverAction_Hammer = V(0, 0.68, 0.08),
++			LeverAction_Trigger = V(0, 0.16, -0.3),
++			LeverAction_Shell = V(0, 0.42, -0.98),
++		},
++		moves = {
++			LeverAction_Lever = { "Lever", V(0, 0.22, -0.62), V(1, 0, 0), 55, V(0, -0.12, 0.02) },
++			LeverAction_Bolt = { "Bolt", V(0, 0.6, -0.5), V(0, 0, 1), 0.55 },
++			LeverAction_Hammer = { "Hammer", V(0, 0.55, 0.05), V(1, 0, 0), 40 },
++			LeverAction_Trigger = { "Trigger", V(0, 0.24, -0.3), V(1, 0, 0), -9 },
++			LeverAction_Shell = { "Shell", V(0, 0.42, -0.98), V(0, 0, -1), 0.42 },
++		},
++		bulk = {
++			LeverAction_Body = true,
++			LeverAction_Barrel = true,
++			LeverAction_Tube = true,
++			LeverAction_Stock = true,
++			LeverAction_Guard = true,
++			LeverAction_Lever = true,
++		},
++		handle = { V(0.3, 0.3, 0.3), V(0, 0.46, -0.5) },
++		muzzle = V(0, 0.58, -4.42),
++		sight = V(0, 0.76, -1.25),
++		support = V(0, 0.3, -1.9),
++		port = V(0.11, 0.42, -0.62),
++		eject = V(0, 0.72, -0.62),
++	},
+ 	M1014 = {
+ 		file = "Guns-5.glb",
+ 		meshes = {
+@@ -771,6 +864,29 @@
+ 		sight = V(0, 0.5208, -0.0359),
+ 		support = V(0, -0.1796, -0.1616),
+ 	},
++	MAC10 = {
++		file = "Guns-6.glb",
++		meshes = {
++			MAC10_Body = V(0, 0.42, -0.25),
++			MAC10_Barrel = V(0, 0.55, -1.18),
++			MAC10_Bolt = V(0, 0.8, -0.5),
++			MAC10_Mag = V(0, -0.35, 0.02),
++			MAC10_Trigger = V(0, 0.13, -0.27),
++			MAC10_Stock = V(0.04, 0.3, 0.62),
++			MAC10_Strap = V(-0.03, 0.1, -1.05),
++		},
++		moves = {
++			MAC10_Bolt = { "Bolt", V(0, 0.8, -0.575), V(0, 0, 1), 0.42, V(0, 0.88, -0.575) },
++			MAC10_Mag = { "Mag", V(0, 0.1, 0.02), V(0, -1, 0), 0.86 },
++			MAC10_Trigger = { "Trigger", V(0, 0.206, -0.256), V(1, 0, 0), -14 },
++		},
++		bulk = { MAC10_Body = true, MAC10_Mag = true, MAC10_Stock = true },
++		handle = { V(0.3, 0.3, 0.3), V(0, 0.42, -0.25) },
++		muzzle = V(0, 0.55, -1.4),
++		sight = V(0, 0.86, 0.15),
++		support = V(0, -0.075, -0.805),
++		eject = V(0.17, 0.62, -0.45),
++	},
+ 	MK11 = {
+ 		file = "Guns-5.glb",
+ 		meshes = {
+@@ -909,6 +1025,28 @@
+ 		sight = V(0, 0.955, -0.335),
+ 		support = V(0, 0.233, -1.78),
+ 	},
++	P90 = {
++		file = "Guns-6.glb",
++		meshes = {
++			P90_Body = V(0, 0.3, -0.3),
++			P90_Barrel = V(0, 0.42, -1.78),
++			P90_Mag = V(0, 0.78, -0.15),
++			P90_Bolt = V(0, 0.52, -0.75),
++			P90_Trigger = V(0, 0.05, -0.3),
++			P90_Sight = V(0, 0.98, -0.55),
++		},
++		moves = {
++			P90_Mag = { "Mag", V(0, 0.78, -0.95), V(0, 0.436, 0.9), 1.15 },
++			P90_Bolt = { "Bolt", V(0, 0.52, -0.75), V(0, 0, 1), 0.33, V(0.215, 0.52, -0.74) },
++			P90_Trigger = { "Trigger", V(0, 0.12, -0.28), V(1, 0, 0), -9 },
++		},
++		bulk = { P90_Body = true, P90_Mag = true },
++		handle = { V(0.3, 0.3, 0.3), V(0, 0.3, -0.3) },
++		muzzle = V(0, 0.42, -1.94),
++		sight = V(0, 1.02, -0.3),
++		support = V(0, -0.02, -0.92),
++		eject = V(0, -0.18, 0.25),
++	},
+ 	PPSh41 = {
+ 		file = "Guns-4.glb",
+ 		meshes = {
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/server/Assets/ImportedModels.lua att/guns/tree/src/server/Assets/ImportedModels.lua
 --- t9base/src/server/Assets/ImportedModels.lua	2026-12-28 09:01:47.000000000 +0000
 +++ att/guns/tree/src/server/Assets/ImportedModels.lua	2026-12-28 09:20:48.699144562 +0000
@@ -935,6 +1447,50 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  		if with[id] or (with[id .. "L"] and with[id .. "R"]) then
  			have += 1
  		else
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/server/Combat/BallisticsService.lua att/guns/tree/src/server/Combat/BallisticsService.lua
+--- t9base/src/server/Combat/BallisticsService.lua	2026-12-28 09:01:47.000000000 +0000
++++ att/guns/tree/src/server/Combat/BallisticsService.lua	2026-12-28 09:23:40.289491502 +0000
+@@ -432,6 +432,13 @@
+ 	return typeof(root) == "Instance" and part:IsDescendantOf(root)
+ end
+ 
++--[[ The same for a gun whose rounds stay in a Tank or a Witch (boltStops), however far they would go:
++     whoever stands behind one is not hit. ]]
++local function isPierceableByBolt(result: RaycastResult): boolean
++	local model = RigUtil.getCharacterFromPart(result.Instance)
++	return not (model and RigUtil.stopsBolt(model)) and isPierceable(result)
++end
++
+ --[[
+ 	What a round passes through at no cost to its penetration, of the things
+ 	isPierceable lets it through. A body that the round could not hurt, or
+@@ -1076,7 +1083,7 @@
+ 				maxDistance,
+ 				definition.penetration,
+ 				ignore,
+-				isPierceable,
++				if definition.boltStops then isPierceableByBolt else isPierceable,
+ 				isFreePass
+ 			)
+ 			--[[ Any infected will do, or any rival: the round meets whoever is in front of that
+@@ -1101,7 +1108,7 @@
+ 			maxDistance,
+ 			definition.penetration,
+ 			unseen,
+-			isPierceable,
++			if definition.boltStops then isPierceableByBolt else isPierceable,
+ 			isFreePass
+ 		)
+ 		return hits, pelletDirection
+@@ -1331,7 +1338,7 @@
+ 				maxDistance - stepped,
+ 				math.max(definition.penetration - spent, 0),
+ 				skip,
+-				isPierceable,
++				if definition.boltStops then isPierceableByBolt else isPierceable,
+ 				isFreePass
+ 			)
+ 			for _, later in resumed do
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/server/Economy/GunsmithService.lua att/guns/tree/src/server/Economy/GunsmithService.lua
 --- t9base/src/server/Economy/GunsmithService.lua	2026-12-28 09:01:47.000000000 +0000
 +++ att/guns/tree/src/server/Economy/GunsmithService.lua	2026-12-28 09:11:23.035788117 +0000
@@ -965,6 +1521,428 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  		end
  	end
  	return count
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/server/Economy/ProfileService.lua att/guns/tree/src/server/Economy/ProfileService.lua
+--- t9base/src/server/Economy/ProfileService.lua	2026-12-28 09:01:47.000000000 +0000
++++ att/guns/tree/src/server/Economy/ProfileService.lua	2026-12-28 09:25:17.589535851 +0000
+@@ -124,6 +124,19 @@
+ 	along too (`later`), so it is safe with a server of this one from the first day.
+ 	`season`, `seasons`, `sheets` and `told` do that in streetOf and migrateStreet.
+ 
++	── A GUN THAT IS NOT THERE TODAY ────────────────────────────────────────────
++	Five guns are only in the game while their file is in the place (Util/NewGuns).
++	With it gone nobody sees that somebody owns one, and nothing of theirs is lost by
++	that: what they bought, what they killed with it, the loadout it is in and the
++	pin on it wait in `arms`, and are written into the record under their own names
++	as if nothing had happened. Until then the slot holds what a new player has.
++
++	A server of a build before them drops an id it has never heard of from `owned`,
++	`weaponKills`, `goal` and the loadouts, and writes that. So all of it lies in the
++	second copy as well (armsOf), under `arms`, which such a server carries along
++	unread. A loadout comes back only if the slot still holds what that server had to
++	put there instead: whoever has chosen something else there has chosen it.
++
+ 	── A SEASON THIS BUILD DOES NOT KNOW ────────────────────────────────────────
+ 	While servers are being replaced, one that still runs the last season is given a
+ 	profile that is in the next one already. Counting on in it, or starting its own
+@@ -167,6 +180,7 @@
+ local GunBuild = require(Shared.Util.GunBuild)
+ local GunName = require(Shared.Util.GunName)
+ local GunsmithConfig = require(Shared.Config.GunsmithConfig)
++local NewGuns = require(Shared.Util.NewGuns)
+ local BadgeConfig = require(Shared.Config.BadgeConfig)
+ local GameModeConfig = require(Shared.Config.GameModeConfig)
+ local HardnessConfig = require(Shared.Config.HardnessConfig)
+@@ -336,6 +350,15 @@
+ 	day: number,
+ }
+ 
++-- What belongs to guns that are not in the game just now. See A GUN THAT IS NOT THERE TODAY.
++export type Arms = {
++	owned: { [string]: boolean },
++	kills: { [string]: number },
++	-- By loadout and by slot: the gun that is wanted there, whatever is in its place.
++	wishes: { [number]: { [string]: string } },
++	goal: string,
++}
++
+ export type Profile = {
+ 	version: number,
+ 	dollars: number,
+@@ -418,6 +441,7 @@
+ 	--[[ Guns of the bench that this build has never heard of, as they were stored: a later one sells them,
+ 	     and somebody has been there. Written back as they are, and nothing else is done with them. ]]
+ 	smithLater: { [string]: any },
++	arms: Arms,
+ 	-- What was bought of LookConfig, and what is worn, bought or earned.
+ 	looks: { owned: { [string]: boolean }, worn: Worn },
+ 	badges: { [string]: boolean },
+@@ -601,6 +625,7 @@
+ 		tourPaid = false,
+ 		smith = { owned = {}, guns = {}, terms = SMITH_TERMS },
+ 		smithLater = {},
++		arms = { owned = {}, kills = {}, wishes = {}, goal = "" },
+ 		looks = { owned = {}, worn = {} },
+ 		badges = {},
+ 		history = {},
+@@ -663,15 +688,28 @@
+ end
+ 
+ local function classOf(weaponId: string): string?
+-	local definition = WeaponConfig.get(weaponId)
++	-- (Known, and not only in: what somebody has done with a gun does not go with it.)
++	local definition = WeaponConfig.known(weaponId)
+ 	return if definition then definition.class else nil
+ end
+ 
++-- The kills by gun, those with one that is not there today as well.
++local function killsOf(profile: Profile): { [string]: number }
++	if not next(profile.arms.kills) then
++		return profile.weaponKills
++	end
++	local all = table.clone(profile.weaponKills)
++	for weaponId, kills in profile.arms.kills do
++		all[weaponId] = kills
++	end
++	return all
++end
++
+ --[[ The service record: the lifetime row and the kills by class of weapon, in
+      one new table. What every title, mark and best is read from, here and on
+      the client. ]]
+ local function recordOf(profile: Profile): { [string]: number }
+-	return RecordConfig.recordOf(profile.lifetime, profile.weaponKills, classOf)
++	return RecordConfig.recordOf(profile.lifetime, killsOf(profile), classOf)
+ end
+ 
+ --[[ The gun with the most kills, and how many. "" and 0 before there are any. A
+@@ -762,7 +800,7 @@
+ 			profile.smithLater[weaponId] = raw
+ 		end
+ 	end
+-	for weaponId in GunsmithConfig.Guns do
++	for weaponId in GunsmithConfig.guns() do
+ 		local raw = guns[weaponId]
+ 		local entry: any = if typeof(raw) == "table" then raw else {}
+ 		local before = (profile.weaponKills[weaponId] or 0) * GunsmithConfig.Xp.Before
+@@ -994,6 +1032,7 @@
+ 	sheets = true,
+ 	told = true,
+ 	counts = true,
++	arms = true,
+ })
+ 
+ --[[
+@@ -1134,6 +1173,107 @@
+ 		if #history > 0 then history else nil
+ end
+ 
++-- ── guns that are not there today ───────────────────────────────────────────
++
++--[[ The second copy of what belongs to them, out of the bench or its spare. Whatever else is believed of a
++     spare, this may be read: owning and killing only ever grow, and a loadout is asked for itself. ]]
++local function armsIn(smith: any): any
++	local copy = if typeof(smith) == "table" and typeof(smith.guns) == "table"
++		then smith.guns[KEEPSAKES]
++		else nil
++	local arms = if typeof(copy) == "table" then copy.arms else nil
++	local function part(name: string): any
++		local value = if typeof(arms) == "table" then arms[name] else nil
++		return if typeof(value) == "table" then value else {}
++	end
++	return {
++		owned = part("owned"),
++		kills = part("kills"),
++		loadouts = part("loadouts"),
++		goal = if typeof(arms) == "table" and typeof(arms.goal) == "string" then arms.goal else "",
++		callsign = if typeof(arms) == "table" and typeof(arms.callsign) == "string"
++			then arms.callsign
++			else "",
++	}
++end
++
++--[[ The stored loadouts with those guns back in them that a server which does not know them has taken out, and
++     beside them the ones that are wanted and not there. ]]
++local function wished(stored: any, arms: any): ({ any }, { [number]: { [string]: string } })
++	local out: { any } = {}
++	local wishes: { [number]: { [string]: string } } = {}
++	for index = 1, LoadoutConfig.MaxLoadouts do
++		local raw = if typeof(stored) == "table" then stored[index] else nil
++		local loadout: { [any]: any } = if typeof(raw) == "table" then table.clone(raw) else {}
++		local copy = arms.loadouts[tostring(index)]
++		for _, slot in LoadoutConfig.Slots do
++			local row = if typeof(copy) == "table" then copy[slot] else nil
++			if
++				typeof(row) == "table"
++				and NewGuns.isNew(row.gun)
++				and (loadout[slot] == nil or loadout[slot] == row.instead)
++			then
++				loadout[slot] = row.gun
++			end
++			local wanted = loadout[slot]
++			if NewGuns.isNew(wanted) and not NewGuns.isIn(wanted) then
++				wishes[index] = wishes[index] or {}
++				wishes[index][slot] = wanted
++			end
++		end
++		out[index] = loadout
++	end
++	return out, wishes
++end
++
++--[[ What of a profile is written twice for them: nil while there is none of it. Whether they are there today
++     makes no difference. A new table on every call, for keepsakesOf's reason. ]]
++local function armsOf(profile: Profile): any
++	local arms = profile.arms
++	local owned: { [string]: boolean }, kills: { [string]: number } = {}, {}
++	for _, id in NewGuns.Ids do
++		owned[id] = if profile.owned[id] or arms.owned[id] then true else nil
++		kills[id] = profile.weaponKills[id] or arms.kills[id]
++	end
++	local loadouts: { [string]: any } = {}
++	for index, loadout in profile.loadouts do
++		for _, slot in LoadoutConfig.Slots do
++			local wish = if arms.wishes[index] then arms.wishes[index][slot] else nil
++			local gun = wish or loadout[slot]
++			if NewGuns.isNew(gun) then
++				local row = loadouts[tostring(index)] or {}
++				row[slot] = { gun = gun, instead = LoadoutConfig.Default[slot] }
++				loadouts[tostring(index)] = row
++			end
++		end
++	end
++	local goal = if NewGuns.isNew(profile.goal) then profile.goal else arms.goal
++	--[[ A title that is only earned with the kills of one of these: a server that forgets the kills takes
++	     that off as well. ]]
++	local callsign = profile.callsign
++	if callsign ~= "" and next(kills) and RecordConfig.getTitle(callsign) then
++		local without = table.clone(profile.weaponKills)
++		for id in kills do
++			without[id] = nil
++		end
++		if RecordConfig.titleEarned(callsign, RecordConfig.recordOf(profile.lifetime, without, classOf)) then
++			callsign = ""
++		end
++	else
++		callsign = ""
++	end
++	if not next(owned) and not next(kills) and not next(loadouts) and goal == "" then
++		return nil
++	end
++	return {
++		owned = owned,
++		kills = kills,
++		loadouts = loadouts,
++		goal = if goal ~= "" then goal else nil,
++		callsign = if callsign ~= "" then callsign else nil,
++	}
++end
++
+ --[[ `isOwner` is passed in rather than looked up because the profile does not
+      know whose it is. It decides three things only: an owner wears any earned
+      title by derivation, and any card and color; and an owner never keeps a
+@@ -1150,13 +1290,22 @@
+ 		profile.dollars = math.clamp(math.floor(stored.dollars), 0, EconomyConfig.MaxDollars)
+ 	end
+ 
+-	if typeof(stored.owned) == "table" then
+-		for id, value in stored.owned do
++	local smith = if stored.smith == nil then spare else stored.smith
++	local arms = armsIn(smith)
++
++	for _, owned in { stored.owned, arms.owned } do
++		if typeof(owned) ~= "table" then
++			continue
++		end
++		for id, value in owned do
+ 			--[[ Dropped rather than kept: an id no longer in the catalogue is a
+ 			     weapon that was removed, and carrying it forever means every
+-			     future load pays to parse it. ]]
++			     future load pays to parse it. But for one that is only not there
++			     today: that one waits. ]]
+ 			if value == true and typeof(id) == "string" and EconomyConfig.get(id) then
+ 				profile.owned[id] = true
++			elseif value == true and NewGuns.isNew(id) then
++				profile.arms.owned[id] = true
+ 			end
+ 		end
+ 	end
+@@ -1209,7 +1358,9 @@
+ 		the right way round: the loadout is a preference, and a preference should
+ 		survive losing the thing it points at.
+ 	]]
+-	profile.loadouts = LoadoutConfig.sanitiseAll(stored.loadouts, nil, nil)
++	local loadouts, wishes = wished(stored.loadouts, arms)
++	profile.loadouts = LoadoutConfig.sanitiseAll(loadouts, nil, nil)
++	profile.arms.wishes = wishes
+ 	--[[ Names are sanitised the same way and separately from the slots, because
+ 	     a profile saved before naming existed has loadouts and no names — see
+ 	     sanitiseNames, which answers a default for every one it does not find. ]]
+@@ -1328,19 +1479,24 @@
+ 	end
+ 	--[[ An id the game no longer has is dropped, as it is from `owned`, and so is
+ 	     a count of nothing: a row that says 0 is a row nobody needs. ]]
+-	if typeof(stored.weaponKills) == "table" then
+-		for weaponId, value in stored.weaponKills do
+-			if typeof(weaponId) == "string" and WeaponConfig.get(weaponId) then
+-				local kills = storedNumber(value, LeaderboardConfig.MaxValue)
+-				if kills > 0 then
+-					profile.weaponKills[weaponId] = kills
+-				end
++	for _, counted in { stored.weaponKills, arms.kills } do
++		if typeof(counted) ~= "table" then
++			continue
++		end
++		for weaponId, value in counted do
++			local into = if typeof(weaponId) ~= "string"
++				then nil
++				elseif WeaponConfig.get(weaponId) then profile.weaponKills
++				elseif NewGuns.isNew(weaponId) then profile.arms.kills
++				else nil
++			local kills = if into then storedNumber(value, LeaderboardConfig.MaxValue) else 0
++			if into and kills > 0 then
++				into[weaponId] = math.max(into[weaponId] or 0, kills)
+ 			end
+ 		end
+ 	end
+ 
+ 	-- After the kills by weapon and the Scrip, which it reads and adds to.
+-	local smith = if stored.smith == nil then spare else stored.smith
+ 	migrateSmith(smith, profile)
+ 	-- After the lifetime record, which says what is earned.
+ 	migrateKeepsakes(stored, smith, stored.smith == nil, profile, isOwner)
+@@ -1352,6 +1508,9 @@
+ 	for _, field in { "callsign", "accent" } do
+ 		local kind = if field == "accent" then "Accent" else "Callsign"
+ 		local id = stored[field]
++		if field == "callsign" and (id == nil or id == "") then
++			id = arms.callsign
++		end
+ 		if typeof(id) == "string" and id ~= "" then
+ 			local tier = ProgressionConfig.rewardTier(kind, id)
+ 			local keep = tier > 0 and tier <= profile.passTier
+@@ -1374,8 +1533,10 @@
+ 	--[[ Last, because it reads `owned` and `abilities` above: a pin on something
+ 	     bought since (on another server, or by a code) is dropped here rather
+ 	     than drawn as a goal the player has already reached. ]]
+-	local goal = stored.goal
+-	if
++	local goal = if stored.goal == nil and arms.goal ~= "" then arms.goal else stored.goal
++	if NewGuns.isNew(goal) and not NewGuns.isIn(goal) then
++		profile.arms.goal = if isOwner or profile.arms.owned[goal] then "" else goal
++	elseif
+ 		not isOwner
+ 		and typeof(goal) == "string"
+ 		and goal ~= ""
+@@ -1415,6 +1576,8 @@
+ 	end
+ 	local looks, badges, history = keepsakesOf(profile)
+ 	local season, seasons, sheets, told = streetOf(profile)
++	local arms = armsOf(profile)
++	profile.keeps = profile.keeps or arms ~= nil
+ 	if profile.keeps then
+ 		local copy: { [string]: any } = table.clone(profile.later.fields)
+ 		copy.looks, copy.badges, copy.history = keepsakesOf(profile)
+@@ -1423,13 +1586,32 @@
+ 		for key, value in profile.lifetime do
+ 			copy.counts[key] = value
+ 		end
++		copy.arms = arms
+ 		guns[KEEPSAKES] = copy
+ 	end
++	-- And in the record itself under their own names, for the next server that knows them.
++	local bought, kills, loadouts = profile.owned, killsOf(profile), profile.loadouts
++	if next(profile.arms.owned) then
++		bought = table.clone(bought)
++		for id in profile.arms.owned do
++			bought[id] = true
++		end
++	end
++	if next(profile.arms.wishes) then
++		loadouts = table.clone(loadouts)
++		for index, slots in profile.arms.wishes do
++			loadouts[index] = table.clone(loadouts[index])
++			for slot, id in slots do
++				loadouts[index][slot] = id
++			end
++		end
++	end
++	local goal = if profile.goal ~= "" then profile.goal else profile.arms.goal
+ 	return {
+ 		version = PROFILE_VERSION,
+ 		dollars = math.clamp(math.floor(profile.dollars), 0, EconomyConfig.MaxDollars),
+-		owned = profile.owned,
+-		loadouts = profile.loadouts,
++		owned = bought,
++		loadouts = loadouts,
+ 		loadoutNames = profile.loadoutNames,
+ 		active = profile.active,
+ 		abilities = profile.abilities,
+@@ -1444,7 +1626,7 @@
+ 		loginClaimedDay = profile.loginClaimedDay,
+ 		lifetime = profile.lifetime,
+ 		-- Omitted until the first kill with one, as `goal` is while there is none.
+-		weaponKills = if next(profile.weaponKills) then profile.weaponKills else nil,
++		weaponKills = if next(kills) then kills else nil,
+ 		passTier = profile.passTier,
+ 		redeemed = profile.redeemed,
+ 		passGrants = profile.passGrants,
+@@ -1452,7 +1634,7 @@
+ 		callsign = profile.callsign,
+ 		accent = profile.accent,
+ 		-- Omitted when empty: most profiles never pin, and nine bytes on every save buys nothing.
+-		goal = if profile.goal ~= "" then profile.goal else nil,
++		goal = if goal ~= "" then goal else nil,
+ 		-- And left out until it is so, for the same reason.
+ 		tourPaid = if profile.tourPaid then true else nil,
+ 		-- And the bench until a gun has been used or something bought.
+@@ -2840,10 +3022,10 @@
+ 	if id ~= "" and not goalAllowed(profile, id) then
+ 		return false
+ 	end
+-	if profile.goal == id then
++	if profile.goal == id and profile.arms.goal == "" then
+ 		return false
+ 	end
+-	profile.goal = id
++	profile.goal, profile.arms.goal = id, ""
+ 	markChanged(player, profile, false)
+ 	return true
+ end
+@@ -3042,7 +3224,7 @@
+ 	-- These are left out of a record while there is nothing in them.
+ 	profile.goal, profile.weaponKills = back.goal, back.weaponKills
+ 	profile.tourPaid = back.tourPaid
+-	profile.smith, profile.smithLater = back.smith, back.smithLater
++	profile.smith, profile.smithLater, profile.arms = back.smith, back.smithLater, back.arms
+ 	profile.looks, profile.badges, profile.history = back.looks, back.badges, back.history
+ 	profile.season, profile.sheets, profile.told = back.season, back.sheets, back.told
+ 	profile.later, profile.keeps = back.later, back.keeps
+@@ -3070,7 +3252,7 @@
+ 	if on then
+ 		putAside(profile).bench = true
+ 		local guns: { [string]: Gun } = {}
+-		for weaponId in GunsmithConfig.Guns do
++		for weaponId in GunsmithConfig.guns() do
+ 			local gun = profile.smith.guns[weaponId]
+ 			local copy: Gun = if gun then table.clone(gun) else { xp = 0 }
+ 			copy.xp = GunsmithConfig.xpFor(GunsmithConfig.MaxLevel)
+@@ -3767,6 +3949,16 @@
+ 	if LoadoutConfig.equal(profile.loadouts[slot], cleaned) then
+ 		return false
+ 	end
++	-- Whoever puts another gun where one is waited for does not wait any more.
++	local wishes = profile.arms.wishes[slot]
++	if wishes then
++		for key in table.clone(wishes) do
++			if cleaned[key] ~= profile.loadouts[slot][key] then
++				wishes[key] = nil
++			end
++		end
++		profile.arms.wishes[slot] = if next(wishes) then wishes else nil
++	end
+ 	profile.loadouts[slot] = cleaned
+ 	--[[ An edit to the ACTIVE loadout can have changed its abilities, and the
+ 	     mirror is what the ability panel is reading. Refreshed unconditionally
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/shared/Config/AmmoConfig.lua att/guns/tree/src/shared/Config/AmmoConfig.lua
 --- t9base/src/shared/Config/AmmoConfig.lua	2026-12-28 09:01:47.000000000 +0000
 +++ att/guns/tree/src/shared/Config/AmmoConfig.lua	2026-12-28 09:15:39.849455569 +0000
@@ -1214,6 +2192,62 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  		if not entry.soon and entry.price <= 0 then
  			owned[entry.id] = true
  		end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/shared/Config/GunSeats.lua att/guns/tree/src/shared/Config/GunSeats.lua
+--- t9base/src/shared/Config/GunSeats.lua	2026-12-28 09:01:47.000000000 +0000
++++ att/guns/tree/src/shared/Config/GunSeats.lua	2026-12-28 09:29:24.497451036 +0000
+@@ -592,6 +592,52 @@
+ 		Charm = { at = at(-0.2282, 0.6, -1), size = 1.3 },
+ 		Plate = { at = turned(-0.225, 0.6697, -0.07, 0, 0, 1, 0, 1, 0, -1, 0, 0), wide = 0.62, high = 0.13 },
+ 	},
++	--[[ These five by eye, on the measures their makers were given: their models came after them. The script
++	     has not been over them yet. ]]
++	MAC10 = {
++		Muzzle = { at = at(0, 0.55, -1.38) },
++		Mag = { at = at(0, -0.85, 0.02), on = "Mag", wide = 0.16, deep = 0.22, size = 0.8 },
++		Charm = { at = at(-0.18, 0.5, -0.3), size = 1 },
++		Plate = { at = turned(-0.171, 0.5, -0.45, 0, 0, 1, 0, 1, 0, -1, 0, 0), wide = 0.5, high = 0.11 },
++	},
++	P90 = {
++		Muzzle = { at = at(0, 0.42, -1.93) },
++		Side = { at = turned(-0.19, 0.56, -1.2, 0, 1, 0, -1, 0, 0, 0, 0, 1), base = "RailBase", long = 0.36 },
++		Mag = { at = turned(0, 0.8, 0.72, 1, 0, 0, 0, 0, -1, 0, 1, 0), on = "Mag", wide = 0.3, deep = 0.18 },
++		Charm = { at = at(-0.19, 0.35, -0.7), size = 1.1 },
++		Plate = { at = turned(-0.181, 0.4, 0.4, 0, 0, 1, 0, 1, 0, -1, 0, 0), wide = 0.6, high = 0.13 },
++	},
++	DesertEagle = {
++		Sight = { at = at(0, 0.57, -0.5), base = "RailBase", long = 0.36, eye = -0.3, size = 0.6 },
++		Muzzle = { at = at(0, 0.46, -1.195) },
++		Mag = {
++			at = turned(0, -0.58, 0.13, 1, 0, 0, 0, 0.98, -0.2, 0, 0.2, 0.98),
++			on = "Mag",
++			wide = 0.15,
++			deep = 0.3,
++			size = 0.7,
++		},
++		Charm = { at = at(-0.105, 0.24, -0.75), size = 0.76 },
++		Plate = {
++			at = turned(-0.111, 0.44, -0.35, 0, 0, 1, 0, 1, 0, -1, 0, 0),
++			on = "Slide",
++			wide = 0.46,
++			high = 0.1,
++		},
++	},
++	LeverAction = {
++		Butt = { at = at(0, 0.02, 1.9), wide = 0.18, high = 0.6 },
++		Comb = { at = at(0, 0.385, 1), wide = 0.18, high = 0.11 },
++		Charm = { at = at(-0.11, 0.42, -0.8), size = 1.2 },
++		Plate = { at = turned(-0.101, 0.5, -0.45, 0, 0, 1, 0, 1, 0, -1, 0, 0), wide = 0.6, high = 0.13 },
++	},
++	Crossbow = {
++		Sight = { at = at(0, 0.85, -0.55), hide = { "Sight" }, base = "RailBase", long = 0.5, eye = -0.3 },
++		Butt = { at = at(0, 0.3, 1.25), wide = 0.22, high = 0.62 },
++		Comb = { at = at(0, 0.68, 0.7), wide = 0.22, high = 0.11 },
++		Charm = { at = at(-0.14, 0.4, -0.7), size = 1.2 },
++		Plate = { at = turned(-0.131, 0.36, -0.35, 0, 0, 1, 0, 1, 0, -1, 0, 0), wide = 0.62, high = 0.13 },
++	},
+ }
+ 
+ for _, seats in GunSeats do
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/shared/Config/GunsmithConfig.lua att/guns/tree/src/shared/Config/GunsmithConfig.lua
 --- t9base/src/shared/Config/GunsmithConfig.lua	2026-12-28 09:01:47.000000000 +0000
 +++ att/guns/tree/src/shared/Config/GunsmithConfig.lua	2026-12-28 09:15:39.851685342 +0000
@@ -1788,6 +2822,26 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  })
  
  return table.freeze(GunPieces)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/shared/Util/ModelNames.lua att/guns/tree/src/shared/Util/ModelNames.lua
+--- t9base/src/shared/Util/ModelNames.lua	2026-12-28 09:01:47.000000000 +0000
++++ att/guns/tree/src/shared/Util/ModelNames.lua	2026-12-28 09:28:37.617411911 +0000
+@@ -64,6 +64,7 @@
+ 	[WEAPON.M9] = { "Beretta M9" },
+ 	[WEAPON.Magnum357] = { "Magnum", "Revolver" },
+ 	[WEAPON.FlareGun] = { "Flare Pistol" },
++	[WEAPON.DesertEagle] = { "Deagle" },
+ 	[WEAPON.Glock18] = { "Glock", "Glock 18C", "G18" },
+ 	[WEAPON.SawnOff] = { "Sawed-Off", "Sawed-Off Shotgun", "Sawn-Off Shotgun" },
+ 	[WEAPON.RPG7] = { "RPG" },
+@@ -74,6 +75,8 @@
+ 	[WEAPON.MP7A1] = { "MP7" },
+ 	[WEAPON.UMP45] = { "UMP" },
+ 	[WEAPON.AKS74U] = { "AK-74U" },
++	[WEAPON.MAC10] = { "Mac 10" },
++	[WEAPON.LeverAction] = { "Lever Action Rifle", "Lever Rifle" },
+ 	[WEAPON.M4A1] = { "M4" },
+ 	[WEAPON.Mk18CQBR] = { "Mk 18" },
+ 	[WEAPON.M16A4] = { "M16" },
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/shared/Util/NewGuns.lua att/guns/tree/src/shared/Util/NewGuns.lua
 --- t9base/src/shared/Util/NewGuns.lua	1970-01-01 00:00:00.000000000 +0000
 +++ att/guns/tree/src/shared/Util/NewGuns.lua	2026-12-28 09:10:45.226416767 +0000
@@ -1901,6 +2955,22 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
 +end
 +
 +return NewGuns
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/shared/Util/RigUtil.lua att/guns/tree/src/shared/Util/RigUtil.lua
+--- t9base/src/shared/Util/RigUtil.lua	2026-12-28 09:01:47.000000000 +0000
++++ att/guns/tree/src/shared/Util/RigUtil.lua	2026-12-28 09:23:47.319714318 +0000
+@@ -61,6 +61,12 @@
+ 	return model:GetAttribute("FL_Kind") ~= nil and Players:GetPlayerFromCharacter(model) == nil
+ end
+ 
++--[[ Whether what a crossbow shoots stays in it (WeaponConfig's boltStops): a Tank and a Witch, as long as
++     they stand. Both sides ask here. ]]
++function RigUtil.stopsBolt(model: Model): boolean
++	return model:GetAttribute("FL_IsBoss") == true and model:GetAttribute("FL_IsDead") ~= true
++end
++
+ --[[ A humanoid that is alive and has not been flagged dead by the combat code.
+      Checks the attribute too, because a body being ragdolled still has Health
+      briefly and must not be shot again for more gore. ]]
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/shared/Util/ShotSound.lua att/guns/tree/src/shared/Util/ShotSound.lua
 --- t9base/src/shared/Util/ShotSound.lua	2026-12-28 09:01:47.000000000 +0000
 +++ att/guns/tree/src/shared/Util/ShotSound.lua	2026-12-28 09:15:39.861429147 +0000
@@ -1913,3 +2983,742 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  		return row
  	end
  	local kind = AudioConfig.suppressedShot(weaponId)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests/rig/scenarios/guns_lib.luau att/guns/tree/tests/rig/scenarios/guns_lib.luau
+--- t9base/tests/rig/scenarios/guns_lib.luau	1970-01-01 00:00:00.000000000 +0000
++++ att/guns/tree/tests/rig/scenarios/guns_lib.luau	2026-12-28 09:30:16.531737454 +0000
+@@ -0,0 +1,133 @@
++--[[
++	guns_lib — the import of the five new guns, made up for a test: a box for every mesh, by the name and in the place
++	the game's own table (Assets/ImportedGuns) has for it, with a picture on each. For the scenarios and the scenes
++	beside it; it is no test itself. A scenario takes it with
++
++	    local lib = loadchunk(readfile(S.opt("tree") .. "/tests/rig/scenarios/guns_lib.luau"), "=guns_lib")()(S)
++	    before = function(S) lib.on = true end
++
++	and every server that starts while `lib.on` is true has the file. `lib.only`, `lib.without` and `lib.picture` make
++	it a worse one.
++]]
++
++-- How large each of them is: right, up and along the barrel.
++local SIZES = {
++	MAC10 = {
++		Body = { 0.34, 0.72, 1.5 },
++		Barrel = { 0.12, 0.12, 0.4 },
++		Bolt = { 0.1, 0.14, 0.3 },
++		Mag = { 0.16, 1, 0.22 },
++		Trigger = { 0.05, 0.16, 0.06 },
++		Stock = { 0.24, 0.3, 0.5 },
++		Strap = { 0.06, 0.5, 0.1 },
++	},
++	P90 = {
++		Body = { 0.36, 1, 2.7 },
++		Barrel = { 0.1, 0.1, 0.3 },
++		Mag = { 0.3, 0.18, 1.75 },
++		Bolt = { 0.43, 0.07, 0.14 },
++		Trigger = { 0.05, 0.16, 0.06 },
++		Sight = { 0.18, 0.24, 0.6 },
++	},
++	DesertEagle = {
++		Body = { 0.2, 0.95, 1.45 },
++		Slide = { 0.22, 0.26, 1.62 },
++		SightRear = { 0.14, 0.06, 0.08 },
++		Barrel = { 0.16, 0.16, 0.95 },
++		Hammer = { 0.06, 0.2, 0.12 },
++		Trigger = { 0.05, 0.18, 0.07 },
++		Mag = { 0.15, 0.85, 0.3 },
++	},
++	LeverAction = {
++		Body = { 0.2, 0.42, 1.2 },
++		Barrel = { 0.12, 0.12, 3.3 },
++		Tube = { 0.11, 0.11, 3.2 },
++		Stock = { 0.18, 0.6, 1.9 },
++		Guard = { 0.24, 0.24, 1.3 },
++		Lever = { 0.08, 0.5, 0.95 },
++		Bolt = { 0.1, 0.1, 0.6 },
++		Hammer = { 0.05, 0.2, 0.1 },
++		Trigger = { 0.05, 0.18, 0.06 },
++		Shell = { 0.07, 0.07, 0.36 },
++	},
++	Crossbow = {
++		Body = { 0.26, 0.62, 4.7 },
++		Limbs = { 1.9, 0.3, 1.6 },
++		LimbsShot = { 2.9, 0.3, 1.1 },
++		String = { 1.8, 0.03, 1.75 },
++		StringShot = { 2.7, 0.03, 0.35 },
++		Arrow = { 0.12, 0.12, 3 },
++		Trigger = { 0.05, 0.18, 0.07 },
++		Sight = { 0.1, 0.2, 0.2 },
++		Quiver = { 1.5, 0.18, 0.3 },
++	},
++}
++local IDS = { "MAC10", "P90", "DesertEagle", "LeverAction", "Crossbow" }
++
++return function(X)
++	-- A scenario gives itself, and a scene its own ways to make things.
++	local G = X.G
++	local V = X.V3 or G.core.T.Vector3.new
++	local CF = X.CF or G.core.T.CFrame.new
++	local make = X.make or function(class, name)
++		return G.core.I.make(class, nil, name)
++	end
++	local lib = { IDS = IDS, SIZES = SIZES, on = false, only = nil, without = nil, picture = nil }
++
++	-- One gun as the importer leaves it, somewhere in the place and as large as it likes. `without` is a mesh to leave out.
++	function lib.gun(id, rows, without, picture)
++		local model = make("Model", id)
++		for name, at in rows[id].meshes do
++			local short = string.sub(name, #id + 2)
++			if short ~= without then
++				local size = SIZES[id][short] or { 0.2, 0.2, 0.2 }
++				local part = make("MeshPart", name)
++				part.Size = V(size[1], size[2], size[3])
++				part.CFrame = CF(at + V(12, 40, -7))
++				part.Anchored = true
++				if picture ~= false then
++					local look = make("SurfaceAppearance", "SurfaceAppearance")
++					look.Parent = part
++				end
++				part.Parent = model
++			end
++		end
++		return model
++	end
++
++	--[[ All of them, or `ids`, in one model with the name of the file, in `folder`. ]]
++	function lib.import(folder, rows, ids, without, picture)
++		local file = make("Model", "Guns-6")
++		for _, id in ids or IDS do
++			local gun = lib.gun(id, rows, without, picture)
++			for _, part in gun:GetChildren() do
++				part.Parent = file
++			end
++		end
++		file.Parent = folder
++		return file
++	end
++
++	-- The table the game keeps of what is in the file.
++	function lib.rows()
++		return G.module("Assets/ImportedGuns")
++	end
++
++	if G then
++		local before = G.beforeBoot
++		G.beforeBoot = function(...)
++			if before then
++				before(...)
++			end
++			if lib.on then
++				local storage = G.services.ServerStorage
++				local assets = storage:FindFirstChild("Assets") or G.core.I.make("Folder", storage, "Assets")
++				local weapons = assets:FindFirstChild("Weapons") or G.core.I.make("Folder", assets, "Weapons")
++				G.core.S.task.spawn(function()
++					lib.import(weapons, lib.rows(), lib.only, lib.without, lib.picture)
++				end)
++			end
++		end
++	end
++	return lib
++end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests/rig/scenarios/newguns_file.luau att/guns/tree/tests/rig/scenarios/newguns_file.luau
+--- t9base/tests/rig/scenarios/newguns_file.luau	1970-01-01 00:00:00.000000000 +0000
++++ att/guns/tree/tests/rig/scenarios/newguns_file.luau	2026-12-28 09:30:33.859000629 +0000
+@@ -0,0 +1,293 @@
++--[[
++	newguns_file — the five guns that are only there once their file is (Shared/Util/NewGuns), on one server after the
++	other with the same stores: no file, the file, no file again, the file again, and files that are not right.
++
++	Without it nobody can find a trace of the five. With it they are bought, carried, built at the bench and used like any
++	other. When it is gone somebody who owns one has the gun a new player has in its place, and nothing they had is lost.
++]]
++
++local lib: any
++return {
++	seconds = 1500,
++	config = { maps = "none" },
++	before = function(S)
++		lib = loadchunk(readfile(S.opt("tree") .. "/tests/rig/scenarios/guns_lib.luau"), "=guns_lib")()(S)
++	end,
++	run = function(S)
++		local E = S.E
++		local FIVE = lib.IDS
++		local function profiles(): any
++			return S.service("ProfileService")
++		end
++		local function join(name: string): any
++			local c = S.join(name)
++			S.till(function()
++				return c.loaded and profiles():isReady(c.player)
++			end, 30, name .. "'s profile is there")
++			return c
++		end
++		local function stored(c: any): any
++			return E.peek("FL_Profiles_v1", "player_" .. c.player.UserId)
++		end
++		-- A server that is told again whether it has the file.
++		local function server(on: boolean)
++			lib.on = on
++			S.restart()
++			S.wait(1)
++		end
++
++		--[[ Every list there is, and whether `id` is in it. ]]
++		local function listed(id: string): { string }
++			local found = {}
++			local function look(where: string, is: boolean)
++				if is then
++					table.insert(found, where)
++				end
++			end
++			local Weapons, Economy = S.lib("Config/WeaponConfig"), S.lib("Config/EconomyConfig")
++			local Smith, Loadouts = S.lib("Config/GunsmithConfig"), S.lib("Config/LoadoutConfig")
++			look("WeaponConfig.get", Weapons.get(id) ~= nil)
++			look("WeaponConfig.all", Weapons.all()[id] ~= nil)
++			look("EconomyConfig.get", Economy.get(id) ~= nil)
++			look("EconomyConfig.priceOf", Economy.priceOf(id) ~= nil)
++			for _, entry in Economy.stock() do
++				look("EconomyConfig.stock", entry.id == id)
++			end
++			for _, slot in { "Primary", "Secondary" } do
++				for _, entry in Economy.inCategory(string.upper(slot)) do
++					look("EconomyConfig.inCategory", entry.id == id)
++				end
++				look("LoadoutConfig.candidates", table.find(Loadouts.candidates(slot), id) ~= nil)
++				look("WeaponConfig.idsForSlot", table.find(Weapons.idsForSlot(slot), id) ~= nil)
++			end
++			look("GunsmithConfig.takes", Smith.takes(id))
++			look("GunsmithConfig.guns", Smith.guns()[id] ~= nil)
++			look("GunsmithConfig.fits", Smith.fits(id, "Trigger") or Smith.fits(id, "Spring"))
++			return found
++		end
++		-- Nothing in the place is called after one of them, and nothing says a word of them.
++		local function traces(tag: string)
++			local names = {}
++			for _, id in FIVE do
++				names[id] = true
++				names[S.lib("Config/WeaponConfig").Definitions[id].displayName] = true
++			end
++			for _, service in { "ReplicatedStorage", "ServerStorage", "Workspace" } do
++				for _, thing in S.G.services[service]:GetDescendants() do
++					S.expect(not names[thing.Name], "%s: there is a %s in %s", tag, thing.Name, service)
++				end
++			end
++		end
++
++		-- ── no file ─────────────────────────────────────────────────────────
++
++		for _, id in FIVE do
++			local found = listed(id)
++			S.expect(#found == 0, "without the file %s is in %s", id, table.concat(found, ", "))
++		end
++		S.expect(
++			S.attr("FL_NewGuns") == "",
++			"the server says %s without a file",
++			tostring(S.attr("FL_NewGuns"))
++		)
++		traces("without the file")
++		local ana = join("Ana")
++		profiles():addDollars(ana.player, 60000)
++		local had = profiles():getDollars(ana.player)
++		for _, id in FIVE do
++			ana.fire("PurchaseItem", id)
++			S.wait(0.5)
++			ana.fire("SetPurchaseGoal", id)
++			S.expect(not profiles():owns(ana.player, id), "%s was sold without its file", id)
++		end
++		S.expect(profiles():getDollars(ana.player) == had, "something was paid for")
++		S.expect(profiles():getGoal(ana.player) == "", "one can be saved for without its file")
++		S.expect(profiles():grant(ana.player, "UMP45") == false, "the free gun is not theirs")
++
++		-- ── the file ────────────────────────────────────────────────────────
++
++		server(true)
++		S.expect(
++			S.attr("FL_NewGuns") == table.concat(FIVE, ","),
++			"with the file the server says %s",
++			tostring(S.attr("FL_NewGuns"))
++		)
++		for _, id in FIVE do
++			local found = listed(id)
++			S.expect(#found >= 11, "with the file %s is only in %s", id, table.concat(found, ", "))
++		end
++		ana = join("Ana")
++		for _, id in FIVE do
++			local price = S.lib("Config/EconomyConfig").priceOf(id)
++			local before = profiles():getDollars(ana.player)
++			ana.fire("PurchaseItem", id)
++			S.wait(1)
++			S.expect(profiles():owns(ana.player, id), "%s was not sold", id)
++			S.expect(
++				before - profiles():getDollars(ana.player) == price,
++				"%s costs something else than $%d",
++				id,
++				price
++			)
++		end
++		ana.fire(
++			"SetLoadout",
++			{ index = 1, slots = { Primary = "LeverAction", Secondary = "DesertEagle", Melee = "Knife" } }
++		)
++		S.wait(0.5)
++		ana.fire(
++			"SetLoadout",
++			{ index = 2, slots = { Primary = "Crossbow", Secondary = "M1911A1", Melee = "Knife" } }
++		)
++		S.wait(0.5)
++		ana.fire(
++			"SetLoadout",
++			{ index = 3, slots = { Primary = "P90", Secondary = "M1911A1", Melee = "Knife" } }
++		)
++		S.wait(0.5)
++		local first = profiles():activeLoadout(ana.player)
++		S.expect(
++			first.Primary == "LeverAction" and first.Secondary == "DesertEagle",
++			"the loadout is %s",
++			first.Primary
++		)
++		-- At the bench: a level, and a part of each that has one.
++		profiles():addGunXp(ana.player, "LeverAction", 40000)
++		S.expect(
++			profiles():setGunName(ana.player, "LeverAction", "OLD FAITHFUL", "OLD FAITHFUL"),
++			"it takes no name"
++		)
++		profiles():recordWeapons(ana.player, { LeverAction = 120, Crossbow = 7, UMP45 = 3 })
++		local level = profiles():getGunLevel(ana.player, "LeverAction")
++		S.expect(level > 1, "it has no level")
++		local bob = join("Bob")
++		profiles():addDollars(bob.player, 100)
++		bob.fire("SetPurchaseGoal", "P90")
++		S.wait(0.5)
++		S.expect(profiles():getGoal(bob.player) == "P90", "Bob saves for %s", profiles():getGoal(bob.player))
++
++		-- ── gone ────────────────────────────────────────────────────────────
++
++		server(false)
++		for _, id in FIVE do
++			S.expect(#listed(id) == 0, "with the file gone %s is in %s", id, table.concat(listed(id), ", "))
++		end
++		traces("with the file gone")
++		ana, bob = join("Ana"), join("Bob")
++		local now = profiles():activeLoadout(ana.player)
++		S.expect(
++			now.Primary == "UMP45" and now.Secondary == "M1911A1",
++			"in its place there is %s, %s",
++			now.Primary,
++			now.Secondary
++		)
++		S.expect(not profiles():owns(ana.player, "LeverAction"), "it is owned without being there")
++		S.expect(
++			profiles():getGoal(bob.player) == "",
++			"Bob still saves for %s",
++			profiles():getGoal(bob.player)
++		)
++		local sent = ana.last.ProfileSynced and ana.last.ProfileSynced[1]
++		S.expect(sent ~= nil, "no profile was sent")
++		local function said(value: any): string?
++			if type(value) == "string" then
++				return if table.find(FIVE, value) then value else nil
++			elseif type(value) == "table" then
++				for key, inner in value do
++					local found = said(key) or said(inner)
++					if found then
++						return found
++					end
++				end
++			end
++			return nil
++		end
++		S.expect(said(sent) == nil, "the client is told of the %s", tostring(said(sent)))
++		-- Another gun in the third loadout, and in the first one only another knife: the wish for a rifle stays there.
++		profiles():addDollars(ana.player, 20000)
++		ana.fire("PurchaseItem", "M4A1")
++		S.wait(1)
++		ana.fire(
++			"SetLoadout",
++			{ index = 3, slots = { Primary = "M4A1", Secondary = "M1911A1", Melee = "Knife" } }
++		)
++		S.wait(0.5)
++		ana.fire(
++			"SetLoadout",
++			{ index = 1, slots = { Primary = "UMP45", Secondary = "M1911A1", Melee = "Knife", Ability1 = "" } }
++		)
++		S.wait(0.5)
++		profiles():recordWeapons(ana.player, { M4A1 = 5 })
++		S.expect(profiles():flush(ana.player), "it could not be saved")
++		local raw = stored(ana)
++		S.expect(
++			raw.owned.LeverAction == true and raw.owned.P90 == true,
++			"what is owned was written without the gun"
++		)
++		S.expect(
++			raw.weaponKills.LeverAction == 120,
++			"its kills were written as %s",
++			tostring(raw.weaponKills.LeverAction)
++		)
++		S.expect(
++			raw.loadouts[1].Primary == "LeverAction",
++			"the loadout was written with a %s",
++			tostring(raw.loadouts[1].Primary)
++		)
++		S.expect(
++			raw.loadouts[3].Primary == "M4A1",
++			"the third one was written with a %s",
++			tostring(raw.loadouts[3].Primary)
++		)
++
++		-- ── back ────────────────────────────────────────────────────────────
++
++		server(true)
++		ana, bob = join("Ana"), join("Bob")
++		now = profiles():activeLoadout(ana.player)
++		S.expect(
++			now.Primary == "LeverAction" and now.Secondary == "DesertEagle",
++			"back, and there is a %s",
++			now.Primary
++		)
++		local kits = profiles():getLoadouts(ana.player)
++		S.expect(kits[2].Primary == "Crossbow", "the second loadout has a %s", kits[2].Primary)
++		S.expect(kits[3].Primary == "M4A1", "the one they changed has a %s", kits[3].Primary)
++		for _, id in FIVE do
++			S.expect(profiles():owns(ana.player, id), "%s has to be bought again", id)
++		end
++		S.expect(profiles():getGunLevel(ana.player, "LeverAction") == level, "its level is gone")
++		S.expect(stored(ana).smith.guns.LeverAction.name == "OLD FAITHFUL", "its name is gone")
++		S.expect(profiles():getGoal(bob.player) == "P90", "Bob saves for %s", profiles():getGoal(bob.player))
++
++		-- ── files that are not right ────────────────────────────────────────
++
++		lib.without = "Lever"
++		server(true)
++		S.expect(
++			S.attr("FL_NewGuns") == "MAC10,P90,DesertEagle,Crossbow",
++			"a lever is missing: %s",
++			tostring(S.attr("FL_NewGuns"))
++		)
++		S.expect(S.printed("not in the game", 0) ~= nil, "nobody is told why it is not there")
++		S.expect(#listed("LeverAction") == 0, "half a gun is in the game")
++		lib.without, lib.picture = nil, false
++		server(true)
++		S.expect(S.attr("FL_NewGuns") == "", "gray guns are in the game: %s", tostring(S.attr("FL_NewGuns")))
++		lib.picture, lib.only = nil, { "Crossbow", "MAC10" }
++		server(true)
++		S.expect(
++			S.attr("FL_NewGuns") == "MAC10,Crossbow",
++			"two were imported: %s",
++			tostring(S.attr("FL_NewGuns"))
++		)
++		ana = join("Ana")
++		now = profiles():getLoadouts(ana.player)
++		S.expect(
++			now[1].Primary == "UMP45" and now[2].Primary == "Crossbow",
++			"%s and %s",
++			now[1].Primary,
++			now[2].Primary
++		)
++	end,
++}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests/rig/scenarios/newguns_round.luau att/guns/tree/tests/rig/scenarios/newguns_round.luau
+--- t9base/tests/rig/scenarios/newguns_round.luau	1970-01-01 00:00:00.000000000 +0000
++++ att/guns/tree/tests/rig/scenarios/newguns_round.luau	2026-12-28 09:31:57.703743468 +0000
+@@ -0,0 +1,301 @@
++--[[
++	newguns_round — the five guns that come with their own file (Shared/Util/NewGuns), used in a round: each shoots and
++	costs one round a shot, no faster than it says; the lever-action is loaded one by one and shoots in the middle of
++	that; the crossbow's bolt goes through three and stops in a Tank and in a Witch, every other gun's does what it did,
++	nobody hears it, and drawing it again is its reload; a pistol of the five never runs out. Then the floor: one is
++	dropped, lies there as itself, and is picked up as it was; and the loot has them, with the file and only then.
++]]
++
++local lib: any
++return {
++	seconds = 1500,
++	config = { studio = true },
++	before = function(S)
++		lib = loadchunk(readfile(S.opt("tree") .. "/tests/rig/scenarios/guns_lib.luau"), "=guns_lib")()(S)
++		lib.on = true
++	end,
++	run = function(S)
++		local checks = S.use("checks")
++		local Weapons = S.lib("Config/WeaponConfig")
++		local Attributes = S.lib("Net/Attributes")
++		local GunPieces = S.lib("Util/GunPieces")
++		local V = vector.create
++		local clients = S.round({ map = S.opt("map", "Zombieville"), players = 2 })
++		local ana, ben = clients[1], clients[2]
++		S.ready(clients)
++		S.till(function()
++			return S.attr("FL_WavePhase") == "Active"
++		end, 300, "the first wave")
++		S.expect(checks.switch("God:on"))
++		S.expect(checks.switch("Calm:on"))
++		local infected, inventory = S.service("InfectedService"), S.service("InventoryService")
++		local function clear()
++			for _, body in S.K.infected() do
++				body:Destroy()
++			end
++			S.wait(0.3)
++		end
++		clear()
++
++		-- ── every one of them in the hand ───────────────────────────────────
++
++		for _, id in lib.IDS do
++			local definition = Weapons.get(id)
++			S.expect(inventory:giveWeapon(ana.player, id), "%s cannot be given", id)
++			ana.switch(definition.slot)
++			S.wait(1.2)
++			local held = ana.body():FindFirstChild("FL_CarriedHands")
++			local here = {}
++			for _, part in held and held:GetDescendants() or {} do
++				local piece = part:GetAttribute(GunPieces.Attribute)
++				if piece then
++					here[piece] = part
++				end
++			end
++			for short in lib.SIZES[id] do
++				if
++					table.find(
++						{
++							"Mag",
++							"Bolt",
++							"Slide",
++							"Lever",
++							"Arrow",
++							"String",
++							"StringShot",
++							"Limbs",
++							"LimbsShot",
++						},
++						short
++					)
++				then
++					S.expect(here[short] ~= nil, "%s is carried without its %s", id, short)
++				end
++			end
++			S.expect(
++				here.Shell == nil or here.Shell.Transparency == 1,
++				"%s is carried with a round beside it",
++				id
++			)
++			for _, name in { "StringShot", "LimbsShot" } do
++				S.expect(
++					here[name] == nil or here[name].Transparency == 1,
++					"%s is carried drawn and shot at once",
++					id
++				)
++			end
++			-- A second and a half of pulling as fast as a finger can.
++			local before, spare = ana.ammo()
++			S.expect(before == definition.magSize, "%s has %d of %d", id, before, definition.magSize)
++			local at = S.now()
++			local far = ana.eye() + V(0, 60, 0)
++			while S.now() - at < 1.5 and ana.ammo() > 0 do
++				ana.nextShot = 0
++				ana.shoot(far)
++				S.wait(0)
++			end
++			local shot = before - ana.ammo()
++			local most = math.min(1.5 / Weapons.getFireDelay(definition) + 3, before)
++			S.expect(
++				shot >= 1 and shot <= most,
++				"%s shot %d in a second and a half, %.1f are right",
++				id,
++				shot,
++				most
++			)
++			S.wait(0.6)
++			-- Loaded again, by the book.
++			local had = ana.ammo()
++			local from = S.now()
++			ana.nextReload = 0
++			ana.reload()
++			S.wait(0.2)
++			S.expect(ana.get("Loadout", "IsReloading") == true, "%s is not loaded", id)
++			S.till(function()
++				return ana.ammo() >= definition.magSize and not ana.get("Loadout", "IsReloading")
++			end, 20, id .. " is full")
++			local seconds = S.now() - from
++			local book = if definition.reloadPerShell
++				then definition.reloadTime + definition.reloadPerShell * (definition.magSize - had)
++				else definition.reloadTime
++			S.expect(
++				math.abs(seconds - book) < 0.6,
++				"%s took %.2f s to load, %.2f are right",
++				id,
++				seconds,
++				book
++			)
++			local _, left = ana.ammo()
++			if definition.reserveMax < 0 then
++				S.expect(left == spare, "%s used up what is endless", id)
++			else
++				S.expect(left == spare - (definition.magSize - had), "%s: %d spare are %d", id, spare, left)
++			end
++		end
++
++		-- ── the lever-action, in the middle of loading ──────────────────────
++
++		S.expect(inventory:giveWeapon(ana.player, "LeverAction", 2, 60))
++		ana.switch("Primary")
++		S.wait(1.2)
++		ana.nextReload = 0
++		ana.reload()
++		S.till(function()
++			return ana.ammo() >= 4
++		end, 5, "two are in")
++		S.expect(ana.ammo() == 4 and ana.get("Loadout", "IsReloading") == true, "it is loaded all at once")
++		local origin = ana.eye()
++		ana.shots += 1
++		ana.fire("FireWeapon", {
++			origin = origin,
++			direction = V(0, 1, 0),
++			seed = S.lib("Util/ShotPattern").seedFor(ana.get("Player", "ShotSeed") or 0, ana.shots),
++			clientTime = S.G.core.S.epoch + S.now(),
++			weaponId = "LeverAction",
++		})
++		S.wait(0.3)
++		S.expect(ana.get("Loadout", "IsReloading") ~= true, "a shot does not stop the loading")
++		local after = ana.ammo()
++		S.expect(after == 3 or after == 4, "four and a shot are %d", after)
++
++		-- ── the crossbow's bolt ─────────────────────────────────────────────
++
++		local ground = ana.root().Position
++		local ahead = V(1, 0, 0)
++		-- The way with the longest clear line from here.
++		do
++			local params = S.G.core.T.RaycastParams.new()
++			params.FilterDescendantsInstances = { ana.body(), ben.body() }
++			local best = 0
++			for step = 0, 15 do
++				local way = V(math.cos(step * math.pi / 8), 0, math.sin(step * math.pi / 8))
++				local hit = S.world():Raycast(ground, way * 90, params)
++				local free = if hit then hit.Distance else 90
++				if free > best then
++					best, ahead = free, way
++				end
++			end
++			S.log("%.0f studs are clear", best)
++		end
++		ben.place(ground - ahead * 12)
++		--[[ A row of bodies one behind the other that stand still, one shot, and who has been hit. ]]
++		local function row(gun: string, kinds: { string }): { boolean }
++			clear()
++			S.expect(inventory:giveWeapon(ana.player, gun))
++			ana.switch(Weapons.get(gun).slot)
++			S.wait(1.2)
++			local bodies, health = {}, {}
++			for index, kind in kinds do
++				local body = infected:spawn(kind, ground + ahead * (9 + 7 * index))
++				S.expect(body ~= nil, "no %s", kind)
++				bodies[index] = body
++			end
++			S.wait(0.1)
++			for index, body in bodies do
++				local root = body:FindFirstChild("HumanoidRootPart")
++				root.Anchored = true
++				body:PivotTo(S.G.core.T.CFrame.new(ground + ahead * (9 + 7 * index)))
++				health[index] = body:FindFirstChildOfClass("Humanoid").Health
++			end
++			S.wait(0.4)
++			ana.nextShot = 0
++			ana.aim = "HumanoidRootPart"
++			local eye = ana.eye()
++			S.expect(
++				ana.shoot(V(bodies[1]:GetPivot().Position.X, eye.Y, bodies[1]:GetPivot().Position.Z)),
++				"no shot"
++			)
++			S.wait(0.4)
++			local hit = {}
++			for index, body in bodies do
++				local humanoid = body:FindFirstChildOfClass("Humanoid")
++				hit[index] = not humanoid or humanoid.Health < health[index]
++			end
++			return hit
++		end
++		local function said(hit: { boolean }): string
++			local out = {}
++			for _, one in hit do
++				table.insert(out, if one then "x" else "-")
++			end
++			return table.concat(out)
++		end
++		local C = "Common"
++		local four = said(row("Crossbow", { C, C, C, C }))
++		S.expect(four == "xxx-", "a bolt into four: %s", four)
++		local tank = said(row("Crossbow", { "Tank", C, C }))
++		S.expect(tank == "x--", "a bolt into a Tank: %s", tank)
++		local witch = said(row("Crossbow", { C, "Witch", C }))
++		S.expect(witch == "xx-", "a bolt into a Witch behind one: %s", witch)
++		local lever = said(row("LeverAction", { C, C, C, C }))
++		S.expect(lever == "xxx-", "the lever-action into four: %s", lever)
++		local eagle = said(row("DesertEagle", { C, C, C, C }))
++		S.log("DesertEagle into four: %s", eagle)
++
++		-- ── who hears it ────────────────────────────────────────────────────
++
++		clear()
++		local function heard(gun: string): number
++			inventory:giveWeapon(ana.player, gun)
++			ana.switch("Primary")
++			S.wait(3)
++			ana.nextShot = 0
++			ana.shoot(ana.eye() + V(0, 60, 0))
++			S.wait(0.3)
++			local noise = infected._noise[ana.player]
++			return if noise then noise.weight * noise.reach else 0
++		end
++		local quiet, loud = heard("Crossbow"), heard("P90")
++		S.log("noise: Crossbow %.3f, P90 %.3f", quiet, loud)
++		S.expect(
++			quiet < 0.05 * 0.46 + 1e-6 and quiet < loud * 0.1,
++			"the crossbow is heard: %.3f of %.3f",
++			quiet,
++			loud
++		)
++
++		-- ── on the floor ────────────────────────────────────────────────────
++
++		inventory:giveWeapon(ana.player, "LeverAction", 5, 31)
++		ana.switch("Primary")
++		S.wait(1)
++		local lies = inventory:dropWeapon(ana.player, "Primary")
++		S.expect(lies ~= nil, "it cannot be dropped")
++		S.wait(0.5)
++		local meshes = 0
++		for _, part in lies:GetDescendants() do
++			if
++				part:IsA("MeshPart")
++				and string.sub(part.Name, 1, 12) == "LeverAction_"
++				and part.Transparency < 1
++			then
++				meshes += 1
++			end
++		end
++		S.expect(meshes >= 7, "%d of its pieces lie there", meshes)
++		ben.place(lies:GetPivot().Position + V(2, 0, 0))
++		S.wait(0.5)
++		S.expect(inventory:pickup(ben.player, lies), "it cannot be picked up")
++		S.expect(inventory:getItem(ben.player, "Primary") == "LeverAction", "Ben has another one")
++		ben.switch("Primary")
++		S.wait(0.3)
++		local five, spare = ben.ammo()
++		S.expect(five == 5 and spare == 31, "with %d and %d", five, spare)
++
++		-- The loot takes what is in the game, by the class and by the slot, wherever guns are laid out.
++		local seen = {}
++		local placer = S.service("ItemPlacer")
++		for _ = 1, 600 do
++			for _, slot in { "Primary", "Secondary" } do
++				local id = placer:_rollItem(slot)
++				if id then
++					seen[id] = true
++				end
++			end
++		end
++		for _, id in lib.IDS do
++			S.expect(seen[id], "%s is never found", id)
++		end
++		clear()
++	end,
++}

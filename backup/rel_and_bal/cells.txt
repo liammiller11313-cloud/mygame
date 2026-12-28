@@ -18,3 +18,9 @@
 8 M4_Easy   $N/a80/t6 mode=Campaign players=4 difficulty=Easy
 8 M4_Devil  $N/a80/t6 mode=Campaign players=4 difficulty=Devil
 8 M1_Hard   $N/a80/t6 mode=Campaign players=1 difficulty=Hard
+6 C4_Medium_good $N/a80/t6 mode=Classic players=4 difficulty=Medium skill=1
+6 C4_Hard_good   $N/a80/t6 mode=Classic players=4 difficulty=Hard skill=1
+6 C4_Devil_good  $N/a80/t6 mode=Classic players=4 difficulty=Devil skill=1
+6 M4_Hard_good   $N/a80/t6 mode=Campaign players=4 difficulty=Hard skill=1
+6 M4_Devil_good  $N/a80/t6 mode=Campaign players=4 difficulty=Devil skill=1
+6 M4_new         $N/a80/t6 mode=Campaign players=4 played=0 skill=0.2 difficulty=Easy

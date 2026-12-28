@@ -69,17 +69,17 @@ def gate(b):
     y0, y1, gz, gr = GATE; r = gr - .0045; dip = lambda a, c: -.0135 * float(sh.smooth(a, y0 + .10, y1 + .02)) - .0060 * float(np.exp(-((a - y1 + .03) / .06) ** 2 - ((c - gz) / .032) ** 2))
     L = sh.stadium((y0, gz), (y1, gz), r, 7); xs = np.linspace(y0 - .5 * r, y1 + .45 * r, 6); f = sh.bent(side(1), dip); m = sh.inward_normals(L)
     I = sh.grid(b, [[f(a, c, h) for a, c in L + m * i] for i, h in ((0, W - .016), (0, W - .0010), (.004, W + .0020), (.022, W + .0022))], 'gate', dens=1.4, out=RIGHT, plane=((0, 1., 0), (0, 0, 1.))); sh.cap(b, I[-1], 'gate', RIGHT, 1.4)
-    sh.screw(b, (W + .0010, y0 - .002, gz), RIGHT, .0165, 25, 'slot', .0050, .0030, .0030, 14)
+    sh.screw(b, (W + .0010, y0 - .002, gz), RIGHT, .0165, 25, 'slot', .0050, .0030, .0030, 10)
 
 SCREWS = ((1, PIN[0], PIN[1], .0230, 65), (-1, PIN[0], PIN[1], .0230, 20), (1, HPIN[0] + .028, HPIN[1] - .010, .0190, 100), (-1, HPIN[0] + .028, HPIN[1] - .010, .0190, 40), (1, 1.468, -.222, .0165, 10), (-1, 1.468, -.222, .0165, 80), (1, .805, -.232, .0150, 50), (-1, .905, -.236, .0150, 130), (1, .770, .038, .0135, 75))
 def fittings(b):
-    for s, y, z, r, a in SCREWS: sh.screw(b, (s * W, y, z), (s, 0, 0), r, a, 'slot', .0048, .0030, .0032, 14)
+    for s, y, z, r, a in SCREWS: sh.screw(b, (s * W, y, z), (s, 0, 0), r, a, 'slot', .0048, .0030, .0032, 10)
     # upper tang: brass, one with the receiver, on the wrist down to its screw; open where the hammer goes back
     T = lambda s, w: s * np.interp(w, [-.020, .10, .30, .56], [.0330, .0350, .0420, .0520]); m = b.mark(); ys = [-.020, -.012, .010, .10, .20, .30, .42, .555]; hw = [.012, .024, .0330, .0350, .0380, .0420, .0470, .0520]
     def ring(y, w): t = max(comb(y), -.1115 if y > .5 else -9) + .0065; return [(-w, y, t - .042), (w, y, t - .042), (w, y, t - .004), (w - .004, y, t), (-w + .004, y, t), (-w, y, t - .004)]
     I = sh.grid(b, [ring(y, w) for y, w in zip(ys, hw)], 'tang', dens=1.3, parts=[(0, 1, .2), (1, 6, 1.3)]); sh.cap(b, I[0], 'tang', BACK, .8); sh.cap(b, I[-1], 'tang', FRONT, .2)
-    cut(b, m, lambda t: solid(t, sh.rounded([(.60, -.0290), (.60, .0290), (.285, .0290), (.255, .0200), (.255, -.0200), (.285, -.0290)], (0, 0, .01, .01, .01, .01), 2), lambda y, x, h: np.array([x, y, h]), [(0, -.40), (0, .2)], 'inside', dens=.6))
-    sh.screw(b, (0, .055, comb(.055) + .0050), np.array([0, .13, 1]), .0215, 60, 'slot', .0040, .0030, .0032, 14)
+    cut(b, m, lambda t: solid(t, sh.rounded([(.60, -.0290), (.60, .0290), (.395, .0290), (.368, .0200), (.368, -.0200), (.395, -.0290)], (0, 0, .01, .01, .01, .01), 2), lambda y, x, h: np.array([x, y, h]), [(0, -.40), (0, .2)], 'inside', dens=.6))
+    sh.screw(b, (0, .055, comb(.055) + .0050), np.array([0, .13, 1]), .0215, 60, 'slot', .0040, .0030, .0032, 12)
     # lower tang, with the slot of the trigger and the little stud that holds the lever shut
     def ring(y, w): t = belly(y) - .0065; return [(w, y, t + .036), (-w, y, t + .036), (-w, y, t + .004), (-w + .004, y, t), (w - .004, y, t), (w, y, t + .004)]
     ys = [-.050, -.042, -.020, .10, .28, .45, .555]; I = sh.grid(b, [ring(y, w) for y, w in zip(ys, [.012, .022, .0310, .0330, .0360, .0400, .0440])], 'tang', dens=.9, parts=[(0, 1, .2), (1, 6, .9)]); sh.cap(b, I[0], 'tang', BACK, .8); sh.cap(b, I[-1], 'tang', FRONT, .2)
@@ -88,14 +88,14 @@ def fittings(b):
 RINGAT = (.800, -.012)
 def ring_and_tag(b):
     """The saddle ring on the left: a stud with an eye, the ring in it, and from the ring a calf's ear tag on a loop of wire."""
-    y, z = RINGAT; sh.turned(b, [(-.004, .0300), (.0040, .0300), (.0075, .0260), (.0090, .0150), (.0160, .0130)], 'ringstud', (-W, y, z), LEFT, 14, caps=(False, False), dens=1.3)
+    y, z = RINGAT; sh.turned(b, [(-.004, .0300), (.0040, .0300), (.0075, .0260), (.0090, .0150), (.0160, .0130)], 'ringstud', (-W, y, z), LEFT, 12, caps=(False, False), dens=1.3)
     t = np.arange(10) * 2 * np.pi / 10; e = np.array([-W - .0270, y, z]); sh.tube(b, [e + np.array([.0160 * math.cos(a), 0, .0160 * math.sin(a)]) for a in t], .0062, 'ringstud', 5, True, up=FRONT, dens=1.0)
-    r = .0820; c = e + np.array([-.0060, .012, -.0160 - r + .0140]); lean = np.array([-.10, .06, -1.0]); lean /= np.linalg.norm(lean); u = np.array([0, 1., .06]); u /= np.linalg.norm(u); t = np.arange(22) * 2 * np.pi / 22; top = e + np.array([-.0020, 0, -.0070]); c = top + lean * r
-    sh.tube(b, [c + r * (math.cos(a) * u + math.sin(a) * lean) for a in t], .0098, 'saddlering', 6, True, up=RIGHT, dens=1.0)
+    r = .0820; c = e + np.array([-.0060, .012, -.0160 - r + .0140]); lean = np.array([-.10, .06, -1.0]); lean /= np.linalg.norm(lean); u = np.array([0, 1., .06]); u /= np.linalg.norm(u); t = np.arange(18) * 2 * np.pi / 18; top = e + np.array([-.0020, 0, -.0070]); c = top + lean * r
+    sh.tube(b, [c + r * (math.cos(a) * u + math.sin(a) * lean) for a in t], .0098, 'saddlering', 5, True, up=RIGHT, dens=1.0)
     # the tag: a yellow leaf of plastic with a hole in its neck, a number on it
     q = c + r * lean + np.array([0, .004, 0]); w = np.array([0, .018, -1.0]); w /= np.linalg.norm(w); n = np.array([-1., 0, -.10]); n -= w * (n @ w); n /= np.linalg.norm(n); a_ = np.cross(n, -w) * -1; hole = q + w * .0250; hole[0] -= .0040
     f = lambda a, d, h: hole + np.cross(-w, n) * a - w * d + n * (h + .010 * math.sin(d * 14) - .010 * abs(a) / .07)
-    L = sh.rounded([(-.0180, .0190), (.0180, .0190), (.0200, -.0200), (.0660, -.0480), (.0700, -.1580), (-.0700, -.1580), (-.0660, -.0480), (-.0200, -.0200)], (.012, .012, .010, .020, .016, .016, .020, .010), 3)
+    L = sh.rounded([(-.0180, .0190), (.0180, .0190), (.0200, -.0200), (.0660, -.0480), (.0700, -.1580), (-.0700, -.1580), (-.0660, -.0480), (-.0200, -.0200)], (.012, .012, .010, .020, .016, .016, .020, .010), 2)
     sh.prism(b, L, f, [(.0015, -.0045), (0, -.0030), (0, .0030), (.0015, .0045)], 'eartag', [sh.Hole(sh.circle(.0085, 8), 0, dens=.3)], dens=1.6)
     k = .0190; m_ = (q + hole) / 2; sh.tube(b, [m_ + k * (math.cos(a) * n + math.sin(a) * np.array([0, 0, 1.0])) for a in np.arange(9) * 2 * np.pi / 9], .0036, 'wire', 4, True, up=FRONT, dens=.8)
     G_ = globals(); G_['TAG'] = (hole, w, n)
@@ -148,11 +148,11 @@ def stock():
     I = sh.grid(s, G, 'stock', parts=[(0, h, 1.0, 0, 9), (h, N, 1.0, 0, 9), (0, h, 1.12, 9, k - 1), (h, N, 1.12, 9, k - 1)]); sh.cap(s, I[0], 'stock', FRONT, .2)
     sh.grid(s, [[G[-1][i], G[-1][(N - i) % N]] for i in range(0, h + 1)], 'stock', closed=False, out=BACK, dens=.15)
     s_open = [f for f in s.f]                                                                                     # closed all round by welding the back: the slot under the hammer is cut with its own walls instead
-    sh.moved(s, m, lambda p: p); weld(s, m); cut(s, m, lambda t: sh.box(t, (-.0300, .272, -.262), (.0300, .70, .10), 'inlet', 0, 'x', dens=.4))
+    sh.moved(s, m, lambda p: p); weld(s, m); cut(s, m, lambda t: sh.box(t, (-.0300, .384, -.262), (.0300, .70, .10), 'inlet', 0, 'x', dens=.4))
     butt(s); wire(s); cuff(s)
     for y, z in REPAIR:
         for u in (1, -1):                                                                                          # two brass screws that go right through and hold the crack shut
-            c = flank(y, z, u); n = np.cross(flank(y - .02, z, u) - flank(y + .02, z, u), flank(y, z + .02, u) - flank(y, z - .02, u)); n = n / np.linalg.norm(n) * np.sign(n[0] * u); sh.turned(s, [(-.004, .0290), (.0030, .0290), (.0042, .0262)], 'washer', c, n, 14, caps=(False, True), dens=1.3); sh.screw(s, c + n * .0038, n, .0185, 35 + 70 * u + 300 * y, 'slot', .0042, .0030, .0032, 14, pid='brassscrew')
+            c = flank(y, z, u); n = np.cross(flank(y - .02, z, u) - flank(y + .02, z, u), flank(y, z + .02, u) - flank(y, z - .02, u)); n = n / np.linalg.norm(n) * np.sign(n[0] * u); sh.turned(s, [(-.004, .0290), (.0030, .0290), (.0042, .0262)], 'washer', c, n, 14, caps=(False, True), dens=1.3); sh.screw(s, c + n * .0038, n, .0185, 35 + 70 * u + 300 * y, 'slot', .0042, .0030, .0032, 10, pid='brassscrew')
     return s
 REPAIR = ((-.445, -.335), (-.700, -.415))
 def weld(o, m):
@@ -168,7 +168,7 @@ def butt(s):
     ys = [-1.592, -1.560, -1.460, -1.385, -1.350, -1.336]; w = [.0200, .0270, .0280, .0270, .0180, .0060]
     G = [[(-q, y, comb(max(y, -1.5)) - .022), (q, y, comb(max(y, -1.5)) - .022), (q, y, comb(max(y, -1.5)) + .0020), (q * .82, y, comb(max(y, -1.5)) + .0062), (-q * .82, y, comb(max(y, -1.5)) + .0062), (-q, y, comb(max(y, -1.5)) + .0020)] for y, q in zip(ys, w)]; I = sh.grid(s, G, 'buttrim', dens=1.0, parts=[(1, 6, 1.0)]); sh.cap(s, I[0], 'buttrim', BACK); sh.cap(s, I[-1], 'buttrim', FRONT, .5)
     sh.screw(s, (0, -1.450, comb(-1.45) + .0055), (0, -.13, 1), .0170, 20, 'slot', .0032, .0028, .0028, 12)
-    for v, a in ((.80, 30), (.20, 75)): r = row(-1.5); z = r[2] + (r[1] - r[2]) * v; g = (arc(v + .01) - arc(v - .01)) / (.02 * (r[1] - r[2])); sh.screw(s, (0, float(arc(v)) - .0165, z), (0, -1, float(g)), .0235, a, 'slot', .0040, .0034, .0034, 14)
+    for v, a in ((.80, 30), (.20, 75)): r = row(-1.5); z = r[2] + (r[1] - r[2]) * v; g = (arc(v + .01) - arc(v - .01)) / (.02 * (r[1] - r[2])); sh.screw(s, (0, float(arc(v)) - .0165, z), (0, -1, float(g)), .0235, a, 'slot', .0040, .0034, .0034, 12)
 WIRE = (-.075, -.255)
 def wire(s):
     """Fence wire wound round the wrist where it once broke: one skin, its turns are painted and stand up in the light; the twisted end is real."""
@@ -203,16 +203,16 @@ def guard():
     return o
 
 # ── what moves ───────────────────────────────────────────────────────────────
-LOOP = np.array([(.780, -.2880), (.710, -.2930), (.655, -.3170), (.622, -.3640), (.606, -.4300), (.580, -.5000), (.520, -.5640), (.420, -.6220), (.270, -.6970), (.080, -.7650), (-.110, -.7900), (-.262, -.7600), (-.352, -.6880), (-.376, -.6050), (-.326, -.5440), (-.210, -.5040), (-.060, -.4640), (.090, -.4290), (.225, -.3985), (.272, -.4010), (.290, -.4210)])
+LOOP = np.array([(.780, -.2880), (.710, -.2930), (.655, -.3170), (.622, -.3640), (.606, -.4300), (.580, -.5000), (.520, -.5640), (.420, -.6220), (.270, -.6970), (.080, -.7650), (-.110, -.7900), (-.262, -.7600), (-.352, -.6880), (-.376, -.6050), (-.326, -.5390), (-.210, -.4970), (-.060, -.4570), (.090, -.4220), (.225, -.3910), (.272, -.3940), (.290, -.4160)])
 def lever():
     o = sh.Obj('Lever', at=(0, *PIN), turns=RIGHT, degrees=SWING); T_ = sh.by_turn(LOOP, 34, .85); q = sh.spline(LOOP, t=T_)
-    wide = np.interp(T_, [0, .10, .25, .5, .8, 1], [.0380, .0400, .0440, .0480, .0430, .0340]); thick = np.interp(T_, [0, .08, .14, .30, .5, .72, 1], [.0250, .0235, .0215, .0195, .0195, .0170, .0125]); sh.sweep(o, q, wide, thick, .0062, 'lever', dens=1.1, crown=.0016)
+    wide = np.interp(T_, [0, .10, .25, .5, .8, 1], [.0380, .0400, .0440, .0480, .0430, .0340]); thick = np.interp(T_, [0, .08, .14, .30, .5, .72, 1], [.0250, .0235, .0215, .0195, .0195, .0185, .0150]); sh.sweep(o, q, wide, thick, .0062, 'lever', dens=1.1, crown=.0016)
     # the part that goes up into the receiver: round about the pin, with the arm that draws the bolt
     P = sh.rounded([(PIN[0] + .056, -.2100), (PIN[0] + .058, -.2700), (.700, -.3080), (.690, -.2820), (.900, -.2440), (1.030, -.1900), (1.180, -.1760)], (.03, .035, .008, .006, .04, .02, .03), 4); solid(o, P, sh.through('x'), sh.soft_edge(-.0380, .0380, .0040, seg=1), 'lever', dens=1.0)
     lace(o); return o
 def lace(o):
     """A thong of leather wound round the loop so that it does not cut one's fingers; its two ends hang from a knot."""
-    t0, t1 = .345, .735; turns = 19; n = 2 * turns + 1; T_ = np.linspace(t0, t1, n); q = sh.spline(LOOP, t=T_); up = np.arange(n) % 2 == 1; k = np.where(up, .0085, .0030); k[0] = k[-1] = -.001; a = np.interp(T_, [0, .10, .25, .5, .8, 1], [.0380, .0400, .0440, .0480, .0430, .0340]) + k; b = np.interp(T_, [0, .08, .14, .30, .5, .72, 1], [.0250, .0235, .0215, .0195, .0195, .0170, .0125]) + k
+    t0, t1 = .345, .735; turns = 16; n = 2 * turns + 1; T_ = np.linspace(t0, t1, n); q = sh.spline(LOOP, t=T_); up = np.arange(n) % 2 == 1; k = np.where(up, .0085, .0030); k[0] = k[-1] = -.001; a = np.interp(T_, [0, .10, .25, .5, .8, 1], [.0380, .0400, .0440, .0480, .0430, .0340]) + k; b = np.interp(T_, [0, .08, .14, .30, .5, .72, 1], [.0250, .0235, .0215, .0195, .0195, .0185, .0150]) + k
     sh.sweep(o, q, a, b, .0100, 'lace', dens=1.0, caps=(False, False), start=5)
     c = sh.spline(LOOP, t=[t0 + .004])[0]; at = np.array([-.0520, c[0], c[1] + .004]); sh.turned(o, [(-.010, .0120), (.0, .0195), (.0100, .0195), (.0190, .0100)], 'lace', at, LEFT, 8, caps=(False, True), dens=.9)
     for d, l in (((-.10, .30, -1.0), .185), ((-.16, -.16, -1.0), .150)): d = np.array(d) / np.linalg.norm(d); w = at + np.array([-.0060, 0, -.0100]); p = [w + d * t * l + np.array([0, .014 * math.sin(t * 5 + l * 20), 0]) for t in np.linspace(0, 1, 6)]; sh.tube(o, p, [.0078, .0074, .0070, .0070, .0066, .0050], 'lace', 5, flat=.6, dens=.9)

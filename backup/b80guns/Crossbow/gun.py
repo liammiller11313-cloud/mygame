@@ -119,7 +119,7 @@ def stock(b):
     loft(b, [(-1.324, .1090, -.1190, .6080, .088), (-1.350, .1090, -.1200, .6070, .088)], A, 'spacer', 1.0, ends=(True, False)); loft(b, [(-1.348, .1130, -.1240, .6110, .09), (-1.440, .1150, -.1290, .6070, .09), (-1.470, .1090, -.1220, .5990, .086), (-1.482, .0880, -.1020, .5780, .07)], A, 'pad', 1.1, ends=(True, True))
     # cloth tape round the fore-end where it once split, and the cap on the grip
     T = lambda y, r: [(x * q, y + d, .372 + (z - .372) * q) for x, z, q, d in _round_fore(y, r)]
-    sh.grid(b, [T(y, r) for y, r in ((1.180, .000), (1.183, .010), (1.262, .0115), (1.345, .010), (1.349, .000))], 'tape', closed=False, dens=1.1)
+    k = b.mark(); G = np.array([T(y, r) for y, r in ((1.180, .000), (1.183, .010), (1.262, .0115), (1.345, .010), (1.349, .000))]); sh.grid(b, G.transpose(1, 0, 2), 'tape', closed=False, dens=1.1); f = b.f[k[1]]; sh.normal_of([b.v[i] for i in f])[0] < 0 and flip(b, k)
     sh.prism(b, sh.rounded([(-.098, -.115), (.098, -.115), (.098, .150), (-.098, .150)], (.06, .06, .07, .07), 3), lambda a, y, h: A3(a, y + .008 - .0, -.374 - .03 * (y - .0) * 0 - h), [(0, -.020), (.002, .020), (.012, .030)], 'gripcap', dens=.9, caps=(False, True)); plug(b, (0, .02, -.404), DOWN, .024, .004)
     for y, z in ((-1.02, -.098), (1.93, .218)): sh.turned(b, [(-.02, .021), (.012, .021), (.018, .013), (.040, .013)], 'stud', (0, y, z), DOWN, 8, caps=(False, True))
     for y, z in ((.30, .33), (1.05, .30)): [plug(b, (s * float(wide(np.array([y]), np.array([z]))[0]), y, z), (s, 0, 0), .024, .004, low=True) for s in (1, -1)]
@@ -160,8 +160,8 @@ def riser(b):
     pocket = sh.rounded([(.120, 3.395), (.120, 3.235), (.185, 3.255), (.205, 3.345)], .018, 2); sh.prism(b, sh.rounded(L, .012, 2), sh.through('z'), sh.soft_edge(.400, .5850, .014, seg=1), 'riser', dens=.95, longest=.8)
     for s in (1, -1):
         k = b.mark(); T = lambda a, c, h, s=s: A3(s * at_limb(a, h)[0], at_limb(a, h)[1], c)
-        E = sh.rounded([(-.090, .500), (.150, .500), (.278, .560), (.278, .806), (.235, .836), (.010, .836), (-.090, .770)], (0, .03, .03, .02, .03, .04, .03), 2); sh.prism(b, E, T, sh.soft_edge(-.076, .080, .014, seg=1), 'pocket', [sh.Hole(sh.rounded([(.010, .535), (.120, .535), (.062, .600), (.000, .600)], 0), .004, .030, 'pocketin', 'pocketin')], dens=1.1)
-        for a, z in ((.062, .705), (.182, .705)): plug(b, T(a, z, .080), (s * N2[0], N2[1], 0), .030, .014, 'bolthead', 9); plug(b, T(a, z, -.076), (-s * N2[0], -N2[1], 0), .022, .008, 'bolthead', 7, low=True)
+        E = sh.rounded([(-.090, .500), (.150, .500), (.278, .560), (.278, .806), (.235, .836), (.010, .836), (-.090, .770)], (0, .03, .03, .02, .03, .04, .03), 2); sh.prism(b, E, T, sh.soft_edge(-.076, .080, .014, seg=1), 'pocket', dens=1.1)
+        for a, z in ((.105, .625), (.105, .755)): plug(b, T(a, z, .080), (s * N2[0], N2[1], 0), .030, .014, 'bolthead', 9); plug(b, T(a, z, -.076), (-s * N2[0], -N2[1], 0), .022, .008, 'bolthead', 7, low=True)
     # the stirrup, with a sleeve of rubber where the boot presses
     way = sh.spline([(.268, 3.300), (.272, 3.420), (.300, 3.620), (.372, 3.860), (.372, 4.040), (.290, 4.165), (.150, 4.205), (0, 4.212)], 13); P = np.r_[way, (way[:-1] * [-1, 1])[::-1]]; sh.tube(b, [(x, y, .500 - .03 * (y - 3.3)) for x, y in P], .0300, 'stirrup', 6, caps=(False, False), dens=.9, up=(0, 0, 1))
     k = np.abs(P[:, 0]) < .335; k &= P[:, 1] > 4.08; Q = P[k]; Q = np.r_[[Q[0] + (Q[0] - Q[1]) * .001], Q]; sh.tube(b, [(x, y, .500 - .03 * (y - 3.3)) for x, y in P[k]], .0410, 'sleeve', 8, dens=.9, up=(0, 0, 1))
@@ -275,7 +275,7 @@ R4 = lambda *p: [round(float(q), 4) for q in p]
 SHOT = ('LimbsShot', 'StringShot'); DRAWN = ('Limbs', 'String', 'Arrow')
 POINTS = dict(Grip=(0, 0, 0), Muzzle=R4(0, TIP + .01, STRING), Sight=R4(0, REAR, RIDGE), Support=R4(0, 1.62, -.02))
 ALONE = ('Limbs', 'LimbsShot', 'String', 'StringShot', 'Arrow', 'Trigger', 'Sight', 'Quiver')
-MORE = {'states': {'drawn': list(DRAWN), 'shot': list(SHOT)}, 'latch': R4(0, LATCH, STRING), 'rest': R4(0, wheel('shot')[1] - CAM + .02, STRING), 'nock': R4(0, 2.3, STRING + .10)}
+MORE = {'always': [dict(at=R4(0, 3.262, z), along=[0, 1, 0], size=[.050, .0245], color=c, shape='rod', piece='Body') for (z, _), c in zip(PINS, ('green', 'yellow', 'red'))], 'states': {'drawn': list(DRAWN), 'shot': list(SHOT)}, 'latch': R4(0, LATCH, STRING), 'rest': R4(0, wheel('shot')[1] - CAM + .02, STRING), 'nock': R4(0, 2.3, STRING + .10)}
 CAMS = {   # name: (eye, looks at, focal length), in the gun's own studs
     'hero': ((7.4, 8.6, 4.6), (0, 1.65, .22), 58), 'right': ((25, 1.30, 1.3), (0, 1.30, .26), 128), 'left': ((-25, 1.30, 1.3), (0, 1.30, .26), 128), 'back34': ((-5.4, -5.2, 4.3), (0, 1.55, .25), 48), 'top': ((0, 1.29, 24), (0, 1.30, 0), 110), 'close': ((2.4, -.75, 2.3), (0, .95, .50), 50), 'closeleft': ((-2.6, -.4, 2.1), (0, 1.0, .5), 50),
     'front': ((2.7, 6.9, 2.3), (0, 3.0, .50), 52), 'tip': ((3.7, .9, 2.4), (1.2, 2.7, .62), 62), 'butt': ((-3.0, -3.6, 1.3), (0, -.5, .15), 52), 'under': ((3.0, 4.6, -2.6), (0, 1.9, .3), 48), 'flank': ((5.0, .5, .9), (0, .45, .25), 62), 'lflank': ((-5.0, .5, .9), (0, .45, .25), 62), 'quiver': ((-3.4, .3, 1.7), (-.5, 2.9, .25), 56), 'eye': ((-.6, -1.2, 1.7), (0, 1.1, .75), 50), 'fore': ((-3.6, 2.6, 1.0), (0, 1.5, .40), 56)}

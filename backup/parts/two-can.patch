@@ -177,7 +177,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +return ImportedPuzzle
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Assets/ImportedPuzzlePieces.lua two/can/tree/src/server/Assets/ImportedPuzzlePieces.lua
 --- ground2/src/server/Assets/ImportedPuzzlePieces.lua	1970-01-01 00:00:00.000000000 +0000
-+++ two/can/tree/src/server/Assets/ImportedPuzzlePieces.lua	2026-12-28 08:31:46.811390967 +0000
++++ two/can/tree/src/server/Assets/ImportedPuzzlePieces.lua	2026-12-28 09:26:17.943112202 +0000
 @@ -0,0 +1,133 @@
 +--!strict
 +--[[
@@ -248,8 +248,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +		origin = V(4.8, 0.24, 0),
 +	},
 +	PZ_FuseWire = {
-+		center = V(4.8, 0.236, 0.0001),
-+		size = V(0.55, 0.1445, 0.1475),
++		center = V(4.8003, 0.2353, 0),
++		size = V(0.5511, 0.1716, 0.1691),
 +		origin = V(4.8, 0.24, 0),
 +	},
 +	-- CASE

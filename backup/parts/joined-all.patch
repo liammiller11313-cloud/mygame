@@ -1646,7 +1646,7 @@ index 0000000..bc5a335
 +The modules and the rules they keep are in docs/ARCHITECTURE.md, "THE LONG NIGHT: watts, lamps and gifts".
 diff --git a/docs/SOLO.md b/docs/SOLO.md
 new file mode 100644
-index 0000000..1c8aff4
+index 0000000..11ae37c
 --- /dev/null
 +++ b/docs/SOLO.md
 @@ -0,0 +1,77 @@
@@ -1714,7 +1714,7 @@ index 0000000..1c8aff4
 +round.** The smaller ALL MODES beside it is the old way.
 +
 +- Which round: the one that is running or being counted down on this server, if it is Classic or Campaign and somebody is
-+  in it. Else Campaign.
++  in it. Else Campaign. The poster beside the button names the mode that one press would start.
 +- A party invitation and a friend's pick go first, with the words they always had.
 +- Then the map is asked for. How hard it is to be is not: alone, a first round is EASY. If somebody joins before it
 +  starts, both are asked.
@@ -4320,6 +4320,30 @@ index 6b0c94c..649ff87 100644
  	-- The knob goes with it, a little, and is where it was once it is touched.
  	knob.turned.Rotation = (self.progress.at - self.span / 2) * TURN + swing * 62
  end
+diff --git a/src/client/UI/DifficultyPage.lua b/src/client/UI/DifficultyPage.lua
+index eeed1eb..1cd9796 100644
+--- a/src/client/UI/DifficultyPage.lua
++++ b/src/client/UI/DifficultyPage.lua
+@@ -500,15 +500,15 @@ function refreshWords()
+ 	end
+ 	local cast = #state.votes
+ 	local asked = math.max(state.voters, cast)
+-	if winner then
+-		ui.turnout.Text = if state.alone then winner.line else string.format("%d OF %d VOTED", cast, asked)
+-	elseif state.alone then
++	-- The winner grows over this line, and who voted for it and what it does is on it already.
++	ui.turnout.Visible = winner == nil
++	if state.alone then
+ 		ui.turnout.Text = string.format(TITLE_ALONE, unsaid()) .. " · " .. hint
+ 	else
+ 		ui.turnout.Text = string.format("%d OF %d VOTED · %s", cast, asked, hint)
+ 			.. (if board and board.four then " · TIES GO TO THE EASIER ONE" else "")
+ 	end
+-	ui.turnout.TextColor3 = if state.alone and not winner then COLOR.AccentBright else COLOR.TextSecondary
++	ui.turnout.TextColor3 = if state.alone then COLOR.AccentBright else COLOR.TextSecondary
+ end
+ 
+ --[[ The faces, sheet by sheet, from the server's list with this player's own press laid over it. ]]
 diff --git a/src/client/UI/EchoBoard.lua b/src/client/UI/EchoBoard.lua
 index fee6c9d..de4a761 100644
 --- a/src/client/UI/EchoBoard.lua

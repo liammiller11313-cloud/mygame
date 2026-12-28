@@ -18,14 +18,14 @@ WU, WL = .156, .108                                  # half widths: the stock an
 WR = .149                                            # the metal upper
 BORE, BZ = float(Z(127)), 127
 MUZ = float(X(505))
-AIMZ = 198; AIM = float(Z(AIMZ))
+AIMZ = 200; AIM = float(Z(AIMZ))
 MAGZ = (145.5, 170.5); MAGX = (176, 453); MW = .1400          # the magazine: low and high, back and front, half as wide
 SLOT = (296, 383, 133)                               # the handles' slots: back, front, how high
 RUN = .345                                           # how far the bolt runs
-RING = (298, 384)                                    # the ring sight, back and front
+RING = (303, 380)                                    # the ring sight, back and front
 
 # ── the molded shell: one skin over a side view with two holes ───────────────
-OUT = ([(11, 27), (110, 15), (208, 7), (238, 0), (290, -1), (303, 9), (366, 10), (384, -2), (439, 0), (430, 26), (417, 58), (429, 92), (456, 110),
+OUT = ([(11, 27), (110, 15), (208, 7), (238, 0), (290, -1), (303, 9), (366, 10), (384, -2), (442, 0), (431, 26), (417, 58), (429, 92), (456, 110),
         (262, 110), (262, 150), (212, 150), (187, 167), (70, 165), (11, 151)],
        (9, 60, 40, 14, 11, 10, 14, 13, 7, 22, 50, 26, 5, 0, 0, 14, 14, 60, 12), 4)
 THUMB = ([(191, 49), (241, 45), (262, 95), (255, 102.5), (196, 102.5)], (19, 13, 9, 7, 20), 4)                       # the hole for the thumb
@@ -66,7 +66,7 @@ def shell(b, pid='body', dens=1.0):
             if run + ln[i] > .95: cuts.append(i); run = 0
         cuts.append(len(L)); sh.grid(b, G, pid, idx=I, parts=[(u, v, dens * .95) for u, v in zip(cuts, cuts[1:])], inward=k > 0)
     # the flanks: the outlines' inmost rings, points where the thickness changes, and triangles between them
-    d = np.gradient(sh.resample(STEP[1:-1], 16), axis=0); line = sh.resample(STEP[1:-1], 16); n = np.stack([-d[:, 1], d[:, 0]], 1); n /= np.linalg.norm(n, axis=1)[:, None]; inner = [line + n * q for q in (-7, 0, 8)] + [A((60, 60), (60, 120), (110, 60), (110, 130), (155, 40), (155, 90), (155, 135), (270, 62), (266, 84), (264, 36), (402, 62), (404, 34), (300, 130), (230, 132))]; inner = np.concatenate(inner)
+    d = np.gradient(sh.resample(STEP[1:-1], 16), axis=0); line = sh.resample(STEP[1:-1], 16); n = np.stack([-d[:, 1], d[:, 0]], 1); n /= np.linalg.norm(n, axis=1)[:, None]; inner = [line + n * q for q in (-7, 0, 8)] + [A((60, 60), (60, 120), (110, 60), (110, 130), (155, 40), (155, 90), (155, 135), (270, 62), (266, 84), (264, 36), (402, 62), (404, 34), (300, 130), (230, 132), (276, 80), (262, 50), (256, 30), (272, 18), (289, 12), (248, 15), (266, 92), (285, 97), (404, 82), (401, 50), (412, 20), (396, 14), (427, 10), (408, 95), (428, 100))]; inner = np.concatenate(inner)
     top = [rings[1, 0][0] for _, rings in loops]; inside = lambda P, q: (lambda a, c: (((a[:, 1] > q[1]) != (c[:, 1] > q[1])) & (q[0] < (c[:, 0] - a[:, 0]) * (q[1] - a[:, 1]) / (c[:, 1] - a[:, 1] + 1e-12) + a[:, 0])).sum() % 2 == 1)(P, np.roll(P, -1, 0)); allin = lambda q: inside(top[0], q) and not inside(top[1], q) and not inside(top[2], q); far = lambda q: min(np.linalg.norm(t - q, axis=1).min() for t in top); inner = A(*[q for q in inner if allin(q) and far(q) > 5])
     V = [Vector(q) for t in top for q in t] + [Vector(q) for q in inner]; E = []; o = 0
     for t in top: E += [(o + i, o + (i + 1) % len(t)) for i in range(len(t))]; o += len(t)
@@ -132,8 +132,12 @@ def fittings(b):
     f = lambda a, c, h: A(a, c, z(15.4 - (c / K + 271 - 110) * .0815) - h); sh.prism(b, sh.rounded([(-.098, x(132)), (.098, x(132)), (.098, x(195)), (-.098, x(195))], .020, 2), f, [(0, -.010), (0, .008), (.004, .012)], 'chuteframe', [sh.Hole(sh.rounded([(-.070, x(140.5)), (.070, x(140.5)), (.070, x(186.5)), (-.070, x(186.5))], .014, 2), .003, dens=.8)], 1.0, caps=(False, True))
     for s in (1, -1):
         for y in (136.3, 190.7): nub(b, f(s * .078, x(y), .0115), DOWN, .0125, .0040, 8)
-    # a loop of cord knotted through the sling's slot, with a wooden bead: whoever carried it wanted to find it in the dark
-    L = [(.150, 27, 118), (.185, 24, 112), (.192, 21, 100), (.188, 20, 88), (.180, 22, 80)]; P = [A(p, x(q), z(r)) for p, q, r in L]; Q = [A(-.02, x(28), z(124)), A(.10, x(28), z(124)), *P]
+    # six slanted bars molded into the stock, to hold it by when it is carried
+    for s in (1, -1): bars(b, lambda a, c, h, s=s: A(s * (.1545 + h), a + (c - z(66)) * .30, c), [x(98 + 6.4 * i) for i in range(6)], .0095, z(52), z(80), .0075, 'body', .9, .55)
+    # a loop of cord tied through the sling's slot, with a wooden bead: whoever carried it wanted to find it in the dark
+    y, q = x(27), z(118); a = sh.spline([(-.02, y + .006, q + .012), (.115, y + .004, q + .006), (.158, y + .002, q - .012), (.170, y - .006, q - .070), (.166, y - .004, q - .130)], 7); c = sh.spline([(-.02, y - .008, q - .004), (.115, y - .010, q - .010), (.150, y - .014, q - .030), (.156, y - .020, q - .078), (.162, y - .010, q - .130)], 7)
+    [sh.tube(b, p, .0095, 'cord', 5, caps=(False, False), dens=1.0) for p in (a, c)]; m = A(.166, y - .007, q - .136); d = A(.03, .02, -1)
+    sh.turned(b, [(-.014, .013), (-.004, .024), (.012, .024), (.022, .013)], 'cord', m, d, 8, dens=1.0); sh.turned(b, [(.020, .015), (.030, .028), (.046, .0325), (.062, .028), (.072, .015)], 'bead', m, d, 10, dens=1.3); sh.turned(b, [(.070, .012), (.078, .017), (.088, .015), (.118, .017), (.124, .012)], 'cord', m, d, 7, dens=1.0)
     return b
 
 # ── the barrel ───────────────────────────────────────────────────────────────
@@ -162,8 +166,8 @@ def bolt():
         # the stem in the slot, and the tab a finger pulls: hooked, with ribs in front
         sh.box(o, (s * .110, y1 - .030, z(SLOT[2]) - .0185), (s * .164, y1 + .016, z(SLOT[2]) + .0185), 'handle', .003, 'x', seg=1, dens=.8)
         L = R([(y1 - .052, z(SLOT[2]) - .034), (y1 + .020, z(SLOT[2]) - .034), (y1 + .030, z(SLOT[2]) - .020), (y1 + .030, z(SLOT[2]) + .020), (y1 + .020, z(SLOT[2]) + .034), (y1 - .052, z(SLOT[2]) + .034)], .008, 2)
-        m = o.mark(); sh.prism(o, L, side(s), [(.004, .1560), (0, .1600), (0, .2060), (.007, .2130)], 'handle', dens=1.4); w = o.mark(); [o.v.__setitem__(i, (o.v[i][0], o.v[i][1] - .16 * max(0, abs(o.v[i][0]) - .160), o.v[i][2])) for i in range(m[0], w[0])]
-        bars(o, lambda a, c, h, s=s: A(s * (.2125 + h), a - .008, c), [y1 - .040 + .0165 * i for i in range(4)], .0060, z(SLOT[2]) - .027, z(SLOT[2]) + .027, .0055, 'handle', 1.2, .5)
+        m = o.mark(); sh.prism(o, L, side(s), [(.004, .1560), (0, .1600), (0, .2160), (.007, .2230)], 'handle', dens=1.4); w = o.mark(); [o.v.__setitem__(i, (o.v[i][0], o.v[i][1] - .16 * max(0, abs(o.v[i][0]) - .160), o.v[i][2])) for i in range(m[0], w[0])]
+        bars(o, lambda a, c, h, s=s: A(s * (.2225 + h), a - .008, c), [y1 - .040 + .0165 * i for i in range(4)], .0060, z(SLOT[2]) - .027, z(SLOT[2]) + .027, .0055, 'handle', 1.2, .5)
 
 def trigger():
     z = lambda v: float(Z(v)); x = lambda v: float(X(v)); o = sh.Obj('Trigger', at=(0, x(309), z(101)), turns=RIGHT, degrees=-9)
@@ -180,20 +184,20 @@ def sight():
         for y in (301, 382): nub(o, (s * (W - .0005), x(y), z(144.5)), (s, 0, 0), .0165, .0055, 8)
         nub(o, (s * (W - .0005), mid, z(153)), (s, 0, 0), .0290, .0090, 12, 'pushpin', kind='slot', turn=20)
         # the small notch and post beside the ring, for the day the ring is broken
-        sh.box(o, (s * .104, x(312), z(178)), (s * .140, x(317), z(188)), 'iron', .003, 'y', seg=1, dens=1.0); sh.box(o, (s * .117, x(362), z(178)), (s * .127, x(367), z(188)), 'iron', .002, 'y', seg=1, dens=1.0)
+        sh.box(o, (s * .118, x(313), z(177)), (s * .152, x(318), z(187)), 'iron', .003, 'y', seg=1, dens=1.0); sh.box(o, (s * .130, x(362), z(177)), (s * .140, x(367), z(187)), 'iron', .002, 'y', seg=1, dens=1.0)
     # the ring: a tube with a rolled eyepiece, a knurled band, a hood in front
-    c = (0, 0, AIM); I = .0860
-    G = [(r0, .0980), (r0 + .008, .1080), (r0 + .040, .1080), (r0 + .047, .1000), (r0 + .200, .1000), (r0 + .206, .1060), (r0 + .300, .1060), (r0 + .306, .1000), (r1 - .070, .1000), (r1 - .060, .1070), (r1 - .006, .1070), (r1, .1010)]
+    c = (0, 0, AIM); I = .0980
+    G = [(r0, .1090), (r0 + .008, .1190), (r0 + .040, .1190), (r0 + .047, .1110), (r0 + .170, .1110), (r0 + .176, .1170), (r0 + .270, .1170), (r0 + .276, .1110), (r1 - .070, .1110), (r1 - .060, .1180), (r1 - .006, .1180), (r1, .1120)]
     sh.turned(o, G, 'tube', c, FRONT, 24, caps=(False, False), dens=1.1, split=2); f = lambda r, y: [A(r * math.cos(a), y, AIM + r * math.sin(a)) for a in np.arange(24) * np.pi / 12 - np.pi / 2]
-    sh.grid(o, [f(.0980, r0), f(I + .002, r0), f(I, r0 + .004), f(I, r1 - .004), f(I + .004, r1), f(.1010, r1)], ['tube', 'tubein', 'tubein', 'tubein', 'tube'], inward=True, dens=.8)
+    sh.grid(o, [f(.1090, r0), f(I + .002, r0), f(I, r0 + .004), f(I, r1 - .004), f(I + .004, r1), f(.1120, r1)], ['tube', 'tubein', 'tubein', 'tubein', 'tube'], inward=True, dens=.8)
     # inside, far in front: a fine ring held by three wires; the red dot of the game burns in its middle
     y = r1 - .105; q = lambda r, h: [A(r * math.cos(a), y + h, AIM + r * math.sin(a)) for a in np.arange(20) * np.pi / 10]; sh.grid(o, [q(.0345, 0), q(.0345, -.004), q(.0305, -.004), q(.0305, 0), q(.0345, 0)], 'reticle', dens=1.0)
-    for a in (-90, 0, 180): a = math.radians(a); u, v = A(math.cos(a), 0, math.sin(a)), A(-math.sin(a), 0, math.cos(a)); g = lambda r, w, h: A(0, y + h, AIM) + u * r + v * w; I0 = sh.grid(o, [[g(r, w_, h) for w_, h in ((-t, 0), (-t, -.004), (t, -.004), (t, 0))] for r, t in ((.033, .0018), (.058, .0018), (.0600, .0040), (I + .002, .0040))], 'reticle', dens=.9)
+    for a in (-90, 0, 180): a = math.radians(a); u, v = A(math.cos(a), 0, math.sin(a)), A(-math.sin(a), 0, math.cos(a)); g = lambda r, w, h: A(0, y + h, AIM) + u * r + v * w; I0 = sh.grid(o, [[g(r, w_, h) for w_, h in ((-t, 0), (-t, -.004), (t, -.004), (t, 0))] for r, t in ((.033, .0019), (.0620, .0019), (.0640, .0044), (I + .002, .0044))], 'reticle', dens=.9)
     # the turret that sets it, on top a small cap, a lamp of daylight in front
-    sh.turned(o, [(.094, .034), (.120, .034), (.126, .029)], 'knob', (0, r0 + .253, AIM), UP, 14, caps=(False, True), dens=1.2, flute=lambda a, y: 1 - .05 * (round(a * 14 / 360) % 2)); sh.turned(o, [(.094, .030), (.116, .030), (.121, .026)], 'knob', (0, r0 + .253, AIM), RIGHT, 14, caps=(False, True), dens=1.2)
+    sh.turned(o, [(.105, .034), (.134, .034), (.140, .029)], 'knob', (0, r0 + .223, AIM), UP, 14, caps=(False, True), dens=1.2, flute=lambda a, y: 1 - .05 * (round(a * 14 / 360) % 2)); sh.turned(o, [(.105, .030), (.130, .030), (.135, .026)], 'knob', (0, r0 + .223, AIM), RIGHT, 14, caps=(False, True), dens=1.2)
 
 def shape(folder):
     NUBS.clear(); G = sh.begin(folder, NAME, CLASS); body(); barrel(); magazine(); bolt(); trigger(); sight(); return G
 POINTS = dict(Grip=(0, 0, 0), Muzzle=(0, MUZ + .010, BORE), Sight=(0, float(X(RING[0])), AIM), Support=(0, float(X(402)), float(Z(58))), Eject=(0, float(X(163)), float(Z(8))))
-ALWAYS = [{"at": [0.0, round(float(X(RING[1])) - .107, 4), round(AIM, 4)], "faces": [0, -1, 0], "along": [1, 0, 0], "size": [.012, .012], "shape": "bead", "color": "red", "on": "Sight"}]
+ALWAYS = [{"at": [0.0, round(float(X(RING[1])) - .107, 4), round(AIM, 4)], "faces": [0, -1, 0], "along": [1, 0, 0], "size": [.012, .012], "shape": "bead", "color": "red"}]
 MORE = dict(always=ALWAYS)

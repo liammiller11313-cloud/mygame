@@ -1,3 +1,5 @@
+b1a463d SOLO says what the poster names
+d6d7caa The line under the difficulty sheets goes once one has won: the winner grew over it
 f1827b1 The ladder check knows what the dead who drop out are given; they, not he, in CONTROLS
 85e38d5 The menu's poster names the mode that PLAY NOW starts
 6b4c70c The busy round's test hands out no boards after the round

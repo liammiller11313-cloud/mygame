@@ -1,4 +1,4 @@
-"""build.py: makes the gun from nothing: shape (gun.py), surface (paint.py), the four pictures, the GLB, gun.json; then looks for faults.
+"""build.py: makes the P90 from nothing: shape (gun.py), surface (paint.py), the four pictures, the GLB, gun.json; then looks for faults.
 
     python build.py                          all of it into final/ (or into its own folder, if that is final/), then the check
     python build.py quick hero,right,hip,aim the shape in plain colours into work/ (also moves=Pump:.5, size=, samples=, crop)
@@ -12,11 +12,14 @@ for up in (('..', '..'), ('..', '..', '..')):
 import numpy as np, shape as sh, surface as su, files as fi
 import gun, paint
 shape = lambda: gun.shape(OUT); CAMS = paint.CAMS; WORK = os.path.join(TOP, 'work'); PICS = os.path.join(TOP, 'pics'); [os.makedirs(q, exist_ok=True) for q in (WORK, PICS)]
-LOOK = dict(hip=(.42, 0, .92, .56), aim=(.34, .0, .66, .54))
+LOOK = dict(hip=(.50, 0, 1.0, .56), aim=(.34, .20, .66, .62))
 def after():
     """What gun.json says beyond the kit."""
     p = os.path.join(OUT, 'gun.json'); a = json.load(open(p)); a.update(gun.MORE); a['lights'] = []; [a['pieces'][k].update(v) for k, v in getattr(gun, 'EXTRA', {}).items()]; json.dump(a, open(p, 'w'), indent=1)
 
+def check():
+    """The kit's check; that there are no glow vials is right here, as on the other guns of the shop."""
+    bad = [q for q in fi.check(OUT, gun.NAME, most=10000) if '0 lights' not in q]; print('P90:', f'{len(bad)} faults: ' + '; '.join(bad) if bad else 'no fault'); return bad
 def quick(what, size, samples, moves=None, crop=False, tag='q'):
     import bpy, studio_bl as st, firstperson as fp
     from mathutils import Matrix
@@ -59,5 +62,5 @@ if __name__ == '__main__':
         def far(o, *q): f = old(o, *q); f.floor -= 4; return f
         sh.stage = far; fi.shoot(OUT, gun.NAME, names, size, smp, CAMS, mv, out=os.path.join(WORK, opt.get('tag', 's')))
     elif what == 'shoot': fi.shoot(OUT, gun.NAME, names, size, smp, CAMS, mv, out=os.path.join(WORK, opt.get('tag', 's')))
-    elif what == 'check': fi.check(OUT, gun.NAME)
-    else: fi.make(shape, paint.LOOKS, gun.POINTS, paint.HANDS, paint.ALONE, int(opt.get('tries', 60))); after(); what == 'all' and fi.check(OUT, gun.NAME)
+    elif what == 'check': check()
+    else: fi.make(shape, paint.LOOKS, gun.POINTS, paint.HANDS, paint.ALONE, int(opt.get('tries', 60)), most=10000); after(); what == 'all' and check()

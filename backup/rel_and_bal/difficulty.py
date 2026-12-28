@@ -8,14 +8,15 @@ for l in open(N+'/bal/q.jsonl'):
     r=json.loads(l)
     if r.get('outcome'): rows[r['label']].append(r)
 NAMES=[('Classic',[('C1_new','one player who has never played, EASY'),('C1_79z','one player, alpha 79z'),('C1_Easy','one player, EASY'),('C1_Medium','one player, MEDIUM'),('C1_Hard','one player, HARD'),
-  ('C3_new','three who have never played, EASY'),('C4_79z','four, alpha 79z'),('C4_Easy','four, EASY'),('C4_Medium','four, MEDIUM'),('C4_Hard','four, HARD'),('C4_Devil','four, DEVIL')]),
+  ('C3_new','three who have never played, EASY'),('C4_79z','four, alpha 79z'),('C4_Easy','four, EASY'),('C4_Medium','four, MEDIUM'),('C4_Hard','four, HARD'),('C4_Devil','four, DEVIL'),
+  ('C4_Medium_good','four good ones, MEDIUM'),('C4_Hard_good','four good ones, HARD'),('C4_Devil_good','four good ones, DEVIL')]),
  ('Campaign',[('M1_79z','one player, alpha 79z'),('M1_Easy','one player, EASY'),('M1_Medium','one player, MEDIUM'),('M1_Hard','one player, HARD'),
-  ('M4_79z','four, alpha 79z'),('M4_Easy','four, EASY'),('M4_Medium','four, MEDIUM'),('M4_Hard','four, HARD'),('M4_Devil','four, DEVIL')])]
+  ('M4_new','four who have never played, EASY'),('M4_79z','four, alpha 79z'),('M4_Easy','four, EASY'),('M4_Medium','four, MEDIUM'),('M4_Hard','four, HARD'),('M4_Devil','four, DEVIL'),('M4_Hard_good','four good ones, HARD'),('M4_Devil_good','four good ones, DEVIL')])]
 out=[]
 out.append("The same with the test engine's own players (`tests/rig/bench.py`, Zombieville, skill 0.5; those who have never played")
-out.append("0.2 and with what the game does for newcomers). They aim about as well, are slower to understand what is going on, step")
-out.append("out of acid and fire, put work down to fight, and are given the light towers' puzzles for nothing. They nail no boards and")
-out.append("do none of the radio's jobs:")
+out.append("0.2 and with what the game does for newcomers, good ones 1). They aim about as well, are slower to understand what is going")
+out.append("on, step out of acid and fire, put work down to fight, and are given the light towers' puzzles for nothing. They nail no")
+out.append("boards and do none of the radio's jobs:")
 out.append('')
 out.append('| | rounds | won | the wave they got to | went down, each |')
 out.append('|---|---|---|---|---|')

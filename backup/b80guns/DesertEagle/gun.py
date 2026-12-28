@@ -77,8 +77,8 @@ def barrel():
 def sight_front(b):
     """A foot let into the barrel, a blade with a steep back, a gold bead in it."""
     m = b.mark(); sh.prism(b, sh.rounded(p((5.0, 9.0), (6.0, 13.6), (21.0, 13.6), (22.0, 9.0)), W(.8), 2), sh.through('x'), sh.soft_edge(W(-7.2), W(7.2), W(.8), seg=1), 'sight', dens=1.2)
-    sh.prism(b, sh.rounded(p((6.8, 12.5), (10.0, 19.5), (13.6, SIGHT), (17.6, SIGHT), (19.8, 12.5)), (0, W(3), W(2.4), W(.5), 0), 3), sh.through('x'), sh.soft_edge(W(-1.75), W(1.75), W(.4), seg=1), 'sight', dens=1.5)
-    t = A([0, Y(17.6) - Y(19.8), Z(SIGHT) - Z(12.5)]); n = A([0, -t[2], t[1]]); n /= np.linalg.norm(n); n = n if n[1] < 0 else -n; c = A([0, Y(17.6), Z(SIGHT)]) - t / np.linalg.norm(t) * W(1.95); sh.turned(b, [(-.004, W(1.42)), (.0014, W(1.42)), (.0034, W(.95))], 'bead', c, n, 14, caps=(False, True), dens=2.4)
+    sh.prism(b, sh.rounded(p((6.8, 12.5), (10.0, 19.5), (13.6, SIGHT), (17.6, SIGHT), (19.8, 12.5)), (0, W(3), W(2.4), W(.5), 0), 3), sh.through('x'), sh.soft_edge(W(-1.6), W(1.6), W(.4), seg=1), 'sight', dens=1.5)
+    t = A([0, Y(17.6) - Y(19.8), Z(SIGHT) - Z(12.5)]); n = A([0, -t[2], t[1]]); n /= np.linalg.norm(n); n = n if n[1] < 0 else -n; c = A([0, Y(17.6), Z(SIGHT)]) - t / np.linalg.norm(t) * W(1.75); sh.turned(b, [(-.004, W(1.3)), (.0014, W(1.3)), (.0034, W(.9))], 'bead', c, n, 14, caps=(False, True), dens=2.4)
 
 # ── the slide ────────────────────────────────────────────────────────────────
 SER = (200.5, 219.5, -25.4, .6)                        # the cuts for the fingers: front, back, from, to
@@ -97,10 +97,10 @@ def slide():
     cut(pockets); cut(lambda t: sh.prism(t, sh.rounded(p((136.5, -31), (143.5, -31), (143.5, -24.6), (136.5, -24.6)), (0, 0, W(1), W(1)), 3), side(-1), [(0, W(13.4)), (0, W(SW + 3))], 'cut', dens=.8))               # the notch that holds it open
     for q in (1, -1): sh.serrations(s, lambda a, b, h, q=q: A([q * (W(SW - .95) + h), Y(x0 + k * 13) - a, Z(h0) + b]), W(x1 - x0), W(h1 - h0), 9, 'serr', up=W(1.05), lean=-W(k * 26), flat=.40, dens=1.05, soft=W(1.6), slant=.14)
     # the bolt: a thick bright drum with four lugs; what the window shows, and what looks at the chamber
-    fl = lambda a, y: 1.0 if y < Y(159) or (a % 90) < 24 or (a % 90) > 66 else .80; c = (0, 0, BORE); u = lambda x: Y(x)
-    sh.turned(s, [(u(202), W(10.15)), (u(161.5), W(10.15)), (u(159.5), W(8.4)), (u(157.5), W(8.4)), (u(156.8), W(10.15)), (u(151.6), W(10.15)), (u(150.9), W(9.4))], 'bolt', c, FRONT, 32, flute=lambda a, y: 1.0 if y < Y(157) or (a % 90) < 22 or (a % 90) > 68 else .80, caps=(False, True), bore=[(u(150.9), W(7.1)), (u(153.2), W(6.9))], bore_pid='bolt', dens=1.0, bore_dens=1.0)
+    c = (0, 0, BORE); u = lambda x: Y(x)
+    sh.turned(s, [(u(202), W(10.15)), (u(161.5), W(10.15)), (u(159.8), W(8.9)), (u(157.9), W(8.9)), (u(156.8), W(10.15)), (u(151.6), W(10.15)), (u(150.9), W(9.4))], 'bolt', c, FRONT, 32, flute=lambda a, y: 1.0 if y < Y(157) or (a % 90) < 22 or (a % 90) > 68 else .84, caps=(False, True), bore=[(u(150.9), W(7.1)), (u(153.2), W(6.9))], bore_pid='bolt', dens=1.0, bore_dens=1.0)
     sh.plate(s, sh.circle(W(1.3), 8), sh.look_frame((0, u(153.2), BORE), FRONT), [(0, -.001), (.0008, .0012)], 'slot', 1.0); f = lambda a, b, h: A([h, a, b])
-    sh.prism(s, sh.rounded(p((152.0, -1.7), (152.0, 1.7), (171.5, 1.4), (171.5, -1.4)), W(.5), 2), f, [(0, W(8.0)), (0, W(10.7)), (W(.5), W(11.2))], 'extractor', caps=(False, True), dens=1.2)
+    sh.prism(s, sh.rounded(p((152.0, -1.7), (152.0, 1.7), (168.5, 1.4), (168.5, -1.4)), W(.5), 2), f, [(0, W(8.0)), (0, W(10.4)), (W(.4), W(10.75))], 'extractor', caps=(False, True), dens=1.2)
     n = 7; g = [(W(10.5) * math.cos(t), BORE + W(10.5) * math.sin(t), Y(x)) for t, x in zip(np.radians(np.linspace(18, 86, n)), np.linspace(176, 192, n))]                                                     # the slanted track that turns the bolt
     G = [[A([a * k_, y + e, BORE + (b - BORE) * k_]) for a, b, y in g] for k_, e in ((1.0, -W(1.9)), (1.0, W(1.9)))]; sh.grid(s, G, 'slot', closed=False, out=A([.6, 0, .8]), dens=.7)
     # the nose: what holds both arms together, and the piston that the gas pushes
@@ -118,16 +118,16 @@ def sight_rear():
     """Driven into the back of the slide from the side: a wide block, a square notch, two white dots."""
     s = sh.Obj('SightRear', at=(0, Y(BR), BORE), slides=BACK, far=round(W(FAR), 4)); m = s.mark()
     sh.prism(s, sh.rounded(p((219.0, 15.2), (221.5, 20.6), (226.5, SIGHT), (236.0, SIGHT), (236.6, 15.2)), (0, W(1.6), W(1.4), W(.4), 0), 3), sh.through('x'), sh.soft_edge(W(-10.6), W(10.6), W(.9), seg=2), 'sight', dens=1.3)
-    sh.carve(s, tool(lambda t: sh.prism(t, sec((-1.95, 19.4), (1.95, 19.4), (1.95, 30), (-1.95, 30)), sh.through('y'), [(0, Y(240)), (0, Y(210))], 'sight', dens=1.1)), m)
+    sh.carve(s, tool(lambda t: sh.prism(t, sec((-2.3, 19.2), (2.3, 19.2), (2.3, 30), (-2.3, 30)), sh.through('y'), [(0, Y(240)), (0, Y(210))], 'sight', dens=1.1)), m)
     for x in (-5.4, 5.4): sh.plate(s, sh.circle(W(1.28), 12), sh.look_frame((W(x), Y(236.18), Z(20.5)), (0, -1, -.077)), [(0, -.0015), (.0006, .0009)], 'dot', 2.2)
-    sh.screw(s, (0, Y(229.5), Z(19.4)), UP, W(1.7), 20, 'hex', .0022, seg=10, dens=1.0) if False else None; sh.screw(s, (W(10.6), Y(230.0), Z(18.6)), RIGHT, W(1.9), 35, 'slot', .0030, .0022, .0022, seg=12, dens=1.2); return s
+    sh.screw(s, (W(10.6), Y(230.0), Z(18.6)), RIGHT, W(1.9), 35, 'slot', .0030, .0022, .0022, seg=12, dens=1.2); return s
 
 # ── the frame ────────────────────────────────────────────────────────────────
 def well(t, more=0.0, low=-150, high=-20): sh.prism(t, sh.rect(W(23.4 + more), W(40.6 + more), W(2.4), 3), lambda a, b, h: A([a, Y(MC(h)) + b, Z(h)]), [(0, low), (0, high)], 'well', dens=.34)
 def body():
     b = sh.Obj('Body'); m = b.mark()
-    P = [(9.0, FT), (244, FT), (250, -31.0), (256.5, -34.6), (262.4, -37.6), (264.2, -40.4), (261.6, -43.4), (255.5, -46.6), (252.0, -51.0), (251, -60), (249, -80), (203, -80), (197.0, -68), (194.6, -58), (193.0, -51.4), (187.5, -47.4), (179, -46.4), (128, -45.8), (108, -45.0), (17.0, -43.6), (11.0, -39.0), (9.0, -34)]
-    R = [1.7, 1.7, 3, 3, 1.7, 1.7, 1.7, 3, 3, 0, 1.7, 1.7, 0, 3, 3, 3, 0, 0, 0, 3, 2, 1.7]
+    P = [(9.0, FT), (244, FT), (250, -31.0), (256.5, -34.6), (262.4, -37.6), (264.2, -40.4), (261.6, -43.4), (255.0, -46.8), (250.6, -50.6), (246.0, -54.0), (246, -72), (206, -72), (200.5, -66.0), (195.0, -62.6), (193.0, -52.4), (187.5, -47.4), (179, -46.4), (128, -45.8), (108, -45.0), (17.0, -43.6), (11.0, -39.0), (9.0, -34)]
+    R = [1.7, 1.7, 3, 3, 1.7, 1.7, 1.7, 3, 2, 1.7, 1.7, 1.7, 1.7, 1.7, 3, 3, 0, 0, 0, 3, 2, 1.7]
     sh.prism(b, sh.rounded(p(*P), [W(q) for q in R], 3), sh.through('x'), [(W(1.55), W(-FW)), (W(.45), W(-FW + .45)), (0, W(-FW + 1.55)), (0, W(FW - 1.55)), (W(.45), W(FW - .45)), (W(1.55), W(FW))], 'frame', longest=.5, dens=1.05, side_dens=.85); outward(b, m)
     cut = lambda *q: sh.carve(b, tool(*q), m)
     def flanks(t):                                                                                                                                                                                                   # its tail narrows
@@ -175,11 +175,8 @@ def trigger():
 
 # ── the grip: two halves of walnut that go right round ───────────────────────
 #        front           back         half width, how square
-RINGS = [((197.6, -62.6), (249.4, -46.9), 13.0, 3.2), ((195.6, -63.6), (251.2, -47.6), 14.9, 3.1), ((194.4, -65.6), (252.6, -49.8), 16.5, 3.0), ((194.0, -69.5), (253.6, -55.0), 17.7, 2.9), ((194.9, -76.5), (254.6, -64.0), 18.7, 2.8), ((196.8, -86.5), (256.2, -76.5), 19.3, 2.7), ((199.6, -97.5), (258.6, -90.0), 19.2, 2.7), ((202.0, -108.0), (261.6, -103.0), 18.5, 2.8),
-         ((203.6, -117.5), (264.6, -114.0), 18.0, 2.9), ((203.6, -125.5), (267.0, -123.5), 18.0, 3.0), ((202.4, -131.5), (268.6, -130.5), 18.4, 3.1), ((202.8, -135.6), (268.8, -135.0), 18.4, 3.1), ((204.2, -137.9), (267.6, -137.5), 17.4, 3.1), ((206.4, -138.8), (265.6, -138.6), 15.6, 3.1)]
-def grip_at(h, u):
-    """The front (u = 0) and the back (u = 1) of the wood, for the painter."""
-    pass
+RINGS = [((198.2, -62.8), (248.6, -47.4), 12.6, 4.6), ((196.0, -63.4), (250.8, -47.8), 14.7, 4.4), ((194.6, -65.2), (252.4, -49.6), 16.5, 4.0), ((194.0, -69.0), (253.4, -54.4), 17.8, 3.5), ((194.7, -76.0), (254.4, -63.6), 18.9, 3.1), ((196.4, -86.0), (256.0, -76.2), 19.6, 2.8), ((199.4, -97.0), (258.4, -89.8), 19.5, 2.7), ((202.2, -107.5), (261.4, -103.0), 18.8, 2.8),
+         ((204.0, -117.0), (264.4, -114.0), 18.2, 2.9), ((203.8, -125.0), (267.0, -123.5), 18.1, 3.0), ((202.4, -131.2), (268.8, -130.4), 18.6, 3.1), ((202.6, -135.4), (269.2, -134.9), 18.7, 3.2), ((204.0, -137.8), (268.0, -137.5), 17.7, 3.2), ((206.4, -138.8), (266.0, -138.6), 15.9, 3.2)]
 def grip():
     o = sh.Obj('Grip', at=(0, Y(231), Z(-92))); m = o.mark(); n = 20; a = np.arange(n) * 2 * np.pi / n + np.pi; G = []
     for F, B, w, e in RINGS:
@@ -187,7 +184,7 @@ def grip():
     I = sh.grid(o, G, 'wood', dens=1.12, parts=[(0, n // 2, 1.12), (n // 2, n, 1.12)]); sh.cap(o, I[-1], 'woodfoot', DOWN, .75); sh.cap(o, I[0], 'wood', UP, .4)
     sh.carve(o, tool(lambda t: well(t, 1.0, -150, -30)), m)
     # what holds the halves together: a screw on the right; on the left a stone in a silver rim sits over its other end
-    x, h, r = STONE; w = wide_at(x, h); sh.screw(o, (w - .0030, Y(x), Z(h)), RIGHT, W(3.3), 25, 'slot', .0060, .0030, .0034, seg=16, dens=1.3, pid='gripscrew'); sh.turned(o, [(-.012, W(4.6)), (.0010, W(4.6)), (.0022, W(4.2))], 'washer', (w - .0038, Y(x), Z(h)), RIGHT, 18, caps=(False, True), dens=1.0)
+    x, h, r = STONE; w = wide_at(x, h); sh.screw(o, (w + .0008, Y(x), Z(h)), RIGHT, W(3.3), 25, 'slot', .0060, .0030, .0034, seg=16, dens=1.3, pid='gripscrew'); sh.turned(o, [(-.012, W(4.6)), (.0010, W(4.6)), (.0022, W(4.2))], 'washer', (w, Y(x), Z(h)), RIGHT, 18, caps=(False, True), dens=1.0)
     c = (-w + .0040, Y(x), Z(h)); sh.turned(o, [(-.012, W(r + 1.1)), (.0052, W(r + 1.1)), (.0072, W(r + .55))], 'silver', c, LEFT, 24, bore=[(.0072, W(r)), (.0030, W(r - .2))], bore_pid='silver', dens=1.3, caps=(False, True)); sh.turned(o, [(.0020, W(r - .05)), (.0068, W(r * .86)), (.0098, W(r * .56)), (.0110, W(r * .20))], 'stone', c, LEFT, 18, caps=(False, True), dens=1.7); return o
 STONE = (229.0, -64.5, 4.5)
 def wide_at(x, h):
@@ -209,7 +206,7 @@ def magazine():
     ax = A([0, .985, .17]); ax /= np.linalg.norm(ax); c = A([0, Y(MC(-20.5)) - W(16.6), Z(-21.4)]); sh.turned(g, [(0, W(6.2)), (W(.7), W(6.7)), (W(1.4), W(6.7)), (W(1.9), W(5.9)), (W(2.8), W(6.75)), (W(24.5), W(6.7))], 'case', c, ax, 14, caps=(True, False), dens=1.0)
     sh.turned(g, [(W(24.4), W(6.45)), (W(28.5), W(6.1)), (W(32.4), W(4.7)), (W(33.6), W(3.9))], 'bullet', c, ax, 14, bore=[(W(33.6), W(2.7)), (W(31.4), W(1.2))], bore_pid='slot', caps=(False, True), dens=1.1)
     # its foot: a thick plate with a lip in front
-    P = sh.rounded(p((208.4, 0), (263.6, 0)), 0, 2) if False else sh.rounded(A([(W(-12.4), Y(264.4)), (W(12.4), Y(264.4)), (W(13.2), Y(216)), (W(10.2), Y(203.6)), (W(-10.2), Y(203.6)), (W(-13.2), Y(216))]), [W(q) for q in (5, 5, 6, 3.5, 3.5, 6)], 3); sh.prism(g, P, lambda a, b, h: A([a, b, Z(-139.2 - h)]), [(W(.6), 0), (0, .6), (0, 4.6), (W(.5), 5.6), (W(1.7), 6.2)], 'magfoot', dens=1.0); return g
+    P = sh.rounded(A([(W(-12.4), Y(264.4)), (W(12.4), Y(264.4)), (W(13.2), Y(216)), (W(10.2), Y(203.6)), (W(-10.2), Y(203.6)), (W(-13.2), Y(216))]), [W(q) for q in (5, 5, 6, 3.5, 3.5, 6)], 3); sh.prism(g, P, lambda a, b, h: A([a, b, Z(-139.2 - h)]), [(W(.6), 0), (0, .6), (0, 4.6), (W(.5), 5.6), (W(1.7), 6.2)], 'magfoot', dens=1.0); return g
 
 def shape(folder=HERE):
     G = sh.begin(folder, NAME, CLASS); body(); barrel(); slide(); sight_rear(); hammer(); trigger(); grip(); magazine(); return G
