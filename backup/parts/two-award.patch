@@ -1,0 +1,1132 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/Effects/FlashlightController.lua two/award/tree/src/client/Effects/FlashlightController.lua
+--- ground2/src/client/Effects/FlashlightController.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/award/tree/src/client/Effects/FlashlightController.lua	2026-12-28 05:57:47.470969760 +0000
+@@ -65,6 +65,12 @@
+ 	has. So whatever was mended above stays mended. It is the same one light: Roblox draws
+ 	them up to 120 studs, which this never comes near.
+ 
++	── IN ANOTHER COLOR ────────────────────────────────────────────────────────
++	A flashlight can have a color (LookConfig's Light, which THE LONG NIGHT gives away). Only the
++	color changes: Util/TorchColor turns the lamp up by what the color takes away, so a wall is
++	as bright as under the plain one and never brighter, and everything above works on it as it
++	does on that. The soft light at the hands goes with it.
++
+ 	Walls and things only. A body never does either, for the same reason a downed
+ 	survivor keeps the light: with a zombie in your face the dark round it is the
+ 	last thing that should get darker.
+@@ -81,6 +87,7 @@
+ local GameConfig = require(Shared.Config.GameConfig)
+ local RaycastUtil = require(Shared.Util.RaycastUtil)
+ local Registry = require(Shared.Util.Registry)
++local TorchColor = require(Shared.Util.TorchColor)
+ local Trove = require(Shared.Util.Trove)
+ 
+ local PA = Attributes.Player
+@@ -134,6 +141,10 @@
+ local OUTWARD = 6
+ local ahead = RaycastUtil.excluding({})
+ 
++--[[ What a colored lamp is turned up by (Util/TorchColor), 1 for the plain one, and the id of the color
++     it was worked out for. ]]
++local times, tinted = 1, ""
++
+ -- What the gun in hand makes of the beam: 1 for everybody without a light on it.
+ local function torchOf(): number
+ 	local weapons = Registry.find("WeaponController")
+@@ -184,6 +195,24 @@
+ 	trove:add(part)
+ end
+ 
++--[[ Asked every frame and written only when somebody has put on another one: the attribute is the server's
++     word, and INVENTORY can be open in the menu while a round runs. ]]
++local function tint(spot: SpotLight)
++	local id = Attributes.get(player, PA.WornLight, "")
++	if id == tinted then
++		return
++	end
++	tinted = id
++	local color
++	color, times = TorchColor.of(id)
++	spot.Color = color
++	local soft = fill
++	if soft then
++		soft.Color = color
++		soft.Brightness = HANDS.Brightness * times
++	end
++end
++
+ local function survivorState(): string
+ 	return Attributes.get(player, PA.State, STATE.Spectating)
+ end
+@@ -281,12 +310,13 @@
+ 		part.Parent = camera
+ 	end
+ 	spot.Enabled = true
++	tint(spot)
+ 	local share = dim(camera, dt)
+ 	-- All of what a gun light adds where the beam is whole, and nothing where it is turned right down.
+ 	local more = torchOf() - 1
+ 	local free = math.clamp((share - NEAR.Least) / (1 - NEAR.Least), 0, 1)
+ 	local added = 1 + more * free * free
+-	local bright, long = TORCH.Brightness * share * added, TORCH.Range * added
++	local bright, long = TORCH.Brightness * times * share * added, TORCH.Range * added
+ 	local eye = camera.CFrame
+ 	local start = TORCH.ViewOffset.Unit * reachOut(eye, dt)
+ 	part.CFrame = eye * CFrame.new(start)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Inventory/Cards.lua two/award/tree/src/client/UI/Inventory/Cards.lua
+--- ground2/src/client/UI/Inventory/Cards.lua	2026-12-28 05:43:49.331090026 +0000
++++ two/award/tree/src/client/UI/Inventory/Cards.lua	2026-12-28 05:58:57.946983802 +0000
+@@ -38,6 +38,8 @@
+ 		return if thing.id == "" then "EVERYBODY HAS IT" else "YOURS"
+ 	elseif thing.of then
+ 		return Store.progress(thing)
++	elseif thing.place then
++		return Store.lamp(thing)
+ 	end
+ 	return Store.priceShort(thing)
+ end
+@@ -170,6 +172,8 @@
+ 					line = string.format("%s. SO FAR: %s.", thing.how or "", Store.progress(thing)),
+ 					acts = {},
+ 				}
++			elseif thing.place then
++				return Store.street(leaf, thing, context.leave)
+ 			end
+ 			return { name = thing.name, line = Store.price(thing), acts = { Store.act(leaf, thing) } }
+ 		end,
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Inventory/Cosmetics.lua two/award/tree/src/client/UI/Inventory/Cosmetics.lua
+--- ground2/src/client/UI/Inventory/Cosmetics.lua	2026-12-28 05:43:49.331126152 +0000
++++ two/award/tree/src/client/UI/Inventory/Cosmetics.lua	2026-12-28 05:59:27.049482043 +0000
+@@ -7,6 +7,10 @@
+ 	certain gun, so the strip leads there. A color is bought here, for the same Scrip as the name cards next door. A
+ 	callsign or an accent comes from the pass or from the service record, and the strip says how.
+ 
++	What lies on the street of THE LONG NIGHT says under which lamp instead of what it costs, and its strip leads there
++	(UI/SeasonWord). The colors of a flashlight are all from there: without a season, and without having one, that shelf
++	is not here.
++
+ 	Name colors are tried on while they are picked, on the card at the avatar's feet.
+ ]]
+ 
+@@ -36,6 +40,8 @@
+ -- What a name is written on elsewhere in the game: a color is judged on that and not on paper.
+ local DARK = Color3.fromRGB(30, 28, 24)
+ local LENS = 26
++-- The wall a flashlight's color is shown on.
++local WALL = Color3.fromRGB(23, 21, 19)
+ 
+ local SCRIP = ProgressionConfig.CurrencyName
+ 
+@@ -54,7 +60,8 @@
+ --[[ A coat of paint as a small board one has tried it on: each pattern by the way it is laid on (Util/GunPaint). ]]
+ local function coat(parent: GuiObject, paint: any, wide: number, tall: number)
+ 	local first, second = paint.first, paint.second
+-	local pattern = paint.pattern
++	-- (The street's patterns are pictures of their own: without those, a paint is known by the one it is laid on like.)
++	local pattern = paint.like or paint.pattern
+ 	local board = Widgets.frame(parent, "Coat", if pattern == "Solid" then first else rgb(255, 255, 255), 0)
+ 	board.Size = UDim2.fromOffset(wide, tall)
+ 	Widgets.round(board, 4)
+@@ -149,6 +156,39 @@
+ 	return window
+ end
+ 
++--[[ A flashlight's color as one sees it in a round: a pool of light on a dark wall, whitest in the middle, and the
++     lamp it comes from. ]]
++local function pool(board: GuiObject, color: Color3, wide: number, tall: number)
++	board.BackgroundColor3 = WALL
++	board.BackgroundTransparency = 0
++	board.ClipsDescendants = true
++	-- The joints of a wall, which show where the light falls.
++	for row = 1, 3 do
++		local joint = Widgets.frame(board, "Joint", rgb(8, 7, 6), 0.35)
++		joint.Position = UDim2.fromOffset(0, math.floor(tall * row / 4))
++		joint.Size = UDim2.fromOffset(wide, 1)
++	end
++	local x, y = wide * 0.56, tall * 0.48
++	for index, ring in { { 1.18, 0.88 }, { 0.92, 0.8 }, { 0.68, 0.66 }, { 0.44, 0.45 }, { 0.22, 0.3 } } do
++		local size = tall * ring[1]
++		local tone = if index >= 4 then color:Lerp(rgb(255, 255, 255), (index - 3) * 0.3) else color
++		local disc = Widgets.frame(board, "Pool", tone, ring[2])
++		disc.Size = UDim2.fromOffset(size * 1.16, size)
++		disc.Position = UDim2.fromOffset(x - size * 0.58, y - size * 0.5)
++		Widgets.round(disc)
++	end
++	-- The flashlight, from the side: a grip, a head and its glass. (Level: what is turned is not cut off by the list.)
++	local lamp = Widgets.frame(board, "Lamp", WALL, 1)
++	lamp.Size = UDim2.fromOffset(34, 14)
++	lamp.Position = UDim2.fromOffset(6, tall - 20)
++	for _, piece in { { 0, 4, 21, 7, rgb(74, 70, 64) }, { 20, 2, 9, 11, rgb(104, 98, 88) }, { 29, 2, 3, 11, color } } do
++		local part = Widgets.frame(lamp, "Piece", piece[5], 0)
++		part.Position = UDim2.fromOffset(piece[1], piece[2])
++		part.Size = UDim2.fromOffset(piece[3], piece[4])
++		Widgets.round(part, 2)
++	end
++end
++
+ -- ── a tile ──────────────────────────────────────────────────────────────────
+ 
+ local function drawPicture(tile: any, thing: any, wide: number, tall: number)
+@@ -162,7 +202,21 @@
+ 	tile.board:ClearAllChildren()
+ 	Widgets.round(tile.board, 4)
+ 	if thing.kind == "Paint" then
+-		coat(tile.board, thing.entry, wide, tall)
++		-- One of the street's is drawn as the street draws it, where that is there.
++		local drawer = if thing.season then Own.thingPicture() else nil
++		local drawn = drawer ~= nil
++			and pcall(function()
++				local picture = drawer.new(tile.board)
++				picture.set("Paint", thing.id)
++			end)
++		if not drawn then
++			tile.board:ClearAllChildren()
++			Widgets.round(tile.board, 4)
++			coat(tile.board, thing.entry, wide, tall)
++		end
++		return
++	elseif thing.kind == "Light" then
++		pool(tile.board, thing.color, wide, tall)
+ 		return
+ 	end
+ 	tile.board.BackgroundColor3 = DARK
+@@ -194,6 +248,8 @@
+ 		return "PASS TIER " .. thing.tier
+ 	elseif thing.of then
+ 		return Store.progress(thing)
++	elseif thing.place then
++		return Store.lamp(thing)
+ 	end
+ 	if thing.entry then
+ 		-- The gun's own level, not the player's.
+@@ -330,7 +386,24 @@
+ 		end,
+ 		about = function(thing: any): any
+ 			local kind = thing.kind
+-			if kind == "Paint" or kind == "Charm" then
++			if thing.place and not thing.have then
++				return Store.street(leaf, thing, context.leave)
++			elseif thing.place and (kind == "Paint" or kind == "Charm") then
++				-- The lamp was its level: any gun takes it.
++				return {
++					name = thing.name,
++					line = if kind == "Paint"
++						then "YOURS, FOR EVERY GUN YOU HAVE. PUT IT ON AT THE GUNSMITH."
++						else "YOURS, FOR EVERY GUN YOU HAVE. HANG IT ON AT THE GUNSMITH.",
++					acts = { bench("put it on") },
++				}
++			elseif kind == "Light" then
++				return {
++					name = thing.name,
++					line = "YOUR FLASHLIGHT IN THIS COLOR, FOR EVERYBODY. IT IS AS BRIGHT AS THE PLAIN ONE.",
++					acts = { wear(thing) },
++				}
++			elseif kind == "Paint" or kind == "Charm" then
+ 				return {
+ 					name = thing.name,
+ 					line = if thing.have
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Inventory/Own.lua two/award/tree/src/client/UI/Inventory/Own.lua
+--- ground2/src/client/UI/Inventory/Own.lua	2026-12-28 05:43:49.331372876 +0000
++++ two/award/tree/src/client/UI/Inventory/Own.lua	2026-12-28 05:58:57.945478514 +0000
+@@ -48,6 +48,7 @@
+ local Trove = require(Shared.Util.Trove)
+ local WeaponConfig = require(Shared.Config.WeaponConfig)
+ 
++local SeasonWord = require(script.Parent.Parent.SeasonWord)
+ local SmithStore = require(script.Parent.Parent.SmithStore)
+ 
+ local PA = Attributes.Player
+@@ -133,6 +134,11 @@
+ 	return drawing("NameCard")
+ end
+ 
++-- A picture of any thing of THE LONG NIGHT, as its own page draws it.
++function Own.thingPicture(): any
++	return drawing("ThingPicture")
++end
++
+ function Own.badgePlate(): any
+ 	return drawing("BadgePlate")
+ end
+@@ -285,10 +291,11 @@
+ 	return tableOf(tableOf(ask("ProfileController", "getLooks")).owned)
+ end
+ 
+--- What is worn, by kind: "Card", "Color", "Callsign", "Accent" or "Badges". "" is nothing.
++-- What is worn, by kind: "Card", "Color", "Light", "Callsign", "Accent" or "Badges". "" is nothing.
+ local WORN_AT = table.freeze({
+ 	Card = PA.WornCard,
+ 	Color = PA.WornColor,
++	Light = PA.WornLight,
+ 	Badges = PA.WornBadges,
+ 	Callsign = PA.Callsign,
+ 	Accent = PA.Accent,
+@@ -332,6 +339,9 @@
+ 		-- How far one has come with one that is earned and not sold.
+ 		done = if earn then math.min(tonumber(lifetime[earn.stat]) or 0, earn.count) else nil,
+ 		of = if earn then earn.count else nil,
++		-- Where it lies on the street, for one that comes from THE LONG NIGHT.
++		place = if entry.season then SeasonWord.placeOf("Look", entry.id) else nil,
++		season = entry.season,
+ 	}
+ end
+ 
+@@ -341,7 +351,9 @@
+ 		{ { key = "", id = "", kind = "Card", name = "PLAIN", have = true, level = 0, price = 0 } }
+ 	local owned, lifetime = looksOwned(), Own.lifetime()
+ 	for _, entry in LookConfig.byKind("Card") do
+-		table.insert(out, look(entry, owned, lifetime))
++		if SeasonWord.shown(entry, owned[entry.id] == true) then
++			table.insert(out, look(entry, owned, lifetime))
++		end
+ 	end
+ 	return out
+ end
+@@ -356,12 +368,18 @@
+ 	local out = {}
+ 	for _, id in order do
+ 		local entry = all[id]
++		local have = SmithStore:owns(id)
++		if not SeasonWord.shown(entry, have) then
++			continue
++		end
+ 		table.insert(out, {
+ 			key = kind .. ":" .. id,
+ 			id = id,
+ 			kind = kind,
+ 			name = entry.name,
+-			have = SmithStore:owns(id),
++			have = have,
++			place = if entry.season then SeasonWord.placeOf(kind, id) else nil,
++			season = entry.season,
+ 			level = entry.level,
+ 			price = entry.price,
+ 			entry = entry,
+@@ -377,12 +395,25 @@
+ 		shelfOf("Charm", "CHARMS", benchThings("Charm", GunsmithConfig.CharmOrder, GunsmithConfig.Charms)),
+ 	}
+ 	local lifetime = Own.lifetime()
++	local names: { any } = {}
+ 	if LookConfig.Enabled then
+-		local owned, colors = looksOwned(), {}
+-		for _, entry in LookConfig.byKind("Color") do
+-			table.insert(colors, look(entry, owned, lifetime))
++		local owned = looksOwned()
++		local function looks(kind: string): { any }
++			local out = {}
++			for _, entry in LookConfig.byKind(kind) do
++				if SeasonWord.shown(entry, owned[entry.id] == true) then
++					table.insert(out, look(entry, owned, lifetime))
++				end
++			end
++			return out
++		end
++		table.insert(shelves, shelfOf("Color", "NAME COLORS", looks("Color")))
++		-- Every color of a flashlight is THE LONG NIGHT's: without one, only who has some has this shelf.
++		local lights = looks("Light")
++		if #lights > 0 and GameConfig.Flashlight.Enabled then
++			table.insert(shelves, shelfOf("Light", "FLASHLIGHT", lights))
+ 		end
+-		table.insert(shelves, shelfOf("Color", "NAME COLORS", colors))
++		names = looks("Callsign")
+ 	end
+ 	local tier = ask("ProgressionController", "getPassTier") or 0
+ 	-- (Whose game it is has all of these without earning them, as the server has it.)
+@@ -411,6 +442,8 @@
+ 			of = title.at,
+ 		})
+ 	end
++	-- The street's names last: they are worn in the same place as the others.
++	table.move(names, 1, #names, #callsigns + 1, callsigns)
+ 	table.insert(shelves, shelfOf("Callsign", "CALLSIGNS", callsigns))
+ 	table.insert(shelves, shelfOf("Accent", "ACCENTS", accents))
+ 	return shelves
+@@ -642,9 +675,11 @@
+ 		if LookConfig.Enabled then
+ 			compare("Cards", "Cards", keysOf(Own.cards()))
+ 			local owned, colors = looksOwned(), {}
+-			for _, entry in LookConfig.byKind("Color") do
+-				if owned[entry.id] then
+-					table.insert(colors, "Color:" .. entry.id)
++			for _, kind in { "Color", "Light", "Callsign" } do
++				for _, entry in LookConfig.byKind(kind) do
++					if owned[entry.id] then
++						table.insert(colors, kind .. ":" .. entry.id)
++					end
+ 				end
+ 			end
+ 			compare("Colors", "Cosmetics", colors)
+@@ -685,8 +720,11 @@
+ 		local list = {}
+ 		for _, shelf in Own.shelves() do
+ 			if shelf.id == "Callsign" or shelf.id == "Accent" then
+-				for _, key in keysOf(shelf.things) do
+-					table.insert(list, key)
++				for _, thing in shelf.things do
++					-- (A name from the street comes with the looks: told here as well, it would be news twice.)
++					if thing.have and not thing.season then
++						table.insert(list, thing.key)
++					end
+ 				end
+ 			end
+ 		end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Inventory/Store.lua two/award/tree/src/client/UI/Inventory/Store.lua
+--- ground2/src/client/UI/Inventory/Store.lua	2026-12-28 05:43:49.331592053 +0000
++++ two/award/tree/src/client/UI/Inventory/Store.lua	2026-12-28 05:58:57.945734014 +0000
+@@ -13,6 +13,7 @@
+ local ProgressionConfig = require(Shared.Config.ProgressionConfig)
+ 
+ local Own = require(script.Parent.Own)
++local SeasonWord = require(script.Parent.Parent.SeasonWord)
+ local UiSound = require(script.Parent.Parent.UiSound)
+ 
+ local SCRIP = ProgressionConfig.CurrencyName
+@@ -43,6 +44,39 @@
+ 	return string.format("FROM LEVEL %d, %d %s", thing.level, thing.price, SCRIP)
+ end
+ 
++--[[ What the strip says of a thing that lies on the street: under which lamp, and the way there. `leave` closes INVENTORY
++     and then goes (InventoryController). ]]
++function Store.street(leaf: any, thing: any, leave: (() -> ()) -> ()): any
++	local acts = {}
++	if SeasonWord.canOpen() then
++		table.insert(acts, {
++			word = "THE STREET",
++			line = string.format("to lamp %d", thing.place.lamp),
++			look = "open",
++			press = function()
++				-- As with the workbench: not in the middle of a vote, and not once the menu has gone.
++				if
++					Own.ask("MainMenuController", "isOpen") ~= true
++					or Own.ask("MapVoteController", "isOpen") == true
++				then
++					leaf:say("NOT RIGHT NOW. TRY AGAIN IN THE MENU.")
++					return
++				end
++				UiSound.play(AudioConfig.UI.MenuConfirm)
++				leave(function()
++					SeasonWord.open(thing.place)
++				end)
++			end,
++		})
++	end
++	return { name = thing.name, line = SeasonWord.how(thing.place), acts = acts }
++end
++
++-- For a tile of one of those.
++function Store.lamp(thing: any): string
++	return SeasonWord.short(thing.place)
++end
++
+ -- How far one has come with something that is earned.
+ function Store.progress(thing: any): string
+ 	return string.format("%s OF %s", Store.commas(thing.done or 0), Store.commas(thing.of or 1))
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/InventoryController.lua two/award/tree/src/client/UI/InventoryController.lua
+--- ground2/src/client/UI/InventoryController.lua	2026-12-28 05:43:49.331700705 +0000
++++ two/award/tree/src/client/UI/InventoryController.lua	2026-12-28 05:58:57.954375092 +0000
+@@ -655,6 +655,8 @@
+ 	end
+ 	return menuIsOpen()
+ 		and Own.ask("GunsmithController", "isOpen") ~= true
++		-- (Whoever takes something on the street is told there. This says where it is once they have left.)
++		and Own.ask("SeasonController", "isOpen") ~= true
+ 		and Own.ask("TourController", "isOpen") ~= true
+ 		and Own.ask("AwardController", "isAtTop") ~= true
+ end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/SeasonWord.lua two/award/tree/src/client/UI/SeasonWord.lua
+--- ground2/src/client/UI/SeasonWord.lua	1970-01-01 00:00:00.000000000 +0000
++++ two/award/tree/src/client/UI/SeasonWord.lua	2026-12-28 05:58:57.914614766 +0000
+@@ -0,0 +1,114 @@
++--!nonstrict
++--[[
++	SeasonWord — what THE LONG NIGHT has to do with a thing, for every screen that was there before it.
++
++	A paint, a charm, a color, a card or a name that lies under a lamp of the street is not to be had for a level and a
++	price while the season goes on, so INVENTORY and the workbench must not promise it for one. They say LAMP 12
++	there, and lead to THE STREET. Both ask here, so that they cannot come to say it in two ways, and so that the one
++	rule is kept in one place: without a season there is nothing about lamps on any screen, and a thing nobody can get
++	is on no shelf. What somebody has is theirs, with a season and without.
++
++	Which lamp a thing lies under is read out of SeasonConfig, and how far the street is lit out of the mirror
++	(ProgressionController:getSeason). The page itself is UI/SeasonController; where that is missing or switched off,
++	the words stand and there is no way there.
++]]
++
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local Workspace = game:GetService("Workspace")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local ProgressionConfig = require(Shared.Config.ProgressionConfig)
++local Registry = require(Shared.Util.Registry)
++local SeasonConfig = require(Shared.Config.SeasonConfig)
++
++local SIGN = ProgressionConfig.CurrencySymbol
++
++export type Place = {
++	lamp: number,
++	-- It lies in the second row, beside the lamp's gift, for this much Scrip once the lamp is lit.
++	price: number?,
++}
++
++local SeasonWord = {}
++
++-- "Paint:RainPaint" and where it lies. The street does not change while the game runs.
++local places: { [string]: Place } = {}
++for index, lamp in SeasonConfig.Lamps do
++	for _, gift in { lamp.gift, lamp.also } do
++		if gift and gift.id then
++			places[gift.kind .. ":" .. gift.id] = table.freeze({ lamp = index })
++		end
++	end
++	local more = lamp.more
++	if more and more.id then
++		places[more.kind .. ":" .. more.id] = table.freeze({ lamp = index, price = more.price })
++	end
++end
++
++-- The player's season as the server last told it, or nil: there is none, it is over, or nothing has been heard yet.
++function SeasonWord.now(): any
++	local mirror = Registry.find("ProgressionController")
++	local season = if mirror and typeof(mirror.getSeason) == "function" then mirror:getSeason() else nil
++	if typeof(season) ~= "table" or not SeasonConfig.Enabled then
++		return nil
++	end
++	local ends = tonumber(season.endsAt) or 0
++	return if ends > 0 and Workspace:GetServerTimeNow() >= ends then nil else season
++end
++
++-- `kind` is "Paint", "Charm" or "Look", as SeasonConfig has it.
++function SeasonWord.placeOf(kind: string, id: string): Place?
++	return places[kind .. ":" .. id]
++end
++
++--[[ Whether a thing belongs on a shelf: `definition` is its row in GunsmithConfig or LookConfig. Everything does that
++     has nothing to do with the season, and everything one has. ]]
++function SeasonWord.shown(definition: any, have: boolean): boolean
++	return have or definition.season ~= true or SeasonWord.now() ~= nil
++end
++
++function SeasonWord.isLit(place: Place): boolean
++	local season = SeasonWord.now()
++	return season ~= nil and place.lamp <= SeasonConfig.litBy(tonumber(season.watts) or 0)
++end
++
++-- For a tile or a tape: LAMP 12, and LAMP 12 IS LIT once there is something to be fetched.
++function SeasonWord.short(place: Place): string
++	return string.format(if SeasonWord.isLit(place) then "LAMP %d IS LIT" else "LAMP %d", place.lamp)
++end
++
++-- For the strip under them: how one comes by it, in a sentence.
++function SeasonWord.how(place: Place): string
++	local lit = SeasonWord.isLit(place)
++	if place.price then
++		return string.format(
++			if lit
++				then "LAMP %d IS LIT. YOU CAN GET IT ON THE STREET FOR %s %d."
++				else "IT LIES BESIDE LAMP %d OF THE LONG NIGHT. LIGHT THAT, AND IT IS %s %d.",
++			place.lamp,
++			SIGN,
++			place.price
++		)
++	end
++	return string.format(
++		if lit
++			then "LAMP %d IS LIT, AND THIS IS YOURS. TAKE IT ON THE STREET."
++			else "IT LIES UNDER LAMP %d OF THE LONG NIGHT. LIGHT THAT, AND IT IS YOURS.",
++		place.lamp
++	)
++end
++
++-- Whether there is a page to go to.
++function SeasonWord.canOpen(): boolean
++	local street = Registry.find("SeasonController")
++	return SeasonWord.now() ~= nil and street ~= nil and typeof(street.open) == "function"
++end
++
++function SeasonWord.open(place: Place)
++	if SeasonWord.canOpen() then
++		local street: any = Registry.find("SeasonController")
++		street:open(place.lamp)
++	end
++end
++
++return SeasonWord
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Economy/LookService.lua two/award/tree/src/server/Economy/LookService.lua
+--- ground2/src/server/Economy/LookService.lua	2026-12-28 05:43:48.972550123 +0000
++++ two/award/tree/src/server/Economy/LookService.lua	2026-12-28 05:57:36.140311731 +0000
+@@ -14,7 +14,8 @@
+ 	screen that has drawn it already is put right.
+ 
+ 	── WHAT OTHERS SEE ─────────────────────────────────────────────────────────
+-	Three attributes on the player (WornCard, WornColor, WornBadges), read by every screen with a name on it.
++	Four attributes on the player. WornCard, WornColor and WornBadges are read by every screen with a name on it,
++	and WornLight is the color of their flashlight (FlashlightController, CarryVisualService).
+ 	They are written from the profile and from nowhere else, whenever it changes: a card somebody does not have
+ 	any more is off everybody's screens by itself.
+ 
+@@ -42,6 +43,7 @@
+ local WORN = table.freeze({
+ 	Card = Attributes.Player.WornCard,
+ 	Color = Attributes.Player.WornColor,
++	Light = Attributes.Player.WornLight,
+ 	Badges = Attributes.Player.WornBadges,
+ }) :: { [string]: string }
+ 
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Survivors/CarryVisualService.lua two/award/tree/src/server/Survivors/CarryVisualService.lua
+--- ground2/src/server/Survivors/CarryVisualService.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/award/tree/src/server/Survivors/CarryVisualService.lua	2026-12-28 05:57:36.139909316 +0000
+@@ -86,6 +86,7 @@
+ local Registry = require(Shared.Util.Registry)
+ local RigUtil = require(Shared.Util.RigUtil)
+ local SmithPieces = require(Shared.Util.SmithPieces)
++local TorchColor = require(Shared.Util.TorchColor)
+ local Trove = require(Shared.Util.Trove)
+ local WallyConfig = require(Shared.Config.WallyConfig)
+ local Warhead = require(Shared.Util.Warhead)
+@@ -109,6 +110,10 @@
+ 	Hands = "Hands",
+ })
+ 
++--[[ How strong each light on a gun is without a color: what a gun light makes of it is known only where it is
++     built, and a color put on later has to be worked out from that and not from the last color's. ]]
++local beams: { [Light]: number } = setmetatable({}, { __mode = "k" }) :: any
++
+ local CARRY_NAME = "FL_Carried"
+ 
+ --[[
+@@ -569,10 +574,12 @@
+ 	that is down the barrel, whatever rotation the artist's own Handle has. See
+ 	`ensureRoot` there.
+ 
++	In the color its owner has put on, and as bright on a wall as the plain one (Util/TorchColor).
++
+ 	A gun light from the workbench shines from its own lens instead, brighter, and as far
+ 	as a light goes in Roblox.
+ ]]
+-local function addBeam(model: Model, torch: number?)
++local function addBeam(player: Player, model: Model, torch: number?)
+ 	if not TORCH.Enabled then
+ 		return
+ 	end
+@@ -601,9 +608,12 @@
+ 	local light = Instance.new("SpotLight")
+ 	light.Name = "FL_Torch"
+ 	light.Angle = TORCH.Angle
+-	light.Brightness = TORCH.Brightness * (torch or 1)
++	local plain = TORCH.Brightness * (torch or 1)
++	local color, times = TorchColor.of(Attributes.get(player, Attributes.Player.WornLight, ""))
++	beams[light] = plain
++	light.Brightness = plain * times
+ 	light.Range = if torch then math.min(TORCH.Range * torch, LIGHT_ENDS) else TORCH.Range
+-	light.Color = TORCH.Color
++	light.Color = color
+ 	light.Face = Enum.NormalId.Front
+ 	--[[ Four shadow-casting spotlights in a horde is the most expensive thing
+ 	     this game could ask a phone to draw, and against fog this thick the
+@@ -808,7 +818,7 @@
+ 		     unaffected, so nobody is ever left in the dark by it. ]]
+ 		if kind == "Weapon" then
+ 			local definition = GunBuild.definition(itemId, text)
+-			addBeam(model, if definition then definition.torch else nil)
++			addBeam(player, model, if definition then definition.torch else nil)
+ 		end
+ 		--[[ A pair goes to two hands. Tried first and falling through on any
+ 		     reason it cannot — no left hand on the rig, a model that reached
+@@ -1436,6 +1446,24 @@
+ 	end
+ end
+ 
++--[[ Somebody has put on another flashlight, or taken it off. The lamp that is there gets the color: the gun is not
++     built again for it. LookService lets the attribute change four times a second and no more. ]]
++local function tint(player: Player)
++	local entry = worn[player]
++	local held = entry and entry[MOUNT.Hands]
++	if not held or not held.model then
++		return
++	end
++	local color, times = TorchColor.of(Attributes.get(player, Attributes.Player.WornLight, ""))
++	for _, light in held.model:GetDescendants() do
++		local plain = if light:IsA("Light") then beams[light] else nil
++		if plain then
++			light.Color = color
++			light.Brightness = plain * times
++		end
++	end
++end
++
+ --[[ Brings both mounts in line with the loadout. Cheap to call repeatedly:
+      showing the same thing twice does nothing, which matters because `changed`
+      fires for every slot and most of them move neither mount. ]]
+@@ -1570,6 +1598,9 @@
+ 		serviceTrove:connect(player:GetAttributeChangedSignal(Attributes.Player.IsWalrus), function()
+ 			self:refresh(player)
+ 		end)
++		serviceTrove:connect(player:GetAttributeChangedSignal(Attributes.Player.WornLight), function()
++			tint(player)
++		end)
+ 		--[[ And their state, because a ledge empties the hands (see wantedKeys).
+ 		     Every other change of state asks for what is already worn, which
+ 		     costs two string compares. ]]
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/shared/Config/GunsmithConfig.lua two/award/tree/src/shared/Config/GunsmithConfig.lua
+--- ground2/src/shared/Config/GunsmithConfig.lua	2026-12-28 05:47:08.290941617 +0000
++++ two/award/tree/src/shared/Config/GunsmithConfig.lua	2026-12-28 05:57:36.147746747 +0000
+@@ -799,7 +799,8 @@
+ 	return list ~= nil and table.find(list, id) ~= nil
+ end
+ 
+--- Calls `look` with everything that goes on this gun and the level it wants: parts, then paint, then charms.
++--[[ Calls `look` with everything that goes on this gun and the level it wants: parts, then paint, then charms. What lies
++     under a lamp of THE LONG NIGHT is left out: a gun's level does not open it, so no level may promise it. ]]
+ local function eachFor(weaponId: string, look: (id: string, level: number) -> ())
+ 	local places = GunsmithConfig.Guns[weaponId]
+ 	if not places then
+@@ -811,10 +812,14 @@
+ 		end
+ 	end
+ 	for _, id in GunsmithConfig.PaintOrder do
+-		look(id, GunsmithConfig.Paints[id].level)
++		if not GunsmithConfig.Paints[id].season then
++			look(id, GunsmithConfig.Paints[id].level)
++		end
+ 	end
+ 	for _, id in GunsmithConfig.CharmOrder do
+-		look(id, GunsmithConfig.Charms[id].level)
++		if not GunsmithConfig.Charms[id].season then
++			look(id, GunsmithConfig.Charms[id].level)
++		end
+ 	end
+ end
+ 
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/shared/Config/ProgressionConfig.lua two/award/tree/src/shared/Config/ProgressionConfig.lua
+--- ground2/src/shared/Config/ProgressionConfig.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/award/tree/src/shared/Config/ProgressionConfig.lua	2026-12-28 05:59:42.290986437 +0000
+@@ -53,6 +53,8 @@
+ --[[ For getReward's fall-through to earned titles. A leaf that requires
+      nothing, so LeaderboardConfig, which requires this file, gains no cycle. ]]
+ local RecordConfig = require(script.Parent.RecordConfig)
++-- And to the names of THE LONG NIGHT. As that one, a leaf that requires nothing.
++local LookConfig = require(script.Parent.LookConfig)
+ 
+ local ProgressionConfig = {}
+ 
+@@ -997,10 +999,19 @@
+ 	})
+ end
+ 
++-- The names of THE LONG NIGHT, as getReward can return them. They have no tier: rewardTier knows nothing of them.
++local SEASON_NAMES: { [string]: PassTier } = {}
++for _, look in LookConfig.byKind("Callsign") do
++	SEASON_NAMES[look.id] = table.freeze({ kind = "Callsign", id = look.id, label = look.name })
++end
++
+ --[[ A reward by kind and id, or nil: what every screen asks to turn a worn id
+      into a name and a colour. Nil for an id nothing carries any more, which a
+      caller draws as nothing.
+ 
++     A name from THE LONG NIGHT (LookConfig, kind "Callsign") is worn in the same
++     place and resolves last, so every screen that shows a callsign shows it.
++
+      A callsign the track does not carry may be an earned title, and resolves
+      to its row above. Accents never fall through, because no accent is earned.
+      rewardTier below does NOT fall through: a title has no tier, so the pass
+@@ -1012,7 +1023,7 @@
+ 		end
+ 	end
+ 	if kind == "Callsign" then
+-		return EARNED_TITLES[id]
++		return EARNED_TITLES[id] or SEASON_NAMES[id]
+ 	end
+ 	return nil
+ end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/shared/Util/TorchColor.lua two/award/tree/src/shared/Util/TorchColor.lua
+--- ground2/src/shared/Util/TorchColor.lua	1970-01-01 00:00:00.000000000 +0000
++++ two/award/tree/src/shared/Util/TorchColor.lua	2026-12-28 05:57:36.058388640 +0000
+@@ -0,0 +1,60 @@
++--!strict
++--[[
++	TorchColor — the color of a flashlight, and how much stronger that color has to shine.
++
++	A flashlight in another color is had in THE LONG NIGHT and nothing may be won with it: what a colored beam falls on
++	is as bright as under the plain one, never brighter. A color takes light away, a reddish one half of it, so every
++	color comes with the number its lamp is turned up by. The number comes out of the color itself, by what the eye makes
++	of the light that a gray wall gives back; nobody has to try out one by hand when there is a new color.
++
++	Two places ask, so that they cannot come to say it in two ways: Effects/FlashlightController for one's own light, and
++	CarryVisualService for the one on a gun in somebody else's hands.
++]]
++
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local GameConfig = require(Shared.Config.GameConfig)
++local LookConfig = require(Shared.Config.LookConfig)
++
++local PLAIN: Color3 = GameConfig.Flashlight.Color
++
++--[[ The most a lamp is turned up. A color so deep that it needed more would be a lamp in one's own face: it stays
++     darker than the plain one then, which is allowed. ]]
++local MOST = 2
++
++local TorchColor = {}
++
++-- One of the three parts of a color as light, and not as a number on a screen.
++local function light(value: number): number
++	return if value <= 0.04045 then value / 12.92 else ((value + 0.055) / 1.055) ^ 2.4
++end
++
++-- How bright a gray wall is to the eye under a lamp of this color.
++function TorchColor.seen(color: Color3): number
++	return 0.2126 * light(color.R) + 0.7152 * light(color.G) + 0.0722 * light(color.B)
++end
++
++-- What a lamp of this color is turned up by, so that a gray wall is as bright under it as under the plain one.
++function TorchColor.times(color: Color3): number
++	return math.min(TorchColor.seen(PLAIN) / math.max(TorchColor.seen(color), 0.01), MOST)
++end
++
++local known: { [string]: { color: Color3, times: number } } = {}
++for _, look in LookConfig.byKind("Light") do
++	if look.color then
++		known[look.id] = table.freeze({ color = look.color, times = TorchColor.times(look.color) })
++	end
++end
++
++--[[ The color of what somebody wears (Attributes.Player.WornLight) and what the lamp's strength is multiplied by. For
++     nothing worn, and for an id this build does not know, it is the plain light as it always was. ]]
++function TorchColor.of(id: any): (Color3, number)
++	local entry = if LookConfig.Enabled and typeof(id) == "string" then known[id] else nil
++	if entry then
++		return entry.color, entry.times
++	end
++	return PLAIN, 1
++end
++
++return table.freeze(TorchColor)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/award_inventory.luau two/award/tree/tests/rig/scenes/award_inventory.luau
+--- ground2/tests/rig/scenes/award_inventory.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/award/tree/tests/rig/scenes/award_inventory.luau	2026-12-28 05:59:27.054371167 +0000
+@@ -0,0 +1,173 @@
++--[[
++	award_inventory — what THE LONG NIGHT has to do with INVENTORY: LAMP 12 in place of a level and a price, the way to
++	THE STREET, the shelf for flashlights, the names among the callsigns; and nothing of it without a season.
++	who=new, who=all as in inventory_base. page=<key> for one page's pictures alone.
++]]
++local X = CFG.extra
++local B = loadchunk(readfile(CFG.here .. "/inventory_base.luau"), "=inventory_base")()
++local K = loadchunk(readfile(CFG.here .. "/award_kit.luau"), "=award_kit")()
++local Season = K.Season
++local ends = 0
++local season = nil :: any
++local sync = B.sync
++B.sync = function()
++	sync()
++	hear("ProgressionSynced", {
++		xp = 48210, level = B.level, into = 900, cost = 1750, scrip = B.scrip, passTier = B.tier, degraded = false, quests = {}, weekly = {},
++		login = { day = 3, streak = 3, pending = false, dollars = 300, scrip = 15 }, day = 20000, week = 2850, lifetime = table.clone(B.lifetime),
++		season = season, sheets = {},
++	})
++end
++local function begin(watts: number)
++	Season.StartsAt = os.time() - 86400
++	season = { id = Season.Id, watts = watts, taken = 0, bought = 0, endsAt = Season.endsAt() }
++	B.sync()
++	run(0.4)
++end
++-- The street itself is somebody else's: what it is asked is what counts here.
++local went = nil :: any
++if not Registry.find("SeasonController") then
++	Registry.register("SeasonController", {
++		open = function(_, lamp)
++			went = lamp
++		end,
++		isOpen = function()
++			return false
++		end,
++	})
++else
++	local street = Registry.find("SeasonController")
++	local open = street.open
++	street.open = function(self, lamp)
++		went = lamp
++		return open(self, lamp)
++	end
++end
++local inv, press = B.inv, B.press
++local function line(tile): string
++	return tile.Face:FindFirstChild("Line").Text
++end
++local function has(page, name: string): boolean
++	for _, each in page:GetDescendants() do
++		if each:IsA("TextLabel") and each.Name == "Name" and each.Text == name and each.Parent.Name == "Face" then
++			return true
++		end
++	end
++	return false
++end
++local function lampWords(gui): string?
++	for _, each in gui:GetDescendants() do
++		if each:IsA("TextLabel") and each.Visible and (string.find(each.Text, "LAMP %d") or string.find(each.Text, "LONG NIGHT")) then
++			return each.Text
++		end
++	end
++	return nil
++end
++
++-- ── without a season ────────────────────────────────────────────────────────
++if X.who ~= "all" then
++	for _, id in { "Cosmetics", "Cards" } do
++		inv:open(id)
++		run(0.6)
++		expect(lampWords(B.page(id)) == nil, "no word about lamps on %s: %s", id, tostring(lampWords(B.page(id))))
++	end
++	inv:open("Cosmetics")
++	run(0.6)
++	local heads = table.concat(B.heads(B.page("Cosmetics")), " | ")
++	expect(string.find(heads, "FLASHLIGHT", 1, true) == nil, "no shelf for what nobody can get: %s", heads)
++	expect(not has(B.page("Cosmetics"), "RAIN") and not has(B.page("Cosmetics"), "NIGHT OWL"), "and nothing of the street on the others")
++	expect(string.find(heads, "OF 18", 1, true) ~= nil and string.find(heads, "OF 8", 1, true) ~= nil, "they are counted without it: %s", heads)
++	SHOT("off")
++end
++
++-- ── with one ────────────────────────────────────────────────────────────────
++begin(690)
++B.looks.LightMoon, B.looks.NameNightOwl = true, true
++B.smith.owned.RainPaint = true
++B.sync()
++run(0.6)
++inv:open("Cosmetics")
++run(1)
++local page = B.page("Cosmetics")
++local heads = table.concat(B.heads(page), " | ")
++expect(string.find(heads, "FLASHLIGHT   1 OF 5", 1, true) ~= nil or X.who == "all", "the shelf is there: %s", heads)
++expect(string.find(heads, "PAINT   %d+ OF 24") ~= nil, "six paints more: %s", heads)
++if X.who ~= "all" then
++	expect(line(B.thing(page, "CASSETTE")) == "LAMP 12", "a lamp for a level and a price: %s", line(B.thing(page, "CASSETTE")))
++	expect(line(B.thing(page, "CANDLE")) == "LAMP 2 IS LIT", "one that is lit says so: %s", line(B.thing(page, "CANDLE")))
++	press(B.thing(page, "CASSETTE"))
++	run(0.3)
++	expect(page.Tray.Line.Text == "IT LIES UNDER LAMP 12 OF THE LONG NIGHT. LIGHT THAT, AND IT IS YOURS.", "the strip: %s", page.Tray.Line.Text)
++	SHOT("charm")
++	press(B.thing(page, "PRINTED EDITION") or B.thing(page, "CANDLE"))
++	run(0.3)
++	expect(string.find(page.Tray.Line.Text, "◈", 1, true) ~= nil, "the second row has its price: %s", page.Tray.Line.Text)
++	press(B.thing(page, "COLD TV"))
++	run(1)
++	SHOT("light")
++end
++press(B.thing(page, "MOON"))
++run(1)
++expect(page.Tray.Act1.Strip.Word.Text == "WEAR IT", "a flashlight can be put on")
++SHOT("light_mine")
++table.clear(B.log)
++press(page.Tray.Act1)
++run(0.7)
++local n, sent = B.sentOf("WearLook")
++expect(n == 1 and sent[2] == "Light" and sent[3] == "LightMoon", "WEAR IT asks for the light")
++me:SetAttribute(PA.WornLight, "LightMoon")
++run(0.4)
++expect(line(B.thing(page, "MOON")) == "WORN", "and it is worn")
++press(B.thing(page, "NIGHT OWL"))
++run(0.5)
++SHOT("name")
++table.clear(B.log)
++press(page.Tray.Act1)
++run(0.7)
++n, sent = B.sentOf("SetWornReward")
++expect(n == 1 and sent[2] == "Callsign" and sent[3] == "NameNightOwl", "a name goes through the old callsign's place")
++expect(line(B.thing(page, "NIGHT OWL")) == "WORN", "and it is worn: %s", line(B.thing(page, "NIGHT OWL")))
++if X.who ~= "all" then
++	press(B.thing(page, "KEEPS THE LIGHTS ON"))
++	run(0.5)
++	SHOT("name_far")
++	-- Something new from the street is told once.
++	inv:close()
++	run(1.5)
++	local note = playerGui.FL_InventoryNote
++	expect(not note.Enabled, "nothing to tell yet")
++	B.looks.NameLastAwake = true
++	B.sync()
++	run(0.8)
++	expect(note.Enabled and note:FindFirstChild("Word", true).Text == "LAST ONE AWAKE", "a new name is told: %s", note:FindFirstChild("Word", true).Text)
++	run(6)
++	expect(not note.Enabled, "once")
++	inv:open("Cards")
++	run(1)
++	local cards = B.page("Cards")
++	press(B.thing(cards, "LAST BUS"))
++	run(1)
++	expect(line(B.thing(cards, "LAST BUS")) == "LAMP 20", "a card says its lamp: %s", line(B.thing(cards, "LAST BUS")))
++	SHOT("card")
++	press(cards.Tray.Act1)
++	run(1)
++	expect(went == 20 and not inv:isOpen(), "THE STREET is opened at that lamp (%s)", tostring(went))
++end
++
++-- ── over again ──────────────────────────────────────────────────────────────
++season = nil
++B.sync()
++run(0.5)
++if Registry.find("SeasonController").close then
++	Registry.find("SeasonController"):close()
++	run(0.5)
++end
++inv:open("Cosmetics")
++run(1)
++page = B.page("Cosmetics")
++expect(has(page, "MOON") and has(page, "RAIN"), "what somebody has stays theirs")
++if X.who ~= "all" then
++	expect(not has(page, "COLD TV") and not has(page, "CASSETTE"), "and the rest is gone")
++	expect(lampWords(page) == nil, "with every word about lamps: %s", tostring(lampWords(page)))
++	SHOT("over")
++end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/award_kit.luau two/award/tree/tests/rig/scenes/award_kit.luau
+--- ground2/tests/rig/scenes/award_kit.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/award/tree/tests/rig/scenes/award_kit.luau	2026-12-28 05:55:11.302585095 +0000
+@@ -0,0 +1,108 @@
++--[[
++	award_kit — what the scenes about the card after a round and about the season's things have in common.
++
++		local K = loadchunk(readfile(CFG.here .. "/award_kit.luau"), "=award_kit")()
++
++	K.season(watts) puts a season on both sides of the wire, K.season(nil) takes it away again. K.finish{...} ends a
++	round as the server does: the money, the results, the sync, and then what it was worth.
++]]
++
++local K = {}
++local GA = require(moduleAt("shared/Net/Attributes")).Game
++local Season = require(moduleAt("shared/Config/SeasonConfig"))
++K.GA, K.Season = GA, Season
++
++K.now = nil :: any
++K.lifetime = { rounds = 12, kills = 2568, victories = 3, headshots = 480, revives = 24, bestWave = 12 }
++
++local function progress(level: number, into: number, cost: number)
++	hear("ProgressionSynced", {
++		xp = 48210,
++		level = level,
++		into = into,
++		cost = cost,
++		scrip = 385,
++		passTier = 7,
++		degraded = false,
++		quests = {},
++		weekly = {},
++		login = { day = 3, streak = 3, pending = false, dollars = 300, scrip = 15 },
++		day = 20000,
++		week = 2850,
++		lifetime = table.clone(K.lifetime),
++		season = K.now,
++		sheets = {},
++	})
++end
++
++function K.season(watts: number?, taken: number?, bought: number?)
++	Season.StartsAt = if watts then os.time() - 86400 else 0
++	K.now = if watts
++		then { id = Season.Id, watts = watts, taken = taken or 0, bought = bought or 0, endsAt = Season.endsAt() }
++		else nil
++	progress(24, 900, 1750)
++end
++
++local Progress = require(moduleAt("shared/Config/ProgressionConfig"))
++
++--[[ options: outcome, mode, level, levels, xp, orders, weekly, bonuses, watts (what this round lit), before (what
++     there was), stamps, dare, campaign, mates, night. ]]
++function K.finish(o)
++	local levels = o.levels or 0
++	local level = o.level or 24
++	local xp = o.xp or 1450
++	workspace:SetAttribute(GA.Mode, o.mode or "Classic")
++	workspace:SetAttribute(GA.WavePhase, "Over")
++	workspace:SetAttribute(GA.RoundEndsAt, 0)
++	workspace:SetAttribute(GA.RoundState, o.outcome or "Victory")
++	local scores = { [me.Name] = { state = "Healthy", alive = true, incaps = 0, kills = 143, headshots = 31, revives = 2, damage = 9000 } }
++	for index, name in o.mates or {} do
++		scores[name] = { state = "Healthy", alive = true, incaps = 1, kills = 90 - index * 13, headshots = 12, revives = 1, damage = 5200 }
++	end
++	local victory = (o.outcome or "Victory") == "Victory"
++	hear("RoundPayout", { kills = 1240, bonus = 2860, waves = 15, victory = victory, total = 4100, balance = 16500 })
++	hear("RoundEnded", { outcome = o.outcome or "Victory", waveReached = o.wave or 15, elapsed = 912, scores = scores, campaign = o.campaign })
++	run(o.late or 0.4)
++	-- The profile after it, so that the card can count back to where it stood before.
++	local cost = Progress.xpForLevel(level)
++	progress(level, math.min(if levels > 0 then 300 else xp + 200, cost - 1), cost)
++	hear("ProgressionAwarded", {
++		kind = "Round",
++		xp = xp,
++		scrip = o.scrip or 45,
++		levels = levels,
++		level = level,
++		quests = o.orders or {},
++		weekly = o.weekly or {},
++		bonuses = o.bonuses or {},
++		night = o.night,
++		season = if o.watts
++			then {
++				watts = o.watts,
++				before = o.before or 0,
++				after = (o.before or 0) + o.watts,
++				lines = {},
++				stamps = o.stamps or {},
++				dare = o.dare == true,
++			}
++			else nil,
++	})
++end
++
++function K.card(): any
++	return playerGui.FL_Award:FindFirstChild("Card", true)
++end
++
++-- Back to a lobby and into the next round, as far as a screen can tell.
++function K.again(Menu: any)
++	workspace:SetAttribute(GA.RoundState, "Lobby")
++	step(2)
++	Menu:open()
++	run(3)
++	workspace:SetAttribute(GA.RoundState, "InProgress")
++	me:SetAttribute(PA.State, "Healthy")
++	Menu:close()
++	run(0.5)
++end
++
++return K
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/award_look.luau two/award/tree/tests/rig/scenes/award_look.luau
+--- ground2/tests/rig/scenes/award_look.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/award/tree/tests/rig/scenes/award_look.luau	2026-12-28 05:55:11.306441244 +0000
+@@ -0,0 +1,35 @@
++--[[
++	award_look — pictures of the card that says what a round was worth, with a season on. case=<n> for one of them.
++]]
++local K = loadchunk(readfile(CFG.here .. "/award_kit.luau"), "=award_kit")()
++local Menu = menu()
++K.season(690)
++workspace:SetAttribute(K.GA.CurrentMap, "Zombieville")
++workspace:SetAttribute(K.GA.RoundState, "InProgress")
++me:SetAttribute(PA.State, "Healthy")
++Menu:close()
++run(0.5)
++local CASES = {
++	{ outcome = "Victory", levels = 1, level = 24, orders = { "a", "b" }, watts = 157, before = 655, stamps = { "Clean" }, bonuses = { { id = "firstWin", xp = 500 }, { id = "friend", xp = 100 } } },
++	{ outcome = "TeamWipe", wave = 5, watts = 60, before = 0 },
++	{ outcome = "Victory", mode = "Campaign", watts = 207, before = 600, stamps = { "Out", "Alone" }, levels = 1, level = 24, mates = { "NightOwl_77", "Dana_R", "Wick" },
++		campaign = { towersLit = 3, towersTotal = 3, wave = 17, escaped = { me.Name, "NightOwl_77", "Dana_R", "Wick" } } },
++}
++for index, case in CASES do
++	if CFG.extra.case and tonumber(CFG.extra.case) ~= index then
++		continue
++	end
++	K.finish(case)
++	for _ = 1, 100 do
++		if K.card().Visible then
++			break
++		end
++		run(0.1)
++	end
++	run(1)
++	SHOT("counts" .. index)
++	run(1.6)
++	SHOT("done" .. index)
++	run(6)
++	K.again(Menu)
++end

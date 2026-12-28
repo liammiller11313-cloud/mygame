@@ -1,0 +1,1035 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/PauseController.lua two/leave/tree/src/client/UI/PauseController.lua
+--- ground2/src/client/UI/PauseController.lua	2026-12-28 05:43:49.341962199 +0000
++++ two/leave/tree/src/client/UI/PauseController.lua	2026-12-28 05:58:04.233508377 +0000
+@@ -60,6 +60,16 @@
+ 	The server decides what leaving means to a body: see SurvivorService.
+ 	leaveRound. It is deliberately not a death — a player who quits must not be
+ 	able to fake a team wipe.
++
++	── AND IT ASKS FIRST ────────────────────────────────────────────────────────
++	It is the last entry of a list one hurries through, and it costs the round's XP
++	and bonus and the way back in. So its row turns into two, STAY and LEAVE, with
++	what it costs written over them (UITheme.Pause). Nothing else opens: the list
++	stays what it is, B, BACKSPACE and a press beside it are STAY, and so is doing
++	nothing for a few seconds, because the round is still running behind this.
++
++	Only where leaving costs something (`leaving`). What it says has to be true of
++	the round as it is that moment, so it is worked out again while it is up.
+ ]]
+ 
+ local GuiService = game:GetService("GuiService")
+@@ -73,12 +83,15 @@
+ local AudioConfig = require(Shared.Config.AudioConfig)
+ local Attributes = require(Shared.Net.Attributes)
+ local Enums = require(Shared.Enums)
++local GameConfig = require(Shared.Config.GameConfig)
++local GameModeConfig = require(Shared.Config.GameModeConfig)
+ local Registry = require(Shared.Util.Registry)
+ local Remotes = require(Shared.Net.Remotes)
+ local Trove = require(Shared.Util.Trove)
+ local UITheme = require(Shared.Config.UITheme)
+ 
+ local Covering = require(script.Parent.Covering)
++local DeathNotice = require(script.Parent.DeathNotice)
+ local GamepadFocus = require(script.Parent.GamepadFocus)
+ local HardnessWord = require(script.Parent.HardnessWord)
+ local ScaleLayer = require(script.Parent.ScaleLayer)
+@@ -91,11 +104,13 @@
+ local FONT = UITheme.Font
+ local LAYOUT = UITheme.Layout
+ local PANEL = UITheme.Panel
++local PAUSE = UITheme.Pause
+ local SHAPE = UITheme.Shape
+ local TEXT = UITheme.TextSize
+ local PA = Attributes.Player
+ local GA = Attributes.Game
+ local STATE = Enums.SurvivorState
++local MODES = GameModeConfig.Modes
+ 
+ local player = Players.LocalPlayer
+ 
+@@ -123,6 +138,8 @@
+      misses it on the screen a player pauses from most. ]]
+ local ENTRY_HEIGHT = PANEL.RowHeightTouch
+ local ENTRY_GAP = 8
++-- How see-through the question is.
++local ASK_FILL = 0.08
+ 
+ local ENTRIES = {
+ 	{ id = "Resume", title = "RESUME", line = "Back to it." },
+@@ -196,6 +213,21 @@
+ local subtitle: TextLabel
+ local entries: { any } = {}
+ 
++-- What LEAVE MATCH turns its row into, and what is written over that. See buildAsk.
++local ask = {
++	up = false,
++	since = 0,
++	-- When the press that is down on LEAVE came down, by os.clock().
++	pressedAt = nil :: number?,
++	card = nil :: any,
++	words = nil :: any,
++	stay = nil :: any,
++	leave = nil :: any,
++	-- How far down its row is, and the entries that make way for it.
++	row = 0,
++	under = { Career = true, Ranks = true, Settings = true, Menu = true } :: { [string]: boolean },
++}
++
+ local buttonGui: ScreenGui
+ local pauseButton: TextButton
+ 
+@@ -345,6 +377,61 @@
+ 	state.standing = state.live and isStanding()
+ end
+ 
++--[[
++	What leaving now means. The first is whether the round goes on without this player, the second what it
++	costs them, or nil where it costs nothing and is not asked about: with no round, before the first wave
++	with nothing spent (they are let straight back in), without a body in it yet, and in EVERY MAN FOR
++	THEMSELVES in the calm before the fight and once they are out, when their share is paid as they go
++	(EveryManService). RoundService's hasSpent and SurvivorService's canTeamRecover are the server's side
++	of this; nothing here decides anything.
++]]
++local function leaving(): (boolean, string?)
++	if not roundIsOn() or player:GetAttribute(PA.LeftMatch) == true then
++		return false, nil
++	end
++	local mode = Attributes.get(Workspace, GA.Mode, GameModeConfig.DefaultMode)
++	local mine = Attributes.get(player, PA.State, STATE.Spectating)
++	local prep = Workspace:GetAttribute(GA.RoundState) == Enums.RoundState.Starting
++	local goesOn, costs, first, last = false, true, "THE OTHERS GO ON.", ""
++
++	if mode == MODES.EveryMan then
++		local left = Attributes.get(Workspace, GA.RivalsLeft, 0)
++		goesOn = left > 2
++		first = if goesOn then first else "THE ONE WHO STAYS WINS."
++		last = ", AND CANNOT COME BACK IN"
++		costs = Attributes.get(Workspace, GA.RivalsOpen, false) == true
++			and Attributes.get(player, PA.Place, 0) == 0
++			and Attributes.get(player, PA.Eliminated, false) ~= true
++			and (mine ~= STATE.Spectating or Attributes.get(player, PA.BackAt, 0) > 0)
++	elseif mode == MODES.Versus then
++		-- On either side one can come back into it, so that is not said.
++		for _, other in Players:GetPlayers() do
++			goesOn = goesOn or (other ~= player and other:GetAttribute(PA.LeftMatch) ~= true)
++		end
++		local side = Attributes.get(player, PA.VersusRole, "")
++		costs = not prep and (side ~= "" or mine ~= STATE.Spectating)
++	else
++		goesOn = DeathNotice.othersStand(player)
++		local out = Attributes.get(player, PA.Eliminated, false) == true
++		last = if out then "" else ", AND CANNOT COME BACK IN"
++		if out then
++			costs = PAUSE.AskWhenOut
++		elseif prep then
++			costs = Attributes.get(player, PA.Health, 0) < GameConfig.Survivor.StartHealth
++				or Attributes.get(player, PA.IncapCount, 0) > 0
++				or Attributes.get(player, PA.Deaths, 0) > 0
++		end
++		costs = costs and mine ~= STATE.Spectating
++	end
++	if not costs then
++		return goesOn, nil
++	end
++	local price = if goesOn or mode == MODES.EveryMan
++		then string.format("%s YOU GET NO XP AND NO BONUS FOR THIS ROUND%s.", first, last)
++		else "THE ROUND ENDS. NO XP AND NO BONUS FOR IT."
++	return goesOn, price .. "\nTHE MONEY FROM YOUR KILLS IS YOURS."
++end
++
+ local function sendPause(wanted: boolean)
+ 	state.askedAt = os.clock()
+ 	Remotes.Event.SetPause:FireServer(wanted)
+@@ -467,6 +554,14 @@
+ 	if resume then
+ 		resume.line.Text = resume.words .. (if hardness then " Tonight is " .. hardness.name .. "." else "")
+ 	end
++	-- And what LEAVE MATCH does, which is not the same for somebody alone.
++	local way = if PAUSE.AskBeforeLeaving then entries[#entries] else nil
++	if way then
++		way.line.Text = if not roundIsOn()
++			then "Back to the main menu."
++			elseif leaving() then way.words
++			else "The round ends with you."
++	end
+ 	--[[ And the party's code, while there is one: somebody whose game closed needs
+ 	     it to come back to a party's own server, and the page that shows it
+ 	     cannot be opened without leaving the round. ]]
+@@ -518,8 +613,80 @@
+ 
+ -- ── the entries ─────────────────────────────────────────────────────────────
+ 
++--[[ The list again, with LEAVE MATCH in its row. `at` is the entry a controller goes to, or nil to leave it
++     where it is: whoever puts the list away does that themselves. ]]
++local function endAsk(at: string?)
++	if not ask.up then
++		return
++	end
++	ask.up = false
++	ask.card.Visible = false
++	ask.stay.button.Visible = false
++	ask.leave.button.Visible = false
++	local lit = nil
++	for index, definition in ENTRIES do
++		local entry = entries[index]
++		entry.button.Visible = true
++		lit = if definition.id == at then entry.button else lit
++	end
++	if lit then
++		GamepadFocus.capture(lit)
++	end
++end
++
++-- LEAVE MATCH was pressed. Whether it asks, which it does not where it costs nothing.
++local function beginAsk(): boolean
++	if not PAUSE.AskBeforeLeaving or ask.up then
++		return ask.up
++	end
++	local _, price = leaving()
++	if not price then
++		return false
++	end
++	ask.up = true
++	ask.since = os.clock()
++	ask.pressedAt = nil
++	ask.words.Text = price
++	for index, definition in ENTRIES do
++		if ask.under[definition.id] then
++			entries[index].button.Visible = false
++		end
++	end
++	ask.card.Visible = true
++	ask.stay.button.Visible = true
++	ask.leave.button.Visible = true
++	ask.leave.show(false)
++	GamepadFocus.capture(ask.stay.button)
++	return true
++end
++
++--[[ A press on LEAVE that began before it had been there for a moment is not an answer. For a controller there is
++     no beginning to go by, and there the press itself has to come late enough. ]]
++local function leaveIsMeant(): boolean
++	local began = ask.pressedAt or os.clock()
++	return ask.up and began - ask.since >= PAUSE.LeaveAfter
++end
++
++-- While it is up: what it says stays true, and it does not wait for ever.
++local function stepAsk()
++	if not ask.up then
++		return
++	end
++	local gone = os.clock() - ask.since
++	if gone >= PAUSE.AskSeconds then
++		endAsk("Menu")
++		return
++	end
++	ask.leave.show(gone >= PAUSE.LeaveAfter)
++	local _, price = leaving()
++	if price and ask.words.Text ~= price then
++		ask.words.Text = price
++	end
++end
++
+ -- Off the screen, and nothing else: what comes next has the pause and what is under this.
+ local function putAway()
++	endAsk(nil)
+ 	state.open = false
+ 	gui.Enabled = false
+ 	GamepadFocus.release(entries[1] and entries[1].button)
+@@ -619,6 +786,25 @@
+ 	end
+ end
+ 
++-- An entry of the list, pressed. LEAVE MATCH asks first, and any other one is an answer to that as well.
++local function press(id: string)
++	if id == "Menu" and beginAsk() then
++		return
++	end
++	endAsk(nil)
++	activate(id)
++end
++
++--[[ B, BACKSPACE, or a press beside the list: one step back, out of the question or out of the list. ]]
++local function stepBack()
++	if ask.up then
++		UiSound.play(AudioConfig.UI.MenuBack)
++		endAsk("Menu")
++	else
++		PauseController:close()
++	end
++end
++
+ --[[ Looked at every frame there is something to look after. The panel the list led to can be
+      put away by its CLOSE, its key, B or whatever comes next, and each of those ends here.
+      And what ends it all does not say so to this file: the round over, a death, the main
+@@ -725,6 +911,9 @@
+ 	line.Size = UDim2.new(1, -LAYOUT.PanelPadding, 0, TEXT.Body)
+ 	line.Text = definition.line
+ 
++	if definition.id == "Menu" then
++		ask.row = button.Position.Y.Offset
++	end
+ 	entries[index] =
+ 		{ button = button, stroke = stroke, bar = bar, title = title, line = line, words = definition.line }
+ 
+@@ -739,7 +928,90 @@
+ 	end)
+ 	trove:connect(button.Activated, function()
+ 		UiSound.play(AudioConfig.UI.MenuConfirm)
+-		activate(definition.id)
++		press(definition.id)
++	end)
++end
++
++--[[ One of the two that LEAVE MATCH turns into. `from` and `share` are parts of the row's width. ]]
++local function buildAnswer(
++	name: string,
++	says: string,
++	line: string,
++	tone: Color3,
++	from: number,
++	share: number
++): any
++	local button = Widgets.button(panel, name)
++	button.Position = UDim2.new(from, if from > 0 then ENTRY_GAP * 0.5 else 0, 0, ask.row)
++	button.Size = UDim2.new(share, -ENTRY_GAP * 0.5, 0, ENTRY_HEIGHT)
++	-- Denser than the entries: behind these two is the hotbar, on a phone, and its words are not to be read in them.
++	button.BackgroundColor3 = COLOR.PanelRaised
++	button.BackgroundTransparency = ASK_FILL
++	button.Visible = false
++	local stroke = Widgets.edge(button, SHAPE.Row)
++	Widgets.stripe(button, "Bar", tone)
++
++	local title = Widgets.label(button, "Title", FONT.Heading, TEXT.Large, tone)
++	title.Position = UDim2.fromOffset(Widgets.StripeText, 4)
++	title.Size = UDim2.new(1, -LAYOUT.PanelPadding, 0, TEXT.Large + 2)
++	title.Text = says
++	local under = Widgets.label(button, "Line", FONT.Body, TEXT.Tiny, COLOR.TextDim)
++	under.Position = UDim2.fromOffset(Widgets.StripeText, TEXT.Large + 6)
++	under.Size = UDim2.new(1, -LAYOUT.PanelPadding, 0, TEXT.Body)
++	under.Text = line
++
++	Widgets.outlineHover(trove, button, stroke)
++	local lit = true
++	return {
++		button = button,
++		show = function(on: boolean)
++			if lit ~= on then
++				lit = on
++				title.TextTransparency = if on then 0 else 0.6
++			end
++		end,
++	}
++end
++
++--[[ What LEAVE MATCH asks: two answers in its own row, and over them, in the place of the two rows there, what it
++     costs. Everything is inside the list, so it is as tall as it was and fits wherever the list does. ]]
++local function buildAsk()
++	local step = ENTRY_HEIGHT + ENTRY_GAP
++	local card = Widgets.frame(panel, "Ask", COLOR.PanelRaised, ASK_FILL)
++	card.Position = UDim2.fromOffset(0, ask.row - step * 2)
++	card.Size = UDim2.new(1, 0, 0, step * 2 - ENTRY_GAP)
++	card.Visible = false
++	Widgets.edge(card, SHAPE.Row)
++
++	local head = Widgets.label(card, "Head", FONT.Heading, TEXT.Large, COLOR.TextPrimary)
++	head.Position = UDim2.fromOffset(Widgets.StripeText, 6)
++	head.Size = UDim2.new(1, -Widgets.StripeText * 2, 0, TEXT.Large + 4)
++	head.Text = "LEAVE THE MATCH?"
++	local words = Widgets.label(card, "Words", FONT.Body, TEXT.Small, COLOR.TextSecondary)
++	words.Position = UDim2.fromOffset(Widgets.StripeText, TEXT.Large + 14)
++	words.Size = UDim2.new(1, -Widgets.StripeText * 2, 1, -(TEXT.Large + 20))
++	words.TextWrapped = true
++	words.TextYAlignment = Enum.TextYAlignment.Top
++	ask.card, ask.words = card, words
++
++	ask.stay = buildAnswer("Stay", "STAY", "Back to the list.", COLOR.AccentBright, 0, PAUSE.StayShare)
++	ask.leave =
++		buildAnswer("Leave", "LEAVE", "To the menu.", COLOR.Danger, PAUSE.StayShare, 1 - PAUSE.StayShare)
++	trove:connect(ask.stay.button.Activated, function()
++		UiSound.play(AudioConfig.UI.MenuBack)
++		endAsk("Resume")
++	end)
++	trove:connect(ask.leave.button.InputBegan, function(input: InputObject)
++		local kind = input.UserInputType
++		if kind == Enum.UserInputType.Touch or kind == Enum.UserInputType.MouseButton1 then
++			ask.pressedAt = os.clock()
++		end
++	end)
++	trove:connect(ask.leave.button.Activated, function()
++		if leaveIsMeant() then
++			UiSound.play(AudioConfig.UI.MenuConfirm)
++			activate("Menu")
++		end
+ 	end)
+ end
+ 
+@@ -759,9 +1031,7 @@
+ 
+ 	local layer = ScaleLayer.new(gui, "Scaled")
+ 	local scrim = Widgets.scrim(layer, PANEL.Scrim)
+-	trove:connect(scrim.Activated, function()
+-		PauseController:close()
+-	end)
++	trove:connect(scrim.Activated, stepBack)
+ 
+ 	panel = Widgets.frame(layer, "Panel", COLOR.Background, 1)
+ 	--[[ Top-anchored, and placed by layoutStack below rather than pinned to the
+@@ -908,6 +1178,7 @@
+ 		row += if definition.side == "Right" then 0 else 1
+ 		buildEntry(index, definition, row)
+ 	end
++	buildAsk()
+ 
+ 	buildButton()
+ end
+@@ -964,7 +1235,7 @@
+      while the list is up. ]]
+ function PauseController:choose(id: string)
+ 	if state.open then
+-		activate(id)
++		press(id)
+ 	end
+ end
+ 
+@@ -1034,9 +1305,7 @@
+ 			PauseController:open()
+ 		end
+ 	end)
+-	trove:add(WayBack.on(gui, function()
+-		PauseController:close()
+-	end))
++	trove:add(WayBack.on(gui, stepBack))
+ 
+ 	--[[
+ 		The pad's view button, on RELEASE rather than on press.
+@@ -1098,6 +1367,7 @@
+ 	end)
+ 
+ 	trove:connect(RunService.Heartbeat, look)
++	trove:connect(RunService.Heartbeat, stepAsk)
+ 	--[[ And as soon as a panel it led to goes, so that nothing is drawn between the two.
+ 	     Deferred, because the panel is still in the middle of closing. ]]
+ 	for _, lead in LEADS do
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Round/LobbyService.lua two/leave/tree/src/server/Round/LobbyService.lua
+--- ground2/src/server/Round/LobbyService.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/leave/tree/src/server/Round/LobbyService.lua	2026-12-28 05:59:31.522344960 +0000
+@@ -948,6 +948,17 @@
+ 	return party ~= nil and #party.members > 1
+ end
+ 
++--[[ Whether START has been pressed for a party here and it has not left yet. MatchmakingService does not hurry a round
++     along under people who are on their way out of this server. ]]
++function LobbyService:isSending(): boolean
++	for _, party in parties do
++		if party.launchedAt and os.clock() - party.launchedAt < LAUNCH_PATIENCE then
++			return true
++		end
++	end
++	return next(moving) ~= nil
++end
++
+ -- ── moving people ───────────────────────────────────────────────────────────
+ 
+ --[[
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Round/MatchmakingService.lua two/leave/tree/src/server/Round/MatchmakingService.lua
+--- ground2/src/server/Round/MatchmakingService.lua	2026-12-28 05:43:49.038787654 +0000
++++ two/leave/tree/src/server/Round/MatchmakingService.lua	2026-12-28 05:59:31.523220265 +0000
+@@ -2267,6 +2267,31 @@
+ 	return if typeof(said) == "number" and said > now then said else now + MM.PostRoundDuration
+ end
+ 
++--[[ Whether there is nothing left that the countdown gives time for: the map has been voted for, the difficulty
++     too, and everybody on this server has picked, those in the menu included.
++
++     Never for people who are still coming or going. A party's own server fills up one loading screen at a time, and
++     its first round waits for all of them; a search may bring somebody any moment. And with one map to play there was
++     no vote at all, so nothing says that anybody is there.
++
++     isHeld is asked last. It opens the vote on the difficulty if that is due, and would close the one on the map. ]]
++local function nothingOpen(mode: string): boolean
++	local maps = Registry.find("MapVoteService")
++	if not maps or maps:isActive() or not maps:hasDecided() or #maps:getOptions() < 2 then
++		return false
++	end
++	if (IS_PRIVATE and not begunHere) or next(searching) ~= nil then
++		return false
++	end
++	for _, player in Players:GetPlayers() do
++		if desired[player] == nil or not booted[player] or arriving[player] or teleporting[player] then
++			return false
++		end
++	end
++	local parties = Registry.find("LobbyService")
++	return not (parties and parties:isSending()) and not isHeld(mode)
++end
++
+ --[[ The lobby clock. Held rather than ticked whenever starting would be wrong,
+      so there is exactly one moment a round can begin: the countdown reaching
+      zero with enough people to play it. ]]
+@@ -2307,6 +2332,12 @@
+ 		countdownEndsAt = math.min(countdownEndsAt, now + MM.LobbyCountdownWithFullServer)
+ 	end
+ 
++	-- Nor has one in which everything is settled. Only ever less than there was.
++	local rest = if #Players:GetPlayers() == 1 then MM.LobbyCountdownAlone else MM.LobbyCountdownDecided
++	if now + rest < countdownEndsAt and nothingOpen(mode) then
++		countdownEndsAt = now + rest
++	end
++
+ 	if now >= countdownEndsAt and not isHeld(mode) then
+ 		beginRound(mode)
+ 	end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/shared/Config/GameModeConfig.lua two/leave/tree/src/shared/Config/GameModeConfig.lua
+--- ground2/src/shared/Config/GameModeConfig.lua	2026-12-28 05:43:49.042603175 +0000
++++ two/leave/tree/src/shared/Config/GameModeConfig.lua	2026-12-28 05:59:31.521519413 +0000
+@@ -1106,6 +1106,11 @@
+ 	JoinInProgressUntilWave = 4,
+ 	LobbyCountdown = 20,
+ 	LobbyCountdownWithFullServer = 8,
++	--[[ What is left of it once nothing is open any more: the map and the difficulty are voted for, and everybody
++	     here has picked (MatchmakingService's nothingOpen). Alone there is nobody to wait for at all. Both only ever
++	     take time off. At LobbyCountdown they do nothing. ]]
++	LobbyCountdownDecided = 8,
++	LobbyCountdownAlone = 5,
+ 	--[[
+ 		The end of a round, in two acts.
+ 
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/shared/Config/UITheme.lua two/leave/tree/src/shared/Config/UITheme.lua
+--- ground2/src/shared/Config/UITheme.lua	2026-12-28 05:43:49.275116149 +0000
++++ two/leave/tree/src/shared/Config/UITheme.lua	2026-12-28 05:55:56.349611697 +0000
+@@ -736,6 +736,21 @@
+ 	HeightScale = 0.86,
+ })
+ 
++--[[
++	The pause list (UI/PauseController), and what LEAVE MATCH asks first.
++
++	AskWhenOut is for somebody who is out of lives in Classic or Campaign: the round still pays them if they
++	stay to its end, so leaving costs them what it costs anybody. Off, they go at the first press.
++]]
++UITheme.Pause = table.freeze({
++	AskBeforeLeaving = true, -- off: LEAVE MATCH leaves at once
++	AskWhenOut = true,
++	AskSeconds = 6, -- and nobody has answered: it is the list again
++	--[[ LEAVE comes up under the finger that asked, and takes no press that began before this. ]]
++	LeaveAfter = 0.35,
++	StayShare = 0.62, -- of the row: the middle of LEAVE MATCH, where it was pressed, is on STAY
++})
++
+ -- ── Crosshair ───────────────────────────────────────────────────────────────
+ -- Four ticks that open with the weapon's current cone of fire. The crosshair IS
+ -- the spread readout; a player should never have to be told their accuracy.
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenarios/hardness_vote.luau two/leave/tree/tests/rig/scenarios/hardness_vote.luau
+--- ground2/tests/rig/scenarios/hardness_vote.luau	2026-12-28 05:43:49.045874326 +0000
++++ two/leave/tree/tests/rig/scenarios/hardness_vote.luau	2026-12-28 06:00:04.013468640 +0000
+@@ -100,7 +100,7 @@
+ 			S.expect(not now.open and now.winner == "Devil", "the first press settles it")
+ 			S.expect(#now.votes == 1 and now.votes[1].id == "Devil" and now.votes[1].userId == a.userId, "and says whose it was")
+ 			W.start()
+-			S.expect(S.now() - from > 19 and S.now() - from < 22, "it started after %.1f s", S.now() - from)
++			S.expect(S.now() - from < 22, "it started after %.1f s", S.now() - from)
+ 			S.expect(S.attr("FL_Difficulty") == "Devil", "the round is %s", tostring(S.attr("FL_Difficulty")))
+ 			S.wait(20)
+ 			local late = S.join("Ben")
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenarios/leave_wait.luau two/leave/tree/tests/rig/scenarios/leave_wait.luau
+--- ground2/tests/rig/scenarios/leave_wait.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/leave/tree/tests/rig/scenarios/leave_wait.luau	2026-12-28 06:00:04.206987740 +0000
+@@ -0,0 +1,234 @@
++--[[
++	leave_wait — how long the next round is waited for (MatchmakingService's nothingOpen): shorter once everything is
++	voted for and everybody has picked, alone and with others, on a fresh server and after a round that was won or lost;
++	and never shorter while somebody has not picked, a vote is open, a party is on its way or somebody is searching.
++	What the clock says never goes up by itself. Each case has a server of its own, `case=<part of its name>` runs one.
++	On a copy of the tree with both numbers at 20 every case waits its twenty seconds.
++]]
++
++return {
++	seconds = 6000,
++	run = function(S)
++		local MM = S.lib("Config/GameModeConfig").Matchmaking
++		local on = MM.LobbyCountdownAlone < MM.LobbyCountdown
++		local only = S.opt("case", nil)
++		local first = true
++
++		local W = {}
++		function W.started()
++			local state = S.attr("FL_RoundState")
++			return state == "Starting" or state == "InProgress"
++		end
++		function W.ends()
++			return S.service("MatchmakingService"):getLobbyState().endsAt
++		end
++		function W.join(names)
++			local out = {}
++			for i, name in names do
++				out[i] = S.join(name)
++			end
++			S.till(function()
++				for _, c in out do
++					if not c.loaded then
++						return false
++					end
++				end
++				return true
++			end, 20, "everybody has loaded")
++			S.wait(1)
++			return out
++		end
++		function W.pick(all, mode)
++			for _, c in all do
++				c.fire("RequestMode", mode or "Classic")
++			end
++			S.till(function()
++				return (all[1].count.MapVoteStarted or 0) > 0
++			end, 5, "the vote for the map")
++			S.wait(0.5)
++		end
++		function W.map(all)
++			for _, c in all do
++				c.fire("CastMapVote", "Crossroads")
++			end
++		end
++		function W.open(c)
++			local last = c.last.DifficultyVoteState
++			return last ~= nil and last[1].open
++		end
++		-- Both votes, by everybody. Says when the last of it was over.
++		function W.votes(all)
++			W.map(all)
++			S.till(function()
++				return W.open(all[1])
++			end, 25, "the vote for the difficulty")
++			for _, c in all do
++				c.fire("CastDifficultyVote", "Medium")
++			end
++			S.till(function()
++				return not W.open(all[1])
++			end, 10, "it is over")
++			return S.now()
++		end
++		--[[ To the start of the round, and what the clock said on the way: once nothing is open it never goes up. ]]
++		function W.start(tag)
++			local from, last = S.now(), W.ends()
++			while not W.started() and S.now() - from < 90 do
++				S.wait(0.25)
++				local now = if W.started() then last else W.ends()
++				S.expect(now <= last + 0.3, "%s: the clock went up by %.1f s", tag, now - last)
++				last = now
++			end
++			S.expect(W.started(), "%s: the round starts", tag)
++			return S.now() - from
++		end
++		local function case(name, f)
++			if only and not string.find(name, only, 1, true) then
++				return
++			end
++			if not first then
++				S.restart()
++			end
++			first = false
++			S.log("== %s", name)
++			f()
++		end
++		local show = S.lib("Config/HardnessConfig").Vote.Show
++
++		case("alone", function()
++			local all = W.join({ "Ana" })
++			local from = S.now()
++			W.pick(all)
++			W.votes(all)
++			local took = W.start("alone")
++			S.log("%.1f s after the last vote, %.1f s after the pick", took, S.now() - from)
++			if on then
++				S.expect(math.abs(took - show - MM.LobbyCountdownAlone) < 1, "it is %.1f s", took)
++				S.expect(S.now() - from < 14, "and no twenty seconds: %.1f", S.now() - from)
++			else
++				S.expect(
++					math.abs(S.now() - from - 20) < 1.5,
++					"twenty seconds, as it was: %.1f",
++					S.now() - from
++				)
++			end
++		end)
++
++		case("two", function()
++			local all = W.join({ "Ana", "Ben" })
++			local from = S.now()
++			W.pick(all)
++			W.votes(all)
++			local took = W.start("two")
++			S.log("%.1f s after the last vote, %.1f s after the pick", took, S.now() - from)
++			S.expect(S.now() - from < 20.5 + show, "never later than before: %.1f", S.now() - from)
++			if on then
++				S.expect(took < MM.LobbyCountdownDecided + show + 1, "it is %.1f s", took)
++			end
++		end)
++
++		case("nobody votes", function()
++			local all = W.join({ "Ana", "Ben" })
++			W.pick(all, "Versus")
++			for _, c in all do
++				c.fire("RequestMode", "EveryMan")
++			end
++			local from = S.now()
++			local took = W.start("no votes")
++			S.expect(
++				took < 21,
++				"the open vote for the map does not make it longer: %.1f (%.1f)",
++				took,
++				S.now() - from
++			)
++			S.expect(took > 17, "nor is it cut short under it: %.1f", took)
++		end)
++
++		case("one has not picked", function()
++			local all = W.join({ "Ana", "Ben" })
++			local from = S.now()
++			W.pick({ all[1] })
++			W.votes({ all[1] })
++			W.start("the other reads the menu")
++			S.expect(S.now() - from > 18.5, "somebody in the menu keeps the time: %.1f s", S.now() - from)
++		end)
++
++		case("joins at second 6", function()
++			local all = W.join({ "Ana" })
++			W.pick(all)
++			W.votes(all)
++			S.wait(show + 1)
++			local before = W.ends()
++			local late = S.join("Ben")
++			S.wait(0.5)
++			S.expect(W.ends() <= before + 0.1, "somebody coming in does not make it longer")
++			W.start("a late one")
++			S.till(function()
++				return late.loaded
++			end, 20, "Ben has loaded")
++			late.fire("RequestMode", "Classic")
++			S.wait(6)
++			S.expect(late.player:GetAttribute("FL_LeftMatch") ~= true, "and he is in the round")
++		end)
++
++		case("a party on its way", function()
++			local all = W.join({ "Ana", "Ben" })
++			local lobbies = S.service("LobbyService")
++			local real = lobbies.isSending
++			lobbies.isSending = function()
++				return true
++			end
++			local from = S.now()
++			W.pick(all)
++			W.votes(all)
++			W.start("a party")
++			lobbies.isSending = real
++			S.expect(S.now() - from > 18.5, "it keeps its time: %.1f s", S.now() - from)
++			S.expect(lobbies:isSending() == false, "and with no party on its way it says no")
++		end)
++
++		for _, outcome in { "Victory", "TeamWipe" } do
++			for _, names in { { "Ana" }, { "Ana", "Ben" }, { "A", "B", "C", "D", "E", "F", "G", "H" } } do
++				case(string.format("after %s, %d", outcome, #names), function()
++					local all = W.join(names)
++					W.pick(all)
++					W.votes(all)
++					W.start("the first")
++					S.ready(all)
++					S.till(function()
++						return S.attr("FL_WavePhase") == "Active"
++					end, 120, "the first wave")
++					local maps = all[1].count.MapVoteStarted
++					local from = S.now()
++					S.service("RoundService"):endRound(outcome)
++					S.till(function()
++						return (all[1].count.MapVoteStarted or 0) > maps
++					end, 60, "the vote for the map")
++					local vote = S.now() - from
++					S.wait(1)
++					if outcome == "TeamWipe" then
++						S.till(function()
++							return S.attr("FL_RoundState") == "Lobby"
++						end, 60, "the lobby")
++						for _, c in all do
++							c.fire("RequestMode", "Classic")
++						end
++						S.wait(0.5)
++					end
++					if S.service("MapVoteService"):isActive() then
++						W.map(all)
++					end
++					S.till(function()
++						return W.open(all[1])
++					end, 40, "the vote for the difficulty")
++					for _, c in all do
++						c.fire("CastDifficultyVote", "Medium")
++					end
++					S.till(W.started, 90, "the next round")
++					S.log("the map vote after %.1f s, the next round after %.1f s", vote, S.now() - from)
++					S.expect(S.now() - from < 53, "never later than before: %.1f", S.now() - from)
++				end)
++			end
++		end
++	end,
++}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/leave_ask.luau two/leave/tree/tests/rig/scenes/leave_ask.luau
+--- ground2/tests/rig/scenes/leave_ask.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/leave/tree/tests/rig/scenes/leave_ask.luau	2026-12-28 06:00:04.158987737 +0000
+@@ -0,0 +1,232 @@
++--[[
++	leave_ask — LEAVE MATCH asks first: what it says in every kind of round and where it does not ask at all, a double
++	tap where the finger already was, the way out by B, BACKSPACE, a press beside it and by waiting, where a
++	controller lands, and that the round ending under it leaves nothing behind. On a copy of the
++	tree with UITheme.Pause.AskBeforeLeaving = false it looks whether everything is as it was.
++]]
++
++local Theme = require(moduleAt("shared/Config/UITheme"))
++local GA = Attributes.Game
++local Workspace = game:GetService("Workspace")
++local Players = game:GetService("Players")
++
++menu()
++round({ wave = 3, mates = 3 })
++
++local pause = Registry.find("PauseController")
++local gui = playerGui.FL_Pause
++local panel = gui:FindFirstChild("Panel", true)
++local function piece(name: string)
++	return panel:FindFirstChild(name)
++end
++local function left(): number
++	local count = 0
++	for _, each in sent do
++		count += if each.name == "LeaveMatch" then 1 else 0
++	end
++	return count
++end
++local function asked(): string?
++	return if piece("Ask").Visible then piece("Ask"):FindFirstChild("Words").Text else nil
++end
++local function whole(tag: string)
++	for _, name in { "HowTo", "Career", "Ranks", "Settings", "Menu" } do
++		expect(piece(name).Visible, "%s: %s is back in the list", tag, name)
++	end
++	expect(not piece("Stay").Visible and not piece("Leave").Visible, "%s: and the two answers are gone", tag)
++end
++local function open()
++	if not pause:isOpen() then
++		pause:open()
++		run(0.4)
++	end
++end
++local function onlyMe(on: boolean)
++	for _, other in Players:GetPlayers() do
++		if other ~= me then
++			other:SetAttribute(PA.State, if on then "Healthy" else "Dead")
++		end
++	end
++end
++
++if not Theme.Pause.AskBeforeLeaving then
++	open()
++	expect(
++		piece("Menu").Line.Text == "You drop out. The round goes on without you.",
++		"the line is the old one"
++	)
++	tap(piece("Menu"))
++	run(0.3)
++	expect(
++		left() == 1 and not pause:isOpen(),
++		"with the switch off it leaves at the first press (%d)",
++		left()
++	)
++	return
++end
++
++-- ── a team ──────────────────────────────────────────────────────────────────
++open()
++SHOT("list")
++tap(piece("Menu"))
++expect(left() == 0, "one press does not leave")
++expect(
++	asked()
++		== "THE OTHERS GO ON. YOU GET NO XP AND NO BONUS FOR THIS ROUND, AND CANNOT COME BACK IN.\nTHE MONEY FROM YOUR KILLS IS YOURS.",
++	"a team: '%s'",
++	tostring(asked())
++)
++run(0.5)
++SHOT("team")
++checkFingers(gui, "asked")
++checkGlass(gui, "asked")
++for _, each in spills(gui) do
++	expect(false, "'%s' runs over its box: %.0f in %.0f", each.object.Text, each.wide, each.room)
++end
++local GuiService = game:GetService("GuiService")
++if DEVICE.pad then
++	expect(GuiService.SelectedObject == piece("Stay"), "a controller stands on STAY")
++	key(Enum.KeyCode.ButtonB)
++elseif DEVICE.touch then
++	tap(piece("Stay"))
++else
++	key(Enum.KeyCode.Backspace)
++end
++run(0.2)
++expect(pause:isOpen() and asked() == nil and left() == 0, "one step back is the list")
++whole("back")
++
++-- ── twice in the same place, at once ────────────────────────────────────────
++for _, across in { 0.1, 0.5, 0.9 } do
++	local x, y, w, h = absolute(piece("Menu"))
++	if not DEVICE.pad then
++		for _ = 1, 2 do
++			input.down(x + w * across, y + h / 2)
++			run(0.05)
++			input.up()
++			run(0.06)
++		end
++		expect(left() == 0, "a double tap at %.1f of it does not leave", across)
++		-- On STAY it is the list again, on LEAVE nothing has happened yet.
++		if asked() then
++			expect(across > 0.6, "at %.1f the second one is STAY", across)
++			-- A press that began too early is not one, however late it ends.
++			pause:close()
++		end
++		open()
++	end
++end
++
++-- ── nobody answers ──────────────────────────────────────────────────────────
++tap(piece("Menu"))
++run(5.6)
++expect(asked() ~= nil, "it is still there after five and a half seconds")
++run(0.8)
++expect(asked() == nil and pause:isOpen() and left() == 0, "and after six the list is back")
++whole("waited")
++
++-- ── a press beside it, and another entry ────────────────────────────────────
++if not DEVICE.pad then
++	tap(piece("Menu"))
++	run(0.4)
++	local w, h = ui.viewport()
++	input.down(w * 0.04 + DEVICE.left, h * 0.6)
++	run(0.05)
++	input.up()
++	run(0.2)
++	expect(asked() == nil and pause:isOpen() and left() == 0, "a press beside it is one step back")
++	tap(piece("Menu"))
++	run(0.4)
++	tap(piece("Resume"))
++	run(0.3)
++	expect(not pause:isOpen() and left() == 0, "RESUME is still RESUME")
++	open()
++	whole("resumed")
++end
++
++-- ── what it says elsewhere ──────────────────────────────────────────────────
++local function says(tag: string, want: string?, line: string?)
++	open()
++	if line then
++		expect(piece("Menu").Line.Text == line, "%s: the line is '%s'", tag, piece("Menu").Line.Text)
++	end
++	local before = left()
++	tap(piece("Menu"))
++	run(0.1)
++	expect(asked() == want, "%s: '%s'", tag, tostring(asked()))
++	if want then
++		expect(left() == before, "%s: nobody has left", tag)
++		pause:close()
++	else
++		expect(left() == before + 1, "%s: it left at once", tag)
++		Registry.find("MainMenuController"):close()
++	end
++	run(0.4)
++	return want
++end
++local MONEY = "\nTHE MONEY FROM YOUR KILLS IS YOURS."
++pause:close()
++onlyMe(false)
++says("alone", "THE ROUND ENDS. NO XP AND NO BONUS FOR IT." .. MONEY, "The round ends with you.")
++onlyMe(true)
++me:SetAttribute(PA.State, "Dead")
++me:SetAttribute(PA.Eliminated, true)
++says("out for good", "THE OTHERS GO ON. YOU GET NO XP AND NO BONUS FOR THIS ROUND." .. MONEY)
++me:SetAttribute(PA.Eliminated, false)
++me:SetAttribute(PA.State, "Healthy")
++
++Workspace:SetAttribute(GA.Mode, "Versus")
++me:SetAttribute(PA.VersusRole, "Survivor")
++says("versus", "THE OTHERS GO ON. YOU GET NO XP AND NO BONUS FOR THIS ROUND." .. MONEY)
++me:SetAttribute(PA.VersusRole, "Infected")
++me:SetAttribute(PA.State, "Spectating")
++says("versus, a zombie", "THE OTHERS GO ON. YOU GET NO XP AND NO BONUS FOR THIS ROUND." .. MONEY)
++me:SetAttribute(PA.VersusRole, nil)
++me:SetAttribute(PA.State, "Healthy")
++
++Workspace:SetAttribute(GA.Mode, "EveryMan")
++Workspace:SetAttribute(GA.RivalsOpen, true)
++Workspace:SetAttribute(GA.RivalsLeft, 4)
++says(
++	"every man",
++	"THE OTHERS GO ON. YOU GET NO XP AND NO BONUS FOR THIS ROUND, AND CANNOT COME BACK IN." .. MONEY
++)
++Workspace:SetAttribute(GA.RivalsLeft, 2)
++says(
++	"the last two",
++	"THE ONE WHO STAYS WINS. YOU GET NO XP AND NO BONUS FOR THIS ROUND, AND CANNOT COME BACK IN." .. MONEY
++)
++
++-- ── the round ends under it ─────────────────────────────────────────────────
++Workspace:SetAttribute(GA.Mode, "Classic")
++open()
++tap(piece("Menu"))
++run(0.5)
++Workspace:SetAttribute(GA.RoundState, "TeamWipe")
++run(0.3)
++expect(not pause:isOpen() and asked() == nil and left() == 0, "the round over puts it all away")
++Workspace:SetAttribute(GA.RoundState, "InProgress")
++run(0.5)
++
++-- ── and LEAVE leaves ────────────────────────────────────────────────────────
++me:SetAttribute(PA.State, "Healthy")
++open()
++tap(piece("Menu"))
++run(0.5)
++if DEVICE.pad then
++	key(Enum.KeyCode.DPadRight)
++	expect(GuiService.SelectedObject == piece("Leave"), "right of STAY is LEAVE")
++end
++tap(piece("Leave"))
++run(0.6)
++expect(left() == 1, "LEAVE leaves (%d)", left())
++expect(not pause:isOpen(), "the list is gone")
++expect(Registry.find("MainMenuController"):isOpen(), "and the menu is there")
++
++-- ── where it costs nothing ──────────────────────────────────────────────────
++Registry.find("MainMenuController"):close()
++run(0.5)
++Workspace:SetAttribute(GA.RoundState, "Starting")
++me:SetAttribute(PA.Health, 100)
++run(0.3)
++says("before the first wave", nil)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/leave_infected_now.luau two/leave/tree/tests/rig/scenes/leave_infected_now.luau
+--- ground2/tests/rig/scenes/leave_infected_now.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/leave/tree/tests/rig/scenes/leave_infected_now.luau	2026-12-28 05:53:48.666344687 +0000
+@@ -0,0 +1,22 @@
++-- What a zombie player of VERSUS has on the glass.
++menu()
++local Attributes = kit and kit.Attributes or Attributes
++local GA, LA = Attributes.Game, Attributes.Loadout
++local Workspace = game:GetService("Workspace")
++round({ wave = 3, mode = "Versus", mates = 5 })
++for name, value in { [LA.PrimaryId]="", [LA.SecondaryId]="", [LA.MeleeId]="", [LA.ActiveSlot]="" } do me:SetAttribute(name, value) end
++me:SetAttribute(PA.State, "Spectating")
++me:SetAttribute(PA.VersusRole, "Infected")
++hear("VersusTeamChanged", { player = me, team = "Infected", side = "B" })
++hear("InfectedSpawnOptions", { kinds = {"Hunter","Jockey","Charger","Tank"}, respawnAt = Workspace:GetServerTimeNow() + 4, teammates = {} })
++run(2)
++SHOT("ghost")
++local folder = Workspace:FindFirstChild("Infected") or newInstance("Folder", "Infected", Workspace)
++local body = newInstance("Model", "Charger", nil)
++P.part("HumanoidRootPart", V(2,2,1), V(0,3,0), body)
++body:SetAttribute("FL_Health", 420) body:SetAttribute("FL_MaxHealth", 600) body:SetAttribute("FL_Controller", me.UserId)
++body.Parent = folder
++hear("VersusTeamChanged", { player = me, team = "Infected", side = "B", kind = "Charger", model = body })
++run(2)
++SHOT("body")
++for _, s in playerGui:GetChildren() do if s:IsA("ScreenGui") and s.Enabled then print(s.Name) end end

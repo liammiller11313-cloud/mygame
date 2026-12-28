@@ -1,0 +1,727 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/NameCard.lua two/little/tree/src/client/UI/NameCard.lua
+--- ground2/src/client/UI/NameCard.lua	2026-12-28 05:43:49.170212643 +0000
++++ two/little/tree/src/client/UI/NameCard.lua	2026-12-28 05:58:23.637493196 +0000
+@@ -8,9 +8,9 @@
+ 		card:live(false)                           -- its screen is not looked at: nothing on it moves
+ 		card:destroy()
+ 
+-	Thirteen of them: the plain one everybody has, and the twelve of Shared/Config/LookConfig, which says what each
+-	costs or how it is earned. What each LOOKS like is here and nowhere else. The player list, the inventory and
+-	whatever comes after them ask for a card and never draw one.
++	Seventeen of them: the plain one everybody has, and the sixteen of Shared/Config/LookConfig, which says what each
++	costs, how it is earned, or that it lies under a lamp of THE LONG NIGHT. What each LOOKS like is here and nowhere
++	else. The player list, the inventory and whatever comes after them ask for a card and never draw one.
+ 
+ 	── NO PICTURES ─────────────────────────────────────────────────────────────
+ 	Every card is frames, lines and gradients. Nothing has to be uploaded, nothing can come late or be taken down by
+@@ -284,7 +284,7 @@
+ end
+ 
+ -- Small print, which goes sooner still.
+-function Kit:printed(label: TextLabel): TextLabel
++function Kit:printed(label: any): any
+ 	table.insert(self.print, label)
+ 	return label
+ end
+@@ -1231,6 +1231,395 @@
+ 	end,
+ }
+ 
++-- ── the four of THE LONG NIGHT ──────────────────────────────────────────────
++
++--[[ A drop that has run down a pane: the wet line it left, the drop at the end of it, and the light in that. ]]
++local function ran(kit: any, x: number, from: number, to: number, w: number)
++	local trail = kit:box(x - w * 0.3, from, w * 0.6, to - from, rgb(168, 198, 232))
++	kit:blend(trail, 90, { { 0, WHITE, 1 }, { 0.35, WHITE, 0.88 }, { 1, WHITE, 0.62 } })
++	local drop = kit:box(x - w / 2, to - w * 0.5, w, w * 1.45, WHITE, 0, w)
++	kit:blend(
++		drop,
++		90,
++		{ { 0, rgb(70, 98, 138), 0.25 }, { 0.55, rgb(120, 154, 194), 0.1 }, { 1, rgb(226, 240, 255) } }
++	)
++end
++
++--[[ RAINY WINDOW. Looked out of at night, from a room with the light off: rain on the panes, some of it running, and far
++     behind it, soft with the wet, one house where somebody is up. ]]
++DESIGNS.CardRainyWindow = {
++	face = OSWALD,
++	ground = rgb(30, 45, 74),
++	ink = rgb(228, 238, 250),
++	count = rgb(255, 208, 134),
++	wordInk = rgb(178, 196, 222),
++	halo = { color = rgb(8, 14, 30), weight = 1.4, clear = 0.4 },
++	name = place(20, 9, 214, 42, 35, LEFT),
++	number = place(256, 27, 50, 32, 30),
++	word = place(256, 13, 50, 15, 14),
++	narrow = { name = place(16, 9, 222, 58, 46, LEFT), number = place(253, 13, 56, 50, 40) },
++	draw = function(kit)
++		local frame = kit:box(0, 0, 320, 80, WHITE, 0, 6)
++		kit:blend(frame, 90, { { 0, rgb(52, 44, 40) }, { 0.86, rgb(38, 32, 30) }, { 1, rgb(24, 20, 20) } })
++		kit:edge(frame, rgb(18, 15, 15), 1.2)
++		-- Two panes, with the bar of the sash between them.
++		local night = {
++			{ 0, rgb(14, 22, 44) },
++			{ 0.55, rgb(26, 42, 72) },
++			{ 1, rgb(46, 66, 96) },
++		}
++		kit:blend(kit:box(7, 5, 236, 66, WHITE, 0, 2), 90, night)
++		kit:blend(kit:box(251, 5, 62, 66, WHITE, 0, 2), 90, night)
++		kit:details(function()
++			kit:pane(7, 5, 236, 66, function()
++				-- The street out there. The nearer a light is, the larger the wet makes it.
++				kit:disc(116, 58, 15, rgb(120, 170, 214), 0.86)
++				kit:disc(137, 54, 9, rgb(236, 120, 92), 0.78)
++				kit:disc(70, 60, 21, rgb(255, 196, 116), 0.88)
++				kit:disc(70, 60, 11, rgb(255, 210, 140), 0.76)
++				-- The house, and who is up in it.
++				local dark = rgb(15, 21, 38)
++				kit:box(166, 47, 44, 26, dark, 0.1)
++				kit:half(162, 34, 13.5, 225, dark, 0.1)
++				kit:box(175, 34, 26, 13.5, dark, 0.1)
++				kit:half(200.5, 34, 13.5, 315, dark, 0.1)
++				kit:box(196, 28, 5, 9, dark, 0.1)
++				kit:disc(180, 57, 42, rgb(255, 180, 86), 0.84)
++				kit:disc(180, 57, 26, rgb(255, 190, 98), 0.72)
++				kit:box(174, 51, 12, 13, rgb(255, 214, 134), 0, 1.5)
++				kit:box(179.4, 51, 1.2, 13, rgb(120, 74, 40), 0.35)
++				kit:box(174, 56.6, 12, 1.1, rgb(120, 74, 40), 0.35)
++				-- The wet on the inside, from the sill up.
++				local mist = kit:box(7, 40, 236, 31, rgb(180, 204, 232))
++				kit:blend(mist, 90, { { 0, WHITE, 1 }, { 1, WHITE, 0.82 } })
++				ran(kit, 38, 5, 57, 4.4)
++				ran(kit, 96, 16, 46, 3.6)
++				ran(kit, 152, 5, 60, 4.6)
++				ran(kit, 222, 8, 44, 4.2)
++			end)
++			-- What has not run yet.
++			for _, bead in
++				{
++					{ 26, 62, 3 },
++					{ 54, 54, 2.4 },
++					{ 86, 63, 2.8 },
++					{ 126, 63, 2.6 },
++					{ 206, 12, 2.6 },
++					{ 233, 57, 3.2 },
++					{ 257, 60, 2.8 },
++					{ 306, 13, 2.8 },
++				}
++			do
++				kit:disc(bead[1], bead[2], bead[3], rgb(196, 218, 244), 0.25)
++			end
++			ran(kit, 304, 24, 58, 3.6)
++			-- The light of the sky across the glass.
++			local shine = kit:box(7, 5, 306, 66, WHITE)
++			kit:blend(shine, 28, {
++				{ 0, WHITE, 1 },
++				{ 0.36, WHITE, 1 },
++				{ 0.37, WHITE, 0.94 },
++				{ 0.46, WHITE, 0.96 },
++				{ 0.47, WHITE, 1 },
++				{ 1, WHITE, 1 },
++			})
++		end)
++		-- The bar and the sill, with a little of the night on their edges.
++		kit:box(243, 5, 8, 66, rgb(46, 39, 36))
++		kit:box(243, 5, 1, 66, rgb(112, 122, 142), 0.4)
++		kit:box(3, 71, 314, 2, rgb(96, 88, 88), 0.2)
++	end,
++}
++
++--[[ LAST BUS. A ticket for the night line: green paper, the bus and its number down the left, the hours along the foot,
++     and a hole at the one it was good for. ]]
++DESIGNS.CardLastBus = {
++	face = OSWALD_BOLD,
++	ground = rgb(206, 220, 194),
++	ink = rgb(20, 52, 58),
++	count = rgb(168, 44, 26),
++	wordInk = rgb(20, 52, 58),
++	name = place(68, 18, 170, 38, 32, LEFT),
++	number = place(253, 24, 50, 32, 31),
++	word = place(253, 9, 50, 15, 13),
++	narrow = { name = place(28, 10, 208, 58, 46, LEFT), number = place(248, 13, 60, 52, 40) },
++	draw = function(kit)
++		local teal, pale = rgb(24, 62, 68), rgb(214, 228, 202)
++		-- Torn off the machine at the right: a row of teeth.
++		for index = 0, 7 do
++			local tooth = kit:box(309.5, 1.5 + index * 10, 7, 7, rgb(202, 216, 190))
++			tooth.Rotation = 45
++		end
++		local paper = kit:box(0, 0, 314, 80, WHITE)
++		kit:blend(paper, 90, {
++			{ 0, rgb(224, 236, 212) },
++			{ 0.12, pale },
++			{ 0.86, rgb(200, 215, 187) },
++			{ 1, rgb(176, 192, 164) },
++		})
++		local band = if kit.narrow then 18 else 56
++		local side = kit:box(0, 0, band, 80, WHITE)
++		kit:blend(side, 90, { { 0, rgb(34, 78, 84) }, { 1, rgb(18, 48, 54) } })
++		kit:details(function()
++			-- The bus, as one sees it come: its sign, its glass, its lights.
++			local amber = rgb(255, 196, 92)
++			for _, x in { 17, 32 } do
++				kit:box(x, 34, 6, 6, rgb(8, 20, 24), 0, 1.5)
++			end
++			kit:box(13, 8, 29, 28, pale, 0, 4)
++			kit:box(18, 10.5, 19, 4.5, amber, 0, 1)
++			kit:box(15.5, 17, 24, 10.5, teal, 0, 1.5)
++			kit:box(27, 17, 1.2, 10.5, pale)
++			for _, x in { 18.5, 36.5 } do
++				kit:disc(x, 31.5, 8, amber, 0.62)
++				kit:disc(x, 31.5, 4, amber)
++			end
++			kit:words("LINE", 0, 39, 56, 11, 9.5, OSWALD, pale)
++			kit:words("30", 0, 47, 56, 30, 27, OSWALD_BOLD, WHITE)
++			-- Where the driver tears it.
++			local tears = kit:box(55.8, 0, 1.6, 80, WHITE)
++			kit:blend(tears, 90, {
++				{ 0, teal },
++				{ 0.1, teal },
++				{ 0.101, teal, 1 },
++				{ 0.2, teal, 1 },
++				{ 0.201, teal },
++				{ 0.3, teal },
++				{ 0.301, teal, 1 },
++				{ 0.4, teal, 1 },
++				{ 0.401, teal },
++				{ 0.5, teal },
++				{ 0.501, teal, 1 },
++				{ 0.6, teal, 1 },
++				{ 0.601, teal },
++				{ 0.7, teal },
++				{ 0.701, teal, 1 },
++				{ 0.8, teal, 1 },
++				{ 0.801, teal },
++				{ 1, teal },
++			})
++			kit:words("ONE WAY", 68, 6, 60, 14, 12.5, OSWALD_BOLD, rgb(168, 44, 26), LEFT)
++			kit:printed(
++				kit:words(
++					"LAST BUS   12:30 AM",
++					128,
++					6,
++					110,
++					14,
++					9.5,
++					OSWALD,
++					teal,
++					Enum.TextXAlignment.Right
++				)
++			)
++			kit:box(68, 57, 170, 1, teal, 0.35)
++			-- The hours it runs, and the one that was punched.
++			for index, hour in { "8", "9", "10", "11", "12", "1", "2", "3" } do
++				local x = 68 + (index - 1) * 21.25
++				if index > 1 then
++					kit:box(x, 58, 0.8, 16, teal, 0.6)
++				end
++				kit:printed(kit:words(hour, x, 59, 21.25, 14, 10.5, OSWALD, teal))
++			end
++			kit:box(68, 74, 170, 1, teal, 0.35)
++			local hole = kit:disc(163.6, 66, 13, rgb(22, 20, 16))
++			kit:edge(hole, rgb(244, 250, 236), 0.9, 0.25)
++			-- The stub with the level, in a line of its own.
++			local stub = kit:box(249, 7, 58, 66, WHITE, 1, 3)
++			kit:edge(stub, teal, 1.2, 0.25)
++			kit:printed(kit:words("KEEP THIS TICKET", 250, 59, 56, 11, 8.4, OSWALD, teal))
++			-- It was folded once, in a pocket.
++			local fold = kit:box(186, 0, 14, 80, WHITE)
++			kit:blend(fold, 0, {
++				{ 0, teal, 1 },
++				{ 0.48, teal, 0.86 },
++				{ 0.52, WHITE, 0.66 },
++				{ 1, WHITE, 1 },
++			})
++		end)
++	end,
++}
++
++--[[ ALL NIGHT DINER. A red sign over a door, bulbs along the top of it, the floor of the place along the foot, and the
++     level served on a plate. ]]
++DESIGNS.CardDiner = {
++	face = OSWALD_BOLD,
++	ground = rgb(168, 30, 28),
++	ink = rgb(255, 240, 208),
++	shadow = { color = rgb(74, 6, 10), x = 1.4, y = 1.8, clear = 0.1 },
++	count = rgb(150, 24, 24),
++	wordInk = rgb(120, 84, 62),
++	name = place(16, 19, 206, 40, 34, LEFT),
++	number = place(249, 32, 46, 26, 25),
++	word = place(249, 20, 46, 12, 10.5),
++	narrow = { name = place(14, 10, 222, 56, 46, LEFT), number = place(247, 16, 54, 46, 36) },
++	draw = function(kit)
++		local cream = rgb(248, 232, 198)
++		local sign = kit:box(0, 0, 320, 80, WHITE, 0, 9)
++		kit:blend(sign, 90, {
++			{ 0, rgb(206, 48, 40) },
++			{ 0.2, rgb(182, 34, 32) },
++			{ 0.72, rgb(150, 22, 24) },
++			{ 1, rgb(104, 10, 16) },
++		})
++		kit:edge(sign, rgb(70, 8, 12), 1.4)
++		local trim = kit:box(3, 3, 314, 74, WHITE, 1, 7)
++		kit:edge(trim, cream, 1.6, 0.05)
++		kit:details(function()
++			-- Two rows of tiles. Each is drawn by the steps of a gradient, ten tiles to a box.
++			for row = 0, 1 do
++				for part = 0, 1 do
++					local stops = {}
++					for index = 0, 9 do
++						local tile = if (index + row) % 2 == 0 then rgb(26, 18, 18) else cream
++						table.insert(stops, { if index == 0 then 0 else index / 10 + 0.001, tile })
++						table.insert(stops, { if index == 9 then 1 else (index + 1) / 10 - 0.001, tile })
++					end
++					kit:blend(kit:box(10 + part * 120, 62 + row * 6, 120.2, 6.1, WHITE), 0, stops)
++				end
++			end
++			-- The bulbs, and the light they throw on the sign. One has been out for a year.
++			local lit = kit:box(4, 4, 312, 22, rgb(255, 190, 90), 0, 6)
++			kit:blend(lit, 90, { { 0, WHITE, 0.56 }, { 1, WHITE, 1 } })
++			for index = 0, 7 do
++				local dead = index == 5
++				local glass = if dead then rgb(96, 58, 48) else rgb(255, 244, 206)
++				local bulb = kit:disc(17 + index * 17.6, 11, 6.4, glass)
++				kit:edge(
++					bulb,
++					if dead then rgb(60, 20, 18) else rgb(255, 178, 70),
++					2,
++					if dead then 0.3 else 0.45
++				)
++			end
++			kit:box(10, 58.4, 226, 1, cream, 0.45)
++		end)
++		-- The plate.
++		local across = if kit.narrow then 70 else 64
++		kit:disc(272, 41.6, across, rgb(60, 4, 8), 0.45)
++		local plate = kit:disc(272, 40, across, rgb(250, 244, 230))
++		kit:edge(plate, rgb(206, 190, 160), 1)
++		kit:details(function()
++			local ring = kit:disc(272, 40, 50, rgb(255, 251, 242))
++			kit:edge(ring, rgb(190, 44, 36), 1.3, 0.25)
++			-- What lies beside it.
++			local steel = rgb(214, 218, 220)
++			for _, x in { 229.4, 232, 234.6 } do
++				kit:box(x, 26, 1.2, 9, steel)
++			end
++			kit:box(229.4, 33.6, 6.4, 4, steel, 0, 2)
++			kit:box(231.6, 36, 2, 21, steel, 0, 1)
++			kit:box(308.6, 24, 3.6, 17, steel, 0, 1.6)
++			kit:box(309.4, 39, 2, 18, rgb(170, 176, 180), 0, 1)
++			-- And a small sign of its own beside the bulbs, in glass.
++			local tube = kit:printed(kit:box(156, 5.4, 70, 12.4, rgb(22, 12, 20), 0, 3))
++			kit:edge(tube, rgb(120, 236, 218), 1.1)
++			kit:printed(kit:words("OPEN ALL NIGHT", 156, 5.4, 70, 12.4, 9.5, OSWALD, rgb(190, 252, 240)))
++		end)
++	end,
++}
++
++--[[ THE LONG NIGHT. The street itself: five lamps down the length of it, and the last one is lit. Whatever walks there
++     keeps out of the light, and Wally sits in it. ]]
++DESIGNS.CardLongNight = {
++	face = OSWALD,
++	ground = rgb(30, 28, 50),
++	ink = rgb(255, 230, 184),
++	count = rgb(255, 222, 150),
++	wordInk = rgb(255, 234, 192),
++	halo = { color = rgb(6, 6, 16), weight = 1.4, clear = 0.3 },
++	name = place(16, 7, 214, 42, 36, LEFT),
++	number = place(245, 27, 50, 31, 30),
++	word = place(245, 15, 50, 13, 12.5),
++	narrow = { name = place(14, 9, 220, 58, 46, LEFT), number = place(244, 14, 58, 48, 40) },
++	draw = function(kit)
++		local sky = kit:box(0, 0, 320, 80, WHITE, 0, 9)
++		kit:blend(sky, 90, {
++			{ 0, rgb(9, 10, 24) },
++			{ 0.5, rgb(24, 24, 46) },
++			{ 0.62, rgb(38, 36, 62) },
++			{ 0.85, rgb(82, 66, 88) },
++			{ 1, rgb(22, 18, 26) },
++		})
++		kit:edge(sky, rgb(196, 134, 62), 1.4, 0.25)
++		local amber = rgb(255, 190, 96)
++		kit:details(function()
++			for _, star in { { 12, 9 }, { 58, 6 }, { 112, 9 }, { 164, 5 }, { 214, 12 }, { 34, 20 } } do
++				kit:box(star[1], star[2], 1.2, 1.2, rgb(214, 220, 250), 0.25)
++			end
++			-- Houses with nobody in them any more: { left, top, width }.
++			local house = rgb(24, 22, 38)
++			for _, row in
++				{
++					{ 3, 52, 26 },
++					{ 29, 57, 22 },
++					{ 51, 49, 20 },
++					{ 71, 55, 32 },
++					{ 103, 51, 18 },
++					{ 121, 56, 30 },
++					{ 151, 50, 24 },
++					{ 175, 55, 26 },
++					{ 201, 52, 22 },
++				}
++			do
++				kit:box(row[1], row[2], row[3], 69 - row[2], house)
++			end
++			kit:half(51, 39, 10, 225, house)
++			kit:half(61, 39, 10, 315, house)
++			-- But one.
++			kit:box(158, 55, 3, 4, rgb(210, 140, 70), 0.2)
++		end)
++		-- The street, wet.
++		local road = kit:box(1.5, 68, 317, 11, WHITE, 0, 5)
++		kit:blend(road, 0, {
++			{ 0, rgb(18, 17, 26) },
++			{ 0.6, rgb(28, 24, 32) },
++			{ 0.86, rgb(120, 84, 48) },
++			{ 1, rgb(52, 38, 34) },
++		})
++		-- The light: three panes of it, brightest down the middle, so that none has an edge.
++		for _, beam in { { 34, 0.62, 12 }, { 62, 0.72, 2 }, { 90, 0.8, 2 } } do
++			local pane = kit:box(270 - beam[1] / 2, beam[3], beam[1], 70 - beam[3], rgb(255, 196, 104))
++			kit:blend(pane, 0, { { 0, WHITE, 1 }, { 0.5, WHITE, beam[2] }, { 1, WHITE, 1 } })
++		end
++		kit:pane(250, 1, 40, 34, function()
++			kit:disc(270, 12, 30, amber, 0.84)
++		end)
++		kit:details(function()
++			kit:box(228, 69, 84, 6, rgb(255, 208, 126), 0.55, 3)
++			local iron = rgb(7, 7, 13)
++			-- Four that are out, coming nearer.
++			for _, lamp in { { 24, 17 }, { 78, 19 }, { 134, 21 }, { 194, 24 } } do
++				local x, tall = lamp[1], lamp[2]
++				kit:box(x, 71 - tall, 1.3, tall, iron)
++				kit:box(x, 71 - tall, 6, 1.2, iron)
++				kit:box(x + 3.5, 71.6 - tall, 5, 2.2, rgb(104, 106, 128), 0, 1)
++			end
++			-- What walks between them.
++			for _, x in { 52, 108 } do
++				kit:disc(x + 1.4, 57.8, 4.2, iron)
++				kit:box(x + 2, 57.2, 1.1, 1.1, rgb(236, 96, 60))
++				kit:box(x - 1, 59.6, 3.8, 7, iron)
++				kit:box(x + 1.6, 61, 4.4, 1.2, iron)
++				kit:box(x - 0.8, 66, 1.3, 5, iron)
++				kit:box(x + 1.6, 66, 1.3, 5, iron)
++			end
++			-- And who sits in the light.
++			local hide = rgb(120, 76, 48)
++			kit:box(231, 63, 13, 9.4, hide, 0, 4.4)
++			kit:disc(241, 62.4, 7.4, hide)
++			kit:box(241.6, 64.6, 1, 3.4, rgb(250, 240, 214))
++			kit:box(243.4, 64.6, 1, 3.4, rgb(250, 240, 214))
++		end)
++		-- The last lamp, over all of it.
++		local post = rgb(12, 11, 18)
++		kit:box(306, 8, 3, 64, post, 0, 1)
++		kit:box(272, 7, 37, 2.2, post, 0, 1)
++		kit:box(260, 6.6, 20, 4, post, 0, 1.6)
++		kit:box(262, 10, 16, 3, rgb(255, 244, 206), 0, 1.4)
++	end,
++}
++
+ -- ── one letter of the neon ──────────────────────────────────────────────────
+ 
+ local SAFE =
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/cards_names.luau two/little/tree/tests/rig/scenes/cards_names.luau
+--- ground2/tests/rig/scenes/cards_names.luau	2026-12-28 05:43:49.186513888 +0000
++++ two/little/tree/tests/rig/scenes/cards_names.luau	2026-12-28 05:56:12.434973963 +0000
+@@ -1,5 +1,5 @@
+ --[[
+-	cards_names — the thirteen name cards at 90, 180, 300 and 500, with a short and a long name, in every color: the name
++	cards_names — the seventeen name cards at 90, 180, 300 and 500, with a short and a long name, in every color: the name
+ 	stands on one line inside its place and can be read, and so does the level.
+ 
+ 	    sheet=1   the owner's picture: all of them at 500, 1600 wide (scenes are run on pc1080)
+@@ -18,7 +18,7 @@
+ for _, look in Look.byKind("Card") do
+ 	table.insert(ids, look.id)
+ end
+-expect(#ids == 13, "there are thirteen cards (%d)", #ids)
++expect(#ids == 17, "there are seventeen cards (%d)", #ids)
+ local colors = { false }
+ for _, look in Look.byKind("Color") do
+ 	table.insert(colors, look.color)
+@@ -44,7 +44,12 @@
+ 		for turn, color in colors do
+ 			for _, name in { SHORT, LONG, WIDEST } do
+ 				local card = NameCard.new(back, width)
+-				card:show({ name = name, level = ({ 1, 47, 100 })[turn % 3 + 1], card = id, color = color or nil })
++				card:show({
++					name = name,
++					level = ({ 1, 47, 100 })[turn % 3 + 1],
++					card = id,
++					color = color or nil,
++				})
+ 				card.root.Visible = false
+ 				table.insert(shown, { card = card, id = id, name = name, color = turn })
+ 			end
+@@ -57,7 +62,15 @@
+ 			local object, set, box = item.object, item.set, item.item.box
+ 			if object.Name == "Name" or object.Name == "Level" then
+ 				expect(#set.lines == 1, "%s at %d: '%s' stands on %d lines", id, width, item.text, #set.lines)
+-				expect(set.width <= box.inW + 0.5, "%s at %d: '%s' is %.1f wide in %.1f", id, width, item.text, set.width, box.inW)
++				expect(
++					set.width <= box.inW + 0.5,
++					"%s at %d: '%s' is %.1f wide in %.1f",
++					id,
++					width,
++					item.text,
++					set.width,
++					box.inW
++				)
+ 			end
+ 		end
+ 		for _, each in shown do
+@@ -91,21 +104,53 @@
+ 	card:show({ name = "Marcus", level = 9, card = "NoSuchCard" })
+ 	expect(card.drawn == "Plain", "a card nobody knows is the plain one")
+ 	expect(#card.root:GetChildren() == 1, "one face on a card (%d)", #card.root:GetChildren())
+-	card:show({ name = "<b>&\"x", level = 9, card = "CardNeon" })
++	card:show({ name = '<b>&"x', level = 9, card = "CardNeon" })
+ 	run(0.1)
+ 	card:destroy()
+ end
+ 
+-local NAMES = { "Marcus", "Zoe", "xX_SurvivorKing_99Xx", "NightOwl", "LampLighter", "Francis_the_Second", "Rochelle", "TheLastBulb", "Bill", "Ellis", "BaconHair2014", "Mia_Plays", "Tester" }
+-local LEVELS = { 1, 12, 47, 23, 61, 35, 26, 58, 9, 72, 84, 100, 33 }
++local NAMES = {
++	"Marcus",
++	"Zoe",
++	"xX_SurvivorKing_99Xx",
++	"NightOwl",
++	"LampLighter",
++	"Francis_the_Second",
++	"Rochelle",
++	"TheLastBulb",
++	"Bill",
++	"Ellis",
++	"BaconHair2014",
++	"Mia_Plays",
++	"Tester",
++	"Harper",
++	"Nightshift_Nora",
++	"Otis",
++	"LastOneAwake",
++}
++local LEVELS = { 1, 12, 47, 23, 61, 35, 26, 58, 9, 72, 84, 100, 33, 18, 41, 7, 66 }
+ if CFG.extra.sheet then
+-	setDevice({ w = 1600, h = 812, left = 0, top = 0, right = 0, bottom = 0, touch = false, pad = false, mouse = true, keyboard = true, topbar = 58, dsf = 1 })
++	setDevice({
++		w = 1600,
++		h = 960,
++		left = 0,
++		top = 0,
++		right = 0,
++		bottom = 0,
++		touch = false,
++		pad = false,
++		mouse = true,
++		keyboard = true,
++		topbar = 58,
++		dsf = 1,
++	})
+ 	run(0.3)
+ 	for at, id in ids do
+-		local last = at == #ids
+ 		local column, line = (at - 1) % 3, (at - 1) // 3
++		-- The last line is not a full one, and stands in the middle.
++		local short = if line == (#ids - 1) // 3 then 2 - (#ids - 1) % 3 else 0
+ 		local card = NameCard.new(back, 500)
+-		card.root.Position = UDim2.fromOffset(if last then 550 else 25 + column * 525, 24 + line * 156)
++		card.root.Position = UDim2.fromOffset(25 + column * 525 + short * 262, 24 + line * 156)
+ 		card:show({ name = NAMES[at], level = LEVELS[at], card = id })
+ 		local caption = newInstance("TextLabel", "Caption", back)
+ 		caption.BackgroundTransparency = 1
+@@ -119,6 +164,21 @@
+ 	run(0.4)
+ 	SHOT("sheet")
+ else
++	setDevice({
++		w = 1920,
++		h = 1390,
++		left = 0,
++		top = 0,
++		right = 0,
++		bottom = 0,
++		touch = false,
++		pad = false,
++		mouse = true,
++		keyboard = true,
++		topbar = 58,
++		dsf = 1,
++	})
++	run(0.3)
+ 	local y = 14
+ 	for at, id in ids do
+ 		local x = 14
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/little_cards.luau two/little/tree/tests/rig/scenes/little_cards.luau
+--- ground2/tests/rig/scenes/little_cards.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/little/tree/tests/rig/scenes/little_cards.luau	2026-12-28 05:57:24.713514766 +0000
+@@ -0,0 +1,125 @@
++--[[
++	little_cards — the four name cards of THE LONG NIGHT, looked at closely: at 500, 320, 160 and 90, with the longest and
++	the shortest name, in the palest and the darkest color anybody can wear, and beside three of the others.
++
++	    only=CardDiner    one card, at 1000 wide, to see what is wrong with it
++]]
++
++local NameCard = require(moduleAt("client/UI/NameCard"))
++local Look = require(moduleAt("shared/Config/LookConfig"))
++local screen = newInstance("ScreenGui", "Cards", playerGui)
++screen.IgnoreGuiInset = true
++screen.DisplayOrder = 500
++local back = newInstance("Frame", "Back", screen)
++back.Size = UDim2.fromScale(1, 1)
++back.BackgroundColor3 = Color3.fromRGB(30, 28, 24)
++
++local MINE = { "CardRainyWindow", "CardLastBus", "CardDiner", "CardLongNight" }
++local OTHERS = { "CardNeon", "CardNewMorning", "CardMovieTicket" }
++local LONG, SHORT = "xX_SurvivorKing_99Xx", "Zoe"
++
++local function light(c: Color3): number
++	return 0.2126 * c.R + 0.7152 * c.G + 0.0722 * c.B
++end
++local palest, darkest = nil, nil
++for _, look in Look.byKind("Color") do
++	if not palest or light(look.color) > light(palest.color) then
++		palest = look
++	end
++	if not darkest or light(look.color) < light(darkest.color) then
++		darkest = look
++	end
++end
++
++local function put(
++	id: string,
++	name: string,
++	level: number,
++	width: number,
++	x: number,
++	y: number,
++	color: Color3?
++)
++	local card = NameCard.new(back, width)
++	card.root.Position = UDim2.fromOffset(x, y)
++	card:show({ name = name, level = level, card = id, color = color })
++	return card
++end
++
++local function glass(w: number, h: number)
++	setDevice({
++		w = w,
++		h = h,
++		left = 0,
++		top = 0,
++		right = 0,
++		bottom = 0,
++		touch = false,
++		pad = false,
++		mouse = true,
++		keyboard = true,
++		topbar = 58,
++		dsf = 1,
++	})
++	run(0.3)
++end
++
++-- None of them is heavier than the neon sign, which is what a card may weigh.
++local function weight(id: string): number
++	local card = put(id, SHORT, 1, 320, 0, 0)
++	local count = #card.root:GetDescendants()
++	card:destroy()
++	return count
++end
++local most = weight("CardClinton")
++print(
++	"neon",
++	weight("CardNeon"),
++	"clinton",
++	most,
++	"crossroads",
++	weight("CardCrossroads"),
++	"zombieville",
++	weight("CardZombieville")
++)
++for _, id in MINE do
++	print(id, weight(id))
++	expect(weight(id) <= most, "%s has %d pieces and the fullest of the others has %d", id, weight(id), most)
++	-- A small card leaves the small drawings out, and says no word nobody could read.
++	local card = put(id, LONG, 47, 90, 0, 0)
++	run(0.1)
++	expect(card.word.Visible == false, "%s at 90 has no small word on it", id)
++	for _, thing in card.kit.fine do
++		expect(not thing.Visible, "%s at 90 leaves its small drawings out", id)
++	end
++	card:destroy()
++end
++
++if CFG.extra.only then
++	glass(1040, 350)
++	put(CFG.extra.only, CFG.extra.name or "Marcus", 24, 1000, 20, 70)
++	run(0.3)
++	SHOT("only")
++	return
++end
++
++glass(1640, 1190)
++for at, id in MINE do
++	local x, y = 20 + (at - 1) % 2 * 820, 66 + (at - 1) // 2 * 410
++	put(id, "Marcus", 24, 500, x, y)
++	put(id, LONG, 100, 320, x, y + 140)
++	put(id, SHORT, 7, 320, x + 340, y + 140, palest.color)
++	put(id, "NightOwl", 61, 320, x, y + 230, darkest.color)
++	put(id, "WWWWWWWWWWWWWWWWWWWW", 100, 320, x + 340, y + 230)
++	put(id, LONG, 47, 160, x, y + 322)
++	put(id, SHORT, 5, 160, x + 170, y + 322, palest.color)
++	put(id, LONG, 100, 90, x + 340, y + 322)
++	put(id, SHORT, 5, 90, x + 440, y + 322, darkest.color)
++	put(id, "Marcus", 24, 90, x + 540, y + 322)
++end
++for at, id in OTHERS do
++	put(id, "Marcus", 24, 500, 20 + (at - 1) * 530, 910)
++	put(id, LONG, 47, 320, 20 + (at - 1) * 530, 1050)
++end
++run(0.4)
++SHOT("close")
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/little_list.luau two/little/tree/tests/rig/scenes/little_list.luau
+--- ground2/tests/rig/scenes/little_list.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/little/tree/tests/rig/scenes/little_list.luau	2026-12-28 05:58:31.898360168 +0000
+@@ -0,0 +1,41 @@
++--[[
++	little_list — WHO IS HERE with eight people on the four cards of THE LONG NIGHT, and the shelf of cards in INVENTORY:
++	every row and tile is drawn, nothing runs over, and it can be read on the glass of a phone.
++]]
++
++local List = Registry.find("PlayerListController")
++menu()
++
++local CARDS = { "CardRainyWindow", "CardLastBus", "CardDiner", "CardLongNight" }
++local NAMES = { "Marcus", "xX_SurvivorKing_99Xx", "Zoe", "NightOwl", "Francis_the_Second", "Al", "GrannyWithAShotgun" }
++local COLORS = { "", "ColorStreetlight", "ColorBrick", "", "ColorMint", "ColorMoonlight", "ColorStorm" }
++me:SetAttribute(PA.WornCard, "CardLongNight")
++me:SetAttribute(PA.Level, 30)
++for index, name in NAMES do
++	local who = E.addPlayer("user_" .. index, 2000 + index, name)
++	who:SetAttribute(PA.Level, (index * 37) % 101)
++	who:SetAttribute(PA.WornCard, CARDS[(index - 1) % 4 + 1])
++	who:SetAttribute(PA.WornColor, COLORS[index])
++	who:SetAttribute(PA.State, "Healthy")
++end
++run(1)
++
++local before = #ERRORS
++List:open()
++run(1.2)
++expect(List:isOpen(), "the list opens")
++local screen = gui("FL_PlayerList")
++local seen = 0
++for _, item in screen:GetDescendants() do
++	if item.Name == "NameCard" and item:FindFirstChild("Face") then
++		seen += 1
++		expect(#item.Face:GetChildren() > 10, "a card is drawn (%d pieces)", #item.Face:GetChildren())
++	end
++end
++expect(seen >= 8, "eight people, eight cards (%d)", seen)
++checkGlass(screen, "the list")
++checkFingers(screen, "the list")
++SHOT("list")
++List:close()
++run(0.6)
++expect(#ERRORS == before, "nothing went wrong")

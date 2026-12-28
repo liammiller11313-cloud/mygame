@@ -1,0 +1,1328 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/HudController.lua two/walls/tree/src/client/UI/HudController.lua
+--- ground2/src/client/UI/HudController.lua	2026-12-28 05:43:49.168829844 +0000
++++ two/walls/tree/src/client/UI/HudController.lua	2026-12-28 05:57:43.685727571 +0000
+@@ -93,6 +93,7 @@
+ local ItemIcon = require(script.Parent.ItemIcon)
+ local KillRun = require(script.Parent.KillRun)
+ local PadGlyph = require(script.Parent.PadGlyph)
++local Refusal = require(script.Parent.Refusal)
+ local RoundBar = require(script.Parent.RoundBar)
+ local ScaleLayer = require(script.Parent.ScaleLayer)
+ local TeamPanel = require(script.Parent.TeamPanel)
+@@ -2801,6 +2802,7 @@
+      on the screen to say it in. In the warning's red, as the server's are. ]]
+ function HudController:showNotice(text: string)
+ 	if text ~= "" then
++		Refusal.sound()
+ 		showNotice(string.upper(text), COLOR.Danger)
+ 	end
+ end
+@@ -3143,6 +3145,10 @@
+ 		if payload.sting == true and HudController:isVisible() then
+ 			UiSound.play(AudioConfig.UI.BossKillMarker)
+ 		end
++		-- And a short one for the answer to a press that did nothing.
++		if payload.no == true and HudController:isVisible() then
++			Refusal.sound()
++		end
+ 	end)
+ 
+ 	--[[
+@@ -3170,9 +3176,23 @@
+ 	-- The tile of what was just asked for, lit on the press: see getSlot.
+ 	if inputController and inputController.slotAsked then
+ 		for _, signal in { inputController.slotAsked, inputController.slotDropped } do
+-			trove:add(signal:connect(function()
++			trove:add(signal:connect(function(slot: string?)
+ 				refreshAmmo()
+ 				refreshItems()
++				--[[ A place with nothing in it: its tile says so, because nothing else about the press shows.
++				     Not on the floor, where every place but one is out of reach, full or not. ]]
++				local entry = if slot then itemSlots[slot] else nil
++				local holds = if entry
++					then LA[slot .. "Id"] or (if slot == SLOT.Health then LA.HealthItemId else LA.PillItemId)
++					else ""
++				if
++					entry
++					and Attributes.get(player, holds, "") == ""
++					and not DOWNED_STATES[Attributes.get(player, PA.State, "")]
++				then
++					Refusal.sound()
++					Refusal.jolt(entry.frame, entry.stroke, refreshItems)
++				end
+ 			end))
+ 		end
+ 	end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/PromptController.lua two/walls/tree/src/client/UI/PromptController.lua
+--- ground2/src/client/UI/PromptController.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/walls/tree/src/client/UI/PromptController.lua	2026-12-28 05:59:44.134986547 +0000
+@@ -47,7 +47,20 @@
+ 	And two are not about pressing anything: NEEDS A FUSE, at a Campaign light tower's
+ 	box with nobody's fuse in hand, with where the fuse is on the smaller line, and
+ 	WAIT FOR A QUIET MOMENT, at the workbench in a wave (Round/GunBench). They have
+-	no key and nothing to tap, and are only there when nothing else is.
++	no key and nothing to tap, and are only there when nothing else is. A used crate
++	is a third, EMPTY · BACK IN 94, and gives way to those two.
++
++	── NOT THROUGH A WALL, AND NOT WITHOUT A WORD ──────────────────────────────
++	What the crosshair is on is offered as it is: the ray that found it met no wall.
++	What is only near is asked about first (openTo, Util/ReachClear), so that a medkit
++	in the next room does not offer itself. It leans towards yes, and whoever looks
++	straight at a thing for two seconds is offered it whatever is said to be between:
++	the maps were built by hand, and nothing in one may be impossible to take. The
++	server asks the same, and gives in as well.
++
++	A hold that something else broke off says so where its words were, for a second,
++	with its bar in red where it had got to: TOO FAR AWAY, STOPPED BY A HIT. The next
++	press takes the place at once. Both parts have a switch in GameConfig.Interaction.
+ 
+ 	── UNDER A THUMB IT IS A BUTTON, AND SAYS SO ───────────────────────────────
+ 	On touch the prompt is pressed, not read and answered with a key: a thumb's
+@@ -75,10 +88,12 @@
+ local EnchantConfig = require(Shared.Config.EnchantConfig)
+ local Enums = require(Shared.Enums)
+ local MapConfig = require(Shared.Config.MapConfig)
++local ModifierConfig = require(Shared.Config.ModifierConfig)
+ local PuzzleConfig = require(Shared.Config.PuzzleConfig)
+ local GameConfig = require(Shared.Config.GameConfig)
+ local BenchRoom = require(Shared.Util.BenchRoom)
+ local RaycastUtil = require(Shared.Util.RaycastUtil)
++local ReachClear = require(Shared.Util.ReachClear)
+ local Registry = require(Shared.Util.Registry)
+ local Rivals = require(Shared.Util.Rivals)
+ local Remotes = require(Shared.Net.Remotes)
+@@ -90,6 +105,7 @@
+ local Glyph = require(script.Parent.Glyph)
+ local HelpClock = require(script.Parent.HelpClock)
+ local LifelineStamp = require(script.Parent.LifelineStamp)
++local Refusal = require(script.Parent.Refusal)
+ local RoundBar = require(script.Parent.RoundBar)
+ local ScaleLayer = require(script.Parent.ScaleLayer)
+ local TouchLayout = require(script.Parent.TouchLayout)
+@@ -234,7 +250,15 @@
+ local NEEDS = "NEEDS"
+ -- And the workbench in a wave, for as long as that lasts.
+ local WAIT = "WAIT FOR"
+-local ONLY_WORDS: { [string]: boolean } = { [NEEDS] = true, [WAIT] = true }
++-- And a crate that has nothing until it is back.
++local EMPTY = "EMPTY"
++local ONLY_WORDS: { [string]: boolean } = { [NEEDS] = true, [WAIT] = true, [EMPTY] = true }
++
++-- What a hold says that was broken off, by the server's word for it, and for how long.
++local BROKEN: { [string]: string } = { Far = "TOO FAR AWAY", Hit = "STOPPED BY A HIT" }
++local BROKEN_FOR = 1
++-- How near the crosshair has to pass the middle of a thing for its owner-to-be to be looking straight at it.
++local STARE_WITHIN = 1.25
+ 
+ -- And what it turns into once the server says the hold has begun.
+ local DOING: { [string]: string } = {
+@@ -337,6 +361,14 @@
+ 	-- Whom the hold is on, when it is on somebody, and whether a claw has it standing still.
+ 	helped = nil :: Player?,
+ 	heldUp = false,
++	-- What broke the last hold off, in words, and until when that is said.
++	broken = "",
++	brokenUntil = 0,
++
++	--[[ What the scan that is running has been told about walls, by thing, and since when
++	     somebody has been looking straight at one that is said to be behind one. ]]
++	asked = {} :: { [Instance]: boolean },
++	stares = setmetatable({}, { __mode = "k" }) :: { [Instance]: { since: number, seen: number } },
+ 
+ 	scanClock = 0,
+ 	lastRequest = 0,
+@@ -887,7 +919,17 @@
+ 			     still reads as a resupply point, but offering a hold that the
+ 			     server will refuse is worse than offering nothing. ]]
+ 			if node:GetAttribute(CRATE.Spent) == true then
+-				return nil, nil, nil, false, nil
++				if not GameConfig.Interaction.SayWhy then
++					return nil, nil, nil, false, nil
++				end
++				--[[ But the ghost says what it is and when it is a crate again. Without a time
++				     where the round's rule is that it never is. ]]
++				local back = tonumber(node:GetAttribute(CRATE.RespawnAt)) or 0
++				local left = math.ceil(back - Workspace:GetServerTimeNow())
++				local when = if left > 0 and not ModifierConfig.blocksCrateRespawn(Workspace)
++					then string.format("· BACK IN %d", left)
++					else ""
++				return node, EMPTY, when, false, COLOR.TextSecondary
+ 			end
+ 			return node, "RESUPPLY", "AMMO", true, COLOR.Accent
+ 		end
+@@ -1143,7 +1185,41 @@
+ 	return if RaycastUtil.hasLineOfSight(origin, root.Position, bodies) then best else nil
+ end
+ 
++--[[ Whether something that is only near, and not under the crosshair, may be offered: no wall between, or
++     somebody who has been looking straight at it for long enough that they must know it is there. Asked
++     once a scan for each thing, however many parts it has. ]]
++local function openTo(thing: Instance): boolean
++	local rule = GameConfig.Interaction
++	if not rule.WallsClient then
++		return true
++	end
++	local known = state.asked[thing]
++	if known ~= nil then
++		return known
++	end
++	local from, eyes = ReachClear.from(player.Character)
++	local open = not from or not eyes or ReachClear.isOpen(from, eyes, thing)
++	local camera, middle = Workspace.CurrentCamera, ReachClear.middle(thing)
++	if not open and camera and middle then
++		local now = os.clock()
++		local way = middle - camera.CFrame.Position
++		local along = way:Dot(camera.CFrame.LookVector)
++		if along > 0 and (way - camera.CFrame.LookVector * along).Magnitude <= STARE_WITHIN then
++			local stare = state.stares[thing]
++			if not stare or now - stare.seen > SCAN_INTERVAL * 3 then
++				stare = { since = now, seen = now }
++				state.stares[thing] = stare
++			end
++			stare.seen = now
++			open = now - stare.since >= rule.WallStare
++		end
++	end
++	state.asked[thing] = open
++	return open
++end
++
+ local function scan()
++	table.clear(state.asked)
+ 	local character = player.Character
+ 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+ 	local camera = Workspace.CurrentCamera
+@@ -1252,7 +1328,11 @@
+ 			continue
+ 		end
+ 		local urgent = verb ~= "HEAL"
+-		if (urgent and not bestUrgent) or (urgent == bestUrgent and distance <= bestDistance) then
++		if
++			((urgent and not bestUrgent) or (urgent == bestUrgent and distance <= bestDistance))
++			-- Whoever hangs from a ledge is behind it, and has to be got up all the same.
++			and (verb == "PULL UP" or openTo(other.Character :: Model))
++		then
+ 			best = other
+ 			bestVerb, bestHoldable, bestUrgent = verb, holdable, urgent
+ 			bestDistance = distance
+@@ -1325,14 +1405,19 @@
+ 		local isCharacter = target ~= nil
+ 			and target:IsA("Model")
+ 			and Players:GetPlayerFromCharacter(target) ~= nil
++		if target and verb and not isCharacter and not openTo(target) then
++			continue
++		end
+ 		if target and verb and ONLY_WORDS[verb] then
+-			short = short
+-				or {
++			-- What a used crate has to say gives way to what something else is short of.
++			if not short or (short.verb == EMPTY and verb ~= EMPTY) then
++				short = {
+ 					verb = verb,
+ 					subject = subject or "",
+ 					color = color or COLOR.TextPrimary,
+ 					where = loses or "",
+ 				}
++			end
+ 		elseif target and verb and not isCharacter then
+ 			nearBest = target
+ 			nearVerb = verb
+@@ -1347,8 +1432,10 @@
+ 	if bench and not nearBest and BenchRoom.isOpenTo(bench, root.Position) then
+ 		local target, verb, subject, _, color = classifyInstance(bench)
+ 		if target and verb and ONLY_WORDS[verb] then
+-			short = short
+-				or { verb = verb, subject = subject or "", color = color or COLOR.TextPrimary, where = "" }
++			if not short or short.verb == EMPTY then
++				short =
++					{ verb = verb, subject = subject or "", color = color or COLOR.TextPrimary, where = "" }
++			end
+ 		elseif target and verb then
+ 			nearBest, nearVerb, nearSubject, nearColor = target, verb, subject, color
+ 		end
+@@ -1457,6 +1544,20 @@
+ 	     reply, so an unstamped one was re-fired on every scan while the key
+ 	     was held. ]]
+ 	state.lastRequest = os.clock()
++	--[[ A boss's book with nothing in hand that could take it. The small line says so already, and nothing
++	     goes up: the server would say no without a word. By the slot that was asked for last, because the
++	     request for a gun is there before this one. ]]
++	if
++		GameConfig.Interaction.SayWhy
++		and state.loses ~= ""
++		and CollectionService:HasTag(state.target, ENCHANT_BOOK_TAG)
++		and not ENCHANTABLE[(input and input:getAskedSlot()) or Attributes.get(player, LA.ActiveSlot, "")]
++	then
++		Refusal.sound()
++		Refusal.jolt(loseLabel)
++		return
++	end
++	state.brokenUntil = 0
+ 	if handlePuzzlePress() then
+ 		return
+ 	end
+@@ -1568,6 +1669,10 @@
+ 		return "", "", state.shownKey, ""
+ 	end
+ 
++	if not state.holding and os.clock() < state.brokenUntil then
++		return coloured(COLOR.Danger, state.broken), state.broken, "", ""
++	end
++
+ 	local prefix, verb, subject, after = "", "", "", ""
+ 	local color, key, loses = state.subjectColor, state.interactKey, ""
+ 	if state.holding then
+@@ -1694,8 +1799,20 @@
+ 	     the prompt, and its seconds are the ones being waited for. Then it is the
+ 	     bar that gives way (AbilityController). ]]
+ 	local barred = (placing() and not holdingUse()) or stamped()
+-	local wantVisible = (state.holding or (state.verb ~= "" and state.enabled and not state.cinematic))
+-		and not barred
++	-- Not to somebody on the floor. What put them there is said in larger letters.
++	local broken = not state.holding
++		and os.clock() < state.brokenUntil
++		and state.enabled
++		and not state.cinematic
++		and UPRIGHT[Attributes.get(player, PA.State, "")] == true
++	if not broken then
++		state.brokenUntil = 0
++	end
++	local wantVisible = (
++		state.holding
++		or broken
++		or (state.verb ~= "" and state.enabled and not state.cinematic)
++	) and not barred
+ 	local text, plain, key, loses = "", "", state.shownKey, ""
+ 	if wantVisible then
+ 		text, plain, key, loses = composeText()
+@@ -1734,7 +1851,11 @@
+ 	     build: this is a strip of screen a touch player cannot turn from, so it
+ 	     must not outlive the thing it is for by even a fade. ]]
+ 	local plated = visible and state.touch
+-	local tappable = plated and not healingSelf() and (state.holding or not ONLY_WORDS[state.verb])
++	local tappable = plated
++		and not healingSelf()
++		and (state.holding or not ONLY_WORDS[state.verb])
++		-- What broke off stands in the place of a prompt, and is one only if there is something to press.
++		and (not broken or state.verb ~= "")
+ 	if tapButton.Visible ~= tappable then
+ 		tapButton.Visible = tappable
+ 	end
+@@ -1752,7 +1873,7 @@
+ 			tapPlate.BackgroundTransparency = 0.25 + fade * 0.75
+ 			tapLine.Transparency = fade
+ 		end
+-		progressBar.Visible = state.holding and state.duration > 0
++		progressBar.Visible = (state.holding and state.duration > 0) or broken
+ 		progressBar.BackgroundTransparency = 0.25 + fade * 0.75
+ 		progressFill.BackgroundTransparency = fade
+ 	end
+@@ -1878,14 +1999,26 @@
+ 			if payload.verb == "Healing" and state.holding and not healingSelf() then
+ 				return
+ 			end
++			local why = if state.holding then BROKEN[tostring(payload.why)] else nil
+ 			state.holding = false
+ 			state.duration = 0
+ 			state.elapsed = 0
++			if why then
++				-- The bar stays where it had got to, in red, for as long as the words do.
++				state.broken, state.brokenUntil = why, os.clock() + BROKEN_FOR
++				progressFill.BackgroundColor3 = COLOR.Danger
++				Refusal.sound()
++				return
++			end
+ 			progressFill.Size = UDim2.new()
+ 			return
+ 		end
+ 
+ 		state.holding = true
++		state.brokenUntil = 0
++		-- As it starts, whatever color the last one ended in. A claw turns it red again within a frame.
++		state.heldUp = false
++		progressFill.BackgroundColor3 = COLOR.Accent
+ 		state.serverVerb = tostring(payload.verb or "")
+ 		state.duration = if typeof(payload.duration) == "number" then payload.duration else 0
+ 		-- From where a hold let go of a moment ago had got to, if there was one.
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Refusal.lua two/walls/tree/src/client/UI/Refusal.lua
+--- ground2/src/client/UI/Refusal.lua	1970-01-01 00:00:00.000000000 +0000
++++ two/walls/tree/src/client/UI/Refusal.lua	2026-12-28 05:59:15.730984859 +0000
+@@ -0,0 +1,76 @@
++--!nonstrict
++--[[
++	Refusal — how a press that did nothing looks and sounds on this screen.
++
++		Refusal.sound()                 one short low tick, at most twice a second
++		Refusal.jolt(piece, stroke?)    the piece shakes its head once, and its edge is red for that long
++
++	The words are the server's, or whoever draws the piece has them. A piece is turned and not moved, because all
++	that uses this stands in a list or is placed by somebody else's arithmetic, and a turn is in nobody's way. With
++	Reduce Motion on nothing turns and only the edge goes red.
++]]
++
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local TweenService = game:GetService("TweenService")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local AudioConfig = require(Shared.Config.AudioConfig)
++local GameConfig = require(Shared.Config.GameConfig)
++local UITheme = require(Shared.Config.UITheme)
++
++local UiMotion = require(script.Parent.UiMotion)
++local UiSound = require(script.Parent.UiSound)
++
++local EVERY = 0.5
++local TURN, SWING, SWINGS = 3, 0.05, 3
++
++local Refusal = {}
++
++local playedAt = -math.huge
++local running: { [GuiObject]: number } = setmetatable({}, { __mode = "k" }) :: any
++
++function Refusal.sound()
++	if not GameConfig.Interaction.SayWhy then
++		return
++	end
++	local now = os.clock()
++	if now - playedAt < EVERY then
++		return
++	end
++	playedAt = now
++	UiSound.play(AudioConfig.UI.Refused)
++end
++
++--[[ `after` is called when it is over, for a piece whose edge has a color of its own that somebody has to put
++     back. A second jolt while one runs begins it anew. ]]
++function Refusal.jolt(piece: GuiObject, stroke: UIStroke?, after: (() -> ())?)
++	if not GameConfig.Interaction.SayWhy then
++		return
++	end
++	local run = (running[piece] or 0) + 1
++	running[piece] = run
++	if stroke then
++		stroke.Color = UITheme.Color.Danger
++		stroke.Transparency = 0
++	end
++	task.spawn(function()
++		for step = 1, SWINGS * 2 do
++			local turn = if UiMotion.isReduced() or step == SWINGS * 2
++				then 0
++				else TURN * (if step % 2 == 1 then 1 else -1) * (1 - step / (SWINGS * 2))
++			TweenService:Create(piece, TweenInfo.new(SWING, Enum.EasingStyle.Sine), { Rotation = turn })
++				:Play()
++			task.wait(SWING)
++			if running[piece] ~= run or not piece.Parent then
++				return
++			end
++		end
++		piece.Rotation = 0
++		running[piece] = nil
++		if after then
++			after()
++		end
++	end)
++end
++
++return table.freeze(Refusal)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Combat/EnchantService.lua two/walls/tree/src/server/Combat/EnchantService.lua
+--- ground2/src/server/Combat/EnchantService.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/walls/tree/src/server/Combat/EnchantService.lua	2026-12-28 05:58:38.621477248 +0000
+@@ -55,6 +55,7 @@
+ local Trove = require(Shared.Util.Trove)
+ 
+ local EnchantBookModel = require(script.Parent.Parent.Assets.EnchantBookModel)
++local Refusal = require(script.Parent.Parent.Survivors.Refusal)
+ 
+ local LA = Attributes.Loadout
+ local DROP = EnchantConfig.Drop
+@@ -528,6 +529,7 @@
+ 		return false
+ 	end
+ 	if (root.Position - book.home.Position).Magnitude > CLAIM_RANGE then
++		Refusal.say(player, "STEP UP TO IT")
+ 		return false
+ 	end
+ 
+@@ -541,6 +543,7 @@
+ 			Remotes.Event.Notice:FireClient(player, {
+ 				text = "THIS WEAPON CANNOT HOLD AN ENCHANTMENT — SWITCH WEAPONS",
+ 				tone = "Warn",
++				no = true,
+ 			})
+ 		end
+ 		return false
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Round/Campaign/TowerPuzzleCarry.lua two/walls/tree/src/server/Round/Campaign/TowerPuzzleCarry.lua
+--- ground2/src/server/Round/Campaign/TowerPuzzleCarry.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/walls/tree/src/server/Round/Campaign/TowerPuzzleCarry.lua	2026-12-28 05:59:59.366551960 +0000
+@@ -378,7 +378,7 @@
+ 				at = position - Vector3.yAxis * PROBE_RISE
+ 			end
+ 			drop(tower, puzzle, load, at)
+-			notice(carrier, wordsOf(load, "down"))
++			notice(carrier, wordsOf(load, "down"), true)
+ 		end
+ 	else
+ 		load.idleFrom = position
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Round/Campaign/TowerPuzzleKit.lua two/walls/tree/src/server/Round/Campaign/TowerPuzzleKit.lua
+--- ground2/src/server/Round/Campaign/TowerPuzzleKit.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/walls/tree/src/server/Round/Campaign/TowerPuzzleKit.lua	2026-12-28 05:59:59.362731290 +0000
+@@ -161,8 +161,9 @@
+ 	end
+ end
+ 
+-function TowerPuzzleKit.notice(player: Player, text: string)
+-	Remotes.Event.Notice:FireClient(player, { text = text, tone = "Warn" })
++-- A refusal, with the sound of one, unless it is only `told`.
++function TowerPuzzleKit.notice(player: Player, text: string, told: boolean?)
++	Remotes.Event.Notice:FireClient(player, { text = text, tone = "Warn", no = not told })
+ end
+ 
+ --[[ On their feet and in reach of the prop's pivot (PuzzleService's atMachine,
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Round/WallyService.lua two/walls/tree/src/server/Round/WallyService.lua
+--- ground2/src/server/Round/WallyService.lua	2026-12-28 05:43:49.108912767 +0000
++++ two/walls/tree/src/server/Round/WallyService.lua	2026-12-28 05:58:38.617446695 +0000
+@@ -62,6 +62,7 @@
+ local Trove = require(Shared.Util.Trove)
+ local WallyConfig = require(Shared.Config.WallyConfig)
+ local ShutRoom = require(script.Parent.Parent.Level.ShutRoom)
++local Refusal = require(script.Parent.Parent.Survivors.Refusal)
+ 
+ local GA = Attributes.Game
+ local WA = Attributes.Wally
+@@ -700,6 +701,9 @@
+ 	local root = rootOf(player)
+ 	local part = state.part
+ 	if not root or not part or (root.Position - part.Position).Magnitude > CLAIM_RANGE then
++		if root and part then
++			Refusal.say(player, "STEP UP TO IT")
++		end
+ 		return
+ 	end
+ 	local inventory = Registry.find("InventoryService")
+@@ -709,6 +713,7 @@
+ 
+ 	-- What they were holding goes on the floor first, as any pickup does.
+ 	if inventory:getItem(player, SLOT) ~= nil and not inventory:dropWeapon(player, SLOT) then
++		Refusal.say(player, "NO ROOM TO PUT DOWN WHAT YOU HOLD")
+ 		return
+ 	end
+ 
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Survivors/InventoryService.lua two/walls/tree/src/server/Survivors/InventoryService.lua
+--- ground2/src/server/Survivors/InventoryService.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/walls/tree/src/server/Survivors/InventoryService.lua	2026-12-28 05:59:16.106984881 +0000
+@@ -44,6 +44,8 @@
+ local Trove = require(Shared.Util.Trove)
+ local WeaponConfig = require(Shared.Config.WeaponConfig)
+ 
++local Refusal = require(script.Parent.Refusal)
++
+ --[[ How long this weapon's reload takes, with the FIELD DRILL requisition
+      applied if the team bought one. The client predicts a reload against the
+      same function in WeaponController — see RequisitionConfig.reloadScale — so
+@@ -906,6 +908,7 @@
+ 	if slot == Enums.Slot.Health then
+ 		if entry.itemId == Enums.HealthItem.Defibrillator then
+ 			-- Nothing to point it at from here; the target picks the interaction.
++			Refusal.say(player, "STAND OVER A FALLEN FRIEND AND HOLD USE")
+ 			return false
+ 		end
+ 		--[[ Named rather than assumed. The medkit used to be whatever was left
+@@ -924,7 +927,10 @@
+ 		--[[ Refused before the five-second channel, not after it: at full
+ 		     health with a clean ledger the kit would heal nothing. ]]
+ 		if survivors and not survivors:wantsMedkit(player) then
+-			Remotes.Event.Notice:FireClient(player, { text = "ALREADY AT FULL HEALTH", tone = "Warn" })
++			Remotes.Event.Notice:FireClient(
++				player,
++				{ text = "ALREADY AT FULL HEALTH", tone = "Warn", no = true }
++			)
+ 			return false
+ 		end
+ 		local multiplier = survivors and survivors:getUseSpeedMultiplier(player) or 1
+@@ -1221,6 +1227,7 @@
+ 		or undo.
+ 	]]
+ 	if existing and not self:dropWeapon(player, slot) then
++		Refusal.say(player, "NO ROOM TO PUT DOWN WHAT YOU HOLD")
+ 		return false
+ 	end
+ 
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Survivors/Refusal.lua two/walls/tree/src/server/Survivors/Refusal.lua
+--- ground2/src/server/Survivors/Refusal.lua	1970-01-01 00:00:00.000000000 +0000
++++ two/walls/tree/src/server/Survivors/Refusal.lua	2026-12-28 05:57:24.054588912 +0000
+@@ -0,0 +1,36 @@
++--!strict
++--[[
++	Refusal — the server's word for a press that did nothing.
++
++	Every "no" that answers something a player pressed goes through here, so that it is said the same way each time:
++	one line in red (UI/HudController's notice) and one short sound with it. And no more than twice a second to one
++	player, however often they ask: a game that sends the same request a hundred times gets no hundred answers.
++]]
++
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local GameConfig = require(Shared.Config.GameConfig)
++local Remotes = require(Shared.Net.Remotes)
++
++local EVERY = 0.5
++
++local Refusal = {}
++
++local saidAt: { [Player]: number } = setmetatable({}, { __mode = "k" }) :: any
++
++--[[ `always` is for a refusal that is part of a rule of its own and has to be told even where the words for the
++     others are switched off (GameConfig.Interaction.SayWhy). ]]
++function Refusal.say(player: Player, text: string, always: boolean?)
++	if not GameConfig.Interaction.SayWhy and not always then
++		return
++	end
++	local now = os.clock()
++	if now - (saidAt[player] or -math.huge) < EVERY then
++		return
++	end
++	saidAt[player] = now
++	Remotes.Event.Notice:FireClient(player, { text = text, tone = "Warn", no = true })
++end
++
++return table.freeze(Refusal)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Survivors/SpawnApart.lua two/walls/tree/src/server/Survivors/SpawnApart.lua
+--- ground2/src/server/Survivors/SpawnApart.lua	1970-01-01 00:00:00.000000000 +0000
++++ two/walls/tree/src/server/Survivors/SpawnApart.lua	2026-12-28 05:59:16.134984883 +0000
+@@ -0,0 +1,162 @@
++--!strict
++--[[
++	SpawnApart — nobody comes back inside somebody else.
++
++	Everybody has a pad of their own, or a place on a ring round it, when a round starts. But whoever comes back later
++	(in a break, by a defibrillator, out of a closet) or joins late is put where that place is, whoever stands there by
++	now, and a defibrillator puts its owner down right where the helper kneels. Players do not collide, so nobody was
++	ever thrown by it. They stood in each other, which looks broken.
++
++	Asked by SurvivorService for every body it places, except in EVERY MAN FOR THEMSELVES, which keeps people apart by
++	rules of its own, and in Campaign's escape, whose places are the film's.
++
++	If there is nothing better than the place that was asked for, that is the answer: somebody in somebody is still
++	better than somebody in a wall.
++]]
++
++local Players = game:GetService("Players")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local Workspace = game:GetService("Workspace")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local Attributes = require(Shared.Net.Attributes)
++local Enums = require(Shared.Enums)
++local GameConfig = require(Shared.Config.GameConfig)
++
++local SpawnApart = {}
++
++-- Of two on different floors, neither stands in the other.
++local LEVEL = 5
++-- The ring that is looked at, and in how many places.
++local RING, PLACES = 4, 8
++-- A step up or down is a place beside somebody. A roof and the foot of a wall are not.
++local STEP = 3
++-- What a body needs over its floor, a little clear of it, and how high its middle stands at the least.
++local BODY, OFF_FLOOR, STANDS = Vector3.new(2.6, 4.4, 2.6), 0.4, 3
++--[[ How long a place that was given out is taken, whoever has a body there by now: a whole team is put down in one
++     moment, and none of them has arrived when the next one is asked about. ]]
++local TAKEN_FOR = 3
++
++type Place = { who: Player, at: Vector3, given: number }
++local given: { Place } = {}
++
++local function apart(a: Vector3, b: Vector3, least: number): boolean
++	return math.abs(a.Y - b.Y) >= LEVEL or Vector3.new(a.X - b.X, 0, a.Z - b.Z).Magnitude >= least
++end
++
++local function placesOfOthers(player: Player): { Vector3 }
++	local now = os.clock()
++	local places = {}
++	for index = #given, 1, -1 do
++		local place = given[index]
++		if now - place.given > TAKEN_FOR or place.who == player or place.who.Parent ~= Players then
++			table.remove(given, index)
++		else
++			table.insert(places, place.at)
++		end
++	end
++	for _, other in Players:GetPlayers() do
++		local root = other ~= player
++			and other.Character
++			and other.Character:FindFirstChild("HumanoidRootPart")
++		-- The dead lie where they fell, and one can stand over them.
++		if
++			root
++			and root:IsA("BasePart")
++			and other:GetAttribute(Attributes.Player.State) ~= Enums.SurvivorState.Dead
++		then
++			table.insert(places, root.Position)
++		end
++	end
++	return places
++end
++
++local function bodies(): { Instance }
++	local list: { Instance } = {}
++	for _, name in { "Infected", "FL_Gore" } do
++		local folder = Workspace:FindFirstChild(name)
++		if folder then
++			table.insert(list, folder)
++		end
++	end
++	for _, other in Players:GetPlayers() do
++		if other.Character then
++			table.insert(list, other.Character)
++		end
++	end
++	return list
++end
++
++-- The middle of a body beside `at`, along `way`, or nil when nobody could stand there.
++local function standBeside(at: Vector3, way: Vector3, ray: RaycastParams, room: OverlapParams): Vector3?
++	local there = at + way * RING
++	-- Not through a wall, nor through an unseen one: those are the edge of a map.
++	if Workspace:Raycast(at, there - at, ray) then
++		return nil
++	end
++	local floor = Workspace:Raycast(there, Vector3.new(0, -(STANDS + STEP), 0), ray)
++	if not floor then
++		return nil
++	end
++	local stands = floor.Position + Vector3.yAxis * STANDS
++	if math.abs(stands.Y - at.Y) > STEP then
++		return nil
++	end
++	local middle = floor.Position + Vector3.yAxis * (OFF_FLOOR + BODY.Y / 2)
++	if #Workspace:GetPartBoundsInBox(CFrame.new(middle), BODY, room) > 0 then
++		return nil
++	end
++	return stands
++end
++
++--[[ Where to put `player` down, who was to come to `frame`: there, or beside whoever is there already. It looks the
++     same way as before. The place is taken from then on, for whoever is asked about next. ]]
++function SpawnApart.beside(frame: CFrame, player: Player): CFrame
++	local least = GameConfig.Survivor.SpawnApart
++	if least <= 0 then
++		return frame
++	end
++	local others = placesOfOthers(player)
++	local function free(at: Vector3): boolean
++		for _, other in others do
++			if not apart(at, other, least) then
++				return false
++			end
++		end
++		return true
++	end
++
++	local at = frame.Position
++	if not free(at) then
++		local list = bodies()
++		local ray = RaycastParams.new()
++		ray.FilterType = Enum.RaycastFilterType.Exclude
++		ray.FilterDescendantsInstances = list
++		ray.IgnoreWater = true
++		ray.RespectCanCollide = true
++		local room = OverlapParams.new()
++		room.FilterType = Enum.RaycastFilterType.Exclude
++		room.FilterDescendantsInstances = list
++		room.RespectCanCollide = true
++		room.MaxParts = 1
++
++		-- From as high as somebody stands: a body that lies on the floor would look along it, into every doorstep.
++		local under = Workspace:Raycast(at, Vector3.new(0, -STANDS, 0), ray)
++		local from = if under then Vector3.new(at.X, under.Position.Y + STANDS, at.Z) else at
++		-- The two sides first, then behind, then in front, where a helper kneels.
++		local right = Vector3.new(frame.RightVector.X, 0, frame.RightVector.Z)
++		right = if right.Magnitude > 0.1 then right.Unit else Vector3.xAxis
++		for _, eighth in { 0, 4, 7, 5, 1, 3, 6, 2 } do
++			local turn = CFrame.Angles(0, eighth * math.pi * 2 / PLACES, 0)
++			local spot = standBeside(from, turn:VectorToWorldSpace(right), ray, room)
++			if spot and free(spot) then
++				frame = frame.Rotation + spot
++				break
++			end
++		end
++	end
++	table.insert(given, { who = player, at = frame.Position, given = os.clock() })
++	return frame
++end
++
++return table.freeze(SpawnApart)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Survivors/SurvivorService.lua two/walls/tree/src/server/Survivors/SurvivorService.lua
+--- ground2/src/server/Survivors/SurvivorService.lua	2026-12-28 05:43:49.039686261 +0000
++++ two/walls/tree/src/server/Survivors/SurvivorService.lua	2026-12-28 05:59:16.610984911 +0000
+@@ -54,8 +54,11 @@
+ local Trove = require(Shared.Util.Trove)
+ local Types = require(Shared.Types)
+ local EngineCompat = require(Shared.Util.EngineCompat)
++local ReachClear = require(Shared.Util.ReachClear)
+ 
++local Refusal = require(script.Parent.Refusal)
+ local SlideRules = require(script.Parent.SlideRules)
++local SpawnApart = require(script.Parent.SpawnApart)
+ local SurvivorColours = require(script.Parent.SurvivorColours)
+ 
+ local S = GameConfig.Survivor
+@@ -145,7 +148,10 @@
+ -- And how long one may be out of the world before that is a death (_stepRecord).
+ local GONE_FOR = 1
+ 
+-local SurvivorService = {}
++local SurvivorService = {
++	-- What has been handed over with a wall before it, so that the Output names each thing once. See _walledOff.
++	_walledTold = setmetatable({}, { __mode = "k" }) :: { [Instance]: boolean },
++}
+ 
+ SurvivorService.stateChanged = Signal.new() -- (player, newState, oldState)
+ SurvivorService.damaged = Signal.new() -- (player, amount, ctx)
+@@ -1585,6 +1591,11 @@
+ 			end)
+ 		end
+ 
++		-- Beside whoever stands there already. Not in the film of the escape, and EVERY MAN sees to it itself.
++		if not record.forFilm and not Rivals.isOn() then
++			spawnAt = SpawnApart.beside(spawnAt, player)
++		end
++		record.forFilm = nil
+ 		character:PivotTo(spawnAt)
+ 		record.spawnCFrame = nil
+ 
+@@ -2460,6 +2471,7 @@
+ 			Remotes.Event.Notice:FireClient(player, {
+ 				text = "ALREADY AT FULL HEALTH",
+ 				tone = "Warn",
++				no = true,
+ 			})
+ 			return false
+ 		end
+@@ -3139,6 +3151,7 @@
+ 	record.stamina = S.MaxStamina
+ 	record.sprintLocked = false
+ 	record.spawnCFrame = cframe
++	record.forFilm = forCutscene == true
+ 
+ 	--[[ The incap ledger, cleared HERE rather than at two of the three call
+ 	     sites.
+@@ -3362,6 +3375,68 @@
+ 	return nil
+ end
+ 
++--[[
++	Whether a wall is a reason to turn this press down, in which case it has been said.
++
++	Asked for what is taken, for a crate, and for whatever is done to a friend. Not for somebody who hangs from a
++	ledge, who is behind it by nature, and for no puzzle and no hold of a round's own: there is nothing to be had by
++	doing those through a wall, and everything to be lost by one that cannot be done.
++
++	It gives in. After WallRefusals times on one thing the next press goes through, and the Output names the thing
++	once, so that whoever built the map can go and look at it. See GameConfig.Interaction.
++]]
++function SurvivorService:_walledOff(record, target: Instance, kind: string?, targetPlayer: Player?): boolean
++	local rule = GameConfig.Interaction
++	if not rule.WallsServer then
++		return false
++	end
++	if kind ~= nil and not targetPlayer and kind ~= INTERACT.Resupply then
++		return false
++	end
++	if kind == INTERACT.LedgePull then
++		return false
++	end
++	local thing: Instance? = target
++	if targetPlayer then
++		thing = records[targetPlayer] and records[targetPlayer].character
++	end
++	local from, eyes = ReachClear.from(record.character)
++	if not thing or not from or not eyes then
++		return false
++	end
++	local wall = ReachClear.wallTo(from, eyes, thing, true)
++	if not wall then
++		record.walled = nil
++		return false
++	end
++	local now = os.clock()
++	local walled = record.walled
++	if not walled or walled.thing ~= thing or now - walled.at > rule.WallPatience then
++		walled = { thing = thing, times = 0, at = now }
++		record.walled = walled
++	end
++	walled.at = now
++	walled.times += 1
++	if walled.times <= rule.WallRefusals then
++		Refusal.say(record.player, "THERE IS A WALL IN BETWEEN", true)
++		return true
++	end
++	record.walled = nil
++	if not targetPlayer and not self._walledTold[thing] then
++		self._walledTold[thing] = true
++		print(
++			string.format(
++				"[SurvivorService] %s was asked for %d times through %s, and handed over. If nothing is "
++					.. "wrong with the way it stands there, all is well.",
++				thing:GetFullName(),
++				walled.times,
++				wall:GetFullName()
++			)
++		)
++	end
++	return false
++end
++
+ function SurvivorService:_beginInteract(player: Player, target: Instance)
+ 	local record = records[player]
+ 	if not record or not self:_isUpright(record) or not record.root then
+@@ -3395,6 +3470,9 @@
+ 	     pickup and WallyService decides everything about taking him, range
+ 	     included. ]]
+ 	if CollectionService:HasTag(target, Attributes.WallyTag) then
++		if self:_walledOff(record, target) then
++			return
++		end
+ 		local wally = Registry.find("WallyService")
+ 		if wally and typeof(wally.claim) == "function" then
+ 			wally:claim(player, target)
+@@ -3410,6 +3488,9 @@
+ 		return
+ 	end
+ 	if CollectionService:HasTag(target, Attributes.EnchantBookTag) then
++		if self:_walledOff(record, target) then
++			return
++		end
+ 		local enchants = Registry.find("EnchantService")
+ 		if enchants and typeof(enchants.claimBook) == "function" then
+ 			enchants:claimBook(player, target)
+@@ -3422,9 +3503,15 @@
+ 		local position = pivotOf(target)
+ 		if position and distanceSquared(record.root.Position, position) <= PICKUP_RANGE * PICKUP_RANGE then
+ 			local inventory = Registry.find("InventoryService")
+-			if inventory then
++			if inventory and not self:_walledOff(record, target) then
+ 				inventory:pickup(player, target)
+ 			end
++		elseif
++			position
++			and distanceSquared(record.root.Position, position) <= INTERACT_RANGE * INTERACT_RANGE
++		then
++			-- The prompt measures to the spot that was looked at, and this to the middle of the thing.
++			Refusal.say(player, "STEP UP TO IT")
+ 		end
+ 		return
+ 	end
+@@ -3439,6 +3526,9 @@
+ 	if not position or distanceSquared(record.root.Position, position) > INTERACT_RANGE * INTERACT_RANGE then
+ 		return
+ 	end
++	if self:_walledOff(record, target, kind, targetPlayer) then
++		return
++	end
+ 
+ 	-- Whatever this player was holding before, they are not holding it now.
+ 	self:_cancelInteraction(record)
+@@ -3461,6 +3551,7 @@
+ 				Remotes.Event.Notice:FireClient(player, {
+ 					text = string.upper(targetPlayer.DisplayName) .. " IS ALREADY BEING HELPED",
+ 					tone = "Warn",
++					no = true,
+ 				})
+ 			end
+ 			return
+@@ -3555,8 +3646,9 @@
+ end
+ 
+ --[[ Ends what this player is holding. A revive keeps what it had for whoever takes hold next
+-     inside ReviveKept seconds, unless `lost`: a special, a boss, or going down themselves. ]]
+-function SurvivorService:_cancelInteraction(record, lost: boolean?)
++     inside ReviveKept seconds, unless `lost`: a special, a boss, or going down themselves.
++     `why` is told to them, for a hold they did not let go of: "Far" or "Hit". ]]
++function SurvivorService:_cancelInteraction(record, lost: boolean?, why: string?)
+ 	local interaction = record.interaction
+ 	if not interaction then
+ 		return
+@@ -3591,7 +3683,10 @@
+ 	end
+ 
+ 	self:_publishProgress(record, 0)
+-	Remotes.Event.InteractPromptChanged:FireClient(record.player, { visible = false })
++	Remotes.Event.InteractPromptChanged:FireClient(record.player, {
++		visible = false,
++		why = if GameConfig.Interaction.SayWhy then why else nil,
++	})
+ end
+ 
+ --[[ Who is holding the interact key on `target` right now, or nil: `asker`, when
+@@ -3620,8 +3715,8 @@
+ 	end
+ end
+ 
+---[[ Cancels whatever someone else is doing TO this survivor. ]]
+-function SurvivorService:_cancelHelp(record)
++--[[ Cancels whatever someone else is doing TO this survivor. `why` as above, for whoever does it. ]]
++function SurvivorService:_cancelHelp(record, why: string?)
+ 	local helper = record.helper
+ 	record.helper = nil
+ 	record.lifted = nil
+@@ -3634,7 +3729,7 @@
+ 			and helperRecord.interaction
+ 			and helperRecord.interaction.targetPlayer == record.player
+ 		then
+-			self:_cancelInteraction(helperRecord)
++			self:_cancelInteraction(helperRecord, nil, why)
+ 		end
+ 	end
+ end
+@@ -3644,8 +3739,8 @@
+ 	if not record then
+ 		return
+ 	end
+-	self:_cancelInteraction(record, true)
+-	self:_cancelHelp(record)
++	self:_cancelInteraction(record, true, "Hit")
++	self:_cancelHelp(record, "Hit")
+ end
+ 
+ --[[ A hit that is not enough to break a revive this survivor is giving or getting: it stands
+@@ -3660,14 +3755,14 @@
+ 	if helping and LIFTS[helping.kind] then
+ 		self:_holdUp(helping, S.ReviveHeldUp)
+ 	else
+-		self:_cancelInteraction(record)
++		self:_cancelInteraction(record, nil, "Hit")
+ 	end
+ 	local helper = record.helper and records[record.helper]
+ 	local helped = helper and helper.interaction
+ 	if helped and helped.targetPlayer == player and LIFTS[helped.kind] then
+ 		self:_holdUp(helped, S.ReviveHeldUp)
+ 	elseif record.helper then
+-		self:_cancelHelp(record)
++		self:_cancelHelp(record, "Hit")
+ 	end
+ end
+ 
+@@ -3741,7 +3836,10 @@
+ 			-- Nothing to give, so the crate is kept. Said, or a full bar that
+ 			-- ends in nothing reads as a crate that does not work. Not "full":
+ 			-- an empty Flamethrower gets nothing either, having no reserve.
+-			Remotes.Event.Notice:FireClient(player, { text = "NOTHING HERE FOR YOUR GUNS", tone = "Warn" })
++			Remotes.Event.Notice:FireClient(
++				player,
++				{ text = "NOTHING HERE FOR YOUR GUNS", tone = "Warn", no = true }
++			)
+ 		end
+ 	elseif kind == INTERACT.Pour then
+ 		Registry.find("CampaignService"):onPoured(player, target)
+@@ -3832,7 +3930,7 @@
+ 	end
+ 
+ 	if distanceSquared(record.root.Position, position) > INTERACT_RANGE * INTERACT_RANGE then
+-		self:_cancelInteraction(record)
++		self:_cancelInteraction(record, nil, "Far")
+ 		return
+ 	end
+ 
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/shared/Config/AudioConfig.lua two/walls/tree/src/shared/Config/AudioConfig.lua
+--- ground2/src/shared/Config/AudioConfig.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/walls/tree/src/shared/Config/AudioConfig.lua	2026-12-28 05:57:24.041560245 +0000
+@@ -1859,6 +1859,9 @@
+ 	MenuHover = sound(ID.MenuHover, 0.18, 0.98, 1.04, 20, 1),
+ 	MenuConfirm = sound(ID.MenuConfirm, 0.5, 1.0, 1.0, 20, 4),
+ 	MenuBack = sound(ID.MenuBack, 0.42, 1.0, 1.0, 20, 3),
++	--[[ A press that did nothing, in the round: an empty crate, no weapon for the book, a wall in between. The way
++	     back's own recording, lower and quieter. The two bands must not touch. ]]
++	Refused = sound(ID.MenuBack, 0.3, 0.8, 0.84, 20, 2),
+ 
+ 	--[[ A teammate's ping, and a line off their message wheel: the key of a walkie-talkie. Short, because
+ 	     both are heard over a fight and several times a minute. Behind them the radio's own sample, above
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/shared/Config/GameConfig.lua two/walls/tree/src/shared/Config/GameConfig.lua
+--- ground2/src/shared/Config/GameConfig.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/walls/tree/src/shared/Config/GameConfig.lua	2026-12-28 05:57:24.025670198 +0000
+@@ -379,6 +379,10 @@
+ 	     against them that it would wipe. Not for a scratch. ]]
+ 	HealAllyBelow = 70,
+ 
++	--[[ Whoever is put back into the round stands at least this many studs from everybody else, if there is room
++	     beside them (Survivors/SpawnApart). 0 puts them down where they were told to be, whoever is there. ]]
++	SpawnApart = 3.5,
++
+ 	MaxIncapsBeforeDeath = 2, -- the third down kills you
+ 
+ 	--[[
+@@ -630,6 +634,32 @@
+ GameConfig.Interaction = table.freeze({
+ 	Range = 14,
+ 	PickupRange = 10,
++
++	--[[
++		Not through walls (Util/ReachClear).
++
++		WallsClient: what lies near a player who is not looking at it is offered only when there is an open line
++		to it. What the crosshair is on is offered as ever, because a line has met it already.
++
++		WallsServer: the server asks the same before it hands a thing over or lets a hold on a friend or a crate
++		begin. It says no WallRefusals times, and lets the next press on the same thing through, when each came
++		within WallPatience seconds of the one before. The maps were built by hand, and a medkit that nobody can
++		ever take is far worse than one that was taken through a wall: whoever does that stood within ten studs
++		of it anyway.
++
++		WallStare: and for the same reason, whoever looks straight at a thing for this many seconds is offered it
++		after all.
++	]]
++	WallsClient = true,
++	WallsServer = true,
++	WallRefusals = 2,
++	WallPatience = 4,
++	WallStare = 2,
++
++	--[[ A press that does nothing says why, in words and with a short sound. Off, those presses are silent, as they
++	     were: a used crate, a defibrillator with nobody under it, a book with no weapon in hand, a thing the
++	     server finds too far off, a hold that was broken off, an empty place in the hotbar. ]]
++	SayWhy = true,
+ })
+ 
+ --[[
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/shared/Net/Remotes.lua two/walls/tree/src/shared/Net/Remotes.lua
+--- ground2/src/shared/Net/Remotes.lua	2026-12-28 05:47:07.058281846 +0000
++++ two/walls/tree/src/shared/Net/Remotes.lua	2026-12-28 05:57:24.033550913 +0000
+@@ -145,7 +145,8 @@
+ 	"InventoryChanged", -- {slot, itemId, ammo, reserve}
+ 	--[[ `player` is whoever the hold is on, whose HelpEndsAt the bar follows; `elapsed` how much of
+ 	     it was done already, by a hold let go of a moment ago. ]]
+-	"InteractPromptChanged", -- {visible, verb, subject, duration, player: Player?, elapsed: number?}
++	-- `why` on one that ends: "Far" or "Hit", when that broke it off and not the player.
++	"InteractPromptChanged", -- {visible, verb, subject, duration, player: Player?, elapsed: number?, why: string?}
+ 	"ScreenEffect", -- {effect: string, duration: number, intensity: number}
+ 	"CameraImpulse", -- {position: Vector3, rotation: Vector3, decay: number}
+ 	"DirectorEvent", -- {kind: string, payload: any} — horde/tank/music cues
+@@ -177,8 +178,11 @@
+ 	     Fired both ways, and the manifest used to promise only the first: the
+ 	     friendly-fire notice goes to one player, and a survivor going down is
+ 	     broadcast to the whole team, which is the reason `sting` exists — the
+-	     team's copy sounds, so a downed callout is heard as well as read. ]]
+-	"Notice", -- {text: string, tone: string?, sting: boolean?}  tone: "Warn" (default) | "Good"
++	     team's copy sounds, so a downed callout is heard as well as read.
++
++	     `no` is on the ones that answer a press of the player's own with a refusal, and
++	     makes the short sound of one (UI/Refusal). ]]
++	"Notice", -- {text: string, tone: string?, sting: boolean?, no: boolean?}  tone: "Warn" (default) | "Good"
+ 
+ 	-- ── Round structure & matchmaking ───────────────────────────────────────
+ 	"WaveChanged", -- {index, name, announcement, isBreather, endsAt}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/shared/Util/ReachClear.lua two/walls/tree/src/shared/Util/ReachClear.lua
+--- ground2/src/shared/Util/ReachClear.lua	1970-01-01 00:00:00.000000000 +0000
++++ two/walls/tree/src/shared/Util/ReachClear.lua	2026-12-28 05:56:57.679050255 +0000
+@@ -0,0 +1,210 @@
++--!strict
++--[[
++	ReachClear — whether there is a wall between a survivor and what they want to put a hand on.
++
++	The prompt asks before it offers something nobody is looking at (UI/PromptController), and the server
++	before it hands something over (SurvivorService). One rule for both, so that what is offered is given.
++
++	── IT WOULD RATHER SAY YES ─────────────────────────────────────────────────
++	A thing taken through a wall costs nobody anything. A medkit that can never be taken, or a friend who bleeds
++	out behind a railing, costs somebody the round. So one open line is enough, and:
++
++	  * The lines are drawn FROM the thing TO the survivor. A ray does not meet what it begins in, so whatever
++	    the thing itself is in is no wall: a shelf that is one big mesh with a solid hull, the ground a book has
++	    sunk into, the wall a keypad is let into.
++	  * What cannot be seen is no wall either. A player who sees nothing in the way would call it broken.
++	  * Nor are bodies, of friends or of the horde, and what is left of the horde. Otherwise a team of four could
++	    not get at what one of them stands before.
++	  * For a person there is one more way, over the top: up from both of them and across. A car, a counter or a
++	    railing is something one reaches over. A wall goes up to the ceiling.
++
++	Whoever hangs from a ledge is behind that ledge by nature. Nobody asks about them.
++]]
++
++local Players = game:GetService("Players")
++local Workspace = game:GetService("Workspace")
++
++local ReachClear = {}
++
++-- How many unseen things one line may go through.
++local UNSEEN_PASSES = 4
++-- Over the top of a thing, where a hand comes from; and how much of the way out to its edge is asked about.
++local OVER, OUTWARD = 0.3, 0.6
++-- For a person: how far up from the one who lies there, and from the eyes of the one who helps.
++local LIFT_THEM, LIFT_SELF = 5, 2.5
++-- As near as that to a ceiling, a line goes across under it.
++local UNDER_CEILING = 0.4
++-- Where the eyes are over the middle of a body that has no head to ask.
++local EYES = 1.5
++-- What is left of the horde can lie over anything, and is as solid as it is.
++local BODY_FOLDERS = table.freeze({ "Infected", "FL_Gore" })
++
++local params = RaycastParams.new()
++params.FilterType = Enum.RaycastFilterType.Exclude
++params.IgnoreWater = true
++params.RespectCanCollide = true
++
++local function leaveOut(target: Instance)
++	local list: { Instance } = { target }
++	for _, name in BODY_FOLDERS do
++		local folder = Workspace:FindFirstChild(name)
++		if folder then
++			table.insert(list, folder)
++		end
++	end
++	for _, player in Players:GetPlayers() do
++		if player.Character then
++			table.insert(list, player.Character)
++		end
++	end
++	params.FilterDescendantsInstances = list
++end
++
++-- How far one gets from `from` along `way` before something solid that can be seen, and what that is.
++local function free(from: Vector3, way: Vector3): (number, Instance?)
++	local length = way.Magnitude
++	if length < 0.05 then
++		return length, nil
++	end
++	local unit = way.Unit
++	local gone = 0
++	for _ = 1, UNSEEN_PASSES do
++		local hit = Workspace:Raycast(from + unit * gone, unit * (length - gone), params)
++		if not hit then
++			return length, nil
++		end
++		gone += hit.Distance
++		if hit.Instance.Transparency < 1 then
++			return gone, hit.Instance
++		end
++		gone += 0.02
++		if gone >= length then
++			return length, nil
++		end
++	end
++	return length, nil
++end
++
++-- The first thing in the way when every line is shut, or nil when one is open.
++local function shutBy(points: { Vector3 }, ends: { Vector3 }): Instance?
++	local first: Instance? = nil
++	for _, point in points do
++		for _, to in ends do
++			local _, wall = free(point, to - point)
++			if not wall then
++				return nil
++			end
++			first = first or wall
++		end
++	end
++	return first
++end
++
++-- Straight up from `at`, as far as `lift` or to just under what is there.
++local function raised(at: Vector3, lift: number): Vector3
++	local got, ceiling = free(at, Vector3.yAxis * lift)
++	return at + Vector3.yAxis * (if ceiling then math.max(got - UNDER_CEILING, 0) else got)
++end
++
++--[[ The two places a survivor reaches from, the middle of the body and the eyes. The eyes are the body's and
++     not the camera's, because the server has no camera to ask and the two have to say the same. ]]
++function ReachClear.from(character: Model?): (Vector3?, Vector3?)
++	local root = character and character:FindFirstChild("HumanoidRootPart")
++	if not root or not root:IsA("BasePart") then
++		return nil, nil
++	end
++	local head = (character :: Model):FindFirstChild("Head")
++	return root.Position,
++		if head and head:IsA("BasePart") then head.Position else root.Position + Vector3.yAxis * EYES
++end
++
++local function boxOf(target: Instance): (CFrame?, Vector3)
++	if target:IsA("Model") then
++		return target:GetBoundingBox()
++	elseif target:IsA("BasePart") then
++		return target.CFrame, target.Size
++	end
++	return nil, Vector3.zero
++end
++
++-- Where the middle of it is, for whoever wants to know if somebody is looking straight at it.
++function ReachClear.middle(target: Instance): Vector3?
++	local frame = boxOf(target)
++	return if frame then frame.Position else nil
++end
++
++--[[
++	What is between somebody standing at `from`, with their eyes at `eyes`, and `target`: the first thing in the
++	way, or nil when there is an open line.
++
++	`thorough` looks at more of it, every limb of a body and the eight corners of a box. The server asks like that:
++	the player can have a corner of the thing under the crosshair when its middle is out of sight, and what the
++	crosshair is on may always be taken.
++]]
++function ReachClear.wallTo(from: Vector3, eyes: Vector3, target: Instance, thorough: boolean?): Instance?
++	leaveOut(target)
++	local ends = { from, eyes }
++
++	if target:IsA("Model") and target:FindFirstChildOfClass("Humanoid") then
++		local root, head = ReachClear.from(target)
++		if not root or not head then
++			-- Half a body, or one still on its way. Nothing can be said about it, so nothing is in the way.
++			return nil
++		end
++		local wall = shutBy({ root, head }, ends)
++		if not wall then
++			return nil
++		end
++		local over = raised(eyes, LIFT_SELF)
++		if not shutBy({ raised(root, LIFT_THEM) }, { over }) then
++			return nil
++		end
++		if thorough then
++			for _, limb in target:GetChildren() do
++				if limb:IsA("BasePart") and not shutBy({ limb.Position }, { eyes }) then
++					return nil
++				end
++			end
++		end
++		return wall
++	end
++
++	local frame, size = boxOf(target)
++	if not frame then
++		return nil
++	end
++	local half = size / 2
++	-- The top of the box as it lies there: a gun on its side has its own up pointing at a wall.
++	local up = math.abs(frame.XVector.Y) * half.X
++		+ math.abs(frame.YVector.Y) * half.Y
++		+ math.abs(frame.ZVector.Y) * half.Z
++	local own = frame:PointToObjectSpace(from)
++	--[[ The nearest point of it, but not all the way out: a crate that was pushed a little into the wall behind it
++	     has its far side in that wall, and a line that begins in there would come out in the next room. ]]
++	local near = frame:PointToWorldSpace(own:Max(-half):Min(half) * OUTWARD)
++	local points = {
++		Vector3.new(near.X, frame.Position.Y + up + OVER, near.Z),
++		frame.Position,
++	}
++	local wall = shutBy(points, ends)
++	if not wall or not thorough then
++		return wall
++	end
++	for _, x in { -OUTWARD, OUTWARD } do
++		for _, y in { -OUTWARD, OUTWARD } do
++			for _, z in { -OUTWARD, OUTWARD } do
++				local corner = frame:PointToWorldSpace(Vector3.new(half.X * x, half.Y * y, half.Z * z))
++				if not shutBy({ corner }, { eyes }) then
++					return nil
++				end
++			end
++		end
++	end
++	return wall
++end
++
++function ReachClear.isOpen(from: Vector3, eyes: Vector3, target: Instance, thorough: boolean?): boolean
++	return ReachClear.wallTo(from, eyes, target, thorough) == nil
++end
++
++return table.freeze(ReachClear)

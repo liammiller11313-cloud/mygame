@@ -19,11 +19,21 @@ RUNNER = os.environ.get("LUAURUN", "/usr/local/bin/luaurun")
 SAME = ["setarch", os.uname().machine, "-R"] if shutil.which("setarch") else []
 
 
+def scenarios():
+    """The names of all scenarios. A file that returns a function is a library for them (bots), and none itself."""
+    names = []
+    for f in sorted(os.listdir(os.path.join(RIG, "scenarios"))):
+        if f.endswith(".luau"):
+            with open(os.path.join(RIG, "scenarios", f), encoding="utf-8") as text:
+                if not re.search(r"^return function", text.read(), re.M):
+                    names.append(f[:-5])
+    return names
+
+
 def command(tree, scenario, rest):
     path = scenario if scenario.endswith(".luau") else os.path.join(RIG, "scenarios", scenario + ".luau")
     if not os.path.exists(path):
-        known = sorted(f[:-5] for f in os.listdir(os.path.join(RIG, "scenarios")) if f.endswith(".luau"))
-        sys.exit(f"no scenario {scenario}; there are: {', '.join(known)}")
+        sys.exit(f"no scenario {scenario}; there are: {', '.join(scenarios())}")
     return [*SAME, RUNNER, os.path.join(RIG, "server", "main.luau"), RIG, os.path.abspath(tree), os.path.abspath(path), *rest]
 
 
@@ -37,7 +47,7 @@ def main():
         sys.exit(subprocess.run(command(tree, what, rest)).returncode)
 
     # Every scenario, three at a time, one line each; the text of a bad one is printed whole at the end.
-    names = sorted(f[:-5] for f in os.listdir(os.path.join(RIG, "scenarios")) if f.endswith(".luau"))
+    names = scenarios()
     bad = {}
 
     def one(name):

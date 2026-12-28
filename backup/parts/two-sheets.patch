@@ -1,0 +1,1176 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Season/SheetStamp.lua two/sheets/tree/src/client/UI/Season/SheetStamp.lua
+--- ground2/src/client/UI/Season/SheetStamp.lua	1970-01-01 00:00:00.000000000 +0000
++++ two/sheets/tree/src/client/UI/Season/SheetStamp.lua	2026-12-28 05:59:57.534413818 +0000
+@@ -0,0 +1,307 @@
++--!nonstrict
++--[[
++	SheetStamp: one place on a mission sheet (UI/Season/SheetBoard): a rubber stamp's print in ink, or the ring somebody
++	has drawn in pencil where it will go.
++
++		SheetStamp.draw(parent, stamp, 96, true, paper, 3)   --> its holder, a square of 96, held by the middle
++
++	── WHY IT IS DRAWN AND NOT A PICTURE ───────────────────────────────────────
++	Thirty-two pictures would have to be uploaded, and a picture that has not come yet is an empty ring that says nothing.
++	So each is a dozen flat pieces in one color, the way a real stamp is cut: everything is ink or it is paper, and what is
++	light on a dark ground is the paper seen through it (`paper` is its color at that place).
++
++	── WHY IT LOOKS PRINTED ────────────────────────────────────────────────────
++	Nobody stamps straight, no pad gives ink evenly, and paper has a grain: each lies askew by a few degrees of its own, the
++	band thins out toward one end, and a few specks of paper stay bare. All out of fixed tables, by its place on the sheet
++	and the sheet's own number, so that nothing changes between two looks at it and no two sheets are the same print.
++
++	Two pads: red for the Campaign, blue for Classic. The words over each row say the same, so nobody needs the color.
++]]
++
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local UITheme = require(Shared.Config.UITheme)
++
++local ShopTag = require(script.Parent.Parent.ShopTag)
++local Widgets = require(script.Parent.Parent.Widgets)
++
++local FONT = UITheme.Font
++local SMITH = UITheme.Gunsmith
++
++local SheetStamp = {}
++
++SheetStamp.Inks = table.freeze({
++	Campaign = Color3.fromRGB(150, 34, 26),
++	Classic = Color3.fromRGB(34, 54, 104),
++})
++
++-- How far each lies from straight, in degrees, and where the bare specks are, as shares of the print.
++local ASKEW = { -7, 5, -4, 8, -9, 6, -5, 9, 4, -8, 7 }
++local SPECKS = {
++	{ 0.21, 0.24, 0.035 },
++	{ 0.74, 0.17, 0.026 },
++	{ 0.88, 0.47, 0.03 },
++	{ 0.36, 0.70, 0.024 },
++	{ 0.63, 0.64, 0.032 },
++	{ 0.12, 0.61, 0.03 },
++	{ 0.52, 0.92, 0.034 },
++	{ 0.80, 0.80, 0.028 },
++	{ 0.45, 0.33, 0.022 },
++	{ 0.58, 0.05, 0.03 },
++}
++local SPECKS_EACH = 6
++
++-- Where the band with the name lies, and how tall it is, as shares of the ring.
++local BAND_AT = 0.68
++local BAND_TALL = 0.23
++-- The gaps in a pencil ring: bars of paper laid across it, each of which opens it at both its ends.
++local GAP_BARS = 7
++
++type Pen = {
++	ink: Color3,
++	clear: number,
++	box: (x: number, y: number, w: number, h: number, turn: number?, round: number?, bare: boolean?) -> Frame,
++	disc: (x: number, y: number, size: number, bare: boolean?) -> Frame,
++	ring: (x: number, y: number, size: number, line: number) -> (),
++}
++
++-- What draws on a square of 100 by 100, whatever its size on the glass.
++local function penOn(parent: Frame, size: number, ink: Color3, clear: number, paper: Color3): Pen
++	local unit = size / 100
++	local function box(x, y, w, h, turn, round, bare)
++		local piece = Widgets.frame(parent, "Cut", if bare then paper else ink, if bare then 0 else clear)
++		piece.AnchorPoint = Vector2.new(0.5, 0.5)
++		piece.Position = UDim2.fromOffset(x * unit, y * unit)
++		piece.Size = UDim2.fromOffset(math.max(w * unit, 1), math.max(h * unit, 1))
++		piece.Rotation = turn or 0
++		if round then
++			Widgets.round(piece, math.max(math.floor(round * unit + 0.5), 1))
++		end
++		return piece
++	end
++	return {
++		ink = ink,
++		clear = clear,
++		box = box,
++		disc = function(x, y, across, bare)
++			local piece = box(x, y, across, across, 0, nil, bare)
++			Widgets.round(piece)
++			return piece
++		end,
++		ring = function(x, y, across, line)
++			local piece = box(x, y, across - line, across - line)
++			piece.BackgroundTransparency = 1
++			Widgets.round(piece)
++			Widgets.stroke(piece, ink, math.max(line * unit, 1)).Transparency = clear
++		end,
++	}
++end
++
++--[[ What each says without a word. A pencil sketch is the same cut, only fainter: `bare` parts of it are paper, too. ]]
++local CUTS: { [string]: (pen: Pen) -> () } = {
++	-- A door that stands open, and the way through it.
++	Out = function(pen)
++		pen.box(66, 50, 52, 92, 0, 3)
++		pen.box(66, 53, 36, 78, 0, 2, true)
++		pen.box(32, 54, 54, 11)
++		pen.box(48, 45, 28, 11, 45)
++		pen.box(48, 63, 28, 11, -45)
++	end,
++	-- A heart that never stopped.
++	Clean = function(pen)
++		pen.disc(33, 36, 46)
++		pen.disc(67, 36, 46)
++		pen.box(50, 52, 49, 49, 45, 3)
++		pen.disc(29, 30, 13, true)
++	end,
++	-- One of four.
++	Alone = function(pen)
++		pen.disc(50, 22, 34)
++		pen.box(50, 72, 50, 56, 0, 18)
++		pen.box(50, 94, 60, 16, 0, nil, true)
++		for index, x in { 9, 91 } do
++			pen.ring(x, 40, 18, 5)
++			pen.box(x + (if index == 1 then 0 else 0), 72, 22, 34, 0, 9)
++			pen.box(x, 74, 13, 30, 0, 6, true)
++		end
++	end,
++	Wally = function(pen)
++		pen.disc(50, 44, 80)
++		pen.disc(34, 30, 10, true)
++		pen.disc(66, 30, 10, true)
++		pen.disc(37, 52, 32, true)
++		pen.disc(63, 52, 32, true)
++		pen.disc(50, 41, 15)
++		for _, x in { 31, 41, 59, 69 } do
++			pen.disc(x, 54, 5)
++		end
++		pen.box(39, 82, 11, 34, 0, 5)
++		pen.box(61, 82, 11, 34, 0, 5)
++		pen.box(39, 81, 5, 26, 0, 2, true)
++		pen.box(61, 81, 5, 26, 0, 2, true)
++	end,
++	-- A skull, with horns for the one or the other.
++	Hard = function(pen)
++		pen.box(17, 16, 11, 34, -24, 5)
++		pen.box(83, 16, 11, 34, 24, 5)
++		pen.disc(50, 44, 70)
++		pen.box(50, 78, 40, 30, 0, 5)
++		pen.disc(35, 45, 21, true)
++		pen.disc(65, 45, 21, true)
++		pen.box(50, 62, 8, 8, 45, nil, true)
++		for _, x in { 41, 50, 59 } do
++			pen.box(x, 85, 3, 16, 0, nil, true)
++		end
++	end,
++	-- Fifteen nights scratched into a wall.
++	Held = function(pen)
++		for bundle = 0, 2 do
++			local x = 6 + bundle * 33
++			for stroke = 0, 3 do
++				pen.box(x + stroke * 7, 50, 3.6, 62 + (stroke * 5) % 9, (stroke * 3) % 5 - 2)
++			end
++			pen.box(x + 10.5, 50, 4, 58, 40)
++		end
++	end,
++	-- What opens it.
++	Room = function(pen)
++		pen.ring(26, 50, 46, 12)
++		pen.box(66, 50, 56, 11)
++		pen.box(76, 63, 9, 20)
++		pen.box(90, 65, 9, 25)
++	end,
++	-- A pistol, and a knife under it.
++	Quiet = function(pen)
++		pen.box(48, 22, 76, 19, 0, 3)
++		pen.box(80, 10, 6, 7)
++		pen.box(23, 44, 21, 40, 13, 4)
++		pen.ring(44, 38, 22, 5)
++		pen.box(27, 84, 34, 13, 0, 5)
++		pen.box(46, 84, 6, 24, 0, 2)
++		pen.box(68, 81, 40, 7)
++		pen.box(65, 86, 34, 7)
++		pen.box(86, 82.5, 9, 9, 45)
++	end,
++}
++
++local function centred(parent: Instance, name: string, font: Enum.Font, size: number, color: Color3): TextLabel
++	local label = Widgets.label(parent, name, font, size, color)
++	label.AnchorPoint = Vector2.new(0.5, 0.5)
++	label.TextXAlignment = Enum.TextXAlignment.Center
++	return label
++end
++
++-- The largest size at which a word is no wider than `width`.
++local function sizeFor(text: string, font: Enum.Font, width: number, most: number, least: number): number
++	local ink = ShopTag.width(text, most, font)
++	return math.clamp(if ink > width then math.floor(most * width / ink) else most, least, most)
++end
++
++local function printed(holder: Frame, stamp: any, size: number, paper: Color3, place: number)
++	local ink = SheetStamp.Inks[stamp.mode] or SMITH.Ink
++	holder.Rotation = ASKEW[(place - 1) % #ASKEW + 1]
++
++	local line = math.max(size * 0.04, 2)
++	local pen = penOn(holder, size, ink, 0.08, paper)
++	pen.ring(50, 50, 100, line / size * 100)
++	pen.ring(50, 50, 86, 1.4)
++
++	local small = Widgets.frame(holder, "Picture", ink, 1)
++	small.AnchorPoint = Vector2.new(0.5, 0.5)
++	small.Position = UDim2.fromOffset(size / 2, size * 0.345)
++	local across = math.floor(size * 0.4)
++	small.Size = UDim2.fromOffset(across, across)
++	CUTS[stamp.id](penOn(small, across, ink, 0.08, paper))
++
++	-- The band with its name, and a line of bare paper round it where it cuts the ring.
++	local tall = math.floor(size * BAND_TALL + 0.5)
++	local wide = math.floor(size * 1.16)
++	local text = sizeFor(stamp.name, FONT.Heading, (wide - 10) / 1.06, math.floor(tall * 0.76), 9)
++	local bare = Widgets.frame(holder, "Bare", paper, 0)
++	bare.AnchorPoint = Vector2.new(0.5, 0.5)
++	bare.Position = UDim2.fromOffset(size / 2, size * BAND_AT)
++	bare.Size = UDim2.fromOffset(wide + 4, tall + 5)
++	local band = Widgets.frame(holder, "Band", ink, 0.04)
++	band.AnchorPoint = Vector2.new(0.5, 0.5)
++	band.Position = bare.Position
++	band.Size = UDim2.fromOffset(wide, tall)
++	Widgets.round(band, 2)
++	local worn = Instance.new("UIGradient")
++	worn.Rotation = if place % 2 == 0 then 12 else 168
++	worn.Transparency = NumberSequence.new({
++		NumberSequenceKeypoint.new(0, 0),
++		NumberSequenceKeypoint.new(0.55, 0.03),
++		NumberSequenceKeypoint.new(0.8, 0.12),
++		NumberSequenceKeypoint.new(1, 0.3),
++	})
++	worn.Parent = band
++	local name = centred(holder, "Name", FONT.Heading, text, paper)
++	name.Position = band.Position
++	name.Size = band.Size
++	name.Text = stamp.name
++	-- And three short lines under it, as every office's stamp has.
++	for index, share in { 0.36, 0.2 } do
++		pen.box(50, BAND_AT * 100 + 14.5 + index * 4.5, share * 100, 1.6)
++	end
++
++	for index = 1, SPECKS_EACH do
++		local speck = SPECKS[(place * 3 + index * 7) % #SPECKS + 1]
++		local grain = pen.disc(speck[1] * 100, speck[2] * 100, speck[3] * 100, true)
++		grain.BackgroundTransparency = 0.15
++		grain.ZIndex = 2
++	end
++end
++
++local function sketched(holder: Frame, stamp: any, size: number, paper: Color3, room: number)
++	local pen = penOn(holder, size, SMITH.Pencil, 0.25, paper)
++	pen.ring(50, 50, 100, 2.4)
++	for index = 1, GAP_BARS do
++		pen.box(50, 50, 104, 9, (index - 1) * 180 / GAP_BARS + 8, nil, true)
++	end
++	local small = Widgets.frame(holder, "Picture", SMITH.Pencil, 1)
++	small.AnchorPoint = Vector2.new(0.5, 0.5)
++	small.Position = UDim2.fromOffset(size / 2, size * 0.36)
++	local across = math.floor(size * 0.36)
++	small.Size = UDim2.fromOffset(across, across)
++	-- One flat gray, not a clear one: pieces that lie over one another would show where.
++	CUTS[stamp.id](penOn(small, across, paper:Lerp(SMITH.Pencil, 0.36), 0, paper))
++
++	local most = math.clamp(math.floor(size * 0.17), 12, 17)
++	local wide = math.max(size + 2, room)
++	local text = sizeFor(stamp.name, FONT.Stencil, wide - 8, most, 10)
++	local ink = ShopTag.width(stamp.name, text, FONT.Stencil)
++	local bare = Widgets.frame(holder, "Bare", paper, 0)
++	bare.AnchorPoint = Vector2.new(0.5, 0.5)
++	bare.Position = UDim2.fromOffset(size / 2, size * BAND_AT)
++	bare.Size = UDim2.fromOffset(ink + 8, text + 3)
++	local name = centred(holder, "Name", FONT.Stencil, text, SMITH.Ink)
++	-- (The typewriter sits high in its line.)
++	name.Position = UDim2.fromOffset(size / 2, size * BAND_AT + math.floor(text * 0.1))
++	name.Size = UDim2.fromOffset(ink + 8, text + 3)
++	name.Text = stamp.name
++end
++
++--[[ Draws `stamp` (SheetConfig) in `parent`, `size` across: in ink, or in pencil while it is still to be had. `paper` is the
++     color of the sheet there, `place` which of the prints it is, `room` how wide its name may be written in pencil. ]]
++function SheetStamp.draw(
++	parent: GuiObject,
++	stamp: any,
++	size: number,
++	inked: boolean,
++	paper: Color3,
++	place: number,
++	room: number
++): Frame
++	local holder = Widgets.frame(parent, stamp.id, paper, 1)
++	holder.AnchorPoint = Vector2.new(0.5, 0.5)
++	holder.Size = UDim2.fromOffset(size, size)
++	if inked then
++		printed(holder, stamp, size, paper, place)
++	else
++		sketched(holder, stamp, size, paper, room)
++	end
++	return holder
++end
++
++return table.freeze(SheetStamp)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Economy/NightPay.lua two/sheets/tree/src/server/Economy/NightPay.lua
+--- ground2/src/server/Economy/NightPay.lua	2026-12-28 05:43:49.035483557 +0000
++++ two/sheets/tree/src/server/Economy/NightPay.lua	2026-12-28 05:56:19.517349245 +0000
+@@ -56,8 +56,13 @@
+ 	end
+ end
+ 
++-- Whether they were there for enough of this round's waves to have a part in how it ended (HardnessConfig.Stay).
++function NightPay.stayed(player: Player): boolean
++	return waves > 0 and (there[player.UserId] or 0) >= waves * HardnessConfig.Stay
++end
++
+ local function livedThroughIt(player: Player): boolean
+-	if waves == 0 or (there[player.UserId] or 0) < waves * HardnessConfig.Stay then
++	if not NightPay.stayed(player) then
+ 		return false
+ 	end
+ 	local campaign: any = Registry.find("CampaignService")
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Economy/SheetService.lua two/sheets/tree/src/server/Economy/SheetService.lua
+--- ground2/src/server/Economy/SheetService.lua	1970-01-01 00:00:00.000000000 +0000
++++ two/sheets/tree/src/server/Economy/SheetService.lua	2026-12-28 05:56:19.517948371 +0000
+@@ -0,0 +1,493 @@
++--!nonstrict
++--[[
++	SheetService: the mission sheets (Config/SheetConfig). Who has done what on which map, and what it pays.
++
++	Every map has a sheet with eight stamps, each to be had once. ProfileService keeps them (`stamp`), SeasonService asks
++	here once at the end of a round (`settleRound`) and pays the watts; the Scrip is paid here, because it is paid with or
++	without a season.
++
++	── WHEN A STAMP IS THERE ───────────────────────────────────────────────────
++	Exactly when its sentence in SheetConfig is true: a player reads that sentence, and it is all they can hold this file
++	to. The answers come from whoever has them already, so that a stamp, a badge and an order never say three things about
++	one night:
++
++	  Out     on the helicopter (CampaignService.hasEscaped)
++	  Clean   the same, in a body since wave 1, never down, never dead: the rule of the order for it
++	  Alone   the same, and nobody else in the round from its start to its end: the rule of the badge ALL ALONE
++	  Wally   the same, with Wally in one piece (WallyService.madeIt)
++	  Hard    the same, on a difficulty that pays for having lived through it (NightPay.of)
++	  Held    a Classic round won
++	  Room    alive as the loot room opened, however the round ended: the rule of the badge for it
++	  Quiet   so far and so many kills, and no gun among them that is not a pistol or a blade
++
++	Held, Wally and Hard are what a whole team has done, and ask that one was there for half of it at least
++	(NightPay.stayed), or the last minute of somebody else's night would be worth three stamps. The others are somebody's
++	own deed or a moment they were there for, and need no such rule.
++
++	── WHAT WAS DONE BEFORE THERE WERE SHEETS ──────────────────────────────────
++	Counts. The service record knows how often each map was escaped from, so ESCAPED is stamped as a profile comes in, and
++	paid like any other. What the record cannot say has to be done once more.
++
++	── WALLY'S DARE ────────────────────────────────────────────────────────────
++	As a round begins one stamp is picked that somebody in it has not got yet, and stands in Attributes.Game.Dare until the
++	lobby. Whoever is missing it hears of it once, from Wally, before the first wave: after the round's own opening lines,
++	and never over the film. Not in somebody's very first round: they have a trigger to find first. Getting it that night
++	pays a little more (SeasonConfig.Watts.Dare). It decides nothing else.
++
++	── NOBODY CAN ASK FOR ONE ──────────────────────────────────────────────────
++	No remote comes in here.
++]]
++
++local Players = game:GetService("Players")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local RunService = game:GetService("RunService")
++local Workspace = game:GetService("Workspace")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local Attributes = require(Shared.Net.Attributes)
++local Enums = require(Shared.Enums)
++local GameModeConfig = require(Shared.Config.GameModeConfig)
++local HardnessConfig = require(Shared.Config.HardnessConfig)
++local ProgressionConfig = require(Shared.Config.ProgressionConfig)
++local RecordConfig = require(Shared.Config.RecordConfig)
++local Registry = require(Shared.Util.Registry)
++local Remotes = require(Shared.Net.Remotes)
++local SeasonConfig = require(Shared.Config.SeasonConfig)
++local SheetConfig = require(Shared.Config.SheetConfig)
++local Trove = require(Shared.Util.Trove)
++local WallyConfig = require(Shared.Config.WallyConfig)
++local WeaponConfig = require(Shared.Config.WeaponConfig)
++
++local NightPay = require(script.Parent.NightPay)
++
++local GA = Attributes.Game
++local PA = Attributes.Player
++local MODES = GameModeConfig.Modes
++local ROUND = Enums.RoundState
++local STATE = Enums.SurvivorState
++
++local QUIET = { Pistol = true, Melee = true }
++
++--[[ What Wally says for each. His own words, because the sheet's are written to be read under a ring and his are heard
++     once, with a hand on READY. %s is the difficulty of tonight. ]]
++local DARES = {
++	Out = "Tonight: get to the end and get out.",
++	Clean = "Tonight: escape without going down once.",
++	Alone = "Tonight: escape all by yourself.",
++	Wally = "Tonight: take me with you, and in one piece.",
++	Hard = "Tonight: escape on %s.",
++	Held = "Tonight: hold out to the last wave.",
++	Room = "Tonight: be there when the loot room opens.",
++	Quiet = "Tonight: %d kills by wave %d, all of them with pistols and blades.",
++}
++-- Winning is what everybody is there for anyway. These two are asked for when nothing else is left.
++local PLAIN = { Out = true, Held = true }
++
++--[[ How long after the gate has gone up the dare is picked (Wally has been put down by then, and the loot room is known),
++     and how long the round's own opening lines may keep him waiting, in seconds. ]]
++local PICK_AFTER = 0.75
++local SAY_WITHIN = 12
++local SAY_SECONDS = 4.5
++local LOOK_EVERY = 0.25
++
++local SheetService = {}
++
++local serviceTrove = Trove.new()
++
++--[[ The round that is running, by UserId, so that somebody whose connection dropped is still one person. Kept after its
++     end, because it is asked about then, and cleared as the next one begins. ]]
++local night = {
++	number = 0,
++	seen = {} :: { [number]: boolean },
++	-- Alive as the loot room opened.
++	room = {} :: { [number]: boolean },
++	-- In Studio, with nobody able to die or no horde at any wave of it.
++	tested = false,
++	-- Who has heard the dare.
++	told = {} :: { [Player]: boolean },
++}
++
++--[[ One answer of another service, or nil when it is not there or has failed: a stamp is never worth a round. ]]
++local function ask(name: string, method: string, ...: any): any
++	local service = Registry.find(name)
++	if not service or typeof(service[method]) ~= "function" then
++		return nil
++	end
++	local ok, answer = pcall(service[method], service, ...)
++	return if ok then answer else nil
++end
++
++local function modeNow(): string
++	return Attributes.get(Workspace, GA.Mode, GameModeConfig.DefaultMode)
++end
++
++local function mapNow(): string?
++	local map = ask("MapService", "getCurrentId")
++	return if SheetConfig.isMap(map) then map else nil
++end
++
++local function roundRunning(): boolean
++	return ask("RoundService", "isRunning") == true
++end
++
++--[[ Whether this profile may be stamped now. One that is only lent for a test in Studio may not: it is thrown away with
++     all that was done on it. ]]
++local function mayStamp(player: Player): boolean
++	return SheetConfig.Enabled
++		and player.Parent ~= nil
++		and ask("ProfileService", "isReady", player) == true
++		and ask("ProfileService", "isLent", player) ~= true
++end
++
++local function sheetOf(player: Player, map: string): { [string]: boolean }
++	local sheets = ask("ProfileService", "getSheets", player)
++	local sheet = if typeof(sheets) == "table" then sheets[map] else nil
++	return if typeof(sheet) == "table" then sheet else {}
++end
++
++local function isFull(player: Player, map: string): boolean
++	local sheet = sheetOf(player, map)
++	for _, stamp in SheetConfig.Stamps do
++		if not sheet[stamp.id] then
++			return false
++		end
++	end
++	return true
++end
++
++--[[ Writes one down and pays its Scrip, and the full sheet's with the last of them. True when it is new, which it is
++     once: that is what makes everything here be paid once. ]]
++local function ink(player: Player, map: string, id: string): boolean
++	if ask("ProfileService", "stamp", player, map, id) ~= true then
++		return false
++	end
++	local scrip = SheetConfig.Scrip + if isFull(player, map) then SheetConfig.Full else 0
++	ask("ProfileService", "addScrip", player, scrip)
++	return true
++end
++
++-- ── what a round has come to ────────────────────────────────────────────────
++
++local function isTested(): boolean
++	local switches = Registry.find("TestSwitches")
++	return RunService:IsStudio() and switches ~= nil and (switches.isGod() or switches.isCalm())
++end
++
++-- Never down and never dead, from the first wave on. ProgressionService asks the same for the order CLEAN ESCAPE.
++local function wasClean(player: Player, row: any): boolean
++	return ask("StatsService", "since", player) == 1
++		and ProgressionConfig.statOf(row, "downs") == 0
++		and ProgressionConfig.statOf(row, "deaths") == 0
++end
++
++local function wasQuiet(player: Player, wave: number): boolean
++	if wave < SheetConfig.Quiet.Wave then
++		return false
++	end
++	local kills = 0
++	for weaponId, count in ask("StatsService", "weaponKills", player) or {} do
++		local weapon = WeaponConfig.get(weaponId)
++		if not weapon or not QUIET[weapon.class] then
++			return false
++		end
++		kills += count
++	end
++	return kills >= SheetConfig.Quiet.Kills
++end
++
++-- Every stamp whose sentence this round has made true for them, had already or not.
++local function earned(player: Player, row: any, mode: string, wave: number, victory: boolean): { [string]: boolean }
++	local out: { [string]: boolean } = {}
++	if mode == MODES.Campaign then
++		if victory and ask("CampaignService", "hasEscaped", player) == true then
++			local stayed = NightPay.stayed(player)
++			local pay = NightPay.of(player, true)
++			out.Out = true
++			out.Clean = wasClean(player, row)
++			out.Alone = SheetService:wasAlone(player)
++			out.Wally = stayed and ask("WallyService", "madeIt") == true
++			out.Hard = stayed and pay ~= nil and pay.scrip > 0
++		end
++	elseif mode == MODES.Classic then
++		out.Held = victory and NightPay.stayed(player)
++		out.Room = night.room[player.UserId] == true
++		out.Quiet = wasQuiet(player, wave)
++	end
++	return out
++end
++
++--[[
++	A round is over: writes down every stamp it has earned this player for the first time and pays their Scrip.
++
++	SeasonService asks this once for everybody a round pays, with StatsService's row, the wave it got to and whether they
++	have won it. DOES NOT YIELD: it runs before the flush that writes the round (ProgressionService.awardRound).
++]]
++function SheetService:settleRound(player: Player, row: any, wave: number, victory: boolean): any
++	local result = { stamps = {} :: { string }, dare = false }
++	local mode, map = modeNow(), mapNow()
++	if not map or not mayStamp(player) or night.tested or isTested() then
++		return result
++	end
++	local has = sheetOf(player, map)
++	local done = earned(player, row, mode, tonumber(wave) or 0, victory == true)
++	local dare = Workspace:GetAttribute(GA.Dare)
++	-- In the order of the sheet, which is the order the card says them in.
++	for _, stamp in SheetConfig.Stamps do
++		if done[stamp.id] and not has[stamp.id] and ink(player, map, stamp.id) then
++			table.insert(result.stamps, stamp.id)
++			if dare == map .. ":" .. stamp.id then
++				result.dare = true
++			end
++		end
++	end
++	return result
++end
++
++-- Whether nobody but them has been in this round, from its start to now.
++function SheetService:wasAlone(player: Player): boolean
++	for userId in night.seen do
++		if userId ~= player.UserId then
++			return false
++		end
++	end
++	return night.seen[player.UserId] == true
++end
++
++-- ── what was done before ────────────────────────────────────────────────────
++
++--[[ A profile is here. Before ProgressionService sends it out (its place in MODULES), so that the first thing a page
++     hears has these in it. The watts a moment later: SeasonService has to see first which season this profile is in. ]]
++local function onLoaded(player: Player)
++	if typeof(player) ~= "Instance" or not mayStamp(player) then
++		return
++	end
++	local record = ask("ProfileService", "getRecord", player) or {}
++	local new = 0
++	for _, map in SheetConfig.Maps do
++		local stat = RecordConfig.Campaigns[map]
++		if stat and (tonumber(record[stat]) or 0) > 0 and not sheetOf(player, map).Out and ink(player, map, "Out") then
++			new += 1
++		end
++	end
++	if new > 0 then
++		task.defer(function()
++			if player.Parent then
++				ask("SeasonService", "grant", player, new * SeasonConfig.Watts.Stamp)
++			end
++		end)
++	end
++end
++
++-- ── the dare ────────────────────────────────────────────────────────────────
++
++-- Everybody who has a body in the round, and a profile that can be asked.
++local function whoPlays(): { Player }
++	local out = {}
++	for _, player in ask("SurvivorService", "getAliveSurvivors") or {} do
++		if mayStamp(player) then
++			table.insert(out, player)
++		end
++	end
++	return out
++end
++
++-- Whether it can be had tonight at all: a dare nobody can win is a bad joke.
++local function canBeHad(id: string, alone: boolean): boolean
++	if id == "Alone" then
++		return alone
++	elseif id == "Hard" then
++		return HardnessConfig.Enabled and HardnessConfig.current().scrip > 0
++	elseif id == "Wally" then
++		return WallyConfig.Enabled
++	elseif id == "Room" then
++		return Workspace:GetAttribute(GA.VaultPresent) == true
++	end
++	return true
++end
++
++--[[ The stamp most of them are missing, by chance among those that are missed as much, so that the same night on the same
++     map is not the same dare. Nil when they have all there is. ]]
++local function pickDare(map: string, mode: string): string?
++	local players = whoPlays()
++	local alone = #players == 1 and SheetService:wasAlone(players[1])
++	local best: { string } = {}
++	local most = 0
++	for _, stamp in SheetConfig.Stamps do
++		if stamp.mode ~= mode or not canBeHad(stamp.id, alone) then
++			continue
++		end
++		local open = 0
++		for _, player in players do
++			if not sheetOf(player, map)[stamp.id] then
++				-- Twenty for one of these: a plain one only wins when it is the only one left.
++				open += if PLAIN[stamp.id] then 1 else 20
++			end
++		end
++		if open > most then
++			most = open
++			best = { stamp.id }
++		elseif open == most and open > 0 then
++			table.insert(best, stamp.id)
++		end
++	end
++	return if #best > 0 then best[math.random(#best)] else nil
++end
++
++local function wordsOf(id: string): string
++	local words = DARES[id]
++	if id == "Hard" then
++		return string.format(words, HardnessConfig.current().name)
++	elseif id == "Quiet" then
++		return string.format(words, SheetConfig.Quiet.Kills, SheetConfig.Quiet.Wave)
++	end
++	return words
++end
++
++local function isNew(player: Player): boolean
++	local record = ask("ProfileService", "getRecord", player)
++	return typeof(record) == "table" and (tonumber(record.rounds) or 0) == 0
++end
++
++--[[ Said to whoever is missing it, once each. False while somebody has still to be told, who has the film before the round
++     on their screen. ]]
++local function tellThem(map: string, id: string): boolean
++	local all = true
++	for _, player in whoPlays() do
++		if night.told[player] or sheetOf(player, map)[id] or isNew(player) then
++			continue
++		end
++		if player:GetAttribute(PA.Intro) ~= nil then
++			all = false
++			continue
++		end
++		night.told[player] = true
++		Remotes.Event.Subtitle:FireClient(player, {
++			speaker = "Wally",
++			text = wordsOf(id),
++			duration = SAY_SECONDS,
++		})
++	end
++	return all
++end
++
++--[[ The time before the first wave. Said when the round's own voice has done with its opening, or at the latest when the
++     gate lets go: nobody is shooting at anything yet, and whoever presses READY at once should hear it as well. ]]
++local function dareThem(mine: number)
++	task.wait(PICK_AFTER)
++	local mode, map = modeNow(), mapNow()
++	if
++		night.number ~= mine
++		or not map
++		or not roundRunning()
++		or (mode ~= MODES.Campaign and mode ~= MODES.Classic)
++	then
++		return
++	end
++	local id = pickDare(map, mode)
++	if not id then
++		return
++	end
++	Workspace:SetAttribute(GA.Dare, map .. ":" .. id)
++	local spoken = os.clock() + SAY_WITHIN
++	while night.number == mine and roundRunning() and Attributes.get(Workspace, GA.WaveIndex, 0) == 0 do
++		local quiet = (ask("RoundService", "captionLeft") or 0) <= 0.5
++		local gate = Workspace:GetAttribute(GA.ReadyHold) == true
++		if (quiet or not gate or os.clock() >= spoken) and tellThem(map, id) then
++			return
++		end
++		task.wait(LOOK_EVERY)
++	end
++end
++
++-- ── a round ─────────────────────────────────────────────────────────────────
++
++-- Notes everybody who has a body in the round now.
++local function look()
++	if not roundRunning() then
++		return
++	end
++	night.tested = night.tested or isTested()
++	for _, player in Players:GetPlayers() do
++		local state = ask("SurvivorService", "getState", player)
++		if state ~= nil and state ~= STATE.Spectating and state ~= STATE.Dead then
++			night.seen[player.UserId] = true
++		end
++	end
++end
++
++local function onRoundState()
++	local state = Workspace:GetAttribute(GA.RoundState)
++	if state == ROUND.Starting then
++		night.number += 1
++		table.clear(night.seen)
++		table.clear(night.room)
++		table.clear(night.told)
++		night.tested = false
++		Workspace:SetAttribute(GA.Dare, "")
++		look()
++		task.spawn(dareThem, night.number)
++	elseif state == ROUND.Lobby then
++		Workspace:SetAttribute(GA.Dare, "")
++	end
++end
++
++--[[ The loot room is open. PuzzleService says so on Workspace, and shuts it with every round's end. ]]
++local function onVault()
++	if Workspace:GetAttribute(GA.VaultSolved) ~= true or modeNow() ~= MODES.Classic or not roundRunning() then
++		return
++	end
++	for _, player in ask("SurvivorService", "getAliveSurvivors") or {} do
++		night.room[player.UserId] = true
++	end
++end
++
++-- ── lifecycle ───────────────────────────────────────────────────────────────
++
++function SheetService:init() end
++
++function SheetService:start()
++	local profiles = Registry.find("ProfileService")
++	if not SheetConfig.Enabled or not profiles then
++		return
++	end
++	if typeof(profiles.stamp) ~= "function" or typeof(profiles.getSheets) ~= "function" then
++		warn("[SheetService] ProfileService keeps no sheets, so there are no stamps")
++		return
++	end
++	Workspace:SetAttribute(GA.Dare, "")
++	serviceTrove:add(profiles.loaded:connect(onLoaded))
++	-- Whoever's profile was here before this was: the first player of a server in Studio.
++	for _, player in Players:GetPlayers() do
++		task.spawn(onLoaded, player)
++	end
++
++	local survivors = Registry.find("SurvivorService")
++	if survivors and survivors.stateChanged then
++		serviceTrove:add(survivors.stateChanged:connect(function(player, state)
++			if state ~= STATE.Spectating and state ~= STATE.Dead and roundRunning() then
++				night.seen[player.UserId] = true
++			end
++		end))
++	end
++	local round = Registry.find("RoundService")
++	if round then
++		serviceTrove:add(round.waveChanged:connect(look))
++	end
++	serviceTrove:connect(Workspace:GetAttributeChangedSignal(GA.RoundState), onRoundState)
++	serviceTrove:connect(Workspace:GetAttributeChangedSignal(GA.VaultSolved), onVault)
++	serviceTrove:connect(Players.PlayerRemoving, function(player: Player)
++		night.told[player] = nil
++	end)
++end
++
++function SheetService:destroy()
++	serviceTrove:destroy()
++	night.number += 1
++	table.clear(night.seen)
++	table.clear(night.room)
++	table.clear(night.told)
++end
++
++Registry.register("SheetService", SheetService)
++
++return SheetService
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/init.server.lua two/sheets/tree/src/server/init.server.lua
+--- ground2/src/server/init.server.lua	2026-12-28 05:43:49.111276702 +0000
++++ two/sheets/tree/src/server/init.server.lua	2026-12-28 05:56:19.517807453 +0000
+@@ -263,6 +263,9 @@
+ 	     Move either one above Versus and half the server gets paid for losing.
+ 	     See VersusService.wonLastRound. ]]
+ 	"Economy/EconomyService",
++	--[[ The mission sheets. Before ProgressionService: a profile that comes in is stamped for what it has done before,
++	     and then sent out. ]]
++	"Economy/SheetService",
+ 	-- Reads what ProfileService loaded and what StatsService counted; registers
+ 	-- before either is asked for anything, and only listens once started.
+ 	"Economy/ProgressionService",
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenarios/sheets_campaign.luau two/sheets/tree/tests/rig/scenarios/sheets_campaign.luau
+--- ground2/tests/rig/scenarios/sheets_campaign.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/sheets/tree/tests/rig/scenarios/sheets_campaign.luau	2026-12-28 05:56:47.934976073 +0000
+@@ -0,0 +1,180 @@
++--[[
++	sheets_campaign — the mission sheets in Campaign: what an escape is worth to whoever made it (alone, never down, with
++	Wally, on HARD), that a stamp is paid once, that an old escape counts as a profile comes in, and what Wally dares
++	them to. The rounds are begun by people who press PLAY and ended by RoundService itself.
++
++	Where ProfileService keeps no sheets yet, a plain book in here does; the same for SeasonService, who asks for them.
++]]
++
++local function lend(S)
++	local profiles, sheets = S.service("ProfileService"), S.service("SheetService")
++	local out = { granted = {}, results = {} }
++	if typeof(profiles.stamp) ~= "function" then
++		local book = {}
++		function profiles:getSheets(player)
++			return S.G.core and table.clone(book[player] or {}) or {}
++		end
++		function profiles:stamp(player, map, id)
++			local mine = book[player] or {}
++			book[player] = mine
++			mine[map] = mine[map] or {}
++			if mine[map][id] then
++				return false
++			end
++			mine[map][id] = true
++			return true
++		end
++		sheets:start()
++	end
++	local season = S.find("SeasonService")
++	if not season then
++		season = {
++			grant = function(_, player, watts)
++				out.granted[player] = (out.granted[player] or 0) + watts
++			end,
++		}
++		S.lib("Util/Registry").register("SeasonService", season)
++		S.service("RoundService").roundEnded:connect(function(outcome)
++			local rows = S.service("StatsService"):snapshot()
++			for _, player in S.G.services.Players:GetPlayers() do
++				out.results[player] =
++					sheets:settleRound(player, rows[player.Name], S.attr("FL_WaveIndex") or 0, outcome == "Victory")
++			end
++		end)
++	end
++	return out
++end
++
++return {
++	seconds = 2400,
++	run = function(S)
++		local Sheets = S.lib("Config/SheetConfig")
++		local GA = S.lib("Net/Attributes").Game
++		local registry = S.lib("Util/Registry")
++		S.find = function(name)
++			return registry.find(name)
++		end
++		lend(S)
++		local profiles, rounds = S.service("ProfileService"), S.service("RoundService")
++		local survivors, sheets = S.service("SurvivorService"), S.service("SheetService")
++
++		local said = {}
++		local function join(name)
++			local c = S.join(name)
++			said[c] = {}
++			c.on("Subtitle", function(payload)
++				if payload.speaker == "Wally" then
++					table.insert(said[c], payload.text)
++				end
++			end)
++			S.wait(4)
++			return c
++		end
++		local function has(c, map: string): string
++			local sheet, list = profiles:getSheets(c.player)[map] or {}, {}
++			for _, stamp in Sheets.Stamps do
++				if sheet[stamp.id] then
++					table.insert(list, stamp.id)
++				end
++			end
++			return table.concat(list, " ")
++		end
++		local function is(c, map: string, want: string, when: string)
++			S.expect(has(c, map) == want, "%s, %s: has [%s], should have [%s]", when, c.name, has(c, map), want)
++		end
++		local function begin(clients, hardness: string)
++			S.till(function()
++				return S.attr(GA.RoundState) == "Lobby"
++			end, 120, "the lobby")
++			S.wait(0.5)
++			S.expect((S.attr(GA.Dare) or "") == "", "a dare in the lobby: %s", tostring(S.attr(GA.Dare)))
++			S.attr(GA.Difficulty, hardness)
++			S.round({ clients = clients, mode = "Campaign", map = "Clinton", difficulty = hardness })
++			S.wait(1.5)
++			local dare = S.attr(GA.Dare)
++			S.ready(clients)
++			S.till(function()
++				return S.attr(GA.RoundState) == "InProgress"
++			end, 120, "the first wave")
++			S.attr(GA.Difficulty, hardness)
++			S.wait(0.5)
++			return dare
++		end
++		local function scrip(c)
++			return profiles:getScrip(c.player)
++		end
++
++		-- Alone, on EASY, down once.
++		local ana = join("Ana")
++		local dare = begin({ ana }, "Easy")
++		S.log("dare %s, said: %s", tostring(dare), table.concat(said[ana], " | "))
++		S.expect(
++			dare == "Clinton:Clean" or dare == "Clinton:Alone" or dare == "Clinton:Wally",
++			"the dare is %s",
++			tostring(dare)
++		)
++		S.expect(#said[ana] == 0, "nothing is asked of somebody in their first round")
++		S.expect(sheets:wasAlone(ana.player), "she is alone")
++		survivors:incapacitate(ana.player, { kind = "Test" })
++		S.wait(1)
++		survivors:revive(ana.player, nil)
++		S.wait(1)
++		local before = scrip(ana)
++		rounds:endRound("Victory")
++		S.wait(2)
++		is(ana, "Clinton", "Out Alone", "escaped alone after going down")
++		S.log("scrip for the round: %d", scrip(ana) - before)
++		S.expect(scrip(ana) - before >= 2 * Sheets.Scrip, "two stamps are paid")
++
++		-- The same again: nothing new, and she hears the dare now.
++		dare = begin({ ana }, "Easy")
++		S.log("dare %s, said: %s", tostring(dare), table.concat(said[ana], " | "))
++		S.expect(dare == "Clinton:Clean" or dare == "Clinton:Wally", "the dare is %s", tostring(dare))
++		S.expect(#said[ana] == 1, "said %d times", #said[ana])
++		rounds:endRound("Victory")
++		S.wait(2)
++		is(ana, "Clinton", "Out Clean Alone", "and never down")
++
++		-- Two of them on HARD, with Wally; Ben comes for the end of it.
++		dare = begin({ ana }, "Hard")
++		S.expect(dare == "Clinton:Wally" or dare == "Clinton:Hard", "the dare is %s", tostring(dare))
++		local wally = S.service("WallyService")
++		local old = wally.madeIt
++		wally.madeIt = function()
++			return true
++		end
++		local ben = join("Ben")
++		ben.fire("RequestMode", "Campaign")
++		S.wait(8)
++		S.expect(#said[ben] == 0, "nothing is said in the middle of a round")
++		S.expect(not sheets:wasAlone(ana.player) or not survivors:isAlive(ben.player), "Ben counts once he is in it")
++		rounds:endRound("Victory")
++		S.wait(2)
++		wally.madeIt = old
++		is(ana, "Clinton", "Out Clean Alone Wally Hard", "on HARD with Wally")
++		S.log("Ben: [%s]", has(ben, "Clinton"))
++		S.expect(not string.find(has(ben, "Clinton"), "Alone"), "Ben was not alone")
++
++		-- Lost: nothing.
++		local before2 = has(ben, "Clinton")
++		begin({ ana, ben }, "Easy")
++		rounds:endRound("TeamWipe")
++		S.wait(2)
++		is(ben, "Clinton", before2, "lost")
++
++		-- What was done before: her record says so on another evening, in an empty book.
++		S.leave(ana)
++		S.leave(ben)
++		S.wait(5)
++		S.restart()
++		local out = lend(S)
++		profiles = S.service("ProfileService")
++		local back = join("Ana")
++		S.wait(2)
++		S.expect(string.find(has(back, "Clinton"), "Out") ~= nil, "an old escape is stamped: [%s]", has(back, "Clinton"))
++		if next(out.granted) then
++			S.expect(out.granted[back.player] == 30, "%s watts for it", tostring(out.granted[back.player]))
++		end
++		S.expect(has(back, "Zombieville") == "", "and no other map")
++	end,
++}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenarios/sheets_classic.luau two/sheets/tree/tests/rig/scenarios/sheets_classic.luau
+--- ground2/tests/rig/scenarios/sheets_classic.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/sheets/tree/tests/rig/scenarios/sheets_classic.luau	2026-12-28 05:59:57.521333146 +0000
+@@ -0,0 +1,149 @@
++--[[
++	sheets_classic — the mission sheets in Classic: PISTOLS AND BLADES with a real pistol up to wave 8 and forty kills, the
++	same with one rifle kill among them, the loot room for whoever was alive as it opened, all fifteen waves for whoever was
++	there for them, and a round with test switches, which is worth nothing. Stand-ins as in sheets_campaign.
++]]
++
++return {
++	seconds = 3600,
++	run = function(S)
++		local Sheets = S.lib("Config/SheetConfig")
++		local GA = S.lib("Net/Attributes").Game
++		local registry = S.lib("Util/Registry")
++		local profiles, rounds = S.service("ProfileService"), S.service("RoundService")
++		local survivors, sheets = S.service("SurvivorService"), S.service("SheetService")
++		local stats = S.service("StatsService")
++
++		if typeof(profiles.stamp) ~= "function" then
++			local book = {}
++			function profiles:getSheets(player)
++				return table.clone(book[player] or {})
++			end
++			function profiles:stamp(player, map, id)
++				local mine = book[player] or {}
++				book[player] = mine
++				mine[map] = mine[map] or {}
++				if mine[map][id] then
++					return false
++				end
++				mine[map][id] = true
++				return true
++			end
++			sheets:start()
++		end
++		if not registry.find("SeasonService") then
++			rounds.roundEnded:connect(function(outcome)
++				local rows = stats:snapshot()
++				for _, player in S.G.services.Players:GetPlayers() do
++					sheets:settleRound(player, rows[player.Name], S.attr("FL_WaveIndex") or 0, outcome == "Victory")
++				end
++			end)
++		end
++
++		local function is(c, want: string, when: string)
++			local sheet, list = profiles:getSheets(c.player)[S.attr(GA.CurrentMap)] or {}, {}
++			for _, stamp in Sheets.Stamps do
++				if sheet[stamp.id] then
++					table.insert(list, stamp.id)
++				end
++			end
++			local got = table.concat(list, " ")
++			S.expect(got == want, "%s, %s: has [%s], should have [%s]", when, c.name, got, want)
++		end
++		local function begin(clients)
++			S.till(function()
++				return S.attr(GA.RoundState) == "Lobby"
++			end, 120, "the lobby")
++			S.wait(0.5)
++			S.round({ clients = clients, mode = "Classic", map = "Clinton", difficulty = "Easy" })
++			S.wait(1.5)
++			local dare = S.attr(GA.Dare)
++			S.ready(clients)
++			S.till(function()
++				return S.attr(GA.RoundState) == "InProgress"
++			end, 120, "the first wave")
++			return dare
++		end
++		local function skipTo(wave: number)
++			S.till(function()
++				for _, c in S.G.clients do
++					if not c.gone and c.standing() then
++						survivors:heal(c.player, 60, false, nil)
++					elseif not c.gone and c.state() == "Incapacitated" then
++						survivors:revive(c.player, nil)
++					end
++				end
++				return (S.attr(GA.WaveIndex) or 0) >= wave
++			end, 900, "wave " .. wave)
++		end
++
++		local ana, ben = S.join("Ana"), S.join("Ben")
++		S.wait(4)
++
++		-- To wave 8 with what is in the holster. Ana shoots; Ben stands beside her and is seen to have used a rifle.
++		local dare = begin({ ana, ben })
++		S.expect(dare == "Clinton:Room" or dare == "Clinton:Quiet", "the dare is %s", tostring(dare))
++		-- What everybody starts with is a submachine gun. She lays it down, and it stays there.
++		S.service("InventoryService"):dropWeapon(ana.player, "Primary")
++		ana.fight({ home = ana.root().Position, sway = 0.5, aim = "Head", fetch = false })
++		skipTo(8)
++		for id, kills in stats:weaponKills(ana.player) do
++			S.log("Ana, %s: %d", id, kills)
++		end
++		S.till(function()
++			for _, c in { ana, ben } do
++				if c.standing() then
++					survivors:heal(c.player, 60, false, nil)
++				elseif c.state() == "Incapacitated" then
++					survivors:revive(c.player, nil)
++				end
++			end
++			local kills = 0
++			for _, count in stats:weaponKills(ana.player) do
++				kills += count
++			end
++			return kills >= Sheets.Quiet.Kills
++		end, 400, "forty kills")
++		-- Ben's page of the same book: Ana's kills, and one with a rifle.
++		local real = stats.weaponKills
++		stats.weaponKills = function(self, player)
++			local own = real(self, player)
++			if player == ben.player then
++				return { M9 = 60, M4A1 = 1 }
++			end
++			return own
++		end
++		ana.rest()
++		rounds:endRound("TeamWipe")
++		S.wait(2)
++		stats.weaponKills = real
++		is(ana, "Quiet", "wave 8 with a pistol")
++		is(ben, "", "one rifle kill among sixty")
++
++		-- The loot room: Ben is dead as it opens. Then the last wave, won, and Cat has only just come.
++		dare = begin({ ana, ben })
++		survivors:kill(ben.player, { kind = "Test" })
++		S.wait(1)
++		S.attr(GA.VaultSolved, true)
++		S.wait(1)
++		S.expect(not survivors:isAlive(ben.player), "Ben is dead")
++		rounds:endRound("TeamWipe")
++		S.wait(2)
++		is(ana, "Room Quiet", "there as it opened, and lost")
++		is(ben, "", "dead as it opened")
++
++		dare = begin({ ana, ben })
++		skipTo(4)
++		local cat = S.join("Cat")
++		S.wait(4)
++		cat.fire("RequestMode", "Classic")
++		skipTo(5)
++		S.wait(1)
++		S.log("Cat is %s, since %s", tostring(cat.state()), tostring(stats:since(cat.player)))
++		rounds:endRound("Victory")
++		S.wait(2)
++		is(ana, "Held Room Quiet", "won")
++		is(ben, "Held", "won")
++		is(cat, "", "came for the end of it")
++	end,
++}

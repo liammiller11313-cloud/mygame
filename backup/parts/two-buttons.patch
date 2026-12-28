@@ -1,0 +1,1244 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/Effects/Intro/Titles.lua two/buttons/tree/src/client/Effects/Intro/Titles.lua
+--- ground2/src/client/Effects/Intro/Titles.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/buttons/tree/src/client/Effects/Intro/Titles.lua	2026-12-28 05:56:26.473459621 +0000
+@@ -273,6 +273,9 @@
+ 	-- Pressed by key and button on their own: a pad's highlight has no business on a film.
+ 	skip.Selectable = false
+ 	skip.Active = true
++	-- It is gone with the press, and the film with it.
++	Widgets.still(skip)
++	Widgets.silent(skip)
+ 	Widgets.round(skip, UITheme.Shape.Tile)
+ 	self.skip = skip
+ 	self.skipEdge = Widgets.stroke(skip, COLOR.BorderBright, 1)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/CodesController.lua two/buttons/tree/src/client/UI/CodesController.lua
+--- ground2/src/client/UI/CodesController.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/buttons/tree/src/client/UI/CodesController.lua	2026-12-28 05:56:26.441453401 +0000
+@@ -186,6 +186,7 @@
+ 	local typed = field.Text
+ 	if typed == "" then
+ 		showMessage("ENTER A CODE", COLOR.TextDim)
++		Widgets.heard(AudioConfig.UI.MenuBack)
+ 		return
+ 	end
+ 	--[[ The longest code is fourteen characters. Anything past sixty-four is
+@@ -194,6 +195,7 @@
+ 	     a client can send whatever it likes — just a refusal to help. ]]
+ 	if #typed > MAX_CODE_LENGTH then
+ 		showMessage("THAT IS NOT A CODE", COLOR.Danger)
++		Widgets.heard(AudioConfig.UI.MenuBack)
+ 		return
+ 	end
+ 
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/CrankBoard.lua two/buttons/tree/src/client/UI/CrankBoard.lua
+--- ground2/src/client/UI/CrankBoard.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/buttons/tree/src/client/UI/CrankBoard.lua	2026-12-28 05:56:26.454007369 +0000
+@@ -315,6 +315,9 @@
+ 	button.BackgroundTransparency = 0
+ 	button.BackgroundColor3 = BoardPieces.Hollow
+ 	button.ZIndex = 5
++	-- Its grip goes down, and what is heard is the wheel.
++	Widgets.still(button)
++	Widgets.silent(button)
+ 	local line = sheet:edge(button, SHAPE.Tile)
+ 	local give = sheet:px(7)
+ 	local inset = sheet:px(4)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/DialBoard.lua two/buttons/tree/src/client/UI/DialBoard.lua
+--- ground2/src/client/UI/DialBoard.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/buttons/tree/src/client/UI/DialBoard.lua	2026-12-28 05:56:26.457469874 +0000
+@@ -358,6 +358,9 @@
+ 	button.Position = UDim2.fromOffset(cx - across // 2, cy - across // 2)
+ 	button.Size = UDim2.fromOffset(across, across)
+ 	button.Selectable = false
++	-- It turns and has a light of its own under it, and clicks as it goes.
++	Widgets.still(button)
++	Widgets.silent(button)
+ 	Widgets.round(button)
+ 	-- Under the knob: a soft edge of light while it is held, and its shade.
+ 	local hold = sheet:disc("Hold", across // 2, across // 2, across + sheet:px(6) * 2, COLOR.Accent, button)
+@@ -414,6 +417,7 @@
+ 	local sheet = self.sheet
+ 	local key = sheet:key(self.trove, name, x, sheet.height - h, w, h)
+ 	key.button.Selectable = false
++	Widgets.silent(key.button)
+ 	BoardSigns.arrow(sheet, w // 2, (h - sheet:px(3)) // 2, sheet:px(26), way, COLOR.TextPrimary, key.face)
+ 	if keyboard then
+ 		BoardSigns.keyCap(sheet, key.face, if way < 0 then "Q" else "E")
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Gunsmith/Clipboard.lua two/buttons/tree/src/client/UI/Gunsmith/Clipboard.lua
+--- ground2/src/client/UI/Gunsmith/Clipboard.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/buttons/tree/src/client/UI/Gunsmith/Clipboard.lua	2026-12-28 05:56:40.861496117 +0000
+@@ -15,6 +15,7 @@
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ 
+ local Shared = ReplicatedStorage:WaitForChild("Shared")
++local AudioConfig = require(Shared.Config.AudioConfig)
+ local GunsmithConfig = require(Shared.Config.GunsmithConfig)
+ local ProgressionConfig = require(Shared.Config.ProgressionConfig)
+ local UITheme = require(Shared.Config.UITheme)
+@@ -142,8 +143,10 @@
+ 	bit.holder.Position = UDim2.new(0.5, 0, 1, -8)
+ 	self.corner = corner
+ 	trove:connect(corner.Activated, function()
++		Widgets.heard(AudioConfig.UI.MenuPage)
+ 		self:turn(not self.turned)
+ 	end)
++	Widgets.downOn(corner, bit.holder)
+ 	return self
+ end
+ 
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Gunsmith/Paper.lua two/buttons/tree/src/client/UI/Gunsmith/Paper.lua
+--- ground2/src/client/UI/Gunsmith/Paper.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/buttons/tree/src/client/UI/Gunsmith/Paper.lua	2026-12-28 05:56:26.453470698 +0000
+@@ -135,6 +135,7 @@
+ 		trove:connect((holder :: GuiButton).MouseLeave, function()
+ 			strip.Rotation, shadow.Rotation = turn or 0, turn or 0
+ 		end)
++		Widgets.downOn(holder :: GuiButton, strip)
+ 	end
+ 	return self
+ end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/InfectedController.lua two/buttons/tree/src/client/UI/InfectedController.lua
+--- ground2/src/client/UI/InfectedController.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/buttons/tree/src/client/UI/InfectedController.lua	2026-12-28 05:56:26.477451937 +0000
+@@ -274,16 +274,12 @@
+ 		blurb.Size = UDim2.new(1, -(ROW_WORDS + 8), 0, TEXT.Body)
+ 		blurb.Text = BLURB[kind] or ""
+ 
+-		local button = Instance.new("TextButton")
+-		button.Name = "Hit"
+-		button.BackgroundTransparency = 1
+-		button.Text = ""
++		-- Reachable without a cursor as well: on a console this screen is the only way
++		-- into a round of Versus.
++		local button = Widgets.button(row, "Hit")
++		Widgets.round(button, SHAPE.Tile)
+ 		button.Size = UDim2.fromScale(1, 1)
+ 		button.ZIndex = 4
+-		button.Parent = row
+-		-- Reachable without a cursor: on a console this screen is the only way
+-		-- into a round of Versus.
+-		GamepadFocus.style(button)
+ 
+ 		local entry = {
+ 			kind = kind,
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/MainMenuController.lua two/buttons/tree/src/client/UI/MainMenuController.lua
+--- ground2/src/client/UI/MainMenuController.lua	2026-12-28 05:43:49.336936106 +0000
++++ two/buttons/tree/src/client/UI/MainMenuController.lua	2026-12-28 05:56:26.432073743 +0000
+@@ -1929,6 +1929,7 @@
+ 		return
+ 	end
+ 	state.lastRequestAt = now
++	Widgets.heard(AudioConfig.UI.MenuConfirm)
+ 	state.pending = mode
+ 	state.pendingUntil = os.clock() + MENU.PENDING_TIMEOUT
+ 	setMessage("")
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/MenuFeel.lua two/buttons/tree/src/client/UI/MenuFeel.lua
+--- ground2/src/client/UI/MenuFeel.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/buttons/tree/src/client/UI/MenuFeel.lua	2026-12-28 05:56:26.435231314 +0000
+@@ -466,6 +466,8 @@
+ 	     draw order, because they move in the order they were made. A Frame is
+ 	     not Active, so every press still lands on the button underneath. ]]
+ 	local drawn = button:GetChildren()
++	-- It is pressed here, by its face, and has no use for the sheet every other button has.
++	Widgets.still(button)
+ 	local face = Widgets.frame(button, "Face", COLOR.Background, 1)
+ 	face.AnchorPoint = Vector2.new(0.5, 0.5)
+ 	face.Position = UDim2.fromScale(0.5, 0.5)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/NotesController.lua two/buttons/tree/src/client/UI/NotesController.lua
+--- ground2/src/client/UI/NotesController.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/buttons/tree/src/client/UI/NotesController.lua	2026-12-28 05:56:40.869524634 +0000
+@@ -475,16 +475,17 @@
+ 	countLabel.TextXAlignment = Enum.TextXAlignment.Right
+ 
+ 	-- Over the tile and up to a finger's height, whatever the tile is drawn at.
+-	tap = Instance.new("TextButton")
+-	tap.Name = "Tap"
++	tap = Widgets.button(tile, "Tap")
+ 	tap.AnchorPoint = Vector2.new(0.5, 1)
+ 	tap.Position = UDim2.fromScale(0.5, 1)
+-	tap.BackgroundTransparency = 1
+-	tap.AutoButtonColor = false
+ 	tap.Selectable = false
+-	tap.Text = ""
+ 	tap.ZIndex = 4
+-	tap.Parent = tile
++	-- What of it is seen, and goes dark: the tile and not all that a finger may hit.
++	local plate = Widgets.frame(tap, "Plate", COLOR.Panel, 1)
++	plate.AnchorPoint = Vector2.new(0.5, 1)
++	plate.Position = UDim2.fromScale(0.5, 1)
++	plate.Size = UDim2.new(1, -TILE_GAP, 0, TILE_HEIGHT)
++	Widgets.round(plate, SHAPE.Tile)
+ 	trove:connect(tap.Activated, function()
+ 		NotesController:open()
+ 	end)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/SettingsController.lua two/buttons/tree/src/client/UI/SettingsController.lua
+--- ground2/src/client/UI/SettingsController.lua	2026-12-28 05:43:49.345252607 +0000
++++ two/buttons/tree/src/client/UI/SettingsController.lua	2026-12-28 05:56:26.437676513 +0000
+@@ -1379,8 +1379,11 @@
+ 				if os.clock() - state.heldStepAt < HOLD_SETTLES then
+ 					return
+ 				end
++				-- One press is heard, the steps of a held one are not, and neither is its end.
++				Widgets.heard(AudioConfig.UI.MenuHover)
+ 				stepValue(definition, direction)
+ 			end)
++			Widgets.silent(step)
+ 			rowTrove:connect(step.InputBegan, function(input: InputObject)
+ 				-- Not a finger that was scrolling the rows and ran over it. See TouchController's newButton.
+ 				if input.UserInputState ~= Enum.UserInputState.Begin then
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/SpectateController.lua two/buttons/tree/src/client/UI/SpectateController.lua
+--- ground2/src/client/UI/SpectateController.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/buttons/tree/src/client/UI/SpectateController.lua	2026-12-28 05:58:02.962843178 +0000
+@@ -43,6 +43,7 @@
+ 
+ local Shared = ReplicatedStorage:WaitForChild("Shared")
+ local Attributes = require(Shared.Net.Attributes)
++local AudioConfig = require(Shared.Config.AudioConfig)
+ local CampaignConfig = require(Shared.Config.CampaignConfig)
+ local Enums = require(Shared.Enums)
+ local Registry = require(Shared.Util.Registry)
+@@ -640,6 +641,7 @@
+ 		     pressed again — which the server throttles, which makes it read as
+ 		     more broken. ]]
+ 		leaveLabel.Text = "LOOKING\226\128\166"
++		Widgets.heard(AudioConfig.UI.MenuConfirm)
+ 		Remotes.Event.FindAnotherServer:FireServer()
+ 	end)
+ end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/TourSpot.lua two/buttons/tree/src/client/UI/TourSpot.lua
+--- ground2/src/client/UI/TourSpot.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/buttons/tree/src/client/UI/TourSpot.lua	2026-12-28 05:56:26.461487688 +0000
+@@ -209,6 +209,8 @@
+ 		-- A button, because that is what keeps a press from going through to what is under it.
+ 		local side = Widgets.button(night, "Dark" .. index)
+ 		side.BackgroundColor3 = COLOR.Background
++		-- Dark already: the lit thing answers for it.
++		Widgets.still(side)
+ 		side.Selectable = false
+ 		side.Activated:Connect(function()
+ 			self.nudge = self.clock
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/UiSound.lua two/buttons/tree/src/client/UI/UiSound.lua
+--- ground2/src/client/UI/UiSound.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/buttons/tree/src/client/UI/UiSound.lua	2026-12-28 05:55:25.954971200 +0000
+@@ -43,6 +43,8 @@
+ local sounds: { [string]: Sound } = {}
+ local lastPlayed: { [string]: number } = {}
+ local group: SoundGroup? = nil
++-- When the last of them was heard, whichever it was. See UiSound.since.
++local heardAt = -math.huge
+ 
+ --[[ Routes everything through a SoundGroup, so the master volume setting
+      actually reaches these. Applied to what already exists as well as to what
+@@ -91,6 +93,7 @@
+ 	end
+ 
+ 	local now = os.clock()
++	heardAt = now
+ 	if now - (lastPlayed[id] or 0) < AudioConfig.Mix.MinRetriggerInterval then
+ 		return
+ 	end
+@@ -131,6 +134,13 @@
+ 	sound:Play()
+ end
+ 
++--[[ Seconds since anything was heard here, however it was asked for. Widgets.button asks
++     a moment after a press whether the button had something to say, and ticks when it had
++     not. A cue the bank has no sound for does not count: nobody heard it. ]]
++function UiSound.since(): number
++	return os.clock() - heardAt
++end
++
+ --[[ Drops every cached instance. Only for a client tearing its interface down;
+      nothing in normal play calls this. ]]
+ function UiSound.destroy()
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Widgets.lua two/buttons/tree/src/client/UI/Widgets.lua
+--- ground2/src/client/UI/Widgets.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/buttons/tree/src/client/UI/Widgets.lua	2026-12-28 05:59:05.554984254 +0000
+@@ -86,13 +86,7 @@
+ 	return rule
+ end
+ 
+-function Widgets.label(
+-	parent: Instance,
+-	name: string,
+-	font: Enum.Font,
+-	size: number,
+-	color: Color3
+-): TextLabel
++function Widgets.label(parent: Instance, name: string, font: Enum.Font, size: number, color: Color3): TextLabel
+ 	local label = Instance.new("TextLabel")
+ 	label.Name = name
+ 	label.BackgroundTransparency = 1
+@@ -132,10 +126,14 @@
+ 	return label
+ end
+ 
++-- What every button does when it is pressed: its body is with Widgets.press, further down.
++local answerPress: (button: TextButton) -> ()
++
+ --[[ A button with no chrome of its own. Selectable by a controller from the
+      moment it exists, which is the part that kept being forgotten: a screen
+      whose buttons are not Selectable is a dead screen on a console, and it looks
+-     perfect in Studio. ]]
++     perfect in Studio. And from the same moment it goes dark while it is held and
++     makes a sound, which was forgotten as often (EVERY BUTTON ANSWERS, below). ]]
+ function Widgets.button(parent: Instance, name: string): TextButton
+ 	local button = Instance.new("TextButton")
+ 	button.Name = name
+@@ -145,6 +143,7 @@
+ 	button.Text = ""
+ 	button.Parent = parent
+ 	GamepadFocus.style(button)
++	answerPress(button)
+ 	return button
+ end
+ 
+@@ -469,6 +468,187 @@
+ end
+ 
+ --[[
++	── EVERY BUTTON ANSWERS ────────────────────────────────────────────────────
++
++	About half of the buttons gave no sign of a press: some changed color under a
++	mouse, which a finger never sees, and a few made no sound either. A button that
++	does not answer is pressed again. So each one Widgets.button makes answers by
++	itself, unless its screen has given it something better:
++
++	  * SEEN: a dark sheet over it for as long as it is held. Widgets.press puts
++	    something else in its place, Widgets.still nothing, and Widgets.downOn says
++	    which piece of it the sheet is as large as. Without that it is as large as
++	    the button, or as the piece named Plate in one that is itself clear.
++	  * HEARD: a press after which nothing was heard makes the menu's quiet tick.
++	    Widgets.silent is for the ones that sound by what is done with them, a lever
++	    or a dial, or that repeat while they are held.
++
++	THE SHEET IS THERE ONLY WHILE SOMETHING IS HELD. A clear sheet that stays over a
++	page takes every press of an iPad (docs/LOOK.md), so it is not Active, it is
++	inside its own button and over nothing else, and it is destroyed when the
++	finger lifts, slides off or turns out to be scrolling the list.
++
++	All of it is UITheme.Panel.PressEverywhere.
++]]
++type Answer = { show: (down: boolean) -> (), like: GuiObject?, silent: boolean? }
++local answers: { [GuiButton]: Answer } = {}
++
++-- Over whatever is drawn on a button; the highest there is among them is 8.
++local SHEET_ZINDEX = 100
++-- A press after which this long nothing was heard has made no sound.
++local SOUNDLESS = 0.05
++-- So far a finger goes on a button in a list before it is the list that it moves.
++local SCROLLS_AFTER = 10
++
++-- The piece the sheet is as large as, when that is not the button itself.
++local function pieceOf(button: GuiButton, like: GuiObject?): GuiObject?
++	if like then
++		return like
++	end
++	local plate = if button.BackgroundTransparency >= 1 then button:FindFirstChild("Plate") else nil
++	return if plate and plate:IsA("GuiObject") then plate else nil
++end
++
++local function laySheet(button: GuiButton, like: GuiObject?): Frame
++	local sheet = Instance.new("Frame")
++	sheet.Name = "PressSheet"
++	sheet.Active = false
++	sheet.Selectable = false
++	sheet.BackgroundColor3 = COLOR.Background
++	sheet.BackgroundTransparency = PANEL.PressSheet
++	sheet.BorderSizePixel = 0
++	sheet.Size = UDim2.fromScale(1, 1)
++	sheet.ZIndex = SHEET_ZINDEX
++	local piece = pieceOf(button, like)
++	if piece then
++		sheet.AnchorPoint = piece.AnchorPoint
++		sheet.Position = piece.Position
++		sheet.Size = piece.Size
++		sheet.Rotation = piece.Rotation
++	end
++	local corner = (piece or button):FindFirstChildOfClass("UICorner")
++	if corner then
++		local round = Instance.new("UICorner")
++		round.CornerRadius = corner.CornerRadius
++		round.Parent = sheet
++	end
++	sheet.Parent = button
++	return sheet
++end
++
++function answerPress(button: TextButton)
++	if not PANEL.PressEverywhere then
++		return
++	end
++	local answer: Answer
++	local sheet: Frame? = nil
++	local watching: { RBXScriptConnection } = {}
++	local function show(down: boolean)
++		for _, connection in watching do
++			connection:Disconnect()
++		end
++		table.clear(watching)
++		if sheet then
++			sheet:Destroy()
++			sheet = nil
++		end
++		if not down then
++			return
++		end
++		sheet = laySheet(button, answer.like)
++		table.insert(
++			watching,
++			button.MouseLeave:Connect(function()
++				if held == show then
++					letGo()
++				end
++			end)
++		)
++		--[[ A finger that goes on to scroll the list has not pressed the row it landed
++		     on, and the list carries that row along under it: it never leaves it. ]]
++		if button:FindFirstAncestorWhichIsA("ScrollingFrame") then
++			local from: Vector3? = nil
++			table.insert(
++				watching,
++				UserInputService.TouchMoved:Connect(function(input: InputObject)
++					from = from or input.Position - input.Delta
++					if held == show and (input.Position - from).Magnitude > SCROLLS_AFTER then
++						letGo()
++					end
++				end)
++			)
++		end
++	end
++	answer = { show = show }
++	answers[button] = answer
++	presses[button] = show
++
++	button.MouseButton1Down:Connect(function()
++		-- Unless its screen has given it an answer of its own since.
++		if presses[button] == show then
++			goDown(show)
++		end
++	end)
++	button.Activated:Connect(function()
++		if answer.silent then
++			return
++		end
++		-- After everything else that this press does, so that what has a sound has made it.
++		task.defer(function()
++			if UiSound.since() > SOUNDLESS then
++				UiSound.play(AudioConfig.UI.MenuHover)
++			end
++		end)
++	end)
++	button.Destroying:Connect(function()
++		if held == show then
++			letGo()
++		end
++		answers[button] = nil
++		if presses[button] == show then
++			presses[button] = nil
++		end
++	end)
++end
++
++-- A press on a window that has gone to the back never ends.
++if PANEL.PressEverywhere then
++	UserInputService.WindowFocusReleased:Connect(letGo)
++end
++
++--[[ The sheet is as large as `piece`, which is drawn in the button or lies under it just as
++     the button does: a strip of tape in the square a finger needs, a card on its nail. ]]
++function Widgets.downOn(button: GuiButton, piece: GuiObject)
++	if answers[button] then
++		answers[button].like = piece
++	end
++end
++
++--[[ No sheet: what is held here shows it in another way, or there is nothing on it to go
++     dark. It is still heard. ]]
++function Widgets.still(button: GuiButton)
++	local answer = answers[button]
++	if answer and presses[button] == answer.show then
++		presses[button] = nil
++	end
++end
++
++-- No tick of its own after a press that made no sound.
++function Widgets.silent(button: GuiButton)
++	if answers[button] then
++		answers[button].silent = true
++	end
++end
++
++--[[ A sound for a press that had none up to alpha 79z, for the few places that know better
++     than the tick which one it is. ]]
++function Widgets.heard(cue: any)
++	if PANEL.PressEverywhere then
++		UiSound.play(cue)
++	end
++end
++
++--[[
+ 	A full-screen click-eater.
+ 
+ 	Every modal in this game needs one: without it a click that misses the panel
+@@ -792,9 +972,7 @@
+ 
+ 	local light = rule:FindFirstChildWhichIsA("UIGradient")
+ 	local roll = trove:add(TweenService:Create(shutter, ROLL_INFO, { Position = SHUTTER_UP }))
+-	local run = if light
+-		then trove:add(TweenService:Create(light, LIGHT_INFO, { Offset = Vector2.zero }))
+-		else nil
++	local run = if light then trove:add(TweenService:Create(light, LIGHT_INFO, { Offset = Vector2.zero })) else nil
+ 
+ 	local flash: RBXScriptConnection? = nil
+ 	local flashFrames = 0
+@@ -865,14 +1043,7 @@
+ --[[ Wires the rise (and the door, if asked for) to the ScreenGui `parent` is
+      drawn in. A panel built somewhere with no ScreenGui above it yet simply does
+      not rise: it is still a working panel, which is the part that matters. ]]
+-local function riseWith(
+-	parent: Instance,
+-	trove: any,
+-	scrim: TextButton,
+-	frame: Frame,
+-	rule: Frame,
+-	opts: PanelOptions?
+-)
++local function riseWith(parent: Instance, trove: any, scrim: TextButton, frame: Frame, rule: Frame, opts: PanelOptions?)
+ 	local screen = if parent:IsA("ScreenGui") then parent else parent:FindFirstAncestorWhichIsA("ScreenGui")
+ 	if not screen then
+ 		return
+@@ -885,8 +1056,7 @@
+ 	rise.Parent = frame
+ 
+ 	local riseTween = trove:add(TweenService:Create(rise, RISE_INFO, { Scale = 1 }))
+-	local scrimTween =
+-		trove:add(TweenService:Create(scrim, SCRIM_INFO, { BackgroundTransparency = PANEL.Scrim }))
++	local scrimTween = trove:add(TweenService:Create(scrim, SCRIM_INFO, { BackgroundTransparency = PANEL.Scrim }))
+ 	local menuTween =
+ 		trove:add(TweenService:Create(scrim, SCRIM_INFO, { BackgroundTransparency = PANEL.ScrimOverMenu }))
+ 	local function stopTweens()
+@@ -956,13 +1126,7 @@
+ -- The titles Widgets.fitTitle has fitted, and what fits each again where it has to start further in.
+ local refits: { [TextLabel]: () -> () } = {}
+ 
+-function Widgets.panel(
+-	parent: Instance,
+-	trove: any,
+-	titleText: string,
+-	onClose: () -> (),
+-	opts: PanelOptions?
+-): Panel
++function Widgets.panel(parent: Instance, trove: any, titleText: string, onClose: () -> (), opts: PanelOptions?): Panel
+ 	local scrim = Widgets.scrim(parent, PANEL.Scrim)
+ 	trove:connect(scrim.Activated, onClose)
+ 
+@@ -1244,6 +1408,10 @@
+ 	trove:connect(button.MouseLeave, function()
+ 		stroke.Color = COLOR.Border
+ 	end)
++	-- With the sheet there is one answer for all: a plate this dark hardly shows that it has gone darker.
++	if answers[button] then
++		return
++	end
+ 	local rest, down = button.BackgroundColor3, button.BackgroundColor3
+ 	Widgets.press(trove, button, function(pressed: boolean)
+ 		if pressed then
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/shared/Config/UITheme.lua two/buttons/tree/src/shared/Config/UITheme.lua
+--- ground2/src/shared/Config/UITheme.lua	2026-12-28 05:43:49.275116149 +0000
++++ two/buttons/tree/src/shared/Config/UITheme.lua	2026-12-28 05:55:26.106971209 +0000
+@@ -541,11 +541,7 @@
+ 	-- The kicker, headings, tags, subtitles, STARRING, dossier lines.
+ 	Credit = Font.new("rbxasset://fonts/families/RobotoCondensed.json", Enum.FontWeight.Regular),
+ 	-- Map blurbs.
+-	Quote = Font.new(
+-		"rbxasset://fonts/families/RobotoCondensed.json",
+-		Enum.FontWeight.Regular,
+-		Enum.FontStyle.Italic
+-	),
++	Quote = Font.new("rbxasset://fonts/families/RobotoCondensed.json", Enum.FontWeight.Regular, Enum.FontStyle.Italic),
+ 	-- Stamps, card numbers, file-tab keycaps.
+ 	Typed = Font.fromEnum(Enum.Font.SpecialElite),
+ })
+@@ -734,6 +730,13 @@
+ 	     and seeing some of it is how a player knows the thing is a panel and that
+ 	     clicking outside will close it. ]]
+ 	HeightScale = 0.86,
++
++	--[[ Every button of the game goes dark for as long as it is held, and none is
++	     silent (Client/UI/Widgets.button). Off, each has only what its own screen
++	     gives it, as up to alpha 79z. ]]
++	PressEverywhere = true,
++	-- How much of a held button is still seen through the dark on it.
++	PressSheet = 0.62,
+ })
+ 
+ -- ── Crosshair ───────────────────────────────────────────────────────────────
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/buttons_every.luau two/buttons/tree/tests/rig/scenes/buttons_every.luau
+--- ground2/tests/rig/scenes/buttons_every.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/buttons/tree/tests/rig/scenes/buttons_every.luau	2026-12-28 05:58:41.497443222 +0000
+@@ -0,0 +1,593 @@
++--[[
++	buttons_every — opens every page of the game and presses every button on it: each shows that it is held, gives up
++	showing it when the finger slides off, and makes a sound when it is let go. What does not is a FAIL with its name.
++
++	    python3 -I tests/rig/screens.py . buttons_every ipad10
++	    only=Shop,Career     these pages and no others
++	    v=1                  every press, with what was seen and heard
++	    off=1 boot=0         with UITheme.Panel.PressEverywhere off: a list of what does not answer, as before alpha 80a.
++	                         Nothing fails
++	    kinds=2              how many of a row of the same buttons are pressed (LIST.Item1, Item2, ...); 3 otherwise
++	    shots=1              a picture of every page with one of its buttons held
++
++	Pages are found in two ways. buttons_pages.luau beside this is the list: a name, how it is opened, and what a
++	server says for it. And whatever stands in the Registry with open(), close() and isOpen() and is not on the list is
++	opened as well, so a new page is looked at from its first day. What still has buttons and was never up is printed
++	at the end (NEVER UP).
++]]
++
++local X = CFG.extra
++local UITheme = require(moduleAt("shared/Config/UITheme"))
++local AudioConfig = require(moduleAt("shared/Config/AudioConfig"))
++if X.off then
++	-- Before the client has read it, which is why it is started here.
++	assert(X.boot == "0", "off=1 needs boot=0 beside it")
++	local panel = table.clone(UITheme.Panel)
++	panel.PressEverywhere = false
++	UITheme.Panel = panel
++end
++if X.boot == "0" then
++	boot()
++end
++local OFF = UITheme.Panel.PressEverywhere == false
++local UiSound = require(moduleAt("client/UI/UiSound"))
++local KINDS = tonumber(X.kinds) or 3
++
++--[[ Buttons that answer in a way of their own, or are none. { what of the path, why }. ]]
++local OWN = {
++	{ "%.Scrim$", "the sheet behind a page, which closes it" },
++	{ "%.Sink$", "keeps a press off what is under it" },
++	{ "%.Catch$", "keeps a press off what is under it" },
++	{ "^FL_Tour%..*Dark%d$", "the dark of the tour: the lit thing answers", "sight" },
++	{ "%.Figure$", "is turned, not pressed" },
++	{ "^FL_Hud%.", "a slot of the hotbar: the weapon answers" },
++	{ "^FL_Touch", "the touch pad: every button of it does something at once" },
++	{ "^FL_Prompt", "USE is held, and its bar fills" },
++	{ "%.Knob$", "the dial: turns under the finger", "sound" },
++}
++
++-- ── what is heard ───────────────────────────────────────────────────────────
++
++local heard = {}
++do
++	local play = UiSound.play
++	UiSound.play = function(definition, ...)
++		if AudioConfig.isConfigured(definition) then
++			local name = "?"
++			for _, bank in { "UI", "Generator", "Dial", "Crank", "Fuse", "Echo" } do
++				for id, each in AudioConfig[bank] or {} do
++					if each == definition then
++						name = id
++					end
++				end
++			end
++			table.insert(heard, name)
++		end
++		return play(definition, ...)
++	end
++end
++
++-- ── what is seen ────────────────────────────────────────────────────────────
++
++local LOOKS = {
++	"BackgroundColor3",
++	"BackgroundTransparency",
++	"TextColor3",
++	"TextTransparency",
++	"ImageColor3",
++	"ImageTransparency",
++	"Rotation",
++	"Text",
++}
++local HAS = {
++	Text = { TextLabel = true, TextButton = true, TextBox = true },
++	Image = { ImageLabel = true, ImageButton = true, ViewportFrame = true },
++}
++
++--[[ How everything looks that is drawn where a button is: its own pieces, and what lies under or over it and is no
++     larger than it. { [object .. property] = value }. ]]
++local ids, last = {}, 0
++local function look(gui, button)
++	local out = {}
++	ui.settle()
++	local own = ui.layout.of[button]
++	if not own then
++		return out
++	end
++	for _, item in pieces(gui) do
++		local box, object = item.box, item.object
++		local wide = math.min(box.x + box.w, own.x + own.w) - math.max(box.x, own.x)
++		local high = math.min(box.y + box.h, own.y + own.h) - math.max(box.y, own.y)
++		local inside = object == button or object:IsDescendantOf(button)
++		if inside or (wide > 0 and high > 0 and wide * high > box.w * box.h * 0.5) then
++			if not ids[object] then
++				last += 1
++				ids[object] = last .. "_"
++			end
++			local function note(name: string, value: any)
++				out[ids[object] .. name] = tostring(value)
++			end
++			note("at", string.format("%.1f %.1f %.1f %.1f", box.x, box.y, box.w, box.h))
++			for _, name in LOOKS do
++				local class = object.ClassName
++				local fits = if string.sub(name, 1, 4) == "Text"
++					then HAS.Text[class]
++					elseif string.sub(name, 1, 5) == "Image" then HAS.Image[class]
++					else true
++				if fits then
++					note(name, object[name])
++				end
++			end
++			for _, child in object:GetChildren() do
++				if child:IsA("UIStroke") then
++					note("stroke", child.Color)
++					note("strokeT", child.Transparency)
++				elseif child:IsA("UIScale") then
++					note("scale", child.Scale)
++				end
++			end
++		end
++	end
++	return out
++end
++
++-- What is different in the third that was the same in the first two.
++local function changed(a, b, c)
++	local out, any = {}, false
++	for key, value in c do
++		if a[key] == b[key] and b[key] ~= value then
++			out[key] = value
++			any = true
++		end
++	end
++	return any, out
++end
++
++-- ── the pages ───────────────────────────────────────────────────────────────
++
++local BOOK = loadchunk(readfile(CFG.here .. "/buttons_pages.luau"), "=buttons_pages")()
++local PAGES = BOOK.pages
++
++-- Everything shut, as far as it can be.
++local function shut()
++	for _, name in Registry.getRegisteredNames() do
++		local each = Registry.find(name)
++		if
++			name ~= "MainMenuController"
++			and type(each) == "table"
++			and type(each.isOpen) == "function"
++			and type(each.close) == "function"
++		then
++			local ok, open = pcall(each.isOpen, each)
++			if ok and open then
++				pcall(each.close, each)
++			end
++		end
++	end
++	run(0.5)
++end
++
++-- Not somewhere the last page's pointer would light something.
++local function away()
++	if not DEVICE.touch and not DEVICE.pad then
++		input.move(2, DEVICE.h * 0.5)
++	elseif DEVICE.pad then
++		game:GetService("GuiService").SelectedObject = nil
++	end
++	step(2)
++end
++
++local function screens()
++	local out = {}
++	for _, gui in playerGui:GetChildren() do
++		if gui:IsA("ScreenGui") and gui.Enabled then
++			table.insert(out, gui)
++		end
++	end
++	return out
++end
++local function whatIsUp(): string
++	local names = {}
++	for _, gui in screens() do
++		for _, object in gui:GetDescendants() do
++			if object:IsA("GuiButton") and shown(object) then
++				table.insert(names, gui.Name)
++				break
++			end
++		end
++	end
++	table.sort(names)
++	return table.concat(names, " ")
++end
++
++-- ── every button ────────────────────────────────────────────────────────────
++
++local done: { [string]: boolean } = {}
++local kinds: { [string]: number } = {}
++local seen: { [string]: boolean } = {} -- the screens that were up
++local covered: { [string]: string } = {}
++local count, left = 0, {}
++local missing = { sight = 0, sound = 0 }
++
++local function nameOf(object): string
++	local name = pathOf(object)
++	-- Those that are told apart by nothing but what they say or where they stand.
++	local twins, at = 0, 0
++	for _, other in object.Parent:GetChildren() do
++		if other.Name == object.Name and other.ClassName == object.ClassName then
++			twins += 1
++			if other == object then
++				at = twins
++			end
++		end
++	end
++	return if twins > 1 then name .. "#" .. at else name
++end
++
++--[[ Where a press on it lands: scrolls the lists round it, and answers x, y, or nil and what is in the way. ]]
++local function place(object): (number?, any)
++	ui.settle()
++	local at = object.Parent
++	while at and at ~= playerGui do
++		if at:IsA("ScrollingFrame") then
++			local box, list = ui.layout.of[object], ui.layout.of[at]
++			if box and list and list.canvas then
++				local up, down = box.y - list.y, (box.y + box.h) - (list.y + list.h)
++				local before, after = box.x - list.x, (box.x + box.w) - (list.x + list.w)
++				if up < -1 or down > 1 or before < -1 or after > 1 then
++					input.scroll(
++						at,
++						if before < -1 then before elseif after > 1 then after else 0,
++						if up < -1 then up elseif down > 1 then down else 0
++					)
++					step(2)
++					ui.settle()
++				end
++			end
++		end
++		at = at.Parent
++	end
++	local item = ui.item(object)
++	if not item or item.box.w <= 0 or item.box.h <= 0 then
++		return nil, "it has no size"
++	end
++	local box = item.box
++	local x, y = box.x + box.w / 2, box.y + box.h / 2
++	if item.turn then
++		local m = item.turn
++		x, y = m[1] * x + m[3] * y + m[5], m[2] * x + m[4] * y + m[6]
++	else
++		local cut = ui.layout.meet(item.clip, { box.x, box.y, box.w, box.h })
++		if cut[3] <= 1 or cut[4] <= 1 then
++			return nil, "it is outside its list or the glass"
++		end
++		x, y = cut[1] + cut[3] / 2, cut[2] + cut[4] / 2
++	end
++	local taker = input.owner(x, y, if DEVICE.touch then "touch" else "mouse")
++	if taker ~= object then
++		return nil, "under " .. pathOf(taker)
++	end
++	return x, y
++end
++
++local function sheets(): any
++	return playerGui:FindFirstChild("PressSheet", true)
++end
++
++local function own(name: string): (string?, string?)
++	for _, each in OWN do
++		if string.find(name, each[1]) then
++			return each[2], each[3] or "both"
++		end
++	end
++	return nil, nil
++end
++
++local function say(name: string, what: string)
++	if OFF then
++		table.insert(left, name .. ": " .. what)
++	else
++		fail("%s: %s", name, what)
++	end
++end
++
++local GuiService = game:GetService("GuiService")
++local A = Enum.KeyCode.ButtonA
++
++--[[ One button, held and let go twice: once with the finger off it again, so that nothing comes of it, and once whole. ]]
++local function press(gui, object, name: string, page: any)
++	local why, which = own(name)
++	if which == "both" then
++		return false
++	end
++	local x, y = place(object)
++	if not x then
++		covered[name] = y
++		return nil
++	end
++	covered[name] = nil
++	count += 1
++	-- Over it first, for as long as a hover takes to settle.
++	if DEVICE.pad then
++		GuiService.SelectedObject = object
++	elseif not DEVICE.touch then
++		input.move(x, y)
++	end
++	run(0.35)
++	if not shown(object) then
++		return nil
++	end
++	local a = look(gui, object)
++	run(0.12)
++	local b = look(gui, object)
++	if DEVICE.pad then
++		input.keyDown(A)
++	else
++		input.down(x, y)
++	end
++	step(3)
++	local c = look(gui, object)
++	local sees, what = changed(a, b, c)
++	local sheet = object:FindFirstChild("PressSheet")
++	local how = if sheet then "goes dark" else "in its own way"
++	local function judge()
++		if not sees then
++			how = "NOTHING SEEN"
++			if which ~= "sight" then
++				missing.sight += 1
++				say(name, "nothing shows that it is held")
++			end
++		end
++	end
++	if sheet then
++		-- Where it belongs, and no hindrance to the finger that is on its way up.
++		local box, whole = ui.layout.of[sheet], ui.layout.of[object]
++		expect(
++			box and box.w > 4 and box.h > 4 and (sheet.Rotation ~= 0 or box.x >= whole.x - 3 and box.y >= whole.y - 3 and box.x + box.w <= whole.x + whole.w + 3 and box.y + box.h <= whole.y + whole.h + 3),
++			"%s: the dark lies beside the button",
++			name
++		)
++		if not DEVICE.pad then
++			local taker = input.owner(x, y, if DEVICE.touch then "touch" else "mouse")
++			expect(taker == object, "%s: the dark takes the press", name)
++		end
++		expect(not sheet.Active, "%s: the dark is Active", name)
++	end
++	if X.shots and page and not page.shot and sheet then
++		page.shot = true
++		SHOT("held_" .. page.name)
++	end
++	local from
++	if DEVICE.pad then
++		judge()
++		from = #heard
++		input.keyUp(A)
++	else
++		-- Off it, and up: nothing has been pressed.
++		for i = 1, 4 do
++			input.move(x + 40 * i, y)
++			step()
++		end
++		input.move(2, DEVICE.h * 0.5)
++		if sheet then
++			expect(object:FindFirstChild("PressSheet") == nil or DEVICE.touch, "%s: still dark with the pointer off it", name)
++		end
++		input.up()
++		run(0.35)
++		if object.Parent and shown(object) then
++			local d = look(gui, object)
++			local back, stuck = false, nil
++			for key, value in what do
++				if d[key] ~= value then
++					back = true
++				elseif not DEVICE.touch then
++					-- (A finger that has been on something leaves it lit, as if a mouse were over it.)
++					stuck = key
++				end
++			end
++			-- What the pointer lights as it comes is no answer to a press.
++			sees = sees and back
++			if stuck then
++				say(name, "still looks held after it (" .. string.gsub(stuck, "^[%d_]+", "") .. ")")
++			end
++		end
++		judge()
++		x, y = place(object)
++		if not x then
++			covered[name] = "after it was held: " .. tostring(y)
++			return true
++		end
++		if not DEVICE.touch then
++			input.move(x, y)
++			run(0.1)
++		end
++		input.down(x, y)
++		run(0.07)
++		from = #heard
++		input.up()
++	end
++	run(0.15)
++	local cue = heard[from + 1]
++	if not cue and which ~= "sound" then
++		missing.sound += 1
++		say(name, "makes no sound")
++	end
++	expect(sheets() == nil, "%s: a dark sheet stays behind", name)
++	if X.v or X.list then
++		print(string.format("  %s: %s, %s", name, how, table.concat(heard, " ", from + 1, #heard)))
++	end
++	return true
++end
++
++-- Tabs after what is on the page they lead away from, and the ways out after those.
++local LAST = { "Tab", "%.Nav%.", "%.Back$", "%.Close$", "%.Hide", "%.Leave", "%.Cancel$", "%.PickBack$" }
++
++-- All that can be pressed now and was not yet.
++local function candidates()
++	local out = {}
++	local w, h = ui.viewport()
++	ui.settle()
++	for _, gui in screens() do
++		for _, object in gui:GetDescendants() do
++			if object:IsA("GuiButton") and object.Active and shown(object) and (not DEVICE.pad or object.Selectable) then
++				seen[gui.Name] = true
++				local box = ui.layout.of[object]
++				local name = nameOf(object)
++				if box and not done[name] and not (box.w >= w * 0.9 and box.h >= h * 0.9) then
++					local kind = string.gsub(name, "[%d#]+", "")
++					-- The rows of a list are one kind, whatever they are called.
++					if object.Parent:IsA("ScrollingFrame") then
++						kind = string.gsub(pathOf(object.Parent), "%d+", "") .. ".*"
++					end
++					-- What leads away comes last, or half of a page is never seen.
++					local turn = 1
++					for index, each in LAST do
++						if string.find(name, each) then
++							turn = index + 1
++						end
++					end
++					table.insert(out, { gui = gui, object = object, name = name, kind = kind, turn = turn, at = #out })
++				end
++			end
++		end
++	end
++	table.sort(out, function(a, b)
++		if a.turn ~= b.turn then
++			return a.turn < b.turn
++		end
++		return a.at < b.at
++	end)
++	return out
++end
++
++local function walk(page)
++	local opened = pcall(shut)
++	local ok, message = pcall(page.open)
++	if not expect(ok, "%s does not open: %s", page.name, tostring(message)) then
++		return
++	end
++	run(page.wait or 1.5)
++	if X.shots then
++		SHOT(page.name)
++	end
++	local before = count
++	local up, fresh, tries = whatIsUp(), true, 0
++	while tries < 400 do
++		tries += 1
++		local pressed = false
++		for _, each in candidates() do
++			if (kinds[each.kind] or 0) >= KINDS or (page.leave and string.find(each.name, page.leave)) then
++				done[each.name] = true
++				continue
++			end
++			local answer = press(each.gui, each.object, each.name, page)
++			if answer ~= nil then
++				done[each.name] = true
++			end
++			if answer then
++				kinds[each.kind] = (kinds[each.kind] or 0) + 1
++				pressed, fresh = true, false
++				break
++			end
++		end
++		run(0.3)
++		if not pressed then
++			if fresh then
++				break
++			end
++			-- Once more from the start: something may have been behind what a press opened.
++			fresh = true
++			away()
++			shut()
++			pcall(page.open)
++			run(page.wait or 1.5)
++			up = whatIsUp()
++		elseif whatIsUp() ~= up then
++			away()
++			shut()
++			pcall(page.open)
++			run(page.wait or 1.5)
++			up = whatIsUp()
++			fresh = true
++		end
++	end
++	expect(tries < 400, "%s never comes to an end", page.name)
++	print(string.format("%s: %d buttons", page.name, count - before))
++	if count == before and not page.none then
++		expect(OFF, "%s has something to press", page.name)
++	end
++	away()
++	shut()
++	if page.after then
++		page.after()
++	end
++end
++
++local function wanted(page): boolean
++	return not X.only or string.find("," .. X.only .. ",", "," .. page.name .. ",", 1, true) ~= nil
++end
++
++BOOK.begin()
++
++-- What is not on the list and opens all the same.
++if not X.only then
++	local listed = {}
++	for _, page in PAGES do
++		for _, name in page.of or {} do
++			listed[name] = true
++		end
++	end
++	for _, name in Registry.getRegisteredNames() do
++		local each = Registry.find(name)
++		if
++			not listed[name]
++			and not BOOK.no[name]
++			and type(each) == "table"
++			and type(each.open) == "function"
++			and type(each.close) == "function"
++			and type(each.isOpen) == "function"
++		then
++			table.insert(PAGES, 1, {
++				name = name,
++				none = true,
++				open = function()
++					BOOK.menu()
++					each:open()
++				end,
++			})
++			print("NOT ON THE LIST: " .. name)
++		end
++	end
++end
++
++for _, page in PAGES do
++	if wanted(page) then
++		walk(page)
++	end
++end
++
++for name, why in covered do
++	if not done[name] then
++		print(string.format("NEVER REACHED %s (%s)", name, why))
++	end
++end
++if not X.only then
++	for _, gui in playerGui:GetChildren() do
++		if gui:IsA("ScreenGui") and not seen[gui.Name] then
++			local buttons = 0
++			for _, object in gui:GetDescendants() do
++				if object:IsA("GuiButton") and object.Active and not own(pathOf(object)) then
++					buttons += 1
++				end
++			end
++			if buttons > 0 then
++				print(string.format("NEVER UP %s (%d buttons)", gui.Name, buttons))
++			end
++		end
++	end
++end
++table.sort(left)
++for _, each in left do
++	print("LEFT " .. each)
++end
++print(string.format("%d buttons: %d not seen, %d not heard", count, missing.sight, missing.sound))
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/buttons_pages.luau two/buttons/tree/tests/rig/scenes/buttons_pages.luau
+--- ground2/tests/rig/scenes/buttons_pages.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/buttons/tree/tests/rig/scenes/buttons_pages.luau	2026-12-28 05:58:41.505455617 +0000
+@@ -0,0 +1,67 @@
++--[[
++	buttons_pages — the list of pages that buttons_every opens, one after the other. A new page is a line in `pages`:
++
++	    { name = "Street", of = { "SeasonController" }, open = function() menu() ; find("SeasonController"):open() end }
++
++	of     the names in the Registry it stands for (what is on no line is opened by buttons_every by itself)
++	open   gets it up from anywhere. It is asked again after every press that led away
++	wait   seconds until it stands, 1.5 otherwise
++	leave  a pattern of what is not to be pressed on it, and why in a comment
++	after  puts back what it changed for the others
++]]
++
++local book = { no = {}, pages = {} }
++
++local find = Registry.find
++local function add(name: string, of: { string }, open: () -> (), more: any?)
++	local page = more or {}
++	page.name, page.of, page.open = name, of, open
++	table.insert(book.pages, page)
++end
++
++local Menu = nil
++
++function book.begin()
++	guns()
++	Menu = menu()
++end
++
++-- Back in the main menu, on its first page.
++function book.menu()
++	if not Menu:isOpen() then
++		Menu:open()
++		run(1.5)
++	end
++	if Menu:page() == "Modes" then
++		Menu:showRoot()
++		run(1)
++	end
++end
++local M = book.menu
++
++add("Menu", { "MainMenuController" }, M)
++add("Modes", {}, function()
++	M()
++	Menu:showModes()
++	run(1)
++end)
++for _, each in
++	{
++		{ "Shop", "ShopController" },
++		{ "Loadouts", "LoadoutController" },
++		{ "Abilities", "AbilityPanelController" },
++		{ "Career", "CareerController" },
++		{ "Ranks", "LeaderboardController" },
++		{ "Codes", "CodesController" },
++		{ "Settings", "SettingsController" },
++		{ "Gunsmith", "GunsmithController" },
++		{ "Play", "PlayController" },
++	}
++do
++	add(each[1], { each[2] }, function()
++		M()
++		find(each[2]):open()
++	end, { wait = if each[1] == "Gunsmith" then 3 else nil })
++end
++
++return book

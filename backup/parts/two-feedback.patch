@@ -1,0 +1,1331 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/TourFace.lua two/feedback/tree/src/client/UI/TourFace.lua
+--- ground2/src/client/UI/TourFace.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/feedback/tree/src/client/UI/TourFace.lua	2026-12-28 06:00:12.441472259 +0000
+@@ -6,6 +6,8 @@
+ 		wally:lookAt(from, at)   -- his own middle and a point, in the same px; no point is ahead
+ 		wally:step(dt)           -- once a frame, while he is seen
+ 		wally:hop()              -- pleased
++		wally:droop()            -- not pleased
++		wally:mood("Sad")        -- a face to press on (UI/FeedbackController): "Good", "Ok" or "Sad"
+ 
+ 	He is the walrus on the floor of every map (Round/WallyService, Assets/PickupModels), so he has that
+ 	one's head: brown, two pale cheeks, two tusks, whiskers, and the lit belly under it. Drawn from
+@@ -36,6 +38,7 @@
+ local BREATH = 3.4
+ local BLINK = 0.12
+ local HOP = 0.45
++local DROOP = 0.9
+ 
+ local TourFace = {}
+ TourFace.__index = TourFace
+@@ -86,8 +89,10 @@
+ 	end
+ 
+ 	piece(self, 50, 80, 72, 42, HIDE_DARK, 0)
+-	piece(self, 50, 91, 46, 22, LIT, 0)
+-	piece(self, 50, 92, 30, 13, Color3.fromRGB(255, 240, 205), 0)
++	self.bellies = {
++		piece(self, 50, 91, 46, 22, LIT, 0),
++		piece(self, 50, 92, 30, 13, Color3.fromRGB(255, 240, 205), 0),
++	}
+ 	piece(self, 50, 40, 68, 60, HIDE, HEAD)
+ 	-- The tusks are under the cheeks they grow from.
+ 	for _, side in { -1, 1 } do
+@@ -124,16 +129,81 @@
+ 	self.hopAt = self.clock
+ end
+ 
++function TourFace.droop(self: any)
++	self.droopAt = self.clock
++end
++
++--[[ One of the three faces he makes when he asks how it was. What changes is what one still sees of him at the size
++     of a thumb: the mouth, the eyes, and the light in his belly, which is on, low or out. Once for each head, before
++     its first step. ]]
++function TourFace.mood(self: any, which: string)
++	self.is = which
++	local function part(x: number, y: number, w: number, h: number, color: Color3, layer: number, turn: number?): any
++		local row = piece(self, x, y, w, h, color, layer)
++		row.frame.Rotation = turn or 0
++		row.frame.ZIndex = 2
++		return row
++	end
++	for _, row in self.bellies do
++		if which == "Sad" then
++			row.frame.BackgroundColor3 = Color3.fromRGB(74, 56, 47)
++		elseif which == "Ok" then
++			row.frame.BackgroundColor3 = row.frame.BackgroundColor3:Lerp(HIDE_DARK, 0.5)
++		end
++	end
++	for index, ring in self.halo do
++		ring.rest = if which == "Good" then 0.93 - index * 0.004 else 1
++		ring.frame.BackgroundTransparency = ring.rest
++	end
++	if which == "Good" then
++		-- Two arches for eyes, and a mouth wide open under his nose.
++		for index, eye in self.eyes do
++			eye.frame.Visible, self.glints[index].frame.Visible = false, false
++			for side = -1, 1, 2 do
++				part(eye.x + side * 3.6, 32, 10.5, 4.4, INK, EYES, side * 42)
++			end
++		end
++		local mouth = part(50, 62, 25, 19, INK, CHEEKS)
++		mouth.frame:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(0.46, 0)
++		part(50, 67, 14, 8, Color3.fromRGB(196, 92, 78), CHEEKS)
++		-- The upper lip, which makes a smile out of a hole.
++		part(50, 53.5, 29, 8, CHEEK, CHEEKS)
++	elseif which == "Ok" then
++		part(50, 63, 24, 4.6, INK, CHEEKS)
++		-- Lids half way down.
++		for _, eye in self.eyes do
++			part(eye.x, 27, 16, 7, HIDE, EYES)
++			part(eye.x, 29.6, 14, 2.6, HIDE_DARK, EYES)
++		end
++	else
++		-- An arch, out of three bars, and brows that go up in the middle.
++		part(50, 60.5, 14, 4.6, INK, CHEEKS)
++		for side = -1, 1, 2 do
++			part(50 + side * 9.4, 64, 12, 4.6, INK, CHEEKS, side * 46)
++			part(50 + side * 19, 20.5, 17, 4.4, HIDE_DARK, EYES, side * 24)
++		end
++		local tear = part(74, 44, 6, 9, Color3.fromRGB(150, 196, 222), CHEEKS)
++		tear.frame.ZIndex = 3
++	end
++	-- The nose is in front of whatever is new.
++	self.nose.frame.ZIndex = 3
++end
++
+ function TourFace.step(self: any, dt: number)
+ 	self.clock += dt
+ 	local reduced = UiMotion.isReduced()
+ 	local turn = if reduced then self.want else self.turn:Lerp(self.want, math.min(dt * TURN, 1))
+ 	local hop = (self.clock - self.hopAt) / HOP
+ 	local lift = if hop < 1 and not reduced then math.sin(hop * math.pi) * 9 else 0
+-	local moved = lift > 0 or self.lifted or (turn - self.turn).Magnitude > 1e-3 or not self.placed
++	local sink = (self.clock - (self.droopAt or -math.huge)) / DROOP
++	if sink < 1 and not reduced then
++		-- Down quickly, a while down there, and up again.
++		lift -= math.min(math.sin(math.min(sink, 1) * math.pi) * 1.6, 1) * 7
++	end
++	local moved = lift ~= 0 or self.lifted or (turn - self.turn).Magnitude > 1e-3 or not self.placed
+ 	self.turn = turn
+ 	if moved then
+-		self.lifted, self.placed = lift > 0, true
++		self.lifted, self.placed = lift ~= 0, true
+ 		for _, row in self.pieces do
+ 			if row.rest == nil then
+ 				row.frame.Position = UDim2.fromScale(
+@@ -149,7 +219,8 @@
+ 		ring.frame.BackgroundTransparency = ring.rest - breath
+ 	end
+ 
+-	local shut = self.clock >= self.blinkAt
++	-- Eyes that laugh are shut already.
++	local shut = self.clock >= self.blinkAt and self.is ~= "Good"
+ 	if shut and self.clock >= self.blinkAt + BLINK then
+ 		shut = false
+ 		-- Never on a beat: a blink that comes like a clock is a lamp.
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Economy/FeedbackService.lua two/feedback/tree/src/server/Economy/FeedbackService.lua
+--- ground2/src/server/Economy/FeedbackService.lua	1970-01-01 00:00:00.000000000 +0000
++++ two/feedback/tree/src/server/Economy/FeedbackService.lua	2026-12-28 05:55:56.327977865 +0000
+@@ -0,0 +1,681 @@
++--!nonstrict
++--[[
++	FeedbackService — HOW WAS THAT ROUND? and TELL SPACECASE201: takes the faces and the lines, keeps them, and
++	shows them to the owners of the game.
++
++	── WHAT IS KEPT ────────────────────────────────────────────────────────────
++	A face, a line, and where that was: the mode, the map, how hard, the wave, won or not, whether it was their first
++	round, whether they play on a phone, and which published version of the game. No name, no UserId, and no time
++	finer than the day. So there is nothing of anybody's in it, and nothing that would have to be found and deleted
++	for somebody. Where it was comes from their own history (ProfileService), never from what the client says.
++
++	── A LINE ──────────────────────────────────────────────────────────────────
++	Is cleaned, goes through Roblox's filter, and what is kept is what the filter gave back, never what was typed.
++	With most of it filtered away nothing is kept, and they are asked for other words. One a minute, which is
++	Roblox's rule and shared with a gun's name (Economy/PlayerText), and three a day, counted in their profile. When
++	the filter does not answer the face is kept and the line is not. Nobody but an owner reads any of it, and nobody
++	is answered: it is no chat.
++
++	── WHERE ───────────────────────────────────────────────────────────────────
++	In a store of its own, a page for each day and each of eight shards, so that many servers can write at once
++	without waiting for one another. What came in is collected here and written together, at most once a minute, and
++	when the server closes. A write that fails is tried again with the next one; a server that dies loses a minute of
++	opinions and nothing else. In Studio nothing is written: the page shows what came in on this server.
++
++	── THE OWNER'S PAGE ────────────────────────────────────────────────────────
++	Answered to GameConfig.isOwner and to nobody else, who get no answer at all. The row that opens it is only drawn
++	on an owner's screen, and that protects nothing: this does.
++
++	The faces also go to Roblox's own analytics, where the Creator Dashboard draws them over the weeks.
++]]
++
++local AnalyticsService = game:GetService("AnalyticsService")
++local DataStoreService = game:GetService("DataStoreService")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local RunService = game:GetService("RunService")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local FeedbackConfig = require(Shared.Config.FeedbackConfig)
++local GameConfig = require(Shared.Config.GameConfig)
++local Registry = require(Shared.Util.Registry)
++local Remotes = require(Shared.Net.Remotes)
++local Trove = require(Shared.Util.Trove)
++
++local PlayerText = require(script.Parent.PlayerText)
++
++local FACES = #FeedbackConfig.Faces
++local DAY = 86400
++
++--[[ A round is what a face is about for this long after it, in seconds. Somebody who only comes to say something is
++     not talking about last night's. ]]
++local ROUND_LASTS = 2 * 3600
++-- Messages of one player that are looked at in MESSAGES_IN seconds. A person sends two.
++local MESSAGES = 8
++local MESSAGES_IN = 10
++-- Between two days an owner asks for that have to be read from the store, and how long what was read is good for.
++local PAGE_EVERY = 3
++local PAGE_LASTS = 60
++-- The most lines one page carries. What is older is in the store, and is counted.
++local PAGE_NOTES = 200
++-- How long a closing server waits for its last write.
++local CLOSE_WAIT = 15
++
++-- What a player is told. The client shows it as it is.
++local SAYS = table.freeze({
++	Wait = "ONE MESSAGE A MINUTE. TRY AGAIN IN %d SECONDS.",
++	Day = "THAT WAS THE LAST ONE FOR TODAY. COME BACK TOMORROW.",
++	Friendly = "LET'S KEEP IT FRIENDLY. TRY OTHER WORDS.",
++	Later = "THAT DID NOT GO THROUGH. TRY AGAIN IN A MOMENT.",
++	Long = "THAT IS TOO LONG. MAKE IT SHORTER.",
++	Letters = "WRITE A FEW WORDS FIRST.",
++})
++
++type Where = {
++	mode: string,
++	map: string,
++	difficulty: string?,
++	wave: number,
++	won: boolean,
++	first: boolean,
++	phone: boolean,
++}
++-- As it stands in the store: short names, because there are a hundred of them in one page.
++type Note = {
++	t: string,
++	f: number?,
++	m: string,
++	p: string,
++	d: string?,
++	w: number,
++	y: boolean?,
++	n: boolean?,
++	h: boolean?,
++	v: number?,
++}
++--[[ One day of one shard: the faces by "mode|map", those after a first round and those from a phone, how many lines
++     there were in all, and the newest of them, newest first. ]]
++type Page = {
++	by: { [string]: { number } },
++	first: { number },
++	phone: { number },
++	told: number,
++	notes: { Note },
++}
++
++local FeedbackService = {}
++
++local serviceTrove = Trove.new()
++local store: DataStore? = nil
++
++-- What has come in and is not written yet, by day.
++local waiting: { [number]: Page } = {}
++--[[ In Studio nothing is written, so there it is kept to be looked at: the owner tries this out before it is
++     published. ]]
++local inStudio = RunService:IsStudio()
++local writing = false
++
++type Desk = {
++	-- Of the last few seconds: how many messages, and since when.
++	count: number,
++	since: number,
++	-- A line of theirs is with the filter.
++	busy: boolean,
++	-- The face they gave last, and about which round (its `when`), to go with a line that comes after it.
++	face: number?,
++	about: number?,
++}
++local desks: { [Player]: Desk } = setmetatable({}, { __mode = "k" }) :: any
++
++--[[ By account, because leaving and coming back is no way round either: the round a face was given for already, and
++     how many lines there were today, which counts beside the profile's own number for somebody whose profile could
++     not be read. ]]
++local faced: { [number]: number } = {}
++local toldHere: { [number]: { day: number, count: number } } = {}
++
++local function deskOf(player: Player): Desk
++	local desk = desks[player]
++	if not desk then
++		desk = { count = 0, since = 0, busy = false, face = nil, about = nil }
++		desks[player] = desk
++	end
++	return desk
++end
++
++local function today(): number
++	return os.time() // DAY
++end
++
++-- ── pages ───────────────────────────────────────────────────────────────────
++
++local function threes(): { number }
++	return table.create(FACES, 0)
++end
++
++local function newPage(): Page
++	return { by = {}, first = threes(), phone = threes(), told = 0, notes = {} }
++end
++
++local function whole(value: any): number
++	return if typeof(value) == "number" and value > 0 and value < 1e9 then math.floor(value) else 0
++end
++
++-- Three counts out of the store, whatever is really there.
++local function readThrees(raw: any): { number }
++	local counts = threes()
++	for index = 1, FACES do
++		counts[index] = whole(if typeof(raw) == "table" then raw[index] else nil)
++	end
++	return counts
++end
++
++local function readPage(raw: any): Page
++	local page = newPage()
++	if typeof(raw) ~= "table" then
++		return page
++	end
++	for key, counts in if typeof(raw.by) == "table" then raw.by else {} do
++		if typeof(key) == "string" then
++			page.by[key] = readThrees(counts)
++		end
++	end
++	page.first = readThrees(raw.first)
++	page.phone = readThrees(raw.phone)
++	for _, note in if typeof(raw.notes) == "table" then raw.notes else {} do
++		if typeof(note) == "table" and typeof(note.t) == "string" and #page.notes < FeedbackConfig.NotesKept then
++			table.insert(page.notes, note)
++		end
++	end
++	page.told = math.max(whole(raw.told), #page.notes)
++	return page
++end
++
++local function addThrees(into: { number }, more: { number })
++	for index = 1, FACES do
++		into[index] += more[index]
++	end
++end
++
++--[[ `newer` on top of `older`, as a table of its own: UpdateAsync may ask for this more than once, and what is
++     waiting must still be what it was if the write fails. ]]
++local function join(older: Page, newer: Page): Page
++	local page = newPage()
++	for _, from in { older, newer } do
++		for key, counts in from.by do
++			page.by[key] = page.by[key] or threes()
++			addThrees(page.by[key], counts)
++		end
++		addThrees(page.first, from.first)
++		addThrees(page.phone, from.phone)
++		page.told += from.told
++	end
++	for _, from in { newer, older } do
++		for _, note in from.notes do
++			if #page.notes < FeedbackConfig.NotesKept then
++				table.insert(page.notes, note)
++			end
++		end
++	end
++	return page
++end
++
++local function pageOfToday(): Page
++	local day = today()
++	local page = waiting[day]
++	if not page then
++		page = newPage()
++		waiting[day] = page
++	end
++	return page
++end
++
++-- ── the store ───────────────────────────────────────────────────────────────
++
++local function keyOf(day: number, shard: number): string
++	return string.format("day_%d_%d", day, shard)
++end
++
++--[[ What was read from the store, by day, and how many of its shards could not be. A day that is over is good for as
++     long as the server runs. ]]
++type Read = { page: Page, at: number, missing: number }
++local readings: { [number]: Read } = {}
++
++local function readingOf(day: number): Read?
++	local kept = readings[day]
++	local good = kept and kept.missing == 0 and (day < today() - 1 or os.clock() - kept.at < PAGE_LASTS)
++	return if good then kept else nil
++end
++
++-- This server's own shard: the last figure of its id, which is as good as rolled.
++local function myShard(): number
++	return (tonumber(string.sub(game.JobId, -1), 16) or 0) % FeedbackConfig.Shards
++end
++
++local lastWarned = -math.huge
++local function warnNow(message: string)
++	-- A store that is down is down for a while, and once in ten minutes says so.
++	if os.clock() - lastWarned > 600 then
++		lastWarned = os.clock()
++		warn("[FeedbackService] " .. message)
++	end
++end
++
++--[[ Writes the oldest day that waits, and only that one: a minute later comes the next. What comes in meanwhile goes
++     onto a page of its own. Yields. ]]
++local function write(): boolean
++	if inStudio or not store or writing then
++		return true
++	end
++	local day: number? = nil
++	for one in waiting do
++		day = if day then math.min(day, one) else one
++	end
++	if not day then
++		return true
++	end
++	writing = true
++	local batch = waiting[day]
++	waiting[day] = nil
++	local ok, err = pcall(store.UpdateAsync, store, keyOf(day, myShard()), function(old: any)
++		return join(readPage(old), batch)
++	end)
++	readings[day] = nil
++	if not ok then
++		-- Under what has come in since, for the next time.
++		waiting[day] = join(batch, waiting[day] or newPage())
++		warnNow("what players say could not be written, it is tried again: " .. tostring(err))
++	end
++	writing = false
++	return ok
++end
++
++-- ── what a player sends ─────────────────────────────────────────────────────
++
++local function ask(name: string, method: string, ...: any): any
++	local service = Registry.find(name)
++	if not service or typeof(service[method]) ~= "function" then
++		return nil
++	end
++	local ok, answer = pcall(service[method], service, ...)
++	return if ok then answer else nil
++end
++
++--[[ Where they were, by their own history, and the round it was: its `when`, or 0 for somebody who has not played
++     one lately. ]]
++local function whereOf(player: Player, phone: boolean): (Where, number)
++	local history = ask("ProfileService", "getHistory", player)
++	local row = if typeof(history) == "table" then history[1] else nil
++	if typeof(row) ~= "table" or os.time() - (tonumber(row.when) or 0) > ROUND_LASTS then
++		return { mode = "", map = "", wave = 0, won = false, first = false, phone = phone }, 0
++	end
++	local lifetime = ask("ProfileService", "getLifetime", player)
++	local rounds = if typeof(lifetime) == "table" then tonumber(lifetime.rounds) else nil
++	return {
++		mode = tostring(row.mode or ""),
++		map = tostring(row.map or ""),
++		difficulty = if typeof(row.difficulty) == "string" then row.difficulty else nil,
++		wave = whole(row.wave),
++		won = row.won == true,
++		first = rounds == 1,
++		phone = phone,
++	},
++		tonumber(row.when) or 0
++end
++
++--[[ What was typed, as one line of plain text: no line breaks, no signs that cannot be seen or that turn the writing
++     round, no two spaces together. Nil when it is no text at all, or is longer than anybody can type into the box. ]]
++local function clean(raw: string): string?
++	if #raw > FeedbackConfig.Bytes or not utf8.len(raw) then
++		return nil
++	end
++	local letters = {}
++	for _, code in utf8.codes(raw) do
++		if code < 32 or (code >= 127 and code < 160) or code == 0x2028 or code == 0x2029 then
++			table.insert(letters, " ")
++		elseif
++			not (code >= 0x200B and code <= 0x200F)
++			and not (code >= 0x202A and code <= 0x202E)
++			and not (code >= 0x2060 and code <= 0x206F)
++			and code ~= 0xFEFF
++		then
++			table.insert(letters, utf8.char(code))
++		end
++	end
++	if #letters > FeedbackConfig.Letters then
++		return nil
++	end
++	local text = string.gsub(table.concat(letters), " +", " ")
++	return (string.gsub(string.gsub(text, "^ ", ""), " $", ""))
++end
++
++-- How many of the letters of `shown` are the filter's own, of 1.
++local function filteredShare(typed: string, shown: string): number
++	local _, before = string.gsub(typed, "#", "")
++	local _, now = string.gsub(shown, "#", "")
++	local letters = utf8.len((string.gsub(shown, " ", ""))) or 1
++	return math.max(now - before, 0) / math.max(letters, 1)
++end
++
++--[[ In the store by the end of the day either way. Written by the profile too, which may not be there, not know how, or
++     not be one that is saved. ]]
++local function toldToday(player: Player): number
++	local here = toldHere[player.UserId]
++	local mine = if here and here.day == today() then here.count else 0
++	return math.max(mine, whole(ask("ProfileService", "toldToday", player)))
++end
++
++local function addTold(player: Player)
++	toldHere[player.UserId] = { day = today(), count = toldToday(player) + 1 }
++	ask("ProfileService", "addTold", player)
++end
++
++local function sayTo(player: Player, what: string, ok: boolean, reason: string?)
++	Remotes.Event.FeedbackAnswer:FireClient(player, { ok = ok, reason = reason, what = what })
++end
++
++--[[ To Roblox's own graphs: happiness as a share of a hundred, so that the average there means something, and the
++     face and the mode to split it by. ]]
++local function chart(player: Player, face: number, where: Where)
++	pcall(function()
++		AnalyticsService:LogCustomEvent(player, "RoundFace", math.floor((FACES - face) * 100 / (FACES - 1)), {
++			[Enum.AnalyticsCustomFieldKeys.CustomField01.Name] = FeedbackConfig.Faces[face],
++			[Enum.AnalyticsCustomFieldKeys.CustomField02.Name] = if where.mode ~= "" then where.mode else "Menu",
++		})
++	end)
++end
++
++-- One face for one round. False when this one has had its face.
++local function takeFace(player: Player, desk: Desk, face: number, where: Where, about: number): boolean
++	if faced[player.UserId] == about then
++		return false
++	end
++	faced[player.UserId] = about
++	desk.face, desk.about = face, about
++	local page = pageOfToday()
++	local key = where.mode .. "|" .. where.map
++	page.by[key] = page.by[key] or threes()
++	page.by[key][face] += 1
++	if where.first then
++		page.first[face] += 1
++	end
++	if where.phone then
++		page.phone[face] += 1
++	end
++	chart(player, face, where)
++	return true
++end
++
++-- Yields while Roblox reads it.
++local function takeText(player: Player, desk: Desk, raw: string, face: number?, where: Where, about: number)
++	local text = clean(raw)
++	if not text then
++		return sayTo(player, "Text", false, SAYS.Long)
++	elseif text == "" then
++		return sayTo(player, "Text", false, SAYS.Letters)
++	elseif toldToday(player) >= FeedbackConfig.TextsADay then
++		return sayTo(player, "Text", false, SAYS.Day)
++	end
++	local left = PlayerText.wait(player)
++	if left > 0 then
++		return sayTo(player, "Text", false, string.format(SAYS.Wait, math.ceil(left)))
++	end
++	local giveBack = PlayerText.take(player)
++	local shown = PlayerText.filtered(player, text)
++	if not shown then
++		-- Nobody has read it, and it was not their fault: that was no message.
++		giveBack()
++		return sayTo(player, "Text", false, SAYS.Later)
++	elseif filteredShare(text, shown) > FeedbackConfig.MostFiltered then
++		return sayTo(player, "Text", false, SAYS.Friendly)
++	end
++	addTold(player)
++	local page = pageOfToday()
++	page.told += 1
++	table.insert(page.notes, 1, {
++		t = string.sub(shown, 1, FeedbackConfig.Bytes * 2),
++		-- The face it was sent with, or the one they gave for this round before they wrote.
++		f = face or (if desk.about == about then desk.face else nil),
++		m = where.mode,
++		p = where.map,
++		d = where.difficulty,
++		w = where.wave,
++		y = where.won or nil,
++		n = where.first or nil,
++		h = where.phone or nil,
++		v = game.PlaceVersion,
++	})
++	page.notes[FeedbackConfig.NotesKept + 1] = nil
++	sayTo(player, "Text", true)
++end
++
++local function onSend(player: Player, payload: any)
++	if typeof(payload) ~= "table" then
++		return
++	end
++	local desk = deskOf(player)
++	local now = os.clock()
++	if now - desk.since > MESSAGES_IN then
++		desk.count, desk.since = 0, now
++	end
++	desk.count += 1
++	if desk.count > MESSAGES then
++		return
++	end
++
++	-- NaN and every number between are none of these three.
++	local face = if typeof(payload.face) == "number"
++			and payload.face >= 1
++			and payload.face <= FACES
++			and payload.face % 1 == 0
++		then payload.face
++		else nil
++	local text = if typeof(payload.text) == "string" then payload.text else nil
++	local where, about = whereOf(player, payload.phone == true)
++	-- The question is about a round, so there has to be one. TELL SPACECASE201 is for everybody at any time.
++	if face and (payload.from == "Menu" or about > 0) then
++		local new = takeFace(player, desk, face, where, about)
++		if not text then
++			sayTo(player, "Face", new)
++		end
++	end
++	if not text or desk.busy then
++		return
++	end
++	desk.busy = true
++	task.spawn(function()
++		local ok, err = pcall(takeText, player, desk, text, face, where, about)
++		desk.busy = false
++		if not ok then
++			warn("[FeedbackService] a line was not taken: " .. tostring(err))
++			sayTo(player, "Text", false, SAYS.Later)
++		end
++	end)
++end
++
++-- ── the owner's page ────────────────────────────────────────────────────────
++
++-- When the store was last asked for a day.
++local readAt = -math.huge
++
++--[[ One day out of the store, all its shards put together, and how many of them could not be read. The lines of the
++     shards in turn: none of them says when it was written, only which came before which on its own shard. ]]
++local function readDay(day: number): Read
++	local kept = readingOf(day)
++	if kept then
++		return kept
++	end
++	local shards, left, missing = {}, FeedbackConfig.Shards, 0
++	for shard = 1, FeedbackConfig.Shards do
++		task.spawn(function()
++			local ok, raw = false, nil
++			if store then
++				ok, raw = pcall(store.GetAsync, store, keyOf(day, shard - 1))
++			end
++			if ok then
++				shards[shard] = readPage(raw)
++			elseif not inStudio then
++				missing += 1
++			end
++			left -= 1
++		end)
++	end
++	while left > 0 do
++		task.wait(0.1)
++	end
++	local page = newPage()
++	local notes: { Note } = {}
++	for depth = 1, FeedbackConfig.NotesKept do
++		for shard = 1, FeedbackConfig.Shards do
++			local note = shards[shard] and shards[shard].notes[depth]
++			if note then
++				table.insert(notes, note)
++			end
++		end
++	end
++	for _, one in shards do
++		one.notes = {}
++		page = join(page, one)
++	end
++	page.notes = notes
++	local reading = { page = page, at = os.clock(), missing = missing }
++	readings[day] = reading
++	return reading
++end
++
++local function pageFor(back: number): any
++	local day = today() - back
++	local reading = readDay(day)
++	local page = reading.page
++	local fresh = waiting[day]
++	local faces, by = threes(), {}
++	local joined = if fresh then join(page, fresh) else page
++	for key, counts in joined.by do
++		addThrees(faces, counts)
++		local mode, map = string.match(key, "^(.-)|(.*)$")
++		table.insert(by, { mode = mode or "", map = map or "", faces = counts })
++	end
++	table.sort(by, function(a, b)
++		local many, few = a.faces[1] + a.faces[2] + a.faces[3], b.faces[1] + b.faces[2] + b.faces[3]
++		return if many ~= few then many > few else a.mode .. a.map < b.mode .. b.map
++	end)
++	local notes = {}
++	for _, list in { if fresh then fresh.notes else {}, page.notes } do
++		for _, note in list do
++			if #notes < PAGE_NOTES then
++				table.insert(notes, {
++					text = note.t,
++					face = if whole(note.f) >= 1 and whole(note.f) <= FACES then note.f else nil,
++					mode = tostring(note.m or ""),
++					map = tostring(note.p or ""),
++					difficulty = if typeof(note.d) == "string" then note.d else nil,
++					wave = whole(note.w),
++					won = note.y == true,
++					first = note.n == true,
++					phone = note.h == true,
++					version = whole(note.v),
++				})
++			end
++		end
++	end
++	return {
++		back = back,
++		day = os.date("!%A, %B %d", day * DAY),
++		faces = faces,
++		first = joined.first,
++		phone = joined.phone,
++		by = by,
++		notes = notes,
++		told = joined.told,
++		missing = reading.missing,
++		studio = inStudio,
++	}
++end
++
++-- The day an owner wants to see next, while one is being read for them.
++local wanted: { [Player]: number } = setmetatable({}, { __mode = "k" }) :: any
++local serving: { [Player]: boolean } = setmetatable({}, { __mode = "k" }) :: any
++
++local function onAsk(player: Player, back: any)
++	if not GameConfig.isOwner(player) then
++		return
++	end
++	if typeof(back) ~= "number" or back ~= back or back < 0 or back > FeedbackConfig.DaysBack then
++		return
++	end
++	wanted[player] = math.floor(back)
++	if serving[player] then
++		return
++	end
++	serving[player] = true
++	task.spawn(function()
++		while wanted[player] and player.Parent do
++			-- Of several that were asked for meanwhile only the last: somebody who leafs back wants to get somewhere.
++			if not readingOf(today() - wanted[player]) then
++				local rest = readAt + PAGE_EVERY - os.clock()
++				if rest > 0 then
++					task.wait(rest)
++				end
++				readAt = os.clock()
++			end
++			local now = wanted[player]
++			wanted[player] = nil
++			local ok, page = pcall(pageFor, now)
++			if not ok then
++				warn("[FeedbackService] the page could not be put together: " .. tostring(page))
++				page = { back = now, failed = true }
++			end
++			if player.Parent then
++				Remotes.Event.FeedbackPage:FireClient(player, page)
++			end
++		end
++		serving[player] = nil
++	end)
++end
++
++-- ── the service ─────────────────────────────────────────────────────────────
++
++function FeedbackService:init() end
++
++function FeedbackService:start()
++	if not FeedbackConfig.Enabled then
++		return
++	end
++	local ok, found = pcall(DataStoreService.GetDataStore, DataStoreService, FeedbackConfig.Store)
++	if ok then
++		store = found
++	elseif not inStudio then
++		warn("[FeedbackService] there is no store for what players say: " .. tostring(found))
++	end
++
++	serviceTrove:connect(Remotes.Event.SendFeedback.OnServerEvent, onSend)
++	serviceTrove:connect(Remotes.Event.AskFeedback.OnServerEvent, onAsk)
++
++	if inStudio then
++		return
++	end
++	serviceTrove:add(task.spawn(function()
++		-- Not every server in the same second of the minute.
++		task.wait(FeedbackConfig.WriteEvery * (0.5 + myShard() / FeedbackConfig.Shards / 2))
++		while true do
++			write()
++			task.wait(FeedbackConfig.WriteEvery)
++		end
++	end))
++	game:BindToClose(function()
++		local deadline = os.clock() + CLOSE_WAIT
++		while next(waiting) ~= nil or writing do
++			if os.clock() > deadline then
++				break
++			elseif writing or not write() then
++				task.wait(1)
++			end
++		end
++	end)
++end
++
++function FeedbackService:destroy()
++	serviceTrove:destroy()
++end
++
++Registry.register("FeedbackService", FeedbackService)
++
++return FeedbackService
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Economy/GunsmithService.lua two/feedback/tree/src/server/Economy/GunsmithService.lua
+--- ground2/src/server/Economy/GunsmithService.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/feedback/tree/src/server/Economy/GunsmithService.lua	2026-12-28 05:55:37.590971892 +0000
+@@ -32,7 +32,6 @@
+ 
+ local Players = game:GetService("Players")
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+-local TextService = game:GetService("TextService")
+ local Workspace = game:GetService("Workspace")
+ 
+ local Shared = ReplicatedStorage:WaitForChild("Shared")
+@@ -49,6 +48,8 @@
+ local Rivals = require(Shared.Util.Rivals)
+ local Trove = require(Shared.Util.Trove)
+ 
++local PlayerText = require(script.Parent.PlayerText)
++
+ local XP = GunsmithConfig.Xp
+ local GUN_SLOTS = { Enums.Slot.Primary, Enums.Slot.Secondary }
+ 
+@@ -60,10 +61,6 @@
+ local BUY_EVERY = 0.25
+ local FIT_EVERY = 0.25
+ local ANSWER_EVERY = 0.5
+---[[ And between two names that go out to others. Roblox's rule for whatever a player can write and others can
+-     read, and not ours to shorten: with less, two people can talk with their guns, past the chat and its
+-     rules for children, and Roblox takes the text out of the whole game for that. ]]
+-local NAME_EVERY = 60
+ -- Longer than any id there is. What is longer is not looked up.
+ local LONGEST_ID = 24
+ 
+@@ -72,16 +69,11 @@
+      case, and so does getting up from the bench in a round. ]]
+ local SAVE_AFTER = 5
+ 
+--- A name is asked for so often, with so long in between, before it is given up.
+-local FILTER_WAITS = { 1, 2 }
+--- And after a load, one gun of theirs after the other.
++-- Between two names that are asked about after a load, one gun of theirs after the other.
+ local FILTER_APART = 0.2
+ -- What could not be asked then is asked again so much later, and so many times.
+ local FILTER_AGAIN = 60
+ local FILTER_ROUNDS = 10
+---[[ What the filter gives back instead of a text while Roblox lets a game have one a minute from each player: a
+-     clock for every letter. No answer to whether the name will do. ]]
+-local CLOCK = "⏱"
+ 
+ --[[ The same friend, got up by the same player, is worth something to a gun once in so many seconds.
+      Somebody who lets go of a ledge again and again for a friend is not in trouble. ]]
+@@ -132,8 +124,6 @@
+ }
+ 
+ local desks: { [Player]: Desk } = setmetatable({}, { __mode = "k" }) :: any
+--- When somebody last had a name sent out, by account: leaving and coming back is no way round the minute.
+-local namedAt: { [number]: number } = {}
+ 
+ local function deskOf(player: Player): Desk
+ 	local desk = desks[player]
+@@ -413,32 +403,6 @@
+ 
+ -- ── what it is called ───────────────────────────────────────────────────────
+ 
+---[[
+-	What Roblox lets other people read of `text`, by the account of whoever wrote it. Nil when it could not
+-	be asked, when Roblox wants to be asked later (CLOCK), or when they have left while it was, which makes
+-	the call throw.
+-
+-	Yields. For a name other players see over a gun and not for a chat, so it is the strictest reading, the
+-	one anybody at all may see.
+-]]
+-local function filtered(player: Player, text: string): string?
+-	for try = 1, #FILTER_WAITS + 1 do
+-		if not player.Parent then
+-			return nil
+-		end
+-		local ok, shown = pcall(function()
+-			return TextService:FilterStringAsync(text, player.UserId):GetNonChatStringForBroadcastAsync()
+-		end)
+-		if ok and typeof(shown) == "string" then
+-			return if string.find(shown, CLOCK, 1, true) then nil else shown
+-		end
+-		if FILTER_WAITS[try] then
+-			task.wait(FILTER_WAITS[try])
+-		end
+-	end
+-	return nil
+-end
+-
+ local function nameGun(player: Player, weaponId: string, raw: string)
+ 	local function say(ok: boolean, reason: string?, text: string?)
+ 		answer(player, { id = "Name", weaponId = weaponId, ok = ok, reason = reason, text = text })
+@@ -463,16 +427,18 @@
+ 			return say(false, REASON.Letters)
+ 		end
+ 	else
+-		local before = namedAt[player.UserId]
+-		local left = (before or -math.huge) + NAME_EVERY - os.clock()
++		--[[ One a minute is Roblox's rule for whatever a player can write and others can read, and not ours to
++		     shorten: with less, two people can talk with their guns, past the chat and its rules for children, and
++		     Roblox takes the text out of the whole game for that. ]]
++		local left = PlayerText.wait(player)
+ 		if left > 0 then
+ 			return say(false, string.format(REASON.Named, math.ceil(left)))
+ 		end
+-		namedAt[player.UserId] = os.clock()
+-		local passed = filtered(player, text)
++		local giveBack = PlayerText.take(player)
++		local passed = PlayerText.filtered(player, text)
+ 		if not passed then
+ 			-- Nobody has read it, and it was not their fault: that was no name.
+-			namedAt[player.UserId] = before
++			giveBack()
+ 		end
+ 		-- They have left, or have come back as somebody else's Player, while Roblox was asked.
+ 		if not player.Parent or profiles:get(player) ~= profile then
+@@ -560,7 +526,7 @@
+ 			if profiles:getGunNames(player)[weaponId] ~= names[weaponId] then
+ 				continue
+ 			end
+-			local shown = filtered(player, names[weaponId])
++			local shown = PlayerText.filtered(player, names[weaponId])
+ 			if not player.Parent or profiles:get(player) ~= profile then
+ 				return
+ 			end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Economy/PlayerText.lua two/feedback/tree/src/server/Economy/PlayerText.lua
+--- ground2/src/server/Economy/PlayerText.lua	1970-01-01 00:00:00.000000000 +0000
++++ two/feedback/tree/src/server/Economy/PlayerText.lua	2026-12-28 05:54:19.294391747 +0000
+@@ -0,0 +1,67 @@
++--!nonstrict
++--[[
++	PlayerText — what Roblox says of a text a player has typed, and how often somebody may ask.
++
++	Two places take words from players: a gun's name (Economy/GunsmithService) and a line to the owner
++	(Economy/FeedbackService). Roblox's own rule for both together is one text a minute from one person, so the clock
++	is one as well and lives here. It goes by account and not by Player: leaving and coming back is no way round it.
++]]
++
++local TextService = game:GetService("TextService")
++
++local PlayerText = {}
++
++-- Between two texts of one account, in seconds.
++local EVERY = 60
++-- After each of the first tries the filter did not answer, in seconds.
++local WAITS = { 1, 2 }
++-- What Roblox puts in the place of a text it wants to be asked about later.
++local CLOCK = "⏱"
++
++local askedAt: { [number]: number } = {}
++
++--[[
++	What Roblox lets other people read of `text`, by the account of whoever wrote it. Nil when it could not
++	be asked, when Roblox wants to be asked later (CLOCK), or when they have left while it was, which makes
++	the call throw.
++
++	Yields. For words other people see outside of a chat, so it is the strictest reading, the one anybody at all may
++	see.
++]]
++function PlayerText.filtered(player: Player, text: string): string?
++	for try = 1, #WAITS + 1 do
++		if not player.Parent then
++			return nil
++		end
++		local ok, shown = pcall(function()
++			return TextService:FilterStringAsync(text, player.UserId):GetNonChatStringForBroadcastAsync()
++		end)
++		if ok and typeof(shown) == "string" then
++			return if string.find(shown, CLOCK, 1, true) then nil else shown
++		end
++		if WAITS[try] then
++			task.wait(WAITS[try])
++		end
++	end
++	return nil
++end
++
++-- How many seconds until this account may have a text looked at again. 0 or less is now.
++function PlayerText.wait(player: Player): number
++	return (askedAt[player.UserId] or -math.huge) + EVERY - os.clock()
++end
++
++--[[ Takes the turn, and gives back what undoes that: a text the filter had no answer for has been read by nobody,
++     and that was not the player's fault. ]]
++function PlayerText.take(player: Player): () -> ()
++	local id = player.UserId
++	local before, now = askedAt[id], os.clock()
++	askedAt[id] = now
++	return function()
++		if askedAt[id] == now then
++			askedAt[id] = before
++		end
++	end
++end
++
++return table.freeze(PlayerText)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/init.server.lua two/feedback/tree/src/server/init.server.lua
+--- ground2/src/server/init.server.lua	2026-12-28 05:43:49.111276702 +0000
++++ two/feedback/tree/src/server/init.server.lua	2026-12-28 05:55:56.328952547 +0000
+@@ -301,6 +301,9 @@
+ 	--[[ The settings screen's choices, for the next visit. A store of its own, so
+ 	     it waits for nothing here and nothing waits for it. ]]
+ 	"Economy/SettingsStore",
++	--[[ How the rounds were and what players say, for the owner. A store of its own as well. It asks ProfileService
++	     which round somebody has just played, when they say something about it. ]]
++	"Economy/FeedbackService",
+ 	--[[ After ProfileService, whose ability set and slot list it reads and writes,
+ 	     and after ProgressionService for tidiness rather than need. Abilities are
+ 	     bought with Dollars through ProfileService's own spend, so this does not
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/shared/Net/Remotes.lua two/feedback/tree/src/shared/Net/Remotes.lua
+--- ground2/src/shared/Net/Remotes.lua	2026-12-28 05:47:07.058281846 +0000
++++ two/feedback/tree/src/shared/Net/Remotes.lua	2026-12-28 05:55:56.328591667 +0000
+@@ -359,10 +359,10 @@
+ 	"GiftTaken", -- S->C {lamp: number, more: boolean, ok: boolean, reason: string?, gift: {kind, id?, amount?}?}
+ 	--[[ How a round was, and TELL SPACECASE201 (Config/FeedbackConfig). `from` is "Round" or "Menu". The page is
+ 	     answered to an owner of the game and to nobody else. ]]
+-	"SendFeedback", -- C->S {face: number?, text: string?, from: string}
+-	"FeedbackAnswer", -- S->C {ok: boolean, reason: string?}
++	"SendFeedback", -- C->S {face: number?, text: string?, from: string, phone: boolean?}
++	"FeedbackAnswer", -- S->C {ok: boolean, reason: string?, what: "Face" | "Text"}
+ 	"AskFeedback", -- C->S (daysBack: number)
+-	"FeedbackPage", -- S->C {back: number, day: string, faces: {number}, by: {{mode, map, faces: {number}}}, notes: {{face?, text, mode, map, difficulty?, wave, won, first, phone}}}
++	"FeedbackPage", -- S->C {back: number, day: string, faces: {number}, by: {{mode, map, faces: {number}}}, notes: {{face?, text, mode, map, difficulty?, wave, won, first, phone, version}}, first: {number}, phone: {number}, told: number, missing: number, studio: boolean, failed: true?}
+ 	"BadgeEarned", -- S->C {ids: {string}, before: boolean} — before: done before there were badges, all in one
+ 
+ 	-- ── Global leaderboards ─────────────────────────────────────────────────
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenarios/feedback_server.luau two/feedback/tree/tests/rig/scenarios/feedback_server.luau
+--- ground2/tests/rig/scenarios/feedback_server.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/feedback/tree/tests/rig/scenarios/feedback_server.luau	2026-12-28 05:56:59.787063643 +0000
+@@ -0,0 +1,290 @@
++--[[
++	feedback_server — what players say of a round: what is taken, what is not, what is kept of it, and who may read it.
++
++	Forty people press a face; a line goes through the filter; one that comes back as #### is not kept, nor one the
++	filter had no answer for; ten thousand letters, NaN, faces that are none and tables where a text should be change
++	nothing; one a minute, together with a gun's name, and three a day; a face a round. A stranger who asks for the
++	owner's page hears nothing. With the store down nothing is lost and it is written when it is back. Nothing that is
++	written says who it was. With the config off there is no service at all, and in Studio (`studio=true`) no write.
++]]
++
++local STORE = "FL_Feedback_v1"
++local OWNER = 1729528634
++
++return {
++	seconds = 2000,
++	run = function(S)
++		local E = S.E
++		local Config = S.lib("Config/FeedbackConfig")
++		local profiles = S.service("ProfileService")
++		-- The server's own clock; a scenario's is the real one.
++		local clock = S.G.core.S.os
++		local function now(): number
++			return clock.time()
++		end
++		local studio = S.opt("studio", false) == true
++
++		local function pages(): { any }
++			local found = {}
++			for shard = 0, 7 do
++				for day = now() // 86400 - 1, now() // 86400 do
++					local page = E.peek(STORE, string.format("day_%d_%d", day, shard))
++					if page then
++						table.insert(found, page)
++					end
++				end
++			end
++			return found
++		end
++		local function ready(c)
++			S.till(function()
++				return profiles:isReady(c.player)
++			end, 60, c.player.Name .. " has a profile")
++		end
++		local function played(c, mode, map, wave, won, difficulty)
++			profiles:addHistory(c.player, {
++				mode = mode,
++				map = map,
++				difficulty = difficulty,
++				wave = wave,
++				won = won,
++				kills = 9,
++				revives = 0,
++				when = now(),
++			})
++		end
++		local function answers(c): number
++			return c.count.FeedbackAnswer or 0
++		end
++		-- Sends one, and gives the answer to it, or nil after a while without.
++		local function say(c, payload, seconds)
++			local before = answers(c)
++			c.fire("SendFeedback", payload)
++			local waited = 0
++			while answers(c) == before and waited < (seconds or 6) do
++				S.wait(0.1)
++				waited += 0.1
++			end
++			return if answers(c) > before then c.last.FeedbackAnswer[1] else nil
++		end
++
++		local owner = S.join("Owner", { userId = OWNER })
++		ready(owner)
++		local function look(back)
++			local before = owner.count.FeedbackPage or 0
++			owner.fire("AskFeedback", back)
++			S.till(function()
++				return (owner.count.FeedbackPage or 0) > before
++			end, 20, "the owner's page for " .. tostring(back))
++			return owner.last.FeedbackPage[1]
++		end
++
++		if studio then
++			local a = S.join("Ana")
++			ready(a)
++			S.expect(say(a, { text = "from studio", from = "Menu" }).ok, "a line is taken in Studio too")
++			S.wait(200)
++			S.expect(next(E.data[STORE] or {}) == nil, "something was written from Studio")
++			local page = look(0)
++			S.expect(page.studio and page.notes[1].text == "from studio", "the owner sees it in Studio")
++			return
++		end
++
++		-- ── forty faces ──
++		local crowd = {}
++		for index = 1, 40 do
++			crowd[index] = S.join("P" .. index)
++		end
++		for index, c in crowd do
++			ready(c)
++			played(c, "Classic", if index % 2 == 0 then "Clinton" else "Zombieville", index % 15, false, "Medium")
++		end
++		for index, c in crowd do
++			c.fire("SendFeedback", { face = 1 + index % 3, from = "Round", phone = index % 4 == 0 })
++		end
++		S.wait(2)
++		local ok = 0
++		for _, c in crowd do
++			ok += if c.last.FeedbackAnswer and c.last.FeedbackAnswer[1].ok then 1 else 0
++		end
++		S.expect(ok == 40, "%d of 40 faces were taken", ok)
++		S.expect(say(crowd[1], { face = 1, from = "Round" }).ok == false, "a second face for the same round was taken")
++		S.till(function()
++			return #pages() > 0
++		end, 130, "the first write")
++		local writes = 0
++		for _, call in E.dataCalls do
++			writes += if call.store == STORE then 1 else 0
++		end
++		S.expect(writes == 1, "%d writes for forty faces", writes)
++		local page = pages()[1]
++		local total = 0
++		for _, counts in page.by do
++			total += counts[1] + counts[2] + counts[3]
++		end
++		S.expect(total == 40, "%d faces are in the store", total)
++		S.expect(page.phone[1] + page.phone[2] + page.phone[3] == 10, "phones are not counted right")
++
++		-- ── what is no face and no text ──
++		local bad = crowd[2]
++		local calls = answers(bad)
++		played(bad, "Classic", "Clinton", 3, false, "Medium")
++		for _, payload in
++			{
++				{ face = 0 / 0, from = "Round" },
++				{ face = math.huge, from = "Round" },
++				{ face = 1.5, from = "Round" },
++				{ face = 4, from = "Round" },
++				{ face = "1", from = "Round" },
++				{ text = { "a" }, from = "Menu" },
++				{},
++			}
++		do
++			bad.fire("SendFeedback", payload)
++		end
++		bad.fire("SendFeedback", "nothing")
++		bad.fire("SendFeedback")
++		S.wait(3)
++		S.expect(answers(bad) == calls, "nonsense was answered %d times", answers(bad) - calls)
++		S.wait(12)
++		S.expect(say(bad, { text = string.rep("a", 10000), from = "Menu" }).ok == false, "10,000 letters were taken")
++		S.expect(say(bad, { text = string.rep("ä", 161), from = "Menu" }).ok == false, "161 letters were taken")
++		S.expect(say(bad, { text = "\255\254 broken", from = "Menu" }).ok == false, "what is no UTF-8 was taken")
++		S.expect(say(bad, { text = "  \n\t ", from = "Menu" }).ok == false, "nothing at all was taken")
++		S.wait(12)
++		local long = string.rep("ä", 160)
++		S.expect(say(bad, { text = long, from = "Menu" }).ok, "160 letters were not taken")
++
++		-- ── a flood ──
++		local flood = crowd[3]
++		local had = answers(flood)
++		for _ = 1, 300 do
++			flood.fire("SendFeedback", { text = "", from = "Menu" })
++		end
++		S.wait(3)
++		S.expect(answers(flood) - had <= 8, "a flood of 300 was answered %d times", answers(flood) - had)
++
++		-- ── a line, and how often ──
++		local ana = S.join("Ana")
++		ready(ana)
++		played(ana, "Campaign", "Crossroads", 6, true, "Hard")
++		say(ana, { face = 3, from = "Round" })
++		local first = say(ana, { text = " The\nturret  is\226\128\174 great ", from = "Round", phone = true })
++		S.expect(first and first.ok and first.what == "Text", "the line is taken")
++		local again = say(ana, { text = "and another one", from = "Menu" })
++		S.expect(again and not again.ok and string.find(again.reason, "MINUTE"), "two lines in one minute")
++		-- A gun's name has the same clock.
++		local guns = S.module("Economy/PlayerText")
++		S.expect(guns.wait(ana.player) > 0, "the clock of a gun's name does not know of the line")
++		S.wait(61)
++		S.expect(say(ana, { text = "the second", from = "Menu" }).ok, "the second line")
++		S.wait(61)
++		S.expect(say(ana, { text = "the third", from = "Menu" }).ok, "the third line")
++		S.wait(61)
++		local fourth = say(ana, { text = "the fourth", from = "Menu" })
++		S.expect(not fourth.ok and string.find(fourth.reason, "TOMORROW"), "a fourth line on one day was taken")
++		S.leave(ana)
++		S.wait(2)
++		ana = S.join("Ana")
++		ready(ana)
++		S.expect(not say(ana, { text = "back again", from = "Menu" }).ok, "leaving and coming back is a way round")
++
++		-- ── the filter ──
++		local ben = S.join("Ben")
++		ready(ben)
++		E.filter = function(text)
++			return string.rep("#", #text)
++		end
++		local rude = say(ben, { text = "something rude", from = "Menu", face = 2 })
++		S.expect(not rude.ok and string.find(rude.reason, "FRIENDLY"), "#### was kept: %s", tostring(rude.reason))
++		S.wait(61)
++		E.filter = function(text)
++			return (string.gsub(text, "Kevin", "#####"))
++		end
++		S.expect(say(ben, { text = "Kevin kept shooting the witch", from = "Menu" }).ok, "most of it is fine")
++		S.wait(61)
++		E.filter = function(text)
++			return string.rep("⏱", #text)
++		end
++		S.expect(not say(ben, { text = "too soon for roblox", from = "Menu" }, 12).ok, "clocks were kept")
++		E.filter = function(text)
++			return text
++		end
++		E.filterDown = true
++		local later = say(ben, { text = "nobody could read this", from = "Menu" }, 12)
++		S.expect(later and not later.ok and string.find(later.reason, "AGAIN"), "without a filter it was kept")
++		E.filterDown = false
++		S.expect(say(ben, { text = "now it works", from = "Menu" }).ok, "their turn was not given back")
++
++		-- ── who may read it ──
++		S.wait(70)
++		local stranger = crowd[5]
++		for _, back in { 0, 1, 0 / 0, "0" } do
++			stranger.fire("AskFeedback", back)
++		end
++		S.wait(8)
++		S.expect((stranger.count.FeedbackPage or 0) == 0, "a stranger was answered")
++		local seen = owner.count.FeedbackPage or 0
++		for _, back in { 0 / 0, -1, 61, math.huge, "0", {} } do
++			owner.fire("AskFeedback", back)
++		end
++		S.wait(8)
++		S.expect((owner.count.FeedbackPage or 0) == seen, "a day that is none was answered")
++		page = look(0)
++		S.expect(page.missing == 0 and page.back == 0, "the page for today")
++		-- Forty and Ana's and Ben's, who sent a face with a line that was refused.
++		S.expect(page.faces[1] + page.faces[2] + page.faces[3] == 42, "%d faces on the page", page.faces[1] + page.faces[2] + page.faces[3])
++		S.expect(#page.notes == 6 and page.told == 6, "%d lines on the page", #page.notes)
++		S.expect(page.notes[1].text == "now it works", "the newest is not on top: %s", page.notes[1].text)
++		local found
++		for _, note in page.notes do
++			found = if note.text == "The turret is great" then note else found
++			S.expect(not string.find(note.text, "rude") and not string.find(note.text, "Kevin"), "kept: %s", note.text)
++		end
++		S.expect(found ~= nil, "the cleaned line is not there")
++		if found then
++			S.expect(
++				found.face == 3 and found.mode == "Campaign" and found.map == "Crossroads" and found.wave == 6,
++				"where it was is not right"
++			)
++			S.expect(found.won and found.phone and found.difficulty == "Hard", "how it was is not right")
++		end
++		local written = S.G.services.HttpService:JSONEncode(pages())
++		for _, who in { "Ana", "Ben", tostring(ana.userId), tostring(OWNER), tostring(now() // 1000) } do
++			S.expect(not string.find(written, who, 1, true), "%s is in the store", who)
++		end
++		S.expect(look(3).told == 0, "three days ago nobody said anything")
++
++		-- ── somebody else's server, and rubbish in the store ──
++		local day = now() // 86400
++		E.poke(STORE, "day_" .. (day - 2) .. "_3", {
++			by = { ["Classic|Clinton"] = { 5, 1 / 3, -4 }, Broken = "x" },
++			told = 900,
++			notes = { { t = "from another server", m = "Versus", p = "", w = 2 }, "no note", { t = 5 } },
++		})
++		page = look(2)
++		S.expect(page.faces[1] == 5 and page.told == 900 and #page.notes == 1, "another server's page")
++
++		-- ── the store goes down ──
++		S.allow("502: API Services rejected request")
++		E.dataDown = function(store)
++			return store == STORE
++		end
++		local cat = S.join("Cat")
++		ready(cat)
++		S.expect(say(cat, { text = "said while it was down", from = "Menu" }).ok, "a line without a store")
++		S.wait(130)
++		page = look(1)
++		S.expect(page.missing == 8, "the page does not say that it could not be read (%s)", tostring(page.missing))
++		E.dataDown = false
++		-- And it is written as the server closes, at the latest.
++		local dan = S.join("Dan")
++		ready(dan)
++		S.wait(62)
++		say(dan, { text = "the last word", from = "Menu" })
++		S.restart()
++		written = S.G.services.HttpService:JSONEncode(pages())
++		S.expect(string.find(written, "said while it was down", 1, true), "what waited for the store is lost")
++		S.expect(string.find(written, "the last word", 1, true), "what waited for the end of the server is lost")
++	end,
++}

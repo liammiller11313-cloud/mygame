@@ -1,0 +1,425 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Gunsmith/Ahead.lua two/paints/tree/src/client/UI/Gunsmith/Ahead.lua
+--- ground2/src/client/UI/Gunsmith/Ahead.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/paints/tree/src/client/UI/Gunsmith/Ahead.lua	2026-12-28 05:53:45.498262384 +0000
+@@ -148,7 +148,8 @@
+ 		return list
+ 	end
+ 	for _, id in GunsmithConfig.PaintOrder do
+-		local pattern = GunsmithConfig.Paints[id].pattern
++		-- (As the gun will wear it: a paint whose own pattern was not imported has another one on.)
++		local pattern = GunPaint.worn(weaponId, GunsmithConfig.Paints[id])
+ 		if pattern == "Gold" then
+ 			-- The one with the reflections in it. The other gold there is no gun wears.
+ 			pattern = GunPaint.Gilt
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Assets/ImportedSmith.lua two/paints/tree/src/server/Assets/ImportedSmith.lua
+--- ground2/src/server/Assets/ImportedSmith.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/paints/tree/src/server/Assets/ImportedSmith.lua	2026-12-28 05:54:27.775835740 +0000
+@@ -3,18 +3,20 @@
+ 	ImportedSmith — the gunsmith's workbench, the parts that go on guns, the charms and the coats of paint,
+ 	laid ready for everybody who needs them (Shared/Util/SmithPieces).
+ 
+-	Four files out of models/, each imported once: Gunsmith-1.glb with the bench and everything on it,
+-	Paint-1.glb and Paint-2.glb with a coat for every gun and pattern, and Gold-1.glb with every gun's coat of
+-	gold. How the first is found and what is done with it: ImportedSet. What is not there, or did not come in
+-	well, is built out of blocks (Shared/Util/PartBlocks and BenchBlocks), so that every part can be bought,
+-	fitted and seen in a place where nobody has imported anything.
++	Five files out of models/, each imported once: Gunsmith-1.glb with the bench and everything on it,
++	Paint-1.glb and Paint-2.glb with a coat for every gun and pattern, Gold-1.glb with every gun's coat of
++	gold, and Paint-3.glb with the six patterns of THE LONG NIGHT. How the first is found and what is done with
++	it: ImportedSet. What is not there, or did not come in well, is built out of blocks (Shared/Util/PartBlocks
++	and BenchBlocks), so that every part can be bought, fitted and seen in a place where nobody has imported
++	anything.
+ 
+ 	Every piece gets its frame back: its pivot is the 0, 0, 0 it was modeled round, whichever way its mesh
+ 	lies, and the points in it are attachments.
+ 
+ 	A coat is a mesh nobody ever sees. What it is for is the SurfaceAppearance on it, which no script can
+ 	make and any script can copy (Shared/Util/GunPaint). The gold came later than the others and in a file of its
+-	own. A place without that file has nothing wrong with it: gold is plain metal there, as it was.
++	own. A place without that file has nothing wrong with it: gold is plain metal there, as it was. The same
++	goes for Paint-3: without it the six wear the patterns that are there (GunPaint.worn), and one line says so.
+ ]]
+ 
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+@@ -108,8 +110,15 @@
+ local NAMED = 6
+ 
+ local PATTERNS = { [fold(GunPaint.Gilt)] = GunPaint.Gilt }
++-- Those that came later, with the paints of THE LONG NIGHT, and how many they are.
++local LATER: { [string]: boolean } = {}
++local laterOnes = 0
+ for _, paint in GunsmithConfig.Paints do
+ 	PATTERNS[fold(paint.pattern)] = paint.pattern
++	if paint.like and not LATER[paint.pattern] then
++		LATER[paint.pattern] = true
++		laterOnes += 1
++	end
+ end
+ 
+ --[[ PT_M4A1_Blotch, whatever the importer hung on it. A pair has two coats of each: L and R behind the
+@@ -201,12 +210,42 @@
+ 	return "The gold is not: a golden gun is plain metal until Gold-1.glb is imported."
+ end
+ 
++--[[ How it is with the patterns of THE LONG NIGHT. `with` has every gun and how many of them came for it, and
++     `gray` is how many came without a picture. That the file is not there is no fault, and does not sound like one. ]]
++local function later(with: { [string]: number }, gray: number): string
++	local whole: { [string]: boolean } = {}
++	local any = false
++	for gun, many in with do
++		any = true
++		whole[gun] = many >= laterOnes
++	end
++	local have, lost, names = counted(whole)
++	if any and lost == 0 then
++		return string.format("the %d paints of THE LONG NIGHT are in, for %d guns.", laterOnes, have)
++	elseif any then
++		return string.format(
++			"the paints of THE LONG NIGHT are in for %d of %d guns. The others wear older patterns (%s): import "
++				.. "Paint-3.glb again.",
++			have,
++			have + lost,
++			names
++		)
++	elseif gray > 0 then
++		return "the paints of THE LONG NIGHT came without their textures, so they wear older patterns. Import "
++			.. "Paint-3.glb again with the importer's own settings: docs/GUNSMITH.md."
++	end
++	return "the paints of THE LONG NIGHT wear older patterns until Paint-3.glb is imported. Nothing is broken."
++end
++
+ local function coats(): { string }
+ 	local folder = Instance.new("Folder")
+ 	folder.Name = SmithPieces.Coats
+ 	-- Of the paint and of the gold: how many are good, how many came without a picture, and for which guns.
+ 	local paint = { found = 0, gray = 0, guns = {} :: { [string]: boolean } }
+ 	local gilt = { found = 0, gray = 0, guns = {} :: { [string]: boolean } }
++	-- Of the later patterns it is counted how many each gun has: one is not all six.
++	local night = { found = 0, gray = 0, guns = {} :: { [string]: boolean } }
++	local each: { [string]: number } = {}
+ 	local came: { [Instance]: boolean } = {}
+ 	for _, place in places() do
+ 		for _, part in place:GetDescendants() do
+@@ -219,7 +258,10 @@
+ 			end
+ 			came[part.Parent :: Instance] = true
+ 			local gun, pattern = string.match(name, "^" .. SmithPieces.Coat .. "(%w+)_(%w+)$")
+-			local of = if pattern == GunPaint.Gilt then gilt else paint
++			local of = if pattern == GunPaint.Gilt
++				then gilt
++				elseif LATER[pattern :: string] then night
++				else paint
+ 			local look = part:FindFirstChildWhichIsA("SurfaceAppearance")
+ 			if not look then
+ 				of.gray += 1
+@@ -242,6 +284,9 @@
+ 			part.Parent = folder
+ 			of.found += 1
+ 			of.guns[gun :: string] = true
++			if of == night then
++				each[gun :: string] = (each[gun :: string] or 0) + 1
++			end
+ 		end
+ 	end
+ 	-- What they came in, when nothing is left in it.
+@@ -256,6 +301,7 @@
+ 	folder.Parent = ReplicatedStorage
+ 
+ 	local ofGold = gold(gilt.guns, gilt.gray)
++	local ofNight = later(each, night.gray)
+ 	if paint.found > 0 then
+ 		return {
+ 			string.format(
+@@ -269,6 +315,7 @@
+ 			     at a glance: a light pattern on a dark ground. ]]
+ 			"to see that the paint came in whole, look at WALLY NIGHT on the workbench: the Wallys on the gun have "
+ 				.. "to be light. If they are dark, the import lost a part of the pictures.",
++			ofNight,
+ 		}
+ 	end
+ 	local lines = {}
+@@ -283,6 +330,9 @@
+ 	if gilt.found > 0 or gilt.gray > 0 then
+ 		table.insert(lines, string.lower(string.sub(ofGold, 1, 1)) .. string.sub(ofGold, 2))
+ 	end
++	if night.found > 0 or night.gray > 0 then
++		table.insert(lines, ofNight)
++	end
+ 	return lines
+ end
+ 
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/shared/Util/GunPaint.lua two/paints/tree/src/shared/Util/GunPaint.lua
+--- ground2/src/shared/Util/GunPaint.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/paints/tree/src/shared/Util/GunPaint.lua	2026-12-28 05:53:45.498041303 +0000
+@@ -16,6 +16,10 @@
+ 	is there for the SurfaceAppearance on it and for nothing else. Where they were not imported, a gun is
+ 	one plain color: poorer, but one sees which paint it is.
+ 
++	The paints of THE LONG NIGHT have patterns of their own, which came in a file of their own (models/Paint-3.glb).
++	Until that is imported they wear the older pattern their row in GunsmithConfig names as `like`, in their own
++	two colors: `worn` says which it is, and everybody who asks for a coat asks there.
++
+ 	Gold is the one that is not mixed. What makes gold of a yellow is what is mirrored in it, and an evening
+ 	in this game has next to nothing to mirror: all metal and polished it was flat mustard in the owner's
+ 	pictures, and on Roblox's own metal it was again. So what a golden gun mirrors is painted on. Its coat,
+@@ -145,6 +149,26 @@
+ 	return sample and sample:FindFirstChildOfClass("SurfaceAppearance")
+ end
+ 
++--[[ Which pattern that paint has on that weapon here: its own, or the one it is like while its own has not been
++     imported. A pair wears the same on both, so a pattern only one of the two came with does not count. The
++     paint's own when there is neither: then there is no coat to be had by any name. ]]
++function GunPaint.worn(weaponId: string, paint: GunsmithConfig.Paint): string
++	local like = paint.like
++	if not like then
++		return paint.pattern
++	end
++	for _, pattern in { paint.pattern, like } do
++		local all = true
++		for _, gun in PAIRS[weaponId] or { weaponId } do
++			all = all and coatOf(gun, pattern) ~= nil
++		end
++		if all then
++			return pattern
++		end
++	end
++	return paint.pattern
++end
++
+ local function bare(part: Instance)
+ 	for _, child in part:GetChildren() do
+ 		if child:IsA("SurfaceAppearance") then
+@@ -183,8 +207,9 @@
+ 	elseif paint.pattern == "Gold" then
+ 		return true
+ 	end
++	local pattern = GunPaint.worn(weaponId, paint)
+ 	for _, gun in PAIRS[weaponId] or { weaponId } do
+-		if not coatOf(gun, paint.pattern) then
++		if not coatOf(gun, pattern) then
+ 			return false
+ 		end
+ 	end
+@@ -212,7 +237,7 @@
+ 		end
+ 		return true
+ 	end
+-	local coat = gun and coatOf(gun, paint.pattern)
++	local coat = gun and coatOf(gun, GunPaint.worn(weaponId, paint))
+ 	if not coat then
+ 		--[[ Its own picture is dark steel, and no color comes through that. One plain color is what somebody
+ 		     who has paid for it can see. ]]
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenarios/paints_worn.luau two/paints/tree/tests/rig/scenarios/paints_worn.luau
+--- ground2/tests/rig/scenarios/paints_worn.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/paints/tree/tests/rig/scenarios/paints_worn.luau	2026-12-28 05:54:41.778028801 +0000
+@@ -0,0 +1,210 @@
++--[[
++	paints_worn — which coat every gun of the bench gets for the six paints of THE LONG NIGHT, and what the Output says:
++	with no paint file at all, with the first two only, with Paint-3 beside them, with a Paint-3 that is not whole, and with
++	one that came without its pictures. A gun may wear the older pattern a paint is like. It may never be left flat while
++	there is a coat for it.
++]]
++
++return {
++	seconds = 60,
++	run = function(S)
++		local ServerStorage, ReplicatedStorage = S.G.services.ServerStorage, S.G.services.ReplicatedStorage
++		local Instance, Vector3 = S.G.core.I.Instance, S.G.core.T.Vector3
++		local Smith = S.lib("Config/GunsmithConfig")
++		local GunPaint = S.lib("Util/GunPaint")
++		local Imported = S.module("Assets/ImportedSmith")
++
++		local OLD, NEW = { "Solid", "Blotch", "Tiger", "Wally", "Gold" }, {}
++		local six = {}
++		for _, id in Smith.PaintOrder do
++			local paint = Smith.Paints[id]
++			if paint.like then
++				table.insert(six, paint)
++				table.insert(NEW, paint.pattern)
++				S.expect(table.find(OLD, paint.like) ~= nil, "%s is like a pattern that is in the first files", id)
++			end
++		end
++		S.expect(#six == 6, "six paints have a pattern of their own (%d)", #six)
++
++		-- The guns as they are in the files: a pair is two.
++		local guns, count = {}, 0
++		for id in Smith.Guns do
++			count += 1
++			if id == "DualBerettas" then
++				table.insert(guns, id .. "L")
++				table.insert(guns, id .. "R")
++			else
++				table.insert(guns, id)
++			end
++		end
++		table.sort(guns)
++
++		-- A file as the importer leaves it: a model with a mesh for each square, and its picture on it.
++		local function file(name, patterns, options)
++			options = options or {}
++			local assets = ServerStorage:FindFirstChild("Assets") or Instance.new("Folder")
++			assets.Name = "Assets"
++			assets.Parent = ServerStorage
++			local model = Instance.new("Model")
++			model.Name = name
++			for _, gun in guns do
++				for _, pattern in patterns do
++					if not (options.without and options.without[gun]) then
++						local part = Instance.new("MeshPart")
++						part.Name = `PT_{gun}_{pattern}`
++						part.Size = Vector3.new(0.9, 0.9, 0.05)
++						if not options.gray then
++							local look = Instance.new("SurfaceAppearance")
++							look.Name = `{gun}|{pattern}`
++							look.Parent = part
++						end
++						part.Parent = model
++					end
++				end
++			end
++			model.Parent = assets
++		end
++
++		local function fresh()
++			for _, name in { "FL_Coats", "FL_Gunsmith" } do
++				local folder = ReplicatedStorage:FindFirstChild(name)
++				if folder then
++					folder:Destroy()
++				end
++			end
++			local assets = ServerStorage:FindFirstChild("Assets")
++			for _, child in if assets then assets:GetChildren() else {} do
++				if string.find(child.Name, "^Paint") then
++					child:Destroy()
++				end
++			end
++		end
++
++		-- What a gun out of the weapon's meshes has on: the coat of each of its guns, or "flat".
++		local function worn(weaponId, paintId)
++			local model = Instance.new("Model")
++			for _, gun in if weaponId == "DualBerettas" then { "DualBerettasL", "DualBerettasR" } else { weaponId } do
++				for _, piece in { "Barrel", "Trigger" } do
++					local part = Instance.new("MeshPart")
++					part.Name = `{gun}_{piece}`
++					local own = Instance.new("SurfaceAppearance")
++					own.Name = "own"
++					own.Parent = part
++					part.Parent = model
++				end
++			end
++			local said = GunPaint.apply(model, weaponId, paintId)
++			local on = {}
++			for _, part in model:GetChildren() do
++				local look = part:FindFirstChildOfClass("SurfaceAppearance")
++				if string.find(part.Name, "_Trigger") then
++					S.expect(look and look.Name == "own", "%s keeps its trigger", weaponId)
++				else
++					local gun = string.match(part.Name, "^(%w+)_")
++					local mine, pattern = string.match(if look then look.Name else "", "^(%w+)|(%w+)$")
++					S.expect(not mine or mine == gun, "%s has no other gun's coat (%s)", gun, tostring(mine))
++					if look then
++						S.expect(look.Color == Smith.Paints[paintId].first, "%s: the first color", paintId)
++						S.expect(part.Color == Smith.Paints[paintId].second, "%s: the second under it", paintId)
++					end
++					table.insert(on, pattern or "flat")
++				end
++			end
++			S.expect(said == not table.find(on, "flat"), "%s %s: apply says whether it is whole", weaponId, paintId)
++			S.expect(said == GunPaint.has(weaponId, paintId), "%s %s: and has says the same", weaponId, paintId)
++			model:Destroy()
++			return on
++		end
++
++		-- Every gun in every one of the six. `wants(paint, weaponId)` is the pattern it has to have.
++		local function all(what, wants)
++			for id in Smith.Guns do
++				for _, paint in six do
++					local want = wants(paint, id)
++					for _, has in worn(id, paint.id) do
++						S.expect(has == want, "%s: %s in %s wears %s, not %s", what, id, paint.id, has, want)
++					end
++				end
++			end
++		end
++
++		-- The lines the Output gets, and the one among them about the six.
++		local function lines()
++			local list, ours = Imported.settle(), {}
++			for _, line in list do
++				S.log("%s", line)
++				if string.find(line, "THE LONG NIGHT", 1, true) then
++					table.insert(ours, line)
++				end
++			end
++			return ours, table.concat(list, "\n")
++		end
++
++		S.log("── no file at all")
++		fresh()
++		local ours, said = lines()
++		S.expect(#ours == 0, "nothing imported: nothing is said of the six")
++		S.expect(not string.find(said, "Paint%-3"), "nor of their file")
++		all("no file", function()
++			return "flat"
++		end)
++
++		S.log("── Paint-1 and Paint-2")
++		fresh()
++		file("Paint-1", OLD)
++		ours, said = lines()
++		S.expect(#ours == 1, "one line about the six (%d)", #ours)
++		S.expect(string.find(ours[1] or "", "until Paint-3.glb is imported", 1, true) ~= nil, "it names the file")
++		S.expect(string.find(said, `{#guns * #OLD} coats for {count} guns. `, 1, true) ~= nil, "the old line as it was")
++		all("Paint-1 and 2", function(paint)
++			return paint.like
++		end)
++
++		S.log("── all three")
++		fresh()
++		file("Paint-1", OLD)
++		file("Paint-3", NEW)
++		ours, said = lines()
++		S.expect(#ours == 1 and string.find(ours[1], `are in, for {count} guns`, 1, true) ~= nil, "they are in")
++		S.expect(string.find(said, `{#guns * #OLD} coats for {count} guns. `, 1, true) ~= nil, "the old count is the old files'")
++		all("all three", function(paint)
++			return paint.pattern
++		end)
++		for id in Smith.Guns do
++			S.expect(worn(id, "Tiger")[1] == "Tiger" and worn(id, "Bone")[1] == "Solid", "%s: the old paints are as they were", id)
++		end
++
++		S.log("── a Paint-3 that is not whole")
++		fresh()
++		file("Paint-1", OLD)
++		file("Paint-3", NEW, { without = { M4A1 = true, DualBerettasR = true } })
++		ours = lines()
++		S.expect(#ours == 1 and string.find(ours[1], "DualBerettas, M4A1", 1, true) ~= nil, "it says which guns")
++		all("half a Paint-3", function(paint, id)
++			-- Both of the pair, though one of them has its own: they have to look alike.
++			return if id == "M4A1" or id == "DualBerettas" then paint.like else paint.pattern
++		end)
++
++		S.log("── a Paint-3 without its pictures")
++		fresh()
++		file("Paint-1", OLD)
++		file("Paint-3", NEW, { gray = true })
++		ours = lines()
++		S.expect(#ours == 1 and string.find(ours[1], "without their textures", 1, true) ~= nil, "it says so")
++		all("a gray Paint-3", function(paint)
++			return paint.like
++		end)
++
++		S.log("── Paint-3 alone")
++		fresh()
++		file("Paint-3", NEW)
++		ours, said = lines()
++		S.expect(#ours == 1 and string.find(ours[1], "are in", 1, true) ~= nil, "the six are in")
++		S.expect(not string.find(said, "painted plain", 1, true), "and nobody is told that every gun has its paint")
++		all("Paint-3 alone", function(paint)
++			return paint.pattern
++		end)
++		S.expect(worn("M4A1", "Tiger")[1] == "flat", "an old paint is one plain color, as it was")
++		fresh()
++	end,
++}

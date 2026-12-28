@@ -1,0 +1,1287 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/CareerController.lua two/alone/tree/src/client/UI/CareerController.lua
+--- ground2/src/client/UI/CareerController.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/alone/tree/src/client/UI/CareerController.lua	2026-12-28 06:00:20.421497242 +0000
+@@ -761,6 +761,17 @@
+ 	count.Size = UDim2.new(1, across, 0, TEXT.Small + 2)
+ 	count.Text = ""
+ 
++	-- What an order for teammates asks of somebody who has none.
++	local alone = ProgressionConfig.aloneText(quest)
++	if alone then
++		row.Size += UDim2.fromOffset(0, TEXT.Small + 4)
++		local line = Widgets.label(row, "Alone", FONT.Body, TEXT.Small, COLOR.TextSecondary)
++		line.Position = count.Position + UDim2.fromOffset(0, TEXT.Small + 4)
++		line.Size = count.Size
++		line.TextTruncate = Enum.TextTruncate.AtEnd
++		line.Text = alone
++	end
++
+ 	table.insert(questRows, { id = quest.id, fill = fill, count = count, text = text })
+ end
+ 
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/HelpClock.lua two/alone/tree/src/client/UI/HelpClock.lua
+--- ground2/src/client/UI/HelpClock.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/alone/tree/src/client/UI/HelpClock.lua	2026-12-28 05:57:17.125498074 +0000
+@@ -23,6 +23,7 @@
+ 
+ local Shared = ReplicatedStorage:WaitForChild("Shared")
+ local Attributes = require(Shared.Net.Attributes)
++local WallyConfig = require(Shared.Config.WallyConfig)
+ 
+ local PA = Attributes.Player
+ 
+@@ -75,4 +76,9 @@
+ 	return nil
+ end
+ 
++-- Whether it is Wally who has them, for somebody who is alone.
++function HelpClock.isWally(target: Player): boolean
++	return target:GetAttribute(PA.HelpedBy) == WallyConfig.Alone.HelperId
++end
++
+ return HelpClock
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/LessonController.lua two/alone/tree/src/client/UI/LessonController.lua
+--- ground2/src/client/UI/LessonController.lua	2026-12-28 05:43:49.096135102 +0000
++++ two/alone/tree/src/client/UI/LessonController.lua	2026-12-28 05:57:17.147210831 +0000
+@@ -45,6 +45,8 @@
+ local AudioConfig = require(Shared.Config.AudioConfig)
+ local CalloutConfig = require(Shared.Config.CalloutConfig)
+ local Enums = require(Shared.Enums)
++local GameModeConfig = require(Shared.Config.GameModeConfig)
++local HardnessConfig = require(Shared.Config.HardnessConfig)
+ local LessonConfig = require(Shared.Config.LessonConfig)
+ local MapConfig = require(Shared.Config.MapConfig)
+ local RaycastUtil = require(Shared.Util.RaycastUtil)
+@@ -52,6 +54,7 @@
+ local Remotes = require(Shared.Net.Remotes)
+ local Trove = require(Shared.Util.Trove)
+ local UITheme = require(Shared.Config.UITheme)
++local WallyConfig = require(Shared.Config.WallyConfig)
+ 
+ local CalloutWheel = require(script.Parent.CalloutWheel)
+ local CampaignGuide = require(script.Parent.CampaignGuide)
+@@ -577,6 +580,20 @@
+ 				and (justPressed("Throw", 2) or justPressed("Fire", 2) or justPressed("Slot3", 2))
+ 		end,
+ 	},
++	wallyalone = {
++		wait = 2,
++		now = function()
++			local alone, mode = WallyConfig.Alone, Workspace:GetAttribute(GA.Mode)
++			return able()
++				and WallyConfig.Enabled
++				and alone.Enabled
++				and attr(LA.ThrowableId, "") == Enums.Throwable.Wally
++				and near.awake > NEAR
++				and #Players:GetPlayers() == 1
++				and (mode == GameModeConfig.Modes.Classic or mode == GameModeConfig.Modes.Campaign)
++				and (alone.Times[HardnessConfig.current().id] or 0) > 0
++		end,
++	},
+ 	ping = {
+ 		wait = 20,
+ 		now = function()
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/OrdersController.lua two/alone/tree/src/client/UI/OrdersController.lua
+--- ground2/src/client/UI/OrdersController.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/alone/tree/src/client/UI/OrdersController.lua	2026-12-28 06:00:20.417473641 +0000
+@@ -804,7 +804,9 @@
+ 		     player who leaves before the end is never paid it. ]]
+ 		local banked = view.complete and not view.pending
+ 		local there = Workspace:GetAttribute(GA.Mode) == "Campaign" and CampaignConfig.wayOut()
+-		row.label = string.upper((if there then quest.cardWayOut else nil) or quest.card or quest.text)
++		row.label = string.upper(
++			(if there then quest.cardWayOut else nil) or store:aloneCard(quest) or quest.card or quest.text
++		)
+ 		row.labelColor = if view.complete then COLOR.TextDim else COLOR.TextSecondary
+ 		if row ~= moments.row then
+ 			row.text.Text = row.label
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/OverlayController.lua two/alone/tree/src/client/UI/OverlayController.lua
+--- ground2/src/client/UI/OverlayController.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/alone/tree/src/client/UI/OverlayController.lua	2026-12-28 05:57:17.129605116 +0000
+@@ -62,6 +62,7 @@
+ local Rivals = require(Shared.Util.Rivals)
+ local Trove = require(Shared.Util.Trove)
+ local UITheme = require(Shared.Config.UITheme)
++local WallyConfig = require(Shared.Config.WallyConfig)
+ 
+ local DeathNotice = require(script.Parent.DeathNotice)
+ local HelpClock = require(script.Parent.HelpClock)
+@@ -703,6 +704,11 @@
+      because the bar under it says only that it is going well. As it is drawn, with
+      the name in its colour, and as plain words, which are what is measured. ]]
+ local function helpLine(seconds: number): (string, string)
++	if HelpClock.isWally(player) then
++		local rest = if state.survivorState == STATE.LedgeHanging then "PULLING" else "GETTING"
++		rest = string.format(" IS %s YOU UP \194\183 %d", rest, seconds)
++		return Identity.tint("WALLY", WallyConfig.GlowColor) .. rest, "WALLY" .. rest
++	end
+ 	local helper = HelpClock.helper(player)
+ 	local rest = string.format(" IS %s \194\183 %d", HELPING[state.survivorState], seconds)
+ 	return (if helper then Identity.rich(helper) else "SOMEBODY") .. rest,
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/ProgressionController.lua two/alone/tree/src/client/UI/ProgressionController.lua
+--- ground2/src/client/UI/ProgressionController.lua	2026-12-28 05:50:30.118953615 +0000
++++ two/alone/tree/src/client/UI/ProgressionController.lua	2026-12-28 06:00:20.662988718 +0000
+@@ -510,8 +510,13 @@
+ 		return if next(state.round) then math.max(waveIndex() - committed, 0) else 0
+ 	end
+ 	--[[ Read through statOf, the function ProgressionService.questDelta pays
+-	     with, so the bar and the payout read the row identically. ]]
++	     with, so the bar and the payout read the row identically. And the waves of
++	     somebody alone through deltaAlone, for the same reason, and only beside a row of
++	     this round's: the number itself outlives the round it is about. ]]
+ 	return ProgressionConfig.statOf(state.round, quest.stat)
++		+ if next(state.round)
++			then ProgressionConfig.deltaAlone(quest, player:GetAttribute(PA.AloneWave))
++			else 0
+ end
+ 
+ --[[ Today's quest set: the server's, in its order. Worked out from this
+@@ -587,6 +592,16 @@
+ 	return viewOf(todaysQuests(), state.quests)
+ end
+ 
++--[[ What the card in a round says for an order that somebody alone gets with waves, or nil for every
++     other order, and for whoever has company or is not in a wave yet. ]]
++function ProgressionController:aloneCard(quest: ProgressionConfig.Quest): string?
++	local alone = tonumber(player:GetAttribute(PA.AloneWave)) or 0
++	if not quest.alonePer or not inRoundWindow() or alone < waveIndex() then
++		return nil
++	end
++	return ProgressionConfig.aloneText(quest, math.max(quest.target - (state.quests[quest.id] or 0), 1))
++end
++
+ --[[ The week's three. ]]
+ function ProgressionController:weeklyView(): { QuestView }
+ 	return viewOf(thisWeeksQuests(), state.weekly)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Economy/ProgressionService.lua two/alone/tree/src/server/Economy/ProgressionService.lua
+--- ground2/src/server/Economy/ProgressionService.lua	2026-12-28 05:43:49.035662535 +0000
++++ two/alone/tree/src/server/Economy/ProgressionService.lua	2026-12-28 06:00:20.405444838 +0000
+@@ -504,6 +504,7 @@
+ 		return if cleanEscape(player, row) then 1 else 0
+ 	end
+ 	return ProgressionConfig.statOf(row, quest.stat)
++		+ ProgressionConfig.deltaAlone(quest, player:GetAttribute(Attributes.Player.AloneWave))
+ end
+ 
+ -- Whether every one of `orders` is finished in `counters`.
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Round/AloneBook.lua two/alone/tree/src/server/Round/AloneBook.lua
+--- ground2/src/server/Round/AloneBook.lua	1970-01-01 00:00:00.000000000 +0000
++++ two/alone/tree/src/server/Round/AloneBook.lua	2026-12-28 06:00:20.310461524 +0000
+@@ -0,0 +1,107 @@
++--!nonstrict
++--[[
++	AloneBook — how far somebody has come in this round with nobody else in it.
++
++	Two of the orders ask for teammates to be got back on their feet, and whoever plays
++	alone has none. For them a few waves count as one of those (ProgressionConfig.deltaAlone),
++	and the waves that count are the ones up to the last that began with nobody else in the
++	round. That number is Attributes.Player.AloneWave. ProgressionService pays by it at the
++	round's end and the player's own screen counts by it meanwhile, so there is one number
++	and the two cannot disagree.
++
++	A number and not a yes or no, because of the friend who joins in wave 9: what was done
++	alone until then stays done, and an order that said DONE is not taken back. From then
++	on it stands still, for good: a friend who only comes to be sent away again would
++	otherwise be worth something.
++
++	Only in Classic and Campaign. In the other two nobody is alone, or everybody is.
++]]
++
++local Players = game:GetService("Players")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local Workspace = game:GetService("Workspace")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local Attributes = require(Shared.Net.Attributes)
++local Enums = require(Shared.Enums)
++local GameModeConfig = require(Shared.Config.GameModeConfig)
++local Registry = require(Shared.Util.Registry)
++local Trove = require(Shared.Util.Trove)
++
++local GA = Attributes.Game
++local AW = Attributes.Player.AloneWave
++local ROUND = Enums.RoundState
++
++local AloneBook = {}
++
++local serviceTrove = Trove.new()
++
++local running = false
++-- Whether more than one has been in this round, at any moment of it.
++local company = false
++
++local function isOn(): boolean
++	local state = Workspace:GetAttribute(GA.RoundState)
++	return state == ROUND.Starting or state == ROUND.InProgress
++end
++
++--[[ The numbers of the last round stay until the next one begins: a round is paid once it is
++     over, and the screen that says what for is still up a minute later. ]]
++local function begin()
++	company = false
++	for _, player in Players:GetPlayers() do
++		if player:GetAttribute(AW) ~= 0 then
++			player:SetAttribute(AW, 0)
++		end
++	end
++end
++
++local function look()
++	local on = isOn()
++	if on and not running then
++		begin()
++	end
++	running = on
++	if not on or company then
++		return
++	end
++	local mode = Workspace:GetAttribute(GA.Mode)
++	if mode ~= GameModeConfig.Modes.Classic and mode ~= GameModeConfig.Modes.Campaign then
++		return
++	end
++	local survivors = Registry.find("SurvivorService")
++	if not survivors then
++		return
++	end
++	local only: Player? = nil
++	for _, player in Players:GetPlayers() do
++		if survivors:getState(player) ~= Enums.SurvivorState.Spectating then
++			if only then
++				company = true
++				return
++			end
++			only = player
++		end
++	end
++	local wave = tonumber(Workspace:GetAttribute(GA.WaveIndex)) or 0
++	if only and wave > (tonumber(only:GetAttribute(AW)) or 0) then
++		only:SetAttribute(AW, wave)
++	end
++end
++
++function AloneBook:start()
++	serviceTrove:connect(Workspace:GetAttributeChangedSignal(GA.RoundState), look)
++	serviceTrove:connect(Workspace:GetAttributeChangedSignal(GA.WaveIndex), look)
++	local survivors = Registry.find("SurvivorService")
++	if survivors then
++		serviceTrove:add(survivors.stateChanged:connect(look))
++	end
++end
++
++function AloneBook:destroy()
++	serviceTrove:destroy()
++end
++
++Registry.register("AloneBook", AloneBook)
++
++return AloneBook
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Round/WallyHands.lua two/alone/tree/src/server/Round/WallyHands.lua
+--- ground2/src/server/Round/WallyHands.lua	1970-01-01 00:00:00.000000000 +0000
++++ two/alone/tree/src/server/Round/WallyHands.lua	2026-12-28 05:57:17.062977805 +0000
+@@ -0,0 +1,138 @@
++--!strict
++--[[
++	WallyHands — what is seen and heard while Wally gets somebody up who is alone.
++
++	A little walrus beside the one on the floor, his tune, and his warm light growing for as
++	long as it takes. WallyService decides whether he comes and what it does; everything
++	here is only to look at, belongs to nobody, and can be taken away at any moment.
++
++	If he lies right there already, because whoever went down was carrying him, there is
++	no second one: the light is his own.
++
++	The light is a part of its own and not one on the survivor's body. A body can be
++	taken away in the middle of it, and the light on Wally's carrier has the same name.
++]]
++
++local CollectionService = game:GetService("CollectionService")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local Workspace = game:GetService("Workspace")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local AudioConfig = require(Shared.Config.AudioConfig)
++local Enums = require(Shared.Enums)
++local Registry = require(Shared.Util.Registry)
++local WallyConfig = require(Shared.Config.WallyConfig)
++
++local WallyHands = {}
++
++-- How far beside the one on the floor he stands, and how near the real one makes a second one too many.
++local BESIDE = 2.6
++local NEAR = 9
++-- His light over the ground, and what it grows from and to.
++local OVER = 1.4
++local RANGE = { 5, 17 }
++local BRIGHTNESS = { 0.5, 2.6 }
++
++export type Hands = {
++	step: (share: number) -> (),
++	stop: () -> (),
++}
++
++--[[ A likeness of him: nothing to take, to claw at or to stumble over. The pickup's tags and
++     attributes go, because every one of them is a promise some other service would keep. ]]
++local function likeness(ground: Vector3, facing: Vector3): Model?
++	local factory: any = Registry.find("PlaceholderFactory")
++	local ok, model = pcall(function()
++		return factory and factory:buildLoosePickup(Enums.Slot.Throwable, Enums.Throwable.Wally)
++	end)
++	if not ok or typeof(model) ~= "Instance" or not model:IsA("Model") then
++		return nil
++	end
++	for _, tag in CollectionService:GetTags(model) do
++		CollectionService:RemoveTag(model, tag)
++	end
++	for name in model:GetAttributes() do
++		model:SetAttribute(name, nil)
++	end
++	for _, part in model:GetDescendants() do
++		if part:IsA("BasePart") then
++			part.Anchored = true
++			part.CanCollide = false
++			part.CanTouch = false
++			part.CanQuery = false
++		elseif part:IsA("Light") then
++			part:Destroy()
++		end
++	end
++	model.Name = "WallyHelping"
++	local _, size = model:GetBoundingBox()
++	local at = ground + Vector3.new(0, size.Y * 0.5, 0)
++	local toward = Vector3.new(facing.X, at.Y, facing.Z)
++	model:PivotTo(if (toward - at).Magnitude > 0.1 then CFrame.lookAt(at, toward) else CFrame.new(at))
++	model.Parent = Workspace
++	return model
++end
++
++--[[
++	He is there. `body` is where the survivor lies and `aside` which way his place is from
++	there, `floor` finds the ground under a point, and `real` is where the round's own Wally
++	stands just now, if he stands anywhere.
++]]
++function WallyHands.begin(body: Vector3, aside: Vector3, floor: (Vector3) -> Vector3?, real: Vector3?): Hands
++	local here = real ~= nil and (real - body).Magnitude <= NEAR
++	local flat = Vector3.new(aside.X, 0, aside.Z)
++	local place = body + (if flat.Magnitude > 0.01 then flat.Unit else Vector3.xAxis) * BESIDE
++	-- Over an edge, or behind it: right where they are, then.
++	local ground = floor(place)
++	if not ground or math.abs(ground.Y - body.Y) > 5 then
++		ground = floor(body) or body - Vector3.yAxis * 2.5
++	end
++	local spot = if here then real :: Vector3 else ground :: Vector3
++	local model = if here then nil else likeness(spot, body)
++
++	local lamp = Instance.new("Part")
++	lamp.Name = "WallyHelpingLight"
++	lamp.Size = Vector3.one * 0.2
++	lamp.Anchored = true
++	lamp.CanCollide = false
++	lamp.CanTouch = false
++	lamp.CanQuery = false
++	lamp.CastShadow = false
++	lamp.Transparency = 1
++	lamp.Position = spot + Vector3.yAxis * OVER
++	local light = Instance.new("PointLight")
++	light.Color = WallyConfig.GlowColor
++	light.Range = RANGE[1]
++	light.Brightness = BRIGHTNESS[1]
++	light.Shadows = false
++	light.Parent = lamp
++	lamp.Parent = Workspace
++
++	local audio: any = Registry.find("AudioService")
++	if audio then
++		local tune = AudioConfig.Wally.MusicBox
++		pcall(function()
++			audio:playOn(if AudioConfig.isConfigured(tune) then tune else AudioConfig.Wally.Chime, lamp)
++		end)
++	end
++
++	return {
++		step = function(share: number)
++			-- In steps, because every one of them goes to every screen.
++			local grown = math.floor(math.clamp(share, 0, 1) * 25 + 0.5) / 25
++			local range = RANGE[1] + (RANGE[2] - RANGE[1]) * grown
++			if light.Range ~= range then
++				light.Range = range
++				light.Brightness = BRIGHTNESS[1] + (BRIGHTNESS[2] - BRIGHTNESS[1]) * grown
++			end
++		end,
++		stop = function()
++			lamp:Destroy()
++			if model then
++				model:Destroy()
++			end
++		end,
++	}
++end
++
++return WallyHands
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Round/WallyService.lua two/alone/tree/src/server/Round/WallyService.lua
+--- ground2/src/server/Round/WallyService.lua	2026-12-28 05:43:49.108912767 +0000
++++ two/alone/tree/src/server/Round/WallyService.lua	2026-12-28 05:57:55.589476655 +0000
+@@ -38,6 +38,12 @@
+ 	something high puts him at the carrier's feet instead of over it, and when
+ 	what he stands on is broken away he comes down with it.
+ 
++	── SOMEBODY ALONE ──────────────────────────────────────────────────────────
++	Whoever is alone and goes down is got up by him: WallyConfig.Alone, which has the
++	reasons. SurvivorService keeps the time, because it is a revive like any other, and
++	asks here whether he comes (`mayHelp`), tells him to (`beginHelp`, `stepHelp`), and
++	says how it ended (`endHelp`, `gotUp`).
++
+ 	── WHY HIS OWN MODEL AND NOT A GENERIC PICKUP ──────────────────────────────
+ 	A generic pickup (FL_Slot) is swept at round start, refilled by map families
+ 	and taken by the generic inventory path. Wally has to stay the one tracked
+@@ -57,11 +63,14 @@
+ local Enums = require(Shared.Enums)
+ local GameConfig = require(Shared.Config.GameConfig)
+ local GameModeConfig = require(Shared.Config.GameModeConfig)
++local HardnessConfig = require(Shared.Config.HardnessConfig)
++local InfectedConfig = require(Shared.Config.InfectedConfig)
+ local Registry = require(Shared.Util.Registry)
+ local Remotes = require(Shared.Net.Remotes)
+ local Trove = require(Shared.Util.Trove)
+ local WallyConfig = require(Shared.Config.WallyConfig)
+ local ShutRoom = require(script.Parent.Parent.Level.ShutRoom)
++local WallyHands = require(script.Parent.WallyHands)
+ 
+ local GA = Attributes.Game
+ local WA = Attributes.Wally
+@@ -140,6 +149,10 @@
+ 	     before the team has even heard him would make the feature a coin flip
+ 	     the players never got to play. ]]
+ 	found = false,
++
++	-- How often he has got somebody up this round who was alone, and what is to be seen of it just now.
++	helped = 0,
++	hands = nil :: WallyHands.Hands?,
+ }
+ 
+ local warned: { [string]: boolean } = {}
+@@ -517,6 +530,14 @@
+ 
+ -- ── lifecycle ───────────────────────────────────────────────────────────────
+ 
++local function endHands()
++	local hands = state.hands
++	state.hands = nil
++	if hands then
++		hands.stop()
++	end
++end
++
+ --[[ Takes him out of the world entirely, out of a carrier's slot included.
+      `keepResult` holds the Victory verdict for the payout that reads it after
+      roundEnded; everything else starts the next round clean. ]]
+@@ -530,6 +551,7 @@
+ 	end
+ 	destroyFloorModel()
+ 	effects:clean()
++	endHands()
+ 	state.music = nil
+ 	local placer = Registry.find("ItemPlacer")
+ 	if state.homePad and placer and typeof(placer.releasePad) == "function" then
+@@ -548,6 +570,21 @@
+ 	end
+ end
+ 
++--[[ Whether he would get somebody up who is alone, but for being in pieces: this kind of
++     round, this hard, and not as often yet as he can. ]]
++local function hasTurn(): boolean
++	local alone = WallyConfig.Alone
++	if not WallyConfig.Enabled or not alone.Enabled or not roundRunning() then
++		return false
++	end
++	local round = Registry.find("RoundService")
++	local mode = if round then round:getMode() else nil
++	if mode ~= GameModeConfig.Modes.Classic and mode ~= GameModeConfig.Modes.Campaign then
++		return false
++	end
++	return state.helped < (alone.Times[HardnessConfig.current().id] or 0)
++end
++
+ local function smash()
+ 	local part = state.part
+ 	local position = if part then part.Position else nil
+@@ -557,7 +594,12 @@
+ 	if audio and position then
+ 		pcall(audio.playAt, audio, AudioConfig.Wally.Smashed, position)
+ 	end
+-	say("", "Wally's been smashed.")
++	local survivors = Registry.find("SurvivorService")
++	if survivors and survivors:getRosterCount() == 1 and hasTurn() then
++		say("", "Wally is gone. Nobody gets you up now.", 4.5)
++	else
++		say("", "Wally's been smashed.")
++	end
+ end
+ 
+ local function step()
+@@ -622,6 +664,7 @@
+      restock, so his pad is reserved before anything else is put down. ]]
+ function WallyService:onPrep()
+ 	reset()
++	state.helped = 0
+ 	if not WallyConfig.Enabled then
+ 		return
+ 	end
+@@ -684,6 +727,75 @@
+ 	return state.madeIt
+ end
+ 
++-- ── public: somebody alone ──────────────────────────────────────────────────
++
++function WallyService:isBroken(): boolean
++	return state.phase == "Broken"
++end
++
++-- Whether he gets up whoever goes down now. That they are alone is for SurvivorService to know.
++function WallyService:mayHelp(): boolean
++	return state.phase ~= "Broken" and hasTurn()
++end
++
++--[[ He is with them. Nothing claws at him while he is: he would be smashed at the feet of
++     somebody who can do nothing about it, and take them with him. ]]
++function WallyService:beginHelp(at: Vector3, aside: Vector3)
++	endHands()
++	local real = if state.phase == "Ground" and state.part then state.part.Position else nil
++	local ok, hands = pcall(WallyHands.begin, at, aside, floorUnder, real)
++	if ok then
++		state.hands = hands
++	else
++		-- They get up without the picture, then.
++		warnOnce("hands", "could not show Wally helping: " .. tostring(hands))
++	end
++end
++
++function WallyService:stepHelp(share: number)
++	if state.hands then
++		state.hands.step(share)
++	end
++end
++
++function WallyService:endHelp()
++	endHands()
++end
++
++--[[ He has done it, once more this round, and whoever he got up stands. What crowded round
++     them is off its feet for as long as a shove takes it off them. ]]
++function WallyService:gotUp(at: Vector3?)
++	state.helped += 1
++	local infected = Registry.find("InfectedService")
++	if infected and at then
++		local shove = GameConfig.Shove
++		for _, model in infected:getAlive() do
++			local kind = model:GetAttribute(Attributes.Infected.Kind)
++			local definition = if typeof(kind) == "string" then InfectedConfig.get(kind) else nil
++			local root = model.PrimaryPart or model:FindFirstChild("HumanoidRootPart")
++			local scale = if definition and not definition.isBoss
++				then 1 - math.clamp(definition.stumbleResistance, 0, 1)
++				else 0
++			if not root or scale <= 0 or (root.Position - at).Magnitude > WallyConfig.Alone.Clear then
++				continue
++			end
++			local away = Vector3.new(root.Position.X - at.X, 0, root.Position.Z - at.Z)
++			away = if away.Magnitude > 0.05 then away.Unit else Vector3.zAxis
++			infected:stagger(model, away, shove.StumbleDuration * scale)
++			root:ApplyImpulse(away * (shove.Force * scale * root.AssemblyMass))
++		end
++	end
++
++	say("WALLY", "Up you get.", 2.4)
++	local last = not hasTurn()
++	task.delay(2.6, function()
++		-- Not over the end of the round, nor over the line that he is gone.
++		if state.phase ~= "Broken" and state.helped > 0 and roundRunning() then
++			say("WALLY", if last then "That was all I had." else "I can do that once more.", 3)
++		end
++	end)
++end
++
+ -- ── public: hands ───────────────────────────────────────────────────────────
+ 
+ --[[ The interact key on his floor model. Range is checked here and only here,
+@@ -809,7 +921,7 @@
+ 	claimant: Model?,
+ 	book: boolean?
+ ): (Model?, BasePart?, number)
+-	if state.phase ~= "Ground" or not state.found then
++	if state.phase ~= "Ground" or not state.found or state.hands then
+ 		return nil, nil, math.huge
+ 	end
+ 	local model, part = state.model, state.part
+@@ -850,7 +962,7 @@
+ 	if typeof(amount) ~= "number" or amount ~= amount or amount <= 0 then
+ 		return nil
+ 	end
+-	if state.phase ~= "Ground" or model ~= state.model then
++	if state.phase ~= "Ground" or model ~= state.model or state.hands then
+ 		return nil
+ 	end
+ 	state.health = math.max(state.health - amount, 0)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Survivors/SurvivorService.lua two/alone/tree/src/server/Survivors/SurvivorService.lua
+--- ground2/src/server/Survivors/SurvivorService.lua	2026-12-28 05:43:49.039686261 +0000
++++ two/alone/tree/src/server/Survivors/SurvivorService.lua	2026-12-28 05:56:23.149567376 +0000
+@@ -52,6 +52,7 @@
+ local SettingsConfig = require(Shared.Config.SettingsConfig)
+ local Signal = require(Shared.Util.Signal)
+ local Trove = require(Shared.Util.Trove)
++local WallyConfig = require(Shared.Config.WallyConfig)
+ local Types = require(Shared.Types)
+ local EngineCompat = require(Shared.Util.EngineCompat)
+ 
+@@ -142,6 +143,8 @@
+ 
+ -- How long a body that has been asked for is still counted on (canTeamRecover).
+ local BODY_OVERDUE = 20
++-- Longer than anybody pauses for, in seconds (_stepWally).
++local PAUSE_IS_LONG = 1e6
+ -- And how long one may be out of the world before that is a death (_stepRecord).
+ local GONE_FOR = 1
+ 
+@@ -589,6 +592,8 @@
+ 		--[[ What a hold on this one had done when it was let go of: { kind, share, till, heldUp },
+ 		     `heldUp` as in the hold's own: until when a claw has it standing still. ]]
+ 		lifted = nil,
++		--[[ Wally getting them up, who are alone: { elapsed, paused }. See _callWally. ]]
++		wally = nil,
+ 		cried = false, -- whether `fading` has been said for this down
+ 
+ 		taps = {}, -- when each of the last taps on SHOVE landed, while something has hold of them
+@@ -666,6 +671,7 @@
+ 		return
+ 	end
+ 	self:_cancelInteraction(record)
++	self:_endWally(record)
+ 	self:_cancelHelp(record)
+ 	self:_endSlide(record)
+ 	record.trove:destroy()
+@@ -733,12 +739,15 @@
+ 	asked for, and once in a while Roblox takes a minute over an avatar or never
+ 	finishes it: somebody still without one BODY_OVERDUE later is not coming in
+ 	time to help anybody, and a round waiting on them would never end.
++
++	And somebody alone whom Wally is getting up (_callWally): that is over in seconds,
++	one way or the other.
+ ]]
+ function SurvivorService:canTeamRecover(): boolean
+ 	local now = os.clock()
+ 	for _, record in records do
+ 		local upright = self:_isUpright(record) and (record.character ~= nil or now < record.bodyDueAt)
+-		if upright or record.state == STATE.Pinned then
++		if upright or record.state == STATE.Pinned or record.wally then
+ 			return true
+ 		end
+ 	end
+@@ -834,9 +843,10 @@
+ end
+ 
+ --[[ Who is helping this survivor and when they will be done, for the screens that
+-     count it down. Only on the one being helped. With no helper it is nobody. ]]
+-function SurvivorService:_publishHelp(record, helper: Player?, duration: number?)
+-	local userId = if helper then helper.UserId else 0
++     count it down. Only on the one being helped. With no helper it is nobody, and a
++     number is a helper who is no player (WallyConfig.Alone.HelperId). ]]
++function SurvivorService:_publishHelp(record, helper: (Player | number)?, duration: number?)
++	local userId = if typeof(helper) == "number" then helper elseif helper then helper.UserId else 0
+ 	if record.pub.helpedBy == userId then
+ 		return
+ 	end
+@@ -951,6 +961,8 @@
+ 	record.state = newState
+ 	record.lifted = nil
+ 	record.cried = false
++	-- Up, dead or out of the round: whichever it is, there is nobody left for him to get up.
++	self:_endWally(record)
+ 
+ 	--[[ Every way out of a hang comes through here — pulled up, let go, killed,
+ 	     or the round ending under them — so this is the one place that can let
+@@ -2521,6 +2533,83 @@
+ 	end
+ 
+ 	playAt(AudioConfig.Survivor.Incap, record.root)
++	self:_callWally(record)
++end
++
++--[[
++	Somebody alone has gone down, or hangs: Wally gets them up, if he still can (WallyConfig.Alone).
++
++	Alone at the moment of the fall, and by nobody's word but this service's own count. Whoever
++	loses a friend while lying there does not get him, and whoever gets one keeps him.
++
++	The time is counted as every hold's is, in the steps of the one loop, and stands still in a
++	pause: what a paused player looks at must not get up behind the menu into a horde that
++	has not moved. A claw does not hold him up, as it does a friend, because nobody is there
++	to keep the claws off; being torn up on the floor still ends it.
++]]
++function SurvivorService:_callWally(record)
++	local wally = Registry.find("WallyService")
++	if
++		not wally
++		or record.wally
++		or not record.root
++		or self:getRosterCount() ~= 1
++		or not self:_mayBeHelped(record)
++		or not wally:mayHelp()
++	then
++		return
++	end
++	record.wally = { elapsed = 0, paused = false }
++	self:_publishHelp(record, WallyConfig.Alone.HelperId, WallyConfig.Alone.Seconds)
++	wally:beginHelp(record.ledgeRecovery or record.root.Position, record.root.CFrame.RightVector)
++end
++
++-- On the floor or hanging: what a friend's hands are for.
++function SurvivorService:_mayBeHelped(record): boolean
++	return record.state == STATE.Incapacitated or record.state == STATE.LedgeHanging
++end
++
++function SurvivorService:_endWally(record)
++	if not record.wally then
++		return
++	end
++	record.wally = nil
++	self:_publishProgress(record, 0)
++	self:_publishHelp(record)
++	local wally = Registry.find("WallyService")
++	if wally then
++		wally:endHelp()
++	end
++end
++
++function SurvivorService:_stepWally(record, dt: number)
++	local help, wally = record.wally, Registry.find("WallyService")
++	-- A round that ends in the middle of it has ended.
++	if not wally or not roundRunning() or not self:_mayBeHelped(record) then
++		self:_endWally(record)
++		return
++	end
++	local seconds = WallyConfig.Alone.Seconds
++	local paused = Workspace:GetAttribute(Attributes.Game.Paused) == true
++	if paused ~= help.paused then
++		help.paused = paused
++		-- The screens count down to a moment, so in a pause that moment is put a long way off.
++		local now = Workspace:GetServerTimeNow()
++		local heldUntil = if paused then now + PAUSE_IS_LONG else 0
++		record.player:SetAttribute(PA.HelpHeldUntil, heldUntil)
++		record.player:SetAttribute(PA.HelpEndsAt, math.max(now, heldUntil) + seconds - help.elapsed)
++	end
++	if paused then
++		return
++	end
++	help.elapsed += dt
++	local share = math.clamp(help.elapsed / seconds, 0, 1)
++	self:_publishProgress(record, share)
++	wally:stepHelp(share)
++	if share >= 1 then
++		self:revive(record.player, nil)
++		wally:gotUp(if record.root then record.root.Position else nil)
++	end
+ end
+ 
+ --[[
+@@ -2584,6 +2673,7 @@
+ 	holdAtLedge(record)
+ 	self:_setState(record, STATE.LedgeHanging)
+ 	self:_publish(record)
++	self:_callWally(record)
+ end
+ 
+ --[[ Standing back up. Most of what a survivor comes up with is TEMP health, so a
+@@ -3465,6 +3555,13 @@
+ 			end
+ 			return
+ 		end
++		--[[ Wally has been at it: he steps back, and what he had done is the start they have,
++		     as after anybody else who let go. ]]
++		if other.wally and LIFTS[kind] then
++			local share = other.wally.elapsed / WallyConfig.Alone.Seconds
++			self:_endWally(other)
++			other.lifted = { kind = kind, share = share, till = now + S.ReviveKept }
++		end
+ 		other.helper = player
+ 	end
+ 
+@@ -3625,8 +3722,11 @@
+ 	local helper = record.helper
+ 	record.helper = nil
+ 	record.lifted = nil
+-	self:_publishProgress(record, 0)
+-	self:_publishHelp(record)
++	-- A special's hit breaks a friend's revive. It is not a friend who has them.
++	if not record.wally then
++		self:_publishProgress(record, 0)
++		self:_publishHelp(record)
++	end
+ 	if helper then
+ 		local helperRecord = records[helper]
+ 		if
+@@ -3885,6 +3985,13 @@
+ 		record.gone = 0
+ 	end
+ 
++	--[[ Ahead of the body as well: a round waits for him (canTeamRecover), so this has to come
++	     to its end whatever has become of theirs. ]]
++	if record.wally then
++		self:_stepWally(record, dt)
++		state = record.state
++	end
++
+ 	local player = record.player
+ 	local humanoid = record.humanoid
+ 	if not humanoid or humanoid.Parent == nil then
+@@ -3917,8 +4024,11 @@
+ 	--[[ God (Studio only; see godMode): nobody already down bleeds out, and
+ 	     nobody already hanging lets go. Both clocks stand where they are, and
+ 	     a teammate's revive or pull-up works as it always does. Asked only of
+-	     a survivor in one of those two states, so the rest pay nothing. ]]
+-	local held = (state == STATE.Incapacitated or state == STATE.LedgeHanging) and godMode()
++	     a survivor in one of those two states, so the rest pay nothing.
++
++	     Nor does anybody bleed in a pause that Wally is waiting out with them. ]]
++	local held = (state == STATE.Incapacitated or state == STATE.LedgeHanging)
++		and (godMode() or (record.wally ~= nil and record.wally.paused))
+ 	if state == STATE.Incapacitated and not held then
+ 		record.incapHealth -= S.IncapBleedPerSecond * dt
+ 		if record.incapHealth <= 0 then
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/init.server.lua two/alone/tree/src/server/init.server.lua
+--- ground2/src/server/init.server.lua	2026-12-28 05:43:49.111276702 +0000
++++ two/alone/tree/src/server/init.server.lua	2026-12-28 06:00:20.385523265 +0000
+@@ -312,6 +312,8 @@
+ 	"Economy/GunsmithService",
+ 	"Survivors/LoadoutService",
+ 	"Survivors/SurvivorService",
++	-- How far somebody has come in a round with nobody else in it: listens to the service above it.
++	"Round/AloneBook",
+ 	"Survivors/InventoryService",
+ 	-- Both listen to InventoryService's signals, so they load after it. MapItemService
+ 	-- owns the spawn points; CarryVisualService owns what ends up on a back.
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/shared/Config/LessonConfig.lua two/alone/tree/src/shared/Config/LessonConfig.lua
+--- ground2/src/shared/Config/LessonConfig.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/alone/tree/src/shared/Config/LessonConfig.lua	2026-12-28 05:57:17.130026211 +0000
+@@ -200,6 +200,14 @@
+ 			Gamepad = { why = "PRESS IT, THEN FIRE, TO SET HIM DOWN", action = "Slot3" },
+ 		},
+ 	},
++	-- What he is good for besides, to somebody with nobody else (WallyConfig.Alone).
++	{
++		id = "wallyalone",
++		rank = 58,
++		say = "WALLY GETS YOU UP",
++		why = "IF YOU GO DOWN ALONE. KEEP HIM SAFE.",
++		read = true,
++	},
+ 	{ id = "ping", rank = 20, say = "POINT THINGS OUT", why = "YOUR TEAM SEES THE MARK", action = "Ping" },
+ 
+ 	-- ── a light tower's puzzle, in pictures, the first time each kind is met ────────────
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/shared/Config/ProgressionConfig.lua two/alone/tree/src/shared/Config/ProgressionConfig.lua
+--- ground2/src/shared/Config/ProgressionConfig.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/alone/tree/src/shared/Config/ProgressionConfig.lua	2026-12-28 06:00:20.401472866 +0000
+@@ -231,6 +231,35 @@
+ end
+ 
+ --[[
++	What the waves of somebody who plays alone are worth to an order that asks for teammates:
++	one for every `alonePer` of them, and 0 for every other order. `wave` is how far they
++	came with nobody else in the round (Attributes.Player.AloneWave).
++
++	On top of what they did for others, never in place of it, so a friend who joins late
++	takes nothing away. ProgressionService pays with this and ProgressionController draws with
++	it. The target stays what it is: whoever has begun an order is never asked for more.
++]]
++function ProgressionConfig.deltaAlone(quest: any, wave: any): number
++	local per = quest.alonePer
++	if per == nil or typeof(wave) ~= "number" or wave ~= wave then
++		return 0
++	end
++	return math.max(wave, 0) // per
++end
++
++--[[ The same in words. `left` is how many are still wanted when the round begins: with it,
++     the line for the card in a round, which has room for eighteen letters. ]]
++function ProgressionConfig.aloneText(quest: any, left: number?): string?
++	local per = quest.alonePer
++	if per == nil then
++		return nil
++	elseif left then
++		return string.format("REVIVE %d OR WAVE %d", left, left * per)
++	end
++	return string.format("ALONE: EVERY %d WAVES COUNT AS ONE", per)
++end
++
++--[[
+ 	What the NEXT level costs, at the level you are now.
+ 
+ 	Linear step, which makes the running total quadratic — the standard shape,
+@@ -320,6 +349,9 @@
+ 	target: number,
+ 	xp: number,
+ 	scrip: number,
++	--[[ For an order that needs somebody else: with nobody else in the round, every so many
++	     waves count as one. See deltaAlone. ]]
++	alonePer: number?,
+ }
+ 
+ --[[
+@@ -390,6 +422,7 @@
+ 		card = "REVIVE 4 TEAMMATES",
+ 		stat = "revives",
+ 		target = 4,
++		alonePer = 2,
+ 		xp = 300,
+ 		scrip = 50,
+ 	}),
+@@ -543,6 +576,7 @@
+ 		text = "Get 10 teammates back on their feet",
+ 		stat = "revives",
+ 		target = 10,
++		alonePer = 2,
+ 		xp = 1000,
+ 		scrip = 80,
+ 	}),
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/shared/Config/WallyConfig.lua two/alone/tree/src/shared/Config/WallyConfig.lua
+--- ground2/src/shared/Config/WallyConfig.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/alone/tree/src/shared/Config/WallyConfig.lua	2026-12-28 05:56:23.137481914 +0000
+@@ -68,6 +68,33 @@
+ 	GlowRangeEnd = 7,
+ 	GlowBrightnessStart = 1.8,
+ 	GlowBrightnessEnd = 0.7,
++
++	--[[
++		── SOMEBODY ALONE ──────────────────────────────────────────────────────────
++		A team of four has nine falls between them and somebody to end each. One player had
++		one fall, and three seconds later the round was over. So in Classic and Campaign he
++		gets somebody up who is alone: after Seconds, which is what a friend takes, and as
++		often in a round as Times says for how hard it is. Nobody is supposed to see the
++		morning on DEVIL.
++
++		Only while he has not been smashed, so the best thing to carry alone is a walrus.
++		He need not have been found: whoever does not know about him yet meets him that
++		way. Whoever comes up has what any revive gives, a third fall is still the last,
++		and it is no revive in anybody's statistics.
++
++		Every Common, and every special that can be shoved, within Clear studs stumbles as
++		from a shove when he is done. Without that one stands up into the same crowd.
++
++		HelperId is what Attributes.Player.HelpedBy says while it is him. No player has it:
++		a test server in Studio counts its own from -1 down.
++	]]
++	Alone = table.freeze({
++		Enabled = true,
++		Seconds = 5,
++		Times = table.freeze({ Easy = 2, Medium = 1, Hard = 1, Devil = 0 }) :: { [string]: number },
++		Clear = 10,
++		HelperId = -7000,
++	}),
+ })
+ 
+ return WallyConfig
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/shared/Net/Attributes.lua two/alone/tree/src/shared/Net/Attributes.lua
+--- ground2/src/shared/Net/Attributes.lua	2026-12-28 05:47:07.061545510 +0000
++++ two/alone/tree/src/shared/Net/Attributes.lua	2026-12-28 06:00:20.389233892 +0000
+@@ -83,7 +83,10 @@
+ 	--[[ And until when a claw has it standing still: up to here the clock shows what was left
+ 	     when the claw landed. HelpEndsAt is moved on by the same time. See UI/HelpClock. ]]
+ 	HelpHeldUntil = "FL_HelpHeldUntil", -- number, server time, 0 for never
+-	HelpedBy = "FL_HelpedBy", -- number, the helper's UserId, 0 for nobody
++	HelpedBy = "FL_HelpedBy", -- number, the helper's UserId, 0 for nobody (and WallyConfig.Alone.HelperId for Wally)
++	--[[ The last wave of this round, or of the one that is just over, that began with
++	     nobody else in it, 0 with company from the start: Round/AloneBook. ]]
++	AloneWave = "FL_AloneWave", -- number
+ 	--[[ A medkit being used, for as long as it is: "Self", or "Friend" while it goes on
+ 	     somebody else, "" for nobody, and how many seconds the whole of it takes. For
+ 	     the arms of whoever is healing on everybody else's screen (SurvivorPoseSelect,
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenarios/alone_wally.luau two/alone/tree/tests/rig/scenarios/alone_wally.luau
+--- ground2/tests/rig/scenarios/alone_wally.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/alone/tree/tests/rig/scenarios/alone_wally.luau	2026-12-28 05:58:27.398631101 +0000
+@@ -0,0 +1,289 @@
++--[[
++	alone_wally — Wally gets somebody up who is alone (WallyConfig.Alone), and nobody else.
++
++	One round is started and its state put back before each part: what is looked at is a fall and what
++	comes of it, and the round's end is only counted, not let happen, until the last part.
++]]
++
++return {
++	seconds = 900,
++	run = function(S)
++		local Wally = S.lib("Config/WallyConfig").Alone
++		local clients = S.round({ map = S.opt("map", "Zombieville"), mode = S.opt("mode", "Classic"), players = 1 })
++		local me = clients[1]
++		S.ready(clients)
++		S.till(function()
++			return S.attr("FL_WavePhase") == "Active"
++		end, 90, "wave 1")
++		local survivors, wally, round = S.service("SurvivorService"), S.service("WallyService"), S.service("RoundService")
++		local infected, pause = S.service("InfectedService"), S.service("PauseService")
++		S.service("DirectorService"):setPaused(true)
++
++		-- The end of the round is only written down.
++		local ends, endRound = {}, round.endRound
++		function round:endRound(how)
++			if S.real then
++				return endRound(self, how)
++			end
++			if #ends == 0 or ends[#ends].how ~= how or S.now() - ends[#ends].at > 1 then
++				table.insert(ends, { how = how, at = S.now() })
++			end
++		end
++		local said = {}
++		me.on("Subtitle", function(line)
++			table.insert(said, tostring(line.speaker) .. ": " .. tostring(line.text))
++		end)
++		local function heard(words)
++			for _, line in said do
++				if string.find(line, words, 1, true) then
++					return true
++				end
++			end
++			return false
++		end
++
++		local home = me.root().CFrame
++		local function fresh(difficulty)
++			infected:despawnAll()
++			table.clear(ends)
++			table.clear(said)
++			wally:onPrep()
++			S.attr("FL_Difficulty", difficulty)
++			survivors:setSpawnCFrame(me.player, home)
++			survivors:spawnSurvivor(me.player)
++			S.till(function()
++				return me.state() == "Healthy" and me.root() ~= nil
++			end, 10, "standing")
++			S.wait(0.5)
++		end
++		local function fall(client)
++			survivors:incapacitate((client or me).player, nil)
++		end
++		local function counted(client)
++			return S.service("StatsService"):get(client.player).revives or 0
++		end
++		local function lights()
++			local n = 0
++			for _, thing in S.world():GetChildren() do
++				n += if thing.Name == "WallyHelpingLight" or thing.Name == "WallyHelping" then 1 else 0
++			end
++			return n
++		end
++
++		-- ── once on MEDIUM ──────────────────────────────────────────────────
++		fresh("Medium")
++		local crowd = {}
++		for i = 1, 4 do
++			local at = home.Position + vector.create(math.cos(i) * 6, 0, math.sin(i) * 6)
++			local body = infected:spawn("Common", at)
++			if body then
++				table.insert(crowd, body)
++			end
++		end
++		local boss = infected:spawn("Tank", home.Position + vector.create(8, 0, 0))
++		infected:setPaused(true)
++		S.expect(#crowd >= 3, "only %d Commons stand round", #crowd)
++		local revives = counted(me)
++		fall()
++		S.expect(me.get("Player", "HelpedBy") == Wally.HelperId, "HelpedBy says %s", tostring(me.get("Player", "HelpedBy")))
++		S.expect(lights() == 2, "his light and his likeness are not there (%d)", lights())
++		local fell = S.now()
++		S.wait(2.5)
++		local half = me.get("Player", "ReviveProgress")
++		S.expect(half > 0.4 and half < 0.6, "the bar says %.2f at half time", half)
++		S.till(function()
++			return me.state() == "Hurt"
++		end, 4, "up again")
++		local took = S.now() - fell
++		S.expect(math.abs(took - Wally.Seconds) < 0.3, "it took %.2f s", took)
++		S.expect(#ends == 0, "the round ended while he was at it")
++		S.expect(math.abs(survivors:getEffectiveHealth(me.player) - 40) < 1, "up with %.1f", survivors:getEffectiveHealth(me.player))
++		S.expect(lights() == 0, "%d things of his are left", lights())
++		S.expect(me.get("Player", "HelpedBy") == 0 and me.get("Player", "ReviveProgress") == 0, "his help is not taken off the screen")
++		S.expect(counted(me) == revives, "it counted as a revive")
++		local reeling = 0
++		for _, body in crowd do
++			reeling += if body:GetAttribute("FL_Shoved") ~= nil then 1 else 0
++		end
++		S.expect(reeling == #crowd, "%d of %d stumble", reeling, #crowd)
++		S.expect(boss == nil or boss:GetAttribute("FL_Shoved") == nil, "the Tank stumbles too")
++		infected:setPaused(false)
++		infected:despawnAll()
++		S.wait(3.2)
++		S.expect(heard("WALLY: Up you get") and heard("That was all I had"), "he says: %s", table.concat(said, " | "))
++
++		-- And no more: the second fall is the end, three seconds later.
++		fall()
++		S.expect(me.get("Player", "HelpedBy") == 0, "he comes a second time")
++		S.wait(2.5)
++		S.expect(#ends == 0, "the end came too soon")
++		S.wait(1)
++		S.expect(#ends > 0 and ends[1].how == "TeamWipe", "no wipe after the second fall")
++
++		-- ── twice on EASY, and the third fall kills ─────────────────────────
++		fresh("Easy")
++		for turn = 1, 2 do
++			fall()
++			S.till(function()
++				return me.state() == "Hurt"
++			end, 6, "up on EASY, " .. turn)
++			S.wait(3.2)
++			S.expect(heard(if turn == 1 then "once more" else "all I had"), "turn %d: %s", turn, table.concat(said, " | "))
++		end
++		S.expect(me.get("Player", "IsBlackAndWhite") == true, "not black and white after two falls")
++		fall()
++		S.expect(me.state() == "Dead", "the third fall leaves them %s", me.state())
++
++		-- ── none on DEVIL, none in pieces, none with the switch off ─────────
++		fresh("Devil")
++		fall()
++		S.wait(4)
++		S.expect(#ends == 1 and me.get("Player", "HelpedBy") == 0, "DEVIL: %d ends", #ends)
++
++		fresh("Medium")
++		S.expect(not wally:isBroken(), "he is broken from the start")
++		local model
++		for _, thing in S.world():GetChildren() do
++			model = if thing.Name == "Wally" then thing else model
++		end
++		S.expect(model ~= nil, "no Wally on the floor")
++		if model then
++			wally:damage(model, 1e6)
++		end
++		S.expect(wally:isBroken(), "he is whole after that")
++		S.wait(0.2)
++		S.expect(heard("Nobody gets you up now"), "nothing is said of it: %s", table.concat(said, " | "))
++		fall()
++		S.wait(4)
++		S.expect(#ends == 1, "smashed, and the round goes on")
++
++		-- ── he lies at their feet: no second one, and nothing claws at him ──
++		fresh("Medium")
++		for _, thing in S.world():GetChildren() do
++			model = if thing.Name == "Wally" then thing else model
++		end
++		me.place(model:GetPivot().Position + vector.create(0, 3, 2))
++		S.wait(0.3)
++		wally:claim(me.player, model)
++		S.expect(me.get("Loadout", "ThrowableId") == "Wally", "he is not in the hand")
++		me.place(home.Position)
++		S.wait(0.4)
++		fall()
++		S.wait(1)
++		S.expect(lights() == 1, "%d things, and he is there himself", lights())
++		S.wait(2) -- past the grace after a landing
++		S.expect(wally:nearest(home.Position, 60) == nil, "the horde may claw at him meanwhile")
++		S.till(function()
++			return me.state() == "Hurt"
++		end, 4, "up with him beside")
++		S.expect(wally:nearest(home.Position, 60) ~= nil, "nothing goes for him afterwards")
++
++		-- ── a pause in second 2 ─────────────────────────────────────────────
++		fresh("Medium")
++		fall()
++		S.wait(2)
++		me.fire("SetPause", true)
++		S.wait(0.3)
++		S.expect(pause:isPaused(), "no pause")
++		local share, left = me.get("Player", "ReviveProgress"), me.get("Player", "IncapLeft")
++		S.wait(200)
++		S.expect(me.state() == "Incapacitated", "%s in a pause", me.state())
++		S.expect(me.get("Player", "ReviveProgress") == share, "the bar went on in a pause")
++		S.expect(me.get("Player", "IncapLeft") == left, "they bled in a pause")
++		local shown = me.get("Player", "HelpEndsAt") - math.max(S.world():GetServerTimeNow(), me.get("Player", "HelpHeldUntil"))
++		S.expect(shown > 2.3 and shown < 3.2, "the clock says %.2f in the pause", shown)
++		me.fire("SetPause", false)
++		local on = S.now()
++		S.till(function()
++			return me.state() == "Hurt"
++		end, 5, "up after the pause")
++		S.expect(math.abs(S.now() - on - (1 - share) * 5) < 0.4, "%.2f s after the pause", S.now() - on)
++		S.expect(#ends == 0, "the pause ended the round")
++
++		-- ── dead in the middle of it ────────────────────────────────────────
++		fresh("Medium")
++		fall()
++		S.wait(2)
++		survivors:kill(me.player, nil)
++		S.expect(lights() == 0 and me.get("Player", "HelpedBy") == 0, "he goes on over a body")
++		S.wait(4)
++		S.expect(#ends == 1 and me.state() == "Dead", "dead under his hands: %d ends, %s", #ends, me.state())
++
++		-- ── a special's blow does not send him away ─────────────────────────
++		fresh("Medium")
++		fall()
++		S.wait(1)
++		local hunter = infected:spawn("Hunter", home.Position + vector.create(5, 0, 0))
++		survivors:damage(me.player, 5, S.lib("Types").newDamageContext({ attackerModel = hunter }))
++		S.expect(me.get("Player", "HelpedBy") == Wally.HelperId, "a blow sent him away")
++		infected:despawnAll()
++		S.till(function()
++			return me.state() == "Hurt"
++		end, 6, "up in spite of a blow")
++
++		-- ── a ledge ─────────────────────────────────────────────────────────
++		fresh("Medium")
++		local root = me.root()
++		survivors:ledgeHang(me.player, root.CFrame + vector.create(0, 4, 0), root.Position)
++		S.expect(me.get("Player", "HelpedBy") == Wally.HelperId, "he leaves them hanging")
++		S.till(function()
++			return me.state() == "Healthy"
++		end, 6, "pulled up")
++		S.expect(not me.root().Anchored and #ends == 0, "held at the ledge, or over")
++
++		-- ── a friend who joins in second 3, and helps ───────────────────────
++		fresh("Medium")
++		fall()
++		S.wait(2.6)
++		local bea = S.join("Bea")
++		survivors:setSpawnCFrame(bea.player, home + vector.create(4, 0, 0))
++		survivors:spawnSurvivor(bea.player)
++		S.till(function()
++			return bea.root() ~= nil and bea.state() == "Healthy"
++		end, 1.5, "Bea stands")
++		bea.place(me.root().Position + vector.create(4, 0, 0))
++		S.wait(0.3)
++		if me.state() == "Incapacitated" then
++			S.expect(me.get("Player", "HelpedBy") == Wally.HelperId, "he left because somebody came")
++			local before = me.get("Player", "ReviveProgress")
++			bea.fire("BeginInteract", me.body())
++			S.wait(0.2)
++			S.expect(me.get("Player", "HelpedBy") == bea.player.UserId, "Bea cannot take over (%s)", tostring(me.get("Player", "HelpedBy")))
++			S.expect(me.get("Player", "ReviveProgress") >= before - 0.02, "she starts from the beginning: %.2f after %.2f", me.get("Player", "ReviveProgress"), before)
++			S.expect(lights() == 0, "he is still there")
++			S.till(function()
++				return me.state() == "Hurt"
++			end, 5, "up by Bea")
++			S.expect(counted(bea) == 1, "Bea's revive did not count")
++		else
++			S.expect(false, "Bea came too late to look at it")
++		end
++		S.expect(wally:mayHelp(), "his turn is gone though Bea did it")
++
++		-- ── two of them: he never comes ─────────────────────────────────────
++		S.wait(1)
++		fall()
++		S.wait(0.2)
++		S.expect(me.get("Player", "HelpedBy") == 0, "he comes for one of two")
++		-- And whoever is left alone while down fell in a team.
++		S.leave(bea)
++		S.wait(0.3)
++		S.expect(me.get("Player", "HelpedBy") == 0, "he comes when the friend leaves")
++		S.wait(4)
++		S.expect(#ends > 0, "no wipe once the friend has left")
++
++		-- ── somebody alone who leaves under his hands, and the last second of the round ─────────────
++		fresh("Medium")
++		fall()
++		S.wait(4)
++		S.real = true
++		local ended = 0
++		me.on("RoundEnded", function()
++			ended += 1
++		end)
++		round:endRound("Victory")
++		S.wait(3)
++		S.expect(ended == 1, "the round ended %d times", ended)
++		S.expect(lights() == 0 and me.get("Player", "HelpedBy") == 0, "he goes on after the end")
++	end,
++}

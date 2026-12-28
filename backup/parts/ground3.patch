@@ -1,0 +1,631 @@
+diff -ruN -x __pycache__ -x models ground2/scripts/campaign_finale.py ground3/scripts/campaign_finale.py
+--- ground2/scripts/campaign_finale.py	2026-12-28 04:15:40.000000000 +0000
++++ ground3/scripts/campaign_finale.py	2026-12-28 05:59:45.214986611 +0000
+@@ -1056,10 +1056,11 @@
+     (
+         "local subject = targetPlayer and targetPlayer.Name or target.Name if kind == INTERACT.PowerOn then "
+         "subject = tostring(Workspace:GetAttribute(Attributes.Game.CampaignMastLabel) or subject) "
+-        "elseif kind == INTERACT.Pour then subject = CampaignConfig.Copy.PromptCan end "
++        "elseif kind == INTERACT.Pour then subject = CampaignConfig.Copy.PromptCan "
++        "elseif work then subject = WorkHolds.subjectOf(work, target) end "
+         "Remotes.Event.InteractPromptChanged:FireClient(player, {visible = true, verb = verb, subject = subject, "
+         "duration = record.interaction.duration, player = targetPlayer, elapsed = elapsed})",
+-        "_beginInteract's hold reply no longer names Classic's subject outside POWER ON and Campaign's fuel",
++        "_beginInteract's hold reply no longer names Classic's subject outside POWER ON, Campaign's fuel and Round/WorkHolds",
+     ),
+     (
+         'elseif kind == INTERACT.PowerOn then local campaign = Registry.find("CampaignService") if campaign and '
+diff -ruN -x __pycache__ -x models ground2/src/client/UI/BoardsController.lua ground3/src/client/UI/BoardsController.lua
+--- ground2/src/client/UI/BoardsController.lua	1970-01-01 00:00:00.000000000 +0000
++++ ground3/src/client/UI/BoardsController.lua	2026-12-28 05:54:32.468012049 +0000
+@@ -0,0 +1,18 @@
++--!strict
++--[[
++	BoardsController — the boards on this screen.
++
++	(Its place in the boot list. What it does is in Config/ClassicConfig and comes with it.)
++]]
++
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++
++local Registry = require(ReplicatedStorage:WaitForChild("Shared").Util.Registry)
++
++local BoardsController = {}
++
++function BoardsController:start() end
++
++Registry.register("BoardsController", BoardsController)
++
++return BoardsController
+diff -ruN -x __pycache__ -x models ground2/src/client/UI/EventController.lua ground3/src/client/UI/EventController.lua
+--- ground2/src/client/UI/EventController.lua	2026-12-28 04:15:40.000000000 +0000
++++ ground3/src/client/UI/EventController.lua	2026-12-28 05:54:35.786968218 +0000
+@@ -177,6 +177,9 @@
+      the team has got, and how much of that the counter is showing. ]]
+ local bonus = {
+ 	on = false,
++	-- The job's id when it is one of the radio's jobs that is counted, else "". See counted.
++	what = "",
++	job = false,
+ 	goal = "",
+ 	count = -1,
+ 	target = 0,
+@@ -416,15 +419,36 @@
+ 	bonus.upUntil = os.clock() + HOLD_SECONDS
+ end
+ 
++--[[ What there is to count, or nil: what the radio asks for in Classic (Events/JobService), by its id, or the bonus. The
++     two never run together, and a job goes first. The counter below is the same for both, and is called the bonus's in
++     what follows because that was here first. ]]
++local function counted(): string?
++	local job = Workspace:GetAttribute(GA.JobId)
++	if typeof(job) == "string" and job ~= "" then
++		return job
++	end
++	return if Workspace:GetAttribute(GA.EventId) == ID.BonusObjective then "" else nil
++end
++
++-- The attributes that say how far it is: the goal, the count, the target and the end.
++local COUNTS = table.freeze({
++	job = table.freeze({ GA.JobNoun, GA.JobCount, GA.JobTarget, GA.JobEndsAt }),
++	bonus = table.freeze({ GA.EventGoal, GA.EventCount, GA.EventTarget, GA.EventEndsAt }),
++})
++
+ --[[ What Workspace says of the bonus, onto the counter. Called when any of it
+      changes, so it writes the count once per change and never on a clock. ]]
+ local function readBonus()
+ 	if not bonus.on then
+ 		return
+ 	end
+-	local goal = Workspace:GetAttribute(GA.EventGoal)
+-	local count = tonumber(Workspace:GetAttribute(GA.EventCount)) or 0
+-	local target = tonumber(Workspace:GetAttribute(GA.EventTarget)) or 0
++	local from = if bonus.job then COUNTS.job else COUNTS.bonus
++	local goal = Workspace:GetAttribute(from[1])
++	local count = tonumber(Workspace:GetAttribute(from[2])) or 0
++	local target = tonumber(Workspace:GetAttribute(from[3])) or 0
++	if bonus.job then
++		counterWord.Text = tostring(Workspace:GetAttribute(GA.JobName) or "")
++	end
+ 	if typeof(goal) ~= "string" or goal == "" or target <= 0 then
+ 		-- The event and its numbers are separate attributes; the rest are on their way.
+ 		return
+@@ -477,7 +501,7 @@
+ 	if not bonus.on or bonus.target <= 0 then
+ 		return
+ 	end
+-	local endsAt = tonumber(Workspace:GetAttribute(GA.EventEndsAt)) or 0
++	local endsAt = tonumber(Workspace:GetAttribute(if bonus.job then GA.JobEndsAt else GA.EventEndsAt)) or 0
+ 	if Workspace:GetAttribute(GA.Paused) == true then
+ 		bonus.stillUntil = os.clock() + PAUSE_SETTLE
+ 	end
+@@ -515,11 +539,15 @@
+ --[[ Whether the bonus is running, off FL_EventId, so a player who drops in
+      halfway through has its counter as well. Neither half does anything the
+      second time. ]]
+-local function setBonus(on: boolean)
+-	if bonus.on == on then
++local function setBonus(what: string?)
++	local on = what ~= nil
++	if bonus.on == on and (not on or bonus.what == what) then
+ 		return
+ 	end
+ 	bonus.on = on
++	bonus.what = what or ""
++	bonus.job = on and what ~= ""
++	counterWord.Text = "BONUS"
+ 	bonus.goal = ""
+ 	bonus.count = -1
+ 	bonus.target = 0
+@@ -754,7 +782,7 @@
+ 		stopRain()
+ 	end
+ 
+-	setBonus(id == ID.BonusObjective)
++	setBonus(counted())
+ 	if bonus.on then
+ 		-- Its banner says all of this and more, to a joiner and to everybody else.
+ 		return
+@@ -878,7 +906,10 @@
+ 	--[[ The state, which is what a joiner reads and what an ending event
+ 	     clears. The banner's remote only ever fires for people who were here. ]]
+ 	trove:connect(Workspace:GetAttributeChangedSignal(GA.EventId), refreshWorld)
+-	for _, name in { GA.EventGoal, GA.EventCount, GA.EventTarget } do
++	trove:connect(Workspace:GetAttributeChangedSignal(GA.JobId), refreshWorld)
++	for _, name in
++		{ GA.EventGoal, GA.EventCount, GA.EventTarget, GA.JobName, GA.JobNoun, GA.JobCount, GA.JobTarget }
++	do
+ 		trove:connect(Workspace:GetAttributeChangedSignal(name), readBonus)
+ 	end
+ 	-- A wave ending or starting is what a phone's counter makes way for. See counterInTheWay.
+@@ -889,7 +920,12 @@
+ 	     un-scheduled. The bonus's clock is on the same one. ]]
+ 	trove:connect(RunService.Heartbeat, function(dt: number)
+ 		if hideAt > 0 and os.clock() >= hideAt then
+-			hide()
++			-- An event that ran beside a job has had its name read: the job's counter comes back.
++			if bonus.on and bonus.up then
++				raise("Counter")
++			else
++				hide()
++			end
+ 		end
+ 		stepBonus(dt)
+ 		stepFade()
+diff -ruN -x __pycache__ -x models ground2/src/client/UI/PromptController.lua ground3/src/client/UI/PromptController.lua
+--- ground2/src/client/UI/PromptController.lua	2026-12-28 04:15:40.000000000 +0000
++++ ground3/src/client/UI/PromptController.lua	2026-12-28 05:54:32.466275190 +0000
+@@ -1062,6 +1062,18 @@
+ 			local colour = if order > 0 and order <= held then COLOR.TextDim else COLOR.Accent
+ 			return node, "READ", label, false, colour
+ 		end
++		--[[ Whatever else there is to work at in a round says so itself (Round/WorkHolds). With Waits it is only words,
++		     like a shut workbench. ]]
++		local work = node:GetAttribute(Attributes.Work.Verb)
++		if typeof(work) == "string" and work ~= "" then
++			local waits = node:GetAttribute(Attributes.Work.Waits) == true
++			return node,
++				if waits then WAIT else work,
++				tostring(node:GetAttribute(Attributes.Work.Subject) or ""),
++				not waits,
++				COLOR.Accent,
++				tostring(node:GetAttribute(Attributes.Work.Note) or "")
++		end
+ 		if CollectionService:HasTag(node, BODY_TAG) then
+ 			-- A body is only a prompt while you are carrying the thing that
+ 			-- answers it; without a defibrillator it is scenery.
+@@ -1354,6 +1366,11 @@
+ 		end
+ 	end
+ 
++	--[[ Work that has no thing to point at, at the place one stands (Round/WorkHolds): boards for the opening ahead.
++	     Only where there is nothing else to do at all. ]]
++	local boards = if nearBest then nil else Registry.find("BoardsController")
++	local offer = if boards then boards:offer(root) else nil
++
+ 	if nearBest and nearVerb then
+ 		state.target = nearBest
+ 		state.verb = nearVerb
+@@ -1361,6 +1378,13 @@
+ 		state.holdable = nearHoldable
+ 		state.subjectColor = nearColor or COLOR.TextPrimary
+ 		state.loses = nearLoses or ""
++	elseif offer then
++		state.target = character
++		state.verb = offer.verb
++		state.subject = offer.subject
++		state.holdable = true
++		state.subjectColor = COLOR.Accent
++		state.loses = offer.note or ""
+ 	elseif short then
+ 		state.verb = short.verb
+ 		state.subject = short.subject
+diff -ruN -x __pycache__ -x models ground2/src/client/init.client.lua ground3/src/client/init.client.lua
+--- ground2/src/client/init.client.lua	2026-12-28 05:43:49.346929792 +0000
++++ ground3/src/client/init.client.lua	2026-12-28 05:54:32.467133953 +0000
+@@ -156,6 +156,8 @@
+ 	"UI/CrosshairController",
+ 	"UI/HitmarkerController",
+ 	"UI/PromptController",
++	-- Classic's boards on this screen: how many there are, and the opening ahead they would fit.
++	"UI/BoardsController",
+ 	"UI/SubtitleController",
+ 	"UI/OverlayController",
+ 	--[[ The helicopter cutscene. After the overlay, whose cinematic switch it
+diff -ruN -x __pycache__ -x models ground2/src/server/Events/JobService.lua ground3/src/server/Events/JobService.lua
+--- ground2/src/server/Events/JobService.lua	1970-01-01 00:00:00.000000000 +0000
++++ ground3/src/server/Events/JobService.lua	2026-12-28 05:54:32.467954106 +0000
+@@ -0,0 +1,18 @@
++--!strict
++--[[
++	JobService — what the radio asks for in a Classic round.
++
++	(Its place in the boot list. What it does is in Config/ClassicConfig and comes with it.)
++]]
++
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++
++local Registry = require(ReplicatedStorage:WaitForChild("Shared").Util.Registry)
++
++local JobService = {}
++
++function JobService:start() end
++
++Registry.register("JobService", JobService)
++
++return JobService
+diff -ruN -x __pycache__ -x models ground2/src/server/Level/BoardService.lua ground3/src/server/Level/BoardService.lua
+--- ground2/src/server/Level/BoardService.lua	1970-01-01 00:00:00.000000000 +0000
++++ ground3/src/server/Level/BoardService.lua	2026-12-28 05:54:32.467887959 +0000
+@@ -0,0 +1,18 @@
++--!strict
++--[[
++	BoardService — boards across an opening, in Classic.
++
++	(Its place in the boot list. What it does is in Config/ClassicConfig and comes with it.)
++]]
++
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++
++local Registry = require(ReplicatedStorage:WaitForChild("Shared").Util.Registry)
++
++local BoardService = {}
++
++function BoardService:start() end
++
++Registry.register("BoardService", BoardService)
++
++return BoardService
+diff -ruN -x __pycache__ -x models ground2/src/server/Round/FindService.lua ground3/src/server/Round/FindService.lua
+--- ground2/src/server/Round/FindService.lua	1970-01-01 00:00:00.000000000 +0000
++++ ground3/src/server/Round/FindService.lua	2026-12-28 05:54:32.467931821 +0000
+@@ -0,0 +1,18 @@
++--!strict
++--[[
++	FindService — what is found in a Classic round.
++
++	(Its place in the boot list. What it does is in Config/ClassicConfig and comes with it.)
++]]
++
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++
++local Registry = require(ReplicatedStorage:WaitForChild("Shared").Util.Registry)
++
++local FindService = {}
++
++function FindService:start() end
++
++Registry.register("FindService", FindService)
++
++return FindService
+diff -ruN -x __pycache__ -x models ground2/src/server/Round/StageService.lua ground3/src/server/Round/StageService.lua
+--- ground2/src/server/Round/StageService.lua	1970-01-01 00:00:00.000000000 +0000
++++ ground3/src/server/Round/StageService.lua	2026-12-28 05:54:32.467915739 +0000
+@@ -0,0 +1,18 @@
++--!strict
++--[[
++	StageService — the six parts of a Classic round.
++
++	(Its place in the boot list. What it does is in Config/ClassicConfig and comes with it.)
++]]
++
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++
++local Registry = require(ReplicatedStorage:WaitForChild("Shared").Util.Registry)
++
++local StageService = {}
++
++function StageService:start() end
++
++Registry.register("StageService", StageService)
++
++return StageService
+diff -ruN -x __pycache__ -x models ground2/src/server/Round/TestSwitches.lua ground3/src/server/Round/TestSwitches.lua
+--- ground2/src/server/Round/TestSwitches.lua	2026-12-28 05:44:20.419568475 +0000
++++ ground3/src/server/Round/TestSwitches.lua	2026-12-28 05:54:32.467782010 +0000
+@@ -177,6 +177,15 @@
+ 
+ local GA = Attributes.Game
+ 
++-- Which service answers a switch that is about Classic's extras (Config/ClassicConfig).
++local CLASSIC = table.freeze({
++	job = "JobService",
++	boards = "BoardService",
++	stage = "StageService",
++	gold = "FindService",
++	morning = "AtmosphereService",
++}) :: { [string]: string }
++
+ local TestSwitches = {}
+ 
+ local serviceTrove = Trove.new()
+@@ -1452,6 +1461,20 @@
+ 		report(value, text)
+ 		return status
+ 	end
++	-- What Classic has besides its waves: each service says itself what it did (`test`), or why not.
++	local classic = CLASSIC[key]
++	if classic then
++		local service = Registry.find(classic)
++		if not service or typeof(service.test) ~= "function" then
++			return refuse(value, classic .. " has nothing to show for that")
++		end
++		local status, text = service:test(key, argument)
++		if status == "refused" then
++			return refuse(value, text)
++		end
++		report(value, text)
++		return status
++	end
+ 	return refuse(
+ 		value,
+ 		string.format(
+@@ -1459,7 +1482,7 @@
+ 				.. "God:off), Calm (Calm:on, Calm:off), Smith (Smith:on, Smith:off), Guns:<percent>, TankHealth:<percent>, Hard:<Easy, Medium, Hard, Devil> (Hard:off), Badge:<id>, Wall (Wall:fake), Crying, Nest, EndRound (EndRound:win, EndRound:wipe), Poses "
+ 				.. "(Poses:off, Poses:cycle, Poses:<column>, Poses:down:<name>, Poses:hang:<name>, "
+ 				.. "Poses:pin:<Kind>:<name>, Poses:up:<name>), Models (Models:<group>, Models:off), Tour (Tour:paid), Intro, "
+-				.. "Voices (Voices:Dana), Puzzle (Puzzle:<kind>, Puzzle:<kind>:<level>, Puzzle:off) and Voice:<moment>",
++				.. "Job:<Signal, Power, Nest>, Boards:<n>, Stage:<n>, Gold, Morning, Voices (Voices:Dana), Puzzle (Puzzle:<kind>, Puzzle:<kind>:<level>, Puzzle:off) and Voice:<moment>",
+ 			enchantNames(),
+ 			listed(specialKinds())
+ 		)
+diff -ruN -x __pycache__ -x models ground2/src/server/Round/WorkHolds.lua ground3/src/server/Round/WorkHolds.lua
+--- ground2/src/server/Round/WorkHolds.lua	1970-01-01 00:00:00.000000000 +0000
++++ ground3/src/server/Round/WorkHolds.lua	2026-12-28 05:54:07.318966526 +0000
+@@ -0,0 +1,124 @@
++--!strict
++--[[
++	WorkHolds — things one holds USE at that are none of the kinds SurvivorService knows by itself.
++
++	SurvivorService arbitrates every hold in the game: who may, how far away, what ends it. A revive or an ammo crate it
++	knows by heart. What a round of Classic puts into the world besides (a generator to start, planks to take, a board
++	to nail up) says here what holding USE at it means, and SurvivorService asks. So a new thing to work at is a file of
++	its own and not four more branches in the middle of the survivors.
++
++	── TWO WAYS TO OFFER ONE ───────────────────────────────────────────────────
++	`offer(tag, work)`: at every instance with that CollectionService tag. For the prompt on the player's screen the
++	instance itself carries what it reads (Attributes.Work: Verb, Subject, Note, and Waits while it is only words).
++	`offerSelf(work)`: work without a thing to point at, at the place where one stands. The target is the player's own
++	character. There is one of these, and the prompt for it comes from UI/BoardsController:offer().
++
++	── WHAT A WORK SAYS ────────────────────────────────────────────────────────
++	`can(player, target)`     the seconds the hold takes, or nil: not now. Asked at the press and ten times a second for
++	                          as long as it is held, and nil ends it. With `offerSelf` it has to look at distances
++	                          itself: from one's own body to one's own body there are none.
++	`share(player, target)`   optional: how much of it is done already, 0 to 1. Without it every hold begins at nothing.
++	`step(player, target, dt)` optional, every frame it is held. May answer the share there is now, for work that several
++	                          do together: the hold then follows that and not its own clock.
++	`done(player, target)`    it was held to its end.
++	`stopped(player, target, share)` optional: let go of, hit, walked off, gone down, left. Never after `done`.
++	`verb`                    what the prompt says, in capitals.
++	`subject`                 optional, else the instance's Attributes.Work.Subject.
++
++	A hit ends it like every hold but a revive: nobody works under claws. Everything here is called guarded, because an
++	error in a plank must not cost anybody their revive.
++]]
++
++local CollectionService = game:GetService("CollectionService")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++
++local Attributes = require(ReplicatedStorage:WaitForChild("Shared").Net.Attributes)
++
++export type Work = {
++	verb: string,
++	subject: string?,
++	can: (player: Player, target: Instance) -> number?,
++	share: ((player: Player, target: Instance) -> number)?,
++	step: ((player: Player, target: Instance, dt: number) -> number?)?,
++	done: (player: Player, target: Instance) -> (),
++	stopped: ((player: Player, target: Instance, share: number) -> ())?,
++}
++
++local WorkHolds = {}
++
++-- The longest any work may ask for: a number out of somewhere else must not hold a player for ever.
++local LONGEST = 60
++
++local byTag: { [string]: Work } = {}
++local own: Work? = nil
++-- One line in the Output for each thing that went wrong, not one a frame.
++local told: { [string]: boolean } = {}
++
++local function guarded(what: string, call: (...any) -> any, ...: any): any
++	local ok, answer = pcall(call, ...)
++	if ok then
++		return answer
++	end
++	if not told[what] then
++		told[what] = true
++		warn(string.format("[WorkHolds] %s: %s", what, tostring(answer)))
++	end
++	return nil
++end
++
++local function shareOf(value: any): number?
++	return if typeof(value) == "number" and value == value then math.clamp(value, 0, 1) else nil
++end
++
++function WorkHolds.offer(tag: string, work: Work)
++	byTag[tag] = work
++end
++
++function WorkHolds.offerSelf(work: Work)
++	own = work
++end
++
++-- The work `player` would do at `target`, whether or not they may just now.
++function WorkHolds.of(player: Player, target: Instance): Work?
++	if target == player.Character then
++		return own
++	end
++	for tag, work in byTag do
++		if CollectionService:HasTag(target, tag) then
++			return work
++		end
++	end
++	return nil
++end
++
++function WorkHolds.can(work: Work, player: Player, target: Instance): number?
++	local seconds = guarded(work.verb .. " can", work.can, player, target)
++	if typeof(seconds) ~= "number" or seconds ~= seconds or seconds <= 0 then
++		return nil
++	end
++	return math.min(seconds, LONGEST)
++end
++
++function WorkHolds.share(work: Work, player: Player, target: Instance): number
++	return if work.share then shareOf(guarded(work.verb .. " share", work.share, player, target)) or 0 else 0
++end
++
++function WorkHolds.step(work: Work, player: Player, target: Instance, dt: number): number?
++	return if work.step then shareOf(guarded(work.verb .. " step", work.step, player, target, dt)) else nil
++end
++
++function WorkHolds.done(work: Work, player: Player, target: Instance)
++	guarded(work.verb .. " done", work.done, player, target)
++end
++
++function WorkHolds.stopped(work: Work, player: Player, target: Instance, share: number)
++	if work.stopped then
++		guarded(work.verb .. " stopped", work.stopped, player, target, share)
++	end
++end
++
++function WorkHolds.subjectOf(work: Work, target: Instance): string
++	return work.subject or tostring(target:GetAttribute(Attributes.Work.Subject) or "")
++end
++
++return WorkHolds
+diff -ruN -x __pycache__ -x models ground2/src/server/Survivors/SurvivorService.lua ground3/src/server/Survivors/SurvivorService.lua
+--- ground2/src/server/Survivors/SurvivorService.lua	2026-12-28 05:43:49.039686261 +0000
++++ ground3/src/server/Survivors/SurvivorService.lua	2026-12-28 05:54:07.346455769 +0000
+@@ -55,6 +55,7 @@
+ local Types = require(Shared.Types)
+ local EngineCompat = require(Shared.Util.EngineCompat)
+ 
++local WorkHolds = require(script.Parent.Parent.Round.WorkHolds)
+ local SlideRules = require(script.Parent.SlideRules)
+ local SurvivorColours = require(script.Parent.SurvivorColours)
+ 
+@@ -93,6 +94,8 @@
+ 	-- Campaign's radio mast (or signal tower): only ever offered on the
+ 	-- FL_CampaignPower target, which only Campaign tags.
+ 	PowerOn = "PowerOn",
++	-- Whatever else there is to work at, by whoever put it there (Round/WorkHolds).
++	Work = "Work",
+ })
+ 
+ --[[ The holds that get somebody up, all of them REVIVE or PULL UP to whoever is holding. A
+@@ -3359,6 +3362,12 @@
+ 		end
+ 	end
+ 
++	local work = WorkHolds.of(record.player, target)
++	local seconds = work and WorkHolds.can(work, record.player, target)
++	if work and seconds then
++		return INTERACT.Work, nil, seconds, work.verb
++	end
++
+ 	return nil
+ end
+ 
+@@ -3481,8 +3490,13 @@
+ 	if kind == INTERACT.Pour then
+ 		elapsed = Registry.find("CampaignService"):pourShare(player) * scaled
+ 	end
++	local work = if kind == INTERACT.Work then WorkHolds.of(player, target) else nil
++	if work then
++		elapsed = WorkHolds.share(work, player, target) * scaled
++	end
+ 	record.interaction = {
+ 		kind = kind,
++		work = work,
+ 		target = target,
+ 		targetPlayer = targetPlayer,
+ 		duration = scaled,
+@@ -3513,6 +3527,8 @@
+ 		subject = tostring(Workspace:GetAttribute(Attributes.Game.CampaignMastLabel) or subject)
+ 	elseif kind == INTERACT.Pour then
+ 		subject = CampaignConfig.Copy.PromptCan
++	elseif work then
++		subject = WorkHolds.subjectOf(work, target)
+ 	end
+ 	Remotes.Event.InteractPromptChanged:FireClient(player, {
+ 		visible = true,
+@@ -3568,6 +3584,13 @@
+ 	elseif interaction.kind == INTERACT.Pour then
+ 		Registry.find("CampaignService")
+ 			:pourStopped(record.player, interaction.elapsed / interaction.duration)
++	elseif interaction.work and not interaction.finished then
++		WorkHolds.stopped(
++			interaction.work,
++			record.player,
++			interaction.target,
++			math.clamp(interaction.elapsed / interaction.duration, 0, 1)
++		)
+ 	end
+ 
+ 	local targetPlayer = interaction.targetPlayer
+@@ -3690,6 +3713,7 @@
+ 	local kind = interaction.kind
+ 	local targetPlayer = interaction.targetPlayer
+ 	local target = interaction.target
++	interaction.finished = true
+ 	self:_cancelInteraction(record, true)
+ 
+ 	local inventory = Registry.find("InventoryService")
+@@ -3743,6 +3767,8 @@
+ 			-- an empty Flamethrower gets nothing either, having no reserve.
+ 			Remotes.Event.Notice:FireClient(player, { text = "NOTHING HERE FOR YOUR GUNS", tone = "Warn" })
+ 		end
++	elseif kind == INTERACT.Work then
++		WorkHolds.done(interaction.work, player, target)
+ 	elseif kind == INTERACT.Pour then
+ 		Registry.find("CampaignService"):onPoured(player, target)
+ 	elseif kind == INTERACT.PowerOn then
+@@ -3804,6 +3830,15 @@
+ 		self:_cancelInteraction(record)
+ 		return
+ 	end
++	-- Work that is no longer to be done, or not by them: asked ten times a second, for it may have to look round.
++	local work = interaction.work
++	if work and os.clock() >= (interaction.askAt or 0) then
++		interaction.askAt = os.clock() + 0.1
++		if not WorkHolds.can(work, record.player, target) then
++			self:_cancelInteraction(record)
++			return
++		end
++	end
+ 
+ 	local position
+ 	local targetPlayer = interaction.targetPlayer
+@@ -3839,6 +3874,16 @@
+ 	if not interaction.heldUp or os.clock() >= interaction.heldUp then
+ 		interaction.elapsed += dt
+ 	end
++	if work then
++		local share = WorkHolds.step(work, record.player, target, dt)
++		if share then
++			interaction.elapsed = share * interaction.duration
++		end
++		-- It may have put an end to itself, or to whoever was at it.
++		if record.interaction ~= interaction then
++			return
++		end
++	end
+ 	local alpha = math.clamp(interaction.elapsed / interaction.duration, 0, 1)
+ 	self:_publishProgress(record, alpha)
+ 	if targetPlayer and records[targetPlayer] then
+diff -ruN -x __pycache__ -x models ground2/src/server/init.server.lua ground3/src/server/init.server.lua
+--- ground2/src/server/init.server.lua	2026-12-28 05:43:49.111276702 +0000
++++ ground3/src/server/init.server.lua	2026-12-28 05:54:32.466998206 +0000
+@@ -353,6 +353,8 @@
+ 	--[[ The workbench that stands on the map. MapService hands it every map it loads and LevelService every
+ 	     round that starts, both by registry name; whoever puts something on a floor asks it for room. ]]
+ 	"Round/GunBench",
++	-- Classic's boards: taken at the workbench, nailed up, torn down. After BarricadeService and the bench.
++	"Level/BoardService",
+ 	--[[ Campaign's objectives: the light towers, the radio mast, the helicopter.
+ 	     Inert in every other mode. After Wally because RoundService's prep calls
+ 	     both in that order; it pays nothing on roundEnded, so its place relative
+@@ -369,6 +371,10 @@
+ 	"Survivors/VoiceService",
+ 	-- Stats listens to signals the combat services own, so it loads after them.
+ 	"Round/StatsService",
++	--[[ What Classic has besides its waves (Config/ClassicConfig): the six parts of a round, and what is found in it.
++	     Both listen to the round and credit what they see to StatsService. ]]
++	"Round/StageService",
++	"Round/FindService",
+ 	--[[ After everything whose word it takes at a round's end: Versus and EVERY MAN for who has won, and the two that
+ 	     write the round into the profile (ProgressionService, LeaderboardService). See Config/BadgeConfig. ]]
+ 	"Economy/BadgeService",
+@@ -382,6 +388,8 @@
+ 	"Events/RandomEventDirector",
+ 	-- Wave 13's lamps, which the round promises by name. Asks the director for them.
+ 	"Events/DarkWave",
++	-- And what the radio asks for in Classic, beside the director's own events. See Events/Jobs.
++	"Events/JobService",
+ 	-- The cars' alarms. After DestructionService, which tells it what has been hit.
+ 	"Level/AlarmService",
+ 	--[[ The Studio test switches (FL_DebugTest): a book, a Tank or a Last Light

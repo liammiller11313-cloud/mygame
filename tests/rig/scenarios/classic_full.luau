@@ -1,65 +1,44 @@
 --[[
-	classic_full — a whole Classic round: fifteen waves, the bosses in them, and the end. The team is kept on its
-	feet by the server's own heal and revive, so that every wave is reached whatever the balance is; how hard the game
-	is, this one does not say. It is also the measure of the engine's speed.
+	classic_full — a whole Classic round played by bots: fifteen waves with the bosses in them, the win, the vote on the
+	next map that comes after a win, and then the menu. The server keeps the team going (checks.help), so that every wave
+	is reached whatever the balance is; how hard the game is, bench.py says. It is also the measure of the engine's speed.
 ]]
 
 return {
 	seconds = 1500,
 	run = function(S)
-		local clients = S.round({
+		local bots, checks = S.use("bots"), S.use("checks")
+		local books, watch, stop
+		local out = bots.playRound({
 			map = S.opt("map", "Zombieville"),
-			players = S.opt("players", 4),
+			players = S.opt("players", 3),
 			difficulty = S.opt("difficulty", nil),
+			skill = S.opt("skill", 0.6),
+			limit = 1300,
+			started = function(team)
+				books = checks.books(team.clients)
+				watch = checks.watch(team.clients)
+				stop = checks.help(team.clients)
+			end,
 		})
-		for _, c in clients do
-			c.fight({ home = c.root().Position, sway = 0.7, aim = "Head" })
-		end
-		S.ready(clients)
-		local survivors = S.service("SurvivorService")
-		local GA = S.lib("Net/Attributes").Game
-		local wave, most, sum, counted = 0, 0, 0, 0
-		local ended
-		clients[1].on("RoundEnded", function(payload)
-			ended = payload
-		end)
-		while not ended and S.now() < 1450 do
-			S.wait(0.5)
-			local alive = S.attr(GA.InfectedAlive) or 0
-			most, sum, counted = math.max(most, alive), sum + alive, counted + 1
-			if (S.attr(GA.WaveIndex) or 0) > wave then
-				wave = S.attr(GA.WaveIndex)
-				S.log("wave %d; up to %d infected, %.0f on average", wave, most, sum / counted)
-			end
-			for _, c in clients do
-				local state = c.state()
-				if state == "Incapacitated" or state == "LedgeHanging" then
-					survivors:revive(c.player, nil)
-				elseif state == "Healthy" or state == "Hurt" then
-					survivors:heal(c.player, 25, false, nil)
-				elseif state == "Dead" then
-					survivors:spawnSurvivor(c.player)
-				end
-			end
-		end
-		S.expect(ended ~= nil, "nobody was told that the round is over")
-		S.expect(wave >= 15, "the round got to wave %d", wave)
-		if ended then
-			S.log(
-				"the end: %s after %s s, wave %s",
-				tostring(ended.outcome),
-				tostring(ended.elapsed),
-				tostring(ended.waveReached)
-			)
-		end
+		stop()
+		watch.stop()
+		S.log("%s in wave %d after %.1f min, up to %d infected", out.outcome, out.wave, out.minutes, out.most)
+		S.expect(out.won, "the round ended as %s in wave %d", out.outcome, out.wave)
+		S.expect(watch.waves == 15, "the round got to wave %d", watch.waves)
+		S.expect(out.minutes > 14.5 and out.minutes < 16, "the round took %.1f minutes", out.minutes)
 		local kills = 0
-		for _, c in clients do
-			kills += c.get("Player", "RoundKills") or 0
+		for _, row in out.players do
+			kills += row.kills
 		end
 		S.log("%d kills", kills)
 		S.expect(kills > 150, "only %d kills", kills)
+		books.check(true)
+		local first = out.clients[1]
 		S.till(function()
-			return S.attr(GA.RoundState) == "Lobby" or S.attr(GA.WaveIndex) == 0
-		end, 90, "the server goes on after the round")
+			return (first.at.MapVoteStarted or 0) > S.now() - 5
+		end, 40, "a won round ends with the vote on the next map")
+		bots.stop(out.team)
+		checks.menu(out.clients, true)
 	end,
 }

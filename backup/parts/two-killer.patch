@@ -1,0 +1,1996 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/BestLine.lua two/killer/tree/src/client/UI/BestLine.lua
+--- ground2/src/client/UI/BestLine.lua	1970-01-01 00:00:00.000000000 +0000
++++ two/killer/tree/src/client/UI/BestLine.lua	2026-12-28 05:57:12.738379173 +0000
+@@ -0,0 +1,74 @@
++--!strict
++--[[
++	BestLine: YOUR BEST under what a round reached, on the results poster, or NEW BEST.
++
++		local best = BestLine.of(payload) -- { new = false, text = "YOUR BEST   WAVE 11" }
++
++	Asked as RoundEnded arrives, and that is what makes it right: what the server has just written
++	down comes with a sync after its store has answered, so for now the mirror still holds the
++	record as it was before this round.
++
++	Classic has its furthest wave, and Campaign its own (`bestCampaignWave`), which is another
++	count: it goes on past fifteen. VERSUS and EVERY MAN FOR THEMSELVES have none. Nothing is said
++	to somebody with no best yet, or whose record is not known, or who was only watching.
++	A team's Campaign has a poster of its own (UI/TeamPoster), which is full.
++]]
++
++local Players = game:GetService("Players")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local Workspace = game:GetService("Workspace")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local Attributes = require(Shared.Net.Attributes)
++local Enums = require(Shared.Enums)
++local GameModeConfig = require(Shared.Config.GameModeConfig)
++local Registry = require(Shared.Util.Registry)
++local UITheme = require(Shared.Config.UITheme)
++
++export type Best = { new: boolean, text: string }
++
++local BestLine = {}
++
++-- A count off a payload or a record: whole, and 0 for anything that is none.
++local function countOf(value: any): number
++	local number = tonumber(value)
++	return if number and number == number and number > 0 and number < 1e6 then math.floor(number) else 0
++end
++
++-- Nil where the poster says nothing about it.
++function BestLine.of(payload: any): Best?
++	if not UITheme.Reveal.Best or typeof(payload) ~= "table" or payload.everyman ~= nil then
++		return nil
++	end
++
++	local reached, stat = 0, ""
++	if typeof(payload.campaign) == "table" then
++		reached, stat = countOf(payload.campaign.wave), "bestCampaignWave"
++	elseif Workspace:GetAttribute(Attributes.Game.Mode) == GameModeConfig.Modes.Classic then
++		reached = math.min(countOf(payload.waveReached), GameModeConfig.getWaveCount())
++		stat = "bestWave"
++	end
++	if reached <= 0 then
++		return nil
++	end
++
++	-- Somebody with no body in the round has reached nothing.
++	local mine = if typeof(payload.scores) == "table" then payload.scores[Players.LocalPlayer.Name] else nil
++	if typeof(mine) ~= "table" or mine.state == Enums.SurvivorState.Spectating then
++		return nil
++	end
++
++	local career = Registry.find("ProgressionController")
++	if not career or not career:isReady() or career:isDegraded() then
++		return nil
++	end
++	local best = countOf(career:getLifetime()[stat])
++	if best <= 0 then
++		return nil
++	elseif reached > best then
++		return { new = true, text = string.format("NEW BEST   WAVE %d", reached) }
++	end
++	return { new = false, text = string.format("YOUR BEST   WAVE %d", best) }
++end
++
++return BestLine
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/KilledBy.lua two/killer/tree/src/client/UI/KilledBy.lua
+--- ground2/src/client/UI/KilledBy.lua	1970-01-01 00:00:00.000000000 +0000
++++ two/killer/tree/src/client/UI/KilledBy.lua	2026-12-28 05:57:38.090979055 +0000
+@@ -0,0 +1,95 @@
++--!strict
++--[[
++	KilledBy: who or what got this player, in the words the death card opens with.
++
++	The server tells everybody of every death (KillFeed), and until now only the corner of
++	the screen read it. The death card said YOU ARE DEAD, which the player knew. A CHARGER GOT
++	YOU is the half of it that helps the next time, and the first tip of the wait is about the
++	same thing (UI/LessonController).
++
++	── WHAT IS NOT SAID ────────────────────────────────────────────────────────
++	A teammate is never named: a rocket that went wrong is bad enough without the whole wait
++	under their name. Nor is a death with nobody behind it, which is what bleeding out and a
++	long fall are. Both stay YOU ARE DEAD. In EVERY MAN FOR THEMSELVES the others are not
++	teammates, and there it is their name.
++
++	── THE TWO MESSAGES ────────────────────────────────────────────────────────
++	The death is an attribute and the killer a remote, and either can come first. So what the
++	remote says is kept with the time it came, and belongs to a death within
++	UITheme.Death.Within seconds of it on either side.
++]]
++
++local Players = game:GetService("Players")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local Enums = require(Shared.Enums)
++local InfectedConfig = require(Shared.Config.InfectedConfig)
++local Remotes = require(Shared.Net.Remotes)
++local Rivals = require(Shared.Util.Rivals)
++local Trove = require(Shared.Util.Trove)
++local UITheme = require(Shared.Config.UITheme)
++
++local DEATH = UITheme.Death
++
++local KilledBy = {}
++
++-- What `kind` answers for a player who did it themselves. TipConfig has a tip about it.
++KilledBy.Own = "Own"
++
++local player = Players.LocalPlayer
++local last = { killer = "", weapon = "", at = -math.huge }
++
++--[[ The zombie it was, or nil when it was somebody. A player can be called Tank, and then the
++     weapon tells them apart: no zombie has one. ]]
++local function zombie(): InfectedConfig.InfectedDefinition?
++	return if last.weapon == "" then InfectedConfig.get(last.killer) else nil
++end
++
++local function fits(diedAt: number): boolean
++	return DEATH.NameKiller and last.killer ~= "" and math.abs(last.at - diedAt) <= DEATH.Within
++end
++
++--[[ What got them: one of Enums.Infected, or Own. Nil when it is not known or was another player. ]]
++function KilledBy.kind(diedAt: number): string?
++	if not fits(diedAt) then
++		return nil
++	elseif last.killer == player.Name then
++		return KilledBy.Own
++	end
++	return if zombie() then last.killer else nil
++end
++
++-- The card's first line, or nil where it says what it always did.
++function KilledBy.title(diedAt: number): string?
++	if not fits(diedAt) then
++		return nil
++	elseif last.killer == player.Name then
++		return if last.weapon == Enums.Throwable.Molotov then "YOUR OWN FIRE GOT YOU" else "YOUR OWN BLAST GOT YOU"
++	end
++	local definition = zombie()
++	if not definition then
++		local other = if Rivals.isOn() then Players:FindFirstChild(last.killer) else nil
++		return if other and other:IsA("Player") then string.upper(other.DisplayName) .. " GOT YOU" else nil
++	end
++	if last.killer == Enums.Infected.Common then
++		return "A ZOMBIE GOT YOU"
++	end
++	local name = string.upper(definition.displayName)
++	return (if string.find(name, "^[AEIOU]") then "AN " else "A ") .. name .. " GOT YOU"
++end
++
++-- `heard` is called when a death of this player's has been explained, which may be after the card is up.
++function KilledBy.listen(trove: Trove.Trove, heard: () -> ())
++	trove:connect(Remotes.Event.KillFeed.OnClientEvent, function(payload: any)
++		if typeof(payload) ~= "table" or payload.victim ~= player.Name then
++			return
++		end
++		last.killer = if typeof(payload.killer) == "string" then payload.killer else ""
++		last.weapon = if typeof(payload.weaponId) == "string" then payload.weaponId else ""
++		last.at = os.clock()
++		heard()
++	end)
++end
++
++return KilledBy
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/LessonController.lua two/killer/tree/src/client/UI/LessonController.lua
+--- ground2/src/client/UI/LessonController.lua	2026-12-28 05:43:49.096135102 +0000
++++ two/killer/tree/src/client/UI/LessonController.lua	2026-12-28 05:57:38.378979072 +0000
+@@ -28,6 +28,11 @@
+ 	panel, a wave's card, a boss's card, the message wheel or a film puts it away, and what
+ 	is left of its time comes after.
+ 
++	── WHILE YOU WAIT ──────────────────────────────────────────────────────────
++	Dead, with a teammate to watch, there is nothing to teach and nothing to do. Then the same
++	card says one of the loading screen's tips (TipConfig), the one about what got the player
++	first and another every few seconds. None of them is written down as taught: see wait.
++
+ 	On a touch screen the button it is about glows (TouchController:point), and a tap on the
+ 	card puts it away for good.
+ ]]
+@@ -50,6 +55,8 @@
+ local RaycastUtil = require(Shared.Util.RaycastUtil)
+ local Registry = require(Shared.Util.Registry)
+ local Remotes = require(Shared.Net.Remotes)
++local Rivals = require(Shared.Util.Rivals)
++local TipConfig = require(Shared.Config.TipConfig)
+ local Trove = require(Shared.Util.Trove)
+ local UITheme = require(Shared.Config.UITheme)
+ 
+@@ -61,6 +68,7 @@
+ local PadGlyph = require(script.Parent.PadGlyph)
+ local ScaleLayer = require(script.Parent.ScaleLayer)
+ local Stage = require(script.Parent.Stage)
++local TipLine = require(script.Parent.TipLine)
+ local TouchLayout = require(script.Parent.TouchLayout)
+ local UiMotion = require(script.Parent.UiMotion)
+ local UiSound = require(script.Parent.UiSound)
+@@ -194,9 +202,7 @@
+ 
+ -- On their feet, and with a survivor's own two hands: not a turret's, not a walrus's.
+ local function able(): boolean
+-	return isUpright(attr(PA.State, ""))
+-		and attr(PA.ManningTurret, false) ~= true
+-		and attr(PA.IsWalrus, false) ~= true
++	return isUpright(attr(PA.State, "")) and attr(PA.ManningTurret, false) ~= true and attr(PA.IsWalrus, false) ~= true
+ end
+ 
+ local function mate(test: (Player) -> boolean): Player?
+@@ -373,10 +379,7 @@
+ 		wait = 1.5,
+ 		lingers = LessonConfig.Hold,
+ 		now = function()
+-			return able()
+-				and deeds.ran >= 150
+-				and near.awake <= NEAR
+-				and ask("SlideController", "canSlide") == true
++			return able() and deeds.ran >= 150 and near.awake <= NEAR and ask("SlideController", "canSlide") == true
+ 		end,
+ 		did = function()
+ 			return player:GetAttribute((PA :: any)["IsSliding"] or "FL_IsSliding") == true
+@@ -551,11 +554,7 @@
+ 		lingers = 2,
+ 		now = function()
+ 			local item = attr(LA.ThrowableId, "")
+-			return able()
+-				and item ~= ""
+-				and item ~= Enums.Throwable.Wally
+-				and near.crowd >= 7
+-				and near.awake > 12,
++			return able() and item ~= "" and item ~= Enums.Throwable.Wally and near.crowd >= 7 and near.awake > 12,
+ 				CalloutConfig.itemName(item)
+ 		end,
+ 		did = function()
+@@ -699,12 +698,7 @@
+ 	end
+ 	local progress = Registry.find("ProgressionController")
+ 	return RunService:IsStudio()
+-		or (
+-			progress ~= nil
+-			and progress:isReady()
+-			and not progress:isDegraded()
+-			and progress:getLifetime().rounds == 0
+-		)
++		or (progress ~= nil and progress:isReady() and not progress:isDegraded() and progress:getLifetime().rounds == 0)
+ end
+ 
+ -- ── the card ────────────────────────────────────────────────────────────────
+@@ -815,7 +809,7 @@
+ 		left = math.max(math.min((screen.width - wide) / 2, right - wide), left)
+ 		top = TouchLayout.loadout(screen, 3, 0, 0).top + LAYOUT.ElementGap
+ 		-- With a thumb to keep off, YOU ARE DOWN is in the prompt's place, and taller than a prompt.
+-		if screen.touch and not isUpright(attr(PA.State, "")) then
++		if screen.touch and not isUpright(attr(PA.State, "")) and not state.now.tip then
+ 			top += 46
+ 		end
+ 	end
+@@ -889,8 +883,7 @@
+ 	-- What the row says for this way of playing comes first: a controller has no button for a slot.
+ 	local action = way.action or state.press or lesson.action
+ 	local other = way.instead or lesson.instead
+-	return KeyCap.of(action, mode, way.picture or lesson.picture)
+-		or (if other then KeyCap.of(other, mode) else nil)
++	return KeyCap.of(action, mode, way.picture or lesson.picture) or (if other then KeyCap.of(other, mode) else nil)
+ end
+ 
+ --[[ The card for the lesson it has, on this screen and with this way of playing: its words,
+@@ -904,6 +897,11 @@
+ 	local mode = scheme()
+ 	local size = if screen.short then PHONE else FULL
+ 	local way = (lesson.on and lesson.on[mode]) or {}
++	if lesson.tip then
++		-- They may have put the controller down since.
++		lesson.why = TipLine.read(lesson.tip, mode) or lesson.why
++	end
++	ui.say.TextColor3 = if lesson.tip then COLOR.AccentBright else COLOR.TextPrimary
+ 	local left, right = across(screen)
+ 	local room = right - left
+ 
+@@ -970,17 +968,52 @@
+ 	paint(state.shown)
+ end
+ 
++-- ── while you wait ──────────────────────────────────────────────────────────
++
++--[[ The tips of this death: which, how far, and when the next is due. `diedAt` is nil while the
++     player is not dead, and `enough` once they have tapped one away. ]]
++local waiting = {
++	diedAt = nil :: number?,
++	tips = nil :: { TipConfig.Tip }?,
++	index = 0,
++	nextAt = 0,
++	enough = false,
++}
++
++-- One of them as this card has it: TIP, and the sentence under it.
++local function lessonOf(tip: TipConfig.Tip): any
++	local said = TipLine.read(tip, scheme())
++	return if said then { id = tip.id, rank = 0, tip = tip, say = TipConfig.Label, why = said } else nil
++end
++
++--[[ Whether the card, where place has just put it, is clear of everything a dead player has on a phone:
++     over the health bars and the clue card, and beside or under the card that says whom they
++     watch. There is not always that much, and then there is no tip. A larger screen has a
++     place for it that nothing else is in. ]]
++local function isClear(): boolean
++	if not TouchLayout.now().short then
++		return true
++	end
++	local gap = LAYOUT.ElementGap
++	local right, bottom = ui.x + ui.wide / 2, ui.y + ui.tall / 2
++	if bottom > TouchLayout.columnFloor() - gap then
++		return false
++	end
++	local clues = (player:FindFirstChild("PlayerGui") :: any):FindFirstChild("FL_ClueTracker")
++	if clues and clues.Enabled then
++		return false
++	end
++	local box = ask("SpectateController", "getCardBox")
++	return box == nil or right + gap <= box.left or ui.y - ui.tall / 2 >= box.bottom + gap
++end
++
+ -- ── one tip, from its coming to its going ───────────────────────────────────
+ 
+ -- On the pad, the button it is about, until it is pressed or the tip is gone.
+ local function glow(on: boolean)
+ 	local lesson = state.now
+ 	local way = if lesson and lesson.on then lesson.on.Touch else nil
+-	local action = if on
+-			and lesson
+-			and scheme() == "Touch"
+-		then (way and way.action) or lesson.action
+-		else nil
++	local action = if on and lesson and scheme() == "Touch" then (way and way.action) or lesson.action else nil
+ 	ask("TouchController", "point", action)
+ end
+ 
+@@ -988,6 +1021,13 @@
+ 	state.now, state.who, state.press = lesson, who, press
+ 	state.clock, state.lapsed, state.done, state.leaving, state.shown = 0, 0, false, false, 0
+ 	state.left = if lesson.read and not lesson.strip then LessonConfig.HoldRead else LessonConfig.Hold
++	if lesson.tip then
++		-- Nothing is being taught, so nothing is counted. It is gone a moment before the next is due.
++		state.left = TipConfig.Waiting.Every - OUT - EVERY * 2
++		ui.pop:settle()
++		dress()
++		return
++	end
+ 	tried[lesson.id] = (tried[lesson.id] or 0) + 1
+ 	shownAt[lesson.id] = os.clock()
+ 	ui.pop:settle()
+@@ -1004,6 +1044,10 @@
+ 	if not lesson or state.leaving or state.done then
+ 		return
+ 	end
++	if lesson.tip then
++		state.leaving = true
++		return
++	end
+ 	glow(false)
+ 	if done then
+ 		mark(lesson.id)
+@@ -1050,6 +1094,63 @@
+ 		and not infected
+ end
+ 
++--[[ A look at a player who is dead: whether they are to have a tip now, and which. True while the one
++     that is up may stay.
++
++     Never in EVERY MAN FOR THEMSELVES, whose dead have a card of their own and no team, and not
++     while the death card is up: before it has gone, and again for somebody who is being
++     brought back. Nobody has a tip who has nobody to watch: the round is over in a moment. ]]
++local function wait(): boolean
++	local config = TipConfig.Waiting
++	local round = Workspace:GetAttribute(GA.RoundState)
++	local now = os.clock()
++	if attr(PA.State, "") ~= STATE.Dead or round ~= ROUND.InProgress then
++		waiting.diedAt = nil
++		return false
++	elseif not waiting.diedAt then
++		waiting.diedAt, waiting.tips, waiting.index, waiting.enough = now, nil, 0, false
++		waiting.nextAt = now + config.After
++	end
++	if
++		not (TipConfig.Enabled and config.Enabled and state.on)
++		or waiting.enough
++		or now < waiting.nextAt and waiting.index == 0
++		or Rivals.isOn()
++		or attr(PA.VersusRole, "") == Enums.Team.Infected
++		or ask("SpectateController", "hasTarget") ~= true
++		or ask("OverlayController", "getCardBox") ~= nil
++	then
++		return false
++	end
++	if state.now then
++		-- What stands below or above it can grow under it.
++		return state.now.tip ~= nil and (state.hidden or isClear())
++	elseif state.hidden or now < waiting.nextAt then
++		return true
++	end
++
++	local tips = waiting.tips
++		or TipConfig.waiting(Random.new(), ask("OverlayController", "getKiller"), Workspace:GetAttribute(GA.Mode) or "")
++	waiting.tips = tips
++	for _ = 1, #tips do
++		waiting.index += 1
++		local lesson = lessonOf(tips[(waiting.index - 1) % #tips + 1])
++		if lesson then
++			waiting.nextAt = now + config.Every
++			put(lesson)
++			if not isClear() then
++				state.now = nil
++				waiting.index -= 1
++			elseif waiting.index == 1 then
++				-- Only the first of them is heard.
++				UiSound.play(AudioConfig.UI.PromptAppear)
++			end
++			break
++		end
++	end
++	return true
++end
++
+ -- What the player has done since the last look, whether or not anything is being taught.
+ local function watch(root: BasePart?)
+ 	local at = root and root.Position
+@@ -1078,7 +1179,9 @@
+ 	readRecord()
+ 	state.hidden = isCovered()
+ 	if not root or not isPlaying() then
+-		finish(false)
++		if not wait() then
++			finish(false)
++		end
+ 		table.clear(since)
+ 		return
+ 	end
+@@ -1265,7 +1368,11 @@
+ 		touch = nil
+ 		local still = (input.Position - from).Magnitude <= TAP_SLACK and os.clock() - at <= TAP_TIME
+ 		if still and lesson and lesson == state.now and not state.done then
+-			mark(lesson.id)
++			if lesson.tip then
++				waiting.enough = true
++			else
++				mark(lesson.id)
++			end
+ 			finish(false)
+ 		end
+ 	end)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/MainMenuController.lua two/killer/tree/src/client/UI/MainMenuController.lua
+--- ground2/src/client/UI/MainMenuController.lua	2026-12-28 05:43:49.336936106 +0000
++++ two/killer/tree/src/client/UI/MainMenuController.lua	2026-12-28 05:57:39.030979111 +0000
+@@ -193,11 +193,8 @@
+ -- The countdown turns orange here. The last ten seconds are the only ones
+ -- anybody actually counts, and that is when the number should start shouting.
+ 
+-local MAX_ROWS = math.max(
+-	GameModeConfig.Classic.MaxPlayers,
+-	GameModeConfig.Versus.MaxPlayers,
+-	GameModeConfig.Campaign.MaxPlayers
+-)
++local MAX_ROWS =
++	math.max(GameModeConfig.Classic.MaxPlayers, GameModeConfig.Versus.MaxPlayers, GameModeConfig.Campaign.MaxPlayers)
+ 
+ local MainMenuController = {}
+ 
+@@ -753,8 +750,7 @@
+ 	]]
+ 	local lobbyVisible = state.open
+ 
+-	gui.Enabled = state.teleporting
+-		or ((state.open or state.results) and not state.underVote and not state.covered)
++	gui.Enabled = state.teleporting or ((state.open or state.results) and not state.underVote and not state.covered)
+ 	--[[ Neither the menu nor the results are left up behind the HOLD ON card,
+ 	     which is opaque over both. A Frame takes no press of its own, so a tap
+ 	     on the card used to go through it and turn the page underneath, or
+@@ -987,8 +983,7 @@
+ 
+ local function refreshLobby()
+ 	--[[ And how hard, once that is decided or while it is being played (UI/HardnessWord): CLASSIC · HARD. ]]
+-	lobbyMode.Text =
+-		require(script.Parent.HardnessWord).tonight(GameModeConfig.modeTitle(lobby.mode, true), lobby)
++	lobbyMode.Text = require(script.Parent.HardnessWord).tonight(GameModeConfig.modeTitle(lobby.mode, true), lobby)
+ 	-- Nobody in EVERY MAN FOR THEMSELVES is on a team of survivors.
+ 	local who = if lobby.mode == MODES.EveryMan then "PLAYERS" else "SURVIVORS"
+ 	-- A phone's poster has the pips to say what is being counted, and no room for the word.
+@@ -1348,11 +1343,8 @@
+ 				held ..= " · " .. goal
+ 			end
+ 		end
+-		local first = string.format(
+-			"%s FROM KILLS · %s FOR THE ROUND",
+-			EconomyConfig.format(kills),
+-			EconomyConfig.format(bonus)
+-		)
++		local first =
++			string.format("%s FROM KILLS · %s FOR THE ROUND", EconomyConfig.format(kills), EconomyConfig.format(bonus))
+ 		--[[ What the night itself was worth, which is in the round's part. A phone's line has no room
+ 		     for all three (phoneChars), and what the kills paid is the one said there all round. ]]
+ 		local extra = hardnessWord.earned(paid)
+@@ -1391,8 +1383,7 @@
+ 	     searchlight at zero, or holding the line somewhere else. Both won. ]]
+ 	local extracted = false
+ 	if survived and typeof(payload) == "table" and payload.extraction == true then
+-		local mine = typeof(payload.extracted) == "table"
+-			and table.find(payload.extracted, player.Name) ~= nil
++		local mine = typeof(payload.extracted) == "table" and table.find(payload.extracted, player.Name) ~= nil
+ 		extracted = mine
+ 		resultOutcome.Text = if mine then "EXTRACTED" else "HELD THE LINE"
+ 	end
+@@ -1441,8 +1432,7 @@
+ 		local lit = math.max(math.floor(tonumber(campaign.towersLit) or 0), 0)
+ 		local total = math.max(math.floor(tonumber(campaign.towersTotal) or 0), 0)
+ 		local wave = math.max(math.floor(tonumber(campaign.wave) or 0), 0)
+-		local escaped = typeof(campaign.escaped) == "table"
+-			and table.find(campaign.escaped, player.Name) ~= nil
++		local escaped = typeof(campaign.escaped) == "table" and table.find(campaign.escaped, player.Name) ~= nil
+ 
+ 		resultOutcome.Text = if survived and escaped
+ 			then copy.PosterEscaped
+@@ -1456,15 +1446,10 @@
+ 				then string.format(copy.PosterVerdictWatched, lit, total)
+ 				else copy.PosterVerdictWatchedNoTowers
+ 		elseif survived and towers then
+-			resultVerdict.Text = string.format(
+-				if wallyMadeIt then copy.PosterVerdictWally else copy.PosterVerdictWin,
+-				lit,
+-				total
+-			)
++			resultVerdict.Text =
++				string.format(if wallyMadeIt then copy.PosterVerdictWally else copy.PosterVerdictWin, lit, total)
+ 		elseif survived then
+-			resultVerdict.Text = if wallyMadeIt
+-				then copy.PosterVerdictWallyNoTowers
+-				else copy.PosterVerdictWinNoTowers
++			resultVerdict.Text = if wallyMadeIt then copy.PosterVerdictWallyNoTowers else copy.PosterVerdictWinNoTowers
+ 		elseif (tonumber(campaign.finaleWave) or 0) > 0 then
+ 			-- With no radio mast (a light tower or the start sent the signal), never AT THE MAST.
+ 			local signal = campaign.signal == true
+@@ -1533,6 +1518,8 @@
+ 		halfTime = state.halfTime,
+ 		-- No badges for a team where there is none.
+ 		versus = everyman ~= nil or Attributes.get(Workspace, GA.Mode, "") == MODES.Versus,
++		-- Now, while the record is still what it was before this round.
++		best = require(script.Parent.BestLine).of(payload),
+ 	})
+ 
+ 	--[[ Where this poster goes when its clock runs out, and how long that
+@@ -1545,8 +1532,7 @@
+ 	     starts and leaves alone until the next one, so it is still this
+ 	     round's while the poster is up. Never between Versus halves, which
+ 	     have a clock of their own. ]]
+-	state.returnHome = not state.halfTime
+-		and (not survived or Attributes.get(Workspace, GA.Mode, "") == MODES.Campaign)
++	state.returnHome = not state.halfTime and (not survived or Attributes.get(Workspace, GA.Mode, "") == MODES.Campaign)
+ 	state.results = true
+ 	state.open = false
+ 	state.returnAt = os.clock()
+@@ -1725,9 +1711,7 @@
+ 	     colour on PLAY. Two writers for one line is how a hover would one day
+ 	     paint over an invitation. ]]
+ 	if state.playFeel then
+-		state.playFeel:setLineColor(
+-			if invited or friend ~= "" then COLOR.AccentBright else COLOR.TextSecondary
+-		)
++		state.playFeel:setLineColor(if invited or friend ~= "" then COLOR.AccentBright else COLOR.TextSecondary)
+ 	end
+ 	local line = if invited
+ 		then string.upper(inviteFrom) .. " INVITED YOU TO A PARTY"
+@@ -2164,9 +2148,7 @@
+ 			if state.reveal:isTeam() and payoutShown then
+ 				-- That poster has no second line under the money. On a phone the outcome alone says it.
+ 				local night = if state.reveal:isCompact() then "" else state.nightPaid
+-				resultReturn.Text = "YOURS · "
+-					.. (if night ~= "" then night .. " · " else "")
+-					.. resultReturn.Text
++				resultReturn.Text = "YOURS · " .. (if night ~= "" then night .. " · " else "") .. resultReturn.Text
+ 			end
+ 		elseif remaining > 0 then
+ 			resultReturn.Text = string.format("SECOND HALF IN %d", remaining)
+@@ -2249,12 +2231,8 @@
+ 	version.Text = GameConfig.Version
+ 
+ 	titleRule = Widgets.rule(menuLayer, "TitleRule", COLOR.Accent)
+-	titleRule.Position = UDim2.new(
+-		MENU.COLUMN_X,
+-		0,
+-		0.13,
+-		TEXT.Body + LAYOUT.ElementGap + TITLE_LINE * 2 + LAYOUT.PanelPadding
+-	)
++	titleRule.Position =
++		UDim2.new(MENU.COLUMN_X, 0, 0.13, TEXT.Body + LAYOUT.ElementGap + TITLE_LINE * 2 + LAYOUT.PanelPadding)
+ 	titleRule.Size = UDim2.new(0, MENU.TITLE_RULE_WIDTH, 0, LAYOUT.BorderThickness)
+ end
+ 
+@@ -2371,13 +2349,7 @@
+ 	state.fitPlayLine = function(room: number?)
+ 		lineRoom = room or lineRoom
+ 		step(line, FONT.Body, 1, TEXT.Body, TEXT.Tiny)
+-		step(
+-			label,
+-			FONT.Display,
+-			1.11,
+-			if compactLayout then MENU.PLAY_TEXT_COMPACT else MENU.PLAY_TEXT,
+-			TEXT.Large
+-		)
++		step(label, FONT.Display, 1.11, if compactLayout then MENU.PLAY_TEXT_COMPACT else MENU.PLAY_TEXT, TEXT.Large)
+ 	end
+ 
+ 	--[[ LIGHTS ON. From here UI/MenuFeel writes every colour, scale and
+@@ -2437,8 +2409,7 @@
+ 		plate.Position = UDim2.fromScale(0, 0.5)
+ 		plate.Size = UDim2.fromScale(1, 1)
+ 		local edge = Widgets.stroke(plate, COLOR.Border, 1)
+-		local label =
+-			Widgets.label(button, "Label", FONT.Heading, UITheme.ModeCard.HeadingSize, COLOR.TextSecondary)
++		local label = Widgets.label(button, "Label", FONT.Heading, UITheme.ModeCard.HeadingSize, COLOR.TextSecondary)
+ 		label.FontFace = UITheme.Face.Label
+ 		label.Size = UDim2.fromScale(1, 1)
+ 		label.TextXAlignment = Enum.TextXAlignment.Center
+@@ -2734,8 +2705,7 @@
+ 		if index > 1 then
+ 			separator = Widgets.frame(row, "Separator", COLOR.Border, 1)
+ 			separator.AnchorPoint = Vector2.new(0.5, 0)
+-			separator.Position =
+-				UDim2.new((index - 1) * (NAV_WIDTH + MENU.NAV_GAP) - MENU.NAV_GAP * 0.5, 0, 0, 2)
++			separator.Position = UDim2.new((index - 1) * (NAV_WIDTH + MENU.NAV_GAP) - MENU.NAV_GAP * 0.5, 0, 0, 2)
+ 			separator.Size = UDim2.fromOffset(1, TEXT.Large + 2 + TEXT.Body - 4)
+ 		end
+ 
+@@ -2848,9 +2818,7 @@
+ 			pip.Visible = false
+ 			--[[ INVENTORY's is the same square and says that something new is in there which has
+ 			     not been looked at, on every screen: its line has no words for that. ]]
+-			local inventory = if definition.id == "Inventory"
+-				then Registry.find("InventoryController")
+-				else nil
++			local inventory = if definition.id == "Inventory" then Registry.find("InventoryController") else nil
+ 			if inventory then
+ 				local mine = pip
+ 				trove:add(inventory.changed:connect(function()
+@@ -3000,6 +2968,22 @@
+ 	line.TextXAlignment = Enum.TextXAlignment.Center
+ 	line.ZIndex = 4
+ 	line.Text = "MOVING YOU TO ANOTHER SERVER"
++
++	-- And one thing to read while it does, another each time.
++	local tip = Widgets.label(teleportLayer, "Tip", FONT.Body, TEXT.Body, COLOR.TextPrimary)
++	tip.AnchorPoint = Vector2.new(0.5, 0)
++	tip.Position = UDim2.new(0.5, 0, 0.5, LAYOUT.PanelPadding * 6 + TEXT.Large)
++	tip.Size = UDim2.new(0.8, 0, 0, TEXT.Body * 2 + 8)
++	tip.TextXAlignment = Enum.TextXAlignment.Center
++	tip.TextYAlignment = Enum.TextYAlignment.Top
++	tip.TextWrapped = true
++	tip.RichText = true
++	tip.ZIndex = 4
++	trove:connect(teleportRoot:GetPropertyChangedSignal("Visible"), function()
++		if teleportRoot.Visible then
++			tip.Text = require(script.Parent.TipLine).forTheWay()
++		end
++	end)
+ end
+ 
+ --[[ One scoreboard row. Built hidden and unplaced: where it sits, how wide its
+@@ -3286,8 +3270,7 @@
+ 	titleKicker.Visible = not compact
+ 	titleFading.TextSize = titleSize
+ 	-- By its left-middle: see buildTitle. Same rectangle as a top-left placement.
+-	titleFading.Position =
+-		UDim2.new(MENU.COLUMN_X, 0, 0, top + TEXT.Body + LAYOUT.ElementGap + titleLine * 0.5)
++	titleFading.Position = UDim2.new(MENU.COLUMN_X, 0, 0, top + TEXT.Body + LAYOUT.ElementGap + titleLine * 0.5)
+ 	titleFading.Size = UDim2.new(0.8, 0, 0, titleLine)
+ 	titleLight.TextSize = titleSize
+ 	titleLight.Position = UDim2.new(MENU.COLUMN_X, 0, 0, top + TEXT.Body + LAYOUT.ElementGap + titleLine)
+@@ -3325,8 +3308,7 @@
+ 			--[[ The strapline goes on a phone: in a 64-pixel button it is a second
+ 			     line of type sitting on the first. ]]
+ 			playLine.Visible = not compact
+-			playLine.Position =
+-				UDim2.fromOffset(MENU.ENTRY_TEXT_INSET + 2, LAYOUT.PanelPadding + TEXT.Title + 8)
++			playLine.Position = UDim2.fromOffset(MENU.ENTRY_TEXT_INSET + 2, LAYOUT.PanelPadding + TEXT.Title + 8)
+ 			--[[ Stopping ENTRY_TEXT_INSET short of PLAY's right edge, about the
+ 			     margin it starts with on the left, so the line and its ellipsis
+ 			     stay clear of the bracket, whose upright in the bottom-right
+@@ -3360,8 +3342,7 @@
+ 	local rowTop = headingTop + backHeight + MENU.HEADING_GAP
+ 	local rowBottom = navTop - LAYOUT.ElementGap
+ 	local cardGap = if compact then MENU.ROW_GAP_COMPACT * referenceWidth else MENU.ROW_GAP
+-	local cardWidth =
+-		math.min((MENU.ROW_WIDTH * referenceWidth - (across - 1) * cardGap) / across, MENU.CARD_MAX_WIDTH)
++	local cardWidth = math.min((MENU.ROW_WIDTH * referenceWidth - (across - 1) * cardGap) / across, MENU.CARD_MAX_WIDTH)
+ 	local rowGap = math.min(cardGap, MENU.HEADING_GAP)
+ 	local cardHeight = math.min((rowBottom - rowTop - (down - 1) * rowGap) / down, MENU.CARD_MAX_HEIGHT)
+ 	for index, entry in modeEntries do
+@@ -3400,13 +3381,10 @@
+ 	local offered = MENU.BACK_WIDTH_TINY + MENU.HEADING_BUTTON_GAP + narrow <= rowWidth
+ 	--[[ What a finger presses, where there is one: the plates stay as tall as the
+ 	     row, and the room over and under it is spare. ]]
+-	local pressHeight = if UserInputService.TouchEnabled
+-		then math.max(backHeight, MENU.ENTRY_TAP_MIN)
+-		else backHeight
++	local pressHeight = if UserInputService.TouchEnabled then math.max(backHeight, MENU.ENTRY_TAP_MIN) else backHeight
+ 	heading.row.Position = UDim2.fromOffset(MENU.COLUMN_X * referenceWidth, headingTop)
+ 	heading.row.Size = UDim2.fromOffset(rowWidth, backHeight)
+-	heading.label.Visible = MENU.BACK_WIDTH + 2 * MENU.HEADING_GAP + MENU.HEADING_LABEL_WIDTH + wide
+-		<= rowWidth
++	heading.label.Visible = MENU.BACK_WIDTH + 2 * MENU.HEADING_GAP + MENU.HEADING_LABEL_WIDTH + wide <= rowWidth
+ 	heading.backLabel.Text = if tiny then "‹" else "‹  BACK"
+ 	local join = heading.join:FindFirstChild("Label") :: TextLabel?
+ 	if join then
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/OverlayController.lua two/killer/tree/src/client/UI/OverlayController.lua
+--- ground2/src/client/UI/OverlayController.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/killer/tree/src/client/UI/OverlayController.lua	2026-12-28 05:57:38.454979076 +0000
+@@ -66,6 +66,7 @@
+ local DeathNotice = require(script.Parent.DeathNotice)
+ local HelpClock = require(script.Parent.HelpClock)
+ local Identity = require(script.Parent.Identity)
++local KilledBy = require(script.Parent.KilledBy)
+ local LensBlood = require(script.Parent.LensBlood)
+ local PinCard = require(script.Parent.PinCard)
+ local RoundBar = require(script.Parent.RoundBar)
+@@ -333,13 +334,7 @@
+ 	return frame
+ end
+ 
+-local function newLabel(
+-	parent: Instance,
+-	name: string,
+-	font: Enum.Font,
+-	size: number,
+-	color: Color3
+-): TextLabel
++local function newLabel(parent: Instance, name: string, font: Enum.Font, size: number, color: Color3): TextLabel
+ 	local label = Instance.new("TextLabel")
+ 	label.Name = name
+ 	label.BackgroundTransparency = 1
+@@ -749,12 +744,10 @@
+ 		local rivals = Rivals.isOn()
+ 		statusTitle.Text = if eliminated
+ 			then if rivals then "YOU ARE OUT" else "OUT FOR THE ROUND"
+-			else "YOU ARE DEAD"
++			else KilledBy.title(state.diedAt) or "YOU ARE DEAD"
+ 		statusTitle.TextColor3 = COLOR.Danger
+ 		if eliminated or not seconds then
+-			line = if eliminated and not rivals
+-				then "SPECTATING UNTIL THE NEXT ROUND"
+-				else DeathNotice.wayBack(player)
++			line = if eliminated and not rivals then "SPECTATING UNTIL THE NEXT ROUND" else DeathNotice.wayBack(player)
+ 			plain = line
+ 		end
+ 		statusWarning.Text = DeathNotice.lives(player)
+@@ -788,9 +781,7 @@
+ 	local won = Rivals.isOn() and Attributes.get(Workspace, GA.WavePhase, "") == "Over"
+ 	if state.survivorState == STATE.Dead and (won or now - state.diedAt >= DEATH_LOOK) then
+ 		local spectate = Registry.find("SpectateController")
+-		watching = spectate ~= nil
+-			and typeof(spectate.hasTarget) == "function"
+-			and spectate:hasTarget() == true
++		watching = spectate ~= nil and typeof(spectate.hasTarget) == "function" and spectate:hasTarget() == true
+ 		-- Out of EVERY MAN FOR THEMSELVES: its card is up, or was, whoever is left to watch.
+ 		watching = watching or won or (Rivals.isOn() and Attributes.get(player, PA.Eliminated, false) == true)
+ 	end
+@@ -801,11 +792,7 @@
+ 		and (
+ 			statusWarning.Text ~= DeathNotice.lives(player)
+ 			-- BACK IN 4, 3, 2: a second nearer.
+-			or (
+-				Rivals.isOn()
+-				and state.helpSeconds == nil
+-				and state.statusPlain ~= DeathNotice.wayBack(player)
+-			)
++			or (Rivals.isOn() and state.helpSeconds == nil and state.statusPlain ~= DeathNotice.wayBack(player))
+ 		)
+ 	if watching ~= state.watching or broken then
+ 		state.watching = watching
+@@ -870,10 +857,7 @@
+ 		elseif downed then 0.82
+ 		else 1
+ 	if math.abs(scrim.BackgroundTransparency - scrimTarget) > 0.004 then
+-		scrim.BackgroundTransparency += (scrimTarget - scrim.BackgroundTransparency) * math.min(
+-			dt * VIGNETTE_CHASE,
+-			1
+-		)
++		scrim.BackgroundTransparency += (scrimTarget - scrim.BackgroundTransparency) * math.min(dt * VIGNETTE_CHASE, 1)
+ 	end
+ end
+ 
+@@ -899,9 +883,7 @@
+ 		brightness = STANDING_BW_BRIGHTNESS
+ 	end
+ 
+-	local bile = if now < state.bileUntil
+-		then math.clamp((state.bileUntil - now) / state.bileDuration, 0, 1)
+-		else 0
++	local bile = if now < state.bileUntil then math.clamp((state.bileUntil - now) / state.bileDuration, 0, 1) else 0
+ 	if bile > 0 then
+ 		tint = tint:Lerp(COLOR.Bile, 0.45 * bile)
+ 		saturation -= 0.25 * bile
+@@ -910,9 +892,7 @@
+ 	--[[ Under the adrenaline read below rather than over it, so a shot survivor
+ 	     running through a cloud still gets the warm sharpening the item promises
+ 	     — half of what adrenaline is for is being able to see. ]]
+-	local smoke = if now < state.smokeUntil
+-		then math.clamp((state.smokeUntil - now) / state.smokeDuration, 0, 1)
+-		else 0
++	local smoke = if now < state.smokeUntil then math.clamp((state.smokeUntil - now) / state.smokeDuration, 0, 1) else 0
+ 	if smoke > 0 then
+ 		tint = tint:Lerp(SMOKE_TINT, 0.5 * smoke)
+ 		saturation -= SMOKE_DRAIN * smoke
+@@ -1015,8 +995,7 @@
+ 	local hurt = 0
+ 	local standing = state.survivorState == STATE.Healthy or state.survivorState == STATE.Hurt
+ 	if standing and bloodEnabled then
+-		hurt = (SCREEN_BLOOD.VeinsFrom - state.healthFraction)
+-			/ (SCREEN_BLOOD.VeinsFrom - SCREEN_BLOOD.VeinsAll)
++		hurt = (SCREEN_BLOOD.VeinsFrom - state.healthFraction) / (SCREEN_BLOOD.VeinsFrom - SCREEN_BLOOD.VeinsAll)
+ 	end
+ 	LensBlood.step(dt, hurt, heartAt(now))
+ end
+@@ -1081,12 +1060,8 @@
+ 				end
+ 				entry.frame.Visible = true
+ 				local angle = math.atan2(relative.X, -relative.Z)
+-				entry.frame.Position = UDim2.new(
+-					0.5,
+-					math.sin(angle) * INDICATOR.Radius,
+-					0.5,
+-					-math.cos(angle) * INDICATOR.Radius
+-				)
++				entry.frame.Position =
++					UDim2.new(0.5, math.sin(angle) * INDICATOR.Radius, 0.5, -math.cos(angle) * INDICATOR.Radius)
+ 				entry.frame.Rotation = math.deg(angle)
+ 				entry.frame.BackgroundTransparency = alpha * alpha
+ 			end
+@@ -1280,9 +1255,7 @@
+ 		return
+ 	end
+ 	local effect = tostring(payload.effect or "")
+-	local duration = if typeof(payload.duration) == "number" and payload.duration > 0
+-		then payload.duration
+-		else nil
++	local duration = if typeof(payload.duration) == "number" and payload.duration > 0 then payload.duration else nil
+ 
+ 	if effect == EFFECT.Bile then
+ 		state.bileDuration = duration or SCREEN_BLOOD.BoomerBileFadeTime
+@@ -1300,11 +1273,7 @@
+ 		state.smokeUntil = math.max(state.smokeUntil, os.clock() + (duration or SMOKE_FADE))
+ 	elseif effect == EFFECT.Blood then
+ 		if SCREEN_BLOOD.Enabled and bloodEnabled then
+-			LensBlood.fan(
+-				payload.side,
+-				payload.count or SCREEN_BLOOD.OtherSplats,
+-				payload.color or COLOR.Blood
+-			)
++			LensBlood.fan(payload.side, payload.count or SCREEN_BLOOD.OtherSplats, payload.color or COLOR.Blood)
+ 		end
+ 	end
+ end
+@@ -1372,8 +1341,7 @@
+ 	--[[ The outcome is the SURVIVORS' half. An infected player in Versus was
+ 	     told "YOU HELD OUT" in green on the round their side lost, so the card
+ 	     is read from whichever side this player was on. ]]
+-	local infectedSide = localTeam == Enums.Team.Infected
+-		and Attributes.get(Workspace, GA.Mode, "") == "Versus"
++	local infectedSide = localTeam == Enums.Team.Infected and Attributes.get(Workspace, GA.Mode, "") == "Versus"
+ 	local won = victory ~= infectedSide
+ 	local title
+ 	if infectedSide then
+@@ -1391,9 +1359,7 @@
+ 			local winner = tonumber(Workspace:GetAttribute(GA.RivalsWinner)) or 0
+ 			local who = Players:GetPlayerByUserId(winner)
+ 			won = winner == player.UserId
+-			title = if won
+-				then "YOU WON"
+-				else string.upper(if who then who.DisplayName else "SOMEBODY") .. " WINS"
++			title = if won then "YOU WON" else string.upper(if who then who.DisplayName else "SOMEBODY") .. " WINS"
+ 		end
+ 	end
+ 	showCard({
+@@ -1479,9 +1445,7 @@
+ 
+ 		local ok, err = pcall(menu[entry], menu, payload)
+ 		if not ok then
+-			warn(
+-				string.format("[OverlayController] MainMenuController:%s failed — %s", entry, tostring(err))
+-			)
++			warn(string.format("[OverlayController] MainMenuController:%s failed — %s", entry, tostring(err)))
+ 		end
+ 		fadeTo(0, MOTION.Cinematic)
+ 	end)
+@@ -1599,6 +1563,12 @@
+ 	return at.X.Offset - half, at.Y.Offset, at.X.Offset + half, at.Y.Offset + size.Y.Offset
+ end
+ 
++--[[ What got a player who is dead (KilledBy.kind), for the tip that is about it. Nil while they
++     are not, or when nobody can say. ]]
++function OverlayController:getKiller(): string?
++	return if state.survivorState == STATE.Dead then KilledBy.kind(state.diedAt) else nil
++end
++
+ --[[ The helicopter cutscene's hold on the screen: everything the takeover
+      cards hide, hidden for as long as it runs. Kept apart from the cards so
+      that whichever of the two lets go last is the one that gives the HUD back.
+@@ -1705,6 +1675,8 @@
+ function OverlayController:start()
+ 	trove:connect(Remotes.Event.DamageTaken.OnClientEvent, onDamageTaken)
+ 	trove:connect(Remotes.Event.ScreenEffect.OnClientEvent, onScreenEffect)
++	-- The death can be on the card before the word who did it.
++	KilledBy.listen(trove, refreshState)
+ 
+ 	trove:connect(Remotes.Event.RoundStateChanged.OnClientEvent, function(payload: any)
+ 		if typeof(payload) ~= "table" or typeof(payload.state) ~= "string" then
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/ResultsReveal.lua two/killer/tree/src/client/UI/ResultsReveal.lua
+--- ground2/src/client/UI/ResultsReveal.lua	2026-12-28 05:43:49.264557121 +0000
++++ two/killer/tree/src/client/UI/ResultsReveal.lua	2026-12-28 06:00:34.722989554 +0000
+@@ -54,6 +54,10 @@
+ 	Somebody with no body in the round and no kill has no such line, and REACHED and
+ 	TIME the two they always had.
+ 
++	Under them is YOUR BEST, or NEW BEST with a stamp (UI/BestLine says which, and when there is
++	none). A phone has no line to spare there: YOUR BEST is left out, and NEW BEST stands in
++	REACHED's own line, where the wave's name was.
++
+ 	In the table KILLS is the largest figure of a row, and the most of them has the
+ 	skull and the orange.
+ 
+@@ -154,6 +158,7 @@
+ local Trove = require(Shared.Util.Trove)
+ local UITheme = require(Shared.Config.UITheme)
+ 
++local BestLine = require(script.Parent.BestLine)
+ local KillTally = require(script.Parent.KillTally)
+ local LobbyClock = require(script.Parent.LobbyClock)
+ local SafeArea = require(script.Parent.SafeArea)
+@@ -258,6 +263,9 @@
+      each of them, so the join reads as a pause rather than as a third fact. ]]
+ local FACTS_JOIN = "   ·   "
+ 
++-- Between that line and YOUR BEST under it.
++local BEST_GAP = 4
++
+ -- The skull before the most kills, how far from the number, and how much a row's number grows.
+ local SKULL = 15
+ local SKULL_GAP = 6
+@@ -636,6 +644,8 @@
+ 	extracted: boolean,
+ 	halfTime: boolean,
+ 	versus: boolean,
++	-- YOUR BEST, or NEW BEST, where there is one (UI/BestLine).
++	best: BestLine.Best?,
+ }
+ 
+ local NO_FLAGS: Flags = table.freeze({
+@@ -713,6 +723,10 @@
+ 	killsCount: UiMotion.CountUp,
+ 	killsTotal: number?,
+ 	killsRun: boolean,
++	-- YOUR BEST under it, and whether NEW BEST has had its stamp.
++	bestLabel: TextLabel,
++	bestSlot: Slot,
++	bestHeard: boolean,
+ 	againSlot: Slot,
+ 	continueSlot: Slot,
+ 	outcomeScale: UIScale,
+@@ -1137,6 +1151,16 @@
+ 	ink, dx = lineAt(self, REVEAL.LinesAt + REVEAL.LineGap)
+ 	setText(self, refs.time, ink)
+ 	place(self.timeSlot, dx, 0)
++	local best = self.flags.best
++	if best then
++		ink, dx = lineAt(self, REVEAL.BestAt)
++		setText(self, self.bestLabel, ink)
++		place(self.bestSlot, dx, 0)
++		if ink <= 0 and not self.bestHeard then
++			self.bestHeard = true
++			UiSound.play(CUE.Stamp)
++		end
++	end
+ 
+ 	local heading = if self.mode ~= "full"
+ 		then 1 - calmAlpha(self, 0)
+@@ -1366,6 +1390,7 @@
+ 	end
+ 	self.lightHeard = math.huge
+ 	self.team:hush()
++	self.bestHeard = true
+ 	self.jolt:settle()
+ 	self.punch:settle()
+ 	if self.payPhase == "waiting" or self.payPhase == "counting" then
+@@ -1406,6 +1431,17 @@
+ 	if wave == nil or time == nil then
+ 		return
+ 	end
++	local best = self.flags.best
++	local fresh = self.compact and best ~= nil and best.new
++	self.refs.wave.RichText = fresh
++	if fresh then
++		-- Up to the wave's name, which goes for it. The line is as long as it was.
++		wave = string.format(
++			'%s · <font color="%s">NEW BEST</font>',
++			string.gsub(wave, " · .*$", ""),
++			KILLS_HEX
++		)
++	end
+ 	local text = if self.compact or self.killsTotal then wave .. FACTS_JOIN .. time else wave
+ 	local label = self.refs.wave
+ 	if label.Text ~= text then
+@@ -1531,6 +1567,17 @@
+ 	refs.time.Visible = not self.compact and not self.killsTotal
+ 	rebase(self.timeSlot, MENU.COLUMN_X, 0, FACTS_TOP, TEXT.Heading + LAYOUT.ElementGap)
+ 	refs.time.Size = UDim2.new(0.8, 0, 0, TEXT.Heading + 6)
++	self.bestLabel.Visible = self.flags.best ~= nil and self.killsTotal ~= nil and not self.compact
++	-- A new one as large as the line over it, and the old one under it like a note.
++	self.bestLabel.TextSize = if self.flags.best and self.flags.best.new then TEXT.Large else TEXT.Body
++	self.bestLabel.Size = UDim2.new(0.6, 0, 0, self.bestLabel.TextSize + 4)
++	rebase(
++		self.bestSlot,
++		MENU.COLUMN_X,
++		0,
++		FACTS_TOP,
++		TEXT.Display + LAYOUT.ElementGap + TEXT.Large + 6 + BEST_GAP
++	)
+ 	applyFactsText(self)
+ end
+ 
+@@ -1772,6 +1819,7 @@
+ 	if self.teamOn then
+ 		refs.time.Visible = false
+ 		self.killsLabel.Visible = false
++		self.bestLabel.Visible = false
+ 		layoutTeam(self)
+ 		return
+ 	end
+@@ -1816,6 +1864,9 @@
+ 	kills.RichText = true
+ 	kills.ZIndex = 2
+ 	kills.Visible = false
++	local best = Widgets.label(refs.layer, "Best", FONT.Heading, TEXT.Body, COLOR.TextSecondary)
++	best.ZIndex = 2
++	best.Visible = false
+ 
+ 	local headerLabels: { [string]: TextLabel } = {}
+ 	for _, child in refs.header:GetChildren() do
+@@ -1918,6 +1969,9 @@
+ 		killsCount = UiMotion.CountUp.new(kills, killsText),
+ 		killsTotal = nil,
+ 		killsRun = false,
++		bestLabel = best,
++		bestSlot = newSlot(best),
++		bestHeard = true,
+ 		againSlot = newSlot(refs.again),
+ 		continueSlot = newSlot(refs.continue),
+ 		outcomeScale = outcomeScale,
+@@ -2084,6 +2138,14 @@
+ 		then COLOR.TextPrimary
+ 		else COLOR.AccentDim
+ 
++	local best = flags.best
++	if best then
++		self.bestLabel.Text = best.text
++		self.bestLabel.TextColor3 = if best.new then COLOR.AccentBright else COLOR.TextSecondary
++	end
++	-- Only a new one is heard, and nothing is on a poster that keeps still.
++	self.bestHeard = not (best and best.new and mode == "full")
++
+ 	self.waveText = refs.wave.Text
+ 	self.timeText = refs.time.Text
+ 	local verdictText = refs.verdict.Text
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/SpectateController.lua two/killer/tree/src/client/UI/SpectateController.lua
+--- ground2/src/client/UI/SpectateController.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/killer/tree/src/client/UI/SpectateController.lua	2026-12-28 05:57:01.147193370 +0000
+@@ -795,6 +795,19 @@
+ 	return state.watching and state.target ~= nil
+ end
+ 
++-- Where the watch card is while it is up, in reference px, for whoever has to keep off it on a phone.
++function SpectateController:getCardBox(): { left: number, right: number, bottom: number }?
++	if not gui.Enabled then
++		return nil
++	end
++	local middle = TouchLayout.now().width / 2
++	return {
++		left = middle - CARD_WIDTH / 2,
++		right = middle + CARD_WIDTH / 2,
++		bottom = card.Position.Y.Offset + card.Size.Y.Offset,
++	}
++end
++
+ --[[ The next frame after the cutscene lets go picks the watching state up
+      again from scratch, so a dead player is put back on a teammate without
+      anything here remembering who they were on before. ]]
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/SplashFoot.lua two/killer/tree/src/client/UI/SplashFoot.lua
+--- ground2/src/client/UI/SplashFoot.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/killer/tree/src/client/UI/SplashFoot.lua	2026-12-28 05:56:16.717788599 +0000
+@@ -32,10 +32,10 @@
+ local TipConfig = require(Shared.Config.TipConfig)
+ local UITheme = require(Shared.Config.UITheme)
+ 
+-local KeyCap = require(script.Parent.KeyCap)
+ local RoundBar = require(script.Parent.RoundBar)
+ local SafeArea = require(script.Parent.SafeArea)
+ local ScaleLayer = require(script.Parent.ScaleLayer)
++local TipLine = require(script.Parent.TipLine)
+ local UiMotion = require(script.Parent.UiMotion)
+ local Widgets = require(script.Parent.Widgets)
+ 
+@@ -253,16 +253,10 @@
+ end
+ 
+ function SplashFoot:_write(tip: TipConfig.Tip, mode: string): boolean
+-	local key = if tip.action and mode ~= "Touch" then KeyCap.words(tip.action, mode) else ""
+-	--[[ What is pushed in is called PRESS WHEEL on a cap. In a sentence that says press already it is
+-	     the MOUSE WHEEL: there is nothing round the word to say which wheel. ]]
+-	key = string.gsub(string.gsub(key, "^PRESS WHEEL$", "the MOUSE WHEEL"), "^PRESS ", "the ")
+-	local said = TipConfig.read(tip, mode, key)
++	local said = TipLine.read(tip, mode)
+ 	if not said then
+ 		return false
+ 	end
+-	-- A key may be one of the three signs RichText reads as its own.
+-	said = string.gsub(string.gsub(string.gsub(said, "&", "&amp;"), "<", "&lt;"), ">", "&gt;")
+ 	local ink = COLOR.AccentBright
+ 	self.tipLabel.Text = string.format(
+ 		'<font face="Oswald" color="rgb(%d,%d,%d)">%s</font>  %s',
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/TipLine.lua two/killer/tree/src/client/UI/TipLine.lua
+--- ground2/src/client/UI/TipLine.lua	1970-01-01 00:00:00.000000000 +0000
++++ two/killer/tree/src/client/UI/TipLine.lua	2026-12-28 05:56:44.516979626 +0000
+@@ -0,0 +1,63 @@
++--!strict
++--[[
++	TipLine: one of TipConfig's sentences as whoever is reading would read it.
++
++	Three places show them: the loading screen (UI/SplashFoot), the card a dead player reads
++	while they wait (UI/LessonController), and HOLD ON, between two servers (MainMenuController).
++	Each names the key a thing is on at this moment, and none knows what any verb ships on.
++]]
++
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local Registry = require(Shared.Util.Registry)
++local TipConfig = require(Shared.Config.TipConfig)
++local UITheme = require(Shared.Config.UITheme)
++
++local KeyCap = require(script.Parent.KeyCap)
++
++local INK = UITheme.Color.AccentBright
++
++local TipLine = {}
++
++-- TIP, in the orange of the loading screen's, for a label with RichText.
++TipLine.Word = string.format(
++	'<font color="rgb(%d,%d,%d)">%s</font>',
++	math.round(INK.R * 255),
++	math.round(INK.G * 255),
++	math.round(INK.B * 255),
++	TipConfig.Label
++)
++
++-- For a label with RichText, or nil when the tip is not for somebody playing with `scheme`.
++function TipLine.read(tip: TipConfig.Tip, scheme: string): string?
++	local key = if tip.action and scheme ~= "Touch" then KeyCap.words(tip.action, scheme) else ""
++	--[[ What is pushed in is called PRESS WHEEL on a cap. In a sentence that says press already it is
++	     the MOUSE WHEEL: there is nothing round the word to say which wheel. ]]
++	key = string.gsub(string.gsub(key, "^PRESS WHEEL$", "the MOUSE WHEEL"), "^PRESS ", "the ")
++	local said = TipConfig.read(tip, scheme, key)
++	if not said then
++		return nil
++	end
++	-- A key may be one of the three signs RichText reads as its own.
++	return (string.gsub(string.gsub(string.gsub(said, "&", "&amp;"), "<", "&lt;"), ">", "&gt;"))
++end
++
++--[[ One for the wait between two servers, or "" when there is to be none. Said in full at once: the
++     screen is up for as long as Roblox takes, and nothing on it moves. ]]
++function TipLine.forTheWay(): string
++	if not TipConfig.Enabled or not TipConfig.Waiting.HoldOn then
++		return ""
++	end
++	local input = Registry.find("InputController")
++	local scheme = if input and typeof(input.getScheme) == "function" then input:getScheme() else "Desktop"
++	for _, tip in TipConfig.order(Random.new(), #TipConfig.First, nil) do
++		local said = TipLine.read(tip, scheme)
++		if said then
++			return TipLine.Word .. "   " .. said
++		end
++	end
++	return ""
++end
++
++return TipLine
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/shared/Config/TipConfig.lua two/killer/tree/src/shared/Config/TipConfig.lua
+--- ground2/src/shared/Config/TipConfig.lua	2026-12-28 05:43:49.184482022 +0000
++++ two/killer/tree/src/shared/Config/TipConfig.lua	2026-12-28 05:56:03.313478485 +0000
+@@ -17,6 +17,12 @@
+ 	there with the word on the pad. A tip whose verb has no key on what is in the player's hands
+ 	is left out.
+ 
++	── WHO IT IS ABOUT, AND WHERE ──────────────────────────────────────────────
++	A dead player reads them too, over the shoulder of whoever they are watching (Waiting, and
++	UI/LessonController). `about` is the kind of zombie a tip is the answer to, or Own for one's own
++	rocket and one's own fire: whoever was got by it reads that one first. `mode` is the only mode
++	a tip is of any use in, and in a round of another one nobody waits with it.
++
+ 	── WHAT IS TRUE ────────────────────────────────────────────────────────────
+ 	`from` is where in the code the sentence is true. Nobody reads it but whoever changes that
+ 	place, or this one.
+@@ -34,11 +40,19 @@
+ TipConfig.Hold = 4 -- seconds one of them stands
+ TipConfig.Change = 0.4 -- of which going and coming, each
+ 
++--[[ For a dead player with somebody to watch: the first tip `After` seconds from their death, when
++     the death card has gone, and a new one every `Every`. Nine, because the longest has sixty
++     letters and there is a fight to look at meanwhile. Enabled = false: nobody reads anything.
++     HoldOn: one tip under MOVING YOU TO ANOTHER SERVER. ]]
++TipConfig.Waiting = table.freeze({ Enabled = true, After = 3, Every = 9, HoldOn = true })
++
+ export type Tip = {
+ 	id: string,
+ 	say: string,
+ 	action: string?,
+ 	touch: string?,
++	about: string?,
++	mode: string?,
+ 	from: string,
+ }
+ 
+@@ -53,6 +67,7 @@
+ 	{
+ 		id = "head",
+ 		say = "Aim for the head. It hurts them much more.",
++		about = "Common",
+ 		from = "GameConfig.HitRegionMultipliers",
+ 	},
+ 	{
+@@ -110,33 +125,51 @@
+ 		from = "Specials/Hunter, Specials/Jockey, MeleeService",
+ 	},
+ 	{
++		id = "hunter",
++		say = "A Hunter growls before it jumps. Stay close to a friend.",
++		about = "Hunter",
++		from = "Specials/Hunter: CROUCH_TIME, ISOLATION_BIAS",
++	},
++	{
++		id = "jockey",
++		say = "A Jockey steers you away. Walk against it until help comes.",
++		about = "Jockey",
++		from = "Specials/Jockey: the ride is a tug of war",
++	},
++	{
+ 		id = "charger",
+ 		say = "A Charger roars, then runs. Step aside at the last moment.",
++		about = "Charger",
+ 		from = "Specials/Charger: WindUp, and in Charge it still turns a little",
+ 	},
+ 	{
+ 		id = "boomer",
+ 		say = "Shoot a Boomer from far away. Up close it bursts on you.",
++		about = "Boomer",
+ 		from = "Specials/Boomer: BURST_RADIUS",
+ 	},
+ 	{
+ 		id = "spitter",
+ 		say = "Get out of a Spitter's green acid. Do not stand still.",
++		about = "Spitter",
+ 		from = "Specials/Spitter: the longer in it, the more it hurts",
+ 	},
+ 	{
+ 		id = "tongue",
+ 		say = "A Tongue grabs from far away. A wall between you stops it.",
++		about = "Tongue",
+ 		from = "Specials/Tongue: needs line of sight and keeps needing it",
+ 	},
+ 	{
+ 		id = "witch",
+ 		say = "Hear crying? That is a Witch. Stay away and do not shoot.",
++		about = "Witch",
+ 		from = "Specials/Witch: NEAR, SHOT",
+ 	},
+ 	{
+ 		id = "tank",
+ 		say = "Fire hurts a Tank badly. Save a Molotov for him.",
++		about = "Tank",
+ 		from = "InfectedConfig: Tank.burnDamagePerSecond",
+ 	},
+ 	{
+@@ -145,6 +178,24 @@
+ 		from = "Specials/Tank: EXPOSED_MULTIPLIER",
+ 	},
+ 	{
++		id = "metallic",
++		say = "The Metallic charges in a straight line. Step to the side.",
++		about = "Metallic",
++		from = "Specials/Metallic: Charge",
++	},
++	{
++		id = "bacteria",
++		say = "The Bacteria Monster grows where you stand. Keep moving.",
++		about = "BacteriaMonster",
++		from = "Specials/BacteriaMonster: a colony under whoever shot it",
++	},
++	{
++		id = "own",
++		say = "Your own rockets, bombs and fire hurt you, too. Keep away.",
++		about = "Own",
++		from = "DamageService: a player's own blast and fire",
++	},
++	{
+ 		id = "pipe",
+ 		say = "Zombies run after a pipe bomb. Throw it away from you.",
+ 		from = "ProjectileService: PIPE_LURE_RADIUS",
+@@ -153,21 +204,25 @@
+ 	{
+ 		id = "campaign",
+ 		say = "Campaign: follow the orange. It shows you where to go next.",
++		mode = "Campaign",
+ 		from = "CampaignConfig.Guide.Brief: the mark, and in the Backrooms the cable",
+ 	},
+ 	{
+ 		id = "circle",
+ 		say = "Campaign: stand in the white circle together. It is faster.",
++		mode = "Campaign",
+ 		from = "CampaignConfig.crewRate",
+ 	},
+ 	{
+ 		id = "loot",
+ 		say = "Classic: every map has a locked loot room. Find a way in.",
++		mode = "Classic",
+ 		from = "PuzzleConfig.Puzzles, one for each map",
+ 	},
+ 	{
+ 		id = "everyman",
+ 		say = "EVERY MAN FOR THEMSELVES: other players can shoot you.",
++		mode = "EveryMan",
+ 		from = "EveryManConfig.hitDamage",
+ 	},
+ 	{
+@@ -242,6 +297,37 @@
+ 	return out
+ end
+ 
++--[[ What there is to read about what killed somebody: `kind` is one of Enums.Infected, or Own. ]]
++function TipConfig.about(kind: string?): Tip?
++	if kind then
++		for _, list in { FIRST, REST } do
++			for _, tip in list do
++				if tip.about == kind then
++					return tip
++				end
++			end
++		end
++	end
++	return nil
++end
++
++--[[ All that is of use to somebody dead in a round of `mode`, in the order they read it: the answer
++     to what got them, then the rest mixed. What is to be done with living hands comes after what
++     is only to be known. ]]
++function TipConfig.waiting(random: Random, kind: string?, mode: string): { Tip }
++	local answer = TipConfig.about(kind)
++	local known: { Tip }, done: { Tip } = {}, {}
++	for _, tip in TipConfig.order(random, #FIRST, nil) do
++		if tip ~= answer and (tip.mode == nil or tip.mode == mode) then
++			table.insert(if tip.action then done else known, tip)
++		end
++	end
++	local out: { Tip } = if answer then { answer } else {}
++	table.move(known, 1, #known, #out + 1, out)
++	table.move(done, 1, #done, #out + 1, out)
++	return out
++end
++
+ --[[ A tip as somebody playing with `scheme` (InputController.Scheme) reads it, or nil for one
+      that is not for them. `key` is what its verb is on there, "" for nothing. ]]
+ function TipConfig.read(tip: Tip, scheme: string, key: string): string?
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/shared/Config/UITheme.lua two/killer/tree/src/shared/Config/UITheme.lua
+--- ground2/src/shared/Config/UITheme.lua	2026-12-28 05:43:49.275116149 +0000
++++ two/killer/tree/src/shared/Config/UITheme.lua	2026-12-28 05:57:39.190979120 +0000
+@@ -541,11 +541,7 @@
+ 	-- The kicker, headings, tags, subtitles, STARRING, dossier lines.
+ 	Credit = Font.new("rbxasset://fonts/families/RobotoCondensed.json", Enum.FontWeight.Regular),
+ 	-- Map blurbs.
+-	Quote = Font.new(
+-		"rbxasset://fonts/families/RobotoCondensed.json",
+-		Enum.FontWeight.Regular,
+-		Enum.FontStyle.Italic
+-	),
++	Quote = Font.new("rbxasset://fonts/families/RobotoCondensed.json", Enum.FontWeight.Regular, Enum.FontStyle.Italic),
+ 	-- Stamps, card numbers, file-tab keycaps.
+ 	Typed = Font.fromEnum(Enum.Font.SpecialElite),
+ })
+@@ -1616,6 +1612,20 @@
+ 	CompactNameWidth = 0.40,
+ 	CompactButtonHeight = 56,
+ 	CompactDockX = 0.58,
++
++	--[[ YOUR BEST under what was reached, or NEW BEST (UI/BestLine). `Best = false` takes both away.
++	     BestAt is its beat, after REACHED and TIME have slid in. ]]
++	Best = true,
++	BestAt = 0.95,
++})
++
++--[[
++	The death card. NameKiller has it say what got the player (UI/KilledBy); false, it is YOU ARE
++	DEAD for everybody. Within is how many seconds the death and the word who did it may lie apart.
++]]
++UITheme.Death = table.freeze({
++	NameKiller = true,
++	Within = 1,
+ })
+ 
+ --[[
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/killer_best.luau two/killer/tree/tests/rig/scenes/killer_best.luau
+--- ground2/tests/rig/scenes/killer_best.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/killer/tree/tests/rig/scenes/killer_best.luau	2026-12-28 06:00:34.510989542 +0000
+@@ -0,0 +1,267 @@
++--[[
++	killer_best: YOUR BEST and NEW BEST on the results poster, on every screen: where each is said, where nothing is,
++	that the line runs into nothing beside it, and the one stamp a new one is heard with.
++]]
++
++menu()
++round({ wave = 9, mates = 2 })
++
++local Workspace = game:GetService("Workspace")
++local GA = Attributes.Game
++local career = Registry.find("ProgressionController")
++local menuOf = Registry.find("MainMenuController")
++local UiSound = require(moduleAt("client/UI/UiSound"))
++local STAMP = require(moduleAt("shared/Config/AudioConfig")).UI.Stamp
++local stamps = 0
++do
++	local play = UiSound.play
++	UiSound.play = function(cue, ...)
++		stamps += if cue == STAMP then 1 else 0
++		return play(cue, ...)
++	end
++end
++
++local function lifetime(row)
++	hear("ProgressionSynced", {
++		xp = 100,
++		level = 9,
++		into = 10,
++		cost = 200,
++		scrip = 5,
++		passTier = 1,
++		degraded = row.degraded == true,
++		quests = {},
++		weekly = {},
++		login = { day = 1, streak = 1, pending = false, dollars = 0, scrip = 0 },
++		day = 20000,
++		week = 2850,
++		lifetime = row,
++	})
++	run(0.1)
++end
++
++local function score(state: string, kills: number)
++	return {
++		kills = kills,
++		revives = 1,
++		headshots = 4,
++		downs = 1,
++		deaths = 1,
++		shots = 60,
++		hits = 40,
++		damageTaken = 220,
++		damageDealt = 5000,
++		alive = state == "Healthy",
++		state = state,
++	}
++end
++
++local function results(changes)
++	local payload = {
++		outcome = "TeamWipe",
++		waveReached = 9,
++		elapsed = 640,
++		scores = {
++			[me.Name] = score("Dead", 87),
++			NightOwl_77 = score("Dead", 64),
++			BrickLayer = score("Incapacitated", 41),
++		},
++		extracted = {},
++		extraction = false,
++	}
++	for name, value in changes or {} do
++		payload[name] = value
++	end
++	stamps = 0
++	-- From a round to its poster, whatever the one before left.
++	Workspace:SetAttribute(GA.RoundState, "InProgress")
++	hear("RoundStateChanged", { state = "InProgress", payload = {} })
++	run(0.5)
++	Workspace:SetAttribute(GA.RoundState, payload.outcome)
++	hear("RoundEnded", payload)
++	hear("RoundPayout", { total = 1240, kills = 640, bonus = 600, balance = 13640 })
++end
++
++local function find(name: string)
++	for _, object in playerGui:GetDescendants() do
++		if object.Name == name and object:IsA("TextLabel") and object:FindFirstAncestor("Results") then
++			return object
++		end
++	end
++	return nil
++end
++
++-- Every word on the poster beside every other: nothing over anything.
++local function clean(tag: string, about)
++	local gui = about:FindFirstAncestorWhichIsA("ScreenGui")
++	for _, each in spills(gui) do
++		if each.object == about then
++			expect(false, "%s: '%s' runs over its box: %.0f in %.0f", tag, about.Text, each.wide, each.room)
++		end
++	end
++	local mine
++	local others = {}
++	for _, each in words(gui) do
++		if each.set and each.rect then
++			local box = each.item.box
++			local ax, ay = each.object.TextXAlignment.Name, each.object.TextYAlignment.Name
++			local x = box.inX
++				+ (box.inW - each.set.width)
++					* (if ax == "Left" then 0 elseif ax == "Right" then 1 else 0.5)
++			local y = box.inY
++				+ (box.inH - each.set.height)
++					* (if ay == "Top" then 0 elseif ay == "Bottom" then 1 else 0.5)
++			local rect = { x, y, x + each.set.width, y + each.set.height, each.object }
++			if each.object == about then
++				mine = rect
++			else
++				table.insert(others, rect)
++			end
++		end
++	end
++	expect(mine ~= nil, "%s: the line is on the glass", tag)
++	for _, other in if mine then others else {} do
++		local wide = math.min(mine[3], other[3]) - math.max(mine[1], other[1])
++		local high = math.min(mine[4], other[4]) - math.max(mine[2], other[2])
++		expect(
++			not (wide > 1 and high > 3),
++			"%s: '%s' lies on '%s' by %.0f x %.0f",
++			tag,
++			about.Text,
++			other[5].Text,
++			wide,
++			high
++		)
++	end
++end
++
++local function shown(object): boolean
++	return object ~= nil and object.Visible and object.TextTransparency < 0.5
++end
++
++--[[ `want` is "new", "old" or nil. ]]
++local function look(tag: string, want: string?, words_: string?)
++	local best, wave = find("Best"), find("Wave")
++	local compact = menuOf and wave.TextScaled
++	if want == nil then
++		expect(not shown(best), "%s: no line about a best (%s)", tag, if best then best.Text else "none")
++		expect(not string.find(wave.Text, "BEST"), "%s: nor in what was reached (%s)", tag, wave.Text)
++	elseif compact then
++		expect(not shown(best), "%s: a phone has no line of its own for it", tag)
++		expect(
++			(string.find(wave.Text, "NEW BEST") ~= nil) == (want == "new"),
++			"%s: %s in what was reached (%s)",
++			tag,
++			want,
++			wave.Text
++		)
++		clean(tag, wave)
++	else
++		expect(shown(best) and best.Text == words_, "%s: it says %s (%s)", tag, words_ or "", best.Text)
++		clean(tag, best)
++	end
++	SHOT(string.gsub(tag, " ", "_"))
++end
++
++lifetime({ rounds = 12, bestWave = 11 })
++results()
++run(6)
++look("not beaten", "old", "YOUR BEST   WAVE 11")
++local plain = stamps
++
++lifetime({ rounds = 12, bestWave = 6 })
++results()
++run(6)
++look("beaten", "new", "NEW BEST   WAVE 9")
++expect(stamps == plain + 1, "one stamp more than without it (%d after %d)", stamps, plain)
++
++-- What the server has written down comes while the poster is up, and changes nothing on it.
++lifetime({ rounds = 13, bestWave = 9 })
++run(1)
++look("beaten and synced", "new", "NEW BEST   WAVE 9")
++
++-- A press shows everything at once, and nothing of it is heard.
++lifetime({ rounds = 12, bestWave = 6 })
++results()
++run(0.6)
++menuOf = Registry.find("MainMenuController")
++do
++	local w, h = ui.viewport()
++	if DEVICE.pad then
++		key(Enum.KeyCode.ButtonA)
++	else
++		input.down(w / 2, h * 0.7)
++		run(0.07)
++		input.up()
++	end
++end
++run(0.3)
++expect(stamps == 0, "a press past it is silent (%d)", stamps)
++look("skipped", "new", "NEW BEST   WAVE 9")
++
++results({ outcome = "Victory", waveReached = 15, extraction = true, extracted = { me.Name } })
++run(6)
++look("held out", "new", "NEW BEST   WAVE 15")
++
++lifetime({ rounds = 0, bestWave = 0 })
++results()
++run(6)
++look("first round", nil)
++
++lifetime({ rounds = 3, bestWave = 6, degraded = true })
++results()
++run(6)
++look("record not read", nil)
++
++lifetime({ rounds = 12, bestWave = 6 })
++results({ scores = { [me.Name] = score("Spectating", 0), NightOwl_77 = score("Dead", 64) } })
++run(6)
++look("only watched", nil)
++
++results({ waveReached = 0 })
++run(6)
++look("no wave", nil)
++
++-- What is no number is no best.
++for _, odd in { 0 / 0, math.huge, "x", -4 } do
++	lifetime({ rounds = 12, bestWave = odd })
++	results()
++	run(3)
++	look("odd record " .. string.gsub(tostring(odd), "%p", ""), nil)
++end
++
++Workspace:SetAttribute(GA.Mode, "Versus")
++lifetime({ rounds = 12, bestWave = 6, bestCampaignWave = 3 })
++results()
++run(6)
++look("versus", nil)
++
++Workspace:SetAttribute(GA.Mode, "Campaign")
++local campaign = { towersLit = 2, towersTotal = 3, wave = 17, escaped = {}, finaleWave = 0 }
++local alone = { [me.Name] = score("Dead", 87) }
++results({ campaign = campaign, scores = alone })
++run(6)
++look("campaign alone", "new", "NEW BEST   WAVE 17")
++lifetime({ rounds = 12, bestWave = 6, bestCampaignWave = 21 })
++results({ campaign = campaign, scores = alone })
++run(6)
++look("campaign not beaten", "old", "YOUR BEST   WAVE 21")
++-- Before that count was kept.
++lifetime({ rounds = 12, bestWave = 6 })
++results({ campaign = campaign, scores = alone })
++run(6)
++look("campaign no count", nil)
++lifetime({ rounds = 12, bestWave = 6, bestCampaignWave = 3 })
++results({ campaign = campaign })
++run(6)
++expect(
++	menuOf ~= nil and not shown(find("Best")),
++	"a team's Campaign has its own poster, and no line about a best"
++)
++SHOT("campaign_team")
++
++-- And after one of those the table has it again.
++Workspace:SetAttribute(GA.Mode, "Classic")
++results()
++run(6)
++look("classic again", "new", "NEW BEST   WAVE 9")
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/killer_death.luau two/killer/tree/tests/rig/scenes/killer_death.luau
+--- ground2/tests/rig/scenes/killer_death.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/killer/tree/tests/rig/scenes/killer_death.luau	2026-12-28 06:00:34.510989542 +0000
+@@ -0,0 +1,296 @@
++--[[
++	killer_death: what got you, on the death card, and the tips while you wait. Every kind there is as the killer, the
++	word before the death and after it, who is never named, the longest name; then the tip's place on every glass: not
++	over the watch card, the health bars or a button, and nothing written down as taught.
++]]
++
++menu()
++round({ wave = 6, mates = 3 })
++
++local Workspace = game:GetService("Workspace")
++local GA = Attributes.Game
++local Infected = require(moduleAt("shared/Config/InfectedConfig"))
++local TipConfig = require(moduleAt("shared/Config/TipConfig"))
++local spectate = Registry.find("SpectateController")
++local mates = game:GetService("Players"):GetPlayers()
++
++local function status(): string
++	local panel = playerGui.FL_Overlay:FindFirstChild("Status", true)
++	return if panel.Visible then panel.Title.Text else ""
++end
++
++local function feed(killer: string, weapon: string?, victim: string?)
++	hear(
++		"KillFeed",
++		{ killer = killer, victim = victim or me.Name, weaponId = weapon or "", headshot = false }
++	)
++end
++
++local function fall(deaths: number?)
++	me:SetAttribute(PA.Deaths, deaths or 1)
++	me:SetAttribute(PA.Health, 0)
++	me:SetAttribute(PA.State, "Dead")
++	me.Character:FindFirstChildOfClass("Humanoid").Health = 0
++end
++
++local function rise()
++	me:SetAttribute(PA.Eliminated, false)
++	me.Character:FindFirstChildOfClass("Humanoid").Health = 100
++	me:SetAttribute(PA.Health, 100)
++	me:SetAttribute(PA.State, "Healthy")
++	run(1.2)
++end
++
++-- ── what the card says ──────────────────────────────────────────────────────
++
++local function dies(killer: string, weapon: string?, want: string, before: boolean?)
++	if before then
++		feed(killer, weapon)
++		run(0.1)
++		fall()
++	else
++		fall()
++		run(0.1)
++		expect(status() == "YOU ARE DEAD", "until it is known: %s", status())
++		feed(killer, weapon)
++	end
++	run(0.2)
++	expect(status() == want, "%s (%s): %s", killer, weapon or "", status())
++	for _, each in spills(playerGui.FL_Overlay) do
++		expect(false, "'%s' runs over its box", each.text)
++	end
++	rise()
++end
++
++for kind, definition in Infected.Definitions do
++	local want = if kind == "Common"
++		then "A ZOMBIE GOT YOU"
++		else "A " .. string.upper(definition.displayName) .. " GOT YOU"
++	dies(kind, "", want, true)
++	dies(kind, "", want)
++	expect(TipConfig.about(kind) ~= nil, "there is a tip about %s", kind)
++end
++dies(me.Name, "M79", "YOUR OWN BLAST GOT YOU")
++dies(me.Name, "Molotov", "YOUR OWN FIRE GOT YOU")
++-- A friend, somebody who has left, a fall, and what is no name at all.
++dies("BrickLayer", "M4A1", "YOU ARE DEAD")
++dies("Nobody_Here", "M4A1", "YOU ARE DEAD")
++dies("", "", "YOU ARE DEAD")
++fall()
++hear("KillFeed", { killer = 7, victim = me.Name })
++hear("KillFeed", "Tank")
++hear("KillFeed", nil)
++feed("Tank", "", "BrickLayer")
++run(0.2)
++expect(status() == "YOU ARE DEAD", "somebody else's death is not this one: %s", status())
++rise()
++-- Out for the round says that, and a word from the death before is not used again.
++feed("Tank")
++run(2)
++fall(3)
++me:SetAttribute(PA.Eliminated, true)
++run(0.2)
++expect(status() == "OUT FOR THE ROUND", "the last death: %s", status())
++rise()
++feed("Tank")
++run(2)
++fall()
++run(0.1)
++expect(status() == "YOU ARE DEAD", "a word two seconds old is another death's: %s", status())
++rise()
++
++-- ── the tips ────────────────────────────────────────────────────────────────
++
++local card = playerGui.FL_Lesson:FindFirstChild("Tip", true)
++
++local function tip(): string
++	return if playerGui.FL_Lesson.Enabled and card.BackgroundTransparency < 0.5 then card.Why.Text else ""
++end
++
++local function isTip(text: string): boolean
++	for _, list in { TipConfig.First, TipConfig.Rest } do
++		for _, one in list do
++			if
++				one.say == text
++				or one.touch == text
++				or string.find(text, string.match(one.say, "%%s(.+)") or "\0", 1, true)
++			then
++				return true
++			end
++		end
++	end
++	return false
++end
++
++local function meets(a, b): (number, number)
++	return math.min(a[1] + a[3], b[1] + b[3]) - math.max(a[1], b[1]),
++		math.min(a[2] + a[4], b[2] + b[4]) - math.max(a[2], b[2])
++end
++
++-- The card beside everything that is written or pressed.
++local function clear(tag: string)
++	local x, y, w, h = absolute(card)
++	local mine = { x, y, w, h }
++	for _, screen in playerGui:GetChildren() do
++		if screen:IsA("ScreenGui") and screen.Enabled and screen.Name ~= "FL_Lesson" then
++			for _, list in { words(screen), buttons(screen) } do
++				for _, each in list do
++					local ox, oy, ow, oh = absolute(each.object)
++					local wide, high = meets(mine, { ox, oy, ow, oh })
++					if ow < DEVICE.w * 0.9 or oh < DEVICE.h * 0.5 then
++						expect(
++							not (wide > 1 and high > 1),
++							"%s: the tip lies on %s",
++							tag,
++							pathOf(each.object)
++						)
++					end
++				end
++			end
++		end
++	end
++	local watch = playerGui.FL_Spectate:FindFirstChild("Spectate", true)
++	expect(watch.Parent.Parent.Enabled, "%s: the watch card is up", tag)
++	local wx, wy, ww, wh = absolute(watch)
++	local wide, high = meets(mine, { wx, wy, ww, wh })
++	expect(not (wide > 0 and high > 0), "%s: the tip lies on the watch card", tag)
++	checkGlass(playerGui.FL_Lesson, tag)
++	for _, each in spills(playerGui.FL_Lesson) do
++		expect(
++			false,
++			"%s: '%s' runs over its box by %.0f, %.0f",
++			tag,
++			each.text,
++			each.wide - each.room,
++			each.high - each.tall
++		)
++	end
++	SHOT(string.gsub(tag, " ", "_"))
++end
++
++local sentBefore = #sent
++local function taught(): number
++	local count = 0
++	for index = sentBefore + 1, #sent do
++		count += if string.find(sent[index].name, "Setting") then 1 else 0
++	end
++	return count
++end
++
++for kind in Infected.Definitions do
++	fall()
++	feed(kind)
++	run(2.5)
++	expect(tip() == "", "%s: nothing while the death card is up (%s)", kind, tip())
++	run(1.6)
++	expect(spectate:hasTarget(), "%s: there is somebody to watch", kind)
++	expect(tip() == TipConfig.about(kind).say, "%s: the first tip is about it: %s", kind, tip())
++	expect(status() == "", "%s: and the death card has gone", kind)
++	clear("tip " .. kind)
++	rise()
++	expect(tip() == "", "%s: up again, and it is gone", kind)
++end
++expect(taught() == 0, "nothing was written down as taught (%d)", taught())
++
++-- One after the other for a whole wave: every nine seconds another, each a true one and in its place.
++fall()
++feed("Charger")
++run(4)
++local seen, names = {}, 0
++for _ = 1, 24 do
++	local text = tip()
++	expect(text ~= "" and isTip(text), "a tip is up: '%s'", text)
++	expect(
++		not string.find(text, "Campaign:") and not string.find(text, "EVERY MAN"),
++		"of this mode: %s",
++		text
++	)
++	if not seen[text] then
++		seen[text] = true
++		names += 1
++	end
++	run(0.1)
++	clear("round " .. names)
++	run(8.9)
++end
++expect(names >= 20, "not the same ones over and over (%d)", names)
++
++-- A finger on it puts them away until the next death, and the pad's arrows still turn to the next friend.
++if DEVICE.touch then
++	local x, y, w, h = absolute(card)
++	input.down(x + w / 2, y + h / 2)
++	run(0.07)
++	input.up()
++	run(1)
++	expect(tip() == "", "tapped away")
++	run(12)
++	expect(tip() == "", "and not back in this death (%s)", tip())
++	expect(taught() == 0, "and that is not written down either")
++end
++rise()
++
++-- Somebody brings them back while it stands: the card about that has the place.
++fall()
++feed("Hunter")
++run(4.2)
++expect(tip() ~= "", "a tip again after the next death")
++me:SetAttribute(PA.HelpedBy, mates[2].UserId)
++me:SetAttribute(PA.HelpEndsAt, Workspace:GetServerTimeNow() + 4)
++me:SetAttribute(PA.ReviveProgress, 0.2)
++run(0.6)
++if status() ~= "" then
++	expect(tip() == "", "being brought back: the tip has gone")
++end
++me:SetAttribute(PA.HelpedBy, 0)
++me:SetAttribute(PA.HelpEndsAt, 0)
++me:SetAttribute(PA.ReviveProgress, 0)
++
++-- Under the pause menu there is none.
++run(4)
++Registry.find("PauseController"):open()
++run(0.6)
++expect(tip() == "", "nothing over the pause menu")
++Registry.find("PauseController"):close()
++run(1.5)
++
++-- TIPS off in SETTINGS.
++Registry.find("LessonController"):setEnabled(false)
++run(0.6)
++expect(tip() == "", "TIPS off")
++run(10)
++expect(tip() == "", "and stays off")
++Registry.find("LessonController"):setEnabled(true)
++run(1)
++expect(tip() ~= "", "TIPS on again")
++
++-- Nobody left to watch: the round is over in a moment.
++for _, mate in mates do
++	if mate ~= me then
++		mate:SetAttribute(PA.State, "Dead")
++	end
++end
++run(1)
++expect(tip() == "", "nobody left to watch, and no tip")
++for _, mate in mates do
++	if mate ~= me then
++		mate:SetAttribute(PA.State, "Healthy")
++	end
++end
++rise()
++
++-- ── EVERY MAN FOR THEMSELVES ────────────────────────────────────────────────
++
++Workspace:SetAttribute(GA.Mode, "EveryMan")
++run(0.5)
++local other = mates[2]
++other.DisplayName = "WWWWWWWWWWWWWWWWWWWW"
++fall()
++feed(other.Name, "M4A1")
++run(0.3)
++expect(status() == "WWWWWWWWWWWWWWWWWWWW GOT YOU", "in EVERY MAN by name: %s", status())
++for _, each in spills(playerGui.FL_Overlay) do
++	expect(false, "'%s' runs over its box", each.text)
++end
++SHOT("everyman")
++run(12)
++expect(tip() == "", "and no tips there")

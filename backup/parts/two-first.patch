@@ -1,0 +1,1005 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/GoalBook.lua two/first/tree/src/client/UI/GoalBook.lua
+--- ground2/src/client/UI/GoalBook.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/first/tree/src/client/UI/GoalBook.lua	2026-12-28 05:56:32.985487757 +0000
+@@ -96,8 +96,15 @@
+ --[[ The ladders that are never the nearest mark, because a count over rounds
+      played is not a rate for them: the furthest wave is a wave reached and not a
+      thing done per round, and a week's orders are done once a week however many
+-     rounds are played in it. ]]
+-local UNRATED: { [string]: boolean } = table.freeze({ bestWave = true, weeklies = true })
++     rounds are played in it. EVERY MAN's own matches are not in the rounds played at
++     all, and a wave is over in a minute: neither says anything about the next round. ]]
++local UNRATED: { [string]: boolean } = table.freeze({
++	bestWave = true,
++	weeklies = true,
++	wavesSurvived = true,
++	rivalRounds = true,
++	rivalWins = true,
++})
+ local SEPARATOR = " · "
+ 
+ local GoalBook = {}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/TourController.lua two/first/tree/src/client/UI/TourController.lua
+--- ground2/src/client/UI/TourController.lua	2026-12-28 05:43:49.346138920 +0000
++++ two/first/tree/src/client/UI/TourController.lua	2026-12-28 06:00:18.714988603 +0000
+@@ -101,6 +101,7 @@
+ 	wanted = nil :: any,
+ 	offered = false, -- by itself, in this session
+ 	pay = nil :: number?, -- what a first round paid, until its card has been seen
++	first = nil :: number?, -- and how much of that was for being the first
+ 	owed = false, -- that first round paid nothing: the next one that does is the first
+ 	rest = nil :: any, -- where a round took somebody out of it
+ 	rounds = nil :: number?, -- finished rounds, as it was before this one
+@@ -330,7 +331,7 @@
+ 		spot:aim((ask("MenuNameplate", "spot")), nil, true)
+ 		spot:dress({
+ 			say = string.format(words.say, dollars(run.pay)),
+-			why = words.why,
++			why = if run.first then string.format(words.first, dollars(run.first)) else words.why,
+ 			go = if run.rest == STEPS[1].id then words.whole elseif run.rest then words.rest else words.go,
+ 			no = if run.rest then words.no else nil,
+ 		})
+@@ -780,7 +781,7 @@
+ 	if wanted then
+ 		state.wanted = nil
+ 		if wanted.kind == "Paid" then
+-			begin("Paid", { test = true, pay = 412 })
++			begin("Paid", { test = true, pay = 1012, first = 750 })
+ 		else
+ 			begin("Offer", { test = wanted.test, asked = not wanted.test })
+ 		end
+@@ -790,10 +791,11 @@
+ 			return
+ 		end
+ 		local rest = state.rest
+-		begin(
+-			"Paid",
+-			{ pay = state.pay, rest = if rest and not rest.test and pays() then rest.step else nil }
+-		)
++		begin("Paid", {
++			pay = state.pay,
++			first = state.first,
++			rest = if rest and not rest.test and pays() then rest.step else nil,
++		})
+ 	else
+ 		state.offered = true
+ 		begin("Offer", { own = true })
+@@ -866,6 +868,7 @@
+ 		trove:add(store.paid:connect(function(payload: any)
+ 			local total = if typeof(payload) == "table" then tonumber(payload.total) else nil
+ 			local any = total ~= nil and total > 0
++			state.first = if any then tonumber(payload.first) else state.first
+ 			if state.pay then
+ 				-- Straight from one round into the next: the card is about the last of them.
+ 				state.pay = if any then total else state.pay
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Economy/EconomyService.lua two/first/tree/src/server/Economy/EconomyService.lua
+--- ground2/src/server/Economy/EconomyService.lua	2026-12-28 05:43:49.035321601 +0000
++++ two/first/tree/src/server/Economy/EconomyService.lua	2026-12-28 05:58:44.513484017 +0000
+@@ -218,6 +218,21 @@
+ 	end
+ 	local rivals = if Rivals.isOn() then Registry.find("EveryManService") else nil
+ 	local entry = tallyFor(player)
++	--[[ The first round they have ever finished. Whether it is one is what the lifetime record says, and
++	     that counts this round only after this: LeaderboardService answers roundEnded as well, and is
++	     further down MODULES (init.server.lua). Nothing on the way there waits, so the money and the
++	     count go out in the same write. Not in EVERY MAN FOR THEMSELVES, which is not in that count,
++	     and not on a profile that could not be read, which says 0 of everybody. ]]
++	local first = 0
++	if
++		not rivals
++		and profiles
++		and profiles:isReady(player)
++		and not profiles:isDegraded(player)
++		and (profiles:getLifetime(player).rounds or 0) == 0
++	then
++		first = EconomyConfig.FirstMatchPay
++	end
+ 	local total = if rivals
+ 		then rivals:payFor(player) -- by place, and nothing for the stages: everybody who lives sees them
+ 		else (if won then EconomyConfig.VictoryBonus else EconomyConfig.DefeatBonus)
+@@ -232,12 +247,13 @@
+ 	     `night` is on the card by itself, and its Scrip is ProgressionService's to pay. ]]
+ 	local night = NightPay.of(player, won)
+ 	local extra = if won then NightPay.extra(night, EconomyConfig.VictoryBonus) else 0
+-	total += extra
++	total += extra + first
+ 	local missing = total - pay(player, total, "bonus")
+ 	if missing > 0 and extra > 0 then
+ 		-- What the round's ceiling took is not said to have been paid.
+ 		extra = math.max(extra - missing, 0)
+ 	end
++	first = math.max(first - missing, 0)
+ 
+ 	Remotes.Event.RoundPayout:FireClient(player, {
+ 		kills = entry.kills,
+@@ -251,6 +267,7 @@
+ 		total = earnedThisRound(entry),
+ 		balance = if profiles then profiles:getDollars(player) else 0,
+ 		night = if night then { hardness = night.hardness, extra = extra, scrip = night.scrip } else nil,
++		first = if first > 0 then first else nil,
+ 	})
+ 
+ 	--[[ Written out now rather than at the next autosave. A player who
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Economy/ProgressionService.lua two/first/tree/src/server/Economy/ProgressionService.lua
+--- ground2/src/server/Economy/ProgressionService.lua	2026-12-28 05:43:49.035662535 +0000
++++ two/first/tree/src/server/Economy/ProgressionService.lua	2026-12-28 05:56:32.986271761 +0000
+@@ -92,6 +92,7 @@
+ local WAVE_STAT = "wave"
+ local VICTORY_STAT = "victory"
+ local CLEAN_ESCAPE_STAT = "cleanEscape"
++local PLAYED_STAT = "played"
+ 
+ --[[ Everybody in a private server got there by a party, its code or the owner's
+      own link, so they are together whatever Roblox's friend list says. ]]
+@@ -503,6 +504,11 @@
+ 	if quest.stat == CLEAN_ESCAPE_STAT then
+ 		return if cleanEscape(player, row) then 1 else 0
+ 	end
++	--[[ Whoever gets here took part and did not walk out (onRoundEnded, settleEarly). A round that
++	     was over before its first wave is no match; EVERY MAN FOR THEMSELVES has none to reach. ]]
++	if quest.stat == PLAYED_STAT then
++		return if waveReached >= 1 or Rivals.isOn() then 1 else 0
++	end
+ 	return ProgressionConfig.statOf(row, quest.stat)
+ end
+ 
+@@ -639,12 +645,15 @@
+ 
+ 	local daily, day = profiles:getQuests(player)
+ 	local finished = settle(ProgressionConfig.questsForDay(day), daily, profiles.addQuestProgress)
+-	--[[ The first win of the day is an order everywhere but on the card, where it
+-	     is named rather than counted: "2 ORDERS COMPLETE" would hide it. ]]
+-	local first = table.find(finished, ProgressionConfig.FirstWin.id)
+-	if first then
+-		table.remove(finished, first)
+-		table.insert(bonuses, 1, { id = ProgressionConfig.FirstWin.id, xp = ProgressionConfig.FirstWin.xp })
++	--[[ The first match and the first win of the day are orders everywhere but on the
++	     card, where they are named rather than counted: "2 ORDERS COMPLETE" would hide
++	     them. The win is put in last, and so comes first. ]]
++	for _, named in { ProgressionConfig.FirstMatch, ProgressionConfig.FirstWin } do
++		local at = table.find(finished, named.id)
++		if at then
++			table.remove(finished, at)
++			table.insert(bonuses, 1, { id = named.id, xp = named.xp })
++		end
+ 	end
+ 
+ 	local weekly, week = profiles:getWeekly(player)
+@@ -661,10 +670,26 @@
+ 		if #finishedWeekly > 0 and allDone(weekOrders, (profiles:getWeekly(player))) then
+ 			kept.weeklies = 1
+ 		end
+-		--[[ Versus sets no bests: half of it is played as the infected, and the
++		--[[ EVERY MAN FOR THEMSELVES leaves its own two counts and nothing else: the boards and
++		     the bests are about surviving together. LeaderboardService never hears of it, so
++		     they are kept here, where whoever ran out of lives early comes by as well.
++
++		     Versus sets no bests: half of it is played as the infected, and the
+ 		     other half against people. The best round is the number on this very
+ 		     card, orders and all, so the card and the record always agree. ]]
+-		if Attributes.get(Workspace, GA.Mode, GameModeConfig.DefaultMode) ~= GameModeConfig.Modes.Versus then
++		local mode = Attributes.get(Workspace, GA.Mode, GameModeConfig.DefaultMode)
++		if Rivals.isOn() then
++			kept.rivalRounds = 1
++			kept.rivalWins = if victory then 1 else 0
++		elseif mode ~= GameModeConfig.Modes.Versus then
++			local book = Registry.find("StatsService")
++			if book and typeof(book.stayOf) == "function" then
++				kept.wavesSurvived, kept.longestRound = book:stayOf(player, victory)
++			end
++			local round = Registry.find("RoundService")
++			if mode == GameModeConfig.Modes.Campaign and round then
++				kept.bestCampaignWave = round:getCampaignWave()
++			end
+ 			kept.bestRevives = ProgressionConfig.statOf(row, "revives")
+ 			kept.bestRound = xpEarned
+ 			kept.fastestEscape = escapeSeconds(player)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Round/RoundService.lua two/first/tree/src/server/Round/RoundService.lua
+--- ground2/src/server/Round/RoundService.lua	2026-12-28 05:43:49.039082033 +0000
++++ two/first/tree/src/server/Round/RoundService.lua	2026-12-28 05:56:53.485610021 +0000
+@@ -1801,6 +1801,8 @@
+ 	end
+ 	local victory = outcome == Enums.RoundState.Victory
+ 	local elapsed = self:getElapsed()
++	-- Kept for whoever asks once the round is over, when getElapsed says 0 (StatsService.stayOf).
++	self.lasted = elapsed
+ 	local rivalsVerdict = nil
+ 	if rivals then
+ 		local ok, answer = pcall(rivals.resolve, rivals, elapsed)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Round/StatsService.lua two/first/tree/src/server/Round/StatsService.lua
+--- ground2/src/server/Round/StatsService.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/first/tree/src/server/Round/StatsService.lua	2026-12-28 06:00:18.674988600 +0000
+@@ -79,9 +79,30 @@
+      back while the same round is still being played, so a lost signal costs
+      them nothing they had already earned. Whoever walked out on purpose keeps
+      nothing here. ]]
+-type Held = { row: { [string]: number }, weapons: { [string]: number }? }
++type Held = {
++	row: { [string]: number },
++	weapons: { [string]: number }?,
++	stay: Stay?,
++	had: { number }, -- the waves and seconds that came to
++}
+ local away: { [number]: Held } = {}
+ 
++--[[
++	How long each player has been in this round, for the service record: `from` is the
++	wave they had their first body in, by the count of waves fought, and `at` what the
++	round's own clock said then. Both can be below 0 for somebody who came back from a
++	dropped connection: what they had lived through before is taken off.
++
++	`waves` and `seconds` are there from the moment they are out for the round, and are
++	what it came to. Until then it goes on.
++
++	`fought` is every wave that has begun, which in Campaign is more than the WaveIndex
++	says, and `broken` whether the last of them is over and the break after it is on.
++]]
++type Stay = { from: number, at: number, waves: number?, seconds: number? }
++local stays: { [Player]: Stay } = {}
++local fought, broken = 0, false
++
+ -- When each player was last pulled up from a ledge and it counted. See LEDGE_CREDIT_GAP.
+ local lastPull: { [Player]: number } = {}
+ 
+@@ -393,6 +414,21 @@
+ 	return if first and who ~= player then math.max(first, 2) else first
+ end
+ 
++--[[ The waves somebody has lived to the end of in this round, and the seconds they were in it, both up to
++     where they were out of it for good. The wave a team dies in is not one of them; the last one of a round
++     that was `won` is. For a round that has just ended, or, with `now`, for one that is still on. ]]
++function StatsService:stayOf(player: Player, won: boolean?, now: number?): (number, number)
++	local stay = stays[known(player)]
++	if not stay then
++		return 0, 0
++	end
++	local round = Registry.find("RoundService")
++	local clock = now or tonumber(round and round.lasted) or 0
++	local over = fought + (if broken or won then 1 else 0)
++	return stay.waves or math.max(over - stay.from, 0),
++		stay.seconds or math.max(math.floor(clock - stay.at), 0)
++end
++
+ --[[
+ 	Whether this player was in the round at all, which is not the same as being
+ 	in the server while it ran. Somebody who joins in the middle and never picks
+@@ -444,6 +480,8 @@
+ 	table.clear(weaponKills)
+ 	table.clear(since)
+ 	table.clear(away)
++	table.clear(stays)
++	fought, broken = 0, false
+ 	waveNow = 0
+ 	for _, player in Players:GetPlayers() do
+ 		recordFor(player)
+@@ -464,6 +502,12 @@
+ local function noteBody(player: Player)
+ 	if since[player] == nil and player.Parent then
+ 		since[player] = math.max(waveNow, 1)
++		--[[ Before the first wave it is the whole of the round, whatever its clock says: that one is put
++		     back once everybody has a body. In a break it is the next wave they are in for. ]]
++		local round = Registry.find("RoundService")
++		stays[player] = if fought == 0 or not round
++			then { from = 1, at = 0 }
++			else { from = fought + (if broken then 1 else 0), at = round:getElapsed() }
+ 	end
+ end
+ 
+@@ -566,6 +610,16 @@
+ 		if survivors.died then
+ 			serviceTrove:add(survivors.died:connect(function(player)
+ 				bump(player, "deaths", 1)
++				local stay = stays[player]
++				if
++					stay
++					and not stay.seconds
++					and round
++					and roundRunning()
++					and survivors:isEliminated(player)
++				then
++					stay.waves, stay.seconds = self:stayOf(player, false, round:getElapsed())
++				end
+ 			end))
+ 		end
+ 		if survivors.stateChanged then
+@@ -622,6 +676,7 @@
+ 	serviceTrove:connect(Remotes.Event.LeaveMatch.OnServerEvent, function(player: Player)
+ 		if roundRunning() then
+ 			since[known(player)] = nil
++			stays[known(player)] = nil
+ 			dirty = true
+ 		end
+ 	end)
+@@ -684,7 +739,8 @@
+ 		behind the WaveChanged it belongs to.
+ 	]]
+ 	if round and round.phaseChanged then
+-		serviceTrove:add(round.phaseChanged:connect(function()
++		serviceTrove:add(round.phaseChanged:connect(function(isBreak)
++			broken = isBreak == true
+ 			self:broadcast()
+ 		end))
+ 	end
+@@ -692,6 +748,8 @@
+ 	if round and round.waveChanged then
+ 		serviceTrove:add(round.waveChanged:connect(function(index)
+ 			waveNow = math.max(math.floor(tonumber(index) or 0), 1)
++			fought += 1
++			broken = false
+ 			if not survivors or typeof(survivors.getState) ~= "function" then
+ 				return
+ 			end
+@@ -747,6 +805,13 @@
+ 		--[[ In it, and never from the start again: an escape without going
+ 		     down and a fastest escape are both about the whole of it. ]]
+ 		since[player] = math.max(waveNow, 2)
++		if held.stay then
++			-- What they had lived through, and not the time they were gone. Out for the round is out.
++			local over = fought + (if broken then 1 else 0)
++			stays[player] = if held.stay.seconds
++				then held.stay
++				else { from = over - held.had[1], at = round:getElapsed() - held.had[2] }
++		end
+ 		dirty = true
+ 	end
+ 
+@@ -779,7 +844,12 @@
+ 			and roundRunning()
+ 			and player:GetAttribute(Attributes.Player.LeftMatch) ~= true
+ 		then
+-			away[player.UserId] = { row = stats[player], weapons = weaponKills[player] }
++			away[player.UserId] = {
++				row = stats[player],
++				weapons = weaponKills[player],
++				stay = stays[player],
++				had = { self:stayOf(player, false, round:getElapsed()) },
++			}
+ 			--[[ Roblox can add the Player somebody comes back as before it has
+ 			     taken the old one out. Then they are here already. ]]
+ 			for _, other in Players:GetPlayers() do
+@@ -791,6 +861,7 @@
+ 		stats[player] = nil
+ 		weaponKills[player] = nil
+ 		since[player] = nil
++		stays[player] = nil
+ 		lastPull[player] = nil
+ 	end)
+ 
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Survivors/InventoryService.lua two/first/tree/src/server/Survivors/InventoryService.lua
+--- ground2/src/server/Survivors/InventoryService.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/first/tree/src/server/Survivors/InventoryService.lua	2026-12-28 05:57:31.392974495 +0000
+@@ -44,6 +44,8 @@
+ local Trove = require(Shared.Util.Trove)
+ local WeaponConfig = require(Shared.Config.WeaponConfig)
+ 
++local NewcomerKit = require(script.Parent.NewcomerKit)
++
+ --[[ How long this weapon's reload takes, with the FIELD DRILL requisition
+      applied if the team bought one. The client predicts a reload against the
+      same function in WeaponController — see RequisitionConfig.reloadScale — so
+@@ -342,6 +344,8 @@
+ 	record.trove:connect(player.CharacterAdded, function()
+ 		self:_resetForSpawn(record)
+ 		self:giveStartingLoadout(player)
++		-- And something to heal with, in somebody's first rounds.
++		NewcomerKit.give(player)
+ 	end)
+ 
+ 	self:_publish(record)
+@@ -1581,6 +1585,7 @@
+ 	if maps and maps.mapChanged then
+ 		serviceTrove:add(maps.mapChanged:connect(sweepDrops))
+ 	end
++	NewcomerKit.start(serviceTrove)
+ 
+ 	serviceTrove:connect(Remotes.Event.SwitchSlot.OnServerEvent, function(player, slot)
+ 		local record = records[player]
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Survivors/NewcomerKit.lua two/first/tree/src/server/Survivors/NewcomerKit.lua
+--- ground2/src/server/Survivors/NewcomerKit.lua	1970-01-01 00:00:00.000000000 +0000
++++ two/first/tree/src/server/Survivors/NewcomerKit.lua	2026-12-28 05:57:31.346386885 +0000
+@@ -0,0 +1,147 @@
++--!nonstrict
++--[[
++	NewcomerKit — what somebody in their first rounds has with them beside their guns: a medkit and pain pills in
++	the very first, pills in the two after it (EconomyConfig.Newcomers).
++
++	Nobody spawns with anything to heal with, and where it lies is one of the things a first round teaches. A player
++	who dies before they have found a medkit has learned that the game is over, and not that there are medkits.
++
++	── WHO AND WHEN ────────────────────────────────────────────────────────────
++	Whoever has finished fewer rounds than there are rows, by their own lifetime record, once a round, with their
++	first body in it. Dying and coming back gives nothing, nor does dropping out of the server and back into the
++	round: it goes by UserId. In Classic and Campaign, where nobody plays against them.
++
++	A profile that is late counts as nothing known, and so does one that could not be read: it says 0 rounds of
++	everybody. The first of the two is made up for when it arrives, while the round is still being got ready for.
++	Later than that they are in the middle of a fight, and what is in their hands stays as it is.
++
++	A slot with something in it is left alone.
++
++	InventoryService asks this for every body it has armed, and starts it. It has no place in MODULES: with no
++	InventoryService there would be nothing to put a medkit in.
++]]
++
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local Workspace = game:GetService("Workspace")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local Attributes = require(Shared.Net.Attributes)
++local EconomyConfig = require(Shared.Config.EconomyConfig)
++local Enums = require(Shared.Enums)
++local GameModeConfig = require(Shared.Config.GameModeConfig)
++local Registry = require(Shared.Util.Registry)
++local Remotes = require(Shared.Net.Remotes)
++
++local GA = Attributes.Game
++local MODES = GameModeConfig.Modes
++
++local NewcomerKit = {}
++
++-- What a kit may be made of, where it goes, and its word for the notice.
++local THINGS: { [string]: { slot: string, word: string } } = table.freeze({
++	[Enums.HealthItem.Medkit] = { slot = Enums.Slot.Health, word = "A MEDKIT" },
++	[Enums.PillItem.PainPills] = { slot = Enums.Slot.Pills, word = "PILLS" },
++})
++
++-- Who has had theirs in this round, by UserId, and what is still to be said to whom.
++local given: { [number]: boolean } = {}
++local unsaid: { [Player]: string } = {}
++
++--[[ Said when the wait for everybody's READY is over: before that there is a card over the middle of the screen,
++     and in Campaign a film. To somebody who comes later, at once. ]]
++local function say()
++	for player, text in unsaid do
++		if player.Parent then
++			Remotes.Event.Notice:FireClient(player, { text = text, tone = "Good" })
++		end
++	end
++	table.clear(unsaid)
++end
++
++-- For a body that has just been given its guns.
++function NewcomerKit.give(player: Player)
++	local config = EconomyConfig.Newcomers
++	if not config.Enabled or given[player.UserId] then
++		return
++	end
++	local round = Registry.find("RoundService")
++	if not round or not round:isRunning() then
++		return
++	end
++	local mode = round:getMode()
++	if mode ~= MODES.Classic and mode ~= MODES.Campaign then
++		return
++	end
++	local profiles = Registry.find("ProfileService")
++	if not profiles or not profiles:isReady(player) or profiles:isDegraded(player) then
++		return
++	end
++	local kit = config.Kits[(profiles:getLifetime(player).rounds or 0) + 1]
++	if not kit then
++		return
++	end
++
++	given[player.UserId] = true
++	local inventory = Registry.find("InventoryService")
++	local words = {}
++	for _, itemId in kit do
++		local thing = THINGS[itemId]
++		if
++			thing
++			and not inventory:getItem(player, thing.slot)
++			and inventory:giveItem(player, thing.slot, itemId)
++		then
++			table.insert(words, thing.word)
++		end
++	end
++	if #words == 0 then
++		return
++	end
++	unsaid[player] = table.concat(words, " AND ") .. " TO START WITH"
++	if round:getState() == Enums.RoundState.InProgress then
++		say()
++	end
++end
++
++function NewcomerKit.start(trove: any)
++	local round = Registry.find("RoundService")
++	if round and round.roundEnded then
++		trove:add(round.roundEnded:connect(function()
++			table.clear(given)
++			table.clear(unsaid)
++		end))
++	end
++	trove:connect(Workspace:GetAttributeChangedSignal(GA.RoundState), function()
++		local state = Workspace:GetAttribute(GA.RoundState)
++		if state == Enums.RoundState.Lobby then
++			-- Everybody left, and the round went without an end.
++			table.clear(given)
++			table.clear(unsaid)
++		elseif state == Enums.RoundState.InProgress then
++			say()
++		end
++	end)
++	trove:connect(Workspace:GetAttributeChangedSignal(GA.ReadyHold), function()
++		if Workspace:GetAttribute(GA.ReadyHold) ~= true then
++			say()
++		end
++	end)
++
++	local profiles = Registry.find("ProfileService")
++	if profiles and profiles.loaded then
++		trove:add(profiles.loaded:connect(function(player: Player)
++			local survivors = Registry.find("SurvivorService")
++			if
++				round
++				and round:getState() == Enums.RoundState.Starting
++				and player.Character
++				and survivors
++				and survivors:isAlive(player)
++			then
++				NewcomerKit.give(player)
++			end
++		end))
++	end
++end
++
++return NewcomerKit
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/shared/Config/EconomyConfig.lua two/first/tree/src/shared/Config/EconomyConfig.lua
+--- ground2/src/shared/Config/EconomyConfig.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/first/tree/src/shared/Config/EconomyConfig.lua	2026-12-28 05:56:32.977499971 +0000
+@@ -112,6 +112,25 @@
+      that alone buys one of the two, and it is still no primary. ]]
+ EconomyConfig.TourPay = 500
+ 
++--[[ On top of what the round itself pays, for the first one somebody ever plays to its end, won or
++     lost. Once in a profile's life, and nothing for anybody who has rounds already. The $2,000 they
++     start on, the tour and a lost round come to about $3,000 together, and the cheapest primary is
++     $3,400: this is the difference, so that a first evening ends with a gun of one's own. 0 is off. ]]
++EconomyConfig.FirstMatchPay = 750
++
++--[[ What somebody in their first rounds spawns with beside their guns, once a round: a row for each
++     round, by how many they have finished. Classic and Campaign only, because in VERSUS and EVERY MAN
++     FOR THEMSELVES it would be against somebody. Three rounds, by when the pads and the crates are
++     known. Survivors/NewcomerKit gives it. ]]
++EconomyConfig.Newcomers = {
++	Enabled = true,
++	Kits = {
++		{ "Medkit", "PainPills" },
++		{ "PainPills" },
++		{ "PainPills" },
++	},
++}
++
+ --[[ The ceiling. Not a balance number — a storage one. DataStore values are
+      JSON and a number that has been corrupted or tampered into something
+      enormous should be clamped on the way in rather than written back out. ]]
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/shared/Config/LeaderboardConfig.lua two/first/tree/src/shared/Config/LeaderboardConfig.lua
+--- ground2/src/shared/Config/LeaderboardConfig.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/first/tree/src/shared/Config/LeaderboardConfig.lua	2026-12-28 05:56:32.977839325 +0000
+@@ -186,12 +186,19 @@
+ 	return {
+ 		rounds = 0,
+ 		victories = 0,
++		-- Waves lived to the end of, and the matches of EVERY MAN FOR THEMSELVES, which are in none of the totals above.
++		wavesSurvived = 0,
++		rivalRounds = 0,
++		rivalWins = 0,
+ 		kills = 0,
+ 		specialKills = 0,
+ 		bossKills = 0,
+ 		headshots = 0,
+ 		revives = 0,
+ 		bestWave = 0,
++		-- The same in Campaign, by the waves that were fought, and the longest anybody held out, in seconds.
++		bestCampaignWave = 0,
++		longestRound = 0,
+ 		-- Campaigns escaped: every one, and by map (RecordConfig.Campaigns).
+ 		campaignWins = 0,
+ 		escZombieville = 0,
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/shared/Config/ProgressionConfig.lua two/first/tree/src/shared/Config/ProgressionConfig.lua
+--- ground2/src/shared/Config/ProgressionConfig.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/first/tree/src/shared/Config/ProgressionConfig.lua	2026-12-28 05:56:32.971616871 +0000
+@@ -158,6 +158,7 @@
+ 
+ ProgressionConfig.Bonuses = table.freeze({
+ 	firstwin = table.freeze({ label = "FIRST WIN", short = "FIRST WIN" }),
++	firstmatch = table.freeze({ label = "FIRST MATCH", short = "1ST MATCH" }),
+ 	friend = table.freeze({ label = "WITH A FRIEND", short = "FRIEND" }),
+ 	wally = table.freeze({ label = "WALLY MADE IT", short = "WALLY" }),
+ 	together = table.freeze({ label = "NOBODY LEFT BEHIND", short = "ALL OUT" }),
+@@ -313,8 +314,8 @@
+ 	     CAREER says the whole sentence. ]]
+ 	card: string?,
+ 	cardWayOut: string?, -- and in the Backrooms' Campaign, whose light towers are lights
+-	--[[ Which field of StatsService's snapshot this counts. `wave`, `victory` and
+-	     `cleanEscape` are the three that do not come from there; see
++	--[[ Which field of StatsService's snapshot this counts. `wave`, `victory`,
++	     `cleanEscape` and `played` are the four that do not come from there; see
+ 	     ProgressionService. ]]
+ 	stat: string,
+ 	target: number,
+@@ -476,6 +477,28 @@
+ }) :: Quest
+ 
+ --[[
++	The first match of the day, won or lost: for whoever plays one round an evening and
++	does not win it, which is most people in their first week. Up every day beside the
++	first win, and an order for the same reasons. Played to its end, or to the end of one's
++	own lives in EVERY MAN FOR THEMSELVES; walking out of it pays nothing.
++
++	About a third of what a lost round of five waves gives, and a fifth of a level's Scrip:
++	enough to be seen on the card, and no reason to log in, die and leave.
++
++	With the switch off it is not up and nobody is paid for it. getQuest knows it all the
++	same, so that switching it back on in the middle of a day pays nobody twice.
++]]
++ProgressionConfig.FirstMatchEnabled = true
++ProgressionConfig.FirstMatch = table.freeze({
++	id = "firstmatch",
++	text = "First match of the day",
++	stat = "played",
++	target = 1,
++	xp = 150,
++	scrip = 5,
++}) :: Quest
++
++--[[
+ 	── THIS WEEK'S ORDERS ──────────────────────────────────────────────────────
+ 
+ 	The daily orders one step slower: three a week, the same three for everybody,
+@@ -808,10 +831,14 @@
+ 	return picked
+ end
+ 
+---[[ The day's three, and then the first win, which is up every day. Last, always:
+-     the in-round card draws the first DailyQuests of this list. ]]
++--[[ The day's three, and then the first match and the first win, which are up every
++     day. After the three, always: the in-round card draws the first DailyQuests of
++     this list. ]]
+ function ProgressionConfig.questsForDay(day: number): { Quest }
+ 	local picked = pick(ProgressionConfig.QuestPool, day, ProgressionConfig.DailyQuests)
++	if ProgressionConfig.FirstMatchEnabled then
++		table.insert(picked, ProgressionConfig.FirstMatch)
++	end
+ 	table.insert(picked, ProgressionConfig.FirstWin)
+ 	return picked
+ end
+@@ -834,6 +861,8 @@
+ function ProgressionConfig.getQuest(id: string): Quest?
+ 	if id == ProgressionConfig.FirstWin.id then
+ 		return ProgressionConfig.FirstWin
++	elseif id == ProgressionConfig.FirstMatch.id then
++		return ProgressionConfig.FirstMatch
+ 	end
+ 	return findQuest(ProgressionConfig.QuestPool, id)
+ end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/shared/Config/RecordConfig.lua two/first/tree/src/shared/Config/RecordConfig.lua
+--- ground2/src/shared/Config/RecordConfig.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/first/tree/src/shared/Config/RecordConfig.lua	2026-12-28 05:56:32.978152499 +0000
+@@ -189,6 +189,13 @@
+ 		rungs = table.freeze({ 1, 5, 10, 25, 50, 100, 250, 500, 1000 }),
+ 		first = "FIRST VICTORY",
+ 	}),
++	-- Waves lived to the end of, in Classic and Campaign. The one a team dies in is not one of them.
++	table.freeze({
++		stat = "wavesSurvived",
++		caption = "WAVES SURVIVED",
++		unit = "WAVES",
++		rungs = table.freeze({ 10, 50, 100, 250, 500, 1000, 2500 }),
++	}),
+ 	table.freeze({
+ 		stat = "kills",
+ 		caption = "INFECTED PUT DOWN",
+@@ -239,6 +246,22 @@
+ 		rungs = table.freeze({ 1, 4, 12, 26, 52 }),
+ 		first = "FIRST WEEK",
+ 	}),
++	--[[ EVERY MAN FOR THEMSELVES by itself: it is no round survived together, so it is in
++	     none of the counts above and on no board. ]]
++	table.freeze({
++		stat = "rivalRounds",
++		caption = "EVERY MAN MATCHES",
++		unit = "EVERY MAN MATCHES",
++		rungs = table.freeze({ 1, 5, 10, 25, 50 }),
++		first = "FIRST EVERY MAN MATCH",
++	}),
++	table.freeze({
++		stat = "rivalWins",
++		caption = "EVERY MAN WINS",
++		unit = "EVERY MAN WINS",
++		rungs = table.freeze({ 1, 5, 10, 25, 50 }),
++		first = "FIRST EVERY MAN WIN",
++	}),
+ 	--[[ The eight kinds of weapon, each with the same six rungs. Written out
+ 	     rather than built in a loop, because audit.py reads this file as text. ]]
+ 	table.freeze({
+@@ -301,6 +324,7 @@
+ 	"escBackrooms",
+ 	"weeklies",
+ 	"victories",
++	"rivalWins",
+ 	"bossKills",
+ 	"revives",
+ 	"specialKills",
+@@ -314,6 +338,8 @@
+ 	"pistolKills",
+ 	"meleeKills",
+ 	"kills",
++	"wavesSurvived",
++	"rivalRounds",
+ 	"rounds",
+ 	"bestWave",
+ })
+@@ -507,7 +533,9 @@
+ RecordConfig.Bests = table.freeze({
+ 	table.freeze({ stat = "fastestEscape", caption = "FASTEST ESCAPE", short = "%s ESCAPE", least = true }),
+ 	table.freeze({ stat = "bestWave", caption = "FURTHEST WAVE", short = "WAVE %s", onLadder = true }),
++	table.freeze({ stat = "bestCampaignWave", caption = "FURTHEST CAMPAIGN WAVE", short = "WAVE %s" }),
+ 	table.freeze({ stat = "bestRound", caption = "BEST ROUND", short = "%s" }),
++	table.freeze({ stat = "longestRound", caption = "LONGEST SURVIVED", short = "%s SURVIVED" }),
+ 	table.freeze({ stat = "bestRevives", caption = "MOST REVIVES IN A ROUND", short = "%s REVIVES" }),
+ } :: { Best })
+ 
+@@ -518,7 +546,7 @@
+ 	if v <= 0 then
+ 		return ""
+ 	end
+-	if stat == "fastestEscape" then
++	if stat == "fastestEscape" or stat == "longestRound" then
+ 		if v >= 3600 then
+ 			return string.format("%d:%02d:%02d", v // 3600, v % 3600 // 60, v % 60)
+ 		end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/shared/Config/TourConfig.lua two/first/tree/src/shared/Config/TourConfig.lua
+--- ground2/src/shared/Config/TourConfig.lua	2026-12-28 05:43:49.357498656 +0000
++++ two/first/tree/src/shared/Config/TourConfig.lua	2026-12-28 05:58:44.525456923 +0000
+@@ -271,6 +271,8 @@
+ TourConfig.Paid = table.freeze({
+ 	say = "YOU GOT PAID %s",
+ 	why = "SPEND IT, OR SAVE FOR A BIG ONE.",
++	-- When some of it was for the first match there has been (EconomyConfig.FirstMatchPay).
++	first = "%s FOR YOUR FIRST MATCH. SPEND IT, OR SAVE IT.",
+ 	go = "GOT IT",
+ 	-- For somebody a round took out of the middle of the tour, or before they had begun it.
+ 	rest = "SHOW ME THE REST",
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/shared/Net/Remotes.lua two/first/tree/src/shared/Net/Remotes.lua
+--- ground2/src/shared/Net/Remotes.lua	2026-12-28 05:47:07.058281846 +0000
++++ two/first/tree/src/shared/Net/Remotes.lua	2026-12-28 05:58:44.517532795 +0000
+@@ -312,7 +312,9 @@
+ 	     pays on MEDIUM, and is in the sums beside it already: { hardness = a HardnessConfig id, extra = Dollars
+ 	     (XP in ProgressionAwarded), scrip = Scrip }. `extra` is under 0 for a win on EASY, and 0 with a loss, on
+ 	     MEDIUM and for whoever was dead or came too late. Absent in VERSUS and EVERY MAN FOR THEMSELVES. ]]
+-	"RoundPayout", -- {kills, bonus, waves, total, balance, night?}
++	--[[ `first` is what was for the first match of their life (EconomyConfig.FirstMatchPay), in the bonus already;
++	     absent in every one after it. ]]
++	"RoundPayout", -- {kills, bonus, waves, total, balance, night?, first?}
+ 
+ 	-- ── Progression, quests and the pass ────────────────────────────────────
+ 	--[[ Level, Scrip and the two worn rewards ride Attributes.Player, because
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenarios/first_match.luau two/first/tree/tests/rig/scenarios/first_match.luau
+--- ground2/tests/rig/scenarios/first_match.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/first/tree/tests/rig/scenarios/first_match.luau	2026-12-28 05:58:45.754618903 +0000
+@@ -0,0 +1,223 @@
++--[[
++	first_match — the first match pays, once in a life and never to somebody who has rounds; the first one of a day
++	pays a little, won or lost; and the fuller book counts what it says.
++
++	Everything through the whole server, with the profiles looked at as they lie in the store: the $750 and the round
++	they are for go out in the same write, whichever of them is looked at.
++]]
++
++local STORE = "FL_Profiles_v1"
++local NEW = { "wavesSurvived", "longestRound", "bestCampaignWave", "rivalRounds", "rivalWins" }
++
++return {
++	seconds = 6000,
++	run = function(S)
++		local clock = S.G.core.S
++		local GA = S.lib("Net/Attributes").Game
++		local Economy, Progression = S.lib("Config/EconomyConfig"), S.lib("Config/ProgressionConfig")
++		local Boards = S.lib("Config/LeaderboardConfig")
++		local checks = S.use("checks")
++		local FIRST = Economy.FirstMatchPay
++		local BASE, WAVE = Economy.DefeatBonus, Economy.WaveBonus
++		S.expect(FIRST == 750, "the first match pays %s", tostring(FIRST))
++
++		local function profiles(): any
++			return S.service("ProfileService")
++		end
++		local function stored(c: any): any
++			return S.E.peek(STORE, "player_" .. c.userId) or {}
++		end
++		local function book(c: any): any
++			return profiles():getLifetime(c.player)
++		end
++		local function ready(c: any, seconds: number?)
++			S.till(function()
++				return profiles():isReady(c.player)
++			end, seconds or 30, c.name .. " has a profile")
++			S.wait(1)
++		end
++
++		-- What each of them was told of a round's end, and every state their profile was in in the store.
++		local pays, cards, torn = {}, {}, {}
++		local function listen(c: any)
++			c.on("RoundPayout", function(payload)
++				pays[c.name] = payload
++			end)
++			c.on("ProgressionAwarded", function(payload)
++				if payload.kind == "Round" then
++					cards[c.name] = payload
++				end
++			end)
++		end
++		local function bonus(c: any, id: string): number?
++			for _, each in cards[c.name] and cards[c.name].bonuses or {} do
++				if each.id == id then
++					return each.xp
++				end
++			end
++			return nil
++		end
++
++		-- A round up to its `wave`th wave, and then the team is gone.
++		local function play(options: any, wave: number, outcome: string, during: (() -> ())?)
++			table.clear(pays)
++			table.clear(cards)
++			local clients = S.round(options)
++			local stop = checks.help(clients)
++			for _, c in clients do
++				c.fight({ home = c.root().Position, sway = 1 })
++			end
++			S.ready(clients)
++			S.till(function()
++				return S.attr(GA.RoundState) == "InProgress" and (S.attr(GA.WaveIndex) or 0) >= wave
++			end, 700, "wave " .. wave)
++			if during then
++				during()
++			end
++			S.wait(5)
++			local before = {}
++			for _, c in clients do
++				before[c.name] = profiles():getDollars(c.player)
++			end
++			S.service("RoundService"):endRound(outcome)
++			-- Every frame of the seconds in which it is written down.
++			for _ = 1, 60 do
++				S.wait(0)
++				for _, c in clients do
++					local row = stored(c)
++					local money = (row.dollars or 0) >= before[c.name] + FIRST
++					if money and ((row.lifetime or {}).rounds or 0) == 0 and pays[c.name] and pays[c.name].first then
++						torn[c.name] = true
++					end
++				end
++			end
++			S.wait(2)
++			stop()
++			for _, c in clients do
++				if not c.gone then
++					c.rest()
++				end
++			end
++			return clients
++		end
++
++		local function same(options: any, clients: { any }): any
++			options.clients = clients
++			return options
++		end
++
++		-- ── a new player, one with rounds, one of 80a's without the new counters, and one who walks out ──
++		local old = Boards.blankLifetime()
++		for _, key in NEW do
++			old[key] = nil
++		end
++		old.rounds, old.kills, old.bestWave = 7, 900, 6
++		S.E.poke(STORE, "player_7001", { version = 1, dollars = 5000, lifetime = old, tourPaid = true })
++		local ana = S.join("Ana")
++		local ben = S.join("Ben", { userId = 7001 })
++		local cat = S.join("Cat")
++		for _, c in { ana, ben, cat } do
++			ready(c)
++			listen(c)
++		end
++		for _, key in NEW do
++			S.expect(book(ben)[key] == 0, "an 80a profile says %s for %s", tostring(book(ben)[key]), key)
++		end
++		S.expect(book(ben).rounds == 7 and book(ben).bestWave == 6, "an 80a profile lost something")
++
++		play(same({ map = "Clinton", difficulty = "Medium" }, { ana, ben, cat }), 3, "TeamWipe", function()
++			cat.fire("LeaveMatch")
++		end)
++		S.expect(pays.Ana and pays.Ana.first == FIRST, "Ana's first match paid %s", tostring(pays.Ana and pays.Ana.first))
++		S.expect(pays.Ana.bonus == BASE + 3 * WAVE + FIRST, "her bonus is %s", tostring(pays.Ana.bonus))
++		S.expect(bonus(ana, "firstmatch") == Progression.FirstMatch.xp, "no FIRST MATCH on her card")
++		S.expect(#cards.Ana.quests == 0 or not table.find(cards.Ana.quests, "firstmatch"), "it is counted as an order too")
++		S.expect(pays.Ben and pays.Ben.first == nil and pays.Ben.bonus == BASE + 3 * WAVE, "Ben has rounds and got %s", tostring(pays.Ben and pays.Ben.bonus))
++		S.expect(bonus(ben, "firstmatch") ~= nil, "Ben has no FIRST MATCH of the day")
++		S.expect(pays.Cat == nil and cards.Cat == nil and book(cat).rounds == 0, "Cat walked out and was paid")
++		S.expect(book(ana).rounds == 1 and stored(ana).lifetime.rounds == 1, "Ana's round is not in the store")
++		S.expect(stored(ana).dollars == profiles():getDollars(ana.player), "nor her money")
++		S.expect(book(ana).wavesSurvived == 2, "Ana died in wave 3 and has lived through %d", book(ana).wavesSurvived)
++		S.expect(math.abs(book(ana).longestRound - S.service("RoundService").lasted) < 1, "and was in it %d s of %.1f", book(ana).longestRound, S.service("RoundService").lasted)
++		S.expect(book(ana).bestCampaignWave == 0 and book(ana).rivalRounds == 0, "Classic counted as something else")
++		S.expect(profiles():getQuests(ana.player).firstmatch == 1, "the day's first match is not written down")
++
++		-- The second one the same day pays neither; Cat's first whole one pays both.
++		play(same({ map = "Clinton", difficulty = "Medium" }, { ana, ben, cat }), 1, "Victory")
++		S.expect(pays.Ana.first == nil and pays.Ana.bonus == Economy.VictoryBonus + WAVE, "the second match paid %s", tostring(pays.Ana.bonus))
++		S.expect(bonus(ana, "firstmatch") == nil and bonus(ana, "firstwin") ~= nil, "the second match of the day is a first one")
++		S.expect(pays.Cat.first == FIRST and bonus(cat, "firstmatch") ~= nil and bonus(cat, "firstwin") ~= nil, "Cat's first whole match paid %s", tostring(pays.Cat.first))
++		S.expect(cards.Cat.bonuses[1].id == "firstwin" and cards.Cat.bonuses[2].id == "firstmatch", "the win is not said first")
++		S.expect(book(ana).wavesSurvived == 3, "a won first wave is lived through: %d", book(ana).wavesSurvived)
++
++		-- The next day: the little one again, and never the big one.
++		clock.epoch += 86400
++		play(same({ map = "Clinton", difficulty = "Medium" }, { ana, cat }), 1, "TeamWipe")
++		S.expect(pays.Ana.first == nil and pays.Cat.first == nil, "the $750 came twice")
++		S.expect(bonus(ana, "firstmatch") ~= nil and bonus(cat, "firstmatch") ~= nil, "no first match on the next day")
++
++		-- ── EVERY MAN FOR THEMSELVES: two counts of its own, and nothing else in the book ──
++		local dan = S.join("Dan")
++		ready(dan)
++		listen(dan)
++		clock.epoch += 86400
++		local before = table.clone(book(ana))
++		local calls = #S.E.dataCalls
++		play(same({ mode = "EveryMan", map = "Clinton" }, { ana, cat, dan }), 1, "Victory")
++		S.expect(pays.Dan and pays.Dan.first == nil, "EVERY MAN paid a first match")
++		S.expect(bonus(dan, "firstmatch") ~= nil, "and none of the day")
++		S.expect(book(ana).rivalRounds == 1 and book(dan).rivalRounds == 1, "the matches are not counted")
++		local after = table.clone(book(ana))
++		after.rivalRounds, after.rivalWins = 0, 0
++		for key, value in before do
++			S.expect(after[key] == value, "EVERY MAN moved %s from %d to %s", key, value, tostring(after[key]))
++		end
++		for index = calls + 1, #S.E.dataCalls do
++			local call = S.E.dataCalls[index]
++			S.expect(string.find(call.store, "^" .. Boards.StorePrefix .. "_v") == nil or call.call ~= "SetAsync", "a board heard of it: %s", call.store)
++		end
++		-- And Dan's first round with a team is still his first.
++		play(same({ map = "Clinton", difficulty = "Medium" }, { dan, ana }), 1, "TeamWipe")
++		S.expect(pays.Dan.first == FIRST and book(dan).rounds == 1, "after EVERY MAN his first match paid %s", tostring(pays.Dan.first))
++
++		for name in torn do
++			S.expect(false, "%s's money was in the store without the round it is for", name)
++		end
++
++		-- ── on another server it is still paid, and a match of two halves pays it once ──
++		for _, c in { ben, cat, dan } do
++			S.leave(c)
++		end
++		S.restart()
++		clock.epoch += 86400
++		local eve, fox, gus
++		ana, eve, fox, gus = S.join("Ana"), S.join("Eve"), S.join("Fox"), S.join("Gus")
++		for _, c in { ana, eve, fox, gus } do
++			ready(c)
++			listen(c)
++		end
++		S.expect(book(ana).rounds == 4, "Ana has %d rounds on the next server", book(ana).rounds)
++		local halves = 0
++		eve.on("RoundPayout", function(payload)
++			halves += if payload.first then 1 else 0
++		end)
++		local all = same({ mode = "Versus", map = "Clinton" }, { ana, eve, fox, gus })
++		S.round(all)
++		local versus, round = S.service("VersusService"), S.service("RoundService")
++		for half = 1, 2 do
++			S.till(function()
++				return round:isRunning() and versus:getHalf() == half
++			end, 120, "half " .. half)
++			S.ready(all.clients)
++			S.till(function()
++				return round:getWaveIndex() >= 1 and S.attr(GA.RoundState) == "InProgress"
++			end, 200, "the first wave of half " .. half)
++			S.wait(3)
++			round:endRound("TeamWipe")
++			S.wait(2)
++			S.expect(pays.Ana and pays.Ana.first == nil, "Ana was paid a first match again")
++		end
++		S.expect(halves == 1, "a match of two halves paid the first one %d times", halves)
++		S.expect(book(eve).wavesSurvived == 0 and book(eve).longestRound == 0, "VERSUS is in the waves survived")
++	end,
++}

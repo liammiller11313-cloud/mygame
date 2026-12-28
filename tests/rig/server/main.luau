@@ -37,6 +37,20 @@ local function part(name: string)
 	assert(f, message)
 	return f()
 end
+-- The scenario first: it can want a server of another kind (`config = { studio = true }`).
+local source = readfile(file)
+assert(source, "no such scenario: " .. file)
+local chunk, message = loadchunk(source, "=" .. string.match(file, "[^/]+$") :: string)
+assert(chunk, message)
+local plan = chunk()
+if plan.config then
+	for name, value in plan.config do
+		if config[name] == nil then
+			config[name] = value
+		end
+	end
+end
+
 local G = part("engine")(core, rig, config)
 local maps = part("maps")(core)
 local K = part("client")(core, G)
@@ -117,7 +131,13 @@ E.onWarn = function(text: string)
 		end
 	end
 end
+-- What the game printed last: the test switches (FL_DebugTest, FL_DebugEvent) answer in no other way.
+local printed: { { at: number, text: string } } = {}
 E.onPrint = function(text: string)
+	table.insert(printed, { at = S.now, text = text })
+	if #printed > 400 then
+		table.remove(printed, 1)
+	end
 	if loud then
 		print("  " .. text)
 	end
@@ -144,6 +164,18 @@ end
 local X = {}
 X.E, X.G, X.config, X.K, X.puzzles = G.X, G, config, K, Z
 X.game = nil
+--[[ The last line the game printed since `from` (seconds) that has `text` in it, or nil. ]]
+function X.printed(text: string, from: number?): string?
+	for i = #printed, 1, -1 do
+		if printed[i].at < (from or 0) then
+			return nil
+		end
+		if string.find(printed[i].text, text, 1, true) then
+			return printed[i].text
+		end
+	end
+	return nil
+end
 
 function X.expect(ok: any, format: string, ...): boolean
 	checks += 1
@@ -348,26 +380,13 @@ end
 
 -- ── the run ─────────────────────────────────────────────────────────────────
 
-local source = readfile(file)
-assert(source, "no such scenario: " .. file)
-local chunk, message = loadchunk(source, "=" .. string.match(file, "[^/]+$") :: string)
-assert(chunk, message)
-local plan = chunk()
-local limit = config.seconds or plan.seconds or 300
-if plan.config then
-	for name, value in plan.config do
-		if config[name] == nil then
-			config[name] = value
-		end
-	end
-end
-
 --[[ Seconds of processor time of this process: the machine is shared, so the clock on the wall says little. ]]
 local function cpu(): number
 	local fields =
 		string.split(string.match(readfile("/proc/self/stat") :: string, "%) (.*)$") :: string, " ")
 	return (tonumber(fields[12]) + tonumber(fields[13])) / 100
 end
+local limit = config.seconds or plan.seconds or 300
 if plan.before then
 	plan.before(X)
 end
