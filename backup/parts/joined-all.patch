@@ -9533,8 +9533,52 @@ index 1c05333..9e1bc4b 100644
  		badge = badge,
  		primary = primary,
  		secondary = secondary,
+diff --git a/src/client/UI/LobbyClock.lua b/src/client/UI/LobbyClock.lua
+index b5fcfba..9d26741 100644
+--- a/src/client/UI/LobbyClock.lua
++++ b/src/client/UI/LobbyClock.lua
+@@ -161,6 +161,17 @@ local function chipTop(): number
+ 	return math.max(TOP_MARGIN, SafeArea.read().titleSafeY)
+ end
+ 
++--[[ How far right of the middle it hangs: nowhere but on a phone held upright, where Roblox's own buttons reach
++     over the middle and lay on the number. ]]
++local BESIDE_BUTTONS = 8
++local function chipShift(): number
++	local camera = Workspace.CurrentCamera
++	local width = if camera then camera.ViewportSize.X / ScaleLayer.getFactor() else 0
++	local most = (width - CHIP_WIDTH) / 2 - TOP_MARGIN
++	local need = SafeArea.read().left + BESIDE_BUTTONS - (width - CHIP_WIDTH) / 2
++	return math.ceil(math.clamp(need, 0, math.max(most, 0)))
++end
++
+ --[[ Built on first use rather than at boot. A player who never opens the menu —
+      one dropped straight into a round in progress — never pays for this. ]]
+ local function build()
+@@ -186,7 +197,7 @@ local function build()
+ 
+ 	local frame = Widgets.frame(root, "Chip", COLOR.Panel, 0.12)
+ 	frame.AnchorPoint = Vector2.new(0.5, 0)
+-	frame.Position = UDim2.new(0.5, 0, 0, chipTop())
++	frame.Position = UDim2.new(0.5, chipShift(), 0, chipTop())
+ 	frame.Size = UDim2.fromOffset(CHIP_WIDTH, CHIP_HEIGHT)
+ 	local stroke = Widgets.stroke(frame, COLOR.Border, LAYOUT.BorderThickness)
+ 
+@@ -218,9 +229,9 @@ local function build()
+ 	     whenever SafeArea says the screen moved: a resize, a new camera, or
+ 	     the camera's first real size arriving after this was built. ]]
+ 	insetConnection = SafeArea.changed:connect(function()
+-		local top = chipTop()
+-		if chip and chip.Position.Y.Offset ~= top then
+-			chip.Position = UDim2.new(0.5, 0, 0, top)
++		local top, shift = chipTop(), chipShift()
++		if chip and (chip.Position.Y.Offset ~= top or chip.Position.X.Offset ~= shift) then
++			chip.Position = UDim2.new(0.5, shift, 0, top)
+ 		end
+ 	end)
+ end
 diff --git a/src/client/UI/MainMenuController.lua b/src/client/UI/MainMenuController.lua
-index 76e0f20..13c0085 100644
+index 76e0f20..c49036c 100644
 --- a/src/client/UI/MainMenuController.lua
 +++ b/src/client/UI/MainMenuController.lua
 @@ -405,6 +405,8 @@ local state = {
@@ -9584,7 +9628,32 @@ index 76e0f20..13c0085 100644
  	refreshEntries()
  	-- And PLAY, which says so when somebody else has picked.
  	MainMenuController:refreshPlayLine(inviteFrom)
-@@ -1533,6 +1546,8 @@ local function showResults(payload: any)
+@@ -1492,9 +1505,15 @@ local function showResults(payload: any)
+ 		tracked = tracked,
+ 	})
+ 	resultTime.Text = string.format("TIME SURVIVED   %s", clockText(elapsed))
++	-- And the infected of VERSUS theirs: a half the survivors lost is one they won.
++	local side = require(script.Parent.SidePoster).write(payload, {
++		outcome = resultOutcome,
++		verdict = resultVerdict,
++		time = resultTime,
++	}, waveReached, waveCount, clockText(elapsed))
+ 	-- For applyPayout, which says how hard it was behind it. Never between two halves, nor against others.
+ 	state.outcome, state.verdict = resultOutcome.Text, resultVerdict.Text
+-	state.survived = survived and not everyman
++	state.survived = survived and not everyman and side == nil
+ 
+ 	--[[
+ 		The payout, if it has arrived.
+@@ -1527,12 +1546,14 @@ local function showResults(payload: any)
+ 		times, rather than on the frame the poster appears.
+ 	]]
+ 	state.reveal:play(payload, {
+-		victory = if everyman then won else survived,
+-		wipe = not survived,
++		victory = if everyman then won elseif side ~= nil then side else survived,
++		wipe = if side ~= nil then not side else not survived,
+ 		extracted = extracted,
  		halfTime = state.halfTime,
  		-- No badges for a team where there is none.
  		versus = everyman ~= nil or Attributes.get(Workspace, GA.Mode, "") == MODES.Versus,
@@ -9593,7 +9662,7 @@ index 76e0f20..13c0085 100644
  	})
  
  	--[[ Where this poster goes when its clock runs out, and how long that
-@@ -1654,6 +1669,8 @@ function MainMenuController:close()
+@@ -1654,6 +1675,8 @@ function MainMenuController:close()
  		state.results = false
  		confetti:clear()
  		state.reveal:clear()
@@ -9602,7 +9671,7 @@ index 76e0f20..13c0085 100644
  	end
  	state.open = false
  	--[[ The chip outlives the menu's own ScreenGui by design — it draws above the
-@@ -1671,6 +1688,12 @@ function MainMenuController:close()
+@@ -1671,6 +1694,12 @@ function MainMenuController:close()
  	if typing then
  		typing:ReleaseFocus()
  	end
@@ -9615,7 +9684,7 @@ index 76e0f20..13c0085 100644
  	--[[ And the PLAY panel, and whatever the row at the foot has up. Left up,
  	     they cover the round the menu has just made way for: LOADOUTS and four
  	     others stayed over a player's own body while the controls under them
-@@ -1742,6 +1765,20 @@ function MainMenuController:refreshPlayLine(invitedBy: string?)
+@@ -1742,6 +1771,20 @@ function MainMenuController:refreshPlayLine(invitedBy: string?)
  		elseif invited then "PLAY · INVITE"
  		elseif friend ~= "" then "PLAY · " .. friend .. " IS IN"
  		else "PLAY"
@@ -9636,7 +9705,7 @@ index 76e0f20..13c0085 100644
  	if playLine.Text == line and label.Text == word then
  		return
  	end
-@@ -1929,6 +1966,7 @@ local function requestMode(mode: string)
+@@ -1929,6 +1972,7 @@ local function requestMode(mode: string)
  		return
  	end
  	state.lastRequestAt = now
@@ -9644,7 +9713,7 @@ index 76e0f20..13c0085 100644
  	state.pending = mode
  	state.pendingUntil = os.clock() + MENU.PENDING_TIMEOUT
  	setMessage("")
-@@ -1977,6 +2015,27 @@ local function playAgain()
+@@ -1977,6 +2021,27 @@ local function playAgain()
  	requestMode(mode)
  end
  
@@ -9672,7 +9741,7 @@ index 76e0f20..13c0085 100644
  -- ── round state ─────────────────────────────────────────────────────────────
  
  local function onRoundState(newState: string)
-@@ -2102,7 +2161,10 @@ local function update(dt: number)
+@@ -2102,7 +2167,10 @@ local function update(dt: number)
  	     be up with the menu shut. ]]
  	if now >= state.chipCheckAt then
  		state.chipCheckAt = now + MENU.CHIP_POLL
@@ -9684,7 +9753,7 @@ index 76e0f20..13c0085 100644
  	end
  
  	if not (state.open or state.results) then
-@@ -2134,6 +2196,12 @@ local function update(dt: number)
+@@ -2134,6 +2202,12 @@ local function update(dt: number)
  			callController("MenuTonight", "step", dt, level)
  			callController("MenuParty", "step", level, state.intro:isPlaying())
  			state.cards:step(dt, level)
@@ -9697,7 +9766,16 @@ index 76e0f20..13c0085 100644
  		end
  
  		if state.pending ~= "" and now >= state.pendingUntil then
-@@ -2400,8 +2468,16 @@ local function buildPlay()
+@@ -2163,7 +2237,7 @@ local function update(dt: number)
+ 			-- Right under the money, on a poster where everything else is the team's.
+ 			if state.reveal:isTeam() and payoutShown then
+ 				-- That poster has no second line under the money. On a phone the outcome alone says it.
+-				local night = if state.reveal:isCompact() then "" else state.nightPaid
++				local night = if state.reveal:isShort() then "" else state.nightPaid
+ 				resultReturn.Text = "YOURS · "
+ 					.. (if night ~= "" then night .. " · " else "")
+ 					.. resultReturn.Text
+@@ -2400,8 +2474,16 @@ local function buildPlay()
  		     party, a friend's code, a server picked by hand, are three buttons on
  		     that page (see buildModes), so two presses is a round. ]]
  		state.playFeel:release()
@@ -9715,7 +9793,7 @@ index 76e0f20..13c0085 100644
  end
  
  --[[
-@@ -2690,7 +2766,21 @@ local NAV_ENTRIES = {
+@@ -2690,7 +2772,21 @@ local NAV_ENTRIES = {
  		line = "GLOBAL  ALL-TIME  TOP 100",
  		controller = "LeaderboardController",
  	},
@@ -9738,7 +9816,7 @@ index 76e0f20..13c0085 100644
  	{
  		id = "Settings",
  		title = "SETTINGS",
-@@ -2831,7 +2921,7 @@ local function buildNav()
+@@ -2831,7 +2927,7 @@ local function buildNav()
  		     Made before MenuFeel takes the cell over, so it rides the cell's
  		     face with the rest of what the cell draws. ]]
  		local pip, word = nil, 0
@@ -9747,7 +9825,7 @@ index 76e0f20..13c0085 100644
  			pip = Widgets.frame(holder, "Pip", COLOR.Accent, 0)
  			local TextService = game:GetService("TextService")
  			local ok, bounds = pcall(
-@@ -2857,6 +2947,15 @@ local function buildNav()
+@@ -2857,6 +2953,15 @@ local function buildNav()
  					mine.Visible = inventory:hasNews()
  				end))
  			end
@@ -9763,7 +9841,7 @@ index 76e0f20..13c0085 100644
  		elseif definition.id == "Gunsmith" then
  			--[[ And GUNSMITH's: a gun has reached a level and something on the bench is
  			     there that was not before. Gone once it has been looked at there. ]]
-@@ -3000,6 +3099,22 @@ local function buildTeleport()
+@@ -3000,6 +3105,22 @@ local function buildTeleport()
  	line.TextXAlignment = Enum.TextXAlignment.Center
  	line.ZIndex = 4
  	line.Text = "MOVING YOU TO ANOTHER SERVER"
@@ -9786,7 +9864,7 @@ index 76e0f20..13c0085 100644
  end
  
  --[[ One scoreboard row. Built hidden and unplaced: where it sits, how wide its
-@@ -3339,6 +3454,17 @@ local function layoutColumns(referenceHeight: number, referenceWidth: number)
+@@ -3339,6 +3460,17 @@ local function layoutColumns(referenceHeight: number, referenceWidth: number)
  		end
  	end
  
@@ -9804,7 +9882,7 @@ index 76e0f20..13c0085 100644
  	--[[
  		THE MODE PAGE: the heading row at the top of the same band, and the cards
  		under it, side by side down to one gap above the nav row.
-@@ -3522,6 +3648,18 @@ local function layoutColumns(referenceHeight: number, referenceWidth: number)
+@@ -3522,6 +3654,18 @@ local function layoutColumns(referenceHeight: number, referenceWidth: number)
  	callController("MenuTonight", "layout", referenceHeight, referenceWidth, topBar, navTop, compact)
  	local tonight = Registry.find("MenuTonight")
  	local sheetLeft = if tonight then tonight:getLeft() else (1 - MENU.COLUMN_X) * referenceWidth
@@ -9823,6 +9901,36 @@ index 76e0f20..13c0085 100644
  	-- The party's row, in the room that is left between the title's line and PLAY.
  	callController(
  		"MenuParty",
+@@ -3548,7 +3692,12 @@ local function layoutColumns(referenceHeight: number, referenceWidth: number)
+ 	     WAVE line printed over the verdict and the third row of names ran under
+ 	     PLAY AGAIN. See UI/ResultsReveal. ]]
+ 	if state.reveal then
++		local wasCompact = state.reveal:isCompact()
+ 		state.reveal:layout(referenceHeight, referenceWidth)
++		if state.results and wasCompact ~= state.reveal:isCompact() then
++			-- Turned under the poster: what the money's lines say, and the word, are the other plan's.
++			applyPayout(payoutShown)
++		end
+ 	end
+ 	--[[ The smallest type on both screens goes up a size on a phone, where Tiny is
+ 	     nine real pixels: the version, and the scoreboard's column heads, which
+@@ -3928,6 +4077,16 @@ function MainMenuController:start()
+ 		end
+ 	end)
+ 
++	-- How a VERSUS match ended, which the server says right after its last half: the captions are under the poster.
++	trove:connect(Remotes.Event.Subtitle.OnClientEvent, function(payload: any)
++		local words = if typeof(payload) == "table"
++			then require(script.Parent.SidePoster).match(payload.match)
++			else nil
++		if words and state.results and not state.halfTime then
++			state.reveal:setReached(words)
++		end
++	end)
++
+ 	--[[
+ 		The server sending everybody home after a wipe.
+ 
 diff --git a/src/client/UI/MenuFeel.lua b/src/client/UI/MenuFeel.lua
 index c069b52..683575e 100644
 --- a/src/client/UI/MenuFeel.lua
@@ -12318,7 +12426,7 @@ index a3c6403..abfe6e8 100644
  			out = false
  			local picker = Registry.find("LoadoutController")
 diff --git a/src/client/UI/ResultsReveal.lua b/src/client/UI/ResultsReveal.lua
-index 32bd21a..04bbbb4 100644
+index 32bd21a..1ecfec4 100644
 --- a/src/client/UI/ResultsReveal.lua
 +++ b/src/client/UI/ResultsReveal.lua
 @@ -54,6 +54,10 @@
@@ -12359,7 +12467,40 @@ index 32bd21a..04bbbb4 100644
  
  --[[ The height, in reference pixels, under which the phone's poster is used.
       Higher than the menu's own COMPACT_HEIGHT: the rows here start half way
-@@ -258,6 +272,9 @@ local COMPACT_DROPS = "damageTaken"
+@@ -250,6 +264,32 @@ local COMPACT = table.freeze({
+ 	ClockWidth = 0.28,
+ })
+ 
++--[[
++	A tall screen that is not wide: a phone held upright (460 reference pixels across), half a tablet's window (647).
++	The poster is the large one there, with its words cut down to the width: HELD THE LINE ran off the glass, the
++	money lay on the kills and every badge on a name. So it starts higher, the facts follow the rule instead of
++	hanging from a fraction of the screen, and the money has a line of its own under them.
++]]
++local NARROW = table.freeze({
++	Below = 860,
++	TitleTop = 104,
++	TitleSize = 70,
++	TitleRoom = 0.8,
++	-- From the rule to the kills, and from the facts to the money.
++	KillsGap = 10,
++	MoneyGap = 4,
++	-- What the money and the two lines under it need over the names.
++	BreakdownRoom = 30,
++	NameWidth = 0.46,
++	-- Under this there is room for two of the numbers beside a name, and for no badge.
++	SlimBelow = 560,
++	SlimNameWidth = 0.52,
++	ButtonWidth = 0.56,
++	-- The middle of the award card, over the buttons.
++	AwardUp = 74,
++})
++local SLIM_DROPS = "headshots"
++
+ --[[ The column that goes on a phone. Four numbers do not fit beside a name at
+      that width, and of the four this is the one nobody reads first. ]]
+ local COMPACT_DROPS = "damageTaken"
+@@ -258,6 +298,9 @@ local COMPACT_DROPS = "damageTaken"
       each of them, so the join reads as a pause rather than as a third fact. ]]
  local FACTS_JOIN = "   ·   "
  
@@ -12369,7 +12510,7 @@ index 32bd21a..04bbbb4 100644
  -- The skull before the most kills, how far from the number, and how much a row's number grows.
  local SKULL = 15
  local SKULL_GAP = 6
-@@ -636,6 +653,8 @@ export type Flags = {
+@@ -636,6 +679,8 @@ export type Flags = {
  	extracted: boolean,
  	halfTime: boolean,
  	versus: boolean,
@@ -12378,7 +12519,17 @@ index 32bd21a..04bbbb4 100644
  }
  
  local NO_FLAGS: Flags = table.freeze({
-@@ -713,6 +732,17 @@ type State = {
+@@ -691,6 +736,9 @@ type State = {
+ 	refs: Refs,
+ 	trove: Trove.Trove,
+ 	compact: boolean,
++	-- Tall and not wide (NARROW), and how far down the facts start then.
++	narrow: boolean,
++	factsTop: number,
+ 	-- How wide and tall the screen is, in reference pixels.
+ 	width: number,
+ 	height: number,
+@@ -713,6 +761,17 @@ type State = {
  	killsCount: UiMotion.CountUp,
  	killsTotal: number?,
  	killsRun: boolean,
@@ -12396,7 +12547,15 @@ index 32bd21a..04bbbb4 100644
  	againSlot: Slot,
  	continueSlot: Slot,
  	outcomeScale: UIScale,
-@@ -1038,6 +1068,25 @@ local function applyLight(self: Reveal)
+@@ -763,6 +822,7 @@ type State = {
+ 	badgeCount: number,
+ 	badgesDone: number,
+ 	waveText: string?,
++	waveRich: boolean, -- it has colors in it (setReached)
+ 	timeText: string?,
+ 	verdictLength: number,
+ 	breakdownLength: number,
+@@ -1038,6 +1098,25 @@ local function applyLight(self: Reveal)
  	setFill(self, self.refs.light, value)
  end
  
@@ -12422,7 +12581,7 @@ index 32bd21a..04bbbb4 100644
  -- The outcome, the verdict under it, and the rule under that.
  local function applyTitle(self: Reveal)
  	local refs = self.refs
-@@ -1137,6 +1186,16 @@ local function applyFacts(self: Reveal)
+@@ -1137,6 +1216,16 @@ local function applyFacts(self: Reveal)
  	ink, dx = lineAt(self, REVEAL.LinesAt + REVEAL.LineGap)
  	setText(self, refs.time, ink)
  	place(self.timeSlot, dx, 0)
@@ -12439,7 +12598,16 @@ index 32bd21a..04bbbb4 100644
  
  	local heading = if self.mode ~= "full"
  		then 1 - calmAlpha(self, 0)
-@@ -1271,6 +1330,11 @@ local function applyRows(self: Reveal)
+@@ -1187,7 +1276,7 @@ end
+ 
+ local function applyChip(self: Reveal, fx: RowFx, index: number, poster: number)
+ 	local chip = fx.chip
+-	if fx.title == nil then
++	if fx.title == nil or (self.narrow and self.width < NARROW.SlimBelow) then
+ 		setVisible(self, chip, false)
+ 		return
+ 	end
+@@ -1271,6 +1360,11 @@ local function applyRows(self: Reveal)
  		setWidth(self, row.rule, sweep, false)
  		applyChip(self, fx, index, poster)
  	end
@@ -12451,7 +12619,7 @@ index 32bd21a..04bbbb4 100644
  end
  
  local function applyButtons(self: Reveal)
-@@ -1366,6 +1430,7 @@ local function finish(self: Reveal)
+@@ -1366,6 +1460,7 @@ local function finish(self: Reveal)
  	end
  	self.lightHeard = math.huge
  	self.team:hush()
@@ -12459,13 +12627,13 @@ index 32bd21a..04bbbb4 100644
  	self.jolt:settle()
  	self.punch:settle()
  	if self.payPhase == "waiting" or self.payPhase == "counting" then
-@@ -1406,6 +1471,17 @@ local function applyFactsText(self: Reveal)
+@@ -1406,6 +1501,17 @@ local function applyFactsText(self: Reveal)
  	if wave == nil or time == nil then
  		return
  	end
 +	local best = self.flags.best
 +	local fresh = self.compact and best ~= nil and best.new
-+	self.refs.wave.RichText = fresh
++	self.refs.wave.RichText = fresh or self.waveRich
 +	if fresh then
 +		-- Up to the wave's name, which goes for it. The line is as long as it was.
 +		wave = string.format(
@@ -12477,9 +12645,121 @@ index 32bd21a..04bbbb4 100644
  	local text = if self.compact or self.killsTotal then wave .. FACTS_JOIN .. time else wave
  	local label = self.refs.wave
  	if label.Text ~= text then
-@@ -1531,6 +1607,17 @@ local function layoutFacts(self: Reveal)
+@@ -1447,9 +1553,16 @@ local function fitOutcome(self: Reveal): (number, number)
+ 	return math.max(size, TEXT.Large), 0
+ end
+ 
++-- `size`, or as much of it as lets the words end inside `room`.
++local function within(label: TextLabel, size: number, room: number, text: string?): number
++	local words = string.gsub(text or label.Text, "<[^>]+>", "")
++	return math.floor(size * math.min(room / math.max(TouchLayout.textWidth(words, size, label.Font), 1), 1))
++end
++
+ local function layoutTitle(self: Reveal)
+ 	local refs = self.refs
+-	local compact = self.compact
++	local compact, narrow = self.compact, self.narrow
++	local width = self.width * NARROW.TitleRoom
+ 
+ 	--[[ Anchored at its left middle for good, so the slam grows out of the
+ 	     poster's margin rather than out of the corner of a box. ]]
+@@ -1457,7 +1570,15 @@ local function layoutTitle(self: Reveal)
+ 	local size, lower = TEXT.Title, 0
+ 	if compact then
+ 		size, lower = fitOutcome(self)
++	elseif narrow then
++		size = within(refs.outcome, NARROW.TitleSize, width)
++		line = size + 6
++	else
++		-- HELD THE LINE ON DEVIL is wider than the table under it on a tablet.
++		size = within(refs.outcome, TEXT.Title, width)
+ 	end
++	local top = if narrow then 0 else TITLE_TOP
++	local down = if narrow then NARROW.TitleTop else 0
+ 	self.lower = lower
+ 	local outcome = refs.outcome
+ 	outcome.AnchorPoint = Vector2.new(0, 0.5)
+@@ -1468,7 +1589,7 @@ local function layoutTitle(self: Reveal)
+ 		local left = if lower > 0 then MENU.COLUMN_X * self.width else outcomeLeft(self)
+ 		rebase(self.outcomeSlot, 0, left, 0, COMPACT.OutcomeY + down + line / 2)
+ 	else
+-		rebase(self.outcomeSlot, MENU.COLUMN_X, 0, TITLE_TOP, line / 2)
++		rebase(self.outcomeSlot, MENU.COLUMN_X, 0, top, down + line / 2)
+ 	end
+ 
+ 	local verdict = refs.verdict
+@@ -1479,9 +1600,9 @@ local function layoutTitle(self: Reveal)
+ 		verdict.TextScaled = true
+ 		self.verdictLimit.Parent = verdict
+ 	else
+-		verdict.Position = UDim2.new(MENU.COLUMN_X, 0, TITLE_TOP, TITLE_LINE)
++		verdict.Position = UDim2.new(MENU.COLUMN_X, 0, top, down + line)
+ 		verdict.Size = UDim2.new(0.8, 0, 0, TEXT.Large + 6)
+-		verdict.TextSize = TEXT.Large
++		verdict.TextSize = if narrow then within(verdict, TEXT.Large, width) else TEXT.Large
+ 		verdict.TextScaled = false
+ 		self.verdictLimit.Parent = nil
+ 	end
+@@ -1489,7 +1610,9 @@ local function layoutTitle(self: Reveal)
+ 	if compact then
+ 		rebase(self.ruleSlot, MENU.COLUMN_X, 0, 0, COMPACT.RuleY + self.lower)
+ 	else
+-		rebase(self.ruleSlot, MENU.COLUMN_X, 0, TITLE_TOP, TITLE_LINE + TEXT.Large + LAYOUT.PanelPadding * 2)
++		local under = down + line + TEXT.Large + LAYOUT.PanelPadding * 2
++		rebase(self.ruleSlot, MENU.COLUMN_X, 0, top, under)
++		self.factsTop = under + NARROW.KillsGap
+ 	end
+ end
+ 
+@@ -1498,15 +1621,22 @@ local function layoutFacts(self: Reveal)
+ 	local wave = refs.wave
+ 	local kills = self.killsLabel
+ 	kills.Visible = self.killsTotal ~= nil
++	-- Where the facts hang from, and the width they have to end in.
++	local narrow = self.narrow
++	local top = if narrow then 0 else FACTS_TOP
++	local down = if narrow then self.factsTop else 0
++	local width = self.width * NARROW.TitleRoom
+ 	if self.compact then
+ 		-- As large as the thirty pixels between the rule and the names let it be.
+ 		kills.TextSize = TEXT.Heading - 4
+ 		kills.Size = UDim2.new(REVEAL.CompactDockX - MENU.COLUMN_X, -COMPACT.DockGap, 0, TEXT.Heading)
+ 		rebase(self.killsSlot, MENU.COLUMN_X, 0, 0, COMPACT.KillsY + self.lower)
+ 	else
+-		kills.TextSize = TEXT.Display
+-		kills.Size = UDim2.new(0.6, 0, 0, TEXT.Display + 6)
+-		rebase(self.killsSlot, MENU.COLUMN_X, 0, FACTS_TOP, -LAYOUT.ElementGap)
++		kills.TextSize = if narrow
++			then within(kills, TEXT.Display, width, killsText(self.killsTotal or 0))
++			else TEXT.Display
++		kills.Size = UDim2.new(if narrow then NARROW.TitleRoom else 0.6, 0, 0, TEXT.Display + 6)
++		rebase(self.killsSlot, MENU.COLUMN_X, 0, top, down - LAYOUT.ElementGap)
+ 	end
+ 	if self.compact then
+ 		rebase(self.factsSlot, MENU.COLUMN_X, 0, 0, COMPACT.FactsY + self.lower)
+@@ -1515,13 +1645,13 @@ local function layoutFacts(self: Reveal)
+ 		wave.TextScaled = true
+ 		self.factsLimit.Parent = wave
+ 	elseif self.killsTotal then
+-		rebase(self.factsSlot, MENU.COLUMN_X, 0, FACTS_TOP, TEXT.Display + LAYOUT.ElementGap)
+-		wave.Size = UDim2.new(0.6, 0, 0, TEXT.Large + 6)
++		rebase(self.factsSlot, MENU.COLUMN_X, 0, top, down + TEXT.Display + LAYOUT.ElementGap)
++		wave.Size = UDim2.new(if narrow then NARROW.TitleRoom else 0.6, 0, 0, TEXT.Large + 6)
+ 		wave.TextSize = TEXT.Large
+ 		wave.TextScaled = false
+ 		self.factsLimit.Parent = nil
+ 	else
+-		rebase(self.factsSlot, MENU.COLUMN_X, 0, FACTS_TOP, 0)
++		rebase(self.factsSlot, MENU.COLUMN_X, 0, top, down)
+ 		wave.Size = UDim2.new(0.8, 0, 0, TEXT.Heading + 6)
+ 		wave.TextSize = TEXT.Heading
+ 		wave.TextScaled = false
+@@ -1529,8 +1659,19 @@ local function layoutFacts(self: Reveal)
+ 	end
+ 	-- TIME rides on the facts line on a phone, and under a count of kills, so its own line goes.
  	refs.time.Visible = not self.compact and not self.killsTotal
- 	rebase(self.timeSlot, MENU.COLUMN_X, 0, FACTS_TOP, TEXT.Heading + LAYOUT.ElementGap)
+-	rebase(self.timeSlot, MENU.COLUMN_X, 0, FACTS_TOP, TEXT.Heading + LAYOUT.ElementGap)
++	rebase(self.timeSlot, MENU.COLUMN_X, 0, top, down + TEXT.Heading + LAYOUT.ElementGap)
  	refs.time.Size = UDim2.new(0.8, 0, 0, TEXT.Heading + 6)
 +	self.bestLabel.Visible = self.flags.best ~= nil and self.killsTotal ~= nil and not self.compact
 +	-- A new one as large as the line over it, and the old one under it like a note.
@@ -12489,13 +12769,60 @@ index 32bd21a..04bbbb4 100644
 +		self.bestSlot,
 +		MENU.COLUMN_X,
 +		0,
-+		FACTS_TOP,
-+		TEXT.Display + LAYOUT.ElementGap + TEXT.Large + 6 + BEST_GAP
++		top,
++		down + TEXT.Display + LAYOUT.ElementGap + TEXT.Large + 6 + BEST_GAP
 +	)
  	applyFactsText(self)
  end
  
-@@ -1645,6 +1732,26 @@ local function layoutRows(self: Reveal)
+@@ -1558,19 +1699,35 @@ local function layoutPayout(self: Reveal)
+ 		line.Position = UDim2.new(1 - MENU.COLUMN_X, 0, MONEY_TOP, TEXT.Display + 4)
+ 		line.Size = UDim2.new(0.6, 0, 0, TEXT.Body * 2)
+ 	end
++	if self.narrow then
++		-- Beside YOUR BEST, under the facts, and what it is made of where there is still room over the names.
++		local top = self.factsTop + TEXT.Display + LAYOUT.ElementGap + TEXT.Large + 6 + NARROW.MoneyGap
++		payout.Position = UDim2.new(1 - MENU.COLUMN_X, 0, 0, top)
++		line.Position = UDim2.new(1 - MENU.COLUMN_X, 0, 0, top + TEXT.Display + 4)
++		-- With what the night on HARD or DEVIL was worth it is a long line.
++		line.Size = UDim2.new(NARROW.TitleRoom, 0, 0, TEXT.Body * 2)
++		line.Visible = top + TEXT.Display + 4 + NARROW.BreakdownRoom
++			<= self.height * ROWS_TOP - MENU.RESULT_ROW_HEIGHT + 4
++	end
+ end
+ 
+ local function layoutRows(self: Reveal)
+ 	local refs = self.refs
+ 	local compact = self.compact
+-	local nameWidth = if compact then REVEAL.CompactNameWidth else MENU.NAME_WIDTH
++	local narrow = self.narrow
++	local slim = narrow and self.width < NARROW.SlimBelow
++	local nameWidth = if compact
++		then REVEAL.CompactNameWidth
++		elseif slim then NARROW.SlimNameWidth
++		elseif narrow then NARROW.NameWidth
++		else MENU.NAME_WIDTH
+ 	local rowHeight = if compact then REVEAL.CompactRowHeight else MENU.RESULT_ROW_HEIGHT
+ 
+ 	-- Which column each stat lands in on this screen; 0 for the one a phone drops.
+ 	local columnAt: { [string]: number } = {}
+ 	local count = 0
+ 	for _, key in self.columnKeys do
+-		if compact and key == COMPACT_DROPS then
++		if ((compact or narrow) and key == COMPACT_DROPS) or (slim and key == SLIM_DROPS) then
+ 			columnAt[key] = 0
+ 		else
+ 			count += 1
+@@ -1611,7 +1768,7 @@ local function layoutRows(self: Reveal)
+ 		row.frame.Size = UDim2.new(ROW_WIDTH, 0, 0, rowHeight)
+ 		--[[ A row with a badge gives its name the chip's width and a gap, and the
+ 		     name truncates rather than running under the stamp. ]]
+-		local inset = if fx.title then fx.chipWidth + CHIP_GAP else 0
++		local inset = if fx.title and not slim then fx.chipWidth + CHIP_GAP else 0
+ 		--[[ And a row with a service tag starts its name after the tag and
+ 		     ServiceTag.Gap, at the left of the name column, centred on the row.
+ 		     On a phone the name column is narrow, so the callsign at the end of
+@@ -1645,6 +1802,26 @@ local function layoutRows(self: Reveal)
  	end
  end
  
@@ -12522,7 +12849,41 @@ index 32bd21a..04bbbb4 100644
  local function sizeButtonLabel(
  	label: TextLabel,
  	limit: UITextSizeConstraint,
-@@ -1772,6 +1879,8 @@ local function layoutAll(self: Reveal)
+@@ -1666,7 +1843,10 @@ local function layoutButtons(self: Reveal)
+ 	local refs = self.refs
+ 	local compact = self.compact
+ 	local height = if compact then REVEAL.CompactButtonHeight else BUTTON_HEIGHT
+-	local width = if compact then COMPACT.ButtonWidth else BUTTON_WIDTH
++	local width = if compact
++		then COMPACT.ButtonWidth
++		elseif self.narrow then NARROW.ButtonWidth
++		else BUTTON_WIDTH
+ 
+ 	refs.again.AnchorPoint = Vector2.new(0, 1)
+ 	refs.continue.AnchorPoint = Vector2.new(0, 1)
+@@ -1702,6 +1882,10 @@ local function layoutButtons(self: Reveal)
+ 		clock.AnchorPoint = Vector2.new(1, 1)
+ 		clock.Position = UDim2.new(1 - MENU.COLUMN_X, 0, 1, -LAYOUT.ScreenMargin * 2)
+ 		clock.Size = UDim2.new(0.4, 0, 0, TEXT.Body)
++		if self.narrow then
++			-- Beside PLAY AGAIN, which is the shorter of the two.
++			clock.Position -= UDim2.fromOffset(0, BUTTON_HEIGHT + LAYOUT.ElementGap)
++		end
+ 	end
+ 	clock.TextSize = TEXT.Small
+ end
+@@ -1747,6 +1931,10 @@ local function layoutTeam(self: Reveal)
+ 	rebase(self.ruleSlot, 0, plan.x, 0, plan.ruleY)
+ 	placeRight(refs.payout, plan, plan.moneyY, plan.moneySize)
+ 	placeRight(refs.returnLabel, plan, plan.clockY, plan.clockSize)
++	if self.width < NARROW.Below then
++		-- It has the whole of the lowest line there.
++		refs.returnLabel.Size = UDim2.fromOffset(plan.width, plan.clockSize)
++	end
+ 
+ 	for _, button in { refs.again, refs.continue } do
+ 		button.AnchorPoint = Vector2.new(0, 0)
+@@ -1772,6 +1960,8 @@ local function layoutAll(self: Reveal)
  	if self.teamOn then
  		refs.time.Visible = false
  		self.killsLabel.Visible = false
@@ -12531,7 +12892,7 @@ index 32bd21a..04bbbb4 100644
  		layoutTeam(self)
  		return
  	end
-@@ -1780,6 +1889,7 @@ local function layoutAll(self: Reveal)
+@@ -1780,6 +1970,7 @@ local function layoutAll(self: Reveal)
  	layoutFacts(self)
  	layoutPayout(self)
  	layoutRows(self)
@@ -12539,7 +12900,7 @@ index 32bd21a..04bbbb4 100644
  	layoutButtons(self)
  end
  
-@@ -1816,6 +1926,18 @@ function ResultsReveal.new(refs: Refs): Reveal
+@@ -1816,6 +2007,18 @@ function ResultsReveal.new(refs: Refs): Reveal
  	kills.RichText = true
  	kills.ZIndex = 2
  	kills.Visible = false
@@ -12558,7 +12919,16 @@ index 32bd21a..04bbbb4 100644
  
  	local headerLabels: { [string]: TextLabel } = {}
  	for _, child in refs.header:GetChildren() do
-@@ -1918,6 +2040,14 @@ function ResultsReveal.new(refs: Refs): Reveal
+@@ -1901,6 +2104,8 @@ function ResultsReveal.new(refs: Refs): Reveal
+ 		refs = refs,
+ 		trove = Trove.new(),
+ 		compact = false,
++		narrow = false,
++		factsTop = 0,
+ 		width = 0,
+ 		height = 0,
+ 		lower = 0,
+@@ -1918,6 +2123,14 @@ function ResultsReveal.new(refs: Refs): Reveal
  		killsCount = UiMotion.CountUp.new(kills, killsText),
  		killsTotal = nil,
  		killsRun = false,
@@ -12573,7 +12943,38 @@ index 32bd21a..04bbbb4 100644
  		againSlot = newSlot(refs.again),
  		continueSlot = newSlot(refs.continue),
  		outcomeScale = outcomeScale,
-@@ -2084,6 +2214,14 @@ function ResultsReveal.play(self: Reveal, payload: any, flags: Flags)
+@@ -1965,6 +2178,7 @@ function ResultsReveal.new(refs: Refs): Reveal
+ 		badgeCount = 0,
+ 		badgesDone = 0,
+ 		waveText = nil,
++		waveRich = false,
+ 		timeText = nil,
+ 		verdictLength = 0,
+ 		breakdownLength = 0,
+@@ -2008,6 +2222,7 @@ end
+      keeps moving, from its new resting place. ]]
+ function ResultsReveal.layout(self: Reveal, referenceHeight: number, referenceWidth: number)
+ 	self.compact = referenceHeight < COMPACT_BELOW
++	self.narrow = not self.compact and referenceWidth < NARROW.Below
+ 	self.width = referenceWidth
+ 	self.height = referenceHeight
+ 	layoutAll(self)
+@@ -2017,6 +2232,14 @@ function ResultsReveal.layout(self: Reveal, referenceHeight: number, referenceWi
+ 	end
+ end
+ 
++--[[ What was reached becomes something else after the poster went up: who won a VERSUS match is known a moment later
++     than how its last half ended. `text` may have colors in it. ]]
++function ResultsReveal.setReached(self: Reveal, text: string)
++	self.waveText = text
++	self.waveRich = true
++	applyFactsText(self)
++end
++
+ -- The same, on the screen it has: the outcome has become a longer word.
+ function ResultsReveal.refit(self: Reveal)
+ 	ResultsReveal.layout(self, self.height, self.width)
+@@ -2084,7 +2307,16 @@ function ResultsReveal.play(self: Reveal, payload: any, flags: Flags)
  		then COLOR.TextPrimary
  		else COLOR.AccentDim
  
@@ -12586,9 +12987,11 @@ index 32bd21a..04bbbb4 100644
 +	self.bestHeard = not (best and best.new and mode == "full")
 +
  	self.waveText = refs.wave.Text
++	self.waveRich = false
  	self.timeText = refs.time.Text
  	local verdictText = refs.verdict.Text
-@@ -2099,6 +2237,10 @@ function ResultsReveal.play(self: Reveal, payload: any, flags: Flags)
+ 	self.verdictLength = utf8.len(verdictText) or #verdictText
+@@ -2099,6 +2331,10 @@ function ResultsReveal.play(self: Reveal, payload: any, flags: Flags)
  		self.killsLabel.Text = killsText(if mode == "full" then 0 else self.killsTotal)
  	end
  	applyFactsText(self)
@@ -12599,7 +13002,7 @@ index 32bd21a..04bbbb4 100644
  	local most, names = 0, 0
  	if typeof(scores) == "table" then
  		for _, record in scores do
-@@ -2300,6 +2442,7 @@ function ResultsReveal.update(self: Reveal, dt: number)
+@@ -2300,6 +2536,7 @@ function ResultsReveal.update(self: Reveal, dt: number)
  		layoutAll(self)
  		self.idle = false
  	end
@@ -12607,7 +13010,7 @@ index 32bd21a..04bbbb4 100644
  	if self.idle then
  		return
  	end
-@@ -2369,6 +2512,8 @@ function ResultsReveal.clear(self: Reveal)
+@@ -2369,6 +2606,8 @@ function ResultsReveal.clear(self: Reveal)
  	self.finished = false
  	self.buttonsShown = false
  	self.focusPending = false
@@ -12616,6 +13019,87 @@ index 32bd21a..04bbbb4 100644
  	self.payTotal = nil
  	self.payPhase = "none"
  	self.jolt:settle()
+@@ -2410,6 +2649,11 @@ function ResultsReveal.isCompact(self: Reveal): boolean
+ 	return if plan then plan.compact else self.compact
+ end
+ 
++-- Whether a line that is long on a tablet is too long here: a phone, whichever way it is held.
++function ResultsReveal.isShort(self: Reveal): boolean
++	return ResultsReveal.isCompact(self) or self.width < NARROW.SlimBelow
++end
++
+ -- Whether the poster up now is a team's Campaign (UI/TeamPoster) and not the table.
+ function ResultsReveal.isTeam(self: Reveal): boolean
+ 	return self.live and self.teamOn
+@@ -2419,6 +2663,11 @@ end
+      foot, by its middle, in reference pixels. Nil for its own place, as over the table. ]]
+ function ResultsReveal.awardDock(self: Reveal): { x: number, y: number, top: number, width: number }?
+ 	local plan = self.plan
++	if self.live and self.narrow and not plan then
++		-- At the top it stood under Roblox's buttons and over the word, which is as wide as the screen here.
++		local buttons = self.height - LAYOUT.ScreenMargin * 2 - BUTTON_HEIGHT * 2 - LAYOUT.ElementGap
++		return { x = self.width / 2, y = buttons - NARROW.AwardUp, top = 0, width = self.width * ROW_WIDTH }
++	end
+ 	return if self.live and plan then plan.dock else nil
+ end
+ 
+diff --git a/src/client/UI/RivalsController.lua b/src/client/UI/RivalsController.lua
+index dcca746..9b05310 100644
+--- a/src/client/UI/RivalsController.lua
++++ b/src/client/UI/RivalsController.lua
+@@ -483,7 +483,7 @@ local function openOut()
+ 	local place = tonumber(player:GetAttribute(PA.Place)) or 0
+ 	outPlace.Text = RivalsPoster.ordinal(place)
+ 	outOf.Text = string.format("OF %d", math.max(state.most, place))
+-	outBeaten.Text = plural(tonumber(player:GetAttribute(PA.Beaten)) or 0, "PLAYER BEATEN", "PLAYERS BEATEN")
++	outBeaten.Text = plural(tonumber(player:GetAttribute(PA.Beaten)) or 0, "PLAYER KILL", "PLAYER KILLS")
+ 	outZombies.Text = plural(tonumber(player:GetAttribute(PA.RoundKills)) or 0, "ZOMBIE", "ZOMBIES")
+ 	state.outShown = true
+ 	state.outUp = true
+diff --git a/src/client/UI/RivalsPoster.lua b/src/client/UI/RivalsPoster.lua
+index 18873e7..bd36866 100644
+--- a/src/client/UI/RivalsPoster.lua
++++ b/src/client/UI/RivalsPoster.lua
+@@ -3,9 +3,12 @@
+ 	RivalsPoster — what the end of EVERY MAN FOR THEMSELVES says on the results screen.
+ 
+ 	The poster is MainMenuController's and ResultsReveal's, as after every round. This only
+-	has the words: your place in place of SURVIVED, who won, how many players you beat, and
+-	the rows in the order everybody finished in, with their place where the others have
+-	STANDING and DIED. REVIVES has nothing to count here, so that column is BEATEN.
++	has the words: your place in place of SURVIVED, who won, how often you killed another
++	player, and the rows in the order everybody finished in, with their place where the others
++	have STANDING and DIED. REVIVES has nothing to count here, so that column is PLAYER KILLS.
++
++	`beaten` is not how many players somebody finished ahead of: everybody has three lives, and
++	each one taken counts. BEAT 4 PLAYERS stood under 2ND OF 4.
+ 
+ 	The zombies stay where they are after every round, in KILLS: they are not said twice.
+ 
+@@ -63,7 +66,7 @@ function RivalsPoster.write(verdict: any, labels: any): boolean
+ 	local column = labels.header and labels.header:FindFirstChild("revives")
+ 	local rows = RivalsPoster.rows(verdict)
+ 	if column then
+-		column.Text = if rows then "BEATEN" else "REVIVES"
++		column.Text = if rows then "PLAYER KILLS" else "REVIVES"
+ 	end
+ 	local people = labels.header and labels.header:FindFirstChild("Name")
+ 	if people then
+@@ -88,11 +91,11 @@ function RivalsPoster.write(verdict: any, labels: any): boolean
+ 		elseif name ~= "" then name .. " WAS THE LAST ONE STANDING."
+ 		else "NOBODY IS LEFT STANDING."
+ 	labels.verdict.TextColor3 = if won then COLOR.AccentBright else COLOR.TextSecondary
+-	-- Somebody who watched has beaten nobody, and no line about it.
++	-- Somebody who watched has killed nobody, and no line about it.
+ 	labels.wave.Text = if not mine
+ 		then ""
+-		elseif mine.beaten == 1 then "BEAT 1 PLAYER"
+-		else string.format("BEAT %d PLAYERS", mine.beaten)
++		elseif mine.beaten == 1 then "1 PLAYER KILL"
++		else string.format("%d PLAYER KILLS", mine.beaten)
+ 	return won
+ end
+ 
 diff --git a/src/client/UI/SafeArea.lua b/src/client/UI/SafeArea.lua
 index 7787cd0..470d93f 100644
 --- a/src/client/UI/SafeArea.lua
@@ -17867,6 +18351,90 @@ index 76c3180..8241937 100644
  		return
  	end
  	state.open = true
+diff --git a/src/client/UI/SidePoster.lua b/src/client/UI/SidePoster.lua
+new file mode 100644
+index 0000000..66e217c
+--- /dev/null
++++ b/src/client/UI/SidePoster.lua
+@@ -0,0 +1,78 @@
++--!nonstrict
++--[[
++	SidePoster — what the end of a VERSUS half says to somebody who played it as the infected.
++
++	The poster is MainMenuController's, and its words are the survivors': WIPED OUT in red, THE
++	LIGHT WENT OUT ON WAVE 5. That half was won by whoever put it out, and they read that they had
++	lost it; and SURVIVED, STILL BREATHING when nobody they were after was dead. This has their
++	words for both, on the poster between the halves and on the one after the second.
++
++	Whose they are is on their row of RoundEnded's `scores` (`infected`), as the server had it when
++	the half ended. The sides change with the same half, so the attribute that says it now may
++	already say the next one.
++
++	That is about the half and not about the match: whoever puts the light out in the second one can
++	have lost by points, and whoever reads WIPED OUT can have won. The server says that a moment
++	later (VersusService), in a caption, and the captions are under this poster: so it is written
++	where REACHED WAVE 5 OF 15 stood, for both sides (`match`).
++	A plain module, called through MainMenuController, which is short of locals.
++]]
++
++local Players = game:GetService("Players")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local Enums = require(Shared.Enums)
++local UITheme = require(Shared.Config.UITheme)
++
++local COLOR = UITheme.Color
++
++local SidePoster = {}
++
++--[[ The words, for one of the infected: true when they won the half and false when they lost it.
++     Nil for everybody else, whose words stay as they are. `labels` is the poster's. ]]
++function SidePoster.write(payload: any, labels: any, wave: number, waves: number, clock: string): boolean?
++	local scores = if typeof(payload) == "table" then payload.scores else nil
++	local mine = if typeof(scores) == "table" then scores[Players.LocalPlayer.Name] else nil
++	if typeof(mine) ~= "table" or mine.infected ~= true then
++		return nil
++	end
++	local won = payload.outcome ~= Enums.RoundState.Victory
++	labels.outcome.Text = if won then "YOU GOT THEM" else "THEY HELD OUT"
++	labels.outcome.TextColor3 = if won then COLOR.TextPrimary else COLOR.Danger
++	labels.verdict.Text = if not won
++		then string.format("%d WAVES, AND THEY ARE STILL BREATHING.", waves)
++		elseif wave <= 0 then "THE HORDE TOOK THEM BEFORE THE FIRST WAVE."
++		else string.format("THE HORDE TOOK THEM ON WAVE %d.", wave)
++	labels.verdict.TextColor3 = if won then COLOR.AccentBright else COLOR.TextSecondary
++	labels.time.Text = string.format("THEY LASTED   %s", clock)
++	return won
++end
++
++-- 12,345. Points come as whole numbers, and what is none counts as 0.
++local function points(value: any): string
++	local number = tonumber(value)
++	local text = string.format("%d", if number and number > 0 and number < 1e9 then number else 0)
++	return (string.gsub(string.reverse(string.gsub(string.reverse(text), "(%d%d%d)", "%1,")), "^,", ""))
++end
++
++--[[ MATCH WON   2,368 TO 1,204, or nil where there is no match to speak of. In the poster's bright
++     orange for whoever won, and never in red: the headline may be that already. ]]
++function SidePoster.match(match: any): string?
++	if typeof(match) ~= "table" then
++		return nil
++	end
++	local mine, theirs = points(match.mine), points(match.theirs)
++	if match.won == nil then
++		return string.format("MATCH DRAWN   %s EACH", mine)
++	end
++	return string.format(
++		'<font color="#%s">MATCH %s</font>   %s TO %s',
++		(if match.won then COLOR.AccentBright else COLOR.TextPrimary):ToHex(),
++		if match.won then "WON" else "LOST",
++		mine,
++		theirs
++	)
++end
++
++return SidePoster
 diff --git a/src/client/UI/Signpost.lua b/src/client/UI/Signpost.lua
 index 5c261ed..d102468 100644
 --- a/src/client/UI/Signpost.lua
@@ -17898,7 +18466,7 @@ index 5c261ed..d102468 100644
  		hide()
  		return false
 diff --git a/src/client/UI/SpectateController.lua b/src/client/UI/SpectateController.lua
-index 564fac1..092f9a9 100644
+index 564fac1..a496fd0 100644
 --- a/src/client/UI/SpectateController.lua
 +++ b/src/client/UI/SpectateController.lua
 @@ -43,6 +43,7 @@ local Workspace = game:GetService("Workspace")
@@ -17909,7 +18477,47 @@ index 564fac1..092f9a9 100644
  local CampaignConfig = require(Shared.Config.CampaignConfig)
  local Enums = require(Shared.Enums)
  local Registry = require(Shared.Util.Registry)
-@@ -516,6 +517,9 @@ local function update()
+@@ -172,6 +173,8 @@ local state = {
+ 	fallen = false,
+ 	-- And out of it, with that mode's own card up (RivalsController): this one waits.
+ 	covered = false,
++	-- The death card is up and says when they are back, so this one does not say it as well.
++	told = false,
+ 	--[[ A cutscene owns the camera (setCinematic). Nothing here writes to it,
+ 	     and the watching label stays down, until the cutscene lets go. ]]
+ 	cinematic = false,
+@@ -300,10 +303,17 @@ local function hintText(): string
+ 	return string.format("%s NEXT   %s BACK", nextGlyph, backGlyph)
+ end
+ 
++-- Whether this player's own card (OverlayController) is up, which names the lives and the way back first.
++local function deathCardUp(): boolean
++	local overlay = Registry.find("OverlayController")
++	return overlay ~= nil and typeof(overlay.getCardBox) == "function" and overlay:getCardBox() ~= nil
++end
++
+ -- Below, with the rest of the card's height, which redraw can change.
+ local claimTop: () -> ()
+ 
+ local function redraw()
++	state.told = deathCardUp()
+ 	local target = state.target
+ 	--[[ Which of the two ways there is no way back matters to the player reading
+ 	     it: waiting for a rescue is something a teammate can still fix, and being
+@@ -355,7 +365,11 @@ local function redraw()
+ 
+ 	-- Only for a death: somebody late or only watching has no lives to count.
+ 	local back = ""
+-	if not state.late and Attributes.get(player, PA.State, STATE.Spectating) == STATE.Dead then
++	if
++		not state.late
++		and not state.told
++		and Attributes.get(player, PA.State, STATE.Spectating) == STATE.Dead
++	then
+ 		local way = DeathNotice.wayBack(player)
+ 		if way ~= "" then
+ 			back = way .. " \194\183 " .. DeathNotice.lives(player)
+@@ -516,6 +530,9 @@ local function update()
  	if not state.watching then
  		return
  	end
@@ -17919,7 +18527,19 @@ index 564fac1..092f9a9 100644
  
  	--[[ Their name is on the card in the colour, and with the number, they had when
  	     it was drawn, and both can change under it: this player can pick the other
-@@ -640,6 +644,7 @@ local function build()
+@@ -543,6 +560,11 @@ local function update()
+ 		end
+ 	end
+ 
++	-- The death card has gone, or is back for somebody who helps: what it says is said once.
++	if state.told ~= deathCardUp() then
++		redraw()
++	end
++
+ 	--[[ The seconds on the late card, and what a dead player is waiting for, which is
+ 	     over the moment the last of the others goes down. Nothing else on it
+ 	     moves by itself. ]]
+@@ -640,6 +662,7 @@ local function build()
  		     pressed again — which the server throttles, which makes it read as
  		     more broken. ]]
  		leaveLabel.Text = "LOOKING\226\128\166"
@@ -17927,7 +18547,7 @@ index 564fac1..092f9a9 100644
  		Remotes.Event.FindAnotherServer:FireServer()
  	end)
  end
-@@ -795,6 +800,19 @@ function SpectateController:hasTarget(): boolean
+@@ -795,6 +818,19 @@ function SpectateController:hasTarget(): boolean
  	return state.watching and state.target ~= nil
  end
  
@@ -18084,6 +18704,196 @@ index 28858b8..bc43c82 100644
 +TeamPanel.under = 0
 +
  return TeamPanel
+diff --git a/src/client/UI/TeamPoster.lua b/src/client/UI/TeamPoster.lua
+index f73839d..3a7b21f 100644
+--- a/src/client/UI/TeamPoster.lua
++++ b/src/client/UI/TeamPoster.lua
+@@ -90,12 +90,21 @@ local TALL = 900
+ local NARROW = 280
+ local VERY_NARROW = 190
+ 
++-- A tall screen under this width has the large plan, cut down to it: a phone held upright, half a tablet's window.
++local SLENDER = 860
++
+ -- Clear of Roblox's own buttons, and of the lobby's countdown in the middle of the same line.
+ local BUTTONS_GAP = 14
+ local CLOCK_GAP = 8
+ -- The outcome is never cut down further than this for the countdown.
+ local LEAST_OUTCOME = 20
+ 
++-- The width the two ways on and +$14,100 have beside each other at their full size.
++local FOOT_ROOM = 690
++
++-- Narrower than this, a card row has no room for the stamp beside the word.
++local STAMP_BESIDE = 440
++
+ -- Beats, in seconds; the ones that are the table's are read from UITheme.Reveal.
+ local COUNT_TIME = 0.9
+ local CARDS_AT = 1.1
+@@ -111,6 +120,8 @@ local STAMP_TURN = -4
+ 
+ -- The names a player can see over the five numbers and the three.
+ local TEAM_LINES = table.freeze({ "ZOMBIES KILLED", "SAVES", "HEALTH GIVEN", "FRIENDS COVERED", "SURVIVED" })
++-- The same over five narrow columns.
++local TEAM_SHORT = table.freeze({ "KILLS", "SAVES", "HEALED", "COVERED", "TIME" })
+ local CARD_LINES = table.freeze({ "KILLS", "SAVES", "HEALED" })
+ local TIME_LINE = 5
+ 
+@@ -606,6 +617,7 @@ function TeamPoster.plan(self: View, height: number, width: number, outcome: str
+ 	table.clear(self.shown)
+ 	local inset = SafeArea.read()
+ 	local compact = height < LOW
++	local slender = not compact and width < SLENDER
+ 	-- 0 for the lowest screen that still has the large plan, 1 for a full one.
+ 	local tall = math.clamp((height - LOW) / (TALL - LOW), 0, 1)
+ 	local x = math.floor(math.max(MENU.COLUMN_X * width, inset.titleSafeX))
+@@ -629,14 +641,40 @@ function TeamPoster.plan(self: View, height: number, width: number, outcome: str
+ 	local outcomeY = if compact then 37 else math.floor(lerp(88, 106, tall))
+ 	local verdictSize = if compact then 19 else 26
+ 	local verdictY = if compact then 61 else ruleY - math.floor(lerp(36, 46, tall))
++	-- A narrow screen's stamp stands beside the word at half its size, or has a line of its own under the verdict.
++	local ownLine = false
++	if slender then
++		local stamped = math.max(
++			TouchLayout.textWidth(self.stampLine.Text, 38, FONT.Stencil),
++			TouchLayout.textWidth(self.stampWorth.Text, 25, FONT.Heading)
++		) + 44
++		ownLine = self.together and room < STAMP_BESIDE and self.count <= ACROSS
++		local beside = if self.together and not ownLine then stamped / 2 + 24 else 0
++		-- And the word under the countdown.
++		outcomeSize = math.floor(math.min(outcomeSize * math.min((width * 0.8 - beside) / wide, 1), 66))
++		outcomeY, verdictY, ruleY = 104, 138, if ownLine then 232 else 176
++	elseif not compact then
++		-- In a low window Roblox's own buttons hang down into the word: it goes between them and the verdict.
++		outcomeSize = math.min(outcomeSize, math.floor((verdictY - inset.top) * 1.25))
++		outcomeY = math.max(outcomeY, math.ceil(inset.top + outcomeSize * 0.42))
++	end
+ 
+ 	-- The team's five numbers, each at the left of its fifth.
+ 	local numberSize = if compact then 42 else math.floor(lerp(58, 70, tall))
+ 	local lineSize = if compact then 16 else 19
+ 	local stripY = ruleY + (if compact then 2 else math.floor(lerp(2, 6, tall)))
+ 	local fifth = room / #TEAM_LINES
++	if slender then
++		local widest = 1
++		for index, total in self.totals do
++			local text = if index == TIME_LINE then clock(total) else tostring(total)
++			widest = math.max(widest, TouchLayout.textWidth(text, numberSize, FONT.Numeric))
++		end
++		numberSize = math.floor(numberSize * math.min((fifth - 8) / widest, 1))
++	end
+ 	for index = 1, #TEAM_LINES do
+ 		local number, label = self.numbers[index], self.labels[index]
++		label.Text = (if slender then TEAM_SHORT else TEAM_LINES)[index]
+ 		number.TextSize = numberSize
+ 		number.Position = UDim2.fromOffset(x + (index - 1) * fifth, stripY)
+ 		number.Size = UDim2.fromOffset(fifth, numberSize)
+@@ -662,25 +700,38 @@ function TeamPoster.plan(self: View, height: number, width: number, outcome: str
+ 	self.stampWorth.TextSize = worthSize
+ 	self.stampWorth.Position = UDim2.fromOffset(0, stampSize + (if compact then 5 else 12))
+ 	self.stampWorth.Size = UDim2.new(1, 0, 0, worthSize)
++	if self.together and not ownLine then
++		-- ESCAPED ON DEVIL ran under it on a tablet: the word leaves it half its size at least.
++		local most = room - (outcomeX - x) - 24 - stampWidth * 0.5
++		local long = TouchLayout.textWidth(outcome, outcomeSize, FONT.Stencil)
++		outcomeSize = math.floor(outcomeSize * math.min(most / math.max(long, 1), 1))
++	end
+ 	local spare = room - TouchLayout.textWidth(outcome, outcomeSize, FONT.Stencil) - (outcomeX - x) - 24
+-	self.stampRest = math.clamp(spare / stampWidth, 0.5, 1)
++	self.stampRest = if ownLine then 0.6 else math.clamp(spare / stampWidth, 0.5, 1)
+ 	self.stampTurn = if compact then 0 else STAMP_TURN
+ 	self.stamp.Position = UDim2.fromOffset(
+ 		x + room - stampWidth * self.stampRest / 2,
+-		if compact then 42 else math.floor(lerp(78, 111, tall))
++		if compact
++			then 42
++			elseif ownLine then 198
++			elseif slender then outcomeY
++			else math.floor(lerp(78, 111, tall))
+ 	)
+ 
+ 	-- The foot: the two ways on at the left, your own money at the right.
+ 	local footHeight = if compact then REVEAL.CompactButtonHeight else 70
+ 	local footY = height - (if compact then footHeight + 12 else footHeight + math.floor(lerp(20, 50, tall)))
+ 	local buttonSize = if compact then 42 else 66
++	-- What of their size the two ways on and the money can have side by side.
++	local part = if slender then math.min(room / FOOT_ROOM, 1) else 1
++	buttonSize = math.floor(buttonSize * part)
+ 	local buttonWidth = math.clamp(
+ 		room * 0.22,
+ 		TouchLayout.textWidth("PLAY AGAIN", buttonSize, FONT.Display) + 12,
+ 		if compact then 176 else 300
+ 	)
+-	local secondX = x + buttonWidth + (if compact then 14 else 30)
+-	local moneySize = if compact then 46 else 76
++	local secondX = x + buttonWidth + (if compact then 14 else math.floor(30 * part))
++	local moneySize = if compact then 46 else math.floor(76 * part)
+ 	local clockSize = if compact then 16 else 18
+ 	local moneyY = footY + (footHeight - moneySize - clockSize) / 2 + (if compact then 0 else 8)
+ 
+@@ -699,17 +750,26 @@ function TeamPoster.plan(self: View, height: number, width: number, outcome: str
+ 		- air
+ 	local dock = if right - left >= 220
+ 		then { x = (left + right) / 2, y = footY + footHeight / 2, top = cardFoot + 5, width = right - left }
++		elseif slender then { x = width / 2, y = footY - 70, top = 0, width = room }
+ 		else nil
+ 
+ 	--[[ The cards. However many there are, they share the row that four have: at the size of four, two
+ 	     or three left half of the screen empty. ]]
+ 	local gap = if compact then 10 else 18
+ 	local count = self.count
+-	local rows = if count > ACROSS then 2 else 1
+-	local columns = math.clamp(math.ceil(count / rows), 2, ACROSS)
++	local rows = if slender then math.ceil(count / 2) elseif count > ACROSS then 2 else 1
++	-- Four rows are as low as a phone's.
++	local low = compact or rows > 2
++	if low and slender then
++		gap = 8
++		cardFoot = footY - 6
++	end
++	local columns = if slender then 2 else math.clamp(math.ceil(count / rows), 2, ACROSS)
+ 	local quarter = math.floor(math.min((room - gap * (ACROSS - 1)) / ACROSS, 400))
+ 	local cardWidth = math.floor((quarter * ACROSS + gap * (ACROSS - columns)) / columns)
+-	local most = if compact then (if rows == 1 then 250 else 136) else (if rows == 1 then 430 else 250)
++	local most = if low
++		then (if rows == 1 then 250 else 136)
++		else (if rows == 1 and not slender then 430 else 250)
+ 	local cardHeight = math.floor(math.min((cardFoot - cardTop - gap * (rows - 1)) / rows, most))
+ 	for index, card in self.cards do
+ 		local entry = card.entry
+@@ -723,10 +783,10 @@ function TeamPoster.plan(self: View, height: number, width: number, outcome: str
+ 		card.frame.Size = UDim2.fromOffset(cardWidth, cardHeight)
+ 		card.stripe.Position = UDim2.fromOffset(SHAPE.Piece, 0)
+ 		card.stripe.Size = UDim2.new(1, -SHAPE.Piece * 2, 0, if compact then 3 else 4)
+-		if rows == 1 then
++		if rows == 1 and not slender then
+ 			layTall(card, cardWidth, cardHeight, compact, cardWidth / quarter)
+ 		else
+-			layWide(card, cardWidth, cardHeight, compact)
++			layWide(card, cardWidth, cardHeight, low)
+ 		end
+ 	end
+ 
+@@ -740,7 +800,9 @@ function TeamPoster.plan(self: View, height: number, width: number, outcome: str
+ 		outcomeSize = outcomeSize,
+ 		verdictX = outcomeX,
+ 		verdictY = verdictY,
+-		verdictWidth = x + room - outcomeX - (if self.together then stampWidth * self.stampRest + 20 else 0),
++		verdictWidth = x + room - outcomeX - (if self.together and not slender
++			then stampWidth * self.stampRest + 20
++			else 0),
+ 		verdictSize = verdictSize,
+ 		ruleY = ruleY,
+ 		footY = footY,
+@@ -750,7 +812,7 @@ function TeamPoster.plan(self: View, height: number, width: number, outcome: str
+ 		secondX = secondX,
+ 		moneyY = moneyY,
+ 		moneySize = moneySize,
+-		clockY = moneyY + moneySize - (if compact then 2 else 6),
++		clockY = if slender then footY + footHeight - 8 else moneyY + moneySize - (if compact then 2 else 6),
+ 		clockSize = clockSize,
+ 		dock = dock,
+ 	}
 diff --git a/src/client/UI/ThingPicture.lua b/src/client/UI/ThingPicture.lua
 new file mode 100644
 index 0000000..8a3e25e
@@ -19532,7 +20342,7 @@ index 5b4d4bf..4aacc32 100644
  	if shown then
  		hideCallout()
 diff --git a/src/client/UI/WaveFx.lua b/src/client/UI/WaveFx.lua
-index 394c733..b30d7de 100644
+index 394c733..3f0d6fb 100644
 --- a/src/client/UI/WaveFx.lua
 +++ b/src/client/UI/WaveFx.lua
 @@ -139,6 +139,7 @@ local ScaleLayer = require(script.Parent.ScaleLayer)
@@ -19543,11 +20353,33 @@ index 394c733..b30d7de 100644
  local UiMotion = require(script.Parent.UiMotion)
  local UiSound = require(script.Parent.UiSound)
  local WaveTubes = require(script.Parent.WaveTubes)
-@@ -490,6 +491,12 @@ local function layoutTally(p: Parts)
+@@ -177,6 +178,8 @@ local STAMP_PAD = 10
+ local STAMP_GAP = 16
+ -- Between the pieces of the tally line.
+ local TALLY_GAP = 18
++-- The longest money a phone's tally has room for with the XP beside it: +$999.
++local MONEY_ON_PHONE = 5
+ 
+ -- Both jolts are one keyframe and an implied return to zero (UiMotion.Shake).
+ local LAND_JOLT = table.freeze({ WAVE.LandDrop })
+@@ -489,7 +492,25 @@ local function layoutTally(p: Parts)
+ 		total += downWidth + TALLY_GAP
  	end
  
- 	local left = -total / 2
 +	local screen = TouchLayout.now()
++	--[[ A wave worth four figures is a longer line than a phone has: it began under the level's card at the far
++	     left, and upright it filled the glass from edge to edge. The XP goes, which that card counts anyway. ]]
++	if
++		xp
++		and (
++			(screen.short and #card.moneyText > MONEY_ON_PHONE)
++			or total > screen.width - LAYOUT.ScreenMargin * 2
++		)
++	then
++		total -= xpWidth + TALLY_GAP
++		xp = nil
++	end
+ 	local left = -total / 2
 +	if screen.short then
 +		-- Left of the middle on a phone, where a full line is longer than up to the pad: NO ONE DOWN ran into MELEE.
 +		local _, to = TouchLayout.promptRoom(screen)
@@ -19556,7 +20388,7 @@ index 394c733..b30d7de 100644
  	if kills then
  		place(p.kills, left, killsWidth)
  		left += killsWidth + TALLY_GAP
-@@ -1165,6 +1172,14 @@ function WaveFx.slam(title: string, subtitle: string, tone: string): boolean
+@@ -1165,6 +1186,14 @@ function WaveFx.slam(title: string, subtitle: string, tone: string): boolean
  	card.folded = false
  
  	p.title.Text = string.upper(title)
@@ -30776,7 +31608,7 @@ index 8dde188..6c52591 100644
  		beginRound(mode)
  	end
 diff --git a/src/server/Round/RoundService.lua b/src/server/Round/RoundService.lua
-index bdbbf6c..f896d2b 100644
+index bdbbf6c..9b305ea 100644
 --- a/src/server/Round/RoundService.lua
 +++ b/src/server/Round/RoundService.lua
 @@ -53,6 +53,7 @@ local AudioConfig = require(Shared.Config.AudioConfig)
@@ -30932,7 +31764,16 @@ index bdbbf6c..f896d2b 100644
  	else
  		setObjective("The team is down.")
  		say("", "They're all down.", SAY_ANNOUNCE)
-@@ -2641,6 +2702,28 @@ function RoundService:announce(speaker: any, text: any, duration: any)
+@@ -2157,6 +2218,8 @@ function RoundService:_buildScores(): { [string]: any }
+ 				and state ~= Enums.SurvivorState.Incapacitated
+ 				and state ~= Enums.SurvivorState.LedgeHanging,
+ 			incaps = Attributes.get(player, Attributes.Player.IncapCount, 0),
++			-- The side they played, for their own words on the poster: the sides change before it is read.
++			infected = if playsInfected(player) then true else nil,
+ 		}
+ 		local counted = tally[player.Name]
+ 		if typeof(counted) == "table" then
+@@ -2641,6 +2704,28 @@ function RoundService:announce(speaker: any, text: any, duration: any)
  	)
  end
  
@@ -30961,7 +31802,7 @@ index bdbbf6c..f896d2b 100644
  -- How many seconds the round's own voice, RADIO included, has been quiet for.
  function RoundService:quietFor(): number
  	return serverNow() - spokeAt
-@@ -3246,7 +3329,11 @@ function RoundService:start()
+@@ -3246,7 +3331,11 @@ function RoundService:start()
  		dropped[id] = {
  			fresh = fresh,
  			deaths = if fresh then 0 else player:GetAttribute(Attributes.Player.Deaths) or 0,
@@ -31425,6 +32266,25 @@ index 7019d11..46b5fa6 100644
  				.. "(Poses:off, Poses:cycle, Poses:<column>, Poses:down:<name>, Poses:hang:<name>, "
  				.. "Poses:pin:<Kind>:<name>, Poses:up:<name>), Models (Models:<group>, Models:off), Tour (Tour:paid), Intro, "
  				.. "Job:<Signal, Power, Nest>, Boards:<n>, Stage:<n>, Gold, Morning, Voices (Voices:Dana), Puzzle (Puzzle:<kind>, Puzzle:<kind>:<level>, Puzzle:off) and Voice:<moment>",
+diff --git a/src/server/Round/VersusService.lua b/src/server/Round/VersusService.lua
+index c5bff67..cdd8e76 100644
+--- a/src/server/Round/VersusService.lua
++++ b/src/server/Round/VersusService.lua
+@@ -1774,6 +1774,14 @@ function VersusService:_announceMatch(final: { [string]: number }, winner: strin
+ 		Remotes.Event.Subtitle:FireClient(player, {
+ 			speaker = "",
+ 			text = text,
++			-- For the poster, which stands over the captions: who won the match is on it too (UI/SidePoster).
++			match = if slot
++				then {
++					won = if winner == nil then nil else slot.side == winner,
++					mine = if slot.side == SIDE_B then b else a,
++					theirs = if slot.side == SIDE_B then a else b,
++				}
++				else nil,
+ 			-- Longer than a wave callout on purpose. This is the last thing said
+ 			-- about a match that took two halves to decide.
+ 			duration = MATCH_RESULT_DURATION,
 diff --git a/src/server/Round/WallyHands.lua b/src/server/Round/WallyHands.lua
 new file mode 100644
 index 0000000..e12951e
@@ -34084,10 +34944,10 @@ index b472e58..11b0be7 100644
  Attributes.JobGoalTag = "FL_JobGoal" -- where the radio's job is, for the sign over it
  
 diff --git a/src/shared/Net/Remotes.lua b/src/shared/Net/Remotes.lua
-index 423df66..4ca11ca 100644
+index 423df66..f8f14d3 100644
 --- a/src/shared/Net/Remotes.lua
 +++ b/src/shared/Net/Remotes.lua
-@@ -145,7 +145,8 @@ local EVENTS: { string } = {
+@@ -145,12 +145,14 @@ local EVENTS: { string } = {
  	"InventoryChanged", -- {slot, itemId, ammo, reserve}
  	--[[ `player` is whoever the hold is on, whose HelpEndsAt the bar follows; `elapsed` how much of
  	     it was done already, by a hold let go of a moment ago. ]]
@@ -34097,7 +34957,14 @@ index 423df66..4ca11ca 100644
  	"ScreenEffect", -- {effect: string, duration: number, intensity: number}
  	"CameraImpulse", -- {position: Vector3, rotation: Vector3, decay: number}
  	"DirectorEvent", -- {kind: string, payload: any} — horde/tank/music cues
-@@ -177,13 +178,16 @@ local EVENTS: { string } = {
+ 	-- `rank` 2 is somebody in trouble: it goes in front of whatever is waiting (UI/SubtitleController).
+-	"Subtitle", -- {speaker: string, text: string, duration: number, rank: number?}
++	-- `match` = {won: boolean?, mine, theirs} on the one that says how a VERSUS match ended (UI/SidePoster).
++	"Subtitle", -- {speaker: string, text: string, duration: number, rank: number?, match: {}?}
+ 	--[[ A special infected was just heard: which row of AudioConfig.Infected, and
+ 	     where. Not a Subtitle, because nobody is speaking: the words are the
+ 	     row's own, which side they came from depends on where each player is
+@@ -177,13 +179,16 @@ local EVENTS: { string } = {
  	     Fired both ways, and the manifest used to promise only the first: the
  	     friendly-fire notice goes to one player, and a survivor going down is
  	     broadcast to the whole team, which is the reason `sting` exists — the
@@ -34118,7 +34985,7 @@ index 423df66..4ca11ca 100644
  	--[[ `jobId` only from a row of FIND SERVERS, and only good for a row
  	     ServerListUpdated last sent this player: it asks for that server and no
  	     other. Every other pick is a mode alone, and the matchmaker's to place. ]]
-@@ -312,7 +316,9 @@ local EVENTS: { string } = {
+@@ -312,7 +317,9 @@ local EVENTS: { string } = {
  	     pays on MEDIUM, and is in the sums beside it already: { hardness = a HardnessConfig id, extra = Dollars
  	     (XP in ProgressionAwarded), scrip = Scrip }. `extra` is under 0 for a win on EASY, and 0 with a loss, on
  	     MEDIUM and for whoever was dead or came too late. Absent in VERSUS and EVERY MAN FOR THEMSELVES. ]]
@@ -34129,7 +34996,7 @@ index 423df66..4ca11ca 100644
  
  	-- ── Progression, quests and the pass ────────────────────────────────────
  	--[[ Level, Scrip and the two worn rewards ride Attributes.Player, because
-@@ -359,10 +365,10 @@ local EVENTS: { string } = {
+@@ -359,10 +366,10 @@ local EVENTS: { string } = {
  	"GiftTaken", -- S->C {lamp: number, more: boolean, ok: boolean, reason: string?, gift: {kind, id?, amount?}?}
  	--[[ How a round was, and TELL SPACECASE201 (Config/FeedbackConfig). `from` is "Round" or "Menu". The page is
  	     answered to an owner of the game and to nobody else. ]]
@@ -71059,6 +71926,248 @@ index 0000000..caa261c
 +		S.expect(Progression.getQuest("firstmatch") ~= nil, "a day that was begun with it on is forgotten")
 +	end,
 +}
+diff --git a/tests/rig/scenarios/fix_again.luau b/tests/rig/scenarios/fix_again.luau
+new file mode 100644
+index 0000000..ba23dcb
+--- /dev/null
++++ b/tests/rig/scenarios/fix_again.luau
+@@ -0,0 +1,64 @@
++--[[
++	fix_again — PLAY AGAIN while the others here want another mode: it asks for the mode that was just played, as its
++	words say, and whoever pressed it is told what starts here instead, after a win and after a wipe, with EVERY MAN
++	next and out of EVERY MAN.
++]]
++
++return {
++	seconds = 1500,
++	config = { studio = true },
++	run = function(S)
++		local GA = S.lib("Net/Attributes").Game
++		for _, how in { "Victory", "TeamWipe" } do
++			for _, played in { "Classic", "EveryMan" } do
++				local other = if played == "Classic" then "EveryMan" else "Classic"
++				local tag = string.format("%s, then %s, %s", played, other, how)
++				local clients = S.round({ mode = played, map = "Clinton", players = 3 })
++				local ana = clients[1]
++				local answer, search = "", ""
++				ana.on("LobbyStateChanged", function(payload)
++					answer = payload.message or answer
++				end)
++				ana.on("QuickMatchState", function(payload)
++					search = if payload.text ~= "" then payload.text else search
++				end)
++				S.ready(clients)
++				S.till(function()
++					return S.attr(GA.RoundState) == "InProgress"
++				end, 60, "the round runs")
++				S.wait(8)
++				S.service("RoundService"):endRound(how)
++				S.wait(3)
++				answer = ""
++				-- The poster's button reads the mode of the round it is about, whatever the others press.
++				for _, i in { 2, 3 } do
++					clients[i].fire("LeaveMatch")
++					clients[i].fire("RequestMode", other)
++				end
++				S.wait(1)
++				S.expect(S.attr(GA.Mode) == played, "%s: the poster would ask for %s", tag, S.attr(GA.Mode))
++				ana.fire("LeaveMatch")
++				ana.fire("RequestMode", played)
++				S.wait(2)
++				local said = if played == "Classic" then answer else search
++				S.log("%s: reads '%s'", tag, said)
++				S.expect(
++					string.find(
++						string.upper(said),
++						if other == "EveryMan" then "STARTING EVERY MAN" else "CLASSIC STARTS HERE",
++						1,
++						true
++					) ~= nil,
++					"%s: it does not say what comes instead ('%s')",
++					tag,
++					said
++				)
++				S.till(function()
++					local state = S.attr(GA.RoundState)
++					return S.attr(GA.Mode) == other and (state == "Starting" or state == "InProgress")
++				end, 90, "what it said does start")
++				S.restart()
++			end
++		end
++	end,
++}
+diff --git a/tests/rig/scenarios/fix_results_versus.luau b/tests/rig/scenarios/fix_results_versus.luau
+new file mode 100644
+index 0000000..badd28e
+--- /dev/null
++++ b/tests/rig/scenarios/fix_results_versus.luau
+@@ -0,0 +1,166 @@
++--[[
++	fix_results_versus — what the posters of a VERSUS match are told, while people leave it at the worst moment: whose
++	row says `infected` is who played them in the half that ended, also for somebody whose match ends with the other
++	side gone; who won comes after the poster and once, with the points of the side it is sent to; and a Classic round
++	on the same server afterwards says neither.
++]]
++
++return {
++	seconds = 1800,
++	config = { studio = true },
++	run = function(S)
++		local GA = S.lib("Net/Attributes").Game
++		for _, case in { "all stay", "one leaves the match", "one is gone at half time", "a side is gone" } do
++			local clients = S.round({ mode = "Versus", map = "Clinton", players = 4 })
++			local told = {}
++			for _, c in clients do
++				told[c] = {}
++				c.on("RoundEnded", function(payload)
++					table.insert(told[c], { ended = payload })
++				end)
++				c.on("Subtitle", function(payload)
++					if type(payload) == "table" and payload.match ~= nil then
++						table.insert(told[c], { match = payload.match })
++					end
++				end)
++			end
++			local function running()
++				return S.till(function()
++					return S.attr(GA.RoundState) == "InProgress"
++				end, 120, case .. ": the half runs")
++			end
++			local function roles()
++				local out = {}
++				for _, c in clients do
++					if not c.gone then
++						out[c] = c.get("Player", "VersusRole")
++					end
++				end
++				return out
++			end
++			local function board(c, was, tag)
++				local last = nil
++				for _, each in told[c] do
++					last = each.ended or last
++				end
++				if not S.expect(last ~= nil, "%s: %s has a poster", tag, c.name) then
++					return
++				end
++				for other, role in was do
++					local row = last.scores[other.name]
++					if row then
++						S.expect(
++							(row.infected == true) == (role == "Infected"),
++							"%s: %s played as %s and infected says %s",
++							tag,
++							other.name,
++							tostring(role),
++							tostring(row.infected)
++						)
++					end
++				end
++			end
++			S.ready(clients)
++			if not running() then
++				return
++			end
++			S.wait(6)
++			local was = roles()
++			S.service("RoundService"):endRound("TeamWipe")
++			S.wait(1)
++			for _, c in clients do
++				board(c, was, case .. ", first half")
++				for _, each in told[c] do
++					S.expect(each.match == nil, "%s: no match has ended at half time", case)
++				end
++			end
++			if case == "one is gone at half time" then
++				S.leave(clients[4])
++			end
++			S.till(function()
++				return S.attr(GA.RoundState) ~= "TeamWipe"
++			end, 90, case .. ": half time is over")
++			if not running() then
++				return
++			end
++			S.wait(8)
++			was = roles()
++			if case == "one leaves the match" then
++				clients[4].fire("LeaveMatch")
++				S.wait(1)
++				was[clients[4]] = nil
++			elseif case == "a side is gone" then
++				for _, c in clients do
++					if was[c] == "Infected" then
++						c.fire("LeaveMatch")
++						was[c] = nil
++					end
++				end
++				S.wait(1)
++				-- One of those who are left is taken over to the empty side.
++				for c, role in roles() do
++					was[c] = if was[c] then role else nil
++				end
++			end
++			for _, c in clients do
++				table.clear(told[c])
++			end
++			if S.attr(GA.RoundState) == "InProgress" then
++				S.service("RoundService"):endRound("TeamWipe")
++			end
++			S.wait(1)
++			local pairs_ = {}
++			for c in was do
++				board(c, was, case .. ", second half")
++				local count, at, poster = 0, nil, nil
++				for index, each in told[c] do
++					if each.match then
++						count += 1
++						at = index
++						table.insert(pairs_, each.match)
++					else
++						poster = index
++					end
++				end
++				S.expect(count == 1, "%s: %s hears who won %d times", case, c.name, count)
++				S.expect(at and poster and at > poster, "%s: after the poster is up", case)
++				local match = if at then told[c][at].match else nil
++				if match then
++					S.log(
++						"%s: %s (%s) %s %s to %s",
++						case,
++						c.name,
++						tostring(was[c]),
++						tostring(match.won),
++						tostring(match.mine),
++						tostring(match.theirs)
++					)
++					S.expect(
++						match.won == nil and match.mine == match.theirs
++							or match.won == (match.mine > match.theirs),
++						"%s: won and the points agree",
++						case
++					)
++				end
++			end
++			S.restart()
++		end
++
++		local clients = S.round({ mode = "Classic", map = "Clinton", players = 2 })
++		local last = nil
++		clients[1].on("RoundEnded", function(payload)
++			last = payload
++		end)
++		S.ready(clients)
++		S.till(function()
++			return S.attr(GA.RoundState) == "InProgress"
++		end, 60, "Classic runs")
++		S.wait(5)
++		S.service("RoundService"):endRound("TeamWipe")
++		S.wait(1)
++		for name, row in last and last.scores or {} do
++			S.expect(row.infected == nil, "Classic: nobody is infected (%s)", name)
++		end
++		S.expect(last ~= nil, "Classic: there is a poster")
++	end,
++}
 diff --git a/tests/rig/scenarios/fix_season_early.luau b/tests/rig/scenarios/fix_season_early.luau
 new file mode 100644
 index 0000000..02fd5af
@@ -88495,6 +89604,179 @@ index 0000000..d94fedf
 +	end
 +	run(4)
 +end
+diff --git a/tests/rig/scenes/fix_cleared.luau b/tests/rig/scenes/fix_cleared.luau
+new file mode 100644
+index 0000000..566ed56
+--- /dev/null
++++ b/tests/rig/scenes/fix_cleared.luau
+@@ -0,0 +1,99 @@
++--[[
++	fix_cleared — the card of a won wave worth over a thousand dollars to one person, with nobody down: the line is as
++	long as it gets then, and has to stand on the glass, clear of the keys, the health bars and the level's card, and on an
++	iPhone not begin under that card, at the far left.
++]]
++local W = game:GetService("Workspace")
++local screen = require(moduleAt("client/UI/TouchLayout"))
++
++menu()
++round({ wave = 1, mates = 3 })
++local xpOnIt = true
++for _, case in { { 96, 310 }, { 148, 1480 }, { 148, 12480 }, { 999, 99999 } } do
++	local kills, earned = case[1], case[2]
++	local function wave(over: boolean)
++		W:SetAttribute(Attributes.Game.WaveIndex, 1)
++		W:SetAttribute(Attributes.Game.WavePhase, if over then "Breather" else "Active")
++		hear("WaveChanged", {
++			index = 1,
++			name = "First Contact",
++			announcement = "THEY'RE COMING",
++			isBreather = over,
++			endsAt = W:GetServerTimeNow() + 30,
++		})
++	end
++	local function stats(count: number)
++		local book = {}
++		for _, each in game:GetService("Players"):GetPlayers() do
++			book[each.Name] = { kills = count, headshots = 2, revives = 0, downs = 0, damageTaken = 0 }
++		end
++		hear("StatsUpdated", book)
++	end
++	stats(0)
++	wave(false)
++	stats(0)
++	run(8)
++	wave(true)
++	stats(kills)
++	run(0.1)
++	require(moduleAt("client/UI/WaveFx")).noteEarned(earned)
++	run(1.7)
++	SHOT("cleared_" .. earned)
++	-- Every word of the line, and everything else that is written or stands beside it.
++	local line, rest = {}, {}
++	for _, gui in playerGui:GetChildren() do
++		if gui:IsA("ScreenGui") and gui.Enabled then
++			for _, word in words(gui) do
++				local label = word.object
++				local x, y, w, h = absolute(label)
++				local wide = math.min(label.TextBounds.X, w)
++				x += (w - wide) / 2
++				local mine = string.find(word.text, "KILLS$")
++					or word.text == "NO ONE DOWN"
++					or (gui.Name == "FL_Wave" or label.Parent.Name == "Cleared")
++						and (string.find(word.text, "^%+%$") or string.find(word.text, "XP$"))
++				if mine then
++					table.insert(line, { word.text, x, y, x + wide, y + h })
++				elseif
++					label.Parent.Name == "Melee"
++					or label.Parent.Name == "Reload"
++					or word.text == "TESTER"
++				then
++					local bx, by, bw, bh = absolute(label.Parent)
++					table.insert(rest, { word.text, bx, by, bx + bw, by + bh })
++				end
++			end
++		end
++	end
++	expect(#line >= 3, "%d: the line is there (%d words of it)", earned, #line)
++	local first = math.huge
++	xpOnIt = false
++	for i, a in line do
++		first = math.min(first, a[2])
++		xpOnIt = xpOnIt or string.find(a[1], "XP$") ~= nil
++		expect(
++			a[2] >= 10 and a[4] <= DEVICE.w - 10,
++			"%d: %s is on the glass (%.0f to %.0f of %.0f)",
++			earned,
++			a[1],
++			a[2],
++			a[4],
++			DEVICE.w
++		)
++		for j, b in line do
++			expect(i == j or a[4] <= b[2] + 1 or b[4] <= a[2] + 1, "%d: %s lies on %s", earned, a[1], b[1])
++		end
++		for _, b in rest do
++			local meets = a[4] > b[2] and a[2] < b[4] and a[5] > b[3] and a[3] < b[5]
++			expect(not meets, "%d: %s runs into %s", earned, a[1], b[1])
++		end
++	end
++	-- The level's card ends at 220 on an iPhone; the smallest phone has no room to be that far in.
++	if screen.now().short and DEVICE.w > 800 and earned >= 1000 and earned < 90000 then
++		expect(first > 220, "%d: the line begins under the level's card (%.0f)", earned, first)
++	end
++	if DEVICE.w > 1000 or (earned == 310 and DEVICE.w > DEVICE.h) then
++		expect(xpOnIt, "%d: the XP is on it", earned)
++	end
++	run(6)
++end
+diff --git a/tests/rig/scenes/fix_dead.luau b/tests/rig/scenes/fix_dead.luau
+new file mode 100644
+index 0000000..104b698
+--- /dev/null
++++ b/tests/rig/scenes/fix_dead.luau
+@@ -0,0 +1,62 @@
++--[[
++	fix_dead — a dead player is told when they are back, and told it once: by the death card while that is up, by the
++	watch card from the moment it goes, and never by both.
++]]
++menu()
++round({ wave = 6, mates = 3 })
++
++local function told(): (number, string)
++	local count, where = 0, ""
++	for _, screen in playerGui:GetChildren() do
++		if not (screen:IsA("ScreenGui") and screen.Enabled) then
++			continue
++		end
++		for _, label in screen:GetDescendants() do
++			if not label:IsA("TextLabel") or not string.find(label.Text, "NEXT BREATHER") then
++				continue
++			end
++			local at, up = label, label.TextTransparency < 0.9
++			while at ~= screen do
++				up = up and (not at:IsA("GuiObject") or at.Visible)
++				at = at.Parent
++			end
++			if up then
++				count += 1
++				where ..= screen.Name .. " "
++			end
++		end
++	end
++	return count, where
++end
++
++local function fall(deaths: number)
++	me:SetAttribute(PA.Deaths, deaths)
++	me:SetAttribute(PA.Health, 0)
++	me:SetAttribute(PA.State, "Dead")
++	me.Character:FindFirstChildOfClass("Humanoid").Health = 0
++end
++
++local function rise()
++	me.Character:FindFirstChildOfClass("Humanoid").Health = 100
++	me:SetAttribute(PA.Health, 100)
++	me:SetAttribute(PA.State, "Healthy")
++	run(1.2)
++end
++
++for deaths = 1, 2 do
++	fall(deaths)
++	run(0.5)
++	local by = {}
++	for step = 1, 24 do
++		local count, where = told()
++		expect(count == 1, "death %d, %.1f s: said %d times (%s)", deaths, step * 0.25, count, where)
++		by[where] = true
++		if step == 3 or step == 20 then
++			SHOT(string.format("death%d_%d", deaths, step))
++		end
++		run(0.25)
++	end
++	expect(by["FL_Overlay "] and by["FL_Spectate "], "death %d: the one card says it, then the other", deaths)
++	rise()
++	expect(told() == 0, "up again: it is not said")
++end
 diff --git a/tests/rig/scenes/fix_long_words.luau b/tests/rig/scenes/fix_long_words.luau
 new file mode 100644
 index 0000000..df17133
@@ -88758,6 +90040,272 @@ index 0000000..84fd63d
 +expect(not box:IsFocused() and not front.Label.Visible, "< BACK right after NAME takes the keys along")
 +Bench:close()
 +run(1)
+diff --git a/tests/rig/scenes/fix_narrow.luau b/tests/rig/scenes/fix_narrow.luau
+new file mode 100644
+index 0000000..b86d990
+--- /dev/null
++++ b/tests/rig/scenes/fix_narrow.luau
+@@ -0,0 +1,260 @@
++--[[
++	fix_narrow — every poster there is after a round, with the lobby's clock running over it: each word on the glass, in
++	its box and off the others, none of them under Roblox's own buttons or under the clock, and both ways on in reach.
++	A phone held upright and half a window have to pass as well as the screens the game is made for.
++	    only=held        one poster, by its name below
++	    window=640x800   a window of that size instead of the screen
++]]
++local W = game:GetService("Workspace")
++local GA = Attributes.Game
++local eyes = loadchunk(readfile(CFG.here .. "/att_hud_eyes.luau"), "=eyes")()
++local NAMES = { "NightOwl_77", "BrickLayer", "LampLighter_XL", "Moth", "Dana_R", "Wick", "Ember" }
++
++local across, down = string.match(CFG.extra.window or "", "^(%d+)x(%d+)$")
++if across then
++	local other = table.clone(DEVICE)
++	other.w, other.h = tonumber(across), tonumber(down)
++	setDevice(other, true)
++	run(0.5)
++end
++menu()
++round({ wave = 15, mode = "Classic", mates = 7 })
++
++local function board(count: number, alive: boolean, extra: any?): any
++	local scores = {}
++	for index = 1, count do
++		local name = if index == 1 then me.Name else NAMES[index - 1]
++		local row = {
++			kills = 340 - index * 31,
++			headshots = 96 - index * 7,
++			revives = index % 3,
++			saves = index % 4,
++			healed = 120 + index,
++			covers = index % 5,
++			downs = 1,
++			incaps = 1,
++			deaths = if alive then 0 else 1,
++			damageTaken = 1200 + index * 40,
++			alive = alive,
++			state = if alive then "Healthy" else "Dead",
++		}
++		for key, value in extra or {} do
++			row[key] = value
++		end
++		scores[name] = row
++	end
++	return scores
++end
++
++local places = {}
++for index = 1, 8 do
++	table.insert(places, {
++		userId = if index == 2 then me.UserId else 2000 + index,
++		name = if index == 2 then me.Name else NAMES[if index == 1 then 1 else index - 1],
++		display = if index == 2 then me.DisplayName else NAMES[if index == 1 then 1 else index - 1],
++		place = index,
++		beaten = 12 - index,
++		kills = 90 - index * 6,
++		left = index == 8,
++	})
++end
++local rivals = { winner = 2001, winnerName = "LampLighter_XL_the_Third", elapsed = 640, places = places }
++local champion = table.clone(rivals)
++champion.winner = me.UserId
++local together =
++	{ towersLit = 5, towersTotal = 5, wave = 18, escaped = { me.Name }, elapsed = 1505, together = true }
++local campaign = { towersLit = 5, towersTotal = 5, wave = 18, escaped = { me.Name }, elapsed = 1505 }
++
++local POSTERS = {
++	{ "held", "Classic", "Victory", { extraction = true, dawn = true, scores = board(8, true) } },
++	{
++		"extracted",
++		"Classic",
++		"Victory",
++		{ extraction = true, extracted = { me.Name }, dawn = true, scores = board(8, true) },
++	},
++	{ "survived", "Classic", "Victory", { scores = board(4, true) } },
++	{ "wiped", "Classic", "TeamWipe", { waveReached = 12, scores = board(8, false) } },
++	{ "them", "Versus", "TeamWipe", { waveReached = 7, scores = board(8, false, { infected = true }) } },
++	{ "held_out", "Versus", "Victory", { scores = board(8, false, { infected = true }) } },
++	{ "second", "EveryMan", "Victory", { everyman = rivals, scores = board(8, false) } },
++	{ "won", "EveryMan", "Victory", { everyman = champion, scores = board(8, false) } },
++	{ "alone", "Campaign", "Victory", { campaign = campaign, scores = board(1, true) } },
++	{ "team", "Campaign", "Victory", { campaign = campaign, scores = board(4, true) } },
++	{ "together", "Campaign", "Victory", { campaign = together, scores = board(3, true) } },
++	{ "together8", "Campaign", "Victory", { campaign = together, scores = board(8, true) } },
++	{ "team8", "Campaign", "TeamWipe", { campaign = campaign, scores = board(8, false) } },
++}
++
++for _, poster in POSTERS do
++	local name, mode, outcome, more = poster[1], poster[2], poster[3], poster[4]
++	if CFG.extra.only and CFG.extra.only ~= name then
++		continue
++	end
++	W:SetAttribute(GA.RoundState, "Lobby")
++	hear("RoundStateChanged", { state = "Lobby", payload = {} })
++	run(1)
++	W:SetAttribute(GA.Mode, mode)
++	me:SetAttribute(PA.VersusRole, if mode == "Versus" then "Infected" else "")
++	me:SetAttribute(PA.State, "Healthy")
++	W:SetAttribute(GA.RoundState, "InProgress")
++	hear("RoundStateChanged", { state = "InProgress", payload = {} })
++	run(1)
++	W:SetAttribute(GA.WavePhase, "Over")
++	W:SetAttribute(GA.RoundState, outcome)
++	local payload = {
++		outcome = outcome,
++		waveReached = 15,
++		elapsed = 900,
++		extracted = {},
++		extraction = false,
++		halfTime = false,
++		scores = {},
++	}
++	for key, value in more do
++		payload[key] = value
++	end
++	hear(
++		"RoundPayout",
++		{ kills = 11240, bonus = 2860, waves = 15, victory = true, total = 14100, balance = 126500 }
++	)
++	hear("RoundEnded", payload)
++	run(0.4)
++	hear("ProgressionSynced", {
++		xp = 48210,
++		level = 24,
++		into = 1650,
++		cost = 1750,
++		scrip = 385,
++		passTier = 7,
++		degraded = false,
++		quests = {},
++		weekly = {},
++		login = { day = 3, streak = 3, pending = false, dollars = 300, scrip = 15 },
++		day = 20000,
++		week = 2850,
++		lifetime = {},
++		sheets = {},
++	})
++	-- A lost round's poster is short, and gone before the card would be.
++	local paid = outcome == "Victory"
++	hear(
++		"ProgressionAwarded",
++		if not paid
++			then {}
++			else {
++				kind = "Round",
++				xp = 1450,
++				scrip = 45,
++				levels = 0,
++				level = 24,
++				quests = {},
++				weekly = {},
++				bonuses = { { id = "victory", label = "VICTORY", xp = 300 } },
++			}
++	)
++	run(5.1)
++	SHOT(name .. "_quiet")
++	-- The card with the round's XP comes and goes over the foot of the poster, all of it on the glass.
++	local sight, longest = not paid, 0
++	while
++		(not sight or playerGui.FL_Award.Enabled and playerGui.FL_Award:FindFirstChild("Card", true).Visible)
++		and longest < 9
++	do
++		run(0.5)
++		longest += 0.5
++		local card = playerGui:FindFirstChild("FL_Award") and playerGui.FL_Award:FindFirstChild("Card", true)
++		if card and card.Visible and not sight then
++			run(1)
++			sight = true
++			SHOT(name .. "_award")
++			local cx, cy, cw, ch = absolute(card)
++			expect(
++				cx >= 0 and cx + cw <= DEVICE.w and cy >= 0 and cy + ch <= DEVICE.h - DEVICE.top,
++				"%s: the card with the XP is on the glass (%.0f,%.0f %.0fx%.0f)",
++				name,
++				cx,
++				cy,
++				cw,
++				ch
++			)
++			if DEVICE.w < 600 and DEVICE.h > DEVICE.w then
++				expect(cy > 60, "%s: that card is under Roblox's buttons", name)
++			end
++		end
++	end
++	expect(sight, "%s: the card with the XP came", name)
++	for _, clock in { false, true } do
++		local tag = name .. (if clock then " with the clock" else "")
++		if clock then
++			hear("LobbyStateChanged", {
++				awaitingChoice = false,
++				canStart = true,
++				countdown = 50,
++				endsAt = W:GetServerTimeNow() + 50,
++				inProgress = false,
++				joinable = true,
++				maxPlayers = 8,
++				mode = "Classic",
++				pickedBy = "Moth",
++				players = 4,
++				starring = {},
++				waveIndex = 15,
++			})
++			run(1)
++			SHOT(name)
++		end
++		local gui = playerGui.FL_MainMenu
++		for _, each in spills(gui) do
++			expect(false, "%s: '%s' runs over its box: %.0f in %.0f", tag, each.text, each.wide, each.room)
++		end
++		for _, fault in eyes.faults({ "FL_Hud", "OVER the crosshair", "over the crosshair" }) do
++			expect(false, "%s: %s", tag, fault)
++		end
++		local seen = 0
++		for _, each in eyes.all() do
++			if
++				each.screen ~= "FL_MainMenu"
++				and each.screen ~= "FL_LobbyClock"
++				and each.screen ~= "FL_Award"
++			then
++				continue
++			end
++			seen += 1
++			local r = each.rect
++			expect(
++				r[1] >= DEVICE.left and r[3] <= DEVICE.w - DEVICE.right and r[2] >= 0 and r[4] <= DEVICE.h,
++				"%s: '%s' is off the glass (%s)",
++				tag,
++				each.text,
++				eyes.at(r)
++			)
++			-- Roblox's two buttons at the top left, as large as the engine draws them.
++			local wide = math.min(r[3], DEVICE.left + 154) - math.max(r[1], DEVICE.left + 12)
++			local high = math.min(r[4], DEVICE.top + 55) - math.max(r[2], DEVICE.top + 11)
++			expect(
++				not (wide > 2 and high > 2),
++				"%s: '%s' is under Roblox's buttons (%s)",
++				tag,
++				each.text,
++				eyes.at(r)
++			)
++		end
++		expect(seen > 8, "%s: there is a poster (%d words)", tag, seen)
++		local ways = 0
++		for _, each in buttons(gui) do
++			if each.object.Name == "PlayAgain" or each.object.Name == "Continue" then
++				ways += 1
++				local r = each.rect
++				expect(
++					r[1] >= 0 and r[3] <= DEVICE.w and r[4] <= DEVICE.h and r[4] - r[2] >= 40,
++					"%s: %s in reach (%s)",
++					tag,
++					each.object.Name,
++					eyes.at(r)
++				)
++			end
++		end
++		expect(ways == 2, "%s: both ways on (%d)", tag, ways)
++	end
++end
 diff --git a/tests/rig/scenes/fix_notices.luau b/tests/rig/scenes/fix_notices.luau
 new file mode 100644
 index 0000000..6b2d609
@@ -88866,6 +90414,408 @@ index 0000000..6b2d609
 +-- The place it takes on a phone goes with it.
 +local TopStack = require(moduleAt("client/UI/TopStack"))
 +expect(not TopStack.isAside("Event"), "nothing is held aside for a line that is gone")
+diff --git a/tests/rig/scenes/fix_results_turn.luau b/tests/rig/scenes/fix_results_turn.luau
+new file mode 100644
+index 0000000..68fe25d
+--- /dev/null
++++ b/tests/rig/scenes/fix_results_turn.luau
+@@ -0,0 +1,140 @@
++--[[
++	fix_results_turn — the posters after a round while the phone is turned over them, there and back, and after a round
++	on HARD and on DEVIL: every word on the glass, in its box, off the others and off Roblox's own buttons, and who won
++	a VERSUS match still there. Run it on iphone14 and up17: each is turned into the other.
++]]
++local W = game:GetService("Workspace")
++local GA = Attributes.Game
++local eyes = loadchunk(readfile(CFG.here .. "/att_hud_eyes.luau"), "=eyes")()
++local NAMES = { "NightOwl_77", "BrickLayer", "LampLighter_XL", "Moth", "Dana_R", "Wick", "Ember" }
++
++menu()
++round({ wave = 15, mode = "Classic", mates = 7 })
++
++local function board(count: number, alive: boolean, infected: boolean?): any
++	local scores = {}
++	for index = 1, count do
++		scores[if index == 1 then me.Name else NAMES[index - 1]] = {
++			kills = 340 - index * 31,
++			headshots = 96 - index * 7,
++			revives = index % 3,
++			saves = index % 4,
++			healed = 120 + index,
++			covers = index % 5,
++			downs = 1,
++			incaps = 1,
++			deaths = if alive then 0 else 1,
++			damageTaken = 1200 + index * 40,
++			alive = alive,
++			state = if infected then "Spectating" elseif alive then "Healthy" else "Dead",
++			infected = if infected then true else nil,
++		}
++	end
++	return scores
++end
++
++local together =
++	{ towersLit = 5, towersTotal = 5, wave = 18, escaped = { me.Name }, elapsed = 1505, together = true }
++local POSTERS = {
++	{ "held on devil", "Classic", "Victory", "Devil", { extraction = true, scores = board(8, true) } },
++	{
++		"extracted on hard",
++		"Classic",
++		"Victory",
++		"Hard",
++		{ extraction = true, extracted = { me.Name }, scores = board(4, true) },
++	},
++	{ "survived on devil", "Classic", "Victory", "Devil", { scores = board(1, true) } },
++	{ "versus", "Versus", "TeamWipe", nil, { waveReached = 7, scores = board(8, false, true) } },
++	{ "together on devil", "Campaign", "Victory", "Devil", { campaign = together, scores = board(4, true) } },
++	{ "together of eight", "Campaign", "Victory", "Devil", { campaign = together, scores = board(8, true) } },
++	{ "alone on devil", "Campaign", "Victory", "Devil", { campaign = together, scores = board(1, true) } },
++}
++
++local first = DEVICE
++local turned = table.clone(DEVICE)
++turned.w, turned.h = first.h, first.w
++turned.left, turned.top, turned.right, turned.bottom = first.top, first.left, first.top, 34
++if first.w < first.h then
++	turned.left, turned.top, turned.right, turned.bottom = 47, 0, 47, 21
++end
++
++local function look(tag: string)
++	for _, each in spills(playerGui.FL_MainMenu) do
++		expect(false, "%s: '%s' runs over its box: %.0f in %.0f", tag, each.text, each.wide, each.room)
++	end
++	for _, fault in eyes.faults({ "FL_Hud", "OVER the crosshair", "over the crosshair" }) do
++		expect(false, "%s: %s", tag, fault)
++	end
++	for _, each in eyes.all() do
++		if each.screen == "FL_MainMenu" then
++			local r = each.rect
++			expect(
++				r[1] >= DEVICE.left and r[3] <= DEVICE.w - DEVICE.right and r[2] >= 0 and r[4] <= DEVICE.h,
++				"%s: '%s' is off the glass (%s)",
++				tag,
++				each.text,
++				eyes.at(r)
++			)
++			local wide = math.min(r[3], DEVICE.left + 154) - math.max(r[1], DEVICE.left + 12)
++			local high = math.min(r[4], DEVICE.top + 55) - math.max(r[2], DEVICE.top + 11)
++			expect(not (wide > 2 and high > 2), "%s: '%s' is under Roblox's buttons", tag, each.text)
++		end
++	end
++	SHOT((string.gsub(tag, " ", "_")))
++end
++
++for _, poster in POSTERS do
++	local name, mode, outcome, night = poster[1], poster[2], poster[3], poster[4]
++	W:SetAttribute(GA.RoundState, "Lobby")
++	hear("RoundStateChanged", { state = "Lobby", payload = {} })
++	run(1)
++	W:SetAttribute(GA.Mode, mode)
++	me:SetAttribute(PA.VersusRole, if mode == "Versus" then "Infected" else "")
++	me:SetAttribute(PA.State, "Healthy")
++	W:SetAttribute(GA.RoundState, "InProgress")
++	hear("RoundStateChanged", { state = "InProgress", payload = {} })
++	run(1)
++	W:SetAttribute(GA.WavePhase, "Over")
++	W:SetAttribute(GA.RoundState, outcome)
++	local payload = { outcome = outcome, waveReached = 15, elapsed = 900, extracted = {}, extraction = false }
++	for key, value in poster[5] do
++		payload[key] = value
++	end
++	hear("RoundEnded", payload)
++	if mode == "Versus" then
++		hear("Subtitle", {
++			speaker = "",
++			text = "MATCH",
++			duration = 6,
++			match = { won = true, mine = 12368, theirs = 11204 },
++		})
++	end
++	run(0.3)
++	-- The money a moment after it, which is when the word becomes a longer one.
++	hear("RoundPayout", {
++		kills = 11240,
++		bonus = 2860,
++		waves = 15,
++		victory = outcome == "Victory",
++		total = 14100,
++		balance = 126500,
++		night = if night then { hardness = night, extra = 1200, scrip = 30 } else nil,
++	})
++	run(6)
++	look(name)
++	setDevice(turned, true)
++	run(0.6)
++	look(name .. " turned")
++	setDevice(first, true)
++	run(0.6)
++	look(name .. " back")
++	-- Turned while it is still coming up.
++	if mode == "Versus" then
++		local seen = false
++		for _, each in words(playerGui.FL_MainMenu) do
++			seen = seen or string.find(each.object.Text, "12,368 TO 11,204", 1, true) ~= nil
++		end
++		expect(seen, "%s: who won the match is still there", name)
++	end
++end
+diff --git a/tests/rig/scenes/fix_rivals.luau b/tests/rig/scenes/fix_rivals.luau
+new file mode 100644
+index 0000000..51ab7a2
+--- /dev/null
++++ b/tests/rig/scenes/fix_rivals.luau
+@@ -0,0 +1,98 @@
++--[[
++	fix_rivals — EVERY MAN counts how often a player killed another, and everybody has three lives: that number is
++	called what it is, on the card of somebody who is out and on the poster, and is never BEAT 4 PLAYERS under 2ND OF 4.
++]]
++local W = game:GetService("Workspace")
++local GA = Attributes.Game
++
++menu()
++round({ wave = 3, mode = "EveryMan", mates = 3 })
++W:SetAttribute(GA.RivalsLeft, 4)
++
++local function said(tag: string, want: string)
++	local found = false
++	for _, screen in playerGui:GetChildren() do
++		if not (screen:IsA("ScreenGui") and screen.Enabled) then
++			continue
++		end
++		for _, word in words(screen) do
++			local text = string.gsub(word.text, "<[^>]+>", "")
++			expect(not string.find(text, "BEAT"), "%s: %s", tag, text)
++			found = found or string.find(text, want, 1, true) ~= nil
++		end
++	end
++	expect(found, "%s: %s is there", tag, want)
++end
++
++local function out(kills: number, want: string)
++	me:SetAttribute(PA.Place, 2)
++	me:SetAttribute(PA.Beaten, kills)
++	me:SetAttribute(PA.RoundKills, 38)
++	me:SetAttribute(PA.Eliminated, true)
++	me:SetAttribute(PA.Health, 0)
++	me:SetAttribute(PA.State, "Spectating")
++	run(7)
++	said("out card", want)
++	SHOT("out_" .. kills)
++	me:SetAttribute(PA.Eliminated, false)
++	me:SetAttribute(PA.Place, 0)
++	me:SetAttribute(PA.Health, 100)
++	me:SetAttribute(PA.State, "Healthy")
++	run(1)
++end
++out(4, "4 PLAYER KILLS")
++out(1, "1 PLAYER KILL")
++
++local NAMES = { "NightOwl_77", me.Name, "BrickLayer", "LampLighter_XL" }
++for _, kills in { 4, 1, 0 } do
++	W:SetAttribute(GA.RoundState, "InProgress")
++	hear("RoundStateChanged", { state = "InProgress", payload = {} })
++	run(1)
++	local places, scores = {}, {}
++	for index, name in NAMES do
++		table.insert(places, {
++			userId = if name == me.Name then me.UserId else 2000 + index,
++			name = name,
++			display = name,
++			place = index,
++			beaten = if index == 2 then kills else 5 - index,
++			kills = 40 - index,
++			left = false,
++		})
++		scores[name] = {
++			kills = 40 - index,
++			headshots = 7,
++			revives = 0,
++			damageTaken = 300,
++			alive = index == 1,
++			state = if index == 1 then "Healthy" else "Dead",
++		}
++	end
++	W:SetAttribute(GA.RoundState, "Victory")
++	hear(
++		"RoundPayout",
++		{ kills = 240, bonus = 300, waves = 6, victory = false, total = 540, balance = 16500 }
++	)
++	hear("RoundEnded", {
++		outcome = "Victory",
++		waveReached = 6,
++		elapsed = 431,
++		extracted = {},
++		scores = scores,
++		everyman = { winner = 2001, winnerName = "NightOwl_77", elapsed = 431, places = places },
++	})
++	run(6)
++	said("poster", if kills == 1 then "1 PLAYER KILL" else kills .. " PLAYER KILLS")
++	said("poster", "2ND OF 4")
++	local gui = playerGui.FL_MainMenu
++	local column = gui:FindFirstChild("Header", true)
++	for _, each in words(gui) do
++		if each.object.Name == "revives" and each.object.Parent == column then
++			expect(each.object.Text == "PLAYER KILLS", "the column: %s", each.object.Text)
++		end
++	end
++	for _, each in spills(gui) do
++		expect(false, "'%s' runs over its box: %.0f in %.0f", each.text, each.wide, each.room)
++	end
++	SHOT("poster_" .. kills)
++end
+diff --git a/tests/rig/scenes/fix_sides.luau b/tests/rig/scenes/fix_sides.luau
+new file mode 100644
+index 0000000..d913015
+--- /dev/null
++++ b/tests/rig/scenes/fix_sides.luau
+@@ -0,0 +1,146 @@
++--[[
++	fix_sides — what the end of a VERSUS half says to each side, between the halves and after the second one: whoever
++	played the infected and put the light out has won that half and does not read WIPED OUT in red, whoever they did not
++	get reads that, the survivors' words stay, and who won the match by points is on the last poster, where the caption
++	that says it cannot be seen.
++]]
++local W = game:GetService("Workspace")
++local GA = Attributes.Game
++local COLOR = require(moduleAt("shared/Config/UITheme")).Color
++
++menu()
++round({ wave = 5, mode = "Versus", mates = 3 })
++
++local function row(infected: boolean, kills: number)
++	return {
++		kills = kills,
++		revives = 0,
++		headshots = 0,
++		downs = 0,
++		deaths = 0,
++		damageTaken = 0,
++		alive = false,
++		state = if infected then "Spectating" else "Incapacitated",
++		infected = if infected then true else nil,
++	}
++end
++
++local function label(name: string)
++	for _, object in playerGui:GetDescendants() do
++		if object.Name == name and object:IsA("TextLabel") and object:FindFirstAncestor("Results") then
++			return object
++		end
++	end
++	return nil
++end
++
++local function plain(text: string): string
++	return (string.gsub(text, "<[^>]+>", ""))
++end
++
++-- A half as the server ends it: the poster, then the sides change, then the match's word.
++local function half(infected: boolean, won: boolean, last: any, wave: number?)
++	W:SetAttribute(GA.Mode, "Versus")
++	me:SetAttribute(PA.VersusRole, if infected then "Infected" else "Survivor")
++	me:SetAttribute(PA.State, if infected then "Spectating" else "Healthy")
++	W:SetAttribute(GA.RoundState, "InProgress")
++	hear("RoundStateChanged", { state = "InProgress", payload = {} })
++	run(1)
++	local outcome = if won then "Victory" else "TeamWipe"
++	W:SetAttribute(GA.RoundState, outcome)
++	hear("RoundEnded", {
++		outcome = outcome,
++		waveReached = wave or 5,
++		elapsed = 312,
++		extracted = {},
++		extraction = false,
++		halfTime = last == nil,
++		scores = {
++			[me.Name] = row(infected, if infected then 0 else 31),
++			NightOwl_77 = row(infected, 0),
++			BrickLayer = row(not infected, 22),
++			Moth = row(not infected, 40),
++		},
++	})
++	if last == nil then
++		me:SetAttribute(PA.VersusRole, if infected then "Survivor" else "Infected")
++	else
++		hear("Subtitle", { speaker = "", text = "MATCH", duration = 6, match = last })
++	end
++	hear("RoundPayout", { total = 1206, kills = 0, bonus = 1206, balance = 4192 })
++	run(6)
++end
++
++local function says(tag: string, outcome: string, verdict: string, red: boolean, more: string)
++	local word, line, reached, time = label("Outcome"), label("Verdict"), label("Wave"), label("Time")
++	expect(word.Text == outcome, "%s: %s", tag, word.Text)
++	expect(line.Text == verdict, "%s: %s", tag, line.Text)
++	expect(
++		(word.TextColor3 == COLOR.Danger) == red,
++		"%s: %s is %sred",
++		tag,
++		word.Text,
++		if red then "not " else ""
++	)
++	local facts = plain(reached.Text) .. " " .. time.Text
++	expect(string.find(facts, more, 1, true) ~= nil, "%s: %s in '%s'", tag, more, facts)
++	for _, each in spills(word:FindFirstAncestorWhichIsA("ScreenGui")) do
++		expect(false, "%s: '%s' runs over its box: %.0f in %.0f", tag, each.text, each.wide, each.room)
++	end
++	local x, _, w = absolute(word)
++	expect(x + math.min(word.TextBounds.X, w) <= DEVICE.w, "%s: %s is on the glass", tag, word.Text)
++	SHOT(string.gsub(tag, " ", "_"))
++end
++
++half(true, false, nil)
++says("infected won half", "YOU GOT THEM", "THE HORDE TOOK THEM ON WAVE 5.", false, "THEY LASTED   5:12")
++half(false, false, nil)
++says("survivor lost half", "WIPED OUT", "THE LIGHT WENT OUT ON WAVE 5.", true, "TIME SURVIVED   5:12")
++half(true, true, nil, 15)
++says("infected lost half", "THEY HELD OUT", "15 WAVES, AND THEY ARE STILL BREATHING.", true, "THEY LASTED")
++half(false, true, nil, 15)
++expect(label("Outcome").Text == "SURVIVED", "who held out: %s", label("Outcome").Text)
++half(true, false, nil, 0)
++says("infected won early", "YOU GOT THEM", "THE HORDE TOOK THEM BEFORE THE FIRST WAVE.", false, "NO WAVES")
++
++half(true, false, { won = false, mine = 1204, theirs = 12368 })
++says(
++	"infected won half and lost match",
++	"YOU GOT THEM",
++	"THE HORDE TOOK THEM ON WAVE 5.",
++	false,
++	"MATCH LOST   1,204 TO 12,368"
++)
++half(false, false, { won = true, mine = 2368, theirs = 1204 })
++says(
++	"survivor lost half and won match",
++	"WIPED OUT",
++	"THE LIGHT WENT OUT ON WAVE 5.",
++	true,
++	"MATCH WON   2,368 TO 1,204"
++)
++half(false, false, { mine = 900, theirs = 900 })
++says("drawn", "WIPED OUT", "THE LIGHT WENT OUT ON WAVE 5.", true, "MATCH DRAWN   900 EACH")
++-- What is no number, and a caption that is not about a match, break nothing.
++for _, odd in { "x", { won = true, mine = 0 / 0, theirs = {} }, 7 } do
++	half(true, false, odd)
++end
++
++-- And the round after it has a poster of its own again.
++W:SetAttribute(GA.Mode, "Classic")
++me:SetAttribute(PA.VersusRole, nil)
++me:SetAttribute(PA.State, "Healthy")
++W:SetAttribute(GA.RoundState, "InProgress")
++hear("RoundStateChanged", { state = "InProgress", payload = {} })
++run(1)
++W:SetAttribute(GA.RoundState, "TeamWipe")
++hear("RoundEnded", {
++	outcome = "TeamWipe",
++	waveReached = 4,
++	elapsed = 100,
++	extracted = {},
++	extraction = false,
++	scores = { [me.Name] = row(false, 3) },
++})
++run(6)
++says("classic after it", "WIPED OUT", "THE LIGHT WENT OUT ON WAVE 4.", true, "REACHED   WAVE 4 OF 15")
 diff --git a/tests/rig/scenes/fix_thumbs.luau b/tests/rig/scenes/fix_thumbs.luau
 new file mode 100644
 index 0000000..0129974

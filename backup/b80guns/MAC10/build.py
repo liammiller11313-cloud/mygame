@@ -12,7 +12,6 @@ PICS = os.path.join(HERE, '..', '..', '..', '..', 'pics', 'MAC10'); PICS = PICS 
 import numpy as np, shape as sh, surface as su, files as fi, firstperson as fp
 import gun, paint
 fi.NAMES = tuple(fi.NAMES) + ('Strap',); MOST = 10000          # GUNS.md: a strap of its own, and at most 10,000 triangles
-_pack = sh.pack; sh.pack = lambda res, **k: _pack(res, apart=12.5, **k)          # the kit's 11 texels leave two of this gun's islands five apart, and six are asked for
 #               the eye, what it looks at, focal length: in the gun's own studs
 CAMS = {'hero': ((2.75, 2.95, 1.40), (0, .17, -.085), 46), 'heroleft': ((-2.8, 2.9, 1.30), (0, .17, -.085), 46), 'open': ((3.4, 1.9, 1.50), (0, -.12, -.30), 34), 'right': ((5.6, .23, -.10), (0, .23, -.17), 62), 'left': ((-5.6, .23, -.10), (0, .23, -.17), 62), 'back': ((-2.5, -2.9, 1.45), (0, .17, -.10), 45), 'backright': ((2.6, -2.9, 1.4), (0, .17, -.10), 45), 'plate': ((1.5, -.30, .62), (.1, -.25, .42), 85),
         'top': ((-.01, .25, 4.2), (0, .25, .3), 62), 'under': ((1.7, 1.6, -2.2), (0, .30, .05), 58), 'port': ((1.75, -.10, 1.15), (0, .25, .42), 75), 'portclose': ((1.15, .05, .75), (.10, .18, .41), 85), 'front': ((1.0, 2.75, .85), (0, .80, .36), 75), 'rear': ((-.85, -1.75, .98), (0, -.50, .42), 75), 'knob': ((-1.0, -.35, 1.25), (0, .50, .60), 78), 'strap': ((1.7, 2.1, .25), (0, .80, .0), 80),
