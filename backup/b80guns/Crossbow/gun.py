@@ -127,7 +127,7 @@ def _round_fore(y, up):
     """Round the fore-end at y, from the rail's right side under it to its left: (x, z, how much further out, 0)."""
     out = []; lo = float(np.interp(y, [1.02, 1.24, 1.52], [.214, .196, .184])); W = lambda z: float(wide(np.array([y]), np.array([z]))[0])
     side = [(W(z), z) for z in (.5505, .538, .490, .440, .375, .310)] + [(W(.27) * .88, .248), (W(.24) * .56, lo + .006)]
-    for x, z in side + [(0, lo - .001)] + [(-x, z) for x, z in side[::-1]]: d = np.array([x, (z - .372) * (1.0 if z < .372 else .35)]); l = np.linalg.norm(d); e = abs(x) > .02 and z > .55; up = up if up > -.004 or not e else 0; out.append((x, z, .970 if e else 1 + (up + .0025 * (up > 0)) / max(l, .05), 0))
+    for x, z in side + [(0, lo - .001)] + [(-x, z) for x, z in side[::-1]]: d = np.array([x, (z - .372) * (1.0 if z < .372 else .35)]); l = np.linalg.norm(d); e = abs(x) > .02 and z > .55; out.append((x, z, .970 if e else 1 + (up + .0025 * (up > 0)) / max(l, .05), 0))
     return out
 
 # ── the rail and what stands on it ───────────────────────────────────────────

@@ -47,8 +47,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  	redeemLabel.Size = UDim2.fromScale(1, 1)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/FreeSpot.lua fix/thumbs/tree/src/client/UI/FreeSpot.lua
 --- rel80a/src/client/UI/FreeSpot.lua	1970-01-01 00:00:00.000000000 +0000
-+++ fix/thumbs/tree/src/client/UI/FreeSpot.lua	2026-12-28 11:32:45.306591542 +0000
-@@ -0,0 +1,242 @@
++++ fix/thumbs/tree/src/client/UI/FreeSpot.lua	2026-12-28 11:40:08.020200603 +0000
+@@ -0,0 +1,245 @@
 +--!nonstrict
 +--[[
 +	FreeSpot — where a card that comes by itself may lie, on the page that is open.
@@ -240,7 +240,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
 +		for _, each in if layer then layer:GetChildren() else {} do
 +			if each:IsA("GuiObject") and each.Visible then
 +				local at, size = (each.AbsolutePosition - origin) / factor, each.AbsoluteSize / factor
-+				table.insert(pieces, { x = at.X, y = at.Y, right = at.X + size.X, bottom = at.Y + size.Y, cost = 8 })
++				table.insert(
++					pieces,
++					{ x = at.X, y = at.Y, right = at.X + size.X, bottom = at.Y + size.Y, cost = 8 }
++				)
 +			end
 +		end
 +	end
@@ -1044,13 +1047,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/s
  
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/README.md fix/thumbs/tree/tests/rig/README.md
 --- rel80a/tests/rig/README.md	2026-12-28 10:32:44.000000000 +0000
-+++ fix/thumbs/tree/tests/rig/README.md	2026-12-28 11:00:23.769468607 +0000
-@@ -365,6 +365,9 @@
++++ fix/thumbs/tree/tests/rig/README.md	2026-12-28 11:40:20.166020157 +0000
+@@ -365,6 +365,10 @@
  | `att_wire_won` | a round of Classic that is won, as the server says it: the results, and with them the lobby's clock, which runs for the vote and the next round from that moment on |
  | `award_bench` | the street's paints and charms in the drawers of the workbench: LAMP 12 in place of a level and a price, four pages of paint, THE STREET as the way there from the menu and only words in a round; and nothing without a season |
  | `award_card` | the card after a round, with THE LONG NIGHT and without: which words it says where, that the lamp goes on after the XP has counted, that all of it leaves when the card always left, and that without a season it is the card it was |
 +| `fix_thumbs` | what a thumb presses in a round and what Roblox's bar leaves free: the pause button is 44 points and drawn as before, the bar is read one way (also with topbar=safe), nothing shows through the list of PAUSE, and a press on another loadout asks for no keys |
 +| `fix_cards_aside` | an invitation on the menu and on every page of a phone lies on no way out and on no clock, and < BACK and CLOSE work with it there; IN YOUR INVENTORY is gone after four seconds and covers no button (run with boot=0) |
++| `fix_thumbs_cards` | cards that come by themselves at the worst moment: a page opened while an invitation is still coming down, a second one to the same page, and an invitation, a line of the party, a badge and IN YOUR INVENTORY together, which do not lie on each other on a phone (run with boot=0) |
 +| `fix_name_keys` | NAME at the workbench under a finger: the first press brings the keys, and pressing twice leaves them there |
  | `award_inventory` | what THE LONG NIGHT has to do with INVENTORY: LAMP 12 in place of a level and a price, the way to THE STREET, the shelf for flashlights, the names among the callsigns; and nothing of it without a season. who=new, who=all as in inventory_base. page=<key> for one page's pictures alone |
  | `award_kit` | what the scenes about the card after a round and about the season's things have in common |

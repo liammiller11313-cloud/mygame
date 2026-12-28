@@ -1,6 +1,6 @@
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/BulbFlicker.lua fix/menu/tree/src/client/UI/BulbFlicker.lua
 --- rel80a/src/client/UI/BulbFlicker.lua	2026-12-28 10:32:44.000000000 +0000
-+++ fix/menu/tree/src/client/UI/BulbFlicker.lua	2026-12-28 11:31:46.260170777 +0000
++++ fix/menu/tree/src/client/UI/BulbFlicker.lua	2026-12-28 11:39:43.426187627 +0000
 @@ -14,9 +14,11 @@
  
  	  * a slow breath — two sines on deliberately non-harmonic periods, so the bulb is never
@@ -95,7 +95,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  end
  
  --[[ Both timers from `now`, and nothing of either in flight: a steady bulb first, whatever it
-@@ -137,12 +145,22 @@
+@@ -137,12 +145,23 @@
  
  function BulbFlicker.level(self: BulbFlicker, now: number, wild: boolean): number
  	if wild then
@@ -105,6 +105,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  		if now >= self.nextStutterAt then
  			self.stutterUntil = now + self.random:NextNumber(STUTTER_MIN, STUTTER_MAX)
 -			scheduleStutter(self, now)
++			self.nextBrownoutAt = math.max(self.nextBrownoutAt, self.stutterUntil + 1)
 +			self.again = not self.again and self.random:NextNumber() < STUTTER_AGAIN
 +			if self.again then
 +				self.nextStutterAt = self.stutterUntil
@@ -512,7 +513,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  		     whoever had paid for them looked for them in vain. ]]
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/MainMenuController.lua fix/menu/tree/src/client/UI/MainMenuController.lua
 --- rel80a/src/client/UI/MainMenuController.lua	2026-12-28 10:32:44.000000000 +0000
-+++ fix/menu/tree/src/client/UI/MainMenuController.lua	2026-12-28 10:46:51.565603397 +0000
++++ fix/menu/tree/src/client/UI/MainMenuController.lua	2026-12-28 11:44:53.993791158 +0000
 @@ -455,7 +455,7 @@
  	pickedBy = "",
  }
@@ -522,7 +523,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  
  local restore = {
  	--[[ Owned here, written by FreeCursor — these screens nest, so a shared slot
-@@ -1586,7 +1586,15 @@
+@@ -1586,7 +1586,16 @@
  	read off it after that call, which is what moves it.
  ]]
  local function updateFlicker(now: number)
@@ -532,13 +533,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
 +		flicker.endsAt = math.min(flicker.endsAt, now)
 +	end
  	local resting = flicker:alphaAt(now)
-+	if now < flicker.endsAt then
-+		callController("MenuBackdrop", "wait", 1)
++	-- (Told a little ahead: the bulb may not start one in the very frame this does.)
++	if now < flicker.endsAt or now > flicker.nextAt - 0.2 then
++		callController("MenuBackdrop", "wait", 1.2)
 +	end
  	local light, rule = state.intro:fixture(resting, now < flicker.endsAt)
  	if state.lightShown ~= light then
  		state.lightShown = light
-@@ -3005,6 +3013,12 @@
+@@ -3005,6 +3014,12 @@
  		holder.Selectable = not definition.soon
  
  		if not definition.soon then

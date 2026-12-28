@@ -609,7 +609,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  	     moves by itself. ]]
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/TeamPoster.lua fix/results/tree/src/client/UI/TeamPoster.lua
 --- rel80a/src/client/UI/TeamPoster.lua	2026-12-28 10:32:44.000000000 +0000
-+++ fix/results/tree/src/client/UI/TeamPoster.lua	2026-12-28 11:13:06.243231597 +0000
++++ fix/results/tree/src/client/UI/TeamPoster.lua	2026-12-28 11:35:58.229469185 +0000
 @@ -90,12 +90,21 @@
  local NARROW = 280
  local VERY_NARROW = 190
@@ -653,10 +653,6 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  	local outcomeY = if compact then 37 else math.floor(lerp(88, 106, tall))
  	local verdictSize = if compact then 19 else 26
  	local verdictY = if compact then 61 else ruleY - math.floor(lerp(36, 46, tall))
-+	if not compact then
-+		-- In a low window Roblox's own buttons hang down into the word.
-+		outcomeY = math.max(outcomeY, math.ceil(inset.top + outcomeSize * 0.42))
-+	end
 +	-- A narrow screen's stamp stands beside the word at half its size, or has a line of its own under the verdict.
 +	local ownLine = false
 +	if slender then
@@ -669,6 +665,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
 +		-- And the word under the countdown.
 +		outcomeSize = math.floor(math.min(outcomeSize * math.min((width * 0.8 - beside) / wide, 1), 66))
 +		outcomeY, verdictY, ruleY = 104, 138, if ownLine then 232 else 176
++	elseif not compact then
++		-- In a low window Roblox's own buttons hang down into the word: it goes between them and the verdict.
++		outcomeSize = math.min(outcomeSize, math.floor((verdictY - inset.top) * 1.25))
++		outcomeY = math.max(outcomeY, math.ceil(inset.top + outcomeSize * 0.42))
 +	end
  
  	-- The team's five numbers, each at the left of its fifth.

@@ -26,3 +26,9 @@ Roblox's bar is read in one place, `SafeArea.read()`. Its answer counts from the
 - NAME at the workbench: a second press within 0.6 seconds of the first leaves the keys there.
 
 **docs/GUNSMITH.md, "Keys"**: "Under a finger the first press on NAME brings the keys, and pressing it twice does not take them away."
+
+**Added after the check (UI/FreeSpot.lua, UI/MenuParty.lua)**
+
+- FreeSpot also keeps a card off the other cards that are on (`FL_PartyInvite`, `FL_InventoryNote`, `FL_BadgeCard`). A new card that comes by itself goes into the list `CARDS` there.
+- Each new invitation or line of the party looks for its place anew, also on the same page. A page that opens while the invitation is still coming down ends that movement.
+- `tests/rig/README.md` has a line for the scene `fix_thumbs_cards` (run with boot=0).
