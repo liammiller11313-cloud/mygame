@@ -39,6 +39,10 @@ local SmithPieces = {
 	Lens = "Lens",
 	Glow = "Glow",
 	Hold = "Hold",
+
+	-- On the point that glows, where it is not the light bulb's: how wide the shine is, and its color.
+	Wide = "FL_Wide",
+	Tone = "FL_Tone",
 }
 
 -- The piece itself, which nobody writes to. Nil before the server has laid it out.

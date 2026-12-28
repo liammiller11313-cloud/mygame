@@ -50,6 +50,7 @@ for file, module, how in (
     ("Gunsmith-1.glb", "ImportedSmithPieces", "models/pack_smith.py"),
     ("LivingRoom-1.glb", "ImportedRoomPieces", "models/pack_room.py"),
     ("Cutscenes-2.glb", "ImportedCutscenePieces", "models/pack_film.py"),
+    ("Puzzle-1.glb", "ImportedPuzzlePieces", "models/pack_puzzle.py"),
 ):
     known, path = pieces(module), MODELS / file
     if not path.exists():
@@ -67,9 +68,17 @@ for file, module, how in (
 config = (ROOT / "src/shared/Config/GunsmithConfig.lua").read_text(encoding="utf-8")
 guns = re.findall(r"^\t(\w+) = \{", config[config.index("GunsmithConfig.Guns = ") :].split("\n}", 1)[0], re.M)
 patterns = set(re.findall(r'^\t\w+ = paint\("\w+", "[^"]+", \d+, \d+, "(\w+)"', config, re.M))
+# The paints of THE LONG NIGHT have patterns of their own, in Paint-3.glb, and one each that they wear without it.
+later = dict(re.findall(r'= seasonPaint\(\s*"\w+",\s*"[^"]+",\s*\d+,\s*"(\w+)",\s*"(\w+)"', config))
 coats = set().union(*(meshes(p).keys() for p in MODELS.glob("Paint-*.glb")))
 golden = set().union(*(meshes(p).keys() for p in MODELS.glob("Gold-*.glb")))
-assert guns and patterns, "scripts/imports.py cannot read GunsmithConfig any more"
+assert guns and patterns and len(later) == len(re.findall(r"= seasonPaint\(", config)), "scripts/imports.py cannot read GunsmithConfig any more"
+problems += [f"{own} is like {like}, which no paint in Paint-1 and 2 has" for own, like in later.items() if like not in patterns]
+night = any(name.rsplit("_", 1)[1] in later for name in coats)
+if night:
+    patterns |= later.keys()
+else:
+    print("note: models/Paint-3.glb is not there. The paints of THE LONG NIGHT wear the patterns they are like.")
 for gun in guns:
     for one in (gun + "L", gun + "R") if f"PT_{gun}L_Solid" in coats else (gun,):
         lost = sorted(p for p in patterns if f"PT_{one}_{p}" not in coats)

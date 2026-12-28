@@ -96,8 +96,15 @@ local CAREER_MIN_ROUNDS = 3
 --[[ The ladders that are never the nearest mark, because a count over rounds
      played is not a rate for them: the furthest wave is a wave reached and not a
      thing done per round, and a week's orders are done once a week however many
-     rounds are played in it. ]]
-local UNRATED: { [string]: boolean } = table.freeze({ bestWave = true, weeklies = true })
+     rounds are played in it. EVERY MAN's own matches are not in the rounds played at
+     all, and a wave is over in a minute: neither says anything about the next round. ]]
+local UNRATED: { [string]: boolean } = table.freeze({
+	bestWave = true,
+	weeklies = true,
+	wavesSurvived = true,
+	rivalRounds = true,
+	rivalWins = true,
+})
 local SEPARATOR = " · "
 
 local GoalBook = {}

@@ -273,6 +273,9 @@ function Titles:_skip(onSkip: () -> ())
 	-- Pressed by key and button on their own: a pad's highlight has no business on a film.
 	skip.Selectable = false
 	skip.Active = true
+	-- It is gone with the press, and the film with it.
+	Widgets.still(skip)
+	Widgets.silent(skip)
 	Widgets.round(skip, UITheme.Shape.Tile)
 	self.skip = skip
 	self.skipEdge = Widgets.stroke(skip, COLOR.BorderBright, 1)

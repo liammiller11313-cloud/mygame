@@ -17,7 +17,7 @@ LookConfig.Enabled = true
 
 export type Look = {
 	id: string,
-	-- "Card" or "Color".
+	-- "Card", "Color", "Light" (the flashlight's color) or "Callsign".
 	kind: string,
 	name: string,
 	-- The level it opens at, and its price in Scrip. Both 0 for one that is earned.
@@ -28,9 +28,14 @@ export type Look = {
 	     be. "Alpha" is everybody who plays before Beta. ]]
 	earn: { stat: string, count: number }?,
 	how: string?,
+	--[[ It lies under a lamp of THE LONG NIGHT (SeasonConfig) and is had there and nowhere else while that goes on.
+	     Its level and its price are what it will cost when it comes back one day. ]]
+	season: boolean?,
 }
 
-LookConfig.Kinds = table.freeze({ "Card", "Color" })
+--[[ What one can put on, one of each. A row of kind "Callsign" is a name for the old callsign's place (ProgressionConfig,
+     PASS_TRACK) and is put on there. ]]
+LookConfig.Kinds = table.freeze({ "Card", "Color", "Light" })
 
 local function card(id: string, name: string, level: number, price: number): Look
 	return table.freeze({ id = id, kind = "Card", name = name, level = level, price = price })
@@ -67,6 +72,28 @@ local function color(
 	})
 end
 
+-- Under a lamp of THE LONG NIGHT.
+local function season(
+	kind: string,
+	id: string,
+	name: string,
+	level: number,
+	price: number,
+	tone: Color3?
+): Look
+	return table.freeze({
+		id = id,
+		kind = kind,
+		name = name,
+		level = level,
+		price = price,
+		color = tone,
+		season = true,
+	})
+end
+
+local rgb = Color3.fromRGB
+
 LookConfig.List = table.freeze({
 	card("CardStreetSign", "STREET SIGN", 5, 60),
 	card("CardEvidenceTag", "EVIDENCE TAG", 8, 80),
@@ -89,6 +116,26 @@ LookConfig.List = table.freeze({
 	color("ColorSwamp", "SWAMP", 21, 80, 150, 200, 92),
 	color("ColorDawnPink", "DAWN PINK", 25, 90, 242, 154, 166),
 	color("ColorBrick", "BRICK", 30, 100, 226, 96, 78),
+
+	season("Card", "CardRainyWindow", "RAINY WINDOW", 10, 160),
+	season("Card", "CardLastBus", "LAST BUS", 18, 200),
+	season("Card", "CardDiner", "ALL NIGHT DINER", 24, 240),
+	season("Card", "CardLongNight", "THE LONG NIGHT", 30, 300),
+	season("Color", "ColorHoney", "HONEY", 4, 50, rgb(244, 196, 110)),
+	season("Color", "ColorMoonlight", "MOONLIGHT", 8, 60, rgb(186, 206, 236)),
+	season("Color", "ColorGreenLight", "GREEN LIGHT", 12, 70, rgb(122, 214, 122)),
+	season("Color", "ColorStorm", "STORM", 16, 80, rgb(150, 164, 186)),
+	season("Color", "ColorSignPink", "SIGN PINK", 20, 90, rgb(246, 124, 178)),
+	--[[ Pale on purpose. A flashlight in a color must light a wall as well as the plain one does, and no better
+	     (Effects/FlashlightController works out how much stronger each has to be). ]]
+	season("Light", "LightCandle", "CANDLELIGHT", 6, 90, rgb(255, 206, 140)),
+	season("Light", "LightTv", "COLD TV", 10, 110, rgb(190, 218, 255)),
+	season("Light", "LightMoon", "MOON", 14, 120, rgb(224, 232, 255)),
+	season("Light", "LightDarkroom", "DARKROOM", 20, 160, rgb(255, 150, 130)),
+	season("Light", "LightSunrise", "SUNRISE", 26, 160, rgb(255, 214, 206)),
+	season("Callsign", "NameNightOwl", "NIGHT OWL", 5, 80),
+	season("Callsign", "NameLastAwake", "LAST ONE AWAKE", 15, 120),
+	season("Callsign", "NameKeepsLights", "KEEPS THE LIGHTS ON", 25, 160),
 }) :: { Look }
 
 local byId: { [string]: Look } = {}
@@ -124,6 +171,7 @@ end
 
 --[[ What is worn, as attributes on the player: Attributes.Player.WornCard and WornColor. "" is the plain card, and the
      color the card has of its own. ]]
-LookConfig.Attribute = table.freeze({ Card = "FL_WornCard", Color = "FL_WornColor" }) :: { [string]: string }
+LookConfig.Attribute =
+	table.freeze({ Card = "FL_WornCard", Color = "FL_WornColor", Light = "FL_WornLight" }) :: { [string]: string }
 
 return table.freeze(LookConfig)

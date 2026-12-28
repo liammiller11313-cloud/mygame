@@ -48,6 +48,7 @@ local Enums = require(Shared.Enums)
 local EveryManConfig = require(Shared.Config.EveryManConfig)
 local GameConfig = require(Shared.Config.GameConfig)
 local GoreConfig = require(Shared.Config.GoreConfig)
+local HardnessConfig = require(Shared.Config.HardnessConfig)
 local HitFeelConfig = require(Shared.Config.HitFeelConfig)
 local InfectedConfig = require(Shared.Config.InfectedConfig)
 local RaycastUtil = require(Shared.Util.RaycastUtil)
@@ -70,10 +71,6 @@ local DamageService = {}
      (target: Model, result: DamageResult, ctx: DamageContext) ]]
 DamageService.damageDealt = Signal.new()
 
--- Difficulty is a Director-owned string that changes at most once a round.
--- Re-asking for it once per pellet of a ten-pellet blast is pure overhead.
-local DIFFICULTY_CACHE_TIME = 2.0
-
 -- Blood scale handed to GoreService for a hit that did NOT kill, normalised
 -- against max health so chipping a Tank does not spray like a gibbed Common.
 local MIN_BLOOD_SCALE = 0.2
@@ -87,8 +84,6 @@ local EXPLOSION_HEAD_OFFSET = Vector3.new(0, 2, 0)
 local EPSILON = 1e-4
 
 local warned: { [string]: boolean } = {}
-local cachedDifficulty: any = nil
-local cachedDifficultyAt = 0
 
 local function warnOnce(key: string, message: string)
 	if warned[key] then
@@ -108,32 +103,6 @@ end
 
 local function isFiniteNumber(value: any): boolean
 	return typeof(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
-end
-
---[[
-	The Director owns difficulty; DirectorConfig owns what each difficulty means.
-	Read through an optional getter so damage still resolves before the Director
-	boots, and so a game with no Director at all plays exactly like Normal (whose
-	multipliers are 1.0 and 0.25 — identical to the GameConfig defaults).
-]]
-local function difficultyProfile(): any
-	local now = os.clock()
-	if cachedDifficulty and now - cachedDifficultyAt < DIFFICULTY_CACHE_TIME then
-		return cachedDifficulty
-	end
-
-	local profile = DirectorConfig.Difficulty[DirectorConfig.DefaultDifficulty]
-	local director = Registry.find("DirectorService")
-	if director and typeof(director.getDifficulty) == "function" then
-		local ok, name = pcall(director.getDifficulty, director)
-		if ok and typeof(name) == "string" and DirectorConfig.Difficulty[name] then
-			profile = DirectorConfig.Difficulty[name]
-		end
-	end
-
-	cachedDifficulty = profile
-	cachedDifficultyAt = now
-	return profile
 end
 
 --[[ Where the damage came from, for the victim's directional hit indicator.
@@ -751,7 +720,8 @@ function DamageService:applyDamage(target: Model, baseDamage: number, ctx: Damag
 
 	-- ── 4. resistance, friendly fire, difficulty ─────────────────────────────
 	if isSurvivor then
-		local difficulty = difficultyProfile()
+		-- What the round was voted to be, and MEDIUM (1 and 0.25) before there is one.
+		local difficulty = HardnessConfig.current()
 		if isFriendlyFire and ctx.attacker ~= player and Rivals.isOn() then
 			--[[ Nobody's friend. Not while either of them has only just come back, nor before
 			     the fight is open or after it is won: then it is refused, and nobody is told
@@ -793,9 +763,8 @@ function DamageService:applyDamage(target: Model, baseDamage: number, ctx: Damag
 			if ctx.damageType == Enums.DamageType.Melee then
 				damage *= GameConfig.Survivor.FriendlyFireMeleeMultiplier
 			else
-				-- DirectorConfig's per-difficulty friendly fire supersedes the
-				-- GameConfig default. Normal's is 0.25 — the same number — so the
-				-- default game is unchanged either way.
+				-- HardnessConfig's supersedes the GameConfig default. MEDIUM's is
+				-- 0.25, the same number.
 				local multiplier = difficulty.friendlyFire
 				if not isFiniteNumber(multiplier) then
 					multiplier = GameConfig.Survivor.FriendlyFireMultiplier
@@ -810,8 +779,8 @@ function DamageService:applyDamage(target: Model, baseDamage: number, ctx: Damag
 			-- blast), so this cannot leak onto a later hit.
 			(ctx :: any).friendlyFireApplied = true
 		else
-			-- Infected and the world hit harder on higher difficulties. Normal is
-			-- 1.0, so this is a no-op in the default game.
+			-- Infected and the world hit harder on HARD and DEVIL, softer on EASY,
+			-- and on MEDIUM this is 1.
 			local multiplier = difficulty.infectedDamage
 			if not isFiniteNumber(multiplier) then
 				multiplier = 1
@@ -819,10 +788,10 @@ function DamageService:applyDamage(target: Model, baseDamage: number, ctx: Damag
 			damage *= multiplier
 
 			--[[
-				Then the player's OWN difficulty, on top of the Director's.
+				Then the player's OWN difficulty, on top of the round's.
 
 				Two different questions, which is why they multiply rather than one
-				replacing the other: the Director's number is how hard this round
+				replacing the other: the round's number is how hard this round
 				is for everybody, and this one is how much of that a particular
 				player asked to be spared. It reads the attribute rather than a
 				table so there is one authority — the server wrote it, from a value
@@ -844,8 +813,9 @@ function DamageService:applyDamage(target: Model, baseDamage: number, ctx: Damag
 				end
 			end
 
-			-- Not against rivals: everybody meets the same zombies there.
-			if not Rivals.isOn() then
+			-- Not against rivals: everybody meets the same zombies there. Nor on HARD and DEVIL, which pay
+			-- for having been lived through and not for half of it.
+			if not Rivals.isOn() and not HardnessConfig.NoPersonal[difficulty.id] then
 				damage *= personalDamageScale(player)
 			end
 		end

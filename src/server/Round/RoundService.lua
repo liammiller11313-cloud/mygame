@@ -53,6 +53,7 @@ local AudioConfig = require(Shared.Config.AudioConfig)
 local CampaignConfig = require(Shared.Config.CampaignConfig)
 local Enums = require(Shared.Enums)
 local EveryManConfig = require(Shared.Config.EveryManConfig)
+local ClassicConfig = require(Shared.Config.ClassicConfig)
 local GameConfig = require(Shared.Config.GameConfig)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
 local MapConfig = require(Shared.Config.MapConfig)
@@ -849,6 +850,21 @@ function RoundService:_publishRoundState(state: string, payload: { [string]: any
 	Remotes.Event.RoundStateChanged:FireAllClients({ state = state, payload = payload })
 end
 
+--[[ StageService's word on a wave, or nil: no such service, another mode, switched off. Guarded, because
+     every phase of a round goes through here and none of them may be lost over a line of text. ]]
+local function askStages(what: string, ...: any): any
+	local stages = Registry.find("StageService")
+	if not stages then
+		return nil
+	end
+	local ok, answer = pcall(stages[what], stages, ...)
+	if not ok then
+		warnOnce("stages", "StageService:" .. what .. " threw: " .. tostring(answer))
+		return nil
+	end
+	return answer
+end
+
 --[[ One remote for every phase edge, carrying the absolute stamp the client
      counts down to. `isBreather` is what tells a HUD whether to draw "WAVE 3" or
      "WAVE 3 CLEARED — 0:25". ]]
@@ -869,6 +885,10 @@ function RoundService:_announceWave(entry, isBreather: boolean)
 		payload.rung = entry.rung
 		payload.finale = entry.finale
 		payload.campaign = true
+	end
+	-- And Classic's one, on the wave a part of the round begins with: that part's name.
+	if not isBreather then
+		payload.stage = askStages("starts", entry.index)
 	end
 	Remotes.Event.WaveChanged:FireAllClients(payload)
 end
@@ -1185,6 +1205,10 @@ function RoundService:_enterBreather(entry)
 	-- state decides what little is still wandering around for the team to clear.
 	setWaveBudget(1, 1, 0, 0, true)
 
+	-- Before the clients hear of the break: what the end of a part paid belongs to the wave it ended with.
+	local seconds = math.floor(entry.wave.breather + 0.5)
+	local line = askStages("finish", entry.index, seconds)
+
 	self:_announceWave(entry, true)
 	self.phaseChanged:fire(true, entry.index)
 
@@ -1209,7 +1233,6 @@ function RoundService:_enterBreather(entry)
 		end
 	end
 
-	local seconds = math.floor(wave.breather + 0.5)
 	if mode == CAMPAIGN then
 		--[[ Counted by the rung, the waves actually fought: the stage stops at
 		     14 and "Wave 14 down" eight times running would be a lie. ]]
@@ -1222,7 +1245,11 @@ function RoundService:_enterBreather(entry)
 		)
 	else
 		setObjective(string.format("Regroup — wave %d in %d seconds", entry.index + 1, seconds))
-		say("", string.format("Wave %d down. %d seconds — reload.", entry.index, seconds), SAY_ANNOUNCE)
+		say(
+			"",
+			line or string.format("Wave %d down. %d seconds — reload.", entry.index, seconds),
+			SAY_ANNOUNCE
+		)
 	end
 
 	-- Off the tick: respawning yields on LoadCharacter and the shared loop must
@@ -1266,7 +1293,10 @@ function RoundService:_restock(wave)
 	--[[ NO AMMO DROPS suppresses this and only this. The AIRDROP requisition
 	     calls restockItems directly and still works, which is the point: the
 	     modifier makes it worth buying rather than making it impossible. ]]
-	if not ModifierConfig.blocksRestock(Workspace) and random:NextNumber() < wave.itemDropChance then
+	local sure = askStages("isEnd", wave.index) == true
+	if
+		not ModifierConfig.blocksRestock(Workspace) and (random:NextNumber() < wave.itemDropChance or sure)
+	then
 		local level = Registry.find("LevelService")
 		if level and typeof(level.restockItems) == "function" then
 			local placed = level:restockItems()
@@ -1573,6 +1603,13 @@ function RoundService:startRound(requestedMode: string?)
 	settleBy = serverNow() + SETUP_LIMIT
 	bodiesOut = false
 
+	--[[ How hard it is, for the whole of it and for whoever joins it late: what the vote came to, and MEDIUM in
+	     VERSUS and EVERY MAN FOR THEMSELVES. Before anything that is sized by it. ]]
+	local hardness, director = Registry.find("DifficultyVoteService"), Registry.find("DirectorService")
+	if hardness and director then
+		director:setDifficulty(hardness:consume())
+	end
+
 	-- A scoreboard showing last round's kills is worse than one showing none.
 	local statsService = Registry.find("StatsService")
 	if statsService then
@@ -1794,6 +1831,8 @@ function RoundService:endRound(outcome: string)
 	end
 	local victory = outcome == Enums.RoundState.Victory
 	local elapsed = self:getElapsed()
+	-- Kept for whoever asks once the round is over, when getElapsed says 0 (StatsService.stayOf).
+	self.lasted = elapsed
 	local rivalsVerdict = nil
 	if rivals then
 		local ok, answer = pcall(rivals.resolve, rivals, elapsed)
@@ -1826,6 +1865,16 @@ function RoundService:endRound(outcome: string)
 	-- clears its queue: a horde already in flight must not walk into a scoreboard.
 	setDirectorActive(false)
 	setWaveBudget(0, 1, 0, 0, false)
+
+	-- Asked before the state changes: JobService forgets its round the moment it does.
+	local jobsVerdict = nil
+	local jobs = Registry.find("JobService")
+	if ClassicConfig.isOn("Jobs") and jobs and typeof(jobs.tally) == "function" then
+		local ok, tally = pcall(jobs.tally, jobs)
+		if ok and typeof(tally) == "table" and (tonumber(tally.asked) or 0) > 0 then
+			jobsVerdict = { done = tally.done, asked = tally.asked }
+		end
+	end
 
 	self:_publishRoundState(outcome, {
 		phase = phase,
@@ -1889,6 +1938,14 @@ function RoundService:endRound(outcome: string)
 	campaignFinale = false
 	campaignCutsceneAt = 0
 
+	-- Won, over a map with a sky: it gets light now (AtmosphereService). Under a roof nobody would see it.
+	local atmosphere = Registry.find("AtmosphereService")
+	local dawn = victory
+		and ClassicConfig.isOn("Morning")
+		and atmosphere ~= nil
+		and typeof(atmosphere.hasSky) == "function"
+		and atmosphere:hasSky()
+
 	Remotes.Event.RoundEnded:FireAllClients({
 		outcome = outcome,
 		waveReached = waveIndex,
@@ -1905,6 +1962,10 @@ function RoundService:endRound(outcome: string)
 		-- Campaign's verdict (towers lit, the mast, the finale, the waves fought,
 		-- who escaped); nil, and so absent, in every other mode.
 		campaign = campaignVerdict,
+		-- Classic's: how many of the radio's jobs were done, of how many; absent when it asked for none.
+		jobs = jobsVerdict,
+		-- Classic's as well: it gets light behind the poster, which lets some of it through.
+		dawn = if dawn then true else nil,
 		-- Who won, and everybody's place (EveryManService.resolve); absent in every other mode.
 		everyman = rivalsVerdict,
 	})
@@ -1921,7 +1982,14 @@ function RoundService:endRound(outcome: string)
 		say("", CampaignConfig.Copy.VictorySay, SAY_ANNOUNCE)
 	elseif victory then
 		setObjective("You held out.")
-		say("", "That's it. We held.", SAY_ANNOUNCE)
+		say(
+			"",
+			if dawn then "That's it. We held. It's getting light." else "That's it. We held.",
+			SAY_ANNOUNCE
+		)
+		if dawn then
+			playUi(AudioConfig.UI.Dawn)
+		end
 	else
 		setObjective("The team is down.")
 		say("", "They're all down.", SAY_ANNOUNCE)
@@ -2634,6 +2702,28 @@ function RoundService:announce(speaker: any, text: any, duration: any)
 	)
 end
 
+--[[ On to the break before this wave, for a look at what comes then (FL_DebugTest "Stage:<n>"): the whole clock is
+     moved, so all that is measured by it (the light, the bell) is where it would be. Classic and Versus only, forward
+     only, and not while the round waits for READY. Wave 1 has the prep before it, which is where a round starts. ]]
+function RoundService:skipTo(wave: number): boolean
+	if not self:isRunning() or mode == CAMPAIGN or everyMan() or holdUntil > 0 or serverNow() < settleBy then
+		return false
+	end
+	for index, entry in schedule do
+		if entry.phase == PHASE.Breather and entry.index == wave - 1 and index > cursor then
+			local shift = math.max(entry.startsAt - self:getElapsed(), 0)
+			startedAt -= shift
+			roundEndsAt -= shift
+			setGameAttribute(Attributes.Game.RoundEndsAt, roundEndsAt)
+			setWaveBudget(0, 1, 0, 0, false)
+			cursor = index
+			self:_enter(entry)
+			return true
+		end
+	end
+	return false
+end
+
 -- How many seconds the round's own voice, RADIO included, has been quiet for.
 function RoundService:quietFor(): number
 	return serverNow() - spokeAt
@@ -3239,7 +3329,11 @@ function RoundService:start()
 		dropped[id] = {
 			fresh = fresh,
 			deaths = if fresh then 0 else player:GetAttribute(Attributes.Player.Deaths) or 0,
-			falls = if fresh or dead then 0 else player:GetAttribute(Attributes.Player.IncapCount) or 0,
+			-- Whoever lies dead gets what the dead who stay get (_respawnSurvivor), or pulling the plug would be worth it.
+			falls = if fresh
+				then 0
+				elseif dead then CLASSIC.RespawnFalls
+				else player:GetAttribute(Attributes.Player.IncapCount) or 0,
 			dead = dead,
 			breathers = breathers,
 		}

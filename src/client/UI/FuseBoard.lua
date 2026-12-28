@@ -108,7 +108,8 @@ local SLACK = 2
 local BEAD = 0.16
 --[[ What lies on what: a tile, the wires' layers over all of them, the light along
      them, the fuse and the lamp it runs between, a gamepad's focus, the sparks. ]]
-local Z = table.freeze({ Plate = 1, Tile = 2, Wire = 2, Bead = 8, Ends = 9, Focus = 10, Spark = 11 })
+local Z =
+	table.freeze({ Plate = 1, Tile = 2, Wire = 2, Bead = 8, Ends = 9, Focus = 10, Spark = 11, Over = 12 })
 
 local HOT = Color3.fromRGB(255, 250, 236)
 local DEAD = table.freeze({
@@ -697,6 +698,19 @@ function FuseBoard._tile(self: any, index: number)
 	self.trove:connect(button.MouseButton2Click, function()
 		self:turn(index, true)
 	end)
+	if self.touch then
+		--[[ The wires lie over the tiles, and a finger is given to what lies on top (docs/LOOK.md): so what it
+		     presses lies over the wires. The tile itself stays what a controller goes to. ]]
+		local over = Widgets.button(self.root, "Over" .. index)
+		over.Position = button.Position
+		over.Size = button.Size
+		over.ZIndex = Z.Over
+		over.Selectable = false
+		Widgets.round(over, radius)
+		self.trove:connect(over.Activated, function()
+			self:turn(index, false)
+		end)
+	end
 	if not self.touch then
 		self.trove:connect(button.MouseEnter, function()
 			tile.aimed = true

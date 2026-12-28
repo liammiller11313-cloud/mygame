@@ -40,9 +40,11 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AudioConfig = require(Shared.Config.AudioConfig)
+local ClassicConfig = require(Shared.Config.ClassicConfig)
 local DirectorConfig = require(Shared.Config.DirectorConfig)
 local Enums = require(Shared.Enums)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
+local HardnessConfig = require(Shared.Config.HardnessConfig)
 local InfectedConfig = require(Shared.Config.InfectedConfig)
 local RaycastUtil = require(Shared.Util.RaycastUtil)
 local Registry = require(Shared.Util.Registry)
@@ -52,6 +54,7 @@ local SpawnPlacement = require(script.Parent.SpawnPlacement)
 local SpawnVolume = require(script.Parent.SpawnVolume)
 
 local SHAPE = DirectorConfig.WaveShape
+local ALONE = GameModeConfig.Alone
 local SPAWNING = DirectorConfig.Spawning
 local STATE = Enums.PacingState
 local COMMON = Enums.Infected.Common
@@ -96,6 +99,9 @@ export type Shape = {
 	lied: boolean, -- and there has been one like that
 	called: boolean, -- somebody made a noise: the wall comes now
 	lie: boolean, -- and it is to be a false alarm (TestSwitches)
+	alone: boolean, -- it is for one player with nobody beside them
+	oneSide: boolean, -- and one of the first: all of it comes from one side (GameModeConfig.Alone)
+	behind: boolean, -- the wall that is coming now was sent round the back
 }
 
 -- ── how many ────────────────────────────────────────────────────────────────
@@ -232,6 +238,19 @@ local function chooseSpot(director: any, shape: Shape, behind: boolean): Vector3
 	return best
 end
 
+-- Whether a place is on the side the howl came from. Every place is, where nobody knows of a side.
+local function isOnSide(director: any, shape: Shape, at: Vector3): boolean
+	local centre = director:getTeamCentre()
+	return shape.side == nil or centre == nil or (at - centre):Dot(shape.side) > 0
+end
+
+--[[ Another place for the wall that is out already. chooseSpot takes the one most on that side, and that can still be
+     another street; for somebody alone in the first waves there is then none, and the wall stays where it is. ]]
+local function otherSpot(director: any, shape: Shape): Vector3?
+	local other = chooseSpot(director, shape, false)
+	return if other and shape.oneSide and not isOnSide(director, shape, other) then nil else other
+end
+
 --[[
 	Whether anybody can walk from there, asked while the howl is still in the air: a wall that comes out of one place is
 	lost whole when that place is a yard with no gate, where the drip lost one body. A place with no way to the team is
@@ -253,6 +272,8 @@ local function askTheWay(director: any, shape: Shape, tries: number)
 			AgentRadius = body.X * 0.5,
 			AgentHeight = body.Y,
 			AgentCanJump = true,
+			-- Boards across the way are a longer way and no wall (Level/BoardService).
+			Costs = { FL_Boards = ClassicConfig.Boards.Cost },
 		})
 		local ok = pcall(function()
 			path:ComputeAsync(spot + Vector3.yAxis * 2, target)
@@ -261,7 +282,7 @@ local function askTheWay(director: any, shape: Shape, tries: number)
 			return
 		end
 		if path.Status ~= Enum.PathStatus.Success and tries < SHAPE.WayTries then
-			local other = chooseSpot(director, shape, false)
+			local other = otherSpot(director, shape)
 			if other then
 				shape.spot = other
 				askTheWay(director, shape, tries + 1)
@@ -330,6 +351,11 @@ function WaveShape.begin(
 	local quiet = if own.stalk
 		then own.stalk
 		else random:NextNumber(SHAPE.StalkMin, if walls > 1 then SHAPE.StalkMid else SHAPE.StalkMax)
+	local alone = headcount == 1
+	local oneSide = alone and wave <= ALONE.Early and not finale
+	if alone and not finale and not own.stalk then
+		quiet += ALONE.Quiet
+	end
 	return {
 		wave = wave,
 		step = "Stalk",
@@ -344,7 +370,7 @@ function WaveShape.begin(
 		planned = walls,
 		sent = 0,
 		stalk = if called then 0 else quiet,
-		walkers = if own.stalk then 0 else SHAPE.Walkers,
+		walkers = if own.stalk or oneSide then 0 else SHAPE.Walkers,
 		ease = 1,
 		due = 0,
 		most = 0,
@@ -356,6 +382,9 @@ function WaveShape.begin(
 		lied = false,
 		called = called,
 		lie = false,
+		alone = alone,
+		oneSide = oneSide,
+		behind = false,
 	}
 end
 
@@ -389,7 +418,12 @@ local function sound(director: any, shape: Shape, now: number)
 	if not behind then
 		local temperament = Registry.find("DirectorTemperament")
 		behind = temperament ~= nil and temperament:shouldFlank()
+		-- Nobody is there to have seen it: from in front in the first waves, and half as often from behind after them.
+		if behind and shape.alone and (shape.oneSide or random:NextNumber() >= ALONE.Behind) then
+			behind = false
+		end
 	end
+	shape.behind = behind
 	shape.side = nil
 	shape.spot = chooseSpot(director, shape, behind)
 	shape.missed = 0
@@ -414,7 +448,10 @@ local function surge(director: any, shape: Shape, now: number)
 	local infected, sleepers = Registry.find("InfectedService"), Registry.find("SleeperService")
 	if infected and sleepers then
 		for _, model in infected:getAlive(COMMON) do
-			if not infected:isDormant(model) then
+			if
+				not infected:isDormant(model)
+				and (not shape.oneSide or isOnSide(director, shape, model:GetPivot().Position))
+			then
 				sleepers:hunt(model)
 			end
 		end
@@ -550,13 +587,21 @@ function WaveShape.send(director: any, shape: Shape, now: number)
 	--[[ No more at once than the wave allows, with a little on top: this is the moment the rest of the wave was
 	     kept quiet for. ]]
 	local headcount = math.clamp(director:getWaveBudget().headcount or 4, 1, #SHAPE.MostUp)
+	-- As many as that headcount can turn round for, by how hard the round is (HardnessConfig).
+	local hard = HardnessConfig.current().populationScale
+	local mostUp = if shape.behind and shape.alone then ALONE.MostBehind else SHAPE.MostUp[headcount]
 	local room = math.min(
 		math.ceil(director:_populationTarget() * (shape.row.room or SHAPE.Room)),
-		SHAPE.MostUp[headcount],
+		math.floor(mostUp * hard + 0.5),
 		COMMON_CEILING
 	) - up - queued
 	local alone = headcount == 1
-	for _ = 1, math.min(if alone then SHAPE.BatchAlone else SHAPE.Batch, shape.due - queued, room) do
+	local batch = if alone then SHAPE.BatchAlone else SHAPE.Batch
+	-- With no place for this wall the first one says where it is, and the others come after him (placed).
+	if shape.oneSide and not shape.spot then
+		batch = 1 - queued
+	end
+	for _ = 1, math.min(batch, shape.due - queued, room) do
 		if not director:_enqueue(POPULATION, COMMON, shape.spot, SHAPE.WallWide) then
 			break
 		end
@@ -572,7 +617,7 @@ function WaveShape.placed(director: any, shape: Shape, model: Model?)
 		if shape.missed >= SHAPE.MissedMost and shape.spot then
 			-- They have walked round to where they can see it. Another one on that side, if there is one.
 			shape.missed = 0
-			shape.spot = chooseSpot(director, shape, false)
+			shape.spot = otherSpot(director, shape) or (if shape.oneSide then shape.spot else nil)
 		end
 		return
 	end
@@ -580,6 +625,13 @@ function WaveShape.placed(director: any, shape: Shape, model: Model?)
 	shape.sent += 1
 	if shape.step == "Surge" then
 		shape.due -= 1
+		if shape.oneSide and not shape.spot then
+			local at = model:GetPivot().Position
+			local centre = director:getTeamCentre()
+			local way = if centre then (at - centre) * Vector3.new(1, 0, 1) else Vector3.zero
+			shape.spot = at
+			shape.side = if way.Magnitude > 1 then way.Unit else nil
+		end
 		local sleepers = Registry.find("SleeperService")
 		if sleepers then
 			sleepers:hunt(model)

@@ -388,6 +388,12 @@ local function liveRoot(): Instance?
 		knownRoot = root
 		knownMapId = if root and maps then maps:getCurrentId() else ""
 		local filter: { Instance } = if root then { root } else {}
+		-- The boards the team nails up stand outside of the map (Level/BoardService), and a blast takes them too.
+		local put = Workspace:FindFirstChild("FL_Classic")
+		local boards = put and put:FindFirstChild("Boards")
+		if boards then
+			table.insert(filter, boards)
+		end
 		overlapParams.FilterDescendantsInstances = filter
 		sightParams.FilterDescendantsInstances = filter
 	end
@@ -1750,6 +1756,23 @@ function DestructionService:isBreakable(part: Instance): boolean
 	end
 	local unit = verdict.unit
 	return verdict.pane or (unit ~= nil and not unit.broken)
+end
+
+--[[ Hides what hangs on a part somebody else hides (BarricadeService's wood), and gives back
+     what it takes to show it again. ]]
+function DestructionService:hideLooks(part: Instance): { Look }
+	local looks: { Look } = {}
+	collectLooks(part, looks)
+	return looks
+end
+
+function DestructionService:showLooks(looks: { Look })
+	for _, look in looks do
+		if look.instance.Parent then
+			local anyInstance: any = look.instance
+			anyInstance[look.property] = look.value
+		end
+	end
 end
 
 --[[ Inside something this service protects by NAME, on the live map: the

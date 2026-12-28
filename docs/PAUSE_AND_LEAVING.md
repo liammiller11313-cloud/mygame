@@ -185,6 +185,28 @@ and be lost three seconds into its prep. Nor is there a vote on the next map whe
 nobody is left in the match to play it: the countdown brings one of its own once
 somebody has picked a mode.
 
+### It asks first
+
+LEAVE MATCH turns its own row into two: STAY on the left, under the finger that pressed it and with the controller's
+light on it, and LEAVE on the right. Over them, in the place of the two rows there, stands what it costs:
+
+| Where | What it says |
+|---|---|
+| Others stand | THE OTHERS GO ON. YOU GET NO XP AND NO BONUS FOR THIS ROUND, AND CANNOT COME BACK IN. |
+| Alone, or nobody else on their feet | THE ROUND ENDS. NO XP AND NO BONUS FOR IT. |
+| Out of lives in Classic or Campaign, and either side of VERSUS | as with others, without the part about coming back |
+| The last two of EVERY MAN FOR THEMSELVES | THE ONE WHO STAYS WINS. (and the same after it) |
+
+and always THE MONEY FROM YOUR KILLS IS YOURS. B, BACKSPACE, a press beside the list, or six seconds without an answer:
+the list again, with the round where it was. LEAVE takes no press that began within 0.35 s of the question, so a double
+tap on the old entry never leaves.
+
+It is not asked where leaving costs nothing: with no round on, before the first wave with nothing spent, without a body
+in the round yet, and in EVERY MAN FOR THEMSELVES in the calm before the fight or once out, when the share is paid at once.
+Somebody out of lives in Classic or Campaign IS asked: the round pays them if they are still there at its end, and
+nothing if they have gone. `UITheme.Pause` has the switches, `AskBeforeLeaving` and `AskWhenOut`, and the times. The server
+decides as it always did.
+
 ## Coming in late, and coming back
 
 Classic and Campaign take people in while they run. Nobody is put into the
@@ -210,7 +232,7 @@ somebody quit or was cut off, so both are treated alike. If they are back on the
 same server while the round is still running, the server puts them back in it as
 soon as their game has loaded, without a trip through the menu: at the next
 breather, or at once if one is running. They come back with the lives they had
-left, the falls they had taken, and 50 health. The rest of the team reads
+left, the falls they had taken, and 30 health. The rest of the team reads
 `BEN has dropped out.` as they go, and that they are coming once they are back.
 
 The same goes for somebody who went before the round had cost them anything,

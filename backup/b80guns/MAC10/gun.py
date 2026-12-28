@@ -31,7 +31,7 @@ BAR = A(.7900, .1240)                                # the bar the strap hangs o
 def cut(o, since, *build):
     """One tool after the other: tools that lie in one another leave walls behind."""
     for q in build: t = sh.Obj('tool', loose=True); q(t); sh.carve(o, t, since)
-def knob(o, c, n, r, h=.006, seg=10, pid='pin', dens=1.2, bev=.18): sh.plate(o, sh.circle(r, seg, math.pi / seg), sh.look_frame(c, n), [(0, -.002), (0, h * .7), (r * bev, h)], pid, dens)
+def knob(o, c, n, r, h=.006, seg=8, pid='pin', dens=1.2, bev=.18): sh.plate(o, sh.circle(r, seg, math.pi / seg), sh.look_frame(c, n), [(0, -.002), (0, h * .7), (r * bev, h)], pid, dens)
 def bead(o, path, r, pid='weld', step=.017, sides=5, seed=1, dens=.9, flat=.75):
     """A weld: a low rope of drops along a line, never two of the same size."""
     P = np.asarray(path, float); L = np.linalg.norm(np.diff(P, axis=0), axis=1).sum(); n = max(3, int(L / step) + 1); Q = sh.resample(P, n); rng = np.random.default_rng(seed)
@@ -46,7 +46,7 @@ def receiver(b):
         lambda t: sh.prism(t, R([(-WU + .019, SEAM + .018), (WU - .019, SEAM + .018), (WU - .019, ZT - .019), (-WU + .019, ZT - .019)], (.006, .006, .020, .020), 3), behind(Y0), [(0, -.0075), (0, .02)], 'plate', dens=1.05),
         lambda t: sh.prism(t, sh.rect(y1 - y0, z1 - z0, .013, 3, ((y0 + y1) / 2, (z0 + z1) / 2)), side(1), [(0, .10), (0, WU - .0035), (-.0045, WU + .002)], 'port', dens=1.1),
         lambda t: sh.prism(t, sh.stadium((0, KY - FAR), (0, KY), .0265, 5), floor(0), [(0, .50), (0, ZT - .003), (-.004, ZT + .002)], 'slotedge', dens=1.0))
-    k = b.mark(); L = R([(-WL, ZB), (WL, ZB), (WL, SEAM + .004), (-WL, SEAM + .004)], (.026, .026, 0, 0), 4); sh.prism(b, L, sh.through('y'), edge(Y0 + .010, Y1 - .012, .0045, seg=1), 'lower', dens=1.1, longest=2.0)
+    k = b.mark(); L = R([(-WL, ZB), (WL, ZB), (WL, SEAM + .004), (-WL, SEAM + .004)], (.026, .026, 0, 0), 4); sh.prism(b, L, sh.through('y'), edge(Y0 + .010, Y1 - .012, .0045, seg=1), 'lower', dens=1.05, longest=2.0)
     cut(b, k, lambda t: sh.box(t, (-.1290, Y0 + .030, ZB + .019), (.1290, Y1 - .030, .40), 'inside', 0, 'y', seg=1, dens=.3),
         lambda t: sh.prism(t, sh.rect(2 * WX - .026, 2 * WD - .024, .012, 2, (0, WY)), floor(0), [(0, .10), (0, .25)], 'inside', dens=.4),
         lambda t: sh.prism(t, sh.stadium((0, .218), (0, .300), .0185, 4), floor(0), [(0, .10), (0, .25)], 'inside', dens=.5),                               # the trigger's own slot
@@ -59,7 +59,7 @@ def receiver(b):
 
 def well(b):
     """The grip is the magazine's well: a square tube of sheet, a band round its mouth, and a molded backstrap behind it."""
-    sh.prism(b, sh.rect(2 * WX, 2 * WD, .024, 4, (0, WY)), floor(0), edge(WZ + .002, ZB + .004, .003, seg=1), 'well', [sh.Hole(sh.rect(2 * WX - .024, 2 * WD - .022, .014, 2, (0, WY)), .002, pid='wellin', dens=.45)], 1.15, longest=1.2)
+    sh.prism(b, sh.rect(2 * WX, 2 * WD, .024, 4, (0, WY)), floor(0), edge(WZ + .016, ZB + .004, .003, seg=1), 'well', [sh.Hole(sh.rect(2 * WX - .024, 2 * WD - .022, .014, 2, (0, WY)), .002, pid='wellin', dens=.45)], 1.15, longest=1.2)
     sh.prism(b, sh.rect(2 * WX + .017, 2 * WD + .017, .030, 4, (0, WY)), floor(0), edge(WZ, WZ + .034, .0045, seg=1), 'band', [sh.Hole(sh.rect(2 * WX - .022, 2 * WD - .020, .014, 2, (0, WY)), .003, pid='wellin', dens=.5)], 1.05, longest=1.2)
     y = WY + WD; bead(b, [(-.070, y - .001, ZB - .001), (.070, y - .001, ZB - .001)], .0085, seed=7)
     for s in (1, -1): bead(b, [(s * (WX - .002), y - .022, ZB - .001), (s * (WX - .001), -.040, ZB - .001)], .0085, seed=8 + s)
@@ -75,8 +75,8 @@ def well(b):
 
 def guard(b):
     q = sh.spline([(.1360, -.0300), (.1900, -.0370), (.2700, -.0400), (.3500, -.0350), (.4150, -.0140), (.4520, .0250), (.4690, .0750), (.4760, .1200), (.4800, .1660)], 15); sh.sweep(b, q, .0360, .0085, .0040, 'guard', dens=1.1)
-    sh.box(b, (-.0360, .4740, .1520), (.0360, .5480, .1665), 'guard', .0040, 'z', seg=1, dens=1.0); knob(b, (0, .5180, .1525), DOWN, .0150, .0060)
-    sh.box(b, (-.0360, .1420, -.0540), (.0360, .1515, .0180), 'guard', .0030, 'y', seg=1, dens=1.0); knob(b, (0, .1510, .0040), FRONT, .0095, .0045)
+    sh.box(b, (-.0380, .4740, .1520), (.0380, .5480, .1665), 'guard', .0040, 'z', seg=1, dens=1.0); knob(b, (0, .5180, .1525), DOWN, .0150, .0060)
+    sh.box(b, (-.0380, .1420, -.0540), (.0380, .1515, .0180), 'guard', .0030, 'y', seg=1, dens=1.0); knob(b, (0, .1510, .0040), FRONT, .0095, .0045)
 
 def sights(b):
     """The rear plate with its round hole, and the post between two ears in front."""
@@ -131,15 +131,15 @@ def body():
     b = sh.Obj('Body'); receiver(b); well(b); guard(b); sights(b); controls(b); label(b); number_plate(b); return b
 
 # ── barrel ───────────────────────────────────────────────────────────────────
-TH = (.8760, 1.0800, 14)                              # the thread: from, to, how many turns
+TH = (.8760, 1.0800, 12)                              # the thread: from, to, how many turns
 def barrel():
     o = sh.Obj('Barrel', at=(0, BREECH, B)); c = (0, 0, B); y0, y1, n = TH; p = (y1 - y0) / n; crest, root = .0700, .0625
     L = [(.420, .0600), (.8050, .0600), (.8180, .0600), (.8180, .0960), (.8520, .0960), (.8570, .0910), (.8570, .0625)]; N = ['barrel', 'barrel', 'collar', 'collar', 'collar', 'collar']
     for i in range(n): a = y0 + i * p; L += [(a + .16 * p, root), (a + .62 * p, crest)]; N += ['thread'] * 2
     L += [(y1, root), (y1 + .003, .0580), (MUZ - .005, .0580), (MUZ, .0530)]; N += ['thread', 'barrel', 'barrel', 'barrel']
-    k = o.mark(); sh.turned(o, L, N, c, FRONT, 20, bore=[(MUZ, .0405), (MUZ - .006, .0365), (MUZ - .20, .0365)], mouth_pid='crown', caps=(False, True), dens=1.0, bore_dens=.7)
+    k = o.mark(); sh.turned(o, L, N, c, FRONT, 18, split=2, bore=[(MUZ, .0405), (MUZ - .006, .0365), (MUZ - .20, .0365)], mouth_pid='crown', caps=(False, True), dens=1.0, bore_dens=.7)
     # behind: the chamber the open port shows
-    sh.turned(o, [(-.440, .0600), (-BREECH - .005, .0600), (-BREECH, .0560)], 'barrel', c, BACK, 16, bore=[(-BREECH, .0410), (-BREECH - .012, .0385), (-BREECH - .12, .0385)], bore_pid='chamber', mouth_pid='crown', caps=(False, True), dens=.7, bore_dens=.5)
+    sh.turned(o, [(-.440, .0600), (-BREECH - .005, .0600), (-BREECH, .0560)], 'barrel', c, BACK, 14, bore=[(-BREECH, .0410), (-BREECH - .012, .0385), (-BREECH - .12, .0385)], bore_pid='chamber', mouth_pid='crown', caps=(False, True), dens=.4, bore_dens=.5)
     # four notches in the collar for the armorer's spanner
     for i in range(4): a = math.radians(45 + 90 * i); u = A(math.cos(a), 0, math.sin(a)); v = A(-math.sin(a), 0, math.cos(a)); f = lambda p_, q, h, u=u, v=v: A(0, .8375 + p_, B) + v * q + u * h; sh.prism(o, sh.rect(.0420, .0260, 0, 2), f, [(0, .0930), (.0020, .0985)], 'collar', caps=(False, True), dens=.9)
 
@@ -149,7 +149,7 @@ def bolt():
     k = o.mark(); sh.box(o, (-x, -.135, .3380), (x, BREECH - .002, zt), 'bolt', .0060, 'y', r=.012, seg=1, dens=.9)
     cut(o, k, lambda t: sh.turned(t, [(0, .0400), (.0080, .0400), (.05, .0400)], 'boltcut', (0, BREECH - .0100, B), FRONT, 14, dens=.8),                                       # the breech face
         *[lambda t, z=z: sh.box(t, (.1160, -.20, z), (.14, BREECH - .055, z + .010), 'boltcut', 0, 'y', seg=1, dens=.8) for z in (.4060, .4300)])
-    sh.box(o, (-x, BREECH - .012, zt - .0480), (x, .6000, zt), 'bolt', .0050, 'y', r=.010, seg=1, dens=.8); sh.box(o, (-x, BREECH - .012, .3380), (-.0820, .5985, zt - .020), 'bolt', .0050, 'y', seg=1, dens=.4)          # it reaches round the barrel, open toward the port
+    sh.box(o, (-.1180, BREECH - .012, zt - .0480), (.1180, .6000, zt - .0015), 'bolt', .0050, 'y', r=.010, seg=1, dens=.6); sh.box(o, (-.1160, BREECH - .012, .3400), (-.0820, .5985, zt - .020), 'bolt', .0050, 'y', seg=1, dens=.35)          # it reaches round the barrel, open toward the port
     sh.box(o, (.1100, .0600, .4480), (.1245, BREECH + .0060, .4680), 'extractor', .0030, 'x', seg=1, dens=1.3); knob(o, (.1240, .0780, .4580), RIGHT, .0065, .0025, 7)
     # the knob: a post through the slot, a round head, and through that a groove to aim along
     sh.turned(o, [(zt - .004, .0215), (ZT + .0180, .0215)], 'neck', (0, KY, 0), UP, 12, caps=(False, False), dens=1.0)
@@ -159,7 +159,7 @@ def bolt():
 # ── the magazine ─────────────────────────────────────────────────────────────
 def magazine():
     g = sh.Obj('Mag', at=(0, WY, WZ), slides=DOWN, far=.86); top = .3260; long = top - MAGLOW; w, d = .1540, .2160
-    m = sh.magazine(g, (WY, top), long, d, w, 'mag', r=.020, wall=.0085, open=.060, foot=None, dens=1.0)
+    m = sh.magazine(g, (WY, top), long, d, w, 'mag', r=.020, wall=.0085, open=.060, foot=None, dens=.85)
     # pressed ribs: two long ones a side, and one across at the height where it stops against the well
     for s in (1, -1):
         f = m.side(s)
@@ -177,7 +177,7 @@ def trigger():
     sh.sweep(o, q, np.interp(s, [0, .3, .8, 1], [.0150, .0260, .0280, .0220]), np.interp(s, [0, .3, .7, 1], [.0170, .0150, .0110, .0080]), .0045, 'trigger', dens=1.4, crown=.0020)
 def stock():
     y, z = HING; o = sh.Obj('Stock', at=(0, y, z), slides=BACK, far=.90); r = .0175; x = .1050
-    for s in (1, -1): sh.turned(o, [(y, r), (.345, r), (.352, r - .005)], 'rod', (s * x, 0, z), FRONT, 10, dens=.7, caps=(False, True))
+    for s in (1, -1): sh.turned(o, [(y, r), (.345, r), (.352, r - .005)], 'rod', (s * x, 0, z), FRONT, 8, dens=.35, caps=(False, True))
     # the hinge: a cross tube with two knuckles, and the rivet's ends
     sh.turned(o, [(-.128, .0190), (-.124, .0235), (-.070, .0235), (-.066, .0180), (.066, .0180), (.070, .0235), (.124, .0235), (.128, .0190)], 'hinge', (0, y, z), RIGHT, 12, dens=1.0); [knob(o, (s * .1270, y, z), (s, 0, 0), .0125, .0060, 8) for s in (1, -1)]
     # the shoulder piece, folded up against the back plate: one bent rod, its feet pressed flat round the hinge

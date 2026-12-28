@@ -47,8 +47,8 @@ def wood(seed, tint=(1, 1, 1), story=(), dents=46):
     """Plain walnut, oiled by hand: pale and dark years in long waves, dark where hands lie, dull and pale where rain has been."""
     d = A(ALONG); d = d / np.linalg.norm(d)
     def f(g, k):
-        m, a, x, h = su._wood(g, k, seed, tuple(d), WOOD, 1.0, 1.0, dents, list(story) or None, .5, (.470, .290, .150), .75, .8, .42); p = g.P[k]; hh = h + .034 * np.sin(a * 3.1 + 1.6 * nz(p, 1.5, 2, seed + 30)) + .014 * np.sin(a * 9.5 + 2.2 * nz(p, 2.4, 2, seed + 35)); w = V(a * .55, x * 8 + .25 * nz(V(a * 2.2, x * 3, h * 3), 1, 2, seed + 31), hh * 15)
-        s = nz(w, 1, 3, seed + 32); fine = nz(V(a * 2.4, x * 70, hh * 95), 1, 2, seed + 33); dark = S(s + .22 * fine, .06, .60); m.c = mix(m.c * A(tint), m.c * [.40, .34, .30], .74 * dark); m.c *= (1 + .11 * fine)[:, None]; pale = S(-s + .2 * fine, .10, .60); m.c = mix(m.c, m.c * [1.26, 1.34, 1.40], .65 * pale); m.h -= (.00040 * dark + .00016 * fine).astype(f32)
+        m, a, x, h = su._wood(g, k, seed, tuple(d), WOOD, 1.0, 1.0, dents, list(story) or None, .5, (.470, .290, .150), .75, .8, .42); p = g.P[k]; hh = h + .026 * np.sin(a * 3.1 + 1.6 * nz(p, 1.5, 2, seed + 30)) + .014 * np.sin(a * 9.5 + 2.2 * nz(p, 2.4, 2, seed + 35)); w = V(a * .55, x * 13 + .25 * nz(V(a * 2.2, x * 3, h * 3), 1, 2, seed + 31), hh * 25)
+        s = nz(w, 1, 3, seed + 32); fine = nz(V(a * 2.4, x * 70, hh * 95), 1, 2, seed + 33); dark = S(s + .34 * fine, .0, .75); m.c = mix(m.c * A(tint), m.c * [.40, .34, .30], .62 * dark); m.c *= (1 + .11 * fine)[:, None]; pale = S(-s + .2 * fine, .10, .60); m.c = mix(m.c, m.c * [1.26, 1.34, 1.40], .45 * pale); m.h -= (.00040 * dark + .00016 * fine).astype(f32)
         dry = S(nz(p, (3.2, 1.8, 3.2), 4, seed + 40) + .35 * g.N[k][:, 2], .28, .95); m.c = mix(m.c, m.c * .72 + A((.085, .072, .055)), .42 * dry); m.r = np.clip(m.r + .10 + .16 * dry + .05 * dark, .40, 1).astype(f32); q = S(g.edge[k] * (1 + .7 * nz(p, 21, 4, seed + 41)) + .2 * g.halo[k], .30, .75); m.c = mix(m.c, (.330, .205, .110), .55 * q); su.grime(m, g, k, p, .55, (.022, .013, .008)); return m
     return kind(f, 'walnut', (.15, .065, .027))
 PANEL = [(-.080, .140), (.120, .195), (.205, .090), (.165, -.060), (.140, -.200), (-.060, -.215), (-.085, -.060)]; FORE = [(1.440, .345), (1.980, .345), (2.060, .300), (1.960, .245), (1.560, .222), (1.420, .262)]
@@ -69,7 +69,7 @@ pine = mk.Canvas(-.2, .2, -.2, .2); mk.drawing(pine, 'pine', (0, 0), .200, w=.00
 def under(m, g, k):
     """Dirt from below, and dark in the shade under the rail."""
     n = g.N[k]; m.c = mix(m.c, m.c * .62, .5 * S(-n[:, 2], .3, .95))
-stock = over(wood(11, story=STORY), checkered, crack, mk.cut(pine, on_right, .0034, .10, (.020, .010, .006), .1), under)
+stock = over(wood(11, (.70, .64, .60), STORY), checkered, crack, mk.cut(pine, on_right, .0034, .10, (.020, .010, .006), .1), under)
 
 # ── metal ────────────────────────────────────────────────────────────────────
 def steel(seed, c, rough=.42, wear=1.0, metal=.85, scratches=24, to=(.33, .33, .325), rusty=.18, then=(), dirt=.7, along=FRONT):
@@ -84,10 +84,10 @@ def strung(m, g, k):
     """The rail's two lands, where the string has slid ten thousand times: wax, and the black gone from them."""
     p, n = g.P[k], g.N[k]; on = S(n[:, 2], .6, .9) * S(p[:, 2], gun.RAIL - .012, gun.RAIL - .006); a = on * (1 - S(p[:, 1], 2.42, 2.62)) * S(p[:, 1], .9, 1.0); li = nz(V(p[:, 1] * 2.2, p[:, 0] * 160, 0), 1, 3, 21); w = np.clip(a * (.58 + .55 * li), 0, .9); m.c = mix(m.c, (.40, .40, .405), w); m.m = np.maximum(m.m, w); m.r = mix(m.r, .27, w); q = on * S(p[:, 1], 2.5, 2.9); m.c = mix(m.c, (.12, .12, .125), .35 * q * (.5 + li))
 M_ = .0802
-rail = anod(101, rough=.40, scratches=44, then=[strung, slots([((1.20, .625), (1.62, .625), .024), ((1.80, .625), (2.22, .625), .024), ((2.40, .625), (2.82, .625), .024)], RIGHT), words('NORTH 4', (-M_, 1.045, .625), LEFT, .046), words('NO. 0417', (M_, 1.045, .625), RIGHT, .038)])
+rail = anod(101, rough=.40, scratches=44, then=[strung, slots([((1.20, .625), (1.62, .625), .024), ((1.80, .625), (2.22, .625), .024), ((2.40, .625), (2.82, .625), .024)], RIGHT), words('NORTH 4', (-M_, 1.066, .628), LEFT, .040), words('NO. 0417', (M_, 1.068, .628), RIGHT, .034)])
 spine = anod(105, (.030, .031, .033), .48, then=dusty(.35))
 W_ = .1085
-lock = steel(111, (.052, .056, .064), .36, 1.0, .95, 30, then=[words('S', (W_, .612, .782), RIGHT, .040, filled=(.62, .61, .57), worn=.25), words('F', (W_, .770, .748), RIGHT, .040, filled=(.62, .040, .020), worn=.25), words('S', (-W_, .612, .782), LEFT, .040, filled=(.62, .61, .57), worn=.25), words('F', (-W_, .770, .748), LEFT, .040, filled=(.62, .040, .020), worn=.25), words('DRAW 175 LB', (W_, .640, .582), RIGHT, .030), words('LOT 27-118', (-W_, .640, .582), LEFT, .030)])
+lock = steel(111, (.060, .064, .074), .36, 1.45, .95, 60, then=[words('S', (W_, .612, .782), RIGHT, .040, filled=(.62, .61, .57), worn=.25), words('F', (W_, .770, .748), RIGHT, .040, filled=(.62, .040, .020), worn=.25), words('S', (-W_, .612, .782), LEFT, .040, filled=(.62, .61, .57), worn=.25), words('F', (-W_, .770, .748), LEFT, .040, filled=(.62, .040, .020), worn=.25), words('DRAW 175 LB', (W_, .628, .640), RIGHT, .030), words('LOT 27-118', (-W_, .628, .640), LEFT, .030), words('FINGERS', (0, .300, .668), BACK, .036, filled=(.60, .47, .12), worn=.35), words('DOWN', (0, .300, .614), BACK, .036, filled=(.60, .47, .12), worn=.35)])
 bright = lambda seed, c=(.36, .355, .34), **kw: steel(seed, c, **{**dict(rough=.30, metal=1.0, to=(.58, .575, .56), rusty=.25, dirt=.7), **kw})
 RISER = (.050, .054, .044)
 riser = steel(121, RISER, .52, 1.0, .40, 34, (.40, .40, .39), .0, dusty(.4, seed=122)); pocket = steel(123, tuple(q * 1.12 for q in RISER), .50, 1.1, .40, 34, (.42, .42, .41), .0, [dusty(.25, seed=124)])
@@ -134,10 +134,10 @@ def wound(g, k):
 kind(wound, 'cord', (.15, .016, .012))
 def cable(g, k): m = su.Mat(len(k), (.040, .040, .042), .5, .42); v = g.M[k, 1] + g.M[k, 0]; r = np.abs(su.frac(v / .013) - .5) * 2; m.c *= (1.3 - .6 * r)[:, None]; m.h += (.0016 * (1 - r)).astype(f32); return m
 kind(cable, 'bright', (.05, .05, .052))
-ORANGE = (.780, .150, .012)
+ORANGE = (.760, .115, .006)
 def vane(g, k):
     """Soft plastic, orange, one sees from afar where it has gone: scuffed, paler at its thin edge, a dark root of glue."""
-    p, n = g.P[k], g.N[k]; m = su.Mat(len(p), ORANGE, 0., .46); m.c *= (1 + .10 * nz(p, 9, 3, 311) + .07 * nz(V(p[:, 0] * 90, p[:, 1] * 9, p[:, 2] * 90), 1, 2, 312))[:, None]; e = S(g.edge[k] + .4 * g.halo[k], .15, .7); m.c = mix(m.c, (.90, .30, .070), .55 * e); su.line_wear(m, g, k, 313, 30, (.30, .050, .010), .5, (.02, .09)); d = np.clip((.80 - g.ao2[k]) * 1.5 + .2 * nz(p, 18, 3, 314), 0, 1); m.c = mix(m.c, (.120, .030, .010), .65 * d); return m
+    p, n = g.P[k], g.N[k]; m = su.Mat(len(p), ORANGE, 0., .46); m.c *= (1 + .10 * nz(p, 9, 3, 311) + .07 * nz(V(p[:, 0] * 90, p[:, 1] * 9, p[:, 2] * 90), 1, 2, 312))[:, None]; e = S(g.edge[k] + .4 * g.halo[k], .15, .7); m.c = mix(m.c, (.88, .22, .035), .45 * e); su.line_wear(m, g, k, 313, 30, (.30, .050, .010), .5, (.02, .09)); d = np.clip((.80 - g.ao2[k]) * 1.5 + .2 * nz(p, 18, 3, 314), 0, 1); m.c = mix(m.c, (.120, .030, .010), .65 * d); return m
 kind(vane, 'sheet', ORANGE)
 def carbon(g, k):
     """A shaft of black carbon: a fine slanting weave, dull, a long pale scratch here and there."""
@@ -159,7 +159,7 @@ def faded(g, k):
 kind(faded, 'sheet', (.80, .19, .035))
 
 # ── plastic and rubber ───────────────────────────────────────────────────────
-note = mk.Canvas(-.34, .34, -.30, .30); [mk.text(note, t, at, h, 'brush', middle=True, w=h * .13, seed=q) for t, at, h, q in (('BRING', (0, .125), .118, 3), ('THEM', (-.01, -.020), .118, 4), ('BACK', (.01, -.165), .118, 5))]
+note = mk.Canvas(-.34, .34, -.30, .30); [mk.text(note, t, at, h, 'brush', middle=True, w=h * .13, seed=q) for t, at, h, q in (('BRING', (0, .110), .098, 3), ('THEM', (-.01, -.020), .098, 4), ('BACK', (.01, -.142), .098, 5))]
 QZ = gun.QZ
 hood2 = over(L('polymer', seed=401, colour=(.036, .040, .030), wear=1.1, scratches=40, dirt=.8), mk.painted(note, mk.flat((.890, gun.QY, QZ + .098), UP, FRONT, depth=.03), (.62, .60, .53), .42), dusty(.35, seed=402))
 rubber = lambda seed, **kw: L('rubber', seed=seed, **kw)
@@ -174,7 +174,7 @@ def glow(c):
     def f(g, k): p = g.P[k]; m = su.Mat(len(p), c, 0., .22); m.c = mix(m.c, A(c) * .5 + .45, .45 * S(-g.N[k][:, 1], .5, .95)); return m
     return kind(f, 'sheet', c)
 black = L('polymer', seed=421, colour=(.024, .025, .025), scratches=30)
-LOOKS = dict(stock=stock, thumbhole=over(wood(11), under), padseat=L('dark'), spacer=L('white', over='polymer', worn=.25), pad=over(rubber(431, colour=(.024, .022, .021)), ribbed), tape=L('tape', seed=441, colour=(.026, .026, .025), rub_=.75), gripcap=rubber(451), stud=steel(453, (.05, .052, .056)), screw=screw, rail=rail, spine=spine, lock=lock, lockin=L('dark', light=1.6), claw=bright(461, rusty=.1), leaf=bright(463, (.20, .20, .205), rough=.28, rusty=.35), safety=bright(465, (.13, .13, .13), to=(.45, .445, .43)), dovetail=steel(467, (.040, .042, .046)), guard=steel(469, (.042, .045, .050), .38, 1.1),
+LOOKS = dict(stock=stock, thumbhole=over(wood(11, (.70, .64, .60)), under), padseat=L('dark'), spacer=L('white', over='polymer', worn=.25), pad=over(rubber(431, colour=(.024, .022, .021)), ribbed), tape=L('tape', seed=441, colour=(.026, .026, .025), rub_=.75), gripcap=rubber(451), stud=steel(453, (.05, .052, .056)), screw=screw, rail=rail, spine=spine, lock=lock, lockin=L('dark', light=1.6), claw=bright(461, rusty=.1), leaf=bright(463, (.20, .20, .205), rough=.28, rusty=.35), safety=bright(465, (.13, .13, .13), to=(.45, .445, .43)), dovetail=steel(467, (.040, .042, .046)), guard=steel(469, (.042, .045, .050), .38, 1.1),
     riser=riser, pocket=pocket, ribbon=faded, bolthead=bolthead, stirrup=stirrup, sleeve=over(rubber(411), sleeved), hood=anod(471), hoodin=L('dark'), leg=anod(473), pinrod=anod(475), fibergreen=glow((.050, .780, .090)), fiberyellow=glow((.900, .620, .030)), fiberred=glow((.850, .045, .022)),
     limb=limb, limbend=limbend, fork=limb, axle=bright(481, rusty=.2), wheel=wheel, wheel2=wheel2, wheelhole=bright(483, (.16, .16, .165)), cord=twisted, serving=wound, cable=cable, slide=black,
     nock=over(vane, lambda m, g, k: m.c.__imul__(.92)), shaftwrap=wrap, shaft=carbon, vane=vane, vanedark=over(vane, lambda m, g, k: m.c.__setitem__(slice(None), mix(A((.62, .60, .54)) * m.c[:, :1] / .78, (.1, .08, .06), .12))), insert=bright(491, (.30, .30, .31), rusty=.0), ferrule=steel(493, (.050, .052, .058), .34), point=broadhead, blade=broadhead, hood2=hood2, gripper=rubber(495), qbar=black, qarm=over(black, dusty(.3, seed=497)), knob=over(black, knurl(1, (0, gun.QY, QZ + .118), 22)),

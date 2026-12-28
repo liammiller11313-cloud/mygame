@@ -122,9 +122,9 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
-local DirectorConfig = require(Shared.Config.DirectorConfig)
 local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
+local HardnessConfig = require(Shared.Config.HardnessConfig)
 local SettingsConfig = require(Shared.Config.SettingsConfig)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
@@ -311,10 +311,9 @@ end
 	FlashMin and JoltMin are scaled by on their panel; see HOW LOUD A HIT IS.
 
 	DamageService's arithmetic, read from the attributes it is published
-	through. The round's half is the DirectorConfig.Difficulty entry the
-	Workspace names (the Director's choice, which the server mirrors there),
-	Normal's when it names none, and that entry's infectedDamage when it is a
-	finite number, 1 when it is not; floored at 1 here. The player's half is
+	through. The round's half is the infectedDamage of the difficulty it was
+	voted to be (HardnessConfig.current, MEDIUM's when there is none), floored
+	at 1 here. The player's half, which does not count on HARD and DEVIL, is
 	personalDamageScale line for line: their Difficulty attribute through
 	SettingsConfig, 1 for a name the table does not have or a value that is
 	not a number, clamped to 0..1. Copied rather than shared because both
@@ -322,10 +321,11 @@ end
 	here.
 ]]
 local function hitScale(target: Player): number
-	local name = Workspace:GetAttribute(Attributes.Game.Difficulty)
-	local profile = if typeof(name) == "string" then DirectorConfig.Difficulty[name] else nil
-	profile = profile or DirectorConfig.Difficulty[DirectorConfig.DefaultDifficulty]
-	local round = if profile and finite(profile.infectedDamage) then profile.infectedDamage else 1
+	local hardness = HardnessConfig.current()
+	local round = hardness.infectedDamage
+	if HardnessConfig.NoPersonal[hardness.id] then
+		return math.max(round, 1)
+	end
 
 	local comfort = 1
 	local choice = target:GetAttribute(Attributes.Player.Difficulty)

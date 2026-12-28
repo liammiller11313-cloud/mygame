@@ -246,6 +246,29 @@ CalloutConfig.Auto = table.freeze({
 		alone = true,
 		lines = { "Here they come!", "Get ready!", "They're coming!" },
 	}),
+	--[[ So many kills in a row (ClassicConfig.Runs, StatsService): the first of its numbers, and the second.
+	     Two moments and not one, or the wait after 25 would swallow the 50 that comes half a minute behind
+	     it. The words say how many, so they go with those numbers. ]]
+	table.freeze({
+		key = "Run",
+		rank = 2,
+		self = 60,
+		team = 20,
+		stale = 3,
+		quiet = 4,
+		alone = true,
+		lines = { "Twenty-five! Who is counting?", "That's twenty-five!", "Twenty-five in a row!" },
+	}),
+	table.freeze({
+		key = "LongRun",
+		rank = 2,
+		self = 60,
+		team = 20,
+		stale = 3,
+		quiet = 4,
+		alone = true,
+		lines = { "Fifty! Somebody write that down!", "Fifty in a row!", "That's fifty. Keep them coming!" },
+	}),
 	-- Hurt, with somebody near who carries a medkit. `about` is who.
 	table.freeze({
 		key = "Medkit",
@@ -407,6 +430,12 @@ function CalloutConfig.itemName(itemId: string): string
 	return string.upper(spaced)
 end
 
+-- And one that lies there: the same, or "GOLD M4A1" for the golden gun of a Classic round (Round/FindService).
+function CalloutConfig.pickupName(node: Instance): string
+	local name = CalloutConfig.itemName(tostring(node:GetAttribute(PICKUP.ItemId)))
+	return if node:GetAttribute(PICKUP.Gold) == true then "GOLD " .. name else name
+end
+
 -- What a boss's book is called, "EMBER BOOK", or "BOOK" for one with nothing in it.
 function CalloutConfig.bookName(enchantId: any): string
 	local enchant = EnchantConfig.get(enchantId)
@@ -560,7 +589,7 @@ local function identify(node: Instance, friendOf: (Instance) -> Player?): Descri
 	     and with nothing on it, it is a shelf. ]]
 	local slot, itemId = node:GetAttribute(PICKUP.Slot), node:GetAttribute(PICKUP.ItemId)
 	if slot ~= nil and itemId ~= nil then
-		local name = CalloutConfig.itemName(tostring(itemId))
+		local name = CalloutConfig.pickupName(node)
 		return described(KIND.Item, name, node, SLOT_GLYPH[tostring(slot)])
 	end
 	if CollectionService:HasTag(node, Attributes.WallyTag) then

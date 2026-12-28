@@ -66,6 +66,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local AudioConfig = require(Shared.Config.AudioConfig)
+local FeedbackConfig = require(Shared.Config.FeedbackConfig)
 local GoreConfig = require(Shared.Config.GoreConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
@@ -496,9 +497,9 @@ local function bindingFor(action: string): any
 	return nil
 end
 
---[[ The abilities and the notes on a controller: the view button held, and another with it.
+--[[ The abilities, the notes and who is here on a controller: the view button held, and another with it.
      InputController's ability layer, which is not in the keymap. ]]
-local PAD_LAYER = { Ability1 = "VIEW+X", Ability2 = "VIEW+Y", Notes = "VIEW+▲" }
+local PAD_LAYER = { Ability1 = "VIEW+X", Ability2 = "VIEW+Y", Notes = "VIEW+▲", PlayerList = "VIEW+▼" }
 
 --[[ What a keybind row shows: what this player would press. On a controller that is
      its button, as every prompt in the round names it, or a dash for a verb it has
@@ -664,9 +665,12 @@ end
 -- Full panels that own the screen while up; the O hotkey leaves them alone.
 local COVERING_PANELS = {
 	"LeaderboardController",
+	"PlayerListController",
 	"CodesController",
 	"ShopController",
 	"LoadoutController",
+	"InventoryController",
+	"SeasonController",
 	"GunsmithController",
 	"CareerController",
 	"PlayController",
@@ -1377,8 +1381,11 @@ local function buildRow(definition: any, index: number): any
 				if os.clock() - state.heldStepAt < HOLD_SETTLES then
 					return
 				end
+				-- One press is heard, the steps of a held one are not, and neither is its end.
+				Widgets.heard(AudioConfig.UI.MenuHover)
 				stepValue(definition, direction)
 			end)
+			Widgets.silent(step)
 			rowTrove:connect(step.InputBegan, function(input: InputObject)
 				-- Not a finger that was scrolling the rows and ran over it. See TouchController's newButton.
 				if input.UserInputState ~= Enum.UserInputState.Begin then
@@ -1410,6 +1417,8 @@ local function buildRow(definition: any, index: number): any
 		     answer to "the player pressed the volume". Selection lands on the two
 		     step buttons instead, which is also what a controller wants. ]]
 		holder.Selectable = false
+		Widgets.still(holder)
+		Widgets.silent(holder)
 	elseif definition.kind == "keybind" then
 		rowTrove:connect(holder.Activated, function()
 			beginCapture(row)
@@ -1418,7 +1427,20 @@ local function buildRow(definition: any, index: number): any
 		--[[ HOW TO PLAY comes up in front of this screen, which is still there after it. TAKE THE
 		     TOUR needs the menu, so this goes, or in a round the row says when it will come. ]]
 		rowTrove:connect(holder.Activated, function()
-			if definition.key ~= "takeTour" then
+			--[[ GOT A CODE? stands here while THE STREET has its place in the menu's row. This screen goes first:
+			     the codes' panel hands the round's input back when it closes, and that has to be the last word. ]]
+			if definition.key == "enterCode" then
+				SettingsController:close()
+				callController("CodesController", "open")
+				return
+			end
+			if definition.key == "tellOwner" then
+				callController("FeedbackController", "tell")
+				return
+			elseif definition.key == "playersSay" then
+				callController("FeedbackPage", "open")
+				return
+			elseif definition.key ~= "takeTour" then
 				callController("BriefController", "openHowTo")
 				return
 			end
@@ -1714,8 +1736,15 @@ end
 
 -- All of them, on every device: a list with the next number stands over any with this one.
 function SettingsController:clearMarks(key: string)
-	local again = SettingsConfig.readMarks(values[key])
-	setValue(key, SettingsConfig.writeMarks(again + 1, {}), true)
+	local again, marks = SettingsConfig.readMarks(values[key])
+	-- That Wally has asked how a round was is no tip: he does not ask twice (UI/FeedbackController).
+	local kept = {}
+	for mark in marks do
+		if string.find(mark, "^" .. FeedbackConfig.Mark .. "%d+$") then
+			kept[mark] = true
+		end
+	end
+	setValue(key, SettingsConfig.writeMarks(again + 1, kept), true)
 end
 
 --[[ Everything back to the shipped defaults, the keys with it. Applied through the

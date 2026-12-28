@@ -47,7 +47,20 @@
 	And two are not about pressing anything: NEEDS A FUSE, at a Campaign light tower's
 	box with nobody's fuse in hand, with where the fuse is on the smaller line, and
 	WAIT FOR A QUIET MOMENT, at the workbench in a wave (Round/GunBench). They have
-	no key and nothing to tap, and are only there when nothing else is.
+	no key and nothing to tap, and are only there when nothing else is. A used crate
+	is a third, EMPTY · BACK IN 94, and gives way to those two.
+
+	── NOT THROUGH A WALL, AND NOT WITHOUT A WORD ──────────────────────────────
+	What the crosshair is on is offered as it is: the ray that found it met no wall.
+	What is only near is asked about first (openTo, Util/ReachClear), so that a medkit
+	in the next room does not offer itself. It leans towards yes, and whoever looks
+	straight at a thing for two seconds is offered it whatever is said to be between:
+	the maps were built by hand, and nothing in one may be impossible to take. The
+	server asks the same, and gives in as well.
+
+	A hold that something else broke off says so where its words were, for a second,
+	with its bar in red where it had got to: TOO FAR AWAY, STOPPED BY A HIT. The next
+	press takes the place at once. Both parts have a switch in GameConfig.Interaction.
 
 	── UNDER A THUMB IT IS A BUTTON, AND SAYS SO ───────────────────────────────
 	On touch the prompt is pressed, not read and answered with a key: a thumb's
@@ -75,10 +88,12 @@ local CampaignConfig = require(Shared.Config.CampaignConfig)
 local EnchantConfig = require(Shared.Config.EnchantConfig)
 local Enums = require(Shared.Enums)
 local MapConfig = require(Shared.Config.MapConfig)
+local ModifierConfig = require(Shared.Config.ModifierConfig)
 local PuzzleConfig = require(Shared.Config.PuzzleConfig)
 local GameConfig = require(Shared.Config.GameConfig)
 local BenchRoom = require(Shared.Util.BenchRoom)
 local RaycastUtil = require(Shared.Util.RaycastUtil)
+local ReachClear = require(Shared.Util.ReachClear)
 local Registry = require(Shared.Util.Registry)
 local Rivals = require(Shared.Util.Rivals)
 local Remotes = require(Shared.Net.Remotes)
@@ -90,6 +105,7 @@ local CampaignGuide = require(script.Parent.CampaignGuide)
 local Glyph = require(script.Parent.Glyph)
 local HelpClock = require(script.Parent.HelpClock)
 local LifelineStamp = require(script.Parent.LifelineStamp)
+local Refusal = require(script.Parent.Refusal)
 local RoundBar = require(script.Parent.RoundBar)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local TouchLayout = require(script.Parent.TouchLayout)
@@ -234,7 +250,15 @@ local VERB: { [string]: string } = {
 local NEEDS = "NEEDS"
 -- And the workbench in a wave, for as long as that lasts.
 local WAIT = "WAIT FOR"
-local ONLY_WORDS: { [string]: boolean } = { [NEEDS] = true, [WAIT] = true }
+-- And a crate that has nothing until it is back.
+local EMPTY = "EMPTY"
+local ONLY_WORDS: { [string]: boolean } = { [NEEDS] = true, [WAIT] = true, [EMPTY] = true }
+
+-- What a hold says that was broken off, by the server's word for it, and for how long.
+local BROKEN: { [string]: string } = { Far = "TOO FAR AWAY", Hit = "STOPPED BY A HIT" }
+local BROKEN_FOR = 1
+-- How near the crosshair has to pass the middle of a thing for its owner-to-be to be looking straight at it.
+local STARE_WITHIN = 1.25
 
 -- And what it turns into once the server says the hold has begun.
 local DOING: { [string]: string } = {
@@ -337,6 +361,14 @@ local state = {
 	-- Whom the hold is on, when it is on somebody, and whether a claw has it standing still.
 	helped = nil :: Player?,
 	heldUp = false,
+	-- What broke the last hold off, in words, and until when that is said.
+	broken = "",
+	brokenUntil = 0,
+
+	--[[ What the scan that is running has been told about walls, by thing, and since when
+	     somebody has been looking straight at one that is said to be behind one. ]]
+	asked = {} :: { [Instance]: boolean },
+	stares = setmetatable({}, { __mode = "k" }) :: { [Instance]: { since: number, seen: number } },
 
 	scanClock = 0,
 	lastRequest = 0,
@@ -812,8 +844,10 @@ local function classifyInstance(instance: Instance): (Instance?, string?, string
 		     and with nothing on it there is nothing to take. ]]
 		local slot, itemId = node:GetAttribute(PICKUP.Slot), node:GetAttribute(PICKUP.ItemId)
 		if slot ~= nil and itemId ~= nil then
-			local name = CalloutConfig.itemName(tostring(itemId))
-			return node, "TAKE", name, false, COLOR.TextPrimary, losesFor(slot)
+			local color = if node:GetAttribute(PICKUP.Gold) == true
+				then COLOR.AccentBright
+				else COLOR.TextPrimary
+			return node, "TAKE", CalloutConfig.pickupName(node), false, color, losesFor(slot)
 		end
 		--[[
 			An enchantment book, dropped by a boss.
@@ -887,7 +921,17 @@ local function classifyInstance(instance: Instance): (Instance?, string?, string
 			     still reads as a resupply point, but offering a hold that the
 			     server will refuse is worse than offering nothing. ]]
 			if node:GetAttribute(CRATE.Spent) == true then
-				return nil, nil, nil, false, nil
+				if not GameConfig.Interaction.SayWhy then
+					return nil, nil, nil, false, nil
+				end
+				--[[ But the ghost says what it is and when it is a crate again. Without a time
+				     where the round's rule is that it never is. ]]
+				local back = tonumber(node:GetAttribute(CRATE.RespawnAt)) or 0
+				local left = math.ceil(back - Workspace:GetServerTimeNow())
+				local when = if left > 0 and not ModifierConfig.blocksCrateRespawn(Workspace)
+					then string.format("· BACK IN %d", left)
+					else ""
+				return node, EMPTY, when, false, COLOR.TextSecondary
 			end
 			return node, "RESUPPLY", "AMMO", true, COLOR.Accent
 		end
@@ -1062,6 +1106,18 @@ local function classifyInstance(instance: Instance): (Instance?, string?, string
 			local colour = if order > 0 and order <= held then COLOR.TextDim else COLOR.Accent
 			return node, "READ", label, false, colour
 		end
+		--[[ Whatever else there is to work at in a round says so itself (Round/WorkHolds). With Waits it is only words,
+		     like a shut workbench. ]]
+		local work = node:GetAttribute(Attributes.Work.Verb)
+		if typeof(work) == "string" and work ~= "" then
+			local waits = node:GetAttribute(Attributes.Work.Waits) == true
+			return node,
+				if waits then WAIT else work,
+				tostring(node:GetAttribute(Attributes.Work.Subject) or ""),
+				not waits,
+				COLOR.Accent,
+				tostring(node:GetAttribute(Attributes.Work.Note) or "")
+		end
 		if CollectionService:HasTag(node, BODY_TAG) then
 			-- A body is only a prompt while you are carrying the thing that
 			-- answers it; without a defibrillator it is scenery.
@@ -1143,7 +1199,44 @@ local function pinnedFriend(origin: Vector3, look: Vector3): Player?
 	return if RaycastUtil.hasLineOfSight(origin, root.Position, bodies) then best else nil
 end
 
+--[[ Whether something that is only near, and not under the crosshair, may be offered: no wall between, or
+     somebody who has been looking straight at it for long enough that they must know it is there. Asked
+     once a scan for each thing, however many parts it has. ]]
+local function openTo(thing: Instance): boolean
+	local rule = GameConfig.Interaction
+	if not rule.WallsClient then
+		return true
+	end
+	local known = state.asked[thing]
+	if known ~= nil then
+		return known
+	end
+	local from, eyes = ReachClear.from(player.Character)
+	local open = not from or not eyes or ReachClear.isOpen(from, eyes, thing)
+	local camera, middle = Workspace.CurrentCamera, ReachClear.middle(thing)
+	if not open and camera and middle then
+		local now = os.clock()
+		local way = middle - camera.CFrame.Position
+		local along = way:Dot(camera.CFrame.LookVector)
+		if along > 0 and (way - camera.CFrame.LookVector * along).Magnitude <= STARE_WITHIN then
+			local stare = state.stares[thing]
+			if not stare or now - stare.seen > SCAN_INTERVAL * 3 then
+				stare = { since = now, seen = now }
+				state.stares[thing] = stare
+			end
+			stare.seen = now
+			open = now - stare.since >= rule.WallStare
+		end
+	end
+	state.asked[thing] = open
+	return open
+end
+
+-- And an opening that must not be boarded up (UI/BoardsController), which says why.
+ONLY_WORDS["NO BOARDS"] = true
+
 local function scan()
+	table.clear(state.asked)
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local camera = Workspace.CurrentCamera
@@ -1252,7 +1345,11 @@ local function scan()
 			continue
 		end
 		local urgent = verb ~= "HEAL"
-		if (urgent and not bestUrgent) or (urgent == bestUrgent and distance <= bestDistance) then
+		if
+			((urgent and not bestUrgent) or (urgent == bestUrgent and distance <= bestDistance))
+			-- Whoever hangs from a ledge is behind it, and has to be got up all the same.
+			and (verb == "PULL UP" or openTo(other.Character :: Model))
+		then
 			best = other
 			bestVerb, bestHoldable, bestUrgent = verb, holdable, urgent
 			bestDistance = distance
@@ -1325,14 +1422,19 @@ local function scan()
 		local isCharacter = target ~= nil
 			and target:IsA("Model")
 			and Players:GetPlayerFromCharacter(target) ~= nil
+		if target and verb and not isCharacter and not openTo(target) then
+			continue
+		end
 		if target and verb and ONLY_WORDS[verb] then
-			short = short
-				or {
+			-- What a used crate has to say gives way to what something else is short of.
+			if not short or (short.verb == EMPTY and verb ~= EMPTY) then
+				short = {
 					verb = verb,
 					subject = subject or "",
 					color = color or COLOR.TextPrimary,
 					where = loses or "",
 				}
+			end
 		elseif target and verb and not isCharacter then
 			nearBest = target
 			nearVerb = verb
@@ -1347,12 +1449,19 @@ local function scan()
 	if bench and not nearBest and BenchRoom.isOpenTo(bench, root.Position) then
 		local target, verb, subject, _, color = classifyInstance(bench)
 		if target and verb and ONLY_WORDS[verb] then
-			short = short
-				or { verb = verb, subject = subject or "", color = color or COLOR.TextPrimary, where = "" }
+			if not short or short.verb == EMPTY then
+				short =
+					{ verb = verb, subject = subject or "", color = color or COLOR.TextPrimary, where = "" }
+			end
 		elseif target and verb then
 			nearBest, nearVerb, nearSubject, nearColor = target, verb, subject, color
 		end
 	end
+
+	--[[ Work that has no thing to point at, at the place one stands (Round/WorkHolds): boards for the opening ahead.
+	     Only where there is nothing else to do at all. ]]
+	local boards = if nearBest then nil else Registry.find("BoardsController")
+	local offer = if boards then boards:offer(root) else nil
 
 	if nearBest and nearVerb then
 		state.target = nearBest
@@ -1361,6 +1470,14 @@ local function scan()
 		state.holdable = nearHoldable
 		state.subjectColor = nearColor or COLOR.TextPrimary
 		state.loses = nearLoses or ""
+	elseif offer then
+		-- One that says why there can be none is only words, and nothing to press.
+		state.target = if ONLY_WORDS[offer.verb] then nil else character
+		state.verb = offer.verb
+		state.subject = offer.subject
+		state.holdable = state.target ~= nil
+		state.subjectColor = COLOR.Accent
+		state.loses = offer.note or ""
 	elseif short then
 		state.verb = short.verb
 		state.subject = short.subject
@@ -1457,6 +1574,20 @@ local function beginInteract()
 	     reply, so an unstamped one was re-fired on every scan while the key
 	     was held. ]]
 	state.lastRequest = os.clock()
+	--[[ A boss's book with nothing in hand that could take it. The small line says so already, and nothing
+	     goes up: the server would say no without a word. By the slot that was asked for last, because the
+	     request for a gun is there before this one. ]]
+	if
+		GameConfig.Interaction.SayWhy
+		and state.loses ~= ""
+		and CollectionService:HasTag(state.target, ENCHANT_BOOK_TAG)
+		and not ENCHANTABLE[(input and input:getAskedSlot()) or Attributes.get(player, LA.ActiveSlot, "")]
+	then
+		Refusal.sound()
+		Refusal.jolt(loseLabel)
+		return
+	end
+	state.brokenUntil = 0
 	if handlePuzzlePress() then
 		return
 	end
@@ -1566,6 +1697,10 @@ local function composeText(): (string, string, string, string)
 	     opened with a revive in the other hand, and moves up for its words. ]]
 	if CalloutWheel.isUp() and not staysUnderWheel() then
 		return "", "", state.shownKey, ""
+	end
+
+	if not state.holding and os.clock() < state.brokenUntil then
+		return coloured(COLOR.Danger, state.broken), state.broken, "", ""
 	end
 
 	local prefix, verb, subject, after = "", "", "", ""
@@ -1694,8 +1829,20 @@ local function update(dt: number)
 	     the prompt, and its seconds are the ones being waited for. Then it is the
 	     bar that gives way (AbilityController). ]]
 	local barred = (placing() and not holdingUse()) or stamped()
-	local wantVisible = (state.holding or (state.verb ~= "" and state.enabled and not state.cinematic))
-		and not barred
+	-- Not to somebody on the floor. What put them there is said in larger letters.
+	local broken = not state.holding
+		and os.clock() < state.brokenUntil
+		and state.enabled
+		and not state.cinematic
+		and UPRIGHT[Attributes.get(player, PA.State, "")] == true
+	if not broken then
+		state.brokenUntil = 0
+	end
+	local wantVisible = (
+		state.holding
+		or broken
+		or (state.verb ~= "" and state.enabled and not state.cinematic)
+	) and not barred
 	local text, plain, key, loses = "", "", state.shownKey, ""
 	if wantVisible then
 		text, plain, key, loses = composeText()
@@ -1734,7 +1881,11 @@ local function update(dt: number)
 	     build: this is a strip of screen a touch player cannot turn from, so it
 	     must not outlive the thing it is for by even a fade. ]]
 	local plated = visible and state.touch
-	local tappable = plated and not healingSelf() and (state.holding or not ONLY_WORDS[state.verb])
+	local tappable = plated
+		and not healingSelf()
+		and (state.holding or not ONLY_WORDS[state.verb])
+		-- What broke off stands in the place of a prompt, and is one only if there is something to press.
+		and (not broken or state.verb ~= "")
 	if tapButton.Visible ~= tappable then
 		tapButton.Visible = tappable
 	end
@@ -1752,7 +1903,7 @@ local function update(dt: number)
 			tapPlate.BackgroundTransparency = 0.25 + fade * 0.75
 			tapLine.Transparency = fade
 		end
-		progressBar.Visible = state.holding and state.duration > 0
+		progressBar.Visible = (state.holding and state.duration > 0) or broken
 		progressBar.BackgroundTransparency = 0.25 + fade * 0.75
 		progressFill.BackgroundTransparency = fade
 	end
@@ -1878,14 +2029,26 @@ function PromptController:start()
 			if payload.verb == "Healing" and state.holding and not healingSelf() then
 				return
 			end
+			local why = if state.holding then BROKEN[tostring(payload.why)] else nil
 			state.holding = false
 			state.duration = 0
 			state.elapsed = 0
+			if why then
+				-- The bar stays where it had got to, in red, for as long as the words do.
+				state.broken, state.brokenUntil = why, os.clock() + BROKEN_FOR
+				progressFill.BackgroundColor3 = COLOR.Danger
+				Refusal.sound()
+				return
+			end
 			progressFill.Size = UDim2.new()
 			return
 		end
 
 		state.holding = true
+		state.brokenUntil = 0
+		-- As it starts, whatever color the last one ended in. A claw turns it red again within a frame.
+		state.heldUp = false
+		progressFill.BackgroundColor3 = COLOR.Accent
 		state.serverVerb = tostring(payload.verb or "")
 		state.duration = if typeof(payload.duration) == "number" then payload.duration else 0
 		-- From where a hold let go of a moment ago had got to, if there was one.

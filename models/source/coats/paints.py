@@ -14,4 +14,6 @@ PAINTS = {
     'Woodland': P('Blotch', (98, 112, 66), (58, 42, 28)), 'Desert': P('Blotch', (206, 178, 130), (128, 90, 56)), 'Snowfall': P('Blotch', (236, 238, 240), (128, 136, 144)), 'NightShift': P('Blotch', (66, 76, 94), (24, 27, 34)),
     'Tiger': P('Tiger', (226, 138, 40), (26, 22, 18)), 'Ghost': P('Tiger', (206, 210, 214), (58, 62, 68)), 'Toxic': P('Tiger', (170, 206, 52), (24, 28, 20)),
     'WallyPrint': P('Wally', (230, 216, 184), (112, 74, 48)), 'WallyNight': P('Wally', (44, 50, 66), (196, 176, 140)), 'Gold': P('Gold', (232, 182, 72)),
+    'RainPaint': P('Rain', (126, 148, 166), (34, 42, 54)), 'StaticPaint': P('Static', (214, 218, 220), (38, 40, 44)), 'CrackedPaint': P('Cracks', (176, 92, 62), (40, 26, 22)),
+    'EditionPaint': P('Edition', (222, 212, 186), (52, 46, 40)), 'WaxPaint': P('Drips', (238, 220, 176), (96, 48, 40)), 'LampsPaint': P('Pools', (250, 198, 96), (26, 30, 44)),
 }

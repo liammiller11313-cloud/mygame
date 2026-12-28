@@ -17,6 +17,8 @@ editing it by hand.
 | Crouch | Ctrl / C | B | CROUCH button |
 | Slide | Ctrl / C while you run | B while you run | CROUCH button while you run |
 | Revive / pick up / open | E | X | the button that says REVIVE, TAKE, OPEN |
+| Boards: take, nail up, mend, take down | hold E | hold X | hold the button that says TAKE, NAIL, MEND, TAKE DOWN |
+| Pull the cord of the generator (Classic, THE POWER) | hold E | hold X | hold the button that says PULL |
 | Use the held item | H, or **fire** | **Fire** (RT) | **USE button** (FIRE's place) |
 | Heal with a gun out | H | D-pad ▼ twice | HEAL button, when you are hurt |
 | Put a medkit away again | switch to a gun | switch to a gun | the same button, which says STOP |
@@ -36,6 +38,7 @@ editing it by hand.
 | Backpack | B | pause menu | pause menu |
 | Requisitions | T | pause menu | pause menu |
 | Notes (the papers your team has read) | N | hold View, then D-pad ▲ | the paper tile at the hotbar's end |
+| Who is here | hold Tab for a look, press it to keep the list | hold View, then D-pad ▼ | the button with the people on it, beside the pause button |
 
 **At the workbench** (`UI/Gunsmith/Keys`), which has the screen to itself:
 
@@ -207,8 +210,8 @@ it away. Nothing on the screen may say otherwise.
 ## Through the tabs
 
 **LB and RB go through the tabs of a menu** on a controller: the categories in the
-SHOP and in SETTINGS, the three loadouts, the boards in RANKS, and THE PASS and the
-SERVICE RECORD in CAREER. They go round again at the ends. Both are drawn at the ends
+SHOP and in SETTINGS, the pages of INVENTORY, the three loadouts at the start of a round,
+the boards in RANKS, and THE PASS and the SERVICE RECORD in CAREER. They go round again at the ends. Both are drawn at the ends
 of the tabs for as long as a controller is what you are using, and the highlight lands
 in the new tab: on its first row, on the same slot of the other loadout, or on the tab
 itself where the list has nothing to press.
@@ -217,12 +220,36 @@ They are the screen in front's and no other's. Nothing changes weapon behind it,
 even in a round that started while it was open; and with Roblox's own menu up, or
 while you are typing, they do nothing here.
 
+## Who is here
+
+Roblox's own player list is gone. **WHO IS HERE** is in its place: everybody on this server, each with the name card
+they wear, their badges, what they are doing (IN THE ROUND, DOWN, DEAD, WATCHING, IN THE MENU) and their kills this
+round; in VERSUS the side they are on, in EVERY MAN FOR THEMSELVES the place they finished in. You are first, then your
+party, then the others by their kills, then the menu. A friend and somebody who is AFK are marked.
+
+**Hold Tab and you only look.** You go on walking, aiming and shooting, and nothing on the list takes a press; let go
+and it is gone. **Press Tab** and it stays: the mouse is free, and Tab again, Backspace or CLOSE puts it away. On a
+controller hold View and press D-pad ▼; under a thumb tap the round button with the people on it, left of the pause
+button. In the menu the button is in the margin at the right for everybody. SETTINGS has WHO IS HERE under CONTROLS, if
+you want another key. It never stops the round.
+
+**Press somebody's row** and it says what can be done: ADD FRIEND, which opens Roblox's own window, and in the menu
+INVITE TO PARTY, by the rules of the PARTY page. On your own row there is CHANGE MY CARD, in the menu. `UI/PlayerListController`,
+`PlayerListConfig`.
+
 ## In the shop
 
 Press a gun on the wall and it lies under the lamp. Drag it there, with the mouse or a
 finger, to turn it; let go and it turns by itself. The one big button is BUY, SAVE FOR IT
 when you are short, and CARRY THIS when the gun is yours: that puts it in the loadout you
 spawn with. CLOSE says VOTE NOW while a vote for the next map is waiting behind the shop.
+
+## In the inventory
+
+Press a thing, and the strip under it says what can be done with it. Your avatar turns under a
+finger or the mouse, with **A** and **D**, and with the right stick. On a controller the thing you
+stand on is the one the strip is about: **A** goes on to what can be done with it, and **B** comes
+back to it. BACK says VOTE NOW while a vote is waiting behind it, for the map or for how hard tonight is.
 
 ## On a console with a pointer
 
@@ -321,10 +348,12 @@ keyboard and a controller, and TAP TO or HOLD TO under a thumb.
 | A boss's book | TAKE EMBER BOOK. It goes on the weapon in your hands, and with an item in them the second line says TAKE OUT A WEAPON FIRST |
 | Something to work | what pressing does: POWER UP, SWITCH ON, TYPE THE CODE AT, SET THE SWITCHES AT, FIX THE WIRES AT, GO THROUGH, READ, PUT IN, CONNECT |
 | A Campaign light tower's box, without its fuse | NEEDS A FUSE and where it is, with nothing to press |
+| A doorway, with boards on you, in Classic | NAIL BOARDS UP, and how many you have left. Where none may be nailed up, the reason instead |
+| Boards that are up already | MEND them while a plank is missing and you have boards, else TAKE DOWN, from either side |
 | While a hold runs | what is happening and the seconds left: REVIVING NICK · 3 |
 | A medkit on yourself | HEALING YOURSELF · 4, with no key, because it goes on by itself |
 | A friend with less than 70 health, or a fall against them, and a medkit on you | HEAL NICK |
-| A friend who has none of what is in your hand (a medkit or defibrillator, pills, a bomb) | GIVE PAIN PILLS TO NICK, one press. Only with the crosshair on them. He reads NICK GAVE YOU PAIN PILLS |
+| A friend who has none of what is in your hand (a medkit or defibrillator, pills, a bomb) | GIVE PAIN PILLS TO NICK, one press. Only with the crosshair on them. They read NICK GAVE YOU PAIN PILLS |
 | While a claw holds a revive up | the same, with the bar standing still in red for half a second. Let go, and what you had is kept for 4 seconds |
 | A friend an infected has hold of | SHOVE NICK FREE, with the shove's key. Under a thumb a tap on it is the shove. Only from where a shove would reach them |
 
@@ -333,6 +362,7 @@ NICK IS ALREADY BEING HELPED.
 
 With an infected holding YOU and nobody on the team left standing, SHOVE tapped fast (six
 times in four seconds) tears you free for 25 health, and then not again for 90 seconds.
+Whoever plays the round alone pays 15 health for it and can do it again after 12 seconds.
 
 ## Tips, and HOW TO PLAY
 

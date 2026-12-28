@@ -144,7 +144,7 @@ def lock(b):
     for s in (1, -1):                                                   # the claw: two hooks that hold the string on both sides of the bolt's end
         sh.prism(b, sh.rounded([(.850, .698), (.965, .698), (1.004, .712), (1.012, .748), (.998, .760), (.985, .744), (.962, .745), (.930, .758), (.850, .756)], 0), sh.through('x', s * .042), [(0, -.0075), (0, .0075)], 'claw', dens=1.2)
     way = [(.800, z1 - .001), (.905, z1 + .004), (1.00, .800), (1.20, .768), (1.34, .7585), (1.420, .766)]; sh.sweep(b, way, [.022, .022, .018, .014, .013, .013], .0045, .0012, 'leaf', caps=(True, True), dens=1.2); plug(b, (0, .850, z1 + .006), UP, .018, .006)
-    for y, z, q in ((.425, .650, .019), (.560, .620, .015), (.800, .650, .019)): [plug(b, (s * w, y, z), (s, 0, 0), q, .006, low=True) for s in (1, -1)]
+    for y, z, q in ((.400, .650, .019), (.855, .650, .019)): [plug(b, (s * w, y, z), (s, 0, 0), q, .006, low=True) for s in (1, -1)]
     # the safety: a lever on each side
     m = b.mark(); sh.turned(b, [(-.003, .030), (.010, .030), (.014, .026)], 'safety', (w, .690, .688), RIGHT, 9, caps=(False, True), dens=1.2); sh.prism(b, sh.rounded([(.700, .702), (.690, .668), (.610, .700), (.585, .728), (.600, .745), (.640, .735)], 0), sh.through('x'), [(0, w + .004), (0, w + .018), (.004, w + .022)], 'safety', dens=1.2, caps=(False, True)); sh.mirror(b, m)
     sh.prism(b, sh.rounded([(-.030, z1 - .002), (.030, z1 - .002), (.044, z1 + .026), (-.044, z1 + .026)], 0), sh.through('y'), sh.soft_edge(.440, .760, .004, seg=1), 'dovetail', dens=1.1)          # what the sight is clamped to

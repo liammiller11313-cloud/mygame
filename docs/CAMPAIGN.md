@@ -471,7 +471,7 @@ sky goes a notch darker, until you relight it.
   quits the game, and is back on the same server while the round is still
   running is put back in it as their game finishes loading, with nothing to pick:
   at the next breather, or at once if one is running (in the finale, as its next
-  wave starts). They come back with the lives they had left and 50 health, and as
+  wave starts). They come back with the lives they had left and 30 health, and as
   many falls behind them as they had, so nothing is gained by it. Nothing they had
   done is lost by it either: their kills, how far their orders had got, and their
   pay for the round all go on from where they were. Dropping out
@@ -1228,6 +1228,15 @@ where each one went (section 3).
 
 You build nothing else: the junction box, the fuse and its case, the cans, the key, the
 note and the tag are all made by the game.
+
+The gas can, the key, the fuse, its case and the junction box can look much better than what the game
+lays out of parts: they are modeled in `models/Puzzle-1.glb`. Import that file once, as the living room
+of the film (Import 3D, change nothing, drag `Puzzle-1` out of the Workspace into **ReplicatedStorage >
+Assets**, save). The Output then says
+`[Fading Light] what the light towers' puzzles ask for is the one out of Puzzle-1.glb: all 21 pieces.`
+Without it everything looks as before. When a piece is missing, the thing it belongs to is laid out of
+parts and the others are not. The can's orange band, the key's tag and the wire in the fuse glow in both,
+and the faces of the box (the screen, the keypad, the switches, the lamps) are the game's own in both.
 
 ### The light tower: `Assets/Objectives/Light Tower` (optional)
 

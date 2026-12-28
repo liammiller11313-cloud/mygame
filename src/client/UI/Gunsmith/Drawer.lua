@@ -117,14 +117,44 @@ local BLOTCHES = {
 	{ 0.22, 0.12, 0.1 },
 }
 
+-- These are light on a dark ground: the tin is the second color, and what is on it the first.
+local LIT = { Rain = true, Static = true, Pools = true }
+
+-- Paint that dried out: from x, z to x, z, and how wide the crack is.
+local CRACKS = {
+	{ -0.32, -0.06, -0.18, -0.02, 0.016 },
+	{ -0.18, -0.02, -0.13, -0.2, 0.014 },
+	{ -0.18, -0.02, -0.1, 0.09, 0.018 },
+	{ -0.1, 0.09, -0.21, 0.2, 0.014 },
+	{ -0.1, 0.09, 0.05, 0.05, 0.016 },
+	{ 0.05, 0.05, 0.03, -0.09, 0.016 },
+	{ 0.03, -0.09, -0.15, -0.12, 0.012 },
+	{ 0.03, -0.09, 0.12, -0.2, 0.014 },
+	{ 0.05, 0.05, 0.13, 0.2, 0.016 },
+	{ 0.05, 0.05, 0.2, -0.02, 0.018 },
+	{ 0.2, -0.02, 0.32, -0.08, 0.014 },
+	{ 0.2, -0.02, 0.24, 0.1, 0.012 },
+	{ 0.24, 0.1, 0.32, 0.14, 0.012 },
+	{ -0.32, 0.1, -0.2, 0.08, 0.007 },
+	{ -0.03, 0.07, -0.02, 0.2, 0.007 },
+	{ 0.11, -0.19, 0.22, -0.12, 0.007 },
+	{ 0.22, -0.12, 0.23, -0.04, 0.007 },
+}
+
 --[[ A tin plate with that paint on it, 0.66 by 0.42: the second color in a few shapes on the first. For a place
-     without the cards that come with the bench's file. ]]
+     without the cards that come with the bench's file, and for the paints that came after it. ]]
 local function sample(parent: Instance, paint: any): Model
 	local model = Instance.new("Model")
 	model.Name = "Sample"
 	local gold = paint.pattern == "Gold"
 	flat(model, Vector3.new(0.7, 0.03, 0.46), CFrame.identity, Color3.fromRGB(150, 150, 148), true)
-	flat(model, Vector3.new(0.64, 0.012, 0.4), CFrame.new(0, 0.018, 0), paint.first, gold)
+	flat(
+		model,
+		Vector3.new(0.64, 0.012, 0.4),
+		CFrame.new(0, 0.018, 0),
+		if LIT[paint.pattern] then paint.second else paint.first,
+		gold
+	)
 	local up = 0.026
 	local second = paint.second
 	if paint.pattern == "Blotch" then
@@ -153,6 +183,105 @@ local function sample(parent: Instance, paint: any): Model
 					Color3.fromRGB(250, 246, 232)
 				)
 				spot(model, 0.03, 0.03, CFrame.new(x + side, up + 0.008, -0.07), Color3.fromRGB(24, 20, 18))
+			end
+		end
+	elseif paint.pattern == "Rain" then
+		-- It runs down leaning, long and short, and between the threads hang drops.
+		for index = 0, 10 do
+			local long = 0.07 + (index * 7 % 5) * 0.035
+			local z = -0.18 + long * 0.5 + (index * 5 % 7) / 6 * (0.32 - long)
+			local lean = CFrame.new(-0.27 + index * 0.054, up, z) * CFrame.Angles(0, math.rad(12), 0)
+			flat(model, Vector3.new(if index % 3 == 0 then 0.016 else 0.009, 0.01, long), lean, paint.first)
+		end
+		for index = 0, 6 do
+			local z = ((index * 5 + 2) % 7) / 6 * 0.3 - 0.15
+			spot(model, 0.018, 0.018, CFrame.new(-0.25 + index * 0.082, up, z), paint.first)
+		end
+	elseif paint.pattern == "Static" then
+		-- Snow in level rows, and one band where the picture tears.
+		for row = 0, 8 do
+			local x, z = -0.31 + (row * 5 % 4) * 0.02, -0.176 + row * 0.044
+			local index = row
+			while x < 0.27 do
+				local long = if row == 5 then 0.17 else 0.03 + (index * 7 % 4) * 0.018
+				long = math.min(long, 0.31 - x)
+				flat(
+					model,
+					Vector3.new(long, 0.01, if row == 5 then 0.036 else 0.024),
+					CFrame.new(x + long * 0.5, up, z),
+					paint.first
+				)
+				x += long + 0.024 + (index * 5 % 3) * 0.022
+				index += 1
+			end
+		end
+	elseif paint.pattern == "Cracks" then
+		for _, line in CRACKS do
+			local from, to = Vector3.new(line[1], up, line[2]), Vector3.new(line[3], up, line[4])
+			flat(
+				model,
+				Vector3.new(line[5], 0.008, (to - from).Magnitude + line[5] * 0.6),
+				CFrame.lookAt((from + to) * 0.5, to),
+				second
+			)
+		end
+	elseif paint.pattern == "Edition" then
+		-- Three columns of a page: a headline in heavy bars, a picture, and rows of words.
+		for column = 0, 2 do
+			local x = -0.2 + column * 0.2
+			local z = -0.16
+			local function bar(wide: number, tall: number, left: number, after: number)
+				local at = CFrame.new(x - 0.086 + left + wide * 0.5, up, z + tall * 0.5)
+				flat(model, Vector3.new(wide, 0.008, tall), at, second)
+				z += after
+			end
+			if column ~= 1 then
+				bar(0.172, 0.03, 0, 0.042)
+				bar(if column == 0 then 0.12 else 0.15, 0.03, 0, 0.05)
+			else
+				bar(0.172, 0.105, 0, 0.125)
+			end
+			local row = column
+			while z < 0.165 do
+				local cut = 0.05 + (row * 5 % 4) * 0.022
+				bar(cut, 0.009, 0, 0)
+				bar(if row % 5 == 4 then 0.03 else 0.16 - cut, 0.009, cut + 0.012, 0.024)
+				row += 1
+			end
+		end
+	elseif paint.pattern == "Drips" then
+		-- The wax is the first color, so the ground under it is laid over the tin, and the runs over that.
+		flat(model, Vector3.new(0.64, 0.004, 0.28), CFrame.new(0, up, 0.06), second)
+		for index = 0, 7 do
+			local wide = 0.034 + (index * 5 % 3) * 0.009
+			local long = 0.05 + (index * 11 % 7) * 0.032
+			local x = -0.275 + index * 0.079
+			flat(
+				model,
+				Vector3.new(wide, 0.006, long),
+				CFrame.new(x, up + 0.003, -0.08 + long * 0.5),
+				paint.first
+			)
+			spot(model, wide * 1.3, wide * 1.5, CFrame.new(x, up + 0.002, -0.08 + long), paint.first)
+		end
+	elseif paint.pattern == "Pools" then
+		-- Round light, softer outward in three steps, a hard core, and its shine in the wet road under it.
+		for index, x in { -0.21, 0, 0.21 } do
+			local z = if index == 2 then -0.1 else -0.06
+			for step, across in { 0.19, 0.12, 0.066 } do
+				spot(
+					model,
+					across,
+					across,
+					CFrame.new(x, up + step * 0.0012, z),
+					second:Lerp(paint.first, step * 0.2)
+				)
+			end
+			spot(model, 0.03, 0.03, CFrame.new(x, up + 0.006, z), paint.first)
+			for row = 0, 3 do
+				local wide = 0.085 - math.abs(row - 1) * 0.02
+				local at = CFrame.new(x + (row % 2) * 0.008, up, z + 0.125 + row * 0.03)
+				flat(model, Vector3.new(wide, 0.008, 0.013), at, second:Lerp(paint.first, 0.55 - row * 0.1))
 			end
 		end
 	end
@@ -264,7 +393,12 @@ local function fill(self, list: { { id: string, kind: string, weaponId: string? 
 	-- The coats this gun can have, small, where the tags hang over them: so that they are there when one sprays.
 	local first = list[1]
 	if first and first.kind == "Paint" and first.weaponId then
-		for index, square in Ahead.coats(first.weaponId) do
+		local here = {}
+		for _, entry in list do
+			table.insert(here, entry.id)
+		end
+		-- Two to a tag: more of them would look out from under it.
+		for index, square in Ahead.coats(first.weaponId, here, #self.items * 2) do
 			local item = self.items[(index - 1) % #self.items + 1]
 			table.insert(self.under, square)
 			table.insert(item.stays, {

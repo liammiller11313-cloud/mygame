@@ -127,13 +127,16 @@ def fittings(b):
         for y, q, w, r in ((30, 42, .1395, .0235), (30, 148, .1395, .0210), (118, 30, .1520, .0235), (166, 112, .1575, .0235), (222, 128, .1575, .0225), (252, 116, .1555, .0200), (272, 104, .1140, .0195), (268, 12, .1040, .0195), (398, 96, .1130, .0210), (410, 9, .0960, .0195)): w = float(half((y, q))[0]); nub(b, (s * (w - .0008), x(y), z(q)), (s, 0, 0), r, .0060, 10, 'screw', 1.3)
     # the selector: a toothed disc lying in the guard under the trigger
     c = (0, x(322), z(15)); sh.turned(b, [(-.0195, .092), (-.0155, .0990), (.0155, .0990), (.0195, .092)], 'dial', c, UP, 24, dens=1.4, flute=lambda a, y: 1 - .040 * (round(a / 15) % 2))
-    sh.turned(b, [(.018, .038), (.0420, .036), (.0460, .030)], 'dial', c, UP, 12, caps=(False, True), dens=1.2)
+    sh.turned(b, [(.018, .042), (.0360, .040), (.0390, .035)], 'dial', c, UP, 12, caps=(False, True), dens=1.2)
     # the frame round the chute, bolted on below
     f = lambda a, c, h: A(a, c, z(15.4 - (c / K + 271 - 110) * .0815) - h); sh.prism(b, sh.rounded([(-.098, x(132)), (.098, x(132)), (.098, x(195)), (-.098, x(195))], .020, 2), f, [(0, -.010), (0, .008), (.004, .012)], 'chuteframe', [sh.Hole(sh.rounded([(-.070, x(140.5)), (.070, x(140.5)), (.070, x(186.5)), (-.070, x(186.5))], .014, 2), .003, dens=.8)], 1.0, caps=(False, True))
     for s in (1, -1):
         for y in (136.3, 190.7): nub(b, f(s * .078, x(y), .0115), DOWN, .0125, .0040, 8)
     # six slanted bars molded into the stock, to hold it by when it is carried
     for s in (1, -1): bars(b, lambda a, c, h, s=s: A(s * (.1545 + h), a + (c - z(66)) * .30, c), [x(98 + 6.4 * i) for i in range(6)], .0095, z(52), z(80), .0075, 'body', .9, .55)
+    # a crack behind the thumb's hole on the left, held by a plate that was cut out of sheet and screwed on
+    t = math.radians(18); turn = lambda a, c: (176.5 + a * math.cos(t) - c * math.sin(t), 77 + a * math.sin(t) + c * math.cos(t)); plate(b, -1, rmm([turn(-6, -10.5), turn(6, -10.5), turn(6, 10.5), turn(-6, 10.5)], 2.0, 2), .1570, .0085, 'patch', .0025, dens=1.2)
+    for a, c in ((-3, -7.3), (3, -7.6), (3.2, 7.4), (-2.8, 7.2)): y, q = turn(a, c); nub(b, (-.1650, x(y), z(q)), LEFT, .0135, .0045, 8, kind='slot', turn=40 * a + 9 * c)
     # a loop of cord tied through the sling's slot, with a wooden bead: whoever carried it wanted to find it in the dark
     y, q = x(27), z(118); a = sh.spline([(-.02, y + .006, q + .012), (.115, y + .004, q + .006), (.158, y + .002, q - .012), (.170, y - .006, q - .070), (.166, y - .004, q - .130)], 7); c = sh.spline([(-.02, y - .008, q - .004), (.115, y - .010, q - .010), (.150, y - .014, q - .030), (.156, y - .020, q - .078), (.162, y - .010, q - .130)], 7)
     [sh.tube(b, p, .0095, 'cord', 5, caps=(False, False), dens=1.0) for p in (a, c)]; m = A(.166, y - .007, q - .136); d = A(.03, .02, -1)

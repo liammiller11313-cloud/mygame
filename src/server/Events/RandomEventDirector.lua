@@ -253,6 +253,12 @@ local function eligible(definition: any, now: number, seconds: number, wave: num
 		end
 	end
 
+	-- What the radio asks for in Classic (JobService) is one thing to do, and what would be a second waits.
+	local jobs = Registry.find("JobService")
+	if jobs and typeof(jobs.refuses) == "function" and jobs:refuses(definition) then
+		return false
+	end
+
 	if seconds < definition.minTime or seconds > definition.maxTime then
 		return false
 	end
@@ -285,6 +291,11 @@ local function eligible(definition: any, now: number, seconds: number, wave: num
 
 	-- Asked again by the ones that wait, when their moment has come.
 	if definition.intensity >= FRIGHTS.Intensity then
+		-- Somebody alone has the first waves in peace: what comes in them comes from one side.
+		local director = Registry.find("DirectorService")
+		if wave <= GameModeConfig.Alone.Early and director and director:isAlone() then
+			return false
+		end
 		if now - lastFrightAt < FRIGHTS.Apart or not Moment.isCalmEnough(now) then
 			return false
 		end
@@ -669,6 +680,12 @@ function RandomEventDirector:getActiveId(): string
 	return if active then active.definition.id else ""
 end
 
+-- Whether an event has run this round, or is running.
+function RandomEventDirector:hasRun(id: string): boolean
+	local entry = history[id]
+	return entry ~= nil and entry.count > 0
+end
+
 --[[
 	Starts an event the round has PROMISED, now, and says whether it did: wave 13's lamps
 	(Events/DarkWave). It is not a draw. It asks for no window, no cooldown and no turn, and it runs
@@ -832,7 +849,9 @@ function RandomEventDirector:heldLight(light: Instance): boolean?
 			end
 		end
 	end
-	return nil
+	-- And the radio's job, which may have the map's lamps out as well (Jobs/Power).
+	local jobs = Registry.find("JobService")
+	return if jobs and typeof(jobs.heldLight) == "function" then jobs:heldLight(light) else nil
 end
 
 function RandomEventDirector:init()

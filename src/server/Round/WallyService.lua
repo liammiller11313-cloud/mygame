@@ -38,6 +38,12 @@
 	something high puts him at the carrier's feet instead of over it, and when
 	what he stands on is broken away he comes down with it.
 
+	── SOMEBODY ALONE ──────────────────────────────────────────────────────────
+	Whoever is alone and goes down is got up by him: WallyConfig.Alone, which has the
+	reasons. SurvivorService keeps the time, because it is a revive like any other, and
+	asks here whether he comes (`mayHelp`), tells him to (`beginHelp`, `stepHelp`), and
+	says how it ended (`endHelp`, `gotUp`).
+
 	── WHY HIS OWN MODEL AND NOT A GENERIC PICKUP ──────────────────────────────
 	A generic pickup (FL_Slot) is swept at round start, refilled by map families
 	and taken by the generic inventory path. Wally has to stay the one tracked
@@ -57,11 +63,15 @@ local AudioConfig = require(Shared.Config.AudioConfig)
 local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
+local HardnessConfig = require(Shared.Config.HardnessConfig)
+local InfectedConfig = require(Shared.Config.InfectedConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 local WallyConfig = require(Shared.Config.WallyConfig)
 local ShutRoom = require(script.Parent.Parent.Level.ShutRoom)
+local WallyHands = require(script.Parent.WallyHands)
+local Refusal = require(script.Parent.Parent.Survivors.Refusal)
 
 local GA = Attributes.Game
 local WA = Attributes.Wally
@@ -140,6 +150,10 @@ local state = {
 	     before the team has even heard him would make the feature a coin flip
 	     the players never got to play. ]]
 	found = false,
+
+	-- How often he has got somebody up this round who was alone, and what is to be seen of it just now.
+	helped = 0,
+	hands = nil :: WallyHands.Hands?,
 }
 
 local warned: { [string]: boolean } = {}
@@ -517,6 +531,14 @@ end
 
 -- ── lifecycle ───────────────────────────────────────────────────────────────
 
+local function endHands()
+	local hands = state.hands
+	state.hands = nil
+	if hands then
+		hands.stop()
+	end
+end
+
 --[[ Takes him out of the world entirely, out of a carrier's slot included.
      `keepResult` holds the Victory verdict for the payout that reads it after
      roundEnded; everything else starts the next round clean. ]]
@@ -530,6 +552,7 @@ local function reset(keepResult: boolean?)
 	end
 	destroyFloorModel()
 	effects:clean()
+	endHands()
 	state.music = nil
 	local placer = Registry.find("ItemPlacer")
 	if state.homePad and placer and typeof(placer.releasePad) == "function" then
@@ -548,6 +571,21 @@ local function reset(keepResult: boolean?)
 	end
 end
 
+--[[ Whether he would get somebody up who is alone, but for being in pieces: this kind of
+     round, this hard, and not as often yet as he can. ]]
+local function hasTurn(): boolean
+	local alone = WallyConfig.Alone
+	if not WallyConfig.Enabled or not alone.Enabled or not roundRunning() then
+		return false
+	end
+	local round = Registry.find("RoundService")
+	local mode = if round then round:getMode() else nil
+	if mode ~= GameModeConfig.Modes.Classic and mode ~= GameModeConfig.Modes.Campaign then
+		return false
+	end
+	return state.helped < (alone.Times[HardnessConfig.current().id] or 0)
+end
+
 local function smash()
 	local part = state.part
 	local position = if part then part.Position else nil
@@ -557,7 +595,12 @@ local function smash()
 	if audio and position then
 		pcall(audio.playAt, audio, AudioConfig.Wally.Smashed, position)
 	end
-	say("", "Wally's been smashed.")
+	local survivors = Registry.find("SurvivorService")
+	if survivors and survivors:getRosterCount() == 1 and hasTurn() then
+		say("", "Wally is gone. Nobody gets you up now.", 4.5)
+	else
+		say("", "Wally's been smashed.")
+	end
 end
 
 local function step()
@@ -622,6 +665,7 @@ end
      restock, so his pad is reserved before anything else is put down. ]]
 function WallyService:onPrep()
 	reset()
+	state.helped = 0
 	if not WallyConfig.Enabled then
 		return
 	end
@@ -684,6 +728,75 @@ function WallyService:madeIt(): boolean
 	return state.madeIt
 end
 
+-- ── public: somebody alone ──────────────────────────────────────────────────
+
+function WallyService:isBroken(): boolean
+	return state.phase == "Broken"
+end
+
+-- Whether he gets up whoever goes down now. That they are alone is for SurvivorService to know.
+function WallyService:mayHelp(): boolean
+	return state.phase ~= "Broken" and hasTurn()
+end
+
+--[[ He is with them. Nothing claws at him while he is: he would be smashed at the feet of
+     somebody who can do nothing about it, and take them with him. ]]
+function WallyService:beginHelp(at: Vector3, aside: Vector3)
+	endHands()
+	local real = if state.phase == "Ground" and state.part then state.part.Position else nil
+	local ok, hands = pcall(WallyHands.begin, at, aside, floorUnder, real)
+	if ok then
+		state.hands = hands
+	else
+		-- They get up without the picture, then.
+		warnOnce("hands", "could not show Wally helping: " .. tostring(hands))
+	end
+end
+
+function WallyService:stepHelp(share: number)
+	if state.hands then
+		state.hands.step(share)
+	end
+end
+
+function WallyService:endHelp()
+	endHands()
+end
+
+--[[ He has done it, once more this round, and whoever he got up stands. What crowded round
+     them is off its feet for as long as a shove takes it off them. ]]
+function WallyService:gotUp(at: Vector3?)
+	state.helped += 1
+	local infected = Registry.find("InfectedService")
+	if infected and at then
+		local shove = GameConfig.Shove
+		for _, model in infected:getAlive() do
+			local kind = model:GetAttribute(Attributes.Infected.Kind)
+			local definition = if typeof(kind) == "string" then InfectedConfig.get(kind) else nil
+			local root = model.PrimaryPart or model:FindFirstChild("HumanoidRootPart")
+			local scale = if definition and not definition.isBoss
+				then 1 - math.clamp(definition.stumbleResistance, 0, 1)
+				else 0
+			if not root or scale <= 0 or (root.Position - at).Magnitude > WallyConfig.Alone.Clear then
+				continue
+			end
+			local away = Vector3.new(root.Position.X - at.X, 0, root.Position.Z - at.Z)
+			away = if away.Magnitude > 0.05 then away.Unit else Vector3.zAxis
+			infected:stagger(model, away, shove.StumbleDuration * scale)
+			root:ApplyImpulse(away * (shove.Force * scale * root.AssemblyMass))
+		end
+	end
+
+	say("WALLY", "Up you get.", 2.4)
+	local last = not hasTurn()
+	task.delay(2.6, function()
+		-- Not over the end of the round, nor over the line that he is gone.
+		if state.phase ~= "Broken" and state.helped > 0 and roundRunning() then
+			say("WALLY", if last then "That was all I had." else "I can do that once more.", 3)
+		end
+	end)
+end
+
 -- ── public: hands ───────────────────────────────────────────────────────────
 
 --[[ The interact key on his floor model. Range is checked here and only here,
@@ -700,6 +813,9 @@ function WallyService:claim(player: Player, target: Instance)
 	local root = rootOf(player)
 	local part = state.part
 	if not root or not part or (root.Position - part.Position).Magnitude > CLAIM_RANGE then
+		if root and part then
+			Refusal.say(player, "STEP UP TO IT")
+		end
 		return
 	end
 	local inventory = Registry.find("InventoryService")
@@ -709,6 +825,7 @@ function WallyService:claim(player: Player, target: Instance)
 
 	-- What they were holding goes on the floor first, as any pickup does.
 	if inventory:getItem(player, SLOT) ~= nil and not inventory:dropWeapon(player, SLOT) then
+		Refusal.say(player, "NO ROOM TO PUT DOWN WHAT YOU HOLD")
 		return
 	end
 
@@ -730,6 +847,10 @@ function WallyService:claim(player: Player, target: Instance)
 	state.found = true
 	attachToCarrier(player)
 	play(AudioConfig.UI.Pickup, root)
+	local badges = Registry.find("BadgeService")
+	if badges then
+		badges:earn(player, "FoundWally")
+	end
 	if firstFind then
 		-- What he is for, too: it is the one moment the whole team is told.
 		say(string.upper(player.DisplayName), "Got Wally. Keep him safe and we all get a bonus.", 4.5)
@@ -805,7 +926,7 @@ function WallyService:nearest(
 	claimant: Model?,
 	book: boolean?
 ): (Model?, BasePart?, number)
-	if state.phase ~= "Ground" or not state.found then
+	if state.phase ~= "Ground" or not state.found or state.hands then
 		return nil, nil, math.huge
 	end
 	local model, part = state.model, state.part
@@ -846,7 +967,7 @@ function WallyService:damage(model: Instance, amount: number): number?
 	if typeof(amount) ~= "number" or amount ~= amount or amount <= 0 then
 		return nil
 	end
-	if state.phase ~= "Ground" or model ~= state.model then
+	if state.phase ~= "Ground" or model ~= state.model or state.hands then
 		return nil
 	end
 	state.health = math.max(state.health - amount, 0)

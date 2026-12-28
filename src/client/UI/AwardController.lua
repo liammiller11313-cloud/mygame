@@ -63,6 +63,15 @@
 
 	Login and Pass cards are what they always were, apart from how they land.
 
+	── THE LONG NIGHT ───────────────────────────────────────────────────────────
+	While there is a season, what the round lit of it is said here as well: +157
+	WATTS, LAMP 9 IS LIT, with a small lamp that goes on (UI/AwardLamp). On a wide
+	screen that is a scrap of paper taped to the card's right edge, because the
+	card itself has no pixel left; on a phone and on a team's poster it is a line
+	under the LEVEL chip. The stamps of a mission sheet are on the scrap, and where
+	there is none they stand with the XP that has a name. It comes when the count
+	is done and never moves the moment the card leaves.
+
 	── NOT UNDER CAREER ─────────────────────────────────────────────────────────
 	A tier or a streak claimed inside CAREER is celebrated on the row the player
 	just pressed: the panel banks it in place. This card draws on Award, under
@@ -125,6 +134,8 @@ local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
+local AwardLamp = require(script.Parent.AwardLamp)
+local HardnessWord = require(script.Parent.HardnessWord)
 local LevelStamp = require(script.Parent.LevelStamp)
 local MENU = require(script.Parent.MainMenuLayout)
 local ScaleLayer = require(script.Parent.ScaleLayer)
@@ -196,6 +207,8 @@ local COMPACT = table.freeze({
      line under the headline and named XP to put under that. ]]
 local EXTRA_ROW = TEXT.Small + 4
 
+-- What stays free between the season's scrap of paper and the edge of the screen.
+local SEASON_EDGE = 16
 -- The detail line in its own slot, top right, as it always sat.
 local DETAIL_Y = 24
 local DETAIL_WIDTH = 0.62
@@ -296,6 +309,8 @@ local detail: TextLabel
 -- The XP that has a name, or the daily drop. See THE XP THAT HAS A NAME.
 local extras: TextLabel
 local stamp: LevelStamp.LevelStamp
+-- What the round did for THE LONG NIGHT.
+local lamp: any = nil
 local xpCount: UiMotion.CountUp
 local scripCount: UiMotion.CountUp
 
@@ -387,6 +402,8 @@ type Run = {
 	records: { any },
 	-- What goes on the row of its own, or "" for no row.
 	extra: string,
+	-- The season's scrap of paper is beside the card, and has the stamps on it.
+	tagged: boolean,
 	-- The caption's note and its colour, or "" to leave EXPERIENCE up.
 	note: string,
 	noteColor: Color3,
@@ -447,6 +464,7 @@ local run: Run = {
 	feats = {},
 	records = {},
 	extra = "",
+	tagged = false,
 	note = "",
 	noteColor = COLOR.TextDim,
 	detailWidth = 0,
@@ -521,9 +539,18 @@ end
 --[[ The round's named XP, longest way of saying it first: FIRST WIN +500   WITH
      A FRIEND +100, then the short names, then the short names alone. { "" }
      when nothing in it had a name. An id this build does not know is left out:
-     its XP is in the total either way. ]]
+     its XP is in the total either way. The last of them is the night itself: ON
+     HARD +240 +◈ 15, what it paid beside MEDIUM, and ON EASY -40 where that is
+     less. In front of them all, on a card without the season's scrap of paper,
+     the stamps a mission sheet got: each is there once and never again. ]]
 local function bonusForms(payload: any): { string }
 	local long, short, bare = {}, {}, {}
+	local stamps = if run.tagged then nil else lamp:stampForms()
+	if stamps then
+		table.insert(long, stamps[1])
+		table.insert(short, stamps[2])
+		table.insert(bare, stamps[3])
+	end
 	local list = if typeof(payload.bonuses) == "table" then payload.bonuses else {}
 	for _, bonus in list do
 		local row = if typeof(bonus) == "table" then ProgressionConfig.Bonuses[bonus.id] else nil
@@ -533,6 +560,20 @@ local function bonusForms(payload: any): { string }
 			table.insert(short, row.short .. " +" .. commas(xp))
 			table.insert(bare, row.short)
 		end
+	end
+	local paid = HardnessWord.paid(payload)
+	local night = if paid then HardnessWord.name(paid.hardness) else ""
+	if paid and night ~= "" and (paid.extra ~= 0 or paid.scrip > 0) then
+		local worth = ""
+		if paid.extra ~= 0 then
+			worth = (if paid.extra > 0 then " +" else " -") .. commas(math.abs(paid.extra))
+		end
+		if paid.scrip > 0 then
+			worth ..= " +" .. ProgressionConfig.CurrencySymbol .. " " .. commas(paid.scrip)
+		end
+		table.insert(long, "ON " .. night .. worth)
+		table.insert(short, night .. worth)
+		table.insert(bare, night)
 	end
 	if #long == 0 then
 		return { "" }
@@ -789,6 +830,7 @@ local function drawInk()
 	setText(caption, 1 - ink * shownCaption)
 
 	stamp:setInk(ink)
+	lamp:draw(ink)
 end
 
 local function writeY(y: number)
@@ -799,6 +841,18 @@ local function writeY(y: number)
 end
 
 -- ── layout ──────────────────────────────────────────────────────────────────
+
+--[[ The row of named XP, in the longest form that fits. Four names side by side are wider than the card, and the
+     last to be cut was the team's. Shorter ones then, the same three ways a phone has them. ]]
+local function fitExtras(room: number)
+	extras.Size = UDim2.fromOffset(room, EXTRA_ROW)
+	for _, form in if run.payload then bonusForms(run.payload) else {} do
+		extras.Text = form
+		if measure(form, TEXT.Small, FONT.Heading) <= room then
+			break
+		end
+	end
+end
 
 --[[
 	Where everything on the card goes, for this card: a desktop card at the top
@@ -830,6 +884,20 @@ local function layout(compact: boolean, dock: any?)
 		width = math.clamp(math.floor(dock.width), COMPACT_MIN_WIDTH, CARD_WIDTH)
 	end
 	local rows = if compact then COMPACT else DESKTOP
+	--[[ The season's scrap of paper, where there is room for it beside a card at the top. Whether there is one decides
+	     where the stamps are said, so the named XP is put together again here. ]]
+	local seasonal = run.kind == "Round" and lamp:read(run.payload)
+	lamp:clear()
+	run.tagged = false
+	if run.kind == "Round" then
+		local view = Workspace.CurrentCamera
+		local across = if view then view.ViewportSize.X / ScaleLayer.getFactor() else 0
+		run.tagged = seasonal
+			and not compact
+			and not dock
+			and (across - width) / 2 >= AwardLamp.Wide + SEASON_EDGE
+		run.extra = bonusForms(run.payload)[1]
+	end
 	--[[ The row of named XP, on every card but a phone's. Without a chip the
 	     detail line sits beside the headline and the row under it is free. With
 	     one the detail line has that row, and the card grows by one more: up,
@@ -840,14 +908,7 @@ local function layout(compact: boolean, dock: any?)
 	height += extraHeight
 	extras.Visible = hasExtras
 	extras.Text = run.extra
-	--[[ Four names side by side are wider than the card, and the last to be cut was the team's.
-	     Shorter ones then, the same three ways a phone has them. ]]
-	for _, form in if hasExtras and run.payload then bonusForms(run.payload) else {} do
-		extras.Text = form
-		if measure(form, TEXT.Small, FONT.Heading) <= width - LAYOUT.PanelPadding * 2 - 6 then
-			break
-		end
-	end
+	local extrasRoom = width - LAYOUT.PanelPadding * 2 - 6
 	-- Two pixels lower when it is right under the headline, whose figures nearly reach it.
 	extras.Position =
 		UDim2.fromOffset(LAYOUT.PanelPadding + 6, rows.UnderY + (if extraHeight > 0 then extraHeight else 2))
@@ -914,6 +975,25 @@ local function layout(compact: boolean, dock: any?)
 		detail.TextXAlignment = Enum.TextXAlignment.Right
 	end
 
+	--[[ The season's line, at the right end of the row under the headline. Beside a chip that is the ground under
+	     it, which nothing else has; without one it takes its room from what stands on that row. ]]
+	if run.tagged then
+		lamp:placeTag(width, height)
+	elseif seasonal then
+		local right = width - LAYOUT.PanelPadding
+		local limit = if run.chip then span * slotScale else math.floor(width * 0.55)
+		local taken = lamp:placeLine(right, rows.UnderY + (if compact then 2 else 3), limit) + CHIP_GAP
+		if not run.chip and compact then
+			run.detailWidth = math.max(run.detailWidth - taken, 0)
+			detail.Size = UDim2.fromOffset(run.detailWidth, TEXT.Small + 4)
+		elseif hasExtras and not run.chip then
+			extrasRoom -= taken
+		end
+	end
+	if hasExtras then
+		fitExtras(extrasRoom)
+	end
+
 	--[[ The caption row stops short of the chip's column too, now that it can
 	     carry a note as long as thirty characters; the note is fitted to this
 	     width, and the truncation set at build is only a backstop. ]]
@@ -958,6 +1038,7 @@ end
 local function hide()
 	card.Visible = false
 	stamp:clear()
+	lamp:clear()
 	run.leaving = false
 	--[[ Unknown from here: an exit tween cut short leaves the card wherever it
 	     got to, so the next card's first position is written whatever it is. ]]
@@ -1122,13 +1203,16 @@ local function stepCount(dt: number): boolean
 		if scripCount:isRunning() then
 			scripCount:finish()
 		end
+		lamp:finish()
 	end
 
-	local moving = false
+	local moving = lamp:step(dt)
 	if not run.counted then
 		local rolling = xpCount:step(dt)
 		advance(xpCount:value())
 		if not rolling and run.openingEnds < 0 then
+			-- Everything the count had to say has been said: the season's turn.
+			lamp:begin(run.reduced or run.skipped)
 			local hold = if run.reduced then OPENING_HOLD_STILL else OPENING_HOLD
 			run.openingEnds = run.t + (if run.opening ~= "" then hold else 0)
 		end
@@ -1437,6 +1521,11 @@ local function arrive(compact: boolean, dock: any?)
 		drop.target = run.restY
 		writeY(run.hiddenY)
 	end
+	-- A card that does not count has its numbers from the start, and so has the season.
+	if not run.counting then
+		lamp:begin(true)
+		lamp:step(0)
+	end
 	card.Visible = true
 	drawInk()
 end
@@ -1720,7 +1809,6 @@ local function onAwarded(payload: any)
 	-- And the personal bests it beat, handed over the same way.
 	local gotRecords, records = callController("ProgressionController", "takeRecords", FEAT_AGE)
 	run.records = if gotRecords and typeof(records) == "table" then records else {}
-	run.extra = bonusForms(payload)[1]
 
 	--[[ The detail line and the note are written as the card arrives (see
 	     arrive): how much room they have depends on whether it lands as a
@@ -1834,6 +1922,8 @@ local function build()
 	extras.Text = ""
 	extras.Visible = false
 
+	lamp = AwardLamp.new(card)
+
 	-- Last, so the chip and its shockwave are the newest children: over everything.
 	stamp = LevelStamp.new(card)
 	trove:add(stamp)
@@ -1852,6 +1942,11 @@ end
      and the LEVEL it had just earned. ]]
 function AwardController:isAtTop(): boolean
 	return card ~= nil and card.Visible and not run.compact and not run.docked
+end
+
+-- Whether it is on the screen at all, wherever it stands: a badge's card waits for it (UI/BadgeCard).
+function AwardController:isUp(): boolean
+	return card ~= nil and card.Visible
 end
 
 function AwardController:init()

@@ -761,6 +761,17 @@ local function buildQuestRow(name: string, order: number, quest: ProgressionConf
 	count.Size = UDim2.new(1, across, 0, TEXT.Small + 2)
 	count.Text = ""
 
+	-- What an order for teammates asks of somebody who has none.
+	local alone = ProgressionConfig.aloneText(quest)
+	if alone then
+		row.Size += UDim2.fromOffset(0, TEXT.Small + 4)
+		local line = Widgets.label(row, "Alone", FONT.Body, TEXT.Small, COLOR.TextSecondary)
+		line.Position = count.Position + UDim2.fromOffset(0, TEXT.Small + 4)
+		line.Size = count.Size
+		line.TextTruncate = Enum.TextTruncate.AtEnd
+		line.Text = alone
+	end
+
 	table.insert(questRows, { id = quest.id, fill = fill, count = count, text = text })
 end
 

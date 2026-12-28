@@ -43,6 +43,8 @@ local random = Random.new()
 local sounds: { [string]: Sound } = {}
 local lastPlayed: { [string]: number } = {}
 local group: SoundGroup? = nil
+-- When the last of them was heard, whichever it was. See UiSound.since.
+local heardAt = -math.huge
 
 --[[ Routes everything through a SoundGroup, so the master volume setting
      actually reaches these. Applied to what already exists as well as to what
@@ -91,6 +93,7 @@ function UiSound.play(definition: any, pitchScale: number?, pitchAlpha: number?)
 	end
 
 	local now = os.clock()
+	heardAt = now
 	if now - (lastPlayed[id] or 0) < AudioConfig.Mix.MinRetriggerInterval then
 		return
 	end
@@ -129,6 +132,13 @@ function UiSound.play(definition: any, pitchScale: number?, pitchAlpha: number?)
 	sound.TimePosition = 0
 	SoundCut.set(sound, definition, sound.PlaybackSpeed)
 	sound:Play()
+end
+
+--[[ Seconds since anything was heard here, however it was asked for. Widgets.button asks
+     a moment after a press whether the button had something to say, and ticks when it had
+     not. A cue the bank has no sound for does not count: nobody heard it. ]]
+function UiSound.since(): number
+	return os.clock() - heardAt
 end
 
 --[[ Drops every cached instance. Only for a client tearing its interface down;

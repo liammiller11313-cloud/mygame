@@ -2,7 +2,7 @@
 --[[
 	ImportedSet — a set of things modeled in Blender and imported once: the living room of the Campaign's film
 	(ImportedRoom), its street and the helicopter of the escape (ImportedCutscenes: two sets in one file), the
-	workbench with everything on it (ImportedSmith).
+	workbench with everything on it (ImportedSmith), what the light towers' puzzles ask for (ImportedPuzzle).
 
 	── HOW IT GETS THERE ───────────────────────────────────────────────────────
 	As the guns do (ImportedModels): the file out of models/ is imported once in Studio and what comes out
@@ -186,7 +186,8 @@ local function look(place: Instance, taken: { [BasePart]: boolean }, of: Known):
 end
 
 -- How the model is called that the importer makes of one of these files.
-local FILES = table.freeze({ "^Gunsmith%-%d", "^Paint%-%d", "^LivingRoom%-%d", "^Cutscenes%-%d" })
+local FILES =
+	table.freeze({ "^Gunsmith%-%d", "^Paint%-%d", "^LivingRoom%-%d", "^Cutscenes%-%d", "^Puzzle%-%d" })
 
 --[[ Where an import may lie: the owner's Assets, wherever they keep them, and the Workspace. And beside Assets
      instead of in it, which is one slip of the mouse: there only a model called like the file, because a
@@ -403,7 +404,14 @@ local function clear(import: Import, folder: Folder)
 		end
 	end
 	if import.from ~= import.place and import.from:IsA("Model") and others * 2 < #import.all then
+		local round = import.from.Parent
 		import.from:Destroy()
+		-- And what was only there round it: the importer lays a file's own root into a model called like the file.
+		while round and round ~= Workspace and round:IsA("Model") and #round:GetChildren() == 0 do
+			local next_ = round.Parent
+			round:Destroy()
+			round = next_
+		end
 		return
 	end
 	for _, part in import.all do

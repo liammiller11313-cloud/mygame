@@ -55,6 +55,7 @@ local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 
 local EnchantBookModel = require(script.Parent.Parent.Assets.EnchantBookModel)
+local Refusal = require(script.Parent.Parent.Survivors.Refusal)
 
 local LA = Attributes.Loadout
 local DROP = EnchantConfig.Drop
@@ -528,6 +529,7 @@ function EnchantService:claimBook(player: Player, model: Instance): boolean
 		return false
 	end
 	if (root.Position - book.home.Position).Magnitude > CLAIM_RANGE then
+		Refusal.say(player, "STEP UP TO IT")
 		return false
 	end
 
@@ -541,6 +543,7 @@ function EnchantService:claimBook(player: Player, model: Instance): boolean
 			Remotes.Event.Notice:FireClient(player, {
 				text = "THIS WEAPON CANNOT HOLD AN ENCHANTMENT — SWITCH WEAPONS",
 				tone = "Warn",
+				no = true,
 			})
 		end
 		return false

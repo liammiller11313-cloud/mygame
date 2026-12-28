@@ -3,18 +3,20 @@
 	ImportedSmith — the gunsmith's workbench, the parts that go on guns, the charms and the coats of paint,
 	laid ready for everybody who needs them (Shared/Util/SmithPieces).
 
-	Four files out of models/, each imported once: Gunsmith-1.glb with the bench and everything on it,
-	Paint-1.glb and Paint-2.glb with a coat for every gun and pattern, and Gold-1.glb with every gun's coat of
-	gold. How the first is found and what is done with it: ImportedSet. What is not there, or did not come in
-	well, is built out of blocks (Shared/Util/PartBlocks and BenchBlocks), so that every part can be bought,
-	fitted and seen in a place where nobody has imported anything.
+	Five files out of models/, each imported once: Gunsmith-1.glb with the bench and everything on it,
+	Paint-1.glb and Paint-2.glb with a coat for every gun and pattern, Gold-1.glb with every gun's coat of
+	gold, and Paint-3.glb with the six patterns of THE LONG NIGHT. How the first is found and what is done with
+	it: ImportedSet. What is not there, or did not come in well, is built out of blocks (Shared/Util/PartBlocks
+	and BenchBlocks), so that every part can be bought, fitted and seen in a place where nobody has imported
+	anything.
 
 	Every piece gets its frame back: its pivot is the 0, 0, 0 it was modeled round, whichever way its mesh
 	lies, and the points in it are attachments.
 
 	A coat is a mesh nobody ever sees. What it is for is the SurfaceAppearance on it, which no script can
 	make and any script can copy (Shared/Util/GunPaint). The gold came later than the others and in a file of its
-	own. A place without that file has nothing wrong with it: gold is plain metal there, as it was.
+	own. A place without that file has nothing wrong with it: gold is plain metal there, as it was. The same
+	goes for Paint-3: without it the six wear the patterns that are there (GunPaint.worn), and one line says so.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -23,6 +25,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GunsmithConfig = require(Shared.Config.GunsmithConfig)
 local GunPaint = require(Shared.Util.GunPaint)
+local SeasonConfig = require(Shared.Config.SeasonConfig)
 local SmithPieces = require(Shared.Util.SmithPieces)
 
 local Util = Shared:WaitForChild("Util")
@@ -108,8 +111,15 @@ end
 local NAMED = 6
 
 local PATTERNS = { [fold(GunPaint.Gilt)] = GunPaint.Gilt }
+-- Those that came later, with the paints of THE LONG NIGHT, and how many they are.
+local LATER: { [string]: boolean } = {}
+local laterOnes = 0
 for _, paint in GunsmithConfig.Paints do
 	PATTERNS[fold(paint.pattern)] = paint.pattern
+	if paint.like and not LATER[paint.pattern] then
+		LATER[paint.pattern] = true
+		laterOnes += 1
+	end
 end
 
 --[[ PT_M4A1_Blotch, whatever the importer hung on it. A pair has two coats of each: L and R behind the
@@ -201,12 +211,42 @@ local function gold(gilt: { [string]: boolean }, gray: number): string
 	return "The gold is not: a golden gun is plain metal until Gold-1.glb is imported."
 end
 
+--[[ How it is with the patterns of THE LONG NIGHT. `with` has every gun and how many of them came for it, and
+     `gray` is how many came without a picture. That the file is not there is no fault, and does not sound like one. ]]
+local function later(with: { [string]: number }, gray: number): string
+	local whole: { [string]: boolean } = {}
+	local any = false
+	for gun, many in with do
+		any = true
+		whole[gun] = many >= laterOnes
+	end
+	local have, lost, names = counted(whole)
+	if any and lost == 0 then
+		return string.format("the %d paints of THE LONG NIGHT are in, for %d guns.", laterOnes, have)
+	elseif any then
+		return string.format(
+			"the paints of THE LONG NIGHT are in for %d of %d guns. The others wear older patterns (%s): import "
+				.. "Paint-3.glb again.",
+			have,
+			have + lost,
+			names
+		)
+	elseif gray > 0 then
+		return "the paints of THE LONG NIGHT came without their textures, so they wear older patterns. Import "
+			.. "Paint-3.glb again with the importer's own settings: docs/GUNSMITH.md."
+	end
+	return "the paints of THE LONG NIGHT wear older patterns until Paint-3.glb is imported. Nothing is broken."
+end
+
 local function coats(): { string }
 	local folder = Instance.new("Folder")
 	folder.Name = SmithPieces.Coats
 	-- Of the paint and of the gold: how many are good, how many came without a picture, and for which guns.
 	local paint = { found = 0, gray = 0, guns = {} :: { [string]: boolean } }
 	local gilt = { found = 0, gray = 0, guns = {} :: { [string]: boolean } }
+	-- Of the later patterns it is counted how many each gun has: one is not all six.
+	local night = { found = 0, gray = 0, guns = {} :: { [string]: boolean } }
+	local each: { [string]: number } = {}
 	local came: { [Instance]: boolean } = {}
 	for _, place in places() do
 		for _, part in place:GetDescendants() do
@@ -219,7 +259,10 @@ local function coats(): { string }
 			end
 			came[part.Parent :: Instance] = true
 			local gun, pattern = string.match(name, "^" .. SmithPieces.Coat .. "(%w+)_(%w+)$")
-			local of = if pattern == GunPaint.Gilt then gilt else paint
+			local of = if pattern == GunPaint.Gilt
+				then gilt
+				elseif LATER[pattern :: string] then night
+				else paint
 			local look = part:FindFirstChildWhichIsA("SurfaceAppearance")
 			if not look then
 				of.gray += 1
@@ -242,6 +285,9 @@ local function coats(): { string }
 			part.Parent = folder
 			of.found += 1
 			of.guns[gun :: string] = true
+			if of == night then
+				each[gun :: string] = (each[gun :: string] or 0) + 1
+			end
 		end
 	end
 	-- What they came in, when nothing is left in it.
@@ -256,8 +302,12 @@ local function coats(): { string }
 	folder.Parent = ReplicatedStorage
 
 	local ofGold = gold(gilt.guns, gilt.gray)
+	-- (Nobody is told of a file that nothing needs: with the season switched off there is no way to these paints.)
+	local ofNight = if SeasonConfig.Enabled or night.found + night.gray > 0
+		then later(each, night.gray)
+		else ""
 	if paint.found > 0 then
-		return {
+		local said = {
 			string.format(
 				"the coats of paint are in: %d coats for %d guns.%s %s",
 				paint.found,
@@ -270,6 +320,10 @@ local function coats(): { string }
 			"to see that the paint came in whole, look at WALLY NIGHT on the workbench: the Wallys on the gun have "
 				.. "to be light. If they are dark, the import lost a part of the pictures.",
 		}
+		if ofNight ~= "" then
+			table.insert(said, ofNight)
+		end
+		return said
 	end
 	local lines = {}
 	if paint.gray > 0 then
@@ -282,6 +336,9 @@ local function coats(): { string }
 	-- The gold alone is something to tell as well. (A line begins small.)
 	if gilt.found > 0 or gilt.gray > 0 then
 		table.insert(lines, string.lower(string.sub(ofGold, 1, 1)) .. string.sub(ofGold, 2))
+	end
+	if night.found > 0 or night.gray > 0 then
+		table.insert(lines, ofNight)
 	end
 	return lines
 end

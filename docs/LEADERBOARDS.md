@@ -113,7 +113,7 @@ whole thing, and inventing an answer is worse than not having one.
 
 `lifetime` is synced to its owner in ProgressionSynced (a copy of the profile's
 row, with the kills by class of weapon added, sent with every progression sync).
-The 127 marks and 26 titles are worked out from it by RecordConfig and never
+The 145 marks and 27 titles are worked out from it by RecordConfig and never
 stored. The sync after a round already
 carries that round's fold, because LeaderboardService folds synchronously
 inside the same `roundEnded` fire while the award waits on its flush (see

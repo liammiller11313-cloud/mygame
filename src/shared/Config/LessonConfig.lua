@@ -200,6 +200,21 @@ local LESSONS: { Lesson } = {
 			Gamepad = { why = "PRESS IT, THEN FIRE, TO SET HIM DOWN", action = "Slot3" },
 		},
 	},
+	{
+		id = "boards",
+		rank = 45,
+		say = "NAIL BOARDS UP",
+		why = "STAND IN FRONT OF A DOORWAY",
+		action = "Interact",
+	},
+	-- What he is good for besides, to somebody with nobody else (WallyConfig.Alone).
+	{
+		id = "wallyalone",
+		rank = 58,
+		say = "WALLY GETS YOU UP",
+		why = "IF YOU GO DOWN ALONE. KEEP HIM SAFE.",
+		read = true,
+	},
 	{ id = "ping", rank = 20, say = "POINT THINGS OUT", why = "YOUR TEAM SEES THE MARK", action = "Ping" },
 
 	-- ── a light tower's puzzle, in pictures, the first time each kind is met ────────────

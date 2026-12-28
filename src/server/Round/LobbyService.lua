@@ -948,6 +948,17 @@ function LobbyService:hasCompany(player: Player): boolean
 	return party ~= nil and #party.members > 1
 end
 
+--[[ Whether START has been pressed for a party here and it has not left yet. MatchmakingService does not hurry a round
+     along under people who are on their way out of this server. ]]
+function LobbyService:isSending(): boolean
+	for _, party in parties do
+		if party.launchedAt and os.clock() - party.launchedAt < LAUNCH_PATIENCE then
+			return true
+		end
+	end
+	return next(moving) ~= nil
+end
+
 -- ── moving people ───────────────────────────────────────────────────────────
 
 --[[

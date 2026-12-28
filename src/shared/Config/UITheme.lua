@@ -734,6 +734,28 @@ UITheme.Panel = table.freeze({
 	     and seeing some of it is how a player knows the thing is a panel and that
 	     clicking outside will close it. ]]
 	HeightScale = 0.86,
+
+	--[[ Every button of the game goes dark for as long as it is held, and none is
+	     silent (Client/UI/Widgets.button). Off, each has only what its own screen
+	     gives it, as up to alpha 79z. ]]
+	PressEverywhere = true,
+	-- How much of a held button is still seen through the dark on it.
+	PressSheet = 0.62,
+})
+
+--[[
+	The pause list (UI/PauseController), and what LEAVE MATCH asks first.
+
+	AskWhenOut is for somebody who is out of lives in Classic or Campaign: the round still pays them if they
+	stay to its end, so leaving costs them what it costs anybody. Off, they go at the first press.
+]]
+UITheme.Pause = table.freeze({
+	AskBeforeLeaving = true, -- off: LEAVE MATCH leaves at once
+	AskWhenOut = true,
+	AskSeconds = 6, -- and nobody has answered: it is the list again
+	--[[ LEAVE comes up under the finger that asked, and takes no press that began before this. ]]
+	LeaveAfter = 0.35,
+	StayShare = 0.62, -- of the row: the middle of LEAVE MATCH, where it was pressed, is on STAY
 })
 
 -- ── Crosshair ───────────────────────────────────────────────────────────────
@@ -1616,6 +1638,20 @@ UITheme.Reveal = table.freeze({
 	CompactNameWidth = 0.40,
 	CompactButtonHeight = 56,
 	CompactDockX = 0.58,
+
+	--[[ YOUR BEST under what was reached, or NEW BEST (UI/BestLine). `Best = false` takes both away.
+	     BestAt is its beat, after REACHED and TIME have slid in. ]]
+	Best = true,
+	BestAt = 0.95,
+})
+
+--[[
+	The death card. NameKiller has it say what got the player (UI/KilledBy); false, it is YOU ARE
+	DEAD for everybody. Within is how many seconds the death and the word who did it may lie apart.
+]]
+UITheme.Death = table.freeze({
+	NameKiller = true,
+	Within = 1,
 })
 
 --[[
@@ -2230,6 +2266,94 @@ UITheme.VoteBoard = table.freeze({
 	ShortenTime = 0.2,
 	CloseAfterReady = 0.35,
 	CloseFade = 0.22,
+})
+
+--[[
+	HOW HARD IS TONIGHT? (UI/DifficultyPage and UI/DifficultyCard): four sheets of old
+	paper next to each other, each torn by as many claws as HardnessConfig's `marks`
+	says, and each darker and warmer than the one before it.
+
+	Sheets is by the number of claws, so a sheet's look follows from the row it stands
+	for and nothing here knows an id. Paper is where the lamp falls on it and Shade its
+	foot; Ink and Quiet are what is written on it, dark on the two pale ones and light
+	on the two dark ones, all of it over 4.5:1 on the paper's darker end. Lip is the raw
+	edge of a tear. Burn is how far the dark has come in from the edges (1 is not at
+	all). Ragged is how deep the bites out of the edges are, and Bites how many. Width
+	and Length are the claws' own, in reference px and as a share of the picture's height, and
+	Open says that they came from over the top edge.
+
+	Ember is what glows through the tears of the last sheet and of no other. These are
+	paper and fire, not palette colors: nothing else reads them.
+]]
+UITheme.Difficulty = table.freeze({
+	Sheets = table.freeze({
+		table.freeze({
+			Paper = Color3.fromRGB(219, 207, 178),
+			Shade = Color3.fromRGB(184, 169, 136),
+			Ink = Color3.fromRGB(38, 31, 24),
+			Quiet = Color3.fromRGB(66, 54, 41),
+			Lip = Color3.fromRGB(247, 241, 224),
+			Burn = 0.72,
+			Ragged = 5,
+			Bites = 5,
+			Width = 11,
+			Length = 0.7,
+		}),
+		table.freeze({
+			Paper = Color3.fromRGB(196, 163, 115),
+			Shade = Color3.fromRGB(158, 124, 80),
+			Ink = Color3.fromRGB(31, 22, 15),
+			Quiet = Color3.fromRGB(46, 33, 22),
+			Lip = Color3.fromRGB(233, 210, 170),
+			Burn = 0.5,
+			Ragged = 9,
+			Bites = 9,
+			Width = 15,
+			Length = 0.9,
+		}),
+		table.freeze({
+			Paper = Color3.fromRGB(122, 68, 40),
+			Shade = Color3.fromRGB(78, 41, 25),
+			Ink = Color3.fromRGB(255, 233, 199),
+			Quiet = Color3.fromRGB(236, 207, 170),
+			Lip = Color3.fromRGB(196, 132, 86),
+			Burn = 0.25,
+			Ragged = 13,
+			Bites = 14,
+			Width = 20,
+			Length = 1.02,
+		}),
+		table.freeze({
+			Paper = Color3.fromRGB(43, 27, 21),
+			Shade = Color3.fromRGB(24, 15, 12),
+			Ink = Color3.fromRGB(255, 188, 104),
+			Quiet = Color3.fromRGB(226, 190, 154),
+			Lip = Color3.fromRGB(160, 74, 32),
+			Burn = 0.1,
+			Ragged = 18,
+			Bites = 20,
+			Width = 27,
+			Length = 1,
+			Open = true,
+		}),
+	}),
+	-- From the hot end of a tear to where it runs out.
+	EmberHot = Color3.fromRGB(255, 190, 92),
+	EmberCold = Color3.fromRGB(150, 32, 12),
+	EmberHalo = Color3.fromRGB(226, 84, 24),
+	-- Masking tape on paper, which is paler than on a photograph.
+	Tape = Color3.fromRGB(226, 212, 172),
+	TapeTransparency = 0.35,
+	-- How much of a sheet is still seen when another one has won.
+	Lost = 0.3,
+	-- The motion: a sheet's fall, what one claw takes to go through it, and how far the winner stands out.
+	RipTime = 0.16,
+	RipGap = 0.07,
+	WinnerScale = 1.04,
+	StampPunch = 1.7,
+	StampTime = 0.16,
+	Jolt = 5,
+	JoltTime = 0.3,
 })
 
 --[[

@@ -313,6 +313,9 @@ correct them with. To ask for something else, add a row: any counter `StatsServi
 keeps can be a goal, and `scripts/touch_hud.py` says so if its word is too long for
 the banner.
 
+It also comes once in the wave after a break in which the radio had no place for any of its jobs
+(`JobService`, docs/CLASSIC.md), unless the round has had it.
+
 ## Timing
 
 ```
@@ -376,6 +379,9 @@ term in it can have changed since the last one:
 - a fright: nobody is down, no boss has only just come, and the last fright is a minute ago
 - **and it is not a second heavy event in a row** — two 0.8-intensity events back
   to back is a difficulty spike no configuration asked for
+- in Classic, while the radio has a job for the team or one is due: only the events with `besideJob` in EventConfig, which
+  are the rain, the fog, the storm, the caller, the knocking, the lights going one by one and the car alarm. While THE
+  POWER has the lamps out, or a job with `dark` is about to begin, no blackout, no power failure and no walking lamps
 
 Empty pool → the draw is skipped and rescheduled. A round where nothing qualifies
 is a legitimate round.
@@ -568,8 +574,20 @@ workspace:SetAttribute("FL_DebugTest", "God:on")
 workspace:SetAttribute("FL_DebugTest", "Calm:on")
 workspace:SetAttribute("FL_DebugTest", "Smith")
 workspace:SetAttribute("FL_DebugTest", "Smith:off")
+workspace:SetAttribute("FL_DebugTest", "Badge:Lifeline")
+workspace:SetAttribute("FL_DebugTest", "Badge:before")
 workspace:SetAttribute("FL_DebugTest", "Guns:70")
 workspace:SetAttribute("FL_DebugTest", "TankHealth:150")
+workspace:SetAttribute("FL_DebugTest", "Hard:Devil")
+workspace:SetAttribute("FL_DebugTest", "Stage:4")
+workspace:SetAttribute("FL_DebugTest", "Job:Signal")
+workspace:SetAttribute("FL_DebugTest", "Job:Power")
+workspace:SetAttribute("FL_DebugTest", "Job:Nest")
+workspace:SetAttribute("FL_DebugTest", "Boards:3")
+workspace:SetAttribute("FL_DebugTest", "Gold:here")
+workspace:SetAttribute("FL_DebugTest", "Morning")
+workspace:SetAttribute("FL_DebugTest", "Season:900")
+workspace:SetAttribute("FL_DebugTest", "Season:off")
 workspace:SetAttribute("FL_DebugTest", "EndRound")
 workspace:SetAttribute("FL_DebugTest", "EndRound:wipe")
 workspace:SetAttribute("FL_DebugTest", "Voice:Pinned")
@@ -585,9 +603,26 @@ workspace:SetAttribute("FL_DebugTest", "Voices")
 workspace:SetAttribute("FL_DebugTest", "Voices:Dana")
 ```
 
+`Badge` shows the card of a badge on every screen in the server (`docs/BADGES.md`), and `Badge:before`
+the one for everything done before there were badges. It comes up when nothing else has the eyes, and
+nobody earns one by it.
+
 `Smith` opens the whole workbench: every gun of everybody in the server at its last level, with
 60,000 Dollars and 5,000 Scrip to buy it empty. `Smith:off` puts back what they had. Nothing of it
 is saved, and nothing else that is earned while it is on.
+
+Six belong to a Classic round (docs/CLASSIC.md) and say in the Output why, when they do nothing:
+
+- `Stage:4` goes on to the break before part 4: 2 to 6, forward only, and not while the round waits for READY.
+- `Job:Signal`, `Job:Power` and `Job:Nest` start that job now, whatever the wave. Not during another job, a boss or an event,
+  not with half of the team down, and not where it finds no place. (`Calm:on` lays no nest.)
+- `Boards:3` puts so many boards, three at the most, on everybody's back.
+- `Gold` lays the golden gun out where the round would, `Gold:here` in front of you.
+- `Morning` lets it get light as after a won round, for a few seconds, and dark again.
+
+`Season:900` gives everybody in the server so many watts for THE LONG NIGHT, up to 99,999, and `Season:off` puts back what they
+had. In Studio only, and nothing of it is saved. The page THE STREET is there only while a season is on, which is settled when Play is
+pressed (docs/SEASON.md).
 
 `Tour` shows everybody in the server WALLY SHOWS YOU AROUND from its first card, and `Tour:paid` the
 card that comes after a first finished round; for somebody in a round, once they are back in the
@@ -652,6 +687,7 @@ the Play session starts.
 | `Calm` | switches Calm mode on or off; `Calm:on` and `Calm:off` set it outright. Turning it on removes every infected that is up except the bosses, and while it is on nothing but a boss spawns. See *God and Calm* below |
 | `Guns:70` | every gun does 70% of its damage to the zombies from now on, shotguns too, to find out while playing how strong they ought to be. Any percent from 10 to 1000, always of what the game has (`Guns:50` after `Guns:70` is half and not a third), and `Guns:100` is the game as it is. Blades, bombs, fire, the turret, the Brickbattle tools and what a gun does to another player are not touched |
 | `TankHealth:150` | every Tank that comes from now on has 150% of his health, an Apex too, by the same rules; one that is up keeps his. Fire goes with it: a second of burning is always a fiftieth of him |
+| `Hard:Devil` | the next Classic or Campaign round is on DEVIL (`Easy`, `Medium`, `Hard`, `Devil`), whatever is voted, and only that one; the vote is held all the same. `Hard:off` takes it back. A round that runs keeps what it has |
 | `Puzzle:Fuel:3` | in a Campaign round, the light tower that is sealed asks for that puzzle at that level, and so does every one that unlocks after it (`docs/CAMPAIGN.md` has the names). Without the number it is as hard as it would have been. `Puzzle:off`: as each round deals them |
 | `EndRound` | ends the round now as a win (`EndRound:win` is the same), or `EndRound:wipe` as a team wipe, in any mode, through `RoundService:endRound`, the call a real ending makes. The results poster comes up and everything after it follows as it would after that ending, rewards and all (saved, with Studio API access on). See *Ending a round* below |
 | `Voice:Pinned` | one line a survivor says by himself, now and past all of its waits, by the player who joined last, so with two players the first sees the chip. The moments are the keys of `CalloutConfig.Auto`: Pinned, Fading, LastLife, Thanks, Gift, Special, Listen, Coming, Medkit, Hurt, Alone, Dry, Swarm, Reload |
@@ -1040,6 +1076,8 @@ id in the config that no module claims.
 
 Optional, for a module that needs them:
 
+- `besideJob = true` in its row of `EventConfig` when it asks nothing of anybody, so that it may come while the radio has
+  a job for the team.
 - `start` may return `false, "why"` to **decline** (see *What it refuses*).
 - `start` may set `context.announcement` to a line truer than the config's
   `announcement` (Power Failure does, with no emergency set), and

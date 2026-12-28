@@ -60,6 +60,16 @@
 	The server decides what leaving means to a body: see SurvivorService.
 	leaveRound. It is deliberately not a death — a player who quits must not be
 	able to fake a team wipe.
+
+	── AND IT ASKS FIRST ────────────────────────────────────────────────────────
+	It is the last entry of a list one hurries through, and it costs the round's XP
+	and bonus and the way back in. So its row turns into two, STAY and LEAVE, with
+	what it costs written over them (UITheme.Pause). Nothing else opens: the list
+	stays what it is, B, BACKSPACE and a press beside it are STAY, and so is doing
+	nothing for a few seconds, because the round is still running behind this.
+
+	Only where leaving costs something (`leaving`). What it says has to be true of
+	the round as it is that moment, so it is worked out again while it is up.
 ]]
 
 local GuiService = game:GetService("GuiService")
@@ -71,15 +81,20 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AudioConfig = require(Shared.Config.AudioConfig)
+local FeedbackConfig = require(Shared.Config.FeedbackConfig)
 local Attributes = require(Shared.Net.Attributes)
 local Enums = require(Shared.Enums)
+local GameConfig = require(Shared.Config.GameConfig)
+local GameModeConfig = require(Shared.Config.GameModeConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
 local Covering = require(script.Parent.Covering)
+local DeathNotice = require(script.Parent.DeathNotice)
 local GamepadFocus = require(script.Parent.GamepadFocus)
+local HardnessWord = require(script.Parent.HardnessWord)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local UiSound = require(script.Parent.UiSound)
 local WayBack = require(script.Parent.WayBack)
@@ -90,11 +105,13 @@ local COLOR = UITheme.Color
 local FONT = UITheme.Font
 local LAYOUT = UITheme.Layout
 local PANEL = UITheme.Panel
+local PAUSE = UITheme.Pause
 local SHAPE = UITheme.Shape
 local TEXT = UITheme.TextSize
 local PA = Attributes.Player
 local GA = Attributes.Game
 local STATE = Enums.SurvivorState
+local MODES = GameModeConfig.Modes
 
 local player = Players.LocalPlayer
 
@@ -122,6 +139,8 @@ local PANEL_WIDTH = 340
      misses it on the screen a player pauses from most. ]]
 local ENTRY_HEIGHT = PANEL.RowHeightTouch
 local ENTRY_GAP = 8
+-- How see-through the question is.
+local ASK_FILL = 0.08
 
 local ENTRIES = {
 	{ id = "Resume", title = "RESUME", line = "Back to it." },
@@ -145,11 +164,24 @@ local ENTRIES = {
 	--[[ On one row with CAREER: an eighth row does not fit on a phone held sideways. It opens
 	     on THIS SERVER, which is a question about the round and not about the account. ]]
 	{ id = "Ranks", title = "RANKS", line = "Who has the most kills.", side = "Right" },
-	{ id = "Settings", title = "SETTINGS", line = "Graphics, audio, controls, difficulty." },
+	--[[ On one row for the same reason as CAREER and RANKS. Without UI/FeedbackController SETTINGS has it to
+	     itself again. ]]
+	{ id = "Settings", title = "SETTINGS", line = "Graphics, audio, controls.", side = "Left" },
+	{ id = "Tell", title = "TELL SPACECASE201", line = "The maker of this game.", side = "Right" },
 	--[[ A real exit, and the line says the part that matters: this ends YOUR
 	     round, not the server's. See the header. ]]
 	{ id = "Menu", title = "LEAVE MATCH", line = "You drop out. The round goes on without you." },
 }
+if not FeedbackConfig.Enabled then
+	for index = #ENTRIES, 1, -1 do
+		local entry = ENTRIES[index]
+		if entry.id == "Tell" then
+			table.remove(ENTRIES, index)
+		elseif entry.id == "Settings" then
+			entry.side, entry.line = nil, "Graphics, audio, controls, difficulty."
+		end
+	end
+end
 
 --[[ The entries that open a panel in the place of this list: whose it is, how it opens,
      how it is asked whether it is up, and how it is put away. HOW TO PLAY shares its
@@ -161,6 +193,7 @@ local LEADS = {
 	Career = { name = "CareerController", open = "open", up = "isOpen", close = "close" },
 	Ranks = { name = "LeaderboardController", open = "open", up = "isOpen", close = "close" },
 	Settings = { name = "SettingsController", open = "open", up = "isOpen", close = "close" },
+	Tell = { name = "FeedbackController", open = "tell", up = "isOpen", close = "close" },
 }
 
 --[[ The ScreenGui of each panel this can open over. It is not drawn while the list is up:
@@ -176,8 +209,12 @@ local BEHIND = {
 	VaultController = "FL_Vault",
 	GeneratorController = "FL_Generator",
 	LoadoutController = "FL_Loadouts",
+	InventoryController = "FL_Inventory",
 	BriefController = "FL_Brief",
 	GunsmithController = "FL_Gunsmith",
+	PlayerListController = "FL_PlayerList",
+	FeedbackController = "FL_Feedback",
+	FeedbackPage = "FL_FeedbackPage",
 }
 
 -- An ask that was not answered is made again this often, in seconds, while there is nobody else.
@@ -192,6 +229,21 @@ local panel: Frame
 local title: TextLabel
 local subtitle: TextLabel
 local entries: { any } = {}
+
+-- What LEAVE MATCH turns its row into, and what is written over that. See buildAsk.
+local ask = {
+	up = false,
+	since = 0,
+	-- When the press that is down on LEAVE came down, by os.clock().
+	pressedAt = nil :: number?,
+	card = nil :: any,
+	words = nil :: any,
+	stay = nil :: any,
+	leave = nil :: any,
+	-- How far down its row is, and the entries that make way for it.
+	row = 0,
+	under = { Career = true, Ranks = true, Settings = true, Tell = true, Menu = true } :: { [string]: boolean },
+}
 
 local buttonGui: ScreenGui
 local pauseButton: TextButton
@@ -342,6 +394,62 @@ local function markLive()
 	state.standing = state.live and isStanding()
 end
 
+--[[
+	What leaving now means. The first is whether the round goes on without this player, the second what it
+	costs them, or nil where it costs nothing and is not asked about: with no round, before the first wave
+	with nothing spent (they are let straight back in), without a body in it yet, and in EVERY MAN FOR
+	THEMSELVES in the calm before the fight and once they are out, when their share is paid as they go
+	(EveryManService). RoundService's hasSpent and SurvivorService's canTeamRecover are the server's side
+	of this; nothing here decides anything.
+]]
+local function leaving(): (boolean, string?)
+	if not roundIsOn() or player:GetAttribute(PA.LeftMatch) == true then
+		return false, nil
+	end
+	local mode = Attributes.get(Workspace, GA.Mode, GameModeConfig.DefaultMode)
+	local mine = Attributes.get(player, PA.State, STATE.Spectating)
+	local prep = Workspace:GetAttribute(GA.RoundState) == Enums.RoundState.Starting
+		or Workspace:GetAttribute(GA.WavePhase) == "Prep"
+	local goesOn, costs, first, last = false, true, "THE OTHERS GO ON.", ""
+
+	if mode == MODES.EveryMan then
+		local left = Attributes.get(Workspace, GA.RivalsLeft, 0)
+		goesOn = left > 2
+		first = if goesOn then first else "THE ONE WHO STAYS WINS."
+		last = ", AND CANNOT COME BACK IN"
+		costs = Attributes.get(Workspace, GA.RivalsOpen, false) == true
+			and Attributes.get(player, PA.Place, 0) == 0
+			and Attributes.get(player, PA.Eliminated, false) ~= true
+			and (mine ~= STATE.Spectating or Attributes.get(player, PA.BackAt, 0) > 0)
+	elseif mode == MODES.Versus then
+		-- On either side one can come back into it, so that is not said.
+		for _, other in Players:GetPlayers() do
+			goesOn = goesOn or (other ~= player and other:GetAttribute(PA.LeftMatch) ~= true)
+		end
+		local side = Attributes.get(player, PA.VersusRole, "")
+		costs = not prep and (side ~= "" or mine ~= STATE.Spectating)
+	else
+		goesOn = DeathNotice.othersStand(player)
+		local out = Attributes.get(player, PA.Eliminated, false) == true
+		last = if out then "" else ", AND CANNOT COME BACK IN"
+		if out then
+			costs = PAUSE.AskWhenOut
+		elseif prep then
+			costs = Attributes.get(player, PA.Health, 0) < GameConfig.Survivor.StartHealth
+				or Attributes.get(player, PA.IncapCount, 0) > 0
+				or Attributes.get(player, PA.Deaths, 0) > 0
+		end
+		costs = costs and mine ~= STATE.Spectating
+	end
+	if not costs then
+		return goesOn, nil
+	end
+	local price = if goesOn or mode == MODES.EveryMan
+		then string.format("%s YOU GET NO XP AND NO BONUS FOR THIS ROUND%s.", first, last)
+		else "THE ROUND ENDS. NO XP AND NO BONUS FOR IT."
+	return goesOn, price .. "\nTHE MONEY FROM YOUR KILLS IS YOURS."
+end
+
 local function sendPause(wanted: boolean)
 	state.askedAt = os.clock()
 	Remotes.Event.SetPause:FireServer(wanted)
@@ -457,6 +565,21 @@ local function refreshSubtitle()
 	if not subtitle then
 		return
 	end
+	--[[ How hard the round is, MEDIUM too: this is where somebody looks who wants to know. Under
+	     RESUME, which is there on every screen; the line over the list is not on a phone. ]]
+	local resume = entries[1]
+	local hardness = if roundIsOn() then HardnessWord.round() else nil
+	if resume then
+		resume.line.Text = resume.words .. (if hardness then " Tonight is " .. hardness.name .. "." else "")
+	end
+	-- And what LEAVE MATCH does, which is not the same for somebody alone.
+	local way = if PAUSE.AskBeforeLeaving then entries[#entries] else nil
+	if way then
+		way.line.Text = if not roundIsOn()
+			then "Back to the main menu."
+			elseif leaving() then way.words
+			else "The round ends with you."
+	end
 	--[[ And the party's code, while there is one: somebody whose game closed needs
 	     it to come back to a party's own server, and the page that shows it
 	     cannot be opened without leaving the round. ]]
@@ -508,8 +631,80 @@ end
 
 -- ── the entries ─────────────────────────────────────────────────────────────
 
+--[[ The list again, with LEAVE MATCH in its row. `at` is the entry a controller goes to, or nil to leave it
+     where it is: whoever puts the list away does that themselves. ]]
+local function endAsk(at: string?)
+	if not ask.up then
+		return
+	end
+	ask.up = false
+	ask.card.Visible = false
+	ask.stay.button.Visible = false
+	ask.leave.button.Visible = false
+	local lit = nil
+	for index, definition in ENTRIES do
+		local entry = entries[index]
+		entry.button.Visible = true
+		lit = if definition.id == at then entry.button else lit
+	end
+	if lit then
+		GamepadFocus.capture(lit)
+	end
+end
+
+-- LEAVE MATCH was pressed. Whether it asks, which it does not where it costs nothing.
+local function beginAsk(): boolean
+	if not PAUSE.AskBeforeLeaving or ask.up then
+		return ask.up
+	end
+	local _, price = leaving()
+	if not price then
+		return false
+	end
+	ask.up = true
+	ask.since = os.clock()
+	ask.pressedAt = nil
+	ask.words.Text = price
+	for index, definition in ENTRIES do
+		if ask.under[definition.id] then
+			entries[index].button.Visible = false
+		end
+	end
+	ask.card.Visible = true
+	ask.stay.button.Visible = true
+	ask.leave.button.Visible = true
+	ask.leave.show(false)
+	GamepadFocus.capture(ask.stay.button)
+	return true
+end
+
+--[[ A press on LEAVE that began before it had been there for a moment is not an answer. For a controller there is
+     no beginning to go by, and there the press itself has to come late enough. ]]
+local function leaveIsMeant(): boolean
+	local began = ask.pressedAt or os.clock()
+	return ask.up and began - ask.since >= PAUSE.LeaveAfter
+end
+
+-- While it is up: what it says stays true, and it does not wait for ever.
+local function stepAsk()
+	if not ask.up then
+		return
+	end
+	local gone = os.clock() - ask.since
+	if gone >= PAUSE.AskSeconds then
+		endAsk("Menu")
+		return
+	end
+	ask.leave.show(gone >= PAUSE.LeaveAfter)
+	local _, price = leaving()
+	if price and ask.words.Text ~= price then
+		ask.words.Text = price
+	end
+end
+
 -- Off the screen, and nothing else: what comes next has the pause and what is under this.
 local function putAway()
+	endAsk(nil)
 	state.open = false
 	gui.Enabled = false
 	GamepadFocus.release(entries[1] and entries[1].button)
@@ -606,6 +801,25 @@ local function activate(id: string)
 		Remotes.Event.LeaveMatch:FireServer()
 		PauseController:close()
 		callController("MainMenuController", "open")
+	end
+end
+
+-- An entry of the list, pressed. LEAVE MATCH asks first, and any other one is an answer to that as well.
+local function press(id: string)
+	if id == "Menu" and beginAsk() then
+		return
+	end
+	endAsk(nil)
+	activate(id)
+end
+
+--[[ B, BACKSPACE, or a press beside the list: one step back, out of the question or out of the list. ]]
+local function stepBack()
+	if ask.up then
+		UiSound.play(AudioConfig.UI.MenuBack)
+		endAsk("Menu")
+	else
+		PauseController:close()
 	end
 end
 
@@ -715,7 +929,11 @@ local function buildEntry(index: number, definition: any, row: number)
 	line.Size = UDim2.new(1, -LAYOUT.PanelPadding, 0, TEXT.Body)
 	line.Text = definition.line
 
-	entries[index] = { button = button, stroke = stroke, bar = bar, title = title }
+	if definition.id == "Menu" then
+		ask.row = button.Position.Y.Offset
+	end
+	entries[index] =
+		{ button = button, stroke = stroke, bar = bar, title = title, line = line, words = definition.line }
 
 	Widgets.outlineHover(trove, button, stroke)
 	trove:connect(button.MouseEnter, function()
@@ -728,7 +946,92 @@ local function buildEntry(index: number, definition: any, row: number)
 	end)
 	trove:connect(button.Activated, function()
 		UiSound.play(AudioConfig.UI.MenuConfirm)
-		activate(definition.id)
+		press(definition.id)
+	end)
+end
+
+--[[ One of the two that LEAVE MATCH turns into. `from` and `share` are parts of the row's width. ]]
+local function buildAnswer(
+	name: string,
+	says: string,
+	line: string,
+	tone: Color3,
+	from: number,
+	share: number
+): any
+	local button = Widgets.button(panel, name)
+	button.Position = UDim2.new(from, if from > 0 then ENTRY_GAP * 0.5 else 0, 0, ask.row)
+	button.Size = UDim2.new(share, -ENTRY_GAP * 0.5, 0, ENTRY_HEIGHT)
+	-- Denser than the entries: behind these two is the hotbar, on a phone, and its words are not to be read in them.
+	button.BackgroundColor3 = COLOR.PanelRaised
+	button.BackgroundTransparency = ASK_FILL
+	button.Visible = false
+	local stroke = Widgets.edge(button, SHAPE.Row)
+	Widgets.stripe(button, "Bar", tone)
+
+	local title = Widgets.label(button, "Title", FONT.Heading, TEXT.Large, tone)
+	title.Position = UDim2.fromOffset(Widgets.StripeText, 4)
+	title.Size = UDim2.new(1, -LAYOUT.PanelPadding, 0, TEXT.Large + 2)
+	title.Text = says
+	local under = Widgets.label(button, "Line", FONT.Body, TEXT.Tiny, COLOR.TextDim)
+	under.Position = UDim2.fromOffset(Widgets.StripeText, TEXT.Large + 6)
+	under.Size = UDim2.new(1, -LAYOUT.PanelPadding, 0, TEXT.Body)
+	under.Text = line
+
+	Widgets.outlineHover(trove, button, stroke)
+	local lit = true
+	return {
+		button = button,
+		show = function(on: boolean)
+			if lit ~= on then
+				lit = on
+				title.TextTransparency = if on then 0 else 0.6
+			end
+		end,
+	}
+end
+
+--[[ What LEAVE MATCH asks: two answers in its own row, and over them, in the place of the two rows there, what it
+     costs. Everything is inside the list, so it is as tall as it was and fits wherever the list does. ]]
+local function buildAsk()
+	local step = ENTRY_HEIGHT + ENTRY_GAP
+	local card = Widgets.frame(panel, "Ask", COLOR.PanelRaised, ASK_FILL)
+	card.Position = UDim2.fromOffset(0, ask.row - step * 2)
+	card.Size = UDim2.new(1, 0, 0, step * 2 - ENTRY_GAP)
+	card.Visible = false
+	Widgets.edge(card, SHAPE.Row)
+
+	local head = Widgets.label(card, "Head", FONT.Heading, TEXT.Large, COLOR.TextPrimary)
+	head.Position = UDim2.fromOffset(Widgets.StripeText, 6)
+	head.Size = UDim2.new(1, -Widgets.StripeText * 2, 0, TEXT.Large + 4)
+	head.Text = "LEAVE THE MATCH?"
+	local words = Widgets.label(card, "Words", FONT.Body, TEXT.Small, COLOR.TextSecondary)
+	words.Position = UDim2.fromOffset(Widgets.StripeText, TEXT.Large + 14)
+	words.Size = UDim2.new(1, -Widgets.StripeText * 2, 1, -(TEXT.Large + 20))
+	words.TextWrapped = true
+	words.TextYAlignment = Enum.TextYAlignment.Top
+	ask.card, ask.words = card, words
+
+	ask.stay = buildAnswer("Stay", "STAY", "Back to the list.", COLOR.AccentBright, 0, PAUSE.StayShare)
+	ask.leave =
+		buildAnswer("Leave", "LEAVE", "To the menu.", COLOR.Danger, PAUSE.StayShare, 1 - PAUSE.StayShare)
+	trove:connect(ask.stay.button.Activated, function()
+		UiSound.play(AudioConfig.UI.MenuBack)
+		endAsk("Resume")
+	end)
+	trove:connect(ask.leave.button.InputBegan, function(input: InputObject)
+		local kind = input.UserInputType
+		if kind == Enum.UserInputType.Touch or kind == Enum.UserInputType.MouseButton1 then
+			ask.pressedAt = os.clock()
+		end
+	end)
+	trove:connect(ask.leave.button.Activated, function()
+		local meant = leaveIsMeant()
+		ask.pressedAt = nil
+		if meant then
+			UiSound.play(AudioConfig.UI.MenuConfirm)
+			activate("Menu")
+		end
 	end)
 end
 
@@ -748,9 +1051,7 @@ local function build()
 
 	local layer = ScaleLayer.new(gui, "Scaled")
 	local scrim = Widgets.scrim(layer, PANEL.Scrim)
-	trove:connect(scrim.Activated, function()
-		PauseController:close()
-	end)
+	trove:connect(scrim.Activated, stepBack)
 
 	panel = Widgets.frame(layer, "Panel", COLOR.Background, 1)
 	--[[ Top-anchored, and placed by layoutStack below rather than pinned to the
@@ -897,6 +1198,7 @@ local function build()
 		row += if definition.side == "Right" then 0 else 1
 		buildEntry(index, definition, row)
 	end
+	buildAsk()
 
 	buildButton()
 end
@@ -953,7 +1255,7 @@ end
      while the list is up. ]]
 function PauseController:choose(id: string)
 	if state.open then
-		activate(id)
+		press(id)
 	end
 end
 
@@ -1023,9 +1325,7 @@ function PauseController:start()
 			PauseController:open()
 		end
 	end)
-	trove:add(WayBack.on(gui, function()
-		PauseController:close()
-	end))
+	trove:add(WayBack.on(gui, stepBack))
 
 	--[[
 		The pad's view button, on RELEASE rather than on press.
@@ -1087,6 +1387,7 @@ function PauseController:start()
 	end)
 
 	trove:connect(RunService.Heartbeat, look)
+	trove:connect(RunService.Heartbeat, stepAsk)
 	--[[ And as soon as a panel it led to goes, so that nothing is drawn between the two.
 	     Deferred, because the panel is still in the middle of closing. ]]
 	for _, lead in LEADS do

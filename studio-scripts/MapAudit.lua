@@ -138,6 +138,7 @@ local PuzzleConfig = config("PuzzleConfig")
 local EventConfig = config("EventConfig")
 local DestructionConfig = config("DestructionConfig")
 local BarricadeConfig = config("BarricadeConfig")
+local ClassicConfig = config("ClassicConfig")
 local GameModeConfig = config("GameModeConfig")
 local CampaignConfig = config("CampaignConfig")
 local DirectorConfig = config("DirectorConfig")
@@ -2348,6 +2349,111 @@ local function auditBarricades(root: Model, id: string)
 	end
 end
 
+--[[ Level/WildWood, test for test: the map's own doors and fences a zombie that
+     cannot get on would tear down in Classic with ClassicConfig.Wild on. It is
+     off as the game ships, and this is the list to look at before it is
+     switched on. The game asks two more things on the spot, whether a body fits
+     through and whether there is a floor behind, so this is the most it could be. ]]
+local function auditWildWood(root: Model, id: string)
+	local wild = ClassicConfig and ClassicConfig.Wild
+	if not wild or not wild.MinVolume or not BarricadeConfig then
+		return
+	end
+	local folder = findFolder(root, BarricadeConfig.FolderName)
+	local names, memo, refused = protectedNames(id), {}, {}
+
+	local function isLoose(part: BasePart): boolean
+		if not BarricadeConfig.Materials[part.Material] then
+			return false
+		end
+		if not part.Anchored or not part.CanCollide or part.Transparency >= 0.98 then
+			return false
+		end
+		local size = part.Size
+		local volume = size.X * size.Y * size.Z
+		if volume < wild.MinVolume or volume > wild.MaxVolume then
+			return false
+		end
+		if math.max(size.X, size.Y, size.Z) > wild.Longest then
+			return false
+		end
+		local thinnest, axis = size.X, Vector3.xAxis
+		if size.Y < thinnest then
+			thinnest, axis = size.Y, Vector3.yAxis
+		end
+		if size.Z < thinnest then
+			thinnest, axis = size.Z, Vector3.zAxis
+		end
+		return thinnest <= wild.Thickest
+			and math.abs(part.CFrame:VectorToWorldSpace(axis).Y) < BarricadeConfig.FloorNormalDot
+	end
+	local function isOwned(part: BasePart): boolean
+		if folder and part:IsDescendantOf(folder) then
+			return true -- a barricade already
+		end
+		if
+			protectedAncestor(part, root, names, memo) or destructibleWood(part, root, names, memo, refused)
+		then
+			return true
+		end
+		local node: Instance? = part
+		while node and node ~= root do
+			for _, tag in node:GetTags() do
+				if tag == wild.KeepTag or string.sub(tag, 1, 3) == "FL_" then
+					return true
+				end
+			end
+			if node:IsA("Model") and node:FindFirstChildOfClass("Humanoid") then
+				return true
+			end
+			node = node.Parent
+		end
+		return part:FindFirstChildWhichIsA("ProximityPrompt", true) ~= nil
+			or part:FindFirstChildWhichIsA("ClickDetector", true) ~= nil
+	end
+
+	local groups, byLabel, total = {}, {}, 0
+	for _, part in partsOf(root) do
+		if isLoose(part) and not isOwned(part) then
+			total += 1
+			local label = string.format("%s > %s", part.Parent.Name, part.Name)
+			local group = byLabel[label]
+			if not group then
+				group = { label = label, count = 0 }
+				byLabel[label] = group
+				table.insert(groups, group)
+			end
+			group.count += 1
+		end
+	end
+	info(
+		string.format(
+			"wood the horde could tear: %d (%s)",
+			total,
+			if wild.SkipMaps[id]
+				then "never on this map: ClassicConfig.Wild.SkipMaps"
+				elseif wild.Enabled then string.format(
+					"ClassicConfig.Wild is on: up to %d of them a round",
+					wild.Most
+				)
+				else "ClassicConfig.Wild is off, so none of it goes"
+		)
+	)
+	if total == 0 then
+		return
+	end
+	table.sort(groups, function(a, b)
+		if a.count ~= b.count then
+			return a.count > b.count
+		end
+		return a.label < b.label
+	end)
+	for index = 1, math.min(10, #groups) do
+		info(string.format("    %s x %d", groups[index].label, groups[index].count))
+	end
+	info(string.format("  whatever should stay standing: tag it %s", wild.KeepTag))
+end
+
 -- ── item pads ───────────────────────────────────────────────────────────────
 
 -- LevelService stands a survivor this far over the top of the spawn (SPAWN_ROOT_HEIGHT).
@@ -2878,6 +2984,7 @@ local function auditMap(root: Model)
 		info(string.format("  %d Glass/Ice part(s) will NOT break: %s", count, why))
 	end
 	auditBarricades(root, id)
+	auditWildWood(root, id)
 	local destructibles = tagCounts.FL_Destructible or 0
 	local destructibleFolder = DestructionConfig
 		and findFolder(root, DestructionConfig.Destructible.FolderName)

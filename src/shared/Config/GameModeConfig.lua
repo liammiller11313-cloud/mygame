@@ -640,7 +640,7 @@ end
 	and you get what ONE player carries against one of four, who carries 1.00:
 
 	    players   horde   how fast   specials   how often   boss health   2nd Tank
-	       1       1.08     2.00       1.16*       1.32         0.80         never
+	       1       1.08     2.00       1.00*       1.32         0.80         never
 	       2       0.92     1.28       0.80        1.12         0.86         never
 	       3       1.03     1.19       0.99        1.15         1.01         never
 	       4       1.00     1.00       1.00        1.00         1.00         35%
@@ -649,8 +649,9 @@ end
 	       7       1.10     1.09       0.91        1.14         0.97         65%
 	       8       1.12     1.10       0.90        1.15         0.95         75%
 
-	* one alive at a time, which is as few as a wave with specials can send, and
-	  none that hold you before wave 8.
+	* one alive at a time, in the last wave too, which is as few as a wave with
+	  specials can send, and none that hold you before wave 8 (GameModeConfig.Alone
+	  has the rest of what is different for one player).
 
 	One alone still carries more than one of four, because a horde that fits in
 	front of one person is already a small one; less would be an empty street. Two
@@ -714,6 +715,9 @@ export type HeadcountRow = {
 	A boss fight alone is also worse than its bar: nobody else draws its attention
 	and nobody picks you up. So alone an Apex has 1,080.
 ]]
+-- Whether somebody who plays alone gets what GameModeConfig.Alone says, below, and never two specials at once.
+local ALONE_FAIR = true
+
 --[[
 	── WHAT THE GUNS TAKE OUT OF IT ────────────────────────────────────────────
 	The waves and the table below were written for guns that put any Common down with one
@@ -762,7 +766,9 @@ end
 
 GameModeConfig.Headcount = table.freeze({
 	--  horde  speed  specials  pace  boss  Tank   2nd    3rd Tank  holders from
-	row(0.27, 0.50, 0.34, 0.32, 0.15, 0.12, 0.00, 0.00, 8),
+	--[[ (Specials: 0.34 until alpha 80, which let two of them be there in the last wave, and one who
+	     holds you with another one beside him is the end of it. Below 0.25 it is one in any wave.) ]]
+	row(0.27, 0.50, if ALONE_FAIR then 0.24 else 0.34, 0.32, 0.15, 0.12, 0.00, 0.00, 8),
 	row(0.46, 0.64, 0.50, 0.62, 0.43, 0.28, 0.00, 0.00, 1),
 	row(0.77, 0.89, 0.85, 0.88, 0.76, 0.62, 0.00, 0.00, 1),
 	--[[ Four is 1.0 across the board by definition: it is the team the wave
@@ -797,6 +803,64 @@ function GameModeConfig.specialHealth(players: number, mode: any): number
 	local scales = GameModeConfig.SpecialHealth
 	return scales[math.clamp(math.floor(tonumber(players) or 1), 1, #scales)]
 end
+
+--[[
+	── ALONE ───────────────────────────────────────────────────────────────────
+	Somebody by themselves in a round of Classic or Campaign has less of everything by the row above. That
+	is not the same as a fair fight, because a team has things no share of a horde can stand for: somebody
+	who looks the other way, somebody who shoots it off you, and ten seconds in which somebody else is shot
+	at. These are for that, on every difficulty. They go by who is in the round (DirectorService:isAlone),
+	so whoever is the last one up of a team is not meant.
+
+	  Early        until this wave a wall and all of the wave with it comes from one side, and from in
+	               front. No walkers out of another street, nobody left over from the wave before called
+	               in from behind, and no fright (EventConfig.Frights) on top. Three waves, which is what
+	               the schedule calls PREPARATION.
+	  Behind       after that, how often a wall that the dice would have sent from behind really comes from
+	               there. Half: it is good to be surprised, and nobody is there to have seen it.
+	  MostBehind   and then no more than this many of it are up at once, where five are from in front.
+	  Quiet        seconds of quiet on top at the head of a wave. A medkit takes five, and the break between
+	               two waves is eight to twelve with a gun to load in it.
+	  HurtAt       how hurt they have to be for a wall to wait for them, up to WaveShape.HoldMost seconds
+	               (WaveShape.HurtAt is a team's, 0.8). 0.6 is 64 health and less, and with 0.8 it was 52.
+	  HolderGap    seconds from the last special who holds people, gone or shot, to the next one who may be
+	               sent. There was nothing of the kind: the next came as soon as the wave's clock said so.
+	  TearAgain    seconds until they can tear themselves free again (GameConfig's TearFreeAgain, 90, is
+	               for the last one up of a team). It has to be under HolderGap, so that a second one never
+	               finds them with no way out, and it is under it by far because the first one lives: torn
+	               off he comes again, and inside ninety seconds that was the end of the round, from full
+	               health.
+	  TearCost     the health it costs them (GameConfig's TearFreeCost, 25, is what the last one up of a team
+	               pays). They pay it for every special who gets them, and there is nobody who could
+	               have spared them one.
+	  Medkit       whether a restock puts out a medkit first when there is none lying about. In a team one
+	               of four has one, and gives it away.
+
+	Off (ALONE_FAIR, over the table of headcounts), somebody alone has what they had in alpha 79z.
+]]
+GameModeConfig.Alone = table.freeze(if ALONE_FAIR
+	then {
+		Early = 3,
+		Behind = 0.5,
+		MostBehind = 3,
+		Quiet = 2,
+		HurtAt = 0.6,
+		HolderGap = 45,
+		TearAgain = 12,
+		TearCost = 15,
+		Medkit = true,
+	}
+	else {
+		Early = 0,
+		Behind = 1,
+		MostBehind = 5,
+		Quiet = 0,
+		HurtAt = 0.8,
+		HolderGap = 0,
+		TearAgain = 90,
+		TearCost = 25,
+		Medkit = false,
+	})
 
 --[[ The row for a headcount, clamped into the table. The one reader of it: an
      empty server and a ninth player both get an answer rather than a nil index. ]]
@@ -957,6 +1021,9 @@ GameModeConfig.Versus = table.freeze({
 	Halves = 2, -- each team plays survivor once
 	SwapBetweenHalves = true,
 
+	-- A zombie player's own health and what JUMP does (UI/PlayedInfected). Off: the glass is a survivor's, and empty.
+	OwnLine = true,
+
 	InfectedRespawnTime = 22,
 	InfectedRespawnTimeFinale = 14,
 	InfectedGhostTime = 4, -- seconds as an invisible ghost to pick a spot
@@ -1042,6 +1109,11 @@ GameModeConfig.Matchmaking = table.freeze({
 	JoinInProgressUntilWave = 4,
 	LobbyCountdown = 20,
 	LobbyCountdownWithFullServer = 8,
+	--[[ What is left of it once nothing is open any more: the map and the difficulty are voted for, and everybody
+	     here has picked (MatchmakingService's nothingOpen). Alone there is nobody to wait for at all. Both only ever
+	     take time off. At LobbyCountdown they do nothing. ]]
+	LobbyCountdownDecided = 8,
+	LobbyCountdownAlone = 5,
 	--[[
 		The end of a round, in two acts.
 
@@ -1058,6 +1130,11 @@ GameModeConfig.Matchmaking = table.freeze({
 		PostRoundDuration covers BOTH plus the vote in between, so a server never
 		returns to the lobby with a vote still open. Audited: it has to be at
 		least ResultsDuration + MapConfig.Vote.DurationSeconds.
+
+		The vote on the difficulty (Round/DifficultyVoteService) comes behind the
+		map's and may run on into the lobby's countdown after this, which is long
+		enough for it: 8 + 20 + 12 and its winner, against 30 + 20. Audited too.
+		So nobody waits longer for the next round because of it.
 	]]
 	ResultsDuration = 8,
 	--[[ And after a Campaign, which ends on a screen with the whole team on it (UI/TeamPoster):

@@ -23,7 +23,8 @@ local wire = play(E, assert(readfile(X.tape or ""), "tape=<file> is missing"))
 local hands = X["do"] and loadchunk(readfile(X["do"]), "=" .. X["do"])()
 if X.season then
 	-- The season as the scenario began it: so many days before that server started.
-	require(E.moduleAt("shared/Config/SeasonConfig")).StartsAt = math.floor(wire.epoch) - tonumber(X.season) * 86400
+	require(E.moduleAt("shared/Config/SeasonConfig")).StartsAt = math.floor(wire.epoch)
+		- tonumber(X.season) * 86400
 end
 wire.start()
 loadchunk(readfile(CFG.rig .. "/wire/eyes.luau"), "=tests/rig/wire/eyes.luau")()()
@@ -44,7 +45,10 @@ local function said(value: any, deep: number?): string
 	end
 	local list = {}
 	for key, each in value do
-		table.insert(list, tostring(key) .. "=" .. (if (deep or 0) > 5 then "..." else said(each, (deep or 0) + 1)))
+		table.insert(
+			list,
+			tostring(key) .. "=" .. (if (deep or 0) > 5 then "..." else said(each, (deep or 0) + 1))
+		)
 	end
 	table.sort(list)
 	return "{" .. table.concat(list, " ") .. "}"

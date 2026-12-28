@@ -128,6 +128,40 @@ Damage is the body's own claw damage × 3, so the roster's hierarchy carries ove
 without a second damage table to keep in step with the first. One Common alone
 grinding for half a minute is correct: a single zombie should not get through.
 
+A set of boards nailed across a doorway in Classic is four planks of 100 each,
+torn off one by one: a Common alone needs about forty seconds for all of it,
+five of them about ten.
+
+## How the horde tears it down (Classic)
+
+`Infected/Tearing.lua`, switched by `ClassicConfig.Tear`. A Common no longer
+swipes at the wood: it takes a place in front of it, turns to it, gets both
+hands on the plank, hauls twice, and rips. The blow lands with the rip.
+
+- **It finds the wood on its way**, not only on the straight line to whoever it
+  is after: a door round the corner counts.
+- **Places.** Five at one set of boards, three at one plank, the second row
+  behind the first. The others wait, or take another way when one is open.
+- **It lets go** when it is shoved, staggers, dies, or when somebody stands
+  within its reach: people come before planks.
+- **A Tank, a Charger's rush and the big ones** take a whole set in one blow.
+
+With the switch off, and in every other mode, it is the claw it always was.
+What hangs on a plank (a sign, a poster) goes with it in any case, and is back
+with it in the next round.
+
+## The map's own wood (off)
+
+`ClassicConfig.Wild`, `Level/WildWood.lua`. With it on, a Common that walks on
+the spot may tear down the wooden door or fence right in front of it, up to
+eight of them a round, though nobody put it in a `Barricades` folder. Only thin,
+upright wood no longer than 9 studs, with room for a body and a floor behind it,
+and nothing the puzzle, a loot room or a tag of the game's owns.
+
+It ships **off**. Run `MapAudit` first: the line `wood the horde could tear: N`
+says how much that is on each map, with the ten biggest groups under it. Tag
+whatever should stay `FL_Keep`, then switch it on.
+
 ## Two things it deliberately does not do
 
 **Bullets do not damage it.** This is the horde's tool, not the team's. A
@@ -160,3 +194,18 @@ when the team votes to replay the map they are already on — nothing reloads, s
 anything a round destroys is still destroyed at the start of the next one. Three
 properties are snapshotted when a part is armed and put back when the next round
 arms. A replayed Clinton gets its doors back.
+
+## The players' own boards (Classic)
+
+`Level/BoardService` puts them up; what a player sees of it is in docs/CLASSIC.md.
+
+- `BarricadeService:add(part, health)` and `:remove(part)` are for wood that is put up in the middle of a round. It is a
+  barricade like any other from then on. Whoever adds takes away.
+- A set is a Model with the tag `FL_Boards`, in `Workspace.FL_Classic.Boards`, whose planks are its children
+  (`ClassicConfig.Boards.Planks`, `Health`). One hit of `Blow` (40) or more takes all of them.
+- Every plank, and the floor round a set, carries a PathfindingModifier with `PassThrough = true` and the label `FL_Boards`,
+  so the horde has a path through it, and whoever makes a path gives `Costs = { FL_Boards = ClassicConfig.Boards.Cost }`: another
+  way that is not much longer is taken first.
+- Explosions reach them: `DestructionService` looks in `Workspace.FL_Classic.Boards` besides the map.
+- **To keep boards off a place of your map**, put an unseen part there and tag it `FL_NoBoards`. `FL_NoBoardsReach` is how
+  far round it, `FL_NoBoardsWhy` one of the words of `Openings.Why` (`Goal`, for one), by which the prompt says why.

@@ -259,11 +259,12 @@ end
 
 -- ── the hand ────────────────────────────────────────────────────────────────
 
-export type Hand = { show: (x: number?, y: number?, down: boolean?) -> () }
+export type Hand = { show: (x: number?, y: number?, down: boolean?, on: GuiObject?) -> () }
 
 --[[ A hand that points up with one finger, to show once what is pressed or turned: its
      fingertip is put at a place, `down` while it presses, or nowhere at all. It lies
-     over everything and takes no press. ]]
+     over everything and takes no press: `on` is the button it shows, and it hangs in that,
+     because a finger is given to what lies on top unless that is inside the button. ]]
 function BoardSigns.hand(sheet: any): Hand
 	local holder = Widgets.frame(sheet.frame, "Hand", COLOR.Panel, 1)
 	holder.Size = UDim2.fromOffset(0, 0)
@@ -307,9 +308,17 @@ function BoardSigns.hand(sheet: any): Hand
 		part(x, 24, 1, 12, nil, COLOR.Border, 0)
 	end
 	return {
-		show = function(x: number?, y: number?, down: boolean?)
+		show = function(x: number?, y: number?, down: boolean?, on: GuiObject?)
 			holder.Visible = x ~= nil
 			if x and y then
+				-- What it is given counts from the board's corner, so what it hangs in is taken off again.
+				local at: any = on
+				holder.Parent = on or sheet.frame
+				while at and at ~= sheet.frame do
+					x -= at.Position.X.Offset
+					y -= at.Position.Y.Offset
+					at = at.Parent
+				end
 				holder.Position = UDim2.fromOffset(math.round(x), math.round(y))
 				press.Visible = down == true
 			end

@@ -68,11 +68,14 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Registry = require(Shared.Util.Registry)
+local SheetConfig = require(Shared.Config.SheetConfig)
 local UITheme = require(Shared.Config.UITheme)
 
 local ImageCheck = require(script.Parent.ImageCheck)
 local MapDossier = require(script.Parent.MapDossier)
 local PicturePatches = require(script.Parent.PicturePatches)
+local ShopTag = require(script.Parent.ShopTag)
 local UiMotion = require(script.Parent.UiMotion)
 local Widgets = require(script.Parent.Widgets)
 
@@ -558,6 +561,28 @@ function VoteCaseFile.build(parent: GuiObject, pool: number?): CaseFile
 	return card
 end
 
+--[[ "3 OF 8 STAMPS": how far somebody's own mission sheet of this map is (SheetConfig), or nil where there is none to
+     tell of: another mode than the two they are for, or the server has not said yet. ]]
+local function sheetLine(id: string, mode: string): string?
+	local progression = Registry.find("ProgressionController")
+	if
+		not SheetConfig.Enabled
+		or not SheetConfig.isMap(id)
+		or not progression
+		or typeof(progression.getSheets) ~= "function"
+		or not progression:isReady()
+	then
+		return nil
+	end
+	local count, forMode = 0, mode == ""
+	local sheet = progression:getSheets()[id] or {}
+	for _, stamp in SheetConfig.Stamps do
+		count += if sheet[stamp.id] then 1 else 0
+		forMode = forMode or stamp.mode == mode
+	end
+	return if forMode then string.format("%d OF %d STAMPS", count, #SheetConfig.Stamps) else nil
+end
+
 --[[
 	Puts a vote's map on the shell: `option` is the server's (id, displayName,
 	image), `index` its place on the board (the number key), `played` whether
@@ -581,6 +606,7 @@ function VoteCaseFile.fill(card: CaseFile, option: any, index: number, played: b
 	local objective = if lines then lines.strip or "" else ""
 	card.objective.Text = objective
 	card.objectiveText = objective
+	card.sheetText = sheetLine(id, mode)
 
 	--[[ The server's copy of MapConfig's picture, or the client's own: the
 	     user's card picture either way, never an id typed here. ]]
@@ -719,6 +745,13 @@ function VoteCaseFile.place(card: CaseFile, cell: any, metrics: any, compact: bo
 	card.objective.Position = UDim2.fromOffset(border, padY + nameHeight)
 	card.objective.Size = UDim2.fromOffset(nameWidth, OBJECTIVE_ROW)
 	card.objective.Visible = showObjective and card.objectiveText ~= nil and card.objectiveText ~= ""
+	-- The mission sheet beside the objective, only where both can be read whole.
+	if card.sheetText and card.objective.Visible then
+		local both = card.objectiveText .. "  ·  " .. card.sheetText
+		-- (A Font cannot be measured at once, an Enum.Font can: the same letters, with a tenth for a heavier cut.)
+		local fits = ShopTag.width(both, BOARD.ObjectiveSize, FONT.Body) * 1.1 <= nameWidth
+		card.objective.Text = if fits then both else card.objectiveText
+	end
 
 	--[[ YOUR PICK across the seam between the photo and the strip, right of
 	     centre; NEXT in the middle of the photo. ]]

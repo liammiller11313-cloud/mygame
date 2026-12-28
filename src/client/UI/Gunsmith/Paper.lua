@@ -135,6 +135,7 @@ function Paper.tape(
 		trove:connect((holder :: GuiButton).MouseLeave, function()
 			strip.Rotation, shadow.Rotation = turn or 0, turn or 0
 		end)
+		Widgets.downOn(holder :: GuiButton, strip)
 	end
 	return self
 end

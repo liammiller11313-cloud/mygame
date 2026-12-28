@@ -11,6 +11,9 @@
 	parts the game talks to and every light. A face is drawn on the plate's front with
 	its origin in the middle of the room the screen leaves, about 1.7 by 0.95.
 
+	The can and the key are meshes out of Blender where the place has them (TowerPuzzleMeshes): same middle,
+	same size, and the band and the tag that glow are the same two parts to whoever asked.
+
 	Nothing runs at require time but the tables.
 ]]
 
@@ -19,6 +22,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GeneratorConfig = require(Shared.Config.GeneratorConfig)
 
+local TowerPuzzleMeshes = require(script.Parent.TowerPuzzleMeshes)
 local TowerPuzzleModels = require(script.Parent.TowerPuzzleModels)
 
 local M = Enum.Material
@@ -101,7 +105,8 @@ TowerPuzzleThings.CAN_STAND = 0.8
 
 -- The can on `frame` (its middle), `k` times its size. Returns its glowing band.
 function TowerPuzzleThings.can(model: Model, frame: CFrame, k: number?): BasePart
-	local made = lay(model, frame, if k then scaled(CAN, k) else CAN)
+	local made = TowerPuzzleMeshes.lay(model, frame, "Can", k)
+		or lay(model, frame, if k then scaled(CAN, k) else CAN)
 	return made["Can Band"]
 end
 
@@ -123,7 +128,8 @@ TowerPuzzleThings.KEY_LIE = 0.09
 
 -- The key along `frame`'s X. Returns its glowing tag.
 function TowerPuzzleThings.key(model: Model, frame: CFrame): BasePart
-	return lay(model, frame, KEY)["Key Tag"]
+	local made = TowerPuzzleMeshes.lay(model, frame, "Key") or lay(model, frame, KEY)
+	return made["Key Tag"]
 end
 
 --[[ A key drawn flat into `gui`, amber on nothing with a dark edge round every piece of it,

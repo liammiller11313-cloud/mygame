@@ -140,15 +140,19 @@ function Ahead.shapes()
 end
 
 --[[ A small square of every coat that gun can have, for whoever has a place to hide them. A pair has two of
-     each. ]]
-function Ahead.coats(weaponId: string): { MeshPart }
+     each. Those of the paints in `first` come first, and there are no more than `most`: whoever hides them has only
+     so much room, and what is on the shelf is what will be sprayed next. ]]
+function Ahead.coats(weaponId: string, first: { string }?, most: number?): { MeshPart }
 	local folder = ReplicatedStorage:FindFirstChild(SmithPieces.Coats)
 	local list, had = {}, {}
 	if not folder then
 		return list
 	end
-	for _, id in GunsmithConfig.PaintOrder do
-		local pattern = GunsmithConfig.Paints[id].pattern
+	local order = table.clone(first or {})
+	table.move(GunsmithConfig.PaintOrder, 1, #GunsmithConfig.PaintOrder, #order + 1, order)
+	for _, id in order do
+		-- (As the gun will wear it: a paint whose own pattern was not imported has another one on.)
+		local pattern = GunPaint.worn(weaponId, GunsmithConfig.Paints[id])
 		if pattern == "Gold" then
 			-- The one with the reflections in it. The other gold there is no gun wears.
 			pattern = GunPaint.Gilt
@@ -157,7 +161,7 @@ function Ahead.coats(weaponId: string): { MeshPart }
 			had[pattern] = true
 			for _, gun in { weaponId, weaponId .. "L", weaponId .. "R" } do
 				local part = small(folder:FindFirstChild(SmithPieces.Coat .. gun .. "_" .. pattern), SQUARE)
-				if part then
+				if part and #list < (most or math.huge) then
 					table.insert(list, part)
 				end
 			end

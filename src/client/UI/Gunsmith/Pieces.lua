@@ -111,8 +111,8 @@ function Pieces.resize(piece: PVInstance, by: Vector3)
 		local own = frame:ToObjectSpace(part.CFrame)
 		local turn = own.Rotation
 		local function along(way: Vector3): number
-			local there = turn:VectorToWorldSpace(way)
-			return math.abs(there.X) * by.X + math.abs(there.Y) * by.Y + math.abs(there.Z) * by.Z
+			-- (As long as it becomes: a block that lies aslant is not to grow more than one that lies straight.)
+			return (turn:VectorToWorldSpace(way) * by).Magnitude
 		end
 		part.Size *= Vector3.new(along(Vector3.xAxis), along(Vector3.yAxis), along(Vector3.zAxis))
 		part.CFrame = frame * (CFrame.new(own.Position * by) * turn)

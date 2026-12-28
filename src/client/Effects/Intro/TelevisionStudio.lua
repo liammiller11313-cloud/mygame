@@ -7,7 +7,7 @@
 	half the lamps are out, the spots have run together, his tie is pulled down, somebody runs
 	past behind him, and he says her name with a hand at his ear.
 
-	The owner of the place can have somebody of his own at the desk (NewsGuest).
+	The owner of the place can have somebody of their own at the desk (NewsGuest).
 
 	The wall is flat and lies under a ViewportFrame with a clear back; he, the desk and whoever
 	runs are solid. One light from one side is all a ViewportFrame has, so "half the lamps" is

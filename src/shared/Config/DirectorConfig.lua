@@ -421,16 +421,7 @@ DirectorConfig.ItemPlacement = table.freeze({
 	}),
 })
 
---[[ Difficulty presets scale damage and population without touching the tuning
-     above, so "Advanced" stays recognisably the same game as "Normal". ]]
-DirectorConfig.Difficulty = table.freeze({
-	Easy = { infectedDamage = 0.5, populationScale = 0.7, friendlyFire = 0.0, specialInterval = 1.4 },
-	Normal = { infectedDamage = 1.0, populationScale = 1.0, friendlyFire = 0.25, specialInterval = 1.0 },
-	Advanced = { infectedDamage = 2.0, populationScale = 1.3, friendlyFire = 0.6, specialInterval = 0.8 },
-	Expert = { infectedDamage = 5.0, populationScale = 1.5, friendlyFire = 1.0, specialInterval = 0.65 },
-})
-
-DirectorConfig.DefaultDifficulty = "Normal"
+-- (How hard a round is, EASY to DEVIL, is laid over all of this and is Config/HardnessConfig's.)
 
 --[[
 	TEMPERAMENT — the reason two rounds of the same map never play the same.

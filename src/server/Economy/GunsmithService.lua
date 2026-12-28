@@ -32,7 +32,6 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TextService = game:GetService("TextService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -49,6 +48,8 @@ local Remotes = require(Shared.Net.Remotes)
 local Rivals = require(Shared.Util.Rivals)
 local Trove = require(Shared.Util.Trove)
 
+local PlayerText = require(script.Parent.PlayerText)
+
 local XP = GunsmithConfig.Xp
 local GUN_SLOTS = { Enums.Slot.Primary, Enums.Slot.Secondary }
 
@@ -60,10 +61,6 @@ local serviceTrove = Trove.new()
 local BUY_EVERY = 0.25
 local FIT_EVERY = 0.25
 local ANSWER_EVERY = 0.5
---[[ And between two names that go out to others. Roblox's rule for whatever a player can write and others can
-     read, and not ours to shorten: with less, two people can talk with their guns, past the chat and its
-     rules for children, and Roblox takes the text out of the whole game for that. ]]
-local NAME_EVERY = 60
 -- Longer than any id there is. What is longer is not looked up.
 local LONGEST_ID = 24
 
@@ -72,16 +69,11 @@ local LONGEST_ID = 24
      case, and so does getting up from the bench in a round. ]]
 local SAVE_AFTER = 5
 
--- A name is asked for so often, with so long in between, before it is given up.
-local FILTER_WAITS = { 1, 2 }
--- And after a load, one gun of theirs after the other.
+-- Between two names that are asked about after a load, one gun of theirs after the other.
 local FILTER_APART = 0.2
 -- What could not be asked then is asked again so much later, and so many times.
 local FILTER_AGAIN = 60
 local FILTER_ROUNDS = 10
---[[ What the filter gives back instead of a text while Roblox lets a game have one a minute from each player: a
-     clock for every letter. No answer to whether the name will do. ]]
-local CLOCK = "⏱"
 
 --[[ The same friend, got up by the same player, is worth something to a gun once in so many seconds.
      Somebody who lets go of a ledge again and again for a friend is not in trouble. ]]
@@ -99,6 +91,7 @@ local REASON = table.freeze({
 	Fast = "ONE AT A TIME",
 	Unknown = "THAT IS NOT ON THE BENCH",
 	Owned = "THIS IS YOURS ALREADY",
+	Season = "THIS COMES FROM THE STREET",
 	NoGun = "NONE OF YOUR GUNS TAKES THIS",
 	NotYours = "THIS GUN IS NOT YOURS",
 	Failed = "THAT DID NOT WORK. NOTHING WAS PAID.",
@@ -132,8 +125,6 @@ type Desk = {
 }
 
 local desks: { [Player]: Desk } = setmetatable({}, { __mode = "k" }) :: any
--- When somebody last had a name sent out, by account: leaving and coming back is no way round the minute.
-local namedAt: { [number]: number } = {}
 
 local function deskOf(player: Player): Desk
 	local desk = desks[player]
@@ -308,6 +299,10 @@ local function buy(player: Player, id: string): string?
 	if profiles:hasOnBench(player, id) then
 		return REASON.Owned
 	end
+	-- It has a price for the day it comes back. Until then a lamp of THE LONG NIGHT is the only way to it.
+	if (definition :: any).season then
+		return REASON.Season
+	end
 	local takes, ready = gunFor(profiles, player, id, definition.level)
 	if not takes then
 		return REASON.NoGun
@@ -413,32 +408,6 @@ end
 
 -- ── what it is called ───────────────────────────────────────────────────────
 
---[[
-	What Roblox lets other people read of `text`, by the account of whoever wrote it. Nil when it could not
-	be asked, when Roblox wants to be asked later (CLOCK), or when they have left while it was, which makes
-	the call throw.
-
-	Yields. For a name other players see over a gun and not for a chat, so it is the strictest reading, the
-	one anybody at all may see.
-]]
-local function filtered(player: Player, text: string): string?
-	for try = 1, #FILTER_WAITS + 1 do
-		if not player.Parent then
-			return nil
-		end
-		local ok, shown = pcall(function()
-			return TextService:FilterStringAsync(text, player.UserId):GetNonChatStringForBroadcastAsync()
-		end)
-		if ok and typeof(shown) == "string" then
-			return if string.find(shown, CLOCK, 1, true) then nil else shown
-		end
-		if FILTER_WAITS[try] then
-			task.wait(FILTER_WAITS[try])
-		end
-	end
-	return nil
-end
-
 local function nameGun(player: Player, weaponId: string, raw: string)
 	local function say(ok: boolean, reason: string?, text: string?)
 		answer(player, { id = "Name", weaponId = weaponId, ok = ok, reason = reason, text = text })
@@ -463,16 +432,18 @@ local function nameGun(player: Player, weaponId: string, raw: string)
 			return say(false, REASON.Letters)
 		end
 	else
-		local before = namedAt[player.UserId]
-		local left = (before or -math.huge) + NAME_EVERY - os.clock()
+		--[[ One a minute is Roblox's rule for whatever a player can write and others can read, and not ours to
+		     shorten: with less, two people can talk with their guns, past the chat and its rules for children, and
+		     Roblox takes the text out of the whole game for that. ]]
+		local left = PlayerText.wait(player)
 		if left > 0 then
 			return say(false, string.format(REASON.Named, math.ceil(left)))
 		end
-		namedAt[player.UserId] = os.clock()
-		local passed = filtered(player, text)
+		local giveBack = PlayerText.take(player)
+		local passed = PlayerText.filtered(player, text)
 		if not passed then
 			-- Nobody has read it, and it was not their fault: that was no name.
-			namedAt[player.UserId] = before
+			giveBack()
 		end
 		-- They have left, or have come back as somebody else's Player, while Roblox was asked.
 		if not player.Parent or profiles:get(player) ~= profile then
@@ -560,7 +531,7 @@ local function nameAll(player: Player, profile: any)
 			if profiles:getGunNames(player)[weaponId] ~= names[weaponId] then
 				continue
 			end
-			local shown = filtered(player, names[weaponId])
+			local shown = PlayerText.filtered(player, names[weaponId])
 			if not player.Parent or profiles:get(player) ~= profile then
 				return
 			end

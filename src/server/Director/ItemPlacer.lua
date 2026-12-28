@@ -50,6 +50,8 @@ local Attributes = require(Shared.Net.Attributes)
 local DirectorConfig = require(Shared.Config.DirectorConfig)
 local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
+local GameModeConfig = require(Shared.Config.GameModeConfig)
+local HardnessConfig = require(Shared.Config.HardnessConfig)
 local Registry = require(Shared.Util.Registry)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
 local ShutRoom = require(script.Parent.Parent.Level.ShutRoom)
@@ -96,6 +98,18 @@ local function warnOnce(key: string, message: string)
 	warn("[ItemPlacer] " .. message)
 end
 
+-- Whether one player is alone in this round (GameModeConfig.Alone).
+local function isSolo(): boolean
+	local mode = Workspace:GetAttribute(Attributes.Game.Mode)
+	if mode ~= GameModeConfig.Modes.Classic and mode ~= GameModeConfig.Modes.Campaign then
+		return false
+	end
+	local survivors = Registry.find("SurvivorService")
+	return survivors ~= nil
+		and typeof(survivors.getRosterCount) == "function"
+		and survivors:getRosterCount() == 1
+end
+
 local function pick<T>(list: { T }): T?
 	local count = #list
 	if count == 0 then
@@ -119,6 +133,16 @@ local occupied: { [BasePart]: Model } = {}
      Kept out of every restock until released, and NOT cleared by clearPlaced:
      the claim is made between clearPlaced and the prep restock on purpose. ]]
 local reserved: { [BasePart]: boolean } = {}
+
+-- Whether a medkit lies on any pad now.
+local function medkitLies(): boolean
+	for _, model in occupied do
+		if model.Parent and model:GetAttribute(Attributes.Pickup.Slot) == Enums.Slot.Health then
+			return true
+		end
+	end
+	return false
+end
 
 -- ════════════════════════════════════════════════════════════════════════════
 --  Weapon classes
@@ -346,8 +370,11 @@ end
 	The attributes written here are the entire pickup contract: SurvivorService
 	recognises a pickup by `FL_Slot` alone, and InventoryService reads the id and
 	the ammo off the model when someone takes it.
+
+	`text` is what is on a gun, as a line (Util/GunBuild): the golden one has its paint by it. Everything the
+	Director puts out is as the factory made it.
 ]]
-function ItemPlacer:spawnPickup(slot: string, itemId: string, position: Vector3): Model?
+function ItemPlacer:spawnPickup(slot: string, itemId: string, position: Vector3, text: string?): Model?
 	if typeof(slot) ~= "string" or Enums.Slot[slot] == nil then
 		warnOnce("slot:" .. tostring(slot), string.format("spawnPickup: %q is not a slot", tostring(slot)))
 		return nil
@@ -362,7 +389,7 @@ function ItemPlacer:spawnPickup(slot: string, itemId: string, position: Vector3)
 		return nil
 	end
 
-	local ok, model = pcall(factory.buildPickup, factory, slot, itemId)
+	local ok, model = pcall(factory.buildPickup, factory, slot, itemId, text)
 	if not ok or typeof(model) ~= "Instance" or not model:IsA("Model") then
 		warnOnce(
 			"build:" .. slot .. ":" .. itemId,
@@ -379,6 +406,9 @@ function ItemPlacer:spawnPickup(slot: string, itemId: string, position: Vector3)
 	if weapon then
 		model:SetAttribute(Attributes.Pickup.Ammo, weapon.magSize)
 		model:SetAttribute(Attributes.Pickup.Reserve, weapon.reserveMax)
+		if text and text ~= "" then
+			model:SetAttribute(Attributes.Pickup.Build, text)
+		end
 	end
 
 	local _, size = model:GetBoundingBox()
@@ -531,6 +561,29 @@ function ItemPlacer:isPadFree(pad: BasePart): boolean
 	return not (existing and existing.Parent)
 end
 
+--[[ Whether something a restock laid lies on this pad that nobody would miss: pills or a throwable, never a
+     medkit, and nothing on a pad somebody has claimed. `take` puts it away. For the golden gun
+     (Round/FindService), late in a round, when every pad holds something nobody came for. ]]
+function ItemPlacer:canGiveWay(pad: BasePart, take: boolean?): boolean
+	local lying = occupied[pad]
+	if not lying or not lying.Parent or reserved[pad] or underBench(pad) then
+		return false
+	end
+	-- (Behind a door that has shut since: nobody could get at it.)
+	if ShutRoom.holds(pad.Position + Vector3.yAxis) then
+		return false
+	end
+	local slot = lying:GetAttribute(Attributes.Pickup.Slot)
+	if slot ~= Enums.Slot.Pills and slot ~= Enums.Slot.Throwable then
+		return false
+	end
+	if take then
+		occupied[pad] = nil
+		lying:Destroy()
+	end
+	return true
+end
+
 --[[ Claims a pad for the round so no restock lands on it. Released by the
      claimant; see `reserved`. ]]
 function ItemPlacer:reservePad(pad: BasePart)
@@ -607,6 +660,13 @@ end
 	idea as the item roll — the amount is as quiet a lever as the kind, and it
 	costs no tuning number the config does not already carry.
 
+	And how hard the round was voted to be has the last word on how many
+	(HardnessConfig's `supplies`), once, here, where every restock comes through:
+	the breather's, an Airdrop's, a solved puzzle's. Never fewer than one where a
+	pad is free, so DEVIL is one to three a section and not an empty map.
+
+	Somebody alone finds a medkit first when none is lying about.
+
 	`detail`, when given, gets the roll (`rolled`, out of `rolledFrom` to
 	`rolledTo`), what landed (`placed`) and what was rolled for a pad but
 	never built (`failed`: no item for the slot, or a pickup PlaceholderFactory
@@ -623,7 +683,12 @@ function ItemPlacer:_stock(pads: { BasePart }, detail: { [string]: any }?): numb
 	local hurt = self:_hurtFraction()
 	local span = PLACEMENT.MaxItemsPerSection - PLACEMENT.MinItemsPerSection
 	local least = math.floor(PLACEMENT.MinItemsPerSection + span * hurt + 0.5)
-	local wanted = random:NextInteger(least, PLACEMENT.MaxItemsPerSection)
+	local supplies = HardnessConfig.current().supplies
+	local function share(items: number): number
+		return math.max(math.floor(items * supplies + 0.5), 1)
+	end
+	local wanted = share(random:NextInteger(least, PLACEMENT.MaxItemsPerSection))
+	local kitFirst = GameModeConfig.Alone.Medkit and isSolo() and not medkitLies()
 	local count = math.min(wanted, #pads)
 	local placed = 0
 	local failed = 0
@@ -636,6 +701,9 @@ function ItemPlacer:_stock(pads: { BasePart }, detail: { [string]: any }?): numb
 		local slot = if typeof(declared) == "string" and Enums.Slot[declared]
 			then declared
 			else self:_rollSlot(hurt)
+		if kitFirst and index == 1 then
+			slot = Enums.Slot.Health
+		end
 
 		--[[ A hand-authored pad that names a weapon slot is redirected too. The
 		     designer meant it, but "no guns on the floor" is a rule about the
@@ -664,8 +732,8 @@ function ItemPlacer:_stock(pads: { BasePart }, detail: { [string]: any }?): numb
 
 	if detail then
 		detail.rolled = wanted
-		detail.rolledFrom = least
-		detail.rolledTo = PLACEMENT.MaxItemsPerSection
+		detail.rolledFrom = share(least)
+		detail.rolledTo = share(PLACEMENT.MaxItemsPerSection)
 		detail.placed = placed
 		detail.failed = failed
 	end

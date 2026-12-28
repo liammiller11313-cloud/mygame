@@ -44,6 +44,9 @@ local Signal = require(Shared.Util.Signal)
 local Trove = require(Shared.Util.Trove)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
 
+local NewcomerKit = require(script.Parent.NewcomerKit)
+local Refusal = require(script.Parent.Refusal)
+
 --[[ How long this weapon's reload takes, with the FIELD DRILL requisition
      applied if the team bought one. The client predicts a reload against the
      same function in WeaponController — see RequisitionConfig.reloadScale — so
@@ -342,6 +345,8 @@ function InventoryService:_ensureRecord(player: Player)
 	record.trove:connect(player.CharacterAdded, function()
 		self:_resetForSpawn(record)
 		self:giveStartingLoadout(player)
+		-- And something to heal with, in somebody's first rounds.
+		NewcomerKit.give(player)
 	end)
 
 	self:_publish(record)
@@ -906,6 +911,7 @@ function InventoryService:useItem(player: Player, slot: string): boolean
 	if slot == Enums.Slot.Health then
 		if entry.itemId == Enums.HealthItem.Defibrillator then
 			-- Nothing to point it at from here; the target picks the interaction.
+			Refusal.say(player, "STAND OVER A FALLEN FRIEND AND HOLD USE")
 			return false
 		end
 		--[[ Named rather than assumed. The medkit used to be whatever was left
@@ -924,7 +930,10 @@ function InventoryService:useItem(player: Player, slot: string): boolean
 		--[[ Refused before the five-second channel, not after it: at full
 		     health with a clean ledger the kit would heal nothing. ]]
 		if survivors and not survivors:wantsMedkit(player) then
-			Remotes.Event.Notice:FireClient(player, { text = "ALREADY AT FULL HEALTH", tone = "Warn" })
+			Remotes.Event.Notice:FireClient(
+				player,
+				{ text = "ALREADY AT FULL HEALTH", tone = "Warn", no = true }
+			)
 			return false
 		end
 		local multiplier = survivors and survivors:getUseSpeedMultiplier(player) or 1
@@ -1194,8 +1203,8 @@ function InventoryService:pickup(player: Player, model: Instance): boolean
 	--[[ A loot room's gun comes up into the hands: whoever went through four clues for it wants to
 	     hold it, and was left holding a pistol. Never over something they are in the middle of, and
 	     any other gun off the floor still goes to its slot and no further. Asked before the old
-	     gun is dropped, which would end a reload of it. ]]
-	local comesUp = PRIZES[itemId] == true
+	     gun is dropped, which would end a reload of it. So does the golden one (Round/FindService). ]]
+	local comesUp = (PRIZES[itemId] == true or model:GetAttribute(PICKUP.Gold) == true)
 		and not drops[model]
 		and not record.reload
 		and not record.use
@@ -1221,6 +1230,7 @@ function InventoryService:pickup(player: Player, model: Instance): boolean
 		or undo.
 	]]
 	if existing and not self:dropWeapon(player, slot) then
+		Refusal.say(player, "NO ROOM TO PUT DOWN WHAT YOU HOLD")
 		return false
 	end
 
@@ -1581,6 +1591,7 @@ function InventoryService:start()
 	if maps and maps.mapChanged then
 		serviceTrove:add(maps.mapChanged:connect(sweepDrops))
 	end
+	NewcomerKit.start(serviceTrove)
 
 	serviceTrove:connect(Remotes.Event.SwitchSlot.OnServerEvent, function(player, slot)
 		local record = records[player]

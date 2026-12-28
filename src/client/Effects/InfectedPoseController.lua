@@ -124,6 +124,10 @@ local FAR_STRIDE = 3
 local MOTION_DISTANCE_SQUARED = 90 * 90
 local SPECIAL_DISTANCE_SQUARED = 90 * 90
 local SWAY_DISTANCE_SQUARED = 60 * 60
+--[[ Tearing at wood goes on for a while in one place, and is the thing to see from across a
+     street: it says where they will come through. It is drawn from further off than a claw. ]]
+local TEAR_DISTANCE_SQUARED = 120 * 120
+local TEAR_LASTS = 1.6 -- seconds after a haul in which there may be another
 -- A body that is only swaying is worked out every so many frames.
 local SWAY_STRIDE = 1
 
@@ -165,6 +169,7 @@ local function adoptDeviceBands()
 	FAR_STRIDE = Device.pick({ Mobile = 4, Tablet = 4 }, 3)
 	MOTION_DISTANCE_SQUARED = Device.pick({ Mobile = 30, Tablet = 40 }, 90) ^ 2
 	SWAY_DISTANCE_SQUARED = Device.pick({ Mobile = 18, Tablet = 24 }, 60) ^ 2
+	TEAR_DISTANCE_SQUARED = Device.pick({ Mobile = 75, Tablet = 90 }, 120) ^ 2
 	SWAY_STRIDE = if Device.isHandheld() then 2 else 1
 	LEGS_INTERVAL = if Device.isHandheld() then 0.2 else 0.1
 	dropRigShadows = Device.isHandheld()
@@ -439,6 +444,9 @@ type Body = {
 	isNear: boolean, -- near enough for all of it, as of last frame
 	claws: any, -- the server's count of its claws and its last shove, as last seen
 	shoved: any,
+	tears: any, -- and of its hauls at a piece of wood, and until when it is drawn from further off
+	tearsSeen: boolean,
+	tearsUntil: number,
 	skipped: number, -- frames without a step, and the seconds in them
 	skippedFor: number,
 	-- Its legs. See matchLegs.
@@ -857,7 +865,24 @@ local function stepMotion(body: Body, dt: number, origin: Vector3)
 	local frame = root.CFrame
 	local offset = frame.Position - origin
 	local distanceSquared = offset:Dot(offset)
-	if distanceSquared > (if motion.raises then SPECIAL_DISTANCE_SQUARED else MOTION_DISTANCE_SQUARED) then
+	local tears = body.tears
+	if motion.raises or distanceSquared > TEAR_DISTANCE_SQUARED then
+		body.tearsSeen = false
+	else
+		tears = body.model:GetAttribute(IA.Tear)
+		if not body.tearsSeen then
+			-- What it tore at out there is over.
+			body.tearsSeen = true
+			body.tears = tears
+		elseif tears ~= body.tears then
+			body.tearsUntil = clock + TEAR_LASTS
+		end
+	end
+	if
+		clock >= body.tearsUntil
+		and distanceSquared
+			> (if motion.raises then SPECIAL_DISTANCE_SQUARED else MOTION_DISTANCE_SQUARED)
+	then
 		body.isNear = false
 		InfectedMotion.stepFar(motion, chest, head)
 		return
@@ -882,6 +907,12 @@ local function stepMotion(body: Body, dt: number, origin: Vector3)
 		body.claws = claws
 		if typeof(claws) == "number" then
 			InfectedMotion.claw(motion, claws)
+		end
+	end
+	if tears ~= body.tears then
+		body.tears = tears
+		if typeof(tears) == "number" then
+			InfectedMotion.tear(motion, tears)
 		end
 	end
 
@@ -1065,6 +1096,9 @@ local function track(model: Instance)
 		motion = nil,
 		isNear = false,
 		claws = nil,
+		tears = nil,
+		tearsSeen = false,
+		tearsUntil = 0,
 		shoved = nil,
 		skipped = 0,
 		skippedFor = 0,

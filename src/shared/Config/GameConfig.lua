@@ -26,7 +26,7 @@ local GameConfig = {}
 	none. If it is stale, the log says so honestly: the code in Studio is at least
 	as new as this date, and no newer than the push that set it.
 ]]
-GameConfig.BuildStamp = "2026-12-27-alpha79z"
+GameConfig.BuildStamp = "2026-12-28-alpha80a"
 
 --[[
 	What the game calls itself, on screen.
@@ -379,6 +379,10 @@ GameConfig.Survivor = table.freeze({
 	     against them that it would wipe. Not for a scratch. ]]
 	HealAllyBelow = 70,
 
+	--[[ Whoever is put back into the round stands at least this many studs from everybody else, if there is room
+	     beside them (Survivors/SpawnApart). 0 puts them down where they were told to be, whoever is there. ]]
+	SpawnApart = 3.5,
+
 	MaxIncapsBeforeDeath = 2, -- the third down kills you
 
 	--[[
@@ -630,6 +634,32 @@ GameConfig.HitValidation = table.freeze({
 GameConfig.Interaction = table.freeze({
 	Range = 14,
 	PickupRange = 10,
+
+	--[[
+		Not through walls (Util/ReachClear).
+
+		WallsClient: what lies near a player who is not looking at it is offered only when there is an open line
+		to it. What the crosshair is on is offered as ever, because a line has met it already.
+
+		WallsServer: the server asks the same before it hands a thing over or lets a hold on a friend or a crate
+		begin. It says no WallRefusals times, and lets the next press on the same thing through, when each came
+		within WallPatience seconds of the one before. The maps were built by hand, and a medkit that nobody can
+		ever take is far worse than one that was taken through a wall: whoever does that stood within ten studs
+		of it anyway.
+
+		WallStare: and for the same reason, whoever looks straight at a thing for this many seconds is offered it
+		after all.
+	]]
+	WallsClient = true,
+	WallsServer = true,
+	WallRefusals = 2,
+	WallPatience = 4,
+	WallStare = 2,
+
+	--[[ A press that does nothing says why, in words and with a short sound. Off, those presses are silent, as they
+	     were: a used crate, a defibrillator with nobody under it, a book with no weapon in hand, a thing the
+	     server finds too far off, a hold that was broken off, an empty place in the hotbar. ]]
+	SayWhy = true,
 })
 
 --[[

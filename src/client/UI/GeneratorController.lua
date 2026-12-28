@@ -1538,7 +1538,8 @@ local function buildPhaseAlign()
 		for index = 1, if state.challenge.open then count - 1 else count do
 			local column = columns[index]
 			local sign = Widgets.frame(sheet.frame, "Turns", COLOR.Panel, 1)
-			sign.Size = UDim2.fromScale(1, 1)
+			-- No size of its own: a finger is given to what lies on top, and these lie over every dial (docs/LOOK.md).
+			sign.Size = UDim2.fromOffset(0, 0)
 			sign.ZIndex = 5
 			local size = sheet:px(20)
 			local x =

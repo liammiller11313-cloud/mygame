@@ -2,6 +2,7 @@
 """pack_coats.py: makes the paint for the guns ready for Studio's importer.
 
     python3 models/pack_coats.py <folder>
+    python3 models/pack_coats.py models/source/coats/out_night first=3 patterns=night       the six of THE LONG NIGHT
 
 The folder holds one folder per gun, named after the weapon's id, and in it the gun's coats as the painter left them:
 Solid.png, Blotch.png, Tiger.png, Wally.png and Gold.png, with normal.png and rough.png that go with all of them.
@@ -16,14 +17,18 @@ colors of a paint is on, so one coat does for every paint with that pattern.
   * the squares stand in rows, a gun a row, so that the import can be looked at: a wall of samples;
   * a square is a little higher in its middle. A mesh with no depth at all is a thing importers have trouble with.
 
+  * `first` is the number the files begin with. What the owner has imported once is never written over with something
+    else: a Paint file that is there and has other patterns in it is left alone, and nothing is written at all.
+
 Nothing but Python itself is needed."""
-import hashlib, os, struct, sys, zlib
+import hashlib, json, os, struct, sys, zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from pack import write  # noqa: E402
 
 PATTERNS = ('Solid', 'Blotch', 'Tiger', 'Wally', 'Gold')
+NIGHT = ('Rain', 'Static', 'Cracks', 'Edition', 'Drips', 'Pools')  # Paint-3.glb
 MOST = 45e6  # bytes a file
 SIDE, STEP = 0.9, 1.0  # studs: how big a square is, and how far from one to the next
 DEEP = 0.05  # and how much higher its middle is
@@ -69,9 +74,9 @@ class File:
             self.known[key] = len(self.doc['textures']) - 1
         return {'index': self.known[key]}
 
-    def gun(self, gun, pictures):
+    def gun(self, gun, pictures, patterns=PATTERNS):
         normal = self.picture(f'PT_{gun}_normal', pictures['normal'])
-        for i, pattern in enumerate(PATTERNS):
+        for i, pattern in enumerate(patterns):
             name = f'PT_{gun}_{pattern}'
             rough = self.picture('PT_polished', POLISHED) if pattern == 'Gold' else self.picture(f'PT_{gun}_rough', pictures['rough'])
             material = {'name': name, 'normalTexture': normal, 'pbrMetallicRoughness': {'baseColorTexture': self.picture(name, pictures[pattern]), 'metallicRoughnessTexture': rough}}
@@ -90,16 +95,28 @@ class File:
         print(f'{path}: {os.path.getsize(path) / 1e6:.1f} MB, {self.rows} guns, {len(self.doc["meshes"])} squares, {len(self.doc["images"])} pictures')
 
 
-def main(folder, out=HERE):
+def inside(path):
+    """Which patterns a Paint file has."""
+    with open(path, 'rb') as f:
+        n, = struct.unpack_from('<I', f.read(20), 12)
+        return {m['name'].rsplit('_', 1)[1] for m in json.loads(f.read(n))['meshes']}
+
+
+def main(folder, out=HERE, first=1, patterns=PATTERNS):
     files = [File()]
     for gun in sorted(d for d in os.listdir(folder) if os.path.isdir(os.path.join(folder, d))):
         read = lambda name: open(os.path.join(folder, gun, name + '.png'), 'rb').read()
-        pictures = {name: read(name) for name in (*PATTERNS, 'normal', 'rough')}
+        pictures = {name: read(name) for name in (*patterns, 'normal', 'rough')}
         if len(files[-1].binary) + sum(map(len, pictures.values())) > MOST - 4e5: files.append(File())
-        files[-1].gun(gun, pictures)
-    for i, one in enumerate(files): one.save(os.path.join(out, f'Paint-{i + 1}.glb'))
+        files[-1].gun(gun, pictures, patterns)
+    paths = [os.path.join(out, f'Paint-{i + first}.glb') for i in range(len(files))]
+    for path in paths:
+        if os.path.exists(path) and inside(path) != set(patterns): sys.exit(f'{path} has other patterns in it: say first=<a number that is free>. Nothing was written.')
+    for one, path in zip(files, paths): one.save(path)
 
 
 if __name__ == '__main__':
     if len(sys.argv) < 2: sys.exit(__doc__)
-    main(*sys.argv[1:])
+    said = dict(a.split('=', 1) for a in sys.argv[1:] if '=' in a)
+    which = said.get('patterns', 'old')
+    main(*[a for a in sys.argv[1:] if '=' not in a], first=int(said.get('first', 1)), patterns={'old': PATTERNS, 'night': NIGHT}.get(which) or tuple(which.split(',')))

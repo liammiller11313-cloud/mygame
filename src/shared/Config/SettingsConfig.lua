@@ -20,12 +20,20 @@
 	the Director's pacing — so a player who finds the game too punishing can stay
 	in a round with friends who do not. It cannot make anybody stronger: every
 	multiplier is at most 1, so the setting can only ever cost that player
-	difficulty rather than buy them an advantage over the team.
+	difficulty rather than buy them an advantage over the team. On HARD and DEVIL
+	it does not count (HardnessConfig.NoPersonal).
 ]]
 
+local Players = game:GetService("Players")
+
 local AudioConfig = require(script.Parent.AudioConfig)
+local FeedbackConfig = require(script.Parent.FeedbackConfig)
+local GameConfig = require(script.Parent.GameConfig)
 local GoreConfig = require(script.Parent.GoreConfig)
+local HardnessConfig = require(script.Parent.HardnessConfig)
 local LessonConfig = require(script.Parent.LessonConfig)
+local PlayerListConfig = require(script.Parent.PlayerListConfig)
+local SeasonConfig = require(script.Parent.SeasonConfig)
 
 local SettingsConfig = {}
 
@@ -67,11 +75,22 @@ SettingsConfig.Categories = table.freeze({ "GRAPHICS", "AUDIO", "CONTROLS", "CRO
 	Every value is <= 1 on purpose. See the header: this can cost a player
 	difficulty and can never buy them an advantage, which is what keeps it a
 	comfort setting rather than a cheat menu.
+
+	On HARD and DEVIL it does not count (HardnessConfig.NoPersonal), and its own line says so.
 ]]
+local ASKED = HardnessConfig.Enabled
 SettingsConfig.Difficulty = table.freeze({
 	NORMAL = { incomingDamage = 1.0, blurb = "The game as designed." },
-	FORGIVING = { incomingDamage = 0.7, blurb = "Infected hit you 30% softer." },
-	RELAXED = { incomingDamage = 0.45, blurb = "Infected hit you less than half as hard." },
+	FORGIVING = {
+		incomingDamage = 0.7,
+		blurb = if ASKED then "30% softer hits. Not on HARD or DEVIL." else "Infected hit you 30% softer.",
+	},
+	RELAXED = {
+		incomingDamage = 0.45,
+		blurb = if ASKED
+			then "55% softer hits. Not on HARD or DEVIL."
+			else "Infected hit you less than half as hard.",
+	},
 })
 
 SettingsConfig.DifficultyOrder = table.freeze({ "NORMAL", "FORGIVING", "RELAXED" })
@@ -544,6 +563,16 @@ SettingsConfig.Definitions = table.freeze({
 		action = "Notes",
 		blurb = "The papers your team has read. Opens the last one.",
 	},
+	-- On a controller the view button held and ▼, on a touch screen a button beside PAUSE.
+	{
+		key = "bindPlayerList",
+		label = "WHO IS HERE",
+		category = "CONTROLS",
+		kind = "keybind",
+		default = "",
+		action = "PlayerList",
+		blurb = "Everybody on this server. Hold it for a look, press it to keep it open.",
+	},
 	--[[ One row per ability slot. Written out rather than generated because this
 	     table is a frozen literal read by a panel that walks it. A controller
 	     reaches these with the view button held, which the row says and cannot
@@ -697,6 +726,34 @@ SettingsConfig.Definitions = table.freeze({
 		default = nil,
 		blurb = "Wally shows you the shop, your guns and the modes.",
 	},
+	-- UI/FeedbackController's: a face and a line for the owner of the game, from anybody at any time.
+	{
+		key = "tellOwner",
+		label = "TELL SPACECASE201",
+		category = "GAMEPLAY",
+		kind = "action",
+		default = nil,
+		blurb = "The maker of this game reads every note. Your name is not on it.",
+	},
+	-- What came of it, UI/FeedbackPage. Only an owner's client draws this row, and only an owner is answered.
+	{
+		key = "playersSay",
+		label = "WHAT PLAYERS SAY",
+		category = "GAMEPLAY",
+		kind = "action",
+		default = nil,
+		blurb = "The faces and the notes, day by day. Nobody else sees this row.",
+	},
+
+	-- UI/CodesController's, which has a word of its own in the menu's row whenever no season is on (shownFor).
+	{
+		key = "enterCode",
+		label = "GOT A CODE?",
+		category = "GAMEPLAY",
+		kind = "action",
+		default = nil,
+		blurb = "Type it in and see what is in it.",
+	},
 	--[[ What this player has been taught: every tip they have done or read, and the
 	     page at the ready gate. Not a choice, and on no tab. It is here because this
 	     is what comes back to a player on every device they have. ]]
@@ -728,6 +785,18 @@ end
 function SettingsConfig.shownFor(definition: Definition, scheme: string): boolean
 	if definition.schemes then
 		return table.find(definition.schemes, scheme) ~= nil
+	end
+	if definition.action == "PlayerList" and not PlayerListConfig.Enabled then
+		return false
+	end
+	if definition.key == "tellOwner" or definition.key == "playersSay" then
+		return FeedbackConfig.Enabled
+			and (definition.key == "tellOwner" or GameConfig.isOwner(Players.LocalPlayer))
+	end
+
+	-- Only while THE STREET stands where the menu's row says CODES otherwise.
+	if definition.key == "enterCode" and not SeasonConfig.isOn(os.time()) then
+		return false
 	end
 	return not (definition.kind == "keybind" and scheme == "Touch")
 end

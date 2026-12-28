@@ -88,6 +88,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AbilityConfig = require(Shared.Config.AbilityConfig)
 local Attributes = require(Shared.Net.Attributes)
 local BarricadeConfig = require(Shared.Config.BarricadeConfig)
+local ClassicConfig = require(Shared.Config.ClassicConfig)
 local WallyConfig = require(Shared.Config.WallyConfig)
 local Enums = require(Shared.Enums)
 local HitFeelConfig = require(Shared.Config.HitFeelConfig)
@@ -98,6 +99,7 @@ local InfectedAnimator = require(script.Parent.InfectedAnimator)
 local InfectedPose = require(Shared.Util.InfectedPose)
 local RigUtil = require(Shared.Util.RigUtil)
 local SpawnVolume = require(script.Parent.Parent.Director.SpawnVolume)
+local Tearing = require(script.Parent.Tearing)
 local Trove = require(Shared.Util.Trove)
 local Types = require(Shared.Types)
 
@@ -490,6 +492,15 @@ function InfectedBrain.new(model: Model, definition: any)
 		     tick starts the identical swing — a body beating on a wall forever
 		     without ever marking it. ]]
 		barricadeAim = nil :: Vector3?,
+		--[[ Wood on its way, and the place it has at some (Infected/Tearing, which is the only one
+		     to read these): when it looks next and whether there was any, when it asks next, until
+		     when it leaves it alone, the place, and what it waits behind. ]]
+		woodAt = now + random:NextNumber(0, 0.2),
+		woodNear = false,
+		woodProbeAt = 0,
+		woodGivenUp = 0,
+		tearing = nil :: any,
+		waitsAt = nil :: BasePart?,
 		--[[ The turret this body has broken off to attack, if any. Held ACROSS
 		     ticks rather than for one windup like `barricade`, because attacking
 		     an emplacement is a whole errand — walk to it, then swing at it —
@@ -590,6 +601,10 @@ function InfectedBrain.new(model: Model, definition: any)
 		AgentRadius = bodySize.X * 0.5,
 		AgentHeight = bodySize.Y,
 		AgentCanJump = true,
+		-- Boards across a door are a way, and a long one: a door that is open is taken first.
+		Costs = if ClassicConfig.isOn("Boards")
+			then { [Attributes.BoardsTag] = ClassicConfig.Boards.Cost }
+			else nil,
 	})
 	self.path = trove:add(path)
 
@@ -1176,6 +1191,7 @@ function InfectedBrain:destroy()
 	-- windup pose ragdolls with its arms in the wrong place.
 	self:_setSwingPose(false)
 	self:act(nil)
+	Tearing.drop(self)
 
 	if self.humanoid and self.humanoid.Parent and self.root and self.root.Parent then
 		self.humanoid:MoveTo(self.root.Position)
@@ -1320,7 +1336,9 @@ function InfectedBrain:update(dt: number, snapshot: any)
 			self.lurePosition = nil
 			self.wanderUntil = 0
 		else
-			self:_travelTo(self.lurePosition, now)
+			if not Tearing.step(self, self.lurePosition, now, dt, false) then
+				self:_travelTo(self.lurePosition, now)
+			end
 			return
 		end
 	end
@@ -1528,16 +1546,12 @@ function InfectedBrain:_chase(target: Model, targetRoot: BasePart, now: number, 
 		claw range through it, being hit through the door — which is both the
 		obvious exploit and the obvious bug report. Ahead of it, the only thing
 		this body can reach is the thing actually between them.
+
+		Tearing looks along its path and not only at the survivor, and sees to a
+		Common from there on: it has a place at the wood and tears at it.
 	]]
-	if now >= self.attackReadyAt then
-		local aim = targetRoot.Position
-		local wood = self:_blockingBarricade(aim)
-		if wood then
-			self.barricade = wood
-			self.barricadeAim = aim
-			self:_beginSwing(wood, now, dt)
-			return
-		end
+	if Tearing.step(self, targetRoot.Position, now, dt, distance <= attack.range) then
+		return
 	end
 
 	if
@@ -1693,7 +1707,9 @@ function InfectedBrain:_stepEmplacement(now: number, dt: number, bar: number): b
 		     turned and hit a box instead, sparing the hit the telegraph promised.
 		     The whole reason the telegraph is worth having is that it is kept. ]]
 		local model = self.emplacement
-		if not model then
+		if self.barricade then
+			return Tearing.step(self, self.barricade.Position, now, dt, false)
+		elseif not model then
 			return false
 		end
 		local part = self.emplacementRoot
@@ -1814,6 +1830,9 @@ function InfectedBrain:_stepEmplacement(now: number, dt: number, bar: number): b
 		self:_setState(State.Chase)
 		self:_setSpeed(self.chaseSpeed)
 	end
+	if Tearing.step(self, part.Position, now, dt, false) then
+		return true
+	end
 	self:_leavePlace()
 	self:_travelTo(part.Position, now)
 	return true
@@ -1890,28 +1909,6 @@ function InfectedBrain:_landEmplacementSwing(model: Model, part: BasePart, now: 
 end
 
 --[[
-	The breakable thing between this body and whoever it is chasing.
-
-	BarricadeService owns the raycast and the include-list; this only decides how
-	far to look. Reach rather than sight: a door across the room is not something
-	to stop and swing at, and the config's own probe range caps it so a Tank's
-	long arms cannot start chewing on carpentry from further away than the
-	feature was designed for.
-
-	Nil whenever the service is absent, which is the honest answer during a boot
-	that has not reached Level/BarricadeService yet.
-]]
-function InfectedBrain:_blockingBarricade(targetPosition: Vector3): BasePart?
-	local service = Registry.find("BarricadeService")
-	if not service then
-		return nil
-	end
-	local reach =
-		math.min(self.definition.attack.range + BarricadeConfig.ReachBonus, BarricadeConfig.ProbeRange)
-	return service:blocking(self.root.Position, targetPosition, reach)
-end
-
---[[
 	A landed swing against wood.
 
 	Re-probed at the moment of impact rather than trusting the part chosen at the
@@ -1923,8 +1920,14 @@ end
 
 	Along the body's own LookVector, because it spent the whole windup turning to
 	face this thing.
+
+	One that tears has its hands on a plank, and Tearing says what comes of that.
 ]]
 function InfectedBrain:_landBarricadeSwing(part: BasePart, now: number)
+	if self.tearing then
+		Tearing.land(self, now)
+		return
+	end
 	local aim = self.barricadeAim
 	self.swinging = false
 	self.barricade = nil
@@ -1940,7 +1943,7 @@ function InfectedBrain:_landBarricadeSwing(part: BasePart, now: number)
 		return
 	end
 
-	local origin = self.root.Position
+	local origin = Tearing.eyeOf(self)
 	local reach =
 		math.min(self.definition.attack.range + BarricadeConfig.ReachBonus, BarricadeConfig.ProbeRange)
 	--[[ Down the same line the probe used when it chose this, so a swing that was
@@ -1949,7 +1952,7 @@ function InfectedBrain:_landBarricadeSwing(part: BasePart, now: number)
 	     somehow arrived here without one. ]]
 	local towards = aim or (origin + self.root.CFrame.LookVector * reach)
 	local still = service:blocking(origin, towards, reach)
-	if not still then
+	if not still or Tearing.smashes(self, service, still) then
 		return
 	end
 
@@ -1963,6 +1966,8 @@ end
 --[[ Aborts a windup without paying its damage — used by stagger, pause and
      death, all of which must leave the arms where they started. ]]
 function InfectedBrain:_cancelSwing()
+	-- Whatever takes a body off its swing takes it off the wood as well.
+	Tearing.drop(self)
 	if not self.swinging then
 		return
 	end
@@ -2124,6 +2129,7 @@ function InfectedBrain:_travelTo(destination: Vector3, now: number, chasing: boo
 			and delta.Magnitude <= DIRECT_CHASE_RANGE
 			and math.abs(delta.Y) <= MAX_DIRECT_HEIGHT_DELTA
 			and RaycastUtil.hasLineOfSight(root.Position, destination, self:_sightIgnore(), "Infected")
+			and not Tearing.isShut(self, destination)
 
 		if canGoDirect then
 			self.waypoints = nil
@@ -2306,6 +2312,8 @@ function InfectedBrain:_trackStuck(dt: number, now: number)
 
 	if self.stuckFor >= STUCK_TIME then
 		self.stuckFor = 0
+		local victim = if self.target then RigUtil.getRoot(self.target) else nil
+		Tearing.stuck(self, self.lurePosition or (victim and victim.Position))
 		self.humanoid.Jump = true
 		self.waypoints = nil
 		self.moveIssued = nil

@@ -9,7 +9,13 @@
     python3 models/pack_coats.py models/source/coats/out
     python3 models/pack_gold.py models/source/coats/out
 
-The last makes `models/Gold-1.glb` of `Gilt.png` and `Gilt_normal.png`: the gun in gold, with what the gold mirrors in the
+The six patterns of THE LONG NIGHT (RAIN, STATIC, CRACKED, LATE EDITION, CANDLE WAX, STREET LAMPS) go into a file of their own, at 512
+and in few shades, so that all guns are one import. Only the newspaper keeps 1024 on a long gun: small print is lost otherwise.
+
+    python3 models/source/coats/make_coats.py bench set=night                                     (into out_night, about two minutes a gun)
+    python3 models/pack_coats.py models/source/coats/out_night first=3 patterns=night             (models/Paint-3.glb, and no other)
+
+`pack_gold.py` makes `models/Gold-1.glb` of `Gilt.png` and `Gilt_normal.png`: the gun in gold, with what the gold mirrors in the
 picture. The game wears it as it is. `Gold.png` is the first try at gold, which no gun wears any more.
 
 When a gun's unwrap changes in its Guns file, its coats have to be made again: delete `cache/<gun>_*.npz` first.

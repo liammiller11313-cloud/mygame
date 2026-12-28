@@ -749,6 +749,8 @@ local function onPartyState(payload: any)
 	end
 	-- And on the menu itself: the row over PLAY, and the card of an invitation.
 	callController("MenuParty", "show", party)
+	-- And who is here, where a party stands together.
+	callController("PlayerListController", "partyChanged")
 	--[[ The menu's PLAY line carries the marker, so an invitation is visible
 	     without this panel being open. Same treatment the daily streak gets. ]]
 	callController("MainMenuController", "setCompany", party.inParty and #members > 1)
@@ -1111,6 +1113,22 @@ end
      in the middle of a round, which this one cannot. ]]
 function PlayController:code(): string
 	return party.code
+end
+
+--[[ The party as the server last described it, for a screen that says who is in it. To be read and never written. ]]
+function PlayController:getParty(): any
+	return party
+end
+
+-- Whether Roblox lets this player invite friends who are somewhere else (PartyPage asks it once).
+function PlayController:canInviteFriends(): boolean
+	return page.friends == true
+end
+
+--[[ Roblox's own window for them. From the menu with a party's code in it, which is opened first if there is none; from
+     the middle of a round nothing is opened, and whoever says yes comes to this server or with the code there is. ]]
+function PlayController:inviteFriends()
+	page:inviteAway(not menuIsOpen())
 end
 
 --[[ Asks somebody on this server into this player's party, which is opened for them

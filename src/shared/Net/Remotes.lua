@@ -145,7 +145,8 @@ local EVENTS: { string } = {
 	"InventoryChanged", -- {slot, itemId, ammo, reserve}
 	--[[ `player` is whoever the hold is on, whose HelpEndsAt the bar follows; `elapsed` how much of
 	     it was done already, by a hold let go of a moment ago. ]]
-	"InteractPromptChanged", -- {visible, verb, subject, duration, player: Player?, elapsed: number?}
+	-- `why` on one that ends: "Far" or "Hit", when that broke it off and not the player.
+	"InteractPromptChanged", -- {visible, verb, subject, duration, player: Player?, elapsed: number?, why: string?}
 	"ScreenEffect", -- {effect: string, duration: number, intensity: number}
 	"CameraImpulse", -- {position: Vector3, rotation: Vector3, decay: number}
 	"DirectorEvent", -- {kind: string, payload: any} — horde/tank/music cues
@@ -177,13 +178,16 @@ local EVENTS: { string } = {
 	     Fired both ways, and the manifest used to promise only the first: the
 	     friendly-fire notice goes to one player, and a survivor going down is
 	     broadcast to the whole team, which is the reason `sting` exists — the
-	     team's copy sounds, so a downed callout is heard as well as read. ]]
-	"Notice", -- {text: string, tone: string?, sting: boolean?}  tone: "Warn" (default) | "Good"
+	     team's copy sounds, so a downed callout is heard as well as read.
+
+	     `no` is on the ones that answer a press of the player's own with a refusal, and
+	     makes the short sound of one (UI/Refusal). ]]
+	"Notice", -- {text: string, tone: string?, sting: boolean?, no: boolean?}  tone: "Warn" (default) | "Good"
 
 	-- ── Round structure & matchmaking ───────────────────────────────────────
-	"WaveChanged", -- {index, name, announcement, isBreather, endsAt}
+	"WaveChanged", -- {index, name, announcement, isBreather, endsAt, stage?}: `stage` on the wave a part of a Classic round begins with
 	-- `everyman` only after that mode: {winner, winnerName, elapsed, places: {{userId, name, display, place, beaten, kills, left}}}
-	"RoundEnded", -- {outcome, waveReached, elapsed, scores, extracted, extraction, wally, halfTime, everyman?}
+	"RoundEnded", -- {outcome, waveReached, elapsed, scores, extracted, extraction, wally, halfTime, everyman?, jobs?, dawn?}: `jobs` = {done, asked}, Classic's (JobService); `dawn` when it gets light (AtmosphereService)
 	--[[ `jobId` only from a row of FIND SERVERS, and only good for a row
 	     ServerListUpdated last sent this player: it asks for that server and no
 	     other. Every other pick is a mode alone, and the matchmaker's to place. ]]
@@ -308,7 +312,13 @@ local EVENTS: { string } = {
 	--[[ What a round paid, itemised, for the end-of-round screen. Sent once at
 	     the end rather than accumulated on the client, because the client cannot
 	     see the bonus arithmetic and should not be inventing it. ]]
-	"RoundPayout", -- {kills, bonus, waves, total, balance}
+	--[[ `night`, in both of these: what the round's difficulty was worth to this player on top of what the same round
+	     pays on MEDIUM, and is in the sums beside it already: { hardness = a HardnessConfig id, extra = Dollars
+	     (XP in ProgressionAwarded), scrip = Scrip }. `extra` is under 0 for a win on EASY, and 0 with a loss, on
+	     MEDIUM and for whoever was dead or came too late. Absent in VERSUS and EVERY MAN FOR THEMSELVES. ]]
+	--[[ `first` is what was for the first match of their life (EconomyConfig.FirstMatchPay), in the bonus already;
+	     absent in every one after it. ]]
+	"RoundPayout", -- {kills, bonus, waves, total, balance, night?, first?}
 
 	-- ── Progression, quests and the pass ────────────────────────────────────
 	--[[ Level, Scrip and the two worn rewards ride Attributes.Player, because
@@ -325,7 +335,7 @@ local EVENTS: { string } = {
 	     round's XP totalled. Sent rather than derived from the sync, because
 	     "your level changed" and "here is your level" are different messages and
 	     a client cannot tell a level-up from a fresh join by comparing numbers. ]]
-	"ProgressionAwarded", -- {kind: "Round"|"Pass"|"Login", ...}; a Round carries xp, scrip, levels, level, quests: {id}, weekly: {id}, bonuses: {{id, xp}}, a Login carries drop: {dollars, scrip}
+	"ProgressionAwarded", -- {kind: "Round"|"Pass"|"Login", ...}; a Round carries xp, scrip, levels, level, quests: {id}, weekly: {id}, bonuses: {{id, xp}}, night?, a Login carries drop: {dollars, scrip}
 	--[[ Buys the NEXT pass tier. Carries no tier number on purpose — the track is
 	     sequential and a tier that crosses the wire is a tier somebody sets to
 	     20. See ProfileService.claimNextPassTier. ]]
@@ -345,6 +355,20 @@ local EVENTS: { string } = {
 	--[[ Puts one on, or takes it off with "". `kind` is one of LookConfig.Kinds, or "Badges" with up to
 	     BadgeConfig.Worn ids and commas between them. Everybody sees it by the attributes. ]]
 	"WearLook", -- C->S (kind: string, id: string)
+	--[[ THE LONG NIGHT (Config/SeasonConfig). A client says which lamp it presses and no more: whether it is lit, what
+	     lies there and what it costs is the server's to know. Where the street stands comes in ProgressionSynced, as
+	     `season` = {id, watts, taken, bought, endsAt} (taken and bought: a bit for every lamp) and `sheets` =
+	     {[map]: {[stamp]: true}}; what a round lit, in ProgressionAwarded, as `season` = {watts, before, after,
+	     lines: {{id, watts}}, stamps: {id}, dare: boolean}. ]]
+	"TakeGift", -- C->S (lamp: number)
+	"BuyGift", -- C->S (lamp: number)
+	"GiftTaken", -- S->C {lamp: number, more: boolean, ok: boolean, reason: string?, gift: {kind, id?, amount?}?}
+	--[[ How a round was, and TELL SPACECASE201 (Config/FeedbackConfig). `from` is "Round" or "Menu". The page is
+	     answered to an owner of the game and to nobody else. ]]
+	"SendFeedback", -- C->S {face: number?, text: string?, from: string, phone: boolean?}
+	"FeedbackAnswer", -- S->C {ok: boolean, reason: string?, what: "Face" | "Text"}
+	"AskFeedback", -- C->S (daysBack: number)
+	"FeedbackPage", -- S->C {back: number, day: string, faces: {number}, by: {{mode, map, faces: {number}}}, notes: {{face?, text, mode, map, difficulty?, wave, won, first, phone, version}}, first: {number}, phone: {number}, told: number, missing: number, studio: boolean, failed: true?}
 	"BadgeEarned", -- S->C {ids: {string}, before: boolean} — before: done before there were badges, all in one
 
 	-- ── Global leaderboards ─────────────────────────────────────────────────
@@ -449,8 +473,9 @@ local EVENTS: { string } = {
 	"MapVoteUpdated", -- {tally: {[string]: number}, voters: number}
 	"MapVoteResult", -- {winner: string, tally: {[string]: number}}
 	--[[ How hard the round is to be (Config/HardnessConfig), asked once the map is known. The whole state every
-	     time: `winner` is nil while it is open, `votes` says who wants what, by UserId, and `alone` that there is
-	     nobody else to wait for. ]]
+	     time: `winner` is nil while it is open, `votes` says who wants what, by UserId, `voters` how many are asked,
+	     and `alone` that there is nobody else to wait for. Closed with no winner: the round that comes has none
+	     of this (the lobby was flipped to another mode). ]]
 	"DifficultyVoteState", -- S->C {open: boolean, endsAt: number, votes: {{userId: number, id: string}}, voters: number, alone: boolean, winner: string?}
 	"CastDifficultyVote", -- C->S (id: string)
 	"MapLoading", -- {mapId: string, phase: string}  "Unload" | "Load" | "Ready"

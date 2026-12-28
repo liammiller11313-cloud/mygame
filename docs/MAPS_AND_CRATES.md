@@ -281,8 +281,9 @@ A map tagged like Crossroads whose Output has no line about automatic pads puts 
 puts out within an item of Classic's prep on every row. These are what most rounds
 land on, not limits: a section rolls 2 to 5, and a hurt team rolls nearer 5.
 
-A breather restocks only when its wave's item roll comes up (30% after wave 1,
-up to 75% after wave 14), and a restock never takes anything away: it puts its
+A breather restocks only when its wave's item roll comes up (`itemDropChance` in `GameModeConfig`,
+50 to 90% by the wave). In Classic the breaks after waves 3, 6, 9, 12 and 14 end a part of the round
+and always restock, unless the night's modifier has no restock at all. A restock never takes anything away: it puts its
 roll on the free pads near the team, so shelves nobody empties fill up to
 their last free pad and then get nothing new. To see what a restock does on a
 real map, section by section, use the `Restock` test switch

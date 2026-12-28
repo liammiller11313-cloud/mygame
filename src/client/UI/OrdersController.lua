@@ -804,7 +804,9 @@ local function refresh()
 		     player who leaves before the end is never paid it. ]]
 		local banked = view.complete and not view.pending
 		local there = Workspace:GetAttribute(GA.Mode) == "Campaign" and CampaignConfig.wayOut()
-		row.label = string.upper((if there then quest.cardWayOut else nil) or quest.card or quest.text)
+		row.label = string.upper(
+			(if there then quest.cardWayOut else nil) or store:aloneCard(quest) or quest.card or quest.text
+		)
 		row.labelColor = if view.complete then COLOR.TextDim else COLOR.TextSecondary
 		if row ~= moments.row then
 			row.text.Text = row.label

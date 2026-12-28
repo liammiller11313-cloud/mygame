@@ -9,6 +9,9 @@
 	  claw    a Common's. The server only counts it (Attributes.Infected.Claw). Both arms
 	          are drawn up and swung down through the front, one hand ahead of the other,
 	          the chest goes in after them, and the hands are down as the damage lands.
+	  tear    a Common's at a piece of wood, counted in Attributes.Infected.Tear. Both hands go
+	          up onto it and take hold, the body hauls once and once more with all it has, the
+	          head shaking, and as the wood gives the hands fly up over its head.
 	  arms    a special's. The server really raises those for a wind-up and lowers them as
 	          the blow lands. Here they swing up and strike down instead of jumping.
 	  reel    a shove (Attributes.Infected.Shoved): thrown the way the push went with the
@@ -39,6 +42,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local ClassicConfig = require(Shared.Config.ClassicConfig)
 local Enums = require(Shared.Enums)
 local InfectedConfig = require(Shared.Config.InfectedConfig)
 
@@ -75,6 +79,66 @@ local CLAW = table.freeze({
 	HeadLean = 0.5,
 	HeadTwist = 0.7,
 })
+
+--[[
+	A haul at a piece of wood, as what everything is at a moment of it. Seconds; degrees: the
+	leading arm and the other one up from hanging, the chest forward, the shoulder of the
+	leading hand back; how far an elbow is bent, on a body that has some; and how much it has
+	its feet apart to pull from, 0 to 1. The first row is where it comes from, whatever that is.
+
+	The wood gives on the server at ClassicConfig.Tear.Haul, which is the row marked so. The
+	next haul comes about half a second later and starts from wherever this one has got to.
+]]
+type Pose = {
+	at: number,
+	lead: number,
+	other: number,
+	lean: number,
+	pull: number,
+	elbow: number,
+	brace: number,
+}
+
+local HAUL = ClassicConfig.Tear.Haul
+
+local function pose(
+	at: number,
+	lead: number,
+	other: number,
+	lean: number,
+	pull: number,
+	elbow: number,
+	brace: number
+): Pose
+	return table.freeze({
+		at = at,
+		lead = math.rad(lead),
+		other = math.rad(other),
+		lean = math.rad(lean),
+		pull = math.rad(pull),
+		elbow = math.rad(elbow),
+		brace = brace,
+	}) :: Pose
+end
+
+local TEAR = table.freeze({
+	pose(HAUL * 0.24, 100, 82, 15, -10, 4, 0.5), -- up onto it
+	pose(HAUL * 0.35, 94, 78, 16, -4, 16, 0.8), -- and hold
+	pose(HAUL * 0.58, 80, 66, -11, 12, 10, 1), -- the first haul, hanging from it with its whole weight
+	pose(HAUL * 0.72, 90, 76, 8, -6, 26, 0.9), -- it holds, and pulls it back in
+	pose(HAUL, 78, 66, -17, 15, 6, 1), -- with all it has: here it gives
+	pose(HAUL + 0.13, 138, 122, -18, 6, 62, 0.8), -- the hands fly up over its head
+	pose(HAUL + 0.34, 72, 58, 5, 0, 34, 0.5),
+	pose(HAUL + 0.52, 58, 50, 7, 0, 20, 0.4), -- ready for the next
+	pose(HAUL + 0.95, 0, 0, 0, 0, 0, 0),
+})
+-- From when to when it has hold of it: the head shakes so long, this far and this fast.
+local GRIPS, GIVES = TEAR[2].at, TEAR[5].at
+local SHAKE = math.rad(13)
+local SHAKES = 44 -- radians a second
+-- One foot out in front and the other behind it, and the knee of the front one, on a body that has some.
+local BRACE = math.rad(24)
+local BRACE_KNEE = math.rad(30)
 
 local ARMS = table.freeze({
 	Raise = 0.16, -- a special's, up to where the server holds them
@@ -184,6 +248,19 @@ type Arm = {
 	joint: Joint,
 	height: number, -- how far up in front the server holds it, from hanging
 	lift: number, -- and how much further up it is drawn
+	elbow: Joint?, -- an R15 body's, which only a haul bends
+	bend: number, -- and how far it is
+}
+
+--[[ One haul at a piece of wood: how old it is, which arm leads, and where everything was. ]]
+type Haul = {
+	age: number,
+	lead: number,
+	from: { number },
+	bent: { number },
+	leanFrom: number,
+	twistFrom: number,
+	braceFrom: number,
 }
 
 --[[ One swing of the arms: up from where each is to its `top`, then down through the front
@@ -227,6 +304,9 @@ export type Motion = {
 
 	clock: number,
 	swing: Swing?,
+	haul: Haul?, -- and never both
+	brace: number, -- how far its feet are apart, and which one is in front: 1 the right, -1 the left
+	braceSide: number,
 	lean: number, -- as last drawn, forward
 	twist: number,
 
@@ -347,7 +427,8 @@ local LEGS = {
 	{ "Left Leg", "LeftUpperLeg", "LeftLowerLeg" },
 	{ "Right Leg", "RightUpperLeg", "RightLowerLeg" },
 }
-local SHOULDERS = { { "Left Arm", "LeftUpperArm" }, { "Right Arm", "RightUpperArm" } }
+local SHOULDERS =
+	{ { "Left Arm", "LeftUpperArm", "LeftLowerArm" }, { "Right Arm", "RightUpperArm", "RightLowerArm" } }
 
 --[[
 	A body's state, made once its joints are all here.
@@ -391,6 +472,9 @@ function InfectedMotion.attach(
 		buckledWay = 1,
 		clock = 0,
 		swing = nil,
+		haul = nil,
+		brace = 0,
+		braceSide = 1,
 		lean = 0,
 		twist = 0,
 		shovedUntil = 0,
@@ -409,7 +493,13 @@ function InfectedMotion.attach(
 	for _, names in SHOULDERS do
 		local joint = jointOf(motors[names[1]] or motors[names[2]])
 		if joint then
-			table.insert(motion.arms, { joint = joint, height = heightOf(joint), lift = 0 })
+			table.insert(motion.arms, {
+				joint = joint,
+				height = heightOf(joint),
+				lift = 0,
+				elbow = jointOf(motors[names[3]]),
+				bend = 0,
+			})
 		end
 	end
 	for index, names in LEGS do
@@ -442,6 +532,7 @@ local function begin(
 	end
 	-- The left shoulder goes back with a turn about +Y, and the left arm is the first.
 	local side = if lead == 1 then 1 else -1
+	motion.haul = nil
 	motion.swing = {
 		age = 0,
 		raise = raise,
@@ -468,6 +559,42 @@ function InfectedMotion.claw(motion: Motion, count: number)
 		top[index] = (CLAW.Top - arm.height) * share
 	end
 	begin(motion, lead, CLAW.Raise, CLAW.Raise, CLAW.Raise + CLAW.Strike + CLAW.Settle, top, 1)
+end
+
+--[[ A Common hauls at a piece of wood, for the `count`-th time in its life. ]]
+function InfectedMotion.tear(motion: Motion, count: number)
+	local lead = (count + motion.hand) % 2 + 1
+	local from, bent = {}, {}
+	for index, arm in motion.arms do
+		from[index] = arm.lift
+		bent[index] = arm.bend
+	end
+	motion.swing = nil
+	motion.haul = {
+		age = 0,
+		lead = lead,
+		from = from,
+		bent = bent,
+		leanFrom = motion.lean,
+		twistFrom = motion.twist,
+		braceFrom = motion.brace,
+	}
+	if motion.brace == 0 then
+		motion.braceSide = if motion.hand == 1 then 1 else -1
+	end
+end
+
+--[[ Which two rows of TEAR a haul is between, and how far. No row before the first. ]]
+local function rowsAt(age: number): (Pose?, Pose?, number)
+	local before: Pose? = nil
+	for _, row in TEAR do
+		if age < row.at then
+			local since = if before then before.at else 0
+			return before, row, smooth((age - since) / (row.at - since))
+		end
+		before = row
+	end
+	return before, nil, 1
 end
 
 local function letGo(motion: Motion)
@@ -562,7 +689,7 @@ end
 function InfectedMotion.shove(motion: Motion, push: Vector3, seconds: number, calm: boolean)
 	motion.shovedUntil = motion.clock + seconds
 	local swing = motion.swing
-	if swing and swing.over < math.huge then
+	if motion.haul or (swing and swing.over < math.huge) then
 		letGo(motion)
 	end
 	if calm or push.Magnitude < 0.05 then
@@ -644,6 +771,22 @@ local function flung(motion: Motion, index: number): Vector3
 		return Vector3.zero
 	end
 	return Vector3.new(-motion.flingWay * FLING.Arm * amount, 0, side * FLING.Out * amount)
+end
+
+--[[ The feet of one that pulls at something: one out in front, the other behind it. An R6 leg is
+     one piece, so it goes out half as far, or its foot is seen to leave the floor. `under` is what
+     an R6 body's legs already do under the chest. ]]
+local function standApart(motion: Motion, brace: number, under: Vector3)
+	motion.brace = brace
+	for index, leg in motion.legs do
+		local front = (if index == 2 then 1 else -1) == motion.braceSide
+		if motion.pelvis then
+			put(leg.hip, Vector3.xAxis * (BRACE * brace * (if front then 1 else -0.7)))
+			put(leg.knee, Vector3.xAxis * (if front then -BRACE_KNEE * brace else 0))
+		else
+			put(leg.hip, under + Vector3.xAxis * (BRACE * 0.55 * brace * (if front then 1 else -1)))
+		end
+	end
 end
 
 -- ── every frame ─────────────────────────────────────────────────────────────
@@ -733,6 +876,26 @@ function InfectedMotion.step(
 			lean, twist = chestAt(swing)
 		end
 	end
+	local haul = motion.haul
+	local before: Pose?, after: Pose?, share = nil, nil, 0
+	local shake, brace = 0, 0
+	if haul then
+		haul.age += dt
+		before, after, share = rowsAt(haul.age)
+		if after then
+			local side = if haul.lead == 1 then 1 else -1
+			lean = between(if before then before.lean else haul.leanFrom, after.lean, share)
+			twist = between(if before then before.pull * side else haul.twistFrom, after.pull * side, share)
+			brace = between(if before then before.brace else haul.braceFrom, after.brace, share)
+			if haul.age > GRIPS and haul.age < GIVES then
+				local held = (haul.age - GRIPS) / (GIVES - GRIPS)
+				shake = SHAKE * math.sin(motion.clock * SHAKES) * math.sin(held * math.pi)
+			end
+		else
+			motion.haul = nil
+			haul = nil
+		end
+	end
 	motion.lean, motion.twist = lean, twist
 
 	local over = if calm then Vector3.zero else overNow(motion, 0)
@@ -742,6 +905,17 @@ function InfectedMotion.step(
 		if swing then
 			lift = liftAt(swing, index, swing.age - (if index == swing.lead then 0 else CLAW.Lag))
 		end
+		local bend = 0
+		if haul and after then
+			local leads = index == haul.lead
+			-- The last row is hanging, wherever the server has that; the others are up from there.
+			local function up(row: Pose): number
+				local angle = if leads then row.lead else row.other
+				return if angle > 0 then angle - arm.height else 0
+			end
+			lift = between(if before then up(before) else haul.from[index], up(after), share)
+			bend = between(if before then before.elbow else haul.bent[index], after.elbow, share)
+		end
 		if reeling then
 			-- Whichever has the arm higher: a claw that was on its way, or the shove.
 			local thrown = REEL.Arms * CLAW.Top * (if index == motion.hand + 1 then 1 else REEL.OtherArm)
@@ -749,6 +923,10 @@ function InfectedMotion.step(
 		end
 		arm.lift = lift
 		put(arm.joint, Vector3.xAxis * lift + flung(motion, index))
+		if bend ~= arm.bend then
+			arm.bend = bend
+			put(arm.elbow, Vector3.xAxis * bend)
+		end
 	end
 
 	if sways and not calm then
@@ -763,7 +941,7 @@ function InfectedMotion.step(
 		chest = Vector3.new(-(pitch + lean), twist, -roll) + over * REEL.Chest
 		head = Vector3.new(
 			pitch * SWAY.Head + lean * CLAW.HeadLean,
-			-twist * CLAW.HeadTwist,
+			-twist * CLAW.HeadTwist + shake,
 			roll * SWAY.Head
 		) + overNow(motion, REEL.HeadLag) * REEL.Head
 		chest = heldTo(chest, MOST) * motion.small
@@ -775,8 +953,15 @@ function InfectedMotion.step(
 	local legs = Vector3.new(-chest.X * back, 0, -chest.Z * back)
 	local leaning, looking, down = buckle(motion, legs)
 	if not motion.buckled then
-		for _, hip in motion.hips do
-			put(hip, legs)
+		if calm then
+			brace = 0
+		end
+		if brace ~= 0 or motion.brace ~= 0 then
+			standApart(motion, brace, legs)
+		else
+			for _, hip in motion.hips do
+				put(hip, legs)
+			end
 		end
 	end
 	local twisted, facing = flingTurns(motion)
@@ -788,7 +973,7 @@ end
      there with its arms up is not. ]]
 function InfectedMotion.isBusy(motion: Motion): boolean
 	local swing = motion.swing
-	if swing and (swing.over < math.huge or swing.age < swing.raise + CLAW.Lag) then
+	if motion.haul or (swing and (swing.over < math.huge or swing.age < swing.raise + CLAW.Lag)) then
 		return true
 	end
 	return motion.clock - motion.reelAt < motion.reelFor
@@ -797,14 +982,20 @@ end
 --[[ One frame of a body too far off for anything but a flinch. Whatever else it was in the
      middle of is put back. ]]
 function InfectedMotion.stepFar(motion: Motion, chestTurn: Vector3, headTurn: Vector3)
-	if motion.at or motion.swing or motion.reelFor > 0 then
+	if motion.at or motion.swing or motion.haul or motion.reelFor > 0 then
 		endSway(motion)
 		motion.swing = nil
+		motion.haul = nil
 		motion.lean, motion.twist = 0, 0
 		motion.reelFor = 0
 		for _, arm in motion.arms do
 			arm.lift = 0
+			arm.bend = 0
 			put(arm.joint, Vector3.zero)
+			put(arm.elbow, Vector3.zero)
+		end
+		if motion.brace ~= 0 then
+			standApart(motion, 0, Vector3.zero)
 		end
 		for _, hip in motion.hips do
 			put(hip, Vector3.zero)
@@ -880,6 +1071,7 @@ function InfectedMotion.stepDead(motion: Motion, dt: number): boolean
 		end
 		put(arm.joint, (Vector3.xAxis * arm.lift + flung(motion, index)) * motion.fade)
 		left = left or arm.joint.written ~= nil
+		fade(arm.elbow)
 	end
 	return left
 end

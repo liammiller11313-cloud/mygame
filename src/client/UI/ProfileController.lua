@@ -82,6 +82,22 @@ ProfileController.purchaseAnswered = Signal.new()
 local player = Players.LocalPlayer
 local trove = Trove.new()
 
+-- As ProfileService sends them. Nil in `worn` is the plain card, the card's own color, and no badge.
+export type Looks = {
+	owned: { [string]: boolean },
+	worn: { Card: string?, Color: string?, Badges: string? },
+}
+export type HistoryRow = {
+	mode: string,
+	map: string,
+	difficulty: string?,
+	wave: number,
+	won: boolean,
+	kills: number,
+	revives: number,
+	when: number,
+}
+
 local state = {
 	ready = false,
 	degraded = false,
@@ -104,6 +120,11 @@ local state = {
 	goal = "",
 	-- Whether the way round the menu has been paid for: once in a profile's life.
 	tourPaid = false,
+	-- Name cards and colors: what may be put on, bought or earned, and what is.
+	looks = { owned = {}, worn = {} } :: Looks,
+	badges = {} :: { [string]: boolean },
+	-- The last rounds, newest first.
+	history = {} :: { HistoryRow },
 }
 
 --[[ What the server was last told, or last said, the goal is; and whether a
@@ -146,6 +167,22 @@ end
      account holding it. Nothing mutates it; the sync replaces it wholesale. ]]
 function ProfileController:getOwned(): { [string]: boolean }
 	return state.owned
+end
+
+--[[ The cards and colors this player may put on, and what they wear: { owned = { [id] = true }, worn = { Card,
+     Color, Badges } }. `owned` is everything, bought and earned. By reference, as getOwned. ]]
+function ProfileController:getLooks(): Looks
+	return state.looks
+end
+
+-- The badges they have earned, by id.
+function ProfileController:getBadges(): { [string]: boolean }
+	return state.badges
+end
+
+-- The last rounds they have played, newest first. Empty for somebody who has played none since there is one.
+function ProfileController:getHistory(): { HistoryRow }
+	return state.history
 end
 
 function ProfileController:canAfford(itemId: string): boolean
@@ -397,6 +434,14 @@ local function onSynced(payload: any)
 	state.abilities = if typeof(payload.abilities) == "table" then payload.abilities else {}
 	-- Same reasoning as the loadouts above: the shape has to be right to index.
 	state.abilitySlots = AbilityConfig.sanitiseSlots(payload.abilitySlots, nil)
+	-- Never nil and always tables, whatever came: three screens index them.
+	local looks = if typeof(payload.looks) == "table" then payload.looks else {}
+	state.looks = {
+		owned = if typeof(looks.owned) == "table" then looks.owned else {},
+		worn = if typeof(looks.worn) == "table" then looks.worn else {},
+	}
+	state.badges = if typeof(payload.badges) == "table" then payload.badges else {}
+	state.history = if typeof(payload.history) == "table" then payload.history else {}
 	--[[ The server's pin, unless a send is still waiting: then the player's
 	     newer choice stands and goes out when the wait ends. ]]
 	local goal = if typeof(payload.goal) == "string" then payload.goal else ""

@@ -1,6 +1,7 @@
 """make_coats.py: paint for the guns.
 
     python3 make_coats.py <gun id>[,<gun id>...] | all | bench   [size=1024] [out=<folder>]
+    python3 make_coats.py bench set=night                        the six of THE LONG NIGHT, into out_night
 
 For every gun and pattern a light COAT in the gun's own unwrap: out/<id>/<Pattern>.png, and with them normal.png and rough.png.
 What Roblox makes of a coat (AlphaMode Overlay):      seen = first * picture * alpha + second * (1 - alpha)
@@ -20,9 +21,11 @@ RAY = os.path.join(HERE, 'ray.lib')
 if not os.path.exists(RAY): subprocess.run(['cc', '-O3', '-march=native', '-shared', '-fPIC', '-o', RAY, os.path.join(HERE, 'ray.c'), '-lm'], check=True)
 C = ctypes.CDLL(RAY); fp = np.ctypeslib.ndpointer('f4', flags='C'); ip = np.ctypeslib.ndpointer('i4', flags='C'); I_, F_ = ctypes.c_int, ctypes.c_float
 C.build.argtypes = [fp, I_]; C.sky.argtypes = [fp, fp, I_, fp, I_, F_, fp]; C.edge.argtypes = [fp, fp, I_, F_, F_, I_, fp]; C.raster.argtypes = [fp, ip, I_, I_, I_, fp, ip]
-C.stamps.argtypes = [fp, fp, I_, fp, I_, F_, ip, fp]; C.fbm.argtypes = [fp, I_, I_, F_, F_, ctypes.c_uint32, fp]; C.strokes.argtypes = [fp, fp, I_, fp, I_, fp, ip]
+C.stamps.argtypes = [fp, fp, I_, fp, I_, F_, ip, fp]; C.fbm.argtypes = [fp, I_, I_, F_, F_, ctypes.c_uint32, fp]; C.strokes.argtypes = [fp, fp, I_, fp, I_, fp, ip]; C.nearest2.argtypes = [fp, I_, fp, I_, fp, ip]
 PATTERNS = ('Solid', 'Blotch', 'Tiger', 'Wally', 'Gold', 'Gilt')
+NIGHT = ('Rain', 'Static', 'Cracks', 'Edition', 'Drips', 'Pools')                 # the six of THE LONG NIGHT, for models/Paint-3.glb
 NOT_ON_THE_BENCH = ('Flamethrower', 'FlintLock', 'TeslaRifle')
+STEPS = {'Gold': 64, 'Gilt': 256, 'Pools': 256}                         # shades in a picture: 34 where nothing is said. A light that fades into the dark needs them
 SMALL = ('DualBerettasL', 'DualBerettasR', 'FlareGun', 'FlintLock', 'Glock18', 'M1911A1', 'M9', 'Magnum357')     # twice as many texels a stud as a rifle
 
 c4 = lambda a: np.ascontiguousarray(a, 'f4')
@@ -85,6 +88,7 @@ class Gun:
         g.on = id_ >= 0; g.id = id_[g.on]; q = img[g.on]; g.P, g.N, g.G = (c4(q[:, a:a + 3]) for a in (0, 3, 6)); g.lo, g.hi = P.min((0, 1)), P.max((0, 1)); g.long = g.hi[2] - g.lo[2]; g.small = name in SMALL
         f = os.path.join(HERE, 'cache', f'{name}_{size}.npz')
         if os.path.exists(f): z = np.load(f); g.sky, g.whole, g.edge, g.wide = z['sky'], z['whole'], z['edge'], float(z['wide'])
+        elif size > 512 and os.path.exists(f.replace(f'_{size}.', '_512.')): g.smaller(np.load(f.replace(f'_{size}.', '_512.')), P, T, I)
         else:
             # open sky: of the piece alone (a magazine that is taken out is not black at its top), and a little of the whole gun
             g.sky = np.empty(len(g.P), 'f4'); reach = .22 if g.small else .40
@@ -102,7 +106,7 @@ class Gun:
 
     def open(g, w, reach):
         """How much sky there is over these texels. It changes slowly: worked out for one in four, the others have it from beside them."""
-        y, x = np.nonzero(g.on); m = np.zeros(len(g.P), bool); m[w] = True; few = m & (y % 2 == 0) & (x % 2 == 0) if g.W > 600 else m; W = g.W
+        y, x = np.nonzero(g.on); m = np.zeros(len(g.P), bool); m[w] = True; few = m & (y % 2 == 0) & (x % 2 == 0) if reach or g.W > 600 else m; W = g.W
         def ask(k):
             o = np.empty(len(k), 'f4')
             if reach: C.sky(c4(g.P[k]), c4(g.N[k]), len(k), SKY, len(SKY), reach, o)
@@ -111,6 +115,15 @@ class Gun:
         if few is m: return ask(w)
         a, n = np.zeros((W + 2, W + 2)), np.zeros((W + 2, W + 2)); k = np.flatnonzero(few); a[y[k] + 1, x[k] + 1] = ask(k); n[y[k] + 1, x[k] + 1] = 1; a, n = box(a, 1) * 9, box(n, 1) * 9; s, t = a[y + 1, x + 1], n[y + 1, x + 1]
         out = s / np.maximum(t, .5); lone = np.flatnonzero(m & (t < .5)); out[lone] = ask(lone); return out[w].astype('f4')
+    def smaller(g, z, P, T, I):
+        """The sky and the edges as they were worked out for the picture half as large: they change slowly, and to ask for them takes longest of all."""
+        h = g.W // 2; img, id_ = np.zeros((h, h, 9), 'f4'), np.full((h, h), -1, 'i4'); C.raster(c4(T), np.ascontiguousarray(I, 'i4'), len(T), h, h, img, id_); on = id_ >= 0; y, x = np.nonzero(g.on); y, x = (y + .5) / 2 - .5, (x + .5) / 2 - .5; y0, x0 = np.floor(y).astype(int), np.floor(x).astype(int)
+        for name in ('sky', 'whole', 'edge'):
+            a = np.zeros((h, h)); a[on] = z[name]; s, n = np.zeros(len(y)), np.zeros(len(y))
+            for dy in (0, 1):
+                for dx in (0, 1): i, j = np.clip(y0 + dy, 0, h - 1), np.clip(x0 + dx, 0, h - 1); w = (1 - np.abs(y - y0 - dy)) * (1 - np.abs(x - x0 - dx)) * (id_[i, j] == g.id); s += a[i, j] * w; n += w
+            setattr(g, name, np.where(n > .01, s / np.maximum(n, .01), np.median(z[name])).astype('f4'))
+        g.wide = float(z['wide'])
     def wear(g):
         P, n = g.P, len(g.P); k = 2.2 if g.small else 1.0; seed = sum(map(ord, g.name)) % 997
         mean = soft(g.lum, g.on, max(2, g.W // 128)); near = g.lum / np.maximum(mean, .02)
@@ -135,6 +148,7 @@ class Gun:
         ao = np.clip(.42 + .72 * g.sky, 0, 1) * (.86 + .14 * np.clip(g.whole * 1.5, 0, 1)); cloud = 1 - .055 * np.clip(.5 + noise(P, (2.6 * k, 5 * k, 3.4 * k), 3, seed + 6), 0, 1.4); grain = 1 - .035 * np.clip(.5 + fine, 0, 1); rim = 1 - .10 * S(e, .25, .75) * (1 - chip)
         dirt = 1 - .16 * S(mid + .5 * big, .35, 1.0) * S(1 - g.sky, .25, .6)
         g.shade = np.clip(ao * cloud * grain * dirt * rim * (1 - .85 * g.dark) * (1 - .10 * scuff), .12, 1)
+        g.calm = np.clip(ao * cloud * dirt * rim * (1 - .85 * g.dark) * (1 - .10 * scuff), .12, 1)                 # without the grain: at 512 nobody sees it, and it is a third of the file
         g.metal = np.clip(.37 * (1 + .25 * mid + .18 * fine) * (.55 + .5 * g.sky), .08, .6); g.hand = hand; g.fine, g.mid = fine, mid
 
     # ── the patterns: 1 = first color, 0 = second, between = both ──────────────
@@ -177,12 +191,109 @@ class Gun:
         if not hasattr(g, '_t'): _, P, _, U, _ = guns.load(g.name); e, f = U[:, 1] - U[:, 0], U[:, 2] - U[:, 0]; g._t = g.W * (np.abs(e[:, 0] * f[:, 1] - e[:, 1] * f[:, 0]).sum() / np.linalg.norm(np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]), axis=1).sum()) ** .5
         return g._t
 
+    # ── the six of THE LONG NIGHT (models/Paint-3.glb) ──────────────────────────
+    def flank(g):
+        """The gun as it is seen from the side, laid flat: u along it toward the butt, v up. What faces up, down, ahead or back is folded out,
+        so that no line runs along the eye there and is smeared."""
+        x = np.abs(g.P[:, 0]); return g.P[:, 2] + .35 * x, g.P[:, 1] - .55 * x
+    def spots(g, m, apart, seed):
+        """So many places on the gun, none nearer to another than `apart`: every texel is as likely as the next, and a texel is as large as any other."""
+        few = np.random.default_rng(seed).permutation(len(g.P))[:m * 14]; out, near = [], {}
+        for i, p, c in zip(few, g.P[few].tolist(), np.floor(g.P[few] / apart).astype(int).tolist()):
+            if len(out) >= m: break
+            if all((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2 > apart ** 2 for x in (-1, 0, 1) for y in (-1, 0, 1) for z in (-1, 0, 1) for q in near.get((c[0] + x, c[1] + y, c[2] + z), ())): out.append(i); near.setdefault(tuple(c), []).append(p)
+        return np.array(out, int)
+    def nearest(g, Q, at):
+        """How far it is to the two nearest of these places, and which they are."""
+        d, who = np.empty((len(Q), 2), 'f4'), np.empty((len(Q), 2), 'i4'); C.nearest2(c4(Q), len(Q), c4(at), len(at), d, who); return d, who
+    def lines(g, at, way, long, wide, bend=0):
+        """Strokes from these texels on, along `way` as far as the surface lets it: 0..1, thick in the middle."""
+        n = g.G[at]; d = np.broadcast_to(way, n.shape) * 1.0; d = d - (d * n).sum(1)[:, None] * n; flat = np.linalg.norm(d, axis=1); d /= flat[:, None] + 1e-9; long = long * S(flat, .45, .85); keep = long > .01
+        s = np.concatenate([g.P[at], g.P[at] + d * long[:, None], wide[:, None], np.ones((len(at), 1)), np.broadcast_to(bend, len(at))[:, None]], 1)[keep]; cut, who = np.empty(len(g.P), 'f4'), np.empty(len(g.P), 'i4'); C.strokes(g.P, g.G, len(g.P), c4(s), len(s), cut, who); of = n[keep]; return np.where((who >= 0) & ((g.G * of[who]).sum(1) > .6), S(cut, .08, .5), 0)          # (not round a corner: there it would lie athwart)
+    def Rain(g):
+        """Rain on a window at night: far off it falls in gray sheets, near by it runs down the glass in thin leaning threads, and where nothing runs there are drops."""
+        k = 1.7 if g.small else 1.0; rng = np.random.default_rng(83); way = np.array((0, -1.0, .30)); area = len(g.P) / g.tex() ** 2; u, v = g.flank(); a = u + .30 * v
+        sheet = .075 * S(noise(np.stack([g.P[:, 0] * .4, v * .5, a * 7], 1), k, 3, 85), .05, 1.0)
+        m = int(area * 34 * k * k); at = rng.integers(0, len(g.P), m); far = g.lines(at, way, rng.uniform(.10, .34, m) / k, np.full(m, .0085) / k ** .5) * .24
+        m = int(area * 11 * k * k); at = rng.integers(0, len(g.P), m); long = rng.uniform(.10, .62, m) ** 1.15 / k; near = g.lines(at, way, long, rng.uniform(.012, .021, m) / k ** .5)
+        m = int(area * 26 * k * k); d, _ = g.nearest(g.P, g.P[g.spots(m, .055 / k, 87)]); r = .017 / k ** .5 * (1 + .55 * noise(g.P, 3.1 * k, 1, 89)); drop = 1 - S(d[:, 0], r * .72, r * 1.12)
+        return np.clip(np.maximum.reduce([sheet, far, near, drop * .95]) + .02 * g.fine, 0, 1)
+    def Static(g):
+        """A channel that has gone off the air: snow in level dashes, no two rows of one height, and three bands in which the picture tears away to one side."""
+        k = 1.7 if g.small else 1.0; u, v = g.flank(); rng = np.random.default_rng(91); lo, hi = v.min() - .1, v.max() + .1
+        rows = [lo]
+        while rows[-1] < hi: rows.append(rows[-1] + rng.choice((.019, .022, .022, .026, .030, .040)) / k ** .6)
+        row = np.searchsorted(rows, v) - 1; n = len(rows) + 1; mid, tall = np.median(v), np.subtract(*np.percentile(v, (97, 3)))
+        tear = np.zeros(len(v)); slip = np.zeros(len(v))
+        for at, wide, far in ((.30, .055, .33), (-.02, .085, -.55), (-.33, .050, .41)):
+            c = mid + at * tall + .012 * np.sin(u * 2.1 + at * 9); w = np.maximum(wide * tall, .045 / k); t = 1 - S(np.abs(v - c), w * .8, w); tear = np.maximum(tear, t); slip += t * far
+        long = rng.choice((.030, .045, .070, .110, .160), n)[row] / k ** .7 * (1 + 1.2 * tear); q = np.floor((u + slip) / long + rng.uniform(0, 1, n)[row] * 7).astype(int)
+        roll = np.random.default_rng(93).random(65536)[(q * 7919 + row * 104729) % 65536]; ghost = .5 + .5 * np.clip(noise(np.stack([g.P[:, 0] * .3, v * 1.6, u + slip], 1), 1.5 * k, 2, 95) * 1.5, -1, 1)
+        few = np.clip(.10 + .46 * ghost + .40 * tear + .15 * rng.normal(size=n)[row], .04, .94); p = np.where(roll < few, .42 + .58 * (roll * 977 % 1), .030 * (roll * 311 % 1))
+        edge = np.minimum(v - np.array(rows)[row], np.array(rows + [hi + 1])[row + 1] - v); return np.clip(p * (.72 + .28 * S(edge, 0, .006)), 0, 1)                                            # between two rows the tube is a little darker
+    def Cracks(g):
+        """Paint that dried out: plates of all sizes with their edges lifted, wide cracks between them, finer ones that have only begun, and here and there a plate that is gone."""
+        k = 1.8 if g.small else 1.0; P = g.P; q = P + .035 / k * np.stack([noise(P, 5 * k, 3, 101 + i) for i in range(3)], 1); area = len(P) / g.tex() ** 2; ids = g.spots(int(np.clip(area * 15 * k * k, 120, 420)), .105 / k, 103); at = P[ids]
+        d, who = g.nearest(q, at); gap = d[:, 1] - d[:, 0]; wide = (.017 + .011 * noise(P, 2.2 * k, 2, 105)) / k ** .6; crack = 1 - S(gap, wide * .55, wide * 1.25)
+        d2, _ = g.nearest(P + .02 / k * np.stack([noise(P, 9 * k, 2, 107 + i) for i in range(3)], 1), P[g.spots(len(ids) * 4, .04 / k, 109)]); fine = (1 - S(d2[:, 1] - d2[:, 0], .003, .0105)) * S(noise(P, 1.7 * k, 2, 111), -.05, .35)
+        rng = np.random.default_rng(113); tone = rng.uniform(.66, 1, len(ids))[who[:, 0]]; gone = (rng.random(len(ids)) < .055)[who[:, 0]] * S(gap, wide, wide * 1.6); lift = .14 * (1 - S(gap, wide * 1.2, wide * 1.2 + .035 / k))
+        g.ink = np.clip(.55 * gone * (1 - S(gap, wide * 1.5, wide * 1.5 + .03 / k)), 0, 1)                                        # the edge of the hole throws a shadow into it
+        return np.clip((tone + lift * .6) * (1 - .85 * gone) * (1 - crack) * (1 - .62 * fine), 0, 1)
+    def news(g, a, b, sheet):
+        """A sheet of newspaper round 0, 0: columns, in each of them articles: a headline of heavy bars, now and then a picture, and rows of gray words. 1 is paper."""
+        n = 4096; roll = np.random.default_rng(121).random(n); e = .55 / g.tex() * (1.45 if g.small else 1.0); on = lambda v, lo, hi, w: S(v, lo - w, lo + w) * (1 - S(v, hi - w, hi + w)); r = lambda *k: roll[sum(np.asarray(x, 'i8') * m for x, m in zip(k, (1, 131, 1777, 7919))) % n]; COL, GUT, ROW = .37, .036, .034
+        col = np.floor(a / COL); x = a - col * COL; inside = (x > GUT / 2) & (x < COL - GUT / 2); x = (x - GUT / 2) / (COL - GUT); high = .52; b = b + r(col, sheet) * high; art = np.floor(b / high); y = (art + 1) * high - b; key = art * 17 + col                    # y: down from the top of the article
+        head = np.where(r(key, sheet, 1) < .45, 2, 1); big = .070; two = head * big + .018; ink = np.zeros(len(a))
+        line = np.floor(y / big); up = y / big - line; end = .55 + .45 * r(key, sheet, line + 3); gap = (x * 3.3 + r(key, line, 5) * 3) % 1; bar = (y < head * big) * on(up, .14, .86, e / big) * (1 - S(x, end - e / COL, end + e / COL)) * on(gap, .09, 1.2, e / COL * 3.3); ink = .97 * bar
+        pic = r(key, sheet, 2) < .36; tall = .17; yy = y - two; is_pic = pic & (yy > 0) & (yy < tall); shape = .5 + .5 * np.sin(x * 5 + 6 * r(key, sheet, 8)) * np.cos(yy * 26 + 6 * r(key, sheet, 9)); ink = np.where(is_pic, .30 + .55 * S(shape, .25, .75), ink); yy = np.where(pic, yy - tall - .012, yy)
+        text = (yy > 0) & (y < high - .03); line = np.floor(yy / ROW); up = yy / ROW - line; many = 3.4 + 2.2 * r(key, line, 11); s = x * many + 5 * r(key, line, 12); s = s + .22 * np.sin(s * 4.1 + 9 * r(key, line, 14)); word = np.floor(s); gap = s - word; last = r(key, line, 13) < .16; row = text * on(up, .24, .72, e / ROW) * on(gap, .11, 1.2, e / COL * many) * (1 - last * S(x, .52, .56)); ink = np.maximum(ink, row * (.52 + .34 * r(word, line, key)))
+        rule = (y > high - .014); ink = np.where(rule, .5, ink); return np.where(inside, 1 - ink, np.where(np.abs(np.where(a - col * COL > COL / 2, a - col * COL - COL, a - col * COL)) < .0045, .55, 1.0))
+    def Edition(g):
+        """Pasted over with last night's paper: torn sheets one over the other, none of them straight, with nothing on them one could read."""
+        k = 1.45 if g.small else 1.0; u, v = g.flank(); face = np.sign(g.P[:, 0]) * 9; rng = np.random.default_rng(123); q = np.stack([u, v * 1.15, face], 1) * k; torn = np.stack([noise(g.P, 7 * k, 3, 125), noise(g.P, 7 * k, 3, 127), np.zeros(len(u))], 1) * .035
+        at = []
+        for side in (-9 * k, 9 * k):
+            here = q[np.abs(q[:, 2] - side) < 1]
+            for i in rng.permutation(len(here))[:4000]:
+                if not at or min(((here[i] - p) ** 2).sum() for p in at) > .50 ** 2: at.append(here[i])
+        at = np.array(at); d, who = g.nearest(q + torn, at); w = who[:, 0]; turn = rng.uniform(-.30, .30, len(at)); turn[rng.random(len(at)) < .16] += 1.4; c, s = np.cos(turn[w]), np.sin(turn[w]); a, b = q[:, 0] - at[w, 0], (q[:, 1] - at[w, 1]) / 1.15; a, b = a * c - b * s, a * s + b * c
+        a = np.where(g.P[:, 0] > 0, -a, a); p = g.news(a + 3.3 * w, b + 1.7 * w, w); gap = d[:, 1] - d[:, 0]; old = rng.uniform(.88, 1, len(at))[w]                                      # (seen from the right the lines run the other way)
+        p = p ** 1.7 * old * (1 - .06 * np.clip(.5 + g.mid, 0, 1)); white = 1 - S(gap, .020, .030); p = np.maximum(p, white * .97); g.ink = .34 * (1 - S(gap, .0, .010)); return np.clip(p, 0, 1)
+    def Drips(g):
+        """A candle has burned down on it: the top is under wax, and from there it has run down in ropes, each with a drop at its end that got no further."""
+        k = 1.7 if g.small else 1.0; u, v = g.flank(); rng = np.random.default_rng(131); step = .03 / k; lo = g.lo[2] - .3; b = ((u - lo) / step).astype(int); n = b.max() + 2
+        top, low = np.full(n, -9.0), np.full(n, 9.0); np.maximum.at(top, b, v); np.minimum.at(low, b, v); have = np.flatnonzero(top > -8); i = np.arange(n); top, low = np.interp(i, have, top[have]), np.interp(i, have, low[have]); w = np.hanning(17 if not g.small else 13); w /= w.sum(); smooth = lambda a: np.convolve(np.pad(a, len(w) // 2, mode='edge'), w, 'valid'); top, low = smooth(top), smooth(low); f = (u - lo) / step; top, low = np.interp(f, i, top), np.interp(f, i, low); tall = np.maximum(top - low, .12)
+        wave = .060 * np.sin(u * 7.3 * k) + .045 * np.sin(u * 13.7 * k + 1.3) + .05 * noise(np.stack([u * 0, u * 0, u], 1), 5 * k, 2, 133); border = top - tall * .23 - wave / k - .02; under = v - border                                                        # above 0: wax
+        side = (g.P[:, 0] > 0).astype(int); far = np.full(len(u), 9.0); m = 0
+        for s in (0, 1):
+            at = g.lo[2] - .1
+            while at < g.hi[2] + .2:
+                m += 1; r = rng.uniform(.018, .040) / k ** .7; long = tall * np.clip(rng.gamma(2.0, .19), .07, .86); sway = .012 * np.sin(v * 9 + m); x = np.abs(u - at - sway); end = border - long; rope = r * (.72 + .28 * S(border - v, 0, .06)) + .030 * np.exp(-np.clip(-under, 0, 1) / .028) / k; drop = np.hypot(x, (v - end) * .72) - r * 1.32; body = np.where(v > end, x - rope, 9.0); far = np.where(side == s, np.minimum(far, np.minimum(body, drop)), far); at += rng.uniform(.075, .24) / k ** .8
+        far = np.minimum(far, -under); wax = 1 - S(far, -.004, .007); g.ink = .46 * (1 - S(far, .002, .040 / k ** .5)) * (1 - wax); round_ = S(-far, .0, .022)                                     # a shadow under the wax, and its edge a little thinner than its middle
+        return np.clip(wax * (.86 + .14 * round_) * (1 - .05 * np.clip(.5 + g.mid, 0, 1)), 0, 1)
+    def Pools(g):
+        """A street at night from above the roofs: a lamp every half a stud, a hard small light in the middle of a round soft one, and under it the wet road with the light drawn out in it."""
+        k = 1.6 if g.small else 1.0; u, v = g.flank(); rng = np.random.default_rng(141); light, core = np.zeros(len(u)), np.zeros(len(u)); grain = .5 * g.fine + .5 * noise(g.P, 30 * k, 2, 143); ripple = noise(np.stack([g.P[:, 0], v * 24, u * 3.2], 1), k, 2, 145)
+        for s in (-1, 1):
+            here = np.sign(g.P[:, 0] + 1e-6) == s; at = g.lo[2] + rng.uniform(.10, .3) / k; i = 0
+            while at < g.hi[2]:
+                near = here & (np.abs(u - at) < .10 / k); i += 1
+                if near.sum() > 40:
+                    h, l = np.percentile(v[near], (92, 8)); c = l + (h - l) * (rng.uniform(.62, .80) if i % 2 else rng.uniform(.38, .58))
+                    for c in ((h - .24 * (h - l), h - .74 * (h - l)) if h - l > .85 / k else (c,)):
+                        r = rng.uniform(.125, .175) / k ** .85; dx, dy = u - at, v - c; d = np.hypot(dx, dy)
+                        one = .60 * np.exp(-(d / r) ** 2 * 1.5) + .30 * np.exp(-(d / (r * .42)) ** 2) + .04 * np.exp(-(d / (r * 2)) ** 2); down = np.clip(-dy / r, 0, 9); wet = .74 * np.exp(-(dx / (r * (.26 + .07 * down))) ** 2) * np.exp(-((down - 1.9) / 1.25) ** 2) * S(ripple, -.12, .30)
+                        light = np.where(here, 1 - (1 - light) * (1 - np.clip(np.maximum(one, wet), 0, 1)), light); core = np.where(here, np.maximum(core, 1 - S(d, .026 / k ** .6, .040 / k ** .6)), core)
+                at += rng.uniform(.38, .52) / k
+        d, _ = g.nearest(g.P, g.P[g.spots(int(len(g.P) / g.tex() ** 2 * 9 * k * k), .10 / k, 147)]); d = d[:, 0] * k ** .6; far = .62 * (1 - S(d, .007, .017)) + .13 * np.exp(-(d / .034) ** 2); light = np.maximum(light, far * (1 - light))                    # lit windows a long way off
+        g.ink = .30 * (1 - S(light, .02, .30)); return np.clip(np.maximum((np.clip(light, 0, 1) * .93) ** 2.3 * (1 + .25 * grain), core), 0, 1)
+
     # ── a pattern, the wear and what stays as it is, in one picture with alpha ──
     def coat(g, name):
         g.ink = 0
         if name == 'Gold': return g.gold()
         if name == 'Gilt': return g.gilt()
-        p = getattr(g, name)(); s, w, m = g.shade ** 2.2, g.bare, g.metal ** 2.2; ink = g.ink * (1 - w)
+        p = getattr(g, name)(); s, w, m = (g.calm if name in NIGHT else g.shade) ** 2.2, g.bare, g.metal ** 2.2; ink = g.ink * (1 - w)
         A = p * s * (1 - w) * (1 - ink) + w * m; B = (1 - p) * s * (1 - w) * (1 - ink); a = 1 - B; rgb = np.where(a > .004, A / np.maximum(a, .004), 1.0)[:, None].repeat(3, 1)
         rgb = np.maximum(rgb, .28 * (1 - S(a, .10, .35))[:, None])                                         # nearly clear texels: light enough to leave no dark line when the picture is drawn small
         own = g.stays(1.25) ** 2.2; k = g.never[:, None]; f = 1 - (1 - a) * (1 - g.never); rgb = (rgb * (a * (1 - g.never))[:, None] + own * k) / np.maximum(f, .004)[:, None]
@@ -248,20 +359,36 @@ def normal(pic, size, steps=50):
     a = np.asarray(Image.open(io.BytesIO(pic)).convert('RGB').resize((size, size), Image.BOX), 'f4') / 127.5 - 1; a /= np.linalg.norm(a, axis=2)[..., None] + 1e-6; q = 127 / (steps // 2 - 1)
     a = np.round(a * 127 / q) * q; return Image.fromarray(np.clip(np.round(a + 127.5 - .01), 0, 255).astype('u1'), 'RGB')
 
-def make(name, size=None, out=None, patterns=PATTERNS):
+def night(name, out=None, patterns=NIGHT, sharp=('Edition',)):
+    """The six at half the size of the others, or the file would be three. Only what is printed small keeps all its texels on a long gun."""
+    out = out or os.path.join(HERE, 'out_night'); big = [] if name in SMALL else [p for p in patterns if p in sharp]
+    make(name, 512, out, [p for p in patterns if p not in big])
+    if big: make(name, 1024, out, big, bumps=False)
+
+def thin(im, n):
+    """A coat with so many pairs of gray and alpha and no more: two thirds of the file, and nobody sees it. (What is red or brass on a gun keeps its color.)"""
+    a = np.asarray(im); q = np.asarray(Image.fromarray(a[..., (0, 3, 2)]).quantize(n, method=Image.Quantize.MEDIANCUT, kmeans=3, dither=Image.Dither.NONE).convert('RGB')); gray = (np.ptp(a[..., :3], axis=2) < 3)[..., None]
+    return Image.fromarray(np.where(gray, np.stack([q[..., 0]] * 3 + [q[..., 1]], 2), a), 'RGBA')
+def glow(im, n=44, m=18):
+    """The same for light on a dark ground. There the eye sees every step of the little there is, and rings round a lamp: so the steps are even to the eye."""
+    a = np.asarray(im) / 255; step = lambda v, k: np.round(v * k) / k; return Image.fromarray(np.round(np.concatenate([step(a[..., :3], m), step(a[..., 3:] ** (1 / 2.2), n) ** 2.2], 2) * 255).astype('u1'), 'RGBA')
+
+def make(name, size=None, out=None, patterns=PATTERNS, bumps=True):
     t = time.time(); size = size or (512 if name in SMALL else 1024); out = os.path.join(out or os.path.join(HERE, 'out'), name); os.makedirs(out, exist_ok=True); g = Gun(name, size); t1 = time.time() - t; sizes = {}
     for p in patterns:
-        im = g.picture(g.coat(p), {'Gold': 64, 'Gilt': 256}.get(p, 34))
+        im = g.picture(g.coat(p), STEPS.get(p, 34))
         if p == 'Gilt': im = few(im, g.stays(1.1)[g.never > .5]); b = io.BytesIO(); g.picture(g.bumps / 2 + .5, 256).save(b, 'PNG'); save(normal(b.getvalue(), 512, 30), out + '/Gilt_normal.png')          # (the bumps as they are after the polishing)
+        if p in NIGHT: im = glow(im) if p == 'Pools' else thin(im, 56 if size < 1024 else 44)
         if p == 'Gold': im = im.resize((512, 512), Image.BOX) if size > 512 else im
         if p in ('Solid', 'Gold'): im = im.convert('RGB')                                              # all of it is the first color
         save(im, f'{out}/{p}.png'); sizes[p] = os.path.getsize(f'{out}/{p}.png') // 1000
-    save(normal(g.pic['normal'], size), out + '/normal.png'); save(g.picture(g.rough(), 32).resize((256, 256), Image.BOX), out + '/rough.png')
-    for p in ('normal', 'rough'): sizes[p] = os.path.getsize(f'{out}/{p}.png') // 1000
+    if bumps: save(normal(g.pic['normal'], size, 26 if patterns[0] in NIGHT else 50), out + '/normal.png'); save(g.picture(g.rough(), 20 if patterns[0] in NIGHT else 32).resize((256, 256), Image.BOX), out + '/rough.png')
+    for p in ('normal', 'rough') if bumps else (): sizes[p] = os.path.getsize(f'{out}/{p}.png') // 1000
     print(f'{name} {size}: {t1:.0f} s + {time.time() - t - t1:.0f} s, drawn twice {g.twice}, heads {getattr(g, "stamps", 0)}, bare {g.bare.mean():.3f}, never {g.never.mean():.3f}, KB {sizes} = {sum(sizes.values())}', flush=True); return g
 
 if __name__ == '__main__':
     opt = dict(a.split('=', 1) for a in sys.argv[2:]); who = guns.ids() if sys.argv[1] in ('all', 'bench') else sys.argv[1].split(',')
     for n in who:
         if sys.argv[1] == 'bench' and n in NOT_ON_THE_BENCH: continue
+        if 'set' in opt: night(n, opt.get('out'), opt['only'].split(',') if 'only' in opt else NIGHT); continue
         make(n, int(opt['size']) if 'size' in opt else None, opt.get('out') or os.path.join(HERE, 'out_more' if n in NOT_ON_THE_BENCH else 'out'), opt['only'].split(',') if 'only' in opt else PATTERNS)

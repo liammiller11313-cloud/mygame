@@ -1040,7 +1040,7 @@ def name_checks():
 # The POWER ON hold and prompt, each with the condition in front of it (tight() text).
 SURVIVOR_GUARDS = (
     (
-        'Rescue = "Rescue", Resupply = "Resupply", Give = "Give", PowerOn = "PowerOn"})',
+        'Rescue = "Rescue", Resupply = "Resupply", Give = "Give", PowerOn = "PowerOn", Work = "Work"})',
         "INTERACT no longer has PowerOn beside Classic's kinds",
     ),
     (
@@ -1056,10 +1056,11 @@ SURVIVOR_GUARDS = (
     (
         "local subject = targetPlayer and targetPlayer.Name or target.Name if kind == INTERACT.PowerOn then "
         "subject = tostring(Workspace:GetAttribute(Attributes.Game.CampaignMastLabel) or subject) "
-        "elseif kind == INTERACT.Pour then subject = CampaignConfig.Copy.PromptCan end "
+        "elseif kind == INTERACT.Pour then subject = CampaignConfig.Copy.PromptCan "
+        "elseif work then subject = WorkHolds.subjectOf(work, target) end "
         "Remotes.Event.InteractPromptChanged:FireClient(player, {visible = true, verb = verb, subject = subject, "
         "duration = record.interaction.duration, player = targetPlayer, elapsed = elapsed})",
-        "_beginInteract's hold reply no longer names Classic's subject outside POWER ON and Campaign's fuel",
+        "_beginInteract's hold reply no longer names Classic's subject outside POWER ON, Campaign's fuel and Round/WorkHolds",
     ),
     (
         'elseif kind == INTERACT.PowerOn then local campaign = Registry.find("CampaignService") if campaign and '

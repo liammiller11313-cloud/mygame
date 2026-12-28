@@ -52,6 +52,16 @@
 	back and only the instances this service created are destroyed. Nothing the
 	user placed is ever destroyed.
 
+	── THE MORNING ─────────────────────────────────────────────────────────────
+	The round opens with "15 minutes until the lights come back on". A Classic round that is won
+	(ClassicConfig.Morning) keeps that word: the night it ended in goes gray and then golden behind
+	the results, over seven seconds, and stays so until the lobby, when the place gets its own light
+	back. Any other end goes back to it at once, as ever.
+
+	It starts from the look the round ended with, `target`, and not from a keyframe, so there is
+	nothing to jump. In the last seconds before the bell the sky has begun to pale already, by a tenth
+	and no more: the red pillar and the searchlight of the finale need the dark.
+
 	── DEGRADING ───────────────────────────────────────────────────────────────
 	With no RoundService registered — a developer loading the place alone, or a
 	bootstrap that has not been taught about it yet — the whole thing holds
@@ -72,9 +82,11 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local CampaignConfig = require(Shared.Config.CampaignConfig)
+local ClassicConfig = require(Shared.Config.ClassicConfig)
 local DirectorConfig = require(Shared.Config.DirectorConfig)
 local Enums = require(Shared.Enums)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
+local MapConfig = require(Shared.Config.MapConfig)
 local ModifierConfig = require(Shared.Config.ModifierConfig)
 local Registry = require(Shared.Util.Registry)
 local Trove = require(Shared.Util.Trove)
@@ -500,6 +512,57 @@ local KEYFRAMES = {
 	},
 }
 
+--[[ Where the morning goes: through GRAY, which is the light before there is a sun, to DAWN, low and warm.
+     Only what of a look they change; the clock counts on past midnight (30 is six in the morning),
+     so the sky turns forwards. ]]
+local GRAY = {
+	clock = 28.6,
+	brightness = 1.35,
+	exposure = 0.32,
+	ambient = Color3.fromRGB(58, 62, 68),
+	outdoor = Color3.fromRGB(104, 112, 122),
+	fogColor = Color3.fromRGB(96, 104, 114),
+	fogStart = 90,
+	fogEnd = 900,
+	density = 0.30,
+	haze = 1.7,
+	glare = 0.10,
+	atmColor = Color3.fromRGB(112, 120, 130),
+	tint = Color3.fromRGB(238, 243, 248),
+	contrast = 0.08,
+	saturation = -0.14,
+	envDiffuse = 0.5,
+	envSpecular = 0.5,
+}
+local DAWN = {
+	clock = 30.1,
+	brightness = 2.1,
+	exposure = 0.22,
+	ambient = Color3.fromRGB(66, 60, 58),
+	outdoor = Color3.fromRGB(150, 140, 130),
+	fogColor = Color3.fromRGB(176, 146, 118),
+	fogStart = 170,
+	fogEnd = 1400,
+	density = 0.22,
+	haze = 1.4,
+	glare = 0.45,
+	atmColor = Color3.fromRGB(186, 152, 120),
+	tint = Color3.fromRGB(255, 246, 232),
+	contrast = 0.03,
+	saturation = -0.02,
+	envDiffuse = 0.6,
+	envSpecular = 0.6,
+}
+
+-- How long before the bell the sky begins to pale, and how far it gets by then.
+local PALE_SECONDS = 12
+local PALE = 0.1
+-- Under a roof there is no sky to see: the light in the rooms comes up by this much of it, and the sun stays where it is.
+local ROOFED = 0.5
+-- FL_DebugTest "Morning": how long it stays when a round is still running, and how long it takes to go again.
+local TRIAL_HOLD = 8
+local TRIAL_BACK = 3
+
 --[[ Multiplies a colour's channels, clamped. Used by the visibility bias, which
      brightens the ambient terms without shifting their hue. ]]
 local function scaleColor(color: Color3, factor: number): Color3
@@ -560,6 +623,7 @@ local MODE = table.freeze({
 	Idle = "Idle", -- no round yet: hold the opening keyframe
 	Round = "Round", -- driving from round progress
 	Static = "Static", -- no RoundService at all: hold the dark preset
+	Morning = "Morning", -- a Classic round was won: it gets light, until the lobby
 	Restored = "Restored", -- round over, the user's own lighting is back
 })
 
@@ -627,6 +691,12 @@ local target = {
 	atmColor = Color3.new(),
 	tint = Color3.new(),
 }
+
+--[[ The look a won round ended with, how long the morning has been coming, and how long ago one was asked
+     for in a round that runs (FL_DebugTest), -1 when none was. ]]
+local nightLook: { [string]: any } = {}
+local morningFor = 0
+local trialFor = -1
 
 -- Last value actually written, per property. See writeNumber.
 local applied: { [string]: any } = {}
@@ -800,6 +870,9 @@ function AtmosphereService:_restore()
 	weatherWanted = nil
 	weatherActive = nil
 	weatherBlend = 0
+	morningFor = 0
+	trialFor = -1
+	table.clear(nightLook)
 	mode = MODE.Restored
 end
 
@@ -909,6 +982,38 @@ local function resolve()
 	resolved = true
 end
 
+local function mixed(a: any, b: any, alpha: number): any
+	return if typeof(a) == "number" then lerp(a, b, alpha) else a:Lerp(b, alpha)
+end
+
+--[[ `target`, that much of the way from `from` to the morning. Bent through the gray one rather than
+     stopping at it: a sky that pauses half way reads as finished. ]]
+local function towardMorning(from: { [string]: any }, share: number)
+	local roofed = not AtmosphereService:hasSky()
+	local alpha = smooth(math.clamp(share, 0, 1)) * (if roofed then ROOFED else 1)
+	for key, night in from do
+		if key ~= "clock" or not roofed then
+			(target :: any)[key] = mixed(
+				mixed(night, (GRAY :: any)[key], alpha),
+				mixed((GRAY :: any)[key], (DAWN :: any)[key], alpha),
+				alpha
+			)
+		end
+	end
+	target.fogEnd = math.max(target.fogEnd, MIN_FOG_END)
+	resolved = true
+end
+
+--[[ The first of the light, in the last seconds before the bell of a Classic round. Two colors and no more, so
+     that whatever burns in the dark there still has it. ]]
+local function pale(left: number)
+	if left < PALE_SECONDS and ClassicConfig.isOn("Morning") then
+		local share = PALE * smooth(1 - math.clamp(left / PALE_SECONDS, 0, 1))
+		target.outdoor = target.outdoor:Lerp(DAWN.outdoor, share)
+		target.atmColor = target.atmColor:Lerp(DAWN.atmColor, share)
+	end
+end
+
 --[[ Writes the resolved look, plus whatever the current flash is worth. The
      flash is added on top of `target` rather than stored anywhere, which is what
      lets a pulse end by writing the correctly interpolated value back instead of
@@ -939,7 +1044,7 @@ local function commit(flash: number, gutter: number, breath: number)
 
 	--[[ Quantised, not epsilon-gated: see CLOCK_QUANTUM. Rounded rather than
 	     floored so the ramp cannot drift behind its own schedule. ]]
-	local clock = math.floor(target.clock / CLOCK_QUANTUM + 0.5) * CLOCK_QUANTUM
+	local clock = math.floor(target.clock % 24 / CLOCK_QUANTUM + 0.5) * CLOCK_QUANTUM
 	writeNumber(Lighting, "ClockTime", clock, "clock")
 	writeNumber(Lighting, "Brightness", (target.brightness + flash * FLASH_TO_LIGHT) * dim, "brightness")
 	writeNumber(Lighting, "ExposureCompensation", target.exposure, "exposure")
@@ -1141,6 +1246,31 @@ function AtmosphereService:getProgress(): number
 	return progress
 end
 
+-- Whether the map that is loaded has a sky over it.
+function AtmosphereService:hasSky(): boolean
+	local id = Workspace:GetAttribute(Attributes.Game.CurrentMap)
+	local map = if typeof(id) == "string" and id ~= "" then MapConfig.get(id) else nil
+	return map == nil or map.indoors ~= true
+end
+
+--[[ FL_DebugTest "Morning": it gets light now, stays so for a moment and goes back to where the round is. A round
+     that ends meanwhile ends as it always does. ]]
+function AtmosphereService:test(_key: string, _argument: string?): (string, string)
+	if not ClassicConfig.isOn("Morning") then
+		return "refused", "it only gets light in Classic, and only while ClassicConfig.Morning is on"
+	end
+	if mode ~= MODE.Round then
+		return "refused", "no round is running; start one, and the sky shows it"
+	end
+	trialFor = 0
+	return "done",
+		string.format(
+			"it gets light over %d seconds, stays for %d and gets dark again",
+			ClassicConfig.Morning.Seconds,
+			TRIAL_HOLD
+		)
+end
+
 function AtmosphereService:getWeather(): string?
 	return weatherActive
 end
@@ -1226,8 +1356,18 @@ local function detectBoss(): boolean
 	return false
 end
 
-function AtmosphereService:_step(now: number)
+--[[ One tick of the morning. Nothing else moves the light then: no weather, no boss, no lightning. A flash or
+     a failing light that was on as the round ended runs out by itself. ]]
+function AtmosphereService:_stepMorning(now: number, passed: number)
+	self:_ensureInstances()
+	morningFor += passed
+	towardMorning(nightLook, morningFor / math.max(ClassicConfig.Morning.Seconds, 0.1))
+	commit(flashAmount(now), gutterAmount(now), breathAmount(now))
+end
+
+function AtmosphereService:_step(now: number, passed: number?)
 	local round = Registry.find("RoundService")
+	local left = math.huge
 	if round then
 		if isRoundRunning(round) then
 			local elapsed = typeof(round.getElapsed) == "function" and round:getElapsed() or 0
@@ -1247,6 +1387,26 @@ function AtmosphereService:_step(now: number)
 				end
 			end
 			self:setPhaseFromRound(elapsed, total)
+			left = total - elapsed
+		elseif mode == MODE.Morning then
+			-- Until the lobby, whoever is still here. Nobody has to be: the round goes there by itself.
+			if round:getState() ~= Enums.RoundState.Victory then
+				self:_restore()
+				return
+			end
+			self:_stepMorning(now, passed or TICK_INTERVAL)
+			return
+		elseif
+			mode == MODE.Round
+			and resolved
+			and ClassicConfig.isOn("Morning")
+			and round:getState() == Enums.RoundState.Victory
+		then
+			mode = MODE.Morning
+			morningFor = 0
+			nightLook = table.clone(target) :: any
+			self:_stepMorning(now, 0)
+			return
 		elseif mode == MODE.Round then
 			-- The round is over. Hand the place back exactly as we found it and
 			-- stop writing; the next round starts the whole arc again at dusk.
@@ -1326,6 +1486,18 @@ function AtmosphereService:_step(now: number)
 	end
 
 	resolve()
+	pale(left)
+	if trialFor >= 0 then
+		trialFor += passed or TICK_INTERVAL
+		local coming = math.max(ClassicConfig.Morning.Seconds, 0.1)
+		towardMorning(
+			table.clone(target) :: any,
+			math.min(trialFor / coming, (coming + TRIAL_HOLD + TRIAL_BACK - trialFor) / TRIAL_BACK)
+		)
+		if trialFor >= coming + TRIAL_HOLD + TRIAL_BACK then
+			trialFor = -1
+		end
+	end
 	commit(flashAmount(now), gutterAmount(now), breathAmount(now))
 end
 
@@ -1396,8 +1568,9 @@ function AtmosphereService:start()
 		if accumulator < TICK_INTERVAL then
 			return
 		end
+		local passed = accumulator
 		accumulator = 0
-		self:_step(now)
+		self:_step(now, passed)
 	end)
 end
 

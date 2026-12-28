@@ -186,6 +186,8 @@ local lastRoundWon: { [Player]: boolean } = setmetatable({}, { __mode = "k" }) :
 local active = false -- a versus match is being managed
 local wanted = false -- startVersus was asked for and is waiting on players
 local half = 0 -- 0 before the first half, then 1 or 2
+-- The side that won the last match that was played to its end, nil for a draw. See wonLastMatch.
+local matchWinner: string? = nil
 local converted = false -- the running round has had its infected side taken out
 local halfStartedAt = 0 -- absolute server time this half's round opened
 local scores: { [string]: number } = { [SIDE_A] = 0, [SIDE_B] = 0 }
@@ -1568,6 +1570,14 @@ function VersusService:wonLastRound(player: Player): boolean?
 	return lastRoundWon[player]
 end
 
+--[[ Whether this player's side won the match that has just ended, both halves of it. Not for a draw, and not for
+     somebody without a side. For the history (Economy/RoundBook), which knows a match as one round; the payouts are
+     for each half, and ask wonLastRound. Written in the same handler as that, so the same order holds. ]]
+function VersusService:wonLastMatch(player: Player): boolean
+	local slot = slots[player]
+	return slot ~= nil and matchWinner ~= nil and slot.side == matchWinner
+end
+
 function VersusService:getScores(): { [string]: number }
 	return { [SIDE_A] = scores[SIDE_A] or 0, [SIDE_B] = scores[SIDE_B] or 0 }
 end
@@ -1785,6 +1795,7 @@ function VersusService:_onRoundEnded(outcome: string)
 		     every Classic round after a match paid, levelled and ranked players
 		     on whether they had won that old half. ]]
 		table.clear(lastRoundWon)
+		matchWinner = nil
 		if active and half > 0 then
 			-- That match is over: the next one starts at half 1, level.
 			half = 0
@@ -1814,6 +1825,7 @@ function VersusService:_onRoundEnded(outcome: string)
 			winner = SIDE_B
 		end
 
+		matchWinner = winner
 		self:_announceMatch(final, winner)
 
 		-- A fresh match on the same server, sides kept, halves and scores reset.

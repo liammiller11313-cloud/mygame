@@ -885,6 +885,9 @@ function RequisitionController:start()
 		(followOut).
 	]]
 	local out = false
+	local function isTheirInfected(): boolean
+		return player:GetAttribute(PA.VersusRole) == Enums.Team.Infected
+	end
 	local function openForHold()
 		if not holding() or state.open then
 			return
@@ -897,6 +900,10 @@ function RequisitionController:start()
 		local spectating = Enums.SurvivorState.Spectating
 		if menuIsOpen() and Attributes.get(player, PA.State, spectating) == spectating then
 			out = true
+			return
+		end
+		-- The other side of a Versus round buys nothing here, and has an infected to pick under this.
+		if isTheirInfected() then
 			return
 		end
 		-- What the round is comes before what to buy for it, the first time (UI/BriefController).
@@ -951,6 +958,9 @@ function RequisitionController:start()
 	local function followOut()
 		if player:GetAttribute(PA.LeftMatch) == true then
 			out = true
+			self:close()
+		elseif state.autoOpened and isTheirInfected() then
+			-- Their side is said a moment after the gate goes up.
 			self:close()
 		elseif out and Attributes.get(player, PA.State, "Spectating") ~= "Spectating" then
 			out = false

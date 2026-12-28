@@ -156,6 +156,8 @@ local CONTROLLERS = {
 	"UI/CrosshairController",
 	"UI/HitmarkerController",
 	"UI/PromptController",
+	-- Classic's boards on this screen: how many there are, and the opening ahead they would fit.
+	"UI/BoardsController",
 	"UI/SubtitleController",
 	"UI/OverlayController",
 	--[[ The helicopter cutscene. After the overlay, whose cinematic switch it
@@ -176,9 +178,13 @@ local CONTROLLERS = {
 	     keep off: the two share one ring. ]]
 	"UI/CalloutController",
 	"UI/InfectedController",
+	-- The body a zombie player has: its health, its attack, and what goes off the glass for it.
+	"UI/PlayedInfected",
 	-- One player's fright at the owner's Bacteria Monster. Asks the menu and the films whether this is a moment for it.
 	"Effects/BossScare",
 	"UI/MapVoteController",
+	-- After it, for its page to be drawn over that one's.
+	"UI/DifficultyPage",
 	-- After the HUD, because it lays itself out around where the hotbar already is.
 	"UI/TouchController",
 	--[[ Order does not matter to it: it reads AudioConfig and asks Roblox, and
@@ -210,6 +216,9 @@ local CONTROLLERS = {
 	--[[ Before ShopController, which reads it to draw the PASSES tab. Holds no
 	     profile state: Robux ownership is Roblox's record, not ours. ]]
 	"UI/PassController",
+	--[[ THE STREET, while a season is on. Before CodesController, whose panel is opened from it and has to be
+	     drawn in front of it: two screens on one layer lie in the order they were made in. ]]
+	"UI/SeasonController",
 	--[[ Its own panel off the menu's nav row. Decides nothing — CodeService owns
 	     the window and the one-per-account rule. ]]
 	"UI/CodesController",
@@ -237,6 +246,9 @@ local CONTROLLERS = {
 	"Effects/AbilityEffects",
 	"UI/ShopController",
 	"UI/LoadoutController",
+	--[[ Everything somebody owns, in one place, with the editor above as its first page: after it, and after
+	     every mirror it asks. The menu's row leads there, and hears from it that something is new. ]]
+	"UI/InventoryController",
 	-- And the workbench, on their layer. Not over a round, but there too when somebody sits down at one.
 	"UI/GunsmithController",
 	--[[ A panel like those two, and reachable from the pause menu the same way
@@ -249,6 +261,8 @@ local CONTROLLERS = {
 	--[[ Beside the career panel it borrows its whole vocabulary from: the tag on
 	     a leaderboard row IS a pass callsign, drawn in a pass accent. ]]
 	"UI/LeaderboardController",
+	-- WHO IS HERE, in the place of Roblox's own list. It asks PlayController about the party when it is looked at.
+	"UI/PlayerListController",
 	-- The PLAY flow: quick play, private lobbies, and the server browser. Loaded
 	-- with the other panels and before the menu that opens it.
 	"UI/PlayController",
@@ -284,6 +298,8 @@ local CONTROLLERS = {
 	"UI/CampaignController",
 	-- A tip at the moment it matters. After everything it asks: the weapon, the prompt, the strip.
 	"UI/LessonController",
+	-- BADGE EARNED, in the same place and never together with a tip, or over the menu.
+	"UI/BadgeCard",
 	-- What a round is, once, at the ready gate. RequisitionController asks it before it opens.
 	"UI/BriefController",
 	--[[ The bar over a deployed turret, and the trigger while you are sitting in
@@ -317,6 +333,9 @@ local CONTROLLERS = {
 	--[[ Wally shows somebody new around the menu and the shop. Last of all the screens, and that
 	     one is need: it shares a layer with the shop, and what is built later is in front. ]]
 	"UI/TourController",
+	--[[ HOW WAS THAT ROUND? and TELL SPACECASE201. After the tour, which has the menu first. ]]
+	"UI/FeedbackController",
+	"UI/FeedbackPage",
 }
 
 -- How long to wait for a controller module to replicate before giving up on it.

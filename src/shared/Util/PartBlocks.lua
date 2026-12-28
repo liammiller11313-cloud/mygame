@@ -47,6 +47,21 @@ local YELLOW = look(248, 204, 52, SMOOTH)
 local BEAK = look(232, 118, 32, SMOOTH)
 local RED = look(182, 44, 36, SMOOTH)
 local FLAME = look(255, 156, 44, NEON)
+-- And for the eight of THE LONG NIGHT.
+local PAPER = look(232, 220, 190, SMOOTH)
+local INK = look(40, 30, 26, SMOOTH)
+local MATCH = look(206, 172, 118, Enum.Material.Wood)
+local WAX = look(238, 226, 196, SMOOTH)
+local TIN = look(138, 142, 146, METAL)
+local CASE = look(62, 58, 60, PLASTIC)
+local ORANGE = look(226, 118, 42, SMOOTH)
+local OLD_BRASS = look(150, 112, 56, METAL)
+local GRAY = look(134, 138, 142, PLASTIC)
+local SCREEN = look(150, 200, 232, NEON)
+local IRON = look(58, 70, 72, METAL)
+local LAMPLIGHT = look(255, 214, 138, NEON)
+local STONE = look(108, 106, 104, Enum.Material.Concrete)
+local CAP = look(62, 88, 138, Enum.Material.Fabric)
 
 -- ── the blocks ──────────────────────────────────────────────────────────────
 
@@ -55,7 +70,7 @@ type Pen = {
 	-- A round bar along one axis: its radius, how long it is, and where its middle is.
 	rod: (Look, string, number, number, number, number, number) -> Part,
 	ball: (Look, number, number, number, number) -> Part,
-	point: (string, number, number, number) -> (),
+	point: (string, number, number, number) -> Attachment?,
 }
 
 -- A cylinder lies along its own X.
@@ -107,7 +122,9 @@ local function pen(model: Model, turned: CFrame): Pen
 				mark.Name = name
 				mark.CFrame = on.CFrame:ToObjectSpace(turned * CFrame.new(x, y, z))
 				mark.Parent = on
+				return mark
 			end
+			return nil
 		end,
 	}
 end
@@ -145,18 +162,35 @@ local function cord(p: Pen, down: number)
 	p.rod(BRIGHT, "z", 0.022, 0.012, 0, -down, 0)
 end
 
+--[[ What of it glows, on a gun: how wide the shine round it is (none at 0) and in what color. The light bulb
+     says neither and has the ones of GunParts. ]]
+local function shine(p: Pen, x: number, y: number, z: number, wide: number, color: Color3)
+	local mark = p.point(SmithPieces.Glow, x, y, z)
+	if mark then
+		mark:SetAttribute(SmithPieces.Wide, wide)
+		mark:SetAttribute(SmithPieces.Tone, color)
+	end
+end
+
 --[[ A little walrus whose head is up, seen from -Z. `hide` is what he is made of, and the tusks stay as
-     they are. The first part is his body, which is the weight on the cord. ]]
-local function wally(p: Pen, hide: Look, snout: Look)
+     they are. The first part is his body, which is the weight on the cord. One that is asleep has his eyes
+     shut and lies on his tail. ]]
+local function wally(p: Pen, hide: Look, snout: Look, asleep: boolean?)
 	p.ball(hide, 0.095, 0, -0.29, 0)
 	p.ball(hide, 0.075, 0, -0.18, -0.02)
 	for _, side in { -1, 1 } do
 		p.ball(snout, 0.034, side * 0.026, -0.196, -0.085)
 		p.box(TUSK, side * 0.028, -0.245, -0.098, 0.017, 0.07, 0.017)
-		p.ball(EYE, 0.012, side * 0.034, -0.155, -0.082)
+		if asleep then
+			p.box(EYE, side * 0.037, -0.161, -0.089, 0.032, 0.009, 0.012, CFrame.Angles(0, 0, side * -0.3))
+		else
+			p.ball(EYE, 0.012, side * 0.034, -0.155, -0.082)
+		end
 		p.box(hide, side * 0.1, -0.3, -0.03, 0.07, 0.025, 0.06, CFrame.Angles(0, 0, side * 0.5))
 	end
-	p.box(hide, 0, -0.365, 0.05, 0.12, 0.025, 0.08)
+	if not asleep then
+		p.box(hide, 0, -0.365, 0.05, 0.12, 0.025, 0.08)
+	end
 	cord(p, 0.11)
 end
 
@@ -380,6 +414,129 @@ local DRAWN: { [string]: (Pen) -> () } = {
 		p.rod(BLACK, "y", 0.025, 0.03, 0, -0.14, 0)
 		cord(p, 0.12)
 		p.point(SmithPieces.Glow, 0, -0.31, 0)
+	end,
+
+	-- ── charms of THE LONG NIGHT ──
+	-- They are no wider and hang no lower than the ones above: a gun has that much room beside it and no more.
+	GC_Matchbox = function(p)
+		-- The sleeve, with a strip to strike on down both its sides, and what it says on the front.
+		p.box(RED, 0, -0.29, 0, 0.15, 0.2, 0.07)
+		p.box(INK, 0, -0.29, 0, 0.156, 0.186, 0.046)
+		p.box(PAPER, 0, -0.29, 0, 0.118, 0.15, 0.076)
+		p.rod(ORANGE, "z", 0.036, 0.082, 0, -0.275, 0)
+		p.box(RED, 0, -0.337, 0, 0.09, 0.014, 0.082)
+		-- The tray a little out of it, and two that are left.
+		p.box(PAPER, 0, -0.18, 0, 0.132, 0.05, 0.054)
+		for _, side in { -1, 1 } do
+			p.box(MATCH, side * 0.036, -0.145, -0.01, 0.013, 0.06, 0.013, CFrame.Angles(0, 0, side * -0.12))
+			p.ball(RED, 0.015, side * 0.04, -0.112, -0.01)
+		end
+		cord(p, 0.13)
+	end,
+	GC_Candle = function(p)
+		p.rod(WAX, "y", 0.054, 0.13, 0, -0.32, 0)
+		-- What has run down it, and the tin it stands in.
+		p.box(WAX, -0.045, -0.3, -0.03, 0.022, 0.1, 0.022)
+		p.box(WAX, 0.02, -0.29, -0.052, 0.02, 0.07, 0.018)
+		p.rod(TIN, "y", 0.112, 0.02, 0, -0.395, 0)
+		p.rod(TIN, "y", 0.122, 0.01, 0, -0.38, 0)
+		p.rod(INK, "y", 0.006, 0.03, 0, -0.245, 0)
+		p.ball(LAMPLIGHT, 0.022, 0, -0.22, 0)
+		p.box(FLAME, 0, -0.206, 0, 0.028, 0.028, 0.028, CFrame.Angles(0.6, 0, math.rad(45)))
+		-- It hangs from two wires, one to either side of the flame.
+		for _, side in { -1, 1 } do
+			p.box(TIN, side * 0.057, -0.24, 0, 0.009, 0.303, 0.009, CFrame.Angles(0, 0, side * 0.385))
+		end
+		cord(p, 0.1)
+		shine(p, 0, -0.212, 0, 0.085, FLAME.color)
+	end,
+	GC_Cassette = function(p)
+		p.box(CASE, 0, -0.26, 0, 0.25, 0.165, 0.042)
+		p.box(PAPER, 0, -0.248, 0, 0.216, 0.112, 0.048)
+		p.box(ORANGE, 0, -0.206, 0, 0.217, 0.02, 0.053)
+		p.box(INK, 0, -0.256, 0, 0.142, 0.05, 0.054)
+		for _, side in { -1, 1 } do
+			p.rod(WHITE, "z", 0.021, 0.06, side * 0.046, -0.256, 0)
+			p.box(INK, side * 0.046, -0.256, 0, 0.012, 0.012, 0.066, CFrame.Angles(0, 0, side * 0.5))
+		end
+		p.box(CASE, 0, -0.327, 0, 0.16, 0.03, 0.054)
+		cord(p, 0.17)
+	end,
+	GC_LittleFlashlight = function(p)
+		p.rod(YELLOW, "y", 0.045, 0.15, 0, -0.225, 0)
+		p.rod(RUBBER, "y", 0.04, 0.03, 0, -0.14, 0)
+		p.rod(RUBBER, "y", 0.049, 0.014, 0, -0.18, 0)
+		p.rod(RUBBER, "y", 0.049, 0.014, 0, -0.27, 0)
+		p.box(RED, 0, -0.222, -0.046, 0.022, 0.034, 0.016)
+		-- The head, wider and wider, and what shines out of the end of it.
+		p.rod(RUBBER, "y", 0.058, 0.032, 0, -0.312, 0)
+		p.rod(RUBBER, "y", 0.076, 0.04, 0, -0.346, 0)
+		p.rod(LAMPLIGHT, "y", 0.067, 0.024, 0, -0.374, 0)
+		cord(p, 0.12)
+		shine(p, 0, -0.388, 0, 0.12, LAMPLIGHT.color)
+	end,
+	GC_OldKey = function(p)
+		-- The bow, and the hole in it.
+		p.rod(OLD_BRASS, "z", 0.062, 0.026, 0, -0.165, 0)
+		p.rod(HOLE, "z", 0.034, 0.03, 0, -0.165, 0)
+		p.rod(OLD_BRASS, "y", 0.014, 0.19, 0, -0.31, 0)
+		p.rod(OLD_BRASS, "y", 0.022, 0.018, 0, -0.234, 0)
+		p.box(OLD_BRASS, -0.034, -0.392, 0, 0.056, 0.024, 0.018)
+		p.box(OLD_BRASS, -0.028, -0.352, 0, 0.044, 0.024, 0.018)
+		-- Which lamp of the street it is for: a 3 and a 0, in ink, on the front of a paper tag. (Seen from -Z the
+		-- left is at +X.)
+		local turn = CFrame.Angles(0, 0, 0.12)
+		local tag = CFrame.new(0.07, -0.29, -0.026) * turn
+		local function cut(what: Look, x: number, y: number, wide: number, high: number, up: number)
+			-- (Its back is inside the tag, so that nothing is written on the other side.)
+			local at = tag * Vector3.new(x, y, -0.002 - up / 2)
+			p.box(what, at.X, at.Y, at.Z, wide, high, 0.006 + up, turn)
+		end
+		p.box(PAPER, 0.07, -0.29, -0.026, 0.118, 0.084, 0.01, turn)
+		cut(INK, 0.026, 0, 0.038, 0.056, 0.003)
+		cut(PAPER, 0.033, 0.0125, 0.026, 0.011, 0.006)
+		cut(PAPER, 0.033, -0.0125, 0.026, 0.011, 0.006)
+		cut(INK, -0.026, 0, 0.038, 0.056, 0.003)
+		cut(PAPER, -0.026, 0, 0.014, 0.034, 0.006)
+		cord(p, 0.11)
+	end,
+	GC_LittleTv = function(p)
+		p.box(GRAY, 0, -0.29, 0, 0.23, 0.17, 0.12)
+		p.box(GRAY, 0, -0.29, 0.07, 0.16, 0.12, 0.04)
+		p.box(INK, -0.026, -0.288, -0.058, 0.156, 0.136, 0.012)
+		p.box(SCREEN, -0.026, -0.288, -0.063, 0.134, 0.114, 0.01)
+		for index = 0, 1 do
+			p.rod(BLACK, "z", 0.014, 0.02, 0.084, -0.236 - index * 0.036, -0.064)
+		end
+		p.box(INK, 0.084, -0.33, -0.058, 0.032, 0.05, 0.008)
+		-- The aerials, one pulled out farther than the other, and what it stands on.
+		p.box(BRIGHT, -0.05, -0.155, 0.02, 0.008, 0.12, 0.008, CFrame.Angles(0, 0, 0.62))
+		p.box(BRIGHT, 0.042, -0.163, 0.02, 0.008, 0.1, 0.008, CFrame.Angles(0, 0, -0.62))
+		p.box(INK, 0, -0.383, 0, 0.17, 0.016, 0.08)
+		cord(p, 0.185)
+		shine(p, -0.026, -0.288, -0.1, 0, SCREEN.color)
+	end,
+	GC_StreetLamp = function(p)
+		-- A piece of the sidewalk, which is the weight, and the light that falls on it.
+		p.box(STONE, 0, -0.4, 0, 0.19, 0.032, 0.12)
+		p.rod(LAMPLIGHT, "y", 0.046, 0.006, -0.036, -0.384, 0)
+		p.rod(IRON, "y", 0.024, 0.036, 0.062, -0.368, 0)
+		p.rod(IRON, "y", 0.012, 0.21, 0.062, -0.27, 0)
+		-- The bend, the arm, and the head at the end of it.
+		p.box(IRON, 0.048, -0.153, 0, 0.022, 0.048, 0.022, CFrame.Angles(0, 0, 0.785))
+		p.box(IRON, 0.006, -0.138, 0, 0.074, 0.02, 0.02)
+		p.box(IRON, -0.044, -0.145, 0, 0.096, 0.026, 0.062)
+		p.box(LAMPLIGHT, -0.044, -0.163, 0, 0.076, 0.016, 0.048)
+		cord(p, 0.125)
+		shine(p, -0.044, -0.168, 0, 0.09, LAMPLIGHT.color)
+	end,
+	GC_SleepyWally = function(p)
+		wally(p, HIDE, MUZZLE, true)
+		-- The nightcap, which has slid to one side.
+		p.rod(WHITE, "y", 0.066, 0.024, 0, -0.134, -0.018)
+		p.ball(CAP, 0.058, 0, -0.122, -0.016)
+		p.box(CAP, 0.062, -0.104, -0.016, 0.09, 0.05, 0.05, CFrame.Angles(0, 0, -0.45))
+		p.ball(WHITE, 0.028, 0.11, -0.145, -0.016)
 	end,
 }
 

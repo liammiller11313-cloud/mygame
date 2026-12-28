@@ -93,6 +93,7 @@ local Glyph = require(script.Parent.Glyph)
 local ItemIcon = require(script.Parent.ItemIcon)
 local KillRun = require(script.Parent.KillRun)
 local PadGlyph = require(script.Parent.PadGlyph)
+local Refusal = require(script.Parent.Refusal)
 local RoundBar = require(script.Parent.RoundBar)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local TeamPanel = require(script.Parent.TeamPanel)
@@ -185,9 +186,10 @@ local KILLFEED_LIFETIME = 5.0
 local KILLFEED_FADE = 0.6
 local KILLFEED_ROW_HEIGHT = 18
 local KILLFEED_WIDTH = 380
---[[ The least a row can say itself in, with the gun left out and the type at its
-     smallest. Rows go before the feed is narrower than this. See layoutFeed. ]]
-local KILLFEED_NARROW = 200
+--[[ The least a row can say itself in, with the gun left out, the type at its
+     smallest and a long name cut short. Rows go before the feed is narrower than
+     this. See layoutFeed. ]]
+local KILLFEED_NARROW = 150
 
 --[[ Kill feed victims arrive as display names, not enum keys, so this maps one
      back to the definition that can say whether the thing that just died was a
@@ -404,7 +406,7 @@ local itemSlots: {
 } =
 	{}
 local objective: { frame: Frame, label: TextLabel, bar: Frame, fill: Frame }
-local notice: { label: TextLabel, bounds: UITextSizeConstraint, until_: number }
+local notice: { label: TextLabel, bounds: UITextSizeConstraint, until_: number, held: boolean? }
 local earnLabels: { { label: TextLabel, until_: number, amount: number } } = {}
 local earnCursor = 0
 local wallet: { label: TextLabel, litUntil: number }? = nil
@@ -479,6 +481,8 @@ local state = {
 	--[[ How tall the survivor stack is as relayout last built it, gaps and all.
 	     The cards above it ask (getPanelTop). ]]
 	panelRise = 0,
+	-- A zombie player's glass: no tiles, no counter, no balance. See setUnarmed.
+	unarmed = false,
 	-- How many kill feed rows there is room for, as layoutFeed last worked it out.
 	feedRows = KILLFEED_HARD_MAX,
 	-- PLAYER COLORS is on COLORBLIND: UITheme's second palette, and a number before every name.
@@ -986,12 +990,12 @@ local function refreshAmmo()
 		ammo.reserve.Text = ""
 		ammo.reserve.TextColor3 = COLOR.TextSecondary
 		state.ammoEmpty = false
-		ammo.panel.Visible = true
+		ammo.panel.Visible = not state.unarmed
 		return
 	end
 
 	ammo.name.Text = string.upper(definition.displayName)
-	ammo.panel.Visible = true
+	ammo.panel.Visible = not state.unarmed
 
 	if definition.magSize <= 0 then
 		-- Melee. No magazine to count, and a "0" here would read as empty.
@@ -1414,9 +1418,11 @@ end
 --[[ Writes a row in the room the feed has. On a phone, or beside a boss bar on a
      tablet, a row can be longer than that, and the feed cuts it off at the left,
      where the killer's name is: so the gun goes first, since who did it to what
-     is the line, and then the type shrinks. ]]
+     is the line, then the type shrinks, and at its smallest a name that is still
+     too long ends in dots. The killer's gives way first, down to half the room. ]]
 local function setRow(row: FeedRow)
 	local gun, size = row.gun, TEXT.Small
+	local killer, victim = row.killer, row.victim
 	local room = killFeedHolder.Size.X.Offset
 	if TouchLayout.now().touch or room < KILLFEED_WIDTH then
 		local line = row.killer .. "  ×  "
@@ -1425,17 +1431,24 @@ local function setRow(row: FeedRow)
 			gun = ""
 		end
 		size = TouchLayout.fitText(line .. gun .. tail, FONT.Body, room, size, TEXT.Tiny)
+		if TouchLayout.textWidth(line .. gun .. tail, size, FONT.Body) > room then
+			local left = room - TouchLayout.textWidth("  ×  " .. gun .. row.mark, size, FONT.Body)
+			local whole = TouchLayout.textWidth(victim, size, FONT.Body)
+			killer = TouchLayout.cutText(killer, FONT.Body, size, math.max(left - whole, left / 2))
+			left -= TouchLayout.textWidth(killer, size, FONT.Body)
+			victim = TouchLayout.cutText(victim, FONT.Body, size, left)
+		end
 	end
 	row.label.TextSize = size
 	row.label.Text = string.format(
 		'<font color="%s">%s</font><font color="%s">  ×  %s%s</font><font color="%s">%s</font>',
 		row.killerColor,
-		row.killer,
+		killer,
 		row.markColor,
 		gun,
 		row.mark,
 		row.victimColor,
-		row.victim
+		victim
 	)
 end
 
@@ -1446,7 +1459,7 @@ local function releaseRow(label: TextLabel)
 end
 
 --[[ The feed's place: beside the pause button, which is drawn into this exact
-     corner on every platform. The feed is right-aligned text in a 380-wide
+     corner on every platform, and the button beside that one under a thumb. The feed is right-aligned text in a 380-wide
      column with room to spare on its left, so stepping it aside costs nothing
      and sharing the corner costs both of them. On touch it is only as deep as
      the pad leaves it, and on a phone only as wide as the wave clock and what
@@ -1468,7 +1481,7 @@ local function layoutFeed()
 		width = TouchLayout.feedWidth(screen, rows, KILLFEED_ROW_HEIGHT, KILLFEED_WIDTH, beside)
 	until rows <= 1 or width >= KILLFEED_NARROW
 	state.feedRows = rows
-	local inset = LAYOUT.PauseButtonSize + LAYOUT.ElementGap
+	local inset = TouchLayout.corner(screen) + LAYOUT.ElementGap
 	killFeedHolder.Position = UDim2.new(1, -(LAYOUT.ScreenMargin + inset), 0, LAYOUT.ScreenMargin)
 
 	local size = UDim2.fromOffset(width, rows * KILLFEED_ROW_HEIGHT)
@@ -1625,7 +1638,7 @@ end
 local function applyTouchLayout()
 	if panelHolder then
 		local foot = TouchLayout.panelFoot(TouchLayout.now())
-		panelHolder.Position = UDim2.new(0, LAYOUT.ScreenMargin, 1, -foot)
+		panelHolder.Position = UDim2.new(0, LAYOUT.ScreenMargin, 1, -(foot + TeamPanel.under))
 		relayout()
 	end
 	layoutFeed()
@@ -1804,7 +1817,7 @@ local function showNotice(text: string, color: Color3)
 	notice.label.TextColor3 = color
 	notice.label.TextTransparency = 0
 	notice.label.TextStrokeTransparency = 0.4
-	notice.label.Visible = true
+	notice.label.Visible = notice.held ~= true
 	notice.until_ = os.clock() + NOTICE_SECONDS
 	placeNotice()
 end
@@ -2096,7 +2109,7 @@ local function refreshWallet(lit: boolean)
 		return
 	end
 
-	wallet.label.Visible = true
+	wallet.label.Visible = not state.unarmed
 	wallet.label.Text = EconomyConfig.format(store:getDollars())
 	if lit then
 		wallet.litUntil = os.clock() + WALLET_FLASH
@@ -2219,6 +2232,18 @@ local function update(dt: number)
 	stepWallet(now)
 
 	if notice.until_ > 0 then
+		--[[ On a phone WAVE 6 CLEARED and a wave's poster stand in the strip, and a notice was printed through them. It
+		     waits the two seconds they last, and is up for its whole time then. ]]
+		local waves = Registry.find("WaveController")
+		local held = TouchLayout.now().short and waves ~= nil and waves:getCardBand() ~= nil
+		if notice.held ~= held then
+			notice.held = held
+			notice.label.Visible = not held
+			placeNotice()
+		end
+		if held then
+			notice.until_ += dt
+		end
 		local remaining = notice.until_ - now
 		if remaining <= 0 then
 			notice.until_ = 0
@@ -2791,6 +2816,7 @@ end
      on the screen to say it in. In the warning's red, as the server's are. ]]
 function HudController:showNotice(text: string)
 	if text ~= "" then
+		Refusal.sound()
 		showNotice(string.upper(text), COLOR.Danger)
 	end
 end
@@ -2819,8 +2845,22 @@ function HudController:getPanelTop(): number?
 	return screen.height
 		- TouchLayout.panelFoot(screen)
 		- state.panelRise
+		- TeamPanel.under
 		- TeamPanel.over
 		- LAYOUT.BorderThickness
+end
+
+--[[ Whether this player holds anything at all, which a zombie player of VERSUS does not (PlayedInfected says so, and
+     that what stands under the bars has changed): the tiles, the counter and the balance go, the bars are laid out
+     again. ]]
+function HudController:setUnarmed(unarmed: boolean)
+	state.unarmed = unarmed
+	if hotbarHolder then
+		hotbarHolder.Visible = not unarmed
+	end
+	refreshAmmo()
+	refreshWallet(false)
+	applyTouchLayout()
 end
 
 --[[ How far in from the right edge the hotbar's own left end is, in ScaleLayer pixels.
@@ -3133,6 +3173,10 @@ function HudController:start()
 		if payload.sting == true and HudController:isVisible() then
 			UiSound.play(AudioConfig.UI.BossKillMarker)
 		end
+		-- And a short one for the answer to a press that did nothing.
+		if payload.no == true and HudController:isVisible() then
+			Refusal.sound()
+		end
 	end)
 
 	--[[
@@ -3160,9 +3204,23 @@ function HudController:start()
 	-- The tile of what was just asked for, lit on the press: see getSlot.
 	if inputController and inputController.slotAsked then
 		for _, signal in { inputController.slotAsked, inputController.slotDropped } do
-			trove:add(signal:connect(function()
+			trove:add(signal:connect(function(slot: string?)
 				refreshAmmo()
 				refreshItems()
+				--[[ A place with nothing in it: its tile says so, because nothing else about the press shows.
+				     Not on the floor, where every place but one is out of reach, full or not. ]]
+				local entry = if slot then itemSlots[slot] else nil
+				local holds = if entry
+					then LA[slot .. "Id"] or (if slot == SLOT.Health then LA.HealthItemId else LA.PillItemId)
+					else ""
+				if
+					entry
+					and Attributes.get(player, holds, "") == ""
+					and not DOWNED_STATES[Attributes.get(player, PA.State, "")]
+				then
+					Refusal.sound()
+					Refusal.jolt(entry.frame, entry.stroke, refreshItems)
+				end
 			end))
 		end
 	end

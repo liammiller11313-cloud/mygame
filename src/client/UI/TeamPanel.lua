@@ -413,12 +413,19 @@ TeamPanel.step = KillTally.step
 --[[ Whether this player has a panel on the screen at all: everybody, but where there is no
      team, and then only you. ]]
 function TeamPanel.isShown(target: Player): boolean
-	return target == Players.LocalPlayer or not Rivals.isOn()
+	if target == Players.LocalPlayer then
+		-- A zombie player's own is a panel of its own, under these (PlayedInfected).
+		return TeamPanel.under == 0
+	end
+	return not Rivals.isOn()
 end
 
 --[[ How much is standing on top of the panels that is no panel, in reference px: the list of
      who is still in (RivalsController), or nothing. HudController counts it in, so the cards
      down the left keep off it. ]]
 TeamPanel.over = 0
+
+-- And how much stands under them: a zombie player's own line (PlayedInfected), or nothing.
+TeamPanel.under = 0
 
 return TeamPanel

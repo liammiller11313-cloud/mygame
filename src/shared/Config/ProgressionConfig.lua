@@ -45,14 +45,18 @@
 
 	── AND THE PASS ────────────────────────────────────────────────────────────
 	The whole track is 3,080 Scrip. Levelling alone pays that by level 71; three
-	dailies a day pay it in 19. Neither route is meant to be the one — somebody who plays a lot gets there on levels, somebody who plays a
-	little gets there on dailies, and most people arrive on a mix a good while
-	before either number alone would say.
+	dailies a day pay it in 19. Neither route is meant to be the one — somebody
+	who plays a lot gets there on levels, somebody who plays a little gets there
+	on dailies, and most people arrive on a mix a good while before either number
+	alone would say.
 ]]
 
 --[[ For getReward's fall-through to earned titles. A leaf that requires
      nothing, so LeaderboardConfig, which requires this file, gains no cycle. ]]
 local RecordConfig = require(script.Parent.RecordConfig)
+-- And to the names of THE LONG NIGHT. As that one, a leaf that requires nothing.
+local LookConfig = require(script.Parent.LookConfig)
+local ClassicConfig = require(script.Parent.ClassicConfig)
 
 local ProgressionConfig = {}
 
@@ -135,6 +139,10 @@ ProgressionConfig.Xp = table.freeze({
 	     or lose. About a fiftieth of a won round: worth the detour, not worth
 	     farming. ]]
 	Bonus = 75,
+	--[[ For each of the six parts of a Classic round somebody got to the end of alive (StatsService's
+	     "stages"; Round/StageService): five times in a won round, which is a twentieth of it. The
+	     number is ClassicConfig's, because the caption in the break says it. ]]
+	Stage = ClassicConfig.Stages.Xp,
 	--[[ For everybody alive, when the one that does not turn was killed before anything heard it
 	     (StatsService's "hushes"; Events/Caller). At most twice a round. ]]
 	Hush = 10,
@@ -158,6 +166,7 @@ export type NamedBonus = { label: string, short: string }
 
 ProgressionConfig.Bonuses = table.freeze({
 	firstwin = table.freeze({ label = "FIRST WIN", short = "FIRST WIN" }),
+	firstmatch = table.freeze({ label = "FIRST MATCH", short = "1ST MATCH" }),
 	friend = table.freeze({ label = "WITH A FRIEND", short = "FRIEND" }),
 	wally = table.freeze({ label = "WALLY MADE IT", short = "WALLY" }),
 	together = table.freeze({ label = "NOBODY LEFT BEHIND", short = "ALL OUT" }),
@@ -226,8 +235,38 @@ function ProgressionConfig.fieldXp(row: any, waveReached: number?): number
 		+ math.min(ProgressionConfig.statOf(row, "healed"), rates.HealthPaid) // rates.HealthPerXp
 		+ ProgressionConfig.statOf(row, "lights") * rates.LightTower
 		+ ProgressionConfig.statOf(row, "bonus") * rates.Bonus
+		+ ProgressionConfig.statOf(row, "stages") * rates.Stage
 		+ ProgressionConfig.statOf(row, "hushes") * rates.Hush
 		+ waves * rates.WaveReached
+end
+
+--[[
+	What the waves of somebody who plays alone are worth to an order that asks for teammates:
+	one for every `alonePer` of them, and 0 for every other order. `wave` is how far they
+	came with nobody else in the round (Attributes.Player.AloneWave).
+
+	On top of what they did for others, never in place of it, so a friend who joins late
+	takes nothing away. ProgressionService pays with this and ProgressionController draws with
+	it. The target stays what it is: whoever has begun an order is never asked for more.
+]]
+function ProgressionConfig.deltaAlone(quest: any, wave: any): number
+	local per = quest.alonePer
+	if per == nil or typeof(wave) ~= "number" or wave ~= wave then
+		return 0
+	end
+	return math.max(wave, 0) // per
+end
+
+--[[ The same in words. `left` is how many are still wanted when the round begins: with it,
+     the line for the card in a round, which has room for eighteen letters. ]]
+function ProgressionConfig.aloneText(quest: any, left: number?): string?
+	local per = quest.alonePer
+	if per == nil then
+		return nil
+	elseif left then
+		return string.format("REVIVE %d OR WAVE %d", left, left * per)
+	end
+	return string.format("ALONE: EVERY %d WAVES COUNT AS ONE", per)
 end
 
 --[[
@@ -313,13 +352,16 @@ export type Quest = {
 	     CAREER says the whole sentence. ]]
 	card: string?,
 	cardWayOut: string?, -- and in the Backrooms' Campaign, whose light towers are lights
-	--[[ Which field of StatsService's snapshot this counts. `wave`, `victory` and
-	     `cleanEscape` are the three that do not come from there; see
+	--[[ Which field of StatsService's snapshot this counts. `wave`, `victory`,
+	     `cleanEscape` and `played` are the four that do not come from there; see
 	     ProgressionService. ]]
 	stat: string,
 	target: number,
 	xp: number,
 	scrip: number,
+	--[[ For an order that needs somebody else: with nobody else in the round, every so many
+	     waves count as one. See deltaAlone. ]]
+	alonePer: number?,
 }
 
 --[[
@@ -390,6 +432,7 @@ local QUEST_POOL: { Quest } = table.freeze({
 		card = "REVIVE 4 TEAMMATES",
 		stat = "revives",
 		target = 4,
+		alonePer = 2,
 		xp = 300,
 		scrip = 50,
 	}),
@@ -476,6 +519,28 @@ ProgressionConfig.FirstWin = table.freeze({
 }) :: Quest
 
 --[[
+	The first match of the day, won or lost: for whoever plays one round an evening and
+	does not win it, which is most people in their first week. Up every day beside the
+	first win, and an order for the same reasons. Played to its end, or to the end of one's
+	own lives in EVERY MAN FOR THEMSELVES; walking out of it pays nothing.
+
+	About a third of what a lost round of five waves gives, and a fifth of a level's Scrip:
+	enough to be seen on the card, and no reason to log in, die and leave.
+
+	With the switch off it is not up and nobody is paid for it. getQuest knows it all the
+	same, so that switching it back on in the middle of a day pays nobody twice.
+]]
+ProgressionConfig.FirstMatchEnabled = true
+ProgressionConfig.FirstMatch = table.freeze({
+	id = "firstmatch",
+	text = "First match of the day",
+	stat = "played",
+	target = 1,
+	xp = 150,
+	scrip = 5,
+}) :: Quest
+
+--[[
 	── THIS WEEK'S ORDERS ──────────────────────────────────────────────────────
 
 	The daily orders one step slower: three a week, the same three for everybody,
@@ -543,6 +608,7 @@ local WEEK_POOL: { Quest } = table.freeze({
 		text = "Get 10 teammates back on their feet",
 		stat = "revives",
 		target = 10,
+		alonePer = 2,
 		xp = 1000,
 		scrip = 80,
 	}),
@@ -808,10 +874,14 @@ local function pick(pool: { Quest }, turn: number, many: number): { Quest }
 	return picked
 end
 
---[[ The day's three, and then the first win, which is up every day. Last, always:
-     the in-round card draws the first DailyQuests of this list. ]]
+--[[ The day's three, and then the first match and the first win, which are up every
+     day. After the three, always: the in-round card draws the first DailyQuests of
+     this list. ]]
 function ProgressionConfig.questsForDay(day: number): { Quest }
 	local picked = pick(ProgressionConfig.QuestPool, day, ProgressionConfig.DailyQuests)
+	if ProgressionConfig.FirstMatchEnabled then
+		table.insert(picked, ProgressionConfig.FirstMatch)
+	end
 	table.insert(picked, ProgressionConfig.FirstWin)
 	return picked
 end
@@ -834,6 +904,8 @@ end
 function ProgressionConfig.getQuest(id: string): Quest?
 	if id == ProgressionConfig.FirstWin.id then
 		return ProgressionConfig.FirstWin
+	elseif id == ProgressionConfig.FirstMatch.id then
+		return ProgressionConfig.FirstMatch
 	end
 	return findQuest(ProgressionConfig.QuestPool, id)
 end
@@ -997,9 +1069,18 @@ for _, title in RecordConfig.Titles do
 	})
 end
 
+-- The names of THE LONG NIGHT, as getReward can return them. They have no tier: rewardTier knows nothing of them.
+local SEASON_NAMES: { [string]: PassTier } = {}
+for _, look in LookConfig.byKind("Callsign") do
+	SEASON_NAMES[look.id] = table.freeze({ kind = "Callsign", id = look.id, label = look.name })
+end
+
 --[[ A reward by kind and id, or nil: what every screen asks to turn a worn id
      into a name and a colour. Nil for an id nothing carries any more, which a
      caller draws as nothing.
+
+     A name from THE LONG NIGHT (LookConfig, kind "Callsign") is worn in the same
+     place and resolves last, so every screen that shows a callsign shows it.
 
      A callsign the track does not carry may be an earned title, and resolves
      to its row above. Accents never fall through, because no accent is earned.
@@ -1012,7 +1093,7 @@ function ProgressionConfig.getReward(kind: string, id: string): PassTier?
 		end
 	end
 	if kind == "Callsign" then
-		return EARNED_TITLES[id]
+		return EARNED_TITLES[id] or SEASON_NAMES[id]
 	end
 	return nil
 end

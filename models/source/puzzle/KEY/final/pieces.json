@@ -1,0 +1,6 @@
+{
+  "PZ_Key": {"center": [-0.02, 0.0, -0.0016], "size": [1.32, 0.17, 0.5209], "triangles": 1346, "file": "KEY"},
+  "PZ_KeyPrint": {"center": [-0.9544, -0.022, 0.1862], "size": [0.4849, 0.1069, 0.4351], "triangles": 702, "file": "KEY"},
+  "PZ_KeyRing": {"center": [-0.6792, 0.0, 0.0506], "size": [0.2924, 0.1415, 0.2737], "triangles": 288, "file": "KEY"},
+  "PZ_KeyTag": {"center": [-0.9543, -0.0225, 0.1861], "size": [0.4758, 0.0969, 0.4263], "triangles": 112, "file": "KEY"}
+}

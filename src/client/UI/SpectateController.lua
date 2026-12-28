@@ -43,6 +43,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
+local AudioConfig = require(Shared.Config.AudioConfig)
 local CampaignConfig = require(Shared.Config.CampaignConfig)
 local Enums = require(Shared.Enums)
 local Registry = require(Shared.Util.Registry)
@@ -516,6 +517,9 @@ local function update()
 	if not state.watching then
 		return
 	end
+	-- The results come up over a body that is gone already, and the card shone through their first lines.
+	local menu = Registry.find("MainMenuController")
+	gui.Enabled = not state.fallen and not state.covered and not (menu ~= nil and menu:isOpen())
 
 	--[[ Their name is on the card in the colour, and with the number, they had when
 	     it was drawn, and both can change under it: this player can pick the other
@@ -640,6 +644,7 @@ local function build()
 		     pressed again — which the server throttles, which makes it read as
 		     more broken. ]]
 		leaveLabel.Text = "LOOKING\226\128\166"
+		Widgets.heard(AudioConfig.UI.MenuConfirm)
 		Remotes.Event.FindAnotherServer:FireServer()
 	end)
 end
@@ -793,6 +798,19 @@ end
      the death look off the picture only when there is. ]]
 function SpectateController:hasTarget(): boolean
 	return state.watching and state.target ~= nil
+end
+
+-- Where the watch card is while it is up, in reference px, for whoever has to keep off it on a phone.
+function SpectateController:getCardBox(): { left: number, right: number, bottom: number }?
+	if not gui.Enabled then
+		return nil
+	end
+	local middle = TouchLayout.now().width / 2
+	return {
+		left = middle - CARD_WIDTH / 2,
+		right = middle + CARD_WIDTH / 2,
+		bottom = card.Position.Y.Offset + card.Size.Y.Offset,
+	}
 end
 
 --[[ The next frame after the cutscene lets go picks the watching state up

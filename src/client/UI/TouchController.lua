@@ -210,9 +210,13 @@ local DOES: { [string]: string } = {
 	REVIVE = "REVIVE",
 	GIVE = "GIVE",
 	["PULL UP"] = "PULL UP",
+	PULL = "PULL",
 	HEAL = "HELP",
 	RESCUE = "RESCUE",
 	RESUPPLY = "AMMO",
+	NAIL = "NAIL",
+	MEND = "MEND",
+	["TAKE DOWN"] = "REMOVE",
 	POWER = "POWER",
 	["POWER ON"] = "POWER",
 	THROW = "SWITCH",
@@ -1291,6 +1295,10 @@ local function refreshState()
 		offerSlot, offerId = uses:getOffer()
 	end
 
+	-- A zombie player of VERSUS has a body and no gun: which of these does anything is PlayedInfected's to say.
+	local played = Registry.find("PlayedInfected")
+	local jumps = if played then played:getVerb() else ""
+
 	for _, entry in buttons do
 		--[[
 			A held touch whose InputObject has already finished.
@@ -1413,6 +1421,10 @@ local function refreshState()
 			end
 			setShown(entry, wanted)
 		end
+		local theirs = if played then played:padHas(entry.action) else nil
+		if theirs ~= nil then
+			setShown(entry, theirs)
+		end
 
 		--[[ Dead and watching a teammate, FIRE and AIM are the spectate
 		     camera's next and back (SpectateController), and each shows an
@@ -1462,7 +1474,7 @@ local function refreshState()
 		if entry.action == "Crouch" then
 			showGlyph(entry, if slides then "Slide" else PadGlyph.forAction(entry.action))
 		elseif entry.action == "Jump" and state.names then
-			local word = if seated then "GET OUT" else entry.word
+			local word = if seated then "GET OUT" elseif jumps ~= "" then jumps else entry.word
 			if entry.label.Text ~= word then
 				entry.label.Text = word
 			end

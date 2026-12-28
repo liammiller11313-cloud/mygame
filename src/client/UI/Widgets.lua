@@ -132,10 +132,14 @@ function Widgets.outlined(label: TextLabel, transparency: number?): TextLabel
 	return label
 end
 
+-- What every button does when it is pressed: its body is with Widgets.press, further down.
+local answerPress: (button: TextButton) -> ()
+
 --[[ A button with no chrome of its own. Selectable by a controller from the
      moment it exists, which is the part that kept being forgotten: a screen
      whose buttons are not Selectable is a dead screen on a console, and it looks
-     perfect in Studio. ]]
+     perfect in Studio. And from the same moment it goes dark while it is held and
+     makes a sound, which was forgotten as often (EVERY BUTTON ANSWERS, below). ]]
 function Widgets.button(parent: Instance, name: string): TextButton
 	local button = Instance.new("TextButton")
 	button.Name = name
@@ -145,6 +149,7 @@ function Widgets.button(parent: Instance, name: string): TextButton
 	button.Text = ""
 	button.Parent = parent
 	GamepadFocus.style(button)
+	answerPress(button)
 	return button
 end
 
@@ -466,6 +471,187 @@ function Widgets.press(trove: any, button: GuiButton, show: (down: boolean) -> (
 			held = nil
 		end
 	end)
+end
+
+--[[
+	── EVERY BUTTON ANSWERS ────────────────────────────────────────────────────
+
+	About half of the buttons gave no sign of a press: some changed color under a
+	mouse, which a finger never sees, and a few made no sound either. A button that
+	does not answer is pressed again. So each one Widgets.button makes answers by
+	itself, unless its screen has given it something better:
+
+	  * SEEN: a dark sheet over it for as long as it is held. Widgets.press puts
+	    something else in its place, Widgets.still nothing, and Widgets.downOn says
+	    which piece of it the sheet is as large as. Without that it is as large as
+	    the button, or as the piece named Plate in one that is itself clear.
+	  * HEARD: a press after which nothing was heard makes the menu's quiet tick.
+	    Widgets.silent is for the ones that sound by what is done with them, a lever
+	    or a dial, or that repeat while they are held.
+
+	THE SHEET IS THERE ONLY WHILE SOMETHING IS HELD. A clear sheet that stays over a
+	page takes every press of an iPad (docs/LOOK.md), so it is not Active, it is
+	inside its own button and over nothing else, and it is destroyed when the
+	finger lifts, slides off or turns out to be scrolling the list.
+
+	All of it is UITheme.Panel.PressEverywhere.
+]]
+type Answer = { show: (down: boolean) -> (), like: GuiObject?, silent: boolean? }
+local answers: { [GuiButton]: Answer } = {}
+
+-- Over whatever is drawn on a button; the highest there is among them is 8.
+local SHEET_ZINDEX = 100
+-- A press after which this long nothing was heard has made no sound.
+local SOUNDLESS = 0.05
+-- So far a finger goes on a button in a list before it is the list that it moves.
+local SCROLLS_AFTER = 10
+
+-- The piece the sheet is as large as, when that is not the button itself.
+local function pieceOf(button: GuiButton, like: GuiObject?): GuiObject?
+	if like then
+		return like
+	end
+	local plate = if button.BackgroundTransparency >= 1 then button:FindFirstChild("Plate") else nil
+	return if plate and plate:IsA("GuiObject") then plate else nil
+end
+
+local function laySheet(button: GuiButton, like: GuiObject?): Frame
+	local sheet = Instance.new("Frame")
+	sheet.Name = "PressSheet"
+	sheet.Active = false
+	sheet.Selectable = false
+	sheet.BackgroundColor3 = COLOR.Background
+	sheet.BackgroundTransparency = PANEL.PressSheet
+	sheet.BorderSizePixel = 0
+	sheet.Size = UDim2.fromScale(1, 1)
+	sheet.ZIndex = SHEET_ZINDEX
+	local piece = pieceOf(button, like)
+	if piece then
+		sheet.AnchorPoint = piece.AnchorPoint
+		sheet.Position = piece.Position
+		sheet.Size = piece.Size
+		sheet.Rotation = piece.Rotation
+	end
+	local corner = (piece or button):FindFirstChildOfClass("UICorner")
+	if corner then
+		local round = Instance.new("UICorner")
+		round.CornerRadius = corner.CornerRadius
+		round.Parent = sheet
+	end
+	sheet.Parent = button
+	return sheet
+end
+
+function answerPress(button: TextButton)
+	if not PANEL.PressEverywhere then
+		return
+	end
+	local answer: Answer
+	local sheet: Frame? = nil
+	local watching: { RBXScriptConnection } = {}
+	local function darken(down: boolean)
+		for _, connection in watching do
+			connection:Disconnect()
+		end
+		table.clear(watching)
+		if sheet then
+			sheet:Destroy()
+			sheet = nil
+		end
+		if not down then
+			return
+		end
+		sheet = laySheet(button, answer.like)
+		table.insert(
+			watching,
+			button.MouseLeave:Connect(function()
+				if held == darken then
+					letGo()
+				end
+			end)
+		)
+		--[[ A finger that goes on to scroll the list has not pressed the row it landed
+		     on, and the list carries that row along under it: it never leaves it. ]]
+		if button:FindFirstAncestorWhichIsA("ScrollingFrame") then
+			local from: Vector3? = nil
+			table.insert(
+				watching,
+				UserInputService.TouchMoved:Connect(function(input: InputObject)
+					from = from or input.Position - input.Delta
+					if held == darken and (input.Position - from).Magnitude > SCROLLS_AFTER then
+						letGo()
+					end
+				end)
+			)
+		end
+	end
+	answer = { show = darken }
+	answers[button] = answer
+	presses[button] = darken
+
+	button.MouseButton1Down:Connect(function()
+		-- Unless its screen has given it an answer of its own since.
+		if presses[button] == darken then
+			goDown(darken)
+		end
+	end)
+	button.Activated:Connect(function()
+		if answer.silent then
+			return
+		end
+		-- After everything else that this press does, so that what has a sound has made it.
+		task.defer(function()
+			if UiSound.since() > SOUNDLESS then
+				UiSound.play(AudioConfig.UI.MenuHover)
+			end
+		end)
+	end)
+	button.Destroying:Connect(function()
+		if held == darken then
+			letGo()
+		end
+		answers[button] = nil
+		if presses[button] == darken then
+			presses[button] = nil
+		end
+	end)
+end
+
+-- A press on a window that has gone to the back never ends.
+if PANEL.PressEverywhere then
+	UserInputService.WindowFocusReleased:Connect(letGo)
+end
+
+--[[ The sheet is as large as `piece`, which is drawn in the button or lies under it just as
+     the button does: a strip of tape in the square a finger needs, a card on its nail. ]]
+function Widgets.downOn(button: GuiButton, piece: GuiObject)
+	if answers[button] then
+		answers[button].like = piece
+	end
+end
+
+--[[ No sheet: what is held here shows it in another way, or there is nothing on it to go
+     dark. It is still heard. ]]
+function Widgets.still(button: GuiButton)
+	local answer = answers[button]
+	if answer and presses[button] == answer.show then
+		presses[button] = nil
+	end
+end
+
+-- No tick of its own after a press that made no sound.
+function Widgets.silent(button: GuiButton)
+	if answers[button] then
+		answers[button].silent = true
+	end
+end
+
+--[[ A sound for a press that had none up to alpha 79z, for the few places that know better
+     than the tick which one it is. ]]
+function Widgets.heard(cue: any)
+	if PANEL.PressEverywhere then
+		UiSound.play(cue)
+	end
 end
 
 --[[
@@ -1244,6 +1430,10 @@ function Widgets.outlineHover(trove: any, button: GuiButton, stroke: UIStroke)
 	trove:connect(button.MouseLeave, function()
 		stroke.Color = COLOR.Border
 	end)
+	-- With the sheet there is one answer for all: a plate this dark hardly shows that it has gone darker.
+	if answers[button] then
+		return
+	end
 	local rest, down = button.BackgroundColor3, button.BackgroundColor3
 	Widgets.press(trove, button, function(pressed: boolean)
 		if pressed then

@@ -17,10 +17,18 @@
 	there with the word on the pad. A tip whose verb has no key on what is in the player's hands
 	is left out.
 
+	── WHO IT IS ABOUT, AND WHERE ──────────────────────────────────────────────
+	A dead player reads them too, over the shoulder of whoever they are watching (Waiting, and
+	UI/LessonController). `about` is the kind of zombie a tip is the answer to, or Own for one's own
+	rocket and one's own fire: whoever was got by it reads that one first. `mode` is the only mode
+	a tip is of any use in, and in a round of another one nobody waits with it.
+
 	── WHAT IS TRUE ────────────────────────────────────────────────────────────
 	`from` is where in the code the sentence is true. Nobody reads it but whoever changes that
 	place, or this one.
 ]]
+
+local PlayerListConfig = require(script.Parent.PlayerListConfig)
 
 local TipConfig = {}
 
@@ -32,11 +40,19 @@ TipConfig.Longest = 60 -- letters
 TipConfig.Hold = 4 -- seconds one of them stands
 TipConfig.Change = 0.4 -- of which going and coming, each
 
+--[[ For a dead player with somebody to watch: the first tip `After` seconds from their death, when
+     the death card has gone, and a new one every `Every`. Nine, because the longest has sixty
+     letters and there is a fight to look at meanwhile. Enabled = false: nobody reads anything.
+     HoldOn: one tip under MOVING YOU TO ANOTHER SERVER. ]]
+TipConfig.Waiting = table.freeze({ Enabled = true, After = 3, Every = 9, HoldOn = true })
+
 export type Tip = {
 	id: string,
 	say: string,
 	action: string?,
 	touch: string?,
+	about: string?,
+	mode: string?,
 	from: string,
 }
 
@@ -51,6 +67,7 @@ local FIRST: { Tip } = {
 	{
 		id = "head",
 		say = "Aim for the head. It hurts them much more.",
+		about = "Common",
 		from = "GameConfig.HitRegionMultipliers",
 	},
 	{
@@ -108,39 +125,75 @@ local REST: { Tip } = {
 		from = "Specials/Hunter, Specials/Jockey, MeleeService",
 	},
 	{
+		id = "hunter",
+		say = "A Hunter growls before it jumps. Stay close to a friend.",
+		about = "Hunter",
+		from = "Specials/Hunter: CROUCH_TIME, ISOLATION_BIAS",
+	},
+	{
+		id = "jockey",
+		say = "A Jockey steers you away. Walk against it until help comes.",
+		about = "Jockey",
+		from = "Specials/Jockey: the ride is a tug of war",
+	},
+	{
 		id = "charger",
 		say = "A Charger roars, then runs. Step aside at the last moment.",
+		about = "Charger",
 		from = "Specials/Charger: WindUp, and in Charge it still turns a little",
 	},
 	{
 		id = "boomer",
 		say = "Shoot a Boomer from far away. Up close it bursts on you.",
+		about = "Boomer",
 		from = "Specials/Boomer: BURST_RADIUS",
 	},
 	{
 		id = "spitter",
 		say = "Get out of a Spitter's green acid. Do not stand still.",
+		about = "Spitter",
 		from = "Specials/Spitter: the longer in it, the more it hurts",
 	},
 	{
 		id = "tongue",
 		say = "A Tongue grabs from far away. A wall between you stops it.",
+		about = "Tongue",
 		from = "Specials/Tongue: needs line of sight and keeps needing it",
 	},
 	{
 		id = "witch",
 		say = "Hear crying? That is a Witch. Stay away and do not shoot.",
+		about = "Witch",
 		from = "Specials/Witch: NEAR, SHOT",
 	},
 	{
 		id = "tank",
 		say = "Fire hurts a Tank badly. Save a Molotov for him.",
+		about = "Tank",
 		from = "InfectedConfig: Tank.burnDamagePerSecond",
 	},
 	{
 		id = "tankmiss",
 		say = "When a Tank swings and misses, shoot. It hurts him double.",
 		from = "Specials/Tank: EXPOSED_MULTIPLIER",
+	},
+	{
+		id = "metallic",
+		say = "The Metallic charges in a straight line. Step to the side.",
+		about = "Metallic",
+		from = "Specials/Metallic: Charge",
+	},
+	{
+		id = "bacteria",
+		say = "The Bacteria Monster grows where you stand. Keep moving.",
+		about = "BacteriaMonster",
+		from = "Specials/BacteriaMonster: a colony under whoever shot it",
+	},
+	{
+		id = "own",
+		say = "Your own rockets, bombs and fire hurt you, too. Keep away.",
+		about = "Own",
+		from = "DamageService: a player's own blast and fire",
 	},
 	{
 		id = "pipe",
@@ -151,21 +204,25 @@ local REST: { Tip } = {
 	{
 		id = "campaign",
 		say = "Campaign: follow the orange. It shows you where to go next.",
+		mode = "Campaign",
 		from = "CampaignConfig.Guide.Brief: the mark, and in the Backrooms the cable",
 	},
 	{
 		id = "circle",
 		say = "Campaign: stand in the white circle together. It is faster.",
+		mode = "Campaign",
 		from = "CampaignConfig.crewRate",
 	},
 	{
 		id = "loot",
 		say = "Classic: every map has a locked loot room. Find a way in.",
+		mode = "Classic",
 		from = "PuzzleConfig.Puzzles, one for each map",
 	},
 	{
 		id = "everyman",
 		say = "EVERY MAN FOR THEMSELVES: other players can shoot you.",
+		mode = "EveryMan",
 		from = "EveryManConfig.hitDamage",
 	},
 	{
@@ -190,6 +247,16 @@ local REST: { Tip } = {
 		from = "ProgressionConfig.LoginStreak",
 	},
 }
+
+if PlayerListConfig.Enabled then
+	table.insert(REST, {
+		id = "whoishere",
+		say = "Hold %s to see who is here and how they are doing.",
+		action = "PlayerList",
+		touch = "Tap the people next to PAUSE to see who is here.",
+		from = "PlayerListController, PlayerListConfig.Enabled",
+	})
+end
 
 for _, list in { FIRST, REST } do
 	for _, tip in list do
@@ -227,6 +294,37 @@ function TipConfig.order(random: Random, visits: number, last: string?): { Tip }
 	if last and out[1].id == last then
 		out[1], out[2] = out[2], out[1]
 	end
+	return out
+end
+
+--[[ What there is to read about what killed somebody: `kind` is one of Enums.Infected, or Own. ]]
+function TipConfig.about(kind: string?): Tip?
+	if kind then
+		for _, list in { FIRST, REST } do
+			for _, tip in list do
+				if tip.about == kind then
+					return tip
+				end
+			end
+		end
+	end
+	return nil
+end
+
+--[[ All that is of use to somebody dead in a round of `mode`, in the order they read it: the answer
+     to what got them, then the rest mixed. What is to be done with living hands comes after what
+     is only to be known. ]]
+function TipConfig.waiting(random: Random, kind: string?, mode: string): { Tip }
+	local answer = TipConfig.about(kind)
+	local known: { Tip }, done: { Tip } = {}, {}
+	for _, tip in TipConfig.order(random, #FIRST, nil) do
+		if tip ~= answer and (tip.mode == nil or tip.mode == mode) then
+			table.insert(if tip.action then done else known, tip)
+		end
+	end
+	local out: { Tip } = if answer then { answer } else {}
+	table.move(known, 1, #known, #out + 1, out)
+	table.move(done, 1, #done, #out + 1, out)
 	return out
 end
 

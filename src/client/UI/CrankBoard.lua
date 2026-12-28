@@ -315,6 +315,9 @@ function CrankBoard._handle(self: any, high: number, options: BoardSigns.Options
 	button.BackgroundTransparency = 0
 	button.BackgroundColor3 = BoardPieces.Hollow
 	button.ZIndex = 5
+	-- Its grip goes down, and what is heard is the wheel.
+	Widgets.still(button)
+	Widgets.silent(button)
 	local line = sheet:edge(button, SHAPE.Tile)
 	local give = sheet:px(7)
 	local inset = sheet:px(4)
@@ -673,7 +676,8 @@ function CrankBoard._teach(self: any, dt: number)
 	self.hand.show(
 		self.sheet.width * 0.74,
 		handle.top + self.sheet:px(6) + (if down then handle.give else -self.sheet:px(6)),
-		down
+		down,
+		handle.button
 	)
 end
 

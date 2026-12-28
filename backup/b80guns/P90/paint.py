@@ -4,7 +4,7 @@ import math, numpy as np, surface as su, marks as mk, gun
 from gun import A, K, X, Z, WR, BORE, MUZ, AIM, MW, MAGX, MAGZ, RING, past, half
 from poly import coat, molded, over, heads, around, pips, grooves, dusty, sooty, calm, words, blob, tell, S, nz, mix, f32
 L = su.look; LEFT, RIGHT, UP, DOWN, BACK, FRONT = (-1, 0, 0), (1, 0, 0), (0, 0, 1), (0, 0, -1), (0, -1, 0), (0, 1, 0)
-COAL, GRIPS, STEEL, ALU = (.0400, .0405, .0390), (.0290, .0292, .0285), (.215, .212, .205), (.128, .126, .120)
+COAL, GRIPS, STEEL, ALU = (.0400, .0405, .0390), (.0290, .0292, .0285), (.215, .212, .205), (.175, .176, .172)
 PALE = (.185, .180, .168); BLACK_ = (.010, .0095, .009); DULL = (.42, .41, .37); WHITE, RED = (.62, .61, .56), (.62, .035, .022)
 x_, z_ = lambda v: float(X(v)), lambda v: float(Z(v))
 HANDS = [((0, 0, 0), .19), ((0, x_(402), z_(58)), .17), ((0, x_(120), z_(160)), .16)]
@@ -43,7 +43,15 @@ face = lambda s, y, z, w, d=.006: mk.flat((s * w, x_(y), z_(z)), (s, 0, 0), dept
 def tick(m, g, k):
     """The mold's date wheel: a small ring with a pointer pressed into the plastic, below on the left."""
     p, n = g.P[k], g.N[k]; y, z = place(p); r = np.hypot(y - 166, z - 52) * K; a = np.arctan2(z - 52, y - 166); on = (p[:, 0] < 0) * S(np.abs(n[:, 0]), .8, .95); w = np.maximum(1 - S(np.abs(r - .034), .0016, .0042), (r < .034) * (1 - S(np.abs((y - 166) * K * .5 - (z - 52) * K * .866), .0015, .004)) * S(np.cos(a - .52), 0, .1)); w = np.maximum(w, S(r, .037, .039) * (1 - S(r, .045, .047)) * (1 - S(np.abs(su.frac(a / (2 * np.pi) * 12 + .5) - .5), .05, .12))); w = (w * on).astype(f32); m.h -= .0022 * w; m.c *= (1 - .5 * w)[:, None]
-body = over(molded(COAL, 11, 1.05, scratches=34, edge=PALE), seams, ridge, rough_grips, tick, words([('PA6 GF30', (0, 0), .0330)], face(-1, 111, 43.5, .1545, .02), None, 0, .0022), around, dusty(.42), tape, pen(1), pen(-1))
+CRACK = A((194, 66), (187, 71), (182, 72.5), (175, 79), (168, 81), (163, 87.5), (156.5, 89))
+def crack(m, g, k):
+    """Where the stock was dropped once: a line that runs out of the thumb's hole and under the plate, white along its lips."""
+    p = g.P[k]; i = np.flatnonzero((p[:, 0] < -.09) & (np.abs(p[:, 1] - x_(175)) < .16) & (np.abs(p[:, 2] - z_(78)) < .12))
+    if not len(i): return
+    y, z = place(p[i]); y = y + .5 * nz(p[i], 70, 2, 81); z = z + .5 * nz(p[i], 70, 2, 82); q = np.stack([y, z], 1); d = np.full(len(q), 99.0)
+    for a, b in zip(CRACK, CRACK[1:]): e = b - a; t = np.clip(((q - a) @ e) / (e @ e), 0, 1); d = np.minimum(d, np.linalg.norm(q - a - t[:, None] * e, axis=1))
+    lip = (S(d, .35, .6) * (1 - S(d, .7, 1.7))).astype(f32); m.c[i] = mix(m.c[i], (.21, .205, .19), .55 * lip); w = (1 - S(d, .22, .62)).astype(f32); m.c[i] = mix(m.c[i], BLACK_, .92 * w); m.h[i] -= .005 * w; m.r[i] = mix(m.r[i], .85, w)
+body = over(molded(COAL, 11, 1.05, scratches=34, edge=PALE), seams, ridge, rough_grips, tick, words([('PA6 GF30', (0, 0), .0330)], face(-1, 111, 43.5, .1545, .02), None, 0, .0022), around, dusty(.42), crack, tape, pen(1), pen(-1))
 stamp = [words([('NORTH 4', (0, .0290), .0460), ('LOT 0790', (0, -.0360), .0380)], face(1, 113.5, 108.5, .1425, .012), DULL, .45), words([('NORTH 4', (0, .0290), .0460), ('LOT 0790', (0, -.0360), .0380)], face(-1, 113.5, 108.5, .1425, .012), DULL, .55)]
 recess = over(molded((.0270, .0272, .0262), 15, .8, grain=1.7, rough=.70, edge=PALE), *stamp, dusty(.5))
 
@@ -127,7 +135,7 @@ wood = L('birch', along=(0, 0, 1), seed=99)
 LOOKS = dict(body=body, recess=recess, bed=bed, inside=L('dark', light=1.7), chute=over(coat((.034, .034, .036), .7, .55, 36, wear=.7), dusty(.3)), slot=L('dark', light=1.6),
     pad=over(L('rubber', seed=66, colour=(.0200, .0196, .0188)), grooves(2, [z_(34 + 6.4 * i) for i in range(18)], .0050, .0065, lambda p, n: S(-n[:, 1], .3, .6) * (1 - S(np.abs(p[:, 0]), .105, .115))), dusty(.4)),
     catch=over(small(85, (.150, .148, .140), wear=1.3), dusty(.2)), screw=over(small(81), heads), pushpin=over(small(82, wear=1.0), heads), dial=dial, chuteframe=over(coat((.120, .118, .112), .8, .46, 37, wear=1.3), around, dusty(.3)),
-    upper=upper, ledge=ledge, portedge=coat((.050, .052, .058), .7, .5, 38), nosering=over(coat((.150, .148, .140), .80, .44, 39, wear=1.2), around, sooty(1, x_(440), x_(480), .35)), nose=coat((.030, .032, .036), .7, .55, 34, wear=.5),
+    patch=over(L('bright', seed=88, light=.55, dirt=.9, stain=1.3, along=(0, .3, 1)), around, dusty(.3)), upper=upper, ledge=ledge, portedge=coat((.050, .052, .058), .7, .5, 38), nosering=over(coat((.150, .148, .140), .80, .44, 39, wear=1.2), around, sooty(1, x_(440), x_(480), .35)), nose=coat((.030, .032, .036), .7, .55, 34, wear=.5),
     hider=hider, hiderin=over(coat((.030, .031, .034), .8, .55, 45, wear=.8), sooty(1, x_(480), x_(505), .4)), crown=over(L('cutout', seed=44), sooty(1, x_(490), x_(508), .5)),
     clear=clear, tower=L('polymer', seed=52, colour=(.10, .075, .045)), magring=over(molded((.0700, .0590, .0430), 54, 1.2, rough=.42, edge=(.24, .21, .16)), ringmarks), magcap=magcap, magrib=rib,
     bolt=L('bright', seed=71, light=.62, dirt=.6), handle=over(coat((.180, .178, .170), .88, .40, 75, wear=1.35, handled=[((.21, x_(383), z_(133)), (.05, .06, .06), .55), ((-.21, x_(383), z_(133)), (.05, .06, .06), .55)]), dusty(.15)),

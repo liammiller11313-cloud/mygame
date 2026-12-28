@@ -23,6 +23,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
+local WallyConfig = require(Shared.Config.WallyConfig)
 
 local PA = Attributes.Player
 
@@ -73,6 +74,11 @@ function HelpClock.helper(target: Player): Player?
 		end
 	end
 	return nil
+end
+
+-- Whether it is Wally who has them, for somebody who is alone.
+function HelpClock.isWally(target: Player): boolean
+	return target:GetAttribute(PA.HelpedBy) == WallyConfig.Alone.HelperId
 end
 
 return HelpClock

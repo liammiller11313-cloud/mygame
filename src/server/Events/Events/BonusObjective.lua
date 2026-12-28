@@ -40,12 +40,16 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
-local Enums = require(Shared.Enums)
 local EventConfig = require(Shared.Config.EventConfig)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
+local HardnessConfig = require(Shared.Config.HardnessConfig)
 local ProgressionConfig = require(Shared.Config.ProgressionConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
+
+local Support = require(script.Parent.Parent.Support)
+
+local isTakingPart = Support.isTakingPart
 
 local GA = Attributes.Game
 local BONUS = EventConfig.Bonus
@@ -94,28 +98,9 @@ local function targetFor(goal: any): number
 	local team = if survivors and typeof(survivors.getRosterCount) == "function"
 		then survivors:getRosterCount()
 		else 1
-	return math.max(math.floor(goal.full * GameModeConfig.headcountRow(team).population + 0.5), 1)
-end
-
---[[ Whether this player is one of the people doing it: in the round, whatever
-     state it has left them in. The dead wait for a breather and are paid with
-     everybody else, and so is somebody whose connection dropped, who is back and
-     waiting for theirs: what they did before it is in the count. Somebody who
-     walked out to the menu is not, and neither is somebody who has only been
-     watching. ]]
-local function isTakingPart(player: Player): boolean
-	if player:GetAttribute(Attributes.Player.LeftMatch) == true then
-		return false
-	end
-	local survivors = Registry.find("SurvivorService")
-	if not survivors or typeof(survivors.getState) ~= "function" then
-		return false
-	end
-	if survivors:getState(player) ~= Enums.SurvivorState.Spectating then
-		return true
-	end
-	local round = Registry.find("RoundService")
-	return round ~= nil and typeof(round.isComingBack) == "function" and round:isComingBack(player)
+	-- And by how many of them there are at all, on EASY and on DEVIL (HardnessConfig).
+	local hard = HardnessConfig.current().populationScale
+	return math.max(math.floor(goal.full * GameModeConfig.headcountRow(team).population * hard + 0.5), 1)
 end
 
 --[[ Brings `state.added` up to date with what everybody has done since it began,

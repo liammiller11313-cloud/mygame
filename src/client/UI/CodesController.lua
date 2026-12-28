@@ -186,6 +186,7 @@ local function submit()
 	local typed = field.Text
 	if typed == "" then
 		showMessage("ENTER A CODE", COLOR.TextDim)
+		Widgets.heard(AudioConfig.UI.MenuBack)
 		return
 	end
 	--[[ The longest code is fourteen characters. Anything past sixty-four is
@@ -194,6 +195,7 @@ local function submit()
 	     a client can send whatever it likes — just a refusal to help. ]]
 	if #typed > MAX_CODE_LENGTH then
 		showMessage("THAT IS NOT A CODE", COLOR.Danger)
+		Widgets.heard(AudioConfig.UI.MenuBack)
 		return
 	end
 
@@ -265,7 +267,8 @@ local function build()
 	gui.Name = "FL_Codes_Panel"
 	gui.ResetOnSpawn = false
 	gui.IgnoreGuiInset = true
-	gui.DisplayOrder = UITheme.DisplayOrder.Settings
+	-- One above THE STREET, which it opens over: two screens of one order may lie either way round.
+	gui.DisplayOrder = UITheme.DisplayOrder.Settings + 1
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.Enabled = false
 	gui.Parent = player:WaitForChild("PlayerGui")

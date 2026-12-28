@@ -187,6 +187,15 @@ local function hands(self, trove: any, on: any)
 	end
 end
 
+-- A thing in the drawer or on the board is held: its paper tag answers, and no dark square lies over the thing itself.
+local function answersByTag(trove: any, button: TextButton, tag: any)
+	if UITheme.Panel.PressEverywhere then
+		Widgets.press(trove, button, function(down: boolean)
+			tag.paper.BackgroundTransparency = if down then 0.4 else 0
+		end)
+	end
+end
+
 local function buildDrawer(self, trove: any, on: any)
 	self.cells = {}
 	for index = 1, MOST_ITEMS do
@@ -198,6 +207,7 @@ local function buildDrawer(self, trove: any, on: any)
 				on.item(index)
 			end
 		end)
+		answersByTag(trove, button, tag)
 		self.cells[index] = { button = button, tag = tag }
 	end
 	self.pager = {
@@ -224,6 +234,7 @@ local function buildBoard(self, trove: any, on: any)
 		trove:connect(button.Activated, function()
 			on.gun(index)
 		end)
+		answersByTag(trove, button, tag)
 		self.hooks[index] = { button = button, tag = tag, outline = nil, drawn = "" }
 	end
 end

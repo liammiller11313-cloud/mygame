@@ -25,6 +25,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
+local ClassicConfig = require(Shared.Config.ClassicConfig)
 local Enums = require(Shared.Enums)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
 local InfectedConfig = require(Shared.Config.InfectedConfig)
@@ -79,8 +80,35 @@ local waveNow = 0
      back while the same round is still being played, so a lost signal costs
      them nothing they had already earned. Whoever walked out on purpose keeps
      nothing here. ]]
-type Held = { row: { [string]: number }, weapons: { [string]: number }? }
+type Held = {
+	row: { [string]: number },
+	weapons: { [string]: number }?,
+	stay: Stay?,
+	had: { number }, -- the waves and seconds that came to
+}
 local away: { [number]: Held } = {}
+
+--[[ Kills in a row, as the count beside the crosshair has them: how many, and when the last was, on a
+     clock of this file's own that stands still while a solo player has the game paused. What a round
+     keeps of it is the longest, `bestRun`, which is in the row from the first kill on and not before. ]]
+local runs: { [Player]: { count: number, at: number } } = {}
+local runClock = 0
+
+--[[
+	How long each player has been in this round, for the service record: `from` is the
+	wave they had their first body in, by the count of waves fought, and `at` what the
+	round's own clock said then. Both can be below 0 for somebody who came back from a
+	dropped connection: what they had lived through before is taken off.
+
+	`waves` and `seconds` are there from the moment they are out for the round, and are
+	what it came to. Until then it goes on.
+
+	`fought` is every wave that has begun, which in Campaign is more than the WaveIndex
+	says, and `broken` whether the last of them is over and the break after it is on.
+]]
+type Stay = { from: number, at: number, waves: number?, seconds: number? }
+local stays: { [Player]: Stay } = {}
+local fought, broken = 0, false
 
 -- When each player was last pulled up from a ledge and it counted. See LEDGE_CREDIT_GAP.
 local lastPull: { [Player]: number } = {}
@@ -306,16 +334,42 @@ local function bump(player: Player?, key: string, amount: number)
 	end
 end
 
+--[[ One more kill in a row, or the first of a new one. The longest is noted in every mode, and a survivor
+     says it aloud in Classic only, each of ClassicConfig.Runs.Shout once a run. VoiceService has the last
+     word on whether anybody hears it. ]]
+local function countRun(player: Player)
+	if player.Parent == nil then
+		return
+	end
+	local run = runs[player]
+	if not run then
+		run = { count = 0, at = -math.huge }
+		runs[player] = run
+	end
+	run.count = if runClock - run.at <= ClassicConfig.Runs.Window then run.count + 1 else 1
+	run.at = runClock
+	local record = recordFor(player)
+	record.bestRun = math.max(record.bestRun or 0, run.count)
+	local step = table.find(ClassicConfig.Runs.Shout, run.count)
+	if step and ClassicConfig.isOn("Runs") then
+		local voice = Registry.find("VoiceService")
+		if voice and typeof(voice.note) == "function" then
+			voice:note(if step == 1 then "Run" else "LongRun", player)
+		end
+	end
+end
+
 --[[ Counters another service credits, for what no combat signal says:
      Campaign's "lights", one for every survivor standing in a light tower's
      ring when it first comes on; "heals", one for a medkit used on a teammate;
      "bonus", one for everybody in the round when a bonus goal is met; and
      "hushes", one for everybody alive when the one that does not turn is killed
-     before anything heard it. "lights" and "hushes" are not in blank(), on
+     before anything heard it; "stages", one for everybody alive at the end of
+     a part of a Classic round. "lights", "hushes" and "stages" are not in blank(), on
      purpose: the key appears in a snapshot only for a player who was credited,
      so nothing about a light tower is ever sent in Classic or Versus. Anything not listed here is refused, so this is
      never a back door into the combat counters. ]]
-local CREDITABLE = table.freeze({ lights = true, heals = true, bonus = true, hushes = true })
+local CREDITABLE = table.freeze({ lights = true, heals = true, bonus = true, hushes = true, stages = true })
 
 function StatsService:credit(player: Player, key: string, amount: number)
 	if not CREDITABLE[key] or typeof(amount) ~= "number" or amount == 0 then
@@ -393,6 +447,21 @@ function StatsService:since(player: Player): number?
 	return if first and who ~= player then math.max(first, 2) else first
 end
 
+--[[ The waves somebody has lived to the end of in this round, and the seconds they were in it, both up to
+     where they were out of it for good. The wave a team dies in is not one of them; the last one of a round
+     that was `won` is. For a round that has just ended, or, with `now`, for one that is still on. ]]
+function StatsService:stayOf(player: Player, won: boolean?, now: number?): (number, number)
+	local stay = stays[known(player)]
+	if not stay then
+		return 0, 0
+	end
+	local round = Registry.find("RoundService")
+	local clock = now or tonumber(round and round.lasted) or 0
+	local over = fought + (if broken or won then 1 else 0)
+	return stay.waves or math.max(over - stay.from, 0),
+		stay.seconds or math.max(math.floor(clock - stay.at), 0)
+end
+
 --[[
 	Whether this player was in the round at all, which is not the same as being
 	in the server while it ran. Somebody who joins in the middle and never picks
@@ -444,6 +513,9 @@ function StatsService:reset()
 	table.clear(weaponKills)
 	table.clear(since)
 	table.clear(away)
+	table.clear(runs)
+	table.clear(stays)
+	fought, broken = 0, false
 	waveNow = 0
 	for _, player in Players:GetPlayers() do
 		recordFor(player)
@@ -464,6 +536,12 @@ end
 local function noteBody(player: Player)
 	if since[player] == nil and player.Parent then
 		since[player] = math.max(waveNow, 1)
+		--[[ Before the first wave it is the whole of the round, whatever its clock says: that one is put
+		     back once everybody has a body. In a break it is the next wave they are in for. ]]
+		local round = Registry.find("RoundService")
+		stays[player] = if fought == 0 or not round
+			then { from = 1, at = 0 }
+			else { from = fought + (if broken then 1 else 0), at = round:getElapsed() }
 	end
 end
 
@@ -519,6 +597,7 @@ function StatsService:start()
 				return
 			end
 			bump(attacker, "kills", 1)
+			countRun(attacker)
 			if ctx.region == Enums.HitRegion.Head then
 				bump(attacker, "headshots", 1)
 			end
@@ -566,6 +645,16 @@ function StatsService:start()
 		if survivors.died then
 			serviceTrove:add(survivors.died:connect(function(player)
 				bump(player, "deaths", 1)
+				local stay = stays[player]
+				if
+					stay
+					and not stay.seconds
+					and round
+					and roundRunning()
+					and survivors:isEliminated(player)
+				then
+					stay.waves, stay.seconds = self:stayOf(player, false, round:getElapsed())
+				end
 			end))
 		end
 		if survivors.stateChanged then
@@ -622,6 +711,7 @@ function StatsService:start()
 	serviceTrove:connect(Remotes.Event.LeaveMatch.OnServerEvent, function(player: Player)
 		if roundRunning() then
 			since[known(player)] = nil
+			stays[known(player)] = nil
 			dirty = true
 		end
 	end)
@@ -684,7 +774,8 @@ function StatsService:start()
 		behind the WaveChanged it belongs to.
 	]]
 	if round and round.phaseChanged then
-		serviceTrove:add(round.phaseChanged:connect(function()
+		serviceTrove:add(round.phaseChanged:connect(function(isBreak)
+			broken = isBreak == true
 			self:broadcast()
 		end))
 	end
@@ -692,6 +783,8 @@ function StatsService:start()
 	if round and round.waveChanged then
 		serviceTrove:add(round.waveChanged:connect(function(index)
 			waveNow = math.max(math.floor(tonumber(index) or 0), 1)
+			fought += 1
+			broken = false
 			if not survivors or typeof(survivors.getState) ~= "function" then
 				return
 			end
@@ -736,7 +829,8 @@ function StatsService:start()
 		end
 		local row = recordFor(player)
 		for key, value in held.row do
-			row[key] = (row[key] or 0) + value
+			-- (The longest of two runs, and never the sum of them.)
+			row[key] = if key == "bestRun" then math.max(row[key] or 0, value) else (row[key] or 0) + value
 		end
 		publishKills(player)
 		local guns = weaponKills[player] or {}
@@ -747,6 +841,13 @@ function StatsService:start()
 		--[[ In it, and never from the start again: an escape without going
 		     down and a fastest escape are both about the whole of it. ]]
 		since[player] = math.max(waveNow, 2)
+		if held.stay then
+			-- What they had lived through, and not the time they were gone. Out for the round is out.
+			local over = fought + (if broken then 1 else 0)
+			stays[player] = if held.stay.seconds
+				then held.stay
+				else { from = over - held.had[1], at = round:getElapsed() - held.had[2] }
+		end
 		dirty = true
 	end
 
@@ -779,7 +880,12 @@ function StatsService:start()
 			and roundRunning()
 			and player:GetAttribute(Attributes.Player.LeftMatch) ~= true
 		then
-			away[player.UserId] = { row = stats[player], weapons = weaponKills[player] }
+			away[player.UserId] = {
+				row = stats[player],
+				weapons = weaponKills[player],
+				stay = stays[player],
+				had = { self:stayOf(player, false, round:getElapsed()) },
+			}
 			--[[ Roblox can add the Player somebody comes back as before it has
 			     taken the old one out. Then they are here already. ]]
 			for _, other in Players:GetPlayers() do
@@ -791,10 +897,15 @@ function StatsService:start()
 		stats[player] = nil
 		weaponKills[player] = nil
 		since[player] = nil
+		stays[player] = nil
 		lastPull[player] = nil
+		runs[player] = nil
 	end)
 
 	serviceTrove:connect(RunService.Heartbeat, function(dt)
+		if Workspace:GetAttribute(Attributes.Game.Paused) ~= true then
+			runClock += dt
+		end
 		accumulator += dt
 		if accumulator < BROADCAST_INTERVAL then
 			return

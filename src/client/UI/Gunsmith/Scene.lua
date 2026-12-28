@@ -212,9 +212,13 @@ local function stand(self)
 		else MOVED.GS_Wally[2] + Vector3.new(0, 0.5, 0)
 	self.head = Pieces.take("GS_WallyHead", set)
 
-	-- Cans on the shelf, in the order they are sold in, in two rows with the back one between the front one.
+	--[[ Cans on the shelf, in the order they are sold in, in two rows with the back one between the front one. Those of
+	     THE LONG NIGHT are not sold here and have no place on it: two rows are all the shelf holds. ]]
 	local order = GunsmithConfig.PaintOrder
 	for index, id in order do
+		if GunsmithConfig.Paints[id].season then
+			continue
+		end
 		local column, back = (index - 1) % 9, index > 9
 		if back and self.phone then
 			break
@@ -234,8 +238,11 @@ local function stand(self)
 		Pieces.put(can, at)
 		Pieces.put(band, at)
 	end
-	-- And a charm on every nail but the last two.
+	-- And a charm on every nail but the last two. (As many as there are to be bought: the street's hang on the street.)
 	for index, id in GunsmithConfig.CharmOrder do
+		if GunsmithConfig.Charms[id].season then
+			continue
+		end
 		local charm = Pieces.take(SmithPieces.Charm .. id, set)
 		Pieces.put(charm, bench * CFrame.new(-1.6 + (index - 1) * 0.36, 0.42, -2.08))
 	end

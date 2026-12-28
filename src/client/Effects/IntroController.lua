@@ -91,6 +91,7 @@ local UITheme = require(Shared.Config.UITheme)
 
 local Covering = require(script.Parent.Parent.UI.Covering)
 local FreeCursor = require(script.Parent.Parent.UI.FreeCursor)
+local HardnessWord = require(script.Parent.Parent.UI.HardnessWord)
 local UiMotion = require(script.Parent.Parent.UI.UiMotion)
 
 -- What the film is made of.
@@ -554,7 +555,8 @@ local function build(run: any)
 	local camera = Workspace.CurrentCamera
 	local place, name, mode = placeOf()
 	run.lines = require(PARTS.Lines).of(place, CampaignConfig.wayOut())
-	run.titles:build(name, mode, function()
+	-- And how hard, where that is not MEDIUM: ZOMBIEVILLE · HARD.
+	run.titles:build(HardnessWord.after(name), mode, function()
 		if film == run then
 			out(run, "skipped")
 		end

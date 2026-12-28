@@ -78,6 +78,91 @@ One thing each:
 | `votes` | a clear winner, a change of mind, a tie, silence, and the vote of somebody who has left |
 | `bad_input` | 60 kinds of nonsense to every remote with a listener, in the menu, in a round and on the floor: nothing throws, nobody gains anything |
 
+What came with alpha 80a, one part of it each:
+
+| Scenario | Looks at |
+|---|---|
+| `alone_first` | somebody's very first round, alone: the map is asked for, how hard it is to be is not, and it is EASY (TourConfig.PlayNow, Round/DifficultyVoteService) |
+| `alone_orders` | the orders that ask for teammates to be got back on their feet, played by somebody who has none: every two waves alone count as one (ProgressionConfig.deltaAlone), and with a friend beside them no wave does |
+| `alone_wally` | Wally gets somebody up who is alone (WallyConfig.Alone), and nobody else |
+| `att_classic_busy` | a whole Classic round by a team that does everything there is: two in THE SIGNAL's circle, two at the generator's cord, the nests shot, and every few seconds somebody nails a doorway of the map shut, in the middle of the horde |
+| `att_classic_cost` | what a second costs the server with sixty Commons alive and four survivors on the map: rays, casts, boxes and paths, and how many instances there are |
+| `att_classic_doors` | doorways of every kind on a floor above the map, and boards in each that takes them: narrow and wide, low and high, with a sill, on a slope, with stairs behind it, with a door in it, two side by side, with somebody in it |
+| `att_classic_end` | everything of a Classic round on at once, and then it is over: a job, boards in doorways and on backs, the golden gun on the floor and in a hand, a random event |
+| `att_classic_gold` | the golden gun and who loses it: she has it and her line drops, comes back, dies with it, and the next round |
+| `att_classic_hands` | several hands at one thing, on a floor above the map: two who nail the same doorway in the same moment, one who takes down what the other nails up, one who leaves with the hammer in his hand, a Tank's blow in the middle of it, a hold spread over two sets, somebody who goes down at it; and four at the generator's cord ... |
+| `att_classic_kinds` | a room above the map with one door, boards across it, somebody in there, and one infected of every kind outside: each must come through or do its harm in there, or the boards would be a wall |
+| `att_classic_long` | a server that lives long: the same short round over and over, each with boards, a job, the golden gun and thirty Commons, ended by a switch |
+| `att_classic_shut` | a team that has shut itself in: a house of the scenario's own on the map's open ground, both doors boarded and boarded again as often as they give, for some waves on any difficulty |
+| `att_money_exits` | the way out at the worst moment: gone in the frame a round is paid, a gift taken, a stamp given or something bought, with a store that takes seconds; the server closing in that same frame; back before the write is through; the store away and back |
+| `att_money_ledger` | an evening of rounds in every mode, with a season on, and one book: what a profile holds after a round, less what it held before, has to be what the cards of that round said |
+| `att_money_remotes` | what a client can send to THE LONG NIGHT, the feedback and everything held or voted that is new, with a season on, which bad_input has not: nonsense, floods, unknown lamps, before the profile is there, by a stranger to the owner's page |
+| `att_money_season` | THE LONG NIGHT begins and ends while people play: a start that lies ahead gives nothing, the round it begins in is the first that is paid, the round it ends in is not, and what was lit and not taken is theirs once, also for somebody who comes a day later |
+| `att_rounds_chaos` | everything that can happen to people in a round, in no order at all: falls, hangs, pins, holds that are begun, broken off and carried away from, Wally taken, thrown and smashed, pauses, LEAVE MATCH, a dropped line and the way back, deaths |
+| `att_rounds_evening` | people come, go, walk out and change their minds at every moment of an evening: before anybody has picked, in each vote, in the countdown, while the map loads, in the film, the prep, a wave, a break, over the results |
+| `att_rounds_piles` | what is left lying about after a round |
+| `att_rounds_places` | where eight people are put down, on every map and in both of the modes for a team: at the start, coming late, back in a break after a death, back after a dropped line, and got up by a defibrillator |
+| `att_rounds_tally` | the results say how many of the radio's jobs were done |
+| `att_rounds_voted` | a round that was voted on, HARD and then DEVIL, by one player alone and after a round on another difficulty: it is that hard, and whoever wins it has the badge for it |
+| `att_wire_evening` | evenings for the tape (server.py … tape=<file> of=<player>, then scenes/replay.luau): whole rounds with what people do in them, from the menu and back into it |
+| `award_light` | the color of a flashlight, as everybody else sees it: the lamp on the gun in Ana's hands is hers, the wall it falls on is as bright as under the plain one, and it changes without the gun being built again |
+| `badges_deeds` | what is done in the middle of a round: a friend got up for the 25th time, 500 with a blade, 10 bosses, Wally, a loot room, a tower, a gun of one's own |
+| `badges_modes` | the two modes in which not everybody wins: a Versus half and EVERY MAN FOR THEMSELVES, as they are played |
+| `badges_roblox` | Roblox's own badges, a first join with everything done before, and what a cheat can do |
+| `badges_rounds` | real rounds, begun by people who press PLAY and ended by RoundService itself: which badge each end is worth, to whom, and that nobody gets one a step before |
+| `boards_horde` | boards on a real map (Level/BoardService): where they can go there, how long a Common, twelve Commons and a Charger take to come through, that the infected do come through and nobody stays behind them, that the map has as many parts after it as before, and what sixty of them cost a server with every set up |
+| `boards_off` | boards are Classic's own (Config/ClassicConfig.isOn): in Campaign, Versus and EVERY MAN FOR THEMSELVES there is no stack at the workbench, nothing goes up for somebody who says they have some, and no mark is laid out |
+| `boards_server` | boards in Classic, the server's half (Level/BoardService), on a floor of the scenario's own above the map: taken at the workbench, carried, nailed up plank by plank, let go of and gone on with, mended, taken down, broken; where none may go; what a client says that is not so; and that a round leaves nothing behind |
+| `classic80_holds` | work one can hold USE at (Round/WorkHolds), with a thing of the scenario's own: held to its end, let go of, broken by a hit, walked away from, taken up again where it was left, shared by two, and nothing for whoever asks from across the street, fifty times a second, or for somebody else's body |
+| `feedback_server` | what players say of a round: what is taken, what is not, what is kept of it, and who may read it |
+| `finds_gold` | the golden gun of a Classic round and the loot room's (Round/FindService): the lot is forced, no pad is free in the first break and nothing is said; in the second it lies on a pad of the map's own, far enough away, the radio says so once and behind the wave's own line; two press in the same moment and one has it ... |
+| `finds_round` | a whole Classic round with bots, the lot for the golden gun won: it is laid out in the break after wave 6 and nowhere else in time, the team fights on, and it is gone with the round |
+| `finds_runs` | kills in a row (StatsService, ClassicConfig.Runs): 25 of them 2.4 seconds apart are one line, and at 50 there is another; 2.6 seconds apart they are none |
+| `first_book` | the waves lived through and the longest time held out, for everybody a round has: who was there from the start, who came late, who lost the connection and came back, who was out for good before the end, and who walked out |
+| `first_down` | nobody's profile can be read (run it with datastore=down): it says 0 rounds of everybody, so nobody is paid for a first match or given anything to start with, nothing goes into the book, and nothing is written |
+| `first_kit` | what somebody in their first rounds spawns with: a medkit and pills in the first, pills in the next two, nothing after that; once a round, whoever dies or drops out in it; made up for when the profile comes late; nothing in VERSUS and in EVERY MAN FOR THEMSELVES |
+| `first_match` | the first match pays, once in a life and never to somebody who has rounds; the first one of a day pays a little, won or lost; and the fuller book counts what it says |
+| `first_off` | all three switches off (EconomyConfig.FirstMatchPay = 0, EconomyConfig.Newcomers.Enabled = false, ProgressionConfig.FirstMatchEnabled = false): a new player's first round is paid and equipped as before |
+| `hardness_alone` | one player through a whole Classic round (GameModeConfig.Alone), who is kept up by the server so that every wave is seen |
+| `hardness_campaign` | a Campaign round alone and on DEVIL, as it is voted: the vote after the map's, the round on what was picked, its towers and its first waves with nobody tripping over the new numbers, and no special who holds people |
+| `hardness_numbers` | every number of every row of HardnessConfig, at the place where it is spent |
+| `hardness_off` | HardnessConfig.Enabled = false: the lobby, the round and its pay are alpha 79z's |
+| `hardness_pay` | what a won round pays for how hard it was, to whom, and once: Dollars, XP and Scrip as they arrive in the profile, and what the client is told |
+| `hardness_tear` | somebody alone and held gets free by SHOVE, for GameModeConfig.Alone's TearCost, and can do it again TearAgain seconds later; the last one up of a team of two has GameConfig's 25 health and 90 seconds |
+| `hardness_vote` | the vote on the difficulty (Round/DifficultyVoteService), through the remotes a client has, in all its cases |
+| `inventory_pack` | what BRICKBATTLER'S PACK gives reaches its owner's machine, which is all INVENTORY can show: for somebody who had it before they came, and for somebody who buys it in the middle of a round |
+| `jobs_lost` | a job nobody does costs nothing, and a round that ends in the middle of one leaves nothing of it |
+| `jobs_nest` | THE NEST (Events/Jobs/Nest): laid, counted down, awake after the first of them, and paid; and one that is still asleep when the round ends goes with it |
+| `jobs_rounds` | a whole Classic round with the radio's jobs in it (Events/JobService): when they come, that each is over before the next boss, that nothing which would be a second thing to do runs beside one, how many kinds they were (one with no place is left out, and the Output says so), and that nothing is left of them after it |
+| `jobs_signal` | THE SIGNAL (Events/Jobs/Signal), measured to the second with one, with two and with nobody in the circle; the pay, its supply drop and how that goes again, the events that wait for a job and those that do not |
+| `jobs_waits` | when the radio asks for nothing (Events/JobService): while a second thing to do is on, while a boss is up, while half of them are down; in no other mode, and not with the switch off |
+| `joined_evening` | one evening from the first step to the last, on one server, with everything that came new in alpha 80a in the order a player meets it: join, PLAY, the vote for the map, HOW HARD IS TONIGHT?, the round, what the difficulty paid, the badges for it, the row in RECORDS, a card bought with that Scrip and put on, and the ... |
+| `killer_word` | what the server says of a death, and when: the kill feed names what it was, by a kind this game has, in the same second as the state; and the record a poster compares with is still the old one when the round is over |
+| `leave_pay` | whether what LEAVE MATCH says before it leaves is true on the server (UI/PauseController's `leaving`): no XP and no bonus for whoever left, the money from their kills kept, no way back in, a round that goes on for the others and ends for somebody alone; and that somebody out of lives is paid if they stay and is not if they go |
+| `leave_wait` | how long the next round is waited for (MatchmakingService's nothingOpen): shorter once everything is voted for and everybody has picked, alone and with others, on a fresh server and after a round that was won or lost; and never shorter while somebody has not picked, a vote is open, a party is on its way or somebody is searching |
+| `little_charms` | the eight charms of THE LONG NIGHT: the server lays out all sixteen, each new one has its weight near its middle and is no larger than the ones there were, and on every gun it hangs clear of the strip with the name |
+| `paints_worn` | which coat every gun of the bench gets for the six paints of THE LONG NIGHT, and what the Output says: with no paint file at all, with the first two only, with Paint-3 beside them, with a Paint-3 that is not whole, and with one that came without its pictures |
+| `power_ends` | a round that is over while the generator is down (Events/Jobs/Power): the team wiped out, the round won by a switch, or everybody gone to the menu |
+| `power_job` | THE POWER (Events/Jobs/Power): the generator stands on the map from the prep on, dies when the radio asks for it and takes the lamps and the sky with it, is started by holding USE, by one, by two, in pieces and after a hit, and fills the guns of whoever is next to it |
+| `power_off` | THE POWER's switch, and the rounds that have none: with ClassicConfig.Jobs.Power off, with the jobs off, and in a Campaign and an Every Man round no generator is ever put up and nothing of the map is touched |
+| `power_others` | who else may want the lamps and the sky while THE POWER is on (Events/Jobs/Power) |
+| `puzzle_meshes` | the can, the key, the fuse, its case and the junction box of the light towers: out of models/Puzzle-1.glb where the place has it, out of parts where it has not |
+| `puzzle_ways` | every way models/Puzzle-1.glb can come into a place, and what the game makes of each: which things are meshes, which are laid out of parts, and that nothing of the import is left lying about |
+| `saving_rounds` | the whole server, with a player whose profile alpha 79z wrote: nothing old is lost, a card is bought and worn through the real remotes, rounds and a match go into the history, somebody leaves in the middle and comes back, and a second server has all of it |
+| `sheets_campaign` | the mission sheets in Campaign: what an escape is worth to whoever made it (alone, never down, with Wally, on HARD), that a stamp is paid once, that an old escape counts as a profile comes in, and what Wally dares them to |
+| `sheets_classic` | the mission sheets in Classic: PISTOLS AND BLADES with a real pistol up to wave 8 and forty kills, the same with one rifle kill among them, the loot room for whoever was alive as it opened, all fifteen waves for whoever was there for them, and a round with test switches, which is worth nothing |
+| `stages_morning` | the light after a Classic round (AtmosphereService) |
+| `stages_parts` | the six parts of a Classic round (Round/StageService), with waves of a few seconds: each part's name on the card of its first wave and on no other, each break's line once, five payments for everybody who is not dead and none for whoever is, supplies for certain at the end of a part, the XP in the round's pay, the ... |
+| `stages_records` | the longest run and the most kills of a round, in the record (LeaderboardConfig.blankLifetime, RecordConfig.Bests): a profile from before they existed loads and gets them, the first round shouts neither, a better one does and a worse one changes nothing, all the old numbers stay, and nothing is written for a profile ... |
+| `tear_wild` | the map's own wood (Level/WildWood), with its switch turned on for this test only: of a door, a house wall, a floor, a bed, a crate, the gate of a loot room, a door that is tagged to stay and a door with nothing behind it, one door goes, and in the next round every property of every part is what it was |
+| `tear_wood` | boards in a doorway and the horde outside (Infected/Tearing): one Common whose victim is round the corner finds the boards on its way, tears them off plank by plank and comes in; it takes an open door that is not far; a crowd gives out its places, five at a set and three at a plank, and nobody stands in anybody; a ... |
+| `walls_apart` | nobody is put down inside anybody (Survivors/SpawnApart): eight at the start, whoever comes back by a defibrillator where the helper kneels, two onto one place that is taken, one who joins late, a place at the edge of a roof, and one in a closet with no room beside it, where the old place is the only one there is |
+| `walls_refused` | what the server says to a press that cannot be: through a wall (twice, and then it gives in), from too far off, with a defibrillator and nobody under it, for a hold that a hit or a few steps broke off |
+| `watts_round` | THE LONG NIGHT on the whole server: a round lights what SeasonConfig says it does, the first of a day pays more and only once, whoever did nothing has nothing, the gifts are taken over the real remotes, and a server that restarts knows all of it |
+| `watts_switch` | FL_DebugTest "Season:<watts>" in a Studio: a street to look at with no season in the game, gifts taken and bought with it, a whole round on it, and all of it gone with "Season:off" and never in the store |
+
+Those that end in `_off` want a copy of the project in which the part is switched off in its config.
+
 A line `-- all also runs it with: datastore=down` in a scenario makes `all` start it a second time that way. A file that returns a function (`bots`, `checks`) is a library and not started.
 
 **In every whole round** `checks.luau` looks on: is somebody held by something dead, does something walk about without health, does the round go on over a team that is down, is a wave not over at its end; and it keeps books of its own of what every kill was worth, which the pay at the end has to agree with.
@@ -98,6 +183,9 @@ A line `-- all also runs it with: datastore=down` in a scenario makes `all` star
 
 `skill` is 0 for a first evening, 0.5 for the usual player, 1 for a good one: of 100 shots about 40, 47 and 48 meet something, and 13, 15 and 23 of those the head. `checks.help(clients)` keeps a team alive, `checks.switch("Special:Hunter")` and `checks.event("Blackout")` are the tester's switches (`config = { studio = true }` in the scenario), `checks.slay(client, body, seconds)` shoots something dead.
 
+They step out of acid and fire, wait at the edge of a pool for it to dry, and break off what they hold USE for when they burn. They do not do the jobs the radio asks
+for and nail up no boards, so what a job or a set of boards is worth cannot be read off their rounds.
+
 ### The bench
 
 How hard is the game? Whole rounds by bots, and what came of them:
@@ -107,6 +195,8 @@ How hard is the game? Whole rounds by bots, and what came of them:
 
 It prints how many were won, how far the others came, minutes, kills, downs, deaths, Dollars and XP for each player, on average and with the spread, and writes a JSON line for each round. `difficulty=` is voted for where the tree has that vote, and set at the Director where it has only his presets; what the tree does not know is refused.
 
+- **`played`** is how many rounds everybody in it has finished before (5 when nothing is said). With 0 they are newcomers: the game gives them a medkit and pills, and
+  whoever is alone plays on EASY, whatever `difficulty` says.
 - **It compares.** Two trees, two numbers in a config, two or three players: the same seeds, and the one with fewer wins is harder. It does not say how many real people will win: bots do not panic, do not talk, do not learn a map, and nobody has measured yet how the one goes over into the other.
 - **Eight rounds are few.** With 4 of 8 won, the true share can be anything from one in six to five in six. Take 24 and more before you change a number of the game.
 - The maps here are boxes with the right places on them. Which of two maps is harder in Roblox, it cannot say.
@@ -246,6 +336,102 @@ The game's real client (`src/client/init.client.lua` and all its controllers, un
 It fails on an error or a warning of the client, on a remote it does not have and on one that nobody listens to. The options are at the top of `scenes/replay.luau`. A player on a tape has no hands: a lesson that asks them to walk stays up.
 
 For what a press leads to there is `wire/live.luau`: the real server and one real client in one run, talking to each other (`scenes/att_wire_play_now.luau` plays a newcomer's first two rounds with it).
+
+What came with alpha 80a:
+
+| Scene | Looks at |
+|---|---|
+| `alone_floor` | what somebody who plays alone reads: that Wally is getting them up, off the floor and off a ledge, with the seconds; the tip that says he will; the order that waves count for, on the card in the round and in CAREER; and none of it with company |
+| `alone_play_now` | PLAY for somebody who has never finished a round: what it says while that is not known yet, for somebody new, and for everybody else; what one press sends; an invitation and a friend's pick before it; the round that is running here; ALL MODES beside it; and Wally's first card with the round on the loud button. ... |
+| `att_hud_eyes` | what the att_hud_ scenes look with: where every word on the screen stands, and what lies on what |
+| `att_hud_gone` | what stays when its reason is gone: a job, a boss, a tip, a badge, a caption, boards and a hold are up, and then the round is won or lost, one leaves for the menu while the others play on, or another mode begins |
+| `att_hud_modes` | campaign, VERSUS on both sides and EVERY MAN: none of what Classic alone has is on the screen there, even with boards in the pocket and a job left over from the round before, and each mode has its own |
+| `att_hud_sounds` | how many sounds of the client start in one second when all of it comes at once (a wave with a new part, a badge, a notice, a job, a boss, a friend down, twelve kills, the radio), and whether anything of it plays on |
+| `att_hud_together` | what a round of Classic can put on the screen in one second, from many parts at once: a job with a boss while the radio talks and a friend falls, a badge as the part of the round changes, the dark with boards asked for, the last wave with all of it, a death under a tip |
+| `att_hud_touch` | thumbs, a mouse or a controller in a round of Classic while things come and go on the screen: every button of the pad is still under the thumb, USE does what the prompt says and at the right thing, a hold runs until it is let go of, a press that comes to nothing fires no shot, and no card takes a press from what is under it |
+| `att_money_poster` | a round that was over before its first wave pays nobody and sends no payout |
+| `att_pages_deep` | what is opened from another page and lies over it: out of SETTINGS (HOW TO PLAY, TELL SPACECASE201, WHAT PLAYERS SAY, GOT A CODE?), out of THE STREET (GOT A CODE?) and off the menu's tape |
+| `att_pages_over` | what comes by itself while a page is open: a badge, a level's award, something new for INVENTORY, a countdown that begins, an invitation, the vote |
+| `att_pages_people` | every page for the two ends of what a player can be, and for a long name |
+| `att_pages_round` | the pages a round can have open: everything on the pause sheet, SETTINGS and what opens out of it, WHO IS HERE |
+| `att_pages_silent` | the server never answers a press |
+| `att_pages_ways` | every page of the menu, and every way out of it: its own button, B or BACKSPACE, a round that begins, a vote that begins behind it, twice in one moment, and one page over the other |
+| `att_pages_weight` | how heavy every page is: the instances it makes when it is first opened and after it has been used (every list pushed to its end and back), and the processor's time of the engine for that opening |
+| `att_rounds_words` | every word that stands on the menu's pages, in a round, in the pause menu and on the results |
+| `att_wire_boards` | two boards in hand, and somebody says something: the count of the boards must not lie on the words, on no screen |
+| `att_wire_cleared` | the card of a wave that is won with everybody on their feet, with kills, dollars and XP on it: its line must not run into the keys of a phone or a tablet, nor into the health bars |
+| `att_wire_nobody` | the round is over and the server has taken the body away: the results are up, and the card of who is watched does not stand behind their words |
+| `att_wire_versus` | two things a tape of a whole VERSUS match showed, in the order the server sends them |
+| `att_wire_won` | a round of Classic that is won, as the server says it: the results, and with them the lobby's clock, which runs for the vote and the next round from that moment on |
+| `award_bench` | the street's paints and charms in the drawers of the workbench: LAMP 12 in place of a level and a price, four pages of paint, THE STREET as the way there from the menu and only words in a round; and nothing without a season |
+| `award_card` | the card after a round, with THE LONG NIGHT and without: which words it says where, that the lamp goes on after the XP has counted, that all of it leaves when the card always left, and that without a season it is the card it was |
+| `award_inventory` | what THE LONG NIGHT has to do with INVENTORY: LAMP 12 in place of a level and a price, the way to THE STREET, the shelf for flashlights, the names among the callsigns; and nothing of it without a season. who=new, who=all as in inventory_base. page=<key> for one page's pictures alone |
+| `award_kit` | what the scenes about the card after a round and about the season's things have in common |
+| `award_light` | one's own flashlight in another color: the beam and the light on the hands take it at once, as bright on a wall as the plain one, through a round, with an id nobody knows, and off again |
+| `award_look` | pictures of the card that says what a round was worth, with a season on |
+| `award_names` | the season's three names in the callsign's place wherever one is shown: over a head, in WHO IS HERE, in RANKS and on the menu's nameplate, next to the old ones and the titles |
+| `badges_menu` | the cards over the main menu: everything done before in one, single ones after each other, and what they wait for: a page, the vote, the way round the menu |
+| `badges_plate` | every badge at every size, earned and not, with its letter and with Roblox's picture; and the letter that stays when the picture does not come |
+| `badges_round` | a badge earned in the middle of a round: the card stands where nothing else does, on every screen, and keeps off when there is something more pressing |
+| `boards_hud` | boards on a screen (UI/BoardsController): the offer in front of an opening and what it says where there can be none, held and let go of, the words on a set and on the stack, a key that stays down, the count beside the slots, and that nothing of it is there without boards or in another mode |
+| `buttons_every` | opens every page of the game and presses every button on it: each shows that it is held, gives up showing it when the finger slides off, and makes a sound when it is let go |
+| `buttons_pages` | the list of pages that buttons_every opens, one after the other |
+| `cards_list` | WHO IS HERE, in the main menu: by its button, by its key and from a controller, with however many people. people=1/4/8/30 how many are on the server (8) round=1 a round is on, and this player is in the menu |
+| `cards_names` | the seventeen name cards at 90, 180, 300 and 500, with a short and a long name, in every color: the name stands on one line inside its place and can be read, and so does the level. sheet=1 the owner's picture: all of them at 500, 1600 wide (scenes are run on pc1080) |
+| `cards_off` | the list switched off (PlayerListConfig.Enabled = false, which the scene writes before anything of the client has run: start it with boot=0): no key, no button, no error, and Roblox's own list comes and goes as it did |
+| `cards_round` | WHO IS HERE in the middle of a round: the look with the key held, the list that stays, the button beside PAUSE, what is said of everybody, and that the player has their controls back afterwards. people=8 how many are on the server mode=Versus/EveryMan/Campaign |
+| `classic80_ground` | what Classic's extras stand on, on a screen: the prompt of a thing one can work at (Attributes.Work), the one that only says what it waits for, the boards' own offer, and the counter at the top for what the radio asks for, which goes before the bonus and gives way to it again |
+| `feedback_card` | HOW WAS THAT ROUND? as a player has it: when Wally asks and when he does not, a face, a line written with the keyboard up, an answer of every kind, and the round that takes somebody who is still writing |
+| `feedback_page` | WHAT PLAYERS SAY: nobody but the owner has the row or the screen; for the owner a full day, an empty one, one that is late, one that could not be read, and the days leafed through |
+| `feedback_tell` | TELL SPACECASE201 from its three places: the strip of tape on the menu, SETTINGS, and PAUSE in the middle of a round, where the gun, the cursor and the list behind it have to be as they were afterwards |
+| `finds_words` | the words of Classic's finds on a screen: a survivor who says that they have 25 or 50 in a row, with the count beside the crosshair at its height, a friend's chip saying the same, the lines for the golden gun and the loot room's with the longest names there are, and the prompt over the gun itself |
+| `first_career` | what somebody sees of their first match, in the menu: the orders of the day with the first match among them, and THIS WEEK still within reach of a thumb; the service record with its new rows; the card that names what a first match paid; and the award after the round |
+| `first_round` | the notice about what somebody starts with, over the HUD of a round that begins, with both things in their slots; and the award of a first match after it |
+| `hardpage_edge` | the page where something else is going on: under the loading screen for somebody who joins in the middle of the vote, over the round's results, with somebody at the workbench, with Wally showing somebody new around, and a phone or a window that changes its shape under it |
+| `hardpage_kit` | what the scenes about HOW HARD IS TONIGHT? have in common: a lobby that counts down to a round with a map that has been chosen, other people in it, and the server's word on the vote |
+| `hardpage_look` | the page as it stands, with 1, 2, 4 and 8 people, for the eye and for the measures: nothing off the glass, nothing too small for a finger, no word outside its box, four names on one line |
+| `hardpage_off` | for a copy of the project with HardnessConfig.Enabled = false: no page, no word, no error, whatever is sent |
+| `hardpage_play` | what the page does: a press seen at once and sent once, a change of mind, a state that was on its way already, a server that says no, the end of the vote that moves, HIDE and B, the shop that hears of it, the map's answer before it, somebody who joins, the mode flipped under it, a server that falls silent, and the ... |
+| `hardpage_word` | how hard tonight is, on the screens that were there before: the prepare minute, the pause sheet, the results with what it paid, the card with the round's XP, and tonight's sheet with a round running |
+| `inventory_act` | what a press does: the way in and out, and on each page the thing that can be done there, with the device's own hands |
+| `inventory_arrive` | what is new and what is not, and who says so. case=before the pack was bought long ago, and Roblox's answer comes late case=open bought with the page open case=shop bought in the shop: a gun, then the pack; the line over the shop and the way there case=round bought in the middle of a round: it is in there at once, and ... |
+| `inventory_base` | what the scenes of INVENTORY begin with: the client in the menu, somebody with things of their own, and a server that answers what the page asks it |
+| `inventory_fit` | everything that can be pressed on every page: large enough for a thumb, on the glass, on top, not over another; type that can be read; words that have room |
+| `inventory_more` | the rest of INVENTORY. case=edit the picker at the start of a round, and EDIT, which opens the editor by itself as ever case=leak opened and shut thirty times: nothing is left over, and nothing goes on running case=figure the avatar is turned by hand, by A and D, and rolls on case=vote a map vote comes while the page ... |
+| `inventory_off` | with a part of it switched off |
+| `inventory_pics` | a picture of every page of INVENTORY |
+| `jobs_screen` | what the radio's job looks like on a screen (UI/JobGuide, Signpost, EventController): the sign over the circle from far off, over the shoulder, in the circle and gone with the job, before the next clue's; the count under the clock with its last ten seconds, and what it is beside a boss's bar and the notice when it is done |
+| `joined_evening` | one evening on one screen, in the order somebody meets what came new in alpha 80a: the menu, PLAY, the vote for the map, HOW HARD IS TONIGHT?, the round, the results with what the difficulty paid, the badges for it, INVENTORY with the new row in RECORDS and the badges with NEW on them, a card bought and put on, and ... |
+| `killer_best` | YOUR BEST and NEW BEST on the results poster, on every screen: where each is said, where nothing is, that the line runs into nothing beside it, and the one stamp a new one is heard with |
+| `killer_campaign` | the tip while you wait in Campaign, where the job and its towers stand on the same side of a phone as the tip |
+| `killer_death` | what got you, on the death card, and the tips while you wait |
+| `killer_hold` | the tip under MOVING YOU TO ANOTHER SERVER |
+| `killer_off` | with every switch of this off, the game is what it was: YOU ARE DEAD for every killer, no tip while you wait or under HOLD ON, and no line about a best |
+| `leave_ask` | LEAVE MATCH asks first: what it says in every kind of round and where it does not ask at all, a double tap where the finger already was, the way out by B, BACKSPACE, a press beside it and by waiting, where a controller lands, and that the round ending under it leaves nothing behind |
+| `leave_infected` | what a zombie player of VERSUS has on the glass (UI/PlayedInfected): nothing but the others' bars and the picker as a ghost, with PAUSE free over it; his own health, his kind and what JUMP does with a body; what a hit, a death, the half time, a late arrival and LEAVE MATCH do to it |
+| `little_bench` | the charms of THE LONG NIGHT on the client: the board of the workbench has its eight and no more, with a season and without, and on the gun in somebody's own hands the four that glow do, each no wider than it should |
+| `little_cards` | the four name cards of THE LONG NIGHT, looked at closely: at 500, 320, 160 and 90, with the longest and the shortest name, in the palest and the darkest color anybody can wear, and beside three of the others. only=CardDiner one card, at 1000 wide, to see what is wrong with it |
+| `little_list` | WHO IS HERE with eight people on the four cards of THE LONG NIGHT, and the shelf of cards in INVENTORY: every row and tile is drawn, nothing runs over, and it can be read on the glass of a phone |
+| `paints_bench` | the drawer with the six cans of THE LONG NIGHT: each has a painted tin beside it that shows its own pattern in its own two colors, and under the tags lie the coats the gun on the mat will wear: the paint's own when Paint-3 was imported, else the older one it is like. cards=1 says where every piece of the tins lies ... |
+| `power_words` | THE POWER as it reads on a screen: the prompt over the generator that is down, the ring while it is being pulled, and the counter at the top with its pulls |
+| `saving_mirror` | this client's copy of the cards, badges and rounds: there before anything has come, as it was sent afterwards, whole when what was sent is not, and told of to whoever listens |
+| `sheets_page` | MISSIONS, in a panel of the size THE STREET gives it: the four sheets on every device, empty, half full and full; the arrows, a finger across the sheet and the arrow keys; a new stamp that comes down once and is news until then; and tonight's dare |
+| `sheets_vote` | the map vote with somebody's mission sheets known: a card says how many stamps its map has, where that fits, and says nothing of them where it does not, or in a copy of the project with SheetConfig.Enabled = false |
+| `stages_card` | a part of the round on the card of its first wave: every part's name stands whole on the tape, also the longest one on the smallest phone, the waves between have the line they always had, the last wave its lockup, and nobody's payload can break it |
+| `stages_music` | what plays in a Classic round (MusicController) |
+| `stages_results` | the team's line under the table of a Classic round (UI/TeamLine): the sums of the rows above it and the radio's jobs, clear of PLAY AGAIN and of the award card, not on a phone, not alone, not in Versus, and with eight names only where there is still room |
+| `stages_rows` | the two new bests on INVENTORY's RECORDS: both rows are there, whole, with what the profile says, and with a line instead of a number for somebody who has none yet |
+| `street_base` | what the scenes of THE STREET begin with: a season that began three days ago, the client in the menu, and a server that answers what the page asks for |
+| `street_look` | pictures of THE STREET as somebody finds it, after its lamps have gone on (run with boot=0 draw=1). watts, scrip, taken and bought as in street_base. at=9 opens it at a lamp, more=1 at the second paper of it, menu=1 takes a picture of the menu's row as well, early=0.9 one in the middle of the lamps going on |
+| `street_missions` | the second tab of THE STREET |
+| `street_off` | no season: the menu's row, SETTINGS and everything else is what it was before there was a street |
+| `street_play` | THE STREET with the device's own hands: in from the menu's row, along all thirty lamps, a gift taken, one paid for, one that cannot be, an answer that never comes, codes, MISSIONS, and out again by every way there is |
+| `street_things` | a picture of everything that lies under a lamp of THE LONG NIGHT, small as it hangs there and large as the card shows it, all of it on one sheet (UI/ThingPicture) |
+| `tear_motion` | the haul at the boards (Effects/InfectedMotion.tear) on a body of six parts and on one of fifteen: the hands reach the wood, the body hangs back from it, the head stays inside its hit volume, and afterwards every joint is what it was |
+| `walls_reach` | what the prompt offers and what it does not (Util/ReachClear), and what it says when a press or a hold came to nothing |
+
+Those that end in `_base` or `_kit`, and `buttons_pages`, are used by others and not started. Those that end in `_off` want a copy of the project in which the part is
+switched off. All `street_` scenes and `killer_hold` want `boot=0`, which their heads say. `buttons_every` takes some minutes a device: give it `limit_s=1800`.
 
 ### How to write a scene
 

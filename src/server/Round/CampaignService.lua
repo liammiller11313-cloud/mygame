@@ -791,6 +791,7 @@ local function onTowerEvent(tower: Tower, event: string, workers: { Player }, ce
 			     a crowd put its own light out and standing back in it. ]]
 			for _, player in workers do
 				serviceCall("StatsService", "credit", player, "lights", 1)
+				serviceCall("BadgeService", "earn", player, "LightsOn")
 			end
 			Towers.dropCache(tower)
 			local following = ctx.towers[index + 1]

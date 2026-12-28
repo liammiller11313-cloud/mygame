@@ -358,6 +358,9 @@ function DialBoard._knob(self: any, x: number, y: number, w: number, h: number)
 	button.Position = UDim2.fromOffset(cx - across // 2, cy - across // 2)
 	button.Size = UDim2.fromOffset(across, across)
 	button.Selectable = false
+	-- It turns and has a light of its own under it, and clicks as it goes.
+	Widgets.still(button)
+	Widgets.silent(button)
 	Widgets.round(button)
 	-- Under the knob: a soft edge of light while it is held, and its shade.
 	local hold = sheet:disc("Hold", across // 2, across // 2, across + sheet:px(6) * 2, COLOR.Accent, button)
@@ -414,6 +417,7 @@ function DialBoard._arrow(
 	local sheet = self.sheet
 	local key = sheet:key(self.trove, name, x, sheet.height - h, w, h)
 	key.button.Selectable = false
+	Widgets.silent(key.button)
 	BoardSigns.arrow(sheet, w // 2, (h - sheet:px(3)) // 2, sheet:px(26), way, COLOR.TextPrimary, key.face)
 	if keyboard then
 		BoardSigns.keyCap(sheet, key.face, if way < 0 then "Q" else "E")
@@ -777,7 +781,7 @@ function DialBoard._teach(self: any, dt: number)
 	local swing = if UiMotion.isReduced() then 0 else math.sin(at * 2.2)
 	local angle = math.rad(40 + swing * 62)
 	local out = knob.across * 0.4
-	self.hand.show(knob.x + math.sin(angle) * out, knob.y - math.cos(angle) * out, true)
+	self.hand.show(knob.x + math.sin(angle) * out, knob.y - math.cos(angle) * out, true, knob.button)
 	-- The knob goes with it, a little, and is where it was once it is touched.
 	knob.turned.Rotation = (self.progress.at - self.span / 2) * TURN + swing * 62
 end

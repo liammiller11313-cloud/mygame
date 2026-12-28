@@ -209,6 +209,8 @@ function TourSpot.new(): any
 		-- A button, because that is what keeps a press from going through to what is under it.
 		local side = Widgets.button(night, "Dark" .. index)
 		side.BackgroundColor3 = COLOR.Background
+		-- Dark already: the lit thing answers for it.
+		Widgets.still(side)
 		side.Selectable = false
 		side.Activated:Connect(function()
 			self.nudge = self.clock

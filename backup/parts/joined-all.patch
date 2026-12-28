@@ -18873,7 +18873,7 @@ index 0000000..fa774e6
 +return ImportedPuzzle
 diff --git a/src/server/Assets/ImportedPuzzlePieces.lua b/src/server/Assets/ImportedPuzzlePieces.lua
 new file mode 100644
-index 0000000..4368dc8
+index 0000000..a113ba6
 --- /dev/null
 +++ b/src/server/Assets/ImportedPuzzlePieces.lua
 @@ -0,0 +1,133 @@
@@ -18946,8 +18946,8 @@ index 0000000..4368dc8
 +		origin = V(4.8, 0.24, 0),
 +	},
 +	PZ_FuseWire = {
-+		center = V(4.8, 0.236, 0.0001),
-+		size = V(0.55, 0.1445, 0.1475),
++		center = V(4.8003, 0.2353, 0),
++		size = V(0.5511, 0.1716, 0.1691),
 +		origin = V(4.8, 0.24, 0),
 +	},
 +	-- CASE
@@ -19011,7 +19011,7 @@ index 0000000..4368dc8
 +
 +return table.freeze({ File = "Puzzle-1.glb", Pieces = PIECES })
 diff --git a/src/server/Assets/ImportedSet.lua b/src/server/Assets/ImportedSet.lua
-index 3ff44a1..c249411 100644
+index 3ff44a1..dfaea34 100644
 --- a/src/server/Assets/ImportedSet.lua
 +++ b/src/server/Assets/ImportedSet.lua
 @@ -2,7 +2,7 @@
@@ -19033,6 +19033,21 @@ index 3ff44a1..c249411 100644
  
  --[[ Where an import may lie: the owner's Assets, wherever they keep them, and the Workspace. And beside Assets
       instead of in it, which is one slip of the mouse: there only a model called like the file, because a
+@@ -403,7 +404,14 @@ local function clear(import: Import, folder: Folder)
+ 		end
+ 	end
+ 	if import.from ~= import.place and import.from:IsA("Model") and others * 2 < #import.all then
++		local round = import.from.Parent
+ 		import.from:Destroy()
++		-- And what was only there round it: the importer lays a file's own root into a model called like the file.
++		while round and round ~= Workspace and round:IsA("Model") and #round:GetChildren() == 0 do
++			local next_ = round.Parent
++			round:Destroy()
++			round = next_
++		end
+ 		return
+ 	end
+ 	for _, part in import.all do
 diff --git a/src/server/Assets/ImportedSmith.lua b/src/server/Assets/ImportedSmith.lua
 index 34212d2..bb26682 100644
 --- a/src/server/Assets/ImportedSmith.lua

@@ -101,6 +101,7 @@ local state = {
 	wanted = nil :: any,
 	offered = false, -- by itself, in this session
 	pay = nil :: number?, -- what a first round paid, until its card has been seen
+	first = nil :: number?, -- and how much of that was for being the first
 	owed = false, -- that first round paid nothing: the next one that does is the first
 	rest = nil :: any, -- where a round took somebody out of it
 	rounds = nil :: number?, -- finished rounds, as it was before this one
@@ -274,14 +275,19 @@ local function draw()
 	run.button = nil
 	if run.kind == "Offer" then
 		local offer = TourConfig.Offer
+		-- Loud is the round, and the way round the quiet one (UI/PlayNow). Not for who asked for the way round.
+		run.now = run.own == true and ask("MainMenuController", "playsNow") ~= nil
 		spot:aim(nil, nil, true)
 		spot:dress({
 			say = if run.asked then offer.asked else offer.say,
-			why = if pays() then string.format(offer.pays, dollars(EconomyConfig.TourPay)) else offer.why,
+			why = if run.now
+				then TourConfig.Now.why
+				elseif pays() then string.format(offer.pays, dollars(EconomyConfig.TourPay))
+				else offer.why,
 			ring = offer.ring,
 			again = offer.again,
-			go = offer.go,
-			no = offer.no,
+			go = if run.now then TourConfig.Now.word else offer.go,
+			no = if run.now then TourConfig.Now.tour else offer.no,
 		})
 	elseif run.kind == "Tour" then
 		local step = STEPS[run.step]
@@ -330,7 +336,7 @@ local function draw()
 		spot:aim((ask("MenuNameplate", "spot")), nil, true)
 		spot:dress({
 			say = string.format(words.say, dollars(run.pay)),
-			why = words.why,
+			why = if run.first then string.format(words.first, dollars(run.first)) else words.why,
 			go = if run.rest == STEPS[1].id then words.whole elseif run.rest then words.rest else words.go,
 			no = if run.rest then words.no else nil,
 		})
@@ -527,7 +533,7 @@ local function follow(place: string): boolean
 		return true
 	end
 	if step.at == "Shop" then
-		enter("Loadouts")
+		enter(TourConfig.AfterShop)
 		step = STEPS[run.step]
 	end
 	if place == "Modes" and step.at == "Root" then
@@ -609,6 +615,10 @@ local function drawFrame(dt: number)
 	if not follow(place) then
 		aside()
 		return
+	end
+	if run.kind == "Offer" and run.own and run.now ~= (ask("MainMenuController", "playsNow") ~= nil) then
+		-- A friend has picked, or asked them along: PLAY has other words now, and so has the card.
+		draw()
 	end
 	if run.kind == "Tour" and place == "Shop" then
 		inShop(STEPS[run.step].id)
@@ -695,12 +705,26 @@ local function afterPaid()
 	end
 end
 
+local function setOut()
+	mark(LessonConfig.TourMark)
+	enter(STEPS[1].id)
+	UiSound.play(AudioConfig.UI.MenuConfirm)
+	spot.wally:hop()
+end
+
 local function onGo()
-	if run.kind == "Offer" then
-		mark(LessonConfig.TourMark)
-		enter(STEPS[1].id)
-		UiSound.play(AudioConfig.UI.MenuConfirm)
-		spot.wally:hop()
+	if run.kind == "Offer" and run.now then
+		if ask("MainMenuController", "playNow") == true then
+			mark(LessonConfig.TourMark)
+			-- The way round is for after it, on the card that says what that round paid.
+			state.rest = { step = STEPS[1].id, test = run.test }
+			UiSound.play(AudioConfig.UI.MenuConfirm)
+			letGo()
+		else
+			draw()
+		end
+	elseif run.kind == "Offer" then
+		setOut()
 	elseif run.kind == "Tour" then
 		onward()
 	elseif run.kind == "Paid" and run.rest then
@@ -721,6 +745,8 @@ end
 local function onNo()
 	if run.kind == "Paid" then
 		afterPaid()
+	elseif run.kind == "Offer" and run.now then
+		setOut()
 	else
 		skip()
 	end
@@ -728,7 +754,11 @@ end
 
 --[[ B and BACKSPACE, where this is the screen on top. In the shop it is not, and they shut the shop. ]]
 local function onBack()
-	if run.kind ~= "Tour" then
+	if run.kind == "Offer" and run.now then
+		-- B is neither of the two on that card.
+		skip()
+		return
+	elseif run.kind ~= "Tour" then
 		(if run.kind == "Ready" then onGo else onNo)()
 		return
 	end
@@ -768,7 +798,8 @@ local function look()
 		place = "Root"
 	end
 	-- By itself it never comes up over somebody who is on their way into a round.
-	if place ~= "Root" or (picked and not wanted) then
+	-- Nor over IN YOUR INVENTORY, which lies where the card about a round's pay comes.
+	if place ~= "Root" or (picked and not wanted) or ask("InventoryController", "isTelling") == true then
 		state.freeSince = nil
 		return
 	end
@@ -780,7 +811,7 @@ local function look()
 	if wanted then
 		state.wanted = nil
 		if wanted.kind == "Paid" then
-			begin("Paid", { test = true, pay = 412 })
+			begin("Paid", { test = true, pay = 1012, first = 750 })
 		else
 			begin("Offer", { test = wanted.test, asked = not wanted.test })
 		end
@@ -790,10 +821,11 @@ local function look()
 			return
 		end
 		local rest = state.rest
-		begin(
-			"Paid",
-			{ pay = state.pay, rest = if rest and not rest.test and pays() then rest.step else nil }
-		)
+		begin("Paid", {
+			pay = state.pay,
+			first = state.first,
+			rest = if rest and not rest.test and pays() then rest.step else nil,
+		})
 	else
 		state.offered = true
 		begin("Offer", { own = true })
@@ -813,6 +845,16 @@ end
      comes out in front, and the menu leaves a controller's highlight where it is. ]]
 function TourController:isOpen(): boolean
 	return run ~= nil and run.kind ~= "End" and spot ~= nil and spot.gui.Enabled
+end
+
+-- Whether the card about a round's pay is still to come, by itself, as soon as the menu is free.
+function TourController:isDue(): boolean
+	return run == nil and state.pay ~= nil and not state.broken
+end
+
+-- Whether the way round is being walked. PLAY is a part of it then, and says what it always says.
+function TourController:isWalking(): boolean
+	return run ~= nil and run.kind == "Tour"
 end
 
 -- Which step is up, for a test: its id, or the kind of card.
@@ -866,6 +908,7 @@ function TourController:start()
 		trove:add(store.paid:connect(function(payload: any)
 			local total = if typeof(payload) == "table" then tonumber(payload.total) else nil
 			local any = total ~= nil and total > 0
+			state.first = if any then tonumber(payload.first) else state.first
 			if state.pay then
 				-- Straight from one round into the next: the card is about the last of them.
 				state.pay = if any then total else state.pay

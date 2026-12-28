@@ -17,6 +17,13 @@
 	              buttons, no editing. It is the answer to "which one am I taking
 	              in" asked at the only moment it matters.
 
+	── AND IT HANGS IN INVENTORY ────────────────────────────────────────────────
+	From the menu the editor is the first page of UI/InventoryController: what is
+	in the panel here (`hung.body`) is taken out of it and hung in that page, and
+	put back when the page goes (`hang`, `takeDown`). It is the same editor, so
+	everything below is true of both. EDIT at the start of a round still opens it
+	in its own panel, and so does the menu's row with InventoryConfig switched off.
+
 	── WHY THE PICKER IS NOT A MODAL ────────────────────────────────────────────
 	A round starting is not a good moment to cover the screen. The strip sits at
 	the bottom, takes no input away from anything, and goes when the round starts
@@ -245,6 +252,17 @@ local pickerHint: TextLabel
      end of the cards (refreshPickerSize). ]]
 local pickerHead: { title: TextLabel, edit: TextButton, word: TextLabel, edge: UIStroke }
 
+--[[ The editor in a page of INVENTORY. `leave` is how that screen goes away when something here leads
+     somewhere else; it is nil while the editor is in its own panel. ]]
+local hung = {
+	body = nil :: any,
+	left = nil :: any,
+	keys = nil :: any,
+	place = nil :: any,
+	size = nil :: any,
+	leave = nil :: ((after: () -> ()) -> ())?,
+}
+
 local state = {
 	open = false,
 	-- Whether this panel has the round turned off. See setSuppressed.
@@ -316,6 +334,20 @@ local function callController(name: string, method: string, ...: any)
 	local controller = Registry.find(name)
 	if controller and typeof(controller[method]) == "function" then
 		pcall(controller[method], controller, ...)
+	end
+end
+
+-- To another screen, out of whichever of the two places the editor is in.
+local function goTo(name: string, ...: any)
+	local words = table.pack(...)
+	local function go()
+		callController(name, "open", table.unpack(words, 1, words.n))
+	end
+	if hung.leave then
+		hung.leave(go)
+	else
+		LoadoutController:close()
+		go()
 	end
 end
 
@@ -615,8 +647,7 @@ local function buildAbilityPickRow(slot: number, abilityId: string, index: numbe
 			     Sending a player to the shop for one would be sending them to a
 			     screen that does not sell it. ]]
 			UiSound.play(AudioConfig.UI.MenuBack)
-			LoadoutController:close()
-			callController("AbilityPanelController", "open")
+			goTo("AbilityPanelController")
 		end
 	end)
 	if owned then
@@ -674,13 +705,11 @@ local function buildPickRow(slot: string, weaponId: string, index: number)
 			     pack weapon sent somebody to PRIMARY, which stocks none of
 			     them. ]]
 			UiSound.play(AudioConfig.UI.MenuBack)
-			LoadoutController:close()
 			-- The Dollars weapons too: nil left them on whatever tab was last
 			-- looked at. And the row itself is selected, not the tab's first.
 			local entry = EconomyConfig.get(weaponId)
-			callController(
+			goTo(
 				"ShopController",
-				"open",
 				if pass then EconomyConfig.PassCategory elseif entry then entry.category else nil,
 				if pass then pass.id else weaponId
 			)
@@ -1358,15 +1387,21 @@ local function buildPanel(layer: Frame)
 	local body = Widgets.frame(panel, "Body", COLOR.Panel, 1)
 	body.Position = UDim2.fromOffset(LAYOUT.PanelPadding, HEADER_HEIGHT + LAYOUT.PanelPadding)
 	body.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 1, -(HEADER_HEIGHT + LAYOUT.PanelPadding * 2))
+	hung.body, hung.place, hung.size = body, body.Position, body.Size
 
 	local left = Widgets.frame(body, "Cards", COLOR.Panel, 1)
 	left.Size = UDim2.new(CARD_WIDTH, 0, 1, 0)
 	for index = 1, LoadoutConfig.MaxLoadouts do
 		buildCard(index, left)
 	end
-	cardKeys = Widgets.frame(left, "Keys", COLOR.Panel, 1)
-	cardKeys.Position = UDim2.fromOffset(0, LoadoutConfig.MaxLoadouts * (CARD_HEIGHT + CARD_GAP))
-	cardKeys.Size = UDim2.new(1, 0, 0, CARD_KEYS_HEIGHT)
+	hung.left = left
+	--[[ In a frame of their own, with the two signs that stand at their ends: in INVENTORY the bumpers
+	     go through that screen's pages, and nothing here may say otherwise. ]]
+	hung.keys = Widgets.frame(left, "KeyRow", COLOR.Panel, 1)
+	hung.keys.Position = UDim2.fromOffset(0, LoadoutConfig.MaxLoadouts * (CARD_HEIGHT + CARD_GAP))
+	hung.keys.Size = UDim2.new(1, 0, 0, CARD_KEYS_HEIGHT)
+	cardKeys = Widgets.frame(hung.keys, "Keys", COLOR.Panel, 1)
+	cardKeys.Size = UDim2.fromScale(1, 1)
 
 	right = Widgets.frame(body, "Right", COLOR.Panel, 1)
 	right.Position = UDim2.new(CARD_WIDTH, LAYOUT.ScreenMargin, 0, 0)
@@ -1434,8 +1469,7 @@ local function buildPanel(layer: Frame)
 	trove:connect(smithButton.Activated, function()
 		local weaponId = state.shown
 		UiSound.play(AudioConfig.UI.MenuConfirm)
-		LoadoutController:close()
-		callController("GunsmithController", "open", weaponId, "loadout")
+		goTo("GunsmithController", weaponId, if hung.leave then "inventory" else "loadout")
 	end)
 
 	-- The slot picker, which takes over the right column when a slot is pressed.
@@ -1865,9 +1899,23 @@ end
 	produced: CLOSE, the loadout cards, the slot rows, SET ACTIVE and the rename
 	box all unreachable. That is the exact case FreeCursor was written for.
 ]]
+-- What it shows when it comes up, in either place: the kit one spawns with, and no list.
+local function begin()
+	applyTouchSizing()
+	local store = profile()
+	state.editing = if store then store:getActiveIndex() else 1
+	LoadoutController:_closePicker()
+	preview:setTurning(true)
+end
+
 function LoadoutController:open()
 	if state.open then
 		return
+	end
+	if hung.leave then
+		-- It is in INVENTORY, over which nothing asks for it here. Wherever that came from, it is one editor.
+		callController("InventoryController", "close")
+		self:takeDown()
 	end
 	state.open = true
 	gui.Enabled = true
@@ -1878,12 +1926,7 @@ function LoadoutController:open()
 	setSuppressed(true)
 	FreeCursor.take(restore)
 	refreshPanelSize()
-	applyTouchSizing()
-
-	local store = profile()
-	state.editing = if store then store:getActiveIndex() else 1
-	self:_closePicker()
-	preview:setTurning(true)
+	begin()
 	GamepadFocus.capture(state.firstCard)
 	UiSound.play(AudioConfig.UI.MenuConfirm)
 end
@@ -1916,6 +1959,88 @@ function LoadoutController:toggle()
 	end
 end
 
+-- ── in INVENTORY ────────────────────────────────────────────────────────────
+
+--[[ Hangs the editor in `parent`, a page of UI/InventoryController. `leave` closes that screen and then does what
+     it is given. The page has the cursor, the input and the way back; this has none of them while it hangs. ]]
+function LoadoutController:hang(parent: GuiObject, leave: (after: () -> ()) -> ())
+	if state.open then
+		self:close()
+	end
+	hung.leave = leave
+	hung.keys.Visible = false
+	hung.body.Parent = parent
+	hung.body.Position = UDim2.new()
+	hung.body.Size = UDim2.fromScale(1, 1)
+	begin()
+end
+
+--[[ How large that page is. Beside each other as in the panel; on a screen that stands upright the three cards
+     are over the rest, lower and as wide as the page. ]]
+function LoadoutController:hangAt(wide: number, tall: number)
+	if not hung.leave then
+		return
+	end
+	applyTouchSizing()
+	local upright = wide < 520
+	local high = if upright then 88 else CARD_HEIGHT
+	local gap = if upright then 6 else CARD_GAP
+	for index, card in cards do
+		card.button.Size = UDim2.new(1, 0, 0, high)
+		card.button.Position = UDim2.fromOffset(0, (index - 1) * (high + gap))
+	end
+	local over = if upright then #cards * (high + gap) + 4 else 0
+	local left = if upright then wide else wide * CARD_WIDTH
+	local beside = if upright then 0 else left + LAYOUT.ScreenMargin
+	hung.left.Size = UDim2.fromOffset(left, if upright then over else tall)
+	right.Position = UDim2.fromOffset(beside, over)
+	right.Size = UDim2.fromOffset(wide - beside, tall - over)
+	-- The two at the foot are beside each other, however narrow it is.
+	local room = wide - beside
+	if room < 440 then
+		local height = activeButton.Size.Y.Offset
+		smithButton.Size = UDim2.fromOffset(room * 0.36 - 4, height)
+		activeButton.Size = UDim2.fromOffset(room * 0.64 - 4, height)
+	end
+end
+
+function LoadoutController:takeDown()
+	if not hung.leave then
+		return
+	end
+	self:_closePicker()
+	hung.leave = nil
+	preview:setTurning(false)
+	hung.keys.Visible = true
+	hung.body.Position, hung.body.Size = hung.place, hung.size
+	hung.body.Parent = panel
+	for index, card in cards do
+		card.button.Size = UDim2.new(1, 0, 0, CARD_HEIGHT)
+		card.button.Position = UDim2.fromOffset(0, (index - 1) * (CARD_HEIGHT + CARD_GAP))
+	end
+	hung.left.Size = UDim2.new(CARD_WIDTH, 0, 1, 0)
+	right.Position = UDim2.new(CARD_WIDTH, LAYOUT.ScreenMargin, 0, 0)
+	right.Size = UDim2.new(1 - CARD_WIDTH, -LAYOUT.ScreenMargin, 1, 0)
+	applyTouchSizing()
+	-- A controller must not stay on a row that has gone home into a panel that is shut.
+	GamepadFocus.release(state.firstCard)
+end
+
+-- Where a controller stands when the page comes up: on the kit that is on show.
+function LoadoutController:hangsOn(): GuiObject?
+	local card = cards[state.editing]
+	return if card then card.button else nil
+end
+
+-- One step back inside it: out of a list. False when there is nothing to go back from.
+function LoadoutController:hangBack(): boolean
+	if state.choosing == "" then
+		return false
+	end
+	self:_closePicker()
+	return true
+end
+
 -- ── lifecycle ───────────────────────────────────────────────────────────────
 
 function LoadoutController:init()
@@ -1940,7 +2065,7 @@ function LoadoutController:start()
 	local store = profile()
 	if store then
 		trove:add(store.changed:connect(function()
-			if state.open then
+			if state.open or hung.leave then
 				refreshCards()
 				if state.choosing == "" then
 					refreshSlots()

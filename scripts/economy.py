@@ -37,6 +37,9 @@ PROG = read("src/shared/Config/ProgressionConfig.lua")
 MODE = read("src/shared/Config/GameModeConfig.lua")
 DIRECTOR = read("src/shared/Config/DirectorConfig.lua")
 SMITH = read("src/shared/Config/GunsmithConfig.lua")
+LOOKS = read("src/shared/Config/LookConfig.lua")
+HARD = read("src/shared/Config/HardnessConfig.lua")
+SEASON = read("src/shared/Config/SeasonConfig.lua")
 
 # What one weapon is worth, in won rounds. Change this only with the header.
 #
@@ -200,8 +203,50 @@ LOOKS_MIN, LOOKS_MAX = 0.6, 1.1
 # What a gun is known by on its way up (GunsmithConfig.Marks): so many, never further apart than this, and
 # none dearer than what its gun has paid by the time it opens, and this much.
 MARKS, MARKS_APART, MARK_OVER = 6, 5, 20
+# THE DIFFICULTIES. What a team that is at home on each of them wins there, and which wave its lost rounds end on: an
+# ASSUMPTION, and a generous one for HARD and DEVIL, because it is the good teams who go there. (Bots of middling
+# skill do much worse: docs/DIFFICULTY.md.)
+EVENING_MINUTES = 120
+BETWEEN_MINUTES = 1.5  # results, votes and the countdown, between two rounds
+AT_HOME = {"Easy": (0.9, 11), "Medium": (0.7, 11), "Hard": (0.45, 10), "Devil": (0.25, 9)}
+# What an evening on each may earn against one on MEDIUM, in Dollars and in what Scrip there is beside levels. DEVIL
+# is worth going to, and is no way round the shop's prices: a won round of it is never two of MEDIUM.
+EVENING_MIN = {"Easy": 0.6, "Hard": 0.95, "Devil": 0.95}
+EVENING_MAX = {"Easy": 1.0, "Hard": 1.35, "Devil": 1.5}
+WON_MOST = 2.0
+# An evening's Scrip from the difficulty alone, as a share of the pass.
+NIGHT_SCRIP_MOST = 0.08
 # How much of a round one gun does. The rest is a pistol's, a blade's, a fire's: an ASSUMPTION.
 GUN_SHARE = 0.6
+
+# NAME CARDS AND NAME COLORS (LookConfig) cost Scrip as well, beside the pass and the bench. Held against somebody who
+# plays an hour a day, which is an ASSUMPTION in all its parts: so many rounds, one of them won and the others lost
+# this many waves before the end; two of the three orders of the day, and the week's by its last day; one gun all the
+# while; and a third of the Scrip for this, or all of it, for whoever wants nothing else.
+HOUR_ROUNDS, HOUR_WON, HOUR_SHORT = 3, 1, 3
+HOUR_ORDERS = 2
+LOOK_SHARE = 1 / 3
+# The first card is there by this evening. After a week there is still something to come, even for whoever spends
+# all of it here: at most this share of the money's worth. And with a third it is not a matter of months.
+CARD_BY = 2
+WEEK_SHARE = 0.75
+ALL_BY = 45
+
+# THE LONG NIGHT (SeasonConfig). Who plays how much of it, all on MEDIUM: an ASSUMPTION in every column, to be put right
+# once there are real players. Evenings a week, rounds in each, the wave a round ends on, how many of them are won, the
+# orders of the day finished in an evening, those of the week and the stamps in a week.
+HABITS = {
+    "three evenings, 2 rounds": (3, 2, 10, 0.42, 1.0, 1, 1),
+    "three evenings, 3 rounds": (3, 3, 10, 0.42, 1.5, 2.5, 1),
+    "every evening, 3 rounds": (7, 3, 11, 0.50, 1.8, 3, 1.5),
+}
+# The one the street is made for, and how many weeks it is for them.
+WALKER, WALK_MIN, WALK_MAX = "three evenings, 3 rounds", 5.0, 6.5
+# What the lamps after the first three take together, how many of them a first round lights that is lost in this wave,
+# and how much of the pass the second row may cost.
+LAMPS_MIN, LAMPS_MAX = 3500, 4100
+FIRST_LAMPS, FIRST_WAVE = 3, 5
+ROW_TWO_MOST = 0.55
 
 
 def round_income(waves_reached: int, won: bool) -> dict:
@@ -485,6 +530,306 @@ def workbench(won: dict) -> list:
     return wrong
 
 
+def look_list() -> list:
+    """What LookConfig sells, as (kind, id, level, price)."""
+    rows = [
+        (kind.capitalize(), name, int(level), int(price))
+        for kind, name, level, price in re.findall(
+            r'^\t(card|color)\("(\w+)", "[^"]+", (\d+), (\d+)', LOOKS, re.M
+        )
+    ]
+    if len(rows) < 15:
+        raise SystemExit(f"economy.py read {len(rows)} cards and colors out of LookConfig")
+    return rows
+
+
+def level_at(xp: float) -> int:
+    level = 1
+    while xp >= level_cost(level) > 0:
+        xp -= level_cost(level)
+        level += 1
+    return level
+
+
+def scrips(block: str) -> list:
+    """The scrip of every row of one of ProgressionConfig's tables."""
+    found = re.search(rf"^local {block}\b.*?^\}}\)", PROG, re.M | re.S)
+    rows = [int(n) for n in re.findall(r"\bscrip = (\d+)", found.group(0))] if found else []
+    if not rows:
+        raise SystemExit(f"economy.py cannot find ProgressionConfig's {block}")
+    return rows
+
+
+def hour_a_day(days: int) -> list:
+    """An hour every evening: (the level, all the Scrip there has been) at the end of each of them."""
+    won = round_income(len(WAVES), True)
+    lost_at = len(WAVES) - HOUR_SHORT
+    lost = round_income(lost_at, False)
+    losses = HOUR_ROUNDS - HOUR_WON
+    xp_a_day = HOUR_WON * round_xp(won, True, len(WAVES)) + losses * round_xp(lost, False, lost_at)
+    gun_a_day = HOUR_WON * gun_xp(won) + losses * gun_xp(lost)
+    pool, weeklies, streak = scrips("QUEST_POOL"), scrips("WEEK_POOL"), scrips("LOGIN_STREAK")
+    orders = HOUR_ORDERS * sum(pool) / len(pool)
+    out, side = [], 0.0
+    for day in range(1, days + 1):
+        side += orders + streak[(day - 1) % len(streak)]
+        if day % 7 == 0:
+            side += 3 * sum(weeklies) / len(weeklies)
+        level = level_at(xp_a_day * day)
+        out.append((level, side + scrip_through(level) + gun_scrip(gun_level(gun_a_day * day))))
+    return out
+
+
+def looks_bought(evenings: list, rows: list, share: float) -> list:
+    """What they have after each evening, buying whatever is open and paid for, the cheapest first."""
+    have, spent, out = [], 0, []
+    for level, scrip in evenings:
+        for row in sorted(rows, key=lambda r: r[3]):
+            if row not in have and level >= row[2] and scrip * share - spent >= row[3]:
+                have.append(row)
+                spent += row[3]
+        out.append(list(have))
+    return out
+
+
+def looks_shelf() -> list:
+    """Name cards and colors, against an hour a day. Prints it, returns what is wrong."""
+    rows = look_list()
+    total = sum(price for _, _, _, price in rows)
+    evenings = hour_a_day(120)
+    wrong = []
+    print(f"  {sum(1 for r in rows if r[0] == 'Card')} cards and {sum(1 for r in rows if r[0] == 'Color')} colors for "
+          f"{total:,} scrip, {total / sum(pass_costs()):.0%} of the pass, each of them after its level")
+    print(f"  ASSUMED: an hour a day is {HOUR_ROUNDS} rounds, {HOUR_WON} of them won, and {HOUR_ORDERS} orders")
+    print("  evening " + "".join(f"{d:>7}" for d in (1, 2, 3, 5, 7, 14, 28)))
+    print("  level   " + "".join(f"{evenings[d - 1][0]:>7}" for d in (1, 2, 3, 5, 7, 14, 28)))
+    print("  scrip   " + "".join(f"{evenings[d - 1][1]:>7,.0f}" for d in (1, 2, 3, 5, 7, 14, 28)))
+    for share, name in ((LOOK_SHARE, "a third of it"), (1, "all of it")):
+        bought = looks_bought(evenings, rows, share)
+        card = next((d for d, have in enumerate(bought, 1) if any(r[0] == "Card" for r in have)), 999)
+        week = bought[6]
+        last = next((d for d, have in enumerate(bought, 1) if len(have) == len(rows)), 999)
+        worth = sum(r[3] for r in week) / total
+        print(f"  {name + ' on looks:':<24}first card on evening {card}, {len(week)} of {len(rows)} after a week "
+              f"({worth:.0%} of the money), the last on evening {last}")
+        if card > CARD_BY:
+            wrong.append(f"the first card comes on evening {card} with {name} spent on looks, and should by {CARD_BY}")
+        if worth > WEEK_SHARE:
+            wrong.append(f"{worth:.0%} of the cards and colors are bought in a week with {name}, over {WEEK_SHARE:.0%}")
+        if last > ALL_BY:
+            wrong.append(f"the last card or color comes on evening {last} with {name}, past {ALL_BY}")
+    for _, name, level, price in rows:
+        if price <= 0 or level < 2:
+            wrong.append(f"{name} opens at level {level} for {price}: a level opens it, and it is paid for as well")
+    print()
+    return wrong
+
+
+def difficulties() -> list:
+    """HardnessConfig's rows, as far as they are about money."""
+    out = []
+    for block in re.findall(r"^\t\{\n(.*?)^\t\},", HARD.split("local ROWS")[1], re.M | re.S):
+        row = {"id": re.search(r'id = "(\w+)"', block).group(1)}
+        for key in ("populationScale", "specialInterval", "win", "scrip"):
+            row[key] = float(re.search(rf"\b{key} = ([\d.]+)", block).group(1))
+        out.append(row)
+    if [row["id"] for row in out] != list(AT_HOME):
+        raise SystemExit(f"economy.py read {[row['id'] for row in out]} out of HardnessConfig, and knows {list(AT_HOME)}")
+    return out
+
+
+def hard_round(row: dict, waves_reached: int, won: bool) -> dict:
+    """round_income on one difficulty: as many more bodies and specials as it sends, and the win times what it is worth."""
+    r = round_income(waves_reached, won)
+    extra = HEADSHOT * HEADSHOT_RATE + SLIDE * SLIDE_RATE
+    commons = r["commons"] * row["populationScale"]
+    specials = r["specials"] / row["specialInterval"]
+    kills = (
+        commons * (REWARDS["Common"] + extra)
+        + specials * (REWARDS["Hunter"] + extra)
+        + r["bosses"] * REWARDS["Tank"]
+    )
+    night = round(VICTORY * row["win"]) - VICTORY if won else 0
+    return {
+        "total": min(kills + r["bonus"] + night, CAP),
+        "night": night,
+        "scrip": row["scrip"] if won else 0,
+        "minutes": BETWEEN_MINUTES + (r["seconds"] + 10 * waves_reached) / 60,
+    }
+
+
+def nights(won: dict) -> list:
+    """What an evening on each difficulty earns against one on MEDIUM. Prints it, returns what is wrong."""
+    rows = difficulties()
+    wrong = []
+    print(f"  ASSUMED: an evening is {EVENING_MINUTES} minutes, on the difficulty a team is at home on\n")
+    print(f"  {'':<8}{'a won round':>13}{'of it night':>13}{'won':>6}{'rounds':>8}{'an evening':>12}{'of MEDIUM':>11}{'night scrip':>13}")
+    evenings = {}
+    for row in rows:
+        chance, wave = AT_HOME[row["id"]]
+        win = hard_round(row, len(WAVES), True)
+        loss = hard_round(row, wave, False)
+        rounds = EVENING_MINUTES / (chance * win["minutes"] + (1 - chance) * loss["minutes"])
+        evenings[row["id"]] = {
+            "row": row,
+            "win": win,
+            "chance": chance,
+            "rounds": rounds,
+            "dollars": rounds * (chance * win["total"] + (1 - chance) * loss["total"]),
+            "scrip": rounds * chance * win["scrip"],
+        }
+    medium = evenings["Medium"]
+    track = sum(pass_costs())
+    for name, e in evenings.items():
+        share = e["dollars"] / medium["dollars"]
+        paid, night, evening = (f"${n:,.0f}" for n in (e["win"]["total"], e["win"]["night"], e["dollars"]))
+        print(f"  {name.upper():<8}{paid:>13}{night:>13}{e['chance']:>6.0%}{e['rounds']:>8.1f}{evening:>12}"
+              f"{share:>11.0%}{e['scrip']:>13,.0f}")
+        if name == "Medium":
+            if round(e["win"]["total"]) != round(won["total"]) or e["win"]["night"] or e["win"]["scrip"]:
+                wrong.append("MEDIUM is not the round every price here was made for")
+            continue
+        if not EVENING_MIN[name] <= share <= EVENING_MAX[name]:
+            wrong.append(f"an evening on {name.upper()} earns {share:.0%} of one on MEDIUM, and not "
+                         f"{EVENING_MIN[name]:.0%} to {EVENING_MAX[name]:.0%}")
+        if e["win"]["total"] > medium["win"]["total"] * WON_MOST:
+            wrong.append(f"a won round on {name.upper()} pays {e['win']['total'] / medium['win']['total']:.1f} of MEDIUM's")
+        if e["scrip"] > track * NIGHT_SCRIP_MOST:
+            wrong.append(f"an evening on {name.upper()} pays {e['scrip']:.0f} scrip for the difficulty, over "
+                         f"{NIGHT_SCRIP_MOST:.0%} of the pass")
+    # What a won round is worth has to rise with every step, and more than the chance of it alone would eat.
+    wins = [evenings[row["id"]]["win"]["total"] for row in rows]
+    if wins != sorted(wins):
+        wrong.append("a won round on a harder one pays less than on an easier one")
+    scrips = [row["scrip"] for row in rows]
+    if scrips != sorted(scrips):
+        wrong.append("a harder one pays less Scrip than an easier one")
+    even = {
+        name: next((c / 100 for c in range(1, 101)
+                    if c / 100 * e["win"]["total"] + (1 - c / 100) * hard_round(e["row"], AT_HOME[name][1], False)["total"]
+                    >= medium["dollars"] / medium["rounds"]), None)
+        for name, e in evenings.items() if name in ("Hard", "Devil")
+    }
+    print("\n  a team that wins 70% on MEDIUM earns as much a round "
+          + " and ".join(f"on {name.upper()} from {'never' if at is None else f'{at:.0%}'} won" for name, at in even.items()))
+    cheapest_weapon = PER_WEAPON_MIN * medium["win"]["total"]
+    print(f"  a weapon of {PER_WEAPON_MIN} won MEDIUM rounds is {cheapest_weapon / evenings['Devil']['win']['total']:.2f} won DEVIL ones\n")
+    return wrong
+
+
+def season_watts() -> dict:
+    block = re.search(r"^SeasonConfig\.Watts = table\.freeze\(\{(.*?)^\}\)", SEASON, re.M | re.S)
+    watts = {k: int(v) for k, v in re.findall(r"^\t(\w+) = (\d+),", block.group(1), re.M)} if block else {}
+    if not {"Wave", "Win", "FirstRound", "Order", "Week", "Stamp"} <= set(watts):
+        raise SystemExit("economy.py cannot find SeasonConfig.Watts")
+    return watts
+
+
+def season_rows() -> tuple:
+    """How many lamps there are and what lies there: the first row as (kind, id, amount), the second as (id, lamp, price)."""
+    block = SEASON.split("local ROWS")[1].split("\n}\n")[0]
+    # One lamp is a line, or a few of them between "\t{" and "\t},".
+    lamps = re.findall(r"^\t\{ (.*?) \},$|^\t\{\n(.*?)^\t\},$", block, re.M | re.S)
+    first, second = [], []
+    for at, text in enumerate((one or many for one, many in lamps), 1):
+        for name, kind, thing, price in re.findall(r'(gift|also|more) = thing\("(\w+)", "(\w+)"(?:, (\d+))?\)', text):
+            if name == "more":
+                second.append((thing, at, int(price or 0)))
+            else:
+                first.append((kind, thing, 0))
+        first += [("Scrip", "", int(n)) for n in re.findall(r"gift = scrip\((\d+)\)", text)]
+    return len(lamps), first, second
+
+
+def lamp_costs(count: int) -> list:
+    """costOf, read rather than copied: three lamps by hand, and a line from there."""
+    found = re.search(
+        r"if index == 1 then (\d+) elseif index == 2 then (\d+) elseif index == 3 then (\d+) "
+        r"else (\d+) \+ (\d+) \* \(index - 4\)",
+        SEASON,
+    )
+    if not found:
+        raise SystemExit("economy.py does not know SeasonConfig's costOf any more")
+    one, two, three, base, step = map(int, found.groups())
+    return [one, two, three] + [base + step * at for at in range(count - 3)]
+
+
+def the_long_night() -> list:
+    """How far up THE STREET a week goes, and what its second row costs. Prints it, returns what is wrong."""
+    wrong = []
+    W = season_watts()
+    count, first, second = season_rows()
+    costs = lamp_costs(count)
+    whole, rest = sum(costs), sum(costs[3:])
+    medium = next(row for row in difficulties() if row["id"] == "Medium")["win"]
+
+    def lit(watts: float) -> int:
+        at = 0
+        while at < count and watts >= costs[at]:
+            watts -= costs[at]
+            at += 1
+        return at
+
+    print(f"  {count} lamps for {whole:,} watts, {rest:,} of them from the fourth on ({LAMPS_MIN:,} to {LAMPS_MAX:,})")
+    if count != 30:
+        wrong.append(f"THE STREET has {count} lamps, and not 30")
+    if not LAMPS_MIN <= rest <= LAMPS_MAX:
+        wrong.append(f"the lamps from the fourth on take {rest:,} watts, outside {LAMPS_MIN:,} to {LAMPS_MAX:,}")
+    if costs[3:] != sorted(costs[3:]):
+        wrong.append("a lamp takes less than the one before it")
+
+    print("  ASSUMED: everything on MEDIUM, and what somebody does in a week (HABITS)")
+    print(f"  {'':<27}{'a week':>8}   {'lamps after week 1, 2, 3, 4, 6':<32}{'the last one':>12}")
+    for name, (evenings, rounds, wave, chance, orders, weekly, stamps) in HABITS.items():
+        a_round = wave * W["Wave"] + chance * W["Win"] * medium
+        week = (
+            evenings * (rounds * a_round + W["FirstRound"] + orders * W["Order"])
+            + weekly * W["Week"]
+            + stamps * W["Stamp"]
+        )
+        after = ", ".join(str(lit(week * n)) for n in (1, 2, 3, 4, 6))
+        weeks = whole / week
+        print(f"  {name:<27}{week:>8,.0f}   {after:<32}{weeks:>6.1f} weeks")
+        if name == WALKER and not WALK_MIN <= weeks <= WALK_MAX:
+            wrong.append(f"{name} light the street in {weeks:.1f} weeks, and it should be {WALK_MIN} to {WALK_MAX}")
+    weeks = int(re.search(r"^SeasonConfig\.Weeks = (\d+)$", SEASON, re.M).group(1))
+    print(f"  the season has {weeks} weeks at least")
+    if weeks < WALK_MAX:
+        wrong.append(f"the season has {weeks} weeks, and whoever plays three evenings may need {WALK_MAX}")
+
+    start = FIRST_WAVE * W["Wave"] + W["FirstRound"]
+    print(f"\n  a first round that is lost in wave {FIRST_WAVE} is {start} watts, and lights {lit(start)} lamps")
+    if lit(start) < FIRST_LAMPS:
+        wrong.append(f"a first round lost in wave {FIRST_WAVE} lights {lit(start)} lamps, and should light {FIRST_LAMPS}")
+
+    track = sum(pass_costs())
+    given = sum(amount for kind, _, amount in first if kind == "Scrip")
+    dear = sum(price for _, _, price in second)
+    print(f"  the first row gives {sum(1 for row in first if row[0] != 'Scrip')} things and {given} scrip")
+    print(f"  the second row is {len(second)} things for {dear:,} scrip, {dear / track:.0%} of the pass (most {ROW_TWO_MOST:.0%})")
+    if dear > track * ROW_TWO_MOST:
+        wrong.append(f"the second row costs {dear:,} scrip, {dear / track:.0%} of the pass, over {ROW_TWO_MOST:.0%}")
+    for name, _, price in second:
+        if price <= 0:
+            wrong.append(f"{name} lies in the second row and costs nothing")
+
+    # What the shelves have of it. No level opens these and nobody can buy them there, so they are in neither shelf's
+    # sum above: they are told by their own names in the configs, and here it is seen that all of them lie on the street.
+    paints = re.findall(r'^\t\w+ = seasonPaint\(\s*"(\w+)"', SMITH, re.M)
+    charms = re.findall(r'^\t\w+ = seasonCharm\("(\w+)"', SMITH, re.M)
+    looks = re.findall(r'^\tseason\("\w+", "(\w+)"', LOOKS, re.M)
+    print(f"  made for it: {len(paints)} paints and {len(charms)} charms at the bench, {len(looks)} looks\n")
+    under = [thing for kind, thing, _ in first if kind != "Scrip"] + [thing for thing, _, _ in second]
+    made = paints + charms + looks
+    for thing in sorted(set(made) - set(under)):
+        wrong.append(f"{thing} is made for THE LONG NIGHT and lies under no lamp, so nobody can ever have it")
+    for thing in sorted(set(under) - set(made)):
+        wrong.append(f"{thing} lies under a lamp and is for sale elsewhere, or is nowhere")
+    if len(under) != len(set(under)):
+        wrong.append("something lies under two lamps")
+    return wrong
+
+
 def main() -> int:
     buyable = [e for e in CATALOGUE if not e["soon"] and e["price"] > 0 and not e["prestige"]]
     free = [e for e in CATALOGUE if not e["soon"] and e["price"] == 0]
@@ -518,6 +863,12 @@ def main() -> int:
     unkind = rescues(won)
     print(f"{bar}\n  THE WORKBENCH: parts for Dollars, looks for Scrip\n{bar}\n")
     unkind += workbench(won)
+    print(f"{bar}\n  NAME CARDS AND COLORS: the same Scrip\n{bar}\n")
+    unkind += looks_shelf()
+    print(f"{bar}\n  THE DIFFICULTIES: what living through a harder one is worth\n{bar}\n")
+    unkind += nights(won)
+    print(f"{bar}\n  THE LONG NIGHT: what a week lights\n{bar}\n")
+    unkind += the_long_night()
     print(f"{bar}\n")
 
     print(f"  free at the start  {len(free)}: {', '.join(e['id'] for e in free)}")

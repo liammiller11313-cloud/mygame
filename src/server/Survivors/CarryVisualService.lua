@@ -86,6 +86,7 @@ local MapConfig = require(Shared.Config.MapConfig)
 local Registry = require(Shared.Util.Registry)
 local RigUtil = require(Shared.Util.RigUtil)
 local SmithPieces = require(Shared.Util.SmithPieces)
+local TorchColor = require(Shared.Util.TorchColor)
 local Trove = require(Shared.Util.Trove)
 local WallyConfig = require(Shared.Config.WallyConfig)
 local Warhead = require(Shared.Util.Warhead)
@@ -108,6 +109,10 @@ local MOUNT = table.freeze({
 	Back = "Back",
 	Hands = "Hands",
 })
+
+--[[ How strong each light on a gun is without a color: what a gun light makes of it is known only where it is
+     built, and a color put on later has to be worked out from that and not from the last color's. ]]
+local beams: { [Light]: number } = setmetatable({}, { __mode = "k" }) :: any
 
 local CARRY_NAME = "FL_Carried"
 
@@ -569,10 +574,12 @@ end
 	that is down the barrel, whatever rotation the artist's own Handle has. See
 	`ensureRoot` there.
 
+	In the color its owner has put on, and as bright on a wall as the plain one (Util/TorchColor).
+
 	A gun light from the workbench shines from its own lens instead, brighter, and as far
 	as a light goes in Roblox.
 ]]
-local function addBeam(model: Model, torch: number?)
+local function addBeam(player: Player, model: Model, torch: number?)
 	if not TORCH.Enabled then
 		return
 	end
@@ -601,9 +608,12 @@ local function addBeam(model: Model, torch: number?)
 	local light = Instance.new("SpotLight")
 	light.Name = "FL_Torch"
 	light.Angle = TORCH.Angle
-	light.Brightness = TORCH.Brightness * (torch or 1)
+	local plain = TORCH.Brightness * (torch or 1)
+	local color, times = TorchColor.of(Attributes.get(player, Attributes.Player.WornLight, ""))
+	beams[light] = plain
+	light.Brightness = plain * times
 	light.Range = if torch then math.min(TORCH.Range * torch, LIGHT_ENDS) else TORCH.Range
-	light.Color = TORCH.Color
+	light.Color = color
 	light.Face = Enum.NormalId.Front
 	--[[ Four shadow-casting spotlights in a horde is the most expensive thing
 	     this game could ask a phone to draw, and against fog this thick the
@@ -808,7 +818,7 @@ local function attach(
 		     unaffected, so nobody is ever left in the dark by it. ]]
 		if kind == "Weapon" then
 			local definition = GunBuild.definition(itemId, text)
-			addBeam(model, if definition then definition.torch else nil)
+			addBeam(player, model, if definition then definition.torch else nil)
 		end
 		--[[ A pair goes to two hands. Tried first and falling through on any
 		     reason it cannot — no left hand on the rig, a model that reached
@@ -1436,6 +1446,24 @@ local function showLoad(player: Player)
 	end
 end
 
+--[[ Somebody has put on another flashlight, or taken it off. The lamp that is there gets the color: the gun is not
+     built again for it. LookService lets the attribute change four times a second and no more. ]]
+local function tint(player: Player)
+	local entry = worn[player]
+	local held = entry and entry[MOUNT.Hands]
+	if not held or not held.model then
+		return
+	end
+	local color, times = TorchColor.of(Attributes.get(player, Attributes.Player.WornLight, ""))
+	for _, light in held.model:GetDescendants() do
+		local plain = if light:IsA("Light") then beams[light] else nil
+		if plain then
+			light.Color = color
+			light.Brightness = plain * times
+		end
+	end
+end
+
 --[[ Brings both mounts in line with the loadout. Cheap to call repeatedly:
      showing the same thing twice does nothing, which matters because `changed`
      fires for every slot and most of them move neither mount. ]]
@@ -1569,6 +1597,9 @@ function CarryVisualService:start()
 		end
 		serviceTrove:connect(player:GetAttributeChangedSignal(Attributes.Player.IsWalrus), function()
 			self:refresh(player)
+		end)
+		serviceTrove:connect(player:GetAttributeChangedSignal(Attributes.Player.WornLight), function()
+			tint(player)
 		end)
 		--[[ And their state, because a ledge empties the hands (see wantedKeys).
 		     Every other change of state asks for what is already worn, which

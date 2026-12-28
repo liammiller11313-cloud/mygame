@@ -65,6 +65,12 @@
 	has. So whatever was mended above stays mended. It is the same one light: Roblox draws
 	them up to 120 studs, which this never comes near.
 
+	── IN ANOTHER COLOR ────────────────────────────────────────────────────────
+	A flashlight can have a color (LookConfig's Light, which THE LONG NIGHT gives away). Only the
+	color changes: Util/TorchColor turns the lamp up by what the color takes away, so a wall is
+	as bright as under the plain one and never brighter, and everything above works on it as it
+	does on that. The soft light at the hands goes with it.
+
 	Walls and things only. A body never does either, for the same reason a downed
 	survivor keeps the light: with a zombie in your face the dark round it is the
 	last thing that should get darker.
@@ -81,6 +87,7 @@ local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
 local RaycastUtil = require(Shared.Util.RaycastUtil)
 local Registry = require(Shared.Util.Registry)
+local TorchColor = require(Shared.Util.TorchColor)
 local Trove = require(Shared.Util.Trove)
 
 local PA = Attributes.Player
@@ -134,6 +141,10 @@ local out = OUT
 local OUTWARD = 6
 local ahead = RaycastUtil.excluding({})
 
+--[[ What a colored lamp is turned up by (Util/TorchColor), 1 for the plain one, and the id of the color
+     it was worked out for. ]]
+local times, tinted = 1, ""
+
 -- What the gun in hand makes of the beam: 1 for everybody without a light on it.
 local function torchOf(): number
 	local weapons = Registry.find("WeaponController")
@@ -182,6 +193,24 @@ local function build()
 	light = spot
 	fill = soft
 	trove:add(part)
+end
+
+--[[ Asked every frame and written only when somebody has put on another one: the attribute is the server's
+     word, and INVENTORY can be open in the menu while a round runs. ]]
+local function tint(spot: SpotLight)
+	local id = Attributes.get(player, PA.WornLight, "")
+	if id == tinted then
+		return
+	end
+	tinted = id
+	local color
+	color, times = TorchColor.of(id)
+	spot.Color = color
+	local soft = fill
+	if soft then
+		soft.Color = color
+		soft.Brightness = HANDS.Brightness * times
+	end
 end
 
 local function survivorState(): string
@@ -281,12 +310,13 @@ local function update(dt: number)
 		part.Parent = camera
 	end
 	spot.Enabled = true
+	tint(spot)
 	local share = dim(camera, dt)
 	-- All of what a gun light adds where the beam is whole, and nothing where it is turned right down.
 	local more = torchOf() - 1
 	local free = math.clamp((share - NEAR.Least) / (1 - NEAR.Least), 0, 1)
 	local added = 1 + more * free * free
-	local bright, long = TORCH.Brightness * share * added, TORCH.Range * added
+	local bright, long = TORCH.Brightness * times * share * added, TORCH.Range * added
 	local eye = camera.CFrame
 	local start = TORCH.ViewOffset.Unit * reachOut(eye, dt)
 	part.CFrame = eye * CFrame.new(start)

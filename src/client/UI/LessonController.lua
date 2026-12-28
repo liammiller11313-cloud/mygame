@@ -28,6 +28,11 @@
 	panel, a wave's card, a boss's card, the message wheel or a film puts it away, and what
 	is left of its time comes after.
 
+	── WHILE YOU WAIT ──────────────────────────────────────────────────────────
+	Dead, with a teammate to watch, there is nothing to teach and nothing to do. Then the same
+	card says one of the loading screen's tips (TipConfig), the one about what got the player
+	first and another every few seconds. None of them is written down as taught: see whileDead.
+
 	On a touch screen the button it is about glows (TouchController:point), and a tap on the
 	card puts it away for good.
 ]]
@@ -45,13 +50,18 @@ local Attributes = require(Shared.Net.Attributes)
 local AudioConfig = require(Shared.Config.AudioConfig)
 local CalloutConfig = require(Shared.Config.CalloutConfig)
 local Enums = require(Shared.Enums)
+local GameModeConfig = require(Shared.Config.GameModeConfig)
+local HardnessConfig = require(Shared.Config.HardnessConfig)
 local LessonConfig = require(Shared.Config.LessonConfig)
 local MapConfig = require(Shared.Config.MapConfig)
 local RaycastUtil = require(Shared.Util.RaycastUtil)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
+local Rivals = require(Shared.Util.Rivals)
+local TipConfig = require(Shared.Config.TipConfig)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
+local WallyConfig = require(Shared.Config.WallyConfig)
 
 local CalloutWheel = require(script.Parent.CalloutWheel)
 local CampaignGuide = require(script.Parent.CampaignGuide)
@@ -61,6 +71,8 @@ local KeyCap = require(script.Parent.KeyCap)
 local PadGlyph = require(script.Parent.PadGlyph)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local Stage = require(script.Parent.Stage)
+local TipLine = require(script.Parent.TipLine)
+local TopStack = require(script.Parent.TopStack)
 local TouchLayout = require(script.Parent.TouchLayout)
 local UiMotion = require(script.Parent.UiMotion)
 local UiSound = require(script.Parent.UiSound)
@@ -577,6 +589,27 @@ local MOMENTS: { [string]: Moment } = {
 				and (justPressed("Throw", 2) or justPressed("Fire", 2) or justPressed("Slot3", 2))
 		end,
 	},
+	-- The first time there are any on their back, and nothing is near enough to hurry them.
+	boards = {
+		wait = 0.5,
+		now = function()
+			return able() and attr(PA.Boards, 0) > 0 and near.awake > CALM
+		end,
+	},
+	wallyalone = {
+		wait = 2,
+		now = function()
+			local alone, mode = WallyConfig.Alone, Workspace:GetAttribute(GA.Mode)
+			return able()
+				and WallyConfig.Enabled
+				and alone.Enabled
+				and attr(LA.ThrowableId, "") == Enums.Throwable.Wally
+				and near.awake > NEAR
+				and #Players:GetPlayers() == 1
+				and (mode == GameModeConfig.Modes.Classic or mode == GameModeConfig.Modes.Campaign)
+				and (alone.Times[HardnessConfig.current().id] or 0) > 0
+		end,
+	},
 	ping = {
 		wait = 20,
 		now = function()
@@ -715,6 +748,8 @@ local FULL = table.freeze({ say = 22, why = 16, cap = 42, word = 16 })
 local PHONE = table.freeze({ say = 24, why = 18, cap = 46, word = 18 })
 local PAD = 12
 local GAP = 12
+-- A tip while you wait: its type, at most and at least, its rows, and the space over and under it.
+local TIP = table.freeze({ most = 18, least = 16, rows = 2, pad = 9 })
 -- A picture of a strip: its tile, the drawing in it, the arrow between two, the space over its word.
 local STRIP = table.freeze({ tile = 58, picture = 40, arrow = 22, over = 5 })
 -- How see-through the card is, how long it takes to come and go, and how far it comes from.
@@ -811,11 +846,17 @@ local function place()
 			local under = top + (ask("VaultController", "getTrackerHeight") or 0) + LAYOUT.ElementGap
 			top = if under + tall <= TouchLayout.columnFloor() - LAYOUT.ElementGap then under else top
 		end
+		-- A boss's bar ends a few px under its top: it stands lower then, as far as the health bars let it.
+		local from = left - screen.width / 2
+		if TopStack.covers(from, top - 4, from + wide, top + tall) then
+			local lowest = TouchLayout.columnFloor() - LAYOUT.ElementGap - tall
+			top = math.max(top, math.min(TopStack.bottom() + LAYOUT.ElementGap, lowest))
+		end
 	else
 		left = math.max(math.min((screen.width - wide) / 2, right - wide), left)
 		top = TouchLayout.loadout(screen, 3, 0, 0).top + LAYOUT.ElementGap
 		-- With a thumb to keep off, YOU ARE DOWN is in the prompt's place, and taller than a prompt.
-		if screen.touch and not isUpright(attr(PA.State, "")) then
+		if screen.touch and not isUpright(attr(PA.State, "")) and not state.now.tip then
 			top += 46
 		end
 	end
@@ -879,6 +920,51 @@ local function dressStrip(steps: { { string } }, room: number, size: any)
 	ui.wide, ui.tall = x + PAD, PAD * 2 + tile + STRIP.over + size.word + 4
 end
 
+--[[ A tip for somebody who is dead: one sentence and no key, for there is nothing to press. On a phone
+     its place is what is left between the level bar and the health bars, beside the card that says
+     whom they watch, so there it is set as small as it has to be to stand in two rows. ]]
+local function dressTip(lesson: any)
+	local screen = TouchLayout.now()
+	local left, right = across(screen)
+	local box = if screen.short then ask("SpectateController", "getCardBox") else nil
+	if box then
+		right = math.min(right, box.left - LAYOUT.ElementGap * 2)
+	end
+	local widest = right - left - PAD * 2
+
+	table.clear(parts)
+	ui.strip.Visible, ui.say.Visible, ui.why.Visible = false, false, true
+	if ui.cap then
+		ui.cap.frame.Visible = false
+	end
+	ui.edge.Color = COLOR.Border
+
+	-- They may have put the controller down since.
+	lesson.why = TipLine.read(lesson.tip, scheme()) or lesson.why
+	local plain = TipConfig.Label .. "  " .. lesson.why
+	local size, rows = TIP.most, 1
+	while true do
+		rows = TouchLayout.textRows(plain, size, FONT.Body, widest)
+		if rows <= TIP.rows or size <= TIP.least then
+			break
+		end
+		size -= 1
+	end
+	-- Between the health bars and the thumb of a phone held upright there is nothing left at all.
+	ui.fits = widest > 0 and rows <= TIP.rows
+	-- A line drawn at three quarters can come out a hair wider than it measured, and break once more.
+	local words = if rows > 1
+		then widest
+		else math.min(math.ceil(TouchLayout.textWidth(plain, size, FONT.Body) * 1.04) + 2, widest)
+	local tall = rows * (size + 3)
+	ui.wide, ui.tall = words + PAD * 2, tall + TIP.pad * 2
+	ui.why.Text, ui.why.TextSize = TipLine.Word .. "  " .. lesson.why, size
+	ui.why.Position, ui.why.Size = UDim2.fromOffset(PAD, TIP.pad), UDim2.fromOffset(words, tall)
+	card.Size = UDim2.fromOffset(ui.wide, ui.tall)
+	place()
+	paint(state.shown)
+end
+
 -- What is on the key: a warning's mark, the pad's picture, the verb's key, or words of the lesson's own.
 local function signOf(lesson: any, way: any, mode: string): KeyCap.Sign?
 	if lesson.threat then
@@ -898,6 +984,9 @@ end
 local function dress()
 	local lesson = state.now
 	if not lesson then
+		return
+	elseif lesson.tip then
+		dressTip(lesson)
 		return
 	end
 	local screen = TouchLayout.now()
@@ -970,6 +1059,45 @@ local function dress()
 	paint(state.shown)
 end
 
+-- ── while you wait ──────────────────────────────────────────────────────────
+
+--[[ The tips of this death: which, how far, and when the next is due. `diedAt` is nil while the
+     player is not dead, and `enough` once they have tapped one away. ]]
+local waiting = {
+	diedAt = nil :: number?,
+	tips = nil :: { TipConfig.Tip }?,
+	index = 0,
+	nextAt = 0,
+	enough = false,
+}
+
+-- One of them as this card has it.
+local function lessonOf(tip: TipConfig.Tip): any
+	local said = TipLine.read(tip, scheme())
+	return if said then { id = tip.id, rank = 0, tip = tip, why = said } else nil
+end
+
+--[[ Whether the card, where place has just put it, is clear of everything a dead player has on a phone:
+     over the health bars and the clue card, and beside or under the card that says whom they
+     watch. There is not always that much, and then there is no tip. A larger screen has a
+     place for it that nothing else is in. ]]
+local function isClear(): boolean
+	if not (ui.fits and TouchLayout.now().short) then
+		return ui.fits
+	end
+	local gap = LAYOUT.ElementGap
+	local right, bottom = ui.x + ui.wide / 2, ui.y + ui.tall / 2
+	if bottom > TouchLayout.columnFloor() - gap then
+		return false
+	end
+	local clues = (player:FindFirstChild("PlayerGui") :: any):FindFirstChild("FL_ClueTracker")
+	if clues and clues.Enabled then
+		return false
+	end
+	local box = ask("SpectateController", "getCardBox")
+	return box == nil or right + gap <= box.left or ui.y - ui.tall / 2 >= box.bottom + gap
+end
+
 -- ── one tip, from its coming to its going ───────────────────────────────────
 
 -- On the pad, the button it is about, until it is pressed or the tip is gone.
@@ -988,6 +1116,13 @@ local function put(lesson: any, who: any, press: string?)
 	state.now, state.who, state.press = lesson, who, press
 	state.clock, state.lapsed, state.done, state.leaving, state.shown = 0, 0, false, false, 0
 	state.left = if lesson.read and not lesson.strip then LessonConfig.HoldRead else LessonConfig.Hold
+	if lesson.tip then
+		-- Nothing is being taught, so nothing is counted. It is gone a moment before the next is due.
+		state.left = TipConfig.Waiting.Every - OUT - EVERY * 2
+		ui.pop:settle()
+		dress()
+		return
+	end
 	tried[lesson.id] = (tried[lesson.id] or 0) + 1
 	shownAt[lesson.id] = os.clock()
 	ui.pop:settle()
@@ -1002,6 +1137,10 @@ end
 local function finish(done: boolean)
 	local lesson = state.now
 	if not lesson or state.leaving or state.done then
+		return
+	end
+	if lesson.tip then
+		state.leaving = true
 		return
 	end
 	glow(false)
@@ -1029,6 +1168,7 @@ local function isCovered(): boolean
 		or GuiService.MenuIsOpen
 		or UserInputService:GetFocusedTextBox() ~= nil
 		or CalloutWheel.isUp()
+		or ask("BadgeController", "isUp") == true
 		or Stage.goingAt("Focus", 0)
 		or Stage.goingAt("Top", 0)
 		or ask("LoadoutController", "isPickerOpen") == true
@@ -1047,6 +1187,73 @@ local function isPlaying(): boolean
 		and survivor ~= STATE.Dead
 		and attr(PA.Idle, false) ~= true
 		and not infected
+end
+
+--[[ A look at a player who is dead: whether they are to have a tip now, and which. True while the one
+     that is up may stay.
+
+     Never in EVERY MAN FOR THEMSELVES, whose dead have a card of their own and no team, and not
+     while the death card is up: before it has gone, and again for somebody who is being
+     brought back. Nobody has a tip who has nobody to watch: the round is over in a moment. ]]
+local function whileDead(): boolean
+	local config = TipConfig.Waiting
+	local round = Workspace:GetAttribute(GA.RoundState)
+	local now = os.clock()
+	if attr(PA.State, "") ~= STATE.Dead or round ~= ROUND.InProgress then
+		waiting.diedAt = nil
+		return false
+	elseif not waiting.diedAt then
+		waiting.diedAt, waiting.tips, waiting.index, waiting.enough = now, nil, 0, false
+		waiting.nextAt = now + config.After
+	end
+	if
+		not (TipConfig.Enabled and config.Enabled and state.on)
+		or waiting.enough
+		or now < waiting.nextAt and waiting.index == 0
+		or Rivals.isOn()
+		or attr(PA.VersusRole, "") == Enums.Team.Infected
+		or ask("SpectateController", "hasTarget") ~= true
+		or ask("OverlayController", "getCardBox") ~= nil
+	then
+		return false
+	end
+	if state.now then
+		-- What stands below or above it can grow under it.
+		return state.now.tip ~= nil and (state.hidden or isClear())
+	elseif state.hidden or now < waiting.nextAt then
+		return true
+	end
+
+	local tips = waiting.tips
+		or TipConfig.waiting(
+			Random.new(),
+			ask("OverlayController", "getKiller"),
+			Workspace:GetAttribute(GA.Mode) or ""
+		)
+	waiting.tips = tips
+	for _ = 1, #tips do
+		waiting.index += 1
+		local lesson = lessonOf(tips[(waiting.index - 1) % #tips + 1])
+		if lesson then
+			waiting.nextAt = now + config.Every
+			put(lesson)
+			if isClear() then
+				-- Only the first of them is heard.
+				if waiting.index == 1 then
+					UiSound.play(AudioConfig.UI.PromptAppear)
+				end
+				break
+			end
+			state.now = nil
+			if ui.fits then
+				-- The place is taken for now: this one is the next to be asked for. One that is
+				-- too long for the place never fits, and the one after it may.
+				waiting.index -= 1
+				break
+			end
+		end
+	end
+	return true
 end
 
 -- What the player has done since the last look, whether or not anything is being taught.
@@ -1077,11 +1284,18 @@ local function think()
 	readRecord()
 	state.hidden = isCovered()
 	if not root or not isPlaying() then
-		finish(false)
+		if not whileDead() then
+			finish(false)
+		end
 		table.clear(since)
 		return
 	end
 	look(root.Position)
+	-- On their feet: what was for the wait goes, and the next death begins its own.
+	waiting.diedAt = nil
+	if state.now and state.now.tip then
+		finish(false)
+	end
 
 	local mode = scheme()
 	local now = os.clock()
@@ -1093,6 +1307,9 @@ local function think()
 		if marks[id] or not fits then
 			-- They have picked something else up, which this one has nothing to say about.
 			if state.now == lesson and not fits then
+				finish(false)
+			elseif state.now == lesson and id == "held" and not moment.now() then
+				-- HOLD ON is over with the hold: free again, it was untrue for seconds.
 				finish(false)
 			end
 			continue
@@ -1109,7 +1326,7 @@ local function think()
 		since[id] = if here and not state.hidden then (since[id] or 0) + EVERY else 0
 		if state.now == lesson then
 			-- The moment is over and nothing was done about it. What is only read stays to be read.
-			state.lapsed = if here or lesson.read then 0 else state.lapsed + EVERY
+			state.lapsed = if here or (lesson.read and id ~= "held") then 0 else state.lapsed + EVERY
 			if state.lapsed > (moment.lingers or 0) then
 				finish(false)
 			end
@@ -1264,7 +1481,11 @@ local function hearTaps()
 		touch = nil
 		local still = (input.Position - from).Magnitude <= TAP_SLACK and os.clock() - at <= TAP_TIME
 		if still and lesson and lesson == state.now and not state.done then
-			mark(lesson.id)
+			if lesson.tip then
+				waiting.enough = true
+			else
+				mark(lesson.id)
+			end
 			finish(false)
 		end
 	end)

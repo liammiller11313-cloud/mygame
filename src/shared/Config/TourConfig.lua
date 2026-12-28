@@ -26,6 +26,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameModeConfig = require(Shared.Config.GameModeConfig)
+local InventoryConfig = require(Shared.Config.InventoryConfig)
 
 local TourConfig = {}
 
@@ -146,15 +147,26 @@ local STEPS: { Step } = {
 		why = "COME BACK ANY TIME BETWEEN ROUNDS.",
 	},
 	-- ── along the row at the foot ───────────────────────────────────────────
-	{
-		id = "Loadouts",
-		at = "Root",
-		of = "MainMenuController",
-		spot = "Loadouts",
-		go = "NEXT",
-		say = "WHAT YOU START WITH",
-		why = "PICK WHICH OF YOUR GUNS YOU TAKE INTO A ROUND.",
-	},
+	-- One place in the row, by whichever of the two is in it (InventoryConfig).
+	if InventoryConfig.Enabled
+		then {
+			id = "Inventory",
+			at = "Root",
+			of = "MainMenuController",
+			spot = "Inventory",
+			go = "NEXT",
+			say = "EVERYTHING YOU OWN",
+			why = "PICK WHICH OF YOUR GUNS YOU START A ROUND WITH.",
+		}
+		else {
+			id = "Loadouts",
+			at = "Root",
+			of = "MainMenuController",
+			spot = "Loadouts",
+			go = "NEXT",
+			say = "WHAT YOU START WITH",
+			why = "PICK WHICH OF YOUR GUNS YOU TAKE INTO A ROUND.",
+		},
 	{
 		id = "Abilities",
 		at = "Root",
@@ -218,6 +230,8 @@ for _, step in STEPS do
 	table.freeze(step)
 end
 TourConfig.Steps = table.freeze(STEPS)
+-- Where it goes on for somebody who comes out of the shop.
+TourConfig.AfterShop = if InventoryConfig.Enabled then "Inventory" else "Loadouts"
 
 --[[ The card it begins with. `pays` is said only to somebody the server would pay: once in a
      profile's life, and not while saving is down. ]]
@@ -236,6 +250,27 @@ TourConfig.Offer = table.freeze({
 		table.freeze({ picture = "Gun", word = "BUY BETTER GUNS" }),
 	}),
 	again = "AND ROUND AGAIN",
+})
+
+--[[ PLAY NOW: for somebody who has never finished a round, PLAY is one press into one (UI/PlayNow), and his
+     first card has it as well, loud, with the way round as the quiet one. Nobody loses the way round by it:
+     it is offered again on the card after that round (Paid.whole). And whoever is alone at it is not asked
+     how hard it is to be (Round/DifficultyVoteService): it is EASY.
+     Off, PLAY is PLAY for everybody, and the card and the vote are as they were. ]]
+TourConfig.PlayNow = true
+TourConfig.Now = table.freeze({
+	word = "PLAY NOW",
+	line = "STRAIGHT INTO A ROUND",
+	-- Asked for, and not there yet. A press then goes to the modes, to change it.
+	coming = "GET READY",
+	comingLine = "YOUR ROUND IS COMING  ·  PRESS TO CHANGE IT",
+	all = "ALL MODES",
+	-- At the foot of tonight's poster, for as long as nobody has picked.
+	caption = "PRESS PLAY NOW TO START",
+	captionComing = "FINDING YOUR ROUND",
+	-- On his card, in the place of Offer's why, go and no.
+	why = "PLAY RIGHT AWAY, OR LET ME SHOW YOU AROUND.",
+	tour = "SHOW ME AROUND FIRST",
 })
 
 TourConfig.Skip = "SKIP TOUR"
@@ -257,6 +292,8 @@ TourConfig.End = table.freeze({
 TourConfig.Paid = table.freeze({
 	say = "YOU GOT PAID %s",
 	why = "SPEND IT, OR SAVE FOR A BIG ONE.",
+	-- When some of it was for the first match there has been (EconomyConfig.FirstMatchPay).
+	first = "%s FOR YOUR FIRST MATCH. SPEND IT, OR SAVE IT.",
 	go = "GOT IT",
 	-- For somebody a round took out of the middle of the tour, or before they had begun it.
 	rest = "SHOW ME THE REST",

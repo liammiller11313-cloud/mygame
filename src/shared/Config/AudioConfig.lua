@@ -362,7 +362,7 @@ local ID = table.freeze({
 	CashRegister = "rbxassetid://120891770644830",
 	LatchOpen = "rbxassetid://9114142587",
 	FirstAid = "rbxassetid://18100164019",
-	-- And three for the owner's own Bacteria Monster, of 24 December, each named by him for its moment.
+	-- And three for the owner's own Bacteria Monster, of 24 December, each named by them for its moment.
 	BacteriaScreech = "rbxassetid://121745250280619",
 	BacteriaScare = "rbxassetid://130990524400761",
 	BacteriaKill = "rbxassetid://136793022036978",
@@ -1125,7 +1125,21 @@ AudioConfig.Footstep.Slide.looped = true
 AudioConfig.Barricade = {
 	Hit = sound(ID.ImpactWood, 0.42, 0.86, 1.12, 90, 1),
 	Break = sound(ID.ImpactWood, 0.95, 0.55, 0.68, 170, 6),
+	-- One plank of a set, torn off: the same, lighter and higher.
+	Plank = sound(ID.ImpactWood, 0.9, 0.72, 0.9, 150, 5),
 } :: { [string]: SoundDefinition }
+
+--[[ Boards (Level/BoardService), out of what there is: a hammer is wood struck short and high with a nail in it,
+     a saw stroke is wood drawn slow. A recording of a hammer is on the list in docs/AUDIO_NEEDED.md. ]]
+AudioConfig.Boards = {
+	Hammer = sound(ID.ImpactWood, 0.62, 1.2, 1.32, 90, 2),
+	Nail = sound(ID.ImpactMetal, 0.2, 1.5, 1.75, 60, 1),
+	Saw = sound(ID.ImpactWood, 0.4, 0.62, 0.72, 60, 1),
+	Down = sound(ID.ImpactWood, 0.6, 0.8, 0.92, 90, 2),
+} :: { [string]: SoundDefinition }
+for _, row in AudioConfig.Boards do
+	row.category = "Barricade" -- and out of its share of the voices (AudioService)
+end
 
 --[[
 	Something in the world coming apart, by the kind of pieces it breaks into
@@ -1859,6 +1873,9 @@ AudioConfig.UI = {
 	MenuHover = sound(ID.MenuHover, 0.18, 0.98, 1.04, 20, 1),
 	MenuConfirm = sound(ID.MenuConfirm, 0.5, 1.0, 1.0, 20, 4),
 	MenuBack = sound(ID.MenuBack, 0.42, 1.0, 1.0, 20, 3),
+	--[[ A press that did nothing, in the round: an empty crate, no weapon for the book, a wall in between. The way
+	     back's own recording, lower and quieter. The two bands must not touch. ]]
+	Refused = sound(ID.MenuBack, 0.3, 0.8, 0.84, 20, 2),
 
 	--[[ A teammate's ping, and a line off their message wheel: the key of a walkie-talkie. Short, because
 	     both are heard over a fight and several times a minute. Behind them the radio's own sample, above
@@ -1963,6 +1980,18 @@ AudioConfig.UI = {
 		sound(ID.PanelSolved, 0.5, 0.86, 0.90, 30, 4)
 	),
 	InLight = sound(ID.PanelSolved, 0.45, 1.28, 1.32, 30, 3),
+	--[[ It gets light after a Classic round that was won (AtmosphereService): the soft chime again, low and
+	     quiet, under the sting the round ends with. ]]
+	Dawn = instead(
+		trimmed(sound(ID.SoftChime, 0.32, 0.74, 0.76, 30, 2), 3.4, 1.4),
+		sound(ID.PanelSolved, 0.3, 0.66, 0.68, 30, 2)
+	),
+
+	-- Somebody has the golden gun of the round: the same chime, a third higher.
+	Found = instead(
+		trimmed(sound(ID.SoftChime, 0.5, 1.24, 1.26, 30, 4), 2.2, 0.8),
+		sound(ID.PanelSolved, 0.45, 1.4, 1.44, 30, 4)
+	),
 
 	--[[ A drawer of the gunsmith's bench, out and in again: one recording, quicker and shorter for the way
 	     back. Behind it wood on wood, low for the one that comes out. ]]
