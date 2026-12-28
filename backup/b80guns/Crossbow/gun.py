@@ -173,7 +173,7 @@ def ribbon(b):
         sh.grid(b, [[p - w * q - n * .0035, p + w * q - n * .0035, p + w * q + n * .0035, p - w * q + n * .0035] for p, q in zip(R, W)], 'ribbon', dens=.9); sh.cap(b, range(len(b.v) - 4, len(b.v)), 'ribbon', d, .5)
 def front_sight(b):
     """A hood on two legs over the bolt's way, three pins in it with a bead of colored fiber at each end."""
-    y = 3.300; c = (0, y, RIDGE); a = np.arange(20) * 2 * np.pi / 20 - np.pi / 2; R = lambda r, q: [(r * math.cos(t), q, RIDGE + r * math.sin(t)) for t in a]; ro, ri, d = .120, .103, .064
+    y = 3.300; c = (0, y, RIDGE); a = np.arange(26) * 2 * np.pi / 26 - np.pi / 2; R = lambda r, q: [(r * math.cos(t), q, RIDGE + r * math.sin(t)) for t in a]; ro, ri, d = .120, .103, .064
     sh.grid(b, [R(ri, y - d), R(ro - .004, y - d), R(ro, y - d + .004), R(ro, y + d - .004), R(ro - .004, y + d), R(ri, y + d), R(ri, y - d)], ['hood'] * 5 + ['hoodin'], dens=1.0, parts=[(0, 10, 1.0), (10, 20, 1.0)])
     for s in (1, -1): sh.prism(b, np.array([(.128, .815), (.176, .815), (.158, .880), (.104, .985), (.078, .966), (.112, .880)]) * [s, 1], sh.through('y', y), sh.soft_edge(-.034, .034, .004, seg=1), 'leg', dens=1.0)
     for i, (z, pid) in enumerate(PINS): sh.tube(b, [(.112, y, z - .002), (.004, y, z)], .0052, 'pinrod', 4, caps=(False, False), dens=.8); sh.turned(b, [(-.036, .0095), (-.030, .0130), (.014, .0130)], pid, (0, y, z), FRONT, 6, dens=1.2)
@@ -258,8 +258,8 @@ def quiver():
 # ── the sight and the trigger ────────────────────────────────────────────────
 def sight():
     """A ring to look through on a foot that is clamped to the lock box."""
-    o = sh.Obj('Sight'); y = REAR; a = np.arange(20) * 2 * np.pi / 20 - np.pi / 2; R = lambda r, q: [(r * math.cos(t), q, RIDGE + r * math.sin(t)) for t in a]; ro, ri = .094, .071
-    sh.grid(o, [R(ri, y - .012), R(ri + .008, y - .022), R(ro - .004, y - .022), R(ro, y - .017), R(ro, y + .022), R(ri, y + .022), R(ri, y - .012)], ['ring'] * 5 + ['ringin'], dens=1.2, parts=[(0, 10, 1.2), (10, 20, 1.2)])
+    o = sh.Obj('Sight'); y = REAR; a = np.arange(26) * 2 * np.pi / 26 - np.pi / 2; R = lambda r, q: [(r * math.cos(t), q, RIDGE + r * math.sin(t)) for t in a]; ro, ri = .094, .071
+    sh.grid(o, [R(ri, y - .012), R(ri + .008, y - .022), R(ro - .004, y - .022), R(ro, y - .017), R(ro, y + .022), R(ri, y + .022), R(ri, y - .012)], ['ring'] * 5 + ['ringin'], dens=1.2, parts=[(0, 13, 1.2), (13, 26, 1.2)])
     sh.prism(o, [(-.066, .8145), (.066, .8145), (.070, .824), (.070, .872), (.056, .884), (-.056, .884), (-.070, .872), (-.070, .824)], sh.through('y'), sh.soft_edge(y - .110, y + .100, .007, seg=1), 'foot', dens=1.2)
     sh.prism(o, sh.rounded([(y - .060, .880), (y + .052, .880), (y + .024, .962), (y - .018, .962)], (0, 0, .01, .01), 2), sh.through('x'), sh.soft_edge(-.034, .034, .005, seg=1), 'post', dens=1.2)
     sh.turned(o, [(.066, .021), (.080, .021), (.081, .030), (.112, .030), (.117, .024)], 'drum', (0, y - .005, .846), RIGHT, 12, caps=(False, True), dens=1.3); plug(o, (-.070, y + .055, .846), LEFT, .015, .012, 'drum', 7, low=True); plug(o, (-.070, y - .065, .846), LEFT, .015, .012, 'drum', 7, low=True); return o

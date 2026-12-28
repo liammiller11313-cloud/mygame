@@ -143,9 +143,9 @@ def body():
     block(b, 232.3, 233.9, -4.3, 4.3, -27.2, -10.5, 'slotin', .3, 1.0)                                                                                                                                                # a block behind the magazine: without it one looks past the hammer onto the first round
     for q in (1, -1): sh.turned(b, [(Y(171), W(3.5)), (Y(28.2), W(3.5))], 'spring', (q * W(5.6), 0, Z(-24.6)), FRONT, 10, dens=.7, caps=(True, True))
     for q in (1, -1): sh.turned(b, [(-.020, W(4.1)), (.0030, W(4.1)), (.0055, W(3.4))], 'pin', (q * W(5.8), Y(9.0), Z(-34.4)), FRONT, 12, caps=(False, True), dens=1.0)                                                          # the ends of their rods
-    # the guard: one round bow
-    g = [(109.0, -43.4), (112.0, -51.0), (115.8, -60.0), (121.4, -69.0), (130.2, -76.2), (142.0, -79.8), (155.5, -80.6), (169.0, -79.4), (181.0, -75.8), (190.8, -70.2), (196.6, -65.0)]; k = 20; t = sh.by_turn(p(*g), k, .5); q = sh.spline(p(*g), t=t)
-    sh.sweep(b, q, np.interp(t, [0, .14, .32, .7, .9, 1], [W(10.8), W(7.2), W(6.3), W(6.3), W(7.6), W(9.6)]), np.interp(t, [0, .12, .26, .5, .85, 1], [W(5.2), W(2.9), W(2.3), W(2.05), W(2.5), W(3.0)]), W(1.0), 'guard', dens=1.05, crown=.0012)
+    # the guard: its front stands nearly straight and is hollow, for the finger of the other hand; a corner that points forward, a flat underside, and up behind the trigger
+    g = [(109.2, -43.4), (110.6, -49.0), (111.6, -55.0), (111.7, -61.0), (110.6, -66.8), (108.9, -71.6), (108.9, -75.6), (112.4, -78.5), (119.0, -79.6), (132.0, -80.2), (150.0, -80.4), (167.0, -79.8), (180.5, -76.6), (190.4, -70.8), (196.6, -65.0)]; k = 24; t = sh.by_turn(p(*g), k, .75); q = sh.spline(p(*g), t=t)
+    sh.sweep(b, q, np.interp(t, [0, .10, .24, .34, .72, .9, 1], [W(10.8), W(8.2), W(7.4), W(7.2), W(6.4), W(7.6), W(9.6)]), np.interp(t, [0, .08, .16, .26, .5, .85, 1], [W(4.6), W(2.9), W(2.4), W(2.3), W(2.05), W(2.5), W(3.0)]), W(1.0), 'guard', dens=1.05, crown=.0012)
     fittings(b); return b
 def fittings(b):
     L, R = side(-1), side(1); f = W(FW)

@@ -2536,7 +2536,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  for _, seats in GunSeats do
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/shared/Config/GunsmithConfig.lua att/guns/tree/src/shared/Config/GunsmithConfig.lua
 --- t9base/src/shared/Config/GunsmithConfig.lua	2026-12-28 09:01:47.000000000 +0000
-+++ att/guns/tree/src/shared/Config/GunsmithConfig.lua	2026-12-28 09:15:39.851685342 +0000
++++ att/guns/tree/src/shared/Config/GunsmithConfig.lua	2026-12-28 14:50:43.505522648 +0000
 @@ -90,6 +90,8 @@
  	season: boolean?, -- as a paint's
  }
@@ -2546,16 +2546,18 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  local GunsmithConfig = {}
  
  -- The places on a gun, in the order the tapes are read in: from what one looks through to what is inside.
-@@ -621,6 +623,8 @@
+@@ -621,6 +623,10 @@
  	},
  	M1AEBR = { Sight = FAR_SIGHTS, Muzzle = MUZZLES, Grip = GRIPS, Mag = MAGS, Stock = STOCKS, Action = PULL },
  	M24 = { Muzzle = MUZZLES, Stock = STOCKS, Action = PULL }, -- its scope stays
 +	LeverAction = { Stock = STOCKS, Action = PULL }, -- the tube ends at the muzzle
-+	Crossbow = { Sight = FAR_SIGHTS, Stock = STOCKS, Action = PULL }, -- nothing to screw anything onto, and nothing to quieten
++	--[[ Nothing to screw anything onto, and nothing to quieten. No trigger either: it shoots once and is drawn again, so
++	     one that comes back faster would be paid for and do nothing. ]]
++	Crossbow = { Sight = FAR_SIGHTS, Stock = STOCKS },
  	-- submachine guns
  	UMP45 = { Sight = ALL_SIGHTS, Muzzle = MUZZLES, Grip = GRIPS, Mag = MAGS, Action = AUTO }, -- its stock is folded
  	AKS74U = { Sight = ALL_SIGHTS, Muzzle = MUZZLES, Grip = GRIPS, Mag = MAGS, Stock = PAD, Action = AUTO },
-@@ -634,6 +638,8 @@
+@@ -634,6 +640,8 @@
  	},
  	MP7A1 = { Sight = ALL_SIGHTS, Muzzle = MUZZLES, Grip = LAMPS, Mag = MAGS, Stock = PAD, Action = AUTO }, -- its own grip folds down
  	PPSh41 = { Mag = LOOP, Stock = STOCKS, Action = AUTO },
@@ -2564,7 +2566,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  	-- light machine guns: a sight on one rides on the lid
  	M249 = { Sight = NEAR_SIGHTS, Muzzle = MUZZLES, Grip = GRIPS, Mag = LOOP, Stock = PAD, Action = AUTO },
  	M60E4 = { Sight = NEAR_SIGHTS, Muzzle = MUZZLES, Grip = GRIPS, Mag = LOOP, Stock = PAD, Action = AUTO },
-@@ -662,12 +668,31 @@
+@@ -662,12 +670,31 @@
  	M9 = { Sight = ONE_DOT, Muzzle = PISTOL_MUZZLES, Mag = MAGS, Action = PULL },
  	Glock18 = { Sight = ONE_DOT, Muzzle = PISTOL_MUZZLES, Grip = LAMPS, Mag = MAGS, Action = AUTO },
  	Magnum357 = { Sight = ONE_DOT, Muzzle = table.freeze({ "Comp" }), Action = PULL },
@@ -2596,7 +2598,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  -- ── the level of a gun ──────────────────────────────────────────────────────
  
  GunsmithConfig.MaxLevel = 20
-@@ -779,12 +804,12 @@
+@@ -779,12 +806,12 @@
  
  -- Whether this gun lies on the bench at all.
  function GunsmithConfig.takes(weaponId: any): boolean
@@ -2611,7 +2613,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/src/s
  	if not places then
  		return false
  	end
-@@ -802,7 +827,7 @@
+@@ -802,7 +829,7 @@
  --[[ Calls `look` with everything that goes on this gun and the level it wants: parts, then paint, then charms. What lies
       under a lamp of THE LONG NIGHT is left out: a gun's level does not open it, so no level may promise it. ]]
  local function eachFor(weaponId: string, look: (id: string, level: number) -> ())
@@ -3447,8 +3449,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests/rig/scenarios/newguns_file.luau att/guns/tree/tests/rig/scenarios/newguns_file.luau
 --- t9base/tests/rig/scenarios/newguns_file.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/guns/tree/tests/rig/scenarios/newguns_file.luau	2026-12-28 10:21:04.223918618 +0000
-@@ -0,0 +1,293 @@
++++ att/guns/tree/tests/rig/scenarios/newguns_file.luau	2026-12-28 14:58:17.298572654 +0000
+@@ -0,0 +1,296 @@
 +--[[
 +	newguns_file — the five guns that are only there once their file is (Shared/Util/NewGuns), on one server after the
 +	other with the same stores: no file, the file, no file again, the file again, and files that are not right.
@@ -3513,7 +3515,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +			end
 +			look("GunsmithConfig.takes", Smith.takes(id))
 +			look("GunsmithConfig.guns", Smith.guns()[id] ~= nil)
-+			look("GunsmithConfig.fits", Smith.fits(id, "Trigger") or Smith.fits(id, "Spring"))
++			look(
++				"GunsmithConfig.fits",
++				Smith.fits(id, "Trigger") or Smith.fits(id, "Spring") or Smith.fits(id, "ButtPad")
++			)
 +			return found
 +		end
 +		-- Nothing in the place is called after one of them, and nothing says a word of them.
@@ -4063,8 +4068,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests/rig/scenarios/newguns_rules.luau att/guns/tree/tests/rig/scenarios/newguns_rules.luau
 --- t9base/tests/rig/scenarios/newguns_rules.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/guns/tree/tests/rig/scenarios/newguns_rules.luau	2026-12-28 14:48:09.262445196 +0000
-@@ -0,0 +1,263 @@
++++ att/guns/tree/tests/rig/scenarios/newguns_rules.luau	2026-12-28 14:58:03.397500592 +0000
+@@ -0,0 +1,278 @@
 +--[[
 +	newguns_rules — the five guns that come with their own file (Shared/Util/NewGuns) against somebody whose client has been
 +	changed: no gun is had without paying for it, none stands in a slot it does not belong in, none takes a part it has no
@@ -4158,7 +4163,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +		     trigger comes back, or how the next shot of a row flies, is worth a cent on such a gun. ]]
 +		for id, places in Smith.guns() do
 +			if Weapons.get(id).magSize == 1 then
-+				S.expect(places.Action == nil and places.Mag == nil, "%s is sold what does nothing for it", id)
++				S.expect(
++					places.Action == nil and places.Mag == nil,
++					"%s is sold what does nothing for it",
++					id
++				)
 +			end
 +		end
 +		S.leave(eve)
@@ -4201,33 +4210,42 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +			end
 +		end)
 +
-+		--[[ Everything a client can ask for, in every frame there is: a shot, and new rounds. How many come of it is what
-+		     the gun's own pace allows, with what is given for a bad line (a third of a second, once in a magazine). ]]
++		--[[ A shot and new rounds, asked for again and again, whatever the gun is doing. How many come of it is what
++		     the gun's own pace allows, with what is given for a bad line (EARLY, once in a magazine). ]]
++		local EARLY = 0.3
 +		for _, id in lib.IDS do
 +			local gun = Weapons.get(id)
++			inventory:giveWeapon(ana.player, if gun.slot == "Primary" then "M1911A1" else "UMP45", 1)
 +			inventory:giveWeapon(ana.player, id)
 +			ana.switch(gun.slot)
 +			S.wait(1.5)
 +			spent = 0
 +			local at = S.now()
++			--[[ Somebody at an ammo crate has it filled in between, and the gun in the other hand with it: that one
++			     shoots nothing here, so its count tells. ]]
++			local other = if gun.slot == "Primary" then "SecondaryAmmo" else "PrimaryAmmo"
++			local had, filled = ana.player:GetAttribute("FL_" .. other) or 0, 0
++			-- (Not more than twenty a second: past that the server hears none of them.)
 +			while S.now() - at < 12 do
-+				for _ = 1, 3 do
-+					send(id)
-+				end
++				send(id)
 +				ana.fire("ReloadWeapon", id)
-+				S.wait(0)
++				S.wait(0.05)
++				local now = ana.player:GetAttribute("FL_" .. other) or 0
++				filled += if now > had then 1 else 0
++				had = now
 +			end
 +			local pace = Weapons.getFireDelay(gun)
 +			local most
 +			if gun.reloadPerShell > 0 then
-+				most = 12 / pace
++				most = (12 + EARLY) / pace + 1
 +			else
-+				local round = (gun.magSize - 1) * pace + math.max(gun.reloadTime - 0.25, pace)
++				local round = (gun.magSize - 1) * pace + math.max(gun.reloadTime - 0.25, pace) - EARLY
 +				local whole = math.floor(12 / round)
-+				most = whole * gun.magSize + math.min((12 - whole * round) / pace, gun.magSize)
++				most = whole * gun.magSize + math.min((12 - whole * round + EARLY) / pace + 1, gun.magSize)
 +			end
-+			S.log("%s: %d shots in 12 s, %.1f by the book", id, spent, most)
-+			S.expect(spent <= most + 0.3 / pace + 1.5, "%s shot %d times, %.1f are right", id, spent, most)
++			most += filled * gun.magSize
++			S.log("%s: %d shots in 12 s, %.1f at the most, filled %d times", id, spent, most, filled)
++			S.expect(spent <= most, "%s shot %d times, %.1f are right", id, spent, most)
 +			S.expect(spent >= most * 0.5, "%s shot %d times only, of %.1f", id, spent, most)
 +		end
 +
@@ -4296,8 +4314,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +			S.till(function()
 +				return not nest.pending
 +			end, 20, "the nest lies there")
-+			-- Twelve studs from it, and out of reach of the hands of whoever would wake there.
-+			local spot = nest.centre + V(12, 0, 0)
++			-- Half as far from it as a shot is heard, and too far for them to feel somebody there.
++			local spot = nest.centre + V(23, 0, 0)
 +			ana.place(spot)
 +			ben.place(home)
 +			S.wait(0.1)
@@ -4313,17 +4331,19 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +		clear()
 +		ana.place(home)
 +		S.wait(1)
-+		local witch = infected:spawn("Witch", home + V(24, 0, 0))
++		local witch = infected:spawn("Witch", home + V(40, 0, 0))
 +		if S.expect(witch ~= nil, "no Witch") ~= false and witch then
++			S.wait(1)
++			local function sits(): boolean
++				return string.sub(tostring(witch:GetAttribute("FL_Act")), 1, 5) == "mourn"
++			end
++			for _ = 1, 3 do
++				shootOnce("Crossbow")
++			end
++			S.expect(sits(), "the Witch gets up for the crossbow")
++			shootOnce("LeverAction")
 +			S.wait(0.5)
-+			local function doing(): string
-+				return tostring(witch:GetAttribute("FL_Act") or witch:GetAttribute("FL_State"))
-+			end
-+			for key, value in witch:GetAttributes() do
-+				S.log("witch %s = %s", key, tostring(value))
-+			end
-+			-- (Nobody looks at her, or that is what she wakes for.)
-+			S.log("she: %s", doing())
++			S.expect(not sits(), "the Witch sits through the lever-action")
 +		end
 +		counting:disconnect()
 +	end,
