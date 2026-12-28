@@ -1,0 +1,33 @@
+#!/bin/bash
+# A copy of everything unfinished, as a commit on its own branch. Touches no working copy, no index and no other branch.
+set -u
+N=/tmp/claude-0/s/685061719814/scratchpad; A=/home/user/mygame/.claude/worktrees/alpha80; BR=claude/fading-light-backup
+ST=$N/backup/stage; IX=$N/backup/index; rm -f "$IX"; mkdir -p $ST/backup/parts $ST/backup/notes $ST/backup/rescued
+# what each builder has changed so far, as a patch against the shared base
+cd $N/a80 || exit 1
+for d in */; do d=${d%/}; case $d in base|join) continue;; esac
+  if [ -d $d/tree ]; then B=base; case $d in attack-*) B=joined/tree;; esac
+    [ -d $B ] && nice -n 10 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' $B $d/tree > $ST/backup/parts/$d.patch; fi; done
+cp -f $N/a80/join/merge3.py $N/pcheck.sh $N/backup/backup.sh $ST/backup/notes/ 2>/dev/null
+cp -rf $N/rescued/tree/. $ST/backup/rescued/ 2>/dev/null
+cat > $ST/backup/README.md <<'R'
+# A backup, not a version to play
+
+This branch holds unfinished work, so that it survives a change of the machine it is made on. **Do not pull it into Studio.**
+The game is on `claude/fading-light-roblox-game-flg5ig`.
+
+`backup/parts/*.patch` are the parts that are being built (each against the commit this branch began with), `backup/notes` how they
+belong together, and `src`, `docs` and `tests` the working copy they are joined in.
+R
+export GIT_INDEX_FILE=$IX
+G="git -C $A"
+$G read-tree HEAD || exit 1
+$G add -A -- . 2>/dev/null
+git --git-dir=$($G rev-parse --absolute-git-dir) --work-tree=$ST add -f -A -- backup || exit 1
+T=$($G write-tree) || exit 1
+P=$(cat $N/backup/last 2>/dev/null); [ -n "$P" ] && [ "$($G rev-parse "$P^{tree}" 2>/dev/null)" = "$T" ] && { echo "$(TZ=America/Chicago date +%H:%M) nothing new"; exit 0; }
+H=$($G rev-parse HEAD); PAR="-p ${P:-$H}"; [ -n "$P" ] && ! $G merge-base --is-ancestor $H $P 2>/dev/null && PAR="$PAR -p $H"
+C=$(printf 'Backup of unfinished work, %s\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01APoBAWPsfXEbr9BUmDTB3v\n' "$(TZ=America/Chicago date '+%d %b %H:%M CST')" | $G commit-tree $T $PAR) || exit 1
+unset GIT_INDEX_FILE
+for w in 0 5 15 40 90; do sleep $w; $G push -q ${FORCE:-} origin "${C}:refs/heads/${BR}" 2>$N/backup/push.err && { echo $C > $N/backup/last; echo "$(TZ=America/Chicago date +%H:%M) saved $C ($(du -sm $ST | cut -f1) MB of parts)"; exit 0; }; done
+echo "$(TZ=America/Chicago date +%H:%M) PUSH FAILED: $(tail -2 $N/backup/push.err)"; exit 1
