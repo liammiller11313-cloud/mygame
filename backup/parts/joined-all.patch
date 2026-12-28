@@ -1514,10 +1514,10 @@ index 0000000..6360da7
 +your avatar stands right under the light, whether Roblox gives out the badges that are uploaded, whether the horde finds its way through boards, and how all of it runs on an old iPad.
 diff --git a/docs/PLAYTEST_ALPHA_80B.md b/docs/PLAYTEST_ALPHA_80B.md
 new file mode 100644
-index 0000000..61203f1
+index 0000000..e9473df
 --- /dev/null
 +++ b/docs/PLAYTEST_ALPHA_80B.md
-@@ -0,0 +1,115 @@
+@@ -0,0 +1,120 @@
 +# Playtest: alpha 80b
 +
 +The patch before Beta. It has five new guns, and otherwise nothing that is new: it mends what was left open in 80a and what somebody would stumble over. **What has no tick yet in
@@ -1567,14 +1567,14 @@ index 0000000..61203f1
 +- [ ] **LEVER-ACTION**: after a shot the lever swings down and home, the bolt comes back over the hammer and not through it. While loading, one round after the other goes in at the gate on the
 +      right. Shoot in the middle of loading: it shoots.
 +- [ ] **CROSSBOW**: the string is drawn before a shot and loose after it. The bolt lies in it, is gone when it is shot, and is laid in again at the end.
-+- [ ] All of that also in **somebody else's** hands, seen from the side.
++- [ ] All of that also in **somebody else's** hands, seen from the side (two players). Look at the **lever** above all: when a friend shoots the LEVER-ACTION, does it swing?
 +- [ ] The five in the SHOP, INVENTORY and at the GUNSMITH: a picture or an outline, the right words, parts that sit on the gun and not beside it.
 +- [ ] A shot from the CROSSBOW in a room full of sleeping ones: the others go on sleeping.
 +
 +### The gun that is not there (Studio, 3 minutes)
 +
-+- [ ] Buy the MAC-10 and put it in your first kit. Stop. Take `Guns-6` out of Assets (keep it somewhere), play again: no red line, you carry another gun, and the MAC-10 is nowhere.
-+      Put the file back and play: it is in your kit again, with its kills and its level.
++- [ ] Buy the MAC-10 and put it in your first loadout. Stop. Take `Guns-6` out of Assets (keep it somewhere), play again: no red line, you carry another gun, and the MAC-10 is nowhere.
++      Put the file back and play: it is in your loadout again, with its kills and its level.
 +
 +### Do they still only claw? (Studio, 6 minutes)
 +
@@ -1596,7 +1596,7 @@ index 0000000..61203f1
 +
 +- [ ] CAREER, SETTINGS, RANKS and ABILITIES on an iPhone: the title stands right of Roblox's two round buttons, not under them.
 +- [ ] CLOSE, the tabs, minus and plus, Reset, REDEEM: each takes the first press.
-+- [ ] INVENTORY, LOADOUT: a press on the picked kit's middle brings **no** keyboard. A press on its name does.
++- [ ] INVENTORY, LOADOUT: a press on the picked loadout's middle brings **no** keyboard. A press on its name does.
 +- [ ] GUNSMITH, **NAME**: the first press brings the keys, and a quick second one does not take them away.
 +- [ ] A friend invites you while THE STREET or INVENTORY is open: the invitation lies where nothing has to be pressed, never on **< BACK**.
 +- [ ] The pause button in a round takes a thumb at the first try. Is it ever pressed by accident?
@@ -1608,14 +1608,19 @@ index 0000000..61203f1
 +
 +- [ ] **VERSUS**, as the zombies: take the last one. **YOU GOT THEM**, with the music of a won round. If they last all fifteen waves: **THEY HELD OUT**, with the other music. The table under it is headed
 +      PLAYERS. After the second half it says who won the match, with the points, and there is time to read it (14 seconds).
++- [ ] **VERSUS twice in one evening**: on the last screen one of you picks another mode while the others ask for VERSUS again. Whoever picked something else is in the menu and has nobody in the fight, and the
++      sides are as even as they can be.
 +- [ ] **EVERY MAN**: the card when you are out and the end screen say how many **PLAYER KILLS** you had.
-+- [ ] Die in a round with lives left: YOU ARE BACK AT THE NEXT BREATHER is said once at a time.
++- [ ] Die in a round with lives left: YOU ARE BACK AT THE NEXT BREATHER is said once at a time. On a phone or tablet the two arrows for watching the others are both there, **BACK** and **NEXT**.
 +- [ ] After any round: **PLAY AGAIN** asks for the mode you just played. If that one cannot start, it says what comes instead.
 +- [ ] `Gold:here`, take it, and let yourself be killed: it lies there in gold, with the rounds that were left. Somebody else can take it.
 +- [ ] Carry the golden gun to the workbench and change your own gun of the same kind: the one in your hands stays gold.
 +- [ ] Two of you, one has not picked a mode yet: only the one who has counts.
 +- [ ] **FIND SERVERS** shows the ones that are best to join first.
 +- [ ] The menu's light: it still flickers, and nothing in it flashes more than three times a second.
++- [ ] On a computer, open the SHOP with a gun picked that hangs far down (CROSSBOW, M24): its card is whole on the wall, with its name and its price. The same in INVENTORY, WEAPONS.
++- [ ] INVENTORY, WEAPONS: the three buttons under a gun say **PUT IN** or **IT IS IN**, and which loadout.
++- [ ] After a round, back in the menu: the picture behind it is there and stands still.
 +- [ ] The SHOP: the RPG-7 says **Four rockets. Kills a horde, and you. Hurts a Tank.** BRICKBATTLER'S PACK costs what it costs on Roblox.
 +- [ ] Two things at once, as when a friend takes the medkit and the power comes back: both are said, one after the other.
 +- [ ] THE STREET says when THE LONG NIGHT ends in **your** time: in America on the evening of February 21, in Europe and east of it on February 22.

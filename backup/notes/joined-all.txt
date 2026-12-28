@@ -1,3 +1,4 @@
+1faabae playtest: what the last look found
 0da04e2 the Crossbow has no trigger to buy; LOADOUT is the one word for the three sets of gear; PICK A TAPE
 889a6fe last look, the screens: lists scroll to what they mean, one shot's rate, the arrow for BACK, words
 70589da tests: an evening's last round is asked for again after a Campaign's wipe
