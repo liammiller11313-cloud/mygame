@@ -16,13 +16,13 @@ return function(core: any, W: any)
 
 	local SQUARE = 3
 	local KEEP = 8 -- seconds what is known of a square is believed
-	local MOST = 1600 -- squares a search may open
+	local MOST = 5000 -- squares a search may open
 	local ray = T.RaycastParams.new()
 	ray.RespectCanCollide = true
 	local DOWN = create(0, -1, 0)
 
 	local ground: { [number]: any } = {} -- square -> floors by height
-	local edges: { [string]: any } = {}
+	local edges: { [number]: any } = {}
 	local function floorAt(x: number, z: number, y: number): number?
 		local key = floor(x / SQUARE) * 1048576 + floor(z / SQUARE)
 		local list = ground[key]
@@ -45,16 +45,20 @@ return function(core: any, W: any)
 		return found
 	end
 	--[[ Whether a body gets from one place on the floor to another in a straight line. ]]
-	local function open(a: vector, b: vector): boolean
+	local function open(a: vector, b: vector, wide: number?): boolean
 		local d = b - a
 		local length = magnitude(d)
 		if length < 0.01 then
 			return true
 		end
 		local way = d / length
-		local side = create(-way.Z, 0, way.X) * 0.9
+		local side = create(-way.Z, 0, way.X) * (wide or 0.9)
 		for _, lift in { 2.4, 4 } do
 			local up = create(0, lift, 0)
+			-- A ray does not see what it starts in: first out to the shoulders, then along.
+			if wide and wide > 0.9 and (W.ray(a + up, side, ray, true) or W.ray(a + up, -side, ray, true)) then
+				return false
+			end
 			if W.ray(a + up + side, d, ray, true) or W.ray(a + up - side, d, ray, true) then
 				return false
 			end
@@ -63,7 +67,7 @@ return function(core: any, W: any)
 	end
 	--[[ The same for a long way, with the floor looked at every few studs. ]]
 	local function straight(a: vector, b: vector): boolean
-		if not open(a, b) then
+		if not open(a, b, 1.2) then
 			return false
 		end
 		local d = b - a
@@ -81,8 +85,16 @@ return function(core: any, W: any)
 		return abs(y - b.Y) < 3
 	end
 
-	local function search(from: vector, to: vector): { vector }?
+	local cleaned = 0
+	--[[ With `near` it is enough to get that close to the goal: what a client walks up to is often solid itself. ]]
+	local function search(from: vector, to: vector, near: number?): { vector }?
 		N.searches += 1
+		if S.now - cleaned > 60 then
+			-- What is older than it is believed only takes room.
+			cleaned = S.now
+			table.clear(ground)
+			table.clear(edges)
+		end
 		if straight(from, to) then
 			return { from, to }
 		end
@@ -131,7 +143,7 @@ return function(core: any, W: any)
 		end
 		local function guess(x: number, z: number): number
 			local dx, dz = abs(x - gx), abs(z - gz)
-			return (max(dx, dz) + 0.41 * min(dx, dz)) * SQUARE
+			return (max(dx, dz) + 0.41 * min(dx, dz)) * SQUARE * 1.25 -- a little greedy: quicker, and nearly as short
 		end
 		local first = { x = sx, z = sz, at = from, g = 0, f = guess(sx, sz), from = nil }
 		best[id(sx, sz)] = first
@@ -144,7 +156,11 @@ return function(core: any, W: any)
 			end
 			node.done = true
 			opened += 1
-			if abs(node.x - gx) <= 1 and abs(node.z - gz) <= 1 and abs(node.at.Y - to.Y) < 5 and open(node.at, create(to.X, node.at.Y, to.Z)) then
+			if near and node ~= first and magnitude(create(to.X - node.at.X, 0, to.Z - node.at.Z)) <= near then
+				to = node.at
+				gx, gz = node.x, node.z
+			end
+			if abs(node.x - gx) <= 1 and abs(node.z - gz) <= 1 and abs(node.at.Y - to.Y) < 5 and open(node.at, create(to.X, node.at.Y, to.Z), 0.3) then
 				local way = { to }
 				local back = node
 				while back do
@@ -176,13 +192,20 @@ return function(core: any, W: any)
 							local y = floorAt(px, pz, node.at.Y)
 							if y and abs(y - node.at.Y) < 2.6 then
 								local at = create(px, y, pz)
-								local name = string.format("%d,%d,%d,%d,%d", node.x, node.z, dx, dz, floor(node.at.Y / 4))
-								local edge = edges[name]
-								if not edge or S.now - edge.at > KEEP then
-									edge = { at = S.now, open = open(node.at, at) }
-									edges[name] = edge
+								local free
+								if node == first then
+									-- It may stand with its shoulder in a wall: out of there it goes all the same.
+									free = open(from, at, 0.3)
+								else
+									local name = (id(node.x, node.z) * 9 + dx * 3 + dz + 4) * 64 + floor(node.at.Y / 4) % 64
+									local edge = edges[name]
+									if not edge or S.now - edge.at > KEEP then
+										edge = { at = S.now, open = open(node.at, at) }
+										edges[name] = edge
+									end
+									free = edge.open
 								end
-								if edge.open then
+								if free then
 									local new = { x = x, z = z, at = at, g = cost, f = cost + guess(x, z), from = node }
 									best[key] = new
 									push(new)
@@ -194,6 +217,7 @@ return function(core: any, W: any)
 			end
 		end
 		N.failed += 1
+		N.opened = opened
 		return nil
 	end
 	N.search = search
@@ -258,6 +282,7 @@ return function(core: any, W: any)
 	function N.reset()
 		table.clear(ground)
 		table.clear(edges)
+		cleaned = 0
 	end
 	return N
 end

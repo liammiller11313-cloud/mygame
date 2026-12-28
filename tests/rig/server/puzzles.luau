@@ -284,6 +284,12 @@ return function(core: any, G: any)
 					return item
 				end
 			end
+			-- Not every prop says its number; its name does.
+			for _, item in core.I.tagEntry(tag).order do
+				if tonumber(string.match(item.Name, "(%d+)%s*$")) == order then
+					return item
+				end
+			end
 			return nil
 		end
 		local last

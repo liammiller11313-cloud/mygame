@@ -66,7 +66,7 @@ return function(core: any, G: any)
 			S.task.spawn(function()
 				local near = within or 2.5
 				local tries = 0
-				while order == c.order and not c.gone and tries < 12 do
+				while order == c.order and not c.gone and tries < 25 do
 					tries += 1
 					local root, humanoid = c.root(), c.humanoid()
 					if not root or not humanoid then
@@ -76,9 +76,11 @@ return function(core: any, G: any)
 					if magnitude((position - from) * FLAT) <= near then
 						break
 					end
-					local way = G.N.search(from, position)
+					local way = G.N.search(from, position, math.max(near, 4.7))
 					if not way then
 						way = { from, position }
+					else
+						table.insert(way, position) -- the last step, up against it
 					end
 					for i = 2, #way do
 						local ends = S.now + 7
@@ -97,6 +99,8 @@ return function(core: any, G: any)
 							elseif S.now - since > 1.2 then
 								-- Something it does not go through: a hop, and another way.
 								humanoid.Jump = true
+								humanoid:MoveTo(root.Position + K.random:NextUnitVector() * FLAT * 8)
+								S.sleep(0.5)
 								ends = 0
 							end
 							humanoid:MoveTo(way[i])

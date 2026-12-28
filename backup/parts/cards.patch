@@ -431,7 +431,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
  	setSuppressed(state.open or state.results)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/NameCard.lua cards/tree/src/client/UI/NameCard.lua
 --- base/src/client/UI/NameCard.lua	1970-01-01 00:00:00.000000000 +0000
-+++ cards/tree/src/client/UI/NameCard.lua	2026-12-28 04:59:57.610795124 +0000
++++ cards/tree/src/client/UI/NameCard.lua	2026-12-28 05:00:30.004671904 +0000
 @@ -0,0 +1,1572 @@
 +--!nonstrict
 +--[[
@@ -1045,7 +1045,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +				kit:words("NOW SHOWING  ·  EVERY NIGHT", 66, 13, 164, 9, 9.5, ROBOTO, rgb(150, 60, 44))
 +			)
 +			kit:printed(
-+				kit:words("NO REFUNDS  ·  KEEP THIS HALF", 66, 58, 164, 9, 8.5, ROBOTO, rgb(150, 60, 44))
++				kit:words("NO REFUNDS  ·  KEEP THIS HALF", 66, 56, 164, 9, 8.5, ROBOTO, rgb(150, 60, 44))
 +			)
 +			local stub = kit:words("ADMIT ONE", -7, 32, 78, 16, 17, OSWALD_BOLD, rgb(248, 226, 188))
 +			stub.Rotation = -90
@@ -1091,7 +1091,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +				kit:words(said, index * 82, 52, 82, 14, 12.5, OSWALD_BOLD, black)
 +			end
 +			kit:box(250, 53.5, 56, 1, black, 0.5)
-+			kit:printed(kit:words("KEEP OUT", 250, 53, 56, 13, 9.5, OSWALD_BOLD, black))
++			kit:printed(kit:words("KEEP OUT", 250, 52, 56, 13, 9.5, OSWALD_BOLD, black))
 +			-- It has been stretched and stuck down again: two creases, and the light on the plastic.
 +			kit:stroke(150, 14, 144, 66, 1, rgb(120, 104, 60), 0.55)
 +			kit:stroke(152, 14, 146, 66, 0.8, WHITE, 0.82)
