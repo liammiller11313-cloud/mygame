@@ -1,3 +1,6 @@
+3389444 small things after the join
+4a67f15 killer
+0e033ce buttons
 0422fb1 leave
 1b509b5 walls
 6f30cb2 first

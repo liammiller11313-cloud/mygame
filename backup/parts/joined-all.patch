@@ -1063,6 +1063,20 @@ index 39d6887..0672192 100644
  		shoved = nil,
  		skipped = 0,
  		skippedFor = 0,
+diff --git a/src/client/Effects/Intro/Titles.lua b/src/client/Effects/Intro/Titles.lua
+index ef832f0..c803441 100644
+--- a/src/client/Effects/Intro/Titles.lua
++++ b/src/client/Effects/Intro/Titles.lua
+@@ -273,6 +273,9 @@ function Titles:_skip(onSkip: () -> ())
+ 	-- Pressed by key and button on their own: a pad's highlight has no business on a film.
+ 	skip.Selectable = false
+ 	skip.Active = true
++	-- It is gone with the press, and the film with it.
++	Widgets.still(skip)
++	Widgets.silent(skip)
+ 	Widgets.round(skip, UITheme.Shape.Tile)
+ 	self.skip = skip
+ 	self.skipEdge = Widgets.stroke(skip, COLOR.BorderBright, 1)
 diff --git a/src/client/UI/AwardController.lua b/src/client/UI/AwardController.lua
 index 07ff863..8cb732c 100644
 --- a/src/client/UI/AwardController.lua
@@ -1735,6 +1749,124 @@ index 0000000..8f41d63
 +end
 +
 +return AwardLamp
+diff --git a/src/client/UI/BestLine.lua b/src/client/UI/BestLine.lua
+new file mode 100644
+index 0000000..d0fdc0f
+--- /dev/null
++++ b/src/client/UI/BestLine.lua
+@@ -0,0 +1,74 @@
++--!strict
++--[[
++	BestLine: YOUR BEST under what a round reached, on the results poster, or NEW BEST.
++
++		local best = BestLine.of(payload) -- { new = false, text = "YOUR BEST   WAVE 11" }
++
++	Asked as RoundEnded arrives, and that is what makes it right: what the server has just written
++	down comes with a sync after its store has answered, so for now the mirror still holds the
++	record as it was before this round.
++
++	Classic has its furthest wave, and Campaign its own (`bestCampaignWave`), which is another
++	count: it goes on past fifteen. VERSUS and EVERY MAN FOR THEMSELVES have none. Nothing is said
++	to somebody with no best yet, or whose record is not known, or who was only watching.
++	A team's Campaign has a poster of its own (UI/TeamPoster), which is full.
++]]
++
++local Players = game:GetService("Players")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local Workspace = game:GetService("Workspace")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local Attributes = require(Shared.Net.Attributes)
++local Enums = require(Shared.Enums)
++local GameModeConfig = require(Shared.Config.GameModeConfig)
++local Registry = require(Shared.Util.Registry)
++local UITheme = require(Shared.Config.UITheme)
++
++export type Best = { new: boolean, text: string }
++
++local BestLine = {}
++
++-- A count off a payload or a record: whole, and 0 for anything that is none.
++local function countOf(value: any): number
++	local number = tonumber(value)
++	return if number and number == number and number > 0 and number < 1e6 then math.floor(number) else 0
++end
++
++-- Nil where the poster says nothing about it.
++function BestLine.of(payload: any): Best?
++	if not UITheme.Reveal.Best or typeof(payload) ~= "table" or payload.everyman ~= nil then
++		return nil
++	end
++
++	local reached, stat = 0, ""
++	if typeof(payload.campaign) == "table" then
++		reached, stat = countOf(payload.campaign.wave), "bestCampaignWave"
++	elseif Workspace:GetAttribute(Attributes.Game.Mode) == GameModeConfig.Modes.Classic then
++		reached = math.min(countOf(payload.waveReached), GameModeConfig.getWaveCount())
++		stat = "bestWave"
++	end
++	if reached <= 0 then
++		return nil
++	end
++
++	-- Somebody with no body in the round has reached nothing.
++	local mine = if typeof(payload.scores) == "table" then payload.scores[Players.LocalPlayer.Name] else nil
++	if typeof(mine) ~= "table" or mine.state == Enums.SurvivorState.Spectating then
++		return nil
++	end
++
++	local career = Registry.find("ProgressionController")
++	if not career or not career:isReady() or career:isDegraded() then
++		return nil
++	end
++	local best = countOf(career:getLifetime()[stat])
++	if best <= 0 then
++		return nil
++	elseif reached > best then
++		return { new = true, text = string.format("NEW BEST   WAVE %d", reached) }
++	end
++	return { new = false, text = string.format("YOUR BEST   WAVE %d", best) }
++end
++
++return BestLine
+diff --git a/src/client/UI/BoardSigns.lua b/src/client/UI/BoardSigns.lua
+index 2437098..9de0e5e 100644
+--- a/src/client/UI/BoardSigns.lua
++++ b/src/client/UI/BoardSigns.lua
+@@ -259,11 +259,12 @@ end
+ 
+ -- ── the hand ────────────────────────────────────────────────────────────────
+ 
+-export type Hand = { show: (x: number?, y: number?, down: boolean?) -> () }
++export type Hand = { show: (x: number?, y: number?, down: boolean?, on: GuiObject?) -> () }
+ 
+ --[[ A hand that points up with one finger, to show once what is pressed or turned: its
+      fingertip is put at a place, `down` while it presses, or nowhere at all. It lies
+-     over everything and takes no press. ]]
++     over everything and takes no press: `on` is the button it shows, and it hangs in that,
++     because a finger is given to what lies on top unless that is inside the button. ]]
+ function BoardSigns.hand(sheet: any): Hand
+ 	local holder = Widgets.frame(sheet.frame, "Hand", COLOR.Panel, 1)
+ 	holder.Size = UDim2.fromOffset(0, 0)
+@@ -307,9 +308,17 @@ function BoardSigns.hand(sheet: any): Hand
+ 		part(x, 24, 1, 12, nil, COLOR.Border, 0)
+ 	end
+ 	return {
+-		show = function(x: number?, y: number?, down: boolean?)
++		show = function(x: number?, y: number?, down: boolean?, on: GuiObject?)
+ 			holder.Visible = x ~= nil
+ 			if x and y then
++				-- What it is given counts from the board's corner, so what it hangs in is taken off again.
++				local at: any = on
++				holder.Parent = on or sheet.frame
++				while at and at ~= sheet.frame do
++					x -= at.Position.X.Offset
++					y -= at.Position.Y.Offset
++					at = at.Parent
++				end
+ 				holder.Position = UDim2.fromOffset(math.round(x), math.round(y))
+ 				press.Visible = down == true
+ 			end
 diff --git a/src/client/UI/BoardsController.lua b/src/client/UI/BoardsController.lua
 index dd4bb58..bf8db1e 100644
 --- a/src/client/UI/BoardsController.lua
@@ -2199,6 +2331,26 @@ index 9ba1b96..7f0b0d3 100644
  	table.insert(questRows, { id = quest.id, fill = fill, count = count, text = text })
  end
  
+diff --git a/src/client/UI/CodesController.lua b/src/client/UI/CodesController.lua
+index f1a1417..55273eb 100644
+--- a/src/client/UI/CodesController.lua
++++ b/src/client/UI/CodesController.lua
+@@ -186,6 +186,7 @@ local function submit()
+ 	local typed = field.Text
+ 	if typed == "" then
+ 		showMessage("ENTER A CODE", COLOR.TextDim)
++		Widgets.heard(AudioConfig.UI.MenuBack)
+ 		return
+ 	end
+ 	--[[ The longest code is fourteen characters. Anything past sixty-four is
+@@ -194,6 +195,7 @@ local function submit()
+ 	     a client can send whatever it likes — just a refusal to help. ]]
+ 	if #typed > MAX_CODE_LENGTH then
+ 		showMessage("THAT IS NOT A CODE", COLOR.Danger)
++		Widgets.heard(AudioConfig.UI.MenuBack)
+ 		return
+ 	end
+ 
 diff --git a/src/client/UI/Covering.lua b/src/client/UI/Covering.lua
 index ea35826..282b66c 100644
 --- a/src/client/UI/Covering.lua
@@ -2213,6 +2365,75 @@ index ea35826..282b66c 100644
  })
  
  --[[ One screen's own answer. Anything that is not registered, has no isOpen,
+diff --git a/src/client/UI/CrankBoard.lua b/src/client/UI/CrankBoard.lua
+index 09c4ff2..5ed06f8 100644
+--- a/src/client/UI/CrankBoard.lua
++++ b/src/client/UI/CrankBoard.lua
+@@ -315,6 +315,9 @@ function CrankBoard._handle(self: any, high: number, options: BoardSigns.Options
+ 	button.BackgroundTransparency = 0
+ 	button.BackgroundColor3 = BoardPieces.Hollow
+ 	button.ZIndex = 5
++	-- Its grip goes down, and what is heard is the wheel.
++	Widgets.still(button)
++	Widgets.silent(button)
+ 	local line = sheet:edge(button, SHAPE.Tile)
+ 	local give = sheet:px(7)
+ 	local inset = sheet:px(4)
+@@ -673,7 +676,8 @@ function CrankBoard._teach(self: any, dt: number)
+ 	self.hand.show(
+ 		self.sheet.width * 0.74,
+ 		handle.top + self.sheet:px(6) + (if down then handle.give else -self.sheet:px(6)),
+-		down
++		down,
++		handle.button
+ 	)
+ end
+ 
+diff --git a/src/client/UI/DialBoard.lua b/src/client/UI/DialBoard.lua
+index 6b0c94c..649ff87 100644
+--- a/src/client/UI/DialBoard.lua
++++ b/src/client/UI/DialBoard.lua
+@@ -358,6 +358,9 @@ function DialBoard._knob(self: any, x: number, y: number, w: number, h: number)
+ 	button.Position = UDim2.fromOffset(cx - across // 2, cy - across // 2)
+ 	button.Size = UDim2.fromOffset(across, across)
+ 	button.Selectable = false
++	-- It turns and has a light of its own under it, and clicks as it goes.
++	Widgets.still(button)
++	Widgets.silent(button)
+ 	Widgets.round(button)
+ 	-- Under the knob: a soft edge of light while it is held, and its shade.
+ 	local hold = sheet:disc("Hold", across // 2, across // 2, across + sheet:px(6) * 2, COLOR.Accent, button)
+@@ -414,6 +417,7 @@ function DialBoard._arrow(
+ 	local sheet = self.sheet
+ 	local key = sheet:key(self.trove, name, x, sheet.height - h, w, h)
+ 	key.button.Selectable = false
++	Widgets.silent(key.button)
+ 	BoardSigns.arrow(sheet, w // 2, (h - sheet:px(3)) // 2, sheet:px(26), way, COLOR.TextPrimary, key.face)
+ 	if keyboard then
+ 		BoardSigns.keyCap(sheet, key.face, if way < 0 then "Q" else "E")
+@@ -777,7 +781,7 @@ function DialBoard._teach(self: any, dt: number)
+ 	local swing = if UiMotion.isReduced() then 0 else math.sin(at * 2.2)
+ 	local angle = math.rad(40 + swing * 62)
+ 	local out = knob.across * 0.4
+-	self.hand.show(knob.x + math.sin(angle) * out, knob.y - math.cos(angle) * out, true)
++	self.hand.show(knob.x + math.sin(angle) * out, knob.y - math.cos(angle) * out, true, knob.button)
+ 	-- The knob goes with it, a little, and is where it was once it is touched.
+ 	knob.turned.Rotation = (self.progress.at - self.span / 2) * TURN + swing * 62
+ end
+diff --git a/src/client/UI/EchoBoard.lua b/src/client/UI/EchoBoard.lua
+index fee6c9d..de4a761 100644
+--- a/src/client/UI/EchoBoard.lua
++++ b/src/client/UI/EchoBoard.lua
+@@ -504,7 +504,8 @@ function EchoBoard._teach(self: any, dt: number)
+ 	self.hand.show(
+ 		lamp.Position.X.Offset + lamp.Size.X.Offset / 2,
+ 		lamp.Position.Y.Offset + lamp.Size.Y.Offset / 2 + self.sheet:px(8) + away,
+-		down
++		down,
++		lamp
+ 	)
+ end
+ 
 diff --git a/src/client/UI/FeedbackCard.lua b/src/client/UI/FeedbackCard.lua
 new file mode 100644
 index 0000000..7b5831d
@@ -4325,6 +4546,54 @@ index 0000000..1b0b71c
 +Registry.register("FeedbackPage", FeedbackPage)
 +
 +return FeedbackPage
+diff --git a/src/client/UI/FuseBoard.lua b/src/client/UI/FuseBoard.lua
+index b9227d9..ff0d455 100644
+--- a/src/client/UI/FuseBoard.lua
++++ b/src/client/UI/FuseBoard.lua
+@@ -108,7 +108,8 @@ local SLACK = 2
+ local BEAD = 0.16
+ --[[ What lies on what: a tile, the wires' layers over all of them, the light along
+      them, the fuse and the lamp it runs between, a gamepad's focus, the sparks. ]]
+-local Z = table.freeze({ Plate = 1, Tile = 2, Wire = 2, Bead = 8, Ends = 9, Focus = 10, Spark = 11 })
++local Z =
++	table.freeze({ Plate = 1, Tile = 2, Wire = 2, Bead = 8, Ends = 9, Focus = 10, Spark = 11, Over = 12 })
+ 
+ local HOT = Color3.fromRGB(255, 250, 236)
+ local DEAD = table.freeze({
+@@ -697,6 +698,19 @@ function FuseBoard._tile(self: any, index: number)
+ 	self.trove:connect(button.MouseButton2Click, function()
+ 		self:turn(index, true)
+ 	end)
++	if self.touch then
++		--[[ The wires lie over the tiles, and a finger is given to what lies on top (docs/LOOK.md): so what it
++		     presses lies over the wires. The tile itself stays what a controller goes to. ]]
++		local over = Widgets.button(self.root, "Over" .. index)
++		over.Position = button.Position
++		over.Size = button.Size
++		over.ZIndex = Z.Over
++		over.Selectable = false
++		Widgets.round(over, radius)
++		self.trove:connect(over.Activated, function()
++			self:turn(index, false)
++		end)
++	end
+ 	if not self.touch then
+ 		self.trove:connect(button.MouseEnter, function()
+ 			tile.aimed = true
+diff --git a/src/client/UI/GeneratorController.lua b/src/client/UI/GeneratorController.lua
+index 246ac9f..3ffee05 100644
+--- a/src/client/UI/GeneratorController.lua
++++ b/src/client/UI/GeneratorController.lua
+@@ -1538,7 +1538,8 @@ local function buildPhaseAlign()
+ 		for index = 1, if state.challenge.open then count - 1 else count do
+ 			local column = columns[index]
+ 			local sign = Widgets.frame(sheet.frame, "Turns", COLOR.Panel, 1)
+-			sign.Size = UDim2.fromScale(1, 1)
++			-- No size of its own: a finger is given to what lies on top, and these lie over every dial (docs/LOOK.md).
++			sign.Size = UDim2.fromOffset(0, 0)
+ 			sign.ZIndex = 5
+ 			local size = sheet:px(20)
+ 			local x =
 diff --git a/src/client/UI/GoalBook.lua b/src/client/UI/GoalBook.lua
 index 1e6e149..0a2ca53 100644
 --- a/src/client/UI/GoalBook.lua
@@ -4347,6 +4616,77 @@ index 1e6e149..0a2ca53 100644
  local SEPARATOR = " · "
  
  local GoalBook = {}
+diff --git a/src/client/UI/Gunsmith/Clipboard.lua b/src/client/UI/Gunsmith/Clipboard.lua
+index 98892e0..bbd0820 100644
+--- a/src/client/UI/Gunsmith/Clipboard.lua
++++ b/src/client/UI/Gunsmith/Clipboard.lua
+@@ -15,6 +15,7 @@
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ 
+ local Shared = ReplicatedStorage:WaitForChild("Shared")
++local AudioConfig = require(Shared.Config.AudioConfig)
+ local GunsmithConfig = require(Shared.Config.GunsmithConfig)
+ local ProgressionConfig = require(Shared.Config.ProgressionConfig)
+ local UITheme = require(Shared.Config.UITheme)
+@@ -142,8 +143,10 @@ function Clipboard.new(parent: Instance, trove: any)
+ 	bit.holder.Position = UDim2.new(0.5, 0, 1, -8)
+ 	self.corner = corner
+ 	trove:connect(corner.Activated, function()
++		Widgets.heard(AudioConfig.UI.MenuPage)
+ 		self:turn(not self.turned)
+ 	end)
++	Widgets.downOn(corner, bit.holder)
+ 	return self
+ end
+ 
+diff --git a/src/client/UI/Gunsmith/Glass.lua b/src/client/UI/Gunsmith/Glass.lua
+index b09e78f..9d15e3b 100644
+--- a/src/client/UI/Gunsmith/Glass.lua
++++ b/src/client/UI/Gunsmith/Glass.lua
+@@ -187,6 +187,15 @@ local function hands(self, trove: any, on: any)
+ 	end
+ end
+ 
++-- A thing in the drawer or on the board is held: its paper tag answers, and no dark square lies over the thing itself.
++local function answersByTag(trove: any, button: TextButton, tag: any)
++	if UITheme.Panel.PressEverywhere then
++		Widgets.press(trove, button, function(down: boolean)
++			tag.paper.BackgroundTransparency = if down then 0.4 else 0
++		end)
++	end
++end
++
+ local function buildDrawer(self, trove: any, on: any)
+ 	self.cells = {}
+ 	for index = 1, MOST_ITEMS do
+@@ -198,6 +207,7 @@ local function buildDrawer(self, trove: any, on: any)
+ 				on.item(index)
+ 			end
+ 		end)
++		answersByTag(trove, button, tag)
+ 		self.cells[index] = { button = button, tag = tag }
+ 	end
+ 	self.pager = {
+@@ -224,6 +234,7 @@ local function buildBoard(self, trove: any, on: any)
+ 		trove:connect(button.Activated, function()
+ 			on.gun(index)
+ 		end)
++		answersByTag(trove, button, tag)
+ 		self.hooks[index] = { button = button, tag = tag, outline = nil, drawn = "" }
+ 	end
+ end
+diff --git a/src/client/UI/Gunsmith/Paper.lua b/src/client/UI/Gunsmith/Paper.lua
+index f28ff59..35c3167 100644
+--- a/src/client/UI/Gunsmith/Paper.lua
++++ b/src/client/UI/Gunsmith/Paper.lua
+@@ -135,6 +135,7 @@ function Paper.tape(
+ 		trove:connect((holder :: GuiButton).MouseLeave, function()
+ 			strip.Rotation, shadow.Rotation = turn or 0, turn or 0
+ 		end)
++		Widgets.downOn(holder :: GuiButton, strip)
+ 	end
+ 	return self
+ end
 diff --git a/src/client/UI/Gunsmith/Scene.lua b/src/client/UI/Gunsmith/Scene.lua
 index 0ce99f9..2b6e51c 100644
 --- a/src/client/UI/Gunsmith/Scene.lua
@@ -4628,7 +4968,7 @@ index 654c4e7..33c8049 100644
  		end
  	end
 diff --git a/src/client/UI/InfectedController.lua b/src/client/UI/InfectedController.lua
-index a2d35ff..05002f9 100644
+index a2d35ff..3dfe621 100644
 --- a/src/client/UI/InfectedController.lua
 +++ b/src/client/UI/InfectedController.lua
 @@ -30,6 +30,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -4652,7 +4992,28 @@ index a2d35ff..05002f9 100644
  local ROW_HEIGHT = 58
  local ROW_GAP = LAYOUT.ElementGap
  local PANEL_WIDTH = 340
-@@ -474,7 +481,7 @@ end
+@@ -274,16 +281,12 @@ local function buildRows()
+ 		blurb.Size = UDim2.new(1, -(ROW_WORDS + 8), 0, TEXT.Body)
+ 		blurb.Text = BLURB[kind] or ""
+ 
+-		local button = Instance.new("TextButton")
+-		button.Name = "Hit"
+-		button.BackgroundTransparency = 1
+-		button.Text = ""
++		-- Reachable without a cursor as well: on a console this screen is the only way
++		-- into a round of Versus.
++		local button = Widgets.button(row, "Hit")
++		Widgets.round(button, SHAPE.Tile)
+ 		button.Size = UDim2.fromScale(1, 1)
+ 		button.ZIndex = 4
+-		button.Parent = row
+-		-- Reachable without a cursor: on a console this screen is the only way
+-		-- into a round of Versus.
+-		GamepadFocus.style(button)
+ 
+ 		local entry = {
+ 			kind = kind,
+@@ -474,7 +477,7 @@ end
  local function placeRoot()
  	if Device.isHandheld() then
  		root.AnchorPoint = Vector2.new(1, 0)
@@ -4661,7 +5022,7 @@ index a2d35ff..05002f9 100644
  	else
  		root.AnchorPoint = Vector2.new(0, 0.5)
  		root.Position = UDim2.new(0, LAYOUT.ScreenMargin, 0.5, 0)
-@@ -509,11 +516,21 @@ local function build()
+@@ -509,11 +512,21 @@ local function build()
  	clockLabel.Position = UDim2.fromOffset(TEXT_LEFT, LAYOUT.PanelPadding + TEXT.Heading + 6)
  	clockLabel.Size = UDim2.new(1, -TEXT_LEFT * 2, 0, TEXT.Body)
  
@@ -5127,11 +5488,126 @@ index 0000000..ce43421
 +end
 +
 +return JobGuide
+diff --git a/src/client/UI/KilledBy.lua b/src/client/UI/KilledBy.lua
+new file mode 100644
+index 0000000..bc09581
+--- /dev/null
++++ b/src/client/UI/KilledBy.lua
+@@ -0,0 +1,97 @@
++--!strict
++--[[
++	KilledBy: who or what got this player, in the words the death card opens with.
++
++	The server tells everybody of every death (KillFeed), and until now only the corner of
++	the screen read it. The death card said YOU ARE DEAD, which the player knew. A CHARGER GOT
++	YOU is the half of it that helps the next time, and the first tip of the wait is about the
++	same thing (UI/LessonController).
++
++	── WHAT IS NOT SAID ────────────────────────────────────────────────────────
++	A teammate is never named: a rocket that went wrong is bad enough without the whole wait
++	under their name. Nor is a death with nobody behind it, which is what bleeding out and a
++	long fall are. Both stay YOU ARE DEAD. In EVERY MAN FOR THEMSELVES the others are not
++	teammates, and there it is their name.
++
++	── THE TWO MESSAGES ────────────────────────────────────────────────────────
++	The death is an attribute and the killer a remote, and either can come first. So what the
++	remote says is kept with the time it came, and belongs to a death within
++	UITheme.Death.Within seconds of it on either side.
++]]
++
++local Players = game:GetService("Players")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local Enums = require(Shared.Enums)
++local InfectedConfig = require(Shared.Config.InfectedConfig)
++local Remotes = require(Shared.Net.Remotes)
++local Rivals = require(Shared.Util.Rivals)
++local Trove = require(Shared.Util.Trove)
++local UITheme = require(Shared.Config.UITheme)
++
++local DEATH = UITheme.Death
++
++local KilledBy = {}
++
++-- What `kind` answers for a player who did it themselves. TipConfig has a tip about it.
++KilledBy.Own = "Own"
++
++local player = Players.LocalPlayer
++local last = { killer = "", weapon = "", at = -math.huge }
++
++--[[ The zombie it was, or nil when it was somebody. A player can be called Tank, and then the
++     weapon tells them apart: no zombie has one. ]]
++local function zombie(): InfectedConfig.InfectedDefinition?
++	return if last.weapon == "" then InfectedConfig.get(last.killer) else nil
++end
++
++local function fits(diedAt: number): boolean
++	return DEATH.NameKiller and last.killer ~= "" and math.abs(last.at - diedAt) <= DEATH.Within
++end
++
++--[[ What got them: one of Enums.Infected, or Own. Nil when it is not known or was another player. ]]
++function KilledBy.kind(diedAt: number): string?
++	if not fits(diedAt) then
++		return nil
++	elseif last.killer == player.Name then
++		return KilledBy.Own
++	end
++	return if zombie() then last.killer else nil
++end
++
++-- The card's first line, or nil where it says what it always did.
++function KilledBy.title(diedAt: number): string?
++	if not fits(diedAt) then
++		return nil
++	elseif last.killer == player.Name then
++		return if last.weapon == Enums.Throwable.Molotov
++			then "YOUR OWN FIRE GOT YOU"
++			else "YOUR OWN BLAST GOT YOU"
++	end
++	local definition = zombie()
++	if not definition then
++		local other = if Rivals.isOn() then Players:FindFirstChild(last.killer) else nil
++		return if other and other:IsA("Player") then string.upper(other.DisplayName) .. " GOT YOU" else nil
++	end
++	if last.killer == Enums.Infected.Common then
++		return "A ZOMBIE GOT YOU"
++	end
++	local name = string.upper(definition.displayName)
++	return (if string.find(name, "^[AEIOU]") then "AN " else "A ") .. name .. " GOT YOU"
++end
++
++-- `heard` is called when a death of this player's has been explained, which may be after the card is up.
++function KilledBy.listen(trove: Trove.Trove, heard: () -> ())
++	trove:connect(Remotes.Event.KillFeed.OnClientEvent, function(payload: any)
++		if typeof(payload) ~= "table" or payload.victim ~= player.Name then
++			return
++		end
++		last.killer = if typeof(payload.killer) == "string" then payload.killer else ""
++		last.weapon = if typeof(payload.weaponId) == "string" then payload.weaponId else ""
++		last.at = os.clock()
++		heard()
++	end)
++end
++
++return KilledBy
 diff --git a/src/client/UI/LessonController.lua b/src/client/UI/LessonController.lua
-index b7883db..d2a857f 100644
+index b7883db..6079fc3 100644
 --- a/src/client/UI/LessonController.lua
 +++ b/src/client/UI/LessonController.lua
-@@ -45,6 +45,8 @@ local Attributes = require(Shared.Net.Attributes)
+@@ -28,6 +28,11 @@
+ 	panel, a wave's card, a boss's card, the message wheel or a film puts it away, and what
+ 	is left of its time comes after.
+ 
++	── WHILE YOU WAIT ──────────────────────────────────────────────────────────
++	Dead, with a teammate to watch, there is nothing to teach and nothing to do. Then the same
++	card says one of the loading screen's tips (TipConfig), the one about what got the player
++	first and another every few seconds. None of them is written down as taught: see whileDead.
++
+ 	On a touch screen the button it is about glows (TouchController:point), and a tap on the
+ 	card puts it away for good.
+ ]]
+@@ -45,13 +50,18 @@ local Attributes = require(Shared.Net.Attributes)
  local AudioConfig = require(Shared.Config.AudioConfig)
  local CalloutConfig = require(Shared.Config.CalloutConfig)
  local Enums = require(Shared.Enums)
@@ -5140,15 +5616,25 @@ index b7883db..d2a857f 100644
  local LessonConfig = require(Shared.Config.LessonConfig)
  local MapConfig = require(Shared.Config.MapConfig)
  local RaycastUtil = require(Shared.Util.RaycastUtil)
-@@ -52,6 +54,7 @@ local Registry = require(Shared.Util.Registry)
+ local Registry = require(Shared.Util.Registry)
  local Remotes = require(Shared.Net.Remotes)
++local Rivals = require(Shared.Util.Rivals)
++local TipConfig = require(Shared.Config.TipConfig)
  local Trove = require(Shared.Util.Trove)
  local UITheme = require(Shared.Config.UITheme)
 +local WallyConfig = require(Shared.Config.WallyConfig)
  
  local CalloutWheel = require(script.Parent.CalloutWheel)
  local CampaignGuide = require(script.Parent.CampaignGuide)
-@@ -577,6 +580,27 @@ local MOMENTS: { [string]: Moment } = {
+@@ -61,6 +71,7 @@ local KeyCap = require(script.Parent.KeyCap)
+ local PadGlyph = require(script.Parent.PadGlyph)
+ local ScaleLayer = require(script.Parent.ScaleLayer)
+ local Stage = require(script.Parent.Stage)
++local TipLine = require(script.Parent.TipLine)
+ local TouchLayout = require(script.Parent.TouchLayout)
+ local UiMotion = require(script.Parent.UiMotion)
+ local UiSound = require(script.Parent.UiSound)
+@@ -577,6 +588,27 @@ local MOMENTS: { [string]: Moment } = {
  				and (justPressed("Throw", 2) or justPressed("Fire", 2) or justPressed("Slot3", 2))
  		end,
  	},
@@ -5176,8 +5662,266 @@ index b7883db..d2a857f 100644
  	ping = {
  		wait = 20,
  		now = function()
+@@ -715,6 +747,8 @@ local FULL = table.freeze({ say = 22, why = 16, cap = 42, word = 16 })
+ local PHONE = table.freeze({ say = 24, why = 18, cap = 46, word = 18 })
+ local PAD = 12
+ local GAP = 12
++-- A tip while you wait: its type, at most and at least, its rows, and the space over and under it.
++local TIP = table.freeze({ most = 18, least = 16, rows = 2, pad = 9 })
+ -- A picture of a strip: its tile, the drawing in it, the arrow between two, the space over its word.
+ local STRIP = table.freeze({ tile = 58, picture = 40, arrow = 22, over = 5 })
+ -- How see-through the card is, how long it takes to come and go, and how far it comes from.
+@@ -815,7 +849,7 @@ local function place()
+ 		left = math.max(math.min((screen.width - wide) / 2, right - wide), left)
+ 		top = TouchLayout.loadout(screen, 3, 0, 0).top + LAYOUT.ElementGap
+ 		-- With a thumb to keep off, YOU ARE DOWN is in the prompt's place, and taller than a prompt.
+-		if screen.touch and not isUpright(attr(PA.State, "")) then
++		if screen.touch and not isUpright(attr(PA.State, "")) and not state.now.tip then
+ 			top += 46
+ 		end
+ 	end
+@@ -879,6 +913,51 @@ local function dressStrip(steps: { { string } }, room: number, size: any)
+ 	ui.wide, ui.tall = x + PAD, PAD * 2 + tile + STRIP.over + size.word + 4
+ end
+ 
++--[[ A tip for somebody who is dead: one sentence and no key, for there is nothing to press. On a phone
++     its place is what is left between the level bar and the health bars, beside the card that says
++     whom they watch, so there it is set as small as it has to be to stand in two rows. ]]
++local function dressTip(lesson: any)
++	local screen = TouchLayout.now()
++	local left, right = across(screen)
++	local box = if screen.short then ask("SpectateController", "getCardBox") else nil
++	if box then
++		right = math.min(right, box.left - LAYOUT.ElementGap * 2)
++	end
++	local widest = right - left - PAD * 2
++
++	table.clear(parts)
++	ui.strip.Visible, ui.say.Visible, ui.why.Visible = false, false, true
++	if ui.cap then
++		ui.cap.frame.Visible = false
++	end
++	ui.edge.Color = COLOR.Border
++
++	-- They may have put the controller down since.
++	lesson.why = TipLine.read(lesson.tip, scheme()) or lesson.why
++	local plain = TipConfig.Label .. "  " .. lesson.why
++	local size, rows = TIP.most, 1
++	while true do
++		rows = TouchLayout.textRows(plain, size, FONT.Body, widest)
++		if rows <= TIP.rows or size <= TIP.least then
++			break
++		end
++		size -= 1
++	end
++	-- Between the health bars and the thumb of a phone held upright there is nothing left at all.
++	ui.fits = widest > 0 and rows <= TIP.rows
++	-- A line drawn at three quarters can come out a hair wider than it measured, and break once more.
++	local words = if rows > 1
++		then widest
++		else math.min(math.ceil(TouchLayout.textWidth(plain, size, FONT.Body) * 1.04) + 2, widest)
++	local tall = rows * (size + 3)
++	ui.wide, ui.tall = words + PAD * 2, tall + TIP.pad * 2
++	ui.why.Text, ui.why.TextSize = TipLine.Word .. "  " .. lesson.why, size
++	ui.why.Position, ui.why.Size = UDim2.fromOffset(PAD, TIP.pad), UDim2.fromOffset(words, tall)
++	card.Size = UDim2.fromOffset(ui.wide, ui.tall)
++	place()
++	paint(state.shown)
++end
++
+ -- What is on the key: a warning's mark, the pad's picture, the verb's key, or words of the lesson's own.
+ local function signOf(lesson: any, way: any, mode: string): KeyCap.Sign?
+ 	if lesson.threat then
+@@ -899,6 +978,9 @@ local function dress()
+ 	local lesson = state.now
+ 	if not lesson then
+ 		return
++	elseif lesson.tip then
++		dressTip(lesson)
++		return
+ 	end
+ 	local screen = TouchLayout.now()
+ 	local mode = scheme()
+@@ -970,6 +1052,45 @@ local function dress()
+ 	paint(state.shown)
+ end
+ 
++-- ── while you wait ──────────────────────────────────────────────────────────
++
++--[[ The tips of this death: which, how far, and when the next is due. `diedAt` is nil while the
++     player is not dead, and `enough` once they have tapped one away. ]]
++local waiting = {
++	diedAt = nil :: number?,
++	tips = nil :: { TipConfig.Tip }?,
++	index = 0,
++	nextAt = 0,
++	enough = false,
++}
++
++-- One of them as this card has it.
++local function lessonOf(tip: TipConfig.Tip): any
++	local said = TipLine.read(tip, scheme())
++	return if said then { id = tip.id, rank = 0, tip = tip, why = said } else nil
++end
++
++--[[ Whether the card, where place has just put it, is clear of everything a dead player has on a phone:
++     over the health bars and the clue card, and beside or under the card that says whom they
++     watch. There is not always that much, and then there is no tip. A larger screen has a
++     place for it that nothing else is in. ]]
++local function isClear(): boolean
++	if not (ui.fits and TouchLayout.now().short) then
++		return ui.fits
++	end
++	local gap = LAYOUT.ElementGap
++	local right, bottom = ui.x + ui.wide / 2, ui.y + ui.tall / 2
++	if bottom > TouchLayout.columnFloor() - gap then
++		return false
++	end
++	local clues = (player:FindFirstChild("PlayerGui") :: any):FindFirstChild("FL_ClueTracker")
++	if clues and clues.Enabled then
++		return false
++	end
++	local box = ask("SpectateController", "getCardBox")
++	return box == nil or right + gap <= box.left or ui.y - ui.tall / 2 >= box.bottom + gap
++end
++
+ -- ── one tip, from its coming to its going ───────────────────────────────────
+ 
+ -- On the pad, the button it is about, until it is pressed or the tip is gone.
+@@ -988,6 +1109,13 @@ local function put(lesson: any, who: any, press: string?)
+ 	state.now, state.who, state.press = lesson, who, press
+ 	state.clock, state.lapsed, state.done, state.leaving, state.shown = 0, 0, false, false, 0
+ 	state.left = if lesson.read and not lesson.strip then LessonConfig.HoldRead else LessonConfig.Hold
++	if lesson.tip then
++		-- Nothing is being taught, so nothing is counted. It is gone a moment before the next is due.
++		state.left = TipConfig.Waiting.Every - OUT - EVERY * 2
++		ui.pop:settle()
++		dress()
++		return
++	end
+ 	tried[lesson.id] = (tried[lesson.id] or 0) + 1
+ 	shownAt[lesson.id] = os.clock()
+ 	ui.pop:settle()
+@@ -1004,6 +1132,10 @@ local function finish(done: boolean)
+ 	if not lesson or state.leaving or state.done then
+ 		return
+ 	end
++	if lesson.tip then
++		state.leaving = true
++		return
++	end
+ 	glow(false)
+ 	if done then
+ 		mark(lesson.id)
+@@ -1050,6 +1182,73 @@ local function isPlaying(): boolean
+ 		and not infected
+ end
+ 
++--[[ A look at a player who is dead: whether they are to have a tip now, and which. True while the one
++     that is up may stay.
++
++     Never in EVERY MAN FOR THEMSELVES, whose dead have a card of their own and no team, and not
++     while the death card is up: before it has gone, and again for somebody who is being
++     brought back. Nobody has a tip who has nobody to watch: the round is over in a moment. ]]
++local function whileDead(): boolean
++	local config = TipConfig.Waiting
++	local round = Workspace:GetAttribute(GA.RoundState)
++	local now = os.clock()
++	if attr(PA.State, "") ~= STATE.Dead or round ~= ROUND.InProgress then
++		waiting.diedAt = nil
++		return false
++	elseif not waiting.diedAt then
++		waiting.diedAt, waiting.tips, waiting.index, waiting.enough = now, nil, 0, false
++		waiting.nextAt = now + config.After
++	end
++	if
++		not (TipConfig.Enabled and config.Enabled and state.on)
++		or waiting.enough
++		or now < waiting.nextAt and waiting.index == 0
++		or Rivals.isOn()
++		or attr(PA.VersusRole, "") == Enums.Team.Infected
++		or ask("SpectateController", "hasTarget") ~= true
++		or ask("OverlayController", "getCardBox") ~= nil
++	then
++		return false
++	end
++	if state.now then
++		-- What stands below or above it can grow under it.
++		return state.now.tip ~= nil and (state.hidden or isClear())
++	elseif state.hidden or now < waiting.nextAt then
++		return true
++	end
++
++	local tips = waiting.tips
++		or TipConfig.waiting(
++			Random.new(),
++			ask("OverlayController", "getKiller"),
++			Workspace:GetAttribute(GA.Mode) or ""
++		)
++	waiting.tips = tips
++	for _ = 1, #tips do
++		waiting.index += 1
++		local lesson = lessonOf(tips[(waiting.index - 1) % #tips + 1])
++		if lesson then
++			waiting.nextAt = now + config.Every
++			put(lesson)
++			if isClear() then
++				-- Only the first of them is heard.
++				if waiting.index == 1 then
++					UiSound.play(AudioConfig.UI.PromptAppear)
++				end
++				break
++			end
++			state.now = nil
++			if ui.fits then
++				-- The place is taken for now: this one is the next to be asked for. One that is
++				-- too long for the place never fits, and the one after it may.
++				waiting.index -= 1
++				break
++			end
++		end
++	end
++	return true
++end
++
+ -- What the player has done since the last look, whether or not anything is being taught.
+ local function watch(root: BasePart?)
+ 	local at = root and root.Position
+@@ -1078,11 +1277,18 @@ local function think()
+ 	readRecord()
+ 	state.hidden = isCovered()
+ 	if not root or not isPlaying() then
+-		finish(false)
++		if not whileDead() then
++			finish(false)
++		end
+ 		table.clear(since)
+ 		return
+ 	end
+ 	look(root.Position)
++	-- On their feet: what was for the wait goes, and the next death begins its own.
++	waiting.diedAt = nil
++	if state.now and state.now.tip then
++		finish(false)
++	end
+ 
+ 	local mode = scheme()
+ 	local now = os.clock()
+@@ -1265,7 +1471,11 @@ local function hearTaps()
+ 		touch = nil
+ 		local still = (input.Position - from).Magnitude <= TAP_SLACK and os.clock() - at <= TAP_TIME
+ 		if still and lesson and lesson == state.now and not state.done then
+-			mark(lesson.id)
++			if lesson.tip then
++				waiting.enough = true
++			else
++				mark(lesson.id)
++			end
+ 			finish(false)
+ 		end
+ 	end)
 diff --git a/src/client/UI/MainMenuController.lua b/src/client/UI/MainMenuController.lua
-index 76e0f20..e037dbb 100644
+index 76e0f20..aa68e5a 100644
 --- a/src/client/UI/MainMenuController.lua
 +++ b/src/client/UI/MainMenuController.lua
 @@ -405,6 +405,8 @@ local state = {
@@ -5189,7 +5933,16 @@ index 76e0f20..e037dbb 100644
  	booted = false,
  	-- What updateFlicker last wrote to LIGHT and its rule, so it writes only a change.
  	lightShown = -1,
-@@ -1742,6 +1744,16 @@ function MainMenuController:refreshPlayLine(invitedBy: string?)
+@@ -1533,6 +1535,8 @@ local function showResults(payload: any)
+ 		halfTime = state.halfTime,
+ 		-- No badges for a team where there is none.
+ 		versus = everyman ~= nil or Attributes.get(Workspace, GA.Mode, "") == MODES.Versus,
++		-- Now, while the record is still what it was before this round.
++		best = require(script.Parent.BestLine).of(payload),
+ 	})
+ 
+ 	--[[ Where this poster goes when its clock runs out, and how long that
+@@ -1742,6 +1746,16 @@ function MainMenuController:refreshPlayLine(invitedBy: string?)
  		elseif invited then "PLAY · INVITE"
  		elseif friend ~= "" then "PLAY · " .. friend .. " IS IN"
  		else "PLAY"
@@ -5206,7 +5959,15 @@ index 76e0f20..e037dbb 100644
  	if playLine.Text == line and label.Text == word then
  		return
  	end
-@@ -1977,6 +1989,21 @@ local function playAgain()
+@@ -1929,6 +1943,7 @@ local function requestMode(mode: string)
+ 		return
+ 	end
+ 	state.lastRequestAt = now
++	Widgets.heard(AudioConfig.UI.MenuConfirm)
+ 	state.pending = mode
+ 	state.pendingUntil = os.clock() + MENU.PENDING_TIMEOUT
+ 	setMessage("")
+@@ -1977,6 +1992,21 @@ local function playAgain()
  	requestMode(mode)
  end
  
@@ -5228,7 +5989,7 @@ index 76e0f20..e037dbb 100644
  -- ── round state ─────────────────────────────────────────────────────────────
  
  local function onRoundState(newState: string)
-@@ -2134,6 +2161,12 @@ local function update(dt: number)
+@@ -2134,6 +2164,12 @@ local function update(dt: number)
  			callController("MenuTonight", "step", dt, level)
  			callController("MenuParty", "step", level, state.intro:isPlaying())
  			state.cards:step(dt, level)
@@ -5241,7 +6002,7 @@ index 76e0f20..e037dbb 100644
  		end
  
  		if state.pending ~= "" and now >= state.pendingUntil then
-@@ -2400,8 +2433,16 @@ local function buildPlay()
+@@ -2400,8 +2436,16 @@ local function buildPlay()
  		     party, a friend's code, a server picked by hand, are three buttons on
  		     that page (see buildModes), so two presses is a round. ]]
  		state.playFeel:release()
@@ -5259,7 +6020,30 @@ index 76e0f20..e037dbb 100644
  end
  
  --[[
-@@ -3339,6 +3380,17 @@ local function layoutColumns(referenceHeight: number, referenceWidth: number)
+@@ -3000,6 +3044,22 @@ local function buildTeleport()
+ 	line.TextXAlignment = Enum.TextXAlignment.Center
+ 	line.ZIndex = 4
+ 	line.Text = "MOVING YOU TO ANOTHER SERVER"
++
++	-- And one thing to read while it does, another each time.
++	local tip = Widgets.label(teleportLayer, "Tip", FONT.Body, TEXT.Body, COLOR.TextPrimary)
++	tip.AnchorPoint = Vector2.new(0.5, 0)
++	tip.Position = UDim2.new(0.5, 0, 0.5, LAYOUT.PanelPadding * 6 + TEXT.Large)
++	tip.Size = UDim2.new(0.8, 0, 0, TEXT.Body * 2 + 8)
++	tip.TextXAlignment = Enum.TextXAlignment.Center
++	tip.TextYAlignment = Enum.TextYAlignment.Top
++	tip.TextWrapped = true
++	tip.RichText = true
++	tip.ZIndex = 4
++	trove:connect(teleportRoot:GetPropertyChangedSignal("Visible"), function()
++		if teleportRoot.Visible then
++			tip.Text = require(script.Parent.TipLine).forTheWay()
++		end
++	end)
+ end
+ 
+ --[[ One scoreboard row. Built hidden and unplaced: where it sits, how wide its
+@@ -3339,6 +3399,17 @@ local function layoutColumns(referenceHeight: number, referenceWidth: number)
  		end
  	end
  
@@ -5277,7 +6061,7 @@ index 76e0f20..e037dbb 100644
  	--[[
  		THE MODE PAGE: the heading row at the top of the same band, and the cards
  		under it, side by side down to one gap above the nav row.
-@@ -3522,6 +3574,18 @@ local function layoutColumns(referenceHeight: number, referenceWidth: number)
+@@ -3522,6 +3593,18 @@ local function layoutColumns(referenceHeight: number, referenceWidth: number)
  	callController("MenuTonight", "layout", referenceHeight, referenceWidth, topBar, navTop, compact)
  	local tonight = Registry.find("MenuTonight")
  	local sheetLeft = if tonight then tonight:getLeft() else (1 - MENU.COLUMN_X) * referenceWidth
@@ -5296,6 +6080,19 @@ index 76e0f20..e037dbb 100644
  	-- The party's row, in the room that is left between the title's line and PLAY.
  	callController(
  		"MenuParty",
+diff --git a/src/client/UI/MenuFeel.lua b/src/client/UI/MenuFeel.lua
+index c069b52..683575e 100644
+--- a/src/client/UI/MenuFeel.lua
++++ b/src/client/UI/MenuFeel.lua
+@@ -466,6 +466,8 @@ function MenuFeel.attach(self: MenuFeel, button: GuiButton, parts: Parts, opts:
+ 	     draw order, because they move in the order they were made. A Frame is
+ 	     not Active, so every press still lands on the button underneath. ]]
+ 	local drawn = button:GetChildren()
++	-- It is pressed here, by its face, and has no use for the sheet every other button has.
++	Widgets.still(button)
+ 	local face = Widgets.frame(button, "Face", COLOR.Background, 1)
+ 	face.AnchorPoint = Vector2.new(0.5, 0.5)
+ 	face.Position = UDim2.fromScale(0.5, 0.5)
 diff --git a/src/client/UI/NameCard.lua b/src/client/UI/NameCard.lua
 index debfd4b..90a6a75 100644
 --- a/src/client/UI/NameCard.lua
@@ -5718,6 +6515,34 @@ index debfd4b..90a6a75 100644
  -- ── one letter of the neon ──────────────────────────────────────────────────
  
  local SAFE =
+diff --git a/src/client/UI/NotesController.lua b/src/client/UI/NotesController.lua
+index d2717f1..31b64bf 100644
+--- a/src/client/UI/NotesController.lua
++++ b/src/client/UI/NotesController.lua
+@@ -475,16 +475,17 @@ local function buildTile()
+ 	countLabel.TextXAlignment = Enum.TextXAlignment.Right
+ 
+ 	-- Over the tile and up to a finger's height, whatever the tile is drawn at.
+-	tap = Instance.new("TextButton")
+-	tap.Name = "Tap"
++	tap = Widgets.button(tile, "Tap")
+ 	tap.AnchorPoint = Vector2.new(0.5, 1)
+ 	tap.Position = UDim2.fromScale(0.5, 1)
+-	tap.BackgroundTransparency = 1
+-	tap.AutoButtonColor = false
+ 	tap.Selectable = false
+-	tap.Text = ""
+ 	tap.ZIndex = 4
+-	tap.Parent = tile
++	-- What of it is seen, and goes dark: the tile and not all that a finger may hit.
++	local plate = Widgets.frame(tap, "Plate", COLOR.Panel, 1)
++	plate.AnchorPoint = Vector2.new(0.5, 1)
++	plate.Position = UDim2.fromScale(0.5, 1)
++	plate.Size = UDim2.new(1, -TILE_GAP, 0, TILE_HEIGHT)
++	Widgets.round(plate, SHAPE.Tile)
+ 	trove:connect(tap.Activated, function()
+ 		NotesController:open()
+ 	end)
 diff --git a/src/client/UI/OrdersController.lua b/src/client/UI/OrdersController.lua
 index 1025f6c..011b25b 100644
 --- a/src/client/UI/OrdersController.lua
@@ -5734,10 +6559,10 @@ index 1025f6c..011b25b 100644
  		if row ~= moments.row then
  			row.text.Text = row.label
 diff --git a/src/client/UI/OverlayController.lua b/src/client/UI/OverlayController.lua
-index 46d66fc..112e15d 100644
+index 46d66fc..64e624c 100644
 --- a/src/client/UI/OverlayController.lua
 +++ b/src/client/UI/OverlayController.lua
-@@ -62,6 +62,7 @@ local Remotes = require(Shared.Net.Remotes)
+@@ -62,10 +62,12 @@ local Remotes = require(Shared.Net.Remotes)
  local Rivals = require(Shared.Util.Rivals)
  local Trove = require(Shared.Util.Trove)
  local UITheme = require(Shared.Config.UITheme)
@@ -5745,7 +6570,12 @@ index 46d66fc..112e15d 100644
  
  local DeathNotice = require(script.Parent.DeathNotice)
  local HelpClock = require(script.Parent.HelpClock)
-@@ -703,6 +704,11 @@ end
+ local Identity = require(script.Parent.Identity)
++local KilledBy = require(script.Parent.KilledBy)
+ local LensBlood = require(script.Parent.LensBlood)
+ local PinCard = require(script.Parent.PinCard)
+ local RoundBar = require(script.Parent.RoundBar)
+@@ -703,6 +705,11 @@ end
       because the bar under it says only that it is going well. As it is drawn, with
       the name in its colour, and as plain words, which are what is measured. ]]
  local function helpLine(seconds: number): (string, string)
@@ -5757,6 +6587,37 @@ index 46d66fc..112e15d 100644
  	local helper = HelpClock.helper(player)
  	local rest = string.format(" IS %s \194\183 %d", HELPING[state.survivorState], seconds)
  	return (if helper then Identity.rich(helper) else "SOMEBODY") .. rest,
+@@ -749,7 +756,7 @@ local function refreshState()
+ 		local rivals = Rivals.isOn()
+ 		statusTitle.Text = if eliminated
+ 			then if rivals then "YOU ARE OUT" else "OUT FOR THE ROUND"
+-			else "YOU ARE DEAD"
++			else KilledBy.title(state.diedAt) or "YOU ARE DEAD"
+ 		statusTitle.TextColor3 = COLOR.Danger
+ 		if eliminated or not seconds then
+ 			line = if eliminated and not rivals
+@@ -1599,6 +1606,12 @@ function OverlayController:getCardBox(): (number?, number?, number?, number?)
+ 	return at.X.Offset - half, at.Y.Offset, at.X.Offset + half, at.Y.Offset + size.Y.Offset
+ end
+ 
++--[[ What got a player who is dead (KilledBy.kind), for the tip that is about it. Nil while they
++     are not, or when nobody can say. ]]
++function OverlayController:getKiller(): string?
++	return if state.survivorState == STATE.Dead then KilledBy.kind(state.diedAt) else nil
++end
++
+ --[[ The helicopter cutscene's hold on the screen: everything the takeover
+      cards hide, hidden for as long as it runs. Kept apart from the cards so
+      that whichever of the two lets go last is the one that gives the HUD back.
+@@ -1705,6 +1718,8 @@ end
+ function OverlayController:start()
+ 	trove:connect(Remotes.Event.DamageTaken.OnClientEvent, onDamageTaken)
+ 	trove:connect(Remotes.Event.ScreenEffect.OnClientEvent, onScreenEffect)
++	-- The death can be on the card before the word who did it.
++	KilledBy.listen(trove, refreshState)
+ 
+ 	trove:connect(Remotes.Event.RoundStateChanged.OnClientEvent, function(payload: any)
+ 		if typeof(payload) ~= "table" or typeof(payload.state) ~= "string" then
 diff --git a/src/client/UI/PauseController.lua b/src/client/UI/PauseController.lua
 index 06929d0..88dba5c 100644
 --- a/src/client/UI/PauseController.lua
@@ -7329,10 +8190,25 @@ index 0000000..ec1257b
 +
 +return table.freeze(Refusal)
 diff --git a/src/client/UI/ResultsReveal.lua b/src/client/UI/ResultsReveal.lua
-index 32bd21a..10bfeac 100644
+index 32bd21a..04bbbb4 100644
 --- a/src/client/UI/ResultsReveal.lua
 +++ b/src/client/UI/ResultsReveal.lua
-@@ -157,6 +157,7 @@ local UITheme = require(Shared.Config.UITheme)
+@@ -54,6 +54,10 @@
+ 	Somebody with no body in the round and no kill has no such line, and REACHED and
+ 	TIME the two they always had.
+ 
++	Under them is YOUR BEST, or NEW BEST with a stamp (UI/BestLine says which, and when there is
++	none). A phone has no line to spare there: YOUR BEST is left out, and NEW BEST stands in
++	REACHED's own line, where the wave's name was.
++
+ 	In the table KILLS is the largest figure of a row, and the most of them has the
+ 	skull and the orange.
+ 
+@@ -154,9 +158,11 @@ local EconomyConfig = require(Shared.Config.EconomyConfig)
+ local Trove = require(Shared.Util.Trove)
+ local UITheme = require(Shared.Config.UITheme)
+ 
++local BestLine = require(script.Parent.BestLine)
  local KillTally = require(script.Parent.KillTally)
  local LobbyClock = require(script.Parent.LobbyClock)
  local SafeArea = require(script.Parent.SafeArea)
@@ -7340,7 +8216,7 @@ index 32bd21a..10bfeac 100644
  local TeamPoster = require(script.Parent.TeamPoster)
  local TouchLayout = require(script.Parent.TouchLayout)
  local MENU = require(script.Parent.MainMenuLayout)
-@@ -195,6 +196,14 @@ local TITLE_TOP = 0.14
+@@ -195,6 +201,14 @@ local TITLE_TOP = 0.14
  local FACTS_TOP = 0.32
  local MONEY_TOP = 0.3
  local ROWS_TOP = 0.5
@@ -7355,7 +8231,26 @@ index 32bd21a..10bfeac 100644
  
  --[[ The height, in reference pixels, under which the phone's poster is used.
       Higher than the menu's own COMPACT_HEIGHT: the rows here start half way
-@@ -713,6 +722,13 @@ type State = {
+@@ -258,6 +272,9 @@ local COMPACT_DROPS = "damageTaken"
+      each of them, so the join reads as a pause rather than as a third fact. ]]
+ local FACTS_JOIN = "   ·   "
+ 
++-- Between that line and YOUR BEST under it.
++local BEST_GAP = 4
++
+ -- The skull before the most kills, how far from the number, and how much a row's number grows.
+ local SKULL = 15
+ local SKULL_GAP = 6
+@@ -636,6 +653,8 @@ export type Flags = {
+ 	extracted: boolean,
+ 	halfTime: boolean,
+ 	versus: boolean,
++	-- YOUR BEST, or NEW BEST, where there is one (UI/BestLine).
++	best: BestLine.Best?,
+ }
+ 
+ local NO_FLAGS: Flags = table.freeze({
+@@ -713,6 +732,17 @@ type State = {
  	killsCount: UiMotion.CountUp,
  	killsTotal: number?,
  	killsRun: boolean,
@@ -7366,10 +8261,14 @@ index 32bd21a..10bfeac 100644
 +	teamLine: TextLabel,
 +	-- What it says this time, nil for a poster without it.
 +	teamWords: string?,
++	-- YOUR BEST under it, and whether NEW BEST has had its stamp.
++	bestLabel: TextLabel,
++	bestSlot: Slot,
++	bestHeard: boolean,
  	againSlot: Slot,
  	continueSlot: Slot,
  	outcomeScale: UIScale,
-@@ -1038,6 +1054,25 @@ local function applyLight(self: Reveal)
+@@ -1038,6 +1068,25 @@ local function applyLight(self: Reveal)
  	setFill(self, self.refs.light, value)
  end
  
@@ -7395,7 +8294,24 @@ index 32bd21a..10bfeac 100644
  -- The outcome, the verdict under it, and the rule under that.
  local function applyTitle(self: Reveal)
  	local refs = self.refs
-@@ -1271,6 +1306,11 @@ local function applyRows(self: Reveal)
+@@ -1137,6 +1186,16 @@ local function applyFacts(self: Reveal)
+ 	ink, dx = lineAt(self, REVEAL.LinesAt + REVEAL.LineGap)
+ 	setText(self, refs.time, ink)
+ 	place(self.timeSlot, dx, 0)
++	local best = self.flags.best
++	if best then
++		ink, dx = lineAt(self, REVEAL.BestAt)
++		setText(self, self.bestLabel, ink)
++		place(self.bestSlot, dx, 0)
++		if ink <= 0 and not self.bestHeard then
++			self.bestHeard = true
++			UiSound.play(CUE.Stamp)
++		end
++	end
+ 
+ 	local heading = if self.mode ~= "full"
+ 		then 1 - calmAlpha(self, 0)
+@@ -1271,6 +1330,11 @@ local function applyRows(self: Reveal)
  		setWidth(self, row.rule, sweep, false)
  		applyChip(self, fx, index, poster)
  	end
@@ -7407,7 +8323,51 @@ index 32bd21a..10bfeac 100644
  end
  
  local function applyButtons(self: Reveal)
-@@ -1645,6 +1685,26 @@ local function layoutRows(self: Reveal)
+@@ -1366,6 +1430,7 @@ local function finish(self: Reveal)
+ 	end
+ 	self.lightHeard = math.huge
+ 	self.team:hush()
++	self.bestHeard = true
+ 	self.jolt:settle()
+ 	self.punch:settle()
+ 	if self.payPhase == "waiting" or self.payPhase == "counting" then
+@@ -1406,6 +1471,17 @@ local function applyFactsText(self: Reveal)
+ 	if wave == nil or time == nil then
+ 		return
+ 	end
++	local best = self.flags.best
++	local fresh = self.compact and best ~= nil and best.new
++	self.refs.wave.RichText = fresh
++	if fresh then
++		-- Up to the wave's name, which goes for it. The line is as long as it was.
++		wave = string.format(
++			'%s · <font color="%s">NEW BEST</font>',
++			string.gsub(wave, " · .*$", ""),
++			KILLS_HEX
++		)
++	end
+ 	local text = if self.compact or self.killsTotal then wave .. FACTS_JOIN .. time else wave
+ 	local label = self.refs.wave
+ 	if label.Text ~= text then
+@@ -1531,6 +1607,17 @@ local function layoutFacts(self: Reveal)
+ 	refs.time.Visible = not self.compact and not self.killsTotal
+ 	rebase(self.timeSlot, MENU.COLUMN_X, 0, FACTS_TOP, TEXT.Heading + LAYOUT.ElementGap)
+ 	refs.time.Size = UDim2.new(0.8, 0, 0, TEXT.Heading + 6)
++	self.bestLabel.Visible = self.flags.best ~= nil and self.killsTotal ~= nil and not self.compact
++	-- A new one as large as the line over it, and the old one under it like a note.
++	self.bestLabel.TextSize = if self.flags.best and self.flags.best.new then TEXT.Large else TEXT.Body
++	self.bestLabel.Size = UDim2.new(0.6, 0, 0, self.bestLabel.TextSize + 4)
++	rebase(
++		self.bestSlot,
++		MENU.COLUMN_X,
++		0,
++		FACTS_TOP,
++		TEXT.Display + LAYOUT.ElementGap + TEXT.Large + 6 + BEST_GAP
++	)
+ 	applyFactsText(self)
+ end
+ 
+@@ -1645,6 +1732,26 @@ local function layoutRows(self: Reveal)
  	end
  end
  
@@ -7434,15 +8394,16 @@ index 32bd21a..10bfeac 100644
  local function sizeButtonLabel(
  	label: TextLabel,
  	limit: UITextSizeConstraint,
-@@ -1772,6 +1832,7 @@ local function layoutAll(self: Reveal)
+@@ -1772,6 +1879,8 @@ local function layoutAll(self: Reveal)
  	if self.teamOn then
  		refs.time.Visible = false
  		self.killsLabel.Visible = false
 +		self.teamLine.Visible = false
++		self.bestLabel.Visible = false
  		layoutTeam(self)
  		return
  	end
-@@ -1780,6 +1841,7 @@ local function layoutAll(self: Reveal)
+@@ -1780,6 +1889,7 @@ local function layoutAll(self: Reveal)
  	layoutFacts(self)
  	layoutPayout(self)
  	layoutRows(self)
@@ -7450,10 +8411,14 @@ index 32bd21a..10bfeac 100644
  	layoutButtons(self)
  end
  
-@@ -1817,6 +1879,15 @@ function ResultsReveal.new(refs: Refs): Reveal
+@@ -1816,6 +1926,18 @@ function ResultsReveal.new(refs: Refs): Reveal
+ 	kills.RichText = true
  	kills.ZIndex = 2
  	kills.Visible = false
- 
++	local best = Widgets.label(refs.layer, "Best", FONT.Heading, TEXT.Body, COLOR.TextSecondary)
++	best.ZIndex = 2
++	best.Visible = false
++
 +	local teamLine = Widgets.label(refs.layer, "TeamLine", FONT.Heading, TEXT.Large, COLOR.TextSecondary)
 +	teamLine.ZIndex = 2
 +	teamLine.Visible = false
@@ -7462,11 +8427,10 @@ index 32bd21a..10bfeac 100644
 +	dawnGround.Name = "Dawn"
 +	dawnGround.Rotation = 90
 +	dawnGround.Parent = refs.root
-+
+ 
  	local headerLabels: { [string]: TextLabel } = {}
  	for _, child in refs.header:GetChildren() do
- 		if child:IsA("TextLabel") then
-@@ -1918,6 +1989,11 @@ function ResultsReveal.new(refs: Refs): Reveal
+@@ -1918,6 +2040,14 @@ function ResultsReveal.new(refs: Refs): Reveal
  		killsCount = UiMotion.CountUp.new(kills, killsText),
  		killsTotal = nil,
  		killsRun = false,
@@ -7475,10 +8439,28 @@ index 32bd21a..10bfeac 100644
 +		dawnGround = dawnGround,
 +		teamLine = teamLine,
 +		teamWords = nil,
++		bestLabel = best,
++		bestSlot = newSlot(best),
++		bestHeard = true,
  		againSlot = newSlot(refs.again),
  		continueSlot = newSlot(refs.continue),
  		outcomeScale = outcomeScale,
-@@ -2099,6 +2175,10 @@ function ResultsReveal.play(self: Reveal, payload: any, flags: Flags)
+@@ -2084,6 +2214,14 @@ function ResultsReveal.play(self: Reveal, payload: any, flags: Flags)
+ 		then COLOR.TextPrimary
+ 		else COLOR.AccentDim
+ 
++	local best = flags.best
++	if best then
++		self.bestLabel.Text = best.text
++		self.bestLabel.TextColor3 = if best.new then COLOR.AccentBright else COLOR.TextSecondary
++	end
++	-- Only a new one is heard, and nothing is on a poster that keeps still.
++	self.bestHeard = not (best and best.new and mode == "full")
++
+ 	self.waveText = refs.wave.Text
+ 	self.timeText = refs.time.Text
+ 	local verdictText = refs.verdict.Text
+@@ -2099,6 +2237,10 @@ function ResultsReveal.play(self: Reveal, payload: any, flags: Flags)
  		self.killsLabel.Text = killsText(if mode == "full" then 0 else self.killsTotal)
  	end
  	applyFactsText(self)
@@ -7489,7 +8471,7 @@ index 32bd21a..10bfeac 100644
  	local most, names = 0, 0
  	if typeof(scores) == "table" then
  		for _, record in scores do
-@@ -2300,6 +2380,7 @@ function ResultsReveal.update(self: Reveal, dt: number)
+@@ -2300,6 +2442,7 @@ function ResultsReveal.update(self: Reveal, dt: number)
  		layoutAll(self)
  		self.idle = false
  	end
@@ -7497,7 +8479,7 @@ index 32bd21a..10bfeac 100644
  	if self.idle then
  		return
  	end
-@@ -2369,6 +2450,8 @@ function ResultsReveal.clear(self: Reveal)
+@@ -2369,6 +2512,8 @@ function ResultsReveal.clear(self: Reveal)
  	self.finished = false
  	self.buttonsShown = false
  	self.focusPending = false
@@ -9007,7 +9989,7 @@ index 0000000..e362b61
 +
 +return SeasonWord
 diff --git a/src/client/UI/SettingsController.lua b/src/client/UI/SettingsController.lua
-index e95b100..22f6f07 100644
+index e95b100..717b6cf 100644
 --- a/src/client/UI/SettingsController.lua
 +++ b/src/client/UI/SettingsController.lua
 @@ -66,6 +66,7 @@ local Workspace = game:GetService("Workspace")
@@ -9018,7 +10000,28 @@ index e95b100..22f6f07 100644
  local GoreConfig = require(Shared.Config.GoreConfig)
  local Registry = require(Shared.Util.Registry)
  local Remotes = require(Shared.Net.Remotes)
-@@ -1420,7 +1421,13 @@ local function buildRow(definition: any, index: number): any
+@@ -1379,8 +1380,11 @@ local function buildRow(definition: any, index: number): any
+ 				if os.clock() - state.heldStepAt < HOLD_SETTLES then
+ 					return
+ 				end
++				-- One press is heard, the steps of a held one are not, and neither is its end.
++				Widgets.heard(AudioConfig.UI.MenuHover)
+ 				stepValue(definition, direction)
+ 			end)
++			Widgets.silent(step)
+ 			rowTrove:connect(step.InputBegan, function(input: InputObject)
+ 				-- Not a finger that was scrolling the rows and ran over it. See TouchController's newButton.
+ 				if input.UserInputState ~= Enum.UserInputState.Begin then
+@@ -1412,6 +1416,8 @@ local function buildRow(definition: any, index: number): any
+ 		     answer to "the player pressed the volume". Selection lands on the two
+ 		     step buttons instead, which is also what a controller wants. ]]
+ 		holder.Selectable = false
++		Widgets.still(holder)
++		Widgets.silent(holder)
+ 	elseif definition.kind == "keybind" then
+ 		rowTrove:connect(holder.Activated, function()
+ 			beginCapture(row)
+@@ -1420,7 +1426,13 @@ local function buildRow(definition: any, index: number): any
  		--[[ HOW TO PLAY comes up in front of this screen, which is still there after it. TAKE THE
  		     TOUR needs the menu, so this goes, or in a round the row says when it will come. ]]
  		rowTrove:connect(holder.Activated, function()
@@ -9033,7 +10036,7 @@ index e95b100..22f6f07 100644
  				callController("BriefController", "openHowTo")
  				return
  			end
-@@ -1716,8 +1723,15 @@ end
+@@ -1716,8 +1728,15 @@ end
  
  -- All of them, on every device: a list with the next number stands over any with this one.
  function SettingsController:clearMarks(key: string)
@@ -9081,6 +10084,80 @@ index 5c261ed..d102468 100644
  	if not step then
  		hide()
  		return false
+diff --git a/src/client/UI/SpectateController.lua b/src/client/UI/SpectateController.lua
+index 564fac1..922dc48 100644
+--- a/src/client/UI/SpectateController.lua
++++ b/src/client/UI/SpectateController.lua
+@@ -43,6 +43,7 @@ local Workspace = game:GetService("Workspace")
+ 
+ local Shared = ReplicatedStorage:WaitForChild("Shared")
+ local Attributes = require(Shared.Net.Attributes)
++local AudioConfig = require(Shared.Config.AudioConfig)
+ local CampaignConfig = require(Shared.Config.CampaignConfig)
+ local Enums = require(Shared.Enums)
+ local Registry = require(Shared.Util.Registry)
+@@ -640,6 +641,7 @@ local function build()
+ 		     pressed again — which the server throttles, which makes it read as
+ 		     more broken. ]]
+ 		leaveLabel.Text = "LOOKING\226\128\166"
++		Widgets.heard(AudioConfig.UI.MenuConfirm)
+ 		Remotes.Event.FindAnotherServer:FireServer()
+ 	end)
+ end
+@@ -795,6 +797,19 @@ function SpectateController:hasTarget(): boolean
+ 	return state.watching and state.target ~= nil
+ end
+ 
++-- Where the watch card is while it is up, in reference px, for whoever has to keep off it on a phone.
++function SpectateController:getCardBox(): { left: number, right: number, bottom: number }?
++	if not gui.Enabled then
++		return nil
++	end
++	local middle = TouchLayout.now().width / 2
++	return {
++		left = middle - CARD_WIDTH / 2,
++		right = middle + CARD_WIDTH / 2,
++		bottom = card.Position.Y.Offset + card.Size.Y.Offset,
++	}
++end
++
+ --[[ The next frame after the cutscene lets go picks the watching state up
+      again from scratch, so a dead player is put back on a teammate without
+      anything here remembering who they were on before. ]]
+diff --git a/src/client/UI/SplashFoot.lua b/src/client/UI/SplashFoot.lua
+index cdb8862..e97a577 100644
+--- a/src/client/UI/SplashFoot.lua
++++ b/src/client/UI/SplashFoot.lua
+@@ -32,10 +32,10 @@ local Registry = require(Shared.Util.Registry)
+ local TipConfig = require(Shared.Config.TipConfig)
+ local UITheme = require(Shared.Config.UITheme)
+ 
+-local KeyCap = require(script.Parent.KeyCap)
+ local RoundBar = require(script.Parent.RoundBar)
+ local SafeArea = require(script.Parent.SafeArea)
+ local ScaleLayer = require(script.Parent.ScaleLayer)
++local TipLine = require(script.Parent.TipLine)
+ local UiMotion = require(script.Parent.UiMotion)
+ local Widgets = require(script.Parent.Widgets)
+ 
+@@ -253,16 +253,10 @@ function SplashFoot:setTips(tips: { TipConfig.Tip }): string?
+ end
+ 
+ function SplashFoot:_write(tip: TipConfig.Tip, mode: string): boolean
+-	local key = if tip.action and mode ~= "Touch" then KeyCap.words(tip.action, mode) else ""
+-	--[[ What is pushed in is called PRESS WHEEL on a cap. In a sentence that says press already it is
+-	     the MOUSE WHEEL: there is nothing round the word to say which wheel. ]]
+-	key = string.gsub(string.gsub(key, "^PRESS WHEEL$", "the MOUSE WHEEL"), "^PRESS ", "the ")
+-	local said = TipConfig.read(tip, mode, key)
++	local said = TipLine.read(tip, mode)
+ 	if not said then
+ 		return false
+ 	end
+-	-- A key may be one of the three signs RichText reads as its own.
+-	said = string.gsub(string.gsub(string.gsub(said, "&", "&amp;"), "<", "&lt;"), ">", "&gt;")
+ 	local ink = COLOR.AccentBright
+ 	self.tipLabel.Text = string.format(
+ 		'<font face="Oswald" color="rgb(%d,%d,%d)">%s</font>  %s',
 diff --git a/src/client/UI/TeamLine.lua b/src/client/UI/TeamLine.lua
 new file mode 100644
 index 0000000..ad71eac
@@ -9184,6 +10261,75 @@ index 28858b8..bc43c82 100644
 +TeamPanel.under = 0
 +
  return TeamPanel
+diff --git a/src/client/UI/TipLine.lua b/src/client/UI/TipLine.lua
+new file mode 100644
+index 0000000..46955e8
+--- /dev/null
++++ b/src/client/UI/TipLine.lua
+@@ -0,0 +1,63 @@
++--!strict
++--[[
++	TipLine: one of TipConfig's sentences as whoever is reading would read it.
++
++	Three places show them: the loading screen (UI/SplashFoot), the card a dead player reads
++	while they wait (UI/LessonController), and HOLD ON, between two servers (MainMenuController).
++	Each names the key a thing is on at this moment, and none knows what any verb ships on.
++]]
++
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local Registry = require(Shared.Util.Registry)
++local TipConfig = require(Shared.Config.TipConfig)
++local UITheme = require(Shared.Config.UITheme)
++
++local KeyCap = require(script.Parent.KeyCap)
++
++local INK = UITheme.Color.AccentBright
++
++local TipLine = {}
++
++-- TIP, in the orange of the loading screen's, for a label with RichText.
++TipLine.Word = string.format(
++	'<font color="rgb(%d,%d,%d)">%s</font>',
++	math.round(INK.R * 255),
++	math.round(INK.G * 255),
++	math.round(INK.B * 255),
++	TipConfig.Label
++)
++
++-- For a label with RichText, or nil when the tip is not for somebody playing with `scheme`.
++function TipLine.read(tip: TipConfig.Tip, scheme: string): string?
++	local key = if tip.action and scheme ~= "Touch" then KeyCap.words(tip.action, scheme) else ""
++	--[[ What is pushed in is called PRESS WHEEL on a cap. In a sentence that says press already it is
++	     the MOUSE WHEEL: there is nothing round the word to say which wheel. ]]
++	key = string.gsub(string.gsub(key, "^PRESS WHEEL$", "the MOUSE WHEEL"), "^PRESS ", "the ")
++	local said = TipConfig.read(tip, scheme, key)
++	if not said then
++		return nil
++	end
++	-- A key may be one of the three signs RichText reads as its own.
++	return (string.gsub(string.gsub(string.gsub(said, "&", "&amp;"), "<", "&lt;"), ">", "&gt;"))
++end
++
++--[[ One for the wait between two servers, or "" when there is to be none. Said in full at once: the
++     screen is up for as long as Roblox takes, and nothing on it moves. ]]
++function TipLine.forTheWay(): string
++	if not TipConfig.Enabled or not TipConfig.Waiting.HoldOn then
++		return ""
++	end
++	local input = Registry.find("InputController")
++	local scheme = if input and typeof(input.getScheme) == "function" then input:getScheme() else "Desktop"
++	for _, tip in TipConfig.order(Random.new(), #TipConfig.First, nil) do
++		local said = TipLine.read(tip, scheme)
++		if said then
++			return TipLine.Word .. "   " .. said
++		end
++	end
++	return ""
++end
++
++return TipLine
 diff --git a/src/client/UI/TouchController.lua b/src/client/UI/TouchController.lua
 index be14dcc..413a956 100644
 --- a/src/client/UI/TouchController.lua
@@ -9524,6 +10670,54 @@ index 22855d1..066042e 100644
  	if shut and self.clock >= self.blinkAt + BLINK then
  		shut = false
  		-- Never on a beat: a blink that comes like a clock is a lamp.
+diff --git a/src/client/UI/TourSpot.lua b/src/client/UI/TourSpot.lua
+index 371cc7e..29a1e01 100644
+--- a/src/client/UI/TourSpot.lua
++++ b/src/client/UI/TourSpot.lua
+@@ -209,6 +209,8 @@ function TourSpot.new(): any
+ 		-- A button, because that is what keeps a press from going through to what is under it.
+ 		local side = Widgets.button(night, "Dark" .. index)
+ 		side.BackgroundColor3 = COLOR.Background
++		-- Dark already: the lit thing answers for it.
++		Widgets.still(side)
+ 		side.Selectable = false
+ 		side.Activated:Connect(function()
+ 			self.nudge = self.clock
+diff --git a/src/client/UI/UiSound.lua b/src/client/UI/UiSound.lua
+index 1953248..82df2fc 100644
+--- a/src/client/UI/UiSound.lua
++++ b/src/client/UI/UiSound.lua
+@@ -43,6 +43,8 @@ local random = Random.new()
+ local sounds: { [string]: Sound } = {}
+ local lastPlayed: { [string]: number } = {}
+ local group: SoundGroup? = nil
++-- When the last of them was heard, whichever it was. See UiSound.since.
++local heardAt = -math.huge
+ 
+ --[[ Routes everything through a SoundGroup, so the master volume setting
+      actually reaches these. Applied to what already exists as well as to what
+@@ -91,6 +93,7 @@ function UiSound.play(definition: any, pitchScale: number?, pitchAlpha: number?)
+ 	end
+ 
+ 	local now = os.clock()
++	heardAt = now
+ 	if now - (lastPlayed[id] or 0) < AudioConfig.Mix.MinRetriggerInterval then
+ 		return
+ 	end
+@@ -131,6 +134,13 @@ function UiSound.play(definition: any, pitchScale: number?, pitchAlpha: number?)
+ 	sound:Play()
+ end
+ 
++--[[ Seconds since anything was heard here, however it was asked for. Widgets.button asks
++     a moment after a press whether the button had something to say, and ticks when it had
++     not. A cue the bank has no sound for does not count: nobody heard it. ]]
++function UiSound.since(): number
++	return os.clock() - heardAt
++end
++
+ --[[ Drops every cached instance. Only for a client tearing its interface down;
+      nothing in normal play calls this. ]]
+ function UiSound.destroy()
 diff --git a/src/client/UI/VoteCaseFile.lua b/src/client/UI/VoteCaseFile.lua
 index 88e6087..fda368c 100644
 --- a/src/client/UI/VoteCaseFile.lua
@@ -9622,6 +10816,233 @@ index 5b4d4bf..4aacc32 100644
  	end
  	if shown then
  		hideCallout()
+diff --git a/src/client/UI/Widgets.lua b/src/client/UI/Widgets.lua
+index c96789f..983ce37 100644
+--- a/src/client/UI/Widgets.lua
++++ b/src/client/UI/Widgets.lua
+@@ -132,10 +132,14 @@ function Widgets.outlined(label: TextLabel, transparency: number?): TextLabel
+ 	return label
+ end
+ 
++-- What every button does when it is pressed: its body is with Widgets.press, further down.
++local answerPress: (button: TextButton) -> ()
++
+ --[[ A button with no chrome of its own. Selectable by a controller from the
+      moment it exists, which is the part that kept being forgotten: a screen
+      whose buttons are not Selectable is a dead screen on a console, and it looks
+-     perfect in Studio. ]]
++     perfect in Studio. And from the same moment it goes dark while it is held and
++     makes a sound, which was forgotten as often (EVERY BUTTON ANSWERS, below). ]]
+ function Widgets.button(parent: Instance, name: string): TextButton
+ 	local button = Instance.new("TextButton")
+ 	button.Name = name
+@@ -145,6 +149,7 @@ function Widgets.button(parent: Instance, name: string): TextButton
+ 	button.Text = ""
+ 	button.Parent = parent
+ 	GamepadFocus.style(button)
++	answerPress(button)
+ 	return button
+ end
+ 
+@@ -468,6 +473,187 @@ function Widgets.press(trove: any, button: GuiButton, show: (down: boolean) -> (
+ 	end)
+ end
+ 
++--[[
++	── EVERY BUTTON ANSWERS ────────────────────────────────────────────────────
++
++	About half of the buttons gave no sign of a press: some changed color under a
++	mouse, which a finger never sees, and a few made no sound either. A button that
++	does not answer is pressed again. So each one Widgets.button makes answers by
++	itself, unless its screen has given it something better:
++
++	  * SEEN: a dark sheet over it for as long as it is held. Widgets.press puts
++	    something else in its place, Widgets.still nothing, and Widgets.downOn says
++	    which piece of it the sheet is as large as. Without that it is as large as
++	    the button, or as the piece named Plate in one that is itself clear.
++	  * HEARD: a press after which nothing was heard makes the menu's quiet tick.
++	    Widgets.silent is for the ones that sound by what is done with them, a lever
++	    or a dial, or that repeat while they are held.
++
++	THE SHEET IS THERE ONLY WHILE SOMETHING IS HELD. A clear sheet that stays over a
++	page takes every press of an iPad (docs/LOOK.md), so it is not Active, it is
++	inside its own button and over nothing else, and it is destroyed when the
++	finger lifts, slides off or turns out to be scrolling the list.
++
++	All of it is UITheme.Panel.PressEverywhere.
++]]
++type Answer = { show: (down: boolean) -> (), like: GuiObject?, silent: boolean? }
++local answers: { [GuiButton]: Answer } = {}
++
++-- Over whatever is drawn on a button; the highest there is among them is 8.
++local SHEET_ZINDEX = 100
++-- A press after which this long nothing was heard has made no sound.
++local SOUNDLESS = 0.05
++-- So far a finger goes on a button in a list before it is the list that it moves.
++local SCROLLS_AFTER = 10
++
++-- The piece the sheet is as large as, when that is not the button itself.
++local function pieceOf(button: GuiButton, like: GuiObject?): GuiObject?
++	if like then
++		return like
++	end
++	local plate = if button.BackgroundTransparency >= 1 then button:FindFirstChild("Plate") else nil
++	return if plate and plate:IsA("GuiObject") then plate else nil
++end
++
++local function laySheet(button: GuiButton, like: GuiObject?): Frame
++	local sheet = Instance.new("Frame")
++	sheet.Name = "PressSheet"
++	sheet.Active = false
++	sheet.Selectable = false
++	sheet.BackgroundColor3 = COLOR.Background
++	sheet.BackgroundTransparency = PANEL.PressSheet
++	sheet.BorderSizePixel = 0
++	sheet.Size = UDim2.fromScale(1, 1)
++	sheet.ZIndex = SHEET_ZINDEX
++	local piece = pieceOf(button, like)
++	if piece then
++		sheet.AnchorPoint = piece.AnchorPoint
++		sheet.Position = piece.Position
++		sheet.Size = piece.Size
++		sheet.Rotation = piece.Rotation
++	end
++	local corner = (piece or button):FindFirstChildOfClass("UICorner")
++	if corner then
++		local round = Instance.new("UICorner")
++		round.CornerRadius = corner.CornerRadius
++		round.Parent = sheet
++	end
++	sheet.Parent = button
++	return sheet
++end
++
++function answerPress(button: TextButton)
++	if not PANEL.PressEverywhere then
++		return
++	end
++	local answer: Answer
++	local sheet: Frame? = nil
++	local watching: { RBXScriptConnection } = {}
++	local function darken(down: boolean)
++		for _, connection in watching do
++			connection:Disconnect()
++		end
++		table.clear(watching)
++		if sheet then
++			sheet:Destroy()
++			sheet = nil
++		end
++		if not down then
++			return
++		end
++		sheet = laySheet(button, answer.like)
++		table.insert(
++			watching,
++			button.MouseLeave:Connect(function()
++				if held == darken then
++					letGo()
++				end
++			end)
++		)
++		--[[ A finger that goes on to scroll the list has not pressed the row it landed
++		     on, and the list carries that row along under it: it never leaves it. ]]
++		if button:FindFirstAncestorWhichIsA("ScrollingFrame") then
++			local from: Vector3? = nil
++			table.insert(
++				watching,
++				UserInputService.TouchMoved:Connect(function(input: InputObject)
++					from = from or input.Position - input.Delta
++					if held == darken and (input.Position - from).Magnitude > SCROLLS_AFTER then
++						letGo()
++					end
++				end)
++			)
++		end
++	end
++	answer = { show = darken }
++	answers[button] = answer
++	presses[button] = darken
++
++	button.MouseButton1Down:Connect(function()
++		-- Unless its screen has given it an answer of its own since.
++		if presses[button] == darken then
++			goDown(darken)
++		end
++	end)
++	button.Activated:Connect(function()
++		if answer.silent then
++			return
++		end
++		-- After everything else that this press does, so that what has a sound has made it.
++		task.defer(function()
++			if UiSound.since() > SOUNDLESS then
++				UiSound.play(AudioConfig.UI.MenuHover)
++			end
++		end)
++	end)
++	button.Destroying:Connect(function()
++		if held == darken then
++			letGo()
++		end
++		answers[button] = nil
++		if presses[button] == darken then
++			presses[button] = nil
++		end
++	end)
++end
++
++-- A press on a window that has gone to the back never ends.
++if PANEL.PressEverywhere then
++	UserInputService.WindowFocusReleased:Connect(letGo)
++end
++
++--[[ The sheet is as large as `piece`, which is drawn in the button or lies under it just as
++     the button does: a strip of tape in the square a finger needs, a card on its nail. ]]
++function Widgets.downOn(button: GuiButton, piece: GuiObject)
++	if answers[button] then
++		answers[button].like = piece
++	end
++end
++
++--[[ No sheet: what is held here shows it in another way, or there is nothing on it to go
++     dark. It is still heard. ]]
++function Widgets.still(button: GuiButton)
++	local answer = answers[button]
++	if answer and presses[button] == answer.show then
++		presses[button] = nil
++	end
++end
++
++-- No tick of its own after a press that made no sound.
++function Widgets.silent(button: GuiButton)
++	if answers[button] then
++		answers[button].silent = true
++	end
++end
++
++--[[ A sound for a press that had none up to alpha 79z, for the few places that know better
++     than the tick which one it is. ]]
++function Widgets.heard(cue: any)
++	if PANEL.PressEverywhere then
++		UiSound.play(cue)
++	end
++end
++
+ --[[
+ 	A full-screen click-eater.
+ 
+@@ -1244,6 +1430,10 @@ function Widgets.outlineHover(trove: any, button: GuiButton, stroke: UIStroke)
+ 	trove:connect(button.MouseLeave, function()
+ 		stroke.Color = COLOR.Border
+ 	end)
++	-- With the sheet there is one answer for all: a plate this dark hardly shows that it has gone darker.
++	if answers[button] then
++		return
++	end
+ 	local rest, down = button.BackgroundColor3, button.BackgroundColor3
+ 	Widgets.press(trove, button, function(pressed: boolean)
+ 		if pressed then
 diff --git a/src/client/init.client.lua b/src/client/init.client.lua
 index be1d314..f5ec7bd 100644
 --- a/src/client/init.client.lua
@@ -11543,7 +12964,7 @@ index 0000000..0285318
 +
 +return table.freeze(PlayerText)
 diff --git a/src/server/Economy/ProfileService.lua b/src/server/Economy/ProfileService.lua
-index 7a68fbb..59f9fd0 100644
+index 7a68fbb..eca94de 100644
 --- a/src/server/Economy/ProfileService.lua
 +++ b/src/server/Economy/ProfileService.lua
 @@ -77,6 +77,12 @@
@@ -11721,8 +13142,7 @@ index 7a68fbb..59f9fd0 100644
 +	return season
 +end
 +
- --[[
--	`looks`, `badges` and `history` out of the store.
++--[[
 +	`season`, `seasons`, `sheets` and `told` out of the store: each from its own field, or from the second copy where
 +	that is missing or cannot be read, as migrateKeepsakes does it, which calls this.
 +]]
@@ -11821,7 +13241,8 @@ index 7a68fbb..59f9fd0 100644
 +	told = true,
 +})
 +
-+--[[
+ --[[
+-	`looks`, `badges` and `history` out of the store.
 +	`looks`, `badges` and `history` out of the store, and what migrateStreet reads.
  
  	Each from its own field, and from the second copy (KEEPSAKES) where that is missing or cannot be read: then
@@ -12356,6 +13777,19 @@ index 7a68fbb..59f9fd0 100644
  -- ── the last rounds ─────────────────────────────────────────────────────────
  
  --[[
+@@ -3416,11 +3940,7 @@ function ProfileService:start()
+ 			return
+ 		end
+ 		-- Collected first: a release yields, and a player can leave while it does.
+-		local held = {}
+-		for player, profile in profiles do
+-			held[player] = profile
+-		end
+-		for player, profile in held do
++		for player, profile in table.clone(profiles) do
+ 			-- Final, so the autosave loop, still running through these seconds,
+ 			-- cannot land a lock-refreshing write after it.
+ 			task.spawn(letGo, player, profile)
 diff --git a/src/server/Economy/ProgressionService.lua b/src/server/Economy/ProgressionService.lua
 index 4262875..fce9e29 100644
 --- a/src/server/Economy/ProgressionService.lua
@@ -22129,20 +23563,32 @@ index 1db7e40..4a41539 100644
  
  	-- ── a light tower's puzzle, in pictures, the first time each kind is met ────────────
 diff --git a/src/shared/Config/ProgressionConfig.lua b/src/shared/Config/ProgressionConfig.lua
-index 45dfe29..742745e 100644
+index 45dfe29..f55528b 100644
 --- a/src/shared/Config/ProgressionConfig.lua
 +++ b/src/shared/Config/ProgressionConfig.lua
-@@ -53,6 +53,9 @@
+@@ -45,14 +45,18 @@
+ 
+ 	── AND THE PASS ────────────────────────────────────────────────────────────
+ 	The whole track is 3,080 Scrip. Levelling alone pays that by level 71; three
+-	dailies a day pay it in 19. Neither route is meant to be the one — somebody who plays a lot gets there on levels, somebody who plays a
+-	little gets there on dailies, and most people arrive on a mix a good while
+-	before either number alone would say.
++	dailies a day pay it in 19. Neither route is meant to be the one — somebody
++	who plays a lot gets there on levels, somebody who plays a little gets there
++	on dailies, and most people arrive on a mix a good while before either number
++	alone would say.
+ ]]
+ 
  --[[ For getReward's fall-through to earned titles. A leaf that requires
       nothing, so LeaderboardConfig, which requires this file, gains no cycle. ]]
  local RecordConfig = require(script.Parent.RecordConfig)
-+local ClassicConfig = require(script.Parent.ClassicConfig)
 +-- And to the names of THE LONG NIGHT. As that one, a leaf that requires nothing.
 +local LookConfig = require(script.Parent.LookConfig)
++local ClassicConfig = require(script.Parent.ClassicConfig)
  
  local ProgressionConfig = {}
  
-@@ -135,6 +138,10 @@ ProgressionConfig.Xp = table.freeze({
+@@ -135,6 +139,10 @@ ProgressionConfig.Xp = table.freeze({
  	     or lose. About a fiftieth of a won round: worth the detour, not worth
  	     farming. ]]
  	Bonus = 75,
@@ -22153,7 +23599,7 @@ index 45dfe29..742745e 100644
  	--[[ For everybody alive, when the one that does not turn was killed before anything heard it
  	     (StatsService's "hushes"; Events/Caller). At most twice a round. ]]
  	Hush = 10,
-@@ -158,6 +165,7 @@ export type NamedBonus = { label: string, short: string }
+@@ -158,6 +166,7 @@ export type NamedBonus = { label: string, short: string }
  
  ProgressionConfig.Bonuses = table.freeze({
  	firstwin = table.freeze({ label = "FIRST WIN", short = "FIRST WIN" }),
@@ -22161,7 +23607,7 @@ index 45dfe29..742745e 100644
  	friend = table.freeze({ label = "WITH A FRIEND", short = "FRIEND" }),
  	wally = table.freeze({ label = "WALLY MADE IT", short = "WALLY" }),
  	together = table.freeze({ label = "NOBODY LEFT BEHIND", short = "ALL OUT" }),
-@@ -226,10 +234,40 @@ function ProgressionConfig.fieldXp(row: any, waveReached: number?): number
+@@ -226,10 +235,40 @@ function ProgressionConfig.fieldXp(row: any, waveReached: number?): number
  		+ math.min(ProgressionConfig.statOf(row, "healed"), rates.HealthPaid) // rates.HealthPerXp
  		+ ProgressionConfig.statOf(row, "lights") * rates.LightTower
  		+ ProgressionConfig.statOf(row, "bonus") * rates.Bonus
@@ -22202,7 +23648,7 @@ index 45dfe29..742745e 100644
  --[[
  	What the NEXT level costs, at the level you are now.
  
-@@ -313,13 +351,16 @@ export type Quest = {
+@@ -313,13 +352,16 @@ export type Quest = {
  	     CAREER says the whole sentence. ]]
  	card: string?,
  	cardWayOut: string?, -- and in the Backrooms' Campaign, whose light towers are lights
@@ -22221,7 +23667,7 @@ index 45dfe29..742745e 100644
  }
  
  --[[
-@@ -390,6 +431,7 @@ local QUEST_POOL: { Quest } = table.freeze({
+@@ -390,6 +432,7 @@ local QUEST_POOL: { Quest } = table.freeze({
  		card = "REVIVE 4 TEAMMATES",
  		stat = "revives",
  		target = 4,
@@ -22229,7 +23675,7 @@ index 45dfe29..742745e 100644
  		xp = 300,
  		scrip = 50,
  	}),
-@@ -475,6 +517,28 @@ ProgressionConfig.FirstWin = table.freeze({
+@@ -475,6 +518,28 @@ ProgressionConfig.FirstWin = table.freeze({
  	scrip = 0,
  }) :: Quest
  
@@ -22258,7 +23704,7 @@ index 45dfe29..742745e 100644
  --[[
  	── THIS WEEK'S ORDERS ──────────────────────────────────────────────────────
  
-@@ -543,6 +607,7 @@ local WEEK_POOL: { Quest } = table.freeze({
+@@ -543,6 +608,7 @@ local WEEK_POOL: { Quest } = table.freeze({
  		text = "Get 10 teammates back on their feet",
  		stat = "revives",
  		target = 10,
@@ -22266,7 +23712,7 @@ index 45dfe29..742745e 100644
  		xp = 1000,
  		scrip = 80,
  	}),
-@@ -808,10 +873,14 @@ local function pick(pool: { Quest }, turn: number, many: number): { Quest }
+@@ -808,10 +874,14 @@ local function pick(pool: { Quest }, turn: number, many: number): { Quest }
  	return picked
  end
  
@@ -22283,7 +23729,7 @@ index 45dfe29..742745e 100644
  	table.insert(picked, ProgressionConfig.FirstWin)
  	return picked
  end
-@@ -834,6 +903,8 @@ end
+@@ -834,6 +904,8 @@ end
  function ProgressionConfig.getQuest(id: string): Quest?
  	if id == ProgressionConfig.FirstWin.id then
  		return ProgressionConfig.FirstWin
@@ -22292,7 +23738,7 @@ index 45dfe29..742745e 100644
  	end
  	return findQuest(ProgressionConfig.QuestPool, id)
  end
-@@ -997,10 +1068,19 @@ for _, title in RecordConfig.Titles do
+@@ -997,10 +1069,19 @@ for _, title in RecordConfig.Titles do
  	})
  end
  
@@ -22312,7 +23758,7 @@ index 45dfe29..742745e 100644
       A callsign the track does not carry may be an earned title, and resolves
       to its row above. Accents never fall through, because no accent is earned.
       rewardTier below does NOT fall through: a title has no tier, so the pass
-@@ -1012,7 +1092,7 @@ function ProgressionConfig.getReward(kind: string, id: string): PassTier?
+@@ -1012,7 +1093,7 @@ function ProgressionConfig.getReward(kind: string, id: string): PassTier?
  		end
  	end
  	if kind == "Callsign" then
@@ -22453,6 +23899,193 @@ index 933ccde..2073c0c 100644
  	return not (definition.kind == "keybind" and scheme == "Touch")
  end
  
+diff --git a/src/shared/Config/TipConfig.lua b/src/shared/Config/TipConfig.lua
+index f65fc15..3f927b0 100644
+--- a/src/shared/Config/TipConfig.lua
++++ b/src/shared/Config/TipConfig.lua
+@@ -17,6 +17,12 @@
+ 	there with the word on the pad. A tip whose verb has no key on what is in the player's hands
+ 	is left out.
+ 
++	── WHO IT IS ABOUT, AND WHERE ──────────────────────────────────────────────
++	A dead player reads them too, over the shoulder of whoever they are watching (Waiting, and
++	UI/LessonController). `about` is the kind of zombie a tip is the answer to, or Own for one's own
++	rocket and one's own fire: whoever was got by it reads that one first. `mode` is the only mode
++	a tip is of any use in, and in a round of another one nobody waits with it.
++
+ 	── WHAT IS TRUE ────────────────────────────────────────────────────────────
+ 	`from` is where in the code the sentence is true. Nobody reads it but whoever changes that
+ 	place, or this one.
+@@ -34,11 +40,19 @@ TipConfig.Longest = 60 -- letters
+ TipConfig.Hold = 4 -- seconds one of them stands
+ TipConfig.Change = 0.4 -- of which going and coming, each
+ 
++--[[ For a dead player with somebody to watch: the first tip `After` seconds from their death, when
++     the death card has gone, and a new one every `Every`. Nine, because the longest has sixty
++     letters and there is a fight to look at meanwhile. Enabled = false: nobody reads anything.
++     HoldOn: one tip under MOVING YOU TO ANOTHER SERVER. ]]
++TipConfig.Waiting = table.freeze({ Enabled = true, After = 3, Every = 9, HoldOn = true })
++
+ export type Tip = {
+ 	id: string,
+ 	say: string,
+ 	action: string?,
+ 	touch: string?,
++	about: string?,
++	mode: string?,
+ 	from: string,
+ }
+ 
+@@ -53,6 +67,7 @@ local FIRST: { Tip } = {
+ 	{
+ 		id = "head",
+ 		say = "Aim for the head. It hurts them much more.",
++		about = "Common",
+ 		from = "GameConfig.HitRegionMultipliers",
+ 	},
+ 	{
+@@ -109,34 +124,52 @@ local REST: { Tip } = {
+ 		say = "A Hunter or a Jockey on a friend? Shove it off or shoot it.",
+ 		from = "Specials/Hunter, Specials/Jockey, MeleeService",
+ 	},
++	{
++		id = "hunter",
++		say = "A Hunter growls before it jumps. Stay close to a friend.",
++		about = "Hunter",
++		from = "Specials/Hunter: CROUCH_TIME, ISOLATION_BIAS",
++	},
++	{
++		id = "jockey",
++		say = "A Jockey steers you away. Walk against it until help comes.",
++		about = "Jockey",
++		from = "Specials/Jockey: the ride is a tug of war",
++	},
+ 	{
+ 		id = "charger",
+ 		say = "A Charger roars, then runs. Step aside at the last moment.",
++		about = "Charger",
+ 		from = "Specials/Charger: WindUp, and in Charge it still turns a little",
+ 	},
+ 	{
+ 		id = "boomer",
+ 		say = "Shoot a Boomer from far away. Up close it bursts on you.",
++		about = "Boomer",
+ 		from = "Specials/Boomer: BURST_RADIUS",
+ 	},
+ 	{
+ 		id = "spitter",
+ 		say = "Get out of a Spitter's green acid. Do not stand still.",
++		about = "Spitter",
+ 		from = "Specials/Spitter: the longer in it, the more it hurts",
+ 	},
+ 	{
+ 		id = "tongue",
+ 		say = "A Tongue grabs from far away. A wall between you stops it.",
++		about = "Tongue",
+ 		from = "Specials/Tongue: needs line of sight and keeps needing it",
+ 	},
+ 	{
+ 		id = "witch",
+ 		say = "Hear crying? That is a Witch. Stay away and do not shoot.",
++		about = "Witch",
+ 		from = "Specials/Witch: NEAR, SHOT",
+ 	},
+ 	{
+ 		id = "tank",
+ 		say = "Fire hurts a Tank badly. Save a Molotov for him.",
++		about = "Tank",
+ 		from = "InfectedConfig: Tank.burnDamagePerSecond",
+ 	},
+ 	{
+@@ -144,6 +177,24 @@ local REST: { Tip } = {
+ 		say = "When a Tank swings and misses, shoot. It hurts him double.",
+ 		from = "Specials/Tank: EXPOSED_MULTIPLIER",
+ 	},
++	{
++		id = "metallic",
++		say = "The Metallic charges in a straight line. Step to the side.",
++		about = "Metallic",
++		from = "Specials/Metallic: Charge",
++	},
++	{
++		id = "bacteria",
++		say = "The Bacteria Monster grows where you stand. Keep moving.",
++		about = "BacteriaMonster",
++		from = "Specials/BacteriaMonster: a colony under whoever shot it",
++	},
++	{
++		id = "own",
++		say = "Your own rockets, bombs and fire hurt you, too. Keep away.",
++		about = "Own",
++		from = "DamageService: a player's own blast and fire",
++	},
+ 	{
+ 		id = "pipe",
+ 		say = "Zombies run after a pipe bomb. Throw it away from you.",
+@@ -153,21 +204,25 @@ local REST: { Tip } = {
+ 	{
+ 		id = "campaign",
+ 		say = "Campaign: follow the orange. It shows you where to go next.",
++		mode = "Campaign",
+ 		from = "CampaignConfig.Guide.Brief: the mark, and in the Backrooms the cable",
+ 	},
+ 	{
+ 		id = "circle",
+ 		say = "Campaign: stand in the white circle together. It is faster.",
++		mode = "Campaign",
+ 		from = "CampaignConfig.crewRate",
+ 	},
+ 	{
+ 		id = "loot",
+ 		say = "Classic: every map has a locked loot room. Find a way in.",
++		mode = "Classic",
+ 		from = "PuzzleConfig.Puzzles, one for each map",
+ 	},
+ 	{
+ 		id = "everyman",
+ 		say = "EVERY MAN FOR THEMSELVES: other players can shoot you.",
++		mode = "EveryMan",
+ 		from = "EveryManConfig.hitDamage",
+ 	},
+ 	{
+@@ -242,6 +297,37 @@ function TipConfig.order(random: Random, visits: number, last: string?): { Tip }
+ 	return out
+ end
+ 
++--[[ What there is to read about what killed somebody: `kind` is one of Enums.Infected, or Own. ]]
++function TipConfig.about(kind: string?): Tip?
++	if kind then
++		for _, list in { FIRST, REST } do
++			for _, tip in list do
++				if tip.about == kind then
++					return tip
++				end
++			end
++		end
++	end
++	return nil
++end
++
++--[[ All that is of use to somebody dead in a round of `mode`, in the order they read it: the answer
++     to what got them, then the rest mixed. What is to be done with living hands comes after what
++     is only to be known. ]]
++function TipConfig.waiting(random: Random, kind: string?, mode: string): { Tip }
++	local answer = TipConfig.about(kind)
++	local known: { Tip }, done: { Tip } = {}, {}
++	for _, tip in TipConfig.order(random, #FIRST, nil) do
++		if tip ~= answer and (tip.mode == nil or tip.mode == mode) then
++			table.insert(if tip.action then done else known, tip)
++		end
++	end
++	local out: { Tip } = if answer then { answer } else {}
++	table.move(known, 1, #known, #out + 1, out)
++	table.move(done, 1, #done, #out + 1, out)
++	return out
++end
++
+ --[[ A tip as somebody playing with `scheme` (InputController.Scheme) reads it, or nil for one
+      that is not for them. `key` is what its verb is on there, "" for nothing. ]]
+ function TipConfig.read(tip: Tip, scheme: string, key: string): string?
 diff --git a/src/shared/Config/TourConfig.lua b/src/shared/Config/TourConfig.lua
 index ffa9a60..649e714 100644
 --- a/src/shared/Config/TourConfig.lua
@@ -22495,13 +24128,22 @@ index ffa9a60..649e714 100644
  	-- For somebody a round took out of the middle of the tour, or before they had begun it.
  	rest = "SHOW ME THE REST",
 diff --git a/src/shared/Config/UITheme.lua b/src/shared/Config/UITheme.lua
-index 66ebab8..5b3e345 100644
+index 66ebab8..7ec2a4d 100644
 --- a/src/shared/Config/UITheme.lua
 +++ b/src/shared/Config/UITheme.lua
-@@ -736,6 +736,21 @@ UITheme.Panel = table.freeze({
+@@ -734,6 +734,28 @@ UITheme.Panel = table.freeze({
+ 	     and seeing some of it is how a player knows the thing is a panel and that
+ 	     clicking outside will close it. ]]
  	HeightScale = 0.86,
- })
- 
++
++	--[[ Every button of the game goes dark for as long as it is held, and none is
++	     silent (Client/UI/Widgets.button). Off, each has only what its own screen
++	     gives it, as up to alpha 79z. ]]
++	PressEverywhere = true,
++	-- How much of a held button is still seen through the dark on it.
++	PressSheet = 0.62,
++})
++
 +--[[
 +	The pause list (UI/PauseController), and what LEAVE MATCH asks first.
 +
@@ -22515,11 +24157,30 @@ index 66ebab8..5b3e345 100644
 +	--[[ LEAVE comes up under the finger that asked, and takes no press that began before this. ]]
 +	LeaveAfter = 0.35,
 +	StayShare = 0.62, -- of the row: the middle of LEAVE MATCH, where it was pressed, is on STAY
+ })
+ 
+ -- ── Crosshair ───────────────────────────────────────────────────────────────
+@@ -1616,6 +1638,20 @@ UITheme.Reveal = table.freeze({
+ 	CompactNameWidth = 0.40,
+ 	CompactButtonHeight = 56,
+ 	CompactDockX = 0.58,
++
++	--[[ YOUR BEST under what was reached, or NEW BEST (UI/BestLine). `Best = false` takes both away.
++	     BestAt is its beat, after REACHED and TIME have slid in. ]]
++	Best = true,
++	BestAt = 0.95,
 +})
 +
- -- ── Crosshair ───────────────────────────────────────────────────────────────
- -- Four ticks that open with the weapon's current cone of fire. The crosshair IS
- -- the spread readout; a player should never have to be told their accuracy.
++--[[
++	The death card. NameKiller has it say what got the player (UI/KilledBy); false, it is YOU ARE
++	DEAD for everybody. Within is how many seconds the death and the word who did it may lie apart.
++]]
++UITheme.Death = table.freeze({
++	NameKiller = true,
++	Within = 1,
+ })
+ 
+ --[[
 diff --git a/src/shared/Config/WallyConfig.lua b/src/shared/Config/WallyConfig.lua
 index ee8fa69..ed58b00 100644
 --- a/src/shared/Config/WallyConfig.lua
@@ -23822,10 +25483,10 @@ index 85356b9..79c3826 100644
  		and findFolder(root, DestructionConfig.Destructible.FolderName)
 diff --git a/tests/rig/scenarios/alone_first.luau b/tests/rig/scenarios/alone_first.luau
 new file mode 100644
-index 0000000..95c108c
+index 0000000..2c30f7f
 --- /dev/null
 +++ b/tests/rig/scenarios/alone_first.luau
-@@ -0,0 +1,158 @@
+@@ -0,0 +1,160 @@
 +--[[
 +	alone_first — somebody's very first round, alone: the map is asked for, how hard it is to be is not, and it is EASY
 +	(TourConfig.PlayNow, Round/DifficultyVoteService). And everybody who is not that is asked as ever. Each case has a
@@ -23900,7 +25561,9 @@ index 0000000..95c108c
 +			S.wait(3.5)
 +			S.expect(not S.service("MapVoteService"):isActive(), "one press settles the map")
 +			S.till(started, 40, "the round starts")
-+			S.expect(S.now() - from > 18 and S.now() - from < 22, "it started after %.1f s", S.now() - from)
++			-- Once the only one here has picked, there are five seconds left (LobbyCountdownAlone) and not twenty.
++			local wait = 3.5 + S.lib("Config/GameModeConfig").Matchmaking.LobbyCountdownAlone
++			S.expect(S.now() - from > wait - 1 and S.now() - from < wait + 3, "it started after %.1f s", S.now() - from)
 +			S.expect((a.count.DifficultyVoteState or 0) == 0, "nothing was said of a difficulty (%d)", a.count.DifficultyVoteState or 0)
 +			S.expect(S.attr("FL_Difficulty") == "Easy", "it is %s", tostring(S.attr("FL_Difficulty")))
 +			S.expect(S.attr("FL_CurrentMap") == "Crossroads", "on %s", tostring(S.attr("FL_CurrentMap")))
@@ -27580,6 +29243,90 @@ index 0000000..b803338
 +		survivors:incapacitate(clients[1].player, ctx)
 +		S.wait(0.3)
 +		refused("one of two down", "half")
++	end,
++}
+diff --git a/tests/rig/scenarios/killer_word.luau b/tests/rig/scenarios/killer_word.luau
+new file mode 100644
+index 0000000..a63f51c
+--- /dev/null
++++ b/tests/rig/scenarios/killer_word.luau
+@@ -0,0 +1,78 @@
++--[[
++	killer_word: what the server says of a death, and when: the kill feed names what it was, by a kind this game has,
++	in the same second as the state; and the record a poster compares with is still the old one when the round is over.
++]]
++
++return {
++	seconds = 1500,
++	run = function(S)
++		local clients = S.round({ map = "Zombieville", mode = "Classic", players = 2 })
++		local Infected = S.lib("Config/InfectedConfig")
++		local Death = S.lib("Config/UITheme").Death
++		local deaths, named = 0, 0
++		local ended = {}
++		local looks: { () -> () } = {}
++		for _, client in clients do
++			local fed, killer = -math.huge, nil
++			client.on("KillFeed", function(payload)
++				if payload.victim == client.player.Name then
++					fed, killer = S.now(), payload.killer
++					S.expect(type(killer) == "string", "the killer is a word: %s", tostring(killer))
++					S.expect(
++						killer == "" or Infected.Definitions[killer] ~= nil,
++						"and a kind there is, or nobody: %s",
++						tostring(killer)
++					)
++					named += if killer ~= "" then 1 else 0
++				end
++			end)
++			client.on("RoundEnded", function(payload)
++				local synced = client.last.ProgressionSynced
++				ended[client] = {
++					wave = payload.waveReached,
++					best = synced and synced[1].lifetime and synced[1].lifetime.bestWave,
++				}
++			end)
++			local was, died = client.state(), nil
++			table.insert(looks, function()
++				local now = client.state()
++				if now == "Dead" and was ~= "Dead" then
++					deaths += 1
++					died = S.now()
++				end
++				was = now
++				-- The word may come a moment after the state.
++				if died and S.now() - died > 0.2 then
++					S.expect(
++						math.abs(died - fed) < Death.Within,
++						"the word comes with the death (%.2f s apart)",
++						died - fed
++					)
++					S.log("%s: got by '%s'", client.player.Name, tostring(killer))
++					died = nil
++				end
++			end)
++		end
++		S.ready(clients)
++		-- Nobody lifts a hand. The round is over when nobody stands, so one may still be down then.
++		S.till(function()
++			for _, look in looks do
++				look()
++			end
++			return ended[clients[1]] and ended[clients[2]]
++		end, 1200, "the round is over")
++		S.wait(5)
++		S.expect(deaths >= 1, "somebody was got (%d)", deaths)
++		S.expect(named > 0, "and at least one by something with a name (%d)", named)
++		for _, client in clients do
++			local before = ended[client]
++			local after = client.last.ProgressionSynced[1].lifetime.bestWave
++			S.expect(
++				before.best == 0,
++				"at the end of the round the record is the old one (%s)",
++				tostring(before.best)
++			)
++			S.expect(after == before.wave, "and then the new one (%s of %d)", tostring(after), before.wave)
++		end
 +	end,
 +}
 diff --git a/tests/rig/scenarios/leave_pay.luau b/tests/rig/scenarios/leave_pay.luau
@@ -32963,6 +34710,1164 @@ index 0000000..e63f72d
 +W:SetAttribute(GA.Mode, "Campaign")
 +run(0.8)
 +expect(not says("BOARDS UP") and not chip.Enabled, "there are boards in Campaign: %s", shown())
+diff --git a/tests/rig/scenes/buttons_every.luau b/tests/rig/scenes/buttons_every.luau
+new file mode 100644
+index 0000000..823dcf6
+--- /dev/null
++++ b/tests/rig/scenes/buttons_every.luau
+@@ -0,0 +1,666 @@
++--[[
++	buttons_every — opens every page of the game and presses every button on it: each shows that it is held, gives up
++	showing it when the finger slides off, and makes a sound when it is let go. What does not is a FAIL with its name.
++
++	    python3 -I tests/rig/screens.py . buttons_every ipad10
++	    only=Shop,Career     these pages and no others
++	    v=1                  every press, with what was seen and heard
++	    kinds=2              how many of a row of the same buttons are pressed (LIST.Item1, Item2, ...); 3 otherwise
++	    shots=1              a picture of every page with one of its buttons held
++
++	In a tree with UITheme.Panel.PressEverywhere = false it fails nothing and lists what does not answer (LEFT), as it
++	was up to alpha 79z.
++
++	Pages are found in two ways. buttons_pages.luau beside this is the list: a name, how it is opened, and what a
++	server says for it. And whatever stands in the Registry with open(), close() and isOpen() and is not on the list is
++	opened as well, so a new page is looked at from its first day. What still has buttons and was never up is printed
++	at the end (NEVER UP).
++]]
++
++local X = CFG.extra
++local UITheme = require(moduleAt("shared/Config/UITheme"))
++local AudioConfig = require(moduleAt("shared/Config/AudioConfig"))
++local OFF = UITheme.Panel.PressEverywhere == false
++local UiSound = require(moduleAt("client/UI/UiSound"))
++local KINDS = tonumber(X.kinds) or 3
++
++--[[ Buttons that answer in a way of their own, or are none. { what of the path, why, which of
++     the two ("both" otherwise), "touch" if only there }. ]]
++local OWN = {
++	{ "%.Scrim$", "the sheet behind a page, which closes it" },
++	{ "%.Sink$", "keeps a press off what is under it" },
++	{ "%.Catch$", "keeps a press off what is under it" },
++	{ "^FL_Tour%..*Dark%d$", "the dark of the tour: the lit thing answers", "sight" },
++	{ "%.Figure$", "is turned, not pressed" },
++	{ "^FL_Hud%.", "a slot of the hotbar: the weapon answers" },
++	{ "^FL_Touch", "the touch pad: every button of it does something at once" },
++	{ "^FL_Prompt", "USE is held, and its bar fills" },
++	{ "%.Knob$", "the dial: turns under the finger", "sound" },
++	{ "^FL_Generator%..*%.Left$", "turns the dial for as long as it is held", "sound" },
++	{ "^FL_Generator%..*%.Right$", "turns the dial for as long as it is held", "sound" },
++	{ "%.Cord$", "the starter's cord: is pulled, and the motor answers", "sound" },
++	{
++		"%.Fuse%.Tile%d+$",
++		"what a controller goes to; a finger presses the clear Over on top of it",
++		"both",
++		"touch",
++	},
++}
++
++--[[ Screens too narrow for these two pages, a phone held upright and half an iPad: the workbench is laid out for a wide
++     one, and so is the foot of LOADOUTS. The game itself is only played lying down. ]]
++if DEVICE.w < 700 then
++	table.insert(KNOWN, { "^FL_Gunsmith%..*cannot be pressed" })
++	table.insert(KNOWN, { "^FL_Loadouts%..*cannot be pressed" })
++end
++
++-- What lies in the gunsmith's drawer is dragged to the gun.
++local CARRIED = "%.Compartment%d+$"
++
++-- ── what is heard ───────────────────────────────────────────────────────────
++
++local heard = {}
++do
++	local play = UiSound.play
++	UiSound.play = function(definition, ...)
++		if AudioConfig.isConfigured(definition) then
++			local name = "?"
++			for _, bank in { "UI", "Generator", "Dial", "Crank", "Fuse", "Echo" } do
++				for id, each in AudioConfig[bank] or {} do
++					if each == definition then
++						name = id
++					end
++				end
++			end
++			table.insert(heard, name)
++		end
++		return play(definition, ...)
++	end
++end
++
++-- ── what is seen ────────────────────────────────────────────────────────────
++
++local LOOKS = {
++	"BackgroundColor3",
++	"BackgroundTransparency",
++	"TextColor3",
++	"TextTransparency",
++	"ImageColor3",
++	"ImageTransparency",
++	"Rotation",
++	"Text",
++}
++local HAS = {
++	Text = { TextLabel = true, TextButton = true, TextBox = true },
++	Image = { ImageLabel = true, ImageButton = true, ViewportFrame = true },
++}
++
++--[[ How everything looks that is drawn where a button is: its own pieces, and what lies under or over it and is no
++     larger than it. { [object .. property] = value }. ]]
++local ids, last = {}, 0
++local function look(gui, button)
++	local out = {}
++	ui.settle()
++	local own = ui.layout.of[button]
++	if not own then
++		return out
++	end
++	for _, item in pieces(gui) do
++		local box, object = item.box, item.object
++		local wide = math.min(box.x + box.w, own.x + own.w) - math.max(box.x, own.x)
++		local high = math.min(box.y + box.h, own.y + own.h) - math.max(box.y, own.y)
++		local inside = object == button or object:IsDescendantOf(button)
++		if inside or (wide > 0 and high > 0 and wide * high > box.w * box.h * 0.5) then
++			if not ids[object] then
++				last += 1
++				ids[object] = last .. "_"
++			end
++			local function note(name: string, value: any)
++				out[ids[object] .. name] = tostring(value)
++			end
++			note("at", string.format("%.1f %.1f %.1f %.1f", box.x, box.y, box.w, box.h))
++			for _, name in LOOKS do
++				local class = object.ClassName
++				local fits = if string.sub(name, 1, 4) == "Text"
++					then HAS.Text[class]
++					elseif string.sub(name, 1, 5) == "Image" then HAS.Image[class]
++					else true
++				if fits then
++					note(name, object[name])
++				end
++			end
++			for _, child in object:GetChildren() do
++				if child:IsA("UIStroke") then
++					note("stroke", child.Color)
++					note("strokeT", child.Transparency)
++				elseif child:IsA("UIScale") then
++					note("scale", child.Scale)
++				end
++			end
++		end
++	end
++	return out
++end
++
++-- What is different in the third that was the same in the first two.
++local function changed(a, b, c)
++	local out, any = {}, false
++	for key, value in c do
++		if a[key] == b[key] and b[key] ~= value then
++			out[key] = value
++			any = true
++		end
++	end
++	return any, out
++end
++
++-- ── the pages ───────────────────────────────────────────────────────────────
++
++local BOOK = loadchunk(readfile(CFG.here .. "/buttons_pages.luau"), "=buttons_pages")()
++local PAGES = BOOK.pages
++
++-- Everything shut, as far as it can be.
++local function shut()
++	for _, name in Registry.getRegisteredNames() do
++		local each = Registry.find(name)
++		if
++			name ~= "MainMenuController"
++			and type(each) == "table"
++			and type(each.isOpen) == "function"
++			and type(each.close) == "function"
++		then
++			local ok, open = pcall(each.isOpen, each)
++			if ok and open then
++				pcall(each.close, each)
++			end
++		end
++	end
++	run(0.5)
++end
++
++-- Not somewhere the last page's pointer would light something.
++local function away()
++	if not DEVICE.touch and not DEVICE.pad then
++		input.move(2, DEVICE.h * 0.5)
++	elseif DEVICE.pad then
++		game:GetService("GuiService").SelectedObject = nil
++	end
++	step(2)
++end
++
++local function screens()
++	local out = {}
++	for _, gui in playerGui:GetChildren() do
++		if gui:IsA("ScreenGui") and gui.Enabled then
++			table.insert(out, gui)
++		end
++	end
++	return out
++end
++local function whatIsUp(): string
++	local names = {}
++	for _, gui in screens() do
++		for _, object in gui:GetDescendants() do
++			if object:IsA("GuiButton") and shown(object) then
++				table.insert(names, gui.Name)
++				break
++			end
++		end
++	end
++	table.sort(names)
++	return table.concat(names, " ")
++end
++
++-- ── every button ────────────────────────────────────────────────────────────
++
++local done: { [string]: boolean } = {}
++local kinds: { [string]: number } = {}
++local seen: { [string]: boolean } = {} -- the screens that were up
++local covered: { [string]: string } = {}
++local count, left = 0, {}
++local missing = { sight = 0, sound = 0 }
++
++local function nameOf(object): string
++	local name = pathOf(object)
++	-- Those that are told apart by nothing but what they say or where they stand.
++	local twins, at = 0, 0
++	for _, other in object.Parent:GetChildren() do
++		if other.Name == object.Name and other.ClassName == object.ClassName then
++			twins += 1
++			if other == object then
++				at = twins
++			end
++		end
++	end
++	return if twins > 1 then name .. "#" .. at else name
++end
++
++--[[ Where a press on it lands: scrolls the lists round it, and answers x, y, or nil and what is in the way. ]]
++local function place(object): (number?, any)
++	ui.settle()
++	local at = object.Parent
++	while at and at ~= playerGui do
++		if at:IsA("ScrollingFrame") then
++			local box, list = ui.layout.of[object], ui.layout.of[at]
++			if box and list and list.canvas then
++				local up, down = box.y - list.y, (box.y + box.h) - (list.y + list.h)
++				local before, after = box.x - list.x, (box.x + box.w) - (list.x + list.w)
++				if up < -1 or down > 1 or before < -1 or after > 1 then
++					input.scroll(
++						at,
++						if before < -1 then before elseif after > 1 then after else 0,
++						if up < -1 then up elseif down > 1 then down else 0
++					)
++					step(2)
++					ui.settle()
++				end
++			end
++		end
++		at = at.Parent
++	end
++	local item = ui.item(object)
++	if not item or item.box.w <= 0 or item.box.h <= 0 then
++		return nil, "it has no size"
++	end
++	local box = item.box
++	local x, y = box.x + box.w / 2, box.y + box.h / 2
++	if item.turn then
++		local m = item.turn
++		x, y = m[1] * x + m[3] * y + m[5], m[2] * x + m[4] * y + m[6]
++	else
++		local cut = ui.layout.meet(item.clip, { box.x, box.y, box.w, box.h })
++		if cut[3] <= 1 or cut[4] <= 1 then
++			return nil, "it is outside its list or the glass"
++		end
++		x, y = cut[1] + cut[3] / 2, cut[2] + cut[4] / 2
++	end
++	local taker = input.owner(x, y, if DEVICE.touch then "touch" else "mouse")
++	if taker ~= object then
++		return nil, "under " .. pathOf(taker)
++	end
++	return x, y
++end
++
++local function sheets(): any
++	return playerGui:FindFirstChild("PressSheet", true)
++end
++
++local function own(name: string, object: any?): (string?, string?)
++	if object and object:FindFirstChild("Up") and object:FindFirstChild("Down") then
++		return "the row of a slider: its - and + are what is pressed", "both"
++	end
++	for _, each in OWN do
++		if string.find(name, each[1]) and (each[4] ~= "touch" or DEVICE.touch) then
++			return each[2], each[3] or "both"
++		end
++	end
++	return nil, nil
++end
++
++local function say(name: string, what: string)
++	if OFF then
++		table.insert(left, name .. ": " .. what)
++	else
++		fail("%s: %s", name, what)
++	end
++end
++
++local GuiService = game:GetService("GuiService")
++local A = Enum.KeyCode.ButtonA
++
++--[[ One button, held and let go twice: once with the finger off it again, so that nothing comes of it, and once whole. ]]
++local function press(gui, object, name: string, page: any)
++	local why, which = own(name, object)
++	if which == "both" then
++		return false
++	end
++	local x, y = place(object)
++	if not x then
++		covered[name] = y
++		return nil
++	end
++	covered[name] = nil
++	count += 1
++	-- Over it first, for as long as a hover takes to settle.
++	if DEVICE.pad then
++		GuiService.SelectedObject = object
++	elseif not DEVICE.touch then
++		input.move(x, y)
++	end
++	run(0.35)
++	if not shown(object) then
++		return nil
++	end
++	if DEVICE.pad and GuiService.SelectedObject ~= object then
++		-- The page has put the selection somewhere else, as it would for a player's stick.
++		covered[name], count = "the page takes the selection away from it", count - 1
++		return nil
++	end
++	local a = look(gui, object)
++	run(0.12)
++	local b = look(gui, object)
++	if DEVICE.pad then
++		input.keyDown(A)
++	else
++		input.down(x, y)
++	end
++	step(3)
++	local c = look(gui, object)
++	local sees, what = changed(a, b, c)
++	local sheet = object:FindFirstChild("PressSheet")
++	local how = if sheet then "goes dark" else "in its own way"
++	local function judge()
++		if not sees then
++			how = "NOTHING SEEN"
++			if which ~= "sight" then
++				missing.sight += 1
++				say(name, "nothing shows that it is held")
++			end
++		end
++	end
++	if sheet then
++		-- Where it belongs, and no hindrance to the finger that is on its way up.
++		local box, whole = ui.layout.of[sheet], ui.layout.of[object]
++		expect(
++			box
++				and box.w > 4
++				and box.h > 4
++				and (
++					sheet.Rotation ~= 0
++					or box.x >= whole.x - 3
++						and box.y >= whole.y - 3
++						and box.x + box.w <= whole.x + whole.w + 3
++						and box.y + box.h <= whole.y + whole.h + 3
++				),
++			"%s: the dark lies beside the button",
++			name
++		)
++		if not DEVICE.pad then
++			local taker = input.owner(x, y, if DEVICE.touch then "touch" else "mouse")
++			expect(taker == object, "%s: the dark takes the press", name)
++		end
++		expect(not sheet.Active, "%s: the dark is Active", name)
++	end
++	if X.shots and page and not page.shot and sheet then
++		page.shot = true
++		SHOT("held_" .. page.name)
++	end
++	local from
++	if DEVICE.pad then
++		judge()
++		from = #heard
++		input.keyUp(A)
++	else
++		-- Off it, and up: nothing has been pressed. (What can be carried off is only held.)
++		if not string.find(name, CARRIED) then
++			for i = 1, 4 do
++				input.move(x + 40 * i, y)
++				step()
++			end
++			input.move(2, DEVICE.h * 0.5)
++		end
++		if sheet then
++			expect(
++				object:FindFirstChild("PressSheet") == nil or DEVICE.touch,
++				"%s: still dark with the pointer off it",
++				name
++			)
++		end
++		input.up()
++		run(0.35)
++		if object.Parent and shown(object) then
++			local d = look(gui, object)
++			local back, stuck = false, nil
++			for key, value in what do
++				if d[key] ~= value then
++					back = true
++				elseif not DEVICE.touch then
++					-- (A finger that has been on something leaves it lit, as if a mouse were over it.)
++					stuck = key
++				end
++			end
++			-- What the pointer lights as it comes is no answer to a press.
++			sees = sees and back
++			if stuck then
++				say(name, "still looks held after it (" .. string.gsub(stuck, "^[%d_]+", "") .. ")")
++			end
++		end
++		judge()
++		x, y = place(object)
++		if not x then
++			-- It has shown that it is held, and is gone or covered now: there is nothing left to press.
++			print(string.format("  %s: %s, and then not to be pressed: %s", name, how, tostring(y)))
++			return true
++		end
++		if not DEVICE.touch then
++			input.move(x, y)
++			run(0.1)
++		end
++		input.down(x, y)
++		run(0.07)
++		from = #heard
++		input.up()
++	end
++	run(0.15)
++	local cue = heard[from + 1]
++	if not cue and which ~= "sound" then
++		missing.sound += 1
++		say(name, "makes no sound")
++	end
++	expect(sheets() == nil, "%s: a dark sheet stays behind", name)
++	if X.v or X.list then
++		print(string.format("  %s: %s, %s", name, how, table.concat(heard, " ", from + 1, #heard)))
++	end
++	return true
++end
++
++-- Tabs after what is on the page they lead away from, and the ways out after those.
++local LAST = { "Tab", "%.Nav%.", "%.Back$", "%.Close$", "%.Hide", "%.Leave", "%.Cancel$", "%.PickBack$" }
++
++-- All that can be pressed now and was not yet.
++local function candidates()
++	local out = {}
++	local w, h = ui.viewport()
++	ui.settle()
++	for _, gui in screens() do
++		for _, object in gui:GetDescendants() do
++			if
++				object:IsA("GuiButton")
++				and object.Active
++				and shown(object)
++				and (not DEVICE.pad or object.Selectable)
++			then
++				seen[gui.Name] = true
++				local box = ui.layout.of[object]
++				local name = nameOf(object)
++				if box and not done[name] and not (box.w >= w * 0.9 and box.h >= h * 0.9) then
++					local kind = string.gsub(name, "[%d#]+", "")
++					-- The rows of a list are one kind, whatever they are called.
++					if object.Parent:IsA("ScrollingFrame") then
++						kind = string.gsub(pathOf(object.Parent), "%d+", "") .. ".*"
++					end
++					-- What leads away comes last, or half of a page is never seen.
++					local turn = 1
++					for index, each in LAST do
++						if string.find(name, each) then
++							turn = index + 1
++						end
++					end
++					table.insert(
++						out,
++						{ gui = gui, object = object, name = name, kind = kind, turn = turn, at = #out }
++					)
++				end
++			end
++		end
++	end
++	table.sort(out, function(a, b)
++		if a.turn ~= b.turn then
++			return a.turn < b.turn
++		end
++		return a.at < b.at
++	end)
++	return out
++end
++
++local function walk(page)
++	local opened = pcall(shut)
++	local ok, message = pcall(page.open)
++	if not expect(ok, "%s does not open: %s", page.name, tostring(message)) then
++		return
++	end
++	run(page.wait or 1.5)
++	if X.shots then
++		SHOT(page.name)
++	end
++	-- What has all been pressed already on a page before this one, over which it came up by itself.
++	local once = false
++	for _, gui in screens() do
++		if gui.Name ~= "FL_MainMenu" and gui.Name ~= "FL_PeopleButton" and gui.Name ~= "FL_PauseButton" then
++			for _, object in gui:GetDescendants() do
++				once = once or object:IsA("GuiButton") and shown(object) and done[nameOf(object)] == true
++			end
++		end
++	end
++	local before = count
++	local up, fresh, tries = whatIsUp(), true, 0
++	while tries < 400 do
++		tries += 1
++		local pressed = false
++		for _, each in candidates() do
++			if
++				(kinds[each.kind] or 0) >= (not X.kinds and page.kinds or KINDS)
++				or (page.leave and string.find(each.name, page.leave))
++			then
++				done[each.name] = true
++				continue
++			end
++			local answer = press(each.gui, each.object, each.name, page)
++			if answer ~= nil then
++				done[each.name] = true
++			end
++			if answer then
++				kinds[each.kind] = (kinds[each.kind] or 0) + 1
++				pressed, fresh = true, false
++				break
++			end
++		end
++		run(0.3)
++		if not pressed then
++			if fresh then
++				break
++			end
++			-- Once more from the start: something may have been behind what a press opened.
++			fresh = true
++			away()
++			shut()
++			pcall(page.open)
++			run(page.wait or 1.5)
++			up = whatIsUp()
++		elseif whatIsUp() ~= up then
++			away()
++			shut()
++			pcall(page.open)
++			run(page.wait or 1.5)
++			up = whatIsUp()
++			fresh = true
++		end
++	end
++	expect(tries < 400, "%s never comes to an end", page.name)
++	print(string.format("%s: %d buttons", page.name, count - before))
++	if count == before and not page.none and not once then
++		expect(OFF, "%s has something to press", page.name)
++	end
++	away()
++	shut()
++	if page.after then
++		page.after()
++	end
++end
++
++local function wanted(page): boolean
++	if not X.only then
++		return true
++	end
++	for part in string.gmatch(X.only, "[^,]+") do
++		-- With a * at its end every page that begins so.
++		local stem = string.match(part, "^(.*)%*$")
++		if part == page.name or stem and string.sub(page.name, 1, #stem) == stem then
++			return true
++		end
++	end
++	return false
++end
++
++BOOK.begin()
++
++-- What is not on the list and opens all the same.
++if not X.only then
++	local listed = {}
++	for _, page in PAGES do
++		for _, name in page.of or {} do
++			listed[name] = true
++		end
++	end
++	for _, name in Registry.getRegisteredNames() do
++		local each = Registry.find(name)
++		if
++			not listed[name]
++			and not BOOK.no[name]
++			and type(each) == "table"
++			and type(each.open) == "function"
++			and type(each.close) == "function"
++			and type(each.isOpen) == "function"
++		then
++			table.insert(PAGES, 1, {
++				name = name,
++				none = true,
++				open = function()
++					BOOK.menu()
++					each:open()
++				end,
++			})
++			print("NOT ON THE LIST: " .. name)
++		end
++	end
++end
++
++for _, page in PAGES do
++	if wanted(page) then
++		walk(page)
++	end
++end
++
++for name, why in covered do
++	if not done[name] then
++		print(string.format("NEVER REACHED %s (%s)", name, why))
++		-- Nothing of another page: something of its own lies over it, and a finger never gets to it.
++		local screen = string.match(name, "^[%w_]+")
++		expect(
++			OFF or screen == "FL_MainMenu" or string.find(why, "under " .. screen, 1, true) == nil,
++			"%s cannot be pressed: %s",
++			name,
++			why
++		)
++	end
++end
++if not X.only then
++	for _, gui in playerGui:GetChildren() do
++		if gui:IsA("ScreenGui") and not seen[gui.Name] then
++			local buttons = 0
++			for _, object in gui:GetDescendants() do
++				if object:IsA("GuiButton") and object.Active and not own(pathOf(object), object) then
++					buttons += 1
++				end
++			end
++			if buttons > 0 then
++				print(string.format("NEVER UP %s (%d buttons)", gui.Name, buttons))
++			end
++		end
++	end
++end
++table.sort(left)
++for _, each in left do
++	print("LEFT " .. each)
++end
++print(string.format("%d buttons: %d not seen, %d not heard", count, missing.sight, missing.sound))
+diff --git a/tests/rig/scenes/buttons_pages.luau b/tests/rig/scenes/buttons_pages.luau
+new file mode 100644
+index 0000000..79b0a21
+--- /dev/null
++++ b/tests/rig/scenes/buttons_pages.luau
+@@ -0,0 +1,480 @@
++--[[
++	buttons_pages — the list of pages that buttons_every opens, one after the other. A new page is a line in `pages`:
++
++	    { name = "Street", of = { "SeasonController" }, open = function() menu() ; find("SeasonController"):open() end }
++
++	of     the names in the Registry it stands for (what is on no line is opened by buttons_every by itself)
++	open   gets it up from anywhere. It is asked again after every press that led away
++	wait   seconds until it stands, 1.5 otherwise
++	leave  a pattern of what is not to be pressed on it, and why in a comment
++	after  puts back what it changed for the others
++	kinds  how many of a kind are pressed on it, where the rows of a list are not all the same
++	none   it may have nothing to press
++
++They come in this order: what is opened from the main menu, what stands over it, a round, its end.
++]]
++
++local book = { no = {}, pages = {} }
++local Attributes = require(moduleAt("shared/Net/Attributes"))
++local GA, TA = Attributes.Game, Attributes.LightTower
++local CollectionService = game:GetService("CollectionService")
++
++local find = Registry.find
++local function add(name: string, of: { string }, open: () -> (), more: any?)
++	local page = more or {}
++	page.name, page.of, page.open = name, of, open
++	table.insert(book.pages, page)
++end
++
++local Menu = nil
++
++function book.begin()
++	guns()
++	Menu = menu()
++end
++
++-- Back in the main menu, on its first page.
++function book.menu()
++	if not Menu:isOpen() then
++		Menu:open()
++		run(1.5)
++	end
++	if Menu:page() == "Modes" then
++		Menu:showRoot()
++		run(1)
++	end
++end
++local M = book.menu
++
++add("Menu", { "MainMenuController" }, M)
++add("Modes", {}, function()
++	M()
++	Menu:showModes()
++	run(1)
++end)
++for _, each in
++	{
++		{ "Shop", "ShopController" },
++		{ "Loadouts", "LoadoutController" },
++		{ "Abilities", "AbilityPanelController" },
++		{ "Career", "CareerController" },
++		{ "Ranks", "LeaderboardController" },
++		{ "Codes", "CodesController" },
++		{ "Settings", "SettingsController", { kinds = 99 } },
++		{ "Gunsmith", "GunsmithController", { wait = 3 } },
++		{ "Play", "PlayController" },
++	}
++do
++	add(each[1], { each[2] }, function()
++		M()
++		find(each[2]):open()
++	end, each[3])
++end
++
++-- ── the workbench, place by place ───────────────────────────────────────────
++
++--[[ The plain models of the kit have none of the places a part goes to, and are told here that they are the game's
++     own, so that the drawer opens. ]]
++local GunPieces = require(moduleAt("shared/Util/GunPieces"))
++for _, place in { "Paint", "Charm", "Name", "Sight" } do
++	add("Gunsmith " .. place, {}, function()
++		book.menu()
++		local rifle = game:GetService("ReplicatedStorage").Assets.Weapons:FindFirstChild("M4A1")
++		if rifle then
++			rifle:SetAttribute(GunPieces.Made, true)
++		end
++		find("GunsmithController"):open("M4A1")
++		run(3)
++		local front = playerGui.FL_Gunsmith:FindFirstChild("Front", true)
++		local tape = front and front:FindFirstChild(place)
++		if tape and shown(tape) then
++			tap(tape)
++		end
++	end, { wait = 2, none = true })
++end
++
++-- ── INVENTORY and the list of people ────────────────────────────────────────
++
++add("Inventory", { "InventoryController" }, function()
++	M()
++	find("InventoryController"):open()
++end, { wait = 2.5 })
++for _, id in { "Weapons", "Cosmetics", "Cards", "Badges", "Records" } do
++	add("Inventory " .. id, {}, function()
++		M()
++		find("InventoryController"):open(id)
++	end, { wait = 2.5, none = true })
++end
++
++local function company()
++	if not book.people then
++		book.people = {}
++		for index, name in { "NightOwl_77", "BrickLayer", "Moth" } do
++			local other = E.addPlayer(name, 2000 + index, name)
++			other:SetAttribute(PA.LeftMatch, false)
++			book.people[index] = other
++		end
++		run(0.5)
++	end
++end
++add("People", { "PlayerListController" }, function()
++	M()
++	company()
++	find("PlayerListController"):open()
++end)
++
++-- ── what stands over the menu ───────────────────────────────────────────────
++
++add("Invitation", {}, function()
++	M()
++	company()
++	hear(
++		"PartyState",
++		{ inParty = false, host = "", members = {}, ready = {}, invited = {}, mode = "", code = "" }
++	)
++	run(0.2)
++	hear("PartyState", {
++		inParty = false,
++		host = "",
++		members = {},
++		ready = {},
++		invited = {},
++		mode = "",
++		code = "",
++		invitedBy = "NightOwl_77",
++	})
++end, {
++	after = function()
++		hear(
++			"PartyState",
++			{ inParty = false, host = "", members = {}, ready = {}, invited = {}, mode = "", code = "" }
++		)
++	end,
++})
++add("Party", {}, function()
++	M()
++	company()
++	hear("PartyState", {
++		inParty = true,
++		host = me.Name,
++		members = { me.Name, "NightOwl_77" },
++		ready = {},
++		invited = {},
++		mode = "Classic",
++		code = "WALLY7",
++	})
++	find("PlayController"):openAt("Create")
++end, {
++	after = function()
++		hear(
++			"PartyState",
++			{ inParty = false, host = "", members = {}, ready = {}, invited = {}, mode = "", code = "" }
++		)
++	end,
++})
++add("Servers", {}, function()
++	M()
++	find("PlayController"):openAt("Find")
++	run(0.5)
++	local list = {}
++	for index = 1, 4 do
++		list[index] = {
++			jobId = "job" .. index,
++			mode = "Classic",
++			state = "InProgress",
++			players = index,
++			waveIndex = index * 2,
++		}
++	end
++	hear("ServerListUpdated", { mode = "", servers = list })
++end)
++add("Quick match", { "QuickMatchController" }, function()
++	M()
++	hear(
++		"QuickMatchState",
++		{ state = "Looking", since = workspace:GetServerTimeNow(), players = 1, text = "Nobody yet." }
++	)
++end, {
++	after = function()
++		hear("QuickMatchState", { state = "Off", since = 0, players = 1, text = "" })
++	end,
++})
++add("How to play", { "BriefController" }, function()
++	M()
++	find("BriefController"):openHowTo()
++end)
++
++add("Difficulty", { "DifficultyPage" }, function()
++	M()
++	hear("DifficultyVoteState", {
++		open = true,
++		endsAt = workspace:GetServerTimeNow() + 60,
++		votes = {},
++		voters = 4,
++		alone = false,
++	})
++end, {
++	wait = 3,
++	after = function()
++		hear(
++			"DifficultyVoteState",
++			{ open = false, endsAt = 0, votes = {}, voters = 4, alone = false, winner = "Medium" }
++		)
++		run(8)
++	end,
++})
++add("Map vote", { "MapVoteController" }, function()
++	M()
++	votes(60)
++end, {
++	wait = 3,
++	after = function()
++		hear("MapVoteResult", { winner = "Zombieville", tally = {} })
++		run(10)
++	end,
++})
++
++add("Tour", { "TourController" }, function()
++	M()
++	company()
++	who({ rounds = 0, tourPaid = false })
++	find("TourController"):again()
++end, { wait = 3 })
++
++-- ── in a round ──────────────────────────────────────────────────────────────
++
++local function R(mode: string?)
++	return function()
++		if Menu:isOpen() then
++			Menu:close()
++		end
++		if not book.round or workspace:GetAttribute(GA.Mode) ~= (mode or "Classic") then
++			book.round = true
++			round({ mode = mode })
++		end
++		me:SetAttribute(PA.State, "Healthy")
++		run(0.3)
++	end
++end
++local classic = R()
++
++add("Round", {}, classic, { none = true })
++add("Pause", { "PauseController" }, function()
++	classic()
++	find("PauseController"):open()
++end)
++add("Loadout picker", {}, function()
++	classic()
++	workspace:SetAttribute(GA.RoundState, "Lobby")
++	run(0.3)
++	workspace:SetAttribute(GA.RoundState, "Starting")
++end, {
++	after = function()
++		workspace:SetAttribute(GA.RoundState, "InProgress")
++	end,
++})
++add("Placing", {}, function()
++	classic()
++	workspace:SetAttribute(GA.RoundState, "InProgress")
++	me:SetAttribute(PA.Ability1Id, "Airstrike")
++	run(0.5)
++	find("AbilityController"):press(1)
++end, {
++	none = DEVICE.pad,
++	after = function()
++		me:SetAttribute(PA.Ability1Id, "")
++	end,
++})
++add("Requisition", { "RequisitionController" }, function()
++	classic()
++	find("RequisitionController"):open()
++end)
++add("Backpack", { "BackpackController" }, function()
++	classic()
++	find("BackpackController"):open()
++end, { none = true })
++add("Notes", { "NotesController", "VaultController" }, function()
++	classic()
++	local notes = {}
++	for index = 1, 3 do
++		notes[index] = {
++			key = "note" .. index,
++			headline = "NOTE " .. index,
++			text = "The code is on the wall behind the freezer.",
++			font = "",
++			by = me.UserId,
++			name = me.Name,
++		}
++	end
++	hear("NotesKept", { notes = notes })
++	run(0.5)
++	find("NotesController"):open()
++end, {
++	after = function()
++		hear("NotesKept", { notes = {} })
++	end,
++})
++add("Notes tile", {}, function()
++	classic()
++	hear("NotesKept", {
++		notes = {
++			{ key = "a", headline = "A NOTE", text = "Seven.", font = "", by = me.UserId, name = me.Name },
++		},
++	})
++end, {
++	none = DEVICE.pad, -- it has a button of the controller
++	after = function()
++		hear("NotesKept", { notes = {} })
++	end,
++})
++add("Keypad", {}, function()
++	classic()
++	find("VaultController"):openKeypad(book.box())
++end)
++
++-- A box to stand at.
++function book.box()
++	if not book.plate then
++		local plate = P.part("Plate", V(2, 2, 0.5), V(0, 3, -4), workspace)
++		plate:SetAttribute(TA.Index, 1)
++		CollectionService:AddTag(plate, Attributes.TowerPanelTag)
++		book.plate = plate
++	end
++	return book.plate
++end
++
++--[[ The boards at a tower and at a generator, dealt by the server's own modules, which only read what both sides
++     have. `script` and `require` are given to them here, because no server runs beside this client. ]]
++local dealt = {}
++local function server(path: string): any
++	if dealt[path] == nil then
++		local source = assert(readfile(CFG.tree .. "/src/server/" .. path .. ".lua"), path)
++		local function node(at: string): any
++			return setmetatable({ at = at }, {
++				__index = function(_, key: string)
++					if key == "Parent" then
++						return node(string.match(at, "^(.*)/[^/]+$") or "")
++					elseif key == "WaitForChild" or key == "FindFirstChild" then
++						return function(_, name: string)
++							return node(at .. "/" .. name)
++						end
++					end
++					return node(at .. "/" .. key)
++				end,
++			})
++		end
++		local chunk = assert(loadchunk("local script, require = ...\n" .. source, "=" .. path))
++		dealt[path] = chunk(node(path), function(what: any)
++			local at = if type(what) == "table" then rawget(what, "at") else nil
++			return if at then server(at) else require(what)
++		end)
++	end
++	return dealt[path]
++end
++
++local function board(name: string, kind: string, deal: any)
++	add("Board " .. name, { "GeneratorController" }, function()
++		classic()
++		find("GeneratorController"):openFor(
++			book.box(),
++			kind,
++			if kind == "TowerFuse" then deal else deal.challenge,
++			{
++				title = "TOWER 1",
++				instruction = "",
++				hint = "",
++				bonus = "",
++				fuse = "FUSE",
++				lamp = "LAMP",
++				done = "DONE",
++				submit = function() end,
++				leave = function() end,
++			}
++		)
++	end, { wait = 2.5, kinds = 2 })
++end
++do
++	local ok, message = pcall(function()
++		local Pack = server("Level/Generators/Pack")
++		local kinds = {}
++		for _, kind in require(moduleAt("shared/Config/GeneratorConfig")).Kind do
++			table.insert(kinds, kind)
++		end
++		table.sort(kinds)
++		for _, kind in kinds do
++			local deal = Pack.deal(kind, Random.new(7), 2)
++			if deal then
++				board(kind, kind, deal)
++			end
++		end
++		local wires = server("Level/Puzzles/TowerFuse").deal(Random.new(7), {}, 2)
++		board("TowerFuse", "TowerFuse", {
++			columns = wires.columns,
++			rows = wires.rows,
++			entry = wires.entry,
++			exit = wires.exit,
++			tiles = wires.tiles,
++			turns = table.create(#wires.tiles, 0),
++			used = 0,
++			budget = wires.budget,
++		})
++	end)
++	if not ok then
++		print("THE BOARDS ARE NOT OPENED: " .. tostring(message))
++	end
++end
++
++add("Zombie picker", { "InfectedController" }, function()
++	classic()
++	hear("InfectedSpawnOptions", {
++		kinds = { "Hunter", "Jockey", "Charger" },
++		respawnAt = workspace:GetServerTimeNow() + 90,
++	})
++end, {
++	after = function()
++		hear("VersusTeamChanged", { player = me, team = "Survivor" })
++	end,
++})
++add("Late", { "SpectateController" }, function()
++	classic()
++	-- Whoever comes in the middle of a round has no body yet.
++	book.body = book.body or me.Character
++	me.Character = nil
++	me:SetAttribute(PA.State, "Spectating")
++	hear("RoundInProgress", { wave = 4, mode = "Classic" })
++end, {
++	after = function()
++		me.Character = book.body
++		me:SetAttribute(PA.State, "Healthy")
++		run(1)
++	end,
++})
++add("Every man, out", {}, function()
++	R("EveryMan")()
++	me:SetAttribute(PA.Place, 5)
++	me:SetAttribute(PA.Beaten, 2)
++	me:SetAttribute(PA.State, "Dead")
++end, {
++	wait = 6,
++	after = function()
++		me:SetAttribute(PA.Place, 0)
++		me:SetAttribute(PA.State, "Healthy")
++		run(1)
++	end,
++})
++
++-- ── its end ─────────────────────────────────────────────────────────────────
++
++add("Results", {}, function()
++	-- From the start each time: the poster goes by itself, some seconds after it is whole.
++	book.round = nil
++	classic()
++	workspace:SetAttribute(GA.WavePhase, "Over")
++	workspace:SetAttribute(GA.RoundState, "Defeat")
++	local mine =
++		{ state = "Dead", alive = false, incaps = 1, kills = 43, headshots = 11, revives = 2, damage = 900 }
++	hear("RoundPayout", { kills = 640, bonus = 0, waves = 3, victory = false, total = 640, balance = 13040 })
++	hear("RoundEnded", { outcome = "Defeat", waveReached = 3, elapsed = 212, scores = { [me.Name] = mine } })
++end, { wait = 3.2 })
++
++return book
 diff --git a/tests/rig/scenes/cards_names.luau b/tests/rig/scenes/cards_names.luau
 index 8d20225..168de10 100644
 --- a/tests/rig/scenes/cards_names.luau
@@ -34316,6 +37221,807 @@ index 0000000..e19f2ec
 +	W:SetAttribute(GA.JobId, "")
 +	tags:RemoveTag(goal, Attributes.JobGoalTag)
 +	hold(0.8)
++end
+diff --git a/tests/rig/scenes/killer_best.luau b/tests/rig/scenes/killer_best.luau
+new file mode 100644
+index 0000000..722660d
+--- /dev/null
++++ b/tests/rig/scenes/killer_best.luau
+@@ -0,0 +1,273 @@
++--[[
++	killer_best: YOUR BEST and NEW BEST on the results poster, on every screen: where each is said, where nothing is,
++	that the line runs into nothing beside it, and the one stamp a new one is heard with.
++]]
++
++menu()
++round({ wave = 9, mates = 2 })
++
++local Workspace = game:GetService("Workspace")
++local GA = Attributes.Game
++local career = Registry.find("ProgressionController")
++local menuOf = Registry.find("MainMenuController")
++local UiSound = require(moduleAt("client/UI/UiSound"))
++local STAMP = require(moduleAt("shared/Config/AudioConfig")).UI.Stamp
++local stamps = 0
++do
++	local play = UiSound.play
++	UiSound.play = function(cue, ...)
++		stamps += if cue == STAMP then 1 else 0
++		return play(cue, ...)
++	end
++end
++
++local function lifetime(row)
++	hear("ProgressionSynced", {
++		xp = 100,
++		level = 9,
++		into = 10,
++		cost = 200,
++		scrip = 5,
++		passTier = 1,
++		degraded = row.degraded == true,
++		quests = {},
++		weekly = {},
++		login = { day = 1, streak = 1, pending = false, dollars = 0, scrip = 0 },
++		day = 20000,
++		week = 2850,
++		lifetime = row,
++	})
++	run(0.1)
++end
++
++local function score(state: string, kills: number)
++	return {
++		kills = kills,
++		revives = 1,
++		headshots = 4,
++		downs = 1,
++		deaths = 1,
++		shots = 60,
++		hits = 40,
++		damageTaken = 220,
++		damageDealt = 5000,
++		alive = state == "Healthy",
++		state = state,
++	}
++end
++
++local function results(changes)
++	local payload = {
++		outcome = "TeamWipe",
++		waveReached = 9,
++		elapsed = 640,
++		scores = {
++			[me.Name] = score("Dead", 87),
++			NightOwl_77 = score("Dead", 64),
++			BrickLayer = score("Incapacitated", 41),
++		},
++		extracted = {},
++		extraction = false,
++	}
++	for name, value in changes or {} do
++		payload[name] = value
++	end
++	stamps = 0
++	-- From a round to its poster, whatever the one before left.
++	Workspace:SetAttribute(GA.RoundState, "InProgress")
++	hear("RoundStateChanged", { state = "InProgress", payload = {} })
++	run(0.5)
++	Workspace:SetAttribute(GA.RoundState, payload.outcome)
++	hear("RoundEnded", payload)
++	hear("RoundPayout", { total = 1240, kills = 640, bonus = 600, balance = 13640 })
++end
++
++local function find(name: string)
++	for _, object in playerGui:GetDescendants() do
++		if object.Name == name and object:IsA("TextLabel") and object:FindFirstAncestor("Results") then
++			return object
++		end
++	end
++	return nil
++end
++
++-- Every word on the poster beside every other: nothing over anything.
++local function clean(tag: string, about)
++	local gui = about:FindFirstAncestorWhichIsA("ScreenGui")
++	for _, each in spills(gui) do
++		if each.object == about then
++			expect(false, "%s: '%s' runs over its box: %.0f in %.0f", tag, about.Text, each.wide, each.room)
++		end
++	end
++	local mine
++	local others = {}
++	for _, each in words(gui) do
++		if each.set and each.rect then
++			local box = each.item.box
++			local ax, ay = each.object.TextXAlignment.Name, each.object.TextYAlignment.Name
++			local x = box.inX
++				+ (box.inW - each.set.width)
++					* (if ax == "Left" then 0 elseif ax == "Right" then 1 else 0.5)
++			local y = box.inY
++				+ (box.inH - each.set.height)
++					* (if ay == "Top" then 0 elseif ay == "Bottom" then 1 else 0.5)
++			local rect = { x, y, x + each.set.width, y + each.set.height, each.object }
++			if each.object == about then
++				mine = rect
++			else
++				table.insert(others, rect)
++			end
++		end
++	end
++	expect(mine ~= nil, "%s: the line is on the glass", tag)
++	for _, other in if mine then others else {} do
++		local wide = math.min(mine[3], other[3]) - math.max(mine[1], other[1])
++		local high = math.min(mine[4], other[4]) - math.max(mine[2], other[2])
++		expect(
++			not (wide > 1 and high > 3),
++			"%s: '%s' lies on '%s' by %.0f x %.0f",
++			tag,
++			about.Text,
++			other[5].Text,
++			wide,
++			high
++		)
++	end
++end
++
++local function shown(object): boolean
++	return object ~= nil and object.Visible and object.TextTransparency < 0.5
++end
++
++--[[ `want` is "new", "old" or nil. ]]
++local function look(tag: string, want: string?, words_: string?)
++	local best, wave = find("Best"), find("Wave")
++	local compact = menuOf and wave.TextScaled
++	if want == nil then
++		expect(not shown(best), "%s: no line about a best (%s)", tag, if best then best.Text else "none")
++		expect(not string.find(wave.Text, "BEST"), "%s: nor in what was reached (%s)", tag, wave.Text)
++	elseif compact then
++		expect(not shown(best), "%s: a phone has no line of its own for it", tag)
++		expect(
++			(string.find(wave.Text, "NEW BEST") ~= nil) == (want == "new"),
++			"%s: %s in what was reached (%s)",
++			tag,
++			want,
++			wave.Text
++		)
++		clean(tag, wave)
++	else
++		expect(shown(best) and best.Text == words_, "%s: it says %s (%s)", tag, words_ or "", best.Text)
++		clean(tag, best)
++	end
++	SHOT(string.gsub(tag, " ", "_"))
++end
++
++lifetime({ rounds = 12, bestWave = 11 })
++results()
++run(6)
++look("not beaten", "old", "YOUR BEST   WAVE 11")
++local plain = stamps
++
++lifetime({ rounds = 12, bestWave = 6 })
++results()
++run(6)
++look("beaten", "new", "NEW BEST   WAVE 9")
++local still = CFG.extra.reduced == "1"
++expect(
++	stamps == plain + (if still then 0 else 1),
++	"one stamp more, and none under Reduce Motion (%d after %d)",
++	stamps,
++	plain
++)
++
++-- What the server has written down comes while the poster is up, and changes nothing on it.
++lifetime({ rounds = 13, bestWave = 9 })
++run(1)
++look("beaten and synced", "new", "NEW BEST   WAVE 9")
++
++-- A press shows everything at once, and nothing of it is heard.
++lifetime({ rounds = 12, bestWave = 6 })
++results()
++run(0.6)
++menuOf = Registry.find("MainMenuController")
++do
++	local w, h = ui.viewport()
++	if DEVICE.pad then
++		key(Enum.KeyCode.ButtonA)
++	else
++		input.down(w / 2, h * 0.45)
++		run(0.07)
++		input.up()
++	end
++end
++run(0.3)
++expect(stamps == 0, "a press past it is silent (%d)", stamps)
++look("skipped", "new", "NEW BEST   WAVE 9")
++
++results({ outcome = "Victory", waveReached = 15, extraction = true, extracted = { me.Name } })
++run(6)
++look("held out", "new", "NEW BEST   WAVE 15")
++
++lifetime({ rounds = 0, bestWave = 0 })
++results()
++run(6)
++look("first round", nil)
++
++lifetime({ rounds = 3, bestWave = 6, degraded = true })
++results()
++run(6)
++look("record not read", nil)
++
++lifetime({ rounds = 12, bestWave = 6 })
++results({ scores = { [me.Name] = score("Spectating", 0), NightOwl_77 = score("Dead", 64) } })
++run(6)
++look("only watched", nil)
++
++results({ waveReached = 0 })
++run(6)
++look("no wave", nil)
++
++-- What is no number is no best.
++for _, odd in { 0 / 0, math.huge, "x", -4 } do
++	lifetime({ rounds = 12, bestWave = odd })
++	results()
++	run(3)
++	look("odd record " .. string.gsub(tostring(odd), "%p", ""), nil)
++end
++
++Workspace:SetAttribute(GA.Mode, "Versus")
++lifetime({ rounds = 12, bestWave = 6, bestCampaignWave = 3 })
++results()
++run(6)
++look("versus", nil)
++
++Workspace:SetAttribute(GA.Mode, "Campaign")
++local campaign = { towersLit = 2, towersTotal = 3, wave = 17, escaped = {}, finaleWave = 0 }
++local alone = { [me.Name] = score("Dead", 87) }
++results({ campaign = campaign, scores = alone })
++run(6)
++look("campaign alone", "new", "NEW BEST   WAVE 17")
++lifetime({ rounds = 12, bestWave = 6, bestCampaignWave = 21 })
++results({ campaign = campaign, scores = alone })
++run(6)
++look("campaign not beaten", "old", "YOUR BEST   WAVE 21")
++-- Before that count was kept.
++lifetime({ rounds = 12, bestWave = 6 })
++results({ campaign = campaign, scores = alone })
++run(6)
++look("campaign no count", nil)
++lifetime({ rounds = 12, bestWave = 6, bestCampaignWave = 3 })
++results({ campaign = campaign })
++run(6)
++expect(
++	menuOf ~= nil and not shown(find("Best")),
++	"a team's Campaign has its own poster, and no line about a best"
++)
++SHOT("campaign_team")
++
++-- And after one of those the table has it again.
++Workspace:SetAttribute(GA.Mode, "Classic")
++results()
++run(6)
++look("classic again", "new", "NEW BEST   WAVE 9")
+diff --git a/tests/rig/scenes/killer_campaign.luau b/tests/rig/scenes/killer_campaign.luau
+new file mode 100644
+index 0000000..092ad12
+--- /dev/null
++++ b/tests/rig/scenes/killer_campaign.luau
+@@ -0,0 +1,47 @@
++--[[
++	killer_campaign: the tip while you wait in Campaign, where the job and its towers stand on the same side of a phone
++	as the tip. It is clear of all of it, or it is not there.
++]]
++
++menu()
++round({ wave = 3, mates = 3, mode = "Campaign" })
++run(3)
++
++local card = playerGui.FL_Lesson:FindFirstChild("Tip", true)
++local shown = 0
++for _, killer in { "Tank", "Charger", "Witch" } do
++	hear("KillFeed", { killer = killer, victim = me.Name, weaponId = "", headshot = false })
++	me:SetAttribute(PA.Deaths, 1)
++	me:SetAttribute(PA.State, "Dead")
++	me.Character:FindFirstChildOfClass("Humanoid").Health = 0
++	run(4.5)
++	for look = 1, 4 do
++		if playerGui.FL_Lesson.Enabled and card.BackgroundTransparency < 0.5 then
++			shown += 1
++			expect(not string.find(card.Why.Text, "Classic:"), "nothing about Classic: %s", card.Why.Text)
++			local x, y, w, h = absolute(card)
++			for _, screen in playerGui:GetChildren() do
++				if screen:IsA("ScreenGui") and screen.Enabled and screen.Name ~= "FL_Lesson" then
++					for _, list in { words(screen), buttons(screen) } do
++						for _, each in list do
++							local ox, oy, ow, oh = absolute(each.object)
++							local wide = math.min(x + w, ox + ow) - math.max(x, ox)
++							local high = math.min(y + h, oy + oh) - math.max(y, oy)
++							if ow < DEVICE.w * 0.9 or oh < DEVICE.h * 0.5 then
++								expect(not (wide > 1 and high > 1), "%s: on %s", killer, pathOf(each.object))
++							end
++						end
++					end
++				end
++			end
++		end
++		if look == 1 then
++			SHOT(killer)
++		end
++		run(5)
++	end
++	me.Character:FindFirstChildOfClass("Humanoid").Health = 100
++	me:SetAttribute(PA.State, "Healthy")
++	run(1.5)
++end
++print("tips seen: " .. shown)
+diff --git a/tests/rig/scenes/killer_death.luau b/tests/rig/scenes/killer_death.luau
+new file mode 100644
+index 0000000..aad6e12
+--- /dev/null
++++ b/tests/rig/scenes/killer_death.luau
+@@ -0,0 +1,337 @@
++--[[
++	killer_death: what got you, on the death card, and the tips while you wait. Every kind there is as the killer, the
++	word before the death and after it, who is never named, the longest name; then the tip's place on every glass: not
++	over the watch card, the health bars or a button, and nothing written down as taught.
++]]
++
++menu()
++round({ wave = 6, mates = 3 })
++
++local Workspace = game:GetService("Workspace")
++local GA = Attributes.Game
++local Infected = require(moduleAt("shared/Config/InfectedConfig"))
++local TipConfig = require(moduleAt("shared/Config/TipConfig"))
++local spectate = Registry.find("SpectateController")
++local mates = game:GetService("Players"):GetPlayers()
++
++local upright = DEVICE.h > DEVICE.w and DEVICE.w < 700
++
++local function status(): string
++	local panel = playerGui.FL_Overlay:FindFirstChild("Status", true)
++	return if panel.Visible then panel.Title.Text else ""
++end
++
++local function feed(killer: string, weapon: string?, victim: string?)
++	hear(
++		"KillFeed",
++		{ killer = killer, victim = victim or me.Name, weaponId = weapon or "", headshot = false }
++	)
++end
++
++local function fall(deaths: number?)
++	me:SetAttribute(PA.Deaths, deaths or 1)
++	me:SetAttribute(PA.Health, 0)
++	me:SetAttribute(PA.State, "Dead")
++	me.Character:FindFirstChildOfClass("Humanoid").Health = 0
++end
++
++local function rise()
++	me:SetAttribute(PA.Eliminated, false)
++	me.Character:FindFirstChildOfClass("Humanoid").Health = 100
++	me:SetAttribute(PA.Health, 100)
++	me:SetAttribute(PA.State, "Healthy")
++	run(1.2)
++end
++
++-- ── what the card says ──────────────────────────────────────────────────────
++
++local function dies(killer: string, weapon: string?, want: string, before: boolean?)
++	if before then
++		feed(killer, weapon)
++		run(0.1)
++		fall()
++	else
++		fall()
++		run(0.1)
++		expect(status() == "YOU ARE DEAD", "until it is known: %s", status())
++		feed(killer, weapon)
++	end
++	run(0.2)
++	expect(status() == want, "%s (%s): %s", killer, weapon or "", status())
++	-- Upright there is hardly a gap for the card, and its second line has always run over: not looked at there.
++	for _, each in if upright then {} else spills(playerGui.FL_Overlay) do
++		expect(false, "'%s' runs over its box", each.text)
++	end
++	if (killer == "BacteriaMonster" and before) or weapon == "M79" or killer == "" then
++		SHOT("card " .. (if killer == "" then "unknown" else killer))
++	end
++	rise()
++end
++
++for kind, definition in Infected.Definitions do
++	local want = if kind == "Common"
++		then "A ZOMBIE GOT YOU"
++		else "A " .. string.upper(definition.displayName) .. " GOT YOU"
++	dies(kind, "", want, true)
++	dies(kind, "", want)
++	expect(TipConfig.about(kind) ~= nil, "there is a tip about %s", kind)
++end
++dies(me.Name, "M79", "YOUR OWN BLAST GOT YOU")
++dies(me.Name, "Molotov", "YOUR OWN FIRE GOT YOU")
++-- A friend, somebody who has left, a fall, and what is no name at all.
++dies("BrickLayer", "M4A1", "YOU ARE DEAD")
++dies("Nobody_Here", "M4A1", "YOU ARE DEAD")
++dies("", "", "YOU ARE DEAD")
++fall()
++hear("KillFeed", { killer = 7, victim = me.Name })
++hear("KillFeed", "Tank")
++hear("KillFeed", nil)
++feed("Tank", "", "BrickLayer")
++run(0.2)
++expect(status() == "YOU ARE DEAD", "somebody else's death is not this one: %s", status())
++rise()
++-- Out for the round says that, and a word from the death before is not used again.
++feed("Tank")
++run(2)
++fall(3)
++me:SetAttribute(PA.Eliminated, true)
++run(0.2)
++expect(status() == "OUT FOR THE ROUND", "the last death: %s", status())
++rise()
++feed("Tank")
++run(2)
++fall()
++run(0.1)
++expect(status() == "YOU ARE DEAD", "a word two seconds old is another death's: %s", status())
++rise()
++
++-- ── the tips ────────────────────────────────────────────────────────────────
++
++local card = playerGui.FL_Lesson:FindFirstChild("Tip", true)
++
++local function tip(): string
++	if not playerGui.FL_Lesson.Enabled or card.BackgroundTransparency > 0.5 then
++		return ""
++	end
++	-- What is written, without its colors and the word in front.
++	return (string.gsub(string.gsub(card.Why.Text, "<[^>]+>", ""), "^TIP  ", ""))
++end
++
++local function isTip(text: string): boolean
++	for _, list in { TipConfig.First, TipConfig.Rest } do
++		for _, one in list do
++			if
++				one.say == text
++				or one.touch == text
++				or string.find(text, string.match(one.say, "%%s(.+)") or "\0", 1, true)
++			then
++				return true
++			end
++		end
++	end
++	return false
++end
++
++local function meets(a, b): (number, number)
++	return math.min(a[1] + a[3], b[1] + b[3]) - math.max(a[1], b[1]),
++		math.min(a[2] + a[4], b[2] + b[4]) - math.max(a[2], b[2])
++end
++
++-- The card beside everything that is written or pressed.
++local function clear(tag: string)
++	local x, y, w, h = absolute(card)
++	local mine = { x, y, w, h }
++	expect(w > 100 and h > 20, "%s: it is a card (%.0f x %.0f)", tag, w, h)
++	for _, screen in playerGui:GetChildren() do
++		if screen:IsA("ScreenGui") and screen.Enabled and screen.Name ~= "FL_Lesson" then
++			for _, list in { words(screen), buttons(screen) } do
++				for _, each in list do
++					local ox, oy, ow, oh = absolute(each.object)
++					local wide, high = meets(mine, { ox, oy, ow, oh })
++					if ow < DEVICE.w * 0.9 or oh < DEVICE.h * 0.5 then
++						expect(
++							not (wide > 1 and high > 1),
++							"%s: the tip lies on %s",
++							tag,
++							pathOf(each.object)
++						)
++					end
++				end
++			end
++		end
++	end
++	local watch = playerGui.FL_Spectate:FindFirstChild("Spectate", true)
++	expect(watch.Parent.Parent.Enabled, "%s: the watch card is up", tag)
++	local wx, wy, ww, wh = absolute(watch)
++	local wide, high = meets(mine, { wx, wy, ww, wh })
++	expect(not (wide > 0 and high > 0), "%s: the tip lies on the watch card", tag)
++	checkGlass(playerGui.FL_Lesson, tag)
++	for _, each in spills(playerGui.FL_Lesson) do
++		expect(
++			false,
++			"%s: '%s' runs over its box by %.0f, %.0f",
++			tag,
++			each.text,
++			each.wide - each.room,
++			each.high - each.tall
++		)
++	end
++	SHOT(string.gsub(tag, " ", "_"))
++end
++
++-- Between two of them the card is gone for a moment.
++local function nextTip(): string
++	for _ = 1, 20 do
++		if tip() ~= "" then
++			break
++		end
++		run(0.1)
++	end
++	run(0.3)
++	return tip()
++end
++
++-- On a phone held upright, or half an iPad, the health bars and the thumb share the whole width: no room, so no tip.
++if upright then
++	fall()
++	feed("Tank")
++	for _ = 1, 25 do
++		run(1)
++		expect(tip() == "", "no tip where it has no room: %s", tip())
++	end
++	SHOT("upright")
++	return
++end
++
++local sentBefore = #sent
++local function taught(): number
++	local count = 0
++	for index = sentBefore + 1, #sent do
++		count += if string.find(sent[index].name, "Setting") then 1 else 0
++	end
++	return count
++end
++
++for kind in Infected.Definitions do
++	fall()
++	feed(kind)
++	run(2.5)
++	expect(tip() == "", "%s: nothing while the death card is up (%s)", kind, tip())
++	run(1.6)
++	expect(spectate:hasTarget(), "%s: there is somebody to watch", kind)
++	expect(tip() == TipConfig.about(kind).say, "%s: the first tip is about it: %s", kind, tip())
++	expect(status() == "", "%s: and the death card has gone", kind)
++	clear("tip " .. kind)
++	rise()
++	expect(tip() == "", "%s: up again, and it is gone", kind)
++end
++expect(taught() == 0, "nothing was written down as taught (%d)", taught())
++
++-- One after the other for a whole wave: every nine seconds another, each a true one and in its place.
++fall()
++feed("Charger")
++run(4)
++local seen, names = {}, 0
++for index = 1, 24 do
++	local text = nextTip()
++	expect(text ~= "" and isTip(text), "a tip is up: '%s'", text)
++	expect(
++		not string.find(text, "Campaign:") and not string.find(text, "EVERY MAN"),
++		"of this mode: %s",
++		text
++	)
++	if not seen[text] then
++		seen[text] = true
++		names += 1
++	end
++	clear("round " .. index)
++	local stands = 0
++	while tip() == text and stands < 20 do
++		run(0.1)
++		stands += 0.1
++	end
++	expect(stands > 7 and stands < 10, "it stands long enough to be read (%.1f)", stands)
++end
++expect(names >= 20, "not the same ones over and over (%d)", names)
++
++-- A finger on it puts them away until the next death, and the pad's arrows still turn to the next friend.
++if DEVICE.touch then
++	expect(nextTip() ~= "", "one is up to be tapped")
++	-- A press counts from under the bar at the top.
++	local at, size = card.AbsolutePosition, card.AbsoluteSize
++	input.down(at.X + size.X / 2, at.Y + size.Y / 2)
++	run(0.07)
++	input.up()
++	run(1)
++	expect(tip() == "", "tapped away")
++	run(12)
++	expect(tip() == "", "and not back in this death (%s)", tip())
++	expect(taught() == 0, "and that is not written down either")
++end
++rise()
++
++-- Somebody brings them back while it stands: the card about that has the place.
++fall()
++feed("Hunter")
++run(4.2)
++expect(tip() ~= "", "a tip again after the next death")
++me:SetAttribute(PA.HelpedBy, mates[2].UserId)
++me:SetAttribute(PA.HelpEndsAt, Workspace:GetServerTimeNow() + 4)
++me:SetAttribute(PA.ReviveProgress, 0.2)
++run(0.6)
++if status() ~= "" then
++	expect(tip() == "", "being brought back: the tip has gone")
++end
++me:SetAttribute(PA.HelpedBy, 0)
++me:SetAttribute(PA.HelpEndsAt, 0)
++me:SetAttribute(PA.ReviveProgress, 0)
++
++-- Under the pause menu there is none.
++run(4)
++Registry.find("PauseController"):open()
++run(0.6)
++expect(tip() == "", "nothing over the pause menu")
++Registry.find("PauseController"):close()
++run(1.5)
++
++-- TIPS off in SETTINGS.
++Registry.find("LessonController"):setEnabled(false)
++run(0.6)
++expect(tip() == "", "TIPS off")
++run(10)
++expect(tip() == "", "and stays off")
++Registry.find("LessonController"):setEnabled(true)
++run(1)
++expect(tip() ~= "", "TIPS on again")
++
++-- Nobody left to watch: the round is over in a moment.
++for _, mate in mates do
++	if mate ~= me then
++		mate:SetAttribute(PA.State, "Dead")
++	end
++end
++run(1)
++expect(tip() == "", "nobody left to watch, and no tip")
++for _, mate in mates do
++	if mate ~= me then
++		mate:SetAttribute(PA.State, "Healthy")
++	end
++end
++rise()
++
++-- ── EVERY MAN FOR THEMSELVES ────────────────────────────────────────────────
++
++Workspace:SetAttribute(GA.Mode, "EveryMan")
++run(0.5)
++local other = mates[2]
++other.DisplayName = "WWWWWWWWWWWWWWWWWWWW"
++fall()
++feed(other.Name, "M4A1")
++run(0.3)
++expect(status() == "WWWWWWWWWWWWWWWWWWWW GOT YOU", "in EVERY MAN by name: %s", status())
++for _, each in spills(playerGui.FL_Overlay) do
++	expect(false, "'%s' runs over its box", each.text)
++end
++SHOT("everyman")
++run(12)
++expect(tip() == "", "and no tips there")
+diff --git a/tests/rig/scenes/killer_hold.luau b/tests/rig/scenes/killer_hold.luau
+new file mode 100644
+index 0000000..3f45dd0
+--- /dev/null
++++ b/tests/rig/scenes/killer_hold.luau
+@@ -0,0 +1,50 @@
++--[[
++	killer_hold: the tip under MOVING YOU TO ANOTHER SERVER. Start it with boot=0: the scene puts its own hand on the
++	signal that Roblox gives on the way, before anything of the client has run.
++]]
++
++local way = Instance.new("BindableEvent")
++rawset(me._p, "OnTeleport", way.Event)
++boot()
++Registry = require(moduleAt("shared/Util/Registry"))
++PA = require(moduleAt("shared/Net/Attributes")).Player
++menu()
++
++local TipConfig = require(moduleAt("shared/Config/TipConfig"))
++local root = playerGui:FindFirstChild("Teleport", true)
++local tip = root:FindFirstChild("Tip", true)
++expect(not root.Visible, "nobody is on the way yet")
++
++local seen, names = {}, 0
++for index = 1, 12 do
++	way:Fire(Enum.TeleportState.RequestedFromServer)
++	run(0.4)
++	expect(root.Visible, "HOLD ON is up")
++	if not TipConfig.Waiting.HoldOn then
++		expect(tip.Text == "", "switched off: %s", tip.Text)
++	else
++		expect(string.find(tip.Text, "TIP") ~= nil and #tip.Text > 40, "a tip: %s", tip.Text)
++		if not seen[tip.Text] then
++			seen[tip.Text] = true
++			names += 1
++		end
++		local _, y, _, h = absolute(tip)
++		expect(y + h < DEVICE.h - 8, "over the lower edge of the glass (%.0f of %d)", y + h, DEVICE.h)
++		for _, each in root:GetDescendants() do
++			if each:IsA("TextLabel") and each ~= tip and each.Text ~= "" then
++				local _, oy, _, oh = absolute(each)
++				expect(oy + oh <= y + 1 or y + h <= oy + 1, "clear of '%s'", each.Text)
++			end
++		end
++		for _, each in spills(root:FindFirstAncestorWhichIsA("ScreenGui")) do
++			expect(each.object ~= tip, "it runs over its box: %s", tip.Text)
++		end
++	end
++	if index <= 2 then
++		SHOT("hold " .. index)
++	end
++	way:Fire(Enum.TeleportState.Failed)
++	run(0.4)
++	expect(not root.Visible, "and away again when it did not work")
++end
++expect(names > 4 or not TipConfig.Waiting.HoldOn, "another one each time (%d)", names)
+diff --git a/tests/rig/scenes/killer_off.luau b/tests/rig/scenes/killer_off.luau
+new file mode 100644
+index 0000000..d4566ed
+--- /dev/null
++++ b/tests/rig/scenes/killer_off.luau
+@@ -0,0 +1,64 @@
++--[[
++	killer_off: with every switch of this off, the game is what it was: YOU ARE DEAD for every killer, no tip while
++	you wait or under HOLD ON, and no line about a best. Run it on a copy of the tree with these set to false:
++	UITheme.Death.NameKiller, UITheme.Reveal.Best, TipConfig.Waiting.Enabled, TipConfig.Waiting.HoldOn.
++]]
++
++local Theme = require(moduleAt("shared/Config/UITheme"))
++local Waiting = require(moduleAt("shared/Config/TipConfig")).Waiting
++expect(
++	not (Theme.Death.NameKiller or Theme.Reveal.Best or Waiting.Enabled or Waiting.HoldOn),
++	"every switch is off in this tree"
++)
++
++menu()
++round({ wave = 6, mates = 3 })
++
++local panel = playerGui.FL_Overlay:FindFirstChild("Status", true)
++for _, killer in { "Tank", "Common", me.Name } do
++	hear("KillFeed", { killer = killer, victim = me.Name, weaponId = "", headshot = false })
++	run(0.1)
++	me:SetAttribute(PA.Deaths, 1)
++	me:SetAttribute(PA.State, "Dead")
++	me.Character:FindFirstChildOfClass("Humanoid").Health = 0
++	run(0.3)
++	expect(panel.Visible and panel.Title.Text == "YOU ARE DEAD", "%s: %s", killer, panel.Title.Text)
++	for _ = 1, 30 do
++		run(0.5)
++		expect(not playerGui.FL_Lesson.Enabled, "no tip while you wait")
++	end
++	me.Character:FindFirstChildOfClass("Humanoid").Health = 100
++	me:SetAttribute(PA.State, "Healthy")
++	run(1)
++end
++
++local Workspace = game:GetService("Workspace")
++for _, best in { 6, 11 } do
++	Workspace:SetAttribute(Attributes.Game.RoundState, "InProgress")
++	hear("RoundStateChanged", { state = "InProgress", payload = {} })
++	hear(
++		"ProgressionSynced",
++		{ xp = 1, level = 2, into = 1, cost = 9, lifetime = { rounds = 9, bestWave = best } }
++	)
++	run(0.5)
++	Workspace:SetAttribute(Attributes.Game.RoundState, "TeamWipe")
++	local mine = { kills = 87, revives = 1, headshots = 4, damageTaken = 220, alive = false, state = "Dead" }
++	hear("RoundEnded", {
++		outcome = "TeamWipe",
++		waveReached = 9,
++		elapsed = 640,
++		scores = { [me.Name] = mine, NightOwl_77 = mine },
++		extracted = {},
++		extraction = false,
++	})
++	run(6)
++	local gui = playerGui:FindFirstChild("Results", true):FindFirstAncestorWhichIsA("ScreenGui")
++	for _, each in words(gui) do
++		expect(
++			not string.find(each.object.Text, "BEST%s+WAVE") and not string.find(each.object.Text, "NEW BEST"),
++			"no best: %s",
++			each.object.Text
++		)
++	end
++	SHOT("best " .. best)
 +end
 diff --git a/tests/rig/scenes/leave_ask.luau b/tests/rig/scenes/leave_ask.luau
 new file mode 100644
