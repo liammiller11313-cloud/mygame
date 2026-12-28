@@ -1,5 +1,5 @@
 diff --git a/README.md b/README.md
-index 945f645..e7e8699 100644
+index 945f645..0327415 100644
 --- a/README.md
 +++ b/README.md
 @@ -6,10 +6,10 @@ Built quality-first: a small number of systems done properly, rather than a broa
@@ -28,7 +28,7 @@ index 945f645..e7e8699 100644
  | **UI** | A Left 4 Dead HUD in black, white and orange — survivor bars bottom-left, ammo bottom-right, teammate silhouettes through walls, a wave clock up top, and almost nothing else. |
  
 -> **Running a playtest?** Start at [`docs/PLAYTEST_ALPHA_79X.md`](docs/PLAYTEST_ALPHA_79X.md):
-+> **Running a playtest?** Start at [`docs/PLAYTEST_ALPHA_80B.md`](docs/PLAYTEST_ALPHA_80B.md):
++> **Running a playtest?** Start at [`docs/PLAYTEST_ALPHA_80C.md`](docs/PLAYTEST_ALPHA_80C.md):
  > everything new, in the order worth trying it. Playing with somebody on another
  > device is [`docs/PLAYING_WITH_A_FRIEND.md`](docs/PLAYING_WITH_A_FRIEND.md), from the
  > invitation to what to do when one of you drops out.
@@ -45350,7 +45350,7 @@ index 3b90853..13fc321 100644
  }
  
 diff --git a/src/shared/Config/GameConfig.lua b/src/shared/Config/GameConfig.lua
-index 1ac1cb1..a6f7b62 100644
+index 1ac1cb1..02f9fd7 100644
 --- a/src/shared/Config/GameConfig.lua
 +++ b/src/shared/Config/GameConfig.lua
 @@ -26,7 +26,7 @@ local GameConfig = {}
@@ -45358,7 +45358,7 @@ index 1ac1cb1..a6f7b62 100644
  	as new as this date, and no newer than the push that set it.
  ]]
 -GameConfig.BuildStamp = "2026-12-27-alpha79z"
-+GameConfig.BuildStamp = "2026-12-28-alpha80b"
++GameConfig.BuildStamp = "2026-12-28-alpha80c"
  
  --[[
  	What the game calls itself, on screen.
@@ -49361,7 +49361,7 @@ index bf534b9..989dc4c 100644
  		return
  	end
 diff --git a/studio-scripts/GunPhotos.lua b/studio-scripts/GunPhotos.lua
-index df090a9..3ec843d 100644
+index df090a9..68ffd5d 100644
 --- a/studio-scripts/GunPhotos.lua
 +++ b/studio-scripts/GunPhotos.lua
 @@ -23,7 +23,7 @@
@@ -49369,7 +49369,7 @@ index df090a9..3ec843d 100644
  local ONLY = ""
  local LEAVE_OUT = {
 -	"AKM, AKS-74U, M4A1, HK416D, Shotgun, M9, UMP-45, UMP45, M1911A1, M1911, Sawn-Off, SawnOff, Scene, Guns-1, Guns-2, Guns-3, Guns-4, Guns-5",
-+	"AKM, AKS-74U, M4A1, HK416D, Shotgun, M9, UMP-45, UMP45, M1911A1, M1911, Sawn-Off, SawnOff, Scene, Guns-1, Guns-2, Guns-3, Guns-4, Guns-5, Guns-6",
++	"AKM, AKS-74U, M4A1, HK416D, Shotgun, M9, UMP-45, UMP45, M1911A1, M1911, Sawn-Off, SawnOff, Scene, Guns-1, Guns-2, Guns-3, Guns-4, Guns-5, Guns-6, Guns-7",
  	"AK-12, DAO-12, Dual Pistol, Dual Pistols, Flamethrower, Flare Gun, FlintLock, Glock-18, Glock 18, Kriss Vector .45, M1A EBR, M24 Sniper",
  	"M249, M60E4, MP7A1, .357 Magnum, (71 Mag) PPSh-41, Tesla Rifle, RPG-7, M1014, Tactical Shotty, M16A4, Mk 18 CQBR, HK416A5",
  	"HK417, MK11 Mod 0, Scoped Mk-18, RPG-7 Walrus Spec",
