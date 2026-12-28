@@ -1,3 +1,39 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/src/server/Round/RoundService.lua att/rounds/tree/src/server/Round/RoundService.lua
+--- t1base/src/server/Round/RoundService.lua	2026-12-28 07:19:26.000000000 +0000
++++ att/rounds/tree/src/server/Round/RoundService.lua	2026-12-28 07:34:32.649615131 +0000
+@@ -1842,6 +1842,16 @@
+ 			warnOnce("everymanresolve", "EveryManService:resolve threw: " .. tostring(answer))
+ 		end
+ 	end
++	-- Before the state is published: JobService lets go of its round as that changes, and has nothing to tell then.
++	local jobsVerdict = nil
++	local jobs = Registry.find("JobService")
++	if ClassicConfig.isOn("Jobs") and jobs and typeof(jobs.tally) == "function" then
++		local ok, tally = pcall(jobs.tally, jobs)
++		if ok and typeof(tally) == "table" and (tonumber(tally.asked) or 0) > 0 then
++			jobsVerdict = { done = tally.done, asked = tally.asked }
++		end
++	end
++
+ 	generation += 1
+ 	settleBy = 0
+ 
+@@ -1928,15 +1938,6 @@
+ 	campaignFinale = false
+ 	campaignCutsceneAt = 0
+ 
+-	local jobsVerdict = nil
+-	local jobs = Registry.find("JobService")
+-	if ClassicConfig.isOn("Jobs") and jobs and typeof(jobs.tally) == "function" then
+-		local ok, tally = pcall(jobs.tally, jobs)
+-		if ok and typeof(tally) == "table" and (tonumber(tally.asked) or 0) > 0 then
+-			jobsVerdict = { done = tally.done, asked = tally.asked }
+-		end
+-	end
+-
+ 	-- Won, over a map with a sky: it gets light now (AtmosphereService). Under a roof nobody would see it.
+ 	local atmosphere = Registry.find("AtmosphereService")
+ 	local dawn = victory
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenarios/att_rounds_chaos.luau att/rounds/tree/tests/rig/scenarios/att_rounds_chaos.luau
 --- t1base/tests/rig/scenarios/att_rounds_chaos.luau	1970-01-01 00:00:00.000000000 +0000
 +++ att/rounds/tree/tests/rig/scenarios/att_rounds_chaos.luau	2026-12-28 07:27:54.079575625 +0000
@@ -335,8 +371,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenarios/att_rounds_evening.luau att/rounds/tree/tests/rig/scenarios/att_rounds_evening.luau
 --- t1base/tests/rig/scenarios/att_rounds_evening.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/rounds/tree/tests/rig/scenarios/att_rounds_evening.luau	2026-12-28 07:28:40.870626784 +0000
-@@ -0,0 +1,233 @@
++++ att/rounds/tree/tests/rig/scenarios/att_rounds_evening.luau	2026-12-28 07:35:44.601463793 +0000
+@@ -0,0 +1,244 @@
 +--[[
 +	att_rounds_evening — people come, go, walk out and change their minds at every moment of an evening: before anybody has
 +	picked, in each vote, in the countdown, while the map loads, in the film, the prep, a wave, a break, over the results.
@@ -369,6 +405,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +		local trail, told = {}, {}
 +		local function note(text, ...)
 +			table.insert(trail, string.format("%.1f " .. text, S.now(), ...))
++			if S.opt("list", 0) == 1 then
++				S.log("%s", trail[#trail])
++			end
 +			if #trail > 26 then
 +				table.remove(trail, 1)
 +			end
@@ -480,8 +519,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +				local state = S.attr(GA.RoundState)
 +				if state ~= last then
 +					note("(%s)", state)
-+					if state == "InProgress" then
++					if state == "Starting" then
 +						rounds += 1
++					elseif state == "InProgress" then
 +						startedAt = S.now()
 +					end
 +					last = state
@@ -495,6 +535,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +					asking += if wants[name] and not out and c.loaded then 1 else 0
 +					local at = c.state()
 +					hold(name .. " black", c.map ~= nil and c.map ~= "Ready" and state ~= "Starting", 45, "%s is told %s about the map and nothing more (%s)", name, tostring(c.map), state)
++					local asked = c.last.DifficultyVoteState and c.last.DifficultyVoteState[1]
++					hold(name .. " card", (running or state == "Starting") and type(asked) == "table" and asked.open == true, 2, "the round is on and %s still has the card HOW HARD IS TONIGHT", name)
 +					hold(name .. " in", running and c.loaded and out and c.body() ~= nil, 3, "%s has walked out and has a body", name)
 +					hold(name .. " body", running and not out and c.loaded and at ~= "Spectating" and at ~= "Dead" and c.attr("FL_VersusRole") ~= "Infected" and c.body() == nil, 25, "%s is %s in the round and has no body", name, at)
 +					hold(name .. " waits", running and S.attr(GA.Mode) ~= "Versus" and S.attr(GA.Mode) ~= "EveryMan" and wants[name] ~= nil and not out and c.loaded and at == "Spectating" and S.attr(GA.WavePhase) == "Breather", 14, "%s waits to be let in and it is quiet", name)
@@ -534,6 +576,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +		local ends = S.now() + S.opt("minutes", 30) * 60
 +		while S.now() < ends do
 +			act()
++			for _, c in people do
++				if roll(4) == 1 then
++					c.fire("SetReady", true)
++				end
++			end
 +			S.wait(roll(20) / 5)
 +		end
 +		-- And now it is quiet: they all want the same, and get it.
@@ -570,3 +617,462 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +		S.expect(rounds >= 3, "only %d rounds", rounds)
 +	end,
 +}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenarios/att_rounds_piles.luau att/rounds/tree/tests/rig/scenarios/att_rounds_piles.luau
+--- t1base/tests/rig/scenarios/att_rounds_piles.luau	1970-01-01 00:00:00.000000000 +0000
++++ att/rounds/tree/tests/rig/scenarios/att_rounds_piles.luau	2026-12-28 07:35:30.757476955 +0000
+@@ -0,0 +1,169 @@
++--[[
++	att_rounds_piles — what is left lying about after a round. Six rounds one after the other on one map, with two people
++	who stay and two guests who are new every time, one of whom leaves in the middle; the breaks with jobs, boards and
++	finds in them are jumped to. After each round, back in the lobby, everything is counted: instances by where they are,
++	connections, waiting threads, memory. The first two rounds may add what is made once; after that nothing may grow with
++	every round.
++
++	    rounds=6 mode=Classic map=Zombieville list=1
++]]
++
++return {
++	seconds = 9000,
++	run = function(S)
++		local GA = S.lib("Net/Attributes").Game
++		local mode, map = S.opt("mode", "Classic"), S.opt("map", "Zombieville")
++		local round = S.service("RoundService")
++		local core = S.G.core
++		local Registry = S.lib("Util/Registry")
++
++		local function count()
++			local out = {}
++			local function add(key, n)
++				out[key] = (out[key] or 0) + n
++			end
++			for _, name in { "Workspace", "ReplicatedStorage", "ServerStorage", "Lighting", "ServerScriptService", "Players", "SoundService", "Debris" } do
++				local service = S.G.services[name]
++				for _, child in service:GetChildren() do
++					local list = child:GetDescendants()
++					add("instances " .. name .. "." .. (if name == "Players" then "(each)" else child.Name), #list + 1)
++				end
++			end
++			-- Connections of everything that stands anywhere, and of the services themselves.
++			local function wires(thing, key)
++				for name, value in thing._p do
++					if type(value) == "table" and rawget(value, "_list") then
++						add("wires " .. key .. "." .. tostring(name), #value._list)
++					end
++				end
++			end
++			for name, service in S.G.services do
++				if type(service) == "table" and rawget(service, "_p") then
++					wires(service, name)
++				end
++			end
++			for _, thing in S.G.services.ReplicatedStorage:GetDescendants() do
++				wires(thing, thing.Name)
++			end
++			for _, thing in S.G.services.Players:GetPlayers() do
++				wires(thing, "a player")
++			end
++			-- What the services show of themselves: how much is in each of their own tables, and who listens.
++			local seen = {}
++			local function deep(value, key, level)
++				if type(value) ~= "table" or seen[value] or rawget(value, "_p") or level > 4 then
++					return
++				end
++				seen[value] = true
++				local n = 0
++				for k, v in value do
++					n += 1
++					if type(v) == "table" and (level < 2 or type(k) == "string") then
++						deep(v, key .. "." .. tostring(k), level + 1)
++					end
++				end
++				add("table " .. key, n)
++			end
++			for _, name in S.names do
++				local service = Registry.find(name)
++				if service then
++					deep(service, name, 0)
++				end
++			end
++			for _ = 1, 40 do
++				gcstep(100000)
++			end
++			out["memory KB"] = math.floor(gcinfo())
++			return out
++		end
++		local names = {}
++		local source = readfile((S.config.tree :: string) .. "/src/server/init.server.lua") or ""
++		for name in string.gmatch(source, '"([%w/]+)"') do
++			local short = string.match(name, "([%w]+)$")
++			if short then
++				table.insert(names, short)
++			end
++		end
++		S.names = names
++
++		local stay = { S.join("Ana"), S.join("Ben") }
++		local snaps = {}
++		for nr = 1, S.opt("rounds", 6) do
++			local guests = { S.join("Guest" .. nr), S.join("Visitor" .. nr) }
++			S.wait(3)
++			for _, c in { stay[1], stay[2], guests[1], guests[2] } do
++				c.fire("RequestMode", mode)
++				c.fire("CastMapVote", map)
++			end
++			S.till(function()
++				for _, c in { stay[1], stay[2], guests[1], guests[2] } do
++					c.fire("CastMapVote", map)
++				end
++				S.wait(1)
++				return S.attr(GA.RoundState) == "Starting" or S.attr(GA.RoundState) == "InProgress"
++			end, 90, "round " .. nr)
++			S.till(function()
++				stay[1].fire("SetReady", true)
++				stay[2].fire("SetReady", true)
++				guests[1].fire("SetReady", true)
++				guests[2].fire("SetReady", true)
++				S.wait(0.5)
++				return S.attr(GA.WavePhase) == "Active"
++			end, 150, "the first wave of round " .. nr)
++			local help = S.use("checks").help(stay)
++			local team = S.use("bots").team({ stay[1], stay[2] }, { skill = 0.8 })
++			S.wait(25)
++			S.leave(guests[1])
++			for _, wave in { 3, 7, 9 } do
++				if mode == "Classic" and round.skipTo and S.opt("skip", 1) == 1 then
++					round:skipTo(wave)
++				end
++				S.wait(45)
++				if wave == 7 then
++					guests[2].fire("LeaveMatch")
++				end
++			end
++			help()
++			S.use("bots").stop(team)
++			S.expect(S.attr(GA.RoundState) == "InProgress", "round %d ended by itself (%s)", nr, S.attr(GA.RoundState))
++			round:endRound("TeamWipe")
++			S.till(function()
++				return S.attr(GA.RoundState) == "Lobby"
++			end, 60, "the lobby after round " .. nr)
++			S.leave(guests[2])
++			S.wait(60)
++			snaps[nr] = count()
++		end
++
++		-- Grown between each two of the last rounds, and by no less at the end than at first: it piles up.
++		local keys, last = {}, #snaps
++		for _, snap in snaps do
++			for key in snap do
++				keys[key] = true
++			end
++		end
++		local sorted = {}
++		for key in keys do
++			table.insert(sorted, key)
++		end
++		table.sort(sorted)
++		for _, key in sorted do
++			local row, always = {}, true
++			for i = 1, last do
++				local n = snaps[i][key] or 0
++				table.insert(row, tostring(n))
++				if i > 2 and n <= (snaps[i - 1][key] or 0) then
++					always = false
++				end
++			end
++			if S.opt("list", 0) == 1 and row[1] ~= row[last] then
++				S.log("%s: %s", key, table.concat(row, " "))
++			end
++			-- (AudioService keeps when each sound was last heard from each place that is still there.)
++			if key ~= "memory KB" and not string.find(key, "_retrigger", 1, true) then
++				S.expect(not always, "%s grows with every round: %s", key, table.concat(row, " "))
++			end
++		end
++		S.log("memory: %d KB after round 2, %d KB after round %d", snaps[2]["memory KB"], snaps[last]["memory KB"], last)
++	end,
++}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenarios/att_rounds_places.luau att/rounds/tree/tests/rig/scenarios/att_rounds_places.luau
+--- t1base/tests/rig/scenarios/att_rounds_places.luau	1970-01-01 00:00:00.000000000 +0000
++++ att/rounds/tree/tests/rig/scenarios/att_rounds_places.luau	2026-12-28 07:38:42.558733550 +0000
+@@ -0,0 +1,136 @@
++--[[
++	att_rounds_places — where eight people are put down, on every map and in both of the modes for a team: at the start,
++	coming late, back in a break after a death, back after a dropped line, and got up by a defibrillator. Nobody inside
++	somebody, in a wall, in the air or under the floor.
++
++	    maps=Zombieville,Clinton,Crossroads,Backrooms modes=Classic,Campaign players=7
++]]
++
++return {
++	seconds = 6000,
++	run = function(S)
++		local GA = S.lib("Net/Attributes").Game
++		local FLAT = vector.create(1, 0, 1)
++		local survivors = nil
++		local names = { "Ana", "Ben", "Cat", "Dan", "Eve", "Fay", "Gil", "Hal" }
++		local function look(clients, when)
++			local list = {}
++			for _, c in clients do
++				local root = c.root()
++				if root and not c.gone and c.state() ~= "Dead" then
++					local at = root.Position
++					if S.opt("list", 0) == 1 then
++						S.log("%s: %s at %.1f %.1f %.1f", when, c.name, at.x, at.y, at.z)
++					end
++					for _, other in list do
++						local gap = at - other.root().Position
++						S.expect(
++							vector.magnitude(gap * FLAT) > 1.9 or math.abs(gap.y) > 4,
++							"%s: %s and %s stand in each other (%.1f)",
++							when,
++							c.name,
++							other.name,
++							vector.magnitude(gap * FLAT)
++						)
++					end
++					table.insert(list, c)
++					local bodies = {}
++					for _, each in S.G.clients do
++						table.insert(bodies, each.body())
++					end
++					table.insert(bodies, S.world():FindFirstChild("Infected"))
++					local ray = S.G.core.T.RaycastParams.new()
++					ray.FilterDescendantsInstances = bodies
++					ray.RespectCanCollide = true
++					local floor = S.world():Raycast(at, vector.create(0, -7, 0), ray)
++					S.expect(floor ~= nil, "%s: %s has no floor (%.0f, %.0f, %.0f)", when, c.name, at.x, at.y, at.z)
++					local room = S.G.core.T.OverlapParams.new()
++					room.FilterDescendantsInstances = bodies
++					room.RespectCanCollide = true
++					local hit = S.world():GetPartBoundsInBox(
++						S.G.core.T.CFrame.new(at.x, at.y + 0.6, at.z),
++						vector.create(1.2, 2.4, 1.2),
++						room
++					)
++					S.expect(#hit == 0, "%s: %s stands in %s", when, c.name, hit[1] and hit[1]:GetFullName() or "")
++				end
++			end
++			return #list
++		end
++		local clients
++		for _, mode in string.split(S.opt("modes", "Classic,Campaign"), ",") do
++			for _, map in string.split(S.opt("maps", "Zombieville,Clinton,Crossroads,Backrooms"), ",") do
++				local list = {}
++				for i = 1, S.opt("players", 7) do
++					list[i] = names[i]
++				end
++				clients = S.round({ map = map, mode = mode, players = list })
++				survivors = S.service("SurvivorService")
++				local tag = mode .. " on " .. map
++				S.till(function()
++					for _, c in clients do
++						if not c.root() then
++							return false
++						end
++					end
++					return true
++				end, 40, tag .. ": a body for everybody")
++				S.wait(0.6)
++				look(clients, tag .. ", the start")
++				S.service("DirectorService"):setPaused(true)
++				local late = S.join("Hal")
++				S.till(function()
++					return late.loaded
++				end, 20, "the late one has loaded")
++				late.fire("RequestMode", mode)
++				S.ready(clients, 100)
++				S.till(function()
++					return S.attr(GA.WavePhase) == "Active"
++				end, 90, tag .. ": wave 1")
++				S.wait(2)
++				-- Two die, one drops out; the next break brings them back, all at the place where the others stand.
++				survivors:kill(clients[2].player, nil)
++				survivors:kill(clients[3].player, nil)
++				S.leave(clients[4])
++				clients[4] = S.join(names[4])
++				S.till(function()
++					return clients[4].loaded
++				end, 20, "the one who dropped out is back")
++				clients[4].fire("RequestMode", mode)
++				S.wait(1)
++				local all = table.clone(clients)
++				table.insert(all, late)
++				-- A defibrillator: where the helper kneels.
++				local at = clients[5].root().Position
++				survivors:kill(clients[6].player, nil)
++				clients[1].place(at + vector.create(0, -2.5, 3))
++				S.wait(0.3)
++				survivors:defibrillate(clients[6].player, clients[1].player)
++				S.wait(0.5)
++				if clients[6].root() then
++					look(all, tag .. ", after a defibrillator")
++				end
++				S.till(function()
++					S.service("InfectedService"):despawnAll()
++					S.wait(0.5)
++					return S.attr(GA.WavePhase) == "Breather"
++				end, 300, tag .. ": the break")
++				S.till(function()
++					for _, c in all do
++						if not c.root() or c.state() == "Dead" then
++							return false
++						end
++					end
++					return true
++				end, 20, tag .. ": everybody is back in the break")
++				S.wait(0.2)
++				local count = look(all, tag .. ", the break")
++				S.log("%s: %d looked at", tag, count)
++				for _, c in table.clone(S.G.clients) do
++					S.leave(c)
++				end
++				S.wait(5)
++			end
++		end
++	end,
++}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenarios/att_rounds_tally.luau att/rounds/tree/tests/rig/scenarios/att_rounds_tally.luau
+--- t1base/tests/rig/scenarios/att_rounds_tally.luau	1970-01-01 00:00:00.000000000 +0000
++++ att/rounds/tree/tests/rig/scenarios/att_rounds_tally.luau	2026-12-28 07:34:09.442612643 +0000
+@@ -0,0 +1,40 @@
++--[[
++	att_rounds_tally — the results say how many of the radio's jobs were done. JobService lets go of its round when the
++	round's state changes, and the results are written after that: where a handler runs inside the line that changes an
++	attribute (Workspace.SignalBehavior Immediate) nothing was left to count.
++
++	all also runs it with: signals=deferred
++]]
++-- all also runs it with: signals=deferred
++
++return {
++	seconds = 600,
++	run = function(S)
++		local GA = S.lib("Net/Attributes").Game
++		local clients = S.round({ map = S.opt("map", "Zombieville"), mode = "Classic", players = 2 })
++		S.ready(clients)
++		S.till(function()
++			return S.attr(GA.WavePhase) == "Active"
++		end, 90, "wave 1")
++		local jobs, how, why = S.service("JobService"), nil, nil
++		S.wait(12)
++		for _, id in { "Nest", "Signal", "Power" } do
++			how, why = jobs:test("Job", id)
++			if how == "done" then
++				break
++			end
++		end
++		S.expect(how == "done", "no job could be asked for (%s)", tostring(why))
++		S.wait(2)
++		S.expect(jobs:tally().asked == 1, "%d jobs were asked for", jobs:tally().asked)
++		S.service("RoundService"):endRound("TeamWipe")
++		S.wait(1)
++		local payload = clients[1].last.RoundEnded and clients[1].last.RoundEnded[1]
++		S.expect(
++			payload and type(payload.jobs) == "table" and payload.jobs.asked == 1,
++			"the results know nothing of the job (%s)",
++			tostring(payload and payload.jobs)
++		)
++		S.expect(S.world():FindFirstChild("FL_Jobs") == nil, "what the job put up is still there")
++	end,
++}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenes/att_rounds_words.luau att/rounds/tree/tests/rig/scenes/att_rounds_words.luau
+--- t1base/tests/rig/scenes/att_rounds_words.luau	1970-01-01 00:00:00.000000000 +0000
++++ att/rounds/tree/tests/rig/scenes/att_rounds_words.luau	2026-12-28 07:29:19.666535030 +0000
+@@ -0,0 +1,98 @@
++--[[
++	att_rounds_words — every word that stands on the menu's pages, in a round, in the pause menu and on the results. Two
++	trees can be laid side by side with it: a part that is switched off must have left nothing behind.
++
++	    list=1 prints them, one a line, as "WORD <where>: <text>". With no=<word,word> none of these may be there.
++]]
++
++local seen = {}
++local ban = if CFG.extra.no then string.split(CFG.extra.no, ",") else {}
++local function shown(object): boolean
++	while object and not object:IsA("PlayerGui") do
++		if object:IsA("GuiObject") and not object.Visible then
++			return false
++		elseif object:IsA("LayerCollector") and not object.Enabled then
++			return false
++		end
++		object = object.Parent
++	end
++	return true
++end
++local function read(where: string)
++	for _, screen in playerGui:GetChildren() do
++		for _, each in screen:GetDescendants() do
++			if (each:IsA("TextLabel") or each:IsA("TextButton")) and each.Text ~= "" and shown(each) then
++				local line = where .. ": " .. each.Text
++				if not seen[line] then
++					seen[line] = true
++					if CFG.extra.list then
++						print("WORD " .. line)
++					end
++					for _, word in ban do
++						expect(string.find(each.Text, word, 1, true) == nil, "%s has the word %s (%s)", where, word, each.Text)
++					end
++				end
++			end
++		end
++	end
++end
++
++guns()
++local Menu = menu()
++read("menu")
++for _, page in
++	{
++		{ "Play", nil },
++		{ "Shop", "ShopController" },
++		{ "Inventory", "InventoryController" },
++		{ "Loadouts", "LoadoutController" },
++		{ "Abilities", "AbilityPanelController" },
++		{ "Career", "CareerController" },
++		{ "Ranks", "LeaderboardController" },
++		{ "Settings", "SettingsController" },
++	}
++do
++	local controller = page[2] and Registry.find(page[2])
++	local ok, spot = pcall(function()
++		return Menu:spot(page[1])
++	end)
++	if not ok or not spot or not spot[1] or not controller then
++		continue
++	end
++	controller:open()
++	run(2)
++	read(page[1])
++	expect(controller:isOpen(), "%s opens", page[1])
++	if page[1] == "Settings" or page[1] == "Career" then
++		for _, button in buttons(playerGui:FindFirstChild("FL_" .. page[1])) do
++			if button.object and string.find(button.object.Name, "Tab") then
++				tap(button.object)
++				run(0.6)
++				read(page[1])
++			end
++		end
++	end
++	controller:close()
++	run(1.5)
++end
++round({ wave = 3 })
++run(3)
++read("round")
++local pause = Registry.find("PauseController")
++if pause then
++	pause:open()
++	run(1.5)
++	read("pause")
++	pause:close()
++	run(1)
++end
++hear("RoundEnded", {
++	outcome = "TeamWipe",
++	waveReached = 5,
++	mode = "Classic",
++	duration = 300,
++	players = {},
++	mvp = nil,
++})
++run(4)
++read("results")

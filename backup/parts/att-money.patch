@@ -1,3 +1,19 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/src/server/Economy/EconomyService.lua att/money/tree/src/server/Economy/EconomyService.lua
+--- t1base/src/server/Economy/EconomyService.lua	2026-12-28 07:19:26.000000000 +0000
++++ att/money/tree/src/server/Economy/EconomyService.lua	2026-12-28 07:31:44.893881927 +0000
+@@ -297,6 +297,12 @@
+ 	local waves = Attributes.get(Workspace, GA.WaveIndex, 0)
+ 	waves = if typeof(waves) == "number" then math.max(math.floor(waves), 0) else 0
+ 
++	--[[ Over before its first wave: that pays nothing, as it gives no XP (ProgressionService). What is in the
++	     tally and in `present` is still the round before, whose money would be on this one's card a second time. ]]
++	if waves < 1 and not Rivals.isOn() then
++		return
++	end
++
+ 	--[[
+ 		In Versus the outcome is only half the answer.
+ 
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/src/server/Economy/ProfileService.lua att/money/tree/src/server/Economy/ProfileService.lua
 --- t1base/src/server/Economy/ProfileService.lua	2026-12-28 07:19:26.000000000 +0000
 +++ att/money/tree/src/server/Economy/ProfileService.lua	2026-12-28 07:29:01.732089165 +0000
@@ -40,10 +56,608 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/src/s
  		guns[KEEPSAKES] = copy
  	end
  	return {
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenarios/att_money_exits.luau att/money/tree/tests/rig/scenarios/att_money_exits.luau
+--- t1base/tests/rig/scenarios/att_money_exits.luau	1970-01-01 00:00:00.000000000 +0000
++++ att/money/tree/tests/rig/scenarios/att_money_exits.luau	2026-12-28 07:38:26.494640292 +0000
+@@ -0,0 +1,135 @@
++--[[
++	att_money_exits — the way out at the worst moment: gone in the frame a round is paid, a gift taken, a stamp given or
++	something bought, with a store that takes seconds; the server closing in that same frame; back before the write is
++	through; the store away and back. What a client was told it has is what the next server has, and never both the
++	thing and the price of it.
++]]
++
++local STORE = "FL_Profiles_v1"
++
++return {
++	seconds = 6000,
++	run = function(S)
++		local clock = S.G.core.S
++		local GA = S.lib("Net/Attributes").Game
++		local function begin()
++			S.lib("Config/SeasonConfig").StartsAt = math.floor(clock.epoch + clock.now) - 2 * 86400
++		end
++		begin()
++		local function here(name: string, seconds: number?): any
++			local c = S.join(name)
++			S.till(function()
++				return S.service("ProfileService"):isReady(c.player)
++			end, seconds or 60, name .. " has a profile")
++			return c
++		end
++		local function holds(c: any): any
++			local profiles = S.service("ProfileService")
++			local season = profiles:getSeason(c.player)
++			return {
++				dollars = profiles:getDollars(c.player),
++				xp = profiles:getXp(c.player),
++				scrip = profiles:getScrip(c.player),
++				watts = season.watts,
++				taken = season.taken,
++				bought = season.bought,
++				candle = profiles:hasOnBench(c.player, "Candle"),
++				rounds = profiles:getLifetime(c.player).rounds,
++				stamps = profiles:getSheets(c.player).Clinton ~= nil,
++			}
++		end
++		local function same(what: string, a: any, b: any)
++			for name, value in a do
++				S.expect(b[name] == value, "%s: %s was %s and is %s", what, name, tostring(value), tostring(b[name]))
++			end
++		end
++		local function written(c: any): any
++			return S.E.peek(STORE, "player_" .. c.userId) or {}
++		end
++
++		for _, how in { "leave", "close", "back" } do
++			for _, delay in { 0.1, 6 } do
++				local what = string.format("%s, a store of %.1f s", how, delay)
++				S.log(what)
++				-- A round that is paid, and out in that very frame.
++				S.E.dataDelay = 0.1
++				local name = string.format("P%s%d", how, delay * 10)
++				local mate = here("Mate" .. name)
++				local c = here(name)
++				S.round({ difficulty = "Medium", clients = { c, mate } })
++				S.ready({ c, mate })
++				S.till(function()
++					return S.attr(GA.RoundState) == "InProgress" and (S.attr(GA.WaveIndex) or 0) >= 1
++				end, 300, "wave 1")
++				S.service("StatsService"):credit(c.player, "lights", 1)
++				S.wait(1)
++				S.E.dataDelay = delay
++				S.service("RoundService"):endRound("Victory")
++				local has = holds(c)
++				S.expect(has.rounds == 1 and has.watts > 0 and has.xp > 0, "%s: the round was paid", what)
++				local id = c.userId
++				if how == "close" then
++					S.restart()
++					begin()
++				else
++					S.leave(c)
++					S.wait(if how == "back" then 0.2 else 40)
++				end
++				c = here(name, 120)
++				S.expect(c.userId == id, "somebody else came back")
++				same(what .. ", the round", has, holds(c))
++
++				-- A gift, one that is bought and a stamp.
++				S.E.dataDelay = 0.1
++				S.wait(2)
++				local profiles = S.service("ProfileService")
++				profiles:addWatts(c.player, 100)
++				profiles:addScrip(c.player, 60)
++				S.wait(6)
++				S.E.dataDelay = delay
++				c.fire("TakeGift", 1)
++				S.wait(0.5)
++				c.fire("BuyGift", 2)
++				S.wait(0.1)
++				profiles:stamp(c.player, "Clinton", "Held")
++				has = holds(c)
++				S.expect(has.candle and has.taken == 1 and has.bought == 2 and has.stamps, "%s: it is theirs", what)
++				if how == "close" then
++					S.restart()
++					begin()
++				else
++					S.leave(c)
++					S.wait(if how == "back" then 0.2 else 40)
++				end
++				c = here(name, 120)
++				same(what .. ", the gifts", has, holds(c))
++				S.E.dataDelay = 0.1
++				S.leave(c)
++				if not mate.gone and how ~= "close" then
++					S.leave(mate)
++				end
++				S.wait(12)
++				S.expect(written(c).lock == nil, "%s: the lock is still on it", what)
++				same(what .. ", in the store", { scrip = has.scrip, dollars = has.dollars }, written(c))
++			end
++		end
++
++		-- The store goes away in the frame a round is paid, and is back a minute later.
++		S.allow("502: API Services rejected request")
++		local c = here("Zed")
++		S.round({ map = "Clinton", difficulty = "Medium", clients = { c } })
++		S.ready({ c })
++		S.till(function()
++			return S.attr(GA.RoundState) == "InProgress" and (S.attr(GA.WaveIndex) or 0) >= 1
++		end, 300, "wave 1")
++		S.E.dataDown = true
++		S.service("RoundService"):endRound("TeamWipe")
++		local has = holds(c)
++		S.leave(c)
++		S.wait(55)
++		S.E.dataDown = false
++		S.wait(20)
++		c = here("Zed")
++		same("the store away for a minute", has, holds(c))
++	end,
++}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenarios/att_money_ledger.luau att/money/tree/tests/rig/scenarios/att_money_ledger.luau
+--- t1base/tests/rig/scenarios/att_money_ledger.luau	1970-01-01 00:00:00.000000000 +0000
++++ att/money/tree/tests/rig/scenarios/att_money_ledger.luau	2026-12-28 07:38:58.881492411 +0000
+@@ -0,0 +1,248 @@
++--[[
++	att_money_ledger — an evening of rounds in every mode, with a season on, and one book: what a profile holds after a
++	round, less what it held before, has to be what the cards of that round said. Dollars against RoundPayout, XP and
++	Scrip against ProgressionAwarded (its stamps and SmithLevel's Scrip with it), watts against the season's lines.
++	Rounds that are lost, won, won while dead, joined late, left early, over before a wave, ended twice.
++]]
++
++return {
++	seconds = 9000,
++	run = function(S)
++		local clock = S.G.core.S
++		local GA = S.lib("Net/Attributes").Game
++		local checks = S.use("checks")
++		local Season = S.lib("Config/SeasonConfig")
++		Season.StartsAt = math.floor(clock.epoch) - 2 * 86400
++		local profiles = S.service("ProfileService")
++		local round = S.service("RoundService")
++
++		local cards: { [string]: any } = {}
++		local function listen(c: any)
++			cards[c.name] = { pays = {}, awards = {}, smith = 0 }
++			c.on("RoundPayout", function(payload)
++				table.insert(cards[c.name].pays, payload)
++			end)
++			c.on("ProgressionAwarded", function(payload)
++				if payload.kind == "Round" then
++					table.insert(cards[c.name].awards, payload)
++				end
++			end)
++			c.on("SmithLevel", function(payload)
++				cards[c.name].smith += payload.scrip or 0
++			end)
++		end
++		local function holds(c: any): any
++			return {
++				dollars = profiles:getDollars(c.player),
++				xp = profiles:getXp(c.player),
++				scrip = profiles:getScrip(c.player),
++				watts = profiles:getSeason(c.player).watts,
++			}
++		end
++		local books = {}
++		local function open(clients: any)
++			for _, c in clients do
++				cards[c.name].pays, cards[c.name].awards, cards[c.name].smith = {}, {}, 0
++				books[c.name] = holds(c)
++			end
++		end
++		--[[ `paid`: how many cards of each kind this one should have had. ]]
++		local function close(what: string, c: any, paid: number)
++			local before, after, said = books[c.name], holds(c), cards[c.name]
++			S.expect(#said.pays == paid, "%s: %s had %d payouts, not %d", what, c.name, #said.pays, paid)
++			S.expect(#said.awards == paid, "%s: %s had %d awards, not %d", what, c.name, #said.awards, paid)
++			local dollars, xp, scrip, watts, bonuses = 0, 0, said.smith, 0, {}
++			for _, card in said.pays do
++				dollars += card.total
++			end
++			for _, card in said.awards do
++				xp += card.xp
++				scrip += card.scrip
++				if card.season then
++					scrip += card.season.scrip
++					watts += card.season.watts
++				end
++				for _, bonus in card.bonuses do
++					table.insert(bonuses, bonus.id)
++				end
++			end
++			S.log(
++				"%s, %s: $%d, %d XP, %d Scrip, %d watts (%s)",
++				what,
++				c.name,
++				dollars,
++				xp,
++				scrip,
++				watts,
++				table.concat(bonuses, " ")
++			)
++			for name, value in { dollars = dollars, xp = xp, scrip = scrip, watts = watts } do
++				S.expect(
++					after[name] - before[name] == value,
++					"%s: %s has %d %s more, and the cards said %d",
++					what,
++					c.name,
++					after[name] - before[name],
++					name,
++					value
++				)
++			end
++		end
++		local function wave(index: number)
++			S.till(function()
++				return S.attr(GA.RoundState) == "InProgress" and (S.attr(GA.WaveIndex) or 0) >= index
++			end, 700, "wave " .. index)
++		end
++		local function fight(clients: any): () -> ()
++			local stop = checks.help(clients)
++			for _, c in clients do
++				c.fight({ home = c.root().Position, sway = 1 })
++			end
++			return function()
++				stop()
++				for _, c in clients do
++					if not c.gone then
++						c.rest()
++					end
++				end
++			end
++		end
++		local function finish(outcome: string)
++			round:endRound(outcome)
++			round:endRound(outcome)
++			S.wait(4)
++		end
++
++		local ana, ben, cat = S.join("Ana"), S.join("Ben"), S.join("Cat")
++		for _, c in { ana, ben, cat } do
++			S.till(function()
++				return profiles:isReady(c.player)
++			end, 30, c.name .. " has a profile")
++			listen(c)
++		end
++		S.wait(1)
++
++		-- The first of all, lost.
++		local three = { ana, ben, cat }
++		open(three)
++		S.round({ map = "Clinton", difficulty = "Medium", clients = three })
++		local stop = fight(three)
++		S.ready(three)
++		wave(3)
++		S.wait(20)
++		cat.fire("LeaveMatch")
++		S.wait(1)
++		stop()
++		finish("TeamWipe")
++		close("first, lost", ana, 1)
++		close("first, lost", ben, 1)
++		for name, value in { xp = 0, scrip = cards.Cat.smith, watts = 0 } do
++			S.expect(
++				holds(cat)[name] - books.Cat[name] == value,
++				"Cat walked out and has %s %s",
++				tostring(holds(cat)[name] - books.Cat[name]),
++				name
++			)
++		end
++
++		-- Won on HARD. Ben lies dead at the end of it, Dan has come in its second wave.
++		local dan = S.join("Dan")
++		S.till(function()
++			return profiles:isReady(dan.player)
++		end, 30, "Dan has a profile")
++		listen(dan)
++		open({ ana, ben, cat })
++		S.round({ difficulty = "Hard", clients = { ana, ben, cat } })
++		stop = fight({ ana, ben, cat })
++		S.ready({ ana, ben, cat })
++		wave(2)
++		open({ dan })
++		S.wait(10)
++		stop()
++		S.service("SurvivorService"):kill(ben.player)
++		S.wait(1)
++		S.log("Ben is %s, Dan %s", tostring(ben.get("Player", "State")), tostring(dan.get("Player", "State")))
++		finish("Victory")
++		close("won on HARD", ana, 1)
++		close("won on HARD, dead", ben, 1)
++		close("won on HARD", cat, 1)
++		close("came late", dan, #cards.Dan.pays)
++
++		-- Over before its first wave, right after one that paid.
++		local four = { ana, ben, cat, dan }
++		open(four)
++		S.round({ difficulty = "Medium", clients = four })
++		S.till(function()
++			return S.attr(GA.RoundState) == "Starting" and S.service("SurvivorService"):isAlive(ana.player)
++		end, 60, "it is got ready for")
++		-- Somebody new comes while it is.
++		local eve = S.join("Eve")
++		S.till(function()
++			return profiles:isReady(eve.player)
++		end, 20, "Eve has a profile")
++		listen(eve)
++		S.wait(1)
++		S.log("%s, wave %d", tostring(S.attr(GA.RoundState)), S.attr(GA.WaveIndex) or 0)
++		finish("TeamWipe")
++		S.expect(
++			profiles:getLifetime(eve.player).rounds == 0 and #cards.Eve.pays == 0,
++			"Eve's first match is used up by a round without a wave, and was not paid"
++		)
++		S.leave(eve)
++		for _, c in four do
++			close("no wave", c, 0)
++		end
++
++		-- A new day, EVERY MAN: two go out, one of them walks off early.
++		clock.epoch += 86400
++		open(four)
++		S.round({ mode = "EveryMan", clients = four })
++		stop = fight({ ana, ben })
++		S.till(function()
++			return S.attr(GA.RoundState) == "InProgress"
++		end, 200, "EVERY MAN is on")
++		S.wait(200)
++		stop()
++		S.log("wave %d", S.attr(GA.WaveIndex) or 0)
++		finish("Victory")
++		for _, c in four do
++			close("EVERY MAN", c, 1)
++		end
++
++		-- And a match with two halves.
++		clock.epoch += 86400
++		open(four)
++		S.round({ mode = "Versus", clients = four })
++		local versus = S.service("VersusService")
++		for half = 1, 2 do
++			S.till(function()
++				return round:isRunning() and versus:getHalf() == half
++			end, 120, "half " .. half)
++			S.ready(four)
++			S.till(function()
++				return round:getWaveIndex() >= 1 and S.attr(GA.RoundState) == "InProgress"
++			end, 200, "the first wave of half " .. half)
++			S.wait(100)
++			finish("TeamWipe")
++		end
++		for _, c in four do
++			close("VERSUS", c, 2)
++		end
++
++		-- What they all have is what is written.
++		for _, c in four do
++			local has = holds(c)
++			S.leave(c)
++			S.wait(3)
++			local record = S.E.peek("FL_Profiles_v1", "player_" .. c.userId)
++			S.expect(
++				record.dollars == has.dollars
++					and record.xp == has.xp
++					and record.scrip == has.scrip
++					and record.season.watts == has.watts,
++				"%s: the store has something else",
++				c.name
++			)
++		end
++	end,
++}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenarios/att_money_remotes.luau att/money/tree/tests/rig/scenarios/att_money_remotes.luau
+--- t1base/tests/rig/scenarios/att_money_remotes.luau	1970-01-01 00:00:00.000000000 +0000
++++ att/money/tree/tests/rig/scenarios/att_money_remotes.luau	2026-12-28 07:36:21.631469246 +0000
+@@ -0,0 +1,203 @@
++--[[
++	att_money_remotes — what a client can send to THE LONG NIGHT, the feedback and everything held or voted that is new,
++	with a season on, which bad_input has not: nonsense, floods, unknown lamps, before the profile is there, by a
++	stranger to the owner's page. Nothing throws, nobody has more than before, nobody is answered with what others
++	wrote, and what lies in the store of feedback can be read and says nobody's name.
++]]
++
++local STORE = "FL_Feedback_v1"
++
++return {
++	seconds = 3000,
++	run = function(S)
++		local clock = S.G.core.S
++		local GA = S.lib("Net/Attributes").Game
++		local Season = S.lib("Config/SeasonConfig")
++		Season.StartsAt = math.floor(clock.epoch) - 2 * 86400
++		local profiles = S.service("ProfileService")
++		local nan, inf = 0 / 0, math.huge
++		local deep: any = {}
++		for _ = 1, 60 do
++			deep = { face = deep }
++		end
++		local many = {}
++		for index = 1, 10000 do
++			many[index] = index
++		end
++		local function worth(c: any): any
++			local season = profiles:getSeason(c.player)
++			return {
++				dollars = profiles:getDollars(c.player),
++				scrip = profiles:getScrip(c.player),
++				xp = profiles:getXp(c.player),
++				watts = season.watts,
++				taken = season.taken,
++				bought = season.bought,
++			}
++		end
++		local function same(what: string, a: any, b: any)
++			for name, value in a do
++				S.expect(b[name] == value, "%s: %s was %s and is %s", what, name, tostring(value), tostring(b[name]))
++			end
++		end
++
++		-- Before the profile is there: the store takes eight seconds.
++		S.E.dataDelay = 8
++		local bad = S.join("Mallory")
++		for _ = 1, 100 do
++			for lamp = 1, 4 do
++				bad.fire("TakeGift", lamp)
++				bad.fire("BuyGift", lamp)
++			end
++			bad.fire("SendFeedback", { face = 1, text = "before anything", from = "Menu" })
++			bad.fire("AskFeedback", 0)
++			S.wait(0.02)
++		end
++		S.expect(not profiles:isReady(bad.player), "the profile was too quick for this")
++		S.till(function()
++			return profiles:isReady(bad.player)
++		end, 60, "the profile")
++		S.E.dataDelay = 0.08
++		local good = S.join("Good")
++		S.till(function()
++			return profiles:isReady(good.player)
++		end, 60, "the other profile")
++		S.wait(2)
++		local start = worth(bad)
++		S.expect(start.taken == 0 and start.bought == 0 and start.watts == 0, "something was given before")
++
++		local VALUES = {
++			{ n = 0 },
++			{ nan },
++			{ inf },
++			{ -inf },
++			{ 0 },
++			{ -1 },
++			{ 1.5 },
++			{ 31 },
++			{ 2 ^ 53 },
++			{ -2 ^ 31 },
++			{ "1" },
++			{ true },
++			{ string.rep("A", 200000) },
++			{ "\255\254" },
++			{ {} },
++			{ many },
++			{ deep },
++			{ { lamp = 1 } },
++			{ good.player },
++			{ good.player, 1 },
++			{ S.world() },
++			{ vector.create(nan, nan, nan) },
++			{ { face = nan, text = nan, from = nan, phone = nan } },
++			{ { face = inf, text = many, from = deep, phone = {} } },
++			{ { face = 1, text = string.rep("\240\159\146\128", 50000), from = "Menu" } },
++			{ { face = 2, text = "\255\254\0", from = "Round" } },
++			{ { face = "1", text = { "x" }, from = good.player } },
++			{ { face = -1, text = "%s%n%d<b>", from = "Menu", userId = good.userId, player = good.player } },
++		}
++		local function pour(what: string, names: { string })
++			for _, values in VALUES do
++				for _, name in names do
++					bad.fire(name, table.unpack(values, 1, values.n or #values))
++				end
++				S.wait(1.1)
++			end
++			S.log("%s: poured", what)
++		end
++		local STREET = { "TakeGift", "BuyGift", "SendFeedback", "AskFeedback" }
++		pour("menu", STREET)
++		same("in the menu", start, worth(bad))
++		same("somebody else", { taken = 0, bought = 0, watts = 0 }, worth(good))
++		S.expect((bad.count.FeedbackPage or 0) == 0, "a stranger has the owner's page")
++
++		-- A lamp that is lit, two that are not, and one bought below its lamp, or with too little.
++		profiles:addWatts(bad.player, 20)
++		start = worth(bad)
++		for lamp = 3, 30 do
++			bad.fire("TakeGift", lamp)
++			bad.fire("BuyGift", lamp)
++			S.wait(0.35)
++			bad.fire("BuyGift", lamp)
++			S.wait(0.35)
++		end
++		same("dark lamps", start, worth(bad))
++		if start.scrip < 40 then
++			bad.fire("BuyGift", 2)
++			S.wait(0.5)
++			same("bought with too little", start, worth(bad))
++		end
++		profiles:addScrip(bad.player, 100)
++		start = worth(bad)
++		local answers = bad.count.GiftTaken or 0
++		for _ = 1, 100 do
++			bad.fire("BuyGift", 2)
++			bad.fire("TakeGift", 2)
++			S.wait(0.01)
++		end
++		S.wait(2)
++		bad.fire("TakeGift", 2)
++		S.wait(1)
++		local now = worth(bad)
++		S.expect(start.scrip - now.scrip == 40, "bought for %d", start.scrip - now.scrip)
++		S.expect(now.bought == 2 and now.taken == 2, "%d and %d", now.bought, now.taken)
++		S.expect((bad.count.GiftTaken or 0) - answers <= 20, "%d answers", bad.count.GiftTaken - answers)
++
++		-- In a round, with everything there is to hold and to vote for as well.
++		S.round({ map = "Clinton", difficulty = "Medium", clients = { bad, good } })
++		S.ready({ bad, good })
++		S.till(function()
++			return S.attr(GA.RoundState) == "InProgress"
++		end, 200, "the round is on")
++		local before = worth(bad)
++		local names = table.clone(STREET)
++		for _, name in { "BeginInteract", "CastDifficultyVote", "BuyLook", "WearLook", "CastMapVote" } do
++			table.insert(names, name)
++		end
++		pour("round", names)
++		-- Everything that can be worked at, from where they stand, a hundred times in a second.
++		local Tags = S.lib("Net/Attributes")
++		local collection = S.G.services.CollectionService
++		local worked = 0
++		for _, tag in { Tags.BoardStackTag, Tags.BoardsTag, Tags.JobStationTag, Tags.JobGoalTag } do
++			for _, thing in collection:GetTagged(tag) do
++				worked += 1
++				for _ = 1, 20 do
++					bad.fire("BeginInteract", thing)
++				end
++				S.wait(0.1)
++				bad.fire("CancelInteract")
++			end
++		end
++		bad.fire("BeginInteract", good.player.Character)
++		S.wait(5)
++		S.log("%d things to work at", worked)
++		local after = worth(bad)
++		S.expect(after.scrip == before.scrip and after.xp == before.xp, "Scrip or XP for nothing")
++		S.expect(after.watts == before.watts and after.taken == before.taken, "watts for nothing")
++		S.expect(S.service("RoundService"):isRunning(), "the round is over")
++		S.service("RoundService"):endRound("TeamWipe")
++
++		-- What came of all that in the store of the feedback.
++		S.wait(130)
++		local kept = 0
++		for shard = 0, 7 do
++			for back = 0, 1 do
++				local day = math.floor(clock.epoch + clock.now) // 86400 - back
++				local page = S.E.peek(STORE, string.format("day_%d_%d", day, shard))
++				if page then
++					local text = S.G.services.HttpService:JSONEncode(page)
++					kept += #page.notes
++					S.expect(#text < 40000, "a day is %d bytes", #text)
++					for _, word in { "Mallory", "Good", tostring(bad.userId), tostring(good.userId) } do
++						S.expect(not string.find(text, word, 1, true), "%s is in the store", word)
++					end
++					for _, note in page.notes do
++						S.expect(utf8.len(note.t) ~= nil and #note.t <= 1280, "a note that cannot be read")
++					end
++				end
++			end
++		end
++		S.expect(kept <= S.lib("Config/FeedbackConfig").TextsADay, "%d notes by one in a day", kept)
++	end,
++}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/worlds/att_money_worlds.luau att/money/tree/tests/rig/worlds/att_money_worlds.luau
 --- t1base/tests/rig/worlds/att_money_worlds.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/money/tree/tests/rig/worlds/att_money_worlds.luau	2026-12-28 07:28:48.959571162 +0000
-@@ -0,0 +1,275 @@
++++ att/money/tree/tests/rig/worlds/att_money_worlds.luau	2026-12-28 07:35:39.738450306 +0000
+@@ -0,0 +1,278 @@
 +--[[
 +	att_money_worlds — tries to lose, to double and to get for nothing what a profile holds: counters that an older
 +	build does not know, a store that fails at every single call of an evening (and one that fails after it has
@@ -186,6 +800,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +	p:stamp(player, "Clinton", "Out")
 +	S.task.spawn(p.flush, p, player)
 +	w.ask(player, "BuyGift", 4)
++	S.step()
 +	local season = p:getSeason(player)
 +	local told = {
 +		scrip = p:getScrip(player),
@@ -243,13 +858,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +	local w = street()
 +	local player = come(w, 300)
 +	local p = w.profiles
-+	local names = 0
 +	p:addDollars(player, 9e9)
 +	p:addScrip(player, 9e9)
 +	p:addXp(player, 9e9)
 +	p:addWatts(player, 9000, 20700)
 +	for id in w.config("WeaponConfig").all() do
-+		p:grant(player, id)
++		if w.config("EconomyConfig").get(id) then
++			p:grant(player, id)
++		end
 +		p:grantWeapon(player, id)
 +		p:recordWeapons(player, { [id] = 9e12 })
 +	end
@@ -267,7 +883,6 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +			parts[part.slot or "x"] = id
 +		end
 +		p:setBuild(player, weaponId, { parts = parts, paint = next(Smith.Paints), charm = next(Smith.Charms) })
-+		names += 1
 +	end
 +	for lamp = 1, 30 do
 +		p:takeGift(player, lamp)
@@ -275,7 +890,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +	end
 +	local Look = w.config("LookConfig")
 +	for _, look in Look.List do
-+		p:get(player).looks.owned[look.id] = true
++		if not look.earn then
++			p:get(player).looks.owned[look.id] = true
++		end
 +		p:wearLook(player, look.kind, look.id)
 +	end
 +	for _, badge in w.config("BadgeConfig").List do
@@ -309,7 +926,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +	p:addTold(player)
 +	go(w, player)
 +	local size = #(data["FL_Profiles_v1/player_300"] or "")
-+	print(string.format("  %d bytes, %d guns with a name; the second key %d", size, names, #(data["FL_Profiles_v1/smith_300"] or "")))
++	print(string.format("  %d bytes, and the second key %d", size, #(data["FL_Profiles_v1/smith_300"] or "")))
 +	check("far from the four million a key takes", size > 5000 and size < 200000, size)
 +	local before = lasting(profileOf(300))
 +	player = come(w, 300)

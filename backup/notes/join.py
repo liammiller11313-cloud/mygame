@@ -3,6 +3,7 @@ remembers every clash that was solved by hand (rerere).
   join.py init                 the bases: base <- base2 <- ground2 <- ground3
   join.py part <name>...       a fresh commit of a builder's tree on its own base (or of joined/tree with the name "joined")
   join.py part @<name>         the same for one who attacked it: a80/att/<name>/tree, on the base its file "base" names (t1); its branch is at-<name>
+  join.py part attack-server   (or attack-screens) the first half's attackers, on the last state of "joined"
   join.py start                a new line called "all" from ground3
   join.py merge <name>         merge that part into "all"; says what clashes (markers are in work/)
   join.py done <name>          after the clashes were solved in work/: commit
@@ -29,6 +30,11 @@ def commit(name, src, parent=None):
     c = git('commit-tree', t, *(['-p', parent] if parent else []), '-m', name).stdout.strip()
     git('branch', '-f', 'p/' + name, c) if git('symbolic-ref', '--short', 'HEAD', check=False).stdout.strip() != 'p/' + name else None
     print(name, c[:9], git('diff', '--shortstat', parent, c).stdout.strip() if parent else ''); return c
+def onto(name, base):
+    """A part that is in "all" already: its next state goes on top of its last one, so that only the difference comes in."""
+    b = 'p/' + name
+    if git('rev-parse', '-q', '--verify', b, check=False).returncode == 0 and git('rev-parse', '-q', '--verify', 'all', check=False).returncode == 0 and git('merge-base', '--is-ancestor', b, 'all', check=False).returncode == 0: return b
+    return base
 step = sys.argv[1]
 if step == 'init':
     os.makedirs(W, exist_ok=True)
@@ -37,9 +43,10 @@ if step == 'init':
     b = commit('base', N + '/base'); q = commit('base2', N + '/base2', b); g = commit('ground2', N + '/ground2', q); commit('ground3', N + '/ground3', g)
 elif step == 'part':
     for name in sys.argv[2:]:
-        if name == 'joined': commit(name, N + '/joined/tree', 'p/base2'); continue
+        if name == 'joined': commit(name, N + '/joined/tree', onto(name, 'p/base2')); continue
+        if name.startswith('attack-'): commit(name, f'{N}/{name}/tree', onto(name, 'p/joined')); continue
         d = f'{N}/att/{name[1:]}' if name[0] == '@' else f'{N}/two/{name}'; b = open(d + '/base').read().strip() if os.path.isfile(d + '/base') else 't1' if name[0] == '@' else 'ground2'; name = name.replace('@', 'at-')
-        commit(name, d + '/tree', 'p/' + b)
+        commit(name, d + '/tree', onto(name, 'p/' + b))
 elif step == 'start':
     git('checkout', '-q', '-f', '-B', 'all', 'p/ground3'); print('all starts at ground3')
 elif step == 'merge':

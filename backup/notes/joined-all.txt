@@ -1,3 +1,7 @@
+4795787 joined
+dc7014c tests: one format, and the run is counted without the radio
+48b5e5b paints
+46c55b3 street
 3389444 small things after the join
 4a67f15 killer
 0e033ce buttons

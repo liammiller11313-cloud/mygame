@@ -579,7 +579,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/docs/GU
  | tape | what happens |
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/docs/INVENTORY.md joined/tree/docs/INVENTORY.md
 --- base/docs/INVENTORY.md	1970-01-01 00:00:00.000000000 +0000
-+++ joined/tree/docs/INVENTORY.md	2026-12-28 07:05:37.211573821 +0000
++++ joined/tree/docs/INVENTORY.md	2026-12-28 07:32:40.301452737 +0000
 @@ -0,0 +1,60 @@
 +# INVENTORY
 +
@@ -640,7 +640,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/docs/IN
 +
 +Scenes, in `tests/rig/scenes`: `inventory_fit` (sizes, places and type of everything, on nine devices), `inventory_act`
 +(what each press does), `inventory_arrive` (what is new and what is not), `inventory_more`, `inventory_off` and
-+`inventory_pics`.
++`inventory_pics`. `joined_evening` has a whole evening with it in, from the map vote to the new card in WHO IS HERE.
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/docs/PLAYTEST_ALPHA_80A.md joined/tree/docs/PLAYTEST_ALPHA_80A.md
 --- base/docs/PLAYTEST_ALPHA_80A.md	1970-01-01 00:00:00.000000000 +0000
 +++ joined/tree/docs/PLAYTEST_ALPHA_80A.md	2026-12-28 07:06:02.278450366 +0000

@@ -42,3 +42,14 @@ Under "You build nothing else: the junction box, the fuse and its case, the cans
 4. One entry in THINGS of `Round/Campaign/TowerPuzzleMeshes.lua`: piece, the name its part has in the game, `glow` for what shines.
    What the thing's function in TowerPuzzleModels or TowerPuzzleThings answers has to be there under the same name.
 5. Do not call the file Puzzle-2 before Puzzle-1 has been given to the owner.
+
+## For whoever joins this
+
+- `puzzle_meshes.luau` (beside this file) is a scenario for `tests/rig/server.py`: `import=good` (the default), `none`, `short`. It
+  reads the pieces out of the tree's `ImportedPuzzlePieces.lua`. It can go into `tests/rig/scenarios/` as it is.
+- The tag hangs on a real ring now: its middle lies 0.17 studs farther from the bow than the block's did. Nothing in the game
+  asks for its place; the light on it moves along.
+- `models/source/puzzle/before_after.py <folder>` makes the pictures out of the packed file and the rows CAN and KEY.
+- In `models/source/puzzle/*/final/` the .glb and the pictures are not for the repository (`.gitignore`), `pieces.json` is.
+  `pack_puzzle.py` needs the .glb there, so bring those folders along until the last group is packed.
+- The file is 5.3 MB with these two groups; 12 MB is the limit the pack holds it to.
