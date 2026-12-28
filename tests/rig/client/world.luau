@@ -401,8 +401,12 @@ return function(E)
 		},
 	})
 
+	-- (Nobody sees a particle here, but how many were asked for all at once can be counted.)
+	E.emitted = 0
 	A.define("ParticleEmitter", {
-		Emit = function() end,
+		Emit = function(_, count: number?)
+			E.emitted += count or 16
+		end,
 		Clear = function() end,
 	})
 	A.define("Trail", {

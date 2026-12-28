@@ -742,12 +742,12 @@ return function(core: any, W: any)
 		local b = a.root
 		local velocity: vector = a.velocity
 		local pushed = a.movers and movers(a, dt)
-		if pushed then
-			velocity = a.velocity
-		end
+		-- (A force has changed how fast it is, and a frame's way is from what it was before that to what it is after.)
+		local was = if pushed then a.velocity else velocity
+		velocity = a.velocity
 		velocity = create(velocity.X, max(velocity.Y - F.gravity * dt, -FALL_LIMIT), velocity.Z)
 		local at: vector = b.p
-		local step: vector = (velocity + a.velocity) * 0.5 * dt
+		local step: vector = (velocity + was) * 0.5 * dt
 		if not b.collide then
 			-- Nothing holds it: does any other part of it stand on something?
 			for _, other in a.parts do

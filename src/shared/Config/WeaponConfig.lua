@@ -289,6 +289,27 @@ export type ProjectileProfile = {
 	wally: boolean?,
 }
 
+--[[
+	A flame that stays where it lands.
+
+	The LAMPLIGHTER tosses them one at a time, and each keeps burning: on the wall, the floor or the
+	prop it met, or on the limb of whoever it met. The flare gun's flare is the same thing, brighter.
+	Server/Combat/FlameService owns them from the moment they leave the gun, `projectile` says how one
+	flies, and one without a `projectile` (the flare) begins to burn where the shot ended.
+]]
+export type FlameProfile = {
+	kind: string, -- "lamp" or "flare": which fire the client puts on it
+	weight: number?, -- of a part's own weight, while it flies: below 1 the arc is gentler
+	burns: number, -- seconds, from where it lands. On a body it is as long as the body's own fire
+	--[[ How near a zombie has to come to catch fire, in studs, and how many may before the flame is
+	     used up. Neither: it lights the place and nobody. ]]
+	reach: number?,
+	catches: number?,
+	-- How long a zombie burns that it has set alight, in seconds. Not said: until it falls, as from a molotov.
+	lights: number?,
+	most: number, -- burning at once, of one player's. The oldest goes out for a new one
+}
+
 export type WeaponDefinition = {
 	id: string,
 	displayName: string,
@@ -387,6 +408,9 @@ export type WeaponDefinition = {
 	     arithmetic above assumes. ]]
 	blastRadius: number?,
 	blastDamage: number?,
+	--[[ What its blast takes from a rival in the middle, in EVERY MAN FOR THEMSELVES, where it is not
+	     what every other blast takes there (EveryManConfig.Blast). ]]
+	rivalBlast: number?,
 
 	--[[ Whether the Director may put this on the floor. nil means yes, which is
 	     every weapon but one — the default has to be "placeable" or adding a gun
@@ -445,6 +469,11 @@ export type WeaponDefinition = {
 	     every other one in the game including the other two launchers. See
 	     ProjectileProfile above, and ProjectileService:launch for the flight. ]]
 	projectile: ProjectileProfile?,
+	-- What a shot of it leaves burning. See FlameProfile above.
+	flame: FlameProfile?,
+	--[[ How many looks its blast has, one after another: it goes off as a firework, and the client
+	     draws that instead of the ordinary flash (the FireworkBurst remote). ]]
+	firework: number?,
 	--[[ Whether landing a shot sets the target on fire, through the same
 	     InfectedService:ignite the molotov and the Incendiary requisition use.
 	     Nil on every gun: bullets do not light people, and a flag that defaulted
@@ -985,6 +1014,14 @@ WeaponConfig.Definitions = {
 
 		-- The whole weapon, in one field. See DamageService.
 		ignites = true,
+
+		--[[ And what is left of the shot goes on burning where it landed, and lights the place. It lights
+		     nobody who walks by: what sets a zombie on fire is being hit with it. ]]
+		flame = {
+			kind = "flare",
+			burns = 8,
+			most = 3,
+		},
 	},
 
 	--[[ Two magazines' worth without a reload, and it is the reason the pair
@@ -4679,6 +4716,179 @@ WeaponConfig.Definitions = {
 		gibPower = 1.0,
 		dismemberPower = 1.0,
 		knockback = 70,
+	},
+
+	-- ── ONE GAME PASS EACH ──────────────────────────────────────────────────
+	--[[
+		The two below are sold for Robux and for nothing else, and a player who has neither of them has
+		missed nothing in a fight. That is the promise, and it is measured: docs/WEAPON_BALANCE.md has both
+		beside every gun that costs in-game money. Both stand between the middle and the upper third of
+		those, the Fourth of July behind the RPG-7 it shares a slot with. Neither is the best at anything. What one pays for is how they look and how they shoot.
+
+		Neither is in the game until its file is (Util/NewGuns), and then neither is its pass.
+	]]
+
+	--[[ The old lamplighter's pole, cut down to a gun. Every shot tosses one small flame. On a zombie it
+	     burns three seconds (`lights`), which is a plain Common and nobody bigger, and on a wall it waits
+	     eight for the next one: a doorway with three flames round it is shut for a while. `lights` is what
+	     keeps it in its place: at first a flame burned until the zombie fell, armor or not, and no gun one
+	     can earn brought down as many in a minute. Against one body it is slow, because fire is; a
+	     Tank or a Witch does not catch fire from it at all (RequisitionConfig.IncendiarySkipsBosses,
+	     the same as with the flare gun). ]]
+	[Enums.Weapon.Lamplighter] = {
+		id = Enums.Weapon.Lamplighter,
+		displayName = "Lamplighter",
+		modelName = "Lamplighter",
+		slot = Enums.Slot.Primary,
+		class = "Launcher",
+		fireMode = "Auto",
+		passOnly = true,
+		placeable = false,
+
+		-- What the flame does as it hits. The rest is the fire's (InfectedConfig.burnDamagePerSecond).
+		damage = 14,
+		rpm = 150,
+		pellets = 1,
+		magSize = 12,
+		reserveMax = 72,
+		penetration = 0,
+		penetrationFalloff = 1,
+
+		projectile = {
+			speed = 110,
+			lifetime = 6,
+			size = Vector3.new(0.3, 0.3, 0.3),
+			color = Color3.fromRGB(255, 170, 84),
+			gravity = true,
+			spin = 0,
+		},
+		flame = {
+			kind = "lamp",
+			weight = 0.5,
+			burns = 8,
+			reach = 2.5,
+			catches = 3,
+			lights = 3,
+			most = 14,
+		},
+		ignites = true,
+
+		falloffStart = 300,
+		falloffEnd = 600,
+		falloffMin = 1,
+		maxRange = 400,
+
+		spreadHip = 1.6,
+		spreadAim = 0.3,
+		spreadMoving = 0.8,
+		spreadMax = 3,
+		bloomPerShot = 0.15,
+		bloomRecovery = 6,
+
+		recoilVertical = 0.5,
+		recoilHorizontal = 0.15,
+		recoilRecovery = 9,
+		kickback = 0.12,
+
+		reloadTime = 2.6,
+		reloadPerShell = 0,
+		drawTime = 0.6,
+		aimTime = 0.26,
+
+		walkSpeedScale = 0.95,
+		aimWalkSpeedScale = 0.66,
+		aimFov = 60,
+		-- A puff of gas. Half of what a pistol is to the horde, by itself and not from a suppressor.
+		quiet = 0.5,
+
+		shakeMagnitude = 0.3,
+		shakeRoughness = 7,
+		tracerWidth = 0,
+		tracerColor = Color3.fromRGB(255, 170, 84),
+		muzzleFlashSize = 0.55,
+		shellEject = false,
+
+		gibPower = 0,
+		dismemberPower = 0,
+		knockback = 6,
+	},
+
+	--[[ A firework, made on a porch and fired from the hip. The rocket is slower than the launchers' and its
+	     blast not half of theirs, over a third of the width: it clears a doorway and no street, and a Tank
+	     gets a scratch. Shot at the sky it goes off by itself. Its burst is another one every time
+	     (`firework`), and reaches farther to the eye than it hurts.
+	     A wide blast is what carries off a horde that walks: with fifteen studs and fourteen rockets it
+	     brought down twice as many in a minute as the best gun one can earn (docs/WEAPON_BALANCE.md). ]]
+	[Enums.Weapon.FourthOfJuly] = {
+		id = Enums.Weapon.FourthOfJuly,
+		displayName = "Fourth of July",
+		modelName = "Fourth of July",
+		slot = Enums.Slot.Secondary,
+		class = "Launcher",
+		fireMode = "Semi",
+		passOnly = true,
+		placeable = false,
+
+		-- As with every round that flies, the blast is all of it. See ProjectileProfile.
+		damage = 0,
+		blastRadius = 9,
+		blastDamage = 180,
+		rivalBlast = 70,
+
+		projectile = {
+			speed = 150,
+			-- Two hundred studs, and then it bursts where it is.
+			lifetime = 1.3,
+			size = Vector3.new(0.4, 0.4, 1.6),
+			color = Color3.fromRGB(196, 40, 34),
+			gravity = false,
+			spin = 0,
+		},
+		firework = 5,
+
+		rpm = 40,
+		pellets = 1,
+		magSize = 1,
+		reserveMax = 7,
+		penetration = 1,
+		penetrationFalloff = 1,
+
+		falloffStart = 400,
+		falloffEnd = 400,
+		falloffMin = 1,
+		maxRange = 400,
+
+		spreadHip = 1.6,
+		spreadAim = 0.3,
+		spreadMoving = 1.4,
+		spreadMax = 3,
+		bloomPerShot = 0,
+		bloomRecovery = 6,
+
+		recoilVertical = 3.2,
+		recoilHorizontal = 0.8,
+		recoilRecovery = 6,
+		kickback = 0.55,
+
+		reloadTime = 1.9,
+		reloadPerShell = 0,
+		drawTime = 0.6,
+		aimTime = 0.3,
+
+		walkSpeedScale = 0.96,
+		aimWalkSpeedScale = 0.66,
+		aimFov = 62,
+
+		shakeMagnitude = 1.6,
+		shakeRoughness = 10,
+		tracerWidth = 0,
+		tracerColor = Color3.fromRGB(255, 120, 80),
+		muzzleFlashSize = 1.5,
+		shellEject = false,
+
+		gibPower = 0,
+		dismemberPower = 0,
+		knockback = 40,
 	},
 } :: { [string]: WeaponDefinition }
 

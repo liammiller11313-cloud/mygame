@@ -263,6 +263,13 @@ return {
 
 		-- ── the five new guns, which have everything in one file ──
 		local NewGuns = S.lib("Util/NewGuns")
+		-- Those that can be painted: the two out of a game pass cannot.
+		local FIVE = {}
+		for _, id in NewGuns.Ids do
+			if S.lib("Config/GunsmithConfig").Guns[id] then
+				table.insert(FIVE, id)
+			end
+		end
 		local EVERY = { "Gilt" }
 		for _, list in { OLD, NEW } do
 			for _, pattern in list do
@@ -287,7 +294,7 @@ return {
 		fresh()
 		file("Paint-1", OLD)
 		file("Paint-3", NEW)
-		file("Paint-4", EVERY, { guns = NewGuns.Ids })
+		file("Paint-4", EVERY, { guns = FIVE })
 		ours, said = lines()
 		S.expect(
 			string.find(said, `{#guns * #OLD} coats for {count} guns. `, 1, true) ~= nil,
@@ -309,7 +316,7 @@ return {
 		all("Paint-4", function(paint)
 			return paint.pattern
 		end)
-		for _, id in NewGuns.Ids do
+		for _, id in FIVE do
 			S.expect(
 				worn(id, "Tiger")[1] == "Tiger" and worn(id, "Bone")[1] == "Solid",
 				"%s: the old paints too",
@@ -343,7 +350,7 @@ return {
 			string.find(line, "MAC10, P90, DesertEagle, LeverAction, Crossbow", 1, true) ~= nil,
 			"and the guns"
 		)
-		for _, id in NewGuns.Ids do
+		for _, id in FIVE do
 			S.expect(worn(id, "Tiger")[1] == "flat", "%s: one plain color", id)
 		end
 
@@ -351,7 +358,7 @@ return {
 		fresh()
 		file("Paint-1", OLD)
 		file("Paint-3", NEW)
-		file("Paint-4", EVERY, { guns = NewGuns.Ids, gray = true })
+		file("Paint-4", EVERY, { guns = FIVE, gray = true })
 		first()
 		S.expect(
 			not string.find(said, "without their textures", 1, true),

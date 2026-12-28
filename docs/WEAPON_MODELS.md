@@ -167,6 +167,7 @@ Same folder, same rules.
 | Secondary | RPG-7 | `RPG-7` · `RPG7` | `RPG` |
 | Secondary | RPG-7 Walrus Spec | `RPG-7 Walrus Spec` · `RPG7WalrusSpec` | |
 | Secondary | Flare Gun | `Flare Gun` · `FlareGun` | `Flare Pistol` |
+| Secondary | Fourth of July | only out of `Guns-7.glb`: [the two game passes](#the-two-game-passes) | |
 | Primary | Shotgun | `Shotgun` | |
 | Primary | Tactical Shotty | `Tactical Shotty` · `TacticalShotty` | `Tactical Shotgun` |
 | Primary | M1014 | `M1014` | `XM1014` · `Benelli M4` |
@@ -198,6 +199,7 @@ Same folder, same rules.
 | Primary | Flamethrower | `Flamethrower` | `Flame Gun` |
 | Primary | Tesla Rifle | `Tesla Rifle` · `TeslaRifle` | |
 | Primary | FlintLock | `FlintLock` | `Flintlock Pistol` |
+| Primary | Lamplighter | only out of `Guns-7.glb`: [the two game passes](#the-two-game-passes) | |
 
 The four Classic Tools are the only ones that have to be a `Tool`, and have to be in
 `ReplicatedStorage`: `ClassicSword`, `ClassicPaintballGun`, `ClassicSlingshot` and
@@ -506,6 +508,7 @@ Studio is what uploads one, so each file takes these steps once:
 | `Guns-4.glb` | the Glock-18, the Dual Pistols, the .357 Magnum, the Flare Gun, the AK-12, the PPSh-41, the M24 and the M1A EBR |
 | `Guns-5.glb` | the RPG-7, the M1014, the Tactical Shotty, the M16A4, the Mk 18, the HK416A5, the HK417, the MK11 and the Scoped Mk-18 |
 | `Guns-6.glb` | the MAC-10, the P90, the Desert Eagle, the Lever-Action and the Crossbow |
+| `Guns-7.glb` | the Lamplighter and the Fourth of July, which are game passes |
 
 1. In Studio, with the place open: **Import 3D** (on the Home tab, or under File), and
    pick the file out of the project's folder (`~/Documents/mygame/models`).
@@ -528,6 +531,33 @@ which is the one place that knows which of the five are in; `WeaponConfig`, `Eco
 everything else asks those. A gun with a mesh missing, or without its textures, counts as not there, and the Output says why.
 Take the file out again and nobody loses anything: whoever bought one carries what a new player has in that slot, and has the
 gun back in the same loadout, with its kills, its level and its name, when the file is back.
+
+<a id="the-two-game-passes"></a>
+**The two in `Guns-7.glb` are the same, and are game passes besides.** The LAMPLIGHTER (pass 2133763900) is a primary, the
+FOURTH OF JULY (pass 2134233526) a sidearm. Four things have to be true before anybody sees one of them:
+
+1. The file is in the place, as above. Without it there is no such gun and no such pass, for the owner of the game too.
+2. Roblox has said that the pass is for sale. The game asks when somebody comes in, and every two minutes until it has an answer.
+   Off sale, or not answered, nothing is said of it at all. The price on the tag is the one Roblox gives; there is no number of
+   the game's own to keep in step.
+3. Or it is yours already. Whoever has the pass keeps the gun when it goes off sale, and the owner of the game has both
+   without buying.
+4. It is in a loadout. Bought in the menu or in the middle of a round, it is in INVENTORY at once, and CARRY THIS under it in
+   the shop's PASSES puts it into the loadout. It is never on a floor, in a crate, a prize, a tip, a request or a random pick, has no
+   price in Dollars, and does not lie on the workbench: nothing can be put on it.
+
+Their meshes have more names than a gun usually has, because more of them moves. Nothing here may be joined:
+
+| mesh | what it is |
+|---|---|
+| `Lamplighter_Body`, `_Barrel`, `_Trigger` | the pole and what is held |
+| `Lamplighter_Lantern` | the lantern, which swings where it hangs |
+| `Lamplighter_Glass`, `Lamplighter_Flame` | its panes and the flame in it. Both swing with the lantern. The game makes one clear and lets the other glow, but both need a picture like every mesh, or the gun counts as one without its textures |
+| `Lamplighter_Mag`, `Lamplighter_Valve` | the bottle of gas, which is screwed out and in, and its tap |
+| `FourthOfJuly_Body`, `_Trigger` | the tube |
+| `FourthOfJuly_Mag` | the rocket in it, which is gone after the shot |
+| `FourthOfJuly_Crackers` | the string of firecrackers |
+| `FourthOfJuly_Spare1`, `_Spare2`, `_Spare3` | the rockets that are strapped to it. They go one after the other as the last three are used up, `Spare1` last |
 
 **The same goes for the gun that lies in a loot room** (the Flamethrower in Clinton, the Tesla
 Rifle in Zombieville, the FlintLock in the Backrooms). That one is a model of yours that stands in

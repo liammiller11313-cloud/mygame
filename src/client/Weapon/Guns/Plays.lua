@@ -11,6 +11,7 @@
 	  <piece>   where a hand takes that piece, wherever that is just now
 	  <piece>+  the same with the piece all the way out
 	  port      where a shell goes in
+	  back      where the spare rockets are strapped on
 
 	A string is taken in its middle, which is its hindmost point.
 
@@ -25,6 +26,8 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GunPieces = require(ReplicatedStorage:WaitForChild("Shared").Util.GunPieces)
+
+local LampFire = require(script.Parent.Parent.Parent.Effects.LampFire)
 
 local function V(x: number, y: number, z: number): Vector3
 	return Vector3.new(x, y, z)
@@ -452,10 +455,161 @@ local CROSSBOW: Play = {
 	},
 }
 
+--[[ The copper bottle is turned out of the block and let go of, and the lantern dies with it; another one is
+     brought and turned in, the wheel on top opens the gas, and the lantern lights with a pop. The left hand
+     does all of it, and the gun is laid over so that its underside looks at whoever holds it. ]]
+local LAMP: Play = {
+	keeps = true,
+	reload = {
+		pose = {
+			{ 0, 0, 0, 0, 0, 0, 0 },
+			{ 0.08, -0.12, 0.12, 0.08, 6, 6, -14 },
+			{ 0.17, -0.16, 0.22, 0.12, 12, 8, -26 },
+			{ 0.32, -0.16, 0.23, 0.12, 13, 8, -26 },
+			{ 0.52, -0.16, 0.24, 0.12, 13, 8, -27 },
+			{ 0.75, -0.16, 0.22, 0.12, 11, 8, -24 },
+			{ 0.84, -0.12, 0.06, 0.08, 2, 6, 6 },
+			{ 0.92, -0.08, 0.03, 0.05, 2, 4, 4 },
+			{ 1, 0, 0, 0, 0, 0, 0 },
+		},
+		pushes = {
+			{ 0.075, 0.05, 0, 0, 0, 0, 0, -3 },
+			{ 0.125, 0.05, 0, 0, 0, 0, 0, -3 },
+			{ 0.2, 0.08, 0, 0.03, 0, 1.5, 0, 0 },
+			{ 0.55, 0.06, 0, 0.03, 0, 2, 0, 0 },
+			{ 0.62, 0.05, 0, 0, 0, 0, 0, 3 },
+			{ 0.69, 0.05, 0, 0, 0, 0, 0, 3 },
+			{ LampFire.LIT, 0.07, 0, 0.01, 0.05, 2, 0, 0 },
+		},
+		pieces = {
+			-- (Out as far as its thread is, and that much is gone again with the one that is let go.)
+			[P.Magazine] = {
+				{ 0, 0 },
+				{ 0.06, 0 },
+				{ 0.18, 0.16 },
+				{ 0.3, 0.16 },
+				{ 0.36, 0 },
+				{ 0.42, 0.16 },
+				{ 0.56, 0.16 },
+				{ 0.74, 0 },
+			},
+			-- Shut before the bottle goes, and opened again once the other one is in.
+			[P.Valve] = { { 0, 0 }, { 0.8, 0 }, { 0.89, 1 }, { 0.99, 1 }, { 1, 0 } },
+		},
+		spins = {
+			[P.Magazine] = {
+				{ 0, 0 },
+				{ 0.055, 0 },
+				{ 0.18, 1 },
+				{ 0.32, 1 },
+				{ 0.36, 0 },
+				{ 0.42, 1 },
+				{ 0.565, 1 },
+				{ 0.75, 0 },
+			},
+		},
+		left = {
+			{ 0, "home" },
+			{ 0.05, P.Magazine },
+			{ 0.09, P.Magazine, V(0.03, 0, 0) },
+			{ 0.11, P.Magazine, V(-0.03, 0, 0.02) },
+			{ 0.17, P.Magazine },
+			{ 0.19, P.Magazine },
+			{ 0.25, P.Magazine .. "+" },
+			{ 0.33, "away" },
+			{ 0.4, "away" },
+			{ 0.5, P.Magazine .. "+" },
+			{ 0.555, P.Magazine },
+			{ 0.61, P.Magazine, V(-0.03, 0, 0) },
+			{ 0.64, P.Magazine, V(0.03, 0, 0.02) },
+			{ 0.7, P.Magazine, V(-0.03, 0, 0) },
+			{ 0.745, P.Magazine },
+			-- (From the side: over the wheel the arm would hide all of it.)
+			{ 0.81, P.Valve, V(-0.14, -0.05, 0.03) },
+			{ 0.89, P.Valve, V(-0.12, -0.03, -0.05) },
+			{ 0.98, "home" },
+		},
+		carries = {
+			{
+				piece = P.Magazine,
+				from = 0.19,
+				to = 0.255,
+				tilt = V(-6, 0, 12),
+				leans = { 0.2, 0.25 },
+				leaves = true,
+				drops = true,
+			},
+			{ piece = P.Magazine, from = 0.41, to = 0.555, tilt = V(-12, 0, 24), leans = { 0.42, 0.52 } },
+		},
+		seen = { [P.Magazine] = { { 0, 0.255 }, { 0.41, FOREVER } } },
+		says = {
+			{ 0.15, "Unscrewed" },
+			{ 0.56, "MagIn" },
+			{ 0.83, "Gas" },
+			{ LampFire.LIT, "Lit" },
+		},
+	},
+}
+
+--[[ One of the small rockets is pulled off the back, down out of the picture, and comes up again before the
+     mouth of the tube, where it is pushed in until only its red cone looks out. First the back of the tube
+     comes round to the hand, and then the mouth. ]]
+local PORCH: Play = {
+	keeps = true,
+	loaded = { [P.Magazine] = true },
+	reload = {
+		pose = {
+			{ 0, 0, 0, 0, 0, 0, 0 },
+			{ 0.11, -0.3, 0.1, -0.24, 3, -36, 8 },
+			{ 0.2, -0.32, 0.11, -0.24, 3, -38, 8 },
+			{ 0.4, -0.12, -0.32, 0.76, 2, 23, -14 },
+			{ 0.54, -0.14, -0.29, 0.72, 3, 23, -14 },
+			{ 0.64, -0.16, -0.18, 0.52, 5, 24, -14 },
+			{ 0.77, -0.08, -0.04, 0.2, 5, 12, -8 },
+			{ 0.9, -0.02, 0, 0.04, 3, 2, -2 },
+			{ 1, 0, 0, 0, 0, 0, 0 },
+		},
+		pushes = {
+			{ 0.19, 0.07, 0.02, -0.02, 0, 0, -3, 3 },
+			{ 0.58, 0.1, 0, 0, 0.1, -2, 0, 0 },
+			{ 0.66, 0.08, 0, 0, 0.03, 0, 0, -4 },
+		},
+		left = {
+			{ 0, "home" },
+			{ 0.02, "home" },
+			{ 0.13, "back" },
+			{ 0.19, "back" },
+			{ 0.31, "away" },
+			{ 0.36, "away" },
+			{ 0.49, P.Magazine .. "+" },
+			{ 0.59, P.Magazine },
+			{ 0.68, P.Magazine },
+			{ 0.82, "home" },
+		},
+		carries = {
+			{
+				piece = P.Spare,
+				from = 0.19,
+				to = 0.32,
+				tilt = V(-30, 20, 0),
+				leans = { 0.19, 0.3 },
+				leaves = true,
+			},
+			{ piece = P.Magazine, from = 0.36, to = 0.59, tilt = V(30, 26, 0), leans = { 0.36, 0.48 } },
+		},
+		seen = { [P.Magazine] = { { 0.36, FOREVER } } },
+		says = { { 0.19, "Taken" }, { 0.585, "MagIn" } },
+	},
+}
+
 --[[ Which of them a gun is, by the pieces it has: `has` names those, and with a tilde behind it those
      with a second motion. Nil for a gun that is loaded like others. ]]
 function Plays.of(has: { [string]: any }): Play?
-	if has[P.Cylinder] then
+	if has[P.Lantern] then
+		return LAMP
+	elseif has[P.Crackers] then
+		return PORCH
+	elseif has[P.Cylinder] then
 		return REVOLVER
 	elseif has[P.Flare] then
 		return FLARE
@@ -479,6 +633,8 @@ Plays.All = table.freeze({
 	Flare = FLARE,
 	Launcher = LAUNCHER,
 	Crossbow = CROSSBOW,
+	Lamplighter = LAMP,
+	FourthOfJuly = PORCH,
 	Belt = BELT,
 	Bolt = BOLT,
 	Flintlock = FLINTLOCK,

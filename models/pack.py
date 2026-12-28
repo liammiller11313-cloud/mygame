@@ -20,8 +20,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SOURCE = os.path.join(HERE, 'source', 'guns')
 TABLE = os.path.join(HERE, '..', 'src', 'server', 'Assets', 'ImportedGuns.lua')
 MOVING = ('Slide', 'Bolt', 'Charge', 'Hammer', 'Trigger', 'Mag', 'Rounds', 'Charm', 'Pump', 'Shell', 'Barrels', 'Flare', 'Cylinder', 'Cartridges', 'Rod', 'Loader',
-          'Rocket', 'Cover', 'Belt', 'Frizzen', 'Lever', 'Arrow', 'String', 'StringShot', 'Limbs', 'LimbsShot')
-ONCE = ('Loader', 'Shell', 'Rounds', 'Charm', 'Cartridges', 'Flare', 'Rod')  # small, or not always there: nobody picks a gun up by these
+          'Rocket', 'Cover', 'Belt', 'Frizzen', 'Lever', 'Arrow', 'String', 'StringShot', 'Limbs', 'LimbsShot',
+          'Lantern', 'Glass', 'Flame', 'Valve', 'Crackers', 'Spare1', 'Spare2', 'Spare3')
+ONCE = ('Loader', 'Shell', 'Rounds', 'Charm', 'Cartridges', 'Flare', 'Rod', 'Glass', 'Flame', 'Crackers', 'Spare1', 'Spare2', 'Spare3')  # small, or not always there: nobody picks a gun up by these
 MOST = 10000  # triangles a gun
 
 

@@ -987,6 +987,12 @@ local function drawTracers(origin: Vector3, direction: Vector3, seed: number, sp
 		which made this a bug you could only find by holding the gun.
 	]]
 	if definition.projectile then
+		--[[ But a small flame out of a lantern is not waited for: it flies here at once by the server's own arc,
+		     and the server's takes over where it lands (Effects/LampFlames). ]]
+		local lamps = if definition.flame then Registry.find("LampFlames") else nil
+		if lamps then
+			lamps:toss(origin, ShotPattern.generate(direction, seed, 1, spread)[1] or direction)
+		end
 		return
 	end
 
@@ -2080,6 +2086,9 @@ function WeaponController:onGunMoved(event: string)
 		playLocal(cue(state.definition, "Cock"))
 	elseif event == "Rack" then
 		playLocal(cue(state.definition, "Bolt"))
+	elseif event == "Unscrewed" or event == "Gas" or event == "Lit" or event == "Taken" then
+		-- (The bottle, the valve and the flame of a lantern, and a rocket out of its strap.)
+		playLocal(cue(state.definition, event))
 	elseif event == "Shut" or event == "MagIn" then
 		playLocal(cue(state.definition, "MagIn"))
 		if state.reload then

@@ -1612,8 +1612,11 @@ end
 	`source` is the player who lit it, kept for kill credit, and `weaponId` the gun
 	they lit it with, if it was a gun, so that a kill the fire finishes still counts
 	for that gun.
+
+	`seconds` is a small fire that goes out by itself, the LAMPLIGHTER's (FlameProfile.lights). It never
+	makes a longer one shorter: who burns from a molotov burns on.
 ]]
-function InfectedService:ignite(model: Model, source: Player?, weaponId: string?)
+function InfectedService:ignite(model: Model, source: Player?, weaponId: string?, seconds: number?)
 	local record = self._records[model]
 	if not record or record.dead then
 		return
@@ -1625,7 +1628,8 @@ function InfectedService:ignite(model: Model, source: Player?, weaponId: string?
 	end
 
 	local now = os.clock()
-	record.burnUntil = now + (record.definition.burnSeconds or math.huge)
+	local ends = now + math.min(record.definition.burnSeconds or math.huge, seconds or math.huge)
+	record.burnUntil = if record.burning then math.max(record.burnUntil, ends) else ends
 	if record.burning then
 		return -- already alight; re-igniting must not stack flames or damage
 	end

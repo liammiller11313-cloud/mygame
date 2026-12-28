@@ -381,6 +381,9 @@ AmmoConfig.Weapons = {
 	[Enums.Weapon.LeverAction] = { casing = "357", magazine = "" },
 	-- Nothing to throw out, and what goes in is its own bolt.
 	[Enums.Weapon.Crossbow] = { casing = "", magazine = "" },
+	-- The same twice more: a bottle of gas, and a rocket. Each is a piece of its own model.
+	[Enums.Weapon.Lamplighter] = { casing = "", magazine = "" },
+	[Enums.Weapon.FourthOfJuly] = { casing = "", magazine = "" },
 
 	--[[ Melee. Nothing on either side, said explicitly for all five rather than
 	     left absent for four of them — `forWeapon` returns nil either way, so the

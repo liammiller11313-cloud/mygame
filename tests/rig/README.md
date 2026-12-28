@@ -195,6 +195,12 @@ What came with alpha 80b:
 | `newguns_file` | the five guns that need `Guns-6.glb`, on one server after the other with the same stores: no file, the file, none again, the file again, and files that are not right. No trace of them without it, and nobody loses anything |
 | `newguns_round` | the five in a round: a round a shot and no faster than it says, the lever-action loaded one by one and shot in the middle of that, the crossbow's bolt through three and not through a Tank or a Witch and heard by nobody, the floor and the loot |
 | `newguns_rules` | the five guns against somebody whose client has been changed: none is had without paying for it, stands in a slot it does not belong in, takes a part it has no place for or shoots faster than it may. And what a gun is quiet for: a nest and a Witch sleep on beside the crossbow, and wake for any other |
+| `special_flames` | the LAMPLIGHTER's flames: in the air, on walls, floors, bodies, falling bodies, doors and moving things, on a window that breaks; what catches fire at them and how many, how long they last, how many there can be, in water, at the end of a round and when whoever tossed them falls or leaves; and the Flare Gun's flare |
+| `special_rocket` | the FOURTH OF JULY's rocket: at a friend, at one's own feet, at a wall, at the sky, through a window, into a crowd and at a Tank; one burst for each, never the same firework twice running |
+| `special_rules` | both against somebody whose client has been changed: without the pass, faster than they shoot, more than the bottle holds, from far away, with numbers that are none |
+| `special_modes` | both in Campaign, EVERY MAN and VERSUS, against people who are specials too, and what the kills count for (`only=Campaign`, `EveryMan` or `Versus`) |
+| `special_pass` | the passes: bought in the menu and in a round, owned with no file in the place, the file in the place and the pass off sale, Roblox not answering, the owner of the game, and a loadout that was saved with one |
+| `special_fair` | no test but a measuring: every gun that costs Dollars, and the two, against a Common, five of them, each special, a Tank and a horde without an end. The table in docs/WEAPON_BALANCE.md is from it, one gun a run (`guns= times=12 seed=1` to `4`, `player=good`). With `check=1` for the two alone it fails when one of them has left the place that table gives it |
 
 Those that end in `_off` want a copy of the project in which the part is switched off in its config.
 
@@ -292,7 +298,7 @@ What the game catches twice, a test sees only when both are broken: a special th
 | `printed(text, since)` | the last line the game printed with this in it |
 | `known(ok, format, ...)` | an `expect` for a fault that is known and not mended yet |
 | `puzzles` | `solveTower(client, index, seconds)`, `openLootRoom(client, seconds)` (call `watchDeals()` before the round), `answer(deal)` |
-| `E` | what lies outside the server, with its switches: `passes`, `give(userId, passId)`, `buys`, `prompts`, `badges`, `awarded`, `badgesDown`, `dataDown` (true, or a function of store, key and call), `dataDelay`, `dataCalls`, `peek(store, key)`, `poke(store, key, value)`, `memory`, `memoryDown`, `teleport`, `teleports`, `marketDown`, `filter`, `filterDown`, `usersDown`, `avatarsDown`, `messages`, `publish(topic, value)`. All of them are in `server/cloud.luau` |
+| `E` | what lies outside the server, with its switches: `passes`, `give(userId, passId)`, `buys`, `prompts`, `badges`, `awarded`, `badgesDown`, `dataDown` (true, or a function of store, key and call), `dataDelay`, `dataCalls`, `peek(store, key)`, `poke(store, key, value)`, `memory`, `memoryDown`, `teleport`, `teleports`, `marketDown`, `passDelay`, `filter`, `filterDown`, `usersDown`, `avatarsDown`, `messages`, `publish(topic, value)`. All of them are in `server/cloud.luau` |
 | `G` | the engine: `G.W` the world, `G.F` the physics, `G.game`, `G.services`, `G.clients`, `G.core` |
 
 | A client | |
@@ -403,6 +409,13 @@ What came with alpha 80b:
 | `last_screens_words` | what stands under a setting is a sentence and says none of the builder's words |
 | `newguns_hands` | the five in one's own hands and in somebody else's, with the real server behind them: the pieces, the lever and the hammer ahead of the bolt, casings that fall out of the P90, one string and one pair of limbs at any time (boot=0; shoots with the mouse, so on a computer) |
 | `newguns_pages` | the menu's pages while the server says that none of the five is in, that all are, and that none is again; `models=1` gives the shelf plain models |
+| `special_horde` | a measuring as well: a horde that walks, in the open and through a doorway. `check=1` fails when one of the two does more than its place allows |
+| `special_duel` | a measuring as well: EVERY MAN, one against one, how long each gun needs for a rival who runs from side to side. `check=1` as above |
+| `special_walls` | a flame does not reach through a wall, a shut door or a floor, for a zombie and for a rival, and falls when its door opens |
+| `special_places` | both beside a turret, boards, the workbench, a Witch who sits, a nest that sleeps, under a very low roof (`map=Backrooms` as well) |
+| `special_buy` | bought while an older answer is on its way, while dead, as the line drops and as the server closes; and somebody who had their Robux back, for the hand, the loadouts and all that was theirs |
+| `special_whole` | a whole Classic or Campaign (`mode=`) played by four bots who carry both, and what it costs beside `guns=plain` |
+| `special_pages` | the shop's PASSES, INVENTORY and the loadout's lists with the LAMPLIGHTER and the FOURTH OF JULY: `state=sale`, `off`, `silent` (Roblox does not answer) and `owner` (boot=0) |
 | `street_ends` | what the plate on THE STREET says about the end of the season, from eight days to the last minute, and that it names the last day on the player's own calendar (put TZ=America/Chicago in front of the command) |
 
 What came with alpha 80a:

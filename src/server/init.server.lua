@@ -353,6 +353,8 @@ local MODULES = {
 	"Combat/PaintService",
 	"Combat/MeleeService",
 	"Combat/ProjectileService",
+	-- The flames that stay where they land. BallisticsService sends them there, by registry name.
+	"Combat/FlameService",
 	"Infected/InfectedService",
 	"Director/ItemPlacer",
 	-- Rolled before the Director asks it anything.

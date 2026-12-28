@@ -634,6 +634,8 @@ local function applyGoreBudget()
 	     blood. ]]
 	callController("OverlayController", "setBloodEnabled", gore ~= "OFF", gore == "LOW")
 	callController("DebrisController", "setQuality", quality)
+	callController("LampFlames", "setQuality", quality)
+	callController("Fireworks", "setQuality", quality)
 end
 
 --[[ Whether the camera may shake, from the two rows that have a say. REDUCE

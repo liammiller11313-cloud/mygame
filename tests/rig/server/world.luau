@@ -204,6 +204,8 @@ return function(core: any)
 
 	local dirty: { [any]: boolean } = {} -- bodies whose joints have changed
 	local anyDirty = false
+	-- Assemblies that lie in the grid and have been given another pose since the last look at it.
+	local posing: { [any]: boolean } = {}
 	local function markDirty(b: any)
 		if b then
 			dirty[b] = true
@@ -496,6 +498,19 @@ return function(core: any)
 			return
 		end
 		anyDirty = false
+		-- A body that is held still and moves its arms: where they are now is where a ray has to look for them.
+		if next(posing) then
+			local still = posing
+			posing = {}
+			for a in still do
+				if not a.moving and a.posed and bodies[a.root] and a.root.asm == a then
+					for _, b in a.parts do
+						cframeOf(b)
+						gridAgain(b)
+					end
+				end
+			end
+		end
 		local list = dirty
 		dirty = {}
 		for b in list do
@@ -899,8 +914,13 @@ return function(core: any)
 			set = function(joint, value)
 				rawset(joint._p, "Transform", value)
 				local x = joint._b
-				if x and x.b0.asm then
-					x.b0.asm.posed = true
+				local a = x and x.b0.asm
+				if a then
+					a.posed = true
+					if not a.moving then
+						posing[a] = true
+						anyDirty = true
+					end
 				end
 			end,
 		},

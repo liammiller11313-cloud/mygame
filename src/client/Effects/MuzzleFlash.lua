@@ -107,6 +107,26 @@ local WEAPON_LOOK: { [string]: Look } = {
 		root = 0.24,
 		lean = 58,
 	},
+	-- A soft lick out of a pane, and no spikes: nothing explodes in it.
+	Lamplighter = {
+		middle = 0.12,
+		tongue = 0.62,
+		throat = 0.36,
+		spikes = 2,
+		reach = 0.3,
+		root = 0.2,
+		lean = 62,
+	},
+	-- Black powder: wide, short and orange, with sparks out of the mouth.
+	FourthOfJuly = {
+		middle = 0.16,
+		tongue = 0.72,
+		throat = 0.42,
+		spikes = 5,
+		reach = 0.46,
+		root = 0.2,
+		lean = 34,
+	},
 	FlareGun = { middle = 0.13, tongue = 0.4, throat = 0.2, spikes = 4, reach = 0.32, root = 0.12, lean = 20 },
 	FlintLock = {
 		middle = 0.13,

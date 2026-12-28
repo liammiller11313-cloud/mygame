@@ -10,7 +10,8 @@
 	weapon up (Assets/ImportedModels.settle), and says here which of these guns it could make ready.
 	That goes to every client as one attribute on Workspace. Nobody has to ask here one by one:
 	WeaponConfig, EconomyConfig and GunsmithConfig answer about a gun that is not in as they do
-	about one they have never heard of, and everything else asks those three.
+	about one they have never heard of, and everything else asks those three. A game pass for a gun
+	that is not in is not there either (PassConfig.all), so nobody can buy one for nothing.
 
 	WHO STILL SEES THEM ALL: ImportedModels, which looks for their meshes, and ProfileService,
 	which must not forget that somebody owns one. Both ask for WeaponConfig.known.
@@ -32,13 +33,15 @@ local ATTRIBUTE = Attributes.Game.NewGuns
 
 local NewGuns = {}
 
--- In the order they are named in. All five are in models/Guns-6.glb.
+-- In the order they are named in. The first five are in models/Guns-6.glb, the last two in models/Guns-7.glb.
 NewGuns.Ids = table.freeze({
 	Enums.Weapon.MAC10,
 	Enums.Weapon.P90,
 	Enums.Weapon.DesertEagle,
 	Enums.Weapon.LeverAction,
 	Enums.Weapon.Crossbow,
+	Enums.Weapon.Lamplighter,
+	Enums.Weapon.FourthOfJuly,
 })
 
 NewGuns.changed = Signal.new()

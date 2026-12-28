@@ -134,6 +134,11 @@ Enums.Weapon = table.freeze({
 	-- (Util/NewGuns)
 	LeverAction = "LeverAction",
 	Crossbow = "Crossbow",
+
+	--[[ One out of a game pass each, like the pack's four above, and only there once their file is
+	     (Util/NewGuns). A primary that tosses small flames, and a secondary that fires one firework. ]]
+	Lamplighter = "Lamplighter",
+	FourthOfJuly = "FourthOfJuly",
 })
 
 -- Inventory slot. A survivor holds exactly one item per slot, L4D2 style.

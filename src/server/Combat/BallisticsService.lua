@@ -509,6 +509,9 @@ local function isFreePass(result: RaycastResult): boolean
 	return passesFree(result.Instance)
 end
 
+-- For what flies and is no bullet (FlameService): the same things are in nobody's way.
+BallisticsService.passesFree = passesFree
+
 --[[ The bodies the shooter's client says its shot met, each with where its root
      stood on that screen. A body is kept only when PositionHistory agrees it was
      there, and has one place however often it is claimed. ]]
@@ -903,6 +906,17 @@ function BallisticsService:resolveShot(
 	local paintColor = WeaponConfig.paintColor(definition, seed)
 	local paint: any = if paintColor then Registry.find("PaintService") else nil
 
+	-- A flame flies as well, and what it does when it gets there is not a round's business.
+	if definition.projectile and definition.flame then
+		local flames = Registry.find("FlameService")
+		if flames then
+			flames:toss(shooter, weaponId, definition, origin, unit, character)
+		else
+			warnOnce("flames", "FlameService is missing; the Lamplighter fires nothing at all")
+		end
+		return records
+	end
+
 	if definition.projectile then
 		local projectiles = Registry.find("ProjectileService")
 		if projectiles and typeof(projectiles.launch) == "function" then
@@ -997,6 +1011,8 @@ function BallisticsService:resolveShot(
 
 	local tracersSent = 0
 	local impactsSent = 0
+	-- The last thing the shot met, for a gun that leaves something burning there.
+	local rest: RaycastUtil.PierceHit? = nil
 
 	--[[ Where the shot landed, for the pogo below. Taken from the first pellet
 	     only: a volley is one trigger pull and must be one launch. ]]
@@ -1356,6 +1372,10 @@ function BallisticsService:resolveShot(
 			endPosition = if last then last.position else origin + pelletDirection * maxDistance
 		end
 
+		if definition.flame and last and not last.free then
+			rest = last
+		end
+
 		if tracersSent < MAX_TRACER_EVENTS_PER_SHOT then
 			tracersSent += 1
 			-- Ranged along the whole beam: a tracer that crosses a room is worth
@@ -1407,6 +1427,15 @@ function BallisticsService:resolveShot(
 					weaponId
 				)
 			end
+		end
+	end
+
+	--[[ What is left of the shot goes on burning where it ended (the flare gun). It does nothing to
+	     anybody that the shot has not done already. ]]
+	if definition.flame and rest then
+		local flames = Registry.find("FlameService")
+		if flames then
+			flames:leave(shooter, weaponId, definition, rest.position, rest.normal, rest.instance)
 		end
 	end
 

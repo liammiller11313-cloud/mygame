@@ -1,3 +1,4 @@
+b81b280 at-special
 fda5dfe rel80b
 14be161 c80
 a1e7ee6 playtest: how the P90 is loaded now, and what the shop shows

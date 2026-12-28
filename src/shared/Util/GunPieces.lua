@@ -92,6 +92,19 @@ GunPieces.Cover = "Cover"
 GunPieces.Belt = "Belt"
 -- Of a flintlock: what its hammer strikes, and is thrown open by it.
 GunPieces.Frizzen = "Frizzen"
+--[[ Of the Lamplighter: a street lantern that hangs from its axle, the ring on the goose neck, and swings
+     there (Weapon/Guns/Lantern). Its panes and the drop of fire in it go along with it, and the wheel
+     of the valve is turned when the gas is let in. Its bottle is a Mag that is screwed in: the second
+     motion of that is the turns it takes. ]]
+GunPieces.Lantern = "Lantern"
+GunPieces.Glass = "Glass"
+GunPieces.Flame = "Flame"
+GunPieces.Valve = "Valve"
+--[[ Of the Fourth of July: a string of firecrackers that swings from its knot, and the spare rockets on
+     its back, "Spare1" to "Spare3": the first is the last one that is left. What it fires is its Mag. ]]
+GunPieces.Crackers = "Crackers"
+GunPieces.Spare = "Spare"
+GunPieces.Spares = 3
 -- The points where what was fired leaves it: out of the side, and out of the open chambers.
 GunPieces.Eject = "Eject"
 GunPieces.Breech = "Breech"

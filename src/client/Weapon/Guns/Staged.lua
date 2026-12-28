@@ -1,7 +1,7 @@
 --!strict
 --[[
 	Staged — the guns that are loaded like no other: the revolver, the flare gun, the launchers, the
-	machine guns with a belt, the rifle with a bolt, the crossbow.
+	machine guns with a belt, the rifle with a bolt, the crossbow, and the two out of a game pass.
 
 	What each of them does is written down in Guns/Plays, as scenes: when which piece moves and how
 	far, where either hand is, what it carries, how the gun is held and what is heard. A scene is
@@ -36,6 +36,8 @@ local LATE = 0.27
 --[[ Where a hand goes when it leaves the picture, from where it holds the gun, seen from the hip:
      down and to its own side, far enough for what it takes along to be out as well. ]]
 local AWAY = Vector3.new(-0.45, -1.35, 0.45)
+-- Where a gun with spare rockets on its back has them, at its full size, when they are no pieces of their own.
+local BACK = Vector3.new(-0.1, 0.2, 1)
 -- The share of a scene in which a piece and a hand come into it from wherever they were.
 local INTO = 0.05
 -- How fast a piece goes home when a reload is broken off, in its whole reaches a second, and a hand.
@@ -64,6 +66,8 @@ local state = {
 	brings = 1,
 	-- What was fired last is still in the chamber, for the bolt to throw out.
 	holds = false,
+	-- Which of the spare rockets a hand takes this time: the last of those that are left.
+	spare = GunPieces.Spare .. GunPieces.Spares,
 	-- How many shots its cylinder has turned by.
 	turned = 0,
 	-- Where the hands are, from where they hold the gun, and where they were as the scene began.
@@ -95,6 +99,7 @@ local function rest()
 	state.lacks = 1
 	state.brings = 1
 	state.holds = false
+	state.spare = GunPieces.Spare .. GunPieces.Spares
 	state.turned = 0
 	state.left = Vector3.zero
 	state.right = Vector3.zero
@@ -255,6 +260,10 @@ local function placeOf(rig: Rig, name: string, hold: Vector3): Vector3
 		return state.turn:Inverse() * (hold + AWAY - state.place) - hold
 	elseif name == "port" then
 		return (rig.port or hold) - hold
+	elseif name == "back" then
+		-- Where the spare rockets are, whether they are pieces of their own or not.
+		local spare = rig.pieces[state.spare]
+		return if spare then (spare.knob or spare.rest.Position) - hold else BACK * rig.scale - hold
 	end
 	local out = string.sub(name, -1) == "+"
 	local called = if out then string.sub(name, 1, -2) else name
@@ -262,7 +271,9 @@ local function placeOf(rig: Rig, name: string, hold: Vector3): Vector3
 	if not piece then
 		return Vector3.zero
 	end
-	local by = Rig.under(rig, called) * Rig.moved(piece, if out then piece.reach else nil)
+	-- (A bottle that is screwed out turns in the hand, and the hand does not go round it.)
+	local screwed = called == GunPieces.Magazine
+	local by = Rig.under(rig, called) * Rig.moved(piece, if out then piece.reach else nil, screwed)
 	local point = piece.knob or piece.rest.Position
 	if called == GunPieces.String or called == GunPieces.StringShot then
 		-- (Its middle, where it is caught. It lies in the file as it lies on the gun.)
@@ -291,7 +302,8 @@ end
      the piece goes along with. It is turned out of true by `lean` of `tilt`. ]]
 local function inHand(rig: Rig, name: string, hand: Vector3, tilt: Vector3?, lean: number): CFrame
 	local piece = rig.pieces[name]
-	local point = piece.knob or piece.rest.Position
+	-- (Where that is by now, of one that has been moved a little before a hand takes it away.)
+	local point = Rig.moved(piece, nil, true) * (piece.knob or piece.rest.Position)
 	local at = Rig.under(rig, name):Inverse() * (rig.hold + hand)
 	local by = CFrame.new(at - point)
 	if tilt and lean > 0 then
@@ -412,6 +424,8 @@ function Staged.step(
 		state.empty = ammo <= 0
 		state.lacks = state.full - ammo
 		state.brings = if reserve >= 0 then math.min(state.lacks, reserve) else state.lacks
+		local left = if reserve >= 0 then math.clamp(reserve, 1, GunPieces.Spares) else GunPieces.Spares
+		state.spare = GunPieces.Spare .. left
 	end
 	if shot or (loading and before < 0) then
 		state.leftFrom, state.rightFrom = state.left, state.right
@@ -481,7 +495,7 @@ function Staged.step(
 		end
 	end
 	for _, carry in if scene then scene.carries or {} else {} do
-		local name = carry.piece
+		local name = if carry.piece == GunPieces.Spare then state.spare else carry.piece
 		if pieces[name] and clock >= carry.from and clock < carry.to then
 			local lean = smooth(share(clock, carry.leans or { carry.from, carry.to }))
 			local by = inHand(rig, name, left, carry.tilt, if carry.leaves then lean else 1 - lean)
