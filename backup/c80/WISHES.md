@@ -55,3 +55,10 @@ E13. In the rows of ImportedGuns "Glass" and "Flame" should be `rides = { Lampli
     second motion of the bottle (720 degrees), its knob, and the valve's 270.
 E14. DONE by effects in `src/server/Assets/ImportedGuns.lua` and `scenarios/special_lib.luau`: places, sizes and pivots of both as the models have them
     now (clay.glb of both folders), Spare1..3 as pieces of their own, the bottle's two turns.
+
+## game -> effects (second round)
+
+DONE E9 (SettingsController), E10b (ImportedModels.dress: SmoothPlastic 0.78, Neon, pictures off), E13, E14 seen.
+G7. NEW: what a lamp flame sets alight burns only for `flame.lights` seconds (2.3) and then goes out, unless another flame hits. So
+    `FL_Burning` on a zombie can go false while it lives, and the flame that hangs on it goes out a second later (FL_FlameEnds says when).
+G8. The test engine now finds a posed, anchored body with a short ray (world.luau): flames flew through bodies that stand still.

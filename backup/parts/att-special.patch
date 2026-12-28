@@ -6397,8 +6397,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
  		NewGuns.settle({})
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/scenarios/special_fair.luau att/special/tree/tests/rig/scenarios/special_fair.luau
 --- c80base/tests/rig/scenarios/special_fair.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/special/tree/tests/rig/scenarios/special_fair.luau	2026-12-28 17:39:12.552070051 +0000
-@@ -0,0 +1,378 @@
++++ att/special/tree/tests/rig/scenarios/special_fair.luau	2026-12-28 17:46:15.702672298 +0000
+@@ -0,0 +1,386 @@
 +--[[
 +	special_fair — what every gun does, measured on the server with real shots, beside the LAMPLIGHTER and the FOURTH OF
 +	JULY: how long somebody needs for a Common, for five that stand together, for each special and for a Tank, and how
@@ -6480,8 +6480,6 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +			if first > 1 then
 +				S.restart()
 +			end
-+			-- Nothing happens in this round: a heavy rain in the middle of it, and nothing burns as it does.
-+			S.lib("Config/EventConfig").RunningState = "None"
 +			local clients = S.round({ map = S.opt("map", "Zombieville"), players = 1 })
 +			local ana = clients[1]
 +			S.ready(clients)
@@ -6510,8 +6508,18 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +			infected._trackMaroon = function()
 +				return false
 +			end
++			-- And nobody else comes: whoever walks into the way of a shot has taken it.
++			local ours, spawn = false, infected.spawn
++			infected.spawn = function(self, ...)
++				if ours then
++					return spawn(self, ...)
++				end
++				return nil
++			end
 +			local function put(kind: string, at: any): any
++				ours = true
 +				local body = G.body(kind, at)
++				ours = false
 +				local record = body and infected._records[body]
 +				if record then
 +					record.special = nil
@@ -6779,8 +6787,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/scenarios/special_flames.luau att/special/tree/tests/rig/scenarios/special_flames.luau
 --- c80base/tests/rig/scenarios/special_flames.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/special/tree/tests/rig/scenarios/special_flames.luau	2026-12-28 16:21:59.841443490 +0000
-@@ -0,0 +1,367 @@
++++ att/special/tree/tests/rig/scenarios/special_flames.luau	2026-12-28 17:47:21.416871594 +0000
+@@ -0,0 +1,402 @@
 +--[[
 +	special_flames — what the LAMPLIGHTER tosses (Combat/FlameService): it flies in an arc and sticks to a wall, a
 +	limb, a door that moves; it lights whoever comes near and no friend; it falls out of a broken window and burns on;
@@ -6892,8 +6900,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +		G.stand(ana, V(0, 0, 0))
 +		G.stand(ben, V(6, 0, 0)) -- in the way, and it goes through
 +		local hurt = 0
-+		S.service("DamageService").damageDealt:connect(function(result, ctx)
-+			if ctx.attacker == ana.player and result and result.victim == ben.player then
++		S.service("DamageService").damageDealt:connect(function(target, _, ctx)
++			if ctx.attacker == ana.player and target == ben.body() then
 +				hurt += 1
 +			end
 +		end)
@@ -6920,6 +6928,41 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +		S.expect(#G.flames() == 0, "%d flames on the dead", #G.flames())
 +		S.expect(hurt == 0, "Ben was hurt")
 +		G.clear()
++
++		-- ── a small fire ────────────────────────────────────────────────────
++
++		-- A big one outlives the fire of one flame, and is out again; the flame on it goes out with it.
++		do
++			local large = G.body("Charger", V(16, 0, 0))
++			local chest = large:FindFirstChild("UpperTorso")
++			G.shoot(ana, chest.Position - G.base + V(0, 0.8, 0))
++			S.wait(0.4)
++			S.expect(G.burns(large), "it does not catch fire")
++			S.wait(profile.lights - 1)
++			S.expect(G.burns(large), "the fire is out too soon")
++			S.wait(1.6)
++			S.expect(not G.burns(large), "it burns longer than %.1f s", profile.lights)
++			S.expect(large:FindFirstChildWhichIsA("Fire", true) == nil, "and the fire is still seen")
++			S.wait(1.2)
++			S.expect(#G.flames() == 0, "a flame hangs on somebody whose fire is out")
++			-- The second begins the time again.
++			local infected = S.service("InfectedService")
++			infected:ignite(large, ana.player, "Lamplighter", profile.lights)
++			S.wait(profile.lights - 0.6)
++			infected:ignite(large, ana.player, "Lamplighter", profile.lights)
++			S.wait(profile.lights - 0.6)
++			S.expect(G.burns(large), "the second flame gives it no more time")
++			-- And whoever burns from a molotov burns on.
++			infected:ignite(large, ana.player)
++			infected:ignite(large, ana.player, "Lamplighter", profile.lights)
++			S.wait(profile.lights + 1)
++			S.expect(
++				G.burns(large) or large:GetAttribute(Attributes.Infected.IsDead),
++				"a flame puts a molotov's fire out"
++			)
++			G.clear()
++			G.out()
++		end
 +
 +		-- ── one that is falling ─────────────────────────────────────────────
 +
@@ -7395,8 +7438,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/scenarios/special_modes.luau att/special/tree/tests/rig/scenarios/special_modes.luau
 --- c80base/tests/rig/scenarios/special_modes.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/special/tree/tests/rig/scenarios/special_modes.luau	2026-12-28 16:23:39.993488728 +0000
-@@ -0,0 +1,260 @@
++++ att/special/tree/tests/rig/scenarios/special_modes.luau	2026-12-28 17:47:21.417181773 +0000
+@@ -0,0 +1,273 @@
 +--[[
 +	special_modes — the LAMPLIGHTER and the FOURTH OF JULY in the three modes that are not Classic, each on a server of
 +	its own (only=EveryMan, Versus or Campaign for one of them). EVERY MAN: a flame counts against a rival as another gun's hit does, one that waits on the wall burns
@@ -7583,9 +7626,22 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +					S.expect(G.burns(body), "the special somebody plays does not burn")
 +					S.expect(#G.flames("body") == 1, "%d on it", #G.flames("body"))
 +					S.expect(G.health(body) < was, "it is not hurt")
-+					S.till(function()
-+						return not body.Parent or body:GetAttribute(Attributes.Infected.IsDead) == true
-+					end, 40, "it burns down")
++					-- One flame is not the end of it: its fire goes out again, and the flame with it.
++					S.wait(Weapons.get("Lamplighter").flame.lights + 1.5)
++					S.expect(body.Parent and not G.burns(body), "it burns on, or is dead of one flame")
++					S.expect(#G.flames("body") == 0, "the flame stays on it")
++					for _ = 1, 12 do
++						if not body.Parent or body:GetAttribute(Attributes.Infected.IsDead) == true then
++							break
++						end
++						local place = body:FindFirstChild("HumanoidRootPart").Position - G.base
++						G.shoot(shooter, place + V(0, 0.6, 0))
++						S.wait(1)
++					end
++					S.expect(
++						not body.Parent or body:GetAttribute(Attributes.Infected.IsDead) == true,
++						"a whole bottle does not bring it down"
++					)
 +					S.wait(3)
 +					S.expect(#G.flames("body") == 0, "a flame on a body that is gone")
 +					-- Now they wait for the next one. A flame through where they are meets nobody.
