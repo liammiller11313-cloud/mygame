@@ -1,0 +1,7 @@
+tape on the menu: false
+SUMMARY scene=feedback_tell device=iphone14 checks=180 fails=0 errors=0 cpu=47.3s
+/tmp/claude-0/s/685061719814/scratchpad/pics2/fb/feedback_tell_iphone14__settings.png
+/tmp/claude-0/s/685061719814/scratchpad/pics2/fb/feedback_tell_iphone14__pause.png
+/tmp/claude-0/s/685061719814/scratchpad/pics2/fb/feedback_tell_iphone14__round.png
+/tmp/claude-0/s/685061719814/scratchpad/pics2/fb/feedback_tell_iphone14__round_typing.png
+/tmp/claude-0/s/685061719814/scratchpad/pics2/fb/feedback_tell_iphone14__round_sent.png

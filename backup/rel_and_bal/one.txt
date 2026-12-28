@@ -1,0 +1,51 @@
+  [MapService] 4 map(s) available: Zombieville, Clinton, Crossroads, Backrooms
+  [PlaceholderFactory] made empty throwable folders for: Wally — drop a model or a Tool into Assets.Throwables.<Id> and it is used in the hand, on the floor and in flight on the next run. The rest are placed in the map instead.
+  [PlaceholderFactory] made empty rig folders for: BacteriaMonster, Boomer, Charger, Common, Hunter, Jockey, Metallic, Spitter, Tank, Tongue, Witch — drop a model (or several, they are picked from at random) into Assets.Infected.<Kind> and it is used on the next run.
+WARN [PlaceholderFactory] no grey-box shape for weapon class "LMG"
+WARN [PlaceholderFactory] DualBerettas is configured as a dual-wield but its model is not two models with a Handle each, so it is being held as one weapon in one hand. See docs/WEAPON_MODELS.md
+WARN [PlaceholderFactory] no grey-box shape for weapon class "Launcher"
+WARN [PlaceholderFactory] no grey-box shape for weapon class "Special"
+WARN [PlaceholderFactory] Tank rig parts are not in GameConfig.PartRegions and will score as Torso: ShoulderPad x2
+WARN [PlaceholderFactory] Metallic rig parts are not in GameConfig.PartRegions and will score as Torso: ShoulderPad x2
+WARN [PlaceholderFactory] the Metallic stands 17.0 studs tall, 1.63 times the Tank's 10.4. The Tank is the biggest thing this project's maps are known to carry, so past about 14.0 it will hang up on doorways the Tank clears. Lower its targetHeight, or scale the rig down before importing it.
+  [PlaceholderFactory] weapons 0 supplied / 37 grey-boxed · viewmodels 0 / 37 · infected 0 kinds supplied / 11 grey-boxed · bosses (tall x wide): BacteriaMonster 11.8x9.9 (x1.13), Metallic 17.0x12.5 (x1.63), Tank 10.4x11.3 (x1.00), Witch 4.9x4.4 (x0.47) · rigs: BacteriaMonster x1, Boomer x1, Charger x1, Common x1, Hunter x1, Jockey x1, Metallic x1, Spitter x1, Tank x1, Tongue x1, Witch x1
+  [PlaceholderFactory] 37 weapon(s) are drawn as grey-box stand-ins because no model was found for them. Put yours in ServerStorage.Assets.Weapons (or ReplicatedStorage.Assets.Weapons) named EXACTLY one of the names in brackets — a Model or a Tool, either works. See docs/WEAPON_MODELS.md: AK12 (searched: AK-12, AK12) · AKM (searched: AKM) · AKS74U (searched: AKS-74U, AKS74U) · BaseballBat (searched: Baseball Bat, BaseballBat) · ClassicPaintballGun (searched: ClassicPaintballGun, Classic Paintball Gun) · ClassicSlingshot (searched: ClassicSlingshot, Classic Slingshot) · ClassicSword (searched: ClassicSword, Classic Sword) · DAO12 (searched: DAO-12, DAO12) · DualBerettas (searched: Dual Pistol, DualBerettas, Dual Pistols) · FireAxe (searched: Fire Axe, FireAxe) · FlareGun (searched: Flare Gun, FlareGun) · Glock18 (the game's own model; searched: Glock 18, Glock18) · HK416A5 (searched: HK416A5) · HK416D (searched: HK416D) · HK417 (searched: HK417) · Knife (searched: Knife, Combat Knife) · KrissVector (searched: Kriss Vector .45, KrissVector) · LeadPipe (searched: Pipe, LeadPipe, Lead Pipe) · M1014 (searched: M1014) · M16A4 (searched: M16A4) · M1911A1 (searched: M1911, M1911A1) · M1AEBR (searched: M1A EBR, M1AEBR) · M24 (searched: M24 Sniper, M24) · M4A1 (searched: M4A1) · M9 (searched: M9) · MK11 (searched: MK11 Mod 0, MK11) · MP7A1 (searched: MP7A1) · Machete (searched: Machete) · Magnum357 (searched: .357 Magnum, Magnum357) · Mk18CQBR (searched: Mk 18 CQBR, Mk18CQBR) · NostalgicPump (searched: NostalgicPump, Nostalgic Pump) · PPSh41 (searched: (71 Mag) PPSh-41, PPSh41, PPSh-41) · SawnOff (the game's own model; searched: Sawn-Off, SawnOff) · ScopedMk18 (searched: Scoped Mk-18, ScopedMk18) · Shotgun (searched: Shotgun) · TacticalShotty (searched: Tactical Shotty, TacticalShotty) · UMP45 (searched: UMP-45, UMP45)
+WARN [PlaceholderFactory] 11 rig(s) ship with no Animator under their Humanoid, so they could not play a single clip on their own. One was added to each at boot, which costs nothing and fully fixes them — add an Animator in Studio if you would rather the models carried their own: BacteriaMonster/Bacteria Monster, Boomer/Boomer, Charger/Charger, Common/Infected, Hunter/Hunter, Jockey/Jockey, Metallic/Metallic, Spitter/Spitter, Tank/Tank, Tongue/Tongue, Witch/Witch
+  [PlaceholderFactory] animating from the built-in clips because the model carries none of its own (0 other rig(s) use theirs) — BacteriaMonster [R15 — has a part named LeftLowerArm]: Bacteria Monster · Boomer [R15 — has a part named LeftLowerArm]: Boomer · Charger [R15 — has a part named LeftLowerArm]: Charger · Common [R15 — has a part named LeftLowerArm]: Infected · Hunter [R15 — has a part named LeftLowerArm]: Hunter · Jockey [R15 — has a part named LeftLowerArm]: Jockey · Metallic [R15 — has a part named LeftLowerArm]: Metallic · Spitter [R15 — has a part named LeftLowerArm]: Spitter · Tank [R15 — has a part named LeftLowerArm]: Tank · Tongue [R15 — has a part named LeftLowerArm]: Tongue · Witch [R15 — has a part named LeftLowerArm]: Witch
+  [PlaceholderFactory] still grey-boxed, no model supplied yet: BacteriaMonster, Boomer, Charger, Common, Hunter, Jockey, Metallic, Spitter, Tank, Tongue, Witch — drop one into Assets.Infected.<Kind> (several is fine, one is picked per body).
+  [PlaceholderFactory] Workspace already has a level in it; the fallback map stays unbuilt
+  [AmmoFactory] built 21 ammo model(s); any you supply yourself are left alone
+  [MapHandshake] server published "Zombieville" with 424 parts
+  [MapService] "LostTemple" is listed as indestructible and is not in Zombieville — nothing anchored. That is expected if the model belongs to another map, and a typo if it does not.
+  [LevelService] rebuilt for the new map: 11 flow nodes over 420 studs, 12 spawn nodes, 0 boss zones, 2 item sections; survivors start from 4 tagged FL_SurvivorSpawn
+  [LevelService] "FL_Nodes" holds 18 item pads along 398 studs of the route, so it restocks as 2 sections of about 199 studs (DirectorConfig.ItemPlacement.ItemSectionSpan is 160)
+  [LevelService] 11 flow nodes over 420 studs, 12 spawn nodes, 0 boss zones, 2 item sections, 0 panic triggers; survivors start from 4 tagged FL_SurvivorSpawn
+  [LevelService] "FL_Nodes" holds 18 item pads along 398 studs of the route, so it restocks as 2 sections of about 199 studs (DirectorConfig.ItemPlacement.ItemSectionSpan is 160)
+  [AmmoCrateService] 6 crate(s) armed
+  [CodeService] OG-BRICKBATTLE  2026-09-11 21:25 -> 2026-09-11 22:00 UTC  (not live)  for: anybody  reward: BRICKBATTLER'S PACK  +  $250
+  [CodeService] DAVIS-13TH  always live  (LIVE NOW)  for: 1 named player(s)  reward: RPG-7 WALRUS SPEC  +  BECOME WALRUS  +  $500
+  [MapItemService] 24 spawn point(s) in the live map: Medkits x4, PainPills x4, Adrenaline x4, Molotovs x4, PipeBombs x4, HazardousWastes x4
+  ========================================================================
+    FADING LIGHT — build 2026-12-27-alpha79z — server up in 0 ms
+    --------------------------------------------------------------------
+    collision   9 groups, 45 rules                             0.0 ms
+    modules     71 of 71 loaded                                0.0 ms
+    init        56 ran, 0 failed                               0.0 ms
+    start       65 ran, 0 failed                               0.0 ms
+    assets      GREY-BOX — nothing under Assets/; every rig, gun and viewmodel is procedural
+    pack        PaintballGun own Tool MISSING · RocketLauncher own Tool MISSING · Slingshot own Tool MISSING · Sword lunge 0.30s
+    joining     players land in the MAIN MENU, MatchmakingService spawns them
+    registry    AbilityService, AlarmService, AloneBook, AmmoCrateService, AmmoFactory, AtmosphereService, AudioService, BadgeService, BallisticsService, BarricadeService, BoardService, CampaignService, CarryVisualService, CodeService, DamageService, DarkWave, DestructionService, DifficultyVoteService, DirectorService, DirectorTemperament, EconomyService, EnchantService, EveryManService, ExtractionService, FeedbackService, FindService, GoreService, GunBench, GunsmithService, InfectedService, InventoryService, ItemPlacer, JobService, LeaderboardService, LedgeService, LevelService, LoadoutService, LobbyService, LookService, MapItemService, MapService, MapVoteService, MatchmakingService, MeleeService, NativeToolService, NotesService, PaintService, PassService, PauseService, PlaceholderFactory, PogoService, ProfileService, ProgressionService, ProjectileService, PuzzleService, RandomEventDirector, RequisitionService, RoundBook, RoundService, SeasonService, SettingsStore, SheetService, SleeperService, StageService, StatsService, Strays, SurvivorService, TestSwitches, VersusService, VoiceService, WallyService
+  ========================================================================
+  [GunBench] Zombieville: in Classic and Campaign the workbench stands against a wall at (-209, 0, -33), 29 studs on foot from the start. To choose the place yourself, put one part called "Gunsmith Bench" there, inside the map's model: its front face says where one stands to work. (0 ms)
+  [MapHandshake +0.00s] Ana confirmed "Zombieville" with no report
+  [Director] temperament for this round: Relentless
+  [MapHandshake +0.00s] Ana spawned with "Zombieville" already confirmed — not held
+  [BarricadeService] armed 1 barricade(s) in Zombieville (everything in the "Barricades" folder)
+  [RandomEvents] Zombieville: no Events/Lights; the game's own search finds 9 lamp(s) a blackout would take, of 9 Light object(s)
+  [AlarmService] Zombieville: 3 car(s) can have an alarm: Car x3
+  [OpenGround] Zombieville has no Events/SupplyDrops; the game found 44 open place(s) of 45 itself (50 ms), for Last Light's flare and supply drops
+  [Director wave 1] spawned 4 · starved 0 · crowded 0 · target was 0
+  [Director wave 2] spawned 1 · starved 0 · crowded 0 · target was 3
+RESULT {"difficulty":"Easy","minutes":1.4875,"most":4,"outcome":"TeamWipe","played":5,"players":[{"deaths":1,"dollars":270,"downs":2,"heads":3,"held":0,"hits":12,"kills":3,"name":"Ana","shots":25,"xp":220}],"powered":false,"seed":2,"towers":0,"towersTotal":3,"wave":2,"won":false}
+SUMMARY scenario=bench seed=2 checks=8 fails=0 errors=0 warns=8 virtual=113s cpu=3.0s

@@ -1,0 +1,57 @@
+/tmp/claude-0/s/685061719814/scratchpad/a80/t4: mode=Classic map=Zombieville players=1 skill=0.5 difficulty=Medium, 6 rounds from seed 1
+  seed 1: lost wave 9, 7.7 min, 69 kills, 3 downs, 0 deaths
+  seed 2: lost wave 15, 13.4 min, 119 kills, 3 downs, 0 deaths
+  seed 3: lost wave 14, 12.7 min, 126 kills, 3 downs, 0 deaths
+  seed 4: lost wave 11, 9.8 min, 84 kills, 3 downs, 0 deaths
+  seed 5: WON  wave 15, 15.0 min, 163 kills, 0 downs, 0 deaths
+  seed 6: WON  wave 15, 15.0 min, 138 kills, 2 downs, 0 deaths
+
+WON 2 of 6 on Easy
+  the others ended in wave 9, 11, 14, 15
+  minutes                   12.3   +- 2.7     7.7 to 15.0
+  most infected at once       11   +- 3       8 to 15
+  for each player:
+    kills                    116   +- 32      69 to 163
+    downs                    2.3   +- 1.1     0.0 to 3.0
+    deaths                   0.0   +- 0.0     0.0 to 0.0
+    held                     5.2   +- 2.1     1.0 to 7.0
+    Dollars                 2226   +- 522     1584 to 2998
+    XP                      2434   +- 1003    1240 to 3797
+    hits 41% of 7557 shots, 15% of those a head
+  one line per round: /tmp/claude-0/s/685061719814/scratchpad/bal/old_solo_medium.jsonl
+
+== seed 1 has fails or errors
+RESULT {"difficulty":"Easy","minutes":7.675,"most":10,"outcome":"TeamWipe","players":[{"deaths":0,"dollars":1584,"downs":3,"heads":47,"held":4,"hits":306,"kills":69,"name":"Ana","shots":696,"xp":1240}],"powered":false,"seed":1,"towers":0,"towersTotal":0,"wave":9,"won":false}
+FAIL [486.6s] this tree knows no difficulty Medium  (bench.luau:22)
+SUMMARY scenario=bench seed=1 checks=7 fails=1 errors=0 warns=9 virtual=487s cpu=12.5s
+
+
+== seed 2 has fails or errors
+RESULT {"difficulty":"Easy","minutes":13.3875,"most":15,"outcome":"TeamWipe","players":[{"deaths":0,"dollars":2090,"downs":3,"heads":94,"held":6,"hits":545,"kills":119,"name":"Ana","shots":1289,"xp":2330}],"powered":false,"seed":2,"towers":0,"towersTotal":0,"wave":15,"won":false}
+FAIL [824.5s] this tree knows no difficulty Medium  (bench.luau:22)
+SUMMARY scenario=bench seed=2 checks=7 fails=1 errors=0 warns=12 virtual=825s cpu=22.8s
+
+
+== seed 3 has fails or errors
+RESULT {"difficulty":"Easy","minutes":12.658333333333333,"most":11,"outcome":"TeamWipe","players":[{"deaths":0,"dollars":2078,"downs":3,"heads":74,"held":7,"hits":541,"kills":126,"name":"Ana","shots":1309,"xp":1938}],"powered":false,"seed":3,"towers":0,"towersTotal":0,"wave":14,"won":false}
+FAIL [777.0s] this tree knows no difficulty Medium  (bench.luau:22)
+SUMMARY scenario=bench seed=3 checks=7 fails=1 errors=0 warns=9 virtual=777s cpu=25.1s
+
+
+== seed 4 has fails or errors
+RESULT {"difficulty":"Easy","minutes":9.791666666666666,"most":14,"outcome":"TeamWipe","players":[{"deaths":0,"dollars":1766,"downs":3,"heads":48,"held":7,"hits":367,"kills":84,"name":"Ana","shots":966,"xp":1555}],"powered":false,"seed":4,"towers":0,"towersTotal":0,"wave":11,"won":false}
+FAIL [606.5s] this tree knows no difficulty Medium  (bench.luau:22)
+SUMMARY scenario=bench seed=4 checks=7 fails=1 errors=0 warns=9 virtual=607s cpu=18.6s
+
+
+== seed 5 has fails or errors
+RESULT {"difficulty":"Easy","minutes":15,"most":8,"outcome":"Victory","players":[{"deaths":0,"dollars":2998,"downs":0,"heads":103,"held":1,"hits":675,"kills":163,"name":"Ana","shots":1673,"xp":3746}],"powered":false,"seed":5,"towers":0,"towersTotal":0,"wave":15,"won":true}
+FAIL [921.0s] this tree knows no difficulty Medium  (bench.luau:22)
+SUMMARY scenario=bench seed=5 checks=7 fails=1 errors=0 warns=10 virtual=921s cpu=27.0s
+
+
+== seed 6 has fails or errors
+RESULT {"difficulty":"Easy","minutes":15,"most":9,"outcome":"Victory","players":[{"deaths":0,"dollars":2840,"downs":2,"heads":103,"held":6,"hits":672,"kills":138,"name":"Ana","shots":1624,"xp":3797}],"powered":false,"seed":6,"towers":0,"towersTotal":0,"wave":15,"won":true}
+FAIL [917.5s] this tree knows no difficulty Medium  (bench.luau:22)
+SUMMARY scenario=bench seed=6 checks=7 fails=1 errors=0 warns=9 virtual=918s cpu=26.2s
+

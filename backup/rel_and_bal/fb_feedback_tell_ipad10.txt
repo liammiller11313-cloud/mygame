@@ -1,0 +1,9 @@
+tape on the menu: true
+SUMMARY scene=feedback_tell device=ipad10 checks=284 fails=0 errors=0 cpu=50.6s
+/tmp/claude-0/s/685061719814/scratchpad/pics2/fb/feedback_tell_ipad10__tape.png
+/tmp/claude-0/s/685061719814/scratchpad/pics2/fb/feedback_tell_ipad10__picked.png
+/tmp/claude-0/s/685061719814/scratchpad/pics2/fb/feedback_tell_ipad10__settings.png
+/tmp/claude-0/s/685061719814/scratchpad/pics2/fb/feedback_tell_ipad10__pause.png
+/tmp/claude-0/s/685061719814/scratchpad/pics2/fb/feedback_tell_ipad10__round.png
+/tmp/claude-0/s/685061719814/scratchpad/pics2/fb/feedback_tell_ipad10__round_typing.png
+/tmp/claude-0/s/685061719814/scratchpad/pics2/fb/feedback_tell_ipad10__round_sent.png

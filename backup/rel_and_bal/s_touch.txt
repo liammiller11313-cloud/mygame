@@ -1,0 +1,25 @@
+menu: 10 buttons
+SHOT /tmp/screens_p4u8m9fm/touch_iphone14__menu.json
+modes: 17 buttons
+SHOT /tmp/screens_p4u8m9fm/touch_iphone14__modes.json
+Shop: 12 buttons
+SHOT /tmp/screens_p4u8m9fm/touch_iphone14__Shop.json
+FAIL  Inventory: FL_Inventory.Scaled.Front.Board.Paper.Page.Loadout.Body.Cards.Card1.Title is 131 x 16, less than 42 points
+FAIL  Inventory: FL_Inventory.Scaled.Front.Board.Paper.Page.Loadout.Body.Cards.Card2.Title is 131 x 16, less than 42 points
+FAIL  Inventory: FL_Inventory.Scaled.Front.Board.Paper.Page.Loadout.Body.Cards.Card3.Title is 131 x 16, less than 42 points
+Inventory: 17 buttons
+SHOT /tmp/screens_p4u8m9fm/touch_iphone14__Inventory.json
+Abilities: 6 buttons
+SHOT /tmp/screens_p4u8m9fm/touch_iphone14__Abilities.json
+Career: 7 buttons
+SHOT /tmp/screens_p4u8m9fm/touch_iphone14__Career.json
+Ranks: 5 buttons
+SHOT /tmp/screens_p4u8m9fm/touch_iphone14__Ranks.json
+Codes: 3 buttons
+SHOT /tmp/screens_p4u8m9fm/touch_iphone14__Codes.json
+Settings: 16 buttons
+SHOT /tmp/screens_p4u8m9fm/touch_iphone14__Settings.json
+Gunsmith: 7 buttons
+SHOT /tmp/screens_p4u8m9fm/touch_iphone14__Gunsmith.json
+KNOWN 23 faults of the game that this scene lists already (v=1 says them, strict=1 fails them)
+SUMMARY scene=touch device=iphone14 checks=1417 fails=3 errors=0 cpu=40.4s

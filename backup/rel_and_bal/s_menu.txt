@@ -1,0 +1,10 @@
+SHOT /tmp/screens_btb25yrc/menu_iphone14__root.json
+SHOT /tmp/screens_btb25yrc/menu_iphone14__Shop.json
+SHOT /tmp/screens_btb25yrc/menu_iphone14__Inventory.json
+SHOT /tmp/screens_btb25yrc/menu_iphone14__Abilities.json
+SHOT /tmp/screens_btb25yrc/menu_iphone14__Career.json
+SHOT /tmp/screens_btb25yrc/menu_iphone14__Ranks.json
+SHOT /tmp/screens_btb25yrc/menu_iphone14__Codes.json
+SHOT /tmp/screens_btb25yrc/menu_iphone14__Settings.json
+SHOT /tmp/screens_btb25yrc/menu_iphone14__Gunsmith.json
+SUMMARY scene=menu device=iphone14 checks=122 fails=0 errors=0 cpu=38.3s

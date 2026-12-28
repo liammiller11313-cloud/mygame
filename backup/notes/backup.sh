@@ -16,6 +16,7 @@ for d in two/*/; do d=${d%/}; n=${d#two/}; [ -d $d/tree ] || continue; B=ground2
 for d in att/*/; do d=${d%/}; n=${d#att/}; [ -d $d/tree ] || continue; B=t1base; [ -f $d/base ] && B=$(cat $d/base)base
   [ -d $B ] && nice -n 10 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' $B $d/tree > $ST/backup/parts/att-$n.patch; done
 cp -f $N/a80/join/join.py $N/a80/join/solve.py $N/rigall.py $N/res.py $ST/backup/notes/ 2>/dev/null
+mkdir -p $ST/backup/rel_and_bal $ST/backup/puzzle_final; cp -f $N/rel/*.py $N/release.py $N/off.py $N/riglist.py $N/wfnow.py $N/bal/*.py $N/bal/*.luau $N/bal/*.txt $N/bal/q.jsonl $N/w1.sh $ST/backup/rel_and_bal/ 2>/dev/null; for g in CAN KEY FUSE CASE BOX; do cp -f $N/a80/two/can/tree/models/source/puzzle/$g/final/*.glb $ST/backup/puzzle_final/ 2>/dev/null; done
 cp -f $N/a80/CONTRACT.md $N/a80/CONTRACT2.md $ST/backup/notes/ 2>/dev/null
 cp -f $N/a80/join/merge3.py $N/pcheck.sh $N/backup/backup.sh $N/backup/models.py $ST/backup/notes/ 2>/dev/null
 cp -rf $N/rescued/tree/. $ST/backup/rescued/ 2>/dev/null

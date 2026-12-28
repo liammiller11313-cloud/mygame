@@ -1,0 +1,9 @@
+tape on the menu: true
+SUMMARY scene=feedback_tell device=pc1080 checks=257 fails=0 errors=0 cpu=51.8s
+/tmp/claude-0/s/685061719814/scratchpad/pics2/fb/feedback_tell_pc1080__tape.png
+/tmp/claude-0/s/685061719814/scratchpad/pics2/fb/feedback_tell_pc1080__picked.png
+/tmp/claude-0/s/685061719814/scratchpad/pics2/fb/feedback_tell_pc1080__settings.png
+/tmp/claude-0/s/685061719814/scratchpad/pics2/fb/feedback_tell_pc1080__pause.png
+/tmp/claude-0/s/685061719814/scratchpad/pics2/fb/feedback_tell_pc1080__round.png
+/tmp/claude-0/s/685061719814/scratchpad/pics2/fb/feedback_tell_pc1080__round_typing.png
+/tmp/claude-0/s/685061719814/scratchpad/pics2/fb/feedback_tell_pc1080__round_sent.png

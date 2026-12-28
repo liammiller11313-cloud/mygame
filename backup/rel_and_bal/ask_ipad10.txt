@@ -1,0 +1,3 @@
+SUMMARY scene=leave_ask device=ipad10 checks=142 fails=0 errors=0 cpu=38.5s
+/tmp/claude-0/s/685061719814/scratchpad/pics2/ask/leave_ask_ipad10__list.png
+/tmp/claude-0/s/685061719814/scratchpad/pics2/ask/leave_ask_ipad10__team.png

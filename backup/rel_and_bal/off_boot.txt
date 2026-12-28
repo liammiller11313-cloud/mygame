@@ -1,0 +1,1 @@
+SUMMARY scenario=boot seed=1 checks=18 fails=0 errors=0 warns=8 virtual=25s cpu=1.7s

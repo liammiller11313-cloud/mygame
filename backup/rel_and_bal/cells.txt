@@ -1,0 +1,20 @@
+12 C4_79z    $N/a80/z79 mode=Classic players=4
+12 C4_Medium $N/a80/t6 mode=Classic players=4 difficulty=Medium
+12 C1_Medium $N/a80/t6 mode=Classic players=1 difficulty=Medium
+10 C1_79z    $N/a80/z79 mode=Classic players=1
+12 C1_Easy   $N/a80/t6 mode=Classic players=1 difficulty=Easy
+8 C4_Easy   $N/a80/t6 mode=Classic players=4 difficulty=Easy
+10 C4_Hard   $N/a80/t6 mode=Classic players=4 difficulty=Hard
+8 C4_Devil  $N/a80/t6 mode=Classic players=4 difficulty=Devil
+8 C1_Hard   $N/a80/t6 mode=Classic players=1 difficulty=Hard
+8 C1_new    $N/a80/t6 mode=Classic players=1 played=0 skill=0.2
+6 C3_new    $N/a80/t6 mode=Classic players=3 played=0 skill=0.2
+14 M4_79z    $N/a80/z79 mode=Campaign players=4
+14 M4_Medium $N/a80/t6 mode=Campaign players=4 difficulty=Medium
+12 M1_Easy   $N/a80/t6 mode=Campaign players=1 difficulty=Easy
+12 M1_Medium $N/a80/t6 mode=Campaign players=1 difficulty=Medium
+10 M4_Hard   $N/a80/t6 mode=Campaign players=4 difficulty=Hard
+10 M1_79z    $N/a80/z79 mode=Campaign players=1
+8 M4_Easy   $N/a80/t6 mode=Campaign players=4 difficulty=Easy
+8 M4_Devil  $N/a80/t6 mode=Campaign players=4 difficulty=Devil
+8 M1_Hard   $N/a80/t6 mode=Campaign players=1 difficulty=Hard

@@ -71,7 +71,7 @@ index 945f645..39042fd 100644
    wave. Shortening `Relax` makes it relentless; lengthening it makes it tense.
  - **`GoreConfig.Scoring`** decides when a body ragdolls, loses a limb, or comes
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index f3cc27f..b1855e2 100644
+index f3cc27f..adf4785 100644
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
 @@ -225,6 +225,27 @@ Common's claw does `IncapClawScale` (0.35) to somebody on the floor. All of it i
@@ -311,8 +311,8 @@ index f3cc27f..b1855e2 100644
    `TowerPuzzleModels` (what those look like: rows of parts and the lettering on
    them, which nothing looks up) and `TowerPuzzleThings` (the same for the can, the key and
 -  the newer faces of the box), `Finale` (the radio mast),
-+  the newer faces of the box; it asks `TowerPuzzleMeshes` first, which has the can and the key as meshes where the
-+  place has `Puzzle-1.glb`), `Finale` (the radio mast),
++  the newer faces of the box; both of them ask `TowerPuzzleMeshes` first, which has the can, the key, the fuse, its
++  case and the junction box as meshes where the place has `Puzzle-1.glb`), `Finale` (the radio mast),
    `Landing` (where the helicopter sets down), `Cutscene` (the server side of the
    escape), `Ladder` (the wave schedule), `ModelKit` (names, ground, the sky
    over a point, supplied models, and the journal that puts every borrowed map
@@ -747,7 +747,7 @@ index 5a4e85a..d851bf7 100644
 +- **To keep boards off a place of your map**, put an unseen part there and tag it `FL_NoBoards`. `FL_NoBoardsReach` is how
 +  far round it, `FL_NoBoardsWhy` one of the words of `Openings.Why` (`Goal`, for one), by which the prompt says why.
 diff --git a/docs/CAMPAIGN.md b/docs/CAMPAIGN.md
-index 6ccb307..54844fc 100644
+index 6ccb307..cf4b7b4 100644
 --- a/docs/CAMPAIGN.md
 +++ b/docs/CAMPAIGN.md
 @@ -471,7 +471,7 @@ sky goes a notch darker, until you relight it.
@@ -759,16 +759,18 @@ index 6ccb307..54844fc 100644
    many falls behind them as they had, so nothing is gained by it. Nothing they had
    done is lost by it either: their kills, how far their orders had got, and their
    pay for the round all go on from where they were. Dropping out
-@@ -1229,6 +1229,13 @@ where each one went (section 3).
+@@ -1229,6 +1229,15 @@ where each one went (section 3).
  You build nothing else: the junction box, the fuse and its case, the cans, the key, the
  note and the tag are all made by the game.
  
-+The gas can and the key can look much better than what the game lays out of parts: they are modeled
-+in `models/Puzzle-1.glb`. Import that file once, as the living room of the film (Import 3D, change
-+nothing, drag `Puzzle-1` out of the Workspace into **ReplicatedStorage > Assets**, save). The Output
-+then says that what the light towers' puzzles ask for is the one out of `Puzzle-1.glb`, with all of its
-+pieces. Without it everything looks as before. When a piece is missing, the thing it belongs to is laid
-+out of parts and the other one is not. The orange band and the tag glow in both.
++The gas can, the key, the fuse, its case and the junction box can look much better than what the game
++lays out of parts: they are modeled in `models/Puzzle-1.glb`. Import that file once, as the living room
++of the film (Import 3D, change nothing, drag `Puzzle-1` out of the Workspace into **ReplicatedStorage >
++Assets**, save). The Output then says
++`[Fading Light] what the light towers' puzzles ask for is the one out of Puzzle-1.glb: all 21 pieces.`
++Without it everything looks as before. When a piece is missing, the thing it belongs to is laid out of
++parts and the others are not. The can's orange band, the key's tag and the wire in the fuse glow in both,
++and the faces of the box (the screen, the keypad, the switches, the lamps) are the game's own in both.
 +
  ### The light tower: `Assets/Objectives/Light Tower` (optional)
  
@@ -862,10 +864,19 @@ index 0000000..24f9b98
 +To look at one of them without playing up to it, in Studio: `Stage:4`, `Job:Signal`, `Job:Power`, `Job:Nest`, `Boards:3`, `Gold:here`, `Morning` and `LastLight`
 +(docs/RANDOM_EVENTS.md, "Studio test switches").
 diff --git a/docs/CONTROLS.md b/docs/CONTROLS.md
-index b72ce69..bb30356 100644
+index b72ce69..fc0e6cf 100644
 --- a/docs/CONTROLS.md
 +++ b/docs/CONTROLS.md
-@@ -247,7 +247,7 @@ spawn with. CLOSE says VOTE NOW while a vote for the next map is waiting behind
+@@ -17,6 +17,8 @@ editing it by hand.
+ | Crouch | Ctrl / C | B | CROUCH button |
+ | Slide | Ctrl / C while you run | B while you run | CROUCH button while you run |
+ | Revive / pick up / open | E | X | the button that says REVIVE, TAKE, OPEN |
++| Boards: take, nail up, mend, take down | hold E | hold X | hold the button that says TAKE, NAIL, MEND, TAKE DOWN |
++| Pull the cord of the generator (Classic, THE POWER) | hold E | hold X | hold the button that says PULL |
+ | Use the held item | H, or **fire** | **Fire** (RT) | **USE button** (FIRE's place) |
+ | Heal with a gun out | H | D-pad ▼ twice | HEAL button, when you are hurt |
+ | Put a medkit away again | switch to a gun | switch to a gun | the same button, which says STOP |
+@@ -247,7 +249,7 @@ spawn with. CLOSE says VOTE NOW while a vote for the next map is waiting behind
  Press a thing, and the strip under it says what can be done with it. Your avatar turns under a
  finger or the mouse, with **A** and **D**, and with the right stick. On a controller the thing you
  stand on is the one the strip is about: **A** goes on to what can be done with it, and **B** comes
@@ -873,6 +884,23 @@ index b72ce69..bb30356 100644
 +back to it. BACK says VOTE NOW while a vote is waiting behind it, for the map or for how hard tonight is.
  
  ## On a console with a pointer
+ 
+@@ -346,6 +348,8 @@ keyboard and a controller, and TAP TO or HOLD TO under a thumb.
+ | A boss's book | TAKE EMBER BOOK. It goes on the weapon in your hands, and with an item in them the second line says TAKE OUT A WEAPON FIRST |
+ | Something to work | what pressing does: POWER UP, SWITCH ON, TYPE THE CODE AT, SET THE SWITCHES AT, FIX THE WIRES AT, GO THROUGH, READ, PUT IN, CONNECT |
+ | A Campaign light tower's box, without its fuse | NEEDS A FUSE and where it is, with nothing to press |
++| A doorway, with boards on you, in Classic | NAIL BOARDS UP, and how many you have left. Where none may be nailed up, the reason instead |
++| Boards that are up already | MEND them while a plank is missing and you have boards, else TAKE DOWN, from either side |
+ | While a hold runs | what is happening and the seconds left: REVIVING NICK · 3 |
+ | A medkit on yourself | HEALING YOURSELF · 4, with no key, because it goes on by itself |
+ | A friend with less than 70 health, or a fall against them, and a medkit on you | HEAL NICK |
+@@ -358,6 +362,7 @@ NICK IS ALREADY BEING HELPED.
+ 
+ With an infected holding YOU and nobody on the team left standing, SHOVE tapped fast (six
+ times in four seconds) tears you free for 25 health, and then not again for 90 seconds.
++Whoever plays the round alone pays 15 health for it and can do it again after 12 seconds.
+ 
+ ## Tips, and HOW TO PLAY
  
 diff --git a/docs/DIFFICULTY.md b/docs/DIFFICULTY.md
 index aeba041..d18d1e3 100644
@@ -1196,10 +1224,10 @@ index 8811903..cfa7850 100644
  The same goes for somebody who went before the round had cost them anything,
 diff --git a/docs/PLAYTEST_ALPHA_80A.md b/docs/PLAYTEST_ALPHA_80A.md
 new file mode 100644
-index 0000000..f61c1c9
+index 0000000..26da0de
 --- /dev/null
 +++ b/docs/PLAYTEST_ALPHA_80A.md
-@@ -0,0 +1,231 @@
+@@ -0,0 +1,232 @@
 +# Playtest: alpha 80a
 +
 +The largest version so far. Four things belong to one evening: you vote on how hard it is, a harder night pays more, some things you do earn a badge, and what you have
@@ -1217,8 +1245,8 @@ index 0000000..f61c1c9
 +## 0. Before you start
 +
 +- [ ] `git pull`, `rojo serve`, **Connect**, Play: the client's line says that all controllers are loaded (the two numbers are the same), and no line in the Output is red.
-+- [ ] **Nothing has to be imported.** Two files make things look better, each imported once as the ones before it: `models/Puzzle-1.glb` (the gas can and the key of Campaign,
-+      `docs/CAMPAIGN.md`) and `models/Paint-3.glb` (the six paints of THE LONG NIGHT, `docs/GUNSMITH.md`, only needed once that season is started).
++- [ ] **Nothing has to be imported.** Two files make things look better, each imported once as the ones before it: `models/Puzzle-1.glb` (the gas can, the key, the fuse, its case and
++      the tower's box of Campaign, `docs/CAMPAIGN.md`) and `models/Paint-3.glb` (the six paints of THE LONG NIGHT, `docs/GUNSMITH.md`, only needed once that season is started).
 +- [ ] After you publish: restart **all** servers (Creator Dashboard > the game > Configurations > Server management > Restart Servers).
 +- [ ] Your Dollars, Scrip, level, guns and loadouts are what they were.
 +
@@ -1394,7 +1422,8 @@ index 0000000..f61c1c9
 +- [ ] iPhone: while you watch a friend the tip is left of the card with the friend's name. Tap it: gone until your next death.
 +- [ ] CAREER: the first match of the day stands beside the first win and is paid for a lost round as well. SERVICE RECORD has LONGEST RUN and MOST KILLS IN A ROUND.
 +- [ ] VERSUS, as a zombie: your kind, your health as a number, and what your key and JUMP do stand on the screen.
-+- [ ] Campaign, with `Puzzle-1.glb` imported: `Puzzle:Fuel` and `Puzzle:Key`. The can and the key look modeled, and the orange band and the tag glow in the dark. Without the file they look as before.
++- [ ] Campaign, with `Puzzle-1.glb` imported: the Output says `all 21 pieces`. `Puzzle:Fuel`, `Puzzle:Key` and `Puzzle:Fuse`: the can, the key, the fuse and its open case look modeled, and the orange band, the tag and the wire in the fuse glow in the dark. Without the file they look as before.
++- [ ] The same, at every tower's box: the screen and the words under it can be read, JB-1 stands on the number plate, and WIRING DIAGRAM on the open door is not mirrored.
 +- [ ] The owner: SETTINGS, GAMEPLAY, last row, **WHAT PLAYERS SAY**. What somebody wrote in chapter 3 is there after a minute, without a name (`docs/FEEDBACK.md`). Nobody else has that row.
 +
 +## 12. THE LONG NIGHT, before it is started
@@ -1730,6 +1759,123 @@ index 3afe7e2..2399fb0 100644
          "endRound's victory line is no longer Classic's outside Campaign",
      ),
      (
+diff --git a/scripts/campaign_puzzles.py b/scripts/campaign_puzzles.py
+index f15d800..a7cf7d4 100644
+--- a/scripts/campaign_puzzles.py
++++ b/scripts/campaign_puzzles.py
+@@ -80,10 +80,12 @@ Needs only Python 3, runs isolated (python3 -I), and borrows campaign_ladder.py'
+ Luau reader, putting scripts/ on sys.path itself.
+ """
+ import itertools
++import json
+ import math
+ import os
+ import random
+ import re
++import struct
+ import sys
+ 
+ HERE = os.path.dirname(os.path.abspath(__file__))
+@@ -114,6 +116,7 @@ FLOW_PATH = ("src", "shared", "Util", "WireFlow.lua")
+ ECONOMY_PATH = ("src", "shared", "Config", "EconomyConfig.lua")
+ ORDER_PATH = ("src", "server", "Level", "Puzzles", "TowerOrder.lua")
+ DEAL_PATH = ("src", "server", "Round", "Campaign", "TowerPuzzleDeal.lua")
++PIECES_PATH = ("src", "server", "Assets", "ImportedPuzzlePieces.lua")
+ THINGS_PATH = ("src", "server", "Round", "Campaign", "TowerPuzzleThings.lua")
+ 
+ 
+@@ -2576,21 +2579,76 @@ def looks_on_tower_checks(rows, centre):
+                     corner = pin + posed(corner, swing)
+                 # The box looks out along the tower's +Z, and its own front is -Z: half a turn about Y.
+                 corners.append((centre.X - corner.X, centre.Y + corner.Y, centre.Z - corner.Z))
+-            low, high = [min(axis) for axis in zip(*corners)], [max(axis) for axis in zip(*corners)]
+-            for row in rows:
+-                size, c = row["size"] * 0.5, row["centre"]
+-                if row["clear"]:
+-                    continue
+-                inset = 0.01  # it may rest against the housing, as its lugs and its flange do
+-                into = (
+-                    low[0] + inset < c.X + size.X
+-                    and high[0] - inset > c.X - size.X
+-                    and low[1] + inset < c.Y + size.Y
+-                    and high[1] - inset > c.Y - size.Y
+-                    and low[2] + inset < c.Z + size.Z
+-                    and high[2] - inset > c.Z - size.Z
+-                )
+-                check(not into, f"the junction box's {match.group(1)} goes into the built-in tower's {row['name']}")
++            clear_of_tower(rows, match.group(1), corners)
++    meshes_on_tower_checks(rows, centre)
++
++
++def clear_of_tower(rows, name, corners):
++    """Whether the box round `corners` goes into no part of the tower."""
++    low, high = [min(axis) for axis in zip(*corners)], [max(axis) for axis in zip(*corners)]
++    for row in rows:
++        size, c = row["size"] * 0.5, row["centre"]
++        if row["clear"]:
++            continue
++        inset = 0.01  # it may rest against the housing, as its lugs and its flange do
++        into = (
++            low[0] + inset < c.X + size.X
++            and high[0] - inset > c.X - size.X
++            and low[1] + inset < c.Y + size.Y
++            and high[1] - inset > c.Y - size.Y
++            and low[2] + inset < c.Z + size.Z
++            and high[2] - inset > c.Z - size.Z
++        )
++        if not check(not into, f"the junction box's {name} goes into the built-in tower's {row['name']}"):
++            return False
++    return True
++
++
++# The box out of Blender, and those of its pieces that hang on the tower's face with the Panel on its -X side, as the rows are drawn.
++MESHES = os.path.join(HERE, "..", "models", "Puzzle-1.glb")
++ON_FACE = ("PZ_Box", "PZ_BoxSigns", "PZ_BoxDoorR", "PZ_BoxPapersR", "PZ_BoxPipeL")
++
++
++def mesh_triangles():
++    """{piece: its triangles in the box's own space}, out of the file the owner imports."""
++    with open(MESHES, "rb") as file:
++        data = file.read()
++    size = struct.unpack("<I", data[12:16])[0]
++    doc, binary = json.loads(data[20 : 20 + size]), data[28 + size :]
++    text = luau.read(*PIECES_PATH)
++
++    def numbers(index, form, count):
++        accessor = doc["accessors"][index]
++        start = doc["bufferViews"][accessor["bufferView"]].get("byteOffset", 0) + accessor.get("byteOffset", 0)
++        return struct.unpack_from(f"<{accessor['count'] * count}{form}", binary, start)
++
++    out = {}
++    for node in doc["nodes"]:
++        if node["name"] not in ON_FACE:
++            continue
++        origin = re.search(rf"^\t{node['name']} = \{{.*?origin = V\(([^)]*)\)", text, re.M | re.S)
++        origin = [float(v) for v in origin.group(1).split(",")] if origin else [0.0, 0.0, 0.0]
++        shift = [a - b for a, b in zip(node.get("translation", [0, 0, 0]), origin)]
++        part = doc["meshes"][node["mesh"]]["primitives"][0]
++        flat = numbers(part["attributes"]["POSITION"], "f", 3)
++        points = [tuple(flat[i + k] + shift[k] for k in range(3)) for i in range(0, len(flat), 3)]
++        kind = {5121: "B", 5123: "H", 5125: "I"}[doc["accessors"][part["indices"]]["componentType"]]
++        order = numbers(part["indices"], kind, 1)
++        out[node["name"]] = [[points[v] for v in order[i : i + 3]] for i in range(0, len(order), 3)]
++    return out
++
++
++def meshes_on_tower_checks(rows, centre):
++    """The same of the box out of Blender, triangle by triangle. A checkout without the models has nothing to measure."""
++    if not os.path.exists(MESHES):
++        return
++    pieces = mesh_triangles()
++    for name in ON_FACE:
++        if not check(name in pieces, f"models/Puzzle-1.glb has no {name}"):
++            continue
++        for triangle in pieces[name]:
++            if not clear_of_tower(rows, name, [(centre.X - x, centre.Y + y, centre.Z - z) for x, y, z in triangle]):
++                break
+ 
+ 
+ def junction_checks():
 diff --git a/scripts/campaign_towers.py b/scripts/campaign_towers.py
 index efc0771..5c235b4 100644
 --- a/scripts/campaign_towers.py
@@ -1910,10 +2056,18 @@ index a8ae7df..ef352b6 100644
  
      print(f"  free at the start  {len(free)}: {', '.join(e['id'] for e in free)}")
 diff --git a/scripts/imports.py b/scripts/imports.py
-index a620ed2..c2a7456 100644
+index a620ed2..6f20ba5 100644
 --- a/scripts/imports.py
 +++ b/scripts/imports.py
-@@ -67,9 +67,17 @@ for file, module, how in (
+@@ -50,6 +50,7 @@ for file, module, how in (
+     ("Gunsmith-1.glb", "ImportedSmithPieces", "models/pack_smith.py"),
+     ("LivingRoom-1.glb", "ImportedRoomPieces", "models/pack_room.py"),
+     ("Cutscenes-2.glb", "ImportedCutscenePieces", "models/pack_film.py"),
++    ("Puzzle-1.glb", "ImportedPuzzlePieces", "models/pack_puzzle.py"),
+ ):
+     known, path = pieces(module), MODELS / file
+     if not path.exists():
+@@ -67,9 +68,17 @@ for file, module, how in (
  config = (ROOT / "src/shared/Config/GunsmithConfig.lua").read_text(encoding="utf-8")
  guns = re.findall(r"^\t(\w+) = \{", config[config.index("GunsmithConfig.Guns = ") :].split("\n}", 1)[0], re.M)
  patterns = set(re.findall(r'^\t\w+ = paint\("\w+", "[^"]+", \d+, \d+, "(\w+)"', config, re.M))
@@ -4008,7 +4162,7 @@ index 9ba1b96..7f0b0d3 100644
  end
  
 diff --git a/src/client/UI/CodesController.lua b/src/client/UI/CodesController.lua
-index f1a1417..55273eb 100644
+index f1a1417..7a2eb46 100644
 --- a/src/client/UI/CodesController.lua
 +++ b/src/client/UI/CodesController.lua
 @@ -186,6 +186,7 @@ local function submit()
@@ -4027,6 +4181,16 @@ index f1a1417..55273eb 100644
  		return
  	end
  
+@@ -265,7 +267,8 @@ local function build()
+ 	gui.Name = "FL_Codes_Panel"
+ 	gui.ResetOnSpawn = false
+ 	gui.IgnoreGuiInset = true
+-	gui.DisplayOrder = UITheme.DisplayOrder.Settings
++	-- One above THE STREET, which it opens over: two screens of one order may lie either way round.
++	gui.DisplayOrder = UITheme.DisplayOrder.Settings + 1
+ 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ 	gui.Enabled = false
+ 	gui.Parent = player:WaitForChild("PlayerGui")
 diff --git a/src/client/UI/Covering.lua b/src/client/UI/Covering.lua
 index ea35826..881d4d7 100644
 --- a/src/client/UI/Covering.lua
@@ -4706,10 +4870,10 @@ index 0000000..7b5831d
 +return FeedbackCard
 diff --git a/src/client/UI/FeedbackController.lua b/src/client/UI/FeedbackController.lua
 new file mode 100644
-index 0000000..dc85a23
+index 0000000..25ed2bc
 --- /dev/null
 +++ b/src/client/UI/FeedbackController.lua
-@@ -0,0 +1,895 @@
+@@ -0,0 +1,902 @@
 +--!nonstrict
 +--[[
 +	FeedbackController — Wally asks HOW WAS THAT ROUND?, and TELL SPACECASE201 is there for everybody at any time.
@@ -4815,6 +4979,8 @@ index 0000000..dc85a23
 +	-- Finished rounds when they were first known, and the question that is due.
 +	rounds = nil :: number?,
 +	due = nil :: number?,
++	-- What a controller stood on as the page to write on opened.
++	before = nil :: any,
 +	-- The face they pressed, and whether it has gone to the server.
 +	face = nil :: number?,
 +	given = false,
@@ -5100,6 +5266,7 @@ index 0000000..dc85a23
 +	gui.Enabled = true
 +	state.dirty = true
 +	if kind == "Write" and was ~= "Write" then
++		state.before = GuiService.SelectedObject
 +		state.overMenu = menuIsOpen()
 +		setSuppressed(not state.overMenu)
 +		FreeCursor.take(restore)
@@ -5114,12 +5281,17 @@ index 0000000..dc85a23
 +	end
 +end
 +
-+-- A controller's highlight back to the menu, if it was on this.
-+local function handBack()
++-- A controller's highlight back to where it was, if it was on this. (`was` is what has just gone.)
++local function handBack(was: string)
 +	local at = GuiService.SelectedObject
 +	GamepadFocus.release(card:first())
-+	if menuIsOpen() then
-+		if state.kind == "Write" or state.paged then
++	local before = state.before
++	state.before = nil
++	if before and overPage() then
++		-- SETTINGS is still there, on the row that led here.
++		GamepadFocus.capture(before)
++	elseif menuIsOpen() then
++		if was == "Write" or state.paged then
 +			ask("MainMenuController", "reassertSuppression")
 +		elseif at and at:IsDescendantOf(gui) then
 +			local _, play = ask("MainMenuController", "spot", "Play")
@@ -5143,15 +5315,14 @@ index 0000000..dc85a23
 +	if was == "Sent" then
 +		state.face = nil
 +	end
++	-- First gone, then given back: whether another page is up is asked of all of them, this one too.
++	state.kind = nil
 +	if was == "Write" or state.paged then
-+		-- First gone, then given back: whether another page is up is asked of all of them, this one too.
-+		state.kind = nil
 +		FreeCursor.giveBack(restore)
 +		setSuppressed(false)
-+		state.kind = was
 +	end
-+	handBack()
-+	state.kind, state.paged = nil, false
++	handBack(was)
++	state.paged = false
 +end
 +
 +local function isPhone(): boolean
@@ -5607,10 +5778,10 @@ index 0000000..dc85a23
 +return FeedbackController
 diff --git a/src/client/UI/FeedbackPage.lua b/src/client/UI/FeedbackPage.lua
 new file mode 100644
-index 0000000..1b0b71c
+index 0000000..ff6f65f
 --- /dev/null
 +++ b/src/client/UI/FeedbackPage.lua
-@@ -0,0 +1,629 @@
+@@ -0,0 +1,638 @@
 +--!nonstrict
 +--[[
 +	FeedbackPage — WHAT PLAYERS SAY, for the owner of the game: one day of faces and notes, leafed through day by day.
@@ -5626,6 +5797,7 @@ index 0000000..1b0b71c
 +]]
 +
 +local Players = game:GetService("Players")
++local GuiService = game:GetService("GuiService")
 +local ReplicatedStorage = game:GetService("ReplicatedStorage")
 +local RunService = game:GetService("RunService")
 +local UserInputService = game:GetService("UserInputService")
@@ -5696,6 +5868,7 @@ index 0000000..1b0b71c
 +	silent = false,
 +	most = SLIPS,
 +	dirty = false,
++	from = nil :: any, -- what a controller stood on as it opened
 +}
 +
 +local restore = {
@@ -6126,6 +6299,7 @@ index 0000000..1b0b71c
 +	FreeCursor.take(restore)
 +	UiSound.play(AudioConfig.UI.MenuPage)
 +	go(0)
++	state.from = GuiService.SelectedObject
 +	GamepadFocus.capture(before.holder)
 +end
 +
@@ -6145,6 +6319,12 @@ index 0000000..1b0b71c
 +	setSuppressed(false)
 +	if ask("MainMenuController", "isOpen") == true then
 +		ask("MainMenuController", "reassertSuppression")
++	end
++	-- A controller goes back to the row that led here.
++	local from = state.from
++	state.from = nil
++	if from and ask("SettingsController", "isOpen") == true then
++		GamepadFocus.capture(from)
 +	end
 +	UiSound.play(AudioConfig.UI.MenuBack)
 +end
@@ -7731,7 +7911,7 @@ index 7a13103..5db7320 100644
  function Store.progress(thing: any): string
  	return string.format("%s OF %s", Store.commas(thing.done or 0), Store.commas(thing.of or 1))
 diff --git a/src/client/UI/InventoryController.lua b/src/client/UI/InventoryController.lua
-index 67d00f8..31c0d6c 100644
+index 67d00f8..b1b4f27 100644
 --- a/src/client/UI/InventoryController.lua
 +++ b/src/client/UI/InventoryController.lua
 @@ -49,6 +49,8 @@ local Remotes = require(Shared.Net.Remotes)
@@ -7751,7 +7931,18 @@ index 67d00f8..31c0d6c 100644
  local Room = require(Folder.Room)
  
  local COLOR = UITheme.Color
-@@ -273,11 +274,7 @@ end
+@@ -232,7 +233,9 @@ local function drawPurse()
+ 	local dollars = Own.ask("ProfileController", "getDollars") or 0
+ 	local scrip = Own.ask("ProgressionController", "getScrip") or 0
+ 	ui.dollars:set(EconomyConfig.format(dollars), nil, "plain", ui.headTall)
+-	ui.scrip:set(ProgressionConfig.CurrencySymbol .. " " .. scrip, nil, "plain", ui.headTall)
++	-- The same commas as the dollars beside it, without their sign.
++	local worth = string.sub(EconomyConfig.format(scrip), 2)
++	ui.scrip:set(ProgressionConfig.CurrencySymbol .. " " .. worth, nil, "plain", ui.headTall)
+ 	local tall = ui.headTall
+ 	local x = ui.right - ui.scrip.wide * 0.5
+ 	ui.scrip.holder.Position = UDim2.fromOffset(x, ui.headTop + tall * 0.5)
+@@ -273,11 +276,7 @@ end
  
  -- As the shop's: a vote that waits behind a screen that hides it.
  local function drawBack()
@@ -7764,7 +7955,7 @@ index 67d00f8..31c0d6c 100644
  	ui.back:set(
  		if waiting then "VOTE NOW" else "< BACK",
  		nil,
-@@ -558,7 +555,7 @@ local function build()
+@@ -558,7 +557,7 @@ local function build()
  	ui.cardPlace = Widgets.frame(front, "Card", COLOR.Background, 1)
  	ui.plates = {}
  	for index = 1, BadgeConfig.Worn do
@@ -7773,7 +7964,7 @@ index 67d00f8..31c0d6c 100644
  		plate.frame.AnchorPoint = Vector2.new(0.5, 0.5)
  		plate.frame.Visible = false
  		plate.frame.ZIndex = 5
-@@ -655,6 +652,8 @@ local function mayTell(page: string): boolean
+@@ -655,6 +654,8 @@ local function mayTell(page: string): boolean
  	end
  	return menuIsOpen()
  		and Own.ask("GunsmithController", "isOpen") ~= true
@@ -7782,7 +7973,7 @@ index 67d00f8..31c0d6c 100644
  		and Own.ask("TourController", "isOpen") ~= true
  		and Own.ask("AwardController", "isAtTop") ~= true
  end
-@@ -854,18 +853,21 @@ function InventoryController:start()
+@@ -854,18 +855,21 @@ function InventoryController:start()
  			InventoryController:close()
  		end
  	end)
@@ -8371,7 +8562,7 @@ index b7883db..a90d26c 100644
  		end
  	end)
 diff --git a/src/client/UI/MainMenuController.lua b/src/client/UI/MainMenuController.lua
-index 76e0f20..f3f17a1 100644
+index 76e0f20..fdced90 100644
 --- a/src/client/UI/MainMenuController.lua
 +++ b/src/client/UI/MainMenuController.lua
 @@ -405,6 +405,8 @@ local state = {
@@ -8383,7 +8574,17 @@ index 76e0f20..f3f17a1 100644
  	booted = false,
  	-- What updateFlicker last wrote to LIGHT and its rule, so it writes only a change.
  	lightShown = -1,
-@@ -1533,6 +1535,8 @@ local function showResults(payload: any)
+@@ -900,6 +902,9 @@ local function setPage(page: string, back: boolean?)
+ 	     a pad left pointing at a hidden entry eats every press. refreshVisibility
+ 	     owns which button that is. ]]
+ 	refreshVisibility()
++	if state.playNow then
++		MainMenuController:refreshPlayLine(inviteFrom)
++	end
+ end
+ 
+ -- ── lobby presentation ──────────────────────────────────────────────────────
+@@ -1533,6 +1538,8 @@ local function showResults(payload: any)
  		halfTime = state.halfTime,
  		-- No badges for a team where there is none.
  		versus = everyman ~= nil or Attributes.get(Workspace, GA.Mode, "") == MODES.Versus,
@@ -8392,7 +8593,7 @@ index 76e0f20..f3f17a1 100644
  	})
  
  	--[[ Where this poster goes when its clock runs out, and how long that
-@@ -1654,6 +1658,8 @@ function MainMenuController:close()
+@@ -1654,6 +1661,8 @@ function MainMenuController:close()
  		state.results = false
  		confetti:clear()
  		state.reveal:clear()
@@ -8401,7 +8602,20 @@ index 76e0f20..f3f17a1 100644
  	end
  	state.open = false
  	--[[ The chip outlives the menu's own ScreenGui by design — it draws above the
-@@ -1742,6 +1748,16 @@ function MainMenuController:refreshPlayLine(invitedBy: string?)
+@@ -1671,6 +1680,12 @@ function MainMenuController:close()
+ 	if typing then
+ 		typing:ReleaseFocus()
+ 	end
++	-- What SETTINGS had opened over itself. (Not the page at the ready gate, which is the round's own.)
++	local brief: any = Registry.find("BriefController")
++	if brief and brief:isHowTo() then
++		callController("BriefController", "close")
++	end
++	callController("FeedbackPage", "close")
+ 	--[[ And the PLAY panel, and whatever the row at the foot has up. Left up,
+ 	     they cover the round the menu has just made way for: LOADOUTS and four
+ 	     others stayed over a player's own body while the controls under them
+@@ -1742,6 +1757,19 @@ function MainMenuController:refreshPlayLine(invitedBy: string?)
  		elseif invited then "PLAY · INVITE"
  		elseif friend ~= "" then "PLAY · " .. friend .. " IS IN"
  		else "PLAY"
@@ -8412,13 +8626,16 @@ index 76e0f20..f3f17a1 100644
 +		word, line = now or word, under or line
 +		-- And the poster, where nobody has picked and it says what to press.
 +		if lobby.awaitingChoice and not (lobby.inProgress or lobby.canStart or state.committed) then
-+			lobbyCaption.Text = state.playNow:caption() or "CHOOSE A MODE TO START"
++			-- (Not over the modes themselves: PLAY NOW is on the other page.)
++			lobbyCaption.Text = if state.page == "Modes"
++				then "CHOOSE A MODE TO START"
++				else state.playNow:caption() or "CHOOSE A MODE TO START"
 +		end
 +	end
  	if playLine.Text == line and label.Text == word then
  		return
  	end
-@@ -1929,6 +1945,7 @@ local function requestMode(mode: string)
+@@ -1929,6 +1957,7 @@ local function requestMode(mode: string)
  		return
  	end
  	state.lastRequestAt = now
@@ -8426,7 +8643,7 @@ index 76e0f20..f3f17a1 100644
  	state.pending = mode
  	state.pendingUntil = os.clock() + MENU.PENDING_TIMEOUT
  	setMessage("")
-@@ -1977,6 +1994,21 @@ local function playAgain()
+@@ -1977,6 +2006,21 @@ local function playAgain()
  	requestMode(mode)
  end
  
@@ -8448,7 +8665,7 @@ index 76e0f20..f3f17a1 100644
  -- ── round state ─────────────────────────────────────────────────────────────
  
  local function onRoundState(newState: string)
-@@ -2134,6 +2166,12 @@ local function update(dt: number)
+@@ -2134,6 +2178,12 @@ local function update(dt: number)
  			callController("MenuTonight", "step", dt, level)
  			callController("MenuParty", "step", level, state.intro:isPlaying())
  			state.cards:step(dt, level)
@@ -8461,7 +8678,7 @@ index 76e0f20..f3f17a1 100644
  		end
  
  		if state.pending ~= "" and now >= state.pendingUntil then
-@@ -2400,8 +2438,16 @@ local function buildPlay()
+@@ -2400,8 +2450,16 @@ local function buildPlay()
  		     party, a friend's code, a server picked by hand, are three buttons on
  		     that page (see buildModes), so two presses is a round. ]]
  		state.playFeel:release()
@@ -8479,7 +8696,7 @@ index 76e0f20..f3f17a1 100644
  end
  
  --[[
-@@ -2690,7 +2736,21 @@ local NAV_ENTRIES = {
+@@ -2690,7 +2748,21 @@ local NAV_ENTRIES = {
  		line = "GLOBAL  ALL-TIME  TOP 100",
  		controller = "LeaderboardController",
  	},
@@ -8502,7 +8719,7 @@ index 76e0f20..f3f17a1 100644
  	{
  		id = "Settings",
  		title = "SETTINGS",
-@@ -2831,7 +2891,7 @@ local function buildNav()
+@@ -2831,7 +2903,7 @@ local function buildNav()
  		     Made before MenuFeel takes the cell over, so it rides the cell's
  		     face with the rest of what the cell draws. ]]
  		local pip, word = nil, 0
@@ -8511,7 +8728,7 @@ index 76e0f20..f3f17a1 100644
  			pip = Widgets.frame(holder, "Pip", COLOR.Accent, 0)
  			local TextService = game:GetService("TextService")
  			local ok, bounds = pcall(
-@@ -2857,6 +2917,15 @@ local function buildNav()
+@@ -2857,6 +2929,15 @@ local function buildNav()
  					mine.Visible = inventory:hasNews()
  				end))
  			end
@@ -8527,7 +8744,7 @@ index 76e0f20..f3f17a1 100644
  		elseif definition.id == "Gunsmith" then
  			--[[ And GUNSMITH's: a gun has reached a level and something on the bench is
  			     there that was not before. Gone once it has been looked at there. ]]
-@@ -3000,6 +3069,22 @@ local function buildTeleport()
+@@ -3000,6 +3081,22 @@ local function buildTeleport()
  	line.TextXAlignment = Enum.TextXAlignment.Center
  	line.ZIndex = 4
  	line.Text = "MOVING YOU TO ANOTHER SERVER"
@@ -8550,7 +8767,7 @@ index 76e0f20..f3f17a1 100644
  end
  
  --[[ One scoreboard row. Built hidden and unplaced: where it sits, how wide its
-@@ -3339,6 +3424,17 @@ local function layoutColumns(referenceHeight: number, referenceWidth: number)
+@@ -3339,6 +3436,17 @@ local function layoutColumns(referenceHeight: number, referenceWidth: number)
  		end
  	end
  
@@ -8568,7 +8785,7 @@ index 76e0f20..f3f17a1 100644
  	--[[
  		THE MODE PAGE: the heading row at the top of the same band, and the cards
  		under it, side by side down to one gap above the nav row.
-@@ -3522,6 +3618,18 @@ local function layoutColumns(referenceHeight: number, referenceWidth: number)
+@@ -3522,6 +3630,18 @@ local function layoutColumns(referenceHeight: number, referenceWidth: number)
  	callController("MenuTonight", "layout", referenceHeight, referenceWidth, topBar, navTop, compact)
  	local tonight = Registry.find("MenuTonight")
  	local sheetLeft = if tonight then tonight:getLeft() else (1 - MENU.COLUMN_X) * referenceWidth
@@ -8601,7 +8818,7 @@ index c069b52..683575e 100644
  	face.AnchorPoint = Vector2.new(0.5, 0.5)
  	face.Position = UDim2.fromScale(0.5, 0.5)
 diff --git a/src/client/UI/NameCard.lua b/src/client/UI/NameCard.lua
-index debfd4b..90a6a75 100644
+index debfd4b..0b6d336 100644
 --- a/src/client/UI/NameCard.lua
 +++ b/src/client/UI/NameCard.lua
 @@ -8,9 +8,9 @@
@@ -8626,6 +8843,15 @@ index debfd4b..90a6a75 100644
  	table.insert(self.print, label)
  	return label
  end
+@@ -489,7 +489,7 @@ DESIGNS.CardEvidenceTag = {
+ 		kit:details(function()
+ 			kit:stroke(17, 34.5, 29, 40, 1.8, rgb(232, 222, 198))
+ 			local red = rgb(176, 30, 26)
+-			kit:words("EVIDENCE", 58, 8, 90, 18, 19, TYPED, red, LEFT)
++			kit:words("EVIDENCE", 58, 8, 98, 18, 19, TYPED, red, LEFT)
+ 			-- The same number for the same person, and nothing else about them.
+ 			local sum = 0
+ 			for index = 1, #info.name do
 @@ -1231,6 +1231,395 @@ DESIGNS.CardAlpha = {
  	end,
  }
@@ -10313,10 +10539,10 @@ index de5b5d8..b30f9a0 100644
  
  local function hear(row: Row)
 diff --git a/src/client/UI/ProgressionController.lua b/src/client/UI/ProgressionController.lua
-index ce56257..6c8c9ad 100644
+index ce56257..e011b88 100644
 --- a/src/client/UI/ProgressionController.lua
 +++ b/src/client/UI/ProgressionController.lua
-@@ -61,6 +61,7 @@
+@@ -61,14 +61,17 @@
  
  local Players = game:GetService("Players")
  local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -10324,7 +10550,9 @@ index ce56257..6c8c9ad 100644
  local Workspace = game:GetService("Workspace")
  
  local Shared = ReplicatedStorage:WaitForChild("Shared")
-@@ -69,6 +70,7 @@ local Enums = require(Shared.Enums)
+ local Attributes = require(Shared.Net.Attributes)
+ local Enums = require(Shared.Enums)
++local EconomyConfig = require(Shared.Config.EconomyConfig)
  local GameModeConfig = require(Shared.Config.GameModeConfig)
  local ProgressionConfig = require(Shared.Config.ProgressionConfig)
  local RecordConfig = require(Shared.Config.RecordConfig)
@@ -10332,7 +10560,23 @@ index ce56257..6c8c9ad 100644
  local Registry = require(Shared.Util.Registry)
  local Remotes = require(Shared.Net.Remotes)
  local Signal = require(Shared.Util.Signal)
-@@ -510,8 +512,13 @@ local function liveDelta(quest: ProgressionConfig.Quest, committed: number): num
+@@ -474,8 +477,14 @@ function ProgressionController:summaryLine(): string
+ 	if not state.ready then
+ 		return ""
+ 	end
+-	local line = string.format("LEVEL %d   %s %d", state.level, ProgressionConfig.CurrencySymbol, state.scrip)
++	-- (EconomyConfig.format for the commas, without its dollar sign.)
++	local scrip = string.sub(EconomyConfig.format(state.scrip), 2)
++	local line = string.format("LEVEL %d   %s %s", state.level, ProgressionConfig.CurrencySymbol, scrip)
+ 	local marker = self:marker()
++	-- On an iPad the three of them went onto two lines. The level is the one that also stands at the top.
++	if marker == "DAILY" or marker == "TIER" or marker == "TITLE" or marker == "MARK" then
++		line = string.format("%s %s", ProgressionConfig.CurrencySymbol, scrip)
++	end
+ 	if marker == "DAILY" then
+ 		line ..= "   •  DAILY READY"
+ 	elseif marker == "TIER" then
+@@ -510,8 +519,13 @@ local function liveDelta(quest: ProgressionConfig.Quest, committed: number): num
  		return if next(state.round) then math.max(waveIndex() - committed, 0) else 0
  	end
  	--[[ Read through statOf, the function ProgressionService.questDelta pays
@@ -10347,7 +10591,7 @@ index ce56257..6c8c9ad 100644
  end
  
  --[[ Today's quest set: the server's, in its order. Worked out from this
-@@ -587,6 +594,16 @@ function ProgressionController:questView(): { QuestView }
+@@ -587,6 +601,16 @@ function ProgressionController:questView(): { QuestView }
  	return viewOf(todaysQuests(), state.quests)
  end
  
@@ -10364,7 +10608,7 @@ index ce56257..6c8c9ad 100644
  --[[ The week's three. ]]
  function ProgressionController:weeklyView(): { QuestView }
  	return viewOf(thisWeeksQuests(), state.weekly)
-@@ -967,6 +984,10 @@ end
+@@ -967,6 +991,10 @@ end
  
  -- THE LONG NIGHT and the mission sheets out of a sync. Replaced whole, like the rest: what is not sent is not there.
  local function takeStreet(payload: any)
@@ -10375,7 +10619,7 @@ index ce56257..6c8c9ad 100644
  	local season = payload.season
  	state.season = if typeof(season) == "table" and typeof(season.id) == "string"
  		then {
-@@ -1166,6 +1187,10 @@ function ProgressionController:init()
+@@ -1166,6 +1194,10 @@ function ProgressionController:init()
  	trove:connect(Workspace:GetAttributeChangedSignal(GA.WaveIndex), function()
  		noteLive(false)
  	end)
@@ -11420,10 +11664,10 @@ index 0000000..ee99b33
 +return GiftCard
 diff --git a/src/client/UI/Season/Lamp.lua b/src/client/UI/Season/Lamp.lua
 new file mode 100644
-index 0000000..5c01841
+index 0000000..d1be9db
 --- /dev/null
 +++ b/src/client/UI/Season/Lamp.lua
-@@ -0,0 +1,684 @@
+@@ -0,0 +1,700 @@
 +--!nonstrict
 +--[[
 +	Lamp — one street lamp of THE LONG NIGHT with everything that is about it: the house behind it, the post, the light it
@@ -11624,7 +11868,7 @@ index 0000000..5c01841
 +			at += 1
 +			local left = wide * (column + 0.5) / columns - paneWide * 0.5
 +			local up = storey * (floor + 0.42)
-+			local pane = box(wall, "Window", PANE, left, up, paneWide, paneTall, 1)
++			local pane = box(wall, "Window", PANE, left, up, paneWide, paneTall)
 +			local sill =
 +				box(wall, "Sill", color:Lerp(WHITE, 0.09), left - 3, up + paneTall, paneWide + 6, 2.5)
 +			local cross = color:Lerp(BLACK, 0.35)
@@ -11718,7 +11962,7 @@ index 0000000..5c01841
 +		box(door, "Light", PANE, wide * 0.05, low * 0.1, wide * 0.14, low * 0.2)
 +		box(door, "Knob", SHOP.Plate, wide * 0.18, low * 0.46, 3, 3, 2)
 +		local other = if left < 0.4 then 0.52 else 0.12
-+		box(wall, "Window", PANE, wide * other, tall - low * 0.78, wide * 0.3, low * 0.4, 1)
++		box(wall, "Window", PANE, wide * other, tall - low * 0.78, wide * 0.3, low * 0.4)
 +		box(wall, "Sill", color:Lerp(WHITE, 0.09), wide * other - 3, tall - low * 0.38, wide * 0.3 + 6, 2.5)
 +	end
 +	-- Darker toward the street, where no light from above gets to.
@@ -11833,69 +12077,80 @@ index 0000000..5c01841
 +	local bulbY = snap(head + (if spec.compact then 15 else 20))
 +	self.bulbX = bulbX
 +
-+	local beam = Widgets.frame(place, "Beam", BLACK, 1)
-+	beam.Size = UDim2.fromScale(1, 1)
-+	beam.Visible = false
-+	self.beam = beam
-+	--[[ An offset is a whole number, and at any scale but 1 that leaves a line between two bands. So these are placed by
-+	     share of the whole height, which may be any number. ]]
-+	local function light(name: string, w: number, y: number, h: number, most: number, color: Color3?): Frame
-+		local frame = Widgets.frame(beam, name, color or LIGHT, 1)
-+		frame.Position = UDim2.new(0, bulbX - w * 0.5, y / spec.tall, 0)
-+		frame.Size = UDim2.new(0, w, h / spec.tall, 0)
-+		soft(frame)
-+		table.insert(self.glow, { frame, most })
-+		return frame
-+	end
-+	-- Round the bulb: the air is full of water.
-+	for ring = 1, 11 do
-+		local size = cell * (1.2 - ring * 0.1)
-+		local halo = box(beam, "Halo", LIGHT, bulbX - size * 0.5, bulbY + 3 - size * 0.5, size, size, 999)
-+		halo.BackgroundTransparency = 1
-+		table.insert(self.glow, { halo, 0.008 + ring * 0.0052 })
-+	end
-+	--[[ The cone: a wide one that is hardly there, and a narrow bright one in it. It stays off the neighbor's, so that
-+	     one sees every lamp's own. ]]
-+	local bands = if spec.compact then 10 else 14
-+	local from = bulbY
-+	for number = 1, bands do
-+		local share = number / bands
-+		local to = if number == bands then snap(spec.kerb) else snap(bulbY + (spec.kerb - bulbY) * share)
-+		light("Cone", cell * (0.26 + 1.12 * share), from, to - from, 0.5 - 0.24 * share ^ 0.7)
-+		if share > 0.1 then
-+			light("Core", cell * (0.1 + 0.62 * share), from, to - from, 0.2 - 0.09 * share)
++	--[[ Ninety pieces, and most lamps are out: they are made when the light first comes on, and not before. The post
++	     stands before them whenever that is. ]]
++	self.kindle = function()
++		local beam = Widgets.frame(place, "Beam", BLACK, 1)
++		beam.Size = UDim2.fromScale(1, 1)
++		self.beam = beam
++		--[[ An offset is a whole number, and at any scale but 1 that leaves a line between two bands. So these are placed by
++		     share of the whole height, which may be any number. ]]
++		local function light(
++			name: string,
++			w: number,
++			y: number,
++			h: number,
++			most: number,
++			color: Color3?
++		): Frame
++			local frame = Widgets.frame(beam, name, color or LIGHT, 1)
++			frame.Position = UDim2.new(0, bulbX - w * 0.5, y / spec.tall, 0)
++			frame.Size = UDim2.new(0, w, h / spec.tall, 0)
++			soft(frame)
++			table.insert(self.glow, { frame, most })
++			return frame
 +		end
-+		from = to
++		-- Round the bulb: the air is full of water.
++		for ring = 1, 11 do
++			local size = cell * (1.2 - ring * 0.1)
++			local halo = box(beam, "Halo", LIGHT, bulbX - size * 0.5, bulbY + 3 - size * 0.5, size, size, 999)
++			halo.BackgroundTransparency = 1
++			table.insert(self.glow, { halo, 0.008 + ring * 0.0052 })
++		end
++		--[[ The cone: a wide one that is hardly there, and a narrow bright one in it. It stays off the neighbor's, so that
++		     one sees every lamp's own. ]]
++		local bands = if spec.compact then 10 else 14
++		local from = bulbY
++		for number = 1, bands do
++			local share = number / bands
++			local to = if number == bands then snap(spec.kerb) else snap(bulbY + (spec.kerb - bulbY) * share)
++			light("Cone", cell * (0.26 + 1.12 * share), from, to - from, 0.5 - 0.24 * share ^ 0.7)
++			if share > 0.1 then
++				light("Core", cell * (0.1 + 0.62 * share), from, to - from, 0.2 - 0.09 * share)
++			end
++			from = to
++		end
++		-- Where it falls on the pavement, and what the road gives back of it, in pieces.
++		light("Pavement", cell * 1.5, snap(spec.ground), snap(spec.kerb) - snap(spec.ground), 0.5)
++		light("Kerb", cell * 1.45, snap(spec.kerb), snap(3), 0.75, GLASS)
++		local deep = spec.tall - spec.kerb
++		-- All of it lies on a wet shine that has no gaps, or the pieces would be boards.
++		local parts = 6
++		from = snap(spec.kerb)
++		for number = 1, parts do
++			local to = snap(spec.kerb + deep * 0.8 * number / parts)
++			light("Shine", cell * (1.3 - number * 0.11), from, to - from, 0.24 * (1 - (number - 1) / parts))
++			from = to
++		end
++		local pieces = if spec.compact then 7 else 13
++		local at = snap(spec.kerb) + snap(4)
++		for number = 1, pieces do
++			local share = number / pieces
++			local high = snap(math.max(deep * 0.02, 3) * (0.6 + chance(index, number) * 0.7) + number * 0.75)
++			local w = cell * (1.12 - 0.62 * share) * (0.6 + chance(index, number + 9) * 0.55)
++			light("Wet", w, at, high, 0.42 * (1 - share) ^ 0.8 + 0.06)
++			at += high + snap(1.5 + number * 0.4 + chance(index, number + 19) * 2.5)
++		end
++		-- The bulb itself, in the road.
++		light("Glint", cell * 0.2, snap(spec.kerb) + snap(5), math.min(deep * 0.42, 90), 0.36, GLASS)
 +	end
-+	-- Where it falls on the pavement, and what the road gives back of it, in pieces.
-+	light("Pavement", cell * 1.5, snap(spec.ground), snap(spec.kerb) - snap(spec.ground), 0.5)
-+	light("Kerb", cell * 1.45, snap(spec.kerb), snap(3), 0.75, GLASS)
-+	local deep = spec.tall - spec.kerb
-+	-- All of it lies on a wet shine that has no gaps, or the pieces would be boards.
-+	local parts = 6
-+	from = snap(spec.kerb)
-+	for number = 1, parts do
-+		local to = snap(spec.kerb + deep * 0.8 * number / parts)
-+		light("Shine", cell * (1.3 - number * 0.11), from, to - from, 0.24 * (1 - (number - 1) / parts))
-+		from = to
-+	end
-+	local pieces = if spec.compact then 7 else 13
-+	local at = snap(spec.kerb) + snap(4)
-+	for number = 1, pieces do
-+		local share = number / pieces
-+		local high = snap(math.max(deep * 0.02, 3) * (0.6 + chance(index, number) * 0.7) + number * 0.75)
-+		local w = cell * (1.12 - 0.62 * share) * (0.6 + chance(index, number + 9) * 0.55)
-+		light("Wet", w, at, high, 0.42 * (1 - share) ^ 0.8 + 0.06)
-+		at += high + snap(1.5 + number * 0.4 + chance(index, number + 19) * 2.5)
-+	end
-+	-- The bulb itself, in the road.
-+	light("Glint", cell * 0.2, snap(spec.kerb) + snap(5), math.min(deep * 0.42, 90), 0.36, GLASS)
 +
 +	-- ── the post ──
 +	local thick = if spec.compact then 5 else 7
 +	local postX = cell * 0.1
 +	local iron = Widgets.frame(place, "Post", BLACK, 1)
 +	iron.Size = UDim2.fromScale(1, 1)
++	iron.ZIndex = 2
 +	local function part(
 +		name: string,
 +		px: number,
@@ -12009,7 +12264,12 @@ index 0000000..5c01841
 +		return
 +	end
 +	self.level = level
-+	self.beam.Visible = level > 0
++	if level > 0 and not self.beam then
++		self.kindle()
++	end
++	if self.beam then
++		self.beam.Visible = level > 0
++	end
 +	if level > 0 then
 +		for _, each in self.glow do
 +			each[1].BackgroundTransparency = 1 - each[2] * level
@@ -13764,10 +14024,10 @@ index 0000000..e609adc
 +return Sheets
 diff --git a/src/client/UI/Season/Street.lua b/src/client/UI/Season/Street.lua
 new file mode 100644
-index 0000000..ee65762
+index 0000000..6b608b0
 --- /dev/null
 +++ b/src/client/UI/Season/Street.lua
-@@ -0,0 +1,694 @@
+@@ -0,0 +1,702 @@
 +--!nonstrict
 +--[[
 +	Street — THE STREET: thirty lamps in the rain, from left to right, and what hangs from them.
@@ -13778,7 +14038,8 @@ index 0000000..ee65762
 +
 +	── ONLY WHAT IS IN SIGHT ───────────────────────────────────────────────────
 +	Thirty lamps are two thousand frames. One is made when it comes near for the first time, with two on each side of
-+	what can be seen, and is switched off again when it is far. A press is always for something that is there.
++	what can be seen, is switched off again when it is far, and taken down when it is farther. A press is always for
++	something that is there.
 +
 +	── WHERE THINGS ARE ────────────────────────────────────────────────────────
 +	All of it is given in the coordinates of the glass, whose corner is a little off the safe area's on a phone with a
@@ -13822,6 +14083,8 @@ index 0000000..ee65762
 +local COUNT = #SeasonConfig.Lamps
 +-- Two more on each side than can be seen.
 +local BESIDE = 2
++-- And this many more on each side stay as they are, switched off. What is farther away is taken down.
++local KEPT = 3
 +-- The lamps that go on one after the other when the page is opened; what was lit before those is lit already.
 +local STRIKES = 8
 +local STRIKE_GAP = 0.35
@@ -14231,7 +14494,12 @@ index 0000000..ee65762
 +		end
 +	end
 +	for index, lamp in self.lamps do
-+		lamp:show(index >= first and index <= last)
++		if index < first - KEPT or index > last + KEPT then
++			lamp:destroy()
++			self.lamps[index] = nil
++		else
++			lamp:show(index >= first and index <= last)
++		end
 +	end
 +	for index in self.lamps do
 +		link(self, index)
@@ -14645,10 +14913,10 @@ index 0000000..145f6b6
 +return Ways
 diff --git a/src/client/UI/SeasonController.lua b/src/client/UI/SeasonController.lua
 new file mode 100644
-index 0000000..34cc572
+index 0000000..93669ba
 --- /dev/null
 +++ b/src/client/UI/SeasonController.lua
-@@ -0,0 +1,1215 @@
+@@ -0,0 +1,1234 @@
 +--!nonstrict
 +--[[
 +	SeasonController — THE STREET, the page of THE LONG NIGHT (Shared/Config/SeasonConfig): a dark street in the rain
@@ -14687,6 +14955,7 @@ index 0000000..34cc572
 +local Attributes = require(Shared.Net.Attributes)
 +local AudioConfig = require(Shared.Config.AudioConfig)
 +local Enums = require(Shared.Enums)
++local EconomyConfig = require(Shared.Config.EconomyConfig)
 +local LookConfig = require(Shared.Config.LookConfig)
 +local ProgressionConfig = require(Shared.Config.ProgressionConfig)
 +local Registry = require(Shared.Util.Registry)
@@ -14959,7 +15228,8 @@ index 0000000..34cc572
 +		}
 +	elseif gift.kind == "Look" then
 +		local look = LookConfig.get(gift.id)
-+		if look and WORN[look.kind] then
++		-- (With looks switched off nothing can be worn, and a button for it would do nothing.)
++		if look and WORN[look.kind] and LookConfig.Enabled then
 +			local on = wornNow(look.kind) == look.id
 +			return {
 +				word = if on then "WORN" else "WEAR IT",
@@ -15096,9 +15366,26 @@ index 0000000..34cc572
 +end
 +
 +local function drawPurse()
-+	ui.scrip:set(SIGN .. " " .. scrip(), nil, "plain", ui.headTall, nil, 84)
++	ui.scrip:set(
++		SIGN .. " " .. string.sub(EconomyConfig.format(scrip()), 2),
++		nil,
++		"plain",
++		ui.headTall,
++		nil,
++		84
++	)
 +	ui.scrip.holder.Position =
 +		UDim2.fromOffset(ui.right - ui.scrip.wide * 0.5, ui.headTop + ui.headTall * 0.5)
++	-- What stands to the left of it was placed beside a shorter number: it makes room for a longer one.
++	local wide = math.max(ui.scrip.wide, 84)
++	local more = UDim2.fromOffset(wide - (ui.purse or wide), 0)
++	ui.purse = wide
++	ui.code.holder.Position -= more
++	if ui.oneTab then
++		for _, id in TABS do
++			ui.tabs[id].holder.Position -= more
++		end
++	end
 +end
 +
 +local function drawTabs()
@@ -16065,6 +16352,19 @@ index e95b100..056ff03 100644
  end
  
  --[[ Everything back to the shipped defaults, the keys with it. Applied through the
+diff --git a/src/client/UI/ShopController.lua b/src/client/UI/ShopController.lua
+index 76c3180..77796f6 100644
+--- a/src/client/UI/ShopController.lua
++++ b/src/client/UI/ShopController.lua
+@@ -1527,6 +1527,8 @@ function ShopController:open(category: string?, itemId: string?)
+ 		     somehow already up would silently ignore the request. ]]
+ 		renderCategory(state.category)
+ 		focusItem()
++		-- The shelf has been built anew, and what a controller stood on went with the old one.
++		GamepadFocus.capture(rack:buttonOf(state.selected))
+ 		return
+ 	end
+ 	state.open = true
 diff --git a/src/client/UI/Signpost.lua b/src/client/UI/Signpost.lua
 index 5c261ed..d102468 100644
 --- a/src/client/UI/Signpost.lua
@@ -18267,6 +18567,210 @@ index 0000000..7c0eca2
 +end
 +
 +return table.freeze(BoardModel)
+diff --git a/src/server/Assets/ImportedPuzzle.lua b/src/server/Assets/ImportedPuzzle.lua
+new file mode 100644
+index 0000000..fa774e6
+--- /dev/null
++++ b/src/server/Assets/ImportedPuzzle.lua
+@@ -0,0 +1,36 @@
++--!strict
++--[[
++	ImportedPuzzle — the things the light towers' puzzles ask for, modeled in Blender (the gas can, the key,
++	the fuse, its case, the junction box), once models/Puzzle-1.glb is in the place.
++
++	How it is found and what is done with it: ImportedSet. The pieces lie ready in a folder in
++	ReplicatedStorage, each in its thing's own frame, and Round/Campaign/TowerPuzzleMeshes takes copies of
++	them. Until the file is there every thing is laid out of parts (Round/Campaign/TowerPuzzleThings and
++	TowerPuzzleModels), and so is one of which a piece is missing.
++]]
++
++local ImportedPuzzlePieces = require(script.Parent.ImportedPuzzlePieces)
++local ImportedSet = require(script.Parent.ImportedSet)
++
++local ImportedPuzzle = {
++	-- Where the pieces lie, in ReplicatedStorage: whoever sees a copy of one has its shape and pictures from there.
++	Folder = "FL_TowerPuzzles",
++	Prefix = "PZ_",
++}
++
++function ImportedPuzzle.settle(): { string }
++	local lines = ImportedSet.settle({
++		pieces = ImportedPuzzlePieces.Pieces,
++		file = ImportedPuzzlePieces.File,
++		starts = { ImportedPuzzle.Prefix },
++		folder = ImportedPuzzle.Folder,
++		called = "what the light towers' puzzles ask for",
++		short = "the set of things for the light towers' puzzles",
++		without = "the game builds its own",
++		others = "What these belong to is built out of parts",
++		doc = "docs/CAMPAIGN.md",
++	})
++	return lines
++end
++
++return ImportedPuzzle
+diff --git a/src/server/Assets/ImportedPuzzlePieces.lua b/src/server/Assets/ImportedPuzzlePieces.lua
+new file mode 100644
+index 0000000..4368dc8
+--- /dev/null
++++ b/src/server/Assets/ImportedPuzzlePieces.lua
+@@ -0,0 +1,133 @@
++--!strict
++--[[
++	ImportedPuzzlePieces — the things of the light towers' puzzles modeled in Blender, as numbers.
++
++	models/pack_puzzle.py writes this file out of the .glb files it packs into one. Do not write in it by hand.
++	Everything is in studs, as it lies in the file.
++
++	`center`   the middle of the piece's box
++	`size`     how big that is
++	`origin`   where the 0, 0, 0 of its thing lies in the file: the middle the same thing has when it is laid out of
++	           parts (Round/Campaign/TowerPuzzleThings, TowerPuzzleModels)
++]]
++
++local function V(x: number, y: number, z: number): Vector3
++	return Vector3.new(x, y, z)
++end
++
++export type Piece = { center: Vector3, size: Vector3, origin: Vector3? }
++
++local PIECES: { [string]: Piece } = {
++	-- CAN
++	PZ_Can = {
++		center = V(-0.0197, 0.8525, 0),
++		size = V(1.1926, 1.705, 0.534),
++		origin = V(0, 0.8, 0),
++	},
++	PZ_CanBand = {
++		center = V(0, 1.16, 0),
++		size = V(1.15, 0.1, 0.53),
++		origin = V(0, 0.8, 0),
++	},
++	PZ_CanCap = {
++		center = V(0.374, 1.5801, -0.0766),
++		size = V(0.576, 0.4491, 0.4889),
++		origin = V(0, 0.8, 0),
++	},
++	-- KEY
++	PZ_Key = {
++		center = V(2.58, 0.09, -0.0016),
++		size = V(1.32, 0.17, 0.5209),
++		origin = V(2.6, 0.09, 0),
++	},
++	PZ_KeyPrint = {
++		center = V(1.6456, 0.068, 0.1862),
++		size = V(0.4849, 0.1069, 0.4351),
++		origin = V(2.6, 0.09, 0),
++	},
++	PZ_KeyRing = {
++		center = V(1.9208, 0.09, 0.0506),
++		size = V(0.2924, 0.1415, 0.2737),
++		origin = V(2.6, 0.09, 0),
++	},
++	PZ_KeyTag = {
++		center = V(1.6457, 0.0675, 0.1861),
++		size = V(0.4758, 0.0969, 0.4263),
++		origin = V(2.6, 0.09, 0),
++	},
++	-- FUSE
++	PZ_Fuse = {
++		center = V(4.8, 0.24, 0),
++		size = V(1.28, 0.48, 0.4751),
++		origin = V(4.8, 0.24, 0),
++	},
++	PZ_FuseGlass = {
++		center = V(4.8, 0.24, 0),
++		size = V(0.704, 0.3959, 0.4),
++		origin = V(4.8, 0.24, 0),
++	},
++	PZ_FuseWire = {
++		center = V(4.8, 0.236, 0.0001),
++		size = V(0.55, 0.1445, 0.1475),
++		origin = V(4.8, 0.24, 0),
++	},
++	-- CASE
++	PZ_Case = {
++		center = V(7.4, 0.5113, -0.0245),
++		size = V(2.1189, 1.0227, 2.0637),
++		origin = V(7.4, 0, 0),
++	},
++	PZ_CaseLid = {
++		center = V(7.4, 1.4113, 1.1212),
++		size = V(1.7, 1.6783, 0.5376),
++		origin = V(7.4, 0, 0),
++	},
++	-- BOX
++	PZ_Box = {
++		center = V(13.4, 4.1792, -0.186),
++		size = V(2.12, 3.0585, 1.252),
++		origin = V(13.4, 3.85, 0),
++	},
++	PZ_BoxDoorL = {
++		center = V(11.4037, 3.85, -0.8156),
++		size = V(2, 2.34, 0.5367),
++		origin = V(13.4, 3.85, 0),
++	},
++	PZ_BoxDoorR = {
++		center = V(15.3963, 3.85, -0.8156),
++		size = V(2, 2.34, 0.5367),
++		origin = V(13.4, 3.85, 0),
++	},
++	PZ_BoxPapersL = {
++		center = V(11.3622, 3.9, -0.857),
++		size = V(1.196, 1.76, 0.4552),
++		origin = V(13.4, 3.85, 0),
++	},
++	PZ_BoxPapersR = {
++		center = V(15.4082, 3.9, -0.8507),
++		size = V(1.1775, 1.76, 0.4677),
++		origin = V(13.4, 3.85, 0),
++	},
++	PZ_BoxPipeL = {
++		center = V(12.2017, 3.825, 0.1732),
++		size = V(0.5466, 2.11, 0.6117),
++		origin = V(13.4, 3.85, 0),
++	},
++	PZ_BoxPipeR = {
++		center = V(14.5983, 3.825, 0.1732),
++		size = V(0.5466, 2.11, 0.6117),
++		origin = V(13.4, 3.85, 0),
++	},
++	PZ_BoxSigns = {
++		center = V(13.4, 2.98, -0.5965),
++		size = V(1.74, 0.32, 0.021),
++		origin = V(13.4, 3.85, 0),
++	},
++	PZ_BoxStand = {
++		center = V(13.4, 2.275, 0.2824),
++		size = V(1.84, 4.55, 0.8953),
++		origin = V(13.4, 3.85, 0),
++	},
++}
++
++return table.freeze({ File = "Puzzle-1.glb", Pieces = PIECES })
+diff --git a/src/server/Assets/ImportedSet.lua b/src/server/Assets/ImportedSet.lua
+index 3ff44a1..c249411 100644
+--- a/src/server/Assets/ImportedSet.lua
++++ b/src/server/Assets/ImportedSet.lua
+@@ -2,7 +2,7 @@
+ --[[
+ 	ImportedSet — a set of things modeled in Blender and imported once: the living room of the Campaign's film
+ 	(ImportedRoom), its street and the helicopter of the escape (ImportedCutscenes: two sets in one file), the
+-	workbench with everything on it (ImportedSmith).
++	workbench with everything on it (ImportedSmith), what the light towers' puzzles ask for (ImportedPuzzle).
+ 
+ 	── HOW IT GETS THERE ───────────────────────────────────────────────────────
+ 	As the guns do (ImportedModels): the file out of models/ is imported once in Studio and what comes out
+@@ -186,7 +186,8 @@ local function look(place: Instance, taken: { [BasePart]: boolean }, of: Known):
+ end
+ 
+ -- How the model is called that the importer makes of one of these files.
+-local FILES = table.freeze({ "^Gunsmith%-%d", "^Paint%-%d", "^LivingRoom%-%d", "^Cutscenes%-%d" })
++local FILES =
++	table.freeze({ "^Gunsmith%-%d", "^Paint%-%d", "^LivingRoom%-%d", "^Cutscenes%-%d", "^Puzzle%-%d" })
+ 
+ --[[ Where an import may lie: the owner's Assets, wherever they keep them, and the Workspace. And beside Assets
+      instead of in it, which is one slip of the mouse: there only a model called like the file, because a
 diff --git a/src/server/Assets/ImportedSmith.lua b/src/server/Assets/ImportedSmith.lua
 index 34212d2..bb26682 100644
 --- a/src/server/Assets/ImportedSmith.lua
@@ -27615,6 +28119,345 @@ index 0000000..1d48eba
 +Registry.register("AloneBook", AloneBook)
 +
 +return AloneBook
+diff --git a/src/server/Round/Campaign/TowerPuzzleMeshes.lua b/src/server/Round/Campaign/TowerPuzzleMeshes.lua
+new file mode 100644
+index 0000000..3e01a70
+--- /dev/null
++++ b/src/server/Round/Campaign/TowerPuzzleMeshes.lua
+@@ -0,0 +1,136 @@
++--!nonstrict
++--[[
++	TowerPuzzleMeshes — the towers' puzzle things as they were modeled in Blender, where the place has them
++	(Assets/ImportedPuzzle): the can of fuel, the key, the fuse, its case and the junction box.
++
++	TowerPuzzleThings and TowerPuzzleModels ask here first (`lay`) and lay a thing out of its parts when the answer is
++	nil: the file is not imported, or not every piece of that thing is good. So a thing is all of the one or all of the
++	other. The junction box is put together out of several of them, so its owner asks for all of those at once (`has`).
++
++	What comes out is what the parts would be to everybody else: in the same frame, at the same size, touched by
++	nothing and no shadow. The game knows a piece by the name its part has (`as`), and what glows there
++	glows here, in the same color. A mesh with its pictures on cannot shine, so a piece with a `glow` has none and
++	is plain Neon; what is printed or worn on it belongs to the piece beside it. One that is `clear` is plain Glass.
++
++	One more thing is one more entry in THINGS, and one more line in GROUPS of models/pack_puzzle.py.
++]]
++
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++
++local ImportedPuzzle = require(script.Parent.Parent.Parent.Assets.ImportedPuzzle)
++
++-- By thing, each of its pieces: what it is called in the file and in the game, and the color of what glows or is glass.
++local THINGS: { [string]: { { piece: string, as: string, glow: Color3?, clear: Color3? } } } = {
++	Can = {
++		{ piece = "PZ_Can", as = "Can" },
++		{ piece = "PZ_CanCap", as = "Can Cap" },
++		{ piece = "PZ_CanBand", as = "Can Band", glow = Color3.fromRGB(255, 170, 60) },
++	},
++	Key = {
++		{ piece = "PZ_Key", as = "Key Bow" },
++		{ piece = "PZ_KeyRing", as = "Key Ring" },
++		{ piece = "PZ_KeyPrint", as = "Key Print" },
++		{ piece = "PZ_KeyTag", as = "Key Tag", glow = Color3.fromRGB(255, 122, 36) },
++	},
++	Fuse = {
++		{ piece = "PZ_Fuse", as = "Cap" },
++		{ piece = "PZ_FuseGlass", as = "Cartridge", clear = Color3.fromRGB(214, 158, 74) },
++		{ piece = "PZ_FuseWire", as = "Window", glow = Color3.fromRGB(255, 170, 60) },
++	},
++	Case = {
++		{ piece = "PZ_Case", as = "Case" },
++		{ piece = "PZ_CaseLid", as = "Lid" },
++	},
++	-- The junction box: the cabinet, the two plates on its lower cover, the door, the conduit and the stand. The door
++	-- and the conduit are there for either side, "Left" and "Right" as the box's own -X and +X.
++	Box = { { piece = "PZ_Box", as = "Cabinet" } },
++	BoxSigns = { { piece = "PZ_BoxSigns", as = "Signs" } },
++	BoxDoorRight = {
++		{ piece = "PZ_BoxDoorR", as = "Door" },
++		{ piece = "PZ_BoxPapersR", as = "Door Papers" },
++	},
++	BoxDoorLeft = {
++		{ piece = "PZ_BoxDoorL", as = "Door" },
++		{ piece = "PZ_BoxPapersL", as = "Door Papers" },
++	},
++	BoxPipeRight = { { piece = "PZ_BoxPipeR", as = "Conduit" } },
++	BoxPipeLeft = { { piece = "PZ_BoxPipeL", as = "Conduit" } },
++	BoxStand = { { piece = "PZ_BoxStand", as = "Stand" } },
++}
++
++local TowerPuzzleMeshes = {}
++
++-- The good pieces of the import, by name. One the importer cut in several is several parts of one name.
++local function ready(): { [string]: { BasePart } }
++	local folder = ReplicatedStorage:FindFirstChild(ImportedPuzzle.Folder)
++	local found = {}
++	for _, part in if folder then folder:GetChildren() else {} do
++		if part:IsA("BasePart") then
++			found[part.Name] = found[part.Name] or {}
++			table.insert(found[part.Name], part)
++		end
++	end
++	return found
++end
++
++-- One color and nothing on it: `material` is what the piece is there for.
++local function plain(part: BasePart, color: Color3, material: Enum.Material)
++	for _, picture in part:GetChildren() do
++		picture:Destroy()
++	end
++	if part:IsA("MeshPart") then
++		part.TextureID = ""
++	end
++	part.Material = material
++	part.Color = color
++end
++
++-- Whether every piece of all of these things is here.
++function TowerPuzzleMeshes.has(things: { string }): boolean
++	local found = ready()
++	for _, what in things do
++		for _, row in THINGS[what] do
++			if not found[row.piece] then
++				return false
++			end
++		end
++	end
++	return true
++end
++
++--[[ The meshes of `what` in `model`, its middle at `frame`, `k` times its size. Answers the first part of each
++     name, as TowerPuzzleModels.lay does, or nil, with nothing built. ]]
++function TowerPuzzleMeshes.lay(model: Model, frame: CFrame, what: string, k: number?): { [string]: BasePart }?
++	local rows = THINGS[what]
++	if not rows then
++		return nil
++	end
++	local found = ready()
++	for _, row in rows do
++		if not found[row.piece] then
++			return nil
++		end
++	end
++	local size = k or 1
++	local made = {}
++	for _, row in rows do
++		for _, own in found[row.piece] do
++			local part = own:Clone()
++			part.Name = row.as
++			part.Size = own.Size * size
++			part.CFrame = frame * CFrame.new(own.Position * size) * own.CFrame.Rotation
++			part.CastShadow = false
++			if row.glow then
++				plain(part, row.glow, Enum.Material.Neon)
++			elseif row.clear then
++				plain(part, row.clear, Enum.Material.Glass)
++				part.Transparency = 0.5
++			end
++			part.Parent = model
++			made[row.as] = made[row.as] or part
++		end
++	end
++	return made
++end
++
++return TowerPuzzleMeshes
+diff --git a/src/server/Round/Campaign/TowerPuzzleModels.lua b/src/server/Round/Campaign/TowerPuzzleModels.lua
+index b0978da..87f31a7 100644
+--- a/src/server/Round/Campaign/TowerPuzzleModels.lua
++++ b/src/server/Round/Campaign/TowerPuzzleModels.lua
+@@ -34,6 +34,12 @@
+ 	Its faces are drawn on the plate's front under the screen: z 0 on the
+ 	plate, the origin in the middle of the room the screen leaves.
+ 
++	── OUT OF BLENDER ──────────────────────────────────────────────────────────
++	The box, the fuse and its case are meshes where the place has them
++	(TowerPuzzleMeshes): the same middle, the same size, the same names. What the
++	game asks for by its place stays a part, unseen (`film`): the box's body, the
++	case's base, and the two the game writes on, the rail and the number plate.
++
+ 	Nothing runs at require time but the tables.
+ ]]
+ 
+@@ -42,6 +48,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ local Shared = ReplicatedStorage:WaitForChild("Shared")
+ local GeneratorConfig = require(Shared.Config.GeneratorConfig)
+ 
++local TowerPuzzleMeshes = require(script.Parent.TowerPuzzleMeshes)
++
+ local M = Enum.Material
+ local FONT = Enum.Font
+ 
+@@ -172,6 +180,20 @@ end
+ 
+ TowerPuzzleModels.lay = lay
+ 
++--[[ The first of `rows` called `name`, unseen, `out` nearer to the reader than it is drawn: a
++     mesh has its looks, and the game still finds it, or writes on it. ]]
++local function film(model: Model, frame: CFrame, rows: { { any } }, name: string, out: number?): BasePart
++	for _, row in rows do
++		if row[1] == name then
++			local part = piece(name, row[2], frame * CFrame.new(0, 0, -(out or 0)) * row[3], row[4], row[5])
++			part.Transparency = 1
++			part.Parent = model
++			return part
++		end
++	end
++	error("no row is called " .. name)
++end
++
+ -- A length of wire or pipe from `a` to `b`, as a row.
+ local function run(
+ 	name: string,
+@@ -400,6 +422,57 @@ local function pocket(part: BasePart)
+ 	end
+ end
+ 
++-- The number of a box on its plate. Returns what it is written on.
++local function number(part: BasePart, index: number): SurfaceGui
++	local gui = surface(part, PRINT_PIXELS, PRINT_DISTANCE, true)
++	line(gui, string.format("JB-%d", index), 0.04, 0.56, INK, FONT.GothamBlack)
++	return gui
++end
++
++-- What the rail under the face says for a `kind` of face, if anything.
++local function railPrint(part: BasePart, kind: string)
++	local rail = RAIL_PRINT[kind]
++	if rail then
++		line(surface(part, PRINT_PIXELS, PRINT_DISTANCE), rail, 0.16, 0.68, ENGRAVED, FONT.GothamBold)
++	end
++end
++
++-- The drop the mesh of the stand is made for: JunctionHeight less half a box. For any other it is laid out of parts.
++local STAND_DROP = 2.35
++
++--[[ The same cabinet out of its meshes, or nil where they are not all here. The door and the
++     conduit are made for either side, so that what is written on the door can be read on both. ]]
++local function meshCabinet(
++	model: Model,
++	frame: CFrame,
++	kind: string,
++	mount: string,
++	index: number,
++	drop: number,
++	mirrored: boolean
++): BasePart?
++	local door = if mirrored then "BoxDoorLeft" else "BoxDoorRight"
++	local pipe = if mirrored then "BoxPipeRight" else "BoxPipeLeft"
++	if not TowerPuzzleMeshes.has({ "Box", "BoxSigns", door, pipe, "BoxStand" }) then
++		return nil
++	end
++	TowerPuzzleMeshes.lay(model, frame, "Box")
++	TowerPuzzleMeshes.lay(model, frame, door)
++	if mount == "Face" then
++		TowerPuzzleMeshes.lay(model, frame, pipe)
++	elseif mount == "Ground" and math.abs(drop - STAND_DROP) < 0.02 then
++		TowerPuzzleMeshes.lay(model, frame, "BoxStand")
++	elseif mount == "Ground" then
++		lay(model, frame, stand(drop))
++	end
++	railPrint(film(model, frame, CABINET, "Rail", 0.02), kind)
++	if kind ~= "Panel" then
++		TowerPuzzleMeshes.lay(model, frame, "BoxSigns")
++		number(film(model, frame, PLATES, "Box Plate", 0.01), index)
++	end
++	return film(model, frame, CABINET, "Body")
++end
++
+ --[[ The cabinet of light tower `index`'s junction box round `frame` (its
+      middle, looking out): all of it but the plate, the lamp and the kind's
+      face. `mount` is the plan's: a "Ground" box's floor is `drop` under its
+@@ -413,6 +486,10 @@ function TowerPuzzleModels.cabinet(
+ 	drop: number,
+ 	mirrored: boolean
+ ): BasePart
++	local meshes = meshCabinet(model, frame, kind, mount, index, drop, mirrored)
++	if meshes then
++		return meshes
++	end
+ 	local box = lay(model, frame, CABINET)
+ 	local door = lay(model, frame * (if mirrored then mirror(HINGE) else HINGE), DOOR, mirrored)
+ 	if mount == "Ground" then
+@@ -426,16 +503,11 @@ function TowerPuzzleModels.cabinet(
+ 	for stripe = 0, 7 do
+ 		block(stripes, (stripe * 2 + 0.5) / 16, 0, 1 / 16, 1, HAZARD)
+ 	end
+-	local rail = RAIL_PRINT[kind]
+-	if rail then
+-		line(surface(box.Rail, PRINT_PIXELS, PRINT_DISTANCE), rail, 0.16, 0.68, ENGRAVED, FONT.GothamBold)
+-	end
++	railPrint(box.Rail, kind)
+ 	-- A torn-open wiring bay's hatch hangs over them; any other face leaves them bare.
+ 	if kind ~= "Panel" then
+ 		local plates = lay(model, frame, PLATES)
+-		local gui = surface(plates["Box Plate"], PRINT_PIXELS, PRINT_DISTANCE, true)
+-		line(gui, string.format("JB-%d", index), 0.04, 0.56, INK, FONT.GothamBlack)
+-		line(gui, "240 V   60 HZ", 0.6, 0.34, INK, FONT.GothamBold)
++		line(number(plates["Box Plate"], index), "240 V   60 HZ", 0.6, 0.34, INK, FONT.GothamBold)
+ 		danger(plates["Danger Plate"])
+ 	end
+ 	danger(door["Door Sign"])
+@@ -615,7 +687,8 @@ TowerPuzzleModels.FUSE_LIE = 0.24
+ 
+ -- The fuse along `frame`'s X. Returns its glowing element, which carries its light.
+ function TowerPuzzleModels.fuse(model: Model, frame: CFrame): BasePart
+-	return lay(model, frame, FUSE).Window
++	local made = TowerPuzzleMeshes.lay(model, frame, "Fuse") or lay(model, frame, FUSE)
++	return made.Window
+ end
+ 
+ -- ── the case ────────────────────────────────────────────────────────────────
+@@ -668,6 +741,9 @@ local SLOT = at(0, 0.713, 0)
+ 
+ -- The case on `frame` (its floor point, its front looking at the ring). Returns its base.
+ function TowerPuzzleModels.case(model: Model, frame: CFrame): BasePart
++	if TowerPuzzleMeshes.lay(model, frame, "Case") then
++		return film(model, frame, CASE, "Base")
++	end
+ 	local base = lay(model, frame, CASE).Base
+ 	local lid = lay(model, frame * LID_HINGE, LID)
+ 	local front = surface(base, STENCIL_PIXELS, STENCIL_DISTANCE)
+diff --git a/src/server/Round/Campaign/TowerPuzzleThings.lua b/src/server/Round/Campaign/TowerPuzzleThings.lua
+index 6dd3768..9ccf4d3 100644
+--- a/src/server/Round/Campaign/TowerPuzzleThings.lua
++++ b/src/server/Round/Campaign/TowerPuzzleThings.lua
+@@ -11,6 +11,9 @@
+ 	parts the game talks to and every light. A face is drawn on the plate's front with
+ 	its origin in the middle of the room the screen leaves, about 1.7 by 0.95.
+ 
++	The can and the key are meshes out of Blender where the place has them (TowerPuzzleMeshes): same middle,
++	same size, and the band and the tag that glow are the same two parts to whoever asked.
++
+ 	Nothing runs at require time but the tables.
+ ]]
+ 
+@@ -19,6 +22,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ local Shared = ReplicatedStorage:WaitForChild("Shared")
+ local GeneratorConfig = require(Shared.Config.GeneratorConfig)
+ 
++local TowerPuzzleMeshes = require(script.Parent.TowerPuzzleMeshes)
+ local TowerPuzzleModels = require(script.Parent.TowerPuzzleModels)
+ 
+ local M = Enum.Material
+@@ -101,7 +105,8 @@ TowerPuzzleThings.CAN_STAND = 0.8
+ 
+ -- The can on `frame` (its middle), `k` times its size. Returns its glowing band.
+ function TowerPuzzleThings.can(model: Model, frame: CFrame, k: number?): BasePart
+-	local made = lay(model, frame, if k then scaled(CAN, k) else CAN)
++	local made = TowerPuzzleMeshes.lay(model, frame, "Can", k)
++		or lay(model, frame, if k then scaled(CAN, k) else CAN)
+ 	return made["Can Band"]
+ end
+ 
+@@ -123,7 +128,8 @@ TowerPuzzleThings.KEY_LIE = 0.09
+ 
+ -- The key along `frame`'s X. Returns its glowing tag.
+ function TowerPuzzleThings.key(model: Model, frame: CFrame): BasePart
+-	return lay(model, frame, KEY)["Key Tag"]
++	local made = TowerPuzzleMeshes.lay(model, frame, "Key") or lay(model, frame, KEY)
++	return made["Key Tag"]
+ end
+ 
+ --[[ A key drawn flat into `gui`, amber on nothing with a dark edge round every piece of it,
 diff --git a/src/server/Round/DifficultyVoteService.lua b/src/server/Round/DifficultyVoteService.lua
 index 32a796f..4bcc58f 100644
 --- a/src/server/Round/DifficultyVoteService.lua
@@ -30325,7 +31168,7 @@ index f543b87..e606e7d 100644
  		record.incapHealth -= S.IncapBleedPerSecond * dt
  		if record.incapHealth <= 0 then
 diff --git a/src/server/init.server.lua b/src/server/init.server.lua
-index 176b8f3..117ff12 100644
+index 176b8f3..99c5670 100644
 --- a/src/server/init.server.lua
 +++ b/src/server/init.server.lua
 @@ -263,9 +263,15 @@ local MODULES = {
@@ -30363,6 +31206,17 @@ index 176b8f3..117ff12 100644
  	"Survivors/InventoryService",
  	-- Both listen to InventoryService's signals, so they load after it. MapItemService
  	-- owns the spawn points; CarryVisualService owns what ends up on a back.
+@@ -582,6 +593,10 @@ local function nameModels()
+ 	settle("ImportedSmith", function()
+ 		return require(script.Assets.ImportedSmith).settle()
+ 	end)
++	-- What the light towers' puzzles ask for: a key or a can among the weapons is none.
++	settle("ImportedPuzzle", function()
++		return require(script.Assets.ImportedPuzzle).settle()
++	end)
+ 	-- The guns this game brings itself go next: one of them that is not used gives up its name.
+ 	settle("ImportedModels", function()
+ 		return require(script.Assets.ImportedModels).settle()
 diff --git a/src/shared/Config/AudioConfig.lua b/src/shared/Config/AudioConfig.lua
 index 8d9253e..d78e1dc 100644
 --- a/src/shared/Config/AudioConfig.lua
@@ -37918,10 +38772,10 @@ index 0000000..4df11f8
 +}
 diff --git a/tests/rig/scenarios/boards_server.luau b/tests/rig/scenarios/boards_server.luau
 new file mode 100644
-index 0000000..7b9976c
+index 0000000..879f8cf
 --- /dev/null
 +++ b/tests/rig/scenarios/boards_server.luau
-@@ -0,0 +1,400 @@
+@@ -0,0 +1,402 @@
 +--[[
 +	boards_server — boards in Classic, the server's half (Level/BoardService), on a floor of the scenario's own above
 +	the map: taken at the workbench, carried, nailed up plank by plank, let go of and gone on with, mended, taken
@@ -38088,8 +38942,10 @@ index 0000000..7b9976c
 +			end
 +			return nil
 +		end
++		-- One after the other: with deferred signals four in one frame are one great blow, and that takes the whole set.
 +		for _ = 1, 4 do
 +			wood:damage(plankOf(set), 30)
++			S.wait(0.1)
 +		end
 +		S.wait(0.2)
 +		S.expect(up(set) == 3, "one plank of a hundred goes with four blows of thirty (%d up)", up(set))
@@ -41534,10 +42390,10 @@ index 0000000..ea858d2
 +}
 diff --git a/tests/rig/scenarios/killer_word.luau b/tests/rig/scenarios/killer_word.luau
 new file mode 100644
-index 0000000..a63f51c
+index 0000000..c3905ad
 --- /dev/null
 +++ b/tests/rig/scenarios/killer_word.luau
-@@ -0,0 +1,78 @@
+@@ -0,0 +1,93 @@
 +--[[
 +	killer_word: what the server says of a death, and when: the kill feed names what it was, by a kind this game has,
 +	in the same second as the state; and the record a poster compares with is still the old one when the round is over.
@@ -41594,10 +42450,25 @@ index 0000000..a63f51c
 +			end)
 +		end
 +		S.ready(clients)
-+		-- Nobody lifts a hand. The round is over when nobody stands, so one may still be down then.
++		--[[ Nobody lifts a hand. The round is over when nobody stands, and two who go down in the same second end it with
++		     nobody dead: so the second is kept on their feet until the first has been got. And somebody who bleeds out was
++		     got by nobody: so the last blow on the first is a zombie's. ]]
++		local survivors, first, second = S.service("SurvivorService"), clients[1], clients[2]
 +		S.till(function()
 +			for _, look in looks do
 +				look()
++			end
++			if deaths == 0 then
++				if second.state() == "Incapacitated" then
++					survivors:revive(second.player)
++				end
++				survivors:heal(second.player, 100, false)
++				local zombie = S.service("InfectedService"):getAlive()[1]
++				if zombie and first.state() == "Incapacitated" then
++					local ctx = S.lib("Types")
++						.newDamageContext({ damageType = "Melee", attackerModel = zombie })
++					survivors:damage(first.player, 1000, ctx)
++				end
 +			end
 +			return ended[clients[1]] and ended[clients[2]]
 +		end, 1200, "the round is over")
@@ -43079,7 +43950,7 @@ index 0000000..44843d6
 +	end,
 +}
 diff --git a/tests/rig/scenarios/saving_rounds.luau b/tests/rig/scenarios/saving_rounds.luau
-index 68a8856..9de1ddc 100644
+index 68a8856..6c63225 100644
 --- a/tests/rig/scenarios/saving_rounds.luau
 +++ b/tests/rig/scenarios/saving_rounds.luau
 @@ -167,8 +167,11 @@ return {
@@ -43096,7 +43967,7 @@ index 68a8856..9de1ddc 100644
  		S.expect(ana.attr("FL_WornCard") == "", "the card is %s", tostring(ana.attr("FL_WornCard")))
  		S.leave(ana)
  		S.wait(3)
-@@ -177,6 +180,34 @@ return {
+@@ -177,6 +180,38 @@ return {
  		for _, name in { "quests", "questDay", "weekly", "questWeek" } do
  			after[name] = OLD[name]
  		end
@@ -43118,7 +43989,11 @@ index 68a8856..9de1ddc 100644
 +			after.scrip
 +		)
 +		for key in kept or {} do
-+			S.expect(key == "badges" or key == "sheets", "the spare place has %s as well", key)
++			S.expect(
++				key == "badges" or key == "sheets" or key == "counts",
++				"the spare place has %s as well",
++				key
++			)
 +		end
 +		after.badges, after.sheets, after.scrip, after.smith.guns.Keepsakes = OLD.badges, nil, OLD.scrip, nil
 +		-- What the record counts since then is there from the first visit on, and starts at nothing.
@@ -43131,7 +44006,7 @@ index 68a8856..9de1ddc 100644
  		local problem = same(OLD, after, "profile")
  		S.expect(problem == nil, "a visit changed something: %s", tostring(problem))
  
-@@ -187,7 +218,11 @@ return {
+@@ -187,7 +222,11 @@ return {
  		local scrip = ana.get("Player", "Scrip")
  		local answer = press(ana, "CardMovieTicket")
  		S.expect(answer.ok == true and answer.price == 120, "not bought: %s", tostring(answer.reason))
@@ -43144,7 +44019,7 @@ index 68a8856..9de1ddc 100644
  		answer = press(ana, "CardMovieTicket")
  		S.expect(answer.ok == false and ana.get("Player", "Scrip") == scrip - 120, "bought twice")
  		ana.fire("WearLook", "Card", "CardMovieTicket")
-@@ -196,10 +231,21 @@ return {
+@@ -196,10 +235,21 @@ return {
  		S.wait(0.5)
  		ana.fire("WearLook", "Badges", "FirstLight,BigGame")
  		S.wait(1)
@@ -43169,7 +44044,7 @@ index 68a8856..9de1ddc 100644
  
  		-- A round that is won, with somebody who goes in the middle.
  		local ben, cat, reader = S.join("Ben"), S.join("Cat"), nil
-@@ -211,21 +257,38 @@ return {
+@@ -211,21 +261,38 @@ return {
  		S.ready(clients)
  		local GA = S.lib("Net/Attributes").Game
  		S.till(function()
@@ -43212,7 +44087,7 @@ index 68a8856..9de1ddc 100644
  		S.expect(#profiles:getHistory(cat.player) == 1, "Cat has %d rows", #profiles:getHistory(cat.player))
  		S.expect(#profiles:getHistory(reader.player) == 0, "who never played has a round")
  		S.leave(cat)
-@@ -240,7 +303,10 @@ return {
+@@ -240,7 +307,10 @@ return {
  		S.wait(2)
  		problem = same(before, profiles:getLooks(ana.player), "looks")
  		S.expect(problem == nil, "after a restart %s", tostring(problem))
@@ -43224,7 +44099,7 @@ index 68a8856..9de1ddc 100644
  		S.expect(#profiles:getHistory(ana.player) == 1, "the round is gone")
  
  		-- A match of two halves.
-@@ -265,13 +331,24 @@ return {
+@@ -265,13 +335,24 @@ return {
  			end
  		end
  		local a, b = profiles:getHistory(ana.player), profiles:getHistory(ben.player)
@@ -47882,6 +48757,1543 @@ index 0000000..9664d60
 +over(0)
 +expect(money() == nil, "a round that paid nothing says %s", tostring(money()))
 +SHOT("nothing")
+diff --git a/tests/rig/scenes/att_pages_deep.luau b/tests/rig/scenes/att_pages_deep.luau
+new file mode 100644
+index 0000000..57b4caf
+--- /dev/null
++++ b/tests/rig/scenes/att_pages_deep.luau
+@@ -0,0 +1,189 @@
++--[[
++	att_pages_deep — what is opened from another page and lies over it: out of SETTINGS (HOW TO PLAY, TELL SPACECASE201,
++	WHAT PLAYERS SAY, GOT A CODE?), out of THE STREET (GOT A CODE?) and off the menu's tape. Each is left the way back,
++	which leads to where one was, and each is up as a round begins, which takes all of it.
++
++	Run with boot=0; season=0 without a season.
++]]
++local X = CFG.extra
++local B = loadchunk(readfile(CFG.here .. "/street_base.luau"), "=street_base")()
++-- (The one who sees WHAT PLAYERS SAY.)
++local GameConfig = require(moduleAt("shared/Config/GameConfig"))
++me._p.UserId = GameConfig.Owners[1]
++boot()
++Registry, PA = require(moduleAt("shared/Util/Registry")), require(moduleAt("shared/Net/Attributes")).Player
++local GA = require(moduleAt("shared/Net/Attributes")).Game
++local GuiService = game:GetService("GuiService")
++local FreeCursor = require(moduleAt("client/UI/FreeCursor"))
++local Covering = require(moduleAt("client/UI/Covering"))
++guns()
++B.begin()
++local Menu = B.menu
++local Input = Registry.find("InputController")
++local find = Registry.find
++
++local function row(name: string)
++	find("SettingsController"):open()
++	run(0.6)
++	tap(playerGui.FL_Settings:FindFirstChild("GAMEPLAY", true))
++	run(0.4)
++	local button = playerGui.FL_Settings:FindFirstChild(name, true)
++	if button then
++		tap(button)
++		run(1)
++	end
++	return button
++end
++
++local ROUTES = {
++	{
++		"HOW TO PLAY",
++		"BriefController",
++		"FL_Settings",
++		function()
++			row("howToPlay")
++		end,
++	},
++	{
++		"TELL out of SETTINGS",
++		"FeedbackController",
++		"FL_Settings",
++		function()
++			row("tellOwner")
++		end,
++	},
++	{
++		"WHAT PLAYERS SAY",
++		"FeedbackPage",
++		"FL_Settings",
++		function()
++			row("playersSay")
++		end,
++	},
++	{
++		"TELL off the tape",
++		"FeedbackController",
++		"FL_MainMenu",
++		function()
++			local tape = playerGui.FL_MainMenu:FindFirstChild("Tell", true)
++			if tape and shown(tape) then
++				tap(tape)
++			else
++				find("FeedbackController"):tell()
++			end
++			run(1)
++		end,
++	},
++}
++if X.season ~= "0" then
++	table.insert(ROUTES, {
++		"CODES out of SETTINGS",
++		"CodesController",
++		"FL_MainMenu",
++		function()
++			row("enterCode")
++		end,
++	})
++	table.insert(ROUTES, {
++		"CODES over THE STREET",
++		"CodesController",
++		"FL_Season",
++		function()
++			find("SeasonController"):open()
++			run(1)
++			tap(playerGui.FL_Season:FindFirstChild("Code", true))
++			run(1)
++		end,
++	})
++end
++
++local function back(name: string)
++	if DEVICE.pad then
++		pad(Enum.KeyCode.ButtonB)
++	elseif DEVICE.touch then
++		-- Its own word, wherever it is.
++		for _, screen in { "FL_Feedback", "FL_FeedbackPage", "FL_Brief", "FL_Codes_Panel" } do
++			local gui = playerGui:FindFirstChild(screen)
++			if gui and gui.Enabled then
++				for _, word in { "Close", "Leave", "Back" } do
++					local button = gui:FindFirstChild(word, true)
++					if button and shown(button) then
++						tap(button)
++						return
++					end
++				end
++			end
++		end
++		expect(false, "%s: nothing to press that closes it", name)
++	else
++		key(Enum.KeyCode.Backspace)
++	end
++end
++
++for _, route in ROUTES do
++	local name, controller, under, open = route[1], route[2], route[3], route[4]
++	open()
++	if expect(find(controller):isOpen(), "%s opens", name) then
++		if X.shots then
++			SHOT("deep_" .. string.gsub(name, "%W", ""))
++		end
++		back(name)
++		run(0.8)
++		expect(not find(controller):isOpen(), "%s closes", name)
++		expect(playerGui[under].Enabled, "%s: %s is under it", name, under)
++		if DEVICE.pad then
++			local at = GuiService.SelectedObject
++			expect(
++				at ~= nil and shown(at) and at:IsDescendantOf(playerGui[under]),
++				"%s, left: the controller stands on %s",
++				name,
++				pathOf(at)
++			)
++		end
++		expect(
++			not Input:isEnabled() and FreeCursor.isHeld(),
++			"%s, left: the menu still has the controls",
++			name
++		)
++	end
++	for _, each in { "SettingsController", "SeasonController", "FeedbackController", "FeedbackPage" } do
++		find(each):close()
++	end
++	run(0.6)
++
++	open()
++	expect(find(controller):isOpen(), "%s opens again", name)
++	me:SetAttribute(PA.LeftMatch, false)
++	workspace:SetAttribute(GA.RoundState, "Starting")
++	me:SetAttribute(PA.State, "Healthy")
++	run(0.5)
++	round({ mates = 0 })
++	run(1.5)
++	expect(not Menu:isOpen(), "%s: the round has begun", name)
++	expect(not find(controller):isOpen(), "%s lies over the round that has begun", name)
++	expect(not Covering.anyOpen(), "%s: something lies over the round", name)
++	expect(Input:isEnabled() and not FreeCursor.isHeld(), "%s: the round has its controls", name)
++	if DEVICE.pad then
++		expect(
++			GuiService.SelectedObject == nil,
++			"%s, round: the controller stands on %s",
++			name,
++			pathOf(GuiService.SelectedObject)
++		)
++	end
++	if X.shots then
++		SHOT("round_" .. string.gsub(name, "%W", ""))
++	end
++	-- (Whatever is still there, for the next.)
++	if find(controller):isOpen() then
++		find(controller):close()
++	end
++	workspace:SetAttribute(GA.RoundState, "Lobby")
++	workspace:SetAttribute(GA.WavePhase, "")
++	me:SetAttribute(PA.State, "Spectating")
++	run(0.5)
++	if not Menu:isOpen() then
++		Menu:open()
++	end
++	run(2)
++end
+diff --git a/tests/rig/scenes/att_pages_over.luau b/tests/rig/scenes/att_pages_over.luau
+new file mode 100644
+index 0000000..ba45212
+--- /dev/null
++++ b/tests/rig/scenes/att_pages_over.luau
+@@ -0,0 +1,142 @@
++--[[
++	att_pages_over — what comes by itself while a page is open: a badge, a level's award, something new for INVENTORY, a
++	countdown that begins, an invitation, the vote. For each page: nothing that comes takes the way out away, the
++	controller keeps a button, and all of it together leaves no page that cannot be left. Run with boot=0.
++	shots=1 for pictures.
++]]
++local X = CFG.extra
++local B = loadchunk(readfile(CFG.here .. "/street_base.luau"), "=street_base")()
++boot()
++Registry, PA = require(moduleAt("shared/Util/Registry")), require(moduleAt("shared/Net/Attributes")).Player
++local GuiService = game:GetService("GuiService")
++guns()
++B.begin()
++local find = Registry.find
++local Menu = B.menu
++
++local PAGES = {
++	{ "Shop", "FL_Shop", "Close" },
++	{ "Inventory", "FL_Inventory", "Back" },
++	{ "Season", "FL_Season", "Back" },
++	{ "Settings", "FL_Settings", "Close" },
++	{ "Career", "FL_Career", "Close" },
++	{ "PlayerList", "FL_PlayerList", "Close" },
++	{ "Gunsmith", "FL_Gunsmith", "Back" },
++}
++local COMES = {
++	{
++		"badge",
++		function()
++			hear("BadgeEarned", { ids = { "FirstLight", "SurvivedDevil" }, before = false })
++		end,
++	},
++	{
++		"award",
++		function()
++			hear("ProgressionAwarded", { kind = "Login", streak = 12, scrip = 15, dollars = 300 })
++		end,
++	},
++	{
++		"note",
++		function()
++			local own = require(moduleAt("client/UI/Inventory/Own"))
++			own.arrived:fire("Weapons", { "M4A1" }, false)
++		end,
++	},
++	{
++		"invitation",
++		function()
++			hear("PartyState", {
++				inParty = false,
++				host = "",
++				members = {},
++				ready = {},
++				invited = {},
++				mode = "Classic",
++				code = "",
++				invitedBy = "Moth",
++			})
++		end,
++	},
++	{
++		"vote",
++		function()
++			votes(40)
++		end,
++	},
++}
++for _, page in PAGES do
++	local name, gui, way = page[1], playerGui:FindFirstChild(page[2]), page[3]
++	local it = find(name .. "Controller")
++	if X.only and X.only ~= name then
++		continue
++	end
++	it:open()
++	run(1.5)
++	for _, come in COMES do
++		local ok, why = pcall(come[2])
++		expect(ok, "%s, %s: %s", name, come[1], tostring(why))
++		run(2.2)
++		if X.shots then
++			SHOT(name .. "_" .. come[1])
++		end
++		if it:isOpen() then
++			gui = gui or playerGui:FindFirstChild(page[2])
++			-- An invitation asks for an answer, and on a phone it lies on < BACK until it has one.
++			if come[1] == "invitation" and not DEVICE.pad then
++				local before = #sent
++				tap(playerGui.FL_PartyInvite:FindFirstChild("NotNow", true))
++				run(0.4)
++				expect(#sent > before, "%s: NOT NOW answers the invitation", name)
++				hear("PartyState", {
++					inParty = false,
++					host = "",
++					members = {},
++					ready = {},
++					invited = {},
++					mode = "",
++					code = "",
++				})
++				run(0.5)
++			end
++			if DEVICE.pad then
++				local at = GuiService.SelectedObject
++				expect(
++					at ~= nil and shown(at),
++					"%s, %s: the controller stands on %s",
++					name,
++					come[1],
++					pathOf(at)
++				)
++			else
++				-- (`tap` says it when something else would get the press. It is opened again for the next.)
++				local out = gui and gui:FindFirstChild(way, true)
++				if expect(out and shown(out), "%s, %s: there is a way out to press", name, come[1]) then
++					tap(out)
++					run(1.5)
++					expect(not it:isOpen(), "%s, %s: the way out works", name, come[1])
++					if come[1] ~= "vote" then
++						it:open()
++						run(0.8)
++					end
++				end
++			end
++		else
++			print(name .. ": closed by " .. come[1])
++		end
++	end
++	if it:isOpen() then
++		if DEVICE.pad then
++			pad(Enum.KeyCode.ButtonB)
++		else
++			it:close()
++		end
++		run(0.8)
++	end
++	expect(not it:isOpen(), "%s is left", name)
++	-- The vote goes, and the menu is there again.
++	hear("MapVoteResult", { winner = "Zombieville", tally = {} })
++	run(9)
++	expect(Menu:isOpen(), "%s: the menu is there", name)
++	run(8)
++end
+diff --git a/tests/rig/scenes/att_pages_people.luau b/tests/rig/scenes/att_pages_people.luau
+new file mode 100644
+index 0000000..4b89372
+--- /dev/null
++++ b/tests/rig/scenes/att_pages_people.luau
+@@ -0,0 +1,343 @@
++--[[
++	att_pages_people — every page for the two ends of what a player can be, and for a long name. Run with boot=0.
++
++	who=none   the first evening: level 1, nothing bought, nothing earned, 0 Scrip, 0 watts, no round finished
++	who=all    level 100, 9,999,999 dollars, all there is, every lamp lit and taken
++	name=      the name; WWWWWWWWWWWWWWWWWWWW is the widest there is
++	day=       which day of the season it is (1 to 57, 0 for the last minute, 60 for over); none for no season
++	late=      this controller's page is open before anything has come from the server, and it all comes then
++	only=      these pages; draw=1 for the pictures
++
++	Of each: words that run out of their box, stand off the glass or behind Roblox's buttons, letters smaller than the
++	game's smallest, numbers from a thousand up without their commas.
++]]
++local X = CFG.extra
++local Season = require(moduleAt("shared/Config/SeasonConfig"))
++local Sheet = require(moduleAt("shared/Config/SheetConfig"))
++local ALL = X.who == "all"
++if X.day then
++	local day = tonumber(X.day)
++	Season.StartsAt = os.time() - (if day == 0 then 56 else day - 1) * 86400 - 60
++	if day == 0 then
++		local ends = workspace:GetServerTimeNow() + 60
++		Season.endsAt = function()
++			return ends
++		end
++	end
++end
++if X.name then
++	me._p.Name, me.DisplayName = X.name, X.name
++end
++boot()
++Registry, PA = require(moduleAt("shared/Util/Registry")), require(moduleAt("shared/Net/Attributes")).Player
++local Look = require(moduleAt("shared/Config/LookConfig"))
++local Badge = require(moduleAt("shared/Config/BadgeConfig"))
++local Smith = require(moduleAt("shared/Config/GunsmithConfig"))
++local Pass = require(moduleAt("shared/Config/PassConfig"))
++local Economy = require(moduleAt("shared/Config/EconomyConfig"))
++local Maps = require(moduleAt("shared/Config/MapConfig"))
++local find = Registry.find
++guns()
++
++local function set(list, id)
++	local out = {}
++	if ALL then
++		for _, each in list do
++			out[if id then each[id] else each] = true
++		end
++	end
++	return out
++end
++local owned, passes = {}, {}
++for id in Economy.defaultOwned() do
++	owned[id] = true
++end
++for _, item in Economy.Catalogue do
++	owned[item.id] = ALL or owned[item.id]
++end
++for _, pass in Pass.Passes do
++	passes[pass.id] = { owns = ALL, known = true }
++end
++local smith = { owned = set(Smith.PaintOrder), guns = {} }
++for id in set(Smith.CharmOrder) do
++	smith.owned[id] = true
++end
++if ALL then
++	smith.guns =
++		{ M4A1 = { xp = Smith.xpFor(20) + 5000, paint = "Tiger", charm = "Duck", name = "WWWWWWWWWWWWWWWW" } }
++	me:SetAttribute(PA.WornCard, "CardLongNight")
++	me:SetAttribute(PA.WornBadges, table.concat({ Badge.Order[1], Badge.Order[2], Badge.Order[3] }, ","))
++end
++local history = {}
++for index = 1, if ALL then 8 else 0 do
++	history[index] = {
++		mode = ({ "Classic", "Campaign", "EveryMan", "Versus" })[index % 4 + 1],
++		map = ({ "Zombieville", "Clinton", "Backrooms", "Crossroads" })[index % 4 + 1],
++		difficulty = ({ "Devil", "Hard" })[index % 2 + 1],
++		wave = 15,
++		won = index % 2 == 0,
++		kills = 1234,
++		revives = 12,
++		when = os.time() - index * 90000,
++	}
++end
++local lifetime = { rounds = 0, kills = 0, victories = 0, headshots = 0, revives = 0, bestWave = 0 }
++if ALL then
++	for _, key in
++		{
++			"rounds",
++			"kills",
++			"victories",
++			"headshots",
++			"revives",
++			"specialKills",
++			"bossKills",
++			"rifleKills",
++			"pistolKills",
++			"smgKills",
++			"shotgunKills",
++			"meleeKills",
++			"wavesSurvived",
++			"weeklies",
++			"rivalRounds",
++			"rivalWins",
++			"escZombieville",
++			"escClinton",
++			"escBackrooms",
++			"escCrossroads",
++		}
++	do
++		lifetime[key] = 1234567
++	end
++	lifetime.bestWave, lifetime.bestCampaignWave, lifetime.bestRound, lifetime.bestRevives =
++		15, 40, 31460, 112
++	lifetime.fastestEscape, lifetime.longestRound = 1300, 7260
++end
++local full = 0
++for lamp = 1, #Season.Lamps do
++	full = Season.with(full, lamp)
++end
++local watts = 0
++for _, lamp in Season.Lamps do
++	watts += lamp.cost
++end
++local stamps = {}
++if ALL then
++	for _, map in Maps.ids() do
++		stamps[map] = set(Sheet.Stamps, "id")
++	end
++end
++
++if X.late then
++	find(X.late):open()
++	run(1.5)
++end
++local Menu = menu({
++	level = if ALL then 100 else 1,
++	dollars = if ALL then 9999999 else 0,
++	scrip = if ALL then 999999 else 0,
++	rounds = 0,
++	owned = owned,
++	smith = smith,
++	passes = passes,
++	loadouts = if ALL
++		then nil
++		else {
++			{ Primary = "UMP45", Secondary = "M1911A1", Melee = "Knife" },
++			{ Primary = "UMP45", Secondary = "M1911A1", Melee = "Knife" },
++			{ Primary = "UMP45", Secondary = "M1911A1", Melee = "Knife" },
++		},
++	tourPaid = X.tour ~= "1",
++	extra = {
++		looks = {
++			owned = set(Look.List, "id"),
++			worn = { Card = if ALL then "CardLongNight" else "", Color = "" },
++		},
++		badges = set(Badge.Order),
++		history = history,
++	},
++})
++hear("ProgressionSynced", {
++	xp = if ALL then 4821000 else 0,
++	level = if ALL then 100 else 1,
++	into = if ALL then 90000 else 0,
++	cost = if ALL then 175000 else 250,
++	scrip = if ALL then 999999 else 0,
++	passTier = if ALL then 100 else 0,
++	degraded = false,
++	quests = {},
++	weekly = {},
++	login = {
++		day = if ALL then 7 else 1,
++		streak = if ALL then 365 else 1,
++		pending = X.login == "1",
++		dollars = 300,
++		scrip = 15,
++	},
++	day = 20000,
++	week = 2850,
++	lifetime = lifetime,
++	season = if X.day
++		then {
++			id = Season.Id,
++			watts = if ALL then watts + 5000 else 0,
++			taken = if ALL then full else 0,
++			bought = if ALL then full else 0,
++			endsAt = Season.endsAt(),
++		}
++		else nil,
++	sheets = stamps,
++})
++run(1.5)
++
++local SMALLEST = 9
++local seen = {}
++local function look(tag: string)
++	SHOT(tag)
++	for _, gui in playerGui:GetChildren() do
++		if gui:IsA("ScreenGui") and gui.Enabled and gui.Name ~= "FL_Dread" then
++			for _, each in spills(gui) do
++				local key = tag .. pathOf(each.object)
++				if not seen[key] then
++					seen[key] = true
++					expect(
++						false,
++						"%s: '%s' runs out of its box, %.0f x %.0f in %.0f x %.0f (%s)",
++						tag,
++						each.text,
++						each.wide,
++						each.high,
++						each.room,
++						each.tall,
++						pathOf(each.object)
++					)
++				end
++			end
++			for _, each in words(gui) do
++				local text = each.text
++				local bare = string.match(" " .. text .. " ", "[%s%$x◈%+](%d%d%d%d%d+)[%s%.]")
++				expect(not bare, "%s: a number without its commas: '%s' (%s)", tag, text, pathOf(each.object))
++				local set_ = each.set
++				if set_ and set_.cut then
++					local key = tag .. text
++					if not seen[key] then
++						seen[key] = true
++						print(string.format("CUT   %s: '%s' (%s)", tag, text, pathOf(each.object)))
++					end
++				end
++				if set_ and set_.size and set_.size < SMALLEST and not seen[tag .. pathOf(each.object)] then
++					seen[tag .. pathOf(each.object)] = true
++					print(
++						string.format("SMALL %s: %.1f '%s' (%s)", tag, set_.size, text, pathOf(each.object))
++					)
++				end
++			end
++		end
++	end
++end
++local function wanted(name: string): boolean
++	return not X.only or string.find("," .. X.only .. ",", "," .. name .. ",", 1, true) ~= nil
++end
++local function page(name: string, controller: string, method: string?, ...)
++	if wanted(name) then
++		local it = find(controller)
++		it[method or "open"](it, ...)
++		run(2.5)
++		look(name)
++		local gui = nil
++		it:close()
++		run(0.6)
++	end
++end
++
++if X.late then
++	run(1)
++	look("late_" .. X.late)
++	expect(find(X.late):isOpen(), "%s is still open", X.late)
++	if X.late == "SeasonController" then
++		-- The purse has just grown from 0 to all there is, beside the way to the codes.
++		local page = playerGui.FL_Season
++		local codeX, _, codeWide = absolute(page:FindFirstChild("Code", true))
++		local purseX = absolute(page:FindFirstChild("Scrip", true))
++		expect(
++			codeX + codeWide <= purseX + 1,
++			"GOT A CODE? ends at %.0f and the purse begins at %.0f",
++			codeX + codeWide,
++			purseX
++		)
++	end
++	local at = game:GetService("GuiService").SelectedObject
++	expect(not DEVICE.pad or (at and shown(at)), "%s, late: the controller stands on %s", X.late, pathOf(at))
++	find(X.late):close()
++	run(0.6)
++end
++if wanted("menu") then
++	look("menu")
++end
++if wanted("modes") then
++	Menu:showModes()
++	run(1.5)
++	look("modes")
++	local foot = playerGui.FL_MainMenu:FindFirstChild("Lobby", true):FindFirstChild("Caption", true).Text
++	expect(foot == "CHOOSE A MODE TO START", "beside the modes the poster says '%s'", foot)
++	Menu:showRoot()
++	run(1)
++end
++page("shop", "ShopController")
++page("kits", "InventoryController", "open")
++for _, id in { "Weapons", "Cosmetics", "Cards", "Badges", "Records" } do
++	page("inv" .. id, "InventoryController", "open", id)
++end
++page("gunsmith", "GunsmithController", "open", "M4A1")
++page("abilities", "AbilityPanelController")
++page("career", "CareerController")
++page("ranks", "LeaderboardController")
++if X.day then
++	page("street", "SeasonController")
++	page("missions", "SeasonController", "openSheets")
++else
++	page("codes", "CodesController")
++end
++page("settings", "SettingsController")
++page("play", "PlayController")
++page("howto", "BriefController", "openHowTo")
++for index, name in { X.name or "NightOwl_77", "BrickLayer", "Moth" } do
++	local other = E.addPlayer(name .. (if X.name then "" else ""), 2000 + index, name)
++	other:SetAttribute(PA.Level, if ALL then 100 else index)
++	other:SetAttribute(PA.LeftMatch, false)
++	if ALL then
++		other:SetAttribute(PA.WornCard, "CardLongNight")
++		other:SetAttribute(
++			PA.WornBadges,
++			table.concat({ Badge.Order[4], Badge.Order[5], Badge.Order[6] }, ",")
++		)
++		other:SetAttribute(PA.Callsign, "KeepsTheLightsOn")
++	end
++end
++run(0.5)
++page("people", "PlayerListController")
++
++-- The season's last seconds with THE STREET open, and what is left when they are over.
++if X.day == "0" then
++	local street = find("SeasonController")
++	street:open()
++	run(1)
++	expect(street:isOpen(), "THE STREET opens in its last minute")
++	while workspace:GetServerTimeNow() < Season.endsAt() + 3 do
++		run(1)
++	end
++	look("ended")
++	print(
++		"the season is over ("
++			.. tostring(not Season.isOn(workspace:GetServerTimeNow()))
++			.. "): THE STREET is "
++			.. (if street:isOpen() then "open" else "closed")
++	)
++	local at = game:GetService("GuiService").SelectedObject
++	expect(not DEVICE.pad or (at and shown(at)), "the end: the controller stands on %s", pathOf(at))
++	street:close()
++	run(1)
++	Menu:showModes()
++	run(1)
++	look("after")
++end
+diff --git a/tests/rig/scenes/att_pages_round.luau b/tests/rig/scenes/att_pages_round.luau
+new file mode 100644
+index 0000000..6a22828
+--- /dev/null
++++ b/tests/rig/scenes/att_pages_round.luau
+@@ -0,0 +1,251 @@
++--[[
++	att_pages_round — the pages a round can have open: everything on the pause sheet, SETTINGS and what opens out of it,
++	WHO IS HERE. Each is left the way back, each is up as the player goes down and as they die, and each is up as the
++	round ends, which has to leave the results to be read and pressed. Then the next vote and the menu.
++
++	shots=1 for a picture of each as the round has ended.
++]]
++local X = CFG.extra
++local GA = Attributes.Game
++local GuiService = game:GetService("GuiService")
++local W = game:GetService("Workspace")
++local FreeCursor = require(moduleAt("client/UI/FreeCursor"))
++local Covering = require(moduleAt("client/UI/Covering"))
++menu()
++round({ wave = 3, mates = 2 })
++run(0.5)
++local Input = Registry.find("InputController")
++local pause = Registry.find("PauseController")
++local Menu = Registry.find("MainMenuController")
++local find = Registry.find
++
++local function sheet(name: string)
++	return function()
++		pause:open()
++		run(0.5)
++		tap(playerGui.FL_Pause:FindFirstChild(name, true))
++		run(0.8)
++	end
++end
++local function deeper(name: string)
++	return function()
++		sheet("Settings")()
++		tap(playerGui.FL_Settings:FindFirstChild("GAMEPLAY", true))
++		run(0.3)
++		local row = playerGui.FL_Settings:FindFirstChild(name, true)
++		if row and shown(row) then
++			tap(row)
++			run(0.8)
++		end
++	end
++end
++local ROUTES = {
++	{
++		"the sheet",
++		"PauseController",
++		function()
++			pause:open()
++			run(0.5)
++		end,
++	},
++	{
++		"LEAVE?",
++		"PauseController",
++		function()
++			pause:open()
++			run(0.5)
++			tap(playerGui.FL_Pause:FindFirstChild("Menu", true))
++			run(0.6)
++		end,
++	},
++	{ "HOW TO PLAY", "BriefController", sheet("HowTo") },
++	{ "CAREER", "CareerController", sheet("Career") },
++	{ "RANKS", "LeaderboardController", sheet("Ranks") },
++	{ "SETTINGS", "SettingsController", sheet("Settings") },
++	{ "HOW TO PLAY out of SETTINGS", "BriefController", deeper("howToPlay") },
++	{ "TELL out of SETTINGS", "FeedbackController", deeper("tellOwner") },
++	{ "CODES out of SETTINGS", "CodesController", deeper("enterCode") },
++	{
++		"WHO IS HERE",
++		"PlayerListController",
++		function()
++			find("PlayerListController"):open()
++			run(0.6)
++		end,
++	},
++}
++local PAGES = {
++	"PauseController",
++	"BriefController",
++	"CareerController",
++	"LeaderboardController",
++	"SettingsController",
++	"FeedbackController",
++	"FeedbackPage",
++	"CodesController",
++	"PlayerListController",
++}
++local function up(): string
++	local names = {}
++	for _, name in PAGES do
++		if find(name) and find(name):isOpen() then
++			table.insert(names, name)
++		end
++	end
++	return table.concat(names, "+")
++end
++local function shut()
++	for _ = 1, 3 do
++		for _, name in PAGES do
++			if find(name) and find(name):isOpen() then
++				find(name):close()
++			end
++		end
++	end
++	run(0.5)
++end
++local function again()
++	W:SetAttribute(GA.WavePhase, "Active")
++	W:SetAttribute(GA.RoundState, "Active")
++	me:SetAttribute(PA.State, "Healthy")
++	round({ wave = 3, mates = 2 })
++	run(1)
++	expect(Input:isEnabled(), "(the round is on again)")
++end
++local function ended()
++	W:SetAttribute(GA.WavePhase, "Over")
++	W:SetAttribute(GA.RoundEndsAt, 0)
++	W:SetAttribute(GA.RoundState, "Victory")
++	hear(
++		"RoundPayout",
++		{ kills = 1240, bonus = 2860, waves = 15, victory = true, total = 4100, balance = 16500 }
++	)
++	hear("RoundEnded", {
++		outcome = "Victory",
++		waveReached = 15,
++		elapsed = 900,
++		scores = {
++			[me.Name] = {
++				state = "Healthy",
++				alive = true,
++				incaps = 0,
++				kills = 212,
++				headshots = 31,
++				revives = 2,
++				saves = 3,
++			},
++			Moth = {
++				state = "Hurt",
++				alive = true,
++				incaps = 1,
++				kills = 400,
++				headshots = 9,
++				revives = 1,
++				saves = 1,
++			},
++		},
++	})
++end
++
++for _, route in ROUTES do
++	local name, controller, open = route[1], route[2], route[3]
++	if X.only and not string.find(name, X.only, 1, true) then
++		continue
++	end
++	-- Back, a step at a time, to the round.
++	open()
++	if not find(controller) or not find(controller):isOpen() then
++		print("GONE  " .. name .. ": not in a round (" .. up() .. ")")
++		shut()
++		continue
++	end
++	local steps = 0
++	while up() ~= "" and steps < 6 do
++		steps += 1
++		if DEVICE.pad then
++			pad(Enum.KeyCode.ButtonB)
++		elseif DEVICE.touch then
++			local done = false
++			for _, screen in
++				{
++					"FL_Feedback",
++					"FL_Codes_Panel",
++					"FL_Brief",
++					"FL_Settings",
++					"FL_Career",
++					"FL_Leaderboard",
++					"FL_PlayerList",
++					"FL_Pause",
++				}
++			do
++				local gui = playerGui:FindFirstChild(screen)
++				if gui and gui.Enabled and not done then
++					for _, word in { "Close", "CLOSE", "Leave", "Back", "Resume" } do
++						local button = gui:FindFirstChild(word, true)
++						if
++							button
++							and button:IsA("GuiButton")
++							and shown(button)
++							and not (screen == "FL_Pause" and word == "Leave")
++						then
++							tap(button)
++							done = true
++							break
++						end
++					end
++				end
++			end
++			expect(done, "%s: nothing to press that closes %s", name, up())
++		else
++			key(Enum.KeyCode.Backspace)
++		end
++		run(0.7)
++	end
++	expect(up() == "", "%s: %d steps back and %s is still up", name, steps, up())
++	expect(Input:isEnabled() and not Covering.anyOpen(), "%s, left: the round has its controls", name)
++	expect(
++		DEVICE.pad == nil or GuiService.SelectedObject == nil,
++		"%s, left: the controller stands on %s",
++		name,
++		pathOf(GuiService.SelectedObject)
++	)
++	shut()
++
++	-- Down with it open, and dead with it open.
++	open()
++	for _, state in { "Downed", "Dead" } do
++		me:SetAttribute(PA.State, state)
++		run(1.2)
++		if up() ~= "" and DEVICE.pad then
++			local at = GuiService.SelectedObject
++			expect(at ~= nil and shown(at), "%s, %s: the controller stands on %s", name, state, pathOf(at))
++		end
++	end
++	shut()
++	expect(not Covering.anyOpen(), "%s: something is left over somebody who died", name)
++	again()
++
++	-- And the end of the round.
++	open()
++	ended()
++	run(3)
++	local results = playerGui.FL_MainMenu:FindFirstChild("Results", true)
++	if X.shots then
++		SHOT("end_" .. string.gsub(name, "%W", ""))
++	end
++	print("ENDED " .. name .. ": still up: " .. up() .. " results=" .. tostring(results and shown(results)))
++	shut()
++	expect(Menu:isOpen() and results ~= nil and shown(results), "%s: the results are there", name)
++	if DEVICE.pad then
++		local at = GuiService.SelectedObject
++		expect(
++			at ~= nil and shown(at) and at:IsDescendantOf(playerGui.FL_MainMenu),
++			"%s, the results: the controller stands on %s",
++			name,
++			pathOf(at)
++		)
++	end
++	expect(not Input:isEnabled() and FreeCursor.isHeld(), "%s, the results: the menu has the controls", name)
++	again()
++	expect(not Menu:isOpen(), "%s: and the next round", name)
++end
+diff --git a/tests/rig/scenes/att_pages_silent.luau b/tests/rig/scenes/att_pages_silent.luau
+new file mode 100644
+index 0000000..79a86f8
+--- /dev/null
++++ b/tests/rig/scenes/att_pages_silent.luau
+@@ -0,0 +1,120 @@
++--[[
++	att_pages_silent — the server never answers a press. Buying a gun, taking a gift, buying paint, a code, a mode, PLAY
++	NOW, a note to the maker: each is pressed, waits, says something in the end, and can be pressed again.
++	Run with boot=0.
++]]
++local X = CFG.extra
++local B = loadchunk(readfile(CFG.here .. "/street_base.luau"), "=street_base")()
++boot()
++Registry, PA = require(moduleAt("shared/Util/Registry")), require(moduleAt("shared/Net/Attributes")).Player
++local GuiService = game:GetService("GuiService")
++guns()
++B.begin()
++function B.answer() end
++local find = Registry.find
++
++local function count(remote: string): number
++	local n = 0
++	for _, each in sent do
++		n += if each.name == remote then 1 else 0
++	end
++	return n
++end
++-- The button that carries this word, wherever it stands on this screen.
++local function worded(gui, pattern: string)
++	-- (The lamps on THE STREET say TAKE IT too. The button is on the card.)
++	for _, each in words(gui) do
++		if string.find(each.object.Text, pattern) and not string.find(pathOf(each.object), "Hanging") then
++			local at = each.object
++			while at and at ~= gui do
++				if at:IsA("GuiButton") then
++					return at
++				end
++				at = at.Parent
++			end
++		end
++	end
++	return nil
++end
++local function silent(name: string, gui, pattern: string, remote: string, wait: number, again: string?)
++	local button = worded(gui, pattern)
++	if not expect(button, "%s: there is a button to press", name) then
++		return
++	end
++	tap(button)
++	run(0.6)
++	expect(count(remote) == 1, "%s: one press sends one %s (%d)", name, remote, count(remote))
++	-- Hammered while it waits.
++	for _ = 1, 4 do
++		local now = worded(gui, pattern)
++		-- (A button that is switched off while it waits is one way of waiting.)
++		if now and now.Active and now.Selectable then
++			tap(now)
++		end
++		run(0.2)
++	end
++	print(string.format("%s: hammered, %d sent", name, count(remote)))
++	run(wait)
++	local later = worded(gui, again or pattern)
++	expect(later, "%s: after %d seconds of silence there is something to press again", name, wait)
++	if later then
++		local before = count(remote)
++		tap(later)
++		run(0.6)
++		expect(
++			count(remote) == before + 1,
++			"%s: and a press asks again (%d after %d)",
++			name,
++			count(remote),
++			before
++		)
++	end
++	if X.shots then
++		SHOT(string.gsub(name, "%W", ""))
++	end
++	run(wait)
++end
++
++find("SeasonController"):open()
++run(1.5)
++silent("a gift", playerGui.FL_Season, "^TAKE", "TakeGift", 9)
++find("SeasonController"):close()
++run(0.6)
++
++local row = find("ShopController")
++row:open()
++run(1)
++for _, each in buttons(playerGui.FL_Shop) do
++	if each.object.Name == "PPSH" or string.find(each.object.Name, "PPSh") then
++		tap(each.object)
++	end
++end
++run(0.4)
++silent("a gun", playerGui.FL_Shop, "^BUY", "PurchaseItem", 8)
++row:close()
++run(0.6)
++
++find("CodesController"):open()
++run(0.8)
++local box = playerGui.FL_Codes_Panel:FindFirstChildWhichIsA("TextBox", true)
++box.Text = "SOMETHING"
++run(0.2)
++silent("a code", playerGui.FL_Codes_Panel, "^REDEEM", "RedeemCode", 8)
++find("CodesController"):close()
++run(0.6)
++
++find("FeedbackController"):tell()
++run(0.8)
++box = playerGui.FL_Feedback:FindFirstChildWhichIsA("TextBox", true)
++if DEVICE.touch or not DEVICE.pad then
++	box.Text = "I like the street"
++	run(0.3)
++	silent("a note", playerGui.FL_Feedback, "^SEND$", "SendFeedback", 17)
++end
++find("FeedbackController"):close()
++run(0.6)
++
++tap(find("MainMenuController"):spot("Play")[1])
++run(1.5)
++silent("a mode", playerGui.FL_MainMenu, "^CAMPAIGN", "RequestMode", 16)
++expect(GuiService.SelectedObject ~= nil or not DEVICE.pad, "the controller stands on something at the end")
+diff --git a/tests/rig/scenes/att_pages_ways.luau b/tests/rig/scenes/att_pages_ways.luau
+new file mode 100644
+index 0000000..f67e565
+--- /dev/null
++++ b/tests/rig/scenes/att_pages_ways.luau
+@@ -0,0 +1,330 @@
++--[[
++	att_pages_ways — every page of the menu, and every way out of it: its own button, B or BACKSPACE, a round that
++	begins, a vote that begins behind it, twice in one moment, and one page over the other. After each the menu has to
++	be as it was: nothing left up, a controller on something that can be pressed, the controls where they belong.
++
++	Run with boot=0. season=0 for the menu with CODES in its row. only=Shop,Ranks for some; pairs=1 for one over the other;
++	bare=1 without a profile from the server, ever.
++]]
++local X = CFG.extra
++local B = loadchunk(readfile(CFG.here .. "/street_base.luau"), "=street_base")()
++boot()
++Registry, PA = require(moduleAt("shared/Util/Registry")), require(moduleAt("shared/Net/Attributes")).Player
++local GA = require(moduleAt("shared/Net/Attributes")).Game
++local GuiService = game:GetService("GuiService")
++guns()
++
++local Menu
++if X.bare then
++	-- Nothing of it ever comes: the store does not answer.
++	Menu = Registry.find("MainMenuController")
++	hear("SettingsLoaded", {})
++	run(3)
++	if DEVICE.pad then
++		key(Enum.KeyCode.ButtonA)
++	else
++		local w, h = ui.viewport()
++		input.down(w / 2, h / 2)
++		run(0.07)
++		input.up()
++	end
++	for _ = 1, 100 do
++		if Menu:page() == "Root" then
++			break
++		end
++		run(0.2)
++	end
++	run(1.5)
++	expect(Menu:page() == "Root", "the menu stands without a profile")
++	if X.shots then
++		SHOT("bare_menu")
++	end
++else
++	B.begin()
++	Menu = B.menu
++end
++
++local PAGES = {
++	{ "Shop", "ShopController" },
++	{ "Inventory", "InventoryController" },
++	{ "Gunsmith", "GunsmithController", wait = 2 },
++	{ "Abilities", "AbilityPanelController" },
++	{ "Career", "CareerController" },
++	{ "Ranks", "LeaderboardController" },
++	{
++		if X.season == "0" then "Codes" else "Season",
++		if X.season == "0" then "CodesController" else "SeasonController",
++	},
++	{ "Settings", "SettingsController" },
++	{ "People", "PlayerListController", row = false },
++	{ "Play", "PlayController", row = false },
++	{ "HowTo", "BriefController", row = false, open = "openHowTo" },
++	{ "Feedback", "FeedbackController", row = false, open = "tell" },
++}
++
++-- (The kits' own editor is a page of the menu only without INVENTORY, whose KITS leads to it otherwise.)
++if not require(moduleAt("shared/Config/InventoryConfig")).Enabled then
++	PAGES[2] = { "Loadouts", "LoadoutController" }
++end
++
++local function up(): { [string]: boolean }
++	local out = {}
++	for _, gui in playerGui:GetChildren() do
++		if gui:IsA("ScreenGui") and gui.Enabled then
++			out[gui.Name] = true
++		end
++	end
++	return out
++end
++local function open(name: string): boolean
++	return Registry.find(name):isOpen() == true
++end
++local FreeCursor = require(moduleAt("client/UI/FreeCursor"))
++local Covering = require(moduleAt("client/UI/Covering"))
++local Input = Registry.find("InputController")
++
++local ground = up()
++-- What comes and goes by itself on the menu.
++local OWN = {
++	FL_Subtitle = true,
++	FL_Subtitles = true,
++	FL_InventoryNote = true,
++	FL_Award = true,
++	FL_BadgeCard = true,
++	FL_Spectate = true,
++}
++
++local function clean(what: string)
++	run(0.8)
++	for _, row in PAGES do
++		expect(not open(row[2]), "%s: %s is still open", what, row[1])
++	end
++	local is = up()
++	for name in is do
++		expect(ground[name] or OWN[name], "%s: %s stays behind", what, name)
++	end
++	for name in ground do
++		expect(is[name] or OWN[name], "%s: %s has not come back", what, name)
++	end
++	expect(Menu:isOpen(), "%s: the menu is there", what)
++	expect(not Input:isEnabled(), "%s: the controls of a round are off in the menu", what)
++	expect(FreeCursor.isHeld(), "%s: the cursor is free", what)
++	if DEVICE.pad then
++		local at = GuiService.SelectedObject
++		expect(
++			at ~= nil and shown(at) and at:IsDescendantOf(playerGui.FL_MainMenu),
++			"%s: the controller stands on %s",
++			what,
++			pathOf(at)
++		)
++	end
++	run(0.1)
++end
++
++local function wayOut(row): any
++	local page = Registry.find(row[2])
++	if page.spot then
++		local ok, _, button = pcall(page.spot, page, "Close")
++		if ok and button then
++			return button
++		end
++	end
++	for _, gui in playerGui:GetChildren() do
++		if gui:IsA("ScreenGui") and gui.Enabled and not ground[gui.Name] then
++			for _, name in { "Close", "Leave", "Back", "X", "Done", "NoThanks" } do
++				local button = gui:FindFirstChild(name, true)
++				if button and button:IsA("GuiButton") and shown(button) then
++					return button
++				end
++			end
++		end
++	end
++	return nil
++end
++local function call(row)
++	local page = Registry.find(row[2])
++	page[row.open or "open"](page)
++end
++local function onPad(row, what: string)
++	if DEVICE.pad then
++		local at = GuiService.SelectedObject
++		expect(
++			at ~= nil and shown(at) and not at:IsDescendantOf(playerGui.FL_MainMenu),
++			"%s: on %s the controller stands on %s",
++			what,
++			row[1],
++			pathOf(at)
++		)
++	end
++end
++local function shutAll()
++	for _, row in PAGES do
++		if open(row[2]) then
++			Registry.find(row[2]):close()
++		end
++	end
++	run(0.6)
++end
++
++local function wanted(row): boolean
++	return not X.only or string.find("," .. X.only .. ",", "," .. row[1] .. ",", 1, true) ~= nil
++end
++
++for _, row in PAGES do
++	if not wanted(row) or X.pairs then
++		continue
++	end
++	local name, wait_ = row[1], row.wait or 1.2
++	local page = Registry.find(row[2])
++	-- Its word in the row, twice in one moment, and its own button.
++	if row.row ~= false then
++		local word = Menu:spot(name)[1]
++		if expect(word ~= nil, "%s is in the row", name) then
++			tap(word)
++			call(row)
++			run(wait_)
++			expect(open(row[2]), "%s opens from the row", name)
++		end
++	else
++		call(row)
++		call(row)
++		run(wait_)
++	end
++	expect(open(row[2]), "%s is open", name)
++	if X.shots then
++		SHOT((if X.bare then "bare_" else "page_") .. name)
++	end
++	onPad(row, "opened")
++	local out = wayOut(row)
++	if expect(out ~= nil, "%s has a button that closes it", name) then
++		tap(out)
++		clean(name .. ", its button")
++		shutAll()
++	end
++	-- B, or BACKSPACE.
++	if not DEVICE.touch then
++		call(row)
++		run(wait_)
++		if DEVICE.pad then
++			pad(Enum.KeyCode.ButtonB)
++		else
++			key(Enum.KeyCode.Backspace)
++		end
++		clean(name .. ", back")
++		shutAll()
++	end
++	-- Opened and shut in one moment.
++	call(row)
++	page:close()
++	clean(name .. ", at once")
++	page:close()
++	clean(name .. ", closed twice")
++
++	-- The vote comes up behind it.
++	call(row)
++	run(wait_)
++	votes(40)
++	run(1.5)
++	local stays = open(row[2])
++	if stays then
++		if DEVICE.touch then
++			tap(wayOut(row))
++		else
++			(if DEVICE.pad then pad else key)(
++				if DEVICE.pad then Enum.KeyCode.ButtonB else Enum.KeyCode.Backspace
++			)
++		end
++		run(1)
++	end
++	expect(not open(row[2]), "%s: closed over the vote", name)
++	local vote = Registry.find("MapVoteController")
++	expect(vote:isOpen(), "%s: the vote is there", name)
++	-- (HOW TO PLAY has no way in of its own: it comes out of SETTINGS, which att_pages_deep does.)
++	if DEVICE.pad and name ~= "HowTo" then
++		local at = GuiService.SelectedObject
++		expect(at ~= nil and shown(at), "%s, over the vote: the controller stands on %s", name, pathOf(at))
++	else
++		checkFingers(playerGui.FL_MapVote, name .. ", then the vote")
++	end
++	hear("MapVoteResult", { winner = "Zombieville", tally = {} })
++	run(9)
++	clean(name .. ", after a vote")
++
++	-- And the round begins with it open.
++	call(row)
++	run(wait_)
++	me:SetAttribute(PA.LeftMatch, false)
++	workspace:SetAttribute(GA.RoundState, "Starting")
++	me:SetAttribute(PA.State, "Healthy")
++	run(0.5)
++	round({ mates = 0 })
++	run(1.5)
++	expect(not Menu:isOpen(), "%s: the round has begun and the menu has gone", name)
++	expect(not Covering.anyOpen(), "%s: a page lies over the round", name)
++	expect(Input:isEnabled(), "%s: the controls are the round's", name)
++	expect(not FreeCursor.isHeld(), "%s: the cursor is the round's", name)
++	if DEVICE.pad then
++		expect(
++			GuiService.SelectedObject == nil,
++			"%s, in the round: the controller stands on %s",
++			name,
++			pathOf(GuiService.SelectedObject)
++		)
++	end
++	-- Back in the menu.
++	workspace:SetAttribute(GA.RoundState, "Lobby")
++	workspace:SetAttribute(GA.WavePhase, "")
++	me:SetAttribute(PA.State, "Spectating")
++	run(0.5)
++	if not Menu:isOpen() then
++		Menu:open()
++	end
++	run(2)
++	shutAll()
++	clean(name .. ", and back in the menu")
++end
++
++if X.pairs then
++	for _, under in PAGES do
++		for _, over in PAGES do
++			if under ~= over and wanted(under) then
++				local what = over[1] .. " over " .. under[1]
++				call(under)
++				run(0.8)
++				call(over)
++				run(0.8)
++				for _ = 1, 3 do
++					local any = nil
++					for _, row in { over, under } do
++						any = any or (open(row[2]) and row)
++					end
++					if any then
++						if DEVICE.touch then
++							local out = wayOut(any)
++							if expect(out ~= nil, "%s: no way out of %s", what, any[1]) then
++								local x, y, w, h = absolute(out)
++								local rx, ry = ui.real(x + w / 2, y + h / 2)
++								local taker = input.owner(rx, ry, "touch")
++								if taker ~= out then
++									-- What lies on top goes first.
++									any = if any == over then under else over
++									out = wayOut(any)
++								end
++								if out then
++									tap(out)
++								end
++							end
++						elseif DEVICE.pad then
++							pad(Enum.KeyCode.ButtonB)
++						else
++							key(Enum.KeyCode.Backspace)
++						end
++						run(0.7)
++					end
++				end
++				clean(what)
++				shutAll()
++			end
++		end
++	end
++end
+diff --git a/tests/rig/scenes/att_pages_weight.luau b/tests/rig/scenes/att_pages_weight.luau
+new file mode 100644
+index 0000000..1568355
+--- /dev/null
++++ b/tests/rig/scenes/att_pages_weight.luau
+@@ -0,0 +1,120 @@
++--[[
++	att_pages_weight — how heavy every page is: the instances it makes when it is first opened and after it has been
++	used (every list pushed to its end and back), and the processor's time of the engine for that opening. Run with
++	boot=0. only=Season,Shop for some of them; parts=1 says what the first of them is made of.
++
++	The numbers compare the pages with each other. They are not a phone's milliseconds.
++]]
++local X = CFG.extra
++local B = loadchunk(readfile(CFG.here .. "/street_base.luau"), "=street_base")()
++boot()
++Registry, PA = require(moduleAt("shared/Util/Registry")), require(moduleAt("shared/Net/Attributes")).Player
++B.begin()
++guns()
++
++local function count(root): number
++	return #root:GetDescendants()
++end
++local function whole(): number
++	return count(playerGui)
++end
++local function lists(root)
++	local out = {}
++	for _, each in root:GetDescendants() do
++		if each:IsA("ScrollingFrame") and shown(each) then
++			table.insert(out, each)
++		end
++	end
++	return out
++end
++
++local rows = {
++	{ "Season", "SeasonController" },
++	{ "Missions", "SeasonController", "openSheets" },
++	{ "Shop", "ShopController" },
++	{ "Inventory", "InventoryController" },
++	{ "Inventory Cosmetics", "InventoryController", "open", "Cosmetics" },
++	{ "Inventory Cards", "InventoryController", "open", "Cards" },
++	{ "Inventory Badges", "InventoryController", "open", "Badges" },
++	{ "Inventory Records", "InventoryController", "open", "Records" },
++	{ "Gunsmith", "GunsmithController" },
++	{ "Career", "CareerController" },
++	{ "Ranks", "LeaderboardController" },
++	{ "Settings", "SettingsController" },
++	{ "People", "PlayerListController" },
++	{ "Play", "PlayController" },
++	{ "How to play", "BriefController", "openHowTo" },
++	{ "Abilities", "AbilityPanelController" },
++	{ "Loadouts", "LoadoutController" },
++}
++print(string.format("WEIGHT menu instances=%d", whole()))
++for _, row in rows do
++	if not X.only or string.find("," .. X.only .. ",", "," .. row[1] .. ",", 1, true) then
++		local page = Registry.find(row[2])
++		local before, start = whole(), clock()
++		page[row[3] or "open"](page, row[4])
++		run(0.4)
++		local first, cpu = whole() - before, clock() - start
++		run(4)
++		local stood = whole() - before
++		start = clock()
++		run(1)
++		local still = clock() - start
++		for _, list in lists(playerGui) do
++			for _ = 1, 12 do
++				local most = list.AbsoluteCanvasSize - list.AbsoluteWindowSize
++				local at = list.CanvasPosition
++				list.CanvasPosition = Vector2.new(
++					math.min(at.X + list.AbsoluteWindowSize.X * 0.8, math.max(most.X, 0)),
++					math.min(at.Y + list.AbsoluteWindowSize.Y * 0.8, math.max(most.Y, 0))
++				)
++				run(0.1)
++			end
++		end
++		run(0.5)
++		print(
++			string.format(
++				"WEIGHT %-20s first=%5d stood=%5d used=%5d open=%.2fs a second of it=%.2fs",
++				row[1],
++				first,
++				stood,
++				whole() - before,
++				cpu,
++				still
++			)
++		)
++		if X.parts and row[1] == "Season" then
++			local sums = {}
++			for _, each in B.gui():GetDescendants() do
++				local at, names = each, {}
++				while at and at ~= B.gui() do
++					table.insert(names, 1, at.Name)
++					at = at.Parent
++				end
++				for depth = 1, math.min(#names, tonumber(X.parts) or 4) do
++					local key = table.concat(names, ".", 1, depth)
++					sums[key] = (sums[key] or 0) + 1
++				end
++			end
++			local keys = {}
++			for key, n in sums do
++				if n > 60 then
++					table.insert(keys, key)
++				end
++			end
++			table.sort(keys)
++			for _, key in keys do
++				print(string.format("   %5d %s", sums[key], key))
++			end
++		end
++		-- Beside the others: the shop is about 950, and THE STREET was 8,000 to 9,600 once all its lamps had been seen.
++		local most = if row[1] == "Season" then 5000 else 2500
++		expect(
++			whole() - before <= most,
++			`{row[1]} is made of {whole() - before} things, and {most} is plenty`
++		)
++		page:close()
++		run(1)
++	end
++end
++expect(whole() > 0, "counted")
 diff --git a/tests/rig/scenes/att_rounds_words.luau b/tests/rig/scenes/att_rounds_words.luau
 new file mode 100644
 index 0000000..b889953

@@ -1,0 +1,4 @@
+client up: 101/101 controllers, init 88, start 95
+SHOT /tmp/screens_xmek57l2/boot_iphone14__loading.json
+SHOT /tmp/screens_xmek57l2/boot_iphone14__menu.json
+SUMMARY scene=boot device=iphone14 checks=11 fails=0 errors=0 cpu=18.4s
