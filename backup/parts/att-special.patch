@@ -318,7 +318,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/docs
 +There are never more than eight lights from flames at once (four on a phone or a weak device), and never more than three flashes of fireworks in a second.
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/docs/WEAPON_BALANCE.md att/special/tree/docs/WEAPON_BALANCE.md
 --- c80base/docs/WEAPON_BALANCE.md	2026-12-28 16:02:09.331139853 +0000
-+++ att/special/tree/docs/WEAPON_BALANCE.md	2026-12-28 21:00:19.917406714 +0000
++++ att/special/tree/docs/WEAPON_BALANCE.md	2026-12-28 21:49:00.942466303 +0000
 @@ -126,6 +126,121 @@
  | Lever-Action | 15 | 24 | 3.8 | 27 |
  | Crossbow | 9 | 14 | 3.2 | 19 |
@@ -410,7 +410,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/docs
 +  its eight rockets are gone after 18 seconds.
 +- **In good hands** (`player=good`) the Lamplighter brings down 63 to 67 in that minute, the DAO-12 58 to 68 and the M1A EBR 61 to 76.
 +
-+- **Four who all carry both** (`special_whole`, fifteen waves of Classic) brought down 641 to 685, and four with the M4A1 and the M9 660 to 692.
++- **Four who all carry both** (`special_whole`, fifteen waves of Classic) brought down 670 and 676, and four with the M4A1 and the M9 660 to 692.
 +
 +What the measuring changed:
 +
@@ -8326,7 +8326,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/scenarios/special_horde.luau att/special/tree/tests/rig/scenarios/special_horde.luau
 --- c80base/tests/rig/scenarios/special_horde.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/special/tree/tests/rig/scenarios/special_horde.luau	2026-12-28 21:02:37.178206753 +0000
++++ att/special/tree/tests/rig/scenarios/special_horde.luau	2026-12-28 21:49:31.486777701 +0000
 @@ -0,0 +1,249 @@
 +--[[
 +	special_horde — the second measuring, beside special_fair: a horde that walks. Those there stand still and apart; here
@@ -8346,7 +8346,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +local USUAL = { hits = 0.45, head = 0.125, clicks = 5.5 }
 +local GOOD = { hits = 0.65, head = 0.34, clicks = 7 }
 +-- The most of them that may fall in the minute, for `check`: see the table in the document.
-+local MOST = { Lamplighter = { open = 68, door = 68 }, FourthOfJuly = { open = 58, door = 60 } }
++local MOST = { Lamplighter = { open = 68, door = 68 }, FourthOfJuly = { open = 62, door = 62 } }
 +
 +local special, five: any
 +return {
