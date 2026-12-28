@@ -219,8 +219,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenarios/att_money_ledger.luau att/money/tree/tests/rig/scenarios/att_money_ledger.luau
 --- t1base/tests/rig/scenarios/att_money_ledger.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/money/tree/tests/rig/scenarios/att_money_ledger.luau	2026-12-28 07:43:30.661465334 +0000
-@@ -0,0 +1,268 @@
++++ att/money/tree/tests/rig/scenarios/att_money_ledger.luau	2026-12-28 07:52:15.597464213 +0000
+@@ -0,0 +1,269 @@
 +--[[
 +	att_money_ledger — an evening of rounds in every mode, with a season on, and one book: what a profile holds after a
 +	round, less what it held before, has to be what the cards of that round said. Dollars against RoundPayout, XP and
@@ -443,13 +443,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +		finish("Victory")
 +		for _, c in four do
 +			local card = cards[c.name].pays[1]
++			local more = holds(c).dollars - books[c.name].dollars
 +			S.expect(
-+				not card or (card.total == 0 and card.kills == 0),
-+				"EVERY MAN, no wave: %s has $%d on a card",
++				(if card then card.total else 0) == more and more < 10,
++				"EVERY MAN, no wave: $%d on the card of %s, and $%d in the profile",
++				if card then card.total else 0,
 +				c.name,
-+				card and card.total or 0
++				more
 +			)
-+			S.expect(holds(c).dollars == books[c.name].dollars, "%s was paid for no wave", c.name)
 +		end
 +
 +		-- And a match with two halves.

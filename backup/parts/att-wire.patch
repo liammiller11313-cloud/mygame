@@ -21,6 +21,57 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/c
  		note:show(page, words)
  		return
  	end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/client/UI/MainMenuController.lua att/wire/tree/src/client/UI/MainMenuController.lua
+--- t4base/src/client/UI/MainMenuController.lua	2026-12-28 07:34:51.000000000 +0000
++++ att/wire/tree/src/client/UI/MainMenuController.lua	2026-12-28 07:59:33.495752870 +0000
+@@ -1061,7 +1061,11 @@
+ 	     loadout screen — see UI/LobbyClock. Being pulled into a round from
+ 	     inside a shop with no warning is the bug that giving people time to
+ 	     browse would otherwise create. ]]
+-	LobbyClock.set(if lobby.inProgress then 0 else lobby.endsAt, state.committed or lobby.canStart)
++	-- (Between two halves of Versus the server counts on, for the lobby it would be: the results say when the half begins.)
++	LobbyClock.set(
++		if lobby.inProgress or (state.results and state.halfTime) then 0 else lobby.endsAt,
++		state.committed or lobby.canStart
++	)
+ 	refreshEntries()
+ 	-- And PLAY, which says so when somebody else has picked.
+ 	MainMenuController:refreshPlayLine(inviteFrom)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/client/UI/RequisitionController.lua att/wire/tree/src/client/UI/RequisitionController.lua
+--- t4base/src/client/UI/RequisitionController.lua	2026-12-28 07:34:51.000000000 +0000
++++ att/wire/tree/src/client/UI/RequisitionController.lua	2026-12-28 07:59:33.489480230 +0000
+@@ -885,6 +885,10 @@
+ 		(followOut).
+ 	]]
+ 	local out = false
++	local function isTheirInfected(): boolean
++		return Workspace:GetAttribute(GA.Mode) == Enums.GameMode.Versus
++			and Attributes.get(player, PA.State, "Spectating") == "Spectating"
++	end
+ 	local function openForHold()
+ 		if not holding() or state.open then
+ 			return
+@@ -899,6 +903,10 @@
+ 			out = true
+ 			return
+ 		end
++		-- The other side of a Versus round buys nothing here, and has an infected to pick under this.
++		if isTheirInfected() then
++			return
++		end
+ 		-- What the round is comes before what to buy for it, the first time (UI/BriefController).
+ 		local brief = Registry.find("BriefController")
+ 		if brief and brief:takesGate(openForHold) then
+@@ -952,6 +960,9 @@
+ 		if player:GetAttribute(PA.LeftMatch) == true then
+ 			out = true
+ 			self:close()
++		elseif state.autoOpened and isTheirInfected() then
++			-- Their side is said a moment after the gate goes up.
++			self:close()
+ 		elseif out and Attributes.get(player, PA.State, "Spectating") ~= "Spectating" then
+ 			out = false
+ 			local picker = Registry.find("LoadoutController")
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests/rig/scenarios/att_wire_evening.luau att/wire/tree/tests/rig/scenarios/att_wire_evening.luau
 --- t4base/tests/rig/scenarios/att_wire_evening.luau	1970-01-01 00:00:00.000000000 +0000
 +++ att/wire/tree/tests/rig/scenarios/att_wire_evening.luau	2026-12-28 07:44:35.410820446 +0000
@@ -247,8 +298,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests/rig/scenes/att_wire_play_now.luau att/wire/tree/tests/rig/scenes/att_wire_play_now.luau
 --- t4base/tests/rig/scenes/att_wire_play_now.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/wire/tree/tests/rig/scenes/att_wire_play_now.luau	2026-12-28 07:49:24.533474067 +0000
-@@ -0,0 +1,215 @@
++++ att/wire/tree/tests/rig/scenes/att_wire_play_now.luau	2026-12-28 07:50:33.001480479 +0000
+@@ -0,0 +1,219 @@
 +--[[
 +	att_wire_play_now — somebody who has never played, on the real client, with the real server behind it (wire/live.luau):
 +	the loading screen, the menu, PLAY NOW with a finger, and the round that comes of it, until it is over and the menu is
@@ -417,9 +468,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +if no then
 +	tap(no)
 +end
-+for _ = 1, 5 do
++for _ = 1, 7 do
 +	run(4)
 +	shot("menu_after")
++	local got = button("GOT IT")
++	if got then
++		tap(got)
++	end
 +end
 +
 +-- ── the second round, chosen by themselves ──────────────────────────────────

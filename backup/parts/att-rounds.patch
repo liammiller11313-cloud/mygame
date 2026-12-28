@@ -34,6 +34,20 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/src/s
  	-- Won, over a map with a sky: it gets light now (AtmosphereService). Under a roof nobody would see it.
  	local atmosphere = Registry.find("AtmosphereService")
  	local dawn = victory
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenarios/alone_first.luau att/rounds/tree/tests/rig/scenarios/alone_first.luau
+--- t1base/tests/rig/scenarios/alone_first.luau	2026-12-28 07:19:26.000000000 +0000
++++ att/rounds/tree/tests/rig/scenarios/alone_first.luau	2026-12-28 07:50:02.789500842 +0000
+@@ -72,7 +72,9 @@
+ 			S.wait(3.5)
+ 			S.expect(not S.service("MapVoteService"):isActive(), "one press settles the map")
+ 			S.till(started, 40, "the round starts")
+-			S.expect(S.now() - from > 18 and S.now() - from < 22, "it started after %.1f s", S.now() - from)
++			-- With the map settled there is nothing left to wait for (GameModeConfig, LobbyCountdownAlone).
++			local least = if S.lib("Config/GameModeConfig").Matchmaking.LobbyCountdownAlone < 18 then 5 else 18
++			S.expect(S.now() - from > least and S.now() - from < 22, "it started after %.1f s", S.now() - from)
+ 			S.expect((a.count.DifficultyVoteState or 0) == 0, "nothing was said of a difficulty (%d)", a.count.DifficultyVoteState or 0)
+ 			S.expect(S.attr("FL_Difficulty") == "Easy", "it is %s", tostring(S.attr("FL_Difficulty")))
+ 			S.expect(S.attr("FL_CurrentMap") == "Crossroads", "on %s", tostring(S.attr("FL_CurrentMap")))
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenarios/att_rounds_chaos.luau att/rounds/tree/tests/rig/scenarios/att_rounds_chaos.luau
 --- t1base/tests/rig/scenarios/att_rounds_chaos.luau	1970-01-01 00:00:00.000000000 +0000
 +++ att/rounds/tree/tests/rig/scenarios/att_rounds_chaos.luau	2026-12-28 07:27:54.079575625 +0000
@@ -1006,6 +1020,21 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +		S.expect(S.world():FindFirstChild("FL_Jobs") == nil, "what the job put up is still there")
 +	end,
 +}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenarios/leave_wait.luau att/rounds/tree/tests/rig/scenarios/leave_wait.luau
+--- t1base/tests/rig/scenarios/leave_wait.luau	2026-12-28 07:19:26.000000000 +0000
++++ att/rounds/tree/tests/rig/scenarios/leave_wait.luau	2026-12-28 07:58:02.227743266 +0000
+@@ -36,6 +36,11 @@
+ 				return true
+ 			end, 20, "everybody has loaded")
+ 			S.wait(1)
++			-- Somebody's first round, alone, is not asked how hard it is to be (alone_first), and these are.
++			for _, c in out do
++				local before = S.service("ProfileService"):getLifetime(c.player)
++				before.rounds = math.max(before.rounds, 1)
++			end
+ 			return out
+ 		end
+ 		function W.pick(all, mode)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenes/att_rounds_words.luau att/rounds/tree/tests/rig/scenes/att_rounds_words.luau
 --- t1base/tests/rig/scenes/att_rounds_words.luau	1970-01-01 00:00:00.000000000 +0000
 +++ att/rounds/tree/tests/rig/scenes/att_rounds_words.luau	2026-12-28 07:29:19.666535030 +0000

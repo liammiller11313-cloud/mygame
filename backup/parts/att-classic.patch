@@ -270,8 +270,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenarios/att_classic_cost.luau att/classic/tree/tests/rig/scenarios/att_classic_cost.luau
 --- t1base/tests/rig/scenarios/att_classic_cost.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/classic/tree/tests/rig/scenarios/att_classic_cost.luau	2026-12-28 07:40:16.423569036 +0000
-@@ -0,0 +1,131 @@
++++ att/classic/tree/tests/rig/scenarios/att_classic_cost.luau	2026-12-28 07:50:00.719379856 +0000
+@@ -0,0 +1,137 @@
 +--[[
 +	att_classic_cost — what a second costs the server with sixty Commons alive and four survivors on the map: rays, casts,
 +	boxes and paths, and how many instances there are. `boards=1` puts a set into as many doorways as the team may have,
@@ -326,7 +326,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +						if boards:count() >= Openings.most() then
 +							break
 +						end
-+						probe.CFrame = CFrame.new(home.X + x, home.Y, home.Z + z) * CFrame.Angles(0, math.rad(turn * 90), 0)
++						probe.CFrame = CFrame.new(home.X + x, home.Y, home.Z + z)
++							* CFrame.Angles(0, math.rad(turn * 90), 0)
 +						if Openings.at(probe, nil) then
 +							ana.player:SetAttribute(Attributes.Player.Boards, 2)
 +							ana.body():PivotTo(probe.CFrame)
@@ -376,7 +377,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +			mine = true
 +			for index = 1, 60 do
 +				local far = 40 + index % 5 * 8
-+				local at = home + Vector3.new(math.cos(index / 60 * 2 * math.pi) * far, 1, math.sin(index / 60 * 2 * math.pi) * far)
++				local at = home
++					+ Vector3.new(
++						math.cos(index / 60 * 2 * math.pi) * far,
++						1,
++						math.sin(index / 60 * 2 * math.pi) * far
++					)
 +				local body = infected:spawn("Common", at, CFrame.new(at))
 +				local brain = body and infected:getBrain(body)
 +				if brain then
@@ -405,8 +411,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenarios/att_classic_doors.luau att/classic/tree/tests/rig/scenarios/att_classic_doors.luau
 --- t1base/tests/rig/scenarios/att_classic_doors.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/classic/tree/tests/rig/scenarios/att_classic_doors.luau	2026-12-28 07:42:21.022044561 +0000
-@@ -0,0 +1,188 @@
++++ att/classic/tree/tests/rig/scenarios/att_classic_doors.luau	2026-12-28 07:50:00.867379865 +0000
+@@ -0,0 +1,260 @@
 +--[[
 +	att_classic_doors — doorways of every kind on a floor above the map, and boards in each that takes them: narrow and
 +	wide, low and high, with a sill, on a slope, with stairs behind it, with a door in it, two side by side, with somebody
@@ -459,13 +465,59 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +			part(Vector3.new(90, 1, 60), Vector3.new(0, -0.5, 0))
 +		end
 +		local kinds: { any } = {
-+			{ "2.5 wide", no = true, build = function() floor() door(2.5, 8) end },
-+			{ "3 wide", build = function() floor() door(3.2, 8) end },
-+			{ "4 wide, 7 high", build = function() floor() door(4, 7) end },
-+			{ "10 wide", build = function() floor() door(9.9, 9) end },
-+			{ "12 wide", no = true, build = function() floor() door(12, 9) end },
-+			{ "5 high", no = true, build = function() floor() door(5, 5) end },
-+			{ "a sill", build = function() floor() door(5, 8) part(Vector3.new(5, 0.6, 1), Vector3.new(0, 0.3, 0)) end },
++			{
++				"2.5 wide",
++				no = true,
++				build = function()
++					floor()
++					door(2.5, 8)
++				end,
++			},
++			{
++				"3 wide",
++				build = function()
++					floor()
++					door(3.2, 8)
++				end,
++			},
++			{
++				"4 wide, 7 high",
++				build = function()
++					floor()
++					door(4, 7)
++				end,
++			},
++			{
++				"10 wide",
++				build = function()
++					floor()
++					door(9.9, 9)
++				end,
++			},
++			{
++				"12 wide",
++				no = true,
++				build = function()
++					floor()
++					door(12, 9)
++				end,
++			},
++			{
++				"5 high",
++				no = true,
++				build = function()
++					floor()
++					door(5, 5)
++				end,
++			},
++			{
++				"a sill",
++				build = function()
++					floor()
++					door(5, 8)
++					part(Vector3.new(5, 0.6, 1), Vector3.new(0, 0.3, 0))
++				end,
++			},
 +			{
 +				"a step up behind it",
 +				build = function()
@@ -489,7 +541,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +					door(5, 9)
 +				end,
 +			},
-+			{ "a door in it", no = true, build = function() floor() door(5, 8) part(Vector3.new(5, 8, 0.4), Vector3.new(0, 4, 0)) end },
++			{
++				"a door in it",
++				no = true,
++				build = function()
++					floor()
++					door(5, 8)
++					part(Vector3.new(5, 8, 0.4), Vector3.new(0, 4, 0))
++				end,
++			},
 +			{
 +				"a door that stands open",
 +				build = function()
@@ -510,7 +570,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +				end,
 +				x = -2.5,
 +			},
-+			{ "somebody in it", no = true, build = function() floor() door(5, 8) end, body = true },
++			{
++				"somebody in it",
++				no = true,
++				build = function()
++					floor()
++					door(5, 8)
++				end,
++				body = true,
++			},
 +		}
 +		local function sets(): { any }
 +			return tags:GetTagged(Attributes.BoardsTag)
@@ -542,7 +610,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +				S.wait(2.7)
 +				ana.fire("CancelInteract")
 +				S.wait(0.3)
-+				S.log("%-26s from %+d: %s %s, %d sets", name, side, if seen then string.format("%.1f wide", seen.width) else "none", tostring(why or ""), #sets())
++				S.log(
++					"%-26s from %+d: %s %s, %d sets",
++					name,
++					side,
++					if seen then string.format("%.1f wide", seen.width) else "none",
++					tostring(why or ""),
++					#sets()
++				)
 +				S.expect((#sets() > 0) == (seen ~= nil), "%s: the prompt and the server do not agree", name)
 +				if kind.no then
 +					S.expect(#sets() == 0, "%s takes boards", name)
@@ -553,7 +628,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +						if plank.Name == "Plank" then
 +							local off = plank.Position - base
 +							S.expect(
-+								math.abs(off.Z) < 1 and math.abs(off.X - x) < 0.4 and off.Y > -0.2 and off.Y < 7,
++								math.abs(off.Z) < 1
++									and math.abs(off.X - x) < 0.4
++									and off.Y > -0.2
++									and off.Y < 7,
 +								"%s: a plank hangs at %s",
 +								name,
 +								tostring(off)
@@ -597,8 +675,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenarios/att_classic_end.luau att/classic/tree/tests/rig/scenarios/att_classic_end.luau
 --- t1base/tests/rig/scenarios/att_classic_end.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/classic/tree/tests/rig/scenarios/att_classic_end.luau	2026-12-28 07:44:51.405472512 +0000
-@@ -0,0 +1,304 @@
++++ att/classic/tree/tests/rig/scenarios/att_classic_end.luau	2026-12-28 07:50:00.823379863 +0000
+@@ -0,0 +1,325 @@
 +--[[
 +	att_classic_end — everything of a Classic round on at once, and then it is over: a job, boards in doorways and on
 +	backs, the golden gun on the floor and in a hand, a random event. Whatever way it ends, nothing of it is left, the
@@ -637,12 +715,22 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +				out["@" .. name] = tostring(value)
 +			end
 +			for _, tag in
-+				{ "BoardsTag", "BoardStackTag", "NoBoardsTag", "JobGoalTag", "JobStationTag", "GunBenchTag", "PickupTag" }
++				{
++					"BoardsTag",
++					"BoardStackTag",
++					"NoBoardsTag",
++					"JobGoalTag",
++					"JobStationTag",
++					"GunBenchTag",
++					"PickupTag",
++				}
 +			do
 +				out["#" .. tag] = tostring(#tags:GetTagged(Attributes[tag]))
 +			end
 +			out["#wood"] = tostring(#tags:GetTagged(S.lib("Config/BarricadeConfig").Tag))
-+			for _, name in { "ClockTime", "Brightness", "FogEnd", "ExposureCompensation", "Ambient", "OutdoorAmbient" } do
++			for _, name in
++				{ "ClockTime", "Brightness", "FogEnd", "ExposureCompensation", "Ambient", "OutdoorAmbient" }
++			do
 +				out["Lighting." .. name] = tostring(lighting[name])
 +			end
 +			return out
@@ -688,7 +776,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +				end
 +				local down = T.RaycastParams.new()
 +				down.RespectCanCollide = true
-+				local hit = W:Raycast(Vector3.new(home.X + x, home.Y + 4, home.Z + z), Vector3.new(0, -20, 0), down)
++				local hit =
++					W:Raycast(Vector3.new(home.X + x, home.Y + 4, home.Z + z), Vector3.new(0, -20, 0), down)
 +				if hit and hit.Normal.Y > 0.9 then
 +					for turn = 0, 3 do
 +						probe.CFrame = CFrame.new(hit.Position + Vector3.new(0, 3.1, 0))
@@ -761,7 +850,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +					end, 40, "the signal is through")
 +					S.wait(S.opt("after", 1))
 +				end
-+				S.expect((S.attr(GA.JobCount) or 0) > 2, "the count goes up (%s)", tostring(S.attr(GA.JobCount)))
++				S.expect(
++					(S.attr(GA.JobCount) or 0) > 2,
++					"the count goes up (%s)",
++					tostring(S.attr(GA.JobCount))
++				)
 +			end
 +		elseif job == "Power" then
 +			local gen = tags:GetTagged(Attributes.JobStationTag)[1]
@@ -802,7 +895,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +				S.service("SurvivorService"):damage(c.player, 500, { damageType = "Test" })
 +			end
 +			S.wait(3)
-+			S.expect((S.attr(GA.JobCount) or 0) <= (count or 0) + 1, "the count goes up over a team that is down")
++			S.expect(
++				(S.attr(GA.JobCount) or 0) <= (count or 0) + 1,
++				"the count goes up over a team that is down"
++			)
 +		else
 +			S.expect(checks.switch(if how == "win" then "EndRound:win" else "EndRound:wipe"))
 +		end
@@ -819,7 +915,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +			)
 +		end
 +		S.expect(boards:count() == 0 and #tags:GetTagged(Attributes.BoardsTag) == 0, "boards are left")
-+		S.expect(root.Parent == nil or wall.Parent == root, "the end of a round took a piece of the map with it")
++		S.expect(
++			root.Parent == nil or wall.Parent == root,
++			"the end of a round took a piece of the map with it"
++		)
 +		S.expect(#tags:GetTagged(Attributes.JobGoalTag) == 0, "a sign is left")
 +		S.expect(#tags:GetTagged(Attributes.JobStationTag) == 0, "the generator is left")
 +		local drop = nil
@@ -905,8 +1004,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenarios/att_classic_gold.luau att/classic/tree/tests/rig/scenarios/att_classic_gold.luau
 --- t1base/tests/rig/scenarios/att_classic_gold.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/classic/tree/tests/rig/scenarios/att_classic_gold.luau	2026-12-28 07:46:51.257635136 +0000
-@@ -0,0 +1,104 @@
++++ att/classic/tree/tests/rig/scenarios/att_classic_gold.luau	2026-12-28 07:50:00.751379858 +0000
+@@ -0,0 +1,106 @@
 +--[[
 +	att_classic_gold — the golden gun and who loses it: she has it and her line drops, comes back, dies with it, and the
 +	next round. There is one of it at the most at any time, it is nobody's in the profile, and a kill with it pays like
@@ -947,7 +1046,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +				end
 +			end
 +			for _, pickup in tags:GetTagged(Attributes.PickupTag) do
-+				if pickup:IsDescendantOf(S.world()) and golden(pickup:GetAttribute(Attributes.Pickup.Build)) then
++				if
++					pickup:IsDescendantOf(S.world()) and golden(pickup:GetAttribute(Attributes.Pickup.Build))
++				then
 +					n += 1
 +					where ..= " floor"
 +				end
@@ -1013,8 +1114,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenarios/att_classic_hands.luau att/classic/tree/tests/rig/scenarios/att_classic_hands.luau
 --- t1base/tests/rig/scenarios/att_classic_hands.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/classic/tree/tests/rig/scenarios/att_classic_hands.luau	2026-12-28 07:31:16.886399327 +0000
-@@ -0,0 +1,207 @@
++++ att/classic/tree/tests/rig/scenarios/att_classic_hands.luau	2026-12-28 07:50:00.895379867 +0000
+@@ -0,0 +1,218 @@
 +--[[
 +	att_classic_hands — several hands at one thing, on a floor above the map: two who nail the same doorway in the same
 +	moment, one who takes down what the other nails up, one who leaves with the hammer in his hand, a Tank's blow in the
@@ -1133,7 +1234,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +			ben.fire("CancelInteract")
 +			S.wait(0.5)
 +			S.expect(holding(ana) == 0 and holding(ben) == 0, "somebody holds on to what is gone")
-+			S.expect(has(ana) + has(ben) + #sets() <= 2, "boards out of nothing: %d, %d and %d up", has(ana), has(ben), #sets())
++			S.expect(
++				has(ana) + has(ben) + #sets() <= 2,
++				"boards out of nothing: %d, %d and %d up",
++				has(ana),
++				has(ben),
++				#sets()
++			)
 +		end
 +		clean()
 +
@@ -1149,7 +1256,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +			boards:smash(set:FindFirstChild("Plank"))
 +		end
 +		S.wait(6)
-+		S.log("after the blow: %d sets, %d planks, %d on the back", #sets(), sets()[1] and (Openings.standing(sets()[1])) or 0, has(ana))
++		S.log(
++			"after the blow: %d sets, %d planks, %d on the back",
++			#sets(),
++			sets()[1] and (Openings.standing(sets()[1])) or 0,
++			has(ana)
++		)
 +		ana.fire("CancelInteract")
 +		S.wait(1)
 +		S.expect(holding(ana) == 0, "ana holds on")
@@ -1224,8 +1336,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenarios/att_classic_kinds.luau att/classic/tree/tests/rig/scenarios/att_classic_kinds.luau
 --- t1base/tests/rig/scenarios/att_classic_kinds.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/classic/tree/tests/rig/scenarios/att_classic_kinds.luau	2026-12-28 07:30:45.577497758 +0000
-@@ -0,0 +1,168 @@
++++ att/classic/tree/tests/rig/scenarios/att_classic_kinds.luau	2026-12-28 07:50:00.963379871 +0000
+@@ -0,0 +1,172 @@
 +--[[
 +	att_classic_kinds — a room above the map with one door, boards across it, somebody in there, and one infected of
 +	every kind outside: each must come through or do its harm in there, or the boards would be a wall. `kinds=Hunter,Boomer`,
@@ -1353,7 +1465,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +				local root = body.Parent and body.PrimaryPart
 +				if not root then
 +					what = what or "it is dead"
-+				elseif root.Position.Z - base.Z > 1.5 and root.Position.Z - base.Z < 19 and math.abs(root.Position.X - base.X) < 14 then
++				elseif
++					root.Position.Z - base.Z > 1.5
++					and root.Position.Z - base.Z < 19
++					and math.abs(root.Position.X - base.X) < 14
++				then
 +					what = what or "it is through"
 +				end
 +				if S.opt("trace", nil) and (S.now() - began) % S.opt("trace", 5) < 0.2 and root then
@@ -1396,8 +1512,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenarios/att_classic_long.luau att/classic/tree/tests/rig/scenarios/att_classic_long.luau
 --- t1base/tests/rig/scenarios/att_classic_long.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/classic/tree/tests/rig/scenarios/att_classic_long.luau	2026-12-28 07:46:51.257475892 +0000
-@@ -0,0 +1,125 @@
++++ att/classic/tree/tests/rig/scenarios/att_classic_long.luau	2026-12-28 07:50:00.955379870 +0000
+@@ -0,0 +1,132 @@
 +--[[
 +	att_classic_long — a server that lives long: the same short round over and over, each with boards, a job, the golden gun
 +	and thirty Commons, ended by a switch. Nothing may cost more in the last than in the second: instances in the lobby,
@@ -1503,7 +1619,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +			)
 +			local names = {}
 +			for _, thing in W:GetDescendants() do
-+				names[thing.Parent.Name .. "/" .. thing.Name] = (names[thing.Parent.Name .. "/" .. thing.Name] or 0) + 1
++				names[thing.Parent.Name .. "/" .. thing.Name] = (
++					names[thing.Parent.Name .. "/" .. thing.Name] or 0
++				) + 1
 +			end
 +			local before = rows[#rows] and rows[#rows].names
 +			for name, n in names do
@@ -1518,15 +1636,20 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +		if first and #rows > 2 then
 +			S.expect(last.things <= first.things + 150, "%d instances became %d", first.things, last.things)
 +			S.expect(last.ray <= first.ray * 1.5 + 100, "%.0f rays became %.0f", first.ray, last.ray)
-+			S.expect(last.idle <= first.idle + 5, "the lobby's rays went from %.0f to %.0f", first.idle, last.idle)
++			S.expect(
++				last.idle <= first.idle + 5,
++				"the lobby's rays went from %.0f to %.0f",
++				first.idle,
++				last.idle
++			)
 +		end
 +		S.expect(#tags:GetTagged(Attributes.BoardsTag) == 0, "boards in the lobby")
 +	end,
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenarios/att_classic_shut.luau att/classic/tree/tests/rig/scenarios/att_classic_shut.luau
 --- t1base/tests/rig/scenarios/att_classic_shut.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/classic/tree/tests/rig/scenarios/att_classic_shut.luau	2026-12-28 07:35:41.865448691 +0000
-@@ -0,0 +1,182 @@
++++ att/classic/tree/tests/rig/scenarios/att_classic_shut.luau	2026-12-28 07:50:01.015379874 +0000
+@@ -0,0 +1,188 @@
 +--[[
 +	att_classic_shut — a team that has shut itself in: a house of the scenario's own on the map's open ground, both doors
 +	boarded and boarded again as often as they give, for some waves on any difficulty. The horde has to come through,
@@ -1634,7 +1757,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +						local had = boards:count()
 +						if S.opt("trace", nil) then
 +							local seen, why = S.lib("Util/Openings").at(c.root(), c.player)
-+							S.log("%s: %s, %s, looks %s", c.name, tostring(seen and seen.width), tostring(why), tostring(c.root().CFrame.LookVector))
++							S.log(
++								"%s: %s, %s, looks %s",
++								c.name,
++								tostring(seen and seen.width),
++								tostring(why),
++								tostring(c.root().CFrame.LookVector)
++							)
 +						end
 +						c.fire("BeginInteract", c.body())
 +						S.wait(2.6)

@@ -11,7 +11,8 @@ A group's build.py has: NAME, MOST (triangles), shape(), LOOKS, and CAMS {name: 
 
 Kit axes: x as in the game, y toward whoever stands in front of the thing (the game's -Z), z up. The exporter turns them:
 the file has the game's own axes, one unit is one stud, and 0, 0, 0 is the middle the thing has in the game
-(TowerPuzzleThings, CAN and KEY). GLOW names the pieces that are of one color and shine there."""
+(TowerPuzzleThings, CAN and KEY; TowerPuzzleModels, FUSE, CASE and CABINET). GLOW names the pieces that are of one color and
+shine there, GLASS the ones one looks through: neither has pictures in the game."""
 import json, math, os, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 for _p in (os.path.join(HERE, '..'), os.path.join(HERE, '..', 'kit'), HERE):
@@ -24,8 +25,8 @@ def build(G, looks, paint=True, ss=2):
     folder = os.path.dirname(os.path.abspath(G.__file__)); t = time.time(); st.reset(2)
     sh.begin(folder, G.NAME, 'Special'); G.shape(); sh.cull(); n = sh.count(); assert n <= G.MOST, f'{n} triangles, {G.MOST} are allowed'
     if not paint: return sh.to_plain() if hasattr(sh, 'to_plain') else plain()
-    sh.pack(1024, tries=getattr(G, 'TRIES', 90)); objs = sh.to_blender(getattr(G, 'ANGLE', 50)); print('shape and unwrap %.0f s' % (time.time() - t), flush=True)
-    su.run(objs, looks, getattr(G, 'HANDS', ()), 1024, ss); lighten(folder, G.NAME); su.material(objs); rows = {}
+    size = getattr(G, 'PICTURE', 1024); sh.pack(size, tries=getattr(G, 'TRIES', 90)); objs = sh.to_blender(getattr(G, 'ANGLE', 50)); print('shape and unwrap %.0f s' % (time.time() - t), flush=True)
+    su.run(objs, looks, getattr(G, 'HANDS', ()), size, ss); lighten(folder, G.NAME); su.material(objs); rows = {}
     for o in objs:
         me = o.data; me.name = o.name; [me.attributes.remove(me.attributes[a]) for a in ('met', 'pid')]
         v = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('co', v); v = v.reshape(-1, 3)[:, (0, 2, 1)] * (1, 1, -1); lo, hi = v.min(0), v.max(0); r = lambda a: [round(float(c), 4) for c in a]
@@ -73,6 +74,13 @@ def shining(color, strength=1.0):
     e.inputs[0].default_value = (*[((c / 255 + .055) / 1.055) ** 2.4 if c / 255 > .04045 else c / 255 / 12.92 for c in color], 1); e.inputs[1].default_value = strength; return m
 
 
+def clear(color, dark=.45):
+    """What the game's Glass looks like in a picture: half of what is behind it, in its color, and a sharp gleam."""
+    import bpy
+    m = bpy.data.materials.new('Glass'); m.use_nodes = True; n, l = m.node_tree.nodes, m.node_tree.links; n.clear(); c = [(q / 255) ** 2.2 for q in color]; t, g, f, x, o, d, y = [n.new(q) for q in ('ShaderNodeBsdfTransparent', 'ShaderNodeBsdfGlossy', 'ShaderNodeFresnel', 'ShaderNodeMixShader', 'ShaderNodeOutputMaterial', 'ShaderNodeBsdfDiffuse', 'ShaderNodeMixShader')]
+    t.inputs[0].default_value = (*[1 - (1 - q) * .55 for q in c], 1); d.inputs[0].default_value = (*c, 1); y.inputs[0].default_value = dark * .4; g.inputs['Roughness'].default_value = .08; f.inputs[0].default_value = 1.5; l.new(t.outputs[0], y.inputs[1]); l.new(d.outputs[0], y.inputs[2]); l.new(f.outputs[0], x.inputs[0]); l.new(y.outputs[0], x.inputs[1]); l.new(g.outputs[0], x.inputs[2]); l.new(x.outputs[0], o.inputs[0]); return m
+
+
 def shoot(out, cams, size=(640, 360), samples=16):
     import bpy; from mathutils import Vector
     s = bpy.context.scene; s.render.resolution_x, s.render.resolution_y = size; s.cycles.samples = samples; s.render.image_settings.file_format = 'PNG'; cam = bpy.data.objects.new('ST_Cam', bpy.data.cameras.new('c')); s.collection.objects.link(cam); s.camera = cam
@@ -81,11 +89,13 @@ def shoot(out, cams, size=(640, 360), samples=16):
         cam.location = eye; cam.data.lens = lens; cam.data.clip_start = .01; cam.rotation_euler = (Vector(to) - Vector(eye)).to_track_quat('-Z', 'Y').to_euler(); s.render.filepath = f'{out}_{name}.png'; t = time.time(); bpy.ops.render.render(write_still=True); print(f'{name}: {time.time() - t:.0f} s', flush=True)
 
 
-def load(folder, name, glow=None):
+def load(folder, name, glow=None, glass=None):
     """The finished file as another program opens it, with what shines in the game shining."""
     import bpy
     had = set(bpy.context.scene.objects); bpy.ops.import_scene.gltf(filepath=os.path.join(folder, 'final', name + '.glb')); bpy.context.view_layer.update(); objs = [o for o in bpy.context.scene.objects if o not in had and o.type == 'MESH']
     for o in objs:
+        for k, c in (glass or {}).items():
+            if o.name.split('.')[0] == k: o.data.materials.clear(); o.data.materials.append(clear(c))
         for k, c in (glow or {}).items():
             if o.name.split('.')[0] == k: o.data.materials.clear(); o.data.materials.append(shining(c))
     return objs
@@ -94,9 +104,9 @@ def load(folder, name, glow=None):
 def main(G, looks):
     import bpy, studio_bl as st, shape as sh, surface as su
     a = [q for q in sys.argv[1:] if '=' not in q]; o = dict(q.split('=', 1) for q in sys.argv[1:] if '=' in q); what = a[0] if a else 'all'; folder = os.path.dirname(os.path.abspath(G.__file__)); size = tuple(int(q) for q in o.get('size', '640x360').split('x')); smp = int(o.get('samples', 16))
-    pick = lambda: {k: v for k, v in G.CAMS.items() if len(a) < 2 or k in a[1].split(',')}
+    GLASS = getattr(G, 'GLASS', {}); pick = lambda: {k: v for k, v in G.CAMS.items() if len(a) < 2 or k in a[1].split(',')}
     if what == 'clay':
-        objs = build(G, None, False); c = su.flat_colours(looks); c.update(getattr(G, 'CLAY', {})); sh.clay(objs, c); [(q.data.materials.clear(), q.data.materials.append(shining(G.GLOW[q.name]))) for q in objs if q.name in G.GLOW]; stand(G.FLOOR); shoot(os.path.join(folder, 'work', 'clay'), pick(), size, smp); return
+        objs = build(G, None, False); c = su.flat_colours(looks); c.update(getattr(G, 'CLAY', {})); sh.clay(objs, c); [(q.data.materials.clear(), q.data.materials.append(shining(G.GLOW[q.name]))) for q in objs if q.name in G.GLOW]; [(q.data.materials.clear(), q.data.materials.append(clear(GLASS[q.name]))) for q in objs if q.name in GLASS]; stand(G.FLOOR); shoot(os.path.join(folder, 'work', 'clay'), pick(), size, smp); return
     if what in ('all', 'paint'): build(G, looks)
     if what == 'count': build(G, None, False); return
-    st.reset(2); load(folder, G.NAME, G.GLOW); stand(G.FLOOR); shoot(os.path.join(folder, 'work', 'see'), pick(), size, smp)
+    st.reset(2); load(folder, G.NAME, G.GLOW, GLASS); stand(G.FLOOR); shoot(os.path.join(folder, 'work', 'see'), pick(), size, smp)
