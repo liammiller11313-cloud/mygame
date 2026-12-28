@@ -139,10 +139,1273 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  
  -- ── a tile ──────────────────────────────────────────────────────────────────
  
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Season/Lamp.lua two/street/tree/src/client/UI/Season/Lamp.lua
+--- ground2/src/client/UI/Season/Lamp.lua	1970-01-01 00:00:00.000000000 +0000
++++ two/street/tree/src/client/UI/Season/Lamp.lua	2026-12-28 06:00:58.922901997 +0000
+@@ -0,0 +1,613 @@
++--!nonstrict
++--[[
++	Lamp — one street lamp of THE LONG NIGHT with everything that is about it: the house behind it, the post, the light it
++	throws on the wet road, and what hangs from it on a string.
++
++	── LIGHT WITHOUT A PICTURE ─────────────────────────────────────────────────
++	A frame can fade one way only. So the cone is a pile of thin bands, each a little wider and a little weaker than the
++	one above it, and each fading out to both sides: seen together they have no edge anywhere. What the road gives back
++	is the same upside down and broken into pieces, because the road is wet. Bands that lie on each other have to meet to
++	the pixel, or a bright or a dark line stands between them, so every height here goes through `snap`.
++
++	── HOW BRIGHT ──────────────────────────────────────────────────────────────
++	One number, `level`, and everything goes by it: the bulb, the cone, the road, the windows somebody has a light on
++	behind, the paper on the string. 0 is a gray post in the rain, and then the cone is not drawn at all.
++
++	── THREE LAYERS ────────────────────────────────────────────────────────────
++	The house, the lamp and the paper go into layers of their own (UI/Season/Street has them), so that the light of one
++	lamp falls on its neighbor's house and never on a gift, and the rain falls behind the paper that one reads.
++]]
++
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local ProgressionConfig = require(Shared.Config.ProgressionConfig)
++local UITheme = require(Shared.Config.UITheme)
++
++local GamepadFocus = require(script.Parent.Parent.GamepadFocus)
++local ShopTag = require(script.Parent.Parent.ShopTag)
++local ThingPicture = require(script.Parent.Parent.ThingPicture)
++local Widgets = require(script.Parent.Parent.Widgets)
++
++local FONT = UITheme.Font
++local SHOP = UITheme.Shop
++local SMITH = UITheme.Gunsmith
++
++local rgb = Color3.fromRGB
++local WHITE, BLACK = Color3.new(1, 1, 1), Color3.new()
++
++local LIGHT = rgb(255, 190, 104)
++local GLASS, GLASS_OFF = rgb(255, 238, 196), rgb(58, 62, 68)
++local IRON, IRON_LIT, IRON_OFF = rgb(40, 43, 46), rgb(96, 84, 64), rgb(62, 67, 73)
++local PANE, PANE_LIT = rgb(23, 27, 35), rgb(246, 178, 86)
++local PAPER_OFF = rgb(118, 117, 113)
++local KRAFT, KRAFT_OFF = rgb(196, 158, 104), rgb(104, 99, 92)
++-- Four kinds of house, none of them a color one would name by day.
++local HOUSES = { rgb(36, 32, 36), rgb(43, 35, 34), rgb(31, 34, 39), rgb(40, 38, 33) }
++
++export type Spec = {
++	cell: number, -- how far it is from one lamp to the next
++	tall: number, -- all of the street, from the top of the glass to its foot
++	head: number, -- the arm, from the top
++	ground: number, -- where the post stands
++	kerb: number, -- where the road begins
++	tagWide: number,
++	tagTall: number,
++	moreTall: number,
++	string: number, -- from the arm to the first paper
++	gap: number, -- between the two
++	compact: boolean,
++	snap: (number) -> number,
++	lead: number, -- before the first of them
++}
++
++export type State = "dark" | "waiting" | "yours" | "price" | "far"
++
++local Lamp = {}
++Lamp.__index = Lamp
++
++-- ── small helpers ───────────────────────────────────────────────────────────
++
++local function box(
++	parent: Instance,
++	name: string,
++	color: Color3,
++	x: number,
++	y: number,
++	w: number,
++	h: number,
++	round: number?
++): Frame
++	local frame = Widgets.frame(parent, name, color, 0)
++	frame.Position = UDim2.fromOffset(x, y)
++	frame.Size = UDim2.fromOffset(w, h)
++	if round then
++		Widgets.round(frame, round)
++	end
++	return frame
++end
++
++local function shade(frame: GuiObject, rotation: number, from: Color3, to: Color3)
++	local gradient = Instance.new("UIGradient")
++	gradient.Rotation = rotation
++	gradient.Color = ColorSequence.new(from, to)
++	gradient.Parent = frame
++end
++
++--[[ Out to nothing at both ends, most in the middle. One sequence for all of them. ]]
++local SIDES = (function(): NumberSequence
++	local keys = {}
++	for at = 0, 12 do
++		local out = math.abs(at / 12 - 0.5) * 2
++		table.insert(keys, NumberSequenceKeypoint.new(at / 12, 1 - (1 - out * out) ^ 2))
++	end
++	return NumberSequence.new(keys)
++end)()
++
++local function soft(frame: GuiObject)
++	local gradient = Instance.new("UIGradient")
++	gradient.Transparency = SIDES
++	gradient.Parent = frame
++end
++
++-- Always the same street: the same number for the same house and the same question.
++local function chance(index: number, question: number): number
++	local value = math.sin(index * 91.17 + question * 37.73) * 43758.5453
++	return value - math.floor(value)
++end
++
++-- ── the house ───────────────────────────────────────────────────────────────
++
++--[[ Drawn by its number, so that the street is the same street every time. What is lit in it when its lamp is goes
++     into `lit`: a pane, and the color it has then. ]]
++local function house(layer: Instance, index: number, x: number, spec: Spec, lit: { any })
++	local cell, ground = spec.cell, spec.ground
++	local floors = 3 + math.floor(chance(index, 1) * 2.99)
++	local storey = (ground - spec.head * 0.55) / 5.4
++	local tall = storey * floors + storey * 0.62
++	local wide = cell * (if chance(index, 2) > 0.8 then 0.9 else 1)
++	local top = ground - tall
++	local color = HOUSES[1 + math.floor(chance(index, 3) * 3.99)]
++	local body = Widgets.frame(layer, "House", color, 1)
++	body.Position = UDim2.fromOffset(x, top)
++	body.Size = UDim2.fromOffset(cell, tall)
++
++	-- What stands on the roof goes first, so that the wall is in front of it.
++	local roof = math.floor(chance(index, 4) * 5)
++	if roof == 0 then
++		for _, at in { 0.18, 0.66 } do
++			box(body, "Chimney", color:Lerp(BLACK, 0.25), wide * at, -storey * 0.34, wide * 0.13, storey * 0.5)
++			box(body, "Cap", color:Lerp(BLACK, 0.45), wide * at - 2, -storey * 0.36, wide * 0.13 + 4, 4)
++		end
++	elseif roof == 1 then
++		-- A tank on its legs.
++		local dark = color:Lerp(BLACK, 0.4)
++		box(body, "Leg", dark, wide * 0.52, -storey * 0.4, 3, storey * 0.5)
++		box(body, "Leg", dark, wide * 0.8, -storey * 0.4, 3, storey * 0.5)
++		box(body, "Tank", dark, wide * 0.46, -storey * 0.95, wide * 0.44, storey * 0.62, 4)
++		box(body, "Lid", dark:Lerp(BLACK, 0.3), wide * 0.43, -storey * 1.02, wide * 0.5, storey * 0.12, 3)
++	elseif roof == 2 then
++		-- An aerial, for television nobody sends any more.
++		local dark = color:Lerp(BLACK, 0.35)
++		box(body, "Mast", dark, wide * 0.3, -storey * 0.9, 2, storey)
++		for bar = 0, 3 do
++			local across = wide * (0.3 - bar * 0.05)
++			box(body, "Bar", dark, wide * 0.3 - across * 0.5, -storey * (0.86 - bar * 0.13), across, 1.5)
++		end
++	elseif roof == 3 then
++		-- A gable: a square on its corner, the lower half of it behind the wall.
++		local side = wide * 0.62
++		local gable = box(body, "Gable", color:Lerp(BLACK, 0.12), wide * 0.5 - side * 0.5, -side * 0.5, side, side)
++		gable.Rotation = 45
++	end
++
++	local wall = box(body, "Wall", color, 0, 0, wide, tall)
++	shade(wall, 90, rgb(206, 208, 224), WHITE)
++	box(wall, "Cornice", color:Lerp(BLACK, 0.4), -2, 0, wide + 4, 5)
++	box(wall, "CorniceEdge", color:Lerp(WHITE, 0.12), -2, 0, wide + 4, 1)
++	if wide < cell then
++		-- The alley between it and the next one.
++		box(body, "Alley", rgb(12, 12, 16), wide, storey * 0.4, cell - wide, tall - storey * 0.4)
++	end
++
++	-- ── its windows ──
++	local columns = if spec.compact or cell < 140 then 2 else 3
++	local paneWide = wide / (columns * 1.75)
++	local paneTall = storey * 0.5
++	--[[ One or two of them have a light on when the lamp has. The papers hang before the middle of the wall, so
++	     they are looked for where one can see them: at its edges, and high up. ]]
++	local first = math.floor(chance(index, 5) * 2)
++	local on = { [first * (columns - 1) + 1] = true }
++	if chance(index, 6) > 0.35 then
++		on[(floors - 2) * columns + (if first == 0 then columns else 1)] = true
++	end
++	local at = 0
++	for floor = 0, floors - 2 do
++		for column = 0, columns - 1 do
++			at += 1
++			local left = wide * (column + 0.5) / columns - paneWide * 0.5
++			local up = storey * (floor + 0.42)
++			local pane = box(wall, "Window", PANE, left, up, paneWide, paneTall, 1)
++			local sill = box(wall, "Sill", color:Lerp(WHITE, 0.09), left - 3, up + paneTall, paneWide + 6, 2.5)
++			local cross = color:Lerp(BLACK, 0.35)
++			if on[at] then
++				local warm = PANE_LIT:Lerp(rgb(255, 214, 150), chance(index, at + 20) * 0.7)
++				table.insert(lit, { pane, PANE, warm })
++				table.insert(lit, { sill, sill.BackgroundColor3, warm:Lerp(BLACK, 0.45) })
++				-- A curtain, half drawn, or somebody standing there.
++				if chance(index, at + 40) > 0.5 then
++					local curtain = box(pane, "Curtain", rgb(120, 62, 30), 0, 0, paneWide * 0.34, paneTall)
++					curtain.BackgroundTransparency = 0.45
++				else
++					local shoulders = box(
++						pane,
++						"Somebody",
++						rgb(30, 18, 12),
++						paneWide * 0.26,
++						paneTall * 0.68,
++						paneWide * 0.5,
++						paneTall * 0.32,
++						4
++					)
++					shoulders.BackgroundTransparency = 0.25
++					local face = box(
++						pane,
++						"SomebodyHead",
++						rgb(30, 18, 12),
++						paneWide * 0.39,
++						paneTall * 0.42,
++						paneWide * 0.24,
++						paneWide * 0.28,
++						99
++					)
++					face.BackgroundTransparency = 0.25
++				end
++			elseif chance(index, at + 60) > 0.72 then
++				-- Boarded up.
++				for plank = 0, 1 do
++					box(
++						wall,
++						"Board",
++						color:Lerp(rgb(92, 70, 48), 0.4),
++						left - 3,
++						up + paneTall * (0.2 + plank * 0.42),
++						paneWide + 6,
++						paneTall * 0.17
++					)
++				end
++			else
++				-- What is left of the sky in the glass.
++				box(pane, "Sky", rgb(66, 76, 94), 1, 1, paneWide - 2, paneTall * 0.3).BackgroundTransparency = 0.72
++			end
++			box(wall, "Cross", cross, left + paneWide * 0.5 - 0.75, up, 1.5, paneTall)
++			box(wall, "Cross", cross, left, up + paneTall * 0.46, paneWide, 1.5)
++		end
++	end
++
++	-- ── and its ground floor: a door, or a shop that is shut ──
++	local low = storey * 0.94
++	local dark = color:Lerp(BLACK, 0.5)
++	if chance(index, 7) > 0.5 then
++		local shutter = box(wall, "Shutter", rgb(48, 50, 54), wide * 0.1, tall - low * 0.82, wide * 0.56, low * 0.68)
++		for slat = 1, 5 do
++			box(shutter, "Slat", rgb(30, 32, 36), 0, low * 0.68 * slat / 6, wide * 0.56, 1.5)
++		end
++		local awning = box(wall, "Awning", color:Lerp(rgb(110, 40, 30), 0.35), wide * 0.06, tall - low, wide * 0.64, low * 0.16)
++		shade(awning, 90, WHITE, rgb(150, 146, 146))
++		box(wall, "Door", dark, wide * 0.76, tall - low * 0.8, wide * 0.17, low * 0.8)
++	else
++		local left = if chance(index, 8) > 0.5 then 0.14 else 0.6
++		box(wall, "Frame", color:Lerp(WHITE, 0.07), wide * left - 4, tall - low * 0.9, wide * 0.24 + 8, low * 0.9)
++		local door = box(wall, "Door", dark, wide * left, tall - low * 0.82, wide * 0.24, low * 0.82)
++		box(door, "Light", PANE, wide * 0.05, low * 0.1, wide * 0.14, low * 0.2)
++		box(door, "Knob", SHOP.Plate, wide * 0.18, low * 0.46, 3, 3, 2)
++		local other = if left < 0.4 then 0.52 else 0.12
++		box(wall, "Window", PANE, wide * other, tall - low * 0.78, wide * 0.3, low * 0.4, 1)
++		box(wall, "Sill", color:Lerp(WHITE, 0.09), wide * other - 3, tall - low * 0.38, wide * 0.3 + 6, 2.5)
++	end
++	-- Darker toward the street, where no light from above gets to.
++	local foot = box(wall, "Foot", BLACK, 0, tall - storey * 1.6, wide, storey * 1.6)
++	local gradient = Instance.new("UIGradient")
++	gradient.Rotation = 90
++	gradient.Transparency = NumberSequence.new(1, 0.45)
++	gradient.Parent = foot
++	return body
++end
++
++-- ── a paper on the string ───────────────────────────────────────────────────
++
++local function paper(self: any, gift: any, more: boolean, y: number, wide: number, tall: number)
++	local spec = self.spec
++	local button = Widgets.button(self.pivot, if more then "More" else "Gift")
++	button.AnchorPoint = Vector2.new(0.5, 0)
++	button.Position = UDim2.new(0.5, 0, 0.5, y)
++	button.Size = UDim2.fromOffset(wide, tall)
++	button.ZIndex = 3
++	local under = box(button, "Shadow", SMITH.Shadow, 3, 4, wide, tall, 4)
++	under.BackgroundTransparency = 0.55
++	local sheet = box(button, "Paper", if more then KRAFT else SMITH.Paper, 0, 0, wide, tall, 4)
++	shade(sheet, 90, WHITE, SMITH.PaperFoot)
++	local edge = Widgets.stroke(sheet, SMITH.TapeOpen, 3)
++	edge.Enabled = false
++	local hole = box(sheet, "Hole", SMITH.Ink, wide * 0.5 - 3, 3.5, 6, 6, 99)
++	hole.BackgroundTransparency = 0.15
++
++	local pad = if spec.compact then 5 else 7
++	local line = if spec.compact then 17 else 20
++	local high = tall - 12 - line
++	local window = box(sheet, "Window", SMITH.Rule, pad, 12, wide - pad * 2, high, 3)
++	window.BackgroundTransparency = if gift.kind == "Charm" or gift.kind == "Scrip" then 0.45 else 1
++	local picture = ThingPicture.new(window, { flat = true })
++	picture.resize(wide - pad * 2, high)
++	picture.set(gift.kind, gift.id or gift.amount)
++	local veil = box(sheet, "Veil", rgb(96, 97, 98), pad, 12, wide - pad * 2, high, 3)
++	veil.BackgroundTransparency = 1
++	veil.ZIndex = 4
++
++	-- The strip along its foot says the one thing there is to know: the price, or that it is there to be taken.
++	local strip = box(sheet, "Strip", SMITH.TapeOpen, 0, tall - line - 1, wide, line + 1, 4)
++	strip.BackgroundTransparency = 1
++	local word = Widgets.label(sheet, "Word", FONT.Stencil, if spec.compact then 14 else 16, SMITH.Ink)
++	word.TextXAlignment = Enum.TextXAlignment.Center
++	word.Position = UDim2.fromOffset(2, tall - line + (if spec.compact then 1 else 1.5))
++	word.Size = UDim2.fromOffset(wide - 4, line - 1)
++	word.ZIndex = 5
++
++	local stamp = ShopTag.Stamp.new(sheet, if spec.compact then 14 else 17, true)
++	stamp.label.Position = UDim2.fromOffset(wide * 0.5, 12 + high * 0.5)
++	stamp.label.ZIndex = 6
++	stamp.label.BackgroundColor3 = SMITH.Paper
++	stamp.label.BackgroundTransparency = 0.12
++	stamp:set("YOURS", true)
++	stamp.label.TextColor3 = SMITH.Label
++	stamp.edge.Color = SMITH.Label
++	stamp:show(false)
++
++	return {
++		button = button,
++		sheet = sheet,
++		edge = edge,
++		veil = veil,
++		strip = strip,
++		word = word,
++		stamp = stamp,
++		picture = picture,
++		gift = gift,
++		more = more,
++		wide = wide,
++		state = "",
++	}
++end
++
++-- ── the lamp ────────────────────────────────────────────────────────────────
++
++--[[ `layers` has `houses`, `lamps` and `papers`. ]]
++function Lamp.new(layers: any, index: number, definition: any, spec: Spec, onPress: (index: number, more: boolean) -> ())
++	local cell, snap = spec.cell, spec.snap
++	local x = spec.lead + (index - 1) * cell
++	local self = setmetatable({
++		index = index,
++		spec = spec,
++		level = -1,
++		angle = 0,
++		x = x,
++		-- What the level is written to: { frame, how much of it there is with all of the light }.
++		glow = {} :: { any },
++		-- What only changes its color: { frame, dark, lit }.
++		lit = {} :: { any },
++		roots = {} :: { GuiObject },
++	}, Lamp) :: any
++
++	table.insert(self.roots, house(layers.houses, index, x, spec, self.lit))
++
++	local place = Widgets.frame(layers.lamps, "Lamp", BLACK, 1)
++	place.Position = UDim2.fromOffset(x, 0)
++	place.Size = UDim2.fromOffset(cell, spec.tall)
++	table.insert(self.roots, place)
++
++	-- Where the light comes out, and where it falls.
++	local bulbX = cell * 0.57
++	local head = spec.head
++	local bulbY = snap(head + (if spec.compact then 15 else 20))
++	local fall = spec.ground - bulbY
++	self.bulbX = bulbX
++
++	local beam = Widgets.frame(place, "Beam", BLACK, 1)
++	beam.Size = UDim2.fromScale(1, 1)
++	beam.Visible = false
++	self.beam = beam
++	local function light(name: string, w: number, y: number, h: number, most: number, color: Color3?): Frame
++		local frame = box(beam, name, color or LIGHT, bulbX - w * 0.5, y, w, h)
++		frame.BackgroundTransparency = 1
++		soft(frame)
++		table.insert(self.glow, { frame, most })
++		return frame
++	end
++	-- Round the bulb: the air is full of water.
++	for ring = 1, 6 do
++		local size = cell * (1.15 - ring * 0.17)
++		local halo = box(beam, "Halo", LIGHT, bulbX - size * 0.5, bulbY - size * 0.5, size, size, 999)
++		halo.BackgroundTransparency = 1
++		table.insert(self.glow, { halo, 0.055 + ring * 0.008 })
++	end
++	local bands = if spec.compact then 9 else 13
++	local from = bulbY
++	for number = 1, bands do
++		local share = number / bands
++		local to = if number == bands then snap(spec.kerb) else snap(bulbY + (spec.kerb - bulbY) * share)
++		local w = cell * (0.24 + 1.55 * share ^ 0.92)
++		light("Cone", w, from, to - from, 0.42 - 0.27 * share ^ 0.7)
++		from = to
++	end
++	-- Where it falls on the pavement, and what the road gives back of it, in pieces.
++	light("Pavement", cell * 1.9, snap(spec.ground), snap(spec.kerb) - snap(spec.ground), 0.42)
++	light("Kerb", cell * 1.7, snap(spec.kerb), snap(3), 0.7, GLASS)
++	local deep = spec.tall - spec.kerb
++	local pieces = if spec.compact then 6 else 9
++	local at = snap(spec.kerb) + snap(5)
++	for number = 1, pieces do
++		local share = number / pieces
++		local high = snap(math.max(deep * 0.05, 5) * (0.55 + chance(index, number) * 0.5) + number * 0.9)
++		local w = cell * (1.15 - 0.62 * share) * (0.7 + chance(index, number + 9) * 0.5)
++		light("Wet", w, at, high, 0.46 * (1 - share) ^ 0.8 + 0.07)
++		at += high + snap(1 + number * 0.7 + chance(index, number + 19) * 3)
++	end
++	-- The bulb itself, in the road.
++	light("Glint", cell * 0.2, snap(spec.kerb) + snap(7), math.min(deep * 0.3, 74), 0.34, GLASS)
++
++	-- ── the post ──
++	local thick = if spec.compact then 5 else 7
++	local postX = cell * 0.1
++	local iron = Widgets.frame(place, "Post", BLACK, 1)
++	iron.Size = UDim2.fromScale(1, 1)
++	local function part(name: string, px: number, py: number, w: number, h: number, round: number?, lighter: number?)
++		local off, on = IRON_OFF, if lighter then IRON_LIT:Lerp(LIGHT, lighter) else IRON
++		local frame = box(iron, name, off, px, py, w, h, round)
++		table.insert(self.lit, { frame, off, on })
++		return frame
++	end
++	part("Shaft", postX, head + thick, thick, spec.ground - head - thick)
++	-- The side of it that the light is on.
++	local shine = part("Edge", postX + thick - 1.5, head + 20, 1.5, spec.ground - head - 34, nil, 0.4)
++	soft(shine)
++	shine:FindFirstChildOfClass("UIGradient").Rotation = 90
++	part("Collar", postX - 2, spec.ground - (spec.ground - head) * 0.3, thick + 4, 5, 2)
++	part("Base", postX - 4, spec.ground - 20, thick + 8, 14, 2)
++	part("Foot", postX - 7, spec.ground - 7, thick + 14, 9, 3)
++	part("Arm", postX, head, bulbX - postX + 3, thick - 1, 3)
++	local brace = part("Brace", 0, 0, cell * 0.2, thick - 3)
++	brace.AnchorPoint = Vector2.new(0.5, 0.5)
++	brace.Position = UDim2.fromOffset(postX + cell * 0.095, head + cell * 0.095)
++	brace.Rotation = -45
++	local shadeWide = cell * 0.3
++	part("Neck", bulbX - 4, head, 8, bulbY - head - 5, 2)
++	part("ShadeTop", bulbX - shadeWide * 0.3, bulbY - 11, shadeWide * 0.6, 8, 4)
++	part("Shade", bulbX - shadeWide * 0.5, bulbY - 6, shadeWide, 7, 3)
++	local bulb = box(iron, "Bulb", GLASS_OFF, bulbX - shadeWide * 0.36, bulbY, shadeWide * 0.72, if spec.compact then 5 else 7, 4)
++	table.insert(self.lit, { bulb, GLASS_OFF, GLASS })
++	self.bulb = bulb
++
++	-- Its number, on enamel.
++	local size = if spec.compact then 22 else 28
++	local plate = box(
++		iron,
++		"Number",
++		rgb(222, 216, 198),
++		postX + thick * 0.5 - size * 0.62,
++		spec.ground - (spec.ground - head) * 0.23,
++		size * 1.24,
++		size,
++		3
++	)
++	table.insert(self.lit, { plate, rgb(128, 130, 130), rgb(236, 222, 184) })
++	local rim = box(plate, "Rim", BLACK, 2, 2, size * 1.24 - 4, size - 4, 2)
++	rim.BackgroundTransparency = 1
++	Widgets.stroke(rim, rgb(40, 52, 66), 1.5)
++	local digits = Widgets.label(plate, "Digits", FONT.Heading, math.floor(size * 0.62), rgb(30, 40, 54))
++	digits.TextXAlignment = Enum.TextXAlignment.Center
++	digits.Size = UDim2.fromScale(1, 1)
++	digits.Text = tostring(index)
++
++	-- ── what hangs from it ──
++	--[[ The string is held at the lamp, and what turns is this small frame there: what is in a turned frame turns
++	     with it about its middle. ]]
++	local pivot = Widgets.frame(layers.papers, "Hanging", BLACK, 1)
++	pivot.AnchorPoint = Vector2.new(0.5, 0.5)
++	pivot.Position = UDim2.fromOffset(x + bulbX, bulbY + 4)
++	pivot.Size = UDim2.fromOffset(2, 2)
++	self.pivot = pivot
++	table.insert(self.roots, pivot)
++	local function thread(y: number, h: number)
++		local string_ = box(pivot, "String", SHOP.String, 0, y, 1.5, h)
++		string_.AnchorPoint = Vector2.new(0.5, 0)
++		string_.Position = UDim2.new(0.5, 0, 0.5, y)
++		string_.ZIndex = 2
++	end
++	local y = spec.string
++	thread(0, y + 8)
++	self.gift = paper(self, definition.gift, false, y, spec.tagWide, spec.tagTall)
++	if definition.also then
++		-- Two things under one lamp: the second behind the first, a corner of it showing.
++		local second = box(self.gift.button, "Second", SMITH.Paper, 5, -5, spec.tagWide, spec.tagTall, 4)
++		second.ZIndex = 0
++		second.Rotation = 4
++		table.insert(self.lit, { second, PAPER_OFF, SMITH.Paper:Lerp(BLACK, 0.12) })
++	end
++	if definition.more then
++		local low = y + spec.tagTall
++		thread(low - 4, spec.gap + 12)
++		self.more = paper(self, definition.more, true, low + spec.gap, spec.tagWide, spec.moreTall)
++	end
++	for _, each in { self.gift, self.more } do
++		each.button.Activated:Connect(function()
++			onPress(index, each.more)
++		end)
++		GamepadFocus.style(each.button)
++	end
++	self:light(0)
++	return self
++end
++
++-- ── how bright ──────────────────────────────────────────────────────────────
++
++function Lamp.light(self: any, level: number)
++	if self.level == level or (math.abs(level - self.level) < 0.012 and level > 0 and level < 1) then
++		return
++	end
++	self.level = level
++	self.beam.Visible = level > 0
++	if level > 0 then
++		for _, each in self.glow do
++			each[1].BackgroundTransparency = 1 - each[2] * level
++		end
++	end
++	for _, each in self.lit do
++		each[1].BackgroundColor3 = each[2]:Lerp(each[3], level)
++	end
++	self:tint(self.gift)
++	self:tint(self.more)
++end
++
++-- The paper goes by the light that falls on it: gray under a lamp that is out.
++function Lamp.tint(self: any, tag: any)
++	if not tag then
++		return
++	end
++	local off, on = if tag.more then KRAFT_OFF else PAPER_OFF, if tag.more then KRAFT else SMITH.Paper
++	tag.sheet.BackgroundColor3 = off:Lerp(on, self.level)
++	local veil = 0.52 - 0.52 * self.level
++	if tag.state == "yours" then
++		veil = math.max(veil, 0.45)
++	end
++	tag.veil.BackgroundTransparency = 1 - veil
++end
++
++-- ── what the papers say ─────────────────────────────────────────────────────
++
++--[[ "dark": the lamp is out. "waiting": it is there to be taken. "yours": it has been. "price": it can be paid for,
++     and "far": not with what is in the purse. ]]
++function Lamp.say(self: any, tag: any, state: State)
++	if not tag or tag.state == state then
++		return
++	end
++	tag.state = state
++	local gift = tag.gift
++	local text
++	if state == "waiting" then
++		text = "TAKE IT"
++	elseif tag.more and state ~= "yours" then
++		text = ProgressionConfig.CurrencySymbol .. " " .. gift.price
++	else
++		text = (ThingPicture.words(gift.kind, gift.id, gift.amount))
++	end
++	local most = if self.spec.compact then 14 else 16
++	local ink = ShopTag.width(text, most, FONT.Stencil)
++	tag.word.Text = text
++	tag.word.TextSize = math.max(math.min(most, math.floor(most * (tag.wide - 8) / ink)), 10)
++	tag.word.TextTruncate = Enum.TextTruncate.AtEnd
++	tag.strip.BackgroundTransparency = if state == "waiting" then 0 else 1
++	tag.word.TextColor3 = if state == "yours" then SMITH.InkSoft else SMITH.Ink
++	tag.stamp:show(state == "yours")
++	self:tint(tag)
++end
++
++function Lamp.tag(self: any, more: boolean): any
++	return if more then self.more else self.gift
++end
++
++function Lamp.pick(self: any, tag: any, on: boolean)
++	if tag then
++		tag.edge.Enabled = on
++	end
++end
++
++-- ── in the wind ─────────────────────────────────────────────────────────────
++
++function Lamp.swing(self: any, angle: number)
++	if self.angle ~= angle then
++		self.angle = angle
++		self.pivot.Rotation = angle
++	end
++end
++
++function Lamp.show(self: any, shown: boolean)
++	if self.shown == shown then
++		return
++	end
++	self.shown = shown
++	for _, root in self.roots do
++		root.Visible = shown
++	end
++end
++
++function Lamp.destroy(self: any)
++	self.gift.picture.destroy()
++	if self.more then
++		self.more.picture.destroy()
++	end
++	for _, root in self.roots do
++		root:Destroy()
++	end
++end
++
++return Lamp
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Season/Street.lua two/street/tree/src/client/UI/Season/Street.lua
+--- ground2/src/client/UI/Season/Street.lua	1970-01-01 00:00:00.000000000 +0000
++++ two/street/tree/src/client/UI/Season/Street.lua	2026-12-28 06:02:23.166822824 +0000
+@@ -0,0 +1,642 @@
++--!nonstrict
++--[[
++	Street — THE STREET: thirty lamps in the rain, from left to right, and what hangs from them.
++
++	Season/Lamp draws one of them. This has the night behind them, the road they stand at and the rain, puts the lamps
++	where they belong, and moves whatever moves. It knows nothing of gifts or of the server: which lamps are lit and
++	what is still there is told to it (`refresh`), and a press on a paper is told back.
++
++	── ONLY WHAT IS IN SIGHT ───────────────────────────────────────────────────
++	Thirty lamps are two thousand frames. One is made when it comes near for the first time, with two on each side of
++	what can be seen, and is switched off again when it is far. A press is always for something that is there.
++
++	── WHERE THINGS ARE ────────────────────────────────────────────────────────
++	All of it is given in the coordinates of the glass, whose corner is a little off the safe area's on a phone with a
++	notch: the street reaches the edge, and `lead` keeps the first lamp out of the notch. The list itself scrolls in real
++	points, whatever scale it is drawn at, so CanvasPosition is divided wherever it is read here.
++
++	── WHAT MOVES ──────────────────────────────────────────────────────────────
++	The rain, the papers that wait to be taken, a lamp that is being lit, and the newest one, which has not quite made up
++	its mind yet (UI/BulbFlicker). One RenderStepped for all of it, which stands only while the page is open. Under
++	Reduce Motion the rain hangs in the air, the lamps are simply lit and nothing swings.
++]]
++
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local RunService = game:GetService("RunService")
++local TweenService = game:GetService("TweenService")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local AudioConfig = require(Shared.Config.AudioConfig)
++local SeasonConfig = require(Shared.Config.SeasonConfig)
++local Trove = require(Shared.Util.Trove)
++local UITheme = require(Shared.Config.UITheme)
++
++local BulbFlicker = require(script.Parent.Parent.BulbFlicker)
++local Lamp = require(script.Parent.Lamp)
++local ScaleLayer = require(script.Parent.Parent.ScaleLayer)
++local UiMotion = require(script.Parent.Parent.UiMotion)
++local UiSound = require(script.Parent.Parent.UiSound)
++local Widgets = require(script.Parent.Parent.Widgets)
++
++local FEEL = UITheme.Feel
++
++local rgb = Color3.fromRGB
++local WHITE, BLACK = Color3.new(1, 1, 1), Color3.new()
++-- Night over a town that has its lights out: blue above, and what is left of them in the clouds at its foot.
++local SKY, SKY_LOW = rgb(8, 10, 17), rgb(50, 41, 40)
++local FAR, FAR_PANE = rgb(18, 19, 27), rgb(112, 88, 58)
++local ROAD, ROAD_NEAR = rgb(25, 27, 33), rgb(11, 12, 15)
++local PAVEMENT, KERB = rgb(41, 41, 45), rgb(66, 65, 66)
++local RAIN = rgb(176, 194, 222)
++
++local COUNT = #SeasonConfig.Lamps
++-- Two more on each side than can be seen.
++local BESIDE = 2
++-- The lamps that go on one after the other when the page is opened; what was lit before those is lit already.
++local STRIKES = 8
++local STRIKE_GAP = 0.35
++local LEAN = 0.17
++local DRIFT = 0.16
++local GLIDE = TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
++
++local Street = {}
++Street.__index = Street
++
++local function box(parent: Instance, name: string, color: Color3, x: number, y: number, w: number, h: number): Frame
++	local frame = Widgets.frame(parent, name, color, 0)
++	frame.Position = UDim2.fromOffset(x, y)
++	frame.Size = UDim2.fromOffset(w, h)
++	return frame
++end
++
++local function shade(frame: GuiObject, from: Color3, to: Color3)
++	local gradient = Instance.new("UIGradient")
++	gradient.Rotation = 90
++	gradient.Color = ColorSequence.new(from, to)
++	gradient.Parent = frame
++end
++
++local function fade(frame: GuiObject, rotation: number, keys: { { number } })
++	local gradient = Instance.new("UIGradient")
++	gradient.Rotation = rotation
++	local points = {}
++	for _, key in keys do
++		table.insert(points, NumberSequenceKeypoint.new(key[1], key[2]))
++	end
++	gradient.Transparency = NumberSequence.new(points)
++	gradient.Parent = frame
++end
++
++local function chance(index: number, question: number): number
++	local value = math.sin(index * 57.31 + question * 19.19) * 43758.5453
++	return value - math.floor(value)
++end
++
++--[[ `night` is what the sky and the road are drawn on, `front` what the list goes into: both with their corner at the
++     glass's own. `onPress(lamp, more)` hears a press on a paper. ]]
++function Street.new(night: GuiObject, front: GuiObject, onPress: (lamp: number, more: boolean) -> ())
++	local sky = Widgets.frame(night, "Night", WHITE, 0)
++	sky.Size = UDim2.fromScale(1, 1)
++	sky.ClipsDescendants = true
++
++	local list = Widgets.scroller(front, "Street")
++	list.ScrollingDirection = Enum.ScrollingDirection.X
++	list.ElasticBehavior = Enum.ElasticBehavior.WhenScrollable
++	list.ScrollBarThickness = 0
++	list.Selectable = false
++	list.Active = true
++	list.ClipsDescendants = true
++	local layers = {}
++	for index, name in { "road", "houses", "lamps", "rain", "papers" } do
++		local layer = Widgets.frame(list, name, BLACK, 1)
++		layer.ZIndex = index
++		layers[name] = layer
++	end
++
++	local self = setmetatable({
++		sky = sky,
++		list = list,
++		layers = layers,
++		far = nil :: Frame?,
++		onPress = onPress,
++		lamps = {} :: { [number]: any },
++		spec = nil :: any,
++		-- { lit, taken, bought, scrip }
++		data = { lit = 0, taken = 0, bought = 0, scrip = 0 },
++		-- How far a lamp has come with going on: { at }. One that is not in here is what `data` says.
++		strikes = {} :: { [number]: any },
++		drops = {} :: { any },
++		picked = nil :: { lamp: number, more: boolean }?,
++		loop = Trove.new(),
++		awake = false,
++		clock = 0,
++		bulb = BulbFlicker.new(),
++		glide = nil :: Tween?,
++		random = Random.new(),
++	}, Street) :: any
++	list:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
++		self:look()
++	end)
++	-- A finger on the street takes it out of the hands of whatever was moving it.
++	list.InputBegan:Connect(function(input: InputObject)
++		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseWheel then
++			self:halt()
++		end
++	end)
++	return self
++end
++
++-- ── the night, the road and the rain ────────────────────────────────────────
++
++local function drawNight(self: any)
++	local spec = self.spec
++	local wide, tall = spec.glass, spec.tall
++	self.sky:ClearAllChildren()
++	self.sky.BackgroundColor3 = WHITE
++	shade(self.sky, SKY, SKY_LOW)
++
++	-- A moon somewhere behind the clouds.
++	local moonX, moonY = wide * 0.78, spec.head * 0.62
++	for ring = 1, 9 do
++		local size = spec.head * 2.3 * (1 - ring * 0.095)
++		local each = box(self.sky, "Moon", rgb(148, 164, 200), moonX - size * 0.5, moonY - size * 0.5, size, size)
++		each.BackgroundTransparency = 0.972
++		Widgets.round(each)
++	end
++	for index = 1, 5 do
++		local across = wide * (0.3 + chance(index, 1) * 0.35)
++		local cloud = box(
++			self.sky,
++			"Cloud",
++			rgb(6, 7, 12),
++			wide * chance(index, 2) - across * 0.4,
++			spec.head * (0.1 + chance(index, 3) * 1.1),
++			across,
++			spec.head * (0.18 + chance(index, 4) * 0.2)
++		)
++		cloud.BackgroundTransparency = 0.35
++		fade(cloud, 0, { { 0, 1 }, { 0.35, 0.3 }, { 0.7, 0.45 }, { 1, 1 } })
++	end
++
++	-- The town behind, which moves a little when the street does.
++	local travel = spec.cell * COUNT * DRIFT
++	local far = box(self.sky, "Far", FAR, 0, 0, wide + travel, tall)
++	far.BackgroundTransparency = 1
++	self.far = far
++	local x, index = -20, 1
++	local foot = spec.ground
++	while x < wide + travel do
++		local across = spec.cell * (0.45 + chance(index, 5) * 0.7)
++		local high = (foot - spec.head) * (0.62 + chance(index, 6) * 0.52)
++		local tower = box(far, "Block", FAR:Lerp(rgb(38, 32, 36), chance(index, 7) * 0.5), x, foot - high, across, high)
++		if chance(index, 8) > 0.6 then
++			box(far, "Spike", FAR, x + across * 0.4, foot - high - 26, 2, 26)
++			-- The one light that is always there: so that nothing flies into it.
++			local lamp = box(far, "Red", rgb(180, 44, 34), x + across * 0.4 - 1.5, foot - high - 29, 5, 5)
++			Widgets.round(lamp)
++		end
++		for pane = 1, 3 do
++			if chance(index, 8 + pane) > 0.55 then
++				local light = box(
++					tower,
++					"Pane",
++					FAR_PANE,
++					across * (0.14 + chance(index, 11 + pane) * 0.66),
++					high * (0.06 + chance(index, 14 + pane) * 0.3),
++					4,
++					6
++				)
++				light.BackgroundTransparency = 0.35
++			end
++		end
++		x += across + spec.cell * chance(index, 9) * 0.12
++		index += 1
++	end
++	local haze = box(self.sky, "Haze", SKY_LOW:Lerp(rgb(120, 86, 58), 0.3), 0, foot - spec.head * 1.9, wide, spec.head * 1.9)
++	fade(haze, 90, { { 0, 1 }, { 1, 0.45 } })
++
++	-- The pavement, and the road down to the foot of the glass.
++	local pavement = box(self.sky, "Pavement", PAVEMENT, 0, foot, wide, spec.kerb - foot)
++	shade(pavement, rgb(196, 196, 206), WHITE)
++	local road = box(self.sky, "Road", WHITE, 0, spec.kerb, wide, tall - spec.kerb)
++	shade(road, ROAD, ROAD_NEAR)
++	local kerb = box(self.sky, "Kerb", KERB, 0, spec.kerb - 2, wide, 5)
++	shade(kerb, WHITE, rgb(110, 110, 116))
++end
++
++local function drawRoad(self: any)
++	local spec = self.spec
++	local layer = self.layers.road
++	layer:ClearAllChildren()
++	local deep = spec.tall - spec.kerb
++	local across = spec.lead + COUNT * spec.cell + spec.tail
++	local x, index = -spec.cell, 1
++	while x < across do
++		-- The line down the middle, as far as anybody has kept it up.
++		local long = spec.cell * (0.42 + chance(index, 31) * 0.14)
++		local dash = box(layer, "Dash", rgb(150, 142, 118), x, spec.kerb + deep * 0.4, long, math.max(deep * 0.022, 3))
++		dash.BackgroundTransparency = 0.72 + chance(index, 32) * 0.16
++		-- Water that stands in the holes of it.
++		if chance(index, 33) > 0.35 then
++			local size = spec.cell * (0.4 + chance(index, 34) * 0.7)
++			local high = math.max(deep * (0.035 + chance(index, 35) * 0.035), 5)
++			local puddle =
++				box(layer, "Puddle", rgb(70, 82, 106), x + long, spec.kerb + deep * (0.14 + chance(index, 36) * 0.62), size, high)
++			puddle.BackgroundTransparency = 0.5
++			Widgets.round(puddle)
++			fade(puddle, 90, { { 0, 0.75 }, { 0.5, 0.35 }, { 1, 0.8 } })
++		end
++		x += spec.cell
++		index += 1
++	end
++end
++
++local function drop(self: any, each: any, anywhere: boolean)
++	local spec = self.spec
++	each.x = self.random:NextNumber(-20, spec.wide + spec.tall * LEAN)
++	each.y = if anywhere then self.random:NextNumber(0, spec.kerb) else self.random:NextNumber(-90, -20)
++	each.foot = self.random:NextNumber(spec.ground, spec.ground + (spec.tall - spec.ground) * 0.62)
++end
++
++local function drawRain(self: any)
++	local spec = self.spec
++	self.layers.rain:ClearAllChildren()
++	self.drops = {}
++	for index = 1, if spec.compact then 26 else 46 do
++		local near = chance(index, 41)
++		local long = 15 + near * 32
++		local streak = Widgets.frame(self.layers.rain, "Rain", RAIN, 0.8 - near * 0.24)
++		streak.Size = UDim2.fromOffset(if near > 0.6 then 1.5 else 1, long)
++		streak.Rotation = math.deg(math.atan(LEAN))
++		local each = { frame = streak, speed = 620 + near * 520, x = 0, y = 0, foot = 0, near = near }
++		drop(self, each, true)
++		streak.Position = UDim2.fromOffset(each.x, each.y)
++		self.drops[index] = each
++	end
++	-- Where some of them land.
++	self.rings = {}
++	for index = 1, if spec.compact then 6 else 12 do
++		local ring = Widgets.frame(self.layers.rain, "Splash", RAIN, 1)
++		ring.AnchorPoint = Vector2.new(0.5, 0.5)
++		Widgets.round(ring)
++		self.rings[index] = { frame = ring, left = 0 }
++	end
++end
++
++-- ── the layout ──────────────────────────────────────────────────────────────
++
++--[[ `spec` is Lamp's, and: `glass` (how wide the whole picture is), `wide` (how wide the list is, from the left edge of
++     the glass), `tail` (after the last lamp). ]]
++function Street.layout(self: any, spec: any)
++	local look = {}
++	for _, key in { "glass", "wide", "tail", "cell", "tall", "head", "ground", "kerb", "tagWide", "tagTall", "moreTall", "lead", "gap" } do
++		table.insert(look, string.format("%.1f", spec[key]))
++	end
++	table.insert(look, string.format("%.3f", ScaleLayer.getFactor()))
++	local now = table.concat(look, " ")
++	if now == self.shape then
++		return
++	end
++	self.shape = now
++	local middle = self:middle()
++	self.spec = spec
++	for index, lamp in self.lamps do
++		lamp:destroy()
++		self.lamps[index] = nil
++	end
++	local across = spec.lead + COUNT * spec.cell + spec.tail
++	self.list.Position = UDim2.fromOffset(0, 0)
++	self.list.Size = UDim2.fromOffset(spec.wide, spec.tall)
++	self.list.CanvasSize = UDim2.fromOffset(across, 0)
++	for _, layer in self.layers do
++		layer.Size = UDim2.fromOffset(across, spec.tall)
++	end
++	drawNight(self)
++	drawRoad(self)
++	drawRain(self)
++	if middle then
++		self:goTo(middle, true)
++	end
++	self:look()
++end
++
++-- Where the list is, in the points everything else is in.
++local function scrolled(self: any): number
++	return self.list.CanvasPosition.X / math.max(ScaleLayer.getFactor(), 0.01)
++end
++
++-- The lamp in the middle of what is seen.
++function Street.middle(self: any): number?
++	local spec = self.spec
++	if not spec then
++		return nil
++	end
++	local at = (scrolled(self) + spec.wide * 0.5 - spec.lead) / spec.cell
++	return math.clamp(math.floor(at) + 1, 1, COUNT)
++end
++
++-- ── what is in sight ────────────────────────────────────────────────────────
++
++local function stateOf(self: any, index: number, more: boolean): string
++	local data = self.data
++	if index > data.lit or self.strikes[index] then
++		return if not more and SeasonConfig.has(data.taken, index) then "yours" else "dark"
++	elseif more then
++		if SeasonConfig.has(data.bought, index) then
++			return "yours"
++		end
++		local gift = SeasonConfig.Lamps[index].more
++		return if gift and data.scrip >= (gift.price or 0) then "price" else "far"
++	end
++	return if SeasonConfig.has(data.taken, index) then "yours" else "waiting"
++end
++
++local function dress(self: any, index: number)
++	local lamp = self.lamps[index]
++	if not lamp then
++		return
++	end
++	lamp:say(lamp.gift, stateOf(self, index, false))
++	lamp:say(lamp.more, stateOf(self, index, true))
++	if not self.strikes[index] then
++		lamp:light(if index <= self.data.lit then 1 else 0)
++	end
++	local picked = self.picked
++	local mine = picked ~= nil and picked.lamp == index
++	lamp:pick(lamp.gift, mine and not (picked :: any).more)
++	lamp:pick(lamp.more, mine and (picked :: any).more)
++end
++
++-- Which way a controller goes from each paper: along the street, and from one to the other under it.
++local function link(self: any, index: number)
++	local lamp = self.lamps[index]
++	if not lamp then
++		return
++	end
++	local before, after = self.lamps[index - 1], self.lamps[index + 1]
++	for _, tag in { lamp.gift, lamp.more } do
++		local button = tag.button
++		button.NextSelectionLeft = if before then (before:tag(tag.more) or before.gift).button else self.outLeft
++		button.NextSelectionRight = if after then (after:tag(tag.more) or after.gift).button else self.outRight
++	end
++	lamp.gift.button.NextSelectionUp = self.outUp
++	lamp.gift.button.NextSelectionDown = if lamp.more then lamp.more.button else self.outDown
++	if lamp.more then
++		lamp.more.button.NextSelectionUp = lamp.gift.button
++		lamp.more.button.NextSelectionDown = self.outDown
++	end
++end
++
++-- Makes and shows what is near, and puts away what is far.
++function Street.look(self: any)
++	local spec = self.spec
++	if not spec then
++		return
++	end
++	local at = scrolled(self)
++	if self.far then
++		self.far.Position = UDim2.fromOffset(-math.clamp(at, 0, spec.cell * COUNT) * DRIFT, 0)
++	end
++	self.layers.rain.Position = UDim2.fromOffset(at, 0)
++	local first = math.max(math.floor((at - spec.lead) / spec.cell) + 1 - BESIDE, 1)
++	local last = math.min(math.floor((at + spec.wide - spec.lead) / spec.cell) + 1 + BESIDE, COUNT)
++	if first == self.first and last == self.last and next(self.lamps) ~= nil then
++		return
++	end
++	self.first, self.last = first, last
++	for index = first, last do
++		if not self.lamps[index] then
++			self.lamps[index] = Lamp.new(self.layers, index, SeasonConfig.Lamps[index], spec, self.onPress)
++			for _, more in { false, true } do
++				local tag = self.lamps[index]:tag(more)
++				if tag then
++					tag.button.SelectionGained:Connect(function()
++						if self.onReach then
++							self.onReach(index, more)
++						end
++					end)
++				end
++			end
++			dress(self, index)
++		end
++	end
++	for index, lamp in self.lamps do
++		lamp:show(index >= first and index <= last)
++	end
++	for index in self.lamps do
++		link(self, index)
++	end
++end
++
++--[[ What of it is lit, taken and paid for. ]]
++function Street.refresh(self: any, data: { lit: number, taken: number, bought: number, scrip: number })
++	self.data = data
++	for index in self.lamps do
++		dress(self, index)
++	end
++end
++
++-- Where a controller goes when it leaves the street: any of them may be nil.
++function Street.outs(self: any, up: GuiObject?, down: GuiObject?, left: GuiObject?, right: GuiObject?)
++	self.outUp, self.outDown, self.outLeft, self.outRight = up, down, left, right
++	for index in self.lamps do
++		link(self, index)
++	end
++end
++
++function Street.pick(self: any, lamp: number, more: boolean)
++	local before = self.picked
++	self.picked = { lamp = lamp, more = more }
++	if before then
++		dress(self, before.lamp)
++	end
++	dress(self, lamp)
++end
++
++-- The paper itself, for a controller to stand on. It is made if it is not there yet.
++function Street.button(self: any, lamp: number, more: boolean): GuiButton?
++	local each = self.lamps[lamp]
++	local tag = each and (each:tag(more) or each.gift)
++	return if tag then tag.button else nil
++end
++
++-- ── along the street ────────────────────────────────────────────────────────
++
++function Street.halt(self: any)
++	if self.glide then
++		self.glide:Cancel()
++		self.glide = nil
++	end
++end
++
++-- Brings a lamp into the middle, or with `only` no further than is needed to see it.
++function Street.goTo(self: any, lamp: number, atOnce: boolean?, only: boolean?)
++	local spec = self.spec
++	if not spec then
++		return
++	end
++	self:halt()
++	local factor = ScaleLayer.getFactor()
++	local left = spec.lead + (lamp - 1) * spec.cell
++	local at = scrolled(self)
++	local target = left + spec.cell * 0.5 - spec.wide * 0.5
++	if only then
++		local air = spec.cell * 0.55
++		if left - air < at then
++			target = left - air
++		elseif left + spec.cell + air > at + spec.wide then
++			target = left + spec.cell + air - spec.wide
++		else
++			return
++		end
++	end
++	local most = spec.lead + COUNT * spec.cell + spec.tail - spec.wide
++	local place = Vector2.new(math.floor(math.clamp(target, 0, math.max(most, 0)) * factor + 0.5), 0)
++	if atOnce or UiMotion.isReduced() or not self.awake then
++		self.list.CanvasPosition = place
++		self:look()
++		return
++	end
++	local glide = TweenService:Create(self.list, GLIDE, { CanvasPosition = place })
++	self.glide = glide
++	glide:Play()
++end
++
++function Street.step(self: any, lamps: number)
++	self:goTo(math.clamp((self:middle() or 1) + lamps, 1, COUNT))
++end
++
++-- ── going on ────────────────────────────────────────────────────────────────
++
++--[[ The lamps from `first` to `last` go on one after the other. They are out until it is their turn. ]]
++function Street.strike(self: any, first: number, last: number)
++	if UiMotion.isReduced() or last < first then
++		return
++	end
++	first = math.max(first, last - STRIKES + 1)
++	for index = first, last do
++		self.strikes[index] = { at = self.clock + 0.5 + (index - first) * STRIKE_GAP, heard = 0 }
++		local lamp = self.lamps[index]
++		if lamp then
++			lamp:light(0)
++		end
++		dress(self, index)
++	end
++end
++
++local function stepStrikes(self: any)
++	for index, strike in self.strikes do
++		local t = self.clock - strike.at
++		if t >= 0 then
++			if strike.heard == 0 then
++				UiSound.play(AudioConfig.UI.PullChain)
++			end
++			strike.heard = 1
++			local level, done = UiMotion.strikeAt(t, FEEL.StrikeSafe)
++			local lamp = self.lamps[index]
++			if lamp then
++				lamp:light(level)
++			end
++			if done then
++				self.strikes[index] = nil
++				if lamp then
++					lamp.kick = self.clock
++				end
++				dress(self, index)
++			end
++		end
++	end
++end
++
++local function stepRain(self: any, dt: number)
++	local spec = self.spec
++	for _, each in self.drops do
++		each.y += each.speed * dt
++		each.x -= each.speed * dt * LEAN
++		if each.y > each.foot then
++			local ring = self.rings[self.random:NextInteger(1, #self.rings)]
++			if ring.left <= 0 then
++				ring.left = 0.22
++				ring.frame.Position = UDim2.fromOffset(each.x - 4, each.foot + 14)
++			end
++			drop(self, each, false)
++		end
++		each.frame.Position = UDim2.fromOffset(each.x, each.y)
++	end
++	for _, ring in self.rings do
++		if ring.left > 0 then
++			ring.left -= dt
++			local share = 1 - math.max(ring.left, 0) / 0.22
++			ring.frame.Size = UDim2.fromOffset(4 + share * 13, 1.5 + share * 2.5)
++			ring.frame.BackgroundTransparency = if ring.left > 0 then 0.55 + share * 0.45 else 1
++		end
++	end
++	return spec
++end
++
++local function stepStreet(self: any, dt: number)
++	self.clock += dt
++	stepRain(self, dt)
++	stepStrikes(self)
++	local newest = self.data.lit
++	for index = self.first or 1, self.last or 0 do
++		local lamp = self.lamps[index]
++		if lamp then
++			if lamp.gift.state == "waiting" then
++				-- The one that has just come on swings from it, and comes to its rest.
++				local since = if lamp.kick then self.clock - lamp.kick else math.huge
++				local push = if since < 4 then 7 * math.exp(-since * 1.1) else 0
++				lamp:swing(math.sin(self.clock * 1.7 + index * 1.3) * (1.5 + push))
++			elseif lamp.angle ~= 0 then
++				lamp:swing(if math.abs(lamp.angle) < 0.05 then 0 else lamp.angle * math.exp(-dt * 5))
++			end
++			if index == newest and not self.strikes[index] then
++				lamp:light(self.bulb:level(self.clock, true))
++			end
++		end
++	end
++end
++
++function Street.wake(self: any)
++	if self.awake then
++		return
++	end
++	self.awake = true
++	self.bulb:rearm(self.clock)
++	self:look()
++	if UiMotion.isReduced() then
++		return
++	end
++	self.loop:connect(RunService.RenderStepped, function(dt: number)
++		stepStreet(self, math.min(dt, 0.1))
++	end)
++end
++
++function Street.rest(self: any)
++	self.awake = false
++	self:halt()
++	self.loop:clean()
++	-- What had not had its turn yet is lit when one comes back.
++	table.clear(self.strikes)
++	for index, lamp in self.lamps do
++		lamp:swing(0)
++		dress(self, index)
++	end
++end
++
++-- The list and all in it. The night stays: the other page is under the same one.
++function Street.show(self: any, shown: boolean)
++	self.list.Visible = shown
++end
++
++function Street.destroy(self: any)
++	self:rest()
++	for _, lamp in self.lamps do
++		lamp:destroy()
++	end
++	table.clear(self.lamps)
++	self.sky:Destroy()
++	self.list:Destroy()
++end
++
++return Street
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/ThingPicture.lua two/street/tree/src/client/UI/ThingPicture.lua
 --- ground2/src/client/UI/ThingPicture.lua	1970-01-01 00:00:00.000000000 +0000
-+++ two/street/tree/src/client/UI/ThingPicture.lua	2026-12-28 05:59:07.874499567 +0000
-@@ -0,0 +1,809 @@
++++ two/street/tree/src/client/UI/ThingPicture.lua	2026-12-28 06:00:58.901471645 +0000
+@@ -0,0 +1,813 @@
 +--!nonstrict
 +--[[
 +	ThingPicture — the picture of anything somebody can own in this game that is not a gun: a coat of paint, a charm,
@@ -402,14 +1665,18 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	end
 +end
 +
-+-- Lamplight on something: rings in each other, each adding a little, so that there is no edge.
++--[[ Lamplight on something: rings in each other, each adding a little, so that there is no edge. `most` is how much of
++     the light's own color is in the middle. ]]
 +local function pool(parent: Instance, color: Color3, x: number, y: number, w: number, h: number, most: number)
-+	for ring = 1, 6 do
-+		local share = 1 - (ring - 1) / 6.4
-+		local each = box(parent, "Pool", color, x - w * share * 0.5, y - h * share * 0.5, w * share, h * share, 999)
-+		each.BackgroundTransparency = 1 - most * (0.1 + ring * 0.045)
++	local rings = math.clamp(math.floor(math.max(w, h) / 9), 5, 16)
++	local each = (1 - most) ^ (1 / rings)
++	for ring = 1, rings do
++		local share = 1 - (ring - 1) / (rings + 0.4)
++		local round = box(parent, "Pool", color, x - w * share * 0.5, y - h * share * 0.5, w * share, h * share, 999)
++		round.BackgroundTransparency = each
 +	end
 +end
++ThingPicture.pool = pool
 +
 +function PATTERNS.Pools(board, first, second, wide, tall)
 +	board.BackgroundColor3 = second
@@ -421,7 +1688,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +		local low = index % 2 == 0
 +		local reach = math.min(across * 0.98, tall * 0.8)
 +		local foot = tall * (if low then 0.8 else 0.6)
-+		pool(board, first, x, foot, reach, tall * 0.3, 1.7)
++		pool(board, first, x, foot, reach, tall * 0.3, 0.92)
 +		local thick = math.max(tall * 0.022, 1)
 +		local head = tall * (if low then 0.2 else 0.1)
 +		box(board, "Post", first:Lerp(second, 0.45), x - thick * 0.5, head, thick, foot - head)
@@ -556,7 +1823,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +		b(rgb(70, 40, 30), 22, 76, 56, 6).BackgroundTransparency = 0.2 / math.max(s, 1)
 +	end,
 +	Candle = function(b, square, s)
-+		pool(square, FLAME, 50 * s, 34 * s, 64 * s, 64 * s, 1.1)
++		pool(square, FLAME, 50 * s, 34 * s, 64 * s, 64 * s, 0.8)
 +		b(EMBER, 44, 20, 12, 26, 99)
 +		b(FLAME, 46.5, 28, 7, 17, 99)
 +		b(SOOT, 49, 43, 2, 8)
@@ -579,7 +1846,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +		b(rgb(38, 40, 46), 30, 64, 40, 12, 2)
 +	end,
 +	LittleFlashlight = function(b, square, s)
-+		pool(square, FLAME, 24 * s, 50 * s, 46 * s, 46 * s, 1.2)
++		pool(square, FLAME, 24 * s, 50 * s, 46 * s, 46 * s, 0.8)
 +		shade(b(rgb(74, 78, 86), 40, 41, 46, 18, 3), 90, rgb(255, 255, 255), rgb(120, 120, 126))
 +		shade(b(rgb(98, 102, 110), 26, 35, 18, 30, 3), 90, WHITE, rgb(120, 120, 126))
 +		b(FLAME, 22, 37, 6, 26, 99)
@@ -616,8 +1883,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +		b(rgb(40, 38, 36), 69, 55, 8, 8, 99)
 +	end,
 +	StreetLamp = function(b, square, s)
-+		pool(square, FLAME, 66 * s, 34 * s, 62 * s, 62 * s, 1.2)
-+		pool(square, FLAME, 62 * s, 86 * s, 62 * s, 12 * s, 1.2)
++		pool(square, FLAME, 66 * s, 34 * s, 62 * s, 62 * s, 0.8)
++		pool(square, FLAME, 62 * s, 86 * s, 62 * s, 12 * s, 0.8)
 +		b(rgb(74, 80, 84), 34, 18, 5, 66, 2)
 +		b(rgb(74, 80, 84), 27, 80, 19, 6, 2)
 +		b(rgb(74, 80, 84), 34, 18, 32, 4.5, 2)
@@ -722,7 +1989,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +function LOOKS.Light(parent, look, wide, tall)
 +	local ground = wall(parent, wide, tall)
 +	local size = math.min(wide * 0.86, tall * 0.96)
-+	pool(ground, look.color, wide * 0.5, tall * 0.5, size, size, 1.5)
++	pool(ground, look.color, wide * 0.5, tall * 0.5, size, size, 0.96)
 +	local core = box(ground, "Core", WHITE:Lerp(look.color, 0.5), 0, 0, size * 0.2, size * 0.2, 999)
 +	core.Position = UDim2.fromOffset(wide * 0.5 - size * 0.1, tall * 0.5 - size * 0.1)
 +	core.BackgroundTransparency = 0.35

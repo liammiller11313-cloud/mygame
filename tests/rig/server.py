@@ -48,7 +48,7 @@ def main():
 
     # Every scenario, three at a time, one line each; the text of a bad one is printed whole at the end.
     names = scenarios()
-    bad = {}
+    bad, known = {}, []
 
     def one(name):
         r = subprocess.run(command(tree, name, [*rest, "-q"]), capture_output=True, text=True, errors="replace")
@@ -59,10 +59,13 @@ def main():
     with concurrent.futures.ThreadPoolExecutor(3) as pool:
         for name, code, summary, text in pool.map(one, names):
             print(("ok   " if code == 0 else "BAD  ") + re.sub(r"^SUMMARY ", "", summary), flush=True)
+            known += [f"{name}: {line[6:]}" for line in text.split("\n") if line.startswith("KNOWN ")]
             if code != 0:
                 bad[name] = text
     for name, text in bad.items():
         print(f"\n== {name}\n{text[:6000]}")
+    for line in known:
+        print(f"known fault of the game, not mended yet: {line}")
     sys.exit(1 if bad else 0)
 
 

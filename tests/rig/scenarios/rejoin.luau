@@ -18,7 +18,7 @@ return {
 		end, 120, "the first wave is on")
 		local home = ana.root().Position
 		-- They only hold out: a tower would bring the end nearer.
-		for _, c in clients do
+		for _, c in { ana, cat, dan } do
 			c.fight({ home = home, sway = 0.6, aim = "Head" })
 		end
 		local help = checks.help({ ana, dan })
@@ -32,8 +32,9 @@ return {
 		S.till(function()
 			return S.attr(GA.WavePhase) == "Active"
 		end, 90, "the second wave is on")
-		S.wait(3)
+		S.wait(1)
 		S.expect(ben.get("Player", "Deaths") == 1, "Ben has %s deaths", tostring(ben.get("Player", "Deaths")))
+		S.expect(ben.get("Player", "IncapCount") == 1, "Ben has %s falls", tostring(ben.get("Player", "IncapCount")))
 		local id = ben.userId
 		S.leave(ben)
 		cat.fire("LeaveMatch")
@@ -97,6 +98,28 @@ return {
 		end
 		S.expect(breaks >= 2, "there were only %d breaks", breaks)
 		S.expect(cat.body() == nil, "Cat left the match for good and came back into it over a new connection")
+
+		-- Ben again, who lies dead this time as his line goes. The break stands the dead up with a fall against them
+		-- (RespawnFalls), and a dropped line must not be the better way: that would be the cheapest medkit in the game.
+		S.till(function()
+			return S.attr(GA.WavePhase) == "Active"
+		end, 120, "another wave is on")
+		survivors:kill(ben.player, { kind = "Test" })
+		S.wait(1)
+		S.expect(ben.get("Player", "Deaths") == 2, "Ben has %s deaths", tostring(ben.get("Player", "Deaths")))
+		S.leave(ben)
+		S.wait(2)
+		ben = S.join("Ben")
+		S.till(function()
+			return ben.root() ~= nil
+		end, 260, "Ben is back a second time")
+		S.expect(ben.get("Player", "Deaths") == 2, "his deaths are %s", tostring(ben.get("Player", "Deaths")))
+		S.known(
+			ben.get("Player", "IncapCount") == Classic.RespawnFalls,
+			"RoundService (falls = if fresh or dead then 0): dead when his line went, he comes back with %s falls; the dead who stay get %d",
+			tostring(ben.get("Player", "IncapCount")),
+			Classic.RespawnFalls
+		)
 
 		-- Two at once, the ones who hold the round: it goes on with Ben, and they come back.
 		help()

@@ -1,6 +1,6 @@
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/TourFace.lua two/feedback/tree/src/client/UI/TourFace.lua
 --- ground2/src/client/UI/TourFace.lua	2026-12-28 04:15:40.000000000 +0000
-+++ two/feedback/tree/src/client/UI/TourFace.lua	2026-12-28 06:00:12.441472259 +0000
++++ two/feedback/tree/src/client/UI/TourFace.lua	2026-12-28 06:01:26.910363002 +0000
 @@ -6,6 +6,8 @@
  		wally:lookAt(from, at)   -- his own middle and a point, in the same px; no point is ahead
  		wally:step(dt)           -- once a frame, while he is seen
@@ -31,7 +31,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	piece(self, 50, 40, 68, 60, HIDE, HEAD)
  	-- The tusks are under the cheeks they grow from.
  	for _, side in { -1, 1 } do
-@@ -124,16 +129,81 @@
+@@ -124,16 +129,82 @@
  	self.hopAt = self.clock
  end
  
@@ -69,6 +69,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +				part(eye.x + side * 3.6, 32, 10.5, 4.4, INK, EYES, side * 42)
 +			end
 +		end
++		self.glints = {}
 +		local mouth = part(50, 62, 25, 19, INK, CHEEKS)
 +		mouth.frame:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(0.46, 0)
 +		part(50, 67, 14, 8, Color3.fromRGB(196, 92, 78), CHEEKS)
@@ -115,7 +116,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  		for _, row in self.pieces do
  			if row.rest == nil then
  				row.frame.Position = UDim2.fromScale(
-@@ -149,7 +219,8 @@
+@@ -149,7 +220,8 @@
  		ring.frame.BackgroundTransparency = ring.rest - breath
  	end
  

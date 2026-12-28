@@ -90,10 +90,11 @@ return {
 		S.leave(ben)
 		S.wait(2)
 
-		-- The round ends under it. Nobody else is there to end it: the owner of the pause goes back to the menu.
+		-- RETURN TO MAIN MENU out of the pause menu: the client says both, in this order (PauseController).
 		ana.fire("SetPause", true)
 		S.till(paused, 3, "alone again, the pause is given again")
 		ana.fire("LeaveMatch")
+		ana.fire("SetPause", false)
 		S.till(function()
 			return not paused()
 		end, 20, "the pause goes with the one who left the match")

@@ -1,6 +1,15 @@
 diff -ruN -x __pycache__ -x models ground2/scripts/campaign_finale.py ground3/scripts/campaign_finale.py
 --- ground2/scripts/campaign_finale.py	2026-12-28 04:15:40.000000000 +0000
-+++ ground3/scripts/campaign_finale.py	2026-12-28 05:59:45.214986611 +0000
++++ ground3/scripts/campaign_finale.py	2026-12-28 06:01:02.021597685 +0000
+@@ -1040,7 +1040,7 @@
+ # The POWER ON hold and prompt, each with the condition in front of it (tight() text).
+ SURVIVOR_GUARDS = (
+     (
+-        'Rescue = "Rescue", Resupply = "Resupply", Give = "Give", PowerOn = "PowerOn"})',
++        'Rescue = "Rescue", Resupply = "Resupply", Give = "Give", PowerOn = "PowerOn", Work = "Work"})',
+         "INTERACT no longer has PowerOn beside Classic's kinds",
+     ),
+     (
 @@ -1056,10 +1056,11 @@
      (
          "local subject = targetPlayer and targetPlayer.Name or target.Name if kind == INTERACT.PowerOn then "
@@ -17,8 +26,8 @@ diff -ruN -x __pycache__ -x models ground2/scripts/campaign_finale.py ground3/sc
          'elseif kind == INTERACT.PowerOn then local campaign = Registry.find("CampaignService") if campaign and '
 diff -ruN -x __pycache__ -x models ground2/src/client/UI/BoardsController.lua ground3/src/client/UI/BoardsController.lua
 --- ground2/src/client/UI/BoardsController.lua	1970-01-01 00:00:00.000000000 +0000
-+++ ground3/src/client/UI/BoardsController.lua	2026-12-28 05:54:32.468012049 +0000
-@@ -0,0 +1,18 @@
++++ ground3/src/client/UI/BoardsController.lua	2026-12-28 06:01:31.860094703 +0000
+@@ -0,0 +1,24 @@
 +--!strict
 +--[[
 +	BoardsController — the boards on this screen.
@@ -31,6 +40,12 @@ diff -ruN -x __pycache__ -x models ground2/src/client/UI/BoardsController.lua gr
 +local Registry = require(ReplicatedStorage:WaitForChild("Shared").Util.Registry)
 +
 +local BoardsController = {}
++
++--[[ What PromptController offers at the place one stands when there is nothing else to do there: { verb, subject, note },
++     or nil. Asked ten times a second. The server asks the same of itself (Round/WorkHolds.offerSelf). ]]
++function BoardsController:offer(_root: BasePart): { verb: string, subject: string, note: string? }?
++	return nil
++end
 +
 +function BoardsController:start() end
 +

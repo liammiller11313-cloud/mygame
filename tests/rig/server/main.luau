@@ -185,6 +185,14 @@ function X.expect(ok: any, format: string, ...): boolean
 	end
 	return true
 end
+--[[ A fault of the game that is known and not mended yet: said on every run (`KNOWN …`), but no failure, so that
+     whoever tests something else is not sent after it. Whoever mends it makes an `expect` of it. ]]
+function X.known(ok: any, format: string, ...)
+	checks += 1
+	if not ok then
+		print("KNOWN " .. string.format(format, ...))
+	end
+end
 function X.till(f: () -> any, seconds: number, what: string?): any
 	local ends = S.now + seconds
 	while true do

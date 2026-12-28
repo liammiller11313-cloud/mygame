@@ -173,7 +173,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	end)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/SettingsController.lua two/buttons/tree/src/client/UI/SettingsController.lua
 --- ground2/src/client/UI/SettingsController.lua	2026-12-28 05:43:49.345252607 +0000
-+++ two/buttons/tree/src/client/UI/SettingsController.lua	2026-12-28 05:56:26.437676513 +0000
++++ two/buttons/tree/src/client/UI/SettingsController.lua	2026-12-28 06:01:53.134847683 +0000
 @@ -1379,8 +1379,11 @@
  				if os.clock() - state.heldStepAt < HOLD_SETTLES then
  					return
@@ -186,6 +186,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  			rowTrove:connect(step.InputBegan, function(input: InputObject)
  				-- Not a finger that was scrolling the rows and ran over it. See TouchController's newButton.
  				if input.UserInputState ~= Enum.UserInputState.Begin then
+@@ -1412,6 +1415,8 @@
+ 		     answer to "the player pressed the volume". Selection lands on the two
+ 		     step buttons instead, which is also what a controller wants. ]]
+ 		holder.Selectable = false
++		Widgets.still(holder)
++		Widgets.silent(holder)
+ 	elseif definition.kind == "keybind" then
+ 		rowTrove:connect(holder.Activated, function()
+ 			beginCapture(row)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/SpectateController.lua two/buttons/tree/src/client/UI/SpectateController.lua
 --- ground2/src/client/UI/SpectateController.lua	2026-12-28 04:15:40.000000000 +0000
 +++ two/buttons/tree/src/client/UI/SpectateController.lua	2026-12-28 05:58:02.962843178 +0000
@@ -576,8 +585,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  -- ── Crosshair ───────────────────────────────────────────────────────────────
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/buttons_every.luau two/buttons/tree/tests/rig/scenes/buttons_every.luau
 --- ground2/tests/rig/scenes/buttons_every.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/buttons/tree/tests/rig/scenes/buttons_every.luau	2026-12-28 05:58:41.497443222 +0000
-@@ -0,0 +1,593 @@
++++ two/buttons/tree/tests/rig/scenes/buttons_every.luau	2026-12-28 06:01:53.130036089 +0000
+@@ -0,0 +1,606 @@
 +--[[
 +	buttons_every — opens every page of the game and presses every button on it: each shows that it is held, gives up
 +	showing it when the finger slides off, and makes a sound when it is let go. What does not is a FAIL with its name.
@@ -854,7 +863,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +	return playerGui:FindFirstChild("PressSheet", true)
 +end
 +
-+local function own(name: string): (string?, string?)
++local function own(name: string, object: any?): (string?, string?)
++	if object and object:FindFirstChild("Up") and object:FindFirstChild("Down") then
++		return "the row of a slider: its - and + are what is pressed", "both"
++	end
 +	for _, each in OWN do
 +		if string.find(name, each[1]) then
 +			return each[2], each[3] or "both"
@@ -876,7 +888,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +
 +--[[ One button, held and let go twice: once with the finger off it again, so that nothing comes of it, and once whole. ]]
 +local function press(gui, object, name: string, page: any)
-+	local why, which = own(name)
++	local why, which = own(name, object)
 +	if which == "both" then
 +		return false
 +	end
@@ -1056,7 +1068,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +		tries += 1
 +		local pressed = false
 +		for _, each in candidates() do
-+			if (kinds[each.kind] or 0) >= KINDS or (page.leave and string.find(each.name, page.leave)) then
++			if (kinds[each.kind] or 0) >= (page.kinds or KINDS) or (page.leave and string.find(each.name, page.leave)) then
 +				done[each.name] = true
 +				continue
 +			end
@@ -1104,7 +1116,17 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +end
 +
 +local function wanted(page): boolean
-+	return not X.only or string.find("," .. X.only .. ",", "," .. page.name .. ",", 1, true) ~= nil
++	if not X.only then
++		return true
++	end
++	for part in string.gmatch(X.only, "[^,]+") do
++		-- With a * at its end every page that begins so.
++		local stem = string.match(part, "^(.*)%*$")
++		if part == page.name or stem and string.sub(page.name, 1, #stem) == stem then
++			return true
++		end
++	end
++	return false
 +end
 +
 +BOOK.begin()
@@ -1156,7 +1178,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +		if gui:IsA("ScreenGui") and not seen[gui.Name] then
 +			local buttons = 0
 +			for _, object in gui:GetDescendants() do
-+				if object:IsA("GuiButton") and object.Active and not own(pathOf(object)) then
++				if object:IsA("GuiButton") and object.Active and not own(pathOf(object), object) then
 +					buttons += 1
 +				end
 +			end
@@ -1173,8 +1195,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +print(string.format("%d buttons: %d not seen, %d not heard", count, missing.sight, missing.sound))
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/buttons_pages.luau two/buttons/tree/tests/rig/scenes/buttons_pages.luau
 --- ground2/tests/rig/scenes/buttons_pages.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/buttons/tree/tests/rig/scenes/buttons_pages.luau	2026-12-28 05:58:41.505455617 +0000
-@@ -0,0 +1,67 @@
++++ two/buttons/tree/tests/rig/scenes/buttons_pages.luau	2026-12-28 06:01:53.120345217 +0000
+@@ -0,0 +1,372 @@
 +--[[
 +	buttons_pages — the list of pages that buttons_every opens, one after the other. A new page is a line in `pages`:
 +
@@ -1185,9 +1207,16 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +	wait   seconds until it stands, 1.5 otherwise
 +	leave  a pattern of what is not to be pressed on it, and why in a comment
 +	after  puts back what it changed for the others
++	kinds  how many of a kind are pressed on it, where the rows of a list are not all the same
++	none   it may have nothing to press
++
++They come in this order: what is opened from the main menu, what stands over it, a round, its end.
 +]]
 +
 +local book = { no = {}, pages = {} }
++local Attributes = require(moduleAt("shared/Net/Attributes"))
++local GA, TA = Attributes.Game, Attributes.Tower
++local CollectionService = game:GetService("CollectionService")
 +
 +local find = Registry.find
 +local function add(name: string, of: { string }, open: () -> (), more: any?)
@@ -1230,15 +1259,313 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +		{ "Career", "CareerController" },
 +		{ "Ranks", "LeaderboardController" },
 +		{ "Codes", "CodesController" },
-+		{ "Settings", "SettingsController" },
-+		{ "Gunsmith", "GunsmithController" },
++		{ "Settings", "SettingsController", { kinds = 99 } },
++		{ "Gunsmith", "GunsmithController", { wait = 3 } },
 +		{ "Play", "PlayController" },
 +	}
 +do
 +	add(each[1], { each[2] }, function()
 +		M()
 +		find(each[2]):open()
-+	end, { wait = if each[1] == "Gunsmith" then 3 else nil })
++	end, each[3])
 +end
++
++-- ── the workbench, place by place ───────────────────────────────────────────
++
++--[[ The plain models of the kit have none of the places a part goes to, so what stands on the bench here is as many
++     buttons as there are paints and charms. ]]
++for _, place in { "Paint", "Charm", "Name" } do
++	add("Gunsmith " .. place, {}, function()
++		M()
++		find("GunsmithController"):open("M4A1")
++		run(3)
++		local front = playerGui.FL_Gunsmith:FindFirstChild("Front", true)
++		local tape = front and front:FindFirstChild(place)
++		if tape and shown(tape) then
++			tap(tape)
++		end
++	end, { wait = 2 })
++end
++
++-- ── INVENTORY and the list of people ────────────────────────────────────────
++
++add("Inventory", { "InventoryController" }, function()
++	M()
++	find("InventoryController"):open()
++end, { wait = 2.5 })
++for _, id in { "Weapons", "Cosmetics", "Cards", "Badges", "Records", "Kits" } do
++	add("Inventory " .. id, {}, function()
++		M()
++		find("InventoryController"):open(id)
++	end, { wait = 2.5, none = true })
++end
++
++local function company()
++	if not book.people then
++		book.people = {}
++		for index, name in { "NightOwl_77", "BrickLayer", "Moth" } do
++			local other = E.addPlayer(name, 2000 + index, name)
++			other:SetAttribute(PA.LeftMatch, false)
++			book.people[index] = other
++		end
++		run(0.5)
++	end
++end
++add("People", { "PlayerListController" }, function()
++	M()
++	company()
++	find("PlayerListController"):open()
++end)
++
++-- ── what stands over the menu ───────────────────────────────────────────────
++
++add("Invitation", {}, function()
++	M()
++	company()
++	hear("PartyState", { inParty = false, host = "", members = {}, ready = {}, invited = {}, mode = "", code = "" })
++	run(0.2)
++	hear("PartyState", {
++		inParty = false,
++		host = "",
++		members = {},
++		ready = {},
++		invited = {},
++		mode = "",
++		code = "",
++		invitedBy = "NightOwl_77",
++	})
++end, {
++	after = function()
++		hear("PartyState", { inParty = false, host = "", members = {}, ready = {}, invited = {}, mode = "", code = "" })
++	end,
++})
++add("Party", {}, function()
++	M()
++	company()
++	hear("PartyState", {
++		inParty = true,
++		host = me.Name,
++		members = { me.Name, "NightOwl_77" },
++		ready = {},
++		invited = {},
++		mode = "Classic",
++		code = "WALLY7",
++	})
++	find("PlayController"):openAt("Create")
++end, {
++	after = function()
++		hear("PartyState", { inParty = false, host = "", members = {}, ready = {}, invited = {}, mode = "", code = "" })
++	end,
++})
++add("Servers", {}, function()
++	M()
++	find("PlayController"):openAt("Find")
++	run(0.5)
++	local list = {}
++	for index = 1, 4 do
++		list[index] = { jobId = "job" .. index, mode = "Classic", state = "InProgress", players = index, waveIndex = index * 2 }
++	end
++	hear("ServerListUpdated", { mode = "", servers = list })
++end)
++add("Quick match", { "QuickMatchController" }, function()
++	M()
++	hear("QuickMatchState", { state = "Looking", since = workspace:GetServerTimeNow(), players = 1, text = "Nobody yet." })
++end, {
++	after = function()
++		hear("QuickMatchState", { state = "Off", since = 0, players = 1, text = "" })
++	end,
++})
++add("How to play", { "BriefController" }, function()
++	M()
++	find("BriefController"):openHowTo()
++end)
++
++add("Difficulty", { "DifficultyPage" }, function()
++	M()
++	hear("DifficultyVoteState", {
++		open = true,
++		endsAt = workspace:GetServerTimeNow() + 60,
++		votes = {},
++		voters = 4,
++		alone = false,
++	})
++end, {
++	wait = 3,
++	after = function()
++		hear("DifficultyVoteState", { open = false, endsAt = 0, votes = {}, voters = 4, alone = false, winner = "Medium" })
++		run(8)
++	end,
++})
++add("Map vote", { "MapVoteController" }, function()
++	M()
++	votes(60)
++end, {
++	wait = 3,
++	after = function()
++		local ids = votes(1)
++		hear("MapVoteEnded", { winner = ids[1], tally = {} })
++		run(10)
++	end,
++})
++
++add("Tour", { "TourController" }, function()
++	M()
++	company()
++	who({ rounds = 0, tourPaid = false })
++	find("TourController"):again()
++end, { wait = 3 })
++
++-- ── in a round ──────────────────────────────────────────────────────────────
++
++local function R(mode: string?)
++	return function()
++		if Menu:isOpen() then
++			Menu:close()
++		end
++		if not book.round or workspace:GetAttribute(GA.Mode) ~= (mode or "Classic") then
++			book.round = true
++			round({ mode = mode })
++		end
++		me:SetAttribute(PA.State, "Healthy")
++		run(0.3)
++	end
++end
++local classic = R()
++
++add("Round", {}, classic, { none = true })
++add("Pause", { "PauseController" }, function()
++	classic()
++	find("PauseController"):open()
++end)
++add("Requisition", { "RequisitionController" }, function()
++	classic()
++	find("RequisitionController"):open()
++end)
++add("Backpack", { "BackpackController" }, function()
++	classic()
++	find("BackpackController"):open()
++end, { none = true })
++add("Notes", { "NotesController", "VaultController" }, function()
++	classic()
++	local notes = {}
++	for index = 1, 3 do
++		notes[index] = {
++			key = "note" .. index,
++			headline = "NOTE " .. index,
++			text = "The code is on the wall behind the freezer.",
++			font = "",
++			by = me.UserId,
++			name = me.Name,
++		}
++	end
++	hear("NotesKept", { notes = notes })
++	run(0.5)
++	find("NotesController"):open()
++end, {
++	after = function()
++		hear("NotesKept", { notes = {} })
++	end,
++})
++add("Notes tile", {}, function()
++	classic()
++	hear("NotesKept", {
++		notes = { { key = "a", headline = "A NOTE", text = "Seven.", font = "", by = me.UserId, name = me.Name } },
++	})
++end, {
++	after = function()
++		hear("NotesKept", { notes = {} })
++	end,
++})
++add("Keypad", {}, function()
++	classic()
++	find("VaultController"):openKeypad(book.box())
++end)
++
++-- A box to stand at.
++function book.box()
++	if not book.plate then
++		local plate = P.part("Plate", V(2, 2, 0.5), V(0, 3, -4), workspace)
++		plate:SetAttribute(TA.Index, 1)
++		CollectionService:AddTag(plate, TA.PanelTag)
++		book.plate = plate
++	end
++	return book.plate
++end
++
++--[[ The boards at a tower and at a generator, dealt by the server's own modules. ]]
++do
++	local server = game:GetService("ServerScriptService")
++	local pack = server:FindFirstChild("Pack", true)
++	if not pack then
++		print("no Pack in ServerScriptService: the boards are not opened")
++	else
++		local Pack = require(pack)
++		local Boards = require(moduleAt("shared/Config/GeneratorConfig"))
++		local done = {}
++		for _, kind in Boards.Kind do
++			if done[kind] then
++				continue
++			end
++			done[kind] = true
++			local deal = Pack.deal(kind, Random.new(7), 2)
++			if deal then
++				add("Board " .. kind, { "GeneratorController" }, function()
++					classic()
++					find("GeneratorController"):openFor(book.box(), kind, deal.challenge, {
++						title = "TOWER 1",
++						submit = function() end,
++						leave = function() end,
++					})
++				end)
++			end
++		end
++	end
++end
++
++add("Zombie picker", { "InfectedController" }, function()
++	classic()
++	hear("InfectedSpawnOptions", {
++		kinds = { "Hunter", "Jockey", "Charger" },
++		respawnAt = workspace:GetServerTimeNow() + 90,
++	})
++end, {
++	after = function()
++		hear("VersusTeamChanged", { player = me, team = "Survivor" })
++	end,
++})
++add("Late", { "SpectateController" }, function()
++	classic()
++	me:SetAttribute(PA.State, "Spectating")
++	hear("RoundInProgress", { wave = 4, mode = "Classic" })
++end, {
++	after = function()
++		me:SetAttribute(PA.State, "Healthy")
++		run(1)
++	end,
++})
++add("Every man, out", {}, function()
++	R("EveryMan")()
++	me:SetAttribute(PA.Place, 5)
++	me:SetAttribute(PA.Beaten, 2)
++	me:SetAttribute(PA.State, "Dead")
++end, {
++	wait = 6,
++	after = function()
++		me:SetAttribute(PA.Place, 0)
++		me:SetAttribute(PA.State, "Healthy")
++		run(1)
++	end,
++})
++
++-- ── its end ─────────────────────────────────────────────────────────────────
++
++add("Results", {}, function()
++	classic()
++	workspace:SetAttribute(GA.WavePhase, "Over")
++	workspace:SetAttribute(GA.RoundState, "Defeat")
++	local mine = { state = "Dead", alive = false, incaps = 1, kills = 43, headshots = 11, revives = 2, damage = 900 }
++	hear("RoundPayout", { kills = 640, bonus = 0, waves = 3, victory = false, total = 640, balance = 13040 })
++	hear("RoundEnded", { outcome = "Defeat", waveReached = 3, elapsed = 212, scores = { [me.Name] = mine } })
++end, { wait = 9 })
 +
 +return book

@@ -589,8 +589,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +return table.freeze(Refusal)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Survivors/SpawnApart.lua two/walls/tree/src/server/Survivors/SpawnApart.lua
 --- ground2/src/server/Survivors/SpawnApart.lua	1970-01-01 00:00:00.000000000 +0000
-+++ two/walls/tree/src/server/Survivors/SpawnApart.lua	2026-12-28 05:59:16.134984883 +0000
-@@ -0,0 +1,162 @@
++++ two/walls/tree/src/server/Survivors/SpawnApart.lua	2026-12-28 06:03:09.094998730 +0000
+@@ -0,0 +1,163 @@
 +--!strict
 +--[[
 +	SpawnApart — nobody comes back inside somebody else.
@@ -733,8 +733,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +		room.RespectCanCollide = true
 +		room.MaxParts = 1
 +
-+		-- From as high as somebody stands: a body that lies on the floor would look along it, into every doorstep.
-+		local under = Workspace:Raycast(at, Vector3.new(0, -STANDS, 0), ray)
++		--[[ From as high as somebody stands there. A body that lies on the floor would look along it, into every
++		     doorstep, and a pad puts people down from a little higher than they end up. ]]
++		local under = Workspace:Raycast(at, Vector3.new(0, -(STANDS + STEP * 2), 0), ray)
 +		local from = if under then Vector3.new(at.X, under.Position.Y + STANDS, at.Z) else at
 +		-- The two sides first, then behind, then in front, where a helper kneels.
 +		local right = Vector3.new(frame.RightVector.X, 0, frame.RightVector.Z)
@@ -1326,3 +1327,526 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +end
 +
 +return table.freeze(ReachClear)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenarios/walls_apart.luau two/walls/tree/tests/rig/scenarios/walls_apart.luau
+--- ground2/tests/rig/scenarios/walls_apart.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/walls/tree/tests/rig/scenarios/walls_apart.luau	2026-12-28 06:03:09.106998731 +0000
+@@ -0,0 +1,162 @@
++--[[
++	walls_apart — nobody is put down inside anybody (Survivors/SpawnApart): eight at the start, whoever comes back by a
++	defibrillator where the helper kneels, two onto one place that is taken, one who joins late, a place at the edge of a
++	roof, and one in a closet with no room beside it, where the old place is the only one there is.
++]]
++
++return {
++	seconds = 900,
++	config = { studio = true, maps = "Zombieville" },
++	run = function(S)
++		local V3, CF, new = S.G.core.T.Vector3.new, S.G.core.T.CFrame, S.G.core.I.Instance.new
++		local survivors = S.service("SurvivorService")
++		local least = S.lib("Config/GameConfig").Survivor.SpawnApart
++		local on = least > 0
++		local clients = S.round({ map = "Zombieville", mode = "Classic", players = 7 })
++		local W = S.world()
++
++		local function flat(a, b): number
++			local gap = a.root().Position - b.root().Position
++			return if math.abs(gap.Y) > 5 then 99 else V3(gap.X, 0, gap.Z).Magnitude
++		end
++		local function closest(): number
++			local nearest = 99
++			for i, a in clients do
++				for j = i + 1, #clients do
++					if a.root() and clients[j].root() then
++						nearest = math.min(nearest, flat(a, clients[j]))
++					end
++				end
++			end
++			return nearest
++		end
++		S.wait(1)
++		S.expect(closest() >= 3, "seven at the start, %.1f apart", closest())
++		S.ready(clients)
++		S.attr("FL_DebugTest", "Calm:on")
++		S.wait(1)
++
++		local late = S.join("Late")
++		table.insert(clients, late)
++		S.till(function()
++			return late.loaded
++		end, 20, "the one who comes late has loaded")
++		if late.root() == nil then
++			late.fire("RequestMode", "Classic")
++			S.till(function()
++				return late.root() ~= nil
++			end, 200, "the one who came late has a body")
++		end
++		S.wait(1)
++		if on then
++			S.expect(closest() >= 3, "with one who came late, %.1f apart", closest())
++		end
++
++		local ana, ben, cat = clients[1], clients[2], clients[3]
++		local base = ana.root().Position
++		local ground = base.Y - 3
++		-- A flat of its own, high over the map, with its own floor.
++		local high = V3(base.X, ground + 200, base.Z)
++		local function box(size, offset)
++			local part = new("Part")
++			part.Size = size
++			part.Anchored = true
++			part.Position = high + offset
++			part.Parent = W
++			return part
++		end
++		box(V3(60, 2, 60), V3(0, -1, 0))
++		local function put(c, offset)
++			c.place(high + V3(0, 3, 0) + offset)
++			S.wait(0.4)
++		end
++		local function stands(c, what: string)
++			local under = c.root().Position.Y - high.Y
++			S.expect(math.abs(under - 3) < 1.2, "%s stands on the floor (%.1f)", what, under)
++		end
++		local function back(c, at)
++			survivors:_releaseBody(c.player)
++			-- With no deaths on the book: the third one would be the last.
++			survivors:returnSurvivor(c.player, CF.new(at) * CF.Angles(0, 0.7, 0), 50, 0, 0)
++		end
++		local function fall(c)
++			survivors:kill(c.player, S.lib("Types").newDamageContext({ damageType = "Environment" }))
++			S.wait(0.6)
++		end
++
++		-- A defibrillator, held by whoever kneels on the spot.
++		put(ben, V3(0, 0, 0))
++		put(cat, V3(20, 0, 20))
++		put(ana, V3(1, 0, 0))
++		fall(ben)
++		S.expect(survivors:defibrillate(ben.player, ana.player), "Ben is brought back")
++		S.wait(1.5)
++		if on then
++			S.expect(flat(ana, ben) >= 3, "beside the one who did it (%.1f)", flat(ana, ben))
++			S.expect(flat(ana, ben) <= 9, "and not far off (%.1f)", flat(ana, ben))
++		else
++			S.expect(flat(ana, ben) < 2.5, "with it off, in the one who did it (%.1f)", flat(ana, ben))
++		end
++		stands(ben, "Ben")
++
++		if on then
++			-- Two in the same moment onto a place somebody stands on.
++			put(ana, V3(-15, 0, 0))
++			fall(ben)
++			fall(cat)
++			local pad = high + V3(-15, 3, 0)
++			back(ben, pad)
++			back(cat, pad)
++			S.wait(1.5)
++			S.expect(
++				math.min(flat(ana, ben), flat(ana, cat), flat(ben, cat)) >= 3,
++				"three on one pad: %.1f, %.1f, %.1f",
++				flat(ana, ben),
++				flat(ana, cat),
++				flat(ben, cat)
++			)
++			stands(ben, "Ben")
++			stands(cat, "Cat")
++			local look = ben.root().CFrame.LookVector
++			local want = (CF.Angles(0, 0.7, 0)).LookVector
++			S.expect(look:Dot(want) > 0.95, "looking the way the place does (%.2f)", look:Dot(want))
++
++			-- At the very edge, with a wall along one side: only the inside is left.
++			local rail = box(V3(30, 10, 1), V3(28, 5, 3))
++			put(cat, V3(20, 0, -20))
++			put(ana, V3(28.5, 0, 0))
++			fall(ben)
++			back(ben, high + V3(28.5, 3, 0))
++			S.wait(1.5)
++			stands(ben, "at the edge, Ben")
++			S.expect(flat(ana, ben) >= 3, "beside her (%.1f)", flat(ana, ben))
++			S.expect(ben.root().Position.Z < high.Z + 2.5, "and on her side of the wall")
++			rail:Destroy()
++
++			-- In a closet there is no room beside anybody: the old place, and not the wall.
++			local cell = {}
++			for i, side in { V3(2.5, 5, 0), V3(-2.5, 5, 0), V3(0, 5, 2.5), V3(0, 5, -2.5) } do
++				cell[i] = box(if i <= 2 then V3(1, 10, 6) else V3(6, 10, 1), side)
++			end
++			put(ana, V3(0, 0, 0))
++			fall(ben)
++			back(ben, high + V3(0, 3, 0))
++			S.wait(1.5)
++			S.expect(flat(ana, ben) < 1.5, "in a closet they share it (%.1f)", flat(ana, ben))
++			for _, side in cell do
++				side:Destroy()
++			end
++
++			-- Three seconds on, a place that was given out and left is free again, and is given as it is.
++			put(ana, V3(10, 0, -10))
++			S.wait(3)
++			fall(ben)
++			back(ben, high + V3(-20, 3, -20))
++			S.wait(1.5)
++			S.expect(
++				(ben.root().Position - (high + V3(-20, 3, -20))).Magnitude < 1.5,
++				"with nobody there it is the place itself"
++			)
++		end
++	end,
++}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenarios/walls_refused.luau two/walls/tree/tests/rig/scenarios/walls_refused.luau
+--- ground2/tests/rig/scenarios/walls_refused.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/walls/tree/tests/rig/scenarios/walls_refused.luau	2026-12-28 06:01:57.853489039 +0000
+@@ -0,0 +1,353 @@
++--[[
++	walls_refused — what the server says to a press that cannot be: through a wall (twice, and then it gives in), from
++	too far off, with a defibrillator and nobody under it, for a hold that a hit or a few steps broke off. And what it
++	must never say no to: a friend behind a car, a railing or up the stairs, one who hangs from a ledge, a thing in a
++	shelf with a solid hull. In a copy of the tree with WallsServer or SayWhy off in GameConfig it asks for the game as it
++	was before.
++]]
++
++return {
++	seconds = 900,
++	config = { maps = "bare", studio = true },
++	run = function(S)
++		local V3, CF, new = S.G.core.T.Vector3.new, S.G.core.T.CFrame.new, S.G.core.I.Instance.new
++		local tags = S.G.game:GetService("CollectionService")
++		local Attributes, rule = S.lib("Net/Attributes"), S.lib("Config/GameConfig").Interaction
++		local survivors, inventory = S.service("SurvivorService"), S.service("InventoryService")
++		local ReachClear = S.lib("Util/ReachClear")
++		local PICKUP = Attributes.Pickup
++
++		local clients = S.round({ map = "Zombieville", mode = "Classic", players = 3 })
++		local ana, ben, cat = clients[1], clients[2], clients[3]
++		S.ready(clients)
++		S.attr("FL_DebugTest", "Calm:on")
++		S.wait(1)
++
++		local W = S.world()
++		local at = ana.root().Position + V3(60, 0, 60)
++		local ground = at.Y - 3
++		cat.place(at + V3(-80, 0, 0))
++		local function box(name: string, size, offset, solid: boolean?)
++			local part = new("Part")
++			part.Name = name
++			part.Size = size
++			part.Anchored = true
++			part.CanCollide = solid ~= false
++			part.Position = V3(at.X, ground, at.Z) + offset
++			part.Parent = W
++			return part
++		end
++		local built = {}
++		local function clear()
++			for _, each in built do
++				each:Destroy()
++			end
++			table.clear(built)
++		end
++		local function build(...)
++			local part = box(...)
++			table.insert(built, part)
++			return part
++		end
++		local function thing(slot: string, itemId: string, offset)
++			local part = box(itemId, V3(1, 0.6, 1), offset, false)
++			part:SetAttribute(PICKUP.Slot, slot)
++			part:SetAttribute(PICKUP.ItemId, itemId)
++			table.insert(built, part)
++			return part
++		end
++		local said = {}
++		for _, c in clients do
++			said[c] = {}
++			c.on("Notice", function(payload)
++				table.insert(said[c], payload)
++			end)
++		end
++		local function last(c): string
++			local list = said[c]
++			return if list[#list] then list[#list].text else ""
++		end
++		local function quiet()
++			for _, c in clients do
++				table.clear(said[c])
++				inventory:clearAll(c.player)
++			end
++			S.wait(0.1)
++		end
++		local function stand(c, offset)
++			c.place(V3(at.X, ground + 3, at.Z) + offset)
++			S.wait(0.6)
++		end
++		local WALL = "THERE IS A WALL IN BETWEEN"
++		local walls, words = rule.WallsServer, rule.SayWhy
++		S.log("walls %s, words %s", if walls then "on" else "off", if words then "on" else "off")
++
++		-- ── a medkit in the next room ──
++		stand(ana, V3(0, 0, 0))
++		stand(ben, V3(30, 0, 0))
++		quiet()
++		build("Wall", V3(1, 12, 30), V3(4, 6, 0))
++		local kit = thing("Health", "Medkit", V3(6, 0.5, 0))
++		local function has(c, slot: string)
++			return inventory:getItem(c.player, slot)
++		end
++		ana.fire("BeginInteract", kit)
++		S.wait(0.7)
++		if walls then
++			S.expect(has(ana, "Health") == nil, "it is not taken through the wall")
++			S.expect(last(ana) == WALL and said[ana][1].no == true, "and that is said ('%s')", last(ana))
++			ana.fire("BeginInteract", kit)
++			S.wait(0.7)
++			S.expect(has(ana, "Health") == nil and #said[ana] == 2, "nor the second time (%d said)", #said[ana])
++			ana.fire("BeginInteract", kit)
++			S.wait(0.5)
++			S.expect(has(ana, "Health") == "Medkit", "the third press takes it")
++			S.expect(#said[ana] == 2, "with nothing said")
++		else
++			S.expect(has(ana, "Health") == "Medkit", "taken at once with the switch off")
++		end
++
++		if walls then
++			-- Slow presses do not add up, and another thing begins at none.
++			quiet()
++			kit = thing("Health", "Medkit", V3(6, 0.5, 0))
++			local pills = thing("Pills", "PainPills", V3(6, 0.5, 2))
++			for _ = 1, 3 do
++				ana.fire("BeginInteract", kit)
++				S.wait(rule.WallPatience + 0.5)
++			end
++			S.expect(has(ana, "Health") == nil, "three presses with long waits between are three first ones")
++			ana.fire("BeginInteract", kit)
++			S.wait(0.3)
++			ana.fire("BeginInteract", pills)
++			S.wait(0.3)
++			ana.fire("BeginInteract", kit)
++			S.wait(0.3)
++			ana.fire("BeginInteract", pills)
++			S.wait(0.3)
++			S.expect(has(ana, "Health") == nil and has(ana, "Pills") == nil, "two things by turns are not one thing")
++
++			-- A game that asks fifty times a second hears it twice a second, and no more.
++			quiet()
++			clear()
++			build("Wall", V3(1, 12, 30), V3(4, 6, 0))
++			local many = {}
++			for i = 1, 6 do
++				many[i] = thing("Health", "Medkit", V3(6, 0.5, i - 3))
++			end
++			local since = S.now()
++			for i = 1, 100 do
++				ana.fire("BeginInteract", many[i % 6 + 1])
++				S.wait(0.02)
++			end
++			local seconds = S.now() - since
++			S.expect(
++				#said[ana] >= 1 and #said[ana] <= seconds * 2 + 1,
++				"%d answers to a hundred requests in %.1f seconds",
++				#said[ana],
++				seconds
++			)
++		end
++
++		-- ── what is no wall ──
++		local function takes(what: string, slot: string, item)
++			ana.fire("BeginInteract", item)
++			S.wait(0.4)
++			S.expect(has(ana, slot) ~= nil, "%s is taken at the first press ('%s')", what, last(ana))
++			quiet()
++			clear()
++		end
++		quiet()
++		clear()
++		build("Table", V3(4, 3, 4), V3(4, 1.5, 0))
++		takes("what lies on a table", "Health", thing("Health", "Medkit", V3(4, 3.3, 0)))
++		build("Hull", V3(3, 7, 4), V3(4, 3.5, 0))
++		takes("what is in a shelf with a solid hull", "Health", thing("Health", "Medkit", V3(4, 2, 0)))
++		build("Edge", V3(1, 1.5, 6), V3(4, 0.75, 0))
++		takes("what lies behind a curb", "Health", thing("Health", "Medkit", V3(6, 0.3, 0)))
++		build("Low", V3(12, 1, 12), V3(4, 6.2, 0))
++		takes("what lies under a low ceiling", "Health", thing("Health", "Medkit", V3(5, 0.3, 0)))
++		local unseen = build("Barrier", V3(1, 12, 30), V3(3, 6, 0))
++		unseen.Transparency = 1
++		takes("what is behind something nobody can see", "Health", thing("Health", "Medkit", V3(5, 0.3, 0)))
++		takes("what has sunk into the ground", "Health", thing("Health", "Medkit", V3(4, -0.1, 0)))
++
++		-- ── people ──
++		local function lies(offset)
++			-- A new life each time: the third fall in one is the last.
++			survivors:spawnSurvivor(ben.player)
++			S.wait(1)
++			stand(ben, offset)
++			survivors:incapacitate(ben.player, { kind = "Test" })
++			S.wait(0.8)
++		end
++		local function revives(what: string, yes: boolean)
++			table.clear(said[ana])
++			ana.count.InteractPromptChanged = 0
++			ana.fire("BeginInteract", ben.body())
++			S.wait(0.4)
++			local prompt = ana.last.InteractPromptChanged and ana.last.InteractPromptChanged[1]
++			local began = ana.count.InteractPromptChanged > 0 and prompt ~= nil and prompt.visible == true
++			S.expect(began == yes, "%s: a revive %s ('%s')", what, if yes then "begins" else "does not begin", last(ana))
++			ana.fire("CancelInteract")
++			S.wait(0.3)
++		end
++		lies(V3(7, 0, 0))
++		revives("in the open", true)
++		build("Car", V3(4, 5, 12), V3(3.6, 2.5, 0))
++		revives("behind a car", true)
++		clear()
++		build("Railing", V3(0.4, 4, 20), V3(3.5, 2, 0))
++		revives("behind a railing", true)
++		clear()
++		build("Wall", V3(1, 14, 30), V3(3.5, 7, 0))
++		revives("behind a wall", not walls)
++		if walls then
++			S.expect(last(ana) == WALL, "and it is said ('%s')", last(ana))
++			ana.fire("BeginInteract", ben.body())
++			S.wait(0.3)
++			ana.fire("BeginInteract", ben.body())
++			S.wait(0.3)
++			local prompt = ana.last.InteractPromptChanged and ana.last.InteractPromptChanged[1]
++			S.expect(prompt and prompt.visible == true, "the third press gets even there")
++			ana.fire("CancelInteract")
++			S.wait(0.2)
++		end
++		clear()
++
++		-- Up a flight of stairs, eight steps of one stud each.
++		for step = 1, 8 do
++			build("Step" .. step, V3(1.2, step, 8), V3(1.5 + step * 1.2, step / 2, 0))
++		end
++		survivors:revive(ben.player, nil)
++		S.wait(0.3)
++		lies(V3(10, 8.2, 0))
++		revives("up the stairs", true)
++		clear()
++		survivors:revive(ben.player, nil)
++		S.wait(0.5)
++
++		-- Hanging from a ledge: nobody asks about the ledge.
++		stand(ben, V3(6, 0, 0))
++		survivors:ledgeHang(ben.player)
++		S.wait(0.4)
++		build("Ledge", V3(1, 14, 30), V3(3, 7, 0))
++		revives("over a ledge", true)
++		clear()
++		survivors:revive(ben.player, nil)
++		S.wait(0.5)
++
++		-- ── words ──
++		quiet()
++		ana.fire("BeginInteract", thing("Health", "Medkit", V3(11.5, 0.5, 0)))
++		S.wait(0.3)
++		S.expect(last(ana) == (if words then "STEP UP TO IT" else ""), "a step too far off ('%s')", last(ana))
++		S.expect(has(ana, "Health") == nil, "and not taken")
++		quiet()
++		clear()
++		ana.fire("BeginInteract", thing("Health", "Medkit", V3(40, 0.5, 0)))
++		S.wait(0.3)
++		S.expect(last(ana) == "", "from across the street there is no answer at all ('%s')", last(ana))
++		clear()
++
++		inventory:giveItem(ana.player, "Health", "Defibrillator")
++		S.wait(0.6)
++		ana.fire("UseItem", "Health")
++		S.wait(0.3)
++		S.expect(
++			last(ana) == (if words then "STAND OVER A FALLEN FRIEND AND HOLD USE" else ""),
++			"a defibrillator by itself ('%s')",
++			last(ana)
++		)
++		S.expect(has(ana, "Health") == "Defibrillator", "and it is kept")
++
++		-- What is held cannot be put down: the thing on the floor stays there.
++		quiet()
++		S.wait(0.6)
++		inventory:giveItem(ana.player, "Health", "Medkit")
++		local drop = inventory.dropWeapon
++		inventory.dropWeapon = function()
++			return nil
++		end
++		local pads = thing("Health", "Defibrillator", V3(4, 0.5, 0))
++		ana.fire("BeginInteract", pads)
++		S.wait(0.3)
++		inventory.dropWeapon = drop
++		S.expect(
++			last(ana) == (if words then "NO ROOM TO PUT DOWN WHAT YOU HOLD" else "") and pads.Parent ~= nil,
++			"nothing to put down ('%s')",
++			last(ana)
++		)
++		quiet()
++		clear()
++
++		-- A hold: too far away, a hit, and let go of.
++		local function ended()
++			local prompt = ana.last.InteractPromptChanged and ana.last.InteractPromptChanged[1]
++			return prompt and prompt.visible == false and (prompt.why or "none") or "running"
++		end
++		lies(V3(6, 0, 0))
++		ana.fire("BeginInteract", ben.body())
++		S.wait(0.5)
++		S.expect(ended() == "running", "a revive runs")
++		ana.fire("CancelInteract")
++		S.wait(0.3)
++		S.expect(ended() == "none", "let go of by hand it says nothing (%s)", ended())
++		ana.fire("BeginInteract", ben.body())
++		S.wait(0.4)
++		ana.place(V3(at.X - 14, ground + 3, at.Z))
++		S.wait(0.4)
++		S.expect(ended() == (if words then "Far" else "none"), "walked away from (%s)", ended())
++		stand(ana, V3(0, 0, 0))
++		ana.fire("BeginInteract", ben.body())
++		S.wait(0.4)
++		survivors:damage(ana.player, 5, { damageType = "Melee" })
++		S.wait(0.3)
++		S.expect(ended() == "running", "a claw does not end a revive (%s)", ended())
++		local infected = S.service("InfectedService")
++		local tank = infected:spawn("Tank", V3(at.X - 60, ground + 3, at.Z))
++		S.expect(tank ~= nil, "a boss to be hit by")
++		survivors:damage(ana.player, 5, { damageType = "Melee", attackerModel = tank })
++		S.wait(0.3)
++		S.expect(ended() == (if words then "Hit" else "none"), "a boss's hit does (%s)", ended())
++		infected:despawnAll()
++
++		-- A crate in the next room, and a boss's book.
++		stand(ana, V3(0, 0, 0))
++		survivors:spawnSurvivor(ana.player)
++		S.wait(1)
++		stand(ana, V3(0, 0, 0))
++		clear()
++		build("Wall", V3(1, 12, 30), V3(4, 6, 0))
++		local folder, crate = new("Folder"), new("Model")
++		folder.Name, crate.Name = "Ammo Crate", "Ammo Crate 1"
++		local body = build("Body", V3(3, 2, 2), V3(7, 1, 0))
++		body.Parent = crate
++		crate.PrimaryPart = body
++		crate.Parent = folder
++		folder.Parent = S.service("MapService"):getCurrentRoot()
++		S.service("AmmoCrateService"):rebuild()
++		local function holds(): boolean
++			ana.last.InteractPromptChanged = nil
++			ana.fire("BeginInteract", crate)
++			S.wait(0.7)
++			local prompt = ana.last.InteractPromptChanged and ana.last.InteractPromptChanged[1]
++			return prompt ~= nil and prompt.visible == true
++		end
++		if walls then
++			S.expect(not holds() and last(ana) == WALL, "no crate through the wall ('%s')", last(ana))
++			S.expect(not holds(), "nor the second time")
++		end
++		S.expect(holds(), "and then there is")
++		ana.fire("CancelInteract")
++		folder:Destroy()
++		quiet()
++
++		-- The rule asked by itself: from the other room, and with a thing that leans in the wall.
++		local wall = build("Wall", V3(1, 12, 30), V3(4, 6, 20))
++		local lean = build("Crate", V3(3, 3, 3), V3(5.6, 1.5, 20), false)
++		local from = V3(at.X, ground + 3, at.Z + 20)
++		S.expect(ReachClear.wallTo(from, from + V3(0, 1.5, 0), lean, true) == wall, "a crate that leans in the wall is behind it")
++		S.expect(tags ~= nil and CF ~= nil, "the engine is there")
++	end,
++}

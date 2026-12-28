@@ -177,7 +177,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +return KilledBy
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/LessonController.lua two/killer/tree/src/client/UI/LessonController.lua
 --- ground2/src/client/UI/LessonController.lua	2026-12-28 05:43:49.096135102 +0000
-+++ two/killer/tree/src/client/UI/LessonController.lua	2026-12-28 05:57:38.378979072 +0000
++++ two/killer/tree/src/client/UI/LessonController.lua	2026-12-28 06:03:06.334998566 +0000
 @@ -28,6 +28,11 @@
  	panel, a wave's card, a boss's card, the message wheel or a film puts it away, and what
  	is left of its time comes after.
@@ -207,57 +207,16 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  local TouchLayout = require(script.Parent.TouchLayout)
  local UiMotion = require(script.Parent.UiMotion)
  local UiSound = require(script.Parent.UiSound)
-@@ -194,9 +202,7 @@
- 
- -- On their feet, and with a survivor's own two hands: not a turret's, not a walrus's.
- local function able(): boolean
--	return isUpright(attr(PA.State, ""))
--		and attr(PA.ManningTurret, false) ~= true
--		and attr(PA.IsWalrus, false) ~= true
-+	return isUpright(attr(PA.State, "")) and attr(PA.ManningTurret, false) ~= true and attr(PA.IsWalrus, false) ~= true
- end
- 
- local function mate(test: (Player) -> boolean): Player?
-@@ -373,10 +379,7 @@
- 		wait = 1.5,
- 		lingers = LessonConfig.Hold,
- 		now = function()
--			return able()
--				and deeds.ran >= 150
--				and near.awake <= NEAR
--				and ask("SlideController", "canSlide") == true
-+			return able() and deeds.ran >= 150 and near.awake <= NEAR and ask("SlideController", "canSlide") == true
- 		end,
- 		did = function()
- 			return player:GetAttribute((PA :: any)["IsSliding"] or "FL_IsSliding") == true
-@@ -551,11 +554,7 @@
- 		lingers = 2,
- 		now = function()
- 			local item = attr(LA.ThrowableId, "")
--			return able()
--				and item ~= ""
--				and item ~= Enums.Throwable.Wally
--				and near.crowd >= 7
--				and near.awake > 12,
-+			return able() and item ~= "" and item ~= Enums.Throwable.Wally and near.crowd >= 7 and near.awake > 12,
- 				CalloutConfig.itemName(item)
- 		end,
- 		did = function()
-@@ -699,12 +698,7 @@
- 	end
- 	local progress = Registry.find("ProgressionController")
- 	return RunService:IsStudio()
--		or (
--			progress ~= nil
--			and progress:isReady()
--			and not progress:isDegraded()
--			and progress:getLifetime().rounds == 0
--		)
-+		or (progress ~= nil and progress:isReady() and not progress:isDegraded() and progress:getLifetime().rounds == 0)
- end
- 
- -- ── the card ────────────────────────────────────────────────────────────────
-@@ -815,7 +809,7 @@
+@@ -715,6 +723,8 @@
+ local PHONE = table.freeze({ say = 24, why = 18, cap = 46, word = 18 })
+ local PAD = 12
+ local GAP = 12
++-- A tip while you wait: its type, at most and at least, and the space over and under it.
++local TIP = table.freeze({ most = 18, least = 16, pad = 9 })
+ -- A picture of a strip: its tile, the drawing in it, the arrow between two, the space over its word.
+ local STRIP = table.freeze({ tile = 58, picture = 40, arrow = 22, over = 5 })
+ -- How see-through the card is, how long it takes to come and go, and how far it comes from.
+@@ -815,7 +825,7 @@
  		left = math.max(math.min((screen.width - wide) / 2, right - wide), left)
  		top = TouchLayout.loadout(screen, 3, 0, 0).top + LAYOUT.ElementGap
  		-- With a thumb to keep off, YOU ARE DOWN is in the prompt's place, and taller than a prompt.
@@ -266,29 +225,67 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  			top += 46
  		end
  	end
-@@ -889,8 +883,7 @@
- 	-- What the row says for this way of playing comes first: a controller has no button for a slot.
- 	local action = way.action or state.press or lesson.action
- 	local other = way.instead or lesson.instead
--	return KeyCap.of(action, mode, way.picture or lesson.picture)
--		or (if other then KeyCap.of(other, mode) else nil)
-+	return KeyCap.of(action, mode, way.picture or lesson.picture) or (if other then KeyCap.of(other, mode) else nil)
+@@ -879,6 +889,49 @@
+ 	ui.wide, ui.tall = x + PAD, PAD * 2 + tile + STRIP.over + size.word + 4
  end
  
- --[[ The card for the lesson it has, on this screen and with this way of playing: its words,
-@@ -904,6 +897,11 @@
- 	local mode = scheme()
- 	local size = if screen.short then PHONE else FULL
- 	local way = (lesson.on and lesson.on[mode]) or {}
-+	if lesson.tip then
-+		-- They may have put the controller down since.
-+		lesson.why = TipLine.read(lesson.tip, mode) or lesson.why
++--[[ A tip for somebody who is dead: one sentence and no key, for there is nothing to press. On a phone
++     its place is what is left between the level bar and the health bars, beside the card that says
++     whom they watch, so there it is set as small as it has to be to stand in two rows. ]]
++local function dressTip(lesson: any)
++	local screen = TouchLayout.now()
++	local left, right = across(screen)
++	local box = if screen.short then ask("SpectateController", "getCardBox") else nil
++	if box then
++		right = math.min(right, box.left - LAYOUT.ElementGap * 2)
 +	end
-+	ui.say.TextColor3 = if lesson.tip then COLOR.AccentBright else COLOR.TextPrimary
- 	local left, right = across(screen)
- 	local room = right - left
- 
-@@ -970,17 +968,52 @@
++	local widest = right - left - PAD * 2
++
++	table.clear(parts)
++	ui.strip.Visible, ui.say.Visible, ui.why.Visible = false, false, true
++	if ui.cap then
++		ui.cap.frame.Visible = false
++	end
++	ui.edge.Color = COLOR.Border
++
++	-- They may have put the controller down since.
++	lesson.why = TipLine.read(lesson.tip, scheme()) or lesson.why
++	local plain = TipConfig.Label .. "  " .. lesson.why
++	local size, rows = TIP.most, 1
++	while true do
++		rows = TouchLayout.textRows(plain, size, FONT.Body, widest)
++		if rows <= 2 or size <= TIP.least then
++			break
++		end
++		size -= 1
++	end
++	-- A line drawn at three quarters can come out a hair wider than it measured, and break once more.
++	local words = if rows > 1
++		then widest
++		else math.min(math.ceil(TouchLayout.textWidth(plain, size, FONT.Body) * 1.04) + 2, widest)
++	local tall = rows * (size + 3)
++	ui.wide, ui.tall = words + PAD * 2, tall + TIP.pad * 2
++	ui.why.Text, ui.why.TextSize = TipLine.Word .. "  " .. lesson.why, size
++	ui.why.Position, ui.why.Size = UDim2.fromOffset(PAD, TIP.pad), UDim2.fromOffset(words, tall)
++	card.Size = UDim2.fromOffset(ui.wide, ui.tall)
++	place()
++	paint(state.shown)
++end
++
+ -- What is on the key: a warning's mark, the pad's picture, the verb's key, or words of the lesson's own.
+ local function signOf(lesson: any, way: any, mode: string): KeyCap.Sign?
+ 	if lesson.threat then
+@@ -899,6 +952,9 @@
+ 	local lesson = state.now
+ 	if not lesson then
+ 		return
++	elseif lesson.tip then
++		dressTip(lesson)
++		return
+ 	end
+ 	local screen = TouchLayout.now()
+ 	local mode = scheme()
+@@ -970,6 +1026,45 @@
  	paint(state.shown)
  end
  
@@ -304,10 +301,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	enough = false,
 +}
 +
-+-- One of them as this card has it: TIP, and the sentence under it.
++-- One of them as this card has it.
 +local function lessonOf(tip: TipConfig.Tip): any
 +	local said = TipLine.read(tip, scheme())
-+	return if said then { id = tip.id, rank = 0, tip = tip, say = TipConfig.Label, why = said } else nil
++	return if said then { id = tip.id, rank = 0, tip = tip, why = said } else nil
 +end
 +
 +--[[ Whether the card, where place has just put it, is clear of everything a dead player has on a phone:
@@ -334,19 +331,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  -- ── one tip, from its coming to its going ───────────────────────────────────
  
  -- On the pad, the button it is about, until it is pressed or the tip is gone.
- local function glow(on: boolean)
- 	local lesson = state.now
- 	local way = if lesson and lesson.on then lesson.on.Touch else nil
--	local action = if on
--			and lesson
--			and scheme() == "Touch"
--		then (way and way.action) or lesson.action
--		else nil
-+	local action = if on and lesson and scheme() == "Touch" then (way and way.action) or lesson.action else nil
- 	ask("TouchController", "point", action)
- end
- 
-@@ -988,6 +1021,13 @@
+@@ -988,6 +1083,13 @@
  	state.now, state.who, state.press = lesson, who, press
  	state.clock, state.lapsed, state.done, state.leaving, state.shown = 0, 0, false, false, 0
  	state.left = if lesson.read and not lesson.strip then LessonConfig.HoldRead else LessonConfig.Hold
@@ -360,7 +345,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	tried[lesson.id] = (tried[lesson.id] or 0) + 1
  	shownAt[lesson.id] = os.clock()
  	ui.pop:settle()
-@@ -1004,6 +1044,10 @@
+@@ -1004,6 +1106,10 @@
  	if not lesson or state.leaving or state.done then
  		return
  	end
@@ -371,7 +356,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	glow(false)
  	if done then
  		mark(lesson.id)
-@@ -1050,6 +1094,63 @@
+@@ -1050,6 +1156,67 @@
  		and not infected
  end
  
@@ -411,7 +396,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	end
 +
 +	local tips = waiting.tips
-+		or TipConfig.waiting(Random.new(), ask("OverlayController", "getKiller"), Workspace:GetAttribute(GA.Mode) or "")
++		or TipConfig.waiting(
++			Random.new(),
++			ask("OverlayController", "getKiller"),
++			Workspace:GetAttribute(GA.Mode) or ""
++		)
 +	waiting.tips = tips
 +	for _ = 1, #tips do
 +		waiting.index += 1
@@ -435,7 +424,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  -- What the player has done since the last look, whether or not anything is being taught.
  local function watch(root: BasePart?)
  	local at = root and root.Position
-@@ -1078,7 +1179,9 @@
+@@ -1078,7 +1245,9 @@
  	readRecord()
  	state.hidden = isCovered()
  	if not root or not isPlaying() then
@@ -446,7 +435,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  		table.clear(since)
  		return
  	end
-@@ -1265,7 +1368,11 @@
+@@ -1265,7 +1434,11 @@
  		touch = nil
  		local still = (input.Position - from).Magnitude <= TAP_SLACK and os.clock() - at <= TAP_TIME
  		if still and lesson and lesson == state.now and not state.done then
@@ -1694,6 +1683,22 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +results()
 +run(6)
 +look("classic again", "new", "NEW BEST   WAVE 9")
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/killer_dbg.luau two/killer/tree/tests/rig/scenes/killer_dbg.luau
+--- ground2/tests/rig/scenes/killer_dbg.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/killer/tree/tests/rig/scenes/killer_dbg.luau	2026-12-28 06:02:30.550996439 +0000
+@@ -0,0 +1,12 @@
++menu(); round({wave=6,mates=3})
++me:SetAttribute(PA.Deaths,1) me:SetAttribute(PA.State,"Dead") me.Character:FindFirstChildOfClass("Humanoid").Health=0
++run(5)
++local TL=require(moduleAt("client/UI/TouchLayout"))
++local s=TL.now()
++print("W",s.width,s.height,"floor",TL.columnFloor(),"orders",Registry.find("OrdersController"):getBottom(),"loadout",TL.loadout(s,3,0,s.height).width)
++local b=Registry.find("SpectateController"):getCardBox()
++print("box",b and b.left, b and b.right, b and b.bottom, "target",Registry.find("SpectateController"):hasTarget(), "ov", Registry.find("OverlayController"):getCardBox())
++local c=playerGui.FL_ClueTracker; print("clues",c and c.Enabled)
++SHOT("dbg")
++local card = playerGui.FL_Lesson:FindFirstChild("Tip", true)
++print("Wtip", playerGui.FL_Lesson.Enabled, absolute(card))
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/killer_death.luau two/killer/tree/tests/rig/scenes/killer_death.luau
 --- ground2/tests/rig/scenes/killer_death.luau	1970-01-01 00:00:00.000000000 +0000
 +++ two/killer/tree/tests/rig/scenes/killer_death.luau	2026-12-28 06:00:34.510989542 +0000

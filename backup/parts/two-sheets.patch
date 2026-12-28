@@ -1,7 +1,506 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Season/SheetBoard.lua two/sheets/tree/src/client/UI/Season/SheetBoard.lua
+--- ground2/src/client/UI/Season/SheetBoard.lua	1970-01-01 00:00:00.000000000 +0000
++++ two/sheets/tree/src/client/UI/Season/SheetBoard.lua	2026-12-28 06:03:12.145457203 +0000
+@@ -0,0 +1,495 @@
++--!nonstrict
++--[[
++	SheetBoard: the mission sheet of one map on its clipboard (UI/Season/Sheets).
++
++		local board = SheetBoard.new(parent, "Clinton", 2)
++		board:layout(x, y, wide, tall, "tall")    -- or "flat"
++		board:draw({ Out = true }, options)
++		board:stamp("Clean")                      -- a new one comes down on the paper
++
++	── WHAT LIES ON IT ─────────────────────────────────────────────────────────
++	The map's own picture and name (MapDossier, so nothing here is typed), how many of the eight there are, and a place for
++	every stamp: Campaign's five and Classic's three, each under its mode, each with what one has to do under it. A bit of
++	masking tape says what a stamp pays. With all eight the sheet is closed: MISSION FILE CLOSED across its head.
++
++	`tall` is a sheet held upright, three places in a row: beside others on a wide screen, or alone on a narrow one. `flat` is
++	one held sideways, for a phone: the head on the left, four places in a row beside it.
++
++	The board and its paper stay for as long as the page does. What is written on them is written anew whenever its size or
++	what is on it changes, which is a few times in an evening.
++]]
++
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local TextService = game:GetService("TextService")
++local TweenService = game:GetService("TweenService")
++local Workspace = game:GetService("Workspace")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local AudioConfig = require(Shared.Config.AudioConfig)
++local ProgressionConfig = require(Shared.Config.ProgressionConfig)
++local SeasonConfig = require(Shared.Config.SeasonConfig)
++local SheetConfig = require(Shared.Config.SheetConfig)
++local UITheme = require(Shared.Config.UITheme)
++
++local ImageCheck = require(script.Parent.Parent.ImageCheck)
++local MapDossier = require(script.Parent.Parent.MapDossier)
++local Paper = require(script.Parent.Parent.Gunsmith.Paper)
++local PicturePatches = require(script.Parent.Parent.PicturePatches)
++local SheetStamp = require(script.Parent.SheetStamp)
++local ShopTag = require(script.Parent.Parent.ShopTag)
++local UiMotion = require(script.Parent.Parent.UiMotion)
++local UiSound = require(script.Parent.Parent.UiSound)
++local Widgets = require(script.Parent.Parent.Widgets)
++
++local FONT = UITheme.Font
++local SMITH = UITheme.Gunsmith
++local SIGN = ProgressionConfig.CurrencySymbol
++local WHITE = Color3.new(1, 1, 1)
++
++local SheetBoard = {}
++SheetBoard.__index = SheetBoard
++
++--[[ Each of the four lies a little differently on the wall, and so does its picture. ]]
++local TILT = { -0.5, 0.4, -0.3, 0.6 }
++local PHOTO_TILT = { -1.6, 1.2, 1.7, -1.1 }
++
++-- The wood that shows round the paper, and how far the clip reaches over it.
++local EDGE = 9
++local HEAD = 17
++local PAD = 12
++
++local HEADING = 20
++local HEADING_SIZE = 14
++-- A stamp is at least so large, and what stands under it at least so much under it.
++local RING_LEAST = 52
++local RING_MOST = 124
++local UNDER = 5
++
++local STAMP_FROM = 2.1
++local STAMP_INFO = TweenInfo.new(0.13, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
++
++-- The words over the places, from the modes' own names, in the order of the sheet.
++local function rowsOf(form: string): { { any } }
++	local campaign, classic = {}, {}
++	for _, stamp in SheetConfig.Stamps do
++		table.insert(if stamp.mode == "Classic" then classic else campaign, stamp)
++	end
++	if form == "flat" then
++		-- 4, and the fifth beside Classic's three.
++		return {
++			{ campaign[1], campaign[2], campaign[3], campaign[4] },
++			{ campaign[5], classic[1], classic[2], classic[3] },
++		}
++	end
++	return {
++		{ campaign[1], campaign[2], campaign[3] },
++		{ campaign[4], campaign[5], "pays" },
++		{ classic[1], classic[2], classic[3] },
++	}
++end
++
++local function tallOf(text: string, size: number, font: Enum.Font, width: number): number
++	local ok, bounds = pcall(function()
++		return TextService:GetTextSize(text, size, font, Vector2.new(width, 1000))
++	end)
++	return if ok and typeof(bounds) == "Vector2" then bounds.Y else size * 1.2 * math.ceil(#text * size * 0.5 / width)
++end
++
++local function multiply(a: Color3, b: Color3): Color3
++	return Color3.new(a.R * b.R, a.G * b.G, a.B * b.B)
++end
++
++function SheetBoard.new(parent: GuiObject, map: string, number: number)
++	local tilt = TILT[(number - 1) % #TILT + 1]
++	local holder = Widgets.frame(parent, map, SMITH.Wood, 1)
++	Widgets.round(Paper.shadow(holder, tilt, 9), 10)
++
++	local board = Widgets.frame(holder, "Board", SMITH.Wood, 0)
++	board.Size = UDim2.fromScale(1, 1)
++	board.Rotation = tilt
++	Widgets.edge(board, 10, SMITH.WoodEdge, 2)
++	local grain = Instance.new("UIGradient")
++	grain.Rotation = 8
++	grain.Color = ColorSequence.new({
++		ColorSequenceKeypoint.new(0, WHITE),
++		ColorSequenceKeypoint.new(0.3, Color3.fromRGB(214, 204, 196)),
++		ColorSequenceKeypoint.new(0.55, Color3.fromRGB(250, 246, 240)),
++		ColorSequenceKeypoint.new(1, Color3.fromRGB(176, 166, 158)),
++	})
++	grain.Parent = board
++
++	-- Last night's sheet is still under this one.
++	local under = Widgets.frame(board, "Under", SMITH.PaperFar, 0)
++	under.Rotation = if number % 2 == 0 then -0.9 else 0.8
++	local paper = Widgets.frame(board, "Paper", SMITH.Paper, 0)
++	paper.ZIndex = 2
++	Paper.aged(paper)
++	local clip = Widgets.frame(board, "Clip", SMITH.Clip, 0)
++	clip.AnchorPoint = Vector2.new(0.5, 0)
++	clip.Position = UDim2.new(0.5, 0, 0, -7)
++	clip.ZIndex = 4
++	Widgets.edge(clip, 5, SMITH.ClipDark, 1.5)
++	local steel = Instance.new("UIGradient")
++	steel.Rotation = 90
++	steel.Color = ColorSequence.new(WHITE, Color3.fromRGB(150, 152, 156))
++	steel.Parent = clip
++	local spring = Widgets.frame(clip, "Spring", SMITH.ClipDark, 0)
++	spring.AnchorPoint = Vector2.new(0.5, 0.5)
++	spring.Position = UDim2.fromScale(0.5, 0.5)
++	spring.Size = UDim2.new(1, -20, 0, 4)
++	Widgets.round(spring)
++
++	return setmetatable({
++		map = map,
++		number = number,
++		holder = holder,
++		board = board,
++		under = under,
++		paper = paper,
++		clip = clip,
++		-- What is written on the paper, and which of it are the prints.
++		written = nil :: Frame?,
++		prints = {} :: { [string]: { frame: Frame, scale: UIScale } },
++		wide = 0,
++		tall = 0,
++		form = "tall",
++		-- What it was last written for.
++		key = "",
++		picture = "",
++	}, SheetBoard)
++end
++
++function SheetBoard.show(self, shown: boolean)
++	self.holder.Visible = shown
++end
++
++function SheetBoard.layout(self, x: number, y: number, wide: number, tall: number, form: string)
++	-- Rounded, so that a panel that is still growing into its size has everything written once.
++	wide, tall = math.floor(wide + 0.5), math.floor(tall + 0.5)
++	self.wide, self.tall, self.form = wide, tall, form
++	self.holder.Position = UDim2.fromOffset(math.floor(x), math.floor(y))
++	self.holder.Size = UDim2.fromOffset(wide, tall)
++	self.paper.Position = UDim2.fromOffset(EDGE, HEAD)
++	self.paper.Size = UDim2.new(1, -EDGE * 2, 1, -HEAD - EDGE)
++	self.under.Position = self.paper.Position
++	self.under.Size = self.paper.Size
++	self.clip.Size = UDim2.fromOffset(math.clamp(math.floor(wide * 0.36), 96, 170), 26)
++end
++
++-- The paper's own color at `y` of it: it is darker toward its foot, and what is laid over ink has to match it.
++local function paperAt(self, y: number): Color3
++	local share = math.clamp(y / math.max(self.tall - HEAD - EDGE, 1), 0, 1)
++	return multiply(SMITH.Paper, WHITE:Lerp(SMITH.PaperFoot, share))
++end
++
++-- ── the head ────────────────────────────────────────────────────────────────
++
++local function photo(self, parent: Frame, x: number, y: number, wide: number, tall: number)
++	local lines = MapDossier.map(self.map)
++	local print = Widgets.frame(parent, "Photo", Color3.fromRGB(240, 235, 222), 0)
++	print.AnchorPoint = Vector2.new(0.5, 0.5)
++	print.Position = UDim2.fromOffset(x + wide / 2, y + tall / 2)
++	print.Size = UDim2.fromOffset(wide, tall)
++	print.Rotation = PHOTO_TILT[(self.number - 1) % #PHOTO_TILT + 1]
++	Widgets.stroke(print, SMITH.Shadow, 1).Transparency = 0.6
++	local ground = Widgets.frame(print, "Ground", Color3.fromRGB(38, 34, 28), 0)
++	ground.Position = UDim2.fromOffset(5, 5)
++	ground.Size = UDim2.new(1, -10, 1, -10)
++	local none = Paper.centred(ground, "None", FONT.Stencil, 14, SMITH.PencilOld)
++	none.Size = UDim2.fromScale(1, 1)
++	none.Text = "NO PHOTOGRAPH ON FILE"
++	none.TextWrapped = true
++	local image = if lines then lines.image else nil
++	if image then
++		ImageCheck.verify(image, string.format("the %s mission sheet", if lines then lines.name else self.map))
++		local picture = Instance.new("ImageLabel")
++		picture.Name = "Picture"
++		picture.BackgroundTransparency = 1
++		picture.BorderSizePixel = 0
++		picture.Size = UDim2.fromScale(1, 1)
++		picture.ScaleType = Enum.ScaleType.Crop
++		picture.ImageColor3 = Color3.fromRGB(236, 226, 208)
++		picture.Image = image
++		picture.ZIndex = 2
++		picture.Parent = ground
++		PicturePatches.attach(picture, ground.BackgroundColor3)
++	end
++	-- Two bits of tape hold it.
++	for side = 0, 1 do
++		local tape = Widgets.frame(print, "Tape", SMITH.Tape, 0.12)
++		tape.AnchorPoint = Vector2.new(0.5, 0.5)
++		tape.Position = UDim2.new(side, if side == 0 then 6 else -6, 0, 3)
++		tape.Size = UDim2.fromOffset(46, 15)
++		tape.Rotation = if side == 0 then -38 else 36
++		tape.ZIndex = 3
++	end
++end
++
++--[[ The sheet's name, and how many are there, on two lines or on one. Answers where it ends. ]]
++local function title(self, parent: Frame, x: number, y: number, wide: number, count: number, size: number, apart: boolean)
++	local lines = MapDossier.map(self.map)
++	local total = #SheetConfig.Stamps
++	local name = Widgets.label(parent, "Name", FONT.Stencil, size, SMITH.Ink)
++	name.Text = if lines then lines.name else string.upper(self.map)
++	local tally = Widgets.label(parent, "Count", FONT.Stencil, size - 4, if count > 0 then SMITH.Better else SMITH.Pencil)
++	tally.Text = string.format("%d OF %d", count, total)
++	local tallyWide = ShopTag.width(tally.Text, size - 4, FONT.Stencil) + 4
++	name.Position = UDim2.fromOffset(x, y + 2)
++	name.Size = UDim2.fromOffset(if apart then wide - tallyWide - 8 else wide, size + 4)
++	name.TextSize = SheetStamp.sizeFor(name.Text, FONT.Stencil, name.Size.X.Offset, size, 14)
++	local foot = y + size + 6
++	local small = Widgets.label(parent, "Number", FONT.Body, 13, SMITH.InkSoft)
++	small.Text = string.format("MISSION SHEET %d OF %d", self.number, #SheetConfig.Maps)
++	if apart then
++		tally.TextXAlignment = Enum.TextXAlignment.Right
++		tally.Position = UDim2.fromOffset(x + wide - tallyWide, y + 4)
++		tally.Size = UDim2.fromOffset(tallyWide, size + 2)
++	else
++		tally.Position = UDim2.fromOffset(x, foot)
++		tally.Size = UDim2.fromOffset(wide, size)
++		foot += size - 1
++	end
++	small.Position = UDim2.fromOffset(x, foot)
++	small.Size = UDim2.fromOffset(wide, 16)
++	return foot + 17
++end
++
++local function stampWords(on: boolean): string
++	return if on
++		then string.format("%s %d · %d WATTS", SIGN, SheetConfig.Scrip, SeasonConfig.Watts.Stamp)
++		else string.format("%s %d", SIGN, SheetConfig.Scrip)
++end
++
++--[[ What it pays, on a bit of tape: the watts only while there is a season they light something in. ]]
++local function pays(parent: Frame, x: number, y: number, wide: number, turn: number)
++	local on = SeasonConfig.isOn(Workspace:GetServerTimeNow())
++	local rows = {
++		{ "EACH STAMP", 12, FONT.Body, SMITH.InkSoft },
++		{ stampWords(on), 15, FONT.Stencil, SMITH.Ink },
++		{ "ALL OF THEM", 12, FONT.Body, SMITH.InkSoft },
++		{ string.format("%s %d ON TOP", SIGN, SheetConfig.Full), 15, FONT.Stencil, SMITH.Ink },
++	}
++	local tall = 78
++	local note = Widgets.frame(parent, "Pays", SMITH.Tape, 0)
++	note.AnchorPoint = Vector2.new(0.5, 0.5)
++	note.Position = UDim2.fromOffset(x + wide / 2, y)
++	note.Size = UDim2.fromOffset(wide, tall)
++	note.Rotation = turn
++	Paper.aged(note, SMITH.TapeFoot)
++	Widgets.stroke(note, SMITH.Shadow, 1).Transparency = 0.78
++	local at = 5
++	for index, row in rows do
++		local label = Paper.centred(note, "Line" .. index, row[3], row[2], row[4])
++		label.Text = row[1]
++		label.Position = UDim2.fromOffset(3, at + (if row[3] == FONT.Stencil then 1 else 0))
++		label.Size = UDim2.new(1, -6, 0, row[2] + 3)
++		label.TextSize = SheetStamp.sizeFor(row[1], row[3], wide - 8, row[2], 10)
++		at += row[2] + 3 + (if index == 2 then 3 else 0)
++	end
++end
++
++local function closed(self, parent: Frame, x: number, y: number, wide: number)
++	local ink = SheetStamp.Inks.Campaign
++	local tall = math.floor(math.clamp(wide * 0.2, 34, 62))
++	local mark = Widgets.frame(parent, "Closed", paperAt(self, y), 0.16)
++	mark.AnchorPoint = Vector2.new(0.5, 0.5)
++	mark.Position = UDim2.fromOffset(x, y)
++	mark.Size = UDim2.fromOffset(wide, tall)
++	mark.Rotation = -7
++	mark.ZIndex = 5
++	Widgets.stroke(mark, ink, 4).Transparency = 0.06
++	local line = Widgets.frame(mark, "Line", ink, 1)
++	line.Position = UDim2.fromOffset(5, 5)
++	line.Size = UDim2.new(1, -10, 1, -10)
++	Widgets.stroke(line, ink, 1.5).Transparency = 0.15
++	local word = Paper.centred(mark, "Word", FONT.Stencil, 30, ink)
++	word.Text = "MISSION FILE CLOSED"
++	word.Size = UDim2.new(1, -16, 1, 0)
++	word.Position = UDim2.fromOffset(8, 2)
++	word.TextSize = SheetStamp.sizeFor(word.Text, FONT.Stencil, wide - 26, math.floor(tall * 0.56), 12)
++	return mark
++end
++
++-- ── the places ──────────────────────────────────────────────────────────────
++
++local function heading(parent: Frame, mode: string, x: number, y: number, wide: number)
++	local ink = SheetStamp.Inks[mode]
++	local word = Widgets.label(parent, "Mode", FONT.Heading, HEADING_SIZE, ink)
++	word.Text = string.upper(mode)
++	word.Position = UDim2.fromOffset(x, y)
++	local long = ShopTag.width(word.Text, HEADING_SIZE, FONT.Heading) + 3
++	word.Size = UDim2.fromOffset(long, HEADING - 3)
++	if wide > long + 12 then
++		local rule = Widgets.frame(parent, "Rule", ink, 0.45)
++		rule.Position = UDim2.fromOffset(x + long + 5, y + HEADING / 2 - 1)
++		rule.Size = UDim2.fromOffset(wide - long - 5, 1)
++	end
++end
++
++--[[ How large what has to be done is written, how much of it each row takes, and how large that leaves the stamps: the
++     words as large as they may be while the stamps are still worth looking at. ]]
++local function measure(rows: { { any } }, wide: number, tall: number, most: number): (number, { number }, number)
++	local size, needs, ring = 12, {}, RING_LEAST
++	local want = math.min(math.floor((wide + 8) * 0.86), RING_MOST)
++	for try = most, 12, -1 do
++		local sum = 0
++		for index, row in rows do
++			local need = 0
++			for _, stamp in row do
++				if stamp ~= "pays" then
++					need = math.max(need, tallOf(stamp.how, try, FONT.Body, wide))
++				end
++			end
++			needs[index] = need
++			sum += need
++		end
++		size = try
++		ring = math.floor((tall - sum) / #rows) - UNDER - 6
++		if ring >= want * 0.8 then
++			break
++		end
++	end
++	return size, needs, math.clamp(ring, RING_LEAST, want)
++end
++
++type Options = { dare: string?, hidden: { [string]: boolean }? }
++
++--[[ Writes the sheet: `sheet` is what is stamped on it, `options.dare` the stamp Wally asks for tonight, `options.hidden` the
++     new ones, which are drawn in pencil until `stamp` brings them down. ]]
++function SheetBoard.draw(self, sheet: { [string]: boolean }, options: Options)
++	local hidden = options.hidden or {}
++	local count = 0
++	local parts = { self.wide, self.tall, self.form, tostring(options.dare) }
++	for _, stamp in SheetConfig.Stamps do
++		local there = sheet[stamp.id] == true
++		count += if there and not hidden[stamp.id] then 1 else 0
++		table.insert(parts, if not there then "-" elseif hidden[stamp.id] then "n" else "x")
++	end
++	table.insert(parts, tostring(SeasonConfig.isOn(Workspace:GetServerTimeNow())))
++	local key = table.concat(parts, " ")
++	if self.key == key or self.wide < 120 or self.tall < 120 then
++		return
++	end
++	self.key = key
++	if self.written then
++		self.written:Destroy()
++	end
++	table.clear(self.prints)
++	local written = Widgets.frame(self.paper, "Written", SMITH.Paper, 1)
++	written.Size = UDim2.fromScale(1, 1)
++	self.written = written
++
++	local wide, tall = self.wide - EDGE * 2, self.tall - HEAD - EDGE
++	local flat = self.form == "flat"
++	local x, y, across, foot
++	local closedAt: { number }
++	if flat then
++		local side = math.floor(math.clamp(wide * 0.27, 150, 250))
++		local high = math.floor(math.min(side * 0.56, tall * 0.36))
++		photo(self, written, PAD, 18, side, high)
++		local under = title(self, written, PAD, 18 + high + 8, side, count, 22, false)
++		if tall - under >= 84 then
++			pays(written, PAD + 8, tall - 8 - 39, side - 16, -1.5)
++		end
++		-- The fold down the middle.
++		local fold = Widgets.frame(written, "Fold", SMITH.Rule, 0.2)
++		fold.Position = UDim2.fromOffset(PAD + side + 11, 14)
++		fold.Size = UDim2.new(0, 1, 1, -24)
++		x, y, across, foot = PAD + side + 22, 13, wide - side - 22 - PAD * 2, tall - 4
++		closedAt = { PAD + side / 2 + 4, 18 + high * 0.6, side * 1.06 }
++	else
++		local high = math.floor(math.clamp(tall * 0.2, 70, (wide - PAD * 2) * 0.48))
++		photo(self, written, PAD + 2, 20, wide - PAD * 2 - 4, high)
++		y = title(self, written, PAD, 20 + high + 9, wide - PAD * 2, count, 24, true) + 4
++		x, across, foot = PAD - 4, wide - PAD * 2 + 8, tall - 6
++		closedAt = { wide / 2, 20 + high * 0.55, (wide - PAD * 2) * 0.92 }
++	end
++
++	local rows = rowsOf(self.form)
++	-- (Words over the first row and over Classic's; a flat sheet has them over both of its rows.)
++	local headings = 2
++	local cellWide = math.floor(across / #rows[1])
++	local room = foot - y - headings * HEADING
++	local size, needs, ring = measure(rows, cellWide - 8, room, if self.wide > 380 then 16 else 15)
++	local spare = room - #rows * (ring + UNDER + 6)
++	for _, need in needs do
++		spare -= need
++	end
++	-- What is over is air between the rows.
++	local air = math.clamp(math.floor(spare / #rows), 0, 40)
++
++	local mode = nil
++	for rowIndex, row in rows do
++		local cellTall = ring + UNDER + 6 + needs[rowIndex] + air
++		-- The words over each group of places, where a new one begins, and in a flat sheet's second row over both.
++		local first = row[1]
++		if first.mode ~= mode or flat then
++			local from = 1
++			for index = 2, #row + 1 do
++				local entry = row[index]
++				local last = row[from]
++				if entry == nil or (entry ~= "pays" and entry.mode ~= last.mode) then
++					heading(
++						written,
++						last.mode,
++						x + (from - 1) * cellWide + 4,
++						y,
++						(index - from) * cellWide - (if entry == nil then 8 else 14)
++					)
++					from = index
++				end
++				mode = last.mode
++			end
++			y += HEADING
++		end
++		for index, stamp in row do
++			local left = x + (index - 1) * cellWide
++			local middle = y + 3 + ring / 2
++			if stamp == "pays" then
++				pays(written, left + 5, y + math.floor(cellTall / 2) - 4, cellWide - 6, 2.5)
++				continue
++			end
++			local inked = sheet[stamp.id] == true and not hidden[stamp.id]
++			local place = (rowIndex - 1) * #rows[1] + index + self.number * 2
++			local frame = SheetStamp.draw(written, stamp, ring, inked, paperAt(self, middle), place, cellWide - 4)
++			frame.Position = UDim2.fromOffset(left + cellWide / 2, middle)
++			local scale = Instance.new("UIScale")
++			scale.Parent = frame
++			self.prints[stamp.id] = { frame = frame, scale = scale }
++			local how = Paper.centred(written, "How", FONT.Body, size, if inked then SMITH.Pencil else SMITH.Ink)
++			how.Text = stamp.how
++			how.TextWrapped = true
++			how.TextYAlignment = Enum.TextYAlignment.Top
++			how.Position = UDim2.fromOffset(left + 3, y + 3 + ring + UNDER)
++			how.Size = UDim2.fromOffset(cellWide - 6, needs[rowIndex] + 4)
++			if options.dare == stamp.id and not inked then
++				local bit = Paper.tape(written, "Tonight", 14, 8)
++				bit:set("TONIGHT", nil, "open", 21, nil, 60, cellWide)
++				bit.holder.Position = UDim2.fromOffset(left + cellWide / 2 + ring * 0.3, y + 10)
++			end
++		end
++		y += cellTall
++	end
++
++	if count >= #SheetConfig.Stamps then
++		closed(self, written, closedAt[1], closedAt[2], closedAt[3])
++	end
++end
++
++--[[ A stamp comes down where the pencil ring was. `sheet` and `options` as for `draw`, with this one no longer hidden. ]]
++function SheetBoard.stamp(self, id: string, sheet: { [string]: boolean }, options: Options)
++	self:draw(sheet, options)
++	local print = self.prints[id]
++	UiSound.play(AudioConfig.UI.Stamp)
++	if print and not UiMotion.isReduced() then
++		print.frame.ZIndex = 6
++		print.scale.Scale = STAMP_FROM
++		TweenService:Create(print.scale, STAMP_INFO, { Scale = 1 }):Play()
++	end
++end
++
++function SheetBoard.destroy(self)
++	self.holder:Destroy()
++end
++
++return SheetBoard
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Season/SheetStamp.lua two/sheets/tree/src/client/UI/Season/SheetStamp.lua
 --- ground2/src/client/UI/Season/SheetStamp.lua	1970-01-01 00:00:00.000000000 +0000
-+++ two/sheets/tree/src/client/UI/Season/SheetStamp.lua	2026-12-28 05:59:57.534413818 +0000
-@@ -0,0 +1,307 @@
++++ two/sheets/tree/src/client/UI/Season/SheetStamp.lua	2026-12-28 06:03:12.153457503 +0000
+@@ -0,0 +1,308 @@
 +--!nonstrict
 +--[[
 +	SheetStamp: one place on a mission sheet (UI/Season/SheetBoard): a rubber stamp's print in ink, or the ring somebody
@@ -57,8 +556,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +local SPECKS_EACH = 6
 +
 +-- Where the band with the name lies, and how tall it is, as shares of the ring.
-+local BAND_AT = 0.68
-+local BAND_TALL = 0.23
++local BAND_AT = 0.69
++local BAND_TALL = 0.25
 +-- The gaps in a pencil ring: bars of paper laid across it, each of which opens it at both its ends.
 +local GAP_BARS = 7
 +
@@ -124,9 +623,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +		pen.disc(50, 22, 34)
 +		pen.box(50, 72, 50, 56, 0, 18)
 +		pen.box(50, 94, 60, 16, 0, nil, true)
-+		for index, x in { 9, 91 } do
++		for _, x in { 9, 91 } do
 +			pen.ring(x, 40, 18, 5)
-+			pen.box(x + (if index == 1 then 0 else 0), 72, 22, 34, 0, 9)
++			pen.box(x, 72, 22, 34, 0, 9)
 +			pen.box(x, 74, 13, 30, 0, 6, true)
 +		end
 +	end,
@@ -196,8 +695,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	return label
 +end
 +
-+-- The largest size at which a word is no wider than `width`.
-+local function sizeFor(text: string, font: Enum.Font, width: number, most: number, least: number): number
++--[[ The largest whole size at which a word is no wider than `width`. Measured in its own face: the typewriter is a good
++     deal wider than the signs are. ]]
++function SheetStamp.sizeFor(text: string, font: Enum.Font, width: number, most: number, least: number): number
 +	local ink = ShopTag.width(text, most, font)
 +	return math.clamp(if ink > width then math.floor(most * width / ink) else most, least, most)
 +end
@@ -213,15 +713,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +
 +	local small = Widgets.frame(holder, "Picture", ink, 1)
 +	small.AnchorPoint = Vector2.new(0.5, 0.5)
-+	small.Position = UDim2.fromOffset(size / 2, size * 0.345)
-+	local across = math.floor(size * 0.4)
++	small.Position = UDim2.fromOffset(size / 2, size * 0.335)
++	local across = math.floor(size * 0.42)
 +	small.Size = UDim2.fromOffset(across, across)
 +	CUTS[stamp.id](penOn(small, across, ink, 0.08, paper))
 +
 +	-- The band with its name, and a line of bare paper round it where it cuts the ring.
 +	local tall = math.floor(size * BAND_TALL + 0.5)
 +	local wide = math.floor(size * 1.16)
-+	local text = sizeFor(stamp.name, FONT.Heading, (wide - 10) / 1.06, math.floor(tall * 0.76), 9)
++	local text = SheetStamp.sizeFor(stamp.name, FONT.Heading, (wide - 10) / 1.06, math.floor(tall * 0.76), 9)
 +	local bare = Widgets.frame(holder, "Bare", paper, 0)
 +	bare.AnchorPoint = Vector2.new(0.5, 0.5)
 +	bare.Position = UDim2.fromOffset(size / 2, size * BAND_AT)
@@ -265,15 +765,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	end
 +	local small = Widgets.frame(holder, "Picture", SMITH.Pencil, 1)
 +	small.AnchorPoint = Vector2.new(0.5, 0.5)
-+	small.Position = UDim2.fromOffset(size / 2, size * 0.36)
-+	local across = math.floor(size * 0.36)
++	small.Position = UDim2.fromOffset(size / 2, size * 0.34)
++	local across = math.floor(size * 0.41)
 +	small.Size = UDim2.fromOffset(across, across)
 +	-- One flat gray, not a clear one: pieces that lie over one another would show where.
 +	CUTS[stamp.id](penOn(small, across, paper:Lerp(SMITH.Pencil, 0.36), 0, paper))
 +
-+	local most = math.clamp(math.floor(size * 0.17), 12, 17)
++	local most = math.clamp(math.floor(size * 0.17), 13, 18)
 +	local wide = math.max(size + 2, room)
-+	local text = sizeFor(stamp.name, FONT.Stencil, wide - 8, most, 10)
++	local text = SheetStamp.sizeFor(stamp.name, FONT.Stencil, wide - 8, most, 10)
 +	local ink = ShopTag.width(stamp.name, text, FONT.Stencil)
 +	local bare = Widgets.frame(holder, "Bare", paper, 0)
 +	bare.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -309,6 +809,496 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +end
 +
 +return table.freeze(SheetStamp)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Season/Sheets.lua two/sheets/tree/src/client/UI/Season/Sheets.lua
+--- ground2/src/client/UI/Season/Sheets.lua	1970-01-01 00:00:00.000000000 +0000
++++ two/sheets/tree/src/client/UI/Season/Sheets.lua	2026-12-28 06:02:29.625484092 +0000
+@@ -0,0 +1,486 @@
++--!nonstrict
++--[[
++	Sheets: MISSIONS, the second tab of THE STREET (UI/SeasonController). Four mission sheets on their clipboards, one a map.
++
++		local sheets = Sheets.new(parent, "wide")   -- or "low", "narrow"
++		sheets.refresh()     -- whenever the tab is shown, and whenever something came from the server
++		sheets.focus()       -- what a controller starts on, or nil where there is nothing to press
++		sheets.news()        -- whether there is a stamp nobody has looked at yet
++		sheets.destroy()
++
++	It fills `parent` and follows its size. Everything it shows is ProgressionController's (`getSheets`), SheetConfig's and
++	MapDossier's.
++
++	── THREE LAYOUTS ───────────────────────────────────────────────────────────
++	  wide    all four beside each other. Nothing to press: it is all there to be read.
++	  low     a phone held sideways: one sheet lying on its side, an arrow at each end of it.
++	  narrow  a phone held upright or half a window: one sheet, and the two arrows under it.
++
++	One at a time is turned by an arrow, by a finger drawn across the sheet, or by the arrow keys. A parent that is too small
++	for four falls back to one, so that nothing is ever written too small to be read.
++
++	The finger is heard through UserInputService and not through a clear sheet over the page: one of those eats every press
++	on an iPad (docs/LOOK.md, "A sheet nobody sees").
++
++	── A NEW STAMP ─────────────────────────────────────────────────────────────
++	Is drawn in pencil first and then comes down on the paper, one after the other, the first time its sheet is looked at.
++	What was there when somebody joined is not new. With Reduce Motion they are simply there.
++]]
++
++local Players = game:GetService("Players")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local TweenService = game:GetService("TweenService")
++local UserInputService = game:GetService("UserInputService")
++local Workspace = game:GetService("Workspace")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local Attributes = require(Shared.Net.Attributes)
++local AudioConfig = require(Shared.Config.AudioConfig)
++local Registry = require(Shared.Util.Registry)
++local SheetConfig = require(Shared.Config.SheetConfig)
++local Trove = require(Shared.Util.Trove)
++local UITheme = require(Shared.Config.UITheme)
++
++local Arrow = require(script.Parent.Parent.Arrow)
++local SheetBoard = require(script.Parent.SheetBoard)
++local UiMotion = require(script.Parent.Parent.UiMotion)
++local UiSound = require(script.Parent.Parent.UiSound)
++local Widgets = require(script.Parent.Parent.Widgets)
++
++local COLOR = UITheme.Color
++local SMITH = UITheme.Gunsmith
++
++local Sheets = {}
++
++export type Layout = "wide" | "low" | "narrow"
++export type Page = {
++	refresh: () -> (),
++	focus: () -> GuiObject?,
++	news: () -> boolean,
++	destroy: () -> (),
++}
++
++-- An upright sheet needs this much to be read, and is never wider or taller than this.
++local LEAST_WIDE, LEAST_TALL = 280, 520
++local MOST_WIDE, MOST_TALL = 430, 900
++local FLAT_WIDE, FLAT_TALL = 960, 520
++local GAP = 16
++
++-- A place for a finger, whatever is drawn on it.
++local ARROW = 64
++local ARROW_TALL = 116
++local FOOT = 66
++
++-- How far and how straight a finger has to go to turn the page, in real points, and how soon.
++local SWIPE = 56
++local SWIPE_STRAIGHT = 1.6
++local SWIPE_TIME = 0.9
++local SLIDE = 70
++local SLIDE_INFO = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
++
++local FIRST_AFTER = 0.35
++local NEXT_AFTER = 0.3
++
++-- ── what has been looked at ─────────────────────────────────────────────────
++
++--[[ For as long as the game runs, so that a page that is closed and opened again tells nothing twice. Filled with what is
++     there as the first word comes from the server, which is what somebody had before today. ]]
++local seen: { [string]: boolean } = {}
++local counting = false
++-- The sheet that was looked at last.
++local lastMap: string? = nil
++
++local function progression(): any
++	return Registry.find("ProgressionController")
++end
++
++local function sheets(): { [string]: { [string]: boolean } }
++	local source = progression()
++	return if source and typeof(source.getSheets) == "function" then source:getSheets() else {}
++end
++
++local function keyOf(map: string, id: string): string
++	return map .. ":" .. id
++end
++
++local function startCounting()
++	local source = progression()
++	if counting or not source or not source:isReady() then
++		return
++	end
++	counting = true
++	for map, sheet in sheets() do
++		for id in sheet do
++			seen[keyOf(map, id)] = true
++		end
++	end
++end
++
++-- The new ones of one map, or nil when there are none.
++local function newOn(map: string): { [string]: boolean }?
++	local out = nil
++	if counting then
++		for id in sheets()[map] or {} do
++			if not seen[keyOf(map, id)] and SheetConfig.get(id) then
++				out = out or {}
++				out[id] = true
++			end
++		end
++	end
++	return out
++end
++
++--[[ Whether there is a stamp nobody has looked at yet, for a page that has not been built either. ]]
++function Sheets.hasNews(): boolean
++	startCounting()
++	for _, map in SheetConfig.Maps do
++		if newOn(map) then
++			return true
++		end
++	end
++	return false
++end
++
++--[[ What somebody has as they join is only known once: this module is asked for while the client starts, and listens from
++     then on. ]]
++task.defer(function()
++	local source = progression()
++	if source and source.changed then
++		source.changed:connect(startCounting)
++	end
++	startCounting()
++end)
++
++-- The stamp Wally asks for, while a round is on: which map's, and which.
++local function dareNow(): (string?, string?)
++	local dare = Workspace:GetAttribute(Attributes.Game.Dare)
++	if typeof(dare) ~= "string" then
++		return nil, nil
++	end
++	local map, id = string.match(dare, "^(%w+):(%w+)$")
++	if map and SheetConfig.isMap(map) and SheetConfig.get(id) then
++		return map, id
++	end
++	return nil, nil
++end
++
++-- ── the page ────────────────────────────────────────────────────────────────
++
++local function isShown(object: Instance): boolean
++	local at: Instance? = object
++	while at and at ~= game do
++		if at:IsA("GuiObject") and not at.Visible then
++			return false
++		elseif at:IsA("ScreenGui") then
++			return at.Enabled
++		end
++		at = at.Parent
++	end
++	return false
++end
++
++--[[ The sheet to begin with, where there is one at a time: the one with something new on it, tonight's, the one that was
++     looked at last, or the first that is not full. ]]
++local function firstSheet(): number
++	local dared = dareNow()
++	local maps = SheetConfig.Maps
++	for index, map in maps do
++		if newOn(map) then
++			return index
++		end
++	end
++	local index = table.find(maps, dared or "") or table.find(maps, lastMap or "")
++	if index then
++		return index
++	end
++	for place, map in maps do
++		local count = 0
++		for _ in sheets()[map] or {} do
++			count += 1
++		end
++		if count < #SheetConfig.Stamps then
++			return place
++		end
++	end
++	return 1
++end
++
++function Sheets.new(parent: Frame, layout: Layout): Page
++	local trove = Trove.new()
++	local maps = SheetConfig.Maps
++	local root = Widgets.frame(parent, "Sheets", COLOR.Background, 1)
++	root.Size = UDim2.fromScale(1, 1)
++	trove:add(root)
++
++	local boards: { [string]: any } = {}
++	local paged = layout ~= "wide"
++	local current = firstSheet()
++	local alive = true
++	-- Whether one after the other is being stamped just now.
++	local stamping = false
++
++	local function boardOf(index: number): any
++		local map = maps[index]
++		local board = boards[map]
++		if not board then
++			board = SheetBoard.new(root, map, index)
++			boards[map] = board
++		end
++		return board
++	end
++
++	-- ── the arrows and the four little sheets between them ──
++	local function arrow(name: string, turn: number)
++		local button = Widgets.button(root, name)
++		button.AnchorPoint = Vector2.new(0.5, 0.5)
++		button.Visible = false
++		local plate = Widgets.frame(button, "Plate", COLOR.PanelRaised, 0)
++		plate.Size = UDim2.fromScale(1, 1)
++		local edge = Widgets.edge(plate, 10, COLOR.Border, 1.5)
++		local sign = Arrow.new(plate, "Sign", 24, COLOR.AccentBright)
++		sign.Position = UDim2.fromScale(0.5, 0.5)
++		sign.Rotation = turn
++		trove:connect(button.MouseEnter, function()
++			edge.Color = COLOR.BorderBright
++		end)
++		trove:connect(button.MouseLeave, function()
++			edge.Color = COLOR.Border
++		end)
++		Widgets.press(trove, button, function(down: boolean)
++			plate.BackgroundColor3 = if down then COLOR.Background else COLOR.PanelRaised
++		end)
++		return button
++	end
++	local back, on = arrow("Before", -90), arrow("After", 90)
++	local pips = {}
++	for index in maps do
++		local pip = Widgets.frame(root, "Pip", SMITH.PaperFar, 0)
++		pip.AnchorPoint = Vector2.new(0.5, 0.5)
++		pip.Visible = false
++		Widgets.round(pip, 2)
++		pips[index] = pip
++	end
++
++	local function options(map: string): any
++		local dared, id = dareNow()
++		return { dare = if dared == map then id else nil, hidden = newOn(map) }
++	end
++
++	local function drawAll()
++		for index, map in maps do
++			local board = boards[map]
++			if board and (not paged or index == current) then
++				board:draw(sheets()[map] or {}, options(map))
++			end
++		end
++	end
++
++	--[[ Brings the new ones down on what is looked at, one after the other. What is not looked at stays new. ]]
++	local function stampNew()
++		if stamping or not isShown(root) then
++			return
++		end
++		local waiting = false
++		for index, map in maps do
++			waiting = waiting or ((not paged or index == current) and newOn(map) ~= nil)
++		end
++		if not waiting then
++			return
++		end
++		stamping = true
++		trove:add(task.spawn(function()
++			task.wait(FIRST_AFTER)
++			while alive and isShown(root) do
++				local map, id
++				for index, each in maps do
++					local fresh = if paged and index ~= current then nil else newOn(each)
++					for _, stamp in SheetConfig.Stamps do
++						if not id and fresh and fresh[stamp.id] then
++							map, id = each, stamp.id
++						end
++					end
++				end
++				if not id then
++					break
++				end
++				seen[keyOf(map, id)] = true
++				boardOf(table.find(maps, map) :: number):stamp(id, sheets()[map] or {}, options(map))
++				task.wait(NEXT_AFTER)
++			end
++			stamping = false
++		end))
++	end
++
++	local function place()
++		local size = root.AbsoluteSize
++		--[[ In the sheet's own points: whatever scale this lies under is on both. ]]
++		local scale = 1
++		local at: Instance? = root.Parent
++		while at and at:IsA("GuiObject") do
++			local own = at:FindFirstChildOfClass("UIScale")
++			scale *= if own then own.Scale else 1
++			at = at.Parent
++		end
++		local wide, tall = size.X / math.max(scale, 0.01), size.Y / math.max(scale, 0.01)
++		if wide < 60 or tall < 60 then
++			return
++		end
++		local form = if layout == "low" or tall < LEAST_TALL then "flat" else "tall"
++		local each = (wide - GAP * (#maps + 1)) / #maps
++		paged = layout ~= "wide" or form == "flat" or each < LEAST_WIDE
++
++		if not paged then
++			local w, h = math.min(each, MOST_WIDE), math.min(tall - 16, MOST_TALL)
++			local gap = math.min((wide - w * #maps) / (#maps + 1), 40)
++			local left = (wide - w * #maps - gap * (#maps - 1)) / 2
++			for index in maps do
++				local board = boardOf(index)
++				-- Hung by hand: the second and the fourth a little lower than their neighbors.
++				local lower = if index % 2 == 0 and tall - h >= 16 then 5 else 0
++				board:layout(left + (index - 1) * (w + gap), (tall - h) / 2 + 2 + lower - 2, w, h - 5, "tall")
++				board:show(true)
++			end
++		elseif form == "flat" then
++			local side = ARROW + 10
++			local w = math.min(wide - side * 2, FLAT_WIDE)
++			local h = math.min(tall - 12, FLAT_TALL)
++			local left = (wide - w) / 2
++			boardOf(current):layout(left, (tall - h) / 2 + 4, w, h - 4, "flat")
++			for index, button in { back, on } do
++				button.Size = UDim2.fromOffset(ARROW, math.min(ARROW_TALL, h))
++				button.Position =
++					UDim2.fromOffset(if index == 1 then left - side / 2 else left + w + side / 2, tall / 2)
++			end
++		else
++			local w = math.min(wide - 12, MOST_WIDE + 60)
++			local h = math.min(tall - FOOT - 14, MOST_TALL)
++			local left = (wide - w) / 2
++			local top = math.max((tall - FOOT - h) / 2, 8)
++			boardOf(current):layout(left, top, w, h, "tall")
++			local middle = top + h + FOOT / 2 + 4
++			for index, button in { back, on } do
++				button.Size = UDim2.fromOffset(96, FOOT - 8)
++				button.Position = UDim2.fromOffset(if index == 1 then left + 48 else left + w - 48, middle)
++			end
++			for index, pip in pips do
++				pip.Position = UDim2.fromOffset(wide / 2 + (index - (#maps + 1) / 2) * 26, middle)
++			end
++		end
++		back.Visible, on.Visible = paged, paged
++		for index, pip in pips do
++			pip.Visible = paged and form == "tall"
++			pip.Size = if index == current then UDim2.fromOffset(16, 22) else UDim2.fromOffset(12, 17)
++			pip.BackgroundColor3 = if index == current then COLOR.Accent else SMITH.PaperFar
++		end
++		if paged then
++			for index, map in maps do
++				if boards[map] then
++					boards[map]:show(index == current)
++				end
++			end
++		end
++	end
++
++	local function refresh()
++		if not alive then
++			return
++		end
++		startCounting()
++		place()
++		drawAll()
++		stampNew()
++	end
++
++	-- What moves by itself is only followed while somebody is looking: whoever shows the page asks for `refresh`.
++	local function follow()
++		if isShown(root) then
++			refresh()
++		end
++	end
++
++	local function turn(step: number)
++		if not paged or not alive then
++			return
++		end
++		current = (current - 1 + step) % #maps + 1
++		lastMap = maps[current]
++		UiSound.play(AudioConfig.UI.MenuPage)
++		refresh()
++		if not UiMotion.isReduced() then
++			-- The new one comes from the side it was fetched from.
++			local holder = boardOf(current).holder
++			local rest = holder.Position
++			holder.Position = rest + UDim2.fromOffset(SLIDE * step, 0)
++			TweenService:Create(holder, SLIDE_INFO, { Position = rest }):Play()
++		end
++	end
++
++	trove:connect(back.Activated, function()
++		turn(-1)
++	end)
++	trove:connect(on.Activated, function()
++		turn(1)
++	end)
++	trove:connect(root:GetPropertyChangedSignal("AbsoluteSize"), follow)
++	trove:connect(parent:GetPropertyChangedSignal("Visible"), follow)
++	trove:connect(Workspace:GetAttributeChangedSignal(Attributes.Game.Dare), follow)
++	local source = progression()
++	if source and source.changed then
++		trove:add(source.changed:connect(follow))
++	end
++
++	-- ── a finger across the sheet ──
++	local finger: InputObject? = nil
++	local from, since = Vector3.zero, 0
++	trove:connect(UserInputService.InputBegan, function(input: InputObject)
++		if input.UserInputType ~= Enum.UserInputType.Touch or finger or not paged or not isShown(root) then
++			return
++		end
++		local at, size = root.AbsolutePosition, root.AbsoluteSize
++		local x, y = input.Position.X, input.Position.Y
++		if x >= at.X and x <= at.X + size.X and y >= at.Y and y <= at.Y + size.Y then
++			finger, from, since = input, input.Position, os.clock()
++		end
++	end)
++	trove:connect(UserInputService.InputEnded, function(input: InputObject)
++		if input ~= finger then
++			return
++		end
++		finger = nil
++		local moved = input.Position - from
++		if
++			os.clock() - since <= SWIPE_TIME
++			and math.abs(moved.X) >= SWIPE
++			and math.abs(moved.X) >= math.abs(moved.Y) * SWIPE_STRAIGHT
++			and isShown(root)
++		then
++			turn(if moved.X < 0 then 1 else -1)
++		end
++	end)
++	trove:connect(UserInputService.InputBegan, function(input: InputObject, taken: boolean)
++		if taken or not paged or not isShown(root) then
++			return
++		end
++		if input.KeyCode == Enum.KeyCode.Left then
++			turn(-1)
++		elseif input.KeyCode == Enum.KeyCode.Right then
++			turn(1)
++		end
++	end)
++
++	refresh()
++
++	return {
++		refresh = refresh,
++		focus = function(): GuiObject?
++			return if paged and alive then on else nil
++		end,
++		news = Sheets.hasNews,
++		destroy = function()
++			alive = false
++			trove:destroy()
++		end,
++	}
++end
++
++return Sheets
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Economy/NightPay.lua two/sheets/tree/src/server/Economy/NightPay.lua
 --- ground2/src/server/Economy/NightPay.lua	2026-12-28 05:43:49.035483557 +0000
 +++ two/sheets/tree/src/server/Economy/NightPay.lua	2026-12-28 05:56:19.517349245 +0000
@@ -1174,3 +2164,183 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +		is(cat, "", "came for the end of it")
 +	end,
 +}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/sheets_page.luau two/sheets/tree/tests/rig/scenes/sheets_page.luau
+--- ground2/tests/rig/scenes/sheets_page.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/sheets/tree/tests/rig/scenes/sheets_page.luau	2026-12-28 06:03:12.153721751 +0000
+@@ -0,0 +1,176 @@
++--[[
++	sheets_page — MISSIONS, in a panel of the size THE STREET gives it: the four sheets on every device, empty, half full
++	and full; the arrows, a finger across the sheet and the arrow keys; a new stamp that comes down once and is news until
++	then; and tonight's dare.
++]]
++
++menu()
++local ScaleLayer = require(moduleAt("client/UI/ScaleLayer"))
++local SafeArea = require(moduleAt("client/UI/SafeArea"))
++local Sheets = require(moduleAt("client/UI/Season/Sheets"))
++local Config = require(moduleAt("shared/Config/SheetConfig"))
++local Season = require(moduleAt("shared/Config/SeasonConfig"))
++
++run(1)
++local screen = newInstance("ScreenGui")
++screen.Name = "SheetScene"
++screen.IgnoreGuiInset = true
++screen.DisplayOrder = 500
++screen.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
++screen.Parent = playerGui
++local layer = ScaleLayer.new(screen)
++local dark = newInstance("Frame")
++dark.Size = UDim2.fromScale(1, 1)
++dark.BackgroundColor3 = Color3.fromRGB(11, 10, 8)
++dark.Active = true
++dark.Parent = layer
++local inner = SafeArea.inner(screen, "Inner", layer)
++run(0.2)
++
++-- What the street's chrome takes: its header, its tabs and its edges.
++local factor = ScaleLayer.getFactor()
++local wide, tall = DEVICE.w / factor, DEVICE.h / factor
++local layout = if tall < 620 then "low" elseif wide < 700 then "narrow" else "wide"
++local panel = newInstance("Frame")
++panel.BackgroundColor3 = Color3.fromRGB(21, 20, 15)
++panel.BorderSizePixel = 0
++local top = if layout == "low" then 52 else 118
++panel.Position = UDim2.fromOffset(if layout == "wide" then 24 else 0, top)
++panel.Size = UDim2.new(1, if layout == "wide" then -48 else 0, 1, -top - (if layout == "low" then 4 else 20))
++panel.Parent = inner
++
++local function full()
++	local out = {}
++	for _, stamp in Config.Stamps do
++		out[stamp.id] = true
++	end
++	return out
++end
++local function say(sheets, season)
++	hear("ProgressionSynced", {
++		xp = 0,
++		level = 3,
++		into = 0,
++		cost = 100,
++		scrip = 100,
++		passTier = 0,
++		quests = {},
++		weekly = {},
++		sheets = sheets,
++		season = season,
++	})
++	run(0.3)
++end
++
++if CFG.extra.season then
++	Season.StartsAt = os.time() - 86400
++end
++local had = {
++	Zombieville = { Out = true, Clean = true, Held = true },
++	Clinton = {},
++	Crossroads = { Out = true, Alone = true, Wally = true, Hard = true, Room = true, Quiet = true, Held = true },
++	Backrooms = full(),
++}
++say(had)
++-- What the menu's own first word did not have is news here. It is looked at once, to begin with nothing new.
++local page = Sheets.new(panel, layout)
++for _ = 1, #Config.Maps do
++	run(8)
++	if page.focus() then
++		tap(page.focus())
++	end
++end
++expect(not page.news(), "everything has been looked at")
++page.destroy()
++run(0.2)
++workspace:SetAttribute("FL_Dare", "Clinton:Clean")
++page = Sheets.new(panel, layout)
++run(1)
++
++local written = {}
++local function boards()
++	local root = panel:FindFirstChild("Sheets")
++	local out = {}
++	for _, map in Config.Maps do
++		local board = root:FindFirstChild(map)
++		if board and board.Visible then
++			table.insert(out, map)
++		end
++	end
++	return out
++end
++local function look(name)
++	SHOT("sheets_" .. name)
++	checkFingers(screen, name)
++	checkGlass(screen, name)
++	for _, each in spills(screen) do
++		expect(false, "%s: %s runs over its box", name, tostring(each.text or each))
++	end
++end
++look("first")
++
++local one = #boards() == 1
++expect(one == (layout ~= "wide"), "%d sheets in %s", #boards(), layout)
++if one then
++	expect(boards()[1] == "Clinton", "it opens on tonight's: %s", boards()[1])
++	local on = page.focus()
++	expect(on ~= nil, "a controller has something to start on")
++	tap(on)
++	run(0.5)
++	expect(boards()[1] == "Crossroads", "the next one: %s", boards()[1])
++	look("second")
++	tap(on)
++	run(0.5)
++	look("full")
++	tap(on)
++	run(0.5)
++	expect(boards()[1] == "Zombieville", "round again: %s", boards()[1])
++	look("third")
++	if DEVICE.touch then
++		local x, y, w, h = absolute(panel)
++		drag({ x + w * 0.6, y + h * 0.5 }, -140, 6, 0.25)
++		run(0.5)
++		expect(boards()[1] == "Clinton", "a finger to the left: %s", boards()[1])
++		drag({ x + w * 0.4, y + h * 0.5 }, 140, 6, 0.25)
++		run(0.5)
++		expect(boards()[1] == "Zombieville", "and to the right: %s", boards()[1])
++		drag({ x + w * 0.4, y + h * 0.3 }, 20, 90, 0.25)
++		run(0.5)
++		expect(boards()[1] == "Zombieville", "down is not a turn: %s", boards()[1])
++	end
++else
++	expect(page.focus() == nil, "nothing to press")
++end
++
++-- A round, and two stamps more.
++had.Zombieville = { Out = true, Clean = true, Held = true, Wally = true, Room = true }
++say(had)
++expect(sent ~= nil, "nothing is asked for")
++if one then
++	run(0.05)
++end
++run(2)
++expect(not page.news(), "both were stamped before one's eyes")
++look("stamped")
++
++-- On a sheet that is not looked at, or behind a tab that is not there: still news.
++panel.Visible = false
++had.Backrooms = full()
++had.Clinton = { Out = true }
++say(had)
++run(1)
++expect(page.news(), "nobody has looked yet")
++panel.Visible = true
++page.refresh()
++run(0.2)
++if one then
++	expect(page.news(), "it is on another sheet")
++	tap(page.focus())
++end
++run(2)
++expect(not page.news(), "and now somebody has")
++
++page.destroy()
++run(0.2)
++expect(panel:FindFirstChild("Sheets") == nil, "nothing is left of it")
++expect(not Sheets.hasNews(), "nothing new without a page either")

@@ -73,6 +73,139 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	local eye = camera.CFrame
  	local start = TORCH.ViewOffset.Unit * reachOut(eye, dt)
  	part.CFrame = eye * CFrame.new(start)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Gunsmith/Scene.lua two/award/tree/src/client/UI/Gunsmith/Scene.lua
+--- ground2/src/client/UI/Gunsmith/Scene.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/award/tree/src/client/UI/Gunsmith/Scene.lua	2026-12-28 06:00:55.781511865 +0000
+@@ -212,9 +212,13 @@
+ 		else MOVED.GS_Wally[2] + Vector3.new(0, 0.5, 0)
+ 	self.head = Pieces.take("GS_WallyHead", set)
+ 
+-	-- Cans on the shelf, in the order they are sold in, in two rows with the back one between the front one.
++	--[[ Cans on the shelf, in the order they are sold in, in two rows with the back one between the front one. Those of
++	     THE LONG NIGHT are not sold here and have no place on it: two rows are all the shelf holds. ]]
+ 	local order = GunsmithConfig.PaintOrder
+ 	for index, id in order do
++		if GunsmithConfig.Paints[id].season then
++			continue
++		end
+ 		local column, back = (index - 1) % 9, index > 9
+ 		if back and self.phone then
+ 			break
+@@ -234,8 +238,11 @@
+ 		Pieces.put(can, at)
+ 		Pieces.put(band, at)
+ 	end
+-	-- And a charm on every nail but the last two.
++	-- And a charm on every nail but the last two. (As many as there are to be bought: the street's hang on the street.)
+ 	for index, id in GunsmithConfig.CharmOrder do
++		if GunsmithConfig.Charms[id].season then
++			continue
++		end
+ 		local charm = Pieces.take(SmithPieces.Charm .. id, set)
+ 		Pieces.put(charm, bench * CFrame.new(-1.6 + (index - 1) * 0.36, 0.42, -2.08))
+ 	end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/GunsmithController.lua two/award/tree/src/client/UI/GunsmithController.lua
+--- ground2/src/client/UI/GunsmithController.lua	2026-12-28 05:43:49.330643318 +0000
++++ two/award/tree/src/client/UI/GunsmithController.lua	2026-12-28 06:00:55.773518739 +0000
+@@ -57,6 +57,7 @@
+ local OnMat = require(script.Parent.Gunsmith.OnMat)
+ local SafeArea = require(script.Parent.SafeArea)
+ local Scene = require(script.Parent.Gunsmith.Scene)
++local SeasonWord = require(script.Parent.SeasonWord)
+ local SmithStore = require(script.Parent.SmithStore)
+ local UiMotion = require(script.Parent.UiMotion)
+ local UiSound = require(script.Parent.UiSound)
+@@ -199,11 +200,32 @@
+ 	return GunBuild.partAt(build, at)
+ end
+ 
++--[[ What a drawer has in it. What lies on the street of THE LONG NIGHT is in there while that goes on, and for whoever
++     has it: any other time it would be a thing nobody can get (UI/SeasonWord). ]]
++local function inDrawer(order: { string }): { string }
++	local ids = {}
++	for _, id in order do
++		if SeasonWord.shown(GunsmithConfig.item(id), SmithStore:owns(id)) then
++			table.insert(ids, id)
++		end
++	end
++	return ids
++end
++
++-- Under which lamp of the street this lies, for one that is not theirs. Nil for everything else.
++local function placeOf(id: string): SeasonWord.Place?
++	local definition, kind = GunsmithConfig.item(id)
++	if kind == "Part" or not definition or not (definition :: any).season or SmithStore:owns(id) then
++		return nil
++	end
++	return SeasonWord.placeOf(kind, id)
++end
++
+ local function idsOf(at: string): { string }
+ 	if at == "Paint" then
+-		return GunsmithConfig.PaintOrder
++		return inDrawer(GunsmithConfig.PaintOrder)
+ 	elseif at == "Charm" then
+-		return GunsmithConfig.CharmOrder
++		return inDrawer(GunsmithConfig.CharmOrder)
+ 	end
+ 	local places = GunsmithConfig.Guns[state.weaponId]
+ 	return places and places[at] or {}
+@@ -443,6 +465,17 @@
+ 	elseif onGun(state.at) == id then
+ 		return { text = OFF_WORDS[state.at] or "TAKE IT OFF", look = "offer", note = blurb, does = "off" }
+ 	end
++	local place = placeOf(id)
++	if place then
++		-- No level and no price at this bench: it is had on the street, and the way there is from the menu.
++		local way = state.from ~= "round" and menuIsOpen() and SeasonWord.canOpen()
++		return {
++			text = if way then "THE STREET" else SeasonWord.short(place),
++			look = if way then "go" else "quiet",
++			note = SeasonWord.how(place),
++			does = if way then "street" else nil,
++		}
++	end
+ 	local level = gunNow().level
+ 	if level < item.level then
+ 		return {
+@@ -493,8 +526,13 @@
+ 	local price, look, near = nil, "plain", nil
+ 	-- The same in fewer words, for a tag that is too narrow for them.
+ 	local brief = nil
++	local place = placeOf(id)
+ 	if on then
+ 		price = "ON IT"
++	elseif place then
++		price = SeasonWord.short(place)
++		brief = "LAMP " .. place.lamp
++		look = "far"
+ 	elseif level < definition.level then
+ 		price = if owns
+ 			then "YOURS · LEVEL " .. definition.level
+@@ -683,6 +721,9 @@
+ 
+ 	if view == "Drawer" then
+ 		model.pages = pagesOf(at)
++		-- (A season can end while somebody sits here, and its cans are gone from under the last page.)
++		state.page = math.clamp(state.page, 1, model.pages)
++		model.page = state.page
+ 		for index, id in pageList() do
+ 			model.items[index] = itemOf(id, fresh)
+ 		end
+@@ -1206,6 +1247,13 @@
+ 		-- A part is unscrewed. A charm is unhooked, and a paint is only gone.
+ 		UiSound.play(if isSlot(at) then AudioConfig.UI.WrenchOff else AudioConfig.UI.MeleeDraw)
+ 		refresh()
++	elseif does == "street" and id then
++		local place = placeOf(id)
++		if place and callController("MapVoteController", "isOpen") ~= true then
++			-- Up from the bench first: the one must not lie over the other.
++			finish("street")
++			SeasonWord.open(place)
++		end
+ 	elseif does == "buy" and id then
+ 		if state.trying ~= id then
+ 			try(id)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Inventory/Cards.lua two/award/tree/src/client/UI/Inventory/Cards.lua
 --- ground2/src/client/UI/Inventory/Cards.lua	2026-12-28 05:43:49.331090026 +0000
 +++ two/award/tree/src/client/UI/Inventory/Cards.lua	2026-12-28 05:58:57.946983802 +0000
@@ -96,7 +229,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  		end,
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Inventory/Cosmetics.lua two/award/tree/src/client/UI/Inventory/Cosmetics.lua
 --- ground2/src/client/UI/Inventory/Cosmetics.lua	2026-12-28 05:43:49.331126152 +0000
-+++ two/award/tree/src/client/UI/Inventory/Cosmetics.lua	2026-12-28 05:59:27.049482043 +0000
++++ two/award/tree/src/client/UI/Inventory/Cosmetics.lua	2026-12-28 06:00:36.941475869 +0000
 @@ -7,6 +7,10 @@
  	certain gun, so the strip leads there. A color is bought here, for the same Scrip as the name cards next door. A
  	callsign or an accent comes from the pass or from the service record, and the strip says how.
@@ -190,7 +323,21 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  		return
  	end
  	tile.board.BackgroundColor3 = DARK
-@@ -194,6 +248,8 @@
+@@ -182,6 +236,13 @@
+ 		else string.upper(game:GetService("Players").LocalPlayer.DisplayName)
+ 	word.TextTruncate = Enum.TextTruncate.AtEnd
+ 	ShopTag.fit(word, wide - 14, 20, 12)
++	if thing.kind == "Callsign" then
++		--[[ A callsign is stamped, and that type is a good deal wider than the one `fit` measures in. A long one goes on two
++		     lines rather than be cut: KEEPS THE LIGHTS ON is the whole of what one gets. ]]
++		local size = math.floor(20 * (wide - 16) / math.max(ShopTag.width(thing.name, 20, FONT.Stencil), 1))
++		word.TextWrapped = size < 13
++		word.TextSize = if size < 13 then 15 else math.min(size, 20)
++	end
+ end
+ 
+ local function lineOf(thing: any): string
+@@ -194,6 +255,8 @@
  		return "PASS TIER " .. thing.tier
  	elseif thing.of then
  		return Store.progress(thing)
@@ -199,7 +346,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	end
  	if thing.entry then
  		-- The gun's own level, not the player's.
-@@ -330,7 +386,24 @@
+@@ -330,7 +393,24 @@
  		end,
  		about = function(thing: any): any
  			local kind = thing.kind
@@ -802,6 +949,166 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +end
 +
 +return table.freeze(TorchColor)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/award_bench.luau two/award/tree/tests/rig/scenes/award_bench.luau
+--- ground2/tests/rig/scenes/award_bench.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/award/tree/tests/rig/scenes/award_bench.luau	2026-12-28 06:02:53.457475850 +0000
+@@ -0,0 +1,156 @@
++--[[
++	award_bench — the street's paints and charms in the drawers of the workbench: LAMP 12 in place of a level and a price,
++	four pages of paint, THE STREET as the way there from the menu and only words in a round; and nothing without a season.
++]]
++local B = loadchunk(readfile(CFG.here .. "/inventory_base.luau"), "=inventory_base")()
++local K = loadchunk(readfile(CFG.here .. "/award_kit.luau"), "=award_kit")()
++local Season = K.Season
++local bench = Registry.find("GunsmithController")
++local went = nil :: any
++if not Registry.find("SeasonController") then
++	Registry.register("SeasonController", {
++		open = function(_, lamp)
++			went = lamp
++		end,
++		isOpen = function()
++			return false
++		end,
++	})
++else
++	local street = Registry.find("SeasonController")
++	local open = street.open
++	street.open = function(self, lamp)
++		went = lamp
++		return open(self, lamp)
++	end
++end
++local season = nil :: any
++local function sync()
++	hear("ProgressionSynced", {
++		xp = 48210, level = B.level, into = 900, cost = 1750, scrip = B.scrip, passTier = B.tier, degraded = false, quests = {}, weekly = {},
++		login = { day = 3, streak = 3, pending = false, dollars = 300, scrip = 15 }, day = 20000, week = 2850, lifetime = table.clone(B.lifetime),
++		season = season, sheets = {},
++	})
++end
++local function gui()
++	return playerGui.FL_Gunsmith
++end
++local function all(): string
++	local out = {}
++	for _, each in gui():GetDescendants() do
++		if each:IsA("TextLabel") and each.Text ~= "" then
++			local shown, at = true, each
++			while at and at:IsA("GuiObject") do
++				shown = shown and at.Visible
++				at = at.Parent
++			end
++			if shown then
++				table.insert(out, each.Text)
++			end
++		end
++	end
++	return table.concat(out, " | ")
++end
++local function seen(text: string): boolean
++	return string.find(all(), text, 1, true) ~= nil
++end
++local function hit(name: string)
++	local button = gui():FindFirstChild(name, true)
++	expect(button ~= nil and button.Visible, "%s is there", name)
++	tap(button)
++	run(0.9)
++end
++local GA = K.GA
++-- The gun on the mat is one of the game's own, which takes something: the kit's is only a grip and a barrel.
++local Pieces = require(moduleAt("shared/Util/GunPieces"))
++game:GetService("ReplicatedStorage").Assets.Weapons.M4A1:SetAttribute(Pieces.Made, true)
++
++-- Nothing on it, so that a drawer opens at its first page.
++B.smith.guns.M4A1.paint, B.smith.guns.M4A1.charm = nil, nil
++B.sync()
++run(0.3)
++local function drawer(name: string)
++	if not gui():FindFirstChild(name, true).Visible then
++		-- A phone shows one thing at a time.
++		hit("Back")
++	end
++	hit(name)
++end
++
++-- ── without a season ────────────────────────────────────────────────────────
++bench:open("M4A1", "menu")
++run(3)
++expect(bench:isOpen(), "the bench is there")
++drawer("Paint")
++expect(not seen("LAMP"), "no lamp: %s", all())
++expect(seen("1 OF 3"), "three pages of paint: %s", all())
++SHOT("off")
++
++-- ── with one ────────────────────────────────────────────────────────────────
++Season.StartsAt = os.time() - 86400
++season = { id = Season.Id, watts = 690, taken = 0, bought = 0, endsAt = Season.endsAt() }
++sync()
++run(0.5)
++expect(seen("1 OF 4"), "four of them now: %s", all())
++hit("PageBefore")
++expect(seen("LAMP 15") and seen("LAMP 8"), "the last page is the street's: %s", all())
++SHOT("paint")
++hit("Compartment2")
++SHOT("paint_picked")
++expect(seen("THE STREET") and seen("UNDER LAMP 15"), "the button leads there: %s", all())
++drawer("Charm")
++hit("PageBefore")
++SHOT("charms")
++hit("Compartment1")
++local asked = #sent
++expect(seen("LAMP 18"), "and so do the charms: %s", all())
++hit("Main")
++run(0.6)
++expect(went == 18 and not bench:isOpen(), "THE STREET is opened at that lamp, and one has got up (%s)", tostring(went))
++expect(#sent == asked, "and nothing was bought")
++if Registry.find("SeasonController").close then
++	Registry.find("SeasonController"):close()
++	run(0.5)
++end
++
++-- ── one that is theirs ──────────────────────────────────────────────────────
++B.smith.owned.RainPaint = true
++B.sync()
++sync()
++bench:open("M4A1", "menu")
++run(3)
++drawer("Paint")
++hit("PageBefore")
++hit("Compartment1")
++expect(not seen("THE STREET") and seen("YOURS"), "it goes on like any other: %s", all())
++SHOT("mine")
++
++-- ── it ends while somebody sits here ────────────────────────────────────────
++season = nil
++sync()
++run(0.5)
++expect(bench:isOpen() and not seen("LAMP"), "over, and no word about lamps: %s", all())
++expect(seen("4 OF 4"), "the one that is theirs is still in the drawer: %s", all())
++SHOT("over")
++bench:close()
++run(0.5)
++
++-- ── in a round ──────────────────────────────────────────────────────────────
++season = { id = Season.Id, watts = 0, taken = 0, bought = 0, endsAt = Season.endsAt() }
++sync()
++B.menu:close()
++round({ mates = 0 })
++went = nil
++bench:open("M4A1", "round")
++run(3)
++if bench:isOpen() then
++	drawer("Charm")
++	hit("PageBefore")
++	hit("Compartment1")
++	expect(not seen("THE STREET") and seen("LAMP 18"), "in a round there are only words: %s", all())
++	SHOT("round")
++	expect(seen("LIGHT THAT, AND IT IS"), "with how one comes by it")
++	expect(went == nil and bench:isOpen(), "and nothing leads away")
++else
++	expect(false, "the bench opens in a round")
++end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/award_inventory.luau two/award/tree/tests/rig/scenes/award_inventory.luau
 --- ground2/tests/rig/scenes/award_inventory.luau	1970-01-01 00:00:00.000000000 +0000
 +++ two/award/tree/tests/rig/scenes/award_inventory.luau	2026-12-28 05:59:27.054371167 +0000
