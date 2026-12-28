@@ -7124,6 +7124,185 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +		S.leave(ben)
 +	end,
 +}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/scenarios/special_duel.luau att/special/tree/tests/rig/scenarios/special_duel.luau
+--- c80base/tests/rig/scenarios/special_duel.luau	1970-01-01 00:00:00.000000000 +0000
++++ att/special/tree/tests/rig/scenarios/special_duel.luau	2026-12-28 20:32:41.026077258 +0000
+@@ -0,0 +1,175 @@
++--[[
++	special_duel — the third measuring: EVERY MAN FOR THEMSELVES, one against one. How long somebody with this gun needs
++	for a rival who runs from side to side, at three distances, reloads counted; and what the own blast costs them. Both
++	are at 100 health, nobody falls (they are made whole again after each hit, and the hits are added up). Whoever has a
++	blast fires at the rival's feet, as people do, and everybody misses as the usual player does.
++
++	  guns=UMP45,RPG7    these       times=8     fights at each distance      player=good     a good player
++	  check=1            only the two, and it fails when one of them is quicker than its place allows
++]]
++
++local USUAL = { hits = 0.45, head = 0.125, clicks = 5.5 }
++local GOOD = { hits = 0.65, head = 0.34, clicks = 7 }
++-- No quicker than this on average, in seconds, for `check`: see docs/WEAPON_BALANCE.md.
++local LEAST = { Lamplighter = 2.4, FourthOfJuly = 2.4 }
++
++local special, five: any
++return {
++	seconds = 60000,
++	cpu = 3000,
++	config = { studio = true, hz = 30 },
++	before = function(S)
++		local folder = S.opt("tree") .. "/tests/rig/scenarios/"
++		special = loadchunk(readfile(folder .. "special_lib.luau"), "=special_lib")()(S)
++		special.on = true
++		five = loadchunk(readfile(folder .. "guns_lib.luau"), "=guns_lib")()(S)
++		five.on = true
++	end,
++	run = function(S)
++		local folder = S.opt("tree") .. "/tests/rig/scenarios/"
++		local checks = S.use("checks")
++		local Weapons = S.lib("Config/WeaponConfig")
++		local player = if S.opt("player", "usual") == "good" then GOOD else USUAL
++		local dice = S.G.core.T.Random.new(S.opt("seed", 1))
++		local clients = S.round({ mode = "EveryMan", map = S.opt("map", "Zombieville"), players = 3 })
++		S.ready(clients)
++		S.till(function()
++			return S.attr("FL_RivalsOpen") == true
++		end, 200, "the fight is open")
++		S.expect(checks.switch("Calm:on"))
++		for path, value in string.gmatch(S.opt("set", ""), "([%w%.]+):([%d%.]+)") do
++			local place, last = Weapons.Definitions, nil
++			for name in string.gmatch(path, "%w+") do
++				place, last = if last then place[last] else place, name
++			end
++			place[last] = tonumber(value)
++		end
++		local ana, ben, cat = clients[1], clients[2], clients[3]
++		local G = loadchunk(readfile(folder .. "special_ground.luau"), "=special_ground")()(S)(ana)
++		local V = G.V
++		G.clear()
++		S.till(function()
++			return ana.get("Player", "Safe") ~= true and ben.get("Player", "Safe") ~= true
++		end, 30, "nobody is safe")
++		-- The light does not close, and the round does not end.
++		for _, step in S.lib("Config/EveryManConfig").Light.Steps do
++			step.hurt = 0
++		end
++		S.service("RoundService")._step = function() end
++		G.stand(cat, V(-150, 0, 100))
++		local inventory, survivors = S.service("InventoryService"), S.service("SurvivorService")
++		local took, own = 0, 0
++		S.service("DamageService").damageDealt:connect(function(target, result, ctx)
++			if ctx.attacker ~= ana.player then
++				return
++			elseif target == ben.body() then
++				took += result.dealt
++			elseif target == ana.body() then
++				own += result.dealt
++			end
++		end)
++		local function whole()
++			for _, c in { ana, ben } do
++				if (c.get("Player", "Health") or 100) < 100 then
++					survivors:heal(c.player, 200, false, nil)
++				end
++			end
++		end
++
++		local ids = {}
++		for id in string.gmatch(S.opt("guns", "Lamplighter,FourthOfJuly"), "%w+") do
++			table.insert(ids, id)
++		end
++		local times = S.opt("times", 8)
++		for _, id in ids do
++			local definition = Weapons.get(id)
++			local row, sum, cost = { id }, 0, 0
++			for _, far in { 10, 25, 45 } do
++				local seconds = 0
++				for _ = 1, times do
++					G.out()
++					ana.root().Anchored = false
++					G.stand(ana, V(0, 0, 0))
++					ana.root().Anchored = true
++					inventory:giveWeapon(
++						ana.player,
++						if definition.slot == "Primary" then "M4A1" else "M1911A1"
++					)
++					inventory:giveWeapon(ana.player, id)
++					ana.switch(definition.slot)
++					S.till(function()
++						return ana.weapon() and ana.weapon().id == id
++					end, 5, id .. " is in the hand")
++					S.wait(1.2)
++					ana.nextShot, ana.nextReload = 0, 0
++					ana.fire("SetAimState", true)
++					S.wait(0.4)
++					G.stand(ben, V(far, 0, 0))
++					whole()
++					took, own = 0, 0
++					local side, z, turn, clicked = 1, 0, 0, 0
++					local from, last = S.now(), S.now()
++					ben.root().Anchored = true
++					local blast = (definition.blastRadius or 0) > 0
++					while took < 100 and S.now() - from < 30 do
++						-- He runs from side to side, sixteen studs a second.
++						local now = S.now()
++						if now >= turn then
++							side, turn = -side, now + dice:NextNumber(0.4, 1.1)
++						end
++						z = math.clamp(z + side * 16 * (now - last), -10, 10)
++						last = now
++						ben.body():PivotTo(S.G.core.T.CFrame.new(G.base + V(far, 3.2, z)))
++						whole()
++						ana.nextShot = math.min(ana.nextShot, now + 60 / definition.rpm)
++						if definition.fireMode == "Auto" or now - clicked >= 1 / player.clicks then
++							local flies = definition.projectile
++							local eye = ana.eye()
++							local chest = ben.body():FindFirstChild("UpperTorso") or ben.root()
++							local aim = if blast then G.base + V(far, 0.1, z) else chest.Position
++							local spread = (definition.pellets or 1) > 1
++							if
++								dice:NextNumber()
++								< (if spread then math.min(player.hits * 1.6, 1) else player.hits)
++							then
++								if flies then
++									aim += V(0, 0, side * 16 * (far / flies.speed))
++								elseif not blast and dice:NextNumber() < player.head then
++									aim = ben.body().Head.Position
++								end
++							else
++								aim += V(
++									if blast then dice:NextNumber(-3, 3) else 0,
++									if blast then 0 else dice:NextNumber(-1.5, 1.5),
++									(if dice:NextNumber() < 0.5 then -1 else 1) * dice:NextNumber(2, 4)
++								)
++							end
++							if flies and flies.gravity and definition.flame then
++								local takes = (V(aim.X - eye.X, 0, aim.Z - eye.Z).Magnitude - 2.5)
++									/ flies.speed
++								aim += V(0, 0.5 * 196.2 * (definition.flame.weight or 1) * takes * takes, 0)
++							end
++							if ana.ammo() <= 0 and not ana.get("Loadout", "IsReloading") then
++								ana.reload()
++							end
++							if ana.shoot(aim) then
++								clicked = now
++							end
++						end
++						S.wait(0)
++					end
++					seconds += S.now() - from
++					cost += own
++				end
++				table.insert(row, string.format("%.1f", seconds / times))
++				sum += seconds / times
++			end
++			table.insert(row, string.format("%.2f", sum / 3))
++			table.insert(row, string.format("%.0f", cost / times / 3))
++			print("ROW " .. table.concat(row, "\t"))
++			if S.opt("check") then
++				S.expect(sum / 3 >= LEAST[id], "%s needs only %.1f s", id, sum / 3)
++			end
++		end
++	end,
++}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/scenarios/special_fair.luau att/special/tree/tests/rig/scenarios/special_fair.luau
 --- c80base/tests/rig/scenarios/special_fair.luau	1970-01-01 00:00:00.000000000 +0000
 +++ att/special/tree/tests/rig/scenarios/special_fair.luau	2026-12-28 18:44:45.221862050 +0000
@@ -8329,7 +8508,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/scenarios/special_lib.luau att/special/tree/tests/rig/scenarios/special_lib.luau
 --- c80base/tests/rig/scenarios/special_lib.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/special/tree/tests/rig/scenarios/special_lib.luau	2026-12-28 18:51:51.192376181 +0000
++++ att/special/tree/tests/rig/scenarios/special_lib.luau	2026-12-28 20:24:44.328034621 +0000
 @@ -0,0 +1,102 @@
 +--[[
 +	special_lib — the file of the two weapons out of a game pass, made up for a test as guns_lib makes up that of the
@@ -8355,10 +8534,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +		Trigger = { 0.038, 0.227, 0.082 },
 +	},
 +	FourthOfJuly = {
-+		Body = { 0.987, 1.537, 2.911 },
++		Body = { 0.973, 1.537, 2.927 },
 +		Mag = { 0.496, 0.502, 2.342 },
 +		Crackers = { 0.188, 0.854, 0.322 },
-+		Spare1 = { 0.124, 0.131, 1.041 },
++		Spare1 = { 0.125, 0.132, 1.041 },
 +		Spare2 = { 0.127, 0.66, 0.125 },
 +		Spare3 = { 0.157, 0.617, 0.116 },
 +		Trigger = { 0.052, 0.212, 0.043 },
@@ -9580,8 +9759,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
  end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/scenes/special_burning.luau att/special/tree/tests/rig/scenes/special_burning.luau
 --- c80base/tests/rig/scenes/special_burning.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/special/tree/tests/rig/scenes/special_burning.luau	2026-12-28 17:37:14.526787790 +0000
-@@ -0,0 +1,275 @@
++++ att/special/tree/tests/rig/scenes/special_burning.luau	2026-12-28 20:32:37.015209571 +0000
+@@ -0,0 +1,290 @@
 +--[[
 +	special_burning — the Lamplighter's flames on the real client (Effects/LampFlames), tossed by the real server: in the
 +	air, on a wall, on a body that runs, on one that falls, the flare gun's, thirty at once. boot=0.
@@ -9855,6 +10034,21 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +marks("many")
 +round.picture("flame_many", { ground = true })
 +SHOT("flame_many")
++-- And one of the infected before the wall, with a flame on it.
++round.ground(function(g)
++	body.HumanoidRootPart.Anchored = true
++	local Frame = round.server.G.core.T.CFrame -- the server's, for its own bodies
++	body:PivotTo(Frame.lookAt(G.base + V(15, 3, -4.6), G.base + V(-10, 3, 5)))
++	round.server.wait(0.3)
++	g.shoot(ben, V(15, 3.7, -4.6))
++end)
++run(0.6)
++local hangs = 0
++for _, flame in real() do
++	hangs += if flame:GetAttribute(Attributes.Flame.On) == "body" then 1 else 0
++end
++expect(hangs == 1, "one of them hangs on a body (%d)", hangs)
++round.picture("flame_both", { ground = true })
 +gone("many")
 +round.ended()
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/scenes/special_burst.luau att/special/tree/tests/rig/scenes/special_burst.luau
@@ -11188,8 +11382,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
  		},
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/wire/special.luau att/special/tree/tests/rig/wire/special.luau
 --- c80base/tests/rig/wire/special.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/special/tree/tests/rig/wire/special.luau	2026-12-28 17:33:16.949414482 +0000
-@@ -0,0 +1,281 @@
++++ att/special/tree/tests/rig/wire/special.luau	2026-12-28 20:25:44.829435241 +0000
+@@ -0,0 +1,285 @@
 +--[[
 +	special — the round the scenes `special_*` begin with: the real server with the two weapons out of a game pass in its
 +	place (scenarios/special_lib.luau), Ana on the glass and `others` beside her, a wave that has begun, and nobody
@@ -11408,7 +11602,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +				color = { color.R, color.G, color.B },
 +				clear = part.Transparency,
 +				glows = part.Material == Enum.Material.Neon,
-+				shape = if part:IsA("Part") then part.Shape.Name else "Mesh",
++				-- (A mark on a wall is a part with an oval of a mesh in it.)
++				shape = if part:FindFirstChildOfClass("SpecialMesh")
++					then part:FindFirstChildOfClass("SpecialMesh").MeshType.Name
++					elseif part:IsA("Part") then part.Shape.Name
++					else "Mesh",
 +			})
 +		end
 +		local roots = { Registry.find("ViewmodelController"):getModel() or camera, camera }
