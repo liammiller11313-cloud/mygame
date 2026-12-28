@@ -412,7 +412,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  function UiSound.destroy()
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Widgets.lua two/buttons/tree/src/client/UI/Widgets.lua
 --- ground2/src/client/UI/Widgets.lua	2026-12-28 04:15:40.000000000 +0000
-+++ two/buttons/tree/src/client/UI/Widgets.lua	2026-12-28 06:10:07.567023606 +0000
++++ two/buttons/tree/src/client/UI/Widgets.lua	2026-12-28 07:20:26.329515911 +0000
 @@ -132,10 +132,14 @@
  	return label
  end
@@ -516,7 +516,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	local answer: Answer
 +	local sheet: Frame? = nil
 +	local watching: { RBXScriptConnection } = {}
-+	local function show(down: boolean)
++	local function darken(down: boolean)
 +		for _, connection in watching do
 +			connection:Disconnect()
 +		end
@@ -532,7 +532,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +		table.insert(
 +			watching,
 +			button.MouseLeave:Connect(function()
-+				if held == show then
++				if held == darken then
 +					letGo()
 +				end
 +			end)
@@ -545,21 +545,21 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +				watching,
 +				UserInputService.TouchMoved:Connect(function(input: InputObject)
 +					from = from or input.Position - input.Delta
-+					if held == show and (input.Position - from).Magnitude > SCROLLS_AFTER then
++					if held == darken and (input.Position - from).Magnitude > SCROLLS_AFTER then
 +						letGo()
 +					end
 +				end)
 +			)
 +		end
 +	end
-+	answer = { show = show }
++	answer = { show = darken }
 +	answers[button] = answer
-+	presses[button] = show
++	presses[button] = darken
 +
 +	button.MouseButton1Down:Connect(function()
 +		-- Unless its screen has given it an answer of its own since.
-+		if presses[button] == show then
-+			goDown(show)
++		if presses[button] == darken then
++			goDown(darken)
 +		end
 +	end)
 +	button.Activated:Connect(function()
@@ -574,11 +574,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +		end)
 +	end)
 +	button.Destroying:Connect(function()
-+		if held == show then
++		if held == darken then
 +			letGo()
 +		end
 +		answers[button] = nil
-+		if presses[button] == show then
++		if presses[button] == darken then
 +			presses[button] = nil
 +		end
 +	end)

@@ -11,6 +11,11 @@ for d in */; do d=${d%/}; case $d in base|base2|ground2|ground3|join|two) contin
 [ -d ground3 ] && nice -n 10 diff -ruN -x __pycache__ -x models ground2 ground3 > $ST/backup/parts/ground3.patch
 for d in two/*/; do d=${d%/}; n=${d#two/}; [ -d $d/tree ] || continue; B=ground2; [ -f $d/base ] && B=$(cat $d/base)
   nice -n 10 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' $B $d/tree > $ST/backup/parts/two-$n.patch; [ -f $d/NOTES.md ] && cp -f $d/NOTES.md $ST/backup/notes/two-$n.md; done
+# the joined state (its own small repository) and what the testers have changed on it
+[ -d joinrepo/work/.git ] && { git -C joinrepo/work diff --binary p/ground3 all > $ST/backup/parts/joined-all.patch 2>/dev/null; git -C joinrepo/work log --first-parent --format='%h %s' p/ground3~1..all > $ST/backup/notes/joined-all.txt 2>/dev/null; }
+for d in att/*/; do d=${d%/}; n=${d#att/}; [ -d $d/tree ] || continue; B=t1base; [ -f $d/base ] && B=$(cat $d/base)base
+  [ -d $B ] && nice -n 10 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' $B $d/tree > $ST/backup/parts/att-$n.patch; done
+cp -f $N/a80/join/join.py $N/a80/join/solve.py $N/rigall.py $N/res.py $ST/backup/notes/ 2>/dev/null
 cp -f $N/a80/CONTRACT.md $N/a80/CONTRACT2.md $ST/backup/notes/ 2>/dev/null
 cp -f $N/a80/join/merge3.py $N/pcheck.sh $N/backup/backup.sh $N/backup/models.py $ST/backup/notes/ 2>/dev/null
 cp -rf $N/rescued/tree/. $ST/backup/rescued/ 2>/dev/null

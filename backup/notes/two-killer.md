@@ -48,3 +48,13 @@ as long as it was.
   still turn to the next friend. Tap the tip: it is gone until your next death.
 - Finish a Classic round further than your best wave: NEW BEST with a stamp. Then a shorter one:
   YOUR BEST with the old wave on iPad and PC, and no such line on a phone.
+
+## Scenes and the scenario
+
+`killer_death`, `killer_campaign`, `killer_best` run as they are. `killer_hold` needs `boot=0`. `killer_off` runs on a
+copy of the tree with the four switches set to false. `killer_word` is for the server.
+
+## Known, and older than this
+
+In half an iPad's width, and on a phone held upright, the death card has hardly a gap between the health bars and
+the thumb, and its words lie over the kill counts. YOU ARE DEAD did so too.
