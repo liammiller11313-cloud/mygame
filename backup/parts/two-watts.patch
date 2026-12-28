@@ -1152,8 +1152,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  function ProgressionService:start()
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Economy/SeasonService.lua two/watts/tree/src/server/Economy/SeasonService.lua
 --- ground2/src/server/Economy/SeasonService.lua	1970-01-01 00:00:00.000000000 +0000
-+++ two/watts/tree/src/server/Economy/SeasonService.lua	2026-12-28 06:17:11.759063757 +0000
-@@ -0,0 +1,476 @@
++++ two/watts/tree/src/server/Economy/SeasonService.lua	2026-12-28 06:33:19.125517616 +0000
+@@ -0,0 +1,509 @@
 +--!nonstrict
 +--[[
 +	SeasonService — THE LONG NIGHT on the server: what lights the lamps, and who may take what lies under them.
@@ -1266,6 +1266,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +     this is how one who plays is told from one who only has the side. Looked at whenever a wave comes or goes. ]]
 +local hunted: { [number]: boolean } = {}
 +
++--[[ What the first half of a Versus match was for everybody in it. The match is two rounds to the server and one to
++     whoever plays it, and is paid as one, when it is over. ]]
++local halves: { [number]: { seconds: number, did: boolean } } = {}
++
 +local function lookForHunters()
 +	local versus = Registry.find("VersusService")
 +	if not versus or Workspace:GetAttribute(Attributes.Game.Mode) ~= MODES.Versus then
@@ -1282,13 +1286,18 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	if index <= 1 then
 +		startedAt = os.clock()
 +		table.clear(hunted)
++		local versus = Registry.find("VersusService")
++		if not versus or not versus:isActive() or versus:getHalf() < 2 then
++			table.clear(halves)
++		end
 +	end
 +	lookForHunters()
 +end
 +
 +--[[ Whether this player did anything for the round. A bonus goal is not in it: everybody in the round is credited with
 +     that, whoever met it. Against other players there are few zombies and hardly anybody to help, so there what counts
-+     is having hit something, having won, or having had a body among the infected. ]]
++     is having hit something, or having had a body among the infected. Whoever wins an EVERY MAN needs one hit for it:
++     somebody does win when nobody has done anything. ]]
 +local function didSomething(player: Player, row: any, mode: string, won: boolean): boolean
 +	if
 +		statOf(row, "kills") >= SeasonConfig.LeastKills
@@ -1299,11 +1308,34 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	then
 +		return true
 +	elseif mode == MODES.EveryMan then
-+		return won or statOf(row, "hits") >= SeasonConfig.LeastKills
++		return statOf(row, "hits") >= (if won then 1 else SeasonConfig.LeastKills)
 +	elseif mode == MODES.Versus then
 +		return hunted[player.UserId] == true or statOf(row, "hits") >= SeasonConfig.LeastKills
 +	end
 +	return false
++end
++
++--[[ How long this player has been at it, whether they did anything, and whether they won. Between the halves of a Versus
++     match the first is written down and lasts no time yet, so it pays nothing for itself. ]]
++local function howItWent(player: Player, row: any, mode: string, won: boolean): (number, boolean, boolean)
++	local seconds = if startedAt > 0 then os.clock() - startedAt else 0
++	local did = didSomething(player, row, mode, won)
++	local versus = if mode == MODES.Versus then Registry.find("VersusService") else nil
++	if not versus then
++		return seconds, did, won
++	end
++	-- (After the last half VersusService is at none.)
++	if versus:isActive() and versus:getHalf() > 0 then
++		halves[player.UserId] = { seconds = seconds, did = did }
++		return 0, did, false
++	end
++	local before = halves[player.UserId]
++	halves[player.UserId] = nil
++	if before then
++		seconds += before.seconds
++		did = did or before.did
++	end
++	return seconds, did, versus:wonLastMatch(player) == true
 +end
 +
 +--[[ The stamps this round put on the sheets, already written down and paid in Scrip. A mistake in there costs a stamp
@@ -1369,14 +1401,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +		local day = today()
 +		-- One ahead is a server whose clock runs a little fast, and has paid it: ProgressionService.stale.
 +		local first = street.day ~= day and street.day ~= day + 1
-+		local did = didSomething(player, row, mode, facts.won)
++		local seconds, did, won = howItWent(player, row, mode, facts.won)
 +		total, lines = SeasonConfig.wattsFor({
 +			mode = mode,
 +			waves = facts.waves,
-+			won = facts.won,
++			won = won,
 +			winScale = facts.winScale,
 +			did = did,
-+			seconds = if startedAt > 0 then os.clock() - startedAt else 0,
++			seconds = seconds,
 +			first = first,
 +			orders = facts.orders,
 +			weekly = facts.weekly,
@@ -1624,6 +1656,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +function SeasonService:destroy()
 +	table.clear(desks)
 +	table.clear(hunted)
++	table.clear(halves)
 +	serviceTrove:destroy()
 +end
 +
@@ -1750,8 +1783,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenarios/watts_round.luau two/watts/tree/tests/rig/scenarios/watts_round.luau
 --- ground2/tests/rig/scenarios/watts_round.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/watts/tree/tests/rig/scenarios/watts_round.luau	2026-12-28 06:14:13.547470567 +0000
-@@ -0,0 +1,272 @@
++++ two/watts/tree/tests/rig/scenarios/watts_round.luau	2026-12-28 06:37:36.077485290 +0000
+@@ -0,0 +1,342 @@
 +--[[
 +	watts_round — THE LONG NIGHT on the whole server: a round lights what SeasonConfig says it does, the first of a day
 +	pays more and only once, whoever did nothing has nothing, the gifts are taken over the real remotes, and a server that
@@ -1850,7 +1883,16 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +		end
 +		local function did(all: any, stats: any)
 +			for _, c in all do
-+				stats:credit(c.player, "kills", 20)
++				stats:credit(c.player, "lights", 1)
++			end
++		end
++		-- Twelve hits on a rival, which no part of the server can be asked to count.
++		local function hitting(client: any, stats: any)
++			local real = stats.snapshot
++			stats.snapshot = function(...)
++				local rows = real(...)
++				rows[client.name].hits = 12
++				return rows
 +			end
 +		end
 +		local function line(lit: any, id: string): number
@@ -1885,7 +1927,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +			waves = 5,
 +			outcome = "TeamWipe",
 +			act = function(all, stats)
-+				stats:credit(all[1].player, "kills", 20)
++				stats:credit(all[1].player, "lights", 1)
 +			end,
 +		})
 +		local expected = Season.wattsFor({
@@ -1995,7 +2037,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +			waves = 1,
 +			outcome = "TeamWipe",
 +			act = function(all, stats)
-+				stats:credit(all[1].player, "hits", 12)
++				hitting(all[1], stats)
 +			end,
 +		})
 +		S.expect(line(got.Ana.lit, "Rivals") == 0, "a short EVERY MAN paid")
@@ -2008,7 +2050,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +			act = function(all, stats)
 +				S.wait(Season.Watts.RivalsLeast)
 +				if S.service("RoundService"):isRunning() then
-+					stats:credit(all[1].player, "hits", 12)
++					hitting(all[1], stats)
 +				end
 +			end,
 +		})
@@ -2022,12 +2064,73 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +			"and Ben, who did nothing, has %d",
 +			line(got.Ben.lit, "Rivals")
 +		)
++
++		-- A Versus match is one night: nothing for it at half time, and then once. Two of the four hit somebody in the
++		-- first half, and whoever had a body among the infected has played as well.
++		S.restart()
++		begin()
++		local clients = S.round({ mode = "Versus", players = 4, map = "Clinton" })
++		local versus, round = S.service("VersusService"), S.service("RoundService")
++		local rounds, bodies = {}, {}
++		for half = 1, 2 do
++			S.till(function()
++				return round:isRunning() and versus:getHalf() == half
++			end, 120, "half " .. half)
++			S.ready(clients)
++			S.till(function()
++				return round:getWaveIndex() >= 1 and S.attr("FL_RoundState") == "InProgress"
++			end, 200, "the first wave of half " .. half)
++			if half == 1 then
++				for _, c in clients do
++					if versus:getSide(c.player) == versus:getSide(clients[1].player) then
++						bodies[c] = true
++						hitting(c, S.service("StatsService"))
++					end
++				end
++			end
++			S.wait(100)
++			for _, c in clients do
++				c.last.ProgressionAwarded = nil
++			end
++			round:endRound("TeamWipe")
++			-- The card comes after the write, which waits its turn when there was one a moment ago.
++			S.till(function()
++				for _, c in clients do
++					if not c.last.ProgressionAwarded then
++						return false
++					end
++				end
++				return true
++			end, 15, "the cards of half " .. half)
++			for _, c in clients do
++				local award = c.last.ProgressionAwarded and c.last.ProgressionAwarded[1]
++				rounds[c] = rounds[c] or {}
++				rounds[c][half] = award and award.season
++			end
++		end
++		for _, c in clients do
++			S.expect(line(rounds[c][1], "Rivals") == 0, "%s was paid for half a match", c.name)
++			if bodies[c] then
++				S.expect(
++					line(rounds[c][2], "Rivals") == 20,
++					"%s: the match is %d",
++					c.name,
++					line(rounds[c][2], "Rivals")
++				)
++				S.expect(
++					(line(rounds[c][2], "Win") == 15) == versus:wonLastMatch(c.player),
++					"%s: won, and %d",
++					c.name,
++					line(rounds[c][2], "Win")
++				)
++			end
++		end
 +	end,
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenarios/watts_switch.luau two/watts/tree/tests/rig/scenarios/watts_switch.luau
 --- ground2/tests/rig/scenarios/watts_switch.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/watts/tree/tests/rig/scenarios/watts_switch.luau	2026-12-28 06:22:32.647067895 +0000
-@@ -0,0 +1,88 @@
++++ two/watts/tree/tests/rig/scenarios/watts_switch.luau	2026-12-28 06:31:08.957460479 +0000
+@@ -0,0 +1,89 @@
 +--[[
 +	watts_switch — FL_DebugTest "Season:<watts>" in a Studio: a street to look at with no season in the game, gifts taken
 +	and bought with it, a whole round on it, and all of it gone with "Season:off" and never in the store.
@@ -2091,10 +2194,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +		S.till(function()
 +			return S.attr("FL_WaveIndex") >= 1 and S.attr("FL_WavePhase") == "Active"
 +		end, 200, "a wave")
-+		S.service("StatsService"):credit(ana.player, "kills", 20)
++		S.service("StatsService"):credit(ana.player, "lights", 1)
 +		S.attr("FL_DebugTest", "EndRound:wipe")
 +		S.wait(3)
-+		S.expect(ana.last.ProgressionAwarded[1].season.watts >= 52, "a round lights something too")
++		local award = ana.last.ProgressionAwarded and ana.last.ProgressionAwarded[1]
++		S.expect(award and award.season and award.season.watts >= 52, "a round lights something too")
 +
 +		S.attr("FL_DebugTest", "Season:off")
 +		S.wait(1)

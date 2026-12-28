@@ -78,8 +78,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +return BestLine
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/KilledBy.lua two/killer/tree/src/client/UI/KilledBy.lua
 --- ground2/src/client/UI/KilledBy.lua	1970-01-01 00:00:00.000000000 +0000
-+++ two/killer/tree/src/client/UI/KilledBy.lua	2026-12-28 05:57:38.090979055 +0000
-@@ -0,0 +1,95 @@
++++ two/killer/tree/src/client/UI/KilledBy.lua	2026-12-28 06:33:33.875107201 +0000
+@@ -0,0 +1,97 @@
 +--!strict
 +--[[
 +	KilledBy: who or what got this player, in the words the death card opens with.
@@ -147,7 +147,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	if not fits(diedAt) then
 +		return nil
 +	elseif last.killer == player.Name then
-+		return if last.weapon == Enums.Throwable.Molotov then "YOUR OWN FIRE GOT YOU" else "YOUR OWN BLAST GOT YOU"
++		return if last.weapon == Enums.Throwable.Molotov
++			then "YOUR OWN FIRE GOT YOU"
++			else "YOUR OWN BLAST GOT YOU"
 +	end
 +	local definition = zombie()
 +	if not definition then
@@ -177,7 +179,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +return KilledBy
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/LessonController.lua two/killer/tree/src/client/UI/LessonController.lua
 --- ground2/src/client/UI/LessonController.lua	2026-12-28 05:43:49.096135102 +0000
-+++ two/killer/tree/src/client/UI/LessonController.lua	2026-12-28 06:05:41.753562802 +0000
++++ two/killer/tree/src/client/UI/LessonController.lua	2026-12-28 06:32:48.501531840 +0000
 @@ -28,6 +28,11 @@
  	panel, a wave's card, a boss's card, the message wheel or a film puts it away, and what
  	is left of its time comes after.
@@ -459,95 +461,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	end)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/MainMenuController.lua two/killer/tree/src/client/UI/MainMenuController.lua
 --- ground2/src/client/UI/MainMenuController.lua	2026-12-28 05:43:49.336936106 +0000
-+++ two/killer/tree/src/client/UI/MainMenuController.lua	2026-12-28 05:57:39.030979111 +0000
-@@ -193,11 +193,8 @@
- -- The countdown turns orange here. The last ten seconds are the only ones
- -- anybody actually counts, and that is when the number should start shouting.
- 
--local MAX_ROWS = math.max(
--	GameModeConfig.Classic.MaxPlayers,
--	GameModeConfig.Versus.MaxPlayers,
--	GameModeConfig.Campaign.MaxPlayers
--)
-+local MAX_ROWS =
-+	math.max(GameModeConfig.Classic.MaxPlayers, GameModeConfig.Versus.MaxPlayers, GameModeConfig.Campaign.MaxPlayers)
- 
- local MainMenuController = {}
- 
-@@ -753,8 +750,7 @@
- 	]]
- 	local lobbyVisible = state.open
- 
--	gui.Enabled = state.teleporting
--		or ((state.open or state.results) and not state.underVote and not state.covered)
-+	gui.Enabled = state.teleporting or ((state.open or state.results) and not state.underVote and not state.covered)
- 	--[[ Neither the menu nor the results are left up behind the HOLD ON card,
- 	     which is opaque over both. A Frame takes no press of its own, so a tap
- 	     on the card used to go through it and turn the page underneath, or
-@@ -987,8 +983,7 @@
- 
- local function refreshLobby()
- 	--[[ And how hard, once that is decided or while it is being played (UI/HardnessWord): CLASSIC · HARD. ]]
--	lobbyMode.Text =
--		require(script.Parent.HardnessWord).tonight(GameModeConfig.modeTitle(lobby.mode, true), lobby)
-+	lobbyMode.Text = require(script.Parent.HardnessWord).tonight(GameModeConfig.modeTitle(lobby.mode, true), lobby)
- 	-- Nobody in EVERY MAN FOR THEMSELVES is on a team of survivors.
- 	local who = if lobby.mode == MODES.EveryMan then "PLAYERS" else "SURVIVORS"
- 	-- A phone's poster has the pips to say what is being counted, and no room for the word.
-@@ -1348,11 +1343,8 @@
- 				held ..= " · " .. goal
- 			end
- 		end
--		local first = string.format(
--			"%s FROM KILLS · %s FOR THE ROUND",
--			EconomyConfig.format(kills),
--			EconomyConfig.format(bonus)
--		)
-+		local first =
-+			string.format("%s FROM KILLS · %s FOR THE ROUND", EconomyConfig.format(kills), EconomyConfig.format(bonus))
- 		--[[ What the night itself was worth, which is in the round's part. A phone's line has no room
- 		     for all three (phoneChars), and what the kills paid is the one said there all round. ]]
- 		local extra = hardnessWord.earned(paid)
-@@ -1391,8 +1383,7 @@
- 	     searchlight at zero, or holding the line somewhere else. Both won. ]]
- 	local extracted = false
- 	if survived and typeof(payload) == "table" and payload.extraction == true then
--		local mine = typeof(payload.extracted) == "table"
--			and table.find(payload.extracted, player.Name) ~= nil
-+		local mine = typeof(payload.extracted) == "table" and table.find(payload.extracted, player.Name) ~= nil
- 		extracted = mine
- 		resultOutcome.Text = if mine then "EXTRACTED" else "HELD THE LINE"
- 	end
-@@ -1441,8 +1432,7 @@
- 		local lit = math.max(math.floor(tonumber(campaign.towersLit) or 0), 0)
- 		local total = math.max(math.floor(tonumber(campaign.towersTotal) or 0), 0)
- 		local wave = math.max(math.floor(tonumber(campaign.wave) or 0), 0)
--		local escaped = typeof(campaign.escaped) == "table"
--			and table.find(campaign.escaped, player.Name) ~= nil
-+		local escaped = typeof(campaign.escaped) == "table" and table.find(campaign.escaped, player.Name) ~= nil
- 
- 		resultOutcome.Text = if survived and escaped
- 			then copy.PosterEscaped
-@@ -1456,15 +1446,10 @@
- 				then string.format(copy.PosterVerdictWatched, lit, total)
- 				else copy.PosterVerdictWatchedNoTowers
- 		elseif survived and towers then
--			resultVerdict.Text = string.format(
--				if wallyMadeIt then copy.PosterVerdictWally else copy.PosterVerdictWin,
--				lit,
--				total
--			)
-+			resultVerdict.Text =
-+				string.format(if wallyMadeIt then copy.PosterVerdictWally else copy.PosterVerdictWin, lit, total)
- 		elseif survived then
--			resultVerdict.Text = if wallyMadeIt
--				then copy.PosterVerdictWallyNoTowers
--				else copy.PosterVerdictWinNoTowers
-+			resultVerdict.Text = if wallyMadeIt then copy.PosterVerdictWallyNoTowers else copy.PosterVerdictWinNoTowers
- 		elseif (tonumber(campaign.finaleWave) or 0) > 0 then
- 			-- With no radio mast (a light tower or the start sent the signal), never AT THE MAST.
- 			local signal = campaign.signal == true
-@@ -1533,6 +1518,8 @@
++++ two/killer/tree/src/client/UI/MainMenuController.lua	2026-12-28 06:32:48.353882143 +0000
+@@ -1533,6 +1533,8 @@
  		halfTime = state.halfTime,
  		-- No badges for a team where there is none.
  		versus = everyman ~= nil or Attributes.get(Workspace, GA.Mode, "") == MODES.Versus,
@@ -556,100 +471,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	})
  
  	--[[ Where this poster goes when its clock runs out, and how long that
-@@ -1545,8 +1532,7 @@
- 	     starts and leaves alone until the next one, so it is still this
- 	     round's while the poster is up. Never between Versus halves, which
- 	     have a clock of their own. ]]
--	state.returnHome = not state.halfTime
--		and (not survived or Attributes.get(Workspace, GA.Mode, "") == MODES.Campaign)
-+	state.returnHome = not state.halfTime and (not survived or Attributes.get(Workspace, GA.Mode, "") == MODES.Campaign)
- 	state.results = true
- 	state.open = false
- 	state.returnAt = os.clock()
-@@ -1725,9 +1711,7 @@
- 	     colour on PLAY. Two writers for one line is how a hover would one day
- 	     paint over an invitation. ]]
- 	if state.playFeel then
--		state.playFeel:setLineColor(
--			if invited or friend ~= "" then COLOR.AccentBright else COLOR.TextSecondary
--		)
-+		state.playFeel:setLineColor(if invited or friend ~= "" then COLOR.AccentBright else COLOR.TextSecondary)
- 	end
- 	local line = if invited
- 		then string.upper(inviteFrom) .. " INVITED YOU TO A PARTY"
-@@ -2164,9 +2148,7 @@
- 			if state.reveal:isTeam() and payoutShown then
- 				-- That poster has no second line under the money. On a phone the outcome alone says it.
- 				local night = if state.reveal:isCompact() then "" else state.nightPaid
--				resultReturn.Text = "YOURS · "
--					.. (if night ~= "" then night .. " · " else "")
--					.. resultReturn.Text
-+				resultReturn.Text = "YOURS · " .. (if night ~= "" then night .. " · " else "") .. resultReturn.Text
- 			end
- 		elseif remaining > 0 then
- 			resultReturn.Text = string.format("SECOND HALF IN %d", remaining)
-@@ -2249,12 +2231,8 @@
- 	version.Text = GameConfig.Version
- 
- 	titleRule = Widgets.rule(menuLayer, "TitleRule", COLOR.Accent)
--	titleRule.Position = UDim2.new(
--		MENU.COLUMN_X,
--		0,
--		0.13,
--		TEXT.Body + LAYOUT.ElementGap + TITLE_LINE * 2 + LAYOUT.PanelPadding
--	)
-+	titleRule.Position =
-+		UDim2.new(MENU.COLUMN_X, 0, 0.13, TEXT.Body + LAYOUT.ElementGap + TITLE_LINE * 2 + LAYOUT.PanelPadding)
- 	titleRule.Size = UDim2.new(0, MENU.TITLE_RULE_WIDTH, 0, LAYOUT.BorderThickness)
- end
- 
-@@ -2371,13 +2349,7 @@
- 	state.fitPlayLine = function(room: number?)
- 		lineRoom = room or lineRoom
- 		step(line, FONT.Body, 1, TEXT.Body, TEXT.Tiny)
--		step(
--			label,
--			FONT.Display,
--			1.11,
--			if compactLayout then MENU.PLAY_TEXT_COMPACT else MENU.PLAY_TEXT,
--			TEXT.Large
--		)
-+		step(label, FONT.Display, 1.11, if compactLayout then MENU.PLAY_TEXT_COMPACT else MENU.PLAY_TEXT, TEXT.Large)
- 	end
- 
- 	--[[ LIGHTS ON. From here UI/MenuFeel writes every colour, scale and
-@@ -2437,8 +2409,7 @@
- 		plate.Position = UDim2.fromScale(0, 0.5)
- 		plate.Size = UDim2.fromScale(1, 1)
- 		local edge = Widgets.stroke(plate, COLOR.Border, 1)
--		local label =
--			Widgets.label(button, "Label", FONT.Heading, UITheme.ModeCard.HeadingSize, COLOR.TextSecondary)
-+		local label = Widgets.label(button, "Label", FONT.Heading, UITheme.ModeCard.HeadingSize, COLOR.TextSecondary)
- 		label.FontFace = UITheme.Face.Label
- 		label.Size = UDim2.fromScale(1, 1)
- 		label.TextXAlignment = Enum.TextXAlignment.Center
-@@ -2734,8 +2705,7 @@
- 		if index > 1 then
- 			separator = Widgets.frame(row, "Separator", COLOR.Border, 1)
- 			separator.AnchorPoint = Vector2.new(0.5, 0)
--			separator.Position =
--				UDim2.new((index - 1) * (NAV_WIDTH + MENU.NAV_GAP) - MENU.NAV_GAP * 0.5, 0, 0, 2)
-+			separator.Position = UDim2.new((index - 1) * (NAV_WIDTH + MENU.NAV_GAP) - MENU.NAV_GAP * 0.5, 0, 0, 2)
- 			separator.Size = UDim2.fromOffset(1, TEXT.Large + 2 + TEXT.Body - 4)
- 		end
- 
-@@ -2848,9 +2818,7 @@
- 			pip.Visible = false
- 			--[[ INVENTORY's is the same square and says that something new is in there which has
- 			     not been looked at, on every screen: its line has no words for that. ]]
--			local inventory = if definition.id == "Inventory"
--				then Registry.find("InventoryController")
--				else nil
-+			local inventory = if definition.id == "Inventory" then Registry.find("InventoryController") else nil
- 			if inventory then
- 				local mine = pip
- 				trove:add(inventory.changed:connect(function()
-@@ -3000,6 +2968,22 @@
+@@ -3000,6 +3002,22 @@
  	line.TextXAlignment = Enum.TextXAlignment.Center
  	line.ZIndex = 4
  	line.Text = "MOVING YOU TO ANOTHER SERVER"
@@ -672,55 +494,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  end
  
  --[[ One scoreboard row. Built hidden and unplaced: where it sits, how wide its
-@@ -3286,8 +3270,7 @@
- 	titleKicker.Visible = not compact
- 	titleFading.TextSize = titleSize
- 	-- By its left-middle: see buildTitle. Same rectangle as a top-left placement.
--	titleFading.Position =
--		UDim2.new(MENU.COLUMN_X, 0, 0, top + TEXT.Body + LAYOUT.ElementGap + titleLine * 0.5)
-+	titleFading.Position = UDim2.new(MENU.COLUMN_X, 0, 0, top + TEXT.Body + LAYOUT.ElementGap + titleLine * 0.5)
- 	titleFading.Size = UDim2.new(0.8, 0, 0, titleLine)
- 	titleLight.TextSize = titleSize
- 	titleLight.Position = UDim2.new(MENU.COLUMN_X, 0, 0, top + TEXT.Body + LAYOUT.ElementGap + titleLine)
-@@ -3325,8 +3308,7 @@
- 			--[[ The strapline goes on a phone: in a 64-pixel button it is a second
- 			     line of type sitting on the first. ]]
- 			playLine.Visible = not compact
--			playLine.Position =
--				UDim2.fromOffset(MENU.ENTRY_TEXT_INSET + 2, LAYOUT.PanelPadding + TEXT.Title + 8)
-+			playLine.Position = UDim2.fromOffset(MENU.ENTRY_TEXT_INSET + 2, LAYOUT.PanelPadding + TEXT.Title + 8)
- 			--[[ Stopping ENTRY_TEXT_INSET short of PLAY's right edge, about the
- 			     margin it starts with on the left, so the line and its ellipsis
- 			     stay clear of the bracket, whose upright in the bottom-right
-@@ -3360,8 +3342,7 @@
- 	local rowTop = headingTop + backHeight + MENU.HEADING_GAP
- 	local rowBottom = navTop - LAYOUT.ElementGap
- 	local cardGap = if compact then MENU.ROW_GAP_COMPACT * referenceWidth else MENU.ROW_GAP
--	local cardWidth =
--		math.min((MENU.ROW_WIDTH * referenceWidth - (across - 1) * cardGap) / across, MENU.CARD_MAX_WIDTH)
-+	local cardWidth = math.min((MENU.ROW_WIDTH * referenceWidth - (across - 1) * cardGap) / across, MENU.CARD_MAX_WIDTH)
- 	local rowGap = math.min(cardGap, MENU.HEADING_GAP)
- 	local cardHeight = math.min((rowBottom - rowTop - (down - 1) * rowGap) / down, MENU.CARD_MAX_HEIGHT)
- 	for index, entry in modeEntries do
-@@ -3400,13 +3381,10 @@
- 	local offered = MENU.BACK_WIDTH_TINY + MENU.HEADING_BUTTON_GAP + narrow <= rowWidth
- 	--[[ What a finger presses, where there is one: the plates stay as tall as the
- 	     row, and the room over and under it is spare. ]]
--	local pressHeight = if UserInputService.TouchEnabled
--		then math.max(backHeight, MENU.ENTRY_TAP_MIN)
--		else backHeight
-+	local pressHeight = if UserInputService.TouchEnabled then math.max(backHeight, MENU.ENTRY_TAP_MIN) else backHeight
- 	heading.row.Position = UDim2.fromOffset(MENU.COLUMN_X * referenceWidth, headingTop)
- 	heading.row.Size = UDim2.fromOffset(rowWidth, backHeight)
--	heading.label.Visible = MENU.BACK_WIDTH + 2 * MENU.HEADING_GAP + MENU.HEADING_LABEL_WIDTH + wide
--		<= rowWidth
-+	heading.label.Visible = MENU.BACK_WIDTH + 2 * MENU.HEADING_GAP + MENU.HEADING_LABEL_WIDTH + wide <= rowWidth
- 	heading.backLabel.Text = if tiny then "‹" else "‹  BACK"
- 	local join = heading.join:FindFirstChild("Label") :: TextLabel?
- 	if join then
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/OverlayController.lua two/killer/tree/src/client/UI/OverlayController.lua
 --- ground2/src/client/UI/OverlayController.lua	2026-12-28 04:15:40.000000000 +0000
-+++ two/killer/tree/src/client/UI/OverlayController.lua	2026-12-28 05:57:38.454979076 +0000
++++ two/killer/tree/src/client/UI/OverlayController.lua	2026-12-28 06:32:48.437543877 +0000
 @@ -66,6 +66,7 @@
  local DeathNotice = require(script.Parent.DeathNotice)
  local HelpClock = require(script.Parent.HelpClock)
@@ -729,22 +505,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  local LensBlood = require(script.Parent.LensBlood)
  local PinCard = require(script.Parent.PinCard)
  local RoundBar = require(script.Parent.RoundBar)
-@@ -333,13 +334,7 @@
- 	return frame
- end
- 
--local function newLabel(
--	parent: Instance,
--	name: string,
--	font: Enum.Font,
--	size: number,
--	color: Color3
--): TextLabel
-+local function newLabel(parent: Instance, name: string, font: Enum.Font, size: number, color: Color3): TextLabel
- 	local label = Instance.new("TextLabel")
- 	label.Name = name
- 	label.BackgroundTransparency = 1
-@@ -749,12 +744,10 @@
+@@ -749,7 +750,7 @@
  		local rivals = Rivals.isOn()
  		statusTitle.Text = if eliminated
  			then if rivals then "YOU ARE OUT" else "OUT FOR THE ROUND"
@@ -752,153 +513,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +			else KilledBy.title(state.diedAt) or "YOU ARE DEAD"
  		statusTitle.TextColor3 = COLOR.Danger
  		if eliminated or not seconds then
--			line = if eliminated and not rivals
--				then "SPECTATING UNTIL THE NEXT ROUND"
--				else DeathNotice.wayBack(player)
-+			line = if eliminated and not rivals then "SPECTATING UNTIL THE NEXT ROUND" else DeathNotice.wayBack(player)
- 			plain = line
- 		end
- 		statusWarning.Text = DeathNotice.lives(player)
-@@ -788,9 +781,7 @@
- 	local won = Rivals.isOn() and Attributes.get(Workspace, GA.WavePhase, "") == "Over"
- 	if state.survivorState == STATE.Dead and (won or now - state.diedAt >= DEATH_LOOK) then
- 		local spectate = Registry.find("SpectateController")
--		watching = spectate ~= nil
--			and typeof(spectate.hasTarget) == "function"
--			and spectate:hasTarget() == true
-+		watching = spectate ~= nil and typeof(spectate.hasTarget) == "function" and spectate:hasTarget() == true
- 		-- Out of EVERY MAN FOR THEMSELVES: its card is up, or was, whoever is left to watch.
- 		watching = watching or won or (Rivals.isOn() and Attributes.get(player, PA.Eliminated, false) == true)
- 	end
-@@ -801,11 +792,7 @@
- 		and (
- 			statusWarning.Text ~= DeathNotice.lives(player)
- 			-- BACK IN 4, 3, 2: a second nearer.
--			or (
--				Rivals.isOn()
--				and state.helpSeconds == nil
--				and state.statusPlain ~= DeathNotice.wayBack(player)
--			)
-+			or (Rivals.isOn() and state.helpSeconds == nil and state.statusPlain ~= DeathNotice.wayBack(player))
- 		)
- 	if watching ~= state.watching or broken then
- 		state.watching = watching
-@@ -870,10 +857,7 @@
- 		elseif downed then 0.82
- 		else 1
- 	if math.abs(scrim.BackgroundTransparency - scrimTarget) > 0.004 then
--		scrim.BackgroundTransparency += (scrimTarget - scrim.BackgroundTransparency) * math.min(
--			dt * VIGNETTE_CHASE,
--			1
--		)
-+		scrim.BackgroundTransparency += (scrimTarget - scrim.BackgroundTransparency) * math.min(dt * VIGNETTE_CHASE, 1)
- 	end
- end
- 
-@@ -899,9 +883,7 @@
- 		brightness = STANDING_BW_BRIGHTNESS
- 	end
- 
--	local bile = if now < state.bileUntil
--		then math.clamp((state.bileUntil - now) / state.bileDuration, 0, 1)
--		else 0
-+	local bile = if now < state.bileUntil then math.clamp((state.bileUntil - now) / state.bileDuration, 0, 1) else 0
- 	if bile > 0 then
- 		tint = tint:Lerp(COLOR.Bile, 0.45 * bile)
- 		saturation -= 0.25 * bile
-@@ -910,9 +892,7 @@
- 	--[[ Under the adrenaline read below rather than over it, so a shot survivor
- 	     running through a cloud still gets the warm sharpening the item promises
- 	     — half of what adrenaline is for is being able to see. ]]
--	local smoke = if now < state.smokeUntil
--		then math.clamp((state.smokeUntil - now) / state.smokeDuration, 0, 1)
--		else 0
-+	local smoke = if now < state.smokeUntil then math.clamp((state.smokeUntil - now) / state.smokeDuration, 0, 1) else 0
- 	if smoke > 0 then
- 		tint = tint:Lerp(SMOKE_TINT, 0.5 * smoke)
- 		saturation -= SMOKE_DRAIN * smoke
-@@ -1015,8 +995,7 @@
- 	local hurt = 0
- 	local standing = state.survivorState == STATE.Healthy or state.survivorState == STATE.Hurt
- 	if standing and bloodEnabled then
--		hurt = (SCREEN_BLOOD.VeinsFrom - state.healthFraction)
--			/ (SCREEN_BLOOD.VeinsFrom - SCREEN_BLOOD.VeinsAll)
-+		hurt = (SCREEN_BLOOD.VeinsFrom - state.healthFraction) / (SCREEN_BLOOD.VeinsFrom - SCREEN_BLOOD.VeinsAll)
- 	end
- 	LensBlood.step(dt, hurt, heartAt(now))
- end
-@@ -1081,12 +1060,8 @@
- 				end
- 				entry.frame.Visible = true
- 				local angle = math.atan2(relative.X, -relative.Z)
--				entry.frame.Position = UDim2.new(
--					0.5,
--					math.sin(angle) * INDICATOR.Radius,
--					0.5,
--					-math.cos(angle) * INDICATOR.Radius
--				)
-+				entry.frame.Position =
-+					UDim2.new(0.5, math.sin(angle) * INDICATOR.Radius, 0.5, -math.cos(angle) * INDICATOR.Radius)
- 				entry.frame.Rotation = math.deg(angle)
- 				entry.frame.BackgroundTransparency = alpha * alpha
- 			end
-@@ -1280,9 +1255,7 @@
- 		return
- 	end
- 	local effect = tostring(payload.effect or "")
--	local duration = if typeof(payload.duration) == "number" and payload.duration > 0
--		then payload.duration
--		else nil
-+	local duration = if typeof(payload.duration) == "number" and payload.duration > 0 then payload.duration else nil
- 
- 	if effect == EFFECT.Bile then
- 		state.bileDuration = duration or SCREEN_BLOOD.BoomerBileFadeTime
-@@ -1300,11 +1273,7 @@
- 		state.smokeUntil = math.max(state.smokeUntil, os.clock() + (duration or SMOKE_FADE))
- 	elseif effect == EFFECT.Blood then
- 		if SCREEN_BLOOD.Enabled and bloodEnabled then
--			LensBlood.fan(
--				payload.side,
--				payload.count or SCREEN_BLOOD.OtherSplats,
--				payload.color or COLOR.Blood
--			)
-+			LensBlood.fan(payload.side, payload.count or SCREEN_BLOOD.OtherSplats, payload.color or COLOR.Blood)
- 		end
- 	end
- end
-@@ -1372,8 +1341,7 @@
- 	--[[ The outcome is the SURVIVORS' half. An infected player in Versus was
- 	     told "YOU HELD OUT" in green on the round their side lost, so the card
- 	     is read from whichever side this player was on. ]]
--	local infectedSide = localTeam == Enums.Team.Infected
--		and Attributes.get(Workspace, GA.Mode, "") == "Versus"
-+	local infectedSide = localTeam == Enums.Team.Infected and Attributes.get(Workspace, GA.Mode, "") == "Versus"
- 	local won = victory ~= infectedSide
- 	local title
- 	if infectedSide then
-@@ -1391,9 +1359,7 @@
- 			local winner = tonumber(Workspace:GetAttribute(GA.RivalsWinner)) or 0
- 			local who = Players:GetPlayerByUserId(winner)
- 			won = winner == player.UserId
--			title = if won
--				then "YOU WON"
--				else string.upper(if who then who.DisplayName else "SOMEBODY") .. " WINS"
-+			title = if won then "YOU WON" else string.upper(if who then who.DisplayName else "SOMEBODY") .. " WINS"
- 		end
- 	end
- 	showCard({
-@@ -1479,9 +1445,7 @@
- 
- 		local ok, err = pcall(menu[entry], menu, payload)
- 		if not ok then
--			warn(
--				string.format("[OverlayController] MainMenuController:%s failed — %s", entry, tostring(err))
--			)
-+			warn(string.format("[OverlayController] MainMenuController:%s failed — %s", entry, tostring(err)))
- 		end
- 		fadeTo(0, MOTION.Cinematic)
- 	end)
-@@ -1599,6 +1563,12 @@
+ 			line = if eliminated and not rivals
+@@ -1599,6 +1600,12 @@
  	return at.X.Offset - half, at.Y.Offset, at.X.Offset + half, at.Y.Offset + size.Y.Offset
  end
  
@@ -911,7 +527,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  --[[ The helicopter cutscene's hold on the screen: everything the takeover
       cards hide, hidden for as long as it runs. Kept apart from the cards so
       that whichever of the two lets go last is the one that gives the HUD back.
-@@ -1705,6 +1675,8 @@
+@@ -1705,6 +1712,8 @@
  function OverlayController:start()
  	trove:connect(Remotes.Event.DamageTaken.OnClientEvent, onDamageTaken)
  	trove:connect(Remotes.Event.ScreenEffect.OnClientEvent, onScreenEffect)
@@ -922,7 +538,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  		if typeof(payload) ~= "table" or typeof(payload.state) ~= "string" then
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/ResultsReveal.lua two/killer/tree/src/client/UI/ResultsReveal.lua
 --- ground2/src/client/UI/ResultsReveal.lua	2026-12-28 05:43:49.264557121 +0000
-+++ two/killer/tree/src/client/UI/ResultsReveal.lua	2026-12-28 06:00:34.722989554 +0000
++++ two/killer/tree/src/client/UI/ResultsReveal.lua	2026-12-28 06:32:48.632620663 +0000
 @@ -54,6 +54,10 @@
  	Somebody with no body in the round and no kill has no such line, and REACHED and
  	TIME the two they always had.
@@ -1078,7 +694,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	local verdictText = refs.verdict.Text
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/SpectateController.lua two/killer/tree/src/client/UI/SpectateController.lua
 --- ground2/src/client/UI/SpectateController.lua	2026-12-28 04:15:40.000000000 +0000
-+++ two/killer/tree/src/client/UI/SpectateController.lua	2026-12-28 05:57:01.147193370 +0000
++++ two/killer/tree/src/client/UI/SpectateController.lua	2026-12-28 06:32:48.453488885 +0000
 @@ -795,6 +795,19 @@
  	return state.watching and state.target ~= nil
  end
@@ -1101,7 +717,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
       anything here remembering who they were on before. ]]
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/SplashFoot.lua two/killer/tree/src/client/UI/SplashFoot.lua
 --- ground2/src/client/UI/SplashFoot.lua	2026-12-28 04:15:40.000000000 +0000
-+++ two/killer/tree/src/client/UI/SplashFoot.lua	2026-12-28 05:56:16.717788599 +0000
++++ two/killer/tree/src/client/UI/SplashFoot.lua	2026-12-28 06:32:48.465473571 +0000
 @@ -32,10 +32,10 @@
  local TipConfig = require(Shared.Config.TipConfig)
  local UITheme = require(Shared.Config.UITheme)
@@ -1201,7 +817,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +return TipLine
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/shared/Config/TipConfig.lua two/killer/tree/src/shared/Config/TipConfig.lua
 --- ground2/src/shared/Config/TipConfig.lua	2026-12-28 05:43:49.184482022 +0000
-+++ two/killer/tree/src/shared/Config/TipConfig.lua	2026-12-28 05:56:03.313478485 +0000
++++ two/killer/tree/src/shared/Config/TipConfig.lua	2026-12-28 06:32:48.749460995 +0000
 @@ -17,6 +17,12 @@
  	there with the word on the pad. A tip whose verb has no key on what is in the player's hands
  	is left out.
@@ -1386,21 +1002,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  function TipConfig.read(tip: Tip, scheme: string, key: string): string?
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/shared/Config/UITheme.lua two/killer/tree/src/shared/Config/UITheme.lua
 --- ground2/src/shared/Config/UITheme.lua	2026-12-28 05:43:49.275116149 +0000
-+++ two/killer/tree/src/shared/Config/UITheme.lua	2026-12-28 05:57:39.190979120 +0000
-@@ -541,11 +541,7 @@
- 	-- The kicker, headings, tags, subtitles, STARRING, dossier lines.
- 	Credit = Font.new("rbxasset://fonts/families/RobotoCondensed.json", Enum.FontWeight.Regular),
- 	-- Map blurbs.
--	Quote = Font.new(
--		"rbxasset://fonts/families/RobotoCondensed.json",
--		Enum.FontWeight.Regular,
--		Enum.FontStyle.Italic
--	),
-+	Quote = Font.new("rbxasset://fonts/families/RobotoCondensed.json", Enum.FontWeight.Regular, Enum.FontStyle.Italic),
- 	-- Stamps, card numbers, file-tab keycaps.
- 	Typed = Font.fromEnum(Enum.Font.SpecialElite),
- })
-@@ -1616,6 +1612,20 @@
++++ two/killer/tree/src/shared/Config/UITheme.lua	2026-12-28 06:32:48.741678106 +0000
+@@ -1616,6 +1616,20 @@
  	CompactNameWidth = 0.40,
  	CompactButtonHeight = 56,
  	CompactDockX = 0.58,
@@ -1423,7 +1026,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  --[[
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenarios/killer_word.luau two/killer/tree/tests/rig/scenarios/killer_word.luau
 --- ground2/tests/rig/scenarios/killer_word.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/killer/tree/tests/rig/scenarios/killer_word.luau	2026-12-28 06:26:37.877470673 +0000
++++ two/killer/tree/tests/rig/scenarios/killer_word.luau	2026-12-28 06:28:16.466731956 +0000
 @@ -0,0 +1,78 @@
 +--[[
 +	killer_word: what the server says of a death, and when: the kill feed names what it was, by a kind this game has,
@@ -1481,7 +1084,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +			end)
 +		end
 +		S.ready(clients)
-+		-- Nobody lifts a hand.
++		-- Nobody lifts a hand. The round is over when nobody stands, so one may still be down then.
 +		S.till(function()
 +			for _, look in looks do
 +				look()
@@ -1489,7 +1092,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +			return ended[clients[1]] and ended[clients[2]]
 +		end, 1200, "the round is over")
 +		S.wait(5)
-+		S.expect(deaths >= 2, "both were got (%d)", deaths)
++		S.expect(deaths >= 1, "somebody was got (%d)", deaths)
 +		S.expect(named > 0, "and at least one by something with a name (%d)", named)
 +		for _, client in clients do
 +			local before = ended[client]
@@ -1774,6 +1377,57 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +results()
 +run(6)
 +look("classic again", "new", "NEW BEST   WAVE 9")
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/killer_campaign.luau two/killer/tree/tests/rig/scenes/killer_campaign.luau
+--- ground2/tests/rig/scenes/killer_campaign.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/killer/tree/tests/rig/scenes/killer_campaign.luau	2026-12-28 06:30:23.174470019 +0000
+@@ -0,0 +1,47 @@
++--[[
++	killer_campaign: the tip while you wait in Campaign, where the job and its towers stand on the same side of a phone
++	as the tip. It is clear of all of it, or it is not there.
++]]
++
++menu()
++round({ wave = 3, mates = 3, mode = "Campaign" })
++run(3)
++
++local card = playerGui.FL_Lesson:FindFirstChild("Tip", true)
++local shown = 0
++for _, killer in { "Tank", "Charger", "Witch" } do
++	hear("KillFeed", { killer = killer, victim = me.Name, weaponId = "", headshot = false })
++	me:SetAttribute(PA.Deaths, 1)
++	me:SetAttribute(PA.State, "Dead")
++	me.Character:FindFirstChildOfClass("Humanoid").Health = 0
++	run(4.5)
++	for look = 1, 4 do
++		if playerGui.FL_Lesson.Enabled and card.BackgroundTransparency < 0.5 then
++			shown += 1
++			expect(not string.find(card.Why.Text, "Classic:"), "nothing about Classic: %s", card.Why.Text)
++			local x, y, w, h = absolute(card)
++			for _, screen in playerGui:GetChildren() do
++				if screen:IsA("ScreenGui") and screen.Enabled and screen.Name ~= "FL_Lesson" then
++					for _, list in { words(screen), buttons(screen) } do
++						for _, each in list do
++							local ox, oy, ow, oh = absolute(each.object)
++							local wide = math.min(x + w, ox + ow) - math.max(x, ox)
++							local high = math.min(y + h, oy + oh) - math.max(y, oy)
++							if ow < DEVICE.w * 0.9 or oh < DEVICE.h * 0.5 then
++								expect(not (wide > 1 and high > 1), "%s: on %s", killer, pathOf(each.object))
++							end
++						end
++					end
++				end
++			end
++		end
++		if look == 1 then
++			SHOT(killer)
++		end
++		run(5)
++	end
++	me.Character:FindFirstChildOfClass("Humanoid").Health = 100
++	me:SetAttribute(PA.State, "Healthy")
++	run(1.5)
++end
++print("tips seen: " .. shown)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/killer_death.luau two/killer/tree/tests/rig/scenes/killer_death.luau
 --- ground2/tests/rig/scenes/killer_death.luau	1970-01-01 00:00:00.000000000 +0000
 +++ two/killer/tree/tests/rig/scenes/killer_death.luau	2026-12-28 06:15:09.402578655 +0000

@@ -117,7 +117,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  		--[[ WaveEndsAt is an absolute workspace:GetServerTimeNow() stamp, so the
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/client/UI/ResultsReveal.lua two/stages/tree/src/client/UI/ResultsReveal.lua
 --- ground3/src/client/UI/ResultsReveal.lua	2026-12-28 05:43:49.264557121 +0000
-+++ two/stages/tree/src/client/UI/ResultsReveal.lua	2026-12-28 06:22:49.785512480 +0000
++++ two/stages/tree/src/client/UI/ResultsReveal.lua	2026-12-28 06:33:36.369643695 +0000
 @@ -157,6 +157,7 @@
  local KillTally = require(script.Parent.KillTally)
  local LobbyClock = require(script.Parent.LobbyClock)
@@ -126,21 +126,22 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  local TeamPoster = require(script.Parent.TeamPoster)
  local TouchLayout = require(script.Parent.TouchLayout)
  local MENU = require(script.Parent.MainMenuLayout)
-@@ -195,6 +196,13 @@
+@@ -195,6 +196,14 @@
  local FACTS_TOP = 0.32
  local MONEY_TOP = 0.3
  local ROWS_TOP = 0.5
 +--[[ After a Classic round that was won it gets light outside (AtmosphereService), and this poster is as good as
-+     black. So it opens a little, from the top, where the sky is: how clear it gets at its top, at the table
-+     and at its foot, and in which seconds. Little enough for every word on it to be read against a sunrise. ]]
-+local DAWN = table.freeze({ Top = 0.5, Table = 0.2, Foot = 0.1, From = 0.8, Time = 5.5 })
++     black. So it opens a little, from the top, where the sky is: how clear it gets at its top, under the
++     headline, at the table and at its foot, and in which seconds. Little enough for the smallest gray line on it
++     to be read against a sunrise. ]]
++local DAWN = table.freeze({ Top = 0.42, Headline = 0.2, Table = 0.1, Foot = 0.06, From = 0.8, Time = 5.5 })
 +-- The team's line under the last name (UI/TeamLine), and what it needs to itself between the names and PLAY AGAIN.
 +local TEAM_LINE = TEXT.Large + 6
 +local TEAM_LINE_ROOM = 20
  
  --[[ The height, in reference pixels, under which the phone's poster is used.
       Higher than the menu's own COMPACT_HEIGHT: the rows here start half way
-@@ -713,6 +721,13 @@
+@@ -713,6 +722,13 @@
  	killsCount: UiMotion.CountUp,
  	killsTotal: number?,
  	killsRun: boolean,
@@ -154,7 +155,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  	againSlot: Slot,
  	continueSlot: Slot,
  	outcomeScale: UIScale,
-@@ -1038,6 +1053,24 @@
+@@ -1038,6 +1054,25 @@
  	setFill(self, self.refs.light, value)
  end
  
@@ -171,6 +172,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +	self.dawnShown = share
 +	self.dawnGround.Transparency = NumberSequence.new({
 +		NumberSequenceKeypoint.new(0, DAWN.Top * share),
++		NumberSequenceKeypoint.new(0.25, DAWN.Headline * share),
 +		NumberSequenceKeypoint.new(0.5, DAWN.Table * share),
 +		NumberSequenceKeypoint.new(1, DAWN.Foot * share),
 +	})
@@ -179,7 +181,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  -- The outcome, the verdict under it, and the rule under that.
  local function applyTitle(self: Reveal)
  	local refs = self.refs
-@@ -1271,6 +1304,11 @@
+@@ -1271,6 +1306,11 @@
  		setWidth(self, row.rule, sweep, false)
  		applyChip(self, fx, index, poster)
  	end
@@ -191,7 +193,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  end
  
  local function applyButtons(self: Reveal)
-@@ -1645,6 +1683,26 @@
+@@ -1645,6 +1685,26 @@
  	end
  end
  
@@ -218,7 +220,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  local function sizeButtonLabel(
  	label: TextLabel,
  	limit: UITextSizeConstraint,
-@@ -1772,6 +1830,7 @@
+@@ -1772,6 +1832,7 @@
  	if self.teamOn then
  		refs.time.Visible = false
  		self.killsLabel.Visible = false
@@ -226,7 +228,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  		layoutTeam(self)
  		return
  	end
-@@ -1780,6 +1839,7 @@
+@@ -1780,6 +1841,7 @@
  	layoutFacts(self)
  	layoutPayout(self)
  	layoutRows(self)
@@ -234,7 +236,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  	layoutButtons(self)
  end
  
-@@ -1817,6 +1877,15 @@
+@@ -1817,6 +1879,15 @@
  	kills.ZIndex = 2
  	kills.Visible = false
  
@@ -250,7 +252,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  	local headerLabels: { [string]: TextLabel } = {}
  	for _, child in refs.header:GetChildren() do
  		if child:IsA("TextLabel") then
-@@ -1918,6 +1987,11 @@
+@@ -1918,6 +1989,11 @@
  		killsCount = UiMotion.CountUp.new(kills, killsText),
  		killsTotal = nil,
  		killsRun = false,
@@ -262,7 +264,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  		againSlot = newSlot(refs.again),
  		continueSlot = newSlot(refs.continue),
  		outcomeScale = outcomeScale,
-@@ -2099,6 +2173,10 @@
+@@ -2099,6 +2175,10 @@
  		self.killsLabel.Text = killsText(if mode == "full" then 0 else self.killsTotal)
  	end
  	applyFactsText(self)
@@ -273,7 +275,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  	local most, names = 0, 0
  	if typeof(scores) == "table" then
  		for _, record in scores do
-@@ -2300,6 +2378,7 @@
+@@ -2300,6 +2380,7 @@
  		layoutAll(self)
  		self.idle = false
  	end
@@ -281,7 +283,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  	if self.idle then
  		return
  	end
-@@ -2369,6 +2448,8 @@
+@@ -2369,6 +2450,8 @@
  	self.finished = false
  	self.buttonsShown = false
  	self.focusPending = false
@@ -1106,8 +1108,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  	     other. Every other pick is a mode alone, and the matchmaker's to place. ]]
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/tests/rig/scenarios/stages_morning.luau two/stages/tree/tests/rig/scenarios/stages_morning.luau
 --- ground3/tests/rig/scenarios/stages_morning.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/stages/tree/tests/rig/scenarios/stages_morning.luau	2026-12-28 06:17:39.562980045 +0000
-@@ -0,0 +1,217 @@
++++ two/stages/tree/tests/rig/scenarios/stages_morning.luau	2026-12-28 06:35:10.543112947 +0000
+@@ -0,0 +1,240 @@
 +--[[
 +	stages_morning — the light after a Classic round (AtmosphereService). Won: it comes without a jump, over seven
 +	seconds, stays through the results and the vote, and the lobby has the place's own light again to the last digit.
@@ -1151,7 +1153,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +		local function same(a, b): string?
 +			for name, value in a do
 +				if b[name] ~= value then
-+					return string.format("%s is %s, not %s", tostring(name), tostring(b[name]), tostring(value))
++					return string.format(
++						"%s is %s, not %s",
++						tostring(name),
++						tostring(b[name]),
++						tostring(value)
++					)
 +				end
 +			end
 +			return if #a == #b then nil else "there is something else in the light"
@@ -1196,13 +1203,21 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +		S.wait(1)
 +		round:endRound("TeamWipe")
 +		S.wait(0.4)
-+		S.expect(place ~= nil and same(place, look()) == nil, "lost: %s", tostring(place and same(place, look())))
++		S.expect(
++			place ~= nil and same(place, look()) == nil,
++			"lost: %s",
++			tostring(place and same(place, look()))
++		)
 +		lobby()
 +
 +		-- Won.
 +		clients = S.round({ map = "Zombieville", clients = clients })
 +		S.ready(clients)
-+		S.expect(Lighting.ClockTime > 17 and Lighting.ClockTime < 18, "it begins at dusk (%.2f)", Lighting.ClockTime)
++		S.expect(
++			Lighting.ClockTime > 17 and Lighting.ClockTime < 18,
++			"it begins at dusk (%.2f)",
++			Lighting.ClockTime
++		)
 +		S.expect(round:skipTo(15), "on to the last break")
 +		S.wait(1)
 +		local dark = Lighting.OutdoorAmbient
@@ -1223,6 +1238,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +			"it is said: %s",
 +			clients[1].last.Subtitle[1].text
 +		)
++		S.expect(clients[1].last.RoundEnded[1].dawn == true, "and the poster knows")
 +		local more, further = watch(7)
 +		most, turned = math.max(most, more), math.max(turned, further)
 +		S.expect(most < 0.03, "a step of %.3f in the light", most)
@@ -1236,7 +1252,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +		S.till(function()
 +			return clients[1].last.MapVoteStarted ~= nil
 +		end, 60, "the vote")
-+		S.expect(math.abs(Lighting.ClockTime - 6.1) < 0.02, "and still at the vote (%.2f)", Lighting.ClockTime)
++		S.expect(
++			math.abs(Lighting.ClockTime - 6.1) < 0.02,
++			"and still at the vote (%.2f)",
++			Lighting.ClockTime
++		)
 +		lobby()
 +		S.expect(same(place, look()) == nil, "the lobby: %s", tostring(same(place, look())))
 +
@@ -1267,6 +1287,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +			S.wait(8)
 +			local at, light = Lighting.ClockTime, look()
 +			local line = team[1].last.Subtitle[1].text
++			S.expect(team[1].last.RoundEnded[1].dawn == nil, "%s: the poster stays closed", what)
 +			S.log("%s: the clock is at %.2f, %q", what, at, line)
 +			lobby()
 +			S.expect(same(place, look()) == nil, "%s, the lobby: %s", what, tostring(same(place, look())))
@@ -1278,7 +1299,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +		end
 +		local was, at, light, line = won({ map = "Backrooms", players = 1 }, "under a roof")
 +		S.expect(math.abs(was - at) < 0.1, "under a roof the sun stays (%.2f, %.2f)", was, at)
-+		S.expect(same(place, light) ~= nil and not string.find(line, "light"), "but the rooms are lighter: %s", line)
++		S.expect(
++			same(place, light) ~= nil and not string.find(line, "light"),
++			"but the rooms are lighter: %s",
++			line
++		)
 +		_, _, light = won({ map = "Crossroads", mode = "Campaign", players = 1 }, "Campaign")
 +		S.expect(same(place, light) == nil, "Campaign has none: %s", tostring(same(place, light)))
 +		local rows = ClassicConfig.Morning
@@ -1327,8 +1352,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/tests/rig/scenarios/stages_parts.luau two/stages/tree/tests/rig/scenarios/stages_parts.luau
 --- ground3/tests/rig/scenarios/stages_parts.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/stages/tree/tests/rig/scenarios/stages_parts.luau	2026-12-28 06:12:44.351714668 +0000
-@@ -0,0 +1,145 @@
++++ two/stages/tree/tests/rig/scenarios/stages_parts.luau	2026-12-28 06:35:10.407112939 +0000
+@@ -0,0 +1,151 @@
 +--[[
 +	stages_parts — the six parts of a Classic round (Round/StageService), with waves of a few seconds: each part's name
 +	on the card of its first wave and on no other, each break's line once, five payments for everybody who is not dead
@@ -1442,7 +1467,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +				S.expect(found == 1, "%q was said %d times", tease, found)
 +			end
 +		end
-+		S.expect(said["Final stretch is over. +30 XP. This is the last one. Hold on."] == 1, "the last break's line")
++		S.expect(
++			said["Final stretch is over. +30 XP. This is the last one. Hold on."] == 1,
++			"the last break's line"
++		)
 +
 +		-- In the pay, and as much of it as was promised.
 +		local row = table.clone(ended.scores[ana.name])
@@ -1452,7 +1480,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +		S.till(function()
 +			return ana.last.ProgressionAwarded ~= nil
 +		end, 10, "the award")
-+		S.expect(ana.last.ProgressionAwarded[1].xp >= with + Progression.Xp.Victory, "it is paid with the round")
++		S.expect(
++			ana.last.ProgressionAwarded[1].xp >= with + Progression.Xp.Victory,
++			"it is paid with the round"
++		)
 +		S.wait(1)
 +		S.expect(S.attr(GA.Stage) == 0, "no part after the round (%s)", tostring(S.attr(GA.Stage)))
 +		S.till(function()
@@ -1476,8 +1507,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/tests/rig/scenarios/stages_records.luau two/stages/tree/tests/rig/scenarios/stages_records.luau
 --- ground3/tests/rig/scenarios/stages_records.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/stages/tree/tests/rig/scenarios/stages_records.luau	2026-12-28 06:17:39.650673044 +0000
-@@ -0,0 +1,104 @@
++++ two/stages/tree/tests/rig/scenarios/stages_records.luau	2026-12-28 06:35:10.463112942 +0000
+@@ -0,0 +1,109 @@
 +--[[
 +	stages_records — the longest run and the most kills of a round, in the record (LeaderboardConfig.blankLifetime,
 +	RecordConfig.Bests): a profile from before they existed loads and gets them, the first round shouts neither, a
@@ -1560,7 +1591,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +			S.expect(next(E.data) == nil or next(E.data[STORE] or {}) == nil, "and nothing is written")
 +			return
 +		end
-+		S.expect(life().bestRun == 12 and life().bestKills == 80, "%d and %d", life().bestRun, life().bestKills)
++		S.expect(
++			life().bestRun == 12 and life().bestKills == 80,
++			"%d and %d",
++			life().bestRun,
++			life().bestKills
++		)
 +		S.expect(not beaten.bestRun and not beaten.bestKills, "the first ones are no news")
 +		beaten = play(41, 1212)
 +		S.expect(beaten.bestRun == "LONGEST RUN 41", "%s", tostring(beaten.bestRun))
@@ -1584,8 +1620,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/tests/rig/scenes/stages_card.luau two/stages/tree/tests/rig/scenes/stages_card.luau
 --- ground3/tests/rig/scenes/stages_card.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/stages/tree/tests/rig/scenes/stages_card.luau	2026-12-28 06:22:10.506801662 +0000
-@@ -0,0 +1,95 @@
++++ two/stages/tree/tests/rig/scenes/stages_card.luau	2026-12-28 06:35:10.595112950 +0000
+@@ -0,0 +1,102 @@
 +--[[
 +	stages_card — a part of the round on the card of its first wave: every part's name stands whole on the tape, also
 +	the longest one on the smallest phone, the waves between have the line they always had, the last wave its lockup,
@@ -1632,8 +1668,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +	local line = subtitle()
 +	local wanted = if begins
 +		then string.format("%s · WAVE %d OF 15", part.name, index)
-+		else string.upper(string.format("WAVE %d OF 15 — %s", index, GameModeConfig.getWave(index).name))
-+	expect(line ~= nil and line.object.Text == wanted, "wave %d: %s", index, tostring(line and line.object.Text))
++		else string.upper(
++			string.format("WAVE %d OF 15 — %s", index, GameModeConfig.getWave(index).name)
++		)
++	expect(
++		line ~= nil and line.object.Text == wanted,
++		"wave %d: %s",
++		index,
++		tostring(line and line.object.Text)
++	)
 +	if line then
 +		local x, _, w = absolute(line.object)
 +		expect(x >= 0 and x + w <= DEVICE.w, "wave %d: the line is %.0f to %.0f", index, x, x + w)
@@ -1681,10 +1724,191 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +	SHOT("said" .. string.sub(text, 1, 5))
 +	run(3)
 +end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/tests/rig/scenes/stages_music.luau two/stages/tree/tests/rig/scenes/stages_music.luau
+--- ground3/tests/rig/scenes/stages_music.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/stages/tree/tests/rig/scenes/stages_music.luau	2026-12-28 06:35:10.663112954 +0000
+@@ -0,0 +1,177 @@
++--[[
++	stages_music — what plays in a Classic round (MusicController). A table of the round's moments against the cue: the
++	soft bed until wave 12, none from wave 13 but in the silence the wave opens with and in a hush, the boss's track
++	once the flare burns. The drums get heavier with the parts. Never two tracks at once for longer than they change
++	over, nothing more than before under the main menu, in another mode or with the switch off, and MUSIC at nothing
++	is silence.
++]]
++
++menu()
++local ClassicConfig = require(moduleAt("shared/Config/ClassicConfig"))
++local GameModeConfig = require(moduleAt("shared/Config/GameModeConfig"))
++local AudioConfig = require(moduleAt("shared/Config/AudioConfig"))
++local GA = Attributes.Game
++local W = game:GetService("Workspace")
++local Music = Registry.find("MusicController")
++round({ wave = 1 })
++
++local PLACE = GameModeConfig.Extraction.Label
++-- Puts the round where it is asked to, lets the tracks change over and says what plays.
++local function at(wave: number, phase: string, pacing: string, into: number?, more: any): string
++	local o = more or {}
++	local length = GameModeConfig.getWave(wave).duration
++	W:SetAttribute(GA.Mode, o.mode or "Classic")
++	W:SetAttribute(GA.WaypointLabel, o.label or "")
++	W:SetAttribute(GA.TankActive, o.tank == true)
++	W:SetAttribute(GA.HushUntil, if o.hush then W:GetServerTimeNow() + 60 else 0)
++	W:SetAttribute(GA.WaveIndex, wave)
++	W:SetAttribute(GA.WavePhase, phase)
++	W:SetAttribute(GA.PacingState, pacing)
++	W:SetAttribute(GA.WaveEndsAt, W:GetServerTimeNow() + length - (into or 30))
++	run(o.run or 1)
++	return Music:getCue()
++end
++
++-- What can be heard, by the name of its cue.
++local function heard(): { [string]: { any } }
++	local out = {}
++	for _, sound in game:GetDescendants() do
++		-- By the volume alone: here a track is a second and a half long and laps over itself without an end.
++		if sound:IsA("Sound") and sound.Volume > 0.0005 then
++			local name = string.match(sound.Name, "^FL_Music_(.+)_%d+$")
++			if name then
++				out[name] = out[name] or {}
++				table.insert(out[name], sound)
++			end
++		end
++	end
++	return out
++end
++-- How loud a cue is: two laps of a track share their power.
++local function loudness(name: string): number
++	local power = 0
++	for _, sound in heard()[name] or {} do
++		power += sound.Volume * sound.Volume
++	end
++	return math.sqrt(power)
++end
++local function count(list: any): number
++	local n = 0
++	for _ in list do
++		n += 1
++	end
++	return n
++end
++
++local function check(what: string, wanted: string, got: string)
++	expect(got == wanted, "%s: %s, not %s", what, got, wanted)
++end
++
++check("wave 3, before it comes", "Ambient", at(3, "Active", "BuildUp"))
++check("wave 3, the peak", "Horde", at(3, "Active", "SustainPeak"))
++check("wave 12, before it comes", "Ambient", at(12, "Active", "BuildUp"))
++check("wave 12, let go", "Ambient", at(12, "Active", "Relax"))
++check("wave 13, its silence", "Ambient", at(13, "Active", "BuildUp", 3))
++check("wave 13, after it", "Buildup", at(13, "Active", "BuildUp", 24))
++check("wave 13, let go", "Buildup", at(13, "Active", "Relax"))
++check("wave 14, let go", "Buildup", at(14, "Active", "Relax"))
++check("wave 14, the peak", "Horde", at(14, "Active", "SustainPeak"))
++check("wave 14, a hush", "Ambient", at(14, "Active", "Relax", 30, { hush = true }))
++check("the break after 13", "Ambient", at(13, "Breather", "Relax", GameModeConfig.getWave(13).duration - 20))
++check("wave 15, before the flare", "Horde", at(15, "Active", "SustainPeak"))
++check("wave 15, the flare", "TankTheme", at(15, "Active", "SustainPeak", 30, { label = PLACE }))
++check("the flare in a hush", "TankTheme", at(15, "Active", "Relax", 30, { label = PLACE, hush = true }))
++check("a Tank before the flare", "TankTheme", at(15, "Active", "SustainPeak", 30, { tank = true }))
++Music:play("Horde", 20)
++check("the flare over a panic", "TankTheme", at(15, "Active", "SustainPeak", 30, { label = PLACE }))
++Music:resume()
++
++-- Other modes as they were.
++for _, mode in { "Campaign", "Versus", "EveryMan" } do
++	local quiet = at(13, "Active", "Relax", 30, { mode = mode })
++	expect(quiet ~= "Buildup" and quiet ~= "TankTheme", "%s: %s", mode, quiet)
++	local flare = at(15, "Active", "SustainPeak", 30, { mode = mode, label = PLACE })
++	expect(flare ~= "TankTheme", "%s with that arrow: %s", mode, flare)
++end
++
++-- The drums, part by part; the tracks come one after the other.
++local base = AudioConfig.Music.Horde.volume
++local before = 0
++for index, part in ClassicConfig.Stages.List do
++	check("part " .. index, "Horde", at(part.from, "Active", "SustainPeak", 30, { run = 9 }))
++	local now = heard()
++	expect(count(now) == 1, "part %d: %d cues are heard at once", index, count(now))
++	local loud = loudness("Horde")
++	print(string.format("part %d: the drums at %.3f of %.3f", index, loud, base))
++	expect(loud > before, "part %d is heavier than the one before", index)
++	expect(
++		math.abs(loud - base * ClassicConfig.Music.Drums[index] * Music:getVolume()) < 0.02,
++		"part %d: %.3f",
++		index,
++		loud
++	)
++	before = loud
++end
++at(15, "Active", "SustainPeak", 30, { label = PLACE, run = 9 })
++expect(count(heard()) == 1 and heard().TankTheme ~= nil, "with the flare the boss's track, and it alone")
++at(3, "Active", "SustainPeak", 30, { mode = "Versus", run = 9 })
++expect(math.abs(loudness("Horde") - base * Music:getVolume()) < 0.01, "Versus has the old drums")
++
++-- MUSIC at nothing: silence, also with the flare. Then as before.
++local volume = Music:getVolume()
++Music:setVolume(0)
++at(15, "Active", "SustainPeak", 30, { label = PLACE, run = 9 })
++for name, sounds in heard() do
++	expect(name == "Ambient", "with MUSIC at nothing %s plays (%.2f)", name, sounds[1].Volume)
++end
++at(14, "Active", "Relax", 30, { run = 6 })
++expect(heard().Buildup == nil, "nor the drone")
++Music:setVolume(volume)
++
++-- Reduce Motion is about pictures: the music does not ask.
++Registry.find("SettingsController"):set("reduceMotion", true)
++check("with Reduce Motion", "Buildup", at(14, "Active", "Relax"))
++Registry.find("SettingsController"):set("reduceMotion", false)
++
++-- A Witch who sits and cries has her quiet, as ever; and with the switch off all of it is as before.
++local folder = W:FindFirstChild("Infected")
++if folder then
++	local witch = Instance.new("Model")
++	witch:SetAttribute(Attributes.Infected.Kind, "Witch")
++	witch:SetAttribute(Attributes.Infected.Act, "mourn")
++	witch.Parent = folder
++	check("while she cries", "Ambient", at(14, "Active", "Relax"))
++	witch:Destroy()
++	check("and after her", "Buildup", at(14, "Active", "Relax"))
++end
++local rows = ClassicConfig.Music
++ClassicConfig.Music = { Enabled = false, Drums = rows.Drums, NoCalmFrom = rows.NoCalmFrom }
++check("off, wave 14", "Ambient", at(14, "Active", "Relax"))
++check("off, the flare", "Horde", at(15, "Active", "SustainPeak", 30, { label = PLACE, run = 9 }))
++expect(math.abs(loudness("Horde") - base * Music:getVolume()) < 0.01, "off, the old drums")
++ClassicConfig.Music = rows
++
++-- The main menu, with the others' round behind it.
++at(15, "Active", "SustainPeak", 30, { label = PLACE, run = 6 })
++me:SetAttribute(PA.State, "Spectating")
++Registry.find("MainMenuController"):open()
++run(6)
++check("under the menu, the flare", "Horde", at(15, "Active", "SustainPeak", 30, { label = PLACE }))
++check("under the menu, late", "Ambient", at(14, "Active", "Relax", 30, { run = 9 }))
++expect(heard().TankTheme == nil and heard().Buildup == nil, "nothing is left playing under it")
++
++-- And the end of it.
++Registry.find("MainMenuController"):close()
++me:SetAttribute(PA.State, "Healthy")
++at(15, "Active", "SustainPeak", 30, { label = PLACE, run = 4 })
++W:SetAttribute(GA.RoundState, "Victory")
++run(9)
++check("won", "Victory", Music:getCue())
++expect(heard().TankTheme == nil and heard().Horde == nil, "the boss's track goes with the round")
++W:SetAttribute(GA.WaypointLabel, "")
++W:SetAttribute(GA.WavePhase, "Idle")
++W:SetAttribute(GA.WaveIndex, 0)
++W:SetAttribute(GA.PacingState, "Relax")
++W:SetAttribute(GA.RoundState, "Lobby")
++run(4)
++check("the lobby", "Ambient", Music:getCue())
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/tests/rig/scenes/stages_results.luau two/stages/tree/tests/rig/scenes/stages_results.luau
 --- ground3/tests/rig/scenes/stages_results.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/stages/tree/tests/rig/scenes/stages_results.luau	2026-12-28 06:23:00.813490831 +0000
-@@ -0,0 +1,119 @@
++++ two/stages/tree/tests/rig/scenes/stages_results.luau	2026-12-28 06:35:10.663112954 +0000
+@@ -0,0 +1,135 @@
 +--[[
 +	stages_results — the team's line under the table of a Classic round (UI/TeamLine): the sums of the rows above it and
 +	the radio's jobs, clear of PLAY AGAIN and of the award card, not on a phone, not alone, not in Versus, and with
@@ -1705,16 +1929,28 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +	W:SetAttribute(GA.RoundEndsAt, 0)
 +	W:SetAttribute(GA.RoundState, "Victory")
 +	local scores = {
-+		[me.Name] = { state = "Healthy", alive = true, incaps = 0, kills = 212, headshots = 31, revives = 2, saves = 3 },
++		[me.Name] = {
++			state = "Healthy",
++			alive = true,
++			incaps = 0,
++			kills = 212,
++			headshots = 31,
++			revives = 2,
++			saves = 3,
++		},
 +	}
 +	for index = 1, others do
-+		scores[NAMES[index]] = { state = "Hurt", alive = true, incaps = 1, kills = 400, headshots = 9, revives = 1, saves = 1 }
++		scores[NAMES[index]] =
++			{ state = "Hurt", alive = true, incaps = 1, kills = 400, headshots = 9, revives = 1, saves = 1 }
 +	end
 +	local payload = { outcome = "Victory", waveReached = 15, elapsed = 900, scores = scores }
 +	for key, value in extra or {} do
 +		payload[key] = value
 +	end
-+	hear("RoundPayout", { kills = 1240, bonus = 2860, waves = 15, victory = true, total = 4100, balance = 16500 })
++	hear(
++		"RoundPayout",
++		{ kills = 1240, bonus = 2860, waves = 15, victory = true, total = 4100, balance = 16500 }
++	)
 +	hear("RoundEnded", payload)
 +end
 +local function line(): any
@@ -1757,7 +1993,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +run(0.5)
 +expect(opened() == 0, "the poster opens closed (%.2f)", opened())
 +run(7)
-+expect(opened() > 0.4, "and lets the morning through (%.2f)", opened())
++expect(opened() > 0.35, "and lets the morning through (%.2f)", opened())
 +local shown = line()
 +print("line: " .. tostring(shown and shown.object.Text))
 +if roomy then
@@ -1799,7 +2035,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +run(5)
 +shown = line()
 +if roomy then
-+	expect(shown and shown.object.Text == "THE TEAM: 612 KILLS · 4 SAVES", "%s", tostring(shown and shown.object.Text))
++	expect(
++		shown and shown.object.Text == "THE TEAM: 612 KILLS · 4 SAVES",
++		"%s",
++		tostring(shown and shown.object.Text)
++	)
 +end
 +if Reduced then
 +	expect(not roomy or shown ~= nil, "and with Reduce Motion as well")

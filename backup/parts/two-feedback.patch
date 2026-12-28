@@ -587,8 +587,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +return FeedbackCard
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/FeedbackController.lua two/feedback/tree/src/client/UI/FeedbackController.lua
 --- ground2/src/client/UI/FeedbackController.lua	1970-01-01 00:00:00.000000000 +0000
-+++ two/feedback/tree/src/client/UI/FeedbackController.lua	2026-12-28 06:23:16.581438362 +0000
-@@ -0,0 +1,881 @@
++++ two/feedback/tree/src/client/UI/FeedbackController.lua	2026-12-28 06:30:09.358399125 +0000
+@@ -0,0 +1,891 @@
 +--!nonstrict
 +--[[
 +	FeedbackController — Wally asks HOW WAS THAT ROUND?, and TELL SPACECASE201 is there for everybody at any time.
@@ -667,6 +667,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +local NO_ANSWER = 15
 +-- The page stands still for so long after the keyboard has gone.
 +local STILL = 0.4
++-- And no longer than this for a finger whose lifting nobody told us about.
++local HELD_MOST = 2
 +-- Somebody who did not get to the question after their first round is still asked after their second or third.
 +local LATE_ROUNDS = 2
 +-- What a round that takes them sends has to be longer than this.
@@ -705,6 +707,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	paged = false,
 +	suppressed = false,
 +	held = false,
++	heldSince = 0,
 +	stillUntil = 0,
 +	keys = 0,
 +	seconds = nil :: number?,
@@ -1302,6 +1305,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +
 +local function frame(dt: number)
 +	stepStrip()
++	if state.held and os.clock() - state.heldSince > HELD_MOST then
++		state.held = false
++	end
 +	if state.kind == nil then
 +		state.looked += dt
 +		if state.looked < LOOK_EVERY then
@@ -1429,12 +1435,16 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	-- Somebody holding something down: the page stands still until they let go of it.
 +	for _, tape in { card.send, card.leave } do
 +		trove:connect(tape.holder.MouseButton1Down, function()
-+			state.held = true
++			state.held, state.heldSince = true, os.clock()
 +		end)
 +	end
 +	trove:connect(UserInputService.InputEnded, function(input: InputObject)
 +		local kind = input.UserInputType
-+		if kind == Enum.UserInputType.Touch or kind == Enum.UserInputType.MouseButton1 then
++		if
++			kind == Enum.UserInputType.Touch
++			or kind == Enum.UserInputType.MouseButton1
++			or input.KeyCode == Enum.KeyCode.ButtonA
++		then
 +			state.held = false
 +		end
 +	end)
@@ -3634,8 +3644,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/feedback_card.luau two/feedback/tree/tests/rig/scenes/feedback_card.luau
 --- ground2/tests/rig/scenes/feedback_card.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/feedback/tree/tests/rig/scenes/feedback_card.luau	2026-12-28 06:18:46.079054428 +0000
-@@ -0,0 +1,335 @@
++++ two/feedback/tree/tests/rig/scenes/feedback_card.luau	2026-12-28 06:30:09.382786611 +0000
+@@ -0,0 +1,339 @@
 +--[[
 +	feedback_card — HOW WAS THAT ROUND? as a player has it: when Wally asks and when he does not, a face, a line written
 +	with the keyboard up, an answer of every kind, and the round that takes somebody who is still writing.
@@ -3694,7 +3704,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +local function look(tag: string)
 +	checkFingers(screen, tag)
 +	checkGlass(screen, tag)
-+	local bad = spills(screen)
++	local bad = spills(screen) :: any
 +	expect(#bad == 0, "%s: %d words run over their box, %s", tag, #bad, tostring(bad[1]))
 +	SHOT(tag)
 +end
@@ -3724,6 +3734,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +	end
 +	for _, name in { "Shop", "Settings" } do
 +		expect(not over(sheet, Menu:spot(name)[1]), "%s is free", name)
++	end
++	if DEVICE.pad then
++		expect(walk(sheet.Face1) ~= nil, "a controller gets to a face from the menu")
++		expect(walk(Menu:spot("Play")[1]) ~= nil, "and back to PLAY")
 +	end
 +	-- Something else opened: he steps aside, and is there again after it.
 +	tap(Menu:spot("Codes")[1])

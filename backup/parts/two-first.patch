@@ -1129,8 +1129,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenarios/first_match.luau two/first/tree/tests/rig/scenarios/first_match.luau
 --- ground2/tests/rig/scenarios/first_match.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/first/tree/tests/rig/scenarios/first_match.luau	2026-12-28 06:10:48.273538299 +0000
-@@ -0,0 +1,311 @@
++++ two/first/tree/tests/rig/scenarios/first_match.luau	2026-12-28 06:32:23.155102997 +0000
+@@ -0,0 +1,322 @@
 +--[[
 +	first_match — the first match pays, once in a life and never to somebody who has rounds; the first one of a day
 +	pays a little, won or lost; and the fuller book counts what it says.
@@ -1291,11 +1291,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +			book(ana).rounds == 1 and stored(ana).lifetime.rounds == 1,
 +			"Ana's round is not in the store"
 +		)
++		-- (What still burns after the end is paid too, and written down with the next save.)
 +		S.expect(
-+			stored(ana).dollars == profiles():getDollars(ana.player),
-+			"nor her money: $%s there and $%s here",
-+			tostring(stored(ana).dollars),
-+			tostring(profiles():getDollars(ana.player))
++			stored(ana).dollars >= Economy.StartingDollars + pays.Ana.total,
++			"nor her money: $%s in the store",
++			tostring(stored(ana).dollars)
 +		)
 +		S.expect(
 +			book(ana).wavesSurvived == 2,
@@ -1385,11 +1385,22 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +		-- A round that is over before its first wave is on nobody's record, and pays no first match.
 +		table.clear(pays)
 +		S.round({ difficulty = "Medium", clients = { dan, ana } })
++		S.till(function()
++			return S.attr(GA.RoundState) == "Starting" and S.service("SurvivorService"):isAlive(dan.player)
++		end, 60, "the round is got ready for")
 +		S.wait(2)
++		S.log("%s, wave %d", tostring(S.attr(GA.RoundState)), S.attr(GA.WaveIndex) or 0)
 +		S.service("RoundService"):endRound("TeamWipe")
 +		S.wait(3)
-+		S.log("a round without a wave: %d of %d waves", S.attr(GA.WaveIndex) or 0, pays.Dan and pays.Dan.waves or -1)
-+		S.expect(not (pays.Dan and pays.Dan.first) and book(dan).rounds == 0, "a round without a wave was a first match")
++		S.log(
++			"a round without a wave: %d of %d waves",
++			S.attr(GA.WaveIndex) or 0,
++			pays.Dan and pays.Dan.waves or -1
++		)
++		S.expect(
++			not (pays.Dan and pays.Dan.first) and book(dan).rounds == 0,
++			"a round without a wave was a first match"
++		)
 +		-- And Dan's first round with a team is still his first.
 +		play(same({ difficulty = "Medium" }, { dan, ana }), 1, "TeamWipe")
 +		S.expect(
@@ -1444,8 +1455,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenarios/first_off.luau two/first/tree/tests/rig/scenarios/first_off.luau
 --- ground2/tests/rig/scenarios/first_off.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/first/tree/tests/rig/scenarios/first_off.luau	2026-12-28 06:03:04.002826187 +0000
-@@ -0,0 +1,53 @@
++++ two/first/tree/tests/rig/scenarios/first_off.luau	2026-12-28 06:32:22.911102983 +0000
+@@ -0,0 +1,50 @@
 +--[[
 +	first_off — all three switches off (EconomyConfig.FirstMatchPay = 0, EconomyConfig.Newcomers.Enabled = false,
 +	ProgressionConfig.FirstMatchEnabled = false): a new player's first round is paid and equipped as before. For a copy
@@ -1492,13 +1503,23 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +			S.expect(each.id ~= "firstmatch", "the card has a first match")
 +		end
 +		S.expect(told == 0, "there was a notice")
-+		S.expect(
-+			#Progression.questsForDay(20000) == Progression.DailyQuests + 1,
-+			"the day has another list"
-+		)
++		S.expect(#Progression.questsForDay(20000) == Progression.DailyQuests + 1, "the day has another list")
 +		S.expect(Progression.getQuest("firstmatch") ~= nil, "a day that was begun with it on is forgotten")
 +	end,
 +}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenarios/hardness_pay.luau two/first/tree/tests/rig/scenarios/hardness_pay.luau
+--- ground2/tests/rig/scenarios/hardness_pay.luau	2026-12-28 05:43:49.045817680 +0000
++++ two/first/tree/tests/rig/scenarios/hardness_pay.luau	2026-12-28 06:28:38.705493814 +0000
+@@ -132,7 +132,8 @@
+ 				table.insert(all, late)
+ 			end,
+ 		})
+-		S.expect(got.Late.dollars == Economy.VictoryBonus + 6 * Economy.WaveBonus, "who came for the last wave has today's win and no more: $%d", got.Late.dollars)
++		-- Late is new, and has what a first round ever pays with it.
++		S.expect(got.Late.dollars - (got.Late.paid.first or 0) == Economy.VictoryBonus + 6 * Economy.WaveBonus, "who came for the last wave has today's win and no more: $%d", got.Late.dollars)
+ 		S.expect(got.Late.paid.night.scrip == 0 and got.Late.award.night.scrip == 0, "and no Scrip")
+ 		S.expect(got.Ana.paid.night.extra > 0 and got.Ana.paid.night.scrip == Hard.get("Devil").scrip, "and the others have theirs")
+ 
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenarios/saving_rounds.luau two/first/tree/tests/rig/scenarios/saving_rounds.luau
 --- ground2/tests/rig/scenarios/saving_rounds.luau	2026-12-28 05:43:48.979771348 +0000
 +++ two/first/tree/tests/rig/scenarios/saving_rounds.luau	2026-12-28 06:02:14.637463895 +0000
@@ -1518,8 +1539,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
  
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/first_career.luau two/first/tree/tests/rig/scenes/first_career.luau
 --- ground2/tests/rig/scenes/first_career.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/first/tree/tests/rig/scenes/first_career.luau	2026-12-28 06:11:41.110967025 +0000
-@@ -0,0 +1,137 @@
++++ two/first/tree/tests/rig/scenes/first_career.luau	2026-12-28 06:32:22.851102979 +0000
+@@ -0,0 +1,179 @@
 +--[[
 +	first_career — what somebody sees of their first match, in the menu: the orders of the day with the first match among
 +	them, and THIS WEEK still within reach of a thumb; the service record with its new rows; the card that names what a
@@ -1528,8 +1549,18 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +
 +local Menu = menu({ rounds = 1, level = 2, tourPaid = true })
 +local lifetime = {
-+	rounds = 1, kills = 63, headshots = 11, revives = 1, bestWave = 4, wavesSurvived = 3, longestRound = 262,
-+	bestCampaignWave = 6, rivalRounds = 2, rivalWins = 1, bestRound = 1186, bestRevives = 1,
++	rounds = 1,
++	kills = 63,
++	headshots = 11,
++	revives = 1,
++	bestWave = 4,
++	wavesSurvived = 3,
++	longestRound = 262,
++	bestCampaignWave = 6,
++	rivalRounds = 2,
++	rivalWins = 1,
++	bestRound = 1186,
++	bestRevives = 1,
 +}
 +local Progression = require(moduleAt("shared/Config/ProgressionConfig"))
 +local function rows(list: any, done: any): any
@@ -1541,9 +1572,19 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +end
 +local function sync(done: any)
 +	hear("ProgressionSynced", {
-+		xp = 900, level = 2, into = 200, cost = 800, scrip = 25, passTier = 0, degraded = false,
-+		quests = rows(Progression.questsForDay(20000), done), weekly = rows(Progression.questsForWeek(2850), {}), login = { day = 1, streak = 1, pending = false, dollars = 100, scrip = 5 },
-+		day = 20000, week = 2850, lifetime = lifetime,
++		xp = 900,
++		level = 2,
++		into = 200,
++		cost = 800,
++		scrip = 25,
++		passTier = 0,
++		degraded = false,
++		quests = rows(Progression.questsForDay(20000), done),
++		weekly = rows(Progression.questsForWeek(2850), {}),
++		login = { day = 1, streak = 1, pending = false, dollars = 100, scrip = 5 },
++		day = 20000,
++		week = 2850,
++		lifetime = lifetime,
 +	})
 +end
 +sync({ firstmatch = 1 })
@@ -1579,7 +1620,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +end
 +local function whole(gui: any, tag: string)
 +	for _, each in spills(gui) do
-+		fail("%s: '%s' takes %.0f x %.0f and has %.0f x %.0f", tag, each.text, each.wide, each.high, each.room, each.tall)
++		fail(
++			"%s: '%s' takes %.0f x %.0f and has %.0f x %.0f",
++			tag,
++			each.text,
++			each.wide,
++			each.high,
++			each.room,
++			each.tall
++		)
 +	end
 +end
 +
@@ -1612,12 +1661,20 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +	local top, bottom = list.AbsolutePosition.Y, list.AbsolutePosition.Y + list.AbsoluteSize.Y
 +	local last
 +	for _, each in list:GetDescendants() do
-+		if each:IsA("TextLabel") and each.Name == "Text" and (not last or each.AbsolutePosition.Y > last.AbsolutePosition.Y) then
++		if
++			each:IsA("TextLabel")
++			and each.Name == "Text"
++			and (not last or each.AbsolutePosition.Y > last.AbsolutePosition.Y)
++		then
 +			last = each
 +		end
 +	end
 +	if not DEVICE.pad then
-+		expect(last.AbsolutePosition.Y + last.AbsoluteSize.Y <= bottom + 1 and last.AbsolutePosition.Y >= top - 1, "the last order can be read (%s)", last.Text)
++		expect(
++			last.AbsolutePosition.Y + last.AbsoluteSize.Y <= bottom + 1 and last.AbsolutePosition.Y >= top - 1,
++			"the last order can be read (%s)",
++			last.Text
++		)
 +	end
 +end
 +
@@ -1625,7 +1682,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +	tap(anywhere(gui, "SERVICE RECORD").Parent)
 +	run(1)
 +end
-+for _, text in { "WAVES SURVIVED", "FURTHEST CAMPAIGN WAVE", "LONGEST SURVIVED", "EVERY MAN MATCHES", "EVERY MAN WINS" } do
++for _, text in
++	{ "WAVES SURVIVED", "FURTHEST CAMPAIGN WAVE", "LONGEST SURVIVED", "EVERY MAN MATCHES", "EVERY MAN WINS" }
++do
 +	expect(anywhere(gui, text) ~= nil, "the record has a row for %s", text)
 +end
 +expect(anywhere(gui, "4:22") ~= nil, "the longest round is written as a time")
@@ -1654,19 +1713,24 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +if card then
 +	local spot = card:FindFirstAncestorWhichIsA("ScreenGui")
 +	whole(spot, "paid")
-+	checkGlass(spot, "paid", { Dark1 = "the dark", Dark2 = "the dark", Dark3 = "the dark", Dark4 = "the dark" })
++	checkGlass(
++		spot,
++		"paid",
++		{ Dark1 = "the dark", Dark2 = "the dark", Dark3 = "the dark", Dark4 = "the dark" }
++	)
 +	SHOT("paid")
 +end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/first_round.luau two/first/tree/tests/rig/scenes/first_round.luau
 --- ground2/tests/rig/scenes/first_round.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/first/tree/tests/rig/scenes/first_round.luau	2026-12-28 06:07:18.825463032 +0000
-@@ -0,0 +1,59 @@
++++ two/first/tree/tests/rig/scenes/first_round.luau	2026-12-28 06:32:22.759102973 +0000
+@@ -0,0 +1,86 @@
 +--[[
 +	first_round — the notice about what somebody starts with, over the HUD of a round that begins, with both things in
 +	their slots; and the award of a first match after it.
 +]]
 +
-+local PA, GA = require(moduleAt("shared/Net/Attributes")).Player, require(moduleAt("shared/Net/Attributes")).Game
++local PA, GA =
++	require(moduleAt("shared/Net/Attributes")).Player, require(moduleAt("shared/Net/Attributes")).Game
 +local function said(text: string): any
 +	for _, screen in playerGui:GetChildren() do
 +		if screen:IsA("ScreenGui") then
@@ -1693,15 +1757,34 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +
 +workspace:SetAttribute(GA.WavePhase, "Over")
 +workspace:SetAttribute(GA.RoundState, "TeamWipe")
-+hear("RoundPayout", { kills = 214, bonus = 1015, waves = 4, victory = false, total = 1229, balance = 3729, first = 750 })
++hear(
++	"RoundPayout",
++	{ kills = 214, bonus = 1015, waves = 4, victory = false, total = 1229, balance = 3729, first = 750 }
++)
 +hear("RoundEnded", {
 +	outcome = "TeamWipe",
 +	waveReached = 4,
 +	elapsed = 262,
-+	scores = { [me.Name] = { state = "Dead", alive = false, incaps = 1, kills = 31, headshots = 6, revives = 1, damage = 3100 } },
++	scores = {
++		[me.Name] = {
++			state = "Dead",
++			alive = false,
++			incaps = 1,
++			kills = 31,
++			headshots = 6,
++			revives = 1,
++			damage = 3100,
++		},
++	},
 +})
 +hear("ProgressionAwarded", {
-+	kind = "Round", xp = 593, scrip = 11, levels = 1, level = 2, quests = {}, weekly = {},
++	kind = "Round",
++	xp = 593,
++	scrip = 11,
++	levels = 1,
++	level = 2,
++	quests = {},
++	weekly = {},
 +	bonuses = { { id = "firstmatch", xp = 150 } },
 +})
 +local seen
@@ -1717,6 +1800,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +	run(0.8)
 +	SHOT("award")
 +	for _, over in spills(seen.object:FindFirstAncestorWhichIsA("ScreenGui")) do
-+		fail("award: '%s' takes %.0f x %.0f and has %.0f x %.0f", over.text, over.wide, over.high, over.room, over.tall)
++		fail(
++			"award: '%s' takes %.0f x %.0f and has %.0f x %.0f",
++			over.text,
++			over.wide,
++			over.high,
++			over.room,
++			over.tall
++		)
 +	end
 +end

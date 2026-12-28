@@ -948,7 +948,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/cards_names.luau two/little/tree/tests/rig/scenes/cards_names.luau
 --- ground2/tests/rig/scenes/cards_names.luau	2026-12-28 05:43:49.186513888 +0000
-+++ two/little/tree/tests/rig/scenes/cards_names.luau	2026-12-28 05:56:12.434973963 +0000
++++ two/little/tree/tests/rig/scenes/cards_names.luau	2026-12-28 06:31:28.393480670 +0000
 @@ -1,5 +1,5 @@
  --[[
 -	cards_names — the thirteen name cards at 90, 180, 300 and 500, with a short and a long name, in every color: the name
@@ -965,85 +965,17 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
  local colors = { false }
  for _, look in Look.byKind("Color") do
  	table.insert(colors, look.color)
-@@ -44,7 +44,12 @@
- 		for turn, color in colors do
- 			for _, name in { SHORT, LONG, WIDEST } do
- 				local card = NameCard.new(back, width)
--				card:show({ name = name, level = ({ 1, 47, 100 })[turn % 3 + 1], card = id, color = color or nil })
-+				card:show({
-+					name = name,
-+					level = ({ 1, 47, 100 })[turn % 3 + 1],
-+					card = id,
-+					color = color or nil,
-+				})
- 				card.root.Visible = false
- 				table.insert(shown, { card = card, id = id, name = name, color = turn })
- 			end
-@@ -57,7 +62,15 @@
- 			local object, set, box = item.object, item.set, item.item.box
- 			if object.Name == "Name" or object.Name == "Level" then
- 				expect(#set.lines == 1, "%s at %d: '%s' stands on %d lines", id, width, item.text, #set.lines)
--				expect(set.width <= box.inW + 0.5, "%s at %d: '%s' is %.1f wide in %.1f", id, width, item.text, set.width, box.inW)
-+				expect(
-+					set.width <= box.inW + 0.5,
-+					"%s at %d: '%s' is %.1f wide in %.1f",
-+					id,
-+					width,
-+					item.text,
-+					set.width,
-+					box.inW
-+				)
- 			end
- 		end
- 		for _, each in shown do
-@@ -91,21 +104,53 @@
- 	card:show({ name = "Marcus", level = 9, card = "NoSuchCard" })
- 	expect(card.drawn == "Plain", "a card nobody knows is the plain one")
- 	expect(#card.root:GetChildren() == 1, "one face on a card (%d)", #card.root:GetChildren())
--	card:show({ name = "<b>&\"x", level = 9, card = "CardNeon" })
-+	card:show({ name = '<b>&"x', level = 9, card = "CardNeon" })
- 	run(0.1)
+@@ -96,16 +96,17 @@
  	card:destroy()
  end
  
 -local NAMES = { "Marcus", "Zoe", "xX_SurvivorKing_99Xx", "NightOwl", "LampLighter", "Francis_the_Second", "Rochelle", "TheLastBulb", "Bill", "Ellis", "BaconHair2014", "Mia_Plays", "Tester" }
 -local LEVELS = { 1, 12, 47, 23, 61, 35, 26, 58, 9, 72, 84, 100, 33 }
-+local NAMES = {
-+	"Marcus",
-+	"Zoe",
-+	"xX_SurvivorKing_99Xx",
-+	"NightOwl",
-+	"LampLighter",
-+	"Francis_the_Second",
-+	"Rochelle",
-+	"TheLastBulb",
-+	"Bill",
-+	"Ellis",
-+	"BaconHair2014",
-+	"Mia_Plays",
-+	"Tester",
-+	"Harper",
-+	"Nightshift_Nora",
-+	"Otis",
-+	"LastOneAwake",
-+}
++local NAMES = { "Marcus", "Zoe", "xX_SurvivorKing_99Xx", "NightOwl", "LampLighter", "Francis_the_Second", "Rochelle", "TheLastBulb", "Bill", "Ellis", "BaconHair2014", "Mia_Plays", "Tester", "Harper", "Nightshift_Nora", "Otis", "LastOneAwake" }
 +local LEVELS = { 1, 12, 47, 23, 61, 35, 26, 58, 9, 72, 84, 100, 33, 18, 41, 7, 66 }
  if CFG.extra.sheet then
 -	setDevice({ w = 1600, h = 812, left = 0, top = 0, right = 0, bottom = 0, touch = false, pad = false, mouse = true, keyboard = true, topbar = 58, dsf = 1 })
-+	setDevice({
-+		w = 1600,
-+		h = 960,
-+		left = 0,
-+		top = 0,
-+		right = 0,
-+		bottom = 0,
-+		touch = false,
-+		pad = false,
-+		mouse = true,
-+		keyboard = true,
-+		topbar = 58,
-+		dsf = 1,
-+	})
++	setDevice({ w = 1600, h = 960, left = 0, top = 0, right = 0, bottom = 0, touch = false, pad = false, mouse = true, keyboard = true, topbar = 58, dsf = 1 })
  	run(0.3)
  	for at, id in ids do
 -		local last = at == #ids
@@ -1056,24 +988,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
  		card:show({ name = NAMES[at], level = LEVELS[at], card = id })
  		local caption = newInstance("TextLabel", "Caption", back)
  		caption.BackgroundTransparency = 1
-@@ -119,6 +164,21 @@
+@@ -119,6 +120,8 @@
  	run(0.4)
  	SHOT("sheet")
  else
-+	setDevice({
-+		w = 1920,
-+		h = 1390,
-+		left = 0,
-+		top = 0,
-+		right = 0,
-+		bottom = 0,
-+		touch = false,
-+		pad = false,
-+		mouse = true,
-+		keyboard = true,
-+		topbar = 58,
-+		dsf = 1,
-+	})
++	setDevice({ w = 1920, h = 1390, left = 0, top = 0, right = 0, bottom = 0, touch = false, pad = false, mouse = true, keyboard = true, topbar = 58, dsf = 1 })
 +	run(0.3)
  	local y = 14
  	for at, id in ids do

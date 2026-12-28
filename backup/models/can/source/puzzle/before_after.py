@@ -49,8 +49,10 @@ def meshes(places):
         if n in GLOW: o.data.materials.clear(); o.data.materials.append(group.shining(GLOW[n]))
 
 
-def scene(): st.reset(2); group.stand(0)
-CAMS = {'both': ((.55, 6.6, 3.55), (.03, .33, .73), 74), 'can': ((2.05, 5.2, 2.35), (.0, 0, .80), 66), 'key': ((.42, 2.35, 1.95), (-.20, -.03, .06), 60)}
+def scene():
+    st.reset(2); group.stand(0)
+    for l in bpy.data.lights: l.energy *= 1.7
+CAMS = {'both': ((.60, 6.6, 3.55), (.0, .36, .70), 97), 'can': ((2.05, 5.2, 2.35), (.0, 0, .80), 66), 'key': ((.42, 2.35, 1.95), (-.20, -.03, .06), 60)}
 
 
 def main():

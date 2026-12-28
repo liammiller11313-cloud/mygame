@@ -123,8 +123,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  		return false
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/server/Assets/AntennaModel.lua two/jobs/tree/src/server/Assets/AntennaModel.lua
 --- ground3/src/server/Assets/AntennaModel.lua	1970-01-01 00:00:00.000000000 +0000
-+++ two/jobs/tree/src/server/Assets/AntennaModel.lua	2026-12-28 06:11:31.095028571 +0000
-@@ -0,0 +1,100 @@
++++ two/jobs/tree/src/server/Assets/AntennaModel.lua	2026-12-28 06:30:55.847097807 +0000
+@@ -0,0 +1,137 @@
 +--!strict
 +--[[
 +	AntennaModel — the field antenna in the middle of THE SIGNAL's circle (Events/Jobs/Signal).
@@ -207,6 +207,43 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +	part("Case", Vector3.new(1.5, 0.95, 0.8), case * CFrame.new(0, 0.475, 0), OLIVE, MATERIAL.Metal).Parent =
 +		model
 +	part("Panel", Vector3.new(1.3, 0.7, 0.06), case * CFrame.new(0, 0.5, 0.42), DARK, MATERIAL.SmoothPlastic).Parent =
++		model
++	for index, across in { -0.45, -0.15 } do
++		local size = if index == 1 then 0.26 else 0.18
++		part(
++			"Dial",
++			Vector3.new(size, size, 0.08),
++			case * CFrame.new(across, 0.62, 0.48),
++			STEEL,
++			MATERIAL.Metal
++		).Parent =
++			model
++	end
++	part(
++		"Speaker",
++		Vector3.new(0.5, 0.42, 0.05),
++		case * CFrame.new(0.32, 0.5, 0.46),
++		STEEL,
++		MATERIAL.DiamondPlate
++	).Parent =
++		model
++	part(
++		"Handle",
++		Vector3.new(0.7, 0.07, 0.1),
++		case * CFrame.new(-0.2, 1.08, 0),
++		DARK,
++		MATERIAL.SmoothPlastic
++	).Parent =
++		model
++	-- The cable, from the back of the case up to the mast.
++	local plug, clip = case * Vector3.new(-0.6, 0.8, -0.38), base * Vector3.new(0, 1.9, 0)
++	part(
++		"Cable",
++		Vector3.new(0.07, 0.07, (clip - plug).Magnitude),
++		CFrame.lookAt((plug + clip) / 2, clip),
++		DARK,
++		MATERIAL.SmoothPlastic
++	).Parent =
 +		model
 +	local lamp =
 +		part("Lamp", Vector3.new(0.22, 0.16, 0.22), case * CFrame.new(0.5, 1.02, 0), AMBER, MATERIAL.Neon)
@@ -2073,19 +2110,22 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/tests/rig/scenarios/jobs_rounds.luau two/jobs/tree/tests/rig/scenarios/jobs_rounds.luau
 --- ground3/tests/rig/scenarios/jobs_rounds.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/jobs/tree/tests/rig/scenarios/jobs_rounds.luau	2026-12-28 06:18:42.043054188 +0000
-@@ -0,0 +1,151 @@
++++ two/jobs/tree/tests/rig/scenarios/jobs_rounds.luau	2026-12-28 06:27:45.443086489 +0000
+@@ -0,0 +1,163 @@
 +--[[
 +	jobs_rounds — a whole Classic round with the radio's jobs in it (Events/JobService): when they come, that each is over
 +	before the next boss, that nothing which would be a second thing to do runs beside one, that they are not all the
 +	same, and that nothing is left of them after the round.
 +
 +	`players=`, `map=`; `do=0` for a team that ignores the radio; `off=1` with the switch turned off, to count what else
-+	happens in such a round (the last lines are the random events that ran).
++	happens in such a round (the last lines are the random events that ran). `calm=1`: a round with nobody in it but the
++	team, which takes seconds instead of minutes and is about the times alone (nothing is put down in the calm, a nest
++	either, so it is THE SIGNAL each time).
 +]]
 +
 +return {
 +	seconds = 1500,
++	config = { studio = true },
 +	run = function(S)
 +		local bots, checks = S.use("bots"), S.use("checks")
 +		local Attributes = S.lib("Net/Attributes")
@@ -2100,6 +2140,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +		local director = S.service("RandomEventDirector")
 +		local infected = S.service("InfectedService")
 +		local off, works = S.opt("off", 0) == 1, S.opt("do", 1) == 1
++		local calm = S.opt("calm", 0) == 1
 +		if off then
 +			Classic.Enabled = false
 +		end
@@ -2168,6 +2209,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +			limit = 1300,
 +			started = function(team)
 +				stop = checks.help(team.clients)
++				if calm then
++					S.expect(checks.switch("Calm:on"))
++				end
 +			end,
 +			every = look,
 +		})
@@ -2210,7 +2254,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +			S.expect(#seen == 0, "with the switch off there are %d jobs", #seen)
 +		else
 +			S.expect(#seen >= 1 and #seen <= #JOBS.After, "%d jobs", #seen)
-+			S.expect(kinds == math.min(#seen, 2) or kinds == #seen, "%d jobs of %d kinds", #seen, kinds)
++			S.expect(
++				calm or kinds == math.min(#seen, 2) or kinds == #seen,
++				"%d jobs of %d kinds",
++				#seen,
++				kinds
++			)
 +		end
 +		S.expect(tally.done == 0, "the count of the round is not kept for the next (%d)", tally.done)
 +		S.expect(
@@ -2364,6 +2413,82 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +		S.expect(near() == 0, "after a minute it is not (%d)", near())
 +
 +		stopHelp()
++	end,
++}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/tests/rig/scenarios/jobs_waits.luau two/jobs/tree/tests/rig/scenarios/jobs_waits.luau
+--- ground3/tests/rig/scenarios/jobs_waits.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/jobs/tree/tests/rig/scenarios/jobs_waits.luau	2026-12-28 06:37:35.095121540 +0000
+@@ -0,0 +1,72 @@
++--[[
++	jobs_waits — when the radio asks for nothing (Events/JobService): while a second thing to do is on, while a boss is up,
++	while half of them are down; in no other mode, and not with the switch off.
++
++	`mode=` one of the other modes (Versus with `players=4`), or `off=1` for Classic with the switch off; without either the refusals in Classic.
++]]
++
++return {
++	seconds = 900,
++	config = { studio = true },
++	run = function(S)
++		local checks = S.use("checks")
++		local Attributes = S.lib("Net/Attributes")
++		local Classic = S.lib("Config/ClassicConfig")
++		local Events = S.lib("Config/EventConfig")
++		local GA = Attributes.Game
++		local W = S.world()
++		local jobs = S.service("JobService")
++		local mode = S.opt("mode", "Classic")
++		if S.opt("off", 0) == 1 then
++			Classic.Enabled = false
++		end
++		local clients =
++			S.round({ map = S.opt("map", "Zombieville"), mode = mode, players = S.opt("players", 2) })
++		S.ready(clients)
++		local stop = checks.help(clients)
++		S.wait(45)
++		if mode ~= "Classic" or S.opt("off", 0) == 1 then
++			local ok, said = checks.switch("Job:Signal")
++			S.log("%s", tostring(said))
++			S.expect(not ok, "a job in %s", mode)
++			for _, definition in Events.Definitions do
++				S.expect(not jobs:refuses(definition), "%s waits", definition.id)
++			end
++			S.expect(
++				(S.attr(GA.JobId) or "") == "" and W:FindFirstChild("FL_Jobs") == nil,
++				"something is there"
++			)
++			stop()
++			return
++		end
++
++		local director = S.service("RandomEventDirector")
++		local function refused(what: string, part: string)
++			local ok, said = checks.switch("Job:Signal")
++			S.log("%s: %s", what, tostring(said))
++			S.expect(
++				not ok and string.find(tostring(said), part, 1, true) ~= nil,
++				"%s: %s",
++				what,
++				tostring(said)
++			)
++		end
++		-- An event that is a thing to do, and one that is only the weather.
++		S.expect(director:forceEvent("BonusObjective") ~= false, "the bonus can be called")
++		S.wait(1)
++		refused("beside the kill goal", "BonusObjective")
++		-- It ends by itself.
++		S.till(function()
++			return director:getActiveId() == ""
++		end, 120, "the kill goal is over")
++		W:SetAttribute(GA.TankActive, true)
++		refused("with a boss up", "boss")
++		W:SetAttribute(GA.TankActive, false)
++		stop()
++		local survivors = S.service("SurvivorService")
++		local ctx = S.lib("Types").newDamageContext({ damageType = "Bullet" })
++		survivors:incapacitate(clients[1].player, ctx)
++		S.wait(0.3)
++		refused("one of two down", "half")
 +	end,
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/tests/rig/scenes/jobs_screen.luau two/jobs/tree/tests/rig/scenes/jobs_screen.luau

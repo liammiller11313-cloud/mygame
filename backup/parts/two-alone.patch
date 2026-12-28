@@ -2419,7 +2419,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +expect(not onCard("REVIVE 4 OR WAVE 8") and onCard("REVIVE 4 TEAMMATES"), "with company the card is the old one")
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/alone_play_now.luau two/alone/tree/tests/rig/scenes/alone_play_now.luau
 --- ground2/tests/rig/scenes/alone_play_now.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/alone/tree/tests/rig/scenes/alone_play_now.luau	2026-12-28 06:22:52.373493451 +0000
++++ two/alone/tree/tests/rig/scenes/alone_play_now.luau	2026-12-28 06:29:57.162546642 +0000
 @@ -0,0 +1,298 @@
 +--[[
 +	alone_play_now — PLAY for somebody who has never finished a round: what it says while that is not known yet, for
@@ -2623,7 +2623,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +checkGlass(playerGui.FL_MainMenu, "now")
 +-- (On a phone held upright the row at the foot has cells of 36, as before.)
 +local narrow = {}
-+if DEVICE.name == "up17" then
++if workspace.CurrentCamera.ViewportSize.X < 500 then
 +	for _, name in { "Shop", "Inventory", "Gunsmith", "Abilities", "Career", "Ranks", "Codes", "Settings" } do
 +		narrow[name] = "36 wide on this one"
 +	end

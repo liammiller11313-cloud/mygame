@@ -66,7 +66,7 @@ def stand(floor):
     u = n.new('ShaderNodeBump'); u.inputs['Strength'].default_value = .35; u.inputs['Distance'].default_value = .02; l.new(a.outputs[0], u.inputs['Height']); l.new(u.outputs[0], b.inputs['Normal']); f.data.materials.append(m)
 
 
-def shining(color, strength=2.6):
+def shining(color, strength=1.7):
     """What the game's Neon looks like in a picture: a color that gives light. color: 0..255 as one sees it."""
     import bpy
     m = bpy.data.materials.new('Neon'); m.use_nodes = True; n = m.node_tree.nodes; n.clear(); e, o = n.new('ShaderNodeEmission'), n.new('ShaderNodeOutputMaterial'); m.node_tree.links.new(e.outputs[0], o.inputs[0])

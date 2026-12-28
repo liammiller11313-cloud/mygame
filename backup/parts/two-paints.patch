@@ -292,7 +292,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  		part.CFrame = frame * (CFrame.new(own.Position * by) * turn)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Assets/ImportedSmith.lua two/paints/tree/src/server/Assets/ImportedSmith.lua
 --- ground2/src/server/Assets/ImportedSmith.lua	2026-12-28 04:15:40.000000000 +0000
-+++ two/paints/tree/src/server/Assets/ImportedSmith.lua	2026-12-28 05:54:27.775835740 +0000
++++ two/paints/tree/src/server/Assets/ImportedSmith.lua	2026-12-28 06:32:35.352226392 +0000
 @@ -3,18 +3,20 @@
  	ImportedSmith — the gunsmith's workbench, the parts that go on guns, the charms and the coats of paint,
  	laid ready for everybody who needs them (Shared/Util/SmithPieces).
@@ -320,7 +320,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  ]]
  
  local ReplicatedStorage = game:GetService("ReplicatedStorage")
-@@ -108,8 +110,15 @@
+@@ -23,6 +25,7 @@
+ local Shared = ReplicatedStorage:WaitForChild("Shared")
+ local GunsmithConfig = require(Shared.Config.GunsmithConfig)
+ local GunPaint = require(Shared.Util.GunPaint)
++local SeasonConfig = require(Shared.Config.SeasonConfig)
+ local SmithPieces = require(Shared.Util.SmithPieces)
+ 
+ local Util = Shared:WaitForChild("Util")
+@@ -108,8 +111,15 @@
  local NAMED = 6
  
  local PATTERNS = { [fold(GunPaint.Gilt)] = GunPaint.Gilt }
@@ -336,7 +344,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  end
  
  --[[ PT_M4A1_Blotch, whatever the importer hung on it. A pair has two coats of each: L and R behind the
-@@ -201,12 +210,42 @@
+@@ -201,12 +211,42 @@
  	return "The gold is not: a golden gun is plain metal until Gold-1.glb is imported."
  end
  
@@ -379,7 +387,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	local came: { [Instance]: boolean } = {}
  	for _, place in places() do
  		for _, part in place:GetDescendants() do
-@@ -219,7 +258,10 @@
+@@ -219,7 +259,10 @@
  			end
  			came[part.Parent :: Instance] = true
  			local gun, pattern = string.match(name, "^" .. SmithPieces.Coat .. "(%w+)_(%w+)$")
@@ -391,7 +399,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  			local look = part:FindFirstChildWhichIsA("SurfaceAppearance")
  			if not look then
  				of.gray += 1
-@@ -242,6 +284,9 @@
+@@ -242,6 +285,9 @@
  			part.Parent = folder
  			of.found += 1
  			of.guns[gun :: string] = true
@@ -401,23 +409,32 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  		end
  	end
  	-- What they came in, when nothing is left in it.
-@@ -256,6 +301,7 @@
+@@ -256,8 +302,12 @@
  	folder.Parent = ReplicatedStorage
  
  	local ofGold = gold(gilt.guns, gilt.gray)
-+	local ofNight = later(each, night.gray)
++	-- (Nobody is told of a file that nothing needs: with the season switched off there is no way to these paints.)
++	local ofNight = if SeasonConfig.Enabled or night.found + night.gray > 0
++		then later(each, night.gray)
++		else ""
  	if paint.found > 0 then
- 		return {
+-		return {
++		local said = {
  			string.format(
-@@ -269,6 +315,7 @@
- 			     at a glance: a light pattern on a dark ground. ]]
+ 				"the coats of paint are in: %d coats for %d guns.%s %s",
+ 				paint.found,
+@@ -270,6 +320,10 @@
  			"to see that the paint came in whole, look at WALLY NIGHT on the workbench: the Wallys on the gun have "
  				.. "to be light. If they are dark, the import lost a part of the pictures.",
-+			ofNight,
  		}
++		if ofNight ~= "" then
++			table.insert(said, ofNight)
++		end
++		return said
  	end
  	local lines = {}
-@@ -283,6 +330,9 @@
+ 	if paint.gray > 0 then
+@@ -283,6 +337,9 @@
  	if gilt.found > 0 or gilt.gray > 0 then
  		table.insert(lines, string.lower(string.sub(ofGold, 1, 1)) .. string.sub(ofGold, 2))
  	end
@@ -490,8 +507,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  		     who has paid for it can see. ]]
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenarios/paints_worn.luau two/paints/tree/tests/rig/scenarios/paints_worn.luau
 --- ground2/tests/rig/scenarios/paints_worn.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/paints/tree/tests/rig/scenarios/paints_worn.luau	2026-12-28 05:54:41.778028801 +0000
-@@ -0,0 +1,210 @@
++++ two/paints/tree/tests/rig/scenarios/paints_worn.luau	2026-12-28 06:32:35.357431780 +0000
+@@ -0,0 +1,223 @@
 +--[[
 +	paints_worn — which coat every gun of the bench gets for the six paints of THE LONG NIGHT, and what the Output says:
 +	with no paint file at all, with the first two only, with Paint-3 beside them, with a Paint-3 that is not whole, and with
@@ -653,6 +670,19 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +		all("Paint-1 and 2", function(paint)
 +			return paint.like
 +		end)
++
++		S.log("── the same, and no season")
++		local Season = S.lib("Config/SeasonConfig")
++		local was = Season.Enabled
++		Season.Enabled = false
++		fresh()
++		file("Paint-1", OLD)
++		ours = lines()
++		S.expect(#ours == 0, "with the season switched off nobody is asked to import its file")
++		all("no season", function(paint)
++			return paint.like
++		end)
++		Season.Enabled = was
 +
 +		S.log("── all three")
 +		fresh()

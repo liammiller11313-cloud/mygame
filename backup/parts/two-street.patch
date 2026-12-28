@@ -1507,8 +1507,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +return Meter
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Season/Street.lua two/street/tree/src/client/UI/Season/Street.lua
 --- ground2/src/client/UI/Season/Street.lua	1970-01-01 00:00:00.000000000 +0000
-+++ two/street/tree/src/client/UI/Season/Street.lua	2026-12-28 06:07:01.499012545 +0000
-@@ -0,0 +1,691 @@
++++ two/street/tree/src/client/UI/Season/Street.lua	2026-12-28 06:35:39.241432270 +0000
+@@ -0,0 +1,694 @@
 +--!nonstrict
 +--[[
 +	Street — THE STREET: thirty lamps in the rain, from left to right, and what hangs from them.
@@ -1923,7 +1923,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	lamp:pick(lamp.more, mine and (picked :: any).more)
 +end
 +
-+-- Which way a controller goes from each paper: along the street, and from one to the other under it.
++--[[ Which way a controller goes from each paper: along the street, and from one to the other under it. At its ends it
++     stays: with nothing said, a stick held to the right would leap to whatever else is on the screen. ]]
 +local function link(self: any, index: number)
 +	local lamp = self.lamps[index]
 +	if not lamp then
@@ -1934,10 +1935,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +		local button = tag.button
 +		button.NextSelectionLeft = if before
 +			then (before:tag(tag.more) or before.gift).button
-+			else self.outLeft
++			else self.outLeft or button
 +		button.NextSelectionRight = if after
 +			then (after:tag(tag.more) or after.gift).button
-+			else self.outRight
++			else self.outRight or button
 +	end
 +	lamp.gift.button.NextSelectionUp = self.outUp
 +	lamp.gift.button.NextSelectionDown = if lamp.more then lamp.more.button else self.outDown
@@ -1967,16 +1968,6 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	for index = first, last do
 +		if not self.lamps[index] then
 +			self.lamps[index] = Lamp.new(self.layers, index, SeasonConfig.Lamps[index], spec, self.onPress)
-+			for _, more in { false, true } do
-+				local tag = self.lamps[index]:tag(more)
-+				if tag then
-+					tag.button.SelectionGained:Connect(function()
-+						if self.onReach then
-+							self.onReach(index, more)
-+						end
-+					end)
-+				end
-+			end
 +			dress(self, index)
 +		end
 +	end
@@ -2018,6 +2009,18 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	local each = self.lamps[lamp]
 +	local tag = each and (each:tag(more) or each.gift)
 +	return if tag then tag.button else nil
++end
++
++-- Whose paper something is, when it is one: for a controller that has come to it.
++function Street.whose(self: any, object: Instance?): (number?, boolean)
++	for index, lamp in self.lamps do
++		if lamp.gift.button == object then
++			return index, false
++		elseif lamp.more and lamp.more.button == object then
++			return index, true
++		end
++	end
++	return nil, false
 +end
 +
 +-- ── along the street ────────────────────────────────────────────────────────
@@ -2358,8 +2361,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +return Ways
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/SeasonController.lua two/street/tree/src/client/UI/SeasonController.lua
 --- ground2/src/client/UI/SeasonController.lua	1970-01-01 00:00:00.000000000 +0000
-+++ two/street/tree/src/client/UI/SeasonController.lua	2026-12-28 06:24:09.841493765 +0000
-@@ -0,0 +1,1189 @@
++++ two/street/tree/src/client/UI/SeasonController.lua	2026-12-28 06:35:39.245506379 +0000
+@@ -0,0 +1,1209 @@
 +--!nonstrict
 +--[[
 +	SeasonController — THE STREET, the page of THE LONG NIGHT (Shared/Config/SeasonConfig): a dark street in the rain
@@ -2868,6 +2871,20 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +		nil,
 +		if ui.low then card:button() else nil
 +	)
++	-- Along the header, and down from it to the lamp one was at.
++	local head = { ui.back.holder }
++	for _, id in TABS do
++		if ui.tabs[id].holder.Visible then
++			table.insert(head, ui.tabs[id].holder)
++		end
++	end
++	table.insert(head, if ui.low then #head + 1 else 2, ui.code.holder)
++	local onStreet = state.tab == "Street"
++	for index, button in head do
++		button.NextSelectionLeft = head[index - 1] or button
++		button.NextSelectionRight = head[index + 1] or button
++		button.NextSelectionDown = if onStreet then street:button(state.picked, state.more) else nil
++	end
 +	for index = 1, 2 do
 +		local button = card:button(index)
 +		if button then
@@ -3161,11 +3178,17 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +		-- A controller that has chosen one wants to do something with it.
 +		GamepadFocus.capture(card:button())
 +	end)
-+	street.onReach = function(lamp: number, more: boolean)
-+		if state.open and (state.picked ~= lamp or state.more ~= more) then
++	-- The card follows the stick: what it comes to is what is picked.
++	trove:connect(GuiService:GetPropertyChangedSignal("SelectedObject"), function()
++		local selected = GuiService.SelectedObject
++		if not state.open or state.tab ~= "Street" or not selected or not selected:IsDescendantOf(gui) then
++			return
++		end
++		local lamp, more = street:whose(selected)
++		if lamp and (state.picked ~= lamp or state.more ~= more) then
 +			pick(lamp, more, "reach")
 +		end
-+	end
++	end)
 +	trove:add(function()
 +		street:destroy()
 +	end)
@@ -4822,8 +4845,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/street_play.luau two/street/tree/tests/rig/scenes/street_play.luau
 --- ground2/tests/rig/scenes/street_play.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/street/tree/tests/rig/scenes/street_play.luau	2026-12-28 06:22:51.133437152 +0000
-@@ -0,0 +1,232 @@
++++ two/street/tree/tests/rig/scenes/street_play.luau	2026-12-28 06:35:39.245982561 +0000
+@@ -0,0 +1,240 @@
 +--[[
 +	street_play — THE STREET with the device's own hands: in from the menu's row, along all thirty lamps, a gift taken,
 +	one paid for, one that cannot be, an answer that never comes, codes, MISSIONS, and out again by every way there is.
@@ -4953,13 +4976,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +	page:open(1)
 +	run(1)
 +	local selected = game:GetService("GuiService")
-+	for _ = 1, 40 do
++	for _ = 1, 33 do
 +		pad(Enum.KeyCode.DPadRight)
 +		run(0.1)
 +	end
 +	run(0.6)
 +	expect(card() == "LAMP 30", "the D-pad gets to the last lamp: %s", (card()))
 +	expect(selected.SelectedObject ~= nil and selected.SelectedObject:IsDescendantOf(B.gui()), "and the light is still on the page")
++	SHOT("stick")
 +	for _, target in { find("Act1"), find("Code"), find("Back") } do
 +		local steps = walk(target)
 +		expect(steps ~= nil, "%s can be walked to", target.Name)
@@ -4967,7 +4991,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +elseif touch then
 +	local x, y, w, h = absolute(list)
 +	for _ = 1, 16 do
-+		drag({ x + w * 0.75, y + h * 0.62 }, -w * 0.6, 0, 0.12)
++		drag({ x + w * 0.75, y + h * (if h > w then 0.51 else 0.62) }, -w * 0.6, 0, 0.12)
 +		run(0.1)
 +	end
 +	run(0.5)
@@ -4989,7 +5013,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +
 +-- Every paper on the way, whole and large enough: four lamps on each time, which is less than one sees at once.
 +local small, looked = 0, {}
-+for at = 3, 30, 3 do
++for at = 0, 30, 3 do
++	at = math.max(at, 1)
 +	page:open(at)
 +	run(0.6)
 +	local lx, _, lw = absolute(list)
@@ -5032,8 +5057,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +type_("WALLY")
 +press(playerGui.FL_Codes_Panel:FindFirstChild("Redeem", true))
 +expect(B.sentOf("RedeemCode") == 1, "one can be typed in there")
++-- Out as one goes: the first press may only be for the box one was typing in.
++for _ = 1, 2 do
++	if codes:isOpen() and not touch then
++		back()
++	end
++end
 +if codes:isOpen() then
-+	codes:close()
++	press(playerGui.FL_Codes_Panel:FindFirstChild("Close", true))
 +end
 +run(0.6)
 +expect(page:isOpen(), "and leaving them leads back to the street")

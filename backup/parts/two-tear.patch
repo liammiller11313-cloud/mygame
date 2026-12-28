@@ -1,3 +1,47 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/docs/BARRICADES.md two/tear/tree/docs/BARRICADES.md
+--- ground3/docs/BARRICADES.md	2026-12-28 04:15:40.000000000 +0000
++++ two/tear/tree/docs/BARRICADES.md	2026-12-28 06:29:44.121476110 +0000
+@@ -128,6 +128,40 @@
+ without a second damage table to keep in step with the first. One Common alone
+ grinding for half a minute is correct: a single zombie should not get through.
+ 
++A set of boards nailed across a doorway in Classic is four planks of 100 each,
++torn off one by one: a Common alone needs about forty seconds for all of it,
++five of them about ten.
++
++## How the horde tears it down (Classic)
++
++`Infected/Tearing.lua`, switched by `ClassicConfig.Tear`. A Common no longer
++swipes at the wood: it takes a place in front of it, turns to it, gets both
++hands on the plank, hauls twice, and rips. The blow lands with the rip.
++
++- **It finds the wood on its way**, not only on the straight line to whoever it
++  is after: a door round the corner counts.
++- **Places.** Five at one set of boards, three at one plank, the second row
++  behind the first. The others wait, or take another way when one is open.
++- **It lets go** when it is shoved, staggers, dies, or when somebody stands
++  within its reach: people come before planks.
++- **A Tank, a Charger's rush and the big ones** take a whole set in one blow.
++
++With the switch off, and in every other mode, it is the claw it always was.
++What hangs on a plank (a sign, a poster) goes with it in any case, and is back
++with it in the next round.
++
++## The map's own wood (off)
++
++`ClassicConfig.Wild`, `Level/WildWood.lua`. With it on, a Common that walks on
++the spot may tear down the wooden door or fence right in front of it, up to
++eight of them a round, though nobody put it in a `Barricades` folder. Only thin,
++upright wood no longer than 9 studs, with room for a body and a floor behind it,
++and nothing the puzzle, a loot room or a tag of the game's owns.
++
++It ships **off**. Run `MapAudit` first: the line `wood the horde could tear: N`
++says how much that is on each map, with the ten biggest groups under it. Tag
++whatever should stay `FL_Keep`, then switch it on.
++
+ ## Two things it deliberately does not do
+ 
+ **Bullets do not damage it.** This is the horde's tool, not the team's. A
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/client/Effects/InfectedMotion.lua two/tear/tree/src/client/Effects/InfectedMotion.lua
 --- ground3/src/client/Effects/InfectedMotion.lua	2026-12-28 04:15:40.000000000 +0000
 +++ two/tear/tree/src/client/Effects/InfectedMotion.lua	2026-12-28 06:20:20.561470929 +0000
@@ -1958,8 +2002,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/stud
  		and findFolder(root, DestructionConfig.Destructible.FolderName)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/tests/rig/scenarios/tear_wild.luau two/tear/tree/tests/rig/scenarios/tear_wild.luau
 --- ground3/tests/rig/scenarios/tear_wild.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/tear/tree/tests/rig/scenarios/tear_wild.luau	2026-12-28 06:25:05.638545085 +0000
-@@ -0,0 +1,155 @@
++++ two/tear/tree/tests/rig/scenarios/tear_wild.luau	2026-12-28 06:29:08.215091409 +0000
+@@ -0,0 +1,161 @@
 +--[[
 +	tear_wild — the map's own wood (Level/WildWood), with its switch turned on for this test only: of a door, a house
 +	wall, a floor, a bed, a crate, the gate of a loot room, a door that is tagged to stay and a door with nothing
@@ -2004,7 +2048,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +		local root = S.service("MapService"):getCurrentRoot()
 +		local Wild = S.module("Level/WildWood")
 +		local parts, before = {}, {}
-+		local FIELDS = { "Size", "Transparency", "CanCollide", "CanQuery", "CanTouch", "Anchored", "Material", "Color" }
++		local FIELDS =
++			{ "Size", "Transparency", "CanCollide", "CanQuery", "CanTouch", "Anchored", "Material", "Color" }
 +		local function put(name, size, frame, material, parent)
 +			local p = new("Part")
 +			p.Name, p.Size, p.CFrame, p.Anchored = name, size, frame, true
@@ -2076,13 +2121,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +			S.wait(BELIEVED)
 +			local house = new("Folder")
 +			house.Parent = root
-+			for _, wall in {
-+				{ V3.new(1, 12, 7), CF.new(0, 6, -5.5) },
-+				{ V3.new(1, 12, 7), CF.new(0, 6, 5.5) },
-+				{ V3.new(16, 12, 1), CF.new(8, 6, -8.5) },
-+				{ V3.new(16, 12, 1), CF.new(8, 6, 8.5) },
-+				{ V3.new(1, 12, 18), CF.new(16, 6, 0) },
-+			} do
++			for _, wall in
++				{
++					{ V3.new(1, 12, 7), CF.new(0, 6, -5.5) },
++					{ V3.new(1, 12, 7), CF.new(0, 6, 5.5) },
++					{ V3.new(16, 12, 1), CF.new(8, 6, -8.5) },
++					{ V3.new(16, 12, 1), CF.new(8, 6, 8.5) },
++					{ V3.new(1, 12, 18), CF.new(16, 6, 0) },
++				}
++			do
 +				local p = new("Part")
 +				p.Size, p.CFrame, p.Anchored, p.Material = wall[1], row(0) * wall[2], true, "Concrete"
 +				p.Parent = house
@@ -2109,7 +2156,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +			end
 +		end
 +		if barricades.remove then
-+			S.expect(parts.Door:GetAttribute(Attributes.Barricade.Health) == nil, "the door is armed in the next round")
++			S.expect(
++				parts.Door:GetAttribute(Attributes.Barricade.Health) == nil,
++				"the door is armed in the next round"
++			)
 +			S.expect(not tags:HasTag(parts.Door, "FL_Barricade"), "and still tagged")
 +		end
 +		Classic.isOn = real
@@ -2117,8 +2167,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/tests/rig/scenarios/tear_wood.luau two/tear/tree/tests/rig/scenarios/tear_wood.luau
 --- ground3/tests/rig/scenarios/tear_wood.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/tear/tree/tests/rig/scenarios/tear_wood.luau	2026-12-28 06:18:13.077438659 +0000
-@@ -0,0 +1,399 @@
++++ two/tear/tree/tests/rig/scenarios/tear_wood.luau	2026-12-28 06:29:08.635091434 +0000
+@@ -0,0 +1,410 @@
 +--[[
 +	tear_wood — boards in a doorway and the horde outside (Infected/Tearing): one Common whose victim is round the
 +	corner finds the boards on its way, tears them off plank by plank and comes in; it takes an open door that is not
@@ -2310,7 +2360,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +				S.expect(math.abs(here.Z - (Z - 15)) > 1.2, "it stands in the wood")
 +			end
 +		end
-+		S.log("alone: at the boards after %.1f s, planks off after %s s", (first or 0) - from, table.concat(fell, ", "))
++		S.log(
++			"alone: at the boards after %.1f s, planks off after %s s",
++			(first or 0) - from,
++			table.concat(fell, ", ")
++		)
 +		S.expect(standing() == 0, "%d planks still stand", standing())
 +		S.expect(#fell == 4, "they came off one by one (%d times)", #fell)
 +		local took = S.now() - (first or from)
@@ -2335,7 +2389,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +		S.till(function()
 +			return (brain.root.Position - ana.root().Position).Magnitude < 5
 +		end, 15, "it takes the open door")
-+		S.expect(tears(one) == 0 and standing() == 4, "it stopped at the boards on its way (%d hauls)", tears(one))
++		S.expect(
++			tears(one) == 0 and standing() == 4,
++			"it stopped at the boards on its way (%d hauls)",
++			tears(one)
++		)
 +		shut.CanCollide, shut.CanQuery = true, true
 +		openDoor = nil
 +		clear()
@@ -2436,7 +2494,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +		end
 +		S.expect(got == 5, "%d of six have a place, the dead one has given its back", got)
 +		barricades:freePlace(planks[1], bodies[1])
-+		S.expect(barricades:claimPlace(planks[1], bodies[6], wishes) == true, "a place that is free is had again")
++		S.expect(
++			barricades:claimPlace(planks[1], bodies[6], wishes) == true,
++			"a place that is free is had again"
++		)
 +		S.wait(3.5)
 +		S.expect(
 +			barricades:claimPlace(planks[1], bodies[1], wishes) == true,
@@ -2518,3 +2579,144 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +		members.ComputeAsync, W.ray = compute, ray
 +	end,
 +}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/tests/rig/scenes/tear_motion.luau two/tear/tree/tests/rig/scenes/tear_motion.luau
+--- ground3/tests/rig/scenes/tear_motion.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/tear/tree/tests/rig/scenes/tear_motion.luau	2026-12-28 06:33:33.856434816 +0000
+@@ -0,0 +1,137 @@
++--[[
++	tear_motion — the haul at the boards (Effects/InfectedMotion.tear) on a body of six parts and on one of fifteen:
++	the hands reach the wood, the body hangs back from it, the head stays inside its hit volume, and afterwards every
++	joint is what it was. With lines=1 it prints a line for each frame, from which a picture can be made.
++]]
++local IM = require(moduleAt("client/Effects/InfectedMotion"))
++local C, V3 = CFrame, Vector3
++local rad = math.rad
++local R6 = {
++	{ "Torso", V3.new(2, 2, 1), "Root", C.new(), C.new() },
++	{ "Head", V3.new(1.2, 1.2, 1.2), "Torso", C.new(0, 1, 0), C.new(0, -0.5, 0) },
++	{
++		"Right Arm",
++		V3.new(1, 2, 1),
++		"Torso",
++		C.new(1, 0.5, 0) * C.Angles(0, rad(90), 0),
++		C.new(-0.5, 0.5, 0) * C.Angles(0, rad(90), 0),
++	},
++	{
++		"Left Arm",
++		V3.new(1, 2, 1),
++		"Torso",
++		C.new(-1, 0.5, 0) * C.Angles(0, rad(-90), 0),
++		C.new(0.5, 0.5, 0) * C.Angles(0, rad(-90), 0),
++	},
++	{
++		"Right Leg",
++		V3.new(1, 2, 1),
++		"Torso",
++		C.new(1, -1, 0) * C.Angles(0, rad(90), 0),
++		C.new(0.5, 1, 0) * C.Angles(0, rad(90), 0),
++	},
++	{
++		"Left Leg",
++		V3.new(1, 2, 1),
++		"Torso",
++		C.new(-1, -1, 0) * C.Angles(0, rad(-90), 0),
++		C.new(-0.5, 1, 0) * C.Angles(0, rad(-90), 0),
++	},
++}
++local R15 = {
++	{ "LowerTorso", V3.new(2, 0.4, 1), "Root", C.new(0, -1, 0), C.new(0, -0.2, 0) },
++	{ "UpperTorso", V3.new(2, 1.6, 1), "LowerTorso", C.new(0, 0.2, 0), C.new(0, -0.8, 0) },
++	{ "Head", V3.new(1.2, 1.2, 1.2), "UpperTorso", C.new(0, 0.8, 0), C.new(0, -0.5, 0) },
++}
++for _, s in { { "Left", -1 }, { "Right", 1 } } do
++	local n, d = s[1], s[2]
++	table.insert(
++		R15,
++		{ n .. "UpperArm", V3.new(1, 1.17, 1), "UpperTorso", C.new(d, 0.56, 0), C.new(-0.5 * d, 0.39, 0) }
++	)
++	table.insert(
++		R15,
++		{ n .. "LowerArm", V3.new(1, 1.05, 1), n .. "UpperArm", C.new(0, -0.33, 0), C.new(0, 0.26, 0) }
++	)
++	table.insert(
++		R15,
++		{ n .. "Hand", V3.new(1, 0.3, 1), n .. "LowerArm", C.new(0, -0.5, 0), C.new(0, 0.13, 0) }
++	)
++	table.insert(
++		R15,
++		{ n .. "UpperLeg", V3.new(1, 1.22, 1), "LowerTorso", C.new(0.5 * d, -0.2, 0), C.new(0, 0.42, 0) }
++	)
++	table.insert(
++		R15,
++		{ n .. "LowerLeg", V3.new(1, 1.19, 1), n .. "UpperLeg", C.new(0, -0.4, 0), C.new(0, 0.46, 0) }
++	)
++	table.insert(
++		R15,
++		{ n .. "Foot", V3.new(1, 0.3, 1), n .. "LowerLeg", C.new(0, -0.55, 0), C.new(0, 0.1, 0) }
++	)
++end
++for name, rig in { R6 = R6, R15 = R15 } do
++	local motors, order = {}, {}
++	for _, e in rig do
++		local m = newInstance("Motor6D")
++		m.C0, m.C1 = e[4], e[5]
++		m.Parent = workspace
++		motors[e[1]] = m
++	end
++	local motion = IM.attach(motors, 3, 1, false)
++	local root = C.new(0, 3, 0)
++	local dt = 1 / 60
++	local next_, count, t = 0, 0, 0
++	local headMost, reach, back, high = 0, 0, 0, -10
++	for f = 0, 270 do
++		if t >= next_ - 1e-6 and count < 3 then
++			count += 1
++			next_ += 1.12
++			IM.tear(motion, count)
++		end
++		IM.step(motion, dt, root, V3.zero, V3.zero, true, false)
++		t += dt
++		local at = { Root = root }
++		local line = {}
++		for _, e in rig do
++			local m = motors[e[1]]
++			at[e[1]] = at[e[3]] * m.C0 * m.C1:Inverse()
++			local c = at[e[1]]
++			table.insert(
++				line,
++				string.format(
++					"%s:%s:%s",
++					e[1],
++					table.concat({ c:GetComponents() }, ","),
++					table.concat({ e[2].X, e[2].Y, e[2].Z }, ",")
++				)
++			)
++		end
++		local head = at.Head.Position - V3.new(0, 4.5, 0)
++		headMost = math.max(headMost, head.Magnitude)
++		local hand = (at.RightHand or at["Right Arm"] * C.new(0, -1, 0)).Position
++		reach = math.max(reach, -hand.Z)
++		back = math.max(back, at[if at.UpperTorso then "UpperTorso" else "Torso"].LookVector.Y)
++		high = math.max(high, hand.Y)
++		if CFG.extra.lines then
++			print(string.format("LOOK|%s|%.3f|%s", name, t, table.concat(line, ";")))
++		end
++	end
++	local left = 0
++	for _, e in rig do
++		if not motors[e[1]].C0:FuzzyEq(e[4], 1e-3) then
++			left += 1
++		end
++	end
++	expect(headMost < 0.6, "%s: the head leaves its place by %.2f", name, headMost)
++	expect(reach > 1.4, "%s: the hands reach %.2f studs ahead", name, reach)
++	expect(back > 0.15, "%s: it leans back by %.2f", name, back)
++	expect(high > 4, "%s: the hands fly up to %.2f", name, high)
++	expect(left == 0 and not IM.isBusy(motion), "%s: %d joints are not what they were", name, left)
++	-- One that is let go in the middle of it (a shove, a stagger) is quiet again as well.
++	IM.tear(motion, 1)
++	for _ = 1, 15 do
++		IM.step(motion, dt, root, V3.zero, V3.zero, true, false)
++	end
++	expect(IM.isBusy(motion), "%s: it does not haul", name)
++end

@@ -2310,8 +2310,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +return table.freeze(Openings)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/tests/rig/scenarios/boards_horde.luau two/boards/tree/tests/rig/scenarios/boards_horde.luau
 --- ground3/tests/rig/scenarios/boards_horde.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/boards/tree/tests/rig/scenarios/boards_horde.luau	2026-12-28 06:26:35.272412664 +0000
-@@ -0,0 +1,225 @@
++++ two/boards/tree/tests/rig/scenarios/boards_horde.luau	2026-12-28 06:31:34.703100117 +0000
+@@ -0,0 +1,290 @@
 +--[[
 +	boards_horde — boards on a real map (Level/BoardService): where they can go there, how long a Common, twelve
 +	Commons and a Charger take to come through, that the infected do come through and nobody stays behind them, that
@@ -2374,7 +2374,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +		probe.Size = Vector3.new(2, 2, 1)
 +		local spots: { any } = {}
 +		local reasons: { [string]: number } = {}
-+		local looks, most = 0, 0
++		local looks, spent = 0, 0
 +		local function look(at)
 +			for step = 0, 5 do
 +				local yaw = CFrame.Angles(0, math.rad(step * 60), 0)
@@ -2382,7 +2382,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +				looks += 1
 +				local began = os.clock()
 +				local opening, why = Openings.at(probe, nil)
-+				most = math.max(most, os.clock() - began)
++				spent += os.clock() - began
 +				if opening then
 +					local new_ = true
 +					for _, spot in spots do
@@ -2405,20 +2405,29 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +				local down = T.RaycastParams.new()
 +				down.RespectCanCollide = true
 +				for _, high in { 4, 40 } do
-+					local hit = W:Raycast(Vector3.new(home.X + x, home.Y + high, home.Z + z), Vector3.new(0, -60, 0), down)
++					local hit = W:Raycast(
++						Vector3.new(home.X + x, home.Y + high, home.Z + z),
++						Vector3.new(0, -60, 0),
++						down
++					)
 +					if hit and hit.Normal.Y > 0.9 and math.abs(hit.Position.Y - home.Y) < 14 then
 +						look(hit.Position + Vector3.new(0, 3.1, 0))
 +					end
 +				end
 +			end
 +		end
-+		S.log("%d openings from %d looks, the longest %.1f ms", #spots, looks, most * 1000)
++		S.log("%d openings from %d looks, %.2f ms each", #spots, looks, spent / looks * 1000)
 +		for why, n in reasons do
 +			S.log("  %s: %d times", why, n)
 +		end
 +		for i = 1, math.min(#spots, 12) do
 +			local o = spots[i].opening
-+			S.log("  %.1f wide at %s, %.0f from the start", o.width, tostring(o.frame.Position), (o.frame.Position - home).Magnitude)
++			S.log(
++				"  %.1f wide at %s, %.0f from the start",
++				o.width,
++				tostring(o.frame.Position),
++				(o.frame.Position - home).Magnitude
++			)
 +		end
 +		if #spots == 0 then
 +			S.expect(S.opt("map", nil) ~= nil, "nowhere to nail anything up")
@@ -2431,7 +2440,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +		end
 +		local tried = 0
 +		for _, spot in spots do
-+			if #sets() >= Openings.most() or tried > 14 then
++			if #sets() >= Openings.most() - 1 or tried > 14 then
 +				break
 +			end
 +			tried += 1
@@ -2485,7 +2494,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +						"  %s at %s, %s (%s) at %s",
 +						m and m.Name or "nobody",
 +						m and tostring(opening.frame:PointToObjectSpace(m:GetPivot().Position)) or "",
-+						who.name, who.state(),
++						who.name,
++						who.state(),
 +						tostring(opening.frame:PointToObjectSpace(who.root().Position))
 +					)
 +				end
@@ -2494,33 +2504,82 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +					if not spot.first then
 +						spot.first = S.now() - began
 +					end
-+					if Openings.standing(set) == 0 then
++				end
++				for _, one in W.Infected:GetChildren() do
++					if opening.frame:PointToObjectSpace(one:GetPivot().Position).Z > 1.5 then
 +						return S.now() - began
 +					end
 +				end
 +			end
 +			return nil
 +		end
-+		local held = {}
-+		for _, spot in spots do
-+			if spot.set and spot.set:IsDescendantOf(W) and Openings.standing(spot.set) == 4 then
-+				table.insert(held, spot)
++		--[[ A room with one door for each of them, above the map: on the map itself there is mostly a way round, and
++		     the infected take it, which is what they should do. ]]
++		local cases = { { "Common", 1 }, { "Common", 12 }, { "Charger", 1 }, { "Tank", 1 } }
++		for index, case in cases do
++			local base = home + Vector3.new(index * 90 - 200, 170, 0)
++			local made = {}
++			local function part(size: any, at: any)
++				local one = new("Part")
++				one.Name = "Wall"
++				one.Size = size
++				one.Position = base + at
++				one.Anchored = true
++				one.Parent = W
++				table.insert(made, one)
 +			end
-+		end
-+		for index, case in { { "Common", 1 }, { "Common", 12 }, { "Charger", 1 } } do
-+			local spot = held[index]
++			part(Vector3.new(70, 1, 70), Vector3.new(0, -0.5, 0))
++			part(Vector3.new(13, 12, 1), Vector3.new(-9, 6, 0))
++			part(Vector3.new(13, 12, 1), Vector3.new(9, 6, 0))
++			part(Vector3.new(1, 12, 20), Vector3.new(-15, 6, 10))
++			part(Vector3.new(1, 12, 20), Vector3.new(15, 6, 10))
++			part(Vector3.new(30, 12, 1), Vector3.new(0, 6, 20))
++			local who = clients[index]
++			local at = base + Vector3.new(0, 3.2, 4)
++			who.player:SetAttribute(Attributes.Player.Boards, 1)
++			who.body():PivotTo(CFrame.lookAt(at, at + Vector3.new(0, 0, -1)))
++			who.root().AssemblyLinearVelocity = Vector3.new(0, 0, 0)
++			S.wait(0.3)
++			local had = boards:count()
++			who.fire("BeginInteract", who.body())
++			S.wait(2.6)
++			who.fire("CancelInteract")
++			S.wait(5)
++			S.expect(boards:count() == had + 1, "the door of room %d has no boards", index)
++			local spot
++			for _, set in sets() do
++				if (set:GetPivot().Position - base).Magnitude < 8 then
++					spot = { set = set, opening = { frame = CFrame.new(base) * CFrame.new(0, 0, 0) } }
++				end
++			end
 +			if spot then
-+				local took = attack(clients[index + 1], case[1], case[2], spot)
++				local took = attack(who, case[1], case[2], spot)
 +				S.log(
-+					"%d x %s: the first plank after %.1f s, all of it after %s s",
++					"%d x %s: the first plank after %.1f s, one is through after %s s, %d planks are left",
 +					case[2],
 +					case[1],
 +					spot.first or -1,
-+					if took then string.format("%.1f", took) else "more than 90"
++					if took then string.format("%.1f", took) else "more than 90",
++					(Openings.standing(spot.set))
 +				)
-+				infected:despawnAll()
-+				S.wait(1)
++				S.expect(took ~= nil, "%d x %s never came through", case[2], case[1])
 +			end
++			infected:despawnAll()
++			if spot then
++				for _, plank in spot.set:GetChildren() do
++					if plank.Name == "Plank" then
++						boards:smash(plank)
++						break
++					end
++				end
++				S.wait(4)
++				S.expect(not spot.set.Parent, "a set that was smashed is still there")
++			end
++			for _, one in made do
++				one:Destroy()
++			end
++			who.place(home)
++			S.wait(1)
 +		end
 +		S.wait(4)
 +		S.expect(parts() == before, "the map had %d parts and has %d", before, parts())
@@ -2528,19 +2587,25 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +
 +		-- ── a wave with what is up ──────────────────────────────────────────
 +		infected.spawn = spawn
++		-- However many there are up by now.
 +		for _, c in clients do
 +			c.fight({ home = home, sway = 0.6, aim = "Head" })
 +		end
 +		local errors = S.errors()
-+		S.wait(S.opt("for", 45))
++		local highest, clock = 0, os.clock()
++		for _ = 1, S.opt("for", 45) do
++			S.wait(1)
++			highest = math.max(highest, S.attr("FL_InfectedAlive") or 0)
++		end
++		S.log("%.2f s of processor for it, up to %d infected", os.clock() - clock, highest)
 +		S.expect(S.errors() == errors, "%d errors in the wave", S.errors() - errors)
-+		S.log("%d sets after the wave, %d infected about", boards:count(), S.attr("FL_InfectedAlive") or 0)
++		S.log("%d sets after the wave", boards:count())
 +	end,
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/tests/rig/scenarios/boards_server.luau two/boards/tree/tests/rig/scenarios/boards_server.luau
 --- ground3/tests/rig/scenarios/boards_server.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/boards/tree/tests/rig/scenarios/boards_server.luau	2026-12-28 06:26:35.281449438 +0000
-@@ -0,0 +1,363 @@
++++ two/boards/tree/tests/rig/scenarios/boards_server.luau	2026-12-28 06:31:34.731100119 +0000
+@@ -0,0 +1,400 @@
 +--[[
 +	boards_server — boards in Classic, the server's half (Level/BoardService), on a floor of the scenario's own above
 +	the map: taken at the workbench, carried, nailed up plank by plank, let go of and gone on with, mended, taken
@@ -2588,8 +2653,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +		--[[ A wall with a gap `wide` across at `x`, thirty studs long, and a way round both ends. ]]
 +		local function gap(x: number, wide: number, z: number?): (any, any)
 +			local long = 12
-+			local one = part("Wall", Vector3.new(long, 9, 1), Vector3.new(x - wide / 2 - long / 2, 4.5, z or 0))
-+			local two = part("Wall", Vector3.new(long, 9, 1), Vector3.new(x + wide / 2 + long / 2, 4.5, z or 0))
++			local one =
++				part("Wall", Vector3.new(long, 9, 1), Vector3.new(x - wide / 2 - long / 2, 4.5, z or 0))
++			local two =
++				part("Wall", Vector3.new(long, 9, 1), Vector3.new(x + wide / 2 + long / 2, 4.5, z or 0))
 +			return one, two
 +		end
 +		local function stand(c, x: number, z: number, toward: any?)
@@ -2664,17 +2731,32 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +		stand(ben, 0, 4)
 +		S.expect(Openings.task(set, 0) == "Nail", "an unfinished set is gone on with")
 +		hold(ben, set, 1.5)
-+		S.expect(set:GetAttribute(Attributes.Boards.Done) == true, "somebody else finishes it from where it was")
-+		S.expect(up(set) == 4 and has(ben) == 0 and has(ana) == 1, "%d planks, %d and %d sets", up(set), has(ben), has(ana))
++		S.expect(
++			set:GetAttribute(Attributes.Boards.Done) == true,
++			"somebody else finishes it from where it was"
++		)
++		S.expect(
++			up(set) == 4 and has(ben) == 0 and has(ana) == 1,
++			"%d planks, %d and %d sets",
++			up(set),
++			has(ben),
++			has(ana)
++		)
 +		for _, plank in set:GetChildren() do
 +			if plank.Name == "Plank" then
 +				S.expect(
-+					plank.CanCollide and plank.Anchored and wood:isBarricade(plank) and plank:GetAttribute(BA.Health) == RULES.Health,
++					plank.CanCollide
++						and plank.Anchored
++						and wood:isBarricade(plank)
++						and plank:GetAttribute(BA.Health) == RULES.Health,
 +					"a plank is solid, held and has %s health",
 +					tostring(plank:GetAttribute(BA.Health))
 +				)
 +				local pass = plank:FindFirstChildWhichIsA("PathfindingModifier")
-+				S.expect(pass and pass.PassThrough and pass.Label == "FL_Boards", "a zombie finds no way through a plank")
++				S.expect(
++					pass and pass.PassThrough and pass.Label == "FL_Boards",
++					"a zombie finds no way through a plank"
++				)
 +			end
 +		end
 +		S.wait(6)
@@ -2695,14 +2777,28 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +		end
 +		S.wait(0.2)
 +		S.expect(up(set) == 3, "one plank of a hundred goes with four blows of thirty (%d up)", up(set))
-+		S.expect(Openings.task(set, 1) == "Mend" and Openings.task(set, 0) == "Down", "mend with boards, down without")
++		S.expect(
++			Openings.task(set, 1) == "Mend" and Openings.task(set, 0) == "Down",
++			"mend with boards, down without"
++		)
 +		hold(ana, set, 2.6)
 +		local _, left = Openings.standing(set)
-+		S.expect(up(set) == 4 and left == 1 and has(ana) == 0, "mended: %d up, %.2f, %d left", up(set), left, has(ana))
++		S.expect(
++			up(set) == 4 and left == 1 and has(ana) == 0,
++			"mended: %d up, %.2f, %d left",
++			up(set),
++			left,
++			has(ana)
++		)
 +		-- From the far side, by somebody with nothing.
 +		stand(ben, 0, -4, Vector3.new(0, 0, 1))
 +		hold(ben, set, 1.4)
-+		S.expect(#sets() == 0 and has(ben) == 1, "taken down from behind: %d sets, %d on the back", #sets(), has(ben))
++		S.expect(
++			#sets() == 0 and has(ben) == 1,
++			"taken down from behind: %d sets, %d on the back",
++			#sets(),
++			has(ben)
++		)
 +		S.expect(woodCount() == tagged, "%d barricades are left over", woodCount() - tagged)
 +
 +		-- One blow that is too much for a plank.
@@ -2744,11 +2840,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +		stand(ben, 30, 30)
 +		ana.fire("BeginInteract", ana.body())
 +		S.wait(0.9)
-+		S.service("SurvivorService"):damage(
-+			ana.player,
-+			3,
-+			S.lib("Types").newDamageContext({ damageType = "Melee" })
-+		)
++		S.service("SurvivorService")
++			:damage(ana.player, 3, S.lib("Types").newDamageContext({ damageType = "Melee" }))
 +		S.wait(3)
 +		S.expect(#sets() == 1 and up(sets()[1]) < 4, "a hit ends the nailing")
 +		clean()
@@ -2899,8 +2992,261 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +			return S.attr("FL_RoundState") ~= "InProgress"
 +		end, 30, "the round is over")
 +		S.wait(1)
-+		S.expect(#sets() == 0 and has(ana) == 0, "%d sets and %d boards are left after the round", #sets(), has(ana))
++		S.expect(
++			#sets() == 0 and has(ana) == 0,
++			"%d sets and %d boards are left after the round",
++			#sets(),
++			has(ana)
++		)
 +		S.expect(#Tags:GetTagged(Attributes.NoBoardsTag) == 0, "marks are left after the round")
-+		S.expect(#W.FL_Classic.Boards:GetChildren() == 0, "%d things are left in the folder", #W.FL_Classic.Boards:GetChildren())
++		S.expect(
++			#W.FL_Classic.Boards:GetChildren() == 0,
++			"%d things are left in the folder",
++			#W.FL_Classic.Boards:GetChildren()
++		)
 +	end,
 +}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/tests/rig/scenes/boards_hud.luau two/boards/tree/tests/rig/scenes/boards_hud.luau
+--- ground3/tests/rig/scenes/boards_hud.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/boards/tree/tests/rig/scenes/boards_hud.luau	2026-12-28 06:37:28.567121152 +0000
+@@ -0,0 +1,240 @@
++--[[
++	boards_hud — boards on a screen (UI/BoardsController): the offer in front of an opening and what it says where
++	there can be none, held and let go of, the words on a set and on the stack, a key that stays down, the count
++	beside the slots, and that nothing of it is there without boards or in another mode.
++]]
++
++menu()
++round({ wave = 3 })
++
++local W = game:GetService("Workspace")
++local Tags = game:GetService("CollectionService")
++local GA = Attributes.Game
++local prompt = Registry.find("PromptController")
++local boards = Registry.find("BoardsController")
++local body = me.Character
++local root = body.HumanoidRootPart
++W:SetAttribute(GA.Mode, "Classic")
++W:SetAttribute(GA.WavePhase, "Breather")
++run(0.3)
++
++local function shown(): string
++	local all = {}
++	for _, screen in playerGui:GetChildren() do
++		if screen:IsA("ScreenGui") and screen.Enabled and string.find(screen.Name, "Prompt") then
++			for _, each in words(screen) do
++				table.insert(all, tostring(each.object.Text))
++			end
++		end
++	end
++	return table.concat(all, " | ")
++end
++local function says(what: string): boolean
++	return string.find(shown(), what, 1, true) ~= nil
++end
++
++--[[ This engine asks for the sphere round a part, which for a floor or a wall is everywhere. Its answer is looked
++     over here by the boxes themselves, which all stand straight in this scene. ]]
++do
++	local box = W.GetPartBoundsInBox
++	local function looked(self, frame, size, params)
++		local found = {}
++		for _, one in box(self, frame, size, params) do
++			local off = one.Position - frame.Position
++			local reach = (one.Size + size) / 2
++			if math.abs(off.X) < reach.X and math.abs(off.Y) < reach.Y and math.abs(off.Z) < reach.Z then
++				table.insert(found, one)
++			end
++		end
++		return found
++	end
++	for _, class in E.A.classes do
++		if class.members.GetPartBoundsInBox then
++			class.members.GetPartBoundsInBox = looked
++		end
++	end
++	expect(W.GetPartBoundsInBox ~= box, "the engine keeps its own box")
++end
++
++-- A floor, a wall and a five stud gap in it, four studs ahead of the body.
++local feet = root.Position - V(0, 3, 0)
++local at = CFrame.new(feet)
++root.CFrame = CFrame.new(root.Position)
++local function part(name: string, size, offset): any
++	return P.part(name, size, at * CFrame.new(offset), W)
++end
++part("Floor", V(80, 1, 80), V(0, -0.5, 0))
++part("Wall", V(12, 9, 1), V(-8.5, 4.5, -4))
++part("Wall", V(12, 9, 1), V(8.5, 4.5, -4))
++W.CurrentCamera.CFrame = CFrame.new(root.Position + V(0, 1.5, 0))
++run(0.6)
++expect(prompt:getTarget() == nil, "nothing is offered to somebody without boards: %s", shown())
++local chip = playerGui.FL_BoardsHud
++expect(not chip.Enabled, "the count is there without any")
++
++me:SetAttribute(PA.Boards, 2)
++run(0.6)
++print("offer: " .. shown())
++expect(prompt:getTarget() == body, "one's own body is the target")
++expect(says("NAIL") and says("BOARDS UP") and says("2 LEFT"), "it offers %s", shown())
++expect(chip.Enabled, "the count is not there")
++local ghost = W:FindFirstChild("FL_BoardsGhost")
++expect(ghost ~= nil and #ghost:GetChildren() == 4, "no pale planks")
++checkGlass(chip, "count")
++SHOT("offer")
++
++-- ── nothing under the count, and the count on nothing ───────────────────────
++do
++	local x, y, w, h = absolute(chip:FindFirstChild("Boards", true))
++	print(string.format("count: %.0f %.0f %.0f %.0f", x, y, w, h))
++	local pad = 0
++	for _, screen in playerGui:GetChildren() do
++		if screen:IsA("ScreenGui") and screen.Enabled and screen ~= chip then
++			for _, each in buttons(screen) do
++				local button = each.object or each
++				local bx, by, bw, bh = absolute(button)
++				-- Sheets over the whole glass are not something one aims at.
++				if bw < 400 and bx < x + w and bx + bw > x and by < y + h and by + bh > y then
++					pad += 1
++					print("under it: " .. button:GetFullName())
++				end
++			end
++		end
++	end
++	expect(pad == 0, "%d buttons under the count", pad)
++end
++
++-- ── held and let go of ──────────────────────────────────────────────────────
++local input = Registry.find("InputController")
++local real = input.isDown
++local down = false
++input.isDown = function(self, action)
++	return if action == self.Action.Interact then down else real(self, action)
++end
++local function begin()
++	down = true
++	hear(
++		"InteractPromptChanged",
++		{ visible = true, verb = "NAIL", subject = "BOARDS UP", duration = 2.4, elapsed = 0 }
++	)
++end
++local function finish()
++	hear("InteractPromptChanged", { visible = false })
++end
++begin()
++run(0.6)
++print("holding: " .. shown())
++expect(says("BOARDS UP"), "it says nothing while it is held: %s", shown())
++expect(W:FindFirstChild("FL_BoardsGhost") == nil, "the pale planks are there while the real ones go up")
++SHOT("holding")
++
++-- What the server puts there, and one of them on the back less.
++local set = newInstance("Model")
++set.Name = "Nailed Boards"
++set.WorldPivot = at * CFrame.new(0, 3, -4)
++local planks = {}
++for index = 1, 4 do
++	local plank = P.part("Plank", V(5.1, 0.9, 0.35), at * CFrame.new(0, 1.05 + (index - 1) * 1.35, -4), set)
++	plank:SetAttribute(Attributes.Barricade.MaxHealth, 100)
++	plank:SetAttribute(Attributes.Barricade.Health, 100)
++	table.insert(planks, plank)
++end
++set:SetAttribute(Attributes.Boards.Done, true)
++set.Parent = W
++Tags:AddTag(set, Attributes.BoardsTag)
++me:SetAttribute(PA.Boards, 1)
++finish()
++run(1.2)
++print("still down: " .. shown())
++expect(prompt:getTarget() == nil, "with USE still down it goes on to %s", shown())
++down = false
++run(0.6)
++print("up: " .. shown())
++expect(prompt:getTarget() == set, "the set is the target")
++expect(says("TAKE DOWN") and says("THE BOARDS"), "a whole one is taken down: %s", shown())
++SHOT("takedown")
++
++planks[2]:SetAttribute(Attributes.Barricade.Health, 0)
++run(0.6)
++print("worn: " .. shown())
++expect(says("MEND") and says("THE BOARDS"), "a broken one is mended: %s", shown())
++SHOT("mend")
++me:SetAttribute(PA.Boards, 0)
++run(0.6)
++expect(says("TAKE DOWN"), "without any it is taken down: %s", shown())
++set:SetAttribute(Attributes.Boards.Done, false)
++run(0.6)
++expect(says("NAIL") and says("BOARDS UP"), "an unfinished one is gone on with: %s", shown())
++set:Destroy()
++run(0.4)
++
++-- ── where there can be none ─────────────────────────────────────────────────
++me:SetAttribute(PA.Boards, 3)
++local mark = part("Mark", V(1, 1, 1), V(3, 1, -4))
++mark.CanCollide, mark.CanQuery = false, false
++mark:SetAttribute(Attributes.Boards.Reach, 8)
++Tags:AddTag(mark, Attributes.NoBoardsTag)
++for _, why in { "Start", "Goal", "Bench", "OnlyWay", "Breaks" } do
++	mark:SetAttribute(Attributes.Boards.Why, why)
++	run(0.5)
++	print(why .. ": " .. shown())
++	expect(says("NO BOARDS"), "%s says %s", why, shown())
++	expect(prompt:getTarget() == nil and prompt:getVerb() == "", "%s can be pressed", why)
++end
++SHOT("refused")
++mark:Destroy()
++local friend
++for _, player in game:GetService("Players"):GetPlayers() do
++	if player ~= me and player.Character then
++		friend = player.Character
++	end
++end
++if friend and friend:FindFirstChild("HumanoidRootPart") then
++	friend.HumanoidRootPart.CFrame = at * CFrame.new(0, 3, -4)
++	friend.HumanoidRootPart.CanCollide = true
++	run(0.6)
++	print("a friend in it: " .. shown())
++	expect(says("A CLEAR WAY") or not says("BOARDS UP"), "somebody stands in it: %s", shown())
++	friend.HumanoidRootPart.CFrame = at * CFrame.new(0, 3, 60)
++end
++run(0.4)
++
++-- ── the stack at the workbench ──────────────────────────────────────────────
++root.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, math.pi, 0)
++W.CurrentCamera.CFrame = CFrame.new(root.Position + V(0, 1.5, 0)) * CFrame.Angles(0, math.pi, 0)
++me:SetAttribute(PA.Boards, 1)
++local bench = newInstance("Model")
++bench.Name = "Gunsmith Bench"
++local wall = P.part("Wall", V(10, 3, 2), at * CFrame.new(0, 1.5, 6) * CFrame.Angles(0, math.pi, 0), bench)
++bench.PrimaryPart = wall
++local stack = newInstance("Model")
++stack.Name = "Boards"
++P.part("Plank", V(3, 5, 0.3), at * CFrame.new(0, 3.5, 4), stack)
++stack.WorldPivot = at * CFrame.new(0, 2.5, 4)
++stack.Parent = bench
++bench.Parent = W
++bench:SetAttribute(Attributes.GunBench.Open, true)
++Tags:AddTag(bench, Attributes.GunBenchTag)
++Tags:AddTag(stack, Attributes.BoardStackTag)
++run(0.6)
++print("stack: " .. shown())
++expect(says("TAKE") and says("BOARDS") and says("2 SETS"), "the stack says %s", shown())
++SHOT("stack")
++me:SetAttribute(PA.Boards, 3)
++run(0.6)
++print("full: " .. shown())
++expect(not says("TAKE"), "with a full back it says %s", shown())
++bench:SetAttribute(Attributes.GunBench.Open, false)
++me:SetAttribute(PA.Boards, 0)
++run(0.6)
++print("shut: " .. shown())
++expect(not says("TAKE"), "in a wave it says %s", shown())
++bench:Destroy()
++
++-- ── not in another mode ─────────────────────────────────────────────────────
++root.CFrame = CFrame.new(root.Position)
++W.CurrentCamera.CFrame = CFrame.new(root.Position + V(0, 1.5, 0))
++me:SetAttribute(PA.Boards, 2)
++W:SetAttribute(GA.Mode, "Campaign")
++run(0.8)
++expect(not says("BOARDS UP") and not chip.Enabled, "there are boards in Campaign: %s", shown())
