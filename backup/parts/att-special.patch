@@ -96,8 +96,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/docs
  - **FLASHLIGHT** is one more shelf on COSMETICS: the color of your own light. It is there for somebody who has one, and for everybody
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/docs/PLAYTEST_ALPHA_80C.md att/special/tree/docs/PLAYTEST_ALPHA_80C.md
 --- c80base/docs/PLAYTEST_ALPHA_80C.md	1970-01-01 00:00:00.000000000 +0000
-+++ att/special/tree/docs/PLAYTEST_ALPHA_80C.md	2026-12-28 20:04:08.866553887 +0000
-@@ -0,0 +1,103 @@
++++ att/special/tree/docs/PLAYTEST_ALPHA_80C.md	2026-12-28 20:49:10.990912957 +0000
+@@ -0,0 +1,104 @@
 +# Playtest: alpha 80c
 +
 +Two new weapons, a game pass each: the **LAMPLIGHTER** and the **FOURTH OF JULY**. The Flare Gun got something too. **What has no tick yet in
@@ -152,7 +152,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/docs
 +
 +- [ ] A flame sticks to a wall, to the ground and to a car. It burns for about 8 seconds and leaves a dark mark.
 +- [ ] A zombie that walks past one catches fire. After three of them the flame is used up.
-+- [ ] A flame on a zombie goes along with it, and others beside it catch fire.
++- [ ] A flame on a zombie goes along with it. Others beside it do not catch fire from that one.
++- [ ] A flame on a wall, a zombie on the other side of that wall: it does not catch fire. The same with a shut door.
 +- [ ] Toss one at a window or a fence and break that: the flame falls and burns on where it lands.
 +- [ ] Toss one into water, on a map that has some: it goes out.
 +- [ ] `Tank`, and a flame on it: it does not catch fire.
@@ -203,8 +204,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/docs
 +firework is at night, how they sound, and whether an old phone keeps up.
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/docs/SPECIAL_WEAPONS.md att/special/tree/docs/SPECIAL_WEAPONS.md
 --- c80base/docs/SPECIAL_WEAPONS.md	1970-01-01 00:00:00.000000000 +0000
-+++ att/special/tree/docs/SPECIAL_WEAPONS.md	2026-12-28 19:46:52.859084578 +0000
-@@ -0,0 +1,109 @@
++++ att/special/tree/docs/SPECIAL_WEAPONS.md	2026-12-28 20:49:10.990577081 +0000
+@@ -0,0 +1,110 @@
 +# The Lamplighter and the Fourth of July
 +
 +Two weapons that cost Robux, a game pass each. They are something to look at and something to play with, and they are not the
@@ -224,7 +225,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/docs
 +
 +- A flame flies in a low arc and sticks to what it meets: a wall, the ground, a car, a zombie. It burns there for 8 seconds.
 +- Whatever comes within 2.5 studs of it catches fire. After three zombies it is used up. A zombie burns for 3 seconds.
-+- A flame on a zombie goes along with it, and sets others alight on the way.
++- A flame on a zombie goes along with it, and burns that one only.
++- Nobody catches fire through a wall, a floor or a shut door. When a door opens, what hung on it falls.
 +- When what it hangs on breaks, it falls and burns where it lands. Water puts it out.
 +- It never hurts friends, nor whoever tossed it. Bosses do not catch fire; the flame itself still takes a little.
 +- It is quiet: half as loud to the zombies as a pistol.
@@ -246,20 +248,20 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/docs
 +- One rocket at a time. It flies straight, and bursts where it hits. Shot at the sky, it bursts by itself after 1.3 seconds.
 +- **Every shot is another firework**, five in turn: a red flower, a golden willow, a blue ring with a white star in it, a golden
 +  one that crackles, and three rings in red, white and blue.
-+- The blast is a third of the RPG-7's: it clears a doorway, not a street, and a Tank gets a scratch. It hurts you if you stand too near, and never a friend.
++- The blast is less than half of the RPG-7's, and a third as wide: it clears a doorway, not a street, and a Tank gets a scratch. It hurts you if you stand too near, and never a friend.
 +- The three small rockets strapped to it are the last three you carry. They go one by one.
 +
 +| | |
 +|---|---|
-+| Rockets in it, and carried | 1, and 14 |
-+| The blast | 130 in the middle, and it reaches 15 studs |
++| Rockets in it, and carried | 1, and 8 |
++| The blast | 160 in the middle, and it reaches 9 studs. The sparks fly farther than it hurts |
 +| The rocket | 150 studs a second |
 +| A new rocket | 1.9 s |
 +
 +## Where players fight players
 +
-+EVERY MAN: a flame that hits a rival takes 25, and one that is stuck somewhere takes about what a puddle of fire takes. A rocket takes 95 at
-+most, so nobody falls to one alone at full health. VERSUS: the special somebody plays is hit by the flame, but does not burn on.
++EVERY MAN: a flame that hits a rival takes 25, and one that is stuck somewhere takes about what a puddle of fire takes. A rocket takes 70 at
++most (the RPG-7's takes 95), so nobody falls to one alone at full health. VERSUS: the special somebody plays is hit by the flame, but does not burn on.
 +
 +## The Flare Gun
 +
@@ -502,17 +504,19 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/scri
  sys.exit(1 if problems else 0)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/scripts/weapon_balance.py att/special/tree/scripts/weapon_balance.py
 --- c80base/scripts/weapon_balance.py	2026-12-28 15:29:34.000000000 +0000
-+++ att/special/tree/scripts/weapon_balance.py	2026-12-28 17:57:03.741489476 +0000
-@@ -216,6 +216,14 @@
++++ att/special/tree/scripts/weapon_balance.py	2026-12-28 20:49:10.991350781 +0000
+@@ -216,6 +216,16 @@
      if gun["class"] != "Launcher":
          rule(gun["player"] >= 0.45, f"{name} beats a player at full health in {gun['player']:.2f} s")
  
 +# What is sold for Robux must not be what wins. The measuring is tests/rig/scenarios/special_fair.luau, with real
-+# shots; this only holds the two numbers that would carry off a horde if somebody raised them.
++# shots; this only holds the numbers that would carry off a horde if somebody raised them.
 +rockets = re.search(r"\[Enums\.Weapon\.FourthOfJuly\] = \{.*?blastDamage = ([\d.]+)", bare(read("WeaponConfig.lua")), re.S)
 +theirs = re.search(r"\[Enums\.Weapon\.RPG7\] = \{.*?blastDamage = ([\d.]+)", bare(read("WeaponConfig.lua")), re.S)
 +lit = re.search(r"\[Enums\.Weapon\.Lamplighter\] = \{.*?flame = \{.*?lights = ([\d.]+)", bare(read("WeaponConfig.lua")), re.S)
-+rule(rockets and theirs and float(rockets.group(1)) <= float(theirs.group(1)) / 3, "the Fourth of July's blast is over a third of the RPG-7's")
++rule(rockets and theirs and float(rockets.group(1)) <= float(theirs.group(1)) / 2, "the Fourth of July's blast is over half of the RPG-7's")
++wide = re.search(r"\[Enums\.Weapon\.FourthOfJuly\] = \{.*?blastRadius = ([\d.]+).*?reserveMax = (\d+)", bare(read("WeaponConfig.lua")), re.S)
++rule(wide and float(wide.group(1)) <= 9 and int(wide.group(2)) <= 8, "the Fourth of July reaches over nine studs, or carries over eight rockets: that is what carries off a horde that walks")
 +rule(lit and float(lit.group(1)) <= 3, "the Lamplighter's flames burn on a zombie for more than three seconds, or until it falls")
 +
  # ── the workbench ─────────────────────────────────────────────────────────────
@@ -1973,8 +1977,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +return LampFire
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/client/Effects/LampFlames.lua att/special/tree/src/client/Effects/LampFlames.lua
 --- c80base/src/client/Effects/LampFlames.lua	1970-01-01 00:00:00.000000000 +0000
-+++ att/special/tree/src/client/Effects/LampFlames.lua	2026-12-28 20:13:03.964935063 +0000
-@@ -0,0 +1,836 @@
++++ att/special/tree/src/client/Effects/LampFlames.lua	2026-12-28 20:48:28.437763654 +0000
+@@ -0,0 +1,845 @@
 +--!strict
 +--[[
 +	LampFlames — every flame the Lamplighter has tossed, and the flare that stays burning.
@@ -2056,9 +2060,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +--[[ Each is soot in three thin rounds, one on the other: how wide, how high and how far up the wall, as shares,
 +     and how clear. A single round with one dark edge looked like a hole. A weak device leaves out the middle one. ]]
 +local SOOT = {
-+	{ wide = 1, high = 1.3, up = 0.2, clear = 0.82 },
-+	{ wide = 0.7, high = 0.98, up = 0.11, clear = 0.74 },
-+	{ wide = 0.4, high = 0.54, up = 0, clear = 0.62 },
++	{ wide = 1, high = 1.3, up = 0.58, clear = 0.82 },
++	{ wide = 0.7, high = 0.98, up = 0.46, clear = 0.74 },
++	{ wide = 0.4, high = 0.54, up = 0.34, clear = 0.62 },
 +}
 +-- How soon after it landed there is one: its place comes over later than the word that it has landed.
 +local SCORCHED = 0.35
@@ -2104,7 +2108,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +-- `soot` is its row in SOOT.
 +type Round = { part: Part, soot: number }
 +type Lamp = { part: Part, light: PointLight, flame: Flame?, bright: number }
-+type Scorch = { rounds: { Round }, host: BasePart?, from: number, step: number }
++type Scorch = { rounds: { Round }, at: Vector3, host: BasePart?, from: number, step: number }
 +
 +local trove = Trove.new()
 +local folder: Folder? = nil
@@ -2269,11 +2273,19 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +	if not host or not host.Anchored or host.Transparency > 0.4 or not folder then
 +		return
 +	end
++	-- A second flame in the same spot burns the same mark. One upon another they would be a black hole.
++	for _, mark in scorches do
++		if mark.host == host and (mark.at - at).Magnitude < SCORCH_WIDE * 0.5 then
++			mark.from = now
++			mark.step = -1
++			return
++		end
++	end
 +	local most = if weak() then math.floor(SCORCHES / 2) else SCORCHES
 +	scorchCursor = scorchCursor % most + 1
 +	local mark = scorches[scorchCursor]
 +	if not mark then
-+		mark = { rounds = {}, host = nil, from = 0, step = -1 }
++		mark = { rounds = {}, at = at, host = nil, from = 0, step = -1 }
 +		for i in SOOT do
 +			if i ~= 2 or not weak() then
 +				local disc = Instance.new("Part")
@@ -2309,6 +2321,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +			* CFrame.Angles((math.random() - 0.5) * 0.5, 0, 0)
 +	end
 +	mark.host = host
++	mark.at = at
 +	mark.from = now
 +	mark.step = -1
 +end
@@ -4922,7 +4935,16 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
  	     own as well, so this line going missing would cost a frame, not a body. ]]
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/server/Combat/DamageService.lua att/special/tree/src/server/Combat/DamageService.lua
 --- c80base/src/server/Combat/DamageService.lua	2026-12-28 15:29:34.000000000 +0000
-+++ att/special/tree/src/server/Combat/DamageService.lua	2026-12-28 17:06:49.491216163 +0000
++++ att/special/tree/src/server/Combat/DamageService.lua	2026-12-28 20:43:54.937569846 +0000
+@@ -304,7 +304,7 @@
+ ): number
+ 	local share = (ctx :: any).blastShare
+ 	if isFiniteNumber(share) then
+-		return EveryManConfig.Blast * share
++		return (definition and definition.rivalBlast or EveryManConfig.Blast) * share
+ 	end
+ 	-- Before the weapon: a pool burns by the second, whatever was thrown.
+ 	if ctx.damageType == Enums.DamageType.Fire then
 @@ -957,9 +957,15 @@
  	     incendiary; the weapon flag is one gun that always was. Neither may light
  	     a boss, for the reason above. ]]
@@ -6313,7 +6335,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
  --[[ Formatted the way Roblox writes a price, so the shop's Robux column cannot
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/shared/Config/WeaponConfig.lua att/special/tree/src/shared/Config/WeaponConfig.lua
 --- c80base/src/shared/Config/WeaponConfig.lua	2026-12-28 15:29:34.000000000 +0000
-+++ att/special/tree/src/shared/Config/WeaponConfig.lua	2026-12-28 18:40:11.568666019 +0000
++++ att/special/tree/src/shared/Config/WeaponConfig.lua	2026-12-28 20:47:14.394565385 +0000
 @@ -289,6 +289,27 @@
  	wally: boolean?,
  }
@@ -6342,7 +6364,17 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
  export type WeaponDefinition = {
  	id: string,
  	displayName: string,
-@@ -445,6 +466,11 @@
+@@ -387,6 +408,9 @@
+ 	     arithmetic above assumes. ]]
+ 	blastRadius: number?,
+ 	blastDamage: number?,
++	--[[ What its blast takes from a rival in the middle, in EVERY MAN FOR THEMSELVES, where it is not
++	     what every other blast takes there (EveryManConfig.Blast). ]]
++	rivalBlast: number?,
+ 
+ 	--[[ Whether the Director may put this on the floor. nil means yes, which is
+ 	     every weapon but one — the default has to be "placeable" or adding a gun
+@@ -445,6 +469,11 @@
  	     every other one in the game including the other two launchers. See
  	     ProjectileProfile above, and ProjectileService:launch for the flight. ]]
  	projectile: ProjectileProfile?,
@@ -6354,7 +6386,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
  	--[[ Whether landing a shot sets the target on fire, through the same
  	     InfectedService:ignite the molotov and the Incendiary requisition use.
  	     Nil on every gun: bullets do not light people, and a flag that defaulted
-@@ -985,6 +1011,14 @@
+@@ -985,6 +1014,14 @@
  
  		-- The whole weapon, in one field. See DamageService.
  		ignites = true,
@@ -6369,7 +6401,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
  	},
  
  	--[[ Two magazines' worth without a reload, and it is the reason the pair
-@@ -4680,6 +4714,177 @@
+@@ -4680,6 +4717,179 @@
  		dismemberPower = 1.0,
  		knockback = 70,
  	},
@@ -6470,10 +6502,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +	},
 +
 +	--[[ A firework, made on a porch and fired from the hip. The rocket is slower than the launchers' and its
-+	     blast a third of theirs: it clears a doorway and no street, and a Tank gets a scratch. Shot at the
-+	     sky it goes off by itself. Its burst is another one every time (`firework`).
-+	     It began with ten rockets and 2.6 seconds to load one, and was under the middle of what one can earn.
-+	     The room was given to the hands and not to the blast, which would have hit a rival harder. ]]
++	     blast not half of theirs, over a third of the width: it clears a doorway and no street, and a Tank
++	     gets a scratch. Shot at the sky it goes off by itself. Its burst is another one every time
++	     (`firework`), and reaches farther to the eye than it hurts.
++	     A wide blast is what carries off a horde that walks: with fifteen studs and fourteen rockets it
++	     brought down twice as many in a minute as the best gun one can earn (docs/WEAPON_BALANCE.md). ]]
 +	[Enums.Weapon.FourthOfJuly] = {
 +		id = Enums.Weapon.FourthOfJuly,
 +		displayName = "Fourth of July",
@@ -6486,8 +6519,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +
 +		-- As with every round that flies, the blast is all of it. See ProjectileProfile.
 +		damage = 0,
-+		blastRadius = 15,
-+		blastDamage = 130,
++		blastRadius = 9,
++		blastDamage = 160,
++		rivalBlast = 70,
 +
 +		projectile = {
 +			speed = 150,
@@ -6503,7 +6537,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +		rpm = 40,
 +		pellets = 1,
 +		magSize = 1,
-+		reserveMax = 14,
++		reserveMax = 8,
 +		penetration = 1,
 +		penetrationFalloff = 1,
 +
@@ -10001,8 +10035,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/scenarios/special_whole.luau att/special/tree/tests/rig/scenarios/special_whole.luau
 --- c80base/tests/rig/scenarios/special_whole.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/special/tree/tests/rig/scenarios/special_whole.luau	2026-12-28 20:41:42.126132149 +0000
-@@ -0,0 +1,129 @@
++++ att/special/tree/tests/rig/scenarios/special_whole.luau	2026-12-28 20:49:20.961953236 +0000
+@@ -0,0 +1,133 @@
 +--[[
 +	special_whole — a whole round played by bots who all carry the LAMPLIGHTER and the FOURTH OF JULY, the passes bought
 +	and both in the loadout: that it is played to its end, that there are never more flames than there may be, that none
@@ -10113,13 +10147,17 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +		if flames then
 +			S.expect(most > 0 and most <= 30, "%d flames at once", most)
 +			S.expect(rockets <= #clients, "%d rockets at once", rockets)
-+			S.wait(1)
++			-- (Whoever is left may shoot over the poster. That burns down by itself.)
++			bots.stop(out.team)
++			S.wait(9)
 +			S.expect(flames:getCount() == 0, "%d flames after the round", flames:getCount())
 +			S.expect(#Tags:GetTagged(Attributes.FlameTag) == 0, "and their parts")
 +			S.expect(#Tags:GetTagged(Attributes.FireworkTag) == 0, "a rocket after the round")
 +		end
 +		books.check(true)
-+		bots.stop(out.team)
++		if not flames then
++			bots.stop(out.team)
++		end
 +		if both then
 +			for _, c in clients do
 +				if not c.gone then
@@ -10181,7 +10219,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
  end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/scenes/special_burning.luau att/special/tree/tests/rig/scenes/special_burning.luau
 --- c80base/tests/rig/scenes/special_burning.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/special/tree/tests/rig/scenes/special_burning.luau	2026-12-28 20:40:44.117559273 +0000
++++ att/special/tree/tests/rig/scenes/special_burning.luau	2026-12-28 20:44:28.814237590 +0000
 @@ -0,0 +1,297 @@
 +--[[
 +	special_burning — the Lamplighter's flames on the real client (Effects/LampFlames), tossed by the real server: in the
@@ -10459,8 +10497,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +-- And one of the infected before the wall, with a flame on it, and a few more behind it.
 +round.ground(function(g)
 +	g.hand(ben, "Lamplighter")
-+	for i = 1, 6 do
-+		g.shoot(ben, V(24, 2 + (i * 2 % 3) * 3.2, -12 + i * 3.2))
++	for i = 1, 8 do
++		g.shoot(ben, V(24, 2 + (i * 2 % 3) * 3.2, -13 + i * 2.6))
 +		round.server.wait(0.3)
 +	end
 +	local Frame = round.server.G.core.T.CFrame -- the server's, for its own bodies
