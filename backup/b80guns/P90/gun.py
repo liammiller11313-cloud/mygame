@@ -153,7 +153,7 @@ def barrel():
 
 # ── the magazine ─────────────────────────────────────────────────────────────
 def magazine():
-    z = lambda v: float(Z(v)); x = lambda v: float(X(v)); o = sh.Obj('Mag', at=(0, x(MAGX[0]) + MW, z(MAGZ[0])), slides=(0, -.90, .436), far=1.15); z0, z1 = z(MAGZ[0]), z(MAGZ[1])
+    z = lambda v: float(Z(v)); x = lambda v: float(X(v)); o = sh.Obj('Mag', at=(0, x(MAGX[0]) + MW, z(MAGZ[0])), slides=(0, -.9925, .1219), far=1.15); z0, z1 = z(MAGZ[0]), z(MAGZ[1])
     sh.prism(o, mag_plan(), sh.through('z'), [(.006, z0), (0, z0 + .006), (0, z1 - .013), (.0045, z1 - .0040), (.013, z1)], 'clear', dens=1.35, side_dens=1.30, longest=1.7)
     # what goes down into the gun: the round tower the rounds turn in
     sh.turned(o, [(-.075, .058), (-.066, .066), (.004, .066)], 'tower', (0, x(MAGX[0]) + MW * .96, z0), UP, 14, caps=(True, False), dens=.4)
@@ -170,7 +170,7 @@ def magazine():
 
 # ── the bolt with a handle on each side ──────────────────────────────────────
 def bolt():
-    z = lambda v: float(Z(v)); x = lambda v: float(X(v)); y1 = x(SLOT[1]); o = sh.Obj('Bolt', at=(0, y1, z(SLOT[2])), slides=BACK, far=RUN); o.moves['handle'] = [round(.215, 4), round(y1 - .01, 4), round(z(SLOT[2]), 4)]
+    z = lambda v: float(Z(v)); x = lambda v: float(X(v)); y1 = x(SLOT[1]); o = sh.Obj('Bolt', at=(0, y1, z(SLOT[2])), slides=BACK, far=RUN); o.moves['handle'] = [round(-.215, 4), round(y1 - .01, 4), round(z(SLOT[2]), 4)]
     sh.box(o, (-.066, x(192), z(118)), (.066, x(300), z(139)), 'bolt', .008, 'y', seg=1, dens=.8); sh.box(o, (-.1170, x(297), z(118.5)), (.1170, x(390), z(141)), 'bolt', .008, 'y', seg=1, dens=.7)
     for s in (1, -1):
         # the stem in the slot, and the tab a finger pulls: hooked, with ribs in front
