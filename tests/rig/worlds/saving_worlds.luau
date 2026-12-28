@@ -340,7 +340,14 @@ local function rich(build: string, id: number): any
 		p:grantOnBench(player, "Suppressor")
 		p:grantOnBench(player, "Wally")
 		p:addGunXp(player, "M4A1", 90000)
-		check("a build", p:setBuild(player, "M4A1", { paint = "Tiger", charm = "Wally", parts = { Muzzle = "Suppressor" } }))
+		check(
+			"a build",
+			p:setBuild(
+				player,
+				"M4A1",
+				{ paint = "Tiger", charm = "Wally", parts = { Muzzle = "Suppressor" } }
+			)
+		)
 		p:setGunName(player, "M4A1", "OLD FAITHFUL", "OLD FAITHFUL")
 	end
 	w.leave(player)
@@ -376,20 +383,38 @@ local FIRST = "z79"
 scene("a rich profile of 79z: loaded and saved here, every old field is as it was", function()
 	local before = rich(FIRST, 101)
 	check("the old build wrote a profile", before ~= nil)
-	check("with nothing of the new in it", before.looks == nil and before.badges == nil and before.history == nil)
+	check(
+		"with nothing of the new in it",
+		before.looks == nil and before.badges == nil and before.history == nil
+	)
 	local w = world("new", LOOKS)
 	local player = w.join(101)
 	check("it loads", ready(w, player) and not w.profiles:isDegraded(player))
 	local looks = w.profiles:getLooks(player)
 	equal("nothing is worn", looks.worn, {})
-	check("no badges, no history", next(w.profiles:getBadges(player)) == nil and #w.profiles:getHistory(player) == 0)
-	check("what the record has earned is had", looks.owned.CardClinton and looks.owned.CardAlpha and not looks.owned.CardNeon)
-	check("the attributes say plain", player:GetAttribute("FL_WornCard") == "" and player:GetAttribute("FL_WornBadges") == "")
+	check(
+		"no badges, no history",
+		next(w.profiles:getBadges(player)) == nil and #w.profiles:getHistory(player) == 0
+	)
+	check(
+		"what the record has earned is had",
+		looks.owned.CardClinton and looks.owned.CardAlpha and not looks.owned.CardNeon
+	)
+	check(
+		"the attributes say plain",
+		player:GetAttribute("FL_WornCard") == "" and player:GetAttribute("FL_WornBadges") == ""
+	)
 	w.leave(player)
 	run(3)
 	local after = profileOf(101)
 	equal("field by field", without(after), without(before))
-	check("and nothing new is written while there is nothing", after.looks == nil and after.badges == nil and after.history == nil and after.smith.guns.Keepsakes == nil)
+	check(
+		"and nothing new is written while there is nothing",
+		after.looks == nil
+			and after.badges == nil
+			and after.history == nil
+			and after.smith.guns.Keepsakes == nil
+	)
 	check("the lock is given back", after.lock == nil)
 end)
 
@@ -405,9 +430,29 @@ scene("wrong types everywhere", function()
 		{ 1, 2, 3 },
 		{ owned = 7, worn = "CardNeon" },
 		{ owned = { "CardNeon", "CardMovieTicket" }, worn = { "CardNeon" } },
-		{ owned = { CardNeon = 1, CardMovieTicket = "true", [string.rep("x", 400)] = true }, worn = { Card = 9, Color = {}, Badges = 4 } },
-		{ owned = { CardClinton = true, CardMovieTicket = true }, worn = { Card = "ColorMint", Color = "CardMovieTicket", Badges = ",,,;" } },
-		{ { mode = "Classic" }, { mode = 5, map = "Clinton" }, 9, { mode = "Classic", map = "Clinton", wave = -4, kills = 1e300, revives = "x", won = "yes", when = 1e300, difficulty = "Nightmare" } },
+		{
+			owned = { CardNeon = 1, CardMovieTicket = "true", [string.rep("x", 400)] = true },
+			worn = { Card = 9, Color = {}, Badges = 4 },
+		},
+		{
+			owned = { CardClinton = true, CardMovieTicket = true },
+			worn = { Card = "ColorMint", Color = "CardMovieTicket", Badges = ",,,;" },
+		},
+		{
+			{ mode = "Classic" },
+			{ mode = 5, map = "Clinton" },
+			9,
+			{
+				mode = "Classic",
+				map = "Clinton",
+				wave = -4,
+				kills = 1e300,
+				revives = "x",
+				won = "yes",
+				when = 1e300,
+				difficulty = "Nightmare",
+			},
+		},
 	}
 	for a, first in junk do
 		for b, second in junk do
@@ -422,10 +467,22 @@ scene("wrong types everywhere", function()
 			check(string.format("junk %d/%d loads", a, b), ok)
 			if ok then
 				for _, row in w.profiles:getHistory(player) do
-					check("a row that is left is whole", row.wave >= 0 and row.kills >= 0 and row.revives == 0 and row.won == false and row.when <= S.epoch + S.now and row.difficulty == nil)
+					check(
+						"a row that is left is whole",
+						row.wave >= 0
+							and row.kills >= 0
+							and row.revives == 0
+							and row.won == false
+							and row.when <= S.epoch + S.now
+							and row.difficulty == nil
+					)
 				end
 				local looks = w.profiles:getLooks(player)
-				check("nothing worn that is not had", looks.worn.Card == nil and looks.worn.Color == nil and looks.worn.Badges == nil, jsonencode(looks.worn))
+				check(
+					"nothing worn that is not had",
+					looks.worn.Card == nil and looks.worn.Color == nil and looks.worn.Badges == nil,
+					jsonencode(looks.worn)
+				)
 				check("no card for a number", not looks.owned.CardNeon)
 				w.leave(player)
 				run(1)
@@ -455,21 +512,42 @@ scene("buying: too poor, too low, twice, unknown, earned, too quick", function()
 		return if #answers > before then answers[#answers] else nil
 	end
 	local answer = buy("CardStreetSign")
-	check("too low says the level", answer and not answer.ok and answer.reason == "OPENS AT LEVEL 5" and answer.itemId == "CardStreetSign", answer and answer.reason)
+	check(
+		"too low says the level",
+		answer and not answer.ok and answer.reason == "OPENS AT LEVEL 5" and answer.itemId == "CardStreetSign",
+		answer and answer.reason
+	)
 	w.profiles:addXp(player, 2000)
 	answer = buy("CardStreetSign")
-	check("too poor says what is missing", answer and not answer.ok and string.find(answer.reason, "^60 MORE"), answer and answer.reason)
+	check(
+		"too poor says what is missing",
+		answer and not answer.ok and string.find(answer.reason, "^60 MORE"),
+		answer and answer.reason
+	)
 	w.profiles:addScrip(player, 100)
 	answer = buy("CardStreetSign")
 	check("bought", answer and answer.ok == true and answer.price == 60, answer and answer.reason)
 	check("for its price", w.profiles:getScrip(player) == 40 and player:GetAttribute("FL_Scrip") == 40)
 	check("the client is told", last(player, "ProfileSynced").looks.owned.CardStreetSign == true)
 	answer = buy("CardStreetSign")
-	check("not twice", answer and not answer.ok and answer.reason == "THIS IS YOURS ALREADY" and w.profiles:getScrip(player) == 40)
+	check(
+		"not twice",
+		answer
+			and not answer.ok
+			and answer.reason == "THIS IS YOURS ALREADY"
+			and w.profiles:getScrip(player) == 40
+	)
 	answer = buy("CardNothing")
 	check("unknown", answer and not answer.ok and answer.reason == "THAT IS NOT FOR SALE")
 	answer = buy("CardZombieville")
-	check("an earned one is not sold", answer and not answer.ok and answer.reason == "ESCAPE ZOMBIEVILLE 3 TIMES" and w.profiles:getScrip(player) == 40, answer and answer.reason)
+	check(
+		"an earned one is not sold",
+		answer
+			and not answer.ok
+			and answer.reason == "ESCAPE ZOMBIEVILLE 3 TIMES"
+			and w.profiles:getScrip(player) == 40,
+		answer and answer.reason
+	)
 	answer = buy("CardAlpha")
 	check("and one that is earned is had", answer and answer.reason == "THIS IS YOURS ALREADY")
 	for _, bad in { 5, true, {}, string.rep("C", 5000), 0 / 0 } :: { any } do
@@ -485,16 +563,27 @@ scene("buying: too poor, too low, twice, unknown, earned, too quick", function()
 	w.ask(player, "BuyLook", "ColorMint")
 	S.step()
 	local answers = got(player, "PurchaseResult")
-	check("one bought and one told to wait", #answers == before + 2 and answers[before + 1].ok and answers[before + 2].reason == "ONE AT A TIME", #answers - before)
+	check(
+		"one bought and one told to wait",
+		#answers == before + 2 and answers[before + 1].ok and answers[before + 2].reason == "ONE AT A TIME",
+		#answers - before
+	)
 	check("paid once", w.profiles:getScrip(player) == 70)
 	S.task.spawn(function()
 		w.profiles:flush(player)
 	end)
 	run(0.3)
 	answer = buy("ColorMint")
-	check("while a write is on its way", (answer and not answer.ok) and string.find(answer.reason, "LEVEL"), answer and answer.reason)
+	check(
+		"while a write is on its way",
+		(answer and not answer.ok) and string.find(answer.reason, "LEVEL"),
+		answer and answer.reason
+	)
 	run(6)
-	check("what was bought is written by itself", profileOf(301).looks.owned.ColorStreetlight == true and profileOf(301).scrip == 70)
+	check(
+		"what was bought is written by itself",
+		profileOf(301).looks.owned.ColorStreetlight == true and profileOf(301).scrip == 70
+	)
 
 	-- Sixty at once.
 	before = #got(player, "PurchaseResult")
@@ -511,10 +600,23 @@ scene("buying: too poor, too low, twice, unknown, earned, too quick", function()
 	run(8)
 	local spent = scrip - w.profiles:getScrip(player)
 	local owned = w.profiles:getLooks(player).owned
-	check("sixty quick ones: paid for what is had", spent == (if owned.CardNeon then 200 else 0) + (if owned.CardMovieTicket then 120 else 0), spent)
-	check("few answers", #got(player, "PurchaseResult") - before <= 8, #got(player, "PurchaseResult") - before)
+	check(
+		"sixty quick ones: paid for what is had",
+		spent == (if owned.CardNeon then 200 else 0) + (if owned.CardMovieTicket then 120 else 0),
+		spent
+	)
+	check(
+		"few answers",
+		#got(player, "PurchaseResult") - before <= 8,
+		#got(player, "PurchaseResult") - before
+	)
 	check("and few writes", store.asked - requests <= 6, store.asked - requests)
-	check("and what it came to is written, the price and the cards together", profileOf(301).scrip == scrip - spent and profileOf(301).looks.owned.CardNeon == owned.CardNeon and profileOf(301).looks.owned.CardMovieTicket == owned.CardMovieTicket)
+	check(
+		"and what it came to is written, the price and the cards together",
+		profileOf(301).scrip == scrip - spent
+			and profileOf(301).looks.owned.CardNeon == owned.CardNeon
+			and profileOf(301).looks.owned.CardMovieTicket == owned.CardMovieTicket
+	)
 	w.leave(player)
 	run(3)
 end)
@@ -535,23 +637,47 @@ scene("wearing: only what is had, the last press counts, sixty at once", functio
 		run(0.4)
 	end
 	wear("Card", "CardNeon")
-	check("put on", player:GetAttribute("FL_WornCard") == "CardNeon" and last(player, "ProfileSynced").looks.worn.Card == "CardNeon")
+	check(
+		"put on",
+		player:GetAttribute("FL_WornCard") == "CardNeon"
+			and last(player, "ProfileSynced").looks.worn.Card == "CardNeon"
+	)
 	wear("Color", "ColorMint")
 	check("the color as well", player:GetAttribute("FL_WornColor") == "ColorMint")
 	local syncs = #got(player, "ProfileSynced")
 	wear("Card", "CardMovieTicket")
-	check("not one that is not had, and the screen is told", player:GetAttribute("FL_WornCard") == "CardNeon" and #got(player, "ProfileSynced") == syncs + 1)
+	check(
+		"not one that is not had, and the screen is told",
+		player:GetAttribute("FL_WornCard") == "CardNeon" and #got(player, "ProfileSynced") == syncs + 1
+	)
 	wear("Card", "ColorMint")
 	check("not a color as a card", player:GetAttribute("FL_WornCard") == "CardNeon")
 	wear("Card", "CardAlpha")
 	check("an earned one", player:GetAttribute("FL_WornCard") == "CardAlpha")
-	for _, bad in { { 1, 2 }, { "Hat", "x" }, { "Card", {} }, { {}, "CardNeon" }, { "Card", string.rep("C", 300) }, { "Badges", string.rep("A,", 300) }, { "Card" }, { "owned", "CardNeon" } } :: { any } do
+	for _, bad in
+		{
+			{ 1, 2 },
+			{ "Hat", "x" },
+			{ "Card", {} },
+			{ {}, "CardNeon" },
+			{ "Card", string.rep("C", 300) },
+			{ "Badges", string.rep("A,", 300) },
+			{ "Card" },
+			{ "owned", "CardNeon" },
+		} :: { any }
+	do
 		w.ask(player, "WearLook", bad[1], bad[2])
 	end
 	run(0.5)
-	check("nonsense changes nothing", player:GetAttribute("FL_WornCard") == "CardAlpha" and w.profiles:getWorn(player).Badges == nil)
+	check(
+		"nonsense changes nothing",
+		player:GetAttribute("FL_WornCard") == "CardAlpha" and w.profiles:getWorn(player).Badges == nil
+	)
 
-	check("a badge", w.profiles:earnBadge(player, "FirstLight") and not w.profiles:earnBadge(player, "FirstLight"))
+	check(
+		"a badge",
+		w.profiles:earnBadge(player, "FirstLight") and not w.profiles:earnBadge(player, "FirstLight")
+	)
 	check("no badge there is not", not w.profiles:earnBadge(player, "Nothing"))
 	w.profiles:earnBadge(player, "BigGame")
 	w.profiles:earnBadge(player, "FoundWally")
@@ -559,7 +685,12 @@ scene("wearing: only what is had, the last press counts, sixty at once", functio
 	run(0.1)
 	check("the client has them", last(player, "ProfileSynced").badges.BigGame == true)
 	wear("Badges", "BigGame,FirstLight,LastOneStanding,BigGame,FoundWally,AllAlone")
-	check("three of those that are earned", player:GetAttribute("FL_WornBadges") == "BigGame,FirstLight,FoundWally" or player:GetAttribute("FL_WornBadges") == "BigGame,FirstLight", player:GetAttribute("FL_WornBadges"))
+	check(
+		"three of those that are earned",
+		player:GetAttribute("FL_WornBadges") == "BigGame,FirstLight,FoundWally"
+			or player:GetAttribute("FL_WornBadges") == "BigGame,FirstLight",
+		player:GetAttribute("FL_WornBadges")
+	)
 	local pinned = player:GetAttribute("FL_WornBadges")
 	wear("Badges", "SurvivedDevil")
 	check("one that is not earned leaves them", player:GetAttribute("FL_WornBadges") == pinned)
@@ -579,7 +710,10 @@ scene("wearing: only what is had, the last press counts, sixty at once", functio
 	end
 	w.ask(player, "WearLook", "Card", "")
 	run(1)
-	check("the last of sixty is what is so", player:GetAttribute("FL_WornCard") == "" and w.profiles:getWorn(player).Card == nil)
+	check(
+		"the last of sixty is what is so",
+		player:GetAttribute("FL_WornCard") == "" and w.profiles:getWorn(player).Card == nil
+	)
 	check("and few of them went out", changes <= 6 and #got(player, "ProfileSynced") - syncs <= 6, changes)
 	w.leave(player)
 	run(3)
@@ -596,14 +730,31 @@ scene("leaving, and another server at once", function()
 	a.profiles:buyLook(player, "CardNeon")
 	a.profiles:wearLook(player, "Card", "CardNeon")
 	a.profiles:earnBadge(player, "FirstLight")
-	a.profiles:addHistory(player, { mode = "Classic", map = "Clinton", difficulty = "Hard", wave = 15, won = true, kills = 212, revives = 3, when = S.epoch + 5 })
+	a.profiles:addHistory(player, {
+		mode = "Classic",
+		map = "Clinton",
+		difficulty = "Hard",
+		wave = 15,
+		won = true,
+		kills = 212,
+		revives = 3,
+		when = S.epoch + 5,
+	})
 	store.delay = 1.5
 	a.leave(player)
 	local there = b.join(501)
 	check("it loads there", ready(b, there, 30) and not b.profiles:isDegraded(there))
-	check("the card, worn", b.profiles:getWorn(there).Card == "CardNeon" and there:GetAttribute("FL_WornCard") == "CardNeon")
+	check(
+		"the card, worn",
+		b.profiles:getWorn(there).Card == "CardNeon" and there:GetAttribute("FL_WornCard") == "CardNeon"
+	)
 	check("the scrip that is left", b.profiles:getScrip(there) == 100, b.profiles:getScrip(there))
-	check("the badge and the round", b.profiles:getBadges(there).FirstLight and b.profiles:getHistory(there)[1].kills == 212 and b.profiles:getHistory(there)[1].difficulty == "Hard")
+	check(
+		"the badge and the round",
+		b.profiles:getBadges(there).FirstLight
+			and b.profiles:getHistory(there)[1].kills == 212
+			and b.profiles:getHistory(there)[1].difficulty == "Hard"
+	)
 	b.leave(there)
 	run(6)
 end)
@@ -621,7 +772,10 @@ scene("the DataStore down: all of it for the evening, and not a byte written", f
 	local ok = w.profiles:buyLook(player, "CardNeon")
 	w.profiles:wearLook(player, "Card", "CardNeon")
 	check("a badge for the evening", w.profiles:earnBadge(player, "FirstLight"))
-	w.profiles:addHistory(player, { mode = "Classic", map = "Clinton", wave = 2, won = false, kills = 1, revives = 0, when = 1 })
+	w.profiles:addHistory(
+		player,
+		{ mode = "Classic", map = "Clinton", wave = 2, won = false, kills = 1, revives = 0, when = 1 }
+	)
 	run(1)
 	check("bought and worn for the evening", ok and player:GetAttribute("FL_WornCard") == "CardNeon")
 	store.down = false
@@ -644,7 +798,10 @@ scene("the store goes down after a purchase, and comes back: the release waits f
 	run(40)
 	store.down = false
 	run(30)
-	check("both in it", profileOf(602).looks.owned.CardNeon and profileOf(602).scrip == 0 and profileOf(602).lock == nil)
+	check(
+		"both in it",
+		profileOf(602).looks.owned.CardNeon and profileOf(602).scrip == 0 and profileOf(602).lock == nil
+	)
 end)
 
 -- ── 7. an older server in between ───────────────────────────────────────────
@@ -664,9 +821,23 @@ local function equipped(id: number): any
 	w.profiles:earnBadge(player, "BigGame")
 	w.profiles:wearBadges(player, "BigGame,FirstLight")
 	for index = 1, 11 do
-		w.profiles:addHistory(player, { mode = "Campaign", map = "Clinton", difficulty = "Easy", wave = index, won = index % 2 == 0, kills = index, revives = 0, when = S.epoch + index })
+		w.profiles:addHistory(player, {
+			mode = "Campaign",
+			map = "Clinton",
+			difficulty = "Easy",
+			wave = index,
+			won = index % 2 == 0,
+			kills = index,
+			revives = 0,
+			when = S.epoch + index,
+		})
 	end
-	check("eight rows, the newest first", #w.profiles:getHistory(player) == 8 and w.profiles:getHistory(player)[1].wave == 11 and w.profiles:getHistory(player)[8].wave == 4)
+	check(
+		"eight rows, the newest first",
+		#w.profiles:getHistory(player) == 8
+			and w.profiles:getHistory(player)[1].wave == 11
+			and w.profiles:getHistory(player)[8].wave == 4
+	)
 	w.leave(player)
 	run(3)
 	return profileOf(id)
@@ -689,7 +860,10 @@ for build in BUILDS do
 		w.leave(player)
 		run(3)
 		local between = profileOf(id)
-		check(build .. " has dropped them", between.looks == nil and between.badges == nil and between.history == nil)
+		check(
+			build .. " has dropped them",
+			between.looks == nil and between.badges == nil and between.history == nil
+		)
 		local asked = store.byKey["smith_" .. id] or 0
 		local back = world("new", LOOKS)
 		local again = back.join(id)
@@ -702,7 +876,11 @@ for build in BUILDS do
 		equal("looks", after.looks, before.looks)
 		equal("badges", after.badges, before.badges)
 		equal("history", after.history, before.history)
-		check("what was earned there is kept", after.scrip == before.scrip + 50 and after.dollars == before.dollars + 500, after.scrip - before.scrip)
+		check(
+			"what was earned there is kept",
+			after.scrip == before.scrip + 50 and after.dollars == before.dollars + 500,
+			after.scrip - before.scrip
+		)
 	end)
 
 	scene("taken off here after an evening on " .. build .. ": it stays off", function()
@@ -732,7 +910,10 @@ for build in BUILDS do
 		w = world("new", LOOKS)
 		player = w.join(id)
 		ready(w, player)
-		check("still off", w.profiles:getWorn(player).Card == nil and player:GetAttribute("FL_WornCard") == "")
+		check(
+			"still off",
+			w.profiles:getWorn(player).Card == nil and player:GetAttribute("FL_WornCard") == ""
+		)
 		w.leave(player)
 		run(3)
 	end)
@@ -743,12 +924,23 @@ scene("a spare that is older than the profile", function()
 	-- The profile has moved on, and the last writes of the spare did not get through.
 	local spare = spareOf(901)
 	spare.at -= 1000
-	spare.smith.guns.Keepsakes = { looks = { owned = { CardLicensePlate = true }, worn = { Card = "CardLicensePlate", Badges = "FirstLight" } }, badges = { AllAlone = true } }
+	spare.smith.guns.Keepsakes = {
+		looks = {
+			owned = { CardLicensePlate = true },
+			worn = { Card = "CardLicensePlate", Badges = "FirstLight" },
+		},
+		badges = { AllAlone = true },
+	}
 	data["FL_Profiles_v1/smith_901"] = jsonencode(spare)
 	local w = world("new", LOOKS)
 	local player = w.join(901)
 	ready(w, player)
-	check("the profile is believed", w.profiles:getWorn(player).Card == "CardNeon" and not w.profiles:getLooks(player).owned.CardLicensePlate and not w.profiles:getBadges(player).AllAlone)
+	check(
+		"the profile is believed",
+		w.profiles:getWorn(player).Card == "CardNeon"
+			and not w.profiles:getLooks(player).owned.CardLicensePlate
+			and not w.profiles:getBadges(player).AllAlone
+	)
 	w.leave(player)
 	run(3)
 	equal("and is as it was", profileOf(901).looks, before.looks)
@@ -760,7 +952,12 @@ scene("a spare that is older than the profile", function()
 	w = world("new", LOOKS)
 	player = w.join(901)
 	ready(w, player)
-	check("nothing out of the old spare", w.profiles:getWorn(player).Card == "CardNeon" and not w.profiles:getBadges(player).AllAlone and not w.profiles:getLooks(player).owned.CardLicensePlate)
+	check(
+		"nothing out of the old spare",
+		w.profiles:getWorn(player).Card == "CardNeon"
+			and not w.profiles:getBadges(player).AllAlone
+			and not w.profiles:getLooks(player).owned.CardLicensePlate
+	)
 	w.leave(player)
 	run(3)
 end)
@@ -802,14 +999,31 @@ scene("a profile of a later build: what is unknown here is carried along", funct
 	local player = w.join(951)
 	check("it loads", ready(w, player) and not w.profiles:isDegraded(player))
 	local looks = w.profiles:getLooks(player)
-	check("nobody here is shown it", looks.owned.CardHologram == nil and looks.worn.Card == nil and (looks.worn :: any).Light == nil and w.profiles:getBadges(player).NightOwl == nil)
+	check(
+		"nobody here is shown it",
+		looks.owned.CardHologram == nil
+			and looks.worn.Card == nil
+			and (looks.worn :: any).Light == nil
+			and w.profiles:getBadges(player).NightOwl == nil
+	)
 	check("and the badge that is known is worn", player:GetAttribute("FL_WornBadges") == "BigGame")
 	w.profiles:earnBadge(player, "AllAlone")
 	w.leave(player)
 	run(3)
 	local after = profileOf(951)
-	check("still owned", after.looks.owned.CardHologram and after.looks.owned.LightLantern and after.badges.NightOwl and after.badges.AllAlone)
-	check("still worn", after.looks.worn.Card == "CardHologram" and after.looks.worn.Light == "LightLantern" and after.looks.worn.Badges == "BigGame,NightOwl")
+	check(
+		"still owned",
+		after.looks.owned.CardHologram
+			and after.looks.owned.LightLantern
+			and after.badges.NightOwl
+			and after.badges.AllAlone
+	)
+	check(
+		"still worn",
+		after.looks.worn.Card == "CardHologram"
+			and after.looks.worn.Light == "LightLantern"
+			and after.looks.worn.Badges == "BigGame,NightOwl"
+	)
 	equal("and a whole field of that build", after.smith.guns.Keepsakes.postcards, { tier = 4, paid = true })
 	-- An evening on 79z on top.
 	local old = world(FIRST, OLD)
@@ -825,7 +1039,13 @@ scene("a profile of a later build: what is unknown here is carried along", funct
 	w.leave(player)
 	run(3)
 	after = profileOf(951)
-	check("and through an older one", after.looks.owned.CardHologram and after.badges.NightOwl and after.looks.worn.Light == "LightLantern" and after.smith.guns.Keepsakes.postcards.tier == 4)
+	check(
+		"and through an older one",
+		after.looks.owned.CardHologram
+			and after.badges.NightOwl
+			and after.looks.worn.Light == "LightLantern"
+			and after.smith.guns.Keepsakes.postcards.tier == 4
+	)
 	check("what is put on here takes the place of it", after.looks.worn.Card == "CardNeon")
 end)
 
@@ -845,7 +1065,10 @@ scene("the owner of the game has every look, and it is not written down", functi
 	w.profiles:wearLook(player, "Card", "CardNeon")
 	w.leave(player)
 	run(3)
-	check("worn, and owned nowhere", profileOf(owner).looks.worn.Card == "CardNeon" and next(profileOf(owner).looks.owned) == nil)
+	check(
+		"worn, and owned nowhere",
+		profileOf(owner).looks.worn.Card == "CardNeon" and next(profileOf(owner).looks.owned) == nil
+	)
 	w = world("new", LOOKS)
 	player = w.join(owner)
 	ready(w, player)
@@ -859,7 +1082,10 @@ scene("the owner of the game has every look, and it is not written down", functi
 	check("and for nobody else", w.profiles:getWorn(player).Card == nil)
 	w.leave(player)
 	run(3)
-	check("and it is not kept as worn either", profileOf(9999).looks == nil and profileOf(9999).smith.guns.Keepsakes.looks == nil)
+	check(
+		"and it is not kept as worn either",
+		profileOf(9999).looks == nil and profileOf(9999).smith.guns.Keepsakes.looks == nil
+	)
 end)
 
 -- ── 10. what cannot be stored ───────────────────────────────────────────────
@@ -872,9 +1098,30 @@ scene("rows that make no sense never reach the store", function()
 	check("no mode", not p:addHistory(player, { mode = "Chess", map = "Clinton" }))
 	check("no map", not p:addHistory(player, { mode = "Classic", map = "" }))
 	check("nothing", not p:addHistory(player, nil) and not p:addHistory(player, 5))
-	check("NaN and the endless", p:addHistory(player, { mode = "Versus", map = "Clinton", difficulty = "Hard", wave = 0 / 0, kills = math.huge, revives = -5, won = 1, when = math.huge }))
+	check(
+		"NaN and the endless",
+		p:addHistory(player, {
+			mode = "Versus",
+			map = "Clinton",
+			difficulty = "Hard",
+			wave = 0 / 0,
+			kills = math.huge,
+			revives = -5,
+			won = 1,
+			when = math.huge,
+		})
+	)
 	local row = p:getHistory(player)[1]
-	check("are numbers", row.wave == 0 and row.kills > 0 and row.kills < math.huge and row.revives == 0 and row.won == false and row.difficulty == nil and row.when <= S.epoch + S.now)
+	check(
+		"are numbers",
+		row.wave == 0
+			and row.kills > 0
+			and row.kills < math.huge
+			and row.revives == 0
+			and row.won == false
+			and row.difficulty == nil
+			and row.when <= S.epoch + S.now
+	)
 	check("no profile, no error", not p:addHistory(w.join(1002), row) and #p:getHistory(player) == 1)
 	w.leave(player)
 	run(3)
@@ -895,114 +1142,154 @@ scene("the switches off: nothing is answered, sent or worn", function()
 	end)
 	local player = w.join(1101)
 	ready(w, player)
-	check("no attribute", player:GetAttribute("FL_WornCard") == nil and player:GetAttribute("FL_WornBadges") == nil)
+	check(
+		"no attribute",
+		player:GetAttribute("FL_WornCard") == nil and player:GetAttribute("FL_WornBadges") == nil
+	)
 	w.ask(player, "BuyLook", "CardMovieTicket")
 	w.ask(player, "WearLook", "Card", "")
 	run(1)
 	check("no answer", #got(player, "PurchaseResult") == 0)
 	local synced = last(player, "ProfileSynced")
-	check("nothing in the profile that is sent", next(synced.looks.owned) == nil and next(synced.looks.worn) == nil and next(synced.badges) == nil)
+	check(
+		"nothing in the profile that is sent",
+		next(synced.looks.owned) == nil and next(synced.looks.worn) == nil and next(synced.badges) == nil
+	)
 	check("no badge", not w.profiles:earnBadge(player, "AllAlone"))
 	w.leave(player)
 	run(3)
 	local after = profileOf(1101)
-	equal("and what they have is kept for when it is on again", { after.looks, after.badges, after.history }, { before.looks, before.badges, before.history })
+	equal(
+		"and what they have is kept for when it is on again",
+		{ after.looks, after.badges, after.history },
+		{ before.looks, before.badges, before.history }
+	)
 end)
 
-scene("the bench tried out in Studio: nothing that is bought or earned meanwhile is there afterwards", function()
-	local before = equipped(1201)
-	core.V.isStudio = true
-	local w = world("new", LOOKS)
-	local player = w.join(1201)
-	ready(w, player)
-	check("lent", w.profiles:lendBench(player, true, 1000, 5000))
-	check("bought with lent money", w.profiles:buyLook(player, "CardStreetSign"))
-	w.profiles:wearLook(player, "Card", "CardStreetSign")
-	w.profiles:earnBadge(player, "AllAlone")
-	w.profiles:addHistory(player, { mode = "Classic", map = "Clinton", wave = 1, won = true, kills = 1, revives = 0, when = 1 })
-	S.task.spawn(function()
-		w.profiles:flush(player)
-	end)
-	run(1)
-	equal("not in what is saved meanwhile", profileOf(1201).looks, before.looks)
-	check("and back", w.profiles:lendBench(player, false, 0, 0))
-	run(1)
-	check("as it was", w.profiles:getWorn(player).Card == "CardNeon" and player:GetAttribute("FL_WornCard") == "CardNeon" and not w.profiles:getLooks(player).owned.CardStreetSign and not w.profiles:getBadges(player).AllAlone)
-	w.leave(player)
-	run(3)
-	core.V.isStudio = false
-	local after = profileOf(1201)
-	equal("and saved as it was", without(after), without(before))
-	equal("all of it", { after.looks, after.badges, after.history }, { before.looks, before.badges, before.history })
-end)
+scene(
+	"the bench tried out in Studio: nothing that is bought or earned meanwhile is there afterwards",
+	function()
+		local before = equipped(1201)
+		core.V.isStudio = true
+		local w = world("new", LOOKS)
+		local player = w.join(1201)
+		ready(w, player)
+		check("lent", w.profiles:lendBench(player, true, 1000, 5000))
+		check("bought with lent money", w.profiles:buyLook(player, "CardStreetSign"))
+		w.profiles:wearLook(player, "Card", "CardStreetSign")
+		w.profiles:earnBadge(player, "AllAlone")
+		w.profiles:addHistory(
+			player,
+			{ mode = "Classic", map = "Clinton", wave = 1, won = true, kills = 1, revives = 0, when = 1 }
+		)
+		S.task.spawn(function()
+			w.profiles:flush(player)
+		end)
+		run(1)
+		equal("not in what is saved meanwhile", profileOf(1201).looks, before.looks)
+		check("and back", w.profiles:lendBench(player, false, 0, 0))
+		run(1)
+		check(
+			"as it was",
+			w.profiles:getWorn(player).Card == "CardNeon"
+				and player:GetAttribute("FL_WornCard") == "CardNeon"
+				and not w.profiles:getLooks(player).owned.CardStreetSign
+				and not w.profiles:getBadges(player).AllAlone
+		)
+		w.leave(player)
+		run(3)
+		core.V.isStudio = false
+		local after = profileOf(1201)
+		equal("and saved as it was", without(after), without(before))
+		equal(
+			"all of it",
+			{ after.looks, after.badges, after.history },
+			{ before.looks, before.badges, before.history }
+		)
+	end
+)
 
 -- ── 11. the rounds ──────────────────────────────────────────────────────────
 
 --[[ A server with the real StatsService and RoundBook, and a round, a match and a fight that do what they are told. ]]
 local function arena(): any
-	local a: any = { mode = "Classic", state = "Lobby", wave = 0, map = "Clinton", states = {}, half = 0, sides = {}, winner = nil, won = nil }
+	local a: any = {
+		mode = "Classic",
+		state = "Lobby",
+		wave = 0,
+		map = "Clinton",
+		states = {},
+		half = 0,
+		sides = {},
+		winner = nil,
+		won = nil,
+	}
 	local signal
-	local w = world("new", { "Economy/ProfileService", "Economy/RoundBook", "Round/StatsService" }, function(made)
-		local Signal = E.require(made.find("ReplicatedStorage/Shared/Util/Signal"))
-		signal = Signal
-		a.waveChanged, a.phaseChanged, a.roundEnded = Signal.new(), Signal.new(), Signal.new()
-		a.died, a.stateChanged = Signal.new(), Signal.new()
-		made.registry.register("RoundService", {
-			waveChanged = a.waveChanged,
-			phaseChanged = a.phaseChanged,
-			roundEnded = a.roundEnded,
-			getMode = function()
-				return a.mode
-			end,
-			isRunning = function()
-				return a.state == "Starting" or a.state == "InProgress"
-			end,
-			getWaveIndex = function()
-				return a.wave
-			end,
-			getCampaignWave = function()
-				return a.wave + 3
-			end,
-			getElapsed = function()
-				return a.wave * 60
-			end,
-			lasted = 0,
-		})
-		made.registry.register("MapService", {
-			getCurrentId = function()
-				return a.map
-			end,
-		})
-		made.registry.register("InfectedService", { died = a.died })
-		made.registry.register("SurvivorService", {
-			stateChanged = a.stateChanged,
-			getState = function(_, player)
-				return a.states[player] or "Spectating"
-			end,
-		})
-		made.registry.register("VersusService", {
-			isActive = function()
-				return true
-			end,
-			getHalf = function()
-				return a.half
-			end,
-			getSide = function(_, player)
-				return a.sides[player]
-			end,
-			wonLastRound = function()
-				return nil
-			end,
-			wonLastMatch = function(_, player)
-				return a.winner ~= nil and a.sides[player] == a.winner
-			end,
-		})
-		made.registry.register("EveryManService", {
-			wonLastRound = function(_, player)
-				return a.won == player
-			end,
-		})
-	end)
+	local w = world(
+		"new",
+		{ "Economy/ProfileService", "Economy/RoundBook", "Round/StatsService" },
+		function(made)
+			local Signal = E.require(made.find("ReplicatedStorage/Shared/Util/Signal"))
+			signal = Signal
+			a.waveChanged, a.phaseChanged, a.roundEnded = Signal.new(), Signal.new(), Signal.new()
+			a.died, a.stateChanged = Signal.new(), Signal.new()
+			made.registry.register("RoundService", {
+				waveChanged = a.waveChanged,
+				phaseChanged = a.phaseChanged,
+				roundEnded = a.roundEnded,
+				getMode = function()
+					return a.mode
+				end,
+				isRunning = function()
+					return a.state == "Starting" or a.state == "InProgress"
+				end,
+				getWaveIndex = function()
+					return a.wave
+				end,
+				getCampaignWave = function()
+					return a.wave + 3
+				end,
+				getElapsed = function()
+					return a.wave * 60
+				end,
+				lasted = 0,
+			})
+			made.registry.register("MapService", {
+				getCurrentId = function()
+					return a.map
+				end,
+			})
+			made.registry.register("InfectedService", { died = a.died })
+			made.registry.register("SurvivorService", {
+				stateChanged = a.stateChanged,
+				getState = function(_, player)
+					return a.states[player] or "Spectating"
+				end,
+			})
+			made.registry.register("VersusService", {
+				isActive = function()
+					return true
+				end,
+				getHalf = function()
+					return a.half
+				end,
+				getSide = function(_, player)
+					return a.sides[player]
+				end,
+				wonLastRound = function()
+					return nil
+				end,
+				wonLastMatch = function(_, player)
+					return a.winner ~= nil and a.sides[player] == a.winner
+				end,
+			})
+			made.registry.register("EveryManService", {
+				wonLastRound = function(_, player)
+					return a.won == player
+				end,
+			})
+		end
+	)
 	a.w = w
 	local function publish(state: string)
 		a.state = state
@@ -1077,7 +1364,18 @@ scene("a round won: a row for everybody who was in it, and for nobody else", fun
 	a.kill(late, 5)
 	a.finish("Victory")
 	local rows = a.rows(one)
-	equal("the row", rows, { { mode = "Classic", map = "Clinton", difficulty = "Hard", wave = 15, won = true, kills = 30, revives = 0, when = rows[1] and rows[1].when } })
+	equal("the row", rows, {
+		{
+			mode = "Classic",
+			map = "Clinton",
+			difficulty = "Hard",
+			wave = 15,
+			won = true,
+			kills = 30,
+			revives = 0,
+			when = rows[1] and rows[1].when,
+		},
+	})
 	check("the second", a.rows(two)[1].kills == 12)
 	check("who came late", a.rows(late)[1].kills == 5 and a.rows(late)[1].won)
 	check("not who read the menu", #a.rows(reader) == 0)
@@ -1088,38 +1386,66 @@ scene("a round won: a row for everybody who was in it, and for nobody else", fun
 	a.w.leave(one)
 	a.home()
 	run(3)
-	check("the poster's button and the way out write no second one", #profileOf(1301).history == 1 and profileOf(1301).history[1].won == true)
+	check(
+		"the poster's button and the way out write no second one",
+		#profileOf(1301).history == 1 and profileOf(1301).history[1].won == true
+	)
 	-- And the next one is another.
 	a.begin("Campaign", { two }, "Crossroads")
 	a.reach(2)
 	a.finish("TeamWipe")
 	rows = a.rows(two)
-	check("the next round on top", #rows == 2 and rows[1].mode == "Campaign" and rows[1].map == "Crossroads" and rows[1].won == false and rows[1].wave == 5 and rows[1].kills == 0, jsonencode(rows))
+	check(
+		"the next round on top",
+		#rows == 2
+			and rows[1].mode == "Campaign"
+			and rows[1].map == "Crossroads"
+			and rows[1].won == false
+			and rows[1].wave == 5
+			and rows[1].kills == 0,
+		jsonencode(rows)
+	)
 end)
 
 for _, turned in { false, true } do
-	scene("leaving the server in the middle, the handlers " .. (if turned then "from the last" else "from the first"), function()
-		local a = arena()
-		local id = if turned then 1402 else 1401
-		local one, two = a.come(id), a.come(id + 10)
-		a.begin("Classic", { one, two })
-		a.reach(3)
-		a.kill(one, 9)
-		a.w.leave(one, turned)
-		run(3)
-		local saved = profileOf(id)
-		check("written with the last save", saved.history and #saved.history == 1 and saved.history[1].won == false and saved.history[1].kills == 9 and saved.history[1].wave == 3, jsonencode(saved.history))
-		-- Back, and it is won after all.
-		local back = a.come(id)
-		check("they have it when they are back", #a.rows(back) == 1 and a.rows(back)[1].won == false)
-		run(1)
-		a.body(back)
-		a.reach(6)
-		a.kill(back, 4)
-		a.finish("Victory")
-		local rows = a.rows(back)
-		check("one row, and the real one", #rows == 1 and rows[1].won and rows[1].kills == 13 and rows[1].wave == 6, jsonencode(rows))
-	end)
+	scene(
+		"leaving the server in the middle, the handlers "
+			.. (if turned then "from the last" else "from the first"),
+		function()
+			local a = arena()
+			local id = if turned then 1402 else 1401
+			local one, two = a.come(id), a.come(id + 10)
+			a.begin("Classic", { one, two })
+			a.reach(3)
+			a.kill(one, 9)
+			a.w.leave(one, turned)
+			run(3)
+			local saved = profileOf(id)
+			check(
+				"written with the last save",
+				saved.history
+					and #saved.history == 1
+					and saved.history[1].won == false
+					and saved.history[1].kills == 9
+					and saved.history[1].wave == 3,
+				jsonencode(saved.history)
+			)
+			-- Back, and it is won after all.
+			local back = a.come(id)
+			check("they have it when they are back", #a.rows(back) == 1 and a.rows(back)[1].won == false)
+			run(1)
+			a.body(back)
+			a.reach(6)
+			a.kill(back, 4)
+			a.finish("Victory")
+			local rows = a.rows(back)
+			check(
+				"one row, and the real one",
+				#rows == 1 and rows[1].won and rows[1].kills == 13 and rows[1].wave == 6,
+				jsonencode(rows)
+			)
+		end
+	)
 end
 
 scene("LEAVE MATCH, and only then the server; and one who leaves before anything began", function()
@@ -1167,7 +1493,11 @@ scene("back while the old session is still being written, and the round over bef
 	ready(a.w, back, 40)
 	run(1)
 	local rows = a.rows(back)
-	check("the row comes when the profile does", #rows == 1 and rows[1].won and rows[1].kills == 7, jsonencode(rows))
+	check(
+		"the row comes when the profile does",
+		#rows == 1 and rows[1].won and rows[1].kills == 7,
+		jsonencode(rows)
+	)
 end)
 
 scene("a Versus match is one row", function()
@@ -1186,7 +1516,13 @@ scene("a Versus match is one row", function()
 	a.leaveMatch(four)
 	a.sides[four] = nil
 	run(1)
-	check("who goes then has lost it", #a.rows(four) == 1 and a.rows(four)[1].won == false and a.rows(four)[1].wave == 5 and a.rows(four)[1].difficulty == nil)
+	check(
+		"who goes then has lost it",
+		#a.rows(four) == 1
+			and a.rows(four)[1].won == false
+			and a.rows(four)[1].wave == 5
+			and a.rows(four)[1].difficulty == nil
+	)
 	a.begin("Versus", { two })
 	a.half = 2
 	a.reach(3)
@@ -1195,8 +1531,18 @@ scene("a Versus match is one row", function()
 	a.half, a.winner = 0, "B"
 	a.finish("TeamWipe")
 	local rows = a.rows(one)
-	check("one row for both halves", #rows == 1 and rows[1].kills == 21 and rows[1].wave == 5 and rows[1].won == false, jsonencode(rows))
-	check("the infected of the first half won it", #a.rows(two) == 1 and a.rows(two)[1].won == true and a.rows(two)[1].kills == 8 and a.rows(two)[1].wave == 5)
+	check(
+		"one row for both halves",
+		#rows == 1 and rows[1].kills == 21 and rows[1].wave == 5 and rows[1].won == false,
+		jsonencode(rows)
+	)
+	check(
+		"the infected of the first half won it",
+		#a.rows(two) == 1
+			and a.rows(two)[1].won == true
+			and a.rows(two)[1].kills == 8
+			and a.rows(two)[1].wave == 5
+	)
 	check("and nothing more for who had gone", #a.rows(four) == 1)
 	a.home()
 	-- Another match, whose second half never comes: the server goes on to Classic.
@@ -1210,9 +1556,18 @@ scene("a Versus match is one row", function()
 	a.sides = {}
 	check("still nothing", #a.rows(one) == 1)
 	a.reach(1)
-	check("half a match is one that was not won", #a.rows(one) == 2 and a.rows(one)[1].mode == "Versus" and a.rows(one)[1].won == false and #a.rows(two) == 2)
+	check(
+		"half a match is one that was not won",
+		#a.rows(one) == 2
+			and a.rows(one)[1].mode == "Versus"
+			and a.rows(one)[1].won == false
+			and #a.rows(two) == 2
+	)
 	a.finish("Victory")
-	check("and the round after it is its own", #a.rows(one) == 3 and a.rows(one)[1].mode == "Classic" and a.rows(one)[1].won and #a.rows(two) == 2)
+	check(
+		"and the round after it is its own",
+		#a.rows(one) == 3 and a.rows(one)[1].mode == "Classic" and a.rows(one)[1].won and #a.rows(two) == 2
+	)
 end)
 
 scene("EVERY MAN FOR THEMSELVES: one has won", function()
@@ -1222,7 +1577,13 @@ scene("EVERY MAN FOR THEMSELVES: one has won", function()
 	a.reach(4)
 	a.won = two
 	a.finish("Victory")
-	check("and the other has not", a.rows(one)[1].won == false and a.rows(two)[1].won == true and a.rows(two)[1].difficulty == nil and a.rows(two)[1].wave == 4)
+	check(
+		"and the other has not",
+		a.rows(one)[1].won == false
+			and a.rows(two)[1].won == true
+			and a.rows(two)[1].difficulty == nil
+			and a.rows(two)[1].wave == 4
+	)
 end)
 
 -- ── the end ─────────────────────────────────────────────────────────────────

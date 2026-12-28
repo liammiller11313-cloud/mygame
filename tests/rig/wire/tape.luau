@@ -17,7 +17,8 @@
 
 return function(core: any, G: any, rig: string, options: any)
 	local T, S, I, A = core.T, core.S, core.I, core.A
-	local W = loadchunk(assert(readfile(rig .. "/wire/values.luau")), "=tests/rig/wire/values.luau")()(T, A.enums)
+	local W =
+		loadchunk(assert(readfile(rig .. "/wire/values.luau")), "=tests/rig/wire/values.luau")()(T, A.enums)
 	local lines: { string } = {}
 	local numbers: { [any]: number } = {}
 	local count = 0
@@ -46,19 +47,57 @@ return function(core: any, G: any, rig: string, options: any)
 
 	local ROOTS = { "Workspace", "ReplicatedStorage", "Lighting", "SoundService", "Players" }
 	local NOT = { -- classes the client has of its own, or cannot use
-		Script = true, LocalScript = true, ModuleScript = true, Camera = true, Terrain = true, PlayerGui = true,
-		PlayerScripts = true, Backpack = true, StarterGear = true,
-		HumanoidDescription = true, RemoteEvent = true, RemoteFunction = true, UnreliableRemoteEvent = true,
-		PathfindingModifier = true, NoCollisionConstraint = true,
+		Script = true,
+		LocalScript = true,
+		ModuleScript = true,
+		Camera = true,
+		Terrain = true,
+		PlayerGui = true,
+		PlayerScripts = true,
+		Backpack = true,
+		StarterGear = true,
+		HumanoidDescription = true,
+		RemoteEvent = true,
+		RemoteFunction = true,
+		UnreliableRemoteEvent = true,
+		PathfindingModifier = true,
+		NoCollisionConstraint = true,
 	}
 	local DERIVED = {
-		Parent = true, Name = false, ClassName = true, Position = true, Orientation = true, Rotation = true,
-		WorldPivot = true, WorldPosition = true, WorldCFrame = true, WorldAxis = true, WorldSecondaryAxis = true,
-		AssemblyLinearVelocity = true, AssemblyAngularVelocity = true, Velocity = true, RotVelocity = true,
-		MoveDirection = true, FloorMaterial = true, WalkToPoint = true, WalkToPart = true, Occupant = true,
-		SeatPart = true, RootPart = true, CurrentCamera = true, Archivable = true, TimePosition = true,
-		CollisionGroup = true, CustomPhysicalProperties = true, brickColor = true, CollisionGroupId = true,
-		DistributedGameTime = true, LocalPlayer = true, IsLoaded = true, TimeLength = true, IsPlaying = true,
+		Parent = true,
+		Name = false,
+		ClassName = true,
+		Position = true,
+		Orientation = true,
+		Rotation = true,
+		WorldPivot = true,
+		WorldPosition = true,
+		WorldCFrame = true,
+		WorldAxis = true,
+		WorldSecondaryAxis = true,
+		AssemblyLinearVelocity = true,
+		AssemblyAngularVelocity = true,
+		Velocity = true,
+		RotVelocity = true,
+		MoveDirection = true,
+		FloorMaterial = true,
+		WalkToPoint = true,
+		WalkToPart = true,
+		Occupant = true,
+		SeatPart = true,
+		RootPart = true,
+		CurrentCamera = true,
+		Archivable = true,
+		TimePosition = true,
+		CollisionGroup = true,
+		CustomPhysicalProperties = true,
+		brickColor = true,
+		CollisionGroupId = true,
+		DistributedGameTime = true,
+		LocalPlayer = true,
+		IsLoaded = true,
+		TimeLength = true,
+		IsPlaying = true,
 	}
 
 	local function mapOf(instance: any): any
@@ -293,7 +332,9 @@ return function(core: any, G: any, rig: string, options: any)
 			local root = I.findChild(model, "HumanoidRootPart")
 			if root then
 				local frame = root.CFrame
-				if last == false or vector.magnitude(frame.Position - last.Position) > 0.05
+				if
+					last == false
+					or vector.magnitude(frame.Position - last.Position) > 0.05
 					or vector.dot(frame.LookVector, last.LookVector) < 0.999
 				then
 					bodies[model] = frame

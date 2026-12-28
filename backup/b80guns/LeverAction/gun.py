@@ -219,7 +219,8 @@ def lace(o):
 
 def bolt():
     y0, y1 = .634, BREECH - .003; o = sh.Obj('Bolt', at=(0, y1, 0), slides=BACK, far=FAR); m = o.mark(); L = sh.rounded([(-.0530, -.0130), (.0530, -.0130), (.0530, .0880), (-.0530, .0880)], (.005, .005, .032, .032), 5)
-    sh.prism(o, L, sh.through('y'), [(.006, y0), (0, y0 + .006), (0, y1 - .004), (.004, y1)], 'bolt', [sh.Hole(sh.circle(.0400, 14), .001, .0070, floor='boltface')], 1.35, cap_pid='bolt')
+    D_ = np.array([(.0400 * math.cos(q), .0400 * math.sin(q)) for q in np.radians(np.linspace(-11, 191, 13))])          # the hollow the round's rim lies in: flat below, where the bolt ends
+    sh.prism(o, L, sh.through('y'), [(.006, y0), (0, y0 + .006), (0, y1 - .004), (.004, y1)], 'bolt', [sh.Hole(D_, .001, .0070, floor='boltface')], 1.35, cap_pid='bolt')
     cut(o, m, lambda t: sh.prism(t, sh.stadium((0, y1 - .30), (0, y1 + .05), .0125, 4), sh.through('z'), [(0, .0790), (0, .12)], 'boltcut', dens=1.0), lambda t: [sh.box(t, (s * .0440, y0 + .070, -.05), (s * .080, y0 + .128, .12), 'boltcut', 0, 'z', dens=.8) for s in (1, -1)])
     sh.prism(o, sh.rounded([(-.0092, y1 - .292), (.0092, y1 - .292), (.0092, y1 + .0010), (-.0092, y1 + .0010)], (.008, .008, .001, .001), 3), sh.through('z'), sh.soft_edge(.0780, .0895, .0020, foot=0, seg=1), 'extractor', dens=1.4); sh.pin(o, (0, y1 - .215, .0892), UP, .0052, .0014, seg=8)
     sh.turned(o, [(-.004, .0150), (.0080, .0150), (.0110, .0110)], 'extractor', (0, y0, .022), BACK, 12, caps=(False, True), dens=1.2); sh.turned(o, [(-.004, .0060), (.0050, .0060), (.0070, .0030)], 'extractor', (0, y1 - .008, 0), FRONT, 8, caps=(False, True)); return o

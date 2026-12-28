@@ -15,6 +15,9 @@ for d in two/*/; do d=${d%/}; n=${d#two/}; [ -d $d/tree ] || continue; B=ground2
 [ -d joinrepo/work/.git ] && { git -C joinrepo/work diff --binary p/ground3 all > $ST/backup/parts/joined-all.patch 2>/dev/null; git -C joinrepo/work log --first-parent --format='%h %s' p/ground3~1..all > $ST/backup/notes/joined-all.txt 2>/dev/null; }
 for d in att/*/; do d=${d%/}; n=${d#att/}; [ -d $d/tree ] || continue; B=t1base; [ -f $d/base ] && B=$(cat $d/base)base
   [ -d $B ] && nice -n 10 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' $B $d/tree > $ST/backup/parts/att-$n.patch; done
+# what the four builders of the 80b polish have changed against the release
+for d in fix/*/; do d=${d%/}; n=${d#fix/}; [ -d $d/tree ] || continue
+  nice -n 10 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a $d/tree > $ST/backup/parts/fix-$n.patch; [ -f $d/NOTES.md ] && cp -f $d/NOTES.md $ST/backup/notes/fix-$n.md; done
 cp -f $N/a80/join/join.py $N/a80/join/solve.py $N/rigall.py $N/res.py $ST/backup/notes/ 2>/dev/null
 mkdir -p $ST/backup/b80guns; for g in MAC10 P90 DesertEagle LeverAction Crossbow; do mkdir -p $ST/backup/b80guns/$g; cp -f $N/b80/guns/models/source/guns/$g/*.py $N/b80/guns/models/source/guns/$g/*.json $ST/backup/b80guns/$g/ 2>/dev/null; done; cp -f $N/b80/guns/models/*.py $N/b80/guns/workflow.js $N/b80/guns/slot.sh $ST/backup/b80guns/ 2>/dev/null
 mkdir -p $ST/backup/rel_and_bal $ST/backup/puzzle_final; cp -f $N/rel/*.py $N/release.py $N/off.py $N/riglist.py $N/wfnow.py $N/bal/*.py $N/bal/*.luau $N/bal/*.txt $N/bal/q.jsonl $N/w1.sh $ST/backup/rel_and_bal/ 2>/dev/null; for g in CAN KEY FUSE CASE BOX; do cp -f $N/a80/two/can/tree/models/source/puzzle/$g/final/*.glb $ST/backup/puzzle_final/ 2>/dev/null; done

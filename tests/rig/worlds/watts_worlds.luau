@@ -90,62 +90,66 @@ end
 
 -- ── 1. no season ────────────────────────────────────────────────────────────
 
-scene("StartsAt 0: a profile is written as the build before wrote it, but for the counters that build has not got", function()
-	-- The last build without a season. 79z has no looks either, so there it is only seen for whoever has none.
-	local last_ = if BUILDS.a80 then "a80" else "z79"
-	local modules = if BUILDS.a80 then LOOKS else OLD
-	local w = world("new", LOOKS)
-	local player = w.join(101)
-	ready(w, player)
-	w.profiles:addXp(player, 200000)
-	w.profiles:addScrip(player, 1000)
-	w.profiles:buyLook(player, "CardNeon")
-	w.profiles:wearLook(player, "Card", "CardNeon")
-	w.profiles:earnBadge(player, "FirstLight")
-	w.profiles:addHistory(player, {
-		mode = "Campaign",
-		map = "Clinton",
-		difficulty = "Easy",
-		wave = 3,
-		won = true,
-		kills = 9,
-		revives = 0,
-		when = S.epoch,
-	})
-	go(w, player)
-	rich("z79", 102)
-	local kept = table.clone(data)
-	for _, id in if BUILDS.a80 then { 101, 102, 103 } else { 102, 103 } do
-		local written = {}
-		for index, build in { last_, "new" } do
-			-- 103 has never been here.
-			data = table.clone(kept)
-			local here = world(build, if build == "new" then LOOKS else modules)
-			local one = here.join(id)
-			check("loads", ready(here, one))
-			here.profiles:addScrip(one, 7)
-			here.profiles:addGunXp(one, "M4A1", 10)
-			go(here, one)
-			local spare = spareOf(id)
-			if spare then
-				spare.at = 0
+scene(
+	"StartsAt 0: a profile is written as the build before wrote it, but for the counters that build has not got",
+	function()
+		-- The last build without a season. 79z has no looks either, so there it is only seen for whoever has none.
+		local last_ = if BUILDS.a80 then "a80" else "z79"
+		local modules = if BUILDS.a80 then LOOKS else OLD
+		local w = world("new", LOOKS)
+		local player = w.join(101)
+		ready(w, player)
+		w.profiles:addXp(player, 200000)
+		w.profiles:addScrip(player, 1000)
+		w.profiles:buyLook(player, "CardNeon")
+		w.profiles:wearLook(player, "Card", "CardNeon")
+		w.profiles:earnBadge(player, "FirstLight")
+		w.profiles:addHistory(player, {
+			mode = "Campaign",
+			map = "Clinton",
+			difficulty = "Easy",
+			wave = 3,
+			won = true,
+			kills = 9,
+			revives = 0,
+			when = S.epoch,
+		})
+		go(w, player)
+		rich("z79", 102)
+		local kept = table.clone(data)
+		for _, id in if BUILDS.a80 then { 101, 102, 103 } else { 102, 103 } do
+			local written = {}
+			for index, build in { last_, "new" } do
+				-- 103 has never been here.
+				data = table.clone(kept)
+				local here = world(build, if build == "new" then LOOKS else modules)
+				local one = here.join(id)
+				check("loads", ready(here, one))
+				here.profiles:addScrip(one, 7)
+				here.profiles:addGunXp(one, "M4A1", 10)
+				go(here, one)
+				local spare = spareOf(id)
+				if spare then
+					spare.at = 0
+				end
+				written[index] =
+					{ data["FL_Profiles_v1/player_" .. id], if spare then jsonencode(spare) else "" }
 			end
-			written[index] = { data["FL_Profiles_v1/player_" .. id], if spare then jsonencode(spare) else "" }
-		end
-		check("the profile of " .. id, written[1][1] ~= nil)
-		for _, one in written do
-			one[1] = decode(one[1])
-			for key, value in one[1].lifetime do
-				if value == 0 then
-					one[1].lifetime[key] = nil
+			check("the profile of " .. id, written[1][1] ~= nil)
+			for _, one in written do
+				one[1] = decode(one[1])
+				for key, value in one[1].lifetime do
+					if value == 0 then
+						one[1].lifetime[key] = nil
+					end
 				end
 			end
+			equal("the profile of " .. id .. ", field by field", written[1][1], written[2][1])
+			check("and the spare of " .. id, written[1][2] == written[2][2])
 		end
-		equal("the profile of " .. id .. ", field by field", written[1][1], written[2][1])
-		check("and the spare of " .. id, written[1][2] == written[2][2])
+		data = kept
 	end
-	data = kept
-end)
+)
 
 scene("StartsAt 0: nothing is given, sold, sent or answered", function()
 	local before = walker(111)

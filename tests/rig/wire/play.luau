@@ -14,7 +14,8 @@
 
 return function(E: any, text: any)
 	local T, S, I, A = E.T, E.S, E.I, E.A
-	local W = loadchunk(assert(readfile(E.rig .. "/wire/values.luau")), "=tests/rig/wire/values.luau")()(T, E.Enum)
+	local W =
+		loadchunk(assert(readfile(E.rig .. "/wire/values.luau")), "=tests/rig/wire/values.luau")()(T, E.Enum)
 	-- A tape's text, or the lines themselves while they are still being made (wire/live.luau).
 	local lines = if type(text) == "table" then text else string.split(text, "\n")
 	assert(#lines > 0, "an empty tape")
@@ -23,7 +24,8 @@ return function(E: any, text: any)
 	end
 	local head = read(lines[1])
 	assert(head[1] == "tape", "this is no tape")
-	local X: any = { unheard = {}, heard = {}, sent = {}, name = head[5], answers = {}, troubles = {}, epoch = head[3] }
+	local X: any =
+		{ unheard = {}, heard = {}, sent = {}, name = head[5], answers = {}, troubles = {}, epoch = head[3] }
 	X.numbers = {} :: { [any]: number }
 	function X.pack(value: any): any
 		return W.pack(value, function(instance)
@@ -196,7 +198,9 @@ return function(E: any, text: any)
 		if root then
 			-- (Straightened: the tape has three places of each number, and a turn that is a little long grows with every step.)
 			frame = frame:Orthonormalize()
-			instance:PivotTo((frame * root.CFrame:Orthonormalize():Inverse() * instance:GetPivot()):Orthonormalize())
+			instance:PivotTo(
+				(frame * root.CFrame:Orthonormalize():Inverse() * instance:GetPivot()):Orthonormalize()
+			)
 			root.CFrame = frame
 			if e[4] then
 				I.put(root, "AssemblyLinearVelocity", T.Vector3.new(table.unpack(e[4])))

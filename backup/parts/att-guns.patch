@@ -3468,7 +3468,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests/rig/scenarios/newguns_round.luau att/guns/tree/tests/rig/scenarios/newguns_round.luau
 --- t9base/tests/rig/scenarios/newguns_round.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/guns/tree/tests/rig/scenarios/newguns_round.luau	2026-12-28 09:58:38.563838628 +0000
++++ att/guns/tree/tests/rig/scenarios/newguns_round.luau	2026-12-28 10:32:17.312603675 +0000
 @@ -0,0 +1,301 @@
 +--[[
 +	newguns_round — the five guns that come with their own file (Shared/Util/NewGuns), used in a round: each shoots and
@@ -3661,7 +3661,6 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +				S.expect(body ~= nil, "no %s", kind)
 +				bodies[index] = body
 +			end
-+			checks.switch("Calm:on")
 +			S.wait(0.1)
 +			for index, body in bodies do
 +				local root = body:FindFirstChild("HumanoidRootPart")
@@ -3683,6 +3682,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +				local humanoid = body:FindFirstChildOfClass("Humanoid")
 +				hit[index] = not humanoid or humanoid.Health < health[index]
 +			end
++			checks.switch("Calm:on")
 +			return hit
 +		end
 +		local function said(hit: { boolean }): string
@@ -3773,8 +3773,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests/rig/scenes/newguns_hands.luau att/guns/tree/tests/rig/scenes/newguns_hands.luau
 --- t9base/tests/rig/scenes/newguns_hands.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/guns/tree/tests/rig/scenes/newguns_hands.luau	2026-12-28 10:09:24.705454106 +0000
-@@ -0,0 +1,355 @@
++++ att/guns/tree/tests/rig/scenes/newguns_hands.luau	2026-12-28 10:32:17.313030940 +0000
+@@ -0,0 +1,357 @@
 +--[[
 +	newguns_hands — the five guns that come with their own file (Shared/Util/NewGuns) in a player's own hands and in
 +	somebody else's, on the real client with the real server behind it (wire/live.luau). boot=0.
@@ -3926,6 +3926,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +		local name = part:GetAttribute(GunPieces.Attribute)
 +		if name then
 +			out[name] = part
++		elseif part:IsA("MeshPart") and string.sub(part.Name, -5) == "_Body" then
++			out.Body = part
 +		end
 +	end
 +	return out

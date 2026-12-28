@@ -204,7 +204,7 @@ def magazine():
     sh.carve(g, tool(lambda t: sh.prism(t, sh.rounded(A([(W(-6.3), W(-17.6)), (W(6.3), W(-17.6)), (W(6.9), W(30)), (W(-6.9), W(30))]), 0, 2), at, [(0, -27.0), (0, 0)], 'maginside', dens=.6)), m)                                                                          # its lips: open above and in front
     # the first round, blunt and thick
     ax = A([0, .985, .17]); ax /= np.linalg.norm(ax); c = A([0, Y(MC(-20.5)) - W(16.6), Z(-21.4)]); sh.turned(g, [(0, W(6.2)), (W(.7), W(6.7)), (W(1.4), W(6.7)), (W(1.9), W(5.9)), (W(2.8), W(6.75)), (W(24.5), W(6.7))], 'case', c, ax, 14, caps=(True, False), dens=1.0)
-    sh.turned(g, [(W(24.4), W(6.45)), (W(28.5), W(6.1)), (W(32.4), W(4.7)), (W(33.6), W(3.9))], 'bullet', c, ax, 14, bore=[(W(33.6), W(2.7)), (W(31.4), W(1.2))], bore_pid='slot', caps=(False, True), dens=1.1)
+    sh.turned(g, [(W(24.4), W(6.45)), (W(28.5), W(6.1)), (W(32.4), W(4.7)), (W(33.6), W(3.9))], 'bullet', c, ax, 14, bore=[(W(33.6), W(2.7)), (W(31.4), W(.12))], bore_pid='slot', caps=(False, True), dens=1.1)
     # its foot: a thick plate with a lip in front
     P = sh.rounded(A([(W(-12.4), Y(264.4)), (W(12.4), Y(264.4)), (W(13.2), Y(216)), (W(10.2), Y(203.6)), (W(-10.2), Y(203.6)), (W(-13.2), Y(216))]), [W(q) for q in (5, 5, 6, 3.5, 3.5, 6)], 3); sh.prism(g, P, lambda a, b, h: A([a, b, Z(-139.2 - h)]), [(W(.6), 0), (0, .6), (0, 4.6), (W(.5), 5.6), (W(1.7), 6.2)], 'magfoot', dens=1.0); return g
 

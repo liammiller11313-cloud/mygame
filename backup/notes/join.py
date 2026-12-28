@@ -3,6 +3,7 @@ remembers every clash that was solved by hand (rerere).
   join.py init                 the bases: base <- base2 <- ground2 <- ground3
   join.py part <name>...       a fresh commit of a builder's tree on its own base (or of joined/tree with the name "joined")
   join.py part @<name>         the same for one who attacked it: a80/att/<name>/tree, on the base its file "base" names (t1); its branch is at-<name>
+  join.py part %<name>         one of the 80b polish: a80/fix/<name>/tree on the release; its branch is fix-<name>
   join.py part attack-server   (or attack-screens) the first half's attackers, on the last state of "joined"
   join.py start                a new line called "all" from ground3
   join.py merge <name>         merge that part into "all"; says what clashes (markers are in work/)
@@ -43,6 +44,7 @@ if step == 'init':
     b = commit('base', N + '/base'); q = commit('base2', N + '/base2', b); g = commit('ground2', N + '/ground2', q); commit('ground3', N + '/ground3', g)
 elif step == 'part':
     for name in sys.argv[2:]:
+        if name[0] == '%': commit('fix-' + name[1:], f'{N}/fix/{name[1:]}/tree', onto('fix-' + name[1:], 'p/rel80a')); continue
         if name == 'joined': commit(name, N + '/joined/tree', onto(name, 'p/base2')); continue
         if name.startswith('attack-'): commit(name, f'{N}/{name}/tree', onto(name, 'p/joined')); continue
         d = f'{N}/att/{name[1:]}' if name[0] == '@' else f'{N}/two/{name}'; b = open(d + '/base').read().strip() if os.path.isfile(d + '/base') else 't1' if name[0] == '@' else 'ground2'; name = name.replace('@', 'at-')

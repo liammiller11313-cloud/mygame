@@ -1,0 +1,22 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenes/fix_menu_count.luau fix/menu/tree/tests/rig/scenes/fix_menu_count.luau
+--- rel80a/tests/rig/scenes/fix_menu_count.luau	1970-01-01 00:00:00.000000000 +0000
++++ fix/menu/tree/tests/rig/scenes/fix_menu_count.luau	2026-12-28 10:34:26.747966322 +0000
+@@ -0,0 +1,18 @@
++-- How many instances stand in PlayerGui: what the client has built before anybody has pressed anything.
++menu()
++run(3)
++local function count(o) return #o:GetDescendants() + 1 end
++local function tree(o, depth, least)
++	local list = {}
++	for _, c in o:GetChildren() do table.insert(list, { count(c), c }) end
++	table.sort(list, function(a, b) return a[1] > b[1] end)
++	for _, e in list do
++		if e[1] >= least then
++			local v = "" pcall(function() v = tostring(e[2].Visible) end) pcall(function() v = v .. tostring(e[2].Enabled) end)
++			print(string.rep("  ", depth) .. e[1] .. " " .. e[2].Name .. " " .. e[2].ClassName .. " " .. v)
++			if depth < tonumber(CFG.extra.depth or 1) then tree(e[2], depth + 1, least) end
++		end
++	end
++end
++print("ALL", count(playerGui))
++tree(playerGui, 0, tonumber(CFG.extra.least or 60))

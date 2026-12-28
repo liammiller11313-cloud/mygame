@@ -82,7 +82,12 @@ end
 
 -- The wire: `tape=<file> of=<player>` (README.md, "From the server to the screen").
 local tape = if config.tape
-	then loadchunk(readfile(rig .. "/wire/tape.luau") :: string, "=tests/rig/wire/tape.luau")()(core, G, rig, config)
+	then loadchunk(readfile(rig .. "/wire/tape.luau") :: string, "=tests/rig/wire/tape.luau")()(
+		core,
+		G,
+		rig,
+		config
+	)
 	else nil
 
 -- `season=3`: THE LONG NIGHT began so many days ago, by the server's own clock. scenes/replay.luau has the same option.
