@@ -4011,7 +4011,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +return Lantern
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/client/Weapon/Guns/Plays.lua att/special/tree/src/client/Weapon/Guns/Plays.lua
 --- c80base/src/client/Weapon/Guns/Plays.lua	2026-12-28 15:29:34.000000000 +0000
-+++ att/special/tree/src/client/Weapon/Guns/Plays.lua	2026-12-28 16:29:17.661359256 +0000
++++ att/special/tree/src/client/Weapon/Guns/Plays.lua	2026-12-28 19:58:40.169508110 +0000
 @@ -11,6 +11,7 @@
  	  <piece>   where a hand takes that piece, wherever that is just now
  	  <piece>+  the same with the piece all the way out
@@ -4029,7 +4029,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
  local function V(x: number, y: number, z: number): Vector3
  	return Vector3.new(x, y, z)
  end
-@@ -452,10 +455,160 @@
+@@ -452,10 +455,161 @@
  	},
  }
  
@@ -4140,8 +4140,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +			{ 0, 0, 0, 0, 0, 0, 0 },
 +			{ 0.11, -0.3, 0.1, -0.24, 3, -36, 8 },
 +			{ 0.2, -0.32, 0.11, -0.24, 3, -38, 8 },
-+			{ 0.4, -0.16, -0.08, 0.42, 8, 24, -14 },
-+			{ 0.63, -0.16, -0.1, 0.42, 7, 24, -14 },
++			{ 0.4, -0.12, -0.32, 0.76, 2, 23, -14 },
++			{ 0.54, -0.14, -0.29, 0.72, 3, 23, -14 },
++			{ 0.64, -0.16, -0.18, 0.52, 5, 24, -14 },
 +			{ 0.77, -0.08, -0.04, 0.2, 5, 12, -8 },
 +			{ 0.9, -0.02, 0, 0.04, 3, 2, -2 },
 +			{ 1, 0, 0, 0, 0, 0, 0 },
@@ -4191,7 +4192,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
  		return REVOLVER
  	elseif has[P.Flare] then
  		return FLARE
-@@ -479,6 +632,8 @@
+@@ -479,6 +633,8 @@
  	Flare = FLARE,
  	Launcher = LAUNCHER,
  	Crossbow = CROSSBOW,
@@ -9607,8 +9608,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +round.ended()
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/scenes/special_hands.luau att/special/tree/tests/rig/scenes/special_hands.luau
 --- c80base/tests/rig/scenes/special_hands.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/special/tree/tests/rig/scenes/special_hands.luau	2026-12-28 19:07:21.437500203 +0000
-@@ -0,0 +1,404 @@
++++ att/special/tree/tests/rig/scenes/special_hands.luau	2026-12-28 19:59:23.944732724 +0000
+@@ -0,0 +1,428 @@
 +--[[
 +	special_hands — the Lamplighter and the Fourth of July in a player's own hands (Weapon/Guns/Lantern, Porch, Swing and
 +	Plays), on the real client with the real server behind it. boot=0.
@@ -9825,6 +9826,23 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +
 +-- ── the bottle ──────────────────────────────────────────────────────────────
 +
++--[[ How far under the lower edge of the glass the far end of the left arm is, in halves of its height. The arm is cut off
++     there, and that is never to be seen: less than nothing is on the glass. ]]
++local function armEnds(): number
++	local arm = View:getModel():FindFirstChild("LeftUpperArm", true)
++	local eye = round.eye()
++	local tall = math.tan(math.rad(workspace.CurrentCamera.FieldOfView) / 2)
++	local least = 9
++	for i = 0, 3 do
++		local corner = arm.CFrame
++			* Vector3.new(arm.Size.X * (i % 2 - 0.5), arm.Size.Y / 2, arm.Size.Z * (i // 2 - 0.5))
++		local at = eye:PointToObjectSpace(corner)
++		if at.Z < -0.05 and math.abs(at.X / at.Z) < tall * w / h then
++			least = math.min(least, at.Y / at.Z / tall - 1)
++		end
++	end
++	return least
++end
 +local function reloading(): boolean
 +	return me:GetAttribute(LA.IsReloading) == true
 +end
@@ -9840,9 +9858,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +	[64] = "lamp_gas",
 +	[70] = "lamp_lit",
 +}
++local under = 9
 +frame = 0
 +round.during(reloading, 5, "the reload", function()
 +	frame += 1
++	under = math.min(under, armEnds())
 +	if shots[frame] then
 +		round.picture(shots[frame])
 +		SHOT(shots[frame])
@@ -9859,6 +9879,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +	brightest = math.max(brightest, own("FL_LanternFire").Size.Y)
 +end)
 +print(string.format("bottle: %.2f down, turned %.0f, wheel %.0f", -lowest, spun, valve))
++print(string.format("the arm ends %.2f under the glass", under))
++expect(under > 0.03, "the end of the arm is on the glass (%.2f)", under)
 +expect(lowest < -0.3, "the bottle comes off downward (%.2f)", lowest)
 +expect(spun > 150, "it is unscrewed (%.0f degrees seen at once)", spun)
 +expect(lowest < -1.2, "and falls out of the picture before the new one comes (%.2f)", lowest)
@@ -9953,17 +9975,17 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +		end
 +		return reloading()
 +	end, 3, "the tube is being loaded")
-+	local out, seen = 0, 9
++	local out, under = 0, 9
 +	local stay = on("Mag")
 +	frame = 0
 +	round.during(reloading, 5, "the tube is loaded", function()
 +		frame += 1
++		under = math.min(under, armEnds())
 +		local part = pieces(View:getModel()).Mag
 +		if part.Transparency < 0.5 then
 +			-- How far before its place it is, along the barrel.
 +			local before = stay.Position.Z - on("Mag").Position.Z
 +			out = math.max(out, before)
-+			seen = math.min(seen, frame)
 +		end
 +		if name and (frame == 14 or frame == 28 or frame == 36 or frame == 43 or frame == 52) then
 +			round.picture(name .. frame)
@@ -9971,9 +9993,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +		end
 +	end)
 +	run(0.9)
-+	return out, seen
++	return out, under
 +end
-+local out = shoot("july_load")
++local out
++out, under = shoot("july_load")
++print(string.format("the arm ends %.2f under the glass", under))
++expect(under > 0.03, "the end of the arm is on the glass (%.2f)", under)
 +expect(out > 0.5, "the rocket is pushed in from the front (%.2f)", out)
 +-- Shoots until so many are left. The breather between two waves fills everybody up, and when it comes depends on how fast
 +-- the wave dies on this device: then it is shot down once more.
